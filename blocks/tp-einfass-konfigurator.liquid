@@ -34,6 +34,12 @@
   Flaeche in 0,01-m2-Einheiten (jede Form: umschliessendes Rechteck),
   mindestens service.mindestpreis (EUR).
 
+  Optional service.formzuschlag (json): Zuschlag je Formgruppe (rund_oval, sonder,
+  anfrage) als fest_cent, prozent oder je_lfm_cent. Er kommt als eigene Zeile des
+  versteckten Serviceprodukts "formzuschlag" (0,01 EUR, Menge = Cent) in den
+  Warenkorb (snippets/tp-mass-formzuschlag-daten, Rechnung im Rechenkern).
+  Ungueltige Regel oder fehlendes Serviceprodukt: die Form geht nur als Anfrage.
+
   Optional custom.zuschnitt_von_rolle (Produktverweis): Sonderposten aus einer
   begrenzten Rolle. Dann liegt je Teppich eine Variante des versteckten
   Bundles "Zuschnitt von der Rolle" mit im Warenkorb (0 EUR oder genau eine
@@ -415,6 +421,8 @@
           Sonst bleibt es bei der einen Zahl (Inhaber 2026-09-20).
         {%- endcomment -%}
         <p class="tp-ek__rechenzeile" data-rechenzeile hidden></p>
+        {%- comment -%} Formzuschlag: nur wenn faellig, Text aus dem Skript (Endpreis enthaelt ihn) {%- endcomment -%}
+        <p class="tp-ek__preishinweis" data-zuschlag-hinweis hidden></p>
         <p class="tp-ek__preishinweis">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}Vom Hersteller nach Ihrem Maß {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Inklusive Zuschnitt und Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %} Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.{% if tp_ek_lieferzeit != blank %}<br>Lieferzeit: {{ tp_ek_lieferzeit | escape }}.{% endif %}</p>
         {%- comment -%}
           Keine Rechenaufschluesselung in der Kundenansicht (Entscheidung 2026-09-20):
@@ -577,6 +585,8 @@
         "kante_inklusive": {{ tp_ek_kante_inkl | json }},
         "pauschale": {% if tp_ek_pauschale_v %}{ "id": {{ tp_ek_pauschale_v.id | json }}, "price": {{ tp_ek_pauschale_v.price | json }} }{% else %}null{% endif %},
         "pauschale_failed": {{ tp_ek_pauschale_failed | json }},
+        {%- comment -%} Formzuschlag je Form (service.formzuschlag) und sein Serviceprodukt {%- endcomment -%}
+        {% render 'tp-mass-formzuschlag-daten', product: product %}
         {%- comment -%} Zuschnitt von der Rolle: Variante je Rollenlaenge in cm (Optionswert "200 cm") {%- endcomment -%}
         "zuschnitt": {% if tp_ek_zs_aktiv -%}{
           "failed": {{ tp_ek_zs_failed | json }},

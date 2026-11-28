@@ -41,7 +41,7 @@ function kacheln(formenZiel, mass) {
   const context = vm.createContext({
     URL, String, Number, parseInt,
     kd: { eigen: { 11: 'b1' }, kettel_cent: 0 }, kantenListe: [ziel], target: { id: 11, max_breite_cm: 400 },
-    art: 'ketteln', minCm: 50, rollenRichtung: false, M: globalThis.TPMass, kantenHinweis: null,
+    art: 'ketteln', minCm: 50, rollenRichtung: false, M: globalThis.TPMass, kantenHinweis: null, fzProduktOk: true,
     fmt: (n) => String(n), euro: (c) => c + ' Cent', q: () => null,
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [kachel] : []) },
     window: { location: { href: 'https://shop.example/products/kettel?variant=11' } },

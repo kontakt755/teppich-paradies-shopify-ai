@@ -215,11 +215,11 @@ const FAELLE = [
   ['oval-gerade', 'Oval mit geraden Seiten', 200, 300, '200 × 300 cm', 600, 828, 'Breite', false],
   ['halbrund', 'Halbrund', 200, '', '200 × 100 cm', 200, 514, 'Breite', true],
   ['halbrund', 'Halbrund', 199, '', '199 × 100 cm', 199, 512, 'Breite', true],
-  ['viertelkreis', 'Viertelkreis', 150, '', '150 × 150 cm', 225, 600, 'Radius', true],
-  ['abgerundete-ecken', 'Abgerundete Ecken', 200, 300, '200 × 300 cm', 600, 1000, 'Breite', false],
-  ['dreieck', 'Dreieck', 200, 300, '200 × 300 cm', 600, 1000, 'Breite', false],
-  ['sechseck', 'Sechseck', 200, '', '200 × 200 cm', 400, 800, 'Durchmesser', true],
-  ['achteck', 'Achteck', 200, '', '200 × 200 cm', 400, 800, 'Durchmesser', true],
+  ['viertelkreis', 'Viertelkreis', 150, '', '150 × 150 cm', 225, 536, 'Radius', true],
+  ['abgerundete-ecken', 'Abgerundete Ecken', 200, 300, '200 × 300 cm', 600, 983, 'Breite', false],
+  ['dreieck', 'Dreieck', 200, 300, '200 × 300 cm', 600, 861, 'Breite', false],
+  ['sechseck', 'Sechseck', 200, '', '200 × 200 cm', 400, 600, 'Durchmesser', true],
+  ['achteck', 'Achteck', 200, '', '200 × 200 cm', 400, 663, 'Durchmesser', true],
 ];
 
 for (const [form, name, breite, laenge, masse, menge, kante, label, einMass] of FAELLE) {
@@ -241,13 +241,15 @@ for (const [form, name, breite, laenge, masse, menge, kante, label, einMass] of 
   });
 }
 
-test('Abgerundete Ecken: Eckradius ist reine Auftragsangabe', async () => {
+test('Abgerundete Ecken: Eckradius kuerzt die Kante, die Flaeche bleibt das Rechteck', async () => {
   const a = await lauf({ form: 'abgerundete-ecken', breite: 200, laenge: 300, radius: '10' });
   const b = await lauf({ form: 'abgerundete-ecken', breite: 200, laenge: 300, radius: '30' });
   assert.equal(b.teppich.properties.Eckradius, '30 cm');
   assert.match(b.teppich.properties._Zuschnitt, /Eckradius 30 cm/);
   assert.equal(a.teppich.quantity, b.teppich.quantity);
-  assert.equal(a.kante.quantity, b.kante.quantity);
+  assert.equal(a.kante.quantity, 983);
+  assert.equal(b.kante.quantity, 948);
+  assert.equal(b.teppich.properties['Kante umlaufend'], '9,48 m');
   assert.equal(b.q('[data-radius]').hidden, false);
   assert.equal((await lauf({ form: 'rechteck', breite: 200, laenge: 300 })).q('[data-radius]').hidden, true);
 });
@@ -296,7 +298,7 @@ function kacheln(ziel, mass, radius) {
     URL, String, Number, parseInt,
     kd: { eigen: { 11: 'b1' }, kettel_cent: 0 },
     kantenListe: [{ art: 'paspelband', url: '/products/paspel', aktiv: false, inkl: true, mindest_cent: 0, max_l: 1000, v: { b1: [22, 100] }, ...ziel }],
-    target: { id: 11, max_breite_cm: 400 }, art: 'ketteln', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null,
+    target: { id: 11, max_breite_cm: 400 }, art: 'ketteln', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null, fzProduktOk: true,
     fmt: (n) => String(n), euro: (c) => c + ' Cent', q: () => null,
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [kachel] : []), querySelector: () => (radius ? { value: radius } : null) },
     window: { location: { href: 'https://shop.example/products/kettel?variant=11&radius=20' } },

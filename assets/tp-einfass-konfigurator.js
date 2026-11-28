@@ -247,8 +247,23 @@
     var maxKg = Number(d.max_gewicht_kg) > 0 ? Number(d.max_gewicht_kg) : 0;
     // Rollenbreiten der Meterware in cm, nur fuer die interne Warenkorbzeile.
     var rollen = (d.rollen || []).map(Number).filter(function (n) { return n > 0; });
-    // Formen, die dieses Produkt nur auf Anfrage anbietet.
+    // Formzuschlag (Metafeld service.formzuschlag, Regel im Rechenkern): eigene
+    // Warenkorbzeile des versteckten Serviceprodukts "Formzuschlag" zu genau
+    // 0,01 EUR je Einheit, Menge = Zuschlag in Cent. Fehlt das Produkt, ist es
+    // nicht kaufbar oder kostet es nicht genau 1 Cent, ist jede Form mit
+    // faelligem Zuschlag nur auf Anfrage - nie ohne Zuschlag im Warenkorb.
+    var formzuschlag = d.formzuschlag == null ? null : d.formzuschlag;
+    var fzProdukt = d.formzuschlag_produkt || null;
+    var fzProduktOk = !!(fzProdukt && fzProdukt.id && fzProdukt.available === true && parseInt(fzProdukt.price, 10) === 1);
+    // Zentral gesteuerte Aktion (automatischer Rabatt im Warenkorb) - fuer den Hinweis,
+    // dass der Aktionsrabatt nicht fuer den Zuschlag gilt.
+    var aktionLaeuft = d.aktion_laufend === true;
+    // Formen, die dieses Produkt nur auf Anfrage anbietet - dazu jede Form, deren
+    // Zuschlagsregel ungueltig ist oder deren Zuschlag ohne Serviceprodukt fiele.
     var anfrageFormen = (d.anfrage_formen || []).filter(Boolean);
+    (d.formen || []).forEach(function (f) {
+      if (f && anfrageFormen.indexOf(f) < 0 && !M.zuschlagKaufbar(formzuschlag, f, fzProduktOk)) anfrageFormen.push(f);
+    });
     // Gemeinsamer Rollenbestand: je Teppich eine Variante des Bundles
     // "Zuschnitt von der Rolle" (Komponente = Rollenware). Alle Varianten
     // kosten gleich viel: 0 EUR oder genau eine Einheit (0,01 m2) des
@@ -886,6 +901,8 @@
           var probleme = M.pruefeMasse({ form: mass.f, w: mass.w, l: mass.l, maxW: maxWk, maxL: Number(k.max_l) || 0, minW: minCm, minL: minCm, richtung: rollenRichtung });
           // k.formen / k.anfrage: service.formen des Zielprodukts - dort nur auf
           // Anfrage oder gar nicht angebotene Form ohne Preis.
+          // Formzuschlag des Zielprodukts (k.zuschlag): ungueltige Regel oder
+          // faelliger Zuschlag ohne Serviceprodukt = nur auf Anfrage.
           var aufAnfrage = !!k.anfrage && k.anfrage.indexOf(mass.f) >= 0;
           var ohneForm = k.formen && k.formen.indexOf(mass.f) < 0;
           if (aufAnfrage) {
@@ -893,11 +910,17 @@
           } else if (ohneForm || probleme.length) {
             summe.textContent = ohneForm ? 'In dieser Form nicht möglich' : 'In diesem Maß nicht möglich';
             kachel.classList.add('is-zu-gross');
+          } else if (!M.zuschlagKaufbar(k.zuschlag, mass.f, fzProduktOk)) {
+            summe.textContent = 'Auf Anfrage';
           } else if (!separat || kettelK > 0) {
-            summe.textContent = euro(M.summeCent({
-              form: mass.f, w: mass.w, l: mass.l, preisCent: preis,
-              mindestCent: parseInt(k.mindest_cent, 10) || 0, kettelCent: separat ? kettelK : 0
-            }));
+            // Endpreis inklusive Formzuschlag; der Zuschlag aus dem Preis ohne Aktion (ziel[2]).
+            var kachelSumme = M.summeCent({
+              form: mass.f, w: mass.w, l: mass.l, radius: mass.r, preisCent: preis,
+              preisOhneAktionCent: parseInt(ziel[2], 10) || 0,
+              mindestCent: parseInt(k.mindest_cent, 10) || 0, kettelCent: separat ? kettelK : 0,
+              formzuschlag: k.zuschlag == null ? null : k.zuschlag
+            });
+            summe.textContent = kachelSumme === null ? 'Auf Anfrage' : euro(kachelSumme);
           }
         }
         summe.hidden = !summe.textContent;
@@ -1114,7 +1137,7 @@
       zeichnen(f, gueltig ? b.wert : BEISPIEL.w, gueltig ? l.wert : (einMass ? M.boxCm(f, BEISPIEL.w).l : BEISPIEL.l), !gueltig);
       // Die Kacheln rechnen mit jedem eingegebenen Mass, auch wenn es nur fuer diese
       // Kante nicht passt - dann zeigen sie, welche Kante es kann.
-      kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert } : null);
+      kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert, r: f === 'abgerundete-ecken' ? Number(eckradius()) || 0 : 0 } : null);
       massMelden(gueltig ? { f: f, w: b.wert, l: l.wert } : null);
 
       var bandFehlt = bandWahl && !band;
@@ -1132,16 +1155,34 @@
       // die Flaeche aufgerundet auf 0,01 m2 (201 x 301 cm -> 6,06 m2).
       var abgerechnet = M.mengeHundertstelM2(flaeche) / 100;
       var preis = parseInt(target.price, 10);
-      var kante = M.umfangM(f, b.wert, l.wert);
-      // Die Kante wird zentimetergenau abgerechnet: Preis je 0,01 lfm mal
-      // Kantenlaenge in 0,01-lfm-Einheiten, als eigene Warenkorbzeile.
-      var kantenEinheiten = kettel ? M.kanteEinheiten(kante) : 0;
-      var kettelCent = kantenEinheiten * (kettel ? parseInt(kettel.price, 10) : 0);
-      // Der Mindestpreis gilt fuer den Auftrag, nicht je Zeile: die Kante zaehlt
-      // mit, nur der Rest hebt die Materialmenge an.
-      var menge = M.mengeMitMindestpreis(flaeche, preis, Math.max(0, mindestCent - kettelCent));
-      var materialCent = menge * preis;
-      var summe = materialCent + kettelCent + pauschaleCent;
+      var radius = f === 'abgerundete-ecken' ? Number(eckradius()) || 0 : 0;
+      var kante = M.umfangM(f, b.wert, l.wert, radius);
+      // Eine Rechnung fuer alles (Rechenkern): Die Kante wird zentimetergenau
+      // abgerechnet (Preis je 0,01 lfm, eigene Warenkorbzeile), der Mindestpreis
+      // gilt fuer den Auftrag (die Kante zaehlt mit, nur der Rest hebt die
+      // Materialmenge an), der Formzuschlag kommt obendrauf - berechnet aus dem
+      // Variantenpreis ohne Aktion.
+      var preisAltRoh = parseInt(target.compare_at_price, 10);
+      var rg = M.rechnung({
+        form: f, w: b.wert, l: l.wert, radius: radius, preisCent: preis,
+        preisOhneAktionCent: preisAltRoh > preis ? preisAltRoh : 0,
+        mindestCent: mindestCent, kettelCent: kettel ? parseInt(kettel.price, 10) : 0,
+        pauschaleCent: pauschaleCent, formzuschlag: formzuschlag
+      });
+      var kantenEinheiten = kettel ? rg.kanteEinheiten : 0;
+      var kettelCent = rg.kettelCent;
+      var menge = rg.menge;
+      var zuschlagCent = rg.zuschlagCent;
+      // Doppelt gesichert (die Form steht dann schon in anfrageFormen): ungueltige
+      // Regel oder Zuschlag ohne Serviceprodukt - kein Preis, kein Kauf.
+      if (rg.gesperrt || (zuschlagCent > 0 && !fzProduktOk)) {
+        stand = null;
+        rechnung.hidden = true;
+        cta.hidden = true;
+        cta.disabled = true;
+        return;
+      }
+      var summe = rg.summeCent;
       var mindest = menge > M.mengeHundertstelM2(flaeche);
       var masse = rund ? 'Ø ' + b.wert + ' cm' : b.wert + ' × ' + l.wert + ' cm';
 
@@ -1165,7 +1206,7 @@
       q('[data-summe]').textContent = euro(summe);
       var rz = q('[data-rechenzeile]');
       if (rz) {
-        var zeile = !kettel && !pauschale && (!mindest || minFlaeche > 0);
+        var zeile = !kettel && !pauschale && !zuschlagCent && (!mindest || minFlaeche > 0);
         rz.hidden = !zeile;
         rz.textContent = !zeile ? ''
           : mindest ? fmt(minFlaeche) + ' m² × ' + fmt(preis, 0) + ' €/m² (Mindestfläche)'
@@ -1174,13 +1215,14 @@
       // Aktion: derselbe Teppich zum alten Variantenpreis, dieselbe Rechnung. Liquid liefert
       // compare_at_price nur bei aktiver Aktion. Greift beim alten Preis der Mindestpreis,
       // gibt es keinen Streichpreis - die Rundung ergaebe sonst einen Cent-"Rabatt".
+      // Der Formzuschlag ist in beiden Summen derselbe: der Rabatt gilt nicht fuer ihn.
       var summeAlt = q('[data-summe-alt]');
       if (summeAlt) {
         var preisAlt = parseInt(target.compare_at_price, 10);
         var zeigen = false;
         if (preisAlt > preis) {
           var mengeAlt = M.mengeMitMindestpreis(flaeche, preisAlt, Math.max(0, mindestCent - kettelCent));
-          var altSumme = mengeAlt * preisAlt + kettelCent + pauschaleCent;
+          var altSumme = mengeAlt * preisAlt + kettelCent + pauschaleCent + zuschlagCent;
           if (mengeAlt === M.mengeHundertstelM2(flaeche) && altSumme > summe) {
             summeAlt.textContent = euro(altSumme);
             summeAlt.setAttribute('aria-label', 'statt ' + euro(altSumme));
@@ -1189,12 +1231,22 @@
         }
         summeAlt.hidden = !zeigen;
       }
+      // Der Endpreis enthaelt den Zuschlag; der Hinweis nennt ihn, nur wenn er faellig ist.
+      var zh = q('[data-zuschlag-hinweis]');
+      if (zh) {
+        var aktion = aktionLaeuft || preisAltRoh > preis;
+        zh.textContent = zuschlagCent > 0
+          ? 'Enthält ' + euro(zuschlagCent) + ' Formzuschlag.' + (aktion ? ' Der Aktionsrabatt gilt nicht für den Formzuschlag.' : '')
+          : '';
+        zh.hidden = !(zuschlagCent > 0);
+      }
       rechnung.hidden = false;
 
       stand = {
         form: f, w: b.wert, l: l.wert, flaeche: abgerechnet, menge: menge,
         kante: kante, kantenEinheiten: kantenEinheiten, masse: masse, mindest: mindest,
-        zuschnitt: zs, radius: f === 'abgerundete-ecken' ? eckradius() : ''
+        zuschnitt: zs, radius: f === 'abgerundete-ecken' ? eckradius() : '',
+        zuschlagCent: zuschlagCent
       };
       cta.hidden = false;
       cta.disabled = inFlight || bandFehlt;
@@ -1309,6 +1361,19 @@
           properties: { 'Zu Teppich': d.produkt, 'Farbe': target.farbe || '', 'Maße': stand.masse, '_Gruppe': gruppe }
         });
         gesamtMenge += 1;
+      }
+      // Formzuschlag: Serviceprodukt zu 0,01 EUR, Menge = Zuschlag in Cent. Die
+      // Hauptzeile nennt ihn in _Formzuschlag (wie _Rollenzuschnitt), damit
+      // Warenkorb und Bestellmail eine fehlende oder zu kleine Zeile erkennen.
+      if (stand.zuschlagCent > 0) {
+        if (!fzProduktOk) return;
+        p['_Formzuschlag'] = String(stand.zuschlagCent);
+        zeilen.push({
+          id: fzProdukt.id,
+          quantity: stand.zuschlagCent,
+          properties: { 'Zu Teppich': d.produkt, 'Farbe': target.farbe || '', 'Form': FORM[stand.form], '_Gruppe': gruppe }
+        });
+        gesamtMenge += stand.zuschlagCent;
       }
       // Gemeinsamer Rollenbestand: die Bundle-Variante bucht den Verbrauch im
       // Checkout von der Rollenware ab. Die Hauptzeile nennt ihn ebenfalls

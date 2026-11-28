@@ -99,14 +99,18 @@ test('Kante je Form', () => {
   // Halbrund: Bogen plus gerade Seite.
   assert.equal(M.umfangM('halbrund', 200), (Math.PI * 100 + 200) / 100);
   assert.equal(M.kanteEinheiten(M.umfangM('halbrund', 200)), 514);
-  for (const f of ['viertelkreis', 'sechseck', 'achteck']) assert.equal(M.umfangM(f, 150), 6, f);
-  for (const f of ['abgerundete-ecken', 'dreieck']) assert.equal(M.umfangM(f, 200, 300), 10, f);
+  // Echte Kontur statt Box (Formeln: qa/tests/masstepich-formzuschlag.test.mjs).
+  assert.equal(M.kanteEinheiten(M.umfangM('viertelkreis', 150)), 536);
+  assert.equal(M.umfangM('sechseck', 150), 4.5);
+  assert.equal(M.kanteEinheiten(M.umfangM('achteck', 150)), 497);
+  assert.equal(M.umfangM('abgerundete-ecken', 200, 300), 10, 'ohne Eckradius wie Rechteck');
+  assert.equal(M.kanteEinheiten(M.umfangM('dreieck', 200, 300)), 861);
 });
 
-test('Endpreis neuer Formen: Box mal Preis plus Kante', () => {
+test('Endpreis neuer Formen: Box mal Preis plus echte Kante', () => {
   assert.equal(M.summeCent({ form: 'halbrund', w: 200, l: 0, preisCent: 79, mindestCent: 0, kettelCent: 19 }), 200 * 79 + 514 * 19);
-  assert.equal(M.summeCent({ form: 'sechseck', w: 200, preisCent: 79, mindestCent: 0, kettelCent: 19 }), 400 * 79 + 800 * 19);
-  assert.equal(M.summeCent({ form: 'dreieck', w: 200, l: 300, preisCent: 79, mindestCent: 0, kettelCent: 19 }), 600 * 79 + 1000 * 19);
+  assert.equal(M.summeCent({ form: 'sechseck', w: 200, preisCent: 79, mindestCent: 0, kettelCent: 19 }), 400 * 79 + 600 * 19);
+  assert.equal(M.summeCent({ form: 'dreieck', w: 200, l: 300, preisCent: 79, mindestCent: 0, kettelCent: 19 }), 600 * 79 + 861 * 19);
 });
 
 test('Rollenverbrauch neuer Formen ueber die Box', () => {
