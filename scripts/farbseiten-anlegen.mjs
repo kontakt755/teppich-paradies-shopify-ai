@@ -96,7 +96,8 @@ export function plan(produkt) {
   const florart = teile.length >= 3 ? teile[1] : '';
   const kurz = produkt.title.replace(/\s+Teppich nach Ma(ß|ss)\s*$/i, '').trim();
   const handleBasis = produkt.handle.replace(/-teppich-nach-mass$/, '');
-  const form = formen[0];
+  // Ohne den Zusatz ":Anfrage" (reine Anfrageform, snippets/tp-mass-formen).
+  const form = formen[0].split(':')[0];
 
   const eintraege = [];
   const ausgelassen = [];

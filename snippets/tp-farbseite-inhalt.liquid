@@ -32,7 +32,10 @@
   if tfi_breite == blank
     assign tfi_breite = tfi_p.metafields.service.max_breite_cm.value
   endif
-  assign tfi_formen = tfi_p.metafields.service.formen.value | join: ', '
+  capture tfi_formen
+    render 'tp-mass-formen-text', product: tfi_p
+  endcapture
+  assign tfi_formen = tfi_formen | strip
 
   capture tfi_kante
     render 'tp-mass-kante-wort', product: tfi_p

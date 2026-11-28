@@ -1,0 +1,32 @@
+{%- doc -%}
+  Formen eines Teppichs nach Mass als Text fuer Kunden (Uebersicht, Farbseite),
+  z. B. "Rechteck, Oval mit geraden Seiten, Halbrund (auf Anfrage)". Ohne
+  service.formen keine Ausgabe.
+
+  @param {object} product - Teppich nach Mass
+{%- enddoc -%}
+{%- liquid
+  assign tmft_text = ''
+  for tmft_wert in product.metafields.service.formen.value
+    assign tmft_teile = tmft_wert | strip | split: ':'
+    assign tmft_name = tmft_teile[0] | strip
+    if tmft_name == blank
+      continue
+    endif
+    assign tmft_klein = tmft_name | downcase
+    if tmft_klein == 'oval gerade'
+      assign tmft_name = 'Oval mit geraden Seiten'
+    elsif tmft_klein == 'organisch'
+      assign tmft_name = 'Organische Form'
+    endif
+    assign tmft_zusatz = tmft_teile[1] | strip | downcase
+    if tmft_zusatz == 'anfrage'
+      assign tmft_name = tmft_name | append: ' (auf Anfrage)'
+    endif
+    if tmft_text != blank
+      assign tmft_text = tmft_text | append: ', '
+    endif
+    assign tmft_text = tmft_text | append: tmft_name
+  endfor
+  echo tmft_text
+-%}

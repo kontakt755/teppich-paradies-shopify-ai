@@ -114,16 +114,11 @@
     # Kleinste Seite wie im Konfigurator (blocks/tp-einfass-konfigurator, min_seite_cm).
     assign tmbsp_min = product.metafields.service.min_seite_cm.value | default: 50 | times: 1 | at_least: 10
     # Der Konfigurator waehlt die erste Form aus service.formen vor. Nur wenn das das
-    # Rechteck ist, oeffnet der Link genau das Mass, dessen Preis hier steht.
-    assign tmbsp_form = ''
-    for tmbsp_f in product.metafields.service.formen.value
-      assign tmbsp_fk = tmbsp_f | strip | downcase
-      case tmbsp_fk
-        when 'rechteck', 'rund', 'oval', 'schablone', 'skizze'
-          assign tmbsp_form = tmbsp_fk
-          break
-      endcase
-    endfor
+    # Rechteck mit Preis ist, oeffnet der Link genau das Mass, dessen Preis hier steht.
+    capture tmbsp_formen
+      render 'tp-mass-formen', product: product
+    endcapture
+    assign tmbsp_form = tmbsp_formen | strip | split: ',' | first
     if tmbsp_form != blank and tmbsp_form != 'rechteck'
       assign tmbsp_ok = false
     endif

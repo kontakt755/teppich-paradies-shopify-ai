@@ -4,7 +4,7 @@
   80 x 150 cm und Lieferzeit, darunter die Einstiege "rund" und "Laeufer".
 
   Alles aus den Produktdaten, nichts im Editor getippt:
-  - Formen aus service.formen (wie blocks/tp-einfass-konfigurator), leer = Rechteck
+  - Formen aus service.formen (snippets/tp-mass-formen-text), leer = Rechteck
   - Preis aus snippets/tp-mass-beispiel (dieselbe Rechnung wie Konfigurator und
     Warenkorb), guenstigste lieferbare Farbe; passt 80 x 150 nicht, entfaellt die Zeile
   - Lieferzeit nur aus service.lieferzeit, sonst Strich
@@ -38,16 +38,10 @@
         {%- endfor -%}
         {%- if tp_mu_preis != blank -%}
           {%- liquid
-            assign tp_mu_formen = ''
-            for tp_mu_f in tp_mu_p.metafields.service.formen.value
-              assign tp_mu_fs = tp_mu_f | strip
-              if tp_mu_fs != blank
-                if tp_mu_formen != blank
-                  assign tp_mu_formen = tp_mu_formen | append: ', '
-                endif
-                assign tp_mu_formen = tp_mu_formen | append: tp_mu_fs
-              endif
-            endfor
+            capture tp_mu_formen
+              render 'tp-mass-formen-text', product: tp_mu_p
+            endcapture
+            assign tp_mu_formen = tp_mu_formen | strip
             if tp_mu_formen == blank
               assign tp_mu_formen = 'Rechteck'
             endif
