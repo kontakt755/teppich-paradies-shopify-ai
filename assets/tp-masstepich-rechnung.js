@@ -14,11 +14,31 @@
     return (wCm * lCm) / 10000;
   }
 
-  // Abgerechnet wird das Material, aus dem das Stueck geschnitten wird:
-  // rund und oval nach dem umschliessenden Rechteck.
+  // Formen, die nicht ueber zwei Seiten (Breite und Laenge) eingegeben werden.
+  // Das eine Mass steht immer in w. Alle anderen Formen: 'seiten'.
+  var EIN_MASS = {
+    rund: 'durchmesser', sechseck: 'durchmesser', achteck: 'durchmesser',
+    viertelkreis: 'radius', halbrund: 'breite'
+  };
+  var MASSWORT = { durchmesser: 'Durchmesser', radius: 'Radius', breite: 'Breite' };
+
+  function eingabe(form) {
+    return Object.prototype.hasOwnProperty.call(EIN_MASS, form) ? EIN_MASS[form] : 'seiten';
+  }
+
+  // Umschliessendes Rechteck in cm. Halbrund: w ist die gerade Seite, die Tiefe
+  // die aufgerundete Haelfte.
+  function boxCm(form, wCm, lCm) {
+    var art = eingabe(form);
+    if (art === 'seiten') return { b: wCm, l: lCm };
+    return { b: wCm, l: art === 'breite' ? Math.ceil(wCm / 2) : wCm };
+  }
+
+  // Abgerechnet wird das Material, aus dem das Stueck geschnitten wird: jede
+  // Form nach dem umschliessenden Rechteck.
   function abrechnungsflaecheM2(form, wCm, lCm) {
-    if (form === 'rund') return flaecheM2(wCm, wCm);
-    return flaecheM2(wCm, lCm);
+    var box = boxCm(form, wCm, lCm);
+    return flaecheM2(box.b, box.l);
   }
 
   function echteFlaecheM2(form, wCm, lCm) {
@@ -35,7 +55,16 @@
       var b = lCm / 200;
       return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
     }
-    return (2 * (wCm + lCm)) / 100;
+    // Zwei gerade Seiten und an den Enden zusammen ein Kreis mit der kurzen Seite.
+    if (form === 'oval-gerade') {
+      return (2 * Math.abs(lCm - wCm) + Math.PI * Math.min(wCm, lCm)) / 100;
+    }
+    // Bogen plus gerade Seite.
+    if (form === 'halbrund') return ((Math.PI * wCm) / 2 + wCm) / 100;
+    // Sonst die Kante der Box: Rechteck, abgerundete Ecken, Dreieck, Sechseck,
+    // Achteck, Viertelkreis (4 x Radius).
+    var box = boxCm(form, wCm, lCm);
+    return (2 * (box.b + box.l)) / 100;
   }
 
   // Warenkorbmenge bei Preis pro m2: volle Quadratmeter, aufgerundet.
@@ -73,6 +102,34 @@
     return Math.max(1, Math.ceil(areaM2 / deckungM2 - EPS));
   }
 
+  // Kleinstes und groesstes Mass einer Ein-Mass-Form (ausser Rund): dieselben
+  // Grenzen wie beim Rechteck, angewandt auf die Box. max 0 = ohne Grenze.
+  // o: { minW, minL, maxW, maxL, richtung } in cm
+  function masseGrenzen(form, o) {
+    var halb = eingabe(form) === 'breite';
+    var minW = o.minW || 50;
+    var minL = o.minL || 50;
+    // Halbrund: w misst quer, die Tiefe (w/2) muss die Mindestseite halten.
+    var min = halb ? Math.max(minW, 2 * minL) : Math.max(minW, minL);
+    var tiefeJeW = halb ? 2 : 1;
+    var grenzen = [];
+    if (o.richtung === 'laengs') {
+      // w liegt quer zur Rolle, die Tiefe entlang.
+      if (o.maxW) grenzen.push(o.maxW);
+      if (o.maxL) grenzen.push(tiefeJeW * o.maxL);
+    } else {
+      // kurze Seite (Tiefe) in die Rolle, lange Seite (w) hoechstens maxL.
+      if (o.maxW) grenzen.push(tiefeJeW * o.maxW);
+      if (o.maxL) grenzen.push(o.maxL);
+    }
+    return { min: min, max: grenzen.length ? Math.min.apply(null, grenzen) : 0 };
+  }
+
+  function gewichtMeldung(o) {
+    return 'Höchstens ' + o.maxKg + ' kg Versandgewicht – bei dieser Qualität bis ca. ' +
+      String(Math.floor((o.maxKg / o.kgProQm) * 100) / 100).replace('.', ',') + ' m².';
+  }
+
   // o: { form, w, l, maxW, maxL, minW, minL } in cm
   // Rechteck und Oval werden quer oder laengs aus der Rolle geschnitten:
   // entscheidend ist, dass die kuerzere Seite in die Rolle passt (maxW) und
@@ -87,6 +144,14 @@
       if (o.w < minW) f.push('Durchmesser mindestens ' + minW + ' cm.');
       if (o.maxW && o.w > o.maxW) f.push('Durchmesser höchstens ' + o.maxW + ' cm.');
       if (o.richtung === 'laengs' && o.maxL && o.w > o.maxL) f.push('Durchmesser höchstens ' + o.maxL + ' cm entlang der Rolle.');
+      return f;
+    }
+    if (eingabe(o.form) !== 'seiten') {
+      var wort = MASSWORT[eingabe(o.form)];
+      var g = masseGrenzen(o.form, o);
+      if (o.w < g.min) f.push(wort + ' mindestens ' + g.min + ' cm.');
+      if (g.max && o.w > g.max) f.push(wort + ' höchstens ' + g.max + ' cm.');
+      if (!f.length && o.maxKg > 0 && gewichtKg(o.form, o.w, o.l, o.kgProQm) > o.maxKg + EPS) f.push(gewichtMeldung(o));
       return f;
     }
     if (!(o.l > 0)) return ['Bitte die Länge eingeben.'];
@@ -104,8 +169,7 @@
     }
     var kg = gewichtKg(o.form, o.w, o.l, o.kgProQm);
     if (!f.length && o.maxKg > 0 && kg > o.maxKg + EPS) {
-      f.push('Höchstens ' + o.maxKg + ' kg Versandgewicht – bei dieser Qualität bis ca. ' +
-        String(Math.floor((o.maxKg / o.kgProQm) * 100) / 100).replace('.', ',') + ' m².');
+      f.push(gewichtMeldung(o));
     }
     return f;
   }
@@ -159,13 +223,14 @@
   // vom Bestand der Rollenware abbucht. Gleiche Regel wie
   // operations/lib/rollenverbrauch.mjs: passt die laengere Seite quer in die
   // Rolle, wird nur die kuerzere abgeschnitten (2 x 3 m aus 4 m: 2 m),
-  // sonst die laengere. Rund und oval nach dem umschliessenden Rechteck.
+  // sonst die laengere. Jede Form nach dem umschliessenden Rechteck.
   // varianten: [{ id, cm, available }] - genommen wird die kleinste Variante,
   // die den Verbrauch deckt (Bundle-Raster 25 cm = 1 m2 bei 4 m Breite).
   // Ergebnis null = Mass passt nicht auf die Rolle.
   function rollenZuschnitt(form, wCm, lCm, rollenbreiteCm, varianten, richtung) {
-    var w = Number(wCm);
-    var l = form === 'rund' ? w : Number(lCm);
+    var box = boxCm(form, Number(wCm), Number(lCm));
+    var w = box.b;
+    var l = box.l;
     var rb = Number(rollenbreiteCm);
     if (!(w > 0) || !(l > 0) || !(rb > 0)) return null;
     if (richtung && richtung !== 'laengs') return null;
@@ -189,6 +254,9 @@
   root.TPMass = {
     summeCent: summeCent,
     rollenZuschnitt: rollenZuschnitt,
+    eingabe: eingabe,
+    boxCm: boxCm,
+    masseGrenzen: masseGrenzen,
     flaecheM2: flaecheM2,
     abrechnungsflaecheM2: abrechnungsflaecheM2,
     echteFlaecheM2: echteFlaecheM2,
