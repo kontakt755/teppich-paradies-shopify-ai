@@ -393,6 +393,8 @@ export function ausfuehrungFuer(props = {}, kettel = null) {
   const zeilen = [];
   const mass = w('Maße');
   if (mass) zeilen.push(`Fertigmaß: ${mass}${w('Form') ? ` (${w('Form')})` : ''}`);
+  // Abgerundete Ecken: reine Auftragsangabe, gehoert zum Zuschnitt.
+  if (w('Eckradius')) zeilen.push(`Eckradius: ${w('Eckradius')}`);
   // Profile nach Mass (blocks/tp-laengen-zuschnitt): Zuschnitt je Stueck und Bohrung.
   const stueckLaenge = w('Länge je Stück');
   if (stueckLaenge) zeilen.push(`Zuschnitt: ${(w('Anzahl') || '1').replace(/\s*Stück$/, '')} × ${stueckLaenge}`);

@@ -4,7 +4,13 @@ import { propertiesMap } from './resolve.mjs';
 const NUMMER = '(?:\\d+(?:[.,]\\d+)?)';
 const positiv = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
 const n = v => positiv(Number(String(v).replace(',', '.')));
-const formVon = v => ({ rechteck: 'rechteck', quadrat: 'rechteck', rund: 'rund', kreis: 'rund', oval: 'oval' })[String(v || '').trim().toLowerCase()] || null;
+// Weitere Formen des Konfigurators: fuer sie rechnet die Packhilfe keine Flaeche.
+const UNREGELMAESSIG = ['oval mit geraden seiten', 'oval gerade', 'halbrund', 'viertelkreis', 'abgerundete ecken', 'dreieck', 'sechseck', 'achteck', 'organische form'];
+const formVon = v => {
+  const t = String(v || '').trim().toLowerCase();
+  if (UNREGELMAESSIG.includes(t)) return 'andere';
+  return { rechteck: 'rechteck', quadrat: 'rechteck', rund: 'rund', kreis: 'rund', oval: 'oval' }[t] || null;
+};
 const cm = (v, einheit) => {
   const wert = n(v), faktor = { mm: 0.1, cm: 1, m: 100 }[einheit];
   return wert && faktor ? Math.round(wert * faktor * 1e6) / 1e6 : null;

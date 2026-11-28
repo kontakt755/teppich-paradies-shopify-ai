@@ -16,10 +16,13 @@ export function berechnePackhilfe(positionen, { kernCm = 0, zugabeCm = 2, verpac
     const masseOk = positiv(p.breiteCm) && positiv(p.laengeCm);
     const mengeOk = positiv(p.menge) && Number.isInteger(p.menge);
     const form = formen.get(typeof p.form === 'string' ? p.form.trim().toLowerCase() : '');
+    // Halbrund, Sechseck usw.: Aus Breite und Laenge folgt weder Flaeche noch Packmass.
+    const unregelmaessig = p.form === 'andere';
     const formOk = Boolean(form) && (form !== 'rund' || p.breiteCm === p.laengeCm);
     if (!masseOk) fehlt(`${name}: Breite/Länge in cm fehlen oder sind ungültig`);
     if (!mengeOk) fehlt(`${name}: positive ganze Menge fehlt oder ist ungültig`);
-    if (!formOk) fehlt(`${name}: Form fehlt oder ist widersprüchlich (rund braucht gleiche Durchmesser)`);
+    if (unregelmaessig) fehlt(`${name}: unregelmäßige Form – Fläche, Gewicht und Packmaße selbst ermitteln`);
+    else if (!formOk) fehlt(`${name}: Form fehlt oder ist widersprüchlich (rund braucht gleiche Durchmesser)`);
     if (!positiv(p.gewichtGm2)) fehlt(`${name}: Gesamtgewicht in g/m² fehlt oder ist ungültig`);
     if (!positiv(p.dickeMm)) fehlt(`${name}: Dicke in mm fehlt oder ist ungültig`);
     const a = masseOk && mengeOk && formOk ? endlich(p.breiteCm * p.laengeCm / 10000 * p.menge * (form === 'rechteck' ? 1 : Math.PI / 4)) : null;

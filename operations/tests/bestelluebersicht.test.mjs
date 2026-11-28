@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { aufbereiten, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
+import { ausfuehrungFuer, aufbereiten, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
 import { argumente, pruefeAusgabe, ladeExport, STANDARD_AUSGABE } from '../scripts/bestelluebersicht.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
 
@@ -486,4 +486,10 @@ test('Musterversand erstattet: reine Musterbestellung bleibt bezahlt; erstattete
   assert.equal(mit([musterM], { displayFinancialStatus: 'PAID', ...summe('0.00') }), undefined, 'kostenlose Musterbestellung: kein Hinweis');
   assert.equal(mit([musterM, paket], { displayFinancialStatus: 'PAID', ...summe('104.99') }), undefined, 'mit Ware: kein Musterversand');
   assert.equal(mit([musterM], { displayFinancialStatus: 'PARTIALLY_REFUNDED', ...summe('2.00') }), undefined, 'Teilerstattung bleibt Restumfang pruefen');
+});
+
+test('Abgerundete Ecken: der Eckradius steht in der Ausfuehrung, nur wenn bestellt', () => {
+  const props = { 'Maße': '200 × 300 cm', Form: 'Abgerundete Ecken', Eckradius: '20 cm', Einfassung: 'Gekettelt', 'Kante umlaufend': '10,00 m' };
+  assert.deepEqual(ausfuehrungFuer(props), ['Fertigmaß: 200 × 300 cm (Abgerundete Ecken)', 'Eckradius: 20 cm', 'Einfassung: Gekettelt, umlaufend 10,00 m']);
+  assert.deepEqual(ausfuehrungFuer({ 'Maße': '200 × 300 cm', Form: 'Rechteck' }), ['Fertigmaß: 200 × 300 cm (Rechteck)']);
 });

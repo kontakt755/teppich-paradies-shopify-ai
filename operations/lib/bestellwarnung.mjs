@@ -156,7 +156,11 @@ function fertigmass(p) {
 function formRechenbar({ breite, laenge, rund, form }) {
   if (!form) return true;
   if (form === 'Rund') return breite === laenge;
-  return !rund && ['Rechteck', 'Oval'].includes(form);
+  if (rund) return false;
+  // Formen mit einem Mass: Das umschliessende Rechteck steht fest.
+  if (['Sechseck', 'Achteck', 'Viertelkreis'].includes(form)) return breite === laenge;
+  if (form === 'Halbrund') return laenge === Math.ceil(breite / 2);
+  return ['Rechteck', 'Oval', 'Oval mit geraden Seiten', 'Abgerundete Ecken', 'Dreieck'].includes(form);
 }
 
 /** Verkaufte Menge gegen Fertigmass. Abweichung: mehrere Stuecke oder Mindestflaeche, die Rechnung traefe nicht. */
@@ -205,7 +209,10 @@ function unsicherheiten({ p, ziel, wegBelegt, kettelpreis = null, fertig = null 
   if (['abweichung', 'unlesbar', 'waise'].includes(p.masspruefung?.status)) gruende.push('Menge, die Maßprüfung ist offen');
   if (gekettelt && !fertig && ziel !== 'kettler' && !(ziel === 'kunde' && kettelpreis !== null)) gruende.push('Ketteln außerhalb unseres Kettlers, Preis nicht hinterlegt');
   // Die Kettlerpreise sind nur fuer gerade Kanten belegt.
-  if (gekettelt && !fertig && ziel === 'kettler' && (masse?.rund || masse?.form === 'Rund' || masse?.form === 'Oval')) gruende.push('Ketteln rund oder oval, Preis nicht belegt');
+  if (gekettelt && !fertig && ziel === 'kettler') {
+    if (masse?.rund || masse?.form === 'Rund' || masse?.form === 'Oval') gruende.push('Ketteln rund oder oval, Preis nicht belegt');
+    else if (masse?.form && masse.form !== 'Rechteck') gruende.push(`Ketteln der Form „${masse.form}“, Preis nicht belegt`);
+  }
   if (!gekettelt && !fertig && (p.ausfuehrung ?? []).some(mussEingefasstWerden)) gruende.push('Einfassung, Kosten nicht hinterlegt');
   if (!wegBelegt) gruende.push('Lieferweg schon bearbeiteter Ware, er ist nicht vermerkt');
   return gruende;
