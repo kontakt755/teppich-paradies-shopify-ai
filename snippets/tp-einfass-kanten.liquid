@@ -225,16 +225,33 @@
                   assign tk_mindest = tk_mp | times: 100 | round
                 endif
                 assign tk_ml = tk_p.metafields.service.max_laenge_cm.value | times: 1
-                # Ohne service.formen gibt es nur Rechteck (wie im Konfigurator).
-                assign tk_formen = tk_p.metafields.service.formen.value | join: ',' | downcase | remove: ' '
-                if tk_formen == blank
-                  assign tk_formen = 'rechteck'
+                # Formen mit Preis und nur auf Anfrage (snippets/tp-mass-formen). Ohne
+                # service.formen gibt es nur Rechteck (wie im Konfigurator).
+                capture tk_formen_roh
+                  render 'tp-mass-formen', product: tk_p
+                endcapture
+                assign tk_formen_roh = tk_formen_roh | strip
+                if tk_formen_roh == blank
+                  assign tk_formen_roh = 'rechteck'
                 endif
+                assign tk_formen_roh = tk_formen_roh | split: ','
+                assign tk_formen = ''
+                assign tk_anfrage = ''
+                for tk_f in tk_formen_roh
+                  assign tk_fk = tk_f | remove: ':anfrage'
+                  if tk_fk == tk_f
+                    assign tk_formen = tk_formen | append: tk_fk | append: ','
+                  else
+                    assign tk_anfrage = tk_anfrage | append: tk_fk | append: ','
+                  endif
+                endfor
                 assign tk_formen = tk_formen | split: ','
+                assign tk_anfrage = tk_anfrage | split: ','
               -%}
               {
                 "art": {{ tk_art | json }},
                 "formen": {{ tk_formen | json }},
+                "anfrage": {{ tk_anfrage | json }},
                 "url": {{ tk_p.url | json }},
                 "aktiv": {% if tk_p.id == product.id %}true{% else %}false{% endif %},
                 "inkl": {% if tk_art == 'ketteln' and tk_ki != 'true' %}false{% else %}true{% endif %},

@@ -251,6 +251,7 @@ export function konfiguratorPreis(ek, variantId, w, l) {
   }
   const ersteForm = Array.isArray(ek.formen) ? ek.formen.find(Boolean) : null;
   if (ersteForm && ersteForm !== 'rechteck') fehler.push(`Konfigurator waehlt zuerst ${ersteForm}, nicht Rechteck`);
+  if (Array.isArray(ek.anfrage_formen) && ek.anfrage_formen.includes('rechteck')) fehler.push('Rechteck gibt es im Konfigurator nur auf Anfrage');
   const minCm = Number(ek.min_seite_cm) > 0 ? Math.round(Number(ek.min_seite_cm)) : 50;
   if (typeof t.available !== 'boolean') fehler.push('Verfuegbarkeit fehlt im Konfigurator');
   const preis = parseInt(t.price, 10);

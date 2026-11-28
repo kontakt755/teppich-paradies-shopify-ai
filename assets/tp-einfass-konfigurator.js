@@ -40,8 +40,13 @@
     fertig: 'vom Hersteller eingefasst',
     raummass: 'ohne Einfassung'
   };
-  var FORM = { rechteck: 'Rechteck', rund: 'Rund', oval: 'Oval', schablone: 'Schablone', skizze: 'Skizze' };
+  var FORM = { rechteck: 'Rechteck', rund: 'Rund', oval: 'Oval', 'oval-gerade': 'Oval mit geraden Seiten', halbrund: 'Halbrund', viertelkreis: 'Viertelkreis', 'abgerundete-ecken': 'Abgerundete Ecken', dreieck: 'Dreieck', sechseck: 'Sechseck', achteck: 'Achteck', organisch: 'Organische Form', schablone: 'Schablone', skizze: 'Skizze' };
+  // Formen, die es nur auf Anfrage gibt, mit eigenem Text.
   var ANFRAGE = {
+    organisch: {
+      titel: 'Teppich in organischer Form', wort: 'Skizze',
+      text: 'Schicken Sie uns eine Skizze oder ein Foto mit den wichtigsten Maßen. Wir melden uns mit einem Angebot.'
+    },
     schablone: {
       titel: 'Teppich nach Schablone', wort: 'Schablone',
       text: 'Schicken Sie uns ein Foto Ihrer Schablone mit den wichtigsten Maßen. Wir melden uns mit einem Angebot.'
@@ -51,6 +56,36 @@
       text: 'Zeichnen Sie die Form mit Maßen auf und schicken Sie uns ein Foto. Wir melden uns mit einem Angebot.'
     }
   };
+  // Beschriftung des ersten Felds und was bei einer Form ":Anfrage" zu nennen ist,
+  // je Eingabeart (TPMass.eingabe).
+  var MASSWORT = { seiten: 'Breite', durchmesser: 'Durchmesser', radius: 'Radius', breite: 'Breite' };
+  var ANFRAGE_MASSE = { seiten: 'Breite und Länge', durchmesser: 'den Durchmesser', radius: 'den Radius', breite: 'die Breite der geraden Seite' };
+  // Formen mit nur einem Durchmesser: Anzeige "Ø d", nur eine Masslinie.
+  var DURCHMESSER = { rund: true, sechseck: true, achteck: true };
+  // Raumansicht: Rundungen per border-radius, gerade Schraegen per clip-path.
+  var RAUM_RADIUS = { rund: '50%', oval: '50%', 'oval-gerade': '999px', halbrund: '50% 50% 0 0 / 100% 100% 0 0', viertelkreis: '0 100% 0 0' };
+  var RAUM_SCHNITT = {
+    dreieck: 'polygon(0 0, 0 100%, 100% 100%)',
+    sechseck: 'polygon(100% 50%, 75% 93.3%, 25% 93.3%, 0 50%, 25% 6.7%, 75% 6.7%)',
+    achteck: 'polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%)'
+  };
+
+  // Mass fuer Anzeige ohne "cm": "Ø 200", "Radius 150", "200 × 300".
+  function massAnzeige(f, w, l) {
+    if (DURCHMESSER[f]) return 'Ø ' + w;
+    if (f === 'viertelkreis') return 'Radius ' + w;
+    return w + ' × ' + l;
+  }
+
+  // Angaben fuer den Anfrageweg; null, wenn die Form einen Preis hat.
+  function anfrageDaten(f, liste, M) {
+    if (ANFRAGE[f]) return ANFRAGE[f];
+    if (!FORM[f] || liste.indexOf(f) < 0) return null;
+    return {
+      titel: 'Teppich auf Anfrage: ' + FORM[f], wort: null,
+      text: 'Nennen Sie uns ' + ANFRAGE_MASSE[M.eingabe(f)] + '. Wir melden uns mit einem Angebot.'
+    };
+  }
   // Beliebte Groessen als Abkuerzung - nur, was in die Grenzen des Produkts passt.
   var GROESSEN = {
     eckig: [[160, 230], [200, 300], [250, 350], [300, 400]],
@@ -126,6 +161,32 @@
     return el;
   }
 
+  // Umriss der Form in der Box x/y/pw/ph - dieselbe Form fuer Flaeche, Kante und
+  // Zeichnung. eckePx: Eckradius im Zeichnungsmassstab.
+  function formElement(f, x, y, pw, ph, attrs, parent, eckePx) {
+    function el(name, a) { return svgEl(name, Object.assign(a, attrs), parent); }
+    var r = x + pw, u = y + ph, cx = x + pw / 2, cy = y + ph / 2;
+    if (f === 'rund') return el('circle', { cx: cx, cy: cy, r: pw / 2 });
+    if (f === 'oval') return el('ellipse', { cx: cx, cy: cy, rx: pw / 2, ry: ph / 2 });
+    var d = '';
+    if (f === 'halbrund') d = 'M' + x + ' ' + u + ' A' + pw / 2 + ' ' + ph + ' 0 0 1 ' + r + ' ' + u + ' Z';
+    else if (f === 'viertelkreis') d = 'M' + x + ' ' + u + ' V' + y + ' A' + pw + ' ' + ph + ' 0 0 1 ' + r + ' ' + u + ' Z';
+    else if (f === 'dreieck') d = 'M' + x + ' ' + y + ' V' + u + ' H' + r + ' Z';
+    else if (f === 'sechseck') {
+      // Gleichseitig, der Durchmesser misst von Ecke zu Ecke ueber die volle Breite.
+      var h = (pw / 2) * 0.866;
+      d = 'M' + r + ' ' + cy + ' L' + (cx + pw / 4) + ' ' + (cy + h) + ' H' + (cx - pw / 4) + ' L' + x + ' ' + cy +
+        ' L' + (cx - pw / 4) + ' ' + (cy - h) + ' H' + (cx + pw / 4) + ' Z';
+    } else if (f === 'achteck') {
+      var a = pw * 0.2929;
+      d = 'M' + (x + a) + ' ' + y + ' H' + (r - a) + ' L' + r + ' ' + (y + a) + ' V' + (u - a) + ' L' + (r - a) + ' ' + u +
+        ' H' + (x + a) + ' L' + x + ' ' + (u - a) + ' V' + (y + a) + ' Z';
+    }
+    if (d) return el('path', { d: d });
+    var rx = f === 'oval-gerade' ? Math.min(pw, ph) / 2 : f === 'abgerundete-ecken' ? Math.min(eckePx || 0, pw / 2, ph / 2) : 2;
+    return el('rect', { x: x, y: y, width: pw, height: ph, rx: rx });
+  }
+
   function init(root) {
     if (root.getAttribute('data-tp-ek-bereit')) return;
     root.setAttribute('data-tp-ek-bereit', '1');
@@ -186,6 +247,8 @@
     var maxKg = Number(d.max_gewicht_kg) > 0 ? Number(d.max_gewicht_kg) : 0;
     // Rollenbreiten der Meterware in cm, nur fuer die interne Warenkorbzeile.
     var rollen = (d.rollen || []).map(Number).filter(function (n) { return n > 0; });
+    // Formen, die dieses Produkt nur auf Anfrage anbietet.
+    var anfrageFormen = (d.anfrage_formen || []).filter(Boolean);
     // Gemeinsamer Rollenbestand: je Teppich eine Variante des Bundles
     // "Zuschnitt von der Rolle" (Komponente = Rollenware). Alle Varianten
     // kosten gleich viel: 0 EUR oder genau eine Einheit (0,01 m2) des
@@ -285,6 +348,12 @@
       return c ? c.value : 'rechteck';
     }
 
+    // Eckradius in cm (nur Form "abgerundete Ecken"), reine Auftragsangabe.
+    function eckradius() {
+      var c = root.querySelector('input[name^="tp-ek-radius-"]:checked');
+      return c ? c.value : '';
+    }
+
     // Nur Varianten aus der Freigabeliste. Die Farbwahl meldet ihre Variante
     // per tp:farbe-wechsel; sonst gilt ?variant= - eine fremde ID fuehrt zu
     // keiner Auswahl statt zu einer geratenen.
@@ -312,15 +381,19 @@
       groessenForm = f;
       groessenMaxW = maxW;
       leeren(groessen);
-      var liste = f === 'rund'
-        ? GROESSEN.rund.filter(function (x) { return x >= minCm && x <= maxW; }).map(function (x) { return [x, x]; })
-        : eckigVorschlaege.filter(function (p) { return !M.pruefeMasse({ form: 'rechteck', w: p[0], l: p[1], minW: minCm, minL: minCm, maxW: maxW, maxL: maxL, richtung: rollenRichtung }).length; });
+      var passt = function (form, w, l) { return !M.pruefeMasse({ form: form, w: w, l: l, minW: minCm, minL: minCm, maxW: maxW, maxL: maxL, richtung: rollenRichtung }).length; };
+      var liste = [];
+      if (f === 'rund') liste = GROESSEN.rund.filter(function (x) { return x >= minCm && x <= maxW; });
+      if (f === 'durchmesser') liste = GROESSEN.rund.filter(function (x) { return passt('sechseck', x); });
+      liste = liste.map(function (x) { return [x, x]; });
+      // Radius und Halbrund bekommen keine Vorschlaege.
+      if (f === 'eckig') liste = eckigVorschlaege.filter(function (p) { return passt('rechteck', p[0], p[1]); });
       if (groessenWrap) groessenWrap.hidden = liste.length === 0;
       liste.forEach(function (p) {
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'tp-ek__groesse';
-        b.textContent = f === 'rund' ? 'Ø ' + p[0] : p[0] + ' × ' + p[1];
+        b.textContent = f === 'eckig' ? p[0] + ' × ' + p[1] : 'Ø ' + p[0];
         b.setAttribute('data-w', p[0]);
         b.setAttribute('data-l', p[1]);
         b.setAttribute('aria-pressed', 'false');
@@ -447,6 +520,16 @@
       }
     }
 
+    // Masslinien je Form: oben die Breite (oder Durchmesser/Radius), links die
+    // Hoehe. Beim Halbrund steht dort die echte Tiefe (halbe Breite).
+    function formMasse(f, w, l, x, y, pw, ph, obenY, linksX) {
+      var einMass = M.eingabe(f) !== 'seiten';
+      var radius = f === 'viertelkreis' ? 'Radius ' + w + ' cm' : '';
+      masslinie(x, obenY, x + pw, obenY, DURCHMESSER[f] ? 'Ø ' + w + ' cm' : radius || (einMass ? w : l) + ' cm');
+      if (DURCHMESSER[f]) return;
+      masslinie(linksX, y, linksX, y + ph, radius || (f === 'halbrund' ? fmt(w / 2, w % 2 ? 1 : 0) : w) + ' cm');
+    }
+
     // Lupe unten rechts: die Kante in Nahaufnahme.
     function lupe(defs) {
       var lx = 314, ly = 204, r = 36, ky = ly + 8;
@@ -541,13 +624,18 @@
 
       if (bodenEbene) bodenEbene.style.setProperty('--tp-ek-horizont', bodenProzent + '%');
       // Waagerechte Ausdehnung im Raum ist die lange Seite, wie in der Zeichnung.
-      var quer = f === 'rund' ? w : l;
-      var tief = w;
+      var einMass = M.eingabe(f) !== 'seiten';
+      var quer = einMass ? w : l;
+      var tief = einMass ? l : w;
       var breiteProzent = Math.max(8, Math.min(86, (quer / raumBreiteCm) * 100));
       teppich.style.setProperty('--tp-ek-breite', breiteProzent.toFixed(2) + '%');
       teppich.style.setProperty('--tp-ek-seiten', (quer / tief).toFixed(3));
       teppich.style.setProperty('--tp-ek-liegt', (bodenProzent + (100 - bodenProzent) * 0.52).toFixed(1) + '%');
-      teppich.style.setProperty('--tp-ek-radius', f === 'rund' || f === 'oval' ? '50%' : '2px');
+      var ecke = Number(eckradius()) || 0;
+      teppich.style.setProperty('--tp-ek-radius', f === 'abgerundete-ecken'
+        ? (ecke / quer * 100).toFixed(1) + '% / ' + (ecke / tief * 100).toFixed(1) + '%'
+        : RAUM_RADIUS[f] || '2px');
+      teppich.style.setProperty('--tp-ek-schnitt', RAUM_SCHNITT[f] || 'none');
       teppich.style.setProperty('--tp-ek-textur', target && target.bild ? 'url("' + target.bild + '")' : 'none');
 
       if (BAND_CM[art]) {
@@ -601,30 +689,36 @@
       }
     }
 
+    // Legende: Rechteck, Rund und Oval erkennt man am Mass bzw. an der Zeichnung wie
+    // bisher; die uebrigen Formen werden genannt, der Eckradius mit.
+    function formZusatz(f) {
+      if (f === 'rechteck' || f === 'rund' || f === 'oval') return '';
+      return FORM[f] + (f === 'abgerundete-ecken' ? ', Eckradius ' + eckradius() + ' cm' : '');
+    }
+
     function zeichnen(f, w, l, beispiel) {
       leeren(svg);
       if (art === 'ketteln') {
         // Eine neutrale Draufsicht statt eines vergroesserten Kantenfotos.
         // Erst gueltige Eingaben duerfen eine konkrete Form und Masse zeigen.
         if (beispiel) { vorschau.hidden = true; return; }
-        var breit = f === 'rund' ? w : l;
-        var massstab = Math.min(240 / breit, 140 / w);
-        var pwSchema = breit * massstab, phSchema = w * massstab;
+        var einMassSchema = M.eingabe(f) !== 'seiten';
+        var breit = einMassSchema ? w : l, hoch = einMassSchema ? l : w;
+        var massstab = Math.min(240 / breit, 140 / hoch);
+        var pwSchema = breit * massstab, phSchema = hoch * massstab;
         var xSchema = 78 + (240 - pwSchema) / 2;
         var ySchema = 52 + (140 - phSchema) / 2;
         var outline = { fill: '#d8d2c7', stroke: '#777168', 'stroke-width': 2.2, 'stroke-dasharray': '1 2' };
-        if (f === 'rund') svgEl('circle', Object.assign({ cx: xSchema + pwSchema / 2, cy: ySchema + phSchema / 2, r: pwSchema / 2 }, outline), svg);
-        else if (f === 'oval') svgEl('ellipse', Object.assign({ cx: xSchema + pwSchema / 2, cy: ySchema + phSchema / 2, rx: pwSchema / 2, ry: phSchema / 2 }, outline), svg);
-        else svgEl('rect', Object.assign({ x: xSchema, y: ySchema, width: pwSchema, height: phSchema, rx: 2 }, outline), svg);
-        masslinie(xSchema, 32, xSchema + pwSchema, 32, f === 'rund' ? 'Ø ' + w + ' cm' : l + ' cm');
-        if (f !== 'rund') masslinie(54, ySchema, 54, ySchema + phSchema, w + ' cm');
-        legende.textContent = 'Ihr Maß · ' + (f === 'rund' ? 'Ø ' + w : w + ' × ' + l) + ' cm · ' + W.art + W.rundum + (band ? ' · ' + band.name : '');
+        formElement(f, xSchema, ySchema, pwSchema, phSchema, outline, svg, Number(eckradius()) * massstab);
+        formMasse(f, w, l, xSchema, ySchema, pwSchema, phSchema, 32, 54);
+        legende.textContent = ['Ihr Maß', formZusatz(f), massAnzeige(f, w, l) + ' cm', W.art + W.rundum, band ? band.name : ''].filter(Boolean).join(' · ');
         vorschau.hidden = false;
         return;
       }
-      var horiz = f === 'rund' ? w : l;
-      var s = Math.min(270 / horiz, 170 / w);
-      var pw = horiz * s, ph = w * s;
+      var einMass = M.eingabe(f) !== 'seiten';
+      var horiz = einMass ? w : l, hoehe = einMass ? l : w;
+      var s = Math.min(270 / horiz, 170 / hoehe);
+      var pw = horiz * s, ph = hoehe * s;
       var x = 46 + (270 - pw) / 2, y = 44 + (170 - ph) / 2;
       var defs = svgEl('defs', {}, svg);
       var fuellung = muster(defs, uid + '-muster',
@@ -632,10 +726,7 @@
         MATERIAL_ZOOM);
 
       function umriss(extra) {
-        var a = extra || {};
-        if (f === 'rund') return svgEl('circle', Object.assign({ cx: x + pw / 2, cy: y + ph / 2, r: pw / 2 }, a), svg);
-        if (f === 'oval') return svgEl('ellipse', Object.assign({ cx: x + pw / 2, cy: y + ph / 2, rx: pw / 2, ry: ph / 2 }, a), svg);
-        return svgEl('rect', Object.assign({ x: x, y: y, width: pw, height: ph, rx: 2 }, a), svg);
+        return formElement(f, x, y, pw, ph, extra || {}, svg, Number(eckradius()) * s);
       }
 
       /*
@@ -690,8 +781,7 @@
         }
       }
 
-      masslinie(x, 28, x + pw, 28, f === 'rund' ? 'Ø ' + w + ' cm' : l + ' cm');
-      if (f !== 'rund') masslinie(28, y, 28, y + ph, w + ' cm');
+      formMasse(f, w, l, x, y, pw, ph, 28, 28);
       // Der Chip benennt, was gerade zu sehen ist - eigenes Mass oder Beispiel.
       var tw = beispiel ? 104 : 88, tx = x + pw / 2 - tw / 2, ty = y + 8;
       svgEl('rect', { x: tx, y: ty, width: tw, height: 21, rx: 10.5, fill: 'rgba(255,255,255,.90)' }, svg);
@@ -708,7 +798,8 @@
       if (d.produkt) teile.push(d.produkt);
       var farbe = target ? [target.farbnummer, target.farbe].filter(Boolean).join(' ') : '';
       if (farbe) teile.push(farbe);
-      teile.push(f === 'rund' ? 'Ø ' + w + ' cm' : w + ' × ' + l + ' cm');
+      if (formZusatz(f)) teile.push(formZusatz(f));
+      teile.push(massAnzeige(f, w, l) + ' cm');
       // Herstellerbaender (service.bandfarben): Breite nicht belegt - keine cm-Angabe.
       teile.push(W.art + (band ? ' ' + bandText(band, ' ') : '') + ' (' + (d.band_hersteller ? 'schmales Band' : W.kante) + ')');
       if (!band && bandFest) teile.push('Bandfarbe: ' + bandFest);
@@ -718,19 +809,20 @@
     }
 
     function anfrageZeigen(f) {
-      var istAnfrage = !!ANFRAGE[f];
+      var info = anfrageDaten(f, anfrageFormen, M);
+      var istAnfrage = !!info;
       konfig.hidden = istAnfrage;
       if (anfrage) anfrage.hidden = !istAnfrage;
       if (!istAnfrage || !anfrage) return;
-      q('[data-anfrage-titel]').textContent = ANFRAGE[f].titel;
-      q('[data-anfrage-text]').textContent = ANFRAGE[f].text;
+      q('[data-anfrage-titel]').textContent = info.titel;
+      q('[data-anfrage-text]').textContent = info.text;
       var farbe = target ? [target.farbe, target.farbnummer].filter(Boolean).join(' ') : '';
       q('[data-anfrage-form]').value = FORM[f] + ' · ' + W.art;
       q('[data-anfrage-farbe]').value = farbe;
       var wa = q('[data-whatsapp]');
       if (wa) {
         var text = 'Hallo, ich interessiere mich für „' + d.produkt + '“' + (farbe ? ' in Farbe ' + farbe : '') +
-          ' (' + FORM[f] + '). Ein Foto meiner ' + ANFRAGE[f].wort + ' schicke ich mit.';
+          ' (' + FORM[f] + '). ' + (info.wort ? 'Ein Foto meiner ' + info.wort + ' schicke ich mit.' : 'Meine Maße schicke ich mit.');
         wa.href = 'https://wa.me/' + encodeURIComponent(wa.getAttribute('data-wa')) + '?text=' + encodeURIComponent(text);
       }
     }
@@ -769,10 +861,15 @@
           url.searchParams.delete('breite');
           url.searchParams.delete('laenge');
           url.searchParams.delete('form');
+          url.searchParams.delete('radius');
           if (mass) {
             url.searchParams.set('breite', String(mass.w));
-            if (mass.f !== 'rund') url.searchParams.set('laenge', String(mass.l));
+            if (M.eingabe(mass.f) === 'seiten') url.searchParams.set('laenge', String(mass.l));
             url.searchParams.set('form', mass.f);
+            if (mass.f === 'abgerundete-ecken') {
+              var ecke = root.querySelector('input[name^="tp-ek-radius-"]:checked');
+              if (ecke) url.searchParams.set('radius', ecke.value);
+            }
           }
           url.hash = 'tp-ek-kanten';
           kachel.setAttribute('href', url.href);
@@ -785,9 +882,13 @@
           var separat = k.art === 'ketteln' && !k.inkl;
           var maxWk = rolleCm > 0 ? M.maxBreiteCm(rolleCm, k.art) : 0;
           var probleme = M.pruefeMasse({ form: mass.f, w: mass.w, l: mass.l, maxW: maxWk, maxL: Number(k.max_l) || 0, minW: minCm, minL: minCm, richtung: rollenRichtung });
-          // k.formen: service.formen des Zielprodukts - dort nicht angebotene Form ohne Preis.
+          // k.formen / k.anfrage: service.formen des Zielprodukts - dort nur auf
+          // Anfrage oder gar nicht angebotene Form ohne Preis.
+          var aufAnfrage = !!k.anfrage && k.anfrage.indexOf(mass.f) >= 0;
           var ohneForm = k.formen && k.formen.indexOf(mass.f) < 0;
-          if (ohneForm || probleme.length) {
+          if (aufAnfrage) {
+            summe.textContent = 'Auf Anfrage';
+          } else if (ohneForm || probleme.length) {
             summe.textContent = ohneForm ? 'In dieser Form nicht möglich' : 'In diesem Maß nicht möglich';
             kachel.classList.add('is-zu-gross');
           } else if (!separat || kettelK > 0) {
@@ -807,7 +908,7 @@
       }
       if (kantenHinweis) {
         kantenHinweis.textContent = mass
-          ? 'Endpreis für ' + (mass.f === 'rund' ? 'Ø ' + mass.w : mass.w + ' × ' + mass.l) + ' cm inklusive Kante. Ein Klick wechselt die Kante, Farbe und Maße bleiben.'
+          ? 'Endpreis für ' + massAnzeige(mass.f, mass.w, mass.l) + ' cm inklusive Kante. Ein Klick wechselt die Kante, Farbe und Maße bleiben.'
           : 'Nach Eingabe der Maße steht hier der Endpreis jeder Kante für Ihr Maß.';
       }
     }
@@ -825,12 +926,16 @@
       var url = new URL(window.location.href);
       var produktUrl = new URL(d.produkt_url, url);
       if (!url.pathname.endsWith(produktUrl.pathname)) return;
-      ['breite', 'laenge', 'form', 'band'].forEach(function (key) { url.searchParams.delete(key); });
+      ['breite', 'laenge', 'form', 'radius', 'band'].forEach(function (key) { url.searchParams.delete(key); });
       if (mass && target) {
         url.searchParams.set('variant', String(target.id));
         url.searchParams.set('breite', String(mass.w));
-        if (mass.f !== 'rund') url.searchParams.set('laenge', String(mass.l));
+        if (M.eingabe(mass.f) === 'seiten') url.searchParams.set('laenge', String(mass.l));
         url.searchParams.set('form', mass.f);
+        if (mass.f === 'abgerundete-ecken') {
+          var ecke = root.querySelector('input[name^="tp-ek-radius-"]:checked');
+          if (ecke) url.searchParams.set('radius', ecke.value);
+        }
         if (bandWahl && band) url.searchParams.set('band', bandText(band, ' '));
       }
       if (url.href !== window.location.href) {
@@ -845,13 +950,21 @@
         if (inLaenge) inLaenge.value = '';
         var ersteForm = root.querySelector('input[name^="tp-ek-form-"]');
         if (ersteForm) ersteForm.checked = true;
+        var ersteEcke = root.querySelector('input[name^="tp-ek-radius-"]');
+        if (ersteEcke) ersteEcke.checked = true;
         if (bandWahl) band = null;
       }
       var sp = new URLSearchParams(window.location.search);
       var ausForm = sp.get('form');
-      if (art !== 'raummass' && ['rechteck', 'rund', 'oval'].indexOf(ausForm) >= 0) {
+      // Nur Formen mit eigenem Mass und nur, was das Produkt als Kachel anbietet.
+      if (art !== 'raummass' && /^[a-z-]+$/.test(ausForm || '') && !/^(organisch|schablone|skizze)$/.test(ausForm)) {
         var formInput = root.querySelector('input[name^="tp-ek-form-"][value="' + ausForm + '"]');
         if (formInput) formInput.checked = true;
+      }
+      var ausRadius = sp.get('radius');
+      if (/^(10|20|30)$/.test(ausRadius || '')) {
+        var radiusInput = root.querySelector('input[name^="tp-ek-radius-"][value="' + ausRadius + '"]');
+        if (radiusInput) radiusInput.checked = true;
       }
       if (bandWahl && !band) {
         band = baender.filter(function (b) { return bandText(b, ' ') === sp.get('band'); })[0] || null;
@@ -890,41 +1003,54 @@
       }
       anfrageZeigen(f);
       nummerieren();
-      if (ANFRAGE[f]) { stand = null; massMelden(null); return; }
+      if (anfrageDaten(f, anfrageFormen, M)) { stand = null; massMelden(null); return; }
 
       var rund = f === 'rund';
-      laengeTeile.forEach(function (el) { el.hidden = rund; });
-      labelBreite.textContent = rund ? 'Durchmesser' : 'Breite';
+      var eingabeArt = M.eingabe(f);
+      var einMass = eingabeArt !== 'seiten';
+      var massWort = MASSWORT[eingabeArt];
+      laengeTeile.forEach(function (el) { el.hidden = einMass; });
+      labelBreite.textContent = massWort;
+      var radiusBox = q('[data-radius]');
+      if (radiusBox) radiusBox.hidden = f !== 'abgerundete-ecken';
+      // Kleinstes und groesstes Mass des ersten Felds.
+      var feld = einMass && !rund
+        ? M.masseGrenzen(f, { minW: minCm, minL: minCm, maxW: maxW, maxL: maxL, richtung: rollenRichtung })
+        : { min: minCm, max: maxW };
       // Geprueft wird nicht Breite gegen maxW, sondern kuerzere Seite gegen maxW
       // und laengere gegen maxL (pruefeMasse, tp-masstepich-rechnung.js). Das
       // alte "bis 390 × 500 cm" las sich wie eine feste Zuordnung Breite/Laenge
       // und liess 500 × 390 unmoeglich aussehen, obwohl es zulaessig ist.
+      var einMassGrenzen = 'Möglich: ' + (DURCHMESSER[f] ? 'Ø' : massWort) + ' ' + feld.min + ' bis ' + feld.max + ' cm' +
+        (f === 'halbrund' ? ' (gerade Seite), die Tiefe ist die halbe Breite' : '');
       grenzen.textContent = rund
         ? 'Möglich: Ø ' + minCm + ' bis ' + maxW + ' cm'
+        : einMass ? einMassGrenzen
         : rollenRichtung === 'laengs' ? 'Möglich: Breite bis ' + maxW + ' cm, Länge bis ' + maxL + ' cm.'
         : 'Möglich: kürzere Seite bis ' + maxW + ' cm, längere bis ' + maxL + ' cm (Reihenfolge egal)';
-      groessenAufbauen(rund ? 'rund' : 'eckig');
+      groessenAufbauen(rund ? 'rund' : !einMass ? 'eckig' : eingabeArt === 'durchmesser' ? 'durchmesser' : 'keine');
 
       var b = lesen(inBreite);
-      var l = rund ? { wert: b.wert, komma: false, ungueltig: false } : lesen(inLaenge);
+      // Bei einem Mass ist die zweite Seite die der Box (umschliessendes Rechteck).
+      var l = einMass ? { wert: b.wert ? M.boxCm(f, b.wert).l : 0, komma: false, ungueltig: false } : lesen(inLaenge);
       if (groessen) {
         groessen.querySelectorAll('button').forEach(function (btn) {
-          var aktiv = +btn.getAttribute('data-w') === b.wert && (rund || +btn.getAttribute('data-l') === l.wert);
+          var aktiv = +btn.getAttribute('data-w') === b.wert && (einMass || +btn.getAttribute('data-l') === l.wert);
           btn.setAttribute('aria-pressed', aktiv ? 'true' : 'false');
         });
       }
       var fehlerListe = [];
       if (b.komma || l.komma) fehlerListe.push('Bitte ganze Zentimeter ohne Komma eingeben, zum Beispiel 250.');
-      if (b.ungueltig) fehlerListe.push((rund ? 'Durchmesser' : 'Breite') + ' mindestens ' + minCm + ' cm.');
+      if (b.ungueltig) fehlerListe.push(massWort + ' mindestens ' + feld.min + ' cm.');
       if (l.ungueltig) fehlerListe.push('Länge mindestens ' + minCm + ' cm.');
-      var eingegeben = b.wert > 0 && (rund || l.wert > 0);
+      var eingegeben = b.wert > 0 && (einMass || l.wert > 0);
       // Rundgang 06.11. (NM-06): ein zu kurzes Einzelmass sofort melden, nicht erst,
       // wenn auch das zweite Mass steht (dann prueft pruefeMasse unten). Nicht
       // waehrend das Feld noch den Fokus hat - "2" auf dem Weg zu "250" ist kein Fehler.
       if (!eingegeben && !fehlerListe.length) {
         var aktiv = document.activeElement;
-        if (b.wert > 0 && b.wert < minCm && aktiv !== inBreite) fehlerListe.push((rund ? 'Durchmesser' : 'Breite') + ' mindestens ' + minCm + ' cm.');
-        if (!rund && l.wert > 0 && l.wert < minCm && aktiv !== inLaenge) fehlerListe.push('Länge mindestens ' + minCm + ' cm.');
+        if (b.wert > 0 && b.wert < feld.min && aktiv !== inBreite) fehlerListe.push(massWort + ' mindestens ' + feld.min + ' cm.');
+        if (!einMass && l.wert > 0 && l.wert < minCm && aktiv !== inLaenge) fehlerListe.push('Länge mindestens ' + minCm + ' cm.');
       }
       var eingabeFehler = fehlerListe.length > 0;
       var massFehler = eingabeFehler;
@@ -973,7 +1099,7 @@
       var startpreis = document.querySelector('[data-tp-mass-startpreis]');
       // Der ab-Preis weicht dem Endpreis; ein Preis je m2 (Kante inklusive) bleibt stehen.
       if (startpreis) startpreis.hidden = gueltig && !startpreis.querySelector('[data-tp-ab-m2-cent]');
-      zeichnen(f, gueltig ? b.wert : BEISPIEL.w, gueltig ? l.wert : (rund ? BEISPIEL.w : BEISPIEL.l), !gueltig);
+      zeichnen(f, gueltig ? b.wert : BEISPIEL.w, gueltig ? l.wert : (einMass ? M.boxCm(f, BEISPIEL.w).l : BEISPIEL.l), !gueltig);
       // Die Kacheln rechnen mit jedem eingegebenen Mass, auch wenn es nur fuer diese
       // Kante nicht passt - dann zeigen sie, welche Kante es kann.
       kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert } : null);
@@ -1009,7 +1135,7 @@
 
       // Die Kundenansicht zeigt nur den Endpreis; die Aufschluesselung ist entfernt.
       var rh = q('[data-rund-hinweis]');
-      if (rh) rh.hidden = !(f === 'rund' || f === 'oval');
+      if (rh) rh.hidden = f === 'rechteck';
       // Ist der Mindestpreis genau eine ganze Flaeche zum m2-Preis (Hersteller: Vorwerk 3 m2,
       // JAB 1 m2), heisst er so - das versteht der Kunde besser als ein Betrag.
       var preisM2Cent = preis * 100;
@@ -1031,7 +1157,7 @@
         rz.hidden = !zeile;
         rz.textContent = !zeile ? ''
           : mindest ? fmt(minFlaeche) + ' m² × ' + fmt(preis, 0) + ' €/m² (Mindestfläche)'
-          : fmt(abgerechnet) + ' m² × ' + fmt(preis, 0) + ' €/m²' + (f === 'rund' || f === 'oval' ? ' (umschließendes Rechteck)' : '');
+          : fmt(abgerechnet) + ' m² × ' + fmt(preis, 0) + ' €/m²' + (f !== 'rechteck' ? ' (umschließendes Rechteck)' : '');
       }
       // Aktion: derselbe Teppich zum alten Variantenpreis, dieselbe Rechnung. Liquid liefert
       // compare_at_price nur bei aktiver Aktion. Greift beim alten Preis der Mindestpreis,
@@ -1056,7 +1182,7 @@
       stand = {
         form: f, w: b.wert, l: l.wert, flaeche: abgerechnet, menge: menge,
         kante: kante, kantenEinheiten: kantenEinheiten, masse: masse, mindest: mindest,
-        zuschnitt: zs
+        zuschnitt: zs, radius: f === 'abgerundete-ecken' ? eckradius() : ''
       };
       cta.hidden = false;
       cta.disabled = inFlight || bandFehlt;
@@ -1084,6 +1210,7 @@
       // Ohne die Form saehe ein ovaler Teppich auf dem Lieferschein wie ein Rechteck aus.
       if (p['Form'] && p['Form'] !== FORM.rechteck) teile.push(p['Form']);
       if (p['Maße']) teile.push(p['Maße']);
+      if (p['Eckradius']) teile.push('Eckradius ' + p['Eckradius']);
       if (p['Einfassung']) teile.push(p['Einfassung']);
       if (p['Bandfarbe']) teile.push('Band ' + p['Bandfarbe']);
       if (p['Fläche (abgerechnet)']) teile.push(p['Fläche (abgerechnet)']);
@@ -1093,6 +1220,8 @@
     function hinzufuegen() {
       if (inFlight) return;
       if (!stand || !target || !target.available || (bandWahl && !band)) return;
+      // Genau die Laenge, die als Menge der Kettelzeile abgerechnet wird.
+      var kanteText = fmt(M.kanteEinheiten(stand.kante) / 100) + ' m';
       var p = {
         'Einfassung': W.art,
         'Form': FORM[stand.form],
@@ -1103,8 +1232,9 @@
         'Fläche (abgerechnet)': stand.mindest
           ? fmt(stand.menge / 100) + ' m² (Mindestpreis, gewünscht ' + fmt(stand.flaeche) + ' m²)'
           : fmt(stand.flaeche) + ' m²',
-        'Kante umlaufend': fmt(stand.kante) + ' m'
+        'Kante umlaufend': kanteText
       };
+      if (stand.radius) p['Eckradius'] = stand.radius + ' cm';
       if (d.wort === 'matte') delete p['Kante umlaufend'];
       if (art === 'raummass') {
         p.Art = 'Raummaß';
@@ -1154,7 +1284,7 @@
           properties: {
             'Zu Teppich': d.produkt,
             'Farbe': target.farbe || '',
-            'Kante umlaufend': fmt(stand.kante) + ' m',
+            'Kante umlaufend': kanteText,
             '_Gruppe': gruppe
           }
         });
@@ -1259,7 +1389,7 @@
     ansichtSetzen(ansicht);
     baenderAufbauen();
     root.addEventListener('change', function (e) {
-      if (e.target && e.target.name && e.target.name.indexOf('tp-ek-form-') === 0) rechnen();
+      if (e.target && e.target.name && /^tp-ek-(form|radius)-/.test(e.target.name)) rechnen();
     });
     [inBreite, inLaenge].forEach(function (i) {
       if (!i) return;
@@ -1294,8 +1424,9 @@
     // Nach dem Absenden des Anfrageformulars laedt die Seite neu - die
     // Erfolgs- oder Fehlermeldung steht im Anfragebereich, also dorthin.
     if (root.querySelector('[data-anfrage-status]')) {
-      var r = root.querySelector('input[name^="tp-ek-form-"][value="skizze"]') ||
-              root.querySelector('input[name^="tp-ek-form-"][value="schablone"]');
+      var r = ['skizze', 'schablone'].concat(anfrageFormen).map(function (f) {
+        return root.querySelector('input[name^="tp-ek-form-"][value="' + f + '"]');
+      }).filter(Boolean)[0];
       if (r) r.checked = true;
     }
     rechnen();
