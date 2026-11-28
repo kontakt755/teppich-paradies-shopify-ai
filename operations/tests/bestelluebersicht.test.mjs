@@ -493,3 +493,22 @@ test('Abgerundete Ecken: der Eckradius steht in der Ausfuehrung, nur wenn bestel
   assert.deepEqual(ausfuehrungFuer(props), ['Fertigmaß: 200 × 300 cm (Abgerundete Ecken)', 'Eckradius: 20 cm', 'Einfassung: Gekettelt, umlaufend 10,00 m']);
   assert.deepEqual(ausfuehrungFuer({ 'Maße': '200 × 300 cm', Form: 'Rechteck' }), ['Fertigmaß: 200 × 300 cm (Rechteck)']);
 });
+
+// ---- Formzuschlag: Eigenleistung ohne Einkauf, Hauptzeile mit Pruefung aus service.formzuschlag
+test('Formzuschlag: Zuschlagzeile ist Eigenleistung, Teppich traegt die Pruefung (Admin-Abfrage mit Alias)', () => {
+  const geld = (euro) => ({ shopMoney: { amount: String(euro), currencyCode: 'EUR' } });
+  const teppich = zeile({ id: 71, sku: 'TEST-MASS', title: 'Testteppich nach Maß', quantity: 400, handle: 'testteppich-nach-mass', custom: [['preis_pro_001_qm', 'true']],
+    attrs: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Form', value: 'Rund' }, { key: 'Maße', value: 'Ø 200 cm' }, { key: '_Gruppe', value: 'F1' }, { key: '_Formzuschlag', value: '4900' }] });
+  teppich.originalUnitPriceSet = geld(0.79);
+  teppich.variant.product.formzuschlag = mf('service', 'formzuschlag', '{"rund_oval":{"fest_cent":4900}}');
+  const zuschlag = zeile({ id: 72, sku: 'FZ', title: 'Formzuschlag', quantity: 4800, handle: 'formzuschlag',
+    attrs: [{ key: 'Zu Teppich', value: 'Testteppich nach Maß' }, { key: 'Form', value: 'Rund' }, { key: '_Gruppe', value: 'F1' }] });
+  zuschlag.originalUnitPriceSet = geld(0.01);
+  const m = aufbereiten({ orders: [bestellung(71, [teppich, zuschlag])] });
+  const [t, z] = m.auftraege[0].positionen;
+  assert.equal(z.eigenleistung, true);
+  assert.equal(z.bestellmenge.einheit, 'eigenleistung');
+  assert.equal(z.menge, 0, 'nichts beim Lieferanten zu bestellen');
+  assert.deepEqual(t.formzuschlag, { status: 'zu-klein', sollCent: 4900, istCent: 4800 });
+  assert.equal(z.formzuschlag, null);
+});

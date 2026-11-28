@@ -254,13 +254,73 @@ test('Masspruefung: Kettelkante neuer Formen rechnet mit ihrer echten Kante', ()
   assert.equal(kante('Halbrund', '200 × 100 cm', 512).status, 'abweichung');
   assert.equal(kante('Halbrund', '199 × 100 cm', 512).status, 'ok');
   assert.equal(kante('Halbrund', '199 × 100 cm', 509).status, 'abweichung');
-  // Alle uebrigen neuen Formen: Umfang des umschliessenden Rechtecks.
-  for (const form of ['Viertelkreis', 'Sechseck', 'Achteck']) {
-    assert.equal(kante(form, '200 × 200 cm', 800).status, 'ok', form);
-    assert.equal(kante(form, '200 × 200 cm', 798).status, 'abweichung', form);
+  // Echte Umfaenge wie im Rechenkern, ganzzahlig wie die Mail (1 cm Spiel).
+  for (const [form, soll] of [['Viertelkreis', 714], ['Sechseck', 600], ['Achteck', 662]]) {
+    assert.equal(kante(form, '200 × 200 cm', soll).status, 'ok', form);
+    assert.equal(kante(form, '200 × 200 cm', soll - 1).status, 'ok', `${form} 1 cm Spiel`);
+    assert.equal(kante(form, '200 × 200 cm', soll - 2).status, 'abweichung', form);
   }
-  for (const form of ['Abgerundete Ecken', 'Dreieck']) {
-    assert.equal(kante(form, '200 × 300 cm', 1000).status, 'ok', form);
-    assert.equal(kante(form, '200 × 300 cm', 998).status, 'abweichung', form);
-  }
+  assert.equal(kante('Dreieck', '200 × 300 cm', 860).status, 'ok');
+  assert.equal(kante('Dreieck', '200 × 300 cm', 858).status, 'abweichung');
+  assert.equal(kante('Abgerundete Ecken', '200 × 300 cm', 1000).status, 'ok', 'ohne Eckradius wie Rechteck');
+  assert.equal(kante('Abgerundete Ecken', '200 × 300 cm', 998).status, 'abweichung');
+  const ecke = (quantity) => masspruefung({
+    props: { 'Kante umlaufend': 'x', _Gruppe: 'F' }, quantity, hundertstel: false,
+    alleZeilen: [{ properties: [{ key: 'Maße', value: '200 × 300 cm' }, { key: 'Form', value: 'Abgerundete Ecken' }, { key: 'Eckradius', value: '30 cm' }, { key: '_Gruppe', value: 'F' }] }],
+  });
+  assert.equal(ecke(948).status, 'ok');
+  assert.equal(ecke(946).status, 'abweichung');
+});
+
+// --- Formzuschlag: erwarteter Betrag aus service.formzuschlag, Massen und Originalpreisen ---
+
+const geld = (euro) => ({ shopMoney: { amount: String(euro), currencyCode: 'EUR' } });
+const fzVariante = (regel) => ({
+  id: 'gid://shopify/ProductVariant/7', sku: 'T-MASS', metafields: [],
+  product: { id: 'gid://shopify/Product/7', handle: 'test-teppich-nach-mass', metafields: [mf('custom', 'preis_pro_001_qm', 'true'), ...(regel === undefined ? [] : [mf('service', 'formzuschlag', typeof regel === 'string' ? regel : JSON.stringify(regel))])] },
+});
+const fzTeppich = (regel, { form = 'Rund', masse = 'Ø 200 cm', menge = 400, preis = 0.79, extra = [] } = {}) => ({
+  id: 't', sku: 'T-MASS', quantity: menge, originalUnitPriceSet: geld(preis), variant: fzVariante(regel),
+  customAttributes: [{ key: 'Form', value: form }, { key: 'Maße', value: masse }, { key: '_Gruppe', value: 'F1' }, { key: '_Formzuschlag', value: '1' }, ...extra],
+});
+const fzKettel = (menge = 628) => ({ id: 'k', sku: 'KETTEL', quantity: menge, originalUnitPriceSet: geld(0.19),
+  variant: { id: 'v-k', product: { handle: 'kettelservice', metafields: [] }, metafields: [] },
+  customAttributes: [{ key: 'Zu Teppich', value: 'Test' }, { key: 'Kante umlaufend', value: '6,28 m' }, { key: '_Gruppe', value: 'F1' }] });
+const fzZeile = (menge, gruppe = 'F1') => ({ id: 'z', sku: 'FZ', quantity: menge, originalUnitPriceSet: geld(0.01),
+  variant: { id: 'v-z', product: { handle: 'formzuschlag', metafields: [] }, metafields: [] },
+  customAttributes: [{ key: 'Zu Teppich', value: 'Test' }, { key: 'Form', value: 'Rund' }, { key: '_Gruppe', value: gruppe }] });
+const fz = (zeilen) => aufloesen(zeilen)[0].formzuschlag;
+
+test('Formzuschlag: ok, fehlt, zu klein - erwartet aus der Regel, nicht aus der Property', () => {
+  const regel = { rund_oval: { fest_cent: 4900 } };
+  assert.deepEqual(fz([fzTeppich(regel), fzKettel(), fzZeile(4900)]), { status: 'ok', sollCent: 4900, istCent: 4900 });
+  assert.equal(fz([fzTeppich(regel), fzKettel(), fzZeile(4899)]).status, 'ok', '1 Cent Spiel');
+  assert.equal(fz([fzTeppich(regel), fzKettel(), fzZeile(4898)]).status, 'zu-klein');
+  assert.equal(fz([fzTeppich(regel), fzKettel()]).status, 'fehlt');
+  assert.equal(fz([fzTeppich(regel), fzKettel(), fzZeile(4900, 'F2')]).status, 'fehlt', 'andere Gruppe');
+  // _Formzuschlag: '1' an der Hauptzeile zaehlt nicht - erwartet sind 4900.
+  assert.equal(fz([fzTeppich(regel), fzZeile(1)]).sollCent, 4900);
+});
+
+test('Formzuschlag: Prozent aus Teppich- und Kettelzeile zu Originalpreisen', () => {
+  const r = fz([fzTeppich({ rund_oval: { prozent: 10 } }), fzKettel(628), fzZeile(4353)]);
+  // (400 x 79 + 628 x 19) x 10 % = 4353,2 -> 4353
+  assert.deepEqual(r, { status: 'ok', sollCent: 4353, istCent: 4353 });
+});
+
+test('Formzuschlag: je lfm aus dem echten Umfang mit Eckradius', () => {
+  const t = fzTeppich({ sonder: { je_lfm_cent: 100 } }, { form: 'Abgerundete Ecken', masse: '200 × 300 cm', menge: 600, extra: [{ key: 'Eckradius', value: '30 cm' }] });
+  assert.equal(fz([t, fzZeile(948)]).sollCent, 948);
+});
+
+test('Formzuschlag: Rechteck, ohne Regel und Anfrageformen ohne Pruefung; ungueltige Regel ist unlesbar', () => {
+  assert.equal(fz([fzTeppich({ rund_oval: { fest_cent: 4900 } }, { form: 'Rechteck', masse: '200 × 300 cm', menge: 600 })]), null);
+  assert.equal(fz([fzTeppich(undefined)]), null);
+  assert.equal(fz([fzTeppich({ sonder: { fest_cent: 900 } })]), null, 'Gruppe ohne Eintrag');
+  assert.equal(fz([fzTeppich({ rund_oval: { fest_cent: -5 } })]).status, 'unlesbar');
+  assert.equal(fz([fzTeppich('{kaputt')]).status, 'unlesbar');
+  // Zuschlagzeile und Kettelzeile selbst werden nicht geprueft.
+  const [, k, z] = aufloesen([fzTeppich({ rund_oval: { fest_cent: 4900 } }), fzKettel(), fzZeile(4900)]);
+  assert.equal(k.formzuschlag, null);
+  assert.equal(z.formzuschlag, null);
 });

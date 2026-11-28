@@ -162,12 +162,13 @@ export function lieferantFuer(item, variantMetafelder, zuordnung = LIEFERANT_MET
 
 /**
  * Eigenleistungen ohne Material vom Grosshaendler (Ketteln, Pauschale fuer
- * Wunschmass, Sperrgut-Zuschlag der Treppenkanten): nichts zu bestellen, keine
+ * Wunschmass, Sperrgut-Zuschlag der Treppenkanten, Formzuschlag der Teppiche
+ * nach Mass - Umsatz ohne Wareneinsatz): nichts zu bestellen, keine
  * Grosshaendler-ID noetig. Bewusst eine feste Liste statt productType
  * "Service" - die gekettelte Fussleiste ist auch ein Service, braucht aber
  * Material und bleibt deshalb sichtbar offen.
  */
-const EIGENLEISTUNG_HANDLES = new Set(['kettelservice', 'wunschmass-pauschale', 'sperrgut-versand-treppenkante']);
+const EIGENLEISTUNG_HANDLES = new Set(['kettelservice', 'wunschmass-pauschale', 'sperrgut-versand-treppenkante', 'formzuschlag']);
 
 export function istEigenleistung(lineItem) {
   return EIGENLEISTUNG_HANDLES.has(lineItem?.variant?.product?.handle ?? '');
@@ -544,6 +545,8 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         musterQuelle: mq,
         ohneVariante: !li.variant,
         masspruefung: item.masspruefung,
+        // Formzuschlag der Hauptzeile (resolve.mjs): erwartet gegen bezahlt, null = nichts zu pruefen.
+        formzuschlag: item.formzuschlag ?? null,
         einkauf: item.einkauf,
         bestellmenge: eigen ? { menge: 0, einheit: 'eigenleistung', text: 'Eigenleistung – nichts zu bestellen', grund: null } : istM ? { menge, einheit: 'muster', text: `${menge} Muster`, grund: null } : (li.variant ? einkaufsmenge(item, menge, { massanfertigung }) : { menge: UNGEKLAERT, einheit: UNGEKLAERT, text: UNGEKLAERT, grund: "Variante in Shopify geloescht - Artikel von Hand klaeren" }),
         idGrund: ghId !== UNGEKLAERT ? null : !li.variant ? "Variante geloescht" : istM ? (mq?.quellvariante ? "Quellvariante ohne ID-Metafeld" : "Muster ohne _Quellvariante_ID - Produkt/Farbe siehe Titel") : "weder lieferant.* noch grosshandel.sku gesetzt",

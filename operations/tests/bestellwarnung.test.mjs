@@ -735,3 +735,29 @@ test('Weitere Formen beim Kettler: Preis der Kante ist nicht belegt', () => {
     assert.ok(w.anmerkungen.some(a => a.includes(`Ketteln der Form „${form}“, Preis nicht belegt`)), `${form}: ${w.anmerkungen.join(' | ')}`);
   }
 });
+
+// ------------------------------------------------------------------ Formzuschlag
+
+test('Formzuschlag fehlt oder ist zu klein: Hinweis im Bestelldialog, auch fuer Mitarbeiter ohne Betraege', () => {
+  for (const [formzuschlag, satz] of [
+    [{ status: 'fehlt', sollCent: 4900, istCent: 0 }, /Formzuschlag fehlt: Testboden, erwartet 49,00 €/],
+    [{ status: 'zu-klein', sollCent: 4900, istCent: 4000 }, /Formzuschlag zu klein: Testboden, bezahlt 40,00 €, erwartet 49,00 €/],
+    [{ status: 'unlesbar', sollCent: null, istCent: 0 }, /Formzuschlag nicht prüfbar: Testboden/],
+  ]) {
+    const p = pos('l1', { nettoGesamt: 300, formzuschlag });
+    const w = warne(auftrag([p]), inMail([p]), ek10);
+    const h = w.hinweise.find(x => x.art === 'formzuschlag');
+    assert.match(h.text, satz);
+    assert.equal(w.stufe === 'leise', false);
+    const m = warnungFuerMitarbeiter(w);
+    assert.ok(m.hinweise.some(x => x.art === 'formzuschlag' && !/€/.test(x.text)));
+  }
+});
+
+test('Formzuschlag ok oder ohne Pruefung (Rechteck): kein Hinweis', () => {
+  for (const formzuschlag of [{ status: 'ok', sollCent: 4900, istCent: 4900 }, null, undefined]) {
+    const p = pos('l1', { nettoGesamt: 300, formzuschlag });
+    const w = warne(auftrag([p]), inMail([p]), ek10);
+    assert.ok(!(w?.hinweise ?? []).some(x => x.art === 'formzuschlag'));
+  }
+});
