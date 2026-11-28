@@ -1,0 +1,35 @@
+{%- doc -%}
+  Formzuschlag (Einfass-Konfigurator, domains/shopify/teppich-nach-mass.md): Die
+  Hauptzeile eines Teppichs nach Mass nennt in _Formzuschlag den Zuschlag in Cent.
+  Die Zeile des Serviceprodukts "Formzuschlag" derselben _Gruppe kostet 0,01 EUR
+  je Einheit, ihre Menge ist der Zuschlag in Cent. Erkannt wird sie wie in
+  assets/tp-cart-gruppen.js (istFormzuschlag): "Zu Teppich" und "Form", aber
+  weder "Maße" noch "Kante umlaufend".
+
+  Gibt den Sperrtext aus, wenn die Zuschlagzeilen der Gruppe den Betrag nicht
+  decken (entfernt oder verkleinert), sonst nichts. Eigenes Snippet wie
+  tp-cart-zuschnitt-fehlt (Theme Check LiquidComplexity); gleiche Regel wie
+  formzuschlagFehlt() in assets/tp-cart-gruppen.js.
+
+  @param {object} zeile - Warenkorbposition
+{%- enddoc -%}
+{%- liquid
+  assign tp_cfz_bedarf = zeile.properties['_Formzuschlag'] | default: '' | strip | times: 1
+  if tp_cfz_bedarf > 0
+    assign tp_cfz_g = zeile.properties._Gruppe | default: '' | strip
+    assign tp_cfz_gedeckt = 0
+    for tp_cfz_it in cart.items
+      assign tp_cfz_it_g = tp_cfz_it.properties._Gruppe | default: '' | strip
+      if tp_cfz_g == blank or tp_cfz_it_g != tp_cfz_g
+        continue
+      endif
+      assign tp_cfz_p = tp_cfz_it.properties
+      if tp_cfz_p['Zu Teppich'] != blank and tp_cfz_p['Form'] != blank and tp_cfz_p['Maße'] == blank and tp_cfz_p['Kante umlaufend'] == blank
+        assign tp_cfz_gedeckt = tp_cfz_gedeckt | plus: tp_cfz_it.quantity
+      endif
+    endfor
+    if tp_cfz_gedeckt < tp_cfz_bedarf
+      echo 'Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren'
+    endif
+  endif
+-%}

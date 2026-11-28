@@ -14,6 +14,7 @@ const ohne = (name) => readFileSync(new URL('../../snippets/' + name + '.liquid'
   .replace(/{%-?\s*stylesheet\s*-?%}[\s\S]*?{%-?\s*endstylesheet\s*-?%}/g, '');
 const engine = new Liquid({ templates: {
   'tp-cart-zuschnitt-fehlt': ohne('tp-cart-zuschnitt-fehlt'),
+  'tp-cart-formzuschlag-fehlt': ohne('tp-cart-formzuschlag-fehlt'),
   'tp-cart-laengenware': ohne('tp-cart-laengenware'),
   'tp-cart-mehrfach-flaeche': ohne('tp-cart-mehrfach-flaeche'),
 } });

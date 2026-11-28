@@ -16,6 +16,8 @@
                | Hauptzeile mit _Rollenzuschnitt (cm) ohne Zeile "Rollenzuschnitt"
                  derselben _Gruppe, die den Verbrauch deckt (Zuschnitt-Bundle,
                  gemeinsamer Rollenbestand)
+               | Hauptzeile mit _Formzuschlag (Cent) ohne Formzuschlag-Zeile
+                 derselben _Gruppe, die den Betrag deckt (tp-cart-formzuschlag-fehlt)
 
   Fail safe: Waisen sperren den Checkout (teil 'sperre'), ebenso fehlende,
   abweichende oder veraltete Zuschnitt-Attribute (Lieferschein liest nur
@@ -97,6 +99,7 @@
       # LiquidComplexity; default greift nur, solange keine Waise erkannt ist).
       capture tp_gz_it_zs
         render 'tp-cart-zuschnitt-fehlt', zeile: tp_gz_it
+        render 'tp-cart-formzuschlag-fehlt', zeile: tp_gz_it
         render 'tp-cart-laengenware', zeile: tp_gz_it, teil: 'waise', posten: cart.items
       endcapture
       assign tp_gz_it_waise = tp_gz_it_waise | default: tp_gz_it_zs | strip
@@ -221,6 +224,7 @@
     endif
     capture tp_gz_zs
       render 'tp-cart-zuschnitt-fehlt', zeile: line_item
+      render 'tp-cart-formzuschlag-fehlt', zeile: line_item
       render 'tp-cart-laengenware', zeile: line_item, teil: 'waise', posten: cart.items
     endcapture
     assign tp_gz_waise = tp_gz_waise | default: tp_gz_zs | strip
@@ -256,6 +260,9 @@
       assign tp_gz_text = tp_gz_p['Länge'] | strip
     elsif tp_gz_service and tp_gz_p['Rollenzuschnitt'] != blank
       assign tp_gz_text = tp_gz_p['Rollenzuschnitt'] | strip | append: ' von der Rolle'
+    elsif tp_gz_service and tp_gz_p['Form'] != blank and tp_gz_p['Maße'] == blank
+      # Formzuschlag: Menge = Cent, gezeigt wird die Form (Betrag steht beim Preis).
+      assign tp_gz_text = tp_gz_p['Form'] | strip | prepend: 'Form '
     elsif tp_gz_service and tp_gz_p['Bahnen'] != blank
       assign tp_gz_bahnen = tp_gz_p['Bahnen'] | strip
       if tp_gz_bahnen == '1'
