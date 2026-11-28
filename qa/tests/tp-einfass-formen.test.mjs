@@ -477,12 +477,12 @@ test('Eckradius groesser als die halbe kurze Seite: kein Kauf', async () => {
   assert.equal(grenze.teppich.properties.Eckradius, '30 cm');
 });
 
-function ausUrl(search, angeboten) {
+function ausUrl(search, angeboten, art = 'ketteln') {
   const breite = { value: '' };
   const laenge = { value: '' };
   const context = vm.createContext({
     URLSearchParams, Number, Math, Boolean,
-    art: 'ketteln', bandWahl: false, band: null, minCm: 50, maxW: 400, maxL: 1000,
+    art, bandWahl: false, band: null, minCm: 50, maxW: 400, maxL: 1000,
     inBreite: breite, inLaenge: laenge,
     root: { querySelector: (s) => { const m = s.match(/value="([^"]+)"/); return m && angeboten.includes(m[1]) ? { checked: false } : null; } },
     window: { location: { search } },
@@ -496,4 +496,10 @@ test('Link mit einer Form, die das Ziel nicht anbietet, uebernimmt kein Mass', (
   assert.deepEqual(ausUrl('?form=dreieck&breite=200&laenge=300', ['rechteck']), ['', '']);
   assert.deepEqual(ausUrl('?form=dreieck&breite=200&laenge=300', ['rechteck', 'dreieck']), ['200', '300']);
   assert.deepEqual(ausUrl('?breite=200&laenge=300', ['rechteck']), ['200', '300']);
+});
+
+test('Wechsel auf Raummass: Mass einer Sonderform wird nicht als Rechteck uebernommen', () => {
+  assert.deepEqual(ausUrl('?form=dreieck&breite=200&laenge=300', [], 'raummass'), ['', '']);
+  assert.deepEqual(ausUrl('?breite=200&laenge=300', [], 'raummass'), ['200', '300']);
+  assert.deepEqual(ausUrl('?form=rechteck&breite=200&laenge=300', ['rechteck'], 'raummass'), ['200', '300']);
 });

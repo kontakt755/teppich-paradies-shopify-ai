@@ -958,6 +958,8 @@
       }
       var sp = new URLSearchParams(window.location.search);
       var ausForm = sp.get('form');
+      // Raummass gibt es nur als Rechteck: das Mass einer anderen Form bleibt draussen.
+      if (art === 'raummass' && ausForm && ausForm !== 'rechteck') return;
       // Nur Formen mit eigenem Mass und nur, was das Produkt als Kachel anbietet.
       if (art !== 'raummass' && /^[a-z-]+$/.test(ausForm || '') && !/^(organisch|schablone|skizze)$/.test(ausForm)) {
         var formInput = root.querySelector('input[name^="tp-ek-form-"][value="' + ausForm + '"]');
