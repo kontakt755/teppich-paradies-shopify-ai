@@ -332,7 +332,23 @@
         assign tp_mp_l = 0
         assign tp_mp_auf = 99
 
-        if tp_mp_lfm
+        if line.product.handle == 'formzuschlag'
+          # Formzuschlag (Menge = Cent, keine Ware), erkannt am Serviceprodukt, nie an
+          # Properties (Review PR 2419): gehoert zu einem Teppich derselben _Gruppe, dessen
+          # Produkt service.formzuschlag traegt.
+          assign tp_mp_status = 'waise'
+          for tp_mp_h in line_items
+            assign tp_mp_h_gruppe = ''
+            for hp in tp_mp_h.properties
+              if hp.first == '_Gruppe'
+                assign tp_mp_h_gruppe = hp.last
+              endif
+            endfor
+            if tp_mp_gruppe != '' and tp_mp_h_gruppe == tp_mp_gruppe and tp_mp_h.product.handle != 'formzuschlag' and tp_mp_h.product.metafields.service.formzuschlag.value != blank
+              assign tp_mp_status = 'formzuschlag'
+            endif
+          endfor
+        elsif tp_mp_lfm
           # Laengenware (blocks/tp-laengen-zuschnitt): Menge = Laenge je Stueck x
           # Anzahl in cm, und zwar genau. Lesen wie ganzzahlCm in resolve.mjs.
           assign tp_mp_einheit = '× 0,01 m'
@@ -556,23 +572,6 @@
               endif
             endif
           endfor
-        elsif tp_mp_zu != '' and tp_mp_form != ''
-          # Formzuschlag (Menge = Cent, keine Ware): gehoert zu einem Teppich derselben _Gruppe.
-          assign tp_mp_status = 'waise'
-          for tp_mp_h in line_items
-            assign tp_mp_h_gruppe = ''
-            assign tp_mp_h_masse = ''
-            for hp in tp_mp_h.properties
-              if hp.first == '_Gruppe'
-                assign tp_mp_h_gruppe = hp.last
-              elsif hp.first == 'Maße'
-                assign tp_mp_h_masse = hp.last
-              endif
-            endfor
-            if tp_mp_gruppe != '' and tp_mp_h_gruppe == tp_mp_gruppe and tp_mp_h_masse != ''
-              assign tp_mp_status = 'formzuschlag'
-            endif
-          endfor
         elsif tp_mp_zu != '' and tp_mp_leiste != ''
           # Fussleiste: gefertigt wird die Laenge aus der Property.
           assign tp_mp_soll = tp_mp_leiste | remove: 'm' | strip | plus: 0 | ceil
@@ -668,10 +667,10 @@
           assign tp_mp_status = 'bestand'
         endif
 
-        # Formzuschlag: Die Hauptzeile nennt ihn in _Formzuschlag (Cent). Die Zeile des
-        # Serviceprodukts derselben _Gruppe ("Zu Teppich" und "Form", ohne Maße und
-        # Kante) muss ihn decken; der Betrag selbst prueft das Control Center aus
-        # service.formzuschlag (operations/lib/resolve.mjs).
+        # Formzuschlag: Die Hauptzeile nennt ihn in _Formzuschlag (Cent). Zeilen des
+        # Serviceprodukts formzuschlag (Handle) derselben _Gruppe muessen ihn decken; den
+        # Betrag selbst prueft das Control Center aus service.formzuschlag
+        # (operations/lib/resolve.mjs).
         #
         # Pflicht allein aus der Produktregel service.formzuschlag und der gefertigten
         # Form (Review PR 2419): Property "Form", sonst Form im _Zuschnitt, Eckradius
@@ -680,22 +679,21 @@
         # ist also die zur Bestellung gueltige; ein erneuter Versand spaeter nutzt die
         # dann gueltige Regel (Grenze, domains/shopify/teppich-nach-mass.md).
         assign tp_mp_fz_regel = line.product.metafields.service.formzuschlag.value
-        if tp_mp_fz_regel != blank and tp_mp_masse != '' and tp_mp_zu == ''
+        if tp_mp_fz_regel != blank and line.product.handle != 'formzuschlag'
           assign tp_mp_fz_gruppen = ''
           case tp_mp_form
             when 'Rund', 'Oval'
               assign tp_mp_fz_gruppen = 'rund_oval'
             when 'Oval mit geraden Seiten', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck'
               assign tp_mp_fz_gruppen = 'sonder'
-            when 'Organische Form', 'Schablone', 'Skizze'
-              assign tp_mp_fz_gruppen = ''
             else
               # Ohne (oder mit unbekannter) Form: Sonderform, wenn der Zuschnitt eine
-              # nennt, ein Eckradius steht oder das Mass ein Durchmesser ist.
+              # nennt, ein Eckradius steht, das Mass ein Durchmesser ist oder fehlt.
+              # Anfrageformen kommen nie ueber den Warenkorb: an einer Bestellzeile Tarnung.
               assign tp_mp_fz_zs = tp_mp_zuschnitt | append: ' ·'
               if tp_mp_form != '' and tp_mp_form != 'Rechteck'
                 assign tp_mp_fz_gruppen = 'rund_oval,sonder'
-              elsif tp_mp_eckradius != '' or tp_mp_masse contains 'Ø'
+              elsif tp_mp_eckradius != '' or tp_mp_masse contains 'Ø' or tp_mp_masse == ''
                 assign tp_mp_fz_gruppen = 'rund_oval,sonder'
               else
                 assign tp_mp_fz_labels = 'Rund,Oval,Oval mit geraden Seiten,Oval gerade,Halbrund,Viertelkreis,Abgerundete Ecken,Dreieck,Sechseck,Achteck' | split: ','
@@ -713,6 +711,11 @@
             if tp_mp_fz_e.fest_cent > 0 or tp_mp_fz_e.prozent > 0 or tp_mp_fz_e.je_lfm_cent > 0
               assign tp_mp_fz_pflicht = true
             endif
+            # Fester Zuschlag ist ohne Rechnung bekannt: ein kleineres _Formzuschlag zaehlt nicht.
+            # Prozent und je lfm rechnet nur die Bestellpruefung nach (resolve.mjs).
+            if tp_mp_fz_gruppen == tp_mp_fz_g and tp_mp_fz_e.fest_cent > tp_mp_fz
+              assign tp_mp_fz = tp_mp_fz_e.fest_cent | plus: 0
+            endif
           endfor
         endif
         if tp_mp_fz_pflicht and tp_mp_gruppe == ''
@@ -724,30 +727,26 @@
         endif
 
         if tp_mp_fz > 0
+          assign tp_mp_fz_teppiche = 0
           for tp_mp_h in line_items
             assign tp_mp_h_gruppe = ''
-            assign tp_mp_h_zu = ''
-            assign tp_mp_h_form = ''
-            assign tp_mp_h_masse = ''
-            assign tp_mp_h_kante = ''
             for hp in tp_mp_h.properties
-              case hp.first
-                when '_Gruppe'
-                  assign tp_mp_h_gruppe = hp.last
-                when 'Zu Teppich'
-                  assign tp_mp_h_zu = hp.last
-                when 'Form'
-                  assign tp_mp_h_form = hp.last
-                when 'Maße'
-                  assign tp_mp_h_masse = hp.last
-                when 'Kante umlaufend'
-                  assign tp_mp_h_kante = hp.last
-              endcase
+              if hp.first == '_Gruppe'
+                assign tp_mp_h_gruppe = hp.last
+              endif
             endfor
-            if tp_mp_gruppe != '' and tp_mp_h_gruppe == tp_mp_gruppe and tp_mp_h_zu != '' and tp_mp_h_form != '' and tp_mp_h_masse == '' and tp_mp_h_kante == ''
-              assign tp_mp_fz_ist = tp_mp_fz_ist | plus: tp_mp_h.quantity
+            if tp_mp_gruppe != '' and tp_mp_h_gruppe == tp_mp_gruppe
+              if tp_mp_h.product.handle == 'formzuschlag'
+                assign tp_mp_fz_ist = tp_mp_fz_ist | plus: tp_mp_h.quantity
+              elsif tp_mp_h.product.metafields.service.formzuschlag.value != blank
+                assign tp_mp_fz_teppiche = tp_mp_fz_teppiche | plus: 1
+              endif
             endif
           endfor
+          # Jede Gruppe hat genau einen Teppich; teilen sich zwei eine Zuschlagzeile, fehlt einer.
+          if tp_mp_fz_teppiche > 1
+            assign tp_mp_fz_ist = 0
+          endif
           if tp_mp_fz_ist < tp_mp_fz
             assign tp_mp_fz_fehlt = true
             assign tp_fz_alarm = true

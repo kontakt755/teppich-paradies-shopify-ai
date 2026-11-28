@@ -102,8 +102,9 @@
 
   # Angebotene Formen (snippets/tp-mass-formen). Anfrageformen stehen in beiden
   # Listen; die vielen Kacheln brauchen ein breiteres Raster. Das Anfrageformular
-  # braucht jede Form ausser Rechteck: auch eine kaufbare Form wird zur Anfrage,
-  # wenn ihr Formzuschlag nicht kaufbar ist (Serviceprodukt fehlt, Regel ungueltig).
+  # braucht jede Form, die als Anfrage laufen kann: jede markierte (auch Rechteck)
+  # und jede ausser Rechteck - auch eine kaufbare Form wird zur Anfrage, wenn ihr
+  # Formzuschlag nicht kaufbar ist (Serviceprodukt fehlt, Regel ungueltig).
   capture tp_ek_formen_roh
     render 'tp-mass-formen', product: product
   endcapture
@@ -120,6 +121,7 @@
     assign tp_ek_fk = tp_ek_f | remove: ':anfrage'
     assign tp_ek_formen = tp_ek_formen | append: tp_ek_fk | append: ','
     if tp_ek_fk != tp_ek_f
+      assign tp_ek_mit_anfrage = true
       assign tp_ek_anfrage_formen = tp_ek_anfrage_formen | append: tp_ek_fk | append: ','
     endif
     case tp_ek_fk

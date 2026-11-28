@@ -20,8 +20,6 @@ const LINE_ITEM_FELDER = `
           # Gesamtwert nach allen Rabatten, ohne entfernte/erstattete Mengen und ohne Steuern.
           # discountedTotalSet laesst Bestellrabatte aus und waere kein Kaufnachweis.
           priceAfterAllDiscountsBeforeTaxesSet { shopMoney { amount currencyCode } }
-          # Rabatte je Zeile brutto wie originalUnitPriceSet (Formzuschlag: bezahlt nach Rabatt).
-          discountAllocations { allocatedAmountSet { shopMoney { amount currencyCode } } }
           customAttributes { key value }
           # Bundle-Komponente (z. B. Rollenware unter "Zuschnitt von der Rolle"):
           # die Zeile ist ein Bestandsabgang, kein eigener Zuschnitt.

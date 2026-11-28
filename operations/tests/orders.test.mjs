@@ -65,9 +65,13 @@ test('fetchOrdersSince blaettert ueber zwei Seiten mit endCursor und first 50', 
   assert.equal(aufrufe[1].after, 'c1');
   assert.match(aufrufe[0].query, /^updated_at:>'2026-09-21T00:00:00\.000Z'$/);
   // Query traegt die verlangten Felder
-  for (const f of ['currentTotalPriceSet', 'currentSubtotalPriceSet', 'currentShippingPriceSet', 'currentTotalTaxSet', 'closedAt', 'customAttributes', 'note', 'tags', 'shippingAddress', 'displayFinancialStatus', 'displayFulfillmentStatus', 'namespace: "einkauf"', 'namespace: "ops"', 'pageInfo { hasNextPage endCursor }', 'key: "formzuschlag"', 'value updatedAt }', 'discountAllocations { allocatedAmountSet']) {
+  for (const f of ['currentTotalPriceSet', 'currentSubtotalPriceSet', 'currentShippingPriceSet', 'currentTotalTaxSet', 'closedAt', 'customAttributes', 'note', 'tags', 'shippingAddress', 'displayFinancialStatus', 'displayFulfillmentStatus', 'namespace: "einkauf"', 'namespace: "ops"', 'pageInfo { hasNextPage endCursor }', 'key: "formzuschlag"', 'value updatedAt }']) {
     assert.ok(ORDERS_QUERY.includes(f), f);
   }
+  // Abfragekosten (gemessen 2026-11-28): first 6 kostet mit discountAllocations 1001 > 1000.
+  // Der bezahlte Formzuschlag kommt aus priceAfterAllDiscountsBeforeTaxesSet.
+  assert.ok(!ORDERS_QUERY.includes('discountAllocations'), 'kein discountAllocations');
+  assert.ok(ORDERS_QUERY.includes('priceAfterAllDiscountsBeforeTaxesSet'));
 });
 
 test('Geladene Positionen sind fuer resolveLineItem normalisiert (Aliasse zusammengefuehrt)', async () => {

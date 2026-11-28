@@ -25,8 +25,8 @@ const kettel = (g) => ({
   key: 'k1', titel: 'Kettelservice', quantity: 628, preisPro001Qm: false, optionen: ['je 0,01 laufender Meter'], typ: 'Service',
   properties: { 'Zu Teppich': 'Beispiel Teppich nach Maß', Farbe: 'Grau', 'Kante umlaufend': '6,28 m', _Gruppe: g },
 });
-const zuschlag = (g, q = 4900) => ({
-  key: 'z1', titel: 'Formzuschlag', quantity: q, preisPro001Qm: false, optionen: ['Default Title'], typ: 'Service',
+const zuschlag = (g, q = 4900, handle = 'formzuschlag') => ({
+  key: 'z1', titel: 'Formzuschlag', handle, quantity: q, preisPro001Qm: false, optionen: ['Default Title'], typ: 'Service',
   properties: { 'Zu Teppich': 'Beispiel Teppich nach Maß', Farbe: 'Grau', Form: 'Rund', _Gruppe: g },
 });
 
@@ -78,7 +78,7 @@ const eng = new Liquid({
     'tp-zahl-de': ohneDoku(lies('snippets/tp-zahl-de.liquid')),
   },
 });
-const li = (z) => ({ quantity: z.quantity, properties: z.properties, variant: { title: z.optionen[0] }, product: { metafields: { custom: {} }, type: z.typ } });
+const li = (z) => ({ quantity: z.quantity, properties: z.properties, variant: { title: z.optionen[0] }, product: { handle: z.handle ?? 'beispiel', metafields: { custom: {} }, type: z.typ } });
 
 test('tp-cart-formzuschlag-fehlt: Sperre nur bei fehlender oder zu kleiner Zeile', async () => {
   const tpl = ohneDoku(lies('snippets/tp-cart-formzuschlag-fehlt.liquid'));
@@ -120,6 +120,35 @@ test('tp-cart-formzuschlag-fehlt: Pflicht aus der Produktregel, nicht aus _Formz
   assert.equal(await r(mitRegel(ohne(teppich('K1', { Form: 'Rechteck', 'Maße': '200 × 300 cm' }), '_Formzuschlag'))), '');
   assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Formzuschlag'), { sonder: { fest_cent: 900 } })), '');
   assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Formzuschlag'), { rund_oval: { fest_cent: 0 } })), '');
+});
+
+test('tp-cart-formzuschlag-fehlt: Haupt- und Zuschlagzeile nach Produkt, nie nach Properties (Review PR 2419, Runde 2)', async () => {
+  const tpl = ohneDoku(lies('snippets/tp-cart-formzuschlag-fehlt.liquid'));
+  const sperre = G.TEXT[G.GRUND.FORMZUSCHLAG_FEHLT];
+  const mitRegel = (z, regel = { rund_oval: { fest_cent: 4900 }, sonder: { je_lfm_cent: 100 } }) => {
+    const l = li(z);
+    l.product = { ...l.product, metafields: { ...l.product.metafields, service: { formzuschlag: { value: regel } } } };
+    return l;
+  };
+  const r = (haupt, rest = []) => eng.parseAndRender(tpl, { zeile: haupt, cart: { items: [haupt, ...rest] } }).then((s) => s.trim());
+  // "Zu Teppich" an der Teppichzeile tarnt sie nicht.
+  assert.equal(await r(mitRegel(teppich('K1', { 'Zu Teppich': 'X', _Formzuschlag: '' }))), sperre);
+  // Fremdzeile mit passenden Properties deckt nicht.
+  assert.equal(await r(mitRegel(teppich('K1')), [li(zuschlag('K1', 4900, 'fussleiste'))]), sperre);
+  // Echte Zuschlagzeile ohne Form/Zu Teppich deckt.
+  const nackt = li(zuschlag('K1')); nackt.properties = { _Gruppe: 'K1' };
+  assert.equal(await r(mitRegel(teppich('K1')), [nackt]), '');
+  // Mass entfernt, Anfrageform als Tarnung: Pflicht bleibt.
+  const ohneMass = mitRegel(teppich('K1', { _Formzuschlag: '' })); delete ohneMass.properties['Maße']; delete ohneMass.properties.Form;
+  assert.equal(await r(ohneMass), sperre);
+  assert.equal(await r(mitRegel(teppich('K1', { Form: 'Skizze', _Formzuschlag: '' }))), sperre);
+  // Zwei Teppiche einer Gruppe teilen sich keine Zeile.
+  const zwei = mitRegel(teppich('K1'));
+  assert.equal(await r(mitRegel(teppich('K1')), [zwei, li(zuschlag('K1'))]), sperre);
+  // Fester Zuschlag: ein verkleinertes _Formzuschlag hilft nicht.
+  assert.equal(await r(mitRegel(teppich('K1', { _Formzuschlag: '1' })), [li(zuschlag('K1', 1))]), sperre);
+  // Die Servicezeile selbst wird nie geprueft.
+  assert.equal(await r(mitRegel(zuschlag('K1'))), '');
 });
 
 test('tp-cart-gruppe nutzt die Zuschlagpruefung an beiden Stellen und nennt die Form statt der Menge', () => {

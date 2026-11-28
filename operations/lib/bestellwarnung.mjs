@@ -594,7 +594,7 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     if (fz.status === 'fehlt') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag fehlt: ${titel}, ${fz.sollCent === null ? 'Betrag nicht bestimmbar (Form nicht eindeutig)' : `erwartet ${cent(fz.sollCent)}`}. ${schluss}`, textOhnePreis: `Formzuschlag fehlt: ${titel}. ${schluss}` });
     else if (fz.status === 'rabattiert') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag rabattiert oder zu klein: ${titel}, bezahlt ${cent(fz.bezahltCent)} nach Rabatt (${cent(fz.istCent)} vor Rabatt), erwartet ${cent(fz.sollCent)}. ${schluss}`, textOhnePreis: `Formzuschlag rabattiert oder zu klein: ${titel}. ${schluss}` });
     else if (fz.status === 'zu-klein') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag zu klein: ${titel}, bezahlt ${cent(fz.istCent)}, erwartet ${cent(fz.sollCent)}. ${schluss}`, textOhnePreis: `Formzuschlag zu klein: ${titel}. ${schluss}` });
-    else hinweise.push({ art: 'formzuschlag', text: `Formzuschlag nicht prüfbar: ${titel}, Regel am Produkt (service.formzuschlag), Form oder Maße unlesbar. ${schluss}` });
+    else hinweise.push({ art: 'formzuschlag', text: `Formzuschlag nicht prüfbar: ${titel}, Regel am Produkt (service.formzuschlag), Form, Maße oder Zuordnung zur Zuschlagzeile unklar. ${schluss}` });
   }
   const lieferantenInMail = new Set(eintraege.filter(e => zielVon.has(e.p.lineItemId)).map(e => e.p.lieferant));
   for (const id of lieferantenInMail) {

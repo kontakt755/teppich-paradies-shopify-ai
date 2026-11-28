@@ -346,11 +346,18 @@ test('Umfang neuer Formen: Mail-Naeherung hoechstens 1 cm unter dem Rechenkern, 
 // --- Formzuschlag ---------------------------------------------------------------
 
 const rund = (fz = '4900') => mass(400, 'Ø 200 cm', 'Rund', { 'Kante umlaufend': '6,28 m', ...(fz ? { _Formzuschlag: fz } : {}) });
-const zuschlagZeile = (q, g = 'K1') => line('Formzuschlag', q, { 'Zu Teppich': 'Wovena', Farbe: 'Sand', Form: 'Rund', _Gruppe: g });
+const zuschlagZeile = (q, g = 'K1', handle = 'formzuschlag') => { const z = line('Formzuschlag', q, { 'Zu Teppich': 'Wovena', Farbe: 'Sand', Form: 'Rund', _Gruppe: g }); z.product = { ...z.product, handle }; return z; };
 const mail = items => eng.parseAndRender(tpl, { line_items: items });
+// Review PR 2419: Pflicht aus der Produktregel (line.product.metafields.service.formzuschlag),
+// nicht aus Kennungen, die der Kunde entfernen kann.
+const mitRegel = (zeile, regel = { rund_oval: { fest_cent: 4900 }, sonder: { prozent: 5 } }) =>
+  ({ ...zeile, product: { metafields: { ...zeile.product.metafields, service: { formzuschlag: { value: regel } } } } });
+const ohneProps = (zeile, ...keys) => ({ ...zeile, properties: zeile.properties.filter(p => !keys.includes(p[0] ?? p.first)) });
+
 
 test('Formzuschlag: passende Zeile ist keine Ware und kein Alarm', async () => {
-  const html = await mail([rund(), kettel(628), zuschlagZeile(4900)]);
+  // Die Zuschlagzeile gehoert zu einem Teppich, dessen Produkt die Regel traegt.
+  const html = await mail([mitRegel(rund()), kettel(628), zuschlagZeile(4900)]);
   assert.ok(html.includes('<strong>Formzuschlag</strong>'));
   assert.ok(!html.includes('FORMZUSCHLAG FEHLT'));
   assert.ok(!html.includes('NICHT ZUSCHNEIDEN'));
@@ -368,12 +375,6 @@ test('Formzuschlag: fehlende oder zu kleine Zeile meldet die Mail', async () => 
   // Ohne _Formzuschlag (Rechteck, Produkt ohne Regel) keine Meldung.
   assert.ok(!(await mail([mass(600), kettel(1000)])).includes('FORMZUSCHLAG'));
 });
-
-// Review PR 2419: Pflicht aus der Produktregel (line.product.metafields.service.formzuschlag),
-// nicht aus Kennungen, die der Kunde entfernen kann.
-const mitRegel = (zeile, regel = { rund_oval: { fest_cent: 4900 }, sonder: { prozent: 5 } }) =>
-  ({ ...zeile, product: { metafields: { ...zeile.product.metafields, service: { formzuschlag: { value: regel } } } } });
-const ohneProps = (zeile, ...keys) => ({ ...zeile, properties: zeile.properties.filter(p => !keys.includes(p[0] ?? p.first)) });
 
 test('Formzuschlag: Produktregel verlangt den Zuschlag, auch ohne _Formzuschlag, _Gruppe oder Form', async () => {
   const pflicht = /FORMZUSCHLAG FEHLT[\s\S]*zur Form gehört laut Produkt ein Formzuschlag/;
@@ -394,4 +395,29 @@ test('Formzuschlag: Produktregel verlangt den Zuschlag, auch ohne _Formzuschlag,
   assert.ok(!(await mail([mitRegel(mass(600), { rund_oval: { fest_cent: 4900 } }), kettel(1000)])).includes('FORMZUSCHLAG'));
   assert.ok(!(await mail([mitRegel(rund(null), { sonder: { fest_cent: 900 } }), kettel(628)])).includes('FORMZUSCHLAG FEHLT'));
   assert.ok(!(await mail([mitRegel(rund(null), { rund_oval: { fest_cent: 0 } }), kettel(628)])).includes('FORMZUSCHLAG FEHLT'));
+});
+
+test('Formzuschlag: Haupt- und Zuschlagzeile nach Produkt, nie nach Properties (Review PR 2419, Runde 2)', async () => {
+  const fehlt = 'FORMZUSCHLAG FEHLT – VOR DEM ZUSCHNITT PRÜFEN.';
+  // "Zu Teppich" an der Teppichzeile tarnt sie nicht als Service.
+  const getarnt = rund(null); getarnt.properties = [...getarnt.properties, ['Zu Teppich', 'Wovena']];
+  assert.ok((await mail([mitRegel(getarnt)])).includes(fehlt));
+  // Fremde Zeile mit passenden Properties deckt nicht und ist keine "keine Ware"-Zeile.
+  const fremd = zuschlagZeile(4900, 'K1', 'fussleiste');
+  const html = await mail([mitRegel(rund()), kettel(628), fremd]);
+  assert.ok(html.includes(fehlt));
+  assert.ok(!html.includes('<strong>Formzuschlag</strong>'));
+  // Die echte Zuschlagzeile zaehlt auch ohne "Form"/"Zu Teppich".
+  const nackt = zuschlagZeile(4900); nackt.properties = [['_Gruppe', 'K1']];
+  const ok = await mail([mitRegel(rund()), kettel(628), nackt]);
+  assert.ok(!ok.includes('FORMZUSCHLAG FEHLT'));
+  assert.ok(ok.includes('<strong>Formzuschlag</strong>'));
+  // Mass entfernt oder Anfrageform als Tarnung: Pflicht bleibt.
+  assert.ok((await mail([mitRegel(ohneProps(rund(null), 'Maße', 'Form'))])).includes(fehlt));
+  assert.ok((await mail([mitRegel(mass(400, 'Ø 200 cm', 'Skizze'))])).includes(fehlt));
+  // Zwei Teppiche einer Gruppe teilen sich keine Zuschlagzeile.
+  assert.ok((await mail([mitRegel(rund()), mitRegel(rund()), zuschlagZeile(4900)])).includes(fehlt));
+  // Fester Zuschlag: ein verkleinertes _Formzuschlag hilft nicht.
+  assert.ok((await mail([mitRegel(rund('1')), kettel(628), zuschlagZeile(1)])).includes(fehlt));
+  assert.match(await mail([mitRegel(rund('1')), kettel(628), zuschlagZeile(1)]), /zur Form gehören 4900 × 0,01 €/);
 });

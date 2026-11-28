@@ -285,6 +285,8 @@ test('Anfrageformular steht im DOM, auch wenn keine Form fest auf Anfrage steht 
   assert.match(html, /Anfrage senden/);
   // Nur Rechteck: nie Anfrage, kein Formular.
   assert.doesNotMatch(await anfrageHtml({ formen: ['Rechteck'] }), /data-anfrage/);
+  // Rechteck als Anfrage markiert (Runde 2): Formular muss da sein.
+  assert.match(await anfrageHtml({ formen: ['Rechteck:Anfrage'] }), /<div class="tp-ek__anfrage" data-anfrage hidden>/);
   // Und das Skript schaltet genau dieses Formular ein.
   const r = await lauf({ form: 'rund', breite: 200, formzuschlag: { rund_oval: { fest_cent: 4900 } }, service: null });
   assert.equal(r.q('[data-anfrage]').hidden, false);

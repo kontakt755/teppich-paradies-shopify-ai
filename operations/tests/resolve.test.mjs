@@ -286,9 +286,11 @@ const fzTeppich = (regel, { form = 'Rund', masse = 'Ø 200 cm', menge = 400, pre
 const fzKettel = (menge = 628) => ({ id: 'k', sku: 'KETTEL', quantity: menge, originalUnitPriceSet: geld(0.19),
   variant: { id: 'v-k', product: { handle: 'kettelservice', metafields: [] }, metafields: [] },
   customAttributes: [{ key: 'Zu Teppich', value: 'Test' }, { key: 'Kante umlaufend', value: '6,28 m' }, { key: '_Gruppe', value: 'F1' }] });
-const fzZeile = (menge, gruppe = 'F1', rabattEuro = 0) => ({ id: 'z', sku: 'FZ', quantity: menge, originalUnitPriceSet: geld(0.01),
-  discountAllocations: rabattEuro ? [{ allocatedAmountSet: geld(rabattEuro) }] : [],
-  variant: { id: 'v-z', product: { handle: 'formzuschlag', metafields: [] }, metafields: [] },
+// Netto nach allen Rabatten wie Shopify (19 %, auf Cent gerundet), ohne entfernte Mengen.
+const netto = (bruttoCent) => geld((Math.round(bruttoCent / 1.19) / 100).toFixed(2));
+const fzZeile = (menge, gruppe = 'F1', rabattEuro = 0, { aktuell = menge, handle = 'formzuschlag' } = {}) => ({ id: 'z', sku: 'FZ', quantity: menge, currentQuantity: aktuell, originalUnitPriceSet: geld(0.01),
+  priceAfterAllDiscountsBeforeTaxesSet: netto(Math.round(aktuell - rabattEuro * 100)),
+  variant: { id: 'v-z', product: { handle, metafields: [] }, metafields: [] },
   customAttributes: [{ key: 'Zu Teppich', value: 'Test' }, { key: 'Form', value: 'Rund' }, { key: '_Gruppe', value: gruppe }] });
 const fz = (zeilen, bestelltAm = '2026-11-28T10:00:00Z') => resolveLineItem({ lineItem: zeilen[0], variant: zeilen[0].variant, alleZeilen: zeilen, bestelltAm }).formzuschlag;
 const ohne = (zeile, ...keys) => ({ ...zeile, customAttributes: zeile.customAttributes.filter(a => !keys.includes(a.key)) });
@@ -357,7 +359,7 @@ test('Formzuschlag: bezahlt wird nach allen Rabatten gezaehlt (Review PR 2419)',
   // 4900 Einheiten, 48 EUR Rabatt darauf: bezahlt 1 EUR.
   assert.deepEqual(fz([fzTeppich(regel), fzZeile(4900, 'F1', 48)]), { status: 'rabattiert', sollCent: 4900, istCent: 4900, bezahltCent: 100 });
   assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0.01)]).status, 'ok', '1 Cent Spiel');
-  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0.02)]).status, 'rabattiert');
+  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0.03)]).status, 'rabattiert');
 });
 
 test('Formzuschlag: Bestellung vor der Regel nur gegen _Formzuschlag (Review PR 2419)', () => {
@@ -372,4 +374,53 @@ test('Formzuschlag: Bestellung vor der Regel nur gegen _Formzuschlag (Review PR 
   assert.equal(fz([ohne(fzTeppich(regel), '_Formzuschlag')], '2026-11-01T00:00:00Z').status, 'fehlt');
   // Ohne Bestelldatum oder updatedAt: volle Pruefung.
   assert.equal(fz([ohne(fzTeppich(regel), '_Formzuschlag')], null).status, 'fehlt');
+});
+
+test('Formzuschlag: Haupt- und Zuschlagzeile nur nach Produktdaten, nie nach Properties (Review PR 2419, Runde 2)', () => {
+  const regel = { rund_oval: { fest_cent: 4900 }, sonder: { fest_cent: 900 } };
+  // "Zu Teppich" an der Teppichzeile macht sie nicht zur Servicezeile.
+  const getarnt = fzTeppich(regel, { extra: [{ key: 'Zu Teppich', value: 'Test' }] });
+  assert.equal(fz([getarnt]).status, 'fehlt');
+  assert.equal(fz([getarnt, fzZeile(4900)]).status, 'ok');
+  // Nur Zeilen des Serviceprodukts "formzuschlag" decken - eine Fremdzeile mit passenden Properties nicht.
+  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0, { handle: 'kettelservice' })]).status, 'fehlt');
+  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0, { handle: 'irgendwas-1-cent' })]).status, 'fehlt');
+  // Die Zuschlagzeile zaehlt auch ohne "Form"/"Zu Teppich", wenn sie zur Gruppe gehoert.
+  const nackt = { ...fzZeile(4900), customAttributes: [{ key: '_Gruppe', value: 'F1' }] };
+  assert.equal(fz([fzTeppich(regel), nackt]).status, 'ok');
+  // Mass entfernt: Sonderform bleibt Pflicht (nicht pruefbar bzw. fehlt), nie null.
+  assert.equal(fz([ohne(fzTeppich(regel), 'Maße')]).status, 'fehlt');
+  assert.equal(fz([ohne(fzTeppich(regel), 'Maße'), fzZeile(4900)]).status, 'unlesbar');
+  assert.equal(fz([ohne(fzTeppich(regel), 'Maße', 'Form', '_Formzuschlag')]).status, 'fehlt', 'nichts mehr erkennbar');
+  // Anfrageform (nie im Warenkorb) als Tarnung: fehlt.
+  assert.equal(fz([fzTeppich(regel, { form: 'Skizze' })]).status, 'fehlt');
+  // Zwei Teppiche in derselben Gruppe teilen sich eine Zuschlagzeile nicht.
+  const zweiter = { ...fzTeppich(regel), id: 't2' };
+  assert.equal(fz([fzTeppich(regel), zweiter, fzZeile(4900)]).status, 'unlesbar');
+  // Prozentbasis: nur die Kettelzeile des Serviceprodukts kettelservice.
+  const fremdeKante = { ...fzKettel(628), variant: { id: 'v-x', product: { handle: 'irgendwas', metafields: [] }, metafields: [] } };
+  assert.equal(fz([fzTeppich({ rund_oval: { prozent: 10 } }), fremdeKante, fzZeile(3160)]).sollCent, 3160);
+});
+
+test('Formzuschlag: aktuelle Mengen - entfernte oder erstattete Zeilen zaehlen nicht (Review PR 2419, Runde 2)', () => {
+  const regel = { rund_oval: { fest_cent: 4900 } };
+  // Zuschlagzeile entfernt (currentQuantity 0): fehlt.
+  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0, { aktuell: 0 })]).status, 'fehlt');
+  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0, { aktuell: 4000 })]).status, 'zu-klein');
+  // Teppich selbst entfernt: nichts zu pruefen.
+  assert.equal(fz([{ ...fzTeppich(regel), currentQuantity: 0 }]), null);
+  // Prozentbasis aus aktuellen Mengen der Kettelzeile.
+  const kette = { ...fzKettel(628), currentQuantity: 0 };
+  assert.equal(fz([fzTeppich({ rund_oval: { prozent: 10 } }), kette, fzZeile(3160)]).sollCent, 3160);
+});
+
+test('Formzuschlag: bezahlt aus Netto nach Rabatt x 1,19 - korrekt bezahlte Betraege melden nie (Review PR 2419, Runde 2)', () => {
+  // Jeder Bruttobetrag bis 2000 EUR, netto auf Cent gerundet, ergibt zurueckgerechnet hoechstens 1 Cent weniger.
+  for (let brutto = 1; brutto <= 200000; brutto++) {
+    const r = fz([fzTeppich({ rund_oval: { fest_cent: brutto } }), fzZeile(brutto)]);
+    if (r.status !== 'ok') assert.fail(`${brutto} Cent: ${r.status} (bezahlt ${r.bezahltCent})`);
+  }
+  for (const b of [6900, 98765]) assert.equal(fz([fzTeppich({ rund_oval: { fest_cent: b } }), fzZeile(b)]).bezahltCent >= b - 1, true);
+  // Echter Rabatt faellt auf.
+  assert.equal(fz([fzTeppich({ rund_oval: { fest_cent: 4900 } }), fzZeile(4900, 'F1', 0.03)]).status, 'rabattiert');
 });
