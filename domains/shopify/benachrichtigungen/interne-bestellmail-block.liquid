@@ -471,7 +471,26 @@
                   # gross; zusammen mit der Rundung des Rechners 3 cm Spiel
                   # (unten kommt noch 1 cm dazu). Das sind unter 0,5 %.
                   assign tp_mp_soll = tp_mp_w | plus: tp_mp_l | times: 3 | minus: tp_mp_x | times: 355 | divided_by: 226 | floor | minus: 2
+                elsif tp_mp_h_form == 'Oval mit geraden Seiten' or tp_mp_h_form == 'Oval gerade'
+                  # Zwei Geraden plus ein Kreis mit der kurzen Seite.
+                  assign tp_mp_kurz = tp_mp_w
+                  assign tp_mp_lang = tp_mp_l
+                  if tp_mp_l < tp_mp_w
+                    assign tp_mp_kurz = tp_mp_l
+                    assign tp_mp_lang = tp_mp_w
+                  endif
+                  assign tp_mp_soll = tp_mp_kurz | times: 355 | divided_by: 113 | floor
+                  assign tp_mp_gerade = tp_mp_lang | minus: tp_mp_kurz | times: 2
+                  assign tp_mp_soll = tp_mp_soll | plus: tp_mp_gerade
+                elsif tp_mp_h_form == 'Halbrund'
+                  # Bogen plus gerade Seite; das Mass ist das Rechteck d x d/2.
+                  assign tp_mp_lang = tp_mp_w
+                  if tp_mp_l > tp_mp_w
+                    assign tp_mp_lang = tp_mp_l
+                  endif
+                  assign tp_mp_soll = tp_mp_lang | times: 355 | divided_by: 226 | floor | plus: tp_mp_lang
                 else
+                  # Alle uebrigen Formen: Umfang des umschliessenden Rechtecks.
                   assign tp_mp_soll = tp_mp_w | plus: tp_mp_l | times: 2
                 endif
                 assign tp_mp_einheit = '× 0,01 m'

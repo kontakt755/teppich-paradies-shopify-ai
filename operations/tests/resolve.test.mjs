@@ -237,3 +237,30 @@ test('grosshaendlerId: der Zusatz "ungekettelt" im Artikeltext widerspricht nie 
   assert.equal(grosshaendlerId({ variantMetafelder: { einkauf: { artikelnummer: 'ABC_1' } } }).id, 'ABC_1');
   assert.equal(grosshaendlerId({ variantMetafelder: { einkauf: { artikelnummer: 'Ungekettelt' } }, produktMetafelder: { grosshandel: { sku: 'XY' } } }).id, 'XY');
 });
+
+test('Masspruefung: Kettelkante neuer Formen rechnet mit ihrer echten Kante', () => {
+  const kante = (form, masse, quantity) => masspruefung({
+    props: { 'Kante umlaufend': 'x', _Gruppe: 'F' }, quantity, hundertstel: false,
+    alleZeilen: [{ properties: [{ key: 'Maße', value: masse }, { key: 'Form', value: form }, { key: '_Gruppe', value: 'F' }] }],
+  });
+  // Oval mit geraden Seiten 200 x 300: 2 x 100 + pi x 200 = 828 (floor, 1 cm Spiel).
+  for (const form of ['Oval mit geraden Seiten', 'Oval gerade']) {
+    assert.equal(kante(form, '200 × 300 cm', 828).status, 'ok', form);
+    assert.equal(kante(form, '300 × 200 cm', 827).status, 'ok', form);
+    assert.equal(kante(form, '200 × 300 cm', 826).status, 'abweichung', form);
+  }
+  // Halbrund: Bogen pi x d / 2 plus gerade Seite d.
+  assert.equal(kante('Halbrund', '200 × 100 cm', 514).status, 'ok');
+  assert.equal(kante('Halbrund', '200 × 100 cm', 512).status, 'abweichung');
+  assert.equal(kante('Halbrund', '199 × 100 cm', 512).status, 'ok');
+  assert.equal(kante('Halbrund', '199 × 100 cm', 509).status, 'abweichung');
+  // Alle uebrigen neuen Formen: Umfang des umschliessenden Rechtecks.
+  for (const form of ['Viertelkreis', 'Sechseck', 'Achteck']) {
+    assert.equal(kante(form, '200 × 200 cm', 800).status, 'ok', form);
+    assert.equal(kante(form, '200 × 200 cm', 798).status, 'abweichung', form);
+  }
+  for (const form of ['Abgerundete Ecken', 'Dreieck']) {
+    assert.equal(kante(form, '200 × 300 cm', 1000).status, 'ok', form);
+    assert.equal(kante(form, '200 × 300 cm', 998).status, 'abweichung', form);
+  }
+});

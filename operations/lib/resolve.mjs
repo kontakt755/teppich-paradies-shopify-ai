@@ -211,7 +211,16 @@ export function masspruefung({ props, quantity, hundertstel, laengenware = false
         let x = 2 * (w + l);
         for (let i = 0; i < 12; i++) x = Math.floor((x + Math.floor(n / x)) / 2);
         soll = Math.floor(((3 * (w + l) - x) * 355) / 226) - 2;
+      } else if (hp['Form'] === 'Oval mit geraden Seiten' || hp['Form'] === 'Oval gerade') {
+        // Zwei Geraden plus ein Kreis mit der kurzen Seite.
+        const kurz = Math.min(w, l);
+        soll = 2 * (Math.max(w, l) - kurz) + Math.floor((kurz * 355) / 113);
+      } else if (hp['Form'] === 'Halbrund') {
+        // Bogen plus gerade Seite; "Maße" ist das umschliessende Rechteck d x d/2.
+        const d = Math.max(w, l);
+        soll = Math.floor((d * 355) / 226) + d;
       } else {
+        // Alle uebrigen Formen: abgerechnet wird der Umfang des Rechtecks.
         soll = 2 * (w + l);
       }
       bewerten(soll, '× 0,01 m', soll - 1); // 1 cm Spiel fuer die Rundung des Rechners
