@@ -165,6 +165,7 @@
 
   {%- assign tp_mp_alarm = false -%}
   {%- assign tp_mp_gross = false -%}
+  {%- assign tp_fz_alarm = false -%}
   {%- liquid
     assign tp_rz_bedarf = 0
     assign tp_rz_gebucht = 0
@@ -253,6 +254,9 @@
         assign tp_mp_lw_einfassung = ''
         assign tp_mp_lw_band = ''
         assign tp_mp_lw_zuschnitt = ''
+        assign tp_mp_fz = 0
+        assign tp_mp_fz_ist = 0
+        assign tp_mp_fz_fehlt = false
         for p in line.properties
           case p.first
             when 'Maße'
@@ -297,6 +301,8 @@
               assign tp_mp_lw_einfassung = p.last
             when 'Bandfarbe'
               assign tp_mp_lw_band = p.last
+            when '_Formzuschlag'
+              assign tp_mp_fz = p.last | plus: 0 | floor
           endcase
         endfor
 
@@ -428,6 +434,7 @@
             assign tp_mp_h_gruppe = ''
             assign tp_mp_h_masse = ''
             assign tp_mp_h_form = ''
+            assign tp_mp_h_ecke = 0
             for hp in tp_mp_h.properties
               case hp.first
                 when '_Gruppe'
@@ -436,6 +443,8 @@
                   assign tp_mp_h_masse = hp.last
                 when 'Form'
                   assign tp_mp_h_form = hp.last
+                when 'Eckradius'
+                  assign tp_mp_h_ecke = hp.last | remove: 'cm' | strip | plus: 0 | floor
               endcase
             endfor
             if tp_mp_gruppe != '' and tp_mp_h_gruppe == tp_mp_gruppe and tp_mp_h_masse != ''
@@ -489,8 +498,45 @@
                     assign tp_mp_lang = tp_mp_l
                   endif
                   assign tp_mp_soll = tp_mp_lang | times: 355 | divided_by: 226 | floor | plus: tp_mp_lang
+                elsif tp_mp_h_form == 'Sechseck'
+                  # Gleichseitig, d von Ecke zu Ecke: 3 x d.
+                  assign tp_mp_soll = tp_mp_w | times: 3
+                elsif tp_mp_h_form == 'Achteck'
+                  # d von Seite zu Seite: 8 x d x tan(pi/8); 331371/100000 liegt knapp darunter.
+                  assign tp_mp_soll = tp_mp_w | times: 331371 | divided_by: 100000 | floor
+                elsif tp_mp_h_form == 'Viertelkreis'
+                  # Viertelbogen plus zwei Radien: pi/2 x r + 2r.
+                  assign tp_mp_soll = tp_mp_w | times: 355 | divided_by: 226 | floor | plus: tp_mp_w | plus: tp_mp_w
+                elsif tp_mp_h_form == 'Dreieck'
+                  # Rechtwinklig: a + b + Wurzel(a2 + b2). Liquid kennt keine Wurzel -
+                  # ganzzahlig nach Heron (abgerundet), Start a + b liegt sicher darueber.
+                  assign tp_mp_n = tp_mp_w | times: tp_mp_w
+                  assign tp_mp_n2 = tp_mp_l | times: tp_mp_l
+                  assign tp_mp_n = tp_mp_n | plus: tp_mp_n2
+                  assign tp_mp_x = tp_mp_w | plus: tp_mp_l
+                  for tp_mp_i in (1..12)
+                    assign tp_mp_q = tp_mp_n | divided_by: tp_mp_x | floor
+                    assign tp_mp_x = tp_mp_x | plus: tp_mp_q | divided_by: 2 | floor
+                  endfor
+                  assign tp_mp_soll = tp_mp_w | plus: tp_mp_l | plus: tp_mp_x
+                elsif tp_mp_h_form == 'Abgerundete Ecken'
+                  # Rechteck minus (8 - 2 pi) x Eckradius; 171681/100000 liegt knapp
+                  # darunter, aufgerundet abgezogen. Radius hoechstens die halbe kurze Seite.
+                  assign tp_mp_kurz = tp_mp_w
+                  if tp_mp_l < tp_mp_w
+                    assign tp_mp_kurz = tp_mp_l
+                  endif
+                  assign tp_mp_ecke = tp_mp_kurz | divided_by: 2 | floor
+                  if tp_mp_h_ecke < tp_mp_ecke
+                    assign tp_mp_ecke = tp_mp_h_ecke
+                  endif
+                  if tp_mp_ecke < 0
+                    assign tp_mp_ecke = 0
+                  endif
+                  assign tp_mp_ab = tp_mp_ecke | times: 171681 | plus: 99999 | divided_by: 100000 | floor
+                  assign tp_mp_soll = tp_mp_w | plus: tp_mp_l | times: 2 | minus: tp_mp_ab
                 else
-                  # Alle uebrigen Formen: Umfang des umschliessenden Rechtecks.
+                  # Rechteck: Umfang des Rechtecks.
                   assign tp_mp_soll = tp_mp_w | plus: tp_mp_l | times: 2
                 endif
                 assign tp_mp_einheit = '× 0,01 m'
@@ -501,6 +547,23 @@
                   assign tp_mp_status = 'abweichung'
                 endif
               endif
+            endif
+          endfor
+        elsif tp_mp_zu != '' and tp_mp_form != ''
+          # Formzuschlag (Menge = Cent, keine Ware): gehoert zu einem Teppich derselben _Gruppe.
+          assign tp_mp_status = 'waise'
+          for tp_mp_h in line_items
+            assign tp_mp_h_gruppe = ''
+            assign tp_mp_h_masse = ''
+            for hp in tp_mp_h.properties
+              if hp.first == '_Gruppe'
+                assign tp_mp_h_gruppe = hp.last
+              elsif hp.first == 'Maße'
+                assign tp_mp_h_masse = hp.last
+              endif
+            endfor
+            if tp_mp_gruppe != '' and tp_mp_h_gruppe == tp_mp_gruppe and tp_mp_h_masse != ''
+              assign tp_mp_status = 'formzuschlag'
             endif
           endfor
         elsif tp_mp_zu != '' and tp_mp_leiste != ''
@@ -598,7 +661,45 @@
           assign tp_mp_status = 'bestand'
         endif
 
+        # Formzuschlag: Die Hauptzeile nennt ihn in _Formzuschlag (Cent). Die Zeile des
+        # Serviceprodukts derselben _Gruppe ("Zu Teppich" und "Form", ohne Maße und
+        # Kante) muss ihn decken; der Betrag selbst prueft das Control Center aus
+        # service.formzuschlag (operations/lib/resolve.mjs).
+        if tp_mp_fz > 0
+          for tp_mp_h in line_items
+            assign tp_mp_h_gruppe = ''
+            assign tp_mp_h_zu = ''
+            assign tp_mp_h_form = ''
+            assign tp_mp_h_masse = ''
+            assign tp_mp_h_kante = ''
+            for hp in tp_mp_h.properties
+              case hp.first
+                when '_Gruppe'
+                  assign tp_mp_h_gruppe = hp.last
+                when 'Zu Teppich'
+                  assign tp_mp_h_zu = hp.last
+                when 'Form'
+                  assign tp_mp_h_form = hp.last
+                when 'Maße'
+                  assign tp_mp_h_masse = hp.last
+                when 'Kante umlaufend'
+                  assign tp_mp_h_kante = hp.last
+              endcase
+            endfor
+            if tp_mp_gruppe != '' and tp_mp_h_gruppe == tp_mp_gruppe and tp_mp_h_zu != '' and tp_mp_h_form != '' and tp_mp_h_masse == '' and tp_mp_h_kante == ''
+              assign tp_mp_fz_ist = tp_mp_fz_ist | plus: tp_mp_h.quantity
+            endif
+          endfor
+          if tp_mp_fz_ist < tp_mp_fz
+            assign tp_mp_fz_fehlt = true
+            assign tp_fz_alarm = true
+          endif
+        endif
+
         assign tp_mp_rot = false
+        if tp_mp_fz_fehlt
+          assign tp_mp_rot = true
+        endif
         if tp_mp_status == 'abweichung' or tp_mp_status == 'unlesbar' or tp_mp_status == 'waise' or tp_mp_status == 'fehlt'
           assign tp_mp_alarm = true
           assign tp_mp_rot = true
@@ -629,9 +730,11 @@
             {% when 'unlesbar' %}<strong style="color:#a62020;">Maß fehlt oder nicht lesbar</strong><br><span style="font-size:12px;">von Hand nachrechnen</span>
             {% when 'waise' %}<strong style="color:#a62020;">Service ohne Teppich</strong><br><span style="font-size:12px;">zugehörige Zeile fehlt</span>
             {% when 'bestand' %}<strong>Bestandsabgang zum Maßteppich</strong><br><span style="font-size:12px;">nicht separat zuschneiden</span>
+            {% when 'formzuschlag' %}<strong>Formzuschlag</strong><br><span style="font-size:12px;">keine Ware, nichts zuzuschneiden</span>
             {% else %}–
           {% endcase %}
           {% if tp_rz_rolle != '' %}<br><span style="color:#6b6b6b;font-size:12px;">{{ tp_rz_rolle }}</span>{% endif %}
+          {% if tp_mp_fz_fehlt %}<br><strong style="color:#a62020;">FORMZUSCHLAG FEHLT</strong><br><span style="font-size:12px;">bezahlt {{ tp_mp_fz_ist }}, zur Form gehören {{ tp_mp_fz }} × 0,01 €</span>{% endif %}
         </td>
       </tr>
     {% endfor %}
@@ -715,6 +818,12 @@
     {%- when 'ok' -%}
       <p style="margin:0 0 16px;color:#1d6b35;">Rollenbestand: {{ tp_rz_gebucht }} m² für {{ tp_rz_teppiche }} Maßteppich{% if tp_rz_teppiche > 1 %}e{% endif %} abgebucht – passt. Die Zeile der Rollenware ist kein eigener Zuschnitt.</p>
   {%- endcase -%}
+  {%- if tp_fz_alarm -%}
+    <div style="margin:0 0 16px;padding:12px;border:3px solid #a62020;background:#fde8e8;color:#a62020;font-size:15px;font-weight:bold;">
+      FORMZUSCHLAG FEHLT – VOR DEM ZUSCHNITT PRÜFEN.<br>
+      <span style="font-size:13px;font-weight:normal;color:#15171a;">Mindestens ein Teppich in Sonderform ist ohne seinen Formzuschlag oder mit zu kleinem Zuschlag bezahlt (siehe Spalte „Maßprüfung"). Mit dem Kunden klären und den Betrag nachfordern; im Zweifel stornieren und erstatten.</span>
+    </div>
+  {%- endif -%}
   {%- if tp_mp_alarm -%}
     <div style="margin:0 0 16px;padding:12px;border:3px solid #a62020;background:#fde8e8;color:#a62020;font-size:15px;font-weight:bold;">
       MENGE PASST NICHT ZUM MASS – NICHT ZUSCHNEIDEN.<br>
