@@ -99,7 +99,7 @@ test('tp-cart-formzuschlag-fehlt: Sperre nur bei fehlender oder zu kleiner Zeile
 test('tp-cart-gruppe nutzt die Zuschlagpruefung an beiden Stellen und nennt die Form statt der Menge', () => {
   const gruppe = lies('snippets/tp-cart-gruppe.liquid');
   assert.equal((gruppe.match(/render 'tp-cart-formzuschlag-fehlt'/g) || []).length, 2);
-  assert.ok(gruppe.includes("append: 'Form '") || gruppe.includes("prepend: 'Form '"), 'Mengentext der Zuschlagzeile');
+  assert.ok(lies('snippets/tp-cart-laengenware.liquid').includes("prepend: 'Form '"), 'Mengentext der Zuschlagzeile');
 });
 
 test('Einzelpreis der Zuschlagzeile ist der Zeilenbetrag, nicht 0,01 EUR', async () => {

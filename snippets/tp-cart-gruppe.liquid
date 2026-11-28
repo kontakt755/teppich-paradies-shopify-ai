@@ -260,9 +260,6 @@
       assign tp_gz_text = tp_gz_p['Länge'] | strip
     elsif tp_gz_service and tp_gz_p['Rollenzuschnitt'] != blank
       assign tp_gz_text = tp_gz_p['Rollenzuschnitt'] | strip | append: ' von der Rolle'
-    elsif tp_gz_service and tp_gz_p['Form'] != blank and tp_gz_p['Maße'] == blank
-      # Formzuschlag: Menge = Cent, gezeigt wird die Form (Betrag steht beim Preis).
-      assign tp_gz_text = tp_gz_p['Form'] | strip | prepend: 'Form '
     elsif tp_gz_service and tp_gz_p['Bahnen'] != blank
       assign tp_gz_bahnen = tp_gz_p['Bahnen'] | strip
       if tp_gz_bahnen == '1'
@@ -273,7 +270,8 @@
     elsif tp_gz_p['Kante umlaufend'] != blank
       assign tp_gz_text = tp_gz_p['Kante umlaufend'] | strip
     else
-      # Laengenware "10 × 95 cm", sonst die Stueckzahl (snippets/tp-cart-laengenware)
+      # Laengenware "10 × 95 cm", Formzuschlag "Form Rund", sonst die Stueckzahl
+      # (snippets/tp-cart-laengenware, LiquidComplexity)
       capture tp_gz_text
         render 'tp-cart-laengenware', zeile: line_item, teil: 'menge'
       endcapture
