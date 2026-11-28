@@ -962,6 +962,9 @@
       if (art !== 'raummass' && /^[a-z-]+$/.test(ausForm || '') && !/^(organisch|schablone|skizze)$/.test(ausForm)) {
         var formInput = root.querySelector('input[name^="tp-ek-form-"][value="' + ausForm + '"]');
         if (formInput) formInput.checked = true;
+        // Bietet das Produkt die Form nicht an, darf ihr Mass nicht als Rechteck
+        // bestellbar werden (Review PR 2418).
+        else return;
       }
       var ausRadius = sp.get('radius');
       if (/^(10|20|30)$/.test(ausRadius || '')) {
@@ -1058,9 +1061,14 @@
       var massFehler = eingabeFehler;
       if (eingegeben && !fehlerListe.length) {
         fehlerListe = M.pruefeMasse({ form: f, w: b.wert, l: l.wert, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, maxKg: maxKg, kgProQm: kgProQm, richtung: rollenRichtung });
+        // Der Eckradius passt hoechstens in die halbe kuerzere Seite.
+        var eckeMax = Math.floor(Math.min(b.wert, l.wert) / 2);
+        if (f === 'abgerundete-ecken' && !fehlerListe.length && Number(eckradius()) > eckeMax) {
+          fehlerListe = ['Bei diesem Maß ist der Eckradius höchstens ' + eckeMax + ' cm.'];
+        }
         massFehler = fehlerListe.length > 0;
       }
-      if (!target.available) fehlerListe.push('Diese Farbe ist derzeit nicht lieferbar.');
+      if (!target.available)fehlerListe.push('Diese Farbe ist derzeit nicht lieferbar.');
       // TP-005: unabhaengig von Mass-/Farbzustand sichtbar - ein ausgefallener
       // konfigurierter Service ist kein Eingabefehler des Kunden.
       if (kettelServiceFailed) fehlerListe.push('Die Kettelung ist aktuell nicht verfügbar. Bitte kurz bei uns melden.');

@@ -466,3 +466,34 @@ test('Zusatzfeed nennt keinen Preis, wenn Rechteck nur auf Anfrage geht', () => 
   };
   assert.ok(konfiguratorPreis(ek, 11, 80, 150).fehler.some((f) => /Anfrage/.test(f)));
 });
+
+// --- Review PR 2418: Eckradius und fremde Form im Link ---
+
+test('Eckradius groesser als die halbe kurze Seite: kein Kauf', async () => {
+  const r = await lauf({ form: 'abgerundete-ecken', breite: 50, laenge: 100, radius: '30' });
+  assert.match(r.q('[data-fehler]').textContent, /Eckradius höchstens 25 cm/);
+  assert.equal(r.teppich, undefined);
+  const grenze = await lauf({ form: 'abgerundete-ecken', breite: 60, laenge: 100, radius: '30' });
+  assert.equal(grenze.teppich.properties.Eckradius, '30 cm');
+});
+
+function ausUrl(search, angeboten) {
+  const breite = { value: '' };
+  const laenge = { value: '' };
+  const context = vm.createContext({
+    URLSearchParams, Number, Math, Boolean,
+    art: 'ketteln', bandWahl: false, band: null, minCm: 50, maxW: 400, maxL: 1000,
+    inBreite: breite, inLaenge: laenge,
+    root: { querySelector: (s) => { const m = s.match(/value="([^"]+)"/); return m && angeboten.includes(m[1]) ? { checked: false } : null; } },
+    window: { location: { search } },
+  });
+  const js = read('assets/tp-einfass-konfigurator.js');
+  vm.runInContext(slice(js, '    function massAusUrl(ersetzen) {', '    function rechnen() {') + '\nmassAusUrl(false);', context);
+  return [breite.value, laenge.value];
+}
+
+test('Link mit einer Form, die das Ziel nicht anbietet, uebernimmt kein Mass', () => {
+  assert.deepEqual(ausUrl('?form=dreieck&breite=200&laenge=300', ['rechteck']), ['', '']);
+  assert.deepEqual(ausUrl('?form=dreieck&breite=200&laenge=300', ['rechteck', 'dreieck']), ['200', '300']);
+  assert.deepEqual(ausUrl('?breite=200&laenge=300', ['rechteck']), ['200', '300']);
+});
