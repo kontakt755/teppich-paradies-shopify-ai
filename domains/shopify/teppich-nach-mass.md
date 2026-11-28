@@ -26,7 +26,7 @@ ein neues Produkt. Es gibt dann keinen deaktivierten Knopf und keinen Hinweis �
 | `service.raummass` | Variante „Wunschmaß“ | Diese Raummaß-Variante ist freigegeben. |
 | `service.einfassung` | Einfassprodukt | `Cover`, `Ketteln`, `Einfassband` oder `Paspelband` |
 | `service.max_breite_cm` / `service.max_laenge_cm` | Einfassprodukt | Grenzen. Beim Cover gilt Rollenbreite − 10 cm (die Kante wird umgeschlagen); die Länge beträgt höchstens 1000 cm. |
-| `service.formen` | Einfassprodukt | Liste aus Rechteck, Rund, Oval, Schablone, Skizze. Ohne Angabe gibt es nur Rechteck. |
+| `service.formen` | Einfassprodukt | Liste aus den Formen unter „Formen“, je optional mit `:Anfrage`. Ohne Angabe gibt es nur Rechteck; der erste Eintrag ist vorgewählt. |
 | `service.mindestpreis` | Einfassprodukt | EUR, optional |
 | `service.kante_inklusive` | Einfassprodukt | Boolean, optional, nur bei `Ketteln`. `true`: der m²-Preis enthält die Kettelung bereits (Hersteller-UVP je m²) – siehe „Kante im m²-Preis enthalten“. Fehlt das Feld oder ist es `false`, wird die Kante wie bisher über den Kettelservice berechnet. |
 | `service.bandfarbe_fest` | Einfassprodukt | Text, optional, nur bei `Einfassband`/`Paspelband` – siehe „Feste Bandfarbe“. |
@@ -48,10 +48,38 @@ Die Preislogik bleibt unverändert: Variantenpreis × Menge, abgerechnet durch S
   Abgerechnet wird wie bei der Meterware auf volle m² aufgerundet.
 - **Einfassprodukte:** Der Variantenpreis gilt pro 0,01 m² (`custom.preis_pro_001_qm`). Deshalb sind
   **nur volle Euro je m²** exakt darstellbar: 129 € geht, 129,90 € nicht. Der Planer meldet das als Konflikt.
-- **Rund und oval** werden nach dem umschließenden Rechteck abgerechnet, denn so viel Teppich wird zugeschnitten.
-- **Die Form geht überall mit:** Kantenkachel und Wechsel Raummaß/Gekettelt hängen `?form=` an; eine Kante,
-  deren `service.formen` die Form nicht nennt, zeigt „In dieser Form nicht möglich“ statt eines Preises. Der
-  Lieferschein-Text (`_Zuschnitt`) nennt jede Form außer Rechteck. Tests: `qa/tests/tp-einfass-form-wechsel.test.mjs`.
+- **Jede Form außer dem Rechteck** wird nach dem umschließenden Rechteck abgerechnet, denn so viel Teppich wird
+  zugeschnitten. Maßgrenzen und Gewicht gelten für dieses Rechteck.
+- **Die Form geht überall mit:** Kantenkachel und Wechsel Raummaß/Gekettelt hängen `?form=` an (bei abgerundeten
+  Ecken auch `radius`); eine Kante, deren `service.formen` die Form nicht nennt, zeigt „In dieser Form nicht
+  möglich“ statt eines Preises, eine Form nur auf Anfrage „Auf Anfrage“. Der Lieferschein-Text (`_Zuschnitt`) nennt
+  jede Form außer Rechteck. Tests: `qa/tests/tp-einfass-form-wechsel.test.mjs`, `qa/tests/tp-einfass-formen.test.mjs`.
+
+### Formen
+
+| Wert in `service.formen` | Eingabe | Abgerechnete Fläche | Abgerechnete Kante |
+|---|---|---|---|
+| `Rechteck` | Breite, Länge | B × L | 2 × (B + L) |
+| `Rund` | Durchmesser d | d × d | π × d |
+| `Oval` | Breite, Länge | B × L | Ellipse |
+| `Oval gerade` | Breite, Länge | B × L | 2 × (lang − kurz) + π × kurz |
+| `Halbrund` | Breite d (gerade Seite) | d × d/2 (aufgerundet) | π × d/2 + d |
+| `Viertelkreis` | Radius r | r × r | 4 × r |
+| `Abgerundete Ecken` | Breite, Länge, Eckradius 10/20/30 cm | B × L | 2 × (B + L) |
+| `Dreieck` (rechtwinklig) | die beiden Seiten am rechten Winkel | B × L | 2 × (B + L) |
+| `Sechseck` (d von Ecke zu Ecke) | Durchmesser d | d × d | 4 × d |
+| `Achteck` (d von Seite zu Seite) | Durchmesser d | d × d | 4 × d |
+| `Organisch`, `Schablone`, `Skizze` | – | nur Anfrage | – |
+
+- `Halbrund:Anfrage` (Zusatz bei jeder Form möglich): Die Form steht in der Auswahl, statt Preis und Warenkorb
+  erscheint das Anfrageformular.
+- Warenkorb: `Maße` ist bei Rund „Ø d cm“, sonst immer das Rechteck „B × L cm“; `Eckradius` nur bei abgerundeten
+  Ecken. Der Eckradius ändert weder Preis noch Kante.
+- Der Planer (`scripts/masstepich/plan.mjs`) vergibt nur Rechteck, Rund, Oval, Schablone, Skizze. Alle weiteren
+  Formen werden je Produkt bewusst gesetzt. **Vorher** die interne Bestellmail im Shopify-Admin auf den Stand von
+  `domains/shopify/benachrichtigungen/` bringen, sonst meldet sie bei Oval gerade und Halbrund eine Fehlmenge.
+- Der Preis für das Ketteln beim eigenen Kettelservice ist nur für gerade Kanten belegt; die Bestellwarnung
+  zeigt bei allen anderen Formen „Preis nicht belegt“.
 
 ### Kante im m²-Preis enthalten (`service.kante_inklusive`)
 
