@@ -141,9 +141,28 @@ test('Mass-Konfigurator: Musteranfragen bleiben abgewiesen', () => {
   // Musterformular: Produktfeld ohne Form
   abgewiesen('Id:\nContactForm-sample\n\nProdukt:\nX\n\nName:\nA B\n\nE-Mail:\na@example.com\n\nPhone:\n\nText:\nForm: Skizze');
   abgewiesen('Produkt:\nX\n\nName:\nA B\n\nE-Mail:\na@example.com');
-  // Die Muster-Kennung gewinnt immer; eine andere Form (Rechteck) macht keine Service-Anfrage daraus.
+  // Die Muster-Kennung gewinnt immer; eine unbekannte Form macht keine Service-Anfrage daraus,
+  // "Rechteck" nur mit der Kennung des Konfigurators.
   abgewiesen(MASS_MAIL.replace('TPEinfassAnfrage-abc123', 'ContactForm-sample'));
-  abgewiesen(MASS_MAIL.replace('Schablone · Kettelteppich', 'Rechteck · Kettelteppich'));
+  abgewiesen(MASS_MAIL.replace('Schablone · Kettelteppich', 'Stern · Kettelteppich'));
+  abgewiesen(MASS_MAIL.replace('Schablone · Kettelteppich', 'Rundgang · Kettelteppich'));
+  const rechteck = MASS_MAIL.replace('Schablone · Kettelteppich', 'Rechteck · Kettelteppich');
+  abgewiesen(rechteck.replace('TPEinfassAnfrage-abc123', 'ContactForm-x'));
+  assert.deepEqual(automatischUebernehmbar(ausFormularMail(rechteck)), { ok: true });
+});
+
+test('Mass-Konfigurator: jede Form auf Anfrage ist eine Service-Anfrage', () => {
+  for (const name of ['Rund', 'Oval', 'Oval mit geraden Seiten', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck', 'Organische Form']) {
+    const r = ausFormularMail(MASS_MAIL.replace('Schablone · Kettelteppich', `${name} · Kettelteppich`));
+    assert.equal(r.erkannt, true, name);
+    assert.ok(r.felder.notiz.includes(`Form: ${name} · Kettelteppich`), name);
+    assert.equal(r.felder.herkunft, 'Maß-Konfigurator', name);
+    assert.deepEqual(automatischUebernehmbar(r), { ok: true }, name);
+  }
+  // Der Mailtext bricht lange Werte um.
+  const umbruch = ausFormularMail(MASS_MAIL.replace('Schablone · Kettelteppich', 'Oval mit geraden\nSeiten · Kettelteppich'));
+  assert.equal(umbruch.erkannt, true);
+  assert.match(umbruch.felder.notiz, /Form: Oval mit geraden Seiten · Kettelteppich/);
 });
 
 test('Theme: Mail-Leser kennt die Felder und Anfrage-Formen des Mass-Konfigurators', () => {
@@ -158,9 +177,10 @@ test('Theme: Mail-Leser kennt die Felder und Anfrage-Formen des Mass-Konfigurato
   const anfrage = /var ANFRAGE = \{([\s\S]*?)\n  \};/.exec(skript)[1];
   const formen = [...anfrage.matchAll(/^    (\w+): \{/gm)].map(m => m[1]);
   assert.ok(formen.length >= 2, formen.join(', '));
-  const namen = /var FORM = \{([^}]*)\}/.exec(skript)[1];
-  for (const f of formen) {
-    const name = new RegExp(`${f}: '([^']+)'`).exec(namen)[1];
+  // Jede Form kann mit ":Anfrage" ins Formular kommen, nicht nur die in ANFRAGE.
+  const namen = [.../var FORM = \{([^}]*)\}/.exec(skript)[1].matchAll(/: '([^']+)'/g)].map(m => m[1]);
+  assert.ok(namen.length >= 13, namen.join(', '));
+  for (const name of namen) {
     const r = ausFormularMail(MASS_MAIL.replace('Schablone · Kettelteppich', `${name} · Kettelteppich`));
     assert.equal(r.erkannt, true, `Anfrage-Form „${name}“ in lib/serviceanfragen.mjs einordnen`);
   }
