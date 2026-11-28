@@ -116,26 +116,43 @@ m²-Preis steckt). Kaufmännisch auf ganze Cent. Rechteck hat nie einen Zuschlag
   Zuschlag nur als Anfrage. **Abweichung vom Entwurf:** keine Block-Einstellung `formzuschlag_produkt` – der Konfigurator
   steht bei 40 Einstellungen (Theme Check `ExcessiveSettingsCount` bricht die QA ab, siehe Commit 10facdd2). Der Handle
   ist fest wie `kettelservice` in `snippets/tp-mass-beispiel` (`snippets/tp-mass-formzuschlag-daten`); in
-  `templates/product.einfassung.json` ist deshalb nichts einzutragen.
+  `templates/product.einfassung.json` ist deshalb nichts einzutragen. Das Anfrageformular steht bei jeder Form außer
+  Rechteck im DOM, auch wenn keine Form fest `:anfrage` ist – sonst verschwände bei erzwungener Anfrage nur die
+  Konfiguration (Review PR 2419).
 - **Warenkorb-Regeln** (`assets/tp-cart-gruppen.js`, `snippets/tp-cart-gruppe`, `snippets/tp-cart-formzuschlag-fehlt`):
   die Zeile gehört zur Gruppe (nur gemeinsam entfernen, Menge gesperrt), Mengenspalte „Form Rund“ statt 4900, Einzelpreis
   = Zuschlag, Kassenhinweis „4900 = 49,00 €“. Fehlt die Zeile oder ist sie kleiner als `_Formzuschlag`, sperrt der
-  Checkout („Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren“).
-- **Aktion:** Der Aktionsrabatt gilt nicht für den Zuschlag. Im Code: der Zuschlag rechnet immer aus dem Variantenpreis
-  ohne Aktion (bei Streichpreis aus `compare_at_price`), der Streichpreis ist alter Preis + derselbe Zuschlag. Im Shop
-  trägt das Serviceprodukt den Tag `ohne-rabatt`, damit der automatische Rabatt es auslässt.
+  Checkout („Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren“). Die Pflicht selbst kommt aus
+  der Produktregel (`line.product.metafields.service.formzuschlag`) und der gefertigten Form (Property `Form`, ohne
+  Form: Eckradius oder „Ø“ im Maß): Fehlen `_Formzuschlag` oder `_Gruppe`, sperrt der Checkout ebenso. Den Betrag
+  prüft der Warenkorb nur gegen `_Formzuschlag`; die Gegenrechnung aus der Regel macht die Bestellprüfung. Die
+  JS-Regeln in `tp-cart-gruppen.js` kennen die Produktregel nicht – die Kassensperre kommt aus dem Liquid
+  (`data-tp-cart-gesperrt`).
+- **Aktion:** Der Aktionsrabatt gilt nicht für den Zuschlag. Der Zuschlag rechnet immer aus dem Variantenpreis, der
+  wirklich berechnet wird – bei einer Aktion mit Streichpreis also aus dem Aktionspreis, wie die Bestellprüfung
+  (Entscheidung Review PR 2419; vorher aus `compare_at_price`). Der Streichpreis ist alter Materialpreis + derselbe
+  Zuschlag. Im Shop trägt das Serviceprodukt den Tag `ohne-rabatt`, damit der automatische Rabatt es auslässt.
 - **Anzeige:** Konfigurator-Summe und Kantenkacheln zeigen den Endpreis inklusive Zuschlag (Kacheln mit der Regel des
-  jeweiligen Zielprodukts). Unter dem Preis nur bei Zuschlag > 0: „Enthält 49,00 € Formzuschlag.“, während einer Aktion
-  zusätzlich „Der Aktionsrabatt gilt nicht für den Formzuschlag.“ Rechteck-ab-Preise, Preisbeispiele, JSON-LD und
+  jeweiligen Zielprodukts). Unter dem Preis nur bei Zuschlag > 0: „Enthält 49,00 € Formzuschlag.“, nur während einer
+  zentral gesteuerten Aktion (`snippets/tp-aktion-laufend`) zusätzlich „Der Aktionsrabatt gilt nicht für den
+  Formzuschlag.“ – ein Streichpreis allein löst den Satz nicht aus. Rechteck-ab-Preise, Preisbeispiele, JSON-LD und
   Merchant-Feed rechnen Rechteck und bleiben unverändert.
 - **Bestellmails:** Die interne Mail zeigt die Zuschlagzeile als „Formzuschlag – keine Ware“ und meldet „FORMZUSCHLAG
-  FEHLT“, wenn die Zeile fehlt oder kleiner ist als `_Formzuschlag`. Bestell- und Versandbestätigung zeigen 1 statt der
+  FEHLT“, wenn die Zeile fehlt oder kleiner ist als `_Formzuschlag` – und auch ohne `_Formzuschlag` oder `_Gruppe`,
+  wenn die Produktregel für die gefertigte Form einen Zuschlag über 0 verlangt („keine Zuschlagzeile, zur Form gehört
+  laut Produkt ein Formzuschlag“). Grenze: Die Mail entsteht beim Bestellen und liest die dann gültige Regel; wird sie
+  später erneut versendet, gilt die Regel von dann. Bestell- und Versandbestätigung zeigen 1 statt der
   Cent-Menge bzw. „Formzuschlag für <Teppich> (<Form>)“.
-- **Bestellprüfung** (`operations/lib/resolve.mjs`, `formzuschlagPruefung`): rechnet den erwarteten Zuschlag selbst aus
-  `service.formzuschlag`, Form, Maßen, Eckradius und den Originalpreisen (vor Rabatt) der Teppich- und Kettelzeile –
-  nie aus `_Formzuschlag`. Der Bestelldialog (`bestellwarnung.mjs`) meldet „fehlt“, „zu klein“ (mehr als 1 Cent) und
-  „nicht prüfbar“ (ungültige Regel). Bei einer Aktion mit Streichpreis ist der Originalpreis schon der Aktionspreis –
-  geprüft wird dann gegen einen kleineren Wert (zu großzügig, nie Fehlalarm).
+- **Bestellprüfung** (`operations/lib/resolve.mjs`, `formzuschlagPruefung`): Pflicht und Betrag allein aus
+  `service.formzuschlag` und der gefertigten Form (Property `Form`, sonst die Form im `_Zuschnitt`, Eckradius oder „Ø“
+  im Maß) – nie aus Kennungen, die der Kunde entfernen kann. Erwartet wird, was der Rechenkern aus Regel, Form, Maßen,
+  Eckradius und den Originalpreisen der Teppich- und Kettelzeile ergibt. Ohne `_Gruppe` deckt keine Zuschlagzeile den
+  Teppich. Bezahlt zählt nach allen Rabatten (`discountAllocations`, brutto wie `originalUnitPriceSet`). Bestellungen
+  vor der letzten Änderung der Regel (`updatedAt` des Metafelds) prüfen nur gegen `_Formzuschlag` der Hauptzeile, ohne
+  ihn gar nicht – die heutige Regel gilt nicht rückwirkend (Achtung: jede Änderung der Regel verschiebt diese Grenze).
+  Der Bestelldialog (`bestellwarnung.mjs`) meldet „fehlt“ (ohne eindeutige Form: „Betrag nicht bestimmbar“), „zu
+  klein“ und „rabattiert oder zu klein“ (bezahlt nach Rabatt und vor Rabatt, je mehr als 1 Cent zu wenig) sowie
+  „nicht prüfbar“.
 - **Control Center:** `formzuschlag` ist Eigenleistung wie der Kettelservice: nichts beim Lieferanten zu bestellen,
   kein Lieferweg, keine Ware; im Onlineshop-Gewinn Erlös ohne Wareneinsatz.
 - Tests: `masstepich-formzuschlag`, `tp-einfass-formzuschlag`, `cart-formzuschlag`, `bestellmail-masspruefung`,

@@ -301,9 +301,9 @@
   // Kettelung (nur wenn separat) je 0,01 lfm, Mindestpreis fuer den Auftrag
   // (die Kante zaehlt mit, nur der Rest hebt die Materialmenge an),
   // Pauschale je Teppich, Formzuschlag obendrauf (nicht im Mindestpreis, aus
-  // dem Preis ohne Aktion).
-  // o: { form, w, l, radius, preisCent, preisOhneAktionCent, mindestCent,
-  //      kettelCent, pauschaleCent, formzuschlag }
+  // dem berechneten Variantenpreis - wie die Bestellpruefung, Review PR 2419).
+  // o: { form, w, l, radius, preisCent, mindestCent, kettelCent, pauschaleCent,
+  //      formzuschlag }
   function rechnung(o) {
     var flaeche = abrechnungsflaecheM2(o.form, o.w, o.l);
     var einheitenKante = kanteEinheiten(umfangM(o.form, o.w, o.l, o.radius));
@@ -315,9 +315,7 @@
     var pauschaleCent = o.pauschaleCent || 0;
     var zuschlag = 0;
     if (regel.ok && regel.regel) {
-      var preisBasis = o.preisOhneAktionCent > o.preisCent ? o.preisOhneAktionCent : o.preisCent;
-      var mengeBasis = preisBasis === o.preisCent ? menge : mengeMitMindestpreis(flaeche, preisBasis, mindestRest);
-      zuschlag = zuschlagCent(regel.regel, { basisCent: mengeBasis * preisBasis + kanteCent, kanteEinheiten: einheitenKante });
+      zuschlag = zuschlagCent(regel.regel, { basisCent: materialCent + kanteCent, kanteEinheiten: einheitenKante });
     }
     return {
       gesperrt: !regel.ok,

@@ -247,12 +247,6 @@
                 endfor
                 assign tk_formen = tk_formen | split: ','
                 assign tk_anfrage = tk_anfrage | split: ','
-                # Formzuschlag: der Zuschlag rechnet aus dem Preis ohne Aktion, deshalb
-                # je Variante der Vergleichspreis, aber nur bei sichtbarer Aktion.
-                capture tk_aktion
-                  render 'tp-rabatt-sichtbar', product: tk_p
-                endcapture
-                assign tk_aktion = tk_aktion | strip
               -%}
               {
                 "art": {{ tk_art | json }},
@@ -276,7 +270,7 @@
                       endif
                     -%}
                     {%- if tk_pv.metafields.service.einfassen.value == 'Verfügbar' and tk_pv.price > 0 and tk_pv_ok and tk_pb -%}
-                      "{{ tk_pb.id }}": [{{ tk_pv.id | json }}, {{ tk_pv.price | json }}, {% if tk_aktion == 'ja' and tk_pv.compare_at_price > tk_pv.price %}{{ tk_pv.compare_at_price | json }}{% else %}null{% endif %}],
+                      "{{ tk_pb.id }}": [{{ tk_pv.id | json }}, {{ tk_pv.price | json }}],
                     {%- endif -%}
                   {%- endfor -%}
                   "_": null

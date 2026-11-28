@@ -47,7 +47,7 @@ const SERVICE = { id: 77, price: 1, available: true };
 const kopf = slice(block, '{%- liquid', '\n  <div class="tp-ek');
 const datenTeil = slice(block, '    <script type="application/json" data-tp-ek-daten>', '\n    <script src=');
 
-function fixture({ formzuschlag, service = SERVICE, art = 'Ketteln', kanteInkl = false, compareAt = null } = {}) {
+function fixture({ formzuschlag, service = SERVICE, art = 'Ketteln', kanteInkl = false, compareAt = null, formen = FORMEN } = {}) {
   const variant = {
     id: 11, price: 79, compare_at_price: compareAt, available: true, options: ['Grau'], featured_image: null,
     metafields: { service: { einfassen: val('Verfügbar') }, custom: {} },
@@ -58,7 +58,7 @@ function fixture({ formzuschlag, service = SERVICE, art = 'Ketteln', kanteInkl =
     metafields: {
       custom: { preis_pro_001_qm: val(true) },
       service: {
-        einfassung: val(art), max_breite_cm: val(400), max_laenge_cm: val(1000), formen: val(FORMEN),
+        einfassung: val(art), max_breite_cm: val(400), max_laenge_cm: val(1000), formen: val(formen),
         ...(kanteInkl ? { kante_inklusive: val(true) } : {}),
         ...(formzuschlag !== undefined ? { formzuschlag: val(formzuschlag) } : {}),
       },
@@ -211,14 +211,15 @@ test('Mindestpreis: Zuschlag zaehlt nicht mit', async () => {
   assert.equal(mit.zuschlag.quantity, 4900);
 });
 
-test('Aktion mit Streichpreis: Zuschlag aus dem Preis ohne Aktion, in beiden Summen gleich, Hinweis', async () => {
+test('Aktion mit Streichpreis: Zuschlag aus dem berechneten Preis, Streichpreis = alter Materialpreis + derselbe Zuschlag (Review PR 2419)', async () => {
   const fz = { rund_oval: { prozent: 10 } };
   // Konfigurator bekommt compare_at_price nur bei sichtbarer Aktion: hier direkt gesetzt.
   const r = await lauf({ form: 'oval', breite: 200, laenge: 300, kanteInkl: true, formzuschlag: fz, datenAendern: (d) => { d.varianten[0].price = 71; d.varianten[0].compare_at_price = 79; } });
-  assert.equal(r.zuschlag.quantity, 4740, 'aus 0,79 EUR, nicht 0,71 EUR');
-  assert.equal(r.q('[data-summe]').textContent, euro(600 * 71 + 4740));
-  assert.equal(r.q('[data-summe-alt]').textContent, euro(600 * 79 + 4740));
-  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, 'Enthält 47,40 € Formzuschlag. Der Aktionsrabatt gilt nicht für den Formzuschlag.');
+  assert.equal(r.zuschlag.quantity, 4260, 'aus 0,71 EUR, dem berechneten Preis');
+  assert.equal(r.q('[data-summe]').textContent, euro(600 * 71 + 4260));
+  assert.equal(r.q('[data-summe-alt]').textContent, euro(600 * 79 + 4260));
+  // Streichpreis allein ist keine zentrale Aktion: kein Rabattsatz.
+  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, 'Enthält 42,60 € Formzuschlag.');
 });
 
 test('Zentrale Aktion (Rabatt im Warenkorb): Hinweis auch ohne Streichpreis', async () => {
@@ -259,6 +260,35 @@ test('Serviceprodukt fehlt, nicht kaufbar oder nicht 1 Cent: Form mit Zuschlag n
   const null0 = await lauf({ form: 'rund', breite: 200, formzuschlag: { rund_oval: { fest_cent: 0 } }, service: null });
   assert.equal(null0.teppich.quantity, 400);
   assert.equal(null0.zuschlag, undefined);
+});
+
+// {% form %} gibt es in LiquidJS nicht: als einfaches <form> nachgebaut.
+engine.registerTag('form', {
+  parse(_token, remain) {
+    this.tpl = [];
+    const stream = this.liquid.parser.parseStream(remain).on('tag:endform', () => stream.stop()).on('template', (t) => this.tpl.push(t)).on('end', () => { throw new Error('endform fehlt'); });
+    stream.start();
+  },
+  * render(ctx, emitter) { emitter.write('<form>'); yield this.liquid.renderer.renderTemplates(this.tpl, ctx, emitter); emitter.write('</form>'); },
+});
+const anfrageTeil = slice(block, '    {%- if tp_ek_mit_anfrage -%}', '\n    <script type="application/json" data-tp-ek-daten>');
+async function anfrageHtml(o) {
+  const ctx = fixture(o);
+  return engine.parseAndRender(kopf + anfrageTeil + '\n{%- endif -%}', ctx, { globals: { all_products: ctx.all_products } });
+}
+
+test('Anfrageformular steht im DOM, auch wenn keine Form fest auf Anfrage steht (Review PR 2419)', async () => {
+  // "Rechteck, Rund" ohne ":anfrage": fehlt das Serviceprodukt, wird Rund zur Anfrage.
+  const html = await anfrageHtml({ formen: ['Rechteck', 'Rund'], formzuschlag: { rund_oval: { fest_cent: 4900 } }, service: null });
+  assert.match(html, /<div class="tp-ek__anfrage" data-anfrage hidden>/);
+  assert.match(html, /data-anfrage-form/);
+  assert.match(html, /Anfrage senden/);
+  // Nur Rechteck: nie Anfrage, kein Formular.
+  assert.doesNotMatch(await anfrageHtml({ formen: ['Rechteck'] }), /data-anfrage/);
+  // Und das Skript schaltet genau dieses Formular ein.
+  const r = await lauf({ form: 'rund', breite: 200, formzuschlag: { rund_oval: { fest_cent: 4900 } }, service: null });
+  assert.equal(r.q('[data-anfrage]').hidden, false);
+  assert.equal(r.zeilen.length, 0);
 });
 
 test('Ungueltiges Metafeld: betroffene Form nur auf Anfrage, nie kostenlos', async () => {
@@ -302,9 +332,9 @@ test('Kantenkachel: Endpreis mit dem Zuschlag des Zielprodukts', () => {
   const rund = { f: 'rund', w: 200, l: 200 };
   assert.equal(kachel({}, rund), `${400 * 79 + 628 * 19} Cent`);
   assert.equal(kachel({ zuschlag: { rund_oval: { fest_cent: 4900 } } }, rund), `${400 * 79 + 628 * 19 + 4900} Cent`);
-  // Prozent aus dem Preis ohne Aktion (drittes Feld der Variante).
-  assert.equal(kachel({ zuschlag: { rund_oval: { prozent: 10 } }, v: { b1: [22, 71, 79] } }, rund),
-    `${400 * 71 + 628 * 19 + Math.floor(((400 * 79 + 628 * 19) * 10 + 50) / 100)} Cent`);
+  // Prozent aus dem berechneten Variantenpreis.
+  assert.equal(kachel({ zuschlag: { rund_oval: { prozent: 10 } }, v: { b1: [22, 71] } }, rund),
+    `${400 * 71 + 628 * 19 + Math.floor(((400 * 71 + 628 * 19) * 10 + 50) / 100)} Cent`);
   // Eckradius aendert die Kante.
   assert.equal(kachel({}, { f: 'abgerundete-ecken', w: 200, l: 300, r: 30 }), `${600 * 79 + 948 * 19} Cent`);
 });
@@ -316,7 +346,7 @@ test('Kantenkachel: ungueltige Regel oder fehlendes Serviceprodukt = Auf Anfrage
   assert.equal(kachel({ zuschlag: { rund_oval: { fest_cent: 4900 } } }, { f: 'rechteck', w: 200, l: 300 }, { fzProduktOk: false }), `${600 * 79 + 1000 * 19} Cent`);
 });
 
-test('Kantendaten: Regel und Preis ohne Aktion je Zielprodukt', async () => {
+test('Kantendaten: Regel je Zielprodukt, Variante nur [id, Preis]', async () => {
   const variante = (id, price, compare) => ({ id, price, compare_at_price: compare, available: true, metafields: { service: { einfassen: val('Verfügbar'), basisvariante: val({ id: 500 + id }) } } });
   const produkt = (id, art, extra = {}) => ({
     id, url: '/products/p' + id, available: true, vendor: 'Test', tags: [], variants: [variante(id, 71, 79)],
@@ -329,6 +359,6 @@ test('Kantendaten: Regel und Preis ohne Aktion je Zielprodukt', async () => {
   const html = await engine.parseAndRender(stripDocs(read('snippets/tp-einfass-kanten.liquid')), { product: a, bilder: {}, kettel_cent: 0 });
   const kanten = JSON.parse(html.match(/data-kanten-daten>([\s\S]*?)<\/script>/)[1]).kanten.filter(Boolean);
   assert.deepEqual(kanten.map((k) => k.zuschlag), [{ rund_oval: { fest_cent: 4900 } }, null]);
-  // Ohne sichtbare Aktion kein Vergleichspreis.
-  assert.deepEqual(kanten[0].v['501'], [1, 71, null]);
+  // Kein Vergleichspreis mehr (Review PR 2419): der Zuschlag rechnet aus dem Preis.
+  assert.deepEqual(kanten[0].v['501'], [1, 71]);
 });

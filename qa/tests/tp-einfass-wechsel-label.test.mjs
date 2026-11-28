@@ -98,7 +98,7 @@ test('Kacheln: Link nimmt die Variante derselben Farbe mit, Preis je m2 aus dem 
   assert.match(html, /href="\/products\/p2\?variant=21#tp-ek-kanten"/);
   assert.match(html, /79&nbsp;€\/m²/);
   // Drittes Feld: Preis ohne Aktion fuer den Formzuschlag, nur bei sichtbarer Aktion.
-  assert.match(html, /"500": \[21, 79, null\]/);
+  assert.match(html, /"500": \[21, 79\]/);
 });
 
 test('Kacheln: Herstellerfotos nur fuer die eigene Marke, sonst allgemeines Bild oder Zeichnung', async () => {

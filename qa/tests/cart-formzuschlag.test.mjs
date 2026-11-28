@@ -96,6 +96,32 @@ test('tp-cart-formzuschlag-fehlt: Sperre nur bei fehlender oder zu kleiner Zeile
   assert.equal((await eng.parseAndRender(tpl, { zeile: recht, cart: { items: [recht] } })).trim(), '');
 });
 
+test('tp-cart-formzuschlag-fehlt: Pflicht aus der Produktregel, nicht aus _Formzuschlag (Review PR 2419)', async () => {
+  const tpl = ohneDoku(lies('snippets/tp-cart-formzuschlag-fehlt.liquid'));
+  const sperre = G.TEXT[G.GRUND.FORMZUSCHLAG_FEHLT];
+  const mitRegel = (z, regel = { rund_oval: { fest_cent: 4900 }, sonder: { je_lfm_cent: 100 } }) => {
+    const l = li(z);
+    l.product = { ...l.product, metafields: { ...l.product.metafields, service: { formzuschlag: { value: regel } } } };
+    return l;
+  };
+  const ohne = (z, ...keys) => { const t = { ...z, properties: { ...z.properties } }; keys.forEach(k => delete t.properties[k]); return t; };
+  const r = (haupt, rest = []) => eng.parseAndRender(tpl, { zeile: haupt, cart: { items: [haupt, ...rest] } }).then((s) => s.trim());
+  // Manipulation: _Formzuschlag, _Gruppe und Zuschlagzeile entfernt, Form und Mass bleiben.
+  assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Formzuschlag', '_Gruppe'))), sperre);
+  assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Formzuschlag'))), sperre);
+  // _Gruppe entfernt, Zuschlagzeile noch da: deckt nicht.
+  assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Gruppe')), [li(zuschlag('K1'))]), sperre);
+  // Form entfernt: Durchmesser oder Eckradius verraten die Sonderform.
+  assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Formzuschlag', 'Form'))), sperre);
+  assert.equal(await r(mitRegel(ohne(teppich('K1', { 'Maße': '200 × 300 cm', Eckradius: '30 cm' }), '_Formzuschlag', 'Form'))), sperre);
+  // Ehrlicher Warenkorb bleibt frei.
+  assert.equal(await r(mitRegel(teppich('K1')), [li(zuschlag('K1'))]), '');
+  // Rechteck, Gruppe ohne Eintrag, Betrag 0: keine Pflicht.
+  assert.equal(await r(mitRegel(ohne(teppich('K1', { Form: 'Rechteck', 'Maße': '200 × 300 cm' }), '_Formzuschlag'))), '');
+  assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Formzuschlag'), { sonder: { fest_cent: 900 } })), '');
+  assert.equal(await r(mitRegel(ohne(teppich('K1'), '_Formzuschlag'), { rund_oval: { fest_cent: 0 } })), '');
+});
+
 test('tp-cart-gruppe nutzt die Zuschlagpruefung an beiden Stellen und nennt die Form statt der Menge', () => {
   const gruppe = lies('snippets/tp-cart-gruppe.liquid');
   assert.equal((gruppe.match(/render 'tp-cart-formzuschlag-fehlt'/g) || []).length, 2);

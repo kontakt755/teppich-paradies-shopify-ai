@@ -368,3 +368,30 @@ test('Formzuschlag: fehlende oder zu kleine Zeile meldet die Mail', async () => 
   // Ohne _Formzuschlag (Rechteck, Produkt ohne Regel) keine Meldung.
   assert.ok(!(await mail([mass(600), kettel(1000)])).includes('FORMZUSCHLAG'));
 });
+
+// Review PR 2419: Pflicht aus der Produktregel (line.product.metafields.service.formzuschlag),
+// nicht aus Kennungen, die der Kunde entfernen kann.
+const mitRegel = (zeile, regel = { rund_oval: { fest_cent: 4900 }, sonder: { prozent: 5 } }) =>
+  ({ ...zeile, product: { metafields: { ...zeile.product.metafields, service: { formzuschlag: { value: regel } } } } });
+const ohneProps = (zeile, ...keys) => ({ ...zeile, properties: zeile.properties.filter(p => !keys.includes(p[0] ?? p.first)) });
+
+test('Formzuschlag: Produktregel verlangt den Zuschlag, auch ohne _Formzuschlag, _Gruppe oder Form', async () => {
+  const pflicht = /FORMZUSCHLAG FEHLT[\s\S]*zur Form gehört laut Produkt ein Formzuschlag/;
+  for (const zeile of [
+    ohneProps(rund(null), '_Gruppe'),
+    ohneProps(rund(null), 'Form', '_Gruppe'),
+    ohneProps(mass(600, '200 × 300 cm', 'Rechteck', { Eckradius: '30 cm' }), 'Form'),
+  ]) {
+    const html = await mail([mitRegel(zeile)]);
+    assert.ok(html.includes('FORMZUSCHLAG FEHLT – VOR DEM ZUSCHNITT PRÜFEN.'));
+    assert.match(html, pflicht);
+  }
+  // _Gruppe entfernt, Zuschlagzeile noch da: deckt den Teppich nicht.
+  assert.match(await mail([mitRegel(ohneProps(rund(), '_Gruppe')), zuschlagZeile(4900)]), /FORMZUSCHLAG FEHLT/);
+  // Mit Zeile und _Formzuschlag: wie bisher, kein Alarm.
+  assert.ok(!(await mail([mitRegel(rund()), kettel(628), zuschlagZeile(4900)])).includes('FORMZUSCHLAG FEHLT'));
+  // Rechteck, Gruppe ohne Eintrag oder 0: keine Pflicht.
+  assert.ok(!(await mail([mitRegel(mass(600), { rund_oval: { fest_cent: 4900 } }), kettel(1000)])).includes('FORMZUSCHLAG'));
+  assert.ok(!(await mail([mitRegel(rund(null), { sonder: { fest_cent: 900 } }), kettel(628)])).includes('FORMZUSCHLAG FEHLT'));
+  assert.ok(!(await mail([mitRegel(rund(null), { rund_oval: { fest_cent: 0 } }), kettel(628)])).includes('FORMZUSCHLAG FEHLT'));
+});

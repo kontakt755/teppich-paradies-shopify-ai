@@ -743,6 +743,8 @@ test('Formzuschlag fehlt oder ist zu klein: Hinweis im Bestelldialog, auch fuer 
     [{ status: 'fehlt', sollCent: 4900, istCent: 0 }, /Formzuschlag fehlt: Testboden, erwartet 49,00 €/],
     [{ status: 'zu-klein', sollCent: 4900, istCent: 4000 }, /Formzuschlag zu klein: Testboden, bezahlt 40,00 €, erwartet 49,00 €/],
     [{ status: 'unlesbar', sollCent: null, istCent: 0 }, /Formzuschlag nicht prüfbar: Testboden/],
+    [{ status: 'rabattiert', sollCent: 4900, istCent: 4900, bezahltCent: 100 }, /Formzuschlag rabattiert oder zu klein: Testboden, bezahlt 1,00 € nach Rabatt \(49,00 € vor Rabatt\), erwartet 49,00 €/],
+    [{ status: 'fehlt', sollCent: null, istCent: 0 }, /Formzuschlag fehlt: Testboden, Betrag nicht bestimmbar \(Form nicht eindeutig\)/],
   ]) {
     const p = pos('l1', { nettoGesamt: 300, formzuschlag });
     const w = warne(auftrag([p]), inMail([p]), ek10);

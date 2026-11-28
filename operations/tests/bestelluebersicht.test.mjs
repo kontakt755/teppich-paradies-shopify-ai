@@ -509,6 +509,6 @@ test('Formzuschlag: Zuschlagzeile ist Eigenleistung, Teppich traegt die Pruefung
   assert.equal(z.eigenleistung, true);
   assert.equal(z.bestellmenge.einheit, 'eigenleistung');
   assert.equal(z.menge, 0, 'nichts beim Lieferanten zu bestellen');
-  assert.deepEqual(t.formzuschlag, { status: 'zu-klein', sollCent: 4900, istCent: 4800 });
+  assert.deepEqual(t.formzuschlag, { status: 'zu-klein', sollCent: 4900, istCent: 4800, bezahltCent: 4800 });
   assert.equal(z.formzuschlag, null);
 });

@@ -11,25 +11,72 @@
   tp-cart-zuschnitt-fehlt (Theme Check LiquidComplexity); gleiche Regel wie
   formzuschlagFehlt() in assets/tp-cart-gruppen.js.
 
+  Pflicht aus der Produktregel (Review PR 2419): Traegt das Produkt in
+  service.formzuschlag fuer die gefertigte Form einen Zuschlag ueber 0, sperrt
+  auch ein Teppich ohne _Formzuschlag oder ohne _Gruppe (vom Kunden entfernt).
+  Gefertigte Form: Property "Form", ohne Form gilt ein Eckradius oder ein
+  Durchmesser im Mass als Sonderform. Den Betrag selbst prueft die
+  Bestellpruefung (operations/lib/resolve.mjs), hier nur, ob einer da ist.
+
   @param {object} zeile - Warenkorbposition
 {%- enddoc -%}
 {%- liquid
-  assign tp_cfz_bedarf = zeile.properties['_Formzuschlag'] | default: '' | strip | times: 1
-  if tp_cfz_bedarf > 0
-    assign tp_cfz_g = zeile.properties._Gruppe | default: '' | strip
+  assign tp_cfz_p = zeile.properties
+  assign tp_cfz_bedarf = tp_cfz_p['_Formzuschlag'] | default: '' | strip | times: 1
+  assign tp_cfz_g = tp_cfz_p._Gruppe | default: '' | strip
+
+  assign tp_cfz_regel = zeile.product.metafields.service.formzuschlag.value
+  assign tp_cfz_pflicht = false
+  if tp_cfz_regel != blank and tp_cfz_p['Maße'] != blank and tp_cfz_p['Zu Teppich'] == blank
+    assign tp_cfz_form = tp_cfz_p['Form'] | default: '' | strip
+    assign tp_cfz_gruppen = ''
+    case tp_cfz_form
+      when 'Rund', 'Oval'
+        assign tp_cfz_gruppen = 'rund_oval'
+      when 'Oval mit geraden Seiten', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck'
+        assign tp_cfz_gruppen = 'sonder'
+      when 'Organische Form', 'Schablone', 'Skizze'
+        assign tp_cfz_gruppen = ''
+      when '', 'Rechteck'
+        if tp_cfz_p['Eckradius'] != blank or tp_cfz_p['Maße'] contains 'Ø'
+          assign tp_cfz_gruppen = 'rund_oval,sonder'
+        endif
+      else
+        assign tp_cfz_gruppen = 'rund_oval,sonder'
+    endcase
+    assign tp_cfz_liste = tp_cfz_gruppen | split: ','
+    for tp_cfz_k in tp_cfz_liste
+      assign tp_cfz_e = tp_cfz_regel[tp_cfz_k]
+      if tp_cfz_e.fest_cent > 0 or tp_cfz_e.prozent > 0 or tp_cfz_e.je_lfm_cent > 0
+        assign tp_cfz_pflicht = true
+      endif
+    endfor
+  endif
+
+  assign tp_cfz_sperre = false
+  if tp_cfz_pflicht
+    if tp_cfz_bedarf < 1 or tp_cfz_g == blank
+      assign tp_cfz_sperre = true
+    endif
+  endif
+
+  if tp_cfz_bedarf > 0 and tp_cfz_sperre == false
     assign tp_cfz_gedeckt = 0
     for tp_cfz_it in cart.items
       assign tp_cfz_it_g = tp_cfz_it.properties._Gruppe | default: '' | strip
       if tp_cfz_g == blank or tp_cfz_it_g != tp_cfz_g
         continue
       endif
-      assign tp_cfz_p = tp_cfz_it.properties
-      if tp_cfz_p['Zu Teppich'] != blank and tp_cfz_p['Form'] != blank and tp_cfz_p['Maße'] == blank and tp_cfz_p['Kante umlaufend'] == blank
+      assign tp_cfz_ip = tp_cfz_it.properties
+      if tp_cfz_ip['Zu Teppich'] != blank and tp_cfz_ip['Form'] != blank and tp_cfz_ip['Maße'] == blank and tp_cfz_ip['Kante umlaufend'] == blank
         assign tp_cfz_gedeckt = tp_cfz_gedeckt | plus: tp_cfz_it.quantity
       endif
     endfor
     if tp_cfz_gedeckt < tp_cfz_bedarf
-      echo 'Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren'
+      assign tp_cfz_sperre = true
     endif
+  endif
+  if tp_cfz_sperre
+    echo 'Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren'
   endif
 -%}

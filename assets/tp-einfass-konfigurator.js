@@ -913,10 +913,9 @@
           } else if (!M.zuschlagKaufbar(k.zuschlag, mass.f, fzProduktOk)) {
             summe.textContent = 'Auf Anfrage';
           } else if (!separat || kettelK > 0) {
-            // Endpreis inklusive Formzuschlag; der Zuschlag aus dem Preis ohne Aktion (ziel[2]).
+            // Endpreis inklusive Formzuschlag (aus dem berechneten Preis).
             var kachelSumme = M.summeCent({
               form: mass.f, w: mass.w, l: mass.l, radius: mass.r, preisCent: preis,
-              preisOhneAktionCent: parseInt(ziel[2], 10) || 0,
               mindestCent: parseInt(k.mindest_cent, 10) || 0, kettelCent: separat ? kettelK : 0,
               formzuschlag: k.zuschlag == null ? null : k.zuschlag
             });
@@ -1161,11 +1160,10 @@
       // abgerechnet (Preis je 0,01 lfm, eigene Warenkorbzeile), der Mindestpreis
       // gilt fuer den Auftrag (die Kante zaehlt mit, nur der Rest hebt die
       // Materialmenge an), der Formzuschlag kommt obendrauf - berechnet aus dem
-      // Variantenpreis ohne Aktion.
-      var preisAltRoh = parseInt(target.compare_at_price, 10);
+      // Variantenpreis, der wirklich berechnet wird (der Streichpreis nennt
+      // denselben Zuschlag).
       var rg = M.rechnung({
         form: f, w: b.wert, l: l.wert, radius: radius, preisCent: preis,
-        preisOhneAktionCent: preisAltRoh > preis ? preisAltRoh : 0,
         mindestCent: mindestCent, kettelCent: kettel ? parseInt(kettel.price, 10) : 0,
         pauschaleCent: pauschaleCent, formzuschlag: formzuschlag
       });
@@ -1234,9 +1232,9 @@
       // Der Endpreis enthaelt den Zuschlag; der Hinweis nennt ihn, nur wenn er faellig ist.
       var zh = q('[data-zuschlag-hinweis]');
       if (zh) {
-        var aktion = aktionLaeuft || preisAltRoh > preis;
+        // Der Rabattsatz nur bei zentral gesteuerter Aktion (Rabatt im Warenkorb).
         zh.textContent = zuschlagCent > 0
-          ? 'Enthält ' + euro(zuschlagCent) + ' Formzuschlag.' + (aktion ? ' Der Aktionsrabatt gilt nicht für den Formzuschlag.' : '')
+          ? 'Enthält ' + euro(zuschlagCent) + ' Formzuschlag.' + (aktionLaeuft ? ' Der Aktionsrabatt gilt nicht für den Formzuschlag.' : '')
           : '';
         zh.hidden = !(zuschlagCent > 0);
       }

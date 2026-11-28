@@ -475,7 +475,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     const kunde = order.shippingAddress?.name ?? order.customer?.displayName ?? null;
     const nachbestellt = nachbestellungen(order);
     const positionen = zeilen.map(li => {
-      const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: zeilen });
+      const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: zeilen, bestelltAm: order.createdAt });
       const vm = metafeldMap(li.variant?.metafields);
       const props = propertiesMap(li.customAttributes ?? li.properties);
       const istM = istMusterPosition(item, li);

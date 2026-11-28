@@ -275,9 +275,9 @@ test('Masspruefung: Kettelkante neuer Formen rechnet mit ihrer echten Kante', ()
 // --- Formzuschlag: erwarteter Betrag aus service.formzuschlag, Massen und Originalpreisen ---
 
 const geld = (euro) => ({ shopMoney: { amount: String(euro), currencyCode: 'EUR' } });
-const fzVariante = (regel) => ({
+const fzVariante = (regel, updatedAt = '2026-11-01T00:00:00Z') => ({
   id: 'gid://shopify/ProductVariant/7', sku: 'T-MASS', metafields: [],
-  product: { id: 'gid://shopify/Product/7', handle: 'test-teppich-nach-mass', metafields: [mf('custom', 'preis_pro_001_qm', 'true'), ...(regel === undefined ? [] : [mf('service', 'formzuschlag', typeof regel === 'string' ? regel : JSON.stringify(regel))])] },
+  product: { id: 'gid://shopify/Product/7', handle: 'test-teppich-nach-mass', metafields: [mf('custom', 'preis_pro_001_qm', 'true'), ...(regel === undefined ? [] : [{ ...mf('service', 'formzuschlag', typeof regel === 'string' ? regel : JSON.stringify(regel)), updatedAt }])] },
 });
 const fzTeppich = (regel, { form = 'Rund', masse = 'Ø 200 cm', menge = 400, preis = 0.79, extra = [] } = {}) => ({
   id: 't', sku: 'T-MASS', quantity: menge, originalUnitPriceSet: geld(preis), variant: fzVariante(regel),
@@ -286,14 +286,16 @@ const fzTeppich = (regel, { form = 'Rund', masse = 'Ø 200 cm', menge = 400, pre
 const fzKettel = (menge = 628) => ({ id: 'k', sku: 'KETTEL', quantity: menge, originalUnitPriceSet: geld(0.19),
   variant: { id: 'v-k', product: { handle: 'kettelservice', metafields: [] }, metafields: [] },
   customAttributes: [{ key: 'Zu Teppich', value: 'Test' }, { key: 'Kante umlaufend', value: '6,28 m' }, { key: '_Gruppe', value: 'F1' }] });
-const fzZeile = (menge, gruppe = 'F1') => ({ id: 'z', sku: 'FZ', quantity: menge, originalUnitPriceSet: geld(0.01),
+const fzZeile = (menge, gruppe = 'F1', rabattEuro = 0) => ({ id: 'z', sku: 'FZ', quantity: menge, originalUnitPriceSet: geld(0.01),
+  discountAllocations: rabattEuro ? [{ allocatedAmountSet: geld(rabattEuro) }] : [],
   variant: { id: 'v-z', product: { handle: 'formzuschlag', metafields: [] }, metafields: [] },
   customAttributes: [{ key: 'Zu Teppich', value: 'Test' }, { key: 'Form', value: 'Rund' }, { key: '_Gruppe', value: gruppe }] });
-const fz = (zeilen) => aufloesen(zeilen)[0].formzuschlag;
+const fz = (zeilen, bestelltAm = '2026-11-28T10:00:00Z') => resolveLineItem({ lineItem: zeilen[0], variant: zeilen[0].variant, alleZeilen: zeilen, bestelltAm }).formzuschlag;
+const ohne = (zeile, ...keys) => ({ ...zeile, customAttributes: zeile.customAttributes.filter(a => !keys.includes(a.key)) });
 
 test('Formzuschlag: ok, fehlt, zu klein - erwartet aus der Regel, nicht aus der Property', () => {
   const regel = { rund_oval: { fest_cent: 4900 } };
-  assert.deepEqual(fz([fzTeppich(regel), fzKettel(), fzZeile(4900)]), { status: 'ok', sollCent: 4900, istCent: 4900 });
+  assert.deepEqual(fz([fzTeppich(regel), fzKettel(), fzZeile(4900)]), { status: 'ok', sollCent: 4900, istCent: 4900, bezahltCent: 4900 });
   assert.equal(fz([fzTeppich(regel), fzKettel(), fzZeile(4899)]).status, 'ok', '1 Cent Spiel');
   assert.equal(fz([fzTeppich(regel), fzKettel(), fzZeile(4898)]).status, 'zu-klein');
   assert.equal(fz([fzTeppich(regel), fzKettel()]).status, 'fehlt');
@@ -305,7 +307,7 @@ test('Formzuschlag: ok, fehlt, zu klein - erwartet aus der Regel, nicht aus der 
 test('Formzuschlag: Prozent aus Teppich- und Kettelzeile zu Originalpreisen', () => {
   const r = fz([fzTeppich({ rund_oval: { prozent: 10 } }), fzKettel(628), fzZeile(4353)]);
   // (400 x 79 + 628 x 19) x 10 % = 4353,2 -> 4353
-  assert.deepEqual(r, { status: 'ok', sollCent: 4353, istCent: 4353 });
+  assert.deepEqual(r, { status: 'ok', sollCent: 4353, istCent: 4353, bezahltCent: 4353 });
 });
 
 test('Formzuschlag: je lfm aus dem echten Umfang mit Eckradius', () => {
@@ -323,4 +325,51 @@ test('Formzuschlag: Rechteck, ohne Regel und Anfrageformen ohne Pruefung; unguel
   const [, k, z] = aufloesen([fzTeppich({ rund_oval: { fest_cent: 4900 } }), fzKettel(), fzZeile(4900)]);
   assert.equal(k.formzuschlag, null);
   assert.equal(z.formzuschlag, null);
+});
+
+test('Formzuschlag: Pflicht aus Produktregel und Form - entfernte Kennungen sind "fehlt" (Review PR 2419)', () => {
+  const regel = { rund_oval: { fest_cent: 4900 }, sonder: { fest_cent: 900 } };
+  // Zuschlagzeile, _Formzuschlag und _Gruppe entfernt, Form und Masse bleiben.
+  const t = ohne(fzTeppich(regel), '_Formzuschlag', '_Gruppe');
+  assert.deepEqual(fz([t, fzKettel()]), { status: 'fehlt', sollCent: 4900, istCent: 0, bezahltCent: 0 });
+  // Zuschlagzeile einer Gruppe deckt eine Hauptzeile ohne _Gruppe nicht.
+  assert.equal(fz([t, fzZeile(4900)]).status, 'fehlt');
+  // Nur _Formzuschlag entfernt, Zeile weg: fehlt.
+  assert.equal(fz([ohne(fzTeppich(regel), '_Formzuschlag')]).status, 'fehlt');
+  // Form entfernt: Form aus _Zuschnitt (Lieferschein der Werkstatt).
+  const ausZuschnitt = ohne(fzTeppich(regel, { extra: [{ key: '_Zuschnitt', value: 'Test · Grau · Rund · Ø 200 cm · Gekettelt' }] }), 'Form', '_Formzuschlag');
+  assert.deepEqual(fz([ausZuschnitt]), { status: 'fehlt', sollCent: 4900, istCent: 0, bezahltCent: 0 });
+  // Form entfernt, nur "Ø" im Mass: Sonderform, Betrag nicht bestimmbar - trotzdem fehlt.
+  const nurDurchmesser = fz([ohne(fzTeppich(regel), 'Form', '_Formzuschlag')]);
+  assert.equal(nurDurchmesser.status, 'fehlt');
+  assert.equal(nurDurchmesser.sollCent, null);
+  // Eckradius ohne Form: abgerundete Ecken.
+  const ecke = ohne(fzTeppich(regel, { masse: '200 × 300 cm', menge: 600, extra: [{ key: 'Eckradius', value: '30 cm' }] }), 'Form');
+  assert.equal(fz([ecke]).sollCent, 900);
+  // Echtes Rechteck ohne Form-Property bleibt frei.
+  assert.equal(fz([ohne(fzTeppich(regel, { masse: '200 × 300 cm', menge: 600 }), 'Form')]), null);
+  // Produkt ohne Regel: nichts zu pruefen, auch ohne Kennungen.
+  assert.equal(fz([ohne(fzTeppich(undefined), '_Gruppe')]), null);
+});
+
+test('Formzuschlag: bezahlt wird nach allen Rabatten gezaehlt (Review PR 2419)', () => {
+  const regel = { rund_oval: { fest_cent: 4900 } };
+  // 4900 Einheiten, 48 EUR Rabatt darauf: bezahlt 1 EUR.
+  assert.deepEqual(fz([fzTeppich(regel), fzZeile(4900, 'F1', 48)]), { status: 'rabattiert', sollCent: 4900, istCent: 4900, bezahltCent: 100 });
+  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0.01)]).status, 'ok', '1 Cent Spiel');
+  assert.equal(fz([fzTeppich(regel), fzZeile(4900, 'F1', 0.02)]).status, 'rabattiert');
+});
+
+test('Formzuschlag: Bestellung vor der Regel nur gegen _Formzuschlag (Review PR 2419)', () => {
+  const regel = { rund_oval: { fest_cent: 4900 } };
+  const vorher = '2026-10-31T23:59:59Z';
+  // _Formzuschlag '1' an der Hauptzeile: Erwartung 1 Cent, nicht die heutige Regel.
+  assert.deepEqual(fz([fzTeppich(regel), fzZeile(1)], vorher), { status: 'ok', sollCent: 1, istCent: 1, bezahltCent: 1 });
+  assert.equal(fz([fzTeppich(regel)], vorher).status, 'fehlt');
+  // Ohne _Formzuschlag: keine Meldung.
+  assert.equal(fz([ohne(fzTeppich(regel), '_Formzuschlag')], vorher), null);
+  // Ab updatedAt volle Pruefung.
+  assert.equal(fz([ohne(fzTeppich(regel), '_Formzuschlag')], '2026-11-01T00:00:00Z').status, 'fehlt');
+  // Ohne Bestelldatum oder updatedAt: volle Pruefung.
+  assert.equal(fz([ohne(fzTeppich(regel), '_Formzuschlag')], null).status, 'fehlt');
 });

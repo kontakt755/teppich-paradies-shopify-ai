@@ -584,16 +584,17 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     hinweise.push({ art: 'menge', text: `${satz}${verschnitt.euro !== null ? `, etwa ${euro(verschnitt.euro)} mehr Einkauf` : ''}. ${schluss}`, textOhnePreis: `${satz}. ${schluss}` });
   }
   // Formzuschlag (resolve.mjs, formzuschlagPruefung): erwartet aus service.formzuschlag, Form, Massen
-  // und Originalpreisen - fehlt die Zuschlagzeile oder ist sie zu klein, vor dem Bestellen klaeren.
+  // und Originalpreisen - fehlt die Zuschlagzeile, ist sie zu klein oder rabattiert, vor dem Bestellen klaeren.
   for (const e of eintraege) {
     const fz = e.p.formzuschlag;
     if (!fz || fz.status === 'ok') continue;
     const titel = e.p.titel ?? 'Artikel';
     const cent = c => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
     const schluss = 'Vor dem Bestellen mit dem Kunden klären.';
-    if (fz.status === 'fehlt') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag fehlt: ${titel}, erwartet ${cent(fz.sollCent)}. ${schluss}`, textOhnePreis: `Formzuschlag fehlt: ${titel}. ${schluss}` });
+    if (fz.status === 'fehlt') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag fehlt: ${titel}, ${fz.sollCent === null ? 'Betrag nicht bestimmbar (Form nicht eindeutig)' : `erwartet ${cent(fz.sollCent)}`}. ${schluss}`, textOhnePreis: `Formzuschlag fehlt: ${titel}. ${schluss}` });
+    else if (fz.status === 'rabattiert') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag rabattiert oder zu klein: ${titel}, bezahlt ${cent(fz.bezahltCent)} nach Rabatt (${cent(fz.istCent)} vor Rabatt), erwartet ${cent(fz.sollCent)}. ${schluss}`, textOhnePreis: `Formzuschlag rabattiert oder zu klein: ${titel}. ${schluss}` });
     else if (fz.status === 'zu-klein') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag zu klein: ${titel}, bezahlt ${cent(fz.istCent)}, erwartet ${cent(fz.sollCent)}. ${schluss}`, textOhnePreis: `Formzuschlag zu klein: ${titel}. ${schluss}` });
-    else hinweise.push({ art: 'formzuschlag', text: `Formzuschlag nicht prüfbar: ${titel}, die Regel am Produkt (service.formzuschlag) ist ungültig. ${schluss}` });
+    else hinweise.push({ art: 'formzuschlag', text: `Formzuschlag nicht prüfbar: ${titel}, Regel am Produkt (service.formzuschlag), Form oder Maße unlesbar. ${schluss}` });
   }
   const lieferantenInMail = new Set(eintraege.filter(e => zielVon.has(e.p.lineItemId)).map(e => e.p.lieferant));
   for (const id of lieferantenInMail) {

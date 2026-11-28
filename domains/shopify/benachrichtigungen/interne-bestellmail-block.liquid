@@ -257,6 +257,9 @@
         assign tp_mp_fz = 0
         assign tp_mp_fz_ist = 0
         assign tp_mp_fz_fehlt = false
+        assign tp_mp_fz_pflicht = false
+        assign tp_mp_eckradius = ''
+        assign tp_mp_zuschnitt = ''
         for p in line.properties
           case p.first
             when 'Maße'
@@ -303,6 +306,10 @@
               assign tp_mp_lw_band = p.last
             when '_Formzuschlag'
               assign tp_mp_fz = p.last | plus: 0 | floor
+            when 'Eckradius'
+              assign tp_mp_eckradius = p.last
+            when '_Zuschnitt'
+              assign tp_mp_zuschnitt = p.last
           endcase
         endfor
 
@@ -665,6 +672,57 @@
         # Serviceprodukts derselben _Gruppe ("Zu Teppich" und "Form", ohne Maße und
         # Kante) muss ihn decken; der Betrag selbst prueft das Control Center aus
         # service.formzuschlag (operations/lib/resolve.mjs).
+        #
+        # Pflicht allein aus der Produktregel service.formzuschlag und der gefertigten
+        # Form (Review PR 2419): Property "Form", sonst Form im _Zuschnitt, Eckradius
+        # oder ein "Ø"-Mass. Fehlen _Formzuschlag oder _Gruppe (vom Kunden entfernt),
+        # deckt keine Zeile den Teppich. Die Mail entsteht beim Bestellen, die Regel
+        # ist also die zur Bestellung gueltige; ein erneuter Versand spaeter nutzt die
+        # dann gueltige Regel (Grenze, domains/shopify/teppich-nach-mass.md).
+        assign tp_mp_fz_regel = line.product.metafields.service.formzuschlag.value
+        if tp_mp_fz_regel != blank and tp_mp_masse != '' and tp_mp_zu == ''
+          assign tp_mp_fz_gruppen = ''
+          case tp_mp_form
+            when 'Rund', 'Oval'
+              assign tp_mp_fz_gruppen = 'rund_oval'
+            when 'Oval mit geraden Seiten', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck'
+              assign tp_mp_fz_gruppen = 'sonder'
+            when 'Organische Form', 'Schablone', 'Skizze'
+              assign tp_mp_fz_gruppen = ''
+            else
+              # Ohne (oder mit unbekannter) Form: Sonderform, wenn der Zuschnitt eine
+              # nennt, ein Eckradius steht oder das Mass ein Durchmesser ist.
+              assign tp_mp_fz_zs = tp_mp_zuschnitt | append: ' ·'
+              if tp_mp_form != '' and tp_mp_form != 'Rechteck'
+                assign tp_mp_fz_gruppen = 'rund_oval,sonder'
+              elsif tp_mp_eckradius != '' or tp_mp_masse contains 'Ø'
+                assign tp_mp_fz_gruppen = 'rund_oval,sonder'
+              else
+                assign tp_mp_fz_labels = 'Rund,Oval,Oval mit geraden Seiten,Oval gerade,Halbrund,Viertelkreis,Abgerundete Ecken,Dreieck,Sechseck,Achteck' | split: ','
+                for tp_mp_fz_l in tp_mp_fz_labels
+                  assign tp_mp_fz_such = ' · ' | append: tp_mp_fz_l | append: ' ·'
+                  if tp_mp_fz_zs contains tp_mp_fz_such
+                    assign tp_mp_fz_gruppen = 'rund_oval,sonder'
+                  endif
+                endfor
+              endif
+          endcase
+          assign tp_mp_fz_liste = tp_mp_fz_gruppen | split: ','
+          for tp_mp_fz_g in tp_mp_fz_liste
+            assign tp_mp_fz_e = tp_mp_fz_regel[tp_mp_fz_g]
+            if tp_mp_fz_e.fest_cent > 0 or tp_mp_fz_e.prozent > 0 or tp_mp_fz_e.je_lfm_cent > 0
+              assign tp_mp_fz_pflicht = true
+            endif
+          endfor
+        endif
+        if tp_mp_fz_pflicht and tp_mp_gruppe == ''
+          assign tp_mp_fz = 0
+        endif
+        if tp_mp_fz_pflicht and tp_mp_fz < 1
+          assign tp_mp_fz_fehlt = true
+          assign tp_fz_alarm = true
+        endif
+
         if tp_mp_fz > 0
           for tp_mp_h in line_items
             assign tp_mp_h_gruppe = ''
@@ -734,7 +792,7 @@
             {% else %}–
           {% endcase %}
           {% if tp_rz_rolle != '' %}<br><span style="color:#6b6b6b;font-size:12px;">{{ tp_rz_rolle }}</span>{% endif %}
-          {% if tp_mp_fz_fehlt %}<br><strong style="color:#a62020;">FORMZUSCHLAG FEHLT</strong><br><span style="font-size:12px;">bezahlt {{ tp_mp_fz_ist }}, zur Form gehören {{ tp_mp_fz }} × 0,01 €</span>{% endif %}
+          {% if tp_mp_fz_fehlt %}<br><strong style="color:#a62020;">FORMZUSCHLAG FEHLT</strong><br><span style="font-size:12px;">{% if tp_mp_fz > 0 %}bezahlt {{ tp_mp_fz_ist }}, zur Form gehören {{ tp_mp_fz }} × 0,01 €{% else %}keine Zuschlagzeile, zur Form gehört laut Produkt ein Formzuschlag{% endif %}</span>{% endif %}
         </td>
       </tr>
     {% endfor %}

@@ -194,15 +194,12 @@ test('Pauschale: nicht in der Prozentbasis, aber im Endpreis', () => {
   assert.equal(r.summeCent, 47400 + 1499 + 4740);
 });
 
-test('Aktion: Zuschlag aus dem Preis ohne Aktion, Streichpreis mit demselben Zuschlag', () => {
+test('Aktion: Zuschlag aus dem berechneten Variantenpreis, kein Sonderfall (Review PR 2419)', () => {
   const regel = { rund_oval: { prozent: 10 } };
   const aktion = M.rechnung({ ...basis, preisCent: 71, preisOhneAktionCent: 79, formzuschlag: regel });
-  assert.equal(aktion.zuschlagCent, 4740, 'Basis 600 x 0,79 EUR, nicht 0,71 EUR');
-  assert.equal(aktion.summeCent, 600 * 71 + 4740);
-  const alt = M.rechnung({ ...basis, preisCent: 79, formzuschlag: regel });
-  assert.equal(alt.summeCent - aktion.summeCent, 600 * 8, 'Rabatt nur auf das Material');
-  // Ein Preis "ohne Aktion" unter dem Preis zaehlt nicht.
-  assert.equal(M.rechnung({ ...basis, preisOhneAktionCent: 50, formzuschlag: regel }).zuschlagCent, 4740);
+  // 600 x 0,71 EUR x 10 % = 42,60 EUR - wie die Bestellpruefung aus dem bezahlten Variantenpreis.
+  assert.equal(aktion.zuschlagCent, 4260, 'preisOhneAktionCent wird nicht mehr gelesen');
+  assert.equal(aktion.summeCent, 600 * 71 + 4260);
 });
 
 test('Ungueltige Regel: Rechnung gesperrt, summeCent null', () => {

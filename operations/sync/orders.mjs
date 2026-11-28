@@ -20,6 +20,8 @@ const LINE_ITEM_FELDER = `
           # Gesamtwert nach allen Rabatten, ohne entfernte/erstattete Mengen und ohne Steuern.
           # discountedTotalSet laesst Bestellrabatte aus und waere kein Kaufnachweis.
           priceAfterAllDiscountsBeforeTaxesSet { shopMoney { amount currencyCode } }
+          # Rabatte je Zeile brutto wie originalUnitPriceSet (Formzuschlag: bezahlt nach Rabatt).
+          discountAllocations { allocatedAmountSet { shopMoney { amount currencyCode } } }
           customAttributes { key value }
           # Bundle-Komponente (z. B. Rollenware unter "Zuschnitt von der Rolle"):
           # die Zeile ist ein Bestandsabgang, kein eigener Zuschnitt.
@@ -37,7 +39,7 @@ const LINE_ITEM_FELDER = `
               metafields(namespace: "custom", first: 20) { nodes { namespace key type value } }
               grosshandel: metafields(namespace: "grosshandel", first: 5) { nodes { namespace key type value } }
               # Formzuschlag je Form (Teppich nach Mass): erwarteten Zuschlag selbst rechnen (resolve.mjs).
-              formzuschlag: metafield(namespace: "service", key: "formzuschlag") { namespace key type value }
+              formzuschlag: metafield(namespace: "service", key: "formzuschlag") { namespace key type value updatedAt }
             }
           }`;
 
