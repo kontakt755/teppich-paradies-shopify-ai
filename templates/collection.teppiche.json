@@ -15,7 +15,7 @@
       "settings": {
         "kicker": "Zentimetergenau nach Ihrem Maß",
         "heading": "Teppich nach Maß",
-        "text": "Qualität und Farbe wählen, Breite und Länge eingeben – wir fertigen Ihren Teppich auf den Zentimeter genau, rundum eingefasst. Der Preis steht sofort.",
+        "text": "Qualität, Farbe und Maß wählen, der Preis steht sofort. Zentimetergenau gefertigt, rundum eingefasst.",
         "usps": "Wunschmaß je nach Qualität bis 10 m Länge\nRundum eingefasst\nBis zu zwei Muster je Bestellung kostenlos",
         "card_title": "",
         "card_text": "",
@@ -218,7 +218,9 @@
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
-        "karten_sofort": 4
+        "karten_sofort": 4,
+        "auch_desktop": true,
+        "mehr_text": "Alle [anzahl] Sonderposten anzeigen"
       }
     },
     "tp_gruppe_flauschig": {
@@ -1210,7 +1212,8 @@
         "cta": "",
         "cta_url": "",
         "sand": true
-      }
+      },
+      "disabled": true
     },
     "tp_teppiche_service": {
       "type": "tp-teppiche-vertrauen",
@@ -1271,14 +1274,14 @@
           "type": "frage",
           "settings": {
             "question": "Welche Größen sind möglich?",
-            "answer": "<p>Breite und Länge geben Sie zentimetergenau an. Je nach Qualität und Farbe sind bis zu 400 oder 500 cm Breite und bis zu 600 cm Länge möglich. Der Konfigurator zeigt die zulässigen Maße für das gewählte Produkt.</p>"
+            "answer": "<p>Breite und Länge geben Sie zentimetergenau an. Je nach Qualität und Farbe reicht die Breite bis 200, 400 oder 500 cm, die Länge bei den meisten bis 600 cm, bei einzelnen bis 1.000 cm. Der Konfigurator zeigt die zulässigen Maße für das gewählte Produkt.</p>"
           }
         },
         "f3": {
           "type": "frage",
           "settings": {
             "question": "Wie messe ich richtig?",
-            "answer": "<p>Messen Sie die Fläche, die der Teppich bedecken soll, an zwei Stellen und nehmen Sie das kleinere Maß. Rechnen Sie zu Möbeln rund 20 cm Abstand ein, damit der Teppich frei liegt. Berechnet wird genau das Maß, das Sie eingeben.</p>"
+            "answer": "<p>Legen Sie die gewünschte Fläche mit Malerband auf dem Boden aus und messen Sie Breite und Länge. Rechnen Sie zu Möbeln rund 20 cm Abstand ein, damit der Teppich frei liegt. Soll er genau in eine Nische passen, messen Sie an zwei Stellen und nehmen das kleinere Maß. Berechnet wird genau das Maß, das Sie eingeben.</p>"
           }
         },
         "f4": {
@@ -1292,7 +1295,7 @@
           "type": "frage",
           "settings": {
             "question": "Was ist der Unterschied zum Teppichboden?",
-            "answer": "<p>Der Teppichboden wird als Bahn von der Rolle verlegt und deckt den ganzen Raum. Der Teppich nach Maß wird aus demselben Material zugeschnitten, an der Kante gekettelt und liegt frei im Raum – wie ein fertiger Teppich.</p>"
+            "answer": "<p>Der Teppichboden wird als Bahn von der Rolle verlegt und deckt den ganzen Raum. Der Teppich nach Maß wird auf Ihr Maß gefertigt, rundum eingefasst – je nach Qualität zum Beispiel gekettelt – und liegt frei im Raum wie ein fertiger Teppich.</p>"
           }
         },
         "f6": {
@@ -1403,7 +1406,6 @@
   },
   "order": [
     "tp_teppiche_hero",
-    "tp_mass_ueberblick",
     "tp_teppiche_gruppen",
     "tp_gruppe_sonderposten",
     "tp_gruppe_flauschig",
@@ -1412,6 +1414,7 @@
     "tp_gruppe_natur",
     "tp_gruppe_design",
     "tp_gruppe_rest",
+    "tp_mass_ueberblick",
     "main",
     "tp_kategorie_beschreibung",
     "tp_teppiche_schritte",

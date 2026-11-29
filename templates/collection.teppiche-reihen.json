@@ -139,7 +139,9 @@
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
-        "karten_sofort": 0
+        "karten_sofort": 0,
+        "auch_desktop": true,
+        "mehr_text": "Alle [anzahl] Sonderposten anzeigen"
       }
     },
     "tp_gruppe_flauschig": {

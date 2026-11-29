@@ -184,6 +184,7 @@
     var ergebnis = root.querySelector('[data-tp-rechner-ergebnis]');
     var liste = root.querySelector('[data-tp-rechner-liste]');
     var zusammenfassung = root.querySelector('[data-tp-rechner-summe]');
+    var status = root.querySelector('[data-tp-rechner-status]');
     var loeschen = root.querySelectorAll('[data-tp-rechner-loeschen]');
     if (!form || !inW || !inL || !ergebnis || !liste) return;
 
@@ -194,6 +195,7 @@
 
     function ergebnisVerbergen() {
       ergebnis.hidden = true;
+      if (status) status.textContent = '';
       document.documentElement.classList.remove('tp-rechner-aktiv');
     }
 
@@ -267,6 +269,7 @@
         zusammenfassung.textContent = passend.length
           ? passend.length + ' von ' + teppiche.length + ' Qualitäten gibt es in ' + masstext + ' – ab ' + euro(passend[0].r.summe) + ', günstigste zuerst.'
           : 'Für ' + masstext + ' passt keine Qualität. Probieren Sie ein kleineres Maß oder rufen Sie uns an.';
+        if (status) status.textContent = zusammenfassung.textContent;
       }
       // Querverweise auf JAB, Vorwerk und Sisal mit Bordüre (snippets/tp-mass-querverweise)
       // nehmen das Mass mit; die Zielkollektion gibt es an die Produktseite weiter.
