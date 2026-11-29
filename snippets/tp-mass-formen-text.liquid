@@ -4,9 +4,10 @@
   service.formen keine Ausgabe.
 
   @param {object} product - Teppich nach Mass
-  @param {boolean} [kurz] - Uebersichtstabelle und Farbseite: nur die direkt kaufbaren Formen,
-    dahinter "weitere Formen auf Anfrage" statt der ganzen Liste. Organisch,
-    Schablone und Skizze zaehlen immer als Anfrage. Ohne Anfrageform bleibt die Liste.
+  @param {boolean} [kurz] - Uebersichtstabelle und Farbseite: bis zwei direkt kaufbare
+    Formen namentlich, dahinter "weitere Formen auf Anfrage"; ab drei nur die Anzahl
+    ("10 Formen direkt, weitere auf Anfrage"). Organisch, Schablone und Skizze zaehlen
+    immer als Anfrage. Ohne Anfrageform bleibt die Liste.
 {%- enddoc -%}
 {%- liquid
   assign tmft_text = ''
@@ -46,18 +47,12 @@
       assign tmft_text = 'Auf Anfrage'
     else
       assign tmft_namen = tmft_direkt | split: '|'
-      assign tmft_text = ''
-      for tmft_name in tmft_namen
-        if forloop.first == false
-          if forloop.last
-            assign tmft_text = tmft_text | append: ' und '
-          else
-            assign tmft_text = tmft_text | append: ', '
-          endif
-        endif
-        assign tmft_text = tmft_text | append: tmft_name
-      endfor
-      assign tmft_text = tmft_text | append: ' direkt, weitere Formen auf Anfrage'
+      if tmft_namen.size > 2
+        assign tmft_text = tmft_namen.size | append: ' Formen direkt, weitere auf Anfrage'
+      else
+        assign tmft_text = tmft_namen | join: ' und '
+        assign tmft_text = tmft_text | append: ' direkt, weitere Formen auf Anfrage'
+      endif
     endif
   endif
   echo tmft_text
