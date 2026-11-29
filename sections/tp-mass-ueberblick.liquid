@@ -1,13 +1,14 @@
 {%- comment -%}
-  Ueberblick vor der Produktauswahl der Kollektion Teppich nach Mass (SEO-Strategie
-  2026-11, Massnahme 3): je ausgewaehlter Qualitaet Formen, Kante, Endpreis fuer
-  80 x 150 cm und Lieferzeit, darunter die Einstiege "rund" und "Laeufer".
+  Ueberblick hinter den Produktreihen der Kollektion Teppich nach Mass (SEO-Strategie
+  2026-11, Massnahme 3; Inhaber 29.11.: erst die Produkte): je ausgewaehlter Qualitaet
+  Formen, Kante, Endpreis fuer 80 x 150 cm und Lieferzeit, darunter "rund" und "Laeufer".
 
   Alles aus den Produktdaten, nichts im Editor getippt:
-  - Formen aus service.formen (snippets/tp-mass-formen-text, kurz), leer = Rechteck
+  - Formen aus service.formen (snippets/tp-mass-formen-text, kurz), leer = Rechteck.
+    Haben alle Zeilen denselben Text, steht er einmal ueber der Tabelle statt je Zeile.
   - Preis aus snippets/tp-mass-beispiel (dieselbe Rechnung wie Konfigurator und
     Warenkorb), guenstigste lieferbare Farbe; passt 80 x 150 nicht, entfaellt die Zeile
-  - Lieferzeit nur aus service.lieferzeit, sonst Strich
+  - Lieferzeit wie auf der Produktseite (snippets/tp-mass-lieferzeit), sonst "siehe Produkt"
   - "Rund" zeigt nur Produkte, deren service.formen wirklich "Rund" enthaelt
   Bewusst keine Schleife ueber die Kollektion (Renderlimit, docs/lessons/renderzeit-kollektionsseite.md).
 {%- endcomment -%}
@@ -20,6 +21,8 @@
     <h2 class="tp-tep-h2" id="tp-mu-{{ section.id }}">{{ s.heading | escape }}</h2>
     {%- if s.text != blank -%}<p class="tp-tep-lead">{{ s.text | escape }}</p>{%- endif -%}
 
+    {%- assign tp_mu_formen_erste = '' -%}
+    {%- assign tp_mu_formen_gleich = true -%}
     {%- capture tp_mu_zeilen -%}
       {%- for tp_mu_p in s.beispiele -%}
         {%- assign tp_mu_v = nil -%}
@@ -46,23 +49,34 @@
               assign tp_mu_formen = 'Rechteck'
             endif
             assign tp_mu_cent = tp_mu_preis | split: '|' | slice: 2 | first | times: 1
-            assign tp_mu_lz = tp_mu_p.metafields.service.lieferzeit.value | strip
+            if tp_mu_formen_erste == ''
+              assign tp_mu_formen_erste = tp_mu_formen
+            elsif tp_mu_formen != tp_mu_formen_erste
+              assign tp_mu_formen_gleich = false
+            endif
           -%}
+          {%- capture tp_mu_lz -%}{%- render 'tp-mass-lieferzeit', product: tp_mu_p -%}{%- endcapture -%}
+          {%- assign tp_mu_lz = tp_mu_lz | strip -%}
           {%- capture tp_mu_kante -%}{%- render 'tp-mass-kante-wort', product: tp_mu_p -%}{%- endcapture -%}
           {%- assign tp_mu_kante = tp_mu_kante | strip | split: '|' -%}
           <tr>
             <th scope="row"><a href="{{ tp_mu_p.url }}?variant={{ tp_mu_v.id }}&amp;{{ tp_mu_param }}">{{ tp_mu_p.title | remove: ' Teppich nach Maß' | remove: ' Kettelteppich nach Maß' | escape }}</a>{% if tp_mu_kante[0] != blank %}<span class="tp-mu__kante">{{ tp_mu_kante[0] | escape }}</span>{% endif %}</th>
-            <td data-label="Formen">{{ tp_mu_formen | escape }}</td>
+            <td data-label="Formen">{{ tp_mu_formen | escape }}</td><!--/formen-->
             <td data-label="80 × 150 cm">{% if tp_mu_p.price_min != tp_mu_p.price_max %}ab {% endif %}<strong>{{ tp_mu_cent | money_without_trailing_zeros }}</strong></td>
-            <td data-label="Lieferzeit">{% if tp_mu_lz != blank %}{{ tp_mu_lz | escape }}{% else %}siehe Produkt{% endif %}</td>
+            <td class="tp-mu__lz" data-label="Lieferzeit">{% if tp_mu_lz != blank %}{{ tp_mu_lz | escape }}{% else %}siehe Produkt{% endif %}</td>
           </tr>
         {%- endif -%}
       {%- endfor -%}
     {%- endcapture -%}
     {%- if tp_mu_zeilen != blank -%}
+      {%- if tp_mu_formen_gleich -%}
+        {%- capture tp_mu_zelle -%}<td data-label="Formen">{{ tp_mu_formen_erste | escape }}</td><!--/formen-->{%- endcapture -%}
+        {%- assign tp_mu_zeilen = tp_mu_zeilen | replace: tp_mu_zelle, '' -%}
+        <p class="tp-mu__formen">Für jede dieser Qualitäten: {{ tp_mu_formen_erste | escape }}.</p>
+      {%- endif -%}
       <div class="tp-mu__tabelle">
         <table>
-          <thead><tr><th scope="col">Qualität</th><th scope="col">Formen</th><th scope="col">Preis 80 × 150 cm</th><th scope="col">Lieferzeit</th></tr></thead>
+          <thead><tr><th scope="col">Qualität</th>{% unless tp_mu_formen_gleich %}<th scope="col">Formen</th>{% endunless %}<th scope="col">Preis 80 × 150 cm</th><th scope="col">Lieferzeit</th></tr></thead>
           <tbody>{{ tp_mu_zeilen }}</tbody>
         </table>
       </div>
@@ -85,7 +99,7 @@
       {%- if tp_mu_rund != blank -%}
         <div class="tp-mu__weg">
           <h3>Runder Teppich nach Maß</h3>
-          <p>Diese Qualitäten gibt es auch rund, den Durchmesser wählen Sie im Rechner der Produktseite:</p>
+          <p>Rund bestellen Sie direkt mit Preis: auf der Produktseite die Form wählen und den Durchmesser eingeben. Zum Beispiel:</p>
           <ul role="list">{{ tp_mu_rund }}</ul>
           {%- if s.rund_fertig != blank and s.rund_fertig.products_count > 0 -%}
             <p><a href="{{ s.rund_fertig.url }}">Runde Teppiche in festen Größen</a></p>
@@ -112,6 +126,7 @@
   .tp-mu tbody th { font-weight: 600; }
   .tp-mu tbody th a { color: var(--tp-ink); }
   .tp-mu__kante { display: block; font-weight: 400; font-size: var(--tp-fs-sm); color: #595959; }
+  .tp-mu__formen { font-size: var(--tp-fs-md); margin: 0 0 8px; }
   .tp-mu__hinweis { font-size: var(--tp-fs-sm); color: #595959; margin-top: 10px; }
   .tp-mu__wege { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 28px; }
   .tp-mu__weg { border: 1px solid rgb(0 0 0 / .1); border-radius: 8px; padding: 16px 20px; }
@@ -121,8 +136,11 @@
   .tp-mu__weg a { color: var(--tp-ink); text-decoration: underline; }
   @media (max-width: 749px) {
     .tp-mu thead { display: none; }
-    .tp-mu tr { display: block; padding: 10px 0; border-bottom: 1px solid rgb(0 0 0 / .1); }
-    .tp-mu th, .tp-mu td { display: block; border: 0; padding: 2px 0; }
+    .tp-mu tr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; padding: 10px 0; border-bottom: 1px solid rgb(0 0 0 / .1); }
+    .tp-mu th, .tp-mu td { display: block; border: 0; padding: 1px 0; }
+    .tp-mu td { flex-basis: 100%; }
+    .tp-mu td:nth-last-child(2) { flex-basis: auto; margin-left: auto; }
+    .tp-mu .tp-mu__lz { font-size: var(--tp-fs-sm); }
     .tp-mu td::before { content: attr(data-label) ": "; color: #595959; }
   }
 {% endstylesheet %}

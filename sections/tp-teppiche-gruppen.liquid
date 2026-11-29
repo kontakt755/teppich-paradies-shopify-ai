@@ -114,7 +114,7 @@
           <a class="tp-tep-gruppen__link" href="#{{ b.anker | default: b.gruppe | handleize }}">
             <span class="tp-tep-gruppen__bild">
               {%- if tg_bild != blank -%}
-                {{ tg_bild | image_url: width: 600 | image_tag: loading: 'lazy', widths: '200, 300, 400, 600', sizes: '(min-width: 900px) 22vw, 44vw', alt: '' }}
+                {{ tg_bild | image_url: width: 600 | image_tag: loading: 'lazy', widths: '120, 200, 300, 400, 600', sizes: '(min-width: 900px) 22vw, 40px', alt: '' }}
               {%- endif -%}
             </span>
             <span class="tp-tep-gruppen__text">

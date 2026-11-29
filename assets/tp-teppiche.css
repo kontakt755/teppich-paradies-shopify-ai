@@ -253,10 +253,47 @@ a.tp-tep-trust__item:hover { border-color: var(--tp-ink); }
 @media (max-width: 749px) {
   .tp-zubehoer-produkte--teppich-gruppe:not(.is-offen) .resource-list--grid > .resource-list__item:nth-child(n+5) { display: none; }
   .tp-zubehoer-produkte--teppich-gruppe:not(.is-offen) .tp-zubehoer-produkte__mehr { display: flex; justify-content: center; margin-top: 16px; }
-  .tp-zubehoer-produkte__mehr-knopf {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    width: 100%; min-height: 48px; padding: 12px 18px;
-    font: inherit; font-weight: 600; color: var(--tp-ink, #222);
-    background: #fff; border: 1px solid var(--tp-ink, #222); border-radius: 999px; cursor: pointer;
-  }
+}
+.tp-zubehoer-produkte__mehr-knopf {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 48px; padding: 12px 18px;
+  font: inherit; font-weight: 600; color: var(--tp-ink, #222);
+  background: #fff; border: 1px solid var(--tp-ink, #222); border-radius: 999px; cursor: pointer;
+}
+/* Sonderposten (Einstellung "auch_desktop", Inhaber 29.11.): auch am Desktop vier Karten und Knopf */
+@media (min-width: 750px) {
+  .tp-zubehoer-produkte--immer-zu:not(.is-offen) .resource-list--grid > .resource-list__item:nth-child(n+5) { display: none; }
+  .tp-zubehoer-produkte--immer-zu:not(.is-offen) .tp-zubehoer-produkte__mehr { display: flex; justify-content: center; margin-top: 24px; }
+  .tp-zubehoer-produkte--immer-zu .tp-zubehoer-produkte__mehr-knopf { max-width: 420px; }
+}
+
+/* Handy und Tablet (Inhaber 29.11.): Einstieg und Wegweiser kompakt, damit die Produkte frueh kommen */
+@media (max-width: 899px) {
+  .tp-tep-hero { padding: 12px 0 20px; }
+  .tp-tep-hero__grid { gap: 12px; }
+  .tp-tep-hero__media { aspect-ratio: 12 / 5; border-radius: var(--tp-r); }
+  .tp-tep-hero__text { gap: 10px; }
+  .tp-tep-hero .tp-tep-kicker, .tp-tep-hero .tp-tep-usps { display: none; }
+  .tp-tep-hero .tp-tep-lead { font-size: var(--tp-fs-md); }
+  .tp-tep-hero .tp-tep-rechner { padding: 12px; }
+  .tp-tep-hero .tp-format-links { margin: 0; }
+  .tp-tep-hero .tp-tep-actions { align-items: center; justify-content: space-between; gap: 4px 12px; }
+  .tp-tep-hero .tp-tep-actions .tp-tep-btn { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 16px; font-size: var(--tp-fs-sm); }
+  .tp-tep-hero .tp-tep-rechner__alle { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--tp-fs-sm); }
+
+  .tp-tep-gruppen { padding: 16px 0 0; }
+  .tp-tep-gruppen__inner { gap: 10px; }
+  .tp-tep-gruppen__titel { font-size: var(--tp-fs-xl); }
+  .tp-tep-gruppen__lead, .tp-tep-gruppen__kurz { display: none; }
+  .tp-tep-gruppen__liste { gap: 8px; }
+  .tp-tep-gruppen__link { grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto; align-items: center; border-radius: var(--tp-r-s); }
+  .tp-tep-gruppen__bild,
+  .tp-tep-gruppen__gruppe:last-child:nth-child(odd) .tp-tep-gruppen__bild { align-self: stretch; aspect-ratio: auto; position: relative; min-height: 64px; }
+  .tp-tep-gruppen__bild img { position: absolute; inset: 0; }
+  .tp-tep-gruppen__text { gap: 0; padding: 8px; }
+  .tp-tep-gruppen__name { font-size: var(--tp-fs-sm); }
+  .tp-tep-gruppen__zahl { margin-top: 0; font-size: var(--tp-fs-xs); white-space: nowrap; }
+}
+@media (max-width: 359px) {
+  .tp-tep-gruppen__zahl svg { display: none; }
 }
