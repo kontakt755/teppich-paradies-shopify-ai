@@ -4,9 +4,14 @@
   service.formen keine Ausgabe.
 
   @param {object} product - Teppich nach Mass
+  @param {boolean} [kurz] - Uebersichtstabelle: nur die direkt kaufbaren Formen,
+    dahinter "weitere Formen auf Anfrage" statt der ganzen Liste. Organisch,
+    Schablone und Skizze zaehlen immer als Anfrage. Ohne Anfrageform bleibt die Liste.
 {%- enddoc -%}
 {%- liquid
   assign tmft_text = ''
+  assign tmft_direkt = ''
+  assign tmft_anfragen = false
   for tmft_wert in product.metafields.service.formen.value
     assign tmft_teile = tmft_wert | strip | split: ':'
     assign tmft_name = tmft_teile[0] | strip
@@ -20,6 +25,14 @@
       assign tmft_name = 'Organische Form'
     endif
     assign tmft_zusatz = tmft_teile[1] | strip | downcase
+    if tmft_zusatz == 'anfrage' or tmft_klein == 'organisch' or tmft_klein == 'schablone' or tmft_klein == 'skizze'
+      assign tmft_anfragen = true
+    else
+      if tmft_direkt != blank
+        assign tmft_direkt = tmft_direkt | append: '|'
+      endif
+      assign tmft_direkt = tmft_direkt | append: tmft_name
+    endif
     if tmft_zusatz == 'anfrage'
       assign tmft_name = tmft_name | append: ' (auf Anfrage)'
     endif
@@ -28,5 +41,24 @@
     endif
     assign tmft_text = tmft_text | append: tmft_name
   endfor
+  if kurz and tmft_anfragen
+    if tmft_direkt == blank
+      assign tmft_text = 'Auf Anfrage'
+    else
+      assign tmft_namen = tmft_direkt | split: '|'
+      assign tmft_text = ''
+      for tmft_name in tmft_namen
+        if forloop.first == false
+          if forloop.last
+            assign tmft_text = tmft_text | append: ' und '
+          else
+            assign tmft_text = tmft_text | append: ', '
+          endif
+        endif
+        assign tmft_text = tmft_text | append: tmft_name
+      endfor
+      assign tmft_text = tmft_text | append: ' direkt, weitere Formen auf Anfrage'
+    endif
+  endif
   echo tmft_text
 -%}

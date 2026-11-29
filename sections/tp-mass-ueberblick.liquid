@@ -4,7 +4,7 @@
   80 x 150 cm und Lieferzeit, darunter die Einstiege "rund" und "Laeufer".
 
   Alles aus den Produktdaten, nichts im Editor getippt:
-  - Formen aus service.formen (snippets/tp-mass-formen-text), leer = Rechteck
+  - Formen aus service.formen (snippets/tp-mass-formen-text, kurz), leer = Rechteck
   - Preis aus snippets/tp-mass-beispiel (dieselbe Rechnung wie Konfigurator und
     Warenkorb), guenstigste lieferbare Farbe; passt 80 x 150 nicht, entfaellt die Zeile
   - Lieferzeit nur aus service.lieferzeit, sonst Strich
@@ -39,7 +39,7 @@
         {%- if tp_mu_preis != blank -%}
           {%- liquid
             capture tp_mu_formen
-              render 'tp-mass-formen-text', product: tp_mu_p
+              render 'tp-mass-formen-text', product: tp_mu_p, kurz: true
             endcapture
             assign tp_mu_formen = tp_mu_formen | strip
             if tp_mu_formen == blank

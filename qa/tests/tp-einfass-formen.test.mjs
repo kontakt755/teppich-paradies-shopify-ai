@@ -451,6 +451,18 @@ test('Formen als Text: Beschriftung und Hinweis auf Anfrage', async () => {
   assert.equal(await text(['Rechteck', 'Oval gerade', 'Halbrund:Anfrage', 'Organisch']), 'Rechteck, Oval mit geraden Seiten, Halbrund (auf Anfrage), Organische Form');
 });
 
+test('Formen kurz fuer die Uebersichtstabelle: direkt kaufbare genannt, Rest auf Anfrage', async () => {
+  const kurz = async (formen) => (await engine.parseAndRender(stripDocs(read('snippets/tp-mass-formen-text.liquid')),
+    { kurz: true, product: { metafields: { service: formen ? { formen: val(formen) } : {} } } })).trim();
+  assert.equal(await kurz(), '');
+  assert.equal(await kurz(['Rechteck', 'Rund', 'Oval:Anfrage', 'Organisch', 'Schablone', 'Skizze']), 'Rechteck und Rund direkt, weitere Formen auf Anfrage');
+  // Organisch, Schablone und Skizze gehen immer nur als Anfrage, auch ohne Zusatz.
+  assert.equal(await kurz(['Rechteck', 'Rund:Anfrage', 'Organisch', 'Skizze']), 'Rechteck direkt, weitere Formen auf Anfrage');
+  assert.equal(await kurz(['Rechteck', 'Rund', 'Oval gerade', 'Halbrund:Anfrage']), 'Rechteck, Rund und Oval mit geraden Seiten direkt, weitere Formen auf Anfrage');
+  assert.equal(await kurz(['Rechteck', 'Rund']), 'Rechteck, Rund');
+  assert.equal(await kurz(['Rechteck:Anfrage', 'Rund:Anfrage']), 'Auf Anfrage');
+});
+
 // --- Planer, Guard, Zusatzfeed --------------------------------------------------
 
 test('Guard kennt jede Form auch als Anfrage; der Planer vergibt nur die bisherigen', () => {
