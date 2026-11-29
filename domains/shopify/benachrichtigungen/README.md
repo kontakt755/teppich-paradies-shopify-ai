@@ -273,6 +273,10 @@ Produkttyp). Inhalte, Druck und Zuordnung: `../ratgeber-pdf/README.md`.
   ohne Liquid-Fehler. Den Kasten selbst zeigt sie nicht, weil die
   Beispielbestellung Ware enthält – echte Daten sieht er beim Testkauf am 01.12.
 
+**Stand 2026-11-29 (Formzuschlag):** Interne Bestellmail, `bestellbestaetigung-menge.liquid` (drei Stellen) und
+`versandbestaetigung-block.liquid` stehen im Admin auf dem Repo-Stand. Vor dem Ersetzen stimmte der Admin-Text
+zeichengenau mit der vorigen Repo-Fassung ueberein.
+
 Abgleich ohne Abschreiben: im Editor den Block über den Kopfkommentar suchen
 und gegen `raw.githubusercontent.com/<repo>/<commit>/…` vergleichen
 (Zeilen-Diff im Browser), dann nur ersetzen, wenn der Anker genau einmal trifft.

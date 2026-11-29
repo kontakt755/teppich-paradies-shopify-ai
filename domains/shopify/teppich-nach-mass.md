@@ -171,6 +171,12 @@ m²-Preis steckt). Kaufmännisch auf ganze Cent. Rechteck hat nie einen Zuschlag
 
 #### Livegang Formzuschlag (Reihenfolge)
 
+Durchgefuehrt am 2026-11-29 (Freigabe Inhaber): Schritte 1 bis 5 erledigt, Formen an 411 und Zuschlagregel an
+410 Produkten (ein Produkt ohne Regel), Gegenprobe 821 Werte gleich. Die Variante des Serviceprodukts hat die
+Standardoption (`Default Title`) - ein eigener Optionsname wuerde im Warenkorb angezeigt. Keine
+Testbenachrichtigung verschickt; Admin-Vorschau aller drei Vorlagen ohne Liquid-Fehler.
+Die Reihenfolge gilt weiter, wenn das Serviceprodukt oder die Vorlagen neu aufgesetzt werden.
+
 1. **Interne Bestellmail** im Admin auf den Repo-Stand bringen (`operations/scripts/bestellmail-admin-einsetzen.console.js`,
    Anleitung im Kopf der Datei), danach Testbenachrichtigung. Ebenso Bestellbestätigung (`bestellbestaetigung-menge.liquid`)
    und Versandbestätigung (`versandbestaetigung-block.liquid`) nach `domains/shopify/benachrichtigungen/README.md`.
