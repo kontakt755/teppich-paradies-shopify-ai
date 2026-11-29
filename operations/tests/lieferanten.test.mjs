@@ -1183,3 +1183,11 @@ test('Kettelpuffer: gemischte Kettelwege - nur das Stueck fuer unseren Kettler b
   assert.match(direkt.text, /Fertigmaß: 180 × 250 cm \(Rechteck\)\n {3}Einfassung: Gekettelt/);
   assert.equal(/Zuschnittmaß|183 × 253/.test(direkt.text), false);
 });
+
+test('Kettelpuffer: weitere Formen bekommen die Zugabe auf das umschliessende Rechteck', () => {
+  const z = t => kettelZuschnitt([`Fertigmaß: ${t}`])?.zuschnitt ?? null;
+  assert.equal(z('200 × 100 cm (Halbrund)'), '203 × 103 cm');
+  assert.equal(z('150 × 150 cm (Viertelkreis)'), '153 × 153 cm');
+  assert.equal(z('200 × 300 cm (Oval mit geraden Seiten)'), '203 × 303 cm');
+  assert.equal(kettelZuschnitt(['Fertigmaß: 200 × 200 cm (Sechseck)']).form, 'Sechseck');
+});

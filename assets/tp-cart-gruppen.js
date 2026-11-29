@@ -15,7 +15,7 @@
     (b) Property Art mit Wert Meterware oder Raummass
     (c) Produkt-Metafeld custom.preis_pro_001_qm == true
     (d) Property "Zu Teppich"/"Zu Teppichboden"/"Zu Bodenbelag" oder "Kante umlaufend"
-        (Service-Zeile: Kettelservice, Fussleiste, Haftunterlage) - oder
+        (Service-Zeile: Kettelservice, Formzuschlag, Fussleiste, Haftunterlage) - oder
         Produkttyp "Service" (so tragen Kettelservice und Fussleiste ihn im
         Shop; eine Service-Zeile ohne Properties kam ohne Rechner herein)
     (e) Optionswert "Wunschmass" (Raummass-Variante)
@@ -48,7 +48,8 @@
     SERVICE_OHNE_GRUPPE: 'service-ohne-gruppe',
     ZUSCHNITT_FEHLT: 'zuschnitt-fehlt',
     SPERRGUT_FEHLT: 'sperrgut-fehlt',
-    SPERRGUT_DOPPELT: 'sperrgut-doppelt'
+    SPERRGUT_DOPPELT: 'sperrgut-doppelt',
+    FORMZUSCHLAG_FEHLT: 'formzuschlag-fehlt'
   };
 
   var TEXT = {};
@@ -63,6 +64,8 @@
     'Für diese Treppenkante fehlt der Sperrgut-Versand – bitte entfernen und über die Produktseite neu in den Warenkorb legen';
   TEXT[GRUND.SPERRGUT_DOPPELT] =
     'Der Sperrgut-Versand steht mehrfach im Warenkorb – bitte eine Treppenkante entfernen und neu in den Warenkorb legen';
+  TEXT[GRUND.FORMZUSCHLAG_FEHLT] =
+    'Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren';
 
   // Treppenkanten ueber der Paketlaenge (blocks/tp-laengen-zuschnitt): die
   // Zeile nennt in _Sperrgut die Variante des Zuschlags. Er steht nur einmal im
@@ -102,6 +105,27 @@
       if (cm) gedeckt += cm * (Number(z.quantity) || 0);
     });
     // Ein Teppich je Gruppe: die Menge der Hauptzeile ist Flaeche, keine Stueckzahl.
+    return gedeckt < bedarf;
+  }
+
+  // Formzuschlag (Einfass-Konfigurator): Service-Zeile mit "Form", ohne eigene
+  // Masse und ohne Kante; Menge = Zuschlag in Cent (Preis 0,01 EUR). Die
+  // Hauptzeile nennt den Betrag in _Formzuschlag. Fehlt die Zeile derselben
+  // _Gruppe oder ist sie kleiner, wird die Hauptzeile wie eine Waise behandelt.
+  // Liquid-Seite: snippets/tp-cart-formzuschlag-fehlt.liquid.
+  function istFormzuschlag(zeile) {
+    return istService(zeile) && hatProp(zeile, 'Form') && !hatProp(zeile, 'Maße') && !hatProp(zeile, 'Kante umlaufend');
+  }
+
+  function formzuschlagFehlt(zeile, zeilen) {
+    var bedarf = zentimeter(prop(zeile, '_Formzuschlag'));
+    if (!bedarf) return false;
+    var g = gruppe(zeile);
+    var gedeckt = 0;
+    (zeilen || []).forEach(function (z) {
+      if (z === zeile || !g || gruppe(z) !== g || !istFormzuschlag(z)) return;
+      gedeckt += Number(z.quantity) || 0;
+    });
     return gedeckt < bedarf;
   }
 
@@ -217,6 +241,7 @@
       if (laenge) return laenge;
       var rolle = prop(zeile, 'Rollenzuschnitt');
       if (rolle) return rolle + ' von der Rolle';
+      if (istFormzuschlag(zeile)) return 'Form ' + prop(zeile, 'Form');
       var bahnen = prop(zeile, 'Bahnen');
       if (bahnen) return String(zeile.quantity) + ' lfm (' + bahnen + (bahnen === '1' ? ' Bahn' : ' Bahnen') + ')';
     }
@@ -273,6 +298,8 @@
         grund = GRUND.OHNE_MASS;
       } else if (zuschnittFehlt(z, zeilen)) {
         grund = GRUND.ZUSCHNITT_FEHLT;
+      } else if (formzuschlagFehlt(z, zeilen)) {
+        grund = GRUND.FORMZUSCHLAG_FEHLT;
       } else if (sperrgutAnzahl(z, zeilen) === 0) {
         grund = GRUND.SPERRGUT_FEHLT;
       } else if (sperrgutAnzahl(z, zeilen) > 1) {
@@ -324,6 +351,8 @@
     gruppenHinweis: gruppenHinweis,
     waisen: waisen,
     zuschnittFehlt: zuschnittFehlt,
+    istFormzuschlag: istFormzuschlag,
+    formzuschlagFehlt: formzuschlagFehlt,
     checkoutGesperrt: checkoutGesperrt,
     zuEntfernen: zuEntfernen,
     updateBody: updateBody

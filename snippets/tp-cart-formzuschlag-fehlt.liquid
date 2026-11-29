@@ -1,0 +1,94 @@
+{%- doc -%}
+  Formzuschlag (Einfass-Konfigurator, domains/shopify/teppich-nach-mass.md): Die
+  Hauptzeile eines Teppichs nach Mass nennt in _Formzuschlag den Zuschlag in Cent.
+  Die Zeile des Serviceprodukts "Formzuschlag" derselben _Gruppe kostet 0,01 EUR
+  je Einheit, ihre Menge ist der Zuschlag in Cent. Erkannt wird sie allein am
+  Produkt (Handle "formzuschlag"), der Teppich am Metafeld service.formzuschlag
+  seines Produkts - nie an Properties (Review PR 2419). Jede Gruppe hat genau einen
+  Teppich; teilen sich zwei eine Gruppe, sperrt die Kasse.
+
+  Gibt den Sperrtext aus, wenn die Zuschlagzeilen der Gruppe den Betrag nicht
+  decken (entfernt oder verkleinert), sonst nichts. Eigenes Snippet wie
+  tp-cart-zuschnitt-fehlt (Theme Check LiquidComplexity). formzuschlagFehlt() in
+  assets/tp-cart-gruppen.js ist die einfachere JS-Fassung ohne Produktdaten; die
+  Kassensperre kommt von hier (data-tp-cart-gesperrt).
+
+  Pflicht aus der Produktregel (Review PR 2419): Traegt das Produkt in
+  service.formzuschlag fuer die gefertigte Form einen Zuschlag ueber 0, sperrt
+  auch ein Teppich ohne _Formzuschlag oder ohne _Gruppe (vom Kunden entfernt).
+  Gefertigte Form: Property "Form"; ohne Form (oder als Rechteck) gilt ein
+  Eckradius, ein Durchmesser im Mass oder ein fehlendes Mass als Sonderform,
+  ebenso jede unbekannte oder Anfrage-Form. Ein fester Zuschlag (fest_cent) gilt
+  mindestens; Prozent und je lfm prueft nur die Bestellpruefung
+  (operations/lib/resolve.mjs) nach, hier zaehlt dafuer _Formzuschlag.
+
+  @param {object} zeile - Warenkorbposition
+{%- enddoc -%}
+{%- liquid
+  assign tp_cfz_p = zeile.properties
+  assign tp_cfz_bedarf = tp_cfz_p['_Formzuschlag'] | default: '' | strip | times: 1
+  assign tp_cfz_g = tp_cfz_p._Gruppe | default: '' | strip
+  assign tp_cfz_service = false
+  if zeile.product.handle == 'formzuschlag'
+    assign tp_cfz_service = true
+  endif
+
+  assign tp_cfz_regel = zeile.product.metafields.service.formzuschlag.value
+  assign tp_cfz_pflicht = false
+  if tp_cfz_regel != blank and tp_cfz_service == false
+    assign tp_cfz_form = tp_cfz_p['Form'] | default: '' | strip
+    assign tp_cfz_gruppen = 'rund_oval,sonder'
+    case tp_cfz_form
+      when 'Rund', 'Oval'
+        assign tp_cfz_gruppen = 'rund_oval'
+      when 'Oval mit geraden Seiten', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck'
+        assign tp_cfz_gruppen = 'sonder'
+      when '', 'Rechteck'
+        if tp_cfz_p['Eckradius'] == blank and tp_cfz_p['Maße'] != blank
+          unless tp_cfz_p['Maße'] contains 'Ø'
+            assign tp_cfz_gruppen = ''
+          endunless
+        endif
+    endcase
+    assign tp_cfz_liste = tp_cfz_gruppen | split: ','
+    for tp_cfz_k in tp_cfz_liste
+      assign tp_cfz_e = tp_cfz_regel[tp_cfz_k]
+      if tp_cfz_e.fest_cent > 0 or tp_cfz_e.prozent > 0 or tp_cfz_e.je_lfm_cent > 0
+        assign tp_cfz_pflicht = true
+      endif
+      # Fester Zuschlag ist ohne Rechnung bekannt: ein kleineres _Formzuschlag zaehlt nicht.
+      if tp_cfz_gruppen == tp_cfz_k and tp_cfz_e.fest_cent > tp_cfz_bedarf
+        assign tp_cfz_bedarf = tp_cfz_e.fest_cent | plus: 0
+      endif
+    endfor
+  endif
+
+  assign tp_cfz_sperre = false
+  if tp_cfz_pflicht
+    if tp_cfz_bedarf < 1 or tp_cfz_g == blank
+      assign tp_cfz_sperre = true
+    endif
+  endif
+
+  if tp_cfz_bedarf > 0 and tp_cfz_sperre == false and tp_cfz_service == false
+    assign tp_cfz_gedeckt = 0
+    assign tp_cfz_teppiche = 0
+    for tp_cfz_it in cart.items
+      assign tp_cfz_it_g = tp_cfz_it.properties._Gruppe | default: '' | strip
+      if tp_cfz_g == blank or tp_cfz_it_g != tp_cfz_g
+        continue
+      endif
+      if tp_cfz_it.product.handle == 'formzuschlag'
+        assign tp_cfz_gedeckt = tp_cfz_gedeckt | plus: tp_cfz_it.quantity
+      elsif tp_cfz_it.product.metafields.service.formzuschlag.value != blank
+        assign tp_cfz_teppiche = tp_cfz_teppiche | plus: 1
+      endif
+    endfor
+    if tp_cfz_gedeckt < tp_cfz_bedarf or tp_cfz_teppiche > 1
+      assign tp_cfz_sperre = true
+    endif
+  endif
+  if tp_cfz_sperre
+    echo 'Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren'
+  endif
+-%}

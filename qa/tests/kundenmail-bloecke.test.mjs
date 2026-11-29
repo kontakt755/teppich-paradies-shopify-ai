@@ -334,3 +334,14 @@ test('Ratgeber: Muster, Zubehoer und fehlender Produkttyp bekommen keinen', asyn
   assert.match(misch, /ratgeber-teppichboden\.pdf/);
   assert.doesNotMatch(misch, /ratgeber-klickvinyl\.pdf/);
 });
+
+// ---- Formzuschlag: Menge = Cent, der Kunde sieht nie "4900 ×"
+const zuschlagZeile = { title: 'Formzuschlag', variant_title: 'Default Title', properties: P({ 'Zu Teppich': 'Testvelours Teppich nach Maß', Farbe: 'Sandbeige', Form: 'Rund', _Gruppe: 'K1' }) };
+
+test('Formzuschlag: Bestellbestaetigung zaehlt 1, Versandbestaetigung nennt Teppich und Form', async () => {
+  const out = await eng.parseAndRender(standardListe, { line_items: [{ ...zuschlagZeile, quantity: 4900 }] });
+  assert.equal(out, '[Formzuschlag × 1]');
+  const html = await eng.parseAndRender(versand, vctx([{ quantity: 4900, line_item: zuschlagZeile }]));
+  assert.match(html, /<li>Formzuschlag für Testvelours Teppich nach Maß \(Rund\)<\/li>/);
+  assert.doesNotMatch(html, /4900/);
+});

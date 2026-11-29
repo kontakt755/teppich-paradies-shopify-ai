@@ -1636,10 +1636,11 @@ Styles `stile/serviceanfragen.css`.
   Produkt“ bleiben abgewiesen. Ein Test gleicht die Betreffe mit dem Theme-Skript und die Felder mit
   `sections/contact-form.liquid` ab. Vor dem 2026-11-28 geprüfte Mails stehen schon in
   `serviceanfragen-postfach.json` und werden nicht erneut gelesen (bei Bedarf von Hand einfügen).
-- **Maß-Konfigurator (seit 2026-11-28):** „Schablone“ und „Skizze“
-  (`blocks/tp-einfass-konfigurator.liquid`) schicken keinen Betreff, sondern `Produkt:`, `Farbe:`,
-  `Form:` (beginnt mit „Schablone“ bzw. „Skizze“), Name, E-Mail, `Phone:` und Text. Das Feld `Form`
-  macht daraus trotz `Produkt:` eine Service-Anfrage: Leistung „Sonstiges“, Herkunft „Maß-Konfigurator“,
+- **Maß-Konfigurator (seit 2026-11-28):** Anfrageformen („Schablone“, „Skizze“, „Organische Form“
+  und jede Form, die ein Produkt nur auf Anfrage anbietet; `blocks/tp-einfass-konfigurator.liquid`)
+  schicken keinen Betreff, sondern `Produkt:`, `Farbe:`, `Form:` (beginnt mit dem Namen der Form),
+  Name, E-Mail, `Phone:` und Text. „Rechteck“ zählt nur mit der Kennung `TPEinfassAnfrage-…`. Das
+  Feld `Form` macht daraus trotz `Produkt:` eine Service-Anfrage: Leistung „Sonstiges“, Herkunft „Maß-Konfigurator“,
   Produkt, Farbe und Form stehen in der Notiz. `Phone:` wird für jedes Formular als Telefon gelesen.
 - **Auswertung oben:** letzte 8 Kalenderwochen inklusive der laufenden, je Woche und je Quelle
   (mit gewonnen/verloren); beide zählen dieselbe Menge.
@@ -1650,7 +1651,7 @@ Styles `stile/serviceanfragen.css`.
   `npm run -s service -- uebernehmen --datei <json>` (`operations/scripts/serviceanfragen.mjs`).
   Übernommen wird nur, was `automatischUebernehmbar()` erlaubt: die festen Betreffe der Serviceseiten
   (`BETREFF_SERVICE`), die drei Produktseiten-Betreffe, die Startseite mit Anliegen
-  Verlegen/Aufmaß/Mieterwechsel/Treppe und Schablone/Skizze aus dem Maß-Konfigurator. Eine Mail nie zweimal
+  Verlegen/Aufmaß/Mieterwechsel/Treppe und Maß-Anfragen aus dem Maß-Konfigurator. Eine Mail nie zweimal
   (`mailId`), eine schon von Hand erfasste Anfrage nicht noch einmal (gleiche E-Mail oder Telefonnummer
   innerhalb von 7 Tagen). Übersprungene Mails merkt sich `serviceanfragen-postfach.json` (schreibt nur
   das Skript; gesichert). Angelegt wird mit Status „neu“ und „Postfach (automatisch)“ als Urheber; die

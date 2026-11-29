@@ -12,8 +12,13 @@
  * wird nur "zu wenig"; eine hoehere Menge (Mindestpreis) ist in Ordnung.
  */
 
+import { createRequire } from 'node:module';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { istMusterPosition as musterRegel } from './muster.mjs';
+
+// Rechenkern des Shops (Umfang, Formzuschlag) - dieselbe Datei wie im Theme.
+createRequire(import.meta.url)('../../assets/tp-masstepich-rechnung.js');
+const MASS = globalThis.TPMass;
 
 export const EINKAUF_KEYS = Object.freeze([
   'procurement_id', 'lieferant', 'hersteller', 'artikelnummer', 'farbnummer',
@@ -211,7 +216,32 @@ export function masspruefung({ props, quantity, hundertstel, laengenware = false
         let x = 2 * (w + l);
         for (let i = 0; i < 12; i++) x = Math.floor((x + Math.floor(n / x)) / 2);
         soll = Math.floor(((3 * (w + l) - x) * 355) / 226) - 2;
+      } else if (hp['Form'] === 'Oval mit geraden Seiten' || hp['Form'] === 'Oval gerade') {
+        // Zwei Geraden plus ein Kreis mit der kurzen Seite.
+        const kurz = Math.min(w, l);
+        soll = 2 * (Math.max(w, l) - kurz) + Math.floor((kurz * 355) / 113);
+      } else if (hp['Form'] === 'Halbrund') {
+        // Bogen plus gerade Seite; "Maße" ist das umschliessende Rechteck d x d/2.
+        const d = Math.max(w, l);
+        soll = Math.floor((d * 355) / 226) + d;
+      } else if (hp['Form'] === 'Sechseck') {
+        soll = 3 * w; // d von Ecke zu Ecke
+      } else if (hp['Form'] === 'Achteck') {
+        soll = Math.floor((w * 331371) / 100000); // 8 x d x tan(pi/8), knapp darunter
+      } else if (hp['Form'] === 'Viertelkreis') {
+        soll = Math.floor((w * 355) / 226) + 2 * w;
+      } else if (hp['Form'] === 'Dreieck') {
+        // a + b + Wurzel(a2 + b2), Wurzel ganzzahlig nach Heron wie in der Mail.
+        const n = w * w + l * l;
+        let x = w + l;
+        for (let i = 0; i < 12; i++) x = Math.floor((x + Math.floor(n / x)) / 2);
+        soll = w + l + x;
+      } else if (hp['Form'] === 'Abgerundete Ecken') {
+        // Rechteck minus (8 - 2 pi) x Eckradius (hoechstens die halbe kurze Seite).
+        const r = Math.max(0, Math.min(ganzzahlCm(hp['Eckradius']), Math.floor(Math.min(w, l) / 2)));
+        soll = 2 * (w + l) - Math.floor((r * 171681 + 99999) / 100000);
       } else {
+        // Rechteck: Umfang des Rechtecks.
         soll = 2 * (w + l);
       }
       bewerten(soll, '× 0,01 m', soll - 1); // 1 cm Spiel fuer die Rundung des Rechners
@@ -290,6 +320,138 @@ export function rollenbestand(zeilen = [], ziel = null) {
   return { bedarf, gebucht, rollenbreiteCm };
 }
 
+/** Formbeschriftung der Bestellung (Property "Form") -> Schluessel des Rechenkerns. */
+const FORM_SCHLUESSEL = {
+  Rund: 'rund', Oval: 'oval', 'Oval mit geraden Seiten': 'oval-gerade', 'Oval gerade': 'oval-gerade', Halbrund: 'halbrund',
+  Viertelkreis: 'viertelkreis', 'Abgerundete Ecken': 'abgerundete-ecken', Dreieck: 'dreieck', Sechseck: 'sechseck', Achteck: 'achteck',
+  'Organische Form': 'organisch', Schablone: 'schablone', Skizze: 'skizze',
+};
+
+const centAus = (set) => {
+  const n = Number(set?.shopMoney?.amount ?? set?.amount);
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+};
+
+/** Handle des versteckten Serviceprodukts (snippets/tp-mass-formzuschlag-daten) und des Kettelservice. */
+const FORMZUSCHLAG_HANDLE = 'formzuschlag';
+const KETTEL_HANDLE = 'kettelservice';
+const handleVon = (z) => z?.variant?.product?.handle ?? null;
+/** Aktuelle Menge: ohne entfernte oder erstattete Einheiten. */
+const aktuelleMenge = (z) => Number(z?.currentQuantity ?? z?.quantity) || 0;
+
+/**
+ * Bezahlter Betrag einer Zeile in Cent, brutto: priceAfterAllDiscountsBeforeTaxesSet ist
+ * netto nach allen Rabatten ohne entfernte Mengen; x 1,19 kaufmaennisch gerundet. Shopify
+ * rundet das Netto auf Cent, zurueckgerechnet liegt das hoechstens 1 Cent neben dem
+ * Brutto (Test bis 2000 EUR) - die Pruefung laesst 1 Cent Spiel. Fehlt das Feld:
+ * aktuelle Menge x Originalpreis.
+ */
+function bezahltCent(z) {
+  const n = z?.priceAfterAllDiscountsBeforeTaxesSet;
+  if (!n) return aktuelleMenge(z) * centAus(z.originalUnitPriceSet);
+  return Math.floor((centAus(n) * 119 + 50) / 100);
+}
+
+/**
+ * Form, die die Werkstatt fertigt: Property "Form", sonst die Form im _Zuschnitt
+ * (Lieferschein), sonst Eckradius = abgerundete Ecken. Ein "Ø"-Mass ohne Form ist
+ * eine Sonderform ohne bekannte Art ('unbekannt'). null = Rechteck.
+ */
+function gefertigteForm(props) {
+  const label = String(props['Form'] ?? '').trim();
+  // Anfrageformen kommen nie ueber den Warenkorb - an einer Bestellzeile sind sie Tarnung.
+  if (['organisch', 'schablone', 'skizze'].includes(FORM_SCHLUESSEL[label])) return 'unbekannt';
+  if (FORM_SCHLUESSEL[label]) return FORM_SCHLUESSEL[label];
+  if (label && label !== 'Rechteck') return 'unbekannt';
+  const teile = String(props['_Zuschnitt'] ?? '').split('·').map(t => t.trim());
+  const ausZuschnitt = teile.find(t => FORM_SCHLUESSEL[t]);
+  if (ausZuschnitt) return FORM_SCHLUESSEL[ausZuschnitt];
+  if (!leer(props['Eckradius'])) return 'abgerundete-ecken';
+  if (String(props['Maße'] ?? '').includes('Ø')) return 'unbekannt';
+  return null;
+}
+
+/** updatedAt des Metafelds service.formzuschlag (Abfrage in operations/sync/orders.mjs). */
+function regelStand(metafields) {
+  const liste = Array.isArray(metafields) ? metafields : metafields?.nodes ?? [];
+  const n = liste.find(m => m?.namespace === 'service' && m?.key === 'formzuschlag');
+  return n?.updatedAt ?? null;
+}
+
+/**
+ * Formzuschlag einer Teppich-Hauptzeile pruefen (Review PR 2419). Pflicht und Betrag
+ * folgen allein aus service.formzuschlag des Produkts und der gefertigten Form
+ * (gefertigteForm) - nie aus Kennungen, die der Kunde entfernen kann. Erwartet wird,
+ * was der Rechenkern aus Regel, Form, Massen (Eckradius) und den Originalpreisen der
+ * Teppich- und Kettelzeile derselben _Gruppe ergibt. Fehlt _Gruppe, deckt keine
+ * Zuschlagzeile den Teppich.
+ *
+ * Ist: Zeilen des Serviceprodukts formzuschlag derselben Gruppe mit aktueller Menge,
+ * istCent zu Originalpreisen, bezahltCent nach allen Rabatten (bezahltCent). Bestellungen vor der letzten Aenderung der Regel (updatedAt) pruefen
+ * nur gegen _Formzuschlag der Hauptzeile, sonst nichts - die heutige Regel gilt nicht
+ * rueckwirkend.
+ *
+ * null = nichts zu pruefen (keine Hauptzeile, Rechteck, keine Regel, Anfrageform).
+ * status: 'ok' | 'fehlt' | 'zu-klein' | 'rabattiert' (je mehr als 1 Cent zu wenig) |
+ * 'unlesbar' (Regel ungueltig oder Masse unlesbar). sollCent null = nicht bestimmbar.
+ */
+export function formzuschlagPruefung({ lineItem, variant, alleZeilen = [], bestelltAm = null }) {
+  // Hauptzeile allein nach Produktdaten: das Produkt traegt service.formzuschlag (Review
+  // PR 2419, Runde 2) - Properties wie "Zu Teppich" entscheiden nichts.
+  const metafelder = variant?.product?.metafields;
+  const roh = metafeldMap(metafelder)?.service?.formzuschlag ?? null;
+  if (leer(roh) || handleVon(lineItem) === FORMZUSCHLAG_HANDLE || aktuelleMenge(lineItem) === 0) return null;
+  const props = propertiesMap(lineItem?.customAttributes ?? lineItem?.properties);
+  // Ohne Mass und Form ist die Form nicht erkennbar: Sonderform moeglich, also Pflicht.
+  const form = gefertigteForm(props) ?? (leer(props['Maße']) ? 'unbekannt' : null);
+  if (!form) return null;
+  const gruppe = leer(props['_Gruppe']) ? null : String(props['_Gruppe']).trim();
+  const zeilen = alleZeilen.includes(lineItem) ? alleZeilen : [lineItem, ...alleZeilen];
+  const gruppeVon = z => String(propertiesMap(z.customAttributes ?? z.properties)._Gruppe ?? '').trim();
+  const derGruppe = gruppe ? zeilen.filter(z => z !== lineItem && gruppeVon(z) === gruppe) : [];
+  // Deckung nur durch Zeilen des Serviceprodukts formzuschlag, mit aktueller Menge.
+  const zuschlag = derGruppe.filter(z => handleVon(z) === FORMZUSCHLAG_HANDLE);
+  const istCent = zuschlag.reduce((s, z) => s + aktuelleMenge(z) * centAus(z.originalUnitPriceSet), 0);
+  const bezahlt = zuschlag.reduce((s, z) => s + bezahltCent(z), 0);
+  const unlesbar = () => ({ status: 'unlesbar', sollCent: null, istCent, bezahltCent: bezahlt });
+  const ergebnis = (sollCent) => ({
+    status: sollCent === null ? (istCent === 0 ? 'fehlt' : 'unlesbar')
+      : sollCent <= 0 ? 'ok'
+        : istCent === 0 ? 'fehlt' : istCent < sollCent - 1 ? 'zu-klein' : bezahlt < sollCent - 1 ? 'rabattiert' : 'ok',
+    sollCent, istCent, bezahltCent: bezahlt,
+  });
+  // Jede Gruppe hat genau einen Teppich (Konfigurator); teilen sich zwei eine Gruppe,
+  // ist die Zuordnung der Zuschlagzeile nicht pruefbar.
+  const weitereTeppiche = derGruppe.filter(z => handleVon(z) !== FORMZUSCHLAG_HANDLE && aktuelleMenge(z) > 0
+    && !leer(metafeldMap(z.variant?.product?.metafields)?.service?.formzuschlag));
+  if (weitereTeppiche.length) return unlesbar();
+
+  const stand = Date.parse(regelStand(metafelder) ?? '');
+  const am = Date.parse(bestelltAm ?? '');
+  if (Number.isFinite(stand) && Number.isFinite(am) && am < stand) {
+    const alt = Number(String(props['_Formzuschlag'] ?? '').trim());
+    return Number.isInteger(alt) && alt > 0 ? ergebnis(alt) : null;
+  }
+
+  if (form === 'unbekannt') {
+    // Sonderform ohne erkennbare Art: Pflicht, sobald eine kaufbare Gruppe einen Zuschlag traegt.
+    const moeglich = ['rund', 'sechseck'].map(f => MASS.zuschlagRegel(roh, f));
+    if (moeglich.some(r => !r.ok)) return unlesbar();
+    return moeglich.some(r => r.regel && r.regel.wert > 0) ? ergebnis(null) : null;
+  }
+  const regel = MASS.zuschlagRegel(roh, form);
+  if (!regel.ok) return unlesbar();
+  if (!regel.regel) return null;
+  const masse = parseMasse(props['Maße']);
+  if (!masse || !(masse.w > 0) || !(masse.l > 0)) return regel.regel.wert > 0 ? ergebnis(null) : null;
+  const kanteEinheiten = MASS.kanteEinheiten(MASS.umfangM(form, masse.w, masse.l, ganzzahlCm(props['Eckradius'])));
+  // Material: die Einheit, die ein Zuschnitt von der Rolle traegt, gehoert dazu.
+  const einheiten = aktuelleMenge(lineItem) + (String(props['_Einheit im Zuschnitt'] ?? '').trim() === '1' ? 1 : 0);
+  const kettel = derGruppe.filter(z => handleVon(z) === KETTEL_HANDLE)
+    .reduce((s, z) => s + aktuelleMenge(z) * centAus(z.originalUnitPriceSet), 0);
+  return ergebnis(MASS.zuschlagCent(regel.regel, { basisCent: einheiten * centAus(lineItem.originalUnitPriceSet) + kettel, kanteEinheiten }));
+}
+
 /**
  * Loest eine Bestellposition zu einem procurement_item auf.
  *
@@ -297,6 +459,7 @@ export function rollenbestand(zeilen = [], ziel = null) {
  * @param {object} p.lineItem   {id, sku, quantity, customAttributes|properties, title}
  * @param {object} p.variant    {id, sku, metafields, product:{id, handle, metafields}}
  * @param {Array}  [p.alleZeilen] uebrige Positionen (Kettel-Gruppen)
+ * @param {string} [p.bestelltAm] order.createdAt (Formzuschlag: Regelstand)
  */
 /** Liest "je lfm" und "<n> cm breit" aus dem Variantentitel - nur diese zwei eindeutigen Muster. */
 export function ausVariantentitel(titel) {
@@ -308,7 +471,7 @@ export function ausVariantentitel(titel) {
   };
 }
 
-export function resolveLineItem({ lineItem, variant, alleZeilen = [] } = {}) {
+export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm = null } = {}) {
   if (!lineItem) throw new Error('resolveLineItem: lineItem fehlt');
   const props = propertiesMap(lineItem.customAttributes ?? lineItem.properties);
   const vm = metafeldMap(variant?.metafields);
@@ -418,5 +581,6 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [] } = {}) {
     grosshaendlerIdQuelle: gh.quelle,
     eingaben,
     masspruefung: pruefung,
+    formzuschlag: formzuschlagPruefung({ lineItem, variant, alleZeilen, bestelltAm }),
   };
 }

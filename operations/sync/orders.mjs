@@ -36,6 +36,8 @@ const LINE_ITEM_FELDER = `
               featuredMedia { preview { image { url altText } } }
               metafields(namespace: "custom", first: 20) { nodes { namespace key type value } }
               grosshandel: metafields(namespace: "grosshandel", first: 5) { nodes { namespace key type value } }
+              # Formzuschlag je Form (Teppich nach Mass): erwarteten Zuschlag selbst rechnen (resolve.mjs).
+              formzuschlag: metafield(namespace: "service", key: "formzuschlag") { namespace key type value updatedAt }
             }
           }`;
 
@@ -188,7 +190,7 @@ export function normalisiereLineItem(li) {
   // blieb die Einkaufsmenge UNGEKLAERT, obwohl der Wert im Shop steht.
   const vNodes = [...(v.metafields?.nodes ?? []), ...(v.lieferant?.nodes ?? []), ...(v.custom?.nodes ?? [])];
   const p = v.product;
-  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? [])] : [];
+  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? []), ...(p.formzuschlag ? [p.formzuschlag] : [])] : [];
   // Produktbild: Shopify liefert es unter featuredMedia.preview.image; die
   // Karte sucht es als featuredImage. Einmal hier umhaengen, nicht dort raten.
   const pBild = p?.featuredMedia?.preview?.image ?? null;

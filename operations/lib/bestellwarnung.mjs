@@ -156,7 +156,11 @@ function fertigmass(p) {
 function formRechenbar({ breite, laenge, rund, form }) {
   if (!form) return true;
   if (form === 'Rund') return breite === laenge;
-  return !rund && ['Rechteck', 'Oval'].includes(form);
+  if (rund) return false;
+  // Formen mit einem Mass: Das umschliessende Rechteck steht fest.
+  if (['Sechseck', 'Achteck', 'Viertelkreis'].includes(form)) return breite === laenge;
+  if (form === 'Halbrund') return laenge === Math.ceil(breite / 2);
+  return ['Rechteck', 'Oval', 'Oval mit geraden Seiten', 'Abgerundete Ecken', 'Dreieck'].includes(form);
 }
 
 /** Verkaufte Menge gegen Fertigmass. Abweichung: mehrere Stuecke oder Mindestflaeche, die Rechnung traefe nicht. */
@@ -205,7 +209,10 @@ function unsicherheiten({ p, ziel, wegBelegt, kettelpreis = null, fertig = null 
   if (['abweichung', 'unlesbar', 'waise'].includes(p.masspruefung?.status)) gruende.push('Menge, die Maßprüfung ist offen');
   if (gekettelt && !fertig && ziel !== 'kettler' && !(ziel === 'kunde' && kettelpreis !== null)) gruende.push('Ketteln außerhalb unseres Kettlers, Preis nicht hinterlegt');
   // Die Kettlerpreise sind nur fuer gerade Kanten belegt.
-  if (gekettelt && !fertig && ziel === 'kettler' && (masse?.rund || masse?.form === 'Rund' || masse?.form === 'Oval')) gruende.push('Ketteln rund oder oval, Preis nicht belegt');
+  if (gekettelt && !fertig && ziel === 'kettler') {
+    if (masse?.rund || masse?.form === 'Rund' || masse?.form === 'Oval') gruende.push('Ketteln rund oder oval, Preis nicht belegt');
+    else if (masse?.form && masse.form !== 'Rechteck') gruende.push(`Ketteln der Form „${masse.form}“, Preis nicht belegt`);
+  }
   if (!gekettelt && !fertig && (p.ausfuehrung ?? []).some(mussEingefasstWerden)) gruende.push('Einfassung, Kosten nicht hinterlegt');
   if (!wegBelegt) gruende.push('Lieferweg schon bearbeiteter Ware, er ist nicht vermerkt');
   return gruende;
@@ -575,6 +582,19 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     const satz = `Verschnitt möglich: ${eins ? (verschnitt.stuecke[0].p.titel ?? 'Artikel') : `${verschnitt.stuecke.length} Stücke`}, verkauft ${m2(verschnitt.verkauft)}. Berechnet der Lieferant die volle Rollenbreite (${breite} cm), sind es ${eins ? '' : 'bis zu '}${m2(verschnitt.voll)}`;
     const schluss = 'Beim Bestellen klären: nur die tatsächliche Fläche.';
     hinweise.push({ art: 'menge', text: `${satz}${verschnitt.euro !== null ? `, etwa ${euro(verschnitt.euro)} mehr Einkauf` : ''}. ${schluss}`, textOhnePreis: `${satz}. ${schluss}` });
+  }
+  // Formzuschlag (resolve.mjs, formzuschlagPruefung): erwartet aus service.formzuschlag, Form, Massen
+  // und Originalpreisen - fehlt die Zuschlagzeile, ist sie zu klein oder rabattiert, vor dem Bestellen klaeren.
+  for (const e of eintraege) {
+    const fz = e.p.formzuschlag;
+    if (!fz || fz.status === 'ok') continue;
+    const titel = e.p.titel ?? 'Artikel';
+    const cent = c => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    const schluss = 'Vor dem Bestellen mit dem Kunden klären.';
+    if (fz.status === 'fehlt') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag fehlt: ${titel}, ${fz.sollCent === null ? 'Betrag nicht bestimmbar (Form nicht eindeutig)' : `erwartet ${cent(fz.sollCent)}`}. ${schluss}`, textOhnePreis: `Formzuschlag fehlt: ${titel}. ${schluss}` });
+    else if (fz.status === 'rabattiert') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag rabattiert oder zu klein: ${titel}, bezahlt ${cent(fz.bezahltCent)} nach Rabatt (${cent(fz.istCent)} vor Rabatt), erwartet ${cent(fz.sollCent)}. ${schluss}`, textOhnePreis: `Formzuschlag rabattiert oder zu klein: ${titel}. ${schluss}` });
+    else if (fz.status === 'zu-klein') hinweise.push({ art: 'formzuschlag', text: `Formzuschlag zu klein: ${titel}, bezahlt ${cent(fz.istCent)}, erwartet ${cent(fz.sollCent)}. ${schluss}`, textOhnePreis: `Formzuschlag zu klein: ${titel}. ${schluss}` });
+    else hinweise.push({ art: 'formzuschlag', text: `Formzuschlag nicht prüfbar: ${titel}, Regel am Produkt (service.formzuschlag), Form, Maße oder Zuordnung zur Zuschlagzeile unklar. ${schluss}` });
   }
   const lieferantenInMail = new Set(eintraege.filter(e => zielVon.has(e.p.lineItemId)).map(e => e.p.lieferant));
   for (const id of lieferantenInMail) {

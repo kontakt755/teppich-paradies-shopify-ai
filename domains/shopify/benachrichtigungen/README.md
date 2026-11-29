@@ -132,7 +132,7 @@ MASS – NICHT ZUSCHNEIDEN"**. Die Bestellung wird nicht blockiert.
 | Meterware / Raummaß | Breite × Länge: ganze m² aufgerundet, 0,01 m² **kaufmännisch gerundet** (so rechnet der Rollenrechner: 365 × 302 cm = 1102) | `Rollenbreite` oder `Ihre Breite`, `Gewünschte Länge` |
 | Teppich nach Maß | umschließendes Rechteck in 0,01 m², **aufgerundet** (201 × 301 cm = 606) | `Maße` |
 | Teppich Wunschmaß (Teppich-Vorlage) | **echte** Fläche in 0,01 m² – Rechteck/Quadrat exakt, rund und oval über π/4 (355/452); Formzuschlag darf die Menge erhöhen | `Breite`+`Länge`, `Durchmesser` oder `Seitenlänge`, dazu `Form` |
-| Kettelservice | Umfang in 0,01 m (Rechteck exakt, rund über 355/113, oval nach Ramanujan mit ganzzahliger Wurzel, 3 cm Spiel) | `Maße` der **Hauptzeile** derselben `_Gruppe` |
+| Kettelservice | Umfang in 0,01 m (Rechteck exakt, rund über 355/113, oval nach Ramanujan mit ganzzahliger Wurzel, 3 cm Spiel; „Oval mit geraden Seiten“ 2 × (lang − kurz) + Kreis der kurzen Seite, „Halbrund“ Bogen + gerade Seite; alle weiteren Formen wie Rechteck) | `Maße` der **Hauptzeile** derselben `_Gruppe` |
 | Fußleiste | Länge in m | `Länge` |
 | Profile nach Maß (`custom.preis_pro_001_lfm`) | **genau** Länge je Stück × Anzahl in 0,01 m (cm); zu viel ist ebenfalls ein Alarm, weil dann offen ist, was zugeschnitten wird. Ohne `Länge je Stück`: „Maßangabe fehlt“. Die Zeile zeigt „Zuschnitt: N × L cm“ und „Bohrung“ | `Länge je Stück`, `Anzahl` – den Zweig wählt das Metafeld, nicht die Properties |
 | Haftunterlage, Stückware, Muster | keine Prüfung – die Menge *ist* die Bestellung | – |

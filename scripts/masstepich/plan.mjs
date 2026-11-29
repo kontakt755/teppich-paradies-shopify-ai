@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ARTEN, FORMEN, KONFIG_STANDARD, SERVICE_WERTE, VERFUEGBAR, WUNSCH, WUNSCHMASS, breiteCm, eigeneSku,
+  ARTEN, KONFIG_STANDARD, SERVICE_WERTE, STANDARD_FORMEN, VERFUEGBAR, WUNSCH, WUNSCHMASS, breiteCm, eigeneSku,
   handleSlug, kurzname, lieferantenTreffer, maxBreiteCm, namenSet, raummassPreis,
 } from './lib.mjs';
 
@@ -61,7 +61,7 @@ export function erstellePlan(snapshot, konfig, namen = namenSet(konfig.lieferant
   const gesperrt = new Set(konfig.gesperrte_ids || []);
   const plan = {
     erstellt: new Date().toISOString(),
-    regeln: { aufschlag_prozent: konfig.prozent, max_laenge_cm: konfig.max_laenge_cm, formen: konfig.formen || FORMEN },
+    regeln: { aufschlag_prozent: konfig.prozent, max_laenge_cm: konfig.max_laenge_cm, formen: konfig.formen || STANDARD_FORMEN },
     breitenoption: [],
     einfassen_setzen: [],
     wunschmass_anlegen: [],
@@ -177,7 +177,7 @@ export function erstellePlan(snapshot, konfig, namen = namenSet(konfig.lieferant
           'service.einfassung': a.wert,
           'service.max_breite_cm': maxBreiteCm(maxRolle, art),
           'service.max_laenge_cm': konfig.max_laenge_cm,
-          'service.formen': konfig.formen || FORMEN,
+          'service.formen': konfig.formen || STANDARD_FORMEN,
           'service.einfass_basis': p.id,
           'service.mindestpreis': konfig.mindestpreis?.[art] ?? null,
           'custom.preis_pro_001_qm': true,

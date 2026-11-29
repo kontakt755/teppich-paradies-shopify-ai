@@ -146,11 +146,15 @@ export function leistungAus({ betreff = '', anliegen = '' } = {}) {
 }
 
 /**
- * Mass-Konfigurator: Die Formen "Schablone" und "Skizze" kann man nicht in den
- * Warenkorb legen, sie kommen als Formular-Mail ohne Betreff. Das Feld "Form"
- * beginnt mit dem Namen der Form (assets/tp-einfass-konfigurator.js).
+ * Mass-Konfigurator: Anfrageformen (Schablone, Skizze, organisch und jede Form
+ * mit ":Anfrage" am Produkt) kann man nicht in den Warenkorb legen, sie kommen
+ * als Formular-Mail ohne Betreff. Das Feld "Form" beginnt mit dem Namen der
+ * Form (assets/tp-einfass-konfigurator.js). "Rechteck" ist ein Allerweltswort
+ * und zaehlt nur mit der Formular-Kennung des Konfigurators.
  */
-const MASS_FORM = /^(Schablone|Skizze)\b/;
+const MASS_FORM = /^(Rund|Oval|Oval mit geraden Seiten|Oval gerade|Halbrund|Viertelkreis|Abgerundete Ecken|Dreieck|Sechseck|Achteck|Organische Form|Schablone|Skizze)\b/;
+const RECHTECK_FORM = /^Rechteck\b/;
+const KONFIGURATOR_KENNUNG = /TPEinfassAnfrage-/;
 const HERKUNFT_KONFIGURATOR = 'Maß-Konfigurator';
 
 /**
@@ -188,11 +192,14 @@ export function ausFormularMail(roh) {
   if (!felder.Betreff && !felder.Name && !felder['E-Mail']) {
     return { erkannt: false, grund: 'Das sieht nicht nach einer Formular-Mail aus („Betreff:“, „Name:“ und „E-Mail:“ fehlen).' };
   }
-  const massanfrage = MASS_FORM.test(wert('Form'));
+  // Der Mailtext bricht lange Werte um - vor dem Vergleich wieder eine Zeile.
+  const zeile = k => wert(k).replace(/\s*\n\s*/g, ' ');
+  const form = zeile('Form');
+  const massanfrage = MASS_FORM.test(form) || (RECHTECK_FORM.test(form) && KONFIGURATOR_KENNUNG.test(wert('Id')));
   const betreff = wert('Betreff');
   const produktseite = BETREFF_PRODUKTSEITE.includes(betreff);
   // Die Kennung "sample" und das Feld "Produkt" tragen auch Musteranfragen -
-  // Service ist das nur mit Produktseiten-Betreff oder als Schablone/Skizze.
+  // Service ist das nur mit Produktseiten-Betreff oder als Mass-Anfrage.
   if (!produktseite && (/sample/i.test(wert('Id')) || (felder.Produkt && !massanfrage))) {
     return { erkannt: false, grund: abweisGrund(betreff) };
   }
@@ -203,8 +210,6 @@ export function ausFormularMail(roh) {
   // Freiwilliges Feld im Anfrageformular seit 26.10.2026 - landet in der Notiz.
   const zeitraum = wert('Wunschzeitraum');
   const nachricht = wert('Text') || wert('Nachricht');
-  // Der Mailtext bricht lange Produktnamen um - in der Notiz wieder eine Zeile.
-  const zeile = k => wert(k).replace(/\s*\n\s*/g, ' ');
   const angabenFelder = massanfrage ? ['Produkt', 'Farbe', 'Form'] : produktseite ? ['Produkt'] : [];
   const angaben = angabenFelder.map(k => zeile(k) && `${k}: ${zeile(k)}`);
   const notiz = [...angaben, anliegen && `Anliegen: ${anliegen}`, zeitraum && `Wunschzeitraum: ${zeitraum}`, nachricht].filter(Boolean).join('\n');
@@ -284,7 +289,7 @@ export function rueckrufAusMail(ergebnis) {
 /**
  * Ergebnis von ausFormularMail() -> darf es ohne Menschen in die Liste?
  * Ja bei festem Service-Betreff, Produktseiten-Betreff, Startseite mit
- * Service-Anliegen oder Schablone/Skizze aus dem Mass-Konfigurator.
+ * Service-Anliegen oder eine Mass-Anfrage aus dem Mass-Konfigurator.
  */
 export function automatischUebernehmbar(ergebnis) {
   if (!ergebnis?.erkannt) return { ok: false, grund: ergebnis?.grund || 'keine Formular-Mail' };

@@ -695,3 +695,71 @@ test('Versand in eine Metropole ab Metropole: Schaetzung mit doppeltem Zuschlag 
   const v = kettelwegVergleich({ ...basis, ek: EK([eZeile('ART-1', 1)]), kosten: mitKetteln(), absender: { kettelservice: { plz: '10585' } }, auftrag: auftrag([p], '50667'), lineItemIds: ['l1'], tarif: t, ladenPlz: '16515', jetzt: new Date('2026-10-22T10:00:00Z') });
   assert.ok(v, 'Empfehlung auch zwischen zwei Metropolen');
 });
+
+// ------------------------------------------------------------------ Weitere Formen des Konfigurators
+
+const formPos = (form, masse, mengeBestellt, einfassung = []) => pos('l1', {
+  masspruefung: { einheit: '× 0,01 m²' }, ausfuehrung: [`Fertigmaß: ${masse} cm (${form})`, ...einfassung],
+  bestellmenge: { menge: 1, einheit: 'stueck' }, mengeBestellt, nettoGesamt: 300,
+});
+
+test('Weitere Formen rechnen wie ihr umschliessendes Rechteck', () => {
+  for (const [form, masse, menge] of [
+    ['Oval mit geraden Seiten', '200 × 300', 600], ['Abgerundete Ecken', '200 × 300', 600], ['Dreieck', '200 × 300', 600],
+    ['Halbrund', '200 × 100', 200], ['Halbrund', '199 × 100', 199], ['Viertelkreis', '200 × 200', 400], ['Sechseck', '200 × 200', 400], ['Achteck', '200 × 200', 400],
+  ]) {
+    const p = formPos(form, masse, menge);
+    const w = warne(auftrag([p]), inMail([p]), ek10);
+    assert.notEqual(w.rohertrag, null, `${form} ${masse}`);
+  }
+});
+
+test('Widerspruch zwischen Form und Mass zeigt keine Zahl', () => {
+  for (const [form, masse, menge] of [
+    ['Halbrund', '200 × 200', 400], ['Viertelkreis', '200 × 300', 600], ['Sechseck', '200 × 300', 600], ['Achteck', '200 × 100', 200],
+    ['Organische Form', '200 × 300', 600],
+  ]) {
+    const p = formPos(form, masse, menge);
+    unbekannt(warne(auftrag([p]), inMail([p]), ek10));
+  }
+});
+
+test('Weitere Formen beim Kettler: Preis der Kante ist nicht belegt', () => {
+  for (const [form, masse, menge] of [
+    ['Oval mit geraden Seiten', '200 × 300', 600], ['Halbrund', '200 × 100', 200], ['Viertelkreis', '200 × 200', 400],
+    ['Abgerundete Ecken', '200 × 300', 600], ['Dreieck', '200 × 300', 600], ['Sechseck', '200 × 200', 400], ['Achteck', '200 × 200', 400],
+  ]) {
+    const p = formPos(form, masse, menge, ['Einfassung: Gekettelt, umlaufend 8,00 m']);
+    const w = warne(auftrag([p], '10000'), inMail([p], 'kettler'), ek10);
+    unbekannt(w);
+    assert.ok(w.anmerkungen.some(a => a.includes(`Ketteln der Form „${form}“, Preis nicht belegt`)), `${form}: ${w.anmerkungen.join(' | ')}`);
+  }
+});
+
+// ------------------------------------------------------------------ Formzuschlag
+
+test('Formzuschlag fehlt oder ist zu klein: Hinweis im Bestelldialog, auch fuer Mitarbeiter ohne Betraege', () => {
+  for (const [formzuschlag, satz] of [
+    [{ status: 'fehlt', sollCent: 4900, istCent: 0 }, /Formzuschlag fehlt: Testboden, erwartet 49,00 €/],
+    [{ status: 'zu-klein', sollCent: 4900, istCent: 4000 }, /Formzuschlag zu klein: Testboden, bezahlt 40,00 €, erwartet 49,00 €/],
+    [{ status: 'unlesbar', sollCent: null, istCent: 0 }, /Formzuschlag nicht prüfbar: Testboden/],
+    [{ status: 'rabattiert', sollCent: 4900, istCent: 4900, bezahltCent: 100 }, /Formzuschlag rabattiert oder zu klein: Testboden, bezahlt 1,00 € nach Rabatt \(49,00 € vor Rabatt\), erwartet 49,00 €/],
+    [{ status: 'fehlt', sollCent: null, istCent: 0 }, /Formzuschlag fehlt: Testboden, Betrag nicht bestimmbar \(Form nicht eindeutig\)/],
+  ]) {
+    const p = pos('l1', { nettoGesamt: 300, formzuschlag });
+    const w = warne(auftrag([p]), inMail([p]), ek10);
+    const h = w.hinweise.find(x => x.art === 'formzuschlag');
+    assert.match(h.text, satz);
+    assert.equal(w.stufe === 'leise', false);
+    const m = warnungFuerMitarbeiter(w);
+    assert.ok(m.hinweise.some(x => x.art === 'formzuschlag' && !/€/.test(x.text)));
+  }
+});
+
+test('Formzuschlag ok oder ohne Pruefung (Rechteck): kein Hinweis', () => {
+  for (const formzuschlag of [{ status: 'ok', sollCent: 4900, istCent: 4900 }, null, undefined]) {
+    const p = pos('l1', { nettoGesamt: 300, formzuschlag });
+    const w = warne(auftrag([p]), inMail([p]), ek10);
+    assert.ok(!(w?.hinweise ?? []).some(x => x.art === 'formzuschlag'));
+  }
+});
