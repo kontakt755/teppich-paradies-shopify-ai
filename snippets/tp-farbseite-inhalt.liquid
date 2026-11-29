@@ -33,7 +33,7 @@
     assign tfi_breite = tfi_p.metafields.service.max_breite_cm.value
   endif
   capture tfi_formen
-    render 'tp-mass-formen-text', product: tfi_p
+    render 'tp-mass-formen-text', product: tfi_p, kurz: true
   endcapture
   assign tfi_formen = tfi_formen | strip
 
@@ -77,7 +77,7 @@
   if tfi_formen != blank
     assign tfi_lead = tfi_lead | append: ' Form: ' | append: tfi_formen
     if tfi_breite != blank and tfi_max_l != blank
-      assign tfi_lead = tfi_lead | append: ', bis ' | append: tfi_breite | append: ' × ' | append: tfi_max_l | append: ' cm'
+      assign tfi_lead = tfi_lead | append: '. Größte Maße: bis ' | append: tfi_breite | append: ' × ' | append: tfi_max_l | append: ' cm'
     endif
     assign tfi_lead = tfi_lead | append: '.'
   endif
