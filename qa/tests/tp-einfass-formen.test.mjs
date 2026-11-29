@@ -463,6 +463,33 @@ test('Formen kurz fuer die Uebersichtstabelle: direkt kaufbare genannt, Rest auf
   assert.equal(await kurz(['Rechteck:Anfrage', 'Rund:Anfrage']), 'Auf Anfrage');
 });
 
+test('Farbseite zeigt die Formen kurz und die groessten Masse als eigenen Satz', async () => {
+  // Nur der Formentext wird echt gerendert, die uebrigen Snippets bleiben leer.
+  const datei = (file) => (file.endsWith('tp-mass-formen-text.liquid') ? stripDocs(readFileSync(file, 'utf8')) : '');
+  const farbseite = new Liquid({
+    relativeReference: false,
+    fs: {
+      resolve: (_dir, file) => path.join(root, 'snippets', file + '.liquid'),
+      exists: async () => true, existsSync: () => true,
+      readFile: async (file) => datei(file), readFileSync: datei,
+      contains: () => true,
+    },
+  });
+  const quelle = stripDocs(read('snippets/tp-farbseite-inhalt.liquid')).replace(/{% stylesheet %}[\s\S]*?{% endstylesheet %}/, '');
+  const html = await farbseite.parseAndRender(quelle, {
+    produkt: { title: 'Testteppich', url: '/products/t', metafields: { custom: {}, service: {
+      formen: val(['Rechteck', 'Rund', 'Oval:Anfrage', 'Organisch', 'Schablone', 'Skizze']),
+      max_breite_cm: val(400), max_laenge_cm: val(600),
+    } } },
+    variante: { id: 1, option1: 'Sand (070)' },
+    metaobjects: { tp_teppichfarbe: { values: [] } },
+    collections: {}, settings: {}, request: { origin: '' },
+  });
+  assert.match(html, /Form: Rechteck und Rund direkt, weitere Formen auf Anfrage\. Größte Maße: bis 400 × 600 cm\./);
+  assert.match(html, /<dt>Form<\/dt><dd>Rechteck und Rund direkt, weitere Formen auf Anfrage<\/dd>/);
+  assert.doesNotMatch(html, /Schablone|Skizze/);
+});
+
 // --- Planer, Guard, Zusatzfeed --------------------------------------------------
 
 test('Guard kennt jede Form auch als Anfrage; der Planer vergibt nur die bisherigen', () => {
