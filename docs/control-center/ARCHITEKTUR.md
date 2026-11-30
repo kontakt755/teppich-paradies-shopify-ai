@@ -3406,10 +3406,17 @@ Ansicht `#/ausschreibungen` (nur Inhaber; Server: `NUR_INHABER` `ausschreibungen
 (Suchlauf, `operations/scripts/ausschreibungen-pruefen.mjs`) und je Ordner den Kopfblock am Anfang der `CHECKLISTE.md`
 (`<!-- uebersicht` mit `schluessel: wert`-Zeilen: status, titel, auftraggeber, ort, leistung, portal, frist, nebenfrist,
 stand, naechster_schritt, treffer). Zusammenführen als reine Funktion in `lib/ausschreibungen.mjs`: Ordner haben
-Vorrang, Suchtreffer ohne Ordner (Zuordnung über `treffer:` = id oder Link) stehen als „ungeprüft“, abgelaufene
+Vorrang, Suchtreffer ohne Ordner (Zuordnung über `treffer:` = id, Link oder Portalkennung `CX…`, die als Teil im
+Link steht) stehen als „ungeprüft“, ohne Ortsangabe mit „Ort ungeprüft“ (nie ausgefiltert), abgelaufene
 Treffer fallen weg, Ordner ohne Kopfblock zeigen „Kopfblock fehlt“. Frist ≤ 7 Tage ist bernsteinfarben, überschrittene
 offene Fristen rot. Nur lesend; Daten bleiben lokal, nichts davon im Repository. Wer an einem Verfahren arbeitet,
 pflegt den Kopfblock mit (Format: `LIESMICH-UEBERSICHT.md` im lokalen Ausschreibungen-Ordner).
+
+Die To-dos auf „Heute“ (nur Inhaber) kommen aus derselben Liste, nicht mehr aus der Shop-Wache: je offenem
+Verfahren mit Frist oder Nebenfrist in höchstens 7 Tagen eine Zeile (rot heute, morgen oder bei überschrittener
+`frist`), ungeprüfte Treffer mit naher Frist gebündelt, die übrigen neuen in einer zweiten Zeile. Nebenfristen
+werden aus dem Freitext `nebenfrist:` gelesen (Datum als `TT.MM.`, `TT.MM.JJJJ` oder `JJJJ-MM-TT`, ein Abschnitt
+je Semikolon oder Komma vor einem großgeschriebenen Wort); abgelaufene Nebenfristen gelten als erledigt.
 
 ## 38. Onlineshop: Gewinn je Kauf und Preiskontrolle (28.11.2026, Issue #2407)
 

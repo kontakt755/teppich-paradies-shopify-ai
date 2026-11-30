@@ -179,7 +179,7 @@ function ausschreibungen(a, tag) {
     const link = sichereUrl(x.link);
     return `<li><span class="akq-ampel ${ampel}" aria-hidden="true"></span><div>
       <div><b>${esc(titelKurz(x.titel))}</b>${neu.has(x.id) ? ' <span class="badge status freigabe">neu</span>' : ''}</div>
-      <div class="small muted">${[x.auftraggeber, x.ort].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="small muted">${[x.auftraggeber, x.ort].filter(Boolean).map(esc).join(' · ')}${x.ort ? '' : ' <span class="badge status">Ort ungeprüft</span>'}</div>
       ${x.verfahren || x.wert || x.umfang ? `<div class="small">${[x.verfahren, x.wert ? `geschätzt ${Math.round(x.wert).toLocaleString('de-DE')} €` : '', x.umfang].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
       <div class="small">${esc(hinweis)}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">Bekanntmachung</a>` : ''}</div></div></li>`;
   }).join('')}</ul></section>`;

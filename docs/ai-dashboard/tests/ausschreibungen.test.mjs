@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
-import { parseKopfblock, parseFrist, fuehreZusammen, fristLage } from '../lib/ausschreibungen.mjs';
+import { parseKopfblock, parseFrist, fuehreZusammen, fristLage, nebenfristen, anstehendeFrist } from '../lib/ausschreibungen.mjs';
+import { leiteTodosAb } from '../lib/todos.mjs';
 
 // Ausgedachte Verfahren und Auftraggeber - echte Namen gehoeren nie ins Repository.
 const kopf = (zeilen) => `<!-- uebersicht\n${Object.entries(zeilen).map(([k, v]) => `${k}: ${v}`).join('\n')}\n-->\n# Checkliste\nText`;
@@ -55,6 +56,112 @@ test('Zusammenfuehren: Ordner vor Suche, Zuordnung ueber id oder Link, ungepruef
   assert.match(r.offen.find(e => e.ordner === 'kaputt-5').hinweis, /Status/);
   assert.deepEqual(r.ausfaelle, ['Portal X', 'Portal Y']);
   assert.equal(r.geprueftAm, '2026-11-26T09:00:00Z');
+});
+
+test('Zuordnung: Portalkennung in `treffer:` findet den Suchtreffer mit anderer id (keine Dublette)', () => {
+  const r = fuehreZusammen({
+    heute: '2026-11-26',
+    ordner: [{ name: 'haus-1', text: kopf({ status: 'beobachten', titel: 'Haus', treffer: 'CXP9AAAA1BC' }) }],
+    status: { treffer: [
+      treffer('ocds-1111', null, { link: 'https://vergabe.example/VMPSatellite/notice/CXP9AAAA1BC/documents' }),
+      // Aehnliche Kennung, reine Zahlen im Link: kein Verdecken auf Verdacht.
+      treffer('ocds-2222', null, { link: 'https://vergabe.example/VMPSatellite/notice/CXP9AAAA1BCD' }),
+      treffer('ocds-3333', null, { link: 'https://vergabe.example/tender/12345678' }),
+    ] },
+  });
+  assert.deepEqual(r.ungeprueft.map(e => e.id).sort(), ['ocds-2222', 'ocds-3333']);
+  const zahl = fuehreZusammen({
+    heute: '2026-11-26', ordner: [{ name: 'x', text: kopf({ status: 'bieten', treffer: '12345678' }) }],
+    status: { treffer: [treffer('ocds-3333', null, { link: 'https://vergabe.example/tender/12345678' })] },
+  });
+  assert.equal(zahl.ungeprueft.length, 1, 'nur Kennungen der Vergabemarktplaetze (CX…) zaehlen als Teil eines Links');
+});
+
+test('Ort: Suchtreffer ohne Ort traegt "Ort ungeprueft", bleibt aber sichtbar', () => {
+  const d = {
+    verfuegbar: true, heute: '2026-11-26', statusHinweis: '',
+    ...fuehreZusammen({ heute: '2026-11-26', status: { treffer: [treffer('mit', '2026-12-20'), treffer('ohne', '2026-12-21', { ort: '' })] } }),
+  };
+  assert.deepEqual(d.ungeprueft.map(e => [e.id, e.ortUngeprueft]), [['mit', false], ['ohne', true]]);
+  const html = ansicht(d);
+  assert.equal(html.split('Ort ungeprüft').length - 1, 1);
+  assert.ok(html.indexOf('Ort ungeprüft') > html.indexOf('Treffer ohne'));
+});
+
+test('Nebenfristen: Datum aus Freitext, mit und ohne Jahr, ueber den Jahreswechsel; Unsinn faellt weg', () => {
+  assert.deepEqual(nebenfristen('Bieterfragen bis 17.12., Preisabgabe bis Mi, 23.12. 10:00 einplanen', '2026-12-10'), [
+    { tag: '2026-12-17', uhr: '', text: 'Bieterfragen bis 17.12.' },
+    { tag: '2026-12-23', uhr: '10:00', text: 'Preisabgabe bis Mi, 23.12. 10:00 einplanen' },
+  ]);
+  assert.equal(nebenfristen('Bieterfragen bis 05.01.', '2026-12-29')[0].tag, '2027-01-05');
+  assert.equal(nebenfristen('Bieterfragen bis 28.12.', '2027-01-02')[0].tag, '2026-12-28', 'gerade vorbei, nicht erst in einem Jahr');
+  assert.equal(nebenfristen('Bindefrist 18.01.2027', '2026-11-26')[0].tag, '2027-01-18');
+  assert.equal(nebenfristen('Muster bis 2026-12-04 12:00', '2026-11-26')[0].uhr, '12:00');
+  assert.deepEqual(nebenfristen('2,5 mm Linoleum, 31.11. gibt es nicht, ab 14 Uhr', '2026-11-26'), []);
+  assert.deepEqual(nebenfristen('', '2026-11-26'), []);
+});
+
+test('Anstehende Frist: naechste aus Frist und Nebenfrist in 7 Tagen, sonst ueberschrittene; erledigt nie', () => {
+  const e = (felder) => fuehreZusammen({ heute: '2026-11-26', ordner: [{ name: 'x', text: kopf({ status: 'bieten', ...felder }) }] });
+  const f = (felder) => { const r = e(felder); return anstehendeFrist(r.offen[0] || r.erledigt[0], '2026-11-26'); };
+  assert.deepEqual([f({ frist: '2026-12-03 09:00' }).art, f({ frist: '2026-12-03 09:00' }).tage], ['frist', 7]);
+  assert.equal(f({ frist: '2026-12-04' }), null);
+  const neben = f({ frist: '2026-12-20', nebenfrist: 'Bieterfragen bis 28.11. 10:00' });
+  assert.deepEqual([neben.art, neben.tage, neben.text], ['nebenfrist', 2, 'Bieterfragen bis 28.11. 10:00']);
+  assert.equal(f({ frist: '2026-12-20', nebenfrist: 'Bieterfragen bis 20.11.' }), null, 'abgelaufene Nebenfrist ist erledigt');
+  assert.deepEqual([f({ frist: '2026-11-24' }).art, f({ frist: '2026-11-24' }).tage], ['frist', -2]);
+  // Zweistufig: Teilnahmefrist vorbei, Preisabgabe steht an - die anstehende zaehlt.
+  assert.equal(f({ frist: '2026-11-24', nebenfrist: 'Preisabgabe bis 30.11.' }).tage, 4);
+  assert.equal(f({ status: 'abgegeben', frist: '2026-11-27', nebenfrist: 'Bieterfragen bis 27.11.' }), null);
+});
+
+const todosAus = (daten) => leiteTodosAb({ ausschreibungen: daten }, { sicht: 'laden', jetzt: new Date('2026-11-26T09:00:00') }).filter(t => t.art === 'ausschreibungen');
+
+test('Heute: je offenes Verfahren mit naher Frist ein To-do; rot heute, morgen oder vorbei, sonst gelb', () => {
+  const daten = { verfuegbar: true, ...fuehreZusammen({
+    heute: '2026-11-26',
+    ordner: [
+      { name: 'morgen', text: kopf({ status: 'bieten', titel: 'Schule', frist: '2026-11-27 10:00', naechster_schritt: 'Preise eintragen' }) },
+      { name: 'fragen', text: kopf({ status: 'in-arbeit', titel: 'Amt', frist: '2026-12-20', nebenfrist: 'Bieterfragen bis 01.12. 10:00' }) },
+      { name: 'vorbei', text: kopf({ status: 'beobachten', titel: 'Halle', frist: '2026-11-20' }) },
+      { name: 'spaeter', text: kopf({ status: 'bieten', titel: 'Spaeter', frist: '2026-12-30' }) },
+      { name: 'fertig', text: kopf({ status: 'abgegeben', titel: 'Fertig', frist: '2026-11-27' }) },
+    ],
+  }) };
+  const todos = todosAus(daten);
+  assert.deepEqual(todos.map(t => [t.id, t.ton, t.titel]), [
+    ['ausschreibung:vorbei', 'crit', 'Ausschreibung: Frist vorbei – Halle'],
+    ['ausschreibung:morgen', 'crit', 'Ausschreibung: Frist morgen – Schule'],
+    ['ausschreibung:fragen', 'warn', 'Ausschreibung: Zwischenfrist in 5 Tagen – Amt'],
+  ]);
+  assert.equal(todos[1].kontext, 'Frist 27.11.2026, 10:00 Uhr · Wir bieten · Preise eintragen');
+  assert.equal(todos[2].kontext, 'Bieterfragen bis 01.12. 10:00 · In Arbeit');
+  assert.match(todos[0].kontext, /^Frist 20\.11\.2026 · Beobachten · .*Stand nachtragen/);
+  assert.ok(todos.every(t => t.knopf.href === '#/ausschreibungen' && t.bereich === 'laden'));
+});
+
+test('Heute: ungepruefte Treffer - nahe Frist gebuendelt, neue getrennt, nichts doppelt gezaehlt', () => {
+  const daten = { verfuegbar: true, ...fuehreZusammen({
+    heute: '2026-11-26',
+    ordner: [{ name: 'haus', text: kopf({ status: 'beobachten', titel: 'Haus', frist: '2027-01-10', treffer: 'CXP9AAAA1BC' }) }],
+    status: {
+      treffer: [
+        treffer('nah-alt', '2026-11-28', { ort: '' }), treffer('nah-neu', '2026-12-03'), treffer('weit-neu', '2026-12-30'),
+        treffer('weit-alt', '2026-12-31'), treffer('ohne-frist', null),
+        treffer('ocds-1', null, { link: 'https://vergabe.example/notice/CXP9AAAA1BC' }),
+      ],
+      neu: [{ id: 'nah-neu' }, { id: 'weit-neu' }, { id: 'ocds-1' }],
+    },
+  }) };
+  const [nah, neu, ...rest] = todosAus(daten);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([nah.id, nah.ton, nah.titel], ['ausschreibungen-frist', 'warn', 'Ausschreibungen: 2 ungeprüfte Treffer mit Frist in höchstens 7 Tagen']);
+  assert.equal(nah.kontext, 'Amt Beispiel · Frist 28.11.2026 · Ort ungeprüft · ansehen, ob wir anbieten');
+  assert.equal(nah.knopf.href, '#/ausschreibungen');
+  assert.deepEqual([neu.id, neu.titel], ['ausschreibungen', 'Ausschreibung Bodenbelag: 1 neu im Umkreis']);
+  assert.equal(neu.knopf.href, 'https://portal.example/weit-neu');
+  assert.deepEqual(todosAus(null), []);
+  assert.deepEqual(todosAus({ verfuegbar: false, fehler: true }), []);
 });
 
 test('Ohne status.json und ohne Ordner: leere Listen, kein Fehler; javascript-Link wird verworfen', () => {

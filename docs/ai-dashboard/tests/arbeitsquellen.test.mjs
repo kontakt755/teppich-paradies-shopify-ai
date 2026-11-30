@@ -14,7 +14,7 @@ function heute(feld, daten) {
   if (feld && feld !== 'aufgaben') kunden[feld] = daten;
   return vm.runInNewContext(listeCode + '\ntodoListe([])', {
     kunden, einkauf: { auftragsstatus: ok(), bestellungen: ok() }, heuteDaten: { aufgaben },
-    belege: { daten: ok() }, shopifyAbgleich: { daten: ok() }, darfAnsicht: () => true,
+    belege: { daten: ok() }, shopifyAbgleich: { daten: ok() }, darfAnsicht: () => true, ausschreibungenQuelle: ok,
     arbeitsquellenStand, esc, stoerungState: () => '', TODOS_SICHTBAR: 3,
   });
 }
