@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { katalogJsonl, katalogProdukte, katalogHash, pruefeUmfang, datei, metaZeilen, metaDatei, META_KOPF, vorbereiten, verifizierteEntnahmen, diagnoseZeilen, istRestvorlage } from '../scripts/feed-tnm-abruf.mjs';
+import { bearbeitungstage } from '../../scripts/teppich-nach-mass-feed.mjs';
 
 const seite = (nodes, endCursor = null) => ({ products: { pageInfo: { hasNextPage: Boolean(endCursor), endCursor }, nodes } });
 const produkt = (id = 1, variants = [{ id: 'gid://shopify/ProductVariant/11', price: '0.85', compareAtPrice: null, availableForSale: true }]) => ({
@@ -34,6 +35,14 @@ test('vorhandener Proxy blaettert durch den kompletten Katalog mit Meta-/Aktuali
   assert.equal(ps[0].updatedAt, '2026-10-23T10:00:00Z');
 });
 
+test('Tagesjob: Lieferzeit in Wochen steht als Bearbeitungszeit in der Google-Datei, nicht in Meta', async () => {
+  const p = { ...produkt(), lieferzeit: { value: 'ca. 4–6 Wochen (Fertigung beim Hersteller)' } };
+  const proxy = { execute: async (q) => { assert.match(q, /lieferzeit: metafield/); return seite([p]); } };
+  const r = await vorbereiten({ proxy, vorher, metaVorher, erzeugen: async (katalog) => erzeugt([{ ...angebot(), bearbeitung: bearbeitungstage(katalog[0].lieferzeit?.value) }]) });
+  assert.match(r.google.split('\n')[1], /\tin_stock\t18\t26$/);
+  assert.doesNotMatch(r.meta, /handling/);
+});
+
 test('unvollstaendige API-Seiten und wiederholte Cursor brechen ab', async () => {
   await assert.rejects(katalogJsonl({ execute: async () => ({}) }), /keine products/);
   const p = produkt(); p.variants.pageInfo.hasNextPage = true;
@@ -61,7 +70,7 @@ test('Meta bleibt zwoelfspaltiger Vollkatalog mit unveraenderten IDs, Bild, Zust
   assert.equal(m.color, 'Sand'); assert.match(m.description, /Beispielgroesse/);
   assert.match(m.link, /breite=80&laenge=150/);
   assert.equal(metaDatei(rows).split('\n')[0], META_KOPF.join('\t'));
-  assert.equal(datei([['id']]).split('\n')[0], 'id\ttitle\tprice\tsale_price\tlink\tunit_pricing_measure\tunit_pricing_base_measure\tfree_shipping_threshold\tavailability');
+  assert.equal(datei([['id']]).split('\n')[0], 'id\ttitle\tprice\tsale_price\tlink\tunit_pricing_measure\tunit_pricing_base_measure\tfree_shipping_threshold\tavailability\tmin_handling_time\tmax_handling_time');
 });
 
 test('Endpreis- und Meta-Datei kommen aus einem geprueften Snapshot; Aktionsende leert sale_price', async () => {

@@ -51,6 +51,14 @@ oder andere Produktart. Fehlende aktive TNM-Varianten, fehlende Bilder, Preis- o
 Vergleichspreisabweichungen und Aenderungen waehrend der Erzeugung brechen ab.
 Der alte schreibende m2-Pfad `feed:titel -- --tnm-aus` ist gesperrt.
 
+**Lieferzeit (seit 2026-11-30):** `tp-tnm-preise.txt` traegt `min_handling_time` und
+`max_handling_time`, wenn `service.lieferzeit` mit einer Wochenspanne beginnt
+(„ca. 4–6 Wochen …“): Wochen x 5 Werktage minus Laufzeit 2 bis 4 der
+Versandrichtlinien im Merchant Center. Sonst bleiben die Zellen leer und die
+Richtlinie gilt (Bearbeitung 3, Laufzeit 2 bis 4). Wird die Laufzeit dort geaendert,
+`LAUFZEIT` in `scripts/teppich-nach-mass-feed.mjs` mitziehen. Ein Datumszusatz wie
+„erst ab Januar“ ist im Feed nicht abbildbar.
+
 Lokal: `npm run -s feed:teppich-nach-mass [-- --theme <id>]` oder
 `--katalog <json>` fuer einen ausdruecklich ueber den bestehenden MCP gelesenen
 Vollkatalog. Format: `{"format":"tp-tnm-katalog-v1","complete":true,"capturedAt":"<ISO>","products":[...]}`.

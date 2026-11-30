@@ -107,7 +107,8 @@ export function argumente(argv) {
 export const PRODUKTE_QUERY = `query TnmProdukte($after: String, $q: String!) {
   products(first: 100, after: $after, query: $q) {
     pageInfo { hasNextPage endCursor }
-    nodes { id handle title productType status onlineStoreUrl updatedAt vendor description featuredMedia { preview { image { url } } } }
+    nodes { id handle title productType status onlineStoreUrl updatedAt vendor description featuredMedia { preview { image { url } } }
+      lieferzeit: metafield(namespace: "service", key: "lieferzeit") { value } }
   }
 }`;
 
@@ -348,6 +349,7 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
       description: `${String(produkt.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 4850) || produkt.title} Beispielgroesse ${a.w} x ${a.l} cm; Preis fuer den vollstaendig eingefassten Teppich.`,
       imageLink: bild,
       brand: produkt.vendor || 'Teppich Paradies',
+      bearbeitung: bearbeitungstage(produkt.lieferzeit?.value),
     });
   }
   return { zeilen, fehler };
@@ -357,6 +359,31 @@ export const GOOGLE_SPALTEN = ['id', 'title', 'price', 'sale_price', 'link', 'un
 export const META_SPALTEN = ['id', 'item_group_id', 'title', 'description', 'availability', 'condition', 'price', 'sale_price', 'link', 'image_link', 'brand', 'color'];
 
 export const googleZeile = (z) => [z.googleId, z.title, z.price, z.salePrice, z.link, z.flaeche, '1 sqm', GRATIS_AB, z.availability];
+/* ─── Lieferzeit fuer Google (nur Teppich nach Mass) ─────────────────── */
+
+// Laufzeit der Versandrichtlinien im Merchant Center in Werktagen (gelesen
+// 30.11.2026: Bearbeitung 3, Laufzeit 2 bis 4). Wird sie dort geaendert, hier
+// mitziehen.
+export const LAUFZEIT = { min: 2, max: 4 };
+
+/**
+ * "ca. 4–6 Wochen ..." aus service.lieferzeit -> Bearbeitungszeit in Werktagen, so
+ * dass Bearbeitung plus Laufzeit die Wochenangabe des Shops ergibt. Der Wert am
+ * Angebot ersetzt bei Google die Bearbeitungszeit der Versandrichtlinie nur fuer
+ * dieses Angebot (support.google.com/merchants/answer/14949917, 30.11.2026).
+ * Alles andere (Werktage, Tage, leer) ergibt null: leere Zelle, Richtlinie gilt.
+ */
+export function bearbeitungstage(text) {
+  const m = /^ca\.\s*(\d{1,2})\s*[–-]\s*(\d{1,2})\s*Wochen\b/.exec(String(text ?? '').trim());
+  if (!m) return null;
+  const [von, bis] = [Number(m[1]), Number(m[2])];
+  const tage = { min: von * 5 - LAUFZEIT.min, max: bis * 5 - LAUFZEIT.max };
+  return von >= 1 && bis <= 12 && tage.max >= tage.min ? tage : null;
+}
+
+export const TNM_SPALTEN = [...GOOGLE_SPALTEN, 'min_handling_time', 'max_handling_time'];
+export const tnmZeile = (z) => [...googleZeile(z), z.bearbeitung?.min ?? '', z.bearbeitung?.max ?? ''];
+
 export const metaZeile = (z) => [z.metaId, z.itemGroupId, z.title, z.description, z.availability === 'in_stock' ? 'in stock' : 'out of stock', 'new', z.price, z.salePrice, z.link, z.imageLink, z.brand, z.farbe ?? ''];
 
 /** CSV nach RFC 4180: Felder mit Komma, Anfuehrungszeichen oder Umbruch in Anfuehrungszeichen. */
@@ -455,9 +482,9 @@ async function main(argv) {
   if (pruefung.ausgelassen.length || zeilen.length !== pruefung.varianten) {
     throw new Error(`${pruefung.ausgelassen.length} Fehler: keine Feeddatei ersetzt (Gruende in pruefung.json).`);
   }
-  const g = zeilen.map(googleZeile);
-  fs.writeFileSync(path.join(o.aus, 'google-teppich-nach-mass.csv'), csv(GOOGLE_SPALTEN, g));
-  fs.writeFileSync(path.join(o.aus, 'google-teppich-nach-mass.txt'), tsv(GOOGLE_SPALTEN, g));
+  const g = zeilen.map(tnmZeile);
+  fs.writeFileSync(path.join(o.aus, 'google-teppich-nach-mass.csv'), csv(TNM_SPALTEN, g));
+  fs.writeFileSync(path.join(o.aus, 'google-teppich-nach-mass.txt'), tsv(TNM_SPALTEN, g));
   fs.writeFileSync(path.join(o.aus, 'meta-teppich-nach-mass.csv'), csv(META_SPALTEN, zeilen.map(metaZeile)));
 
   console.log(`${zeilen.length} Zeilen nach ${o.aus} (google-teppich-nach-mass.csv/.txt, meta-teppich-nach-mass.csv)`);
