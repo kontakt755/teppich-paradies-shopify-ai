@@ -14,13 +14,20 @@
  * Fehler) und ein rotes To-do im Control Center (Heute). Der Systemzustand des Dashboards zeigt
  * dieselbe Datei nur als Kachel - ohne To-do und ohne Mitteilung; das Nachziehen des
  * Dienst-Checkouts (#1715) prueft sie nicht.
+ *
+ * Seit 30.11. (w-415) auch der Rest jener Aufgabe (lib/datenstand-nacharbeit.mjs): Produktunterschied
+ * des Lexikons melden (entfernte Produkte als Mitteilung, Verlauf in produkte-aenderungen.json) und
+ * bestelluebersicht.html neu bauen. Als Dienst aufgerufen startet danach die faellige
+ * Musterkunden-Liste (montags ab 8 Uhr, scripts/musterkunden-liste.mjs).
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privatDir, schreibStatus, pruefeGesundheit } from '../lib/routinen.mjs';
+import { nacharbeit } from '../lib/datenstand-nacharbeit.mjs';
 import { mitteilung } from './claude-lauf.mjs';
+import { main as musterkundenListe } from './musterkunden-liste.mjs';
 
 export const TITEL = 'Datenstand des Sync-Dienstes';
 
@@ -35,15 +42,24 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   let aktualisierung = null;
   try { aktualisierung = JSON.parse(fs.readFileSync(path.join(privat, 'aktualisierung.json'), 'utf8')); } catch { aktualisierung = null; }
   const g = pruefeGesundheit(aktualisierung, jetzt);
-  aus(`${jetzt.toISOString()} Datenstand: ${g.ok ? 'ok' : `FEHLER (${g.art})`} – ${g.meldung}`);
-  if (!argv.includes('--trocken')) {
-    const { mitteilen } = schreibStatus(privat, 'daten-gesundheit', { ok: g.ok, art: g.art, meldung: g.meldung }, jetzt);
-    if (mitteilen) melde(TITEL, g.meldung);
+  const trocken = argv.includes('--trocken');
+  const n = nacharbeit(privat, { trocken, jetzt });
+  // Ein roter Sync-Teil geht vor; sonst zaehlt ein Fehler der Nacharbeit.
+  const stand = g.ok && n.fehler ? { ok: false, art: 'nacharbeit', meldung: n.fehler } : g;
+  aus(`${jetzt.toISOString()} Datenstand: ${stand.ok ? 'ok' : `FEHLER (${stand.art})`} – ${stand.meldung}`);
+  for (const zeile of n.zeilen) aus(`${jetzt.toISOString()} ${zeile}`);
+  if (!trocken) {
+    const { mitteilen } = schreibStatus(privat, 'daten-gesundheit', { ok: stand.ok, art: stand.art, meldung: stand.meldung }, jetzt);
+    if (mitteilen) melde(TITEL, stand.meldung);
+    if (n.mitteilung) melde(TITEL, n.mitteilung);
   }
-  return g.ok ? 0 : 1;
+  return stand.ok ? 0 : 1;
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.umask(0o077);
-  process.exitCode = main();
+  const argv = process.argv.slice(2);
+  process.exitCode = main(argv);
+  // Nur im echten Dienstlauf: ein --trocken des Datenstands fragt Shopify nicht ab.
+  if (!argv.length) musterkundenListe(['--faellig']).then(code => { if (code) process.exitCode = code; });
 }
