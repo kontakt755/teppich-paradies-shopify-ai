@@ -306,12 +306,13 @@ unverändert (deutsche Fassung, als PNG, weil Outlook kein WebP zeigt), dazu der
 Link auf europa.eu/youreurope/garantien, wie es die Leitlinien der Kommission
 verlangen. Theme-Seite: PR #2275 (`tp-gewaehrleistung`).
 
-Unabhängig von der am 30.11.2026 gestoppten Mustergebühr. Einsetzen **nur nach
-ausdrücklichem Ja** (Kundentext mit Rechtsbezug): zuerst
-`eu-gewaehrleistung-de.png` aus diesem Ordner unter Inhalte → Dateien mit genau
-diesem Namen hochladen und prüfen, dass
-`https://www.teppich-paradies.net/cdn/shop/files/eu-gewaehrleistung-de.png`
-lädt; dann den Block wie oben ersetzen, Prüfsumme abgleichen, Vorschau und
-Testmail ansehen. Rückbau: Text zwischen den Markierungen samt der beiden
-Markierungszeilen löschen.
+**Im Admin eingesetzt am 2026-11-30** (Ja des Benutzers im Chat, PR #2438),
+unabhängig von der verworfenen Mustergebühr. Die Grafik liegt als
+`eu-gewaehrleistung-de.png` unter Inhalte → Dateien (pixelgleich mit der Datei
+hier). Der Admin-Block stimmte vorher zeichengenau mit der vorigen
+Repo-Fassung überein und steht nach Speichern und Neuladen zeichengenau auf
+diesem Stand; Vorschau geprüft, Test-E-Mail gesendet. Weil der Block vor
+Shopifys Standardteil steht, erscheint die Mitteilung **über** dem Knopf
+„Bestellung ansehen“ und der Bestellübersicht, nicht ganz unten in der Mail.
+Rückbau: Text zwischen den Markierungen samt der beiden Markierungszeilen löschen.
 
