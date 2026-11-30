@@ -51,6 +51,16 @@
   Passt keine Variante, gibt das Snippet nichts aus und die Karte bleibt wie
   bisher.
 
+  Herstellerfarbwelt (w-445, 2026-11-30): Bei Vendor "Vorwerk" wurden die
+  Farbwoerter am Bild gemessen ("Grau Dunkel (4H83)"), der Hersteller fuehrt
+  die Farbe aber als gruen. Die erste Stelle von custom.farbcode nennt seine
+  Farbwelt: 1 rot, 2 gelb, 3 blau, 4 gruen, 5 grau, 6 weiss, 7 braun, 8 beige,
+  9 schwarz (Herstellerkatalog 2026-10-10, ohne Ausnahme). Greift eine der
+  Gruppen oben (beides neutrale Farben: grau, beige-filter), zaehlt eine
+  Variante der Welten rot, gelb, blau oder gruen nicht - ausser Suchwort bzw.
+  Filter nennen diese Farbe mit ("blaugrau"). Ohne Farbnummer und bei anderen
+  Marken zaehlt nur der Name.
+
   Bei Standardteppichen (Typ Teppich/Wohnteppich) mit genau den zwei Optionen
   Farbe und Groesse kann
   ein einzelnes exaktes rechteckiges Suchmass (160x230, 160 × 230 cm) danach
@@ -120,6 +130,7 @@
   # Farbfilterwerte; dort zaehlt dazu jeder Name selbst am Wortanfang ("#blau")
   # oder Wortende ("blau#") des Farbnamens.
   assign tp_sf_woerter = ''
+  assign tp_sf_neutral = false
   if tp_sf_index >= 0
     capture tp_sf_daten
       render 'tp-suchfarbe-gruppen'
@@ -168,6 +179,7 @@
         endfor
         if tp_sf_gilt
           assign tp_sf_woerter = tp_sf_woerter | append: tp_sf_muster
+          assign tp_sf_neutral = true
         endif
       endfor
       if tp_sf_runde == 2
@@ -186,6 +198,7 @@
       assign tp_sf_teppich = true
     endif
     assign tp_sf_gruppe = tp_sf_woerter | remove_first: ',' | split: ','
+    assign tp_sf_bunt = ',rot,gelb,blau,grün' | split: ','
     assign tp_sf_auswahl = product.selected_variant
     assign tp_sf_auswahl_gesehen = false
     # Positionen in product.variants, -1 = noch keine.
@@ -231,6 +244,17 @@
       unless tp_sf_in_gruppe
         continue
       endunless
+
+      # Herstellerfarbwelt (siehe oben): Stelle in der Liste = erste Ziffer.
+      if tp_sf_neutral and product.vendor == 'Vorwerk'
+        assign tp_sf_ziffer = tp_sf_v.metafields.custom.farbcode.value | slice: 0, 1 | plus: 0
+        assign tp_sf_welt = tp_sf_bunt[tp_sf_ziffer]
+        if tp_sf_welt != blank
+          unless tp_sf_begriff_n contains tp_sf_welt
+            continue
+          endunless
+        endif
+      endif
 
       if tp_sf_ist_auswahl
         assign tp_sf_shopify = tp_sf_pos
