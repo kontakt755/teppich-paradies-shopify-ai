@@ -11,6 +11,34 @@
   uebrigen weiter lazy. Das Telefon behaelt den Slider.
 {%- endcomment -%}
 
+{%- comment -%}
+  Handy-Ladezeit (w-484): Chrome laedt auf langsamen Netzen auch lazy-Bilder
+  weit ausserhalb des Bildschirms (Karten im Slider, Produktlisten darunter).
+  Sie teilten sich die Leitung mit dem LCP-Bild (erste Karte). Bis zum load
+  oder zur ersten Bedienung blendet CSS sie aus (tp-start-abschnitte.css,
+  nur Telefon) - ein nicht dargestelltes lazy-Bild wird nicht angefragt.
+  Ohne JavaScript fehlt die Klasse, alle Bilder laden wie bisher.
+{%- endcomment -%}
+{%- unless request.design_mode -%}
+  <script>
+    (function () {
+      if (document.readyState === 'complete') return;
+      var html = document.documentElement;
+      var zeichen = ['scroll', 'touchstart', 'pointerdown', 'wheel', 'keydown', 'focusin'];
+      function zeigen() {
+        html.classList.remove('tp-bilder-spaeter');
+        zeichen.forEach(function (z) { removeEventListener(z, zeigen); });
+        removeEventListener('load', zeigen);
+      }
+      html.classList.add('tp-bilder-spaeter');
+      // Ohne capture: Bildlaufwerke einzelner Elemente (Produktkarten) loesen beim Start nicht aus.
+      zeichen.forEach(function (z) { addEventListener(z, zeigen, { passive: true }); });
+      addEventListener('load', zeigen);
+      setTimeout(zeigen, 10000);
+    })();
+  </script>
+{%- endunless -%}
+
 <section class="tp-s-sec tp-s-sec--tight tp-kat{% if section.settings.gross_vorne %} tp-kat--gross{% endif %}" id="tp-kategorien" aria-labelledby="tp-kat-h2">
   <div class="tp-s-wrap">
     <div class="tp-s-sec-head">
