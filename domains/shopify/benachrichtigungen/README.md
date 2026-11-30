@@ -249,8 +249,11 @@ Produkttyp). Inhalte, Druck und Zuordnung: `../ratgeber-pdf/README.md`.
   Gutschein-Kasten (`TP-MUSTERGEBUEHR`, vom 19.11. bis zum Rückbau in beiden
   Blöcken) ist hier entfernt, der Gutschein ist deaktiviert. Das Shop-Metafeld
   `custom.muster_gutscheincode` liest keine Vorlage dieses Ordners mehr.
-  Im Admin (Bestellbestätigung, Versandbestätigung) steht die Fassung mit Kasten,
-  bis beide Blöcke dort ersetzt und per Prüfsumme belegt sind.
+  **Im Admin ersetzt am 30.11.2026** (Ja des Benutzers im Chat): Bestell- und
+  Versandbestätigung stimmten vorher per SHA-256 mit `main` (599c3239) überein,
+  nach dem Speichern und Neuladen mit der Fassung ohne Kasten; der übrige
+  Vorlagentext ist unverändert. Rückweg: die Blöcke aus 599c3239 wieder einsetzen
+  (dann nur sinnvoll mit neu aktiviertem Gutschein).
 - **Metafelder in Benachrichtigungsvorlagen** (belegt am 19.11.2026 in der
   Admin-Vorschau): `shop.metafields.custom.<key>` liefert direkt den Wert,
   `.value` ist dort leer – deshalb `feld.value | default: feld`. In der
