@@ -297,8 +297,8 @@ mit Beratung Ja prüfen.
 
 ## EU-Gewährleistungsmitteilung in der Bestellbestätigung (w-405)
 
-Freigabe Inhaber 26.11.2026 (Wortlaut und Platz). Am Ende von
-`bestellbestaetigung-block.liquid` steht zwischen
+Freigabe Inhaber 26.11.2026 (Wortlaut). In
+`bestellbestaetigung-gewaehrleistung.liquid` steht zwischen
 `TP-GEWAEHRLEISTUNG START/ENDE` die harmonisierte Mitteilung zur gesetzlichen
 Gewährleistung (Anhang I DVO (EU) 2025/1960, Pflicht seit 27.09.2026) – in jeder
 Bestellbestätigung (Ware, Muster, Abholung). Die Grafik der Kommission ist
@@ -306,13 +306,13 @@ unverändert (deutsche Fassung, als PNG, weil Outlook kein WebP zeigt), dazu der
 Link auf europa.eu/youreurope/garantien, wie es die Leitlinien der Kommission
 verlangen. Theme-Seite: PR #2275 (`tp-gewaehrleistung`).
 
-**Im Admin eingesetzt am 2026-11-30** (Ja des Benutzers im Chat, PR #2438),
-unabhängig von der verworfenen Mustergebühr. Die Grafik liegt als
-`eu-gewaehrleistung-de.png` unter Inhalte → Dateien (pixelgleich mit der Datei
-hier). Der Admin-Block stimmte vorher zeichengenau mit der vorigen
-Repo-Fassung überein und steht nach Speichern und Neuladen zeichengenau auf
-diesem Stand; Vorschau geprüft, Test-E-Mail gesendet. Weil der Block vor
-Shopifys Standardteil steht, erscheint die Mitteilung **über** dem Knopf
-„Bestellung ansehen“ und der Bestellübersicht, nicht ganz unten in der Mail.
-Rückbau: Text zwischen den Markierungen samt der beiden Markierungszeilen löschen.
+**Platz (Ja des Benutzers im Chat, 30.11.2026): ganz am Ende der Mail**, in der
+Vorlage direkt vor `<img src="{{ 'notifications/spacer.png' | shopify_asset_url }}" …>`,
+also nach Bestellübersicht und Fußzeile. Nicht in den Einleitungsblock setzen:
+dort schob die große Grafik den Knopf „Bestellung ansehen“ und die Artikelliste
+nach unten (so kurz am 30.11., PR #2438).
+
+Die Grafik liegt als `eu-gewaehrleistung-de.png` unter Inhalte → Dateien
+(pixelgleich mit der Datei hier). Rückbau: Text zwischen den Markierungen samt
+der beiden Markierungszeilen löschen.
 

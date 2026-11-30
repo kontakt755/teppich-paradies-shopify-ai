@@ -62,8 +62,6 @@ test('Versandbestaetigung: Tracking-Button, Spedition bei Meterware, Inhalt', as
 });
 
 // ---- #25 Bestellbestaetigung: Abholung, keine Sendungsverfolgung, Herstellermuster, Lieferzeit
-// EU-Gewaehrleistungsmitteilung (w-405) nennt "Hersteller" selbst - Herstellermuster-Pruefungen nur davor
-const ohneGw = (h) => h.split("Ihre gesetzlichen Gewährleistungsrechte")[0];
 const mitLz = (l, lz) => ({ ...l, product: { metafields: { service: { lieferzeit: lz } } } });
 
 test('#25 Ware: keine Sendungsverfolgung versprechen, nur "wir melden uns"', async () => {
@@ -99,7 +97,7 @@ test('#25 Herstellermuster (M-VW-, M-JAB-): direkt vom Hersteller, getrennte Ums
   assert.match(jab, /einige direkt vom Hersteller und in getrennten Umschlägen/);
   const eigen = await eng.parseAndRender(bestell, { ...base, attributes: {}, line_items: [line('Muster Testvelours', 'M-TEST_036')] });
   assert.match(eigen, /in den nächsten Werktagen per Post/);
-  assert.doesNotMatch(ohneGw(eigen), /Hersteller/);
+  assert.doesNotMatch(eigen, /Hersteller/);
 });
 
 test('#25 Lieferzeit je Warenposition aus service.lieferzeit, nur wenn gepflegt', async () => {
@@ -288,8 +286,7 @@ test('Mustergebuehr: ohne Metafeld kein leerer Code, Eingabe escaped, kein "kost
   const text = await eng.parseAndRender(bestell, { ...base, attributes: {}, shipping_price: 499, line_items: [musterzeile], shop: { metafields: { custom: { muster_gutscheincode: '<b>X1</b>' } } } });
   assert.match(text, /&lt;b&gt;X1&lt;\/b&gt;<\/strong>/);
   for (const [name, quelle] of [['Bestellmail', bestell], ['Versandmail', versand]]) {
-    // die amtliche EU-Mitteilung (w-405) nennt "kostenlose Nachbesserung"
-    assert.doesNotMatch(quelle.replace(/TP-GEWAEHRLEISTUNG START[\s\S]*TP-GEWAEHRLEISTUNG ENDE/, '').replace(/\{%-? comment[\s\S]*?endcomment -?%\}/g, ''), /kostenlos|gratis/i, name);
+    assert.doesNotMatch(quelle.replace(/\{%-? comment[\s\S]*?endcomment -?%\}/g, ''), /kostenlos|gratis/i, name);
     // Der echte Code gehoert ins Shop-Metafeld, nie ins oeffentliche Repository
     assert.doesNotMatch(quelle, /Gutscheincode:\s*<strong[^>]*>(?!\{\{)/, name);
   }
@@ -349,20 +346,18 @@ test('Formzuschlag: Bestellbestaetigung zaehlt 1, Versandbestaetigung nennt Tepp
   assert.doesNotMatch(html, /4900/);
 });
 
-test('w-405 EU-Gewaehrleistungsmitteilung am Ende jeder Bestellbestaetigung (Ware, Muster, Abholung)', async () => {
-  const faelle = [
-    { attributes: {}, line_items: [line('Testvelours Teppichboden', 'TEST_400')] },
-    { attributes: {}, line_items: [line('Muster Testvelours', 'M-TEST_400', { _Muster_ID: 'x' })] },
-    { attributes: { Beratung: 'Ja', Telefon: '0176 1' }, delivery_method: 'pick-up', line_items: [line('AKO Prima', 'TEST_80')] },
-  ];
-  for (const f of faelle) {
-    const html = await eng.parseAndRender(bestell, { ...base, ...f });
-    assert.match(html, /Ihre gesetzlichen Gewährleistungsrechte/);
-    assert.match(html, /src="https:\/\/www\.teppich-paradies\.net\/cdn\/shop\/files\/eu-gewaehrleistung-de\.png"/);
-    assert.match(html, /alt="Gesetzliche Gewährleistung: Mindestens zwei Jahre/);
-    assert.match(html, /href="https:\/\/europa\.eu\/youreurope\/garantien"/);
-    // eigener Abschnitt ganz am Ende des Blocks
-    assert.ok(html.lastIndexOf('Gewährleistungsrechte') > html.lastIndexOf('Fragen zu Ihrer Bestellung') , 'Hinweis steht am Ende');
-  }
+test('w-405 EU-Gewaehrleistungsmitteilung: eigener Baustein fuer das Ende der Mail, nicht im Einleitungsblock', async () => {
+  assert.doesNotMatch(bestell, /Gew(ä|ae)hrleistung/i, 'im Einleitungsblock stuende sie ueber Bestellknopf und Artikelliste');
+  const gw = readFileSync(join(B, 'bestellbestaetigung-gewaehrleistung.liquid'), 'utf8');
+  // haengt an keiner Bestelleigenschaft: gilt fuer Ware, Muster und Abholung gleich
+  assert.doesNotMatch(gw.replace(/\{%-? comment[\s\S]*?endcomment -?%\}/g, ''), /\{[%{]/);
+  const html = await eng.parseAndRender(gw, {});
+  assert.match(html, /^<table class="row">/, 'eigene Zeile im Raster der Shopify-Vorlage');
+  assert.match(html, /<table class="container">/);
+  assert.match(html, /Ihre gesetzlichen Gewährleistungsrechte/);
+  assert.match(html, /src="https:\/\/www\.teppich-paradies\.net\/cdn\/shop\/files\/eu-gewaehrleistung-de\.png"/);
+  assert.match(html, /alt="Gesetzliche Gewährleistung: Mindestens zwei Jahre/);
+  assert.match(html, /href="https:\/\/europa\.eu\/youreurope\/garantien"/);
+  assert.equal(html.match(/<table/g).length, html.match(/<\/table>/g).length);
   assert.ok(existsSync(join(B, 'eu-gewaehrleistung-de.png')), 'Grafik der Kommission liegt fuer den Upload bereit');
 });
