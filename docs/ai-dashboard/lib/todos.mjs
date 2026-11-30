@@ -920,6 +920,37 @@ function ausAuslauf(quellen, jetzt) {
   return todos;
 }
 
+/** So lange gilt ein Befund der Produktdaten-Pruefung als neu; danach ist er bekannter Stand. */
+export const PRODUKTPRUEFUNG_NEU_TAGE = 7;
+/** Reihenfolge = Wichtigkeit: der erste Befund bekommt den Knopf ins Lexikon. */
+const PRODUKTPRUEFUNG_REGELN = [
+  ['preis', 'ohne Preis'], ['bild', 'ohne Bild'], ['rollenbreite', 'ohne Rollenbreite'],
+  ['einkauf', 'ohne Lieferant oder Artikelnummer'], ['sku-doppelt', 'doppelte SKU'], ['breite', 'Breite widersprüchlich'],
+];
+
+/**
+ * Produktdaten-Pruefung (stuendlich, quellen.shopwache.produktpruefung): nur Neues, als EIN To-do.
+ * `seit` schreibt operations/lib/produktdaten-pruefung.mjs fort - bekannte Faelle melden sich so nicht stuendlich neu.
+ */
+function ausProduktpruefung(quellen, jetzt) {
+  const rang = b => PRODUKTPRUEFUNG_REGELN.findIndex(([r]) => r === b.regel);
+  const neu = (quellen.shopwache?.produktpruefung?.befunde || [])
+    .filter(b => rang(b) >= 0 && (tageSeit(b.seit, jetzt) ?? PRODUKTPRUEFUNG_NEU_TAGE) < PRODUKTPRUEFUNG_NEU_TAGE)
+    .sort((a, b) => rang(a) - rang(b));
+  if (!neu.length) return [];
+  const zahlen = PRODUKTPRUEFUNG_REGELN.map(([r, wort]) => [neu.filter(b => b.regel === r).length, wort])
+    .filter(([n]) => n).map(([n, wort]) => `${n} ${wort}`);
+  const namen = [...new Set(neu.map(b => b.titel || b.handle))];
+  return [{
+    id: 'produktpruefung', art: 'produktpruefung', bereich: 'website', ton: neu.some(b => b.regel === 'preis') ? 'crit' : 'warn',
+    alterTage: Math.max(...neu.map(b => tageSeit(b.seit, jetzt))),
+    titel: `Produktdaten: ${neu.length} ${neu.length === 1 ? 'neuer Punkt' : 'neue Punkte'} zu prüfen`,
+    // Semikolon zwischen den Namen: Produkttitel enthalten selbst Kommas ("…, 10 kg").
+    kontext: [zahlen.join(', '), [namen.slice(0, 3).join('; '), namen.length > 3 ? `+${namen.length - 3} weitere` : null].filter(Boolean).join('; ')].join(' · '),
+    knopf: { text: 'Im Lexikon', href: `#/lexikon?${new URLSearchParams({ handle: neu[0].handle })}` },
+  }];
+}
+
 /**
  * Neuheiten aus der Auslauf-Pruefung: Artikel unserer Linien, die der Lieferant seit dem
  * letzten Lauf neu fuehrt und die nicht im Shop stehen. Anlegen nach Skill produktimport.
@@ -1116,6 +1147,7 @@ function alleTodos(quellen, opt) {
     ...ausFreigaben(quellen, k.jetzt),
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
+    ...ausProduktpruefung(quellen, k.jetzt),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
     ...ausAusschreibungen(quellen, k.jetzt),

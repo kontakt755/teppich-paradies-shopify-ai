@@ -188,6 +188,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
+  'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',
   'betrieb-nachziehen.json': 'Stand des Nachziehens - entsteht neu',
   'sicherungsstand.json': 'Beleg der Sicherung selbst',

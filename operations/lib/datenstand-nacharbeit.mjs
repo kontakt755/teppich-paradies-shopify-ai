@@ -1,11 +1,13 @@
 /**
  * Was von der App-Aufgabe "shop-zahlen-export" uebrig war (w-415), ohne KI: Produktunterschied des
- * Lexikons zum vorigen Lauf melden und die Bestelluebersicht (HTML) aus orders.json neu bauen.
+ * Lexikons zum vorigen Lauf melden, die Bestelluebersicht (HTML) aus orders.json neu bauen und die
+ * Produktdaten des Lexikons pruefen.
  * Die Daten selbst holt der Sync-Dienst; hier wird nur gelesen. Alles bleibt im Privatordner.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { aufbereiten, renderHtml } from './bestelluebersicht.mjs';
+import { pruefeProdukte, fortschreiben } from './produktdaten-pruefung.mjs';
 import { ladeExport } from '../scripts/bestelluebersicht.mjs';
 
 const MAX_VERLAUF = 200;
@@ -87,8 +89,25 @@ function bestelluebersicht(privat, { trocken }) {
   return 'Bestelluebersicht neu gebaut.';
 }
 
+/** Produktdatenpruefung (lib/produktdaten-pruefung.mjs) - Stand unter produktpruefung/status.json. */
+function produktPruefung(privat, { trocken, jetzt }) {
+  const modell = lies(path.join(privat, 'lexikon', 'produkte.json'));
+  if (!modell) return null;
+  const ziel = path.join(privat, 'produktpruefung', 'status.json');
+  const vorher = lies(ziel);
+  const r = pruefeProdukte(modell);
+  // Ein leerer Export wuerde den Stand leeren - danach waere alles wieder "neu".
+  if (!r.produkte) throw new Error('Export ohne aktive Ware, letzter Stand bleibt stehen');
+  const befunde = fortschreiben(r.befunde, vorher?.befunde, jetzt);
+  const neu = befunde.filter(b => b.seit === jetzt.toISOString()).length;
+  if (!trocken) schreib(ziel, `${JSON.stringify({ geprueftAm: jetzt.toISOString(), produkte: r.produkte, varianten: r.varianten, befunde }, null, 2)}\n`);
+  return neu ? `Produktpruefung: ${befunde.length} offen, ${neu} neu.` : null;
+}
+
 /**
- * Beide Schritte laufen unabhaengig; ein Fehler steht in `fehler`, die alte Datei bleibt stehen.
+ * Die Schritte laufen unabhaengig; ein Fehler steht in `fehler`, die alte Datei bleibt stehen.
+ * Ausnahme Produktpruefung: sie sagt nichts ueber den Datenstand und macht ihn nie rot - ihr Fehler
+ * steht nur als Zeile im Protokoll.
  * @returns {{zeilen:string[], mitteilung:string|null, fehler:string|null}}
  */
 export function nacharbeit(privat, { trocken = false, jetzt = new Date() } = {}) {
@@ -98,5 +117,7 @@ export function nacharbeit(privat, { trocken = false, jetzt = new Date() } = {})
   catch (e) { fehler.push(`Produktvergleich: ${e.message}`); }
   try { const r = bestelluebersicht(privat, { trocken }); if (r) zeilen.push(r); }
   catch (e) { fehler.push(`Bestelluebersicht: ${e.message}`); }
+  try { const r = produktPruefung(privat, { trocken, jetzt }); if (r) zeilen.push(r); }
+  catch (e) { zeilen.push(`Produktpruefung: FEHLER – ${e.message}`); }
   return { zeilen, mitteilung, fehler: fehler.length ? fehler.join(' · ') : null };
 }
