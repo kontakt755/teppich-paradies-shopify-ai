@@ -56,7 +56,7 @@ test('Angebots-Kollektionen tragen noindex,follow, echte Aktionsware nicht', () 
     'angebote-leisten-zubehoer', 'angebote-linoleum', 'angebote-teppichboden', 'angebote-vinylboden',
   ]);
   assert.ok(!handles.includes('stark-reduziert'));
-  assert.match(src, /tp_noindex_handles contains collection\.handle -%\}\s*<meta\s+name="robots"\s+content="noindex,follow"/);
+  assert.match(src, /tp_noindex_handles contains collection\.handle or current_tags != blank -%\}\s*<meta\s+name="robots"\s+content="noindex,follow"/);
 });
 
 test('Produkt-Brotkrumen ueberspringen Angebots-Kollektionen in allen Zweigen', () => {
