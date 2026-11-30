@@ -84,6 +84,18 @@ test('Seite: Produkte vor Ueberblick und Erklaerung, doppelter Ablauf aus', () =
   assert.equal(v.sections.tp_teppiche_schritte.disabled, true);
 });
 
+test('Alle Gruppen: auch am Desktop vier Karten mit Knopf, in beiden Vorlagen', () => {
+  for (const datei of ['templates/collection.teppiche.json', 'templates/collection.teppiche-reihen.json']) {
+    const v = vorlage(datei);
+    const gruppen = v.order.map((k) => v.sections[k]).filter((s) => s.type === 'tp-zubehoer-produkte' && !s.disabled);
+    assert.equal(gruppen.length, 7, datei);
+    for (const g of gruppen) {
+      assert.equal(g.settings.auch_desktop, true, `${datei}: ${g.settings.teppich_gruppe}`);
+      assert.equal(g.settings.layout_type, 'grid', 'die CSS-Regel greift nur im Raster');
+    }
+  }
+});
+
 test('Sonderposten: auch am Desktop vier Karten mit eigenem Knopftext', () => {
   const s = vorlage('templates/collection.teppiche.json').sections.tp_gruppe_sonderposten.settings;
   assert.equal(s.auch_desktop, true);

@@ -260,7 +260,7 @@ a.tp-tep-trust__item:hover { border-color: var(--tp-ink); }
   font: inherit; font-weight: 600; color: var(--tp-ink, #222);
   background: #fff; border: 1px solid var(--tp-ink, #222); border-radius: 999px; cursor: pointer;
 }
-/* Sonderposten (Einstellung "auch_desktop", Inhaber 29.11.): auch am Desktop vier Karten und Knopf */
+/* Einstellung "auch_desktop" (Inhaber 29.11.: alle Gruppen): auch am Desktop vier Karten und Knopf */
 @media (min-width: 750px) {
   .tp-zubehoer-produkte--immer-zu:not(.is-offen) .resource-list--grid > .resource-list__item:nth-child(n+5) { display: none; }
   .tp-zubehoer-produkte--immer-zu:not(.is-offen) .tp-zubehoer-produkte__mehr { display: flex; justify-content: center; margin-top: 24px; }
