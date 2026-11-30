@@ -7,7 +7,7 @@
  *   npm run -s import:pruefen -- --seit 2026-10-01
  *   npm run -s import:pruefen -- --handles a,b        # genau diese Produkte
  *   npm run -s import:pruefen -- --json <datei>       # Befunde zusaetzlich als JSON
- *   npm run -s import:pruefen -- --jsonl <bulk.jsonl> # ohne Zugang: Export ueber den Shopify-MCP
+ *   npm run -s import:pruefen -- --jsonl <bulk.jsonl> # fertigen Export pruefen
  *   npm run -s import:pruefen -- --bulk-query         # gibt die Abfrage dafuer aus
  *   npm run -s import:pruefen -- --speichern <datei>  # geladenes JSONL ablegen (spaeter per --jsonl)
  *
@@ -16,6 +16,14 @@
  * (operations/sync/zugang.mjs; TP_ENV_LOCAL zeigt auf eine andere Datei).
  * Regeln: operations/lib/import-pruefung.mjs. Exit 1, wenn Fehler gefunden
  * wurden, Exit 2 bei falschem Aufruf.
+ *
+ * Das Versandprofil der Muster braucht das Recht read_shipping. Hat der Zugang es
+ * nicht, meldet der Lauf "nicht geprueft"; nur lesend nachholen mit der Shopify CLI
+ * (der Shopify-MCP gibt den Download-Link eines Bulk-Exports nicht heraus):
+ *
+ *   npm run -s import:pruefen -- --bulk-query > <abfrage.graphql>
+ *   shopify store bulk execute -s sjjyq1-6w.myshopify.com --query-file <abfrage.graphql> --watch --output-file <bulk.jsonl>
+ *   npm run -s import:pruefen -- --jsonl <bulk.jsonl>
  */
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +47,8 @@ export const BULK_QUERY = `
               id sku title price
               image { url }
               selectedOptions { name value }
+              inventoryItem { requiresShipping }
+              deliveryProfile { name }
               metafields(namespace: "custom") { edges { node { key value } } }
               einkaufLieferant: metafield(namespace: "einkauf", key: "lieferant") { reference { ... on Metaobject { kuerzel: field(key: "kuerzel") { value } } } }
               einkaufFarbname: metafield(namespace: "einkauf", key: "farbname") { value }
@@ -49,6 +59,26 @@ export const BULK_QUERY = `
     }
   }
 }`;
+
+/** Ohne das Recht read_shipping scheitert sonst der ganze Export - dann laeuft die Pruefung ohne dieses Feld. */
+export function bulkQuery({ mitVersandprofil = true } = {}) {
+  return mitVersandprofil ? BULK_QUERY : BULK_QUERY.replace(/^ *deliveryProfile \{ name \}\n/m, '');
+}
+
+const VERSANDPROFIL_PROBE = `
+query ImportPruefungVersandprofil {
+  productVariants(first: 1) { nodes { deliveryProfile { name } } }
+}`;
+
+export async function versandprofilLesbar(proxy) {
+  try {
+    await proxy.execute(VERSANDPROFIL_PROBE, {});
+    return true;
+  } catch (e) {
+    if (/access denied.*deliveryProfile/i.test(e.message)) return false;
+    throw e;
+  }
+}
 
 const BULK_START = `
 mutation ImportPruefung($q: String!) {
@@ -97,8 +127,10 @@ export function argumente(argv, heute = new Date()) {
 async function ladeLive({ pollMs = 3000 } = {}) {
   const { erzeugeProxy, KEIN_ZUGANG } = await import('../sync/zugang.mjs');
   const { proxy, art } = await erzeugeProxy();
-  if (art === 'sammeln') throw new Error(`${KEIN_ZUGANG} (Ausweichweg: --bulk-query ueber den Shopify-MCP, dann --jsonl)`);
-  const start = await proxy.execute(BULK_START, { q: BULK_QUERY });
+  if (art === 'sammeln') throw new Error(`${KEIN_ZUGANG} (Ausweichweg: Export ueber die Shopify CLI, dann --jsonl - Kopf dieses Skripts)`);
+  const mitVersandprofil = await versandprofilLesbar(proxy);
+  if (!mitVersandprofil) console.log('ACHTUNG: Zugang ohne read_shipping - das Versandprofil der Muster wird NICHT geprueft (Ausweichweg: Export ueber die Shopify CLI, dann --jsonl - Kopf dieses Skripts).');
+  const start = await proxy.execute(BULK_START, { q: bulkQuery({ mitVersandprofil }) });
   const fehler = start?.bulkOperationRunQuery?.userErrors ?? [];
   if (fehler.length) throw new Error(`bulkOperationRunQuery: ${fehler.map((e) => e.message).join('; ')}`);
   const id = start?.bulkOperationRunQuery?.bulkOperation?.id;
