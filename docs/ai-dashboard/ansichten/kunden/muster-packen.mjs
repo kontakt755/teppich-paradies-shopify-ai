@@ -403,9 +403,12 @@ function bildHtml(m, { gross = false } = {}) {
     : '<span class="mp-bild mp-bild-leer small">kein Farbbild</span>';
 }
 
+/** Ausgelaufen nach der Bestellung: ohne Aufkleber braucht das Muster die Farbe von Hand, sonst erkennt der Kunde es nicht. */
+const ohneAufkleberHtml = m => `<span class="mp-ohne-aufkleber">Keiner – von Hand aufs Muster schreiben: <strong>${esc(m.bestellt.farbe || m.bestellt.titel)}</strong></span>`;
+
 /** Nur dieses Muster neu etikettieren - druckt nichts ohne den Druckdialog und schreibt nichts. */
 function druckEinzelnHtml(m, { nachdrucken = false } = {}) {
-  if (m.fehlt.length) return '';
+  if (m.fehlt.length || m.ohneAufkleber) return '';
   return `<button type="button" class="btn btn-sm${nachdrucken ? ' btn-ghost' : ''} mp-druck1" data-mp-drucken-muster="${esc(m.lineItemId)}">${nachdrucken ? 'Nur diesen nachdrucken' : 'Aufkleber drucken'}${m.anzahl > 1 ? ` (${m.anzahl})` : ''}</button>`;
 }
 
@@ -433,6 +436,7 @@ function zeileHtml(m, mehrereBestellungen, { lesend, fehltHervor = false, treffe
   const stand = imRegal ? 'laut Bestand da – im Regal suchen' : standText(m, { mitPlakette: !!ampel });
   const link = v.url ? ` · <a href="${esc(v.url)}" target="_blank" rel="noopener">Lieferantenseite</a>` : '';
   const haken = !!m.abgehakt;
+  const insLagerKnopf = lesend ? '' : `<button type="button" class="btn btn-sm btn-ghost mp-druck1" data-mp-inslager="${esc(m.lineItemId)}" title="Ein Muster ist übrig: mit Stückzahl ins Musterlager aufnehmen">Ins Lager aufnehmen…</button>`;
   // Liegt schon im Haus: gross am Muster, nicht nur klein im Kopf des Umschlags (Benutzer 12.11.).
   const lagerStand = m.stand === 'lager' && !m.gesperrt;
   const imLager = lagerStand ? { ort: m.lagerOrt || '' } : !m.gesperrt && !m.abgehakt && m.lagerMoeglich ? { ort: m.lagerMoeglich.ort || '', zusatz: 'nicht auf den Lieferanten warten' } : null;
@@ -449,7 +453,8 @@ function zeileHtml(m, mehrereBestellungen, { lesend, fehltHervor = false, treffe
     <div class="mp-pfeil" aria-hidden="true">→</div>
     <div class="mp-nachher"><span class="mp-etikett">Unser Aufkleber</span>${m.fehlt.length
       ? `<span class="${ampel ? 'mp-ohne-aufkleber' : 'mp-fehlt'}">${ampel ? 'Kein eindeutiger Aufkleber für' : 'Zuordnung fehlt:'} ${esc(m.bestellt.titel)}${m.bestellt.farbe ? ` – ${esc(m.bestellt.farbe)}` : ''}</span>`
-      : `<span><strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span><span class="mp-sku">${esc(e.sku)}</span>${druckEinzelnHtml(m, { nachdrucken: true })}${lesend ? '' : `<button type="button" class="btn btn-sm btn-ghost mp-druck1" data-mp-inslager="${esc(m.lineItemId)}" title="Ein Muster ist übrig: mit Stückzahl ins Musterlager aufnehmen">Ins Lager aufnehmen…</button>`}`}</div>
+      : m.ohneAufkleber ? `${ohneAufkleberHtml(m)}${insLagerKnopf}`
+      : `<span><strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span><span class="mp-sku">${esc(e.sku)}</span>${druckEinzelnHtml(m, { nachdrucken: true })}${insLagerKnopf}`}</div>
     <div class="mp-stand small">${imLager && !haken ? lagerPlakette(imLager.ort, imLager.zusatz) : ''}${fehltHervor && !m.gesperrt ? `<strong class="mp-fehlt">${imRegal ? 'nicht eingelegt' : 'fehlt'}</strong> · ` : ''}${mehrereBestellungen ? `${esc(m.orderName)} · ` : ''}${m.nachbestelltAm ? `<strong class="mp-nachbestellt">Nachbestellung am ${esc(datumKurz(m.nachbestelltAm))}</strong> · ` : ''}${m.anzahl > 1 ? `${m.anzahl} Stück · ` : ''}${plakette}${stand && !(lagerStand && !haken) ? `<span class="${m.ampel || !(m.gesperrt || m.stand === 'offen') ? 'muted' : m.gesperrt ? 'mp-gesperrt' : 'wait-warn'}">${esc(stand)}</span>` : ''}${link}${m.lagerMoeglich && !lesend ? ` <button type="button" class="btn btn-sm mp-ohne" data-mp-auslager="${esc(m.lineItemId)}" title="Liegt im Musterlager${m.lagerMoeglich.ort ? ` (${esc(m.lagerMoeglich.ort)})` : ''}: wer es von dort nimmt, klickt hier – das Lager zählt sofort 1 ab">Aus dem Lager genommen${m.lagerMoeglich.ort ? ` (${esc(m.lagerMoeglich.ort)})` : ''}</button>` : ''}${m.gesperrt && ohneMoeglich && !lesend ? ` <button type="button" class="btn btn-sm mp-ohne" data-mp-ohne="${esc(m.lineItemId)}">Ohne dieses Muster weiter packen</button>` : ''}${!lesend && sperrbar(m) ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-sperren="${esc(m.lineItemId)}" title="Der Lieferant hat für diese Farbe kein Muster: nur diese Farbe im Shop sperren, die Bestellung bleibt offen">Kein Muster – im Shop sperren…</button>` : ''}${!lesend && m.stand === 'bestellt' && !m.direkt && !m.abgehakt ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-direkt="${esc(m.lineItemId)}" title="Der Lieferant schickt dieses Muster direkt an den Kunden – bei uns kommt nichts an">Kommt direkt zum Kunden…</button>` : ''}</div>
   </li>`;
 }
@@ -867,10 +872,10 @@ function karteHtml({ kunde: k, muster: m }, { erste = false, lesend = false } = 
       <span class="small muted">${rest ? `danach noch ${plural(rest, 'Muster', 'Muster')} offen` : 'letztes offenes Muster – danach komplett'}</span>
       ${m.gesperrt ? `<span class="mp-gesperrt">${esc(gesperrtText(m))}</span>` : ''}
       ${k.bereich === 'klaeren' ? '<span class="mp-fehlt">Umschlag ist zu klären</span>' : ''}
-      ${m.fehlt.length ? '<span class="mp-fehlt">Aufkleber-Zuordnung fehlt – im Lexikon prüfen</span>' : `<span class="small">Unser Aufkleber: <strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span>`}
+      ${m.fehlt.length ? '<span class="mp-fehlt">Aufkleber-Zuordnung fehlt – im Lexikon prüfen</span>' : m.ohneAufkleber ? ohneAufkleberHtml(m) : `<span class="small">Unser Aufkleber: <strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span>`}
     </div>
     <div class="mp-karte-aktionen">
-      ${m.fehlt.length ? '' : `<button type="button" class="btn mp-gross" data-mp-drucken-muster="${esc(m.lineItemId)}">Aufkleber drucken${m.anzahl > 1 ? ` (${m.anzahl})` : ''}</button>`}
+      ${m.fehlt.length || m.ohneAufkleber ? '' : `<button type="button" class="btn mp-gross" data-mp-drucken-muster="${esc(m.lineItemId)}">Aufkleber drucken${m.anzahl > 1 ? ` (${m.anzahl})` : ''}</button>`}
       ${lesend ? '' : `<button type="button" class="btn btn-primary mp-gross" data-mp-eingelegt="${esc(m.lineItemId)}">Eingelegt ✓</button>`}
     </div>
   </article>`;

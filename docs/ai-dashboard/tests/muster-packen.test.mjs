@@ -798,3 +798,55 @@ test('ausgelaufene und geloeschte Ware: Lieferantenangaben bleiben durchsuchbar,
   assert.equal(r.kunden[0].muster[0].vorher.produktname, 'Lieferantenware ALTROT');
   assert.deepEqual(aufkleberFuerMuster(r.kunden[0].muster[0]), [], 'fuer Ausgelaufenes weiterhin kein Aufkleber');
 });
+
+// Auslauf nach der Bestellung (#1155, 30.11.): Kollektion samt Musterprodukt archiviert, die Muster sind
+// bestellt und muessen noch raus. Zuordnung dann aus den Lieferantenangaben (`vorher`), ohne Aufkleber.
+const altEinkauf = { produktname: 'Lieferantenware ALTROT 500', farbnummer: '77', artikelnummer: 'ART-77' };
+const altWare = { handle: 'testalt-teppich-nach-mass', titel: 'Testalt Teppich nach Maß', status: 'ARCHIVED', varianten: [{ sku: 'TA-RO', farbe: 'Rot', einkauf: altEinkauf }] };
+const altMuster = { handle: 'muster-testalt-teppich-nach-mass', titel: 'Muster Testalt', status: 'ARCHIVED', varianten: [{ sku: 'M-TA-RO', farbe: 'Rot' }] };
+const altPos = (li, extra = {}) => pos(li, null, { titel: 'Muster Testalt Teppich nach Maß', farbe: 'Rot', handle: altMuster.handle, sku: 'M-TA-RO',
+  musterQuelle: { quellvariante: '999', produktHandle: altWare.handle, sku: 'TA-RO' }, ...extra });
+const altUmschlag = (positionen, karte = [boden, altWare, altMuster], extra = {}) => musterPackliste({ produkte: new Map(karte.map(p => [p.handle, p])), schluesselVon, jetzt,
+  auftraege: [auftrag(1, '2026-10-17T09:00:00Z', 'Anna Test', positionen)], ...extra }).kunden[0];
+
+test('Ausgelaufen nach der Bestellung: Zuordnung aus den Lieferantenangaben, Umschlag packbar, kein Produktaufkleber', () => {
+  const positionen = [altPos(11), pos(12, '101')];
+  const haken = Object.fromEntries(positionen.map(p => [p.lineItemId, { zeit: '2026-10-21T08:00:00Z' }]));
+  const k = altUmschlag(positionen, undefined, { haken });
+  const [m, laufend] = k.muster;
+  assert.equal(m.ausgelaufen, true);
+  assert.equal(m.ohneAufkleber, true);
+  assert.deepEqual(m.fehlt, []);
+  assert.equal(m.vorher.produktname, 'Lieferantenware ALTROT 500');
+  assert.equal(m.produktHandle, null, 'Archiviertes wird nicht wieder verlinkt');
+  assert.deepEqual([m.etikett.serie, m.etikett.url], ['', '']);
+  assert.deepEqual(k.zuordnungFehlt, []);
+  assert.deepEqual(k.fehlt, []);
+  assert.equal(k.bereich, 'packen');
+  assert.equal(laufend.ohneAufkleber, undefined);
+  assert.deepEqual(aufkleberFuerMuster(m), []);
+  assert.deepEqual(aufkleberFuer(k).map(e => e.art || e.sku), ['TV-SA', 'adresse'], 'kein leeres Etikett fuer Ausgelaufenes');
+  assert.equal(k.aufkleber, 2);
+});
+
+test('Ausgelaufen ueber das Sammelprodukt "Kostenloses Muster": Zuordnung ueber die SKU der Quellvariante', () => {
+  const k = altUmschlag([altPos(11, { handle: altWare.handle, sku: 'TP-MUSTER-000' })]);
+  assert.equal(k.muster[0].ohneAufkleber, true);
+  assert.deepEqual(k.fehlt, []);
+});
+
+test('Ausgelaufen ohne eindeutige Lieferantenangaben oder ohne Menge bleibt "Zuordnung fehlt"', () => {
+  const gesperrt = (k, grund) => {
+    assert.equal(k.muster[0].ohneAufkleber, undefined, grund);
+    assert.ok(k.muster[0].fehlt.includes('Originalzuordnung'), grund);
+    assert.equal(k.bereich, 'klaeren', grund);
+  };
+  gesperrt(altUmschlag([altPos(11)], [{ ...altWare, varianten: [{ sku: 'TA-RO', farbe: 'Rot' }] }, altMuster]), 'keine Angaben');
+  gesperrt(altUmschlag([altPos(11)], [{ ...altWare, varianten: [{ sku: 'TA-RO', farbe: 'Rot', einkauf: { produktname: 'Ware ohne Nummer' } }] }, altMuster]), 'weder Farb- noch Artikelnummer');
+  gesperrt(altUmschlag([altPos(11)], [altWare, { ...altWare, handle: 'testalt-zwei', varianten: [{ sku: 'TA-RO', farbe: 'Rot', einkauf: { ...altEinkauf, farbnummer: '78' } }] }, altMuster]), 'mehrdeutig');
+  const ohneMenge = altUmschlag([altPos(11, { menge: null })]);
+  assert.deepEqual(ohneMenge.muster[0].fehlt, ['Menge'], 'Positionsfehler sperren weiter');
+  assert.equal(ohneMenge.bereich, 'klaeren');
+  // Laufendes Produkt ohne Zuordnung ist ein Datenfehler und bleibt zu klaeren.
+  gesperrt(altUmschlag([altPos(11)], [{ ...altWare, status: 'ACTIVE', varianten: [] }, { ...altMuster, status: 'ACTIVE' }]), 'laufend');
+});

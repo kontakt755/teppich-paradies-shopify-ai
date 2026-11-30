@@ -30,6 +30,9 @@ Direktversand vom Hersteller bekommt kein Blatt.
   `_Quellvariante_ID` der Bestellposition), geprüft gegen das Lexikon (`lexikon/produkte.json`, kein Abruf beim
   Druck). Ist die Farbe nicht verfügbar oder passt sie nicht, gibt es für diesen Umschlag kein Blatt, und die Packstation sagt warum: Ein QR-Code
   auf eine tote Seite wäre schlimmer als kein Blatt.
+- **Ausgelaufen nach der Bestellung** (Produkt samt Musterprodukt archiviert, Muster laut Lieferantenangaben
+  eindeutig): das Blatt kommt trotzdem, in der Zeile steht „Nicht mehr im Sortiment“ statt eines QR-Codes. Gilt das
+  für alle Muster, fragt Schritt 3 nach etwas Ähnlichem, statt zum Bestellen und Überweisen aufzufordern.
 - **Gesperrte Muster** kommen nicht in den Umschlag und stehen deshalb nicht auf dem Blatt.
 - **In Ihrer Nähe:** nur, wenn die ganze Postleitzahl laut `assets/tp-verlegegebiet-orte.json` innerhalb von
   50 km liegt, weil dort „Aufmaß kostenlos“ zugesagt wird. Sonst „Wir liefern deutschlandweit“.
