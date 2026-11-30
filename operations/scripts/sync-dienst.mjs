@@ -18,7 +18,7 @@
  * fehlschlagenden Teil die vorhandene Datei stehen laesst.
  *
  * Das Lexikon (teure Massenabfrage) laeuft nur alle TP_SYNC_LEXIKON_MINUTEN
- * (Standard 60) mit, der Lagerbestand nur alle TP_SYNC_BESTAND_MINUTEN
+ * (Standard 30) mit, der Lagerbestand nur alle TP_SYNC_BESTAND_MINUTEN
  * (Standard 60), alle anderen Teile in jedem Intervall.
  *
  * Jede Protokollzeile beginnt mit der Uhrzeit (ISO, UTC) - ohne sie war im
@@ -61,7 +61,7 @@ export function hatZugang(env = { ...ladeEnvLocal(path.join(REPO, '.env.local'))
 /**
  * Das Lexikon ist der teure Teil (Massenabfrage ueber alle Produkte) und
  * aendert sich selten - es laeuft deshalb nicht in jedem Intervall mit,
- * sondern hoechstens alle TP_SYNC_LEXIKON_MINUTEN (Standard 60).
+ * sondern hoechstens alle TP_SYNC_LEXIKON_MINUTEN (Standard 30).
  *
  * Der Lagerbestand ebenso (TP_SYNC_BESTAND_MINUTEN, Standard 60): er blaettert
  * durch die Bestandsliste jedes Artikels am Standort (rund 3.300), um am Ende
@@ -72,7 +72,7 @@ export function hatZugang(env = { ...ladeEnvLocal(path.join(REPO, '.env.local'))
  *
  * Bestellungen, Kennzahlen, Kunden, Angebote und Warenkoerbe bleiben im kurzen Takt.
  */
-export const STANDARD_LEXIKON_MINUTEN = 60;
+export const STANDARD_LEXIKON_MINUTEN = 30;
 export const STANDARD_BESTAND_MINUTEN = 60;
 const SCHNELLE_TEILE = ['bestellungen', 'kennzahlen', 'kunden', 'angebote', 'warenkoerbe'];
 

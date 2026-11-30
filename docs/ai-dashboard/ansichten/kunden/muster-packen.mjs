@@ -807,7 +807,7 @@ function ausserhalbHtml(alle, treffer) {
     }).join('');
     return `<li class="mp-aussen">
       <div><strong>${esc(b.orderName)}</strong> · ${esc(b.name)}${b.datum ? ` <span class="small muted">· bestellt ${esc(fmtDate(b.datum))}</span>` : ''}</div>
-      <div class="mp-fehlt">${esc(GRUND_TEXT[b.grund] || b.grund)}</div>
+      <div class="mp-fehlt">${esc(GRUND_TEXT[b.grund] || b.grund)}${b.grund === 'erledigt' && gueltig(b.erledigtAm) ? ` · am ${esc(fmtDate(b.erledigtAm))}` : ''}</div>
       <ul class="small">${muster}</ul>
       <a class="btn btn-sm btn-ghost" href="#/kunden?tab=bestellungen&amp;bfilter=alle&amp;bq=${encodeURIComponent(b.orderName || '')}">${esc(b.orderName)} – Bestellung ansehen</a>
     </li>`;

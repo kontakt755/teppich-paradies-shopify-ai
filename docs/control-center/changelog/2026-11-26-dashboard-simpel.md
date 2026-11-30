@@ -1,0 +1,6 @@
+## 2026-11-26 · Heute mit „Meine Aufgaben“, kürzeres Menü für Mitarbeiter, klare Texte
+
+- **Geaendert:** Auf „Heute“ stehen vier große Kacheln „Meine Aufgaben“ (Bestellungen bearbeiten, Ware verschicken, Muster bestellen, Muster packen); ein Klick führt in die passende Liste, die Zahl steht darunter nicht noch einmal. Die Seite heißt jetzt auch oben „Heute“. Mitarbeiter finden „Kunden nach Produkt fragen“, „Musterlager“ und „Eigene Aufkleber drucken“ unter „Weitere Bereiche“; Inhaber-Menü, Handy-Leiste und Packstation unverändert. Links und Knöpfe, die sich am Handy überlappten, haben eigenen Platz; die Karte „Musteraufkleber“ hat oben Abstand. In der Bestellliste steht „Lieferanten-Artikelnummer“ statt „Großhändler-ID“.
+- **Getestet:** `npm run -s pruefen`; `npm run dashboard:pruefen -- --rollen --breiten 390,1440` für Heute, Bestellungen, Muster bestellen und Packstation (30 Ansichten ohne Fehler, 0 px Überlauf); Klickstrecke gegen die Datenkopie: Kachelzahl gleich Zahl am Ziel.
+- **Risiken/Annahmen:** Die Hilfe nennt die Startseite noch „Shop-Übersicht“ und das Menü ohne Rollenunterschied. Beim Inhaber bleibt der Warenumsatz über den Kacheln.
+- **Nächste Stufe:** Hilfe-Texte nachziehen.

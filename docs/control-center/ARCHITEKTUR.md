@@ -1088,7 +1088,7 @@ zeigt bei einem Stand von einem anderen Tag das Datum mit („10.10. 09:00“).
 (`npm run daten:sync-dienst`) führt `aktualisieren()` in einer Dauerschleife
 aus statt über eine geplante Aufgabe – Intervall `TP_SYNC_INTERVALL_MINUTEN`
 (Standard 10 Minuten), damit eine am Nachmittag eingegangene Bestellung nicht
-erst am nächsten Morgen im Control Center sichtbar wird. Lexikon und Lagerbestand laufen nur stündlich mit
+erst am nächsten Morgen im Control Center sichtbar wird. Das Lexikon läuft nur alle 30, der Lagerbestand alle 60 Minuten mit
 (`TP_SYNC_LEXIKON_MINUTEN`, `TP_SYNC_BESTAND_MINUTEN`); der Bestand allein kostete vorher rund 90 von 100
 Sekunden je Lauf. Jede Zeile im Sync-Protokoll beginnt mit der Uhrzeit. Läuft entweder von
 Hand in einem Terminal oder dauerhaft über die launchd-Vorlage

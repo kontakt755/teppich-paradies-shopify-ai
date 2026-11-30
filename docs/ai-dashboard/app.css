@@ -1012,6 +1012,7 @@ table.tasks td { padding-top: 12px; padding-bottom: 12px; }
 .lex-treffer { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .lex-karte { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 76px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer; text-align: left; box-shadow: var(--shadow); }
 .lex-karte:hover { border-color: var(--line-strong); }
+.lex-ausgelaufen { margin: 0 0 12px; }
 .lex-bild { width: 56px; height: 56px; border-radius: 9px; object-fit: cover; background: var(--surface-2); }
 .lex-karte .t { font-weight: 650; overflow-wrap: anywhere; line-height: 1.25; }
 .lex-karte .m { margin-top: 2px; font-size: .875rem; color: var(--text-2); }
@@ -1209,6 +1210,9 @@ table.tasks td { padding-top: 12px; padding-bottom: 12px; }
   .page .small > a:not(.btn), .page .empty a:not(.btn), .page .sub a, .page p > a:not(.btn) {
     display: inline-block; padding: 12px 0; margin: -12px 0; min-width: 44px;
   }
+  /* Mehrere Links untereinander: ohne Ueberhang, sonst trifft der Finger den Nachbarn. */
+  #main .small:has(> a ~ a) > a { margin-block: 0; }
+  #main .rueckruf-actions a.btn { display: inline-flex; align-items: center; margin: 0; padding: 8px 14px; }
   /* Links und Schalter, die allein in ihrer Zeile stehen, bekommen die Hoehe wirklich. */
   .fall-punkt > a, .order-main > a, .card-head .more, .tel-link, .inline-more > summary, .org-mehr > summary,
   code[data-kopiertext] {

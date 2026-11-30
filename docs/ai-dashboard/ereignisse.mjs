@@ -71,6 +71,14 @@ export function bindEvents() {
     if (prozesseKlick(e)) return;
     if (ladenKlick(e)) return;
     if (e.target.closest('[data-fehler-melden]')) { e.preventDefault(); openFehlerMelden(); return; }
+    // Sprung zu einem Block derselben Seite - Hash-Routen haben keine Anker.
+    const sprung = e.target.closest('[data-springe]');
+    if (sprung) {
+      const ziel = document.getElementById(sprung.dataset.springe);
+      ziel?.scrollIntoView({ block: 'start' });
+      ziel?.focus({ preventScroll: true });
+      return;
+    }
     const open = e.target.closest('[data-open]');
     if (open && !e.target.closest('[data-decide]')) { e.preventDefault(); openTask(Number(open.dataset.open)); if (open.dataset.primary) { setTimeout(() => $('#sheetRoot [data-act]')?.focus(), 50); } return; }
     if (e.target.closest('[data-close-sheet]')) { closeTask(); return; }

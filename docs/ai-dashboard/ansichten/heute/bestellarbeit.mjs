@@ -9,7 +9,7 @@ const WARE = '#/einkauf?tab=lieferant&art=ware&af=offen';
  * @param {number|null} [anrufe]  Kunden, die nach dem Muster gefragt werden (musterAnrufeOffen, dieselbe Zahl wie
  *        am Menuepunkt "Kunden nach Produkt fragen"); nur die Shop-Uebersicht zeigt sie, und nur ueber 0.
  */
-export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQuelle = null, kontrolle = null, pack = null, lesend = false, nurMuster = false, anrufe = null } = {}) {
+export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQuelle = null, kontrolle = null, pack = null, lesend = false, nurMuster = false, anrufe = null, ohneZahl = false } = {}) {
   const bereit = arbeit?.verfuegbar;
   const laeden = bereit ? arbeit.lieferanten.filter(l => l.muster.positionen) : [];
   const offen = bereit ? arbeit.gesamt.muster.positionen : null;
@@ -28,7 +28,7 @@ export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQ
   const packHref = packBereich === 'packen' ? '#/kunden?tab=muster' : `#/kunden?tab=muster&mpbereich=${packBereich}`;
   const bestellFehler = bestellQuelle?.verfuegbar === false || bestellQuelle?.fehler;
   const packFehler = pack?.verfuegbar === false || pack?.fehler;
-  if (nurMuster) return shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, packBereich, packText, packHref, packFehler, anrufe });
+  if (nurMuster) return shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, packBereich, packText, packHref, packFehler, anrufe, ohneZahl });
   return `<section class="heute-geschaeft${offen === 0 ? ' heute-geschaeft-ohne-offen' : ''}" aria-labelledby="heuteGeschaeft">
     <div class="heute-geschaeft-kopf"><h2 id="heuteGeschaeft">${nurMuster ? 'Muster bestellen &amp; packen' : 'Muster &amp; Bestellungen'}</h2><p>Neue Musterbestellungen stehen hier automatisch, nach Lieferant gebündelt.</p></div>
     <div class="heute-geschaeft-raster">
@@ -65,11 +65,11 @@ export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQ
  *   ist das die Stelle auf Heute, an der sie auffallen.
  * - "n Kunden nach Produkt fragen →": die taegliche Anrufliste, sonst nur im Menue.
  */
-function shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, packBereich, packText, packHref, packFehler, anrufe }) {
+function shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, packBereich, packText, packHref, packFehler, anrufe, ohneZahl }) {
   const bestellen = !bereit ? liste
     : offen === 0 ? `<p class="muted">Keine neuen Muster beim Lieferanten zu bestellen. <a href="${MUSTER}">Musterbestellungen ansehen →</a></p>`
-      : !laeden.length ? `<p class="notice warn">${plural(klaerung, 'Musterartikel', 'Musterartikel')}: Angaben fehlen – <a href="${MUSTER}">prüfen →</a></p>`
-        : `<div class="heute-arbeitskopf"><h3>Muster bestellen · ${offen} Artikel</h3><a href="${MUSTER}">Alle ansehen →</a></div>${liste}
+      : !laeden.length ? `<p class="notice warn">${ohneZahl ? 'Muster' : `${plural(klaerung, 'Musterartikel', 'Musterartikel')}:`} Angaben fehlen – <a href="${MUSTER}">prüfen →</a></p>`
+        : `<div class="heute-arbeitskopf"><h3>Muster bestellen${ohneZahl ? '' : ` · ${offen} Artikel`}</h3><a href="${MUSTER}">Alle ansehen →</a></div>${liste}
           ${klaerung ? `<p class="small">davon ${plural(klaerung, 'Musterartikel', 'Musterartikel')} mit fehlenden Angaben</p>` : ''}`;
   // Ziel je Packbereich; "packen" oeffnet die Packstation ohne Parameter (dort ist Packbereit die Vorgabe).
   const zahl = (bereich, text) => (bereich === packBereich

@@ -30,6 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aufbereiten } from '../lib/lexikon.mjs';
+import { mitVerlauf } from '../lib/lexikon-verlauf.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const STANDARD_ZIEL = path.join(os.homedir(), 'teppich-paradies-analyse', 'lexikon', 'produkte.json');
@@ -407,8 +408,8 @@ async function main() {
     const gidZuName = new Map(Object.entries(JSON.parse(fs.readFileSync(zuordnung, 'utf8'))));
     resolveMetaobjectReferenzen(daten.produkte ?? daten, gidZuName);
   }
-  const modell = aufbereiten(daten, { lieferantSuchen: ladeLieferantSuchen() });
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
+  const modell = mitVerlauf(aufbereiten(daten, { lieferantSuchen: ladeLieferantSuchen() }), ziel);
   fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
 
   const alleVarianten = modell.produkte.flatMap(p => p.varianten);

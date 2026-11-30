@@ -759,7 +759,7 @@ export function routineLaeuft(privat = privatDir(), { jetzt = new Date() } = {})
 
 /**
  * Der Sync-Dienst erneuert alle 10 Minuten Bestellungen, Kennzahlen, Kunden, Angebote und
- * Warenkoerbe, Lexikon und Bestand stuendlich (operations/scripts/sync-dienst.mjs). Gesund
+ * Warenkoerbe, Lexikon alle 30 Minuten, Bestand stuendlich (operations/scripts/sync-dienst.mjs). Gesund
  * heisst: frischer Gesamtstand, jeder Teil erfolgreich und nicht aelter als seine Grenze.
  */
 export const GESUNDHEIT_GRENZEN_MIN = Object.freeze({ gesamt: 60, standard: 60, lexikon: 180, bestand: 180 });

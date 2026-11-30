@@ -88,10 +88,19 @@ function farbBild(p, v) {
 const hatAngaben = w => ['produktname', 'farbnummer', 'url', 'kollektion', 'lieferant'].some(f => w[f]);
 
 function vorherIndex(produkte) {
+  const alle = [...(produkte?.values?.() || [])];
+  const laufend = angabenIndex(alle.filter(p => p?.status !== 'ARCHIVED'), p => p.varianten);
+  // Ausgelaufenes und Geloeschtes (`ehemalige`) nur, wenn es laufend nichts gibt: im Laden liegen dazu
+  // weiter Muster und offene Bestellungen - ohne Lieferantenname fand die Suche sie nicht (26.11.).
+  const frueher = angabenIndex(alle, p => (p?.status === 'ARCHIVED' ? [...(p.varianten || []), ...(p.ehemalige || [])] : p?.ehemalige));
+  return sku => laufend(sku) ?? frueher(sku);
+}
+
+function angabenIndex(produkte, variantenVon) {
   const eigen = new Map(), artikel = new Map();
-  for (const p of produkte?.values?.() || []) {
-    if (text(p?.handle).startsWith('muster-') || p?.status === 'ARCHIVED') continue;
-    for (const v of p.varianten || []) {
+  for (const p of produkte) {
+    if (text(p?.handle).startsWith('muster-')) continue;
+    for (const v of variantenVon(p) || []) {
       const e = v.einkauf || {};
       const wert = { produktname: belegt(e.produktname) ? text(e.produktname) : null, farbnummer: belegt(e.farbnummer) ? text(e.farbnummer) : null, url: belegt(e.url) ? text(e.url) : null,
         kollektion: belegt(e.kollektion) ? text(e.kollektion) : null, lieferant: belegt(e.lieferant) ? text(e.lieferant) : null };
@@ -124,6 +133,9 @@ function vorherIndex(produkte) {
     return w || null;
   };
 }
+
+/** Ohne Aufkleber (Ware ausgelaufen) nennt die Muster-SKU "M-…" noch die Ware dahinter. */
+const musterQuellSku = p => String(p?.sku || '').match(/^M-(.+)$/i)?.[1]?.trim() || '';
 
 /**
  * @param {object} p
@@ -167,7 +179,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
     ausserhalb.push({ orderId: a.id, orderName: text(a.name), datum: a.datum || null, grund, erledigtAm: fertigAm(a, liste), teilweise,
       name: text(a.details?.lieferadresse?.name) || text(a.details?.kunde?.name) || 'Kunde',
       muster: zeilen.map((z, i) => {
-        const e = z.etikett || {}, v = e.sku ? vorher(e.sku) : null;
+        const e = z.etikett || {}, sku = e.sku || musterQuellSku(liste[i]), v = sku ? vorher(sku) : null;
         return { lineItemId: z.lineItemId, bestellt: { titel: text(liste[i].titel), farbe: text(liste[i].farbe) },
           etikett: { serie: text(e.serie), farbe: text(e.farbe), sku: text(e.sku) },
           vorher: v ? { produktname: v.produktname, kollektion: v.kollektion, farbnummer: v.farbnummer, hersteller: v.hersteller, artikelnummer: v.artikelnummer, ...(v.unklar ? { unklar: true } : {}) } : null,
@@ -237,7 +249,8 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
       }
       zeilen.forEach((z, i) => {
         const p = positionen[i];
-        const v = z.etikett?.sku ? vorher(z.etikett.sku) : null;
+        const quellSku = z.etikett?.sku || musterQuellSku(p);
+        const v = quellSku ? vorher(quellSku) : null;
         const eintrag = eintragVon?.(a.id, p.lineItemId) || null;
         const stand = standVon(statusVon(a.id, p.lineItemId), p);
         // Nur was noch fehlt, "kommt nicht": ein Muster, das trotzdem hier liegt, wird normal gepackt.
