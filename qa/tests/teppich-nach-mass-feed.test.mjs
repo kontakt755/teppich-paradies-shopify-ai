@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   argumente, seiteAuswerten, beispielAngebote, konfiguratorPreis, zeilenFuerProdukt,
-  csv, tsv, googleZeile, metaZeile, GOOGLE_SPALTEN, META_SPALTEN, adminLaden, AUS_STANDARD, katalogAusJson, feedErzeugen, abrufTaktung,
+  csv, tsv, googleZeile, metaZeile, GOOGLE_SPALTEN, META_SPALTEN, TNM_SPALTEN, tnmZeile, bearbeitungstage, PRODUKTE_QUERY, adminLaden, AUS_STANDARD, katalogAusJson, feedErzeugen, abrufTaktung,
 } from '../../scripts/teppich-nach-mass-feed.mjs';
 import { holen, Keks } from '../../scripts/teppich-basis-daten.mjs';
 import { vorbereiten } from '../../operations/scripts/feed-tnm-abruf.mjs';
@@ -308,4 +308,26 @@ test('erster 429 stoppt global ohne Retry, bewahrt Retry-After und sperrt den pa
     await assert.rejects(vorbereiten({ proxy, vorher: '', metaVorher: '', erzeugen: async () => r }), /keine Feeddatei ersetzt/);
     assert.deepEqual(starts, [0, 1500]);
   } finally { globalThis.fetch = original; }
+});
+
+test('Lieferzeit in Wochen wird zu Bearbeitungstagen: Wochen x 5 Werktage minus Laufzeit 2 bis 4', () => {
+  assert.deepEqual(bearbeitungstage('ca. 4–6 Wochen (Fertigung beim Hersteller), Lieferung erst ab Januar 2027'), { min: 18, max: 26 });
+  assert.deepEqual(bearbeitungstage('ca. 2–4 Wochen (Zuschnitt und Kettelung), Lieferung vor Weihnachten nicht zugesagt'), { min: 8, max: 16 });
+  assert.deepEqual(bearbeitungstage('ca. 2-3 Wochen'), { min: 8, max: 11 });
+});
+
+test('ohne eindeutige Wochenspanne keine Bearbeitungszeit: die Kontoeinstellung gilt weiter', () => {
+  for (const text of ['ca. 5–8 Werktage inkl. Ketteln', 'ca. 14 Tage', '', undefined, 'Muster in 2 Werktagen, Ware ca. 4–6 Wochen',
+    'ca. 6–4 Wochen', 'ca. 0–1 Wochen', 'ca. 20–30 Wochen']) assert.equal(bearbeitungstage(text), null, String(text));
+});
+
+test('Google-Zeile des Teppichfeeds haengt zwei Spalten an; leer ohne Wochenangabe', () => {
+  assert.deepEqual(TNM_SPALTEN, [...GOOGLE_SPALTEN, 'min_handling_time', 'max_handling_time']);
+  assert.deepEqual(tnmZeile({ bearbeitung: { min: 18, max: 26 } }).slice(-2), [18, 26]);
+  assert.deepEqual(tnmZeile({}).slice(-2), ['', '']);
+  assert.equal(tnmZeile({}).length, TNM_SPALTEN.length);
+});
+
+test('Katalogabfrage liest das Lieferzeitfeld und gibt es an jede Zeile weiter', async () => {
+  assert.match(PRODUKTE_QUERY, /lieferzeit: metafield\(namespace: "service", key: "lieferzeit"\) \{ value \}/);
 });
