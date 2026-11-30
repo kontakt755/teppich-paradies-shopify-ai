@@ -1,7 +1,8 @@
 /**
  * Kundensuche fuer das Control Center - Team sucht am Telefon nach einem
- * Kunden ueber Name, E-Mail, Telefonnummer, Bestellnummer, Strasse/Ort oder
- * PLZ und sieht sofort alle Bestellungen dieses Kunden.
+ * Kunden ueber Name, E-Mail, Telefonnummer, Bestellnummer, Strasse/Ort,
+ * PLZ, Sendungs-, Lieferanten-Bestell- oder AB-Nummer und sieht sofort alle
+ * Bestellungen dieses Kunden.
  *
  * Reine Aufbereitung des bereits vorhandenen Bestellmodells aus
  * operations/lib/bestelluebersicht.mjs (aufbereiten()) - keine eigene
@@ -76,10 +77,70 @@ function summarisieren(eintrag, statusAlle = {}) {
 
 const feldText = felder => felder.filter(f => typeof f === 'string').map(normalisieren).join(' | ');
 
-/** Jedes Wort muss irgendwo stehen ("Hans Mueller" findet "Müller, Hans"); Telefon und PLZ auch als Teil. */
+// Ab so vielen Ziffern gilt eine Eingabe als Rufnummer: Bestellnummern und PLZ bleiben darunter.
+const RUF_MIN = 6;
+const RUF_IM_TEXT = /(?<![\p{L}\p{N}#])[+(]*\d(?:[\d\s/().–-]*\d)?(?![\p{L}\p{N}])/gu;
+const ziffernzahl = wert => wert.replace(/\D/g, '').length;
+const istRufnummer = wert => /^\s*[+(]*\d[\d\s/().–-]*$/.test(wert) && ziffernzahl(wert) >= RUF_MIN;
+
+/** Vergleichsform: "+49 (0)30 …", "0049 30 …" und "030 …" werden zu "4930…". Ohne Vorwahl bleiben die Ziffern. */
+function rufziffern(wert) {
+  return wert.replace(/\(0\)/g, '').replace(/[^\d+]/g, '')
+    .replace(/^(\+|00)/, '').replace(/^0/, '49').replace(/\D/g, '').replace(/^490/, '49');
+}
+
+/** Mit "+" oder "0" getippt zaehlt die Nummer ab Anfang, sonst auch ein Stueck daraus (Durchwahl ohne Vorwahl). */
+function rufnummerPasst(eingabe, nummern) {
+  if (ziffernzahl(eingabe) < RUF_MIN) return false;
+  const such = rufziffern(eingabe), abAnfang = /^\(*[+0]/.test(eingabe);
+  return nummern.some(n => abAnfang ? n.startsWith(such) : n.includes(such));
+}
+
+/**
+ * Jedes Wort muss irgendwo stehen ("Hans Mueller" findet "Müller, Hans"), PLZ auch als Teil.
+ * Telefonfelder zaehlen nur fuer eine getippte Rufnummer - als Ganzes, in jeder Schreibweise.
+ */
 export function kontaktPasst(felder, suchtext) {
-  const text = feldText(felder), begriffe = suchbegriffe(suchtext);
-  return begriffe.length > 0 && begriffe.every(b => text.includes(b));
+  const werte = felder.filter(f => typeof f === 'string');
+  const nummern = werte.filter(istRufnummer).map(rufziffern);
+  const text = feldText(werte.filter(f => !istRufnummer(f)));
+  const eingabe = String(suchtext ?? '');
+  // "030 / 12 34 56" faellt als eine Nummer aus den Woertern, der Rest (Name, Ort) muss weiter passen.
+  const rest = eingabe.replace(RUF_IM_TEXT, t => rufnummerPasst(t, nummern) ? ' ' : t);
+  const begriffe = suchbegriffe(rest);
+  if (!begriffe.length) return rest !== eingabe;
+  return begriffe.every(b => text.includes(b));
+}
+
+// Nummern aus dem Auftragsfluss (auftragsstatus.mjs) - dieselben, die im Einkauf an der Position stehen.
+const BELEGNUMMERN = [
+  ['Sendungsnummer', e => e.sendungsnummer],
+  ['Lieferanten-Bestellnr.', e => e.lieferantBestellnummer],
+  ['AB-Nr.', e => e.beschaffung?.ab?.nummer],
+];
+const nummernTeile = wert => String(wert).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/**
+ * Erste Position, deren Sendungs-, Lieferanten-Bestell- oder AB-Nummer zur ganzen Eingabe passt
+ * (Leer- und Trennzeichen egal): vollstaendig, als abgesetzter Teil ("4711" in "AB-4711") oder ab
+ * sechs Zeichen als Stueck. Kuerzer als vier Zeichen, ohne Ziffer oder mit "#" (Bestellnummer): nie.
+ */
+function nummerTreffer(k, suchtext, statusAlle) {
+  const such = nummernTeile(suchtext).join('');
+  if (suchtext.startsWith('#') || such.length < 4 || !/\d/.test(such)) return null;
+  for (const a of k.auftraege) {
+    for (const p of a.positionen || []) {
+      const e = statusAlle[positionKey(a.id, p.lineItemId)];
+      if (!e) continue;
+      for (const [art, lies] of BELEGNUMMERN) {
+        const nummer = lies(e);
+        if (!nummer) continue;
+        const teile = nummernTeile(nummer), wert = teile.join('');
+        if (wert === such || teile.includes(such) || (such.length >= 6 && wert.includes(such))) return { art, nummer, bestellung: a.name };
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -102,8 +163,9 @@ function produktTreffer(k, suchtext, einkaufText) {
 
 /**
  * Sucht waehrend des Tippens - mind. 2 Zeichen, sonst keine Treffer (kein "alle Kunden"-Dump).
- * Kontakt, Anschrift und Bestellnummer zaehlen zuerst; danach Kunden, die ein passendes
- * Produkt bestellt haben (Feld `trefferProdukt`, damit die Liste sagt, warum sie dasteht).
+ * Kontakt, Anschrift und Bestellnummer zaehlen zuerst; danach Sendungs-, Lieferanten-Bestell-
+ * und AB-Nummern (`trefferNummer`), dann Kunden, die ein passendes Produkt bestellt haben
+ * (`trefferProdukt`) - beide Felder sagen der Liste, warum der Kunde dasteht.
  */
 export function sucheKunden(modell, suchtext, { statusAlle = {}, einkaufText = null } = {}) {
   const q = String(suchtext ?? '').trim().toLowerCase();
@@ -111,6 +173,7 @@ export function sucheKunden(modell, suchtext, { statusAlle = {}, einkaufText = n
   const alle = kundenIndex(modell, { statusAlle });
   const neuesteZuerst = (a, b) => String(b.letzteBestellungDatum ?? '').localeCompare(String(a.letzteBestellungDatum ?? ''));
   const direkt = [];
+  const ueberNummer = [];
   const ueberProdukt = [];
   for (const k of alle) {
     const felder = [
@@ -118,12 +181,16 @@ export function sucheKunden(modell, suchtext, { statusAlle = {}, einkaufText = n
       k.lieferadresse?.strasse, k.lieferadresse?.ort, k.lieferadresse?.plz,
       k.rechnungsadresse?.strasse, k.rechnungsadresse?.ort, k.rechnungsadresse?.plz,
       ...k.auftraege.map(a => a.name),
+      // Gastbestellungen tragen die Rufnummer oft nur in der Anschrift - die Liste zeigt sie von dort an.
+      ...k.auftraege.flatMap(a => [a.details?.lieferadresse?.telefon, a.details?.rechnungsadresse?.telefon]),
     ];
     if (kontaktPasst(felder, q)) { direkt.push(k); continue; }
+    const n = nummerTreffer(k, q, statusAlle);
+    if (n) { ueberNummer.push({ ...k, trefferNummer: n }); continue; }
     const t = produktTreffer(k, q, einkaufText);
     if (t) ueberProdukt.push({ ...k, trefferProdukt: t });
   }
-  return [...direkt.sort(neuesteZuerst), ...ueberProdukt.sort(neuesteZuerst)];
+  return [...direkt.sort(neuesteZuerst), ...ueberNummer.sort(neuesteZuerst), ...ueberProdukt.sort(neuesteZuerst)];
 }
 
 /**
@@ -192,6 +259,7 @@ export function kundenListenEintrag(k, { statusAlle = {} } = {}) {
     beratungOffen: k.auftraege.some(a => !a.testbestellung && a.checks?.beratung === 'Ja'),
     muster: k.auftraege.some(a => !a.testbestellung && (a.positionen || []).some(p => p.istMuster)),
     trefferProdukt: k.trefferProdukt ?? null,
+    trefferNummer: k.trefferNummer ?? null,
   };
 }
 
