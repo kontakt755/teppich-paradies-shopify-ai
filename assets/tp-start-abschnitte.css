@@ -117,6 +117,10 @@
     .tp-kat__dots i.on { background: #1d1a17; width: 18px; border-radius: 3px; }
   }
   @media (max-width: 389px) { .tp-kat__card { flex-basis: 76%; } }
+  /* w-484: lazy-Bilder warten am Telefon, bis die Seite geladen ist oder bedient wird
+     (Skript in sections/tp-start-kategorien.liquid). Karten, Slider und Produktkarten
+     halten ihre Hoehe ueber das Seitenverhaeltnis. */
+  @media (max-width: 767px) { html.tp-bilder-spaeter main img[loading='lazy'] { display: none; } }
 
 /* sections/tp-start-muster.liquid */
   .tp-muster {
