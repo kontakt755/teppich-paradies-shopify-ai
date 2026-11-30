@@ -3369,6 +3369,12 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   AB-Wert, Rechnungswert, Differenz in Euro; Toleranz 0,05 € je Position, Mehrmenge ab 0,5 %) oder `nicht_pruefbar`
   mit Grund (keine AB, Beleg nicht sicher lesbar, Position in keiner gefundenen AB). Fracht, Zuschnitt, Mindermenge
   und andere Zuschläge werden nur gemeldet, wenn die AB diese Art nirgends nennt oder einen anderen Prozentsatz.
+- **Strenge Leser je Aufbau** (30.11.2026, `operations/lib/rechnung-layouts.mjs`): drei Layouts, die die allgemeine
+  Rechenprobe nicht lesen kann – Preis je m² mit Fläche in eigener Zeile (AB und Rechnung), verklebte Spalten mit
+  „Fläche:“ im Positionsblock (AB und Rechnung), AB mit Stückpreis je Maßanfertigung. Erkannt wird nur am Aufbau.
+  Ist ein Layout erkannt, muss jede Betragszeile bekannt sein und jede Zahl aufgehen, sonst „nicht lesbar“ – kein
+  Rückfall auf die allgemeine Leseweise. Nennt eine AB nur den Stückpreis und die Rechnung eine andere Menge, wird
+  nicht verglichen (könnte m² sein). In diesen ABs decken „Versandart“/„Versandtermin“ keine Fracht ab.
 - **Ablage (privat):** `$TP_PRIVAT_DIR/rechnungspruefung/ergebnisse.json` (je Rechnung, Schlüssel sha256 des PDFs,
   dazu die Läufe) und `einstellungen.json`: `mailAnVerkauf` (Standard aus), `verkaufAn`, `warenlieferanten`
   { Rechnungsdomain: AB-Domain | null } für Lieferanten, deren Rechnung von woanders kommt oder die keine AB mailen.

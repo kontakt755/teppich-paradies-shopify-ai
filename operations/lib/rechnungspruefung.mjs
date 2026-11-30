@@ -15,12 +15,14 @@
  *   diese Art nicht kennt oder einen anderen Prozentsatz nennt.
  *
  * Reine Funktionen plus die private Ablage (rechnungspruefung/); Ablauf: operations/scripts/rechnungen-pruefen.mjs. Keine
- * Lieferantennamen im Code - Formate werden allgemein gelesen, nicht je Lieferant.
+ * Lieferantennamen im Code. Formate werden allgemein gelesen; nur wo das nicht geht, liest ein strenger Leser je
+ * Aufbau (rechnung-layouts.mjs).
  */
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { leseLayout } from './rechnung-layouts.mjs';
 
 /** Rundung: so viel darf eine Position je Rechnung abweichen, ohne dass es eine Abweichung ist. */
 export const TOLERANZ_EUR = 0.05;
@@ -60,7 +62,7 @@ const nahProzent = (basis, p, betrag) => nah(Math.abs(basis) * p / 100, Math.abs
 // ------------------------------------------------------------------ Zuschlaege
 
 const ZUSCHLAG_ARTEN = [
-  ['mindermenge', /mindermeng|kleinmeng|mindestmeng/i],
+  ['mindermenge', /mindermeng|kleinmeng|mindestmeng|kleinsendung/i],
   ['zuschnitt', /zuschnitt|schnittkost|anschnitt|schneide/i],
   ['rohstoff', /rohstoff|teuerung|preisaufschlag|energie|treibstoff|diesel|maut/i],
   ['fracht', /fracht|versand|porto|liefer(?:pauschale|kosten|gebühr)|logistik|transport|zustell|spedition|palette|verpackung|zufuhr/i],
@@ -160,6 +162,8 @@ const woerter = s => new Set((String(s ?? '').toLowerCase().match(/[a-zäöüß]
  *   Position: { menge, preis, betrag, prozent?, art (null = Ware), text, kennungen: {zeile, danach, davor} }
  */
 export function positionenAusText(text, { brutto = null } = {}) {
+  const layout = leseLayout(text, { zuschlagArt });
+  if (layout) return layout;
   const zeilen = String(text ?? '').split(/\r?\n/).map(l => l.replace(/\s+$/, '')).filter(l => l.trim());
   const treffer = [];
   let ware = null; // letzte Ware; netto = samt eingerechneter Prozentzuschlaege
@@ -221,6 +225,13 @@ export function positionenAusText(text, { brutto = null } = {}) {
   });
   if (typeof brutto === 'number' && nah(r2(laufend * 1.19), brutto, 0.05)) geprueftBis = alle.length - 1;
   if (geprueftBis < 0) return { positionen: [], probe: false, grund: `Summe der gelesenen Zeilen (${laufend.toFixed(2)}) steht nicht auf dem Beleg` };
+  // Kennungen unter einem eingerechneten Zuschlag: vielleicht die Artikelnummer der Ware darueber, vielleicht
+  // schon die naechste Position - darum getrennt gemerkt und nur fuer Stueckpreis-ABs benutzt (vergleichen).
+  let traeger = null;
+  for (const p of alle) {
+    if (p.aufWare !== undefined) traeger?.kennungen.spaeter.push(...p.kennungen.danach);
+    else if (!p.art) { traeger = p; p.kennungen.spaeter = []; }
+  }
   const positionen = alle.flatMap(({ netto, aufWare, basisFehlt, fest, ...p }, k) => (aufWare !== undefined ? [] : [{
     ...p, ...(p.art || netto === undefined ? {} : { betrag: netto }), ...(k > geprueftBis ? { ungeprueft: true } : {}),
   }]));
@@ -359,9 +370,13 @@ const einzelpreis = p => (p.menge ? p.betrag / p.menge : null);
 export function vergleichen(rechnung, abPositionen, abText = '') {
   const abweichungen = [];
   const fehlend = [];
+  const andereEinheit = [];
   const abWare = abPositionen.filter(p => !p.art);
   for (const r of rechnung.filter(p => !p.art)) {
-    const kandidaten = abWare.map(a => ({ a, s: treffer(r, a) })).filter(x => x.s > 0);
+    let kandidaten = abWare.map(a => ({ a, s: treffer(r, a) })).filter(x => x.s > 0);
+    if (!kandidaten.length) {
+      kandidaten = abWare.filter(a => a.nurStueck && alleKennungen(a).some(k => r.kennungen.spaeter?.includes(k))).map(a => ({ a, s: 1 }));
+    }
     if (!kandidaten.length) { fehlend.push(r); continue; }
     const best = Math.max(...kandidaten.map(x => x.s));
     const gleichGut = kandidaten.filter(x => x.s === best).map(x => x.a);
@@ -371,6 +386,8 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     const gemeinsam = x => [...woerter(x.text)].filter(w => rw.has(w)).length;
     const a = gleichGut.sort((x, y) => gemeinsam(y) - gemeinsam(x) || Math.abs(einzelpreis(x) - pr) - Math.abs(einzelpreis(y) - pr)
       || Math.abs(x.menge - r.menge) - Math.abs(y.menge - r.menge))[0];
+    // Die AB nennt nur einen Preis je Stueck: eine andere Menge kann auch m2 sein - nicht vergleichen.
+    if (a.nurStueck && !nah(a.menge, r.menge)) { andereEinheit.push(r); continue; }
     const pa = einzelpreis(a);
     const diffPreis = r2((pr - pa) * r.menge);
     if (diffPreis > TOLERANZ_EUR) {
@@ -383,6 +400,9 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
   }
   if (fehlend.length) {
     return { ergebnis: 'nicht_pruefbar', grund: `${fehlend.length === 1 ? 'Eine Position steht' : `${fehlend.length} Positionen stehen`} in keiner gefundenen AB (z. B. „${fehlend[0].text}“)`, abweichungen: [] };
+  }
+  if (andereEinheit.length) {
+    return { ergebnis: 'nicht_pruefbar', grund: `Mengenangabe in AB und Rechnung verschieden (z. B. „${andereEinheit[0].text}“)`, abweichungen: [] };
   }
   // Zuschlaege je Art: gemeldet, wenn die AB die Art nirgends nennt oder einen anderen Prozentsatz.
   const artImText = new Set(String(abText).split(/\r?\n/).map(zuschlagArt).filter(Boolean));
@@ -430,7 +450,9 @@ export function pruefeRechnung(rechnung, abs = []) {
     const t = ab.texte.find(x => positionenAusText(x).probe);
     if (t === undefined) return nicht(`AB nicht sicher lesbar${gefunden.length > 1 ? ' (eine von mehreren)' : ''}`, { abIds, quelle });
     abPositionen.push(...positionenAusText(t).positionen);
-    abTexte.push(t);
+    // In den Layouts mit eigenem Leser stehen Frachtkosten als Betragszeile; "Versandart: Spedition" oder
+    // "Versandtermin" sind dort Angaben zur Lieferung und decken keine Fracht auf der Rechnung ab.
+    abTexte.push(leseLayout(t, { zuschlagArt }) ? t.replace(/versand(?:art|termin|adresse|anschrift|datum).*$/gim, '') : t);
   }
   return { ...vergleichen(gelesen.positionen, abPositionen, abTexte.join('\n')), abIds, quelle };
 }
