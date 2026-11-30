@@ -3449,3 +3449,15 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   nicht belegte Faelle „ohne Kante gerechnet“ (Zaehler in der Antwort).
 - `dashboard-pruefen.mjs` kennt zusaetzlich `--breiten 1280` (nicht im Standardlauf) fuer breite Tabellen.
 - Die Rechnungspruefung (w-414) ist keine Quelle: ihre Rechnungen sind keiner Kundenbestellung zugeordnet.
+
+## Zentrale Suche: Rufnummern und Belegnummern (30.11.2026)
+
+`operations/lib/kundensuche.mjs` gilt fuer die Befehlspalette (Cmd+K, `/`) und Kunden › Suche.
+
+- **Telefon** (Kunde, Liefer- und Rechnungsanschrift): Eine Eingabe ab sechs Ziffern wird als Ganzes
+  verglichen; `+49`, `0049`, `0`, `(0)` und Trennzeichen sind gleichwertig. Mit `+` oder `0` getippt
+  zaehlt sie ab Anfang, ohne Vorwahl als Stueck. Kuerzere Zahlen (Bestellnummer, PLZ) treffen nie
+  eine Rufnummer.
+- **Sendungs-, Lieferanten-Bestell- und AB-Nummer** aus dem Auftragsfluss: ganze Nummer, abgesetzter
+  Teil oder ab sechs Zeichen ein Stueck, mindestens vier Zeichen mit Ziffer, nie bei `#…`. Der Treffer
+  nennt Art, Nummer und Bestellung (`trefferNummer`). Alle Rollen sehen diese Felder auch im Einkauf.
