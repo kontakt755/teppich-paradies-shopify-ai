@@ -3011,6 +3011,14 @@ Tests: `operations/tests/routinen.test.mjs`, `routine-wache.test.mjs`, `claude-l
 (mit einem falschen `claude`: fehlendes Pflichtwerkzeug, Zeitlimit mit Enkelprozess, Werkzeugprobe),
 `datenstand-pruefen.test.mjs`, `todos.test.mjs`, `api.test.mjs`.
 
+**Datenstand-Dienst, Nacharbeit (30.11., w-415/w-417):** Nach der Prüfung meldet er den
+Produktunterschied des Lexikons (`lib/datenstand-nacharbeit.mjs`, Verlauf in
+`routinen/datenstand/produkte-aenderungen.json`), baut `bestelluebersicht.html` neu und startet
+montags ab 8 Uhr die Musterkunden-Liste (`scripts/musterkunden-liste.mjs`, Regeln in
+`lib/musterkunden.mjs`, nur lesend, Ausgabe 0600 unter `musterkunden/`). Die Routine
+`musterkunden` erscheint erst nach ihrem ersten Lauf in den Routinen (`erstNachLauf`).
+Tests: `datenstand-nacharbeit.test.mjs`, `musterkunden.test.mjs`.
+
 ## 29. Rundgang 26.10.2026 (Paket P5 Control Center)
 
 **Doppelte Sendungsnummer (#30).** `andereBestellungenMitSendung` (`operations/lib/versand.mjs`) sucht
