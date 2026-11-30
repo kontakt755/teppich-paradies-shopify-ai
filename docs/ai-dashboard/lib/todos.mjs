@@ -1018,7 +1018,11 @@ export function sicherungsLage(s, jetzt = new Date()) {
       kontext: 'Die tägliche Sicherung hat auf diesem Mac noch keinen Stand geschrieben – läuft sie? Claude Bescheid geben: „Sicherungsstand fehlt“' };
   }
   const fehler = s.letzterFehler;
-  if (!fehler && s.status !== 'alt' && s.status !== 'fehler') return null;
+  if (!fehler && s.status !== 'alt' && s.status !== 'fehler') {
+    if (!s.ohneRepo?.length) return null;
+    return { ton: 'warn', titel: `Sicherung ohne ${s.ohneRepo.join(' und ')}`,
+      kontext: 'Die übrigen Betriebsdaten sind gesichert, dieses Verzeichnis fehlte im letzten Lauf · Claude Bescheid geben: „Sicherung unvollständig“' };
+  }
   const zuletzt = s.letzterErfolg ? `letzte Sicherung ${SICHERUNG_ZEIT.format(new Date(s.letzterErfolg))}` : 'noch keine erfolgreiche Sicherung';
   const lange = !s.letzterErfolg || jetzt.getTime() - Date.parse(s.letzterErfolg) > 48 * 3600000;
   if (fehler) {

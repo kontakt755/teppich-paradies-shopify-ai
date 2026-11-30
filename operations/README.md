@@ -1000,6 +1000,22 @@ Shopify-Exporte, die der Sync-Dienst neu holt, und die Fotos des Social-Moduls.
 `tests/sicherung.test.mjs` sucht im Code nach `path.join(<Privatordner>, '…')` und schlaegt fehl,
 solange eine neue Ablage in keiner der beiden Listen steht.
 
+**Repositorys (seit 2026-11-30).** Jeder Lauf schreibt je ein vollstaendiges `git bundle --all`
+der Auftrags-App (`~/Developer/tp-auftrags-app`) und des Gedaechtnis-Vaults (`TP_GEDAECHTNIS_DIR`
+oder der Ordner des Hauptcheckouts unter `~/.claude/projects`) nach `repo-bundles/` und prueft es
+mit `git bundle verify`; die Repositorys selbst werden nur gelesen. Fehlt eines oder scheitert
+sein Bundle, steht eine Zeile „WARNUNG: Repository …“ im Protokoll, die uebrige Sicherung laeuft
+weiter und das letzte gepruefte Bundle bleibt im Archiv. „Heute“ und die Shop-Kontrolle zeigen
+dann gelb „Sicherung ohne …“. **Nicht im Bundle:** uncommittete Aenderungen, nicht versionierte
+und ignorierte Dateien, aeltere Stashes (nur der neueste) und die Git-Einstellungen. Die Zahl der
+uncommitteten Eintraege aller Arbeitskopien steht im Protokoll und in `sicherungsstand.json`
+(`repos`).
+
+**Gedaechtnis nicht hochgeladen.** Liegt im Vault seit mehr als 24 Stunden ein Commit, der nicht
+auf `origin` ist, steht im Systemzustand des Control Centers eine Warnung (`gedaechtnisStand()`
+in `lib/betriebszustand.mjs`, Alter ab Autor-Datum, Stand laut letztem Abgleich mit `origin`).
+Abhilfe: `npm run gedaechtnis:sync -- push`.
+
 **Stand und Ueberwachung.** Jede Logzeile (`~/Library/Logs/teppich-paradies-sicherung.log`) traegt
 die Uhrzeit, die letzte heisst „Sicherung fertig“ bzw. „mit Fehler beendet“. Scheitert der Lauf,
 vermerkt er `letzterFehler` (Zeit, Meldung) in `sicherungsstand.json`, ohne `letzterErfolg` zu
@@ -1437,6 +1453,18 @@ Sync-Dienst neu.
    `social.db-wal` und `social.db-shm` beiseitelegen und den Block ab `cd` wiederholen. Ebenfalls im
    Archiv und ohne weiteren Schritt wieder da: `social/highlights.json`, der von Hand eingetragene
    Stand der Instagram-Highlights.
+   **Repositorys aus den Bundles** (nur in noch fehlende Ordner; der Vault-Pfad folgt dem Ort des
+   Hauptcheckouts):
+   ```
+   cd ~/teppich-paradies-analyse/repo-bundles
+   git clone auftrags-app.bundle ~/Developer/tp-auftrags-app
+   VAULT=~/.claude/projects/$(printf '%s' ~/teppich-paradies-shopify-ai | sed 's#/#-#g')/memory
+   git clone gedaechtnis.bundle "$VAULT"
+   ```
+   Alle Branches sind danach als `origin/<name>` da. Beim Vault `origin` wieder auf das private
+   Repository stellen (`git -C "$VAULT" remote set-url origin <Adresse>`). Bei der Auftrags-App
+   zeigt `origin` auf die Bundle-Datei: `git -C ~/Developer/tp-auftrags-app remote remove origin`
+   erst ausfuehren, wenn die benoetigten Branches lokal angelegt sind.
 4. **Zugaenge neu anlegen.** Sie stehen absichtlich nicht im Archiv:
 
    | Zugang | Ort | Anleitung |
@@ -1468,6 +1496,19 @@ Sync-Dienst neu.
    (`social/PLAN.md`) und „Disable key expiry“ setzen (`ARCHITEKTUR.md`, 1d). Den Tailnet-Namen in
    die Dashboard-Plist eintragen (`TP_DASHBOARD_EXTRA_HOSTS`).
 7. Danach die Pruefliste „Nach einem Neustart pruefen“ durchgehen.
+
+### Wiederherstellungsprobe
+
+**2026-11-30** (nur Namen, Anzahl und Groessen geprueft, alles in einem Temp-Ordner, danach
+geloescht):
+
+- Tagesarchiv `2026-11-29.tar.gz` (92,7 MB): 928 von 928 Dateien entpackt (252,8 MB), 185 von 185
+  JSON-Dateien lesbar, `social/sicherung.db` besteht `integrity_check`. Von den `SICHERUNGSPFADE`
+  fehlte nur, was es auf dem Mac nicht gab, dazu die damals noch neuen `repo-bundles`.
+- Probelauf der Sicherung auf dieser Kopie mit Temp-Ziel: Archiv 99,7 MB (+7,0 MB), 6 Sekunden.
+- Beide Bundles daraus geklont, `git fsck --full` ohne Befund: Auftrags-App 181 von 181 Refs und
+  733 von 733 Commits, Vault 2 von 2 Refs und 897 von 897 Commits.
+- Nicht geprobt: die Kopie ausser Haus (Entschluesseln) und ein Zurueckspielen auf einem zweiten Mac.
 
 ### Plan B: der Mac mini faellt laenger aus
 

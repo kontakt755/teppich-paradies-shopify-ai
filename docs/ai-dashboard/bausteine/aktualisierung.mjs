@@ -94,6 +94,14 @@ export function aktualisierungHealth() {
       if (s.status === 'wartet') return { level: 'warn', title: `Dashboard-Update wartet seit ${fmtDateTime(s.wartetSeit)}`, detail: 'Es kam keine ruhige Minute (gerade Eingaben im Dashboard oder ein Codex-Lauf). Der nächste Versuch kommt von selbst.' };
       return { level: 'ok', title: `Dashboard-Updates: aktuell${s.zuletztNachgezogen ? ` · zuletzt übernommen ${fmtDateTime(s.zuletztNachgezogen)}` : ''}`, detail: '' };
     }
+    // Gedaechtnis-Vault (operations/lib/betriebszustand.mjs, gedaechtnisStand): nur melden, wenn etwas liegt.
+    if (quelle === 'gedaechtnis') {
+      if (s.status === 'ok') return null;
+      const melden = 'Bitte Claude im Chat Bescheid geben: „Gedächtnis hochladen“.';
+      if (s.status === 'fehler') return { level: 'warn', title: 'Claude-Gedächtnis: Stand nicht lesbar', detail: melden };
+      return { level: 'warn', title: `Claude-Gedächtnis nicht hochgeladen · wartet seit ${fmtDateTime(s.aeltester)}`,
+        detail: `${s.ungepusht} ${s.ungepusht === 1 ? 'Stand liegt' : 'Stände liegen'} nur auf diesem Mac. ${melden}` };
+    }
     // quelle: Heute laesst diese Zeile aus der Datenzeile weg (Rundgang 26.10.) - sie betrifft
     // keine Shop-Daten und war dort ein Dauerhinweis, den niemand aufloesen konnte.
     if (quelle === 'werkbank') return {
