@@ -137,6 +137,9 @@ function angabenIndex(produkte, variantenVon) {
 /** Ohne Aufkleber (Ware ausgelaufen) nennt die Muster-SKU "M-…" noch die Ware dahinter. */
 const musterQuellSku = p => String(p?.sku || '').match(/^M-(.+)$/i)?.[1]?.trim() || '';
 
+/** Reichen die Lieferantenangaben, um das Muster in der Hand sicher zu erkennen? Name und Nummer, nicht mehrdeutig. */
+const erkennbar = v => !!v && !v.unklar && !!(v.produktname || v.kollektion) && !!(v.farbnummer || v.artikelnummer);
+
 /**
  * @param {object} p
  * @param {object[]} p.auftraege        Auftraege des Bestellmodells (details.lieferadresse, positionen)
@@ -249,8 +252,16 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
       }
       zeilen.forEach((z, i) => {
         const p = positionen[i];
-        const quellSku = z.etikett?.sku || musterQuellSku(p);
+        // Bestelltes (Muster-)Produkt ist im Shop archiviert. Ueber das Sammelprodukt "Kostenloses Muster"
+        // nennt dann nur noch die Quellvariante die Ware.
+        const ausgelaufen = produkte.get(p.handle)?.status === 'ARCHIVED';
+        const quellSku = z.etikett?.sku || musterQuellSku(p) || (ausgelaufen ? text(p.musterQuelle?.sku) : '');
         const v = quellSku ? vorher(quellSku) : null;
+        // Ausgelaufen NACH der Bestellung (#1155): das Muster muss trotzdem raus. Einen Aufkleber gibt es nicht
+        // (der QR-Code fuehrte ins Leere); sagen die Lieferantenangaben eindeutig, welches Muster es ist, ist
+        // das die Zuordnung. Menge und Bestellposition muessen weiter stimmen.
+        const ohneAufkleber = ausgelaufen && z.fehlt.includes('Originalzuordnung') && erkennbar(v);
+        const fehlt = ohneAufkleber ? z.fehlt.filter(f => f !== 'Originalzuordnung' && !z.etikett.fehlt.includes(f)) : z.fehlt;
         const eintrag = eintragVon?.(a.id, p.lineItemId) || null;
         const stand = standVon(statusVon(a.id, p.lineItemId), p);
         // Nur was noch fehlt, "kommt nicht": ein Muster, das trotzdem hier liegt, wird normal gepackt.
@@ -266,13 +277,13 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
         const offenTage = stand === 'offen' && !haengtWerktage ? tageSeit(a.datum, jetzt) : null;
         const m = {
           orderId: a.id, orderName: text(a.name), lineItemId: z.lineItemId,
-          anzahl: Number.isInteger(z.anzahl) ? z.anzahl : null, etikett: z.etikett, fehlt: z.fehlt,
+          anzahl: Number.isInteger(z.anzahl) ? z.anzahl : null, etikett: z.etikett, fehlt,
           bestellt: { titel: text(p.titel), farbe: text(p.farbe) },
           // Produkt in der Produktsuche: "Ins Lager aufnehmen" holt darueber alle Breiten der Farbe.
           produktHandle: text(z.produktHandle) || null,
-          // Bestelltes (Muster-)Produkt ist im Shop archiviert: einen Aufkleber gibt es dafuer bewusst nicht mehr
-          // (der QR-Code fuehrte ins Leere) - die Zeile sagt aber, warum, statt nur "Zuordnung fehlt".
-          ...(produkte.get(p.handle)?.status === 'ARCHIVED' ? { ausgelaufen: true } : {}),
+          // Die Zeile sagt, warum es keinen Aufkleber gibt.
+          ...(ausgelaufen ? { ausgelaufen: true } : {}),
+          ...(ohneAufkleber ? { ohneAufkleber: true } : {}),
           // Nachtraeglich zur Bestellung hinzugefuegt (Bestellbearbeitung in Shopify), sonst null.
           nachbestelltAm: belegt(p.nachbestelltAm) && !Number.isNaN(new Date(p.nachbestelltAm).getTime()) ? text(p.nachbestelltAm) : null,
           vorher: v,
@@ -333,7 +344,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
       direktversand: g.direktversand,
       adressFehlt: [...adressAufkleber.fehlt],
       zuordnungFehlt: unvollstaendig.map(m => `${m.bestellt.titel}${m.bestellt.farbe ? ` – ${m.bestellt.farbe}` : ''}`),
-      aufkleber: muster.reduce((s, m) => s + (m.anzahl || 0), 0) + 1,
+      aufkleber: muster.reduce((s, m) => s + (m.ohneAufkleber ? 0 : m.anzahl || 0), 0) + 1,
       fehlt: [...unvollstaendig.map(m => `${m.bestellt.titel}${m.bestellt.farbe ? ` – ${m.bestellt.farbe}` : ''}`), ...adressAufkleber.fehlt.map(f => `Adresse: ${f}`)],
       nichtBestellt: muster.filter(m => m.stand === 'offen').length,
       gepackt: istGepackt ? { zeit: gepackt[pk].zeit || null, von: gepackt[pk].von || null } : null,
@@ -433,12 +444,12 @@ function markiereVerwechslung(muster) {
  */
 export function aufkleberFuer(kunde, { nurOffen = false } = {}) {
   const muster = nurOffen ? kunde.muster.filter(m => !m.abgehakt && !m.gesperrt) : kunde.muster;
-  return [...muster.flatMap(m => Array.from({ length: m.anzahl || 0 }, () => m.etikett)), kunde.adressAufkleber];
+  return [...muster.flatMap(m => Array.from({ length: m.ohneAufkleber ? 0 : m.anzahl || 0 }, () => m.etikett)), kunde.adressAufkleber];
 }
 
 /** Aufkleber genau eines Musters (Neu-Etikettieren eines einzelnen Musters), je bestellte Anzahl. */
 export function aufkleberFuerMuster(m) {
-  return m?.fehlt?.length || !m?.etikett ? [] : Array.from({ length: m.anzahl || 1 }, () => m.etikett);
+  return m?.ohneAufkleber || m?.fehlt?.length || !m?.etikett ? [] : Array.from({ length: m.anzahl || 1 }, () => m.etikett);
 }
 
 /**
