@@ -116,7 +116,7 @@ gebraeuchlich), Erfassen.
 - **Weiterer Umschlag für diesen Empfänger: #… (bestellt am …, Stand)** = Kopfzeile jedes Umschlags, wenn derselbe
   Empfänger noch einen anderen offenen oder gepackten Umschlag hat; der Link öffnet ihn.
 - **Alle Bestellungen** = alle echten Bestellungen im aktuellen Export, einschliesslich Storno und Archiv; Testbestellungen bleiben gesondert.
-- **Kontrolle nötig** = unklare Artikel, offene Versandbuchung oder manueller Haken ohne nachgewiesenen Versand.
+- **Kontrolle nötig** = unklare Artikel, offene Versandbuchung oder von Hand abgehakt ohne nachgewiesenen Versand.
 
 
 ## Vier Arbeitswege (#1614)
@@ -133,7 +133,7 @@ gebraeuchlich), Erfassen.
 
 ## Shopfokus (#1624)
 
-- **Shop-Übersicht** = Startseite für Warenbestellungen, Muster und Versand; zahlende
+- **Heute** (bis 26.11. „Shop-Übersicht“; ältere Zeilen hier nennen noch den alten Namen) = Startseite für Warenbestellungen, Muster und Versand; zahlende
   Warenkunden stehen zuerst. Allgemeine Laden- und Tagesaufgaben bleiben unter „Weitere Bereiche“.
 - **Waren / Muster / Waren und Muster** = unabhängige Artwahl der Bestellliste. Ein gemischter
   Auftrag bleibt bei Waren und bei Mustern auffindbar; Statusfilter gelten zusätzlich.
@@ -153,7 +153,7 @@ gebraeuchlich), Erfassen.
   ausgebliebener Kauf oder erledigte Arbeit gelesen werden.
 - **Versandt, Empfang noch nicht belegt** = vorhandener Versandstand ohne bestätigte
   Zustellung oder dokumentierten Empfang; kein Beweis eines Verlusts.
-- **Hausknopf** = zurück zur Shop-Übersicht; **Mehr** öffnet weitere vorhandene Arbeitswege.
+- **Hausknopf** = zurück zu „Heute“; **Mehr** öffnet weitere vorhandene Arbeitswege.
 
 ## Aufräumen (#1698)
 
@@ -388,3 +388,15 @@ gebraeuchlich), Erfassen.
 - **Falsch geliefert – Kunde anrufen (13.11.)** = Wahl unter „Etwas anderes ist passiert …“ an einer Bestellung. Der Kunde
   kommt mit dem eingetragenen Grund in die Rückrufliste; die Bestellung trägt eine rote Marke „Falsch geliefert: … ·
   Kunde anrufen“, bis der Rückruf dort auf **Erledigt** steht.
+
+## Einfacher für alle im Laden (26.11.2026)
+
+- **Meine Aufgaben** = große Kacheln oben auf „Heute“ (nicht beim Zugang „Nur Ansicht“): **Bestellungen
+  bearbeiten** (Zahl wie am Menüpunkt „Bestellungen“), **Ware verschicken** (Zeilen in „Von uns abschicken“),
+  **Muster bestellen** (Muster, die beim Lieferanten noch zu bestellen sind), **Muster packen** (Zahl wie am
+  Menüpunkt „Packstation“). „…“ = wird geladen, „–“ = gerade nicht lesbar.
+- **Prüfen: Ist die Ware da und verschickt?** (alt: „Manueller Haken: Waren- und Versandstand
+  prüfen“) = nächster Schritt, wenn eine Bestellung von Hand abgehakt wurde, aber kein Versand eingetragen ist.
+- **Lieferanten-Artikelnummer** statt „Großhändler-ID“ in der Bestellliste.
+- **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Muster bestellen, Packstation, Lieferanten,
+  Lexikon; „Kunden nach Produkt fragen“, „Musterlager“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**.

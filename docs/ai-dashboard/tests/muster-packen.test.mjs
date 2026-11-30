@@ -783,3 +783,18 @@ test('Nachhaken (27.11.): Entwurf sammelt alle ueberfaelligen Muster eines Liefe
   assert.equal(ohne.an, '');
   assert.doesNotMatch(ohne.betreff, /Kundennummer/);
 });
+
+test('ausgelaufene und geloeschte Ware: Lieferantenangaben bleiben durchsuchbar, laufende Angaben gehen vor', () => {
+  const einkauf = (name, nr) => ({ produktname: name, farbnummer: nr });
+  const alt = { handle: 'testalt-teppichboden', titel: 'Testalt', status: 'ARCHIVED', varianten: [{ sku: 'TA-RO', farbe: 'Rot', einkauf: einkauf('Lieferantenware ALTROT', '77') }] };
+  // Geloeschte Farbe eines laufenden Produkts (lexikon-verlauf.mjs: `ehemalige`).
+  const mitAlt = { ...boden, ehemalige: [{ sku: 'TV-BL', farbe: 'Blau', einkauf: einkauf('Lieferantenware BLAU 400', '33') }] };
+  const karte = new Map([[mitAlt.handle, mitAlt], [alt.handle, alt]]);
+  const musterVon = (li, sku) => pos(li, null, { musterQuelle: null, handle: `muster-${sku}`, sku: `M-${sku}` });
+  const r = musterPackliste({ produkte: karte, schluesselVon, jetzt, auftraege: [auftrag(1, '2026-10-17T09:00:00Z', 'Anna Test', [musterVon(11, 'TA-RO')]),
+    auftrag(2, '2026-10-17T09:00:00Z', 'Berta Beispiel', [musterVon(21, 'TV-BL')], { erfuellt: 'FULFILLED' })] });
+  assert.equal(offeneSuche(r.kunden, 'altrot 77', r.ausserhalb).treffer.length, 1);
+  assert.deepEqual(offeneSuche(r.kunden, 'blau 33', r.ausserhalb, { mitFertigen: true }).ausserhalb.map(b => b.orderId), ['gid://shopify/Order/2']);
+  assert.equal(r.kunden[0].muster[0].vorher.produktname, 'Lieferantenware ALTROT');
+  assert.deepEqual(aufkleberFuerMuster(r.kunden[0].muster[0]), [], 'fuer Ausgelaufenes weiterhin kein Aufkleber');
+});

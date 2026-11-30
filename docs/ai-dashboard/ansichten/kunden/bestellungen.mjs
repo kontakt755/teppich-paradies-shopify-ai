@@ -90,6 +90,8 @@ function pruefgruende(z) {
 }
 
 function arbeitsstand(z) { return z.warenarbeit || bestellArbeitsstand(z); }
+/** Anzeige: interne Bezeichnung in das Wort aus BEGRIFFE.md uebersetzen (wie auf Heute). */
+const klartext = t => String(t || '').replaceAll('Großhändler-ID', 'Lieferanten-Artikelnummer');
 function sichtbarerFortschritt(z) { return z.warenarbeit ? z.warenarbeit.fortschritt : z.fortschritt; }
 
 function bestellzeileGefiltert(zeilen, params) {
@@ -316,7 +318,7 @@ function bestellzeileHtml(z, { grund = '' } = {}) {
       <td data-l="Bestellnr.">${hakenKnopf(z)}<a href="${esc(z.adminUrl)}" target="_blank" rel="noopener">${esc(z.orderName)}</a>${neuBadge(z)}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''}</td>
       <td data-l="Kunde">${z.kundenSchluessel ? `<a href="#" data-kunden-open="${esc(z.kundenSchluessel)}">${wertText(z.kundenname)}</a>` : wertText(z.kundenname)}<div class="small muted">${fmtDateTime(z.datum)} · ${betragText(z)}</div>${rueckrufMarke(z)}${grund}</td>
       <td data-l="Stand"><span class="bq-fortschritt ${pk}">${esc(arbeitsstand(z).stand)}</span>${warenPlakette(z)}${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}</td>
-      <td data-l="Nächster Schritt">${esc(arbeitsstand(z).naechstes)}</td>
+      <td data-l="Nächster Schritt">${esc(klartext(arbeitsstand(z).naechstes))}</td>
     </tr>
     ${inhalt ? `<tr class="bq-inhalt${offenKlasse}" data-bq-toggle="${esc(z.orderId)}"><td colspan="4">${inhalt}</td></tr>` : ''}
     ${kunden.erweitert.has(z.orderId) ? `<tr class="bq-detail"><td colspan="4">${musteretikettenBlock(z)}${zeitleisteBlock(auftragAusZeile(z), { kontakt: true })}<details><summary>Kontakt, Zahlung und weitere Angaben</summary>${kontaktZelle(z)}${weitereAngaben(z, tagListe)}</details><details><summary>Artikel und Beleg ansehen</summary>${kundenAuftragKarte(z.auftrag, { ohneStatus: true })}</details>${bestellzeileAktionen(z)}</td></tr>` : ''}`;
@@ -331,7 +333,7 @@ function bestellzeileKarte(z, gruppiert = false, { grund = '' } = {}) {
       <div class="m">${betragText(z)} · ${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)} · ${fmtDate(z.datum)}</div>
       ${rueckrufMarke(z)}${grund}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
       <div class="m"><span class="bq-fortschritt ${pk}">${esc(arbeitsstand(z).stand)}</span>${warenPlakette(z)}</div>
-      <div class="m">${esc(arbeitsstand(z).naechstes)}</div>
+      <div class="m">${esc(klartext(arbeitsstand(z).naechstes))}</div>
     </div>
     <div class="r"><span class="small muted">${kunden.erweitert.has(z.orderId) ? 'zuklappen ▲' : 'Details ▼'}</span></div>
   </div>
@@ -397,7 +399,7 @@ export function viewKundenBestellungen() {
     const text = g.zeilen.map(z => arbeitsstand(z).naechstes).filter(Boolean)
       .reduce((t, schritt) => t.split(schritt).join(''), w.grund)
       .replace(/(,\s*){2,}/g, ', ').replace(/· ,\s*/, '· ').replace(/[\s,·]+$/, '');
-    return text ? `<span class="bq-grund bq-rang-${w.rang}">${esc(text)}</span>` : '';
+    return text ? `<span class="bq-grund bq-rang-${w.rang}">${esc(klartext(text))}</span>` : '';
   };
   const gruppenkopf = g => `<tr class="bq-gruppenkopf"><th colspan="4" scope="rowgroup"><span>${esc(g.name)}</span>${grund(g)}<span class="small muted">${plural(g.zeilen.length, 'Bestellung', 'Bestellungen')}</span></th></tr>`;
   // Ein Kunde, eine Bestellung (der Normalfall): keine eigene Kopfzeile - der Name stand sonst zweimal
@@ -425,7 +427,7 @@ export function viewKundenBestellungen() {
   // Normalfall und steht nicht mehr als Dauersatz oben - nur eine Stoerung der Automatik wird gemeldet.
   return `
     ${art !== 'ware' && d.musterAutomatik?.hinweis ? `<p class="notice warn">${esc(d.musterAutomatik.hinweis)}</p>` : ''}
-    ${pruefen && filter !== 'pruefen' ? `<p class="notice warn"><a href="#/kunden?${esc(pruefLink)}">${plural(pruefen, 'Bestellung braucht', 'Bestellungen brauchen')} Kontrolle</a> – etwa ein manueller Haken ohne Versandnachweis oder unklare Artikel.</p>` : ''}
+    ${pruefen && filter !== 'pruefen' ? `<p class="notice warn"><a href="#/kunden?${esc(pruefLink)}">${plural(pruefen, 'Bestellung braucht', 'Bestellungen brauchen')} Kontrolle</a> – zum Beispiel von Hand abgehakt, aber nicht versendet, oder unklare Artikel.</p>` : ''}
     ${filter === 'pruefen' ? '<p class="notice warn">Hier bleiben auch manuell abgehakte Fälle sichtbar. Prüfe den Versand- und Artikelstand, bevor du einen Fall abschließt.</p>' : ''}
     <div class="bq-leiste">
       <div class="toolbar"><input type="search" placeholder="Suchen – Kunde, E-Mail, Telefon, Bestellnummer, Produkt, Farbe, Tags …" value="${esc(params.get('bq') || '')}" data-param="bq" aria-label="Bestellungen durchsuchen"></div>

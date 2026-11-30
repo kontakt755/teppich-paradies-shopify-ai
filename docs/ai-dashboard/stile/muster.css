@@ -154,7 +154,7 @@
 .lex-etiketten-status .card { padding: 0 16px 16px; margin-bottom: 12px; min-width: 0; overflow-wrap: anywhere; }
 .lex-etiketten-status .card-head { padding-left: 0; padding-right: 0; flex-wrap: wrap; }
 .lex-etiketten-status li { margin-block: 6px; overflow-wrap: anywhere; }
-.lex-etiketten { margin-bottom: 16px; padding: 0 18px 18px; }
+.lex-etiketten { margin-bottom: 16px; padding: 16px 18px 18px; }
 .lex-etiketten .card-head { padding-left: 0; padding-right: 0; }
 .lex-etiketten-auswahl { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
 .lex-etiketten-auswahl label { display: grid; gap: 4px; min-width: 0; }

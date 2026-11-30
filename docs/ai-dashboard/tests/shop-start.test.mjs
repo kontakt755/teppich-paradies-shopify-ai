@@ -7,6 +7,7 @@ import { aufraeumenBlock, aufraeumenUnterProblem } from '../ansichten/heute/aufr
 import { arbeitsquellenStand } from '../lib/arbeitsquellen.mjs';
 import { selbstAbschickenStand, selbstAbschickenBlock } from '../ansichten/heute/selbst-abschicken.mjs';
 import { rausgebenOhne } from '../lib/todos.mjs';
+import { meineAufgabenBlock } from '../ansichten/heute/meine-aufgaben.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 
 const quelle = fs.readFileSync(new URL('../ansichten/heute.mjs', import.meta.url), 'utf8')
@@ -25,7 +26,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
   const api = vm.runInNewContext(quelle + '\ndatenstandZeile=()=>"Datenstand"; viewAlltag=()=>"Expliziter Alltag"; ({viewHeute})', {
     ...kontext, state, einkauf: { auftragsstatus }, kunden: { bestellungen }, heuteDaten, lieferantAnzeige,
     // "Von uns abschicken" (#1995): die echten, reinen Funktionen - ohne Bestellstand kein Block.
-    selbstAbschickenStand, selbstAbschickenBlock, rausgebenOhne,
+    selbstAbschickenStand, selbstAbschickenBlock, rausgebenOhne, meineAufgabenBlock,
     musterNachfassenStand: () => ({ offen: [], erledigt: [], abgemeldet: [] }),
     versandLaeuft: () => null, startBestellarbeit: () => ({}),
     musterAutomatikBlock: () => '',
@@ -51,7 +52,8 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
 
 test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorhandene Nacharbeit', () => {
   const r = start('', { benutzer: { name: 'Test', rolle: 'mitarbeiter' } });
-  assert.match(r.html, /Shop-Übersicht/);
+  assert.match(r.html, />Heute<\/h1>/);
+  assert.ok(r.html.indexOf('Meine Aufgaben') < r.html.indexOf('<div>Waren</div>'), 'Kacheln ganz oben');
   assert.deepEqual(r.bloecke, ['Waren', 'Muster', 'Aufräumen', 'Nacharbeit']);
   for (const name of ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'MusterPacken']) assert.ok(r.geladen.includes(name));
   // Fuer die roten To-dos oben (w-206) kommen dieselben Quellen wie in der Gesamtübersicht mit.
@@ -98,7 +100,7 @@ test('rote To-dos stehen als "Probleme" unter den Warenbestellungen; gelbe nicht
 
 test('alte Alltagssichten bleiben ausdruecklich erreichbar; unbekannte Sicht bleibt Shop', () => {
   for (const sicht of ['laden', 'website', 'alles', 'inhaber']) assert.equal(start(`sicht=${sicht}`).html, 'Expliziter Alltag');
-  assert.match(start('sicht=unbekannt').html, /Shop-Übersicht/);
+  assert.match(start('sicht=unbekannt').html, />Heute<\/h1>/);
 });
 
 // w-284 (07.11.2026): die Nachfrage-Mails stehen unter Kunden › Kunden nach Produkt fragen. Heute zeichnet
@@ -137,9 +139,10 @@ test('Von uns abschicken (#1995): direkt unter den Warenbestellungen, nur mit Ar
     rausgeben(2, [{ schluessel: 'gid://test/Order/2::x1', istMuster: false, text: 'Anderer Testboden', tage: 6 }]),
   ];
   const r = start('', {}, { todos, bestellungen: TEST_BESTELLUNGEN });
-  assert.match(r.html, /Von uns abschicken · 2</);
+  assert.match(r.html, /Von uns abschicken</, 'die Zahl steht nur an der Kachel');
+  assert.match(r.html, /data-aufgabe="verschicken" data-springe="heuteSelbstAbschicken"><span class="aufgabe-zahl">2</);
   const waren = r.html.indexOf('<div>Waren</div>');
-  const block = r.html.indexOf('heuteSelbstAbschicken');
+  const block = r.html.indexOf('id="heuteSelbstAbschicken"');
   assert.ok(waren < block && block < r.html.indexOf('heute-probleme'), 'unter den Warenbestellungen, vor den Problemen');
   assert.match(r.html, /noch zuschneiden/); assert.match(r.html, /eingetroffen – noch packen/);
   assert.match(r.html, /Rolle hinten links/, 'Hinweis aus der Regeldatei');

@@ -123,6 +123,7 @@ import { bestellbarkeit, zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs
 import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksFehler, ProzesslinksSpeicherFehler } from '../operations/lib/prozesslinks.mjs';
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
+import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, nurUeberTitel, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
 import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten-status.mjs';
@@ -4239,7 +4240,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           items: zeilen.slice((seite - 1) * pageSize, seite * pageSize) } };
     },
 
-    lexikonListe({ q = '', page = 1, pageSize = 20, ampel = '' } = {}) {
+    lexikonListe({ q = '', page = 1, pageSize = 20, ampel = '', ausgelaufen = '' } = {}) {
       const dir = privatDirPath || privatDir();
       const file = path.join(dir, 'lexikon', 'produkte.json');
       const daten = readJsonGecacht(file);
@@ -4253,14 +4254,18 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
       const begriffe = suchbegriffe(q);
       const passendJe = new Map();
-      // Ausgelaufenes nur bei einer Suche und hinter den lieferbaren Treffern; beim Durchblaettern bleibt die Liste, wie sie war.
+      // Ausgelaufenes bei einer Suche hinter den lieferbaren Treffern und gesammelt unter "Ausgelaufen";
+      // beim Durchblaettern bleibt die Liste, wie sie war.
+      const alle = this._lexikonMitArchiv();
+      const altes = alle.filter(p => p.status === 'ARCHIVED' || p.ehemalige?.length);
+      const nurAltes = ausgelaufen === '1';
       const treffer = begriffe.length
-        ? this._lexikonMitArchiv().filter(p => {
+        ? (nurAltes ? altes : alle).filter(p => {
           const t = lexikonTreffer(p, begriffe);
           if (t.passt) passendJe.set(p, t.varianten);
           return t.passt;
         })
-        : daten.produkte;
+        : nurAltes ? altes : daten.produkte;
       // Bestellampel: Kopfzahlen ueber alle Treffer der Suche, der Filter "Nur rot/gelb" danach -
       // so passen die Zahl am Knopf und die Liste darunter zusammen.
       const ampeln = lexikonAmpeln(daten, dir);
@@ -4283,7 +4288,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       });
       return {
         verfuegbar: true, quelle: file, erstellt: daten.erstellt || null, anzahl: daten.anzahl ?? daten.produkte.length,
-        ampel: { ...zahlen, filter },
+        ampel: { ...zahlen, filter }, ausgelaufen: { anzahl: altes.length, filter: nurAltes },
         treffer: { count: gezeigt.length, page: p, pageSize: size, pages: Math.max(Math.ceil(gezeigt.length / size), 1), items: seite },
       };
     },
@@ -4620,8 +4625,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     _lexikonMitArchiv() {
       const daten = readJsonGecacht(path.join(privatDirPath || privatDir(), 'lexikon', 'produkte.json'));
       const produkte = Array.isArray(daten?.produkte) ? daten.produkte : [];
-      if (!Array.isArray(daten?.archiviert) || !daten.archiviert.length) return produkte;
-      if (this._archivCache?.daten !== daten) this._archivCache = { daten, alle: [...produkte, ...daten.archiviert] };
+      if (!daten?.archiviert?.length && !daten?.entfallen?.length) return produkte;
+      if (this._archivCache?.daten !== daten) this._archivCache = { daten, alle: mitEntfallenen([...produkte, ...(daten.archiviert || [])], daten.entfallen || []) };
       return this._archivCache.alle;
     },
 
@@ -5790,7 +5795,7 @@ export function rollenbreiteInMetern(wert) {
  */
 function lexikonSuchHinweis(p, passendeVarianten, begriffe) {
   if (!begriffe.length) return { passend: [], passendMehr: 0, lieferantName: null };
-  const echte = (p.varianten || []).filter(v => !v.wunschmass);
+  const echte = [...(p.varianten || []), ...(p.ehemalige || [])].filter(v => !v.wunschmass);
   const gezielt = passendeVarianten.filter(v => !v.wunschmass);
   const ueberTitel = nurUeberTitel(p, begriffe);
   const farbenVon = vs => new Set(vs.map(v => v.farbe || v.titel)).size;
@@ -5803,7 +5808,7 @@ function lexikonSuchHinweis(p, passendeVarianten, begriffe) {
       const farbnummer = v.einkauf?.farbnummer ?? v.original?.farbnummer ?? null;
       const farbe = v.farbe || v.titel || null;
       const key = JSON.stringify([farbe, farbnummer]);
-      if (!je.has(key)) je.set(key, { farbe, farbnummer, artikelnummer: v.einkauf?.artikelnummer ?? v.original?.artikelnummer ?? null });
+      if (!je.has(key)) je.set(key, { farbe, farbnummer, artikelnummer: v.einkauf?.artikelnummer ?? v.original?.artikelnummer ?? null, ...(v.zuletztGesehen !== undefined ? { ausgelaufen: true } : {}) });
     }
   }
   const passend = [...je.values()];
@@ -5814,8 +5819,9 @@ function lexikonSuchHinweis(p, passendeVarianten, begriffe) {
 
 /** Zeilenform fuer die Trefferliste: Bild, Produktname, Produktgruppe, Anzahl Farben, Preis ab, Link-Zeichen. */
 function lexikonListenEintrag(p) {
+  // Ganz geloeschte Produkte haben nur noch `ehemalige`; ihre alten Preise werden nicht angezeigt.
   const varianten = p.varianten || [];
-  const farben = new Set(varianten.map(v => v.farbe).filter(Boolean));
+  const farben = new Set((p.geloescht ? p.ehemalige || [] : varianten).map(v => v.farbe).filter(Boolean));
   // Betrag und Einheit muessen aus derselben Variante kommen. Sonst stand an
   // einem Paketpreis die Einheit einer anderen Variante ("ab 19,50 €/m²",
   // obwohl 19,50 der Paketpreis war).
@@ -5835,7 +5841,7 @@ function lexikonListenEintrag(p) {
   const linkVorhanden = linkRelevant.length > 0 && linkRelevant.every(v => (v.link ? v.link.status === 'vorhanden' : v.original?.gefunden));
   return {
     handle: p.handle, titel: p.titel, produktgruppe: p.produktgruppe || null, bild: p.bild || null, status: p.status || null,
-    farbenAnzahl: farben.size, preisAb, preisEinheit, linkVorhanden,
+    farbenAnzahl: farben.size, preisAb, preisEinheit, linkVorhanden, ausgelaufeneFarben: p.geloescht ? 0 : (p.ehemalige || []).filter(v => !v.wunschmass).length,
   };
 }
 
