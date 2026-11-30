@@ -236,59 +236,18 @@ test('Musterkasten: nur bei Mustern in dieser Sendung, Mischsendung nennt nur da
   assert.ok(misch.includes('products/a%22b%2F..%2Fx?utm_source'), 'fremder Handle bleibt im Shop-Pfad');
 });
 
-// ---- Musterversand gegen Gebuehr (Test 01.12.2026 bis 31.01.2027): Gutscheinkasten nur ueber den Versandbetrag
-const CODE = 'TESTCODE-NUR-IM-TEST';
-const mitCode = { shop: { email: 'laden@example.com', metafields: { custom: { muster_gutscheincode: { value: CODE } } } } };
-const KASTEN = /Gilt ab 150 € Warenwert, einmal einlösbar bis 31\.03\.2027\. Code im Warenkorb eingeben\. Nicht mit anderen Gutscheincodes kombinierbar\./;
-const musterzeile = line('Muster Testvelours', 'M-TEST_036', { _Muster_ID: 'x' });
-const warenzeile = line('Testleiste', 'TEST_1');
-
-test('Mustergebuehr Bestellmail: Kasten mit Preis, Code und Bedingungen nur bei reiner Musterbestellung mit bezahltem Versand', async () => {
-  const bezahlt = await eng.parseAndRender(bestell, { ...base, ...mitCode, attributes: {}, shipping_price: 499, line_items: [musterzeile] });
-  assert.match(bezahlt, /Musterversand: 4,99 €/);
-  assert.match(bezahlt, new RegExp(`Ihr Gutscheincode: <strong[^>]*>${CODE}</strong>`));
-  assert.match(bezahlt, KASTEN);
-  for (const [fall, ctx] of Object.entries({
-    'fruehere Gratisbestellung': { shipping_price: 0, line_items: [musterzeile] },
-    'ohne Versandbetrag': { line_items: [musterzeile] },
-    'Mischbestellung mit Versandkosten': { shipping_price: 499, line_items: [warenzeile, musterzeile] },
-    'Warenbestellung mit Versandkosten': { shipping_price: 499, line_items: [warenzeile] },
-  })) {
-    const html = await eng.parseAndRender(bestell, { ...base, ...mitCode, attributes: {}, ...ctx });
-    assert.doesNotMatch(html, /Gutschein|Musterversand|4,99|150 €/, fall);
-    assert.ok(!html.includes(CODE), fall);
-  }
-});
-
-test('Mustergebuehr Versandmail: Gutschein im Musterkasten nur bei reiner Musterbestellung mit bezahltem Versand', async () => {
+// ---- Mustergebuehr am 30.11.2026 verworfen: Muster bleiben kostenlos, der Gutschein ist deaktiviert
+test('Mustergebuehr verworfen: keine Kundenmail zeigt Gutschein oder Anrechnung, auch nicht bei bezahltem Musterversand', async () => {
+  const shop = { email: 'laden@example.com', metafields: { custom: { muster_gutscheincode: { value: 'TESTCODE-NUR-IM-TEST' } } } };
+  const ctx = { shop, shipping_price: 499, line_items: [line('Muster Testvelours', 'M-TEST_036', { _Muster_ID: 'x' })] };
   const sendung = [mfl('M-TEST_036', 'Muster Testvelours', 'Sand', { _Muster_ID: 'x', _Quellprodukt: 'testvelours' })];
-  const bezahlt = await eng.parseAndRender(versand, { ...vctx(sendung), ...mitCode, shipping_price: 499, line_items: [musterzeile] });
-  assert.match(bezahlt, /rechnen wir Ihnen die 4,99 € für den Musterversand an/);
-  assert.match(bezahlt, new RegExp(`Ihr Gutscheincode: <strong[^>]*>${CODE}</strong>`));
-  assert.match(bezahlt, KASTEN);
-  for (const [fall, ctx] of Object.entries({
-    'fruehere Gratisbestellung': { shipping_price: 0, line_items: [musterzeile] },
-    'Mischbestellung, Muster reisen allein': { shipping_price: 499, line_items: [warenzeile, musterzeile] },
-    'Bestellliste fehlt': { shipping_price: 499 },
-  })) {
-    const html = await eng.parseAndRender(versand, { ...vctx(sendung), ...mitCode, ...ctx });
-    assert.match(html, /Ihr Muster ist unterwegs/, fall);
-    assert.doesNotMatch(html, /Gutschein|4,99|150 €/, fall);
-    assert.ok(!html.includes(CODE), fall);
-  }
-});
-
-test('Mustergebuehr: ohne Metafeld kein leerer Code, Eingabe escaped, kein "kostenlos" mehr und kein Code in den Dateien', async () => {
-  const ohne = await eng.parseAndRender(bestell, { ...base, attributes: {}, shipping_price: 499, line_items: [musterzeile] });
-  assert.match(ohne, /Ihren Gutscheincode nennen wir Ihnen gern: 03301 573 37 20/);
-  assert.doesNotMatch(ohne, /Ihr Gutscheincode:/);
-  // Metafeld ohne Definition kann als blosser Text ankommen
-  const text = await eng.parseAndRender(bestell, { ...base, attributes: {}, shipping_price: 499, line_items: [musterzeile], shop: { metafields: { custom: { muster_gutscheincode: '<b>X1</b>' } } } });
-  assert.match(text, /&lt;b&gt;X1&lt;\/b&gt;<\/strong>/);
-  for (const [name, quelle] of [['Bestellmail', bestell], ['Versandmail', versand]]) {
-    assert.doesNotMatch(quelle.replace(/\{%-? comment[\s\S]*?endcomment -?%\}/g, ''), /kostenlos|gratis/i, name);
-    // Der echte Code gehoert ins Shop-Metafeld, nie ins oeffentliche Repository
-    assert.doesNotMatch(quelle, /Gutscheincode:\s*<strong[^>]*>(?!\{\{)/, name);
+  const mails = {
+    Bestellmail: await eng.parseAndRender(bestell, { ...base, attributes: {}, ...ctx }),
+    Versandmail: await eng.parseAndRender(versand, { ...vctx(sendung), ...ctx }),
+  };
+  for (const [name, html] of Object.entries(mails)) {
+    assert.match(html, /Muster/, name);
+    assert.doesNotMatch(html, /Gutschein|TESTCODE|4,99|150 €/, name);
   }
 });
 
