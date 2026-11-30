@@ -148,6 +148,11 @@ Gegenprobe ist `deliveryProfile.profileItems`, **nicht**
 `productVariantsCount` - das Feld deckelt bei 500 und sieht dadurch auch dann
 richtig aus, wenn Varianten fehlen.
 
+Herstellermuster liegen im Profil **"Herstellermuster kostenlos"** (ebenfalls
+0,00 EUR). `npm run -s import:pruefen` meldet jede versandpflichtige
+Mustervariante ausserhalb dieser beiden Profile als `muster-versandprofil`
+(Entwuerfe als Hinweis).
+
 ## Wenn eine Farbe dazukommt
 
 Musterprodukt der Qualitaet um dieselbe Option/Variante ergaenzen, SKU nach dem

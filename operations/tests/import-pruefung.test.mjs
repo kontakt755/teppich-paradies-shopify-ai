@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { florklasseAusMm, pruefeImporte, jsonlZuProdukten, ueblicheFelder, bericht, istTeppichfliese } from '../lib/import-pruefung.mjs';
-import { argumente } from '../scripts/import-pruefen.mjs';
+import { argumente, BULK_QUERY, bulkQuery, versandprofilLesbar } from '../scripts/import-pruefen.mjs';
 
 let n = 0;
 function produkt(over = {}) {
@@ -402,4 +402,78 @@ test('Florklasse: Grenzen 5,0 und 10,0 mm; Rollenware mit Florhoehe ohne passend
   ];
   const erg = pruefeImporte({ produkte, seit: '2026-11-01' });
   assert.deepEqual(erg.befunde.filter((b) => b.regel === 'florklasse').map((b) => b.titel), ['Ohne Klasse 400cm', 'Falsche Klasse 400cm']);
+});
+
+// Versandprofil (Inhaber 30.11.2026: Muster bleiben kostenlos): 0 EUR haengt nicht am Preis, sondern am Profil.
+const profilVariante = (profil, over = {}) => ({ id: `vp${n}-${profil}`, sku: `M-V-${n}`, title: 'Sand', price: '0.00', image: null, selectedOptions: [{ name: 'Farbe', value: 'Sand' }], custom: {}, requiresShipping: true, versandprofil: profil, ...over });
+const profilMuster = (ware, varianten, over = {}) => musterVon(ware, { createdAt: '2026-08-08T08:00:00Z', variants: varianten, ...over });
+const profilBefunde = (erg) => erg.befunde.filter((b) => b.regel === 'muster-versandprofil');
+const profilWare = (over = {}) => produkt({ createdAt: '2026-08-08T08:00:00Z', ...over });
+
+test('Mustervariante ausserhalb der 0-Euro-Musterprofile ist ein Fehler, auch im Bestand', () => {
+  const ware = profilWare();
+  const muster = profilMuster(ware, [profilVariante('Allgemeines Profil'), profilVariante('Kostenlose Muster'), profilVariante('TEST Mustertarif')]);
+  const erg = pruefeImporte({ produkte: [ware, muster], seit: '2026-11-01' });
+  assert.equal(erg.geprueft, 0);
+  assert.deepEqual(profilBefunde(erg).map((b) => `${b.handle}:${b.stufe}`), [`${muster.handle}:fehler`]);
+  assert.match(profilBefunde(erg)[0].text, /^2 von 3 Mustervariante\(n\).*"Allgemeines Profil", "TEST Mustertarif".*"Kostenlose Muster"/);
+});
+
+test('Versandprofil: beide 0-Euro-Musterprofile und Varianten ohne Versandpflicht sind in Ordnung', () => {
+  const ware = profilWare();
+  const muster = profilMuster(ware, [
+    profilVariante('Kostenlose Muster'),
+    profilVariante('Herstellermuster kostenlos'),
+    profilVariante('Allgemeines Profil', { requiresShipping: false }),
+  ]);
+  assert.deepEqual(profilBefunde(pruefeImporte({ produkte: [ware, muster], seit: '2026-11-01' })), []);
+});
+
+test('Versandprofil: gilt auch fuer das Sammelmuster, neue Musterprodukte und --handles (Ware oder Muster)', () => {
+  const sammel = produkt({ handle: 'kostenloses-muster', productType: 'Musterservice', status: 'UNLISTED', createdAt: '2026-08-08T08:00:00Z', variants: [profilVariante('Allgemeines Profil', { sku: 'TP-MUSTER-000' })] });
+  assert.equal(profilBefunde(pruefeImporte({ produkte: [sammel], seit: '2026-11-01' })).length, 1);
+
+  const ware = profilWare();
+  const muster = profilMuster(ware, [profilVariante('Allgemeines Profil')], { createdAt: NEU });
+  // Neu angelegt: genau eine Meldung, obwohl Neu-Pruefung und Bestandsabgleich beide hinsehen.
+  assert.equal(profilBefunde(pruefeImporte({ produkte: [ware, muster], seit: '2026-11-01' })).length, 1);
+  for (const handles of [[muster.handle], [ware.handle], [ware.handle, muster.handle]]) {
+    assert.equal(profilBefunde(pruefeImporte({ produkte: [ware, muster], handles })).length, 1, handles.join(','));
+  }
+});
+
+test('Versandprofil: Entwurf ist ein Hinweis, Archiv kein Befund', () => {
+  const ware = profilWare();
+  const entwurf = profilMuster(ware, [profilVariante('Allgemeines Profil')], { status: 'DRAFT', onlineStoreUrl: null });
+  assert.deepEqual(profilBefunde(pruefeImporte({ produkte: [ware, entwurf], seit: '2026-11-01' })).map((b) => b.stufe), ['hinweis']);
+  const ware2 = profilWare();
+  const archiv = profilMuster(ware2, [profilVariante('Allgemeines Profil')], { status: 'ARCHIVED', onlineStoreUrl: null });
+  assert.deepEqual(profilBefunde(pruefeImporte({ produkte: [ware2, archiv], seit: '2026-11-01' })), []);
+});
+
+test('Versandprofil nicht lesbar: sichtbarer Hinweis statt stillem Bestehen', () => {
+  const ware = profilWare();
+  const muster = profilMuster(ware, [profilVariante(null)]);
+  const erg = pruefeImporte({ produkte: [ware, muster], seit: '2026-11-01' });
+  assert.deepEqual(profilBefunde(erg).map((b) => `${b.handle}:${b.stufe}`), ['versandprofil:hinweis']);
+  assert.match(profilBefunde(erg)[0].text, /1 Mustervariante\(n\) in 1 Musterprodukt\(en\) nicht geprueft/);
+});
+
+test('jsonlZuProdukten liest Versandprofil und Versandpflicht; die Bulk-Abfrage fragt beides ab', () => {
+  const zeilen = [{ id: 'gid://shopify/Product/1', handle: 'muster-p', title: 'M', status: 'UNLISTED' },
+    { id: 'gid://shopify/ProductVariant/5', sku: 'M-S', __parentId: 'gid://shopify/Product/1', inventoryItem: { requiresShipping: true }, deliveryProfile: { name: 'Kostenlose Muster' } },
+    { id: 'gid://shopify/ProductVariant/6', sku: 'M-T', __parentId: 'gid://shopify/Product/1' },
+  ].map((z) => JSON.stringify(z)).join('\n');
+  const [p] = jsonlZuProdukten(zeilen);
+  assert.deepEqual(p.variants.map((v) => [v.versandprofil, v.requiresShipping]), [['Kostenlose Muster', true], [null, true]]);
+  assert.match(BULK_QUERY, /deliveryProfile \{ name \}/);
+  assert.match(BULK_QUERY, /inventoryItem \{ requiresShipping \}/);
+  assert.doesNotMatch(bulkQuery({ mitVersandprofil: false }), /deliveryProfile/);
+});
+
+test('versandprofilLesbar: fehlendes Recht auf Versandprofile wird erkannt, andere Fehler bleiben Fehler', async () => {
+  const proxy = (fehler) => ({ execute: async () => { if (fehler) throw new Error(fehler); return {}; } });
+  assert.equal(await versandprofilLesbar(proxy(null)), true);
+  assert.equal(await versandprofilLesbar(proxy('Shopify GraphQL: Access denied for deliveryProfile field.')), false);
+  await assert.rejects(versandprofilLesbar(proxy('HTTP 503')), /503/);
 });

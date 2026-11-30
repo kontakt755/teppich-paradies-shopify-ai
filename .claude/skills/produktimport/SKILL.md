@@ -84,8 +84,11 @@ URLs als `lieferant-a.example`. Rohdaten nur unter `~/teppich-paradies-analyse/l
     auch Teppichfliesen ohne `ohne-muster` und Ware ohne Musterservice, deren Musterprodukt
     noch auf ACTIVE oder UNLISTED steht - ohne `--handles` auch im Bestand. Fehler beheben,
     Hinweise belegt nachtragen oder als offenen Fall notieren. Ohne `.env.local` im
-    Worktree: `TP_ENV_LOCAL=<Betriebskopie>/.env.local` oder `--bulk-query` ueber den
-    Shopify-MCP und das JSONL per `--jsonl` uebergeben.
+    Worktree: `TP_ENV_LOCAL=<Betriebskopie>/.env.local`. Gemeldet wird auch jede
+    versandpflichtige Mustervariante ausserhalb von "Kostenlose Muster" und "Herstellermuster
+    kostenlos" (`muster-versandprofil`). Dafuer braucht der Zugang `read_shipping`; meldet der
+    Lauf "nicht geprueft", den Export nur lesend ueber die Shopify CLI holen (Befehle im Kopf
+    von `operations/scripts/import-pruefen.mjs`) und per `--jsonl` uebergeben.
     Danach `npm run -s auslauf:sortieren`: Neue Produkte landen in manuell sortierten
     Kategorien hinten, also hinter den Auslaufartikeln. Meldet es "TUN", mit
     `-- --schreiben` nachziehen.
