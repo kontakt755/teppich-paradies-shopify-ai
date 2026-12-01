@@ -91,7 +91,7 @@ test('Einstiege ohne Produkt: keine Gruppe Teppichfliesen, Vorlage ueberschreibt
   const section = read('sections/tp-sample-checkout.liquid');
   const schema = JSON.parse(section.split('{% schema %}')[1].split('{% endschema %}')[0]);
   const zeilen = schema.settings.find((s) => s.id === 'kategorien').default.split('\n');
-  assert.deepEqual(zeilen.map((z) => z.split('|')[0]), ['Teppichboden', 'Klickvinyl', 'Klebevinyl', 'Vinyl von der Rolle', 'Linoleum']);
+  assert.deepEqual(zeilen.map((z) => z.split('|')[0]), ['Teppichboden', 'Klickvinyl', 'Klebevinyl']);
   const vorlage = read('templates/page.muster.json');
   assert.doesNotMatch(vorlage, /kategorien|teppichfliesen/i);
 });

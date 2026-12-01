@@ -1,9 +1,8 @@
 // Musterregeln nach dem Vertretergespraech mit dem Hauptlieferanten (12.10.2026):
 // Laminat, Parkett, Kork nur auf Anfrage (Inhaber 14.10.2026), Klickvinyl-Muster kommt als Klebe-Ausfuehrung.
-// Vinyl von der Rolle und Linoleum hatten am 12.10. den Tag ohne-muster
-// bekommen; seit 13.10. schneiden wir die Muster selbst aus einem Probestueck
-// (Inhaber) - Tag wieder entfernt, Einstiege auf der Musterseite wieder da.
-// Der Tag ohne-muster selbst wirkt weiter (z. B. Ware von Lieferant C).
+// Vinyl von der Rolle und Linoleum: ohne Muster seit 12.10., vom 13.10. an
+// wieder mit Muster aus selbst gekauften Probestuecken, seit 01.12.2026 wieder
+// ohne (Tag ohne-muster; keine Einstiege und keine Musterzusage in den Kategorien).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -87,14 +86,18 @@ test('Vinyl von der Rolle und Linoleum mit ohne-muster: kein Musterknopf', async
   }
 });
 
-test('Musterseite fuehrt Vinyl von der Rolle und Linoleum wieder als Einstieg (13.10.2026)', () => {
+test('Musterseite, Startseite und Kategorien versprechen bei Rollenvinyl und Linoleum kein Muster (01.12.2026)', () => {
   const s = read('sections/tp-sample-checkout.liquid');
   const def = JSON.parse(s.slice(s.indexOf('{% schema %}') + 12, s.indexOf('{% endschema %}'))).settings.find(x => x.id === 'kategorien').default;
   assert.match(def, /Teppichboden\|/);
-  assert.match(def, /Vinyl von der Rolle\|\/collections\/vinylboden-vinyl-von-der-rolle/);
-  assert.match(def, /Linoleum\|\/collections\/linoleumboden-1/);
+  assert.match(def, /Klickvinyl\|/);
+  assert.doesNotMatch(def, /Vinyl von der Rolle|Linoleum/);
   for (const datei of ['sections/tp-start-muster.liquid', 'templates/index.json']) {
-    assert.match(read(datei), /Teppichboden, Vinyl oder Linoleum/, datei);
+    assert.match(read(datei), /Teppichboden oder Vinyl – /, datei);
+    assert.doesNotMatch(read(datei), /Vinyl oder Linoleum – /, datei);
+  }
+  for (const datei of ['templates/collection.linoleumboden.json', 'templates/collection.vinylboden-rollenvinyl.json']) {
+    assert.doesNotMatch(read(datei), /[Kk]ostenlose[sn]? Muster/, datei);
   }
 });
 

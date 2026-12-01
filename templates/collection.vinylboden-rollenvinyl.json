@@ -28,20 +28,11 @@
             "emoji": "☆",
             "text": "Bewertet bei Google"
           }
-        },
-        "feature_etH3ym": {
-          "type": "feature",
-          "settings": {
-            "marker_type": "icon",
-            "emoji": "⌁",
-            "text": "Kostenlose Muster für die meisten Dekore"
-          }
         }
       },
       "block_order": [
         "feature_frYUUN",
-        "feature_Qftggn",
-        "feature_etH3ym"
+        "feature_Qftggn"
       ],
       "name": "Hero Split Features",
       "settings": {

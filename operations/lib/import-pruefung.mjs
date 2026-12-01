@@ -79,9 +79,24 @@ export function istTeppichfliese(p) {
   return (p.collections ?? []).some((h) => FLIESEN_SAMMLUNGEN.includes(h));
 }
 
-/** Kein Musterservice: Tag ohne-muster (gilt je Kollektion fuer alle Warenprodukte) oder Teppichfliese. */
+/**
+ * Vinyl von der Rolle und Linoleum haben seit 2026-12-01 keinen Musterservice (Abschnitt 9):
+ * Keiner der Lieferanten gibt dort Muster ab. Restposten (Tag sonderposten) liegen bei uns,
+ * ihr Muster schneiden wir selbst.
+ */
+export const ROLLENBELAG_ARTEN = Object.freeze(['vinyl von der rolle', 'linoleumboden']);
+
+export function istRollenbelag(p) {
+  if (istMusterProdukt(p) || (p.tags ?? []).some((t) => klein(t) === 'sonderposten')) return false;
+  return ROLLENBELAG_ARTEN.includes(klein(p.productType));
+}
+
+/** Warengruppen, die ohne Tag ohne-muster ein Fehler sind. */
+const ohneServiceArt = (p) => istTeppichfliese(p) || istRollenbelag(p);
+
+/** Kein Musterservice: Tag ohne-muster (gilt je Kollektion fuer alle Warenprodukte) oder eine Warengruppe ohne Muster. */
 export function ohneMusterservice(p) {
-  return (p.tags ?? []).some((t) => klein(t) === 'ohne-muster') || istTeppichfliese(p);
+  return (p.tags ?? []).some((t) => klein(t) === 'ohne-muster') || ohneServiceArt(p);
 }
 
 /** In diesen Zustaenden ist ein Musterprodukt fuer Kunden erreichbar; DRAFT und ARCHIVED sind es nicht. */
@@ -204,6 +219,12 @@ function fliesenBefund(p) {
   return befund(p, 'fehler', 'muster-teppichfliese', 'Teppichfliese ohne Tag ohne-muster - Teppichfliesen, -planken und Sauberlauf-Fliesen haben keinen Musterservice: Tag setzen, kein Musterprodukt anlegen');
 }
 
+function rollenbelagBefund(p) {
+  return befund(p, 'fehler', 'muster-rollenbelag', 'Vinyl von der Rolle oder Linoleum ohne Tag ohne-muster - dort gibt es keinen Musterservice: Tag setzen, kein Musterprodukt anlegen');
+}
+
+const ohneServiceBefund = (p) => (istTeppichfliese(p) ? fliesenBefund(p) : rollenbelagBefund(p));
+
 /**
  * Ware ohne Musterservice, deren Musterprodukt noch erreichbar ist (Regel "ganze Kollektion
  * ohne Muster": Tag ohne-muster an der Ware, Musterprodukt auf DRAFT). Archivierte Ware
@@ -324,11 +345,11 @@ export function pruefeImporte({ produkte, seit, handles = null, nachBezeichnung 
       }
     }
 
-    // Teppichfliesen haben keinen Musterservice: statt Musterprodukt und Farbnamen zaehlt dort der Tag.
-    const fliese = istTeppichfliese(p);
-    if (fliese && musterMoeglich(p)) befunde.push(fliesenBefund(p));
+    // Ohne Musterservice (Teppichfliesen, Rollenvinyl, Linoleum): statt Musterprodukt und Farbnamen zaehlt dort der Tag.
+    const ohneArt = ohneServiceArt(p);
+    if (ohneArt && musterMoeglich(p)) befunde.push(ohneServiceBefund(p));
     meldeMusterTrotzdem(p);
-    const musterservice = musterMoeglich(p) && !fliese;
+    const musterservice = musterMoeglich(p) && !ohneArt;
 
     const ohneName = musterservice ? ohneBezeichnung(p, nachBezeichnung) : [];
     if (ohneName.length) befunde.push(befund(p, 'fehler', 'muster-bezeichnung', `${ohneName.length} Variante(n) von Lieferant ${lieferantenVon(ohneName)} ohne einkauf.farbname - die Musterautomatik bestellt deren Muster nicht`));
@@ -354,8 +375,8 @@ export function pruefeImporte({ produkte, seit, handles = null, nachBezeichnung 
       // Eine Kollektion wird spaeter herausgenommen, ein Musterprodukt bleibt dabei leicht stehen.
       meldeMusterTrotzdem(p);
       if (p.status !== 'ACTIVE') continue;
-      if (istTeppichfliese(p)) {
-        if (musterMoeglich(p)) befunde.push(fliesenBefund(p));
+      if (ohneServiceArt(p)) {
+        if (musterMoeglich(p)) befunde.push(ohneServiceBefund(p));
         continue;
       }
       if (!musterMoeglich(p)) continue;
