@@ -577,7 +577,7 @@
     "tp_header_suche": {
       "type": "tp-header-suche",
       "settings": {
-        "platzhalter": "Suchen: grauer Teppichboden, Vinyl Eiche, Sockelleiste weiß …"
+        "platzhalter": "Suchen: Teppich, Vinyl …"
       },
       "blocks": {
         "c1": {

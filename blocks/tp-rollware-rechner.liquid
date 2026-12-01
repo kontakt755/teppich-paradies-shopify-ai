@@ -1187,8 +1187,11 @@
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-mess { color: var(--tp-rwc-muted); }
 
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 12px 0; font-size: var(--tp-fs-sm); line-height: 1.5; color: #595959; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile span:not(:last-child)::after { content: '\00b7'; margin: 0 6px; }
+  /* Trennpunkt VOR jedem Teil; am Zeilenanfang schneidet clip-path ihn weg -
+     so steht nie ein Punkt am Zeilenende oder -anfang. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 12px 0 12px -14px; clip-path: inset(0 0 0 14px); font-size: var(--tp-fs-sm); line-height: 1.5; color: #595959; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile > span { position: relative; padding-left: 14px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile > span::before { content: '\00b7'; position: absolute; left: 5px; top: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-skizze { margin: 0 0 10px; font-size: var(--tp-fs-sm); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-skizze summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 

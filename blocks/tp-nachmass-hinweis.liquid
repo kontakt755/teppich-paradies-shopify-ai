@@ -13,6 +13,13 @@
   Handle wie Passion Yasmin, 2026-10-16), gilt das erste kaufbare Produkt aus
   service.einfass_gruppe der Meterware - mit derselben Rueckverweis-Pflicht.
   Raummass zaehlt nicht: das ist kein Teppich, sondern die Karte im Rechner.
+
+  Bild (2026-12-01): immer die gewaehlte Farbe, nie ein festes Foto - sonst
+  steht "Dieselbe Qualitaet" neben einem fremden Belag. Reihenfolge: Bild der
+  passenden Teppich-Variante (meist die gekettelte Kante), sonst Bild der
+  Meterware-Variante. Raumfotos taugen im kleinen Feld nicht und werden
+  uebersprungen. Ohne passendes Bild bleibt das Feld weg. Beim Farbwechsel
+  zieht assets/tp-nachmass-hinweis.js Bild und Link aus der Serverausgabe nach.
 {% enddoc %}
 
 {%- liquid
@@ -42,19 +49,35 @@
   {%- liquid
     assign tnh_farbe = product.selected_or_first_available_variant.option1
     assign tnh_url = tnh_ziel.url
+    assign tnh_bild = blank
     for tnh_v in tnh_ziel.variants
       if tnh_v.available and tnh_v.metafields.service.einfassen.value == 'Verfügbar'
         if tnh_v.metafields.service.basisvariante.value.option1 == tnh_farbe
           assign tnh_url = tnh_ziel.url | append: '?variant=' | append: tnh_v.id
+          assign tnh_alt = tnh_v.featured_image.alt | downcase
+          unless tnh_alt contains 'raumbild' or tnh_alt contains 'raumansicht'
+            assign tnh_bild = tnh_v.featured_image
+          endunless
           break
         endif
       endif
     endfor
+    if tnh_bild == blank
+      assign tnh_alt = product.selected_or_first_available_variant.featured_image.alt | downcase
+      unless tnh_alt contains 'raumbild' or tnh_alt contains 'raumansicht'
+        assign tnh_bild = product.selected_or_first_available_variant.featured_image
+      endunless
+    endif
+    # Eine einzige Variante (Restrolle): das Produktbild zeigt genau diese Farbe.
+    if tnh_bild == blank and product.variants.size == 1
+      assign tnh_bild = product.featured_image
+    endif
   -%}
-  <a class="tp-nmh" href="{{ tnh_url }}" data-tp-nachmass-hinweis {{ block.shopify_attributes }}>
+  <script src="{{ 'tp-nachmass-hinweis.js' | asset_url }}" defer></script>
+  <a class="tp-nmh" href="{{ tnh_url }}" data-tp-nachmass-hinweis="{{ product.id }}" {{ block.shopify_attributes }}>
     <span class="tp-nmh__bild" aria-hidden="true">
-      {%- if block.settings.bild != blank -%}
-        {{ block.settings.bild | image_url: width: 240 | image_tag: loading: 'lazy', widths: '120, 180, 240', sizes: '88px', alt: '' }}
+      {%- if tnh_bild != blank -%}
+        {{ tnh_bild | image_url: width: 240 | image_tag: loading: 'lazy', widths: '120, 180, 240', sizes: '88px', alt: '' }}
       {%- endif -%}
     </span>
     <span class="tp-nmh__text">
@@ -108,11 +131,6 @@
       "id": "satz",
       "label": "Satz",
       "default": "Dieselbe Qualität, zentimetergenau zugeschnitten und rundum eingefasst."
-    },
-    {
-      "type": "image_picker",
-      "id": "bild",
-      "label": "Bild"
     }
   ],
   "presets": [

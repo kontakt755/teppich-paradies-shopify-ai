@@ -1,0 +1,24 @@
+{%- doc -%}
+  Anzeigereihenfolge der Werte eines Listenfilters: Indizes in filter.values,
+  durch ";" getrennt. Leer = gelieferte Reihenfolge.
+
+  Nur die Nutzschicht wird nach Zahl geordnet: Search & Discovery stellte
+  "2 mm" vor "0,20 mm" (Rundgang 01.12.2026).
+
+  @param {object} filter - der Listenfilter
+{%- enddoc -%}
+{%- liquid
+  if filter.param_name == 'filter.p.m.custom.nutzschicht'
+    assign tp_ff_schluessel = ''
+    for tp_ff_v in filter.values
+      assign tp_ff_zahl = tp_ff_v.label | replace: ',', '.' | split: ' ' | first | times: 100.0 | round | plus: 100000
+      assign tp_ff_schluessel = tp_ff_schluessel | append: tp_ff_zahl | append: ':' | append: forloop.index0 | append: ';'
+    endfor
+    assign tp_ff_sortiert = tp_ff_schluessel | split: ';' | sort
+    for tp_ff_s in tp_ff_sortiert
+      assign tp_ff_ix = tp_ff_s | split: ':' | last
+      echo tp_ff_ix
+      echo ';'
+    endfor
+  endif
+-%}
