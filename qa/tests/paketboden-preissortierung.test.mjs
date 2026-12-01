@@ -7,7 +7,8 @@ import { Liquid } from 'liquidjs';
 const source = readFileSync('snippets/sorting.liquid', 'utf8')
   .replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/g, '')
   .replace(/{% stylesheet %}[\s\S]*?{% endstylesheet %}/g, '');
-const engine = new Liquid({ templates: { icon: '', 'accordion-custom-component': '{{ children }}' } });
+// 'tp-aktion-laufend' liefert im Shop "prozent|datum" oder nichts; hier steht das Ergebnis am Testprodukt.
+const engine = new Liquid({ templates: { icon: '', 'accordion-custom-component': '{{ children }}', 'tp-aktion-laufend': '{{ product.aktion }}' } });
 engine.registerFilter('t', () => 'Sortieren');
 engine.registerFilter('inline_asset_content', () => '');
 const sort_options = ['manual', 'best-selling', 'title-ascending', 'price-ascending', 'price-descending', 'created-descending']
@@ -33,7 +34,7 @@ test('Pakettypen und gemischtes Vinyl entfernen nur beide Preisoptionen aus Sele
   }
 });
 
-test('Rollenware, Teppiche und Suche behalten beide nativen Preisoptionen', async () => {
+test('Rollenware, Teppicharten und Suche behalten beide nativen Preisoptionen', async () => {
   for (const [types, page] of [[['Vinylboden'], 'collection'], [['Teppichboden'], 'collection'], [['Wohnteppich', 'Dekofell'], 'collection'], [['Klickvinyl'], 'search']]) {
     const html = await render(types, 'price-ascending', page);
     assert.doesNotMatch(html, /data-tp-price-sort-blocked/);
@@ -51,6 +52,35 @@ test('Alte Preislinks zeigen bis zur echten Standardsortierung keine falsche Aus
   }
   const fallback = await render(['Kork'], 'price-ascending', 'collection', 'price-ascending');
   assert.match(fallback, /data-tp-sort-fallback="manual"/);
+});
+
+const renderKategorie = (handle, aktionen = []) =>
+  engine.parseAndRender(source, {
+    request: { page_type: 'collection' },
+    collection: { handle, all_types: [], products: aktionen.map((aktion) => ({ aktion })) },
+    results: { sort_options, default_sort_by: 'best-selling' }, sort_by: 'best-selling',
+    section_id: 'collection', suffix: 'overflow', should_use_select_on_mobile: true,
+  });
+const gesperrt = (html) => /data-tp-price-sort-blocked="true"/.test(html) && !/value="price-(ascending|descending)"/.test(html);
+
+test('Alle Zubehoer-Kategorien bieten keine Preissortierung an', async () => {
+  for (const handle of ['zubehoer', 'zubehoer-bauchemie', 'zubehoer-werkzeug']) {
+    assert.ok(gesperrt(await renderKategorie(handle)), handle);
+  }
+  for (const handle of ['teppiche-standardgroessen', 'runde-teppiche', 'teppichboden', 'angebote-leisten-zubehoer']) {
+    assert.ok(!gesperrt(await renderKategorie(handle)), handle);
+  }
+});
+
+test('Teppich nach Mass: gesperrt nur, wenn eine Aktion einen Teil der Kategorie trifft', async () => {
+  const aktion = '15|2026-12-14';
+  assert.ok(gesperrt(await renderKategorie('wollteppich-nach-mass', [aktion, ''])));
+  assert.ok(gesperrt(await renderKategorie('wollteppich-nach-mass', ['', '', aktion])));
+  assert.ok(gesperrt(await renderKategorie('wollteppich-nach-mass', [aktion, '10|2026-12-14'])));
+  assert.ok(!gesperrt(await renderKategorie('designteppiche-nach-mass', [aktion, aktion])));
+  assert.ok(!gesperrt(await renderKategorie('vorwerk-teppiche-nach-mass', ['', ''])));
+  assert.ok(!gesperrt(await renderKategorie('vorwerk-teppiche-nach-mass', [' \n ', ''])));
+  assert.ok(!gesperrt(await renderKategorie('teppichboden', [aktion, ''])));
 });
 
 const facets = readFileSync('assets/facets.js', 'utf8');

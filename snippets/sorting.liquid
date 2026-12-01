@@ -23,6 +23,31 @@
     if tp_paket_kollektionen contains collection.handle
       assign tp_price_sort_blocked = true
     endif
+    # Zubehoer mischt Preiseinheiten (Stueck, Meter, Gebinde): Shopify sortiert
+    # nach der billigsten Variante, die Karte zeigt oft eine andere - die
+    # Reihenfolge wirkte zufaellig (w-526, Inhaber 01.12.2026).
+    assign tp_zubehoer_praefix = collection.handle | slice: 0, 8
+    if tp_zubehoer_praefix == 'zubehoer'
+      assign tp_price_sort_blocked = true
+    endif
+    # Teppich nach Mass waehrend einer zentralen Aktion: Ist nur ein Teil der
+    # Kategorie reduziert, zeigt die Karte den Aktionspreis, Shopify sortiert
+    # aber nach dem Variantenpreis. Alle oder keiner reduziert bleibt sortiert.
+    if tp_price_sort_blocked == false and collection.handle contains 'nach-mass'
+      assign tp_erster_stand = 'offen'
+      for tp_produkt in collection.products limit: 50
+        capture tp_aktion_stand
+          render 'tp-aktion-laufend', product: tp_produkt
+        endcapture
+        assign tp_aktion_stand = tp_aktion_stand | strip | append: '|' | split: '|' | first | default: 'ohne'
+        if tp_erster_stand == 'offen'
+          assign tp_erster_stand = tp_aktion_stand
+        elsif tp_aktion_stand != tp_erster_stand
+          assign tp_price_sort_blocked = true
+          break
+        endif
+      endfor
+    endif
   endif
   assign tp_sort_options = results.sort_options
   assign default_sort_by = results.default_sort_by
