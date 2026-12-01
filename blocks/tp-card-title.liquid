@@ -84,7 +84,29 @@
     # gross nur der Name (Inhaber 2026-10-02). Schreibweise unveraendert aus
     # Hersteller und Titel - die Markenvorgabe verlangt sie so.
     assign tp_ct_marke = closest.product.vendor | remove: '-Kollektion' | strip
-    if closest.product.title contains '-Kollektion ' and tp_ct_marke != blank and tp_ct_woerter.size > 2
+    # Massteppiche: grosser Name ohne "Teppich nach Mass", die Kante steht als
+    # kleine Zeile darueber (Inhaber 2026-12-01: Titel waren zu lang, Karten
+    # unruhig). Der volle Titel bleibt Link und Barrierefreiheit.
+    if tp_ct_typ == 'teppich nach maß'
+      assign tp_ct_teile = closest.product.title | split: ' – '
+      assign tp_ct_name = tp_ct_teile | first | remove: ' Kettelteppich nach Maß' | remove: ' Teppich nach Maß' | strip
+      assign tp_ct_kante = tp_ct_teile | slice: 1 | first
+      if closest.product.title contains 'Kettelteppich'
+        assign tp_ct_linie = 'Gekettelt'
+      elsif tp_ct_kante contains 'Paspel'
+        assign tp_ct_linie = 'Paspel'
+      elsif tp_ct_kante contains 'Cover'
+        assign tp_ct_linie = 'Cover'
+      elsif tp_ct_kante contains 'Umgeschlagene'
+        assign tp_ct_linie = 'Cover Deluxe'
+      endif
+      if tp_ct_linie != blank and tp_ct_name != blank
+        assign tp_ct_art = 'nach Maß'
+        assign tp_card_title_display = tp_ct_name
+      else
+        assign tp_ct_linie = ''
+      endif
+    elsif closest.product.title contains '-Kollektion ' and tp_ct_marke != blank and tp_ct_woerter.size > 2
       assign tp_ct_linie = tp_ct_marke
       assign tp_ct_art = closest.product.type
       assign tp_card_title_display = tp_ct_woerter | last

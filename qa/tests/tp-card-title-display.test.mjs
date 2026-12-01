@@ -65,3 +65,12 @@ test('resource cards leave non-product resource titles unchanged', async () => {
     'Teppichboden für Ihr Zuhause',
   );
 });
+
+test('Kartentitel-Block kürzt Maßteppiche auf Name plus Kantenzeile', async () => {
+  const block = await readFile(path.join(root, 'blocks/tp-card-title.liquid'), 'utf8');
+  assert.match(block, /tp_ct_typ == 'teppich nach maß'/);
+  for (const kante of ["'Gekettelt'", "'Paspel'", "'Cover'", "'Cover Deluxe'"]) {
+    assert.ok(block.includes(`assign tp_ct_linie = ${kante}`), kante);
+  }
+  assert.match(block, /remove: ' Kettelteppich nach Maß' \| remove: ' Teppich nach Maß'/);
+});
