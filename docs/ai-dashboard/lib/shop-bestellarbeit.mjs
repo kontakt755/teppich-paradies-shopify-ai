@@ -1,5 +1,6 @@
 /** Shop-Arbeit aus vorhandenen Bestellzeilen: keine Ablage und keine Statusaenderung. */
-import { bestellArbeitsstand, bestellZahlungOffen } from './bestellarbeit.mjs';
+import { bestellArbeitsstand, bestellZahlungOffen, bestellPruefgruende } from './bestellarbeit.mjs';
+import { selbstStand, selbstStandText, lieferwegVon } from './lieferweg.mjs';
 import { beschaffungsStand, restmenge } from './beschaffung.mjs';
 import { werWartet } from './todos.mjs';
 import { kalendertage } from './kalendertage.mjs';
@@ -16,6 +17,46 @@ export function bestellArtPasst(z, art = 'alle') {
   if (art === 'muster') return musterVon(z).length > 0 || (!positionenVon(z).length && z?.auftragsart === 'muster');
   if (art === 'ware') return warenVon(z).length > 0 || (!positionenVon(z).length && z?.auftragsart !== 'muster');
   return true;
+}
+
+/**
+ * Warum braucht diese Bestellung Kontrolle? Eine Regel fuer "Waren", "Muster", "Waren und Muster" und
+ * die Zahl auf Heute (01.12.2026): bis dahin zaehlte "Waren" mehr Faelle als "Waren und Muster".
+ * Der Warenanteil folgt dem Warenstand, der Musteranteil bestellPruefgruende; "alle" ist beides zusammen.
+ */
+export function kontrollGruende(z = {}, { art = 'alle', ...opt } = {}) {
+  // Ohne bekannte Positionen und schon fertig: nichts zu kontrollieren.
+  if (z.testbestellung || z.storniert || (z.fertig && !positionenVon(z).length)) return [];
+  const gruende = [];
+  if (art !== 'muster' && bestellArtPasst(z, 'ware')) {
+    const ware = z.warenarbeit || warenArbeitsstand(z, opt);
+    if (ware.kontrollieren) gruende.push(ware.naechstes);
+  }
+  if (art !== 'ware' && bestellArtPasst(z, 'muster')) gruende.push(...bestellPruefgruende(z));
+  return gruende;
+}
+
+/**
+ * Was wir selbst als Naechstes tun (zuschneiden, packen, verschicken) - dieselbe Regel wie
+ * "Von uns abschicken" und die Ansicht "Laden" (lib/lieferweg.mjs selbstStand), damit eine
+ * Bestellung nicht je Seite einen anderen Schritt nennt. '' = nichts liegt bei uns.
+ */
+function selbstSchritte(z, waren) {
+  const texte = [];
+  const dabei = new Set();
+  for (const p of waren) {
+    if ((p.menge ?? 1) <= 0) continue;
+    const eintrag = z.positionsstatus?.[p.lineItemId] || null;
+    const stand = selbstStand(p, eintrag);
+    if (!stand) continue;
+    dabei.add(p.lineItemId);
+    const t = selbstStandText(stand, lieferwegVon(p, eintrag)?.weg, eintrag).replace(/^./, c => c.toUpperCase());
+    if (!texte.includes(t)) texte.push(t);
+  }
+  // Weitere Warenpositionen, die noch nicht bei uns und noch nicht raus sind (z. B. Teppich beim Hersteller).
+  const uebrig = waren.some(p => !dabei.has(p.lineItemId) && !p.eigenleistung && (p.menge ?? 1) > 0
+    && !['raus', 'erledigt'].includes(z.positionsstatus?.[p.lineItemId]?.status));
+  return { text: texte.join(' · '), uebrig };
 }
 
 const seitText = t => (t === 0 ? 'seit heute' : t === 1 ? 'seit 1 Tag' : `seit ${t} Tagen`);
@@ -80,11 +121,19 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
     if (!warten.wir.length) wartet = warten.lieferant.length ? 'lieferant' : warten.kunde.length ? 'kunde' : null;
     if (wartet === 'lieferant') liefertermin = n.liefertermin || null;
   }
+  // Nur bezahlt (wie "Laden"): sonst ist erst der Kunde dran. Eine fehlende Angabe zur Ware geht vor.
+  const selbst = bezahlt && mitStatus && z.offen !== false && z.fulfillmentstatus !== 'FULFILLED'
+    && (manuellOffen || !warenKlaerung.length) ? selbstSchritte(z, waren) : { text: '' };
   if (archiviert) arbeit = { stand: 'In Shopify archiviert', naechstes: finanziellAbgeschlossen ? 'Bewusst abgeschlossen; kein Versand daraus abgeleitet' : 'Zahlungseingang prüfen' };
   else if (unklar) arbeit = { stand: 'Warenstand prüfen', naechstes: 'Warenpositionen und aktuellen Bestellstand prüfen' };
   else if (fehlteile.length) arbeit = { ...arbeit, naechstes: 'Fehlmenge / Wareneingang klären' };
   else if (versandOffen) arbeit = { ...arbeit, naechstes: 'Versandbuchung prüfen und gegebenenfalls nachholen' };
-  else if (manuellOffen) arbeit = { ...arbeit, naechstes: 'Prüfen: Ist die Ware da und verschickt?' };
+  // Wartet die Bestellung noch auf den Lieferanten, sagt der Teilstand mehr (#1996) - er bleibt.
+  else if (selbst.text && (manuellOffen || wartet !== 'lieferant')) {
+    const rest = !selbst.uebrig ? '' : manuellOffen ? 'übrige Ware prüfen' : `übrige Ware: ${arbeit.naechstes}`;
+    arbeit = { ...arbeit, naechstes: [selbst.text, rest].filter(Boolean).join(' · ') };
+    wartet = null;
+  } else if (manuellOffen) arbeit = { ...arbeit, naechstes: 'Prüfen: Ist die Ware da und verschickt?' };
   else if (warenKlaerung.length) arbeit = { ...arbeit, naechstes: warenKlaerung.join(' · ') };
   else if (zahlungOffen && (raus || z.fulfillmentstatus === 'FULFILLED')) arbeit = { ...arbeit, naechstes: 'Zahlungseingang prüfen' };
   const zahlung = z.zahlungsstatus;

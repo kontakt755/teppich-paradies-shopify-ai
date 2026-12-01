@@ -325,7 +325,8 @@ test('Versand: gepackte Ware als Zeile ohne Haken, mit Satz, wo verschickt wird'
   const stand = { 'o1::p1': { status: 'geliefert', ueber: 'lager', geliefertAm: vorTagen(2), selbstversand: { zugeschnitten: { am: vorTagen(2) }, gepackt: { am: vorTagen(1) } } } };
   const liste = zuschnitte([{ id: 'o1', name: '#o1', datum: vorTagen(9), bezahlt: 'PAID', positionen: [{ lineItemId: 'p1', titel: 'Testunterlage', menge: 1, lagerware: true }] }], (o, l) => stand[`${o}::${l}`] || null);
   const [z] = ladenTodos({ zuschnitte: liste }, { jetzt: JETZT });
-  assert.deepEqual([z.schluessel, z.art, z.ton], ['versand:o1:p1', 'Versand', 'warn']);
+  // Seit 01.12. wie auf "Heute": das Alter zaehlt ab Zuschnitt bzw. Eingang, "Gepackt" setzt nicht zurueck.
+  assert.deepEqual([z.schluessel, z.art, z.ton, z.alter], ['versand:o1:p1', 'Versand', 'crit', 'Liegt seit 2 Tagen hier']);
   assert.match(z.hinweis, /^Gepackt – wartet auf Versand\. Versand: Allein als Päckchen\. Verschickt wird im Büro unter „Bestellen“/);
   assert.equal(z.schnitt ?? z.packen, undefined, 'kein Schreibknopf');
 });

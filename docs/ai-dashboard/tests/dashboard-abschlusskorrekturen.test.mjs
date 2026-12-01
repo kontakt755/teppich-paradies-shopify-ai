@@ -57,7 +57,7 @@ function bestellTestAnsicht(filter, zeilen) {
   return ladeAnsicht('bestellungen.mjs', {
     state: { route: { params: new URLSearchParams(`tab=bestellungen&bfilter=${filter}`) } }, kunden,
     bestellungAusgeblendet: z => !!(z.abgehakt || z.fertig || z.fulfillmentstatus === 'FULFILLED'),
-    bestellPruefgruende: z => z.abgehakt && !z.fertig && z.fulfillmentstatus !== 'FULFILLED' ? ['Versand offen'] : [],
+    kontrollGruende: z => z.abgehakt && !z.fertig && z.fulfillmentstatus !== 'FULFILLED' ? ['Versand offen'] : [],
     bestellArbeitsstand: () => ({ stand: 'Offen', naechstes: 'Prüfen' }),
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
     istNurLesend: () => true, esc: v => String(v ?? ''),

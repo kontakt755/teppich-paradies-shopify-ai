@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { esc, plural } from '../kern/helfer.mjs';
 import { bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende } from '../lib/bestellarbeit.mjs';
 import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit } from '../lib/kunden-bestellgruppen.mjs';
-import { warenArbeitsstand, bestellArtPasst, shopBestellarbeit } from '../lib/shop-bestellarbeit.mjs';
+import { warenArbeitsstand, bestellArtPasst, shopBestellarbeit, kontrollGruende } from '../lib/shop-bestellarbeit.mjs';
 import { bestellZahlungOffen } from '../lib/bestellarbeit.mjs';
 import { bestellzeile } from '../../../operations/lib/bestellliste.mjs';
 import { auftragsAblauf, einordnung, teilstandText } from '../lib/auftrags-ablauf.mjs';
@@ -24,7 +24,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = []) {
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString()})`, {
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
-    bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende,
+    bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,

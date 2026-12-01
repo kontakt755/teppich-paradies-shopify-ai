@@ -41,7 +41,7 @@ import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { oeffneEtikettenDruck } from '../../bausteine/etiketten-druck.mjs';
 import { musterwegText } from '../../lib/musterweg.mjs';
-import { STAND_TEXT, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, offeneSuche, ohneMusterMoeglich, sammelliste, schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
+import { STAND_TEXT, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
 import { parseRoute } from '../../kern/router.mjs';
 import { suchVerweis, suchwert } from '../../lib/suchverweis.mjs';
 import { versandRueckmeldung } from '../../lib/versand.mjs';
@@ -342,9 +342,6 @@ function bestelldatenHtml(k) {
 const adresseText = a => [a?.strasse, [a?.plz, a?.ort].filter(Boolean).join(' ')].filter(v => v && v !== '–').join(', ');
 
 const BEREICH_TEXT = Object.freeze({ schneiden: 'von der Rolle schneiden', packen: 'packbereit', warten: 'wartet auf Ware', klaeren: 'zu klären', direkt: 'kommt vom Hersteller', gepackt: 'gepackt' });
-
-/** Reiter eines Umschlags: reiner Direktversand steht nicht unter "Zu klären" (26.11.). */
-const reiterVon = k => (k.nurDirekt ? 'direkt' : k.schneiden ? 'schneiden' : k.bereich);
 
 /**
  * Weitere Umschlaege desselben Empfaengers (andere Bestelltage, Rueckmeldung 29.10.): ohne

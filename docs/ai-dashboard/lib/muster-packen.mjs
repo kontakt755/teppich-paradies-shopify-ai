@@ -414,16 +414,24 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
     // Weitere Umschlaege desselben Empfaengers (andere Bestelltage): die Ansicht nennt sie in der
     // Kopfzeile, damit niemand die Bestellungen verwechselt.
     for (const u of umschlaege) {
-      u.weitere = umschlaege.filter(x => x !== u).map(x => ({ packSchluessel: x.packSchluessel, bestellungen: x.bestellungen.map(b => b.orderName), seit: x.seit, bereich: x.nurDirekt ? 'direkt' : x.schneiden ? 'schneiden' : x.bereich }));
+      u.weitere = umschlaege.filter(x => x !== u).map(x => ({ packSchluessel: x.packSchluessel, bestellungen: x.bestellungen.map(b => b.orderName), seit: x.seit, bereich: reiterVon(x) }));
     }
     liste.push(...umschlaege);
   }
   // Packreihenfolge: wer am laengsten wartet, zuerst; Gepacktes ans Ende.
   liste.sort((x, y) => (!!x.gepackt - !!y.gepackt) || text(x.seit).localeCompare(text(y.seit)) || x.name.localeCompare(y.name, 'de'));
-  // `warten` zaehlt nur, was wirklich auf Ware wartet; reine Schneide-Umschlaege stehen unter `schneiden`.
-  const zahl = b => liste.filter(k => k.bereich === b && !k.schneiden).length;
+  // Je Reiter gezaehlt: reine Schneide- und Direktversand-Umschlaege stehen nicht unter "warten" bzw. "klaeren".
+  const zahl = r => liste.filter(k => reiterVon(k) === r).length;
   ausserhalb.sort((x, y) => text(y.datum).localeCompare(text(x.datum)));
-  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { warten: zahl('warten'), schneiden: liste.filter(k => k.schneiden).length, packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
+  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { warten: zahl('warten'), schneiden: zahl('schneiden'), packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
+}
+
+/**
+ * Reiter eines Umschlags in der Packstation - dieselbe Regel fuer ihre Reiter und die Zahlen auf "Heute"
+ * (01.12.2026: "Heute" meldete reinen Direktversand als "zu klaeren", die Packstation unter "Vom Hersteller").
+ */
+export function reiterVon(k) {
+  return k.nurDirekt ? 'direkt' : k.schneiden ? 'schneiden' : k.bereich;
 }
 
 /**

@@ -67,7 +67,7 @@ import { veralteteQuellen, datenstandTodo } from '../lib/datenstand.mjs';
 import { startBestellarbeit } from '../lib/start-bestellarbeit.mjs';
 import { bestellarbeitBlock } from './heute/bestellarbeit.mjs';
 import { arbeitsquellenStand } from '../lib/arbeitsquellen.mjs';
-import { bestellPruefgruende } from '../lib/bestellarbeit.mjs';
+import { kontrollGruende } from '../lib/shop-bestellarbeit.mjs';
 import { warenbestellungenBlock } from './heute/warenbestellungen.mjs';
 import { selbstAbschickenStand, selbstAbschickenBlock } from './heute/selbst-abschicken.mjs';
 import { shopNacharbeitBlock } from './heute/shop-nacharbeit.mjs';
@@ -611,7 +611,7 @@ function bestellEinstieg() {
   return bestellarbeitBlock({
     arbeit: startBestellarbeit({ daten: einkauf.bestellungen, statusAlle: einkauf.auftragsstatus, lieferanten: heuteDaten.lieferanten }),
     offeneBestellungen: bestellungenOffen(), bestellQuelle: kunden.bestellungen,
-    kontrolle: kunden.bestellungen?.verfuegbar ? kunden.bestellungen.zeilen.filter(z => bestellPruefgruende(z).length).length : null,
+    kontrolle: kunden.bestellungen?.verfuegbar ? kunden.bestellungen.zeilen.filter(z => kontrollGruende(z).length).length : null,
     pack: kunden.musterPacken, lesend: istNurLesend(),
   });
 }

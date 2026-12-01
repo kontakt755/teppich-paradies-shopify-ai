@@ -12,7 +12,7 @@
  */
 import { FRISTEN, tageSeit, tonNachAlter, alterText, sortiereTodos, rueckrufFaellig, alsTag } from './todos.mjs';
 import { werktageSeit } from './beschaffung.mjs';
-import { selbstStand, selbstStandText, lieferwegVon } from './lieferweg.mjs';
+import { selbstStand, selbstStandText, selbstSeit, lieferwegVon } from './lieferweg.mjs';
 import { versandweg } from './zuschnitt.mjs';
 
 const mehrzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
@@ -28,7 +28,7 @@ export function ladenTodos({ rueckrufe = [], kundeWartet = [], aufgaben = [], zu
   const heute = alsTag(jetzt);
   const zeile = (z) => {
     const alterTage = tageSeit(z.seit, jetzt);
-    return { ...z, alterTage, ton: tonNachAlter(alterTage, ...z.frist), alter: alterText(alterTage), frist: undefined };
+    return { ...z, alterTage, ton: tonNachAlter(alterTage, ...z.frist), alter: alterText(alterTage, z.alterBezug), frist: undefined };
   };
   const liste = [
     ...rueckrufe.filter(r => rueckrufFaellig(r, heute)).map(r => zeile({
@@ -47,7 +47,8 @@ export function ladenTodos({ rueckrufe = [], kundeWartet = [], aufgaben = [], zu
       const bezug = { orderId: s.orderId, lineItemId: s.lineItemId };
       return zeile({
         schluessel: `${vorsatz}:${s.orderId}:${s.lineItemId}`, art, von: [s.orderName, s.kundenname].filter(Boolean).join(' · ') || null,
-        text: s.text, seit: s.seit, frist: FRISTEN.laden_aufgabe,
+        // Dieselben Worte wie "Von uns abschicken" auf Heute: "Kunde wartet …" bzw. "Liegt seit … hier".
+        text: s.text, seit: s.seit, frist: FRISTEN.laden_aufgabe, alterBezug: vorsatz === 'schnitt' ? 'kunde' : 'hier',
         hinweis: s.hinweis, ...(vorsatz === 'schnitt' ? { schnitt: bezug } : {}), ...(vorsatz === 'packen' ? { packen: bezug } : {}),
       });
     }),
@@ -70,7 +71,7 @@ const BEZAHLT = ['PAID', 'PARTIALLY_REFUNDED']; // wie lib/todos.mjs: unbezahlt 
  * Regeldatei lagerware.json), die noch nicht als zugeschnitten abgehakt ist. Dieselbe Regel wie "Aus eigenem Lager
  * zuschneiden" unter Bestellen (selbstStand) - hier nur als Zeile fuer den Laden, eine je Position.
  * Seit 13.11.2026 auch die Folgeschritte derselben Regel: "packen" (zugeschnitten oder bei uns eingetroffen)
- * und "versand" (gepackt). Feld stand sagt, welcher; seit zaehlt ab dem Schritt davor, nicht ab Bestelldatum.
+ * und "versand" (gepackt). Feld stand sagt, welcher; seit rechnet lib/lieferweg.mjs selbstSeit wie auf "Heute".
  * @param {object[]} auftraege  Bestellmodell (auftraege mit positionen, lagerware vom Server markiert)
  * @param {(orderId: string, lineItemId: string) => object|null} eintragVon  Auftragsfluss-Eintrag der Position
  */
@@ -88,7 +89,7 @@ export function zuschnitte(auftraege = [], eintragVon = () => null) {
         const weg = lw?.weg === 'lager' ? versandweg(p, a.positionen, q => eintragVon(a.id, q.lineItemId)) : null;
         return {
           orderId: a.id, lineItemId: p.lineItemId, orderName: a.name || null, kundenname: a.details?.kunde?.name || null, stand,
-          seit: (stand === 'versand' ? eintrag?.selbstversand?.gepackt?.am : stand === 'packen' ? eintrag?.geliefertAm : null) || a.datum,
+          seit: selbstSeit(stand, a.datum, eintrag),
           hinweis: [stand === 'zuschneiden' ? null : selbstStandText(stand, lw?.weg, eintrag), weg ? `Versand: ${[weg.kurz, weg.text.replace(/\.$/, '')].filter(Boolean).join(' – ')}` : null, stand === 'versand' ? VERSAND_WO : null]
             .filter(Boolean).join('. ').replace(/^./, c => c.toUpperCase()) || null,
           text: [p.titel, p.farbe, menge].filter(Boolean).join(' · ').slice(0, 200) || 'Ware aus eigener Lagerrolle',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { musterPackliste, ohneMusterMoeglich, umschlagAbschliessbar, aufkleberFuer, aufkleberFuerMuster, handTreffer, offeneSuche, packSchluessel, packSuche, sammelliste, schneideliste, musterNachLaden, STAND_TEXT, musterversandErstattung, nachhakbar, nachhakEntwurf } from '../lib/muster-packen.mjs';
+import { musterPackliste, ohneMusterMoeglich, umschlagAbschliessbar, aufkleberFuer, aufkleberFuerMuster, handTreffer, offeneSuche, packSchluessel, packSuche, sammelliste, schneideliste, musterNachLaden, STAND_TEXT, musterversandErstattung, nachhakbar, nachhakEntwurf, reiterVon } from '../lib/muster-packen.mjs';
 import { adressEtikett, adressLayout, ABSENDER } from '../lib/adress-etiketten.mjs';
 import { ETIKETT_FORMATE } from '../lib/muster-etiketten.mjs';
 
@@ -778,6 +778,9 @@ test('Reiner Direktversand (26.11.) ist markiert; mit weiterem Klaerfall bleibt 
   assert.equal(packen.bereich, 'packen');
   assert.deepEqual(packen.muster.map(m => m.lineItemId.slice(-2)), ['22']);
   assert.equal(direkt.nurDirekt, true);
+  // "Heute" zaehlt wie die Reiter der Packstation: Direktversand ist nicht "zu klaeren".
+  assert.equal(reiterVon(direkt), 'direkt');
+  assert.deepEqual([gemischt.zahlen.klaeren, gemischt.zahlen.packen], [0, 1]);
   assert.deepEqual(direkt.muster.map(m => m.lineItemId.slice(-2)), ['21']);
   assert.match(direkt.packSchluessel, /#direkt$/);
   assert.notEqual(direkt.packSchluessel, packen.packSchluessel);
