@@ -92,7 +92,7 @@
             {%- if tp_mu_fk == 'rund' -%}{%- assign tp_mu_hat_rund = true -%}{%- endif -%}
           {%- endfor -%}
           {%- if tp_mu_hat_rund and tp_mu_p.available -%}
-            <li><a href="{{ tp_mu_p.url }}">{{ tp_mu_p.title | remove: ' Teppich nach Maß' | escape }}</a></li>
+            <li><a href="{{ tp_mu_p.url }}">{{ tp_mu_p.title | remove: ' Teppich nach Maß' | remove: ' Kettelteppich nach Maß' | escape }}</a></li>
           {%- endif -%}
         {%- endfor -%}
       {%- endcapture -%}

@@ -25,6 +25,11 @@ function produkt(o = {}) {
   };
 }
 
+test('Plan: auch der Titel "Kettelteppich nach Maß" wird auf den Namen gekürzt', () => {
+  const p = plan({ ...produkt(), title: 'Esmera Kettelteppich nach Maß' });
+  assert.equal(p.eintraege[0].meta, 'Velours-Teppich Esmera in Sand, rundum gekettelt, Rechteck bis 500 × 600 cm. Endpreis sofort im Rechner.');
+});
+
 test('Farbe zerlegen und Handle bilden', () => {
   assert.deepEqual(farbeTeile('Olivgrün (046)'), { name: 'Olivgrün', code: '046' });
   assert.equal(slug('Olivgrün (046)'), 'olivgruen-046');
