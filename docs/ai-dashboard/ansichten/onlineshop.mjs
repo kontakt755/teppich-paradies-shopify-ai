@@ -82,7 +82,8 @@ function monatsKarte(m, ziel) {
 function kaufZeile(z, ziel) {
   const bekannt = z.rohertrag !== null;
   // Was fehlt, steht offen da; Annahmen und Herkunft der Zahlen nur einen Klick entfernt.
-  const fehlt = z.gruende.map(g => `<div class="small os-grund">Fehlt: ${esc(g)}</div>`).join('');
+  // Manche Gruende sagen selbst, dass etwas fehlt - sonst stand dort "Fehlt: Einkaufspreis fehlt".
+  const fehlt = z.gruende.map(g => `<div class="small os-grund">${/fehlt/i.test(g) ? '' : 'Fehlt: '}${esc(g)}</div>`).join('');
   const annahmen = z.hinweise.length ? `<details class="small muted os-annahmen"><summary>${z.hinweise.length === 1 ? '1 Anmerkung' : `${z.hinweise.length} Anmerkungen`}</summary>${z.hinweise.map(h => `<div>${esc(h)}</div>`).join('')}</details>` : '';
   // Ohne Rechnung bleiben die Kostenzellen leer; am Handy fallen sie ganz weg (Karte statt Zeile).
   const geld = (label, x) => `<td data-l="${label}" class="num${bekannt ? '' : ' os-leer'}">${bekannt ? euro(x) : '–'}</td>`;

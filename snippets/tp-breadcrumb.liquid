@@ -59,7 +59,7 @@
 
       # Pfad der Ebene 1 (ohne Host, ohne Schraegstrich am Ende)
       assign tp_p1 = ''
-      unless tp_l1.url contains '?'
+      unless tp_l1.url contains '?' or tp_l1.url == '#'
         assign tp_p1 = tp_l1.url | downcase
         if tp_p1 contains '://'
           assign tp_rest = tp_p1 | split: '://' | last
@@ -80,7 +80,7 @@
 
       for tp_l2 in tp_l1.links
         assign tp_p2 = ''
-        unless tp_l2.url contains '?'
+        unless tp_l2.url contains '?' or tp_l2.url == '#'
           assign tp_p2 = tp_l2.url | downcase
           if tp_p2 contains '://'
             assign tp_rest = tp_p2 | split: '://' | last
@@ -105,7 +105,7 @@
 
         for tp_l3 in tp_l2.links
           assign tp_p3 = ''
-          unless tp_l3.url contains '?'
+          unless tp_l3.url contains '?' or tp_l3.url == '#'
             assign tp_p3 = tp_l3.url | downcase
             if tp_p3 contains '://'
               assign tp_rest = tp_p3 | split: '://' | last

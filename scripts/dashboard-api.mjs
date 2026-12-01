@@ -569,28 +569,28 @@ function einkaufNaechsterSchritt(feld, grund) {
   switch (feld) {
     case 'lieferant':
     case 'lieferant/artikelnummer':
-      return 'Lieferant von Hand klaeren (Preisliste/Lieferantenliste abgleichen)';
+      return 'Lieferant von Hand klären (Preisliste/Lieferantenliste abgleichen)';
     case 'artikelnummer':
-      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklaert ist';
-      return 'Artikelnummer bei Lieferant nicht gefunden - von Hand in Preisliste/Katalog pruefen';
+      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklärt ist';
+      return 'Artikelnummer bei Lieferant nicht gefunden - von Hand in Preisliste/Katalog prüfen';
     case 'farbnummer':
-      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklaert ist';
-      if (/zwei Nummernsysteme/i.test(g)) return 'Farbcode und Artikelnummer-Suffix weichen ab - von Hand gegen die Lieferantenliste pruefen (zwei Nummernsysteme)';
-      return 'Farbnummer von der Lieferantenliste abschreiben, nie fortlaufend zaehlen';
+      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklärt ist';
+      if (/zwei Nummernsysteme/i.test(g)) return 'Farbcode und Artikelnummer-Suffix weichen ab - von Hand gegen die Lieferantenliste prüfen (zwei Nummernsysteme)';
+      return 'Farbnummer von der Lieferantenliste abschreiben, nie fortlaufend zählen';
     case 'bestelleinheit':
-      if (/VE oder Stueck/i.test(g)) return 'Verpackungseinheit oder Einzelstueck? Von Hand in der Preisliste pruefen';
-      if (/Massteppich/i.test(g)) return 'Bestelleinheit als Zuschnitt+Einfassung von Hand festlegen (Inhaberentscheidung noetig)';
-      return 'Bestelleinheit von Hand aus der Preisliste uebernehmen';
+      if (/VE oder Stueck/i.test(g)) return 'Verpackungseinheit oder Einzelstück? Von Hand in der Preisliste prüfen';
+      if (/Massteppich/i.test(g)) return 'Bestelleinheit als Zuschnitt+Einfassung von Hand festlegen (Inhaberentscheidung nötig)';
+      return 'Bestelleinheit von Hand aus der Preisliste übernehmen';
     case 'lieferant_url':
       return 'Produktseite beim Lieferanten suchen und als Link hinterlegen - bis dahin hilft der Suchlink im Lexikon';
     case 'lieferant_produktname':
-      return 'Bezeichnung aus der Preisliste/Bestellbestaetigung des Lieferanten uebernehmen';
+      return 'Bezeichnung aus der Preisliste/Bestellbestaetigung des Lieferanten übernehmen';
     case 'lieferant_kollektion':
       return 'Kollektion kommt automatisch, sobald die Lieferantenseite geholt ist';
     case 'hersteller':
       return 'Hersteller kommt automatisch, sobald Lieferant und Kollektion bekannt sind';
     default:
-      return 'Fuellt sich automatisch aus den uebrigen Feldern, keine Aktion noetig';
+      return 'Füllt sich automatisch aus den übrigen Feldern, keine Aktion nötig';
   }
 }
 
