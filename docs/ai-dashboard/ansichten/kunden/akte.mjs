@@ -60,6 +60,7 @@ function kundenTrefferZeile(k) {
     <div>
       <div class="t">${esc(k.name)}${k.ort ? ` <span class="small muted">· ${esc(k.ort)}</span>` : ''}${k.nurTestbestellungen ? ' <span class="badge plain">nur Testbestellungen</span>' : ''}${k.nurStammdaten ? ' <span class="badge plain">aus Shopify, keine Bestellung hier</span>' : kundenFortschrittBadge(k.fortschritt)}</div>
       <div class="m">${k.email && k.email !== '–' ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : '<span class="small muted">keine E-Mail</span>'} · ${telLink(k.telefon)}${k.telefonQuelle === 'lieferadresse' ? ' <span class="small muted">(aus der Lieferadresse)</span>' : ''}</div>
+      ${k.trefferNummer ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(k.trefferNummer.art)} ${esc(k.trefferNummer.nummer)} (${esc(k.trefferNummer.bestellung)})</div>` : ''}
       ${k.trefferProdukt ? `<div class="small muted">bestellt: ${esc(k.trefferProdukt.titel)}${k.trefferProdukt.farbe ? ` · ${esc(k.trefferProdukt.farbe)}` : ''}${k.trefferProdukt.bestellung ? ` (${esc(k.trefferProdukt.bestellung)})` : ''}</div>` : ''}
     </div>
     <div class="r">

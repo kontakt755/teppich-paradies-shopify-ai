@@ -57,3 +57,36 @@ test('Bestelluebersicht wird aus juengerer orders.json gebaut; kaputte Datei ist
   assert.match(nacharbeit(privat).fehler, /^Bestelluebersicht: /);
   assert.equal(fs.readFileSync(ziel, 'utf8'), seite);
 });
+
+test('Produktpruefung: schreibt den Stand, meldet bekannte Befunde nicht neu', () => {
+  const { privat, lexikon } = umgebung();
+  const status = path.join(privat, 'produktpruefung', 'status.json');
+  lexikon('2026-11-30T06:00:00Z', [produkt(1, 'Alpha')]);
+  nacharbeit(privat, { trocken: true });
+  assert.equal(fs.existsSync(status), false, '--trocken schreibt nichts');
+  const erst = nacharbeit(privat, { jetzt: new Date('2026-11-30T07:00:00Z') });
+  assert.ok(erst.zeilen.some(z => /^Produktpruefung: \d+ offen, \d+ neu/.test(z)), erst.zeilen.join('\n'));
+  const dann = nacharbeit(privat, { jetzt: new Date('2026-11-30T08:00:00Z') });
+  assert.deepEqual(dann, { zeilen: [], mitteilung: null, fehler: null });
+  const stand = JSON.parse(fs.readFileSync(status, 'utf8'));
+  assert.equal(stand.geprueftAm, '2026-11-30T08:00:00.000Z');
+  assert.ok(stand.befunde.length && stand.befunde.every(b => b.seit === '2026-11-30T07:00:00.000Z'));
+});
+
+test('Produktpruefung: ein eigener Fehler macht den Datenstand nicht rot und laesst den alten Stand stehen', () => {
+  const { privat, lexikon } = umgebung();
+  const status = path.join(privat, 'produktpruefung', 'status.json');
+  fs.mkdirSync(path.dirname(status), { recursive: true });
+  fs.writeFileSync(status, '{kaputt');
+  lexikon('2026-11-30T06:00:00Z', [produkt(1, 'Alpha')]);
+  const r = nacharbeit(privat);
+  assert.equal(r.fehler, null);
+  assert.ok(r.zeilen.some(z => z.startsWith('Produktpruefung: FEHLER')), r.zeilen.join('\n'));
+  assert.equal(fs.readFileSync(status, 'utf8'), '{kaputt');
+  // Ein Export ohne Ware darf den letzten Stand nicht leeren (sonst waere danach alles wieder "neu").
+  fs.writeFileSync(status, '{"befunde":[{"schluessel":"x"}]}');
+  lexikon('2026-11-30T07:00:00Z', []);
+  const leer = nacharbeit(privat);
+  assert.equal(leer.fehler, null);
+  assert.equal(fs.readFileSync(status, 'utf8'), '{"befunde":[{"schluessel":"x"}]}');
+});
