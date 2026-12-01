@@ -75,7 +75,7 @@ function calculator({ art = 'meter', width = '250', length = '1120', rollWidth =
   });
   const names = ['artMode', 'selectedWidth', 'getEffectiveLengthCm', 'bahnenAktiv', 'bahnenLoeschen', 'zeigeBahnen',
     'markInvalid', 'zeigeGegenprobe', 'maxRaumBreite', 'maxFarbBreite', 'laengeAngehoben', 'fmt', 'fmtMeter', 'rateOf',
-    'leisteHoehe', 'leisteStufe', 'leisteStufeFuer', 'leisteVariante', 'leisteMaterial', 'leisteStreifen', 'extrasAllowed', 'farbeText', 'updateExtras'];
+    'leisteHoehe', 'leisteStufe', 'leisteStufeFuer', 'leisteVariante', 'leisteMaterial', 'leisteStreifen', 'extrasAllowed', 'farbeText', 'haftZuschnitt', 'updateExtras'];
   vm.runInContext(names.map(fn).join('\n'), context);
   const tierStart = source.indexOf('  var leisteStufen = (function () {');
   vm.runInContext(source.slice(tierStart, source.indexOf('  })();', tierStart) + 7), context);
