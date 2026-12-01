@@ -95,7 +95,7 @@ export function musterKurz(positionen) {
 }
 
 /** Muster zu "Teppich nach Mass" oder "Laeufer nach Mass" (am Titel; "Teppichboden" zaehlt nicht). */
-const TEPPICH_TITEL = /\b(?:Teppich|Läufer)\b.*\bnach\s+Ma(?:ß|ss)/i;
+const TEPPICH_TITEL = /\b(?:(?:Kettel)?Teppich|Läufer)\b.*\bnach\s+Ma(?:ß|ss)/i;
 
 /**
  * Welche Fassung der Nachfrage passt? 'teppich', wenn alle Muster der Bestellung zu einem

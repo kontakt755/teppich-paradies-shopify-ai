@@ -301,6 +301,7 @@ test('musterArt: nur Teppich (oder Laeufer) nach Mass ergibt die Teppich-Fassung
   const m = titel => ({ istMuster: true, titel });
   assert.equal(musterArt([m('Muster Testvelours Teppich nach Maß'), m('Muster: Testsoft Teppich mit Einfassband nach Maß'), { istMuster: false, titel: 'Ware' }]), 'teppich');
   assert.equal(musterArt([m('Muster Testläufer Läufer nach Maß')]), 'teppich');
+  assert.equal(musterArt([m('Muster Testvelours Kettelteppich nach Maß')]), 'teppich', 'neuer Titel gekettelter Teppiche');
   assert.equal(musterArt([m('Muster Testvelours Teppich nach Maß'), m('Muster: Testeiche – Vinylboden von der Rolle')]), 'boden', 'gemischt: allgemeine Vorlage mit Verlege-Absatz');
   assert.equal(musterArt([m('Muster Testvelours Teppichboden nach Maß')]), 'boden');
   assert.equal(musterArt([m('Muster Testvelours Teppichboden')]), 'boden');

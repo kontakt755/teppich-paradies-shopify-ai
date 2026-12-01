@@ -28,6 +28,7 @@ test('Musterbestellung: 0 Euro oder nur Musterpositionen (auch mit Versandgebueh
   assert.equal(istMusterbestellung(bestellung(1, '2026-11-20', { betrag: 4.99 })), true);
   assert.equal(istMusterbestellung(ware(2, '2026-11-20')), false);
   assert.equal(kurzTitel('Muster Testboden Teppich nach Maß'), 'Testboden TnM');
+  assert.equal(kurzTitel('Muster Testboden Kettelteppich nach Maß'), 'Testboden Kettel-TnM');
 });
 
 test('Statusregeln nach Tagen seit Versand, Kauf geht vor', () => {

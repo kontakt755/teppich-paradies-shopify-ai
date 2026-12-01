@@ -31,7 +31,7 @@ export function istMusterbestellung(o) {
 
 export const kurzTitel = titel => String(titel || '')
   .replace(/^muster\s*[:–-]?\s*/i, '')
-  .replace(/teppich\s+nach\s+ma(ß|ss)/i, 'TnM')
+  .replace(/(kettel)?teppich\s+nach\s+ma(ß|ss)/i, (_, kettel) => (kettel ? 'Kettel-TnM' : 'TnM'))
   .replace(/teppichboden/i, 'TB')
   .replace(/\s{2,}/g, ' ').trim();
 
