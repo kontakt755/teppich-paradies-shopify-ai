@@ -365,7 +365,11 @@ test('Probestueck: je Farbe nur einmal - auch ueber Bestellungen und Laeufe, ers
   u.datei('auftragsstatus.json', { positionen: alle });
   assert.equal((await u.lauf()).verschickt, 0);
   const schluessel = musterAutomatikDaten(u.dir).journal.sendungen[0].positionen[0].schluessel;
-  u.datei('musterlager.json', { eintraege: [], entfernt: [{ id: 'l1', schluessel: [schluessel], art: 'probestueck', entferntAm: '2026-10-24T08:00:00Z' }] });
+  // Ein alter Rest (vor der Bestellung eingelagert) gibt die Farbe nicht frei, auch wenn er jetzt entfernt wird.
+  const stueck = eingelagert => ({ id: 'l1', schluessel: [schluessel], art: 'probestueck', entferntAm: '2026-10-25T08:00:00Z', verlauf: [{ am: eingelagert, was: '1 eingelagert' }] });
+  u.datei('musterlager.json', { eintraege: [], entfernt: [stueck('2026-10-01T08:00:00Z')] });
+  assert.equal((await u.lauf()).verschickt, 0);
+  u.datei('musterlager.json', { eintraege: [], entfernt: [stueck('2026-10-24T08:00:00Z')] });
   assert.equal((await u.lauf()).verschickt, 1);
 });
 test('Probestueck: von Hand bestelltes Stueck derselben Farbe sperrt; Hoechstzahl in 30 Tagen haelt an', async t => {
@@ -396,4 +400,23 @@ test('Probestueck ohne Farbnummer: nur wenn die Artikelnummer genau diese Varian
   assert.match(u.mails[0].text, /^1× Probestück 2 × 1 m · Art\.-Nr\. TEST-CV-010$/m);
   const frei = umgebung(t); frei.p.sku = 'M-TEST-1'; frei.p.musterQuelle.farbnummer = 'UNGEKLAERT';
   assert.equal((await frei.lauf()).verschickt, 0);
+});
+test('Probestueck: unklarer Versand sperrt die Farbe, auch wenn danach ein Stueck ausgetragen wird', async t => {
+  const u = mitProbestueck(t);
+  u.zweite('o2');
+  await u.lauf({ senden: async () => { throw new Error('Zeitueberschreitung'); } });
+  const [s] = musterAutomatikDaten(u.dir).journal.sendungen;
+  assert.equal(s.status, 'unklar');
+  u.datei('musterlager.json', { eintraege: [], entfernt: [{ id: 'l1', schluessel: [s.positionen[0].schluessel], art: 'probestueck', entferntAm: '2026-10-25T08:00:00Z', verlauf: [{ am: '2026-10-24T08:00:00Z', was: '1 eingelagert' }] }] });
+  assert.equal((await u.lauf()).verschickt, 0);
+  assert.equal(u.mails.length, 0);
+  assert.ok(u.gruende().some(g => /ungeklärt: im Postfach prüfen/.test(g)));
+});
+test('Probestueck mit Herstellerbezeichnung, aber ohne Farbnummer: die Mail nennt die Artikelnummer', async t => {
+  const u = mitProbestueck(t);
+  u.stammdaten.lieferanten.A.muster.nachBezeichnung = true;
+  u.p.musterQuelle = { produktHandle: 'testteppich', farbnummer: 'UNGEKLAERT', bezeichnung: 'Testserie Linoleum' };
+  u.p.grosshaendlerId = 'TEST-CV-010';
+  assert.equal((await u.lauf()).verschickt, 1);
+  assert.match(u.mails[0].text, /^1× Probestück 2 × 1 m · Art\.-Nr\. TEST-CV-010$/m);
 });

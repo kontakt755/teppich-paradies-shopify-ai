@@ -929,7 +929,8 @@ function musterMail(gruppen, { st, absender, statusAlle, adressen, jetzt, ziel, 
     // (Inhaberentscheidung 2026-10-01). Auch kein Farbname: es sind unsere Shop-Farbwoerter -
     // die Bezeichnung des Herstellers (muster.nachBezeichnung) ist dagegen seine eigene.
     for (const p of aufgenommen) {
-      zeilen.push(probestueck ? `1× Probestück 2 × 1 m · ${artikelKopf(p, { nachBezeichnung })}` : `${p.menge}× ${artikelKopf(p, { nachBezeichnung })}`);
+      // Probestueck ohne Farbnummer: nur die Artikelnummer nennt die Farbe - die Serienbezeichnung allein nicht.
+      zeilen.push(probestueck ? `1× Probestück 2 × 1 m · ${artikelKopf(p, { nachBezeichnung: nachBezeichnung && !!p.farbnummer })}` : `${p.menge}× ${artikelKopf(p, { nachBezeichnung })}`);
     }
     zeilen.push('');
   }

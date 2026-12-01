@@ -2840,8 +2840,9 @@ Probestueck (`PROBESTUECK_PREIS`). Die Automatik bestellt es nur mit `lieferante
 `produktgruppen` und `hoechstensJe30Tage` (Positionen im Versandprotokoll). Ohne diese Angabe bleiben sie
 Klaerfall. Regeln: nur Lieferziel `laden`; fehlt die Farbnummer (Linoleum), muss die Artikelnummer genau diese Variante sein; eigene Mail „Bestellung Probestücke 2 × 1 m“ mit genau 1 Stueck je
 Farbe (`musterSchluessel`), egal wie viele Muster der Kunde will; kein zweites Stueck, solange eine Position
-derselben Farbe „bestellt“ oder „angekommen“ ist oder ein frueher automatisch bestelltes nicht aus dem Musterlager
-ausgetragen wurde („Ist leer“ bzw. Entfernen); Lagerbestand geht immer vor. Nach dem Wareneingang gehoert das
+derselben Farbe „bestellt“ oder „angekommen“ ist oder ein frueher automatisch bestelltes nicht nach der Bestellung
+als Probestück eingelagert und danach ausgetragen wurde („Ist leer“ bzw. Entfernen); ein unklarer Mailversand sperrt
+die Farbe immer; Lagerbestand geht immer vor. Nach dem Wareneingang gehoert das
 Stueck ins Musterlager (Art „Probestück“).
 
 ## Muster direkt vom Lieferanten an den Kunden (24.10.2026, #1680)

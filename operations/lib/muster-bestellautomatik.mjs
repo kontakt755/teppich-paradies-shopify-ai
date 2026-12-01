@@ -55,7 +55,7 @@ const offen = e => !e?.status;
  * Bezahlte Probestuecke 2 x 1 m (Vinyl von der Rolle, Linoleum): kein kostenloses Muster, aus einem Stueck
  * schneiden wir viele. Bestellt wird nur mit eigener Freigabe je Lieferant (`probestueck.produktgruppen` und
  * `probestueck.hoechstensJe30Tage`), nur an uns und je Farbe nur einmal: Solange ein Stueck bestellt, da oder
- * nicht als leer aus dem Musterlager ausgetragen ist, gibt es kein zweites.
+ * nicht als leer aus dem Musterlager ausgetragen ist, gibt es kein zweites. Ein unklarer Versand sperrt immer.
  */
 export const PROBESTUECK_TAGE = 30;
 function probestueckPruefer(k, journal, lager, jetzt) {
@@ -65,8 +65,12 @@ function probestueckPruefer(k, journal, lager, jetzt) {
     const schluessel = p.istMuster ? musterSchluessel(p) : '';
     if (schluessel && ['bestellt', 'geliefert'].includes(k.statusAlle[key]?.status)) unterwegs.set(schluessel, key);
   }
-  const bestellungen = journal.sendungen.filter(s => s.art === 'probestueck').flatMap(s => s.positionen.map(p => ({ schluessel: p.schluessel, am: Date.parse(s.am) })));
-  const ausgetragen = (schluessel, seit) => (lager?.entfernt || []).some(e => e.schluessel.includes(schluessel) && Date.parse(e.entferntAm) > seit);
+  const bestellungen = journal.sendungen.filter(s => s.art === 'probestueck').flatMap(s => s.positionen.map(p => ({ schluessel: p.schluessel, am: Date.parse(s.am), sicher: ['gesendet', 'vermerkt'].includes(s.status) })));
+  // Frei wird die Farbe nur durch DIESES Stueck: ein Probestueck, das nach der Bestellung eingelagert wurde und jetzt
+  // leer oder entfernt ist. Das Austragen eines alten Restes sagt nichts ueber die laufende Bestellung.
+  const leere = [...(lager?.eintraege || []).filter(e => e.leer), ...(lager?.entfernt || [])];
+  const ausgetragen = (schluessel, seit) => leere.some(e => e.art === 'probestueck' && e.schluessel.includes(schluessel)
+    && (e.verlauf || []).some(v => /eingelagert$/.test(v.was) && Date.parse(v.am) > seit));
   let anzahl = bestellungen.filter(b => !(jetzt.getTime() - b.am > PROBESTUECK_TAGE * 86_400_000)).length;
   const geplant = new Set();
   /** Grund, warum dieses Probestueck nicht bestellt wird - sonst wird es fuer diesen Plan vorgemerkt. */
@@ -75,6 +79,7 @@ function probestueckPruefer(k, journal, lager, jetzt) {
     if (!Number.isInteger(max) || max < 1) return 'Musterweg oder Kosten noch zu klären';
     if (regel.lieferziel !== 'laden') return 'Probestück geht nur an uns: Lieferziel prüfen';
     if (!schluessel) return 'Farbe nicht eindeutig: Probestück von Hand bestellen';
+    if (bestellungen.some(b => b.schluessel === schluessel && !b.sicher)) return 'Probestück-Bestellung dieser Farbe ungeklärt: im Postfach prüfen';
     if (unterwegs.has(schluessel) || bestellungen.some(b => b.schluessel === schluessel && !ausgetragen(schluessel, b.am))) return 'Probestück dieser Farbe ist schon bestellt oder da – ins Musterlager aufnehmen';
     if (geplant.has(schluessel)) return 'Probestück dieser Farbe wird schon für eine andere Bestellung angefragt';
     if (anzahl >= max) return `Höchstzahl Probestücke erreicht (${max} in ${PROBESTUECK_TAGE} Tagen)`;
