@@ -35,7 +35,7 @@ const AKTUALISIERUNG_TEIL_LABEL = {
  * aelter als ein Tag sind, den Inhaber ansprechen - nur er kann den Zugang hinterlegen.
  */
 const OHNE_ZUGANG_GRUND = 'Geht an diesem Rechner nicht – der Shopify-Zugang fehlt. Die Daten kommen einmal täglich von selbst;';
-const ZUGANG_EINRICHTEN = 'Zugang einrichten: einmalig „npm run operations:verbindung“ im Terminal dieses Rechners.';
+const ZUGANG_EINRICHTEN = 'Den Zugang richtet der Inhaber einmalig an diesem Rechner ein.';
 function ohneZugangHinweis() {
   const rolle = state.session?.benutzer?.rolle;
   return !rolle || rolle === 'inhaber'

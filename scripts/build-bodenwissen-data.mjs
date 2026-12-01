@@ -30,8 +30,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const OUT = path.resolve(HERE, '..', 'docs/ai-dashboard/bodenwissen.json');
 
 export const SUCHLEISTUNG_HINWEIS =
-  'GA4 und Search Console sind nicht angebunden. Klicks, Impressionen, CTR und ' +
-  'Position koennen hier nicht gezeigt werden - siehe docs/bodenwissen/ANALYTICS.md, Abschnitt 6b.';
+  'GA4 und Search Console sind nicht angebunden. Klicks, Impressionen, Klickrate und ' +
+  'Position können hier nicht gezeigt werden.';
 
 /**
  * Lexikon und Probleme laden - dieselbe Form wie `ladeEinfach()` in

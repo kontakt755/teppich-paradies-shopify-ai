@@ -1108,10 +1108,10 @@ export function lexikonSchnellzugriff(stammdaten, lieferant, { artikel = {}, art
     aktionen,
     kundennummer: st.kundennummer,
     // Nur mit Eintrag zeigt der Einkauf eine Lieferantenseite ("was fehlt?"); ohne Eintrag und
-    // ohne offene Bestellung meldet er "nicht gefunden" - dann nennt der Hinweis die Datei.
+    // ohne offene Bestellung meldet er "nicht gefunden" - dann sagt der Hinweis, wer ihn anlegt.
     stammdatenEintrag: Boolean(stammdaten?.lieferanten?.[id]),
     hinweis: aktionen.length ? null
-      : `${art === 'muster' ? 'Musterbestellweg' : 'Bestellweg'} von ${st.name} nicht hinterlegt – Mail, Portal oder Telefon in den Lieferanten-Stammdaten eintragen${stammdaten?.lieferanten?.[id] ? '' : ' (private Datei lieferanten/stammdaten.json auf dem Büro-Mac, Inhaber)'}.`,
+      : `${art === 'muster' ? 'Musterbestellweg' : 'Bestellweg'} von ${st.name} nicht hinterlegt – Mail, Portal oder Telefon in den Lieferanten-Stammdaten eintragen${stammdaten?.lieferanten?.[id] ? '' : ' (der Eintrag fehlt noch ganz – ihn legt der Inhaber am Büro-Mac an)'}.`,
   };
 }
 

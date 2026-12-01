@@ -602,10 +602,11 @@ test('Schnellzugriff ohne Stammdaten: keine Aktion, Hinweis sagt was fehlt - nic
   assert.equal(sz.weg, null);
   assert.match(sz.hinweis, /Bestellweg von Lieferant B nicht hinterlegt/);
   assert.equal(sz.stammdatenEintrag, false);
-  assert.match(sz.hinweis, /lieferanten\/stammdaten\.json/, 'ohne Eintrag fuehrt keine Lieferantenseite weiter - die Datei steht im Hinweis');
+  assert.match(sz.hinweis, /Inhaber am Büro-Mac/, 'ohne Eintrag fuehrt keine Lieferantenseite weiter - der Hinweis sagt, wer ihn anlegt');
+  assert.doesNotMatch(sz.hinweis, /\.json/, 'kein Dateipfad in der Oberflaeche');
   const leer = lexikonSchnellzugriff(pruefeStammdaten({ lieferanten: { B: { muster: { lieferung: 'laden' } } } }), 'B');
   assert.equal(leer.stammdatenEintrag, true, 'mit Eintrag zeigt der Einkauf, was fehlt');
-  assert.doesNotMatch(leer.hinweis, /stammdaten\.json/);
+  assert.doesNotMatch(leer.hinweis, /Inhaber am Büro-Mac/);
   assert.equal(lexikonSchnellzugriff(null, 'B').aktionen.length, 0, 'auch ohne Stammdatendatei');
   assert.equal(lexikonSchnellzugriff(STAMM, null), null, 'ohne Lieferant kein Schnellzugriff');
 });

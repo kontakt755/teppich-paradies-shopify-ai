@@ -148,7 +148,7 @@ function kanban(list) {
       </article>`).join('') || '<p class="small muted" style="padding:6px">leer</p>'}
     </section>`;
   }).join('')}</div>
-  <p class="small muted" style="margin-top:8px">${canDrag ? 'Karten ziehen löst einen protokollierten Statuswechsel mit Pflichtangaben aus.' : 'Statuswechsel per Ziehen sind nur im lokalen Modus (npm run dashboard) möglich; hier führt jede Karte zum Issue.'}</p>`;
+  <p class="small muted" style="margin-top:8px">${canDrag ? 'Karten ziehen löst einen protokollierten Statuswechsel mit Pflichtangaben aus.' : 'Statuswechsel per Ziehen sind hier nicht möglich; jede Karte führt zur Aufgabe.'}</p>`;
 }
 
 /** Entwicklung: ruhendes Projekt auf- und zuklappen. Gibt true zurueck, wenn der Klick damit erledigt ist. */

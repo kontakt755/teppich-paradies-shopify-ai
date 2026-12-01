@@ -968,7 +968,7 @@ function stammdatenHinweis(k) {
   const datei = einkauf.lieferanten?.stammdatenDatei;
   const fehler = (datei?.fehler || []).filter(f => f.startsWith(`lieferanten.${k.id}.`)).map(f => f.replace(`lieferanten.${k.id}.`, ''));
   if (!st.fehlend?.length && !fehler.length) return '';
-  const wo = 'Gepflegt werden sie in der privaten Datei <span class="mono">lieferanten/stammdaten.json</span> auf dem Büro-Mac (Inhaber) – nicht hier und nie im Repository.';
+  const wo = 'Ergänzen kann sie nur der Inhaber am Büro-Mac – hier lassen sie sich nicht ändern.';
   const liste = st.fehlend?.length ? `<ul>${st.fehlend.map(f => `<li>${esc(feldKlartext(f))}</li>`).join('')}</ul>` : '';
   const kaputt = fehler.length ? `<p>Ungültig eingetragen: ${fehler.map(esc).join(' · ')}</p>` : '';
   return `<div class="notice warn lf-stammhinweis"><strong>${st.hinterlegt ? 'Stammdaten unvollständig' : 'Für diesen Lieferanten sind noch keine Stammdaten hinterlegt'}.</strong>
