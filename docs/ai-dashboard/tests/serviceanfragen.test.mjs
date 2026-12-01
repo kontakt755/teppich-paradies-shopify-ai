@@ -443,6 +443,7 @@ test('Leistung: Betreff der Serviceseite gewinnt, sonst das Anliegen', () => {
   assert.equal(leistungAus({ betreff: 'Anfrage Malerarbeiten', anliegen: 'Boden verlegen lassen' }), 'maler');
   assert.equal(leistungAus({ betreff: 'Anfrage von der Startseite', anliegen: 'Malerarbeiten' }), 'maler');
   assert.ok(BETREFF_SERVICE.includes('Anfrage Malerarbeiten'));
+  assert.equal(leistungAus({ betreff: 'Maleranfrage' }), 'maler');
   assert.equal(leistungAus({ betreff: '', anliegen: 'Treppe belegen lassen' }), 'treppe');
 });
 

@@ -163,10 +163,10 @@ const HERKUNFT_KONFIGURATOR = 'Maß-Konfigurator';
  * Anfragen von der Produktseite und den Knoepfen "Verlegung anfragen"
  * (/pages/kontakt?thema=…, assets/tp-sample-request.js): dasselbe Formular wie
  * die Musteranfrage (Kennung "sample", Feld "Produkt"), aber mit eigenem
- * Betreff. Nur diese drei sind Service - Musteranfrage, Reklamation und
+ * Betreff. Nur diese vier sind Service - Musteranfrage, Reklamation und
  * "Anfrage zum Produkt" stehen in BETREFF_KEIN_SERVICE.
  */
-export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin']);
+export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin', 'Maleranfrage']);
 
 /** Warum eine Mail mit Produktfeld nicht in die Liste kommt. */
 function abweisGrund(betreff) {
