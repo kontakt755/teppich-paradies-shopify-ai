@@ -29,7 +29,8 @@
 .tp-ek__form input:checked + .tp-ek__form-karte { border-color: var(--tp-ek-green); background: var(--tp-ek-green-soft); color: var(--tp-ek-green); box-shadow: inset 0 0 0 1px var(--tp-ek-green); }
 .tp-ek__form input:focus-visible + .tp-ek__form-karte { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
 /* Mit weiteren Formen: breitere Kacheln, gleich hoch, lange Namen brechen um. */
-.tp-ek__formen--viele { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.tp-ek__formen--viele { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: 1fr; }
+.tp-ek__formen--viele .tp-ek__form-karte { min-height: 84px; }
 .tp-ek__formen--viele .tp-ek__form { display: grid; min-width: 0; }
 .tp-ek__formen--viele .tp-ek__form-karte { hyphens: auto; overflow-wrap: break-word; }
 
