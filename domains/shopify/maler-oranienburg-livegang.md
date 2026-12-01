@@ -6,7 +6,7 @@ Template im Repository: `templates/page.maler-oranienburg.json`. **Reihenfolge i
 
 `pageCreate` über die Admin-API (Skill `shopify-massendaten` zu den GraphQL-Fallen, vorher `pages`-Felder im Schema nachsehen):
 
-- `title`: `Maler Oranienburg: Wände streichen lassen`
+- `title`: `Wände streichen lassen in Oranienburg`
 - `handle`: `maler-oranienburg`
 - `templateSuffix`: `maler-oranienburg`
 - `isPublished`: `false`
@@ -14,8 +14,8 @@ Template im Repository: `templates/page.maler-oranienburg.json`. **Reihenfolge i
 
 Danach Title-Tag und Description setzen (Metafelder `global.title_tag` und `global.description_tag`, wie in `domains/shopify/verlegeservice-livegang-vorlage.md`, Abschnitt B). `snippets/meta-tags.liquid` hängt „ – TeppichParadies“ an den Titel an.
 
-- Title-Tag (≤ 55 Zeichen vor dem Zusatz): `Maler Oranienburg: Wände streichen lassen`
-- Description (ca. 150 Zeichen): `Wände und Decken streichen, tapezieren und auf Wunsch gleich den neuen Boden: Maler- und Bodenarbeiten aus einer Hand in Oranienburg, Oberhavel und Berlin.`
+- Title-Tag (≤ 55 Zeichen vor dem Zusatz): `Wände streichen lassen in Oranienburg`
+- Description (ca. 150 Zeichen): `Wände und Decken spachteln, tapezieren und streichen, auf Wunsch mit neuem Boden: alles aus einer Hand in Oranienburg, Oberhavel und Berlin.`
 
 ## 2. Prüfen auf dem Mac (Remote-Sitzungen erreichen die Storefront nicht)
 

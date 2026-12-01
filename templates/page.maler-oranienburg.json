@@ -74,11 +74,39 @@
             "text": "Auch die Decken bekommen einen frischen, gleichmäßigen Anstrich, damit der Raum als Ganzes stimmt."
           }
         },
+        "spachteln": {
+          "type": "leistung",
+          "settings": {
+            "titel": "Spachtelarbeiten (innen)",
+            "text": "Wir bereiten Wände und Decken vor und spachteln den Untergrund, damit Anstrich oder Tapete sauber sitzen."
+          }
+        },
         "tapete": {
           "type": "leistung",
           "settings": {
-            "titel": "Tapezieren (innen)",
-            "text": "Maler- und Tapezierarbeiten im Innenbereich, zum Beispiel beim Wohnungswechsel oder vor dem Einzug."
+            "titel": "Tapezieren und Wandbekleidung",
+            "text": "Tapeten und Wandbekleidungen im Innenbereich, zum Beispiel beim Wohnungswechsel oder vor dem Einzug."
+          }
+        },
+        "deko": {
+          "type": "leistung",
+          "settings": {
+            "titel": "Gardinen und Dekorationen",
+            "text": "Raum- und Fensterdekorationen, passend zu Wand und Boden. Wir beraten Sie zu Stoff und Ausführung."
+          }
+        },
+        "sonnenschutz": {
+          "type": "leistung",
+          "settings": {
+            "titel": "Sicht- und Sonnenschutz",
+            "text": "Licht-, Sicht- und Sonnenschutz für innen: Auswahl, Anfertigung und Montage."
+          }
+        },
+        "polster": {
+          "type": "leistung",
+          "settings": {
+            "titel": "Polsterarbeiten",
+            "text": "Neu beziehen oder aufpolstern. Schicken Sie uns Fotos Ihres Möbels, wir sagen Ihnen, was möglich ist."
           }
         },
         "kombi": {
@@ -92,7 +120,11 @@
       "block_order": [
         "wand",
         "decke",
+        "spachteln",
         "tapete",
+        "deko",
+        "sonnenschutz",
+        "polster",
         "kombi"
       ],
       "settings": {}
@@ -106,7 +138,7 @@
     "faq": {
       "type": "tp-start-faq",
       "settings": {
-        "heading": "Häufige Fragen zu Malerarbeiten",
+        "heading": "Häufige Fragen zu Wand, Decke und Boden",
         "erste_offen": true
       },
       "blocks": {
@@ -120,8 +152,8 @@
         "q2": {
           "type": "frage",
           "settings": {
-            "frage": "Welche Malerarbeiten übernehmen Sie?",
-            "antwort": "<p>Wir streichen Wände und Decken und tapezieren im Innenbereich, zum Beispiel bei Renovierung oder Wohnungswechsel. Außenarbeiten und Fassaden gehören nicht dazu.</p>"
+            "frage": "Welche Arbeiten übernehmen Sie?",
+            "antwort": "<p>Im Innenbereich spachteln, streichen und tapezieren wir Wände und Decken. Dazu kommen Wandbekleidungen, Gardinen und Dekorationen, Sicht- und Sonnenschutz, Polsterarbeiten und der Boden. Außenarbeiten und Fassaden gehören nicht dazu.</p>"
           }
         },
         "q3": {
@@ -157,7 +189,7 @@
         "selbst": {
           "type": "aussage",
           "settings": {
-            "text": "Malerarbeiten durch unser eigenes Team"
+            "text": "Persönliche Beratung vor Ort"
           }
         },
         "hand": {
@@ -182,14 +214,14 @@
     "tp_anfrage": {
       "type": "tp-start-kontakt",
       "settings": {
-        "heading": "Malerarbeiten anfragen",
+        "heading": "Angebot anfragen",
         "text": "Rufen Sie an, schicken Sie Fotos per WhatsApp oder schreiben Sie uns. Wir melden uns am nächsten Werktag.",
         "telefon": "03301 573 37 20",
         "zeiten": "Mo–Fr 8:30–18:00, Sa 8:30–14:30 Uhr.",
         "whatsapp": "https://wa.me/491792612211",
         "anliegen": "Malerarbeiten",
         "betreff": "Anfrage Malerarbeiten",
-        "form_text": "Für Malerarbeiten und, wenn Sie möchten, gleich den neuen Boden dazu. Bitte nennen Sie Ihre Postleitzahl.",
+        "form_text": "Für Wand, Decke, Dekoration oder Polster und, wenn Sie möchten, gleich den neuen Boden dazu. Bitte nennen Sie Ihre Postleitzahl.",
         "nachricht_label": "Nachricht (Postleitzahl, Räume, ungefähre Fläche, Wunsch)",
         "wa_text": "Fotos der Räume schicken – wir antworten in den Öffnungszeiten.",
         "foto_hinweis": "Fotos der Räume oder einen Grundriss schicken Sie uns am einfachsten per WhatsApp.",
