@@ -1530,3 +1530,14 @@ test('"Jetzt aktualisieren": ein abgebrochener Lauf bleibt als letzterKnopfLauf 
   } finally { console.error = vorher; }
   assert.equal(api2.aktualisierungStatus().letzterKnopfLauf.fehler, null);
 });
+
+test('aktualisierung meldet ungepushte Commits im Gedaechtnis-Vault nur mit gesetztem Ordner', () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  const vault = path.join(root, 'vault');
+  fs.mkdirSync(path.join(vault, '.git'), { recursive: true }); // kein echtes Repository: Stand nicht lesbar
+  const mit = createApi({ gh: async () => '', root, privatDirPath: dir, gedaechtnisDir: vault });
+  assert.equal(mit.aktualisierung().betrieb.gedaechtnis.status, 'fehler');
+  assert.equal(mit.aktualisierungStatus().betrieb.gedaechtnis.status, 'fehler');
+  assert.equal(createApi({ gh: async () => '', root, privatDirPath: dir }).aktualisierung().betrieb.gedaechtnis, undefined);
+});

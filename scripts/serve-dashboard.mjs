@@ -31,6 +31,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
+import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
   clearedCookieHeader, renderLoginPage, sleep, SESSION_COOKIE, privatDir,
@@ -140,6 +141,8 @@ export const api = createApi({
   rebuild,
   sitzungenVerwerfen: (kuerzel) => auth.sitzungenVerwerfen(kuerzel),
   shopifyZugang: () => (shopifyZugangErsatz ? shopifyZugangErsatz() : null),
+  // Systemzustand: warnt, wenn der Gedaechtnis-Vault dieses Macs nicht hochgeladen wird.
+  gedaechtnisDir: gedaechtnisOrdner(),
 });
 
 // Kachel „Laden" auf „Heute": Zahlen aus der Auftrags-App, serverseitig abgerufen
