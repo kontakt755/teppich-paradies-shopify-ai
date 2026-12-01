@@ -2823,7 +2823,7 @@ Der Umbau startet keine zweite Bewertungs-, Nachrichten-, Bestell- oder Versanda
 
 ## Kostenlose Muster automatisch bestellen (Inhaber 23.10.2026, #1648)
 
-Der Dashboard-Dienst ruft jede Minute `musterBestellungenAutomatisch()` auf, auch ohne offene Seite. Er verwendet die bestehende Lieferanten-Bestellmail, das Musterlager, den Positionsstatus und das Firmenpostfach. Warenbestellungen und kostenpflichtige Probestuecke bleiben manuell. Pruefinstanzen (`TP_DASHBOARD_DATENKOPIE`) starten den Zeitgeber nie.
+Der Dashboard-Dienst ruft jede Minute `musterBestellungenAutomatisch()` auf, auch ohne offene Seite. Er verwendet die bestehende Lieferanten-Bestellmail, das Musterlager, den Positionsstatus und das Firmenpostfach. Warenbestellungen bleiben manuell; kostenpflichtige Probestuecke nur mit eigener Freigabe (unten). Pruefinstanzen (`TP_DASHBOARD_DATENKOPIE`) starten den Zeitgeber nie.
 
 Private Freigabe: `$TP_PRIVAT_DIR/muster-bestellung/konfiguration.json` mit `aktiv`, ISO-Zeit `ab` und `lieferanten` je Kuerzel: `kostenlos: true`, `empfaenger`, `lieferziel` sowie `produktgruppen` (exakte Lexikon-Gruppen). Empfaenger und Ziel muessen zu den aktuellen Lieferantenstammdaten passen. Ohne Konfiguration inaktiv. Alte Anfragen werden beim Einschalten nicht nachbestellt; sie erscheinen als Klaerfall.
 
@@ -2834,6 +2834,15 @@ Vor SMTP wird der Versuch dauerhaft in `muster-bestellung/versand.json` reservie
 Kunden → Bestellungen zeigt ohne Aufklappen: Muster bestellt, Zeitpunkt, Artikel/Farbe/Menge, Empfaenger und Lieferziel; daneben getrennte Klaerfaelle. Mailbestellung bestaetigt weder physischen Eingang noch Kundenversand. Keine Shopify-Schreibwirkung.
 
 Klaerfaelle tragen die betroffenen Positionen (`lineItemIds`) und `seit`. Die Packstation nennt den Grund bei jedem Muster mit Stand „noch nicht bestellt“ (`automatikGrund`). Seit wann derselbe Grund gilt, merkt sich der Lauf in `muster-bestellung/klaerstand.json`; ein neuer Grund startet die Uhr neu, ohne Eintrag zaehlt das Bestelldatum. Die Datei ist nur eine Stoppuhr: unlesbar gilt sie als leer und sperrt nie den Versand. Haengt ein noch nicht bestelltes Muster laenger als einen Werktag (`MUSTER_KLAER_WERKTAGE`, Mo-Fr, Tag des Beginns zaehlt nicht), entsteht je Grund ein rotes To-do „n Muster haengen: Grund“ (`muster_klaeren` in `lib/todos.mjs`) anstelle von „Muster bei … bestellen“; es steht damit auch unter „Probleme“ auf der Shop-Uebersicht. Klaerfaelle ohne Position (Bestellumfang oder Zahlung nach dem Mailversand geaendert) betreffen bereits bestellte Muster und erzeugen kein To-do.
+
+**Probestuecke 2 x 1 m (01.12.2026).** Vinyl von der Rolle und Linoleum gibt es bei Lieferant A nur als bezahltes
+Probestueck (`PROBESTUECK_PREIS`). Die Automatik bestellt es nur mit `lieferanten.<K>.probestueck`:
+`produktgruppen` und `hoechstensJe30Tage` (Positionen im Versandprotokoll). Ohne diese Angabe bleiben sie
+Klaerfall. Regeln: nur Lieferziel `laden`; fehlt die Farbnummer (Linoleum), muss die Artikelnummer genau diese Variante sein; eigene Mail „Bestellung Probestücke 2 × 1 m“ mit genau 1 Stueck je
+Farbe (`musterSchluessel`), egal wie viele Muster der Kunde will; kein zweites Stueck, solange eine Position
+derselben Farbe „bestellt“ oder „angekommen“ ist oder ein frueher automatisch bestelltes nicht aus dem Musterlager
+ausgetragen wurde („Ist leer“ bzw. Entfernen); Lagerbestand geht immer vor. Nach dem Wareneingang gehoert das
+Stueck ins Musterlager (Art „Probestück“).
 
 ## Muster direkt vom Lieferanten an den Kunden (24.10.2026, #1680)
 

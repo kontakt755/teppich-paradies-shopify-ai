@@ -316,3 +316,84 @@ test('Plan ohne Sperrliste bricht ab statt alles freizugeben', t => {
   const u = umgebung(t); const { konfig, journal } = musterAutomatikDaten(u.dir);
   assert.throws(() => musterAutomatikPlan(u.kontext(), u.katalog, konfig, journal), /Sperrliste fehlt/);
 });
+
+/** Vinyl von der Rolle mit freigegebenem Probestueck. */
+function mitProbestueck(t, { max = 5 } = {}) {
+  const u = umgebung(t);
+  u.katalog[0].produktgruppe = 'Vinyl von der Rolle';
+  u.p.sku = 'M-TEST-CV-010';
+  u.regel.probestueck = { produktgruppen: ['Vinyl von der Rolle'], hoechstensJe30Tage: max };
+  u.datei('muster-bestellung/konfiguration.json', u.konfig);
+  const zweite = (id, extra = {}) => {
+    const p = { ...u.p, orderId: id, orderName: `#T${id}`, lineItemId: `p-${id}`, ...extra };
+    u.modell.auftraege.push({ ...u.a, id, name: `#T${id}`, positionen: [p] }); u.modell.musterGruppen[0].positionen.push(p);
+    return p;
+  };
+  const gruende = () => { const { konfig, journal } = musterAutomatikDaten(u.dir);
+    return musterAutomatikPlan(u.kontext(), u.katalog, konfig, journal, sperrStand(leseSperren(mustersperrePfad(u.dir))), { jetzt: JETZT }).klaeren.map(k => k.grund); };
+  return { ...u, zweite, gruende };
+}
+test('Probestueck: mit Freigabe eine eigene Mail mit einem Stueck 2 x 1 m, an uns, im Protokoll gekennzeichnet', async t => {
+  const u = mitProbestueck(t);
+  u.p.bestellmenge.menge = 2;
+  assert.equal((await u.lauf()).verschickt, 1);
+  assert.equal(u.mails[0].betreff, 'Bestellung Probestücke 2 × 1 m');
+  assert.match(u.mails[0].text, /folgende Probestücke \(2 × 1 m\):/);
+  assert.match(u.mails[0].text, /^1× Probestück 2 × 1 m · .*TEST-1.*050/m);
+  const e = leseAlle(u.statusFile)[positionKey('o1', 'p1')];
+  assert.deepEqual([e.status, e.ueber], ['bestellt', 'laden']);
+  const [s] = musterAutomatikDaten(u.dir).journal.sendungen;
+  assert.equal(s.art, 'probestueck'); assert.ok(s.positionen[0].schluessel);
+});
+test('Probestueck: ohne Hoechstzahl, an den Kunden oder ohne Farbschluessel keine Bestellung', async t => {
+  for (const [aendern, grund] of [
+    [u => delete u.regel.probestueck.hoechstensJe30Tage, /Kosten noch zu klären/],
+    [u => { u.regel.lieferziel = 'kunde'; u.stammdaten.lieferanten.A.muster.lieferung = 'kunde'; }, /nur an uns/],
+    [u => { delete u.p.sku; delete u.p.musterQuelle.sku; }, /Farbe nicht eindeutig/],
+  ]) {
+    const u = mitProbestueck(t); aendern(u); u.datei('muster-bestellung/konfiguration.json', u.konfig);
+    assert.equal((await u.lauf()).verschickt, 0); assert.match(u.gruende()[0], grund);
+  }
+});
+test('Probestueck: je Farbe nur einmal - auch ueber Bestellungen und Laeufe, erst nach dem Austragen wieder', async t => {
+  const u = mitProbestueck(t);
+  u.zweite('o2');
+  assert.equal((await u.lauf()).verschickt, 1);
+  assert.match(u.gruende()[0], /schon bestellt oder da/);
+  // Die erste Bestellung ist laengst raus, das Stueck aber nie ausgetragen: weiterhin kein zweites.
+  const alle = leseAlle(u.statusFile); alle[positionKey('o1', 'p1')].status = 'raus';
+  u.datei('auftragsstatus.json', { positionen: alle });
+  assert.equal((await u.lauf()).verschickt, 0);
+  const schluessel = musterAutomatikDaten(u.dir).journal.sendungen[0].positionen[0].schluessel;
+  u.datei('musterlager.json', { eintraege: [], entfernt: [{ id: 'l1', schluessel: [schluessel], art: 'probestueck', entferntAm: '2026-10-24T08:00:00Z' }] });
+  assert.equal((await u.lauf()).verschickt, 1);
+});
+test('Probestueck: von Hand bestelltes Stueck derselben Farbe sperrt; Hoechstzahl in 30 Tagen haelt an', async t => {
+  const hand = mitProbestueck(t);
+  hand.zweite('o2');
+  hand.datei('auftragsstatus.json', { positionen: { [positionKey('o2', 'p-o2')]: { orderId: 'o2', lineItemId: 'p-o2', status: 'bestellt', bestelltAm: '2026-10-22T08:00:00Z' } } });
+  assert.equal((await hand.lauf()).verschickt, 0); assert.match(hand.gruende()[0], /schon bestellt oder da/);
+  const voll = mitProbestueck(t, { max: 1 });
+  voll.zweite('o2', { sku: 'M-TEST-CV-020' });
+  assert.equal((await voll.lauf()).verschickt, 1);
+  assert.match(voll.gruende()[0], /Höchstzahl Probestücke erreicht \(1 in 30 Tagen\)/);
+});
+test('Probestueck: freies Muster derselben Bestellung geht getrennt als normale Musteranfrage raus', async t => {
+  const u = mitProbestueck(t);
+  const frei = { ...u.p, lineItemId: 'p2', handle: 'muster-frei', sku: 'M-TEST-TB-1', grosshaendlerId: 'TEST-2', musterQuelle: { produktHandle: 'frei', farbnummer: '060' } };
+  u.katalog.push({ handle: 'frei', produktgruppe: 'Teppichboden' });
+  u.a.positionen.push(frei); u.modell.musterGruppen[0].positionen.push(frei);
+  assert.equal((await u.lauf()).verschickt, 2);
+  assert.deepEqual(u.mails.map(m => m.betreff).sort(), ['Bestellung Probestücke 2 × 1 m', 'Musterbestellung']);
+  assert.doesNotMatch(u.mails.find(m => m.betreff === 'Musterbestellung').text, /Probestück/);
+});
+test('Probestueck ohne Farbnummer: nur wenn die Artikelnummer genau diese Variante ist; ein freies Muster nie', async t => {
+  const u = mitProbestueck(t);
+  u.p.musterQuelle.farbnummer = 'UNGEKLAERT';
+  assert.match(u.gruende()[0], /Farbnummer fehlt/);
+  u.p.grosshaendlerId = 'TEST-CV-010';
+  assert.equal((await u.lauf()).verschickt, 1);
+  assert.match(u.mails[0].text, /^1× Probestück 2 × 1 m · Art\.-Nr\. TEST-CV-010$/m);
+  const frei = umgebung(t); frei.p.sku = 'M-TEST-1'; frei.p.musterQuelle.farbnummer = 'UNGEKLAERT';
+  assert.equal((await frei.lauf()).verschickt, 0);
+});
