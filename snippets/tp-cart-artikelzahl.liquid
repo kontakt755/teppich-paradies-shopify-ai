@@ -5,7 +5,13 @@
   verkauft: Ein Teppich mit 10 m2 hat die Menge 1000, und cart.item_count
   meldet ihn als 1000 Artikel. Auch Meter- und Stueckware hat oft grosse
   Mengen. Kundenseitig zaehlt deshalb jede Warenkorbzeile als ein Artikel
-  (Anzahl der Positionen, cart.items.size) - Mengen bleiben unberuehrt.
+  - Mengen bleiben unberuehrt.
+
+  Ausnahme: Bestandteile eines konfigurierten Teppichs oder Laeufers
+  (Kettelservice, Formzuschlag, Zuschnitt, Einfassung, Pauschale) tragen
+  "Zu Teppich". Steht der Teppich selbst (gleiche _Gruppe, ohne "Zu Teppich")
+  im Warenkorb, zaehlen sie nicht mit: ein Teppich ist ein Artikel (w-526).
+  Fussleisten und Unterlagen ("Zu Teppichboden") sind eigene Ware und zaehlen.
 
   Gibt nur die Zahl aus. Als Zahl einlesen: den render-Aufruf in ein capture
   legen, dann strip und plus: 0 (Beispiel in snippets/cart-bubble.liquid).
@@ -14,4 +20,24 @@
   deshalb aus dem Server-HTML (Attribut data-tp-artikelzahl), siehe
   assets/tp-cart-artikelzahl.js und sections/tp-cart-artikelzahl.liquid.
 {%- enddoc -%}
-{{- cart.items.size -}}
+{%- liquid
+  assign tp_az_teppiche = '|'
+  for tp_az_it in cart.items
+    assign tp_az_g = tp_az_it.properties._Gruppe | default: '' | strip
+    if tp_az_g != blank and tp_az_it.properties['Zu Teppich'] == blank
+      assign tp_az_teppiche = tp_az_teppiche | append: tp_az_g | append: '|'
+    endif
+  endfor
+  assign tp_az_summe = 0
+  for tp_az_it in cart.items
+    assign tp_az_g = tp_az_it.properties._Gruppe | default: '' | strip
+    if tp_az_g != blank and tp_az_it.properties['Zu Teppich'] != blank
+      assign tp_az_such = '|' | append: tp_az_g | append: '|'
+      if tp_az_teppiche contains tp_az_such
+        continue
+      endif
+    endif
+    assign tp_az_summe = tp_az_summe | plus: 1
+  endfor
+-%}
+{{- tp_az_summe -}}

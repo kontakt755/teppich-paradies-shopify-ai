@@ -99,7 +99,7 @@ test('I: artikelzahlUrl ersetzt section_id und verwirft den Anker', () => {
 
 test('J: Liquid zaehlt Warenkorbzeilen (Positionen), nicht Mengen', () => {
   const code = ohneKommentare(lies('snippets/tp-cart-artikelzahl.liquid'));
-  assert.match(code, /cart\.items\.size/);
+  assert.match(code, /for tp_az_it in cart\.items/);
   assert.doesNotMatch(code, /item_count|quantity/);
 });
 

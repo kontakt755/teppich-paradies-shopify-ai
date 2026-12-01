@@ -2585,6 +2585,10 @@ function tpRwcInit{{ tp_rc_id }}() {
     var wFehler = (raum && wunschInput) ? ART.parseMass(wunschInput.value, einheitAktiv).fehler : '';
     var wBad = wFehler === 'ungueltig' || wFehler === 'negativ';
     if (wBad) wErr = errComma ? errComma.textContent : 'Bitte nur eine Zahl eingeben – zum Beispiel 250 (cm) oder 2,50 m.';
+    if (raum && !wBad && wErr && wErr !== 'leer') {
+      var tausch = ART.tauschHinweis(w, ART.parseMass(lengthInput.value, einheitAktiv).cm, WUNSCH_MIN_CM, maxRaumBreite(), 100, MAX_LENGTH_CM);
+      if (tausch) wErr = 'Breiter als ' + maxRaumBreite() + ' cm geht nicht aus einem Stück. ' + tausch;
+    }
     if (wunschError) {
       wunschError.textContent = (raum && wErr && wErr !== 'leer') ? wErr : '';
       wunschError.hidden = !wunschError.textContent;
