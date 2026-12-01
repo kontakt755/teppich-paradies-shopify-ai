@@ -242,18 +242,7 @@
                       </p>
                     {% endif %}
 
-                    {%- if item.item_components.size != 0 -%}
-                      <ul class="cart-items__bundle list-unstyled">
-                        {%- for component in item.item_components -%}
-                          <li>
-                            {{- component.title -}}
-                            {%- if component.quantity > 1 -%}
-                              <span> × {{ component.quantity }}</span>
-                            {%- endif -%}
-                          </li>
-                        {%- endfor -%}
-                      </ul>
-                    {%- endif -%}
+                    {%- render 'tp-cart-bundle-teile', line_item: item -%}
                   </div>
 
                   <div class="cart-items__variants-wrapper">

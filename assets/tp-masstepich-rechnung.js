@@ -145,6 +145,14 @@
       String(Math.floor((o.maxKg / o.kgProQm) * 100) / 100).replace('.', ',') + ' m².';
   }
 
+  // Hinweis zum Masstausch bei fester Zuschnittrichtung (w-526): nur wenn das
+  // Stueck andersherum in Breite und Laenge passt, sonst ''.
+  function tauschHinweis(w, l, minW, maxW, minL, maxL) {
+    if (!(maxW > 0) || !(w > maxW) || !(l >= minW && l <= maxW)) return '';
+    if (!(w >= minL) || (maxL > 0 && w > maxL)) return '';
+    return 'Andersherum passt es: Breite ' + l + ' cm, Länge ' + w + ' cm. Bitte prüfen, ob die Florrichtung so passt.';
+  }
+
   // o: { form, w, l, maxW, maxL, minW, minL } in cm
   // Rechteck und Oval werden quer oder laengs aus der Rolle geschnitten:
   // entscheidend ist, dass die kuerzere Seite in die Rolle passt (maxW) und
@@ -177,6 +185,8 @@
     if (o.richtung === 'laengs') {
       if (o.maxW && o.w > o.maxW) f.push('Breite höchstens ' + o.maxW + ' cm quer zur Rolle.');
       if (o.maxL && o.l > o.maxL) f.push('Länge höchstens ' + o.maxL + ' cm entlang der Rolle.');
+      var tausch = tauschHinweis(o.w, o.l, minW, o.maxW, minL, o.maxL);
+      if (tausch) f.push(tausch);
     } else if (o.maxW && kurz > o.maxW) {
       f.push('Eine Seite darf höchstens ' + o.maxW + ' cm messen.');
     } else if (o.maxL && lang > o.maxL) {

@@ -1,0 +1,22 @@
+{%- doc -%}
+  Bestandteile eines Bundles unter dem Titel einer Warenkorbzeile.
+
+  Beim Zuschnitt-Bundle (Property "Rollenzuschnitt", gemeinsamer Rollenbestand)
+  ist der Bestandteil nur die Lagerbuchung: "... Restposten, 400 cm × 12" liest
+  sich wie eine zwoelffache Bestellung (w-526). Dort erscheint keine Liste; was
+  geschnitten wird, steht in der Mengenspalte ("300 cm von der Rolle").
+
+  @param {object} line_item - Warenkorbposition
+{%- enddoc -%}
+{%- if line_item.item_components.size != 0 and line_item.properties['Rollenzuschnitt'] == blank -%}
+  <ul class="cart-items__bundle list-unstyled">
+    {%- for component in line_item.item_components -%}
+      <li>
+        {{- component.title -}}
+        {%- if component.quantity > 1 -%}
+          <span> × {{ component.quantity }}</span>
+        {%- endif -%}
+      </li>
+    {%- endfor -%}
+  </ul>
+{%- endif -%}

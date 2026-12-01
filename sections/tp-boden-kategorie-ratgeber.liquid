@@ -30,7 +30,9 @@
     {%- endfor -%}
     {%- if tp_bk_faq_count > 0 -%}
       <div class="tp-bk-guide__faq">
-        <h3>{{ section.settings.faq_heading | escape }}</h3>
+        {%- if section.settings.faq_heading != blank -%}
+          <h3>{{ section.settings.faq_heading | escape }}</h3>
+        {%- endif -%}
         {%- for block in section.blocks -%}
           {%- if block.type == 'faq' -%}
             <details {{ block.shopify_attributes }}>

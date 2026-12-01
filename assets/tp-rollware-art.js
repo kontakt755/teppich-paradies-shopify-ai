@@ -152,6 +152,14 @@
     return '';
   }
 
+  // Zu breit, aber mit getauschten Massen aus einem Stueck moeglich (w-526):
+  // Hinweis mit den Massen, sonst ''.
+  function tauschHinweis(wCm, lenCm, minB, maxB, minL, maxL) {
+    if (!(wCm > maxB + EPS) || !(lenCm >= minB && lenCm <= maxB + EPS)) return '';
+    if (wCm < minL || wCm > maxL + EPS) return '';
+    return 'Andersherum passt es: Breite ' + lenCm + ' cm, Länge ' + wCm + ' cm. Bitte prüfen, ob die Florrichtung so passt.';
+  }
+
   // Mindestbestelllaenge je Produkt (custom.mindestlaenge_lfm, Inhaber
   // 2026-10-10): eine kuerzere Laenge wird angehoben statt gesperrt - wie der
   // Mindestpreis im Einfass-Konfigurator. Geliefert und berechnet wird die
@@ -208,6 +216,7 @@
     maxRaumBreite: maxRaumBreite,
     ZUGABE_CM: ZUGABE_CM,
     pruefeBreite: pruefeBreite,
+    tauschHinweis: tauschHinweis,
     mitMindestlaenge: mitMindestlaenge,
     meterwareGuenstiger: meterwareGuenstiger
   };
