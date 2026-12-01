@@ -42,10 +42,12 @@ test('Alt-Text nennt das Kundenprojekt, nie eine Farbreferenz', () => {
   assert.equal(altText('Vellana Teppichboden', 'Grau'), 'Kundenprojekt: Vellana Teppichboden in Grau, von Teppich Paradies verlegt. Handyfoto – die Farbe kann abweichen.');
 });
 
-test('Sammel-To-do nennt Anzahl und den Befehl zum Nachtragen', () => {
+test('Sammel-To-do nennt Anzahl und den Weg zum Nachtragen, ohne Befehl', () => {
   const s = sammelEintrag([{ id: 7, titel: 'Flur', erstellt: '2026-10-12T08:00:00Z', bilder: [bild] }]);
   assert.match(s.titel, /bei 1 Baustellen fehlt/);
-  assert.match(s.beschreibung, /--boden <Nummer>/);
+  assert.match(s.beschreibung, /Nachtragen: Claude im Chat/);
+  assert.match(s.beschreibung, /#7 · 2026-10-12 · Flur/);
+  assert.doesNotMatch(s.beschreibung, /npm run/);
   assert.equal(s.verknuepft.schluessel, SCHLUESSEL_OHNE_PRODUKT);
 });
 

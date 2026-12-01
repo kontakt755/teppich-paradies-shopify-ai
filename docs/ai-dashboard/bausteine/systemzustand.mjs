@@ -30,7 +30,7 @@ export function systemHealth({ tailscale = null } = {}) {
     : { level: 'ok', title: 'Alle Status-Labels vorhanden', detail: '' });
   // Level "info" = dauerhafter, bewusster Zustand (kein Handlungsbedarf). Zaehlt nie als
   // Warnung - sonst stuende die Systemgesundheit auf "Hinweise", obwohl alles laeuft.
-  items.push({ level: 'info', title: 'Google Ads und GA4 nicht angebunden', detail: 'Bewusst: Shop-Kennzahlen kommen aus dem lokalen Export (Startseite „Heute"); Ads und Analytics erst nach Sichtbarkeitsentscheidung (docs/control-center/BESTANDSAUFNAHME.md, Punkt 4).' });
+  items.push({ level: 'info', title: 'Google Ads und GA4 nicht angebunden', detail: 'Bewusst: Shop-Kennzahlen kommen aus dem lokalen Export (Startseite „Heute"); Ads und Analytics erst nach Sichtbarkeitsentscheidung.' });
   if (state.capabilities.mode === 'local') items.push(...aktualisierungHealth());
   return items;
 }

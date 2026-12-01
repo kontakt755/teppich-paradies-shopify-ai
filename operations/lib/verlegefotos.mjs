@@ -84,13 +84,15 @@ export function planeAbgleich(baustellen, produkte, { boeden = {}, erledigt = ne
   return { eintraege, ohneProdukt };
 }
 
-/** Ein Sammel-To-do statt 28 einzelner: ohne Bodennamen gibt es nichts abzugleichen. */
+/** Ein Sammel-To-do statt 28 einzelner: ohne Bodennamen gibt es nichts abzugleichen.
+ * Eingetragen wird mit `npm run verlegefotos:abgleich -- --boden <Nummer> "Name Farbe"`, danach `-- --schreiben`;
+ * ohne `--boden` zeigt der Befehl alle Baustellen. */
 export function sammelEintrag(ohneProdukt) {
   const zeilen = ohneProdukt.slice(0, 40).map(b => `#${b.id} · ${String(b.erstellt).slice(0, 10)} · ${b.titel} · ${b.bilder.length} Bilder`);
   return {
     schluessel: SCHLUESSEL_OHNE_PRODUKT, bilder: [],
     titel: `Verlegefotos: bei ${ohneProdukt.length} Baustellen fehlt der verlegte Boden`,
-    beschreibung: `Geprüfte Fotos liegen vor, aber niemand hat eingetragen, welcher Boden verlegt wurde. Ohne Namen kein Abgleich mit dem Shop.\n\nNachtragen (Name und Farbe laut Auftragszettel oder Etikett):\nnpm run verlegefotos:abgleich -- --boden <Nummer> "Name Farbe"\nDanach: npm run verlegefotos:abgleich -- --schreiben\n\n${zeilen.join('\n')}${ohneProdukt.length > 40 ? `\n… und ${ohneProdukt.length - 40} weitere (npm run verlegefotos:abgleich zeigt alle)` : ''}`,
+    beschreibung: `Geprüfte Fotos liegen vor, aber niemand hat eingetragen, welcher Boden verlegt wurde. Ohne Namen kein Abgleich mit dem Shop.\n\nNachtragen: Claude im Chat je Baustelle Nummer, Bodenname und Farbe nennen (laut Auftragszettel oder Etikett).\n\n${zeilen.join('\n')}${ohneProdukt.length > 40 ? `\n… und ${ohneProdukt.length - 40} weitere` : ''}`,
     erfolgskriterium: 'Bodenname je Baustelle nachgetragen oder Baustelle bewusst ausgelassen.',
     verknuepft: { art: 'verlegefotos', zweck: ZWECK, schluessel: SCHLUESSEL_OHNE_PRODUKT, anzahl: ohneProdukt.length },
   };
