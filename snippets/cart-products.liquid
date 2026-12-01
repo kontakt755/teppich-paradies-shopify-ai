@@ -56,6 +56,13 @@
         {{ 'actions.continue_shopping' | t }}
       </span>
     </a>
+    {%- comment -%} Optik-Runde 2026-12-01: leerer Warenkorb mit ruhigen Einstiegen statt Leere. {%- endcomment -%}
+    <nav class="tp-cart-leer" aria-label="Beliebte Bereiche">
+      <a href="{{ collections['teppich-nach-mass'].url }}">Teppich nach Maß</a>
+      <a href="{{ collections['teppichboden'].url }}">Teppichboden</a>
+      <a href="{{ collections['vinylboden'].url }}">Vinylboden</a>
+      <a href="/pages/muster">Kostenlose Muster</a>
+    </nav>
   {%- else -%}
     {%- comment -%}
       Artikelzahl statt cart.item_count (snippets/tp-cart-artikelzahl.liquid).
@@ -1081,4 +1088,26 @@
       opacity: 1;
     }
   }
+
+  .tp-cart-leer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .tp-cart-leer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.22);
+    border-radius: 999px;
+    color: var(--color-foreground);
+    font-size: var(--tp-fs-sm);
+    text-decoration: none;
+  }
+
+  .tp-cart-leer a:hover { border-color: var(--color-foreground); }
 {% endstylesheet %}
