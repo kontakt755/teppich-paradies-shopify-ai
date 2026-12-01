@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { florklasseAusMm, pruefeImporte, jsonlZuProdukten, ueblicheFelder, bericht, istTeppichfliese } from '../lib/import-pruefung.mjs';
+import { florklasseAusMm, pruefeImporte, jsonlZuProdukten, ueblicheFelder, bericht, istTeppichfliese, istRollenbelag } from '../lib/import-pruefung.mjs';
 import { argumente, BULK_QUERY, bulkQuery, versandprofilLesbar } from '../scripts/import-pruefen.mjs';
 
 let n = 0;
@@ -319,6 +319,26 @@ test('Teppichfliese ohne Tag ohne-muster ist ein Fehler - erkannt an Tag, Name o
   ];
   for (const p of andere) assert.equal(istTeppichfliese(p), false, p.title);
   for (const p of Object.values(faelle)) assert.equal(istTeppichfliese(p), true, p.title);
+});
+
+test('Vinyl von der Rolle und Linoleum: ohne Tag ohne-muster ein Fehler, Restposten ausgenommen', () => {
+  for (const productType of ['Vinyl von der Rolle', 'Linoleumboden']) {
+    const ohneTag = produkt({ createdAt: NEU, productType, ...zweiFarben() });
+    // Nur der fehlende Tag - kein muster-fehlt, das zum Anlegen eines Musterprodukts verleitet.
+    const erg = pruefeImporte({ produkte: [ohneTag], seit: '2026-11-01' });
+    assert.ok(regeln(erg).includes('fehler:muster-rollenbelag'), productType);
+    assert.ok(!erg.befunde.some((b) => b.regel === 'muster-fehlt'), productType);
+
+    const mitMuster = produkt({ createdAt: NEU, productType, tags: ['ohne-muster'], ...zweiFarben() });
+    const muster = musterVon(mitMuster, { createdAt: NEU });
+    const regelnMit = pruefeImporte({ produkte: [mitMuster, muster], seit: '2026-11-01' }).befunde.map((b) => b.regel);
+    assert.ok(regelnMit.includes('muster-trotz-ohne-muster'), productType);
+    assert.ok(!regelnMit.includes('muster-rollenbelag'), productType);
+
+    assert.equal(istRollenbelag(produkt({ productType, tags: ['sonderposten'] })), false, productType);
+    assert.equal(istRollenbelag(muster), false, productType);
+  }
+  assert.equal(istRollenbelag(produkt({ productType: 'Klickvinyl' })), false);
 });
 
 test('Teppichfliese ohne Tag: auch im Bestand ein Fehler, als Entwurf ein Hinweis; Zubehoer fuer Fliesen zaehlt nicht', () => {

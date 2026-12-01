@@ -173,6 +173,11 @@ Gilt seit 2026-11-06 (Aufgabe #1966). Nicht jede Ware bekommt ein Musterprodukt:
   neue Warenprodukt dieser Art bekommt schon beim Anlegen den Tag `ohne-muster`; ein
   Musterprodukt `muster-<handle>` wird **nicht** angelegt. Sauberlaufmatten und Sauberlauf von
   der Rolle sind davon nicht betroffen.
+- **Vinyl von der Rolle und Linoleum haben keinen Musterservice** (seit 2026-12-01). Jedes neue
+  Warenprodukt dieser Produktarten bekommt schon beim Anlegen den Tag `ohne-muster`; ein
+  Musterprodukt wird **nicht** angelegt. Ausgenommen sind Restposten (Tag `sonderposten`): sie
+  liegen bei uns, ihr Muster schneiden wir selbst. Kommt ein Lieferant dazu, der dort Muster
+  abgibt, wird die Regel hier und in `operations/lib/import-pruefung.mjs` geändert.
 - **Gibt es für eine Farbe einer Kollektion kein Muster, hat die ganze Kollektion keinen
   Musterservice.** Liefert der Lieferant eine Farbe nicht als Muster (Absage, „nur in Format“,
   Meldung aus der Packstation), wird nicht nur diese Farbe gesperrt: Jedes Warenprodukt der
@@ -207,6 +212,7 @@ und, ohne `--handles`, im ganzen Bestand:
 | Regel | Befund |
 |---|---|
 | `muster-teppichfliese` | Teppichfliese ohne Tag `ohne-muster` – der Shop böte noch Muster an |
+| `muster-rollenbelag` | Vinyl von der Rolle oder Linoleum ohne Tag `ohne-muster` (Restposten ausgenommen) |
 | `muster-trotz-ohne-muster` | Ware ohne Musterservice, deren Musterprodukt noch auf ACTIVE oder UNLISTED steht |
 
 Fehlt einer Teppichfliese der Tag, meldet die Prüfung nur den Tag und bewusst kein fehlendes
