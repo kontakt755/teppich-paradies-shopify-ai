@@ -476,6 +476,18 @@
   /* Klickziel mind. 24 px hoch (WCAG 2.5.8, Audit 11.11. Befund 5) */
   .tp-seo__cols a { display: inline-flex; align-items: center; min-block-size: 24px; color: var(--tp-ink-2, #4a443f); font-size: var(--tp-fs-md); text-decoration: none; }
   .tp-seo__cols a:hover { color: var(--tp-ink, #1d1a17); }
+  .tp-seo__sum { list-style: none; display: block; padding: 0 0 8px; cursor: default; }
+  .tp-seo__sum::-webkit-details-marker { display: none; }
+  @media (min-width: 750px) { .tp-seo__sum { pointer-events: none; } }
+  @media (max-width: 749px) {
+    .tp-seo__cols { grid-template-columns: 1fr; gap: 0; }
+    .tp-seo__acc { border-bottom: 1px solid rgb(0 0 0 / 0.12); }
+    .tp-seo__sum { cursor: pointer; padding: 14px 0; position: relative; }
+    .tp-seo__sum .tp-seo__h4 { margin: 0; }
+    .tp-seo__sum::after { content: "+"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: var(--tp-fs-lg); }
+    .tp-seo__acc[open] > .tp-seo__sum::after { content: "\2212"; }
+    .tp-seo__acc[open] > ul { padding-bottom: 12px; }
+  }
   @media (max-width: 1023px) { .tp-seo__wrap { grid-template-columns: 1fr; gap: 32px; } }
   @media (max-width: 339px) { .tp-seo__cols { grid-template-columns: 1fr; } }
 
