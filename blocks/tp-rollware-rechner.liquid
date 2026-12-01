@@ -2175,6 +2175,29 @@ function tpRwcInit{{ tp_rc_id }}() {
     return m ? { id: v.id, title: v.title, price: parseFloat(v.price), breite: parseInt(m[1], 10) } : null;
   }).filter(function (v) { return v && v.breite > 0 && v.price > 0; });
 
+  // Bahnen nebeneinander, jede in vollen Metern; abgerechnet je laufendem
+  // Meter. Die Unterlage darf auch quer zum Teppich liegen (Inhaber
+  // 2026-12-01): ueber alle Breiten und beide Richtungen gewinnt der
+  // guenstigste Zuschnitt, bei Gleichstand der laengs liegende. Bei mehreren
+  // Teppichbahnen (nurLaengs) ist die Raumform unbekannt: dort bleibt es laengs.
+  function haftZuschnitt(varianten, w, len, nurLaengs) {
+    if (!(w > 0 && len > 0)) return null;
+    var beste = null;
+    var kleinste = Infinity;
+    (nurLaengs ? [false] : [false, true]).forEach(function (quer) {
+      varianten.forEach(function (v) {
+        var bahnen = Math.ceil((quer ? len : w) / v.breite - 1e-9);
+        var meter = bahnen * Math.ceil((quer ? w : len) / 100 - 1e-9);
+        var cent = Math.round(meter * v.price);
+        if (cent < kleinste) {
+          kleinste = cent;
+          beste = { v: v, bahnen: bahnen, meter: meter, summe: cent / 100, quer: quer };
+        }
+      });
+    });
+    return beste;
+  }
+
   // Zusaetze nur fuer freigegebene Teppichboeden - dieselbe Freigabe wie
   // fuer das Einfassen, damit es genau eine Wahrheit gibt.
   function extrasAllowed() {
@@ -2311,33 +2334,22 @@ function tpRwcInit{{ tp_rc_id }}() {
         hPreisEl.textContent = 'ab ' + fmt(Math.min.apply(null, haftVarianten.map(function (v) { return v.price; })) / 100) + ' € / m';
       }
       var hPreisSetzen = function (b) { if (hPreisEl && b) hPreisEl.textContent = fmt(b.summe) + ' €'; };
-      // Bahnen nebeneinander, jede in voller Laenge; abgerechnet je laufendem
-      // Meter. Von den vorhandenen Breiten gewinnt die guenstigste Variante.
-      var beste = null;
-      if (showH && w > 0 && len > 0) {
-        haftVarianten.forEach(function (v) {
-          var bahnen = Math.ceil(w / v.breite - 1e-9);
-          var meter = bahnen * Math.ceil(len / 100 - 1e-9);
-          var summe = meter * (v.price / 100);
-          if (!beste || summe < beste.summe) beste = { v: v, bahnen: bahnen, meter: meter, summe: summe };
-        });
-      }
+      var beste = showH ? haftZuschnitt(haftVarianten, w, len, geteilt) : null;
       hPreisSetzen(beste);
       if (hHint) {
         hHint.textContent = beste
-          ? beste.v.breite + ' cm breit · ' + beste.bahnen + (beste.bahnen === 1 ? ' Bahn' : ' Bahnen') + ' = ' + beste.meter + ' lfm'
+          ? beste.v.breite + ' cm breit · ' + beste.bahnen + (beste.bahnen === 1 ? ' Bahn' : ' Bahnen') + (beste.quer ? ' quer' : '') + ' = ' + beste.meter + ' lfm'
           : 'Von der Rolle, Preis je laufendem Meter';
       }
       if (hAn && beste) {
-        res.items.push({
-          id: beste.v.id,
-          quantity: beste.meter,
-          properties: {
-            'Zu Teppichboden': data.product_title,
-            'Ausführung': beste.v.title,
-            'Bahnen': String(beste.bahnen)
-          }
-        });
+        var hProps = {
+          'Zu Teppichboden': data.product_title,
+          'Ausführung': beste.v.title,
+          'Bahnen': String(beste.bahnen)
+        };
+        // Fuer Zuschnitt und Verlegung: die Bahnen liegen quer zum Teppich.
+        if (beste.quer) hProps['Verlegung'] = 'quer zum Teppich';
+        res.items.push({ id: beste.v.id, quantity: beste.meter, properties: hProps });
         res.sum += beste.summe;
         res.rows.push(['Haftunterlage · ' + beste.meter + ' m', beste.summe]);
         res.lines.push('+ Haftunterlage: ' + beste.meter + ' m × ' + fmt(beste.v.price / 100) + ' € = ' + fmt(beste.summe) + ' €');
