@@ -31,6 +31,14 @@
 /* Mit weiteren Formen: breitere Kacheln, gleich hoch, lange Namen brechen um. */
 .tp-ek__formen--viele { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: 1fr; }
 .tp-ek__formen--viele .tp-ek__form-karte { min-height: 84px; }
+/* Einzelne letzte Kachel (13 Formen) bekommt die ganze Zeile statt einer Waise. */
+.tp-ek__formen--viele .tp-ek__form:last-child:nth-child(4n+1) { grid-column: 1 / -1; }
+.tp-ek__formen--viele .tp-ek__form:last-child:nth-child(4n+1) .tp-ek__form-karte { flex-direction: row; min-height: 56px; gap: 10px; }
+@media (max-width: 749px) {
+  .tp-ek__formen--viele .tp-ek__form:last-child:nth-child(4n+1):not(:nth-child(3n+1)) { grid-column: auto; }
+  .tp-ek__formen--viele .tp-ek__form:last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+  .tp-ek__formen--viele .tp-ek__form:last-child:nth-child(3n+1) .tp-ek__form-karte { flex-direction: row; min-height: 56px; gap: 10px; }
+}
 .tp-ek__formen--viele .tp-ek__form { display: grid; min-width: 0; }
 .tp-ek__formen--viele .tp-ek__form-karte { hyphens: auto; overflow-wrap: break-word; }
 
