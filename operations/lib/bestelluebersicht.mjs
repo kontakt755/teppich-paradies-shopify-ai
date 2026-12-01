@@ -425,6 +425,12 @@ function kettelJeGruppe(zeilen) {
   return m;
 }
 
+/** Sonderposten/Restposten laut Produktart oder Tag - fehlen beide im Export, gilt false (dann entscheidet die SKU-Form). */
+function istSonderposten(produkt) {
+  const tags = Array.isArray(produkt?.tags) ? produkt.tags : String(produkt?.tags ?? '').split(',');
+  return String(produkt?.productType ?? '').trim().toLowerCase() === 'sonderposten' || tags.some(t => String(t).trim().toLowerCase() === 'sonderposten');
+}
+
 /** Muster: Grosshaendler-ID der Quellvariante (Property _Quellvariante_ID). */
 function musterQuelle(item, quellMap, zuordnung) {
   const id = numerischeId(item.einkauf?.quellvariante !== UNGEKLAERT ? item.einkauf?.quellvariante : item.eingaben?.quellvarianteId);
@@ -442,6 +448,8 @@ function musterQuelle(item, quellMap, zuordnung) {
     // SKU der Quellvariante: Schluessel fuers Musterlager bei Mustern ueber das Sammelprodukt.
     sku: leer(n.sku) ? null : String(n.sku).trim(),
     produktHandle: leer(n.product?.handle) ? null : String(n.product.handle).trim(),
+    // Restposten (Produktart oder Tag "sonderposten"): liegt bei uns im Laden, wird nie beim Hersteller bestellt.
+    restposten: istSonderposten(n.product),
     // Farbnummer der Quellvariante: die Musterbestellung beim Lieferanten nennt Artikel UND Farbe.
     farbnummer: leer(vm?.einkauf?.farbnummer) ? UNGEKLAERT : String(vm.einkauf.farbnummer).trim(),
     // Bezeichnung des Herstellers (Qualitaet + Farbnummer, z. B. "Testquali 1Q00"). Wo es sie gibt, ist die

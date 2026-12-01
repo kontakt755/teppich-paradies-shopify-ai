@@ -16,7 +16,8 @@ import { musterText, musterHerkunftText } from '../../lib/bestellinhalt.mjs';
 import { warteWort, warteTitel } from '../../lib/ampel.mjs';
 import { ampelPlakette, ampelRand, lagerPlakette } from '../../bausteine/ampel.mjs';
 import { imLagerVon } from '../../lib/musterlager-bestand.mjs';
-import { lieferwegPlakette } from '../../bausteine/lieferweg.mjs';
+import { lieferwegPlakette, musterwegPlakette } from '../../bausteine/lieferweg.mjs';
+import { musterwegVon } from '../../lib/musterweg.mjs';
 import { lieferwegVon } from '../../lib/lieferweg.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { uebernahmeBlock } from './beschaffung.mjs';
@@ -185,7 +186,7 @@ function wareZeile(x, namen) {
   const status = x.eintrag?.status;
   const kettler = status === 'bestellt' && x.eintrag?.ueber === 'kettler';
   const lw = lieferwegVon(p, x.eintrag);
-  const direkt = ['hersteller', 'baustelle'].includes(lw?.weg);
+  const direkt = ['hersteller', 'baustelle'].includes(lw?.weg) || (p.istMuster && musterwegVon(p, x.eintrag)?.weg === 'hersteller_kunde');
   const daten = `data-af-set data-af-order="${esc(p.orderId)}" data-af-item="${esc(p.lineItemId)}" data-af-name="${esc(p.orderName)}" data-af-titel="${esc(p.titel)}" data-af-farbe="${esc(p.farbe)}"`;
   // Lagerware (auch ein Altfall auf "bestellt") kommt nie vom Lieferanten: abgehakt wird auf Heute ("Zugeschnitten").
   const knopf = status === 'bestellt' && p.lineItemId && !istNurLesend() && lw?.weg !== 'lager'
@@ -196,7 +197,7 @@ function wareZeile(x, namen) {
       ${menge ? `<div class="lf-menge">${esc(menge)}</div>` : ''}
       ${aus.map(z => `<div class="s">${esc(z)}</div>`).join('')}
       ${wer ? `<div class="s lf-wer">${esc(wer)}</div>` : ''}
-      ${lw ? `<div class="s">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` ${esc(p.lagerHinweis)}` : ''}</div>` : ''}
+      ${lw ? `<div class="s">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` ${esc(p.lagerHinweis)}` : ''}</div>` : p.istMuster && musterwegPlakette(musterwegVon(p, x.eintrag)) ? `<div class="s">${musterwegPlakette(musterwegVon(p, x.eintrag))}</div>` : ''}
       ${kettler ? '<div class="s lf-kettler">Geht zum Kettler – nach dem Ketteln dort abholen</div>' : ''}
       ${belegZeile(x.eintrag?.status, p.orderId, p.lieferant)}
       ${lieferantenZeile(p, x.eintrag)}
@@ -836,8 +837,10 @@ async function markiereMail(i, knopf) {
   // Seit 06.11.2026 (#1995) immer mit Vermerk, damit der Lieferweg belegt ist: Kunde/Baustelle -> 'kunde'
   // (bei uns kommt nichts an), Laden -> 'laden', Kettler -> 'kettler'. Vorher blieb Direktware ohne Vermerk.
   const WARE_UEBER = { kunde: 'kunde', baustelle: 'kunde', laden: 'laden', kettler: 'kettler' };
-  const ueber = m.art === 'ware' ? (m.kettelnBeimLieferanten && m.lieferziel !== 'kettler' ? 'kunde' : WARE_UEBER[m.lieferziel] ?? null) : (m.lieferziel === 'kunde' ? 'kunde' : null);
-  const ok = await markiereAlsBestellt(m.positionen, nr, { ueber });
+  const ueber = m.art === 'ware' ? (m.kettelnBeimLieferanten && m.lieferziel !== 'kettler' ? 'kunde' : WARE_UEBER[m.lieferziel] ?? null) : ({ kunde: 'kunde', laden: 'laden' })[m.lieferziel] ?? null;
+  // Muster: das gewaehlte Lieferziel der Bestellnachricht IST der Versandweg (Hersteller → Kunde bzw. zu uns). Frueher
+  // blieb "zu uns" ohne Vermerk, und nur die Stammroute entschied - so wurde ein Muster, das zu uns kam, als Direktversand gezeigt.
+  const ok = await markiereAlsBestellt(m.positionen, nr, { ueber, ueberQuelle: 'bestellnachricht' });
   if (ok) { dialog.markiert.add(i); dialog.gesetzt.set(i, m.positionen.filter(p => afEintragFuer(p)?.status === 'bestellt')); }
   // Karten und Zahlen dahinter nachziehen. Der Dialog bleibt offen - mit "Rückgängig", falls der
   // Klick ein Versehen war (z. B. beim Ausprobieren); geschlossen wird er von Hand.

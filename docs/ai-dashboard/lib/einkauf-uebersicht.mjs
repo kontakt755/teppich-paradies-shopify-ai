@@ -86,13 +86,18 @@ export function jeKommission(eintraege = []) {
  *   (angekommen oder aus eigenem Bestand). `uebergabe`, wenn alle persoenlich vorbeigebracht werden.
  * - null: es gibt fuer diese Muster gerade keinen gemeinsamen Schritt.
  */
-export function musterSchritt(positionen = [], statusVon = () => null, { direktVon = () => false } = {}) {
+export function musterSchritt(positionen = [], statusVon = () => null, { direktVon = () => false, ungeklaertVon = () => false } = {}) {
   const muster = (positionen || []).filter(p => p?.istMuster && p.lineItemId);
   const bestellt = muster.filter(p => statusVon(p) === 'bestellt');
-  const anUns = bestellt.filter(p => !direktVon(p));
+  // Versandweg ungeklaert (lib/musterweg.mjs): weder "angekommen" noch "an den Kunden raus" behaupten - erst festlegen.
+  const anUns = bestellt.filter(p => !direktVon(p) && !ungeklaertVon(p));
   if (anUns.length) return { schritt: 'angekommen', positionen: anUns };
+  if (bestellt.some(ungeklaertVon)) return null;
   if (bestellt.length) return { schritt: 'direkt', positionen: bestellt };
   if (muster.some(p => !statusVon(p) && !musterEigen(p))) return null;
+  // Restposten im Laden: das Muster ist erst zuzuschneiden - der Restposten allein ist noch nichts zum Verschicken.
+  const restOffen = p => p.restposten === true && !p.musterLager;
+  if (muster.some(p => !statusVon(p) && restOffen(p))) return null;
   const bereit = muster.filter(p => statusVon(p) === 'geliefert' || (!statusVon(p) && musterEigen(p)));
   if (!bereit.length) return null;
   return { schritt: 'verschicken', positionen: bereit, uebergabe: bereit.every(p => p.musterHerkunft === 'eigen_vorbei') };

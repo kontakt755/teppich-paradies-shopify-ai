@@ -212,6 +212,6 @@ export function versandKlick(e) {
   if (knopf) { e.preventDefault(); nachholen(knopf); return true; }
   if (shopifyAbgleichKlick(e)) return true;
   const raus = e.target.closest('[data-af-set][data-af-status="raus"]');
-  if (raus) { e.preventDefault(); oeffneVersandDialog(raus.dataset.afOrder, { lineItemId: raus.dataset.afItem || null }); return true; }
+  if (raus) { e.preventDefault(); oeffneVersandDialog(raus.dataset.afOrder, { lineItemId: raus.dataset.afItem || null, nur: raus.dataset.afNur ? JSON.parse(raus.dataset.afNur) : null }); return true; }
   return false;
 }

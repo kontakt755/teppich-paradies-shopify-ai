@@ -51,6 +51,7 @@ export function oeffneKundeInformieren(k, { lesend = false, danach } = {}) {
   const mail = () => fuelleText(vorlage || NICHT_VERFUEGBAR_VORLAGE, { kundenname: k.name, absender: state.session?.benutzer?.name || null, farben, lagerFarben }) || {};
   const abschliessbar = umschlagAbschliessbar(k);
   const mitWare = k.bestellungen.filter(b => b.mitWare).map(b => b.orderName);
+  const geteilt = k.bestellungen.filter(b => b.geteilt).map(b => b.orderName);
   const erste = mail();
   $('#dialogRoot').innerHTML = `<div class="dialog-backdrop" data-close-dialog><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="mpInfoTitel" data-dialog>
     <h2 id="mpInfoTitel">Kunde informieren · ${esc(k.name)}</h2>
@@ -65,7 +66,7 @@ export function oeffneKundeInformieren(k, { lesend = false, danach } = {}) {
     <p class="small muted">${abschliessbar
     ? `Danach abschließen: ${esc(k.bestellungen.map(b => b.orderName).join(', '))} ${k.bestellungen.length === 1 ? 'gilt' : 'gelten'} dann als „Muster nicht verfügbar“ und ${k.bestellungen.length === 1 ? 'verschwindet' : 'verschwinden'} aus der Packstation.`
     : gesperrte.length === k.muster.length
-      ? `Zu ${esc(mitWare.join(', '))} gehört auch Ware, sie bleibt davon unberührt. Danach dort am gesperrten Muster „Ohne dieses Muster weiter packen“ wählen.`
+      ? `${mitWare.length ? `Zu ${esc(mitWare.join(', '))} gehört auch Ware, sie bleibt davon unberührt.` : `Zu ${esc(geteilt.join(', '))} gehören weitere Muster in einem zweiten Umschlag, sie bleiben offen.`} Danach am gesperrten Muster „Ohne dieses Muster weiter packen“ wählen.`
       : 'Die übrigen Muster bleiben im Umschlag. Danach am gesperrten Muster „Ohne dieses Muster weiter packen“ wählen.'}</p>
     <div class="actions"><button type="button" class="btn" data-close-dialog>Schließen</button>${abschliessbar && !lesend ? '<button type="submit" class="btn btn-primary">Kunde ist informiert – abschließen</button>' : ''}</div>
   </form></div>`;

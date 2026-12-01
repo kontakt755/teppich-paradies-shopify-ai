@@ -9,6 +9,7 @@
 import { UNGEKLAERT, musterEigen } from './einkauf-lieferanten.mjs';
 import { warteAmpel, warteWort, dringendereAmpel } from './ampel.mjs';
 import { istLagerware, lieferwegVon, selbstStand } from './lieferweg.mjs';
+import { musterwegVon } from './musterweg.mjs';
 
 export const SCHRITTE = [
   ['eingegangen', 'Bestellung eingegangen'],
@@ -68,8 +69,10 @@ export function auftragsAblauf(auftrag, { gruppen = [], musterGruppen = [], gesp
         // Kommt nicht mehr (Mustersperre): solange noch nicht bei uns, ist Nachfragen beim Lieferanten sinnlos.
         gesperrt: art === 'muster' && r <= 1 && gesperrt.has(p.lineItemId),
         // Muster, die der Lieferant direkt an den Kunden schickt (wie die Packstation, lib/muster-packen.mjs):
-        // sie kommen nie bei uns an - "Muster da" wartet nicht auf sie.
-        direkt: art === 'muster' && ([p.route, p.musterRoute].includes('SUPPLIER_DIRECT') || eintrag?.ueber === 'kunde') });
+        // sie kommen nie bei uns an - "Muster da" wartet nicht auf sie. Nur belegt (Vermerk), nie aus der Stammroute.
+        direkt: art === 'muster' && musterwegVon(p, eintrag)?.weg === 'hersteller_kunde',
+        // Versandweg des Musters (lib/musterweg.mjs); null bei Ware.
+        musterweg: art === 'muster' ? musterwegVon(p, eintrag) : null });
     }
   };
   sammle(gruppen, 'ware');
@@ -125,6 +128,8 @@ export function auftragsAblauf(auftrag, { gruppen = [], musterGruppen = [], gesp
     if (key !== 'bestellt' || stand === 'offen') return (nurMuster && MUSTER_LABEL[key]) || basis;
     if (nurGesperrt) return 'Muster kommt nicht';
     if (nurMusterDirekt) return 'Beim Lieferanten bestellt';
+    // Bestellt, aber nirgends belegt, wohin das Muster geliefert wird: das steht vor "wartet auf Ware".
+    if (nurMuster && positionen.some(x => x.musterweg?.weg === 'ungeklaert')) return `Versandweg ungeklärt · Muster da ${fuerLeiste.da} von ${fuerLeiste.gesamt}`;
     if (nurMuster) return `Muster da · ${fuerLeiste.da} von ${fuerLeiste.gesamt}`;
     if (stand === 'jetzt' && zuschneiden && fuerLeiste.alle) return 'Aus eigenem Lager zuschneiden';
     return stand === 'jetzt' && fuerLeiste.gesamt ? `Unterwegs · ${fuerLeiste.da} von ${fuerLeiste.gesamt} da` : basis;

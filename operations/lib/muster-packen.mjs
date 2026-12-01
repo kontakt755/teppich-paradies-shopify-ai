@@ -93,6 +93,24 @@ export function setzeGedruckt(datei, packSchluessel, { gedruckt = true, von = nu
 }
 
 /**
+ * Umfang eines Umschlags geaendert (ein Muster kommt doch zu uns): Gepackt- und Gedruckt-Marken, die diese
+ * Bestellung enthalten, gelten nicht mehr - sonst stuende der Umschlag als gepackt bzw. vorbereitet da, obwohl
+ * das neue Muster nie eingelegt oder bedruckt wurde. Haken je Muster bleiben.
+ * @returns {number} Anzahl entfernter Marken
+ */
+export function verwerfeMarken(datei, orderId) {
+  const id = String(orderId || '').trim();
+  if (!id) return 0;
+  const stand = leseStand(datei);
+  let weg = 0;
+  for (const marken of [stand.gepackt, stand.gedruckt || {}]) {
+    for (const key of Object.keys(marken)) if (key.split(',').includes(id)) { delete marken[key]; weg += 1; }
+  }
+  if (weg) schreibStand(datei, stand);
+  return weg;
+}
+
+/**
  * Versand nicht sauber eingetragen: ein Vermerk je Umschlag, ein neuer ersetzt den alten.
  * @param {{orderIds: string[], bestellungen: string[], meldung: string, von?: string, jetzt?: Date}} angaben
  */

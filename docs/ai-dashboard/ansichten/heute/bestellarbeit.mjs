@@ -22,9 +22,9 @@ export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQ
     : laeden.length ? `${laeden.slice(0, 3).map(zeile).join('')}${laeden.length > 3 ? `<details><summary>${laeden.length - 3} weitere Lieferanten</summary>${laeden.slice(3).map(zeile).join('')}</details>` : ''}`
       : `<p class="muted">${klaerung ? 'Vor dem Bestellen müssen noch Angaben geklärt werden.' : 'Gerade keine Muster beim Lieferanten zu bestellen.'}</p>`;
   const p = pack?.verfuegbar ? pack.zahlen : null;
-  const packBereich = !p || p.packen ? 'packen' : p.klaeren ? 'klaeren' : p.warten ? 'warten' : p.gepackt ? 'gepackt' : 'packen';
+  const packBereich = !p || p.packen ? 'packen' : p.schneiden ? 'schneiden' : p.klaeren ? 'klaeren' : p.warten ? 'warten' : p.gepackt ? 'gepackt' : 'packen';
   // Gepackt heisst seit 06.11. verschickt: "gepackt" zaehlt nur noch, was nie eingetragen wurde - eine Abweichung.
-  const packText = { packen: 'Muster packen', klaeren: 'Klärfälle ansehen', warten: 'Wartende Umschläge ansehen', gepackt: 'Versand eintragen' }[packBereich];
+  const packText = { packen: 'Muster packen', schneiden: 'Muster schneiden', klaeren: 'Klärfälle ansehen', warten: 'Wartende Umschläge ansehen', gepackt: 'Versand eintragen' }[packBereich];
   const packHref = packBereich === 'packen' ? '#/kunden?tab=muster' : `#/kunden?tab=muster&mpbereich=${packBereich}`;
   const bestellFehler = bestellQuelle?.verfuegbar === false || bestellQuelle?.fehler;
   const packFehler = pack?.verfuegbar === false || pack?.fehler;
@@ -45,6 +45,7 @@ export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQ
           <a class="heute-weiter-link" href="${WARE}">Ware beim Lieferanten bestellen${bereit && arbeit.gesamt.ware.positionen ? ` · ${arbeit.gesamt.ware.positionen} Artikel` : ''} →</a>
         </article>`}
         <article><h3>Packstation &amp; Wareneingang</h3><p${packFehler ? ' class="notice warn" role="status"' : ''}>${p ? `${plural(p.packen, 'Umschlag', 'Umschläge')} packbereit${p.klaeren ? ` · ${p.klaeren} zu klären` : ''}` : packFehler ? 'Der Packstand kann gerade nicht geladen werden. Bitte die Packstation erneut öffnen.' : 'Packstand wird geladen …'}</p>
+          ${p?.schneiden ? `<p><a href="#/kunden?tab=muster&mpbereich=schneiden">${plural(p.schneiden, 'Umschlag', 'Umschläge')}: Muster von der Rolle schneiden →</a></p>` : ''}
           ${p?.warten ? `<p><a href="#/kunden?tab=muster&mpbereich=warten">${plural(p.warten, 'Umschlag wartet', 'Umschläge warten')} auf Ware →</a></p>` : ''}
           <div class="btn-row"><a class="btn btn-sm" href="${packHref}">${packText}</a><a class="btn btn-sm btn-ghost" href="#/einkauf?tab=lieferant&af=bestellt">Ware annehmen</a></div>
           ${p?.gepackt ? `<a class="heute-weiter-link" href="#/kunden?tab=muster&mpbereich=gepackt">${plural(p.gepackt, 'Umschlag', 'Umschläge')} gepackt, nicht verschickt · Versand eintragen →</a>` : ''}
@@ -76,6 +77,7 @@ function shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, pa
     ? `<span class="shop-packzahl">${text}</span>`
     : `<a class="chip shop-packzahl-link" href="#/kunden?tab=muster&amp;mpbereich=${bereich}">${text}</a>`);
   const zahlen = p ? [
+    p.schneiden ? zahl('schneiden', `${plural(p.schneiden, 'Umschlag', 'Umschläge')}: von der Rolle schneiden`) : '',
     p.warten ? zahl('warten', `${plural(p.warten, 'Umschlag wartet', 'Umschläge warten')} auf Ware`) : '',
     p.klaeren ? zahl('klaeren', `${plural(p.klaeren, 'Umschlag', 'Umschläge')} zu klären`) : '',
     p.packen ? zahl('packen', `${plural(p.packen, 'Umschlag', 'Umschläge')} packbereit`) : '',

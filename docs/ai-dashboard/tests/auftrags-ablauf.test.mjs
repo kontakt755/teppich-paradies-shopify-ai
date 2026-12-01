@@ -226,7 +226,9 @@ test('Muster: "verschicken" erst, wenn alle Muster da sind; ein gesperrtes wird 
   const e = einordnung(halb, null, JETZT);
   assert.ok(!e.gruende.includes('muster_da'), '1 von 2 da: noch nicht verschicken');
   assert.equal(e.gruppe, 'unterwegs', 'angefangener Umschlag: unterwegs, nie "beim Kunden"');
-  assert.equal(halb.schritte.find(s => s.stand === 'jetzt').label, 'Muster da · 1 von 2');
+  assert.equal(halb.schritte.find(s => s.stand === 'jetzt').label, 'Versandweg ungeklärt · Muster da 1 von 2', 'bestellt ohne Vermerk: erst den Weg klaeren');
+  const belegt = auftragsAblauf({ id: 'o1' }, md(), p => (p.lineItemId === 'm1' ? { status: 'geliefert', bestelltAm: '2026-10-19T08:00:00Z' } : { status: 'bestellt', ueber: 'laden', bestelltAm: '2026-10-19T08:00:00Z' }));
+  assert.equal(belegt.schritte.find(s => s.stand === 'jetzt').label, 'Muster da · 1 von 2');
   const voll = einordnung(auftragsAblauf({ id: 'o1' }, md(), stand({ m1: 'geliefert', m2: 'geliefert' })), null, JETZT);
   assert.deepEqual(voll.gruende, ['muster_da']);
   // m2 gesperrt (kommt nicht): m1 da reicht fuer "verschicken"; dazu "Muster kommt nicht" (rot, nie eingeklappt).
@@ -315,7 +317,9 @@ test('Kommt nichts zu uns: keine Leiste "Muster da · 0 von 0" bzw. "Ware da" (R
   assert.equal(d.eingang.muster.gesamt, 0);
   assert.deepEqual([d.jetzt, lab(d)], ['lieferung', 'Lieferant schickt direkt an den Kunden']);
   const dr = auftragsAblauf({ id: 'o1' }, { musterGruppen: [{ lieferant: 'A', positionen: [pos('m1', { istMuster: true, musterRoute: 'SUPPLIER_DIRECT' })] }] }, stand({ m1: 'bestellt' }));
-  assert.equal(dr.jetzt, 'lieferung', 'Route Direktversand: dasselbe');
+  assert.equal(dr.direkt, undefined);
+  assert.equal(dr.eingang.muster.gesamt, 1, 'Route allein belegt keinen Direktversand: das Muster wird bei uns erwartet');
+  assert.equal(dr.schritte.find(s => s.stand === 'jetzt').label, 'Versandweg ungeklärt · Muster da 0 von 1');
   // Nur gesperrte Muster: nichts zu verschicken, der Schritt bleibt "Muster kommt nicht".
   const g = auftragsAblauf({ id: 'o1' }, { ...direkt, gesperrteMuster: ['m1'] });
   assert.deepEqual([g.jetzt, lab(g)], ['bestellt', 'Muster kommt nicht']);
