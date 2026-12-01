@@ -14,7 +14,11 @@
 
   Seiten werden zwischengespeichert; die Tagesgrenze kann um Stunden nachlaufen.
 
-  @param {object} product - das Produkt
+  Mit "produktart" statt "product": laeuft heute eine Aktion, deren Kollektion
+  diese Produktart enthaelt? (Sortierung, snippets/sorting.liquid)
+
+  @param {object} [product] - das Produkt
+  @param {string} [produktart] - Produktart statt eines einzelnen Produkts
 {% enddoc %}
 {%- liquid
   assign tal_heute = 'now' | date: '%Y%m%d' | plus: 0
@@ -34,12 +38,18 @@
       continue
     endif
     assign tal_drin = false
-    for tal_c in product.collections
-      if tal_c.id == tal_k.id
+    if produktart != blank
+      if tal_k.all_types contains produktart
         assign tal_drin = true
-        break
       endif
-    endfor
+    else
+      for tal_c in product.collections
+        if tal_c.id == tal_k.id
+          assign tal_drin = true
+          break
+        endif
+      endfor
+    endif
     assign tal_p = tal_a.prozent.value | plus: 0
     if tal_drin and tal_p > tal_best
       assign tal_best = tal_p
