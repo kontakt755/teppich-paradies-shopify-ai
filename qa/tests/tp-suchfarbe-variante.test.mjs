@@ -722,6 +722,7 @@ const feldEngine = new Liquid({
     'tp-suchfarbe-variante': ohneDoc('snippets/tp-suchfarbe-variante.liquid'),
     'tp-suchfarbe-gruppen': ohneDoc('snippets/tp-suchfarbe-gruppen.liquid'),
     'tp-farbe-daten': '',
+    'tp-farbfeld-flach': ohneDoc('snippets/tp-farbfeld-flach.liquid'),
   },
 });
 feldEngine.registerFilter('image_url', (media) => media?.src || '');

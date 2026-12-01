@@ -1,0 +1,24 @@
+{%- doc -%}
+  Soll ein kleines Farbfeld statt des Variantenbilds das flache Farbbild der
+  Meterware zeigen? Ausgabe "ja" oder nichts.
+
+  "ja" nur, wenn das Variantenbild laut Alt-Text ein Raumfoto ist und die
+  Variante ueber service.basisvariante auf eine Meterware-Farbe zeigt, deren
+  Bild selbst kein Raumfoto ist. Sonst bleibt alles wie bisher. Anlass
+  (2026-12-01): bei elf Teppichen nach Mass zeigten alle Farbfelder denselben
+  Raum.
+
+  @param {object} variant - Variante, deren Farbe das Feld zeigt
+{%- enddoc -%}
+{%- liquid
+  assign tp_ff_alt = variant.featured_media.alt | downcase
+  if tp_ff_alt contains 'raumbild' or tp_ff_alt contains 'raumansicht'
+    assign tp_ff_flach = variant.metafields.service.basisvariante.value.featured_media
+    if tp_ff_flach != blank
+      assign tp_ff_flach_alt = tp_ff_flach.alt | downcase
+      unless tp_ff_flach_alt contains 'raumbild' or tp_ff_flach_alt contains 'raumansicht'
+        echo 'ja'
+      endunless
+    endif
+  endif
+-%}

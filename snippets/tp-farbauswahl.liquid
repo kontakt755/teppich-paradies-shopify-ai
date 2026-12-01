@@ -11,7 +11,9 @@
   blocks/color-swatch-picker.liquid. Deshalb gibt es hier nichts, was mit
   Preis, Galerie oder Warenkorb auseinanderlaufen koennte.
 
-  Bildregel: gezeigt wird das Bild der ersten Variante DIESER Farbe. Hat die
+  Bildregel: gezeigt wird das Bild der ersten Variante DIESER Farbe (Teppich
+  nach Mass mit Raumfoto: das flache Farbbild der Meterware, siehe
+  snippets/tp-farbfeld-flach). Hat die
   Farbe kein eigenes Bild, erscheint das Farbbild aus dem Farbregister
   (tp_farbe.bild), dann ein hinterlegter Swatch (Shopify-Swatch oder
   Farbregister), sonst eine neutrale Flaeche - nie das Bild einer anderen
@@ -112,6 +114,15 @@
                 endif
               endif
             endfor
+
+            if tp_fa_bild != blank
+              capture tp_fa_flach
+                render 'tp-farbfeld-flach', variant: tp_fa_variante
+              endcapture
+              if tp_fa_flach contains 'ja'
+                assign tp_fa_bild = tp_fa_variante.metafields.service.basisvariante.value.featured_image
+              endif
+            endif
 
             assign tp_fa_swatch = ''
             assign tp_fa_nummer = ''

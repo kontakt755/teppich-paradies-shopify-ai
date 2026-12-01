@@ -78,12 +78,13 @@
                   {%- if tp_sample_ziel contains '/pages/muster' -%}
                     {%- assign tp_sample_gezeigt = tp_sample_gezeigt | plus: 1 -%}
                     {%- assign tp_sample_alt = tp_sample_p.title -%}
+                    {%- capture tp_sample_name -%}{%- render 'tp-anzeigetitel', product: tp_sample_p -%}{%- endcapture -%}
                     <li class="tp-sample__produkt">
                       <a href="{{ tp_sample_ziel }}">
                         {%- if tp_sample_p.featured_image != blank -%}
                           {{ tp_sample_p.featured_image | image_url: width: 200 | image_tag: loading: 'lazy', widths: '100, 150, 200', sizes: '84px', alt: tp_sample_alt, class: 'tp-sample__produkt-bild' }}
                         {%- endif -%}
-                        <span class="tp-sample__produkt-name">{{ tp_sample_p.title | escape }}</span>
+                        <span class="tp-sample__produkt-name">{{ tp_sample_name | strip | escape }}</span>
                       </a>
                     </li>
                   {%- endif -%}
@@ -105,7 +106,13 @@
               Bei Fragen zu einem Dekor <a href="/pages/kontakt?thema=beratung">beraten wir Sie gern</a>.
             </p>
           {%- endif -%}
-          <a class="tp-sample__gruppe-alle" href="{{ tp_sample_url }}">Alle {{ tp_sample_titel | escape }} ansehen</a>
+          {%- liquid
+            assign tp_sample_mehrzahl = tp_sample_titel | replace: 'Teppichboden', 'Teppichböden'
+            if tp_sample_titel contains 'vinyl'
+              assign tp_sample_mehrzahl = tp_sample_titel | append: '-Dekore'
+            endif
+          -%}
+          <a class="tp-sample__gruppe-alle" href="{{ tp_sample_url }}">Alle {{ tp_sample_mehrzahl | escape }} ansehen</a>
         </section>
       {%- endif -%}
     {%- endfor -%}

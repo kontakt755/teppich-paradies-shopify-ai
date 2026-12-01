@@ -101,7 +101,9 @@ test('Produktnamen der Einstiegskarten brechen um', () => {
   const regel = /\.tp-sample__produkt-name \{([^}]+)\}/.exec(css)[1];
   assert.match(regel, /min-width: 0;/);
   assert.match(regel, /overflow-wrap: anywhere;/);
-  assert.match(regel, /hyphens: auto;/);
+  // Bild ueber dem Namen: Platz genug, Woerter werden nicht getrennt (01.12.2026).
+  assert.match(regel, /hyphens: manual;/);
+  assert.match(/\.tp-sample__produkt a \{([^}]+)\}/.exec(css)[1], /flex-direction: column;/);
 });
 
 class El {

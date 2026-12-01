@@ -5,6 +5,10 @@
   Teppichboden hat dieselbe Farbe oft mehrere Breiten-/Laengenvarianten,
   die sonst alle dasselbe Bild doppelt anzeigen wuerden.
 
+  Teppich nach Mass (2026-12-01): Ist das Variantenbild ein Raumfoto, zeigt
+  das Feld das flache Farbbild der Meterware (service.basisvariante). Im
+  44-px-Feld sehen Raumfotos aller Farben gleich aus.
+
   Hat eine Farbe kein Variantenbild, greift der Swatch aus dem Farbregister
   (tp_farbe). Sauberlauf etwa fuehrt 12 echte Farbvarianten, aber kein Foto je
   Farbe - die Karte blieb dadurch leer, obwohl die Farben kaufbar sind.
@@ -129,7 +133,16 @@
           style="--tp-ct-farbe: {{ tp_ct_swatch }}"
         ></a>
       {%- elsif tp_ct_match -%}
-        {%- assign tp_ct_shown = tp_ct_shown | plus: 1 -%}
+        {%- liquid
+          assign tp_ct_shown = tp_ct_shown | plus: 1
+          capture tp_ct_flach
+            render 'tp-farbfeld-flach', variant: tp_ct_match
+          endcapture
+          assign tp_ct_bild = tp_ct_match.featured_media
+          if tp_ct_flach contains 'ja'
+            assign tp_ct_bild = tp_ct_match.metafields.service.basisvariante.value.featured_media
+          endif
+        -%}
         <a
           class="tp-card-color-thumbs__item{% if tp_ct_ist_aktiv %} tp-card-color-thumbs__item--aktiv{% endif %}"
           {% if tp_ct_ist_aktiv %}aria-current="true"{% endif %}
@@ -138,15 +151,15 @@
           title="{{ tp_ct_value | escape }}"
           aria-label="{{ tp_ct_value | escape }}"
         >
-          {%- if tp_ct_match.featured_media.aspect_ratio < 1 -%}
-          {{ tp_ct_match.featured_media | image_url: width: 80, height: 80, crop: 'center' | image_tag:
+          {%- if tp_ct_bild.aspect_ratio < 1 -%}
+          {{ tp_ct_bild | image_url: width: 80, height: 80, crop: 'center' | image_tag:
               loading: 'lazy',
               width: 40,
               height: 40,
               class: 'tp-card-color-thumbs__image',
               alt: tp_ct_value }}
           {%- else -%}
-          {{ tp_ct_match.featured_media | image_url: width: 80 | image_tag:
+          {{ tp_ct_bild | image_url: width: 80 | image_tag:
               loading: 'lazy',
               width: 40,
               height: 40,
