@@ -16,6 +16,8 @@ export const ausschreibungen = { daten: null, laedt: false, geladenAm: 0 };
 
 // Beim Oeffnen frisch laden; innerhalb weniger Sekunden reicht der Stand (jede Zeichnung ruft die Ansicht).
 const NEU_LADEN_NACH_MS = 5000;
+// "Heute" liegt den ganzen Tag offen: alle paar Minuten nachsehen, ob sich ein Kopfblock geaendert hat.
+const HEUTE_NEU_LADEN_NACH_MS = 5 * 60_000;
 
 function ladeNeu() {
   if (ausschreibungen.laedt) return;
@@ -24,8 +26,19 @@ function ladeNeu() {
     ausschreibungen.daten = d;
     ausschreibungen.laedt = false;
     ausschreibungen.geladenAm = Date.now();
-    if (state.route.view === 'ausschreibungen') render();
+    if (['heute', 'ausschreibungen'].includes(state.route.view)) render();
   });
+}
+
+/** Laedt die Liste fuer die To-dos auf "Heute" (nur Inhaber). */
+export function ensureAusschreibungen() {
+  if (Date.now() - ausschreibungen.geladenAm > HEUTE_NEU_LADEN_NACH_MS) ladeNeu();
+}
+
+/** Stand fuer "Liste unvollstaendig": nur ein gescheiterter Abruf fehlt, ein Rechner ohne Ordner nicht. */
+export function ausschreibungenQuelle() {
+  const d = ausschreibungen.daten;
+  return d && !d.fehler ? { verfuegbar: true } : d;
 }
 
 const WOCHENTAG = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -56,7 +69,7 @@ const fakt = (label, inhalt) => inhalt ? `<div class="aus-fakt"><dt>${label}</dt
 
 function karte(e, heute) {
   const f = fristText(e, heute);
-  const ortZeile = [e.auftraggeber, e.ort].filter(Boolean).map(esc).join(' · ');
+  const ortZeile = [...[e.auftraggeber, e.ort].filter(Boolean).map(esc), e.ortUngeprueft ? '<span class="badge status">Ort ungeprüft</span>' : ''].filter(Boolean).join(' · ');
   return `<article class="card aus-karte${f.cls ? ` ${f.cls}-karte` : ''}">
     <div class="aus-kopf"><h3 class="aus-titel">${esc(e.titel)}</h3><div class="aus-pillen">${e.neu ? '<span class="badge status freigabe">neu</span> ' : ''}${pille(e)}</div></div>
     ${ortZeile ? `<div class="small aus-meta">${ortZeile}</div>` : ''}

@@ -18,6 +18,7 @@ import { LEISTUNG_LABEL, QUELLE_LABEL, STATUS_LABEL, serviceOffen, serviceLink }
 import { verzugAmpel, kundenErinnerung } from './auftrags-ablauf.mjs';
 import { WARTESCHWELLEN, tageMitBezug } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
+import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
 import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-lieferanten.mjs';
 import { belegMarke } from './lieferbelege.mjs';
@@ -968,22 +969,59 @@ function ausNeuheiten(quellen, jetzt) {
 }
 
 /**
- * Ausschreibungen Bodenbelag im Umkreis (woechentlicher Lauf): neue Treffer seit dem
- * letzten Lauf als To-do fuer den Laden (Verlegeauftraege). Bewerben macht der Inhaber.
+ * Ausschreibungen Bodenbelag (`quellen.ausschreibungen` = /api/ausschreibungen/liste, nur Inhaber:
+ * Checklisten und woechentlicher Suchlauf, lib/ausschreibungen.mjs). Je offenem Verfahren mit naher oder
+ * ueberschrittener Frist eine Zeile - rot, wenn heute oder morgen bzw. vorbei. Ungepruefte Treffer
+ * stehen gebuendelt: mit naher Frist in einer Zeile, die uebrigen neuen in einer zweiten; jeder zaehlt
+ * einmal, und was schon einen Ordner hat, ist keiner mehr. Bewerben macht der Inhaber.
  */
-function ausAusschreibungen(quellen, jetzt) {
-  const d = quellen.shopwache?.ausschreibungen;
-  const neu = d?.neu || [];
-  if (!neu.length) return [];
-  const naechste = [...neu].sort((x, y) => String(x.frist || '9').localeCompare(String(y.frist || '9')))[0];
-  // Link aus dem Ausschreibungsfeed: nur http(s) wird zum Knopf (heute.mjs setzt ihn als href).
-  const link = sichereUrl(naechste.link);
-  return [{
-    id: 'ausschreibungen', art: 'ausschreibungen', bereich: 'laden', ton: '', alterTage: tageSeit(d.geprueftAm, jetzt),
-    titel: `Ausschreibung Bodenbelag: ${neu.length} neu im Umkreis`,
-    kontext: [naechste.auftraggeber, naechste.frist ? `Frist ${naechste.frist}` : null, 'prüfen, ob wir anbieten'].filter(Boolean).join(' · '),
-    knopf: link ? { text: 'Bekanntmachung', href: link } : undefined,
-  }];
+function ausAusschreibungen(quellen, k) {
+  const d = quellen.ausschreibungen;
+  if (!d?.verfuegbar) return [];
+  const basis = { art: 'ausschreibungen', bereich: 'laden', alterTage: null };
+  const ansehen = { text: 'Ansehen', href: '#/ausschreibungen' };
+  const datum = tag => tag.split('-').reverse().join('.');
+
+  const verfahren = (d.offen || []).map(e => ({ e, f: anstehendeFrist(e, k.heute) })).filter(x => x.f)
+    .sort((a, b) => a.f.tage - b.f.tage)
+    .map(({ e, f }) => {
+      const wann = f.tage < 0 ? 'vorbei' : f.tage === 0 ? 'heute' : f.tage === 1 ? 'morgen' : `in ${f.tage} Tagen`;
+      const dringend = f.tage <= 1;
+      return {
+        ...basis, id: `ausschreibung:${e.id}`, ton: dringend ? 'crit' : 'warn', zuerst: dringend,
+        titel: `Ausschreibung: ${f.art === 'frist' ? 'Frist' : 'Zwischenfrist'} ${wann} – ${e.titel}`,
+        kontext: [
+          f.art === 'frist' ? `Frist ${datum(f.tag)}${f.uhr ? `, ${f.uhr} Uhr` : ''}` : f.text,
+          AUSSCHREIBUNG_STATUS[e.status] || null,
+          f.tage < 0 ? 'abgegeben oder abgesagt? Stand nachtragen lassen' : e.naechsterSchritt,
+        ].filter(Boolean).join(' · '),
+        knopf: ansehen,
+      };
+    });
+
+  const ungeprueft = d.ungeprueft || [];
+  const nah = ungeprueft.filter(e => fristLage(e, k.heute).nah);
+  const neu = ungeprueft.filter(e => e.neu && !nah.includes(e));
+  // Beide Listen sind nach Frist sortiert: der erste Treffer ist der dringendste.
+  const kontextVon = (e, schluss) => [e.auftraggeber, e.frist ? `Frist ${datum(e.frist.tag)}` : null, e.ortUngeprueft ? 'Ort ungeprüft' : null, schluss].filter(Boolean).join(' · ');
+  if (nah.length) {
+    verfahren.push({
+      ...basis, id: 'ausschreibungen-frist', ton: 'warn',
+      titel: `Ausschreibungen: ${mehrzahl(nah.length, 'ungeprüfter Treffer', 'ungeprüfte Treffer')} mit Frist in höchstens ${FRIST_NAH_TAGE} Tagen`,
+      kontext: kontextVon(nah[0], 'ansehen, ob wir anbieten'), knopf: ansehen,
+    });
+  }
+  if (neu.length) {
+    // Link aus dem Ausschreibungsfeed: `portal` ist schon auf http(s) geprueft (heute.mjs setzt ihn als href).
+    const link = neu[0].portal;
+    verfahren.push({
+      ...basis, id: 'ausschreibungen', ton: '', alterTage: tageSeit(d.geprueftAm, k.jetzt),
+      titel: `Ausschreibung Bodenbelag: ${neu.length} neu im Umkreis`,
+      kontext: kontextVon(neu[0], 'prüfen, ob wir anbieten'),
+      knopf: link ? { text: 'Bekanntmachung', href: link } : undefined,
+    });
+  }
+  return verfahren;
 }
 
 /**
@@ -1154,7 +1192,7 @@ function alleTodos(quellen, opt) {
     ...ausProduktpruefung(quellen, k.jetzt),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
-    ...ausAusschreibungen(quellen, k.jetzt),
+    ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),
     ...ausHausverwaltungen(quellen),
     ...ausKundenterminen(quellen, k),
@@ -1190,6 +1228,7 @@ function fuerSicht(todos, sicht, alle) {
  *   akquise        faellige Wiedervorlagen (ansichten/akquise.mjs akquiseFaellig), nur beim Inhaber
  *   hausverwaltungen faellige Wiedervorlagen (ansichten/hausverwaltungen.mjs hausverwaltungenFaellig)
  *   shopwache      /api/shopwache/status, nur beim Inhaber gefuellt (mit `auslauf`, `routinen`)
+ *   ausschreibungen /api/ausschreibungen/liste, nur beim Inhaber gefuellt
  * @param {object} opt
  *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'alles'
  *   ich            Kuerzel des angemeldeten Benutzers
