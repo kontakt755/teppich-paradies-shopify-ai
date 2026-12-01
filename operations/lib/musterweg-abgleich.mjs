@@ -34,6 +34,17 @@ export function lieferzielAusMail(text) {
 
 const WEG = { kunde: 'kunde', laden: 'laden' };
 
+/** Ein Beleg zaehlt nur fuer DIESE Bestellung beim Hersteller: Nachricht und Vermerk "bestellt" liegen hoechstens so weit auseinander. */
+const BELEG_ABSTAND_MS = 36 * 60 * 60 * 1000;
+const zeitnah = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= BELEG_ABSTAND_MS;
+/** Nennt die Mail dieses Muster (Farbnummer oder Farbname)? Eine Mail ueber ein anderes Muster der Kommission belegt nichts. */
+function nenntMuster(text, p) {
+  const t = String(text ?? '').toLowerCase();
+  return [p.musterQuelle?.farbnummer, p.farbe].map(v => String(v ?? '').trim().toLowerCase())
+    .filter(v => v && v !== 'ungeklaert')
+    .some(v => new RegExp(`(^|[^\\p{L}\\p{N}])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(t));
+}
+
 /**
  * Was laesst sich belegen?
  * @param {object} p
@@ -63,9 +74,11 @@ export function planeAbgleich({ positionen = [], statusAlle = {}, journal = { se
     if (p.musterLager || ['eigen_versand', 'eigen_vorbei'].includes(p.musterHerkunft)) continue;
     if (e.ueber === 'kunde' || e.ueber === 'laden') { schonBelegt += 1; continue; }
     const j = gesendet.get(positionKey(p.orderId, p.lineItemId));
-    if (j) { setzen.push({ ...kurz, ueber: j.ueber, quelle: j.quelle, beleg: `Versandprotokoll ${String(j.am || '').slice(0, 10)} an ${j.an}` }); continue; }
+    // Eine alte Sendung belegt keine spaetere Neubestellung derselben Position.
+    if (j && zeitnah(j.am, e.bestelltAm)) { setzen.push({ ...kurz, ueber: j.ueber, quelle: j.quelle, beleg: `Versandprotokoll ${String(j.am || '').slice(0, 10)} an ${j.an}` }); continue; }
     const empf = String(empfaengerVon(p) || '').trim().toLowerCase();
-    const passend = mailBelege.filter(m => m.lieferziel === 'kunde' && m.kommissionen.includes(p.orderName) && empf && m.an.includes(empf));
+    const passend = mailBelege.filter(m => m.lieferziel === 'kunde' && m.kommissionen.includes(p.orderName) && empf && m.an.includes(empf)
+      && zeitnah(m.am, e.bestelltAm) && nenntMuster(m.text, p));
     const ziele = new Set(passend.map(m => m.lieferziel));
     if (passend.length && ziele.size === 1) { setzen.push({ ...kurz, ueber: 'kunde', quelle: 'abgleich-mail', beleg: `Bestellmail ${passend[0].am ? String(passend[0].am).slice(0, 10) : passend[0].datei || ''} nennt Kommission ${p.orderName}` }); continue; }
     offen.push({ ...kurz, grund: e.bestelltVon ? `bestellt von ${e.bestelltVon} am ${String(e.bestelltAm || '').slice(0, 10)}, kein Beleg für das Lieferziel` : 'kein Beleg für das Lieferziel',

@@ -3499,8 +3499,24 @@ ist **nicht** automatisch gepackt: sein Muster steht in der Packstation auf „R
 zuschneiden“ und wird erst mit dem Haken packbereit; der Server lehnt „direkt zum Kunden“ und „beim Lieferanten
 bestellen“ für Restposten mit 409 ab.
 
+**Kennzeichnung in der Packstation.** Restposten-Muster tragen überall dieselbe gestrichelte Marke „✂ Von der Rolle
+schneiden · Rolle <Nr>“ (`rollenNummer`: Artikelnummer ohne `-VOR-…`): Kopfzeile, Musterzeile, Suche in „Muster kommt
+an“ und die Schneideliste (`schneideliste`, oben in der Sammelliste, je Rolle). Umschläge, in denen nichts mehr
+erwartet wird, aber noch zu schneiden ist, stehen im Reiter „✂ Von der Rolle“ (`umschlag.schneiden`,
+`zahlen.schneiden`) statt unter „Wartet auf Ware“; die Ampel mahnt ab 2 Tagen. „Muster kommt an“ listet weder
+Restposten noch Direktversand – dort kommt kein Paket.
+
+**Plan vor dem Bestellen.** `muster.lieferung` der privaten Lieferanten-Stammdaten (`kunde` | `laden`) erscheint bei
+offenen Mustern als „<Lieferant> schickt direkt an den Kunden“ bzw. „bei <Lieferant> bestellen, kommt zu uns“
+(`musterwegVon(…, { lieferziel })` → nur `vorschlag`). Er verschiebt keinen Umschlag und belegt nichts.
+
+**Direktumschlag.** Haken, „gepackt“, Druckvermerk und Klärung lehnt der Server dafür mit 409 ab. Kommt ein Muster
+per Korrektur doch zu uns (`kunde` → `laden`), verfallen Gepackt- und Gedruckt-Marken dieser Bestellung
+(`verwerfeMarken`).
+
 **Bestand abgleichen.** `npm run -s muster:weg-abgleich [-- --mails <ordner>] [-- --schreiben]` (Mac mit privaten
 Daten) vergleicht offene bestellte Muster ohne Vermerk mit dem Versandprotokoll der Musterautomatik und gesendeten
-Bestellmails. Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
+Bestellmails. Ein Beleg zählt nur, wenn er höchstens 36 Stunden vom Vermerk „bestellt“ entfernt ist; eine Mail muss
+zusätzlich das Muster nennen (Farbnummer oder Farbname). Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
 als beim Hersteller bestellt stehen, werden gemeldet, nicht verändert. Eine Mail an den Laden nennt bewusst keine
 Kommission und belegt deshalb keine Bestellung.

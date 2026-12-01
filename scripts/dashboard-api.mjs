@@ -131,7 +131,7 @@ import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, 
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { musterPackliste, ohneMusterMoeglich } from '../docs/ai-dashboard/lib/muster-packen.mjs';
-import { musterPackenPfad, setzeGedruckt, setzeGepackt, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
+import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
 
 const execFileP = promisify(execFile);
 
@@ -437,6 +437,7 @@ function pruefeLagerwareLesbar(modell) {
 /** Woher ein Vermerk "ueber" stammt (eintrag.ueberQuelle), soweit der Browser es meldet. */
 const UEBER_QUELLEN = ['bestellnachricht', 'dialog', 'sammelaktion'];
 
+const DIREKT_NICHT_PACKEN = 'Nicht gepackt, nichts verschickt: Diese Muster schickt der Hersteller direkt an den Kunden. Stimmt das nicht, am Muster „Kommt zu uns…“ wählen.';
 const RESTPOSTEN_NICHT_BESTELLEN = 'Restposten liegen bei uns im Laden – das Muster wird selbst zugeschnitten und von uns verschickt, nicht beim Hersteller bestellt.';
 const LAGERWARE_NICHT_BESTELLEN = 'Aus eigenem Lager – nicht bestellen, als zugeschnitten markieren';
 const LAGERWARE_KOMMT_NICHT_AN = 'Diese Ware kommt nicht vom Lieferanten zu uns: Lagerware als zugeschnitten markieren, Direktware des Herstellers über „Ist beim Kunden…“ abschließen.';
@@ -1449,10 +1450,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const weg = lieferwegVon(p, alle[positionKey(orderId, p.lineItemId)], { vorschlag: false })?.weg;
         return weg === 'hersteller' || weg === 'baustelle' || (weg === 'lager' && stufe(p) < ziel);
       };
-      const auslassen = p => (status === 'bestellt' && (lagerGedeckt(p) || lagerware(p))) || kommtNichtAn(p);
+      const restposten = p => status === 'bestellt' && p.istMuster && p.restposten === true;
+      const auslassen = p => (status === 'bestellt' && (lagerGedeckt(p) || lagerware(p))) || restposten(p) || kommtNichtAn(p);
       if (status === 'bestellt' && positionen.some(p => !p.istMuster)) pruefeLagerwareLesbar(modell);
       const dahinter = positionen.filter(p => stufe(p) < ziel && !auslassen(p));
       if (status === 'bestellt' && !dahinter.length && positionen.some(lagerGedeckt)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
+      if (!dahinter.length && positionen.some(p => restposten(p) && stufe(p) < ziel)) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
       if (status === 'bestellt' && !dahinter.length && positionen.some(p => lagerware(p) && stufe(p) < ziel)) throw new ApiError(409, LAGERWARE_NICHT_BESTELLEN);
       // Bewusste Korrektur zurueck auf "bestellt" bzw. "geliefert": nie fuer Lager- oder Direktware.
       const betroffen = dahinter.length ? dahinter : positionen.filter(p => stufe(p) !== ziel && !auslassen(p));
@@ -2214,7 +2217,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const nr = k.bestellungen.map(b => b.orderName);
         if (!nr.some(n => gewuenscht.has(String(n).replace(/^#/, '')))) continue;
         try {
-          if (k.direktversand) throw new BlattFehler('Die Muster gehen direkt vom Hersteller an den Kunden.');
+          if (k.direktversand) {
+            // Gemischte Bestellung: das Blatt gehoert zu unserem Umschlag, der Direktteil braucht keins.
+            if (liste.kunden.some(o => !o.direktversand && o.bestellungen.some(b => nr.includes(b.orderName)))) continue;
+            throw new BlattFehler('Die Muster gehen direkt vom Hersteller an den Kunden.');
+          }
           // Gesperrte Muster kommen nicht in den Umschlag, also auch nicht aufs Blatt.
           const muster = k.muster.filter(x => x.anzahl !== 0 && !x.gesperrt).map(m => musterZiel(m, positionen.get(m.lineItemId), produkte));
           if (!muster.length) throw new BlattFehler('In diesem Umschlag liegt kein Muster mehr.');
@@ -2338,6 +2345,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         // Ein Umschlag mit rotem Versandhinweis ist selbst rot (Ampel).
         versandProbleme: stand.versandProbleme,
         lieferantVon: id => stammdatenFuer(stammdaten, id).name,
+        lieferzielVon: id => stammdaten.lieferanten?.[id]?.muster?.lieferung || null,
         jetzt: now(),
       });
       try {
@@ -2385,6 +2393,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const kunde = (liste.kunden || []).find(k => k.packSchluessel === pk);
       // Nur, was gerade in der Liste steht: eine veraltete Seite darf keinen fremden Stand schreiben.
       if (!kunde) throw new ApiError(409, 'Diese Bestellungen stehen nicht mehr so in der Liste. Bitte neu laden.');
+      // Direktversand: bei uns liegt nichts - keine Haken, kein "gepackt", kein Druckvermerk, keine Klaerung.
+      if (kunde.direktversand) throw new ApiError(409, DIREKT_NICHT_PACKEN);
       const datei = musterPackenPfad(privatDirPath || privatDir());
       const von = benutzer?.name || benutzer?.kuerzel || 'Inhaber';
       const nummern = kunde.bestellungen.map(b => b.orderName).join(', ');
@@ -2625,7 +2635,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (stehen.size) {
         try {
           const datei = musterPackenPfad(dir);
-          for (const rest of (this.kundenMusterPacken().kunden || []).filter(k => !k.gepackt && k.bestellungen.length && k.bestellungen.every(b => stehen.has(b.orderId)))) {
+          for (const rest of (this.kundenMusterPacken().kunden || []).filter(k => !k.gepackt && !k.direktversand && k.bestellungen.length && k.bestellungen.every(b => stehen.has(b.orderId)))) {
             setzeGepackt(datei, rest.packSchluessel, { gepackt: true, von: actor, jetzt: now() });
           }
         } catch (e) { logFehler('versand', `Packstation: Gepackt-Vermerk fuer den Rest nicht gesetzt (${String(e?.message || e).split('\n')[0]})`); }
@@ -3672,6 +3682,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (ueber === 'laden' && p.lagerware) throw new ApiError(409, 'Von dieser Unterlage liegt eine Rolle im Laden – sie wird geschnitten, nicht zu uns bestellt.');
         let eintrag;
         try {
+          const vorherUeber = leseAuftragsstatus(auftragsstatusPfad(dir))[positionKey(orderId, lineItemId)]?.ueber;
+          // Muster kommt doch zu uns: der Packumschlag bekommt ein Muster dazu, alte Marken gelten nicht mehr.
+          // Vor dem Vermerk, damit ein Schreibfehler nie eine gueltige Marke fuer den neuen Umfang hinterlaesst.
+          if (p.istMuster && ueber === 'laden' && vorherUeber === 'kunde') verwerfeMarken(musterPackenPfad(dir), orderId);
           eintrag = vermerkeDirektversand(auftragsstatusPfad(dir), { orderId, lineItemId, actor, ueber, auchOffen: unterlage, quelle: 'korrektur', jetzt: now() });
         } catch (e) {
           if (e instanceof AuftragsstatusFehler) throw new ApiError(e.status || 400, e.message);
@@ -3725,6 +3739,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const p = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].flatMap(a => a.positionen || []).find(p => p.orderId === orderId && p.lineItemId === lineItemId);
       const vorher = leseAktuellenStatus(file, modell)[positionKey(orderId, lineItemId)];
       if (status === 'bestellt' && lagerGedeckt(p)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
+      if (status === 'bestellt' && p?.istMuster && p.restposten === true) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
       if (status === 'bestellt' && (istLagerware(p, vorher) || ueber === 'lager')) throw new ApiError(409, LAGERWARE_NICHT_BESTELLEN);
       // Nie bestellte Lagerware kann nicht "eingetroffen" sein - sie wird zugeschnitten (aktion selbstversand).
       if (status === 'geliefert' && !vorher?.status && lieferwegVon(p, vorher)?.weg === 'lager') throw new ApiError(409, LAGERWARE_KOMMT_NICHT_AN);

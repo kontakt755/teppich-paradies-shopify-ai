@@ -14,7 +14,7 @@ import { passtBegriff } from './lexikon-suche.mjs';
 import { kalendertag, kalendertage } from './kalendertage.mjs';
 import { packMusterAmpel, packUmschlagAmpel } from './ampel.mjs';
 import { FRISTEN, automatikHaengtWerktage, tageSeit } from './todos.mjs';
-import { musterwegVon } from './musterweg.mjs';
+import { musterwegVon, rollenNummer } from './musterweg.mjs';
 
 const FERTIG = new Set(['raus', 'erledigt']);
 /** So traegt die automatische Musterbestellung (operations/lib/muster-bestellautomatik.mjs) ein. */
@@ -159,6 +159,8 @@ const erkennbar = v => !!v && !v.unklar && !!(v.produktname || v.kollektion) && 
  * @param {object} [p.klaeren]          { [Umschlagschluessel]: { zeit, von, fehlt: [lineItemId], notiz } } - Schluessel je
  *                                      Empfaenger und Bestelltag; aeltere je Empfaenger bzw. je Kunde gelten weiter
  * @param {(id) => string} [p.lieferantVon]  Lieferanten-Kuerzel -> Anzeigename (private Stammdaten)
+ * @param {(id) => 'kunde'|'laden'|null} [p.lieferzielVon]  Stamm-Lieferziel fuer Muster je Lieferant: sagt
+ *                                      VOR dem Bestellen, ob der Hersteller direkt schickt oder es zu uns kommt
  * @param {(orderId, lineItemId) => string|null} [p.automatikGrundVon]  warum die Musterautomatik zurueckhaelt
  * @param {(orderId, lineItemId) => {grund: string, seit: string|null}|null} [p.automatikFallVon]  Klaerfall der
  *                                      Musterautomatik samt Beginn; geht vor automatikGrundVon (Ampel "haengt")
@@ -168,7 +170,7 @@ const erkennbar = v => !!v && !v.unklar && !!(v.produktname || v.kollektion) && 
  * @param {object} [p.versandProbleme]  { [packSchluessel]: { problem } } - roter Versandhinweis, Umschlag ist dann rot
  * Jedes Muster und jeder Umschlag traegt `ampel` (lib/ampel.mjs: packMusterAmpel, packUmschlagAmpel).
  */
-export function musterPackliste({ auftraege = [], produkte = new Map(), statusVon: statusAllein = () => null, eintragVon = null, schluesselVon = a => `auftrag:${a.id}`, gepackt = {}, haken = {}, klaeren = {}, gedruckt = {}, lieferantVon = id => `Lieferant ${id}`, automatikGrundVon = () => null, automatikFallVon = null, sperreVon = () => null, ersatzVon = () => [], versandProbleme = {}, jetzt = new Date() } = {}) {
+export function musterPackliste({ auftraege = [], produkte = new Map(), statusVon: statusAllein = () => null, eintragVon = null, schluesselVon = a => `auftrag:${a.id}`, gepackt = {}, haken = {}, klaeren = {}, gedruckt = {}, lieferantVon = id => `Lieferant ${id}`, lieferzielVon = () => null, automatikGrundVon = () => null, automatikFallVon = null, sperreVon = () => null, ersatzVon = () => [], versandProbleme = {}, jetzt = new Date() } = {}) {
   const statusVon = eintragVon ? (o, l) => eintragVon(o, l)?.status || null : statusAllein;
   // Versandweg je Muster (lib/musterweg.mjs). "Direkt an den Kunden" (#1680) gilt nur BELEGT - Vermerk beim
   // Bestellen bzw. Korrektur; die Stammroute allein ist nur ein Vorschlag (Muster #1247, 01.12.2026).
@@ -293,7 +295,8 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
         // Nie bestellt und haengt nicht: Tage seit der Kundenbestellung, wie das To-do "Muster bei … bestellen"
         // auf Heute (tageSeit, FRISTEN.bestellen) - rot auch, wenn die Musterautomatik pausiert oder ausfaellt.
         const offenTage = stand === 'offen' && !haengtWerktage ? tageSeit(a.datum, jetzt) : null;
-        const w = wegVon(a, p);
+        // Stamm-Lieferziel nur als Plan ("Hersteller schickt direkt" bzw. "kommt zu uns"), nie als Beleg.
+        const w = musterwegVon(p, eintrag || { status: statusVon(a.id, p.lineItemId) }, { lieferziel: v?.lieferant ? lieferzielVon(v.lieferant) : null });
         const m = {
           orderId: a.id, orderName: text(a.name), lineItemId: z.lineItemId,
           // Versandweg (lib/musterweg.mjs): getrennt "bestellt" und "vom Hersteller verschickt" (versand).
@@ -301,6 +304,8 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
           ...(w?.vorschlag ? { wegVorschlag: w.vorschlag } : {}),
           ...(w?.versand ? { herstellerVersand: w.versand, ...(w.verschicktAm ? { herstellerVerschicktAm: w.verschicktAm } : {}) } : {}),
           anzahl: Number.isInteger(z.anzahl) ? z.anzahl : null, etikett: z.etikett, fehlt,
+          // Restposten: von welcher Rolle im Laden geschnitten wird.
+          ...(p.restposten === true ? { restposten: true, ...(rollenNummer(p) ? { rolle: rollenNummer(p) } : {}) } : {}),
           bestellt: { titel: text(p.titel), farbe: text(p.farbe) },
           // Produkt in der Produktsuche: "Ins Lager aufnehmen" holt darueber alle Breiten der Farbe.
           produktHandle: text(z.produktHandle) || null,
@@ -389,6 +394,10 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
         .sort((x, y) => Date.parse(x) - Date.parse(y)).at(-1);
       umschlag.packbereitTage = kalendertage(seitWann, jetzt);
     }
+    // Nichts mehr zu erwarten, aber noch zu schneiden: eigener Reiter statt "Wartet auf Ware" (01.12.2026).
+    // Packbereit wird der Umschlag erst mit dem Haken - ein Restposten ist noch kein geschnittenes Muster.
+    umschlag.schneiden = umschlag.bereich === 'warten' && muster.some(m => !m.abgehakt && m.stand === 'zuschneiden')
+      && muster.every(m => m.abgehakt || ['da', 'lager', 'zuschneiden'].includes(m.stand));
     umschlag.ampel = packUmschlagAmpel(umschlag, { versandProblem: text(versandProbleme?.[pk]?.problem) || null });
     return umschlag;
   };
@@ -400,15 +409,16 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
     // Weitere Umschlaege desselben Empfaengers (andere Bestelltage): die Ansicht nennt sie in der
     // Kopfzeile, damit niemand die Bestellungen verwechselt.
     for (const u of umschlaege) {
-      u.weitere = umschlaege.filter(x => x !== u).map(x => ({ packSchluessel: x.packSchluessel, bestellungen: x.bestellungen.map(b => b.orderName), seit: x.seit, bereich: x.nurDirekt ? 'direkt' : x.bereich }));
+      u.weitere = umschlaege.filter(x => x !== u).map(x => ({ packSchluessel: x.packSchluessel, bestellungen: x.bestellungen.map(b => b.orderName), seit: x.seit, bereich: x.nurDirekt ? 'direkt' : x.schneiden ? 'schneiden' : x.bereich }));
     }
     liste.push(...umschlaege);
   }
   // Packreihenfolge: wer am laengsten wartet, zuerst; Gepacktes ans Ende.
   liste.sort((x, y) => (!!x.gepackt - !!y.gepackt) || text(x.seit).localeCompare(text(y.seit)) || x.name.localeCompare(y.name, 'de'));
-  const zahl = b => liste.filter(k => k.bereich === b).length;
+  // `warten` zaehlt nur, was wirklich auf Ware wartet; reine Schneide-Umschlaege stehen unter `schneiden`.
+  const zahl = b => liste.filter(k => k.bereich === b && !k.schneiden).length;
   ausserhalb.sort((x, y) => text(y.datum).localeCompare(text(x.datum)));
-  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { warten: zahl('warten'), packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
+  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { warten: zahl('warten'), schneiden: liste.filter(k => k.schneiden).length, packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
 }
 
 /**
@@ -488,7 +498,8 @@ export function musterNachLaden(kundenListe = []) {
     if (k.bereich === 'gepackt') continue;
     const umschlag = umschlagKennung(k);
     for (const m of k.muster) {
-      if (m.abgehakt) continue;
+      // Hier kommt kein Paket an: Direktversand des Herstellers und Muster, die wir selbst von der Rolle schneiden.
+      if (m.abgehakt || m.direkt || m.stand === 'zuschneiden') continue;
       const laden = m.lieferant || 'Lieferant nicht hinterlegt';
       if (!laeden.has(laden)) laeden.set(laden, []);
       laeden.get(laden).push({ muster: m, kunde: k.name, bestellung: m.orderName, umschlag, packSchluessel: k.packSchluessel });
@@ -644,6 +655,30 @@ export function sammelliste(kundenListe = []) {
   const rang = z => (z.fach ? 0 : z.stand === 'lager' ? 1 : 2);
   return [...je.values()].sort((a, b) => rang(a) - rang(b) || namen.compare(a.fach || '', b.fach || '')
     || namen.compare(a.titel, b.titel) || namen.compare(a.farbe, b.farbe));
+}
+
+/**
+ * Schneideliste (01.12.2026): alle noch nicht eingelegten Restposten-Muster der offenen Umschlaege, je Rolle
+ * zusammengefasst - ein Gang zu den Rollen im Laden. Gilt auch fuer Umschlaege, in denen anderes noch fehlt:
+ * schneiden kann man sofort.
+ * @returns {{rolle: string, titel: string, farbe: string, anzahl: number, auftraege: string[]}[]}
+ */
+export function schneideliste(kundenListe = []) {
+  const je = new Map();
+  for (const k of kundenListe) {
+    if (k.bereich === 'gepackt') continue;
+    for (const m of k.muster) {
+      if (m.abgehakt || m.gesperrt || m.stand !== 'zuschneiden') continue;
+      const rolle = m.rolle || '';
+      const schluessel = [rolle, m.bestellt.titel, m.bestellt.farbe].join('|');
+      if (!je.has(schluessel)) je.set(schluessel, { rolle, titel: m.bestellt.titel, farbe: m.bestellt.farbe, anzahl: 0, auftraege: [] });
+      const z = je.get(schluessel);
+      z.anzahl += m.anzahl || 1;
+      if (m.orderName && !z.auftraege.includes(m.orderName)) z.auftraege.push(m.orderName);
+    }
+  }
+  const namen = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
+  return [...je.values()].sort((a, b) => namen.compare(a.rolle, b.rolle) || namen.compare(a.titel, b.titel) || namen.compare(a.farbe, b.farbe));
 }
 
 /** Beim Lieferanten bestellt und laut Ampel zu lange unterwegs: hier lohnt das Nachfragen. */

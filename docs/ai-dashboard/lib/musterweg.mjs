@@ -52,7 +52,22 @@ export const WEG_VERMERK = Object.freeze({ hersteller_kunde: 'kunde', hersteller
  */
 export const RESTPOSTEN_SKU = /(?:-VOR-(?:ROLLE|KETTEL|RAUM|ZS-\d+)$)|(?:^SP-)/i;
 
+/** Stamm-Lieferziel fuer Muster (stammdaten muster.lieferung) -> Musterweg. Nur ein PLAN, nie ein Beleg. */
+export const PLAN_WEG = Object.freeze({ kunde: 'hersteller_kunde', laden: 'hersteller_uns' });
+
 const text = v => (v === null || v === undefined ? '' : String(v).trim());
+
+/**
+ * Nummer der Rolle im Laden, von der ein Restposten-Muster geschnitten wird ("TPR0095-VOR-RAUM" -> "TPR0095"):
+ * Rolle, Kettelteppich, Raummass und Zuschnitt sind dieselbe Ware auf derselben Rolle. Leer, wenn die
+ * Artikelnummer keine Rollennummer traegt (Sonderposten ohne SKU) - dann nennt die Ansicht nur Name und Farbe.
+ * @param {object} p  Position (sku, musterQuelle.sku)
+ */
+export function rollenNummer(p) {
+  const sku = musterQuellSkuVon(p).toUpperCase();
+  if (!RESTPOSTEN_SKU.test(sku)) return '';
+  return sku.replace(/-VOR-(?:ROLLE|KETTEL|RAUM|ZS-\d+)$/, '');
+}
 
 /** SKU, auf der das Muster beruht: Mustervariante "M-<SKU>", sonst die Quellvariante (Sammelprodukt "Kostenloses Muster"). */
 export function musterQuellSkuVon(p) {
@@ -81,17 +96,20 @@ export function istRestpostenMuster(p) {
  * Versandweg einer Muster-Position.
  * @param {object} p        Position der Bestelluebersicht (istMuster, route, musterRoute, musterHerkunft, musterLager, restposten)
  * @param {object} [eintrag] Auftragsfluss-Eintrag (status, ueber, herstellerVersand)
+ * @param {{lieferziel?: 'kunde'|'laden'|null}} [stamm]  Stamm-Lieferziel des Lieferanten: wird nur als
+ *                          `vorschlag` gemeldet (noch nicht bestellt bzw. ungeklaert), nie als Weg
  * @returns {{weg:string, wort:string, belegt:boolean, quelle:string, vorschlag?:string,
  *            versand?:'bestellt'|'verschickt', verschicktAm?:string|null}|null}  null fuer Ware
  */
-export function musterwegVon(p, eintrag = null) {
+export function musterwegVon(p, eintrag = null, { lieferziel = null } = {}) {
   if (!p?.istMuster) return null;
   const erg = (weg, belegt, quelle, extra = {}) => ({ weg, wort: MUSTERWEG_WORT[weg], belegt, quelle, ...extra });
   const status = eintrag?.status || null;
   // Restposten: immer bei uns, egal was Route oder alter Vermerk sagen (Inhaber 2026-12-01).
   if (p.restposten === true) return erg('eigen', true, 'restposten');
   if (p.musterLager || ['eigen_versand', 'eigen_vorbei'].includes(p.musterHerkunft)) return erg('eigen', true, 'bestand');
-  if (!status) return erg('offen', false, 'offen');
+  const plan = PLAN_WEG[lieferziel] || null;
+  if (!status) return erg('offen', false, 'offen', plan ? { vorschlag: plan } : {});
   const vermerk = VERMERK_WEG[eintrag?.ueber];
   if (vermerk) {
     const hv = eintrag.herstellerVersand;
@@ -104,8 +122,8 @@ export function musterwegVon(p, eintrag = null) {
   if (status === 'geliefert' || Number(eintrag?.beschaffung?.wareneingang?.angekommen) > 0) return erg('hersteller_uns', true, 'wareneingang');
   // Schon raus/erledigt: nichts mehr zu klaeren, der Weg wurde nicht mehr vermerkt.
   if (['raus', 'erledigt'].includes(status)) return erg('abgeschlossen', false, 'abgeschlossen');
-  // Bestellt, aber nirgends vermerkt: die Stammroute ist nur ein Vorschlag.
-  const vorschlag = [p.route, p.musterRoute].includes('SUPPLIER_DIRECT') ? 'hersteller_kunde' : null;
+  // Bestellt, aber nirgends vermerkt: Stamm-Lieferziel bzw. Stammroute sind nur ein Vorschlag.
+  const vorschlag = plan || ([p.route, p.musterRoute].includes('SUPPLIER_DIRECT') ? 'hersteller_kunde' : null);
   return erg('ungeklaert', false, 'ungeklaert', vorschlag ? { vorschlag } : {});
 }
 

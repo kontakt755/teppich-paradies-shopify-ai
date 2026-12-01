@@ -46,7 +46,7 @@ test('Plan: Journal und Kommissions-Mail belegen, alles andere bleibt ungeklaert
     { status: 'gesendet', orderId: 'o1', lieferziel: 'kunde', an: 'muster@lieferant-a.example', am: '2026-10-19T09:00:00Z', positionen: [{ lineItemId: 'p1' }] },
     { status: 'unklar', orderId: 'o5', lieferziel: 'kunde', an: 'muster@lieferant-a.example', am: '2026-10-19T09:00:00Z', positionen: [{ lineItemId: 'p5' }] },
   ] };
-  const mails = [{ datei: 'mail1.txt', text: MAIL_KUNDE.replace('#T1247', '#T2'), an: ['Muster@Lieferant-A.example'] }, { datei: 'fremd.txt', text: MAIL_KUNDE.replace('#T1247', '#T3'), an: ['anderer@lieferant-b.example'] }, { datei: 'laden.txt', text: MAIL_LADEN, an: ['muster@lieferant-a.example'] }];
+  const mails = [{ datei: 'mail1.txt', text: MAIL_KUNDE.replace('#T1247', '#T2'), an: ['Muster@Lieferant-A.example'], am: '2026-10-19T09:30:00Z' }, { datei: 'fremd.txt', text: MAIL_KUNDE.replace('#T1247', '#T3'), an: ['anderer@lieferant-b.example'] }, { datei: 'laden.txt', text: MAIL_LADEN, an: ['muster@lieferant-a.example'] }];
   const r = planeAbgleich({ positionen, statusAlle, journal, mails, empfaengerVon: () => 'muster@lieferant-a.example' });
   assert.deepEqual(r.setzen.map(s => [s.orderName, s.ueber, s.quelle]), [['#T1', 'kunde', 'abgleich-journal'], ['#T2', 'kunde', 'abgleich-mail']]);
   assert.equal(r.schonBelegt, 1, '#T4 hatte den Vermerk schon');
@@ -56,6 +56,15 @@ test('Plan: Journal und Kommissions-Mail belegen, alles andere bleibt ungeklaert
   assert.deepEqual(r.restpostenBestellt.map(o => o.orderName), ['#T6']);
   // Eine Mail an den Laden belegt keine Bestellung; geliefert und eigener Bestand sind nichts zu belegen.
   assert.ok(!r.setzen.some(s => ['#T7', '#T8'].includes(s.orderName)));
+});
+
+test('Ein alter Beleg belegt keine neue Bestellung, eine Mail nur das Muster, das sie nennt', () => {
+  const statusAlle = Object.fromEntries([bestellt(1, { bestelltAm: '2026-11-30T12:00:00Z' }), bestellt(2), bestellt(3, { bestelltAm: '2026-11-30T12:00:00Z' })]);
+  const journal = { sendungen: [{ status: 'vermerkt', orderId: 'o1', lieferziel: 'laden', an: 'muster@lieferant-a.example', am: '2026-11-01T18:30:00Z', positionen: [{ lineItemId: 'p1' }] }] };
+  const mail = nr => ({ text: MAIL_KUNDE.replace('#T1247', nr), an: ['muster@lieferant-a.example'], am: '2026-10-19T09:00:00Z' });
+  const r = planeAbgleich({ positionen: [pos(1), pos(2, { farbe: 'Grau' }), pos(3)], statusAlle, journal, mails: [mail('#T2'), mail('#T3')], empfaengerVon: () => 'muster@lieferant-a.example' });
+  assert.deepEqual(r.setzen, []);
+  assert.deepEqual(r.offen.map(o => o.orderName), ['#T1', '#T2', '#T3']);
 });
 
 function privat(t) {

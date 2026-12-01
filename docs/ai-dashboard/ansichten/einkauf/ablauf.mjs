@@ -261,8 +261,9 @@ const GRUND_TEXT = { bestellen: 'bestellen', ungeklaert: 'klären', informieren:
 function umschlagBereich(orderId) {
   const d = kunden.musterPacken;
   if (!d?.verfuegbar || d.fehler) return null;
-  const k = (d.kunden || []).find(x => (x.bestellungen || []).some(b => String(b.orderId) === String(orderId)));
-  return k?.bereich || null;
+  const eigene = (d.kunden || []).filter(x => (x.bestellungen || []).some(b => String(b.orderId) === String(orderId)));
+  // Gemischte Bestellung: der Umschlag, den wir packen, geht vor dem Direktversand des Herstellers.
+  return (eigene.find(x => !x.direktversand) || eigene[0])?.bereich || null;
 }
 
 // Art der Auftraege (Inhaber 22.10.: Ware und reine Muster getrennt). "Ware" = mindestens ein Warenartikel.
