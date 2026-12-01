@@ -7,8 +7,10 @@ import { Liquid } from 'liquidjs';
 const source = readFileSync('snippets/sorting.liquid', 'utf8')
   .replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/g, '')
   .replace(/{% stylesheet %}[\s\S]*?{% endstylesheet %}/g, '');
-// 'tp-aktion-laufend' liefert im Shop "prozent|datum" oder nichts; hier steht das Ergebnis am Testprodukt.
-const engine = new Liquid({ templates: { icon: '', 'accordion-custom-component': '{{ children }}', 'tp-aktion-laufend': '{{ product.aktion }}' } });
+// Das echte Aktionssnippet mitrendern: Datumsregel und Zuordnung gehoeren zur Pruefung.
+const aktionSnippet = readFileSync('snippets/tp-aktion-laufend.liquid', 'utf8')
+  .replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/g, '');
+const engine = new Liquid({ templates: { icon: '', 'accordion-custom-component': '{{ children }}', 'tp-aktion-laufend': aktionSnippet } });
 engine.registerFilter('t', () => 'Sortieren');
 engine.registerFilter('inline_asset_content', () => '');
 const sort_options = ['manual', 'best-selling', 'title-ascending', 'price-ascending', 'price-descending', 'created-descending']
@@ -54,13 +56,18 @@ test('Alte Preislinks zeigen bis zur echten Standardsortierung keine falsche Aus
   assert.match(fallback, /data-tp-sort-fallback="manual"/);
 });
 
+const aktion = (types, rest = {}) => ({
+  aktiv: { value: true }, prozent: { value: 15 }, start: { value: '2000-01-01' }, ende: { value: '2999-12-31' },
+  kollektion: { value: { id: 1, all_types: types } }, ...rest,
+});
 const renderKategorie = (handle, aktionen = []) =>
   engine.parseAndRender(source, {
     request: { page_type: 'collection' },
-    collection: { handle, all_types: [], products: aktionen.map((aktion) => ({ aktion })) },
+    // Bewusst ohne Produkte: die Sperre darf nicht von der geladenen Seite abhaengen.
+    collection: { handle, all_types: [], products: [] },
     results: { sort_options, default_sort_by: 'best-selling' }, sort_by: 'best-selling',
     section_id: 'collection', suffix: 'overflow', should_use_select_on_mobile: true,
-  });
+  }, { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } });
 const gesperrt = (html) => /data-tp-price-sort-blocked="true"/.test(html) && !/value="price-(ascending|descending)"/.test(html);
 
 test('Alle Zubehoer-Kategorien bieten keine Preissortierung an', async () => {
@@ -72,15 +79,26 @@ test('Alle Zubehoer-Kategorien bieten keine Preissortierung an', async () => {
   }
 });
 
-test('Teppich nach Mass: gesperrt nur, wenn eine Aktion einen Teil der Kategorie trifft', async () => {
-  const aktion = '15|2026-12-14';
-  assert.ok(gesperrt(await renderKategorie('wollteppich-nach-mass', [aktion, ''])));
-  assert.ok(gesperrt(await renderKategorie('wollteppich-nach-mass', ['', '', aktion])));
-  assert.ok(gesperrt(await renderKategorie('wollteppich-nach-mass', [aktion, '10|2026-12-14'])));
-  assert.ok(!gesperrt(await renderKategorie('designteppiche-nach-mass', [aktion, aktion])));
-  assert.ok(!gesperrt(await renderKategorie('vorwerk-teppiche-nach-mass', ['', ''])));
-  assert.ok(!gesperrt(await renderKategorie('vorwerk-teppiche-nach-mass', [' \n ', ''])));
-  assert.ok(!gesperrt(await renderKategorie('teppichboden', [aktion, ''])));
+test('Teppich nach Mass: gesperrt, solange eine laufende Aktion Teppich nach Mass enthaelt', async () => {
+  const laeuft = aktion(['Teppich nach Maß']);
+  for (const handle of ['wollteppich-nach-mass', 'sisal-kokos-teppiche-nach-mass', 'vorwerk-teppiche-nach-mass', 'auslauf-teppich-nach-mass']) {
+    assert.ok(gesperrt(await renderKategorie(handle, [laeuft])), handle);
+  }
+  assert.ok(!gesperrt(await renderKategorie('teppichboden', [laeuft])));
+  assert.ok(!gesperrt(await renderKategorie('runde-teppiche', [laeuft])));
+});
+
+test('Teppich nach Mass bleibt sortierbar ohne passende laufende Aktion', async () => {
+  const faelle = {
+    'keine Aktion': [],
+    'andere Produktart': [aktion(['Teppichboden'])],
+    'noch nicht gestartet': [aktion(['Teppich nach Maß'], { start: { value: '2999-01-01' } })],
+    abgelaufen: [aktion(['Teppich nach Maß'], { ende: { value: '2000-01-02' } })],
+    ausgeschaltet: [aktion(['Teppich nach Maß'], { aktiv: { value: false } })],
+  };
+  for (const [fall, aktionen] of Object.entries(faelle)) {
+    assert.ok(!gesperrt(await renderKategorie('wollteppich-nach-mass', aktionen)), fall);
+  }
 });
 
 const facets = readFileSync('assets/facets.js', 'utf8');
