@@ -91,7 +91,8 @@ export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffe
 export function nebenbereichZusatz(serviceanfragen, jetzt = new Date()) {
   const offen = (serviceanfragen?.eintraege || []).filter(serviceOffen);
   if (!offen.length) return '';
-  const alter = offen.map(e => Date.parse(e.erstelltAm || (e.datum ? `${e.datum}T00:00:00` : '')))
+  // Eingangsdatum zuerst: erstelltAm ist bei importierten Anfragen nur der Importtag.
+  const alter = offen.map(e => Date.parse(e.datum ? `${e.datum}T00:00:00` : e.erstelltAm || ''))
     .filter(Number.isFinite).map(t => Math.floor((jetzt.getTime() - t) / 86_400_000));
   const aeltest = alter.length ? Math.max(...alter) : null;
   return esc(` · ${plural(offen.length, 'offene Anfrage', 'offene Anfragen')}${aeltest >= 1 ? `, älteste seit ${plural(aeltest, 'Tag', 'Tagen')}` : ''}`);

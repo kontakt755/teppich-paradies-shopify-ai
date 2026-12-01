@@ -102,7 +102,7 @@ test('Ansicht Gewinn: Monat mit Abdeckung, Verlust rot, unbekannt ohne Zahl mit 
   assert.match(html, /davon 1 Kauf mit Verlust/);
   assert.match(html, /Testboden &lt;i&gt;/);
   assert.match(html, /class="num os-crit"><b>-13,00 €<\/b>/);
-  assert.match(html, /Fehlt: Einkaufspreis fehlt: Testkleber/);
+  assert.match(html, /os-grund">Einkaufspreis fehlt: Testkleber/);
   assert.match(html, /<div class="cell-title">#T1<\/div><div class="small muted">[^<]*<\/div><span class="os-guete os-guete-unbekannt">unbekannt/, 'Güte steht unter der Kaufnummer');
   assert.doesNotMatch(html, /<button[^>]*data-(preis|speichern|aendern)/, 'kein Knopf, der Preise aendert');
 });
