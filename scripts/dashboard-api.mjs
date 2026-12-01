@@ -5042,6 +5042,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Tailscale gehoert nicht zum Shop, aber zur selben Frage "laeuft von aussen
       // alles?" - und der Inhaber sieht diese Antwort als To-do auf "Heute".
       const ts = await tailscaleZustand();
+      // Produktdaten-Pruefung (stuendlich im Datenstand-Dienst), dieselbe To-do-Quelle.
+      const pp = readJsonIfExists(path.join(dir, 'produktpruefung', 'status.json'));
+      const produktpruefung = pp?.geprueftAm ? { geprueftAm: pp.geprueftAm, befunde: pp.befunde || [] } : null;
       // Woechentliche Auslauf-Pruefung (operations/scripts/auslauf-pruefen.mjs) faehrt mit:
       // dieselbe Frage "stimmt, was der Shop zeigt?", dieselbe To-do-Quelle auf "Heute".
       const aus = readJsonIfExists(path.join(dir, 'auslauf', 'status.json'));
@@ -5072,9 +5075,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const sicherung = sicherungsstand(path.join(dir, 'sicherungsstand.json'), now());
       const sicherungAusserHaus = ausserHausStand(path.join(dir, 'sicherung-ausser-haus.json'), now());
       if (!daten || !daten.geprueftAm) {
-        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', tailscale: ts, auslauf, ausschreibungen, googleBewertung, routinen, sicherung, sicherungAusserHaus };
+        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', tailscale: ts, auslauf, produktpruefung, ausschreibungen, googleBewertung, routinen, sicherung, sicherungAusserHaus };
       }
-      return { verfuegbar: true, quelle: file, ...daten, tailscale: ts, auslauf, ausschreibungen, googleBewertung, routinen, sicherung, sicherungAusserHaus };
+      return { verfuegbar: true, quelle: file, ...daten, tailscale: ts, auslauf, produktpruefung, ausschreibungen, googleBewertung, routinen, sicherung, sicherungAusserHaus };
     },
 
     /**
