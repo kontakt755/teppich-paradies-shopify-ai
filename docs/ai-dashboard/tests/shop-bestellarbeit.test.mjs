@@ -50,7 +50,7 @@ test('gemischter Auftrag verwendet Warenfortschritt und frische Warenposition st
   assert.equal(a.fortschritt.stufe, 'geliefert');
   assert.equal(a.fortschritt.gesamt, 1);
   assert.equal(a.stand, 'Ware eingetroffen');
-  assert.equal(a.naechstes, 'An Kunden rausgeben');
+  assert.equal(a.naechstes, 'Eingetroffen – noch packen');
   assert.equal(a.gemischt, true);
 });
 

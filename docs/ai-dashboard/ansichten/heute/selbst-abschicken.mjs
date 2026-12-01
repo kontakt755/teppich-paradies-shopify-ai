@@ -15,7 +15,7 @@
  * Kundenakte); Klicks verteilt ereignisse.mjs ueber data-Attribute. Styles: stile/heute.css.
  */
 import { esc, plural } from '../../kern/helfer.mjs';
-import { lieferwegVon, selbstStand, selbstStandText } from '../../lib/lieferweg.mjs';
+import { lieferwegVon, selbstStand, selbstStandText, selbstSeit } from '../../lib/lieferweg.mjs';
 import { versandweg } from '../../lib/zuschnitt.mjs';
 import { lieferwegPlakette } from '../../bausteine/lieferweg.mjs';
 import { FRISTEN, alterText, tageSeit, tonNachAlter } from '../../lib/todos.mjs';
@@ -27,16 +27,6 @@ import { selbstKnoepfe } from '../einkauf/auftragsfluss.mjs';
 export const SELBST_SICHTBAR = 5;
 
 const TON_RANG = { crit: 0, warn: 1, '': 2 };
-
-/**
- * Ab wann die Frist zaehlt: beim Zuschneiden ab der Bestellung, danach ab Zuschnitt bzw. Eingang -
- * solange liegt die Ware bei uns, auch wenn sie schon gepackt ist. "Gepackt" setzt die Frist nicht
- * zurueck (Pruefung 06.11.: sonst war eine seit 6 Tagen liegende Ware nach dem Klick wieder neutral).
- */
-function seit(stand, z, eintrag) {
-  if (stand === 'zuschneiden') return z.datum || z.auftrag?.datum || null;
-  return eintrag?.selbstversand?.zugeschnitten?.am || eintrag?.geliefertAm || null;
-}
 
 /**
  * Stand fuer Block und Doppelt-Pruefung. Reine Funktion.
@@ -61,7 +51,7 @@ export function selbstAbschickenStand({ daten, statusAlle = null, jetzt = new Da
       const stand = selbstStand(p, eintrag);
       if (!stand) continue;
       const lw = lieferwegVon(p, eintrag);
-      const tage = tageSeit(seit(stand, z, eintrag), jetzt);
+      const tage = tageSeit(selbstSeit(stand, z.datum || z.auftrag?.datum, eintrag), jetzt);
       zeilen.push({
         key, z, p: { ...p, orderId: z.orderId, orderName: z.orderName || '' }, eintrag, stand, lw, tage,
         ton: tonNachAlter(tage, ...FRISTEN.rausgeben),

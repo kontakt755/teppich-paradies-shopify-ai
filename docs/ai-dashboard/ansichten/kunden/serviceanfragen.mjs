@@ -18,7 +18,7 @@ import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { kunden, telLink } from './gemeinsam.mjs';
 import {
   LEISTUNG, LEISTUNG_LABEL, QUELLE, QUELLE_LABEL, STATUS, STATUS_LABEL, ABGESCHLOSSEN, GRENZEN,
-  ausFormularMail, auswertung, serviceOffen,
+  ausFormularMail, auswertung, serviceOffen, istTestanfrage,
 } from '../../lib/serviceanfragen.mjs';
 
 const WOCHEN = 8;
@@ -101,7 +101,7 @@ function zeileHtml(e) {
       ${e.naechsterSchritt ? `<div class="next">${esc(e.naechsterSchritt)}</div>` : ''}
       ${notiz ? `<div class="small muted sa-notiz">${esc(notiz)}</div>` : ''}
     </div>
-    <div class="r">${statusBadge(e.status)}${istNurLesend() ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-sa-bearbeiten="${esc(e.id)}">Bearbeiten</button>`}</div>
+    <div class="r">${istTestanfrage(e) ? '<span class="badge plain" title="Eigene Probe – zählt nirgends">Test</span>' : ''}${statusBadge(e.status)}${istNurLesend() ? '' :`<button type="button" class="btn btn-sm btn-ghost" data-sa-bearbeiten="${esc(e.id)}">Bearbeiten</button>`}</div>
   </div>`;
 }
 
@@ -138,6 +138,8 @@ const FILTER = {
   gewonnen: { label: 'Gewonnen', passt: e => e.status === 'gewonnen' },
   verloren: { label: 'Verloren', passt: e => e.status === 'verloren' },
   alle: { label: 'Alle', passt: () => true },
+  // Nur sichtbar, wenn es welche gibt (nurWennBelegt).
+  test: { label: 'Test', passt: istTestanfrage, nurWennBelegt: true },
 };
 
 export function viewKundenServiceanfragen() {
@@ -164,7 +166,8 @@ export function viewKundenServiceanfragen() {
   if (filter === 'offen') liste.sort((a, b) => STATUS.indexOf(a.status) - STATUS.indexOf(b.status) || String(a.datum).localeCompare(String(b.datum)) || String(a.id).localeCompare(String(b.id)));
   const chips = Object.entries(FILTER).map(([k, f]) => {
     const n = eintraege.filter(f.passt).length;
-    return `<button type="button" class="chip" aria-pressed="${k === filter}" data-param="sf" data-value="${k === 'offen' ? '' : k}">${esc(f.label)}<span class="c">${n}</span></button>`;
+    if (f.nurWennBelegt && !n && k !== filter) return '';
+    return`<button type="button" class="chip" aria-pressed="${k === filter}" data-param="sf" data-value="${k === 'offen' ? '' : k}">${esc(f.label)}<span class="c">${n}</span></button>`;
   }).join('');
   const leer = filter === 'offen'
     ? emptyState('Keine offenen Anfragen.', eintraege.length ? 'Alles bearbeitet.' : 'Kommt eine Anfrage per Formular, Telefon oder WhatsApp herein: „+ Anfrage erfassen“.')

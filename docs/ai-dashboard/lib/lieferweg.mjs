@@ -126,6 +126,17 @@ export function selbstStandText(stand, weg, eintrag = null) {
 }
 
 /**
+ * Seit wann zaehlt das Alter einer Position, die bei uns zu tun ist? Eine Regel fuer "Heute" und
+ * "Laden" (01.12.2026: dieselbe Bestellung stand dort mit zwei verschiedenen Tageszahlen).
+ * Zuschneiden: ab der Bestellung (der Kunde wartet). Danach ab Zuschnitt bzw. Eingang - solange liegt
+ * die Ware bei uns; "Gepackt" setzt nicht zurueck (Pruefung 06.11.). Ohne Beleg null, kein Ersatzdatum.
+ */
+export function selbstSeit(stand, bestellDatum, eintrag = null) {
+  if (stand === 'zuschneiden') return bestellDatum || null;
+  return eintrag?.selbstversand?.zugeschnitten?.am || eintrag?.geliefertAm || null;
+}
+
+/**
  * Wege eines Auftrags in fester Reihenfolge, je Weg die Zahl der Positionen.
  * @param {object[]} positionen
  * @param {(p:object)=>object|null} [eintragVon]

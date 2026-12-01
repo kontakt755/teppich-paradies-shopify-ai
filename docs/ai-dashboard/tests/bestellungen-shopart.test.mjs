@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { bestellzeile } from '../../../operations/lib/bestellliste.mjs';
 import { esc, plural } from '../kern/helfer.mjs';
 import { bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, bestellZahlungOffen } from '../lib/bestellarbeit.mjs';
-import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit } from '../lib/shop-bestellarbeit.mjs';
+import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit, kontrollGruende } from '../lib/shop-bestellarbeit.mjs';
 import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit } from '../lib/kunden-bestellgruppen.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
@@ -31,7 +31,7 @@ function ansicht(query, zeilen, extras = {}) {
     sichtbar:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params).filter(z=>!istErledigt(z)).map(z=>z.orderId),
     params:state.route.params.toString() })`, {
     URLSearchParams, state, kunden: { bestellungen, erweitert: new Set() },
-    bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, bestellZahlungOffen,
+    bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende, bestellZahlungOffen,
     bestellArtPasst, warenArbeitsstand, shopBestellarbeit,
     lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
@@ -67,7 +67,7 @@ test('Warenliste zeigt bei gemischt den Warenstand, laesst Ursprung und Gesamtbe
   const z = zeile('G', [false, true], ['geliefert', null], { naechsterSchritt: { text: 'Muster bestellen' } });
   const r = ansicht('tab=bestellungen&bart=ware&bsort=wichtigkeit', [z]);
   assert.match(r.html, /Ware eingetroffen/);
-  assert.match(r.html, /An Kunden rausgeben/);
+  assert.match(r.html, /Eingetroffen – noch packen/, 'derselbe Schritt wie "Von uns abschicken" und "Laden"');
   assert.doesNotMatch(r.html, /Muster bestellen/);
   assert.equal(r.liste[0].fortschritt.stufe, 'offen', 'Originalfortschritt bleibt an der Gesamtbestellung');
   assert.equal(r.liste[0].auftrag.positionen.length, 2, 'Details verlieren keine Musterposition');

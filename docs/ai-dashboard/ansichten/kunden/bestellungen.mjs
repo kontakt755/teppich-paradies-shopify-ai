@@ -7,8 +7,8 @@ import { musterAutomatikHtml } from '../../bausteine/muster-bestellanzeige.mjs';
 import {
   bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
 } from '../../lib/kunden-bestellgruppen.mjs';
-import { bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, bestellZahlungOffen } from '../../lib/bestellarbeit.mjs';
-import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit } from '../../lib/shop-bestellarbeit.mjs';
+import { bestellArbeitsstand, bestellungAusgeblendet, bestellZahlungOffen } from '../../lib/bestellarbeit.mjs';
+import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit, kontrollGruende } from '../../lib/shop-bestellarbeit.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { esc, fmtDate, fmtDateTime, plural, toast, geldText } from '../../kern/helfer.mjs';
 import { fetchEinkauf } from '../../kern/api.mjs';
@@ -85,9 +85,7 @@ function warenPlakette(z) {
   return a ? ` ${ampelPlakette('rot', warteWort(a), { titel: warteTitel(a) })}` : '';
 }
 
-function pruefgruende(z) {
-  return z.warenarbeit ? (!z.testbestellung && !z.storniert && z.warenarbeit.kontrollieren ? [z.warenarbeit.naechstes] : []) : bestellPruefgruende(z);
-}
+const pruefgruende = (z, art) => kontrollGruende(z, { art, lieferantName });
 
 function arbeitsstand(z) { return z.warenarbeit || bestellArbeitsstand(z); }
 /** Anzeige: interne Bezeichnung in das Wort aus BEGRIFFE.md uebersetzen (wie auf Heute). */
@@ -103,7 +101,7 @@ function bestellzeileGefiltert(zeilen, params) {
   const dir = params.get('bdir') || (sort === 'kundenname' ? 'asc' : 'desc');
   // "Nicht fertig" laesst fertige Bestellungen drin - sie landen im Bereich "Erledigt" (istErledigt).
   let liste = zeilenNachArt(zeilen, art).filter(z => filter === 'nicht_fertig' ? !z.testbestellung && !z.storniert
-    : filter === 'pruefen' ? pruefgruende(z).length > 0
+    : filter === 'pruefen' ? pruefgruende(z, art).length > 0
     : filter === 'fertig' ? (istErledigt(z) && !z.testbestellung)
     : filter === 'offen' ? bestellZahlungOffen(z)
     : filter === 'bezahlt' ? z.zahlungsstatus === 'PAID'
@@ -127,7 +125,7 @@ function bestellzeileGefiltert(zeilen, params) {
     // Sammelaktionen behalten die vollstaendige Bestellung samt Mustern.
     const quellen = liste.map(z => z.warenarbeit ? { ...z, original: z,
       fortschritt: z.warenarbeit.fortschritt, fertig: z.warenarbeit.abgeschlossen,
-      wasFehlt: pruefgruende(z) } : z);
+      wasFehlt: pruefgruende(z, 'ware') } : z);
     return sortiereNachWichtigkeit(quellen).map(z => z.original ? { ...z.original, wichtigkeit: z.wichtigkeit } : z);
   }
   const vz = dir === 'asc' ? 1 : -1;
@@ -415,7 +413,7 @@ export function viewKundenBestellungen() {
       : `<section class="bq-kundengruppe-mobil"><h3>${esc(g.name)} <span class="small muted">· ${plural(g.zeilen.length, 'Bestellung', 'Bestellungen')}</span></h3>${grund(g)}${g.zeilen.map(z => bestellzeileKarte(z, true)).join('')}</section>`).join('')
     : sichtbar.map(z => bestellzeileKarte(z)).join('')
     : emptyState('Keine Treffer.', '');
-  const pruefen = zeilenNachArt(d.zeilen, art).filter(z => pruefgruende(z).length).length;
+  const pruefen = zeilenNachArt(d.zeilen, art).filter(z => pruefgruende(z, art).length).length;
   const alleLink = new URLSearchParams(params);
   alleLink.set('bfilter', 'alle'); alleLink.delete('bseite');
   const pruefLink = new URLSearchParams(params);

@@ -26,9 +26,18 @@ export const STATUS_LABEL = Object.freeze({
 /** Abgeschlossen: gewonnen oder verloren - alles andere ist noch Arbeit. */
 export const ABGESCHLOSSEN = Object.freeze(['gewonnen', 'verloren']);
 
+/**
+ * Eigene Probe des Formulars oder der Anzeigenmessung ("TEST …" als Name, Herkunft "Anzeige (test)").
+ * Solche Eintraege standen rot zwischen echten Anfragen (01.12.2026). Sie bleiben gespeichert und unter
+ * dem Filter "Test" sichtbar, zaehlen aber nirgends. Gross geschrieben, damit kein Nachname trifft.
+ */
+export function istTestanfrage(e) {
+  return /^\s*TEST\b/.test(String(e?.name || '')) || /\bAnzeige \(test\)/i.test(String(e?.herkunft || ''));
+}
+
 /** Ein Erstkontakt beendet den Vorgang nicht; Wiedervorlagen bleiben in der Laden-App. */
 export function serviceOffen(e) {
-  return Boolean(e?.id && STATUS.includes(e.status) && !ABGESCHLOSSEN.includes(e.status));
+  return Boolean(e?.id && STATUS.includes(e.status) && !ABGESCHLOSSEN.includes(e.status) && !istTestanfrage(e));
 }
 
 /**
@@ -335,7 +344,7 @@ export function kalenderwoche(iso) {
  */
 export function auswertung(eintraege = [], { heute, wochen = 8 } = {}) {
   const ab = isoAusTag(tagZahl(wochenStart(heute)) - 7 * (wochen - 1));
-  const imZeitraum = eintraege.filter(e => e.datum >= ab && e.datum <= heute);
+  const imZeitraum = eintraege.filter(e => e.datum >= ab && e.datum <= heute && !istTestanfrage(e));
   const woche = [];
   for (let i = 0; i < wochen; i += 1) {
     const start = isoAusTag(tagZahl(ab) + 7 * i);

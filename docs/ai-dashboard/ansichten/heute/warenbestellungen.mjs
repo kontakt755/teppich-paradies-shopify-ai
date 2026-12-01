@@ -38,7 +38,8 @@ export function warenbestellungenBlock({ daten, lesend = false, lieferantName, o
       : `#/kunden?${new URLSearchParams({ tab: 'bestellungen', bart: 'ware', bfilter: 'alle', bq: z.orderName || z.orderId || '' })}`;
     const wert = Number.isFinite(z.gesamtbetrag) && z.waehrung
       ? geldText({ betrag: z.gesamtbetrag, waehrung: z.waehrung }) : 'nicht hinterlegt';
-    const alter = a.tage === null ? 'Bestelldatum fehlt' : a.tage ? `seit ${plural(a.tage, 'Tag', 'Tagen')}` : 'heute eingegangen';
+    // "bestellt vor …": daneben steht in "Von uns abschicken" und "Laden", wie lange die Ware bei uns liegt.
+    const alter = a.tage === null ? 'Bestelldatum fehlt' : a.tage ? `bestellt vor ${plural(a.tage, 'Tag', 'Tagen')}` : 'heute eingegangen';
     const zahlung = a.bezahlt ? 'bezahlt' : z.zahlungsstatus === 'PARTIALLY_PAID' ? 'teilweise bezahlt'
       : z.zahlungsstatus === 'AUTHORIZED' ? 'Zahlung autorisiert' : 'Zahlung prüfen';
     return `<div class="heute-bestellzeile"><div><strong>${esc(z.kundenname || 'Kunde nicht hinterlegt')} · ${esc(z.orderName || 'Bestellung')}</strong>
