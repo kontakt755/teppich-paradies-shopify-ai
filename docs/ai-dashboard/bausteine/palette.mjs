@@ -109,9 +109,10 @@ function paletteItems(q) {
     run: () => navigate('organisation', { ob: 'team-aufgaben', oa: 'alle', og: 'alles', oq: suchtext }),
   });
   for (const k of paletteFern.kunden) {
-    // Ueber den Produktnamen gefunden: sagen, was der Kunde bestellt hat - sonst wirkt der Treffer zufaellig.
+    // Ueber Produktname oder Belegnummer gefunden: sagen, worueber - sonst wirkt der Treffer zufaellig.
+    const n = k.trefferNummer, nummer = n ? `${n.art} ${n.nummer} (${n.bestellung})` : null;
     const bestellt = k.trefferProdukt ? `bestellt: ${[k.trefferProdukt.titel, k.trefferProdukt.farbe].filter(Boolean).join(' · ')}` : null;
-    items.push({ kind: 'Kunde', label: k.name || 'ohne Namen', sub: [bestellt, k.ort, k.telefon].filter(x => x && x !== '–').join(' · ') || undefined, treffer: true, run: () => navigate('kunden', { kunde: kundenLinkWert(k.key) }) });
+    items.push({ kind: 'Kunde', label: k.name || 'ohne Namen', sub: [nummer, bestellt, k.ort, k.telefon].filter(x => x && x !== '–').join(' · ') || undefined, treffer: true, run: () => navigate('kunden', { kunde: kundenLinkWert(k.key) }) });
   }
   items.push(...musterZeilen(q));
   for (const p of paletteFern.produkte) {

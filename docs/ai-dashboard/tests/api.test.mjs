@@ -1056,6 +1056,17 @@ test('shopwacheStatus: Auslauf-Befunde archivierter Produkte (nicht mehr im Lexi
   assert.deepEqual([r.befunde.length, r.archiviert, r.ampel], [0, 3, 'gruen']);
 });
 
+test('shopwacheStatus: Stand der Produktdaten-Pruefung faehrt mit, ohne Datei null', async () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  const api = createApi({ gh: async () => '', root, privatDirPath: dir });
+  assert.equal((await api.shopwacheStatus()).produktpruefung, null);
+  fs.mkdirSync(path.join(dir, 'produktpruefung'), { recursive: true });
+  const befunde = [{ schluessel: 'bild|x', regel: 'bild', handle: 'testboden', titel: 'Testboden', seit: '2026-11-30T07:00:00.000Z' }];
+  fs.writeFileSync(path.join(dir, 'produktpruefung', 'status.json'), JSON.stringify({ geprueftAm: '2026-11-30T08:00:00.000Z', produkte: 1, varianten: 1, befunde }));
+  assert.deepEqual((await api.shopwacheStatus()).produktpruefung, { geprueftAm: '2026-11-30T08:00:00.000Z', befunde });
+});
+
 test('shopwacheStatus liefert den Stand der Routinen (Mac-Dienst) mit - auch ohne Shop-Wache, nur eingerichtete', async () => {
   const root = tmpRoot();
   const dir = privatFixture(root);
@@ -1529,4 +1540,15 @@ test('"Jetzt aktualisieren": ein abgebrochener Lauf bleibt als letzterKnopfLauf 
     await warteAufLaufende(api2);
   } finally { console.error = vorher; }
   assert.equal(api2.aktualisierungStatus().letzterKnopfLauf.fehler, null);
+});
+
+test('aktualisierung meldet ungepushte Commits im Gedaechtnis-Vault nur mit gesetztem Ordner', () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  const vault = path.join(root, 'vault');
+  fs.mkdirSync(path.join(vault, '.git'), { recursive: true }); // kein echtes Repository: Stand nicht lesbar
+  const mit = createApi({ gh: async () => '', root, privatDirPath: dir, gedaechtnisDir: vault });
+  assert.equal(mit.aktualisierung().betrieb.gedaechtnis.status, 'fehler');
+  assert.equal(mit.aktualisierungStatus().betrieb.gedaechtnis.status, 'fehler');
+  assert.equal(createApi({ gh: async () => '', root, privatDirPath: dir }).aktualisierung().betrieb.gedaechtnis, undefined);
 });

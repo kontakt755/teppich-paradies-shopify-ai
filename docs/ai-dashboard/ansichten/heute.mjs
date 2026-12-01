@@ -58,6 +58,7 @@ import { heuteLaden, heuteMontage, ladenKachel, ensureLadenZahlen } from './heut
 import { shopwache, ensureShopwache } from './shopwache.mjs';
 import { ensureAkquise, akquiseFaellig } from './akquise.mjs';
 import { ensureHausverwaltungen, hausverwaltungenFaellig } from './hausverwaltungen.mjs';
+import { ausschreibungen, ensureAusschreibungen, ausschreibungenQuelle } from './ausschreibungen.mjs';
 import { heuteDaten, ensureHeuteLieferanten, ensureHeuteAufgaben, ensureHeuteMusterTexte } from './heute/daten.mjs';
 import { musterNachfassenStand } from './heute/muster-nachfassen.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../lib/nachfrage-mails.mjs';
@@ -113,6 +114,8 @@ function quellen() {
     shopwache: darfAnsicht('shopwache') ? shopwache.daten : null,
     akquise: darfAnsicht('akquise') ? akquiseFaellig() : [],
     hausverwaltungen: darfAnsicht('hausverwaltungen') ? hausverwaltungenFaellig() : [],
+    // Fristen und Suchtreffer: Inhabersache (Server: NUR_INHABER).
+    ausschreibungen: darfAnsicht('ausschreibungen') ? ausschreibungen.daten : null,
     kundentermine: darfAnsicht('einkauf') ? kundentermine() : [],
   };
 }
@@ -262,6 +265,7 @@ function problemeShop(nf, selbst = null) {
   ensureKundenRueckrufe(); ensureShopifyAbgleich();
   if (darfAnsicht('einkauf')) ensureBelege();
   if (darfAnsicht('shopwache')) ensureShopwache();
+  if (darfAnsicht('ausschreibungen')) ensureAusschreibungen();
   const q = quellen();
   const sicht = istInhaber() ? 'alles' : gewaehlteSicht(q.aufgaben);
   // "Ware ist da – rausgeben" ohne die Positionen, die schon im Block "Von uns abschicken" stehen -
@@ -283,6 +287,7 @@ function problemQuellenFehlen() {
     ['Rückrufe', kunden.rueckrufe], ['Abgleich mit Shopify', shopifyAbgleich.daten]];
   if (darfAnsicht('einkauf')) teile.push(['Lieferantenbelege', belege.daten], ['Einkaufsdaten', einkauf.bestellungen]);
   if (darfAnsicht('shopwache')) teile.push(['Shop-Kontrolle', shopwache.daten]);
+  if (darfAnsicht('ausschreibungen')) teile.push(['Ausschreibungen', ausschreibungenQuelle()]);
   return arbeitsquellenStand(teile).fehlt;
 }
 
@@ -319,6 +324,7 @@ function viewAlltag() {
   if (darfAnsicht('shopwache')) ensureShopwache();
   if (darfAnsicht('akquise')) ensureAkquise();
   if (darfAnsicht('hausverwaltungen')) ensureHausverwaltungen();
+  if (darfAnsicht('ausschreibungen')) ensureAusschreibungen();
   if (darfAnsicht('einkauf')) { ensureBelege(); ensureEinkaufBestellungen(); }
 
   const q = quellen();
@@ -443,6 +449,7 @@ function arbeitsstandHeute() {
     ['Abgleich mit Shopify', shopifyAbgleich.daten],
   ];
   if (darfAnsicht('einkauf')) teile.push(['Lieferantenbelege', belege.daten], ['Einkaufsdaten', einkauf.bestellungen]);
+  if (darfAnsicht('ausschreibungen')) teile.push(['Ausschreibungen', ausschreibungenQuelle()]);
   return arbeitsquellenStand(teile);
 }
 

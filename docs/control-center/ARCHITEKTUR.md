@@ -928,6 +928,7 @@ To-dos werden nicht erfasst, sondern abgeleitet: `docs/ai-dashboard/lib/todos.mj
 | Team-Aufgabe | `/api/org/liste?bereich=alle-aufgaben` | Dringlichkeit „überfällig" (rot) oder „jetzt" (gelb), nicht wartend/zurückgestellt |
 | Freigabe | Entwicklungsaufgaben (`issues.json`) | Status Freigabe oder Review durch Mensch; nur Inhaber |
 | Shop-Wache | `/api/shopwache/status` | Ampel gelb/rot; nur Inhaber |
+| Produktdaten prüfen | `/api/shopwache/status`, Feld `produktpruefung` | nur Befunde, die in den letzten 7 Tagen neu dazukamen, als eine Zeile; rot bei fehlendem Preis, sonst gelb; Knopf ins Lexikon; nur Inhaber, Website-Sicht (§ Datenstand-Dienst) |
 | Speicher am Mac mini | `/api/shopwache/status`, Feld `speicher` | gelb unter 40 GiB frei, rot unter 20 GiB (`operations/lib/speicher.mjs`, stündlich von der Shop-Wache gemessen); nur Inhaber, Website-Sicht (seit 2026-10-26) |
 | Neue Service-Anfrage | `/api/kunden/serviceanfragen` | Status „neu“; gelb ab 1, rot ab 3 Tagen (seit 2026-10-19) |
 | Storno vom Lieferanten | `/api/einkauf/belege` | Storno-Beleg zu einer Shop-Bestellung, nicht erledigt; immer rot (§ 25) |
@@ -3019,6 +3020,15 @@ montags ab 8 Uhr die Musterkunden-Liste (`scripts/musterkunden-liste.mjs`, Regel
 `musterkunden` erscheint erst nach ihrem ersten Lauf in den Routinen (`erstNachLauf`).
 Tests: `datenstand-nacharbeit.test.mjs`, `musterkunden.test.mjs`.
 
+**Produktdaten-Prüfung (30.11.):** Dritter Schritt derselben Nacharbeit
+(`lib/produktdaten-pruefung.mjs`), Stand unter `$TP_PRIVAT_DIR/produktpruefung/status.json`.
+Geprüft wird nur aktive echte Ware (ohne Muster, Test, Sonderposten, Service, Gutschein): Preis
+fehlt/0, kein Bild, Teppichboden von der Rolle ohne Rollenbreite (ohne Fliesen und Paketware),
+doppelte SKU, Variante ohne Lieferant bzw. ohne Artikelnummer und Bezeichnung (ohne Wunschmaß und
+`NO_PROCUREMENT`), Option „Breite“ widerspricht der Rollenbreite. Jeder Befund behält sein `seit`;
+`/api/shopwache/status` liefert ihn als Feld `produktpruefung`. Ein Fehler der Prüfung steht nur im
+Protokoll des Dienstes, der Datenstand wird davon nicht rot. Tests: `produktdaten-pruefung.test.mjs`.
+
 ## 29. Rundgang 26.10.2026 (Paket P5 Control Center)
 
 **Doppelte Sendungsnummer (#30).** `andereBestellungenMitSendung` (`operations/lib/versand.mjs`) sucht
@@ -3406,10 +3416,17 @@ Ansicht `#/ausschreibungen` (nur Inhaber; Server: `NUR_INHABER` `ausschreibungen
 (Suchlauf, `operations/scripts/ausschreibungen-pruefen.mjs`) und je Ordner den Kopfblock am Anfang der `CHECKLISTE.md`
 (`<!-- uebersicht` mit `schluessel: wert`-Zeilen: status, titel, auftraggeber, ort, leistung, portal, frist, nebenfrist,
 stand, naechster_schritt, treffer). Zusammenführen als reine Funktion in `lib/ausschreibungen.mjs`: Ordner haben
-Vorrang, Suchtreffer ohne Ordner (Zuordnung über `treffer:` = id oder Link) stehen als „ungeprüft“, abgelaufene
+Vorrang, Suchtreffer ohne Ordner (Zuordnung über `treffer:` = id, Link oder Portalkennung `CX…`, die als Teil im
+Link steht) stehen als „ungeprüft“, ohne Ortsangabe mit „Ort ungeprüft“ (nie ausgefiltert), abgelaufene
 Treffer fallen weg, Ordner ohne Kopfblock zeigen „Kopfblock fehlt“. Frist ≤ 7 Tage ist bernsteinfarben, überschrittene
 offene Fristen rot. Nur lesend; Daten bleiben lokal, nichts davon im Repository. Wer an einem Verfahren arbeitet,
 pflegt den Kopfblock mit (Format: `LIESMICH-UEBERSICHT.md` im lokalen Ausschreibungen-Ordner).
+
+Die To-dos auf „Heute“ (nur Inhaber) kommen aus derselben Liste, nicht mehr aus der Shop-Wache: je offenem
+Verfahren mit Frist oder Nebenfrist in höchstens 7 Tagen eine Zeile (rot heute, morgen oder bei überschrittener
+`frist`), ungeprüfte Treffer mit naher Frist gebündelt, die übrigen neuen in einer zweiten Zeile. Nebenfristen
+werden aus dem Freitext `nebenfrist:` gelesen (Datum als `TT.MM.`, `TT.MM.JJJJ` oder `JJJJ-MM-TT`, ein Abschnitt
+je Semikolon oder Komma vor einem großgeschriebenen Wort); abgelaufene Nebenfristen gelten als erledigt.
 
 ## 38. Onlineshop: Gewinn je Kauf und Preiskontrolle (28.11.2026, Issue #2407)
 
@@ -3449,6 +3466,18 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   nicht belegte Faelle „ohne Kante gerechnet“ (Zaehler in der Antwort).
 - `dashboard-pruefen.mjs` kennt zusaetzlich `--breiten 1280` (nicht im Standardlauf) fuer breite Tabellen.
 - Die Rechnungspruefung (w-414) ist keine Quelle: ihre Rechnungen sind keiner Kundenbestellung zugeordnet.
+
+## Zentrale Suche: Rufnummern und Belegnummern (30.11.2026)
+
+`operations/lib/kundensuche.mjs` gilt fuer die Befehlspalette (Cmd+K, `/`) und Kunden › Suche.
+
+- **Telefon** (Kunde, Liefer- und Rechnungsanschrift): Eine Eingabe ab sechs Ziffern wird als Ganzes
+  verglichen; `+49`, `0049`, `0`, `(0)` und Trennzeichen sind gleichwertig. Mit `+` oder `0` getippt
+  zaehlt sie ab Anfang, ohne Vorwahl als Stueck. Kuerzere Zahlen (Bestellnummer, PLZ) treffen nie
+  eine Rufnummer.
+- **Sendungs-, Lieferanten-Bestell- und AB-Nummer** aus dem Auftragsfluss: ganze Nummer, abgesetzter
+  Teil oder ab sechs Zeichen ein Stueck, mindestens vier Zeichen mit Ziffer, nie bei `#…`. Der Treffer
+  nennt Art, Nummer und Bestellung (`trefferNummer`). Alle Rollen sehen diese Felder auch im Einkauf.
 
 ## Versandweg je Muster und Restposten-Regel (Inhaber 01.12.2026, Muster #1247)
 

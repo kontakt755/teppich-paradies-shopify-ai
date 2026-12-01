@@ -8,8 +8,8 @@
  *   titel: ...
  *   -->
  *
- * Ordner-Eintraege haben Vorrang; Suchtreffer ohne Ordner (Schluessel `treffer:` = id oder Link)
- * erscheinen als "ungeprueft". Nichts davon steht im Repository.
+ * Ordner-Eintraege haben Vorrang; Suchtreffer ohne Ordner (Schluessel `treffer:` = id, Link oder
+ * Kennung des Vergabemarktplatzes) erscheinen als "ungeprueft". Nichts davon steht im Repository.
  */
 import { sichereUrl, tageBis } from './akquise.mjs';
 
@@ -52,6 +52,20 @@ export function parseFrist(text) {
 const trefferSchluessel = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 const text = v => (typeof v === 'string' ? v.trim() : '');
 
+/** Verfahrenskennung der Vergabemarktplaetze (CXP…, CXV…) - eindeutig je Verfahren. */
+const KENNUNG = /^CX[A-Z0-9]{6,}$/;
+
+/**
+ * Hat ein Ordner den Treffer schon? `treffer:` nennt id, Link oder nur die Portalkennung; der Suchlauf
+ * fuehrt dasselbe Verfahren dann unter eigener id, die Kennung steht als Teil im Link
+ * (.../notice/<Kennung>/documents). Nur diese Kennungen zaehlen als Teil - sonst verschwaende ein
+ * fremder Treffer wegen einer zufaellig gleichen Zahl.
+ */
+function belegtVon(belegt, t) {
+  const werte = [text(t.id), text(t.link)];
+  return werte.some(w => belegt.has(w) || w.split(/[/?&=#;]+/).some(teil => KENNUNG.test(teil) && belegt.has(teil)));
+}
+
 function ausOrdner({ name, text: roh }) {
   const { gefunden, felder } = parseKopfblock(roh);
   if (!gefunden) {
@@ -83,6 +97,8 @@ function ausTreffer(t, neuIds) {
     titel: text(t.titel) || 'Ohne Titel', auftraggeber: text(t.auftraggeber), ort: text(t.ort),
     leistung: [text(t.verfahren), text(t.umfang)].filter(Boolean).join(' · '),
     portal: sichereUrl(t.link) || sichereUrl(id), frist: parseFrist(t.frist), nebenfrist: '',
+    // dtvp.de nennt keinen Ort, die Region ist dort nur am Namen erkannt: sichtbar sagen, nicht ausfiltern.
+    ortUngeprueft: !text(t.ort),
     stand: '', naechsterSchritt: '', hinweis: '', neu: neuIds.has(id), quelleName: text(t.quelle), treffer: [],
   };
 }
@@ -110,7 +126,7 @@ export function fuehreZusammen({ ordner = [], status = null, heute }) {
   const neuIds = new Set(Array.isArray(status?.neu) ? status.neu.map(n => text(n?.id) || text(n?.link)) : []);
   const treffer = (Array.isArray(status?.treffer) ? status.treffer : [])
     .filter(t => t && typeof t === 'object')
-    .filter(t => !belegt.has(text(t.id)) && !belegt.has(text(t.link)))
+    .filter(t => !belegtVon(belegt, t))
     .map(t => ausTreffer(t, neuIds))
     .filter(e => !(e.frist && heute && e.frist.tag < heute));
   const ausfaelle = (Array.isArray(status?.ausfaelle) ? status.ausfaelle : [])
@@ -134,4 +150,48 @@ export function fristLage(eintrag, heute) {
   if (tage === null) return { tage: null, nah: false, vorbei: false };
   const offen = eintrag.gruppe !== 'erledigt';
   return { tage, nah: offen && tage >= 0 && tage <= FRIST_NAH_TAGE, vorbei: offen && tage < 0 };
+}
+
+/** Datum in Freitext: 2026-12-09, 09.12.2026 oder 09.12., dahinter optional die Uhrzeit. */
+const DATUM_IM_TEXT = /(?<![\d.])(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.(\d{1,2})\.(\d{4})?)(?!\d)(?:,?\s+(\d{1,2}:\d{2}))?/g;
+
+/** Kalendertag oder null, wenn es den Tag nicht gibt (31.11.). */
+function kalender(j, m, t) {
+  const d = new Date(Date.UTC(j, m - 1, t, 12));
+  return d.getUTCMonth() === m - 1 && d.getUTCDate() === t ? d.toISOString().slice(0, 10) : null;
+}
+
+/** Ohne Jahreszahl gilt das Jahr, in dem der Tag am naechsten an heute liegt (Jahreswechsel). */
+function naechstesJahr(m, t, heute) {
+  const jahr = Number(String(heute).slice(0, 4));
+  return [jahr - 1, jahr, jahr + 1].map(j => kalender(j, m, t)).filter(Boolean)
+    .sort((a, b) => Math.abs(tageBis(a, heute)) - Math.abs(tageBis(b, heute)))[0] || null;
+}
+
+/**
+ * Termine aus der Freitext-Zeile `nebenfrist:` ("Bieterfragen bis 17.12., Preisabgabe bis 23.12.")
+ * -> [{ tag, uhr, text }]. `text` ist der Abschnitt, in dem das Datum steht; ein neuer Abschnitt
+ * beginnt nach Semikolon oder nach Komma vor einem grossgeschriebenen Wort.
+ */
+export function nebenfristen(zeile, heute) {
+  return text(zeile).split(/\s*(?:;|\|)\s*|,\s+(?=(?!(?:Mo|Di|Mi|Do|Fr|Sa|So)\b)[A-ZÄÖÜ])/).flatMap(abschnitt =>
+    [...abschnitt.matchAll(DATUM_IM_TEXT)].map(([, j, m, t, tt, mm, jjjj, uhr = '']) => {
+      const tag = j ? kalender(+j, +m, +t) : jjjj ? kalender(+jjjj, +mm, +tt) : naechstesJahr(+mm, +tt, heute);
+      return tag ? { tag, uhr, text: abschnitt } : null;
+    }).filter(Boolean));
+}
+
+/**
+ * Welche Frist eines offenen Verfahrens braucht jetzt jemanden? Die naechste aus `frist` und
+ * `nebenfrist` in hoechstens FRIST_NAH_TAGE Tagen; sonst die ueberschrittene `frist`. Eine
+ * abgelaufene Nebenfrist ist erledigt. Ergebnis: { art: 'frist'|'nebenfrist', tag, uhr, tage, text } oder null.
+ */
+export function anstehendeFrist(eintrag, heute) {
+  if (eintrag.gruppe !== 'offen') return null;
+  const haupt = eintrag.frist ? { art: 'frist', ...eintrag.frist, text: '' } : null;
+  const alle = [haupt, ...nebenfristen(eintrag.nebenfrist, heute).map(n => ({ art: 'nebenfrist', ...n }))]
+    .filter(Boolean).map(f => ({ ...f, tage: tageBis(f.tag, heute) }));
+  const nah = alle.filter(f => f.tage >= 0 && f.tage <= FRIST_NAH_TAGE)
+    .sort((a, b) => a.tage - b.tage || (a.uhr || '24:00').localeCompare(b.uhr || '24:00'));
+  return nah[0] || alle.find(f => f.art === 'frist' && f.tage < 0) || null;
 }

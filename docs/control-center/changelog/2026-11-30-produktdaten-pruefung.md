@@ -1,0 +1,6 @@
+## 2026-11-30 · Produktdaten werden stündlich geprüft
+
+- **Geändert:** Der Datenstand-Dienst prüft nach jedem Lauf das Lexikon: aktive Ware ohne Preis, ohne Bild, Teppichboden von der Rolle ohne Rollenbreite, doppelte SKU, Variante ohne Lieferant oder Artikelnummer, widersprüchliche Breite. Neue Befunde stehen sieben Tage lang als eine Zeile „Produktdaten: … zu prüfen“ auf „Heute“ (Website-Sicht; mit fehlendem Preis rot und damit auch beim Inhaber), mit Knopf ins Lexikon. Beim ersten Lauf erscheinen die bekannten Fälle einmal.
+- **Getestet:** `operations/tests/produktdaten-pruefung.test.mjs`, `datenstand-nacharbeit.test.mjs`, `docs/ai-dashboard/tests/todos.test.mjs` und `api.test.mjs` (erst rot, dann grün); Lauf gegen eine Kopie des echten Exports in einem Temp-Ordner (zweiter Lauf ohne neue Meldung); `npm run -s pruefen`, `npm run dashboard:pruefen`; Klickstrecke gegen die Datenkopie bei 1440 und 390 px: Zeile auf „Heute“ → „Im Lexikon“ öffnet das Produkt, kein seitliches Scrollen, keine Fehler.
+- **Risiken/Annahmen:** Scheitert die Prüfung selbst, steht das nur im Protokoll des Dienstes; der Datenstand bleibt grün. Der Knopf öffnet das erste betroffene Produkt, die weiteren stehen mit Namen in der Zeile (bis drei).
+- **Nächste Stufe:** Eine Liste aller Befunde, falls die eine Zeile im Alltag nicht reicht.
