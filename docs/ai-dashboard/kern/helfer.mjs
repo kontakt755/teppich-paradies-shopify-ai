@@ -62,4 +62,7 @@ export function geldText(g) {
 
 export const NICHT_HINTERLEGT = '<span class="small muted">nicht hinterlegt</span>';
 
+/** Handybreite (wie die meisten Umbrueche in den Stilen): dort klappen lange Listenteile ein. */
+export const istSchmal = () => Boolean(globalThis.matchMedia?.('(max-width: 640px)').matches);
+
 export function fmtPreis(n) { return Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
