@@ -284,15 +284,21 @@ function hierHtml(k) {
 /** Kopfzeile (26.11.): welche Muster noch kommen muessen, ohne Aufklappen. Lager und Gesperrtes sagen Stempel bzw. Plakette. */
 function fehltHtml(k) {
   if (k.bereich === 'gepackt') return '';
-  const fehlen = k.muster.filter(m => !m.abgehakt && !m.gesperrt && !m.lagerMoeglich && ['bestellt', 'offen'].includes(m.stand));
-  if (!fehlen.length) return '';
+  const offen = k.muster.filter(m => !m.abgehakt && !m.gesperrt && !m.lagerMoeglich && ['bestellt', 'offen'].includes(m.stand));
+  // Was der Hersteller bestaetigt direkt an den Kunden verschickt hat, fehlt nicht.
+  const unterwegs = m => m.direkt && m.herstellerVersand === 'verschickt';
   const name = m => `${(m.etikett?.serie ? `${m.etikett.serie} ${m.etikett.farbe || ''}` : `${kurzName(m.bestellt.titel).replace(/^Muster:?\s+/, '')} ${m.bestellt.farbe || ''}`).trim()}`;
-  const rest = fehlen.length > 3 ? ` · +${fehlen.length - 3} weitere` : '';
-  // Je Lieferant einmal nennen, nicht hinter jedem Muster.
-  const je = new Map();
-  for (const m of fehlen.slice(0, 3)) je.set(m.lieferant || '', [...(je.get(m.lieferant || '') || []), name(m)]);
-  const text = [...je].map(([lieferant, namen]) => `${namen.join(' · ')}${lieferant ? ` – ${lieferant}` : ''}`).join('; ');
-  return `<span class="small mp-fehlt-liste">${esc(`Fehlt: ${text}${rest}`)}</span>`;
+  const zeile = (wort, liste) => {
+    if (!liste.length) return '';
+    const rest = liste.length > 3 ? ` · +${liste.length - 3} weitere` : '';
+    // Je Lieferant einmal nennen, nicht hinter jedem Muster.
+    const je = new Map();
+    for (const m of liste.slice(0, 3)) je.set(m.lieferant || '', [...(je.get(m.lieferant || '') || []), name(m)]);
+    const text = [...je].map(([lieferant, namen]) => `${namen.join(' · ')}${lieferant ? ` – ${lieferant}` : ''}`).join('; ');
+    return `<span class="small mp-fehlt-liste">${esc(`${wort}: ${text}${rest}`)}</span>`;
+  };
+  return zeile(k.direktversand ? 'Versand noch nicht bestätigt' : 'Fehlt', offen.filter(m => !unterwegs(m)))
+    + zeile('Vom Hersteller verschickt', offen.filter(unterwegs));
 }
 
 /** Je Lieferant mit zu lange offenen Mustern ein Knopf: oeffnet den Mail-Entwurf, gesendet wird von Hand. */
@@ -597,12 +603,18 @@ function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptkno
     const schritt = !(istGedruckt(k) || da) ? 1 : offen ? 2 : 3;
     const namen = liste => liste.map(m => `${kurzName(m.vorher?.produktname) || m.etikett?.serie || m.bestellt.titel}${m.vorher?.farbnummer ? ` (Farbnr. ${m.vorher.farbnummer})` : ''}`).join(', ');
     const zuSchneiden = k.muster.filter(schneidbar), fehlen = k.muster.filter(m => !m.abgehakt && !schneidbar(m));
+    // Zu schneiden: die Serie des Aufklebers sagt an der Rolle nichts ("Teppichboden") - Ware, Farbe, Rolle.
+    const schnittNamen = liste => liste.map(m => {
+      const titel = kurzName(m.bestellt.titel).replace(/^Muster:?\s+/, '').replace(/\s*[–-]\s*Restposten\b.*$/i, '').trim();
+      const farbe = m.bestellt.farbe && !titel.includes(m.bestellt.farbe) ? ` ${m.bestellt.farbe}` : '';
+      return `${titel}${farbe}${m.rolle ? ` (Rolle ${m.rolle})` : ''}`;
+    }).join(', ');
     const zustand = n => (schritt === n ? 'mp-jetzt' : schritt > n ? 'mp-erledigt' : 'mp-spaeter');
     schritte = `<ol class="mp-schritte" aria-label="Schritte für diesen Umschlag">
       <li class="${zustand(1)}"><span class="mp-schritt-titel">1 · Bestellung drucken</span>${schritt === 1
         ? `<span class="mp-schritt-tun"><button type="button" class="btn btn-primary" data-mp-drucken="${pk}"${druckbar ? '' : ' disabled'}>Aufkleber und Adresse drucken (${aufkleberFuer(k, { nurOffen: true }).length})</button>${lesend ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-mp-gedruckt="${pk}">Schon gedruckt – weiter</button>`}</span>`
         : `<span class="small muted">${k.gedruckt ? esc(gedrucktText(k.gedruckt)) : 'erledigt'}</span>`}</li>
-      <li class="${zustand(2)}"><span class="mp-schritt-titel">2 · Was ist da?</span><span class="mp-bilanz"><strong>Da: ${da} von ${k.muster.length}</strong>${zuSchneiden.length ? ` · Noch schneiden: ${esc(namen(zuSchneiden))}` : ''}${fehlen.length ? ` · Fehlt: ${esc(namen(fehlen))}` : ''}</span>${schritt === 2 ? '<span class="small muted">Häkchen bei jedem Muster, das überklebt im Umschlag liegt.</span>' : ''}</li>
+      <li class="${zustand(2)}"><span class="mp-schritt-titel">2 · Was ist da?</span><span class="mp-bilanz"><strong>Da: ${da} von ${k.muster.length}</strong>${zuSchneiden.length ? ` · Noch schneiden: ${esc(schnittNamen(zuSchneiden))}` : ''}${fehlen.length ? ` · Fehlt: ${esc(namen(fehlen))}` : ''}</span>${schritt === 2 ? '<span class="small muted">Häkchen bei jedem Muster, das überklebt im Umschlag liegt.</span>' : ''}</li>
       <li class="${zustand(3)}"><span class="mp-schritt-titel">3 · Zukleben und verschicken</span>${schritt === 3 ? '<span class="small muted">Alles da – Begleitblatt einlegen, Umschlag zukleben. „Gepackt“ trägt ihn als verschickt ein, der Kunde bekommt sofort die Versandmail.</span>' : ''}</li>
     </ol>`;
     unten = lesend ? '' : schritt === 2
@@ -638,7 +650,7 @@ function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptkno
     ${frage === 'verschickt' && !lesend ? versandFrageHtml(k, frage) : ''}
     ${blattKnopf(k) || nachhakKnoepfe(k, lesend) ? `<div class="mp-aktionen mp-blatt-zeile">${blattKnopf(k)}${nachhakKnoepfe(k, lesend)}</div>` : ''}
     ${bestelldatenHtml(k)}
-    ${gesperrte.length ? `<p class="notice crit">${esc(gesperrte.length === 1 ? 'Dieses Muster kommt nicht' : `Diese ${gesperrte.length} Muster kommen nicht`)} – ${esc(gesperrteNamen(gesperrte).join('; '))}. Der Kunde erfährt das nicht von selbst, bitte informieren.${andereBleiben ? ` Die übrigen Muster können danach ohne ${gesperrte.length === 1 ? 'dieses' : 'diese'} raus.` : gesperrte.some(m => ohneMusterMoeglich(k, m)) ? ' Danach „Ohne dieses Muster weiter packen“ wählen; die Ware der Bestellung bleibt davon unberührt.' : ''}</p>` : ''}
+    ${gesperrte.length ? `<p class="notice crit">${esc(gesperrte.length === 1 ? 'Dieses Muster kommt nicht' : `Diese ${gesperrte.length} Muster kommen nicht`)} – ${esc(gesperrteNamen(gesperrte).join('; '))}. Der Kunde erfährt das nicht von selbst, bitte informieren.${andereBleiben ? ` Die übrigen Muster können danach ohne ${gesperrte.length === 1 ? 'dieses' : 'diese'} raus.` : gesperrte.some(m => ohneMusterMoeglich(k, m)) ? ` Danach „Ohne dieses Muster weiter packen“ wählen; ${k.bestellungen.some(b => b.mitWare) ? 'die Ware der Bestellung bleibt' : 'die anderen Muster der Bestellung bleiben'} davon unberührt.` : ''}</p>` : ''}
     ${versandErstattungHtml(k)}
     ${k.klaeren ? `<p class="notice warn">Fehlt: ${plural(fehlend.size, 'Muster', 'Muster')}${k.klaeren.notiz ? ` – „${esc(k.klaeren.notiz)}“` : ''}<span class="small muted"> · ${esc(fmtDateTime(k.klaeren.zeit))}${k.klaeren.von ? `, ${esc(k.klaeren.von)}` : ''}</span></p>` : ''}
     ${k.altvermerk && !k.klaeren ? `<p class="small muted">${esc(k.altvermerk)}</p>` : ''}
@@ -874,8 +886,8 @@ function viewMusterKommtAn(d) {
   if (!q) return feld + meldung + viewNachLaden(d);
   const mitFertigen = suchwert(state.route.params, 'mpfertig') === q;
   const t = handTreffer(d.kunden, q, d.ausserhalb || [], { mitFertigen });
-  const karten = t.karten.length ? `<h2 class="mp-titel mp-ohne-pfeil">${t.karten.length === 1 ? 'Gehört in' : `${t.karten.length} offene Muster passen – ältere Bestellung zuerst`}</h2>
-    <div class="mp-karten">${t.karten.map((x, i) => karteHtml(x, { erste: i === 0 && t.karten.length > 1, lesend })).join('')}</div>` : '';
+  const karten = t.karten.length ? `<h2 class="mp-titel mp-ohne-pfeil">${t.karten.length === 1 ? (t.karten[0].muster.direkt ? 'Kommt direkt vom Hersteller' : 'Gehört in') : `${t.karten.length} offene Muster passen – ältere Bestellung zuerst`}</h2>
+    <div class="mp-karten">${t.karten.map((x, i) => karteHtml(x, { erste: i === 0 && t.karten.length > 1 && !x.muster.direkt, lesend })).join('')}</div>` : '';
   const mehr = t.mehr ? `<p class="small muted">Noch ${plural(t.mehr, 'weiterer Treffer', 'weitere Treffer')} – genauer eintippen, z. B. mit Farbnummer.</p>` : '';
   const fehlen = t.fehlen.length && (t.karten.length || t.eingelegt.length || t.ausserhalb.length) ? `<p class="small muted">Nicht gefunden: ${t.fehlen.map(w => `„${esc(w)}“`).join(', ')} – gezeigt ist, was zu den übrigen Wörtern passt.</p>` : '';
   const schon = t.eingelegt.length ? `<section class="mp-arbeitsliste" aria-label="Schon eingelegt"><h2 class="mp-titel mp-ohne-pfeil">Schon eingelegt</h2><ul class="mp-aussenliste">${t.eingelegt.map(({ kunde: k, muster: m }) =>
@@ -901,15 +913,15 @@ function karteHtml({ kunde: k, muster: m }, { erste = false, lesend = false } = 
       ${m.verwechselbar ? '<span class="mp-achtung">Ähnliches Muster im selben Umschlag – Farbnummer prüfen</span>' : ''}
     </div>
     <div class="mp-karte-ziel">
-      <span class="mp-etikett">Gehört in${erste ? ' · wartet am längsten' : ''}</span>
+      <span class="mp-etikett">${m.direkt ? 'Bestellung' : `Gehört in${erste ? ' · wartet am längsten' : ''}`}</span>
       <span class="mp-umschlag">${esc(umschlagKennung(k))}</span>
       <strong>${esc(k.name)}</strong>
       ${stempelHtml(k)}
       ${weitereHtml(k)}
-      <span class="small muted">${rest ? `danach noch ${plural(rest, 'Muster', 'Muster')} offen` : 'letztes offenes Muster – danach komplett'}</span>
+      <span class="small muted">${m.direkt ? `${m.herstellerVersand === 'verschickt' ? 'Vom Hersteller verschickt' : 'Versand noch nicht bestätigt'} – bei uns nichts zu tun` : rest ? `danach noch ${plural(rest, 'Muster', 'Muster')} offen` : 'letztes offenes Muster – danach komplett'}</span>
       ${m.gesperrt ? `<span class="mp-gesperrt">${esc(gesperrtText(m))}</span>` : ''}
       ${k.bereich === 'klaeren' ? '<span class="mp-fehlt">Umschlag ist zu klären</span>' : ''}
-      ${m.fehlt.length ? '<span class="mp-fehlt">Aufkleber-Zuordnung fehlt – im Lexikon prüfen</span>' : m.ohneAufkleber ? ohneAufkleberHtml(m) : `<span class="small">Unser Aufkleber: <strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span>`}
+      ${m.direkt ? '' : m.fehlt.length ? '<span class="mp-fehlt">Aufkleber-Zuordnung fehlt – im Lexikon prüfen</span>' : m.ohneAufkleber ? ohneAufkleberHtml(m) : `<span class="small">Unser Aufkleber: <strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span>`}
     </div>
     <div class="mp-karte-aktionen">
       ${m.fehlt.length || m.ohneAufkleber || m.direkt ? '' : `<button type="button" class="btn mp-gross" data-mp-drucken-muster="${esc(m.lineItemId)}">Aufkleber drucken${m.anzahl > 1 ? ` (${m.anzahl})` : ''}</button>`}

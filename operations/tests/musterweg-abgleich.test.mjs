@@ -18,7 +18,8 @@ Anna Test
 Testweg 1
 00000 Musterstadt
 
-1. Testlinea Sand, Farbe 7 – 1 Muster
+1. Art.-Nr. TL-100 · Farb-Nr. 7
+   Menge: 1 Muster
 
 Vielen Dank.`;
 const MAIL_LADEN = `Guten Tag,
@@ -36,7 +37,7 @@ test('Mailtext: Lieferziel Kunde nennt die Kommissionen, Lieferziel Laden hat ke
   assert.deepEqual(lieferzielAusMail(null), { lieferziel: null, kommissionen: [] });
 });
 
-const pos = (n, extra = {}) => ({ orderId: `o${n}`, orderName: `#T${n}`, lineItemId: `p${n}`, istMuster: true, titel: 'Muster Testlinea', farbe: 'Sand', lieferant: 'A', ...extra });
+const pos = (n, extra = {}) => ({ orderId: `o${n}`, orderName: `#T${n}`, lineItemId: `p${n}`, istMuster: true, titel: 'Muster Testlinea', farbe: 'Sand', grosshaendlerId: 'TL-100', musterQuelle: { farbnummer: '7' }, lieferant: 'A', ...extra });
 const bestellt = (n, extra = {}) => [positionKey(`o${n}`, `p${n}`), { orderId: `o${n}`, lineItemId: `p${n}`, status: 'bestellt', bestelltAm: '2026-10-19T08:00:00Z', bestelltVon: 'tester', ...extra }];
 
 test('Plan: Journal und Kommissions-Mail belegen, alles andere bleibt ungeklaert - die Route ist nur ein Vorschlag', () => {
@@ -62,9 +63,19 @@ test('Ein alter Beleg belegt keine neue Bestellung, eine Mail nur das Muster, da
   const statusAlle = Object.fromEntries([bestellt(1, { bestelltAm: '2026-11-30T12:00:00Z' }), bestellt(2), bestellt(3, { bestelltAm: '2026-11-30T12:00:00Z' })]);
   const journal = { sendungen: [{ status: 'vermerkt', orderId: 'o1', lieferziel: 'laden', an: 'muster@lieferant-a.example', am: '2026-11-01T18:30:00Z', positionen: [{ lineItemId: 'p1' }] }] };
   const mail = nr => ({ text: MAIL_KUNDE.replace('#T1247', nr), an: ['muster@lieferant-a.example'], am: '2026-10-19T09:00:00Z' });
-  const r = planeAbgleich({ positionen: [pos(1), pos(2, { farbe: 'Grau' }), pos(3)], statusAlle, journal, mails: [mail('#T2'), mail('#T3')], empfaengerVon: () => 'muster@lieferant-a.example' });
+  const r = planeAbgleich({ positionen: [pos(1), pos(2, { musterQuelle: { farbnummer: '9' } }), pos(3)], statusAlle, journal, mails: [mail('#T2'), mail('#T3')], empfaengerVon: () => 'muster@lieferant-a.example' });
   assert.deepEqual(r.setzen, []);
   assert.deepEqual(r.offen.map(o => o.orderName), ['#T1', '#T2', '#T3']);
+});
+
+test('Sammelmail: jedes Muster zaehlt nur im Abschnitt seiner Kommission, mit Artikel und Farbe', () => {
+  const abschnitt = (nr, zeile) => `Lieferanschrift (Kommission ${nr}):\nAnna Test\nTestweg 9\n00000 Musterstadt\n\n${zeile}\n   Menge: 1 Muster\n`;
+  const text = `bitte senden Sie folgende Muster direkt an unsere Kunden:\n\n${abschnitt('#T1', '1. Art.-Nr. TL-100 · Farb-Nr. 7')}\n${abschnitt('#T2', '2. Art.-Nr. TL-100 · Farb-Nr. 9')}\nVielen Dank.`;
+  const grau = { farbnummer: '9' };
+  const positionen = [pos(1, { musterQuelle: grau }), pos(2, { musterQuelle: grau }), pos(3, { orderName: '#T1', orderId: 'o1', lineItemId: 'p3' }), pos(4, { orderName: '#T1', orderId: 'o1', lineItemId: 'p4', grosshaendlerId: 'ANDERS' })];
+  const statusAlle = Object.fromEntries([bestellt(1), bestellt(2), [positionKey('o1', 'p3'), { status: 'bestellt', bestelltAm: '2026-10-19T08:00:00Z' }], [positionKey('o1', 'p4'), { status: 'bestellt', bestelltAm: '2026-10-19T08:00:00Z' }]]);
+  const r = planeAbgleich({ positionen, statusAlle, mails: [{ text, an: ['muster@lieferant-a.example'], am: '2026-10-19T09:00:00Z' }], empfaengerVon: () => 'muster@lieferant-a.example' });
+  assert.deepEqual(r.setzen.map(s => s.lineItemId), ['p2', 'p3'], '#T1 nennt weder Farbe 9 noch den anderen Artikel');
 });
 
 function privat(t) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { musterPackliste, aufkleberFuer, aufkleberFuerMuster, handTreffer, offeneSuche, packSchluessel, packSuche, sammelliste, schneideliste, musterNachLaden, STAND_TEXT, musterversandErstattung, nachhakbar, nachhakEntwurf } from '../lib/muster-packen.mjs';
+import { musterPackliste, ohneMusterMoeglich, umschlagAbschliessbar, aufkleberFuer, aufkleberFuerMuster, handTreffer, offeneSuche, packSchluessel, packSuche, sammelliste, schneideliste, musterNachLaden, STAND_TEXT, musterversandErstattung, nachhakbar, nachhakEntwurf } from '../lib/muster-packen.mjs';
 import { adressEtikett, adressLayout, ABSENDER } from '../lib/adress-etiketten.mjs';
 import { ETIKETT_FORMATE } from '../lib/muster-etiketten.mjs';
 
@@ -917,4 +917,26 @@ test('Stamm-Lieferziel ist vor dem Bestellen nur ein Plan, nie ein Weg', () => {
     const m = k.muster[0];
     assert.deepEqual([m.weg, m.wegBelegt, m.wegVorschlag, k.direktversand], ['offen', false, vorschlag, false], String(lieferziel));
   }
+});
+
+test('Geteilte Bestellung: ein gesperrtes Muster schliesst nie die ganze Bestellung, solange der zweite Umschlag offen ist', () => {
+  const eintragVon = (_, li) => (li.endsWith('/71') ? { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-10-20T09:00:00Z' } : null);
+  const r = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon, sperreVon: p => (p.lineItemId.endsWith('/72') ? { imShop: true } : null),
+    auftraege: [auftrag(7, '2026-10-20T09:00:00Z', 'Vera Test', [pos(71, '101'), pos(72, '102')])] });
+  const lokal = r.kunden.find(k => !k.direktversand);
+  assert.deepEqual(r.kunden.map(k => k.bestellungen[0].geteilt), [true, true]);
+  assert.equal(umschlagAbschliessbar(lokal), false);
+  assert.equal(ohneMusterMoeglich(lokal, lokal.muster[0]), true);
+  // Ungeteilt bleibt es wie bisher: die reine Musterbestellung wird im Ganzen abgeschlossen.
+  const ganz = musterPackliste({ produkte, schluesselVon, jetzt, sperreVon: () => ({ imShop: true }), auftraege: [auftrag(8, '2026-10-20T09:00:00Z', 'Willi Test', [pos(81, '101')])] }).kunden[0];
+  assert.deepEqual([umschlagAbschliessbar(ganz), ohneMusterMoeglich(ganz, ganz.muster[0])], [true, false]);
+});
+
+test('Restposten mit Lagerbestand ist kein erwartetes Paket; in der Handsuche steht der Direktversand hinten', () => {
+  const lagernd = musterPackliste({ produkte, schluesselVon, jetzt, auftraege: [auftrag(9, '2026-10-20T09:00:00Z', 'Xaver Test', [pos(91, '101', { restposten: true, musterLager: { ort: 'A1' } })])] });
+  assert.equal(lagernd.kunden[0].muster[0].stand, 'lager');
+  assert.deepEqual(musterNachLaden(lagernd.kunden), []);
+  const eintragVon = (o, li) => (li.endsWith('/101') ? { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-10-19T09:00:00Z' } : null);
+  const r = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon, auftraege: [auftrag(10, '2026-10-19T09:00:00Z', 'Yara Test', [pos(101, '101')]), auftrag(11, '2026-10-20T09:00:00Z', 'Zoe Test', [pos(111, '101')])] });
+  assert.deepEqual(handTreffer(r.kunden, 'sand').karten.map(x => !!x.muster.direkt), [false, true]);
 });

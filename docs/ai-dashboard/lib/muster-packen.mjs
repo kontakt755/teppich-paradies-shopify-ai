@@ -31,9 +31,12 @@ export const WEG_UNGEKLAERT_HINWEIS = 'Versandweg ungeklärt – bitte festlegen
  * Sonst nicht: dann schliesst "Kunde informieren…" die reine Musterbestellung ab.
  */
 export const ohneMusterMoeglich = (k, m) => !!m?.gesperrt
-  && (k.muster.some(x => !x.gesperrt) || k.bestellungen.some(b => b.orderId === m.orderId && b.mitWare));
+  && (k.muster.some(x => !x.gesperrt) || k.bestellungen.some(b => b.orderId === m.orderId && (b.mitWare || b.geteilt)));
 
-/** Darf "Kunde informieren…" abschliessen? Der Schritt gilt je ganze Bestellung, also nie, wo Ware oder ein lieferbares Muster dranhaengt. */
+/**
+ * Darf "Kunde informieren…" abschliessen? Der Schritt gilt je ganze Bestellung, also nie, wo Ware oder ein lieferbares
+ * Muster dranhaengt - auch nicht eines im zweiten Umschlag derselben Bestellung (`geteilt`: Direktversand und Laden).
+ */
 /**
  * Erstattungsregel Musterversand (Inhaber 19.11.2026): fehlt ein Muster, erstattet ein Mensch in Shopify die
  * 4,99 € ganz; die uebrigen Muster gehen trotzdem raus. Nur fuer Bestellungen mit bezahltem Musterversand.
@@ -48,7 +51,7 @@ export function musterversandErstattung(k) {
   return { erstatten: b.filter(x => x.musterversand === 'bezahlt' && fehlt.has(x.orderId)), erstattet: b.filter(x => x.musterversand === 'erstattet') };
 }
 
-export const umschlagAbschliessbar = k => k.muster.every(m => m.gesperrt) && !k.bestellungen.some(b => b.mitWare);
+export const umschlagAbschliessbar = k => k.muster.every(m => m.gesperrt) && !k.bestellungen.some(b => b.mitWare || b.geteilt);
 
 export const umschlagKennung = k => (k.bestellungen || []).map(b => b.orderName).filter(Boolean).join(' / ') || k.packSchluessel;
 
@@ -220,13 +223,15 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
     // und bekommt einen eigenen Umschlag ("Vom Hersteller"); der Rest (aus unserem Laden, Restposten, kommt
     // zu uns) bleibt im Packumschlag. Nur belegter Direktversand trennt - ein ungeklaerter Weg bleibt im
     // Packumschlag und blockiert ihn als "Versandweg ungeklaert".
-    for (const [liste, direktGruppe] of [[positionen.filter(p => !direkt(a, p)), false], [positionen.filter(p => direkt(a, p)), true]]) {
+    const haelften = [[positionen.filter(p => !direkt(a, p)), false], [positionen.filter(p => direkt(a, p)), true]];
+    const geteilt = haelften.every(([liste]) => liste.length);
+    for (const [liste, direktGruppe] of haelften) {
       if (!liste.length) continue;
       const zeilen = musteretikettenFuerAuftrag({ positionen: liste }, produkte);
       // Ein Kundenkonto kann an mehrere Empfaenger liefern; niemals deren Umschlaege mischen.
       const key = JSON.stringify([basis, adresseKey(a.details?.lieferadresse), direktGruppe]);
       if (!gruppen.has(key)) gruppen.set(key, { basis, direktGruppe, auftraege: [] });
-      gruppen.get(key).auftraege.push({ a, positionen: liste, zeilen });
+      gruppen.get(key).auftraege.push({ a, positionen: liste, zeilen, geteilt });
     }
   }
 
@@ -255,14 +260,14 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
   /** Ein Umschlag: Bestellungen desselben Empfaengers von einem Bestelltag (oder mit bestehender Packmarke) samt Mustern. */
   const baueUmschlag = (eintraege, { basis, mehrere, direktGruppe = false }) => {
     const g = { name: '', email: '', adresse: null, bestellungen: [], muster: [], hinweise: new Set(), teilweiseErstattet: false, direktversand: false };
-    for (const { a, positionen, zeilen } of eintraege) {
+    for (const { a, positionen, zeilen, geteilt } of eintraege) {
       if (a.bezahlt === 'PARTIALLY_REFUNDED') { g.teilweiseErstattet = true; g.hinweise.add('Teilweise erstattet – offene Muster und Versandumfang prüfen.'); }
       if (direktGruppe) { g.direktversand = true; g.hinweise.add('Der Hersteller schickt direkt an den Kunden – bei uns wird nichts gepackt.'); }
       // Bestellt, aber nirgends belegt, wohin geliefert wird: erst festlegen, dann packen oder warten (lib/musterweg.mjs).
       // Ein Haken ("liegt im Umschlag") belegt, dass es bei uns ist - dann ist nichts mehr zu klaeren.
       if (positionen.some(p => wegVon(a, p)?.weg === 'ungeklaert' && !haken[p.lineItemId])) { g.wegUngeklaert = true; g.hinweise.add(WEG_UNGEKLAERT_HINWEIS); }
       // Gleiche Regel wie auftragsart(): mit Ware kennt die Bestellung den Schritt "Muster nicht verfuegbar" nicht.
-      g.bestellungen.push({ orderId: a.id, orderName: text(a.name), datum: a.datum || null, ...((a.positionen || []).some(p => p?.istMuster !== true) ? { mitWare: true } : {}),
+      g.bestellungen.push({ orderId: a.id, orderName: text(a.name), datum: a.datum || null, ...((a.positionen || []).some(p => p?.istMuster !== true) ? { mitWare: true } : {}), ...(geteilt ? { geteilt: true } : {}),
         ...(a.musterversand ? { musterversand: a.musterversand, adminUrl: a.adminUrl || null } : {}) });
       // Die neueste Bestellung traegt die aktuellste Anschrift.
       if (!g.adresse || (a.datum || '') >= (g.adresse.datum || '')) {
@@ -498,8 +503,8 @@ export function musterNachLaden(kundenListe = []) {
     if (k.bereich === 'gepackt') continue;
     const umschlag = umschlagKennung(k);
     for (const m of k.muster) {
-      // Hier kommt kein Paket an: Direktversand des Herstellers und Muster, die wir selbst von der Rolle schneiden.
-      if (m.abgehakt || m.direkt || m.stand === 'zuschneiden') continue;
+      // Hier kommt kein Paket an: Direktversand des Herstellers und Restposten (haengen bei uns, auch mit Lagerbestand).
+      if (m.abgehakt || m.direkt || m.restposten || m.stand === 'zuschneiden') continue;
       const laden = m.lieferant || 'Lieferant nicht hinterlegt';
       if (!laeden.has(laden)) laeden.set(laden, []);
       laeden.get(laden).push({ muster: m, kunde: k.name, bestellung: m.orderName, umschlag, packSchluessel: k.packSchluessel });
@@ -626,7 +631,8 @@ export function handTreffer(kundenListe = [], eingabe = '', ausserhalb = [], { m
     const ids = new Set(t.muster.length ? t.muster : k.muster.map(m => m.lineItemId));
     return k.muster.filter(m => ids.has(m.lineItemId)).map(m => ({ kunde: k, muster: m }));
   });
-  const offen = alle.filter(x => !x.muster.abgehakt && x.kunde.bereich !== 'gepackt');
+  // Direktversand zuletzt: davon kommt bei uns nichts an, der Packumschlag steht vorn.
+  const offen = alle.filter(x => !x.muster.abgehakt && x.kunde.bereich !== 'gepackt').sort((a, b) => !!a.muster.direkt - !!b.muster.direkt);
   return { woerter: s.woerter, fehlen: s.fehlen, karten: offen.slice(0, max), mehr: Math.max(0, offen.length - max),
     eingelegt: alle.filter(x => x.muster.abgehakt || x.kunde.bereich === 'gepackt'), ausserhalb: s.ausserhalb, fertig: s.fertig, fertigGenauer: s.fertigGenauer };
 }

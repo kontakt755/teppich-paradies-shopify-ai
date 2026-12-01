@@ -3512,11 +3512,14 @@ offenen Mustern als „<Lieferant> schickt direkt an den Kunden“ bzw. „bei <
 
 **Direktumschlag.** Haken, „gepackt“, Druckvermerk und Klärung lehnt der Server dafür mit 409 ab. Kommt ein Muster
 per Korrektur doch zu uns (`kunde` → `laden`), verfallen Gepackt- und Gedruckt-Marken dieser Bestellung
-(`verwerfeMarken`).
+(`verwerfeMarken`). Hat eine Bestellung Muster in beiden Umschlägen (`bestellungen[].geteilt`), schließt „Kunde
+informieren…“ nie die ganze Bestellung ab: ein gesperrtes Muster geht einzeln weg („Ohne dieses Muster weiter
+packen“). Im Direktumschlag heißt es „Versand noch nicht bestätigt“ bzw. „Vom Hersteller verschickt“, nie „Fehlt“.
 
 **Bestand abgleichen.** `npm run -s muster:weg-abgleich [-- --mails <ordner>] [-- --schreiben]` (Mac mit privaten
 Daten) vergleicht offene bestellte Muster ohne Vermerk mit dem Versandprotokoll der Musterautomatik und gesendeten
 Bestellmails. Ein Beleg zählt nur, wenn er höchstens 36 Stunden vom Vermerk „bestellt“ entfernt ist; eine Mail muss
-zusätzlich das Muster nennen (Farbnummer oder Farbname). Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
+zusätzlich im Abschnitt „Lieferanschrift (Kommission #…)“ genau dieser Bestellung eine Artikelzeile mit Artikelnummer
+bzw. Herstellerbezeichnung und – wo bekannt – Farbnummer enthalten. Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
 als beim Hersteller bestellt stehen, werden gemeldet, nicht verändert. Eine Mail an den Laden nennt bewusst keine
 Kommission und belegt deshalb keine Bestellung.
