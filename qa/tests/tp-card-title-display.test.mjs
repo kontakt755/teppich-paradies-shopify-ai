@@ -39,6 +39,13 @@ test('keeps the existing dash suffix shortening for vinyl cards', async () => {
   );
 });
 
+test('Teppich nach Maß behält den Kantenzusatz, sonst sind Paspel und Kettel nicht unterscheidbar', async () => {
+  for (const kante of ['Cover', 'Paspel', 'Paspel (Kontrast)', 'Umgeschlagene Kante (Deluxe)']) {
+    const title = `Musterlinie Teppich nach Maß – ${kante}`;
+    assert.equal(await renderTitle({ title, type: 'Teppich nach Maß' }), title);
+  }
+});
+
 test('predictive-search resource cards preserve the full Teppichboden accessory title', async () => {
   const resourceCard = await readFile(path.join(root, 'snippets/resource-card.liquid'), 'utf8');
   assert.match(resourceCard, /render 'tp-resource-card-title-display'/);

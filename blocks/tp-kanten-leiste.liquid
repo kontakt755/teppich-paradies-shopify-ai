@@ -1,0 +1,83 @@
+{% doc %}
+  Kantenleiste unter dem Preis. Inhalt aus snippets/tp-kanten-leiste; rendert nur,
+  wenn es mindestens zwei Kanten gibt.
+{% enddoc %}
+
+{%- capture tp_kl_inhalt -%}{% render 'tp-kanten-leiste', product: closest.product %}{%- endcapture -%}
+{%- assign tp_kl_inhalt = tp_kl_inhalt | strip -%}
+
+{%- if tp_kl_inhalt != blank -%}
+  <nav class="tp-kl" id="tp-kl-{{ block.id }}" aria-label="Kante wählen" {{ block.shopify_attributes }}>
+    <p class="tp-kl__titel">Ihre Kante</p>
+    {{ tp_kl_inhalt }}
+    <a class="tp-kl__vergleich" href="#tp-ek-kanten">Kanten mit Bild vergleichen</a>
+    <script>
+      (function () {
+        var nav = document.getElementById('tp-kl-{{ block.id }}');
+        if (!nav) return;
+        // Die Kacheln im Konfigurator kennen Farbe, Mass und Preis - von dort uebernehmen.
+        function abgleichen() {
+          var kacheln = Array.prototype.slice.call(document.querySelectorAll('.tp-ek__kante'));
+          nav.querySelectorAll('[data-kl-ziel]').forEach(function (chip) {
+            var ziel = chip.getAttribute('data-kl-ziel');
+            var kachel = kacheln.filter(function (k) {
+              return new URL(k.getAttribute('href'), window.location.href).pathname.endsWith(ziel);
+            })[0];
+            if (!kachel) return;
+            chip.hidden = kachel.hidden;
+            var preis = kachel.querySelector('[data-kante-m2]');
+            if (preis && preis.textContent.trim()) chip.querySelector('.tp-kl__preis').textContent = preis.textContent.trim();
+            if (chip.classList.contains('is-aktiv')) return;
+            var url = new URL(kachel.getAttribute('href'), window.location.href);
+            url.hash = '';
+            chip.setAttribute('href', url.href);
+          });
+        }
+        function spaeter() { setTimeout(abgleichen, 150); }
+        document.addEventListener('DOMContentLoaded', spaeter);
+        document.addEventListener('change', spaeter);
+        document.addEventListener('variant:update', spaeter);
+        document.addEventListener('tp:farbe-wechsel', spaeter);
+        nav.addEventListener('pointerdown', abgleichen);
+        nav.addEventListener('focusin', abgleichen);
+      })();
+    </script>
+  </nav>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-kl { display: grid; gap: 8px; margin: 4px 0; width: 100%; }
+  .tp-kl__titel { margin: 0; font-size: var(--tp-fs-xs); font-weight: 600; color: #595959; }
+  .tp-kl__reihe { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
+  /* Vier Kanten (lange Namen) in zwei Spalten, sonst laeuft der Name aus dem Feld. */
+  .tp-kl__reihe:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tp-kl__chip {
+    display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 8px 10px;
+    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.16); border-radius: 10px;
+    color: var(--color-foreground, #15171a); text-decoration: none;
+  }
+  .tp-kl__chip[hidden] { display: none; }
+  .tp-kl__chip:hover { border-color: var(--color-foreground, #15171a); }
+  .tp-kl__chip.is-aktiv { border-color: #1d6b47; box-shadow: inset 0 0 0 1px #1d6b47; background: #eef6f1; }
+  .tp-kl__name { font-size: var(--tp-fs-sm); font-weight: 700; line-height: 1.25; }
+  .tp-kl__preis { font-size: var(--tp-fs-xs); font-variant-numeric: tabular-nums; }
+  .tp-kl__vergleich { justify-self: start; font-size: var(--tp-fs-xs); color: var(--color-foreground, #15171a); text-decoration: underline; text-underline-offset: 3px; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Kantenleiste",
+  "tag": null,
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Zeigt die gewählte Kante und die anderen Kanten aus service.einfass_gruppe mit Preis je m². Rendert nur bei mindestens zwei Kanten."
+    }
+  ],
+  "presets": [
+    {
+      "name": "TP Kantenleiste"
+    }
+  ]
+}
+{% endschema %}

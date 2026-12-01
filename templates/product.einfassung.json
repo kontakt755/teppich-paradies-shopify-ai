@@ -163,12 +163,17 @@
                   "settings": {
                     "ziel": "#bewertungen"
                   }
+                },
+                "tp_kanten_leiste": {
+                  "type": "tp-kanten-leiste",
+                  "settings": {}
                 }
               },
               "block_order": [
                 "text_xrnftG",
                 "tp_produkt_sterne",
-                "price_custom_Cp66p6"
+                "price_custom_Cp66p6",
+                "tp_kanten_leiste"
               ]
             },
             "tp_vorteile_sales1": {

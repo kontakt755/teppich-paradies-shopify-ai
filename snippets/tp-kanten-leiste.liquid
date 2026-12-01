@@ -1,0 +1,84 @@
+{%- doc -%}
+  Kompakte Kantenwahl unter dem Preis eines Teppichs nach Mass: gewaehlte Kante
+  und die anderen Kanten mit Preis je m2. Gleiche Bedingung und Reihenfolge wie
+  die Bildkacheln im Konfigurator (snippets/tp-einfass-kanten); Farbwechsel und
+  Masse uebernimmt das Skript in blocks/tp-kanten-leiste aus diesen Kacheln.
+
+  @param {object} product - der Teppich nach Mass dieser Seite
+{%- enddoc -%}
+
+{%- liquid
+  assign tkl_arten = 'ketteln,paspelband,einfassband,cover' | split: ','
+  assign tkl_eigen = product.metafields.service.einfassung.value | strip | downcase
+  assign tkl_gruppe = product.metafields.service.einfass_gruppe.value
+  assign tkl_sel = product.selected_or_first_available_variant
+  assign tkl_sel_basis = tkl_sel.metafields.service.basisvariante.value
+
+  assign tkl_anzahl = 0
+  if tkl_arten contains tkl_eigen
+    for tkl_p in tkl_gruppe
+      assign tkl_a = tkl_p.metafields.service.einfassung.value | strip | downcase
+      if tkl_arten contains tkl_a
+        if tkl_p.id == product.id or tkl_p.available
+          assign tkl_anzahl = tkl_anzahl | plus: 1
+        endif
+      endif
+    endfor
+  endif
+-%}
+
+{%- if tkl_anzahl > 1 -%}
+  <div class="tp-kl__reihe">
+    {%- for tkl_art in tkl_arten -%}
+      {%- for tkl_p in tkl_gruppe -%}
+        {%- assign tkl_a = tkl_p.metafields.service.einfassung.value | strip | downcase -%}
+        {%- if tkl_a != tkl_art -%}{%- continue -%}{%- endif -%}
+        {%- if tkl_p.id != product.id and tkl_p.available == false -%}{%- continue -%}{%- endif -%}
+        {%- liquid
+          assign tkl_aktiv = false
+          if tkl_p.id == product.id
+            assign tkl_aktiv = true
+          endif
+          assign tkl_v = nil
+          if tkl_aktiv
+            assign tkl_v = tkl_sel
+          elsif tkl_sel_basis
+            for tkl_pv in tkl_p.variants
+              if tkl_pv.metafields.service.einfassen.value == 'Verfügbar' and tkl_pv.price > 0 and tkl_pv.available
+                if tkl_pv.metafields.service.basisvariante.value.id == tkl_sel_basis.id
+                  assign tkl_v = tkl_pv
+                  break
+                endif
+              endif
+            endfor
+          endif
+
+          case tkl_art
+            when 'ketteln'
+              assign tkl_label = 'Gekettelt'
+            when 'paspelband'
+              assign tkl_label = 'Paspel'
+            when 'einfassband'
+              assign tkl_label = 'Einfassband'
+            when 'cover'
+              assign tkl_label = 'Cover'
+          endcase
+          assign tkl_eigenes_label = tkl_p.metafields.service.einfass_label.value | append: '' | strip
+          if tkl_eigenes_label != blank
+            assign tkl_label = tkl_eigenes_label
+          endif
+        -%}
+        <a
+          class="tp-kl__chip{% if tkl_aktiv %} is-aktiv{% endif %}"
+          href="{{ tkl_p.url }}{% if tkl_v %}?variant={{ tkl_v.id }}{% endif %}"
+          data-kl-ziel="{{ tkl_p.url }}"
+          {% if tkl_aktiv %}aria-current="true"{% endif %}
+          {% unless tkl_v %}hidden{% endunless %}
+        >
+          <span class="tp-kl__name">{{ tkl_label | escape }}</span>
+          <span class="tp-kl__preis">{% if tkl_v %}{{ tkl_v.price | times: 100 | money_without_currency | remove: ',00' }}&nbsp;€/m²{% endif %}</span>
+        </a>
+      {%- endfor -%}
+    {%- endfor -%}
+  </div>
+{%- endif -%}

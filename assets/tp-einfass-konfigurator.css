@@ -297,4 +297,10 @@
   .tp-ek__formen.tp-ek__formen--viele { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tp-ek__masse:has(> .tp-ek__mal[hidden]) { max-width: none; }
   .tp-ek__formular-reihe { grid-template-columns: 1fr; }
+  /* Kantenkacheln als Zeilen: Bild links, keine einzelne Kachel in der zweiten Reihe. */
+  .tp-ek__kanten { grid-template-columns: 1fr; }
+  .tp-ek__kante { display: grid; grid-template-columns: 136px minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+  /* 4:3 behalten: die Ecke liegt am Bildrand und darf nicht weggeschnitten werden. */
+  .tp-ek__kante-bild { grid-column: 1; grid-row: 1 / -1; align-self: start; margin: 10px 0 10px 10px; border-radius: 6px; }
+  .tp-ek__kante-kopf, .tp-ek__kante-text, .tp-ek__kante-preis { grid-column: 2; }
 }

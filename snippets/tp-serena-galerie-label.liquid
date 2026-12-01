@@ -1,3 +1,13 @@
-{%- if product.template_suffix == 'einfassung' and material_id > 0 and media.media_type == 'image' -%}
-  <span class="tp-serena-galerie-label">{%- if media.id == material_id -%}Echtes Materialfoto{%- else -%}Produktansicht · Farbe kann abweichen{%- endif -%}</span>
+{%- if product.template_suffix == 'einfassung' and media.media_type == 'image' -%}
+  {%- comment -%}
+    Kantenbilder und Vergleichsbild tragen ihr Etikett im Alt-Text ("Kante: ...",
+    "Kantenvergleich ..."), auch ohne Materialfoto. Raumbilder zeigen eine
+    beliebige Kante und muessen das sagen.
+  {%- endcomment -%}
+  {%- assign tp_gl_start = media.alt | append: '' | split: ' ' | first -%}
+  {%- if tp_gl_start == 'Kante:' or tp_gl_start == 'Kantenvergleich' -%}
+    <span class="tp-serena-galerie-label">{{ media.alt | escape }}</span>
+  {%- elsif material_id > 0 -%}
+    <span class="tp-serena-galerie-label">{%- if media.id == material_id -%}Echtes Materialfoto{%- elsif media.alt contains 'Raumbild' -%}Raumbeispiel · Kante und Farbe können abweichen{%- else -%}Produktansicht · Farbe kann abweichen{%- endif -%}</span>
+  {%- endif -%}
 {%- endif -%}
