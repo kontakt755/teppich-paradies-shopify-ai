@@ -40,7 +40,7 @@ import { aufbereiten } from '../operations/lib/bestelluebersicht.mjs';
 import { ladeExport } from '../operations/scripts/bestelluebersicht.mjs';
 import { ratgeberFuerBestellung, ratgeberHtml, kurzTitel as ratgeberKurzTitel, RATGEBER, ORDNER as RATGEBER_ORDNER } from '../domains/shopify/ratgeber-pdf/vorlage.mjs';
 import { BlattFehler, anzeigename as blattName, bewertungText, blaetterHtml, istNah, musterZiel, whatsappNummer } from '../domains/shopify/muster-begleitblatt/vorlage.mjs';
-import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeSelbstversand, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
+import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
 import { lagerwarePfad, leseLagerware, markiereLagerware, LagerwareFehler } from '../operations/lib/lagerware.mjs';
 import { lieferwegVon, istLagerware } from '../docs/ai-dashboard/lib/lieferweg.mjs';
 import { erledigtMitMailMoeglich } from '../docs/ai-dashboard/lib/versand.mjs';
@@ -48,7 +48,7 @@ import { ohneGesperrteKlaerung } from '../docs/ai-dashboard/lib/einkauf-uebersic
 import { bucheVersand, versandNachzuholen, andereBestellungenMitSendung, VersandFehler, VERSANDDIENSTE } from '../operations/lib/versand.mjs';
 import { uebernimmAusShopify, abweichungen as shopifyAbweichungen, entfernteBestellt, ABGLEICH_VON } from '../operations/lib/shopify-abgleich.mjs';
 import { abgleichen as musterSofortAbgleichen, leseStand as musterSofortStand, standPfad as musterSofortPfad } from '../operations/lib/muster-sofort.mjs';
-import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
+import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, markiereRestpostenMuster, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
 import { musterSchluessel, lagerGedeckt, musterlagerPfad, leseLager, einlagern as lagerEinlagern, aendern as lagerAendern, entfernen as lagerEntfernen, wendeLagerAn, festzuschreiben as lagerFestzuschreiben, farbenFuer as lagerFarbenFuer, vorschlaege as lagerVorschlaege, kurzTitel as lagerKurzTitel, LAGER_ARTEN, ZAEHLBAR as LAGER_ZAEHLBAR, MUSTER_GROESSE, KNAPP_AB as LAGER_KNAPP_AB, PROBESTUECK_PREIS, wartetAufLieferant as lagerWartetAufLieferant, sofortLieferbar as lagerSofortLieferbar, freiJeSchluessel as lagerFreiJeSchluessel, ersatzAusLager as lagerErsatzAusLager, lieferantJeSchluessel as lagerLieferantJeSchluessel, lieferantVonEintrag as lagerLieferantVon, MusterlagerFehler } from '../operations/lib/musterlager.mjs';
 import { abgleichIndex as resteIndex, sucheBeiAC as resteSucheBeiAC, acTrefferFuer as resteAcTreffer, RESTE_GRUPPEN, RESTE_LIEFERANTEN } from '../operations/lib/reste.mjs';
 import { auftragsverlaufPfad, leseVerlauf, bereiteEreignisVor, schreibeVerlauf, zeitleistenFuerModell, dringendsterSchritt, setzbareSchritte, kettelwegText, SCHRITT_WERTE, SCHRITT_LABEL, ERGEBNIS_SCHRITTE, AuftragsverlaufFehler } from '../operations/lib/auftragsverlauf.mjs';
@@ -434,6 +434,10 @@ function pruefeLagerwareLesbar(modell) {
   if (modell?.lagerwareFehler) throw new ApiError(409, `${modell.lagerwareFehler} Solange wird keine Ware als bestellt eingetragen oder zur Bestellung vorbereitet.`);
 }
 
+/** Woher ein Vermerk "ueber" stammt (eintrag.ueberQuelle), soweit der Browser es meldet. */
+const UEBER_QUELLEN = ['bestellnachricht', 'dialog', 'sammelaktion'];
+
+const RESTPOSTEN_NICHT_BESTELLEN = 'Restposten liegen bei uns im Laden – das Muster wird selbst zugeschnitten und von uns verschickt, nicht beim Hersteller bestellt.';
 const LAGERWARE_NICHT_BESTELLEN = 'Aus eigenem Lager – nicht bestellen, als zugeschnitten markieren';
 const LAGERWARE_KOMMT_NICHT_AN = 'Diese Ware kommt nicht vom Lieferanten zu uns: Lagerware als zugeschnitten markieren, Direktware des Herstellers über „Ist beim Kunden…“ abschließen.';
 
@@ -474,6 +478,7 @@ function leseAktuellenStatus(file, modell = ladeBestellModell(path.dirname(file)
  * und danach das Musterlager (musterlager.json): offene Muster, die wir da haben, kommen von dort.
  */
 function mitMusterherkunft(modell, dir) {
+  markiereRestpostenMuster(modell);
   wendeAufModellAn(modell, leseMusterherkunft(musterherkunftPfad(dir)));
   mitMusterlager(modell, dir);
   return modell;
@@ -1753,6 +1758,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     const muster = auftrag.positionen.filter(p => p.istMuster && (!lineItemId || p.lineItemId === lineItemId));
     if (!muster.length) throw new ApiError(400, lineItemId ? 'Diese Position ist kein Muster' : 'Diese Bestellung enthält keine Muster');
     if (herkunft === 'lieferant' && muster.some(lagerGedeckt)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
+    if (herkunft === 'lieferant' && muster.some(p => p.restposten === true)) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
     let ereignis;
     try {
       ereignis = haengeWahlAn(musterherkunftPfad(dir), { orderId, lineItemId: lineItemId || null, herkunft, actor, notiz, jetzt: now() });
@@ -3661,17 +3667,37 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         // dass der Hersteller direkt schickt oder die bestellte Ware zu uns kommt. Sonst blieb nur "Zugeschnitten".
         const unterlage = Boolean(p && !p.istMuster && (p.lagerware || p.ohneRolle));
         if (!p?.istMuster && !unterlage) throw new ApiError(400, 'Nur Muster und Unterlagen aus der Rolle können hier vermerkt werden.');
-        const ueber = unterlage && payload.ueber === 'laden' ? 'laden' : 'kunde';
+        const ueber = payload.ueber === 'laden' && (unterlage || p.istMuster) ? 'laden' : 'kunde';
+        if (p.istMuster && p.restposten === true) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
         if (ueber === 'laden' && p.lagerware) throw new ApiError(409, 'Von dieser Unterlage liegt eine Rolle im Laden – sie wird geschnitten, nicht zu uns bestellt.');
         let eintrag;
         try {
-          eintrag = vermerkeDirektversand(auftragsstatusPfad(dir), { orderId, lineItemId, actor, ueber, auchOffen: unterlage, jetzt: now() });
+          eintrag = vermerkeDirektversand(auftragsstatusPfad(dir), { orderId, lineItemId, actor, ueber, auchOffen: unterlage, quelle: 'korrektur', jetzt: now() });
         } catch (e) {
           if (e instanceof AuftragsstatusFehler) throw new ApiError(e.status || 400, e.message);
           throw e;
         }
         audit({ actor, action: 'auftragsstatus-direktversand', orderId, lineItemId });
-        merke(benutzer, actor, p.istMuster ? 'Muster direkt vom Lieferanten' : ueber === 'laden' ? 'Unterlage bestellt, kommt zu uns' : 'Unterlage direkt vom Hersteller', `${orderId}/${lineItemId}`);
+        merke(benutzer, actor, p.istMuster ? (ueber === 'laden' ? 'Muster kommt zu uns (Versandweg korrigiert)' : 'Muster direkt vom Lieferanten') : ueber === 'laden' ? 'Unterlage bestellt, kommt zu uns' : 'Unterlage direkt vom Hersteller', `${orderId}/${lineItemId}`);
+        return { ok: true, eintrag };
+      }
+      // Bestaetigung "der Hersteller hat das Muster verschickt" (an: true) bzw. Ruecknahme (an: false). Getrennt von
+      // "bestellt": nur der Vermerk an der Position, kein Schritt "raus", keine Shopify-Buchung, keine Kundenmail.
+      if (aktion === 'herstellerVersand') {
+        const dir = privatDirPath || privatDir();
+        const modell = ladeBestellModell(dir);
+        const p = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].flatMap(a => a.positionen || []).find(z => z.orderId === orderId && z.lineItemId === lineItemId);
+        if (!p?.istMuster) throw new ApiError(400, 'Nur bei Mustern gibt es einen Hersteller-Versand.');
+        if (typeof payload.an !== 'boolean') throw new ApiError(400, 'Angabe „an“ (ja/nein) fehlt');
+        let eintrag;
+        try {
+          eintrag = setzeHerstellerVersand(auftragsstatusPfad(dir), { orderId, lineItemId, actor, an: payload.an, datum: typeof payload.datum === 'string' ? payload.datum : null, notiz, jetzt: now() });
+        } catch (e) {
+          if (e instanceof AuftragsstatusFehler) throw new ApiError(e.status || 400, e.message);
+          throw e;
+        }
+        audit({ actor, action: 'auftragsstatus-hersteller-versand', orderId, lineItemId, an: payload.an });
+        merke(benutzer, actor, payload.an ? 'Muster: vom Hersteller verschickt bestätigt' : 'Muster: Versandbestätigung zurückgenommen', `${orderId}/${lineItemId}`);
         return { ok: true, eintrag };
       }
       if (aktion === 'wiederOeffnen') {
@@ -3705,7 +3731,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (status === 'bestellt' && p && !p.istMuster) pruefeLagerwareLesbar(modell);
       let eintrag;
       try {
-        eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, jetzt: now(),
+        eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {

@@ -14,6 +14,7 @@ import { render } from '../../kern/render.mjs';
 import { kunden } from '../kunden/gemeinsam.mjs';
 import { musterEigen, stufeVon, wartetage } from '../../lib/einkauf-lieferanten.mjs';
 import { kettelwegNoetig, musterSchritt } from '../../lib/einkauf-uebersicht.mjs';
+import { musterwegVon } from '../../lib/musterweg.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
 import { kundenmailFeld, kundenmailGewaehlt } from '../../bausteine/kundenmail.mjs';
 import { LIEFERWEG_WORT, istLagerware, lieferwegVon, selbstStand } from '../../lib/lieferweg.mjs';
@@ -186,13 +187,13 @@ export function ensureEinkaufLieferanten() {
 
 /** Setzt den Auftragsfluss-Stand einer Position. `still` unterdrueckt Toast und Neuzeichnen
  * (fuer Sammelaktionen, die am Ende selbst einmal melden und zeichnen). */
-export async function setzeAuftragsstatus(pos, status, { lieferantBestellnummer = null, notiz = null, ueber, still = false, nachladen = true } = {}) {
+export async function setzeAuftragsstatus(pos, status, { lieferantBestellnummer = null, notiz = null, ueber, ueberQuelle = null, still = false, nachladen = true } = {}) {
   if (istNurLesend()) { toast('Rolle "lesen" darf keine Aenderungen vornehmen.', 'crit'); return false; }
   try {
     const r = await fetch('/api/einkauf/auftragsstatus', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       // ueber nur mitschicken, wenn gewaehlt wurde - sonst bleibt ein Kettler-Vermerk, wie er ist.
-      body: JSON.stringify({ orderId: pos.orderId, lineItemId: pos.lineItemId, status, lieferantBestellnummer, notiz, ...(ueber === undefined ? {} : { ueber }) }),
+      body: JSON.stringify({ orderId: pos.orderId, lineItemId: pos.lineItemId, status, lieferantBestellnummer, notiz, ...(ueber === undefined ? {} : { ueber, ...(ueberQuelle ? { ueberQuelle } : {}) }) }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { toast(`Fehler: ${j.error || r.status}`, 'crit'); return false; }
@@ -308,6 +309,12 @@ export function kettelwegFelder(positionen = []) {
 }
 export const kettelwegGewaehlt = (fd, p) => fd.get(`kettelweg:${p.lineItemId}`);
 
+/** Pflichtfrage beim Sammel-Bestellen von Mustern: ohne Antwort bliebe der Versandweg "ungeklärt" (lib/musterweg.mjs). */
+export const musterwegFeld = () => `<fieldset class="zl-wahl"><legend>Wohin schickt der Hersteller die Muster?</legend>
+    <label><input type="radio" name="musterweg" value="kunde" required> Direkt an die Kundin / den Kunden</label>
+    <label><input type="radio" name="musterweg" value="laden" required> Zu uns in den Laden – wir verschicken</label>
+  </fieldset>`;
+
 function openAuftragsstatusDialog(pos, status) {
   // Kettler nur anbieten, wenn seine Anschrift in den Stammdaten steht (kommt mit /api/einkauf/lieferanten).
   const kettler = einkauf.lieferanten?.kettelservice;
@@ -320,7 +327,7 @@ function openAuftragsstatusDialog(pos, status) {
     <h2 id="afTitle">Bestellt · ${esc(pos.orderName)}</h2>
     <p class="small muted">${esc(pos.titel)} · ${esc(pos.farbe)}<br>Beim Lieferanten bestellt – Bestellnummer des Lieferanten notieren (optional, hilft bei Rückfragen).</p>
     <div class="field"><label for="afNr">Lieferanten-Bestellnummer</label><input id="afNr" name="nr" placeholder="z. B. 2026-4711" maxlength="200"></div>
-    ${frage ? kettelwegFelder([pos]) : kettlerFeld}
+    ${fragePos?.istMuster && status === 'bestellt' ? musterwegFeld() : frage ? kettelwegFelder([pos]) : kettlerFeld}
     <div class="actions"><button type="button" class="btn" data-close-dialog>Abbrechen</button><button type="submit" class="btn btn-primary">Übernehmen</button></div>
   </form></div>`;
   const form = $('#dialogRoot form');
@@ -329,8 +336,9 @@ function openAuftragsstatusDialog(pos, status) {
     ev.preventDefault();
     form.querySelector('[type=submit]').disabled = true;
     const fd = new FormData(form);
-    const ueber = frage ? kettelwegGewaehlt(fd, pos) : kettler ? (fd.get('kettler') ? 'kettler' : null) : undefined;
-    const ok = await setzeAuftragsstatus(pos, status, { lieferantBestellnummer: (fd.get('nr') || '').trim() || null, ueber });
+    const musterWeg = fragePos?.istMuster && status === 'bestellt';
+    const ueber = musterWeg ? fd.get('musterweg') : frage ? kettelwegGewaehlt(fd, pos) : kettler ? (fd.get('kettler') ? 'kettler' : null) : undefined;
+    const ok = await setzeAuftragsstatus(pos, status, { lieferantBestellnummer: (fd.get('nr') || '').trim() || null, ueber, ueberQuelle: 'dialog' });
     if (ok) $('#dialogRoot').innerHTML = '';
     else form.querySelector('[type=submit]').disabled = false;
   });
@@ -556,6 +564,7 @@ function openSammelBestelltDialog(id) {
   if (!positionen.length) { toast('Alle Artikel dieser Gruppe sind bereits bestellt.'); return; }
   const luecken = positionen.filter(positionUnvollstaendig).length;
   const fragen = positionen.filter(kettelwegNoetig);
+  const mitMuster = positionen.some(p => p.istMuster);
   $('#dialogRoot').innerHTML = `<div class="dialog-backdrop" data-close-dialog><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="sbTitle" data-dialog>
     <h2 id="sbTitle">Als bestellt markieren · ${esc(g.titel)}</h2>
     <p class="small muted">Setzt ${plural(positionen.length, 'Artikel', 'Artikel')} auf „Bestellt" – nur verwenden, wenn die Bestellung beim Lieferanten wirklich raus ist.</p>
@@ -563,6 +572,7 @@ function openSammelBestelltDialog(id) {
     ${luecken ? `<p class="notice warn">${plural(luecken, 'Artikel hat', 'Artikel haben')} fehlende Angaben (in der Liste markiert).</p>` : ''}
     <div class="field"><label for="sbNr">Lieferanten-Bestellnummer (optional, gilt für alle)</label><input id="sbNr" name="nr" placeholder="z. B. 2026-4711" maxlength="200"></div>
     ${kettelwegFelder(fragen)}
+    ${mitMuster ? musterwegFeld() : ''}
     <div class="actions"><button type="button" class="btn" data-close-dialog>Abbrechen</button><button type="submit" class="btn btn-primary">${plural(positionen.length, 'Artikel', 'Artikel')} als bestellt markieren</button></div>
   </form></div>`;
   const form = $('#dialogRoot form');
@@ -572,7 +582,7 @@ function openSammelBestelltDialog(id) {
     form.querySelector('[type=submit]').disabled = true;
     const fd = new FormData(form);
     const nr = (fd.get('nr') || '').trim() || null;
-    await markiereAlsBestellt(positionen, nr, { ueberVon: p => (kettelwegNoetig(p) ? kettelwegGewaehlt(fd, p) : undefined) });
+    await markiereAlsBestellt(positionen, nr, { ueberQuelle: 'sammelaktion', ueberVon: p => (p.istMuster ? fd.get('musterweg') : kettelwegNoetig(p) ? kettelwegGewaehlt(fd, p) : undefined) });
     $('#dialogRoot').innerHTML = '';
     render();
   });
@@ -583,9 +593,9 @@ function openSammelBestelltDialog(id) {
  * "Alle als bestellt markieren…" und die Rueckfrage nach der Bestellmail. Gibt die Zahl der
  * gesetzten Positionen zurueck; gezeichnet wird vom Aufrufer.
  */
-export async function markiereAlsBestellt(positionen, lieferantBestellnummer = null, { ueber, ueberVon = () => ueber } = {}) {
+export async function markiereAlsBestellt(positionen, lieferantBestellnummer = null, { ueber, ueberVon = () => ueber, ueberQuelle = null } = {}) {
   let ok = 0;
-  for (const p of positionen) if (await setzeAuftragsstatus(p, 'bestellt', { lieferantBestellnummer, ueber: ueberVon(p), still: true, nachladen: false })) ok += 1;
+  for (const p of positionen) if (await setzeAuftragsstatus(p, 'bestellt', { lieferantBestellnummer, ueber: ueberVon(p), ueberQuelle, still: true, nachladen: false })) ok += 1;
   if (ok) await ladeKundenArbeitsstandNeu();
   toast(ok === positionen.length ? `${plural(ok, 'Artikel', 'Artikel')} als bestellt markiert` : `Nur ${ok} von ${positionen.length} Artikeln als bestellt markiert`, ok === positionen.length ? '' : 'crit');
   return ok;
@@ -614,7 +624,8 @@ export function musterSchrittKnopf(hier, { klasse = 'btn btn-sm' } = {}) {
   if (istNurLesend() || !hier?.length) return '';
   const statusVon = p => afEintragFuer(p)?.status || null;
   const direktVon = p => istDirektZumKunden(afEintragFuer(p));
-  const s = musterSchritt(hier, statusVon, { direktVon });
+  const ungeklaertVon = p => musterwegVon(p, afEintragFuer(p))?.weg === 'ungeklaert';
+  const s = musterSchritt(hier, statusVon, { direktVon, ungeklaertVon });
   if (s?.schritt === 'angekommen') {
     const daten = JSON.stringify(s.positionen.map(p => ({ orderId: p.orderId, lineItemId: p.lineItemId })));
     const text = s.positionen.length === 1 ? 'Muster angekommen' : `Alle ${s.positionen.length} als angekommen eintragen`;
@@ -628,7 +639,7 @@ export function musterSchrittKnopf(hier, { klasse = 'btn btn-sm' } = {}) {
   }
   if (orderIds.length !== 1) return '';
   const auftrag = alleAuftraege().find(a => a.id === orderIds[0]);
-  const ganz = musterSchritt((auftrag?.positionen || hier).map(p => ({ ...p, orderId: orderIds[0] })), statusVon, { direktVon });
+  const ganz = musterSchritt((auftrag?.positionen || hier).map(p => ({ ...p, orderId: orderIds[0] })), statusVon, { direktVon, ungeklaertVon });
   if (ganz?.schritt !== 'verschicken') return '';
   const packen = `<a class="${klasse}" href="#/kunden?tab=muster&amp;umschlag=${encodeURIComponent(orderIds[0])}">Packstation</a>`;
   return `${packen}<button type="button" class="${klasse}" data-af-set data-af-status="raus" data-af-order="${esc(orderIds[0])}" data-af-item="${esc(ganz.positionen[0].lineItemId)}">${ganz.uebergabe ? 'Übergeben…' : 'Verschicken…'}</button>`;

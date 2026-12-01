@@ -40,6 +40,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { oeffneEtikettenDruck } from '../../bausteine/etiketten-druck.mjs';
+import { musterwegText } from '../../lib/musterweg.mjs';
 import { STAND_TEXT, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, offeneSuche, ohneMusterMoeglich, sammelliste, umschlagKennung } from '../../lib/muster-packen.mjs';
 import { parseRoute } from '../../kern/router.mjs';
 import { suchVerweis, suchwert } from '../../lib/suchverweis.mjs';
@@ -171,6 +172,14 @@ const gesperrtText = m => GESPERRT_KURZ[m.gesperrt.imShop ? 'imShop' : 'gemeldet
  * Ampel-Plakette davor sagt schon "Kommt nicht" bzw. "Nicht bestellt", der Text nur noch die Einzelheit.
  */
 const datumKurz = iso => fmtDate(iso).slice(0, 6);
+/** Versandweg hinter "beim Lieferanten bestellt": belegt, ungeklaert - und "bestellt" getrennt von "vom Hersteller verschickt". */
+function wegSuffix(m) {
+  if (m.weg === 'hersteller_kunde') return ` · ${musterwegText({ weg: m.weg, wort: m.wegWort, versand: m.herstellerVersand, verschicktAm: m.herstellerVerschicktAm }, datumKurz)}`;
+  if (m.weg === 'hersteller_uns') return ' · kommt zu uns – wir verschicken';
+  if (m.weg === 'ungeklaert') return ' · Versandweg ungeklärt';
+  return '';
+}
+
 function standText(m, { mitPlakette = false } = {}) {
   if (m.gesperrt) return mitPlakette ? GESPERRT_GRUND[m.gesperrt.imShop ? 'imShop' : 'gemeldet'] : gesperrtText(m);
   if (m.stand === 'offen' && mitPlakette) return m.automatikGrund || '';
@@ -178,7 +187,7 @@ function standText(m, { mitPlakette = false } = {}) {
   // Lagermuster: Ort gleich dazu, damit der Packer weiss, wo er greift.
   if (m.stand === 'lager') return `${STAND_TEXT.lager}${m.lagerOrt ? ` – Fach ${m.lagerOrt}` : ''}`;
   if (m.stand !== 'bestellt' || !m.bestelltAm) return STAND_TEXT[m.stand] || '';
-  return `beim Lieferanten bestellt am ${datumKurz(m.bestelltAm)}${m.automatisch ? ' (automatisch)' : ''}${m.direkt ? ' · direkt an den Kunden' : ''}`;
+  return `beim Lieferanten bestellt am ${datumKurz(m.bestelltAm)}${m.automatisch ? ' (automatisch)' : ''}${wegSuffix(m)}`;
 }
 
 /**
@@ -310,6 +319,10 @@ function bestelldatenHtml(k) {
 const adresseText = a => [a?.strasse, [a?.plz, a?.ort].filter(Boolean).join(' ')].filter(v => v && v !== '–').join(', ');
 
 const BEREICH_TEXT = Object.freeze({ packen: 'packbereit', warten: 'wartet auf Ware', klaeren: 'zu klären', direkt: 'kommt vom Hersteller', gepackt: 'gepackt' });
+
+/** "Wartet auf Ware" stimmt nicht, wenn nur Restposten aus dem Laden fehlen: sie sind da und noch zuzuschneiden (01.12.2026). */
+const bereichText = k => (k.bereich === 'warten' && !k.nurDirekt && k.muster.some(m => !m.abgehakt) && k.muster.filter(m => !m.abgehakt).every(m => m.stand === 'zuschneiden')
+  ? 'noch zuschneiden' : BEREICH_TEXT[reiterVon(k)] || 'gepackt');
 
 /** Reiter eines Umschlags: reiner Direktversand steht nicht unter "Zu klären" (26.11.). */
 const reiterVon = k => (k.nurDirekt ? 'direkt' : k.bereich);
@@ -455,7 +468,7 @@ function zeileHtml(m, mehrereBestellungen, { lesend, fehltHervor = false, treffe
       ? `<span class="${ampel ? 'mp-ohne-aufkleber' : 'mp-fehlt'}">${ampel ? 'Kein eindeutiger Aufkleber für' : 'Zuordnung fehlt:'} ${esc(m.bestellt.titel)}${m.bestellt.farbe ? ` – ${esc(m.bestellt.farbe)}` : ''}</span>`
       : m.ohneAufkleber ? `${ohneAufkleberHtml(m)}${insLagerKnopf}`
       : `<span><strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span><span class="mp-sku">${esc(e.sku)}</span>${druckEinzelnHtml(m, { nachdrucken: true })}${insLagerKnopf}`}</div>
-    <div class="mp-stand small">${imLager && !haken ? lagerPlakette(imLager.ort, imLager.zusatz) : ''}${fehltHervor && !m.gesperrt ? `<strong class="mp-fehlt">${imRegal ? 'nicht eingelegt' : 'fehlt'}</strong> · ` : ''}${mehrereBestellungen ? `${esc(m.orderName)} · ` : ''}${m.nachbestelltAm ? `<strong class="mp-nachbestellt">Nachbestellung am ${esc(datumKurz(m.nachbestelltAm))}</strong> · ` : ''}${m.anzahl > 1 ? `${m.anzahl} Stück · ` : ''}${plakette}${stand && !(lagerStand && !haken) ? `<span class="${m.ampel || !(m.gesperrt || m.stand === 'offen') ? 'muted' : m.gesperrt ? 'mp-gesperrt' : 'wait-warn'}">${esc(stand)}</span>` : ''}${link}${m.lagerMoeglich && !lesend ? ` <button type="button" class="btn btn-sm mp-ohne" data-mp-auslager="${esc(m.lineItemId)}" title="Liegt im Musterlager${m.lagerMoeglich.ort ? ` (${esc(m.lagerMoeglich.ort)})` : ''}: wer es von dort nimmt, klickt hier – das Lager zählt sofort 1 ab">Aus dem Lager genommen${m.lagerMoeglich.ort ? ` (${esc(m.lagerMoeglich.ort)})` : ''}</button>` : ''}${m.gesperrt && ohneMoeglich && !lesend ? ` <button type="button" class="btn btn-sm mp-ohne" data-mp-ohne="${esc(m.lineItemId)}">Ohne dieses Muster weiter packen</button>` : ''}${!lesend && sperrbar(m) ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-sperren="${esc(m.lineItemId)}" title="Der Lieferant hat für diese Farbe kein Muster: nur diese Farbe im Shop sperren, die Bestellung bleibt offen">Kein Muster – im Shop sperren…</button>` : ''}${!lesend && m.stand === 'bestellt' && !m.direkt && !m.abgehakt ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-direkt="${esc(m.lineItemId)}" title="Der Lieferant schickt dieses Muster direkt an den Kunden – bei uns kommt nichts an">Kommt direkt zum Kunden…</button>` : ''}</div>
+    <div class="mp-stand small">${imLager && !haken ? lagerPlakette(imLager.ort, imLager.zusatz) : ''}${fehltHervor && !m.gesperrt ? `<strong class="mp-fehlt">${imRegal ? 'nicht eingelegt' : 'fehlt'}</strong> · ` : ''}${mehrereBestellungen ? `${esc(m.orderName)} · ` : ''}${m.nachbestelltAm ? `<strong class="mp-nachbestellt">Nachbestellung am ${esc(datumKurz(m.nachbestelltAm))}</strong> · ` : ''}${m.anzahl > 1 ? `${m.anzahl} Stück · ` : ''}${plakette}${stand && !(lagerStand && !haken) ? `<span class="${m.ampel || !(m.gesperrt || m.stand === 'offen') ? 'muted' : m.gesperrt ? 'mp-gesperrt' : 'wait-warn'}">${esc(stand)}</span>` : ''}${link}${m.lagerMoeglich && !lesend ? ` <button type="button" class="btn btn-sm mp-ohne" data-mp-auslager="${esc(m.lineItemId)}" title="Liegt im Musterlager${m.lagerMoeglich.ort ? ` (${esc(m.lagerMoeglich.ort)})` : ''}: wer es von dort nimmt, klickt hier – das Lager zählt sofort 1 ab">Aus dem Lager genommen${m.lagerMoeglich.ort ? ` (${esc(m.lagerMoeglich.ort)})` : ''}</button>` : ''}${m.gesperrt && ohneMoeglich && !lesend ? ` <button type="button" class="btn btn-sm mp-ohne" data-mp-ohne="${esc(m.lineItemId)}">Ohne dieses Muster weiter packen</button>` : ''}${!lesend && sperrbar(m) ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-sperren="${esc(m.lineItemId)}" title="Der Lieferant hat für diese Farbe kein Muster: nur diese Farbe im Shop sperren, die Bestellung bleibt offen">Kein Muster – im Shop sperren…</button>` : ''}${!lesend && m.stand === 'bestellt' && m.weg !== 'hersteller_kunde' && !m.abgehakt ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-direkt="${esc(m.lineItemId)}" title="Der Hersteller schickt dieses Muster direkt an den Kunden – bei uns kommt nichts an">Kommt direkt zum Kunden…</button>` : ''}${!lesend && m.stand === 'bestellt' && m.weg !== 'hersteller_uns' && !m.abgehakt ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-zuuns="${esc(m.lineItemId)}" title="Das Muster wurde zu uns in den Laden bestellt – wir verschicken es">Kommt zu uns…</button>` : ''}${!lesend && m.stand === 'bestellt' && m.weg === 'hersteller_kunde' ? ` <button type="button" class="btn btn-sm btn-ghost mp-ohne" data-mp-hv="${esc(m.lineItemId)}" data-mp-hv-an="${m.herstellerVersand === 'verschickt' ? 'nein' : 'ja'}">${m.herstellerVersand === 'verschickt' ? 'Versand zurücknehmen…' : 'Hersteller hat verschickt…'}</button>` : ''}</div>
   </li>`;
 }
 
@@ -595,7 +608,7 @@ function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptkno
       </div>
       <div class="mp-meta">
         ${ampel ? ampelPlakette(ampel.stufe, ampel.wort, { titel: ampel.titel }) : ''}
-        <span class="small muted">${k.muster.length} Muster${nachbestelltKopf(k)} · ${BEREICH_TEXT[reiterVon(k)] || 'gepackt'}</span>
+        <span class="small muted">${k.muster.length} Muster${nachbestelltKopf(k)} · ${bereichText(k)}</span>
         ${datumHtml(k)}
         ${gepacktKopfHtml(k, { hauptknopf })}
       </div>
@@ -979,14 +992,41 @@ async function packlisteErneutLaden() {
   }
 }
 
-/** "Kommt direkt zum Kunden…": vermerkt nachtraeglich den Direktversand (ueber 'kunde'), z. B. Bestellungen vor dem 24.10. (#1049). */
-async function direktVermerken(m, knopf) {
-  if (!window.confirm(`Schickt der Lieferant dieses Muster direkt an den Kunden?\n\n${m.orderName}: ${m.bestellt.titel}${m.bestellt.farbe ? ` – ${m.bestellt.farbe}` : ''}\n\nDann kommt bei uns nichts an; der Umschlag zeigt „Direktversand prüfen“ statt „Überfällig“.`)) return;
+/**
+ * "Kommt direkt zum Kunden…" / "Kommt zu uns…": legt den Versandweg eines bestellten Musters fest bzw. korrigiert ihn
+ * (ueber 'kunde' oder 'laden', #1049, Muster #1247). Aendert nichts am Schritt und erzeugt keinen Versand.
+ */
+async function direktVermerken(m, knopf, ueber = 'kunde') {
+  const frage = ueber === 'laden'
+    ? `Wurde dieses Muster zu uns in den Laden bestellt?\n\n${m.orderName}: ${m.bestellt.titel}${m.bestellt.farbe ? ` – ${m.bestellt.farbe}` : ''}\n\nDann kommt es bei uns an und wir verschicken es.`
+    : `Schickt der Hersteller dieses Muster direkt an den Kunden?\n\n${m.orderName}: ${m.bestellt.titel}${m.bestellt.farbe ? ` – ${m.bestellt.farbe}` : ''}\n\nDann kommt bei uns nichts an. „Bestellt“ ist damit noch kein Versand – den bestätigst du getrennt, sobald der Hersteller verschickt hat.`;
+  if (!window.confirm(frage)) return;
   packSpeichert = true;
   knopf.disabled = true;
   try {
-    await orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'direktversand', orderId: m.orderId, lineItemId: m.lineItemId });
-    toast(`${m.orderName}: als Direktversand vermerkt`);
+    await orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'direktversand', orderId: m.orderId, lineItemId: m.lineItemId, ueber });
+    toast(`${m.orderName}: Versandweg „${ueber === 'laden' ? 'Hersteller → zu uns' : 'Hersteller → Kunde'}“ vermerkt`);
+  } catch (err) {
+    toast(`Nicht vermerkt: ${err.message}`, 'crit');
+  }
+  packSpeichert = false;
+  await packlisteErneutLaden();
+}
+
+/**
+ * "Hersteller hat verschickt…": bestaetigt (oder nimmt zurueck), dass der Hersteller das direkt an den Kunden bestellte
+ * Muster verschickt hat. Nur ein Vermerk - kein Schritt "raus", keine Shopify-Buchung, keine Mail an den Kunden.
+ */
+async function herstellerVersandBestaetigen(m, knopf, an) {
+  const text = an
+    ? `Hat der Hersteller dieses Muster nachweislich verschickt (Versandbestätigung, Anruf, Sendungsnummer)?\n\n${m.orderName}: ${m.bestellt.titel}${m.bestellt.farbe ? ` – ${m.bestellt.farbe}` : ''}\n\nDas ist nur ein Vermerk: In Shopify wird nichts gebucht, die Kundin bekommt keine Mail.`
+    : 'Die Bestätigung „vom Hersteller verschickt“ zurücknehmen? Das Muster steht dann wieder als „bestellt, Versand nicht bestätigt“.';
+  if (!window.confirm(text)) return;
+  packSpeichert = true;
+  knopf.disabled = true;
+  try {
+    await orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'herstellerVersand', orderId: m.orderId, lineItemId: m.lineItemId, an });
+    toast(an ? `${m.orderName}: vom Hersteller verschickt vermerkt` : `${m.orderName}: Versandbestätigung zurückgenommen`);
   } catch (err) {
     toast(`Nicht vermerkt: ${err.message}`, 'crit');
   }
@@ -1295,6 +1335,20 @@ export function musterPackenKlick(e) {
     e.preventDefault();
     const m = kundeMitMuster(direktKnopf.dataset.mpDirekt)?.muster.find(x => x.lineItemId === direktKnopf.dataset.mpDirekt);
     if (m && !packSpeichert) void direktVermerken(m, direktKnopf);
+    return true;
+  }
+  const zuUnsKnopf = e.target.closest('[data-mp-zuuns]');
+  if (zuUnsKnopf) {
+    e.preventDefault();
+    const m = kundeMitMuster(zuUnsKnopf.dataset.mpZuuns)?.muster.find(x => x.lineItemId === zuUnsKnopf.dataset.mpZuuns);
+    if (m && !packSpeichert) void direktVermerken(m, zuUnsKnopf, 'laden');
+    return true;
+  }
+  const hvKnopf = e.target.closest('[data-mp-hv]');
+  if (hvKnopf) {
+    e.preventDefault();
+    const m = kundeMitMuster(hvKnopf.dataset.mpHv)?.muster.find(x => x.lineItemId === hvKnopf.dataset.mpHv);
+    if (m && !packSpeichert) void herstellerVersandBestaetigen(m, hvKnopf, hvKnopf.dataset.mpHvAn === 'ja');
     return true;
   }
   const frageKnopf = e.target.closest('[data-mp-versand-frage]');

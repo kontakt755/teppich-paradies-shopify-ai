@@ -426,6 +426,7 @@ const ROUTEN_OHNE_LIEFERANT = ['SAMPLE_STOCK', 'SAMPLE_CUT'];
 /** "Haben wir da" - wie musterEigen() in docs/ai-dashboard/lib/todos.mjs. */
 function musterEigen(p) {
   if (p.musterHerkunft === 'eigen_versand' || p.musterHerkunft === 'eigen_vorbei') return true;
+  if (p.restposten === true) return true;
   if (p.musterHerkunft === 'lieferant') return false;
   return ROUTEN_OHNE_LIEFERANT.includes(p.route) || ROUTEN_OHNE_LIEFERANT.includes(p.musterRoute);
 }

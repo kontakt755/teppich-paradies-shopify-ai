@@ -3449,3 +3449,58 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   nicht belegte Faelle „ohne Kante gerechnet“ (Zaehler in der Antwort).
 - `dashboard-pruefen.mjs` kennt zusaetzlich `--breiten 1280` (nicht im Standardlauf) fuer breite Tabellen.
 - Die Rechnungspruefung (w-414) ist keine Quelle: ihre Rechnungen sind keiner Kundenbestellung zugeordnet.
+
+## Versandweg je Muster und Restposten-Regel (Inhaber 01.12.2026, Muster #1247)
+
+**Problem.** Die Packstation hielt jedes Muster für „direkt an den Kunden“, dessen Produkt die Stammroute
+`SUPPLIER_DIRECT` trägt – auch wenn die Bestellung an uns gegangen war. „Lieferung zu uns“ wurde beim
+Bestellen gar nicht festgehalten (Vermerk nur für „Kunde“), „bestellt“ und „vom Hersteller verschickt“ waren
+dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Bestellmail und Automatik.
+
+**Regel** (eine Quelle, Browser und Server: `docs/ai-dashboard/lib/musterweg.mjs`, `musterwegVon`):
+
+| Weg | Wort | Beleg |
+|---|---|---|
+| `hersteller_kunde` | Hersteller → Kunde | Vermerk `ueber: 'kunde'` beim Bestellen oder per Korrektur |
+| `hersteller_uns` | Hersteller → zu uns | Vermerk `ueber: 'laden'`, Wareneingang (`geliefert`, auch Teilwareneingang) |
+| `eigen` | aus unserem Laden | Musterlager, „Aus eigenem Bestand“, **Restposten** |
+| `ungeklaert` | Versandweg ungeklärt | bestellt, aber nirgends vermerkt – die Stammroute ist nur ein `vorschlag` |
+| `offen` | noch nicht bestellt | der Weg wird erst mit dem Lieferziel der Bestellnachricht festgelegt |
+
+- **Beleg statt Vermutung:** nur der Vermerk zählt. `ueberQuelle` an der Position nennt, woher er stammt
+  (`bestellnachricht`, `musterautomatik`, `dialog`, `sammelaktion`, `korrektur`, `abgleich-journal`, `abgleich-mail`).
+- **Neue Bestellungen** tragen den Weg aus der tatsächlich gewählten bzw. versendeten Bestellung ein: Mail-Dialog
+  (`lieferanten.mjs` → `markiereMail`: `kunde` → `kunde`, `laden` → `laden`), Musterautomatik (`lieferziel` der
+  gesendeten Sendung), „Bestellt“-Dialog und Sammelaktion fragen bei Mustern „Wohin schickt der Hersteller die
+  Muster?“ (Pflicht). Die Auftrags-Zeitleiste „Ware ist bestellt“ fragt nicht – das Muster steht dann ehrlich auf
+  „Versandweg ungeklärt“.
+- **Bestellt ≠ verschickt:** `herstellerVersand { am, von, quelle }` an der Position ist die getrennte,
+  menschliche Bestätigung „Hersteller hat verschickt…“ (`aktion: 'herstellerVersand'`, nur bei `bestellt` + `kunde`).
+  Sie ändert weder Schritt noch Bestelldatum und löst nie „raus“, eine Shopify-Buchung oder eine Kundenmail aus.
+  Zurücknehmbar; ein Wechsel auf „kommt zu uns“ oder „Zurück auf offen“ räumt sie weg (der Verlauf behält sie).
+- **Korrektur:** Packstation „Kommt direkt zum Kunden…“ / „Kommt zu uns…“ (`aktion: 'direktversand'`, `ueber`),
+  gilt für bestellte Muster, ändert nur den Vermerk. Der Umschlag steht bis dahin unter „Zu klären“ mit dem
+  Hinweis „Versandweg ungeklärt“ (gelbe Ampel, rot bleibt rot bei Überfälligkeit); „Alle angekommen“ und „Ist an
+  den Kunden raus…“ werden für ungeklärte Muster nicht angeboten.
+- **Gemischte Bestellungen:** Muster mit belegtem Direktversand bekommen einen **eigenen Umschlag**
+  (`packSchluessel` endet auf `#direkt`, Reiter „Vom Hersteller“) – er wird bei uns nie gepackt. Alles andere der
+  Bestellung bleibt im Packumschlag und wird normal bearbeitet. Beim Packen werden nie Muster des Direktumschlags
+  auf „raus“ gesetzt.
+- **Anzeige überall dieselbe:** `bausteine/lieferweg.mjs` `musterwegPlakette` in Packstation (Zeile je Muster), Einkauf
+  (Je Lieferant, Je Auftrag, Ablauf: „Versandweg ungeklärt · Muster da 0 von 1“) und Auftragsdetails („Versandweg“).
+
+**Restposten-Regel (dauerhaft).** *Alle Restposten liegen bei uns im Laden.* Ihr Muster wird nie beim Hersteller
+bestellt – weder per Bestellmail noch per Musterautomatik, auch nicht nach einer früheren Wahl „Beim Lieferanten
+bestellen“ (`musterOhneLieferant`, `restposten: true`). Erkannt wird ein Restposten an (1) Produktart oder Tag
+„Sonderposten“ des Quellprodukts (`musterQuelle.restposten`, die Quellvarianten-Abfrage holt `productType` und
+`tags`), (2) der SKU-Form der Restposten (`<Rolle>-VOR-ROLLE|-KETTEL|-RAUM|-ZS-<cm>`, `SP-…`). Hat ein Restposten
+beides nicht, steht er in keiner Regel – dann hilft die Wahl „Aus eigenem Bestand“ je Bestellung. Ein Restposten
+ist **nicht** automatisch gepackt: sein Muster steht in der Packstation auf „Restposten im Laden – noch
+zuschneiden“ und wird erst mit dem Haken packbereit; der Server lehnt „direkt zum Kunden“ und „beim Lieferanten
+bestellen“ für Restposten mit 409 ab.
+
+**Bestand abgleichen.** `npm run -s muster:weg-abgleich [-- --mails <ordner>] [-- --schreiben]` (Mac mit privaten
+Daten) vergleicht offene bestellte Muster ohne Vermerk mit dem Versandprotokoll der Musterautomatik und gesendeten
+Bestellmails. Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
+als beim Hersteller bestellt stehen, werden gemeldet, nicht verändert. Eine Mail an den Laden nennt bewusst keine
+Kommission und belegt deshalb keine Bestellung.

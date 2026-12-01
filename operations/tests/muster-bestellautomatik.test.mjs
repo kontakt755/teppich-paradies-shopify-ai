@@ -41,16 +41,28 @@ test('versendet vorhandene Vorlage einmal, setzt Bestellt und zeigt Artikel je K
   const s = musterAutomatikAnzeige(u.dir, u.kontext(), u.katalog).auftraege.o1;
   assert.equal(s.bestellt[0].positionen[0].farbe, 'Grau'); assert.equal(s.klaeren.length, 0);
 });
-test('Lieferziel Kunde: Bestellt mit Vermerk "direkt an den Kunden", Laden ohne Vermerk', async t => {
+test('Lieferziel Kunde: Bestellt mit Vermerk "direkt an den Kunden", Laden mit Vermerk "zu uns" - beide aus der tatsaechlich versendeten Bestellung', async t => {
   const laden = umgebung(t);
   await laden.lauf();
-  assert.equal(leseAlle(laden.statusFile)[positionKey('o1', 'p1')].ueber, null);
+  const eLaden = leseAlle(laden.statusFile)[positionKey('o1', 'p1')];
+  assert.deepEqual([eLaden.ueber, eLaden.ueberQuelle], ['laden', 'musterautomatik'], 'der Weg zu uns ist belegt, nicht offen');
+  assert.equal(eLaden.herstellerVersand, undefined, 'bestellt ist kein Versandnachweis');
   const u = umgebung(t);
   u.regel.lieferziel = 'kunde'; u.stammdaten.lieferanten.A.muster.lieferung = 'kunde';
   u.datei('muster-bestellung/konfiguration.json', u.konfig);
   assert.equal((await u.lauf()).verschickt, 1);
   const e = leseAlle(u.statusFile)[positionKey('o1', 'p1')];
-  assert.deepEqual([e.status, e.ueber], ['bestellt', 'kunde']);
+  assert.deepEqual([e.status, e.ueber, e.ueberQuelle], ['bestellt', 'kunde', 'musterautomatik']);
+  assert.equal(e.herstellerVersand, undefined, 'die Automatik bestaetigt nie einen Versand des Herstellers');
+  assert.equal(e.rausAm, undefined);
+});
+test('Restposten-Muster werden nie beim Hersteller bestellt: kein Plan, keine Mail, auch nicht als Klaerfall', async t => {
+  const u = umgebung(t);
+  u.p.restposten = true;
+  assert.deepEqual(u.plan(), { geplant: [], klaeren: [] });
+  assert.equal((await u.lauf()).verschickt, 0);
+  assert.equal(u.mails.length, 0);
+  assert.equal(leseAlle(u.statusFile)[positionKey('o1', 'p1')], undefined);
 });
 for (const [name, aendern] of [
   ['alte Anfrage', u => u.a.datum = '2026-10-22T10:00:00Z'],

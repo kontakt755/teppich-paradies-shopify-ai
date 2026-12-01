@@ -194,6 +194,8 @@ const ROUTEN_OHNE_LIEFERANT = ['SAMPLE_STOCK', 'SAMPLE_CUT'];
 function musterEigen(p) {
   if (!p?.istMuster) return false;
   if (p.musterHerkunft === 'eigen_versand' || p.musterHerkunft === 'eigen_vorbei') return true;
+  // Restposten liegen alle bei uns im Laden (lib/musterweg.mjs): nie beim Hersteller bestellen.
+  if (p.restposten === true) return true;
   if (p.musterHerkunft === 'lieferant') return false;
   return ROUTEN_OHNE_LIEFERANT.includes(p.route) || ROUTEN_OHNE_LIEFERANT.includes(p.musterRoute);
 }

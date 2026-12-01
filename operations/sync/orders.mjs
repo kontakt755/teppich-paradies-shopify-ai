@@ -200,7 +200,7 @@ export function normalisiereLineItem(li) {
       id: v.id, sku: v.sku, title: v.title,
       image: v.image ?? null,
       metafields: vNodes,
-      product: p ? { id: p.id, handle: p.handle, title: p.title, productType: p.productType, featuredImage: pBild, metafields: pNodes } : null,
+      product: p ? { id: p.id, handle: p.handle, title: p.title, productType: p.productType, ...(p.tags ? { tags: p.tags } : {}), featuredImage: pBild, metafields: pNodes } : null,
     },
   };
 }

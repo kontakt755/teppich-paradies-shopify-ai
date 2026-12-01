@@ -17,7 +17,8 @@ import { render } from '../../kern/render.mjs';
 import { kettelwegNoetig } from '../../lib/einkauf-uebersicht.mjs';
 import { einkauf, kettelwegFelder, kettelwegGewaehlt, setzeZurueckAufOffen, setzeMusterHerkunft, kundeUndOrt, ladeStandNeu, ensureEinkaufLieferanten, ensureEinkaufAuftragsstatus, MUSTER_HERKUNFT_LABEL, afStatusText, selbstKnoepfe, auftragsstatusPositionen } from '../einkauf/auftragsfluss.mjs';
 import { lieferwegVon, istLagerware, selbstStand, selbstStandText } from '../../lib/lieferweg.mjs';
-import { lieferwegPlakette } from '../../bausteine/lieferweg.mjs';
+import { lieferwegPlakette, musterwegPlakette } from '../../bausteine/lieferweg.mjs';
+import { musterwegVon } from '../../lib/musterweg.mjs';
 import { lieferantName as lieferantAnzeige } from '../../lib/einkauf-lieferanten.mjs';
 import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
@@ -139,6 +140,11 @@ function bestellLieferanten(a) {
 function wegZeile(a, p) {
   const eintrag = einkauf.auftragsstatus?.positionen?.[`${a.id}::${p.lineItemId}`] || null;
   const lw = lieferwegVon(p, eintrag);
+  // Muster haben keinen Lieferweg der Ware, aber einen Versandweg (lib/musterweg.mjs) - ohne geladenen Stand nur nach Vermerk.
+  if (!lw && p.istMuster) {
+    const plakette = einkauf.auftragsstatus?.positionen || p.restposten === true ? musterwegPlakette(musterwegVon(p, eintrag), d => fmtDate(d).slice(0, 6)) : '';
+    return plakette ? `<dt>Versandweg</dt><dd>${plakette}</dd>` : '';
+  }
   if (!lw) return '';
   // Ohne geladenen Stand nur der Weg - "Noch nicht bestellt" waere geraten.
   const stand = !einkauf.auftragsstatus?.positionen ? '' : selbstStandText(selbstStand(p, eintrag), lw.weg, eintrag) || afStatusText(eintrag);

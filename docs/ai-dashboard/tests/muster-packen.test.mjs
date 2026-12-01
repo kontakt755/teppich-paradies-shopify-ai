@@ -276,8 +276,11 @@ test('nach Partnerladen: nur offene, nicht eingelegte Muster, mit Ziel-Umschlag'
 test('packbereit nur mit bestaetigtem Bestand oder eingelegtem Muster; Teilwareneingang bleibt wartend', () => {
   const auftraege = [auftrag(1, '2026-10-17', 'Anna', [pos(11, '101'), pos(12, '102')])];
   const basis = { produkte, schluesselVon, auftraege, jetzt };
-  assert.equal(musterPackliste({ ...basis, statusVon: () => 'bestellt' }).kunden[0].bereich, 'warten');
-  assert.equal(musterPackliste({ ...basis, statusVon: (_, li) => li.endsWith('/11') ? 'geliefert' : 'bestellt' }).kunden[0].bereich, 'warten');
+  // Bestellt, aber nirgends vermerkt, wohin geliefert wird: erst festlegen ("Versandweg ungeklaert"), nicht "wartet auf Ware".
+  assert.equal(musterPackliste({ ...basis, statusVon: () => 'bestellt' }).kunden[0].bereich, 'klaeren');
+  const zuUns = status => () => ({ status, ueber: 'laden' });
+  assert.equal(musterPackliste({ ...basis, eintragVon: zuUns('bestellt') }).kunden[0].bereich, 'warten');
+  assert.equal(musterPackliste({ ...basis, eintragVon: (_, li) => (li.endsWith('/11') ? { status: 'geliefert' } : { status: 'bestellt', ueber: 'laden' }) }).kunden[0].bereich, 'warten');
   assert.equal(musterPackliste({ ...basis, statusVon: () => 'geliefert' }).kunden[0].bereich, 'packen');
   assert.equal(musterPackliste({ ...basis, haken: Object.fromEntries(auftraege[0].positionen.map(p => [p.lineItemId, { zeit: 'x' }])) }).kunden[0].bereich, 'packen');
   assert.equal(musterPackliste({ ...basis, auftraege: [auftrag(1, '2026-10-17', 'Anna', [pos(11, '999')])], statusVon: () => 'geliefert' }).kunden[0].bereich, 'klaeren');
@@ -318,13 +321,17 @@ test('fehlende Kundenidentitaet faellt pro Auftrag zurueck statt unbekannte Kund
 test('offene Teilrueckerstattung und Direktversand bleiben sichtbar zur Klaerung trotz lokalem Lieferstatus', () => {
   const r = musterPackliste({ produkte, schluesselVon, statusVon: () => 'geliefert', auftraege: [
     auftrag(93, '2026-10-17', 'Anna Test', [pos(931, '101')], { bezahlt: 'PARTIALLY_REFUNDED' }),
-    auftrag(94, '2026-10-17', 'Berta Beispiel', [pos(941, '101', { route: 'SUPPLIER_DIRECT' })]),
-    auftrag(95, '2026-10-17', 'Clara Beispiel', [pos(951, '101', { musterRoute: 'SUPPLIER_DIRECT' })]),
-  ] });
+    auftrag(94, '2026-10-17', 'Berta Beispiel', [pos(941, '101')]),
+    auftrag(95, '2026-10-17', 'Clara Beispiel', [pos(951, '101')]),
+  ], eintragVon: (_, li) => (/\/(941|951)$/.test(li) ? { status: 'bestellt', ueber: 'kunde' } : { status: 'geliefert' }) });
   assert.equal(r.kunden.length, 3);
   assert.ok(r.kunden.every(k => k.bereich === 'klaeren' && k.hinweise.length === 1));
   assert.match(r.kunden[0].hinweise[0], /Teilweise erstattet/);
-  assert.ok(r.kunden.slice(1).every(k => /Direktversand/.test(k.hinweise[0])));
+  assert.ok(r.kunden.slice(1).every(k => /Hersteller schickt direkt/.test(k.hinweise[0])));
+  // Die Stammroute allein belegt keinen Direktversand (Muster #1247): geliefert + Route = bei uns eingetroffen.
+  const nurRoute = musterPackliste({ produkte, schluesselVon, statusVon: () => 'geliefert', auftraege: [auftrag(96, '2026-10-17', 'Dora Beispiel', [pos(961, '101', { route: 'SUPPLIER_DIRECT' })])] });
+  assert.equal(nurRoute.kunden[0].direktversand, false);
+  assert.equal(nurRoute.kunden[0].bereich, 'packen');
 });
 
 test('Nullmengen aus Teilversand oder Erstattung erzeugen keinen Packfall und blockieren offene Muster nicht', () => {
@@ -370,8 +377,8 @@ test('Ausschlusszahlen zaehlen Zahlungsverzug und geschlossene Musterauftraege g
 
 test('Anmerkung: Bestelldatum und Musterautomatik aus dem Auftragsfluss, Direktversand an den Kunden wird nicht gepackt', () => {
   const eintraege = {
-    'gid://shopify/LineItem/21': { status: 'bestellt', bestelltAm: '2026-10-24T07:00:00.000Z', bestelltVon: 'Musterautomatik' },
-    'gid://shopify/LineItem/22': { status: 'bestellt', bestelltAm: '2026-10-23T09:00:00.000Z', bestelltVon: 'tobias' },
+    'gid://shopify/LineItem/21': { status: 'bestellt', bestelltAm: '2026-10-24T07:00:00.000Z', bestelltVon: 'Musterautomatik', ueber: 'laden' },
+    'gid://shopify/LineItem/22': { status: 'bestellt', bestelltAm: '2026-10-23T09:00:00.000Z', bestelltVon: 'tobias', ueber: 'laden' },
     'gid://shopify/LineItem/23': { status: 'geliefert', bestelltAm: '2026-10-20T09:00:00.000Z', bestelltVon: 'Musterautomatik' },
     'gid://shopify/LineItem/31': { status: 'bestellt', bestelltAm: '2026-10-24T07:00:00.000Z', bestelltVon: 'Musterautomatik', ueber: 'kunde' },
   };
@@ -616,7 +623,7 @@ test('Erledigt: Versanddatum aus dem Auftragsfluss; teilweise erledigte Bestellu
 test('Gesperrtes Muster: Umschlag zu klaeren, kein Aufkleber im Stapeldruck; was schon da ist, zaehlt nicht als gesperrt (w-210)', () => {
   const sperreVon = p => (p.lineItemId.endsWith('/11') || p.lineItemId.endsWith('/31') ? { imShop: true, seit: '2026-10-28T09:00:00Z' } : p.lineItemId.endsWith('/41') ? { imShop: false, seit: '2026-10-28T09:00:00Z' } : null);
   const haken = { 'gid://shopify/LineItem/31': { zeit: '2026-10-29T09:00:00Z' } };
-  const r = musterPackliste({ produkte, schluesselVon, jetzt, sperreVon, haken, statusVon: (o, l) => (l.endsWith('/51') ? 'geliefert' : 'bestellt'), auftraege: [
+  const r = musterPackliste({ produkte, schluesselVon, jetzt, sperreVon, haken, eintragVon: (o, l) => (l.endsWith('/51') ? { status: 'geliefert' } : { status: 'bestellt', ueber: 'laden' }), auftraege: [
     auftrag(1, '2026-10-15T09:00:00Z', 'Anna Test', [pos(11, '101'), pos(12, '102')], { details: { kunde: { name: 'Anna Test', email: 'anna@example.invalid' }, lieferadresse: adresse('Anna Test') } }),
     auftrag(3, '2026-10-15T09:00:00Z', 'Carl Haken', [pos(31, '101')]),
     auftrag(4, '2026-10-15T09:00:00Z', 'Dora Offen', [pos(41, '101')]),
@@ -639,11 +646,11 @@ test('Gesperrtes Muster: Umschlag zu klaeren, kein Aufkleber im Stapeldruck; was
 
 test('Ampel (06.11.): jedes Muster und jeder Umschlag traegt sie, gerechnet mit jetzt des Servers', () => {
   const eintraege = {
-    'gid://shopify/LineItem/11': { status: 'bestellt', bestelltAm: '2026-10-05T08:00:00Z' },            // 16 Tage: rot
+    'gid://shopify/LineItem/11': { status: 'bestellt', ueber: 'laden', bestelltAm: '2026-10-05T08:00:00Z' },            // 16 Tage: rot
     'gid://shopify/LineItem/12': { status: 'geliefert', bestelltAm: '2026-10-01T08:00:00Z' },           // da: ruhig
-    'gid://shopify/LineItem/21': { status: 'bestellt', bestelltAm: '2026-10-13T08:00:00Z' },            // 8 Tage: gelb
-    'gid://shopify/LineItem/31': { status: 'bestellt', bestelltAm: '2026-10-19T08:00:00Z' },            // 2 Tage: ruhig
-    'gid://shopify/LineItem/41': { status: 'bestellt', bestelltAm: '2026-10-19T08:00:00Z', beschaffung: { liefertermin: '2026-10-20' } },
+    'gid://shopify/LineItem/21': { status: 'bestellt', ueber: 'laden', bestelltAm: '2026-10-13T08:00:00Z' },            // 8 Tage: gelb
+    'gid://shopify/LineItem/31': { status: 'bestellt', ueber: 'laden', bestelltAm: '2026-10-19T08:00:00Z' },            // 2 Tage: ruhig
+    'gid://shopify/LineItem/41': { status: 'bestellt', ueber: 'laden', bestelltAm: '2026-10-19T08:00:00Z', beschaffung: { liefertermin: '2026-10-20' } },
   };
   const faelle = { 'gid://shopify/LineItem/51': { grund: 'Farbnummer fehlt', seit: '2026-10-16T08:00:00Z' }, 'gid://shopify/LineItem/61': { grund: 'Farbnummer fehlt', seit: '2026-10-21T08:00:00Z' } };
   const r = musterPackliste({ produkte, schluesselVon, jetzt,
@@ -756,13 +763,47 @@ test('Packbereit mit Alter (26.11.): ab 2 Tagen gelb, ab 4 Tagen rot, gezaehlt a
 });
 
 test('Reiner Direktversand (26.11.) ist markiert; mit weiterem Klaerfall bleibt er "zu klaeren"', () => {
-  const nur = musterPackliste({ produkte, schluesselVon, jetzt, auftraege: [auftrag(1, '2026-10-20T09:00:00Z', 'Cem Test', [pos(11, '101', { musterRoute: 'SUPPLIER_DIRECT' })])] }).kunden[0];
+  const direktEintrag = { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-10-20T09:00:00Z' };
+  const nur = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon: () => direktEintrag, auftraege: [auftrag(1, '2026-10-20T09:00:00Z', 'Cem Test', [pos(11, '101', { musterRoute: 'SUPPLIER_DIRECT' })])] }).kunden[0];
   assert.equal(nur.nurDirekt, true);
-  assert.equal(nur.ampel.stufe, 'gelb', 'noch nicht bestellt bleibt sichtbar');
-  assert.notEqual(nur.ampel.grund, 'pruefen');
-  const gemischt = musterPackliste({ produkte, schluesselVon, jetzt, auftraege: [auftrag(2, '2026-10-20T09:00:00Z', 'Dana Test', [pos(21, '101', { musterRoute: 'SUPPLIER_DIRECT' }), pos(22, '102')])] }).kunden[0];
-  assert.equal(gemischt.nurDirekt, false);
-  assert.equal(gemischt.bereich, 'klaeren');
+  assert.equal(nur.muster[0].weg, 'hersteller_kunde');
+  assert.equal(nur.muster[0].herstellerVersand, 'bestellt', 'bestellt ist kein Versandnachweis');
+  // Die Stammroute allein reicht nicht: noch nicht bestellt = kein belegter Direktversand, der Umschlag bleibt ein Packumschlag.
+  const nurRoute = musterPackliste({ produkte, schluesselVon, jetzt, auftraege: [auftrag(5, '2026-10-20T09:00:00Z', 'Eva Test', [pos(51, '101', { musterRoute: 'SUPPLIER_DIRECT' })])] }).kunden[0];
+  assert.equal(nurRoute.nurDirekt, false);
+  assert.equal(nurRoute.muster[0].weg, 'offen');
+  // Gemischte Bestellung (#1247): das Direktmuster bekommt einen eigenen Umschlag, der Rest bleibt packbar.
+  const eintragVon = (_, li) => (li.endsWith('/21') ? direktEintrag : li.endsWith('/22') ? { status: 'geliefert' } : null);
+  const gemischt = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon, auftraege: [auftrag(2, '2026-10-20T09:00:00Z', 'Dana Test', [pos(21, '101'), pos(22, '102')])] });
+  assert.equal(gemischt.kunden.length, 2);
+  const packen = gemischt.kunden.find(k => !k.direktversand), direkt = gemischt.kunden.find(k => k.direktversand);
+  assert.equal(packen.bereich, 'packen');
+  assert.deepEqual(packen.muster.map(m => m.lineItemId.slice(-2)), ['22']);
+  assert.equal(direkt.nurDirekt, true);
+  assert.deepEqual(direkt.muster.map(m => m.lineItemId.slice(-2)), ['21']);
+  assert.match(direkt.packSchluessel, /#direkt$/);
+  assert.notEqual(direkt.packSchluessel, packen.packSchluessel);
+  // Ein weiterer Klaerfall am Direktumschlag bleibt "zu klaeren".
+  const mitKlaerfall = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon: () => direktEintrag, auftraege: [auftrag(3, '2026-10-20T09:00:00Z', 'Fay Test', [pos(31, '999')])] }).kunden[0];
+  assert.equal(mitKlaerfall.nurDirekt, false);
+});
+
+test('Versandweg ungeklaert und Restposten (01.12.2026): bestellt ohne Vermerk klaert, Restposten ist im Laden aber noch nicht gepackt', () => {
+  const ungeklaert = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon: () => ({ status: 'bestellt', bestelltAm: '2026-10-20T09:00:00Z' }),
+    auftraege: [auftrag(1, '2026-10-20T09:00:00Z', 'Gina Test', [pos(11, '101', { route: 'SUPPLIER_DIRECT' })])] }).kunden[0];
+  assert.equal(ungeklaert.muster[0].weg, 'ungeklaert');
+  assert.equal(ungeklaert.muster[0].wegVorschlag, 'hersteller_kunde', 'die Route ist nur ein Vorschlag');
+  assert.equal(ungeklaert.bereich, 'klaeren');
+  assert.equal(ungeklaert.wegUngeklaert, true);
+  assert.equal(ungeklaert.nurDirekt, false);
+  assert.match(ungeklaert.hinweise[0], /Versandweg ungeklärt/);
+  assert.equal(ungeklaert.ampel.wort, 'Versandweg ungeklärt');
+  // Restposten: liegt bei uns, wird nicht bestellt - aber erst nach dem Zuschneiden (Haken) packbereit.
+  const rest = musterPackliste({ produkte, schluesselVon, jetzt, auftraege: [auftrag(2, '2026-10-20T09:00:00Z', 'Hans Test', [pos(21, '101', { restposten: true })])] }).kunden[0];
+  assert.deepEqual([rest.muster[0].weg, rest.muster[0].stand, rest.bereich], ['eigen', 'zuschneiden', 'warten']);
+  assert.equal(rest.muster[0].ampel.stufe, null, 'nichts zu bestellen');
+  const geschnitten = musterPackliste({ produkte, schluesselVon, jetzt, haken: { 'gid://shopify/LineItem/21': { zeit: '2026-10-21T08:00:00Z' } }, auftraege: [auftrag(2, '2026-10-20T09:00:00Z', 'Hans Test', [pos(21, '101', { restposten: true })])] }).kunden[0];
+  assert.equal(geschnitten.bereich, 'packen');
 });
 
 test('Nachhaken (27.11.): Entwurf sammelt alle ueberfaelligen Muster eines Lieferanten, ohne Kundennamen', () => {

@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { ROUTE } from './route.mjs';
+import { istRestpostenMuster } from '../../docs/ai-dashboard/lib/musterweg.mjs';
 
 export const HERKUNFT = Object.freeze({ LIEFERANT: 'lieferant', VERSAND: 'eigen_versand', VORBEI: 'eigen_vorbei' });
 export const HERKUNFT_WERTE = Object.freeze(Object.values(HERKUNFT));
@@ -34,6 +35,9 @@ const ROUTEN_OHNE_LIEFERANT = new Set([ROUTE.SAMPLE_STOCK, ROUTE.SAMPLE_CUT]);
 /** Muss dieses Muster NICHT beim Lieferanten bestellt werden? Nur fuer Muster-Positionen sinnvoll. */
 export function musterOhneLieferant(pos) {
   if (!pos) return false;
+  // Restposten liegen alle bei uns im Laden (Inhaber 2026-12-01): nie beim Hersteller bestellen, auch nicht
+  // nach einer frueheren Wahl "Beim Lieferanten bestellen" - sonst ginge eine Anfrage an den Hersteller.
+  if (pos.restposten === true) return true;
   if (pos.musterHerkunft === HERKUNFT.VERSAND || pos.musterHerkunft === HERKUNFT.VORBEI) return true;
   if (pos.musterHerkunft === HERKUNFT.LIEFERANT) return false;
   return ROUTEN_OHNE_LIEFERANT.has(pos.route) || ROUTEN_OHNE_LIEFERANT.has(pos.musterRoute);
@@ -138,4 +142,23 @@ export function wendeAufModellAn(modell, ereignisse = []) {
   for (const a of auftraege) for (const p of a.positionen ?? []) setze(p);
   for (const g of modell.musterGruppen ?? []) for (const p of g.positionen ?? []) setze(p);
   return modell;
+}
+
+/**
+ * Setzt `restposten: true` an jede Muster-Position, deren Quelle ein Restposten ist (lib/musterweg.mjs
+ * istRestpostenMuster) - Auftraege, Testauftraege und Mustergruppen, wie wendeAufModellAn. Danach gilt
+ * musterOhneLieferant() fuer sie, und musterwegVon() sagt "aus unserem Laden". Gibt die Zahl markierter
+ * Auftragspositionen zurueck.
+ */
+export function markiereRestpostenMuster(modell) {
+  if (!modell) return 0;
+  let anzahl = 0;
+  const markiere = (p, zaehlen) => {
+    if (!p?.istMuster || !istRestpostenMuster(p)) return;
+    p.restposten = true;
+    if (zaehlen) anzahl += 1;
+  };
+  for (const a of [...(modell.auftraege ?? []), ...(modell.testauftraege ?? [])]) for (const p of a.positionen ?? []) markiere(p, true);
+  for (const g of modell.musterGruppen ?? []) for (const p of g.positionen ?? []) markiere(p, false);
+  return anzahl;
 }
