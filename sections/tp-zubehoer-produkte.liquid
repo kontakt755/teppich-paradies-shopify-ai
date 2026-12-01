@@ -176,7 +176,7 @@
   <div class="section-background color-{{ section.settings.color_scheme }}"></div>
   <div
     {% if section.settings.anchor != blank %}id="{{ section.settings.anchor | handleize }}"{% endif %}
-    class="tp-zubehoer-produkte{% if tp_tg_filter != 'alle' %} tp-zubehoer-produkte--teppich-gruppe{% endif %} section section--{{ section.settings.section_width }} color-{{ section.settings.color_scheme }} section-resource-list spacing-style gap-style"
+    class="tp-zubehoer-produkte{% if tp_tg_filter != 'alle' %} tp-zubehoer-produkte--teppich-gruppe{% if section.settings.auch_desktop %} tp-zubehoer-produkte--immer-zu{% endif %}{% endif %} section section--{{ section.settings.section_width }} color-{{ section.settings.color_scheme }} section-resource-list spacing-style gap-style"
     style="{% render 'spacing-style', settings: section.settings %} {% render 'gap-style', value: section.settings.gap %}"
     data-testid="tp-zubehoer-produkte-{{ section.id }}"
     {% if tp_tg_filter != 'alle' %}data-tp-reihe-gruppe="{{ tp_tg_filter }}"{% endif %}
@@ -219,13 +219,18 @@
 
     {%- comment -%}
       Teppich-Gruppe mobil: Raster statt Wischleiste (Wischen wurde uebersehen).
-      Die ersten vier Karten stehen da, der Rest kommt per Knopf. Ab 750 px ohne Wirkung.
+      Die ersten vier Karten stehen da, der Rest kommt per Knopf. Ab 750 px ohne Wirkung,
+      ausser die Reihe hat "auch_desktop" (Seite Teppich nach Mass: alle Gruppen, Inhaber 29.11.).
     {%- endcomment -%}
     {%- assign tp_tg_anzahl = list_items_array.size | at_least: tp_tg_gesamt -%}
     {%- if tp_tg_filter != 'alle' and tp_tg_anzahl > 4 -%}
       <div class="tp-zubehoer-produkte__mehr">
         <button type="button" class="tp-zubehoer-produkte__mehr-knopf" data-tp-gruppe-mehr aria-expanded="false">
-          Alle {{ tp_tg_anzahl }} Qualitäten zeigen
+          {%- if section.settings.mehr_text != blank %}
+            {{ section.settings.mehr_text | escape | replace: '[anzahl]', tp_tg_anzahl }}
+          {%- else %}
+            Alle {{ tp_tg_anzahl }} Qualitäten zeigen
+          {%- endif %}
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
       </div>
@@ -445,6 +450,18 @@
       "label": "Karten sofort (nur Teppich-Gruppe)",
       "info": "So viele Karten stehen im ersten HTML, der Rest wird nachgeladen. 0 = alle sofort.",
       "default": 0
+    },
+    {
+      "type": "checkbox",
+      "id": "auch_desktop",
+      "label": "Auch am Desktop nur vier Karten (nur Teppich-Gruppe)",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "mehr_text",
+      "label": "Knopftext unter den vier Karten (nur Teppich-Gruppe)",
+      "info": "[anzahl] wird durch die Zahl der Teppiche ersetzt. Leer = „Alle [anzahl] Qualitäten zeigen“."
     },
     {
       "type": "collection",

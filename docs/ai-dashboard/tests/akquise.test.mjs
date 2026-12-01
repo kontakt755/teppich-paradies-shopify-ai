@@ -9,6 +9,7 @@ import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { leseAkquiseCsv, wendeAenderungAn, faelligeWiedervorlagen, vorlageAusMarkdown, nachrichtFuer, akquiseId, naechsteFirmen, akquiseFortschritt, kontaktTeile, mailtoLink, warumInteressant, kmAbOranienburg, tageBis, titelKurz, richtpreisZeile, angebotsEntwurf, pruefeReferenz, angeschriebenVon, sichereUrl, dtvpUmkreissuche } from '../lib/akquise.mjs';
 import { ausTed } from '../../../operations/lib/ausschreibungen.mjs';
 import { leiteTodosAb } from '../lib/todos.mjs';
+import { fuehreZusammen } from '../lib/ausschreibungen.mjs';
 
 // Ausgedachte Firmen - echte Kontakte gehoeren nie ins Repository.
 const CSV = 'name;ort;typ;wohnungen;stand;website;kontakt;quelle\nMuster Wohnbau eG;Musterstadt;Genossenschaft;1200;;https://muster.example;x;y\nBeispiel Verwaltung GmbH;Beispielort;Verwaltung;;;;;\n';
@@ -176,7 +177,7 @@ test('Ausschreibung: Bekanntmachung nur als http(s)-Link, nie javascript:', () =
   for (const boese of ['javascript:alert(1)', ' JAVASCRIPT:alert(1)', 'java\tscript:alert(1)', 'data:text/html,x', 'vbscript:x', '/relativ', '', null, undefined, 42]) {
     assert.equal(sichereUrl(boese), null, String(boese));
   }
-  const todo = link => leiteTodosAb({ shopwache: { ausschreibungen: { geprueftAm: '2026-10-20T04:00:00Z', neu: [{ id: 'a', auftraggeber: 'Amt', frist: '2026-11-02', link }] } } }, { sicht: 'laden', jetzt: new Date('2026-10-20T09:00:00') }).find(t => t.id === 'ausschreibungen');
+  const todo = link => leiteTodosAb({ ausschreibungen: { verfuegbar: true, ...fuehreZusammen({ heute: '2026-10-20', status: { geprueftAm: '2026-10-20T04:00:00Z', treffer: [{ id: 'a', auftraggeber: 'Amt', frist: '2026-11-02', link }], neu: [{ id: 'a' }] } }) } }, { sicht: 'laden', jetzt: new Date('2026-10-20T09:00:00') }).find(t => t.id === 'ausschreibungen');
   assert.equal(todo('javascript:alert(1)').knopf, undefined);
   assert.deepEqual(todo('https://vergabe.example/doku').knopf, { text: 'Bekanntmachung', href: 'https://vergabe.example/doku' });
 });

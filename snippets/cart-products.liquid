@@ -361,8 +361,10 @@
                     assign tp_cp_faktor = 1
                     assign tp_cp_einheit = tp_cp_einheit | strip
                     if tp_cp_einheit != blank
-                      assign tp_cp_faktor = tp_cp_einheit | split: '|' | first | plus: 0
-                      assign tp_cp_einheit = tp_cp_einheit | split: '|' | last
+                      assign tp_cp_teile = tp_cp_einheit | split: '|'
+                      assign tp_cp_faktor = tp_cp_teile.first | plus: 0
+                      # Formzuschlag: "<Menge>|" ohne Einheit
+                      assign tp_cp_einheit = tp_cp_teile[1] | default: ''
                     endif
                   -%}
                   <div class="cart-items__unit-price-wrapper">

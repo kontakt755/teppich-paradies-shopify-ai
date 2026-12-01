@@ -6,20 +6,32 @@
 {%- enddoc -%}
 {%- liquid
   assign tp_mu_url = line_item.url
-  assign tp_mu_form = line_item.properties.Form | downcase
+  assign tp_mu_form = line_item.properties.Form | downcase | replace: ' ', '-'
+  if tp_mu_form == 'oval-mit-geraden-seiten'
+    assign tp_mu_form = 'oval-gerade'
+  endif
+  # Formen mit nur einem Mass: im Rueckweg nur "breite".
+  assign tp_mu_ein_mass = false
   assign tp_mu_mass = line_item.properties['Maße'] | remove: ' cm'
   assign tp_mu_w = ''
   assign tp_mu_l = ''
   if line_item.product.metafields.service.einfassung.value != blank
-    if tp_mu_form == 'rechteck' or tp_mu_form == 'oval'
-      assign tp_mu_seiten = tp_mu_mass | split: ' × '
-      if tp_mu_seiten.size == 2
-        assign tp_mu_w = tp_mu_seiten | first
-        assign tp_mu_l = tp_mu_seiten | last
-      endif
-    elsif tp_mu_form == 'rund'
-      assign tp_mu_w = tp_mu_mass | remove_first: 'Ø '
-    endif
+    assign tp_mu_seiten = tp_mu_mass | split: ' × '
+    case tp_mu_form
+      when 'rechteck', 'oval', 'oval-gerade', 'abgerundete-ecken', 'dreieck'
+        if tp_mu_seiten.size == 2
+          assign tp_mu_w = tp_mu_seiten | first
+          assign tp_mu_l = tp_mu_seiten | last
+        endif
+      when 'halbrund', 'viertelkreis', 'sechseck', 'achteck'
+        assign tp_mu_ein_mass = true
+        if tp_mu_seiten.size == 2
+          assign tp_mu_w = tp_mu_seiten | first
+        endif
+      when 'rund'
+        assign tp_mu_ein_mass = true
+        assign tp_mu_w = tp_mu_mass | remove_first: 'Ø '
+    endcase
   endif
   assign tp_mu_w_zahl = tp_mu_w | plus: 0
   assign tp_mu_w_text = tp_mu_w_zahl | append: ''
@@ -29,7 +41,7 @@
   assign tp_mu_l_ganz = tp_mu_l_zahl | floor
   assign tp_mu_ok = false
   if tp_mu_w_zahl > 0 and tp_mu_w == tp_mu_w_text and tp_mu_w_zahl == tp_mu_w_ganz
-    if tp_mu_form == 'rund'
+    if tp_mu_ein_mass
       assign tp_mu_ok = true
     elsif tp_mu_l_zahl > 0 and tp_mu_l == tp_mu_l_text and tp_mu_l_zahl == tp_mu_l_ganz
       assign tp_mu_ok = true
@@ -37,10 +49,14 @@
   endif
   if tp_mu_ok and line_item.product.url != blank and line_item.variant.id != blank
     assign tp_mu_url = line_item.product.url | append: '?variant=' | append: line_item.variant.id | append: '&breite=' | append: tp_mu_w
-    if tp_mu_form != 'rund'
+    if tp_mu_ein_mass == false
       assign tp_mu_url = tp_mu_url | append: '&laenge=' | append: tp_mu_l
     endif
     assign tp_mu_url = tp_mu_url | append: '&form=' | append: tp_mu_form
+    if tp_mu_form == 'abgerundete-ecken' and line_item.properties.Eckradius != blank
+      assign tp_mu_radius = line_item.properties.Eckradius | remove: ' cm' | url_encode
+      assign tp_mu_url = tp_mu_url | append: '&radius=' | append: tp_mu_radius
+    endif
     if line_item.properties.Bandfarbe != blank
       assign tp_mu_band = line_item.properties.Bandfarbe | url_encode
       assign tp_mu_url = tp_mu_url | append: '&band=' | append: tp_mu_band

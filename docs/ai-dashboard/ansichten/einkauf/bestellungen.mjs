@@ -20,7 +20,8 @@ import {
   afStatusText, istUeberKettler, istDirektZumKunden, selbstKnoepfe, herstellerDirekt,
 } from './auftragsfluss.mjs';
 import { lieferwegVon, selbstStand, selbstStandText, istLagerware } from '../../lib/lieferweg.mjs';
-import { lieferwegPlakette } from '../../bausteine/lieferweg.mjs';
+import { lieferwegPlakette, musterwegPlakette } from '../../bausteine/lieferweg.mjs';
+import { musterwegVon } from '../../lib/musterweg.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { filtereAuftrag } from '../../lib/vorgangslink.mjs';
 import { beschaffungText } from '../../lib/beschaffung.mjs';
@@ -114,7 +115,7 @@ function afStatusZelle(p) {
   const imLager = imLagerVon(p, status);
   const ls = lieferantenstandTeile(p, eintrag);
   const ue = uebernahmeTeile([p]);
-  const stand = `${imLager ? lagerPlakette(imLager.ort, 'nicht beim Lieferanten bestellen') : ''}<div class="small muted">Stand: ${esc(selbstText || afStatusText(eintrag))}${zusatz}</div>${lw ? `<div class="small">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` <span class="muted">${esc(p.lagerHinweis)}</span>` : ''}</div>` : ''}<div class="small">${esc(beschaffungText(eintrag))}</div>${ls.zeile}${ue.text ? `<div class="small" style="overflow-wrap:anywhere">${esc(ue.text)}</div>` : ''}`
+  const stand = `${imLager ? lagerPlakette(imLager.ort, 'nicht beim Lieferanten bestellen') : ''}<div class="small muted">Stand: ${esc(selbstText || afStatusText(eintrag))}${zusatz}</div>${lw ? `<div class="small">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` <span class="muted">${esc(p.lagerHinweis)}</span>` : ''}</div>` : p.istMuster ? (m => (m ? `<div class="small">${m}</div>` : ''))(musterwegPlakette(musterwegVon(p, eintrag), d => fmtDate(d).slice(0, 6))) : ''}<div class="small">${esc(beschaffungText(eintrag))}</div>${ls.zeile}${ue.text ? `<div class="small" style="overflow-wrap:anywhere">${esc(ue.text)}</div>` : ''}`
     // Steht im Musterlager, ist aber leer bzw. aufgebraucht: deshalb wieder beim Lieferanten.
     + (!status && p.musterLagerLeer ? `<div class="small muted">Musterlager: ${esc(p.musterLagerLeer.artLabel)} leer${p.musterLagerLeer.ort ? ` (${esc(p.musterLagerLeer.ort)})` : ''}</div>` : '');
   // Zusatzknoepfe: "Zurueck auf offen" ab jedem Schritt (Versehen), "Haben wir da" bei offenen Mustern.

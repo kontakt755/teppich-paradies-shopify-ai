@@ -247,3 +247,38 @@ test('API: Nachdruck fuer schon versandte Bestellungen, gemeinsam gepackte komme
   assert.ok(/Musterbestellungen[\s\S]{0,40}801[\s\S]{0,40}802/.test(text), text.slice(0, 2000));
   assert.ok(text.includes('Testlinea') && text.includes('Testboden'), 'beide Muster stehen auf dem Blatt');
 });
+
+test('API: Ausgelaufen nach der Bestellung: Blatt ohne QR-Code zur Produktseite, Umschlag laesst sich packen', async t => {
+  const { dir, api, gedruckt } = umgebung(t);
+  const datei = path.join(dir, 'bestelluebersicht/orders.json');
+  const daten = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  daten.quellvarianten = [{ id: 'gid://shopify/ProductVariant/9', sku: 'AL-RO', title: 'Rot (3)', metafields: { nodes: [] }, product: { handle: 'ausgelaufen', title: 'Ausgelaufen', metafields: { nodes: [] } } }];
+  fs.writeFileSync(datei, JSON.stringify(daten));
+  const lexikon = path.join(dir, 'lexikon/produkte.json');
+  const bestand = JSON.parse(fs.readFileSync(lexikon, 'utf8'));
+  bestand.archiviert = [{ handle: 'ausgelaufen', status: 'ARCHIVED', titel: 'Ausgelaufen', varianten: [{ ...variante(9, 'Rot (3)'), sku: 'AL-RO', einkauf: { produktname: 'Lieferantenware ROT', farbnummer: '3' } }] }];
+  fs.writeFileSync(lexikon, JSON.stringify(bestand));
+  const k = api.kundenMusterPacken().kunden.find(x => x.bestellungen[0].orderName === '#803');
+  assert.deepEqual(k.fehlt, []);
+  const r = await api.kundenMusterBegleitblatt({ nummern: '803' });
+  assert.deepEqual(r.ausgelassen, []);
+  assert.match(gedruckt[0], />Ausgelaufen<\/strong>Farbe Rot \(3\)/);
+  assert.match(gedruckt[0], /Nicht mehr im Sortiment/);
+  assert.doesNotMatch(gedruckt[0], /products(%2F|\/)ausgelaufen/);
+  assert.doesNotMatch(gedruckt[0], /QR-Code zur Produktseite/);
+  assert.doesNotMatch(gedruckt[0], /direkt bestellen|per Überweisung|Per WhatsApp bestellen/);
+  assert.match(gedruckt[0], /Per WhatsApp fragen/);
+  // Packen geht (frueher 409); die Versandbuchung selbst laeuft hier nicht.
+  const ids = k.muster.map(m => m.lineItemId);
+  api.kundenMusterPackenSetzen({ packSchluessel: k.packSchluessel, aktion: 'gepackt', gepackt: true, alleEingelegt: true, lineItemIds: ids });
+  assert.ok(api.kundenMusterPacken().kunden.find(x => x.packSchluessel === k.packSchluessel).gepackt);
+});
+
+test('Vorlage: gemischter Umschlag behaelt QR-Code und Bestellweg, Ausgelaufenes ist je Zeile benannt', () => {
+  const html = blaetterHtml([umschlag([zeile('Testboden'), { name: 'Testalt', farbe: 'Rot', typ: '', url: null }])], { whatsapp: WHATSAPP, qr });
+  assert.equal(html.match(/QR-Code zur Produktseite/g).length, 1);
+  assert.match(html, /Nicht mehr im Sortiment/);
+  assert.match(html, /Menge klären und bestellen/);
+  assert.match(html, /Muster ohne QR-Code sind nicht mehr im Sortiment/);
+  assert.doesNotMatch(html, /undefined|null"/);
+});

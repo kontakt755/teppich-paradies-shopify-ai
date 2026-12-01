@@ -1,0 +1,50 @@
+{%- doc -%}
+  Angebotene Formen eines Teppichs nach Mass aus service.formen, als Schluessel
+  getrennt durch Komma, z. B. "rechteck,rund,halbrund:anfrage". Die Reihenfolge
+  bleibt, die erste Form ist vorgewaehlt.
+
+  Schluessel: Metafeld-Wert klein, Leerzeichen als Bindestrich ("Oval gerade" ->
+  oval-gerade). ":anfrage" hinter dem Schluessel: kein Preis, kein Warenkorb,
+  sondern das Anfrageformular - bei Organisch, Schablone und Skizze immer, bei
+  allen anderen mit dem Zusatz ":Anfrage" am Metafeld-Wert.
+
+  Fail closed: Unbekanntes faellt weg, doppelte Formen zaehlen beim ersten Mal.
+  Ohne Angabe gibt es keine Ausgabe - die Aufrufer nehmen dann Rechteck.
+
+  @param {object} product - Teppich nach Mass
+{%- enddoc -%}
+{%- liquid
+  assign tmf_liste = ''
+  assign tmf_schon = ','
+  assign tmf_bekannt = ',rechteck,rund,oval,oval-gerade,halbrund,viertelkreis,abgerundete-ecken,dreieck,sechseck,achteck,organisch,schablone,skizze,'
+  for tmf_wert in product.metafields.service.formen.value
+    assign tmf_teile = tmf_wert | strip | downcase | split: ':'
+    if tmf_teile.size > 2
+      continue
+    endif
+    assign tmf_form = tmf_teile[0] | strip | replace: ' ', '-'
+    assign tmf_zusatz = tmf_teile[1] | strip
+    if tmf_zusatz != blank and tmf_zusatz != 'anfrage'
+      continue
+    endif
+    assign tmf_suche = ',' | append: tmf_form | append: ','
+    unless tmf_bekannt contains tmf_suche
+      continue
+    endunless
+    if tmf_form == 'organisch' or tmf_form == 'schablone' or tmf_form == 'skizze'
+      assign tmf_zusatz = 'anfrage'
+    endif
+    if tmf_schon contains tmf_suche
+      continue
+    endif
+    assign tmf_schon = tmf_schon | append: tmf_form | append: ','
+    if tmf_liste != blank
+      assign tmf_liste = tmf_liste | append: ','
+    endif
+    assign tmf_liste = tmf_liste | append: tmf_form
+    if tmf_zusatz == 'anfrage'
+      assign tmf_liste = tmf_liste | append: ':anfrage'
+    endif
+  endfor
+  echo tmf_liste
+-%}

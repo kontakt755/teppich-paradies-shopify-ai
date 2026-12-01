@@ -139,7 +139,9 @@
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
-        "karten_sofort": 0
+        "karten_sofort": 0,
+        "auch_desktop": true,
+        "mehr_text": "Alle [anzahl] Sonderposten anzeigen"
       }
     },
     "tp_gruppe_flauschig": {
@@ -256,6 +258,7 @@
       },
       "settings": {
         "mode": "beliebt",
+        "auch_desktop": true,
         "teppich_gruppe": "flauschig",
         "heading": "Extra flauschig",
         "intro": "Hochflor-Velours ab 10 mm Florhöhe – besonders weich unter den Füßen.",
@@ -388,6 +391,7 @@
       },
       "settings": {
         "mode": "beliebt",
+        "auch_desktop": true,
         "teppich_gruppe": "weich",
         "heading": "Weich",
         "intro": "Velours mit geschlossener, samtiger Oberfläche und kürzerem Flor.",
@@ -520,6 +524,7 @@
       },
       "settings": {
         "mode": "beliebt",
+        "auch_desktop": true,
         "teppich_gruppe": "robust",
         "heading": "Fest & robust",
         "intro": "Feste Schlingenqualitäten – strapazierfähig für viel genutzte Räume.",
@@ -652,6 +657,7 @@
       },
       "settings": {
         "mode": "beliebt",
+        "auch_desktop": true,
         "teppich_gruppe": "natur",
         "heading": "Natur",
         "intro": "Natürliche Fasern: Schurwolle und Sisal.",
@@ -784,6 +790,7 @@
       },
       "settings": {
         "mode": "beliebt",
+        "auch_desktop": true,
         "teppich_gruppe": "design",
         "heading": "Design-Teppiche",
         "intro": "Gemusterte Wohnteppiche in Ihrem Wunschmaß – fertig eingefasst, bis 200 cm breit.",
@@ -916,6 +923,7 @@
       },
       "settings": {
         "mode": "beliebt",
+        "auch_desktop": true,
         "teppich_gruppe": "rest",
         "heading": "Weitere Qualitäten",
         "intro": "",

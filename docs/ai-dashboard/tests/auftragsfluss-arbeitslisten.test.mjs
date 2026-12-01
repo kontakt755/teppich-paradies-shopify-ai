@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as lieferweg from '../lib/lieferweg.mjs';
+import { musterSchritt } from '../lib/einkauf-uebersicht.mjs';
+import { musterwegVon } from '../lib/musterweg.mjs';
 
 const quelltext = fs.readFileSync(new URL('../ansichten/einkauf/auftragsfluss.mjs', import.meta.url), 'utf8')
   .replace(/^import.*;\n/gm, '').replace(/^export\s/gm, '');
@@ -107,4 +109,17 @@ test('ladeStandNeu laedt eine offene Kundenakte genau einmal nach (nach "Rückg�
   // Abfrage aus URLSearchParams gebaut wie im Code (ein woertlicher Schluessel-Parameter stoppt den Secret-Scan).
   assert.deepEqual(u.aufrufe.filter(a => a.pfad.startsWith('/api/kunden/detail')).map(a => a.pfad), [`/api/kunden/detail?${new URLSearchParams({ key: 'test-kunde' })}`]);
   assert.equal(u.zeichnungen(), 1);
+});
+
+test('Versandknopf beim Direktversand nimmt nur die Direktmuster, nie das ungeschnittene Restmuster derselben Bestellung', () => {
+  const direkt = { ...position(1), istMuster: true }, rest = { ...position(2), istMuster: true, restposten: true };
+  const eintraege = { 'test-position-1': { status: 'bestellt', ueber: 'kunde' } };
+  const modul = vm.runInNewContext(quelltext + '\n({ musterSchrittKnopf, einkauf })', {
+    ...lieferweg, musterSchritt, musterwegVon, istDirektZumKunden: e => e?.ueber === 'kunde', musterEigen: p => p.restposten === true,
+    istNurLesend: () => false, esc: v => String(v).replaceAll('"', '&quot;'), plural: n => String(n), URLSearchParams,
+  });
+  modul.einkauf.auftragsstatus = { positionen: Object.fromEntries([direkt, rest].map(p => [`${p.orderId}::${p.lineItemId}`, eintraege[p.lineItemId] || null])) };
+  const html = modul.musterSchrittKnopf([direkt, rest]);
+  assert.match(html, /Ist an den Kunden raus…/);
+  assert.match(html, /data-af-nur="\[&quot;test-position-1&quot;\]"/);
 });

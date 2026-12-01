@@ -300,10 +300,14 @@ export function packMusterAmpel(m, { jetzt = Date.now(), schwellen = WARTESCHWEL
   if (m.gesperrt) return { stufe: 'rot', grund: 'kommtNicht', wort: 'Kommt nicht', titel: warteTitel({ grund: 'gesperrt' }) };
   if (m.fehlt?.length) return { stufe: 'rot', grund: 'zuordnung', wort: 'Zuordnung fehlt', titel: 'Kein eindeutiger Aufkleber – erst im Lexikon klären, dann packen' };
   if (m.abgehakt || m.stand === 'da' || m.stand === 'lager') return RUHIG;
+  // Restposten im Laden: nichts zu bestellen, nur noch zuschneiden - kein "Nicht bestellt".
+  if (m.stand === 'zuschneiden') return RUHIG;
   // Direktversand (ueber 'kunde', #1049): bei uns kommt nie etwas an - kein Ueberfaellig, der Umschlag sagt "Direktversand pruefen".
   if (m.stand === 'bestellt' && m.direkt) return RUHIG;
   if (m.stand === 'bestellt') {
     const a = warteAmpel({ status: 'bestellt', bestelltAm: m.bestelltAm, beschaffung: m.liefertermin ? { liefertermin: m.liefertermin } : null }, { jetzt, schwellen });
+    // Bestellt, aber der Versandweg ist nirgends belegt: gelb, solange nichts ueberfaellig ist (dann gewinnt das Rot).
+    if (!a.stufe && m.weg === 'ungeklaert') return { stufe: 'gelb', grund: 'pruefen', wort: 'Versandweg ungeklärt', titel: 'Bestellt, aber nicht vermerkt, ob es direkt zum Kunden oder zu uns kommt', tage: a.tage };
     if (!a.stufe) return { ...RUHIG, tage: a.tage };
     return { stufe: a.stufe, grund: a.grund === 'termin' ? 'termin' : a.stufe === 'rot' ? 'ueberfaellig' : 'nachhaken', wort: warteWort(a), titel: warteTitel(a), tage: a.tage };
   }
@@ -344,7 +348,10 @@ export function packUmschlagAmpel(k, { versandProblem = null } = {}) {
   // Alle Muster da, aber noch nicht verschickt (26.11.): gelb ab 2, rot ab 4 Tagen.
   const liegt = k?.bereich === 'packen' ? k.packbereitTage : null;
   if (liegt >= PACKBEREIT_TAGE.gelb) kandidaten.push({ stufe: liegt >= PACKBEREIT_TAGE.rot ? 'rot' : 'gelb', grund: 'liegt', wort: `Liegt bereit · ${liegt} Tage`, titel: 'Alle Muster sind da – packen und zur Post', tage: liegt });
+  const schneiden = k?.schneiden ? k.wartetTage : null;
+  if (schneiden >= PACKBEREIT_TAGE.gelb) kandidaten.push({ stufe: schneiden >= PACKBEREIT_TAGE.rot ? 'rot' : 'gelb', grund: 'liegt', wort: `Noch schneiden · ${schneiden} Tage`, titel: 'Die Rolle liegt im Laden – Muster schneiden, einlegen und zur Post', tage: schneiden });
   if (k?.direktversand) kandidaten.push({ stufe: 'gelb', grund: 'pruefen', wort: 'Direktversand prüfen', titel: 'Vom Lieferanten direkt an den Kunden – nicht hier packen' });
+  else if (k?.wegUngeklaert) kandidaten.push({ stufe: 'gelb', grund: 'pruefen', wort: 'Versandweg ungeklärt', titel: 'Bestellt, aber nicht vermerkt, ob das Muster direkt zum Kunden oder zu uns kommt – erst festlegen' });
   else if (k?.hinweise?.length) kandidaten.push({ stufe: 'gelb', grund: 'pruefen', wort: 'Restumfang prüfen', titel: 'Teilweise erstattet – offene Muster mit der Bestellung abgleichen' });
   if (k?.bereich === 'klaeren') kandidaten.push({ stufe: 'gelb', grund: 'klaeren', wort: 'Zu klären', titel: '' });
   const rang = a => (RANG[a.stufe] || 0) * 100 - PACK_GRUENDE.indexOf(a.grund);

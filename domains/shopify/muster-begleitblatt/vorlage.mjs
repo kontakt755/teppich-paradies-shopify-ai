@@ -90,6 +90,14 @@ function ersatzQuelle(titel, farbe, produkte) {
  * @param {Map<string, object>} produkte  Produkte aus dem Lexikon je Handle; Archiviertes steht dort nicht
  */
 export function musterZiel(m, position, produkte) {
+  try { return kaufZiel(m, position, produkte); } catch (e) {
+    // Ausgelaufen nach der Bestellung: das Muster geht trotzdem raus, sein Blatt nur ohne Link zur Produktseite.
+    if (!(e instanceof BlattFehler) || !m.ohneAufkleber) throw e;
+    return { name: m.bestellt.titel.replace(/^Muster:?\s+/, '').trim(), farbe: m.bestellt.farbe || null, typ: '', url: null };
+  }
+}
+
+function kaufZiel(m, position, produkte) {
   const { titel, farbe } = m.bestellt;
   const bezeichnung = farbe ? `${titel} (${farbe})` : titel;
   if (titel.startsWith('Muster:')) {
@@ -120,6 +128,14 @@ const TEPPICH = {
   nah: 'Beratung in unserem Laden in Oranienburg.', fern: 'und beraten Sie gern zum passenden Maß.',
 };
 
+/** Der ganze Umschlag ist ausgelaufen: nichts verspricht, dass man diese Ware noch bestellen kann. */
+const AUSGELAUFEN = {
+  spalte: 'Sortiment', schritt: 'Ähnliche Ware anfragen', favorit: 'Favorit ankreuzen',
+  schreiben: 'Ihre Maße und welches Muster Ihnen gefällt. Wir suchen eine ähnliche Ware heraus und nennen Ihnen den Preis.',
+  whatsapp: 'Per WhatsApp fragen', anfrage: 'ich suche etwas Ähnliches',
+};
+const OHNE_LINK = 'Nicht mehr im Sortiment';
+
 const NUMMER = 'flex: none; width: 28px; height: 28px; border-radius: 50%; background: #b93841; color: #ffffff; font-size: 15px; display: flex; align-items: center; justify-content: center;';
 const H2 = 'display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700;';
 const KASTEN = 'display: inline-block; width: 22px; height: 22px; border: 1.5px solid #5e5853; border-radius: 3px;';
@@ -145,7 +161,9 @@ function musterTabelle(muster, text, qr) {
       <td style="text-align: center;"><span style="${KASTEN}"></span></td>
       <td style="text-align: center;"><span style="${KASTEN}"></span></td>
       <td style="text-align: center;"><span style="display: inline-block; width: 22px; height: 22px; border: 2px solid #1f1c1b; border-radius: 50%;"></span></td>
-      <td style="padding: 6px 0; text-align: right;"><img src="${qr(z.url)}" alt="QR-Code zur Produktseite von ${esc([z.name, z.farbe].filter(Boolean).join(', Farbe '))}" style="width: ${QR_PX}px; height: ${QR_PX}px; display: inline-block; vertical-align: middle;"></td>
+      <td style="padding: 6px 0; text-align: right;">${z.url
+    ? `<img src="${qr(z.url)}" alt="QR-Code zur Produktseite von ${esc([z.name, z.farbe].filter(Boolean).join(', Farbe '))}" style="width: ${QR_PX}px; height: ${QR_PX}px; display: inline-block; vertical-align: middle;">`
+    : `<span style="display: inline-block; width: ${QR_PX}px; font-size: 12px; line-height: 1.3; color: #5e5853; text-align: center; vertical-align: middle;">${OHNE_LINK}</span>`}</td>
     </tr>`;
   }).join('');
   return `<table style="width: 100%; border-collapse: collapse; font-size: 14px;">
@@ -173,10 +191,14 @@ const blattRahmen = (nr, inhalt) => `<div class="blatt" data-umschlag="${esc(nr)
  */
 function blaetter(u, { whatsapp, bewertung, qr, logo }) {
   const teppich = u.muster.every(z => z.name.includes('Teppich nach Maß'));
-  const text = teppich ? TEPPICH : BODEN;
+  const ohneLink = u.muster.filter(z => !z.url).length;
+  const alt = ohneLink === u.muster.length;
+  const text = { ...(teppich ? TEPPICH : BODEN), ...(alt ? AUSGELAUFEN : {}) };
+  const altHinweis = `${u.muster.length === 1 ? 'Dieses Muster ist' : 'Diese Muster sind'} inzwischen nicht mehr im Sortiment. Rufen Sie uns an oder schreiben Sie uns, wir suchen Ihnen gern etwas Ähnliches heraus.`;
+  const gemischt = ohneLink ? ' Muster ohne QR-Code sind nicht mehr im Sortiment; wir suchen Ihnen gern etwas Ähnliches heraus.' : '';
   const kopf = kopfzeile(u.nummern, u.tag, logo);
   const rest = u.muster.slice(JE_BLATT);
-  const waText = `Hallo, zu Musterbestellung ${u.nummern[0]} möchte ich bestellen. Farbe: , Maße: `;
+  const waText = `Hallo, zu Musterbestellung ${u.nummern[0]} ${text.anfrage || 'möchte ich bestellen'}. Farbe: , Maße: `;
   const waBild = qr(`https://wa.me/${whatsapp.wa}?text=${encodeURIComponent(waText)}`);
   const erstes = blattRahmen(u.nummern[0], `${kopf}
   <section style="padding: 16px 0 13px;">
@@ -194,14 +216,14 @@ function blaetter(u, { whatsapp, bewertung, qr, logo }) {
     </div>
   </section>
   <section style="padding-bottom: 14px;">
-    <h2 style="margin: 0 0 8px; ${H2}"><span style="${NUMMER}">2</span>Favorit ankreuzen und ansehen${rest.length ? `<span style="font-size: 13px; font-weight: 500; color: #5e5853;">Muster 1 bis ${JE_BLATT} von ${u.muster.length}, die weiteren auf Blatt 2</span>` : ''}</h2>
+    <h2 style="margin: 0 0 8px; ${H2}"><span style="${NUMMER}">2</span>${text.favorit || 'Favorit ankreuzen und ansehen'}${rest.length ? `<span style="font-size: 13px; font-weight: 500; color: #5e5853;">Muster 1 bis ${JE_BLATT} von ${u.muster.length}, die weiteren auf Blatt 2</span>` : ''}</h2>
     ${musterTabelle(u.muster.slice(0, JE_BLATT), text, qr)}
-    <p style="margin: 2px 0 0; padding-top: 7px; border-top: 1px solid #cfc4b6; font-size: 13px; color: #5e5853;">QR-Code scannen: Sie sehen genau diese Farbe mit Preis und können direkt bestellen. Ohne Handy? Nennen Sie uns am Telefon Ihre Bestellnummer. Noch nicht das Richtige dabei? Wir suchen gern weitere Farben heraus.</p>
+    <p style="margin: 2px 0 0; padding-top: 7px; border-top: 1px solid #cfc4b6; font-size: 13px; color: #5e5853;">${alt ? altHinweis : `QR-Code scannen: Sie sehen genau diese Farbe mit Preis und können direkt bestellen. Ohne Handy? Nennen Sie uns am Telefon Ihre Bestellnummer. Noch nicht das Richtige dabei? Wir suchen gern weitere Farben heraus.${gemischt}`}</p>
   </section>
   <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; flex-grow: 1; min-height: 0;">
     <section>
       <h2 style="margin: 0 0 9px; ${H2}"><span style="${NUMMER}">3</span>${text.schritt}</h2>
-      <p style="margin: 0; font-size: 14px;">Schreiben Sie uns ${text.schreiben} und <strong>zahlen vorab bequem per Überweisung.</strong></p>
+      <p style="margin: 0; font-size: 14px;">Schreiben Sie uns ${alt ? text.schreiben : `${text.schreiben} und <strong>zahlen vorab bequem per Überweisung.</strong>`}</p>
       <div style="display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; font-size: 14px; font-weight: 600;">
         <span>Länge</span><span style="flex: 1; border-bottom: 1.5px solid #5e5853;"></span><span>m</span>
         <span style="padding: 0 2px;">×</span>
@@ -212,7 +234,7 @@ function blaetter(u, { whatsapp, bewertung, qr, logo }) {
         <div style="font-size: 13px; line-height: 1.35;">
           <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px; font-size: 15px; font-weight: 700; color: #0a6b52;">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="#25d366" style="flex: none;" aria-hidden="true"><path d="${WHATSAPP_LOGO}"></path></svg>
-            Per WhatsApp bestellen
+            ${text.whatsapp || 'Per WhatsApp bestellen'}
           </div>
           QR-Code scannen: WhatsApp öffnet sich, Ihr Text ist schon vorbereitet.<br>Oder an <strong>${esc(whatsapp.anzeige)}</strong> schreiben.
         </div>
@@ -238,7 +260,7 @@ function blaetter(u, { whatsapp, bewertung, qr, logo }) {
   <section style="padding: 22px 0 14px;">
     <h2 style="margin: 0 0 12px; font-size: 22px; font-weight: 700;">Ihre weiteren Muster</h2>
     ${musterTabelle(rest, text, qr)}
-    <p style="margin: 2px 0 0; padding-top: 7px; border-top: 1px solid #cfc4b6; font-size: 13px; color: #5e5853;">QR-Code scannen: Sie sehen genau diese Farbe mit Preis und können direkt bestellen. Ihre Fragen und Ihre Bestellung nehmen wir wie auf Blatt 1 beschrieben gern entgegen.</p>
+    <p style="margin: 2px 0 0; padding-top: 7px; border-top: 1px solid #cfc4b6; font-size: 13px; color: #5e5853;">${alt ? altHinweis : `QR-Code scannen: Sie sehen genau diese Farbe mit Preis und können direkt bestellen. Ihre Fragen und Ihre Bestellung nehmen wir wie auf Blatt 1 beschrieben gern entgegen.${gemischt}`}</p>
   </section>
   <div style="flex-grow: 1;"></div>
   ${FUSS}`);

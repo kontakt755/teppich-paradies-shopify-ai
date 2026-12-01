@@ -31,6 +31,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
+import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
   clearedCookieHeader, renderLoginPage, sleep, SESSION_COOKIE, privatDir,
@@ -41,6 +42,7 @@ import { anmeldeGeraet, setzeAbmeldeStand } from '../operations/lib/anmeldeschut
 import { logFehler, pfadOhneAbfrage } from './dashboard-log.mjs';
 import { beimEndeLoeschen } from './dashboard-datenkopie.mjs';
 import { dienstversion } from './dashboard-version.mjs';
+import { darfOnlineshop } from '../operations/lib/onlineshop-gewinn.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -139,6 +141,8 @@ export const api = createApi({
   rebuild,
   sitzungenVerwerfen: (kuerzel) => auth.sitzungenVerwerfen(kuerzel),
   shopifyZugang: () => (shopifyZugangErsatz ? shopifyZugangErsatz() : null),
+  // Systemzustand: warnt, wenn der Gedaechtnis-Vault dieses Macs nicht hochgeladen wird.
+  gedaechtnisDir: gedaechtnisOrdner(),
 });
 
 // Kachel „Laden" auf „Heute": Zahlen aus der Auftrags-App, serverseitig abgerufen
@@ -336,6 +340,8 @@ function darfPfad(benutzer, simple, taskOp) {
   // GitHub-Schreibaktionen gehoeren dem Inhaber - sie wirken oeffentlich.
   if (taskOp && ['transition', 'assign', 'comment'].includes(taskOp)) return rang >= RANG.inhaber;
   if (NUR_INHABER.has(simple)) return rang >= RANG.inhaber;
+  // Onlineshop (Einkauf, Rohertrag): die Regel steht an einer Stelle, in operations/lib/onlineshop-gewinn.mjs.
+  if (simple === 'onlineshop/gewinn') return darfOnlineshop(benutzer);
   return true;
 }
 
@@ -344,7 +350,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
   // Bestelltabelle, Lexikon samt Mengenhilfe und die neuen Datenarten
   // (Kunden, Angebote, Warenkoerbe, Bestand, Erfuellung) - fehlt einer,
   // antwortet der Server 404.
-  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/shopify-abgleich|einkauf\/kennzahlen|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
+  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
   if (!m) { apiFehler(req, res, pathname, 404, { error: 'Unbekannter API-Pfad' }); return; }
   const [, simple, number, taskOp] = m;
   // Host-Pruefung fuer JEDEN Aufruf, nicht nur fuer schreibende: sonst kann
@@ -402,6 +408,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'einkauf/produktstatus') result = api.einkaufProduktstatus({ page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize'), q: url.searchParams.get('q') || '', gruppe: url.searchParams.get('gruppe') || '', filter: url.searchParams.get('filter') || '' });
     else if (simple === 'einkauf/klaerung') result = api.einkaufKlaerung();
     else if (simple === 'einkauf/kennzahlen') result = api.einkaufKennzahlen();
+    else if (simple === 'onlineshop/gewinn') result = api.onlineshopGewinn(benutzer);
     else if (simple === 'einkauf/lieferanten') result = api.einkaufLieferanten();
     else if (simple === 'einkauf/lieferant') result = api.einkaufLieferant({ id: url.searchParams.get('id') || '' });
     else if (simple === 'einkauf/bestellmail') result = api.einkaufBestellmail({ lieferant: url.searchParams.get('lieferant') || '', art: url.searchParams.get('art') || 'ware', gruppe: url.searchParams.get('gruppe') || '', ziel: url.searchParams.get('ziel') || '', auftrag: url.searchParams.get('auftrag') || '', kettelwege: url.searchParams.get('kettelwege') || '' });
@@ -421,7 +428,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'lexikon/druckliste' && req.method === 'GET') result = api.lexikonDruckliste();
     else if (simple === 'lexikon/druckliste' && req.method === 'POST') result = await api.lexikonDrucklisteSetzen(await readJson(req), benutzer);
     else if (simple === 'lexikon/etiketten-status' && req.method === 'GET') result = api.lexikonEtikettenStatus({ q: url.searchParams.get('q') || '', status: url.searchParams.get('status') || 'pruefen', page: url.searchParams.get('page') || 1 });
-    else if (simple === 'lexikon/liste') result = api.lexikonListe({ q: url.searchParams.get('q') || '', page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize'), ampel: url.searchParams.get('ampel') || '' });
+    else if (simple === 'lexikon/liste') result = api.lexikonListe({ q: url.searchParams.get('q') || '', page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize'), ampel: url.searchParams.get('ampel') || '', ausgelaufen: url.searchParams.get('ausgelaufen') || '' });
     else if (simple === 'lexikon/produkt') result = api.lexikonProdukt(url.searchParams.get('handle') || '');
     else if (simple === 'lexikon/mengenhilfe') result = api.lexikonMengenhilfe({ handle: url.searchParams.get('handle') || '', variantenId: url.searchParams.get('variantenId') || '', kundenmengeM2: url.searchParams.get('kundenmengeM2'), kundenlaengeCm: url.searchParams.get('kundenlaengeCm') });
     else if (simple === 'kunden/suche') result = api.kundenSuche({ q: url.searchParams.get('q') || '', filter: url.searchParams.get('filter') || '' });

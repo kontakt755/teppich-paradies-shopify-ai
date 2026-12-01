@@ -24,7 +24,7 @@ function browser({ url = 'https://shop.example/products/test?variant=2', art = '
   const bandRadios = bands.map(b => ({ value: b.nr || b.name, checked: false }));
   const bandName = { textContent: 'Bitte eine Farbe wählen' };
   const context = vm.createContext({
-    URL, URLSearchParams, Number,
+    URL, URLSearchParams, Number, M: globalThis.TPMass,
     d: { produkt_url: product }, art, minCm: min, maxW, maxL,
     bandWahl: bands.length > 0, band: null, baender: bands, target: { id: 2 },
     uid: 'test', q: () => bandName,

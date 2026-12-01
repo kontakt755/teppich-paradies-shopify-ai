@@ -11,7 +11,7 @@ import path from 'node:path';
 import {
   ausFormularMail, leistungAus, pruefeFelder, auswertung, kalenderwoche, wochenStart, ServiceanfrageFehler,
   automatischUebernehmbar, istAnzeige, BETREFF_SERVICE, BETREFF_STARTSEITE, BETREFF_KEIN_SERVICE,
-  MAILFELDER, ANLIEGEN_SERVICE, ANLIEGEN_KEIN_SERVICE,
+  MAILFELDER, ANLIEGEN_SERVICE, ANLIEGEN_KEIN_SERVICE, rueckrufAusMail, BETREFF_PRODUKTSEITE,
 } from '../lib/serviceanfragen.mjs';
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', '..');
@@ -72,6 +72,120 @@ test('Formular-Mail: Musteranfrage und fremder Text werden nicht uebernommen', (
   assert.equal(ausFormularMail('Hallo, bitte rufen Sie zurück.').erkannt, false);
 });
 
+// Formular im Mass-Konfigurator (blocks/tp-einfass-konfigurator.liquid): kein
+// Betreff, dafuer Produkt, Farbe und Form. Das Telefonfeld contact[phone]
+// nennt Shopify in der Mail "Phone".
+const MASS_MAIL = `Neue Kundennachricht vom 28. November 2026 um 10:12
+
+Du hast eine neue Nachricht über das Kontaktformular deines
+Onlineshops erhalten.
+
+Ländercode:
+DE
+
+Id:
+TPEinfassAnfrage-abc123
+
+Produkt:
+Beispielteppich nach Maß
+
+Farbe:
+Grau 12
+
+Form:
+Schablone · Kettelteppich
+
+Name:
+Erika Beispiel
+
+E-Mail:
+erika@example.com
+
+Phone:
+03301 000000
+
+Text:
+Ungefähr 3 x 2 m mit Aussparung.
+Form: wie ein L`;
+
+test('Mass-Konfigurator: Schablone und Skizze sind Service-Anfragen, mit Produkt, Farbe und Form in der Notiz', () => {
+  const r = ausFormularMail(MASS_MAIL);
+  assert.equal(r.erkannt, true);
+  assert.deepEqual(r.felder, {
+    datum: '2026-11-28', name: 'Erika Beispiel', telefon: '03301 000000', email: 'erika@example.com', plz: '',
+    herkunft: 'Maß-Konfigurator', leistung: 'sonstiges', quelle: 'formular',
+    notiz: 'Produkt: Beispielteppich nach Maß\nFarbe: Grau 12\nForm: Schablone · Kettelteppich\nUngefähr 3 x 2 m mit Aussparung.\nForm: wie ein L',
+  });
+  assert.deepEqual(automatischUebernehmbar(r), { ok: true });
+  assert.equal(rueckrufAusMail(r), null);
+  const skizze = ausFormularMail(MASS_MAIL.replace('Schablone · Kettelteppich', 'Skizze · Einfassband'));
+  assert.deepEqual(automatischUebernehmbar(skizze), { ok: true });
+  assert.match(skizze.felder.notiz, /^Produkt: .*\nFarbe: Grau 12\nForm: Skizze · Einfassband\n/);
+  // ohne Farbwahl keine leere Zeile
+  assert.match(ausFormularMail(MASS_MAIL.replace('Grau 12', '')).felder.notiz, /^Produkt: Beispielteppich nach Maß\nForm: Schablone/);
+  // aus der Gmail-Ansicht kopiert: Feld und Wert in einer Zeile
+  const zeile = ausFormularMail('Produkt: Beispielteppich\nFarbe: Beige\nForm: Skizze · Paspel\nName: A B\nE-Mail: a@example.com\nPhone: 030 12345\nText: Erker');
+  assert.equal(zeile.erkannt, true);
+  assert.equal(zeile.felder.email, 'a@example.com');
+  assert.equal(zeile.felder.telefon, '030 12345');
+  assert.equal(zeile.felder.notiz, 'Produkt: Beispielteppich\nFarbe: Beige\nForm: Skizze · Paspel\nErker');
+});
+
+test('Mass-Konfigurator: Musteranfragen bleiben abgewiesen', () => {
+  const abgewiesen = mail => {
+    const r = ausFormularMail(mail);
+    assert.equal(r.erkannt, false);
+    assert.match(r.grund, /Musteranfrage/);
+    assert.equal(automatischUebernehmbar(r).ok, false);
+  };
+  // Musterformular: Produktfeld ohne Form
+  abgewiesen('Id:\nContactForm-sample\n\nProdukt:\nX\n\nName:\nA B\n\nE-Mail:\na@example.com\n\nPhone:\n\nText:\nForm: Skizze');
+  abgewiesen('Produkt:\nX\n\nName:\nA B\n\nE-Mail:\na@example.com');
+  // Die Muster-Kennung gewinnt immer; eine unbekannte Form macht keine Service-Anfrage daraus,
+  // "Rechteck" nur mit der Kennung des Konfigurators.
+  abgewiesen(MASS_MAIL.replace('TPEinfassAnfrage-abc123', 'ContactForm-sample'));
+  abgewiesen(MASS_MAIL.replace('Schablone · Kettelteppich', 'Stern · Kettelteppich'));
+  abgewiesen(MASS_MAIL.replace('Schablone · Kettelteppich', 'Rundgang · Kettelteppich'));
+  const rechteck = MASS_MAIL.replace('Schablone · Kettelteppich', 'Rechteck · Kettelteppich');
+  abgewiesen(rechteck.replace('TPEinfassAnfrage-abc123', 'ContactForm-x'));
+  assert.deepEqual(automatischUebernehmbar(ausFormularMail(rechteck)), { ok: true });
+});
+
+test('Mass-Konfigurator: jede Form auf Anfrage ist eine Service-Anfrage', () => {
+  for (const name of ['Rund', 'Oval', 'Oval mit geraden Seiten', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck', 'Organische Form']) {
+    const r = ausFormularMail(MASS_MAIL.replace('Schablone · Kettelteppich', `${name} · Kettelteppich`));
+    assert.equal(r.erkannt, true, name);
+    assert.ok(r.felder.notiz.includes(`Form: ${name} · Kettelteppich`), name);
+    assert.equal(r.felder.herkunft, 'Maß-Konfigurator', name);
+    assert.deepEqual(automatischUebernehmbar(r), { ok: true }, name);
+  }
+  // Der Mailtext bricht lange Werte um.
+  const umbruch = ausFormularMail(MASS_MAIL.replace('Schablone · Kettelteppich', 'Oval mit geraden\nSeiten · Kettelteppich'));
+  assert.equal(umbruch.erkannt, true);
+  assert.match(umbruch.felder.notiz, /Form: Oval mit geraden Seiten · Kettelteppich/);
+});
+
+test('Theme: Mail-Leser kennt die Felder und Anfrage-Formen des Mass-Konfigurators', () => {
+  const quelle = fs.readFileSync(path.join(REPO, 'blocks/tp-einfass-konfigurator.liquid'), 'utf8');
+  const standard = { id: 'Id', name: 'Name', email: 'E-Mail', phone: 'Phone', body: 'Text' };
+  const felder = [...quelle.matchAll(/name="contact\[([^\]]+)\]"/g)].map(m => standard[m[1]] || m[1]);
+  assert.ok(['Produkt', 'Farbe', 'Form', 'Phone'].every(f => felder.includes(f)), felder.join(', '));
+  for (const f of felder) assert.ok(MAILFELDER.includes(f), `Formularfeld „${f}“ in MAILFELDER (lib/serviceanfragen.mjs) eintragen`);
+  assert.equal(felder.at(-1), 'Text', 'Nachricht bleibt das letzte Feld');
+  const skript = fs.readFileSync(path.join(REPO, 'assets/tp-einfass-konfigurator.js'), 'utf8');
+  assert.match(skript, /q\('\[data-anfrage-form\]'\)\.value = FORM\[f\] \+/, 'das Feld „Form“ beginnt mit dem Namen der Form');
+  const anfrage = /var ANFRAGE = \{([\s\S]*?)\n  \};/.exec(skript)[1];
+  const formen = [...anfrage.matchAll(/^    (\w+): \{/gm)].map(m => m[1]);
+  assert.ok(formen.length >= 2, formen.join(', '));
+  // Jede Form kann mit ":Anfrage" ins Formular kommen, nicht nur die in ANFRAGE.
+  const namen = [.../var FORM = \{([^}]*)\}/.exec(skript)[1].matchAll(/: '([^']+)'/g)].map(m => m[1]);
+  assert.ok(namen.length >= 13, namen.join(', '));
+  for (const name of namen) {
+    const r = ausFormularMail(MASS_MAIL.replace('Schablone · Kettelteppich', `${name} · Kettelteppich`));
+    assert.equal(r.erkannt, true, `Anfrage-Form „${name}“ in lib/serviceanfragen.mjs einordnen`);
+  }
+});
+
 test('Formular-Mail: fremde Felder vor dem Text haengen nicht am vorigen Wert', () => {
   const r = ausFormularMail('Betreff:\nAnfrage Treppenverlegung\n\nName:\nA B\n\nE-Mail:\na@example.com\n\nStraße Und Hausnummer:\nWeg 1\n\nPhone:\n\nText:\nHinweis:\nzweite Zeile');
   assert.equal(r.felder.email, 'a@example.com');
@@ -114,6 +228,131 @@ test('Jeder Betreff aus den Theme-Templates ist eingeordnet (Service oder bewuss
   // Feste Betreffe anderer Formulare im Theme
   const theme = ['sections/tp-boden-finder.liquid', 'snippets/tp-muster-beratungsanfrage.liquid'].map(d => fs.readFileSync(path.join(REPO, d), 'utf8')).join('\n');
   for (const [, wert] of theme.matchAll(/name="contact\[Betreff\]" value="([^"{]+)"/g)) assert.ok(bekannt.has(wert), `Betreff „${wert}“ einordnen`);
+});
+
+// Produktseite -> /pages/kontakt?thema=… (assets/tp-sample-request.js): dieselbe
+// Formular-Kennung wie die Musteranfrage und ein Feld "Produkt", aber mit Betreff.
+const PRODUKT_MAIL = `Neue Kundennachricht vom 17. Oktober 2026 um 14:33
+
+Du hast eine neue Nachricht über das Kontaktformular deines
+Onlineshops erhalten.
+
+Ländercode:
+DE
+
+Id:
+ContactForm-sample
+
+Betreff:
+Verlegeanfrage
+
+Produkt:
+Beispielvinyl Beton Mittelgrau –
+Klickvinyl 4,5mm
+
+Produkt Handle:
+beispielvinyl-beton-mittelgrau
+
+Produkt Link:
+https://shop.example/products/beispielvinyl-beton-mittelgrau
+
+Name:
+Erika Beispiel
+
+E-Mail:
+erika@example.com
+
+Straße Und Hausnummer:
+
+Plz:
+16515
+
+Ort:
+
+Phone:
+03301 000000
+
+Text:
+Ich interessiere mich für die Verlegung.
+Fläche / Raum: Küche, ca. 15 qm`;
+const mitBetreff = betreff => PRODUKT_MAIL.replace('Verlegeanfrage', betreff);
+
+test('Produktseite: Verlegeanfrage ist eine Service-Anfrage, das Produkt steht in der Notiz', () => {
+  const r = ausFormularMail(PRODUKT_MAIL);
+  assert.equal(r.erkannt, true);
+  assert.deepEqual(r.felder, {
+    datum: '2026-10-17', name: 'Erika Beispiel', telefon: '03301 000000', email: 'erika@example.com', plz: '16515',
+    herkunft: 'Verlegeanfrage', leistung: 'verlegeservice', quelle: 'formular',
+    notiz: 'Produkt: Beispielvinyl Beton Mittelgrau – Klickvinyl 4,5mm\nIch interessiere mich für die Verlegung.\nFläche / Raum: Küche, ca. 15 qm',
+  });
+  assert.deepEqual(automatischUebernehmbar(r), { ok: true });
+  assert.equal(rueckrufAusMail(r), null);
+});
+
+test('Produktseite: Angebot und Beratungstermin sind Service, auch ohne Produkt', () => {
+  for (const betreff of ['Angebotsanfrage', 'Beratungstermin']) {
+    const r = ausFormularMail(mitBetreff(betreff));
+    assert.equal(r.erkannt, true, betreff);
+    assert.equal(r.felder.leistung, 'sonstiges');
+    assert.equal(r.felder.herkunft, betreff);
+    assert.match(r.felder.notiz, /^Produkt: Beispielvinyl /);
+    assert.deepEqual(automatischUebernehmbar(r), { ok: true });
+  }
+  // Link der Serviceseiten ohne Produkt (?thema=verlegung): keine leere Zeile in der Notiz
+  const ohne = ausFormularMail(PRODUKT_MAIL.replace('Beispielvinyl Beton Mittelgrau –\nKlickvinyl 4,5mm', ''));
+  assert.equal(ohne.erkannt, true);
+  assert.match(ohne.felder.notiz, /^Ich interessiere mich/);
+  // mit Kampagne aus dem Formular
+  const werbung = ausFormularMail(PRODUKT_MAIL.replace('Produkt:\n', 'Herkunft:\nGoogle-Anzeige · Kampagne Vinyl\n\nProdukt:\n'));
+  assert.equal(werbung.felder.quelle, 'werbung');
+  assert.equal(werbung.felder.herkunft, 'Verlegeanfrage · Google-Anzeige · Kampagne Vinyl');
+  // aus der Gmail-Ansicht kopiert: Feld und Wert in einer Zeile
+  const zeile = ausFormularMail('Id: ContactForm-sample\nBetreff: Angebotsanfrage\nProdukt: Beispielboden\nName: A B\nE-Mail: a@example.com\nStraße Und Hausnummer: Weg 1\nPlz: 16515\nOrt: Beispielort\nTelefon: 030 12345\nText: 40 m²');
+  assert.equal(zeile.felder.email, 'a@example.com');
+  assert.equal(zeile.felder.plz, '16515');
+  assert.equal(zeile.felder.telefon, '030 12345');
+  assert.equal(zeile.felder.notiz, 'Produkt: Beispielboden\n40 m²');
+});
+
+test('Produktseite: Musteranfrage, Reklamation und Anfrage ohne Thema bleiben abgewiesen', () => {
+  for (const [betreff, grund] of [
+    ['Musteranfrage', /Musteranfrage/],
+    ['Kostenlose Musteranfrage', /Musteranfrage/],
+    ['', /Musteranfrage/],
+    ['Reklamation', /Reklamation/],
+    ['Anfrage zum Produkt', /Anfrage zum Produkt/],
+  ]) {
+    const r = ausFormularMail(mitBetreff(betreff));
+    assert.equal(r.erkannt, false, betreff);
+    assert.match(r.grund, grund);
+    assert.equal(automatischUebernehmbar(r).ok, false);
+  }
+  // Der Betreff zaehlt, nicht der Kundentext.
+  assert.equal(ausFormularMail(`${mitBetreff('Reklamation')}\nBetreff: Verlegeanfrage`).erkannt, false);
+});
+
+test('Theme: jeder Betreff und jedes Feld des Kontaktformulars ist im Mail-Leser eingeordnet', () => {
+  const skript = fs.readFileSync(path.join(REPO, 'assets/tp-sample-request.js'), 'utf8');
+  const themen = /var themen = \{([\s\S]*?)\};/.exec(skript);
+  assert.ok(themen, 'Themen der Produktseite gefunden');
+  const betreffe = [
+    ...[...themen[1].matchAll(/\w+: '([^']+)'/g)].map(m => m[1]),
+    /feld\('Betreff', betreff \|\| '([^']+)'\)/.exec(skript)[1],
+    ...[...skript.matchAll(/setHiddenField\('Betreff', '([^']+)'\)/g)].map(m => m[1]),
+  ];
+  assert.ok(betreffe.length >= 7, betreffe.join(', '));
+  for (const b of betreffe) {
+    assert.ok(BETREFF_PRODUKTSEITE.includes(b) !== BETREFF_KEIN_SERVICE.includes(b), `Betreff „${b}“ in lib/serviceanfragen.mjs einordnen`);
+  }
+  for (const b of BETREFF_PRODUKTSEITE) assert.ok(betreffe.includes(b), `„${b}“ setzt das Theme nicht mehr`);
+
+  const quelle = fs.readFileSync(path.join(REPO, 'sections/contact-form.liquid'), 'utf8');
+  const standard = { id: 'Id', name: 'Name', email: 'E-Mail', phone: 'Phone', body: 'Text' };
+  const mailName = feld => standard[feld] || feld.split(/[ -]/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+  const felder = [...quelle.matchAll(/name="contact\[([^\]]+)\]"/g)].map(m => mailName(m[1]));
+  assert.ok(felder.includes('Produkt Handle') && felder.includes('Ort'), felder.join(', '));
+  for (const f of felder) assert.ok(MAILFELDER.includes(f), `Formularfeld „${f}“ in MAILFELDER (lib/serviceanfragen.mjs) eintragen`);
+  assert.equal(felder.at(-1), 'Text', 'Nachricht bleibt das letzte Feld');
 });
 
 test('Formular-Mail: Wunschzeitraum landet in der Notiz, "mehrere Wohnungen" ist Verlegeservice', () => {

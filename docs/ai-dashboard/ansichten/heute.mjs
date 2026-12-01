@@ -19,8 +19,10 @@ import { musterAutomatikBlock, musterAutomatikZeile } from '../bausteine/muster-
  * Sprungfelder (die Zahlen stehen jetzt an den Sicht-Chips), die Spalte "Wir sind dran" und
  * die leeren Bloecke "Laden nicht eingerichtet"/"Montage noch nicht verbunden".
  *
- * Shop-Übersicht (Standard ohne `sicht`): zuerst die Warenkennzahl (heute/warenkennzahl.mjs, nur
- * Inhaber) und die offenen Warenbestellungen, danach die roten To-dos als "Probleme"
+ * Shop-Übersicht (Standard ohne `sicht`, Seitentitel "Heute"): zuerst die Warenkennzahl
+ * (heute/warenkennzahl.mjs, nur Inhaber), dann die Kacheln "Meine Aufgaben" (heute/meine-aufgaben.mjs,
+ * nicht fuer "lesen") und die offenen Warenbestellungen. Wo eine Kachel die Zahl traegt, steht sie in
+ * der Blockueberschrift darunter nicht noch einmal. Dann danach die roten To-dos als "Probleme"
  * (heute/probleme.mjs, w-206) - aus denselben Quellen wie die Gesamtübersicht, damit dort nichts
  * Rotes steht, was hier fehlt. Gelbes und Normales bleibt hinter "Weitere Bereiche".
  *
@@ -56,6 +58,7 @@ import { heuteLaden, heuteMontage, ladenKachel, ensureLadenZahlen } from './heut
 import { shopwache, ensureShopwache } from './shopwache.mjs';
 import { ensureAkquise, akquiseFaellig } from './akquise.mjs';
 import { ensureHausverwaltungen, hausverwaltungenFaellig } from './hausverwaltungen.mjs';
+import { ausschreibungen, ensureAusschreibungen, ausschreibungenQuelle } from './ausschreibungen.mjs';
 import { heuteDaten, ensureHeuteLieferanten, ensureHeuteAufgaben, ensureHeuteMusterTexte } from './heute/daten.mjs';
 import { musterNachfassenStand } from './heute/muster-nachfassen.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../lib/nachfrage-mails.mjs';
@@ -74,6 +77,7 @@ import { problemeBlock, problemOrderIds, rotMuster, nurProbleme } from './heute/
 import { rotstand, meldeRotstand, seitText } from './heute/rotstand.mjs';
 import { restrollenZeile } from './heute/restrollen.mjs';
 import { warenkennzahlBlock } from './heute/warenkennzahl.mjs';
+import { meineAufgabenBlock } from './heute/meine-aufgaben.mjs';
 
 const TODOS_SICHTBAR = 3;      // Bestellarbeit zuerst, weitere Aufgaben bleiben kurz und vollstaendig erreichbar.
 const SPALTE_SICHTBAR = 8;
@@ -110,6 +114,8 @@ function quellen() {
     shopwache: darfAnsicht('shopwache') ? shopwache.daten : null,
     akquise: darfAnsicht('akquise') ? akquiseFaellig() : [],
     hausverwaltungen: darfAnsicht('hausverwaltungen') ? hausverwaltungenFaellig() : [],
+    // Fristen und Suchtreffer: Inhabersache (Server: NUR_INHABER).
+    ausschreibungen: darfAnsicht('ausschreibungen') ? ausschreibungen.daten : null,
     kundentermine: darfAnsicht('einkauf') ? kundentermine() : [],
   };
 }
@@ -207,17 +213,21 @@ function viewShop() {
   const probleme = problemeShop(nf, selbst);
   // Nur bei Stoerung oder Klaerung; was geklappt hat, steht als Zeile "Musterautomatik" im Hintergrund (#1996).
   const klaerung = musterAutomatikBlock(kunden.bestellungen, Date.now(), { rot: probleme.rotMuster });
+  const lesend = istNurLesend();
+  // Die Kacheln tragen die Zahlen - die Ueberschriften darunter wiederholen sie dann nicht.
+  const ohneZahl = !lesend;
   return `<div class="heute shop-start">
-    <header class="heute-geschaeft-kopf shop-start-kopf"><h1>Shop-Übersicht</h1>
+    <header class="heute-geschaeft-kopf shop-start-kopf"><h1 class="visually-hidden">Heute</h1>
       <p>Hier erledigst du Warenbestellungen, Muster und Versand. Zahlende Warenkunden kommen zuerst.</p>
     </header>
     ${warenkennzahl()}
-    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend: istNurLesend(), lieferantName })}
-    ${selbstAbschickenBlock(selbst, { lesend: istNurLesend() })}
+    ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken })}
+    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl })}
+    ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
     ${probleme.html}
     ${werkbankFragenZeile()}
     ${inhaberUeberblick()}
-    ${bestellarbeitBlock({ arbeit, pack: kunden.musterPacken, anrufe: musterAnrufeOffen(), lesend: istNurLesend(), nurMuster: true })}
+    ${bestellarbeitBlock({ arbeit, pack: kunden.musterPacken, anrufe: musterAnrufeOffen(), lesend, nurMuster: true, ohneZahl })}
     ${aufraeumenBlock({ daten: kunden.bestellungen, lesend: istNurLesend(), ohne: probleme.orderIds })}
     ${/* Abgespeckt (#2143): Nachfassen, Musterautomatik und Datenstand hinter einem Klick; Rotes steht oben unter "Probleme". */ ''}
     <details class="shop-nebenbereiche" data-collapsible="shop-weiteres"${weiteresOffen() ? ' open' : ''}><summary>Weiteres: Musterautomatik, Nachfassen und Datenstand${klaerung ? ' · Musterautomatik: Klärung nötig' : ''}</summary>
@@ -255,6 +265,7 @@ function problemeShop(nf, selbst = null) {
   ensureKundenRueckrufe(); ensureShopifyAbgleich();
   if (darfAnsicht('einkauf')) ensureBelege();
   if (darfAnsicht('shopwache')) ensureShopwache();
+  if (darfAnsicht('ausschreibungen')) ensureAusschreibungen();
   const q = quellen();
   const sicht = istInhaber() ? 'alles' : gewaehlteSicht(q.aufgaben);
   // "Ware ist da – rausgeben" ohne die Positionen, die schon im Block "Von uns abschicken" stehen -
@@ -276,6 +287,7 @@ function problemQuellenFehlen() {
     ['Rückrufe', kunden.rueckrufe], ['Abgleich mit Shopify', shopifyAbgleich.daten]];
   if (darfAnsicht('einkauf')) teile.push(['Lieferantenbelege', belege.daten], ['Einkaufsdaten', einkauf.bestellungen]);
   if (darfAnsicht('shopwache')) teile.push(['Shop-Kontrolle', shopwache.daten]);
+  if (darfAnsicht('ausschreibungen')) teile.push(['Ausschreibungen', ausschreibungenQuelle()]);
   return arbeitsquellenStand(teile).fehlt;
 }
 
@@ -312,6 +324,7 @@ function viewAlltag() {
   if (darfAnsicht('shopwache')) ensureShopwache();
   if (darfAnsicht('akquise')) ensureAkquise();
   if (darfAnsicht('hausverwaltungen')) ensureHausverwaltungen();
+  if (darfAnsicht('ausschreibungen')) ensureAusschreibungen();
   if (darfAnsicht('einkauf')) { ensureBelege(); ensureEinkaufBestellungen(); }
 
   const q = quellen();
@@ -436,6 +449,7 @@ function arbeitsstandHeute() {
     ['Abgleich mit Shopify', shopifyAbgleich.daten],
   ];
   if (darfAnsicht('einkauf')) teile.push(['Lieferantenbelege', belege.daten], ['Einkaufsdaten', einkauf.bestellungen]);
+  if (darfAnsicht('ausschreibungen')) teile.push(['Ausschreibungen', ausschreibungenQuelle()]);
   return arbeitsquellenStand(teile);
 }
 

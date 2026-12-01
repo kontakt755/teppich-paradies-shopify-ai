@@ -105,6 +105,8 @@ Nie technische Eigenschaften erfinden oder anhand eines Produktbildes allein abl
 
 **Ausgelaufenes wird nie angezeigt (Inhaber 2026-10-13).** Fuehrt der Lieferant einen Artikel nachweislich nicht mehr (exakte Suche ohne Treffer, Seite 404, Auslaufmeldung), wird das Produkt samt Musterprodukt sofort archiviert und die alte Adresse per 301 auf den Nachfolger oder die passende Kollektion umgeleitet; vorher offene Bestellungen pruefen, danach Lexikon exportieren. Faellt nur eine Variante weg, ist das eine Variantenaenderung und braucht Freigabe. Anschliessend die ganze Linie beim Lieferanten auf neue Artikel abgleichen. Die woechentliche Auslauf-Pruefung (`npm run auslauf:pruefen`, montags 4:00 per LaunchAgent) meldet Kandidaten als To-do im Control Center; sie archiviert nie selbst. Bei Lieferant A meldet sie ausserdem Artikel unserer Linien, die seit dem letzten Lauf neu beim Lieferanten stehen (To-do "neue Artikel", anlegen nach Skill `produktimport`). Auslaufkollektionen mit Restbestand (Tag `auslauf`, noch aktiv) stehen in den Kategorien hinten und tragen im Kartenbild die Plakette "Auslaufkollektion": nach jedem neuen Tag `npm run -s auslauf:sortieren` (Exit 1 = zu tun, dann `-- --schreiben`).
 
+**Restposten liegen alle bei uns im Laden (Inhaber 2026-12-01).** Ihr Muster wird nie beim Hersteller bestellt (weder Bestellmail noch Musterautomatik), sondern selbst zugeschnitten und von uns verschickt; ein vorhandener Restposten heisst nicht, dass das zugeschnittene Muster schon gepackt ist. Der Versandweg je Muster gilt nur mit Beleg (Vermerk beim Bestellen), nie aus der Stammroute. Regel und Ablauf: `docs/ai-dashboard/lib/musterweg.mjs`, `docs/control-center/ARCHITEKTUR.md` (Abschnitt „Versandweg je Muster und Restposten-Regel“), Abgleich `npm run -s muster:weg-abgleich`.
+
 Bei unklaren Produktdaten:
 
 - nicht raten
@@ -144,13 +146,13 @@ Claude führt und arbeitet standardmäßig allein; Codex prüft vor kritischen M
 
 ## Chat-Wächter (stehende Freigabe des Benutzers, 2026-11-11)
 
-Die geplante Aufgabe `chat-waechter` darf wartende Chats mit der empfohlenen Option weiterbringen, fertige Chats archivieren und unkritische PRs nach Skill `ship` mergen. Grenzen und Ablauf (gelten auch für Codex): `.claude/skills/ship/SKILL.md`, Abschnitt „Chat-Wächter“. Kritisch und damit nur mit Ja des Benutzers: Preise, SKUs, Varianten, Massenimporte, Checkout, Deploy-Kette, `.claude/hooks/`, die Chat-Wächter-Regeln; im Zweifel kritisch.
+Die geplante Aufgabe `chat-waechter` darf wartende Chats mit der empfohlenen Option weiterbringen, fertige Chats archivieren und unkritische PRs nach Skill `tp-ship` mergen. Grenzen und Ablauf (gelten auch für Codex): `.claude/skills/tp-ship/SKILL.md`, Abschnitt „Chat-Wächter“. Kritisch und damit nur mit Ja des Benutzers: Preise, SKUs, Varianten, Massenimporte, Checkout, Deploy-Kette, `.claude/hooks/`, die Chat-Wächter-Regeln; im Zweifel kritisch.
 
 ## Eigenen PR selbst mergen (stehende Freigabe des Benutzers, 2026-11-12)
 
-Eine Sitzung fragt bei einem unkritischen PR nicht mehr „Soll ich mergen?“, sondern mergt ihn selbst nach Skill `ship`, inklusive des dort beschriebenen Theme- oder Dashboard-Deploys. Grund: Der Benutzer hat diese Frage vom 03. bis 12.11. praktisch immer mit Ja beantwortet.
+Eine Sitzung fragt bei einem unkritischen PR nicht mehr „Soll ich mergen?“, sondern mergt ihn selbst nach Skill `tp-ship`, inklusive des dort beschriebenen Theme- oder Dashboard-Deploys. Grund: Der Benutzer hat diese Frage vom 03. bis 12.11. praktisch immer mit Ja beantwortet.
 
-- **Nur der eigene PR:** den diese Sitzung für ihren Auftrag geöffnet hat. Fremde PRs mergt nur der Chat-Wächter oder der Benutzer per `/ship`.
+- **Nur der eigene PR:** den diese Sitzung für ihren Auftrag geöffnet hat. Fremde PRs mergt nur der Chat-Wächter oder der Benutzer per `/tp-ship` bzw. „merge #N“.
 - **Voraussetzung:** Auftrag vollständig umgesetzt und getestet, offen gegen `main`, kein Entwurf, CI grün, `npm run -s deploy:frei` frei, kein uncommitteter Stand auf dem Branch.
 - **Weiter nur mit Ja des Benutzers:** kritische PRs (Liste unter „Chat-Wächter“ oben, dazu dieser Abschnitt; im Zweifel kritisch) · alles aus „NIEMALS ohne ausdrückliche Freigabe“ · PRs, deren Titel oder Auftrag einen Termin nennt („erst ab …“) · wenn der Benutzer für diesen Auftrag „nur PR“, „nicht mergen“ oder „nur Plan“ gesagt hat.
 - Ein blockierender Hook oder die Sperre des Auto-Modus ist ein Befund: melden und die eine Zeile nennen, die der Benutzer schreiben müsste, nicht umgehen.
@@ -160,7 +162,7 @@ Eine Sitzung fragt bei einem unkritischen PR nicht mehr „Soll ich mergen?“, 
 Die Skills des Plugins godmode (Planung, test-first, Review, Nachweis vor „fertig“) gelten für alle Sitzungen. Bei Widerspruch gilt diese Datei.
 
 - **Keine Rückfragen aus godmode:** Wo `intent-discovery`, `rationale` oder `merge-protocol` den Benutzer wählen lassen wollen, die empfohlene Option nehmen, als „vorläufig“ kennzeichnen und weiterarbeiten. Gefragt wird nur in den Fällen aus „Selbst entscheiden“.
-- **Abschluss** immer nach Skill `ship`, nie nach den Optionen von `merge-protocol`.
+- **Abschluss** immer nach Skill `tp-ship`, nie nach den Optionen von `merge-protocol`.
 - **test-first** bei Liquid- und Theme-Dateien: Der Test sind die Guards (`npm run -s pruefen`), die Preview und ein Screenshot.
 - **cross-model-review** läuft über `npm run -s ki:frag -- review <PR>` (Codex), Pflicht nur bei kritischen PRs (Liste unter „Chat-Wächter“); sonst prüft Claude.
 - **knowledge-capture** schreibt in den Gedächtnis-Vault nach dessen Regeln (Abschnitt „Gedächtnis, Übergaben und Review“). Neue Regeln nur per PR.
@@ -184,6 +186,22 @@ Weiter fragen, aber gebündelt in **einer** Frage am Ende, nicht mittendrin:
 - alles aus „NIEMALS ohne ausdrückliche Freigabe“
 
 Keine Schlussfragen der Art „Soll ich …?“: Gehört der nächste Schritt zum Auftrag, wird er gemacht. Nennt der Auftrag eine Außenwirkung ausdrücklich (z. B. „Storniere Bestellung 1234 und erstatte 59,90 €“), ist das die Freigabe; nicht noch einmal fragen. Unklare Daten werden nicht erfragt, sondern als offener Fall dokumentiert (Abschnitt „Produktdaten“).
+
+## Anmeldungen und Freigaben
+
+Eine Anmeldung oder Freigabe hält nur den betroffenen Schritt an, nie den Auftrag (Inhaber 2026-11-28).
+
+**Grenzen, auch mit Erlaubnis:** kein Anmelden mit Passwort (auch nicht Browser-Autofill plus Klick), keine gespeicherten Passwörter auslesen, kein CAPTCHA lösen, keine Einmalcodes beschaffen, keine Freigabedialoge bestätigen, keine eigenen Sperren lockern, kein Skript, das eines davon übernimmt. Anmeldecodes nie über den Chat.
+
+1. Zuerst einen Weg ohne Anmeldung nehmen: Connector, API, öffentliche Seite, bestehende Sitzung.
+2. Sonst das Fenster in Claude in Chrome öffnen und alles vorbereiten. Für den Benutzer bleiben nur Passwort, Code, Zustimmung und Absende-Klick. Bei Terminal-Anmeldungen den einen Befehl nennen.
+3. `PushNotification`: Dienst, der eine Handgriff, wo.
+4. Werkbank-Eintrag (Gedächtnis `werkbank_shop_technik`): `status: wartet-inhaber`, `verantwortlich: inhaber`, `frage` = Handgriff, `naechsterSchritt` = wie es weitergeht. Ein offener Eintrag je Zugang, keine Geheimnisse.
+5. Alle unabhängigen Schritte weiter erledigen.
+6. Fortsetzen: Bei Terminal-Anmeldungen wartet ein Hintergrundbefehl, bis die lesende Prüfung grün ist (höchstens 1 Stunde). Browser-Seiten nach den übrigen Schritten erneut ansehen. Endet die Sitzung vorher, steht die Fortsetzung in der Werkbank, Schlusszeile „Offen: …“.
+7. Eine abgelehnte Anmeldung nie wiederholen (Kontosperre).
+
+Dasselbe gilt für Sperren des Auto-Modus. Wiederholt sich eine, gehört der Ablauf in einen schon freigegebenen Weg (Mac-Dienst). Abgelaufene Zugänge meldet vorab der Zugangs-Wächter (`operations/README.md`).
 
 ## Kommunikation
 

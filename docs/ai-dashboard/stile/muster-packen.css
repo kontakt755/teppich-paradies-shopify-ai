@@ -48,6 +48,8 @@
 /* Bereits im Lager (26.11.): dieselbe Flaeche wie die Plakette am Muster. */
 .mp-stempel-lager { border-color: var(--text); background: var(--warn); color: var(--surface); }
 .mp-karte-ziel .mp-stempelzeile { margin: 2px 0; }
+/* Von der Rolle im Laden schneiden: gestrichelte Schnittkante auf Bernstein (zu tun), in jeder Ansicht gleich. */
+.mp-stempel-rolle { border: 2px dashed var(--text); background: var(--warn); color: var(--surface); justify-self: start; overflow-wrap: anywhere; }
 /* Weitere Umschlaege desselben Empfaengers (andere Bestelltage, 29.10.): in der Kopfzeile, damit niemand die Bestellungen verwechselt. */
 .mp-weitere { margin: 2px 0 4px; color: var(--text-2); }
 .mp-weitere a { font-weight: 600; }
@@ -205,3 +207,7 @@
 /* Sammelliste (09.11.): ganze Liste auf dem Blatt, nicht in einem Scrollfenster abgeschnitten. */
 .table-scroll.mp-sammel-scroll { max-height: none; }
 @media print { .table-scroll.mp-sammel-scroll { overflow: visible; } .mp-sammel tr { break-inside: avoid; } }
+
+/* "Trotzdem zeigen" als Knopf: als kleiner grauer Link wurde der Weg zu fertigen Bestellungen uebersehen (26.11.). */
+p.mp-fertig { font-size: 1rem; color: var(--text); }
+#main p.mp-fertig a { display: table; margin: 8px 0 0; padding: 9px 16px; border: 1px solid var(--accent); border-radius: 10px; font-weight: 600; color: var(--accent); text-decoration: none; }

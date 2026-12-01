@@ -29,6 +29,7 @@ const engine = new Liquid({ templates: {
   'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid'),
   'tp-sonderposten-preisbeleg': ohneDoc('snippets/tp-sonderposten-preisbeleg.liquid'),
   'tp-restrolle-freigegeben': ohneDoc('snippets/tp-restrolle-freigegeben.liquid'),
+  'tp-mass-formen': ohneDoc('snippets/tp-mass-formen.liquid'),
 } });
 
 const KANDIDATEN = [[80, 150], [120, 170], [160, 230], [200, 300]];
@@ -215,11 +216,25 @@ test('gerichteter Rollenrest dreht das Beispiel nicht und braucht dieselbe Freig
   assert.equal(await beispiel(p, v, { aktion: 'nein' }), '', 'fehlende Bestandsfreigabe sperrt auch Suchmaschinenangebot');
 });
 
+test('Beispielpreis nur, wenn das Rechteck mit Preis vorgewaehlt ist', async () => {
+  const p = produkt({ mindest: 99 });
+  const mit = async (formen) => {
+    p.metafields.service.formen = { value: formen };
+    return beispiel(p, variante({ preis: 85 }), { aktion: 'nein' });
+  };
+  const erwartet = await beispiel(produkt({ mindest: 99 }), variante({ preis: 85 }), { aktion: 'nein' });
+  assert.notEqual(erwartet, '');
+  assert.equal(await mit(['Rechteck', 'Halbrund']), erwartet);
+  assert.equal(await mit(['Rechteck:Anfrage']), '', 'Rechteck nur auf Anfrage');
+  assert.equal(await mit(['Halbrund', 'Rechteck']), '', 'erste Form ist nicht das Rechteck');
+});
+
 test('og:price nennt bei Teppich nach Mass den Endpreis der Beispielgroesse, sonst den Preis je m2', async () => {
   const meta = readFileSync(path.join(root, 'snippets/meta-tags.liquid'), 'utf8');
   const block = meta.slice(meta.indexOf("{%- if request.page_type == 'product' -%}"), meta.indexOf('{%- if settings.social_twitter_link'));
   assert.match(block, /og:price:amount/);
   const engine2 = new Liquid({ templates: { 'tp-mass-beispiel': source, 'tp-teppich-max-breite': ohneDoc('snippets/tp-teppich-max-breite.liquid'),
+    'tp-mass-formen': ohneDoc('snippets/tp-mass-formen.liquid'),
     'tp-rabatt-sichtbar': ohneDoc('snippets/tp-rabatt-sichtbar.liquid'),
     'tp-aktion-laufend': ohneDoc('snippets/tp-aktion-laufend.liquid'), 'tp-aktion-aktiv': ohneDoc('snippets/tp-aktion-aktiv.liquid'),
     'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid') } });

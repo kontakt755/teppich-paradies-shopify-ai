@@ -928,6 +928,7 @@ To-dos werden nicht erfasst, sondern abgeleitet: `docs/ai-dashboard/lib/todos.mj
 | Team-Aufgabe | `/api/org/liste?bereich=alle-aufgaben` | Dringlichkeit „überfällig" (rot) oder „jetzt" (gelb), nicht wartend/zurückgestellt |
 | Freigabe | Entwicklungsaufgaben (`issues.json`) | Status Freigabe oder Review durch Mensch; nur Inhaber |
 | Shop-Wache | `/api/shopwache/status` | Ampel gelb/rot; nur Inhaber |
+| Produktdaten prüfen | `/api/shopwache/status`, Feld `produktpruefung` | nur Befunde, die in den letzten 7 Tagen neu dazukamen, als eine Zeile; rot bei fehlendem Preis, sonst gelb; Knopf ins Lexikon; nur Inhaber, Website-Sicht (§ Datenstand-Dienst) |
 | Speicher am Mac mini | `/api/shopwache/status`, Feld `speicher` | gelb unter 40 GiB frei, rot unter 20 GiB (`operations/lib/speicher.mjs`, stündlich von der Shop-Wache gemessen); nur Inhaber, Website-Sicht (seit 2026-10-26) |
 | Neue Service-Anfrage | `/api/kunden/serviceanfragen` | Status „neu“; gelb ab 1, rot ab 3 Tagen (seit 2026-10-19) |
 | Storno vom Lieferanten | `/api/einkauf/belege` | Storno-Beleg zu einer Shop-Bestellung, nicht erledigt; immer rot (§ 25) |
@@ -1088,7 +1089,7 @@ zeigt bei einem Stand von einem anderen Tag das Datum mit („10.10. 09:00“).
 (`npm run daten:sync-dienst`) führt `aktualisieren()` in einer Dauerschleife
 aus statt über eine geplante Aufgabe – Intervall `TP_SYNC_INTERVALL_MINUTEN`
 (Standard 10 Minuten), damit eine am Nachmittag eingegangene Bestellung nicht
-erst am nächsten Morgen im Control Center sichtbar wird. Lexikon und Lagerbestand laufen nur stündlich mit
+erst am nächsten Morgen im Control Center sichtbar wird. Das Lexikon läuft nur alle 30, der Lagerbestand alle 60 Minuten mit
 (`TP_SYNC_LEXIKON_MINUTEN`, `TP_SYNC_BESTAND_MINUTEN`); der Bestand allein kostete vorher rund 90 von 100
 Sekunden je Lauf. Jede Zeile im Sync-Protokoll beginnt mit der Uhrzeit. Läuft entweder von
 Hand in einem Terminal oder dauerhaft über die launchd-Vorlage
@@ -1624,9 +1625,24 @@ Styles `stile/serviceanfragen.css`.
   `tp-start-kontakt`, z. B. „Anfrage Treppenverlegung“), `Name:`, `Plz:`, `E-Mail:`, `Telefon:`,
   `Anliegen:`, `Wunschzeitraum:` (freiwillig, seit 2026-10-26, kommt in die Notiz), `Text:`.
   `ausFormularMail()` füllt daraus den Dialog; Leistung zuerst aus dem Betreff, sonst aus dem Anliegen
-  („Mieterwechsel / mehrere Wohnungen“ zählt als Verlegeservice). Musteranfragen
-  (`Id: ContactForm-sample`) werden abgelehnt. Ein Test prüft, dass jedes Feld und jedes Anliegen des
-  Formulars im Mail-Leser eingeordnet ist.
+  („Mieterwechsel / mehrere Wohnungen“ zählt als Verlegeservice). Mails mit `Id: ContactForm-sample`
+  oder Feld `Produkt` werden abgelehnt (Musteranfrage, Reklamation), außer sie kommen von der
+  Produktseite oder aus dem Maß-Konfigurator (siehe unten). Ein Test prüft, dass jedes Feld und
+  jedes Anliegen des Formulars im Mail-Leser eingeordnet ist.
+- **Produktseite (seit 2026-11-28):** `/pages/kontakt?thema=…` (`assets/tp-sample-request.js`) setzt im
+  Formular `ContactForm-sample` den Betreff und das Feld `Produkt`. „Verlegeanfrage“,
+  „Angebotsanfrage“ und „Beratungstermin“ (`BETREFF_PRODUKTSEITE`) sind Service-Anfragen: Leistung
+  „Verlegeservice“ bei der Verlegeanfrage, sonst „Sonstiges“, Herkunft ist der Betreff, das Produkt
+  steht in der Notiz. „Musteranfrage“, „Kostenlose Musteranfrage“, „Reklamation“ und „Anfrage zum
+  Produkt“ bleiben abgewiesen. Ein Test gleicht die Betreffe mit dem Theme-Skript und die Felder mit
+  `sections/contact-form.liquid` ab. Vor dem 2026-11-28 geprüfte Mails stehen schon in
+  `serviceanfragen-postfach.json` und werden nicht erneut gelesen (bei Bedarf von Hand einfügen).
+- **Maß-Konfigurator (seit 2026-11-28):** Anfrageformen („Schablone“, „Skizze“, „Organische Form“
+  und jede Form, die ein Produkt nur auf Anfrage anbietet; `blocks/tp-einfass-konfigurator.liquid`)
+  schicken keinen Betreff, sondern `Produkt:`, `Farbe:`, `Form:` (beginnt mit dem Namen der Form),
+  Name, E-Mail, `Phone:` und Text. „Rechteck“ zählt nur mit der Kennung `TPEinfassAnfrage-…`. Das
+  Feld `Form` macht daraus trotz `Produkt:` eine Service-Anfrage: Leistung „Sonstiges“, Herkunft „Maß-Konfigurator“,
+  Produkt, Farbe und Form stehen in der Notiz. `Phone:` wird für jedes Formular als Telefon gelesen.
 - **Auswertung oben:** letzte 8 Kalenderwochen inklusive der laufenden, je Woche und je Quelle
   (mit gewonnen/verloren); beide zählen dieselbe Menge.
 - **Automatische Übernahme (seit 2026-10-16, Inhaber: ja):** Der Dienst liest kein Postfach. Das tut
@@ -1635,7 +1651,8 @@ Styles `stile/serviceanfragen.css`.
   Mails von `mailer@shopify.com`, legt sie als JSON in sein Scratchpad und ruft
   `npm run -s service -- uebernehmen --datei <json>` (`operations/scripts/serviceanfragen.mjs`).
   Übernommen wird nur, was `automatischUebernehmbar()` erlaubt: die festen Betreffe der Serviceseiten
-  (`BETREFF_SERVICE`) und die Startseite mit Anliegen Verlegen/Aufmaß/Mieterwechsel/Treppe. Eine Mail nie zweimal
+  (`BETREFF_SERVICE`), die drei Produktseiten-Betreffe, die Startseite mit Anliegen
+  Verlegen/Aufmaß/Mieterwechsel/Treppe und Maß-Anfragen aus dem Maß-Konfigurator. Eine Mail nie zweimal
   (`mailId`), eine schon von Hand erfasste Anfrage nicht noch einmal (gleiche E-Mail oder Telefonnummer
   innerhalb von 7 Tagen). Übersprungene Mails merkt sich `serviceanfragen-postfach.json` (schreibt nur
   das Skript; gesichert). Angelegt wird mit Status „neu“ und „Postfach (automatisch)“ als Urheber; die
@@ -2995,6 +3012,23 @@ Tests: `operations/tests/routinen.test.mjs`, `routine-wache.test.mjs`, `claude-l
 (mit einem falschen `claude`: fehlendes Pflichtwerkzeug, Zeitlimit mit Enkelprozess, Werkzeugprobe),
 `datenstand-pruefen.test.mjs`, `todos.test.mjs`, `api.test.mjs`.
 
+**Datenstand-Dienst, Nacharbeit (30.11., w-415/w-417):** Nach der Prüfung meldet er den
+Produktunterschied des Lexikons (`lib/datenstand-nacharbeit.mjs`, Verlauf in
+`routinen/datenstand/produkte-aenderungen.json`), baut `bestelluebersicht.html` neu und startet
+montags ab 8 Uhr die Musterkunden-Liste (`scripts/musterkunden-liste.mjs`, Regeln in
+`lib/musterkunden.mjs`, nur lesend, Ausgabe 0600 unter `musterkunden/`). Die Routine
+`musterkunden` erscheint erst nach ihrem ersten Lauf in den Routinen (`erstNachLauf`).
+Tests: `datenstand-nacharbeit.test.mjs`, `musterkunden.test.mjs`.
+
+**Produktdaten-Prüfung (30.11.):** Dritter Schritt derselben Nacharbeit
+(`lib/produktdaten-pruefung.mjs`), Stand unter `$TP_PRIVAT_DIR/produktpruefung/status.json`.
+Geprüft wird nur aktive echte Ware (ohne Muster, Test, Sonderposten, Service, Gutschein): Preis
+fehlt/0, kein Bild, Teppichboden von der Rolle ohne Rollenbreite (ohne Fliesen und Paketware),
+doppelte SKU, Variante ohne Lieferant bzw. ohne Artikelnummer und Bezeichnung (ohne Wunschmaß und
+`NO_PROCUREMENT`), Option „Breite“ widerspricht der Rollenbreite. Jeder Befund behält sein `seit`;
+`/api/shopwache/status` liefert ihn als Feld `produktpruefung`. Ein Fehler der Prüfung steht nur im
+Protokoll des Dienstes, der Datenstand wird davon nicht rot. Tests: `produktdaten-pruefung.test.mjs`.
+
 ## 29. Rundgang 26.10.2026 (Paket P5 Control Center)
 
 **Doppelte Sendungsnummer (#30).** `andereBestellungenMitSendung` (`operations/lib/versand.mjs`) sucht
@@ -3353,6 +3387,12 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   AB-Wert, Rechnungswert, Differenz in Euro; Toleranz 0,05 € je Position, Mehrmenge ab 0,5 %) oder `nicht_pruefbar`
   mit Grund (keine AB, Beleg nicht sicher lesbar, Position in keiner gefundenen AB). Fracht, Zuschnitt, Mindermenge
   und andere Zuschläge werden nur gemeldet, wenn die AB diese Art nirgends nennt oder einen anderen Prozentsatz.
+- **Strenge Leser je Aufbau** (30.11.2026, `operations/lib/rechnung-layouts.mjs`): drei Layouts, die die allgemeine
+  Rechenprobe nicht lesen kann – Preis je m² mit Fläche in eigener Zeile (AB und Rechnung), verklebte Spalten mit
+  „Fläche:“ im Positionsblock (AB und Rechnung), AB mit Stückpreis je Maßanfertigung. Erkannt wird nur am Aufbau.
+  Ist ein Layout erkannt, muss jede Betragszeile bekannt sein und jede Zahl aufgehen, sonst „nicht lesbar“ – kein
+  Rückfall auf die allgemeine Leseweise. Nennt eine AB nur den Stückpreis und die Rechnung eine andere Menge, wird
+  nicht verglichen (könnte m² sein). In diesen ABs decken „Versandart“/„Versandtermin“ keine Fracht ab.
 - **Ablage (privat):** `$TP_PRIVAT_DIR/rechnungspruefung/ergebnisse.json` (je Rechnung, Schlüssel sha256 des PDFs,
   dazu die Läufe) und `einstellungen.json`: `mailAnVerkauf` (Standard aus), `verkaufAn`, `warenlieferanten`
   { Rechnungsdomain: AB-Domain | null } für Lieferanten, deren Rechnung von woanders kommt oder die keine AB mailen.
@@ -3376,7 +3416,141 @@ Ansicht `#/ausschreibungen` (nur Inhaber; Server: `NUR_INHABER` `ausschreibungen
 (Suchlauf, `operations/scripts/ausschreibungen-pruefen.mjs`) und je Ordner den Kopfblock am Anfang der `CHECKLISTE.md`
 (`<!-- uebersicht` mit `schluessel: wert`-Zeilen: status, titel, auftraggeber, ort, leistung, portal, frist, nebenfrist,
 stand, naechster_schritt, treffer). Zusammenführen als reine Funktion in `lib/ausschreibungen.mjs`: Ordner haben
-Vorrang, Suchtreffer ohne Ordner (Zuordnung über `treffer:` = id oder Link) stehen als „ungeprüft“, abgelaufene
+Vorrang, Suchtreffer ohne Ordner (Zuordnung über `treffer:` = id, Link oder Portalkennung `CX…`, die als Teil im
+Link steht) stehen als „ungeprüft“, ohne Ortsangabe mit „Ort ungeprüft“ (nie ausgefiltert), abgelaufene
 Treffer fallen weg, Ordner ohne Kopfblock zeigen „Kopfblock fehlt“. Frist ≤ 7 Tage ist bernsteinfarben, überschrittene
 offene Fristen rot. Nur lesend; Daten bleiben lokal, nichts davon im Repository. Wer an einem Verfahren arbeitet,
 pflegt den Kopfblock mit (Format: `LIESMICH-UEBERSICHT.md` im lokalen Ausschreibungen-Ordner).
+
+Die To-dos auf „Heute“ (nur Inhaber) kommen aus derselben Liste, nicht mehr aus der Shop-Wache: je offenem
+Verfahren mit Frist oder Nebenfrist in höchstens 7 Tagen eine Zeile (rot heute, morgen oder bei überschrittener
+`frist`), ungeprüfte Treffer mit naher Frist gebündelt, die übrigen neuen in einer zweiten Zeile. Nebenfristen
+werden aus dem Freitext `nebenfrist:` gelesen (Datum als `TT.MM.`, `TT.MM.JJJJ` oder `JJJJ-MM-TT`, ein Abschnitt
+je Semikolon oder Komma vor einem großgeschriebenen Wort); abgelaufene Nebenfristen gelten als erledigt.
+
+## 38. Onlineshop: Gewinn je Kauf und Preiskontrolle (28.11.2026, Issue #2407)
+
+`#/onlineshop` (Reiter `?teil=preise`) liest `GET /api/onlineshop/gewinn` (nur lesen, kein Schreibpfad).
+Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onlineshop-gewinn.mjs`
+(heute: Inhaber und Notzugang); `darfPfad` im Server und die Antwort fragen beide dort,
+`ANSICHT_ROLLEN.onlineshop` steuert nur die Navigation.
+
+- **Kaeufe:** bezahlte Bestellungen mit Ware (keine Muster, Test-, stornierte oder ganz erstattete);
+  Erloes aus `currentTotalPriceSet` minus `currentTotalTaxSet` (Erstattungen und Aenderungen sind
+  darin), ohne Steuer in Shopify mit 19 % herausgerechnet.
+- **Kosten:** zuerst die Belegsammlung der neuesten `rentabilitaet-JJJJ-MM-TT/belege-daten.json`
+  (Klasse R/AB = belegt, A = geschaetzt, U = nicht verwendet), Zahlungsgebuehr aus `zahlungen.json`,
+  sonst nach dem Tarif in `belege-daten.json`. Ohne Beleg rechnet `bestellWarnung(…, immer: true)`
+  wie im Bestelldialog; Zusatz nur hier: volle Rollenbreite als Verschnitt (Annahme in der Zeile).
+  Fehlt Einkauf, Lieferkosten oder Gebuehrentarif, ist die Zeile „unbekannt“ ohne Zahl.
+- **Preiskontrolle:** Ziel `ZIEL_ROHERTRAG = 0.3`. Je Position zaehlt fuer die Preisfrage der
+  Einkauf ohne Verschnitt (Beleg, sonst EK-Liste je Verkaufseinheit). Sortiment: aktive Varianten
+  aus `lexikon/produkte.json` gegen die EK-Liste (Zuordnung ueber Handle und Variantentitel, sonst
+  SKU), nur wenn `preisJeEinheit` zur Einheit der EK-Liste passt (m², 0,01 m² Konfigurator, Paket,
+  Stueck) und sich der Preis seit der Liste nicht mehr als verdoppelt/halbiert hat; sonst
+  „nicht vergleichbar“. EK-Aufschlag je Lieferant aus den Stammdaten.
+- **Fertigpreis:** `fertigpreis(zeile)` in `operations/lib/bestellwarnung.mjs` erkennt EK-Zeilen, die
+  den fertigen Teppich samt Kante meinen (Quelle `Spalte rug_*` bzw. Preisliste „Teppiche PL“ bei
+  Teppich/Laeufer nach Mass, nicht bei Bemerkung „nur Material“); Mindestflaeche aus der Bemerkung.
+  Solche Positionen gehen standardmaessig direkt vom Hersteller zum Kunden, ohne Verschnitt und nie
+  zusaetzlich ueber unseren Kettler; mit Kettler-Vermerk bleibt der Rohertrag „unbekannt“.
+  Bestelldialog und Onlineshop rechnen damit gleich.
+- **Kaeufe unter Ziel:** `preisKontrolleKaeufe` liefert `kaufFaelle` mit `mindestBrutto`
+  (B ≥ (K + fix) / ((1 − Z)/1,19 − p), p = prozentuale Gebuehr), `mehrBrutto` und der groessten
+  Ursache (Ware, Kante, Verschnitt, Lieferzuschlaege, Weg). Ketteln/Einfassen sind Herstellkosten:
+  reichen Ware + Kante abzueglich Kettelservice-Erloes nicht fuer 30 %, ist es ein Preisfall
+  (`ursache: 'preis'`, Produktzeile in `preisFaelle`).
+- **Kante im Sortiment:** fuer Teppich nach Mass mit reinem Materialpreis rechnet `kanteFuer` die
+  Kante fuer `KANTE_REFERENZ` (200 × 300 cm) mit dem Kettlertarif aus den Stammdaten und zieht den
+  Kettelservice-Erloes (Lexikon-Produkt `kettelservice`) ab; Fertigpreise „Kante im Einkaufspreis“,
+  nicht belegte Faelle „ohne Kante gerechnet“ (Zaehler in der Antwort).
+- `dashboard-pruefen.mjs` kennt zusaetzlich `--breiten 1280` (nicht im Standardlauf) fuer breite Tabellen.
+- Die Rechnungspruefung (w-414) ist keine Quelle: ihre Rechnungen sind keiner Kundenbestellung zugeordnet.
+
+## Zentrale Suche: Rufnummern und Belegnummern (30.11.2026)
+
+`operations/lib/kundensuche.mjs` gilt fuer die Befehlspalette (Cmd+K, `/`) und Kunden › Suche.
+
+- **Telefon** (Kunde, Liefer- und Rechnungsanschrift): Eine Eingabe ab sechs Ziffern wird als Ganzes
+  verglichen; `+49`, `0049`, `0`, `(0)` und Trennzeichen sind gleichwertig. Mit `+` oder `0` getippt
+  zaehlt sie ab Anfang, ohne Vorwahl als Stueck. Kuerzere Zahlen (Bestellnummer, PLZ) treffen nie
+  eine Rufnummer.
+- **Sendungs-, Lieferanten-Bestell- und AB-Nummer** aus dem Auftragsfluss: ganze Nummer, abgesetzter
+  Teil oder ab sechs Zeichen ein Stueck, mindestens vier Zeichen mit Ziffer, nie bei `#…`. Der Treffer
+  nennt Art, Nummer und Bestellung (`trefferNummer`). Alle Rollen sehen diese Felder auch im Einkauf.
+
+## Versandweg je Muster und Restposten-Regel (Inhaber 01.12.2026, Muster #1247)
+
+**Problem.** Die Packstation hielt jedes Muster für „direkt an den Kunden“, dessen Produkt die Stammroute
+`SUPPLIER_DIRECT` trägt – auch wenn die Bestellung an uns gegangen war. „Lieferung zu uns“ wurde beim
+Bestellen gar nicht festgehalten (Vermerk nur für „Kunde“), „bestellt“ und „vom Hersteller verschickt“ waren
+dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Bestellmail und Automatik.
+
+**Regel** (eine Quelle, Browser und Server: `docs/ai-dashboard/lib/musterweg.mjs`, `musterwegVon`):
+
+| Weg | Wort | Beleg |
+|---|---|---|
+| `hersteller_kunde` | Hersteller → Kunde | Vermerk `ueber: 'kunde'` beim Bestellen oder per Korrektur |
+| `hersteller_uns` | Hersteller → zu uns | Vermerk `ueber: 'laden'`, Wareneingang (`geliefert`, auch Teilwareneingang) |
+| `eigen` | aus unserem Laden | Musterlager, „Aus eigenem Bestand“, **Restposten** |
+| `ungeklaert` | Versandweg ungeklärt | bestellt, aber nirgends vermerkt – die Stammroute ist nur ein `vorschlag` |
+| `offen` | noch nicht bestellt | der Weg wird erst mit dem Lieferziel der Bestellnachricht festgelegt |
+
+- **Beleg statt Vermutung:** nur der Vermerk zählt. `ueberQuelle` an der Position nennt, woher er stammt
+  (`bestellnachricht`, `musterautomatik`, `dialog`, `sammelaktion`, `korrektur`, `abgleich-journal`, `abgleich-mail`).
+- **Neue Bestellungen** tragen den Weg aus der tatsächlich gewählten bzw. versendeten Bestellung ein: Mail-Dialog
+  (`lieferanten.mjs` → `markiereMail`: `kunde` → `kunde`, `laden` → `laden`), Musterautomatik (`lieferziel` der
+  gesendeten Sendung), „Bestellt“-Dialog und Sammelaktion fragen bei Mustern „Wohin schickt der Hersteller die
+  Muster?“ (Pflicht). Die Auftrags-Zeitleiste „Ware ist bestellt“ fragt nicht – das Muster steht dann ehrlich auf
+  „Versandweg ungeklärt“.
+- **Bestellt ≠ verschickt:** `herstellerVersand { am, von, quelle }` an der Position ist die getrennte,
+  menschliche Bestätigung „Hersteller hat verschickt…“ (`aktion: 'herstellerVersand'`, nur bei `bestellt` + `kunde`).
+  Sie ändert weder Schritt noch Bestelldatum und löst nie „raus“, eine Shopify-Buchung oder eine Kundenmail aus.
+  Zurücknehmbar; ein Wechsel auf „kommt zu uns“ oder „Zurück auf offen“ räumt sie weg (der Verlauf behält sie).
+- **Korrektur:** Packstation „Kommt direkt zum Kunden…“ / „Kommt zu uns…“ (`aktion: 'direktversand'`, `ueber`),
+  gilt für bestellte Muster, ändert nur den Vermerk. Der Umschlag steht bis dahin unter „Zu klären“ mit dem
+  Hinweis „Versandweg ungeklärt“ (gelbe Ampel, rot bleibt rot bei Überfälligkeit); „Alle angekommen“ und „Ist an
+  den Kunden raus…“ werden für ungeklärte Muster nicht angeboten.
+- **Gemischte Bestellungen:** Muster mit belegtem Direktversand bekommen einen **eigenen Umschlag**
+  (`packSchluessel` endet auf `#direkt`, Reiter „Vom Hersteller“) – er wird bei uns nie gepackt. Alles andere der
+  Bestellung bleibt im Packumschlag und wird normal bearbeitet. Beim Packen werden nie Muster des Direktumschlags
+  auf „raus“ gesetzt.
+- **Anzeige überall dieselbe:** `bausteine/lieferweg.mjs` `musterwegPlakette` in Packstation (Zeile je Muster), Einkauf
+  (Je Lieferant, Je Auftrag, Ablauf: „Versandweg ungeklärt · Muster da 0 von 1“) und Auftragsdetails („Versandweg“).
+
+**Restposten-Regel (dauerhaft).** *Alle Restposten liegen bei uns im Laden.* Ihr Muster wird nie beim Hersteller
+bestellt – weder per Bestellmail noch per Musterautomatik, auch nicht nach einer früheren Wahl „Beim Lieferanten
+bestellen“ (`musterOhneLieferant`, `restposten: true`). Erkannt wird ein Restposten an (1) Produktart oder Tag
+„Sonderposten“ des Quellprodukts (`musterQuelle.restposten`, die Quellvarianten-Abfrage holt `productType` und
+`tags`), (2) der SKU-Form der Restposten (`<Rolle>-VOR-ROLLE|-KETTEL|-RAUM|-ZS-<cm>`, `SP-…`). Hat ein Restposten
+beides nicht, steht er in keiner Regel – dann hilft die Wahl „Aus eigenem Bestand“ je Bestellung. Ein Restposten
+ist **nicht** automatisch gepackt: sein Muster steht in der Packstation auf „Restposten im Laden – noch
+zuschneiden“ und wird erst mit dem Haken packbereit; der Server lehnt „direkt zum Kunden“ und „beim Lieferanten
+bestellen“ für Restposten mit 409 ab.
+
+**Kennzeichnung in der Packstation.** Restposten-Muster tragen überall dieselbe gestrichelte Marke „✂ Von der Rolle
+schneiden · Rolle <Nr>“ (`rollenNummer`: Artikelnummer ohne `-VOR-…`): Kopfzeile, Musterzeile, Suche in „Muster kommt
+an“ und die Schneideliste (`schneideliste`, oben in der Sammelliste, je Rolle). Umschläge, in denen nichts mehr
+erwartet wird, aber noch zu schneiden ist, stehen im Reiter „✂ Von der Rolle“ (`umschlag.schneiden`,
+`zahlen.schneiden`) statt unter „Wartet auf Ware“; die Ampel mahnt ab 2 Tagen. „Muster kommt an“ listet weder
+Restposten noch Direktversand – dort kommt kein Paket.
+
+**Plan vor dem Bestellen.** `muster.lieferung` der privaten Lieferanten-Stammdaten (`kunde` | `laden`) erscheint bei
+offenen Mustern als „<Lieferant> schickt direkt an den Kunden“ bzw. „bei <Lieferant> bestellen, kommt zu uns“
+(`musterwegVon(…, { lieferziel })` → nur `vorschlag`). Er verschiebt keinen Umschlag und belegt nichts.
+
+**Direktumschlag.** Haken, „gepackt“, Druckvermerk und Klärung lehnt der Server dafür mit 409 ab. Kommt ein Muster
+per Korrektur doch zu uns (`kunde` → `laden`), verfallen Gepackt- und Gedruckt-Marken dieser Bestellung
+(`verwerfeMarken`). Hat eine Bestellung Muster in beiden Umschlägen (`bestellungen[].geteilt`), schließt „Kunde
+informieren…“ nie die ganze Bestellung ab: ein gesperrtes Muster geht einzeln weg („Ohne dieses Muster weiter
+packen“). „Ist an den Kunden raus…“ im Einkauf nimmt nur die Direktmuster in den Versanddialog (`data-af-nur`).
+Im Direktumschlag heißt es „Versand noch nicht bestätigt“ bzw. „Vom Hersteller verschickt“, nie „Fehlt“.
+
+**Bestand abgleichen.** `npm run -s muster:weg-abgleich [-- --mails <ordner>] [-- --schreiben]` (Mac mit privaten
+Daten) vergleicht offene bestellte Muster ohne Vermerk mit dem Versandprotokoll der Musterautomatik und gesendeten
+Bestellmails. Ein Beleg zählt nur, wenn er höchstens 36 Stunden vom Vermerk „bestellt“ entfernt ist; eine Mail muss
+zusätzlich im Abschnitt „Lieferanschrift (Kommission #…)“ genau dieser Bestellung eine Artikelzeile mit Artikelnummer
+bzw. Herstellerbezeichnung und – wo bekannt – Farbnummer aus „Farb-Nr.“ bzw. der Bezeichnung enthalten (die
+Listennummer zählt nie). Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
+als beim Hersteller bestellt stehen, werden gemeldet, nicht verändert. Eine Mail an den Laden nennt bewusst keine
+Kommission und belegt deshalb keine Bestellung.

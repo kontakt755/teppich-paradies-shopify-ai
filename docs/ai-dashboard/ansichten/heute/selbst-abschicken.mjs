@@ -93,7 +93,7 @@ function zeile(x, { erste, lesend }) {
 }
 
 /** Der Block; leer, solange nichts zu tun ist und die Regeldatei lesbar ist. */
-export function selbstAbschickenBlock(stand, { lesend = false } = {}) {
+export function selbstAbschickenBlock(stand, { lesend = false, ohneZahl = false } = {}) {
   if (!stand?.verfuegbar) return '';
   const n = stand.zeilen.length;
   // Eine beschaedigte Regeldatei sagt es laut - sonst stuende Lagerware still wieder unter "bestellen".
@@ -103,7 +103,7 @@ export function selbstAbschickenBlock(stand, { lesend = false } = {}) {
   const rest = stand.zeilen.slice(SELBST_SICHTBAR);
   const zeichne = (x, i) => zeile(x, { erste: i === 0, lesend });
   return `<section class="heute-geschaeft selbst-abschicken" aria-labelledby="heuteSelbstAbschicken"><div class="heute-geschaeft-kopf">
-    <h2 id="heuteSelbstAbschicken">Von uns abschicken${n ? ` · ${n}` : ''}</h2>
+    <h2 id="heuteSelbstAbschicken" tabindex="-1">Von uns abschicken${n && !ohneZahl ? ` · ${n}` : ''}</h2>
     <p>Ware, die wir selbst auf den Weg bringen: aus eigenem Lager zuschneiden oder Eingetroffenes packen und verschicken.</p></div>
     ${fehler}${sichtbar.map(zeichne).join('')}
     ${rest.length ? `<details class="selbst-mehr"><summary>${esc(plural(rest.length, 'weitere Position', 'weitere Positionen'))}</summary>${rest.map(x => zeile(x, { erste: false, lesend })).join('')}</details>` : ''}

@@ -16,6 +16,8 @@
                | Hauptzeile mit _Rollenzuschnitt (cm) ohne Zeile "Rollenzuschnitt"
                  derselben _Gruppe, die den Verbrauch deckt (Zuschnitt-Bundle,
                  gemeinsamer Rollenbestand)
+               | Hauptzeile mit _Formzuschlag (Cent) ohne Formzuschlag-Zeile
+                 derselben _Gruppe, die den Betrag deckt (tp-cart-formzuschlag-fehlt)
 
   Fail safe: Waisen sperren den Checkout (teil 'sperre'), ebenso fehlende,
   abweichende oder veraltete Zuschnitt-Attribute (Lieferschein liest nur
@@ -97,6 +99,7 @@
       # LiquidComplexity; default greift nur, solange keine Waise erkannt ist).
       capture tp_gz_it_zs
         render 'tp-cart-zuschnitt-fehlt', zeile: tp_gz_it
+        render 'tp-cart-formzuschlag-fehlt', zeile: tp_gz_it
         render 'tp-cart-laengenware', zeile: tp_gz_it, teil: 'waise', posten: cart.items
       endcapture
       assign tp_gz_it_waise = tp_gz_it_waise | default: tp_gz_it_zs | strip
@@ -221,6 +224,7 @@
     endif
     capture tp_gz_zs
       render 'tp-cart-zuschnitt-fehlt', zeile: line_item
+      render 'tp-cart-formzuschlag-fehlt', zeile: line_item
       render 'tp-cart-laengenware', zeile: line_item, teil: 'waise', posten: cart.items
     endcapture
     assign tp_gz_waise = tp_gz_waise | default: tp_gz_zs | strip
@@ -266,7 +270,8 @@
     elsif tp_gz_p['Kante umlaufend'] != blank
       assign tp_gz_text = tp_gz_p['Kante umlaufend'] | strip
     else
-      # Laengenware "10 × 95 cm", sonst die Stueckzahl (snippets/tp-cart-laengenware)
+      # Laengenware "10 × 95 cm", Formzuschlag "Form Rund", sonst die Stueckzahl
+      # (snippets/tp-cart-laengenware, LiquidComplexity)
       capture tp_gz_text
         render 'tp-cart-laengenware', zeile: line_item, teil: 'menge'
       endcapture

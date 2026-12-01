@@ -334,9 +334,28 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_bildnachweis_mobil": {
+              "type": "tp-bildnachweis",
+              "name": "TP Bildnachweis (Handy)",
+              "settings": {
+                "label": "Produktbilder:",
+                "sichtbarkeit": "mobil"
+              },
+              "blocks": {}
+            },
+            "tp_bildnachweis_desktop": {
+              "type": "tp-bildnachweis",
+              "name": "TP Bildnachweis (Desktop)",
+              "settings": {
+                "label": "Produktbilder:",
+                "sichtbarkeit": "desktop"
+              },
+              "blocks": {}
             }
           },
           "block_order": [
+            "tp_bildnachweis_mobil",
             "group_icgrde",
             "tp_aktion_hinweis",
             "tp_bewertungsbeleg_zubehoer",
@@ -349,7 +368,8 @@
             "tp_laengen_zuschnitt",
             "buy_buttons_eYQEYi",
             "tp_service_links_sales1",
-            "text_aEtTtq"
+            "text_aEtTtq",
+            "tp_bildnachweis_desktop"
           ]
         }
       },

@@ -18,6 +18,7 @@ import { LEISTUNG_LABEL, QUELLE_LABEL, STATUS_LABEL, serviceOffen, serviceLink }
 import { verzugAmpel, kundenErinnerung } from './auftrags-ablauf.mjs';
 import { WARTESCHWELLEN, tageMitBezug } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
+import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
 import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-lieferanten.mjs';
 import { belegMarke } from './lieferbelege.mjs';
@@ -194,6 +195,8 @@ const ROUTEN_OHNE_LIEFERANT = ['SAMPLE_STOCK', 'SAMPLE_CUT'];
 function musterEigen(p) {
   if (!p?.istMuster) return false;
   if (p.musterHerkunft === 'eigen_versand' || p.musterHerkunft === 'eigen_vorbei') return true;
+  // Restposten liegen alle bei uns im Laden (lib/musterweg.mjs): nie beim Hersteller bestellen.
+  if (p.restposten === true) return true;
   if (p.musterHerkunft === 'lieferant') return false;
   return ROUTEN_OHNE_LIEFERANT.includes(p.route) || ROUTEN_OHNE_LIEFERANT.includes(p.musterRoute);
 }
@@ -920,6 +923,37 @@ function ausAuslauf(quellen, jetzt) {
   return todos;
 }
 
+/** So lange gilt ein Befund der Produktdaten-Pruefung als neu; danach ist er bekannter Stand. */
+export const PRODUKTPRUEFUNG_NEU_TAGE = 7;
+/** Reihenfolge = Wichtigkeit: der erste Befund bekommt den Knopf ins Lexikon. */
+const PRODUKTPRUEFUNG_REGELN = [
+  ['preis', 'ohne Preis'], ['bild', 'ohne Bild'], ['rollenbreite', 'ohne Rollenbreite'],
+  ['einkauf', 'ohne Lieferant oder Artikelnummer'], ['sku-doppelt', 'doppelte SKU'], ['breite', 'Breite widersprüchlich'],
+];
+
+/**
+ * Produktdaten-Pruefung (stuendlich, quellen.shopwache.produktpruefung): nur Neues, als EIN To-do.
+ * `seit` schreibt operations/lib/produktdaten-pruefung.mjs fort - bekannte Faelle melden sich so nicht stuendlich neu.
+ */
+function ausProduktpruefung(quellen, jetzt) {
+  const rang = b => PRODUKTPRUEFUNG_REGELN.findIndex(([r]) => r === b.regel);
+  const neu = (quellen.shopwache?.produktpruefung?.befunde || [])
+    .filter(b => rang(b) >= 0 && (tageSeit(b.seit, jetzt) ?? PRODUKTPRUEFUNG_NEU_TAGE) < PRODUKTPRUEFUNG_NEU_TAGE)
+    .sort((a, b) => rang(a) - rang(b));
+  if (!neu.length) return [];
+  const zahlen = PRODUKTPRUEFUNG_REGELN.map(([r, wort]) => [neu.filter(b => b.regel === r).length, wort])
+    .filter(([n]) => n).map(([n, wort]) => `${n} ${wort}`);
+  const namen = [...new Set(neu.map(b => b.titel || b.handle))];
+  return [{
+    id: 'produktpruefung', art: 'produktpruefung', bereich: 'website', ton: neu.some(b => b.regel === 'preis') ? 'crit' : 'warn',
+    alterTage: Math.max(...neu.map(b => tageSeit(b.seit, jetzt))),
+    titel: `Produktdaten: ${neu.length} ${neu.length === 1 ? 'neuer Punkt' : 'neue Punkte'} zu prüfen`,
+    // Semikolon zwischen den Namen: Produkttitel enthalten selbst Kommas ("…, 10 kg").
+    kontext: [zahlen.join(', '), [namen.slice(0, 3).join('; '), namen.length > 3 ? `+${namen.length - 3} weitere` : null].filter(Boolean).join('; ')].join(' · '),
+    knopf: { text: 'Im Lexikon', href: `#/lexikon?${new URLSearchParams({ handle: neu[0].handle })}` },
+  }];
+}
+
 /**
  * Neuheiten aus der Auslauf-Pruefung: Artikel unserer Linien, die der Lieferant seit dem
  * letzten Lauf neu fuehrt und die nicht im Shop stehen. Anlegen nach Skill produktimport.
@@ -937,22 +971,59 @@ function ausNeuheiten(quellen, jetzt) {
 }
 
 /**
- * Ausschreibungen Bodenbelag im Umkreis (woechentlicher Lauf): neue Treffer seit dem
- * letzten Lauf als To-do fuer den Laden (Verlegeauftraege). Bewerben macht der Inhaber.
+ * Ausschreibungen Bodenbelag (`quellen.ausschreibungen` = /api/ausschreibungen/liste, nur Inhaber:
+ * Checklisten und woechentlicher Suchlauf, lib/ausschreibungen.mjs). Je offenem Verfahren mit naher oder
+ * ueberschrittener Frist eine Zeile - rot, wenn heute oder morgen bzw. vorbei. Ungepruefte Treffer
+ * stehen gebuendelt: mit naher Frist in einer Zeile, die uebrigen neuen in einer zweiten; jeder zaehlt
+ * einmal, und was schon einen Ordner hat, ist keiner mehr. Bewerben macht der Inhaber.
  */
-function ausAusschreibungen(quellen, jetzt) {
-  const d = quellen.shopwache?.ausschreibungen;
-  const neu = d?.neu || [];
-  if (!neu.length) return [];
-  const naechste = [...neu].sort((x, y) => String(x.frist || '9').localeCompare(String(y.frist || '9')))[0];
-  // Link aus dem Ausschreibungsfeed: nur http(s) wird zum Knopf (heute.mjs setzt ihn als href).
-  const link = sichereUrl(naechste.link);
-  return [{
-    id: 'ausschreibungen', art: 'ausschreibungen', bereich: 'laden', ton: '', alterTage: tageSeit(d.geprueftAm, jetzt),
-    titel: `Ausschreibung Bodenbelag: ${neu.length} neu im Umkreis`,
-    kontext: [naechste.auftraggeber, naechste.frist ? `Frist ${naechste.frist}` : null, 'prüfen, ob wir anbieten'].filter(Boolean).join(' · '),
-    knopf: link ? { text: 'Bekanntmachung', href: link } : undefined,
-  }];
+function ausAusschreibungen(quellen, k) {
+  const d = quellen.ausschreibungen;
+  if (!d?.verfuegbar) return [];
+  const basis = { art: 'ausschreibungen', bereich: 'laden', alterTage: null };
+  const ansehen = { text: 'Ansehen', href: '#/ausschreibungen' };
+  const datum = tag => tag.split('-').reverse().join('.');
+
+  const verfahren = (d.offen || []).map(e => ({ e, f: anstehendeFrist(e, k.heute) })).filter(x => x.f)
+    .sort((a, b) => a.f.tage - b.f.tage)
+    .map(({ e, f }) => {
+      const wann = f.tage < 0 ? 'vorbei' : f.tage === 0 ? 'heute' : f.tage === 1 ? 'morgen' : `in ${f.tage} Tagen`;
+      const dringend = f.tage <= 1;
+      return {
+        ...basis, id: `ausschreibung:${e.id}`, ton: dringend ? 'crit' : 'warn', zuerst: dringend,
+        titel: `Ausschreibung: ${f.art === 'frist' ? 'Frist' : 'Zwischenfrist'} ${wann} – ${e.titel}`,
+        kontext: [
+          f.art === 'frist' ? `Frist ${datum(f.tag)}${f.uhr ? `, ${f.uhr} Uhr` : ''}` : f.text,
+          AUSSCHREIBUNG_STATUS[e.status] || null,
+          f.tage < 0 ? 'abgegeben oder abgesagt? Stand nachtragen lassen' : e.naechsterSchritt,
+        ].filter(Boolean).join(' · '),
+        knopf: ansehen,
+      };
+    });
+
+  const ungeprueft = d.ungeprueft || [];
+  const nah = ungeprueft.filter(e => fristLage(e, k.heute).nah);
+  const neu = ungeprueft.filter(e => e.neu && !nah.includes(e));
+  // Beide Listen sind nach Frist sortiert: der erste Treffer ist der dringendste.
+  const kontextVon = (e, schluss) => [e.auftraggeber, e.frist ? `Frist ${datum(e.frist.tag)}` : null, e.ortUngeprueft ? 'Ort ungeprüft' : null, schluss].filter(Boolean).join(' · ');
+  if (nah.length) {
+    verfahren.push({
+      ...basis, id: 'ausschreibungen-frist', ton: 'warn',
+      titel: `Ausschreibungen: ${mehrzahl(nah.length, 'ungeprüfter Treffer', 'ungeprüfte Treffer')} mit Frist in höchstens ${FRIST_NAH_TAGE} Tagen`,
+      kontext: kontextVon(nah[0], 'ansehen, ob wir anbieten'), knopf: ansehen,
+    });
+  }
+  if (neu.length) {
+    // Link aus dem Ausschreibungsfeed: `portal` ist schon auf http(s) geprueft (heute.mjs setzt ihn als href).
+    const link = neu[0].portal;
+    verfahren.push({
+      ...basis, id: 'ausschreibungen', ton: '', alterTage: tageSeit(d.geprueftAm, k.jetzt),
+      titel: `Ausschreibung Bodenbelag: ${neu.length} neu im Umkreis`,
+      kontext: kontextVon(neu[0], 'prüfen, ob wir anbieten'),
+      knopf: link ? { text: 'Bekanntmachung', href: link } : undefined,
+    });
+  }
+  return verfahren;
 }
 
 /**
@@ -1018,7 +1089,11 @@ export function sicherungsLage(s, jetzt = new Date()) {
       kontext: 'Die tägliche Sicherung hat auf diesem Mac noch keinen Stand geschrieben – läuft sie? Claude Bescheid geben: „Sicherungsstand fehlt“' };
   }
   const fehler = s.letzterFehler;
-  if (!fehler && s.status !== 'alt' && s.status !== 'fehler') return null;
+  if (!fehler && s.status !== 'alt' && s.status !== 'fehler') {
+    if (!s.ohneRepo?.length) return null;
+    return { ton: 'warn', titel: `Sicherung ohne ${s.ohneRepo.join(' und ')}`,
+      kontext: 'Die übrigen Betriebsdaten sind gesichert, dieses Verzeichnis fehlte im letzten Lauf · Claude Bescheid geben: „Sicherung unvollständig“' };
+  }
   const zuletzt = s.letzterErfolg ? `letzte Sicherung ${SICHERUNG_ZEIT.format(new Date(s.letzterErfolg))}` : 'noch keine erfolgreiche Sicherung';
   const lange = !s.letzterErfolg || jetzt.getTime() - Date.parse(s.letzterErfolg) > 48 * 3600000;
   if (fehler) {
@@ -1116,9 +1191,10 @@ function alleTodos(quellen, opt) {
     ...ausFreigaben(quellen, k.jetzt),
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
+    ...ausProduktpruefung(quellen, k.jetzt),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
-    ...ausAusschreibungen(quellen, k.jetzt),
+    ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),
     ...ausHausverwaltungen(quellen),
     ...ausKundenterminen(quellen, k),
@@ -1154,6 +1230,7 @@ function fuerSicht(todos, sicht, alle) {
  *   akquise        faellige Wiedervorlagen (ansichten/akquise.mjs akquiseFaellig), nur beim Inhaber
  *   hausverwaltungen faellige Wiedervorlagen (ansichten/hausverwaltungen.mjs hausverwaltungenFaellig)
  *   shopwache      /api/shopwache/status, nur beim Inhaber gefuellt (mit `auslauf`, `routinen`)
+ *   ausschreibungen /api/ausschreibungen/liste, nur beim Inhaber gefuellt
  * @param {object} opt
  *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'alles'
  *   ich            Kuerzel des angemeldeten Benutzers

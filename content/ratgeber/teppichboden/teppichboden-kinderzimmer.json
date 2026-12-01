@@ -1,0 +1,81 @@
+{
+  "id": "RAT-TB-022",
+  "handle": "teppichboden-kinderzimmer",
+  "title": "Teppichboden fürs Kinderzimmer: Flor, Siegel und Verlegung",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Teppichboden eignet sich fürs Kinderzimmer?",
+  "begriff": "teppichboden kinderzimmer",
+  "nebenfragen": [
+    "Welche Siegel sind beim Teppichboden im Kinderzimmer wichtig?",
+    "Welche Nutzungsklasse braucht das Kinderzimmer?",
+    "Teppichboden im Kinderzimmer kleben oder lose verlegen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "welcher-teppichboden-fuer-welchen-raum",
+    "teppichboden-pflegen-und-flecken-entfernen",
+    "teppichboden-verlegen-lose-fixieren-oder-kleben"
+  ],
+  "naechster_schritt": "teppichboden-richtig-ausmessen",
+  "lexikon": [
+    "florhoehe",
+    "nutzungsklasse",
+    "velours"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Verbraucherzentrale: Schadstoffe im Kinderzimmer vermeiden (Siegel, PFAS, Verlegung, Lueften), abgerufen 2026-12-01",
+      "url": "https://www.verbraucherzentrale.de/schadstoffe-im-kinderzimmer-vermeiden"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Umweltbundesamt: Textile Bodenbelaege (Blauer Engel DE-UZ 128)",
+      "url": "https://www.umweltbundesamt.de/textile-bodenbelaege"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Einsatzbereiche textiler Beläge (EN 1307, Klassen Wohn-/Objektbereich)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/textile-bodenbelaege/einsatzbereiche-von-textilen-belaegen-959259"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten der Teppichboeden im Shop",
+      "url": "/collections/teppichboden-kinderzimmer"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-01",
+    "grund": "Siegelkriterien und Empfehlungen der Verbraucherzentrale koennen sich aendern"
+  },
+  "expert_input": [],
+  "excerpt": "Dichter, niedriger Flor, passende Nutzungsklasse, Siegel wie der Blaue Engel und die richtige Verlegung: worauf es bei Teppichboden im Kinderzimmer ankommt.",
+  "seo": {
+    "title": "Teppichboden Kinderzimmer: Flor, Siegel, Verlegung",
+    "description": "Teppichboden im Kinderzimmer: welcher Flor praktisch ist, welche Nutzungsklasse passt, was Blauer Engel und GUT bedeuten und wie Sie richtig verlegen."
+  },
+  "metafields": {
+    "kurzantwort": "Fürs Kinderzimmer eignet sich ein dichter, niedriger Teppichboden: Er lässt sich gut saugen und Kleinteile bleiben sichtbar. Bei viel Betrieb passt Nutzungsklasse 22 oder 23. Achten Sie auf ein Umweltsiegel wie den Blauen Engel am konkreten Produkt, verlegen Sie möglichst emissionsarm und lüften Sie danach häufig.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "rechner"
+    ],
+    "kollektion": "teppichboden-kinderzimmer",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

@@ -13,13 +13,16 @@
   @param {string} teil - 'waise': Text, wenn eine Zeile dieses Produkts keine
     "Laenge je Stueck" traegt oder ihr Sperrgut-Zuschlag (_Sperrgut = Varianten-
     ID des Zuschlags) nicht im Warenkorb steht (sperrt den Checkout), sonst nichts;
-    'menge': "10 × 95 cm", ohne Laengenangabe die Stueckzahl ("2 Stück")
+    'menge': "10 × 95 cm", Formzuschlag-Zeile "Form Rund", sonst die Stueckzahl ("2 Stück")
 {%- enddoc -%}
 {%- liquid
   assign tp_lw_laenge = zeile.properties['Länge je Stück'] | default: '' | strip
   if teil == 'menge'
     if tp_lw_laenge != blank
       echo zeile.properties['Anzahl'] | default: '1' | remove: 'Stück' | strip | append: ' × ' | append: tp_lw_laenge
+    elsif zeile.properties['Zu Teppich'] != blank and zeile.properties['Form'] != blank and zeile.properties['Maße'] == blank
+      # Formzuschlag: Menge = Cent, gezeigt wird die Form (der Betrag steht beim Preis).
+      echo zeile.properties['Form'] | strip | prepend: 'Form '
     else
       echo zeile.quantity | append: ' Stück'
     endif

@@ -61,6 +61,23 @@ const faelle = [
  ['MANIPULIERT: Oval-Kettel knapp 793->785', [mass(600,'200 × 300 cm','Oval'), kettel(785)], true, {klein:1}],
  ['ehrlich: Oval-Kettel gestreckt 100x500 (1050)', [mass(500,'100 × 500 cm','Oval'), kettel(1050)], false, {passt:2}],
  ['ehrlich: Oval-Kettel fast rund 300x310 (958)', [mass(930,'300 × 310 cm','Oval'), kettel(958)], false, {passt:2}],
+ ['ehrlich: Oval mit geraden Seiten 200x300 + Kettel 828', [mass(600,'200 × 300 cm','Oval mit geraden Seiten'), kettel(828)], false, {passt:2}],
+ ['ehrlich: Oval gerade, Seiten vertauscht 300x200 + Kettel 828', [mass(600,'300 × 200 cm','Oval gerade'), kettel(828)], false, {passt:2}],
+ ['MANIPULIERT: Oval-gerade-Kettel 828->826', [mass(600,'200 × 300 cm','Oval mit geraden Seiten'), kettel(826)], true, {klein:1}],
+ ['ehrlich: Halbrund 200 + Kettel 514', [mass(200,'200 × 100 cm','Halbrund'), kettel(514)], false, {passt:2}],
+ ['ehrlich: Halbrund 199 + Kettel 512', [mass(199,'199 × 100 cm','Halbrund'), kettel(512)], false, {passt:2}],
+ ['MANIPULIERT: Halbrund-Kettel 514->512', [mass(200,'200 × 100 cm','Halbrund'), kettel(512)], true, {klein:1}],
+ ['ehrlich: Sechseck 200 + Kettel 600 (3 x d)', [mass(400,'200 × 200 cm','Sechseck'), kettel(600)], false, {passt:2}],
+ ['MANIPULIERT: Sechseck-Kettel 600->590', [mass(400,'200 × 200 cm','Sechseck'), kettel(590)], true, {klein:1}],
+ ['ehrlich: Viertelkreis 150 + Kettel 536', [mass(225,'150 × 150 cm','Viertelkreis'), kettel(536)], false, {passt:2}],
+ ['MANIPULIERT: Viertelkreis-Kettel 536->530', [mass(225,'150 × 150 cm','Viertelkreis'), kettel(530)], true, {klein:1}],
+ ['ehrlich: Dreieck 200x300 + Kettel 861', [mass(600,'200 × 300 cm','Dreieck'), kettel(861)], false, {passt:2}],
+ ['MANIPULIERT: Dreieck-Kettel 861->855', [mass(600,'200 × 300 cm','Dreieck'), kettel(855)], true, {klein:1}],
+ ['ehrlich: Achteck 200 + Kettel 663', [mass(400,'200 × 200 cm','Achteck'), kettel(663)], false, {passt:2}],
+ ['MANIPULIERT: Achteck-Kettel 663->650', [mass(400,'200 × 200 cm','Achteck'), kettel(650)], true, {klein:1}],
+ ['ehrlich: Abgerundete Ecken R 30 + Kettel 948', [mass(600,'200 × 300 cm','Abgerundete Ecken',{Eckradius:'30 cm'}), kettel(948)], false, {passt:2}],
+ ['ehrlich: Abgerundete Ecken ohne Radius + Kettel 1000', [mass(600,'200 × 300 cm','Abgerundete Ecken'), kettel(1000)], false, {passt:2}],
+ ['MANIPULIERT: Abgerundete Ecken R 30, Kettel 948->940', [mass(600,'200 × 300 cm','Abgerundete Ecken',{Eckradius:'30 cm'}), kettel(940)], true, {klein:1}],
  ['MANIPULIERT: alle Properties entfernt bei 0,01-Produkt', [line('Teppich nach Maß',50,{},true)], true, {unlesbar:1}],
  ['Waise: Kettel ohne Teppich', [kettel(1000,'K9'), stueck(1)], true, {waise:1}],
  ['Unlesbar: Masse Muell', [mass(600,'<b>x</b>')], true, {unlesbar:1}],
@@ -297,4 +314,110 @@ test('Laengenware – zu klein und zu gross zugleich: Banner fuer zu wenig gewin
 
 test('Laengenware – die Mail liest das Metafeld, nicht nur die Properties', () => {
   assert.match(tpl, /line\.product\.metafields\.custom\.preis_pro_001_lfm/);
+});
+
+// --- Echte Umfaenge: die ganzzahlige Naeherung der Mail weicht hoechstens 1 cm ab ----
+
+import { createRequire } from 'node:module';
+createRequire(import.meta.url)('../../assets/tp-masstepich-rechnung.js');
+const M = globalThis.TPMass;
+const sollAusMail = async (form, w, l, ecke) => {
+  const extra = ecke ? { Eckradius: `${ecke} cm` } : {};
+  const html = await eng.parseAndRender(tpl, { line_items: [mass(w * l, `${w} × ${l} cm`, form, extra), kettel(1)] });
+  return Number(html.match(/zum Maß gehören mind\. (\d+) × 0,01 m</)[1]);
+};
+
+test('Umfang neuer Formen: Mail-Naeherung hoechstens 1 cm unter dem Rechenkern, nie darueber', async () => {
+  const faelle = [];
+  for (const d of [50, 99, 150, 201, 333, 400, 777, 1000]) {
+    faelle.push(['Sechseck', 'sechseck', d, d], ['Achteck', 'achteck', d, d], ['Viertelkreis', 'viertelkreis', d, d]);
+  }
+  for (const [w, l] of [[50, 50], [99, 301], [200, 300], [237, 368], [400, 1000], [333, 777]]) {
+    faelle.push(['Dreieck', 'dreieck', w, l]);
+    for (const r of [0, 10, 20, 30]) faelle.push(['Abgerundete Ecken', 'abgerundete-ecken', w, l, r]);
+  }
+  for (const [name, key, w, l, r] of faelle) {
+    const kern = M.kanteEinheiten(M.umfangM(key, w, l, r));
+    const mail = await sollAusMail(name, w, l, r);
+    assert.ok(mail <= kern + 1 && mail >= kern - 1, `${name} ${w} x ${l} R ${r ?? '-'}: Mail ${mail}, Kern ${kern}`);
+  }
+});
+
+// --- Formzuschlag ---------------------------------------------------------------
+
+const rund = (fz = '4900') => mass(400, 'Ø 200 cm', 'Rund', { 'Kante umlaufend': '6,28 m', ...(fz ? { _Formzuschlag: fz } : {}) });
+const zuschlagZeile = (q, g = 'K1', handle = 'formzuschlag') => { const z = line('Formzuschlag', q, { 'Zu Teppich': 'Wovena', Farbe: 'Sand', Form: 'Rund', _Gruppe: g }); z.product = { ...z.product, handle }; return z; };
+const mail = items => eng.parseAndRender(tpl, { line_items: items });
+// Review PR 2419: Pflicht aus der Produktregel (line.product.metafields.service.formzuschlag),
+// nicht aus Kennungen, die der Kunde entfernen kann.
+const mitRegel = (zeile, regel = { rund_oval: { fest_cent: 4900 }, sonder: { prozent: 5 } }) =>
+  ({ ...zeile, product: { metafields: { ...zeile.product.metafields, service: { formzuschlag: { value: regel } } } } });
+const ohneProps = (zeile, ...keys) => ({ ...zeile, properties: zeile.properties.filter(p => !keys.includes(p[0] ?? p.first)) });
+
+
+test('Formzuschlag: passende Zeile ist keine Ware und kein Alarm', async () => {
+  // Die Zuschlagzeile gehoert zu einem Teppich, dessen Produkt die Regel traegt.
+  const html = await mail([mitRegel(rund()), kettel(628), zuschlagZeile(4900)]);
+  assert.ok(html.includes('<strong>Formzuschlag</strong>'));
+  assert.ok(!html.includes('FORMZUSCHLAG FEHLT'));
+  assert.ok(!html.includes('NICHT ZUSCHNEIDEN'));
+  assert.equal((html.match(/>passt</g) || []).length, 2);
+});
+
+test('Formzuschlag: fehlende oder zu kleine Zeile meldet die Mail', async () => {
+  for (const items of [[rund(), kettel(628)], [rund(), kettel(628), zuschlagZeile(4800)], [rund(), kettel(628), zuschlagZeile(4900, 'K2')]]) {
+    const html = await mail(items);
+    assert.ok(html.includes('FORMZUSCHLAG FEHLT – VOR DEM ZUSCHNITT PRÜFEN.'));
+    assert.match(html, /zur Form gehören 4900 × 0,01 €/);
+  }
+  // Zuschlagzeile ohne Teppich ist eine Waise.
+  assert.ok((await mail([zuschlagZeile(4900, 'K9')])).includes('Service ohne Teppich'));
+  // Ohne _Formzuschlag (Rechteck, Produkt ohne Regel) keine Meldung.
+  assert.ok(!(await mail([mass(600), kettel(1000)])).includes('FORMZUSCHLAG'));
+});
+
+test('Formzuschlag: Produktregel verlangt den Zuschlag, auch ohne _Formzuschlag, _Gruppe oder Form', async () => {
+  const pflicht = /FORMZUSCHLAG FEHLT[\s\S]*zur Form gehört laut Produkt ein Formzuschlag/;
+  for (const zeile of [
+    ohneProps(rund(null), '_Gruppe'),
+    ohneProps(rund(null), 'Form', '_Gruppe'),
+    ohneProps(mass(600, '200 × 300 cm', 'Rechteck', { Eckradius: '30 cm' }), 'Form'),
+  ]) {
+    const html = await mail([mitRegel(zeile)]);
+    assert.ok(html.includes('FORMZUSCHLAG FEHLT – VOR DEM ZUSCHNITT PRÜFEN.'));
+    assert.match(html, pflicht);
+  }
+  // _Gruppe entfernt, Zuschlagzeile noch da: deckt den Teppich nicht.
+  assert.match(await mail([mitRegel(ohneProps(rund(), '_Gruppe')), zuschlagZeile(4900)]), /FORMZUSCHLAG FEHLT/);
+  // Mit Zeile und _Formzuschlag: wie bisher, kein Alarm.
+  assert.ok(!(await mail([mitRegel(rund()), kettel(628), zuschlagZeile(4900)])).includes('FORMZUSCHLAG FEHLT'));
+  // Rechteck, Gruppe ohne Eintrag oder 0: keine Pflicht.
+  assert.ok(!(await mail([mitRegel(mass(600), { rund_oval: { fest_cent: 4900 } }), kettel(1000)])).includes('FORMZUSCHLAG'));
+  assert.ok(!(await mail([mitRegel(rund(null), { sonder: { fest_cent: 900 } }), kettel(628)])).includes('FORMZUSCHLAG FEHLT'));
+  assert.ok(!(await mail([mitRegel(rund(null), { rund_oval: { fest_cent: 0 } }), kettel(628)])).includes('FORMZUSCHLAG FEHLT'));
+});
+
+test('Formzuschlag: Haupt- und Zuschlagzeile nach Produkt, nie nach Properties (Review PR 2419, Runde 2)', async () => {
+  const fehlt = 'FORMZUSCHLAG FEHLT – VOR DEM ZUSCHNITT PRÜFEN.';
+  // "Zu Teppich" an der Teppichzeile tarnt sie nicht als Service.
+  const getarnt = rund(null); getarnt.properties = [...getarnt.properties, ['Zu Teppich', 'Wovena']];
+  assert.ok((await mail([mitRegel(getarnt)])).includes(fehlt));
+  // Fremde Zeile mit passenden Properties deckt nicht und ist keine "keine Ware"-Zeile.
+  const fremd = zuschlagZeile(4900, 'K1', 'fussleiste');
+  const html = await mail([mitRegel(rund()), kettel(628), fremd]);
+  assert.ok(html.includes(fehlt));
+  assert.ok(!html.includes('<strong>Formzuschlag</strong>'));
+  // Die echte Zuschlagzeile zaehlt auch ohne "Form"/"Zu Teppich".
+  const nackt = zuschlagZeile(4900); nackt.properties = [['_Gruppe', 'K1']];
+  const ok = await mail([mitRegel(rund()), kettel(628), nackt]);
+  assert.ok(!ok.includes('FORMZUSCHLAG FEHLT'));
+  assert.ok(ok.includes('<strong>Formzuschlag</strong>'));
+  // Mass entfernt oder Anfrageform als Tarnung: Pflicht bleibt.
+  assert.ok((await mail([mitRegel(ohneProps(rund(null), 'Maße', 'Form'))])).includes(fehlt));
+  assert.ok((await mail([mitRegel(mass(400, 'Ø 200 cm', 'Skizze'))])).includes(fehlt));
+  // Zwei Teppiche einer Gruppe teilen sich keine Zuschlagzeile.
+  assert.ok((await mail([mitRegel(rund()), mitRegel(rund()), zuschlagZeile(4900)])).includes(fehlt));
+  // Fester Zuschlag: ein verkleinertes _Formzuschlag hilft nicht.
+  assert.ok((await mail([mitRegel(rund('1')), kettel(628), zuschlagZeile(1)])).includes(fehlt));
+  assert.match(await mail([mitRegel(rund('1')), kettel(628), zuschlagZeile(1)]), /zur Form gehören 4900 × 0,01 €/);
 });

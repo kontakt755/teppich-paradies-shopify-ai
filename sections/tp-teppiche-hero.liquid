@@ -55,7 +55,7 @@
             <button type="submit" class="tp-tep-btn tp-tep-btn--primary tp-tep-rechner__los">Preise für mein Maß</button>
           </div>
           <p class="tp-tep-rechner__fehler" data-tp-rechner-fehler role="alert" hidden></p>
-          <p class="tp-tep-rechner__hinweis">Reihenfolge egal · ab 50 × 50 cm · Preis je Qualität sofort</p>
+          <p class="tp-tep-rechner__hinweis">Preis fürs Rechteck, ab 50 × 50 cm. Andere Formen wählen Sie am Produkt.</p>
         </form>
         {% render 'tp-format-links' %}
       {%- endif -%}
@@ -92,6 +92,8 @@
     {%- endif -%}
   </div>
   {%- if tp_th_rechner -%}
+    {%- comment -%} Immer im Dokument, sonst melden Vorlesegeraete das erste Ergebnis nicht {%- endcomment -%}
+    <p class="tp-tep-sr" role="status" data-tp-rechner-status></p>
     <div class="tp-tep-wrap tp-tep-rechner__ergebnis" data-tp-rechner-ergebnis hidden>
       <div class="tp-tep-rechner__kopf">
         <p class="tp-tep-rechner__summe" data-tp-rechner-summe></p>

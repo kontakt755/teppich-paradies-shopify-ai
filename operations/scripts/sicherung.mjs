@@ -15,6 +15,10 @@
  * in sicherungsstand.json (`kopie`). Das Skript verschluesselt nicht selbst.
  * Wiederherstellen: operations/README.md, Abschnitt "Wiederherstellen nach einem Ausfall".
  *
+ * Zusaetzlich geht je ein vollstaendiges `git bundle --all` der Auftrags-App und des
+ * Gedaechtnis-Vaults mit ins Archiv (repoBundles). Fehlt ein Repository oder scheitert sein
+ * Bundle, warnt der Lauf und sichert alles Uebrige; Uncommittetes steckt nie im Bundle.
+ *
  * Der Auftragsstatus (operations/lib/auftragsstatus.mjs, "wer hat was
  * bestellt") existiert NUR lokal unter $TP_PRIVAT_DIR/auftragsstatus.json -
  * ohne Sicherung ist er bei einem Festplattenschaden unwiederbringlich weg.
@@ -39,6 +43,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { gedaechtnisOrdner, ohneGitUmgebung } from '../lib/betriebszustand.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const STANDARD_PRIVAT_DIR = path.join(os.homedir(), 'teppich-paradies-analyse');
@@ -142,12 +147,26 @@ export const SICHERUNGSPFADE = Object.freeze([
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im
   // Repository (Dashboard, Shop-Wache, Aufgabenwaechter, Lieferantenseiten).
   'dienste',
+  // git-Bundles der Auftrags-App und des Gedaechtnis-Vaults, die jeder Lauf vor dem Archivieren
+  // neu schreibt (repoBundles).
+  'repo-bundles',
   // Alte Bestellexporte (operations/lib/altexporte.mjs): der einzige Beleg, was wann endgueltig geloescht wurde.
   'altexporte-protokoll.jsonl',
 ]);
 
 /** Ordner unter $TP_PRIVAT_DIR fuer den Abzug der Mac-Dienste. */
 export const DIENSTE_ORDNER = 'dienste';
+
+/** Ordner unter $TP_PRIVAT_DIR fuer die git-Bundles. */
+export const REPO_ORDNER = 'repo-bundles';
+
+/** Repositorys, die es ausser diesem Repository auf dem Mac gibt. */
+export function standardRepos(home = os.homedir(), env = process.env) {
+  return [
+    { name: 'auftrags-app', titel: 'Auftrags-App', pfad: path.join(home, 'Developer', 'tp-auftrags-app') },
+    { name: 'gedaechtnis', titel: 'Gedaechtnis-Vault', pfad: gedaechtnisOrdner(home, env) },
+  ];
+}
 
 /**
  * Lokale Ablagen unter $TP_PRIVAT_DIR, die bewusst NICHT ins Tagesarchiv gehoeren - mit Grund.
@@ -157,7 +176,9 @@ export const DIENSTE_ORDNER = 'dienste';
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
+  'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',
   'laden-postfach.json': 'Zugang zum Laden-Postfach - neu anlegen',
   'laden-mails.json': 'Zwischenspeicher der Laden-Mails - wird beim naechsten Abruf neu aufgebaut',
@@ -186,6 +207,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
+  'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',
   'betrieb-nachziehen.json': 'Stand des Nachziehens - entsteht neu',
   'sicherungsstand.json': 'Beleg der Sicherung selbst',
@@ -244,6 +266,65 @@ export function dienstPlistsAbziehen(launchAgentsDir, privatDir) {
   return { kopiert, ausgelassen };
 }
 
+/** Uncommittete Eintraege ueber alle Arbeitskopien eines Repositorys; null = nicht ermittelbar. */
+function offeneAenderungen(lauf) {
+  try {
+    const kopien = lauf(['worktree', 'list', '--porcelain']).split('\n')
+      .filter((z) => z.startsWith('worktree ')).map((z) => z.slice('worktree '.length)).filter((p) => fs.existsSync(p));
+    // --no-optional-locks: status liest nur und schreibt auch den Index nicht neu.
+    const je = kopien.map((p) => lauf(['--no-optional-locks', 'status', '--porcelain'], p).split('\n').filter(Boolean).length);
+    return { offen: je.reduce((a, b) => a + b, 0), offenKopien: je.filter(Boolean).length };
+  } catch { return { offen: null, offenKopien: null }; }
+}
+
+/**
+ * Schreibt je Repository ein Bundle mit allen Branches und Tags nach
+ * $TP_PRIVAT_DIR/repo-bundles/<name>.bundle und prueft es mit `git bundle verify`. Erst ein
+ * geprueftes Bundle ersetzt das vorige. Wirft nie: fehlt das Repository oder scheitert git,
+ * steht der Grund im Ergebnis und das letzte gute Bundle bleibt (`alterStand`) - sonst fiele
+ * mit einem verlorenen Repository nach 30 Tagen auch seine letzte Sicherung heraus.
+ * Das Repository selbst wird nur gelesen.
+ */
+export function repoBundles(repos, privatDir, { git = execFileSync } = {}) {
+  const ordner = path.join(privatDir, REPO_ORDNER);
+  const ergebnis = repos.map(({ name, titel, pfad }) => {
+    const datei = path.join(ordner, `${name}.bundle`);
+    const tmp = `${datei}.${process.pid}.tmp`;
+    const lauf = (args, in_ = pfad) => String(git('git', ['-C', in_, ...args],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: ohneGitUmgebung(), timeout: 5 * 60_000, maxBuffer: 16 * 1024 * 1024 }) ?? '');
+    try {
+      // Ohne eigenes .git naehme git ein Repository weiter oben - das waere das falsche.
+      if (!fs.existsSync(path.join(pfad, '.git'))) throw new Error(`Kein Repository unter ${pfad}`);
+      fs.mkdirSync(ordner, { recursive: true, mode: 0o700 });
+      lauf(['bundle', 'create', tmp, '--all']);
+      fs.chmodSync(tmp, 0o600);
+      lauf(['bundle', 'verify', tmp]);
+      fs.renameSync(tmp, datei);
+      return { name, titel, ok: true, bytes: fs.statSync(datei).size, ...offeneAenderungen(lauf) };
+    } catch (err) {
+      const alt = fs.statSync(datei, { throwIfNoEntry: false });
+      return { name, titel, ok: false, fehler: String(err.stderr || err.message).trim().slice(0, 300), alterStand: alt ? alt.mtime.toISOString() : null };
+    } finally {
+      fs.rmSync(tmp, { force: true });
+      fs.rmSync(`${tmp}.lock`, { force: true });
+    }
+  });
+  // Nichts gebuendelt und nichts Altes da: kein leerer Ordner im Archiv.
+  if (fs.existsSync(ordner) && fs.readdirSync(ordner).length === 0) fs.rmdirSync(ordner);
+  return ergebnis;
+}
+
+/** Eine Zeile je Repository fuer das Protokoll der Sicherung. */
+export function repoMeldung(r) {
+  if (!r.ok) {
+    const alt = r.alterStand ? `im Archiv liegt ein aelteres Bundle vom ${r.alterStand}` : 'im Archiv liegt keines';
+    return `WARNUNG: Repository ${r.titel} nicht gesichert (${r.fehler}); ${alt}. Die uebrige Sicherung laeuft weiter.`;
+  }
+  const offen = r.offen === null ? '; uncommittete Aenderungen nicht ermittelbar'
+    : r.offen > 0 ? `; ${r.offen} uncommittete Eintraege in ${r.offenKopien} Arbeitskopien sind nicht enthalten` : '';
+  return `Repository ${r.titel}: Bundle geschrieben und geprueft (${(r.bytes / (1024 * 1024)).toFixed(2)} MB)${offen}`;
+}
+
 /** Welche der SICHERUNGSPFADE existieren tatsaechlich unter privatDir (Dateien und Ordner). */
 export function vorhandeneQuellen(privatDir, pfade = SICHERUNGSPFADE) {
   return pfade.filter((rel) => fs.existsSync(path.join(privatDir, rel)));
@@ -255,16 +336,17 @@ export function vorhandeneQuellen(privatDir, pfade = SICHERUNGSPFADE) {
  * einzige Quelle existiert (nichts zu sichern waere ein stiller Datenverlust,
  * kein normaler Zustand).
  */
-export function sichern({ privatDir = STANDARD_PRIVAT_DIR, ziel = null, jetzt = new Date(), tar = execFileSync, launchAgentsDir = null } = {}) {
+export function sichern({ privatDir = STANDARD_PRIVAT_DIR, ziel = null, jetzt = new Date(), tar = execFileSync, launchAgentsDir = null, repos = [], git = execFileSync } = {}) {
   const zielDir = ziel || path.join(privatDir, 'sicherungen');
   fs.mkdirSync(zielDir, { recursive: true, mode: 0o700 });
 
-  // Erst pruefen, ob unter privatDir ueberhaupt Betriebsdaten liegen - der Abzug der Dienste
-  // allein darf einen falschen Ordner nicht zu einer "erfolgreichen" Sicherung machen.
-  if (vorhandeneQuellen(privatDir).filter((p) => p !== DIENSTE_ORDNER).length === 0) {
+  // Erst pruefen, ob unter privatDir ueberhaupt Betriebsdaten liegen - Abzug der Dienste und
+  // Bundles allein duerfen einen falschen Ordner nicht zu einer "erfolgreichen" Sicherung machen.
+  if (vorhandeneQuellen(privatDir).filter((p) => p !== DIENSTE_ORDNER && p !== REPO_ORDNER).length === 0) {
     throw new Error(`Keine Betriebsdaten unter ${privatDir} gefunden - nichts zu sichern (geprueft: ${SICHERUNGSPFADE.join(', ')}).`);
   }
   const dienste = dienstPlistsAbziehen(launchAgentsDir, privatDir);
+  const bundles = repoBundles(repos, privatDir, { git });
   const quellen = vorhandeneQuellen(privatDir);
   const uebersprungen = SICHERUNGSPFADE.filter((p) => !quellen.includes(p));
 
@@ -290,9 +372,9 @@ export function sichern({ privatDir = STANDARD_PRIVAT_DIR, ziel = null, jetzt = 
   // Erst nach fertigem Archiv: die Oberflaeche zeigt einen belegten Erfolg, keinen Versuch.
   const stand = path.join(privatDir, 'sicherungsstand.json');
   const standTmp = `${stand}.${process.pid}.tmp`;
-  fs.writeFileSync(standTmp, JSON.stringify({ letzterErfolg: jetzt.toISOString(), bytes, quellenAnzahl: quellen.length }), { mode: 0o600 });
+  fs.writeFileSync(standTmp, JSON.stringify({ letzterErfolg: jetzt.toISOString(), bytes, quellenAnzahl: quellen.length, ...(bundles.length ? { repos: bundles } : {}) }), { mode: 0o600 });
   fs.renameSync(standTmp, stand);
-  return { archiv, quellen, uebersprungen, bytes, dienste };
+  return { archiv, quellen, uebersprungen, bytes, dienste, repos: bundles };
 }
 
 /**
@@ -376,7 +458,7 @@ async function main() {
   console.log(`${zeit()} Sichere Betriebsdaten aus ${privatDir} nach ${zielDir} ...`);
   let ergebnis;
   try {
-    ergebnis = sichern({ privatDir, ziel: zielDir, jetzt, launchAgentsDir: path.join(os.homedir(), 'Library', 'LaunchAgents') });
+    ergebnis = sichern({ privatDir, ziel: zielDir, jetzt, launchAgentsDir: path.join(os.homedir(), 'Library', 'LaunchAgents'), repos: standardRepos() });
   } catch (err) {
     console.error(`${zeit()} Sicherung fehlgeschlagen: ${err.message}`);
     fehlerVermerken(privatDir, { am: jetzt.toISOString(), meldung: String(err.message).slice(0, 300) });
@@ -393,6 +475,7 @@ async function main() {
   if (ergebnis.dienste.ausgelassen.length > 0) {
     console.log(`Mac-Dienste mit Zugangsdaten nicht gesichert: ${ergebnis.dienste.ausgelassen.join(', ')}`);
   }
+  for (const r of ergebnis.repos) (r.ok ? console.log : console.warn)(`${zeit()} ${repoMeldung(r)}`);
 
   const { geloescht } = alteSicherungenAufraeumen({ ziel: zielDir, aufbewahrenTage, jetzt });
   if (geloescht.length > 0) {

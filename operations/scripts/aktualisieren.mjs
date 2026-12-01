@@ -131,13 +131,15 @@ async function fuehreAus(name, fn) {
 async function teilLexikon(dir) {
   const { ladeLive, ladeLieferantSuchen } = await import('./lexikon-export.mjs');
   const { aufbereiten } = await import('../lib/lexikon.mjs');
+  const { mitVerlauf } = await import('../lib/lexikon-verlauf.mjs');
   const daten = await ladeLive();
   // Gleiche Aufbereitung wie `npm run lexikon:export` - ohne lieferantSuchen
   // verloeren die Varianten ihren Suchlink, sobald der Dienst statt des
   // Handexports schreibt.
-  const modell = aufbereiten(daten, { lieferantSuchen: ladeLieferantSuchen() });
   const ziel = path.join(dir, 'lexikon', 'produkte.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
+  // Geloeschte Farben und Produkte bleiben auffindbar (lexikon-verlauf.mjs).
+  const modell = mitVerlauf(aufbereiten(daten, { lieferantSuchen: ladeLieferantSuchen() }), ziel);
   fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
   return { anzahl: modell.anzahl };
 }
@@ -178,7 +180,7 @@ query OpsQuellvarianten($ids: [ID!]!) {
       lieferant: metafields(namespace: "lieferant", first: 10) { nodes { namespace key type value } }
       custom: metafields(namespace: "custom", first: 20) { nodes { namespace key type value } }
       product {
-        id handle title
+        id handle title productType tags
         metafields(namespace: "custom", first: 20) { nodes { namespace key type value } }
         grosshandel: metafields(namespace: "grosshandel", first: 5) { nodes { namespace key type value } }
       }

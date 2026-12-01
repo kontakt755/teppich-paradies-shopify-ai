@@ -47,6 +47,15 @@ function selbstversandKaputt(sv) {
   });
 }
 
+/**
+ * Ungueltiges Unterobjekt `herstellerVersand`? Vom Menschen bestaetigt: der Hersteller hat das Muster
+ * verschickt ({ am, von, quelle }, alles Text). Eine Bestellung allein ist kein Versandnachweis.
+ */
+function herstellerVersandKaputt(hv) {
+  if (hv == null) return false;
+  return typeof hv !== 'object' || Array.isArray(hv) || typeof hv.am !== 'string' || typeof hv.von !== 'string' || (hv.quelle != null && typeof hv.quelle !== 'string');
+}
+
 export const STATUS_LABEL = Object.freeze({
   bestellt: 'Bestellt',
   geliefert: 'Geliefert an uns',
@@ -103,6 +112,7 @@ export function leseAlle(file) {
       if (!e || typeof e !== 'object' || Array.isArray(e)) return true;
       if (e.uebernahme != null && (typeof e.uebernahme !== 'object' || Array.isArray(e.uebernahme) || typeof e.uebernahme.id !== 'string' || typeof e.uebernahme.person !== 'string')) return true;
       if (selbstversandKaputt(e.selbstversand)) return true;
+      if (herstellerVersandKaputt(e.herstellerVersand)) return true;
       const b = e.beschaffung;
       if (b != null && (typeof b !== 'object' || Array.isArray(b))) return true;
       if (b?.liefertermin != null && (typeof b.liefertermin !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.liefertermin) || !Number.isFinite(Date.parse(b.liefertermin)) || new Date(b.liefertermin).toISOString().slice(0, 10) !== b.liefertermin)) return true;
@@ -160,7 +170,7 @@ function clip(text, max) {
  *                                     null nimmt den Vermerk zurueck, ohne Angabe bleibt er, wie er war.
  * @param {Date}   [p.jetzt]
  */
-function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, jetzt = new Date() } = {}) {
+function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, ueberQuelle = null, jetzt = new Date() } = {}) {
   const key = positionKey(orderId, lineItemId);
   if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
   if (!STATUS_ORDER.includes(status)) throw new AuftragsstatusFehler(`Unbekannter Status "${status}"`);
@@ -183,7 +193,11 @@ function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmen
   };
   if (status === 'bestellt') {
     eintrag.lieferantBestellnummer = lieferantBestellnummer ? clip(lieferantBestellnummer, 200) : (bisher.lieferantBestellnummer || null);
-    if (ueber !== undefined) eintrag.ueber = UEBER_WERTE.includes(ueber) ? ueber : null;
+    if (ueber !== undefined) {
+      eintrag.ueber = UEBER_WERTE.includes(ueber) ? ueber : null;
+      // Woher der Vermerk stammt (Bestellnachricht, Musterautomatik, Dialog): nachpruefbar, nie still ueberschrieben.
+      if (eintrag.ueber) eintrag.ueberQuelle = ueberQuelle ? clip(ueberQuelle, 60) : 'dialog'; else delete eintrag.ueberQuelle;
+    }
     // Beim Lieferanten Bestelltes kommt nie "aus Lager" - der Vermerk gehoert zu "Zugeschnitten".
     if (eintrag.ueber === 'lager') eintrag.ueber = null;
   }
@@ -268,7 +282,7 @@ export function vermerkeShopifyVersand(file, { orderId, lineItemId, vermerk } = 
  * und mit `auchOffen` wird eine Position ohne Schritt dabei als bestellt eingetragen (der Knopf heisst
  * "Bestellt – …": bestellt wurde am Telefon oder im Portal, nicht ueber die Bestellmail).
  */
-export function vermerkeDirektversand(file, { orderId, lineItemId, actor, ueber = 'kunde', auchOffen = false, jetzt = new Date() } = {}) {
+export function vermerkeDirektversand(file, { orderId, lineItemId, actor, ueber = 'kunde', auchOffen = false, quelle = 'korrektur', jetzt = new Date() } = {}) {
   const key = positionKey(orderId, lineItemId);
   if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
   if (!actor) throw new AuftragsstatusFehler('actor (gh-Login) ist Pflicht');
@@ -278,12 +292,40 @@ export function vermerkeDirektversand(file, { orderId, lineItemId, actor, ueber 
   const zeit = jetzt.toISOString();
   if (auchOffen && !bisher?.status) {
     alle[key] = { ...bisher, orderId: String(orderId), lineItemId: String(lineItemId), status: 'bestellt', bestelltAm: zeit, bestelltVon: actor,
-      lieferantBestellnummer: bisher?.lieferantBestellnummer || null, ueber, aktualisiertAm: zeit, aktualisiertVon: actor };
+      lieferantBestellnummer: bisher?.lieferantBestellnummer || null, ueber, ueberQuelle: clip(quelle, 60), aktualisiertAm: zeit, aktualisiertVon: actor };
     schreibeAlle(file, alle);
     return alle[key];
   }
   if (bisher?.status !== 'bestellt') throw new AuftragsstatusFehler('Nur eine beim Lieferanten bestellte Position kann als Direktversand vermerkt werden.', 409);
-  alle[key] = { ...bisher, ueber, aktualisiertAm: zeit, aktualisiertVon: actor };
+  const neu = { ...bisher, ueber, ueberQuelle: clip(quelle, 60), aktualisiertAm: zeit, aktualisiertVon: actor };
+  // Geht das Muster doch zu uns, gilt eine fruehere Versandbestaetigung des Herstellers nicht mehr.
+  if (ueber !== 'kunde') delete neu.herstellerVersand;
+  alle[key] = neu;
+  schreibeAlle(file, alle);
+  return alle[key];
+}
+
+/**
+ * Bestaetigt (an=true) oder nimmt zurueck (an=false), dass der HERSTELLER ein direkt an den Kunden bestelltes
+ * Muster verschickt hat. Getrennt von "bestellt": die Bestellung allein belegt keinen Versand. Aendert weder
+ * Schritt noch Bestelldatum und erzeugt nie "raus" oder eine Shopify-Buchung - nur der Vermerk
+ * `herstellerVersand` { am, von, quelle } an der Position. Nur fuer eine Position mit Vermerk "direkt an den
+ * Kunden" (ueber 'kunde') und Schritt "bestellt".
+ */
+export function setzeHerstellerVersand(file, { orderId, lineItemId, actor, an = true, datum = null, notiz = null, jetzt = new Date() } = {}) {
+  const key = positionKey(orderId, lineItemId);
+  if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
+  if (!actor) throw new AuftragsstatusFehler('actor (gh-Login) ist Pflicht');
+  const alle = leseAlle(file);
+  const bisher = alle[key];
+  if (bisher?.status !== 'bestellt' || bisher.ueber !== 'kunde') throw new AuftragsstatusFehler('Nur ein beim Hersteller bestelltes Muster mit Lieferziel „direkt an den Kunden“ kann als vom Hersteller verschickt bestätigt werden.', 409);
+  const zeit = jetzt.toISOString();
+  const neu = { ...bisher, aktualisiertAm: zeit, aktualisiertVon: actor };
+  if (an) {
+    const tag = datum && /^\d{4}-\d{2}-\d{2}$/.test(datum) && Number.isFinite(Date.parse(datum)) ? datum : zeit;
+    neu.herstellerVersand = { am: tag, von: String(actor), quelle: 'manuell', erfasstAm: zeit, ...(notiz ? { notiz: clip(notiz, 500) } : {}) };
+  } else delete neu.herstellerVersand;
+  alle[key] = neu;
   schreibeAlle(file, alle);
   return alle[key];
 }
@@ -384,7 +426,7 @@ export function setzeZurueckAufOffen(file, { orderId, lineItemId, actor, notiz =
   // Versandangaben gehoeren zum alten Durchlauf. Eine Buchung in Shopify bleibt dort bestehen;
   // hier wandert nur der Vermerk in den Verlauf.
   // "Zugeschnitten"/"Gepackt" gehoeren ebenfalls zum alten Durchlauf und wandern mit in den Verlauf.
-  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand']) {
+  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand', 'herstellerVersand']) {
     if (rest[feld] !== undefined && rest[feld] !== null) vorher[feld] = rest[feld];
     delete rest[feld];
   }

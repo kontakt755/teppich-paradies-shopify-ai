@@ -91,7 +91,7 @@ test('Rechner belegt ?laenge=&anzahl= vor, JSON-LD und og:price nutzen das Snipp
 });
 
 test('Matten nach Mass: Beispielgroesse 60 x 90 cm zuerst', async () => {
-  const e2 = new Liquid({ templates: { 'tp-teppich-max-breite': '200', 'tp-rabatt-sichtbar': 'nein' } });
+  const e2 = new Liquid({ templates: { 'tp-teppich-max-breite': '200', 'tp-rabatt-sichtbar': 'nein', 'tp-mass-formen': ohneDoc('snippets/tp-mass-formen.liquid') } });
   const product = { metafields: { custom: { preis_pro_001_qm: { value: true } }, service: { einfassung: { value: 'Fertig' }, produktwort: { value: 'Matte' }, max_laenge_cm: { value: 300 }, min_seite_cm: { value: 30 } } } };
   const variant = { price: 85, option1: '17 mm', metafields: { service: { einfassen: { value: 'Verfügbar' } } } };
   const aus = (await e2.parseAndRender(ohneDoc('snippets/tp-mass-beispiel.liquid'), { product, variant, aktion: 'nein', all_products: shop() })).trim();

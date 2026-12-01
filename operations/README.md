@@ -788,6 +788,22 @@ die Überschrift „Abrechnung KW …“ nennt schon die Folgewoche und wird nic
   den Dienst als stumm.
 - Nicht dabei: der GLS-Floater (monatlich, andere Formel) – bleibt von Hand.
 
+## Zugangs-Wächter (täglich 8:00)
+
+Meldet abgelaufene Anmeldungen, bevor Arbeit daran hängen bleibt (AGENTS.md, „Anmeldungen und
+Freigaben“). `scripts/zugaenge-pruefen.mjs` prüft nur lesend und ohne KI: Claude-Abo, GitHub,
+Apps Script und Shopify CLI. Das Firmenpostfach meldet er nicht selbst an, sondern liest den Stand
+der Postfach-Dienste (höchstens 72 Stunden alt). Bank und Zahlungsdienste prüft er nicht, er
+meldet sich nirgends neu an.
+
+- Stand: `$TP_PRIVAT_DIR/zugaenge/status.json` – je Zugang `zustand` (`ok`, `rot`, `unklar`),
+  `seit`, `geprueft` und der `handgriff`. `unklar` heißt Netz, Zeitlimit oder Programm fehlt.
+- Mac-Mitteilung nur, wenn ein Zugang neu `rot` wird. Werkbank-Eintrag und Handy-Push macht die
+  Aufgabe `werkbank-abgleich` anhand des Stands.
+- Dienst: Vorlage `launchagents/net.teppich-paradies.zugaenge.plist.vorlage`, Einrichten mit
+  `bash operations/scripts/dienste-einrichten.sh --zugaenge`, läuft aus `~/tp-dashboard`.
+  Protokoll: `~/Library/Logs/teppich-paradies-zugaenge.log`.
+
 ## Mail-Entwürfe aus dem Ordner (alle 5 Minuten)
 
 Für Entwürfe mit Anhang, die eine KI nicht selbst hochladen kann (Cloud-Sitzung, geplante
@@ -885,7 +901,7 @@ TP_SYNC_INTERVALL_MINUTEN=5 npm run daten:sync-dienst   # Standard 5
 ```
 
 Das Lexikon (Massenabfrage ueber alle Produkte) laeuft nur alle
-`TP_SYNC_LEXIKON_MINUTEN` (Standard 60) mit, der Lagerbestand nur alle
+`TP_SYNC_LEXIKON_MINUTEN` (Standard 30) mit, der Lagerbestand nur alle
 `TP_SYNC_BESTAND_MINUTEN` (Standard 60, seit 2026-10-12: er blaettert durch rund
 3.300 Bestandszeilen, um knapp 150 gefuehrte zu behalten, und kostete rund 90 von
 100 Sekunden je Lauf). Beide nach einem Fehlschlag gleich im naechsten Intervall
@@ -983,6 +999,22 @@ Control-Center-Benutzer, Notpasswort, Meta-Zugang, Upload-Links im Klartext), di
 Shopify-Exporte, die der Sync-Dienst neu holt, und die Fotos des Social-Moduls.
 `tests/sicherung.test.mjs` sucht im Code nach `path.join(<Privatordner>, '…')` und schlaegt fehl,
 solange eine neue Ablage in keiner der beiden Listen steht.
+
+**Repositorys (seit 2026-11-30).** Jeder Lauf schreibt je ein vollstaendiges `git bundle --all`
+der Auftrags-App (`~/Developer/tp-auftrags-app`) und des Gedaechtnis-Vaults (`TP_GEDAECHTNIS_DIR`
+oder der Ordner des Hauptcheckouts unter `~/.claude/projects`) nach `repo-bundles/` und prueft es
+mit `git bundle verify`; die Repositorys selbst werden nur gelesen. Fehlt eines oder scheitert
+sein Bundle, steht eine Zeile „WARNUNG: Repository …“ im Protokoll, die uebrige Sicherung laeuft
+weiter und das letzte gepruefte Bundle bleibt im Archiv. „Heute“ und die Shop-Kontrolle zeigen
+dann gelb „Sicherung ohne …“. **Nicht im Bundle:** uncommittete Aenderungen, nicht versionierte
+und ignorierte Dateien, aeltere Stashes (nur der neueste) und die Git-Einstellungen. Die Zahl der
+uncommitteten Eintraege aller Arbeitskopien steht im Protokoll und in `sicherungsstand.json`
+(`repos`).
+
+**Gedaechtnis nicht hochgeladen.** Liegt im Vault seit mehr als 24 Stunden ein Commit, der nicht
+auf `origin` ist, steht im Systemzustand des Control Centers eine Warnung (`gedaechtnisStand()`
+in `lib/betriebszustand.mjs`, Alter ab Autor-Datum, Stand laut letztem Abgleich mit `origin`).
+Abhilfe: `npm run gedaechtnis:sync -- push`.
 
 **Stand und Ueberwachung.** Jede Logzeile (`~/Library/Logs/teppich-paradies-sicherung.log`) traegt
 die Uhrzeit, die letzte heisst „Sicherung fertig“ bzw. „mit Fehler beendet“. Scheitert der Lauf,
@@ -1101,7 +1133,7 @@ Lauf. Gemessen: ein Fehlermeldungs-Lauf ohne Arbeit braucht 3 Runden, 8 s, rund 
 |---|---|---|
 | `net.teppich-paradies.fehler-vorpruefung` | alle 15 Min., Mo–Sa 7–19 Uhr (und beim Laden) | `claude-lauf.mjs fehlermeldungen`: `npm run -s fehler -- abgleich` ohne KI; Claude nur bei `neu`, oder für `laufend`/`kuerzlichErledigt` höchstens alle 2 Std. Nach einem Fehlschlag 1 Std. Pause. |
 | `net.teppich-paradies.postfach` | 7:35, 9:35 … 19:35, Mo–Sa | `claude-lauf.mjs postfach`: erst eine IMAP-Vorprüfung ohne KI (unten), dann je Teil höchstens ein `claude -p`-Aufruf, erst Lieferbelege, dann Service-Anfragen. Ein Fehler im ersten verhindert den zweiten nicht. |
-| `net.teppich-paradies.datenstand` | stündlich :20 | `datenstand-pruefen.mjs`: `aktualisierung.json` höchstens 60 Min. alt, jeder Teil erfolgreich, Lexikon/Bestand ≤ 3 Std. Ohne KI. Ersetzt den Datenteil von `shop-zahlen-export` – die Daten holt der Sync-Dienst. |
+| `net.teppich-paradies.datenstand` | stündlich :20 | `datenstand-pruefen.mjs`: `aktualisierung.json` höchstens 60 Min. alt, jeder Teil erfolgreich, Lexikon/Bestand ≤ 3 Std. Ohne KI. Ersetzt `shop-zahlen-export` ganz (die Daten holt der Sync-Dienst): meldet neue, entfernte und im Status gewechselte Produkte (`routinen/datenstand/produkte-aenderungen.json`, Mitteilung bei entfernten), baut `bestelluebersicht.html` neu und startet montags ab 8 Uhr die Musterkunden-Liste (`musterkunden-liste.mjs`, nur lesend, Ausgabe nur unter `musterkunden/`; ersetzt `musterkunden-liste-montag`). Prüft außerdem die Produktdaten des Lexikons (`lib/produktdaten-pruefung.mjs`, Stand `produktpruefung/status.json`, To-do bei neuen Befunden; ein Fehler dieser Prüfung macht den Dienst nicht rot). |
 | `net.teppich-paradies.ki-stand` | stündlich :50 | `ki-stand.mjs`: ohne KI Codex-Kontingent (ab 80 % Woche oder nicht lesbar ein To-do) und native Musterautomatik; montags Claude-Version und Werkzeugprobe (neue Version: gelbes To-do, Update nie selbst); monatlich höchstens ein Sonnet-Lauf ohne Werkzeuge, der bis zu 3 Vorschläge nach `routinen/ki-stand/` schreibt |
 
 Das Nachziehen von `~/tp-dashboard` auf main macht nicht dieser Dienst, sondern
@@ -1243,6 +1275,7 @@ npm run -s routine -- fehlermeldungen                 # Vorpruefung, Claude nur 
 npm run -s routine -- fehlermeldungen --erzwingen     # Claude auch ohne Arbeit
 npm run -s routine -- postfach --trocken
 npm run -s datenstand:pruefen -- --trocken
+npm run -s musterkunden:liste -- --trocken          # nur Zahlen, ruft Shopify lesend ab
 ```
 
 **Einschalten** (nachdem main mit diesen Skripten in `~/tp-dashboard` nachgezogen ist):
@@ -1420,6 +1453,18 @@ Sync-Dienst neu.
    `social.db-wal` und `social.db-shm` beiseitelegen und den Block ab `cd` wiederholen. Ebenfalls im
    Archiv und ohne weiteren Schritt wieder da: `social/highlights.json`, der von Hand eingetragene
    Stand der Instagram-Highlights.
+   **Repositorys aus den Bundles** (nur in noch fehlende Ordner; der Vault-Pfad folgt dem Ort des
+   Hauptcheckouts):
+   ```
+   cd ~/teppich-paradies-analyse/repo-bundles
+   git clone auftrags-app.bundle ~/Developer/tp-auftrags-app
+   VAULT=~/.claude/projects/$(printf '%s' ~/teppich-paradies-shopify-ai | sed 's#/#-#g')/memory
+   git clone gedaechtnis.bundle "$VAULT"
+   ```
+   Alle Branches sind danach als `origin/<name>` da. Beim Vault `origin` wieder auf das private
+   Repository stellen (`git -C "$VAULT" remote set-url origin <Adresse>`). Bei der Auftrags-App
+   zeigt `origin` auf die Bundle-Datei: `git -C ~/Developer/tp-auftrags-app remote remove origin`
+   erst ausfuehren, wenn die benoetigten Branches lokal angelegt sind.
 4. **Zugaenge neu anlegen.** Sie stehen absichtlich nicht im Archiv:
 
    | Zugang | Ort | Anleitung |
@@ -1451,6 +1496,19 @@ Sync-Dienst neu.
    (`social/PLAN.md`) und „Disable key expiry“ setzen (`ARCHITEKTUR.md`, 1d). Den Tailnet-Namen in
    die Dashboard-Plist eintragen (`TP_DASHBOARD_EXTRA_HOSTS`).
 7. Danach die Pruefliste „Nach einem Neustart pruefen“ durchgehen.
+
+### Wiederherstellungsprobe
+
+**2026-11-30** (nur Namen, Anzahl und Groessen geprueft, alles in einem Temp-Ordner, danach
+geloescht):
+
+- Tagesarchiv `2026-11-29.tar.gz` (92,7 MB): 928 von 928 Dateien entpackt (252,8 MB), 185 von 185
+  JSON-Dateien lesbar, `social/sicherung.db` besteht `integrity_check`. Von den `SICHERUNGSPFADE`
+  fehlte nur, was es auf dem Mac nicht gab, dazu die damals noch neuen `repo-bundles`.
+- Probelauf der Sicherung auf dieser Kopie mit Temp-Ziel: Archiv 99,7 MB (+7,0 MB), 6 Sekunden.
+- Beide Bundles daraus geklont, `git fsck --full` ohne Befund: Auftrags-App 181 von 181 Refs und
+  733 von 733 Commits, Vault 2 von 2 Refs und 897 von 897 Commits.
+- Nicht geprobt: die Kopie ausser Haus (Entschluesseln) und ein Zurueckspielen auf einem zweiten Mac.
 
 ### Plan B: der Mac mini faellt laenger aus
 

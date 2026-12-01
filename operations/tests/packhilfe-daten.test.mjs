@@ -92,3 +92,10 @@ test('fehlende Daten sind null; Ableitung schreibt keine Eingabedaten um', () =>
   packhilfeDaten(input);
   assert.equal(JSON.stringify(input), vorher);
 });
+
+test('weitere Formen gelten als unregelmaessig, nie als Rechteck, Oval oder Kreis', () => {
+  for (const form of ['Oval mit geraden Seiten', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck', 'Organische Form']) {
+    assert.equal(daten(roh('200 × 200 cm', form)).form, 'andere', form);
+    assert.equal(daten(roh('Ø 200 cm', form)).form, null, `${form}: Kreismass widerspricht`);
+  }
+});

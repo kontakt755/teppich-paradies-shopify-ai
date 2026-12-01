@@ -1,0 +1,54 @@
+{%- doc -%}
+  Inhalt einer Auswahlkachel im Konfigurator "Teppich nach Mass": Skizze und
+  Name der Form.
+
+  @param {string} form - Schluessel aus snippets/tp-mass-formen
+{%- enddoc -%}
+{%- liquid
+  case form
+    when 'rechteck'
+      assign tmfk_name = 'Rechteck'
+    when 'rund'
+      assign tmfk_name = 'Rund'
+    when 'oval'
+      assign tmfk_name = 'Oval'
+    when 'oval-gerade'
+      assign tmfk_name = 'Oval mit geraden Seiten'
+    when 'halbrund'
+      assign tmfk_name = 'Halbrund'
+    when 'viertelkreis'
+      assign tmfk_name = 'Viertelkreis'
+    when 'abgerundete-ecken'
+      assign tmfk_name = 'Abgerundete Ecken'
+    when 'dreieck'
+      assign tmfk_name = 'Dreieck'
+    when 'sechseck'
+      assign tmfk_name = 'Sechseck'
+    when 'achteck'
+      assign tmfk_name = 'Achteck'
+    when 'organisch'
+      assign tmfk_name = 'Organische Form'
+    when 'schablone'
+      assign tmfk_name = 'Schablone'
+    when 'skizze'
+      assign tmfk_name = 'Skizze'
+  endcase
+-%}
+<svg viewBox="0 0 40 28" aria-hidden="true" focusable="false">
+  {%- case form -%}
+    {%- when 'rechteck' -%}<rect x="5" y="6" width="30" height="16" rx="1.5"/>
+    {%- when 'rund' -%}<circle cx="20" cy="14" r="10"/>
+    {%- when 'oval' -%}<ellipse cx="20" cy="14" rx="15" ry="9"/>
+    {%- when 'oval-gerade' -%}<rect x="5" y="6" width="30" height="16" rx="8"/>
+    {%- when 'halbrund' -%}<path d="M7 21 A13 13 0 0 1 33 21 Z"/>
+    {%- when 'viertelkreis' -%}<path d="M11 23 V6 A17 17 0 0 1 28 23 Z"/>
+    {%- when 'abgerundete-ecken' -%}<rect x="7" y="5" width="26" height="18" rx="6"/>
+    {%- when 'dreieck' -%}<path d="M8 5 V23 H34 Z"/>
+    {%- when 'sechseck' -%}<path d="M8 14 L14 4 H26 L32 14 L26 24 H14 Z"/>
+    {%- when 'achteck' -%}<path d="M15 4 H25 L31 10 V18 L25 24 H15 L9 18 V10 Z"/>
+    {%- when 'organisch' -%}<path d="M8 16 C5 8 14 3 20 7 C26 10 35 5 34 13 C33 21 27 25 20 22 C14 20 10 23 8 16 Z"/>
+    {%- when 'schablone' -%}<path d="M6 22 V7 H17 V12 H34 V22 Z" stroke-dasharray="3 2"/>
+    {%- when 'skizze' -%}<path d="M6 21 C10 8, 16 24, 21 12 S31 6, 34 18"/><path d="M29 4 l5 5 -11 11 -6 1 1 -6 z"/>
+  {%- endcase -%}
+</svg>
+<span>{{ tmfk_name }}</span>

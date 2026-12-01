@@ -206,6 +206,19 @@
               url.searchParams.delete(feld);
               if (Number.isFinite(wert) && wert > 0) url.searchParams.set(feld, String(wert));
             });
+            var gewaehlt = konfig && konfig.querySelector('input[name^="tp-ek-form-"]:checked');
+            var form = gewaehlt ? gewaehlt.value : new URLSearchParams(window.location.search).get('form');
+            url.searchParams.delete('form');
+            url.searchParams.delete('radius');
+            var einMass = ['rund', 'halbrund', 'viertelkreis', 'sechseck', 'achteck'].indexOf(form) >= 0;
+            if (einMass || ['oval', 'oval-gerade', 'abgerundete-ecken', 'dreieck'].indexOf(form) >= 0) url.searchParams.set('form', form);
+            // Bei einem Mass ist die Laenge ausgeblendet und kann einen alten Wert tragen.
+            if (einMass) url.searchParams.delete('laenge');
+            if (form === 'abgerundete-ecken') {
+              var ecke = konfig && konfig.querySelector('input[name^="tp-ek-radius-"]:checked');
+              var radius = ecke ? ecke.value : new URLSearchParams(window.location.search).get('radius');
+              if (radius) url.searchParams.set('radius', radius);
+            }
             {% endif %}
             a.setAttribute('href', url.href);
           });
