@@ -222,6 +222,8 @@ function viewShop() {
     </header>
     ${warenkennzahl()}
     ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken })}
+    ${/* Am Handy liegen die Probleme weit unten; die Reihenfolge "Warenkunden zuerst" bleibt (CSS zeigt den Sprung nur schmal). */ ''}
+    ${probleme.html.includes('id="heuteProbleme"') ? '<button type="button" class="btn shop-probleme-sprung" data-springe="heuteProbleme">Rote Probleme ansehen ↓</button>' : ''}
     ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
     ${probleme.html}

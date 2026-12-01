@@ -72,7 +72,7 @@ export function problemeBlock(todos, { zeile, fehlen = [] }) {
   // Markierung "neu" setzt heute.mjs aus dem Vortagesstand (heute/rotstand.mjs, #2241).
   const neu = rot.filter(t => t.neuSeit);
   return `<section class="heute-probleme" aria-labelledby="heuteProbleme"><div class="heute-geschaeft-kopf">
-    <h2 id="heuteProbleme">Probleme · ${rot.length}${neu.length ? ` <span class="muted">· ${neu.length} neu ${esc(neu[0].neuSeit)}</span>` : ''}</h2>
+    <h2 id="heuteProbleme" tabindex="-1">Probleme · ${rot.length}${neu.length ? ` <span class="muted">· ${neu.length} neu ${esc(neu[0].neuSeit)}</span>` : ''}</h2>
     <p>Rot heißt: das muss heute jemand lösen. Alles Weitere steht unter „Weitere Bereiche“.</p></div>
     <div class="heute-todos">${oben.map(zeile).join('')}${rest.length
     ? `<details class="heute-rest"><summary>${PROBLEME_SICHTBAR} von ${rot.length} – alle anzeigen</summary>${rest.map(zeile).join('')}</details>` : ''}</div>

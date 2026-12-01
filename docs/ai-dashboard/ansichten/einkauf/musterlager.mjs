@@ -28,7 +28,7 @@
  * von ihr kein Muster gibt: Produkt suchen, Farbe waehlen, Rueckfrage.
  */
 import { state } from '../../kern/zustand.mjs';
-import { $, esc, fmtDate, plural, toast } from '../../kern/helfer.mjs';
+import { $, esc, fmtDate, plural, toast, istSchmal } from '../../kern/helfer.mjs';
 import { fetchEinkauf } from '../../kern/api.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { render } from '../../kern/render.mjs';
@@ -151,8 +151,49 @@ function vorschlagHtml(v, i) {
   </li>`;
 }
 
+/** Am Handy aufgeklappte Teile (Produkt, Abschnitt) - sie ueberleben das Neuzeichnen alle 30 Sekunden. */
+const aufgeklappt = new Set();
+let aufklappenGebunden = false;
+function bindeAufklappen() {
+  if (aufklappenGebunden || !globalThis.document?.addEventListener) return;
+  aufklappenGebunden = true;
+  document.addEventListener('toggle', e => {
+    const schluessel = e.target.closest?.('details[data-ml-auf]')?.dataset.mlAuf;
+    if (!schluessel) return;
+    if (e.target.open) aufgeklappt.add(schluessel); else aufgeklappt.delete(schluessel);
+  }, true);
+}
+
+/** Am Handy einklappbar, am Rechner unveraendert offen (Sichtpruefung 30.11.: rund 20 Bildschirme). */
+function einklappbar(schluessel, titel, inhalt) {
+  if (!inhalt) return '';
+  if (!istSchmal()) return inhalt;
+  return `<details class="ml-klapp" data-ml-auf="${esc(schluessel)}"${aufgeklappt.has(schluessel) ? ' open' : ''}><summary>${titel}</summary>${inhalt}</details>`;
+}
+
+/** Eine Produktgruppe. Zugeklappt sagt die Kopfzeile, was rot oder gelb ist; mit offener Bestellung bleibt sie offen. */
+function gruppeHtml(titel, farben, { gesucht }) {
+  const kopf = `${esc(titel)} <span class="small muted">${esc(plural(farben.length, 'Farbe', 'Farben'))}</span>`;
+  const liste = `<ul class="ml-liste">${farben.map(zeileHtml).join('')}</ul>`;
+  if (!istSchmal() || gesucht || farben.some(e => e.offeneBestellungen?.length)) return `<section class="ml-gruppe">
+      <h3>${kopf}</h3>
+      ${liste}
+    </section>`;
+  const stufen = farben.map(e => bestandVon(e).stufe);
+  const marken = [['rot', 'leer'], ['gelb', 'knapp']].map(([stufe, wort]) => {
+    const n = stufen.filter(x => x === stufe).length;
+    return n ? ` ${ampelPlakette(stufe, `${n} ${wort}`)}` : '';
+  }).join('');
+  const schluessel = `produkt:${titel}`;
+  return `<details class="ml-gruppe" data-ml-auf="${esc(schluessel)}"${aufgeklappt.has(schluessel) ? ' open' : ''}>
+      <summary><h3>${kopf}${marken}</h3></summary>
+      ${liste}
+    </details>`;
+}
+
 export function viewEinkaufMusterlager() {
   ensureMusterlager();
+  bindeAufklappen();
   const d = musterlager.daten;
   if (!d && musterlager.laedt) return `<div class="empty">Lade Musterlager …</div>`;
   if (d?.fehler) return stoerungState(d, 'Das Musterlager');
@@ -167,9 +208,10 @@ export function viewEinkaufMusterlager() {
   const rot = stufen.filter(x => x === 'rot').length;
   const gelb = stufen.filter(x => x === 'gelb').length;
 
+  const erklaerung = `<p class="small muted">Muster, die wir selbst da haben. Kommt eine Musterbestellung für eines davon, steht sie automatisch auf „aus dem Musterlager“ – sie geht nicht in die Bestellung an den Lieferanten. Einzelmuster zählen beim Verschicken ab; von Probestück, Bahn und Verlegerest schneiden wir A5-Muster zu. Gemischte Bestellungen gehen zusammen raus, sobald die Lieferanten-Muster da sind.</p>
+    <p class="small muted"><b>Verlegereste:</b> Teppichboden und Vinyl von Lieferant ${esc(resteLieferanten())} – Rest immer aufheben und beschriften. Ware anderer Hersteller nur, wenn ${esc(resteLieferanten(' oder '))} sie auch führt: „Rest prüfen…“.</p>`;
   const kopf = `<div class="ml-kopf">
-    <div class="ml-erklaerung"><p class="small muted">Muster, die wir selbst da haben. Kommt eine Musterbestellung für eines davon, steht sie automatisch auf „aus dem Musterlager“ – sie geht nicht in die Bestellung an den Lieferanten. Einzelmuster zählen beim Verschicken ab; von Probestück, Bahn und Verlegerest schneiden wir A5-Muster zu. Gemischte Bestellungen gehen zusammen raus, sobald die Lieferanten-Muster da sind.</p>
-    <p class="small muted"><b>Verlegereste:</b> Teppichboden und Vinyl von Lieferant ${esc(resteLieferanten())} – Rest immer aufheben und beschriften. Ware anderer Hersteller nur, wenn ${esc(resteLieferanten(' oder '))} sie auch führt: „Rest prüfen…“.</p></div>
+    <div class="ml-erklaerung">${einklappbar('erklaerung', 'Wie das Musterlager funktioniert', erklaerung)}</div>
     <div class="btn-row">${istNurLesend() ? '' : '<button type="button" class="btn btn-primary" data-ml-neu>Muster einlagern…</button><button type="button" class="btn" data-ms-neu>Muster sperren…</button>'}
     <button type="button" class="btn" data-ml-rest-pruefen>Rest prüfen…</button>
     <button type="button" class="btn" data-ml-etikett>Aufkleber drucken…</button>
@@ -195,10 +237,8 @@ export function viewEinkaufMusterlager() {
     const produkte = l => {
       const je = new Map();
       for (const e of l) { if (!je.has(e.titel)) je.set(e.titel, []); je.get(e.titel).push(e); }
-      return [...je].sort(([a], [b]) => namen.compare(a, b)).map(([titel, farben]) => `<section class="ml-gruppe">
-      <h3>${esc(titel)} <span class="small muted">${esc(plural(farben.length, 'Farbe', 'Farben'))}</span></h3>
-      <ul class="ml-liste">${[...farben].sort((a, b) => namen.compare(a.farbe || '', b.farbe || '')).map(zeileHtml).join('')}</ul>
-    </section>`).join('');
+      return [...je].sort(([a], [b]) => namen.compare(a, b)).map(([titel, farben]) => gruppeHtml(titel,
+        [...farben].sort((a, b) => namen.compare(a.farbe || '', b.farbe || '')), { gesucht: Boolean(q) || nurOhneFach })).join('');
     };
     liste = nachLieferant(eintraege, d.zaehlbar).map(g => `<section class="ml-lieferant">
       <h2 class="section-title">${esc(g.name)} <span class="small muted">${esc(plural(g.eintraege.length, 'Eintrag', 'Einträge'))} · ${esc(stueckJeArt(g.jeArt))}</span></h2>
@@ -222,8 +262,8 @@ export function viewEinkaufMusterlager() {
     ${ohneFach.length || nurOhneFach ? `<div class="btn-row ml-filter"><button type="button" class="btn btn-sm${nurOhneFach ? ' btn-primary' : ''}" data-param="mlf" data-value="${nurOhneFach ? '' : 'ohnefach'}" aria-pressed="${nurOhneFach}">Ohne Fach (${ohneFach.length})</button></div>` : ''}
     ${d.eintraege.length ? `<p class="small muted ml-zahlen">${zahlen.join(' · ')}</p>` : ''}
     ${liste}
-    ${sperrenImShopHtml(sp.gesperrt || [])}
-    ${vorschlaege}`;
+    ${einklappbar('gesperrt', `Im Shop gesperrte Muster · ${(sp.gesperrt || []).length}`, sperrenImShopHtml(sp.gesperrt || []))}
+    ${einklappbar('vorschlaege', `Einlagern? · ${(d.vorschlaege || []).length}`, vorschlaege)}`;
 }
 
 // -- Mustersperre ---------------------------------------------------------------
