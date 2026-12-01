@@ -78,6 +78,19 @@ test('Sammelmail: jedes Muster zaehlt nur im Abschnitt seiner Kommission, mit Ar
   assert.deepEqual(r.setzen.map(s => s.lineItemId), ['p2', 'p3'], '#T1 nennt weder Farbe 9 noch den anderen Artikel');
 });
 
+test('Farbnummer zaehlt nur aus dem Farbfeld oder der Bezeichnung, nie aus Listen- oder Artikelnummer', () => {
+  const mail = zeile => ({ text: `bitte senden Sie folgende Muster direkt an unsere Kunden:\n\nLieferanschrift (Kommission #T1):\nAnna Test\n\n${zeile}\n   Menge: 1 Muster\n`, an: ['muster@lieferant-a.example'], am: '2026-10-19T09:00:00Z' });
+  const belegt = (zeile, extra) => planeAbgleich({ positionen: [pos(1, extra)], statusAlle: Object.fromEntries([bestellt(1)]), mails: [mail(zeile)], empfaengerVon: () => 'muster@lieferant-a.example' }).setzen.length === 1;
+  const farbe = farbnummer => ({ musterQuelle: { farbnummer } });
+  assert.equal(belegt('1. Art.-Nr. TL-100 · Farb-Nr. 7', farbe('7')), true);
+  assert.equal(belegt('1. Art.-Nr. TL-100 · Farb-Nr. 7', farbe('1')), false, 'Listennummer');
+  assert.equal(belegt('1. Art.-Nr. TL-100 · Farb-Nr. 7', farbe('100')), false, 'Teil der Artikelnummer');
+  assert.equal(belegt('1. Art.-Nr. TL-100 · Farb-Nr. 7', { grosshaendlerId: 'TL', ...farbe('7') }), false, 'anderer Artikel');
+  const flor = { grosshaendlerId: 'UNGEKLAERT', musterQuelle: { bezeichnung: 'Testflor 3786/072', farbnummer: '072' } };
+  assert.equal(belegt('1. Testflor 3786/072', flor), true);
+  assert.equal(belegt('1. Testflor 3786/072', { grosshaendlerId: 'UNGEKLAERT', musterQuelle: { bezeichnung: 'Testflor 3786/072', farbnummer: '1' } }), false);
+});
+
 function privat(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-weg-abgleich-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

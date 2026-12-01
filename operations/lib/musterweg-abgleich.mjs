@@ -37,22 +37,29 @@ const WEG = { kunde: 'kunde', laden: 'laden' };
 /** Ein Beleg zaehlt nur fuer DIESE Bestellung beim Hersteller: Nachricht und Vermerk "bestellt" liegen hoechstens so weit auseinander. */
 const BELEG_ABSTAND_MS = 36 * 60 * 60 * 1000;
 const zeitnah = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= BELEG_ABSTAND_MS;
-const alsWort = (zeile, wert) => new RegExp(`(^|[^\\p{L}\\p{N}])${wert.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(zeile);
-const angabe = v => { const t = String(v ?? '').trim(); return t && !['UNGEKLAERT', '–', '-'].includes(t.toUpperCase()) ? t : ''; };
+const angabe = v => { const t = String(v ?? '').trim(); return t && !['UNGEKLAERT', '–', '-'].includes(t.toUpperCase()) ? t.toLowerCase() : ''; };
 
 /**
  * Nennt die Mail dieses Muster bei dieser Kommission? Gezaehlt wird nur eine Artikelzeile ("1. …") im Abschnitt
- * "Lieferanschrift (Kommission #…)" genau dieser Bestellung, mit Artikelnummer bzw. Herstellerbezeichnung und - wo
- * bekannt - der Farbnummer (so schreibt die Bestellmail, lib/lieferanten.mjs). Eine Sammelmail ueber andere Muster
- * oder andere Kommissionen belegt nichts.
+ * "Lieferanschrift (Kommission #…)" genau dieser Bestellung, so wie die Bestellmail sie schreibt (artikelKopf in
+ * lib/lieferanten.mjs): "Art.-Nr. X" oder die Herstellerbezeichnung, dahinter "Farb-Nr. N" - ohne das Feld steht die
+ * Farbnummer in der Bezeichnung oder ist die Artikelnummer. Die Listennummer zaehlt nie; eine Sammelmail ueber
+ * andere Muster oder Kommissionen belegt nichts.
  */
 function nenntMuster(text, p) {
-  const artikel = [p.grosshaendlerId, p.musterQuelle?.bezeichnung].map(angabe).filter(Boolean);
-  const farbnummer = angabe(p.musterQuelle?.farbnummer);
+  const nummer = angabe(p.grosshaendlerId), bezeichnung = angabe(p.musterQuelle?.bezeichnung), farbnummer = angabe(p.musterQuelle?.farbnummer);
+  const passt = zeile => {
+    const [kopf, ...felder] = zeile.replace(/^\s*\d{1,3}\.\s+/, '').split(' · ').map(t => t.trim().toLowerCase());
+    const alsNummer = !!nummer && kopf === `art.-nr. ${nummer}`, alsBezeichnung = !!bezeichnung && kopf === bezeichnung;
+    if (!alsNummer && !alsBezeichnung) return false;
+    const feld = felder.find(f => f.startsWith('farb-nr. '))?.slice('farb-nr. '.length);
+    if (feld !== undefined) return feld === farbnummer;
+    return !farbnummer || (alsNummer && farbnummer === nummer) || (alsBezeichnung && bezeichnung.split(/[\s/]+/).includes(farbnummer));
+  };
   return String(text ?? '').split(/(?=Lieferanschrift \(Kommission\s)/)
     .filter(abschnitt => abschnitt.match(/^Lieferanschrift \(Kommission\s+#?([A-Za-z0-9-]+)\)/)?.[1] === String(p.orderName || '').replace(/^#/, ''))
     .flatMap(abschnitt => abschnitt.split('\n').filter(z => /^\s*\d{1,3}\.\s/.test(z)))
-    .some(zeile => artikel.some(a => alsWort(zeile, a)) && (!farbnummer || alsWort(zeile, farbnummer)));
+    .some(passt);
 }
 
 /**

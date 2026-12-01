@@ -634,8 +634,10 @@ export function musterSchrittKnopf(hier, { klasse = 'btn btn-sm' } = {}) {
   const orderIds = [...new Set(hier.map(p => p.orderId).filter(Boolean))];
   // Direkt vom Lieferanten: der Versand-Dialog fuer den ganzen Auftrag bucht in Shopify und
   // startet damit das Nachfassen - "angekommen" gibt es hier nicht.
+  // `data-af-nur`: der Dialog nimmt nur diese Muster - ein noch nicht geschnittenes Restmuster derselben
+  // Bestellung darf dabei nie mit "raus" gebucht werden (Review 01.12.2026).
   if (s?.schritt === 'direkt' && orderIds.length === 1) {
-    return `<button type="button" class="${klasse}" data-af-set data-af-status="raus" data-af-order="${esc(orderIds[0])}" title="Der Lieferant hat die Muster direkt an den Kunden geschickt">Ist an den Kunden raus…</button>`;
+    return `<button type="button" class="${klasse}" data-af-set data-af-status="raus" data-af-order="${esc(orderIds[0])}" data-af-nur="${esc(JSON.stringify(s.positionen.map(p => p.lineItemId)))}" title="Der Lieferant hat die Muster direkt an den Kunden geschickt">Ist an den Kunden raus…</button>`;
   }
   if (orderIds.length !== 1) return '';
   const auftrag = alleAuftraege().find(a => a.id === orderIds[0]);

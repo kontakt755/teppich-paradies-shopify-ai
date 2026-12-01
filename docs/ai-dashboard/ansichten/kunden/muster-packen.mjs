@@ -920,7 +920,7 @@ function karteHtml({ kunde: k, muster: m }, { erste = false, lesend = false } = 
       ${weitereHtml(k)}
       <span class="small muted">${m.direkt ? `${m.herstellerVersand === 'verschickt' ? 'Vom Hersteller verschickt' : 'Versand noch nicht bestätigt'} – bei uns nichts zu tun` : rest ? `danach noch ${plural(rest, 'Muster', 'Muster')} offen` : 'letztes offenes Muster – danach komplett'}</span>
       ${m.gesperrt ? `<span class="mp-gesperrt">${esc(gesperrtText(m))}</span>` : ''}
-      ${k.bereich === 'klaeren' ? '<span class="mp-fehlt">Umschlag ist zu klären</span>' : ''}
+      ${k.bereich === 'klaeren' && !k.nurDirekt ? '<span class="mp-fehlt">Umschlag ist zu klären</span>' : ''}
       ${m.direkt ? '' : m.fehlt.length ? '<span class="mp-fehlt">Aufkleber-Zuordnung fehlt – im Lexikon prüfen</span>' : m.ohneAufkleber ? ohneAufkleberHtml(m) : `<span class="small">Unser Aufkleber: <strong>${esc(e.serie)}</strong> · ${esc(e.farbe)}</span>`}
     </div>
     <div class="mp-karte-aktionen">
