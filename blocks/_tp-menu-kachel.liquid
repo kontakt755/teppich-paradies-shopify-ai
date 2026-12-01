@@ -14,6 +14,9 @@
   Settings) - belegt am 2026-09-09 im Draft-Theme. Auswertung: snippets/tp-menu-kachel-index.liquid,
   Bild: snippets/tp-menu-bild.liquid.
 
+  "image_only_match" gibt weiteren Punkten nur das Bild, ohne den Kurztext - als
+  eigener Datensatz mit leerem Kurztext (w-526; der Header ist mit 50 Kacheln voll).
+
   Ohne passende Kachel greift die Reihenfolge Kollektionsbild -> erstes Produktbild.
 {%- enddoc -%}
 
@@ -26,6 +29,11 @@
     assign tp_k_img = block.settings.image | image_url: width: 800
   endif
   echo block.settings.menu_match | strip | append: '|~|' | append: tp_k_img | append: '|~|' | append: block.settings.subtitle | strip | append: '~~'
+
+  assign tp_k_nur_bild = block.settings.image_only_match | default: '' | strip
+  if tp_k_nur_bild != blank
+    echo tp_k_nur_bild | append: '|~|' | append: tp_k_img | append: '|~|~~'
+  endif
 -%}
 
 {% schema %}
@@ -44,6 +52,12 @@
       "id": "image",
       "label": "Bild",
       "info": "Querformat, wird auf 16:9 zugeschnitten. Fehlt es, greift das Kollektions- bzw. Produktbild."
+    },
+    {
+      "type": "text",
+      "id": "image_only_match",
+      "label": "Nur Bild auch für",
+      "info": "Weitere Menüpunkte mit demselben Bild, aber ohne Kurztext. Mehrere mit || trennen."
     },
     {
       "type": "text",

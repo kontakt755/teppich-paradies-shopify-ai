@@ -7,6 +7,9 @@
 
   Hauptebene: je Bereich Bild, Titel, Kurzbeschreibung und Pfeil, gruppiert in
   "Bodenbelaege & Zubehoer" (Kollektionen) und "Service & Beratung" (alles andere).
+  Erst alle Kollektionen, dann der Service - sonst steht die erste Ueberschrift
+  zweimal, weil "Verlegung & Service" im Menue mitten in den Bodenbelaegen steht
+  (w-526). Desktop und die Reihenfolge im Shopify-Menue bleiben unberuehrt.
   Darunter Muster, Anrufen und WhatsApp - dort, wo der Daumen ohnehin ist.
 
   Unterebene (Panel): Zurueck, Titel, "Alle ... ansehen" als eigener Knopf, darunter
@@ -38,6 +41,8 @@
 
 <ul class="tp-dn" role="list">
   {%- assign tp_dn_group = '' -%}
+  {%- assign tp_dn_durchgaenge = 'sortiment,service' | split: ',' -%}
+  {%- for tp_dn_durchgang in tp_dn_durchgaenge -%}
   {%- for link in linklist.links -%}
     {%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: link -%}{%- endcapture -%}
     {%- if tp_mls contains 'nein' -%}{%- continue -%}{%- endif -%}
@@ -68,6 +73,9 @@
         assign tp_dn_grp = 'sortiment'
       else
         assign tp_dn_grp = 'service'
+      endif
+      if tp_dn_grp != tp_dn_durchgang
+        continue
       endif
 
       assign tp_dn_active = false
@@ -292,6 +300,7 @@
         </details>
       {%- endif -%}
     </li>
+  {%- endfor -%}
   {%- endfor -%}
 </ul>
 
