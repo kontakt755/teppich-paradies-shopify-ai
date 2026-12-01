@@ -16,8 +16,9 @@
 -%}
 
 <div class="tp-footer-links" {{ block.shopify_attributes }}>
-  <nav aria-labelledby="tp-footer-assortment-{{ block.id }}">
-    <h2 id="tp-footer-assortment-{{ block.id }}" class="tp-footer-links__heading">Sortiment</h2>
+  <nav class="tp-fl-acc" aria-labelledby="tp-footer-assortment-{{ block.id }}">
+    <details class="tp-fl-acc__details" open>
+    <summary class="tp-fl-acc__summary"><h2 id="tp-footer-assortment-{{ block.id }}" class="tp-footer-links__heading">Sortiment</h2></summary>
     <ul role="list">
       {%- if tp_fl_sortiment != blank and tp_fl_sortiment.links.size > 0 -%}
         {%- for link in tp_fl_sortiment.links -%}
@@ -39,10 +40,12 @@
         <li><a href="{{ tp_fl_sonderposten.url }}">{{ tp_fl_sonderposten.title | escape }}</a></li>
       {%- endif -%}
     </ul>
+    </details>
   </nav>
 
-  <nav aria-labelledby="tp-footer-service-{{ block.id }}">
-    <h2 id="tp-footer-service-{{ block.id }}" class="tp-footer-links__heading">Service</h2>
+  <nav class="tp-fl-acc" aria-labelledby="tp-footer-service-{{ block.id }}">
+    <details class="tp-fl-acc__details" open>
+    <summary class="tp-fl-acc__summary"><h2 id="tp-footer-service-{{ block.id }}" class="tp-footer-links__heading">Service</h2></summary>
     <ul role="list">
       {%- if tp_fl_service != blank and tp_fl_service.links.size > 0 -%}
         {%- for link in tp_fl_service.links -%}
@@ -79,14 +82,16 @@
         {%- endunless -%}
       {%- endif -%}
     </ul>
+    </details>
   </nav>
 
   {%- comment -%}
     SEO 24.11.: Ratgeber und Raum-Einstiegsseiten bekommen Links von jeder Seite.
     Kategorien nur, wenn sie Produkte haben (sonst toter Link).
   {%- endcomment -%}
-  <nav aria-labelledby="tp-footer-ratgeber-{{ block.id }}">
-    <h2 id="tp-footer-ratgeber-{{ block.id }}" class="tp-footer-links__heading">Ratgeber</h2>
+  <nav class="tp-fl-acc" aria-labelledby="tp-footer-ratgeber-{{ block.id }}">
+    <details class="tp-fl-acc__details" open>
+    <summary class="tp-fl-acc__summary"><h2 id="tp-footer-ratgeber-{{ block.id }}" class="tp-footer-links__heading">Ratgeber</h2></summary>
     <ul role="list">
       <li><a href="/pages/ratgeber">Alle Ratgeber</a></li>
       <li><a href="/blogs/ratgeber-teppichboden/teppichboden-verlegen-kosten-pro-m2">Verlegen: Kosten pro m²</a></li>
@@ -100,6 +105,7 @@
         {%- endif -%}
       {%- endfor -%}
     </ul>
+    </details>
   </nav>
 
   <div class="tp-footer-links__laden" aria-labelledby="tp-footer-shop-{{ block.id }}" role="group">
@@ -194,6 +200,12 @@
     });
     if (window.location.hash === ANKER) oeffnen(20);
   })();
+  /* Handy: Sortiment, Service und Ratgeber starten eingeklappt (Optik-Runde 2026-12-01).
+     Ohne Script bleiben sie offen. Rechtliches bleibt immer sichtbar. */
+  (function () {
+    if (!window.matchMedia || !window.matchMedia('(max-width: 749px)').matches) return;
+    document.querySelectorAll('.tp-fl-acc__details').forEach(function (d) { d.removeAttribute('open'); });
+  })();
 {% endjavascript %}
 
 {% stylesheet %}
@@ -287,6 +299,24 @@
     .tp-footer-links a {
       min-height: 44px;
     }
+  }
+
+  /* Aufklapper: Ueberschrift als Zeile, auf Desktop nicht bedienbar */
+  .tp-fl-acc__summary { list-style: none; cursor: default; display: block; padding: 0; }
+  .tp-fl-acc__summary::-webkit-details-marker { display: none; }
+  .tp-fl-acc__summary .tp-footer-links__heading { margin: 0 0 10px; }
+  @media screen and (min-width: 750px) {
+    .tp-fl-acc__summary { pointer-events: none; }
+  }
+  @media screen and (max-width: 749px) {
+    .tp-footer-links { gap: 0; }
+    .tp-fl-acc { border-bottom: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.14); }
+    .tp-fl-acc__summary { cursor: pointer; padding: 14px 0; position: relative; }
+    .tp-fl-acc__summary .tp-footer-links__heading { margin: 0; }
+    .tp-fl-acc__summary::after { content: "+"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: var(--tp-fs-lg); line-height: 1; }
+    .tp-fl-acc__details[open] > .tp-fl-acc__summary::after { content: "\2212"; }
+    .tp-fl-acc__details[open] > ul { padding-bottom: 12px; }
+    .tp-footer-links__laden, .tp-footer-links > nav:last-child { padding-top: 16px; }
   }
 {% endstylesheet %}
 
