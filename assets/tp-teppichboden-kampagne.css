@@ -1,9 +1,11 @@
 .tp-tbk-section, .tp-tbk-faq-section { padding-inline: max(20px, calc((100vw - 1200px) / 2)); }
 .tp-tbk-section { padding-block: 0 28px; }
+/* Optik-Runde 2026-12-01: gleiche Kanten wie der Boden-Finder darueber (1192 px). */
+@media (min-width: 1240px) { .tp-tbk-section { padding-inline: calc((100vw - 1192px) / 2); } }
 .tp-tbk {
-  border: 1px solid #e8ddd7;
+  border: 1px solid var(--tp-line, #e6e0d8);
   border-radius: 16px;
-  background: #fbf7f4;
+  background: var(--tp-bg-2, #f6f2ec);
   color: #27211f;
 }
 .tp-tbk__inner {
