@@ -430,9 +430,15 @@ class StickyAddToCartComponent extends Component {
     if (!teile.length && !meldetStueck) return;
     variantElement.textContent = teile.join(' · ');
     variantElement.title = [farbName, voll].filter(Boolean).join(' · ');
-    variantElement.style.whiteSpace = 'nowrap';
+    // Zwei Zeilen statt einer: in der schmalen Infospalte stand sonst nur
+    // "Breite 400 cm · Terr..."; die Knoepfe daneben sind 46 px hoch, zwei
+    // Zeilen kosten keine Leistenhoehe. Erst danach kuerzt die Ellipse.
+    variantElement.style.whiteSpace = 'normal';
     variantElement.style.overflow = 'hidden';
-    variantElement.style.textOverflow = 'ellipsis';
+    variantElement.style.display = '-webkit-box';
+    variantElement.style.webkitLineClamp = '2';
+    variantElement.style.webkitBoxOrient = 'vertical';
+    variantElement.style.overflowWrap = 'anywhere';
   }
 
   #syncGalleryImage() {
