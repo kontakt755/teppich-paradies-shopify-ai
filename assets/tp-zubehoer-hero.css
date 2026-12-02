@@ -179,3 +179,8 @@
       justify-content: center;
     }
   }
+
+/* Zubehoer-Kollektionen: Freisteller (Eimer, Kartuschen, Profile) stehen ganz im
+   Kartenbild statt gezoomt und angeschnitten; weisser Grund wie bei den Standardteppichen. */
+body:has(.tp-zh__grid) .product-grid-container .card-gallery .product-media__image { object-fit: contain; }
+body:has(.tp-zh__grid) .product-grid-container .card-gallery .product-media-container { background: #fff; }

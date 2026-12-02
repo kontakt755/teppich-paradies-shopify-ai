@@ -80,9 +80,27 @@
     white-space: nowrap;
   }
 
-  .tp-bc__stufe--aktuell {
+  /* Lange Ketten (Farbseite: vier Stufen): Eltern-Stufen schrumpfen mit
+     Auslassungspunkten, die aktuelle Seite behaelt mindestens etwas Platz. */
+  .tp-bc__stufe:not(.tp-bc__stufe--aktuell) {
     flex: 0 1 auto;
     min-width: 0;
+    overflow: hidden;
+  }
+
+  .tp-bc__stufe:not(.tp-bc__stufe--aktuell) > .tp-bc__link {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tp-bc__liste > .tp-bc__stufe:first-child {
+    flex: 0 0 auto;
+  }
+
+  .tp-bc__stufe--aktuell {
+    flex: 0 1 auto;
+    min-width: 7ch;
     overflow: hidden;
   }
 

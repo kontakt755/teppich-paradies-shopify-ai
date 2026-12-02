@@ -6,11 +6,6 @@
 
 <section class="tp-s-sec tp-s-sec--tight tp-arbintro">
   <div class="tp-s-wrap">
-    <nav class="tp-arbintro__brot" aria-label="Brotkrumen">
-      <a href="{{ routes.root_url }}">Startseite</a>
-      <span aria-hidden="true">/</span>
-      <span aria-current="page">{{ section.settings.heading | escape }}</span>
-    </nav>
 
     {%- if section.settings.eyebrow != blank -%}
       <span class="tp-s-eyebrow">{{ section.settings.eyebrow | escape }}</span>
