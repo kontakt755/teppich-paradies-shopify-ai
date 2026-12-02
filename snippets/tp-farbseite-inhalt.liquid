@@ -97,6 +97,9 @@
     <p class="tp-farbseite__kicker">Teppich nach Maß · Farbe {{ tfi_farbname | escape }}</p>
     <h1 class="tp-farbseite__titel">{{ ueberschrift | escape }}</h1>
     <p class="tp-farbseite__lead">{{ tfi_lead | escape }}</p>
+    <p class="tp-farbseite__aktion tp-farbseite__aktion--oben">
+      <a class="button" href="{{ tfi_ziel | replace: '&', '&amp;' }}">Maß eingeben und Preis berechnen</a>
+    </p>
   </header>
 
   <div class="tp-farbseite__bilder">
@@ -191,12 +194,13 @@
   .tp-farbseite .tp-farbseite__h2 { margin: 28px 0 8px; font-size: var(--tp-fs-lg); font-weight: 600; }
   .tp-farbseite__hinweis { margin: 4px 0 0; font-size: var(--tp-fs-xs); color: #595959; }
   .tp-farbseite__liste { display: grid; gap: 0; margin: 0; max-width: 760px; }
-  .tp-farbseite__liste > div { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.12); font-size: var(--tp-fs-sm); }
+  .tp-farbseite__liste > div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.12); font-size: var(--tp-fs-sm); }
   .tp-farbseite__liste dt { font-weight: 500; color: #595959; }
   .tp-farbseite__liste dd { margin: 0; overflow-wrap: anywhere; }
   .tp-farbseite__preiszeile { margin: 0; font-size: var(--tp-fs-lg); }
   .tp-farbseite__preiszeile strong { font-weight: 600; }
   .tp-farbseite__aktion { margin: 24px 0 8px; }
+  .tp-farbseite__aktion--oben { margin: 0 0 20px; }
   .tp-farbseite__muster { margin: 8px 0 0; font-size: var(--tp-fs-sm); }
   .tp-farbseite__farbliste { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--tp-fs-sm); }
   .tp-farbseite__farbliste { gap: 8px; }
@@ -208,5 +212,8 @@
   @media (min-width: 750px) {
     .tp-farbseite { padding-block: 24px 64px; }
     .tp-farbseite__bilder { grid-template-columns: 1fr 1fr; }
+    .tp-farbseite__liste > div { grid-template-columns: minmax(120px, 200px) 1fr; }
+    /* Nahaufnahme und Raumbild gleich hoch, keine leere Flaeche unter dem Raumbild */
+    .tp-farbseite__bild img { aspect-ratio: 4 / 3; object-fit: cover; }
   }
 {% endstylesheet %}
