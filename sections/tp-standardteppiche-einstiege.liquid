@@ -10,12 +10,21 @@
       assign tp_st_material = tp_st_filter
     endif
   endfor
+  # Eine Auswahl braucht mindestens zwei Moeglichkeiten: Material-Chips erst ab
+  # zwei sichtbaren Werten oder bei aktivem Filter (sonst "Material: Polyester
+  # (13)" als Auswahl ohne Auswahl, Befund C2 2026-12-02).
+  assign tp_st_material_sichtbar = 0
   for tp_st_value in tp_st_material.values
     if tp_st_value.count > 0 or tp_st_value.active
+      assign tp_st_material_sichtbar = tp_st_material_sichtbar | plus: 1
+    endif
+    if tp_st_value.active
       assign tp_st_material_available = true
-      break
     endif
   endfor
+  if tp_st_material_sichtbar > 1
+    assign tp_st_material_available = true
+  endif
   # Ohne eine einzige Karte und ohne Material stand nur die Ueberschrift da
   # ("Teppiche nach Art auswaehlen" ohne Auswahl, z. B. Vorwerk & JAB Teppiche
   # nach Mass, 2026-10-12) - dann die ganze Section weglassen.
@@ -32,11 +41,21 @@
     endfor
   endif
 -%}
-{%- if tp_st_karten > 0 or tp_st_material_available -%}
+{%- liquid
+  # Eine einzelne Karte ist keine Auswahl: erst ab zwei Karten oder bei aktivem Filter.
+  assign tp_st_karten_zeigen = false
+  if tp_st_karten > 1
+    assign tp_st_karten_zeigen = true
+  endif
+  if tp_st_arten != nil and tp_st_arten.active_values.size > 0
+    assign tp_st_karten_zeigen = true
+  endif
+-%}
+{%- if tp_st_karten_zeigen or tp_st_material_available -%}
 <section class="tp-standardteppiche section section--page-width" data-tp-standardteppiche aria-labelledby="tp-st-heading-{{ section.id }}">
   <h2 id="tp-st-heading-{{ section.id }}">{{ section.settings.heading | escape }}</h2>
   <p class="tp-st__intro">{{ section.settings.text | escape }}</p>
-  {%- if tp_st_arten != nil -%}
+  {%- if tp_st_arten != nil and tp_st_karten_zeigen -%}
     <nav aria-label="{{ section.settings.heading | escape }}">
       {%- if tp_st_arten.active_values.size > 0 -%}
         <a class="tp-st__reset" href="{{ tp_st_arten.url_to_remove | escape }}">Alle Teppicharten anzeigen</a>
