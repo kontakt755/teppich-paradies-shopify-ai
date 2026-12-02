@@ -1,6 +1,6 @@
 {%- comment -%}
-  TP Maler-Service: Einstieg der Seite /pages/maler-oranienburg (Template
-  page.maler-oranienburg) - Raumausstattung innen und Boden aus einer Hand.
+  TP Maler-Service: Einstieg der Seite /pages/raumausstattung-oranienburg (Template
+  page.raumausstattung-oranienburg) - Raumausstattung innen und Boden aus einer Hand.
   Die Ueberschrift nennt die Leistung, nicht eine Berufsbezeichnung.
 
   Aufbau:
@@ -33,7 +33,7 @@
         <p class="tp-maler__sub">{{ section.settings.sub | escape }}</p>
       {%- endif -%}
       <div class="tp-maler__aktionen">
-        {%- render 'tp-service-hauptaktion', label: section.settings.anfrage_knopf, ziel: '/pages/maler-oranienburg#tp-anfrage' -%}
+        {%- render 'tp-service-hauptaktion', label: section.settings.anfrage_knopf, ziel: '/pages/raumausstattung-oranienburg#tp-anfrage' -%}
       </div>
     </header>
 

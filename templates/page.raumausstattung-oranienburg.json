@@ -113,7 +113,7 @@
           "type": "leistung",
           "settings": {
             "titel": "Boden und Wand zusammen",
-            "text": "Teppichboden, Vinyl, Laminat und Parkett verlegen wir, die Wände streichen wir im selben Auftrag."
+            "text": "Teppichboden und Vinyl verlegen wir, die Wände streichen wir im selben Auftrag."
           }
         }
       },
@@ -128,12 +128,6 @@
         "kombi"
       ],
       "settings": {}
-    },
-    "tp_verlege_ablauf": {
-      "type": "tp-verlege-ablauf",
-      "settings": {
-        "maler": true
-      }
     },
     "faq": {
       "type": "tp-start-faq",
@@ -160,7 +154,7 @@
           "type": "frage",
           "settings": {
             "frage": "Kann ich Boden und Wände im selben Auftrag bekommen?",
-            "antwort": "<p>Ja. Wir verlegen <a href=\"/pages/liefer-verlegeservice\">Teppichboden und Vinyl</a>, Laminat und Parkett und streichen die Wände dazu. Sie haben dafür einen Ansprechpartner.</p>"
+            "antwort": "<p>Ja. Wir verlegen <a href=\"/pages/liefer-verlegeservice\">Teppichboden und Vinyl</a> und streichen die Wände dazu. Sie haben dafür einen Ansprechpartner.</p>"
           }
         },
         "q4": {
@@ -219,7 +213,7 @@
         "telefon": "03301 573 37 20",
         "zeiten": "Mo–Fr 8:30–18:00, Sa 8:30–14:30 Uhr.",
         "whatsapp": "https://wa.me/491792612211",
-        "anliegen": "Malerarbeiten",
+        "anliegen": "Wände und Decken",
         "betreff": "Anfrage Malerarbeiten",
         "form_text": "Für Wand, Decke, Dekoration oder Polster und, wenn Sie möchten, gleich den neuen Boden dazu. Bitte nennen Sie Ihre Postleitzahl.",
         "nachricht_label": "Nachricht (Postleitzahl, Räume, ungefähre Fläche, Wunsch)",
@@ -236,7 +230,6 @@
   "order": [
     "main",
     "tp_maler",
-    "tp_verlege_ablauf",
     "faq",
     "tp_bewertung",
     "tp_anfrage",
