@@ -34,7 +34,7 @@
     .tp-rg-ueber { padding-top: 24px; }
   }
   @media (min-width: 1024px) {
-    .tp-rg-bereiche { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .tp-rg-bereiche { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .tp-rg-bereich { transition: box-shadow 0.15s, border-color 0.15s; }

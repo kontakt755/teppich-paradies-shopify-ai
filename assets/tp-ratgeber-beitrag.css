@@ -192,3 +192,16 @@
   .tp-rg-schritte li { padding: 14px 14px 14px 52px; }
   .tp-rg-schritte li::before { top: 14px; }
 }
+
+/* Silbentrennung nur im Fliesstext, nicht in Links, Hervorhebungen und Ueberschriften
+   ("Teppichbo-den verlegen" bei 34 Zeichen Zeilenlaenge, Rundgang 2026-12-02) */
+.tp-rg-body a, .tp-rg-body strong, .tp-rg-body b, .tp-rg-body em, .tp-rg-body h2, .tp-rg-body h3, .tp-rg-body h4 { hyphens: manual; }
+
+/* Erklaergrafiken (PNG mit eingebauter Beschriftung) am Handy: auf 358 px
+   verkleinert waren Masse und Beschriftung nur 6-7 px gross. Die Grafik laeuft
+   deshalb in Lesebreite und ist seitlich verschiebbar. */
+@media (max-width: 639px) {
+  .tp-rg-body figure:has(img[src*="/files/ratgeber-"]) { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .tp-rg-body figure:has(img[src*="/files/ratgeber-"]) img { width: 640px; max-width: none; }
+  .tp-rg-body figure:has(img[src*="/files/ratgeber-"])::after { content: "Grafik seitlich verschieben"; display: block; position: sticky; left: 0; padding-top: 6px; font-size: var(--tp-fs-xs); color: #595959; }
+}
