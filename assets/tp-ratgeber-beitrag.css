@@ -33,6 +33,7 @@
 .tp-rg-bild__img { display: block; width: 100%; height: auto; border-radius: var(--tp-r-lg, 16px); }
 
 .tp-rg-body { font-size: var(--tp-fs-md); line-height: 1.7; color: var(--tp-ink-2, #4a443f); hyphens: auto; }
+.tp-rg-body table, .tp-rg-body th, .tp-rg-body td { hyphens: manual; }
 .tp-rg-body > :first-child { margin-top: 0; }
 .tp-rg-body > :last-child { margin-bottom: 0; }
 .tp-rg-body p { margin: 0 0 1.15em; }
