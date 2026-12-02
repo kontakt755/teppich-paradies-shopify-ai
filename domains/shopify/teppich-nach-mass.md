@@ -25,7 +25,7 @@ ein neues Produkt. Es gibt dann keinen deaktivierten Knopf und keinen Hinweis �
 | `service.einfassen` | Variante | Diese Farbe darf eingefasst werden. Schaltet Chips, Kettelleisten, Haftunterlage und die Varianten des Einfassprodukts frei. |
 | `service.raummass` | Variante „Wunschmaß“ | Diese Raummaß-Variante ist freigegeben. |
 | `service.einfassung` | Einfassprodukt | `Cover`, `Ketteln`, `Einfassband` oder `Paspelband` |
-| `service.max_breite_cm` / `service.max_laenge_cm` | Einfassprodukt | Grenzen. Beim Cover gilt Rollenbreite − 10 cm (die Kante wird umgeschlagen); die Länge beträgt höchstens 1000 cm. |
+| `service.max_breite_cm` / `service.max_laenge_cm` | Einfassprodukt | Grenzen. Beim Cover gilt Rollenbreite − 10 cm (die Kante wird umgeschlagen); die Länge beträgt höchstens 700 cm (Herstellerempfehlung: längere lose Teppiche werden wellig; Stand 2026-12-02, Live-Produkte stehen auf 600). |
 | `service.formen` | Einfassprodukt | Liste aus den Formen unter „Formen“, je optional mit `:Anfrage`. Ohne Angabe gibt es nur Rechteck; der erste Eintrag ist vorgewählt. |
 | `service.mindestpreis` | Einfassprodukt | EUR, optional |
 | `service.formzuschlag` | Einfassprodukt | JSON, optional – siehe „Formzuschlag“. Fehlt es, kein Zuschlag; ungültig = Form nur auf Anfrage. |
