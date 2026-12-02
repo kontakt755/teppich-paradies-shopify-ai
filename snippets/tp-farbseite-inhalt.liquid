@@ -199,6 +199,10 @@
   .tp-farbseite__aktion { margin: 24px 0 8px; }
   .tp-farbseite__muster { margin: 8px 0 0; font-size: var(--tp-fs-sm); }
   .tp-farbseite__farbliste { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--tp-fs-sm); }
+  .tp-farbseite__farbliste { gap: 8px; }
+  .tp-farbseite__farbliste a { display: inline-block; padding: 8px 14px; min-height: 40px; box-sizing: border-box; border: 1px solid #d8d2c8; border-radius: 999px; background: #f6f3ee; text-decoration: none; }
+  .tp-farbseite .tp-farbseite__farbliste a:not(.button) { text-decoration: none; }
+  .tp-farbseite__farbliste a:hover { border-color: var(--tp-ink, #1d1a17); }
   .tp-farbseite__zurueck { margin: 28px 0 0; font-size: var(--tp-fs-sm); }
   .tp-farbseite a:not(.button) { color: var(--tp-ink, currentColor); text-decoration: underline; text-underline-offset: 2px; }
   @media (min-width: 750px) {
