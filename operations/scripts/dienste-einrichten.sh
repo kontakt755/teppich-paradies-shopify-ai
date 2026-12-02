@@ -17,6 +17,12 @@
 #   bash operations/scripts/dienste-einrichten.sh --sammeldatei
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
+#   bash operations/scripts/dienste-einrichten.sh --sekretaer
+#
+# --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
+# Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
+# Gehoert nicht zu --routinen. Zugang selbst anlegen: ~/teppich-paradies-analyse/sekretaer/telegram.json (chmod 600).
+# Plist zeigt auf ~/tp-dashboard.
 #
 # --zugaenge richtet net.teppich-paradies.zugaenge ein: prueft taeglich 8 Uhr nur lesend, ob die
 # Anmeldungen noch gelten (operations/scripts/zugaenge-pruefen.mjs). Plist zeigt auf ~/tp-dashboard.
@@ -73,9 +79,10 @@ SPIEGEL_LABEL="net.teppich-paradies.spiegel-waechter"
 SAMMELDATEI_LABEL="net.teppich-paradies.sammeldatei"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
+SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer]\n' >&2
   exit 1
 fi
 
@@ -322,6 +329,25 @@ zugaenge_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-zugaenge.log"
 }
 
+sekretaer_einrichten() {
+  schritt "Sekretaer-Bericht, stuendlich (${SEKRETAER_LABEL})"
+  vorlage_einrichten "${SEKRETAER_LABEL}" || return 1
+  ok "Eingerichtet: stuendlich; Mo-Sa 7-19 Uhr, ab 8 Uhr Tagesbericht, danach nur Neues. Ohne KI, nur lesen und melden."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/sekretaer.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  local telegram="${HOME}/teppich-paradies-analyse/sekretaer/telegram.json"
+  if [[ ! -f "${telegram}" ]]; then
+    fehlt "Telegram noch nicht eingerichtet: Bot bei BotFather anlegen, dann ${telegram} mit token, chatId und link selbst anlegen und chmod 600 setzen. Bis dahin: Mac-Mitteilung und Datei."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/sekretaer.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sekretaer.log"
+}
+
+if [[ "${1:-}" == "--sekretaer" ]]; then
+  sekretaer_einrichten
+  exit 0
+fi
 if [[ "${1:-}" == "--zugaenge" ]]; then
   zugaenge_einrichten
   exit 0

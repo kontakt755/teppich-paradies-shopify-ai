@@ -179,6 +179,7 @@ export const NICHT_GESICHERT = Object.freeze({
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
+  sekretaer: 'Telegram-Zugang des Sekretaer-Berichts (neu anlegen, Bot bei BotFather) sowie Zustand und Ersatzberichte - entstehen mit dem naechsten Lauf neu',
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',
   'laden-postfach.json': 'Zugang zum Laden-Postfach - neu anlegen',
   'laden-mails.json': 'Zwischenspeicher der Laden-Mails - wird beim naechsten Abruf neu aufgebaut',
