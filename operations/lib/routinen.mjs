@@ -607,6 +607,8 @@ export const STATUS_DATEIEN = Object.freeze([
   // Alle 5 Minuten; meldet selbst, wenn eine Dropbox-Datei laenger als 15 Minuten nicht lesbar ist.
   { id: 'mail-entwuerfe', datei: 'mail-entwuerfe/status.json', titel: 'Mail-Entwürfe aus der Dropbox', label: 'net.teppich-paradies.mail-entwuerfe', fenster: null, stummNachMin: 60 },
   { id: 'claude-stand', datei: 'ki-stand/claude.json', titel: 'Claude-Code-Stand', label: 'net.teppich-paradies.ki-stand', fenster: null, stummNachMin: 12_000 },
+  // Stuendlich, schreibt bei jedem Lauf (auch ohne Versand): 180 Minuten im Fenster Mo-Sa 7-19 Uhr ohne Erfolg = Ausfall.
+  { id: 'sekretaer', datei: 'sekretaer/status.json', titel: 'Sekretär-Bericht', label: 'net.teppich-paradies.sekretaer', fenster: ARBEITSZEIT, stummNachMin: 180 },
 ]);
 
 export function statusPfad(privat, id) {

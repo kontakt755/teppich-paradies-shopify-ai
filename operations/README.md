@@ -804,6 +804,38 @@ meldet sich nirgends neu an.
   `bash operations/scripts/dienste-einrichten.sh --zugaenge`, läuft aus `~/tp-dashboard`.
   Protokoll: `~/Library/Logs/teppich-paradies-zugaenge.log`.
 
+## Sekretär-Bericht (stündlich, ohne KI)
+
+Meldet dem Inhaber den Betriebsstand, damit er nichts selbst nachsehen muss
+(`scripts/sekretaer.mjs`, Logik in `lib/sekretaer.mjs`). **Nur lesen und melden:** sendet nie Mails,
+bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
+
+- **Quellen** (alles vorhandene Funktionen): Zugänge mit Zustand `rot` samt Handgriff
+  (`$TP_PRIVAT_DIR/zugaenge/status.json`), gestörte und stumme Dienste (`routinenStand()`), Musterautomatik
+  (`bewerteMuster`) und Codex-Kontingent (`bewerteCodex`) wie in `ki-stand.mjs`, Bestellungen aus
+  `$TP_PRIVAT_DIR/bestelluebersicht/orders.json` (`aufbereiten()`): neue bezahlte Bestellungen seit dem
+  letzten Bericht (nur Nummern) und Bestellungen mit offenem oder ungeklärtem Einkauf (Position ohne
+  Großhändler-ID oder mit ungeklärter Menge; Muster zählen nicht, die meldet die Musterautomatik).
+- **Wann:** Mo–Sa 7–19 Uhr (`imFenster`). Der erste Lauf ab 8 Uhr sendet den Tagesbericht (auch „Alles
+  ruhig“), spätere Läufe nur bei einem **neuen** Befund (Vergleich mit `$TP_PRIVAT_DIR/sekretaer/zuletzt.json`,
+  Rechte 600). Neue Bestellungen laufen im nächsten Bericht mit, lösen aber allein nichts aus.
+  Außerhalb des Fensters wird nichts gesendet.
+- **Datensparsamkeit:** Telegram bekommt nur Vorgangsnummern (`#1066`), Dienst- und Zugangsnamen, den festen
+  Handgriff, Zahlen und den Link; nie Namen, Adressen oder Mailtexte. Höchstens 15 Zeilen.
+- **Telegram einrichten (selbst, nie im Chat):** bei BotFather einen Bot anlegen, dem Bot einmal schreiben,
+  dann `$TP_PRIVAT_DIR/sekretaer/telegram.json` mit `{ "token": "…", "chatId": "…", "link": "https://…" }`
+  anlegen (`link` = Adresse des Control Centers) und `chmod 600` setzen. Fehlt die Datei oder sind die
+  Rechte weiter als 600, wird nicht gesendet; der Bericht kommt dann als Mac-Mitteilung und Datei
+  `$TP_PRIVAT_DIR/sekretaer/bericht-<datum>.md` (600). Der Token steht nie in Ausgaben oder Fehlermeldungen.
+- **Fehler:** schlägt Telegram fehl, läuft derselbe Ersatzweg, der Lauf endet mit Exit 1 und der Status
+  (`routinen/sekretaer/status.json`, `STATUS_DATEIEN`) wird rot; der Versuch wiederholt sich im nächsten Takt.
+- **Tabu:** die Musterautomatik (`lib/muster-bestellautomatik.mjs`, `net.teppich-paradies.nachfassen`,
+  `muster:nachfassen`, Dashboard) wird nur gelesen, nie geändert oder abgeschaltet.
+- **Probe:** `npm run -s sekretaer -- --trocken` (nichts schreiben, nichts senden); `-- --erzwingen` ignoriert
+  Fenster und Tagesbericht. Dienst: Vorlage `launchagents/net.teppich-paradies.sekretaer.plist.vorlage`,
+  Einrichten mit `bash operations/scripts/dienste-einrichten.sh --sekretaer` (nicht Teil von `--routinen`),
+  läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-sekretaer.log`.
+
 ## Mail-Entwürfe aus dem Ordner (alle 5 Minuten)
 
 Für Entwürfe mit Anhang, die eine KI nicht selbst hochladen kann (Cloud-Sitzung, geplante
