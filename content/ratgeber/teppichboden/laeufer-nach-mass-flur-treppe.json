@@ -1,0 +1,63 @@
+{
+  "id": "RAT-TB-026",
+  "handle": "laeufer-nach-mass-flur-treppe",
+  "title": "Läufer nach Maß für Flur und Treppe: Breite, Länge, Material",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Planen & Messen"
+  ],
+  "cluster": "teppichboden/planen-messen",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Welche Breite und Länge braucht ein Läufer für Flur oder Treppe?",
+  "begriff": "läufer nach maß",
+  "nebenfragen": [
+    "Wie breit sollte ein Läufer sein?",
+    "Wie messe ich einen Flurläufer?",
+    "Läufer für die Treppe",
+    "Läufer nach Maß gekettelt"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "sisal-oder-kokos-teppich",
+    "teppich-nach-mass-bestellen-richtig-messen",
+    "teppich-ketteln-ablauf"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Sortiment Läufer nach Maß (Stand Dezember 2026)",
+      "url": "/collections/laeufer-nach-mass"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 6,
+    "naechste": "2027-06-02",
+    "grund": "Messung der Suchanfragen am 16.12. und 24.12.2026; Sortiment und Rollenbreiten können sich ändern"
+  },
+  "expert_input": [],
+  "excerpt": "Wie Sie Breite und Länge eines Läufers wählen, welche Materialien es gibt und wie Läufer nach Maß bei uns bestellt werden.",
+  "seo": {
+    "title": "Läufer nach Maß: Breite und Länge für Flur und Treppe",
+    "description": "Läufer nach Maß für Flur und Treppe: so messen Sie, welche Rollenbreiten es gibt, was Sisal und Kokos können und wie die Kante eingefasst wird."
+  },
+  "metafields": {
+    "kurzantwort": "Messen Sie die Länge des Flurs oder der Treppe in Zentimetern und wählen Sie eine Rollenbreite, die Boden an den Seiten sichtbar lässt. Unsere Läufer nach Maß gibt es in Rollenbreiten von 65 bis 200 cm. Sie geben die Länge in Zentimetern an, der Preis erscheint sofort im Rechner, der Läufer wird zugeschnitten und auf Wunsch an den Kanten eingefasst.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "rechner",
+      "muster"
+    ],
+    "kollektion": "laeufer-nach-mass",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
