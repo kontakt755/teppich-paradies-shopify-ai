@@ -44,3 +44,12 @@ test('ohne Masse oder Varianten wird nichts berechnet', () => {
   assert.equal(rechne([schmal], 400, 0), null);
   assert.equal(rechne([], 400, 350), null);
 });
+
+// Inhaber 2026-12-03 (w-446): Antirutsch nur fuer lose Stuecke bis 12 m2.
+test('Haftunterlage nur bis 12 m2 Flaeche', () => {
+  assert.equal(context.haftGroesseOk(300, 400), true);
+  assert.equal(context.haftGroesseOk(200, 300), true);
+  assert.equal(context.haftGroesseOk(400, 301), false);
+  assert.equal(context.haftGroesseOk(400, 450), false);
+  assert.equal(context.haftGroesseOk(400, 0), true);
+});
