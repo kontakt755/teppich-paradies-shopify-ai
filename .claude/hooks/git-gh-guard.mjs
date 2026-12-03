@@ -312,7 +312,7 @@ if (deploy) {
 function ersatzweg(teil) {
   if (/\breset\b.*--hard\b/.test(teil)) return ' Erlaubt stattdessen: auf main `git pull --ff-only origin main`, im Hauptcheckout `git checkout --detach origin/main`; eigene Aenderungen vorher committen.';
   if (/\brestore\b.*--staged\b/.test(teil)) return ' Erlaubt stattdessen (nur aus dem Index nehmen): `git reset -q HEAD -- <datei>`.';
-  if (/\brestore\b/.test(teil) || /\bcheckout\b/.test(teil)) return ' Erlaubt stattdessen: Aenderung sichern statt verwerfen mit `git stash push -- <datei>`; den Stand von main nur ansehen mit `git show origin/main:<pfad>` (nicht in die Datei umleiten - das ueberschreibt Ungesichertes).';
+  if (/\brestore\b/.test(teil) || /\bcheckout\b/.test(teil)) return ' Erlaubt stattdessen: Aenderung sichern statt verwerfen: als Zwischenstand auf den Aufgabenbranch committen (`git add <datei> && git commit -m "Zwischenstand"`), nicht in den Stash; den Stand von main nur ansehen mit `git show origin/main:<pfad>` (nicht in die Datei umleiten - das ueberschreibt Ungesichertes).';
   if (/\bclean\b/.test(teil)) return ' Erlaubt stattdessen: `git status --short --ignored` zeigt, was unversioniert ist; einzelne Dateien gezielt entfernen.';
   if (/\bpush\b.*(--force|-f\b)/.test(teil)) return ' Erlaubt stattdessen: neuen Commit obenauf pushen oder einen neuen Zweig anlegen.';
   return '';

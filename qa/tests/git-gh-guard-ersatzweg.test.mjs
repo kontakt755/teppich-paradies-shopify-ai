@@ -16,8 +16,8 @@ function grund(befehl) {
 const FAELLE = [
   ['git ' + 'reset --hard origin/main', /pull --ff-only/],
   ['git ' + 'restore --staged a.txt', /reset -q HEAD/],
-  ['git ' + 'restore a.txt', /stash push/],
-  ['git ' + 'checkout -- a.txt', /stash push/],
+  ['git ' + 'restore a.txt', /Zwischenstand/],
+  ['git ' + 'checkout -- a.txt', /Zwischenstand/],
   ['git ' + 'clean -fd', /status --short/],
 ];
 
@@ -32,7 +32,7 @@ for (const [befehl, erwartet] of FAELLE) {
 }
 
 test('die genannten Ersatzwege laufen selbst durch', () => {
-  for (const b of ['git pull --ff-only origin main', 'git reset -q HEAD -- a.txt', 'git stash push -- a.txt', 'git status --short --ignored', 'git show origin/main:a.txt']) {
+  for (const b of ['git pull --ff-only origin main', 'git reset -q HEAD -- a.txt', 'git add a.txt', 'git status --short --ignored', 'git show origin/main:a.txt']) {
     assert.equal(grund(b), null, b);
   }
 });
