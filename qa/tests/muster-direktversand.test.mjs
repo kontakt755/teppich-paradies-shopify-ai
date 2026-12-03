@@ -68,4 +68,7 @@ test('Kasten "So geht es weiter" nennt beide Absender', () => {
   const ablauf = read('snippets/tp-muster-ablauf.liquid');
   assert.match(ablauf, /<li>Ihre Muster kommen von uns oder direkt vom Hersteller\.<\/li>/);
   assert.doesNotMatch(ablauf, /Wir packen Ihre Muster/);
+  // w-527: Direktversand vom Hersteller schickt keine sichere Versandmail
+  assert.match(ablauf, /<li>Für Muster, die wir selbst verschicken, bekommen Sie eine Versandmail\.<\/li>/);
+  assert.doesNotMatch(ablauf, /Sobald die Muster unterwegs sind/);
 });
