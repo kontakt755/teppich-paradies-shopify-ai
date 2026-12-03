@@ -479,10 +479,19 @@
       display: contents;
     }
 
-    /* Sonst scrollt nur die Artikelliste und alles darunter stuende fest */
+    /* Sonst schrumpft die Artikelliste, scrollt allein, und alles darunter stuende fest */
     .cart-drawer__items {
       flex: none;
-      overflow: unset;
+    }
+
+    /*
+      scroll-hint (assets/scrolling.js) blendet den unteren Rand seines
+      Scrollbereichs per Inline-Maske aus. Hier scrollt jetzt der ganze Inhalt,
+      die Maske laege auf Summe und Kaufknopf.
+    */
+    .cart-drawer__content {
+      /* stylelint-disable-next-line declaration-no-important */
+      mask-image: none !important;
     }
 
     .tp-drawer-kasse {
