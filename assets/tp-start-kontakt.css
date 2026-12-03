@@ -13,7 +13,8 @@
   .tp-kon__ico--wa { background: #e6f6ec; color: #1f9d55; }
   .tp-kon__toggle { display: none; }
   /* minmax(0, ...) statt 1fr und width: 100%: sonst setzt die laengste Option im select die Mindestbreite der Karte, und sie ragt auf dem Telefon ueber den Rand */
-  .tp-kon__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  /* Nach dem Absenden springt Shopify auf #tp-start-anfrage: Kopfleiste freihalten. */
+  .tp-kon__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; scroll-margin-top: calc(var(--header-height, 80px) + 24px); }
   .tp-kon__form label { display: grid; gap: 5px; font-size: var(--tp-fs-sm); font-weight: 500; color: var(--tp-ink-2, #4a443f); }
   .tp-kon__form input, .tp-kon__form select, .tp-kon__form textarea { width: 100%; min-width: 0; height: 46px; border: 1.5px solid var(--tp-line-2, #d5cec4); border-radius: 8px; padding: 0 12px; font: inherit; font-size: var(--tp-fs-md); background: #fff; color: var(--tp-ink, #1d1a17); }
   .tp-kon__form textarea { height: auto; min-height: 80px; padding: 10px 12px; resize: vertical; }
