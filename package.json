@@ -106,6 +106,7 @@
     "bodenwissen:guard": "node scripts/bodenwissen-guard.mjs",
     "ki:stand": "node operations/scripts/ki-stand.mjs",
     "sekretaer": "node operations/scripts/sekretaer.mjs",
+    "stand:schreiben": "node operations/scripts/stand-datei.mjs",
     "changelog:guard": "node scripts/changelog-guard.mjs",
     "changelog": "node scripts/changelog.mjs",
     "lexikon:payload": "node scripts/lexikon-payload.mjs",

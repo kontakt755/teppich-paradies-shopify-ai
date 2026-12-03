@@ -18,12 +18,18 @@
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer
+#   bash operations/scripts/dienste-einrichten.sh --stand-datei
 #   bash operations/scripts/dienste-einrichten.sh --google-antworten
 #
 # --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
 # Gehoert nicht zu --routinen. Zugang selbst anlegen: ~/teppich-paradies-analyse/sekretaer/telegram.json (chmod 600).
 # Plist zeigt auf ~/tp-dashboard.
+#
+# --stand-datei richtet net.teppich-paradies.stand-datei ein: erzeugt stuendlich (Minute 40, rund um die Uhr)
+# ohne KI die Stand-Datei STAND.md fuer alle KIs (operations/scripts/stand-datei.mjs): Datei im Gedaechtnis-Vault
+# und Kopie im Werkbank-Repository. Nur lesen und schreiben; Schutz gegen Namen, Betraege, Adressen und Tokens.
+# Gehoert nicht zu --routinen. Plist zeigt auf ~/tp-dashboard.
 #
 # --google-antworten richtet net.teppich-paradies.google-antworten ein: Mo-Sa 9:10 und 15:10 neue
 # Google-Bewertungen beantworten (Vorpruefung ohne KI, Claude nur zum Formulieren; 1-2 Sterne und
@@ -84,10 +90,11 @@ SAMMELDATEI_LABEL="net.teppich-paradies.sammeldatei"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
+STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
 GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--google-antworten" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --google-antworten]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--stand-datei" && "$1" != "--google-antworten" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --stand-datei | --google-antworten]\n' >&2
   exit 1
 fi
 
@@ -349,6 +356,18 @@ sekretaer_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sekretaer.log"
 }
 
+stand_datei_einrichten() {
+  schritt "Stand-Datei fuer alle KIs, stuendlich (${STAND_DATEI_LABEL})"
+  vorlage_einrichten "${STAND_DATEI_LABEL}" || return 1
+  ok "Eingerichtet: stuendlich zur Minute 40; schreibt STAND.md in den Gedaechtnis-Vault und ins Werkbank-Repository. Ohne KI."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/stand-datei.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/stand-datei.mjs --trocken"
+  hinweis "Abschalten: TP_STAND_VAULT_DATEI=aus und/oder TP_STAND_WERKBANK_DATEI=aus in der Plist setzen, oder den Dienst entladen."
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-stand-datei.log"
+}
+
 google_antworten_einrichten() {
   schritt "Google-Bewertungen beantworten, Mo-Sa 9:10 und 15:10 (${GOOGLE_ANTWORTEN_LABEL})"
   mkdir -p "${HOME}/teppich-paradies-analyse/google-antworten"
@@ -370,6 +389,10 @@ if [[ "${1:-}" == "--google-antworten" ]]; then
 fi
 if [[ "${1:-}" == "--sekretaer" ]]; then
   sekretaer_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--stand-datei" ]]; then
+  stand_datei_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--zugaenge" ]]; then

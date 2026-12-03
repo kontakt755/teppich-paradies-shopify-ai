@@ -845,6 +845,40 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --sekretaer` (nicht Teil von `--routinen`),
   läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-sekretaer.log`.
 
+## Stand-Datei für alle KIs (stündlich, ohne KI)
+
+Ein Skript erzeugt `STAND.md`, damit Claude (lokal und Cloud), ChatGPT, Codex und Gemini denselben
+Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, Tests
+`tests/stand-datei.test.mjs`). Die Datei ist eine Zusammenfassung, **keine Regelquelle**: Regeln stehen in
+`AGENTS.md`, Aufgaben in der Werkbank. **Nur lesen aus `$TP_PRIVAT_DIR`**, nichts an Shopify, Lexware oder Gmail.
+
+- **Inhalt** (feste Positivliste, nie freie Texte): Kopf mit `Stand-Version` und Zeit; überwachte Dienste
+  (Titel, ok/gestört, feste Störungsart, „veraltet“, letzter Erfolg, aus `routinenStand()`); Nummern der
+  offenen Bestellungen mit ungeklärtem Einkauf (`bewerteBestellungen`); Ausschreibungen (Zahlen, Fristen und
+  öffentliche Titel aus `ausschreibungen/status.json`); offene Freigaben (nur Nummern, sobald
+  `lib/freigabe-liste.mjs` in main ist); Abgleich der Skill-Kopien Claude/Codex per sha256 (`SKILL_PAARE`);
+  Verweise auf AGENTS.md, Werkbank und `eingang/`.
+- **Version:** fortlaufende Zahl in `$TP_PRIVAT_DIR/sekretaer/stand-version.json`; sie steigt nur, wenn sich
+  der Inhalt ohne die Zeitzeile ändert.
+- **Wohin:** (A) `STAND.md` im Gedächtnis-Vault `~/.claude/projects/-Users-tristan-teppich-paradies-shopify-ai/memory/`
+  (nur Datei, der vorhandene Sync committet sie; eine fremde Datei gleichen Namens wird nie überschrieben,
+  dann entsteht `STAND_BETRIEB.md`), (B) `~/Developer/tp-werkbank/STAND.md` und, nur bei geändertem Inhalt,
+  `git add`, `commit "Stand <Version>"`, `pull --rebase --autostash`, `push` (nie force; scheitert Git, Exit 1,
+  die Datei bleibt lokal committet und der nächste Lauf versucht es erneut). Ziele ändern oder abschalten:
+  `TP_STAND_VAULT_DATEI`, `TP_STAND_WERKBANK_DATEI` (`aus` oder leer = abgeschaltet; ein fehlender Ordner
+  wird übersprungen und gemeldet).
+- **Schutz:** vor dem Schreiben prüft `pruefeSperre` den fertigen Text auf E-Mail-Adressen, IBAN,
+  Telefonnummern, Beträge (`€`, `EUR`, Komma-Beträge) und token-ähnliche Zeichenfolgen (32 und mehr
+  Base64-/Hex-Zeichen). Bei einem Treffer wird **nichts geschrieben**, der Lauf endet mit Exit 1, Status
+  `routinen/stand-datei/status.json` wird rot (`art: sperre`), und die Meldung nennt nur Art und Abschnitt.
+- **Probe:** `npm run -s stand:schreiben -- --trocken` (Text ausgeben, nichts schreiben).
+- **Einrichten:** `bash operations/scripts/dienste-einrichten.sh --stand-datei` (Vorlage
+  `launchagents/net.teppich-paradies.stand-datei.plist.vorlage`, stündlich Minute 40, nicht Teil von
+  `--routinen`), läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-stand-datei.log`.
+  Ein Ausfall erscheint im Systemzustand (`STATUS_DATEIEN`, 180 Minuten ohne Erfolg = stumm).
+- **Abschalten:** Dienst entladen (`launchctl bootout gui/$(id -u)/net.teppich-paradies.stand-datei`) oder
+  in der Plist beide Ziele auf `aus` setzen; die zuletzt geschriebenen Dateien bleiben liegen.
+
 ## Mail-Entwürfe aus dem Ordner (alle 5 Minuten)
 
 Für Entwürfe mit Anhang, die eine KI nicht selbst hochladen kann (Cloud-Sitzung, geplante
