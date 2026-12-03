@@ -7,7 +7,7 @@
   - ohne Marketing-Einwilligung: _fbp, _gcl_au, _gcl_aw, _gcl_ls (lokaler Speicher)
 
   Laeuft bei jeder Aenderung der Einwilligung und einmal beim Laden, dann aber
-  nur, wenn eines dieser Cookies ueberhaupt vorhanden ist. Cookies fremder
+  nur, wenn eines dieser Cookies oder _gcl_ls ueberhaupt vorhanden ist. Cookies fremder
   Domains (z. B. NID von Google) kann die Seite nicht loeschen.
 {% enddoc %}
 
@@ -49,7 +49,7 @@
 
     try {
       var vorhanden = namen().some(function (name) { return ANALYSE.test(name) || MARKETING.test(name); });
-      if (!vorhanden) return;
+      if (!vorhanden && localStorage.getItem('_gcl_ls') === null) return;
       if (window.Shopify && window.Shopify.customerPrivacy) aufraeumen();
       else if (window.Shopify && typeof window.Shopify.loadFeatures === 'function') {
         window.Shopify.loadFeatures([{ name: 'consent-tracking-api', version: '0.1' }], function (error) {
