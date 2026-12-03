@@ -1193,6 +1193,20 @@ Nachfass-Versands (`nachfassen/postfach.json`, gleiches Konto). Geht die Vorprü
 Zugang, Anmeldung abgelehnt, Netz), startet Claude wie bisher. Abschalten:
 `TP_POSTFACH_VORPRUEFUNG=aus`; `--erzwingen` und `--trocken` überspringen sie.
 
+**Muster-Absagen** (`lib/muster-absagen.mjs`, `scripts/muster-absagen.mjs`, Inhaber 03.12.2026): vor der
+Vorprüfung liest derselbe Takt per IMAP die Mails der Lieferanten-Domains mit „Muster“ (7 Tage) und erkennt
+ohne KI Absagen („Muster nicht (mehr) verfügbar/lieferbar/vorrätig“, „nicht (mehr) als Muster“,
+„Musterbestellung nicht möglich“) – nur im neuen Teil, nie in unserer zitierten Bestellung. Art.-Nr. oder
+Linie + Farbe werden über die Muster-SKUs des Lexikons zu `M-<Art.-Nr.>`; je SKU und offener Musterbestellung
+entsteht ein Ereignis in `mustersperre.json`, und die Farbe wird selbst im Shop gesperrt (`sperreImShop`,
+nur die Mustervarianten dieser SKU, mit Gegenprobe; Inhaber 03.12.2026). Geht das nicht (Recht, Zugang,
+Gegenprobe), steht sie in Einkauf > Musterlager unter „Im Shop sperren“ („Erneut sperren“). In der Packstation
+steht das Muster als „kommt nicht“ mit „Kunde informieren…“ (Textvorschlag, nichts wird gesendet).
+Die Mail bekommt das Label `05 Muster/Nicht verfügbar`
+(`lib/imap-label.mjs`, nur `+X-GM-LABELS`). Was sich nicht eindeutig zuordnen lässt, kommt als Mitteilung
+„von Hand“. Merkliste: `muster-absagen.json`. Probe: `npm run muster:absagen -- --trocken [--tage 30]`.
+Abschalten: `TP_MUSTER_ABSAGEN=aus`.
+
 **Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den

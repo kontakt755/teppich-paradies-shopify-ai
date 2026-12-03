@@ -68,6 +68,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'muster-druckliste.json',
   // Mustersperre: im Shop gesperrte Muster samt Stand vor der Sperre (operations/lib/mustersperre.mjs).
   'mustersperre.json',
+  // Muster-Absagen: welche Lieferanten-Mails schon ausgewertet sind (operations/lib/muster-absagen.mjs).
+  'muster-absagen.json',
   // Private App-/Projektadressen des Arbeitsplatzes.
   'prozesslinks.json',
   'lexikon',
