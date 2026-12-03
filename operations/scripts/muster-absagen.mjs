@@ -23,7 +23,7 @@ import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { nachrichtenNurLesend } from '../lib/imap-lesen.mjs';
 import { labelSetzen } from '../lib/imap-label.mjs';
 import { postfachZugangPfad } from '../lib/postfach-vorpruefung.mjs';
-import { mustersperrePfad, leseSperren, haengeAn, ereignis as sperrEreignis, sperreImShop, pruefeRechte, rechtFehltText, MustersperreFehler } from '../lib/mustersperre.mjs';
+import { mustersperrePfad, leseSperren, haengeAn, ereignis as sperrEreignis, sperreImShop, pruefeRechte, leseVarianten, rechtFehltText, MustersperreFehler } from '../lib/mustersperre.mjs';
 import { erzeugeProxy } from '../sync/zugang.mjs';
 import { LABEL, suchenAbsagen, werteAus, zusammenfassung, absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
 
@@ -59,9 +59,10 @@ export async function musterAbsagenLauf({ privat, trocken = false, tage = 7, jet
   const { ergebnisse, ereignisse } = werteAus({ nachrichten: neue, schonVerarbeitet: ablage.mails, lexikon, modell, sperren, jetzt });
   const z = zusammenfassung(ergebnisse);
   if (trocken) return { ok: true, meldung: `TROCKEN · ${z.text}`, vonHand: z.vonHand, neu: ereignisse.length, ergebnisse, ereignisse };
-  // Erst Shop, dann Ablage, dann Merkliste: bricht es dazwischen ab, kommt die Mail noch einmal (der Shop meldet dann "bereits").
-  const gesperrt = await imShopSperren(ereignisse, { shopify: deps.shopify || (() => erzeugeProxy()), sperren: deps.sperreImShop || sperreImShop, rechte: deps.pruefeRechte || pruefeRechte, jetzt });
-  haengeAn(sperrFile, gesperrt.ereignisse);
+  // Erst Shop samt Ablage (imShopSperren), dann Merkliste: bricht es dazwischen ab, kommt die Mail noch einmal
+  // und findet die Sperre in der Ablage.
+  const gesperrt = await imShopSperren(ereignisse, { shopify: deps.shopify || (() => erzeugeProxy()), sperren: deps.sperreImShop || sperreImShop,
+    rechte: deps.pruefeRechte || pruefeRechte, lesen: deps.leseVarianten || leseVarianten, anhaengen: evs => haengeAn(sperrFile, evs), jetzt });
   let labelHinweis = '';
   const absagen = ergebnisse.filter(e => e.absage).map(e => e.id);
   if (absagen.length) {
@@ -89,43 +90,58 @@ async function sperrZugang(shopify, rechte) {
 
 /**
  * Sperrt je SKU der neuen Ereignisse die Mustervarianten im Shop (operations/lib/mustersperre.mjs, mit Gegenprobe)
- * und traegt das Ergebnis ins Ereignis ein. Das erste Ereignis einer SKU fuehrt Vorstand und Varianten (Rueckweg
- * fuer "Wieder verfuegbar"); weitere Bestellungen derselben Farbe nur, dass sie im Shop gesperrt ist.
- * Klappt es nicht, bleibt das Ereignis "gemeldet, im Shop noch zu sperren" - mit dem Grund.
+ * und haengt die Ereignisse an (`anhaengen`). Reihenfolge je SKU (Codex-Review 03.12.: bricht der Lauf nach der
+ * Sperre ab, darf der Stand davor nicht verloren gehen):
+ *   1. Varianten frisch lesen und als "Sperre begonnen" mit Vorstand ablegen (aenderungMoeglich: true).
+ *   2. Im Shop sperren.
+ *   3. Ergebnis ablegen. Fehlt es (Abbruch), steht die Farbe als "im Shop pruefen" mit Rueckweg da.
+ * Ohne Zugang oder Recht wird nichts gelesen und nichts geschrieben: "gemeldet, im Shop noch zu sperren".
  */
-export async function imShopSperren(ereignisse, { shopify, sperren, rechte, jetzt = new Date() } = {}) {
-  if (!ereignisse.length) return { ereignisse, text: '' };
+export async function imShopSperren(ereignisse, { shopify, sperren, rechte, lesen, anhaengen, jetzt = new Date() } = {}) {
+  if (!ereignisse.length) return { text: '', offen: 0 };
   const zugang = await sperrZugang(shopify, rechte);
-  const ergebnis = new Map();
+  const nachher = new Date(jetzt.getTime() + 1);
+  const mit = (e, shopify, wann = jetzt) => sperrEreignis({ ...e, shopify, jetzt: wann });
+  const fehlschlag = (e, sh) => ({ ...sh, fehler: `${e.shopify.fehler} ${sh.fehler}`.slice(0, 400) });
+  const ok = [];
+  const offen = [];
   for (const sku of [...new Set(ereignisse.map(e => e.sku))]) {
-    if (zugang.hindernis) { ergebnis.set(sku, { geschrieben: false, aenderungMoeglich: false, fehler: zugang.hindernis.fehler, fehlerGrund: zugang.hindernis.grund }); continue; }
+    const gruppe = ereignisse.filter(e => e.sku === sku);
+    if (zugang.hindernis) {
+      const sh = { geschrieben: false, aenderungMoeglich: false, fehler: zugang.hindernis.fehler, fehlerGrund: zugang.hindernis.grund };
+      anhaengen(gruppe.map(e => mit(e, fehlschlag(e, sh))));
+      offen.push(`${sku} (${sh.fehler})`);
+      continue;
+    }
+    let sh;
+    let begonnen = false;
     try {
       // eslint-disable-next-line no-await-in-loop -- je SKU nacheinander, wenige Farben je Mail.
+      const vs = await lesen(zugang.proxy, sku);
+      begonnen = true;
+      if (vs.length) {
+        const varianten = vs.map(v => ({ variantId: v.variantId, productId: v.productId, handle: v.handle, vorher: { tracked: v.tracked, policy: v.policy, menge: v.menge }, aenderungMoeglich: true }));
+        anhaengen(gruppe.map(e => mit(e, fehlschlag(e, { geschrieben: false, aenderungMoeglich: true, fehlerGrund: 'unklar',
+          fehler: 'Sperre im Shop begonnen, Ergebnis nicht festgehalten – bitte in Shopify prüfen.', varianten }))));
+      }
+      // eslint-disable-next-line no-await-in-loop
       const r = await sperren(zugang.proxy, { sku });
-      ergebnis.set(sku, { geschrieben: true, bereits: r.status === 'bereits', variantId: r.variantId, productId: r.productId, vorher: r.vorher, nachher: r.nachher, verfuegbar: r.verfuegbar, varianten: r.varianten });
+      sh = { geschrieben: true, bereits: r.status === 'bereits', variantId: r.variantId, productId: r.productId, vorher: r.vorher, nachher: r.nachher, verfuegbar: r.verfuegbar, varianten: r.varianten };
     } catch (e) {
       const bekannt = e instanceof MustersperreFehler;
-      ergebnis.set(sku, { geschrieben: false, aenderungMoeglich: e?.extra?.aenderungMoeglich !== false,
+      // Scheitert schon das Lesen, ist im Shop sicher nichts angefasst.
+      sh = { geschrieben: false, aenderungMoeglich: begonnen && e?.extra?.aenderungMoeglich !== false,
         fehler: bekannt ? e.message : `Ob das Muster im Shop gesperrt ist, ist unklar (${String(e?.message || e).split('\n')[0].slice(0, 160)}). Bitte in Shopify nachsehen.`,
-        fehlerGrund: bekannt ? e.grund : 'unklar', variantId: e?.extra?.variantId, productId: e?.extra?.productId, vorher: e?.extra?.vorher, nachher: e?.extra?.nachher, varianten: e?.extra?.varianten });
+        fehlerGrund: bekannt ? e.grund : 'unklar', variantId: e?.extra?.variantId, productId: e?.extra?.productId, vorher: e?.extra?.vorher, nachher: e?.extra?.nachher, varianten: e?.extra?.varianten };
     }
+    // Ergebnis: das erste Ereignis der SKU mit vollem Ergebnis; weitere Bestellungen derselben Farbe nur "gesperrt".
+    anhaengen(gruppe.map((e, i) => mit(e, !sh.geschrieben ? fehlschlag(e, sh) : i === 0 ? sh : { geschrieben: true, bereits: true, variantId: sh.variantId, productId: sh.productId }, nachher)));
+    if (sh.geschrieben) ok.push(sku); else offen.push(`${sku} (${sh.fehler})`);
   }
-  const erstes = new Set();
-  const neu = ereignisse.map(e => {
-    const sh = ergebnis.get(e.sku);
-    const shopify = !sh.geschrieben ? { ...sh, fehler: `${e.shopify.fehler} ${sh.fehler}`.slice(0, 400) }
-      : erstes.has(e.sku) ? { geschrieben: true, bereits: true, variantId: sh.variantId, productId: sh.productId }
-        : sh;
-    erstes.add(e.sku);
-    return sperrEreignis({ ...e, shopify, jetzt: new Date(e.am || jetzt) });
-  });
-  const skus = [...ergebnis.entries()];
-  const ok = skus.filter(([, r]) => r.geschrieben).map(([s]) => s);
-  const offen = skus.filter(([, r]) => !r.geschrieben);
   const teile = [];
   if (ok.length) teile.push(`im Shop gesperrt: ${ok.join(', ')}`);
-  if (offen.length) teile.push(`im Shop noch zu sperren: ${offen.map(([s, r]) => `${s} (${r.fehler})`).join('; ')}`);
-  return { ereignisse: neu, text: teile.join(' · '), offen: offen.length };
+  if (offen.length) teile.push(`im Shop noch zu sperren: ${offen.join('; ')}`);
+  return { text: teile.join(' · '), offen: offen.length };
 }
 
 async function main(argv) {

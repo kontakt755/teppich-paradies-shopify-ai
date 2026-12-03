@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   LABEL, VON, FEHLER_GRUND, suchenAbsagen, neuerTeil, istAbsage, artikelAus, zuordnen, bekannteMusterSkus,
-  offeneMusterJeSku, werteAus, zusammenfassung, leseAbsagen, absagenPfad,
+  offeneMusterJeSku, werteAus, zusammenfassung, leseAbsagen, absagenPfad, htmlZuText,
 } from '../lib/muster-absagen.mjs';
 import { utf7Imap, labelSetzen } from '../lib/imap-label.mjs';
 import { imapText } from '../lib/imap-lesen.mjs';
@@ -159,6 +159,13 @@ test('Auswertung: bestehende Sperre und zweite Mail zur selben Farbe tragen nich
   assert.equal(werteAus({ nachrichten: nochmal, lexikon: LEXIKON, modell: MODELL, sperren: [], jetzt: JETZT }).ereignisse.length, 2);
 });
 
+test('Auswertung: im Shop schon gesperrte Farbe (von Hand, ohne Bestellung) bleibt ganz aussen vor', () => {
+  const vonHand = [{ sku: 'M-TEPFEELIN4_033', grund: GRUND.GESPERRT, am: '2026-12-03T13:11:20Z', von: 'Inhaber', orderId: null, shopify: { geschrieben: true, varianten: [{ variantId: 'v1', vorher: { tracked: false } }] } }];
+  const r = werteAus({ nachrichten: [{ id: 'm', roh: mail({ text: 'Muster nicht lieferbar:\n1× Art.-Nr. TEPFEELIN4_033\n1× Art.-Nr. TEPRIGO4_030' }) }], lexikon: LEXIKON, modell: MODELL, sperren: vonHand, jetzt: JETZT });
+  assert.deepEqual(r.ereignisse.map(e => e.sku), ['M-TEPRIGO4_030']);
+  assert.deepEqual(r.ergebnisse[0].skus, ['M-TEPFEELIN4_033', 'M-TEPRIGO4_030']);
+});
+
 // --- Suche und Label --------------------------------------------------------
 
 test('Suche: nur Lieferanten-Domains, nur ASCII, eigene Mails ausgeschlossen', () => {
@@ -217,13 +224,14 @@ test('Label setzen: nur +X-GM-LABELS an die gefundene Nachricht, sonst nichts Sc
   assert.deepEqual(await labelSetzen({ benutzer: 'a', passwort: 'p' }, [], LABEL, { verbinden: () => assert.fail('ohne IDs keine Verbindung') }), { gesetzt: [], fehlt: [] });
 });
 
-/** Shopify-Attrappe: Rechte da, Sperre klappt mit Gegenprobe. */
+/** Shopify-Attrappe: Rechte da, zwei Mustervarianten ohne Bestandsverfolgung, Sperre klappt mit Gegenprobe. */
+const VARIANTEN = sku => [1, 2].map(n => ({ variantId: `gid://shopify/ProductVariant/${sku}-${n}`, productId: `gid://shopify/Product/${n}`, handle: `muster-${n}`, tracked: false, policy: 'DENY', menge: 0, verfuegbar: true, levelDa: true }));
 const SHOP_OK = {
   shopify: async () => ({ proxy: { attrappe: true }, art: 'app' }),
   pruefeRechte: async () => ({ fehlend: [] }),
+  leseVarianten: async (_p, sku) => VARIANTEN(sku),
   sperreImShop: async (_p, { sku }) => ({ status: 'gesperrt', variantId: null, productId: null, vorher: null, nachher: null, verfuegbar: false,
-    varianten: [{ variantId: `gid://shopify/ProductVariant/${sku}-1`, productId: 'gid://shopify/Product/1', vorher: { tracked: false, policy: 'DENY', menge: 0 }, nachher: { tracked: true, policy: 'DENY', menge: 0 }, verfuegbar: false, aenderungMoeglich: true },
-      { variantId: `gid://shopify/ProductVariant/${sku}-2`, productId: 'gid://shopify/Product/2', vorher: { tracked: false, policy: 'DENY', menge: 0 }, nachher: { tracked: true, policy: 'DENY', menge: 0 }, verfuegbar: false, aenderungMoeglich: true }] }),
+    varianten: VARIANTEN(sku).map(v => ({ variantId: v.variantId, productId: v.productId, vorher: { tracked: false, policy: 'DENY', menge: 0 }, nachher: { tracked: true, policy: 'DENY', menge: 0 }, verfuegbar: false, aenderungMoeglich: true })) }),
 };
 
 const gemeldet = () => werteAus({
@@ -231,34 +239,62 @@ const gemeldet = () => werteAus({
   lexikon: LEXIKON, modell: MODELL, jetzt: JETZT,
 }).ereignisse;
 
-test('Shop-Sperre: je SKU einmal sperren, erstes Ereignis traegt den Rueckweg, Packstation sieht "im Shop gesperrt"', async () => {
+/** imShopSperren mit Attrappen; `ablage` sammelt, was angehaengt wurde. */
+async function sperrLauf(ereignisse, o = {}) {
+  const ablage = [];
+  const r = await imShopSperren(ereignisse, { shopify: SHOP_OK.shopify, rechte: SHOP_OK.pruefeRechte, lesen: SHOP_OK.leseVarianten, sperren: SHOP_OK.sperreImShop, anhaengen: evs => { ablage.push(...evs); }, jetzt: JETZT, ...o });
+  return { ...r, ablage };
+}
+
+test('Shop-Sperre: je SKU einmal sperren, Vorstand zuerst abgelegt, Packstation sieht "im Shop gesperrt"', async () => {
   const aufrufe = [];
-  const r = await imShopSperren(gemeldet(), { ...SHOP_OK, sperren: async (p, a) => { aufrufe.push(a.sku); return SHOP_OK.sperreImShop(p, a); }, rechte: SHOP_OK.pruefeRechte, jetzt: JETZT });
+  const r = await sperrLauf(gemeldet(), { sperren: async (p, a) => { aufrufe.push(a.sku); return SHOP_OK.sperreImShop(p, a); } });
   assert.deepEqual(aufrufe, ['M-TEPFEELIN4_033', 'M-TEPRIGO4_030']);
-  assert.deepEqual(r.ereignisse.map(e => [e.sku, e.orderName, e.shopify.geschrieben, Boolean(e.shopify.bereits)]), [
-    ['M-TEPFEELIN4_033', '#1251', true, false], ['M-TEPFEELIN4_033', '#1192', true, true], ['M-TEPRIGO4_030', '#1251', true, false]]);
-  assert.equal(r.ereignisse[0].shopify.varianten.length, 2);
-  const s = stand(r.ereignisse).get('M-TEPFEELIN4_033');
+  // Je SKU: erst "begonnen" mit Vorstand, dann das Ergebnis.
+  assert.deepEqual(r.ablage.map(e => [e.sku, e.orderName, e.shopify.geschrieben, e.shopify.fehlerGrund || (e.shopify.bereits ? 'bereits' : 'ok')]), [
+    ['M-TEPFEELIN4_033', '#1251', false, 'unklar'], ['M-TEPFEELIN4_033', '#1192', false, 'unklar'],
+    ['M-TEPFEELIN4_033', '#1251', true, 'ok'], ['M-TEPFEELIN4_033', '#1192', true, 'bereits'],
+    ['M-TEPRIGO4_030', '#1251', false, 'unklar'], ['M-TEPRIGO4_030', '#1251', true, 'ok']]);
+  const s = stand(r.ablage).get('M-TEPFEELIN4_033');
   assert.equal(s.imShop, true);
   assert.equal(s.fehler, null);
   // Rueckweg fuer "Wieder verfuegbar": beide Varianten mit ihrem Vorstand.
   assert.deepEqual(s.varianten.map(v => [v.betroffen, v.vorher?.tracked]), [[true, false], [true, false]]);
+  assert.deepEqual(s.auftraege.map(a => a.orderName), ['#1251', '#1192']);
   assert.match(r.text, /^im Shop gesperrt: M-TEPFEELIN4_033, M-TEPRIGO4_030$/);
 });
 
-test('Shop-Sperre: ohne Recht oder Zugang nichts geschrieben - Farbe steht unter "Im Shop sperren"', async () => {
+test('Shop-Sperre: Abbruch nach der Sperre verliert den Vorstand nicht (Codex 03.12.)', async () => {
+  const ablage = [];
+  let n = 0;
+  // Erst "begonnen" wird abgelegt, dann bricht der Lauf ab, bevor das Ergebnis in der Ablage steht.
+  await assert.rejects(imShopSperren(gemeldet().filter(e => e.sku === 'M-TEPRIGO4_030'), { shopify: SHOP_OK.shopify, rechte: SHOP_OK.pruefeRechte, lesen: SHOP_OK.leseVarianten, sperren: SHOP_OK.sperreImShop,
+    anhaengen: evs => { if (n++) throw new Error('Abbruch'); ablage.push(...evs); }, jetzt: JETZT }), /Abbruch/);
+  const s = stand(ablage).get('M-TEPRIGO4_030');
+  assert.equal(s.imShop, false);
+  assert.equal(s.shopPruefen, true, '"Wieder verfuegbar" prueft den Shop und stellt den Vorstand her');
+  assert.deepEqual(s.varianten.map(v => [v.betroffen, v.vorher]), [[true, { tracked: false, policy: 'DENY', menge: 0 }], [true, { tracked: false, policy: 'DENY', menge: 0 }]]);
+  assert.match(s.fehler, /Sperre im Shop begonnen, Ergebnis nicht festgehalten/);
+});
+
+test('Shop-Sperre: ohne Recht oder Zugang nichts gelesen, nichts geschrieben - Farbe steht unter "Im Shop sperren"', async () => {
   const nie = async () => assert.fail('ohne Recht keine Sperre');
-  const ohneRecht = await imShopSperren(gemeldet(), { shopify: SHOP_OK.shopify, rechte: async () => ({ fehlend: ['write_inventory'] }), sperren: nie, jetzt: JETZT });
-  const s = stand(ohneRecht.ereignisse).get('M-TEPRIGO4_030');
+  const ohneRecht = await sperrLauf(gemeldet(), { rechte: async () => ({ fehlend: ['write_inventory'] }), sperren: nie, lesen: nie });
+  const s = stand(ohneRecht.ablage).get('M-TEPRIGO4_030');
   assert.equal(s.imShop, false);
   assert.equal(s.shopPruefen, false);
   assert.equal(s.fehlerGrund, 'recht-fehlt');
   assert.match(s.fehler, /^Lieferant meldet .*write_inventory/);
   assert.match(ohneRecht.text, /^im Shop noch zu sperren: M-TEPFEELIN4_033/);
-  const sammeln = await imShopSperren(gemeldet(), { shopify: async () => ({ proxy: {}, art: 'sammeln' }), rechte: nie, sperren: nie });
-  assert.ok(sammeln.ereignisse.every(e => e.shopify.fehlerGrund === 'kein-zugang' && !e.shopify.geschrieben));
-  const kaputt = await imShopSperren(gemeldet(), { shopify: async () => { throw new Error('Netz weg'); }, rechte: nie, sperren: nie });
-  assert.ok(kaputt.ereignisse.every(e => e.shopify.fehlerGrund === 'nicht-erreichbar'));
+  const sammeln = await sperrLauf(gemeldet(), { shopify: async () => ({ proxy: {}, art: 'sammeln' }), rechte: nie, sperren: nie, lesen: nie });
+  assert.ok(sammeln.ablage.every(e => e.shopify.fehlerGrund === 'kein-zugang' && !e.shopify.geschrieben));
+  const kaputt = await sperrLauf(gemeldet(), { shopify: async () => { throw new Error('Netz weg'); }, rechte: nie, sperren: nie, lesen: nie });
+  assert.ok(kaputt.ablage.every(e => e.shopify.fehlerGrund === 'nicht-erreichbar'));
+  // Varianten nicht lesbar (mehrdeutig): nichts gesperrt, nichts als angefasst markiert.
+  const mehrdeutig = await sperrLauf(gemeldet(), { lesen: async () => { throw new MustersperreFehler(409, 'mehrfach', { grund: 'mehrdeutig' }); }, sperren: nie });
+  const m = stand(mehrdeutig.ablage).get('M-TEPRIGO4_030');
+  assert.equal(m.fehlerGrund, 'mehrdeutig');
+  assert.equal(m.shopPruefen, false);
 });
 
 test('Shop-Sperre: Gegenprobe scheitert bei einer Farbe - die andere ist trotzdem gesperrt', async () => {
@@ -266,13 +302,53 @@ test('Shop-Sperre: Gegenprobe scheitert bei einer Farbe - die andere ist trotzde
     if (a.sku === 'M-TEPRIGO4_030') throw new MustersperreFehler(502, 'Gegenprobe: Shopify zeigt das Muster weiter als bestellbar', { grund: 'gegenprobe', aenderungMoeglich: true });
     return SHOP_OK.sperreImShop(p, a);
   };
-  const r = await imShopSperren(gemeldet(), { shopify: SHOP_OK.shopify, rechte: SHOP_OK.pruefeRechte, sperren });
-  const st = stand(r.ereignisse);
+  const r = await sperrLauf(gemeldet(), { sperren });
+  const st = stand(r.ablage);
   assert.equal(st.get('M-TEPFEELIN4_033').imShop, true);
   assert.equal(st.get('M-TEPRIGO4_030').imShop, false);
   assert.equal(st.get('M-TEPRIGO4_030').shopPruefen, true, 'womoeglich angefasst: Freigabe prueft den Shop');
   assert.equal(st.get('M-TEPRIGO4_030').fehlerGrund, 'gegenprobe');
-  assert.deepEqual((await imShopSperren([], { shopify: async () => assert.fail('nichts zu tun') })).ereignisse, []);
+  assert.deepEqual(await imShopSperren([], { shopify: async () => assert.fail('nichts zu tun') }), { text: '', offen: 0 });
+});
+
+// --- Codex-Review 03.12.: eng lesen -------------------------------------------
+
+test('Gemischte Antwort, Zusage, nur Betreff: nichts sperren, von Hand', () => {
+  const fall = (betreff, text) => werteAus({ nachrichten: [{ id: 'g', roh: mail({ betreff, text }) }], lexikon: LEXIKON, modell: MODELL, jetzt: JETZT });
+  const gemischt = fall('AW: Musterbestellung', 'TEPRIGO4_030 ist leider als Muster nicht lieferbar; TEPFEELIN4_033 schicken wir heute.');
+  assert.deepEqual(gemischt.ereignisse, []);
+  assert.equal(gemischt.ergebnisse[0].grund, 'Mail enthält auch eine Zusage');
+  assert.deepEqual(gemischt.ergebnisse[0].offen, ['TEPRIGO4_030', 'TEPFEELIN4_033']);
+  const ausserhalb = fall('AW: Musterbestellung', 'Guten Tag,\nfolgende Muster sind leider nicht lieferbar:\n1× Art.-Nr. TEPRIGO4_030\n\nDas Muster TEPFEELIN4_033 kommt mit der nächsten Tour.');
+  assert.deepEqual(ausserhalb.ereignisse, []);
+  assert.equal(ausserhalb.ergebnisse[0].grund, 'Mail nennt auch Artikel außerhalb der Absage');
+  const wieder = fall('AW: Muster nicht verfügbar', 'Gute Nachricht: TEPRIGO4_030 ist wieder verfügbar.');
+  assert.deepEqual(wieder.ereignisse, []);
+  assert.equal(wieder.ergebnisse[0].absage, true, 'Label und Mitteilung ja');
+  assert.equal(wieder.ergebnisse[0].grund, 'nur der Betreff sagt ab');
+  assert.match(zusammenfassung(wieder.ergebnisse).text, /von Hand: „AW: Muster nicht verfügbar“ \(nur der Betreff sagt ab\): TEPRIGO4_030/);
+  // Leerzeilen zwischen Absage und Liste wie in echten Mails: sicher.
+  const sauber = fall('AW: Musterbestellung', 'Guten Tag,\n\nleider sind folgende Muster nicht mehr verfügbar:\n\n- 1 × TEPRIGO4_030\n\nDies zur Info.\n\nMit freundlichen Grüßen');
+  assert.deepEqual(sauber.ereignisse.map(e => e.sku), ['M-TEPRIGO4_030']);
+});
+
+test('HTML-Mail ohne Textteil: das Zitat unserer Bestellung zaehlt nie (Codex 03.12.)', () => {
+  const html = '<html><body><div>Guten Tag,</div><div>leider ist folgendes Muster nicht mehr vorr&auml;tig:</div><div>1&times; Art.-Nr. TEPRIGO4_030</div><div>Dies zur Info.</div>'
+    + '<div id="divRplyFwdMsg"><b>Von:</b> Teppich Paradies<br><b>Betreff:</b> Musterbestellung</div><div>1× Art.-Nr. TEPFEELIN4_033<br>1× Art.-Nr. TEPKORDA4_038</div></body></html>';
+  const roh = Buffer.from(['From: Innendienst <innendienst@lieferant-a.example>', 'Subject: AW: Musterbestellung', 'Date: Wed, 03 Dec 2026 09:12:00 +0100',
+    'MIME-Version: 1.0', 'Content-Type: text/html; charset=utf-8', '', html].join('\r\n'));
+  const r = werteAus({ nachrichten: [{ id: 'h', roh }], lexikon: LEXIKON, modell: MODELL, jetzt: JETZT });
+  assert.deepEqual(r.ergebnisse[0].skus, ['M-TEPRIGO4_030']);
+  assert.match(htmlZuText(html), /^Guten Tag,\nleider ist folgendes Muster nicht mehr vorrätig:\n1× Art\.-Nr\. TEPRIGO4_030\nDies zur Info\.$/);
+  // Gmail-Zitat und blockquote ebenso.
+  assert.doesNotMatch(htmlZuText('<div>oben</div><div class="gmail_quote">Am … schrieb:<blockquote>TEPFEELIN4_033</blockquote></div>'), /TEPFEELIN4/);
+});
+
+test('Linie zuerst eindeutig, dann die Farbe: fehlt sie, bleibt es offen (Codex 03.12.)', () => {
+  const bekannt = new Set(['M-TEPKORDA4_032', 'M-TEPKORDANE4_033']);
+  const r = zuordnen({ linieFarbe: [{ linie: 'Kordanello', farbe: '32' }] }, bekannt);
+  assert.deepEqual(r.skus, []);
+  assert.deepEqual(r.offen, ['Kordanello Farbe 32']);
 });
 
 // --- Lauf -------------------------------------------------------------------
@@ -297,17 +373,17 @@ test('Lauf: Sperre eintragen, Label setzen, Mail merken - zweiter Lauf tut nicht
   const r = await musterAbsagenLauf({ privat, jetzt: JETZT, env: {}, deps });
   assert.equal(r.ok, true);
   assert.equal(r.neu, 1);
-  assert.match(r.meldung, /1 Muster-Absage\(n\) · 1 Farbe\(n\) als nicht lieferbar eingetragen \(M-TEPRIGO4_030\) · im Shop gesperrt: M-TEPRIGO4_030/);
+  assert.match(r.meldung, /1 Muster-Absage\(n\) · 1 Farbe\(n\) als nicht lieferbar erkannt \(M-TEPRIGO4_030\) · im Shop gesperrt: M-TEPRIGO4_030/);
   assert.deepEqual(label, [[['a1'], LABEL]]);
   const sperren = leseSperren(mustersperrePfad(privat));
-  assert.deepEqual(sperren.map(e => [e.sku, e.shopify.geschrieben]), [['M-TEPRIGO4_030', true]]);
+  assert.deepEqual(sperren.map(e => [e.sku, e.shopify.geschrieben]), [['M-TEPRIGO4_030', false], ['M-TEPRIGO4_030', true]], 'erst begonnen, dann Ergebnis');
   assert.equal(stand(sperren).get('M-TEPRIGO4_030').imShop, true);
   assert.deepEqual(Object.keys(leseAbsagen(absagenPfad(privat)).mails).sort(), ['a1', 'b1']);
   const zweiter = await musterAbsagenLauf({ privat, jetzt: JETZT, env: {}, deps });
   assert.equal(zweiter.neu, 0);
   assert.match(zweiter.meldung, /keine neue Muster-Mail/);
   assert.equal(label.length, 1);
-  assert.equal(leseSperren(mustersperrePfad(privat)).length, 1);
+  assert.equal(leseSperren(mustersperrePfad(privat)).length, 2);
 });
 
 test('Lauf: Label klappt nicht - Sperre steht trotzdem, Lauf meldet Fehler', async () => {
@@ -319,7 +395,7 @@ test('Lauf: Label klappt nicht - Sperre steht trotzdem, Lauf meldet Fehler', asy
   } });
   assert.equal(r.ok, false);
   assert.match(r.meldung, /Label „05 Muster\/Nicht verfügbar“ nicht gesetzt/);
-  assert.equal(leseSperren(mustersperrePfad(privat)).length, 1);
+  assert.equal(stand(leseSperren(mustersperrePfad(privat))).get('M-TEPRIGO4_030').imShop, true);
 });
 
 test('Lauf: trocken schreibt nichts; abgeschaltet und ohne Zugang wird nichts geholt', async () => {

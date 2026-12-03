@@ -82,10 +82,72 @@ const ABSAGE = [
   /\bmuster[^.!?\n]{0,60}\b(ausverkauft|vergriffen|ausgelaufen)\b/,
 ];
 
-/** Ist das eine Muster-Absage? Prueft Betreff und neuen Teil; Zeilen bleiben getrennt (Betreff "Musterbestellung" + "Ware nicht lieferbar" ist keine). */
+/** Zusagen im neuen Teil: dann ist die Mail gemischt oder widerruft eine Absage - nie selbst sperren. */
+const ZUSAGE = /\b(wieder (verfügbar|lieferbar|vorrätig|erhältlich|da)|(schicken|senden|versenden|liefern) wir|geht (heute |morgen |noch heute )?(raus|in den versand)|(ist|sind) unterwegs|wurden? (versandt|verschickt))\b/;
+
+/** Listenzeile unter einer Absage ("1× Art.-Nr. …", "- 1 × Linie - Farbe 32"). */
+const LISTE = /^\s*([-–•*·]\s*|\d+\s*[×x]\s*)/;
+const ART_NR = /\b([A-Z][A-Z0-9]{3,14}_\d{2,4}[A-Z]?)\b/g;
+
+/** Ist das eine Muster-Absage? Prueft Betreff und neuen Teil je Zeile (Betreff "Musterbestellung" + "Ware nicht lieferbar" ist keine). */
 export function istAbsage({ betreff = '', text = '' } = {}) {
-  const t = klein(`${betreff}\n${neuerTeil(text)}`);
-  return ABSAGE.some(r => r.test(t));
+  return auswerten({ betreff, text }).absage;
+}
+
+/**
+ * Was die Mail sagt, eng gelesen (Codex-Review 03.12.: gemischte Antworten, Zusagen, alter Betreff):
+ * - absage: Betreff oder eine Zeile des neuen Teils sagt ab (Label, Mitteilung).
+ * - sicher: eine Zeile des neuen Teils sagt ab, keine Zusage, und jeder Artikel des neuen Teils steht in
+ *   einem Absage-Abschnitt (die Absagezeile und die Listenzeilen direkt darunter). Nur dann wird gesperrt.
+ * - artikel: die Artikel der Absage-Abschnitte (sicher) bzw. alle Artikel des neuen Teils (zur Anzeige).
+ */
+export function auswerten({ betreff = '', text = '' } = {}) {
+  const nt = neuerTeil(text);
+  const zeilen = nt.split('\n');
+  const block = [];
+  for (let i = 0; i < zeilen.length; i += 1) {
+    if (!ABSAGE.some(r => r.test(klein(zeilen[i])))) continue;
+    block.push(zeilen[i]);
+    // Listenzeilen darunter, Leerzeilen dazwischen erlaubt; die erste andere Zeile beendet den Abschnitt.
+    for (let j = i + 1; j < zeilen.length; j += 1) {
+      if (!zeilen[j].trim()) continue;
+      if (!LISTE.test(zeilen[j])) break;
+      block.push(zeilen[j]);
+      i = j;
+    }
+  }
+  const imText = block.length > 0;
+  const imBetreff = ABSAGE.some(r => r.test(klein(betreff)));
+  const alle = artikelAus(nt);
+  const imBlock = artikelAus(block.join('\n'));
+  const schluessel = a => [...a.artNr, ...a.linieFarbe.map(x => `${x.linie}|${x.farbe}`)].sort().join(',');
+  let grund = null;
+  if (!imText) grund = imBetreff ? 'nur der Betreff sagt ab' : null;
+  else if (ZUSAGE.test(klein(nt))) grund = 'Mail enthält auch eine Zusage';
+  else if (schluessel(alle) !== schluessel(imBlock)) grund = 'Mail nennt auch Artikel außerhalb der Absage';
+  else if (!nt.includes('\n') && nt.length > 400) grund = 'Text ohne Zeilen – Zitat nicht sicher abtrennbar';
+  return { absage: imText || imBetreff, sicher: imText && !grund, grund, artikel: imText && !grund ? imBlock : alle };
+}
+
+/** Text aus einer HTML-Mail: Zitat (Gmail, Outlook, blockquote) vorher abschneiden, Zeilen erhalten. */
+export function htmlZuText(html = '') {
+  let h = String(html);
+  const schnitt = [/<div[^>]*class="[^"]*gmail_quote/i, /<div[^>]*id="?divRplyFwdMsg/i, /<div[^>]*id="?appendonsend/i, /<blockquote/i, /<hr[\s>/]/i, /-{2,}\s*(Urspr(ü|&uuml;|ue)ngliche Nachricht|Original Message)/i, /<(p|div)[^>]*>\s*(<[^>]+>\s*)*(Von|From)\s*:/i]
+    .map(r => h.search(r)).filter(i => i >= 0);
+  if (schnitt.length) h = h.slice(0, Math.min(...schnitt));
+  return h.replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&times;/g, '×').replace(/&ndash;/g, '–').replace(/&middot;/g, '·').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&([aou])uml;/gi, (_, c) => ({ a: 'ä', o: 'ö', u: 'ü', A: 'Ä', O: 'Ö', U: 'Ü' }[c])).replace(/&szlig;/g, 'ß')
+    .replace(/[^\S\n]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Der Text einer Mail fuer die Auswertung: Textteil, sonst das HTML mit Zeilen (zerlegeMail macht daraus eine Zeile). */
+export function mailText(mail = {}) {
+  const t = String(mail.text || '');
+  if (mail.html && !t.trim().includes('\n')) return htmlZuText(mail.html);
+  return t;
 }
 
 /**
@@ -95,7 +157,7 @@ export function istAbsage({ betreff = '', text = '' } = {}) {
  */
 export function artikelAus(text = '') {
   const t = neuerTeil(text);
-  const artNr = [...new Set([...t.matchAll(/\b([A-Z][A-Z0-9]{3,14}_\d{2,4}[A-Z]?)\b/g)].map(m => m[1].toUpperCase()))];
+  const artNr = [...new Set([...t.matchAll(ART_NR)].map(m => m[1].toUpperCase()))];
   const linieFarbe = [];
   for (const m of t.matchAll(/\b([A-ZÄÖÜ][A-Za-zÄÖÜäöüß]{2,20})\b[\s,:–-]*(?:in\s+)?(?:der\s+)?(?:Farbe|Fb\.?|Farb-?Nr\.?)\s*(?:Nr\.?\s*)?(\d{1,3})\b/g)) {
     const linie = m[1];
@@ -123,13 +185,13 @@ export function zuordnen({ artNr = [], linieFarbe = [] } = {}, bekannt = new Set
   const staemme = [...new Set([...bekannt].map(s => s.replace(/_[^_]*$/, '')))];
   for (const { linie, farbe } of linieFarbe) {
     const l = linie.toUpperCase().replace(/Ä/g, 'AE').replace(/Ö/g, 'OE').replace(/Ü/g, 'UE').replace(/ß/g, 'SS');
+    // Erst die Linie eindeutig (laengster passender Stamm), dann die Farbe - fehlt sie, bleibt es offen (Codex 03.12.).
     const treffer = staemme.map(st => ({ st, b: st.replace(/^M-(TEP)?/, '').replace(/\d+$/, '') }))
-      .filter(x => x.b.length >= 4 && /^[A-Z]+$/.test(x.b) && l.startsWith(x.b))
-      .map(x => ({ ...x, sku: `${x.st}_${farbe3(farbe)}` }))
-      .filter(x => bekannt.has(x.sku));
+      .filter(x => x.b.length >= 4 && /^[A-Z]+$/.test(x.b) && l.startsWith(x.b));
     const max = Math.max(0, ...treffer.map(x => x.b.length));
-    const beste = [...new Set(treffer.filter(x => x.b.length === max).map(x => x.sku))];
-    if (beste.length === 1) skus.add(beste[0]); else offen.push(`${linie} Farbe ${farbe}`);
+    const linieStaemme = [...new Set(treffer.filter(x => x.b.length === max).map(x => x.st))];
+    const sku = linieStaemme.length === 1 ? `${linieStaemme[0]}_${farbe3(farbe)}` : null;
+    if (sku && bekannt.has(sku)) skus.add(sku); else offen.push(`${linie} Farbe ${farbe}`);
   }
   return { skus: [...skus], offen };
 }
@@ -177,13 +239,15 @@ const datumKurz = d => {
 /**
  * Sperr-Ereignisse fuer eine erkannte Absage (ohne zu schreiben). Je SKU und offener Bestellung eines;
  * ohne offene Bestellung eines ohne Auftrag. Was schon als Sperre steht (gleiche SKU, gleicher Auftrag
- * oder ohne Auftrag), kommt nicht noch einmal.
+ * oder ohne Auftrag), kommt nicht noch einmal; eine im Shop schon gesperrte SKU gar nicht.
  */
 export function sperrEreignisse({ skus = [], mail = {}, offeneJeSku = new Map(), lexikon = {}, aktiv = new Map(), jetzt = new Date() } = {}) {
   const fehler = `Lieferant meldet „nicht verfügbar“ (Mail vom ${datumKurz(mail.datum)}${mail.betreff ? `, „${String(mail.betreff).slice(0, 80)}“` : ''}). Im Shop noch nicht gesperrt – „Erneut sperren“ sperrt die Farbe.`;
   const aus = [];
   for (const sku of skus) {
     const s = aktiv.get(sku);
+    // Im Shop schon gesperrt (von Hand oder frueher): nichts eintragen, Shopify nicht noch einmal fragen.
+    if (s?.imShop) continue;
     const lex = infoAusLexikon(lexikon, sku);
     const offene = offeneJeSku.get(sku) || [];
     const ziele = offene.length ? offene : [null];
@@ -244,18 +308,22 @@ export function werteAus({ nachrichten = [], schonVerarbeitet = {}, lexikon = {}
     let mail;
     try { mail = zerlegeMail(n.roh); } catch { continue; }
     if (String(mail.von?.adresse || '').toLowerCase().endsWith(`@${EIGENE_DOMAIN}`)) continue;
-    if (!istAbsage({ betreff: mail.betreff, text: mail.text })) {
+    const a = auswerten({ betreff: mail.betreff, text: mailText(mail) });
+    if (!a.absage) {
       ergebnisse.push({ id: n.id, absage: false });
       continue;
     }
-    const { skus, offen } = zuordnen(artikelAus(mail.text), bekannt);
+    // Nicht sicher (gemischt, Zusage, nur Betreff): nichts sperren, alle genannten Artikel "von Hand".
+    const z = zuordnen(a.artikel, bekannt);
+    const skus = a.sicher ? z.skus : [];
+    const offen = a.sicher ? z.offen : [...a.artikel.artNr, ...a.artikel.linieFarbe.map(x => `${x.linie} Farbe ${x.farbe}`)];
     // Bekannte Sperren um das schon Geplante ergaenzen, damit zwei Mails zur selben Farbe nicht doppelt eintragen.
     const ev = sperrEreignisse({ skus, mail, offeneJeSku, lexikon, aktiv: sperrStand([...sperren, ...neueEreignisse]), jetzt });
     neueEreignisse.push(...ev);
     ergebnisse.push({
       id: n.id, absage: true, betreff: String(mail.betreff || '').slice(0, 160), datum: mail.datum || null, skus, offen,
       auftraege: [...new Set(skus.flatMap(s => (offeneJeSku.get(s) || []).map(o => o.orderName)))],
-      ohneArtikel: !skus.length && !offen.length,
+      ohneArtikel: !skus.length && !offen.length, ...(a.grund ? { grund: a.grund } : {}),
     });
   }
   return { ergebnisse, ereignisse: neueEreignisse };
@@ -267,9 +335,9 @@ export function zusammenfassung(ergebnisse = []) {
   if (!abs.length) return { text: 'keine neue Muster-Absage', vonHand: [] };
   const skus = [...new Set(abs.flatMap(e => e.skus))];
   const auftraege = [...new Set(abs.flatMap(e => e.auftraege))];
-  const vonHand = abs.filter(e => e.offen.length || e.ohneArtikel).map(e => `„${e.betreff || 'ohne Betreff'}“${e.offen.length ? `: ${e.offen.join(', ')}` : ': kein Artikel erkannt'}`);
+  const vonHand = abs.filter(e => e.offen.length || e.ohneArtikel || e.grund).map(e => `„${e.betreff || 'ohne Betreff'}“${e.grund ? ` (${e.grund})` : ''}${e.offen.length ? `: ${e.offen.join(', ')}` : ': kein Artikel erkannt'}`);
   const teile = [`${abs.length} Muster-Absage(n)`];
-  if (skus.length) teile.push(`${skus.length} Farbe(n) als nicht lieferbar eingetragen (${skus.join(', ')})`);
+  if (skus.length) teile.push(`${skus.length} Farbe(n) als nicht lieferbar erkannt (${skus.join(', ')})`);
   if (auftraege.length) teile.push(`betrifft ${auftraege.join(', ')}`);
   if (vonHand.length) teile.push(`von Hand: ${vonHand.join('; ')}`);
   return { text: teile.join(' · '), vonHand };
