@@ -327,7 +327,7 @@ Rollenbreiten-Filter in Search & Discovery aktivieren.
 | SHP-013/015/017 | „COMPLETE" (31.08.) | „blockiert" (Roadmap) | Menü ist im Admin umgesetzt (geprüft); Sisal-Kollektion existiert **nicht** (24 Kollektionen, keine `sisal-natur`) |
 | SEO-Status | PASS (13.08.) | FAIL (07.09.) | FAIL — Regression durch Linoleum-Platzhalterbild |
 | Theme-Check-Baseline | 9 Errors / 35 Warn | 0 / 46 | 0 / 46 (stillschweigend neu gesetzt) |
-| Rollenware-Konfigurator | „bereit zur Implementation" (06.09.) | Prototyp verworfen (07.09.) | verworfen; `ROLLENWARE_REDESIGN_BERICHT.md` liest sich noch als Empfehlung |
+| Rollenware-Konfigurator | „bereit zur Implementation" (06.09.) | Prototyp verworfen (07.09.) | verworfen; `docs/archiv/2026-09-wurzel/ROLLENWARE_REDESIGN_BERICHT.md` liest sich noch als Empfehlung |
 | SHP-019/020 Vinylboden-Audit | 12 Produkte „Vinylux Premium, StoneCore Pro …" | existieren nicht | Audit war erfunden, Bericht ignorieren |
 | Live-Theme-ID | drei verschiedene in Berichten | — | nur `domains/shopify/live-theme.json` |
 

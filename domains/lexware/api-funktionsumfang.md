@@ -19,12 +19,12 @@ Die Tabelle weiter unten beschreibt, was die **API technisch** kann – nicht, w
 - **Heute:** Der Angebotsassistent (`domains/lexware/angebotsassistent/`, Google Apps Script) liest Artikel und legt
   nach Vorschau, Pflichtkontrolle und ausdrücklicher Bestätigung genau einen Angebots**entwurf** an, den er
   vollständig zurückliest. Kein Finalisieren, kein Versand, keine Artikel- oder Preisänderung.
-- **Geplanter Start: nur lesen** (`FUTURE_DOMAIN_PACKS.md` §9, Schritt 5). Schreibrechte werden erst nach
+- **Geplanter Start: nur lesen** (`docs/archiv/2026-09-wurzel/FUTURE_DOMAIN_PACKS.md` §9, Schritt 5). Schreibrechte werden erst nach
   erfolgreichen Nur-lesen-Läufen freigeschaltet.
 - **Danach laut Plan autonom vorgesehen** (§2): Exportanalyse, Plausibilitätsberichte, Angebotsentwürfe
   ohne Versand.
 - **Immer Human Gate** (§2): Buchung, Versand, Storno, Kundenänderung, Artikelpreise. Buchungs-, Steuer-,
-  Kunden- und Belegschreibvorgänge sind HIGH; `RISK_MAP.yaml` setzt `lexware.default_write_risk: HIGH`
+  Kunden- und Belegschreibvorgänge sind HIGH; `docs/archiv/2026-09-wurzel/RISK_MAP.yaml` setzt `lexware.default_write_risk: HIGH`
   und `high_task_action: NEEDS_AHMET`.
 - **Löschen** (Artikel, Webhooks) und **Finalisieren** stehen in keiner Liste autonomer Arbeiten. Sie
   brauchen eine konkrete Freigabe im Einzelfall.
@@ -70,7 +70,7 @@ nicht aus – später erneut versuchen, mit wachsender Wartezeit.
   Fehlt einem Schlüssel die Berechtigung, lehnt die API den Aufruf ab.
 - Welche Scopes es gibt – ob etwa ein reiner Lese-Schlüssel möglich ist –, nennt die Doku nicht.
   Beim Anlegen des Schlüssels in Lexware nachsehen. Für den geplanten Nur-lesen-Start
-  (`FUTURE_DOMAIN_PACKS.md` §8, Punkt 4: getrennte Lese- und Schreibzugänge) wäre das der Weg.
+  (`docs/archiv/2026-09-wurzel/FUTURE_DOMAIN_PACKS.md` §8, Punkt 4: getrennte Lese- und Schreibzugänge) wäre das der Weg.
 - Schlüssel nur in `.env.local`, nie ins Repo, nie als Kommandozeilen-Argument.
 
 ## Wenn etwas geändert werden muss
@@ -95,8 +95,8 @@ und event-subscriptions. Taucht dort `quotations` auf, ist diese Datei veraltet.
 
 ## Einordnung im Repo
 
-- Eine Lexware-Anbindung gibt es noch nicht. Laut `FUTURE_DOMAIN_PACKS.md` ist Lexware Schritt 5 der
+- Eine Lexware-Anbindung gibt es noch nicht. Laut `docs/archiv/2026-09-wurzel/FUTURE_DOMAIN_PACKS.md` ist Lexware Schritt 5 der
   Ausbaufolge, zuerst nur lesend. Human Gates dort: Buchung, Versand, Storno, Kundenänderung,
-  Artikelpreise. `RISK_MAP.yaml`: `lexware.default_write_risk: HIGH`.
+  Artikelpreise. `docs/archiv/2026-09-wurzel/RISK_MAP.yaml`: `lexware.default_write_risk: HIGH`.
 - Diese Datei ist der Anfang des Operationsinventars, das die Onboarding-Checkliste
-  (`FUTURE_DOMAIN_PACKS.md` §8, Punkt 1) verlangt.
+  (`docs/archiv/2026-09-wurzel/FUTURE_DOMAIN_PACKS.md` §8, Punkt 1) verlangt.

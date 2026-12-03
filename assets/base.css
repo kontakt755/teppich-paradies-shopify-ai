@@ -2766,9 +2766,24 @@ form.payment-terms {
   padding-block: var(--padding-xl);
   /* tp: lange deutsche Woerter ("Kontaktinformationen") zogen den Container
      auf 390-px-Handys auf ~530 px Breite - waagerechtes Scrollen, Adresse abgeschnitten */
-  max-width: min(65ch, 100%);
+  max-width: min(65ch, 100%, 100vw);
   box-sizing: border-box;
   overflow-wrap: break-word;
+}
+
+/* tp: Shopifys eigenes policy.css laedt nach base.css und setzt max-width: 65ch
+   mit gleicher Spezifitaet. Die doppelte Klasse haelt die Fensterbreite als Grenze. */
+.shopify-policy__container.shopify-policy__container {
+  max-width: min(65ch, 100vw);
+}
+
+/* tp: breite Tabellen (Cookie-Tabelle der Datenschutzerklaerung) zogen die Seite
+   auf Handys auf ~900 px. Der Container bleibt in der Fensterbreite, die Tabelle
+   scrollt in sich. */
+.shopify-policy__body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .shopify-policy__title h1 {
