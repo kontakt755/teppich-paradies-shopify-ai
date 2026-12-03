@@ -3433,6 +3433,12 @@ Treffer fallen weg, Ordner ohne Kopfblock zeigen „Kopfblock fehlt“. Frist �
 offene Fristen rot. Nur lesend; Daten bleiben lokal, nichts davon im Repository. Wer an einem Verfahren arbeitet,
 pflegt den Kopfblock mit (Format: `LIESMICH-UEBERSICHT.md` im lokalen Ausschreibungen-Ordner).
 
+Vorbereitungspaket (03.12.2026): Am Ende des Suchlaufs legt `operations/lib/ausschreibung-paket.mjs` für jeden Treffer
+ohne Ordner (genau die „ungeprüften“ aus `fuehreZusammen`) einen Ordner mit `CHECKLISTE.md` (Kopfblock mit Status
+`beobachten` und `treffer:`, Fristen rückwärts aus der Abgabefrist) und `KALKULATION.md` (Gerüst ohne Werte) an.
+Ohne KI, ohne Netz, nichts Vorhandenes wird überschrieben; abschaltbar mit `TP_AUSSCHREIBUNG_PAKET=aus`, Details in
+`operations/README.md`.
+
 Die To-dos auf „Heute“ (nur Inhaber) kommen aus derselben Liste, nicht mehr aus der Shop-Wache: je offenem
 Verfahren mit Frist oder Nebenfrist in höchstens 7 Tagen eine Zeile (rot heute, morgen oder bei überschrittener
 `frist`), ungeprüfte Treffer mit naher Frist gebündelt, die übrigen neuen in einer zweiten Zeile. Nebenfristen

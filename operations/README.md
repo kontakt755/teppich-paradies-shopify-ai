@@ -804,6 +804,33 @@ meldet sich nirgends neu an.
   `bash operations/scripts/dienste-einrichten.sh --zugaenge`, läuft aus `~/tp-dashboard`.
   Protokoll: `~/Library/Logs/teppich-paradies-zugaenge.log`.
 
+## Ausschreibungen: Vorbereitungspaket je neuem Treffer (ohne KI, seit 03.12.2026)
+
+`npm run -s ausschreibungen:pruefen` (Dienst `net.teppich-paradies.ausschreibungen`, montags) schreibt
+`$TP_PRIVAT_DIR/ausschreibungen/status.json`. Direkt danach, im selben Lauf, ruft das Skript
+`operations/lib/ausschreibung-paket.mjs` auf (`paketNachSuchlauf`): Für jeden Treffer, den das Control Center als
+„ungeprüft“ führt (`fuehreZusammen`: kein Ordner nennt ihn im Kopfblock-Feld `treffer:`, Frist nicht abgelaufen,
+also nicht nur `neu`), entsteht `$TP_PRIVAT_DIR/ausschreibungen/<kurzname>/` (Rechte 700) mit
+
+- `CHECKLISTE.md`: Kopfblock `<!-- uebersicht …-->` (Status `beobachten`, Titel, Auftraggeber, Ort, Leistung, Portal,
+  Frist, Nebenfristen, `treffer:` = id bzw. Link bzw. Portalkennung, damit der Treffer danach als „hat Ordner“ gilt),
+  darunter Eignung prüfen, Fristen (rückwärts aus der Abgabefrist: Eignung 10, Bieterfragen und Preisanfragen 7,
+  Kalkulation 4 Tage vorher, Abgabe am Vortag; Wochenende auf den Freitag; Vergangenes „überfällig“), Unterlagen,
+  Nachweise aus der Bietermappe (nur allgemeine Überschriften), Entscheidung, Abgabe, Nachlauf;
+- `KALKULATION.md`: Gerüst ohne Werte (Preise trägt ein Mensch ein bzw. gibt sie frei).
+
+Kurzname: `<ort-oder-auftraggeber>-<kennung>`, nur `[a-z0-9-]`, höchstens 60 Zeichen, Umlaute umgeschrieben; ist der
+Name schon vergeben (fremder Ordner), kommt `-2`, `-3` … Nichts Vorhandenes wird überschrieben (`mkdir` ohne
+`recursive`, Dateien mit Flag `wx`). Der Schritt lädt nichts aus dem Netz, hat kein Konto, schickt keine Mail und
+legt keinen Kalendereintrag an; im Portal klickt, lädt und reicht nur ein Mensch ein. Ein Treffer ohne eindeutigen
+Schlüssel (Komma in id und Link) wird übersprungen, statt bei jedem Lauf neu angelegt zu werden.
+
+- Von Hand / prüfen: `npm run -s ausschreibungen:paket -- --trocken` (schreibt nichts, nennt nur die Ordner).
+- Abschalten: Umgebungsvariable `TP_AUSSCHREIBUNG_PAKET=aus`. Eine Dienst-Datei muss dafür nicht geändert werden.
+- Ein Fehler im Paketschritt ändert den Exit des Suchlaufs nicht; er steht im Protokoll und in
+  `$TP_PRIVAT_DIR/ausschreibung-paket/status.json` (`ok`, `art`, `meldung`, `angelegt`). Wie der Suchlauf selbst steht
+  der Schritt nicht in `STATUS_DATEIEN` (keine Überwachung im Control Center).
+
 ## Sekretär-Bericht (stündlich, ohne KI)
 
 Meldet dem Inhaber den Betriebsstand, damit er nichts selbst nachsehen muss

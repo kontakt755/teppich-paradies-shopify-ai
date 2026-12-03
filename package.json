@@ -123,6 +123,7 @@
     "verlegefotos:abgleich": "node operations/scripts/verlegefotos-abgleich.mjs",
     "bestand:abgleich": "node operations/scripts/bestand-abgleich.mjs",
     "ausschreibungen:pruefen": "node operations/scripts/ausschreibungen-pruefen.mjs",
+    "ausschreibungen:paket": "node operations/scripts/ausschreibung-paket.mjs",
     "muster:nachfassen": "node scripts/muster-nachfassen-senden.mjs",
     "auslauf:sortieren": "node scripts/auslauf-sortieren.mjs",
     "preisfilter:abgleich": "node scripts/preisfilter-abgleich.mjs",
