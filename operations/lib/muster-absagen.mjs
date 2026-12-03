@@ -83,10 +83,19 @@ const ABSAGE = [
 ];
 
 /** Zusagen im neuen Teil: dann ist die Mail gemischt oder widerruft eine Absage - nie selbst sperren. */
-const ZUSAGE = /\b(wieder (verfügbar|lieferbar|vorrätig|erhältlich|da)|(ist|sind|bleibt|bleiben) (noch |weiterhin |aber |dagegen |jedoch )?(lieferbar|verfügbar|vorrätig|erhältlich)|(schicken|senden|versenden|liefern) wir|geht (heute |morgen |noch heute )?(raus|in den versand)|aber (schon|ja)|(ist|sind) unterwegs|wurden? (versandt|verschickt))\b/;
+const ZUSAGE = /\b(wieder (verfügbar|lieferbar|vorrätig|erhältlich|da)|(ist|sind|bleibt|bleiben) (noch |weiterhin |aber |dagegen |jedoch )?(lieferbar|verfügbar|vorrätig|erhältlich)|(schicken|senden|versenden|liefern) wir|geht (heute |morgen |noch heute )?(raus|in den versand)|aber (schon|ja)|komm(t|en) (morgen|heute|mit|noch|demnächst|nächste)|(ist|sind) unterwegs|wurden? (versandt|verschickt))\b/;
 
 /** Satzteile einer Zeile ("A nicht lieferbar; B kommt"). Nicht an "Art.-Nr. " oder "Fb. " trennen. */
 const satzteile = z => z.split(/(?<!\b(?:Nr|Art|Fb|ca|bzw|z\.B))[;.!?]\s+|,\s+(?=(?:aber|jedoch|während|dagegen|sowie)\b)/i);
+
+/**
+ * Eine Listenzeile, die nur den Artikel nennt: Menge, Art.-Nr., Farb-Nr. bzw. Linie + Farbe - sonst nichts.
+ * Steht mehr darin ("- B kommt morgen"), ist die Liste gemischt (Codex 03.12.).
+ */
+const NUR_ARTIKEL = [
+  /^\s*([-–•*·]\s*)?(\d+\s*[×x]\s*)?(Art\.?-?\s?Nr\.?:?\s*)?[A-Z][A-Z0-9]{3,14}_\d{2,4}[A-Z]?(\s*[·,;|/-]?\s*(Farb-?Nr\.?|Farbe|Fb\.?):?\s*\w{1,5})?\s*[.,;]?\s*$/i,
+  /^\s*([-–•*·]\s*)?(\d+\s*[×x]\s*)?[A-ZÄÖÜ][A-Za-zÄÖÜäöüß]{2,20}\s*[,:–-]?\s*(Farbe|Fb\.?|Farb-?Nr\.?)\s*(Nr\.?\s*)?\d{1,3}\s*[.,;]?\s*$/,
+];
 
 /** Listenzeile unter einer Absage ("1× Art.-Nr. …", "- 1 × Linie - Farbe 32"). */
 const LISTE = /^\s*([-–•*·]\s*|\d+\s*[×x]\s*)/;
@@ -109,6 +118,7 @@ export function auswerten({ betreff = '', text = '' } = {}) {
   const zeilen = nt.split('\n');
   const block = [];
   let mehrdeutig = false;
+  let gemischt = false;
   for (let i = 0; i < zeilen.length; i += 1) {
     if (!ABSAGE.some(r => r.test(klein(zeilen[i])))) continue;
     // Nur die Satzteile der Zeile, die selbst absagen (Codex 03.12.: "A nicht lieferbar; B ist lieferbar").
@@ -120,6 +130,7 @@ export function auswerten({ betreff = '', text = '' } = {}) {
     for (let j = i + 1; j < zeilen.length; j += 1) {
       if (!zeilen[j].trim()) continue;
       if (!LISTE.test(zeilen[j])) break;
+      if (!NUR_ARTIKEL.some(r => r.test(zeilen[j]))) gemischt = true;
       block.push(zeilen[j]);
       i = j;
     }
@@ -133,6 +144,7 @@ export function auswerten({ betreff = '', text = '' } = {}) {
   if (!imText) grund = imBetreff ? 'nur der Betreff sagt ab' : null;
   else if (ZUSAGE.test(klein(nt))) grund = 'Mail enthält auch eine Zusage';
   else if (mehrdeutig) grund = 'mehrere Artikel in einem Satz';
+  else if (gemischt) grund = 'Listenzeile mit weiterem Text';
   else if (schluessel(alle) !== schluessel(imBlock)) grund = 'Mail nennt auch Artikel außerhalb der Absage';
   else if (!nt.includes('\n') && nt.length > 400) grund = 'Text ohne Zeilen – Zitat nicht sicher abtrennbar';
   return { absage: imText || imBetreff, sicher: imText && !grund, grund, artikel: imText && !grund ? imBlock : alle };

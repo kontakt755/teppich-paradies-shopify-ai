@@ -25,7 +25,7 @@ import { labelSetzen } from '../lib/imap-label.mjs';
 import { postfachZugangPfad } from '../lib/postfach-vorpruefung.mjs';
 import { mustersperrePfad, leseSperren, haengeAn, ereignis as sperrEreignis, sperreImShop, pruefeRechte, leseVarianten, rechtFehltText, MustersperreFehler } from '../lib/mustersperre.mjs';
 import { erzeugeProxy } from '../sync/zugang.mjs';
-import { LABEL, suchenAbsagen, werteAus, zusammenfassung, absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
+import { LABEL, VON, suchenAbsagen, werteAus, zusammenfassung, absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
 
 const liesJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
@@ -52,7 +52,7 @@ export async function musterAbsagenLauf({ privat, trocken = false, tage = 7, jet
   const sperrFile = mustersperrePfad(privat);
   const anhaengen = evs => haengeAn(sperrFile, evs);
   // Ein frueherer Lauf brach zwischen Sperre und Ergebnis ab: Vorstand jetzt als "bitte pruefen" eintragen.
-  if (!trocken && abgebrocheneNachholen(ablage, anhaengen, jetzt)) schreibeAbsagen(ablageFile, ablage);
+  if (!trocken && abgebrocheneNachholen(ablage, anhaengen, jetzt, leseSperren(sperrFile, { streng: true }))) schreibeAbsagen(ablageFile, ablage);
   const sperren = leseSperren(sperrFile, { streng: true });
   const { nachrichten } = await (deps.holen || nachrichtenNurLesend)(zugang.zugang, suchenAbsagen({ domains, tage }));
   const neue = nachrichten.filter(n => !ablage.mails[n.id]);
@@ -97,10 +97,12 @@ async function sperrZugang(shopify, rechte) {
  * Vormerkungen aus `ablage.laufend` (Sperre begonnen, Ergebnis nie abgelegt) als "bitte pruefen" eintragen:
  * mit dem Vorstand, damit "Wieder verfuegbar" ihn herstellen kann. Gibt zurueck, ob etwas nachgeholt wurde.
  */
-export function abgebrocheneNachholen(ablage, anhaengen, jetzt = new Date()) {
+export function abgebrocheneNachholen(ablage, anhaengen, jetzt = new Date(), sperren = []) {
   const laufend = Object.entries(ablage.laufend || {});
   if (!laufend.length) return false;
-  for (const [, l] of laufend) {
+  for (const [sku, l] of laufend) {
+    // Steht das Ergebnis schon in der Ablage (Abbruch erst danach), ist die Vormerkung erledigt (Codex 03.12.).
+    if (sperren.some(e => e.sku === sku && e.von === VON && String(e.am) > String(l.am))) continue;
     anhaengen((l.ereignisse || []).map(e => sperrEreignis({ ...e, jetzt, shopify: { geschrieben: false, aenderungMoeglich: true, fehlerGrund: 'unklar',
       fehler: 'Sperre im Shop begonnen, der Lauf brach ab – ob die Farbe gesperrt ist, ist unklar. Bitte in Shopify prüfen („Erneut sperren“ oder „Wieder verfügbar“).',
       varianten: l.varianten || [] } })));

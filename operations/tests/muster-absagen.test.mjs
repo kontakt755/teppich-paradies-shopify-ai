@@ -279,6 +279,11 @@ test('Shop-Sperre: Abbruch nach der Sperre verliert den Vorstand nicht, der naec
   assert.deepEqual(s.varianten.map(v => [v.betroffen, v.vorher]), [[true, { tracked: false, policy: 'DENY', menge: 0 }], [true, { tracked: false, policy: 'DENY', menge: 0 }]]);
   assert.match(s.fehler, /Sperre im Shop begonnen, der Lauf brach ab/);
   assert.equal(abgebrocheneNachholen({ mails: {} }, () => assert.fail('nichts')), false);
+  // Abbruch erst nach abgelegtem Ergebnis (Codex Runde 3): Vormerkung verfaellt, nichts wird eingetragen.
+  const spaet = { mails: {}, laufend: { 'M-TEPRIGO4_030': { am: '2026-12-03T10:00:00.000Z', varianten: [{ variantId: 'v1', vorher: { tracked: true, policy: 'DENY', menge: 2 } }], ereignisse: gemeldet() } } };
+  const ergebnis = [{ sku: 'M-TEPRIGO4_030', von: VON, am: '2026-12-03T10:00:00.001Z', grund: GRUND.GESPERRT, shopify: { geschrieben: false, aenderungMoeglich: false } }];
+  assert.equal(abgebrocheneNachholen(spaet, () => assert.fail('nichts eintragen'), JETZT, ergebnis), true);
+  assert.deepEqual(spaet.laufend, {});
 });
 
 test('Shop-Sperre: scheitert sicher ohne Aenderung - nichts bleibt als "angefasst" stehen (Codex 03.12.)', async () => {
@@ -334,7 +339,9 @@ test('Gemischte Antwort, Zusage, nur Betreff: nichts sperren, von Hand', () => {
   assert.deepEqual(gemischt.ergebnisse[0].offen, ['TEPRIGO4_030', 'TEPFEELIN4_033']);
   const ausserhalb = fall('AW: Musterbestellung', 'Guten Tag,\nfolgende Muster sind leider nicht lieferbar:\n1× Art.-Nr. TEPRIGO4_030\n\nDas Muster TEPFEELIN4_033 kommt mit der nächsten Tour.');
   assert.deepEqual(ausserhalb.ereignisse, []);
-  assert.equal(ausserhalb.ergebnisse[0].grund, 'Mail nennt auch Artikel außerhalb der Absage');
+  assert.equal(ausserhalb.ergebnisse[0].grund, 'Mail enthält auch eine Zusage');
+  const nebenbei = fall('AW: Musterbestellung', 'Guten Tag,\nfolgende Muster sind leider nicht lieferbar:\n1× Art.-Nr. TEPRIGO4_030\n\nZu TEPFEELIN4_033 melden wir uns noch.');
+  assert.equal(nebenbei.ergebnisse[0].grund, 'Mail nennt auch Artikel außerhalb der Absage');
   const wieder = fall('AW: Muster nicht verfügbar', 'Gute Nachricht: TEPRIGO4_030 ist wieder verfügbar.');
   assert.deepEqual(wieder.ereignisse, []);
   assert.equal(wieder.ergebnisse[0].absage, true, 'Label und Mitteilung ja');
@@ -347,6 +354,12 @@ test('Gemischte Antwort, Zusage, nur Betreff: nichts sperren, von Hand', () => {
   assert.equal(einSatz.ergebnisse[0].grund, 'mehrere Artikel in einem Satz');
   // Ein Artikel im Absagesatz selbst ist eindeutig, auch mit "Art.-Nr.".
   assert.deepEqual(fall('Muster', 'Das Muster Art.-Nr. TEPRIGO4_030 ist nicht mehr lieferbar.').ereignisse.map(e => e.sku), ['M-TEPRIGO4_030']);
+  // Liste mit weiterem Text (Codex Runde 3): nicht sicher.
+  const liste = fall('AW: Musterbestellung', 'TEPRIGO4_030 ist als Muster nicht lieferbar.\n- TEPFEELIN4_033 kommt morgen.');
+  assert.deepEqual(liste.ereignisse, []);
+  const liste2 = fall('AW: Musterbestellung', 'Folgende Muster sind leider nicht lieferbar:\n- TEPRIGO4_030\n- TEPFEELIN4_033 haben wir noch, folgt separat');
+  assert.deepEqual(liste2.ereignisse, []);
+  assert.equal(liste2.ergebnisse[0].grund, 'Listenzeile mit weiterem Text');
   // Leerzeilen zwischen Absage und Liste wie in echten Mails: sicher.
   const sauber = fall('AW: Musterbestellung', 'Guten Tag,\n\nleider sind folgende Muster nicht mehr verfügbar:\n\n- 1 × TEPRIGO4_030\n\nDies zur Info.\n\nMit freundlichen Grüßen');
   assert.deepEqual(sauber.ereignisse.map(e => e.sku), ['M-TEPRIGO4_030']);
