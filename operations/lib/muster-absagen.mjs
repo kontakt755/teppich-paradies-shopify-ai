@@ -97,6 +97,9 @@ const NUR_ARTIKEL = [
   /^\s*([-–•*·]\s*)?(\d+\s*[×x]\s*)?[A-ZÄÖÜ][A-Za-zÄÖÜäöüß]{2,20}\s*[,:–-]?\s*(Farbe|Fb\.?|Farb-?Nr\.?)\s*(Nr\.?\s*)?\d{1,3}\s*[.,;]?\s*$/,
 ];
 
+/** Bedingung oder Frage: keine Absage, auch wenn "nicht lieferbar" darin steht. */
+const BEDINGT = /\b(falls|wenn|sofern|ob|sollte|sollten|eventuell|evtl|vielleicht)\b|\?/;
+
 /** Listenzeile unter einer Absage ("1× Art.-Nr. …", "- 1 × Linie - Farbe 32"). */
 const LISTE = /^\s*([-–•*·]\s*|\d+\s*[×x]\s*)/;
 const ART_NR = /\b([A-Z][A-Z0-9]{3,14}_\d{2,4}[A-Z]?)\b/g;
@@ -109,8 +112,9 @@ export function istAbsage({ betreff = '', text = '' } = {}) {
 /**
  * Was die Mail sagt, eng gelesen (Codex-Review 03.12.: gemischte Antworten, Zusagen, alter Betreff):
  * - absage: Betreff oder eine Zeile des neuen Teils sagt ab (Label, Mitteilung).
- * - sicher: eine Zeile des neuen Teils sagt ab, keine Zusage, und jeder Artikel des neuen Teils steht in
- *   einem Absage-Abschnitt (die Absagezeile und die Listenzeilen direkt darunter). Nur dann wird gesperrt.
+ * - sicher: nur die feste Form, in der die Lieferanten absagen - ein Absagesatz mit ":" am Ende (ohne Artikel,
+ *   ohne Bedingung oder Frage), darunter nur Artikelzeilen; keine Zusage, kein Artikel ausserhalb. Nur dann
+ *   wird gesperrt. Alles andere ist eine Absage "von Hand" (Label und Mitteilung, keine Sperre).
  * - artikel: die Artikel der Absage-Abschnitte (sicher) bzw. alle Artikel des neuen Teils (zur Anzeige).
  */
 export function auswerten({ betreff = '', text = '' } = {}) {
@@ -119,8 +123,15 @@ export function auswerten({ betreff = '', text = '' } = {}) {
   const block = [];
   let mehrdeutig = false;
   let gemischt = false;
+  let freieForm = false;
   for (let i = 0; i < zeilen.length; i += 1) {
     if (!ABSAGE.some(r => r.test(klein(zeilen[i])))) continue;
+    // Feste Form (Codex Runde 4: freier Text findet immer neue Wendungen, "falls … nicht lieferbar"):
+    // der Absagesatz endet mit ":", nennt selbst keinen Artikel, ist keine Bedingung oder Frage.
+    const satz = zeilen[i].trim();
+    const a0 = artikelAus(satz);
+    if (!satz.endsWith(':') || a0.artNr.length + a0.linieFarbe.length || BEDINGT.test(klein(satz))) freieForm = true;
+    const listeVorher = block.length;
     // Nur die Satzteile der Zeile, die selbst absagen (Codex 03.12.: "A nicht lieferbar; B ist lieferbar").
     const teile = satzteile(zeilen[i]).filter(t => ABSAGE.some(r => r.test(klein(t))));
     // Mehrere Artikel in einem absagenden Satz ("A nicht lieferbar, B aber schon"): nicht eindeutig.
@@ -134,6 +145,7 @@ export function auswerten({ betreff = '', text = '' } = {}) {
       block.push(zeilen[j]);
       i = j;
     }
+    if (block.length - listeVorher < 2) freieForm = true;
   }
   const imText = block.length > 0;
   const imBetreff = ABSAGE.some(r => r.test(klein(betreff)));
@@ -143,6 +155,7 @@ export function auswerten({ betreff = '', text = '' } = {}) {
   let grund = null;
   if (!imText) grund = imBetreff ? 'nur der Betreff sagt ab' : null;
   else if (ZUSAGE.test(klein(nt))) grund = 'Mail enthält auch eine Zusage';
+  else if (freieForm) grund = 'Absage nicht in der festen Form (Satz mit „:“, darunter nur Artikelzeilen)';
   else if (mehrdeutig) grund = 'mehrere Artikel in einem Satz';
   else if (gemischt) grund = 'Listenzeile mit weiterem Text';
   else if (schluessel(alle) !== schluessel(imBlock)) grund = 'Mail nennt auch Artikel außerhalb der Absage';

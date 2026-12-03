@@ -150,10 +150,10 @@ test('Auswertung: je SKU und Bestellung ein Ereignis "vom Lieferanten gemeldet",
 });
 
 test('Auswertung: bestehende Sperre und zweite Mail zur selben Farbe tragen nichts doppelt ein', () => {
-  const vorher = werteAus({ nachrichten: [{ id: 'x', roh: mail({ text: 'Muster nicht lieferbar: TEPFEELIN4_033' }) }], lexikon: LEXIKON, modell: MODELL, jetzt: JETZT }).ereignisse;
+  const vorher = werteAus({ nachrichten: [{ id: 'x', roh: mail({ text: 'Muster nicht lieferbar:\n1× Art.-Nr. TEPFEELIN4_033' }) }], lexikon: LEXIKON, modell: MODELL, jetzt: JETZT }).ereignisse;
   const nochmal = [
-    { id: 'y', roh: mail({ text: 'Muster nicht lieferbar: TEPFEELIN4_033' }) },
-    { id: 'z', roh: mail({ text: 'Muster nicht lieferbar: TEPFEELIN4_033' }) },
+    { id: 'y', roh: mail({ text: 'Muster nicht lieferbar:\n1× Art.-Nr. TEPFEELIN4_033' }) },
+    { id: 'z', roh: mail({ text: 'Muster nicht lieferbar:\n1× Art.-Nr. TEPFEELIN4_033' }) },
   ];
   assert.deepEqual(werteAus({ nachrichten: nochmal, lexikon: LEXIKON, modell: MODELL, sperren: vorher, jetzt: JETZT }).ereignisse, []);
   assert.equal(werteAus({ nachrichten: nochmal, lexikon: LEXIKON, modell: MODELL, sperren: [], jetzt: JETZT }).ereignisse.length, 2);
@@ -351,9 +351,14 @@ test('Gemischte Antwort, Zusage, nur Betreff: nichts sperren, von Hand', () => {
   assert.deepEqual(lieferbar.ereignisse, []);
   const einSatz = fall('AW: Musterbestellung', 'Muster TEPRIGO4_030 nicht lieferbar, TEPFEELIN4_033 kommt.');
   assert.deepEqual(einSatz.ereignisse, []);
-  assert.equal(einSatz.ergebnisse[0].grund, 'mehrere Artikel in einem Satz');
-  // Ein Artikel im Absagesatz selbst ist eindeutig, auch mit "Art.-Nr.".
-  assert.deepEqual(fall('Muster', 'Das Muster Art.-Nr. TEPRIGO4_030 ist nicht mehr lieferbar.').ereignisse.map(e => e.sku), ['M-TEPRIGO4_030']);
+  // Freie Form (Codex Runde 4): Bedingung, Frage, Artikel im Satz - Absage ja (Label, Mitteilung), Sperre nein.
+  for (const text of ['Falls das Muster TEPRIGO4_030 nicht lieferbar ist, melden wir uns.', 'Ist das Muster TEPRIGO4_030 nicht mehr lieferbar?',
+    'Das Muster Art.-Nr. TEPRIGO4_030 ist nicht mehr lieferbar.', 'Falls folgende Muster nicht lieferbar sind:\n1× Art.-Nr. TEPRIGO4_030', 'Leider sind folgende Muster nicht lieferbar:']) {
+    const r = fall('AW: Musterbestellung', text);
+    assert.deepEqual(r.ereignisse, [], text);
+    assert.equal(r.ergebnisse[0].absage, true, text);
+  }
+  assert.match(fall('Muster', 'Falls das Muster TEPRIGO4_030 nicht lieferbar ist, melden wir uns.').ergebnisse[0].grund, /festen Form/);
   // Liste mit weiterem Text (Codex Runde 3): nicht sicher.
   const liste = fall('AW: Musterbestellung', 'TEPRIGO4_030 ist als Muster nicht lieferbar.\n- TEPFEELIN4_033 kommt morgen.');
   assert.deepEqual(liste.ereignisse, []);
@@ -424,7 +429,7 @@ test('Lauf: Label klappt nicht - Sperre steht trotzdem, Lauf meldet Fehler', asy
   const privat = privatDir();
   const r = await musterAbsagenLauf({ privat, jetzt: JETZT, env: {}, deps: {
     zugangLesen: () => ({ zugang: {} }), domains: () => ['lieferant-a.example'],
-    holen: async () => ({ nachrichten: [{ id: 'a1', roh: mail({ text: 'Muster nicht verfügbar: TEPRIGO4_030' }) }] }),
+    holen: async () => ({ nachrichten: [{ id: 'a1', roh: mail({ text: 'Muster nicht verfügbar:\n1× Art.-Nr. TEPRIGO4_030' }) }] }),
     label: async () => { throw new Error('IMAP STORE: NO'); }, ...SHOP_OK,
   } });
   assert.equal(r.ok, false);
@@ -434,7 +439,7 @@ test('Lauf: Label klappt nicht - Sperre steht trotzdem, Lauf meldet Fehler', asy
 
 test('Lauf: trocken schreibt nichts; abgeschaltet und ohne Zugang wird nichts geholt', async () => {
   const privat = privatDir();
-  const holen = async () => ({ nachrichten: [{ id: 'a1', roh: mail({ text: 'Muster nicht lieferbar: TEPRIGO4_030' }) }] });
+  const holen = async () => ({ nachrichten: [{ id: 'a1', roh: mail({ text: 'Muster nicht lieferbar:\n1× Art.-Nr. TEPRIGO4_030' }) }] });
   const label = async () => assert.fail('trocken setzt kein Label');
   const t = await musterAbsagenLauf({ privat, trocken: true, jetzt: JETZT, env: {}, deps: { zugangLesen: () => ({ zugang: {} }), domains: () => ['lieferant-a.example'], holen, label, shopify: async () => assert.fail('trocken fragt Shopify nicht') } });
   assert.match(t.meldung, /^TROCKEN · 1 Muster-Absage/);

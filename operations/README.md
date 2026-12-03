@@ -1197,8 +1197,8 @@ Zugang, Anmeldung abgelehnt, Netz), startet Claude wie bisher. Abschalten:
 Vorprüfung liest derselbe Takt per IMAP die Mails der Lieferanten-Domains mit „Muster“ (7 Tage) und erkennt
 ohne KI Absagen („Muster nicht (mehr) verfügbar/lieferbar/vorrätig“, „nicht (mehr) als Muster“,
 „Musterbestellung nicht möglich“) – nur im neuen Teil, nie in unserer zitierten Bestellung (HTML-Mails: Zitat vor
-der Umwandlung abgeschnitten). Gesperrt wird nur, wenn eine Zeile absagt, keine Zusage dabeisteht, ein absagender Satz höchstens
-einen Artikel nennt und jeder genannte Artikel in der Absage steht; gemischte Antworten oder eine Absage nur im Betreff gehen „von Hand“. Art.-Nr. oder
+der Umwandlung abgeschnitten). Selbst gesperrt wird nur die feste Form der Lieferanten: ein Absagesatz mit „:“ am Ende (ohne Artikel, ohne
+„falls/wenn/ob“ oder Frage), darunter nur Artikelzeilen, keine Zusage, kein Artikel außerhalb; gemischte Antworten oder eine Absage nur im Betreff gehen „von Hand“. Art.-Nr. oder
 Linie + Farbe werden über die Muster-SKUs des Lexikons zu `M-<Art.-Nr.>`; je SKU und offener Musterbestellung
 entsteht ein Ereignis in `mustersperre.json`, und die Farbe wird selbst im Shop gesperrt (`sperreImShop`,
 nur die Mustervarianten dieser SKU, mit Gegenprobe; Inhaber 03.12.2026). Vorher wird der Stand der Varianten in
