@@ -147,3 +147,12 @@ test('push: eigene Loeschung gegen fremde Aenderung geht nicht still verloren', 
   assert.ok(!existsSync(join(b, '.git', 'rebase-merge')), 'kein haengender Rebase');
   assert.match(git(b, 'log', '-1', '--format=%s'), /^Gedaechtnis /, 'die eigene Loeschung bleibt als lokaler Commit erhalten');
 });
+
+test('Projektordner ausserhalb eines Repositorys (w-517): Ordner aus dem Repository des Skripts', () => {
+  const home = mkdtempSync(join(tmpdir(), 'gs-home-'));
+  const fremd = mkdtempSync(join(tmpdir(), 'gs-fremd-'));
+  const haupt = dirname(git(dirname(HOOK), 'rev-parse', '--path-format=absolute', '--git-common-dir'));
+  const r = spawnSync('bash', [HOOK, '--streng', 'pull'], { encoding: 'utf8', env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: fremd } });
+  assert.equal(r.status, 1);
+  assert.ok(r.stderr.includes(join(home, '.claude', 'projects', haupt.replace(/\//g, '-'), 'memory')), r.stderr);
+});
