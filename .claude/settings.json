@@ -112,6 +112,6 @@
     }
   },
   "enabledPlugins": {
-    "godmode@godmode": true
+    "godmode@godmode": false
   }
 }

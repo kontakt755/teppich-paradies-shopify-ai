@@ -30,6 +30,8 @@
 
 ## Plugin godmode (Arbeitsmodus, `AGENTS.md`)
 
+**Seit 2026-12-03 abgeschaltet (Versuch, `AGENTS.md` „Arbeitsmodus godmode“):** `enabledPlugins` steht auf `false`, die fünf genutzten Skills liegen als Projekt-Skills unter `skills/` (mit `LICENSE`, MIT). Der Rest dieses Abschnitts beschreibt den Rückweg: Schalter auf `true`, dann gilt wieder alles Folgende.
+
 `settings.json` traegt die Marketplace-Quelle (`extraKnownMarketplaces`, GitHub `NoobyGains/godmode`) und
 `enabledPlugins: {"godmode@godmode": true}`. **Das installiert das Plugin nicht von selbst:** Laut Doku
 (code.claude.com/docs/en/plugins/loading.md, „Enabled in project settings but not installed“) muss es je

@@ -142,7 +142,7 @@ Claude führt und arbeitet standardmäßig allein; Codex prüft vor kritischen M
 
 - **Parallel nur getrennt:** parallele Agenten sind erlaubt, wenn jeder Teil eine eigene Arbeitskopie und keine gemeinsamen Dateien hat. Agent-Teams (Agenten, die sich während der Arbeit abstimmen) nur mit Freigabe des Benutzers.
 - **Ausgangsstand zuerst:** vor der ersten Änderung `git status` festhalten. Was dort schon geändert ist, stammt von anderen Sitzungen — erhalten, nicht überschreiben, nicht als eigene Arbeit ausgeben.
-- **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): `godmode:completion-gate`.
+- **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): Skill `completion-gate`.
 - Externe 429/503/Timeouts: höchstens ein unmittelbarer Script-Retry (`workflow/retry.mjs`). Einzige Ausnahme: Der HTTP-Check der Preview direkt nach dem Push prüft 5xx (Kaltstart) bis zu zweimal mit Wartezeit nach (`PREVIEW_HTTP_WAITS_MS`); 4xx und bleibende 5xx brechen ab, die Wartezeiten nicht verlängern. Cloud-/Proxy-403 bei Storefront-Zugriff heißt: lokal auf dem Mac ausführen.
 
 ## Chat-Wächter (stehende Freigabe des Benutzers, 2026-11-11)
@@ -160,14 +160,15 @@ Eine Sitzung fragt bei einem unkritischen PR nicht mehr „Soll ich mergen?“, 
 
 ## Arbeitsmodus godmode
 
-Die Skills des Plugins godmode (Planung, test-first, Review, Nachweis vor „fertig“) gelten für alle Sitzungen. Bei Widerspruch gilt diese Datei.
+**Versuch seit 2026-12-03 (Audit Nr. 6): Das Plugin godmode ist abgeschaltet** (`.claude/settings.json`, `"godmode@godmode": false`). Grund: Seine beiden Dauer-Hooks (Sitzungsstart und jede Benutzernachricht) kosten in jeder Sitzung Kontext und stießen Rückfragen an, die dieser Datei widersprechen; einzeln abschalten lassen sie sich nicht. Die fünf Skills, die hier wirklich genutzt wurden, liegen deshalb als Projekt-Skills unter `.claude/skills/`: `fault-diagnosis`, `rationale`, `test-first`, `completion-gate`, `model-routing`. Bei Widerspruch gilt diese Datei.
 
-- **Keine Rückfragen aus godmode:** Wo `intent-discovery`, `rationale` oder `merge-protocol` den Benutzer wählen lassen wollen, die empfohlene Option nehmen, als „vorläufig“ kennzeichnen und weiterarbeiten. Gefragt wird nur in den Fällen aus „Selbst entscheiden“.
-- **Abschluss** immer nach Skill `tp-ship`, nie nach den Optionen von `merge-protocol`.
+- **Auswertung ab 2026-12-17** im Lernlauf: Rückfragen („Soll ich …?“), Anstöße des Benutzers und Kontextverbrauch je Sitzung gegen die Wochen davor. **Rückweg:** den Schalter wieder auf `true` stellen (ein PR, eine Zeile); die Projekt-Skills können bleiben.
+- **Keine Rückfragen aus den Skills:** Wo `rationale` den Benutzer wählen lassen will, die empfohlene Option nehmen, als „vorläufig“ kennzeichnen und weiterarbeiten. Gefragt wird nur in den Fällen aus „Selbst entscheiden“.
+- **Abschluss** immer nach Skill `tp-ship`.
 - **test-first** bei Liquid- und Theme-Dateien: Der Test sind die Guards (`npm run -s pruefen`), die Preview und ein Screenshot.
-- **cross-model-review** läuft über `npm run -s ki:frag -- review <PR>` (Codex), Pflicht nur bei kritischen PRs (Liste unter „Chat-Wächter“); sonst prüft Claude.
-- **knowledge-capture** schreibt in den Gedächtnis-Vault nach dessen Regeln (Abschnitt „Gedächtnis, Übergaben und Review“). Neue Regeln nur per PR.
-- Modellwahl je Aufgabe und Subagent: `godmode:model-routing`.
+- **Zweitmeinung** läuft über `npm run -s ki:frag -- review <PR>` (Codex), Pflicht nur bei kritischen PRs (Liste unter „Chat-Wächter“); sonst prüft Claude.
+- Neues Wissen kommt in den Gedächtnis-Vault nach dessen Regeln (Abschnitt „Gedächtnis, Übergaben und Review“). Neue Regeln nur per PR.
+- Modellwahl je Aufgabe und Subagent: Skill `model-routing`.
 
 ## Selbst entscheiden
 
