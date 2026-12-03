@@ -9,6 +9,7 @@ import { selbstAbschickenStand, selbstAbschickenBlock } from '../ansichten/heute
 import { rausgebenOhne } from '../lib/todos.mjs';
 import { meineAufgabenBlock } from '../ansichten/heute/meine-aufgaben.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
+import { buendleStoerungen, betriebTodos } from '../lib/stoerungen.mjs';
 
 const quelle = fs.readFileSync(new URL('../ansichten/heute.mjs', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?from ['"][^'"]+['"];\n/gm, '').replace(/^export\s/gm, '');
@@ -37,7 +38,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     istNurLesend: () => false, darfAnsicht,
     // Rote To-dos oben (w-206): echte problemeBlock, die Ableitung liefert die uebergebenen To-dos.
     problemeBlock, problemOrderIds, rotMuster, nurProbleme, rotstand: { neu: new Set(), vortag: null }, meldeRotstand: () => {}, seitText: () => 'seit gestern', aufraeumenUnterProblem, arbeitsquellenStand, shopifyAbgleich: { daten: abgleich }, leiteTodosAb: (q, opt) => { sichten.push(opt.sicht); return todos; }, sortiereTodos: x => x,
-    nachfassTodo: () => ({}), belegTodos: () => [], rechnungTodos: () => [], shopifyAbgleichTodos: () => [], datenstandTodo: () => [], veralteteQuellen: () => [],
+    nachfassTodo: () => ({}), belegTodos: () => [], rechnungTodos: () => [], shopifyAbgleichTodos: () => [], datenstandTodo: () => [], veralteteQuellen: () => [], buendleStoerungen, betriebTodos,
     belege: { daten: null }, ausschreibungen: { daten: null }, ausschreibungenQuelle: () => ({ verfuegbar: true }), akquiseFaellig: () => [], hausverwaltungenFaellig: () => [], hinweisText: x => x, sichtFuer: () => 'laden',
     esc: s => String(s ?? ''), alterText: t => `${t} Tage`,
     // Inhaberzeile (Rundgang 26.10., #44): eigener Baustein, hier nur ihr Platz und ihre Abrufe.
@@ -79,6 +80,22 @@ test('Inhaberzeile: faellige Lexware-Angebote erst nach dem Abruf, vorher keine 
   assert.ok(vorher.geladen.includes('LexwareAngebote'), 'Heute laedt die Lexware-Angebote');
   assert.equal(vorher.waren.inhaber.lexwareFaellig, null);
   assert.equal(start('', {}, { lexware: { verfuegbar: true, zeilen: [] } }).waren.inhaber.lexwareFaellig, 3);
+});
+
+test('w-506: mehrere technische Stoerungen stehen als eine Problemzeile, die Bestellung bleibt eigen', () => {
+  const todos = [
+    { id: 'routinen', art: 'routinen', bereich: 'website', ton: 'crit', titel: 'Mac-Dienst gestört: Postfach', kontext: 'Fehler', alterTage: 1, knopf: { text: 'Ansehen', href: '#/shopwache' } },
+    { id: 'sicherung', art: 'sicherung', bereich: 'website', ton: 'crit', titel: 'Datensicherung verpasst', kontext: 'gestern', alterTage: 1 },
+    { id: 'shopwache', art: 'shopwache', bereich: 'website', ton: 'crit', titel: 'Shop-Kontrolle: der Shop hat ein Problem', kontext: 'Befund', alterTage: 0 },
+    { id: 'entfernt', art: 'entfernt', bereich: 'laden', ton: 'crit', titel: 'Aus Bestellung entfernt: #T1', kontext: 'Testkunde', alterTage: 3, knopf: { text: 'Ansehen', href: '#/einkauf' } },
+  ];
+  const r = start('', {}, { todos });
+  assert.match(r.html, /Probleme · 2</, 'drei Stoerungen zaehlen als eine Zeile');
+  assert.match(r.html, /data-todo="stoerungen"/);
+  assert.match(r.html, /Technik: 3 Störungen/);
+  assert.match(r.html, /Mac-Dienst gestört: Postfach · Datensicherung verpasst · Shop-Kontrolle: der Shop hat ein Problem/);
+  assert.doesNotMatch(r.html, /data-todo="routinen"/);
+  assert.match(r.html, /data-todo="entfernt"/);
 });
 
 test('rote To-dos stehen als "Probleme" unter den Warenbestellungen; gelbe nicht (w-206, Prüfung 05.11.)', () => {

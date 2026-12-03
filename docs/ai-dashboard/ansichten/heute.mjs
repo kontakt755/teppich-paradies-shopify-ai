@@ -29,7 +29,7 @@ import { musterAutomatikBlock, musterAutomatikZeile } from '../bausteine/muster-
  * To-dos werden nicht erfasst, sondern abgeleitet - diese Datei laedt und zeichnet nur.
  */
 import {
-  leiteTodosAb, zaehleTodos, werWartet, sichtFuer, sortiereTodos, alterText, SICHT_LABEL, rausgebenOhne,
+  leiteTodosAb, werWartet, sichtFuer, sortiereTodos, alterText, SICHT_LABEL, rausgebenOhne,
 } from '../lib/todos.mjs';
 import { versandLaeuft, teileNachfassen, nachfassTodo } from '../lib/muster-nachfassen.mjs';
 import { belegTodos } from '../lib/lieferbelege.mjs';
@@ -65,6 +65,7 @@ import { musterNachfassenStand } from './heute/muster-nachfassen.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../lib/nachfrage-mails.mjs';
 import { shopifyAbgleich, ensureShopifyAbgleich, shopifyAbgleichTodos } from './einkauf/shopify-abgleich.mjs';
 import { veralteteQuellen, datenstandTodo } from '../lib/datenstand.mjs';
+import { buendleStoerungen, betriebTodos } from '../lib/stoerungen.mjs';
 import { startBestellarbeit } from '../lib/start-bestellarbeit.mjs';
 import { bestellarbeitBlock } from './heute/bestellarbeit.mjs';
 import { arbeitsquellenStand } from '../lib/arbeitsquellen.mjs';
@@ -275,9 +276,11 @@ function problemeShop(nf, selbst = null) {
   // nicht ein zweites Mal rot. Bleibt nichts uebrig (nur Ware ueber uns), faellt das To-do weg.
   const lesend = istNurLesend();
   // Vortagesstand (#2241): was seit dem letzten Tag neu rot ist, traegt die Markierung "neu".
+  // Gebuendelte Stoerungen (w-506) sind neu, sobald eine ihrer Einzelmeldungen neu rot ist.
+  const ids = t => t.teilIds || [t.id];
   const liste = todosDerSicht(sicht, q, nf).liste.map(t => rausgebenOhne(t, selbst?.schluessel)).filter(Boolean)
-    .map(t => (rotstand.neu.has(t.id) ? { ...t, neuSeit: seitText(rotstand.vortag) } : t));
-  if (!lesend) meldeRotstand(nurProbleme(liste).map(t => t.id).filter(Boolean));
+    .map(t => (ids(t).some(id => rotstand.neu.has(id)) ? { ...t, neuSeit: seitText(rotstand.vortag) } : t));
+  if (!lesend) meldeRotstand(nurProbleme(liste).flatMap(ids).filter(Boolean));
   // Jede Bestellung einmal: die Aufraeumzeile haengt nur am ersten roten Eintrag ihrer Bestellung.
   const schonGezeigt = new Set();
   const zeile = t => todoZeile(t, false, aufraeumenUnterProblem(t, { daten: kunden.bestellungen, lesend, schonGezeigt }));
@@ -338,9 +341,9 @@ function viewAlltag() {
   const nf = nachfassStand(sicht);
   // Immer laden: auch ohne faellige Nachfrage kann ein Hinweis aus dem Postfach-Abgleich anstehen.
   ensureHeuteMusterTexte();
-  const { liste, eigeneLaden } = todosDerSicht(sicht, q, nf, opt);
+  const { liste } = todosDerSicht(sicht, q, nf, opt);
   // Chip-Zahlen zaehlen dasselbe wie die Liste: To-dos der Sicht plus Nachfragen und Belege (Laden).
-  const chips = istInhaber() ? chipZahlen(q, opt, eigeneLaden.length) : null;
+  const chips = istInhaber() ? chipZahlen(q) : null;
   const wartet = werWartet(q, { ...opt, nachfassen: new Set(nf.alleOffen.map(e => e.orderId)) });
 
   if (istMitarbeiter()) {
@@ -391,12 +394,18 @@ function todosDerSicht(sicht, q, nf, opt = todoOptionen(sicht)) {
     ...(istInhaber() ? datenstandTodo(veralteteQuellen(einkauf.aktualisierung)) : []),
   ];
   const eigene = OHNE_LADEN.includes(sicht) ? [] : eigeneLaden;
-  return { liste: sortiereTodos([...leiteTodosAb(q, opt), ...eigene]), eigeneLaden };
+  // Betriebsmeldungen (Dashboard-Update, Gedaechtnis) standen bis 03.12. nur unter Insights (w-506).
+  const betrieb = istInhaber() && ['website', 'alles'].includes(sicht) ? betriebTodos(einkauf.aktualisierung?.betrieb) : [];
+  // Mehrere technische Stoerungen werden eine Zeile "Technik: N Störungen" (lib/stoerungen.mjs).
+  return { liste: buendleStoerungen(sortiereTodos([...leiteTodosAb(q, opt), ...eigene, ...betrieb])), eigeneLaden };
 }
 
-function chipZahlen(q, opt, laden) {
-  const z = zaehleTodos(q, opt);
-  return { ...z, laden: z.laden + laden, alles: z.alles + laden };
+/**
+ * Chip-Zahlen zaehlen genau die Zeilen der jeweiligen Sicht - seit der Buendelung der Stoerungen
+ * (w-506) laesst sich das nicht mehr aus zaehleTodos plus Ladenzeilen addieren.
+ */
+function chipZahlen(q) {
+  return Object.fromEntries(INHABER_SICHTEN.map(k => [k, todosDerSicht(k, q, nachfassStand(k)).liste.length]));
 }
 
 function kopf(anzahl, sicht, chips) {
@@ -513,7 +522,9 @@ function datenstandZeile(sicht) {
   if (!a) return '';
   // Rueckmeldungen aus „Ideen & Fragen“ zaehlen hier nicht: kein Shop-Datenstand, und belegt
   // waren sie nie - die Zeile stand dauerhaft auf „1 Stand noch nicht belegt“. Sie stehen unter Kennzahlen.
-  const health = aktualisierungHealth().filter(h => h.quelle !== 'werkbank');
+  // Betriebszeilen (Dashboard-Update, Gedaechtnis, Sicherung) sind kein Shop-Datenstand: sie stehen als
+  // To-do oben (w-506) und zaehlten hier bis 03.12. noch einmal als "Datenquelle veraltet".
+  const health = aktualisierungHealth().filter(h => h.quelle !== 'werkbank' && !h.betrieb);
   const probleme = health.filter(h => h.level === 'warn' || h.level === 'crit');
   const unbelegt = health.filter(h => h.level === 'info');
   const auffaellig = [...probleme, ...unbelegt];

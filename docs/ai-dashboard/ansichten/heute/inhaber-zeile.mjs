@@ -24,7 +24,8 @@ function shopTeil(shop, jetzt) {
   if (!shop) return { text: 'Shop-Kontrolle lädt …', ton: '', href: '#/shopwache' };
   if (!shop.verfuegbar) return { text: 'Shop-Kontrolle noch nie gelaufen', ton: 'warn', href: '#/shopwache' };
   const stunden = shop.geprueftAm ? (jetzt.getTime() - Date.parse(shop.geprueftAm)) / 3_600_000 : null;
-  if (shop.ampel === 'rot') return { text: 'Shop hat ein Problem', ton: 'crit', href: '#/shopwache' };
+  // Rot steht schon unter "Probleme" (To-do shopwache bzw. "Technik: N Störungen") - nicht zweimal (w-506).
+  if (shop.ampel === 'rot') return null;
   if (shop.ampel === 'gelb') return { text: 'Shop: Auffälligkeiten', ton: 'warn', href: '#/shopwache' };
   if (stunden === null || stunden > STUMM_STUNDEN) return { text: 'Shop-Kontrolle meldet sich nicht', ton: 'warn', href: '#/shopwache' };
   return { text: 'Shop in Ordnung', ton: '', href: '#/shopwache' };

@@ -2752,6 +2752,17 @@ nur wenn sich die Menge ändert); `operations/lib/rotstand.mjs` vereinigt sie je
 neu. Nur eine fehlende Datei gilt als leer; kaputtes JSON ist ein 500 und wird nicht überschrieben. Scheitert der
 Abruf, fehlt nur die Marke.
 
+**Störungen gebündelt (w-506, 03.12.2026).** Technische Störungen (`STOERUNG_ARTEN` in `lib/stoerungen.mjs`:
+Mac-Dienst, Shop-Kontrolle, Tailscale, Speicher, Sicherung, Datenstand, Betrieb) stehen ab zwei als **eine** Zeile
+„Technik: N Störungen“, die alle nennt (`buendleStoerungen()` am Ende von `todosDerSicht()`); eine Ursache am Mac
+machte sonst drei rote Zeilen. Rot wird die Zeile mit der ersten roten Störung, „neu“ hängt an den IDs der Teile
+(`teilIds`). Dashboard-Update hängt und Claude-Gedächtnis nicht hochgeladen (`betriebTodos()`, gelb, nur Inhaber in
+den Sichten „Alles“/„Website“) standen vorher nur unter Insights und wurden in der Zeile „Daten“ als „Datenquelle
+veraltet“ mitgezählt; Betriebszeilen tragen jetzt `betrieb: true` und zählen dort nicht mehr. Ein roter Shop steht
+nur unter „Probleme“, nicht zusätzlich in der Inhaberzeile. Die Chip-Zahlen der Alltagssichten zählen die Zeilen
+der jeweiligen Sicht (`chipZahlen()` über `todosDerSicht()`). Bestandsaufnahme der übrigen Meldewege
+(Mac-Mitteilung, Telegram, Statusdateien): Werkbank w-506.
+
 **Probleme oben (w-206, 29.10.2026).** Die Shop-Übersicht zeigt direkt unter dem Titel die roten
 To-dos als Block „Probleme · N“ (`ansichten/heute/probleme.mjs`, reine Funktion; `problemeShop()` in
 `heute.mjs` sammelt). Seit dem Rundgang vom 26.10. stand die To-do-Liste nur in den Alltagssichten;
