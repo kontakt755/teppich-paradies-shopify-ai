@@ -53,6 +53,7 @@ import { bestellungenOffen } from './kunden/bestellungen.mjs';
 import { ensureKundenBestellungen } from './kunden/bestellungen.mjs';
 import { ensureKundenRueckrufe } from './kunden/rueckrufe.mjs';
 import { ensureKundenFaelle } from './kunden/faelle.mjs';
+import { ensureLexwareAngebote, lexwareFaelligAnzahl } from './kunden/angebote.mjs';
 import { ensureServiceanfragen } from './kunden/serviceanfragen.mjs';
 import { heuteLaden, heuteMontage, ladenKachel, ensureLadenZahlen } from './heute/laden.mjs';
 import { shopwache, ensureShopwache } from './shopwache.mjs';
@@ -310,10 +311,12 @@ function inhaberUeberblick() {
   if (!istInhaber()) return '';
   ensureEinkaufKennzahlen();
   if (darfAnsicht('shopwache')) ensureShopwache();
+  ensureLexwareAngebote();
   const kzOffen = Boolean(state.route.params.get('kz'));
   return inhaberZeile({
     shop: darfAnsicht('shopwache') ? shopwache.daten : undefined,
     tasks: state.tasks, aufgabenGeladen: Boolean(state.raw), kzOffen,
+    lexwareFaellig: kunden.lexware?.verfuegbar ? lexwareFaelligAnzahl() : null,
   }) + (kzOffen ? kennzahlenBlock() : '');
 }
 

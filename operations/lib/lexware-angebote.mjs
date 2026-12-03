@@ -42,7 +42,28 @@ export function angeboteAusLexware(seiten, jetzt = new Date()) {
       url: /^https:\/\/app\.lexware\.de\//.test(q.viewUrl || '') ? q.viewUrl : null,
     }))
     .filter(a => a.id && /^\d{4}-\d{2}-\d{2}$/.test(a.datum));
-  return { version: 1, stand: jetzt.toISOString(), angebote };
+  return { version: 1, stand: jetzt.toISOString(), angebote, abschluss: abschlussAusLexware(liste, jetzt) };
+}
+
+export const ABSCHLUSS_ZEITRAUM_TAGE = 365;
+
+/**
+ * Abschlussquote (w-486): angenommene gegen abgelehnte Angebote mit Angebotsdatum in den
+ * letzten 365 Tagen. Offene zaehlen nicht mit - sie sind noch nicht entschieden.
+ * null, wenn der Abruf nur offene Angebote enthielt (aelterer Routinenstand): dann
+ * zeigt das Control Center keine Quote statt einer erfundenen.
+ */
+export function abschlussAusLexware(liste, jetzt = new Date()) {
+  const ab = jetzt.getTime() - ABSCHLUSS_ZEITRAUM_TAGE * TAG_MS;
+  let angenommen = 0, abgelehnt = 0, gesehen = false;
+  for (const q of liste) {
+    if (!q || q.voucherType !== 'quotation' || !['accepted', 'rejected'].includes(q.voucherStatus)) continue;
+    gesehen = true;
+    const t = Date.parse(String(q.voucherDate || q.createdDate || ''));
+    if (!Number.isFinite(t) || t < ab) continue;
+    if (q.voucherStatus === 'accepted') angenommen++; else abgelehnt++;
+  }
+  return gesehen ? { zeitraumTage: ABSCHLUSS_ZEITRAUM_TAGE, angenommen, abgelehnt } : null;
 }
 
 export function schreibeAngebote(file, daten) {

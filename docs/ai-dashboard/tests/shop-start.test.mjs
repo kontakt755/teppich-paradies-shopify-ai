@@ -19,7 +19,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
   const darfAnsicht = name => rolle === 'inhaber' || !['shopwache', 'arbeit', 'akquise', 'insights', 'ausschreibungen'].includes(name);
   const ensure = ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'HeuteLieferanten',
     'MusterPacken', 'MusterAnrufe', 'Aktualisierung', 'HeuteMusterTexte', 'KundenRueckrufe', 'KundenFaelle', 'Serviceanfragen',
-    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen', 'Belege'];
+    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen', 'Belege', 'LexwareAngebote'];
   const kontext = Object.fromEntries(ensure.map(n => [`ensure${n}`, () => geladen.push(n)]));
   const state = { route: { view: 'heute', params: new URLSearchParams(query) }, session, tasks: [] };
   const block = name => () => { bloecke.push(name); return `<div>${name}</div>`; };
@@ -45,7 +45,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     restrollenZeile: () => '',
     // Fragen von Claude (Werkbank): eigener Baustein in ansichten/freigaben.mjs, Test werkbank-fragen-ansicht.test.mjs.
     werkbankFragenZeile: () => '',
-    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: block('Inhaberzeile'), nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
+    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: block('Inhaberzeile'), lexwareFaelligAnzahl: () => 0, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
   });
   return { html: api.viewHeute(), geladen, bloecke, sichten, waren };
 }

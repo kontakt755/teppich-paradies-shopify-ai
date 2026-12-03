@@ -11,6 +11,7 @@ import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
+import { lexwareKennzahlen, sortiereLexware, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -33,7 +34,7 @@ export function ensureLexwareAngebote() {
   });
 }
 
-/** Zahl am Reiter: heute faellige Lexware-Angebote (dieselbe Menge wie der Block darunter). */
+/** Zahl am Reiter und auf "Heute": heute faellige Lexware-Angebote (dieselbe Menge wie der Block darunter). */
 export function lexwareFaelligAnzahl() {
   return (kunden.lexware?.zeilen || []).filter(z => z.faellig).length;
 }
@@ -68,15 +69,38 @@ function lexwareBlock() {
   if (!d && kunden.loadingLexware) return `<div class="empty">Lade Lexware-Angebote …</div>`;
   if (d?.fehler) return stoerungState(d, 'Die Lexware-Angebote');
   if (!d || !d.verfuegbar) return emptyState('Noch keine Lexware-Angebote abgerufen.', d?.hinweis || '');
-  const offen = d.zeilen.filter(z => z.status !== 'erledigt');
+  const sortierung = state.route.params.get('las') === 'betrag' ? 'betrag' : 'alter';
+  const offen = sortiereLexware(d.zeilen.filter(z => z.status !== 'erledigt'), sortierung);
   const faellig = offen.filter(z => z.faellig);
   const rest = offen.filter(z => !z.faellig);
   const summe = faellig.reduce((s, z) => s + (z.betrag || 0), 0);
   return `
     <h2 style="margin:0 0 6px">Lexware-Angebote nachfassen</h2>
     <p class="small muted" style="margin:0 0 10px">Offene Angebote aus Lexware, Stand ${esc(fmtDateTime(d.stand))}. Ab 5 Tagen ohne Rückmeldung anrufen, nach einem Anruf ab Tag 12 noch einmal.${faellig.length ? ` Heute ${faellig.length} dran, zusammen ${geldText({ betrag: summe })}.` : ''}</p>
+    ${lexwareKennzahlZeile(d, sortierung)}
     <div class="rows">${faellig.length ? faellig.map(lexwareZeile).join('') : emptyState('Heute ist kein Angebot zum Nachfassen dran.', '')}</div>
     ${rest.length ? `<details style="margin-top:10px"><summary>${rest.length} weitere offene Angebote (noch nicht dran)</summary><div class="rows">${rest.map(lexwareZeile).join('')}</div></details>` : ''}`;
+}
+
+const tageText = n => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
+
+/**
+ * Eine ruhige Zeile ueber der Liste (w-486): wie viel liegt offen, wie alt, wie oft wird
+ * aus einem Angebot ein Auftrag. Die Zahl "heute dran" steht schon im Satz darueber.
+ */
+function lexwareKennzahlZeile(d, sortierung) {
+  const k = lexwareKennzahlen(d);
+  if (!k || !k.offen) return '';
+  const teile = [
+    `${k.offen} offen, zusammen ${geldText({ betrag: k.summe })}`,
+    k.mittelTage !== null ? `im Schnitt seit ${tageText(k.mittelTage)}` : null,
+    k.aeltesteTage !== null ? `ältestes seit ${tageText(k.aeltesteTage)}` : null,
+    k.quote !== null ? `Abschlussquote ${k.quote} % (12 Monate: ${k.angenommen} angenommen, ${k.abgelehnt} abgelehnt)` : null,
+  ].filter(Boolean);
+  const knoepfe = Object.entries(LEXWARE_SORTIERUNG).map(([wert, text]) =>
+    `<button type="button" class="btn btn-sm${sortierung === wert ? ' btn-primary' : ' btn-ghost'}" data-param="las" data-value="${wert === 'alter' ? '' : wert}" aria-pressed="${sortierung === wert}">${esc(text)}</button>`).join('');
+  return `<div class="small" style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px">
+    <span>${esc(teile.join(' · '))}</span><span style="display:flex;gap:6px">${knoepfe}</span></div>`;
 }
 
 async function lexwareNachfassSetzen(id, status) {
