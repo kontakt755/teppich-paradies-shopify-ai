@@ -846,6 +846,37 @@ function ausGoogleBewertung(quellen, jetzt) {
   return [];
 }
 
+/** Der Dienst laeuft Mo-Sa zweimal am Tag; ab 3 Tagen ohne Lauf ist er ausgefallen. */
+export const GOOGLE_ANTWORTEN_STUMM_TAGE = 3;
+
+/**
+ * Google-Bewertungen beantworten (operations/scripts/google-antworten.mjs, w-461). Kommt mit der
+ * Shop-Wache (quellen.shopwache.googleAntworten). Jeder Entwurf (1-2 Sterne, Vorwurf, Regelbruch)
+ * ist ein rotes To-do: die Antwort soll binnen weniger Tage stehen. Fehlt der API-Zugang, steht der
+ * Handgriff des Inhabers rot da; ein gescheiterter Lauf wird erst nach 3 Tagen rot.
+ */
+function ausGoogleAntworten(quellen, jetzt) {
+  const d = quellen.shopwache?.googleAntworten;
+  if (!d?.geprueftAm) return [];
+  const basis = { art: 'google-antworten', bereich: 'website' };
+  const tage = tageSeit(d.geprueftAm, jetzt);
+  const seitErfolg = tageSeit(d.letzterErfolg || d.geprueftAm, jetzt);
+  const out = (d.entwuerfe || []).map(e => ({
+    ...basis, id: `google-antwort-${e.id}`, ton: 'crit', alterTage: tage,
+    titel: `Google-Bewertung (${e.sterne} ★): Antwort prüfen`,
+    kontext: `„${e.auszug}“ · Grund: ${e.grund} · Entwurf: ${e.entwurf} · Freigeben: Claude „Entwurf ${e.id} senden“ sagen (npm run -s google-antworten -- --senden ${e.id}).`,
+    knopf: { text: 'Bei Google ansehen', href: GOOGLE_PROFIL },
+  }));
+  if (d.zustand === 'wartet-zugang') {
+    out.push({ ...basis, id: 'google-antworten-zugang', ton: 'crit', alterTage: tage, titel: 'Google-Bewertungen: Zugang für automatische Antworten fehlt', kontext: d.meldung });
+  } else if (d.zustand === 'fehler') {
+    out.push({ ...basis, id: 'google-antworten', ton: seitErfolg !== null && seitErfolg >= GOOGLE_ANTWORTEN_STUMM_TAGE ? 'crit' : 'warn', alterTage: tage, titel: 'Google-Bewertungen: Antwort-Lauf gescheitert', kontext: `${d.meldung} · Der Lauf versucht es selbst wieder; bleibt es, Claude Bescheid geben.` });
+  } else if (tage !== null && tage >= GOOGLE_ANTWORTEN_STUMM_TAGE) {
+    out.push({ ...basis, id: 'google-antworten', ton: 'warn', alterTage: tage, titel: 'Google-Bewertungen: Antwort-Lauf meldet sich nicht', kontext: `letzter Lauf vor ${tage} Tagen – er läuft sonst Mo–Sa zweimal täglich. Claude Bescheid geben.` });
+  }
+  return out;
+}
+
 /** Die Auslauf-Pruefung laeuft montags; ab 9 Tagen ohne neuen Stand ist sie ausgefallen. */
 export const AUSLAUF_STUMM_TAGE = 9;
 
@@ -1193,6 +1224,7 @@ function alleTodos(quellen, opt) {
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
     ...ausGoogleBewertung(quellen, k.jetzt),
+    ...ausGoogleAntworten(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
     ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),
