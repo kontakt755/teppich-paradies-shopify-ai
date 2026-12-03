@@ -160,6 +160,11 @@ export function lauf(argv, { env = process.env, cwd = process.cwd(), out = conso
     const { stand: alt } = finde({ dir, id, kopie, hauptcheckout, jetzt: t });
     const stand = setze(alt, a, { id, kopie, branch }, jetzt);
     schreibe(datei, stand);
+    // Fortsetzung unter neuer Sitzungskennung: den Vorgaenger abgeben, sonst
+    // taucht er nach `fertig` wieder als laufender Auftrag samt alten Freigaben auf.
+    if (alt && alt.id && alt.id !== id && /^[\w-]+$/.test(alt.id)) {
+      schreibe(path.join(dir, `${alt.id}.json`), { ...alt, status: 'uebergeben', uebergebenAn: id, aktualisiert: jetzt.toISOString() });
+    }
     out(`Auftragsstand gespeichert (${(stand.erledigt || []).length} erledigt; als Naechstes: ${stand.naechstes || '-'}).`);
     return 0;
   }
@@ -188,7 +193,9 @@ export function lauf(argv, { env = process.env, cwd = process.cwd(), out = conso
     const fremd = lies(quelle);
     if (!fremd) throw new Error(`Kein Auftragsstand ${a.wert}.`);
     if (a.wert !== id) {
-      schreibe(datei, { ...fremd, id, status: 'laeuft', uebernommenVon: a.wert, aktualisiert: jetzt.toISOString() });
+      // Ziel-Arbeitskopie und -Branch eintragen: sonst findet eine neue Sitzung
+      // hier nichts, und die Quell-Arbeitskopie zeigt den Auftrag weiter an.
+      schreibe(datei, { ...fremd, id, kopie, branch, status: 'laeuft', uebernommenVon: a.wert, aktualisiert: jetzt.toISOString() });
       schreibe(quelle, { ...fremd, status: 'uebergeben', uebergebenAn: id, aktualisiert: jetzt.toISOString() });
     }
     out(text(lies(datei)));

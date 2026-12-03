@@ -112,6 +112,28 @@ test('uebernehmen holt einen Stand in die eigene Sitzung und gibt den alten ab',
   assert.throws(() => rufe(['uebernehmen', '../x'], haupt, 'local_sitzung-b'), /id aus/);
 });
 
+test('Fortsetzung unter neuer Sitzungskennung: nach fertig taucht der Vorgaenger nicht wieder auf', () => {
+  const haupt = repo();
+  const k = kopie(haupt, 'eins');
+  rufe(['setzen', '--ziel', 'Z', '--naechstes', 'N', '--freigabe', 'alte Freigabe'], k, 'local_sitzung-a');
+  rufe(['setzen', '--erledigt', 'weiter'], k, 'local_sitzung-b');
+  assert.match(rufe(['zeigen', '--kurz'], k, 'local_sitzung-b').text, /Laufender Auftrag dieser Sitzung/);
+  rufe(['fertig'], k, 'local_sitzung-b');
+  assert.equal(rufe(['zeigen', '--kurz'], k, 'local_sitzung-b').text, '');
+  assert.equal(rufe(['zeigen', '--kurz'], k, 'local_sitzung-c').text, '');
+  assert.match(rufe(['liste'], k, 'local_sitzung-c').text, /Keine laufenden/);
+});
+
+test('uebernehmen in eine andere Arbeitskopie: dort wiederfindbar, in der Quelle nicht mehr', () => {
+  const haupt = repo();
+  const k1 = kopie(haupt, 'eins');
+  const k2 = kopie(haupt, 'zwei');
+  rufe(['setzen', '--ziel', 'Z1', '--naechstes', 'N1'], k1, 'local_sitzung-a');
+  rufe(['uebernehmen', 'local_sitzung-a'], k2, 'local_sitzung-b');
+  assert.match(rufe(['zeigen', '--kurz'], k2, 'local_sitzung-c').text, /Ziel: Z1/);
+  assert.equal(rufe(['zeigen', '--kurz'], k1, 'local_sitzung-d').text, '');
+});
+
 test('ausserhalb eines Repositorys: --kurz bleibt still, sonst klare Meldung', () => {
   const leer = fs.mkdtempSync(path.join(os.tmpdir(), 'kein-repo-'));
   assert.equal(rufe(['zeigen', '--kurz'], leer, 'local_sitzung-a').code, 0);
