@@ -148,7 +148,10 @@ class CartDrawerComponent extends DialogComponent {
     }
 
     const drawerHeight = dialog.getBoundingClientRect().height;
-    const summaryHeight = summary.getBoundingClientRect().height;
+    // Am Handy tritt .cart-drawer__summary zurueck (display: contents, Hoehe 0),
+    // dort haftet nur .tp-drawer-kasse (snippets/header-actions.liquid).
+    const leiste = dialog.querySelector('.tp-drawer-kasse');
+    const summaryHeight = summary.getBoundingClientRect().height || leiste?.getBoundingClientRect().height || 0;
     const ratio = summaryHeight / drawerHeight;
     dialog.setAttribute('cart-summary-sticky', ratio > this.#summaryThreshold ? 'false' : 'true');
   }

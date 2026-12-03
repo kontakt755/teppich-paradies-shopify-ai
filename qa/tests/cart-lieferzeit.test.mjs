@@ -78,6 +78,18 @@ test('Schubfach am Handy: nur Summe und Kaufknopf haften, Schnellkauf scrollt', 
   assert.match(quelle, /\.tp-drawer-kasse \{\s*position: sticky;\s*bottom: 0;/);
 });
 
+test('Schubfach am Handy: Abschalten bei niedrigen Bildschirmen misst und trifft die neue Leiste', () => {
+  const js = lies('assets/cart-drawer.js');
+  assert.match(js, /summary\.getBoundingClientRect\(\)\.height \|\| leiste\?\.getBoundingClientRect\(\)\.height/);
+  assert.match(lies('snippets/header-actions.liquid'), /\[cart-summary-sticky='false'\] \.tp-drawer-kasse \{\s*position: static;/);
+});
+
+test('Lieferdatum-Skript laedt mit dem Schubfach, nicht erst per Morph', () => {
+  const quelle = lies('snippets/header-actions.liquid');
+  const kopf = quelle.slice(0, quelle.indexOf('<cart-drawer-component'));
+  assert.match(kopf, /'tp-lieferdatum\.js' \| asset_url/);
+});
+
 test('Muster-Ablauf verwirft die gemerkte Artikelzahl vor dem Wechsel in den Warenkorb', () => {
   const js = lies('assets/tp-sample-checkout.js');
   const weg = js.indexOf("sessionStorage.removeItem('cart-count')");

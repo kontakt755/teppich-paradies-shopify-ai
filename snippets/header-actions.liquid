@@ -119,6 +119,12 @@
       type="module"
       fetchpriority="low"
     ></script>
+    {% # Lieferdatum der Warenkorbzeilen (snippets/tp-cart-lieferzeit): Script-Tags, die erst per Morph ins Schubfach kommen, laufen nicht %}
+    <script
+      src="{{ 'tp-lieferdatum.js' | asset_url }}"
+      type="module"
+      fetchpriority="low"
+    ></script>
     {% # Beratungspflicht im Drawer: auch wenn der Warenkorb erst per Morph erscheint (snippets/tp-cart-beratung.liquid) %}
     <script src="{{ 'tp-cart-beratung.js' | asset_url }}" defer></script>
 
@@ -510,6 +516,11 @@
 
     .tp-drawer-kasse .cart-totals {
       gap: var(--gap-md);
+    }
+
+    /* Sehr niedrige Bildschirme: assets/cart-drawer.js schaltet das Haften ab */
+    .cart-drawer__dialog[cart-summary-sticky='false'] .tp-drawer-kasse {
+      position: static;
     }
 
     .cart-drawer__summary > .cart__ctas {
