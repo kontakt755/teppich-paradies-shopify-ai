@@ -673,8 +673,8 @@
   },
   "order": [
     "hero",
-    "kacheln",
     "beliebt",
+    "kacheln",
     "neu",
     "alle",
     "main"
