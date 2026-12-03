@@ -125,7 +125,7 @@ Aktionen und Streichpreise bei Teppichboden, Preisstufen der gekettelten Fußlei
 
 ## Tests
 
-`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
+`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Je Rechner läuft nur ein `pruefen` mit Tests oder Theme Check; weitere warten mit der Meldung `WARTET` (bei knappem Zeitlimit im Hintergrund starten, nicht abbrechen). Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
 
 ## Gedächtnis, Übergaben und Review
 
@@ -181,6 +181,8 @@ Ohne Frage erledigen und danach in einer Zeile berichten:
 - temporäre Dateien, Kopien und alte Worktrees aufräumen
 - technische Wege wählen (Skript oder Dienst, Bibliothek, Aufbau)
 - Werkbank-Einträge anlegen und verknüpfen
+- **warten statt enden:** Läuft noch etwas (CI, Deploy-Fenster, Hintergrundbefehl, andere Sitzung), wartet ein Hintergrundbefehl oder Monitor darauf, und die Arbeit geht danach im selben Zug weiter. Nie mit „ich melde mich“ enden und nie um ein Stichwort („weiter“, „ist durch“) bitten – außer für den einen Handgriff, den nur der Benutzer kann (Abschnitt „Anmeldungen und Freigaben“).
+- **ein Auftrag, eine Sitzung, bis fertig:** Mehrere Schritte desselben Auftrags bleiben in dieser Sitzung. Eine eigene Sitzung bekommt nur Arbeit, die nicht zum Auftrag gehört.
 
 Weiter fragen, aber gebündelt in **einer** Frage am Ende, nicht mittendrin:
 

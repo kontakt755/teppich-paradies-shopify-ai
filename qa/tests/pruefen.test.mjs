@@ -1,12 +1,13 @@
 // Tests fuer scripts/pruefen.mjs - die gemeinsame Pruefung fuer lokal und CI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { SCHRITTE, auswahl, aufruf, bericht, fehlerzeilen } from '../../scripts/pruefen.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SCHRITTE, auswahl, aufruf, bericht, fehlerzeilen, brauchtWarteschlange, anstellen } from '../../scripts/pruefen.mjs';
 
 const wurzel = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const scripts = JSON.parse(fs.readFileSync(path.join(wurzel, 'package.json'), 'utf8')).scripts;
@@ -97,4 +98,65 @@ test('Fehlerzeilen: Testnamen und Abbruchgrund stehen vor dem Stacktrace', () =>
   const { text } = bericht([{ name: 'tests', ok: false, ms: 0, grund: 'Exit 1', ausgabe }]);
   assert.ok(text.indexOf('Fehlerzeilen') < text.indexOf('letzte Zeilen'));
   assert.match(text, /No usable sandbox/);
+});
+
+// 30.11.2026: drei gleichzeitige Prueflaeufe, Last 53 bei 10 Kernen - seitdem
+// stellt sich jeder schwere Lauf an. Jeder Test nimmt einen eigenen freien Port,
+// damit er den echten Lauf nicht beruehrt, in dem er selbst steckt.
+const freierPort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+const kurz = (port, meldungen, mehr = {}) => ({ port, pauseMs: 20, melde: (m) => meldungen.push(m), ...mehr });
+
+test('nur Laeufe mit Tests oder Theme Check stellen sich an', () => {
+  assert.equal(brauchtWarteschlange(auswahl([])), true);
+  assert.equal(brauchtWarteschlange(auswahl(['--nur', 'themecheck'])), true);
+  assert.equal(brauchtWarteschlange(auswahl(['--nur', 'theme,changelog,bewertung,secrets'])), false);
+  assert.equal(brauchtWarteschlange(auswahl(['--ohne', 'tests,themecheck'])), false);
+});
+
+test('Warteschlange: der zweite Lauf beginnt erst, wenn der erste fertig ist', async () => {
+  const port = await freierPort();
+  const meldungen = [];
+  const ersterFertig = await anstellen(kurz(port, meldungen, { inhaber: 'erster Lauf' }));
+  let zweiterDran = false;
+  const zweiter = anstellen(kurz(port, meldungen)).then((frei) => { zweiterDran = true; return frei; });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(zweiterDran, false);
+  assert.match(meldungen.join('\n'), /WARTET.*erster Lauf/);
+  ersterFertig();
+  (await zweiter)();
+  assert.match(meldungen.join('\n'), /an der Reihe/);
+});
+
+test('Warteschlange: ein abgeschossener Lauf blockiert niemanden', async () => {
+  const port = await freierPort();
+  const ziel = pathToFileURL(path.join(wurzel, 'scripts/pruefen.mjs')).href;
+  const kind = spawn(process.execPath, ['--input-type=module', '-'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  kind.stdin.end(`import { anstellen } from ${JSON.stringify(ziel)}; await anstellen({ port: ${port} }); console.log('belegt'); setInterval(() => {}, 1000);`);
+  await new Promise((r) => kind.stdout.once('data', r));
+  const weg = new Promise((r) => kind.once('close', r));
+  kind.kill('SIGKILL');
+  await weg;
+  const meldungen = [];
+  (await anstellen(kurz(port, meldungen)))();
+  assert.deepEqual(meldungen, []);
+});
+
+test('Warteschlange: ein fremdes Programm auf dem Port haelt die Pruefung nicht auf', async () => {
+  const fremd = net.createServer((v) => v.end('HTTP/1.1 400\r\n'));
+  await new Promise((r) => fremd.listen(0, '127.0.0.1', r));
+  const meldungen = [];
+  (await anstellen(kurz(fremd.address().port, meldungen)))();
+  fremd.close();
+  assert.match(meldungen.join('\n'), /anderen Programm/);
+});
+
+test('Warteschlange: nach der Hoechstwartezeit laeuft die Pruefung trotzdem', async () => {
+  const port = await freierPort();
+  const meldungen = [];
+  const haengt = await anstellen(kurz(port, meldungen));
+  (await anstellen(kurz(port, meldungen, { maxWarteMs: 80 })))();
+  haengt();
+  assert.match(meldungen.join('\n'), /trotzdem/);
 });

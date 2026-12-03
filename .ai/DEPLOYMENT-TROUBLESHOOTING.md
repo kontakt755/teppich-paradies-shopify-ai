@@ -11,7 +11,7 @@ Lesereihenfolge laut `.ai/README.md`: erst `AGENTS.md`, dann bei Deploy-Aufgaben
 ## Vor jedem Deploy-Versuch prüfen
 
 1. `git status` – kein offener Merge, keine uncommitted changes.
-2. `git fetch origin main && git log HEAD..origin/main --oneline` – lokal identisch mit `origin/main`? Falls nicht: `git reset --hard origin/main` (nur auf `main`, nie auf einer Feature-Branch mit eigenen Commits).
+2. `git fetch origin main && git log HEAD..origin/main --oneline` – lokal identisch mit `origin/main`? Falls nicht: `git pull --ff-only origin main` (nur auf `main`; `git reset --hard` sperrt der Guard-Hook. Scheitert das Vorspulen, ist lokales `main` abgewichen - das ist ein Befund, nicht ueberschreiben).
 3. `.ai/../domains/shopify/live-theme.json` lesen – das ist die einzige Quelle für Theme-IDs, nicht raten oder aus Prosa/altem Chat übernehmen.
 4. Erst `workflow:preview`, dann erst `workflow:live` – Live verlangt existierende Preview-Evidence für exakt den aktuellen `origin/main`-Commit.
 
@@ -145,7 +145,7 @@ Mehrere `--only` in der zsh nie aus einer String-Variable expandieren (wird ein 
 # 1. Sauberer Start
 git status
 git fetch origin main
-git reset --hard origin/main   # NUR auf main, NUR wenn keine eigenen uncommitted Änderungen
+git pull --ff-only origin main   # NUR auf main; reset --hard sperrt der Guard-Hook
 
 # 2. Aktuelle Theme-IDs holen
 cat domains/shopify/live-theme.json
