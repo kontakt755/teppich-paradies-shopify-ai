@@ -104,6 +104,8 @@ test('aus einem Worktree: Ordner des Hauptcheckouts, nicht des Worktrees', () =>
   mkdirSync(haupt);
   git(haupt, 'init', '-q', '-b', 'main');
   writeFileSync(join(haupt, 'x'), 'x\n');
+  mkdirSync(join(haupt, '.claude', 'hooks'), { recursive: true });
+  writeFileSync(join(haupt, '.claude', 'hooks', 'gedaechtnis-sync.sh'), '# Platzhalter\n');
   git(haupt, 'add', '-A');
   execFileSync('git', ['commit', '-q', '-m', 'start'], { cwd: haupt, env: { ...process.env, ...GIT_ENV } });
   const wt = join(basis, 'wt');
@@ -151,6 +153,7 @@ test('push: eigene Loeschung gegen fremde Aenderung geht nicht still verloren', 
 test('Projektordner ausserhalb eines Repositorys (w-517): Ordner aus dem Repository des Skripts', () => {
   const home = mkdtempSync(join(tmpdir(), 'gs-home-'));
   const fremd = mkdtempSync(join(tmpdir(), 'gs-fremd-'));
+  git(fremd, 'init', '-q'); // auch ein fremdes Git-Repository zaehlt nicht als Projektordner
   const haupt = dirname(git(dirname(HOOK), 'rev-parse', '--path-format=absolute', '--git-common-dir'));
   const r = spawnSync('bash', [HOOK, '--streng', 'pull'], { encoding: 'utf8', env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: fremd } });
   assert.equal(r.status, 1);

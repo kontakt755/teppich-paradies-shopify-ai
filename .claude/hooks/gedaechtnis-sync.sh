@@ -49,10 +49,11 @@ hauptcheckout() {
   dirname "$common"
 }
 
-# $CLAUDE_PROJECT_DIR nur, wenn er in einem Git-Repository liegt; sonst (Sitzung
-# ausserhalb gestartet, w-517) das Repository dieses Skripts.
+# $CLAUDE_PROJECT_DIR nur, wenn er auf eine Arbeitskopie dieses Repositorys zeigt
+# (dort liegt dieser Hook); sonst (Sitzung ausserhalb oder in einem anderen
+# Repository gestartet, w-517) das Repository dieses Skripts.
 START="${CLAUDE_PROJECT_DIR:-}"
-{ [ -n "$START" ] && git -C "$START" rev-parse --git-dir >/dev/null 2>&1; } || START="$(cd "$(dirname "$0")/../.." && pwd)"
+[ -n "$START" ] && [ -f "$START/.claude/hooks/gedaechtnis-sync.sh" ] || START="$(cd "$(dirname "$0")/../.." && pwd)"
 PROJEKT="$(hauptcheckout "$START")"
 STANDARD="$HOME/.claude/projects/$(printf '%s' "$PROJEKT" | sed 's#/#-#g')/memory"
 ORDNER="${2:-${TP_GEDAECHTNIS_DIR:-$STANDARD}}"

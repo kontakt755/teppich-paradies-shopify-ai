@@ -18,7 +18,7 @@ const leererOrdner = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tp-hook-'));
 const ohneHauptcheckout = leererOrdner();
 const lauf = (cmd, cwd, projekt, home = ohneHauptcheckout) => spawnSync('sh', ['-c', cmd], { cwd, input: eingabe, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: projekt, HOME: home } });
 // HOME mit dem Hauptcheckout an seinem festen Platz (~/teppich-paradies-shopify-ai)
-const mitHauptcheckout = () => { const h = leererOrdner(); fs.symlinkSync(REPO, path.join(h, 'teppich-paradies-shopify-ai')); return h; };
+const mitHauptcheckout = () => { const h = leererOrdner(); fs.symlinkSync(REPO, path.join(h, 'teppich-paradies-shopify-ai'), 'junction'); return h; };
 const alleHooks = Object.values(einstellungen.hooks).flatMap(gruppen => gruppen.flatMap(g => g.hooks));
 
 test('alle Sperr-Guards blocken im Fehlerfall, der Deploy-Hinweis nicht', () => {
