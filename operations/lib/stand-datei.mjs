@@ -335,6 +335,19 @@ export function ziele(env = process.env, home) {
   };
 }
 
+/**
+ * Zweitziel der Werkbank: Name eines weiteren Git-Remotes (Standard `firma`), auf das der Stand von
+ * `origin/main` gespiegelt wird. `aus` oder leer = abgeschaltet; ein unzulaessiger Name (Bindestrich vorn,
+ * Sonderzeichen) wird wie abgeschaltet behandelt, damit er nie als Git-Option gelesen wird.
+ */
+export function zweitZiel(env = process.env) {
+  const v = env.TP_STAND_WERKBANK_ZWEIT;
+  if (v === undefined) return 'firma';
+  const name = v.trim();
+  if (name === '' || name.toLowerCase() === 'aus') return null;
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(name) ? name : null;
+}
+
 /** Eine Datei gehoert uns, wenn sie unsere Marke in den ersten Zeilen traegt. */
 export function istEigeneDatei(text) {
   return String(text ?? '').split('\n', 3).includes(MARKE);

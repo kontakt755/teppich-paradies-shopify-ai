@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   sammle, baueAbschnitte, rendereInhalt, rendereDatei, inhaltAusDatei, inhaltsHash, pruefeSperre, sperreMeldung,
-  leseVersion, naechsteVersion, schreibeVersion, versionPfad, ziele, waehleVaultDatei, istEigeneDatei,
+  leseVersion, naechsteVersion, schreibeVersion, versionPfad, ziele, zweitZiel, waehleVaultDatei, istEigeneDatei,
   vergleicheSkills, zeitText, kurzTitel, MARKE, MAX_TITEL,
 } from '../lib/stand-datei.mjs';
 import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../../docs/ai-dashboard/lib/ausschreibungen.mjs';
@@ -320,7 +320,7 @@ function umgebung(extra = {}) {
   const vault = path.join(home, 'vault');
   const werkbank = path.join(home, 'werkbank');
   fs.mkdirSync(privat); fs.mkdirSync(vault); fs.mkdirSync(werkbank);
-  const env = { HOME: home, TP_PRIVAT_DIR: privat, TP_STAND_VAULT_DATEI: path.join(vault, 'STAND.md'), TP_STAND_WERKBANK_DATEI: path.join(werkbank, 'STAND.md'), ...extra };
+  const env = { HOME: home, TP_PRIVAT_DIR: privat, TP_STAND_VAULT_DATEI: path.join(vault, 'STAND.md'), TP_STAND_WERKBANK_DATEI: path.join(werkbank, 'STAND.md'), TP_STAND_WERKBANK_ZWEIT: 'aus', ...extra };
   return { home, privat, vault, werkbank, env };
 }
 function lauf(u, argv = [], extra = {}) {
@@ -475,4 +475,94 @@ test('Ueberwachung: der Lauf steht in STATUS_DATEIEN, stuendlich rund um die Uhr
   assert.equal(d.label, 'net.teppich-paradies.stand-datei');
   assert.equal(d.fenster, null);
   assert.equal(d.stummNachMin, 180);
+});
+
+// --- Zweitziel der Werkbank ----------------------------------------------------------
+
+/** Git-Attrappe: `remote` listet `remotes`, `fehler` nennt Unterbefehle, die scheitern (Text mit URL, der nie erscheinen darf). */
+function zweitGit(remotes, fehler = []) {
+  const aufrufe = [];
+  const git = (ordner, args) => {
+    aufrufe.push([ordner, ...args]);
+    if (args[0] === 'diff') throw new Error('Unterschiede');
+    if (args[0] === 'remote') return remotes.join('\n') + '\n';
+    if (fehler.includes(args[0])) throw Object.assign(new Error('x'), { stderr: 'fatal: https://token123@github.com/x/y.git abgelehnt' });
+    return '';
+  };
+  return { git, aufrufe };
+}
+const zweitPush = ['push', 'firma', 'origin/main:refs/heads/main'];
+
+test('zweitZiel: Standard firma, aus/leer = null, unzulaessiger Name = null', () => {
+  assert.equal(zweitZiel({}), 'firma');
+  assert.equal(zweitZiel({ TP_STAND_WERKBANK_ZWEIT: 'aus' }), null);
+  assert.equal(zweitZiel({ TP_STAND_WERKBANK_ZWEIT: ' ' }), null);
+  assert.equal(zweitZiel({ TP_STAND_WERKBANK_ZWEIT: 'andere' }), 'andere');
+  assert.equal(zweitZiel({ TP_STAND_WERKBANK_ZWEIT: '--force' }), null);
+});
+
+test('Zweitziel: Remote fehlt, kein Push und kein Hinweis', async () => {
+  const u = umgebung({ TP_STAND_WERKBANK_ZWEIT: 'firma' });
+  const { git, aufrufe } = zweitGit(['origin']);
+  const r = await lauf(u, [], { git });
+  assert.equal(r.code, 0, r.fehler.join('\n'));
+  assert.ok(!aufrufe.some(a => a[1] === 'push' && a[2] === 'firma'));
+  assert.ok(!aufrufe.some(a => a[1] === 'fetch'));
+  assert.doesNotMatch(r.ausgabe.join('\n'), /Zweitziel/);
+  assert.equal(liesStatus(u.privat, 'stand-datei').hinweis ?? null, null);
+});
+
+test('Zweitziel: Remote da und Inhalt unveraendert, trotzdem Spiegelung mit genau diesen Argumenten', async () => {
+  const u = umgebung({ TP_STAND_WERKBANK_ZWEIT: 'firma' });
+  await lauf(u, [], { git: zweitGit(['origin', 'firma']).git });
+  const { git, aufrufe } = zweitGit(['origin', 'firma']);
+  const r = await lauf(u, [], { jetzt: new Date(JETZT.getTime() + 3_600_000), git });
+  assert.equal(r.code, 0, r.fehler.join('\n'));
+  assert.deepEqual(aufrufe.map(a => a.slice(1)), [['remote'], ['fetch', 'origin', 'main'], zweitPush]);
+  assert.ok(aufrufe.every(a => a[0] === u.werkbank));
+  assert.ok(!aufrufe.flat().some(a => /force|^-f$/.test(a)), 'kein force');
+  assert.match(r.ausgabe.join('\n'), /Zweitziel aktuell/);
+  const s = liesStatus(u.privat, 'stand-datei');
+  assert.equal(s.ok, true);
+  assert.equal(s.hinweis ?? null, null);
+});
+
+test('Zweitziel: Push scheitert, Lauf bleibt ok mit Hinweis ohne Fehlertext', async () => {
+  const u = umgebung({ TP_STAND_WERKBANK_ZWEIT: 'firma' });
+  const r = await lauf(u, [], { git: (o, a) => (a[0] === 'push' && a[1] === 'firma' ? zweitGit(['firma'], ['push']).git(o, a) : zweitGit(['origin', 'firma']).git(o, a)) });
+  assert.equal(r.code, 0, r.fehler.join('\n'));
+  assert.match(r.ausgabe.join('\n'), /Zweitziel firma: nicht aktualisiert/);
+  const s = liesStatus(u.privat, 'stand-datei');
+  assert.equal(s.ok, true);
+  assert.equal(s.hinweis, 'Zweitziel firma: nicht aktualisiert');
+  assert.doesNotMatch(JSON.stringify(s) + r.ausgabe.join('\n') + r.fehler.join('\n'), /token123|github\.com/);
+});
+
+test('Zweitziel: aus schaltet ab, auch ein fehlender Werkbank-Ordner ruft kein Git', async () => {
+  const u = umgebung({ TP_STAND_WERKBANK_ZWEIT: 'aus' });
+  const { git, aufrufe } = zweitGit(['origin', 'firma']);
+  await lauf(u, [], { git });
+  assert.ok(!aufrufe.some(a => a[1] === 'remote' || a[1] === 'fetch' || a[2] === 'firma'));
+  const v = umgebung({ TP_STAND_WERKBANK_ZWEIT: 'firma', TP_STAND_WERKBANK_DATEI: '/nicht/vorhanden/STAND.md' });
+  const g2 = zweitGit(['origin', 'firma']);
+  await lauf(v, [], { git: g2.git });
+  assert.deepEqual(g2.aufrufe, []);
+});
+
+test('Zweitziel: fetch scheitert, Push entfaellt, Hinweis, Exit 0', async () => {
+  const u = umgebung({ TP_STAND_WERKBANK_ZWEIT: 'firma' });
+  const { git, aufrufe } = zweitGit(['origin', 'firma'], ['fetch']);
+  const r = await lauf(u, [], { git });
+  assert.equal(r.code, 0, r.fehler.join('\n'));
+  assert.ok(!aufrufe.some(a => a[1] === 'push' && a[2] === 'firma'));
+  assert.equal(liesStatus(u.privat, 'stand-datei').hinweis, 'Zweitziel firma: nicht aktualisiert');
+  assert.doesNotMatch(r.ausgabe.join('\n') + r.fehler.join('\n'), /token123|github\.com/);
+});
+
+test('Zweitziel: Trockenlauf ruft kein Git', async () => {
+  const u = umgebung({ TP_STAND_WERKBANK_ZWEIT: 'firma' });
+  const g = zweitGit(['origin', 'firma']);
+  const r = await lauf(u, ['--trocken'], { git: g.git });
+  assert.equal(r.code, 0);
+  assert.deepEqual(g.aufrufe, []);
 });
