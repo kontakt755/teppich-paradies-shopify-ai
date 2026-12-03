@@ -452,7 +452,7 @@
   overflow: hidden;
   border: 1px solid rgb(var(--color-foreground-rgb) / 0.09);
   border-inline-start-width: 1px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: rgb(var(--color-background-rgb));
   transition: box-shadow 220ms ease, border-color 220ms ease, transform 220ms ease;
 }

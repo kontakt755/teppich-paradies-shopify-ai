@@ -113,7 +113,7 @@
   .tp-br-karte {
     padding: 16px;
     border: 1px solid var(--tp-br-line);
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--tp-br-surface);
   }
   .tp-br-karte__kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

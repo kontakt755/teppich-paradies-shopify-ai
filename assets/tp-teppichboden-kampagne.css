@@ -4,7 +4,7 @@
 @media (min-width: 1240px) { .tp-tbk-section { padding-inline: calc((100vw - 1192px) / 2); } }
 .tp-tbk {
   border: 1px solid var(--tp-line, #e6e0d8);
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--tp-bg-2, #f6f2ec);
   color: #27211f;
 }

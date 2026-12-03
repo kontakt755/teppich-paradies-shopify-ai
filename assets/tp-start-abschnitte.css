@@ -21,7 +21,7 @@
   .tp-hero__rating small { color: var(--tp-muted, #655e57); font-size: var(--tp-fs-xs); font-weight: 400; }
   /* width: 0 + min-width: 100 %: Der Hinweis richtet sich nach der Note und macht die Kompaktzeile nicht breiter. */
   .tp-hero__meta .tp-bewertungshinweis { flex-basis: 100%; width: 0; min-width: 100%; margin: -8px 0 0; }
-  .tp-hero__media { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 5 / 4; box-shadow: 0 10px 30px rgba(29, 26, 23, 0.1); background: #ede7de; }
+  .tp-hero__media { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 5 / 4; box-shadow: 0 10px 30px rgba(29, 26, 23, 0.1); background: #ede7de; }
   .tp-hero__img, .tp-hero__platzhalter svg { width: 100%; height: 100%; object-fit: cover; object-position: center 60%; display: block; }
   .tp-hero__cap { position: absolute; left: 14px; bottom: 14px; background: rgba(29, 26, 23, 0.82); color: #fff; font-size: var(--tp-fs-sm); padding: 7px 12px; border-radius: 999px; }
   /* .tp-hero davor: .tp-s-wrap (tp-startseite.css, laedt spaeter) setzt sonst
@@ -32,7 +32,7 @@
     .tp-hero__wrap { grid-template-columns: 1fr; gap: 20px; }
     .tp-hero .tp-hero__wrap { padding-top: 20px; padding-bottom: 28px; }
     /* Text vor Bild: H1 und Buttons gehoeren in den ersten Bildschirm (Audit B-06) */
-    .tp-hero__media { aspect-ratio: 16 / 10; border-radius: 12px; }
+    .tp-hero__media { aspect-ratio: 16 / 10; border-radius: 10px; }
     .tp-hero__h1 { font-size: var(--tp-fs-xl); }
     .tp-hero__sub { font-size: var(--tp-fs-md); margin: 12px 0 18px; }
     .tp-hero__ctas .tp-s-btn { flex: 1 1 100%; }
@@ -59,7 +59,7 @@
   .tp-kat { scroll-margin-top: var(--header-height, 0px); }
   /* Sieben Kategorien in einer Reihe; ab Tablet vier, dann drei je Zeile. */
   .tp-kat__list { display: grid; grid-template-columns: repeat(7, 1fr); gap: 14px; }
-  .tp-kat__card { position: relative; border-radius: 14px; overflow: hidden; background: #ede7de; aspect-ratio: 4 / 5; display: block; color: #fff; text-decoration: none; }
+  .tp-kat__card { position: relative; border-radius: 10px; overflow: hidden; background: #ede7de; aspect-ratio: 4 / 5; display: block; color: #fff; text-decoration: none; }
   .tp-kat__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.5s; }
   .tp-kat__card:hover .tp-kat__img { transform: scale(1.05); }
   /* V8 (Design-Runde 3): dunklerer Verlauf, damit Titel und Unterzeile auch
@@ -292,7 +292,7 @@
     gap: 10px;
     padding: 28px 24px;
     border: 1px solid rgba(0, 0, 0, 0.12);
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--color-background);
   }
 
@@ -420,7 +420,7 @@
 
 /* sections/tp-start-so-gehts.liquid */
   .tp-sg__liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-  .tp-sg__schritt { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 14px; background: #fff; }
+  .tp-sg__schritt { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 10px; background: #fff; }
   /* Bild absolut: sonst setzt ein Hochformatfoto als Flex-Kind seine eigene
      Hoehe durch (min-height: auto) und die Karte wird doppelt so hoch. */
   .tp-sg__bild { position: relative; min-height: 0; overflow: hidden; aspect-ratio: 4 / 3; background: #ede7de; }
@@ -453,7 +453,7 @@
 
 /* sections/tp-start-projekte.liquid */
   .tp-proj__grid { display: grid; grid-template-columns: 1.6fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; height: 520px; }
-  .tp-proj__item { position: relative; height: 100%; border-radius: 14px; overflow: hidden; background: #ede7de; display: block; }
+  .tp-proj__item { position: relative; height: 100%; border-radius: 10px; overflow: hidden; background: #ede7de; display: block; }
   .tp-proj__item:first-child { grid-row: 1 / 3; }
   .tp-proj__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.5s; }
   .tp-proj__item:hover .tp-proj__img { transform: scale(1.04); }
@@ -493,7 +493,7 @@
 
 /* sections/tp-start-fachhandel.liquid */
   .tp-fh__wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
-  .tp-fh__media { border-radius: 16px; overflow: hidden; aspect-ratio: 4 / 3; box-shadow: 0 10px 30px rgba(29, 26, 23, 0.1); background: var(--tp-bg-3, #ede7de); }
+  .tp-fh__media { border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; box-shadow: 0 10px 30px rgba(29, 26, 23, 0.1); background: var(--tp-bg-3, #ede7de); }
   .tp-fh__img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .tp-fh__text { color: var(--tp-ink-2, #4a443f); max-width: 56ch; margin-top: 10px; }
   .tp-fh__facts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 24px; margin: 24px 0; }
