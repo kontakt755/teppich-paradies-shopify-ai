@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,16 +46,80 @@ test('push bringt neue Notiz zum origin, pull holt sie auf den anderen Mac', () 
   assert.match(git(b, 'log', '-1', '--format=%s'), /^Gedaechtnis /);
 });
 
-test('Konflikt in derselben Datei: eigene Arbeit gewinnt, kein haengender Rebase', () => {
+test('Konflikt in derselben Markdown-Stelle: beide Zeilen bleiben, nichts geht verloren', () => {
   const { a, b } = aufbau();
   writeFileSync(join(a, 'MEMORY.md'), '# Index\n- a\n');
   sync('push', a);
   writeFileSync(join(b, 'MEMORY.md'), '# Index\n- b\n');
   assert.equal(sync('push', b).status, 0);
   assert.ok(!existsSync(join(b, '.git', 'rebase-merge')));
-  assert.equal(readFileSync(join(b, 'MEMORY.md'), 'utf8'), '# Index\n- b\n');
-  sync('pull', a);
-  assert.equal(readFileSync(join(a, 'MEMORY.md'), 'utf8'), '# Index\n- b\n');
+  for (const ordner of [b, a]) {
+    if (ordner === a) sync('pull', a);
+    const inhalt = readFileSync(join(ordner, 'MEMORY.md'), 'utf8');
+    assert.match(inhalt, /^# Index$/m);
+    assert.match(inhalt, /^- a$/m);
+    assert.match(inhalt, /^- b$/m);
+  }
+  assert.equal(git(b, 'status', '--porcelain'), '');
+});
+
+test('Konflikt in einer Binaerdatei: Abbruch ohne Verlust, Rebase nicht haengend', () => {
+  const { a, b } = aufbau();
+  writeFileSync(join(a, 'bild.bin'), Buffer.from([0, 1, 2, 3]));
+  sync('push', a);
+  sync('pull', b);
+  writeFileSync(join(a, 'bild.bin'), Buffer.from([0, 9, 9, 9]));
+  sync('push', a);
+  writeFileSync(join(b, 'bild.bin'), Buffer.from([0, 7, 7, 7]));
+  const r = sync('push', b, '--streng');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Konflikt mit dem Fernstand nicht loesbar/);
+  assert.ok(!existsSync(join(b, '.git', 'rebase-merge')));
+  assert.deepEqual([...readFileSync(join(b, 'bild.bin'))], [0, 7, 7, 7], 'lokale Fassung bleibt');
+  assert.match(git(b, 'log', '-1', '--format=%s'), /^Gedaechtnis /);
+});
+
+test('pull meldet Rueckstand/Vorsprung auf stdout, bei aktuellem Stand keine Ausgabe', () => {
+  const { a, b } = aufbau();
+  const sauber = sync('pull', b);
+  assert.equal(sauber.stdout + sauber.stderr, '', 'aktuell = still');
+  // lokaler Commit, der nicht gepusht werden konnte -> vor origin
+  writeFileSync(join(b, 'lokal.md'), 'lokal\n');
+  git(b, 'add', '-A'); git(b, 'commit', '-q', '-m', 'lokal');
+  const vor = sync('pull', b);
+  assert.equal(vor.status, 0);
+  assert.match(vor.stdout, /Hinweis: Gedaechtnis-Sync \(pull\).*1 Commit\(s\) vor/);
+  assert.ok(a);
+});
+
+test('pull nach fehlgeschlagenem push: Sitzung sieht den Vorsprung auf stdout', () => {
+  const { a } = aufbau();
+  const echt = git(a, 'remote', 'get-url', 'origin');
+  git(a, 'remote', 'set-url', 'origin', join(tmpdir(), 'gibt-es-nicht.git'));
+  writeFileSync(join(a, 'x.md'), 'x\n');
+  sync('push', a);
+  git(a, 'remote', 'set-url', 'origin', echt);
+  git(a, 'fetch', '-q', 'origin', 'main');
+  const r = sync('pull', a);
+  assert.match(r.stdout, /vor und 0 hinter origin\/main/);
+});
+
+test('Sperre belegt: Abbruch mit Meldung, nichts veraendert; verwaiste Sperre wird uebernommen', () => {
+  const { a } = aufbau();
+  writeFileSync(join(a, 'n.md'), 'n\n');
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(sperre);
+  const r = sync('push', a, '--streng');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /anderer Sync-Lauf aktiv/);
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'start', 'nichts committet');
+  assert.ok(existsSync(sperre), 'fremde Sperre bleibt');
+  // verwaist: aelter als 5 Minuten
+  const alt = new Date(Date.now() - 10 * 60 * 1000);
+  utimesSync(sperre, alt, alt);
+  assert.equal(sync('push', a, '--streng').status, 0);
+  assert.ok(!existsSync(sperre), 'Sperre nach dem Lauf freigegeben');
+  assert.equal(readFileSync(join(a, 'n.md'), 'utf8'), 'n\n');
 });
 
 test('kein erreichbarer origin: still, Exit 0, Arbeit bleibt lokal', () => {
@@ -148,6 +212,7 @@ test('push: eigene Loeschung gegen fremde Aenderung geht nicht still verloren', 
   assert.match(r.stderr, /Konflikt mit dem Fernstand nicht loesbar/);
   assert.ok(!existsSync(join(b, '.git', 'rebase-merge')), 'kein haengender Rebase');
   assert.match(git(b, 'log', '-1', '--format=%s'), /^Gedaechtnis /, 'die eigene Loeschung bleibt als lokaler Commit erhalten');
+  assert.match(git(b, 'show', 'origin/main:MEMORY.md'), /neu auf a/, 'die fremde Fassung bleibt auf origin');
 });
 
 test('Projektordner ausserhalb eines Repositorys (w-517): Ordner aus dem Repository des Skripts', () => {
