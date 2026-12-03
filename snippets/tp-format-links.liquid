@@ -6,7 +6,7 @@
   @param {string} [text] - Text vor den Links, Standard "Häufige Maße:"
 {%- enddoc -%}
 {%- liquid
-  assign tp_fl_handles = 'teppich-200x300,teppich-200x200,teppich-300x300,teppich-200x250,teppich-250x300,teppich-250x350' | split: ','
+  assign tp_fl_handles = 'teppich-120x170,teppich-140x200,teppich-160x230,teppich-200x200,teppich-200x250,teppich-200x300,teppich-240x340,teppich-250x300,teppich-250x350,teppich-300x300,teppich-300x400,teppich-400x500' | split: ','
   assign tp_fl_links = ''
   for tp_fl_handle in tp_fl_handles
     assign tp_fl_seite = pages[tp_fl_handle]
