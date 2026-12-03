@@ -7,7 +7,7 @@
   .tp-rein__fakten li { padding-left: 26px; position: relative; }
   .tp-rein__fakten li::before { content: "✓"; position: absolute; left: 0; color: #1d1a17; font-weight: 700; }
   .tp-rein__ctas { display: flex; flex-wrap: wrap; gap: 10px; }
-  .tp-rein__img { width: 100%; height: auto; border-radius: 12px; display: block; }
+  .tp-rein__img { width: 100%; height: auto; border-radius: 10px; display: block; }
   .tp-rein__block { margin-top: 56px; }
   .tp-rein__sub { color: #4a443f; max-width: 68ch; }
   .tp-rein__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px; }

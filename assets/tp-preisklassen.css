@@ -9,7 +9,7 @@
   .tp-pk__liste { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
   .tp-pk__kachel {
     display: flex; flex-direction: column; gap: 2px; height: 100%;
-    padding: 14px 16px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 12px;
+    padding: 14px 16px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 10px;
     background: var(--tp-bg-2, #f6f2ec); color: var(--tp-ink, #1d1a17); text-decoration: none;
     transition: border-color 0.15s, background 0.15s;
   }
