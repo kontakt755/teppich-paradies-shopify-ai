@@ -20,6 +20,7 @@
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer
 #   bash operations/scripts/dienste-einrichten.sh --stand-datei
 #   bash operations/scripts/dienste-einrichten.sh --google-antworten
+#   bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen
 #
 # --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
@@ -30,6 +31,11 @@
 # ohne KI die Stand-Datei STAND.md fuer alle KIs (operations/scripts/stand-datei.mjs): Datei im Gedaechtnis-Vault
 # und Kopie im Werkbank-Repository. Nur lesen und schreiben; Schutz gegen Namen, Betraege, Adressen und Tokens.
 # Gehoert nicht zu --routinen. Plist zeigt auf ~/tp-dashboard.
+#
+# --worktrees-aufraeumen richtet net.teppich-paradies.worktrees-aufraeumen ein: sonntags 4:30 entfernt er ohne KI die
+# Arbeitskopien, die gemergt, sauber, seit 24 Stunden ruhig und ohne laufenden Prozess sind (genau `npm run -s
+# worktrees:aufraeumen -- --entfernen`, Branches bleiben). Ergebnis in Log und Status
+# (operations/scripts/worktrees-aufraeumen-dienst.mjs). Gehoert nicht zu --routinen. Plist zeigt auf ~/tp-dashboard.
 #
 # --google-antworten richtet net.teppich-paradies.google-antworten ein: Mo-Sa 9:10 und 15:10 neue
 # Google-Bewertungen beantworten (Vorpruefung ohne KI, Claude nur zum Formulieren; 1-2 Sterne und
@@ -92,9 +98,10 @@ ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
 STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
 GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
+WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--stand-datei" && "$1" != "--google-antworten" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --stand-datei | --google-antworten]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --stand-datei | --google-antworten | --worktrees-aufraeumen]\n' >&2
   exit 1
 fi
 
@@ -383,6 +390,21 @@ google_antworten_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-google-antworten.log"
 }
 
+worktrees_aufraeumen_einrichten() {
+  schritt "Arbeitskopien woechentlich aufraeumen, sonntags 4:30 (${WORKTREES_LABEL})"
+  vorlage_einrichten "${WORKTREES_LABEL}" || return 1
+  ok "Eingerichtet: sonntags 4:30 Uhr; entfernt nur gemergte, saubere, seit 24 Stunden ruhende Kopien ohne laufenden Prozess. Ohne KI."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/worktrees-aufraeumen-dienst.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/worktrees-aufraeumen-dienst.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-worktrees-aufraeumen.log"
+}
+
+if [[ "${1:-}" == "--worktrees-aufraeumen" ]]; then
+  worktrees_aufraeumen_einrichten
+  exit 0
+fi
 if [[ "${1:-}" == "--google-antworten" ]]; then
   google_antworten_einrichten
   exit 0
