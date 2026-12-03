@@ -18,12 +18,16 @@
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer
+#   bash operations/scripts/dienste-einrichten.sh --google-antworten
 #
 # --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
 # Gehoert nicht zu --routinen. Zugang selbst anlegen: ~/teppich-paradies-analyse/sekretaer/telegram.json (chmod 600).
 # Plist zeigt auf ~/tp-dashboard.
 #
+# --google-antworten richtet net.teppich-paradies.google-antworten ein: Mo-Sa 9:10 und 15:10 neue
+# Google-Bewertungen beantworten (Vorpruefung ohne KI, Claude nur zum Formulieren; 1-2 Sterne und
+# Vorwuerfe als Entwurf). Ohne API-Zugang meldet er nur "wartet-zugang" im Control Center.
 # --zugaenge richtet net.teppich-paradies.zugaenge ein: prueft taeglich 8 Uhr nur lesend, ob die
 # Anmeldungen noch gelten (operations/scripts/zugaenge-pruefen.mjs). Plist zeigt auf ~/tp-dashboard.
 #
@@ -80,9 +84,10 @@ SAMMELDATEI_LABEL="net.teppich-paradies.sammeldatei"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
+GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--google-antworten" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --google-antworten]\n' >&2
   exit 1
 fi
 
@@ -344,6 +349,25 @@ sekretaer_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sekretaer.log"
 }
 
+google_antworten_einrichten() {
+  schritt "Google-Bewertungen beantworten, Mo-Sa 9:10 und 15:10 (${GOOGLE_ANTWORTEN_LABEL})"
+  mkdir -p "${HOME}/teppich-paradies-analyse/google-antworten"
+  vorlage_einrichten "${GOOGLE_ANTWORTEN_LABEL}" || return 1
+  ok "Eingerichtet: Vorpruefung ohne KI, Claude nur bei neuer Bewertung; 1-2 Sterne und Vorwuerfe nur als Entwurf."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/google-antworten.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/google-antworten/zugang.json" ]]; then
+    fehlt "API-Zugang fehlt noch (Handgriff des Inhabers, operations/README.md Abschnitt 'Google-Bewertungen beantworten'). Bis dahin meldet der Dienst nur wartet-zugang."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/google-antworten.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-google-antworten.log"
+}
+
+if [[ "${1:-}" == "--google-antworten" ]]; then
+  google_antworten_einrichten
+  exit 0
+fi
 if [[ "${1:-}" == "--sekretaer" ]]; then
   sekretaer_einrichten
   exit 0

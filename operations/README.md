@@ -921,6 +921,71 @@ dieser Lauf betrifft nur Note und Anzahl.
   Monatslauf neu an, mangels Vergleichswert auch ohne Sprungprüfung.
 - Grenze: Der Lauf schreibt genau dieses eine Metafeld.
 
+## Google-Bewertungen beantworten (Mo–Sa 9:10 und 15:10, w-461)
+
+Jede neue Google-Bewertung des Ladens bekommt binnen eines Werktags eine kurze, persönliche
+Antwort (Auftrag Benutzer 03.12.2026). Skript `operations/scripts/google-antworten.mjs`, Regeln
+und Prüfungen in `lib/google-antworten.mjs`, Tests `tests/google-antworten.test.mjs`.
+
+Ablauf je Lauf: Bewertungen über die Google Business Profile API lesen → ohne KI die neuen
+unbeantworteten herausfiltern (nichts Neues = Ende, kein Claude) → je Bewertung `claude -p`
+(Sonnet, ohne Werkzeuge, nur Formulieren) → Text gegen die Regeln prüfen, bei Verstoß ein
+zweiter Versuch → posten und gegenlesen oder als Entwurf ablegen → Protokoll und Status.
+
+Regeln für den Text (in `pruefeAntwort` hart geprüft, nicht nur im Prompt):
+
+- Beginnt mit „Guten Tag Vorname,“ – der Vorname nur, wenn im Profil Vor- und Nachname stehen
+  („Diana K.“ ja, „Diana“, „mausi77“, Firmen nein), sonst „Guten Tag,“. Nie Herr/Frau.
+- Höchstens 320 Zeichen; bei 5 Sternen höchstens 2 Sätze, bei 4 Sternen oder weniger höchstens 3
+  und immer die Ladennummer 03301 573 37 20 mit der Frage, was nicht gefallen hat (steht es schon
+  im Text, wird es aufgenommen statt erneut gefragt).
+- Keine Mitarbeiternamen (alles, was in der Bewertung hinter Herr/Frau steht, und die Liste in
+  der privaten `namen.json`), keine Rabatte, Gutscheine, Versprechen, Links, Emojis.
+- Geht auf den Text ein; nur Sterne = kurzer Dank. Die letzten Antworten gehen als „nicht
+  wiederholen“ in den Prompt, eine wortgleiche Antwort wird abgelehnt.
+
+Sicherheitsnetz (`einstufen`): Nie automatisch gepostet, sondern Entwurf werden 1–2 Sterne,
+Vorwürfe im Text (Reklamation, Mangel, Schaden, Anwalt/Gericht, Betrug, Erstattung …),
+Bewertungen, die länger als 45 Tage unbeantwortet liegen, und Texte, die auch im zweiten Versuch
+gegen eine Regel verstoßen. **3–4 Sterne gehen vorläufig automatisch raus** (Entscheidung
+03.12.2026, `AUTO_AB_STERNEN`); auf 5 setzen, wenn auch sie ein Mensch sehen soll.
+Bewertungen vom 03.08.2025 und früher (`AB_DATUM`) bleiben ganz außerhalb der Automatik.
+
+Entwürfe stehen rot im Control Center auf „Heute“ (auch in der Inhaber-Sicht) und kommen als
+Mac-Mitteilung. Freigeben: `npm run -s google-antworten -- --senden <id>` (optional
+`--text "…"` mit geändertem Text), verwerfen: `-- --verwerfen <id>`.
+
+Ablage nur privat unter `~/teppich-paradies-analyse/google-antworten/` (Kundentexte, nie ins
+Repository): `protokoll.jsonl` (jede gepostete Antwort: Datum, Sterne, Bewertung gekürzt,
+Antwort, Weg), `entwuerfe.json`, `status.json` (Control Center), `zugang.json` (0600),
+optional `namen.json` (`{"namen": ["…"]}`, Mitarbeiternamen, die nie in eine Antwort dürfen).
+
+Befehle:
+
+- `npm run -s google-antworten` – Dienstlauf. `-- --trocken` formuliert, postet aber nicht.
+- `npm run -s google-antworten -- --probe <datei.json>` – Bewertungen aus einer Datei (Form der
+  API: `{reviews:[…]}`), postet nie, schreibt keinen Status.
+- Dienst: `bash operations/scripts/dienste-einrichten.sh --google-antworten`
+  (Vorlage `launchagents/net.teppich-paradies.google-antworten.plist.vorlage`, läuft aus
+  `~/tp-dashboard`, Log `~/Library/Logs/teppich-paradies-google-antworten.log`).
+
+**Zugang (einmalig, Handgriff des Inhabers):** Ohne Zugang meldet der Dienst nur
+„wartet-zugang“ (rotes To-do). Nötig sind:
+
+1. API-Zugang bei Google beantragen: Formular „Business Profile API – Antrag auf Zugriff“ in der
+   Google-Business-Profile-Hilfe, mit dem Konto, das das Profil verwaltet, Projektnummer des
+   Cloud-Projekts angeben. Bis zur Freigabe (oft einige Tage) antwortet die API mit Kontingent 0.
+2. Im Cloud-Projekt die APIs „My Business Account Management“, „My Business Business
+   Information“ und „Google My Business“ aktivieren, Zustimmungsbildschirm (intern/Test mit dem
+   Profil-Konto) und einen OAuth-Client „Desktop-App“ anlegen; Client-ID und -Secret in
+   `zugang.json` als `clientId`/`clientSecret` eintragen (chmod 600).
+3. `npm run -s google-antworten -- --anmelden` am Mac: öffnet den Browser, mit dem Profil-Konto
+   bestätigen. Das Skript speichert das Refresh-Token und ermittelt Konto und Standort.
+
+Zurück: `launchctl bootout gui/$(id -u)/net.teppich-paradies.google-antworten`, Plist aus
+`~/Library/LaunchAgents/` entfernen. Gepostete Antworten bleiben bei Google stehen; löschen
+geht im Profil oder per API (`DELETE …/reviews/<id>/reply`).
+
 ## Sync-Dienst (häufigere Aktualisierung)
 
 `operations/scripts/sync-dienst.mjs` führt `aktualisieren()` in einer

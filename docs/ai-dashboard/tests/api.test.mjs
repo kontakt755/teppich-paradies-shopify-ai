@@ -1020,6 +1020,22 @@ test('shopwacheStatus: Stand des Monatslaufs Google-Bewertung faehrt mit, ohne D
   });
 });
 
+test('shopwacheStatus: Stand des Antwort-Dienstes Google-Bewertungen faehrt mit, ohne Datei null', async () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  const api = createApi({ gh: async () => '', root, privatDirPath: dir });
+  assert.equal((await api.shopwacheStatus()).googleAntworten, null);
+  fs.mkdirSync(path.join(dir, 'google-antworten'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'google-antworten', 'status.json'), JSON.stringify({
+    geprueftAm: '2026-12-03T08:40:00Z', zustand: 'ok', ampel: 'gelb', meldung: '0 gepostet, 1 neue Entwürfe', letzterErfolg: '2026-12-03T08:40:00Z',
+    entwuerfe: [{ id: 'r1', sterne: 1, auszug: 'x', entwurf: 'Guten Tag, …', grund: '1 Stern', autor: 'nicht weitergeben' }],
+  }));
+  assert.deepEqual((await api.shopwacheStatus()).googleAntworten, {
+    geprueftAm: '2026-12-03T08:40:00Z', zustand: 'ok', meldung: '0 gepostet, 1 neue Entwürfe', letzterErfolg: '2026-12-03T08:40:00Z',
+    entwuerfe: [{ id: 'r1', sterne: 1, auszug: 'x', entwurf: 'Guten Tag, …', grund: '1 Stern' }],
+  });
+});
+
 test('shopwacheStatus: Auslauf-Befunde archivierter Produkte (nicht mehr im Lexikon) fallen weg', async () => {
   const root = tmpRoot();
   const dir = privatFixture(root);
