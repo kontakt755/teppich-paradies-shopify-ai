@@ -58,6 +58,8 @@ test('Server: Freigabe-Liste lesen und abhaken - nur Inhaber, Name aus der Sitzu
       assert.deepEqual(vorher.offen.map(v => v.nummer), [nummer]);
       assert.equal(vorher.erledigtHeute, 0);
       assert.equal(vorher.offen[0].link, 'https://mail.google.com/mail/u/0/#all/ab12cd34');
+      assert.deepEqual(vorher.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Ausschreibungen', 'Einkauf'], 'Quellenstand je Quelle');
+      assert.ok(vorher.quellen.every(q => typeof q.ok === 'boolean' && 'zuletzt' in q && 'hinweis' in q));
 
       assert.equal((await fetch(`${base}/api/freigaben/abhaken`, { headers: { cookie: ina } })).status, 405, 'abhaken nur per POST');
       assert.equal((await abhaken(ina, { nummer, status: 'vielleicht' })).status, 400);
@@ -65,7 +67,14 @@ test('Server: Freigabe-Liste lesen und abhaken - nur Inhaber, Name aus der Sitzu
       assert.equal((await abhaken(ina, {})).status, 400);
       assert.equal(fs.existsSync(freigabenPfad(privat)), false, 'abgelehnte Aufrufe schreiben nichts');
 
-      const r = await abhaken(ina, { nummer, status: 'nicht-noetig', von: 'Faelschung' });
+      // Gründe: nur die festen vier, bei "erledigt" keiner.
+      assert.equal((await abhaken(ina, { nummer, status: 'nicht-noetig', grund: 'weil ich es sage' })).status, 400);
+      assert.equal((await abhaken(ina, { nummer, status: 'nicht-noetig', grund: 42 })).status, 400);
+      assert.equal((await abhaken(ina, { nummer, status: 'erledigt', grund: 'doppelt' })).status, 400);
+      assert.equal(fs.existsSync(freigabenPfad(privat)), false, 'ungültige Gründe schreiben nichts');
+      assert.equal((await abhaken(max, { nummer, status: 'nicht-noetig', grund: 'doppelt' })).status, 403);
+
+      const r = await abhaken(ina, { nummer, status: 'nicht-noetig', grund: 'doppelt', von: 'Faelschung' });
       assert.equal(r.status, 200);
       const nachher = await (await lesen(ina)).json();
       assert.deepEqual(nachher.offen, []);
@@ -73,6 +82,8 @@ test('Server: Freigabe-Liste lesen und abhaken - nur Inhaber, Name aus der Sitzu
       const stand = JSON.parse(fs.readFileSync(freigabenPfad(privat), 'utf8'));
       assert.equal(stand[nummer].von, 'Ina Inhaber', 'Name kommt aus der Sitzung');
       assert.equal(stand[nummer].status, 'nicht-noetig');
+      assert.equal(stand[nummer].grund, 'doppelt');
+      assert.equal(stand[nummer].quelle, 'entwurf');
 
       // Beschädigter Abhak-Stand: 500 mit Hinweis, Datei bleibt stehen.
       fs.writeFileSync(freigabenPfad(privat), '{"F-');

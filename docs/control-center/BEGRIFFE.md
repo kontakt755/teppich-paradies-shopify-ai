@@ -210,6 +210,16 @@ gebraeuchlich), Erfassen.
   vorbereitet hat, z. B. **Antwort-Entwurf prüfen** (der Entwurf liegt im Postfach, **In Gmail öffnen ↗**) und
   **Neue Ausschreibung ansehen** (**Ansehen**). **Erledigt** / **Nicht nötig** merken sich nur den Haken; es wird
   nichts gesendet. **F-…** = die feste Vorschlagsnummer.
+- **Einkauf klären** = Art in „Vorbereitet – nur noch prüfen“: eine bezahlte Bestellung, bei der der Einkauf noch
+  offen oder ungeklärt ist (nur die Nummer, z. B. #1234). Nur **Ansehen**; die Zeile verschwindet von selbst, sobald
+  der Einkauf geklärt ist.
+- **Stand: …** = ruhige Zeile unter der Liste „Vorbereitet“: wann Antwort-Entwürfe, Ausschreibungen und Einkauf zuletzt
+  vollständig geprüft wurden. **… nicht aktualisiert – die Liste kann unvollständig sein** = Warnung, wenn eine
+  Quelle zu lange nicht gelaufen ist.
+- **Warum nicht nötig?** = die vier Gründe nach einem Klick auf „Nicht nötig“: **schon erledigt**, **Entwurf
+  unbrauchbar**, **nicht relevant**, **doppelt**. Sie fließen nur als Zahlen in die Auswertung ein.
+- **Bündel** = die Telegram-Meldung des Sekretärs: Tagesbericht ab 8 Uhr, zweites Bündel ab 14 Uhr (nur bei Neuem);
+  dazwischen nur **dringende** neue Befunde.
 - **nicht eingelegt · laut Bestand da – im Regal suchen** = Packstation: als fehlend gemeldet, laut
   Auftragsfluss aber angekommen (vorher „fehlt · angekommen“).
 - **Shopify ist nicht verbunden** = Sonderposten ohne Shop-Zugang, mit „Fehler melden“.

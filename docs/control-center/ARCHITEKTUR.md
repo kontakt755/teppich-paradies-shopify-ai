@@ -3584,3 +3584,29 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   „Entscheidungen“: Mitarbeiter und „lesen“ bekommen 403. Unbekannte Nummer oder Status → 400.
 - **Menüzahl:** die offenen Vorschläge zählen bewusst nicht in die Zahl am Menüpunkt „Entscheidungen“.
 - **Sekretär-Bericht:** ein Befund „Freigaben offen: n, <Nummern>“ (nur Nummern, nie Inhalte).
+
+### Stufe 2 (03.12.2026)
+
+- **Dritte Quelle „Einkauf klären“:** bezahlte Bestellungen mit offenem oder ungeklärtem Einkauf, nur die
+  Vorgangsnummer (`#1234`), „seit“ = Bestellzeit, Knopf „Ansehen“ öffnet `#/einkauf?abq=%231234` (Je Auftrag,
+  Suche nach der Nummer). Dieselbe Ermittlung wie im Sekretär-Bericht, herausgelöst nach
+  `operations/lib/einkauf-offen.mjs` (`echteBestellungen`, `einkaufOffeneBestellungen`): es gibt keine zweite
+  Logik. Diese Art wird **nie von Hand abgehakt** (`abhakbar: false`, die Oberfläche zeigt nur „Ansehen“,
+  `hakeAb` lehnt mit 400 ab); die Zeile verschwindet, sobald die Quelle den Einkauf als geklärt meldet.
+- **Quellenstand („Herzschlag“):** `GET /api/freigaben/liste` liefert zusätzlich `quellen: [{ name, zuletzt, ok,
+  hinweis }]` – je Quelle der letzte vollständig erfolgreiche Lauf. Antwort-Entwürfe: `letzterErfolg` aus dem Status
+  des Laufs `postfach-entwuerfe`, `ok` nach dem Fenster und `stummNachMin` der Überwachung in `routinen.mjs` (Nacht
+  und Sonntag sind kein Alarm); Ausschreibungen: `geprueftAm`, ok bis 8 Tage; Einkauf: `exportiertAm` des
+  Bestell-Exports (sonst Dateizeit), ok bis 26 Stunden. Unter der Liste steht eine ruhige Zeile „Stand: …“; eine
+  nicht aktuelle Quelle erscheint in Warnfarbe (`--warn`) mit dem Satz „… nicht aktualisiert – die Liste kann
+  unvollständig sein.“ und ersetzt den Leerzustand „Nichts vorbereitet.“.
+- **Gründe bei „Nicht nötig“:** der Klick zeigt an der Zeile vier feste Gründe (schon erledigt, Entwurf
+  unbrauchbar, nicht relevant, doppelt). `POST /api/freigaben/abhaken` nimmt `grund` (nur diese Werte
+  `schon-erledigt`, `unbrauchbar`, `nicht-relevant`, `doppelt`, sonst 400; bei „erledigt“ kein Grund) und speichert
+  ihn zusammen mit der Art (`quelle`) im Abhak-Stand. `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`
+  zählt je Art: vorgelegt, erledigt, nicht nötig je Grund und die Quote erledigt ÷ abgehakt – nur Zahlen.
+- **Telegram gebündelt:** der Sekretär sendet höchstens zwei Bündel am Tag (Tagesbericht ab 8 Uhr, zweites Bündel
+  ab 14 Uhr nur bei Neuem seit dem Tagesbericht; `zuletzt.json` merkt es sich als `zweitesBuendel`). Dazwischen geht
+  sofort nur Dringendes raus: jeder Befund trägt `dringend` (Störungen und stumme Dienste, „Anmeldung nötig“,
+  Musterautomatik, nicht lesbare Bestelldaten, Ausschreibungsfristen in höchstens 3 Tagen). „Einkauf offen“,
+  „Freigaben offen“, Codex-Kontingent und „neu bezahlt“ warten auf das nächste Bündel.

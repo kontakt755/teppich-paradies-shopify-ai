@@ -18,17 +18,20 @@ import { berlinZeit, imFenster, routinenStand } from './routinen.mjs';
 import { leseStatus as leseZugaenge, statusPfad as zugaengePfad } from './zugaenge.mjs';
 import { musterAutomatikDaten } from './muster-bestellautomatik.mjs';
 import { bewerteMuster, bewerteCodex, letzteCodexLimits } from './ki-stand.mjs';
-import { aufbereiten } from './bestelluebersicht.mjs';
-import { UNGEKLAERT } from './umrechnung.mjs';
-import { offeneFreigaben } from './freigabe-liste.mjs';
+import { leseBestellExport, echteBestellungen, einkaufOffeneBestellungen } from './einkauf-offen.mjs';
+import { offeneFreigaben, ausschreibungFristen } from './freigabe-liste.mjs';
+
+export { leseBestellExport };
 
 export const TAGESBERICHT_AB_STUNDE = 8;
+/** Zweites Buendel des Tages: nur wenn es seit dem Tagesbericht Neues gibt. */
+export const ZWEITES_BUENDEL_AB_STUNDE = 14;
+/** Ausschreibungsfristen, die sofort gemeldet werden (Tage bis zur Frist). */
+export const FRIST_DRINGEND_TAGE = 3;
 export const TELEGRAM_MAX_ZEICHEN = 4000;
 export const TELEGRAM_ZEITLIMIT_MS = 20_000;
 export const MAX_ZEILEN = 15;
 const MAX_NUMMERN = 8;
-/** Vorgangsnummer wie "#1066": alles andere (etwa ein Name im Bestellfeld) wird nie gemeldet. */
-const NUMMER = /^#?\d{3,8}$/;
 /** Dienste, die der Bericht an anderer Stelle selbst bewertet oder die er nicht von aussen melden kann. */
 const DIENSTE_UEBERSPRINGEN = new Set(['codex-stand', 'muster-versand', 'sekretaer']);
 
@@ -38,15 +41,6 @@ export const zuletztPfad = privat => path.join(sekretaerDir(privat), 'zuletzt.js
 export const berichtPfad = (privat, datum) => path.join(sekretaerDir(privat), `bericht-${datum}.md`);
 
 // --- Sammeln ----------------------------------------------------------------
-
-function leseJsonOderNull(datei) {
-  try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
-}
-
-/** orders.json des Sync-Dienstes (dieselbe Quelle wie Bestelluebersicht und Musterautomatik). */
-export function leseBestellExport(privat) {
-  return leseJsonOderNull(path.join(privat, 'bestelluebersicht', 'orders.json'));
-}
 
 /**
  * Jede Quelle einzeln: faellt eine aus, wird sie als `fehler` gemeldet und die uebrigen laufen weiter.
@@ -61,6 +55,7 @@ export function sammle({ privat, jetzt = new Date(), codexDir = null }, deps = {
     codex: probiere(() => (deps.codex || (() => letzteCodexLimits(codexDir, jetzt)))()),
     bestellungen: probiere(() => (deps.bestellungen || (() => leseBestellExport(privat)))()),
     freigaben: probiere(() => (deps.freigaben || (() => offeneFreigaben(privat, jetzt)))()),
+    ausschreibungen: probiere(() => (deps.ausschreibungen || (() => ausschreibungFristen(privat, jetzt, FRIST_DRINGEND_TAGE)))()),
   };
 }
 
@@ -73,17 +68,14 @@ const MUSTER_TEXT = {
 
 /** Bestellungen: neue bezahlte seit `seit` und Bestellungen mit offenem/ungeklaertem Einkauf. */
 export function bewerteBestellungen(export_, { jetzt = new Date(), seit }) {
-  const a = aufbereiten(export_, { jetzt });
-  const echt = a.auftraege.filter(x => !x.testbestellung && !x.storniert && NUMMER.test(String(x.name ?? '')));
+  // Dieselbe Ermittlung wie in der Freigabe-Liste (einkauf-offen.mjs): keine zweite Logik.
+  const echt = echteBestellungen(export_, { jetzt });
   const zeit = Date.parse(seit);
   const neu = echt
     .filter(x => ['PAID', 'PARTIALLY_REFUNDED'].includes(String(x.bezahlt)) && Date.parse(x.datum) > zeit)
     .sort((p, q) => Date.parse(p.datum) - Date.parse(q.datum))
     .map(x => x.name);
-  // Muster zaehlen hier nicht: ihre Klaerung meldet die Musterautomatik selbst.
-  const einkaufOffen = echt
-    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || p.bestellmenge?.menge === UNGEKLAERT)))
-    .map(x => x.name);
+  const einkaufOffen = einkaufOffeneBestellungen(echt).map(x => x.name);
   return { neu, einkaufOffen };
 }
 
@@ -93,17 +85,19 @@ const nummern = liste => {
 };
 
 /**
- * Befunde = Dinge, die der Inhaber wissen muss; jeder hat einen stabilen `key`, an dem "neu" erkannt wird.
+ * Befunde = Dinge, die der Inhaber wissen muss; jeder hat einen stabilen `key`, an dem "neu" erkannt wird,
+ * und `dringend`: nur dringende neue Befunde gehen sofort raus (Stoerungen, Anmeldung noetig, Fristen in
+ * wenigen Tagen), alles andere wartet auf das naechste Buendel (Tagesbericht, zweites Buendel ab 14 Uhr).
  * `neueBestellungen` sind bezahlte Bestellungen seit dem letzten Bericht: Info, kein Befund.
  */
 export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
   const befunde = [];
-  const quelleFehlt = name => befunde.push({ key: `quelle:${name}`, text: `${name}: nicht lesbar` });
+  const quelleFehlt = (name, dringend = true) => befunde.push({ key: `quelle:${name}`, text: `${name}: nicht lesbar`, dringend });
 
   const z = sammlung.zugaenge;
   if (z.fehler) quelleFehlt('Zugänge');
   else for (const e of Object.values(z.daten?.zugaenge || {})) {
-    if (e?.zustand === 'rot') befunde.push({ key: `zugang:${e.id}`, text: `Anmeldung nötig: ${e.name}. ${e.handgriff || ''}`.trim() });
+    if (e?.zustand === 'rot') befunde.push({ key: `zugang:${e.id}`, text: `Anmeldung nötig: ${e.name}. ${e.handgriff || ''}`.trim(), dringend: true });
   }
 
   const d = sammlung.dienste;
@@ -111,50 +105,60 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
   else for (const r of d.daten || []) {
     if (DIENSTE_UEBERSPRINGEN.has(r.id)) continue;
     const art = /^[a-z0-9-]{1,30}$/.test(r.art || '') ? ` (${r.art})` : '';
-    if (r.ok === false) befunde.push({ key: `dienst:${r.id}:${r.art || ''}`, text: `Dienst gestört: ${r.titel}${art}` });
+    if (r.ok === false) befunde.push({ key: `dienst:${r.id}:${r.art || ''}`, text: `Dienst gestört: ${r.titel}${art}`, dringend: true });
     else if (r.stumm) {
       const std = r.stummSeit ? Math.max(1, Math.round((jetzt.getTime() - Date.parse(r.stummSeit)) / 3_600_000)) : null;
-      befunde.push({ key: `stumm:${r.id}`, text: `Dienst stumm: ${r.titel}${std ? ` (seit ${std} Std.)` : ''}` });
+      befunde.push({ key: `stumm:${r.id}`, text: `Dienst stumm: ${r.titel}${std ? ` (seit ${std} Std.)` : ''}`, dringend: true });
     }
   }
 
   const m = sammlung.muster;
-  if (m.fehler) befunde.push({ key: 'muster:unlesbar', text: 'Musterautomatik-Stand nicht lesbar' });
+  if (m.fehler) befunde.push({ key: 'muster:unlesbar', text: 'Musterautomatik-Stand nicht lesbar', dringend: true });
   else {
     let g;
     try { g = bewerteMuster(m.daten, jetzt); } catch { g = { ok: false, art: 'unlesbar' }; }
     if (!g.ok) {
       const text = MUSTER_TEXT[g.art] || (g.art === 'unlesbar' ? 'Musterautomatik-Stand nicht lesbar' : g.meldung);
-      befunde.push({ key: `muster:${g.art}`, text: String(text).slice(0, 160) });
+      befunde.push({ key: `muster:${g.art}`, text: String(text).slice(0, 160), dringend: true });
     }
   }
 
   const c = sammlung.codex;
   const cg = bewerteCodex(c.fehler ? null : c.daten, jetzt);
-  if (!cg.ok) befunde.push({ key: `codex:${cg.art}`, text: String(cg.meldung).slice(0, 200) });
+  if (!cg.ok) befunde.push({ key: `codex:${cg.art}`, text: String(cg.meldung).slice(0, 200), dringend: false });
 
   let neueBestellungen = [];
   const b = sammlung.bestellungen;
-  if (b.fehler || !b.daten) befunde.push({ key: 'quelle:bestellungen', text: 'Bestellungen: Bestelldaten nicht lesbar (Sync-Dienst prüfen)' });
+  if (b.fehler || !b.daten) befunde.push({ key: 'quelle:bestellungen', text: 'Bestellungen: Bestelldaten nicht lesbar (Sync-Dienst prüfen)', dringend: true });
   else {
     const seit = zuletzt?.am && Number.isFinite(Date.parse(zuletzt.am)) ? zuletzt.am : new Date(jetzt.getTime() - 86_400_000).toISOString();
     let r;
     try { r = bewerteBestellungen(b.daten, { jetzt, seit }); } catch { r = null; }
-    if (!r) befunde.push({ key: 'quelle:bestellungen', text: 'Bestellungen: Bestelldaten nicht lesbar (Sync-Dienst prüfen)' });
+    if (!r) befunde.push({ key: 'quelle:bestellungen', text: 'Bestellungen: Bestelldaten nicht lesbar (Sync-Dienst prüfen)', dringend: true });
     else {
       neueBestellungen = r.neu;
-      if (r.einkaufOffen.length) befunde.push({ key: `einkauf:${r.einkaufOffen.join(',')}`, text: `Einkauf offen/ungeklärt: ${r.einkaufOffen.length} Bestellung(en), ${nummern(r.einkaufOffen)}` });
+      if (r.einkaufOffen.length) befunde.push({ key: `einkauf:${r.einkaufOffen.join(',')}`, text: `Einkauf offen/ungeklärt: ${r.einkaufOffen.length} Bestellung(en), ${nummern(r.einkaufOffen)}`, dringend: false });
     }
   }
 
   // Freigabe-Liste: nur die Nummern, nie Inhalte (der Bericht geht per Telegram raus). Der Schluessel
   // haengt an der Menge der Nummern: ein unveraenderter Stand wird nicht stuendlich neu gemeldet.
   const f = sammlung.freigaben;
-  if (f?.fehler) befunde.push({ key: 'quelle:freigaben', text: 'Freigaben: Liste nicht lesbar (im Control Center unter Entscheidungen prüfen)' });
+  if (f?.fehler) befunde.push({ key: 'quelle:freigaben', text: 'Freigaben: Liste nicht lesbar (im Control Center unter Entscheidungen prüfen)', dringend: false });
   else if (f?.daten) {
     const offen = (f.daten.offen || []).map(v => v.nummer).filter(n => /^F-[0-9a-f]{6}$/.test(String(n))).sort();
-    if (f.daten.fehler?.length) befunde.push({ key: 'quelle:freigaben', text: 'Freigaben: Liste unvollständig (im Control Center unter Entscheidungen prüfen)' });
-    if (offen.length) befunde.push({ key: `freigaben:${offen.join(',')}`, text: `Freigaben offen: ${offen.length}, ${nummern(offen)}` });
+    if (f.daten.fehler?.length) befunde.push({ key: 'quelle:freigaben', text: 'Freigaben: Liste unvollständig (im Control Center unter Entscheidungen prüfen)', dringend: false });
+    if (offen.length) befunde.push({ key: `freigaben:${offen.join(',')}`, text: `Freigaben offen: ${offen.length}, ${nummern(offen)}`, dringend: false });
+  }
+
+  // Ausschreibungsfristen in wenigen Tagen: nur die Nummer (dieselbe wie in der Freigabe-Liste), nie der Titel.
+  // Der Schluessel haengt nur an der Nummer, nicht an den Tagen: sonst wuerde dieselbe Frist taeglich neu gemeldet.
+  const a = sammlung.ausschreibungen;
+  if (a?.fehler) quelleFehlt('Ausschreibungen', false);
+  else for (const f of a?.daten || []) {
+    if (!/^F-[0-9a-f]{6}$/.test(String(f.nummer)) || !Number.isInteger(f.tage)) continue;
+    const wann = f.tage <= 0 ? 'heute' : `in ${f.tage} ${f.tage === 1 ? 'Tag' : 'Tagen'}`;
+    befunde.push({ key: `frist:${f.nummer}`, text: `Ausschreibung: Frist ${wann} (${f.nummer})`, dringend: true });
   }
   return { befunde, neueBestellungen };
 }
@@ -162,8 +166,12 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
 // --- Entscheiden und Formatieren ----------------------------------------------
 
 /**
- * Tagesbericht: der erste Lauf des Tages ab 8 Uhr im Fenster (immer, auch "Alles ruhig").
- * Danach nur, wenn ein Befund neu ist. Ausserhalb des Fensters nie (`--erzwingen` ignoriert beides).
+ * Hoechstens zwei Buendel am Tag (Inhaber 2026-12-03):
+ *   1. Tagesbericht: der erste Lauf des Tages ab 8 Uhr im Fenster (immer, auch "Alles ruhig").
+ *   2. Zweites Buendel ab 14 Uhr, aber nur, wenn es seit dem Tagesbericht neue Befunde gibt.
+ * Dazwischen geht sofort nur raus, was dringend und neu ist (`dringend` am Befund). Nicht Dringendes
+ * (Einkauf offen, Freigaben offen) wartet auf das naechste Buendel. Ausserhalb des Fensters nie
+ * (`--erzwingen` ignoriert alles).
  */
 export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], erzwingen = false }) {
   if (erzwingen) return { senden: true, art: 'tag' };
@@ -171,8 +179,10 @@ export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], e
   const z = berlinZeit(jetzt);
   if (z.stunde >= TAGESBERICHT_AB_STUNDE && zuletzt?.tagesbericht !== z.datum) return { senden: true, art: 'tag' };
   const bekannt = new Set(zuletzt?.schluessel || []);
-  if (befunde.some(b => !bekannt.has(b.key))) return { senden: true, art: 'neu' };
-  return { senden: false, grund: 'kein neuer Befund' };
+  const neu = befunde.filter(b => !bekannt.has(b.key));
+  if (neu.some(b => b.dringend === true)) return { senden: true, art: 'neu' };
+  if (neu.length && z.stunde >= ZWEITES_BUENDEL_AB_STUNDE && zuletzt?.tagesbericht === z.datum && zuletzt?.zweitesBuendel !== z.datum) return { senden: true, art: 'buendel' };
+  return { senden: false, grund: neu.length ? 'neue Befunde warten auf das nächste Bündel' : 'kein neuer Befund' };
 }
 
 /** Kurzer Text, hoechstens MAX_ZEILEN Zeilen, am Ende der Link. */
@@ -184,7 +194,7 @@ export function formatiere({ befunde, neueBestellungen = [], zuletzt = null, art
   const fest = (neueBestellungen.length ? 1 : 0) + (link ? 1 : 0);
   const platz = MAX_ZEILEN - 1 - fest;
   const sicht = befunde.slice(0, befunde.length > platz ? platz - 1 : platz);
-  for (const b of sicht) zeilen.push(`${art === 'neu' && !bekannt.has(b.key) ? 'NEU ' : '- '}${b.text}`);
+  for (const b of sicht) zeilen.push(`${['neu', 'buendel'].includes(art) && !bekannt.has(b.key) ? 'NEU ' : '- '}${b.text}`);
   if (sicht.length < befunde.length) zeilen.push(`… und ${befunde.length - sicht.length} weitere im Control Center`);
   if (neueBestellungen.length) zeilen.push(`Neu bezahlt: ${neueBestellungen.length} Bestellung(en), ${nummern(neueBestellungen)}`);
   if (link) zeilen.push(link);
@@ -214,6 +224,8 @@ export function schreibeZuletzt(privat, { jetzt, befunde, art, vorher }) {
     am: jetzt.toISOString(),
     schluessel: befunde.map(b => b.key),
     tagesbericht: art === 'tag' ? z.datum : (vorher?.tagesbericht || null),
+    // Zweites Buendel des Tages: damit es hoechstens einmal pro Tag rausgeht.
+    zweitesBuendel: art === 'buendel' ? z.datum : (vorher?.zweitesBuendel || null),
   }, null, 2)}\n`);
 }
 

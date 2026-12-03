@@ -328,6 +328,10 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 .row .t a { color: var(--text); }
 /* Freigabe-Liste: die Zeile selbst ist nicht klickbar, nur ihre Knoepfe. */
 .vorbereitet-zeile { cursor: default; }
+/* Gruende bei "Nicht noetig" stehen unter der Zeile; die Quelle mit veraltetem Stand faellt in der Stand-Zeile auf. */
+.row .vorbereitet-gruende { grid-column: 1 / -1; justify-content: flex-start; }
+.vorbereitet-stand { margin: 10px 0 0; }
+.vorbereitet-stand .stand-warn { color: var(--warn); font-weight: 600; }
 .row .m { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .8rem; color: var(--text-2); align-items: center; }
 .row .r { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .row .next { font-size: .85rem; color: var(--text-2); grid-column: 1 / -1; }

@@ -5304,10 +5304,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
     },
 
-    /** Haken setzen ("erledigt" / "nicht-noetig"); der Name kommt aus der Sitzung, nie aus dem Koerper. Sendet und loest nichts aus. */
-    freigabenAbhaken({ nummer, status } = {}, { benutzer = null } = {}) {
+    /** Haken setzen ("erledigt" / "nicht-noetig" mit festem Grund); der Name kommt aus der Sitzung, nie aus dem Koerper. Sendet und loest nichts aus. */
+    freigabenAbhaken({ nummer, status, grund } = {}, { benutzer = null } = {}) {
       try {
-        const r = hakeFreigabeAb(privatDirPath || privatDir(), { nummer, status, von: anzeigename(benutzer, 'Inhaber'), jetzt: now() });
+        const r = hakeFreigabeAb(privatDirPath || privatDir(), { nummer, status, grund: grund ?? null, von: anzeigename(benutzer, 'Inhaber'), jetzt: now() });
         merke(benutzer, 'Inhaber', 'Freigabe abgehakt', `${r.nummer}: ${r.status}`);
         return r;
       } catch (e) {

@@ -2,7 +2,7 @@
  * Ansicht "Freigaben" (#/freigaben, nur Inhaber): Entscheidungen, die auf einen Menschen warten.
  */
 import { state } from '../kern/zustand.mjs';
-import { esc, fmtDate, since, newIssueUrl, plural, toast } from '../kern/helfer.mjs';
+import { esc, fmtDate, since, ago, newIssueUrl, plural, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { darfAnsicht } from '../kern/router.mjs';
@@ -183,21 +183,59 @@ export function ensureFreigabenListe() {
 
 /** Nur diese Ziele werden zum Link; alles andere zeigt keinen Knopf (esc() allein sichert keine Adresse). */
 function freigabeLink(v) {
-  if (v.intern) return v.link === '#/ausschreibungen' ? { href: '#/ausschreibungen', text: 'Ansehen', extern: false } : null;
+  if (v.intern) {
+    if (v.link === '#/ausschreibungen') return { href: '#/ausschreibungen', text: 'Ansehen', extern: false };
+    // "Einkauf klaeren": Bestellen > Je Auftrag, mit der Vorgangsnummer in der Suche.
+    if (typeof v.link === 'string' && /^#\/einkauf\?abq=%23\d{3,8}$/.test(v.link)) return { href: v.link, text: 'Ansehen', extern: false };
+    return null;
+  }
   return typeof v.link === 'string' && v.link.startsWith('https://mail.google.com/mail/u/0/#all/') ? { href: v.link, text: 'In Gmail öffnen ↗', extern: true } : null;
 }
 
+/** Feste Gruende bei "Nicht noetig" (gleiche Werte wie GRUENDE in operations/lib/freigabe-liste.mjs). */
+const GRUND_TEXT = { 'schon-erledigt': 'schon erledigt', unbrauchbar: 'Entwurf unbrauchbar', 'nicht-relevant': 'nicht relevant', doppelt: 'doppelt' };
+/** Zeile, an der gerade nach dem Grund gefragt wird (ein Klick auf "Nicht nötig" öffnet sie). */
+let grundFuer = null;
+
 function freigabeZeile(v) {
   const l = freigabeLink(v);
+  // Von selbst geloeste Arten (Einkauf) werden nie von Hand abgehakt: nur "Ansehen".
+  const abhakbar = v.abhakbar !== false;
+  const nachGrund = abhakbar && grundFuer === v.nummer;
   return `<div class="row vorbereitet-zeile" data-freigabe="${esc(v.nummer)}">
     <div><div class="t">${esc(v.art)}</div>
       <div class="m"><span>${esc(v.nummer)}</span>${v.zusatz ? `<span>${esc(v.zusatz)}</span>` : ''}${v.seit ? `<span>${esc(since(v.seit))}</span>` : ''}</div></div>
     <div class="r">
       ${l ? `<a class="btn btn-sm" href="${esc(l.href)}"${l.extern ? ' target="_blank" rel="noopener"' : ''}>${esc(l.text)}</a>` : ''}
-      <button class="btn btn-sm" type="button" data-freigabe-haken="erledigt" data-nummer="${esc(v.nummer)}">Erledigt</button>
-      <button class="btn btn-sm" type="button" data-freigabe-haken="nicht-noetig" data-nummer="${esc(v.nummer)}">Nicht nötig</button>
+      ${abhakbar && !nachGrund ? `<button class="btn btn-sm" type="button" data-freigabe-haken="erledigt" data-nummer="${esc(v.nummer)}">Erledigt</button>
+      <button class="btn btn-sm" type="button" data-freigabe-grund-auf data-nummer="${esc(v.nummer)}">Nicht nötig</button>` : ''}
     </div>
+    ${nachGrund ? `<div class="r vorbereitet-gruende" role="group" aria-label="Warum nicht nötig?"><span class="small muted">Warum nicht nötig?</span>
+      ${Object.entries(GRUND_TEXT).map(([k, t]) => `<button class="btn btn-sm" type="button" data-freigabe-haken="nicht-noetig" data-grund="${esc(k)}" data-nummer="${esc(v.nummer)}">${esc(t)}</button>`).join('')}
+      <button class="btn btn-sm btn-ghost" type="button" data-freigabe-grund-zu>Zurück</button></div>` : ''}
   </div>`;
+}
+
+/** "Mo 04:30" - fuer den woechentlichen Lauf ist der Wochentag die Auskunft, nicht "vor 3 Tagen". */
+function wochentagZeit(iso) {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** Ruhige Zeile unter der Liste: wann jede Quelle zuletzt vollstaendig gelaufen ist; eine veraltete in Warnfarbe. */
+function standZeile(quellen) {
+  if (!quellen.length) return '';
+  const teil = q => {
+    const wann = q.zuletzt ? (q.name === 'Ausschreibungen' ? wochentagZeit(q.zuletzt) : ago(q.zuletzt)) : q.hinweis || 'noch kein Lauf';
+    return `<span${q.ok ? '' : ' class="stand-warn"'}>${esc(q.name)} ${esc(wann)}</span>`;
+  };
+  return `<p class="small muted vorbereitet-stand">Stand: ${quellen.map(teil).join(' · ')}</p>`;
+}
+
+/** Eine nicht aktuelle Quelle: Klartext statt Zahl, und der Hinweis, dass die Liste unvollstaendig sein kann. */
+function quellenWarnung(q) {
+  const wann = q.zuletzt ? `${since(q.zuletzt)} nicht aktualisiert` : 'noch nicht gelaufen';
+  return `${q.name} ${wann} – die Liste kann unvollständig sein.`;
 }
 
 function vorbereitetBlock() {
@@ -205,27 +243,37 @@ function vorbereitetBlock() {
   if (!liste) return '<p class="small muted">Vorbereitetes wird geladen …</p>';
   if (liste.verfuegbar === false) return `<section class="card"><p class="notice warn">Vorbereitetes konnte nicht geladen werden: ${esc(liste.hinweis || 'unbekannter Fehler')}</p></section>`;
   const offen = liste.offen || [];
+  const quellen = liste.quellen || [];
   const fehler = (liste.fehler || []).map(f => `<p class="notice warn small">Nicht vollständig: ${esc(f)}</p>`).join('');
-  // Leer: ein ruhiger Satz statt einer Karte.
-  if (!offen.length && !fehler) return '<p class="small muted vorbereitet-leer">Nichts vorbereitet.</p>';
+  // Eine unlesbare Quelle steht schon oben als Fehler; hier nur die zu alten oder nie gelaufenen.
+  const veraltet = quellen.filter(q => !q.ok && q.hinweis !== 'nicht lesbar').map(q => `<p class="notice warn small">${esc(quellenWarnung(q))}</p>`).join('');
+  const stand = standZeile(quellen);
+  // Leer: ein ruhiger Satz statt einer Karte - aber nie, solange eine Quelle nicht aktuell ist.
+  if (!offen.length && !fehler && !veraltet) return `<p class="small muted vorbereitet-leer">Nichts vorbereitet.</p>${stand}`;
   return `<section class="card vorbereitet"><div class="card-head"><h2>Vorbereitet – nur noch prüfen (${offen.length})</h2>${liste.erledigtHeute ? `<span class="more muted">heute abgehakt: ${liste.erledigtHeute}</span>` : ''}</div>
-    ${fehler}
+    ${fehler}${veraltet}
     ${offen.length ? `<div class="rows">${offen.map(freigabeZeile).join('')}</div>` : ''}
+    ${stand}
   </section>`;
 }
 
 const HAKEN_TEXT = { erledigt: 'erledigt', 'nicht-noetig': 'nicht nötig' };
 
-/** Klick auf "Erledigt" / "Nicht nötig" (aus ereignisse.mjs, click). */
+/** Klicks der Freigabe-Liste (aus ereignisse.mjs, click): "Erledigt", "Nicht nötig" mit Grund, "Zurück". */
 export function freigabenKlick(e) {
   const knopf = e.target.closest?.('[data-freigabe-haken]');
-  if (!knopf) return false;
-  e.preventDefault();
-  const { nummer } = knopf.dataset;
-  const status = knopf.dataset.freigabeHaken;
-  knopf.disabled = true;
-  orgSchreiben('/api/freigaben/abhaken', { nummer, status })
-    .then(() => { toast(`${nummer} als ${HAKEN_TEXT[status] || status} abgehakt.`, 'ok'); return ladeFreigabenListe(); })
-    .catch(err => { knopf.disabled = false; toast(`Nicht abgehakt: ${err.message}`, 'crit'); });
-  return true;
+  if (knopf) {
+    e.preventDefault();
+    const { nummer, grund } = knopf.dataset;
+    const status = knopf.dataset.freigabeHaken;
+    knopf.disabled = true;
+    orgSchreiben('/api/freigaben/abhaken', { nummer, status, ...(grund ? { grund } : {}) })
+      .then(() => { grundFuer = null; toast(`${nummer} als ${HAKEN_TEXT[status] || status} abgehakt.`, 'ok'); return ladeFreigabenListe(); })
+      .catch(err => { knopf.disabled = false; toast(`Nicht abgehakt: ${err.message}`, 'crit'); });
+    return true;
+  }
+  const auf = e.target.closest?.('[data-freigabe-grund-auf]');
+  if (auf) { e.preventDefault(); grundFuer = auf.dataset.nummer; if (state.route?.view === 'freigaben') render(); return true; }
+  if (e.target.closest?.('[data-freigabe-grund-zu]')) { e.preventDefault(); grundFuer = null; if (state.route?.view === 'freigaben') render(); return true; }
+  return false;
 }
