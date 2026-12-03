@@ -278,12 +278,14 @@ test('zwei gleichzeitige Starter vor einer verwaisten Sperre: beide laufen nache
   // Codex-Review #2581, Runde 2: die Uebernahme darf die frische Sperre des anderen nicht loeschen.
   const { a } = aufbau();
   const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(join(a, '.git', 'info'), { recursive: true });
   for (let runde = 0; runde < 3; runde += 1) {
     mkdirSync(sperre);
     writeFileSync(join(sperre, 'pid'), '999999\n');
     const alt = new Date(Date.now() - 10 * 60 * 1000);
     utimesSync(sperre, alt, alt);
     writeFileSync(join(a, `r${runde}.md`), `r${runde}\n`);
+    writeFileSync(join(a, '.git', 'info', 'attributes'), '*.md merge=union\n*.png binary\n');
     const start = () => new Promise((fertig) => {
       const k = spawn('bash', [HOOK, '--streng', 'push', a], { env: { ...process.env, ...GIT_ENV } });
       let err = '';
@@ -298,6 +300,8 @@ test('zwei gleichzeitige Starter vor einer verwaisten Sperre: beide laufen nache
     assert.ok(!existsSync(join(a, '.git', 'rebase-merge')), 'kein haengender Rebase');
     assert.equal(git(a, 'status', '--porcelain'), '');
     assert.equal(git(a, 'rev-parse', 'HEAD'), git(a, 'rev-parse', 'origin/main'));
+    const attr = readFileSync(join(a, '.git', 'info', 'attributes'), 'utf8').split('\n').filter(Boolean).sort();
+    assert.deepEqual(attr, ['*.png binary', '/MEMORY.md merge=union'], 'fremde Regel bleibt, Altregel weg, neue Regel genau einmal');
   }
 });
 

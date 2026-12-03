@@ -103,12 +103,6 @@ git remote get-url origin >/dev/null 2>&1 || exit 0
 # Nur lokale Einstellung (.git/info/attributes), kein Eingriff in den Vault-Inhalt.
 GITDIR=$(git rev-parse --absolute-git-dir 2>/dev/null) || melde "Git-Verzeichnis nicht lesbar: $ORDNER"
 mkdir -p "$GITDIR/info" 2>/dev/null
-ATTR="$GITDIR/info/attributes"
-if grep -qxF '*.md merge=union' "$ATTR" 2>/dev/null; then
-  grep -vxF '*.md merge=union' "$ATTR" > "$ATTR.neu" 2>/dev/null; mv "$ATTR.neu" "$ATTR" 2>/dev/null
-fi
-grep -qxF '/MEMORY.md merge=union' "$ATTR" 2>/dev/null \
-  || echo '/MEMORY.md merge=union' >> "$ATTR" 2>/dev/null
 
 # Sperre gegen zwei gleichzeitige Laeufe, Wartezeit ca. 10 s. Die Sperre traegt
 # die Prozessnummer ihres Besitzers. Verwaist ist sie erst, wenn sie aelter als
@@ -144,6 +138,15 @@ done
 [ "$SPERRE_MEINE" = 1 ] || melde "anderer Sync-Lauf aktiv (Sperre $SPERRE) - nichts veraendert, naechster Lauf holt es nach."
 # Nur die eigene Sperre freigeben.
 trap 'if [ "$(cat "$SPERRE/pid" 2>/dev/null)" = "$$" ]; then rm -f "$SPERRE/pid" 2>/dev/null; rmdir "$SPERRE" 2>/dev/null; fi' EXIT
+
+# Merge-Regel erst jetzt, unter der Sperre, eintragen: zwei Starter wuerden sich
+# sonst beim Umschreiben der Datei gegenseitig Regeln loeschen (Codex-Review #2581, Runde 3).
+ATTR="$GITDIR/info/attributes"
+if grep -qxF '*.md merge=union' "$ATTR" 2>/dev/null; then
+  grep -vxF '*.md merge=union' "$ATTR" > "$ATTR.neu" 2>/dev/null; mv "$ATTR.neu" "$ATTR" 2>/dev/null
+fi
+grep -qxF '/MEMORY.md merge=union' "$ATTR" 2>/dev/null \
+  || echo '/MEMORY.md merge=union' >> "$ATTR" 2>/dev/null
 
 case "$MODUS" in
   pull)
