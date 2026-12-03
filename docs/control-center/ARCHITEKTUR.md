@@ -3565,3 +3565,22 @@ bzw. Herstellerbezeichnung und – wo bekannt – Farbnummer aus „Farb-Nr.“ 
 Listennummer zählt nie). Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
 als beim Hersteller bestellt stehen, werden gemeldet, nicht verändert. Eine Mail an den Laden nennt bewusst keine
 Kommission und belegt deshalb keine Bestellung.
+
+## Freigabe-Liste: Vorbereitetes des Sekretärs an einer Stelle (03.12.2026)
+
+Unter „Entscheidungen“ steht ganz oben der Abschnitt „Vorbereitet – nur noch prüfen (n)“: alles, was die
+Automatik vorbereitet hat und der Inhaber nur noch ansehen und abhaken muss. **v1 sendet nichts und löst nichts
+aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den Haken.
+
+- **Quellen** (privat, nur lesend): Antwort-Entwürfe aus der Messung des Laufs `postfach-entwuerfe` (nur Mails mit
+  wirklich angelegtem Entwurf, letzte 14 Tage; gezeigt werden nur Klasse, Eingangszeit und ein Link
+  `mail.google.com/…/#all/<Verlauf>`) und neue Ausschreibungen (`neu` in `ausschreibungen/status.json`, Link intern
+  auf `#/ausschreibungen`). Keine Inhalte, keine Namen. Logik: `operations/lib/freigabe-liste.mjs`.
+- **Nummer:** `F-` plus 6 Hex-Zeichen aus `sha256(<quelle>:<kennung>)`, bleibt über alle Läufe gleich.
+- **Haken:** `$TP_PRIVAT_DIR/sekretaer/freigaben.json`, `{ "<nummer>": { status, am, von } }`; der Name kommt aus der
+  Sitzung. Fehlende Datei = leer, beschädigte Datei = Fehler (nichts wird überschrieben).
+- **API:** `GET /api/freigaben/liste` → `{ offen, erledigtHeute, fehler }` und `POST /api/freigaben/abhaken`
+  (`{ nummer, status }`, in der `write`-Liste). Beide nur für den Inhaber (`NUR_INHABER`), wie die Ansicht
+  „Entscheidungen“: Mitarbeiter und „lesen“ bekommen 403. Unbekannte Nummer oder Status → 400.
+- **Menüzahl:** die offenen Vorschläge zählen bewusst nicht in die Zahl am Menüpunkt „Entscheidungen“.
+- **Sekretär-Bericht:** ein Befund „Freigaben offen: n, <Nummern>“ (nur Nummern, nie Inhalte).

@@ -107,6 +107,7 @@ import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../docs/ai-dash
 import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korrigiereRollenbestand, SonderpostenFehler, ladenStandAusProtokoll } from '../operations/lib/sonderposten.mjs';
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
+import { offeneFreigaben, hakeAb as hakeFreigabeAb, FreigabeFehler } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
 import { logFehler } from './dashboard-log.mjs';
@@ -5291,6 +5292,26 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         return { ok: true, id: meldung.id, doppelt };
       } catch (e) {
         if (e instanceof FehlermeldungFehler) throw new ApiError(400, e.message);
+        throw e;
+      }
+    },
+
+    /** Freigabe-Liste: was der Sekretaer vorbereitet hat und nur noch abgehakt werden muss (nur Inhaber, siehe serve-dashboard.mjs). */
+    freigabenListe() {
+      try { return offeneFreigaben(privatDirPath || privatDir(), now()); } catch (e) {
+        if (e instanceof FreigabeFehler) throw new ApiError(500, e.message);
+        throw e;
+      }
+    },
+
+    /** Haken setzen ("erledigt" / "nicht-noetig"); der Name kommt aus der Sitzung, nie aus dem Koerper. Sendet und loest nichts aus. */
+    freigabenAbhaken({ nummer, status } = {}, { benutzer = null } = {}) {
+      try {
+        const r = hakeFreigabeAb(privatDirPath || privatDir(), { nummer, status, von: anzeigename(benutzer, 'Inhaber'), jetzt: now() });
+        merke(benutzer, 'Inhaber', 'Freigabe abgehakt', `${r.nummer}: ${r.status}`);
+        return r;
+      } catch (e) {
+        if (e instanceof FreigabeFehler) throw new ApiError(/beschädigt|nicht lesbar/.test(e.message) ? 500 : 400, e.message);
         throw e;
       }
     },

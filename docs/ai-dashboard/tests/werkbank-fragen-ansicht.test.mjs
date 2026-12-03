@@ -8,7 +8,8 @@ const FRAGE = { id: 'q-w-901-1', werkbankId: 'w-901', titel: 'Beispielaufgabe', 
   optionen: [{ label: 'Grau', beschreibung: 'ruhig' }, { label: 'Braun', beschreibung: '' }], empfehlung: 'Grau',
   freitextErlaubt: true, gestellt: '2026-11-18T08:00:00Z', antwort: null, uebernommen: null };
 const abrufe = [];
-globalThis.fetch = async (url) => { abrufe.push(String(url)); return { ok: true, json: async () => ({ verfuegbar: true, offen: [FRAGE],
+globalThis.fetch = async (url) => { if (String(url).startsWith('/api/freigaben/')) return { ok: true, json: async () => ({ offen: [], erledigtHeute: 0, fehler: [] }) }; // Freigabe-Liste: eigener Test
+  abrufe.push(String(url)); return { ok: true, json: async () => ({ verfuegbar: true, offen: [FRAGE],
   beantwortet: [{ ...FRAGE, id: 'q-w-902-1', werkbankId: 'w-902', antwort: { label: 'Braun', freitext: null, von: 'Ina', am: '2026-11-17T10:00:00Z' } }] }) }; };
 
 test('Entscheidungen: Fragen von Claude als Karte, Empfehlung zuerst und vorgewaehlt; Zahl fuer Menue und Heute', async () => {

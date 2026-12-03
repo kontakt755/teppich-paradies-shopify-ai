@@ -20,6 +20,7 @@ import { musterAutomatikDaten } from './muster-bestellautomatik.mjs';
 import { bewerteMuster, bewerteCodex, letzteCodexLimits } from './ki-stand.mjs';
 import { aufbereiten } from './bestelluebersicht.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
+import { offeneFreigaben } from './freigabe-liste.mjs';
 
 export const TAGESBERICHT_AB_STUNDE = 8;
 export const TELEGRAM_MAX_ZEICHEN = 4000;
@@ -49,7 +50,7 @@ export function leseBestellExport(privat) {
 
 /**
  * Jede Quelle einzeln: faellt eine aus, wird sie als `fehler` gemeldet und die uebrigen laufen weiter.
- * @returns {{ zugaenge, dienste, muster, codex, bestellungen }} je Quelle { daten } oder { fehler }
+ * @returns {{ zugaenge, dienste, muster, codex, bestellungen, freigaben }} je Quelle { daten } oder { fehler }
  */
 export function sammle({ privat, jetzt = new Date(), codexDir = null }, deps = {}) {
   const probiere = (fn) => { try { return { daten: fn() }; } catch (e) { return { fehler: String(e?.message || e).slice(0, 120) }; } };
@@ -59,6 +60,7 @@ export function sammle({ privat, jetzt = new Date(), codexDir = null }, deps = {
     muster: probiere(() => (deps.muster || (() => musterAutomatikDaten(privat)))()),
     codex: probiere(() => (deps.codex || (() => letzteCodexLimits(codexDir, jetzt)))()),
     bestellungen: probiere(() => (deps.bestellungen || (() => leseBestellExport(privat)))()),
+    freigaben: probiere(() => (deps.freigaben || (() => offeneFreigaben(privat, jetzt)))()),
   };
 }
 
@@ -143,6 +145,16 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
       neueBestellungen = r.neu;
       if (r.einkaufOffen.length) befunde.push({ key: `einkauf:${r.einkaufOffen.join(',')}`, text: `Einkauf offen/ungeklärt: ${r.einkaufOffen.length} Bestellung(en), ${nummern(r.einkaufOffen)}` });
     }
+  }
+
+  // Freigabe-Liste: nur die Nummern, nie Inhalte (der Bericht geht per Telegram raus). Der Schluessel
+  // haengt an der Menge der Nummern: ein unveraenderter Stand wird nicht stuendlich neu gemeldet.
+  const f = sammlung.freigaben;
+  if (f?.fehler) befunde.push({ key: 'quelle:freigaben', text: 'Freigaben: Liste nicht lesbar (im Control Center unter Entscheidungen prüfen)' });
+  else if (f?.daten) {
+    const offen = (f.daten.offen || []).map(v => v.nummer).filter(n => /^F-[0-9a-f]{6}$/.test(String(n))).sort();
+    if (f.daten.fehler?.length) befunde.push({ key: 'quelle:freigaben', text: 'Freigaben: Liste unvollständig (im Control Center unter Entscheidungen prüfen)' });
+    if (offen.length) befunde.push({ key: `freigaben:${offen.join(',')}`, text: `Freigaben offen: ${offen.length}, ${nummern(offen)}` });
   }
   return { befunde, neueBestellungen };
 }

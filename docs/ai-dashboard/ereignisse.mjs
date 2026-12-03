@@ -46,7 +46,7 @@ import { openMeinPasswort, teamKlick, teamAenderung } from './ansichten/team.mjs
 import { fotosEreignisseBinden, fotosAenderung } from './ansichten/fotos.mjs';
 import { socialEingabe, socialAbsenden, socialKlick } from './ansichten/social.mjs';
 import { arbeitKlick } from './ansichten/arbeit.mjs';
-import { freigabenAbsenden } from './ansichten/freigaben.mjs';
+import { freigabenAbsenden, freigabenKlick } from './ansichten/freigaben.mjs';
 import { akquiseKlick, akquiseAenderung } from './ansichten/akquise.mjs';
 import { hausverwaltungenKlick } from './ansichten/hausverwaltungen.mjs';
 import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
@@ -69,6 +69,7 @@ export function bindEvents() {
     if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); logout(); return; }
     if (versandkostenKlick(e)) return;
     if (prozesseKlick(e)) return;
+    if (freigabenKlick(e)) return;
     if (ladenKlick(e)) return;
     if (e.target.closest('[data-fehler-melden]')) { e.preventDefault(); openFehlerMelden(); return; }
     // Sprung zu einem Block derselben Seite - Hash-Routen haben keine Anker.

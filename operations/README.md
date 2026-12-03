@@ -816,6 +816,15 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   `$TP_PRIVAT_DIR/bestelluebersicht/orders.json` (`aufbereiten()`): neue bezahlte Bestellungen seit dem
   letzten Bericht (nur Nummern) und Bestellungen mit offenem oder ungeklärtem Einkauf (Position ohne
   Großhändler-ID oder mit ungeklärter Menge; Muster zählen nicht, die meldet die Musterautomatik).
+- **Freigabe-Liste (v1, Inhaber 03.12.2026):** Was der Sekretär vorbereitet hat und der Inhaber nur noch prüfen
+  soll, steht an einer Stelle: im Control Center unter „Entscheidungen“ ganz oben („Vorbereitet – nur noch
+  prüfen“). Logik `lib/freigabe-liste.mjs`: Quelle 1 sind Mails, für die der Lauf `postfach-entwuerfe` wirklich
+  einen Entwurf angelegt hat (`messung.jsonl`, letzte 14 Tage, nur Klasse, Eingangszeit und Gmail-Link), Quelle 2
+  `neu` in `ausschreibungen/status.json`. Jeder Vorschlag hat eine feste Nummer `F-` plus 6 Hex-Zeichen aus
+  `sha256(<quelle>:<kennung>)`. „Erledigt“ und „Nicht nötig“ schreiben nur `$TP_PRIVAT_DIR/sekretaer/freigaben.json`
+  (Ordner 700, Datei 600, atomar); **v1 sendet und löst nichts aus.** Eine fehlende Datei gilt als leer, eine
+  beschädigte ist ein Fehler. Der Bericht enthält einen Befund „Freigaben offen: n, <Nummern>“ (nur Nummern; der
+  Schlüssel hängt an der Menge der Nummern, ein unveränderter Stand wird nicht erneut gemeldet).
 - **Wann:** Mo–Sa 7–19 Uhr (`imFenster`). Der erste Lauf ab 8 Uhr sendet den Tagesbericht (auch „Alles
   ruhig“), spätere Läufe nur bei einem **neuen** Befund (Vergleich mit `$TP_PRIVAT_DIR/sekretaer/zuletzt.json`,
   Rechte 600). Neue Bestellungen laufen im nächsten Bericht mit, lösen aber allein nichts aus.
