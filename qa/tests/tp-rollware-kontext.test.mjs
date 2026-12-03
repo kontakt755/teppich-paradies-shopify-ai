@@ -75,7 +75,7 @@ function calculator({ art = 'meter', width = '250', length = '1120', rollWidth =
   });
   const names = ['artMode', 'selectedWidth', 'getEffectiveLengthCm', 'bahnenAktiv', 'bahnenLoeschen', 'zeigeBahnen',
     'markInvalid', 'zeigeGegenprobe', 'maxRaumBreite', 'maxFarbBreite', 'laengeAngehoben', 'fmt', 'fmtMeter', 'rateOf',
-    'leisteHoehe', 'leisteStufe', 'leisteStufeFuer', 'leisteVariante', 'leisteMaterial', 'leisteStreifen', 'extrasAllowed', 'farbeText', 'haftZuschnitt', 'updateExtras'];
+    'leisteHoehe', 'leisteStufe', 'leisteStufeFuer', 'leisteVariante', 'leisteMaterial', 'leisteStreifen', 'extrasAllowed', 'farbeText', 'haftZuschnitt', 'haftGroesseOk', 'updateExtras'];
   vm.runInContext(names.map(fn).join('\n'), context);
   const tierStart = source.indexOf('  var leisteStufen = (function () {');
   vm.runInContext(source.slice(tierStart, source.indexOf('  })();', tierStart) + 7), context);
@@ -177,11 +177,18 @@ test('Mehrbahnen: Fußleiste fragt echten Umfang, Pflicht nur nach Auswahl, manu
 });
 
 test('Antirutsch behält Berechnung für gelieferte Teppichfläche und benennt deren Basis', () => {
-  const p = calculator(); p.split(); p.haft['[data-haft-an]'].checked = true;
+  // Zwei kurze Bahnen 400 x 300 cm = 12 m2: Antirutsch bleibt angeboten (w-446).
+  const p = calculator(); p.split(2, 150); p.haft['[data-haft-an]'].checked = true;
   const result = p.extras();
-  assert.equal(result.items[0].quantity, 60); assert.equal(result.sum, 534);
+  assert.equal(result.items[0].quantity, 15); assert.equal(result.sum, 133.5);
   assert.equal(p.haft['[data-haft-basis]'].hidden, false);
   p.c.bahnenLoeschen(); p.extras(); assert.equal(p.haft['[data-haft-basis]'].hidden, true);
+});
+
+test('Antirutsch entfällt über 12 m² Teppichfläche (w-446)', () => {
+  const p = calculator(); p.split(); p.haft['[data-haft-an]'].checked = true;
+  const result = p.extras();
+  assert.equal(result.items.length, 0); assert.equal(result.sum, 0);
 });
 
 test('Mehrbahnen-Fußleiste zeigt den Raumhinweis einmal und erhält Umfangs- und Höhenfehler', () => {

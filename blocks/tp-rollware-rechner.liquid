@@ -2201,6 +2201,14 @@ function tpRwcInit{{ tp_rc_id }}() {
     return beste;
   }
 
+  // Antirutsch gehoert unter lose Teppiche, nicht unter raumgross verlegten
+  // Teppichboden (Inhaber 2026-12-03, w-446): nur bis 12 m2 anbieten. Ohne
+  // Masse bleibt sie sichtbar, bis die Flaeche feststeht.
+  function haftGroesseOk(w, len) {
+    if (!(w > 0 && len > 0)) return true;
+    return (w * len) / 10000 <= 12 + 1e-9;
+  }
+
   // Zusaetze nur fuer freigegebene Teppichboeden - dieselbe Freigabe wie
   // fuer das Einfassen, damit es genau eine Wahrheit gibt.
   function extrasAllowed() {
@@ -2326,7 +2334,7 @@ function tpRwcInit{{ tp_rc_id }}() {
       }
     }
     if (haftBox) {
-      var showH = allowed && haftVarianten.length > 0;
+      var showH = allowed && haftVarianten.length > 0 && haftGroesseOk(w, len);
       haftBox.hidden = !showH;
       var hAn = showH && haftBox.querySelector('[data-haft-an]').checked;
       var hHint = haftBox.querySelector('[data-haft-hint]');
