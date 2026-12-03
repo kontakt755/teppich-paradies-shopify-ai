@@ -15,7 +15,7 @@ html.tp-bf-offen { overflow: hidden; }
   margin: max(24px, min(6vh, calc(100dvh - 764px))) auto auto;
   padding: 0;
   border: 0;
-  border-radius: 16px;
+  border-radius: 10px;
   background: #fff;
   color: var(--tp-ink, #1d1a17);
   box-shadow: 0 24px 60px rgba(29, 26, 23, 0.28);
@@ -60,7 +60,7 @@ html.tp-bf-offen { overflow: hidden; }
 
 /* Laden: ruhiger Schimmer statt leerer Flaeche */
 .tp-bf-farben[aria-busy='true'], .tp-bf-optiken[aria-busy='true'], .tp-bf-treffer[aria-busy='true'], .tp-bf-preise[aria-busy='true'] {
-  min-height: 200px; border-radius: 12px;
+  min-height: 200px; border-radius: 10px;
   background: linear-gradient(90deg, var(--tp-bg-2, #f6f2ec), #fff, var(--tp-bg-2, #f6f2ec)) 0 0 / 200% 100%;
   animation: tp-bf-laden 1.4s linear infinite;
 }
@@ -69,7 +69,7 @@ html.tp-bf-offen { overflow: hidden; }
 /* Gemeinsamer Zustand fuer alle waehlbaren Kacheln */
 .tp-bf-art, .tp-bf-farbe, .tp-bf-optik, .tp-bf-chip, .tp-bf-preis {
   position: relative; font: inherit; color: inherit; text-align: left; cursor: pointer;
-  background: #fff; border: 1.5px solid var(--tp-line-2, #d5cec4); border-radius: 12px;
+  background: #fff; border: 1.5px solid var(--tp-line-2, #d5cec4); border-radius: 10px;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .tp-bf-art:hover, .tp-bf-farbe:hover, .tp-bf-optik:hover, .tp-bf-chip:hover, .tp-bf-preis:hover { border-color: var(--tp-ink-2, #4a443f); }
@@ -213,7 +213,7 @@ html.tp-bf-offen { overflow: hidden; }
 .tp-bf-ladefehler .tp-bf-egal { margin: 0; min-height: 0; }
 
 .tp-bf-sonder, .tp-bf-bequem, .tp-bf-schneller {
-  margin: 24px 0 0; padding: 18px 20px; border-radius: 14px; background: var(--tp-bg-2, #f6f2ec);
+  margin: 24px 0 0; padding: 18px 20px; border-radius: 10px; background: var(--tp-bg-2, #f6f2ec);
 }
 .tp-bf-sonder { border-left: 4px solid var(--tp-sand, #e9c8a1); }
 .tp-bf-sonder + .tp-bf-status { margin-top: 24px; }

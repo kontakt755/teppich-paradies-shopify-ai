@@ -3,7 +3,7 @@
   .tp-nf-stufen__titel { margin: 0; }
   .tp-nf-stufen__lead { margin: 8px 0 0; color: rgb(var(--color-foreground-rgb) / 0.75); line-height: 1.5; }
   .tp-nf-stufen__liste { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
-  .tp-nf-stufe { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 22px 20px 20px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-background); }
+  .tp-nf-stufe { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 22px 20px 20px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-background); }
   .tp-nf-stufe--empfohlen { border: 2px solid #7d9480; }
   .tp-nf-stufe__badge { position: absolute; top: -12px; left: 18px; padding: 3px 10px; border-radius: 999px; background: #7d9480; color: #fff; font-size: var(--tp-fs-xs); font-weight: 600; }
   .tp-nf-stufe__stufe { margin: 0; font-size: var(--tp-fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7d9480; }

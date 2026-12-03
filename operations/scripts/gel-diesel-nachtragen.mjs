@@ -20,7 +20,7 @@ import { setTimeout as warten } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { privatDir, berlinZeit, schreibStatus } from '../lib/routinen.mjs';
 import { versandtarifePfad } from '../lib/versandtarife.mjs';
-import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { GEL_SEITE, gelDieselNachtragen, gelDieselMeldung } from '../lib/gel-diesel.mjs';
 import { fetchWithServerErrorRetry, isTransientHttpStatus } from '../../workflow/retry.mjs';
 
@@ -65,7 +65,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     fehlerAus(`${jetzt.toISOString()} GEL-Diesel FEHLER: ${e.message}`);
     if (trocken) return 1; // ein Probelauf meldet nichts an das Control Center
     const { mitteilen } = schreibStatus(privat, 'gel-diesel', { ok: false, art: 'nachtragen', meldung: e.message }, jetzt);
-    if (mitteilen) (deps.melde || mitteilung)(TITEL, e.message);
+    if (mitteilen) (deps.melde || stoerungMitteilung)(TITEL, e.message);
     return 1;
   }
 }

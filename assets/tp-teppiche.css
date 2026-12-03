@@ -18,7 +18,7 @@
   --tp-accent: #8a5a3c;
   --tp-accent-soft: #f3e7dd;
   --tp-ok: #2f6b4f;
-  --tp-r: 16px;
+  --tp-r: 10px;
   --tp-r-s: 10px;
   --tp-shadow: 0 1px 2px rgb(31 29 27 / 0.06), 0 8px 28px rgb(31 29 27 / 0.08);
   color: var(--tp-ink);
@@ -67,11 +67,11 @@
 .tp-tep-hero { padding: clamp(28px, 4vw, 56px) 0 clamp(36px, 5vw, 64px); background: linear-gradient(180deg, var(--tp-sand) 0%, #fff 100%); }
 .tp-tep-hero__grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
 .tp-tep-hero__text { display: grid; gap: 18px; align-content: start; }
-.tp-tep-hero__media { position: relative; border-radius: 24px; overflow: hidden; aspect-ratio: 1 / 1; background: var(--tp-sand-2); box-shadow: var(--tp-shadow); }
+.tp-tep-hero__media { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 1 / 1; background: var(--tp-sand-2); box-shadow: var(--tp-shadow); }
 .tp-tep-hero__media picture { display: contents; }
 .tp-tep-hero__media img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tp-tep-hero__card {
-  position: absolute; right: 16px; bottom: 16px; display: grid; gap: 2px; padding: 12px 14px; border-radius: 14px;
+  position: absolute; right: 16px; bottom: 16px; display: grid; gap: 2px; padding: 12px 14px; border-radius: 10px;
   background: rgb(255 255 255 / 0.94); box-shadow: var(--tp-shadow); font-size: var(--tp-fs-sm); max-width: 240px;
 }
 .tp-tep-hero__card strong { font-size: var(--tp-fs-sm); }
@@ -85,7 +85,7 @@
 .tp-tep-rechner__zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .tp-tep-rechner__feld { display: grid; gap: 4px; font-size: var(--tp-fs-sm); color: var(--tp-ink-2); }
 .tp-tep .tp-tep-rechner__feld input {
-  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--tp-line-2); border-radius: 12px;
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--tp-line-2); border-radius: 10px;
   font: inherit; font-size: var(--tp-fs-md); font-weight: 600; color: var(--tp-ink); background: #fff; font-variant-numeric: tabular-nums;
 }
 .tp-tep .tp-tep-rechner__feld input::placeholder { color: var(--tp-ink-3); font-weight: 400; font-size: var(--tp-fs-md); }
@@ -106,7 +106,7 @@
 .tp-tep .tp-tep-rechner__loeschen:hover { border-color: var(--tp-ink); }
 .tp-tep-rechner__liste { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 16px; }
 .tp-tep-rechner__link { display: grid; gap: 10px; height: 100%; text-decoration: none; color: inherit; }
-.tp-tep-rechner__bild { display: block; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden; background: var(--tp-sand-2); }
+.tp-tep-rechner__bild { display: block; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; background: var(--tp-sand-2); }
 .tp-tep-rechner__bild img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
 .tp-tep-rechner__link:hover .tp-tep-rechner__bild img { transform: scale(1.03); }
 .tp-tep-rechner__text { display: grid; gap: 2px; align-content: start; }
@@ -142,7 +142,7 @@
 .tp-tep-wege__kopf { display: grid; gap: 10px; }
 .tp-tep-wege__liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); }
 .tp-tep-wege__link {
-  position: relative; display: grid; grid-template-rows: auto 1fr; height: 100%; border-radius: 20px; overflow: hidden;
+  position: relative; display: grid; grid-template-rows: auto 1fr; height: 100%; border-radius: 10px; overflow: hidden;
   background: #fff; border: 1px solid var(--tp-line); box-shadow: var(--tp-shadow); text-decoration: none;
   transition: border-color .2s ease, transform .2s ease;
 }

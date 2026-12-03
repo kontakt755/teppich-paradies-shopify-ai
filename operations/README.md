@@ -784,7 +784,7 @@ die Überschrift „Abrechnung KW …“ nennt schon die Folgewoche und wird nic
   montags 9:30 als Nachholer, ohne KI-Kontingent. Protokoll: `~/Library/Logs/teppich-paradies-gel-diesel.log`.
 - Meldeweg: der Lauf schreibt `$TP_PRIVAT_DIR/routinen/gel-diesel/status.json` (`STATUS_DATEIEN` in
   `lib/routinen.mjs`). Ein Fehler erscheint im Systemzustand/Shop-Kontrolle und als rotes To-do
-  „Mac-Dienst gestört“, die Mac-Mitteilung nur beim ersten Fehler; acht Tage ohne Erfolg melden
+  „Mac-Dienst gestört“ (keine Mac-Mitteilung mehr, siehe „Meldewege“); acht Tage ohne Erfolg melden
   den Dienst als stumm.
 - Nicht dabei: der GLS-Floater (monatlich, andere Formel) – bleibt von Hand.
 
@@ -1647,3 +1647,13 @@ prüft täglich 7:10 ohne KI, ob eine fremde Domain unseren Shop spiegelt (`Shop
 ohne Host-Sperre (`snippets/tp-host-sperre.liquid`, Merkmal `split('').reverse`) = P0, unbekannter Host = P1. Er meldet nur beim
 Wechsel (Mac-Mitteilung, To-do per `npm run task`, Status `routinen/spiegel-waechter/status.json`). Einrichten:
 `bash operations/scripts/dienste-einrichten.sh --spiegel-waechter`.
+
+## Meldewege (w-506, Inhaber 03.12.2026)
+
+Störungen der Routinen (neuer Fehler laut `schreibStatus`) gehen nicht mehr als Mac-Mitteilung raus: Sie
+stehen als rotes To-do „Mac-Dienst gestört“ auf „Heute“, mehrere zusammen als eine Zeile „Technik: N Störungen“.
+Standard-Meldeweg dafür ist `stoerungMitteilung()` in `lib/mac-mitteilung.mjs` (still); betrifft
+`claude-lauf`, `datenstand-pruefen`, `ki-stand`, `musterkunden-liste`, `mail-entwuerfe` und `gel-diesel-nachtragen`.
+Mac-Mitteilungen bleiben für Hinweise ohne Gegenstück auf „Heute“: Zugang neu rot (`zugaenge-pruefen`),
+Monteur-App-Spiegel (`spiegel-waechter`), Speicher rot (Shop-Wache), Google-Bewertungen, neue Musterkunden-Liste,
+entfernte Lexikon-Produkte, Claude-Neuerungen und der Sekretär-Bericht, wenn Telegram scheitert.

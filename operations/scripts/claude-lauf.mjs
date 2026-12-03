@@ -28,7 +28,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { mitteilung, stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
@@ -459,7 +459,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
   const aus = deps.aus || console.log;
   const jetzt = deps.jetzt || new Date();
-  const melde = deps.melde || mitteilung;
+  // Hier meldet melde nur Stoerungen der Routinen - seit 03.12. still (lib/mac-mitteilung.mjs, w-506).
+  const melde = deps.melde || stoerungMitteilung;
   let a;
   try { a = argumente(argv); } catch (e) { (deps.fehler || console.error)(e.message); return 2; }
   const def = LAEUFE[a.lauf];

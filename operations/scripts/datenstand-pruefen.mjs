@@ -10,8 +10,8 @@
  *
  * Gesund (operations/lib/routinen.mjs, pruefeGesundheit): aktualisierung.json hoechstens
  * 60 Minuten alt, jeder Teil erfolgreich, Lexikon/Bestand hoechstens 3 Stunden. Sonst ein
- * Status unter $TP_PRIVAT_DIR/routinen/datenstand/, eine Mitteilung auf dem Mac (nur bei neuem
- * Fehler) und ein rotes To-do im Control Center (Heute). Der Systemzustand des Dashboards zeigt
+ * Status unter $TP_PRIVAT_DIR/routinen/datenstand/ und ein rotes To-do im Control Center (Heute); die
+ * Mac-Mitteilung bei neuem Fehler ist seit 03.12.2026 aus (w-506, doppelt zu Heute). Der Systemzustand des Dashboards zeigt
  * dieselbe Datei nur als Kachel - ohne To-do und ohne Mitteilung; das Nachziehen des
  * Dienst-Checkouts (#1715) prueft sie nicht.
  *
@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { privatDir, schreibStatus, pruefeGesundheit } from '../lib/routinen.mjs';
 import { nacharbeit } from '../lib/datenstand-nacharbeit.mjs';
 import { mitteilung } from './claude-lauf.mjs';
+import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { main as musterkundenListe } from './musterkunden-liste.mjs';
 
 export const TITEL = 'Datenstand des Sync-Dienstes';
@@ -36,6 +37,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const aus = deps.aus || console.log;
   const jetzt = deps.jetzt || new Date();
   const melde = deps.melde || mitteilung;
+  const meldeStoerung = deps.melde || stoerungMitteilung;
   const unbekannt = argv.filter(a => a !== '--trocken');
   if (unbekannt.length) { (deps.fehler || console.error)(`Unbekanntes Argument: ${unbekannt.join(' ')}`); return 2; }
   const privat = privatDir(env);
@@ -50,7 +52,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   for (const zeile of n.zeilen) aus(`${jetzt.toISOString()} ${zeile}`);
   if (!trocken) {
     const { mitteilen } = schreibStatus(privat, 'daten-gesundheit', { ok: stand.ok, art: stand.art, meldung: stand.meldung }, jetzt);
-    if (mitteilen) melde(TITEL, stand.meldung);
+    if (mitteilen) meldeStoerung(TITEL, stand.meldung);
     if (n.mitteilung) melde(TITEL, n.mitteilung);
   }
   return stand.ok ? 0 : 1;

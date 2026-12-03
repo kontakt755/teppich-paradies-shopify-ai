@@ -13,3 +13,12 @@ export function mitteilung(titel, text, { ausfuehren = execFileSync } = {}) {
     ], { stdio: 'ignore', timeout: 10_000 });
   } catch { /* ohne Mitteilung bleibt das To-do im Control Center */ }
 }
+
+/**
+ * Standard-Meldeweg fuer Stoerungen der Routinen (neuer Fehler laut schreibStatus): still.
+ * Inhaber 03.12.2026 (w-506): jede gestoerte Routine steht als rotes To-do "Mac-Dienst gestört"
+ * auf Heute - die Mac-Mitteilung meldete dasselbe ein zweites Mal. Hinweise ohne Stoerung
+ * (neue Musterkunden-Liste, Lexikon, Zugaenge, Speicher, Google-Bewertungen) bleiben.
+ * Tests reichen weiter ein eigenes `melde` hinein und pruefen damit, wann gemeldet wuerde.
+ */
+export function stoerungMitteilung() {}
