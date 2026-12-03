@@ -1200,8 +1200,9 @@ ohne KI Absagen („Muster nicht (mehr) verfügbar/lieferbar/vorrätig“, „ni
 der Umwandlung abgeschnitten). Selbst gesperrt wird nur die feste Form der Lieferanten: ein Absagesatz mit „:“ am Ende (ohne Artikel, ohne
 „falls/wenn/ob“ oder Frage), darunter nur Artikelzeilen, keine Zusage, kein Artikel außerhalb; gemischte Antworten oder eine Absage nur im Betreff gehen „von Hand“. Art.-Nr. oder
 Linie + Farbe werden über die Muster-SKUs des Lexikons zu `M-<Art.-Nr.>`; je SKU und offener Musterbestellung
-entsteht ein Ereignis in `mustersperre.json`, und die Farbe wird selbst im Shop gesperrt (`sperreImShop`,
-nur die Mustervarianten dieser SKU, mit Gegenprobe; Inhaber 03.12.2026). Vorher wird der Stand der Varianten in
+entsteht ein Ereignis in `mustersperre.json` („gemeldet, im Shop noch zu sperren“, Sperre per Klick). Selbst im
+Shop sperren (`sperreImShop`, nur die Mustervarianten dieser SKU, mit Gegenprobe) ist gebaut, aber vorerst aus
+(Benutzer 03.12.2026); einschalten mit `TP_MUSTER_ABSAGEN_SPERREN=an`. Vorher wird der Stand der Varianten in
 `muster-absagen.json` vorgemerkt; bricht der Lauf ab, trägt der nächste ihn als „bitte prüfen“ mit Rückweg ein. Im Shop schon gesperrte Farben
 lässt der Lauf aus. Geht das nicht (Recht, Zugang,
 Gegenprobe), steht sie in Einkauf > Musterlager unter „Im Shop sperren“ („Erneut sperren“). In der Packstation

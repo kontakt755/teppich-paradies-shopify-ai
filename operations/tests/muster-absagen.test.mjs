@@ -408,7 +408,7 @@ test('Lauf: Sperre eintragen, Label setzen, Mail merken - zweiter Lauf tut nicht
     label: async (_z, ids, name) => { label.push([ids, name]); return { gesetzt: ids, fehlt: [] }; },
     ...SHOP_OK,
   };
-  const r = await musterAbsagenLauf({ privat, jetzt: JETZT, env: {}, deps });
+  const r = await musterAbsagenLauf({ privat, jetzt: JETZT, env: { TP_MUSTER_ABSAGEN_SPERREN: 'an' }, deps });
   assert.equal(r.ok, true);
   assert.equal(r.neu, 1);
   assert.match(r.meldung, /1 Muster-Absage\(n\) · 1 Farbe\(n\) als nicht lieferbar erkannt \(M-TEPRIGO4_030\) · im Shop gesperrt: M-TEPRIGO4_030/);
@@ -418,7 +418,7 @@ test('Lauf: Sperre eintragen, Label setzen, Mail merken - zweiter Lauf tut nicht
   assert.deepEqual(leseAbsagen(absagenPfad(privat)).laufend, {}, 'keine Vormerkung uebrig');
   assert.equal(stand(sperren).get('M-TEPRIGO4_030').imShop, true);
   assert.deepEqual(Object.keys(leseAbsagen(absagenPfad(privat)).mails).sort(), ['a1', 'b1']);
-  const zweiter = await musterAbsagenLauf({ privat, jetzt: JETZT, env: {}, deps });
+  const zweiter = await musterAbsagenLauf({ privat, jetzt: JETZT, env: { TP_MUSTER_ABSAGEN_SPERREN: 'an' }, deps });
   assert.equal(zweiter.neu, 0);
   assert.match(zweiter.meldung, /keine neue Muster-Mail/);
   assert.equal(label.length, 1);
@@ -427,7 +427,7 @@ test('Lauf: Sperre eintragen, Label setzen, Mail merken - zweiter Lauf tut nicht
 
 test('Lauf: Label klappt nicht - Sperre steht trotzdem, Lauf meldet Fehler', async () => {
   const privat = privatDir();
-  const r = await musterAbsagenLauf({ privat, jetzt: JETZT, env: {}, deps: {
+  const r = await musterAbsagenLauf({ privat, jetzt: JETZT, env: { TP_MUSTER_ABSAGEN_SPERREN: 'an' }, deps: {
     zugangLesen: () => ({ zugang: {} }), domains: () => ['lieferant-a.example'],
     holen: async () => ({ nachrichten: [{ id: 'a1', roh: mail({ text: 'Muster nicht verfügbar:\n1× Art.-Nr. TEPRIGO4_030' }) }] }),
     label: async () => { throw new Error('IMAP STORE: NO'); }, ...SHOP_OK,
@@ -448,4 +448,20 @@ test('Lauf: trocken schreibt nichts; abgeschaltet und ohne Zugang wird nichts ge
   const nie = async () => assert.fail('nicht holen');
   assert.match((await musterAbsagenLauf({ privat, env: { TP_MUSTER_ABSAGEN: 'aus' }, deps: { holen: nie } })).meldung, /abgeschaltet/);
   assert.match((await musterAbsagenLauf({ privat, env: {}, deps: { zugangLesen: () => ({ hinweis: 'fehlt' }), holen: nie } })).meldung, /kein Postfach-Zugang/);
+});
+
+test('Lauf ohne Schalter: nichts im Shop, Farbe steht "gemeldet, im Shop noch zu sperren" (Benutzer 03.12.)', async () => {
+  const privat = privatDir();
+  const nie = async () => assert.fail('ohne Schalter kein Shopify');
+  const r = await musterAbsagenLauf({ privat, jetzt: JETZT, env: {}, deps: {
+    zugangLesen: () => ({ zugang: {} }), domains: () => ['lieferant-a.example'],
+    holen: async () => ({ nachrichten: [{ id: 'a1', roh: mail({ text: 'leider sind folgende Muster nicht lieferbar:\n1× Art.-Nr. TEPRIGO4_030' }) }] }),
+    label: async (_z, ids) => ({ gesetzt: ids, fehlt: [] }), shopify: nie, pruefeRechte: nie, leseVarianten: nie, sperreImShop: nie,
+  } });
+  assert.equal(r.ok, true);
+  assert.match(r.meldung, /im Shop noch zu sperren \(per Klick\): M-TEPRIGO4_030/);
+  const s = stand(leseSperren(mustersperrePfad(privat))).get('M-TEPRIGO4_030');
+  assert.equal(s.imShop, false);
+  assert.equal(s.shopPruefen, false);
+  assert.equal(s.fehlerGrund, FEHLER_GRUND);
 });

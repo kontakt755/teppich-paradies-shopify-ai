@@ -7,9 +7,9 @@
  *   node operations/scripts/muster-absagen.mjs --tage 30  # weiter zurueck suchen (Vorgabe 7)
  *
  * Laeuft sonst im Postfach-Takt mit (operations/scripts/claude-lauf.mjs). Abschalten: TP_MUSTER_ABSAGEN=aus.
- * Eindeutig zugeordnete Farben sperrt der Lauf selbst im Shop (Inhaber 03.12.2026: "muster muessen auch dann
- * nicht mehr verfuegbar sein") - nur die Mustervarianten dieser SKU, mit Gegenprobe; die Linie bleibt.
- * Geht das nicht, steht die Farbe unter "Im Shop sperren". Gesendet wird nie etwas.
+ * Selbst im Shop sperren (imShopSperren: nur die Mustervarianten der SKU, mit Gegenprobe) ist gebaut, aber
+ * vorerst aus (Benutzer 03.12.2026: erst ohne Shop-Sperre live); einschalten mit TP_MUSTER_ABSAGEN_SPERREN=an.
+ * Sonst steht die Farbe unter "Im Shop sperren" ("Erneut sperren" = Sperre per Klick). Gesendet wird nie etwas.
  */
 
 import fs from 'node:fs';
@@ -64,7 +64,11 @@ export async function musterAbsagenLauf({ privat, trocken = false, tage = 7, jet
   if (trocken) return { ok: true, meldung: `TROCKEN · ${z.text}`, vonHand: z.vonHand, neu: ereignisse.length, ergebnisse, ereignisse };
   // Erst Shop samt Ablage (imShopSperren), dann Merkliste: bricht es dazwischen ab, kommt die Mail noch einmal
   // und findet die Sperre in der Ablage.
-  const gesperrt = await imShopSperren(ereignisse, { shopify: deps.shopify || (() => erzeugeProxy()), sperren: deps.sperreImShop || sperreImShop,
+  // Selbst sperren ist vorerst aus (Benutzer 03.12.2026 nach Codex Runde 5: erst ohne Shop-Sperre live).
+  // Ohne TP_MUSTER_ABSAGEN_SPERREN=an steht die Farbe als "gemeldet, im Shop noch zu sperren" - Sperre per Klick.
+  const selbstSperren = String(env.TP_MUSTER_ABSAGEN_SPERREN || '').toLowerCase() === 'an';
+  if (!selbstSperren) anhaengen(ereignisse);
+  const gesperrt = !selbstSperren ? { text: ereignisse.length ? `im Shop noch zu sperren (per Klick): ${[...new Set(ereignisse.map(e => e.sku))].join(', ')}` : '' } : await imShopSperren(ereignisse, { shopify: deps.shopify || (() => erzeugeProxy()), sperren: deps.sperreImShop || sperreImShop,
     rechte: deps.pruefeRechte || pruefeRechte, lesen: deps.leseVarianten || leseVarianten, anhaengen, jetzt,
     vormerken: (sku, eintrag) => { ablage.laufend = { ...(ablage.laufend || {}), [sku]: eintrag }; schreibeAbsagen(ablageFile, ablage); },
     erledigt: sku => { if (ablage.laufend?.[sku]) { delete ablage.laufend[sku]; schreibeAbsagen(ablageFile, ablage); } } });
