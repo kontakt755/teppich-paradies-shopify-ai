@@ -107,7 +107,7 @@ import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../docs/ai-dash
 import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korrigiereRollenbestand, SonderpostenFehler, ladenStandAusProtokoll } from '../operations/lib/sonderposten.mjs';
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
-import { offeneFreigaben, hakeAb as hakeFreigabeAb, FreigabeFehler } from '../operations/lib/freigabe-liste.mjs';
+import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
 import { logFehler } from './dashboard-log.mjs';
@@ -5296,21 +5296,44 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
     },
 
-    /** Freigabe-Liste: was der Sekretaer vorbereitet hat und nur noch abgehakt werden muss (nur Inhaber, siehe serve-dashboard.mjs). */
-    freigabenListe() {
-      try { return offeneFreigaben(privatDirPath || privatDir(), now()); } catch (e) {
+    /**
+     * Freigabe-Liste: was der Sekretaer vorbereitet hat und nur noch abgehakt werden muss. Inhaber sehen alle Arten,
+     * Mitarbeiter nur "Einkauf klaeren" und "Antwort-Entwurf pruefen" (Inhaber 2026-12-03) - gefiltert HIER, nicht in der
+     * Oberflaeche. Rolle "lesen" sperrt serverseitig schon serve-dashboard.mjs; ohne Quellen lieferte diese Funktion
+     * ohnehin eine leere Liste.
+     */
+    freigabenListe({ benutzer = null } = {}) {
+      try {
+        return offeneFreigaben(privatDirPath || privatDir(), now(), { quellen: quellenFuerBenutzer(benutzer), ich: anzeigename(benutzer, 'Inhaber') });
+      } catch (e) {
         if (e instanceof FreigabeFehler) throw new ApiError(500, e.message);
         throw e;
       }
     },
 
-    /** Haken setzen ("erledigt" / "nicht-noetig" mit festem Grund); der Name kommt aus der Sitzung, nie aus dem Koerper. Sendet und loest nichts aus. */
+    /** Haken setzen ("erledigt" / "nicht-noetig" mit festem Grund); der Name kommt aus der Sitzung, nie aus dem Koerper. Sendet und loest nichts aus. Mitarbeiter: nur ihre Arten. */
     freigabenAbhaken({ nummer, status, grund } = {}, { benutzer = null } = {}) {
       try {
-        const r = hakeFreigabeAb(privatDirPath || privatDir(), { nummer, status, grund: grund ?? null, von: anzeigename(benutzer, 'Inhaber'), jetzt: now() });
+        const r = hakeFreigabeAb(privatDirPath || privatDir(), { nummer, status, grund: grund ?? null, von: anzeigename(benutzer, 'Inhaber'), jetzt: now(), quellen: quellenFuerBenutzer(benutzer) });
         merke(benutzer, 'Inhaber', 'Freigabe abgehakt', `${r.nummer}: ${r.status}`);
         return r;
       } catch (e) {
+        if (e instanceof FreigabeFehler) throw new ApiError(/beschädigt|nicht lesbar/.test(e.message) ? 500 : 400, e.message);
+        throw e;
+      }
+    },
+
+    /** Karte uebernehmen ("nehmen") oder abgeben ("abgeben"); der Name kommt aus der Sitzung, nie aus dem Koerper. Schreibt nur die Zustaendigkeit, keinen Haken. */
+    freigabenUebernehmen({ nummer, aktion } = {}, { benutzer = null } = {}) {
+      try {
+        const r = uebernimmFreigabe(privatDirPath || privatDir(), {
+          nummer, aktion, von: anzeigename(benutzer, 'Inhaber'), jetzt: now(),
+          quellen: quellenFuerBenutzer(benutzer), istInhaber: !benutzer || benutzer.rolle === 'inhaber',
+        });
+        merke(benutzer, 'Inhaber', aktion === 'nehmen' ? 'Freigabe übernommen' : 'Freigabe abgegeben', r.nummer);
+        return r;
+      } catch (e) {
+        if (e instanceof FreigabeVerboten) throw new ApiError(403, e.message);
         if (e instanceof FreigabeFehler) throw new ApiError(/beschädigt|nicht lesbar/.test(e.message) ? 500 : 400, e.message);
         throw e;
       }

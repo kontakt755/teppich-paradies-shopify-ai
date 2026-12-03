@@ -117,6 +117,19 @@ test('Zeilengrenze: viele Befunde werden gekuerzt, Link bleibt am Ende', () => {
   assert.match(zeilen[0], /30 Punkte/);
 });
 
+test('Einkauf offen: nur bezahlte (Inhaber 2026-12-03); alter Export ohne Zahlstatus meldet alle mit Hinweis', () => {
+  const r = bewerteBestellungen(exportMit([
+    bestellung(1071, [unklar(1)]), bestellung(1072, [unklar(2)], { displayFinancialStatus: 'PENDING' }), bestellung(1073, [unklar(3)], { displayFinancialStatus: 'REFUNDED' }),
+  ]), { jetzt: JETZT, seit: vorMin(600) });
+  assert.deepEqual(r.einkaufOffen, ['#1071'], 'ausstehend und erstattet sind noch kein Einkauf');
+  assert.equal('einkaufHinweis' in r, false);
+  const alt = bewerteBestellungen(exportMit([bestellung(1074, [unklar(4)], { displayFinancialStatus: undefined })]), { jetzt: JETZT, seit: vorMin(600) });
+  assert.deepEqual(alt.einkaufOffen, ['#1074'], 'ohne Feld wie bisher');
+  assert.match(alt.einkaufHinweis, /Zahlstatus fehlt im Export/);
+  const { befunde } = sammeln({ ...ruhigeQuellen(), bestellungen: () => exportMit([bestellung(1074, [unklar(4)], { displayFinancialStatus: undefined })]) }, { am: vorMin(24 * 60) });
+  assert.ok(befunde.some(b => b.key === 'einkauf:zahlstatus'), 'der Hinweis steht als eigener Befund da');
+});
+
 test('nur ungueltige Bestellnummern (etwa ein Name) werden nie gemeldet', () => {
   const r = bewerteBestellungen(exportMit([bestellung(1070, [unklar(5)], { name: 'Erika Mustermann' })]), { jetzt: JETZT, seit: vorMin(600) });
   assert.deepEqual(r, { neu: [], einkaufOffen: [] });

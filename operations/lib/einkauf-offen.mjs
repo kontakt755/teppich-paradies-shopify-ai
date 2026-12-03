@@ -1,5 +1,5 @@
 /**
- * Bezahlte Bestellungen mit offenem/ungeklaertem Einkauf: EINE Ermittlung fuer den Sekretaer-Bericht
+ * Bezahlte Bestellungen mit offenem/ungeklaertem Einkauf (nur bezahlte, Inhaber 2026-12-03): EINE Ermittlung fuer den Sekretaer-Bericht
  * (operations/lib/sekretaer.mjs) und die Freigabe-Liste (operations/lib/freigabe-liste.mjs), damit
  * beide immer dieselben Bestellungen meinen. Nur lesen; Quelle ist orders.json des Sync-Dienstes.
  *
@@ -38,7 +38,32 @@ export function echteBestellungen(export_, { jetzt = new Date() } = {}) {
     .filter(x => !x.testbestellung && !x.storniert && NUMMER.test(String(x.name ?? '')));
 }
 
-/** Offene Bestellungen, bei denen Grosshaendler oder Menge ungeklaert ist (Muster nicht: ihre Klaerung meldet die Musterautomatik). */
-export function einkaufOffeneBestellungen(echt) {
-  return echt.filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || p.bestellmenge?.menge === UNGEKLAERT)));
+/**
+ * Zahlstatus (Feld `bezahlt` der aufbereiteten Bestellung, Quelle `displayFinancialStatus` des Exports),
+ * der als bezahlt zaehlt. Dieselbe Regel wie beim Sekretaer-Befund "neue bezahlte Bestellungen" und bei
+ * der Ampel der Bestelluebersicht: vollstaendig bezahlt, auch teilweise erstattet (Kunde hat bezahlt,
+ * es ist noch zu bestellen). Nicht: PENDING, AUTHORIZED, PARTIALLY_PAID, REFUNDED, VOIDED, EXPIRED.
+ * Kostenlose Bestellungen (Betrag 0) fuehrt Shopify selbst als PAID - sie bleiben, wie der Export meldet.
+ */
+export const BEZAHLT_STATUS = Object.freeze(['PAID', 'PARTIALLY_REFUNDED']);
+export const istBezahlt = x => BEZAHLT_STATUS.includes(String(x?.bezahlt));
+
+/** Hinweis, wenn der Export den Zahlstatus nicht kennt (alter Export): dann wird nicht gefiltert. */
+export const ZAHLSTATUS_FEHLT = 'Zahlstatus fehlt im Export – es werden alle offenen Bestellungen gezeigt, auch unbezahlte';
+
+/**
+ * Offene BEZAHLTE Bestellungen, bei denen Grosshaendler oder Menge ungeklaert ist (Muster nicht: ihre
+ * Klaerung meldet die Musterautomatik). Unbezahlte (ausstehend, teilbezahlt, erstattet) sind noch kein
+ * Einkauf. Traegt keine einzige Bestellung einen Zahlstatus (alter Export, `bezahlt` ueberall "–"),
+ * gilt das Verhalten von frueher und `hinweis` sagt es - nie still leer.
+ * @returns {{ bestellungen: object[], hinweis: string|null }}
+ */
+export function einkaufOffenErgebnis(echt) {
+  const zahlstatusFehlt = echt.length > 0 && echt.every(x => !x.bezahlt || x.bezahlt === '–');
+  const bestellungen = echt
+    .filter(x => zahlstatusFehlt || istBezahlt(x))
+    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || p.bestellmenge?.menge === UNGEKLAERT)));
+  return { bestellungen, hinweis: zahlstatusFehlt ? ZAHLSTATUS_FEHLT : null };
 }
+
+export const einkaufOffeneBestellungen = echt => einkaufOffenErgebnis(echt).bestellungen;

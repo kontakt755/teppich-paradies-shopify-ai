@@ -3580,8 +3580,8 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
 - **Haken:** `$TP_PRIVAT_DIR/sekretaer/freigaben.json`, `{ "<nummer>": { status, am, von } }`; der Name kommt aus der
   Sitzung. Fehlende Datei = leer, beschädigte Datei = Fehler (nichts wird überschrieben).
 - **API:** `GET /api/freigaben/liste` → `{ offen, erledigtHeute, fehler }` und `POST /api/freigaben/abhaken`
-  (`{ nummer, status }`, in der `write`-Liste). Beide nur für den Inhaber (`NUR_INHABER`), wie die Ansicht
-  „Entscheidungen“: Mitarbeiter und „lesen“ bekommen 403. Unbekannte Nummer oder Status → 400.
+  (`{ nummer, status }`, in der `write`-Liste). Seit Stufe 3 (unten) auch für Mitarbeiter, mit
+  Filter nach Art; „lesen“ bekommt 403. Unbekannte Nummer oder Status → 400.
 - **Menüzahl:** die offenen Vorschläge zählen bewusst nicht in die Zahl am Menüpunkt „Entscheidungen“.
 - **Sekretär-Bericht:** ein Befund „Freigaben offen: n, <Nummern>“ (nur Nummern, nie Inhalte).
 
@@ -3610,3 +3610,42 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   sofort nur Dringendes raus: jeder Befund trägt `dringend` (Störungen und stumme Dienste, „Anmeldung nötig“,
   Musterautomatik, nicht lesbare Bestelldaten, Ausschreibungsfristen in höchstens 3 Tagen). „Einkauf offen“,
   „Freigaben offen“, Codex-Kontingent und „neu bezahlt“ warten auf das nächste Bündel.
+
+### Stufe 3 (03.12.2026): auch für Mitarbeiter, Karten übernehmen, Einkauf nur bezahlte
+
+- **Rollen:** Der Inhaber (und der Notzugang ohne Benutzer) sieht alle Arten. Die Rolle „mitarbeiter“ sieht nur
+  „Einkauf klären“ und „Antwort-Entwurf prüfen“; „Neue Ausschreibung ansehen“ bleibt beim Inhaber. „lesen“ sieht und
+  darf nichts (403, wie bei den Werkbank-Fragen). Die Filterung passiert im **Server**: `quellenFuerBenutzer()` in
+  `operations/lib/freigabe-liste.mjs` liefert die erlaubten Quellen (`null` = alle, leer = nichts), und
+  `offeneFreigaben`, `hakeAb` und `uebernimm` bekommen sie als Parameter `quellen`. Eine gesperrte Quelle wird gar nicht
+  gelesen; `quellen` (Quellenstand), `fehler` und `erledigtHeute` enthalten nur Passendes. Ein Mitarbeiter, der eine
+  Ausschreibung abhaken oder übernehmen will, bekommt dieselbe 400-Antwort wie bei einer Nummer, die es nicht gibt –
+  kein Hinweis, dass sie existiert. `freigaben/liste` und `freigaben/abhaken` stehen deshalb nicht mehr in
+  `NUR_INHABER`; `freigaben/liste` sperrt „lesen“ im Zweig der Werkbank-Fragen, `abhaken` und `uebernehmen` stehen in
+  der `write`-Liste (Rolle „lesen“: 403).
+- **Übernehmen („ich bin dran“):** `POST /api/freigaben/uebernehmen` `{ nummer, aktion: 'nehmen' | 'abgeben' }`. Der Name
+  kommt aus der Sitzung (`anzeigename`), nie aus dem Körper. „nehmen“ setzt `zustaendig: { wer, seit }` im
+  Abhak-Stand `sekretaer/freigaben.json` und geht auch, wenn schon jemand zuständig ist; der alte Zuständige steht dann in
+  `vorher`. „abgeben“ löscht nur die eigene Zuständigkeit (Inhaber: jede; sonst 403); ohne Zuständigkeit ist es ein
+  stiller Erfolg. Es gilt für alle sichtbaren Arten, auch „Einkauf klären“. Der Eintrag trägt **keinen `status`** und zählt
+  damit **nicht als abgehakt**: `offeneFreigaben` (bleibt offen), `erledigtHeute` und die Auswertung zählen nur Einträge
+  mit `status` (`istAbgehakt`). Ein Haken ersetzt den Eintrag (die Zuständigkeit endet), eine schon abgehakte Karte lässt
+  sich nicht mehr übernehmen. Verschwindet eine Karte aus der Quelle, bleibt ihr Eintrag liegen (kein Aufräumen) und zählt
+  nirgends. `GET /api/freigaben/liste` gibt je Karte `zustaendig: { wer, seit, ich } | null` zurück (`ich` für den
+  Anfragenden). Sekretär-Bericht und Stand-Datei bleiben unverändert (nur Nummern).
+- **Oberfläche:** Ein Baustein, `docs/ai-dashboard/bausteine/vorbereitet-liste.mjs`, zeigt die Liste an zwei Orten:
+  für den Inhaber wie bisher ganz oben unter „Entscheidungen“, für Mitarbeiter auf **„Heute“** (das ist ihr Start;
+  `viewShop` in `ansichten/heute.mjs`) – nach den Warenbestellungen und den roten Problemen, vor den Mustern, nur
+  wenn etwas ansteht (kompakt: erste 5 Karten, der Rest hinter „n weitere“; leer oder lädt = kein Abschnitt).
+  Je Karte: niemand zuständig → „Übernehmen“; bei mir → „Ich bin dran“ + „Abgeben“ (Akzentrand); bei anderem → „<Name>
+  ist dran“ + „Übernehmen“. Sortierung: eigene, freie, fremde (jeweils älteste zuerst). Die Liste wird alle 60 Sekunden
+  neu geholt (beim Zeichnen), damit Übernahmen der Kollegen sichtbar werden. Der Name ist der Anzeigename des
+  Dashboard-Benutzers, wie ihn die Sitzungszeile zeigt.
+- **„Einkauf klären“ nur bezahlte:** `einkaufOffenErgebnis()` in `operations/lib/einkauf-offen.mjs` filtert auf das Feld
+  `bezahlt` der aufbereiteten Bestellung (Quelle `displayFinancialStatus` des Exports): `PAID` und `PARTIALLY_REFUNDED`
+  zählen (dieselbe Regel wie „neu bezahlt“ im Sekretär-Bericht und die Ampel der Bestellübersicht), `PENDING`,
+  `AUTHORIZED`, `PARTIALLY_PAID`, `REFUNDED`, `VOIDED` und `EXPIRED` nicht. Kostenlose Bestellungen führt der Export als
+  `PAID`, sie bleiben. Gilt für Freigabe-Liste, Sekretär-Befund „Einkauf offen“ und damit die Stand-Datei (eine Funktion).
+  Trägt keine Bestellung einen Zahlstatus (alter Export), gilt das alte Verhalten (alle offenen): `hinweis` in der
+  Rückgabe, die Quelle „Einkauf“ steht auf `ok: false` mit dem Hinweis, und der Sekretär meldet einen Befund
+  „Einkauf: Zahlstatus fehlt im Export …“ – kein stilles Leeren.

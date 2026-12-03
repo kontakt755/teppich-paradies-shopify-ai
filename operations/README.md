@@ -831,6 +831,14 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   erfolgreicher Lauf und `ok`; Entwürfe nach Fenster und `stummNachMin` des Laufs, Ausschreibungen 8 Tage, Einkauf
   26 Stunden). Bei „Nicht nötig“ wählt der Inhaber einen von vier festen Gründen (`grund` im Abhak-Stand, dazu die
   Art `quelle`). Auswertung nur mit Zahlen: `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`.
+- **Freigabe-Liste, Stufe 3 (03.12.2026):** (a) „Einkauf klären“ zeigt nur **bezahlte** Bestellungen
+  (`einkaufOffenErgebnis` in `lib/einkauf-offen.mjs`: Feld `bezahlt`, Werte `PAID` und `PARTIALLY_REFUNDED`); gilt auch für
+  den Sekretär-Befund „Einkauf offen“ und damit die Stand-Datei. Fehlt der Zahlstatus im ganzen Export (alter Export),
+  werden wie früher alle offenen gezeigt, die Quelle „Einkauf“ meldet es (`ok: false`) und der Bericht hat einen Befund
+  „Einkauf: Zahlstatus fehlt im Export“. (b) Mitarbeiter sehen die Liste auf „Heute“, aber nur „Einkauf klären“ und
+  „Antwort-Entwurf prüfen“ (`quellenFuerBenutzer`, im Server gefiltert; „lesen“ nichts). (c) Karten lassen sich übernehmen
+  (`uebernimm`): `zustaendig: { wer, seit }` im selben `freigaben.json`, ohne `status`, also **nicht abgehakt**; der
+  Bericht und die Stand-Datei zählen weiter nur Nummern und bleiben unverändert.
 - **Wann:** Mo–Sa 7–19 Uhr (`imFenster`), **höchstens zwei Bündel am Tag** (03.12.2026): der erste Lauf ab 8 Uhr
   sendet den Tagesbericht (auch „Alles ruhig“), ab 14 Uhr gibt es ein zweites Bündel – nur wenn es seit dem
   Tagesbericht neue Befunde gibt (`zuletzt.json`: `schluessel`, `tagesbericht`, `zweitesBuendel`, Rechte 600).

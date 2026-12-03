@@ -206,13 +206,17 @@ gebraeuchlich), Erfassen.
 - **Inhaberzeile** = eine Zeile unter den Warenbestellungen, nur Inhaber: „Shop in Ordnung · Weitere
   Kennzahlen · N Entscheidungen offen · nächste Frist TT.MM.“.
 - **Ideen & Fragen öffnen ↗** = Link unter „Entscheidungen“; die Werkbank-Fragen bleiben dort.
-- **Vorbereitet – nur noch prüfen** = Abschnitt ganz oben unter „Entscheidungen“: was der Sekretär (die Automatik)
+- **Vorbereitet – nur noch prüfen** = Abschnitt ganz oben unter „Entscheidungen“ (Inhaber) bzw. auf „Heute“ (Mitarbeiter,
+  nur wenn etwas ansteht; Mitarbeiter sehen nur **Einkauf klären** und **Antwort-Entwurf prüfen**): was der Sekretär (die Automatik)
   vorbereitet hat, z. B. **Antwort-Entwurf prüfen** (der Entwurf liegt im Postfach, **In Gmail öffnen ↗**) und
   **Neue Ausschreibung ansehen** (**Ansehen**). **Erledigt** / **Nicht nötig** merken sich nur den Haken; es wird
   nichts gesendet. **F-…** = die feste Vorschlagsnummer.
-- **Einkauf klären** = Art in „Vorbereitet – nur noch prüfen“: eine bezahlte Bestellung, bei der der Einkauf noch
-  offen oder ungeklärt ist (nur die Nummer, z. B. #1234). Nur **Ansehen**; die Zeile verschwindet von selbst, sobald
-  der Einkauf geklärt ist.
+- **Einkauf klären** = Art in „Vorbereitet – nur noch prüfen“: eine **bezahlte** Bestellung, bei der der Einkauf noch
+  offen oder ungeklärt ist (nur die Nummer, z. B. #1234; ausstehend, teilweise bezahlt oder erstattet zählt nicht).
+  Nur **Ansehen** und **Übernehmen**; die Zeile verschwindet von selbst, sobald der Einkauf geklärt ist.
+- **Übernehmen** / **Ich bin dran** / **Abgeben** / **<Name> ist dran** = wer sich um eine Karte in „Vorbereitet“ kümmert.
+  **Übernehmen** setzt dich als Zuständigen (auch wenn schon jemand dran ist – dann wechselt es zu dir), **Abgeben** nimmt
+  nur deine eigene Zuständigkeit weg. Es ist kein Haken: die Karte bleibt offen, bis sie erledigt ist.
 - **Stand: …** = ruhige Zeile unter der Liste „Vorbereitet“: wann Antwort-Entwürfe, Ausschreibungen und Einkauf zuletzt
   vollständig geprüft wurden. **… nicht aktualisiert – die Liste kann unvollständig sein** = Warnung, wenn eine
   Quelle zu lange nicht gelaufen ist.

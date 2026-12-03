@@ -46,6 +46,8 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     restrollenZeile: () => '',
     // Fragen von Claude (Werkbank): eigener Baustein in ansichten/freigaben.mjs, Test werkbank-fragen-ansicht.test.mjs.
     werkbankFragenZeile: () => '',
+    // Freigabe-Liste fuer Mitarbeiter (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
+    ensureFreigabenListe: () => geladen.push('FreigabenListe'), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}`); return '<div>Vorbereitet</div>'; },
     warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
   });
   return { html: api.viewHeute(), geladen, bloecke, sichten, waren };
@@ -55,7 +57,9 @@ test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorh
   const r = start('', { benutzer: { name: 'Test', rolle: 'mitarbeiter' } });
   assert.match(r.html, />Heute<\/h1>/);
   assert.ok(r.html.indexOf('Meine Aufgaben') < r.html.indexOf('<div>Waren</div>'), 'Kacheln ganz oben');
-  assert.deepEqual(r.bloecke, ['Waren', 'Muster', 'Aufräumen', 'Nacharbeit']);
+  // Mitarbeiter: die Freigabe-Liste (2026-12-03) steht nach Waren und Problemen, vor den Mustern.
+  assert.deepEqual(r.bloecke, ['Waren', 'Vorbereitet-kompakt', 'Muster', 'Aufräumen', 'Nacharbeit']);
+  assert.ok(r.geladen.includes('FreigabenListe'), 'Mitarbeiter laden die Liste');
   for (const name of ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'MusterPacken']) assert.ok(r.geladen.includes(name));
   // Fuer die roten To-dos oben (w-206) kommen dieselben Quellen wie in der Gesamtübersicht mit.
   for (const name of ['KundenRueckrufe', 'ShopifyAbgleich', 'Belege']) assert.ok(r.geladen.includes(name), `${name} fuer die roten To-dos`);
@@ -69,6 +73,7 @@ test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorh
 test('Inhaber: Warenkennzahl zuerst, dann Warenbestellungen, darunter die Inhaberzeile (#44, Prüfung 05.11.)', () => {
   const r = start();
   assert.deepEqual(r.bloecke, ['Warenkennzahl', 'Waren', 'Inhaberzeile', 'Muster', 'Aufräumen', 'Nacharbeit'], 'Warenkunden bleiben zuerst');
+  assert.ok(!r.geladen.includes('FreigabenListe'), 'der Inhaber hat die Liste unter "Entscheidungen", nicht auf Heute');
   for (const name of ['EinkaufKennzahlen', 'Shopwache']) assert.ok(r.geladen.includes(name), `${name} fuer die Inhaberzeile`);
   assert.ok(r.geladen.includes('Ausschreibungen'), 'Fristen der Ausschreibungen fuer die To-dos des Inhabers');
   for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'Akquise']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf`);
