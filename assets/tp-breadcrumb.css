@@ -88,8 +88,13 @@
     overflow: hidden;
   }
 
+  /* display: block nimmt dem Link die senkrechte Zentrierung des inline-flex:
+     der Text stand oben in der 44-px-Flaeche, Trenner und aktuelle Seite mittig.
+     Die Zeilenhoehe traegt die Klickflaeche und zentriert zugleich. */
   .tp-bc__stufe:not(.tp-bc__stufe--aktuell) > .tp-bc__link {
     display: block;
+    min-height: 0;
+    line-height: 44px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
