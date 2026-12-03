@@ -914,6 +914,11 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
   die Datei bleibt lokal committet und der nächste Lauf versucht es erneut). Ziele ändern oder abschalten:
   `TP_STAND_VAULT_DATEI`, `TP_STAND_WERKBANK_DATEI` (`aus` oder leer = abgeschaltet; ein fehlender Ordner
   wird übersprungen und gemeldet).
+- **Zweitziel:** `TP_STAND_WERKBANK_ZWEIT` (Standard `firma`, `aus` schaltet ab) nennt ein zweites Git-Remote der
+  Werkbank-Arbeitskopie. Bei jedem Lauf, auch ohne Änderung an `STAND.md`, holt das Skript `origin/main` und
+  spiegelt es mit `git push <remote> origin/main:refs/heads/main` dorthin (nur was schon bei origin liegt, nie
+  force). Fehlt das Remote, wird still übersprungen; ein Fehler macht den Lauf nicht rot, steht aber als Hinweis
+  „Zweitziel <name>: nicht aktualisiert“ im Status.
 - **Schutz:** vor dem Schreiben prüft `pruefeSperre` den fertigen Text auf E-Mail-Adressen, IBAN,
   Telefonnummern, Beträge (`€`, `EUR`, Komma-Beträge) und token-ähnliche Zeichenfolgen (32 und mehr
   Base64-/Hex-Zeichen). Bei einem Treffer wird **nichts geschrieben**, der Lauf endet mit Exit 1, Status

@@ -10,6 +10,8 @@
  * Ziele (Umgebungsvariablen, `aus` oder leer schaltet ein Ziel ab; ein fehlendes Ziel wird uebersprungen):
  *   TP_STAND_VAULT_DATEI     Standard ~/.claude/projects/-Users-tristan-teppich-paradies-shopify-ai/memory/STAND.md
  *   TP_STAND_WERKBANK_DATEI  Standard ~/Developer/tp-werkbank/STAND.md (bei Aenderung: add, commit, pull --rebase, push)
+ *   TP_STAND_WERKBANK_ZWEIT  Standard `firma`: zweites Git-Remote der Werkbank; bei JEDEM Lauf wird dorthin
+ *                            `origin/main` gespiegelt (fehlt das Remote: still uebersprungen; Fehler = nur Hinweis)
  *
  * Exit 0 = geschrieben oder nichts zu tun; 1 = Schutz hat angeschlagen oder Git ist gescheitert; 2 = falscher Aufruf.
  */
@@ -22,7 +24,7 @@ import { privatDir, schreibStatus } from '../lib/routinen.mjs';
 import { schreibeDatei } from '../lib/sekretaer.mjs';
 import {
   sammle, baueAbschnitte, rendereInhalt, rendereDatei, inhaltAusDatei, inhaltsHash, pruefeSperre, sperreMeldung,
-  leseVersion, naechsteVersion, schreibeVersion, ziele, waehleVaultDatei, istEigeneDatei,
+  leseVersion, naechsteVersion, schreibeVersion, ziele, zweitZiel, waehleVaultDatei, istEigeneDatei,
 } from '../lib/stand-datei.mjs';
 
 const GIT_ZEITLIMIT_MS = 60_000;
@@ -130,6 +132,27 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     }
   }
 
+  // Zweitziel: bei jedem Lauf, auch ohne Aenderung (andere Laeufe committen ebenfalls in diese Arbeitskopie und pushen nur nach origin).
+  let zweitHinweis = null;
+  const zweit = zweitZiel(env);
+  if (zweit && ziel.werkbank && fs.existsSync(path.dirname(ziel.werkbank))) {
+    const ordner = path.dirname(ziel.werkbank);
+    let remotes = null;
+    try { remotes = String(git(ordner, ['remote'])).split('\n').map(z => z.trim()).filter(Boolean); } catch { remotes = null; }
+    // Kein solches Remote (oder Liste nicht lesbar): still ueberspringen, weder Fehler noch Hinweis.
+    if (remotes?.includes(zweit)) {
+      try {
+        git(ordner, ['fetch', 'origin', 'main']);
+        // Nur was schon bei origin liegt, nie lokale ungepushte Commits; kein force.
+        git(ordner, ['push', zweit, 'origin/main:refs/heads/main']);
+        bericht.push('Zweitziel aktuell');
+      } catch {
+        zweitHinweis = `Zweitziel ${zweit}: nicht aktualisiert`;
+        bericht.push(zweitHinweis);
+      }
+    }
+  }
+
   // Die Version erst merken, wenn geschrieben wurde: scheitert etwas davor, zaehlt der naechste Lauf dieselbe Nummer.
   schreibeVersion(privat, { version: neu.version, hash, gitOffen: Boolean(gitProblem) });
   if (ausgelassen) bericht.push(`${ausgelassen} Ausschreibungstitel ausgelassen (Schutz)`);
@@ -139,8 +162,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     status({ ok: false, art: 'git', meldung: gitProblem.slice(0, 300) });
     return 1;
   }
-  const hinweis = ausgelassen ? `${ausgelassen} Ausschreibungstitel ausgelassen (Schutz)` : undefined;
-  status({ ok: true, art: null, meldung: `Version ${neu.version}: ${bericht.join('; ')}`.slice(0, 300), hinweis: hinweis ?? null });
+  const hinweise = [ausgelassen ? `${ausgelassen} Ausschreibungstitel ausgelassen (Schutz)` : null, zweitHinweis].filter(Boolean);
+  status({ ok: true, art: null, meldung: `Version ${neu.version}: ${bericht.join('; ')}`.slice(0, 300), hinweis: hinweise.length ? hinweise.join('; ') : null });
   return 0;
 }
 
