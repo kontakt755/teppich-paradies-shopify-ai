@@ -2,7 +2,7 @@
 // Arbeitet nur mit lokalen Wegwerf-Repos (bare "origin" + zwei Checkouts), kein Netz.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -272,4 +272,44 @@ test('alte Sperre, deren Besitzer noch laeuft, wird nicht uebernommen', () => {
   utimesSync(sperre, alt, alt);
   assert.equal(sync('push', a, '--streng').status, 0);
   assert.ok(!existsSync(sperre));
+});
+
+test('zwei gleichzeitige Starter vor einer verwaisten Sperre: beide laufen nacheinander durch', async () => {
+  // Codex-Review #2581, Runde 2: die Uebernahme darf die frische Sperre des anderen nicht loeschen.
+  const { a } = aufbau();
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  for (let runde = 0; runde < 3; runde += 1) {
+    mkdirSync(sperre);
+    writeFileSync(join(sperre, 'pid'), '999999\n');
+    const alt = new Date(Date.now() - 10 * 60 * 1000);
+    utimesSync(sperre, alt, alt);
+    writeFileSync(join(a, `r${runde}.md`), `r${runde}\n`);
+    const start = () => new Promise((fertig) => {
+      const k = spawn('bash', [HOOK, '--streng', 'push', a], { env: { ...process.env, ...GIT_ENV } });
+      let err = '';
+      k.stderr.on('data', (d) => { err += d; });
+      k.on('close', (status) => fertig({ status, err }));
+    });
+    const [x, y] = await Promise.all([start(), start()]);
+    assert.equal(x.status, 0, x.err);
+    assert.equal(y.status, 0, y.err);
+    assert.ok(!existsSync(sperre), 'Sperre frei');
+    assert.ok(!existsSync(`${sperre}.uebernahme`), 'Uebernahme-Sperre frei');
+    assert.ok(!existsSync(join(a, '.git', 'rebase-merge')), 'kein haengender Rebase');
+    assert.equal(git(a, 'status', '--porcelain'), '');
+    assert.equal(git(a, 'rev-parse', 'HEAD'), git(a, 'rev-parse', 'origin/main'));
+  }
+});
+
+test('liegengebliebene Uebernahme-Sperre: Meldung, nichts veraendert', () => {
+  const { a } = aufbau();
+  writeFileSync(join(a, 'n.md'), 'n\n');
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(sperre); mkdirSync(`${sperre}.uebernahme`);
+  const alt = new Date(Date.now() - 10 * 60 * 1000);
+  utimesSync(sperre, alt, alt); utimesSync(`${sperre}.uebernahme`, alt, alt);
+  const r = sync('push', a, '--streng');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /liegengebliebene Uebernahme-Sperre/);
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'start');
 });

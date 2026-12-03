@@ -115,12 +115,25 @@ grep -qxF '/MEMORY.md merge=union' "$ATTR" 2>/dev/null \
 # 5 Minuten ist UND dieser Prozess nicht mehr laeuft - ein langer Netzaufruf
 # verliert seine Sperre also nicht (Codex-Review #2581).
 SPERRE="$GITDIR/gedaechtnis-sync.lock"
+# Die Uebernahme einer verwaisten Sperre laeuft selbst unter einer zweiten,
+# kurzen Sperre, und Alter und Besitzer werden erst DARIN geprueft. Sonst
+# loescht ein zweiter Starter mit veraltetem Pruefergebnis die frische Sperre
+# des ersten (Codex-Review #2581, Runde 2). Bleibt die Uebernahme-Sperre selbst
+# liegen (Prozess mittendrin beendet), wird nichts geraten: Meldung, kein Sync.
+UEBERNAHME="$SPERRE.uebernahme"
 if [ -d "$SPERRE" ] && [ -n "$(find "$SPERRE" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
-  BESITZER=$(cat "$SPERRE/pid" 2>/dev/null)
-  case "$BESITZER" in ''|*[!0-9]*) BESITZER='' ;; esac
-  if [ -z "$BESITZER" ] || ! kill -0 "$BESITZER" 2>/dev/null; then
-    rm -f "$SPERRE/pid" 2>/dev/null
-    rmdir "$SPERRE" 2>/dev/null
+  if mkdir "$UEBERNAHME" 2>/dev/null; then
+    if [ -d "$SPERRE" ] && [ -n "$(find "$SPERRE" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
+      BESITZER=$(cat "$SPERRE/pid" 2>/dev/null)
+      case "$BESITZER" in ''|*[!0-9]*) BESITZER='' ;; esac
+      if [ -z "$BESITZER" ] || ! kill -0 "$BESITZER" 2>/dev/null; then
+        rm -f "$SPERRE/pid" 2>/dev/null
+        rmdir "$SPERRE" 2>/dev/null
+      fi
+    fi
+    rmdir "$UEBERNAHME" 2>/dev/null
+  elif [ -n "$(find "$UEBERNAHME" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
+    melde "liegengebliebene Uebernahme-Sperre $UEBERNAHME - nichts veraendert. Laeuft kein Sync mehr: Ordner von Hand entfernen."
   fi
 fi
 SPERRE_MEINE=0
