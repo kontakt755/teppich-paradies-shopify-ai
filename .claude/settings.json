@@ -89,6 +89,15 @@
             "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/.claude/hooks/deploy-command-guard.mjs\" ] || d=\"$(git rev-parse --show-toplevel 2>/dev/null)\"; [ -f \"$d/.claude/hooks/deploy-command-guard.mjs\" ] || d=\"$HOME/teppich-paradies-shopify-ai\"; node \"$d/.claude/hooks/deploy-command-guard.mjs\" PreToolUse \"Shopify-Deploy-Befehl erkannt: zuerst npm run workflow:doctor laufen lassen - der meldet alle Blocker in einem Durchlauf statt sechsmal nacheinander. Bei Fehlern zusaetzlich .ai/DEPLOYMENT-TROUBLESHOOTING.md lesen, dort stehen bereits geloeste Faelle mit funktionierendem Fix.\""
           }
         ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/.claude/hooks/agent-modell-hinweis.mjs\" ] || d=\"$(git rev-parse --show-toplevel 2>/dev/null)\"; [ -f \"$d/.claude/hooks/agent-modell-hinweis.mjs\" ] || d=\"$HOME/teppich-paradies-shopify-ai\"; node \"$d/.claude/hooks/agent-modell-hinweis.mjs\""
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
