@@ -102,6 +102,9 @@
         <button class="tp-bf__bequem-link" type="button" data-bf-open="anfrage" aria-haspopup="dialog" aria-controls="tp-bf-dlg-{{ section.id }}">
           {{- section.settings.bequem_link | escape -}}
         </button>
+        {%- if bf_mk contains 'ja' -%}
+          <a class="tp-bf__muster-link" href="/pages/muster">Kostenlose Muster bestellen</a>
+        {%- endif -%}
       </div>
       <p class="tp-bf__ok" data-bf-ok role="status" hidden>
         <b>Danke, Ihre Anfrage ist angekommen.</b> Wir melden uns persönlich bei Ihnen.

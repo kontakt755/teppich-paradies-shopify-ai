@@ -214,6 +214,13 @@
                 {%- render 'tp-teppichboden-kampagne-kasten', variante: 'einschub' -%}
               </li>
             {%- endif -%}
+            {%- comment -%} Desktop (Optik 03.12.2026): Musterkasten nach der zweiten Reihe statt vor dem Raster {%- endcomment -%}
+            {%- if forloop.index == 6 or forloop.last and forloop.index < 6 -%}
+              <li class="tp-raster-einschub-breit" id="tp-raster-einschub-breit-{{ section.id }}">
+                {{ 'tp-teppichboden-kampagne.css' | asset_url | stylesheet_tag }}
+                {%- render 'tp-teppichboden-kampagne-kasten', variante: 'einschub-breit' -%}
+              </li>
+            {%- endif -%}
           {%- endif -%}
         {% endfor %}
       {% endcapture %}
@@ -279,6 +286,16 @@
     .tp-raster-einschub {
       display: block;
       grid-column: 1 / -1;
+    }
+  }
+
+  /* Einschub ab 750 px (Optik 03.12.2026): Musterkasten nach der zweiten Produktreihe. */
+  .tp-raster-einschub-breit {
+    grid-column: 1 / -1;
+  }
+  @media screen and (max-width: 749px) {
+    .tp-raster-einschub-breit {
+      display: none;
     }
   }
 
