@@ -83,7 +83,7 @@ const NUR_LESEN = ['einkauf-dryrun', 'einkauf-klaerung', 'lexikon', 'bildrechte'
 const KOPIEREN = ['verbrauch', 'bestelluebersicht', 'kennzahlen', 'organisation', 'aktualisierung.json', 'sicherungsstand.json', 'auftragsstatus.json', 'kettelversand.json', 'auftragsverlauf.json', 'musterherkunft.json', 'musterlager.json', 'muster-druckliste.json', 'mustersperre.json', 'prozesslinks.json',
   // Kunden & Auftraege, Warenkoerbe, Shop-Wache, Bestand und Erfuellung: ohne diese Ordner
   // zeigte die Pruefung leere Ansichten und Klickstrecken liefen gegen nichts.
-  'kunden', 'angebote', 'warenkoerbe', 'shopwache', 'bestand', 'erfuellung',
+  'kunden', 'angebote', 'lexware-angebote', 'warenkoerbe', 'shopwache', 'bestand', 'erfuellung',
   // Beschreibbare Einzeldateien (Rueckrufe, Fallmarken, Fehlermeldungen): kopieren, damit ein
   // Klick in der Pruefung die echten nie trifft und die Ansicht trotzdem den echten Stand zeigt.
   'rueckrufe.json', 'muster-anrufe.json', 'serviceanfragen.json', 'lieferbelege', 'fallmarken.json', 'bestellmarken.json', 'muster-packen.json', 'muster-grossbrief.json', 'fehlermeldungen.json', 'fehlermeldungen-abgleich.json', 'fehlermeldungen',

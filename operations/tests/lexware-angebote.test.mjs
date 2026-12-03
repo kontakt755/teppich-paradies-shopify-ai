@@ -25,3 +25,12 @@ test('Faellig: ab Tag 5, nicht erreicht erst am Folgetag, zweites Nachfassen ab 
   assert.equal(nachfassFaellig(a, angerufen, am(13)), true);
   assert.equal(nachfassFaellig(a, { status: 'angerufen', angerufenAm: am(14).toISOString() }, am(20)), false);
 });
+
+test('Abschlussquote: angenommen gegen abgelehnt der letzten 365 Tage, null ohne entschiedene im Abruf', () => {
+  const jetzt = new Date('2026-12-03T08:00:00Z');
+  const d = angeboteAusLexware([{ quotations: [q(), q({ id: 'b1', voucherStatus: 'accepted' }), q({ id: 'b2', voucherStatus: 'accepted' }),
+    q({ id: 'b3', voucherStatus: 'rejected' }), q({ id: 'b4', voucherStatus: 'rejected', voucherDate: '2025-10-01T00:00:00.000+02:00' })] }], jetzt);
+  assert.deepEqual(d.abschluss, { zeitraumTage: 365, angenommen: 2, abgelehnt: 1 });
+  assert.deepEqual(d.angebote.map(a => a.id), ['a1']);
+  assert.equal(angeboteAusLexware({ quotations: [q()] }, jetzt).abschluss, null);
+});

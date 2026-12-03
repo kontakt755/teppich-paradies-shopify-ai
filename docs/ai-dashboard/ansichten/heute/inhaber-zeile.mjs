@@ -66,14 +66,25 @@ function fristTeil(tasks, jetzt) {
 }
 
 /**
+ * Faellige Lexware-Angebote (w-515): standen bis 03.12. nur unter Kunden › Angebote. Ein Teil der
+ * Zeile, keine eigene Karte und kein To-do - die Liste mit den Anruf-Knoepfen bleibt dort.
+ * null = nicht geladen oder Rolle sieht Lexware nicht; 0 = nichts zu sagen.
+ */
+function angeboteTeil(lexwareFaellig) {
+  if (!lexwareFaellig) return null;
+  return { text: `${plural(lexwareFaellig, 'Angebot', 'Angebote')} nachfassen`, ton: 'warn', href: '#/kunden?tab=angebote' };
+}
+
+/**
  * @param {object} p
  * @param {object|null|undefined} p.shop   /api/shopwache/status; undefined = Rolle sieht sie nicht
  * @param {object[]} p.tasks               normalisierte Aufgaben (state.tasks)
  * @param {boolean} p.aufgabenGeladen      issues.json da? Sonst keine "0 Entscheidungen" behaupten
  * @param {boolean} [p.kzOffen]            Kennzahlen-Kacheln aufgeklappt (Parameter kz)
+ * @param {number|null} [p.lexwareFaellig] heute faellige Lexware-Angebote; null = nicht geladen
  */
-export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, jetzt = new Date() }) {
-  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), entscheidungTeil(tasks, aufgabenGeladen), fristTeil(tasks, jetzt)].filter(Boolean);
+export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, lexwareFaellig = null, jetzt = new Date() }) {
+  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), angeboteTeil(lexwareFaellig), entscheidungTeil(tasks, aufgabenGeladen), fristTeil(tasks, jetzt)].filter(Boolean);
   const html = teile.map(t => {
     const klasse = `inhaber-teil${t.ton ? ` ${t.ton}` : ''}`;
     return t.param !== undefined

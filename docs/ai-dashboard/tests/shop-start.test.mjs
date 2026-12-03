@@ -12,19 +12,19 @@ import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mj
 
 const quelle = fs.readFileSync(new URL('../ansichten/heute.mjs', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?from ['"][^'"]+['"];\n/gm, '').replace(/^export\s/gm, '');
-function start(query = '', session = {}, { todos = [], abgleich = null, bestellungen = undefined, auftragsstatus = undefined, echtesAufraeumen = false, heuteDaten = {} } = {}) {
+function start(query = '', session = {}, { todos = [], abgleich = null, bestellungen = undefined, auftragsstatus = undefined, echtesAufraeumen = false, heuteDaten = {}, lexware = undefined } = {}) {
   const geladen = [], bloecke = [], sichten = [], waren = {};
   const rolle = session.benutzer?.rolle || 'inhaber';
   // Spiegel von ANSICHT_ROLLEN (kern/router.mjs): Shop-Kontrolle, Technik und Genossenschaften nur beim Inhaber.
   const darfAnsicht = name => rolle === 'inhaber' || !['shopwache', 'arbeit', 'akquise', 'insights', 'ausschreibungen'].includes(name);
   const ensure = ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'HeuteLieferanten',
     'MusterPacken', 'MusterAnrufe', 'Aktualisierung', 'HeuteMusterTexte', 'KundenRueckrufe', 'KundenFaelle', 'Serviceanfragen',
-    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen', 'Belege'];
+    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen', 'Belege', 'LexwareAngebote'];
   const kontext = Object.fromEntries(ensure.map(n => [`ensure${n}`, () => geladen.push(n)]));
   const state = { route: { view: 'heute', params: new URLSearchParams(query) }, session, tasks: [] };
   const block = name => () => { bloecke.push(name); return `<div>${name}</div>`; };
   const api = vm.runInNewContext(quelle + '\ndatenstandZeile=()=>"Datenstand"; viewAlltag=()=>"Expliziter Alltag"; ({viewHeute})', {
-    ...kontext, state, einkauf: { auftragsstatus }, kunden: { bestellungen }, heuteDaten, lieferantAnzeige,
+    ...kontext, state, einkauf: { auftragsstatus }, kunden: { bestellungen, lexware }, heuteDaten, lieferantAnzeige,
     // "Von uns abschicken" (#1995): die echten, reinen Funktionen - ohne Bestellstand kein Block.
     selbstAbschickenStand, selbstAbschickenBlock, rausgebenOhne, meineAufgabenBlock,
     musterNachfassenStand: () => ({ offen: [], erledigt: [], abgemeldet: [] }),
@@ -45,7 +45,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     restrollenZeile: () => '',
     // Fragen von Claude (Werkbank): eigener Baustein in ansichten/freigaben.mjs, Test werkbank-fragen-ansicht.test.mjs.
     werkbankFragenZeile: () => '',
-    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: block('Inhaberzeile'), nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
+    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
   });
   return { html: api.viewHeute(), geladen, bloecke, sichten, waren };
 }
@@ -72,6 +72,13 @@ test('Inhaber: Warenkennzahl zuerst, dann Warenbestellungen, darunter die Inhabe
   assert.ok(r.geladen.includes('Ausschreibungen'), 'Fristen der Ausschreibungen fuer die To-dos des Inhabers');
   for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'Akquise']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf`);
   assert.doesNotMatch(r.html, /Kennzahlen der letzten/, 'Kennzahlen-Kacheln erst auf Klick');
+});
+
+test('Inhaberzeile: faellige Lexware-Angebote erst nach dem Abruf, vorher keine Zahl (w-515)', () => {
+  const vorher = start();
+  assert.ok(vorher.geladen.includes('LexwareAngebote'), 'Heute laedt die Lexware-Angebote');
+  assert.equal(vorher.waren.inhaber.lexwareFaellig, null);
+  assert.equal(start('', {}, { lexware: { verfuegbar: true, zeilen: [] } }).waren.inhaber.lexwareFaellig, 3);
 });
 
 test('rote To-dos stehen als "Probleme" unter den Warenbestellungen; gelbe nicht (w-206, Prüfung 05.11.)', () => {

@@ -5361,7 +5361,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const s = status[a.id] || {};
         return { ...a, alterTage: alterTage(a.datum, jetzt), faellig: nachfassFaellig(a, s, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null };
       }).sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
-      return { verfuegbar: true, stand: daten.stand || null, zeilen };
+      return { verfuegbar: true, stand: daten.stand || null, zeilen, abschluss: daten.abschluss || null };
     },
 
     async lexwareAngebotSetzen(payload = {}, benutzer = null) {
