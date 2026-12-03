@@ -64,6 +64,7 @@
     "task": "node scripts/task.mjs",
     "benutzer": "node operations/scripts/benutzer.mjs",
     "fehler": "node operations/scripts/fehlermeldungen.mjs",
+    "waechter:vorpruefung": "node operations/scripts/chat-waechter-vorpruefung.mjs",
     "routine": "node operations/scripts/claude-lauf.mjs",
     "datenstand:pruefen": "node operations/scripts/datenstand-pruefen.mjs",
     "musterkunden:liste": "node operations/scripts/musterkunden-liste.mjs",

@@ -176,6 +176,7 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
