@@ -162,6 +162,11 @@ test('Kautschuk bekommt eine eigene Vorlage mit derselben Produktkarte wie Kork,
   assert.deepEqual(kautschuk.order, ['hero', 'main', 'guide']);
   assert.equal(kautschuk.sections.hero.settings.image, 'shopify://shop_images/kautschukboden-treppenhaus-rot.jpg');
   assert.deepEqual(kautschuk.sections.main, kork.sections.main);
-  assert.doesNotMatch(JSON.stringify(kautschuk), /Kork|Parkett|Linoleum|Suberra|Quercina/);
+  // Erlaubt ist nur der bewusste Querverweis auf die Linoleum-Kategorie im Ratgeber-Intro (SEO-Links 12/2026).
+  const querverweis = '<p>Einen weiteren elastischen Belag zeigt die Kategorie <a href=\"/collections/linoleumboden-1\">Linoleumboden</a>.</p>';
+  assert.ok(kautschuk.sections.guide.settings.intro.includes(querverweis));
+  const ohneQuerverweis = structuredClone(kautschuk);
+  ohneQuerverweis.sections.guide.settings.intro = ohneQuerverweis.sections.guide.settings.intro.replace(querverweis, '');
+  assert.doesNotMatch(JSON.stringify(ohneQuerverweis), /Kork|Parkett|Linoleum|Suberra|Quercina/);
   for (const datei of ['blocks/paket-auswahl.liquid', 'blocks/tp-rollware-rechner.liquid', 'blocks/tp-zubehoer-empfehlung.liquid', 'snippets/sorting.liquid']) assert.match(read(datei), /Kautschukboden/, datei);
 });
