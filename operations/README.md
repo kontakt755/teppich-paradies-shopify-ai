@@ -1387,6 +1387,19 @@ Log: `~/teppich-paradies-analyse/linkpruefung-2026-11-11/lauf.log`.
 **Nach Abschluss entladen:** `launchctl bootout gui/$(id -u)/net.teppich-paradies.linkpruefung`;
 die installierte Plist entfernen, damit der Dienst nach Anmeldung nicht erneut laeuft.
 
+## Vorpruefung des Chat-Waechters (w-416)
+
+Die geplante App-Aufgabe `chat-waechter` (alle 30 Min.) braucht App-Werkzeuge (Chats lesen,
+anstossen, archivieren) und kann deshalb kein Mac-Dienst werden. Gemessen 26.11.–03.12.:
+324 von 360 Laeufen ohne Wirkung, nachts 105 von 108, je Leerlauf rund 14 Werkzeugaufrufe.
+`npm run -s waechter:vorpruefung` ist ihr erster Schritt, ohne KI: liest die lokalen
+Sitzungsdateien der Desktop-App (offene, nicht arbeitende, nicht geplante Chats mit
+`lastActivityAt` nach `letzterLauf`) und das Merkmal der offenen PRs gegen `main`
+(Nummer, Head, Entwurf, CI). Ausgabe eine Zeile `START: …` oder `NICHTS: …`; bei `NICHTS`
+rueckt `letzterLauf` im Merkzettel vor und der Lauf endet sofort. Spaetestens alle 6 Std.
+und bei jedem Fehler `START`. Merkzettel: `~/teppich-paradies-analyse/chat-waechter/stand.json`
+(Feld `vorpruefung`, `gespart` zaehlt uebersprungene Laeufe fuers Nachmessen).
+
 ## Shop-Wache und Aufgabenwaechter (Mac-Dienste ohne Vorlage)
 
 `npm run shop:wache` (Dienst `net.teppich-paradies.shopwache`, stuendlich zur Minute 5) prueft den
