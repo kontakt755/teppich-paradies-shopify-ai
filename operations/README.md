@@ -825,10 +825,20 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   (Ordner 700, Datei 600, atomar); **v1 sendet und löst nichts aus.** Eine fehlende Datei gilt als leer, eine
   beschädigte ist ein Fehler. Der Bericht enthält einen Befund „Freigaben offen: n, <Nummern>“ (nur Nummern; der
   Schlüssel hängt an der Menge der Nummern, ein unveränderter Stand wird nicht erneut gemeldet).
-- **Wann:** Mo–Sa 7–19 Uhr (`imFenster`). Der erste Lauf ab 8 Uhr sendet den Tagesbericht (auch „Alles
-  ruhig“), spätere Läufe nur bei einem **neuen** Befund (Vergleich mit `$TP_PRIVAT_DIR/sekretaer/zuletzt.json`,
-  Rechte 600). Neue Bestellungen laufen im nächsten Bericht mit, lösen aber allein nichts aus.
-  Außerhalb des Fensters wird nichts gesendet.
+- **Freigabe-Liste, Stufe 2 (03.12.2026):** dritte Quelle „Einkauf klären“ (bezahlte Bestellungen mit offenem
+  Einkauf, nur die Vorgangsnummer; dieselbe Ermittlung wie der Bericht, `lib/einkauf-offen.mjs`; wird nie von Hand
+  abgehakt, sondern verschwindet von selbst). `offeneFreigaben` liefert zusätzlich `quellen` (je Quelle letzter
+  erfolgreicher Lauf und `ok`; Entwürfe nach Fenster und `stummNachMin` des Laufs, Ausschreibungen 8 Tage, Einkauf
+  26 Stunden). Bei „Nicht nötig“ wählt der Inhaber einen von vier festen Gründen (`grund` im Abhak-Stand, dazu die
+  Art `quelle`). Auswertung nur mit Zahlen: `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`.
+- **Wann:** Mo–Sa 7–19 Uhr (`imFenster`), **höchstens zwei Bündel am Tag** (03.12.2026): der erste Lauf ab 8 Uhr
+  sendet den Tagesbericht (auch „Alles ruhig“), ab 14 Uhr gibt es ein zweites Bündel – nur wenn es seit dem
+  Tagesbericht neue Befunde gibt (`zuletzt.json`: `schluessel`, `tagesbericht`, `zweitesBuendel`, Rechte 600).
+  Dazwischen geht sofort nur ein **dringender** neuer Befund raus (Feld `dringend`): Störungen und stumme Dienste,
+  „Anmeldung nötig“, Musterautomatik, nicht lesbare Bestelldaten und Ausschreibungsfristen in höchstens 3 Tagen
+  („Ausschreibung: Frist in n Tagen (F-…)“, nur die Nummer, nie der Titel; `treffer` in
+  `ausschreibungen/status.json`). „Einkauf offen“, „Freigaben offen“, das Codex-Kontingent und „Neu bezahlt“
+  warten auf das nächste Bündel. Außerhalb des Fensters wird nichts gesendet.
 - **Datensparsamkeit:** Telegram bekommt nur Vorgangsnummern (`#1066`), Dienst- und Zugangsnamen, den festen
   Handgriff, Zahlen und den Link; nie Namen, Adressen oder Mailtexte. Höchstens 15 Zeilen.
 - **Telegram einrichten (selbst, nie im Chat):** bei BotFather einen Bot anlegen, dem Bot einmal schreiben,
