@@ -25,14 +25,16 @@
 #   - Konflikte: nie eine Seite pauschal gewinnen lassen (frueher checkout --theirs,
 #     das beim Rebase die EIGENE Fassung nimmt und die fremde Datei still verwarf -
 #     v. a. MEMORY.md, in die viele Sitzungen je eine Zeile schreiben). Stattdessen
-#     fuer *.md ein Union-Merge (beide Zeilenlisten bleiben, Regel in
+#     nur fuer den Index MEMORY.md ein Union-Merge (beide Zeilenlisten bleiben, Regel in
 #     .git/info/attributes des Vaults, der Vault-Inhalt bleibt unveraendert).
-#     Bleibt ein Konflikt (Binaerdatei, geloescht gegen geaendert): Rebase abbrechen,
+#     Jeder andere Konflikt (Notiz mit Kopfdaten, Binaerdatei, geloescht gegen
+#     geaendert): Rebase abbrechen,
 #     nichts verwerfen, lokal committet lassen, melden.
 #   - Sichtbarkeit: nach pull/push wird der Abstand zu origin/main geprueft; liegt der
 #     Vault vor oder hinter dem Fernstand, steht eine Zeile da (beim pull auf stdout
 #     = im Sitzungskontext). Sauberer, aktueller Stand: keine Ausgabe.
-#   - Sperre: mkdir-Sperre in .git des Vaults (aelter als 5 Minuten = verwaist),
+#   - Sperre: mkdir-Sperre mit Prozessnummer in .git des Vaults (verwaist erst, wenn
+#     aelter als 5 Minuten und der Besitzer nicht mehr laeuft),
 #     damit zwei gleichzeitige Laeufe sich nicht in die Quere kommen.
 #   - Aufruf: gedaechtnis-sync.sh [--streng] pull|push [ordner]. Ordner-Standard ist
 #     der Gedaechtnis-Ordner des Hauptcheckouts unter ~/.claude/projects.
@@ -93,25 +95,42 @@ fi
 cd "$ORDNER" || melde "Ordner nicht lesbar: $ORDNER"
 git remote get-url origin >/dev/null 2>&1 || exit 0
 
-# Union-Merge fuer Markdown: Konflikte in Zeilenlisten behalten beide Seiten.
+# Union-Merge nur fuer den Index MEMORY.md: eine reine Zeilenliste, bei der im
+# Konflikt beide Seiten bleiben duerfen. Notizen mit Kopfdaten (z. B.
+# `status: in-arbeit` gegen `status: fertig`) bekaemen sonst doppelte Felder,
+# und der Uebergabe-Parser naehme das falsche (Codex-Review #2581). Dort bricht
+# der Rebase ab, nichts wird verworfen.
 # Nur lokale Einstellung (.git/info/attributes), kein Eingriff in den Vault-Inhalt.
 GITDIR=$(git rev-parse --absolute-git-dir 2>/dev/null) || melde "Git-Verzeichnis nicht lesbar: $ORDNER"
 mkdir -p "$GITDIR/info" 2>/dev/null
-grep -qxF '*.md merge=union' "$GITDIR/info/attributes" 2>/dev/null \
-  || echo '*.md merge=union' >> "$GITDIR/info/attributes" 2>/dev/null
+ATTR="$GITDIR/info/attributes"
+if grep -qxF '*.md merge=union' "$ATTR" 2>/dev/null; then
+  grep -vxF '*.md merge=union' "$ATTR" > "$ATTR.neu" 2>/dev/null; mv "$ATTR.neu" "$ATTR" 2>/dev/null
+fi
+grep -qxF '/MEMORY.md merge=union' "$ATTR" 2>/dev/null \
+  || echo '/MEMORY.md merge=union' >> "$ATTR" 2>/dev/null
 
-# Sperre gegen zwei gleichzeitige Laeufe; verwaist nach 5 Minuten, Wartezeit ca. 10 s.
+# Sperre gegen zwei gleichzeitige Laeufe, Wartezeit ca. 10 s. Die Sperre traegt
+# die Prozessnummer ihres Besitzers. Verwaist ist sie erst, wenn sie aelter als
+# 5 Minuten ist UND dieser Prozess nicht mehr laeuft - ein langer Netzaufruf
+# verliert seine Sperre also nicht (Codex-Review #2581).
 SPERRE="$GITDIR/gedaechtnis-sync.lock"
 if [ -d "$SPERRE" ] && [ -n "$(find "$SPERRE" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
-  rmdir "$SPERRE" 2>/dev/null
+  BESITZER=$(cat "$SPERRE/pid" 2>/dev/null)
+  case "$BESITZER" in ''|*[!0-9]*) BESITZER='' ;; esac
+  if [ -z "$BESITZER" ] || ! kill -0 "$BESITZER" 2>/dev/null; then
+    rm -f "$SPERRE/pid" 2>/dev/null
+    rmdir "$SPERRE" 2>/dev/null
+  fi
 fi
 SPERRE_MEINE=0
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if mkdir "$SPERRE" 2>/dev/null; then SPERRE_MEINE=1; break; fi
+  if mkdir "$SPERRE" 2>/dev/null; then SPERRE_MEINE=1; echo "$$" > "$SPERRE/pid" 2>/dev/null; break; fi
   sleep 1
 done
 [ "$SPERRE_MEINE" = 1 ] || melde "anderer Sync-Lauf aktiv (Sperre $SPERRE) - nichts veraendert, naechster Lauf holt es nach."
-trap 'rmdir "$SPERRE" 2>/dev/null' EXIT
+# Nur die eigene Sperre freigeben.
+trap 'if [ "$(cat "$SPERRE/pid" 2>/dev/null)" = "$$" ]; then rm -f "$SPERRE/pid" 2>/dev/null; rmdir "$SPERRE" 2>/dev/null; fi' EXIT
 
 case "$MODUS" in
   pull)
@@ -131,11 +150,12 @@ case "$MODUS" in
     fi
     # Nur bei einem Konflikt laeuft ein Rebase; ohne Netz scheitert gleich der push unten.
     if ! git pull -q --rebase origin main >/dev/null 2>&1 && [ -d "$(git rev-parse --git-path rebase-merge)" ]; then
-      # Die *.md-Konflikte hat der Union-Merge schon geloest; was hier noch steht
-      # (Binaerdatei, geloescht gegen geaendert), wird nie pauschal entschieden:
+      # Konflikte im Index MEMORY.md hat der Union-Merge schon geloest; was hier noch
+      # steht (Notiz mit Kopfdaten, Binaerdatei, geloescht gegen geaendert), wird nie
+      # pauschal entschieden:
       # Rebase abbrechen, beide Staende bleiben (lokal committet / auf origin).
       git rebase --abort >/dev/null 2>&1
-      melde "Konflikt mit dem Fernstand nicht loesbar (z. B. geloescht gegen geaendert) - lokal committet, nicht gepusht, nichts verworfen. Von Hand zusammenfuehren: $ORDNER"
+      melde "Konflikt mit dem Fernstand nicht loesbar (z. B. dieselbe Notiz auf beiden Rechnern geaendert) - lokal committet, nicht gepusht, nichts verworfen. Von Hand zusammenfuehren: $ORDNER"
     fi
     git push -q origin main >/dev/null 2>&1 \
       || melde "push fehlgeschlagen - Notizen sind lokal committet, aber nicht auf dem anderen Rechner."

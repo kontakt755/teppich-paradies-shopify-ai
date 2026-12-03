@@ -224,3 +224,52 @@ test('Projektordner ausserhalb eines Repositorys (w-517): Ordner aus dem Reposit
   assert.equal(r.status, 1);
   assert.ok(r.stderr.includes(join(home, '.claude', 'projects', haupt.replace(/\//g, '-'), 'memory')), r.stderr);
 });
+
+test('Notiz mit Kopfdaten auf beiden Rechnern geaendert: kein Union, Abbruch ohne doppelte Felder', () => {
+  // Codex-Review #2581: Union ueber alle *.md ergab `status: in-arbeit` plus
+  // `status: fertig`; der Uebergabe-Parser nahm `fertig`, die offene Aufgabe verschwand.
+  const { a, b } = aufbau();
+  const kopf = (status) => `---\nstatus: ${status}\n---\nUebergabe\n`;
+  writeFileSync(join(a, 'uebergabe.md'), kopf('offen'));
+  sync('push', a);
+  sync('pull', b);
+  writeFileSync(join(a, 'uebergabe.md'), kopf('fertig'));
+  assert.equal(sync('push', a).status, 0);
+  writeFileSync(join(b, 'uebergabe.md'), kopf('in-arbeit'));
+  const r = sync('push', b, '--streng');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Konflikt mit dem Fernstand nicht loesbar/);
+  assert.ok(!existsSync(join(b, '.git', 'rebase-merge')), 'kein haengender Rebase');
+  assert.equal(readFileSync(join(b, 'uebergabe.md'), 'utf8'), kopf('in-arbeit'), 'lokale Fassung unveraendert, ein Statusfeld');
+  assert.equal(git(b, 'show', 'origin/main:uebergabe.md'), kopf('fertig').trim(), 'Fernstand unveraendert');
+});
+
+test('alte Einstellung `*.md merge=union` wird durch die enge Regel ersetzt', () => {
+  const { a } = aufbau();
+  mkdirSync(join(a, '.git', 'info'), { recursive: true });
+  writeFileSync(join(a, '.git', 'info', 'attributes'), '*.md merge=union\n');
+  sync('pull', a);
+  const attr = readFileSync(join(a, '.git', 'info', 'attributes'), 'utf8');
+  assert.doesNotMatch(attr, /^\*\.md merge=union$/m);
+  assert.match(attr, /^\/MEMORY\.md merge=union$/m);
+});
+
+test('alte Sperre, deren Besitzer noch laeuft, wird nicht uebernommen', () => {
+  const { a } = aufbau();
+  writeFileSync(join(a, 'n.md'), 'n\n');
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(sperre);
+  writeFileSync(join(sperre, 'pid'), `${process.pid}\n`);
+  const alt = new Date(Date.now() - 10 * 60 * 1000);
+  utimesSync(sperre, alt, alt);
+  const r = sync('push', a, '--streng');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /anderer Sync-Lauf aktiv/);
+  assert.ok(existsSync(join(sperre, 'pid')), 'fremde Sperre samt Besitzer bleibt');
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'start', 'nichts committet');
+  // Besitzer beendet: jetzt gilt die alte Sperre als verwaist.
+  writeFileSync(join(sperre, 'pid'), '999999\n');
+  utimesSync(sperre, alt, alt);
+  assert.equal(sync('push', a, '--streng').status, 0);
+  assert.ok(!existsSync(sperre));
+});
