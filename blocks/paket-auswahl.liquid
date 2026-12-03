@@ -622,6 +622,14 @@
       <p data-package-hint-detail></p>
       <button type="button" data-package-reset>Zurück zur empfohlenen Menge</button>
     </div>
+    {% comment %}
+      Excellence 2027, Paket C: Plausibilitaetshinweis bei sehr grosser Flaeche
+      (Vertipper wie 9999 statt 99,99 liefen ohne jede Rueckfrage durch). Nur
+      ein Hinweis - die Bestellung bleibt moeglich, Menge und Preis unberuehrt.
+    {% endcomment %}
+    <div class="carpet-package__deviation-{{ package_selector_id }}" data-menge-hinweis data-tel="{{ settings.tp_vs_telefon | strip | escape }}" hidden>
+      <p data-menge-hinweis-text></p>
+    </div>
   </div>
 
   {% comment %}
@@ -859,6 +867,26 @@
       };
     }
 
+    // Paket C: ab dieser Flaeche fragt der Rechner nach, ob die Eingabe stimmt.
+    // Keine Obergrenze - der Kaufknopf bleibt aktiv.
+    const GROSSE_MENGE_SQM = 300;
+    const mengeHinweis = component.querySelector('[data-menge-hinweis]');
+    const ganzzahlFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+
+    function renderMengeHinweis(packages, actualSqm) {
+      if (!mengeHinweis) return;
+      const gross = actualSqm >= GROSSE_MENGE_SQM;
+      mengeHinweis.hidden = !gross;
+      const text = mengeHinweis.querySelector('[data-menge-hinweis-text]');
+      if (!text) return;
+      const tel = mengeHinweis.getAttribute('data-tel');
+      text.textContent = gross
+        ? 'Große Menge: ' + ganzzahlFormat.format(packages) + ' Originalpakete = ' + moneyFormat.format(actualSqm) +
+          '\u00a0m². Bitte prüfen Sie die Fläche. Für so große Flächen machen wir Ihnen gern ein Angebot' +
+          (tel ? ' – Telefon ' + tel + '.' : '.')
+        : '';
+    }
+
     function renderDeviation(hatEingabe, packages) {
       if (!packageHint) return;
       const recommended = computePackagesFor(desiredSqm);
@@ -984,6 +1012,7 @@
       }
 
       renderDeviation(hatEingabe, packages);
+      renderMengeHinweis(packages, actualSqm);
 
       return packages;
     }
@@ -1153,8 +1182,11 @@
       // Stehen Punkt UND Komma zusammen in der Eingabe, ist der Punkt
       // Tausendertrennzeichen (deutsches Format) - sonst ist das einzige
       // vorhandene Trennzeichen (Punkt ODER Komma) das Dezimaltrennzeichen.
+      // Paket C: Auch mehrere Punkte ("1.234.567") sind Tausendertrennzeichen -
+      // das Muster laesst sie zu, die Umwandlung scheiterte bisher daran.
+      const punkte = (text.match(/\./g) || []).length;
       const normalized =
-        text.indexOf('.') !== -1 && text.indexOf(',') !== -1
+        punkte > 1 || (punkte === 1 && text.indexOf(',') !== -1)
           ? text.replace(/\./g, '').replace(',', '.')
           : text.replace(',', '.');
 

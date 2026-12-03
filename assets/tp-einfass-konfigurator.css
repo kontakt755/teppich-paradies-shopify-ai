@@ -80,6 +80,8 @@
   font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .tp-ek__groesse:hover { border-color: var(--tp-ek-ink); }
+/* Paket C: am Handy 44 px Klickflaeche (vorher 36 px hoch) */
+@media (max-width: 749px) { .tp-ek__groesse { min-height: 44px; padding-inline: 14px; } }
 .tp-ek__groesse[aria-pressed="true"] { border-color: var(--tp-ek-green); background: var(--tp-ek-green-soft); color: var(--tp-ek-green); }
 .tp-ek__grenzen { margin: 8px 0 0; font-size: var(--tp-fs-xs); color: var(--tp-ek-muted); }
 .tp-ek__fehler { margin: 8px 0 0; font-size: var(--tp-fs-sm); color: #a62020; }

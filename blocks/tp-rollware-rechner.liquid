@@ -330,19 +330,27 @@
       {%- if tp_rc_min_laenge_cm > 0 -%}
         <p class="tp-rwc-note" data-mindest-hint>Mindestbestellmenge: {{ tp_rc_min_laenge_m }} m Länge. Kürzere Längen liefern und berechnen wir mit {{ tp_rc_min_laenge_m }} m.</p>
       {%- endif -%}
-      <p class="tp-rwc-note tp-rwc-note-error" data-error-min hidden>Mindestlänge {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}</p>
+      {%- comment -%}
+        Excellence 2027, Paket C: Die Meldung nennt Feld und erlaubten Bereich
+        (vorher nur "Mindestlaenge 100 cm" - wer "3,5" fuer Meter tippte, erfuhr
+        nicht, dass cm gemeint sind). Feste IDs: snippets/tp-formular haengt den
+        jeweils sichtbaren Fehler per aria-describedby ans Feld und sagt ihn an.
+      {%- endcomment -%}
+      {%- capture tp_rc_grenze_max -%}{%- if tp_rc_max_laenge_cm >= 100 -%}{%- render 'tp-meter-de', cm: tp_rc_max_laenge_cm -%}{%- endif -%}{%- endcapture -%}
+      {%- assign tp_rc_grenze_max = tp_rc_grenze_max | strip -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-min-{{ tp_rc_id }}" data-error-min hidden>Länge des Stücks: mindestens {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}{% if tp_rc_grenze_max != blank %}, höchstens {{ tp_rc_grenze_max }} m{% endif %}. Bitte in cm eingeben – für 3,5 m also 350.</p>
       {%- comment -%}
         Das Attribut heisst noch data-error-comma, meldet aber jede nicht
         lesbare Angabe (Buchstaben, zwei Kommas, Minus).
       {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" data-error-comma hidden>Bitte nur eine Zahl in cm eingeben – zum Beispiel 350.</p>
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-format-{{ tp_rc_id }}" data-error-comma hidden>Bitte nur eine Zahl in cm eingeben – zum Beispiel 350.</p>
       {%- comment -%}
         Der Bestand wird bei Rollenware nicht getrackt, Shopify nimmt also jede
         Menge an. Ohne Obergrenze landete ein Vertipper (4000 statt 400)
         kommentarlos als Bestellung ueber mehrere hundert Quadratmeter im
         Warenkorb. Darueber wird beraten statt blockiert.
       {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" data-error-max hidden></p>
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-max-{{ tp_rc_id }}" data-error-max hidden></p>
       {%- comment -%}
         Bahnen aus dem Raummass-Helfer (z. B. 2 x 200 x 560 statt 1 x 400 x 560):
         eine Warenkorbzeile ueber die Gesamtlaenge, Vermerk "Zuschnitt" fuer
@@ -1314,6 +1322,8 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-text b { font-size: var(--tp-fs-sm); line-height: 1.25; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-text small { font-size: var(--tp-fs-sm); color: #595959; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-preis { font-size: var(--tp-fs-md); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* Paket C: nicht gewaehltes Zubehoer ruhig - der Betrag zaehlt nicht zur Summe. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte:not(:has(input:checked)) .tp-rwc-karte-preis { font-weight: 400; color: #595959; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; align-items: end; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder[hidden] { display: none; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder .tp-rwc-select,
@@ -2291,8 +2301,10 @@ function tpRwcInit{{ tp_rc_id }}() {
       var lUmfang = w > 0 && len > 0 ? Math.ceil((2 * (w + len)) / 100 - 1e-9) : 0;
       var lMeterVorschlag = an ? m : geteilt ? 0 : leisteStreifen(lUmfang, mat.rolleCm).meter;
       if (lPreisEl && lPreisV) {
+        // Paket C: nicht angehakt steht der Betrag als Aufpreis ("+ ..."),
+        // damit er nicht wie ein Teil der Summe darunter liest. Nur Anzeige.
         lPreisEl.textContent = lMeterVorschlag > 0
-          ? fmt(lMeterVorschlag * parseFloat(lPreisV.price) / 100) + ' €'
+          ? (an ? '' : '+ ') + fmt(lMeterVorschlag * parseFloat(lPreisV.price) / 100) + ' €'
           : fmt(parseFloat(lPreisV.price) / 100) + ' € / m';
       } else if (lPreisEl) {
         lPreisEl.textContent = '';
@@ -2345,7 +2357,7 @@ function tpRwcInit{{ tp_rc_id }}() {
       if (hPreisEl && haftVarianten.length) {
         hPreisEl.textContent = 'ab ' + fmt(Math.min.apply(null, haftVarianten.map(function (v) { return v.price; })) / 100) + ' € / m';
       }
-      var hPreisSetzen = function (b) { if (hPreisEl && b) hPreisEl.textContent = fmt(b.summe) + ' €'; };
+      var hPreisSetzen = function (b) { if (hPreisEl && b) hPreisEl.textContent = (hAn ? '' : '+ ') + fmt(b.summe) + ' €'; };
       var beste = showH ? haftZuschnitt(haftVarianten, w, len, geteilt) : null;
       hPreisSetzen(beste);
       if (hHint) {
@@ -2785,10 +2797,13 @@ function tpRwcInit{{ tp_rc_id }}() {
       var fehltJetzt = fehlendesFeld();
       if (extras && extras.leisteInvalid) ctaHint.textContent = extras.leisteInvalidField === 'hoehe' ? 'Bitte eine lieferbare Fußleisten-Höhe wählen' : 'Bitte Fußleisten-Länge angeben';
       else if (extras && extras.holzInvalid) ctaHint.textContent = 'Bitte Länge und Farbe der Sockelleiste angeben';
-      else if (wErr && wErr !== 'leer') ctaHint.textContent = wErr;
-      else if (lenFehler === 'ungueltig' || lenFehler === 'negativ') ctaHint.textContent = errComma ? errComma.textContent : 'Bitte Länge prüfen';
-      else if (!errMin.hidden) ctaHint.textContent = errMin.textContent;
-      else if (tooLong && errMax) ctaHint.textContent = errMax.textContent;
+      // Paket C: Die ausfuehrliche Meldung steht einmal, direkt am Feld
+      // (wunschError, errComma, errMin, errMax). Hier nur der Verweis aufs
+      // Feld - vorher stand derselbe Satz zweimal untereinander.
+      else if (wErr && wErr !== 'leer') ctaHint.textContent = wunschError ? 'Bitte Breite prüfen' : wErr;
+      else if (lenFehler === 'ungueltig' || lenFehler === 'negativ') ctaHint.textContent = 'Bitte Länge prüfen';
+      else if (errMin.dataset.tpRechner === '1') ctaHint.textContent = 'Bitte Länge prüfen';
+      else if (tooLong && errMax) ctaHint.textContent = 'Bitte Länge prüfen';
       else if (blocked) ctaHint.textContent = 'Bitte Länge prüfen';
       else if (fehltJetzt && fehltJetzt.feld === 'breite') ctaHint.textContent = 'Bitte Breite eingeben';
       else if (fehltJetzt) ctaHint.textContent = 'Bitte Länge eingeben';
@@ -2937,8 +2952,9 @@ function tpRwcInit{{ tp_rc_id }}() {
         var breiteFehlt = fehlt.feld === 'breite';
         // Sind beide Felder leer, nennt die Meldung auch beide - sonst tippt
         // der Kunde die Breite ein und stoesst sofort auf die naechste Huerde.
-        var fehlerText = breiteFehlt ? (wunschError && !wunschError.hidden ? wunschError.textContent : '')
-          : (!errMin.hidden ? errMin.textContent : (errMax && !errMax.hidden ? errMax.textContent : ''));
+        // Paket C: steht die Meldung schon am Feld, hier nur der Verweis.
+        var fehlerText = breiteFehlt ? (wunschError && !wunschError.hidden ? 'Bitte Breite prüfen.' : '')
+          : (!errMin.hidden || (errMax && !errMax.hidden) ? 'Bitte Länge prüfen.' : '');
         ctaHint.textContent = fehlerText || ((breiteFehlt && !lenRaw)
           ? 'Bitte Breite und Länge eingeben.'
           : (breiteFehlt ? 'Bitte Breite eingeben.' : 'Bitte Länge eingeben.'));
