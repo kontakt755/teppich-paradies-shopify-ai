@@ -69,7 +69,7 @@ export function neuerTeil(text = '') {
   return (ende < 0 ? zeilen : zeilen.slice(0, ende)).join('\n');
 }
 
-const klein = s => String(s ?? '').toLowerCase().replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/ue/g, 'ü').replace(/[^\S\n]+/g, ' ');
+const klein = s => String(s ?? '').toLowerCase().replace(/\bart\.?-?\s?nr\.?/g, 'artnr').replace(/\bfarb-?nr\.?/g, 'farbnr').replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/ue/g, 'ü').replace(/[^\S\n]+/g, ' ');
 
 /** Wendungen einer Absage. Bewusst eng: lieber ein Fall von Hand als ein falsch gesperrtes Muster. */
 const ABSAGE = [
@@ -83,7 +83,10 @@ const ABSAGE = [
 ];
 
 /** Zusagen im neuen Teil: dann ist die Mail gemischt oder widerruft eine Absage - nie selbst sperren. */
-const ZUSAGE = /\b(wieder (verfügbar|lieferbar|vorrätig|erhältlich|da)|(schicken|senden|versenden|liefern) wir|geht (heute |morgen |noch heute )?(raus|in den versand)|(ist|sind) unterwegs|wurden? (versandt|verschickt))\b/;
+const ZUSAGE = /\b(wieder (verfügbar|lieferbar|vorrätig|erhältlich|da)|(ist|sind|bleibt|bleiben) (noch |weiterhin |aber |dagegen |jedoch )?(lieferbar|verfügbar|vorrätig|erhältlich)|(schicken|senden|versenden|liefern) wir|geht (heute |morgen |noch heute )?(raus|in den versand)|aber (schon|ja)|(ist|sind) unterwegs|wurden? (versandt|verschickt))\b/;
+
+/** Satzteile einer Zeile ("A nicht lieferbar; B kommt"). Nicht an "Art.-Nr. " oder "Fb. " trennen. */
+const satzteile = z => z.split(/(?<!\b(?:Nr|Art|Fb|ca|bzw|z\.B))[;.!?]\s+|,\s+(?=(?:aber|jedoch|während|dagegen|sowie)\b)/i);
 
 /** Listenzeile unter einer Absage ("1× Art.-Nr. …", "- 1 × Linie - Farbe 32"). */
 const LISTE = /^\s*([-–•*·]\s*|\d+\s*[×x]\s*)/;
@@ -105,9 +108,14 @@ export function auswerten({ betreff = '', text = '' } = {}) {
   const nt = neuerTeil(text);
   const zeilen = nt.split('\n');
   const block = [];
+  let mehrdeutig = false;
   for (let i = 0; i < zeilen.length; i += 1) {
     if (!ABSAGE.some(r => r.test(klein(zeilen[i])))) continue;
-    block.push(zeilen[i]);
+    // Nur die Satzteile der Zeile, die selbst absagen (Codex 03.12.: "A nicht lieferbar; B ist lieferbar").
+    const teile = satzteile(zeilen[i]).filter(t => ABSAGE.some(r => r.test(klein(t))));
+    // Mehrere Artikel in einem absagenden Satz ("A nicht lieferbar, B aber schon"): nicht eindeutig.
+    if (teile.some(t => { const a = artikelAus(t); return a.artNr.length + a.linieFarbe.length > 1; })) mehrdeutig = true;
+    block.push(teile.join(' '));
     // Listenzeilen darunter, Leerzeilen dazwischen erlaubt; die erste andere Zeile beendet den Abschnitt.
     for (let j = i + 1; j < zeilen.length; j += 1) {
       if (!zeilen[j].trim()) continue;
@@ -124,6 +132,7 @@ export function auswerten({ betreff = '', text = '' } = {}) {
   let grund = null;
   if (!imText) grund = imBetreff ? 'nur der Betreff sagt ab' : null;
   else if (ZUSAGE.test(klein(nt))) grund = 'Mail enthält auch eine Zusage';
+  else if (mehrdeutig) grund = 'mehrere Artikel in einem Satz';
   else if (schluessel(alle) !== schluessel(imBlock)) grund = 'Mail nennt auch Artikel außerhalb der Absage';
   else if (!nt.includes('\n') && nt.length > 400) grund = 'Text ohne Zeilen – Zitat nicht sicher abtrennbar';
   return { absage: imText || imBetreff, sicher: imText && !grund, grund, artikel: imText && !grund ? imBlock : alle };

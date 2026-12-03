@@ -1197,12 +1197,12 @@ Zugang, Anmeldung abgelehnt, Netz), startet Claude wie bisher. Abschalten:
 Vorprüfung liest derselbe Takt per IMAP die Mails der Lieferanten-Domains mit „Muster“ (7 Tage) und erkennt
 ohne KI Absagen („Muster nicht (mehr) verfügbar/lieferbar/vorrätig“, „nicht (mehr) als Muster“,
 „Musterbestellung nicht möglich“) – nur im neuen Teil, nie in unserer zitierten Bestellung (HTML-Mails: Zitat vor
-der Umwandlung abgeschnitten). Gesperrt wird nur, wenn eine Zeile absagt, keine Zusage dabeisteht und jeder genannte
-Artikel in der Absage-Liste steht; gemischte Antworten oder eine Absage nur im Betreff gehen „von Hand“. Art.-Nr. oder
+der Umwandlung abgeschnitten). Gesperrt wird nur, wenn eine Zeile absagt, keine Zusage dabeisteht, ein absagender Satz höchstens
+einen Artikel nennt und jeder genannte Artikel in der Absage steht; gemischte Antworten oder eine Absage nur im Betreff gehen „von Hand“. Art.-Nr. oder
 Linie + Farbe werden über die Muster-SKUs des Lexikons zu `M-<Art.-Nr.>`; je SKU und offener Musterbestellung
 entsteht ein Ereignis in `mustersperre.json`, und die Farbe wird selbst im Shop gesperrt (`sperreImShop`,
-nur die Mustervarianten dieser SKU, mit Gegenprobe; Inhaber 03.12.2026). Vorher steht der Stand der Varianten als
-„Sperre begonnen“ in der Ablage, damit ein Abbruch den Rückweg nicht verliert. Im Shop schon gesperrte Farben
+nur die Mustervarianten dieser SKU, mit Gegenprobe; Inhaber 03.12.2026). Vorher wird der Stand der Varianten in
+`muster-absagen.json` vorgemerkt; bricht der Lauf ab, trägt der nächste ihn als „bitte prüfen“ mit Rückweg ein. Im Shop schon gesperrte Farben
 lässt der Lauf aus. Geht das nicht (Recht, Zugang,
 Gegenprobe), steht sie in Einkauf > Musterlager unter „Im Shop sperren“ („Erneut sperren“). In der Packstation
 steht das Muster als „kommt nicht“ mit „Kunde informieren…“ (Textvorschlag, nichts wird gesendet).
