@@ -3,7 +3,9 @@
 # den Projektzustand, statt ihn jede Sitzung neu herleiten zu lassen.
 set -euo pipefail
 
-cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}"
+# Immer das Repository, aus dem dieses Skript stammt: $CLAUDE_PROJECT_DIR zeigt
+# bei Sitzungen, die ausserhalb starten, auf einen fremden Ordner (w-517).
+cd "$(dirname "$0")/../.."
 
 # Hauptcheckout (losgeloest, sauber) still auf origin/main nachziehen; in
 # Worktrees, auf Branches und ohne Netz passiert nichts. Details im Skript.

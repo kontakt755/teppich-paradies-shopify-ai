@@ -49,7 +49,11 @@ hauptcheckout() {
   dirname "$common"
 }
 
-START="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
+# $CLAUDE_PROJECT_DIR nur, wenn er auf eine Arbeitskopie dieses Repositorys zeigt
+# (dort liegt dieser Hook); sonst (Sitzung ausserhalb oder in einem anderen
+# Repository gestartet, w-517) das Repository dieses Skripts.
+START="${CLAUDE_PROJECT_DIR:-}"
+[ -n "$START" ] && [ -f "$START/.claude/hooks/gedaechtnis-sync.sh" ] || START="$(cd "$(dirname "$0")/../.." && pwd)"
 PROJEKT="$(hauptcheckout "$START")"
 STANDARD="$HOME/.claude/projects/$(printf '%s' "$PROJEKT" | sed 's#/#-#g')/memory"
 ORDNER="${2:-${TP_GEDAECHTNIS_DIR:-$STANDARD}}"
