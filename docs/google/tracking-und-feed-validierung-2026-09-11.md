@@ -125,7 +125,7 @@ Einordnung:
 | im Kanal Google & YouTube | **225** = 141 Klebevinyl + 84 Klickvinyl |
 | nicht im Kanal | 176 = 122 Rollenware (50 Teppichboden, 63 Vinyl von der Rolle, 9 Linoleum) + 52 Zubehör/Leisten + 1 Teppichfliese + 1 Klickvinyl (`marlow-eiche-blond-klickvinyl-7mm`) |
 
-Rollenware ist damit wie in `GOOGLE_ROLLENWARE_EXCLUSION_PLAN.md` vorgesehen
+Rollenware ist damit wie in `docs/archiv/2026-09-wurzel/GOOGLE_ROLLENWARE_EXCLUSION_PLAN.md` vorgesehen
 ausgeschlossen; eine `opc-*`-Variante existiert nicht mehr.
 
 **Kanalstatus der 225:** `awaiting_review` 225 · `approved` 0 · `published` 0 ·
