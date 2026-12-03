@@ -133,6 +133,7 @@
     "daten:bulk": "node operations/scripts/bulk-zu-eingabe.mjs",
     "kurz": "node scripts/kurz.mjs",
     "handoff": "node scripts/handoff.mjs",
+    "auftrag": "node scripts/auftragsstand.mjs",
     "uebergaben": "node scripts/uebergaben.mjs",
     "worktrees:aufraeumen": "node scripts/worktrees-aufraeumen.mjs",
     "ratgeber:pdf": "node scripts/ratgeber-pdf.mjs",

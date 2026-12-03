@@ -10,6 +10,16 @@ jeder Runde (Kopf von `scripts/handoff.mjs`). Auto-Compact greift bei 50 %
 (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in `~/.claude/settings.json`) und fasst dann
 ungefragt zusammen - was dabei verloren geht, weiss danach niemand.
 
+## Zuerst: Auftragsstand statt Übergabetext
+
+Der Auftragsstand (`npm run -s auftrag`, `AGENTS.md`, „Gedächtnis, Übergaben und
+Review“) hält Ziel, Erledigtes, nächsten Schritt und erteilte Freigaben fest und
+kommt beim Sitzungsstart von selbst zurück – nach einer Kompaktierung und in
+einer neuen Sitzung derselben Arbeitskopie. Wer ihn führt, braucht den
+Übergabetext nur noch, wenn die Arbeit in eine andere Arbeitskopie oder auf
+einen anderen Rechner wandert. `npm run -s handoff` übernimmt die Felder aus dem
+Auftragsstand; die Platzhalter bleiben nur, wenn es keinen gibt.
+
 ## Wann
 
 - Der Benutzer sagt „Uebergabe“, „handoff“, „Prompt fuer neuen Chat“ o. ae.
