@@ -18,7 +18,7 @@ import { berlinZeit, imFenster, routinenStand } from './routinen.mjs';
 import { leseStatus as leseZugaenge, statusPfad as zugaengePfad } from './zugaenge.mjs';
 import { musterAutomatikDaten } from './muster-bestellautomatik.mjs';
 import { bewerteMuster, bewerteCodex, letzteCodexLimits } from './ki-stand.mjs';
-import { leseBestellExport, echteBestellungen, einkaufOffeneBestellungen } from './einkauf-offen.mjs';
+import { leseBestellExport, echteBestellungen, einkaufOffenErgebnis, istBezahlt } from './einkauf-offen.mjs';
 import { offeneFreigaben, ausschreibungFristen } from './freigabe-liste.mjs';
 
 export { leseBestellExport };
@@ -72,11 +72,13 @@ export function bewerteBestellungen(export_, { jetzt = new Date(), seit }) {
   const echt = echteBestellungen(export_, { jetzt });
   const zeit = Date.parse(seit);
   const neu = echt
-    .filter(x => ['PAID', 'PARTIALLY_REFUNDED'].includes(String(x.bezahlt)) && Date.parse(x.datum) > zeit)
+    .filter(x => istBezahlt(x) && Date.parse(x.datum) > zeit)
     .sort((p, q) => Date.parse(p.datum) - Date.parse(q.datum))
     .map(x => x.name);
-  const einkaufOffen = einkaufOffeneBestellungen(echt).map(x => x.name);
-  return { neu, einkaufOffen };
+  const ergebnis = einkaufOffenErgebnis(echt);
+  const einkaufOffen = ergebnis.bestellungen.map(x => x.name);
+  // Der Hinweis steht nur im Rueckgabewert, wenn der Export keinen Zahlstatus kennt (alter Export).
+  return { neu, einkaufOffen, ...(ergebnis.hinweis ? { einkaufHinweis: ergebnis.hinweis } : {}) };
 }
 
 const nummern = liste => {
@@ -138,6 +140,7 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
     else {
       neueBestellungen = r.neu;
       if (r.einkaufOffen.length) befunde.push({ key: `einkauf:${r.einkaufOffen.join(',')}`, text: `Einkauf offen/ungeklärt: ${r.einkaufOffen.length} Bestellung(en), ${nummern(r.einkaufOffen)}`, dringend: false });
+      if (r.einkaufHinweis) befunde.push({ key: 'einkauf:zahlstatus', text: `Einkauf: ${r.einkaufHinweis}`, dringend: false });
     }
   }
 

@@ -11,12 +11,20 @@
  *      fuer die wirklich ein Entwurf angelegt wurde. Die Messung enthaelt absichtlich keine
  *      Inhalte oder Namen - die Liste zeigt nur Klasse, Eingangszeit und einen Gmail-Link.
  *   2. "Neue Ausschreibung ansehen": `neu` in ausschreibungen/status.json (oeffentliche Bekanntmachung).
- *   3. "Einkauf klaeren": bezahlte Bestellungen mit offenem/ungeklaertem Einkauf (dieselbe Ermittlung
+ *   3. "Einkauf klaeren": NUR BEZAHLTE Bestellungen (Inhaber 2026-12-03) mit offenem/ungeklaertem Einkauf (dieselbe Ermittlung
  *      wie im Sekretaer-Bericht, einkauf-offen.mjs). Nur die Vorgangsnummer. Diese Art wird NIE von
  *      Hand abgehakt: sie verschwindet, sobald die Quelle den Einkauf als geklaert meldet.
  *
+ * Mitarbeiter (Inhaber 2026-12-03): die Rolle "mitarbeiter" sieht nur "Einkauf klaeren" und "Antwort-Entwurf
+ * pruefen" (`QUELLEN_MITARBEITER`), "Neue Ausschreibung ansehen" bleibt beim Inhaber; "lesen" sieht nichts. Die
+ * Filterung passiert HIER (Parameter `quellen`), nicht erst in der Oberflaeche: eine gesperrte Quelle wird gar nicht
+ * erst gelesen, ihre Nummern gelten fuer Mitarbeiter als unbekannt. Karten kann man uebernehmen ("ich bin dran"),
+ * damit der Inhaber nicht der Engpass ist.
+ *
  * Abhak-Stand: $TP_PRIVAT_DIR/sekretaer/freigaben.json
  *   { "F-1a2b3c": { status: "erledigt" | "nicht-noetig", grund?: <fester Grund>, quelle, am: ISO, von: <Benutzer> } }
+ * Uebernommen (noch nicht abgehakt): { "F-1a2b3c": { zustaendig: { wer: <Benutzer>, seit: ISO } } } - OHNE `status`,
+ * so ein Eintrag ist NICHT abgehakt (offen, erledigtHeute und Auswertung zaehlen nur Eintraege mit `status`).
  * Eine FEHLENDE Datei gilt als leer, eine beschaedigte ist ein Fehler (nie still leer lesen -
  * sonst schriebe der naechste Klick eine Datei mit einem einzigen Eintrag).
  */
@@ -26,7 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { berlinZeit, liesStatus, fensterMinuten, STATUS_DATEIEN } from './routinen.mjs';
 import { liesMessung } from './postfach-entwuerfe.mjs';
-import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffeneBestellungen } from './einkauf-offen.mjs';
+import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -43,6 +51,24 @@ export const AUSSCHREIBUNG_MAX_TAGE = 8;
 export const EINKAUF_MAX_STUNDEN = 26;
 
 export class FreigabeFehler extends Error {}
+/** Darf der Benutzer nicht (fremde Zustaendigkeit abgeben): der Server antwortet 403 statt 400. */
+export class FreigabeVerboten extends FreigabeFehler {}
+
+/** Quellen, die die Rolle "mitarbeiter" sieht (Inhaber 2026-12-03). Alle anderen Arten bleiben beim Inhaber. */
+export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf']);
+
+/**
+ * Welche Quellen darf ein Benutzer sehen und bearbeiten? `null` = alle (Inhaber und Notzugang ohne Benutzer),
+ * sonst die Liste; leer = nichts ("lesen" und jede unbekannte Rolle).
+ * @param {{ rolle?: string }|null} benutzer
+ * @returns {readonly string[]|null}
+ */
+export function quellenFuerBenutzer(benutzer) {
+  if (!benutzer) return null;
+  if (benutzer.rolle === 'inhaber') return null;
+  if (benutzer.rolle === 'mitarbeiter') return QUELLEN_MITARBEITER;
+  return [];
+}
 
 export const freigabenPfad = privat => path.join(privat, 'sekretaer', 'freigaben.json');
 export const ausschreibungenStatusPfad = privat => path.join(privat, 'ausschreibungen', 'status.json');
@@ -138,8 +164,8 @@ function einkaufQuelle(privat, jetzt) {
     throw new FreigabeFehler(`Bestelldaten nicht lesbar: ${e instanceof SyntaxError ? 'beschädigt' : (e?.code || e?.message)}`);
   }
   if (!daten) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Export' };
-  let offen;
-  try { offen = einkaufOffeneBestellungen(echteBestellungen(daten, { jetzt })); } catch {
+  let offen, zahlHinweis;
+  try { ({ bestellungen: offen, hinweis: zahlHinweis } = einkaufOffenErgebnis(echteBestellungen(daten, { jetzt }))); } catch {
     throw new FreigabeFehler('Bestelldaten nicht auswertbar');
   }
   const vorschlaege = offen.map(x => {
@@ -156,7 +182,8 @@ function einkaufQuelle(privat, jetzt) {
     };
   });
   const zeit = bestellExportZeit(privat, daten);
-  return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit des Exports unbekannt' };
+  // Alter Export ohne Zahlstatus: es werden alle offenen gezeigt - die Quelle gilt dann als unsicher.
+  return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit des Exports unbekannt', unsicher: zahlHinweis };
 }
 
 export const entwurfVorschlaege = (privat, jetzt = new Date()) => entwurfQuelle(privat, jetzt).vorschlaege;
@@ -183,6 +210,15 @@ export function ausschreibungFristen(privat, jetzt = new Date(), tage = 3) {
     if (rest >= 0 && rest <= tage) gesehen.set(freigabeNummer('ausschreibung', kennung), rest);
   }
   return [...gesehen].map(([nummer, rest]) => ({ nummer, tage: rest })).sort((a, b) => a.tage - b.tage || a.nummer.localeCompare(b.nummer));
+}
+
+/** Ein Eintrag zaehlt nur mit gueltigem Status als abgehakt - ein Eintrag nur mit `zustaendig` nicht. */
+export const istAbgehakt = eintrag => STATUS_ABGEHAKT.includes(eintrag?.status);
+
+/** Zustaendigkeit eines Eintrags, nur wenn sie vollstaendig ist (Name und Zeit); sonst niemand. */
+export function zustaendigVon(eintrag) {
+  const z = eintrag?.zustaendig;
+  return z && typeof z.wer === 'string' && z.wer && iso(z.seit) ? { wer: z.wer, seit: iso(z.seit) } : null;
 }
 
 /** Abhak-Stand lesen; kaputte Datei ist ein Fehler. */
@@ -218,16 +254,17 @@ const QUELLEN = [
  * steht aber in `fehler` - die Liste ist dann unvollstaendig und sagt es. `quellen` nennt je Quelle
  * den letzten vollstaendig erfolgreichen Lauf ("Herzschlag"): `ok: false`, wenn er fehlt oder zu alt ist.
  */
-export function alleVorschlaege(privat, jetzt = new Date()) {
+export function alleVorschlaege(privat, jetzt = new Date(), { quellen: erlaubt = null } = {}) {
   const vorschlaege = [];
   const fehler = [];
   const quellen = [];
   for (const { quelle, name, lade } of QUELLEN) {
+    if (erlaubt && !erlaubt.includes(quelle)) continue; // gesperrte Quelle wird nicht gelesen, nicht gemeldet
     try {
       const r = lade(privat, jetzt);
       vorschlaege.push(...r.vorschlaege);
-      const ok = r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt);
-      quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf')) });
+      const ok = r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt) && !r.unsicher;
+      quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.unsicher || (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf'))) });
     } catch (e) {
       if (!(e instanceof FreigabeFehler)) throw e;
       fehler.push(`${name}: ${e.message}`);
@@ -244,13 +281,21 @@ const aelterZuerst = (a, b) => {
   return x === y ? a.nummer.localeCompare(b.nummer) : (x < y ? -1 : 1);
 };
 
-/** @returns {{ offen: object[], erledigtHeute: number, fehler: string[], quellen: { name: string, zuletzt: string|null, ok: boolean, hinweis: string }[] }} */
-export function offeneFreigaben(privat, jetzt = new Date()) {
+/**
+ * Offene Vorschlaege mit Zustaendigkeit (`zustaendig: { wer, seit, ich } | null`).
+ * @param {{ quellen?: readonly string[]|null, ich?: string|null }} opt
+ *   quellen: nur diese Quellen (siehe quellenFuerBenutzer), null = alle; ich: Name des Anfragenden, setzt `ich`.
+ *   `erledigtHeute` zaehlt nur Haken auf sichtbaren Quellen.
+ * @returns {{ offen: object[], erledigtHeute: number, fehler: string[], quellen: { name: string, zuletzt: string|null, ok: boolean, hinweis: string }[] }} */
+export function offeneFreigaben(privat, jetzt = new Date(), { quellen: erlaubt = null, ich = null } = {}) {
   const stand = liesAbgehakt(privat);
-  const { vorschlaege, fehler, quellen } = alleVorschlaege(privat, jetzt);
-  const offen = vorschlaege.filter(v => !stand[v.nummer]).sort(aelterZuerst);
+  const { vorschlaege, fehler, quellen } = alleVorschlaege(privat, jetzt, { quellen: erlaubt });
+  const offen = vorschlaege.filter(v => !istAbgehakt(stand[v.nummer])).sort(aelterZuerst).map(v => {
+    const z = zustaendigVon(stand[v.nummer]);
+    return { ...v, zustaendig: z ? { ...z, ich: ich !== null && z.wer === ich } : null };
+  });
   const heute = berlinZeit(jetzt).datum;
-  const erledigtHeute = Object.values(stand).filter(s => STATUS_ABGEHAKT.includes(s?.status) && Number.isFinite(Date.parse(s.am)) && berlinZeit(new Date(s.am)).datum === heute).length;
+  const erledigtHeute = Object.values(stand).filter(s => istAbgehakt(s) && (!erlaubt || erlaubt.includes(s.quelle)) && Number.isFinite(Date.parse(s.am)) && berlinZeit(new Date(s.am)).datum === heute).length;
   return { offen, erledigtHeute, fehler, quellen };
 }
 
@@ -267,8 +312,9 @@ function schreibeAtomar(datei, daten) {
  * Datei wandern); erneutes Abhaken darf den Status aendern (erledigt <-> nicht-noetig).
  * `grund` (nur bei "nicht-noetig", nur einer der festen Werte) ist freiwillig: die Oberflaeche sendet
  * ihn immer, aeltere Aufrufe ohne Grund bleiben gueltig. Nicht abhakbare Arten (Einkauf) lehnt sie ab.
+ * Eine vorhandene Zustaendigkeit verschwindet mit dem Haken (die Karte ist erledigt).
  */
-export function hakeAb(privat, { nummer, status, grund = null, von = 'unbekannt', jetzt = new Date() } = {}) {
+export function hakeAb(privat, { nummer, status, grund = null, von = 'unbekannt', jetzt = new Date(), quellen = null } = {}) {
   if (!STATUS_ABGEHAKT.includes(status)) throw new FreigabeFehler(`Status unbekannt (erlaubt: ${STATUS_ABGEHAKT.join(', ')}).`);
   if (grund !== null) {
     if (status === 'erledigt') throw new FreigabeFehler('Bei „erledigt“ gibt es keinen Grund.');
@@ -276,12 +322,42 @@ export function hakeAb(privat, { nummer, status, grund = null, von = 'unbekannt'
   }
   if (typeof nummer !== 'string' || !/^F-[0-9a-f]{6}$/.test(nummer)) throw new FreigabeFehler('Nummer unbekannt.');
   const stand = liesAbgehakt(privat);
-  const vorschlag = alleVorschlaege(privat, jetzt).vorschlaege.find(v => v.nummer === nummer);
+  // `quellen`: Mitarbeiter finden nur ihre Arten - eine Ausschreibungs-Nummer ist fuer sie "unbekannt" (kein Hinweis, dass es sie gibt).
+  const vorschlag = alleVorschlaege(privat, jetzt, { quellen }).vorschlaege.find(v => v.nummer === nummer);
   if (!vorschlag) throw new FreigabeFehler('Nummer unbekannt.');
   if (vorschlag.abhakbar === false) throw new FreigabeFehler(`„${vorschlag.art}“ wird nicht von Hand abgehakt – der Eintrag verschwindet, sobald die Quelle ihn als geklärt meldet.`);
   stand[nummer] = { status, ...(grund ? { grund } : {}), quelle: vorschlag.quelle, am: jetzt.toISOString(), von: String(von).slice(0, 80) };
   schreibeAtomar(freigabenPfad(privat), stand);
   return { ok: true, nummer, status };
+}
+
+/**
+ * Karte uebernehmen ("ich bin dran") oder abgeben. Nur offene, fuer den Benutzer sichtbare Karten (`quellen`):
+ * alles andere ist "Nummer unbekannt". "nehmen" geht auch, wenn schon jemand zustaendig ist - die Karte wechselt
+ * dann zu `von`, der Rueckgabewert nennt den Vorgaenger in `vorher`. "abgeben" loescht nur die eigene
+ * Zustaendigkeit (`istInhaber`: jede). Schreibt nur `zustaendig`, nie einen Status.
+ * @returns {{ ok: true, nummer: string, aktion: string, zustaendig: { wer: string, seit: string }|null, vorher: string|null }}
+ */
+export function uebernimm(privat, { nummer, aktion, von = 'unbekannt', jetzt = new Date(), quellen = null, istInhaber = false } = {}) {
+  if (!['nehmen', 'abgeben'].includes(aktion)) throw new FreigabeFehler('Aktion unbekannt (erlaubt: nehmen, abgeben).');
+  if (typeof nummer !== 'string' || !/^F-[0-9a-f]{6}$/.test(nummer)) throw new FreigabeFehler('Nummer unbekannt.');
+  const wer = String(von).slice(0, 80);
+  const stand = liesAbgehakt(privat);
+  const vorschlag = alleVorschlaege(privat, jetzt, { quellen }).vorschlaege.find(v => v.nummer === nummer);
+  if (!vorschlag || istAbgehakt(stand[nummer])) throw new FreigabeFehler('Nummer unbekannt.');
+  const alt = zustaendigVon(stand[nummer]);
+  if (aktion === 'nehmen') {
+    if (alt?.wer === wer) return { ok: true, nummer, aktion, zustaendig: alt, vorher: null };
+    stand[nummer] = { ...(stand[nummer] || {}), zustaendig: { wer, seit: jetzt.toISOString() } };
+    schreibeAtomar(freigabenPfad(privat), stand);
+    return { ok: true, nummer, aktion, zustaendig: stand[nummer].zustaendig, vorher: alt?.wer ?? null };
+  }
+  if (!alt) return { ok: true, nummer, aktion, zustaendig: null, vorher: null };
+  if (alt.wer !== wer && !istInhaber) throw new FreigabeVerboten('Diese Karte hat jemand anderes übernommen – abgeben kann nur diese Person oder der Inhaber.');
+  const { zustaendig: _weg, ...rest } = stand[nummer];
+  if (Object.keys(rest).length) stand[nummer] = rest; else delete stand[nummer];
+  schreibeAtomar(freigabenPfad(privat), stand);
+  return { ok: true, nummer, aktion, zustaendig: null, vorher: alt.wer };
 }
 
 /**

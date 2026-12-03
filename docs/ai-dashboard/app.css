@@ -331,6 +331,15 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 /* Gruende bei "Nicht noetig" stehen unter der Zeile; die Quelle mit veraltetem Stand faellt in der Stand-Zeile auf. */
 .row .vorbereitet-gruende { grid-column: 1 / -1; justify-content: flex-start; }
 .vorbereitet-stand { margin: 10px 0 0; }
+/* Zustaendigkeit (Inhaber 2026-12-03): wer dran ist, steht vor den Knoepfen; die eigene Karte faellt mit dem Akzent-Rand auf. */
+.vorbereitet-dran { font-size: .85rem; color: var(--text-2); overflow-wrap: anywhere; }
+.vorbereitet-dran.ich { color: var(--text); font-weight: 600; }
+.vorbereitet-zeile.ich { border-color: var(--accent); }
+.vorbereitet-rest summary { cursor: pointer; margin: 8px 0; font-size: .85rem; color: var(--text-2); }
+@media (max-width: 600px) {
+  .vorbereitet-zeile { grid-template-columns: minmax(0, 1fr); }
+  .row.vorbereitet-zeile .r { justify-content: flex-start; }
+}
 .vorbereitet-stand .stand-warn { color: var(--warn); font-weight: 600; }
 .row .m { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .8rem; color: var(--text-2); align-items: center; }
 .row .r { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }

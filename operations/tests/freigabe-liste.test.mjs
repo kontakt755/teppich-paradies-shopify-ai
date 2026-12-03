@@ -5,10 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   freigabeNummer, entwurfVorschlaege, ausschreibungVorschlaege, einkaufVorschlaege, ausschreibungFristen, offeneFreigaben, hakeAb, liesAbgehakt,
-  freigabenAuswertung, freigabenPfad, FreigabeFehler, ENTWURF_TAGE, ART, GRUENDE,
+  freigabenAuswertung, freigabenPfad, FreigabeFehler, FreigabeVerboten, ENTWURF_TAGE, ART, GRUENDE, uebernimm, quellenFuerBenutzer, QUELLEN_MITARBEITER, istAbgehakt,
 } from '../lib/freigabe-liste.mjs';
 import { messungPfad } from '../lib/postfach-entwuerfe.mjs';
 import { schreibStatus } from '../lib/routinen.mjs';
+import { einkaufOffenErgebnis, ZAHLSTATUS_FEHLT } from '../lib/einkauf-offen.mjs';
 import { main as auswerten } from '../scripts/freigaben-auswerten.mjs';
 
 // Nur erfundene Daten. Donnerstag, 03.12.2026, 10:00 Uhr Berlin.
@@ -233,6 +234,44 @@ test('Einkauf: dieselbe Ermittlung wie der Sekretär (keine zweite Logik)', asyn
   assert.deepEqual(ausListe, ['#1067', '#1070']);
 });
 
+test('Einkauf: nur BEZAHLTE Bestellungen (PAID, teilweise erstattet); ausstehend, teilbezahlt, erstattet, storniert nicht', async () => {
+  const privat = tmp();
+  const mit = (nr, status) => bestellung(nr, [unklar(nr)], { displayFinancialStatus: status });
+  schreibeExport(privat, [
+    mit(1101, 'PAID'), mit(1102, 'PARTIALLY_REFUNDED'),
+    mit(1103, 'PENDING'), mit(1104, 'PARTIALLY_PAID'), mit(1105, 'REFUNDED'), mit(1106, 'AUTHORIZED'), mit(1107, 'VOIDED'), mit(1108, 'EXPIRED'),
+  ]);
+  assert.deepEqual(einkaufVorschlaege(privat, JETZT).map(v => v.zusatz).sort(), ['#1101', '#1102']);
+  // Dieselbe Funktion beim Sekretaer-Befund: gleiche Menge (Stand-Datei zaehlt ueber ihn).
+  const { bewerteBestellungen } = await import('../lib/sekretaer.mjs');
+  assert.deepEqual(bewerteBestellungen({ orders: JSON.parse(fs.readFileSync(path.join(privat, 'bestelluebersicht', 'orders.json'), 'utf8')).orders }, { jetzt: JETZT, seit: vorTagen(30) }).einkaufOffen.sort(), ['#1101', '#1102']);
+});
+
+test('Einkauf: eine kostenlose Bestellung (Betrag 0), die der Export als bezahlt fuehrt, bleibt; fuehrt er sie als ausstehend, nicht', () => {
+  const privat = tmp();
+  schreibeExport(privat, [
+    bestellung(1111, [unklar(1)], { displayFinancialStatus: 'PAID', totalPriceSet: { shopMoney: { amount: '0.00', currencyCode: 'EUR' } } }),
+    bestellung(1112, [unklar(2)], { displayFinancialStatus: 'PENDING', totalPriceSet: { shopMoney: { amount: '0.00', currencyCode: 'EUR' } } }),
+  ]);
+  assert.deepEqual(einkaufVorschlaege(privat, JETZT).map(v => v.zusatz), ['#1111']);
+});
+
+test('Einkauf: alter Export ohne Zahlstatus - wie bisher alle offenen, mit Hinweis, Quelle nicht "ok", kein stilles Leeren', () => {
+  const privat = tmp();
+  schreibeExport(privat, [bestellung(1121, [unklar(1)], { displayFinancialStatus: undefined }), bestellung(1122, [unklar(2)], { displayFinancialStatus: undefined })]);
+  assert.deepEqual(einkaufVorschlaege(privat, JETZT).map(v => v.zusatz).sort(), ['#1121', '#1122']);
+  const q = offeneFreigaben(privat, JETZT).quellen.find(x => x.name === 'Einkauf');
+  assert.equal(q.ok, false);
+  assert.equal(q.hinweis, ZAHLSTATUS_FEHLT);
+  // Mischfall: ein Zahlstatus ist da -> der Export kennt das Feld, die Bestellung ohne Wert zaehlt als nicht bezahlt.
+  const gemischt = tmp();
+  schreibeExport(gemischt, [bestellung(1123, [unklar(3)]), bestellung(1124, [unklar(4)], { displayFinancialStatus: undefined })]);
+  assert.deepEqual(einkaufVorschlaege(gemischt, JETZT).map(v => v.zusatz), ['#1123']);
+  assert.equal(offeneFreigaben(gemischt, JETZT).quellen.find(x => x.name === 'Einkauf').hinweis, '');
+  // Leerer Export: kein Hinweis (es gibt nichts zu beurteilen).
+  assert.equal(einkaufOffenErgebnis([]).hinweis, null);
+});
+
 test('Einkauf: verschwindet von selbst, sobald geklärt; Abhaken wird abgelehnt (nichts geschrieben)', () => {
   const privat = tmp();
   schreibeExport(privat, [bestellung(1067, [unklar(2)])]);
@@ -391,4 +430,118 @@ test('Skript: gibt nur Zahlen aus, prüft den Aufruf, liest nichts Fremdes', () 
   fs.writeFileSync(freigabenPfad(privat), '{"F-');
   assert.equal(auswerten([], { privat, jetzt: JETZT, aus() {}, fehler: t => fehler.push(t) }), 1);
   assert.equal(auswerten([], { privat: tmp(), jetzt: JETZT, aus: t => aus.push(t), fehler() {} }), 0);
+});
+
+// --- Mitarbeiter und Uebernehmen (Inhaber 2026-12-03) ------------------------------------------------
+
+function ausschreibungUndEntwurf(privat) {
+  schreibeMessung(privat, [zeile('aa0001')]);
+  schreibeStatus(privat, { geprueftAm: vorTagen(1), neu: [{ id: 'a-1', titel: 'Testausschreibung', frist: '2099-01-01' }] });
+  schreibeExport(privat, [bestellung(1067, [unklar(2)])]);
+  return { entwurf: freigabeNummer('entwurf', 'aa0001'), ausschreibung: freigabeNummer('ausschreibung', 'a-1'), einkauf: freigabeNummer('einkauf', '1067') };
+}
+
+test('Rollen: Quellen je Benutzer - Inhaber und Notzugang alle, Mitarbeiter Entwurf und Einkauf, alles andere nichts', () => {
+  assert.equal(quellenFuerBenutzer(null), null);
+  assert.equal(quellenFuerBenutzer({ rolle: 'inhaber' }), null);
+  assert.deepEqual([...quellenFuerBenutzer({ rolle: 'mitarbeiter' })], ['entwurf', 'einkauf']);
+  assert.deepEqual(quellenFuerBenutzer({ rolle: 'lesen' }), []);
+  assert.deepEqual(quellenFuerBenutzer({ rolle: 'irgendwas' }), []);
+  assert.ok(!QUELLEN_MITARBEITER.includes('ausschreibung'));
+});
+
+test('Mitarbeiter-Sicht: nur ihre Arten, auch Quellenstand und Zähler; die gesperrte Quelle wird nicht einmal gelesen', () => {
+  const privat = tmp();
+  const n = ausschreibungUndEntwurf(privat);
+  const alle = offeneFreigaben(privat, JETZT);
+  assert.deepEqual(alle.offen.map(v => v.nummer).sort(), [n.entwurf, n.ausschreibung, n.einkauf].sort());
+  const ma = offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER });
+  assert.deepEqual(ma.offen.map(v => v.nummer).sort(), [n.entwurf, n.einkauf].sort());
+  assert.deepEqual(ma.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Einkauf'], 'Quellenstand nur zu den sichtbaren Arten');
+  // Kaputte Ausschreibungs-Datei: der Inhaber sieht den Fehler, der Mitarbeiter bleibt davon unberührt.
+  fs.writeFileSync(path.join(privat, 'ausschreibungen', 'status.json'), '{kaputt');
+  assert.equal(offeneFreigaben(privat, JETZT).fehler.length, 1);
+  assert.deepEqual(offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER }).fehler, []);
+  // Keine Quelle (Rolle "lesen"): nichts.
+  assert.deepEqual(offeneFreigaben(privat, JETZT, { quellen: [] }).offen, []);
+});
+
+test('Mitarbeiter: Ausschreibung weder abhaken noch übernehmen - Antwort wie bei einer unbekannten Nummer', () => {
+  const privat = tmp();
+  const n = ausschreibungUndEntwurf(privat);
+  const fehler = f => { try { f(); } catch (e) { return e.message; } return null; };
+  const unbekannt = fehler(() => hakeAb(privat, { nummer: 'F-000000', status: 'erledigt', jetzt: JETZT, quellen: QUELLEN_MITARBEITER }));
+  assert.equal(fehler(() => hakeAb(privat, { nummer: n.ausschreibung, status: 'erledigt', jetzt: JETZT, quellen: QUELLEN_MITARBEITER })), unbekannt);
+  assert.equal(fehler(() => uebernimm(privat, { nummer: n.ausschreibung, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: JETZT, quellen: QUELLEN_MITARBEITER })), unbekannt);
+  assert.equal(fs.existsSync(freigabenPfad(privat)), false, 'nichts geschrieben');
+  // Der Inhaber darf beides.
+  assert.equal(hakeAb(privat, { nummer: n.ausschreibung, status: 'erledigt', von: 'test-inhaber', jetzt: JETZT }).ok, true);
+  // Ihre eigene Art darf ein Mitarbeiter abhaken.
+  assert.equal(hakeAb(privat, { nummer: n.entwurf, status: 'erledigt', von: 'test-mitarbeiter', jetzt: JETZT, quellen: QUELLEN_MITARBEITER }).ok, true);
+});
+
+test('Übernehmen: nehmen, wieder nehmen, überschreiben (Vorgänger im Ergebnis), abgeben nur die eigene, Inhaber jede', () => {
+  const privat = tmp();
+  const n = ausschreibungUndEntwurf(privat);
+  const nummer = n.einkauf;   // auch "Einkauf klaeren" ist uebernehmbar, obwohl nie abhakbar
+  const t1 = new Date(JETZT.getTime() + 60_000);
+  const a = uebernimm(privat, { nummer, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: JETZT, quellen: QUELLEN_MITARBEITER });
+  assert.deepEqual(a, { ok: true, nummer, aktion: 'nehmen', zustaendig: { wer: 'test-mitarbeiter', seit: JETZT.toISOString() }, vorher: null });
+  assert.deepEqual(JSON.parse(fs.readFileSync(freigabenPfad(privat), 'utf8'))[nummer], { zustaendig: { wer: 'test-mitarbeiter', seit: JETZT.toISOString() } });
+  // Zweimal nehmen aendert nichts (Zeit bleibt).
+  assert.equal(uebernimm(privat, { nummer, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: t1, quellen: QUELLEN_MITARBEITER }).zustaendig.seit, JETZT.toISOString());
+  // Zustaendigkeit steht in der Liste, `ich` nach Anfragendem.
+  const fuerMa = offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER, ich: 'test-mitarbeiter' }).offen.find(v => v.nummer === nummer);
+  assert.deepEqual(fuerMa.zustaendig, { wer: 'test-mitarbeiter', seit: JETZT.toISOString(), ich: true });
+  assert.equal(offeneFreigaben(privat, JETZT, { ich: 'test-inhaber' }).offen.find(v => v.nummer === nummer).zustaendig.ich, false);
+  // Jemand anderes uebernimmt: Vorgaenger im Ergebnis.
+  const b = uebernimm(privat, { nummer, aktion: 'nehmen', von: 'test-inhaber', jetzt: t1 });
+  assert.equal(b.vorher, 'test-mitarbeiter');
+  assert.equal(b.zustaendig.wer, 'test-inhaber');
+  // Abgeben: eine fremde Karte nicht (Verboten -> 403 im Server), eigene ja, der Inhaber jede.
+  assert.throws(() => uebernimm(privat, { nummer, aktion: 'abgeben', von: 'test-mitarbeiter', jetzt: t1, quellen: QUELLEN_MITARBEITER }), FreigabeVerboten);
+  assert.equal(JSON.parse(fs.readFileSync(freigabenPfad(privat), 'utf8'))[nummer].zustaendig.wer, 'test-inhaber', 'abgelehnt: nichts geändert');
+  assert.equal(uebernimm(privat, { nummer, aktion: 'abgeben', von: 'test-inhaber', jetzt: t1 }).zustaendig, null);
+  assert.equal(liesAbgehakt(privat)[nummer], undefined, 'leerer Eintrag verschwindet');
+  uebernimm(privat, { nummer, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: t1, quellen: QUELLEN_MITARBEITER });
+  assert.equal(uebernimm(privat, { nummer, aktion: 'abgeben', von: 'test-inhaber', jetzt: t1, istInhaber: true }).vorher, 'test-mitarbeiter');
+  // Abgeben ohne Zustaendigkeit ist kein Fehler und schreibt nichts.
+  assert.equal(uebernimm(privat, { nummer, aktion: 'abgeben', von: 'test-mitarbeiter', jetzt: t1, quellen: QUELLEN_MITARBEITER }).zustaendig, null);
+  // Falsche Eingaben.
+  assert.throws(() => uebernimm(privat, { nummer, aktion: 'vielleicht', von: 'x', jetzt: JETZT }), /Aktion unbekannt/);
+  assert.throws(() => uebernimm(privat, { nummer: 'F-000000', aktion: 'nehmen', von: 'x', jetzt: JETZT }), /Nummer unbekannt/);
+  assert.throws(() => uebernimm(privat, { nummer: 'zzz', aktion: 'nehmen', von: 'x', jetzt: JETZT }), /Nummer unbekannt/);
+});
+
+test('Ein Eintrag nur mit Zuständigkeit zählt nicht als abgehakt: bleibt offen, nicht in "heute abgehakt", nicht in der Auswertung', () => {
+  const privat = tmp();
+  const n = ausschreibungUndEntwurf(privat);
+  uebernimm(privat, { nummer: n.entwurf, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: JETZT });
+  assert.equal(istAbgehakt(liesAbgehakt(privat)[n.entwurf]), false);
+  const r = offeneFreigaben(privat, JETZT);
+  assert.ok(r.offen.some(v => v.nummer === n.entwurf), 'bleibt offen');
+  assert.equal(r.erledigtHeute, 0);
+  const aw = freigabenAuswertung(liesAbgehakt(privat), r.offen, { jetzt: JETZT });
+  assert.deepEqual(aw.arten.map(x => [x.quelle, x.abgehakt, x.vorgelegt]).sort(), [['ausschreibung', 0, 1], ['einkauf', 0, 1], ['entwurf', 0, 1]], 'keine unbekannte Art, kein Abgehakt');
+  // Ein kaputter Zustaendig-Eintrag (ohne Namen/Zeit) gilt als niemand.
+  fs.writeFileSync(freigabenPfad(privat), JSON.stringify({ [n.entwurf]: { zustaendig: { wer: '', seit: 'kaputt' } } }));
+  assert.equal(offeneFreigaben(privat, JETZT).offen.find(v => v.nummer === n.entwurf).zustaendig, null);
+  // Verschwindet die Karte aus der Quelle, bleibt der Eintrag stehen, zaehlt aber nirgends mit.
+  fs.writeFileSync(freigabenPfad(privat), JSON.stringify({ 'F-abcdef': { zustaendig: { wer: 'test-mitarbeiter', seit: JETZT.toISOString() } } }));
+  const r2 = offeneFreigaben(privat, JETZT);
+  assert.equal(r2.offen.length, 3);
+  assert.equal(r2.erledigtHeute, 0);
+  assert.equal(liesAbgehakt(privat)['F-abcdef'].zustaendig.wer, 'test-mitarbeiter', 'kein Aufräumen nötig');
+});
+
+test('Haken beendet die Zuständigkeit und die Karte lässt sich danach nicht mehr übernehmen', () => {
+  const privat = tmp();
+  const n = ausschreibungUndEntwurf(privat);
+  uebernimm(privat, { nummer: n.entwurf, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: JETZT });
+  hakeAb(privat, { nummer: n.entwurf, status: 'erledigt', von: 'test-mitarbeiter', jetzt: JETZT });
+  const e = liesAbgehakt(privat)[n.entwurf];
+  assert.equal(e.status, 'erledigt');
+  assert.equal(e.zustaendig, undefined);
+  assert.throws(() => uebernimm(privat, { nummer: n.entwurf, aktion: 'nehmen', von: 'test-inhaber', jetzt: JETZT }), /Nummer unbekannt/);
+  assert.equal(offeneFreigaben(privat, JETZT).erledigtHeute, 1);
 });

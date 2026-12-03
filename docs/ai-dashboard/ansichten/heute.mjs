@@ -49,6 +49,7 @@ import { kunden } from './kunden/gemeinsam.mjs';
 import { ensureMusterPacken } from './kunden/muster-packen.mjs';
 import { ensureMusterAnrufe, musterAnrufeOffen } from './kunden/muster-anrufe.mjs';
 import { werkbankFragenZeile } from './freigaben.mjs';
+import { vorbereitetBlock, ensureFreigabenListe } from '../bausteine/vorbereitet-liste.mjs';
 import { bestellungenOffen } from './kunden/bestellungen.mjs';
 import { ensureKundenBestellungen } from './kunden/bestellungen.mjs';
 import { ensureKundenRueckrufe } from './kunden/rueckrufe.mjs';
@@ -201,6 +202,17 @@ export function viewHeute() {
   return [...INHABER_SICHTEN, 'inhaber'].includes(sicht) ? viewAlltag() : viewShop();
 }
 
+/**
+ * "Vorbereitet - nur noch pruefen" fuer Mitarbeiter (Inhaber 2026-12-03): derselbe Baustein wie bei den Entscheidungen
+ * des Inhabers, aber nur ihre Arten (Einkauf klaeren, Antwort-Entwurf pruefen - der Server filtert) und nur, wenn
+ * etwas ansteht. Der Inhaber hat die Liste unter "Entscheidungen".
+ */
+function mitarbeiterVorbereitet() {
+  if (!istMitarbeiter()) return '';
+  ensureFreigabenListe();
+  return vorbereitetBlock({ kompakt: true });
+}
+
 function viewShop() {
   ensureKundenBestellungen(); ensureEinkaufAuftragsstatus(); ensureEinkaufBestellungen();
   ensureHeuteLieferanten(); ensureMusterPacken(); ensureMusterAnrufe(); ensureAktualisierung(); ensureServiceanfragen();
@@ -229,6 +241,7 @@ function viewShop() {
     ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
     ${probleme.html}
+    ${mitarbeiterVorbereitet()}
     ${werkbankFragenZeile()}
     ${inhaberUeberblick()}
     ${bestellarbeitBlock({ arbeit, pack: kunden.musterPacken, anrufe: musterAnrufeOffen(), lesend, nurMuster: true, ohneZahl })}

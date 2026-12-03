@@ -1,0 +1,194 @@
+/**
+ * Baustein "Vorbereitet - nur noch pruefen": alles, was der Sekretaer (Automatik) vorbereitet hat, an einer
+ * Stelle zum Abhaken (private Daten, $TP_PRIVAT_DIR/sekretaer/freigaben.json). v1 sendet und loest nichts
+ * aus; die Knoepfe merken sich nur den Haken und wer gerade dran ist.
+ *
+ * EIN Baustein fuer zwei Orte (Inhaber 2026-12-03, damit der Inhaber nicht der Engpass ist):
+ *   - Inhaber: Abschnitt ganz oben unter "Entscheidungen" (ansichten/freigaben.mjs), alle Arten.
+ *   - Mitarbeiter: Abschnitt auf "Heute" (ansichten/heute.mjs), nur "Einkauf klaeren" und "Antwort-Entwurf
+ *     pruefen". Welche Arten ein Mitarbeiter bekommt, entscheidet der SERVER (operations/lib/freigabe-liste.mjs);
+ *     hier wird nur gezeigt, was ankommt.
+ * Die Zahl fliesst bewusst NICHT in die Menuezahl "Entscheidungen" (aktualisiereNavZahlen) ein: das waeren
+ * zwei verschiedene Dinge.
+ */
+import { state } from '../kern/zustand.mjs';
+import { esc, since, ago, toast } from '../kern/helfer.mjs';
+import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
+import { render } from '../kern/render.mjs';
+
+let liste = null;
+let listeLaden = false;
+let geladenAm = 0;
+/** Wie alt die Liste hoechstens ist, bevor sie im Hintergrund neu geholt wird: Kollegen uebernehmen Karten. */
+const NEU_LADEN_MS = 60 * 1000;
+/** Auf "Heute" (kompakt) erst die ersten Karten, der Rest einen Klick weiter. */
+const KOMPAKT_SICHTBAR = 5;
+/** Ansichten, die diese Liste zeigen und nach dem Laden neu gezeichnet werden. */
+const ANSICHTEN = ['freigaben', 'heute'];
+
+/** "lesen" bekommt die Liste nie (Server: 403); Inhaber, Mitarbeiter und der Notzugang (ohne Benutzer) schon. */
+export function darfVorbereitet() {
+  const rolle = state.session?.benutzer?.rolle;
+  return !rolle || rolle === 'inhaber' || rolle === 'mitarbeiter';
+}
+
+/** Ist die angemeldete Rolle "mitarbeiter"? Nur sie sieht die Liste auf "Heute". */
+export const istMitarbeiter = () => state.session?.benutzer?.rolle === 'mitarbeiter';
+
+function ladeFreigabenListe() {
+  listeLaden = true;
+  return fetchEinkauf('/api/freigaben/liste').then(d => {
+    liste = d; geladenAm = Date.now();
+  }).catch(() => { /* Die alte Liste bleibt stehen; beim naechsten Zeichnen wird neu versucht. */ })
+    .finally(() => {
+      listeLaden = false;
+      if (ANSICHTEN.includes(state.route?.view)) render();
+    });
+}
+
+/** Laedt die Liste einmal und danach hoechstens alle 60 Sekunden neu (nur beim Zeichnen angestossen). */
+export function ensureFreigabenListe() {
+  if (listeLaden || !darfVorbereitet()) return;
+  if (liste && Date.now() - geladenAm < NEU_LADEN_MS) return;
+  ladeFreigabenListe();
+}
+
+/** Nur diese Ziele werden zum Link; alles andere zeigt keinen Knopf (esc() allein sichert keine Adresse). */
+function freigabeLink(v) {
+  if (v.intern) {
+    if (v.link === '#/ausschreibungen') return { href: '#/ausschreibungen', text: 'Ansehen', extern: false };
+    // "Einkauf klaeren": Bestellen > Je Auftrag, mit der Vorgangsnummer in der Suche.
+    if (typeof v.link === 'string' && /^#\/einkauf\?abq=%23\d{3,8}$/.test(v.link)) return { href: v.link, text: 'Ansehen', extern: false };
+    return null;
+  }
+  return typeof v.link === 'string' && v.link.startsWith('https://mail.google.com/mail/u/0/#all/') ? { href: v.link, text: 'In Gmail öffnen ↗', extern: true } : null;
+}
+
+/** Feste Gruende bei "Nicht noetig" (gleiche Werte wie GRUENDE in operations/lib/freigabe-liste.mjs). */
+const GRUND_TEXT = { 'schon-erledigt': 'schon erledigt', unbrauchbar: 'Entwurf unbrauchbar', 'nicht-relevant': 'nicht relevant', doppelt: 'doppelt' };
+/** Zeile, an der gerade nach dem Grund gefragt wird (ein Klick auf "Nicht nötig" öffnet sie). */
+let grundFuer = null;
+
+/**
+ * Eigene Karten zuerst, dann freie, dann die von anderen. Innerhalb jeder Gruppe bleibt die Reihenfolge der
+ * Liste (aelteste zuerst) - `sort` ist stabil.
+ */
+export function nachZustaendigkeit(offen) {
+  const rang = v => (v.zustaendig?.ich ? 0 : (v.zustaendig ? 2 : 1));
+  return [...offen].sort((a, b) => rang(a) - rang(b));
+}
+
+/** Wer ist dran, und der passende Knopf: "Übernehmen" / "Ich bin dran" + "Abgeben" / "<Name> ist dran" + "Übernehmen". */
+function zustaendigkeit(v) {
+  const z = v.zustaendig;
+  const knopf = (aktion, text, ghost = false) => `<button class="btn btn-sm${ghost ? ' btn-ghost' : ''}" type="button" data-freigabe-uebernehmen="${aktion}" data-nummer="${esc(v.nummer)}">${text}</button>`;
+  if (!z) return knopf('nehmen', 'Übernehmen');
+  if (z.ich) return `<span class="vorbereitet-dran ich">Ich bin dran</span>${knopf('abgeben', 'Abgeben', true)}`;
+  return `<span class="vorbereitet-dran" title="seit ${esc(since(z.seit))}">${esc(z.wer)} ist dran</span>${knopf('nehmen', 'Übernehmen')}`;
+}
+
+function freigabeZeile(v) {
+  const l = freigabeLink(v);
+  // Von selbst geloeste Arten (Einkauf) werden nie von Hand abgehakt: nur "Ansehen".
+  const abhakbar = v.abhakbar !== false;
+  const nachGrund = abhakbar && grundFuer === v.nummer;
+  return `<div class="row vorbereitet-zeile${v.zustaendig?.ich ? ' ich' : ''}" data-freigabe="${esc(v.nummer)}">
+    <div><div class="t">${esc(v.art)}</div>
+      <div class="m"><span>${esc(v.nummer)}</span>${v.zusatz ? `<span>${esc(v.zusatz)}</span>` : ''}${v.seit ? `<span>${esc(since(v.seit))}</span>` : ''}</div></div>
+    <div class="r">
+      ${zustaendigkeit(v)}
+      ${l ? `<a class="btn btn-sm" href="${esc(l.href)}"${l.extern ? ' target="_blank" rel="noopener"' : ''}>${esc(l.text)}</a>` : ''}
+      ${abhakbar && !nachGrund ? `<button class="btn btn-sm" type="button" data-freigabe-haken="erledigt" data-nummer="${esc(v.nummer)}">Erledigt</button>
+      <button class="btn btn-sm" type="button" data-freigabe-grund-auf data-nummer="${esc(v.nummer)}">Nicht nötig</button>` : ''}
+    </div>
+    ${nachGrund ? `<div class="r vorbereitet-gruende" role="group" aria-label="Warum nicht nötig?"><span class="small muted">Warum nicht nötig?</span>
+      ${Object.entries(GRUND_TEXT).map(([k, t]) => `<button class="btn btn-sm" type="button" data-freigabe-haken="nicht-noetig" data-grund="${esc(k)}" data-nummer="${esc(v.nummer)}">${esc(t)}</button>`).join('')}
+      <button class="btn btn-sm btn-ghost" type="button" data-freigabe-grund-zu>Zurück</button></div>` : ''}
+  </div>`;
+}
+
+/** "Mo 04:30" - fuer den woechentlichen Lauf ist der Wochentag die Auskunft, nicht "vor 3 Tagen". */
+function wochentagZeit(iso) {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** Ruhige Zeile unter der Liste: wann jede Quelle zuletzt vollstaendig gelaufen ist; eine veraltete in Warnfarbe. */
+function standZeile(quellen) {
+  if (!quellen.length) return '';
+  const teil = q => {
+    const wann = q.zuletzt ? (q.name === 'Ausschreibungen' ? wochentagZeit(q.zuletzt) : ago(q.zuletzt)) : q.hinweis || 'noch kein Lauf';
+    return `<span${q.ok ? '' : ' class="stand-warn"'}>${esc(q.name)} ${esc(wann)}</span>`;
+  };
+  return `<p class="small muted vorbereitet-stand">Stand: ${quellen.map(teil).join(' · ')}</p>`;
+}
+
+/** Eine nicht aktuelle Quelle: Klartext statt Zahl, und der Hinweis, dass die Liste unvollstaendig sein kann. */
+function quellenWarnung(q) {
+  // Ein eigener Hinweis der Quelle (etwa "Zahlstatus fehlt im Export ...") ist die genauere Auskunft als die Zeit.
+  if (q.zuletzt && q.hinweis && q.hinweis !== 'zu alt') return `${q.name}: ${q.hinweis}.`;
+  const wann = q.zuletzt ? `${since(q.zuletzt)} nicht aktualisiert` : 'noch nicht gelaufen';
+  return `${q.name} ${wann} – die Liste kann unvollständig sein.`;
+}
+
+/**
+ * Der Abschnitt. `kompakt` (Heute, Mitarbeiter): nichts, solange geladen wird oder nichts vorbereitet ist,
+ * und nur die ersten Karten sichtbar - auf "Heute" steht nur, was vom Normalfall abweicht.
+ */
+export function vorbereitetBlock({ kompakt = false } = {}) {
+  if (!darfVorbereitet()) return '';
+  if (!liste) return kompakt ? '' : '<p class="small muted">Vorbereitetes wird geladen …</p>';
+  if (liste.verfuegbar === false) return `<section class="card"><p class="notice warn">Vorbereitetes konnte nicht geladen werden: ${esc(liste.hinweis || 'unbekannter Fehler')}</p></section>`;
+  const offen = nachZustaendigkeit(liste.offen || []);
+  const quellen = liste.quellen || [];
+  const fehler = (liste.fehler || []).map(f => `<p class="notice warn small">Nicht vollständig: ${esc(f)}</p>`).join('');
+  // Eine unlesbare Quelle steht schon oben als Fehler; hier nur die zu alten oder nie gelaufenen.
+  const veraltet = quellen.filter(q => !q.ok && q.hinweis !== 'nicht lesbar').map(q => `<p class="notice warn small">${esc(quellenWarnung(q))}</p>`).join('');
+  const stand = standZeile(quellen);
+  // Leer: ein ruhiger Satz statt einer Karte - aber nie, solange eine Quelle nicht aktuell ist.
+  if (!offen.length && !fehler && !veraltet) return kompakt ? '' : `<p class="small muted vorbereitet-leer">Nichts vorbereitet.</p>${stand}`;
+  const sichtbar = kompakt ? offen.slice(0, KOMPAKT_SICHTBAR) : offen;
+  const rest = kompakt ? offen.slice(KOMPAKT_SICHTBAR) : [];
+  const meine = offen.filter(v => v.zustaendig?.ich).length;
+  return `<section class="card vorbereitet"><div class="card-head"><h2>Vorbereitet – nur noch prüfen (${offen.length})</h2>${meine ? `<span class="more">bei mir: ${meine}</span>` : (liste.erledigtHeute ? `<span class="more muted">heute abgehakt: ${liste.erledigtHeute}</span>` : '')}</div>
+    ${fehler}${veraltet}
+    ${sichtbar.length ? `<div class="rows">${sichtbar.map(freigabeZeile).join('')}</div>` : ''}
+    ${rest.length ? `<details class="vorbereitet-rest"><summary>${rest.length} weitere</summary><div class="rows">${rest.map(freigabeZeile).join('')}</div></details>` : ''}
+    ${stand}
+  </section>`;
+}
+
+const HAKEN_TEXT = { erledigt: 'erledigt', 'nicht-noetig': 'nicht nötig' };
+
+/** Klicks der Liste (aus ereignisse.mjs, click): "Erledigt", "Nicht nötig" mit Grund, "Zurück", "Übernehmen", "Abgeben". */
+export function freigabenKlick(e) {
+  const knopf = e.target.closest?.('[data-freigabe-haken]');
+  if (knopf) {
+    e.preventDefault();
+    const { nummer, grund } = knopf.dataset;
+    const status = knopf.dataset.freigabeHaken;
+    knopf.disabled = true;
+    orgSchreiben('/api/freigaben/abhaken', { nummer, status, ...(grund ? { grund } : {}) })
+      .then(() => { grundFuer = null; toast(`${nummer} als ${HAKEN_TEXT[status] || status} abgehakt.`, 'ok'); return ladeFreigabenListe(); })
+      .catch(err => { knopf.disabled = false; toast(`Nicht abgehakt: ${err.message}`, 'crit'); });
+    return true;
+  }
+  const uebernehmen = e.target.closest?.('[data-freigabe-uebernehmen]');
+  if (uebernehmen) {
+    e.preventDefault();
+    const { nummer } = uebernehmen.dataset;
+    const aktion = uebernehmen.dataset.freigabeUebernehmen;
+    uebernehmen.disabled = true;
+    orgSchreiben('/api/freigaben/uebernehmen', { nummer, aktion })
+      .then(r => {
+        toast(aktion === 'nehmen' ? (r?.vorher ? `${nummer} übernommen (vorher: ${r.vorher}).` : `${nummer} übernommen.`) : `${nummer} abgegeben.`, 'ok');
+        return ladeFreigabenListe();
+      })
+      .catch(err => { uebernehmen.disabled = false; toast(`${aktion === 'nehmen' ? 'Nicht übernommen' : 'Nicht abgegeben'}: ${err.message}`, 'crit'); });
+    return true;
+  }
+  const auf = e.target.closest?.('[data-freigabe-grund-auf]');
+  if (auf) { e.preventDefault(); grundFuer = auf.dataset.nummer; if (ANSICHTEN.includes(state.route?.view)) render(); return true; }
+  if (e.target.closest?.('[data-freigabe-grund-zu]')) { e.preventDefault(); grundFuer = null; if (ANSICHTEN.includes(state.route?.view)) render(); return true; }
+  return false;
+}
