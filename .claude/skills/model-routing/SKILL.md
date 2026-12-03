@@ -65,7 +65,7 @@ This skill speaks in three tiers. Each harness reference maps them to that harne
 
 2. **Pick tier and effort.** Start from the seat default and apply the move-up and move-down columns. When torn between two tiers for implementation, choose the higher one: a failed cheap attempt plus a retry costs more than one mid-tier success.
 
-3. **Name both on the dispatch.** Use the harness reference to translate the tier into the model name and effort setting that harness accepts. If the harness cannot set a model per dispatch, say so in the ledger once and note that every seat runs on the session model.
+3. **Name both on the dispatch.** Use the harness reference to translate the tier into the model name and effort setting that harness accepts. The references live next to this skill: `references/claude-code-tools.md` (Claude Code) and `references/codex-tools.md` (Codex). If the harness cannot set a model per dispatch, say so in the ledger once and note that every seat runs on the session model.
 
 4. **Keep the lead on the session model, and keep it light.** The lead coordinates, rules and reads short replies. It does not read whole directories or long logs: send bulk reading to a cheap-tier agent that returns a summary or writes a file.
 
@@ -118,7 +118,7 @@ Record either signal as a ledger note so the next plan starts from better defaul
 
 ## Connections
 
-- `godmode:using-godmode`: chooses the execution mode; its harness references translate tiers into model names and effort settings.
+- `references/claude-code-tools.md`, `references/codex-tools.md` (copied from `godmode:using-godmode`): translate tiers into model names and effort settings.
 - `godmode:delegated-execution`, `godmode:inline-execution`, `godmode:parallel-execution`, `godmode:team-orchestration`: every dispatch they make applies this skill.
 - `godmode:agent-briefing`: the brief that travels with the named model.
 - `godmode:cross-model-review`: the last rung of the escalation ladder and the pre-landing second opinion.
