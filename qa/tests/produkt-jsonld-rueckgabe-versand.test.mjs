@@ -77,7 +77,8 @@ const rendern = (p, o = {}) => eng.parseAndRender(tpl, {
   cart: { currency: { iso_code: o.waehrung ?? 'EUR' } },
   shop: { name: 'TeppichParadies' },
   settings: o.settings ?? EINSTELLUNGEN,
-});
+  // settings ist in Shopify global: auch gerenderte Snippets (tp-lieferzeit-quelle) lesen es
+}, { globals: { settings: o.settings ?? EINSTELLUNGEN } });
 
 /** Alle JSON-LD-Skripte der Ausgabe - jedes muss gueltiges JSON sein. */
 const knoten = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));

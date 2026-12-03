@@ -243,6 +243,7 @@
                     </p>
                     {%- render 'tp-cart-gruppe', line_item: item, teil: 'hinweis' -%}
                     {%- render 'tp-muster-lieferzeit', line_item: item -%}
+                    {%- render 'tp-cart-lieferzeit', line_item: item -%}
                     {% if item.product.vendor and block_settings.vendor %}
                       <p>
                         {{ item.product.vendor }}
@@ -353,6 +354,7 @@
                   </div>
 
                   {%- capture tp_cp_einheit -%}{%- render 'tp-cart-einzelpreis-einheit', line_item: item -%}{%- endcapture -%}
+                  {%- capture tp_cart_muster -%}{%- render 'tp-muster-position', line_item: item -%}{%- endcapture -%}
                   {%- liquid
                     assign tp_cp_faktor = 1
                     assign tp_cp_einheit = tp_cp_einheit | strip
@@ -362,8 +364,29 @@
                       # Formzuschlag: "<Menge>|" ohne Einheit
                       assign tp_cp_einheit = tp_cp_teile[1] | default: ''
                     endif
+                    # Einzelpreis nur zeigen, wenn er etwas Neues sagt (Durchsicht
+                    # 2026-12-03): beim kostenlosen Muster stand 0,00 EUR doppelt,
+                    # bei Meterware stand der Grundpreis ohne Einheit unter den
+                    # Eigenschaften, waehrend die Preisspalte ihn mit Einheit zeigt.
+                    # Rabatt oder Aktion: immer zeigen.
+                    assign tp_cp_einzel_zeigen = true
+                    assign tp_cp_ohne_rabatt = false
+                    if item.original_price == item.final_price
+                      assign tp_cp_ohne_rabatt = true
+                      if tp_cp_aktion == 'ja' and item.variant.compare_at_price > item.original_price
+                        assign tp_cp_ohne_rabatt = false
+                      endif
+                    endif
+                    if tp_cp_ohne_rabatt
+                      if tp_cart_muster contains 'ja' and item.final_line_price == 0
+                        assign tp_cp_einzel_zeigen = false
+                      elsif item.unit_price_measurement and item.unit_price == item.final_price and tp_cp_einheit == blank
+                        assign tp_cp_einzel_zeigen = false
+                      endif
+                    endif
                   -%}
                   <div class="cart-items__unit-price-wrapper">
+                    {%- if tp_cp_einzel_zeigen -%}
                     <div>
                       {% if item.original_price != item.final_price %}
                         <span class="visually-hidden">{{ 'content.price_sale' | t }}</span>
@@ -391,6 +414,7 @@
                         {% endif %}
                       {% endif %}
                     </div>
+                    {%- endif -%}
                     {%- comment -%} Sonderposten: Rechenweg zum Streichpreis (Meterpreis x Flaeche), sonst leer {%- endcomment -%}
                     {%- render 'tp-sonderposten-vergleich', product: item.product -%}
                   </div>
@@ -416,7 +440,6 @@
                   {%- if tp_gz_berechnet contains 'ja' -%}
                     {%- assign can_update_quantity = false -%}
                   {%- endif -%}
-                  {%- capture tp_cart_muster -%}{%- render 'tp-muster-position', line_item: item -%}{%- endcapture -%}
                   {%- assign tp_muster_max = nil -%}
                   {%- if tp_cart_muster contains 'ja' -%}
                     {%- comment -%}
@@ -714,8 +737,10 @@
   }
 
 
+  /* Wert und Einheit bleiben zusammen ("400 cm"), lange Werte brechen in sich um */
   .cart-items__variant {
-    display: inline;
+    display: inline-block;
+    max-width: 100%;
   }
 
   .cart-items__variant dt,
@@ -1020,6 +1045,17 @@
     display: inline;
     margin: 0;
     overflow-wrap: break-word;
+  }
+
+  /* "350 cm" nicht vor der Einheit umbrechen; lange Werte brechen in sich um */
+  .cart-items__properties dd {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+  }
+
+  .cart-items__unit-price-wrapper:empty {
+    display: none;
   }
 
   @media screen and (min-width: 750px) {

@@ -1,0 +1,32 @@
+{%- doc -%}
+  Warenkorb: Lieferzeit einer Ware unter ihrem Titel. Die Produktseite nennt
+  "Lieferung voraussichtlich ...", der Warenkorb nannte sie nur beim Muster
+  (Durchsicht 2026-12-03). Quelle und Darstellung sind die der Produktseite:
+  Text aus snippets/tp-lieferzeit-quelle, Zeile und Datum aus
+  snippets/tp-lieferzeit (assets/tp-lieferdatum.js). Leer = keine Zeile.
+
+  Keine Zeile bei
+  - Mustern (eigene Zeile, snippets/tp-muster-lieferzeit),
+  - Bestandteilen eines Teppichs ("Zu Teppich": Kettelservice, Zuschnitt,
+    Formzuschlag) und Produkttyp Service - sie kommen mit ihrer Hauptware.
+
+  @param {object} line_item - Warenkorbzeile (cart.items)
+{%- enddoc -%}
+{%- capture tp_cl_muster -%}{%- render 'tp-muster-position', line_item: line_item -%}{%- endcapture -%}
+{%- liquid
+  assign tp_cl_zeigen = true
+  if tp_cl_muster contains 'ja'
+    assign tp_cl_zeigen = false
+  elsif line_item.properties['Zu Teppich'] != blank or line_item.product.type == 'Service'
+    assign tp_cl_zeigen = false
+  elsif line_item.requires_shipping == false
+    assign tp_cl_zeigen = false
+  endif
+-%}
+{%- if tp_cl_zeigen -%}
+  {%- capture tp_cl_text -%}{%- render 'tp-lieferzeit-quelle', product: line_item.product -%}{%- endcapture -%}
+  {%- assign tp_cl_text = tp_cl_text | strip -%}
+  {%- if tp_cl_text != blank -%}
+    {%- render 'tp-lieferzeit', text: tp_cl_text, product: line_item.product, kontext: 'warenkorb' -%}
+  {%- endif -%}
+{%- endif -%}

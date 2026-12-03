@@ -339,6 +339,11 @@
     }).then(function (response) {
       if (!response.ok) throw new Error('add-failed');
       cartLinkEl.hidden = false;
+      // assets/cart-icon.js merkt sich die letzte Artikelzahl 10 Sekunden lang
+      // und ueberschreibt damit die Zahl vom Server. Dieser Weg meldet kein
+      // cart:update - ohne Loeschen zeigte der Kopf nach Rolle + Muster "1",
+      // die Ueberschrift "2" (Durchsicht 2026-12-03).
+      try { window.sessionStorage.removeItem('cart-count'); } catch (e) { /* gesperrter Speicher */ }
       window.location.href = window.TP_SAMPLE_CART_URL || '/cart';
     }).catch(function () {
       submitting = false;
