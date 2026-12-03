@@ -19,6 +19,7 @@ import { privatDir, routinenDir, schreibStatus, liesStatus } from '../lib/routin
 import { musterAutomatikDaten } from '../lib/muster-bestellautomatik.mjs';
 import { letzteCodexLimits, bewerteCodex, bewerteMuster, bewerteClaude, claudeAbgleichFaellig, changelogSeit, vorschlagPrompt } from '../lib/ki-stand.mjs';
 import { claudeUmgebung, mitteilung } from './claude-lauf.mjs';
+import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 
 const REGISTRY = 'https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags';
 const CHANGELOG = 'https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md';
@@ -54,6 +55,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const aus = deps.aus || console.log;
   const jetzt = deps.jetzt || new Date();
   const melde = deps.melde || mitteilung;
+  const meldeStoerung = deps.melde || stoerungMitteilung;
   const home = env.HOME || os.homedir();
   const unbekannt = argv.filter(a => a !== '--trocken');
   if (unbekannt.length) { (deps.fehler || console.error)(`Unbekanntes Argument: ${unbekannt.join(' ')}`); return 2; }
@@ -65,7 +67,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (!g.ok) schlecht = true;
     if (trocken) return;
     const { mitteilen } = schreibStatus(privat, id, g, jetzt);
-    if (mitteilen) melde(TITEL[id], g.meldung);
+    if (mitteilen) meldeStoerung(TITEL[id], g.meldung);
   };
 
   ablegen('codex-stand', bewerteCodex(letzteCodexLimits(env.TP_CODEX_DIR || path.join(home, '.codex'), jetzt), jetzt));

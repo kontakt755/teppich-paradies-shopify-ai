@@ -9,12 +9,12 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { liesStatus, privatDir, schreibStatus } from '../lib/routinen.mjs';
-import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { postfachZugangPfad } from '../lib/postfach-vorpruefung.mjs';
 import { dropboxOrdner, dropboxStand, durchgang, holeAusDropbox, ordner } from '../lib/mail-entwuerfe.mjs';
 
-export async function main({ privat = privatDir(), dropbox = dropboxOrdner(), aus = t => console.log(t), zugangLesen = lesePostfach, ablegen, fuellen, kopieren, melden = mitteilung, jetzt = new Date() } = {}) {
+export async function main({ privat = privatDir(), dropbox = dropboxOrdner(), aus = t => console.log(t), zugangLesen = lesePostfach, ablegen, fuellen, kopieren, melden = stoerungMitteilung, jetzt = new Date() } = {}) {
   const { eingang } = ordner(privat);
   const { geholt, fehler } = holeAusDropbox(dropbox, eingang, kopieren ? { kopieren } : {});
   for (const n of geholt) aus(`${new Date().toISOString()} aus Dropbox geholt: ${n}`);
