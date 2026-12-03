@@ -11,6 +11,7 @@
  * mit (am 12.11.2026 an Stichproben belegt), auch nationale unterhalb der EU-Schwelle.
  * Die Vergabeplattform Berlin steht dort nur zum Teil (20 von 50 Feed-Eintraegen) - deshalb
  * zusaetzlich ihr RSS-Feed und die Suche von service.bund.de (sammelt Bund, Laender, Kommunen).
+ * Danach legt operations/lib/ausschreibung-paket.mjs je Treffer ohne Ordner ein Vorbereitungspaket an (TP_AUSSCHREIBUNG_PAKET=aus schaltet es ab).
  * dtvp.de sammelt selbst (auch die Vergabeplattform Berlin); rund jede fuenfte Bodenbelags-Ausschreibung
  * dort fehlt im Export des Bundes (13.11.2026: 7 von 35) - deshalb zusaetzlich die oeffentliche CPV-Liste.
  */
@@ -21,6 +22,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, bereinigen, neuSeit } from '../lib/ausschreibungen.mjs';
 import { fileURLToPath } from 'node:url';
+import { paketNachSuchlauf } from '../lib/ausschreibung-paket.mjs';
 
 const TED = 'https://api.ted.europa.eu/v3/notices/search';
 const EXPORT = 'https://oeffentlichevergabe.de/api/notice-exports';
@@ -139,6 +141,9 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(`${t.frist || '?'}  ${t.titel} - ${t.auftraggeber} (${t.ort}) [${t.quelle}]${klein ? `\n            ${klein}` : ''}`);
   }
   console.log(`${treffer.length} offene Treffer, ${stand.neu.length} neu, ${ausfaelle.length} Ausfaelle -> ${ziel}`);
+  // Vorbereitungspaket je Treffer ohne Ordner (ohne KI, ohne Netz). Wirft nie: ein Fehler dort steht im Protokoll
+  // und im eigenen Status, der Exit dieses Laufs bleibt unveraendert. Nur beim Standardziel (liest status.json im Privatordner).
+  if (!a.ziel) paketNachSuchlauf({ privat: privatDir() });
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
