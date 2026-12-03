@@ -306,6 +306,18 @@ if (deploy) {
   process.exit(0);
 }
 
+// Erlaubter Weg zum selben Ziel, damit die Sitzung nicht in der Sperre haengen
+// bleibt (Audit 2026-12-03: 254 Blockaden, die Meldung nannte selten einen Ausweg).
+// Lockert nichts: nennt nur Befehle, die die Regeln oben ohnehin durchlassen.
+function ersatzweg(teil) {
+  if (/\breset\b.*--hard\b/.test(teil)) return ' Erlaubt stattdessen: auf main `git pull --ff-only origin main`, im Hauptcheckout `git checkout --detach origin/main`; eigene Aenderungen vorher committen.';
+  if (/\brestore\b.*--staged\b/.test(teil)) return ' Erlaubt stattdessen (nur aus dem Index nehmen): `git reset -q HEAD -- <datei>`.';
+  if (/\brestore\b/.test(teil) || /\bcheckout\b/.test(teil)) return ' Erlaubt stattdessen: Aenderung sichern statt verwerfen: als Zwischenstand auf den Aufgabenbranch committen (`git add <datei> && git commit -m "Zwischenstand"`), nicht in den Stash; den Stand von main nur ansehen mit `git show origin/main:<pfad>` (nicht in die Datei umleiten - das ueberschreibt Ungesichertes).';
+  if (/\bclean\b/.test(teil)) return ' Erlaubt stattdessen: `git status --short --ignored` zeigt, was unversioniert ist; einzelne Dateien gezielt entfernen.';
+  if (/\bpush\b.*(--force|-f\b)/.test(teil)) return ' Erlaubt stattdessen: neuen Commit obenauf pushen oder einen neuen Zweig anlegen.';
+  return '';
+}
+
 for (const segment of segmente(command)) {
  for (const { teil, nackt } of kandidaten(segment)) {
   if (nackt && AUSNAHMEN.some((muster) => muster.test(teil))) continue;
@@ -318,7 +330,7 @@ for (const segment of segmente(command)) {
           permissionDecisionReason:
             `Blockiert durch .claude/hooks/git-gh-guard.mjs: ${grund}. ` +
             `Befehl: ${teil}. Nicht umgehen - wenn das wirklich noetig ist, ` +
-            `hebt der Nutzer die Regel in der Hook-Datei auf.`,
+            `hebt der Nutzer die Regel in der Hook-Datei auf.${ersatzweg(teil)}`,
         },
       })}\n`);
       process.exit(0);
