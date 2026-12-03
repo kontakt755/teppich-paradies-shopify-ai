@@ -14,6 +14,7 @@ import { personName } from '../kern/konfig.mjs';
 
 export function viewFreigaben() {
   ensureWerkbankFragen();
+  ensureFreigabenListe();
   const gruppen = entscheidungsGruppen(state.tasks);
   const open = gruppen.fuerDich.sort((a, b) => a.priorityRank - b.priorityRank);
   const reviews = state.tasks.filter(t => t.status === 'review');
@@ -21,6 +22,7 @@ export function viewFreigaben() {
   return `
     <div class="page-head"><div><h1>Entscheidungen</h1><p class="sub">Hier entscheidest du, was auf dich wartet – jede Frage mit Empfehlung.</p></div>
       <a class="btn" href="${newIssueUrl({ template: 'entscheidung.yml' })}" target="_blank" rel="noopener">Entscheidung anlegen ↗</a></div>
+    ${vorbereitetBlock()}
     ${fragenBlock()}
     <section class="card"><div class="card-head"><h2>Offen (${open.length})</h2></div>
       ${open.length ? `<div class="grid grid-2">${open.map(decisionCard).join('')}</div>` : emptyState('Nichts zu entscheiden.', 'Wenn eine Entscheidung ansteht, lege sie mit Frage, Optionen und Empfehlung an.', { href: newIssueUrl({ template: 'entscheidung.yml' }), text: 'Entscheidung anlegen ↗' })}
@@ -154,5 +156,76 @@ export function freigabenAbsenden(e) {
   orgSchreiben('/api/werkbank/antworten', { id: form.dataset.werkbankFrage, label: daten.get('label') || '', freitext: daten.get('freitext') || '' })
     .then(() => { toast('Antwort gesendet – Claude macht beim nächsten Lauf weiter.', 'ok'); fragen = null; ensureWerkbankFragen(); })
     .catch(err => { knopf.disabled = false; toast(`Antwort nicht gesendet: ${err.message}`, 'crit'); });
+  return true;
+}
+
+/*
+ * "Vorbereitet - nur noch pruefen": alles, was der Sekretaer (Automatik) vorbereitet hat, an einer
+ * Stelle zum Abhaken (private Daten, $TP_PRIVAT_DIR/sekretaer/freigaben.json). v1 sendet und loest
+ * nichts aus; die Knoepfe merken sich nur den Haken. Die Zahl fliesst bewusst NICHT in die
+ * Menuezahl "Entscheidungen" (aktualisiereNavZahlen) ein: das waeren zwei verschiedene Dinge.
+ */
+let liste = null;
+let listeLaden = false;
+
+function ladeFreigabenListe() {
+  listeLaden = true;
+  return fetchEinkauf('/api/freigaben/liste').then(d => {
+    liste = d; listeLaden = false;
+    if (state.route?.view === 'freigaben') render();
+  });
+}
+
+export function ensureFreigabenListe() {
+  if (liste || listeLaden || !darfAnsicht('freigaben')) return;
+  ladeFreigabenListe();
+}
+
+/** Nur diese Ziele werden zum Link; alles andere zeigt keinen Knopf (esc() allein sichert keine Adresse). */
+function freigabeLink(v) {
+  if (v.intern) return v.link === '#/ausschreibungen' ? { href: '#/ausschreibungen', text: 'Ansehen', extern: false } : null;
+  return typeof v.link === 'string' && v.link.startsWith('https://mail.google.com/mail/u/0/#all/') ? { href: v.link, text: 'In Gmail öffnen ↗', extern: true } : null;
+}
+
+function freigabeZeile(v) {
+  const l = freigabeLink(v);
+  return `<div class="row vorbereitet-zeile" data-freigabe="${esc(v.nummer)}">
+    <div><div class="t">${esc(v.art)}</div>
+      <div class="m"><span>${esc(v.nummer)}</span>${v.zusatz ? `<span>${esc(v.zusatz)}</span>` : ''}${v.seit ? `<span>${esc(since(v.seit))}</span>` : ''}</div></div>
+    <div class="r">
+      ${l ? `<a class="btn btn-sm" href="${esc(l.href)}"${l.extern ? ' target="_blank" rel="noopener"' : ''}>${esc(l.text)}</a>` : ''}
+      <button class="btn btn-sm" type="button" data-freigabe-haken="erledigt" data-nummer="${esc(v.nummer)}">Erledigt</button>
+      <button class="btn btn-sm" type="button" data-freigabe-haken="nicht-noetig" data-nummer="${esc(v.nummer)}">Nicht nötig</button>
+    </div>
+  </div>`;
+}
+
+function vorbereitetBlock() {
+  if (!darfAnsicht('freigaben')) return '';
+  if (!liste) return '<p class="small muted">Vorbereitetes wird geladen …</p>';
+  if (liste.verfuegbar === false) return `<section class="card"><p class="notice warn">Vorbereitetes konnte nicht geladen werden: ${esc(liste.hinweis || 'unbekannter Fehler')}</p></section>`;
+  const offen = liste.offen || [];
+  const fehler = (liste.fehler || []).map(f => `<p class="notice warn small">Nicht vollständig: ${esc(f)}</p>`).join('');
+  // Leer: ein ruhiger Satz statt einer Karte.
+  if (!offen.length && !fehler) return '<p class="small muted vorbereitet-leer">Nichts vorbereitet.</p>';
+  return `<section class="card vorbereitet"><div class="card-head"><h2>Vorbereitet – nur noch prüfen (${offen.length})</h2>${liste.erledigtHeute ? `<span class="more muted">heute abgehakt: ${liste.erledigtHeute}</span>` : ''}</div>
+    ${fehler}
+    ${offen.length ? `<div class="rows">${offen.map(freigabeZeile).join('')}</div>` : ''}
+  </section>`;
+}
+
+const HAKEN_TEXT = { erledigt: 'erledigt', 'nicht-noetig': 'nicht nötig' };
+
+/** Klick auf "Erledigt" / "Nicht nötig" (aus ereignisse.mjs, click). */
+export function freigabenKlick(e) {
+  const knopf = e.target.closest?.('[data-freigabe-haken]');
+  if (!knopf) return false;
+  e.preventDefault();
+  const { nummer } = knopf.dataset;
+  const status = knopf.dataset.freigabeHaken;
+  knopf.disabled = true;
+  orgSchreiben('/api/freigaben/abhaken', { nummer, status })
+    .then(() => { toast(`${nummer} als ${HAKEN_TEXT[status] || status} abgehakt.`, 'ok'); return ladeFreigabenListe(); })
+    .catch(err => { knopf.disabled = false; toast(`Nicht abgehakt: ${err.message}`, 'crit'); });
   return true;
 }

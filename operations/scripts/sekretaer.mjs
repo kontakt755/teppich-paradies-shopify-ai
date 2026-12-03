@@ -78,12 +78,12 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const grund = ohneToken(e?.message, telegram.token);
     ablegen({ privat, jetzt, text, melde });
     fehler(`${jetzt.toISOString()} Sekretär: Senden fehlgeschlagen – ${grund}`);
-    schreibStatus(privat, 'sekretaer', { ok: false, art: 'senden', meldung: `Telegram-Versand fehlgeschlagen: ${grund}`.slice(0, 300) }, jetzt);
+    schreibStatus(privat, 'sekretaer', { ok: false, art: 'senden', meldung: `Telegram-Versand fehlgeschlagen: ${grund}`.slice(0, 300), hinweis: null }, jetzt);
     return 1;
   }
   speichern();
   aus(`${jetzt.toISOString()} Sekretär: gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`);
-  schreibStatus(privat, 'sekretaer', { ok: true, art: null, meldung: `Gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).` }, jetzt);
+  schreibStatus(privat, 'sekretaer', { ok: true, art: null, meldung: `Gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`, hinweis: null }, jetzt);
   return 0;
 }
 

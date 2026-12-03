@@ -206,6 +206,10 @@ gebraeuchlich), Erfassen.
 - **Inhaberzeile** = eine Zeile unter den Warenbestellungen, nur Inhaber: „Shop in Ordnung · Weitere
   Kennzahlen · N Entscheidungen offen · nächste Frist TT.MM.“.
 - **Ideen & Fragen öffnen ↗** = Link unter „Entscheidungen“; die Werkbank-Fragen bleiben dort.
+- **Vorbereitet – nur noch prüfen** = Abschnitt ganz oben unter „Entscheidungen“: was der Sekretär (die Automatik)
+  vorbereitet hat, z. B. **Antwort-Entwurf prüfen** (der Entwurf liegt im Postfach, **In Gmail öffnen ↗**) und
+  **Neue Ausschreibung ansehen** (**Ansehen**). **Erledigt** / **Nicht nötig** merken sich nur den Haken; es wird
+  nichts gesendet. **F-…** = die feste Vorschlagsnummer.
 - **nicht eingelegt · laut Bestand da – im Regal suchen** = Packstation: als fehlend gemeldet, laut
   Auftragsfluss aber angekommen (vorher „fehlt · angekommen“).
 - **Shopify ist nicht verbunden** = Sonderposten ohne Shop-Zugang, mit „Fehler melden“.

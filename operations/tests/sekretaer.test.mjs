@@ -130,6 +130,40 @@ test('ausgefallene Quellen werden als Befund gemeldet, die uebrigen laufen weite
   assert.ok(!befunde.some(b => b.text.includes('Erika')));
 });
 
+test('Freigaben: offene Vorschläge als ein Befund mit Nummern, ohne Inhalte; Schlüssel hängt nur an der Menge', () => {
+  const vorschlag = nummer => ({ nummer, quelle: 'entwurf', art: 'Antwort-Entwurf prüfen', zusatz: 'Klasse F1 Erika Mustermann', link: 'https://mail.google.com/mail/u/0/#all/ab12' });
+  const mit = offen => sammeln({ ...ruhigeQuellen(), freigaben: () => ({ offen: offen.map(vorschlag), erledigtHeute: 0, fehler: [] }) }, { am: vorMin(24 * 60) });
+  const { befunde } = mit(['F-bbbbbb', 'F-aaaaaa']);
+  assert.deepEqual(befunde.map(b => b.key), ['freigaben:F-aaaaaa,F-bbbbbb']);
+  assert.equal(befunde[0].text, 'Freigaben offen: 2, F-aaaaaa, F-bbbbbb');
+  assert.equal(mit(['F-aaaaaa', 'F-bbbbbb']).befunde[0].key, befunde[0].key, 'Reihenfolge ändert den Schlüssel nicht');
+  const text = formatiere({ befunde, link: LINK, jetzt: JETZT });
+  for (const g of [...GEHEIM, 'Klasse', 'mail.google.com']) assert.ok(!text.includes(g), `"${g}" darf nicht im Bericht stehen`);
+  // Unveränderter Stand wird zwischen den Tagesberichten nicht erneut gemeldet, ein neuer Vorschlag schon.
+  const zuletzt = { tagesbericht: '2026-12-02', schluessel: befunde.map(b => b.key) };
+  assert.equal(entscheide({ jetzt: SPAET, zuletzt, befunde }).senden, false);
+  assert.equal(entscheide({ jetzt: SPAET, zuletzt, befunde: mit(['F-aaaaaa', 'F-bbbbbb', 'F-cccccc']).befunde }).senden, true);
+  assert.deepEqual(mit([]).befunde, [], 'nichts offen: kein Befund');
+});
+
+test('Freigaben: Ausfall oder unvollständige Quelle wird gemeldet, ein ungültiger Wert nie als Nummer', () => {
+  const kaputt = sammeln({ ...ruhigeQuellen(), freigaben: () => { throw new Error('kaputt Erika Mustermann'); } }, { am: vorMin(24 * 60) }).befunde;
+  assert.deepEqual(kaputt.map(b => b.key), ['quelle:freigaben']);
+  assert.ok(!kaputt[0].text.includes('Erika'));
+  const teil = sammeln({ ...ruhigeQuellen(), freigaben: () => ({ offen: [{ nummer: 'Erika Mustermann' }, { nummer: 'F-aaaaaa' }], erledigtHeute: 0, fehler: ['Ausschreibungen: kaputt'] }) }, { am: vorMin(24 * 60) }).befunde;
+  assert.deepEqual(teil.map(b => b.key), ['quelle:freigaben', 'freigaben:F-aaaaaa']);
+  assert.ok(!teil.some(b => b.text.includes('Erika')));
+});
+
+test('Freigaben: ohne Dateien (fehlt alles) kein Befund, kaputter Abhak-Stand ein Befund', () => {
+  const privat = tmp();
+  const lauf = () => bewerte(sammle({ privat, jetzt: JETZT, codexDir: '/nicht/benutzt' }, ruhigeQuellen()), { jetzt: JETZT, zuletzt: { am: vorMin(24 * 60) } }).befunde.map(b => b.key);
+  assert.deepEqual(lauf(), []);
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'freigaben.json'), '{"F-');
+  assert.deepEqual(lauf(), ['quelle:freigaben']);
+});
+
 // --- Entscheiden ------------------------------------------------------------------
 
 test('Tagesbericht: erster Lauf ab 8 Uhr sendet immer, auch ruhig; danach nur neue Befunde', () => {
