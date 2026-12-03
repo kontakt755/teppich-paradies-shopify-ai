@@ -98,7 +98,6 @@
       <div class="tp-bf__aktionen">
         <button class="tp-s-btn {% if section.settings.kompakt %}tp-s-btn--dark{% else %}tp-s-btn--primary{% endif %} tp-bf__start" type="button" data-bf-open="start" aria-haspopup="dialog" aria-controls="tp-bf-dlg-{{ section.id }}">
           {{- section.settings.button | escape -}}
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </button>
         <button class="tp-bf__bequem-link" type="button" data-bf-open="anfrage" aria-haspopup="dialog" aria-controls="tp-bf-dlg-{{ section.id }}">
           {{- section.settings.bequem_link | escape -}}
