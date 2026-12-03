@@ -1758,6 +1758,27 @@ ohne Host-Sperre (`snippets/tp-host-sperre.liquid`, Merkmal `split('').reverse`)
 Wechsel (Mac-Mitteilung, To-do per `npm run task`, Status `routinen/spiegel-waechter/status.json`). Einrichten:
 `bash operations/scripts/dienste-einrichten.sh --spiegel-waechter`.
 
+### Arbeitskopien aufräumen (wöchentlich)
+
+`net.teppich-paradies.worktrees-aufraeumen` führt sonntags 4:30 ohne KI genau `npm run -s worktrees:aufraeumen -- --entfernen`
+aus (`scripts/worktrees-aufraeumen-dienst.mjs`, Test `tests/worktrees-aufraeumen-dienst.test.mjs`): entfernt wird nur, was
+gemergt, sauber, seit 24 Stunden ruhig und ohne laufenden Prozess ist; Branches bleiben. Der Dienst schreibt „N entfernt, M übrig,
+davon K übersprungen mit Grund (…)“ in `~/Library/Logs/teppich-paradies-worktrees-aufraeumen.log` und in
+`routinen/worktrees-aufraeumen/status.json` (Control Center, Stand-Datei, Sekretär: gestört bei Fehlschlag, stumm nach 8 Tagen ohne
+Lauf). Probe: `cd ~/tp-dashboard && node operations/scripts/worktrees-aufraeumen-dienst.mjs --trocken`. Einrichten:
+`bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen` (aus dem Dienst-Checkout).
+
+### Übersicht aller Automationen
+
+`npm run -s automationen:uebersicht` (`-- --json` für JSON; `scripts/automationen-uebersicht.mjs`, Test
+`tests/automationen-uebersicht.test.mjs`) liest nur: je launchd-Dienst Takt (aus der Plist), letzten Exit-Code
+(`launchctl list`) und letzten Erfolg (dieselben Statusdateien wie Stand-Datei und Sekretär, `routinenStand`); je geplanter
+App-Aufgabe (`~/.claude/scheduled-tasks/<id>/SKILL.md`) die Beschreibung und, ob sie einmalig mit Datum im Namen und Datum vor
+heute ist (Archivkandidat). Der Zeitplan der App-Aufgaben steht nicht in `SKILL.md`; Cloud-Aufgaben sind von hier nicht lesbar.
+Die letzte Zeile „Auffällig: …“ nennt Dienste mit Exit ≠ 0 (ein laufender Dienst mit altem Exit zählt nicht), nicht geladene
+Dienste, Dienste ohne Erfolg seit mehr als zwei Takten (längste Lücke der Plist; bei Diensten mit Zeitfenster entscheidet nur
+„stumm“) und abgelaufene Einmal-Aufgaben. Dienste ohne Statusdatei zeigen „keine Statusdatei“ statt eines Erfolgszeitpunkts.
+
 ## Meldewege (w-506, Inhaber 03.12.2026)
 
 Störungen der Routinen (neuer Fehler laut `schreibStatus`) gehen nicht mehr als Mac-Mitteilung raus: Sie
