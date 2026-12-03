@@ -5,26 +5,33 @@
 %}
 
 {%- comment -%}
-  TP: Warenkorb "Passend dazu" nach Inhalt (Rundgang 2026-10-26, #16). Vorher
-  standen immer vier Sockelleisten da - auch bei einem losen Teppich und bei
-  einer reinen Musterbestellung. Jetzt:
-  - nur Muster im Warenkorb: keine Liste
+  TP: Warenkorb "Passend dazu" nach Inhalt (Rundgang 2026-10-26, #16;
+  Werkbank w-450, 2026-12-03). Vorher standen immer vier Sockelleisten da -
+  auch im leeren Warenkorb, bei einem losen Teppich und bei einer reinen
+  Musterbestellung. Jetzt:
+  - leerer Warenkorb oder nur Muster: keine Liste (im leeren Warenkorb steht
+    stattdessen "Zuletzt angesehen", sections/tp-zuletzt-angesehen)
   - Teppich (nach Mass, Laeufer, Wohnteppich) ohne Bodenbelag: die Unterlagen
     aus dem Unterlagen-Tipp (snippets/tp-cart-unterlage-hinweis, Inhaber
     2026-10-12), nur lieferbare
-  - sonst (Teppichboden, Vinyl, Laminat ... oder nur Zubehoer): die
-    eingestellte Kollektion wie bisher
+  - Teppichboden ohne Hartboden: Verlegeband und Kleber fuer Textilbelag,
+    nur lieferbare (Sockelleisten wurden zu Teppichboden nie mitgekauft)
+  - sonst (Vinyl, Laminat ... oder nur Zubehoer): die eingestellte
+    Kollektion wie bisher
   Musterzeilen erkennt allein snippets/tp-muster-position.
 {%- endcomment -%}
 {%- liquid
   assign tp_wk_modus = ''
-  assign tp_wk_unterlagen = ''
-  if section.settings.tp_warenkorb_inhalt and cart.item_count > 0
+  assign tp_wk_liste = ''
+  if section.settings.tp_warenkorb_inhalt and cart.item_count == 0
+    assign tp_wk_modus = 'aus'
+  elsif section.settings.tp_warenkorb_inhalt
     assign tp_wk_ware = 0
     assign tp_wk_teppich = false
+    assign tp_wk_teppichboden = false
     assign tp_wk_boden = false
     assign tp_wk_teppich_typen = 'teppich nach maß|läufer nach maß|teppich|wohnteppich' | split: '|'
-    assign tp_wk_boden_typen = 'teppichboden|vinyl von der rolle|klickvinyl|klebevinyl|laminat|parkett|kork|linoleumboden|kautschukboden' | split: '|'
+    assign tp_wk_boden_typen = 'vinyl von der rolle|klickvinyl|klebevinyl|laminat|parkett|kork|linoleumboden|kautschukboden' | split: '|'
     for tp_wk_item in cart.items
       capture tp_wk_muster
         render 'tp-muster-position', line_item: tp_wk_item
@@ -36,22 +43,27 @@
       assign tp_wk_typ = tp_wk_item.product.type | strip | downcase
       if tp_wk_teppich_typen contains tp_wk_typ
         assign tp_wk_teppich = true
+      elsif tp_wk_typ == 'teppichboden'
+        assign tp_wk_teppichboden = true
       elsif tp_wk_boden_typen contains tp_wk_typ
         assign tp_wk_boden = true
       endif
     endfor
+    assign tp_wk_kandidaten = '' | split: ','
     if tp_wk_ware == 0
       assign tp_wk_modus = 'aus'
-    elsif tp_wk_teppich and tp_wk_boden == false
+    elsif tp_wk_boden == false and tp_wk_teppichboden
+      assign tp_wk_kandidaten = 'verlegeband-fuer-textil-und-elastische-belaege,m-plus-nadelvlies-und-textilkleber-14-kg,schoenox-multifix-spezial-fixierung-14-kg' | split: ','
+    elsif tp_wk_boden == false and tp_wk_teppich
       assign tp_wk_kandidaten = 'antirutsch-unterlage-fuer-teppiche-rollenware,teppichbremse-fuer-teppiche-rollenware,teppichbremse-fuer-teppiche-abgepasst' | split: ','
-      for tp_wk_handle in tp_wk_kandidaten
-        if all_products[tp_wk_handle].available
-          assign tp_wk_unterlagen = tp_wk_unterlagen | append: tp_wk_handle | append: ','
-        endif
-      endfor
-      if tp_wk_unterlagen != blank
-        assign tp_wk_modus = 'unterlagen'
+    endif
+    for tp_wk_handle in tp_wk_kandidaten
+      if all_products[tp_wk_handle].available
+        assign tp_wk_liste = tp_wk_liste | append: tp_wk_handle | append: ','
       endif
+    endfor
+    if tp_wk_liste != blank
+      assign tp_wk_modus = 'liste'
     endif
   endif
 -%}
@@ -81,7 +93,7 @@
     section-resource-list
     spacing-style
     gap-style
-    {% if tp_wk_modus == 'unterlagen' %}tp-wk-unterlagen{% endif %}
+    {% if tp_wk_modus == 'liste' %}tp-wk-liste{% endif %}
   "
   style="
     {% render 'spacing-style', settings: section.settings %}
@@ -93,9 +105,9 @@
   </div>
 
   {% capture list_items %}
-    {% if tp_wk_modus == 'unterlagen' %}
-      {%- assign tp_wk_liste = tp_wk_unterlagen | split: ',' -%}
-      {%- for tp_wk_handle in tp_wk_liste -%}
+    {% if tp_wk_modus == 'liste' %}
+      {%- assign tp_wk_handles = tp_wk_liste | split: ',' -%}
+      {%- for tp_wk_handle in tp_wk_handles -%}
         <div class="resource-list__item">
           {% # theme-check-disable UniqueStaticBlockId %}
             {% content_for 'block', type: '_product-card', id: 'static-product-card', closest.product: all_products[tp_wk_handle], card_index: forloop.index0 %}
@@ -367,7 +379,7 @@
 
 {% stylesheet %}
   /* Unterlagen statt Kollektion: "Alle ansehen" fuehrte sonst zu den Leisten. */
-  .section-resource-list.tp-wk-unterlagen .section-resource-list__header a { display: none; }
+  .section-resource-list.tp-wk-liste .section-resource-list__header a { display: none; }
   .tp-linie-item { display: flex; flex-direction: column; }
   .tp-linie-mehr { align-self: flex-start; margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 500; color: var(--tp-ink, #1d1a17); text-decoration: underline; text-underline-offset: 3px; }
 {% endstylesheet %}
@@ -402,7 +414,7 @@
       "type": "checkbox",
       "id": "tp_warenkorb_inhalt",
       "label": "Im Warenkorb nach Inhalt wählen",
-      "info": "Nur Muster: keine Liste. Teppich ohne Bodenbelag: Unterlagen. Sonst die Kollektion.",
+      "info": "Leer oder nur Muster: keine Liste. Teppich: Unterlagen. Teppichboden: Verlegeband und Kleber. Sonst die Kollektion.",
       "default": false
     },
     {
