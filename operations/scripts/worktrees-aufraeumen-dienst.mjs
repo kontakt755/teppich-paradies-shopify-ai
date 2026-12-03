@@ -45,7 +45,8 @@ export function wertAus(text) {
   }
   const uebersprungen = Object.values(grund).reduce((a, b) => a + b, 0);
   const entfernt = Number(kopfEntfernt[1]) - fehlgeschlagen;
-  return { entfernt, uebrig: Number(kopfBleibt[1]), uebersprungen, fehlgeschlagen, grund };
+  // Was sich nicht entfernen liess, steht noch da und zaehlt zu "uebrig".
+  return { entfernt, uebrig: Number(kopfBleibt[1]) + fehlgeschlagen, uebersprungen, fehlgeschlagen, grund };
 }
 
 export function zusammenfassung(w) {

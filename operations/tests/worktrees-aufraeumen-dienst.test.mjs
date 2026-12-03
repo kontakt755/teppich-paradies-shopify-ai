@@ -35,6 +35,7 @@ test('wertAus: Probelauf-Kopf, entfernte Kopien mit Fehler und unlesbare Ausgabe
   const fehl = wertAus('Entfernt: 2\n  - ~/a  x\n  ! ~/b  y: gesperrt\nBleibt: 0\n');
   assert.equal(fehl.entfernt, 1);
   assert.equal(fehl.fehlgeschlagen, 1);
+  assert.equal(fehl.uebrig, 1, 'nicht entfernbare Kopie zaehlt zu uebrig');
   assert.equal(wertAus('irgendwas'), null);
   assert.equal(wertAus(''), null);
 });

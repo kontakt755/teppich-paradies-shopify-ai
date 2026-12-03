@@ -118,7 +118,7 @@ test('leseDienste: nur genaue .plist-Dateien, unlesbare Plist bleibt sichtbar, n
 
 test('Aufgaben: Datum im Namen, Kopf der SKILL.md, abgelaufene Einmal-Aufgaben als Archivkandidat', () => {
   assert.equal(datumImNamen('black-week-rueckbau-2026-12-01'), '2026-12-01');
-  assert.equal(datumImNamen('vorwerk-masspreise-2027'), null);
+  assert.equal(datumImNamen('lieferant-a-masspreise-2027'), null);
   assert.equal(datumImNamen('x-2026-13-45'), null, 'kein gueltiges Datum');
   assert.equal(datumImNamen('11880-nachhaken'), null);
   assert.deepEqual(kopfAus('---\nname: a\ndescription: "Montags: etwas, mit: Doppelpunkt"\n---\nText'), { name: 'a', beschreibung: 'Montags: etwas, mit: Doppelpunkt' });
@@ -177,4 +177,15 @@ test('sammleUebersicht und Ausgabe: echte Statusdatei, Auffaellig-Zeile, Tabelle
 
 test('auffaellig: ohne Befund steht "nichts"', () => {
   assert.equal(auffaellig([{ name: 'a', gruende: [] }], [{ id: 'x', archivkandidat: false }]).zeile, 'Auffällig: nichts');
+});
+
+test('launchctl nicht lesbar: kein Dienst gilt als "nicht geladen", der Quellenfehler steht in der Auffaellig-Zeile', () => {
+  const dienste = () => ({ dienste: [{ label: 'net.teppich-paradies.a', plist: null }], geladen: new Map(), launchctlFehler: true });
+  const u = sammleUebersicht({ jetzt: new Date('2026-12-03T12:00:00Z') }, { dienste, status: () => [], aufgaben: () => [] });
+  assert.deepEqual(u.dienste[0].gruende, []);
+  assert.match(u.auffaellig.zeile, /launchctl list nicht lesbar/);
+  assert.match(rendere(u), /\?/);
+  const ok = sammleUebersicht({ jetzt: new Date('2026-12-03T12:00:00Z') }, { dienste: () => ({ dienste: [{ label: 'net.teppich-paradies.a', plist: null }], geladen: new Map() }), status: () => [], aufgaben: () => [] });
+  assert.deepEqual(ok.dienste[0].gruende, ['nicht geladen']);
+  assert.equal(leseDienste({ agentsDir: '/gibt/es/nicht', launchctl: () => { throw new Error('x'); } }).launchctlFehler, true);
 });

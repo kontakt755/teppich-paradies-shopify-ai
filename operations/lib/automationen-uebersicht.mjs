@@ -116,14 +116,15 @@ function dauerText(ms) {
  * @param {Map<string,{pid,exit}>} geladen  aus parseLaunchctl
  * @param {Map<string,object>} status  aus statusJeLabel
  */
-export function baueDienste(dienste, geladen, status, jetzt = new Date()) {
+export function baueDienste(dienste, geladen, status, jetzt = new Date(), { launchctlFehler = false } = {}) {
   return dienste.map(({ label, plist }) => {
     const name = label.startsWith(PREFIX) ? label.slice(PREFIX.length) : label;
     const takt = plist ? taktAusPlist(plist) : { art: 'sonst', text: 'ohne Plist', lueckeMin: null };
     const l = geladen.get(label) || null;
     const s = status.get(label) || null;
     const gruende = [];
-    if (!l) gruende.push('nicht geladen');
+    // Ohne lesbares `launchctl list` ist "nicht geladen" keine Aussage - dann steht der Quellenfehler einmal oben.
+    if (!l) { if (!launchctlFehler) gruende.push('nicht geladen'); }
     else if (l.exit !== 0 && l.pid == null) gruende.push(`Exit ${l.exit}`);
     if (s) {
       const alterMs = s.letzterErfolg ? jetzt.getTime() - Date.parse(s.letzterErfolg) : null;
@@ -160,9 +161,10 @@ export function leseDienste({ agentsDir = LAUNCH_AGENTS_DIR, plutil, launchctl }
     dienste.push({ label: d.slice(0, -'.plist'.length), plist });
   }
   let geladen = new Map();
-  try { geladen = parseLaunchctl(liste()); } catch { geladen = new Map(); }
+  let launchctlFehler = false;
+  try { geladen = parseLaunchctl(liste()); } catch { geladen = new Map(); launchctlFehler = true; }
   for (const label of [...geladen.keys()].filter(l => l.startsWith(PREFIX) && !dienste.some(x => x.label === l)).sort()) dienste.push({ label, plist: null });
-  return { dienste, geladen };
+  return { dienste, geladen, launchctlFehler };
 }
 
 // --- 2. geplante App-Aufgaben -------------------------------------------------------------
@@ -220,12 +222,14 @@ export function auffaellig(dienste, aufgaben) {
 /** Alles sammeln. `deps` ersetzt jede Quelle (Tests); ohne deps wird nur gelesen. */
 export function sammleUebersicht({ jetzt = new Date(), env = process.env, home = os.homedir() } = {}, deps = {}) {
   const privat = privatDir(env);
-  const { dienste, geladen } = deps.dienste ? deps.dienste() : leseDienste({ agentsDir: deps.agentsDir });
+  const { dienste, geladen, launchctlFehler = false } = deps.dienste ? deps.dienste() : leseDienste({ agentsDir: deps.agentsDir });
   let stand = [];
   try { stand = (deps.status || (() => routinenStand(privat, { jetzt, ...(deps.agentsDir ? { agentsDir: deps.agentsDir } : {}) })))(); } catch { stand = []; }
-  const zeilenDienste = baueDienste(dienste, geladen, statusJeLabel(stand), jetzt);
+  const zeilenDienste = baueDienste(dienste, geladen, statusJeLabel(stand), jetzt, { launchctlFehler });
   const aufgaben = deps.aufgaben ? deps.aufgaben() : leseAufgaben(path.join(home, '.claude', 'scheduled-tasks'), jetzt);
-  return { stand: jetzt.toISOString(), dienste: zeilenDienste, aufgaben, auffaellig: auffaellig(zeilenDienste, aufgaben) };
+  const a = auffaellig(zeilenDienste, aufgaben);
+  if (launchctlFehler) a.zeile = `${a.zeile}; Quelle fehlt: launchctl list nicht lesbar - ob die Dienste geladen sind, ist unbekannt`;
+  return { stand: jetzt.toISOString(), dienste: zeilenDienste, aufgaben, launchctlFehler, auffaellig: a };
 }
 
 function tabelle(kopf, zeilen) {
@@ -237,7 +241,7 @@ function tabelle(kopf, zeilen) {
 export function rendere(u) {
   const dienste = tabelle(['Dienst', 'Takt', 'Exit', 'Letzter Erfolg', 'Hinweis'], u.dienste.map(d => [
     d.name, d.takt,
-    d.geladen ? `${d.exit}${d.laeuft ? ' (läuft)' : ''}` : '–',
+    d.geladen ? `${d.exit}${d.laeuft ? ' (läuft)' : ''}` : (u.launchctlFehler ? '?' : '–'),
     d.letzterErfolg || (d.statusQuelle ? 'noch keiner' : 'keine Statusdatei'),
     d.gruende.join(', '),
   ]));
