@@ -51,9 +51,14 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const status = stand => (trocken ? null : schreibStatus(privat, 'stand-datei', stand, jetzt));
 
   const sammlung = await sammle({ privat, jetzt, home, agentsDir: deps.agentsDir }, deps.quellen || {});
-  const abschnitte = baueAbschnitte(sammlung, { jetzt });
+  // Zwei Fassungen: der Vault zeigt alle Zeiten, die Werkbank nur Zeiten bei Stoerung oder veraltet (weniger Commits).
+  const abschnitte = baueAbschnitte(sammlung, { jetzt, zeiten: true });
+  const abschnitteWerkbank = baueAbschnitte(sammlung, { jetzt, zeiten: false });
+  // Einzelne Ausschreibungstitel mit Treffer sind schon ersetzt; was jetzt noch anschlaegt, stoppt den Lauf.
+  const ausgelassen = abschnitte.reduce((n, a) => n + (a.ausgelassen || 0), 0);
 
-  const funde = pruefeSperre(abschnitte);
+  const funde = [...pruefeSperre(abschnitte), ...pruefeSperre(abschnitteWerkbank)]
+    .filter((f, i, l) => l.findIndex(g => g.art === f.art && g.abschnitt === f.abschnitt) === i);
   if (funde.length) {
     const text = sperreMeldung(funde);
     fehler(`${jetzt.toISOString()} Stand-Datei: ${text}`);
@@ -61,11 +66,12 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 1;
   }
 
-  const inhalt = rendereInhalt(abschnitte);
-  const hash = inhaltsHash(inhalt);
+  // Version und "geaendert" richten sich nach der Werkbank-Fassung: nur echte Aenderungen zaehlen.
+  const hash = inhaltsHash(rendereInhalt(abschnitteWerkbank));
   const alt = leseVersion(privat);
   const neu = naechsteVersion(alt, hash);
   const datei = rendereDatei(abschnitte, { version: neu.version, jetzt });
+  const dateiWerkbank = rendereDatei(abschnitteWerkbank, { version: neu.version, jetzt });
 
   if (trocken) {
     aus(datei);
@@ -101,7 +107,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       if (unveraendert && !alt.gitOffen) bericht.push('Werkbank: unverändert');
       else {
         const name = path.basename(ziel.werkbank);
-        if (!unveraendert) schreibeDatei(ziel.werkbank, datei);
+        if (!unveraendert) schreibeDatei(ziel.werkbank, dateiWerkbank);
         let schritt = 'git add';
         try {
           git(ordner, ['add', '--', name]);
@@ -126,13 +132,15 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
   // Die Version erst merken, wenn geschrieben wurde: scheitert etwas davor, zaehlt der naechste Lauf dieselbe Nummer.
   schreibeVersion(privat, { version: neu.version, hash, gitOffen: Boolean(gitProblem) });
+  if (ausgelassen) bericht.push(`${ausgelassen} Ausschreibungstitel ausgelassen (Schutz)`);
   aus(`${jetzt.toISOString()} Stand-Datei: Version ${neu.version}; ${bericht.join('; ')}.`);
   if (gitProblem) {
     fehler(`${jetzt.toISOString()} Stand-Datei: ${gitProblem}`);
     status({ ok: false, art: 'git', meldung: gitProblem.slice(0, 300) });
     return 1;
   }
-  status({ ok: true, art: null, meldung: `Version ${neu.version}: ${bericht.join('; ')}`.slice(0, 300) });
+  const hinweis = ausgelassen ? `${ausgelassen} Ausschreibungstitel ausgelassen (Schutz)` : undefined;
+  status({ ok: true, art: null, meldung: `Version ${neu.version}: ${bericht.join('; ')}`.slice(0, 300), hinweis: hinweis ?? null });
   return 0;
 }
 

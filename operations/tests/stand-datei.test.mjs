@@ -8,6 +8,7 @@ import {
   leseVersion, naechsteVersion, schreibeVersion, versionPfad, ziele, waehleVaultDatei, istEigeneDatei,
   vergleicheSkills, zeitText, kurzTitel, MARKE, MAX_TITEL,
 } from '../lib/stand-datei.mjs';
+import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../../docs/ai-dashboard/lib/ausschreibungen.mjs';
 import { main } from '../scripts/stand-datei.mjs';
 import { STATUS_DATEIEN, liesStatus } from '../lib/routinen.mjs';
 
@@ -44,13 +45,17 @@ const quellen = (extra = {}) => ({
   ],
   bestellungen: () => ({ orders: [bestellung(1066, [klar(1)]), bestellung(1067, [zeile(2)])] }),
   ausschreibungen: () => ({
-    geprueftAm: vorMin(100), neu: [{ id: 'a' }],
-    treffer: [
-      { id: 'a', titel: 'Bodenbelagsarbeiten Schule', frist: '2026-12-16', auftraggeber: 'Auftraggeber-Geheim' },
-      { id: 'b', titel: 'Abgelaufen', frist: '2026-12-02' },
-      { id: 'c', titel: `Lang ${'x '.repeat(100)}`, frist: '2026-12-20 10:00' },
-      { id: 'd', titel: 'Ohne Frist', frist: null },
-    ],
+    ordner: [{ name: 'verfahren-1', text: '<!-- uebersicht\nstatus: in-arbeit\ntitel: Eigenes Verfahren\nfrist: 2026-12-18\ntreffer: e\n-->\n' }],
+    status: {
+      geprueftAm: vorMin(100), neu: [{ id: 'a' }],
+      treffer: [
+        { id: 'a', titel: 'Bodenbelagsarbeiten Schule', frist: '2026-12-16', auftraggeber: 'Auftraggeber-Geheim' },
+        { id: 'b', titel: 'Abgelaufen', frist: '2026-12-02' },
+        { id: 'c', titel: `Lang ${'x '.repeat(100)}`, frist: '2026-12-20 10:00' },
+        { id: 'd', titel: 'Ohne Frist', frist: null },
+        { id: 'e', titel: 'Hat schon einen Ordner', frist: '2026-12-18' },
+      ],
+    },
   }),
   freigaben: () => null,
   skills: () => [{ name: 'beispiel-skill', fehlt: [], abweichend: [] }],
@@ -84,6 +89,19 @@ test('Dienste: Titel, ok/gestoert, feste Art, veraltet, Erfolgszeit; nie die fre
   for (const g of GEHEIM) assert.ok(!t.includes(g), `"${g}" darf nicht im Text stehen`);
 });
 
+test('Werkbank-Fassung: Zeit nur bei gestoert/veraltet, gesunde Dienste nur "ok"; Vault behaelt die Zeiten', async () => {
+  const q = await sammle({ privat: '/nicht/benutzt', jetzt: JETZT, home: '/nicht/benutzt' }, quellen({ dienste: () => [
+    { id: 'a', titel: 'Dienst A', ok: true, letzterErfolg: vorMin(5), stumm: false },
+    { id: 'b', titel: 'Dienst B', ok: false, art: 'netz', letzterErfolg: vorMin(300) },
+    { id: 'c', titel: 'Dienst C', ok: true, letzterErfolg: vorMin(900), stumm: true },
+  ] }));
+  const w = rendereInhalt(baueAbschnitte(q, { jetzt: JETZT, zeiten: false }));
+  assert.match(w, /^- Dienst A: ok$/m);
+  assert.match(w, /^- Dienst B: gestört, Art: netz, letzter Erfolg: 2026-12-03 09:40$/m);
+  assert.match(w, /^- Dienst C: ok, veraltet, letzter Erfolg: /m);
+  assert.match(rendereInhalt(baueAbschnitte(q, { jetzt: JETZT })), /^- Dienst A: ok, letzter Erfolg: 2026-12-03 14:35$/m);
+});
+
 test('Dienste: eine Art, die nicht dem festen Muster entspricht, wird "unbekannt"', async () => {
   const t = text(await abschnitte({ dienste: () => [{ id: 'x', titel: 'Dienst X', ok: false, art: 'Erika Mustermann!', letzterErfolg: null }] }));
   assert.match(t, /- Dienst X: gestört, Art: unbekannt, letzter Erfolg: unbekannt/);
@@ -97,14 +115,23 @@ test('Bestellungen: nur Nummern der Bestellungen mit ungeklaertem Einkauf', asyn
   assert.ok(!t.includes('Geheim-Teppich'));
 });
 
-test('Ausschreibungen: Zahlen, geprueftAm, Fristen sortiert, Abgelaufenes zaehlt nicht, Titel gekuerzt, kein Auftraggeber', async () => {
+test('Ausschreibungen wie im Control Center: Abgelaufenes und Treffer mit Ordner fallen weg, Fristen sortiert, Titel gekuerzt, kein Auftraggeber', async () => {
   const t = text(await abschnitte());
   assert.match(t, /Offene Treffer: 3, davon neu: 1\. Zuletzt geprüft: 2026-12-03 13:00\./);
   const fristen = t.split('\n').filter(z => z.startsWith('- Frist '));
   assert.deepEqual(fristen.map(z => z.slice(8, 18)), ['2026-12-16', '2026-12-20']);
   assert.ok(fristen.every(z => z.length <= 'Frist 2026-12-16: '.length + MAX_TITEL + 3));
   assert.ok(!t.includes('Abgelaufen'));
+  assert.ok(!t.includes('Hat schon einen Ordner'));
   assert.ok(!t.includes('Auftraggeber-Geheim'));
+});
+
+test('Ausschreibungen: dieselbe Zusammenfuehrung wie das Control Center (fuehreZusammen, "ungeprueft")', async () => {
+  const q = quellen().ausschreibungen();
+  const z = fuehreAusschreibungenZusammen({ ordner: q.ordner, status: q.status, heute: '2026-12-03' });
+  const t = text(await abschnitte());
+  assert.match(t, new RegExp(`Offene Treffer: ${z.ungeprueft.length},`));
+  for (const e of z.ungeprueft.filter(x => x.frist)) assert.ok(t.includes(`- Frist ${e.frist.tag}: `));
 });
 
 test('Freigaben: ohne die Datei fehlt der Abschnitt, mit ihr stehen Anzahl und Nummern (nur gueltige)', async () => {
@@ -185,6 +212,48 @@ test('Schutz: jede Sperrart schlaegt an und nennt Art und Abschnitt, nie den Tre
     assert.ok(!meldung.includes(zeile) && !/@|\d{4}/.test(meldung), 'die Meldung enthaelt den Treffer nicht');
     assert.match(meldung, /im Abschnitt „Test“/);
   }
+});
+
+test('Schutz: ein Ausschreibungstitel mit Treffer wird ersetzt, der Rest bleibt, Zaehler steht im Abschnitt', async () => {
+  const a = await abschnitte({ ausschreibungen: () => ({ ordner: [], status: { geprueftAm: vorMin(10), neu: [], treffer: [
+    { id: 'x', titel: 'Parkett, Kontakt info@example.net', frist: '2026-12-10' },
+    { id: 'y', titel: 'Budget 1.200,50 für Bodenbelag', frist: '2026-12-11' },
+    { id: 'z', titel: 'Sauberer Titel', frist: '2026-12-12' },
+  ] } }) });
+  const aus = a.find(x => x.name === 'Ausschreibungen');
+  assert.equal(aus.ausgelassen, 2);
+  const t = rendereInhalt(a);
+  assert.match(t, /- Frist 2026-12-10: \(Titel ausgelassen\)\n- Frist 2026-12-11: \(Titel ausgelassen\)\n- Frist 2026-12-12: Sauberer Titel/);
+  assert.deepEqual(pruefeSperre(a), []);
+});
+
+test('Schutz: ein Ausschreibungstitel mit Treffer stoppt den Lauf nicht, Status traegt Hinweis mit Anzahl ohne Treffer', async () => {
+  const u = umgebung();
+  const r = await lauf(u, [], { quellen: quellen({ ausschreibungen: () => ({ ordner: [], status: { geprueftAm: vorMin(10), neu: [], treffer: [
+    { id: 'x', titel: 'Parkett info@example.net', frist: '2026-12-10' },
+  ] } }) }) });
+  assert.equal(r.code, 0, r.fehler.join('\n'));
+  for (const d of [path.join(u.vault, 'STAND.md'), path.join(u.werkbank, 'STAND.md')]) {
+    const t = fs.readFileSync(d, 'utf8');
+    assert.match(t, /\(Titel ausgelassen\)/);
+    assert.ok(!t.includes('info@example'));
+  }
+  const s = liesStatus(u.privat, 'stand-datei');
+  assert.equal(s.ok, true);
+  assert.equal(s.hinweis, '1 Ausschreibungstitel ausgelassen (Schutz)');
+  assert.ok(!JSON.stringify(s).includes('info@'));
+});
+
+test('Schutz: ein Treffer ausserhalb der Titel bleibt Vollstopp, auch wenn ein Titel ersetzt wurde', async () => {
+  const u = umgebung();
+  const r = await lauf(u, [], { quellen: quellen({
+    dienste: () => [{ id: 'x', titel: 'Dienst erika@example.net', ok: true, letzterErfolg: vorMin(5) }],
+    ausschreibungen: () => ({ ordner: [], status: { geprueftAm: vorMin(10), neu: [], treffer: [{ id: 'x', titel: 'Parkett info@example.net', frist: '2026-12-10' }] } }),
+  }) });
+  assert.equal(r.code, 1);
+  assert.deepEqual(fs.readdirSync(u.vault), []);
+  assert.match(r.fehler.join('\n'), /Quellen und Dienste/);
+  assert.ok(!/Ausschreibungen/.test(r.fehler.join('\n')));
 });
 
 test('Schutz: ein einzelner Dienst-Titel mit E-Mail schlaegt im richtigen Abschnitt an', async () => {
@@ -310,6 +379,24 @@ test('Lauf: unveraenderter Inhalt zaehlt nicht hoch, Werkbank bleibt unberuehrt 
   assert.equal(r2.code, 0);
   assert.match(fs.readFileSync(path.join(u.werkbank, 'STAND.md'), 'utf8'), /^Stand-Version: 2$/m);
   assert.equal(r2.gitAufrufe.length, 5);
+});
+
+test('Zwei Laeufe mit nur spaeterem letzterErfolg: identischer Werkbank-Text, keine Version, kein Git-Aufruf', async () => {
+  const u = umgebung();
+  const dienste = min => () => [{ id: 'gel-diesel', titel: 'GEL-Dieselzuschlag', ok: true, art: null, letzterErfolg: vorMin(min), stumm: false }];
+  const r1 = await lauf(u, [], { quellen: quellen({ dienste: dienste(50) }) });
+  assert.equal(r1.code, 0);
+  const wb1 = fs.readFileSync(path.join(u.werkbank, 'STAND.md'), 'utf8');
+  const vault1 = fs.readFileSync(path.join(u.vault, 'STAND.md'), 'utf8');
+  const r2 = await lauf(u, [], { jetzt: new Date(JETZT.getTime() + 3_600_000), quellen: quellen({ dienste: dienste(-10) }) });
+  assert.equal(r2.code, 0);
+  assert.deepEqual(r2.gitAufrufe, []);
+  assert.equal(fs.readFileSync(path.join(u.werkbank, 'STAND.md'), 'utf8'), wb1);
+  assert.match(wb1, /^- GEL-Dieselzuschlag: ok$/m);
+  assert.equal(leseVersion(u.privat).version, 1);
+  const vault2 = fs.readFileSync(path.join(u.vault, 'STAND.md'), 'utf8');
+  assert.notEqual(vault2, vault1, 'der Vault darf die neuen Zeiten zeigen');
+  assert.match(vault2, /GEL-Dieselzuschlag: ok, letzter Erfolg: /);
 });
 
 test('Schutz im Lauf: nichts geschrieben, Exit 1, Meldung ohne Treffer, Status rot, Version unveraendert', async () => {

@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { berlinZeit, routinenStand } from './routinen.mjs';
 import { leseBestellExport, bewerteBestellungen, schreibeDatei } from './sekretaer.mjs';
+import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../../docs/ai-dashboard/lib/ausschreibungen.mjs';
 
 export const TITEL = 'Betriebsstand Teppich Paradies';
 export const MARKE = '<!-- stand-datei: erzeugt von operations/scripts/stand-datei.mjs, nicht von Hand aendern -->';
@@ -114,6 +115,26 @@ export function vergleicheSkills(home, paare = SKILL_PAARE) {
 
 // --- Sammeln ----------------------------------------------------------------------
 
+/**
+ * Ausschreibungen wie im Control Center (`ausschreibungenListe` in scripts/dashboard-api.mjs): status.json des
+ * Suchlaufs plus je Ordner der Anfang der CHECKLISTE.md. Fehlt der Ordner: null; ein kaputtes status.json
+ * blockiert die Ordner nicht (wie dort).
+ */
+export function leseAusschreibungen(privat) {
+  const wurzel = path.join(privat, 'ausschreibungen');
+  let eintraege;
+  try { eintraege = fs.readdirSync(wurzel, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  const ordner = [];
+  for (const e of eintraege.filter(x => x.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+    let roh;
+    try { roh = fs.readFileSync(path.join(wurzel, e.name, 'CHECKLISTE.md'), 'utf8'); } catch (err) { if (err.code === 'ENOENT') continue; throw err; }
+    ordner.push({ name: e.name, text: roh.slice(0, 6000) });
+  }
+  let status = null;
+  try { status = leseJsonOderNull(path.join(wurzel, 'status.json')); } catch { status = null; }
+  return { status, ordner };
+}
+
 /** Freigaben: Datei kommt mit einem anderen PR; fehlt sie, laesst der Aufrufer den Abschnitt weg. */
 async function ladeFreigaben(privat, jetzt) {
   let modul;
@@ -131,7 +152,7 @@ export async function sammle({ privat, jetzt = new Date(), home, agentsDir }, de
   return {
     dienste: await probiere(() => (deps.dienste || (() => routinenStand(privat, { jetzt, ...(agentsDir ? { agentsDir } : {}) })))()),
     bestellungen: await probiere(() => (deps.bestellungen || (() => leseBestellExport(privat)))()),
-    ausschreibungen: await probiere(() => (deps.ausschreibungen || (() => leseJsonOderNull(path.join(privat, 'ausschreibungen', 'status.json'))))()),
+    ausschreibungen: await probiere(() => (deps.ausschreibungen || (() => leseAusschreibungen(privat)))()),
     freigaben: await probiere(() => (deps.freigaben || (() => ladeFreigaben(privat, jetzt)))()),
     skills: await probiere(() => (deps.skills || (() => vergleicheSkills(home)))()),
   };
@@ -142,7 +163,7 @@ export async function sammle({ privat, jetzt = new Date(), home, agentsDir }, de
 const abschnitt = (name, zeilen) => ({ name, zeilen });
 const nichtLesbar = name => abschnitt(name, ['Quelle nicht lesbar.']);
 
-function dienstAbschnitt(q) {
+function dienstAbschnitt(q, zeiten) {
   const name = 'Quellen und Dienste';
   if (q.fehler) return nichtLesbar(name);
   const zeilen = [];
@@ -152,7 +173,8 @@ function dienstAbschnitt(q) {
     const teile = [r.ok === false ? 'gestört' : 'ok'];
     if (r.ok === false) teile.push(`Art: ${ART.test(r.art || '') ? r.art : 'unbekannt'}`);
     if (r.stumm) teile.push('veraltet');
-    teile.push(`letzter Erfolg: ${erfolg || 'unbekannt'}`);
+    // Werkbank-Fassung: Uhrzeit nur bei Stoerung oder veraltet, sonst bewegt sie sich stuendlich ohne echte Aenderung.
+    if (zeiten || r.ok === false || r.stumm) teile.push(`letzter Erfolg: ${erfolg || 'unbekannt'}`);
     zeilen.push(`- ${String(r.titel ?? r.id).replace(/\s+/g, ' ').slice(0, 80)}: ${teile.join(', ')}`);
   }
   if (!zeilen.length) zeilen.push('Keine überwachten Dienste eingerichtet.');
@@ -168,22 +190,28 @@ function bestellAbschnitt(q, jetzt) {
   return abschnitt(name, nummern.length ? [`${nummern.length} Bestellung(en): ${nummernListe(nummern)}`] : ['Keine.']);
 }
 
+/** Trifft ein Sperrmuster diesen Text? Nur die Arten, nie der Treffer. */
+export const sperrArten = text => SPERRMUSTER.filter(m => m.muster.test(text)).map(m => m.art);
+
 function ausschreibungAbschnitt(q, jetzt) {
   const name = 'Ausschreibungen';
   if (q.fehler) return nichtLesbar(name);
   if (!q.daten) return abschnitt(name, ['Kein Suchlauf vorhanden.']);
-  const heute = berlinZeit(jetzt).datum;
-  const alle = (Array.isArray(q.daten.treffer) ? q.daten.treffer : []).filter(t => t && typeof t === 'object');
-  const fristTag = t => (/^\d{4}-\d{2}-\d{2}/.test(String(t.frist ?? '')) ? String(t.frist).slice(0, 10) : null);
-  // Abgelaufene Treffer zaehlen nicht mehr als offen (wie im Control Center).
-  const offen = alle.filter(t => !(fristTag(t) && fristTag(t) < heute));
-  const neu = Array.isArray(q.daten.neu) ? q.daten.neu.length : 0;
-  const geprueft = zeitText(q.daten.geprueftAm);
-  const zeilen = [`Offene Treffer: ${offen.length}, davon neu: ${neu}. Zuletzt geprüft: ${geprueft || 'unbekannt'}.`];
-  const mitFrist = offen.filter(fristTag).sort((a, b) => fristTag(a).localeCompare(fristTag(b)));
-  for (const t of mitFrist.slice(0, MAX_FRISTEN)) zeilen.push(`- Frist ${fristTag(t)}: ${kurzTitel(t.titel)}`);
+  // Dieselbe Regel wie das Control Center: Treffer ohne Ordner, abgelaufene Fristen fallen weg.
+  const z = fuehreAusschreibungenZusammen({ ordner: q.daten.ordner || [], status: q.daten.status, heute: berlinZeit(jetzt).datum });
+  const offen = z.ungeprueft;
+  const geprueft = zeitText(z.geprueftAm);
+  const zeilen = [`Offene Treffer: ${offen.length}, davon neu: ${offen.filter(e => e.neu).length}. Zuletzt geprüft: ${geprueft || 'unbekannt'}.`];
+  let ausgelassen = 0;
+  const mitFrist = offen.filter(e => e.frist?.tag);
+  for (const e of mitFrist.slice(0, MAX_FRISTEN)) {
+    let titel = kurzTitel(e.titel);
+    // Ein einzelner Titel mit Treffer wird ersetzt, der Rest des Textes bleibt: kein Vollstopp wegen einer Bekanntmachung.
+    if (sperrArten(titel).length) { titel = '(Titel ausgelassen)'; ausgelassen += 1; }
+    zeilen.push(`- Frist ${e.frist.tag}: ${titel}`);
+  }
   if (mitFrist.length > MAX_FRISTEN) zeilen.push(`- … und ${mitFrist.length - MAX_FRISTEN} weitere mit Frist`);
-  return abschnitt(name, zeilen);
+  return { ...abschnitt(name, zeilen), ausgelassen };
 }
 
 function freigabeAbschnitt(q) {
@@ -205,10 +233,12 @@ function skillAbschnitt(q) {
   return abschnitt(name, zeilen.length ? zeilen : ['Keine Paare festgelegt.']);
 }
 
-/** Alle Abschnitte ausser Kopf (Titel, Version, Zeit): Grundlage von Pruefung und Inhalts-Vergleich. */
-export function baueAbschnitte(sammlung, { jetzt = new Date() } = {}) {
+/**
+ * Alle Abschnitte ausser Kopf (Titel, Version, Zeit); `zeiten: false` ist die Werkbank-Fassung ohne Uhrzeiten bei gesunden Diensten.
+ * Grundlage von Pruefung und Inhalts-Vergleich. */
+export function baueAbschnitte(sammlung, { jetzt = new Date(), zeiten = true } = {}) {
   return [
-    dienstAbschnitt(sammlung.dienste),
+    dienstAbschnitt(sammlung.dienste, zeiten),
     bestellAbschnitt(sammlung.bestellungen, jetzt),
     ausschreibungAbschnitt(sammlung.ausschreibungen, jetzt),
     freigabeAbschnitt(sammlung.freigaben),

@@ -855,11 +855,13 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 - **Inhalt** (feste Positivliste, nie freie Texte): Kopf mit `Stand-Version` und Zeit; überwachte Dienste
   (Titel, ok/gestört, feste Störungsart, „veraltet“, letzter Erfolg, aus `routinenStand()`); Nummern der
   offenen Bestellungen mit ungeklärtem Einkauf (`bewerteBestellungen`); Ausschreibungen (Zahlen, Fristen und
-  öffentliche Titel aus `ausschreibungen/status.json`); offene Freigaben (nur Nummern, sobald
+  öffentliche Titel wie im Control Center zusammengeführt: abgelaufene Fristen und Treffer mit eigenem Ordner fallen weg); offene Freigaben (nur Nummern, sobald
   `lib/freigabe-liste.mjs` in main ist); Abgleich der Skill-Kopien Claude/Codex per sha256 (`SKILL_PAARE`);
   Verweise auf AGENTS.md, Werkbank und `eingang/`.
 - **Version:** fortlaufende Zahl in `$TP_PRIVAT_DIR/sekretaer/stand-version.json`; sie steigt nur, wenn sich
-  der Inhalt ohne die Zeitzeile ändert.
+  der Inhalt der Werkbank-Fassung ohne die Zeitzeile ändert. Die Werkbank-Fassung zeigt die Uhrzeit des letzten
+  Erfolgs nur bei gestörten oder veralteten Diensten (so ändert sich die Datei nur bei echten Änderungen); der
+  Vault zeigt alle Zeiten.
 - **Wohin:** (A) `STAND.md` im Gedächtnis-Vault `~/.claude/projects/-Users-tristan-teppich-paradies-shopify-ai/memory/`
   (nur Datei, der vorhandene Sync committet sie; eine fremde Datei gleichen Namens wird nie überschrieben,
   dann entsteht `STAND_BETRIEB.md`), (B) `~/Developer/tp-werkbank/STAND.md` und, nur bei geändertem Inhalt,
@@ -870,7 +872,8 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 - **Schutz:** vor dem Schreiben prüft `pruefeSperre` den fertigen Text auf E-Mail-Adressen, IBAN,
   Telefonnummern, Beträge (`€`, `EUR`, Komma-Beträge) und token-ähnliche Zeichenfolgen (32 und mehr
   Base64-/Hex-Zeichen). Bei einem Treffer wird **nichts geschrieben**, der Lauf endet mit Exit 1, Status
-  `routinen/stand-datei/status.json` wird rot (`art: sperre`), und die Meldung nennt nur Art und Abschnitt.
+  `routinen/stand-datei/status.json` wird rot (`art: sperre`), und die Meldung nennt nur Art und Abschnitt. Ausnahme: Trifft ein Muster nur in einem Ausschreibungstitel,
+  steht dort „(Titel ausgelassen)“, der Lauf geht weiter und der Status trägt einen Hinweis mit der Anzahl.
 - **Probe:** `npm run -s stand:schreiben -- --trocken` (Text ausgeben, nichts schreiben).
 - **Einrichten:** `bash operations/scripts/dienste-einrichten.sh --stand-datei` (Vorlage
   `launchagents/net.teppich-paradies.stand-datei.plist.vorlage`, stündlich Minute 40, nicht Teil von
