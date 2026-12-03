@@ -1760,7 +1760,7 @@
         "id": "show_accelerated_checkout_buttons",
         "label": "t:settings.checkout_buttons",
         "info": "t:info.checkout_buttons",
-        "default": true
+        "default": false
       },
       {
         "type": "url",
