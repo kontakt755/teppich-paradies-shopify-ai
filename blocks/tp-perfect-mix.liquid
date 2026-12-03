@@ -1,0 +1,218 @@
+{% doc %}
+  Perfect Mix (Werkbank w-483, Inhaber 2026-12-03 „Hinweis + Anfrage“): ein
+  Teppich nach Mass aus zwei Qualitaeten der Marke, Aufteilung 2:1 oder 1:1.
+  Preis = Flaeche 1 + Flaeche 2 + Aufpreis je Teppich. Der Konfigurator kann
+  nur eine Qualitaet je Teppich, deshalb hier nur ein aufklappbarer Hinweis
+  mit Anfrageformular (Shopify-Kontaktformular, es entsteht keine Bestellung).
+
+  Sichtbar nur, wenn der Hersteller (vendor) der Einstellung entspricht und die
+  Qualitaet mit Cover gefuehrt wird: das Produkt selbst oder ein Produkt aus
+  service.einfass_gruppe traegt service.einfassung "Cover". Grund: Perfect Mix
+  gibt es laut Hersteller nur fuer Qualitaeten, die auch mit Cover angeboten
+  werden. Keine Tags, keine Namensregel.
+
+  Aufpreise (Variante A vom 03.12.: mind. 35 % Rohertrag, nie ueber UVP) stehen
+  als Einstellungen im Template; eine Preisaenderung braucht die Freigabe des
+  Inhabers. Bei Cover gilt der kleinere Aufpreis.
+{% enddoc %}
+
+{%- liquid
+  assign tp_pm_p = closest.product
+  assign tp_pm_zeigen = false
+  if tp_pm_p.vendor == block.settings.vendor and block.settings.vendor != blank
+    assign tp_pm_eigen = tp_pm_p.metafields.service.einfassung.value | strip | downcase
+    if tp_pm_eigen == 'cover'
+      assign tp_pm_zeigen = true
+    else
+      for tp_pm_g in tp_pm_p.metafields.service.einfass_gruppe.value
+        assign tp_pm_a = tp_pm_g.metafields.service.einfassung.value | strip | downcase
+        if tp_pm_a == 'cover'
+          assign tp_pm_zeigen = true
+          break
+        endif
+      endfor
+    endif
+  endif
+  assign tp_pm_id = 'tp-perfect-mix-' | append: block.id | downcase | replace: '_', ''
+  assign tp_pm_link = shop.url | append: tp_pm_p.url
+-%}
+
+{%- if tp_pm_zeigen -%}
+  <details class="tp-pmix" {{ block.shopify_attributes }}>
+    <summary class="tp-pmix__kopf">
+      <span class="tp-pmix__titel">{{ block.settings.titel | escape }}</span>
+      <span class="tp-pmix__unter">Zwei Qualitäten in einem Teppich, auf Anfrage</span>
+    </summary>
+    <div class="tp-pmix__inhalt">
+      <p>Wir fertigen diesen Teppich auch aus zwei Qualitäten des Herstellers, im Verhältnis 2:1 oder 1:1. Kombinierbar sind alle Qualitäten, die es auch mit Cover gibt.</p>
+      <p><b>Preis:</b> Quadratmeterpreis von Fläche 1 + Fläche 2 + Aufpreis je Teppich: <b>{{ block.settings.aufpreis_kante }} €</b> bei Kettel- oder Paspelkante, <b>{{ block.settings.aufpreis_cover }} €</b> bei Cover.</p>
+      <p>Sonderformen nur nach Absprache. Lieferzeit ca. 4–5 Wochen nach Auftragsklärung plus Versand. Sie bekommen von uns ein festes Angebot.</p>
+
+      {%- form 'contact', id: tp_pm_id, class: 'tp-pmix__form' -%}
+        {%- if form.posted_successfully? -%}
+          <p class="tp-pmix__ok" role="status"><b>Danke, Ihre Anfrage ist angekommen.</b> Wir melden uns mit einem festen Angebot.</p>
+        {%- else -%}
+          {%- if form.errors -%}
+            <p class="tp-pmix__err" role="alert">Bitte Name und E-Mail prüfen.</p>
+          {%- endif -%}
+          <input type="hidden" name="contact[Betreff]" value="ANFRAGE Perfect Mix – {{ tp_pm_p.title | escape }}">
+          <input type="hidden" name="contact[Produkt]" value="{{ tp_pm_p.title | escape }}">
+          <input type="hidden" name="contact[Link]" value="{{ tp_pm_link | escape }}">
+          <label class="tp-pmix__feld">
+            Zweite Qualität und Farben <em>(optional)</em>
+            <input type="text" name="contact[Kombination]" maxlength="160" placeholder="z. B. Legend Grau + Savanna Sand">
+          </label>
+          <label class="tp-pmix__feld">
+            Maß und Aufteilung <em>(optional)</em>
+            <input type="text" name="contact[Wunschmaß]" maxlength="120" placeholder="z. B. 200 × 300 cm, 2:1">
+          </label>
+          <label class="tp-pmix__feld">
+            Name
+            <input type="text" name="contact[name]" autocomplete="name" required value="{{ form.name }}">
+          </label>
+          <label class="tp-pmix__feld">
+            E-Mail
+            <input type="email" name="contact[email]" autocomplete="email" required value="{{ form.email }}">
+          </label>
+          <label class="tp-pmix__feld">
+            Telefon <em>(optional, für Rückfragen)</em>
+            <input type="tel" name="contact[Telefon]" autocomplete="tel" inputmode="tel" pattern="[0-9 +()/.-]{6,}">
+          </label>
+          <p class="tp-pmix__note">Es entsteht keine Bestellung. {% render 'tp-datenschutz-hinweis' %}</p>
+          <button type="submit" class="button button-secondary tp-pmix__btn">Perfect Mix anfragen</button>
+        {%- endif -%}
+      {%- endform -%}
+    </div>
+  </details>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-pmix {
+    display: block;
+    inline-size: 100%;
+    border: 1px solid var(--color-border);
+    border-radius: var(--style-border-radius-inputs, 6px);
+  }
+  .tp-pmix__kopf {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: start;
+    gap: 0.15rem;
+    padding: 0.75rem 0.875rem;
+    cursor: pointer;
+    list-style: none;
+  }
+  .tp-pmix__kopf::-webkit-details-marker {
+    display: none;
+  }
+  .tp-pmix__titel {
+    font-weight: 600;
+    color: var(--tp-ink, currentColor);
+  }
+  .tp-pmix__titel::after {
+    content: ' +';
+  }
+  .tp-pmix[open] .tp-pmix__titel::after {
+    content: ' –';
+  }
+  .tp-pmix__unter {
+    font-size: var(--tp-fs-sm);
+    color: #595959;
+  }
+  .tp-pmix__inhalt {
+    text-align: start;
+    padding: 0 0.875rem 0.875rem;
+    font-size: var(--tp-fs-sm);
+  }
+  .tp-pmix__inhalt > p {
+    margin: 0 0 0.5rem;
+  }
+  .tp-pmix__form {
+    margin-block-start: 0.75rem;
+  }
+  .tp-pmix__feld {
+    display: grid;
+    gap: 0.25rem;
+    margin-block-end: 0.6rem;
+    font-weight: 500;
+  }
+  .tp-pmix__feld em {
+    font-style: normal;
+    font-weight: 400;
+    color: #595959;
+  }
+  .tp-pmix__feld input {
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-input-border, var(--color-border));
+    border-radius: var(--style-border-radius-inputs, 4px);
+    font: inherit;
+    font-weight: 400;
+    background: var(--color-input-background, #fff);
+  }
+  .tp-pmix__note {
+    margin: 0 0 0.6rem;
+    font-size: var(--tp-fs-xs);
+    color: #595959;
+  }
+  .tp-pmix__note a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .tp-pmix__btn {
+    inline-size: 100%;
+  }
+  .tp-pmix__ok {
+    margin: 0;
+    padding: 0.75rem 0.875rem;
+    border-radius: 6px;
+    background: #e8f4ec;
+    color: #1d5b3a;
+  }
+  .tp-pmix__err {
+    margin: 0 0 0.5rem;
+    color: var(--color-error, #b3261e);
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Perfect Mix",
+  "tag": null,
+  "settings": [
+    {
+      "type": "text",
+      "id": "vendor",
+      "label": "Hersteller (Vendor)",
+      "info": "Exakt wie im Produkt. Sichtbar nur bei Qualitäten, die es auch mit Cover gibt.",
+      "default": "JAB Anstoetz"
+    },
+    {
+      "type": "text",
+      "id": "titel",
+      "label": "Überschrift",
+      "default": "Auch als Perfect Mix"
+    },
+    {
+      "type": "number",
+      "id": "aufpreis_kante",
+      "label": "Aufpreis je Teppich bei Kettel/Paspel (€)",
+      "default": 102
+    },
+    {
+      "type": "number",
+      "id": "aufpreis_cover",
+      "label": "Aufpreis je Teppich bei Cover (€)",
+      "default": 55
+    }
+  ],
+  "presets": [
+    {
+      "name": "TP Perfect Mix"
+    }
+  ]
+}
+{% endschema %}
