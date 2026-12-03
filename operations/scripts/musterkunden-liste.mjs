@@ -20,6 +20,7 @@ import { wartenBeiThrottle } from '../sync/orders.mjs';
 import { KEIN_ZUGANG, mitHinweis } from '../sync/zugang.mjs';
 import { pruefeAusgabe } from './bestelluebersicht.mjs';
 import { mitteilung } from './claude-lauf.mjs';
+import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 
 export const TITEL = 'Musterkunden-Liste';
 
@@ -114,7 +115,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     aus(`${jetzt.toISOString()} ${TITEL}: FEHLER – ${meldung}`);
     if (!trocken) {
       const { mitteilen } = schreibStatus(privat, 'musterkunden', { ok: false, art: 'abruf', meldung }, jetzt);
-      if (mitteilen) melde(TITEL, meldung);
+      if (mitteilen) (deps.melde || stoerungMitteilung)(TITEL, meldung);
     }
     return 1;
   }
