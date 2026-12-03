@@ -506,6 +506,16 @@
   gap: 0 12px;
 }
 
+/* Preis plus Hinweis in einer Zone (w-528): untereinander, rechtsbuendig. */
+.tp-vs-zonen__wert {
+  text-align: right;
+}
+
+.tp-vs-zonen__wert > .tp-vs-preis,
+.tp-vs-zonen__wert > .tp-vs-klein {
+  display: block;
+}
+
 .tp-vs-zonen li > span:first-child {
   color: var(--tp-vs-leise);
   font-size: var(--tp-fs-sm);
