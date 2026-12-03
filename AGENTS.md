@@ -179,6 +179,8 @@ Ohne Frage erledigen und danach in einer Zeile berichten:
 - temporäre Dateien, Kopien und alte Worktrees aufräumen
 - technische Wege wählen (Skript oder Dienst, Bibliothek, Aufbau)
 - Werkbank-Einträge anlegen und verknüpfen
+- **warten statt enden:** Läuft noch etwas (CI, Deploy-Fenster, Hintergrundbefehl, andere Sitzung), wartet ein Hintergrundbefehl oder Monitor darauf, und die Arbeit geht danach im selben Zug weiter. Nie mit „ich melde mich“ enden und nie um ein Stichwort („weiter“, „ist durch“) bitten – außer für den einen Handgriff, den nur der Benutzer kann (Abschnitt „Anmeldungen und Freigaben“).
+- **ein Auftrag, eine Sitzung, bis fertig:** Mehrere Schritte desselben Auftrags bleiben in dieser Sitzung. Eine eigene Sitzung bekommt nur Arbeit, die nicht zum Auftrag gehört.
 
 Weiter fragen, aber gebündelt in **einer** Frage am Ende, nicht mittendrin:
 

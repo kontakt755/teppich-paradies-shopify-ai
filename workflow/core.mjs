@@ -231,7 +231,7 @@ export const GATE_REMEDIATION = {
   FINDINGS_BLOCK: { fix: 'P0 und P1 muessen ausdruecklich als 0 uebergeben werden - ein Default gibt es bewusst nicht.', command: '--p0 0 --p1 0' },
   LIVE_APPROVAL: { fix: 'Live verlangt drei getrennte Bestaetigungen in einem Aufruf.', command: `--approve-live --approval-text "${APPROVAL_TEXT}" --execute` },
   LIVE_DRY_RUN_BLOCK: { fix: 'Live-Publish ist im Dry-Run grundsaetzlich gesperrt. --dry-run weglassen, wenn wirklich veroeffentlicht werden soll.' },
-  LIVE_SOURCE: { fix: 'Auf main wechseln und exakt auf origin/main bringen; Live wird nie aus einer Feature-Branch veroeffentlicht.', command: 'git checkout main && git fetch origin main && git reset --hard origin/main' },
+  LIVE_SOURCE: { fix: 'Auf main wechseln und exakt auf origin/main bringen; Live wird nie aus einer Feature-Branch veroeffentlicht.', command: 'git checkout main && git pull --ff-only origin main' },
   LIVE_THEME_AMBIGUOUS: { fix: 'Shopify meldet nicht genau ein Theme mit role MAIN. Theme-Rollen im Admin pruefen und domains/shopify/live-theme.json angleichen.' },
   LIVE_THEME_BLOCK: { fix: 'Das gewaehlte Ziel ist das aktuelle Live-Theme. Eine unpublished Theme-ID als Ziel verwenden.' },
   LIVE_VERIFY: { fix: 'Shopify bestaetigt das Theme nach dem Publish nicht als live. Rolle im Admin pruefen, bevor erneut publiziert wird.' },
@@ -454,9 +454,9 @@ export function deriveWorkflowState({ branch, head, originMain, clean, latest })
   const base = { branch, head, originMain, clean, evidenceCurrent, readyForLive: false, humanApprovalStored: false };
   if (!clean || !head || !branch) return { ...base, status: 'STOP_REVIEW', nextAction: 'STOP/REVIEW: Repository-Zustand ist unklar oder nicht sauber.' };
   if (!evidenceCurrent) return { ...base, status: 'STOP_REVIEW', nextAction: 'STOP/REVIEW: Validierung für den aktuellen Branch und Commit fehlt oder ist veraltet.' };
-  if (branch !== OFFICIAL_BASE) return { ...base, status: 'VALIDATED_BRANCH', nextAction: 'Draft-PR gegen main vorbereiten; Human Approval vor Merge erforderlich.' };
+  if (branch !== OFFICIAL_BASE) return { ...base, status: 'VALIDATED_BRANCH', nextAction: 'PR gegen main oeffnen. Eigener unkritischer PR: nach gruener CI selbst mergen (AGENTS.md "Eigenen PR selbst mergen", Skill tp-ship). Kritischer PR: Freigabe des Benutzers vor dem Merge.' };
   if (head !== originMain) return { ...base, status: 'STOP_REVIEW', nextAction: 'STOP/REVIEW: Lokales main entspricht nicht origin/main.' };
-  return { ...base, status: 'VALIDATED_MAIN', nextAction: 'Preview separat vorbereiten; Human Approval vor Preview und erneut vor Live erforderlich.' };
+  return { ...base, status: 'VALIDATED_MAIN', nextAction: 'Umfasst der Auftrag den Deploy: Preview und Live nach Skill deploy selbst ausfuehren (AGENTS.md "Deploy"); die Freigabe-Flags sind Teil des Befehls. Sonst hier enden.' };
 }
 
 // Theme-Einstellungen (config/settings_data.json) zweier Themes vergleichen.
