@@ -67,3 +67,25 @@
     .tp-bf--mobil-kompakt .tp-bf__start { min-height: 44px; }
     .tp-bf--mobil-kompakt .tp-bf__bequem-link { min-height: 32px; padding: 0; }
   }
+  /* Kompakt-Kategorien ab 750 px (Optik 03.12.2026): eine Textzeile statt Kasten,
+     damit die Produkte hoeher stehen. Der Dialog bleibt unveraendert. */
+  .tp-bf__muster-link { display: none; }
+  @media (min-width: 750px) {
+    .tp-bf--mobil-kompakt { padding-block: 0 12px; }
+    .tp-bf--mobil-kompakt .tp-bf__band {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px;
+      background: none; border: 0; border-block: 1px solid var(--tp-line, #e6e0d8); border-radius: 0; padding: 4px 0;
+    }
+    .tp-bf--mobil-kompakt :is(.tp-bf__muster, .tp-bf__kicker, .tp-bf__p, .tp-bf__schritte, .tp-bf__bequem-link) { display: none; }
+    .tp-bf--mobil-kompakt .tp-bf__text { padding-right: 0; }
+    .tp-bf--mobil-kompakt .tp-bf__h { font-size: var(--tp-fs-md); font-weight: 400; color: #595959; }
+    .tp-bf--mobil-kompakt .tp-bf__aktionen { flex-direction: row; align-items: center; gap: 0 24px; min-width: 0; }
+    .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn,
+    .tp-bf--mobil-kompakt .tp-bf__muster-link {
+      display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: 0;
+      color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-md); font-weight: 600;
+      text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+    }
+    .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn:hover,
+    .tp-bf--mobil-kompakt .tp-bf__muster-link:hover { background: none; color: #000; text-decoration-thickness: 2px; }
+  }
