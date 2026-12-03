@@ -309,8 +309,10 @@
             <span class="tp-vs-klein">inkl. Verlegung</span>
           </td>
           <td role="cell" data-label="Ab {{ vs_schwelle }} €" class="tp-vs-tabelle__plus">
-            {%- render 'tp-vs-preis', wert: settings.tp_vs_band_premium -%}
-            <span class="tp-vs-klein">Aufpreis zur losen Verlegung</span>
+            <ul class="tp-vs-zonen" role="list">
+              <li><span>bis {{ vs_nah }}&nbsp;km</span><span>{%- render 'tp-vs-preis', wert: settings.tp_vs_band_premium -%}<span class="tp-vs-klein">Aufpreis zur losen Verlegung</span></span></li>
+              <li><span>darüber</span><span>{%- render 'tp-vs-preis', wert: settings.tp_vs_band_basis -%}<span class="tp-vs-klein">inkl. Verlegung</span></span></li>
+            </ul>
           </td>
         </tr>
         <tr role="row">
@@ -328,8 +330,10 @@
             <span class="tp-vs-klein">inkl. Verlegung</span>
           </td>
           <td role="cell" data-label="Ab {{ vs_schwelle }} €" class="tp-vs-tabelle__plus">
-            {%- render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium -%}
-            <span class="tp-vs-klein">Aufpreis zur losen Verlegung</span>
+            <ul class="tp-vs-zonen" role="list">
+              <li><span>bis {{ vs_nah }}&nbsp;km</span><span>{%- render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium -%}<span class="tp-vs-klein">Aufpreis zur losen Verlegung</span></span></li>
+              <li><span>darüber</span><span>{%- render 'tp-vs-preis', wert: settings.tp_vs_fluessig_basis -%}<span class="tp-vs-klein">inkl. Verlegung</span></span></li>
+            </ul>
           </td>
         </tr>
         <tr role="row">
@@ -347,8 +351,10 @@
             <span class="tp-vs-klein">inkl. Verlegung</span>
           </td>
           <td role="cell" data-label="Ab {{ vs_schwelle }} €" class="tp-vs-tabelle__plus">
-            {%- render 'tp-vs-preis', wert: settings.tp_vs_kleber_premium -%}
-            <span class="tp-vs-klein">Aufpreis zur losen Verlegung</span>
+            <ul class="tp-vs-zonen" role="list">
+              <li><span>bis {{ vs_nah }}&nbsp;km</span><span>{%- render 'tp-vs-preis', wert: settings.tp_vs_kleber_premium -%}<span class="tp-vs-klein">Aufpreis zur losen Verlegung</span></span></li>
+              <li><span>darüber</span><span>{%- render 'tp-vs-preis', wert: settings.tp_vs_kleber_basis -%}<span class="tp-vs-klein">inkl. Verlegung</span></span></li>
+            </ul>
           </td>
         </tr>
       </tbody>
@@ -383,7 +389,7 @@
       </li>
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}
-        <span><strong>Lose Verlegung beinhaltet keine Fixierung</strong> und keine vollflächige Verklebung – beides buchen Sie auf Wunsch dazu.</span>
+        <span><strong>Lose Verlegung beinhaltet keine Fixierung</strong> und keine vollflächige Verklebung – beides buchen Sie auf Wunsch dazu. Weiter als {{ vs_nah }}&nbsp;km zahlen Sie dafür auch ab {{ vs_schwelle }}&nbsp;€ Warenwert denselben Komplettpreis wie darunter – nie mehr.</span>
       </li>
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}
