@@ -197,6 +197,9 @@ export function lauf(argv, { env = process.env, cwd = process.cwd(), out = conso
       // hier nichts, und die Quell-Arbeitskopie zeigt den Auftrag weiter an.
       schreibe(datei, { ...fremd, id, kopie, branch, status: 'laeuft', uebernommenVon: a.wert, aktualisiert: jetzt.toISOString() });
       schreibe(quelle, { ...fremd, status: 'uebergeben', uebergebenAn: id, aktualisiert: jetzt.toISOString() });
+    } else {
+      // Dieselbe Sitzung, andere Arbeitskopie: der Stand zieht mit um.
+      schreibe(datei, { ...fremd, kopie, branch, status: 'laeuft', aktualisiert: jetzt.toISOString() });
     }
     out(text(lies(datei)));
     return 0;

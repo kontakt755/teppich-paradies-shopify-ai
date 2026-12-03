@@ -134,6 +134,16 @@ test('uebernehmen in eine andere Arbeitskopie: dort wiederfindbar, in der Quelle
   assert.equal(rufe(['zeigen', '--kurz'], k1, 'local_sitzung-d').text, '');
 });
 
+test('uebernehmen der eigenen Kennung in einer anderen Arbeitskopie: der Stand zieht mit um', () => {
+  const haupt = repo();
+  const k1 = kopie(haupt, 'eins');
+  const k2 = kopie(haupt, 'zwei');
+  rufe(['setzen', '--ziel', 'Z1', '--naechstes', 'N1'], k1, 'local_sitzung-a');
+  rufe(['uebernehmen', 'local_sitzung-a'], k2, 'local_sitzung-a');
+  assert.match(rufe(['zeigen', '--kurz'], k2, 'local_sitzung-b').text, /Ziel: Z1/);
+  assert.equal(rufe(['zeigen', '--kurz'], k1, 'local_sitzung-c').text, '');
+});
+
 test('ausserhalb eines Repositorys: --kurz bleibt still, sonst klare Meldung', () => {
   const leer = fs.mkdtempSync(path.join(os.tmpdir(), 'kein-repo-'));
   assert.equal(rufe(['zeigen', '--kurz'], leer, 'local_sitzung-a').code, 0);
