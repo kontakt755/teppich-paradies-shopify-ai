@@ -338,7 +338,7 @@
       {%- endcomment -%}
       {%- capture tp_rc_grenze_max -%}{%- if tp_rc_max_laenge_cm >= 100 -%}{%- render 'tp-meter-de', cm: tp_rc_max_laenge_cm -%}{%- endif -%}{%- endcapture -%}
       {%- assign tp_rc_grenze_max = tp_rc_grenze_max | strip -%}
-      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-min-{{ tp_rc_id }}" data-error-min hidden>Länge des Stücks: mindestens {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}{% if tp_rc_grenze_max != blank %}, höchstens {{ tp_rc_grenze_max }} m{% endif %}. Bitte in cm eingeben – für 3,5 m also 350.</p>
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-min-{{ tp_rc_id }}" data-error-min hidden>Länge {% if tp_rc_grenze_max != blank %}zwischen{% else %}mindestens{% endif %} {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}{% if tp_rc_grenze_max != blank %} und {{ tp_rc_grenze_max }} m{% endif %}. Bitte in cm – z. B. 350 für 3,5 m.</p>
       {%- comment -%}
         Das Attribut heisst noch data-error-comma, meldet aber jede nicht
         lesbare Angabe (Buchstaben, zwei Kommas, Minus).
