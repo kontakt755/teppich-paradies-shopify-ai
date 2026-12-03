@@ -1,0 +1,61 @@
+{% doc %}
+  Cookies beim Widerruf der Einwilligung loeschen (Werkbank w-083, Inhaber 28.10.).
+
+  Shopify laedt nach einem Nein keine Analyse- und Werbedienste mehr, laesst
+  deren Cookies aber im Browser liegen. Dieses Skript entfernt sie:
+  - ohne Analyse-Einwilligung: _ga, _ga_*
+  - ohne Marketing-Einwilligung: _fbp, _gcl_au, _gcl_aw, _gcl_ls (lokaler Speicher)
+
+  Laeuft bei jeder Aenderung der Einwilligung und einmal beim Laden, dann aber
+  nur, wenn eines dieser Cookies ueberhaupt vorhanden ist. Cookies fremder
+  Domains (z. B. NID von Google) kann die Seite nicht loeschen.
+{% enddoc %}
+
+<script>
+  (function () {
+    var ANALYSE = /^_ga(_|$)/;
+    var MARKETING = /^(_fbp|_gcl_au|_gcl_aw)$/;
+
+    function namen() {
+      return document.cookie.split('; ').map(function (c) { return c.split('=')[0]; });
+    }
+
+    function loeschen(name) {
+      var ende = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+      var teile = location.hostname.split('.');
+      document.cookie = ende;
+      for (var i = 0; i < teile.length - 1; i++) {
+        var domain = teile.slice(i).join('.');
+        document.cookie = ende + '; domain=' + domain;
+        document.cookie = ende + '; domain=.' + domain;
+      }
+    }
+
+    function aufraeumen() {
+      try {
+        var p = window.Shopify && window.Shopify.customerPrivacy;
+        if (!p || typeof p.analyticsProcessingAllowed !== 'function') return;
+        var analyse = p.analyticsProcessingAllowed();
+        var marketing = p.marketingAllowed();
+        if (analyse && marketing) return;
+        namen().forEach(function (name) {
+          if ((!analyse && ANALYSE.test(name)) || (!marketing && MARKETING.test(name))) loeschen(name);
+        });
+        if (!marketing) localStorage.removeItem('_gcl_ls');
+      } catch (e) {}
+    }
+
+    document.addEventListener('visitorConsentCollected', aufraeumen);
+
+    try {
+      var vorhanden = namen().some(function (name) { return ANALYSE.test(name) || MARKETING.test(name); });
+      if (!vorhanden) return;
+      if (window.Shopify && window.Shopify.customerPrivacy) aufraeumen();
+      else if (window.Shopify && typeof window.Shopify.loadFeatures === 'function') {
+        window.Shopify.loadFeatures([{ name: 'consent-tracking-api', version: '0.1' }], function (error) {
+          if (!error) aufraeumen();
+        });
+      }
+    } catch (e) {}
+  })();
+</script>
