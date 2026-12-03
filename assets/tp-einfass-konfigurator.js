@@ -1120,9 +1120,22 @@
       // Screenreader: das Feld selbst meldet ein ungueltiges Mass, die Meldung
       // haengt per aria-describedby am Feld (Liquid). Nur Massfehler, nicht
       // Liefer- oder Servicefehler.
-      [inBreite, inLaenge].forEach(function (i) {
-        if (i) i.setAttribute('aria-invalid', massFehler && !fehler.hidden ? 'true' : 'false');
-      });
+      // Paket C: nur das Feld markieren, das den Fehler traegt. Jede Seite wird
+      // fuer sich gegen die Grenzen gehalten (die andere auf dem Mindestmass);
+      // passt jede fuer sich und nur die Kombination nicht (beide Seiten zu
+      // lang, Gewicht, Eckradius), gilt der Fehler beiden Feldern. Reine
+      // Anzeige fuer Vorleseprogramme - an fehlerListe aendert das nichts.
+      var seiteFalsch = function (x, w, l) {
+        if (x.komma || x.ungueltig) return true;
+        if (!(x.wert > 0)) return false;
+        return M.pruefeMasse({ form: f, w: w, l: l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length > 0;
+      };
+      var breiteFalsch = seiteFalsch(b, b.wert, einMass ? l.wert : minCm) || (b.wert > 0 && b.wert < feld.min);
+      var laengeFalsch = !einMass && seiteFalsch(l, minCm, l.wert);
+      var beideFalsch = !breiteFalsch && !laengeFalsch;
+      var zeigtMassFehler = massFehler && !fehler.hidden;
+      if (inBreite) inBreite.setAttribute('aria-invalid', zeigtMassFehler && (breiteFalsch || beideFalsch) ? 'true' : 'false');
+      if (inLaenge) inLaenge.setAttribute('aria-invalid', zeigtMassFehler && (laengeFalsch || beideFalsch) ? 'true' : 'false');
 
       // TP-005: ein ausgefallener konfigurierter Kettelservice macht die
       // Konfiguration ungueltig - stand bleibt null (unten), rechnung/cta
