@@ -3655,3 +3655,12 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   Trägt keine Bestellung einen Zahlstatus (alter Export), gilt das alte Verhalten (alle offenen): `hinweis` in der
   Rückgabe, die Quelle „Einkauf“ steht auf `ok: false` mit dem Hinweis, und der Sekretär meldet einen Befund
   „Einkauf: Zahlstatus fehlt im Export …“ – kein stilles Leeren.
+
+- **Bestell-Nachlauf und Nachträge (04.12.2026):** zwei weitere Quellen. „Bestell-Nachlauf“ (`quelle: nachlauf`, auch
+  Mitarbeiter, nicht abhakbar) liest `sekretaer/nachlauf.json`; die schreibt nur der Dashboard-Dienst
+  (`api.nachlaufSchreiben()`, Zeitgeber in `scripts/serve-dashboard.mjs`, alle 15 Minuten) aus `leiteTodosAb()` –
+  Arten `keine_bestaetigung`, `ab_abweichung`, `liefertermin`, `nachhaken` (nur Rot). Die Datei trägt nur
+  Vorgangsnummer, Art, Datum, Stufe und einen internen Link. „Ausschreibungs-Nachträge“ (`quelle: nachtrag`, nur
+  Inhaber, abhakbar) zeigt öffentliche Änderungen aus `ausschreibungen/nachtraege.json` (schreibt der Suchlauf) und je
+  Woche eine Erinnerung ans Portal für Ordner mit Status „bieten“/„in-arbeit“ (Kennung mit dem Montag der Woche, darum
+  kommt sie nach dem Abhaken in der nächsten Woche wieder).

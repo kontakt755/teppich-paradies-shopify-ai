@@ -59,6 +59,8 @@ function freigabeLink(v) {
     if (v.link === '#/ausschreibungen') return { href: '#/ausschreibungen', text: 'Ansehen', extern: false };
     // "Einkauf klaeren": Bestellen > Je Auftrag, mit der Vorgangsnummer in der Suche.
     if (typeof v.link === 'string' && /^#\/einkauf\?abq=%23\d{3,8}$/.test(v.link)) return { href: v.link, text: 'Ansehen', extern: false };
+    // Bestell-Nachlauf "Lieferung ueberfaellig": Einkauf > Im Verzug, dort liegt der fertige Nachfragetext.
+    if (v.link === '#/einkauf?ab=verzug') return { href: v.link, text: 'Nachfragen', extern: false };
     return null;
   }
   return typeof v.link === 'string' && v.link.startsWith('https://mail.google.com/mail/u/0/#all/') ? { href: v.link, text: 'In Gmail öffnen ↗', extern: true } : null;
