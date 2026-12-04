@@ -264,6 +264,8 @@ export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
       orderId: z.orderId, orderName: z.orderName, kundenname: z.kundenname && z.kundenname !== '–' ? z.kundenname : null,
       // Postleitzahl der Lieferadresse: gegen die Versandanschrift im Rechnungs-PDF (lib/belegvermerke.mjs, Direktbuchung).
       plz: /^\d{5}$/.test(String(z.auftrag?.details?.lieferadresse?.plz || '').trim()) ? String(z.auftrag.details.lieferadresse.plz).trim() : null,
+      // Strasse der Lieferadresse: die Avisierung an den Kunden zaehlt nur mit PLZ UND Strasse (derselbe Ort kann der Kettler sein).
+      strasse: String(z.auftrag?.details?.lieferadresse?.strasse || '').trim() || null,
       datum: z.datum || null, fulfillmentstatus: z.fulfillmentstatus || null, versandHinweis: z.versandHinweis || null,
       lieferanten: [...new Set(positionen.map(p => p.lieferant).filter(Boolean))],
       positionen,

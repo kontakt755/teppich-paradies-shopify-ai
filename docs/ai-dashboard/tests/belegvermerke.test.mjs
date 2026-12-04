@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planeVermerke, versandVorschlag, lieferterminAusText, sendungAusText, teilHinweis, messungAus } from '../lib/belegvermerke.mjs';
+import { planeVermerke, versandVorschlag, lieferterminAusText, sendungAusText, teilHinweis, messungAus, avisAnKunde, avisTerminNah } from '../lib/belegvermerke.mjs';
 import { beschaffungText, lieferantenStand } from '../lib/beschaffung.mjs';
 
 const pos = (lineItemId, extra = {}) => ({ lineItemId, lieferant: 'D', istMuster: false, eigenleistung: false, sku: `SKU-${lineItemId}`, mengeBestellt: 1,
@@ -481,4 +481,80 @@ test('Direktbuchung: sichere Rechnung eines Herstellers mit Lieferziel Kunde im 
   assert.deepEqual(plan([r()], k([offen('l1', { eintrag: { status: 'bestellt', belegvermerke: { rechnung: { belegId: 'r9', datum: 'x', quelle: 'beleg', vorschlag: { entscheidung: 'verworfen' } } } } })])), []);
   assert.deepEqual(plan([r()], k([offen('l1', { istMuster: true })])), []);
   assert.deepEqual(plan([r()], k([pos('l1', { eintrag: { status: 'raus' } })])), []);
+});
+
+test('Avisierung an den Kunden (Benutzer 04.12.2026): nur mit Schalter am Lieferanten, einer Bestellung, PLZ und Strasse der Lieferadresse', () => {
+  const text = (ort, name = 'Erika Muster 0170/1234567', termin = '4.12.26') => `Sehr geehrte Damen und Herren, Ihr bestellter Auftrag AB12 / 0007 wird Ihnen angeliefert! Adresse: Anlieferung ${name} ${ort} Siehe angehängtes PDF-Dokument. Anlieferung am ${termin} um ca. 10:56 Uhr`;
+  const KUNDE = 'Beispielweg 7a 12345 Musterdorf';
+  const stamm = { lieferanten: { A: { avisIstVersand: true }, D: { rechnungAmVersandtag: true } } };
+  const lauf = (b, k, st = stamm) => planeVermerke({ belege: [b], kandidaten: [k], stammdaten: st });
+  const kunde = extra => auftrag('1001', [pos('l1', { lieferant: 'A' })], { plz: '12345', strasse: 'Beispielweg 7a', ...extra });
+  const avis = (auszug, extra = {}) => beleg('av1', 'avis', ['1001'], { lieferant: 'A', betreff: 'Avisierung Vorgang: AB12 0007 Ihre AuftragsNr: #1001', auszug, ...extra });
+  const an = (auszug, plz = '12345', strasse = 'Beispielweg 7a') => avisAnKunde({ auszug }, plz, strasse);
+
+  assert.equal(an(text(KUNDE)), true);
+  assert.equal(an(text('Beispielweg 7a DE 12345 Musterdorf')), true);
+  assert.equal(an(text('Hauptstr. 12 12345 Musterdorf'), '12345', 'Hauptstraße 12'), true, 'Str./Straße gleichgesetzt');
+  assert.equal(an(text('Beispielweg 7a 12345 Musterdorf'), '12345', 'Firma Muster, Beispielweg 7 a'), true, 'Zusatz im Strassenfeld, Leerzeichen in der Hausnummer');
+  assert.equal(an(text('Beispielweg 71 12345 Musterdorf'), '12345', 'Beispielweg 7'), false, 'andere Hausnummer');
+  assert.equal(an(text('Beispielweg 7 12345 Musterdorf'), '12345', 'Beispielweg 7'), true, 'Hausnummer direkt vor der PLZ');
+  assert.equal(an(text('Werkstatt Fremd Ringstr. 105 54321 Anderswo')), false, 'fremde PLZ (Kettler) ist nicht der Kunde');
+  assert.equal(an(text('Werkstatt Fremd Ringstr. 105 12345 Musterdorf')), false, 'Review: Kettler im selben Ort - die Strasse entscheidet');
+  assert.equal(an(text('Saarlandstr. 73-81 16515 Oranienburg'), '16515', 'Saarlandstr. 73-81'), false, 'Lieferung an uns');
+  assert.equal(an(`Ihr bestellter Auftrag steht ab sofort zur Abholung bereit. ${KUNDE}`), false);
+  assert.equal(an(text(KUNDE), null), false);
+  assert.equal(an(text(KUNDE), '12345', null), false, 'ohne Strasse der Bestellung kein Abgleich');
+  assert.equal(an(text(KUNDE, 'Am Markt GmbH')), true, 'Review: Name mit "Am" beendet die Adresse nicht');
+
+  assert.equal(avisTerminNah({ datum: '2026-12-03T10:00:00.000Z', auszug: text(KUNDE) }), true);
+  assert.equal(avisTerminNah({ datum: '2026-12-03T10:00:00.000Z', auszug: text(KUNDE, 'Erika Muster', '7.12.26') }), true, 'ueber das Wochenende');
+  assert.equal(avisTerminNah({ datum: '2026-12-03T10:00:00.000Z', auszug: text(KUNDE, 'Erika Muster', '14.12.26') }), false, 'Review: Termin in elf Tagen ist eine Ankuendigung');
+  assert.equal(avisTerminNah({ datum: '2026-12-03T10:00:00.000Z', auszug: 'wird Ihnen angeliefert! Adresse: x' }), true, 'kein Termin genannt');
+
+  assert.deepEqual(lauf(avis(text(KUNDE)), kunde()).setzen.map(v => [v.art, v.belegId]), [['versand', 'av1']], 'trotz "Anlieferung am": zaehlt als Versand');
+  assert.deepEqual(lauf(avis(text('Werkstatt Fremd Ringstr. 105 54321 Anderswo')), kunde()).setzen, [], 'Avis an den Kettler');
+  assert.deepEqual(lauf(avis(text(KUNDE, 'Erika Muster', '14.12.26')), kunde()).setzen, [], 'Termin weit weg');
+  assert.deepEqual(lauf(avis(text(KUNDE)), kunde({ plz: undefined })).setzen, [], 'Lieferadresse unbekannt');
+  assert.deepEqual(lauf(avis(text(KUNDE)), kunde(), { lieferanten: { A: {} } }).setzen, [], 'Schalter fehlt');
+  assert.deepEqual(lauf(avis(text(KUNDE), { lieferant: 'D' }), auftrag('1001', [pos('l1')], { plz: '12345', strasse: 'Beispielweg 7a' })).setzen, [], 'anderer Lieferant');
+  const zwei = planeVermerke({ belege: [beleg('av1', 'avis', ['1001', '1002'], { lieferant: 'A', auszug: text(KUNDE) })], kandidaten: [kunde(), auftrag('1002', [pos('l2', { lieferant: 'A' })], { plz: '12345', strasse: 'Beispielweg 7a' })], stammdaten: stamm });
+  assert.deepEqual(zwei.setzen, [], 'Avis ueber zwei Bestellungen');
+  const mitLs = planeVermerke({ belege: [avis(text(KUNDE)), beleg('ls1', 'lieferschein', ['1001'], { lieferant: 'A', datum: '2026-12-04T10:00:00.000Z' })], kandidaten: [kunde()], stammdaten: stamm });
+  assert.deepEqual([mitLs.setzen.map(v => v.belegId), mitLs.gestoppt], [['ls1'], []], 'Avis neben Lieferschein: kein Widerspruch, der Lieferschein gilt');
+  const teil = lauf(avis(`${text(KUNDE)} Teillieferung`), kunde());
+  assert.deepEqual([teil.setzen.length, teil.gestoppt.map(g => g.grund)], [0, ['Teillieferung laut Avis']]);
+  // Review: ein zweiter Vorgang - auch an uns avisiert - heisst Teillieferung: kein Versandvermerk.
+  const anUns = beleg('av0', 'avis', ['1001'], { lieferant: 'A', betreff: 'Avisierung Vorgang: AB12 0006 Ihre AuftragsNr: #1001', auszug: text('Saarlandstr. 73-81 16515 Oranienburg') });
+  assert.deepEqual(planeVermerke({ belege: [anUns, avis(text(KUNDE))], kandidaten: [kunde()], stammdaten: stamm }).setzen, []);
+  // Review: Lieferant an der Position nicht gepflegt - die Kunden-Avisierung setzt keinen bestellweiten Stopp.
+  const fremd = lauf(avis(text(KUNDE)), auftrag('1001', [pos('l1')], { plz: '12345', strasse: 'Beispielweg 7a' }));
+  assert.deepEqual([fremd.setzen, fremd.gestoppt], [[], []]);
+});
+
+test('Direktbuchung ueber die Avisierung an den Kunden: ohne vermerktes Lieferziel, nie Kettler/Abholung/zwei Vorgaenge/mehrere Positionen', async () => {
+  const { planeDirektBuchungen } = await import('../lib/belegvermerke.mjs');
+  const stamm = { lieferanten: { A: { rechnungAmVersandtag: false, avisIstVersand: true } } };
+  const text = (ort, termin = '4.12.26') => `Ihr bestellter Auftrag AB12 / 0007 wird Ihnen angeliefert! Adresse: Anlieferung Erika Muster ${ort} Siehe angehängtes PDF-Dokument. Anlieferung am ${termin} um ca. 10:56 Uhr`;
+  const KUNDE = 'Beispielweg 7a 12345 Musterdorf';
+  const avis = (id, extra = {}) => beleg(id, 'avis', ['1001'], { lieferant: 'A', betreff: 'Avisierung Vorgang: AB12 0007 Ihre AuftragsNr: #1001', auszug: text(KUNDE), ...extra });
+  const ware = (id, extra = {}) => pos(id, { lieferant: 'A', eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z' }, ...extra });
+  const k = (positionen = [ware('l1')], extra = {}) => [auftrag('1001', positionen, { plz: '12345', strasse: 'Beispielweg 7a', ...extra })];
+  const direkt = (belege, kandidaten, st = stamm) => planeDirektBuchungen({ belege, kandidaten, stammdaten: st, plan: planeVermerke({ belege, kandidaten, stammdaten: st }) });
+
+  const ok = direkt([avis('a1')], k());
+  assert.deepEqual(ok.map(b => [b.lineItemId, b.art, b.belegId]), [['l1', 'versand', 'a1']]);
+  assert.match(ok[0].notiz, /Avisierung vom .*Lieferung an den Kunden laut Avisierung/);
+  assert.equal(direkt([avis('a1')], k([ware('l1', { eintrag: undefined })])).length, 1, 'auch ohne Schritt Bestellt');
+  assert.equal(direkt([avis('a1')], k([ware('l1', { lieferant: undefined, eintrag: undefined })])).length, 1, 'Lieferant an der Position nicht gepflegt');
+  assert.equal(direkt([avis('a1'), avis('a2')], k()).length, 1, 'dieselbe Avisierung doppelt');
+  assert.deepEqual(direkt([avis('a1', { auszug: text('Werkstatt Fremd Ringstr. 105 54321 Anderswo') })], k()), [], 'Kettler');
+  assert.deepEqual(direkt([avis('a1', { auszug: text('Werkstatt Fremd Ringstr. 105 12345 Musterdorf') })], k()), [], 'Review: Kettler im selben Ort');
+  assert.deepEqual(direkt([avis('a1', { auszug: text(KUNDE, '14.12.26') })], k()), [], 'Review: Termin weit weg');
+  assert.deepEqual(direkt([avis('a1', { auszug: `Ihr bestellter Auftrag steht ab sofort zur Abholung bereit. ${KUNDE}` })], k()), [], 'Abholung');
+  assert.deepEqual(direkt([avis('a1')], k(), { lieferanten: { A: {} } }), [], 'Schalter fehlt');
+  assert.deepEqual(direkt([avis('a1'), avis('a2', { betreff: 'Avisierung Vorgang: AB12 0008 Ihre AuftragsNr: #1001' })], k()), [], 'zwei Vorgaenge = Teillieferungen');
+  assert.deepEqual(direkt([avis('a1')], k([ware('l1'), ware('l2')])), [], 'mehrere Positionen ohne Mengen');
+  assert.deepEqual(direkt([avis('a1')], k([ware('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kettler' } })])), [], 'vermerkter Weg zum Kettler');
+  assert.deepEqual(direkt([avis('a1')], k([ware('l1', { eintrag: { status: 'raus' } })])), [], 'schon raus');
+  assert.deepEqual(direkt([avis('a1'), beleg('s1', 'storno', ['1001'], { lieferant: 'A' })], k()), [], 'Storno offen');
 });
