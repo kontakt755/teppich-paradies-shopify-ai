@@ -40,7 +40,7 @@ import { aufbereiten } from '../operations/lib/bestelluebersicht.mjs';
 import { ladeExport } from '../operations/scripts/bestelluebersicht.mjs';
 import { ratgeberFuerBestellung, ratgeberHtml, kurzTitel as ratgeberKurzTitel, RATGEBER, ORDNER as RATGEBER_ORDNER } from '../domains/shopify/ratgeber-pdf/vorlage.mjs';
 import { BlattFehler, anzeigename as blattName, bewertungText, blaetterHtml, istNah, musterZiel, whatsappNummer } from '../domains/shopify/muster-begleitblatt/vorlage.mjs';
-import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
+import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, entscheideVersandvorschlag, nimmBelegvermerkZurueck, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
 import { lagerwarePfad, leseLagerware, markiereLagerware, LagerwareFehler } from '../operations/lib/lagerware.mjs';
 import { lieferwegVon, istLagerware } from '../docs/ai-dashboard/lib/lieferweg.mjs';
 import { erledigtMitMailMoeglich } from '../docs/ai-dashboard/lib/versand.mjs';
@@ -90,6 +90,8 @@ import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
+import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad } from '../operations/lib/belegvermerke.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
@@ -1312,6 +1314,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   }
 
   let musterSofortLauf = null;
+  let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
@@ -2819,25 +2822,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Rechnungspruefung (w-414): steht in jeder Antwort, auch wenn Belege oder Bestellungen fehlen.
       const mitPreisen = !benutzer || benutzer.rolle === 'inhaber';
       const rechnungen = this._rechnungspruefung();
-      let ablage;
-      try { ablage = leseBelege(lieferbelegePfad(dir)); }
-      catch (e) { if (e instanceof LieferbelegFehler) return { verfuegbar: false, fehler: true, hinweis: e.message, rechnungen }; throw e; }
-      const k = this._lieferantenKontext();
-      // Ohne Bestellungen ist weder "kein Shop-Auftrag" noch "nichts zu pruefen" belegt.
-      if (!k.modell || !k.exportGueltig) return { verfuegbar: false, fehler: true, hinweis: k.hinweis || 'orders.json hat kein gültiges Bestellformat – bitte die Daten aktualisieren.', rechnungen };
-      const zeilen = k.modell ? bestellliste(k.modell, { statusAlle: k.statusAlle }) : [];
-      const kandidaten = kandidatenAus(zeilen, k.statusAlle);
-      // Lieferant: aus der Absenderdomain; ohne Treffer der, den ein Mensch beim Zuordnen gewaehlt hat.
-      // Alte Eintraege nach den heutigen Regeln lesen (Faktura = Rechnung, Nummer im Anhangsnamen, Bezug aus der
-      // Archiv-XML): nur im Speicher, gespeichert wird nichts (das macht operations/scripts/lieferbelege-neu-bewerten.mjs).
-      const archiv = archivBezuege(dir);
-      const mitLieferant = Object.values(ablage.belege).map(b0 => {
-        const b = mitArchiv(neuBewertet(b0).beleg, archiv);
-        const domain = domainVon(b.von);
-        return { ...b, domain, lieferant: lieferantZurDomain(domain, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
-      });
-      const belege = ordneAlleZu(mitLieferant, kandidaten, { absender: ablage.absender })
-        .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { verfuegbar: false, fehler: true, hinweis: kontext.hinweis, rechnungen };
+      const { ablage, k, kandidaten, belege } = kontext;
       const { zeilen: abgleichZeilen, abweichungen } = belegAbgleich({ belege, kandidaten, jetzt: now() });
       const absenderZeilen = [k.stammdaten.absender?.kontaktName, k.stammdaten.absender?.firma];
       abweichungen.unshift(...einkaufUeberVerkauf({ belege, kandidaten }).map(w => (mitPreisen
@@ -2859,6 +2846,67 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         belege: belege.map(({ preise, ...b }) => b), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
         absender: ablage.absender, rechnungen,
       };
+    },
+
+    /**
+     * Belege mit Zuordnung und Lieferant plus die Bestellungen, gegen die zugeordnet wird - eine Ermittlung fuer
+     * den Reiter "Belege", die Belegvermerke (belegvermerkeNachziehen) und die Messung. Liest nur.
+     */
+    _belegKontext() {
+      const dir = privatDirPath || privatDir();
+      let ablage;
+      try { ablage = leseBelege(lieferbelegePfad(dir)); }
+      catch (e) { if (e instanceof LieferbelegFehler) return { verfuegbar: false, hinweis: e.message }; throw e; }
+      const k = this._lieferantenKontext();
+      // Ohne Bestellungen ist weder "kein Shop-Auftrag" noch "nichts zu pruefen" belegt.
+      if (!k.modell || !k.exportGueltig) return { verfuegbar: false, hinweis: k.hinweis || 'orders.json hat kein gültiges Bestellformat – bitte die Daten aktualisieren.' };
+      const zeilen = k.modell ? bestellliste(k.modell, { statusAlle: k.statusAlle }) : [];
+      const kandidaten = kandidatenAus(zeilen, k.statusAlle);
+      // Lieferant: aus der Absenderdomain; ohne Treffer der, den ein Mensch beim Zuordnen gewaehlt hat.
+      // Alte Eintraege nach den heutigen Regeln lesen (Faktura = Rechnung, Nummer im Anhangsnamen, Bezug aus der
+      // Archiv-XML): nur im Speicher, gespeichert wird nichts (das macht operations/scripts/lieferbelege-neu-bewerten.mjs).
+      const archiv = archivBezuege(dir);
+      const mitLieferant = Object.values(ablage.belege).map(b0 => {
+        const b = mitArchiv(neuBewertet(b0).beleg, archiv);
+        const domain = domainVon(b.von);
+        // Aeltere ABs (vor dem 04.12.2026 uebernommen) tragen keinen Termin: aus dem gespeicherten Auszug nachlesen, nur im Speicher.
+        const liefertermin = b.art === 'ab' && !b.liefertermin ? lieferterminAusText(b.auszug, b.datum) : null;
+        return { ...b, ...(liefertermin ? { liefertermin } : {}), domain, lieferant: lieferantZurDomain(domain, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
+      });
+      const belege = ordneAlleZu(mitLieferant, kandidaten, { absender: ablage.absender })
+        .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      return { verfuegbar: true, dir, ablage, k, kandidaten, belege, stammdaten: k.stammdaten };
+    },
+
+    /**
+     * Stufe 1 des Beleg-gestuetzten Abhakens: Belegvermerke an sicher zugeordneten Positionen setzen
+     * (operations/lib/belegvermerke.mjs). Laeuft hier im Dienst - derselbe Prozess wie alle Knoepfe, kein zweiter
+     * Schreiber auf auftragsstatus.json. Minuetlich aus scripts/serve-dashboard.mjs angestossen; gerechnet wird nur,
+     * wenn sich Belege, Bestellungen, Auftragsfluss, Stammdaten oder der Schalter geaendert haben.
+     * `modus` nur fuer den Probelauf von Hand ('trocken'): sonst gilt lieferbelege/einstellungen.json.
+     * Rueckgabe: nur Zahlen. Bucht nie in Shopify, schickt nie eine Mail, setzt nie einen Schritt.
+     */
+    belegvermerkeNachziehen({ modus = null, immer = false } = {}) {
+      const dir = privatDirPath || privatDir();
+      const m = modus || leseBelegEinstellungen(dir).vermerke;
+      if (m === 'aus') return { modus: 'aus', uebersprungen: true };
+      const marke = () => [lieferbelegePfad(dir), auftragsstatusPfad(dir), path.join(dir, 'bestelluebersicht', 'orders.json'), stammdatenPfad(dir), belegEinstellungenPfad(dir)]
+        .map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } }).join('|');
+      if (!immer && !modus && belegvermerkeMarke === marke()) return { modus: m, uebersprungen: true };
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
+      const r = vermerkeLauf({ privatDir: dir, kontext, modus: m, jetzt: now() });
+      // Erst nach dem Schreiben merken: der eigene Schreibvorgang soll keinen zweiten Lauf ausloesen.
+      if (!modus) belegvermerkeMarke = marke();
+      if (r.gesetzt && m === 'scharf') audit({ actor: 'Belegdienst', action: 'belegvermerke', gesetzt: r.gesetzt, arten: r.arten });
+      return r;
+    },
+
+    /** Kurzbericht fuer `npm run -s belege -- messung` (Trefferquote je Lieferant, nur Kennungen und Zahlen). */
+    belegMessung() {
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { text: `Messung nicht möglich: ${kontext.hinweis}`, jeLieferant: {} };
+      return belegMessung({ kontext });
     },
 
     /**
@@ -3199,6 +3247,24 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Lieferantenstand (Anfrage, Bestelldaten, geprüfte AB) im vorhandenen Positionsspeicher; der
       // Schritt im Auftragsfluss bleibt, kein Shopify-Aufruf. Nur Warenpositionen beim Lieferanten:
       // Eigenleistung (Kettelservice) und Muster werden hier nie beim Lieferanten geführt.
+      // Belegvermerke (Stufe 1/2): "stimmt nicht" am Hinweis "vermutlich versendet", wieder oeffnen, oder einen
+      // Vermerk zuruecknehmen (art ab|rechnung). Aendert nie den Schritt und bucht nichts.
+      if (aktion === 'belegvermerk') {
+        const dir = privatDirPath || privatDir();
+        const schritt = String(payload.schritt || '');
+        try {
+          let eintrag;
+          if (schritt === 'verwerfen' || schritt === 'oeffnen') eintrag = entscheideVersandvorschlag(auftragsstatusPfad(dir), { orderId, lineItemId, entscheidung: schritt === 'verwerfen' ? 'verworfen' : 'offen', actor, jetzt: now() });
+          else if (schritt === 'zurueck') eintrag = nimmBelegvermerkZurueck(auftragsstatusPfad(dir), { orderId, lineItemId, art: payload.art, actor, notiz, jetzt: now() });
+          else throw new ApiError(400, 'Unbekannter Schritt zum Belegvermerk.');
+          audit({ actor, action: 'belegvermerk', schritt, orderId, lineItemId });
+          merke(benutzer, actor, schritt === 'verwerfen' ? 'Vermutlich versendet: stimmt nicht' : schritt === 'oeffnen' ? 'Vermutlich versendet: wieder offen' : 'Belegvermerk zurückgenommen', `${orderId}/${lineItemId}`);
+          return { ok: true, eintrag };
+        } catch (e) {
+          if (e instanceof AuftragsstatusFehler) throw new ApiError(e.status || 400, e.message);
+          throw e;
+        }
+      }
       if (aktion === 'lieferantenstand') {
         const dir = privatDirPath || privatDir();
         const modell = ladeBestellModell(dir);

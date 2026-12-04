@@ -56,6 +56,27 @@ function herstellerVersandKaputt(hv) {
   return typeof hv !== 'object' || Array.isArray(hv) || typeof hv.am !== 'string' || typeof hv.von !== 'string' || (hv.quelle != null && typeof hv.quelle !== 'string');
 }
 
+/** Belegvermerke des Postfach-Dienstes (setzeBelegvermerke): je Art ein Vermerk, dazu die Liste zurueckgenommener. */
+export const BELEG_ARTEN = Object.freeze(['ab', 'rechnung']);
+/** Unter diesem Namen steht der Dienst im Verlauf - er ist nie die "zuletzt handelnde Person". */
+export const BELEG_ACTOR = 'Belegdienst';
+const BELEG_WORT = Object.freeze({ ab: 'AB', rechnung: 'Rechnung' });
+
+function belegvermerkeKaputt(bv) {
+  if (bv == null) return false;
+  if (typeof bv !== 'object' || Array.isArray(bv)) return true;
+  if (bv.zurueck != null && (!Array.isArray(bv.zurueck) || bv.zurueck.some(z => typeof z !== 'string'))) return true;
+  return BELEG_ARTEN.some((art) => {
+    const v = bv[art];
+    if (v == null) return false;
+    if (typeof v !== 'object' || Array.isArray(v) || typeof v.belegId !== 'string' || typeof v.datum !== 'string' || v.quelle !== 'beleg') return true;
+    if (v.liefertermin != null && !gueltigerTag(v.liefertermin)) return true;
+    return v.vorschlag != null && (typeof v.vorschlag !== 'object' || Array.isArray(v.vorschlag) || typeof v.vorschlag.entscheidung !== 'string');
+  });
+}
+
+const gueltigerTag = t => typeof t === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t) && Number.isFinite(Date.parse(t)) && new Date(t).toISOString().slice(0, 10) === t;
+
 export const STATUS_LABEL = Object.freeze({
   bestellt: 'Bestellt',
   geliefert: 'Geliefert an uns',
@@ -113,6 +134,7 @@ export function leseAlle(file) {
       if (e.uebernahme != null && (typeof e.uebernahme !== 'object' || Array.isArray(e.uebernahme) || typeof e.uebernahme.id !== 'string' || typeof e.uebernahme.person !== 'string')) return true;
       if (selbstversandKaputt(e.selbstversand)) return true;
       if (herstellerVersandKaputt(e.herstellerVersand)) return true;
+      if (belegvermerkeKaputt(e.belegvermerke)) return true;
       const b = e.beschaffung;
       if (b != null && (typeof b !== 'object' || Array.isArray(b))) return true;
       if (b?.liefertermin != null && (typeof b.liefertermin !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.liefertermin) || !Number.isFinite(Date.parse(b.liefertermin)) || new Date(b.liefertermin).toISOString().slice(0, 10) !== b.liefertermin)) return true;
@@ -331,6 +353,105 @@ export function setzeHerstellerVersand(file, { orderId, lineItemId, actor, an = 
 }
 
 /**
+ * Belegvermerke des Postfach-Dienstes (Stufe 1, Benutzer 04.12.2026): "AB da" und "Rechnung da" an einer
+ * Position, mit Quelle "beleg", Verweis auf den Beleg und Eintrag im Verlauf. Der einzige Schreibweg, den
+ * der Dienst in diese Datei hat - und er ist eng:
+ * - nie ein neuer Eintrag, nie ein anderer Schritt (kein Sprung in STATUS_ORDER, nie geliefert/raus/erledigt),
+ *   nie `beschaffung.ab` oder `beschaffung.liefertermin` (das bleibt der Klick "AB pruefen"), keine
+ *   Versandangaben, keine Shopify-Buchung;
+ * - nur an Positionen mit Schritt, eine AB nur bei "bestellt"/"geliefert";
+ * - `aktualisiertAm/Von` bleiben: der Dienst ist keine handelnde Person;
+ * - ein zurueckgenommener Vermerk (nimmBelegvermerkZurueck) wird nicht wieder gesetzt;
+ * - derselbe Vermerk noch einmal aendert nichts (idempotent, die Datei wird dann nicht geschrieben).
+ * Was gesetzt werden darf, entscheidet planeVermerke (docs/ai-dashboard/lib/belegvermerke.mjs); hier wird
+ * jede Angabe noch einmal geprueft. Wie alle Schreiber dieser Datei: lesen, aendern, sofort schreiben.
+ *
+ * @param {object[]} vermerke  [{ orderId, lineItemId, art: 'ab'|'rechnung', belegId, datum, menge?, liefertermin?, amVersandtag?, grund? }]
+ * @param {{jetzt?: Date, trocken?: boolean}} [opt]  trocken: Ergebnis wie scharf, geschrieben wird nichts
+ * @returns {{gesetzt: object[], unveraendert: number, abgelehnt: object[]}}
+ */
+export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), trocken = false } = {}) {
+  const alle = leseAlle(file);
+  const zeit = jetzt.toISOString();
+  const gesetzt = [];
+  const abgelehnt = [];
+  let unveraendert = 0;
+  for (const v of Array.isArray(vermerke) ? vermerke : []) {
+    const nein = grund => abgelehnt.push({ orderId: v?.orderId ?? null, lineItemId: v?.lineItemId ?? null, art: v?.art ?? null, belegId: v?.belegId ?? null, grund });
+    const key = positionKey(v?.orderId, v?.lineItemId);
+    const belegId = clip(v?.belegId, 120);
+    if (!key || !BELEG_ARTEN.includes(v.art) || !belegId || !Number.isFinite(Date.parse(v.datum))) { nein('ungültige Angabe'); continue; }
+    const bisher = alle[key];
+    if (!bisher?.status) { nein('Position ist nicht bestellt'); continue; }
+    if (v.art === 'ab' && !['bestellt', 'geliefert'].includes(bisher.status)) { nein('Ware ist schon raus'); continue; }
+    const bv = { ...(bisher.belegvermerke || {}) };
+    if ((bv.zurueck || []).includes(`${v.art}:${belegId}`)) { nein('Vermerk wurde zurückgenommen'); continue; }
+    const neu = { belegId, datum: new Date(v.datum).toISOString(), menge: Number.isFinite(v.menge) ? v.menge : null };
+    if (v.art === 'ab' && gueltigerTag(v.liefertermin)) neu.liefertermin = v.liefertermin;
+    if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
+    const alt = bv[v.art];
+    if (alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null))) { unveraendert += 1; continue; }
+    // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
+    if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;
+    Object.assign(neu, { quelle: 'beleg', grund: clip(v.grund, 160) || null, erfasstAm: zeit });
+    bv[v.art] = neu;
+    alle[key] = { ...bisher, belegvermerke: bv,
+      verlauf: [...(Array.isArray(bisher.verlauf) ? bisher.verlauf : []), { aktion: `Belegvermerk gesetzt: ${BELEG_WORT[v.art]}`, am: zeit, von: BELEG_ACTOR, belegId, ...(alt ? { vorher: alt } : {}) }].slice(-100) };
+    gesetzt.push({ orderId: String(v.orderId), lineItemId: String(v.lineItemId), art: v.art, belegId });
+  }
+  if (gesetzt.length && !trocken) schreibeAlle(file, alle);
+  return { gesetzt, unveraendert, abgelehnt };
+}
+
+/**
+ * Nimmt einen Belegvermerk zurueck (falsch zugeordnet, gehoert zu einer anderen Bestellung). Der Vermerk
+ * wandert mit Person und Grund in den Verlauf; der Beleg steht danach unter `zurueck`, damit ihn der
+ * naechste Lauf nicht wieder eintraegt. Schritt und alles andere bleiben.
+ */
+export function nimmBelegvermerkZurueck(file, { orderId, lineItemId, art, actor, notiz = null, jetzt = new Date() } = {}) {
+  const key = positionKey(orderId, lineItemId);
+  if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
+  if (!actor) throw new AuftragsstatusFehler('actor (gh-Login) ist Pflicht');
+  if (!BELEG_ARTEN.includes(art)) throw new AuftragsstatusFehler(`Unbekannter Belegvermerk „${clip(art, 40)}“`);
+  const alle = leseAlle(file);
+  const bisher = alle[key];
+  const alt = bisher?.belegvermerke?.[art];
+  if (!alt) throw new AuftragsstatusFehler('An dieser Position steht kein solcher Belegvermerk.', 409);
+  const zeit = jetzt.toISOString();
+  const { [art]: _weg, ...rest } = bisher.belegvermerke;
+  const bv = { ...rest, zurueck: [...new Set([...(rest.zurueck || []), `${art}:${alt.belegId}`])].slice(-50) };
+  const protokoll = { aktion: `Belegvermerk zurückgenommen: ${BELEG_WORT[art]}`, am: zeit, von: actor, vorher: alt };
+  if (notiz) protokoll.notiz = clip(notiz, 2000);
+  alle[key] = { ...bisher, belegvermerke: bv, aktualisiertAm: zeit, aktualisiertVon: actor,
+    verlauf: [...(Array.isArray(bisher.verlauf) ? bisher.verlauf : []), protokoll].slice(-100) };
+  schreibeAlle(file, alle);
+  return alle[key];
+}
+
+/**
+ * Stufe 2, "stimmt nicht": verwirft den Hinweis "vermutlich versendet" an einer Position ('verworfen') oder
+ * holt ihn zurueck ('offen'). Der Rechnungsvermerk selbst bleibt - die Rechnung ist ja da. Bestaetigt wird
+ * ein Vorschlag nie hier, sondern durch die echte Versandbuchung im Versand-Dialog (Messung: messungAus).
+ */
+export function entscheideVersandvorschlag(file, { orderId, lineItemId, entscheidung, actor, jetzt = new Date() } = {}) {
+  const key = positionKey(orderId, lineItemId);
+  if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
+  if (!actor) throw new AuftragsstatusFehler('actor (gh-Login) ist Pflicht');
+  if (!['verworfen', 'offen'].includes(entscheidung)) throw new AuftragsstatusFehler(`Unbekannte Entscheidung „${clip(entscheidung, 40)}“`);
+  const alle = leseAlle(file);
+  const bisher = alle[key];
+  const r = bisher?.belegvermerke?.rechnung;
+  if (!r) throw new AuftragsstatusFehler('An dieser Position steht kein Rechnungsvermerk.', 409);
+  const zeit = jetzt.toISOString();
+  const { vorschlag: _alt, ...ohne } = r;
+  const rechnung = entscheidung === 'verworfen' ? { ...ohne, vorschlag: { entscheidung, am: zeit, von: String(actor) } } : ohne;
+  alle[key] = { ...bisher, belegvermerke: { ...bisher.belegvermerke, rechnung }, aktualisiertAm: zeit, aktualisiertVon: actor,
+    verlauf: [...(Array.isArray(bisher.verlauf) ? bisher.verlauf : []), { aktion: entscheidung === 'verworfen' ? 'Vermutlich versendet: stimmt nicht' : 'Vermutlich versendet: wieder offen', am: zeit, von: actor, belegId: r.belegId }].slice(-100) };
+  schreibeAlle(file, alle);
+  return alle[key];
+}
+
+/**
  * Schritt, auf den eine erledigte Position beim Wiederoeffnen zurueckfaellt: der letzte
  * Schritt vor "Erledigt", der im Datensatz belegt ist (z. B. "An Kunden raus"), sonst
  * gar keiner (= noch nicht bestellt, typisch nach "Ohne Einkauf abschliessen").
@@ -426,7 +547,8 @@ export function setzeZurueckAufOffen(file, { orderId, lineItemId, actor, notiz =
   // Versandangaben gehoeren zum alten Durchlauf. Eine Buchung in Shopify bleibt dort bestehen;
   // hier wandert nur der Vermerk in den Verlauf.
   // "Zugeschnitten"/"Gepackt" gehoeren ebenfalls zum alten Durchlauf und wandern mit in den Verlauf.
-  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand', 'herstellerVersand']) {
+  // Belegvermerke (AB da, Rechnung da) gehoeren zur alten Bestellung - wie die gepruefte AB weiter unten.
+  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand', 'herstellerVersand', 'belegvermerke']) {
     if (rest[feld] !== undefined && rest[feld] !== null) vorher[feld] = rest[feld];
     delete rest[feld];
   }

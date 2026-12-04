@@ -20,7 +20,7 @@ const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundennam
 function ansicht(zeilen, query = 'tab=bestellungen') {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
-  const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), treffer:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params)})`, {
+  const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), treffer:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params)})`, { belegHinweisHtml: () => '', belegHinweisKlick: () => false, 
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende, bestellZahlungOffen,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},

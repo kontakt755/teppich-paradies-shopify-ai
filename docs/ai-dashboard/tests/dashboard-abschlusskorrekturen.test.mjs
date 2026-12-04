@@ -14,7 +14,8 @@ function ladeAnsicht(datei, kontext, ausgabe) {
   const quelltext = fs.readFileSync(new URL(`../ansichten/kunden/${datei}`, import.meta.url), 'utf8')
     .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
     .replace(/^export\s/gm, '');
-  return vm.runInNewContext(`${quelltext}\n${ausgabe}`, { URLSearchParams, ...kontext });
+  // Hinweis "vermutlich versendet" (beleg-hinweis.mjs) hat eigene Tests; hier bleibt er stumm.
+  return vm.runInNewContext(`${quelltext}\n${ausgabe}`, { URLSearchParams, belegHinweisHtml: () => '', belegHinweisKlick: () => false, ...kontext });
 }
 
 test('Neueste zuerst entfernt alte aufsteigende Richtung und Blaetterseite, erhaelt Suche', () => {

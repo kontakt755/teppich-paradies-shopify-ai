@@ -166,11 +166,13 @@ function openAb(p, belegId = null) {
     ['Bestellreferenz', e?.lieferantBestellnummer],
   ].filter(([, v]) => v);
   const hinweise = belegHinweise(p, beleg);
+  // Liefertermin laut AB (Belegvermerk des Postfach-Dienstes oder der gewaehlte Beleg): nur vorbelegt - bestaetigt ist er erst mit diesem Dialog.
+  const terminVorschlag = e?.belegvermerke?.ab?.liefertermin || beleg?.liefertermin || '';
   const form = dialog('Auftragsbestätigung prüfen', p, `
     <div class="notice"><b>Unsere Bestellung</b>${unsere.map(([k, v]) => `<div class="small">${esc(k)}: ${esc(v)}</div>`).join('')}</div>
     ${beleg ? `<div class="notice"><b>Beleg</b> <a href="${esc(beleg.viewUrl || '#')}" target="_blank" rel="noopener noreferrer">${esc(beleg.betreff || 'In Gmail öffnen')}</a><div class="small muted">${esc(String(beleg.auszug || '').slice(0, 600))}</div>${hinweise.map(h => `<div class="small wait-warn">${esc(h)}</div>`).join('')}</div>` : ''}
     <div class="field"><label for="lsNr">AB-Nummer</label><input id="lsNr" name="nummer" required maxlength="80" value="${esc(ab?.nummer || beleg?.refs?.belegnummer || '')}"></div>
-    <div class="field"><label for="lsTermin">Bestätigter Liefertermin</label><input id="lsTermin" name="liefertermin" type="date" required value="${esc(e?.beschaffung?.liefertermin || '')}"></div>
+    <div class="field"><label for="lsTermin">Bestätigter Liefertermin</label><input id="lsTermin" name="liefertermin" type="date" required value="${esc(e?.beschaffung?.liefertermin || terminVorschlag || '')}">${!e?.beschaffung?.liefertermin && terminVorschlag ? '<div class="small muted">Vorschlag aus der AB-Mail – bitte mit der AB vergleichen.</div>' : ''}</div>
     <div class="field"><label for="lsPreis">Preis laut AB (optional)</label><input id="lsPreis" name="preis" maxlength="80" placeholder="z. B. 312,40 € netto" value="${esc(ab?.preis || '')}"></div>
     <div class="field"><label for="lsLink">Gmail-Link oder Beleg (optional)</label><input id="lsLink" name="link" type="url" maxlength="500" value="${esc(ab?.link || beleg?.viewUrl || '')}"></div>
     <fieldset class="field"><legend>Mit unserer Bestellung verglichen</legend>

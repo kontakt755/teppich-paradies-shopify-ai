@@ -29,7 +29,7 @@ function ansicht(query, zeilen, extras = {}) {
     liste:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params),
     offen:bestellungenOffen({art:'ware'}), gesamt:bestellungenOffen(),
     sichtbar:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params).filter(z=>!istErledigt(z)).map(z=>z.orderId),
-    params:state.route.params.toString() })`, {
+    params:state.route.params.toString() })`, { belegHinweisHtml: () => '', belegHinweisKlick: () => false, 
     URLSearchParams, state, kunden: { bestellungen, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende, bestellZahlungOffen,
     bestellArtPasst, warenArbeitsstand, shopBestellarbeit,

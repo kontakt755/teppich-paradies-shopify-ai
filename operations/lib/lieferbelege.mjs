@@ -8,12 +8,24 @@
  * verlorenen Aenderungen zwischen zwei Prozessen - deshalb laeuft jedes Lesen-Aendern-Schreiben
  * unter einer Sperrdatei (mitSperre).
  *
- * In auftragsstatus.json wird hier nie geschrieben: ein Beleg ist ein Hinweis, der Stand einer
- * Position aendert sich nur ueber die vorhandenen, geprueften Wege (Einkauf, Versand-Dialog).
+ * Diese Ablage selbst schreibt nie in auftragsstatus.json. Seit 04.12.2026 gibt es dafuer genau einen
+ * engen Weg (operations/lib/belegvermerke.mjs -> setzeBelegvermerke in auftragsstatus.mjs):
+ *   DARF  bei SICHERER Zuordnung an der Position vermerken: "AB da" (Datum, Liefertermin laut AB als
+ *         Vorschlag) und "Rechnung da" (Datum) - mit Quelle "beleg", Verweis auf den Beleg, Protokoll und
+ *         Ruecknahme. Daraus entsteht bei einzeln geprueften Lieferanten der Hinweis "vermutlich versendet".
+ *   NIE   einen Schritt setzen oder ueberspringen (bestellt/geliefert/raus/erledigt), eine AB als geprueft
+ *         oder einen Liefertermin als bestaetigt eintragen, einen Versand in Shopify buchen
+ *         (fulfillmentCreate bleibt der Klick im Versand-Dialog), eine Mail schicken, einen Eintrag anlegen.
+ *   STOPP bei Vorschlag statt sicherer Zuordnung, Sammelbeleg, Storno, Teilmenge oder Widerspruch - dann
+ *         bleibt es beim To-do und beim Klick wie bisher.
+ * Versandmeldungen mit Sendungsnummer werden vorerst nur erfasst und gezaehlt (Messung fuer Stufe 3).
  *
  * Aufbau:
  *   belege   { <mailId>: { id, threadId, datum, von, domain, betreff, auszug, anhaenge, quelle,
- *              art, artGrund, refs, viewUrl, aufgenommenAm, entscheidung, erledigt, quittiert, lieferort, preise } }
+ *              art, artGrund, refs, viewUrl, aufgenommenAm, entscheidung, erledigt, quittiert, lieferort, preise,
+ *              liefertermin, sendung } }
+ *            liefertermin "JJJJ-MM-TT" - nur AB: Termin aus dem Mailtext, ein Vorschlag (nie bestaetigt)
+ *            sendung { nummer, dienst } - nur Lieferschein/Avis: Sendungsnummer aus der Versandmeldung
  *            preise { positionen: [{ artikel, menge, einheit, netto }], am } - Einkaufspreise aus dem PDF (AB, Rechnung)
  *            quittiert { <orderId>: { am, von } } - erledigt nur fuer diese Bestellung (Sammelbeleg)
  *   absender { <domain>: { art: 'kein_shop'|'lieferant', lieferant?, von, am } }
@@ -25,6 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { klassifiziere, referenzen, domainVon, aktuellerTeil, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { lieferterminAusText, sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 
 export const LAEUFE_MAX = 60;
 export const GEPRUEFT_MAX = 5000;
@@ -201,6 +214,13 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
         viewUrl: /^https:\/\/mail\.google\.com\//.test(String(m.viewUrl || '')) ? String(m.viewUrl).slice(0, 500) : null,
         aufgenommenAm: jetzt.toISOString(), entscheidung: null, erledigt: null,
       };
+      // Nur der neue Teil der Mail, nie ein zitierter Verlauf. Beides sind Hinweise (lib/belegvermerke.mjs):
+      // der Liefertermin laut AB wird im Dialog "AB pruefen" vorgeschlagen, die Sendungsnummer vorerst nur gezaehlt.
+      const neuerText = aktuellerTeil(m.text);
+      const termin = art === 'ab' ? lieferterminAusText(neuerText, datum) : null;
+      if (termin) d.belege[id].liefertermin = termin;
+      const sendung = ['lieferschein', 'avis'].includes(art) ? sendungAusText(`${kurz(m.betreff, 300)}\n${neuerText}`) : null;
+      if (sendung) d.belege[id].sendung = sendung;
       if (domain) bekannteDomains.add(domain);
       ergebnis.neu.push({ mailId: id, art });
     }
@@ -373,6 +393,38 @@ export function preiseSetzen(preise, { privatDir, jetzt = new Date() } = {}) {
       if (!d.belege[id] || !Array.isArray(positionen)) continue;
       d.belege[id].preise = positionen.length ? { positionen, am: jetzt.toISOString() } : null;
       n += 1;
+    }
+    return n;
+  });
+}
+
+// ---------------------------------------------------------------- Bestellnummer und Liefertermin aus dem Beleg-PDF
+
+/** AB und Rechnungen mit PDF aus den letzten PREISE_TAGE Tagen, deren PDF noch nicht auf Bestellnummer/Termin gelesen ist. */
+export function pdfAngabenOffen({ privatDir, jetzt = new Date() } = {}) {
+  const ab = jetzt.getTime() - PREISE_TAGE * 86400000;
+  return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
+    .filter(b => ['ab', 'rechnung'].includes(b.art) && b.pdf === undefined && Date.parse(b.datum) >= ab && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
+    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
+    .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
+}
+
+/**
+ * Gelesene Angaben ablegen: { <mailId>: { nummern: ['#1041'], liefertermin: 'JJJJ-MM-TT'|null } }. Gespeichert werden
+ * nur die Bestellnummern (refs.pdfNummern), der Termin einer AB (nur, wenn die Mail keinen nannte) und der Vermerk
+ * "gelesen" (pdf.am) - nie der PDF-Text. Jede Mail wird so nur einmal geholt.
+ */
+export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}) {
+  return mitSperre(lieferbelegePfad(privatDir), (d) => {
+    const n = { gelesen: 0, mitNummer: 0, mitTermin: 0 };
+    for (const [id, a] of Object.entries(angaben || {})) {
+      const b = d.belege[id];
+      if (!b || !a || typeof a !== 'object') continue;
+      const nummern = (Array.isArray(a.nummern) ? a.nummern : []).filter(x => /^#\d{4,6}$/.test(String(x))).slice(0, 20);
+      b.pdf = { am: jetzt.toISOString() };
+      n.gelesen += 1;
+      if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
+      if (b.art === 'ab' && !b.liefertermin && /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || ''))) { b.liefertermin = a.liefertermin; n.mitTermin += 1; }
     }
     return n;
   });

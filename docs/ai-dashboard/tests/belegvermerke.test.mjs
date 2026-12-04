@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planeVermerke, versandVorschlag, lieferterminAusText, sendungAusText, teilHinweis, messungAus } from '../lib/belegvermerke.mjs';
+import { beschaffungText, lieferantenStand } from '../lib/beschaffung.mjs';
+
+const pos = (lineItemId, extra = {}) => ({ lineItemId, lieferant: 'D', istMuster: false, eigenleistung: false, sku: `SKU-${lineItemId}`, mengeBestellt: 1,
+  eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kunde' }, ...extra });
+const auftrag = (orderId, positionen, extra = {}) => ({ orderId, orderName: `#${orderId}`, lieferanten: [...new Set(positionen.map(p => p.lieferant))], positionen, ...extra });
+const beleg = (id, art, orderIds, extra = {}) => ({ id, art, datum: '2026-12-03T10:00:00.000Z', lieferant: 'D', refs: { belegnummer: `V-${id}` },
+  zuordnung: { stufe: 'sicher', orderIds }, ...extra });
+const STAMM = { lieferanten: { D: { rechnungAmVersandtag: true }, A: { rechnungAmVersandtag: false }, X: { rechnungAmVersandtag: null } } };
+const plane = (belege, kandidaten) => planeVermerke({ belege, kandidaten, stammdaten: STAMM });
+
+test('sichere AB und Rechnung: je Position ein Vermerk mit Belegdatum, Beleg und Versandtag-Regel', () => {
+  const r = plane([beleg('m1', 'ab', ['1001'], { liefertermin: '2026-12-12' }), beleg('m2', 'rechnung', ['1001'], { datum: '2026-12-04T08:00:00.000Z' })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(r.gestoppt, []);
+  assert.deepEqual(r.setzen.map(v => [v.orderId, v.lineItemId, v.art, v.belegId, v.datum]), [
+    ['1001', 'l1', 'ab', 'm1', '2026-12-03T10:00:00.000Z'], ['1001', 'l1', 'rechnung', 'm2', '2026-12-04T08:00:00.000Z']]);
+  assert.equal(r.setzen[0].liefertermin, '2026-12-12');
+  assert.equal(r.setzen[1].amVersandtag, true);
+});
+
+test('Fehlzuordnung: nur ein Vorschlag oder keine Zuordnung schreibt nichts', () => {
+  for (const stufe of ['vorschlag', 'keine', 'kein_shop']) {
+    const r = plane([beleg('m1', 'ab', ['1001'], { zuordnung: { stufe, orderIds: ['1001'] } })], [auftrag('1001', [pos('l1')])]);
+    assert.deepEqual(r.setzen, [], stufe);
+  }
+});
+
+test('Absender unbekannt oder liefert fuer die Bestellung nichts: gestoppt', () => {
+  const ohne = plane([beleg('m1', 'rechnung', ['1001'], { lieferant: null })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(ohne.setzen, []);
+  assert.match(ohne.gestoppt[0].grund, /Absender/);
+  const fremd = plane([beleg('m1', 'rechnung', ['1001'], { lieferant: 'A' })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(fremd.setzen, []);
+});
+
+test('Sammelbeleg ueber mehrere Bestellungen: gestoppt', () => {
+  const r = plane([beleg('m1', 'rechnung', ['1001', '1002'])], [auftrag('1001', [pos('l1')]), auftrag('1002', [pos('l2')])]);
+  assert.deepEqual(r.setzen, []);
+  assert.equal(r.gestoppt.length, 2);
+});
+
+test('offener Storno stoppt alle Positionen dieses Lieferanten in der Bestellung, ein erledigter nicht', () => {
+  const k = [auftrag('1001', [pos('l1')])];
+  const offen = plane([beleg('m1', 'ab', ['1001']), beleg('s1', 'storno', ['1001'])], k);
+  assert.deepEqual(offen.setzen, []);
+  assert.match(offen.gestoppt[0].grund, /Storno/);
+  const erledigt = plane([beleg('m1', 'ab', ['1001']), beleg('s1', 'storno', ['1001'], { erledigt: { am: 'x', von: 'y' } })], k);
+  assert.equal(erledigt.setzen.length, 1);
+});
+
+test('Teilmenge: Hinweis im Beleg, zweite Rechnung oder mehrere Positionen ohne gelesene Mengen stoppen', () => {
+  const k = [auftrag('1001', [pos('l1')])];
+  assert.equal(teilHinweis({ betreff: 'Rechnung 4711 Teillieferung' }), true);
+  assert.equal(teilHinweis({ betreff: 'Rechnung 4711', auszug: 'Die Restmenge folgt in KW 51.' }), true);
+  assert.equal(teilHinweis({ betreff: 'Rechnung 4711', auszug: 'Vielen Dank fuer Ihren Auftrag.' }), false);
+  const hinweis = plane([beleg('m1', 'rechnung', ['1001'], { betreff: 'Teilrechnung 4711' })], k);
+  assert.deepEqual(hinweis.setzen, []);
+  assert.match(hinweis.gestoppt[0].grund, /Teil/);
+  const zwei = plane([beleg('m1', 'rechnung', ['1001']), beleg('m2', 'rechnung', ['1001'])], k);
+  assert.deepEqual(zwei.setzen, [], 'zwei verschiedene Rechnungen = Teilrechnung oder Widerspruch');
+  const mehrere = plane([beleg('m1', 'rechnung', ['1001'])], [auftrag('1001', [pos('l1'), pos('l2')])]);
+  assert.deepEqual(mehrere.setzen, []);
+  assert.match(mehrere.gestoppt[0].grund, /Mengen/);
+});
+
+test('gelesene Belegzeilen: nur die genannte Position bekommt den Vermerk, die fehlende ist Teilmenge', () => {
+  const k = [auftrag('1001', [pos('l1', { mengeBestellt: 2 }), pos('l2')])];
+  const r = plane([beleg('m1', 'rechnung', ['1001'], { preise: { positionen: [{ artikel: 'sku-l1', menge: 2, einheit: 'ST', netto: 10 }] } })], k);
+  assert.deepEqual(r.setzen.map(v => [v.lineItemId, v.menge]), [['l1', 2]]);
+  assert.deepEqual(r.gestoppt.map(g => g.lineItemId), ['l2']);
+  const wenig = plane([beleg('m1', 'rechnung', ['1001'], { preise: { positionen: [{ artikel: 'SKU-l1', menge: 1, einheit: 'ST', netto: 10 }, { artikel: 'SKU-l2', menge: 1, einheit: 'ST', netto: 5 }] } })], k);
+  assert.deepEqual(wenig.setzen.map(v => v.lineItemId), ['l2'], 'l1: 1 von 2 Stueck berechnet = Teilmenge');
+});
+
+test('dieselbe AB zweimal (geaenderte Fassung, gleiche Vorgangsnummer): die neueste gilt', () => {
+  const r = plane([beleg('m1', 'ab', ['1001'], { refs: { belegnummer: 'AB-500123' }, liefertermin: '2026-12-10' }),
+    beleg('m2', 'ab', ['1001'], { refs: { belegnummer: 'AB 500123' }, datum: '2026-12-04T10:00:00.000Z', liefertermin: '2026-12-17' })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(r.setzen.map(v => [v.belegId, v.liefertermin]), [['m2', '2026-12-17']]);
+});
+
+test('Muster, Eigenleistung, nicht bestellte Positionen und Belege vor der Bestellung bleiben aussen vor', () => {
+  const k = [auftrag('1001', [pos('l1', { istMuster: true }), pos('l2', { eigenleistung: true }), pos('l3', { eintrag: null })])];
+  assert.deepEqual(plane([beleg('m1', 'ab', ['1001'])], k).setzen, []);
+  const alt = plane([beleg('m1', 'rechnung', ['1001'], { datum: '2026-11-20T10:00:00.000Z' })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(alt.setzen, []);
+  assert.match(alt.gestoppt[0].grund, /vor der Bestellung/);
+});
+
+test('AB nur solange die Ware nicht raus ist, Rechnung auch danach (Messung); Ruecknahme bleibt', () => {
+  const raus = { status: 'raus', bestelltAm: '2026-12-01T09:00:00.000Z', rausAm: '2026-12-03T12:00:00.000Z' };
+  const r = plane([beleg('m1', 'ab', ['1001']), beleg('m2', 'rechnung', ['1001'])], [auftrag('1001', [pos('l1', { eintrag: raus })])]);
+  assert.deepEqual(r.setzen.map(v => v.art), ['rechnung']);
+  const zurueck = { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', belegvermerke: { zurueck: ['rechnung:m2'] } };
+  assert.deepEqual(plane([beleg('m2', 'rechnung', ['1001'])], [auftrag('1001', [pos('l1', { eintrag: zurueck })])]).setzen, []);
+});
+
+test('Grosshaendler und Lieferant ohne Angabe: Vermerk ja, Versandtag-Regel nein', () => {
+  const a = plane([beleg('m1', 'rechnung', ['1001'], { lieferant: 'A' })], [auftrag('1001', [pos('l1', { lieferant: 'A' })])]);
+  assert.equal(a.setzen[0].amVersandtag, false);
+  const x = plane([beleg('m1', 'rechnung', ['1001'], { lieferant: 'X' })], [auftrag('1001', [pos('l1', { lieferant: 'X' })])]);
+  assert.equal(x.setzen[0].amVersandtag, null);
+});
+
+// ---------------------------------------------------------------- Stufe 2: Hinweis
+
+const rechnung = (extra = {}) => ({ belegId: 'm2', datum: '2026-12-03T10:00:00.000Z', quelle: 'beleg', amVersandtag: true, ...extra });
+const ware = { lineItemId: 'l1', route: 'DROPSHIP' };
+
+test('vermutlich versendet: nur mit Regel, sicherer Rechnung und Lieferziel Kunde – mit Knopf', () => {
+  const v = versandVorschlag(ware, { status: 'bestellt', ueber: 'kunde', belegvermerke: { rechnung: rechnung() } });
+  assert.equal(v.art, 'versendet');
+  assert.equal(v.knopf, true);
+  assert.equal(v.text, 'vermutlich versendet (Rechnung vom 03.12.)');
+});
+
+test('Kettler oder Laden als Ziel: „vermutlich unterwegs zu uns“ ohne Versandknopf', () => {
+  for (const ueber of ['kettler', 'laden']) {
+    const v = versandVorschlag(ware, { status: 'bestellt', ueber, belegvermerke: { rechnung: rechnung() } });
+    assert.equal(v.art, 'unterwegs', ueber);
+    assert.equal(v.knopf, false);
+    assert.match(v.text, /^vermutlich unterwegs zu uns \(Rechnung vom 03\.12\.\)/);
+  }
+});
+
+test('kein Hinweis: Grosshaendler, leere Regel, verworfen, schon weiter, Muster, kein vermerktes Ziel = kein Knopf', () => {
+  assert.equal(versandVorschlag(ware, { status: 'bestellt', ueber: 'kunde', belegvermerke: { rechnung: rechnung({ amVersandtag: false }) } }), null);
+  assert.equal(versandVorschlag(ware, { status: 'bestellt', ueber: 'kunde', belegvermerke: { rechnung: rechnung({ amVersandtag: null }) } }), null);
+  assert.equal(versandVorschlag(ware, { status: 'bestellt', ueber: 'kunde', belegvermerke: { rechnung: rechnung({ vorschlag: { entscheidung: 'verworfen', am: 'x', von: 'y' } }) } }), null);
+  for (const status of ['geliefert', 'raus', 'erledigt', null]) assert.equal(versandVorschlag(ware, { status, ueber: 'kunde', belegvermerke: { rechnung: rechnung() } }), null, String(status));
+  assert.equal(versandVorschlag({ ...ware, istMuster: true }, { status: 'bestellt', ueber: 'kunde', belegvermerke: { rechnung: rechnung() } }), null);
+  assert.equal(versandVorschlag(ware, { status: 'bestellt', belegvermerke: {} }), null);
+  const unvermerkt = versandVorschlag({ lineItemId: 'l1', route: 'DROPSHIP' }, { status: 'bestellt', belegvermerke: { rechnung: rechnung() } });
+  assert.equal(unvermerkt.knopf, false, 'Lieferziel nur aus der Stammroute: kein Versandknopf');
+});
+
+test('Belegvermerke sind keine Bestaetigung: AB fehlt weiter, der Text nennt Beleg und Datum', () => {
+  const e = { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', belegvermerke: { ab: { belegId: 'm1', datum: '2026-12-03T10:00:00.000Z', quelle: 'beleg', liefertermin: '2026-12-12' }, rechnung: rechnung() } };
+  assert.equal(lieferantenStand(e, { jetzt: new Date('2026-12-04T10:00:00Z') }).abFehlt, true);
+  const t = beschaffungText(e);
+  assert.match(t, /AB da \(03\.12\., laut Beleg, noch nicht geprüft\)/);
+  assert.match(t, /Liefertermin laut AB 12\.12\.2026/);
+  assert.match(t, /Rechnung da \(03\.12\.\)/);
+  assert.doesNotMatch(t, /Bestätigter Liefertermin/);
+});
+
+// ---------------------------------------------------------------- Lesen aus Text
+
+test('Liefertermin aus dem AB-Text: Datum oder Kalenderwoche, sonst nichts', () => {
+  const am = '2026-12-03T10:00:00.000Z';
+  assert.equal(lieferterminAusText('Voraussichtlicher Liefertermin: 12.12.2026', am), '2026-12-12');
+  assert.equal(lieferterminAusText('Lieferdatum 09.01.27 ab Werk', am), '2027-01-09');
+  assert.equal(lieferterminAusText('Liefertermin: KW 51', am), '2026-12-18', 'Freitag der Woche');
+  assert.equal(lieferterminAusText('Lieferwoche 2/2027', am), '2027-01-15');
+  assert.equal(lieferterminAusText('Ihre Bestellung vom 01.12.2026 haben wir erhalten.', am), null);
+  assert.equal(lieferterminAusText('Liefertermin: 12.12.2026 … Liefertermin: 19.12.2026', am), null, 'zwei verschiedene Termine = unklar');
+  assert.equal(lieferterminAusText('Liefertermin: 01.06.2025', am), null, 'liegt vor dem Beleg');
+  assert.equal(lieferterminAusText('Liefertermin: 31.02.2027', am), null);
+});
+
+test('Sendungsnummer aus einer Versandmeldung', () => {
+  assert.deepEqual(sendungAusText('Ihre Sendungsnummer: 00340434161094042557 (DHL)'), { nummer: '00340434161094042557', dienst: 'DHL' });
+  assert.equal(sendungAusText('Tracking-Nr. 1Z999AA10123456784').nummer, '1Z999AA10123456784');
+  assert.equal(sendungAusText('Die Ware geht morgen raus.'), null);
+  assert.equal(sendungAusText('Sendungsverfolgung unter www.example.com'), null);
+});
+
+// ---------------------------------------------------------------- Messung
+
+test('Messung je Lieferant: Tage Rechnung bis Versand, Vorschlaege bestaetigt/verworfen/offen, Versandmeldungen nur gezaehlt', () => {
+  const p = (lieferant, eintrag) => ({ lieferant, weg: 'hersteller', eintrag });
+  const m = messungAus({
+    positionen: [
+      p('D', { status: 'raus', rausAm: '2026-12-03T15:00:00.000Z', belegvermerke: { rechnung: rechnung() } }),
+      p('D', { status: 'bestellt', belegvermerke: { rechnung: rechnung({ vorschlag: { entscheidung: 'verworfen', am: 'x', von: 'y' } }) } }),
+      p('D', { status: 'bestellt', belegvermerke: { rechnung: rechnung() } }),
+      p('A', { status: 'erledigt', rausAm: '2026-12-08T09:00:00.000Z', belegvermerke: { rechnung: rechnung({ amVersandtag: false }) } }),
+      { lieferant: 'D', weg: 'uns', eintrag: { status: 'geliefert', geliefertAm: '2026-12-05T09:00:00.000Z', belegvermerke: { rechnung: rechnung() } } },
+    ],
+    belege: [{ art: 'lieferschein', lieferant: 'D', sendung: { nummer: '123456789012' }, zuordnung: { stufe: 'sicher' } }, { art: 'avis', lieferant: 'D', zuordnung: { stufe: 'keine' } }],
+  });
+  assert.deepEqual(m.D.vorschlaege, { gesamt: 4, bestaetigt: 2, verworfen: 1, offen: 1 });
+  assert.deepEqual(m.D.tage, [0, 2]);
+  assert.equal(m.D.trefferquote, 67, 'bestaetigt / (bestaetigt + verworfen)');
+  assert.deepEqual(m.D.versandmeldungen, { gesamt: 2, mitSendungsnummer: 1, sicherZugeordnet: 1 });
+  assert.deepEqual(m.A.tage, [5]);
+  assert.equal(m.A.vorschlaege.gesamt, 0);
+});
+
+// ---------------------------------------------------------------- Bestellnummer aus dem Beleg-PDF
+
+test('Bestellnummer im Beleg-PDF: sicher nur mit hinterlegtem Lieferanten und passender Position, sonst Vorschlag', async () => {
+  const { ordneZu, ordneAlleZu } = await import('../lib/lieferbelege.mjs');
+  const k = [{ orderId: '1001', orderName: '#1001', datum: '2026-12-01T09:00:00Z', lieferanten: ['D'], positionen: [] }, { orderId: '1002', orderName: '#1002', datum: '2026-12-01T09:00:00Z', lieferanten: ['A'], positionen: [] }];
+  const b = (lieferant, pdfNummern) => ({ id: 'm1', datum: '2026-12-03T10:00:00Z', lieferant, refs: { pdfNummern } });
+  assert.deepEqual(ordneZu(b('D', ['#1001']), k), { stufe: 'sicher', orderIds: ['1001'], grund: '#1001 im Beleg-PDF' });
+  assert.equal(ordneZu(b('D', ['#1002']), k).stufe, 'vorschlag', 'Lieferant hat in dieser Bestellung keine Position');
+  assert.equal(ordneZu(b(null, ['#1001']), k).stufe, 'vorschlag', 'Absender unbekannt');
+  assert.equal(ordneZu(b('D', ['#1001', '#7777']), k).stufe, 'vorschlag', 'eine Nummer im PDF ist keine Bestellung');
+  // Eine andere Nummer im PDF spricht gegen die Verknuepfung ueber die Vorgangsnummer.
+  const anker = { id: 'a', datum: '2026-12-02T10:00:00Z', von: 'x@lieferant-d.example', domain: 'lieferant-d.example', lieferant: 'D', refs: { betreffNummern: ['#1001'], belegnummer: 'AB-500123' } };
+  const folge = { id: 'f', datum: '2026-12-03T10:00:00Z', von: 'x@lieferant-d.example', domain: 'lieferant-d.example', lieferant: 'D', refs: { belegnummer: 'AB-500123', pdfNummern: ['#7777'] } };
+  assert.equal(ordneAlleZu([anker, folge], k).find(x => x.id === 'f').zuordnung.stufe, 'keine');
+});

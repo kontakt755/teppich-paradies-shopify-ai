@@ -282,6 +282,8 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 .ampel-zeichen { font-weight: 800; }
 .ampel-rot { background: var(--crit-soft); color: var(--crit); }
 .ampel-gelb { background: var(--warn-soft); color: var(--warn); }
+/* Hinweis "vermutlich versendet" in der Bestellliste (ansichten/kunden/beleg-hinweis.mjs) */
+.beleg-hinweis { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .ampel-ruhig { padding-inline: 0; color: var(--text-3); font-weight: 500; }
 /* Karten mit eigenem Rahmen: der linke Rand wird breiter und farbig (wie .order-row). */
 .ampel-karte.rot { border-left: 3px solid var(--crit); }

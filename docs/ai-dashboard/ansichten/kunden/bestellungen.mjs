@@ -25,6 +25,7 @@ import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { bestellinhalt } from '../../lib/bestellinhalt.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
 import { kundenmailFrage } from '../../bausteine/kundenmail.mjs';
+import { belegHinweisHtml, belegHinweisKlick } from './beleg-hinweis.mjs';
 import { aktualisiereMusteretiketten, bestellungsEtikettenDrucken, musteretikettenBlock, musteretikettenKlick } from './musteretiketten.mjs';
 
 /** Setzt den Auftragsfluss-Status fuer ALLE Positionen einer Bestellung auf einmal (Bereich Kunden/Bestellungen). */
@@ -314,7 +315,7 @@ function bestellzeileHtml(z, { grund = '' } = {}) {
   const inhalt = inhaltHtml(z, { kurz: !offen });
   return `<tr class="bq-row${offenKlasse}${inhalt ? ' mit-inhalt' : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${kunden.erweitert.has(z.orderId)}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname)} auf- oder zuklappen">
       <td data-l="Bestellnr.">${hakenKnopf(z)}<a href="${esc(z.adminUrl)}" target="_blank" rel="noopener">${esc(z.orderName)}</a>${neuBadge(z)}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''}</td>
-      <td data-l="Kunde">${z.kundenSchluessel ? `<a href="#" data-kunden-open="${esc(z.kundenSchluessel)}">${wertText(z.kundenname)}</a>` : wertText(z.kundenname)}<div class="small muted">${fmtDateTime(z.datum)} · ${betragText(z)}</div>${rueckrufMarke(z)}${grund}</td>
+      <td data-l="Kunde">${z.kundenSchluessel ? `<a href="#" data-kunden-open="${esc(z.kundenSchluessel)}">${wertText(z.kundenname)}</a>` : wertText(z.kundenname)}<div class="small muted">${fmtDateTime(z.datum)} · ${betragText(z)}</div>${rueckrufMarke(z)}${grund}${belegHinweisHtml(z)}</td>
       <td data-l="Stand"><span class="bq-fortschritt ${pk}">${esc(arbeitsstand(z).stand)}</span>${warenPlakette(z)}${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}</td>
       <td data-l="Nächster Schritt">${esc(klartext(arbeitsstand(z).naechstes))}</td>
     </tr>
@@ -329,7 +330,7 @@ function bestellzeileKarte(z, gruppiert = false, { grund = '' } = {}) {
     <div>
       <div class="t">${hakenKnopf(z)}${esc(z.orderName)}${neuBadge(z)}${gruppiert ? '' : ` · ${wertText(z.kundenname)}`}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''}</div>
       <div class="m">${betragText(z)} · ${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)} · ${fmtDate(z.datum)}</div>
-      ${rueckrufMarke(z)}${grund}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
+      ${rueckrufMarke(z)}${grund}${belegHinweisHtml(z)}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
       <div class="m"><span class="bq-fortschritt ${pk}">${esc(arbeitsstand(z).stand)}</span>${warenPlakette(z)}</div>
       <div class="m">${esc(klartext(arbeitsstand(z).naechstes))}</div>
     </div>
@@ -528,6 +529,7 @@ export function kundenKlickBestellungen(e) {
     else setzeAuftragsstatusFuerBestellung(bqAf.dataset.bqAf, bqAf.dataset.bqAfStatus);
     return true;
   }
+  if (belegHinweisKlick(e)) return true;
   const bqEtk = e.target.closest('[data-bq-etiketten]');
   if (bqEtk) {
     e.preventDefault(); e.stopPropagation();

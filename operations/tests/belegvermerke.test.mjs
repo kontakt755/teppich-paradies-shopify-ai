@@ -1,0 +1,256 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { leseAlle, setzeStatus, setzeZurueckAufOffen, setzeBelegvermerke, nimmBelegvermerkZurueck, entscheideVersandvorschlag, auftragsstatusPfad, AuftragsstatusFehler, BELEG_ACTOR } from '../lib/auftragsstatus.mjs';
+import { vermerkeLauf, leseBelegEinstellungen, leseVermerkStand, messung } from '../lib/belegvermerke.mjs';
+import { pruefeStammdaten } from '../lib/lieferanten.mjs';
+import { uebernehmen, leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
+import { bewerte, formatiere } from '../lib/sekretaer.mjs';
+
+const privat = () => fs.mkdtempSync(path.join(os.tmpdir(), 'belegvermerke-test-'));
+const jetzt = new Date('2026-12-04T10:00:00Z');
+const bestellt = (dir, orderId, lineItemId, extra = {}) => setzeStatus(auftragsstatusPfad(dir), { orderId, lineItemId, status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-12-01T09:00:00Z'), ...extra });
+const vermerk = (extra = {}) => ({ orderId: '1001', lineItemId: 'l1', art: 'rechnung', belegId: 'm2', datum: '2026-12-03T10:00:00.000Z', menge: null, amVersandtag: true, grund: '#1001 im Betreff', ...extra });
+
+// ---------------------------------------------------------------- Stammdaten
+
+test('Stammdaten: rechnungAmVersandtag ist true, false oder leer – alles andere wird gemeldet', () => {
+  const s = pruefeStammdaten({ lieferanten: { D: { rechnungAmVersandtag: true }, A: { rechnungAmVersandtag: false }, X: {}, Y: { rechnungAmVersandtag: 'ja' } } });
+  assert.equal(s.lieferanten.D.rechnungAmVersandtag, true);
+  assert.equal(s.lieferanten.A.rechnungAmVersandtag, false);
+  assert.equal(s.lieferanten.X.rechnungAmVersandtag, null);
+  assert.equal(s.lieferanten.Y.rechnungAmVersandtag, null);
+  assert.ok(s.fehler.some(f => /lieferanten\.Y\.rechnungAmVersandtag/.test(f)));
+});
+
+// ---------------------------------------------------------------- Schreibweg
+
+test('Belegvermerk: quelle beleg, Verweis und Protokoll – der Schritt bleibt „bestellt“, nichts gilt als bestaetigt', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1', { ueber: 'kunde' });
+  const r = setzeBelegvermerke(f, [vermerk({ art: 'ab', belegId: 'm1', liefertermin: '2026-12-12' }), vermerk()], { jetzt });
+  assert.equal(r.gesetzt.length, 2);
+  const e = leseAlle(f)['1001::l1'];
+  assert.equal(e.status, 'bestellt');
+  assert.equal(e.rausAm, undefined); assert.equal(e.geliefertAm, undefined); assert.equal(e.shopifyVersand, undefined);
+  assert.equal(e.beschaffung, undefined, 'kein bestaetigter Liefertermin, keine gepruefte AB');
+  assert.deepEqual(e.belegvermerke.ab, { belegId: 'm1', datum: '2026-12-03T10:00:00.000Z', menge: null, liefertermin: '2026-12-12', quelle: 'beleg', grund: '#1001 im Betreff', erfasstAm: jetzt.toISOString() });
+  assert.equal(e.belegvermerke.rechnung.amVersandtag, true);
+  assert.equal(e.aktualisiertVon, 'Person Eins', 'der Dienst gibt sich nicht als letzte handelnde Person aus');
+  assert.deepEqual(e.verlauf.map(v => [v.aktion, v.von, v.belegId]), [['Belegvermerk gesetzt: AB', BELEG_ACTOR, 'm1'], ['Belegvermerk gesetzt: Rechnung', BELEG_ACTOR, 'm2']]);
+});
+
+test('Wiederholungslauf: derselbe Vermerk schreibt nichts mehr (Datei unveraendert)', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1');
+  setzeBelegvermerke(f, [vermerk()], { jetzt });
+  const vorher = fs.readFileSync(f, 'utf8');
+  const r = setzeBelegvermerke(f, [vermerk()], { jetzt: new Date('2026-12-04T12:00:00Z') });
+  assert.deepEqual([r.gesetzt.length, r.unveraendert], [0, 1]);
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher);
+});
+
+test('Trockenmodus: meldet, was gesetzt wuerde, und schreibt nichts', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1');
+  const vorher = fs.readFileSync(f, 'utf8');
+  const r = setzeBelegvermerke(f, [vermerk()], { jetzt, trocken: true });
+  assert.equal(r.gesetzt.length, 1);
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher);
+});
+
+test('abgelehnt: Position ohne Schritt, AB an Ware, die schon raus ist, kaputte Angaben – nie ein neuer Eintrag', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1');
+  setzeStatus(f, { orderId: '1001', lineItemId: 'l1', status: 'raus', actor: 'Person Eins', jetzt });
+  const r = setzeBelegvermerke(f, [vermerk({ art: 'ab' }), vermerk({ lineItemId: 'gibtsnicht' }), vermerk({ art: 'lieferschein' }), vermerk({ datum: 'gestern' }), vermerk({ belegId: '' })], { jetzt });
+  assert.equal(r.gesetzt.length, 0);
+  assert.equal(r.abgelehnt.length, 5);
+  assert.deepEqual(Object.keys(leseAlle(f)), ['1001::l1']);
+  assert.equal(leseAlle(f)['1001::l1'].belegvermerke, undefined);
+});
+
+test('Ruecknahme: Vermerk weg, im Verlauf nachvollziehbar – und der naechste Lauf setzt ihn nicht wieder', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1');
+  setzeBelegvermerke(f, [vermerk()], { jetzt });
+  const e = nimmBelegvermerkZurueck(f, { orderId: '1001', lineItemId: 'l1', art: 'rechnung', actor: 'Person Zwei', notiz: 'gehoert zu einer Ladenbestellung', jetzt });
+  assert.equal(e.belegvermerke.rechnung, undefined);
+  assert.deepEqual(e.belegvermerke.zurueck, ['rechnung:m2']);
+  assert.equal(e.status, 'bestellt');
+  const letzter = e.verlauf.at(-1);
+  assert.equal(letzter.aktion, 'Belegvermerk zurückgenommen: Rechnung'); assert.equal(letzter.von, 'Person Zwei'); assert.equal(letzter.vorher.belegId, 'm2');
+  const r = setzeBelegvermerke(f, [vermerk()], { jetzt });
+  assert.deepEqual([r.gesetzt.length, r.abgelehnt.length], [0, 1]);
+  assert.throws(() => nimmBelegvermerkZurueck(f, { orderId: '1001', lineItemId: 'l1', art: 'rechnung', actor: 'Person Zwei', jetzt }), AuftragsstatusFehler);
+});
+
+test('„stimmt nicht“: Vorschlag verworfen, bleibt bei Wiederholung verworfen und laesst sich wieder oeffnen', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1', { ueber: 'kunde' });
+  setzeBelegvermerke(f, [vermerk()], { jetzt });
+  const e = entscheideVersandvorschlag(f, { orderId: '1001', lineItemId: 'l1', entscheidung: 'verworfen', actor: 'Person Zwei', jetzt });
+  assert.deepEqual(e.belegvermerke.rechnung.vorschlag, { entscheidung: 'verworfen', am: jetzt.toISOString(), von: 'Person Zwei' });
+  assert.equal(e.status, 'bestellt');
+  setzeBelegvermerke(f, [vermerk()], { jetzt });
+  assert.equal(leseAlle(f)['1001::l1'].belegvermerke.rechnung.vorschlag.entscheidung, 'verworfen');
+  const offen = entscheideVersandvorschlag(f, { orderId: '1001', lineItemId: 'l1', entscheidung: 'offen', actor: 'Person Zwei', jetzt });
+  assert.equal(offen.belegvermerke.rechnung.vorschlag, undefined);
+  assert.throws(() => entscheideVersandvorschlag(f, { orderId: '1001', lineItemId: 'l1', entscheidung: 'gebucht', actor: 'Person Zwei', jetzt }), AuftragsstatusFehler);
+});
+
+test('Zurueck auf offen: Belegvermerke gehoeren zur alten Bestellung und wandern in den Verlauf', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1');
+  setzeBelegvermerke(f, [vermerk()], { jetzt });
+  const e = setzeZurueckAufOffen(f, { orderId: '1001', lineItemId: 'l1', actor: 'Person Eins', jetzt });
+  assert.equal(e.belegvermerke, undefined);
+  assert.equal(e.verlauf.at(-1).vorher.belegvermerke.rechnung.belegId, 'm2');
+});
+
+test('beschaedigte Belegvermerke in der Datei: Lesen bricht ab statt weiterzuschreiben', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  fs.writeFileSync(f, JSON.stringify({ version: 1, positionen: { '1001::l1': { status: 'bestellt', belegvermerke: { rechnung: { belegId: 7 } } } } }));
+  assert.throws(() => leseAlle(f), /beschädigt/);
+});
+
+// ---------------------------------------------------------------- Dienstlauf
+
+const pos = (lineItemId, lieferant, eintrag, extra = {}) => ({ lineItemId, lieferant, istMuster: false, eigenleistung: false, sku: `SKU-${lineItemId}`, mengeBestellt: 1, route: 'DROPSHIP', eintrag, ...extra });
+const beleg = (id, art, orderId, lieferant, extra = {}) => ({ id, art, datum: '2026-12-03T10:00:00.000Z', lieferant, refs: { belegnummer: `V-${id}` }, zuordnung: { stufe: 'sicher', orderIds: [orderId], grund: `#${orderId} im Betreff` }, ...extra });
+
+/** Vier Bestellungen: Hersteller → Kunde, Hersteller → Kettler, Grosshaendler → Kunde, Hersteller mit Teilrechnung. */
+function szene(dir) {
+  bestellt(dir, '1001', 'l1', { ueber: 'kunde' });
+  bestellt(dir, '1002', 'l2', { ueber: 'kettler' });
+  bestellt(dir, '1003', 'l3', { ueber: 'kunde' });
+  bestellt(dir, '1004', 'l4', { ueber: 'kunde' });
+  const kontext = () => {
+    const alle = leseAlle(auftragsstatusPfad(dir));
+    const k = (orderId, lineItemId, lieferant) => ({ orderId, orderName: `#${orderId}`, lieferanten: [lieferant], positionen: [pos(lineItemId, lieferant, alle[`${orderId}::${lineItemId}`])] });
+    return {
+      stammdaten: pruefeStammdaten({ lieferanten: { D: { rechnungAmVersandtag: true }, A: { rechnungAmVersandtag: false } } }),
+      kandidaten: [k('1001', 'l1', 'D'), k('1002', 'l2', 'D'), k('1003', 'l3', 'A'), k('1004', 'l4', 'D')],
+      belege: [beleg('ab1', 'ab', '1001', 'D', { liefertermin: '2026-12-12' }), beleg('r1', 'rechnung', '1001', 'D'), beleg('r2', 'rechnung', '1002', 'D'), beleg('r3', 'rechnung', '1003', 'A'),
+        beleg('r4', 'rechnung', '1004', 'D', { betreff: 'Teilrechnung 77' }), beleg('v1', 'ab', '1004', 'D', { zuordnung: { stufe: 'vorschlag', orderIds: ['1004'] } })],
+    };
+  };
+  return kontext;
+}
+
+test('Einstellung: ohne Datei trocken; scharf nur mit ausdruecklichem Eintrag', () => {
+  const dir = privat();
+  assert.equal(leseBelegEinstellungen(dir).vermerke, 'trocken');
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf' }));
+  assert.equal(leseBelegEinstellungen(dir).vermerke, 'scharf');
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), '{kaputt');
+  assert.equal(leseBelegEinstellungen(dir).vermerke, 'aus', 'unlesbare Einstellung schaltet ab, nicht scharf');
+});
+
+test('Lauf trocken: Zahlen ja, Datei unveraendert; scharf: Vermerke, Hinweise je Lieferziel, zweiter Lauf ohne Aenderung', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  const kontext = szene(dir);
+  const vorher = fs.readFileSync(f, 'utf8');
+  const t = vermerkeLauf({ privatDir: dir, kontext: kontext(), modus: 'trocken', jetzt });
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher);
+  assert.deepEqual([t.modus, t.gesetzt, t.gestoppt], ['trocken', 4, 1]);
+  assert.deepEqual(t.arten, { ab: 1, rechnung: 3 });
+
+  const s = vermerkeLauf({ privatDir: dir, kontext: kontext(), modus: 'scharf', jetzt });
+  assert.deepEqual([s.gesetzt, s.gestoppt, s.unveraendert], [4, 1, 0]);
+  const alle = leseAlle(f);
+  assert.ok(Object.values(alle).every(e => e.status === 'bestellt'), 'kein Schritt geaendert');
+  assert.equal(alle['1001::l1'].belegvermerke.ab.liefertermin, '2026-12-12');
+  assert.equal(alle['1003::l3'].belegvermerke.rechnung.amVersandtag, false, 'Grosshaendler: Rechnung ist Buchhaltung');
+  assert.equal(alle['1004::l4'].belegvermerke, undefined, 'Teilrechnung und Vorschlag schreiben nichts');
+  assert.deepEqual(s.vorschlaege, { versendet: 1, unterwegs: 1 }, 'Kunde: Versand buchen; Kettler: unterwegs zu uns; Grosshaendler: nichts');
+
+  const nochmal = vermerkeLauf({ privatDir: dir, kontext: kontext(), modus: 'scharf', jetzt: new Date('2026-12-04T12:00:00Z') });
+  assert.deepEqual([nochmal.gesetzt, nochmal.unveraendert], [0, 4]);
+  const stand = leseVermerkStand(dir);
+  assert.equal(stand.gesetztJeTag['2026-12-04'], 4);
+  assert.deepEqual(stand.vorschlaege, { versendet: 1, unterwegs: 1 });
+  assert.doesNotMatch(JSON.stringify(stand), /#100|Teilrechnung 77/, 'der Stand nennt nur Zahlen');
+});
+
+test('Lauf „aus“ tut nichts', () => {
+  const dir = privat();
+  const kontext = szene(dir);
+  const r = vermerkeLauf({ privatDir: dir, kontext: kontext(), modus: 'aus', jetzt });
+  assert.deepEqual([r.modus, r.gesetzt], ['aus', 0]);
+  assert.equal(leseVermerkStand(dir), null);
+});
+
+test('Messung: Trefferquote je Lieferant aus Vermerken und spaeterem Versand, als Text ohne Namen', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  const kontext = szene(dir);
+  vermerkeLauf({ privatDir: dir, kontext: kontext(), modus: 'scharf', jetzt });
+  setzeStatus(f, { orderId: '1001', lineItemId: 'l1', status: 'raus', actor: 'Person Eins', jetzt: new Date('2026-12-04T15:00:00Z') });
+  entscheideVersandvorschlag(f, { orderId: '1002', lineItemId: 'l2', entscheidung: 'verworfen', actor: 'Person Eins', jetzt });
+  const m = messung({ kontext: kontext() });
+  assert.deepEqual(m.jeLieferant.D.vorschlaege, { gesamt: 2, bestaetigt: 1, verworfen: 1, offen: 0 });
+  assert.deepEqual(m.jeLieferant.D.tage, [1]);
+  assert.equal(m.jeLieferant.A.vorschlaege.gesamt, 0);
+  assert.match(m.text, /Lieferant D: 2 Vorschläge, 1 bestätigt, 1 verworfen, 0 offen · Trefferquote 50 %/);
+  assert.match(m.text, /Lieferant A: Rechnungen 1/);
+});
+
+// ---------------------------------------------------------------- Uebernahme und Bericht
+
+test('Uebernahme: Liefertermin aus der AB-Mail und Sendungsnummer aus der Versandmeldung werden mit abgelegt', () => {
+  const dir = privat();
+  uebernehmen([
+    { id: 'm1', von: 'Auftrag <auftrag@lieferant-d.example>', datum: '2026-12-03T10:00:00Z', betreff: 'Auftragsbestätigung 500123 #1001', text: 'Voraussichtlicher Liefertermin: 12.12.2026', anhaenge: ['AB.pdf'], quelle: 'lieferant' },
+    { id: 'm2', von: 'Versand <versand@lieferant-d.example>', datum: '2026-12-04T10:00:00Z', betreff: 'Versandbestätigung #1001', text: 'Sendungsnummer: 00340434161094042557 mit DHL', anhaenge: [], quelle: 'lieferant' },
+    { id: 'm3', von: 'Rechnung <rechnung@lieferant-d.example>', datum: '2026-12-04T11:00:00Z', betreff: 'Rechnung 900123 #1001', text: 'anbei die Rechnung', anhaenge: ['Rechnung.pdf'], quelle: 'lieferant' },
+  ], { privatDir: dir, jetzt, lieferantenDomains: ['lieferant-d.example'] });
+  const b = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.equal(b.m1.liefertermin, '2026-12-12');
+  assert.deepEqual(b.m2.sendung, { nummer: '00340434161094042557', dienst: 'DHL' });
+  assert.equal(b.m3.art, 'rechnung', 'Rechnungen kommen im selben Lauf mit');
+  assert.equal(b.m3.liefertermin, undefined);
+});
+
+test('Sekretaer-Bericht: eine Zeile mit Zahlen, nur wenn es etwas gibt, kein eigener Sendegrund', () => {
+  const leer = { zugaenge: { daten: { zugaenge: {} } }, dienste: { daten: [] }, muster: { fehler: 'x' }, codex: { daten: null }, bestellungen: { fehler: 'x' }, freigaben: { daten: { offen: [] } }, ausschreibungen: { daten: [] } };
+  const mit = bewerte({ ...leer, belegvermerke: { daten: { gesetztJeTag: { '2026-12-04': 3, '2026-12-03': 9 }, vorschlaege: { versendet: 2, unterwegs: 1 } } } }, { jetzt });
+  assert.equal(mit.belegZeile, 'Belege: 3 Belegvermerke gesetzt, 2 Vorschläge offen');
+  assert.ok(!mit.befunde.some(b => /Beleg/.test(b.text)), 'kein Befund: loest keinen Versand aus');
+  const text = formatiere({ befunde: [], belegZeile: mit.belegZeile, link: 'http://x', jetzt });
+  assert.deepEqual(text.split('\n').slice(1), ['Belege: 3 Belegvermerke gesetzt, 2 Vorschläge offen', 'http://x']);
+  assert.equal(bewerte({ ...leer, belegvermerke: { daten: null } }, { jetzt }).belegZeile, null);
+  assert.equal(bewerte({ ...leer, belegvermerke: { daten: { gesetztJeTag: {}, vorschlaege: { versendet: 0, unterwegs: 4 } } } }, { jetzt }).belegZeile, null);
+});
+
+// ---------------------------------------------------------------- Angaben aus dem Beleg-PDF
+
+test('PDF-Angaben: Bestellnummer und Liefertermin aus dem PDF, einmal je Beleg, kein PDF-Text in der Ablage', async () => {
+  const { pdfAngabenNachtragen } = await import('../scripts/lieferbelege.mjs');
+  const dir = privat();
+  const b = (id, extra = {}) => ({ id, art: 'rechnung', datum: '2026-12-03T08:00:00Z', von: 'Beleg <beleg@lieferant-d.example>', domain: 'lieferant-d.example', anhaenge: ['Beleg.pdf'], refs: { betreffNummern: [] }, ...extra });
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: {
+    r1: b('r1'), a1: b('a1', { art: 'ab' }), a2: b('a2', { art: 'ab', liefertermin: '2026-12-10' }), fertig: b('fertig', { pdf: { am: 'x' } }), alt: b('alt', { datum: '2026-11-01T08:00:00Z' }), ls: b('ls', { art: 'lieferschein' }),
+  } }));
+  const mail = text => Buffer.from(`From: beleg@lieferant-d.example\r\nSubject: Beleg\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="g"\r\n\r\n--g\r\nContent-Type: text/plain\r\n\r\nim Anhang\r\n--g\r\nContent-Type: application/pdf; name="Beleg.pdf"\r\nContent-Disposition: attachment; filename="Beleg.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(`%PDF-1.4 ${text}`).toString('base64')}\r\n--g--\r\n`);
+  const sitzung = async (zugang, arbeit) => arbeit({
+    suche: async () => [1, 2, 3],
+    daten: async () => [{ uid: 1, id: 'r1' }, { uid: 2, id: 'a1' }, { uid: 3, id: 'a2' }],
+    nachricht: async uid => mail(`BELEG${uid}`),
+  });
+  const TEXT = { 1: 'Kommission: #1001 Mustermann GEHEIM\nRechnung 900123', 2: 'Ihr Zeichen #1002\nLiefertermin: 15.12.2026', 3: 'Ihr Zeichen #1003\nLiefertermin: 20.12.2026' };
+  const analyse = inhalt => ({ text: TEXT[/BELEG(\d)/.exec(inhalt.toString())[1]] });
+  const r = await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang: { benutzer: 'a', passwort: 'test-passwort' } });
+  assert.deepEqual(r, { gelesen: 3, offen: 0, mitNummer: 3, mitTermin: 1 });
+  const d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual(d.r1.refs.pdfNummern, ['#1001']);
+  assert.equal(d.r1.liefertermin, undefined, 'Termin nur bei einer AB');
+  assert.equal(d.a1.liefertermin, '2026-12-15');
+  assert.equal(d.a2.liefertermin, '2026-12-10', 'ein Termin aus der Mail bleibt');
+  assert.ok(d.r1.pdf.am && d.a1.pdf.am);
+  assert.ok(!JSON.stringify(d).includes('GEHEIM'), 'kein PDF-Text in der Ablage');
+  assert.deepEqual(await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang: { benutzer: 'a', passwort: 'test-passwort' } }), { gelesen: 0, offen: 0 });
+});

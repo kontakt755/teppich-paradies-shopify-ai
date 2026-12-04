@@ -227,6 +227,7 @@ die Kennung aus der Bestellübersicht (`A`, `B`, … – dieselbe wie
 | `ware.nachBezeichnung` | dasselbe für die Warenbestellmail: Bezeichnung aus `einkauf.farbname` der bestellten Variante statt „Art.-Nr. … · Farb-Nr. …“; Menge, Rollenbreite und Fertigmaß bleiben unverändert. Standard `false` |
 | `ware.fakturasperre` | `true` für Großhändler: Die Warenmail bittet um eine Fakturasperre und um Weiterleitung an den Außendienstmitarbeiter, damit unsere Preise vor der Rechnung hinterlegt sind (sonst steht oft die UVP darauf); der Bestelldialog zeigt dazu einen Hinweis. Standard `false` |
 | `lieferzeitWerktage` | übliche Lieferzeit, ganze Zahl |
+| `rechnungAmVersandtag` | `true`: der Lieferant schickt die Rechnung am Versandtag – eine sicher zugeordnete Rechnung zeigt an der Bestellung „vermutlich versendet“ (Stufe 2, `docs/control-center/ARCHITEKTUR.md` § 25). `false` (Großhändler): Rechnung ist reine Buchhaltung. Leer: nicht geprüft, kein Hinweis. Erfahrung des Teams, gemessen mit `npm run -s belege -- messung` |
 | `mindestmenge`, `hinweise` | Freitext |
 | `mail.anrede`, `mail.gruss` | überschreiben Anrede/Grußformel der Mails |
 | `absender` (oberste Ebene) | `firma`, `kontaktName`, `telefon`, `mail`, `lieferanschrift {name, strasse, plz, ort, land}` – Grußformel und Lieferanschrift „Laden“ |

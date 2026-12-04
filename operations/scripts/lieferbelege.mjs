@@ -7,27 +7,43 @@
  *   npm run -s belege -- uebernehmen --datei <json> [--bereiche label,lieferant,stichwort] [--unvollstaendig]
  *   npm run -s belege -- lieferorte                                  # Lieferort aus Lieferschein-PDFs nachtragen (laeuft auch nach uebernehmen)
  *   npm run -s belege -- preise                                      # Einkaufspreise aus AB- und Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen)
+ *   npm run -s belege -- pdf-angaben                                 # Bestellnummer und Liefertermin aus AB-/Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen)
+ *   npm run -s belege -- vermerke                                    # Probelauf: was wuerde an Belegvermerken gesetzt (schreibt nichts in den Auftragsfluss)
+ *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
+ *   npm run -s belege -- schalter [aus|trocken|scharf]               # Schalter der Belegvermerke lesen bzw. setzen
  *
  * Der Dashboard-Dienst liest kein Postfach. Das tut der geplante Claude-Lauf
  * "lieferbelege-postfach" (nur lesend ueber Gmail): `bekannt` liefert, was schon da ist und
  * nach welchen Absendern er suchen soll; der Lauf legt neue Mails als JSON in sein Scratchpad -
  * [{ id, threadId, von, datum, betreff, text, anhaenge, quelle, viewUrl }] - und ruft
  * `uebernehmen`. Erkannt und gespeichert wird nur hier (docs/ai-dashboard/lib/lieferbelege.mjs);
- * in auftragsstatus.json wird nie geschrieben. Die Ausgabe nennt nur Zahlen und Belegarten,
- * keine Namen.
+ * dieses Skript schreibt nie in auftragsstatus.json. Die Belegvermerke ("AB da", "Rechnung da") setzt der
+ * Dashboard-Dienst nach jeder Aenderung selbst (operations/lib/belegvermerke.mjs, Schalter `schalter`);
+ * `vermerke` hier ist nur der Probelauf dazu. Rechnungen der Lieferanten kommen mit jedem Lauf mit
+ * (Suche nach Absender); der Rechnungspruefer am Freitag bleibt davon unberuehrt. Die Ausgabe nennt nur
+ * Zahlen und Belegarten, keine Namen.
  */
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, preiseOffen, preiseSetzen, preiseAusText } from '../lib/lieferbelege.mjs';
+import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, preiseOffen, preiseSetzen, preiseAusText, pdfAngabenOffen, pdfAngabenSetzen } from '../lib/lieferbelege.mjs';
 import { leseStammdaten, stammdatenPfad } from '../lib/lieferanten.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
 import { zerlegeMail } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
-import { domainVon, FREEMAIL } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, pdfNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { lieferterminAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** Die Serverlogik des Control Centers (nur lesend genutzt), erst bei Bedarf geladen (das Modul ist gross). */
+async function serverApi(privatDir) {
+  const { createApi } = await import('../../scripts/dashboard-api.mjs');
+  return createApi({ root: ROOT, privatDirPath: privatDir || undefined, gh: async () => '' });
+}
 
 /** Absenderdomains der hinterlegten Lieferanten (Stammdaten), ohne allgemeine Mailanbieter. */
 export function lieferantenDomains(privatDir) {
@@ -104,6 +120,26 @@ export async function preiseNachtragen({ privatDir, jetzt = new Date(), sitzung 
   return { gelesen: gesetzt, offen: offen.length - gesetzt, mitPreis: Object.values(preise).filter(p => p.length).length };
 }
 
+/**
+ * Unsere Bestellnummer ("#1041", vom Lieferanten als Kommission gedruckt) und - bei einer AB - den Liefertermin aus
+ * dem PDF lesen. Damit wird eine Rechnung ohne Nummer im Betreff sicher zuordenbar (ordneZu) und der Dialog
+ * "AB pruefen" bekommt den Termin als Vorschlag. Gespeichert werden nur diese Angaben, nie der PDF-Text.
+ * shortcut: eigener Abruf nach preiseNachtragen (zweite kurze IMAP-Sitzung je Lauf) - zusammenlegen, wenn es stoert.
+ */
+export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitzung = mitNurLesen, analyse = pdfAnalyse, zugang } = {}) {
+  const offen = pdfAngabenOffen({ privatDir, jetzt }).slice(0, LIEFERORTE_JE_LAUF);
+  if (!offen.length) return { gelesen: 0, offen: 0 };
+  const texte = await pdfTexte(offen, { privatDir, sitzung, analyse, zugang });
+  if (!texte) return { gelesen: 0, offen: offen.length, fehler: 'kein Postfach-Zugang' };
+  const angaben = Object.fromEntries(Object.entries(texte).map(([id, pdfs]) => {
+    const text = pdfs.filter(Boolean).join('\n');
+    const b = offen.find(x => x.id === id);
+    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null }];
+  }));
+  const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
+  return { gelesen: n.gelesen, offen: offen.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin };
+}
+
 function argWert(args, name) {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] ?? '' : null;
@@ -133,7 +169,9 @@ async function main(argv) {
     try { lieferorte = await lieferorteNachtragen({ privatDir }); } catch (f) { lieferorte = { fehler: String(f?.message || f).slice(0, 120) }; }
     let preise;
     try { preise = await preiseNachtragen({ privatDir }); } catch (f) { preise = { fehler: String(f?.message || f).slice(0, 120) }; }
-    console.log(JSON.stringify({ neu: e.neu.length, arten, uebersprungen: e.uebersprungen.length, gruende, lieferorte, preise }));
+    let pdfAngaben;
+    try { pdfAngaben = await pdfAngabenNachtragen({ privatDir }); } catch (f) { pdfAngaben = { fehler: String(f?.message || f).slice(0, 120) }; }
+    console.log(JSON.stringify({ neu: e.neu.length, arten, uebersprungen: e.uebersprungen.length, gruende, lieferorte, preise, pdfAngaben }));
     return 0;
   }
   if (befehl === 'lieferorte') {
@@ -144,7 +182,31 @@ async function main(argv) {
     console.log(JSON.stringify(await preiseNachtragen({ privatDir })));
     return 0;
   }
-  console.error('Befehle: bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  if (befehl === 'pdf-angaben') {
+    console.log(JSON.stringify(await pdfAngabenNachtragen({ privatDir })));
+    return 0;
+  }
+  if (befehl === 'vermerke') {
+    // Immer trocken: scharf schreibt nur der Dashboard-Dienst (ein Schreiber auf auftragsstatus.json).
+    const r = (await serverApi(privatDir)).belegvermerkeNachziehen({ modus: 'trocken' });
+    console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).vermerke, probelauf: r }));
+    return 0;
+  }
+  if (befehl === 'messung') {
+    console.log((await serverApi(privatDir)).belegMessung().text);
+    return 0;
+  }
+  if (befehl === 'schalter') {
+    const wert = rest[0];
+    if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir).vermerke); return 0; }
+    if (!MODI.includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
+    const datei = einstellungenPfad(privatDir);
+    fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(datei, `${JSON.stringify({ vermerke: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`Belegvermerke: ${wert}`);
+    return 0;
+  }
+  console.error('Befehle: vermerke | messung | schalter [aus|trocken|scharf] | pdf-angaben | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 
