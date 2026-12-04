@@ -25,6 +25,11 @@ test('Diktat: Ziffern, Zahlwoerter, Sammelantwort, Freitext mit Zahlen', () => {
   const t = leseAntwort('3 schreib ihr, dass wir am 12. 3 Muster schicken', liste);
   assert.equal(t.antworten.length, 1);
   assert.match(t.antworten[0].text, /12\. 3 Muster/);
+  const gross = baueListe(Array.from({ length: 30 }, (_, i) => ({ thread: `thread${i + 1}`, kurz: 'k', thema: 't' })));
+  const sprache = leseAntwort('1. Frage an GLS. 2. Google Ads ablegen. 9. Weg sortieren. 19. Ablegen. 20. Da hatten wir am 12. 3 Muster. Und alles bis 30 auch ablegen.', gross).antworten;
+  assert.deepEqual(sprache.slice(0, 5).map(a => `${a.nr}${a.aktion}`), ['1text', '2text', '9text', '19nein', '20text']);
+  assert.equal(sprache.length, 15, '21 bis 30 aus dem Bereich');
+  assert.match(sprache[4].text, /am 12\. 3 Muster/);
   assert.deepEqual(leseAntwort('7 ja', liste).unklar, ['7 gibt es nicht']);
   assert.deepEqual(leseAntwort('Danke!', liste).unklar, ['keine Nummer erkannt']);
 });

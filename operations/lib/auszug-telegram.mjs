@@ -158,7 +158,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         }
         if (text) {
           const gelesen = leseAntwort(text, liste);
-          if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id });
+          if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id, volltext: text });
           ergebnis.posteingang = (ergebnis.posteingang || 0) + gelesen.antworten.length;
           try { await senden({ token, chatId, text: gehoert + bestaetigung(gelesen) }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
         }

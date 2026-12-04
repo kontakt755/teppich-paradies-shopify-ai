@@ -141,9 +141,13 @@ export function leseAntwort(nachricht, liste) {
   // Sammelantwort ("rest nein", "alle anderen später") herausnehmen, bevor die Nummern gelesen werden.
   let sammelAktion = null;
   s = s.replace(/[\s,;.](alle|rest|alles andere|die anderen|alle anderen)\s+(ja|nein|später|spaeter|spam|ablegen|weg|archivieren)\b/i, (m, _w, akt) => { sammelAktion = aktionAus(akt).aktion; return ' '; });
+  // Bereich ("alles bis 30 auch ablegen", "von 21 bis 30 nein"): gilt fuer alle nicht einzeln genannten Nummern darin.
+  let bereich = null;
+  s = s.replace(/[\s,;.](?:und\s+)?(?:alles|alle|die)?\s*(?:von\s+(\d{1,2})\s+)?bis\s+(\d{1,2})\s+(?:auch\s+)?(ja|nein|später|spaeter|spam|ablegen|weg|archivieren)\b/i, (m, von, bis, akt) => { bereich = { von: von ? Number(von) : null, bis: Number(bis), aktion: aktionAus(akt).aktion }; return ' '; });
   // Eine Zahl beginnt nur dann einen neuen Punkt, wenn ein Antwortwort oder ein Doppelpunkt folgt
   // (sonst gehoert sie zum Freitext: "3 schreib, dass wir am 12. 3 Muster schicken").
-  const START = /(^|[\s,;.])(\d{1,2})(?:[.)]?\s*:\s*|[.)]?\s+(?=(ja|jo|ok|okay|passt|gut|mach|machen|einverstanden|nein|nö|ne|weg|ablegen|archiv\w*|erledigt|egal|löschen|später|spaeter|morgen|warten|spam|betrug|phishing|antworte\w*|schreib\w*|sag\w*|frag\w*|ruf\w*|bitte|termin\w*|angebot\w*|karte|aufgabe)\b))/gi;
+  // Gesprochenes (Whisper) schreibt "… ablegen. 10. Pruefen …": Zahl mit Punkt am Satzanfang trennt immer.
+  const START = /(^\s*|[.!?]\s+|[\s,;])(\d{1,2})(?:(?<=(?:^\s*|[.!?]\s+)\d{1,2})[.,)]\s+|[.)]?\s*:\s*|[.)]?\s+(?=(ja|jo|ok|okay|passt|gut|mach|machen|einverstanden|nein|nö|ne|weg|ablegen|archiv\w*|erledigt|egal|löschen|später|spaeter|morgen|warten|spam|betrug|phishing|antworte\w*|schreib\w*|sag\w*|frag\w*|ruf\w*|bitte|termin\w*|angebot\w*|karte|aufgabe)\b))/gi;
   const starts = [...s.matchAll(START)].map(m => ({ nr: Number(m[2]), von: m.index + m[1].length, inhalt: m.index + m[0].length }));
   const antworten = [];
   const genannt = new Set();
@@ -157,6 +161,10 @@ export function leseAntwort(nachricht, liste) {
     genannt.add(st.nr);
     antworten.push({ nr: st.nr, thread: p.thread, ...a });
   });
+  if (bereich) {
+    const von = bereich.von ?? Math.max(0, ...antworten.map(a => a.nr)) + 1;
+    for (const p of punkte.values()) if (!genannt.has(p.nr) && p.nr >= von && p.nr <= bereich.bis) { genannt.add(p.nr); antworten.push({ nr: p.nr, thread: p.thread, aktion: bereich.aktion }); }
+  }
   if (sammelAktion) {
     for (const p of punkte.values()) if (!genannt.has(p.nr)) antworten.push({ nr: p.nr, thread: p.thread, aktion: sammelAktion });
   }
@@ -175,12 +183,12 @@ export function bestaetigung({ antworten, unklar }) {
 }
 
 /** Antworten ablegen; spaetere Antwort zum selben Thread ersetzt die fruehere, solange sie offen ist. */
-export function merkeAntworten(privat, antworten, { jetzt = new Date(), nachricht = null } = {}) {
+export function merkeAntworten(privat, antworten, { jetzt = new Date(), nachricht = null, volltext = null } = {}) {
   const datei = antwortenPfad(privat);
   const alle = lies(datei, []);
   for (const a of antworten) {
     const i = alle.findIndex(x => x.thread === a.thread && !x.erledigt);
-    const eintrag = { ...a, eingang: jetzt.toISOString(), nachricht };
+    const eintrag = { ...a, eingang: jetzt.toISOString(), nachricht, ...(volltext ? { volltext: String(volltext).slice(0, 3000) } : {}) };
     if (i >= 0) alle[i] = eintrag; else alle.push(eintrag);
   }
   schreib(datei, alle.slice(-500));
