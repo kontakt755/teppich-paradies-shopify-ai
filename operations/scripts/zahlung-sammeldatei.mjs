@@ -329,6 +329,8 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
     return { schritt: 'unveraendert', stand: aktuell.stand };
   }
   schreibeEntwurf(privat, neu);
+  // Nichts zu zahlen: keine Karte, keine Nachricht; der naechste Lauf prueft wieder (neue Rechnungen).
+  if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt
     ? `Sammelüberweisung: bitte Commerzbank-Umsätze als CSV in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`
     : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Control Center → Freigaben.`;
