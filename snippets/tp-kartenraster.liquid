@@ -191,4 +191,27 @@
     line-height: 1.25;
     letter-spacing: -0.01em;
   }
+
+  /* Galerien entschlackt (Inhaber 2026-12-04, wie Teppich nach Mass): ohne
+     Musterknopf und Aktionszeile sind die Karten kuerzer. Die allgemeine
+     Mindesthoehe aus snippets/product-card (400/450 px) liesse sonst eine
+     Leerflaeche unter dem Preis stehen; das Raster gleicht die Hoehe je Reihe
+     weiter selbst an. */
+  .tp-kartenraster .product-card__content {
+    min-height: 0;
+  }
+
+  /* Am Handy eine Karte je Zeile (Abschnittseinstellung "large") mit Bild im
+     Querformat 4:3, damit die Seite nicht unnoetig lang wird. Die Variable
+     steht auf den Kindern, weil die Galerie sie inline auf sich selbst setzt.
+     Ohne Nachbarkarte braucht der Titel keine Reserve fuer zwei Zeilen. */
+  @media screen and (max-width: 749px) {
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery > * {
+      --gallery-aspect-ratio: 4 / 3;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large .tp-card-title__link [role='heading'] {
+      min-height: 0;
+    }
+  }
 {% endstylesheet %}
