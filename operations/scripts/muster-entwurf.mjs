@@ -2,21 +2,22 @@
  * Muster-Absage -> Gmail-Entwurf an den Kunden; gesendet -> Packstation weiter. Ohne KI, ohne Textdeutung
  * (Regeln: operations/lib/muster-entwurf.mjs, Werkbank w-561).
  *
- *   node operations/scripts/muster-entwurf.mjs            # echter Lauf (Entwurf ablegen, Packstation weiter)
- *   node operations/scripts/muster-entwurf.mjs --trocken  # nur zeigen, was entstuende - nichts ablegen, nichts buchen
+ *   node operations/scripts/muster-entwurf.mjs            # echter Lauf (Entwurf ablegen, "gesendet" vermerken)
+ *   node operations/scripts/muster-entwurf.mjs --trocken  # nur zeigen, was entstuende - nichts ablegen, nichts vermerken
  *
  * Laeuft sonst im Postfach-Takt nach den Muster-Absagen mit (operations/scripts/claude-lauf.mjs).
  * Abschalten: TP_MUSTER_ENTWURF=aus.
  *
  * Je Takt:
- *   1. Fuer jeden offenen Entwurf seinen Gmail-Faden (X-GM-THRID, beim Anlegen gemerkt) und seine Message-ID im Ordner
- *      "Gesendet" suchen (IMAP, nur lesend). Gesendet:
- *      genau die gemerkten Positionen ueber dieselbe Serverlogik wie die Knoepfe der Packstation bearbeiten
- *      (scripts/dashboard-api.mjs, kein zweiter Schreibweg) - "ohne-muster" bzw. Schritt "muster_nicht_verfuegbar".
+ *   0. Gemerkte, aber nicht bestaetigte Entwuerfe (Abbruch, Zeitueberschreitung): im Postfach suchen; fehlen sie, die
+ *      Positionen frisch pruefen und nur dann mit derselben Message-ID erneut ablegen.
+ *   1. Fuer jeden offenen Entwurf seinen Gmail-Faden (X-GM-THRID) und seine Message-ID im Ordner "Gesendet" suchen
+ *      (IMAP, nur lesend). Gesendet: in muster-absagen.json als 'gesendet' vermerken. Gebucht wird in der Packstation
+ *      NICHT hier, sondern im laufenden Dashboard-Dienst (packstationNachziehen) - dessen Ergebnis liest der Takt und meldet.
  *   2. Neue Entwuerfe: erst merken, dann per IMAP APPEND in den Entwuerfe-Ordner (lib/mail-entwuerfe.mjs, entwurfAblegen),
  *      danach per Suche bestaetigen und den Faden merken. Es gibt hier keinen SMTP-Aufruf; APPEND geht nur in den
  *      Ordner mit \Drafts.
- * Im Shop gesperrt wird nur mit TP_MUSTER_ABSAGEN_SPERREN=an (wie bei den Absagen).
+ * Die Serverlogik (createApi) nutzt der Takt nur lesend: Packliste und Textvorlage.
  */
 
 import os from 'node:os';
@@ -29,14 +30,15 @@ import { entwurfAblegen } from '../lib/mail-entwuerfe.mjs';
 import { baueNachricht } from '../lib/smtp.mjs';
 import { postfachZugangPfad } from '../lib/postfach-vorpruefung.mjs';
 import { absagenPfad, leseAbsagen, schreibeAbsagen, offeneMusterJeSku } from '../lib/muster-absagen.mjs';
-import { VON, abgeschaltet, absagenJeAuftrag, planeEntwuerfe, offeneEntwuerfe, abgelaufeneEntwuerfe, gesendetSuchen, vorhandenSuche, naechsterSchritt, notizText, musterText, skuJePosition, fallSchluessel } from '../lib/muster-entwurf.mjs';
+import { abgeschaltet, absagenJeAuftrag, planeEntwuerfe, offeneEntwuerfe, abgelaufeneEntwuerfe, gesendetSuchen, vorhandenSuche, gesperrteDes, skuJePosition, fallSchluessel, lesePackstation, packstationPfad } from '../lib/muster-entwurf.mjs';
 import { ladeModell } from './muster-absagen.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const BENUTZER = Object.freeze({ name: VON, rolle: 'mitarbeiter' });
 const kurzFehler = e => String(e?.message || e).split('\n')[0].slice(0, 200);
+/** So lange darf der Dienst fuer das Buchen brauchen, dann sagt der Takt es. */
+const DIENST_WARTEN_MS = 2 * 3600_000;
 
-/** Die Serverlogik des Control Centers, erst bei Bedarf geladen (das Modul ist gross und liest den privaten Ordner). */
+/** Die Serverlogik des Control Centers (nur lesend), erst bei Bedarf geladen (das Modul ist gross). */
 async function serverApi(privat, env) {
   const { createApi } = await import('../../scripts/dashboard-api.mjs');
   return createApi({ root: ROOT, privatDirPath: privat, env, gh: async () => '' });
@@ -55,36 +57,6 @@ function speichere(file, setzen = {}, entfernen = []) {
   for (const s of entfernen) delete ablage.entwuerfe[s];
   schreibeAbsagen(file, ablage);
   return ablage;
-}
-
-/**
- * Ein gesendeter Entwurf: nur die gemerkten Positionen, nach jedem Klick die Packliste neu.
- * @returns {Promise<{status: 'erledigt'|'nicht-offen'|'von-hand', aktionen: string[], grund?: string}>}
- */
-export async function gesendetAusfuehren(api, eintrag, { sperren = false, jetzt = new Date() } = {}) {
-  const aktionen = [];
-  const schonOhne = new Set();
-  for (let runde = 0; runde < 50; runde += 1) {
-    const s = naechsterSchritt(packliste(api), eintrag);
-    if (s.tun === 'fertig') return { status: aktionen.length ? 'erledigt' : 'nicht-offen', aktionen };
-    if (s.tun === 'von-hand') return { status: 'von-hand', aktionen, grund: s.grund };
-    if (s.tun === 'ohne-muster') {
-      if (schonOhne.has(s.m.lineItemId)) return { status: 'von-hand', aktionen, grund: 'Muster bleibt nach „ohne Muster weiter“ offen' };
-      schonOhne.add(s.m.lineItemId);
-      // eslint-disable-next-line no-await-in-loop -- nacheinander, jeder Klick aendert die Packliste.
-      await api.kundenMusterPackenSchreiben({ aktion: 'ohne-muster', packSchluessel: s.k.packSchluessel, lineItemId: s.m.lineItemId }, BENUTZER);
-      aktionen.push(`ohne Muster weiter: ${musterText([s.m]) || s.m.lineItemId}`);
-      continue;
-    }
-    const ms = s.ziele.map(z => z.m);
-    // Mit `muster` sperrt der Schritt die Farben im Shop - das tut die Automatik nur mit TP_MUSTER_ABSAGEN_SPERREN=an.
-    // eslint-disable-next-line no-await-in-loop
-    await api.einkaufAuftragsstatusSetzen({ aktion: 'schritt', orderId: eintrag.orderId, schritt: 'muster_nicht_verfuegbar',
-      notiz: sperren ? notizText(jetzt) : notizText(jetzt, musterText(ms)), ...(sperren ? { muster: ms.map(m => m.lineItemId) } : {}) }, BENUTZER);
-    aktionen.push('abgeschlossen: Muster nicht verfügbar');
-    return { status: 'erledigt', aktionen };
-  }
-  return { status: 'von-hand', aktionen, grund: 'zu viele Schritte' };
 }
 
 /**
@@ -112,7 +84,8 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
   // Ueber 30 Tage: bleibt stehen (kein neuer Entwurf fuer dieselben Positionen), wird nur nicht mehr gesucht.
   const alt = abgelaufeneEntwuerfe(ablage, jetzt);
   if (alt.length && !trocken) ablage = speichere(file, Object.fromEntries(alt.map(s => [s, { ...ablage.entwuerfe[s], status: 'abgelaufen' }])));
-  if (!offeneEntwuerfe(ablage, jetzt).length && !absagenJeAuftrag(ablage, jetzt).size) return leer('nichts zu tun');
+  const wartenAufDienst = Object.values(ablage.entwuerfe || {}).some(e => e?.status === 'gesendet');
+  if (!offeneEntwuerfe(ablage, jetzt).length && !absagenJeAuftrag(ablage, jetzt).size && !wartenAufDienst) return leer('nichts zu tun');
   const zugang = (deps.zugangLesen || lesePostfach)(postfachZugangPfad(privat));
   if (!zugang.zugang) return leer(`übersprungen: kein Postfach-Zugang (${zugang.hinweis || 'nachfassen/postfach.json'})`);
   const api = deps.api || await serverApi(privat, env);
@@ -136,6 +109,22 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
     let abgelegtJetzt = false;
     try {
       let f = schonVersucht ? await faden(zugang.zugang, e.messageId) : { gefunden: false };
+      if (!f.gefunden && schonVersucht) {
+        // Vor dem erneuten Ablegen frisch pruefen (Codex-Review #2601): kommt das Muster doch oder ist die Bestellung
+        // erledigt, entsteht kein Entwurf mehr. Hat sich nur ein Teil geaendert, plant der Takt neu (Text passt nicht mehr).
+        const noch = new Set(gesperrteDes(packliste(api), e.orderId).map(z => z.m.lineItemId));
+        const bleiben = e.lineItemIds.filter(id => noch.has(id));
+        if (!bleiben.length) {
+          const { nachricht, ...rest } = e;
+          speichere(file, { [schluessel]: { ...rest, status: 'nicht-offen', grund: 'vor dem erneuten Ablegen nicht mehr gesperrt oder erledigt' } });
+          teile.push(`${e.auftrag}: kein Entwurf mehr nötig (Muster nicht mehr gesperrt oder erledigt)`);
+          return false;
+        }
+        if (bleiben.length !== e.lineItemIds.length) {
+          speichere(file, {}, [schluessel]);
+          return false;
+        }
+      }
       if (!f.gefunden) {
         const { daten } = baueNachricht({ von: { name: zugang.zugang.absenderName, adresse: zugang.zugang.absender }, an: [e.nachricht.an],
           betreff: e.nachricht.betreff, text: e.nachricht.text, messageId: e.messageId, datum: new Date(e.am) });
@@ -180,18 +169,33 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
       const meine = treffer ? treffer.slice(i0, i0 + suchen[i].length) : null;
       i0 += suchen[i].length;
       if (!meine?.some(t => t?.length)) { if (treffer) wartet += 1; continue; } // nicht gesendet: der naechste Takt fragt wieder
-      if (trocken) { teile.push(`${e.auftrag}: Entwurf gesendet – würde weiter packen`); continue; }
-      let r;
-      try {
-        // eslint-disable-next-line no-await-in-loop -- je Fall nacheinander, ein Fehler haelt die anderen nicht auf.
-        r = await gesendetAusfuehren(api, e, { sperren, jetzt });
-      } catch (err) {
-        r = { status: 'fehler', aktionen: [], grund: kurzFehler(err) };
-      }
+      if (trocken) { teile.push(`${e.auftrag}: Entwurf gesendet – Packstation würde weiter packen`); continue; }
       const { schluessel, nachricht, ...eintrag } = e;
-      speichere(file, { [schluessel]: { ...eintrag, status: r.status, gesendetAm: jetzt.toISOString(), aktionen: r.aktionen, ...(r.grund ? { grund: r.grund } : {}) } });
-      if (r.status === 'erledigt') { erledigt += 1; teile.push(`${e.auftrag}: Kunde informiert, ${r.aktionen.join(', ')}`); }
-      if (['von-hand', 'fehler'].includes(r.status)) vonHand.push(`${e.auftrag}: Entwurf gesendet, ${r.grund}${r.aktionen.length ? ` (schon: ${r.aktionen.join(', ')})` : ''}`);
+      // Gebucht wird im Dashboard-Dienst (packstationNachziehen); `sperren` nimmt er von hier mit.
+      speichere(file, { [schluessel]: { ...eintrag, status: 'gesendet', gesendetAm: jetzt.toISOString(), sperren } });
+      teile.push(`${e.auftrag}: Entwurf gesendet – Packstation folgt`);
+    }
+  }
+
+  // 1b. Was der Dashboard-Dienst gebucht hat: uebernehmen und melden (jeder Fall einmal).
+  if (!trocken) {
+    ablage = leseAbsagen(file);
+    const gesendet = Object.entries(ablage.entwuerfe || {}).filter(([, e]) => e?.status === 'gesendet');
+    if (gesendet.length) {
+      let stand = null;
+      try { stand = lesePackstation(packstationPfad(privat)); } catch (e) { ok = false; teile.push(`Packstation-Ergebnis nicht lesbar (${kurzFehler(e)})`); }
+      const setzen = {};
+      for (const [schluessel, e] of gesendet) {
+        const r = stand?.faelle?.[schluessel];
+        if (!r) {
+          if (stand && Date.parse(e.gesendetAm || '') < jetzt.getTime() - DIENST_WARTEN_MS) hinweise.push(`${e.auftrag}: gesendet, die Packstation hat es noch nicht gebucht – läuft der Dashboard-Dienst?`);
+          continue;
+        }
+        setzen[schluessel] = { ...e, status: r.status, gebuchtAm: r.am, aktionen: r.aktionen || [], ...(r.grund ? { grund: r.grund } : {}) };
+        if (r.status === 'erledigt') { erledigt += 1; teile.push(`${e.auftrag}: Kunde informiert, ${(r.aktionen || []).join(', ')}`); }
+        if (['von-hand', 'fehler'].includes(r.status)) vonHand.push(`${e.auftrag}: Entwurf gesendet, ${r.grund}${r.aktionen?.length ? ` (schon: ${r.aktionen.join(', ')})` : ''}`);
+      }
+      if (Object.keys(setzen).length) speichere(file, setzen);
     }
   }
 
@@ -201,7 +205,8 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
     let plan = [];
     try {
       const modell = (deps.modell || ladeModell)(privat, jetzt);
-      const emails = new Map((modell.auftraege || []).map(a => [String(a.id), a.details?.kunde?.email || null]));
+      // Kontaktadresse der Bestellung selbst (order.email), nicht das Kundenprofil (Codex-Review #2601).
+      const emails = new Map((modell.auftraege || []).map(a => [String(a.id), a.details?.kunde?.bestellEmail || null]));
       let vorlage = null;
       try { vorlage = api.kundenMusterTexte?.()?.nichtVerfuegbar || null; } catch { vorlage = null; }
       plan = planeEntwuerfe({ ablage, kunden: packliste(api), skuVon: skuJePosition(offeneMusterJeSku(modell)), emailVon: id => emails.get(String(id)), vorlage, jetzt });

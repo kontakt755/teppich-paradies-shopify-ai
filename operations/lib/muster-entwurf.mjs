@@ -19,9 +19,20 @@
  *   status: entwurf (liegt im Postfach, wartet) · erledigt · nicht-offen · von-hand · fehler · abgelaufen.
  * Eine Position, die in einem Eintrag steht, bekommt nie einen zweiten Entwurf.
  *
- * Hier stehen nur Entscheidungen (ohne IMAP, ohne Schreiben); der Ablauf: operations/scripts/muster-entwurf.mjs.
+ * Wer schreibt was (Codex-Review #2601: zwei Prozesse duerfen nicht dieselben Statusdateien ohne Sperre lesen und
+ * ganz ueberschreiben):
+ *   - Der Postfach-Takt (operations/scripts/muster-entwurf.mjs) arbeitet nur im Postfach und in muster-absagen.json:
+ *     Entwurf ablegen, Faden merken, "gesendet" vermerken (status 'gesendet').
+ *   - Die Packstation bucht allein der laufende Dashboard-Dienst (packstationNachziehen, minuetlich in
+ *     scripts/serve-dashboard.mjs wie die Musterautomatik) - im selben Prozess wie die Knoepfe, also ohne
+ *     zweiten Schreiber auf auftragsstatus.json und auftragsverlauf.json. Sein Ergebnis steht in einer eigenen Datei
+ *     (muster-entwurf-packstation.json), die nur er schreibt; der Takt liest sie und meldet.
+ *
+ * Hier stehen die Entscheidungen; der Ablauf im Takt: operations/scripts/muster-entwurf.mjs.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { musterversandErstattung, ohneMusterMoeglich, umschlagAbschliessbar } from '../../docs/ai-dashboard/lib/muster-packen.mjs';
 import { NICHT_VERFUEGBAR_VORLAGE, ersatzFarben, fuelleText, musterKurz, platzhalterFrei } from '../../docs/ai-dashboard/lib/muster-nachfassen.mjs';
 
@@ -197,3 +208,94 @@ export function naechsterSchritt(kunden = [], eintrag = {}) {
 }
 
 export const musterText = ms => kurz(ms).join('; ');
+
+// ---------------------------------------------------------------------------
+// Packstation: laeuft im Dashboard-Dienst
+// ---------------------------------------------------------------------------
+
+const BENUTZER = Object.freeze({ name: VON, rolle: 'mitarbeiter' });
+
+export const packstationPfad = privatDir => path.join(privatDir, 'muster-entwurf-packstation.json');
+
+/** Ergebnisse je Fall (Schluessel wie in `entwuerfe`). Fehlend = leer; beschaedigt wirft (sonst liefe ein Fall zweimal). */
+export function lesePackstation(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e?.code === 'ENOENT') return { version: 1, faelle: {} }; throw e; }
+  const roh = text.trim() ? JSON.parse(text) : { version: 1, faelle: {} };
+  if (!roh || typeof roh.faelle !== 'object' || Array.isArray(roh.faelle)) throw new Error(`${path.basename(file)} ist beschädigt – bitte aus der Sicherung holen.`);
+  return roh;
+}
+
+function schreibePackstation(file, daten) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(daten, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+const packliste = api => {
+  const r = api.kundenMusterPacken();
+  if (!r?.verfuegbar) throw new Error(r?.hinweis || 'Packstation nicht lesbar');
+  return r.kunden || [];
+};
+
+/**
+ * Ein gesendeter Entwurf: nur die gemerkten Positionen, nach jedem Klick die Packliste neu. `api` ist die Serverlogik
+ * des Control Centers (dieselben Methoden wie die Knoepfe).
+ * @returns {Promise<{status: 'erledigt'|'nicht-offen'|'von-hand', aktionen: string[], grund?: string}>}
+ */
+export async function gesendetAusfuehren(api, eintrag, { sperren = false, jetzt = new Date() } = {}) {
+  const aktionen = [];
+  const schonOhne = new Set();
+  for (let runde = 0; runde < 50; runde += 1) {
+    const s = naechsterSchritt(packliste(api), eintrag);
+    if (s.tun === 'fertig') return { status: aktionen.length ? 'erledigt' : 'nicht-offen', aktionen };
+    if (s.tun === 'von-hand') return { status: 'von-hand', aktionen, grund: s.grund };
+    if (s.tun === 'ohne-muster') {
+      if (schonOhne.has(s.m.lineItemId)) return { status: 'von-hand', aktionen, grund: 'Muster bleibt nach „ohne Muster weiter“ offen' };
+      schonOhne.add(s.m.lineItemId);
+      // eslint-disable-next-line no-await-in-loop -- nacheinander, jeder Klick aendert die Packliste.
+      await api.kundenMusterPackenSchreiben({ aktion: 'ohne-muster', packSchluessel: s.k.packSchluessel, lineItemId: s.m.lineItemId }, BENUTZER);
+      aktionen.push(`ohne Muster weiter: ${musterText([s.m]) || s.m.lineItemId}`);
+      continue;
+    }
+    const ms = s.ziele.map(z => z.m);
+    // Mit `muster` sperrt der Schritt die Farben im Shop - nur, wenn der Takt mit TP_MUSTER_ABSAGEN_SPERREN=an lief.
+    // eslint-disable-next-line no-await-in-loop
+    await api.einkaufAuftragsstatusSetzen({ aktion: 'schritt', orderId: eintrag.orderId, schritt: 'muster_nicht_verfuegbar',
+      notiz: sperren ? notizText(jetzt) : notizText(jetzt, musterText(ms)), ...(sperren ? { muster: ms.map(m => m.lineItemId) } : {}) }, BENUTZER);
+    aktionen.push('abgeschlossen: Muster nicht verfügbar');
+    return { status: 'erledigt', aktionen };
+  }
+  return { status: 'von-hand', aktionen, grund: 'zu viele Schritte' };
+}
+
+/**
+ * Im Dashboard-Dienst: alle als gesendet vermerkten Faelle aus muster-absagen.json (nur gelesen) einmal in der
+ * Packstation buchen. Jeder Fall nur einmal (Ergebnis in packstationPfad), ein Fehler haelt die anderen nicht auf.
+ * @param {object} api  die Serverlogik (this in createApi)
+ * @returns {Promise<{neu: number}>}
+ */
+export async function packstationNachziehen(api, { privatDir, jetzt = new Date(), env = process.env, leseAblage } = {}) {
+  if (abgeschaltet(env)) return { neu: 0 };
+  const ablage = leseAblage(privatDir);
+  const gesendet = Object.entries(ablage.entwuerfe || {}).filter(([, e]) => e?.status === 'gesendet');
+  if (!gesendet.length) return { neu: 0 };
+  const file = packstationPfad(privatDir);
+  const stand = lesePackstation(file);
+  let neu = 0;
+  for (const [schluessel, e] of gesendet) {
+    if (stand.faelle[schluessel]) continue;
+    let r;
+    try {
+      // eslint-disable-next-line no-await-in-loop -- je Fall nacheinander.
+      r = await gesendetAusfuehren(api, e, { sperren: e.sperren === true, jetzt });
+    } catch (err) {
+      r = { status: 'fehler', aktionen: [], grund: String(err?.message || err).split('\n')[0].slice(0, 200) };
+    }
+    stand.faelle[schluessel] = { am: jetzt.toISOString(), status: r.status, aktionen: r.aktionen, ...(r.grund ? { grund: r.grund } : {}) };
+    schreibePackstation(file, stand);
+    neu += 1;
+  }
+  return { neu };
+}

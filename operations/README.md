@@ -1386,7 +1386,7 @@ Abschalten: `TP_MUSTER_ABSAGEN=aus`.
 **Muster-Absage: Entwurf an den Kunden** (`lib/muster-entwurf.mjs`, `scripts/muster-entwurf.mjs`, Werkbank w-561,
 Benutzer 04.12.2026, Inhaber: „erst nur Entwurf“): direkt nach den Muster-Absagen legt derselbe Takt je Auftrag aus
 einer sicheren Absage (Feld `auftraege` in `muster-absagen.json`) einen Gmail-**Entwurf** an die E-Mail-Adresse der
-Bestellung (Bestellmodell, nicht der Umschlag) an – per IMAP APPEND in den Entwürfe-Ordner (`entwurfAblegen` aus `lib/mail-entwuerfe.mjs`), nie gesendet.
+Bestellung (Kontaktadresse der Bestellung, `order.email`; nicht Kundenprofil oder Umschlag) an – per IMAP APPEND in den Entwürfe-Ordner (`entwurfAblegen` aus `lib/mail-entwuerfe.mjs`), nie gesendet.
 Inhalt wie „Kunde informieren…“ in der Packstation: Vorlage „Muster nicht verfügbar“ (`/api/kunden/muster-texte`, sonst
 die eingebaute), genau die gesperrten Positionen dieses Auftrags, Ersatzfarben aus dem Musterlager, Betreff mit
 `(#NNNN)`. Kein Mailtext wird gedeutet: Positionen, Sperre und SKU kommen aus Packstation, Absage-Ablage und
@@ -1396,10 +1396,15 @@ Muster ohne passende sichere Absage. Sind die Positionen nicht mehr gesperrt ode
 Wir setzen eine eigene Message-ID (`<muster-absage.<uuid>@…>`); `muster-absagen.json`, Feld `entwuerfe`, merkt sie mit
 Auftrag, lineItemIds und Zeitpunkt – **vor** dem APPEND (`abgelegt: false` samt Nachricht). Danach sucht der Lauf den
 Entwurf per `rfc822msgid:` und merkt seinen Gmail-Faden (X-GM-THRID). Ist er nicht da (Abbruch, Zeitüberschreitung),
-prüft der nächste Takt erneut und legt nur dann mit derselben Message-ID ab – kein zweiter Entwurf. Gesendet gilt, wenn
+prüft der nächste Takt erneut; sind die Positionen inzwischen nicht mehr gesperrt oder erledigt, ist der Fall geschlossen,
+sonst legt er mit derselben Message-ID ab – kein zweiter Entwurf. Gesendet gilt, wenn
 im Faden seit dem Anlegen eine Nachricht im Ordner „Gesendet“ liegt (trägt auch, falls Gmail beim Absenden eine neue
 Message-ID vergibt) oder die Message-ID dort auftaucht (`in:sent rfc822msgid:…`); beides nur lesend. Ohne ermittelten
-Faden bleibt nur die Message-ID, der Lauf gibt dann einen Hinweis aus. Gesendet: genau die gemerkten Positionen über die Serverlogik der Packstation –
+Faden bleibt nur die Message-ID, der Lauf gibt dann einen Hinweis aus. Gesendet vermerkt der Takt nur (`gesendet`);
+**gebucht wird im laufenden Dashboard-Dienst** (`api.musterEntwurfNachziehen()`, minütlich wie die Musterautomatik):
+derselbe Prozess wie die Knöpfe, also kein zweiter Schreiber auf `auftragsstatus.json`/`auftragsverlauf.json`, die
+ohne Sperre gelesen und ganz geschrieben werden. Ergebnis in `muster-entwurf-packstation.json` (schreibt nur der Dienst);
+der Takt übernimmt es und meldet, nach 2 Stunden ohne Buchung mit Hinweis „läuft der Dashboard-Dienst?“. Gebucht: genau die gemerkten Positionen über die Serverlogik der Packstation –
 liegen andere Muster im Umschlag oder hängt Ware dran, „ohne-muster“ je Position; sonst, wenn abschließbar und die
 gemerkten genau alle gesperrten des Auftrags sind, Schritt „Muster nicht verfügbar“ mit Notiz „Nicht verfügbar: … –
 Kunde am TT.MM. per Mail informiert“; sonst von Hand. Jeder Fall nur einmal, ein Fehler hält die anderen nicht auf.

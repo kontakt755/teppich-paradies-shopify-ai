@@ -8,7 +8,6 @@ import { createApi } from '../../scripts/dashboard-api.mjs';
 import { absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
 import { absagenJeAuftrag, gesendetSuche, mailFuer, notizText, offeneEntwuerfe, TAGE } from '../lib/muster-entwurf.mjs';
 import { musterEntwurfLauf } from '../scripts/muster-entwurf.mjs';
-import { ladeModell } from '../scripts/muster-absagen.mjs';
 
 // Ausschliesslich erfundene Kunden, Anschriften und Artikel; Shopify und IMAP sind ersetzt.
 const ABSAGE = '2026-10-20T08:00:00.000Z';
@@ -21,9 +20,10 @@ const FARBE = { 'GESPERRT-1': 'Rot (031)', 'GESPERRT-2': 'Grau (033)', 'FREI-1':
 const einMuster = (id, sku) => ({ id: `gid://shopify/LineItem/${id}`, sku: `M-${sku}`, title: 'Muster Testlinea', variantTitle: FARBE[sku], quantity: 1, currentQuantity: 1, unfulfilledQuantity: 1,
   customAttributes: [], originalUnitPriceSet: { shopMoney: { amount: '0', currencyCode: 'EUR' } },
   variant: { id: 'gid://shopify/ProductVariant/900', sku: `M-${sku}`, title: FARBE[sku], metafields: { nodes: [] }, product: { handle: 'muster-testlinea', title: 'Kostenloses Muster', productType: 'Musterservice', metafields: { nodes: [] } } } });
-const bestellung = (n, positionen, { kunde = 700, email = `kunde${kunde}@example.invalid`, betrag = '0' } = {}) => ({ id: `gid://shopify/Order/${n}`, name: `#T${n}`, createdAt: '2026-10-18T06:00:00Z', cancelledAt: null,
-  displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', tags: [], customAttributes: [],
-  customer: { id: `gid://shopify/Customer/${kunde}`, displayName: `Testkunde ${kunde}`, email },
+// `email` ist die Kontaktadresse der Bestellung (order.email), `profil` die Adresse im Kundenprofil (customer.email).
+const bestellung = (n, positionen, { kunde = 700, email = `kunde${kunde}@example.invalid`, profil = `profil${kunde}@example.invalid`, betrag = '0' } = {}) => ({ id: `gid://shopify/Order/${n}`, name: `#T${n}`, createdAt: '2026-10-18T06:00:00Z', cancelledAt: null,
+  displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', tags: [], customAttributes: [], email,
+  customer: { id: `gid://shopify/Customer/${kunde}`, displayName: `Testkunde ${kunde}`, email: profil },
   shippingAddress: { name: `Testkunde ${kunde}`, address1: `Testweg ${kunde}`, address2: null, zip: '00000', city: 'Musterstadt', country: 'Germany' },
   totalPriceSet: { shopMoney: { amount: betrag, currencyCode: 'EUR' } }, fulfillments: [], lineItems: { nodes: positionen } });
 const ohneZugang = () => ({ proxy: { execute: async () => { throw new Error('kein Zugang im Test'); } }, art: 'client-credentials' });
@@ -65,6 +65,13 @@ function postfach() {
   return p;
 }
 const lauf = (dir, api, p, extra = {}) => musterEntwurfLauf({ privat: dir, jetzt: JETZT, env: {}, ...extra, deps: { ...p.deps, api, ...(extra.deps || {}) } });
+/** Takt vermerkt "gesendet", der Dashboard-Dienst bucht (musterEntwurfNachziehen), der naechste Takt meldet. */
+async function takt(dir, api, p, extra = {}) {
+  const vermerkt = await lauf(dir, api, p, extra);
+  await api.musterEntwurfNachziehen();
+  const r = await lauf(dir, api, p, extra);
+  return { ...r, vermerkt };
+}
 const entwuerfe = dir => Object.values(leseAbsagen(absagenPfad(dir)).entwuerfe || {});
 const statusVon = dir => {
   const f = path.join(dir, 'auftragsstatus.json');
@@ -138,7 +145,7 @@ test('Gesendet, weiteres Muster im Umschlag: "ohne-muster" fuer genau die gemerk
   const p = postfach();
   await lauf(dir, api, p);
   p.gesendet.add(entwuerfe(dir)[0].messageId);
-  const r = await lauf(dir, api, p);
+  const r = await takt(dir, api, p);
   assert.equal(r.erledigt, 1, r.meldung);
   assert.match(r.meldung, /#T801: Kunde informiert, ohne Muster weiter: Testlinea: Rot \(031\)/);
   assert.deepEqual(statusVon(dir), [[L(8011), 'erledigt']]);
@@ -156,7 +163,7 @@ test('Gesendet, nur gesperrte Muster: Schritt "Muster nicht verfuegbar" mit Noti
   await lauf(dir, api, p);
   const sperreVorher = fs.readFileSync(path.join(dir, 'mustersperre.json'), 'utf8');
   p.gesendet.add(entwuerfe(dir)[0].messageId);
-  const r = await lauf(dir, api, p);
+  const r = await takt(dir, api, p);
   assert.equal(r.erledigt, 1, r.meldung);
   assert.match(r.meldung, /#T801: Kunde informiert, abgeschlossen: Muster nicht verfügbar/);
   assert.deepEqual(api.kundenMusterPacken().kunden, [], 'Umschlag ist weg');
@@ -207,7 +214,7 @@ test('Nach dem Entwurf kommt ein weiteres gesperrtes Muster dazu: nur die gemerk
     const ablage = leseAbsagen(absagenPfad(dir));
     schreibeAbsagen(absagenPfad(dir), { ...ablage, mails: { ...ablage.mails, ...absage('a2', ['GESPERRT-2'], ['#T801']) } });
     p.gesendet.add(entwuerfe(dir)[0].messageId);
-    const r = await lauf(dir, api, p);
+    const r = await takt(dir, api, p);
     assert.equal(r.erledigt, 1, r.meldung);
     assert.deepEqual(statusVon(dir), [[L(8011), 'erledigt']], 'nur die gemerkte Position');
     const muster = api.kundenMusterPacken().kunden[0].muster;
@@ -223,7 +230,7 @@ test('Nach dem Entwurf kommt ein weiteres gesperrtes Muster dazu: nur die gemerk
     await lauf(dir, api, p);
     fs.writeFileSync(path.join(dir, 'mustersperre.json'), JSON.stringify({ ereignisse: [sperre('GESPERRT-1'), sperre('GESPERRT-2')] }));
     p.gesendet.add(entwuerfe(dir)[0].messageId);
-    const r = await lauf(dir, api, p);
+    const r = await takt(dir, api, p);
     assert.equal(r.erledigt, 0);
     assert.match(r.vonHand.join(' '), /#T801: Entwurf gesendet, seit dem Entwurf ist ein weiteres Muster dieser Bestellung gesperrt/);
     assert.deepEqual(statusVon(dir), [], 'nichts gebucht');
@@ -255,12 +262,12 @@ test('Ein Fehler bei einem Fall haelt die anderen nicht auf', async t => {
   const echt = api.kundenMusterPackenSchreiben.bind(api);
   const kaputt = Object.create(api);
   kaputt.kundenMusterPackenSchreiben = async (payload, b) => { if (payload.lineItemId === L(8011)) throw new Error('Platte voll'); return echt(payload, b); };
-  const r3 = await lauf(dir, kaputt, p);
+  const r3 = await takt(dir, kaputt, p);
   assert.equal(r3.erledigt, 1);
   assert.match(r3.vonHand.join(' '), /#T801: Entwurf gesendet, Platte voll/);
   assert.deepEqual(statusVon(dir), [[L(8021), 'erledigt']]);
   assert.deepEqual(entwuerfe(dir).map(e => [e.auftrag, e.status]).sort(), [['#T801', 'fehler'], ['#T802', 'erledigt']]);
-  const r4 = await lauf(dir, api, p);
+  const r4 = await takt(dir, api, p);
   assert.equal(r4.erledigt, 0, 'jeder Fall nur einmal');
   assert.deepEqual(statusVon(dir), [[L(8021), 'erledigt']]);
 });
@@ -302,13 +309,13 @@ test('Gesendet ueber den Faden: andere Message-ID im Ordner "Gesendet" zaehlt; F
   assert.equal(e.abgelegt, true);
   // Faden ohne gesendete Nachricht (nur ein fremder Faden ist gesendet): nichts.
   p.gesendeteFaeden.add('fff');
-  const nichts = await lauf(dir, api, p);
+  const nichts = await takt(dir, api, p);
   assert.equal(nichts.erledigt, 0);
   assert.deepEqual(p.suchen.slice(-2), [gesendetSuche(e.messageId), { thread: e.thread, roh: `in:sent after:${Math.floor(JETZT.getTime() / 1000)}` }]);
   assert.deepEqual(statusVon(dir), []);
   // Im Faden liegt jetzt eine gesendete Nachricht mit anderer Message-ID: gilt als gesendet.
   p.gesendeteFaeden.add(e.thread);
-  const r = await lauf(dir, api, p);
+  const r = await takt(dir, api, p);
   assert.equal(r.erledigt, 1, r.meldung);
   assert.deepEqual(statusVon(dir), [[L(8011), 'erledigt']]);
 });
@@ -326,7 +333,7 @@ test('Faden nicht ermittelbar: Hinweis, kein Fehler; gesendet dann nur ueber die
   await lauf(dir, api, p);
   assert.deepEqual(p.suchen, [gesendetSuche(e.messageId)], 'nur die Message-ID');
   p.gesendet.add(e.messageId);
-  assert.equal((await lauf(dir, api, p)).erledigt, 1);
+  assert.equal((await takt(dir, api, p)).erledigt, 1);
 });
 
 test('Zeitueberschreitung nach dem Ablegen: naechster Takt findet den Entwurf, kein zweiter', async t => {
@@ -341,15 +348,52 @@ test('Zeitueberschreitung nach dem Ablegen: naechster Takt findet den Entwurf, k
   assert.deepEqual(entwuerfe(dir).map(e => [e.abgelegt, e.thread, 'nachricht' in e]), [[true, p.mails.get(entwuerfe(dir)[0].messageId), false]]);
 });
 
-test('E-Mail-Adresse aus der Bestellung (Bestellmodell), nicht aus dem Umschlag; fehlt sie dort, von Hand', async t => {
-  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1')])]);
-  assert.equal(api.kundenMusterPacken().kunden[0].email, 'kunde700@example.invalid', 'der Umschlag kennt eine Adresse');
-  const ohneAdresse = (privat, jetzt) => {
-    const m = ladeModell(privat, jetzt);
-    return { ...m, auftraege: m.auftraege.map(a => ({ ...a, details: { ...a.details, kunde: { ...a.details.kunde, email: null } } })) };
-  };
+test('E-Mail-Adresse: Kontaktadresse der Bestellung (order.email), nicht das Kundenprofil; fehlt sie, von Hand', async t => {
+  const { dir, api } = umgebung(t, [
+    bestellung(801, [einMuster(8011, 'GESPERRT-1')], { kunde: 701, email: 'bestellung801@example.invalid', profil: 'profil701@example.invalid' }),
+    bestellung(802, [einMuster(8021, 'GESPERRT-1')], { kunde: 702, email: null, profil: 'profil702@example.invalid' }),
+  ], { mails: absage('a1', ['GESPERRT-1'], ['#T801', '#T802']) });
   const p = postfach();
-  const r = await lauf(dir, api, p, { deps: { modell: ohneAdresse } });
-  assert.equal(p.abgelegt.length, 0);
-  assert.match(r.vonHand.join(' '), /#T801: keine verwendbare E-Mail-Adresse in der Bestellung/);
+  const r = await lauf(dir, api, p);
+  assert.equal(p.abgelegt.length, 1);
+  assert.equal(kopf(p.abgelegt[0], 'To'), 'bestellung801@example.invalid');
+  assert.match(r.vonHand.join(' '), /#T802: keine verwendbare E-Mail-Adresse in der Bestellung/, 'kein Rueckgriff aufs Profil');
+});
+
+test('Der Takt bucht nicht selbst: er vermerkt "gesendet", der Dashboard-Dienst bucht einmal, der Takt meldet', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1'), einMuster(8012, 'FREI-1')])]);
+  const p = postfach();
+  await lauf(dir, api, p);
+  p.gesendet.add(entwuerfe(dir)[0].messageId);
+  const vermerkt = await lauf(dir, api, p);
+  assert.match(vermerkt.meldung, /#T801: Entwurf gesendet – Packstation folgt/);
+  assert.deepEqual([entwuerfe(dir)[0].status, entwuerfe(dir)[0].sperren], ['gesendet', false]);
+  assert.deepEqual(statusVon(dir), [], 'der Takt schreibt nicht in die Statusdateien');
+  // Laeuft der Dienst nicht, sagt der Takt es nach zwei Stunden.
+  const spaeter = new Date(JETZT.getTime() + 3 * 3600_000);
+  const wartet = await musterEntwurfLauf({ privat: dir, jetzt: spaeter, env: {}, deps: { ...p.deps, api } });
+  assert.match(wartet.meldung, /Hinweis: #T801: gesendet, die Packstation hat es noch nicht gebucht/);
+  assert.deepEqual(await api.musterEntwurfNachziehen(), { neu: 1 });
+  assert.deepEqual(await api.musterEntwurfNachziehen(), { neu: 0 }, 'jeder Fall nur einmal');
+  assert.deepEqual(statusVon(dir), [[L(8011), 'erledigt']]);
+  const r = await lauf(dir, api, p);
+  assert.equal(r.erledigt, 1);
+  assert.equal(entwuerfe(dir)[0].status, 'erledigt');
+  assert.equal((await lauf(dir, api, p)).erledigt, 0, 'einmal gemeldet');
+});
+
+test('Erneutes Ablegen nach gescheitertem Versuch: Muster nicht mehr gesperrt -> kein Entwurf, Fall geschlossen', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1')])]);
+  const p = postfach();
+  const r1 = await lauf(dir, api, p, { deps: { ablegen: async () => { throw new Error('Netz weg'); } } });
+  assert.equal(r1.ok, false);
+  assert.equal(entwuerfe(dir)[0].abgelegt, false);
+  // Inzwischen wieder verfuegbar: die Sperre ist weg.
+  fs.writeFileSync(path.join(dir, 'mustersperre.json'), JSON.stringify({ ereignisse: [] }));
+  const r2 = await lauf(dir, api, p);
+  assert.equal(p.abgelegt.length, 0, 'kein Entwurf');
+  assert.equal(r2.angelegt, 0);
+  assert.match(r2.meldung, /#T801: kein Entwurf mehr nötig/);
+  assert.deepEqual(entwuerfe(dir).map(e => [e.status, 'nachricht' in e]), [['nicht-offen', false]]);
+  assert.equal((await lauf(dir, api, p)).angelegt, 0);
 });
