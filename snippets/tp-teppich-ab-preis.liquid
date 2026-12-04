@@ -181,7 +181,13 @@
       assign tp_ab_promille = tp_ab_zentral[2] | plus: 0
       if tp_ab_promille > 0 and tp_ab_promille < 1000
         assign tp_ab_abzug_einheit = tp_ab_einheit_cent | times: tp_ab_promille | divided_by: 1000
-        assign tp_ab_zentral_cent = tp_ab_menge | times: tp_ab_abzug_einheit
+        # Kostet der Rollenzuschnitt eine Einheit (Zuschnitt-Bundle mit Preis), steht sie
+        # in der Zuschnittzeile ausserhalb der Aktion - eine Einheit weniger rabattiert.
+        assign tp_ab_menge_rabatt = tp_ab_menge
+        if product.metafields.custom.zuschnitt_von_rolle.value.variants.first.price > 0
+          assign tp_ab_menge_rabatt = tp_ab_menge | minus: 1
+        endif
+        assign tp_ab_zentral_cent = tp_ab_menge_rabatt | times: tp_ab_abzug_einheit
         if tp_ab_zentral[3] == 'ja'
           if tp_ab_kante_cent > 0
             assign tp_ab_abzug_kante = tp_ab_kettel_v.price | times: tp_ab_promille | divided_by: 1000 | times: tp_ab_kante_einheiten

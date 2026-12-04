@@ -249,7 +249,12 @@
       # Zentrale Aktion (nur mit zentral: true, sichtbare Preislisten): Preis nach Abzug,
       # voller Preis als Streichpreis - wie snippets/tp-teppich-ab-preis und der Konfigurator.
       if tmbsp_promille > 0 and tmbsp_alt_cent == 0
-        assign tmbsp_abzug = tmbsp_preis | times: tmbsp_promille | divided_by: 1000 | floor | times: tmbsp_einheiten
+        # Kostet der Rollenzuschnitt eine Einheit, steht sie ausserhalb der Aktion.
+        assign tmbsp_einheiten_rabatt = tmbsp_einheiten
+        if tmbsp_zs_feld.value.variants.first.price > 0
+          assign tmbsp_einheiten_rabatt = tmbsp_einheiten | minus: 1
+        endif
+        assign tmbsp_abzug = tmbsp_preis | times: tmbsp_promille | divided_by: 1000 | floor | times: tmbsp_einheiten_rabatt
         if tmbsp_service == 'ja'
           assign tmbsp_abzug_kante = tmbsp_kettel_cent | times: tmbsp_promille | divided_by: 1000 | floor
           assign tmbsp_abzug_kante = tmbsp_w | plus: tmbsp_l | times: 2 | times: tmbsp_abzug_kante

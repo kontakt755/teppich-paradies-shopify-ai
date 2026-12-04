@@ -1230,7 +1230,9 @@
       }
       var aktionAbzug = (aktionPromille > 0 && !(parseInt(target.compare_at_price, 10) > preis))
         ? M.aktionAbzugCent({
-          menge: menge, preisCent: preis, kanteEinheiten: kantenEinheiten,
+          // Kostet der Rollenzuschnitt eine Einheit, steht sie in der Zuschnittzeile
+          // (nicht in der Aktion) - die Hauptzeile hat dann eine Einheit weniger.
+          menge: Math.max(0, menge - (zuschnitt && zsPreisCent > 0 ? 1 : 0)), preisCent: preis, kanteEinheiten: kantenEinheiten,
           kettelCent: kettel ? parseInt(kettel.price, 10) : 0, pauschaleCent: pauschaleCent,
           promille: aktionPromille, service: aktionService
         })
