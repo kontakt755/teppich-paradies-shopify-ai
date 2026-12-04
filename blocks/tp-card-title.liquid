@@ -125,6 +125,14 @@
       endif
     endif
   -%}
+  {%- liquid
+    # Kategorie Teppich nach Mass (Inhaber 2026-12-04, Karten entschlacken): die Zeile
+    # "Gekettelt · nach Mass" wiederholt nur die Seite; die Kantenart steht weiter im
+    # Preisbezug ("inkl. Kettelung"). Der gekuerzte Name bleibt.
+    if tp_ct_typ == 'teppich nach maß' and block.settings.masstepich_linie == false
+      assign tp_ct_linie = ''
+    endif
+  -%}
   {%- if tp_ct_linie != blank -%}
     <p class="tp-card-title__linie">{{ tp_ct_linie }} · {{ tp_ct_art }}</p>
   {%- endif -%}
@@ -179,6 +187,12 @@
     {
       "type": "paragraph",
       "content": "t:content.resource_reference_product_title"
+    },
+    {
+      "type": "checkbox",
+      "id": "masstepich_linie",
+      "label": "Zeile \"Gekettelt · nach Maß\" bei Maßteppichen zeigen",
+      "default": true
     },
     {
       "type": "header",

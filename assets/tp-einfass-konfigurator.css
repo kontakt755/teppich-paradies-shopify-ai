@@ -73,7 +73,6 @@
 .tp-ek__groessen-wrap[hidden] { display: none; }
 .tp-ek__groessen-label { margin: 0 0 6px; font-size: var(--tp-fs-sm); font-weight: 600; }
 .tp-ek__groessen { display: flex; flex-wrap: wrap; gap: 6px; }
-.tp-ek__groessen-hinweis { margin: 6px 0 0; font-size: var(--tp-fs-xs); line-height: 1.4; color: var(--tp-ek-muted); }
 .tp-ek__groesse {
   min-height: 34px; padding: 6px 12px; border: 1px solid var(--tp-ek-line); border-radius: 999px;
   background: var(--tp-ek-surface); color: var(--tp-ek-ink); font: inherit; font-size: var(--tp-fs-sm); font-weight: 600;

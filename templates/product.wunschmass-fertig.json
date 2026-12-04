@@ -174,7 +174,8 @@
             "tp_aktion_hinweis": {
               "type": "tp-aktion-hinweis",
               "settings": {},
-              "blocks": {}
+              "blocks": {},
+              "disabled": true
             },
             "tp_produktmerkmale": {
               "type": "tp-produktmerkmale",
