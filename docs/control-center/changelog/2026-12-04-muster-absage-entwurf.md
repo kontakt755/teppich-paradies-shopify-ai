@@ -11,11 +11,12 @@
   derselben Message-ID erneut ab, nie doppelt – außer die Muster sind inzwischen nicht mehr gesperrt. Gebucht wird im
   Dashboard-Dienst selbst (minütlich), nicht vom Takt: so schreibt nur ein Prozess in die Statusdateien. Adresse ist die
   Kontaktadresse der Bestellung, nicht das Kundenprofil.
-- **Getestet:** `operations/tests/muster-entwurf.test.mjs` (14 Tests, echte Serverlogik im Wegwerfordner, Shopify und
+- **Getestet:** `operations/tests/muster-entwurf.test.mjs` (16 Tests, echte Serverlogik im Wegwerfordner, Shopify und
   IMAP ersetzt): Entwurf, kein zweiter, von Hand, gesendet → ohne Muster bzw. Schritt, nicht gesendet, neue Sperre
   nach dem Entwurf, Fehler bei einem Fall, Abschalter/Trockenlauf/30 Tage, Faden mit gesendeter Nachricht unter
   anderer Message-ID, Faden ohne Gesendetes, Faden nicht ermittelbar, Zeitüberschreitung nach dem Ablegen, Adresse
-  der Bestellung statt Profil, Buchung nur im Dienst, kein erneuter Entwurf nach Entsperren. Ein Test-Entwurf an die eigene Adresse
+  der Bestellung statt Profil, Buchung nur im Dienst, kein erneuter Entwurf nach Entsperren, überlappende
+  Buchungsläufe. Ein Test-Entwurf an die eigene Adresse
   per IMAP APPEND war über `in:drafts rfc822msgid:` auffindbar und ist gelöscht. `npm test`, `npm run -s pruefen` grün.
 - **Risiken/Annahmen:** Ob Gmail beim Senden die Message-ID behält, ist nicht belegt; deshalb zählt vor allem der Faden.
   Die Faden-Suche nach Gesendetem ist nicht live geprüft (es wurde nichts gesendet). Wird der Entwurf vor dem Senden umgeschrieben (andere Muster), bucht der Dienst trotzdem die gemerkten

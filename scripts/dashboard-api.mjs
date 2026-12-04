@@ -1311,6 +1311,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   }
 
   let musterSofortLauf = null;
+  let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
 
@@ -3004,8 +3005,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Schreiber auf auftragsstatus.json/auftragsverlauf.json. Minuetlich aus scripts/serve-dashboard.mjs.
      */
     musterEntwurfNachziehen() {
+      // Ein Lauf zur Zeit (wie musterSofortAbgleich): laeuft noch einer, wird dieser uebersprungen (Codex #2601 Runde 2).
+      if (musterEntwurfLauf) return Promise.resolve({ neu: 0, uebersprungen: true });
       const dir = privatDirPath || privatDir();
-      return musterEntwurfPackstation(this, { privatDir: dir, jetzt: now(), env, leseAblage: d => leseMusterAbsagen(musterAbsagenPfad(d)) });
+      musterEntwurfLauf = musterEntwurfPackstation(this, { privatDir: dir, jetzt: now(), env, leseAblage: d => leseMusterAbsagen(musterAbsagenPfad(d)) })
+        .finally(() => { musterEntwurfLauf = null; });
+      return musterEntwurfLauf;
     },
 
     async musterBestellungenAutomatisch({ probe = false, senden = smtpSenden } = {}) {

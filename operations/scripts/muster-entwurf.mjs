@@ -187,7 +187,8 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
       const setzen = {};
       for (const [schluessel, e] of gesendet) {
         const r = stand?.faelle?.[schluessel];
-        if (!r) {
+        // "in-arbeit" ist kein Ergebnis: der Dienst bucht gerade, der naechste Takt holt es.
+        if (!r || r.status === 'in-arbeit') {
           if (stand && Date.parse(e.gesendetAm || '') < jetzt.getTime() - DIENST_WARTEN_MS) hinweise.push(`${e.auftrag}: gesendet, die Packstation hat es noch nicht gebucht – läuft der Dashboard-Dienst?`);
           continue;
         }

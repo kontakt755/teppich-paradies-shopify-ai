@@ -1403,7 +1403,9 @@ Message-ID vergibt) oder die Message-ID dort auftaucht (`in:sent rfc822msgid:…
 Faden bleibt nur die Message-ID, der Lauf gibt dann einen Hinweis aus. Gesendet vermerkt der Takt nur (`gesendet`);
 **gebucht wird im laufenden Dashboard-Dienst** (`api.musterEntwurfNachziehen()`, minütlich wie die Musterautomatik):
 derselbe Prozess wie die Knöpfe, also kein zweiter Schreiber auf `auftragsstatus.json`/`auftragsverlauf.json`, die
-ohne Sperre gelesen und ganz geschrieben werden. Ergebnis in `muster-entwurf-packstation.json` (schreibt nur der Dienst);
+ohne Sperre gelesen und ganz geschrieben werden. Ein Lauf zur Zeit (läuft noch einer, wird übersprungen); jeder Fall
+steht vor dem Buchen als `in-arbeit` und bekommt nur von diesem Lauf ein Ergebnis (hängt er über 30 Minuten: `fehler`,
+von Hand prüfen). Ergebnis in `muster-entwurf-packstation.json` (schreibt nur der Dienst);
 der Takt übernimmt es und meldet, nach 2 Stunden ohne Buchung mit Hinweis „läuft der Dashboard-Dienst?“. Gebucht: genau die gemerkten Positionen über die Serverlogik der Packstation –
 liegen andere Muster im Umschlag oder hängt Ware dran, „ohne-muster“ je Position; sonst, wenn abschließbar und die
 gemerkten genau alle gesperrten des Auftrags sind, Schritt „Muster nicht verfügbar“ mit Notiz „Nicht verfügbar: … –

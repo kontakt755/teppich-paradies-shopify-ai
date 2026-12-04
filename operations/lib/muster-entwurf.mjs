@@ -270,9 +270,17 @@ export async function gesendetAusfuehren(api, eintrag, { sperren = false, jetzt 
   return { status: 'von-hand', aktionen, grund: 'zu viele Schritte' };
 }
 
+/** So lange darf ein Fall "in-arbeit" stehen; danach war der Lauf unterbrochen (Dienst neu gestartet). */
+export const IN_ARBEIT_MAX_MS = 30 * 60_000;
+
 /**
  * Im Dashboard-Dienst: alle als gesendet vermerkten Faelle aus muster-absagen.json (nur gelesen) einmal in der
  * Packstation buchen. Jeder Fall nur einmal (Ergebnis in packstationPfad), ein Fehler haelt die anderen nicht auf.
+ * Vor dem Buchen steht der Fall als "in-arbeit" (mit Laufkennung) in der Datei: ein zweiter, ueberlappender Lauf
+ * laesst ihn aus und schreibt nie ein Ergebnis darueber (Codex-Review #2601 Runde 2) - sonst saehe er die schon
+ * gebuchten Positionen als "nicht-offen" und der Takt uebernaehme das. Dazu sperrt der Dienst den ganzen Nachlauf
+ * (api.musterEntwurfNachziehen, ein Lauf zur Zeit). Ein "in-arbeit" ueber IN_ARBEIT_MAX_MS war unterbrochen: Fehler,
+ * von Hand pruefen (nie ein zweites Mal buchen).
  * @param {object} api  die Serverlogik (this in createApi)
  * @returns {Promise<{neu: number}>}
  */
@@ -282,10 +290,30 @@ export async function packstationNachziehen(api, { privatDir, jetzt = new Date()
   const gesendet = Object.entries(ablage.entwuerfe || {}).filter(([, e]) => e?.status === 'gesendet');
   if (!gesendet.length) return { neu: 0 };
   const file = packstationPfad(privatDir);
-  const stand = lesePackstation(file);
+  const lauf = `${process.pid}-${jetzt.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
+  /** Frisch lesen, nur diesen Fall aendern - ein anderer Lauf kann inzwischen geschrieben haben. */
+  const setze = (schluessel, wert, { nurWenn } = {}) => {
+    const stand = lesePackstation(file);
+    const jetztDa = stand.faelle[schluessel];
+    if (nurWenn && !nurWenn(jetztDa)) return false;
+    stand.faelle[schluessel] = wert;
+    schreibePackstation(file, stand);
+    return true;
+  };
   let neu = 0;
   for (const [schluessel, e] of gesendet) {
-    if (stand.faelle[schluessel]) continue;
+    const da = lesePackstation(file).faelle[schluessel];
+    if (da?.status === 'in-arbeit') {
+      // Haengengeblieben (Dienst neu gestartet mitten im Buchen): nicht noch einmal buchen, Mensch prueft.
+      if (Date.parse(da.am || '') < jetzt.getTime() - IN_ARBEIT_MAX_MS) {
+        setze(schluessel, { am: jetzt.toISOString(), status: 'fehler', aktionen: [], grund: 'Buchung wurde unterbrochen – bitte in der Packstation prüfen' },
+          { nurWenn: x => x?.status === 'in-arbeit' && x.lauf === da.lauf });
+      }
+      continue;
+    }
+    if (da) continue;
+    // Beanspruchen: nur, wenn noch niemand den Fall hat.
+    if (!setze(schluessel, { am: jetzt.toISOString(), status: 'in-arbeit', lauf }, { nurWenn: x => !x })) continue;
     let r;
     try {
       // eslint-disable-next-line no-await-in-loop -- je Fall nacheinander.
@@ -293,9 +321,9 @@ export async function packstationNachziehen(api, { privatDir, jetzt = new Date()
     } catch (err) {
       r = { status: 'fehler', aktionen: [], grund: String(err?.message || err).split('\n')[0].slice(0, 200) };
     }
-    stand.faelle[schluessel] = { am: jetzt.toISOString(), status: r.status, aktionen: r.aktionen, ...(r.grund ? { grund: r.grund } : {}) };
-    schreibePackstation(file, stand);
-    neu += 1;
+    // Ergebnis nur ueber die eigene Beanspruchung schreiben.
+    if (setze(schluessel, { am: jetzt.toISOString(), status: r.status, aktionen: r.aktionen, ...(r.grund ? { grund: r.grund } : {}) },
+      { nurWenn: x => x?.status === 'in-arbeit' && x.lauf === lauf })) neu += 1;
   }
   return { neu };
 }

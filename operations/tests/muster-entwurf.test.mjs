@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApi } from '../../scripts/dashboard-api.mjs';
 import { absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
-import { absagenJeAuftrag, gesendetSuche, mailFuer, notizText, offeneEntwuerfe, TAGE } from '../lib/muster-entwurf.mjs';
+import { absagenJeAuftrag, gesendetSuche, mailFuer, notizText, offeneEntwuerfe, packstationNachziehen, TAGE } from '../lib/muster-entwurf.mjs';
 import { musterEntwurfLauf } from '../scripts/muster-entwurf.mjs';
 
 // Ausschliesslich erfundene Kunden, Anschriften und Artikel; Shopify und IMAP sind ersetzt.
@@ -380,6 +380,46 @@ test('Der Takt bucht nicht selbst: er vermerkt "gesendet", der Dashboard-Dienst 
   assert.equal(r.erledigt, 1);
   assert.equal(entwuerfe(dir)[0].status, 'erledigt');
   assert.equal((await lauf(dir, api, p)).erledigt, 0, 'einmal gemeldet');
+});
+
+test('Ueberlappende Buchungslaeufe im Dienst: zweiter wird uebersprungen, nie "nicht-offen" ueber einen laufenden Fall', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1'), einMuster(8012, 'FREI-1')])]);
+  const p = postfach();
+  await lauf(dir, api, p);
+  p.gesendet.add(entwuerfe(dir)[0].messageId);
+  await lauf(dir, api, p);
+  // a) Ueber die Dienst-Methode: der zweite Aufruf waehrend des ersten wird uebersprungen.
+  const [erster, zweiter] = await Promise.all([api.musterEntwurfNachziehen(), api.musterEntwurfNachziehen()]);
+  assert.deepEqual([erster, zweiter], [{ neu: 1 }, { neu: 0, uebersprungen: true }]);
+  const stand = () => JSON.parse(fs.readFileSync(path.join(dir, 'muster-entwurf-packstation.json'), 'utf8')).faelle;
+  assert.deepEqual(Object.values(stand()).map(f => f.status), ['erledigt']);
+  assert.equal((await lauf(dir, api, p)).erledigt, 1);
+});
+
+test('Ueberlappung ohne Dienst-Sperre: der zweite Lauf sieht "in-arbeit" und schreibt kein Ergebnis darueber', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1'), einMuster(8012, 'FREI-1')])]);
+  const p = postfach();
+  await lauf(dir, api, p);
+  p.gesendet.add(entwuerfe(dir)[0].messageId);
+  await lauf(dir, api, p);
+  const optionen = { privatDir: dir, jetzt: JETZT, env: {}, leseAblage: d => leseAbsagen(absagenPfad(d)) };
+  // Beide Laeufe direkt, ohne die Sperre der Dienst-Methode: der erste bucht (await in der Serverlogik), der zweite
+  // startet waehrenddessen und sieht nach dem lokalen Abschluss keine gesperrte Position mehr.
+  const [a, b] = await Promise.all([packstationNachziehen(api, optionen), packstationNachziehen(api, optionen)]);
+  assert.deepEqual([a.neu + b.neu], [1], 'genau ein Lauf hat gebucht');
+  const faelle = JSON.parse(fs.readFileSync(path.join(dir, 'muster-entwurf-packstation.json'), 'utf8')).faelle;
+  assert.deepEqual(Object.values(faelle).map(f => f.status), ['erledigt'], 'kein "nicht-offen" vom zweiten Lauf');
+  assert.deepEqual(statusVon(dir), [[L(8011), 'erledigt']]);
+  // Haengengebliebenes "in-arbeit" (Dienst neu gestartet): nach 30 Minuten Fehler, nie ein zweites Mal buchen.
+  const [schluessel] = Object.keys(faelle);
+  fs.writeFileSync(path.join(dir, 'muster-entwurf-packstation.json'), JSON.stringify({ version: 1, faelle: { [schluessel]: { status: 'in-arbeit', lauf: 'alt', am: JETZT.toISOString() } } }));
+  const takt = await lauf(dir, api, p);
+  assert.equal(takt.erledigt, 0, 'in-arbeit ist kein Ergebnis');
+  assert.equal(entwuerfe(dir)[0].status, 'gesendet');
+  await packstationNachziehen(api, { ...optionen, jetzt: new Date(JETZT.getTime() + 31 * 60_000) });
+  const nach = JSON.parse(fs.readFileSync(path.join(dir, 'muster-entwurf-packstation.json'), 'utf8')).faelle[schluessel];
+  assert.equal(nach.status, 'fehler');
+  assert.match(nach.grund, /unterbrochen/);
 });
 
 test('Erneutes Ablegen nach gescheitertem Versuch: Muster nicht mehr gesperrt -> kein Entwurf, Fall geschlossen', async t => {
