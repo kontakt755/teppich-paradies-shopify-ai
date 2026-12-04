@@ -1,8 +1,10 @@
 // templates/product.einfassung.json ist die gemeinsame Vorlage aller Teppiche nach Mass.
 // Der Theme-Editor ist nur eine Oberflaeche ueber diese Datei - die Reihenfolge der Bloecke
 // ist deshalb testbar:
-//  - Der Muster-Aufruf steht direkt unter der Farbwahl (Schritt 1), vor dem Konfigurator
-//    (Schritt 2), nicht erst unter dem Rechner.
+//  - Kaufweg (Inhaber 2026-12-04, "zu viel davor bevor es zum Warenkorb kommt"): Zwischen
+//    Farbwahl und Konfigurator steht nichts, was nicht zum Kauf noetig ist. Muster-Aufruf,
+//    Preisbeispiele und Bewertungsbeleg folgen hinter dem Kaufknopf; am Handy bleibt der
+//    Muster-Knopf in der Kaufleiste.
 //  - Die technischen Daten stehen in einer Akkordeonzeile "Technische Daten" wie auf der
 //    Meterware-Seite, vor dem Beschreibungstext, und nicht mehr unsichtbar am Seitenende.
 import assert from 'node:assert/strict';
@@ -23,13 +25,16 @@ test('jede Blockreferenz in block_order hat einen Block und umgekehrt', () => {
   assert.deepEqual([...order].sort(), Object.keys(details.blocks).sort());
 });
 
-test('Muster-Aufruf steht direkt unter der Farbwahl und vor dem Konfigurator', () => {
+test('Kaufweg: zwischen Farbwahl und Konfigurator nur Farbanzeige und Struktur, Muster und Bewertung dahinter', () => {
   const farbwahl = index('color-swatch-picker');
   const muster = index('tp-muster-cta');
   const konfigurator = index('tp-einfass-konfigurator');
-  assert.ok(farbwahl >= 0 && muster >= 0 && konfigurator >= 0, 'Block fehlt');
-  assert.equal(muster, farbwahl + 1, 'Muster-Aufruf muss unmittelbar auf die Farbwahl folgen');
-  assert.ok(muster < konfigurator, 'Muster-Aufruf darf nicht unter dem Rechner stehen');
+  const kauf = index('buy-buttons');
+  assert.ok(farbwahl >= 0 && muster >= 0 && konfigurator >= 0 && kauf >= 0, 'Block fehlt');
+  const dazwischen = order.slice(farbwahl + 1, konfigurator).map(typ);
+  assert.deepEqual(dazwischen, ['tp-farbanzeige', 'tp-teppich-struktur'], 'vor dem Konfigurator steht nur, was zur Auswahl gehoert');
+  assert.ok(muster > kauf, 'Muster-Aufruf steht hinter dem Kaufknopf');
+  assert.ok(index('tp-bewertungsbeleg') > kauf, 'Bewertungsbeleg steht hinter dem Kaufknopf');
 });
 
 test('Muster-Aufruf behaelt seine Einstellungen (nur die Position aendert sich)', () => {

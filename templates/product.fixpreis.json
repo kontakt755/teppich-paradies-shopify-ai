@@ -332,7 +332,6 @@
           "block_order": [
             "group_icgrde",
             "tp_leisten_kurzinfo",
-            "tp_bewertungsbeleg_fixpreis",
             "tp_aktion_hinweis",
             "divider_VJhene",
             "tp_leisten_farbwahl",
@@ -340,6 +339,7 @@
             "tp_leisten_vorschau",
             "tp_zubehoer_menge",
             "buy_buttons_eYQEYi",
+            "tp_bewertungsbeleg_fixpreis",
             "tp_service_links_sales1",
             "tp_muster_cta_1",
             "tp_leisten_details",
