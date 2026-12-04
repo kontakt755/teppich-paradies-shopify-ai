@@ -180,9 +180,21 @@ export function anhangNummern(anhaenge) {
   return [...new Set(alle)];
 }
 
-/** Unsere Bestellnummern ("#1041") im Text eines Beleg-PDF: "#" plus 4 bis 6 Ziffern, wie im Betreff. */
+/**
+ * Unsere Bestellnummern ("#1041") im Text eines Beleg-PDF: "#" plus 4 bis 6 Ziffern, wie im Betreff - und die Felder,
+ * in die die Hersteller unsere Nummer ohne "#" schreiben (Benutzer 04.12.2026, Rechnungen genauer lesen):
+ * "Ihre Referenz: 1213", "Ihre Kommission: 1129", "Referenznummer … '1198-Name". Andere Zahlen (Vertriebsauftrag,
+ * Kundennummer, Postleitzahl) zaehlen nie; ob es die Bestellung gibt, prueft erst die Zuordnung.
+ */
+const PDF_NUMMER_MUSTER = [
+  /#\s?(\d{4,6})(?!\d)/g,
+  /ihre referenz[ \t]*:?[ \t]*(\d{4,6})(?![\dA-Za-z])/gi,
+  /ihre kommission[ \t]*:?[ \t]*(\d{4,6})(?![\dA-Za-z])/gi,
+  /referenznummer[\s\S]{0,80}?'\s?(\d{4,6})-[A-Za-z]/gi,
+];
 export function pdfNummern(text) {
-  return [...new Set([...ohneUmlaute(text).slice(0, 200000).matchAll(/#\s?(\d{4,6})(?!\d)/g)].map(m => `#${m[1]}`))].slice(0, 20);
+  const t = ohneUmlaute(text).slice(0, 200000);
+  return [...new Set(PDF_NUMMER_MUSTER.flatMap(re => [...t.matchAll(re)].map(m => `#${m[1]}`)))].slice(0, 20);
 }
 
 /**

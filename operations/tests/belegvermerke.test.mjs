@@ -233,7 +233,7 @@ test('PDF-Angaben: Bestellnummer und Liefertermin aus dem PDF, einmal je Beleg, 
   const b = (id, extra = {}) => ({ id, art: 'rechnung', datum: '2026-12-03T08:00:00Z', von: 'Beleg <beleg@lieferant-d.example>', domain: 'lieferant-d.example', anhaenge: ['Beleg.pdf'], refs: { betreffNummern: [] }, ...extra });
   fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
   fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: {
-    r1: b('r1'), a1: b('a1', { art: 'ab' }), a2: b('a2', { art: 'ab', liefertermin: '2026-12-10' }), fertig: b('fertig', { pdf: { am: 'x' } }), alt: b('alt', { datum: '2026-11-01T08:00:00Z' }), ls: b('ls', { art: 'lieferschein' }), scan: b('scan'),
+    r1: b('r1'), a1: b('a1', { art: 'ab' }), a2: b('a2', { art: 'ab', liefertermin: '2026-12-10' }), fertig: b('fertig', { pdf: { am: 'x', v: 2 } }), alt: b('alt', { datum: '2026-11-01T08:00:00Z' }), ls: b('ls', { art: 'lieferschein' }), scan: b('scan'),
   } }));
   const mail = text => Buffer.from(`From: beleg@lieferant-d.example\r\nSubject: Beleg\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="g"\r\n\r\n--g\r\nContent-Type: text/plain\r\n\r\nim Anhang\r\n--g\r\nContent-Type: application/pdf; name="Beleg.pdf"\r\nContent-Disposition: attachment; filename="Beleg.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(`%PDF-1.4 ${text}`).toString('base64')}\r\n--g--\r\n`);
   const sitzung = async (zugang, arbeit) => arbeit({

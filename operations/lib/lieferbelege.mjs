@@ -403,10 +403,14 @@ export function preiseSetzen(preise, { privatDir, jetzt = new Date() } = {}) {
 // ---------------------------------------------------------------- Bestellnummer und Liefertermin aus dem Beleg-PDF
 
 /** AB und Rechnungen mit PDF aus den letzten PREISE_TAGE Tagen, deren PDF noch nicht auf Bestellnummer/Termin gelesen ist. */
+/** Stand des PDF-Auslesens: 2 = auch Lieferziel, Sendungsnummer und Herstellerfelder fuer unsere Nummer (04.12.2026).
+ *  Aeltere Eintraege werden im Zeitfenster einmal neu gelesen. */
+export const PDF_VERSION = 2;
+
 export function pdfAngabenOffen({ privatDir, jetzt = new Date() } = {}) {
   const ab = jetzt.getTime() - PREISE_TAGE * 86400000;
   return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
-    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && b.pdf === undefined && Date.parse(b.datum) >= ab && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
+    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION) && Date.parse(b.datum) >= ab && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
     .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
 }
@@ -425,9 +429,13 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
       const nummern = (Array.isArray(a.nummern) ? a.nummern : []).filter(x => /^#\d{4,6}$/.test(String(x))).slice(0, 20);
       // teil: das PDF nennt eine Teilrechnung/Teillieferung - stoppt die Automatik (lib/belegvermerke.mjs, teilHinweis).
       // unlesbar: kein Text im PDF (Scan, Lesefehler) - "keine Teilmenge" ist dann nicht belegt, das stille Abhaken wartet.
-      b.pdf = { am: jetzt.toISOString(), ...(a.teil === true ? { teil: true } : {}), ...(a.unlesbar === true ? { unlesbar: true } : {}) };
+      // anKunde: Lieferziel laut Versand-/Lieferanschrift im PDF (true = Kunde, false = wir; fehlt = nicht erkennbar).
+      const sendung = typeof a.sendung?.nummer === 'string' && /^[A-Z0-9]{10,30}$/i.test(a.sendung.nummer) ? { nummer: a.sendung.nummer, dienst: typeof a.sendung.dienst === 'string' ? a.sendung.dienst.slice(0, 20) : null } : null;
+      b.pdf = { am: jetzt.toISOString(), v: PDF_VERSION, ...(a.teil === true ? { teil: true } : {}), ...(a.unlesbar === true ? { unlesbar: true } : {}),
+        ...(typeof a.anKunde === 'boolean' ? { anKunde: a.anKunde } : {}), ...(sendung ? { sendung } : {}) };
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
+      if (b.pdf.anKunde === true) n.anKunde = (n.anKunde || 0) + 1;
       if (b.art === 'ab' && !b.liefertermin && /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || ''))) { b.liefertermin = a.liefertermin; n.mitTermin += 1; }
     }
     return n;

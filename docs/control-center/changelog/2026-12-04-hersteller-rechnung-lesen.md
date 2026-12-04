@@ -1,0 +1,14 @@
+## 2026-12-04 · Hersteller-Rechnung wird im PDF gelesen und hakt automatisch ab
+
+- **Geändert:** Auf Wunsch des Benutzers („wenn Rechnung vom Hersteller kommt, ist es immer schon raus … immer
+  automatisch abhaken“). Das Beleg-PDF wird genauer gelesen: unsere Bestellnummer auch aus „Ihre Referenz“, „Ihre
+  Kommission“ und „Referenznummer“ (ohne „#“), das Lieferziel aus der Versand-/Lieferanschrift und die Sendungsnummer.
+  Nennt die Rechnung eines Herstellers den Kunden als Lieferziel, bucht der Dienst die Bestellung als versendet – auch
+  ohne Schritt „Bestellt“ und ohne Vermerk des Lieferziels. Eine Buchung je Bestellung statt je Position; ist der
+  Beleg älter als zehn Tage, ohne Kundenmail.
+- **Getestet:** Erkennung an den Formaten dreier Hersteller (erfundene Daten), Direktbuchung mit allen Ausschlüssen,
+  Dienstlauf (frischer Beleg mit Mail, alter ohne, zweiter Lauf bucht nichts); `npm run -s pruefen`.
+- **Risiken/Annahmen:** „Rechnung = Ware ist raus“ ist die Erfahrung des Benutzers für Hersteller. Das Lieferziel
+  wird nur an der Postleitzahl erkannt (fremde PLZ im Anschriftfeld = Kunde). Berechnet ein Hersteller Positionen
+  einzeln, bucht die erste Rechnung nur bei einer einzigen offenen Position automatisch.
+- **Nächste Stufe:** Avisierungs-Mail des Herstellers D als eigener Auslöser; Mengen aus dem PDF abgleichen.

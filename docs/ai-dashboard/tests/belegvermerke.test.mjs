@@ -403,3 +403,56 @@ test('Codex #2626 Runde 2: Ankuendigung, Teil-Avis, fremdes PDF und ungepruefte 
   assert.equal(still([r1({ anhaenge: ['R.pdf'] }), ls()], k(), false).length, 1);
   assert.deepEqual(still([r1(), beleg('av', 'avis', ['1001'], { betreff: 'Avis: Teillieferung' })], k(), false), []);
 });
+
+// ---------------------------------------------------------------- Rechnungs-PDF lesen (Benutzer 04.12.2026)
+
+test('PDF: Bestellnummer auch aus "Ihre Referenz", "Ihre Kommission" und "Referenznummer" der Hersteller', async () => {
+  const { pdfNummern } = await import('../lib/lieferbelege.mjs');
+  assert.deepEqual(pdfNummern('Komm.: #1206 – MUSTER'), ['#1206']);
+  assert.deepEqual(pdfNummern('Vertriebsauftrag: 50210294 vom 23.11.2026 / Ihre Referenz: 1213 vom 23.11.2026'), ['#1213']);
+  assert.deepEqual(pdfNummern('Ihre Referenz                       : 09112026TE 09.11.2026\nIhre Kommission                     : 1129      Innendienst'), ['#1129']);
+  assert.deepEqual(pdfNummern("Referenznummer / Datum\n'1198-Muster / 23.11.2026"), ['#1198']);
+  assert.deepEqual(pdfNummern('Referenznummer / Datum\n# 1140-Muster / 12.11.2026'), ['#1140']);
+  // Keine Bestellnummer: Vertriebsauftrag, Kundennummer, Jahreszahl, Postleitzahl.
+  assert.deepEqual(pdfNummern('Vertriebsauftrag: 50210294\nKundennummer: 107263\nIhre Kommission: Mustermann\n16515 Oranienburg 2026'), []);
+});
+
+test('PDF: Lieferziel aus Versandanschrift/Lieferanschrift - Kunde nur mit fremder Postleitzahl; Sendungsnummer aus Track.No', async () => {
+  const { pdfLieferziel, pdfSendung } = await import('../lib/belegvermerke.mjs');
+  assert.equal(pdfLieferziel('Lieferanschrift:    Herrn\nMax Muster\nBeispielweg 1\n45772 Marl\nKomm.: #1205'), 'kunde');
+  assert.equal(pdfLieferziel('Versandadresse\nTeppich Paradies Oranienburg GmbH   Erika Beispiel\nSaarlandstr. 73-81   Am Berg 1\n16515 Oranienburg   74196 Neuenstadt'), 'kunde');
+  assert.equal(pdfLieferziel('Versandadresse\nTeppich Paradies Oranienburg GmbH\nSaarlandstr. 73-81\n16515 Oranienburg\nKundennummer'), 'uns');
+  assert.equal(pdfLieferziel('Rechnung 1\nTeppich Paradies Oranienburg GmbH\n16515 Oranienburg'), null, 'ohne Anschriftfeld ist nichts belegt');
+  assert.deepEqual(pdfSendung('UPS Standard\nTrack.No 1Z7129576876383170\nPaket 6469-01'), { nummer: '1Z7129576876383170', dienst: 'UPS' });
+  assert.equal(pdfSendung('Paket 3153-01\nBrut: 57,5 KG'), null);
+});
+
+test('Direktbuchung: sichere Rechnung eines Herstellers mit Lieferziel Kunde im PDF bucht auch ohne Vermerk beim Bestellen', async () => {
+  const { planeDirektBuchungen } = await import('../lib/belegvermerke.mjs');
+  const r = extra => beleg('r9', 'rechnung', ['1001'], { datum: '2026-12-03T10:00:00.000Z', pdf: { am: 'x', v: 2, anKunde: true }, ...extra });
+  const offen = (id, extra = {}) => pos(id, { eintrag: null, route: 'SUPPLIER_TO_TP', ...extra });
+  const k = (positionen, extra = {}) => [auftrag('1001', positionen, { datum: '2026-11-22T10:00:00Z', ...extra })];
+  const plan = (belege, kandidaten) => planeDirektBuchungen({ belege, kandidaten, stammdaten: STAMM, plan: planeVermerke({ belege, kandidaten, stammdaten: STAMM }) });
+  // Position ohne Schritt, Pauschale (Eigenleistung) geht mit, fremder Lieferant bleibt.
+  const kand = k([offen('l1'), offen('l2', { eigenleistung: true, lieferant: 'UNGEKLAERT' }), offen('l3', { lieferant: 'A' }), pos('l4', { eintrag: { status: 'raus' } })]);
+  const d = plan([r({ pdf: { am: 'x', v: 2, anKunde: true, sendung: { nummer: '1Z7129576876383170', dienst: 'UPS' } } })], kand);
+  assert.deepEqual(d.map(x => [x.lineItemId, x.art, x.belegId]), [['l1', 'rechnung', 'r9'], ['l2', 'rechnung', 'r9']]);
+  assert.equal(d[0].sendung.nummer, '1Z7129576876383170');
+  assert.match(d[0].notiz, /Still abgehakt laut Beleg: Rechnung vom 03\.12\./);
+  // Lieferant der Bestellung ungeklaert (Wunschmass): die Rechnung nennt unsere Nummer, das reicht.
+  assert.equal(plan([r()], k([offen('l1', { lieferant: 'UNGEKLAERT' })])).length, 1);
+  // Nie: Ware an uns, Lieferziel unbekannt, Grosshaendler, Teilrechnung, Rechnung vor der Bestellung, Vorschlag statt sicher,
+  // Sammelrechnung, Storno, "stimmt nicht", Muster, schon raus.
+  const ein = () => k([offen('l1')]);
+  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, anKunde: false } })], ein()), []);
+  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2 } })], ein()), []);
+  assert.deepEqual(plan([r({ lieferant: 'A' })], k([offen('l1', { lieferant: 'A' })])), []);
+  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, anKunde: true, teil: true } })], ein()), []);
+  assert.deepEqual(plan([r({ datum: '2026-11-20T10:00:00.000Z' })], ein()), []);
+  assert.deepEqual(plan([r({ zuordnung: { stufe: 'vorschlag', orderIds: ['1001'] } })], ein()), []);
+  assert.deepEqual(plan([r({ zuordnung: { stufe: 'sicher', orderIds: ['1001', '1002'] } })], ein()), []);
+  assert.deepEqual(plan([r(), beleg('st', 'storno', ['1001'])], ein()), []);
+  assert.deepEqual(plan([r()], k([offen('l1', { eintrag: { status: 'bestellt', belegvermerke: { rechnung: { belegId: 'r9', datum: 'x', quelle: 'beleg', vorschlag: { entscheidung: 'verworfen' } } } } })])), []);
+  assert.deepEqual(plan([r()], k([offen('l1', { istMuster: true })])), []);
+  assert.deepEqual(plan([r()], k([pos('l1', { eintrag: { status: 'raus' } })])), []);
+});
