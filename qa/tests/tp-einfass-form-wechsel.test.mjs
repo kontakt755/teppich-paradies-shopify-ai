@@ -46,7 +46,7 @@ function kacheln(formenZiel, mass) {
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [kachel] : []) },
     window: { location: { href: 'https://shop.example/products/kettel?variant=11' } },
   });
-  vm.runInContext(slice(js, '    function kantenAktualisieren(mass) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
+  vm.runInContext(slice(js, '    function kantenAktualisieren(mass, nurPreise) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
   context.kantenAktualisieren(mass);
   return { url: new URL(attribute.get('href')), summe: summe.textContent, gesperrt: klassen.has('is-zu-gross') };
 }
