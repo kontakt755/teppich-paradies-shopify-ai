@@ -3257,6 +3257,66 @@ Tests: `tests/ampel.test.mjs`, `tests/auftrags-ablauf.test.mjs`, `tests/todos.te
 `tests/api.test.mjs` (Lexikon-Filter), `operations/tests/bildrechte.test.mjs`, `operations/tests/lieferanten.test.mjs`,
 Packstation: `tests/muster-packen.test.mjs`, `tests/packstation-arbeitslisten.test.mjs`, `tests/packstation-gepackt-verschickt.test.mjs`.
 
+### Bestell-Ampel in Kunden › Bestellungen (04.12.2026, #2616)
+
+Benutzer 04.12.: Die Bestellliste zeigt je Bestellung **eine** Ampel. Punkt vorn, daneben immer der Grund als
+Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig bleibt ohne Farbe (leerer Ring), kein Grün.
+
+**Regel:** `bestellAmpel(zeile, opt)` in `lib/shop-bestellarbeit.mjs`, Rangfolge `BESTELL_GRUENDE` und
+`dringendsterGrund()` in `lib/ampel.mjs`. Die dringendste offene Position bestimmt die Farbe.
+
+| Stufe | Gründe (`grund`) |
+|---|---|
+| rot | `storno` offenes Storno vom Lieferanten (Belegabgleich) · `termin` bestätigter Liefertermin vorbei · `blockiert` Einkauf ungeklärt · `gesperrt` Muster kommt nicht · `rueckruf` · `ueberfaellig` ab 14 Tagen beim Lieferanten · `liegt` Ware vollständig bei uns und seit 7 Tagen nicht raus |
+| gelb | `bestellen` bezahlt, nicht bestellt (reine Musterbestellung erst nach 3 Tagen, vorher bestellt die Automatik) · `mass` · `eingetroffen` · `selbst` · `muster_da` · `nachhaken` 7–13 Tage · `haken` · `zahlung` seit 7 Tagen offen · `kontrolle` · Zusatzgründe |
+| ruhig | bestellt und im Zeitrahmen, unbezahlt unter Frist, frisch abgehakt, abgeschlossen |
+
+Kein falsches Rot: Fehlt nur die Bestellmenge und die Maßprüfung ist offen, ist es gelb („Maß prüfen“). Ein
+Kundentermin heute oder später (`zeile.kundentermin`, ISO-Datum; liefert das Modul Terminkarte) hält
+eingetroffene Ware ruhig; ist der Kunde informiert (`verlauf`), zählen die 7 Tage ab der Information. Eine
+Teillieferung wartet auf den Rest. Unbezahlte Bestellungen werden nie „zu bestellen“. Im Artfilter „Waren“
+(`art: 'ware'`) zählen nur Warenpositionen.
+
+**Von Hand abgehakt.** Ein Haken ohne Versandbuchung blendet 7 Tage aus (`hakenOhneVersandTage()`,
+`hakenUeberfaellig()`), danach steht die Bestellung gelb wieder in der offenen Liste („Abgehakt, Versand nicht
+gebucht“). Der alte Lieferantenstand dahinter färbt sie dann nicht rot.
+
+**Zwei Abschnitte** im Filter „Offen“: „Wir sind dran“ (rot, gelb) mit vollen Zeilen, darunter „Wartet auf
+Lieferant“ (ruhig) als Einzeiler, die sich aufklappen lassen. „Dringendes zuerst“ ist die Voreinstellung
+(`sortiereNachAmpel()` in `lib/kunden-bestellgruppen.mjs`: rot, gelb, ruhig, je die älteste zuerst); „Neueste
+zuerst“ steht als `bsort=datum` in der Adresse.
+
+**Lieferzeit je Lieferant.** `warteAmpel(…, { lieferzeitWerktage })` rechnet mit `schwellenFuerLieferzeit()`:
+gelb, sobald die übliche Lieferzeit abgelaufen ist (Werktage × 7/5, aufgerundet), rot eine Woche später; 5
+Werktage ergeben die bisherigen 7/14. Leere Stammdaten ändern nichts. Die Bestellliste reicht die Angabe über
+`lieferzeitFuer` durch (`zeilenAblauf()`, `einordnung()`, `verzugAmpel()`). Einkauf „Je Lieferant“/„Je Auftrag“,
+Heute und die Packstation rechnen weiter mit 7/14, bis sie dieselbe Angabe durchreichen. Die Umrechnung ist
+vorläufig und nicht vom Inhaber bestätigt.
+
+**Warnzeile.** Über der Liste steht „Stand nicht aktuell“, wenn die Bestelldaten älter als ihre Grenze sind
+(`lib/datenstand.mjs`, 30 Minuten) oder der Postfach-/Beleglauf überfällig oder unvollständig ist (`laufStand()`
+in `ansichten/einkauf/belege.mjs`, werktags 4 Stunden). So sieht „keine Warnung“ nicht wie „alles gut“ aus.
+Stornos und Postfachstand lädt die Ansicht nur für Rollen mit Zugriff auf den Einkauf.
+
+**Einhängepunkt für andere Module: `lib/bestell-zusatzgruende.mjs`.** Wer einen Grund ergänzt, trägt ihn in
+`ZUSATZGRUENDE` ein und fasst weder Regel noch Ansicht an:
+
+```js
+{ id: 'termin_offen', stufe: 'gelb', wort: 'Termin offen', handgriff: 'Liefertag mit Kunde ausmachen',
+  wann: 'heute',                                   // optional
+  trifft: (zeile, { jetzt }) => zeile.terminOffen === true,   // false | true | { wort?, handgriff?, wann?, tage?, stufe?, titel? }
+  knopf: zeile => ({ text: 'Termin eintragen', href: '#/…' }), // optional; ohne href ruft der Klick `klick`
+  klick: async (zeile, { neuLaden, toast }) => { … } }         // optional, nur im Browser
+```
+
+`zeile` ist eine Zeile aus `/api/kunden/bestellungen`. Fehlt das Feld (Modul noch nicht gemergt), liefert `trifft`
+false und es passiert nichts; ein werfender Eintrag wird übersprungen. Vorbelegt sind `termin_offen`
+(`zeile.terminOffen`) und `vermutlich_versendet` (`zeile.vermutlichVersendet`), je `true` oder ein Objekt mit
+eigenem Wort. Zusatzgründe stehen bei gleicher Stufe hinter den festen. Tests, die die Ansicht ohne Importe in
+einem vm-Kontext laden, spreizen `bestellAmpelKontext` aus `tests/_bestellansicht-kontext.mjs`.
+
+Tests: `tests/bestell-ampel.test.mjs`, `tests/bestellungen-arbeitsfilter.test.mjs`.
+
 ## Lieferantenstand je Position (seit 06.11.2026)
 
 Kein zweiter Status: der Auftragsfluss bleibt `null → bestellt → geliefert → raus → erledigt`
