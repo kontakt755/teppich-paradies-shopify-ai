@@ -282,14 +282,15 @@ test('Knoten: Antwort ohne unsere Bloecke aendert nichts, Section ohne Knoten en
 
 const vorlage = (name) => JSON.parse(readFileSync(path.join(root, `templates/${name}.json`), 'utf8').replace(/^\s*\/\*[\s\S]*?\*\/\s*/, ''));
 
-test('Beide Vorlagen: Preisbeispiele vor dem Konfigurator, Kauffragen vor dem Produkttext, Kaufknopf unveraendert danach', () => {
+// Inhaber 2026-12-04 (Kaufweg): die Preisbeispiele stehen hinter dem Kaufknopf, nicht mehr vor dem Konfigurator.
+test('Beide Vorlagen: Preisbeispiele hinter dem Kaufknopf, Kauffragen vor dem Produkttext', () => {
   for (const name of ['product.einfassung', 'product.wunschmass-fertig']) {
     const det = vorlage(name).sections.main.blocks['product-details'];
     const typ = det.block_order.map((id) => det.blocks[id].type);
     const i = (t) => typ.indexOf(t);
     assert.equal(typ.filter((t) => t === 'tp-mass-preisbeispiele').length, 1, name);
     assert.equal(typ.filter((t) => t === 'tp-mass-faq').length, 1, name);
-    assert.equal(i('tp-mass-preisbeispiele') + 1, i('tp-einfass-konfigurator'), name);
+    assert.ok(i('tp-mass-preisbeispiele') > i('buy-buttons'), name);
     assert.ok(i('tp-einfass-konfigurator') < i('buy-buttons'), name);
     assert.ok(i('tp-mass-faq') > i('buy-buttons'), name);
     assert.equal(typ[i('tp-mass-faq') + 1], 'text', name);
