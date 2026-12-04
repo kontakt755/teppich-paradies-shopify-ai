@@ -3664,3 +3664,17 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   Inhaber, abhakbar) zeigt öffentliche Änderungen aus `ausschreibungen/nachtraege.json` (schreibt der Suchlauf) und je
   Woche eine Erinnerung ans Portal für Ordner mit Status „bieten“/„in-arbeit“ (Kennung mit dem Montag der Woche, darum
   kommt sie nach dem Abhaken in der nächsten Woche wieder).
+- **Belege im Bestell-Nachlauf und Klartext je Karte (04.12.2026):** Wäre eine Bestellung „Lieferung überfällig“ (`verzug`)
+  oder „Liefertermin überschritten“ (`termin`), schaut `nachlaufEintraege()` in die Belegzeilen des Control Centers
+  (`belegZeilen`, dieselbe Zuordnung wie der Belegabgleich: nur sichere/bestätigte Belege, je Bestellung und Lieferant).
+  Hat der Lieferant zu **allen** bestellten Positionen einen Lieferschein oder eine Rechnung, deren Datum am oder nach dem
+  Bestelltag der Position liegt, entsteht stattdessen die Art `geliefert` (zusätzlich `belegArt`, `belegDatum`; `seit` = Belegdatum,
+  Stufe gelb). Ein Avis zählt nicht, eine AB auch nicht; bei zwei Lieferanten, von denen nur einer geliefert hat, bleibt
+  es beim Verzug. Ohne geladene Belege (`belegZeilen === null`) ändert sich nichts. Grund des Fehlers: `abgleich()` gab je
+  Zeile nur `ab`, `lieferschein` (auch Avis) und `storno` heraus – eine Rechnung des Lieferanten kam in den Belegzeilen
+  gar nicht vor, und die Ableitung von „Verzug“ liest Belege ohnehin nicht. Jetzt trägt die Zeile `rechnung`.
+  Die Karte heißt „Lieferant hat geliefert – Bestellung abschließen“ (Zusatz „#1234 · Rechnung vom 13.11.“, Knopf „Auftrag
+  öffnen“ zu Bestellen > Je Auftrag). Einen Abschließen-Knopf gibt es bewusst nicht: „Erledigt“ und „raus“ buchen in Shopify,
+  „Ware angekommen“ gilt für alle Positionen und wird bei Direktversand und Lagerware abgelehnt. Jede Karte der Freigabe-Liste
+  trägt `klartext` (ein fester Satz je Art, `klartextFuer()` in `operations/lib/freigabe-liste.mjs`, Datum aus `seit`); der
+  Knopf „Ich kümmere mich“ (früher „Übernehmen“) trägt nur den Namen ein, API-Namen unverändert.

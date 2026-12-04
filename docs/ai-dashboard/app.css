@@ -332,6 +332,7 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 .row .vorbereitet-gruende { grid-column: 1 / -1; justify-content: flex-start; }
 .vorbereitet-stand { margin: 10px 0 0; }
 /* Zustaendigkeit (Inhaber 2026-12-03): wer dran ist, steht vor den Knoepfen; die eigene Karte faellt mit dem Akzent-Rand auf. */
+.vorbereitet-klartext { margin: 2px 0 4px; overflow-wrap: anywhere; }
 .vorbereitet-dran { font-size: .85rem; color: var(--text-2); overflow-wrap: anywhere; }
 .vorbereitet-dran.ich { color: var(--text); font-weight: 600; }
 .vorbereitet-zeile.ich { border-color: var(--accent); }

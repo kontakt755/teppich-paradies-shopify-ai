@@ -437,6 +437,8 @@ export function abgleich({ belege = [], kandidaten = [], jetzt = new Date(), tag
         id: `${k.orderId}|${lieferant}`, orderId: k.orderId, orderName: k.orderName, kundenname: k.kundenname, lieferant,
         nurMuster: positionen.every(p => p.istMuster), bestelltAm, stand,
         ab: kurz(der('ab'), k.orderId), lieferschein: kurz(ls, k.orderId), storno: kurz(der('storno'), k.orderId),
+        // Rechnung des Lieferanten: beweist wie ein Lieferschein, dass geliefert ist (Bestell-Nachlauf); frueher fehlte sie hier ganz.
+        rechnung: kurz(der('rechnung'), k.orderId),
         belege: eigene.map(b => b.id),
         shopify: shopifyStand(positionen, k.fulfillmentstatus), versandHinweis: k.versandHinweis || null,
         hinweise: [],

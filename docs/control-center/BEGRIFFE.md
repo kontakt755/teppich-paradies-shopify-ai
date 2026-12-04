@@ -214,9 +214,15 @@ gebraeuchlich), Erfassen.
 - **Einkauf klären** = Art in „Vorbereitet – nur noch prüfen“: eine **bezahlte** Bestellung, bei der der Einkauf noch
   offen oder ungeklärt ist (nur die Nummer, z. B. #1234; ausstehend, teilweise bezahlt oder erstattet zählt nicht).
   Nur **Ansehen** und **Übernehmen**; die Zeile verschwindet von selbst, sobald der Einkauf geklärt ist.
-- **Übernehmen** / **Ich bin dran** / **Abgeben** / **<Name> ist dran** = wer sich um eine Karte in „Vorbereitet“ kümmert.
-  **Übernehmen** setzt dich als Zuständigen (auch wenn schon jemand dran ist – dann wechselt es zu dir), **Abgeben** nimmt
-  nur deine eigene Zuständigkeit weg. Es ist kein Haken: die Karte bleibt offen, bis sie erledigt ist.
+- **Ich kümmere mich** / **<Name> kümmert sich** / **Abgeben** = wer sich um eine Karte in „Vorbereitet“ kümmert (früher
+  Übernehmen / Ich bin dran / <Name> ist dran). **Ich kümmere mich** trägt nur deinen Namen ein, damit es kein Kollege
+  doppelt macht (auch wenn schon jemand eingetragen ist – dann wechselt es zu dir); es wird nichts gesendet. **Abgeben**
+  nimmt nur deine eigene Eintragung weg. Es ist kein Haken: die Karte bleibt offen, bis sie erledigt ist. Der
+  Hinweistext steht am Knopf.
+- **Lieferant hat geliefert – Bestellung abschließen** = Karte im Bestell-Nachlauf: zu einer Bestellung, die sonst als
+  „Lieferung überfällig“ oder „Liefertermin überschritten“ gemeldet würde, liegt ein Lieferschein oder eine Rechnung des
+  Lieferanten (nicht älter als die Bestellung). Die Ware ist also raus; nur im Auftrag wurde sie noch nicht abgehakt.
+  Knopf **Auftrag öffnen**. Der Satz unter dem Titel („Klartext“) erklärt jede Karte in einem Satz.
 - **Stand: …** = ruhige Zeile unter der Liste „Vorbereitet“: wann Antwort-Entwürfe, Ausschreibungen und Einkauf zuletzt
   vollständig geprüft wurden. **… nicht aktualisiert – die Liste kann unvollständig sein** = Warnung, wenn eine
   Quelle zu lange nicht gelaufen ist.
