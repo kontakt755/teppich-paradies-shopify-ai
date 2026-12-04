@@ -256,7 +256,27 @@
                 "aktiv": {% if tk_p.id == product.id %}true{% else %}false{% endif %},
                 "inkl": {% if tk_art == 'ketteln' and tk_ki != 'true' %}false{% else %}true{% endif %},
                 "mindest_cent": {{ tk_mindest | json }},
-                "aktion": {% capture tk_aktion %}{% render 'tp-aktion-laufend', product: tk_p %}{% endcapture %}{{ tk_aktion | strip | json }},
+                {%- comment -%}
+                  Aktionsabzug in der Kachel nur, wenn er eindeutig ist: keine eigene sichtbare
+                  Einzelaktion (kein Doppelabzug) und kein Rollenzuschnitt (dessen Einheit steht
+                  ausserhalb der Aktion). Sonst zeigt die Kachel den vollen Preis.
+                {%- endcomment -%}
+                {%- liquid
+                  assign tk_aktion = ''
+                  if tk_p.metafields.custom.zuschnitt_von_rolle.value == blank
+                    capture tk_eigen
+                      render 'tp-rabatt-sichtbar', product: tk_p
+                    endcapture
+                    assign tk_eigen = tk_eigen | strip
+                    if tk_eigen != 'ja'
+                      capture tk_aktion
+                        render 'tp-aktion-laufend', product: tk_p
+                      endcapture
+                      assign tk_aktion = tk_aktion | strip
+                    endif
+                  endif
+                -%}
+                "aktion": {{ tk_aktion | json }},
                 "max_l": {{ tk_ml | json }},
                 "zuschlag": {{ tk_p.metafields.service.formzuschlag.value | json }},
                 "v": {

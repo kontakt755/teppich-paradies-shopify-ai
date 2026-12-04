@@ -463,3 +463,18 @@ test('Zentrale Aktion: ab-Preis nach Abzug, voller Preis gestrichen', async () =
   assert.equal(cent(draussen, 'data-tp-ab-cent'), 14740);
   assert.doesNotMatch(draussen, /data-tp-ab-alt-cent/);
 });
+
+// Codex-Review PR 2590, Runde 2: Kostet der Rollenzuschnitt eine Einheit, steht sie in der
+// Zuschnittzeile ausserhalb der Aktion - der Abzug gilt fuer eine Einheit weniger.
+test('Zentrale Aktion mit kostenpflichtigem Rollenzuschnitt: eine Einheit weniger rabattiert', async () => {
+  const kollektion = { id: 7 };
+  const aktionen = [{ aktiv: { value: true }, start: { value: '2000-01-01' }, ende: { value: '2999-12-14' },
+    prozent: { value: 15 }, kollektion: { value: kollektion }, abrechnung_promille: { value: 191 } }];
+  const p = { ...produkt({ einheitCent: 57 }), collections: [kollektion] };
+  p.metafields.custom.zuschnitt_von_rolle = { value: { variants: [{ price: 57 }] } };
+  const h = await engine.parseAndRender(source, { product: p, all_products: kettelOk, variant: null, kopf: false },
+    { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } });
+  const voll = 120 * 57 + 460 * 19;
+  assert.match(h, new RegExp(`data-tp-ab-cent="${voll - 119 * 10}"`));
+  assert.match(h, new RegExp(`data-tp-ab-alt-cent="${voll}"`));
+});
