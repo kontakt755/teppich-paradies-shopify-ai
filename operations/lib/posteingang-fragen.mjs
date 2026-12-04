@@ -124,7 +124,7 @@ export function formatiereListe(liste) {
 }
 
 const ZAHLWOERTER = {
-  eins: 1, ein: 1, eine: 1, erstens: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9,
+  eins: 1, erstens: 1, zweitens: 2, drittens: 3, viertens: 4, fünftens: 5, fuenftens: 5, sechstens: 6, siebtens: 7, achtens: 8, neuntens: 9, zehntens: 10, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9,
   zehn: 10, elf: 11, zwölf: 12, zwoelf: 12, dreizehn: 13, vierzehn: 14, fünfzehn: 15, fuenfzehn: 15, sechzehn: 16, siebzehn: 17,
   achtzehn: 18, neunzehn: 19, zwanzig: 20,
 };
@@ -133,7 +133,7 @@ function aktionAus(text) {
   const t = text.toLowerCase().replace(/[\s.,;!?]+$/g, '').trim();
   if (!t) return null;
   if (/^(ja|jo|ok|okay|passt|gut|mach(en)?|einverstanden|vorschlag)$/.test(t)) return { aktion: 'ja' };
-  if (/^(nein|nö|ne|weg|ablegen|archiv(ieren)?|erledigt|egal|löschen|loeschen)$/.test(t)) return { aktion: 'nein' };
+  if (/^(nein|nö|ne|weg|ablegen|archiv(ieren)?|erledigt|egal|löschen|loeschen|kann weg|weg damit|wegsortieren|weg sortieren|sortieren|kann weg sortiert werden|auch ablegen|auch weg)$/.test(t)) return { aktion: 'nein' };
   if (/^(später|spaeter|morgen|warten|liegen lassen|noch nicht)$/.test(t)) return { aktion: 'spaeter' };
   if (/^(spam|betrug|phishing)$/.test(t)) return { aktion: 'spam' };
   return { aktion: 'text', text: text.replace(/^[:\-–\s]+/, '').trim().slice(0, 500) };
@@ -175,7 +175,7 @@ export function leseAntwort(nachricht, liste) {
   // Eine Zahl beginnt nur dann einen neuen Punkt, wenn ein Antwortwort oder ein Doppelpunkt folgt
   // (sonst gehoert sie zum Freitext: "3 schreib, dass wir am 12. 3 Muster schicken").
   // Gesprochenes (Whisper) schreibt "… ablegen. 10. Pruefen …": Zahl mit Punkt am Satzanfang trennt immer.
-  const START = /(^\s*|[.!?]\s+|[\s,;])(\d{1,2})(?:(?<=(?:^\s*|[.!?]\s+)\d{1,2})[.,)]\s+|[.)]?\s*:\s*|[.)]?\s+(?=(ja|jo|ok|okay|passt|gut|mach|machen|einverstanden|nein|nö|ne|weg|ablegen|archiv\w*|erledigt|egal|löschen|später|spaeter|morgen|warten|spam|betrug|phishing|antworte\w*|schreib\w*|sag\w*|frag\w*|ruf\w*|bitte|termin\w*|angebot\w*|karte|aufgabe)\b))/gi;
+  const START = /(^\s*|[.!?]\s+|[\s,;])(\d{1,2})(?:(?<=(?:^\s*|[.!?]\s+)\d{1,2})[.,)]\s+|[.)]?\s*:\s*|[.)]?\s+(?=(ja|jo|ok|okay|passt|gut|mach|machen|einverstanden|kann|nein|nö|ne|weg|ablegen|archiv\w*|erledigt|egal|löschen|später|spaeter|morgen|warten|spam|betrug|phishing|antworte\w*|schreib\w*|sag\w*|frag\w*|ruf\w*|bitte|termin\w*|angebot\w*|karte|aufgabe)\b))/gi;
   const starts = [...s.matchAll(START)].map(m => ({ nr: Number(m[2]), von: m.index + m[1].length, inhalt: m.index + m[0].length }));
   const antworten = [];
   const genannt = new Set();
