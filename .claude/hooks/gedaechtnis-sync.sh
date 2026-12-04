@@ -145,8 +145,12 @@ ATTR="$GITDIR/info/attributes"
 if grep -qxF '*.md merge=union' "$ATTR" 2>/dev/null; then
   grep -vxF '*.md merge=union' "$ATTR" > "$ATTR.neu" 2>/dev/null; mv "$ATTR.neu" "$ATTR" 2>/dev/null
 fi
-grep -qxF '/MEMORY.md merge=union' "$ATTR" 2>/dev/null \
-  || echo '/MEMORY.md merge=union' >> "$ATTR" 2>/dev/null
+if ! grep -qxF '/MEMORY.md merge=union' "$ATTR" 2>/dev/null; then
+  # Endet die Datei ohne Zeilenumbruch, klebte die Regel sonst an der letzten Zeile
+  # und Git verwuerfe beide (Codex-Review #2581, Runde 4).
+  if [ -s "$ATTR" ] && [ -n "$(tail -c 1 "$ATTR" 2>/dev/null)" ]; then echo >> "$ATTR" 2>/dev/null; fi
+  echo '/MEMORY.md merge=union' >> "$ATTR" 2>/dev/null
+fi
 
 case "$MODUS" in
   pull)

@@ -254,6 +254,17 @@ test('alte Einstellung `*.md merge=union` wird durch die enge Regel ersetzt', ()
   assert.match(attr, /^\/MEMORY\.md merge=union$/m);
 });
 
+test('Attributdatei ohne abschliessenden Zeilenumbruch: Regel kommt auf eine eigene Zeile', () => {
+  // Codex-Review #2581, Runde 4.
+  const { a } = aufbau();
+  mkdirSync(join(a, '.git', 'info'), { recursive: true });
+  writeFileSync(join(a, '.git', 'info', 'attributes'), '*.png binary');
+  sync('pull', a);
+  const attr = readFileSync(join(a, '.git', 'info', 'attributes'), 'utf8');
+  assert.equal(attr, '*.png binary\n/MEMORY.md merge=union\n');
+  assert.match(git(a, 'check-attr', 'merge', 'MEMORY.md'), /merge: union/);
+});
+
 test('alte Sperre, deren Besitzer noch laeuft, wird nicht uebernommen', () => {
   const { a } = aufbau();
   writeFileSync(join(a, 'n.md'), 'n\n');
