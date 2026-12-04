@@ -111,6 +111,13 @@ export function teilHinweis(beleg) {
   return beleg?.pdf?.teil === true || TEIL.test(normalisiere([beleg?.betreff, beleg?.auszug, ...(beleg?.anhaenge || [])].filter(Boolean).join('\n')));
 }
 
+const ANKUENDIGUNG = /voraussichtlich|geplant|erfolgt (?:erst |voraussichtlich )?(?:am|in|ab)\b|wird (?:am|in|ab|voraussichtlich)\b|werden (?:am|in|ab|voraussichtlich)\b|versandbereit|abholbereit|liefertermin|anlieferung (?:am|in|ab)|lieferung (?:am|in|ab) /;
+
+/** Kuendigt die Versandmeldung den Versand erst an? Dann ist nichts unterwegs. */
+export function ankuendigung(beleg) {
+  return ANKUENDIGUNG.test(normalisiere([beleg?.betreff, beleg?.auszug].filter(Boolean).join('\n')));
+}
+
 /** Hat der Beleg einen PDF-Anhang, der noch nicht gelesen wurde oder nicht lesbar war? */
 export function pdfUngeprueft(beleg) {
   return (beleg?.anhaenge || []).some(a => /\.pdf$/i.test(String(a))) && (!beleg.pdf || beleg.pdf.unlesbar === true);
@@ -165,7 +172,11 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
     const vArt = VERMERK_VON[b.art];
     if (!vArt) continue;
     // Ein Avis kuendigt oft nur einen Termin an (Codex-Review #2626): als Versandmeldung zaehlt es erst mit Sendungsnummer.
-    if (b.art === 'avis' && !b.sendung?.nummer) continue;
+    // Nennt es aber eine Teillieferung, sperrt es trotzdem (unten ueber den Stopp der ganzen Bestellung).
+    if (b.art === 'avis' && !b.sendung?.nummer) {
+      if (teilHinweis(b)) for (const id of b.zuordnung.orderIds) if (jeOrder.has(id)) stopp(b, id, null, 'Teillieferung laut Avis');
+      continue;
+    }
     const von = vonWem(b);
     for (const id of b.zuordnung.orderIds) {
       const k = jeOrder.get(id);
@@ -192,6 +203,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
     if (vorgaenge.size > 1) { alle(`Teilbeleg oder Widerspruch: ${vorgaenge.size} verschiedene ${ART_MEHRZAHL[art]}`); continue; }
     const b = neuester;
     if (teilHinweis(b)) { alle('Teillieferung oder Teilrechnung laut Beleg'); continue; }
+    // Versandmeldung, die erst ankuendigt ("Versand erfolgt am …", "voraussichtlich"): kein Versandnachweis.
+    if (art === 'versand' && ankuendigung(b)) { alle('Ankündigung, noch kein Versand'); continue; }
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
     if (!zeilen && positionen.length > 1) { alle('mehrere Positionen, der Beleg nennt keine lesbaren Mengen'); continue; }
     const versandtag = stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag;
@@ -202,6 +215,7 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       if (e.bestelltAm && Date.parse(b.datum) < Date.parse(e.bestelltAm) - TAG_MS) { halt('Beleg liegt vor der Bestellung'); continue; }
       if (art !== 'ab' && e.beschaffung?.ab?.pruefung?.menge === 'abweichung') { halt('AB weicht bei der Menge ab'); continue; }
       let menge = null;
+      let mengeGeprueft = false;
       if (zeilen) {
         // Eine Belegzeile darf nicht fuer zwei Positionen derselben Artikelnummer herhalten (Codex-Review #2620).
         if (p.sku && positionen.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) { halt('mehrere Positionen tragen dieselbe Artikelnummer'); continue; }
@@ -209,12 +223,15 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
         if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
         if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
         menge = Number.isFinite(z.menge) ? z.menge : null;
+        // Nur eine Belegzeile mit mindestens der bestellten Menge belegt "alles da" - Voraussetzung fuers stille Abhaken.
+        mengeGeprueft = menge !== null && Number.isFinite(p.mengeBestellt) && menge >= p.mengeBestellt;
       }
       const v = { orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: b.id, datum: b.datum, menge, grund: String(b.zuordnung.grund || b.zuordnung.stufe).slice(0, 160) };
       if (art === 'ab' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.liefertermin || ''))) v.liefertermin = b.liefertermin;
       if (art === 'rechnung') v.amVersandtag = versandtag === true ? true : versandtag === false ? false : null;
       // PDF-Anhang noch nicht gelesen oder unlesbar: eine Teilmenge koennte nur dort stehen - kein stilles Abhaken.
       if (pdfUngeprueft(b)) v.pdfOffen = true;
+      if (mengeGeprueft) v.mengeGeprueft = true;
       if (art === 'versand' && b.sendung?.nummer) v.sendung = { nummer: String(b.sendung.nummer).slice(0, 40), dienst: b.sendung.dienst || null };
       setzen.push(v);
     }
@@ -291,17 +308,19 @@ export function stillBuchung(p, eintrag) {
 /**
  * Alle stillen Buchungen ueber die Kandidaten: [{ orderId, lineItemId, ...stillBuchung }].
  * Gegen den HEUTIGEN Plan geprueft (`plan` = planeVermerke desselben Stands, Codex-Review #2626):
- *   - der ausloesende Vermerk muss heute noch genau so geplant sein (Beleg sicher zugeordnet, nicht gestoppt)
- *     und sein PDF gelesen;
+ *   - der ausloesende Vermerk muss heute noch genau so geplant sein (Beleg sicher zugeordnet, nicht gestoppt) und
+ *     seine Menge geprueft: eine Belegzeile zu dieser Position mit mindestens der bestellten Menge;
+ *   - kein Beleg dieser Position - gleich welcher Art - hat ein ungelesenes oder unlesbares PDF;
  *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
  *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an.
  */
 export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag } = {}) {
-  const gueltig = new Set((plan?.setzen || []).filter(v => !v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
+  const gueltig = new Set((plan?.setzen || []).filter(v => v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
+  const pdfOffen = new Set((plan?.setzen || []).filter(v => v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
   const gestoppt = new Set((plan?.gestoppt || []).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {
-    if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`)) continue;
+    if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`) || pdfOffen.has(`${k.orderId}|${p.lineItemId}`)) continue;
     const b = stillBuchung(p, eintragVon(k, p));
     if (b && gueltig.has(`${k.orderId}|${p.lineItemId}|${b.art}|${b.belegId}`)) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
   }

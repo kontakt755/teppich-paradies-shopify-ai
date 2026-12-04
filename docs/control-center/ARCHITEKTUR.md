@@ -2110,7 +2110,10 @@ nach „stimmt nicht“. Ein Avis zählt nur mit Sendungsnummer (sonst ist es ei
 den heutigen Plan (`planeStillBuchungen`): der auslösende Beleg muss noch sicher zugeordnet und sein PDF gelesen
 sein (auch Lieferschein-PDFs werden gelesen; ein PDF ohne Text gilt als unlesbar), und ein Stopp gleich welcher
 Belegart an der Position oder Bestellung (Teillieferung, Storno, Sammelbeleg, Widerspruch, mehrere Positionen ohne
-lesbare Mengen) hält auch die Buchung über den anderen Beleg an. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
+lesbare Mengen) hält auch die Buchung über den anderen Beleg an. Außerdem nur mit **geprüfter Menge**: der Beleg
+nennt eine Zeile zu dieser Position (Artikelnummer) mit mindestens der bestellten Menge; kündigt die Versandmeldung
+den Versand erst an („erfolgt am …“, „voraussichtlich“), bucht sie nicht. Fehlt etwas davon, bleibt es beim Hinweis
+mit Knopf. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
 `auftragsSchrittSetzen` mit Schritt „raus“ – derselbe Weg wie der Versand-Dialog: lokaler Schritt
 (`rausVon: Belegdienst`, Notiz „Still abgehakt laut Beleg: …“), dann Shopify-Versand **mit Versandmail an den
 Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchungen je Lauf. Schalter `still` in

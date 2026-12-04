@@ -355,7 +355,8 @@ test('Codex #2626: Stopp einer Belegart haelt die stille Buchung ueber die ander
   const rechnungVermerk = { belegId: 'r1', datum: '2026-12-03T10:00:00.000Z', amVersandtag: true, quelle: 'beleg' };
   const k = () => [auftrag('1001', [pos('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kunde', belegvermerke: { rechnung: rechnungVermerk } } })])];
   const still = (belege, kandidaten = k()) => planeStillBuchungen({ plan: plane(belege, kandidaten), kandidaten });
-  const r1 = extra => beleg('r1', 'rechnung', ['1001'], extra);
+  const zeile = { artikel: 'SKU-l1', menge: 1, einheit: 'STK' };
+  const r1 = extra => beleg('r1', 'rechnung', ['1001'], { preise: { positionen: [zeile] }, ...extra });
   assert.deepEqual(still([r1()]).map(b => [b.lineItemId, b.art, b.belegId]), [['l1', 'rechnung', 'r1']], 'Grundfall: sichere Rechnung am Versandtag');
   // Teillieferung laut Lieferschein: die Rechnung allein darf nicht mehr buchen.
   assert.deepEqual(still([r1(), beleg('ls', 'lieferschein', ['1001'], { betreff: 'Teillieferung' })]), []);
@@ -373,4 +374,28 @@ test('Codex #2626: Stopp einer Belegart haelt die stille Buchung ueber die ander
 test('Codex #2626: still Abgehaktes ueber die Versandmeldung zaehlt auch ohne Rechnungsvermerk', () => {
   const m = messungAus({ positionen: [{ lieferant: 'A', weg: 'hersteller', eintrag: { status: 'raus', rausVon: 'Belegdienst', belegvermerke: { versand: { belegId: 'v', datum: '2026-12-03T08:00:00.000Z', quelle: 'beleg' } } } }] });
   assert.equal(m.A.still, 1);
+});
+
+test('Codex #2626 Runde 2: Ankuendigung, Teil-Avis, fremdes PDF und ungepruefte Menge halten das stille Abhaken an', async () => {
+  const { planeStillBuchungen, ankuendigung } = await import('../lib/belegvermerke.mjs');
+  const zeile = { artikel: 'SKU-l1', menge: 1, einheit: 'STK' };
+  const vermerke = { rechnung: { belegId: 'r1', datum: '2026-12-03T10:00:00.000Z', amVersandtag: true, quelle: 'beleg' }, versand: { belegId: 'ls', datum: '2026-12-03T10:00:00.000Z', quelle: 'beleg' } };
+  const k = (mengeBestellt = 1) => [auftrag('1001', [pos('l1', { mengeBestellt, eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kunde', belegvermerke: vermerke } })])];
+  const still = (belege, kandidaten = k()) => planeStillBuchungen({ plan: plane(belege, kandidaten), kandidaten });
+  const r1 = extra => beleg('r1', 'rechnung', ['1001'], { preise: { positionen: [zeile] }, ...extra });
+  const ls = extra => beleg('ls', 'lieferschein', ['1001'], { preise: { positionen: [zeile] }, ...extra });
+  assert.equal(still([r1(), ls()]).length, 1, 'Grundfall');
+  // Avis mit Sendungsnummer, das den Versand erst ankuendigt.
+  assert.equal(ankuendigung({ betreff: 'Versandavis', auszug: 'Der Versand erfolgt erst am 10.12.' }), true);
+  assert.equal(ankuendigung({ betreff: 'Lieferschein 55', auszug: 'Ihre Ware wurde heute an DHL übergeben.' }), false);
+  const avis = beleg('av', 'avis', ['1001'], { auszug: 'Der Versand erfolgt erst am 10.12.', sendung: { nummer: '123456789012' }, preise: { positionen: [zeile] } });
+  const nurAvis = [auftrag('1001', [pos('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kunde', belegvermerke: { versand: { belegId: 'av', datum: 'x', quelle: 'beleg' } } } })])];
+  assert.deepEqual(still([avis], nurAvis), []);
+  // Avis ohne Sendungsnummer nennt eine Teillieferung: die Rechnung bucht nicht.
+  assert.deepEqual(still([r1(), beleg('av', 'avis', ['1001'], { betreff: 'Avis: Teillieferung' })]), []);
+  // Das PDF der Rechnung ist ungelesen: auch der Lieferschein bucht nicht.
+  assert.deepEqual(still([r1({ anhaenge: ['R.pdf'] }), ls()]), []);
+  // Menge nicht geprueft: Beleg ohne Zeilen, oder weniger als bestellt (auch in Metern).
+  assert.deepEqual(still([beleg('r1', 'rechnung', ['1001'])]), []);
+  assert.deepEqual(still([r1({ preise: { positionen: [{ artikel: 'SKU-l1', menge: 2, einheit: 'm' }] } })], k(10)), []);
 });

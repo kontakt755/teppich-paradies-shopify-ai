@@ -16,3 +16,8 @@
   Belegart (Teillieferung, Storno, Sammelbeleg) und ein ungelesenes oder unlesbares PDF halten die stille Buchung an;
   auch Lieferschein-PDFs werden gelesen; Shopify-Fehler zählen als „Shopify offen“; nach der Obergrenze läuft der
   Dienst weiter; still Abgehaktes zählt auch ohne Rechnungsvermerk.
+- Codex-Review Runde 2 (5 P1) behoben: Versandmeldungen, die erst ankündigen, buchen nicht; ein Avis mit Teillieferung
+  sperrt auch ohne Sendungsnummer; ein ungelesenes PDF irgendeines Belegs der Position sperrt; still gebucht wird nur
+  mit geprüfter Menge (Belegzeile zur Position mit mindestens der bestellten Menge); Lesbarkeit je PDF-Anhang.
+  Folge: Mit dem Stand vom 04.12. würde nichts still gebucht (keine Belegzeile mit geprüfter Menge) – die drei
+  Hinweise „vermutlich versendet“ bleiben beim Klick.

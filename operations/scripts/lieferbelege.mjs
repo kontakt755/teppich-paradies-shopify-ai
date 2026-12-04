@@ -136,7 +136,7 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
   const angaben = Object.fromEntries(Object.entries(texte).map(([id, pdfs]) => {
     const text = pdfs.filter(Boolean).join('\n');
     const b = offen.find(x => x.id === id);
-    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null, teil: teilImPdf(text), unlesbar: !text.trim() }];
+    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()) }];
   }));
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
   return { gelesen: n.gelesen, offen: offen.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin };

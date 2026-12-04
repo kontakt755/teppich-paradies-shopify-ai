@@ -754,8 +754,11 @@ test('belegStillBuchen: ohne Schalter trocken; scharf setzt "raus" laut Versandm
   const key = `${ziel.orderId}::${ziel.lineItemId}`;
   const schalter = (dir, s) => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(s));
 
+  // Still gebucht wird nur mit gepruefter Menge: der Lieferschein m3 nennt die Position mit der bestellten Menge.
+  const mitMenge = dir => preiseSetzen({ m3: [{ artikel: 'TEST-A-1', menge: 1, einheit: 'STK', netto: 6 }] }, { privatDir: dir, jetzt: JETZT });
   // Ware geht zu uns (kein Vermerk "kunde"): nie still gebucht.
   const zuUns = privat();
+  mitMenge(zuUns);
   setzeStatus(auftragsstatusPfad(zuUns), { ...ziel, status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
   schalter(zuUns, { vermerke: 'scharf', still: 'scharf' });
   const apiUns = apiFuer(zuUns);
@@ -764,6 +767,7 @@ test('belegStillBuchen: ohne Schalter trocken; scharf setzt "raus" laut Versandm
   assert.equal(leseAlle(auftragsstatusPfad(zuUns))[key].status, 'bestellt');
 
   const dir = privat();
+  mitMenge(dir);
   const f = auftragsstatusPfad(dir);
   setzeStatus(f, { ...ziel, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
   schalter(dir, { vermerke: 'scharf' });
