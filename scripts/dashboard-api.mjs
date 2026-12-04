@@ -2961,7 +2961,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
       // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
-      const plan = planeStillBuchungen({ plan: planeVermerke(kontext), kandidaten: kontext.kandidaten })
+      const plan = planeStillBuchungen({ plan: planeVermerke(kontext), kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng })
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
       const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
       const ergebnis = { modus: m, geplant: plan.length, gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };

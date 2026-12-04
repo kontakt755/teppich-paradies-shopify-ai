@@ -2108,12 +2108,14 @@ Versandmeldung (Lieferschein/Avis, neuer Belegvermerk `versand` „Versandmeldun
 mit `rechnungAmVersandtag: true`. Nie bei Mustern, Ware zu uns/zum Kettler/aus dem Lager, gesperrtem Vermerk oder
 nach „stimmt nicht“. Ein Avis zählt nur mit Sendungsnummer (sonst ist es eine Terminankündigung). Geprüft wird gegen
 den heutigen Plan (`planeStillBuchungen`): der auslösende Beleg muss noch sicher zugeordnet und sein PDF gelesen
-sein (auch Lieferschein-PDFs werden gelesen; ein PDF ohne Text gilt als unlesbar), und ein Stopp gleich welcher
+sein, und ein Stopp gleich welcher
 Belegart an der Position oder Bestellung (Teillieferung, Storno, Sammelbeleg, Widerspruch, mehrere Positionen ohne
-lesbare Mengen) hält auch die Buchung über den anderen Beleg an. Außerdem nur mit **geprüfter Menge**: der Beleg
-nennt eine Zeile zu dieser Position (Artikelnummer) mit mindestens der bestellten Menge; kündigt die Versandmeldung
-den Versand erst an („erfolgt am …“, „voraussichtlich“), bucht sie nicht. Fehlt etwas davon, bleibt es beim Hinweis
-mit Knopf. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
+lesbare Mengen) hält auch die Buchung über den anderen Beleg an. Kündigt die Versandmeldung den Versand
+erst an („erfolgt am …“, „voraussichtlich“), bucht sie nicht. **Locker oder streng:** Der Benutzer hat am 04.12.2026
+in Kenntnis von vier offenen P1 des Codex-Reviews die lockere Fassung gewählt – ohne Mengen- und PDF-Prüfung. Die
+strenge Fassung (`"stillStreng": true` in `lieferbelege/einstellungen.json`) verlangt zusätzlich eine Belegzeile zur
+Position mit mindestens der bestellten Menge und kein ungelesenes PDF. Bekannte Lücken der lockeren Fassung: eine
+Versandmeldung „wird morgen versendet“ mit Sendungsnummer, Teilmengen ohne Schlüsselwort, Mengen in fremder Einheit. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
 `auftragsSchrittSetzen` mit Schritt „raus“ – derselbe Weg wie der Versand-Dialog: lokaler Schritt
 (`rausVon: Belegdienst`, Notiz „Still abgehakt laut Beleg: …“), dann Shopify-Versand **mit Versandmail an den
 Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchungen je Lauf. Schalter `still` in

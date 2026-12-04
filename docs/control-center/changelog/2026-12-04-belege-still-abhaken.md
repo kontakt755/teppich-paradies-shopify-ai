@@ -21,3 +21,7 @@
   mit geprüfter Menge (Belegzeile zur Position mit mindestens der bestellten Menge); Lesbarkeit je PDF-Anhang.
   Folge: Mit dem Stand vom 04.12. würde nichts still gebucht (keine Belegzeile mit geprüfter Menge) – die drei
   Hinweise „vermutlich versendet“ bleiben beim Klick.
+- Entscheidung des Benutzers (04.12.2026, „Locker mergen“): Merge trotz vier offener P1 der dritten Codex-Runde, scharf,
+  ohne Mengen- und PDF-Prüfung. Die strenge Fassung bleibt als Schalter `stillStreng`. Offene P1: Zukunftsavis mit
+  Sendungsnummer, Avis ohne Nummer überspringt PDF-/Mengenprüfung, Teilmenge auf der Rechnung neben vollem
+  Lieferschein, Mengenvergleich ohne Einheiten.

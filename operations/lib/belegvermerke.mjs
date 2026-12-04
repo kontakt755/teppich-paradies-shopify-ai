@@ -32,15 +32,15 @@ export function leseBelegEinstellungen(privatDir) {
   let roh;
   try { roh = fs.readFileSync(einstellungenPfad(privatDir), 'utf8'); } catch (e) {
     const m = e?.code === 'ENOENT' ? 'trocken' : 'aus';
-    return { vermerke: m, still: m };
+    return { vermerke: m, still: m, stillStreng: false };
   }
   try {
     const d = JSON.parse(roh);
     const vermerke = MODI.includes(d?.vermerke) ? d.vermerke : 'aus';
     // Stilles Abhaken (Stufe 3): eigener Schalter `still`; fehlt er, laeuft es trocken mit. Nie schaerfer als die Vermerke.
     const still = d?.still === undefined ? 'trocken' : MODI.includes(d.still) ? d.still : 'aus';
-    return { vermerke, still: vermerke === 'aus' ? 'aus' : still === 'scharf' && vermerke !== 'scharf' ? 'trocken' : still };
-  } catch { return { vermerke: 'aus', still: 'aus' }; }
+    return { vermerke, still: vermerke === 'aus' ? 'aus' : still === 'scharf' && vermerke !== 'scharf' ? 'trocken' : still, stillStreng: d?.stillStreng === true };
+  } catch { return { vermerke: 'aus', still: 'aus', stillStreng: false }; }
 }
 
 /** Letzter Stand des Laufs oder null (fehlt/kaputt: der Bericht laesst die Zeile dann weg). */

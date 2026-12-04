@@ -214,7 +214,7 @@ async function main(argv) {
     let bisher = {};
     try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
     console.log(`${feld === 'still' ? 'Stilles Abhaken' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }

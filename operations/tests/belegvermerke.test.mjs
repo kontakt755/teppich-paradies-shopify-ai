@@ -320,7 +320,7 @@ test('Codex Runde 2: der Rechnungsvermerk haelt fest, in welchem Schritt die Pos
 
 test('Stufe 3: Schalter still - fehlt er, trocken; nie schaerfer als die Belegvermerke; Sekretaer-Zeile nennt still Abgehaktes', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-still-'));
-  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken' });
+  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken', stillStreng: false });
   fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
   const setze = d => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(d));
   setze({ vermerke: 'scharf' });

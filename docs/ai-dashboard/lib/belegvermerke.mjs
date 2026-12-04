@@ -308,15 +308,17 @@ export function stillBuchung(p, eintrag) {
 /**
  * Alle stillen Buchungen ueber die Kandidaten: [{ orderId, lineItemId, ...stillBuchung }].
  * Gegen den HEUTIGEN Plan geprueft (`plan` = planeVermerke desselben Stands, Codex-Review #2626):
- *   - der ausloesende Vermerk muss heute noch genau so geplant sein (Beleg sicher zugeordnet, nicht gestoppt) und
- *     seine Menge geprueft: eine Belegzeile zu dieser Position mit mindestens der bestellten Menge;
- *   - kein Beleg dieser Position - gleich welcher Art - hat ein ungelesenes oder unlesbares PDF;
+ *   - der ausloesende Vermerk muss heute noch genau so geplant sein (Beleg sicher zugeordnet, nicht gestoppt);
+ *   - `streng: true` verlangt zusaetzlich eine gepruefte Menge (Belegzeile zur Position mit mindestens der bestellten
+ *     Menge) und dass kein Beleg der Position ein ungelesenes oder unlesbares PDF hat. Der Benutzer hat am 04.12.2026
+ *     in Kenntnis der offenen Review-Befunde die lockere Fassung gewaehlt ("Locker mergen"): ohne Mengen- und
+ *     PDF-Pruefung. Schalter `stillStreng` in lieferbelege/einstellungen.json stellt die strenge Fassung ein;
  *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
  *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an.
  */
-export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag } = {}) {
-  const gueltig = new Set((plan?.setzen || []).filter(v => v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
-  const pdfOffen = new Set((plan?.setzen || []).filter(v => v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
+export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false } = {}) {
+  const gueltig = new Set((plan?.setzen || []).filter(v => !streng || v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
+  const pdfOffen = new Set((plan?.setzen || []).filter(v => streng && v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
   const gestoppt = new Set((plan?.gestoppt || []).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {

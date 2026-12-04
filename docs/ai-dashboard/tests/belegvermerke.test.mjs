@@ -354,7 +354,7 @@ test('Codex #2626: Stopp einer Belegart haelt die stille Buchung ueber die ander
   const { planeStillBuchungen } = await import('../lib/belegvermerke.mjs');
   const rechnungVermerk = { belegId: 'r1', datum: '2026-12-03T10:00:00.000Z', amVersandtag: true, quelle: 'beleg' };
   const k = () => [auftrag('1001', [pos('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kunde', belegvermerke: { rechnung: rechnungVermerk } } })])];
-  const still = (belege, kandidaten = k()) => planeStillBuchungen({ plan: plane(belege, kandidaten), kandidaten });
+  const still = (belege, kandidaten = k()) => planeStillBuchungen({ plan: plane(belege, kandidaten), kandidaten, streng: true });
   const zeile = { artikel: 'SKU-l1', menge: 1, einheit: 'STK' };
   const r1 = extra => beleg('r1', 'rechnung', ['1001'], { preise: { positionen: [zeile] }, ...extra });
   assert.deepEqual(still([r1()]).map(b => [b.lineItemId, b.art, b.belegId]), [['l1', 'rechnung', 'r1']], 'Grundfall: sichere Rechnung am Versandtag');
@@ -381,7 +381,7 @@ test('Codex #2626 Runde 2: Ankuendigung, Teil-Avis, fremdes PDF und ungepruefte 
   const zeile = { artikel: 'SKU-l1', menge: 1, einheit: 'STK' };
   const vermerke = { rechnung: { belegId: 'r1', datum: '2026-12-03T10:00:00.000Z', amVersandtag: true, quelle: 'beleg' }, versand: { belegId: 'ls', datum: '2026-12-03T10:00:00.000Z', quelle: 'beleg' } };
   const k = (mengeBestellt = 1) => [auftrag('1001', [pos('l1', { mengeBestellt, eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kunde', belegvermerke: vermerke } })])];
-  const still = (belege, kandidaten = k()) => planeStillBuchungen({ plan: plane(belege, kandidaten), kandidaten });
+  const still = (belege, kandidaten = k(), streng = true) => planeStillBuchungen({ plan: plane(belege, kandidaten), kandidaten, streng });
   const r1 = extra => beleg('r1', 'rechnung', ['1001'], { preise: { positionen: [zeile] }, ...extra });
   const ls = extra => beleg('ls', 'lieferschein', ['1001'], { preise: { positionen: [zeile] }, ...extra });
   assert.equal(still([r1(), ls()]).length, 1, 'Grundfall');
@@ -398,4 +398,8 @@ test('Codex #2626 Runde 2: Ankuendigung, Teil-Avis, fremdes PDF und ungepruefte 
   // Menge nicht geprueft: Beleg ohne Zeilen, oder weniger als bestellt (auch in Metern).
   assert.deepEqual(still([beleg('r1', 'rechnung', ['1001'])]), []);
   assert.deepEqual(still([r1({ preise: { positionen: [{ artikel: 'SKU-l1', menge: 2, einheit: 'm' }] } })], k(10)), []);
+  // Locker (Wahl des Benutzers 04.12.2026): ohne Mengen- und PDF-Pruefung wird gebucht - Stopps gelten weiter.
+  assert.equal(still([beleg('r1', 'rechnung', ['1001']), beleg('ls', 'lieferschein', ['1001'])], k(), false).length, 1);
+  assert.equal(still([r1({ anhaenge: ['R.pdf'] }), ls()], k(), false).length, 1);
+  assert.deepEqual(still([r1(), beleg('av', 'avis', ['1001'], { betreff: 'Avis: Teillieferung' })], k(), false), []);
 });
