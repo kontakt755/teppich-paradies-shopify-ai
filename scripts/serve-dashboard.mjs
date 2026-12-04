@@ -816,12 +816,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Danach Stufe 3 (stilles Abhaken, Schalter `still`): nur wenn der Vermerklauf gerade gerechnet hat - also nach einer
       // Aenderung - und nie zwei Laeufe gleichzeitig.
       let stillLaeuft = false;
+      let stillRest = false; // der letzte Lauf hat nicht alles geschafft (Obergrenze je Lauf): weiter, auch ohne neue Belege
       const belegLauf = async () => {
         try {
           const r = api.belegvermerkeNachziehen();
-          if (r?.uebersprungen || stillLaeuft) return;
+          if ((r?.uebersprungen && !stillRest) || stillLaeuft) return;
           stillLaeuft = true;
-          try { await api.belegStillBuchen(); } finally { stillLaeuft = false; }
+          try { stillRest = ((await api.belegStillBuchen())?.rest || 0) > 0; } finally { stillLaeuft = false; }
         } catch (e) { logFehler('belegvermerke', String(e?.message || e).split('\n')[0]); }
       };
       setInterval(belegLauf, 60_000).unref();

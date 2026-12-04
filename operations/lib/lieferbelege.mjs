@@ -406,7 +406,7 @@ export function preiseSetzen(preise, { privatDir, jetzt = new Date() } = {}) {
 export function pdfAngabenOffen({ privatDir, jetzt = new Date() } = {}) {
   const ab = jetzt.getTime() - PREISE_TAGE * 86400000;
   return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
-    .filter(b => ['ab', 'rechnung'].includes(b.art) && b.pdf === undefined && Date.parse(b.datum) >= ab && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
+    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && b.pdf === undefined && Date.parse(b.datum) >= ab && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
     .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
 }
@@ -424,7 +424,8 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
       if (!b || !a || typeof a !== 'object') continue;
       const nummern = (Array.isArray(a.nummern) ? a.nummern : []).filter(x => /^#\d{4,6}$/.test(String(x))).slice(0, 20);
       // teil: das PDF nennt eine Teilrechnung/Teillieferung - stoppt die Automatik (lib/belegvermerke.mjs, teilHinweis).
-      b.pdf = { am: jetzt.toISOString(), ...(a.teil === true ? { teil: true } : {}) };
+      // unlesbar: kein Text im PDF (Scan, Lesefehler) - "keine Teilmenge" ist dann nicht belegt, das stille Abhaken wartet.
+      b.pdf = { am: jetzt.toISOString(), ...(a.teil === true ? { teil: true } : {}), ...(a.unlesbar === true ? { unlesbar: true } : {}) };
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
       if (b.art === 'ab' && !b.liefertermin && /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || ''))) { b.liefertermin = a.liefertermin; n.mitTermin += 1; }

@@ -12,3 +12,7 @@
   Hersteller. Eine verschickte Versandmail lässt sich nicht zurückholen. Ohne Sendungsnummer im Beleg geht die Mail
   ohne Sendungsverfolgung raus. Ware zu uns, zum Kettler oder ohne vermerktes Lieferziel wird nie still gebucht.
 - **Nächste Stufe:** Messung ab 18.12.2026 auswerten (Werkbank), dann Auslöser je Lieferant nachschärfen.
+- Codex-Review Runde 1 (3 P1, 2 P2, 1 P3) behoben: ein Avis zählt nur mit Sendungsnummer; ein Stopp gleich welcher
+  Belegart (Teillieferung, Storno, Sammelbeleg) und ein ungelesenes oder unlesbares PDF halten die stille Buchung an;
+  auch Lieferschein-PDFs werden gelesen; Shopify-Fehler zählen als „Shopify offen“; nach der Obergrenze läuft der
+  Dienst weiter; still Abgehaktes zählt auch ohne Rechnungsvermerk.

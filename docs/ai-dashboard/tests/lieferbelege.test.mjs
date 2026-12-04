@@ -777,6 +777,7 @@ test('belegStillBuchen: ohne Schalter trocken; scharf setzt "raus" laut Versandm
   schalter(dir, { vermerke: 'scharf', still: 'scharf' });
   const scharf = await api.belegStillBuchen();
   assert.deepEqual([scharf.modus, scharf.geplant, scharf.gebucht, scharf.fehler], ['scharf', 1, 1, 0]);
+  assert.equal(scharf.shopifyOffen, 1, 'ohne Shopify-Zugang gilt der lokale Schritt, die Buchung bleibt als Nachholen offen (Codex #2626)');
   const e = leseAlle(f)[key];
   assert.deepEqual([e.status, e.rausVon], ['raus', 'Belegdienst']);
   assert.match(e.rausNotiz, /Still abgehakt laut Beleg: Versandmeldung vom 15\.10\./);

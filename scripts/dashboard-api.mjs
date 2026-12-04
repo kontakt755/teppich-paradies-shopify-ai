@@ -98,7 +98,7 @@ import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotsta
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf } from '../operations/lib/belegvermerke.mjs';
-import { planeStillBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { planeStillBuchungen, planeVermerke } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
@@ -1321,6 +1321,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   }
 
   let musterSofortLauf = null;
+  const stillBlockiert = new Set(); // Positionen, deren stille Buchung in diesem Prozess scheiterte (bis zum Neustart)
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
@@ -2959,22 +2960,28 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (m === 'aus') return { modus: 'aus', uebersprungen: true };
       const kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
-      const plan = planeStillBuchungen(kontext.kandidaten);
+      // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
+      const plan = planeStillBuchungen({ plan: planeVermerke(kontext), kandidaten: kontext.kandidaten })
+        .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
       const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
-      const ergebnis = { modus: m, geplant: plan.length, gebucht: 0, fehler: 0, arten };
+      const ergebnis = { modus: m, geplant: plan.length, gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
       if (m === 'scharf') {
         for (const b of plan.slice(0, STILL_MAX)) {
           try {
             const dienst = b.sendung?.dienst && VERSANDDIENSTE.includes(b.sendung.dienst) ? b.sendung.dienst : null;
-            await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: [b.lineItemId], notiz: b.notiz,
+            const r = await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: [b.lineItemId], notiz: b.notiz,
               versand: { benachrichtigen: true, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
             ergebnis.gebucht += 1;
+            // Der lokale Schritt steht; hat Shopify nicht gebucht, bleibt das wie beim Klick als Nachholen an der Position.
+            if (!['gebucht', 'bereits'].includes(r?.shopify?.status)) ergebnis.shopifyOffen += 1;
           } catch (e) {
             ergebnis.fehler += 1;
+            stillBlockiert.add(`${b.orderId}::${b.lineItemId}`);
             logFehler('belege-still', String(e?.message || e).split('\n')[0]);
           }
         }
-        if (ergebnis.gebucht) audit({ actor: BELEG_ACTOR, action: 'still-abgehakt', gebucht: ergebnis.gebucht, arten });
+        ergebnis.rest = Math.max(0, plan.length - STILL_MAX);
+        if (ergebnis.gebucht) audit({ actor: BELEG_ACTOR, action: 'still-abgehakt', gebucht: ergebnis.gebucht, shopifyOffen: ergebnis.shopifyOffen, arten });
       }
       // Nur der Dienstlauf (ohne `modus`) schreibt den Stand - ein Probelauf von Hand ueberschreibt ihn nicht.
       if (!modus) merkeStillLauf(dir, ergebnis, now());

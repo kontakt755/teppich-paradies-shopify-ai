@@ -111,6 +111,11 @@ export function teilHinweis(beleg) {
   return beleg?.pdf?.teil === true || TEIL.test(normalisiere([beleg?.betreff, beleg?.auszug, ...(beleg?.anhaenge || [])].filter(Boolean).join('\n')));
 }
 
+/** Hat der Beleg einen PDF-Anhang, der noch nicht gelesen wurde oder nicht lesbar war? */
+export function pdfUngeprueft(beleg) {
+  return (beleg?.anhaenge || []).some(a => /\.pdf$/i.test(String(a))) && (!beleg.pdf || beleg.pdf.unlesbar === true);
+}
+
 const TEIL_PDF = /teil-?(?:lieferung|rechnung|menge|sendung)(?!en)|rest-?(?:menge|lieferung)(?!en)|teilweise (?:geliefert|berechnet|versandt|versendet)|\b(?:liefer)?rueckstand\b|\bnachlieferung\b/;
 
 /**
@@ -159,6 +164,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
   for (const b of fest) {
     const vArt = VERMERK_VON[b.art];
     if (!vArt) continue;
+    // Ein Avis kuendigt oft nur einen Termin an (Codex-Review #2626): als Versandmeldung zaehlt es erst mit Sendungsnummer.
+    if (b.art === 'avis' && !b.sendung?.nummer) continue;
     const von = vonWem(b);
     for (const id of b.zuordnung.orderIds) {
       const k = jeOrder.get(id);
@@ -206,6 +213,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       const v = { orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: b.id, datum: b.datum, menge, grund: String(b.zuordnung.grund || b.zuordnung.stufe).slice(0, 160) };
       if (art === 'ab' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.liefertermin || ''))) v.liefertermin = b.liefertermin;
       if (art === 'rechnung') v.amVersandtag = versandtag === true ? true : versandtag === false ? false : null;
+      // PDF-Anhang noch nicht gelesen oder unlesbar: eine Teilmenge koennte nur dort stehen - kein stilles Abhaken.
+      if (pdfUngeprueft(b)) v.pdfOffen = true;
       if (art === 'versand' && b.sendung?.nummer) v.sendung = { nummer: String(b.sendung.nummer).slice(0, 40), dienst: b.sendung.dienst || null };
       setzen.push(v);
     }
@@ -272,18 +281,29 @@ export function stillBuchung(p, eintrag) {
   const lw = lieferwegVon(p, eintrag, { vorschlag: false });
   if (!lw?.belegt || !['hersteller', 'baustelle'].includes(lw.weg)) return null;
   const { rechnung: r, versand: v } = eintrag.belegvermerke || {};
-  if (verworfen(r) || verworfen(v)) return null;
-  if (v && !v.gesperrt) return { art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
-  if (r && !r.gesperrt && r.amVersandtag === true) return { art: 'rechnung', belegId: r.belegId, datum: r.datum, sendung: null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(r.datum)}` };
+  // Belegartuebergreifend: ein "stimmt nicht" oder ein gesperrter Vermerk (Teilmenge, Storno, Zuordnung geloest) haelt an.
+  if (verworfen(r) || verworfen(v) || r?.gesperrt || v?.gesperrt) return null;
+  if (v) return { art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
+  if (r && r.amVersandtag === true) return { art: 'rechnung', belegId: r.belegId, datum: r.datum, sendung: null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(r.datum)}` };
   return null;
 }
 
-/** Alle stillen Buchungen ueber die Kandidaten: [{ orderId, lineItemId, ...stillBuchung }]. */
-export function planeStillBuchungen(kandidaten = [], eintragVon = (k, p) => p.eintrag) {
+/**
+ * Alle stillen Buchungen ueber die Kandidaten: [{ orderId, lineItemId, ...stillBuchung }].
+ * Gegen den HEUTIGEN Plan geprueft (`plan` = planeVermerke desselben Stands, Codex-Review #2626):
+ *   - der ausloesende Vermerk muss heute noch genau so geplant sein (Beleg sicher zugeordnet, nicht gestoppt)
+ *     und sein PDF gelesen;
+ *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
+ *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an.
+ */
+export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag } = {}) {
+  const gueltig = new Set((plan?.setzen || []).filter(v => !v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
+  const gestoppt = new Set((plan?.gestoppt || []).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {
-    const b = p?.lineItemId ? stillBuchung(p, eintragVon(k, p)) : null;
-    if (b) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
+    if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`)) continue;
+    const b = stillBuchung(p, eintragVon(k, p));
+    if (b && gueltig.has(`${k.orderId}|${p.lineItemId}|${b.art}|${b.belegId}`)) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
   }
   return liste;
 }
@@ -329,12 +349,13 @@ export function messungAus({ positionen = [], belege = [] } = {}) {
   const fuer = id => (je[id] ||= { rechnungen: 0, tage: [], nachtraeglich: 0, still: 0, vorschlaege: { gesamt: 0, bestaetigt: 0, verworfen: 0, offen: 0 }, trefferquote: null,
     versandmeldungen: { gesamt: 0, mitSendungsnummer: 0, sicherZugeordnet: 0 } });
   for (const { lieferant, weg, eintrag: e } of positionen) {
+    // Still abgehakt (Stufe 3): der Dienst hat selbst gebucht - weder ein bestaetigter Vorschlag noch eine Messung der
+    // Tage; gezaehlt auch ohne Rechnungsvermerk (Buchung ueber die Versandmeldung).
+    if (lieferant && e?.rausVon === 'Belegdienst') { fuer(lieferant).still += 1; continue; }
     const r = e?.belegvermerke?.rechnung;
     if (!r || !lieferant) continue;
     const m = fuer(lieferant);
     m.rechnungen += 1;
-    // Still abgehakt (Stufe 3): der Dienst hat selbst gebucht - weder ein bestaetigter Vorschlag noch eine Messung der Tage.
-    if (e.rausVon === 'Belegdienst') { m.still += 1; continue; }
     const zuKunde = ['hersteller', 'baustelle'].includes(weg);
     const ende = zuKunde ? (e.rausAm || (e.status === 'erledigt' ? e.erledigtAm : null)) : (e.geliefertAm || e.rausAm || null);
     const tage = ende ? tageZwischen(r.datum, ende) : null;

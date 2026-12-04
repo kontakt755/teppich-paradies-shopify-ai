@@ -2106,8 +2106,11 @@ Shopify buchen“. `stillBuchung` (`lib/belegvermerke.mjs`) erlaubt die Buchung 
 Lieferziel Kunde **beim Bestellen vermerkt** wurde (die Stammroute reicht nicht), mit sicher zugeordneter
 Versandmeldung (Lieferschein/Avis, neuer Belegvermerk `versand` „Versandmeldung da“) oder Rechnung eines Lieferanten
 mit `rechnungAmVersandtag: true`. Nie bei Mustern, Ware zu uns/zum Kettler/aus dem Lager, gesperrtem Vermerk oder
-nach „stimmt nicht“; Sammelbeleg, Teilbeleg, Storno und mehrere Positionen ohne lesbare Mengen stoppen schon beim
-Vermerk. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
+nach „stimmt nicht“. Ein Avis zählt nur mit Sendungsnummer (sonst ist es eine Terminankündigung). Geprüft wird gegen
+den heutigen Plan (`planeStillBuchungen`): der auslösende Beleg muss noch sicher zugeordnet und sein PDF gelesen
+sein (auch Lieferschein-PDFs werden gelesen; ein PDF ohne Text gilt als unlesbar), und ein Stopp gleich welcher
+Belegart an der Position oder Bestellung (Teillieferung, Storno, Sammelbeleg, Widerspruch, mehrere Positionen ohne
+lesbare Mengen) hält auch die Buchung über den anderen Beleg an. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
 `auftragsSchrittSetzen` mit Schritt „raus“ – derselbe Weg wie der Versand-Dialog: lokaler Schritt
 (`rausVon: Belegdienst`, Notiz „Still abgehakt laut Beleg: …“), dann Shopify-Versand **mit Versandmail an den
 Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchungen je Lauf. Schalter `still` in
