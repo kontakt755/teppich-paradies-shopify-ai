@@ -134,3 +134,11 @@ test('„nicht nötig“: diese Woche keine Datei', async () => {
   assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, telegramSenden: ohneTelegram })).schritt, 'verworfen');
   assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, telegramSenden: ohneTelegram })).schritt, 'nichts');
 });
+
+test('nichts zu zahlen: keine Karte, keine Nachricht', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf({ zeilen: ZEILEN.slice(2) });
+  const r = await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
+  assert.equal(r.schritt, 'nichts-zu-zahlen');
+  assert.equal(offeneFreigaben(privat, FREITAG_10).offen.filter(k => k.quelle === 'zahlung').length, 0);
+});

@@ -253,7 +253,7 @@ function zahlungQuelle(privat) {
   const vorschlaege = [];
   if (e.stand === 'auszug-fehlt') {
     vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:auszug`), quelle: 'zahlung', art: ART_ZAHLUNG.auszug, zusatz: `letzte Buchung ${e.auszugBis || 'unbekannt'}: Umsätze als CSV in Downloads speichern`, seit: e.erstelltAm, link: '', intern: true, abhakbar: false });
-  } else if (e.stand === 'wartet-freigabe') {
+  } else if (e.stand === 'wartet-freigabe' && e.zahlungen > 0) {
     const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
     vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
   }
