@@ -143,7 +143,7 @@ import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
-import { musterPackliste, ohneMusterMoeglich } from '../docs/ai-dashboard/lib/muster-packen.mjs';
+import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
 import { privatDir, readJsonIfExists, leseFehler, readJsonGecacht } from './dashboard-api/json-lesen.mjs';
 import { auslaufOffen, leseBildrechte, lexikonAmpeln, ampelKurz, linksAusLexikon, rollenbreiteInMetern, lexikonSuchHinweis, lexikonListenEintrag } from './dashboard-api/lexikon-hilfen.mjs';
@@ -2036,10 +2036,31 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      *                  dort geht das Muster immer so weg, auch als letztes im Umschlag; die Ware bleibt unberuehrt.
      *   versand-verstanden  { packSchluessel: [...] } nimmt die roten Versandhinweise weg.
      */
+    /**
+     * Mehrere Muster auf einmal (Packstation, 04.12.2026): { text } wie diktiert ("Princessa 3S57, 3S58, Astro 764").
+     * Eindeutige Treffer werden abgehakt (wie "haken"), Mehrdeutiges nur gemeldet. Gepackt/verschickt wird nichts -
+     * das bleibt der Klick des Menschen. Antwort: Posten mit Status und Stand je beruehrtem Umschlag.
+     */
+    kundenMusterZuordnen(payload = {}, benutzer = null) {
+      if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Dieser Zugang darf Muster packen nur ansehen.');
+      const eingabe = typeof payload.text === 'string' ? payload.text.trim().slice(0, 2000) : '';
+      if (!eingabe) throw new ApiError(400, 'Bitte eintippen oder diktieren, welche Muster angekommen sind.');
+      const liste = this.kundenMusterPacken();
+      if (!liste.verfuegbar) throw new ApiError(409, liste.hinweis || 'Die Packliste ist gerade nicht lesbar.');
+      const { posten, haken } = musterZuordnen(liste.kunden || [], eingabe);
+      for (const [packSchluessel, lineItemIds] of haken) this.kundenMusterPackenSetzen({ packSchluessel, aktion: 'haken', lineItemIds, an: true }, benutzer);
+      const beruehrt = new Set(posten.map(p => p.packSchluessel).filter(Boolean));
+      const danach = haken.size ? this.kundenMusterPacken().kunden || [] : liste.kunden || [];
+      const umschlaege = danach.filter(k => beruehrt.has(k.packSchluessel)).map(umschlagStand);
+      if (haken.size) merke(benutzer, null, 'Muster zugeordnet (Packstation)', `${[...haken.values()].flat().length} Muster in ${haken.size} Umschlag/Umschlägen`);
+      return { ok: true, posten, umschlaege };
+    },
+
     async kundenMusterPackenSchreiben(payload = {}, benutzer = null) {
       // "Eingeworfen" (#1937) gibt es seit 06.11.2026 nicht mehr: eine noch offene alte Seite sagt das ehrlich.
       if (['eingeworfen', 'eingeworfen-zurueck'].includes(payload?.aktion)) throw new ApiError(409, 'Diese Seite ist veraltet: „Gepackt“ verschickt jetzt sofort. Bitte neu laden.');
       if (payload?.aktion === 'versand-verstanden') return this.kundenMusterVersandVerstanden(payload, benutzer);
+      if (payload?.aktion === 'zuordnen') return this.kundenMusterZuordnen(payload, benutzer);
       if ((payload?.aktion ?? 'gepackt') === 'gepackt' && payload?.gepackt === true) return this.kundenMusterGepacktVerschicken(payload, benutzer);
       if (payload?.aktion === 'ohne-muster') {
         if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Dieser Zugang darf Muster packen nur ansehen.');
