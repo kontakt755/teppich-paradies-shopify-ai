@@ -25,7 +25,7 @@ import { ampelPlakette } from '../../bausteine/ampel.mjs';
 import { kunden, telLink, kundenAuftragKarte, ratgeberKnopf, ZAHLUNG_TEXT, VERSAND_TEXT, statusText } from './gemeinsam.mjs';
 import { zeitleisteBlock, auftragAusZeile, zeitleisteKlick } from './zeitleiste.mjs';
 import { oeffneVersandDialog } from '../einkauf/versand.mjs';
-import { bestellinhalt } from '../../lib/bestellinhalt.mjs';
+import { bestellinhalt, wareZeilen } from '../../lib/bestellinhalt.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
 import { kundenmailFrage } from '../../bausteine/kundenmail.mjs';
 import { aktualisiereMusteretiketten, bestellungsEtikettenDrucken, musteretikettenBlock, musteretikettenKlick } from './musteretiketten.mjs';
@@ -99,6 +99,11 @@ function ampelGrund(z) {
   const a = ampelVon(z);
   return `${a.stufe ? `<div>${ampelPlakette(a.stufe, a.wort, { titel: a.titel })}</div>` : ''}${nebenGruende(z, a)}`;
 }
+/** Karte: Hauptgrund und Zusatzgruende nebeneinander in einer umbrechenden Zeile statt untereinander. */
+function ampelPlaketten(z) {
+  const a = ampelVon(z);
+  return `${a.stufe ? ampelPlakette(a.stufe, a.wort, { titel: a.titel }) : ''}${nebenGruende(z, a)}`;
+}
 /**
  * Zusatzgruende mit Knopf, die an der Ampel nicht gewonnen haben (z. B. "vermutlich versendet" hinter "Ueberfaellig"):
  * als eigene Zeile mit ihren Knoepfen - sonst saehe niemand den Hinweis genau dort, wo er den Handgriff aendert.
@@ -116,9 +121,9 @@ function grundKnopf(z, a) {
     : ` <button type="button" class="btn btn-sm${k.leise ? ' btn-ghost' : ''}" data-bq-grund="${esc(a.grund)}" data-bq-aktion="${esc(k.aktion || '')}" data-bq-order="${esc(z.orderId)}">${esc(k.text)}</button>`)).join('');
 }
 /** Naechster Handgriff: bei Rot/Gelb der Handgriff der Ampel ("Lieferanten anrufen · heute"), sonst der Arbeitsstand. */
-function handgriffHtml(z) {
+function handgriffHtml(z, { fett = false } = {}) {
   const a = ampelVon(z);
-  if (!a.stufe) return esc(klartext(arbeitsstand(z).naechstes));
+  if (!a.stufe) return fett ? `<strong class="bq-handgriff">${esc(klartext(arbeitsstand(z).naechstes))}</strong>` : esc(klartext(arbeitsstand(z).naechstes));
   const griff = klartext(handgriffText(a));
   // Nur der eine Handgriff: der Arbeitsstand darunter sagte dasselbe noch einmal in anderen Worten.
   return `<strong class="bq-handgriff">${esc(griff)}</strong>${grundKnopf(z, a)}`;
@@ -271,13 +276,17 @@ function weitereAngaben(z, tagListe) {
  * Was bestellt wurde, ohne Aufklappen (Inhaber 2026-10-13): bei Mustern Produkt und Farben und
  * woher sie kommen, bei Ware die Artikel. Steht unter der Zeile ueber die ganze Breite.
  */
-function inhaltHtml(z, { kurz = false } = {}) {
+function inhaltHtml(z, { kurz = false, karte = false } = {}) {
   const i = bestellinhalt(z.auftrag?.positionen);
   const zeilen = [];
   if (i.muster.anzahl) {
     zeilen.push(`<div class="bq-inhalt-zeile"><span class="bq-art">${esc(i.muster.anzahl === 1 ? '1 Muster' : `${i.muster.anzahl} Muster`)}</span> <span class="bq-was">${esc(i.muster.text)}</span>${i.muster.herkunft ? ` <span class="bq-herkunft">${esc(i.muster.herkunft)}</span>` : ''}<button type="button" class="btn btn-sm btn-ghost bq-aufkleber" data-bq-musteretiketten-open="${esc(z.orderId)}">Musteraufkleber ansehen</button></div>`);
   }
-  if (i.ware.anzahl) {
+  if (i.ware.anzahl && karte) {
+    // Karte: eine Zeile je Artikel, hoechstens zwei, der Rest als "+N weitere" (Details zeigen alles).
+    const w = wareZeilen(z.auftrag?.positionen, { max: 2 });
+    zeilen.push(`<div class="bq-inhalt-zeile bq-artikel"><span class="bq-art bq-art-ware">${esc(i.ware.anzahl === 1 ? '1 Artikel' : `${i.ware.anzahl} Artikel`)}</span><span class="bq-artikelliste">${w.zeilen.map((t, n) => `<span class="bq-artikelzeile"><span class="bq-was" title="${esc(t)}">${esc(t)}</span>${w.mehr && n === w.zeilen.length - 1 ? `<span class="bq-mehr">+${w.mehr} weitere</span>` : ''}</span>`).join('')}</span></div>`);
+  } else if (i.ware.anzahl) {
     zeilen.push(`<div class="bq-inhalt-zeile"><span class="bq-art bq-art-ware">${esc(i.ware.anzahl === 1 ? '1 Artikel' : `${i.ware.anzahl} Artikel`)}</span> <span class="bq-was">${esc(i.ware.text)}</span></div>`);
   }
   if (z.musterAutomatik) zeilen.push(musterAutomatikHtml(z.musterAutomatik, { kurz }));
@@ -364,27 +373,31 @@ function bestellzeileHtml(z, { kompakt = false } = {}) {
 
 function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
   const offen = kunden.erweitert.has(z.orderId);
-  const inhalt = kompakt && !offen ? '' : inhaltHtml(z, { kurz: !offen });
+  const inhalt = kompakt && !offen ? '' : inhaltHtml(z, { kurz: !offen, karte: true });
   const pk = fortschrittKlasse(sichtbarerFortschritt(z)?.stufe);
   const a = ampelVon(z);
-  const grund = '';
   // Einzeiler: Nummer, Kunde und worauf gewartet wird - Details erst nach dem Antippen.
   if (kompakt && !offen) return `<div class="row bq-karte bq-kompakt" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="false" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} aufklappen">
     <div><div class="t">${ampelPunkt(z)}${esc(z.orderName)} · ${wertText(z.kundenname)}</div>
       <div class="m">${esc(a.wort || arbeitsstand(z).stand)} · ${esc(klartext(arbeitsstand(z).naechstes))}</div></div>
     <div class="r"><span class="small muted">▼</span></div>
   </div>`;
-  return `<div class="row bq-karte${a.stufe ? ` ampel-karte ${a.stufe}` : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${kunden.erweitert.has(z.orderId)}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} auf- oder zuklappen">
-    <div>
-      <div class="t">${ampelPunkt(z)}${hakenKnopf(z)}${esc(z.orderName)}${neuBadge(z)}${gruppiert ? '' : ` · ${wertText(z.kundenname)}`}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''}</div>
-      <div class="m">${betragText(z)} · ${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)} · ${fmtDate(z.datum)}</div>
-      <div class="m">${ampelGrund(z)}<span class="bq-fortschritt ${pk}">${esc(arbeitsstand(z).stand)}</span></div>
-      <div class="m">${handgriffHtml(z)}</div>
-      ${rueckrufMarke(z)}${grund}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
+  // Eine abgegrenzte Karte je Bestellung (Inhaber 04.12.2026): oben eine Zeile - Punkt, Nummer, Kunde,
+  // Datum und Betrag, rechts der naechste Schritt fett; darunter die Plaketten in einer Zeile (der
+  // Stand nur klein dahinter) und die Artikel. Die Zahlung steht nur da, wenn sie vom Normalfall abweicht.
+  const zahlung = z.zahlungsstatus !== 'PAID' ? ` · ${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}` : '';
+  return `<div class="row bq-karte${a.stufe ? ` ampel-karte ${a.stufe}` : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${offen}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} auf- oder zuklappen">
+    <div class="bq-karte-inhalt">
+      <div class="bq-kopf">
+        <div class="t bq-id">${ampelPunkt(z)}${hakenKnopf(z)}${esc(z.orderName)}${neuBadge(z)}${gruppiert ? '' : ` · ${wertText(z.kundenname)}`}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''} <span class="bq-meta">${fmtDate(z.datum)} · ${betragText(z)}${zahlung}</span></div>
+        <div class="bq-schritt">${handgriffHtml(z, { fett: true })}</div>
+      </div>
+      <div class="bq-plaketten">${ampelPlaketten(z)}<span class="bq-fortschritt bq-stand ${pk}">${esc(arbeitsstand(z).stand)}</span></div>
+      ${rueckrufMarke(z)}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
     </div>
-    <div class="r"><span class="small muted">${kunden.erweitert.has(z.orderId) ? 'zuklappen ▲' : 'Details ▼'}</span></div>
+    <div class="r"><span class="small muted">${offen ? 'zuklappen ▲' : 'Details ▼'}</span></div>
   </div>
-  ${kunden.erweitert.has(z.orderId) ? `<div class="bq-detail-mobil">${musteretikettenBlock(z)}${zeitleisteBlock(auftragAusZeile(z), { kontakt: true })}<details><summary>Artikel und Beleg ansehen</summary>${kundenAuftragKarte(z.auftrag, { ohneStatus: true })}</details>${bestellzeileAktionen(z)}</div>` : ''}`;
+  ${offen ? `<div class="bq-detail-mobil">${musteretikettenBlock(z)}${zeitleisteBlock(auftragAusZeile(z), { kontakt: true })}<details><summary>Artikel und Beleg ansehen</summary>${kundenAuftragKarte(z.auftrag, { ohneStatus: true })}</details>${bestellzeileAktionen(z)}</div>` : ''}`;
 }
 
 export function viewKundenBestellungen() {
