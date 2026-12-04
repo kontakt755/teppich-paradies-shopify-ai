@@ -114,3 +114,18 @@ test('Abholer schreibt Sprachnachricht ab und bestaetigt mit dem Gehoerten', asy
   assert.equal(r.posteingang, 2);
   assert.match(gesendet[0], /^Gehört: „Eins ja, zwei nein\.“\nVerstanden: 1 ja, 2 ablegen/);
 });
+
+test('Gruppen: erst Bearbeiten, dann Ablegen; "Ablegen passt" und Nummernlisten', () => {
+  const l = baueListe([
+    { thread: 'thread01', kurz: 'A', thema: 'x', vorschlag: 'ablegen (14 Werbung)' },
+    { thread: 'thread02', kurz: 'B', thema: 'y', art: 'antwort', vorschlag: 'Entwurf: kommt Montag' },
+    { thread: 'thread03', kurz: 'C', thema: 'z', vorschlag: 'ablegen' },
+    { thread: 'thread04', kurz: 'D', thema: 'w', art: 'aufgabe', vorschlag: 'bleibt – braucht Chat' },
+  ]);
+  assert.deepEqual(l.punkte.map(p => `${p.nr}${p.kurz}`), ['1B', '2D', '3A', '4C']);
+  const text = formatiereListe(l);
+  assert.ok(text.indexOf('ZUM BEARBEITEN') < text.indexOf('ZUM ABLEGEN'));
+  const k = t => leseAntwort(t, l).antworten.map(a => `${a.nr}${a.aktion}`).join(' ');
+  assert.equal(k('Ablegen passt. 1 ja, 4 behalten'), '1ja 3ja 4spaeter');
+  assert.equal(k('Ablegen passt, aber 3 behalten. Bei 1., 2. würde ich es auch ablegen.'), '1nein 2nein 3spaeter 4ja');
+});

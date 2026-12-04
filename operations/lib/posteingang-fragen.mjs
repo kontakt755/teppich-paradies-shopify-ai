@@ -52,6 +52,9 @@ export function bereinige(text, max) {
  * Neue Liste aus den Eintraegen der KI. Nummern 1..n in der gelieferten Reihenfolge (Wichtiges zuerst).
  * @param eintraege [{ thread, kurz, thema, art, vorschlag }]
  */
+/** Vorschlag ist reines Ablegen (archivieren, ggf. mit Label). */
+export const istAblage = v => /^(ablegen|archivieren|weg)\b/i.test(String(v || '').trim());
+
 export function baueListe(eintraege, { jetzt = new Date() } = {}) {
   if (!Array.isArray(eintraege)) throw new Error('Eintraege muessen eine Liste sein');
   const gesehen = new Set();
@@ -70,7 +73,11 @@ export function baueListe(eintraege, { jetzt = new Date() } = {}) {
       vorschlag: bereinige(e.vorschlag, MAX_VORSCHLAG) || 'ablegen',
     });
   }
-  return { erstellt: jetzt.toISOString(), punkte };
+  // Erst alles zum Bearbeiten, danach der Block "Zum Ablegen" (Inhaber 04.12.: "Ablegen passt" fuer alle auf einmal).
+  for (const p of punkte) p.ablage = istAblage(p.vorschlag);
+  const sortiert = [...punkte.filter(p => !p.ablage), ...punkte.filter(p => p.ablage)];
+  sortiert.forEach((p, i) => { p.nr = i + 1; });
+  return { erstellt: jetzt.toISOString(), punkte: sortiert };
 }
 
 /** Beginn des aktuellen Buendels (7 oder 13 Uhr, Ortszeit) oder null vor 7 Uhr. */
@@ -94,17 +101,26 @@ export function sollSenden({ vorher, jetzt = new Date(), erzwingen = false }) {
 export function formatiereListe(liste) {
   const n = liste.punkte.length;
   if (!n) return 'Posteingang kontakt@: nichts offen.';
-  const kopf = `Posteingang kontakt@ – ${n} offen`;
-  const fuss = 'Antwort z. B.: „1 ja, 2 nein, 3 später, 4 Spam, 5 antworte: …“ (ja = Vorschlag umsetzen)';
-  const zeilen = [];
-  let laenge = kopf.length + fuss.length + 10;
-  for (const p of liste.punkte) {
-    const z = `${p.nr} · ${p.kurz}, ${p.thema} · ${ARTEN[p.art]}\n   → ${p.vorschlag}`;
-    if (laenge + z.length + 2 > TELEGRAM_MAX_ZEICHEN) { zeilen.push(`… und ${n - p.nr + 1} weitere im nächsten Bündel`); break; }
-    zeilen.push(z);
-    laenge += z.length + 2;
+  const bearbeiten = liste.punkte.filter(p => !p.ablage);
+  const ablage = liste.punkte.filter(p => p.ablage);
+  const kopf = `Posteingang kontakt@ – ${bearbeiten.length} zum Bearbeiten, ${ablage.length} zum Ablegen`;
+  const fuss = 'Antwort z. B.: „Ablegen passt. 2 ja, 3 nein, 5 antworte: …, 14 behalten“ (ja = Vorschlag umsetzen)';
+  const bloecke = [];
+  if (bearbeiten.length) bloecke.push(['ZUM BEARBEITEN', bearbeiten.map(p => `${p.nr} · ${p.kurz}, ${p.thema} · ${ARTEN[p.art]}\n   → ${p.vorschlag}`)]);
+  if (ablage.length) bloecke.push(['ZUM ABLEGEN (Vorschlag)', ablage.map(p => `${p.nr} · ${p.kurz}, ${p.thema}`)]);
+  let laenge = kopf.length + fuss.length + 40;
+  const teile = [];
+  let gezeigt = 0;
+  for (const [titel, zeilen] of bloecke) {
+    const drin = [];
+    for (const z of zeilen) {
+      if (laenge + z.length + 1 > TELEGRAM_MAX_ZEICHEN) break;
+      drin.push(z); laenge += z.length + 1; gezeigt += 1;
+    }
+    if (drin.length) teile.push(`${titel}\n${drin.join('\n')}`);
   }
-  return `${kopf}\n\n${zeilen.join('\n')}\n\n${fuss}`;
+  if (gezeigt < n) teile.push(`… und ${n - gezeigt} weitere im nächsten Bündel`);
+  return `${kopf}\n\n${teile.join('\n\n')}\n\n${fuss}`;
 }
 
 const ZAHLWOERTER = {
@@ -141,6 +157,18 @@ export function leseAntwort(nachricht, liste) {
   // Sammelantwort ("rest nein", "alle anderen später") herausnehmen, bevor die Nummern gelesen werden.
   let sammelAktion = null;
   s = s.replace(/[\s,;.](alle|rest|alles andere|die anderen|alle anderen)\s+(ja|nein|später|spaeter|spam|ablegen|weg|archivieren)\b/i, (m, _w, akt) => { sammelAktion = aktionAus(akt).aktion; return ' '; });
+  // Mehrere Nummern, eine Handlung: "bei 8., 10., 12. wuerde ich es auch ablegen" -> "8 nein 10 nein 12 nein".
+  s = s.replace(/(?:\bbei\s+)?((?:\d{1,2}[.,]?\s*(?:,|\bund\b|\boder\b)?\s*){2,})((?:\s*\b(?:würde|wuerde|ich|es|die|das|auch|bitte|gerne|gern|kannst|du|man|sollen|soll|kann)\b)*)\s*(ablegen|weg|nein|ja|später|spaeter|spam|behalten)\b/gi, (m, zahlen, _f, akt) => {
+    const nrn = zahlen.match(/\d{1,2}/g) || [];
+    if (nrn.length < 2) return m;
+    const a = /behalten/i.test(akt) ? 'später' : akt;
+    return ` ${nrn.map(n => `${n} ${a}`).join(' ')} `;
+  });
+  // "Ablegen passt" / "Ablage ok": alle Punkte im Block "Zum Ablegen", die nicht einzeln genannt werden, auf ja.
+  let ablageOk = false;
+  s = s.replace(/(^|[\s,;.])(?:die\s+)?(ablegen|ablage|abzulegen\w*)\s+(passt|ok|okay|ja|einverstanden|alles gut|gut)\b/i, (m, vor) => { ablageOk = true; return `${vor} `; });
+  // "14 behalten" = nicht ablegen, bleibt im Posteingang.
+  s = s.replace(/(\d{1,2})[.,]?\s+(behalten|bleibt|drin lassen|nicht ablegen)\b/gi, '$1 später');
   // Bereich ("alles bis 30 auch ablegen", "von 21 bis 30 nein"): gilt fuer alle nicht einzeln genannten Nummern darin.
   let bereich = null;
   s = s.replace(/[\s,;.](?:und\s+)?(?:alles|alle|die)?\s*(?:von\s+(\d{1,2})\s+)?bis\s+(\d{1,2})\s+(?:auch\s+)?(ja|nein|später|spaeter|spam|ablegen|weg|archivieren)\b/i, (m, von, bis, akt) => { bereich = { von: von ? Number(von) : null, bis: Number(bis), aktion: aktionAus(akt).aktion }; return ' '; });
@@ -161,6 +189,9 @@ export function leseAntwort(nachricht, liste) {
     genannt.add(st.nr);
     antworten.push({ nr: st.nr, thread: p.thread, ...a });
   });
+  if (ablageOk) {
+    for (const p of punkte.values()) if (p.ablage && !genannt.has(p.nr)) { genannt.add(p.nr); antworten.push({ nr: p.nr, thread: p.thread, aktion: 'ja' }); }
+  }
   if (bereich) {
     const von = bereich.von ?? Math.max(0, ...antworten.map(a => a.nr)) + 1;
     for (const p of punkte.values()) if (!genannt.has(p.nr) && p.nr >= von && p.nr <= bereich.bis) { genannt.add(p.nr); antworten.push({ nr: p.nr, thread: p.thread, aktion: bereich.aktion }); }
