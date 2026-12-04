@@ -139,6 +139,7 @@
     "worktrees:aufraeumen": "node scripts/worktrees-aufraeumen.mjs",
     "ratgeber:pdf": "node scripts/ratgeber-pdf.mjs",
     "ki:frag": "node scripts/ki-austausch.mjs",
+    "codex:spiegel": "node scripts/codex-spiegel.mjs",
     "gedaechtnis:sync": "bash .claude/hooks/gedaechtnis-sync.sh --streng",
     "social": "node social/scripts/social.mjs",
     "social:test": "node scripts/test-temp.mjs --test social/tests/*.test.mjs",

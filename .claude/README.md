@@ -28,6 +28,7 @@
 | `skills/theme-audit/` | nur lesendes Theme-Audit mit Pruefliste; uebernommen aus zwei MIT-Skills (Quellen in `QUELLEN.md`), Bericht nach `docs/audits/` |
 | `hooks/pre-commit-unmerged-branch.sh`, `hooks/SETUP.md` | Git-Pre-Commit-Hook gegen Commits auf alten, nie gemergten Branches (warnt ab 7, blockiert ab 30 Tagen; AGENTS.md Fallstrick 6). Vergleicht seit 16.10. mit `origin/main` statt dem lokalen `main`. Wirkt nur, wenn er je Rechner installiert ist (`hooks/SETUP.md`; auf dem Mac seit 16.10.) |
 | `agents/control-center.md` | Dashboard-Mitarbeiter (Subagent), arbeitet nach dem Skill oben |
+| `.agents/skills/`, `.codex/agents/*.toml` (ausserhalb dieses Ordners) | Kopien von `skills/` und `agents/` fuer Codex, **erzeugt** mit `npm run -s codex:spiegel` (Audit Nr. 19), nie von Hand aendern; `qa/tests/codex-spiegel.test.mjs` schlaegt bei Abweichung fehl. `.codex/hooks/` und `.codex/hooks.json` sind Schutz-Hooks und gehoeren nicht dazu |
 
 ## Plugin godmode (Arbeitsmodus, `AGENTS.md`)
 
