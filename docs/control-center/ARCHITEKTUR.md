@@ -2143,9 +2143,11 @@ Mengen bleiben beim Klick (Hersteller berechnen Positionen teils einzeln).
 
 **Avisierung an den Kunden (Benutzer 04.12.2026).** Derselbe Weg gilt für die Avisierung eines Lieferanten mit
 `avisIstVersand: true` in den Stammdaten (derzeit Lieferant A): „… wird Ihnen angeliefert! Adresse: …“. Sie zählt nur,
-wenn sie genau einer Bestellung sicher zugeordnet ist und die Postleitzahl der Lieferadresse der Bestellung in der
-Adresse der Mail steht (`avisAnKunde`) – die meisten Avisierungen gehen an uns oder den Kettler, „steht zur Abholung
-bereit“ zählt nie. Zwei Avisierungen mit verschiedenen Vorgängen zur selben Bestellung sind Teillieferungen (Klick);
+wenn sie genau einer Bestellung sicher zugeordnet ist und Postleitzahl und Straße samt Hausnummer der Lieferadresse
+der Bestellung in der Adresse der Mail stehen (`avisAnKunde`) – die meisten Avisierungen gehen an uns oder den
+Kettler (der auch im Ort des Kunden sitzen kann), „steht zur Abholung bereit“ zählt nie. Ein genannter Anliefertag
+darf höchstens vier Tage nach der Mail liegen (`avisTerminNah`), sonst ist es eine Terminankündigung. Zwei
+Avisierungen mit verschiedenen Vorgängen zur selben Bestellung – auch eine davon an uns – sind Teillieferungen (Klick);
 ohne Mengenzeilen bucht der Dienst nur bei einer einzigen Warenposition. Im Vermerklauf wird eine solche Avisierung
 zum Vermerk „Versandmeldung“, auch ohne Sendungsnummer und trotz „Anlieferung am …“; liegt daneben ein Lieferschein,
 gilt der Lieferschein.

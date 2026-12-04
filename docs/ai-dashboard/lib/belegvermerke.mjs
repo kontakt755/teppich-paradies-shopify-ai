@@ -139,19 +139,38 @@ export function teilImPdf(text) {
 
 const UNSERE_PLZ = '16515';
 
-/**
- * Geht die Avisierung an den Kunden? "… wird Ihnen angeliefert! Adresse: <Name, Strasse, PLZ Ort> Siehe …": die
- * Postleitzahl der Lieferadresse der Bestellung muss in dieser Adresse stehen. Eine fremde PLZ allein reicht nicht -
- * sie ist oft der Kettler. Abholung ("steht zur Abholung bereit") und Lieferung an uns zaehlen nie.
- */
-// Vorgang einer Avisierung aus dem Betreff ("Vorgang: TP050 0331"): dieselbe Mail kommt oft mehrfach, zwei
+// Vorgang einer Avisierung aus dem Betreff ("Vorgang: AB12 0007"): dieselbe Mail kommt oft mehrfach, zwei
 // verschiedene Vorgaenge zur selben Bestellung sind Teillieferungen. Ohne lesbaren Vorgang zaehlt jede Mail einzeln.
 const vorgangVon = b => /vorgang:?\s*([a-z0-9]+[ \/]*\d+)/.exec(normalisiere(b.betreff))?.[1].replace(/[^a-z0-9]/g, '') || `id:${b.id}`;
+const avisText = beleg => normalisiere(String(beleg?.auszug ?? '').replace(/\s+/g, ' '));
+const adressKern = t => normalisiere(t).replace(/strasse|str\./g, 'str').replace(/[^a-z0-9]/g, '');
 
-export function avisAnKunde(beleg, plz) {
+/**
+ * Geht die Avisierung an den Kunden? "… wird Ihnen angeliefert! Adresse: <Name, Strasse, PLZ Ort> Siehe …": Postleitzahl
+ * UND Strasse samt Hausnummer der Lieferadresse der Bestellung muessen in dieser Adresse stehen. Eine fremde PLZ allein
+ * reicht nicht (oft der Kettler), dieselbe PLZ allein auch nicht (der Kettler kann im selben Ort sitzen). Abholung
+ * ("steht zur Abholung bereit") und Lieferung an uns zaehlen nie.
+ */
+export function avisAnKunde(beleg, plz, strasse) {
   if (!/^\d{5}$/.test(String(plz ?? '')) || plz === UNSERE_PLZ) return false;
-  const m = /wird ihnen angeliefert\W{0,5}adresse:(.{0,200}?)(?:siehe |anlieferung am |$)/.exec(normalisiere(String(beleg?.auszug ?? '').replace(/\s+/g, ' ')));
-  return !!m && [...m[1].matchAll(/(?<!\d)(\d{5})(?!\d)/g)].some(x => x[1] === plz);
+  // Shopify fuehrt im Strassenfeld oft einen Zusatz davor ("Firma, Strasse 1"): der letzte Teil mit Hausnummer zaehlt.
+  const str = adressKern(String(strasse ?? '').split(',').map(t => t.trim()).filter(t => /\d/.test(t)).pop() ?? '');
+  if (str.length < 4) return false;
+  const m = /wird ihnen angeliefert\W{0,5}adresse:(.{0,200}?)(?:siehe |anlieferung am \d|$)/.exec(avisText(beleg));
+  return !!m && [...m[1].matchAll(/(?<!\d)(\d{5})(?!\d)/g)].some(x => x[1] === plz) && new RegExp(`${str}(?!\\d)|${str}${plz}`).test(adressKern(m[1]));
+}
+
+/**
+ * Nennt die Avisierung einen Anliefertag ("Anlieferung am 24.11.26"), darf er hoechstens vier Tage nach der Mail
+ * liegen (Wochenende eingerechnet) - sonst ist sie eine Terminankuendigung, die Ware ist noch nicht auf der Tour.
+ */
+export function avisTerminNah(beleg) {
+  const m = /anlieferung am (\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(avisText(beleg));
+  if (!m) return true;
+  const jahr = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]);
+  if (!istDatum(jahr, Number(m[2]), Number(m[1]))) return false;
+  const tage = (Date.UTC(jahr, Number(m[2]) - 1, Number(m[1])) - Date.parse(String(beleg?.datum).slice(0, 10))) / TAG_MS;
+  return Number.isFinite(tage) && tage <= 4;
 }
 
 const gleich = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -186,6 +205,14 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
 
   const gruppen = new Map();
   const avisVersand = new Set();
+  const avisGilt = b => stammdaten?.lieferanten?.[vonWem(b)]?.avisIstVersand === true;
+  // Alle Avisierungen eines solchen Lieferanten je Bestellung nach Vorgang - auch die an uns oder den Kettler:
+  // zwei Vorgaenge sind Teillieferungen, dann zaehlt keine als Versand.
+  const avisVorgaenge = new Map();
+  for (const b of fest) {
+    if (b.art !== 'avis' || !avisGilt(b)) continue;
+    for (const id of b.zuordnung.orderIds) { const key = `${id}|${vonWem(b)}`; avisVorgaenge.set(key, (avisVorgaenge.get(key) || new Set()).add(vorgangVon(b))); }
+  }
   for (const b of fest) {
     const vArt = VERMERK_VON[b.art];
     if (!vArt) continue;
@@ -195,7 +222,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
     // Bestellung nennt und an die Lieferadresse des Kunden geht - dann ist die Ware auf der Tour.
     if (b.art === 'avis' && !b.sendung?.nummer) {
       const k1 = b.zuordnung.orderIds.length === 1 ? jeOrder.get(b.zuordnung.orderIds[0]) : null;
-      if (k1 && !teilHinweis(b) && stammdaten?.lieferanten?.[vonWem(b)]?.avisIstVersand === true && avisAnKunde(b, k1.plz)) avisVersand.add(b.id);
+      if (k1 && !teilHinweis(b) && avisGilt(b) && avisVorgaenge.get(`${k1.orderId}|${vonWem(b)}`)?.size === 1
+        && avisAnKunde(b, k1.plz, k1.strasse) && avisTerminNah(b)) avisVersand.add(b.id);
       else {
         if (teilHinweis(b)) for (const id of b.zuordnung.orderIds) if (jeOrder.has(id)) stopp(b, id, null, 'Teillieferung laut Avis');
         continue;
@@ -207,7 +235,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       if (!k) continue;
       if (b.zuordnung.orderIds.length > 1) { stopp(b, id, null, 'Sammelbeleg über mehrere Bestellungen'); continue; }
       if (!von) { stopp(b, id, null, 'Absender ist keinem Lieferanten zugeordnet'); continue; }
-      if (!k.lieferanten.includes(von)) { stopp(b, id, null, 'Absender liefert für diese Bestellung nichts'); continue; }
+      // Die Kunden-Avisierung wurde frueher uebersprungen: sie setzt hier keinen bestellweiten Stopp (den Rest regelt die Direktbuchung).
+      if (!k.lieferanten.includes(von)) { if (!avisVersand.has(b.id)) stopp(b, id, null, 'Absender liefert für diese Bestellung nichts'); continue; }
       const key = `${id}|${von}|${vArt}`;
       if (!gruppen.has(key)) gruppen.set(key, { k, von, art: vArt, liste: [] });
       gruppen.get(key).liste.push(b);
@@ -347,7 +376,8 @@ export function pdfSendung(text) {
  * den Vermerk des Lieferziels - gebucht werden die offenen Positionen dieses Lieferanten (oder mit ungeklaertem
  * Lieferanten) samt Eigenleistungen der Bestellung. Positionen anderer Lieferanten bleiben offen.
  * Ebenso die Avisierung eines Lieferanten mit `avisIstVersand: true` ("wird Ihnen angeliefert! Adresse: …"), wenn
- * die Postleitzahl der Lieferadresse in der Adresse der Mail steht; ohne Mengenzeilen nur bei einer Warenposition.
+ * Postleitzahl und Strasse der Lieferadresse in der Adresse der Mail stehen und der genannte Anliefertag nah ist;
+ * ohne Mengenzeilen nur bei einer Warenposition.
  * Nie: Lieferziel wir oder unbekannt, Grosshaendler, Teilrechnung, Sammelrechnung, Rechnung vor der Bestellung,
  * irgendein Stopp an der Bestellung (Storno, Widerspruch), "stimmt nicht", Muster, Position schon raus.
  */
@@ -396,7 +426,7 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     const k = jeOrder.get(b.zuordnung.orderIds[0]);
     if (!k || storno.has(k.orderId) || gestoppt.has(`${k.orderId}|*`)) continue;
     // Lieferziel Kunde ist erst belegt, wenn die Postleitzahl der Lieferadresse im Anschriftfeld der Rechnung steht.
-    if (avis ? !avisAnKunde(b, k.plz) : (!k.plz || k.plz === UNSERE_PLZ || !(b.pdf.lieferPlz || []).includes(k.plz))) continue;
+    if (avis ? !(avisAnKunde(b, k.plz, k.strasse) && avisTerminNah(b)) : (!k.plz || k.plz === UNSERE_PLZ || !(b.pdf.lieferPlz || []).includes(k.plz))) continue;
     if (avis && avisJe.get(`${k.orderId}|${von}`)?.size > 1) continue;
     // Zwei verschiedene Rechnungen dieses Lieferanten zur selben Bestellung: Teilrechnungen oder Widerspruch - Klick.
     if (mehrereRechnungen.has(`${k.orderId}|${von}`)) continue;
