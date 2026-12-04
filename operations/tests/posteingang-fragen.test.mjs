@@ -20,6 +20,7 @@ test('Diktat: Ziffern, Zahlwoerter, Sammelantwort, Freitext mit Zahlen', () => {
   assert.equal(kurz('1 ja 2 nein 3 später 4 Spam 5 antworte: kommt Montag'), '1ja 2nein 3spaeter 4spam 5text');
   assert.equal(kurz('Eins ja, zwei nein, drei ja.'), '1ja 2nein 3ja');
   assert.equal(kurz('1. ja 2. ja rest nein'), '1ja 2ja 3nein 4nein 5nein');
+  assert.equal(kurz('Eins ja, zwei nein, drei später, Rest ablegen.'), '1ja 2nein 3spaeter 4nein 5nein');
   assert.equal(kurz('Nummer zwei ja, alle anderen später'), '1spaeter 2ja 3spaeter 4spaeter 5spaeter');
   const t = leseAntwort('3 schreib ihr, dass wir am 12. 3 Muster schicken', liste);
   assert.equal(t.antworten.length, 1);
@@ -93,4 +94,18 @@ test('Vorpruefung: offene Antwort startet, neue Mail ausserhalb des Buendels war
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'ja' }]);
   await lauf(['a', 'b'], new Date(2026, 11, 4, 9, 30));
   assert.match(aus.at(-1), /^START:.*Antwort/);
+});
+
+test('Abholer schreibt Sprachnachricht ab und bestaetigt mit dem Gehoerten', async () => {
+  const privat = temp();
+  schreib(listePfad(privat), liste);
+  const gesendet = [];
+  const holen = async url => {
+    if (url.includes('/file/')) return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) };
+    if (url.endsWith('getFile')) return { ok: true, status: 200, json: async () => ({ ok: true, result: { file_path: 'v.oga', file_size: 4 } }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, result: [{ update_id: 5, message: { message_id: 7, chat: { id: 42 }, voice: { file_id: 'f', file_size: 4 } } }] }) };
+  };
+  const r = await auszugAbholen({ privat, iban: 'DE00', holen, senden: async x => gesendet.push(x.text), telegram: { ok: true, token: 't', chatId: '42' }, abschreiben: () => ({ ok: true, text: 'Eins ja, zwei nein.' }) });
+  assert.equal(r.posteingang, 2);
+  assert.match(gesendet[0], /^Gehört: „Eins ja, zwei nein\.“\nVerstanden: 1 ja, 2 ablegen/);
 });
