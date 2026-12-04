@@ -305,7 +305,21 @@
 @media screen and (max-width: 749px) {
   .tp-ek__formen { grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; }
   .tp-ek__form-karte { min-height: 66px; font-size: var(--tp-fs-xs); }
-  .tp-ek__formen.tp-ek__formen--viele { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Kaufweg (Inhaber 2026-12-04): viele Formen am Handy als eine wischbare Zeile
+     statt fuenf Reihen - die Massfelder ruecken rund 300 px nach oben. Die
+     angeschnittene fuenfte Kachel zeigt, dass es weitergeht. */
+  .tp-ek__formen.tp-ek__formen--viele {
+    display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+    padding: 2px 2px 8px; scrollbar-width: thin;
+    /* Die Zeile darf ihre Eltern nicht aufweiten (sonst wird die ganze Seite breiter). */
+    width: 0; min-width: 100%; box-sizing: border-box;
+  }
+  /* position: das unsichtbare Radiofeld (absolut) bleibt in seiner Kachel und damit in der Zeile. */
+  .tp-ek__formen--viele .tp-ek__form { flex: 0 0 82px; scroll-snap-align: start; position: relative; }
+  .tp-ek__formen--viele .tp-ek__form:last-child .tp-ek__form-karte { flex-direction: column; min-height: 66px; gap: 6px; }
+  .tp-ek__formen.tp-ek__formen--viele { align-items: stretch; }
+  .tp-ek__formen--viele .tp-ek__form-karte { height: 100%; box-sizing: border-box; }
   .tp-ek__masse:has(> .tp-ek__mal[hidden]) { max-width: none; }
   .tp-ek__formular-reihe { grid-template-columns: 1fr; }
   /* Kantenkacheln als Zeilen: Bild links, keine einzelne Kachel in der zweiten Reihe. */

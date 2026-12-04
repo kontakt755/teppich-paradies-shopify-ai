@@ -259,10 +259,10 @@
           },
           "block_order": [
             "group_icgrde",
-            "tp_bewertungsbeleg_zubehoer",
             "tp_sonderposten_daten",
             "divider_VJhene",
             "buy_buttons_eYQEYi",
+            "tp_bewertungsbeleg_zubehoer",
             "text_aEtTtq"
           ]
         }

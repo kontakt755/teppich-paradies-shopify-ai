@@ -41,6 +41,7 @@ import { liesMessung } from './postfach-entwuerfe.mjs';
 import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
 import { liesNachlauf } from './bestell-nachlauf.mjs';
 import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
+import { liesEntwurf } from './zahlung-freigabe.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -52,13 +53,20 @@ export const ART = Object.freeze({
   ausschreibung: 'Neue Ausschreibung ansehen',
   einkauf: 'Einkauf klären',
 });
+/** Sammelueberweisung (Benutzer 2026-12-04): Haken "erledigt" = Freigabe der Datei. */
+export const ART_ZAHLUNG = Object.freeze({
+  freigabe: 'Sammelüberweisung freigeben',
+  auszug: 'Kontoauszug fehlt – Commerzbank-CSV in Downloads legen',
+});
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({
   'ab-fehlt': 'Auftragsbestätigung fehlt – nachfassen',
   'ab-abweichung': 'Auftragsbestätigung weicht ab – klären',
   termin: 'Liefertermin überschritten – nachhaken',
   verzug: 'Lieferung überfällig – nachfragen',
+  geliefert: 'Lieferant hat geliefert – Bestellung abschließen',
 });
+const BELEG_WORT = Object.freeze({ lieferschein: 'Lieferschein', rechnung: 'Rechnung' });
 /** Nachtraege bei Ausschreibungen (Inhaber 2026-12-04), operations/lib/ausschreibung-nachtraege.mjs. */
 export const ART_NACHTRAG = Object.freeze({
   aenderung: 'Ausschreibung geändert – prüfen',
@@ -118,6 +126,29 @@ function liesJson(datei, leer) {
 }
 
 const iso = v => (Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null);
+/** "13.11." aus einem Zeitstempel (Berliner Tag) - fuer die Saetze auf den Karten. */
+const tagMonat = v => { const d = iso(v) ? berlinZeit(new Date(v)).datum : null; return d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : null; };
+/**
+ * Ein Satz Klartext je Karte, fuer Mitarbeiter ohne Vorwissen (Inhaber 2026-12-04): was ist los, was ist zu tun.
+ * Fest je Art hinterlegt, ohne interne Begriffe; das Datum kommt aus `seit`. Nie ein Name, nie ein Betrag.
+ */
+export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {}) {
+  const am = tagMonat(seit);
+  if (quelle === 'entwurf') return `Zu einer Kundenmail${am ? ` vom ${am}` : ''} liegt ein Antwort-Entwurf im Postfach. Lies ihn durch, ändere ihn bei Bedarf und sende ihn selbst ab.`;
+  if (quelle === 'ausschreibung') return 'Neue öffentliche Ausschreibung in der Nähe gefunden. Ansehen und entscheiden, ob wir ein Angebot abgeben.';
+  if (quelle === 'einkauf') return 'Die Bestellung ist bezahlt, aber bei mindestens einer Position ist noch offen, woher die Ware kommt. Im Auftrag klären und festhalten.';
+  if (quelle === 'nachtrag') return art === 'aenderung'
+    ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
+    : 'Im Portal einer Ausschreibung können neue Fragen oder Unterlagen stehen. Einmal nachsehen.';
+  switch (art) {
+    case 'ab-fehlt': return `Ware${am ? ` am ${am}` : ''} beim Lieferanten bestellt, bisher keine Auftragsbestätigung. Beim Lieferanten nachfragen, ob die Bestellung angekommen ist.`;
+    case 'ab-abweichung': return 'Die Auftragsbestätigung des Lieferanten weicht von unserer Bestellung ab (zum Beispiel Menge, Maß oder Lieferweg). Im Auftrag prüfen und mit dem Lieferanten klären.';
+    case 'termin': return 'Der zugesagte Liefertermin ist vorbei und es gibt noch keinen Beleg. Beim Lieferanten nachhaken.';
+    case 'verzug': return `Ware${am ? ` am ${am}` : ''} beim Lieferanten bestellt, seitdem kein Lieferschein und keine Rechnung. Beim Lieferanten nachfragen.`;
+    case 'geliefert': return `Der Lieferant hat laut ${BELEG_WORT[belegArt] || 'Beleg'}${am ? ` vom ${am}` : ''} geliefert. Im Auftrag die Ware als eingetroffen oder rausgegeben abhaken.`;
+    default: return '';
+  }
+}
 
 /**
  * Quelle 1: je Mail mit angelegtem Entwurf ein Vorschlag, nur die letzten ENTWURF_TAGE Tage.
@@ -138,6 +169,7 @@ function entwurfQuelle(privat, jetzt) {
       art: ART.entwurf,
       // Klartext je Klasse gibt es im Code (noch) nicht: die Kennung (K1, F3 ...) ist die Auskunft.
       zusatz: typeof z.klasse === 'string' ? `Klasse ${z.klasse.slice(0, 4)}` : '',
+      klartext: klartextFuer('entwurf', null, { seit: z.erfasst }),
       seit: new Date(z.erfasst).toISOString(),
       link: HEX.test(String(z.threadId)) ? `https://mail.google.com/mail/u/0/#all/${z.threadId}` : null,
       intern: false,
@@ -165,6 +197,7 @@ function ausschreibungQuelle(privat, jetzt) {
       quelle: 'ausschreibung',
       art: ART.ausschreibung,
       zusatz: text(n.titel).slice(0, 160) || 'Ohne Titel',
+      klartext: klartextFuer('ausschreibung'),
       seit,
       link: '#/ausschreibungen',
       intern: true,
@@ -195,6 +228,7 @@ function einkaufQuelle(privat, jetzt) {
       quelle: 'einkauf',
       art: ART.einkauf,
       zusatz: `#${nr}`,
+      klartext: klartextFuer('einkauf'),
       seit: iso(x.datum),
       link: `#/einkauf?abq=${encodeURIComponent(`#${nr}`)}`,
       intern: true,
@@ -223,7 +257,8 @@ function nachlaufQuelle(privat) {
     nummer: freigabeNummer('nachlauf', `${e.art}:${e.nr}`),
     quelle: 'nachlauf',
     art: ART_NACHLAUF[e.art],
-    zusatz: `#${e.nr}`,
+    zusatz: e.art === 'geliefert' ? `#${e.nr} · ${BELEG_WORT[e.belegArt]}${tagMonat(e.belegDatum) ? ` vom ${tagMonat(e.belegDatum)}` : ''}` : `#${e.nr}`,
+    klartext: klartextFuer('nachlauf', e.art, { seit: e.seit, belegArt: e.belegArt }),
     seit: e.seit,
     link: e.link,
     intern: true,
@@ -231,6 +266,27 @@ function nachlaufQuelle(privat) {
   }));
   // Ohne geladene Belege meldet die Ableitung nie "AB fehlt": die Quelle ist dann unvollstaendig und sagt es.
   return { vorschlaege, zeit: daten.erzeugtAm, hinweis: daten.erzeugtAm ? null : 'Zeit unbekannt', unsicher: daten.belege ? null : 'Belege nicht geladen – „Auftragsbestätigung fehlt“ wird nicht geprüft' };
+}
+
+/**
+ * Quelle 6 (Benutzer 2026-12-04): Sammelueberweisung. Der Haken "erledigt" IST die Freigabe - erst danach baut der
+ * stuendliche Lauf (zahlung-sammeldatei.mjs --auto) Datei und Druckliste und mailt sie. "Kontoauszug fehlt" ist nicht
+ * abhakbar: die Karte geht, sobald ein frischer Commerzbank-Export in Downloads lag. Nur Inhaber.
+ */
+function zahlungQuelle(privat) {
+  let e;
+  try { e = liesEntwurf(privat); } catch (f) {
+    throw new FreigabeFehler(`Sammelüberweisung nicht lesbar: ${f instanceof SyntaxError ? 'entwurf.json beschädigt' : (f?.code || f?.message)}`);
+  }
+  if (!e) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Lauf' };
+  const vorschlaege = [];
+  if (e.stand === 'auszug-fehlt') {
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:auszug`), quelle: 'zahlung', art: ART_ZAHLUNG.auszug, zusatz: `letzte Buchung ${e.auszugBis || 'unbekannt'}: Umsätze als CSV in Downloads speichern`, seit: e.erstelltAm, link: '', intern: true, abhakbar: false });
+  } else if (e.stand === 'wartet-freigabe' && e.zahlungen > 0) {
+    const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
+  }
+  return { vorschlaege, zeit: e.geprueftAm || e.erstelltAm || null, hinweis: null };
 }
 
 /**
@@ -256,6 +312,7 @@ function nachtragQuelle(privat, jetzt) {
     quelle: 'nachtrag',
     art: k.art === 'aenderung' ? ART_NACHTRAG.aenderung : ART_NACHTRAG.portal,
     zusatz: k.zusatz,
+    klartext: klartextFuer('nachtrag', k.art),
     seit: k.seit,
     link: '#/ausschreibungen',
     intern: true,
@@ -323,6 +380,8 @@ const AKTUELL = {
   einkauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= EINKAUF_MAX_STUNDEN * 3_600_000,
   nachtrag: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= AUSSCHREIBUNG_MAX_TAGE * 86_400_000,
   nachlauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= NACHLAUF_MAX_STUNDEN * 3_600_000,
+  // Woechentlicher Lauf: nach dem Versand ruht der Entwurf bis zum naechsten Freitag.
+  zahlung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 8 * 86_400_000,
 };
 
 const QUELLEN = [
@@ -331,6 +390,7 @@ const QUELLEN = [
   { quelle: 'einkauf', name: 'Einkauf', lade: einkaufQuelle },
   { quelle: 'nachlauf', name: 'Bestell-Nachlauf', lade: nachlaufQuelle },
   { quelle: 'nachtrag', name: 'Ausschreibungs-Nachträge', lade: nachtragQuelle },
+  { quelle: 'zahlung', name: 'Sammelüberweisung', lade: zahlungQuelle },
 ];
 
 /**

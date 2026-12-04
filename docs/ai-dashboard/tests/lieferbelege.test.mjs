@@ -143,6 +143,17 @@ test('abgleich: Eigenleistung ohne Lieferant (Kettelservice) gibt keine Zeile "L
   assert.equal(zeilen.find(z => z.id === 'gid://shopify/Order/9103|UNGEKLAERT').ab.id, 'ab9', 'haengt ein Beleg an der Eigenleistung, bleibt die Zeile');
 });
 
+test('abgleich: eine Rechnung des Lieferanten steht in der Zeile (Feld rechnung), neben Lieferschein und AB', () => {
+  const nr = 9201;
+  const statusAlle = { [`gid://shopify/Order/${nr}::gid://shopify/LineItem/${nr}0`]: { status: 'bestellt', bestelltAm: '2026-10-11T09:00:00Z' } };
+  const kandidaten = kandidatenAus([{ ...zeile(nr, 'Erika Beispiel', []), auftrag: { positionen: [{ lineItemId: `gid://shopify/LineItem/${nr}0`, lieferant: 'A', istMuster: false, titel: 'Ware A' }] } }], statusAlle);
+  const b = { id: 'r1', art: 'rechnung', datum: '2026-10-20T08:00:00Z', lieferant: 'A', domain: 'lieferant-a.example', refs: referenzen({ betreff: `Rechnung #${nr}` }), erledigt: null, zuordnung: { stufe: 'sicher', orderIds: [`gid://shopify/Order/${nr}`] } };
+  const { zeilen } = abgleich({ belege: [b], kandidaten, jetzt: JETZT });
+  assert.equal(zeilen.length, 1);
+  assert.deepEqual([zeilen[0].rechnung?.id, zeilen[0].rechnung?.art], ['r1', 'rechnung']);
+  assert.equal(zeilen[0].lieferschein, null, 'eine Rechnung ist kein Lieferschein');
+});
+
 test('belegFilter: Vorgabe ist "Passt nicht zusammen", ohne Abweichung alle; ausdruecklich Gewaehltes bleibt', () => {
   assert.equal(belegFilter(null, { abweichungen: 2 }), 'abweichung');
   assert.equal(belegFilter('', { abweichungen: 2 }), 'abweichung');

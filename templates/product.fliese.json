@@ -325,7 +325,6 @@
           },
           "block_order": [
             "group_icgrde",
-            "tp_bewertungsbeleg_fliese",
             "tp_vorteile_night1",
             "tp_aktion_hinweis",
             "divider_VJhene",
@@ -337,6 +336,7 @@
             "tp_muster_cta_1",
             "tp_zubehoer_empfehlung",
             "buy_buttons_eYQEYi",
+            "tp_bewertungsbeleg_fliese",
             "text_aEtTtq"
           ]
         }

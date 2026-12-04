@@ -325,7 +325,7 @@ function kachel(ziel, mass, { fzProduktOk = true } = {}) {
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [k] : []), querySelector: () => null },
     window: { location: { href: 'https://shop.example/products/paspel?variant=11' } },
   });
-  vm.runInContext(slice(js, '    function kantenAktualisieren(mass) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
+  vm.runInContext(slice(js, '    function kantenAktualisieren(mass, nurPreise) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
   context.kantenAktualisieren(mass);
   return summe.textContent;
 }

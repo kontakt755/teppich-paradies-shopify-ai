@@ -40,6 +40,7 @@ import {
 import { entwurfNurTextAbgelehnt, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
 import { musterAbsagenLauf } from './muster-absagen.mjs';
+import { musterEntwurfLauf } from './muster-entwurf.mjs';
 import { bekannt as entwuerfeBekannt, zeilenSeit as messungSeit } from '../lib/postfach-entwuerfe.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
@@ -340,9 +341,16 @@ async function postfachLauf(a, o, deps) {
       aus(`${jetzt.toISOString()} muster-absagen: ${r.meldung}`);
       if (r.neu || r.vonHand?.length) melde('Muster-Absagen', r.meldung);
     } catch (e) { aus(`${jetzt.toISOString()} muster-absagen: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
+    // Danach: Entwurf an den Kunden anlegen bzw. gesendeten Entwurf in der Packstation vermerken (operations/lib/muster-entwurf.mjs).
+    try {
+      const r = await (deps.musterEntwurf || musterEntwurfLauf)({ privat, jetzt, env });
+      aus(`${jetzt.toISOString()} muster-entwurf: ${r.meldung}`);
+      if (r.angelegt || r.erledigt || r.vonHand?.length) melde('Muster-Absagen', r.meldung);
+    } catch (e) { aus(`${jetzt.toISOString()} muster-entwurf: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
   }
   if (a.trocken) {
     aus('Muster-Absagen: vor den Teilen per IMAP Lieferanten-Mails mit „Muster“ lesen, Absagen als „vom Lieferanten gemeldet“ eintragen, Label setzen (npm run muster:absagen -- --trocken zeigt sie)');
+    aus('Muster-Entwurf: danach je sichere Absage einen Gmail-Entwurf an den Kunden (nie senden); im Ordner „Gesendet“ nur die eigene Message-ID suchen, gesendet packt die Packstation ohne das Muster weiter (npm run muster:entwurf -- --trocken zeigt es)');
     aus(`Vorprüfung: ${abgeschaltet ? 'abgeschaltet (TP_POSTFACH_VORPRUEFUNG=aus)' : 'vor dem Start per IMAP nur die Mail-Kennungen der Auftragssuchen (nur im echten Lauf); Claude startet nur bei Neuem, nach einem Fehlschlag und einmal am Tag'}`);
     aus(`MCP: nur ${def.nurMcp.join(', ')} – alle anderen Server sperrt der echte Lauf nach einer Werkzeugprobe (--disallowedTools mcp__<server>)`);
   }

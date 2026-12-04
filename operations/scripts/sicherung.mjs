@@ -72,6 +72,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'mustersperre.json',
   // Muster-Absagen: welche Lieferanten-Mails schon ausgewertet sind (operations/lib/muster-absagen.mjs).
   'muster-absagen.json',
+  // Muster-Absage, Entwurf gesendet: was der Dashboard-Dienst in der Packstation gebucht hat (operations/lib/muster-entwurf.mjs).
+  'muster-entwurf-packstation.json',
   // Private App-/Projektadressen des Arbeitsplatzes.
   'prozesslinks.json',
   'lexikon',
@@ -161,6 +163,12 @@ export const SICHERUNGSPFADE = Object.freeze([
   'repo-bundles',
   // Alte Bestellexporte (operations/lib/altexporte.mjs): der einzige Beleg, was wann endgueltig geloescht wurde.
   'altexporte-protokoll.jsonl',
+  // KI-Lernen am Abend: Abrufskript, Kanalliste, Merkstand und Protokoll (ohne die Transkripte) - von Hand gepflegt, nur hier;
+  // die Vorpruefung der Aufgabe (operations/lib/ki-lernen-vorpruefung.mjs) ruft abruf.sh auf. Ohne gesehen.txt kaeme alles doppelt.
+  'ki-lernen/abruf.sh',
+  'ki-lernen/kanaele.txt',
+  'ki-lernen/gesehen.txt',
+  'ki-lernen/protokoll.md',
 ]);
 
 /** Ordner unter $TP_PRIVAT_DIR fuer den Abzug der Mac-Dienste. */

@@ -806,6 +806,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const sofortLauf = () => api.musterSofortAbgleich().catch(e => logFehler('muster-sofort', String(e?.message || e).split('\n')[0]));
       setInterval(sofortLauf, 60_000).unref();
       sofortLauf();
+      // Muster-Absage: vom Takt als gesendet vermerkte Entwuerfe in der Packstation buchen (operations/lib/muster-entwurf.mjs).
+      const entwurfLauf = () => api.musterEntwurfNachziehen().catch(e => logFehler('muster-entwurf', String(e?.message || e).split('\n')[0]));
+      setInterval(entwurfLauf, 60_000).unref();
     }
     if (NEUBAU_MINUTEN > 0) {
       // Der Start wartet nicht mehr auf GitHub: Aufgabenstand sofort nach dem Oeffnen des Ports holen.

@@ -353,6 +353,8 @@ function vollstaendigeDetails(order, positionen) {
       kundennummer: numerischeId(order.customer?.id),
       name: order.customer?.displayName ?? order.shippingAddress?.name ?? '–',
       email: order.customer?.email ?? order.email ?? '–',
+      // Kontaktadresse genau dieser Bestellung (nicht das Kundenprofil): an sie geht der Entwurf bei einer Muster-Absage.
+      bestellEmail: order.email || null,
       telefon: order.customer?.phone ?? order.phone ?? '–',
     },
     kanal: leer(order.sourceName) ? null : order.sourceName,

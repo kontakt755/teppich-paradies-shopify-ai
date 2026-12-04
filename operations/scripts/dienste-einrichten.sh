@@ -303,13 +303,13 @@ spiegel_waechter_einrichten() {
 }
 
 sammeldatei_einrichten() {
-  schritt "SEPA-Sammeldatei freitags 10 Uhr (${SAMMELDATEI_LABEL})"
+  schritt "SEPA-Sammeldatei mit Freigabe, stuendlich (${SAMMELDATEI_LABEL})"
   if [[ ! -f "${HOME}/teppich-paradies-analyse/zahlungen/konfiguration.json" ]]; then
     fehler "Konfiguration fehlt: ~/teppich-paradies-analyse/zahlungen/konfiguration.json"
     return 1
   fi
   vorlage_einrichten "${SAMMELDATEI_LABEL}" || return 1
-  ok "Eingerichtet: freitags 10 Uhr Belege archivieren, dann Sammeldatei und Pruefliste schreiben."
+  ok "Eingerichtet: freitags 10 Uhr Entwurf, Datei erst nach Freigabe im Control Center (stuendliche Pruefung)."
   hinweis "Vorher den Umsatz-Export der Bank nach ~/teppich-paradies-analyse/laden-entlastung-2026-11/bank-export/ legen."
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sammeldatei.log"
 }
