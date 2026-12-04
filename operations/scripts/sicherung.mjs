@@ -55,6 +55,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'kettelversand.json',
   'auftragsverlauf.json',
   'musterherkunft.json',
+  // Erkannte Aenderungen an Bekanntmachungen (Suchlauf): Verlauf, nicht wiederherstellbar.
+  'ausschreibungen/nachtraege.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).

@@ -63,7 +63,7 @@ test('Server: Freigabe-Liste lesen und abhaken - Rollen, Name aus der Sitzung, F
       // Mitarbeiter: sieht nur Entwurf (und Einkauf), keine Ausschreibung - auch nicht in `quellen`.
       const maxListe = await (await lesen(max)).json();
       assert.deepEqual(maxListe.offen.map(v => v.nummer), [nummer], 'keine Ausschreibung in der Liste');
-      assert.deepEqual(maxListe.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Einkauf'], 'Quellenstand nur zu den sichtbaren Arten');
+      assert.deepEqual(maxListe.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Einkauf', 'Bestell-Nachlauf'], 'Quellenstand nur zu den sichtbaren Arten');
       assert.ok(!JSON.stringify(maxListe).includes('Testausschreibung'), 'kein Titel der Ausschreibung bei Mitarbeitern');
       // ... und kann die Ausschreibung weder abhaken noch uebernehmen: 400 wie bei einer unbekannten Nummer.
       const unbekannt = await (await abhaken(max, { nummer: 'F-000000', status: 'erledigt' })).json();
@@ -80,7 +80,7 @@ test('Server: Freigabe-Liste lesen und abhaken - Rollen, Name aus der Sitzung, F
       assert.deepEqual(vorher.offen.map(v => v.nummer).sort(), [nummer, nummerAusschreibung].sort());
       assert.equal(vorher.erledigtHeute, 0);
       assert.equal(vorher.offen.find(v => v.nummer === nummer).link, 'https://mail.google.com/mail/u/0/#all/ab12cd34');
-      assert.deepEqual(vorher.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Ausschreibungen', 'Einkauf'], 'Quellenstand je Quelle');
+      assert.deepEqual(vorher.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Ausschreibungen', 'Einkauf', 'Bestell-Nachlauf', 'Ausschreibungs-Nachträge'], 'Quellenstand je Quelle');
       assert.ok(vorher.quellen.every(q => typeof q.ok === 'boolean' && 'zuletzt' in q && 'hinweis' in q));
 
       // Uebernehmen / Abgeben / Ueberschreiben; der Name kommt aus der Sitzung.

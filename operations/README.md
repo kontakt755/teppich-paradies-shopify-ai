@@ -866,6 +866,16 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   „Antwort-Entwurf prüfen“ (`quellenFuerBenutzer`, im Server gefiltert; „lesen“ nichts). (c) Karten lassen sich übernehmen
   (`uebernimm`): `zustaendig: { wer, seit }` im selben `freigaben.json`, ohne `status`, also **nicht abgehakt**; der
   Bericht und die Stand-Datei zählen weiter nur Nummern und bleiben unverändert.
+- **Freigabe-Liste, Stufe 4 (04.12.2026): Bestell-Nachlauf und Nachträge.** (a) Vierte Quelle „Bestell-Nachlauf“:
+  bestellt, aber Auftragsbestätigung fehlt oder weicht ab, Liefertermin überschritten, Lieferung überfällig (ab Rot,
+  14 Tage). Keine neue Regel: es sind die To-dos des Control Centers (`docs/ai-dashboard/lib/todos.mjs`), je Bestellung
+  eine Karte mit nur der Vorgangsnummer. Der Dashboard-Dienst legt sie alle 15 Minuten in
+  `$TP_PRIVAT_DIR/sekretaer/nachlauf.json` ab (`operations/lib/bestell-nachlauf.mjs`, kein zweiter Prozess stößt den
+  Shopify-Abgleich an). Nicht abhakbar, auch für Mitarbeiter; älter als 2 Stunden = Quelle „zu alt“. (b) Fünfte Quelle
+  „Ausschreibungs-Nachträge“ (`operations/lib/ausschreibung-nachtraege.mjs`, nur Inhaber): der Suchlauf hält fest, wenn
+  sich Frist, Titel, Umfang, Verfahren oder Wert einer bekannten Bekanntmachung ändert (`ausschreibungen/nachtraege.json`),
+  und die Liste erinnert je Verfahren mit Status „bieten“ oder „in-arbeit“ einmal pro Woche, im Portal nach Bieterfragen
+  und geänderten Unterlagen zu sehen. Im Portal liest und klickt die Automatik weiterhin nie.
 - **Wann:** Mo–Sa 7–19 Uhr (`imFenster`), **höchstens zwei Bündel am Tag** (03.12.2026): der erste Lauf ab 8 Uhr
   sendet den Tagesbericht (auch „Alles ruhig“), ab 14 Uhr gibt es ein zweites Bündel – nur wenn es seit dem
   Tagesbericht neue Befunde gibt (`zuletzt.json`: `schluessel`, `tagesbericht`, `zweitesBuendel`, Rechte 600).

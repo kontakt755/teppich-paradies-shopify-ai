@@ -14,6 +14,10 @@
  *   3. "Einkauf klaeren": NUR BEZAHLTE Bestellungen (Inhaber 2026-12-03) mit offenem/ungeklaertem Einkauf (dieselbe Ermittlung
  *      wie im Sekretaer-Bericht, einkauf-offen.mjs). Nur die Vorgangsnummer. Diese Art wird NIE von
  *      Hand abgehakt: sie verschwindet, sobald die Quelle den Einkauf als geklaert meldet.
+ *   4. Bestell-Nachlauf (Inhaber 2026-12-04): bestellt, aber AB fehlt/weicht ab, Liefertermin ueberschritten oder
+ *      Lieferung ueberfaellig (nachlauf.json des Dashboard-Dienstes). Nur die Vorgangsnummer, nicht abhakbar.
+ *   5. Nachtraege bei Ausschreibungen (Inhaber 2026-12-04): oeffentliche Aenderung an einer bekannten
+ *      Bekanntmachung und woechentliche Erinnerung ans Portal fuer Verfahren, an denen wir arbeiten. Nur Inhaber.
  *
  * Mitarbeiter (Inhaber 2026-12-03): die Rolle "mitarbeiter" sieht nur "Einkauf klaeren" und "Antwort-Entwurf
  * pruefen" (`QUELLEN_MITARBEITER`), "Neue Ausschreibung ansehen" bleibt beim Inhaber; "lesen" sieht nichts. Die
@@ -35,6 +39,8 @@ import path from 'node:path';
 import { berlinZeit, liesStatus, fensterMinuten, STATUS_DATEIEN } from './routinen.mjs';
 import { liesMessung } from './postfach-entwuerfe.mjs';
 import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
+import { liesNachlauf } from './bestell-nachlauf.mjs';
+import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -46,16 +52,30 @@ export const ART = Object.freeze({
   ausschreibung: 'Neue Ausschreibung ansehen',
   einkauf: 'Einkauf klären',
 });
+/** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
+export const ART_NACHLAUF = Object.freeze({
+  'ab-fehlt': 'Auftragsbestätigung fehlt – nachfassen',
+  'ab-abweichung': 'Auftragsbestätigung weicht ab – klären',
+  termin: 'Liefertermin überschritten – nachhaken',
+  verzug: 'Lieferung überfällig – nachfragen',
+});
+/** Nachtraege bei Ausschreibungen (Inhaber 2026-12-04), operations/lib/ausschreibung-nachtraege.mjs. */
+export const ART_NACHTRAG = Object.freeze({
+  aenderung: 'Ausschreibung geändert – prüfen',
+  portal: 'Nachträge im Portal prüfen',
+});
 /** Wie alt der letzte erfolgreiche Lauf hoechstens sein darf, bevor die Liste als unvollstaendig gilt. */
 export const AUSSCHREIBUNG_MAX_TAGE = 8;
 export const EINKAUF_MAX_STUNDEN = 26;
+/** Der Dashboard-Dienst schreibt den Nachlauf alle 15 Minuten; nach 2 Stunden ohne neuen Stand gilt er als zu alt. */
+export const NACHLAUF_MAX_STUNDEN = 2;
 
 export class FreigabeFehler extends Error {}
 /** Darf der Benutzer nicht (fremde Zustaendigkeit abgeben): der Server antwortet 403 statt 400. */
 export class FreigabeVerboten extends FreigabeFehler {}
 
 /** Quellen, die die Rolle "mitarbeiter" sieht (Inhaber 2026-12-03). Alle anderen Arten bleiben beim Inhaber. */
-export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf']);
+export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf']);
 
 /**
  * Welche Quellen darf ein Benutzer sehen und bearbeiten? `null` = alle (Inhaber und Notzugang ohne Benutzer),
@@ -186,6 +206,66 @@ function einkaufQuelle(privat, jetzt) {
   return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit des Exports unbekannt', unsicher: zahlHinweis };
 }
 
+/**
+ * Quelle 4 (Inhaber 2026-12-04): Bestell-Nachlauf - bestellt, aber Auftragsbestaetigung fehlt oder weicht ab,
+ * Liefertermin ueberschritten, Lieferung ueberfaellig. Die Regeln bleiben in der To-do-Ableitung des Control
+ * Centers; der Dashboard-Dienst legt das Ergebnis ab (bestell-nachlauf.mjs). Nur die Vorgangsnummer. Nicht
+ * abhakbar: die Zeile geht, sobald AB, Termin oder Wareneingang eingetragen sind. Der Link oeffnet den Einkauf,
+ * dort liegt der fertige Nachfragetext.
+ */
+function nachlaufQuelle(privat) {
+  let daten;
+  try { daten = liesNachlauf(privat); } catch (e) {
+    throw new FreigabeFehler(`Bestell-Nachlauf nicht lesbar: ${e instanceof SyntaxError ? 'beschädigt' : (e?.code || e?.message)}`);
+  }
+  if (!daten) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Lauf' };
+  const vorschlaege = daten.eintraege.map(e => ({
+    nummer: freigabeNummer('nachlauf', `${e.art}:${e.nr}`),
+    quelle: 'nachlauf',
+    art: ART_NACHLAUF[e.art],
+    zusatz: `#${e.nr}`,
+    seit: e.seit,
+    link: e.link,
+    intern: true,
+    abhakbar: false,
+  }));
+  // Ohne geladene Belege meldet die Ableitung nie "AB fehlt": die Quelle ist dann unvollstaendig und sagt es.
+  return { vorschlaege, zeit: daten.erzeugtAm, hinweis: daten.erzeugtAm ? null : 'Zeit unbekannt', unsicher: daten.belege ? null : 'Belege nicht geladen – „Auftragsbestätigung fehlt“ wird nicht geprüft' };
+}
+
+/**
+ * Quelle 5 (Inhaber 2026-12-04): Nachtraege bei Ausschreibungen (ausschreibung-nachtraege.mjs) - oeffentliche
+ * Aenderung an einer bekannten Bekanntmachung und die woechentliche Erinnerung, im Portal nach Bieterfragen und
+ * geaenderten Unterlagen zu sehen. Abhakbar; die Erinnerung kommt in der naechsten Woche wieder. Nur Inhaber.
+ * Herzschlag ist der Suchlauf (status.json), wie bei "Neue Ausschreibung ansehen".
+ */
+function nachtragQuelle(privat, jetzt) {
+  let status;
+  // Kaputtes status.json meldet schon die Quelle "Ausschreibungen" als Fehler - hier nur "nicht lesbar", nicht doppelt.
+  try { status = liesJson(ausschreibungenStatusPfad(privat), null); } catch (e) {
+    if (e instanceof FreigabeFehler) return { vorschlaege: [], zeit: null, hinweis: 'nicht lesbar' };
+    throw e;
+  }
+  const seit = iso(status?.geprueftAm);
+  let karten;
+  try { karten = nachtragKarten(privat, status, jetzt); } catch (e) {
+    throw new FreigabeFehler(`Nachträge nicht lesbar: ${e instanceof SyntaxError ? 'nachtraege.json beschädigt' : (e?.code || e?.message)}`);
+  }
+  const vorschlaege = karten.map(k => ({
+    nummer: freigabeNummer('nachtrag', k.kennung),
+    quelle: 'nachtrag',
+    art: k.art === 'aenderung' ? ART_NACHTRAG.aenderung : ART_NACHTRAG.portal,
+    zusatz: k.zusatz,
+    seit: k.seit,
+    link: '#/ausschreibungen',
+    intern: true,
+    abhakbar: true,
+  }));
+  return { vorschlaege, zeit: seit, hinweis: seit ? null : 'noch kein Lauf' };
+}
+
+export const nachtragVorschlaege = (privat, jetzt = new Date()) => nachtragQuelle(privat, jetzt).vorschlaege;
+export const nachlaufVorschlaege = (privat) => nachlaufQuelle(privat).vorschlaege;
 export const entwurfVorschlaege = (privat, jetzt = new Date()) => entwurfQuelle(privat, jetzt).vorschlaege;
 export const ausschreibungVorschlaege = (privat, jetzt = new Date()) => ausschreibungQuelle(privat, jetzt).vorschlaege;
 export const einkaufVorschlaege = (privat, jetzt = new Date()) => einkaufQuelle(privat, jetzt).vorschlaege;
@@ -241,12 +321,16 @@ const AKTUELL = {
   },
   ausschreibung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= AUSSCHREIBUNG_MAX_TAGE * 86_400_000,
   einkauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= EINKAUF_MAX_STUNDEN * 3_600_000,
+  nachtrag: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= AUSSCHREIBUNG_MAX_TAGE * 86_400_000,
+  nachlauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= NACHLAUF_MAX_STUNDEN * 3_600_000,
 };
 
 const QUELLEN = [
   { quelle: 'entwurf', name: 'Antwort-Entwürfe', lade: entwurfQuelle },
   { quelle: 'ausschreibung', name: 'Ausschreibungen', lade: ausschreibungQuelle },
   { quelle: 'einkauf', name: 'Einkauf', lade: einkaufQuelle },
+  { quelle: 'nachlauf', name: 'Bestell-Nachlauf', lade: nachlaufQuelle },
+  { quelle: 'nachtrag', name: 'Ausschreibungs-Nachträge', lade: nachtragQuelle },
 ];
 
 /**

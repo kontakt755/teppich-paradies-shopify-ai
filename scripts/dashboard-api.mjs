@@ -107,6 +107,7 @@ import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../docs/ai-dash
 import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korrigiereRollenbestand, SonderpostenFehler, ladenStandAusProtokoll } from '../operations/lib/sonderposten.mjs';
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
+import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -5294,6 +5295,24 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (e instanceof FehlermeldungFehler) throw new ApiError(400, e.message);
         throw e;
       }
+    },
+
+    /**
+     * Bestell-Nachlauf fuer die Freigabe-Liste ablegen (operations/lib/bestell-nachlauf.mjs): dieselben To-dos wie
+     * auf "Heute" (AB fehlt, AB weicht ab, Liefertermin ueberschritten, Lieferung ueberfaellig), je Bestellung nur
+     * die Vorgangsnummer. Laeuft im Dashboard-Dienst alle 15 Minuten; schreibt nur die eigene kleine Datei.
+     * Ohne Bestelldaten wird NICHT geschrieben - der alte Stand veraltet dann sichtbar, statt leer zu wirken.
+     */
+    nachlaufSchreiben() {
+      const dir = privatDirPath || privatDir();
+      const bestellungen = this.kundenBestellungen();
+      if (!bestellungen.verfuegbar) return { ok: false, hinweis: bestellungen.hinweis || 'Bestelldaten fehlen' };
+      let belegZeilen = null;
+      try { const b = this.einkaufBelege({ rolle: 'mitarbeiter' }); if (b.verfuegbar) belegZeilen = b.zeilen; } catch { /* ohne Belege: Datei sagt belege=false */ }
+      const statusAlle = leseAktuellenStatus(auftragsstatusPfad(dir));
+      const eintraege = nachlaufEintraege({ bestellzeilen: bestellungen.zeilen, statusAlle, belegZeilen, jetzt: now() });
+      schreibeNachlauf(dir, eintraege, { jetzt: now(), belege: belegZeilen !== null });
+      return { ok: true, eintraege: eintraege.length, belege: belegZeilen !== null };
     },
 
     /**

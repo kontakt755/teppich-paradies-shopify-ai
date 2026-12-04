@@ -22,6 +22,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, bereinigen, neuSeit } from '../lib/ausschreibungen.mjs';
 import { fileURLToPath } from 'node:url';
+import { merkeNachtraege } from '../lib/ausschreibung-nachtraege.mjs';
 import { paketNachSuchlauf } from '../lib/ausschreibung-paket.mjs';
 
 const TED = 'https://api.ted.europa.eu/v3/notices/search';
@@ -134,6 +135,14 @@ export async function main(argv = process.argv.slice(2)) {
   treffer.push(...(vorher || []).filter(t => ['berlin.de', 'dtvp.de'].includes(t.quelle) && t.frist));
   treffer = bereinigen(treffer, heute);
   const stand = { geprueftAm: jetzt.toISOString(), tage: a.tage, treffer, neu: neuSeit(treffer, vorher), ausfaelle };
+  // Nachtraege: was sich an schon bekannten Bekanntmachungen geaendert hat (Frist, Titel, Umfang ...), vor dem
+  // Ueberschreiben des alten Stands festhalten. Wirft nie in den Suchlauf; nur beim Standardziel.
+  if (!a.ziel) {
+    try {
+      const n = merkeNachtraege(privatDir(), vorher, treffer, jetzt);
+      if (n) console.log(`${n} geaenderte Bekanntmachung(en) -> nachtraege.json`);
+    } catch (e) { console.error(`Nachtraege nicht geschrieben: ${String(e?.message || e).split('\n')[0]}`); }
+  }
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   fs.writeFileSync(ziel, `${JSON.stringify(stand, null, 2)}\n`);
   for (const t of treffer) {

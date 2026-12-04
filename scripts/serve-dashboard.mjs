@@ -793,6 +793,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // niemand das Control Center offen hat (operations/lib/shopify-abgleich.mjs). Prueft nur
     // Groesse und Zeit von orders.json; gerechnet wird erst bei einem neuen Export.
     setInterval(() => { try { api.shopifyAbgleich(); } catch (e) { logFehler('abgleich', String(e?.message || e).split('\n')[0]); } }, 60_000).unref();
+    // Bestell-Nachlauf fuer Freigabe-Liste, Sekretaer und Stand-Datei (operations/lib/bestell-nachlauf.mjs): nur lesen
+    // und die eigene kleine Datei schreiben - laeuft auch, wenn niemand das Control Center offen hat.
+    const nachlaufLauf = () => { try { api.nachlaufSchreiben(); } catch (e) { logFehler('nachlauf', String(e?.message || e).split('\n')[0]); } };
+    setInterval(nachlaufLauf, 15 * 60_000).unref();
+    setTimeout(nachlaufLauf, 20_000).unref();
     if (!process.env.TP_DASHBOARD_DATENKOPIE) {
       const musterLauf = () => api.musterBestellungenAutomatisch().catch(() => logFehler('muster-bestellung', 'Automatische Musterbestellung unterbrochen. Bestellstand prüfen.'));
       setInterval(musterLauf, 60_000).unref();

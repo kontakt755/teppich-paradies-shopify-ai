@@ -65,7 +65,7 @@ test('fehlende Dateien: leere Liste, kein Fehler, kein Anlegen', () => {
   const privat = tmp();
   const r = offeneFreigaben(privat, JETZT);
   assert.deepEqual({ offen: r.offen, erledigtHeute: r.erledigtHeute, fehler: r.fehler }, { offen: [], erledigtHeute: 0, fehler: [] });
-  assert.deepEqual(r.quellen.map(q => [q.name, q.zuletzt, q.ok]), [['Antwort-Entwürfe', null, false], ['Ausschreibungen', null, false], ['Einkauf', null, false]], 'ohne Läufe ist keine Quelle aktuell');
+  assert.deepEqual(r.quellen.map(q => [q.name, q.zuletzt, q.ok]), [['Antwort-Entwürfe', null, false], ['Ausschreibungen', null, false], ['Einkauf', null, false], ['Bestell-Nachlauf', null, false], ['Ausschreibungs-Nachträge', null, false]], 'ohne Läufe ist keine Quelle aktuell');
   assert.equal(fs.existsSync(path.join(privat, 'sekretaer')), false, 'Lesen legt nichts an');
 });
 
@@ -444,7 +444,7 @@ function ausschreibungUndEntwurf(privat) {
 test('Rollen: Quellen je Benutzer - Inhaber und Notzugang alle, Mitarbeiter Entwurf und Einkauf, alles andere nichts', () => {
   assert.equal(quellenFuerBenutzer(null), null);
   assert.equal(quellenFuerBenutzer({ rolle: 'inhaber' }), null);
-  assert.deepEqual([...quellenFuerBenutzer({ rolle: 'mitarbeiter' })], ['entwurf', 'einkauf']);
+  assert.deepEqual([...quellenFuerBenutzer({ rolle: 'mitarbeiter' })], ['entwurf', 'einkauf', 'nachlauf']);
   assert.deepEqual(quellenFuerBenutzer({ rolle: 'lesen' }), []);
   assert.deepEqual(quellenFuerBenutzer({ rolle: 'irgendwas' }), []);
   assert.ok(!QUELLEN_MITARBEITER.includes('ausschreibung'));
@@ -457,7 +457,7 @@ test('Mitarbeiter-Sicht: nur ihre Arten, auch Quellenstand und Zähler; die gesp
   assert.deepEqual(alle.offen.map(v => v.nummer).sort(), [n.entwurf, n.ausschreibung, n.einkauf].sort());
   const ma = offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER });
   assert.deepEqual(ma.offen.map(v => v.nummer).sort(), [n.entwurf, n.einkauf].sort());
-  assert.deepEqual(ma.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Einkauf'], 'Quellenstand nur zu den sichtbaren Arten');
+  assert.deepEqual(ma.quellen.map(q => q.name), ['Antwort-Entwürfe', 'Einkauf', 'Bestell-Nachlauf'], 'Quellenstand nur zu den sichtbaren Arten');
   // Kaputte Ausschreibungs-Datei: der Inhaber sieht den Fehler, der Mitarbeiter bleibt davon unberührt.
   fs.writeFileSync(path.join(privat, 'ausschreibungen', 'status.json'), '{kaputt');
   assert.equal(offeneFreigaben(privat, JETZT).fehler.length, 1);
