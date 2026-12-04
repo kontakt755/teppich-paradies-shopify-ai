@@ -771,6 +771,7 @@ function viewLexikonDetail(handle) {
   return `${zurueck}${zumBestellen}
     ${offeneBestellungenBlock(d.offeneBestellungen, d.wartendeKunden)}
     ${produktKarte(p, normaleVarianten, d.ampel)}
+    ${herstellerBlock(d.hersteller)}
     ${musterlagerBlock(p.handle)}
     ${musterEtikettenBlock(p)}
     ${fuersKundengespraech(p, normaleVarianten)}
@@ -860,4 +861,25 @@ export function lexikonKlick(e) {
   const lexZurueck = e.target.closest('[data-lex-zurueck]');
   if (lexZurueck) { e.preventDefault(); location.hash = `#/lexikon${state.route.params.get('lq') ? `?${new URLSearchParams({ lq: state.route.params.get('lq') })}` : ''}`; return true; }
   return false;
+}
+
+const HERSTELLER_SICHERHEIT = { sicher: 'belegt', wahrscheinlich: 'wahrscheinlich', offen: 'nicht belegt' };
+
+/**
+ * Echter Hersteller hinter dem Lieferantenprodukt (Inhaber 04.12.2026): fuer Rueckfragen
+ * und Datenblaetter direkt beim Hersteller. Nur intern sichtbar, nie im Shop.
+ */
+export function herstellerBlock(h) {
+  if (!h || !h.hersteller) return '';
+  const sicherheit = HERSTELLER_SICHERHEIT[h.sicherheit] || h.sicherheit || '';
+  const links = [
+    h.herstellerUrl ? `<a class="btn btn-sm" href="${esc(h.herstellerUrl)}" target="_blank" rel="noopener">Hersteller ↗</a>` : '',
+    h.datenblattUrl ? `<a class="btn btn-sm" href="${esc(h.datenblattUrl)}" target="_blank" rel="noopener">Datenblatt ↗</a>` : '',
+  ].filter(Boolean).join(' ');
+  return `<section class="card" aria-label="Hersteller">
+    <h3 style="margin:0 0 6px">Hersteller</h3>
+    <p style="margin:0"><strong>${esc(h.hersteller)}</strong>${h.herstellerprodukt ? ` · ${esc(h.herstellerprodukt)}` : ''}${sicherheit ? ` <span class="small ${h.sicherheit === 'sicher' ? 'muted' : 'warn'}">(${esc(sicherheit)})</span>` : ''}</p>
+    ${h.beleg ? `<p class="small muted" style="margin:4px 0 0;overflow-wrap:anywhere">${esc(h.beleg)}</p>` : ''}
+    ${links ? `<p style="margin:8px 0 0">${links}</p>` : ''}
+  </section>`;
 }
