@@ -26,10 +26,11 @@ const belegHinweis = z => (z?.auftrag && !z.storniert ? versandVorschlaege(z.auf
 export const ZUSATZGRUENDE = [
   // Speditionsware ist da bzw. avisiert, mit dem Kunden ist noch kein Liefertag ausgemacht (Modul Terminkarte).
   { id: 'termin_offen', stufe: 'gelb', wort: 'Termin offen', handgriff: 'Liefertag mit Kunde ausmachen',
-    trifft: z => z?.terminOffen === true || (z?.terminOffen && typeof z.terminOffen === 'object' ? z.terminOffen : false) },
   // Ein Beleg des Lieferanten spricht fuer Versand, in Shopify ist nichts gebucht (Modul Belege abhaken,
   // lib/belegvermerke.mjs): Rechnung sicher zugeordnet und der Lieferant schreibt sie laut Stammdaten am Versandtag.
   // Geht die Ware zu uns oder zum Kettler, heisst es "vermutlich unterwegs zu uns" - dann ohne "Versand buchen".
+    trifft: z => z?.terminOffen === true || (z?.terminOffen && typeof z.terminOffen === 'object' ? z.terminOffen : false),
+    knopf: z => ({ text: 'Termin ausmachen', href: `#/kunden?tab=rueckrufe&auftrag=${encodeURIComponent(`termin-${z.orderId}`)}` }) },
   { id: 'vermutlich_versendet', stufe: 'gelb', wort: 'Vermutlich versendet', handgriff: 'Versand prüfen und abhaken',
     trifft: (z) => {
       if (z?.vermutlichVersendet === true) return true;

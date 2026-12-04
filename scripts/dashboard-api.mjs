@@ -88,7 +88,9 @@ import {
 import { protokollPfad, protokolliere } from '../operations/lib/protokoll.mjs';
 import { ablaufVon, findeZugang, liesZugaenge, zugangAnlegen, zugangGueltig, zugangSperren } from '../social/lib/eingang.mjs';
 import { ladeUmgebung } from '../social/lib/zugang.mjs';
-import { rueckrufliste } from '../operations/lib/rueckrufliste.mjs';
+import { rueckrufliste, rueckrufZeile } from '../operations/lib/rueckrufliste.mjs';
+import { setzeKundentermin, KundenterminFehler } from '../operations/lib/kundentermine.mjs';
+import { absprachestand, ampelGrundTermin } from '../docs/ai-dashboard/lib/liefertermin-absprache.mjs';
 import { musterAnrufliste, anrufErgebnis, anrufErgebnisText } from '../docs/ai-dashboard/lib/muster-anrufe.mjs';
 import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
@@ -1713,6 +1715,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const sperre = sperrBereinigung(dir, statusAlle);
       const gesperrteMuster = z => sperre.ids(z.auftrag);
       const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
+      // Liefertermin mit dem Kunden (Speditionsware): Stand fuer die Ampel der Zeile (termin_offen).
+      const terminStaende = this._terminStaende(dir, modell);
+      for (const z of zeilen) { const t = terminStaende.get(String(z.orderId)); const g = ampelGrundTermin(t?.stand); if (g) z.terminOffen = { stufe: g.stufe, wort: g.stufe === 'rot' ? 'Termin überfällig' : 'Termin offen', handgriff: g.text, tage: t.stand.alterTage, titel: 'Speditionsware direkt zum Kunden' }; }
       // lagerwareFehler: beschaedigte Regeldatei (operations/lib/lagerware.mjs) - Heute sagt es laut.
       return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: [...RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), ...BEWERTUNGSKARTEN.map(k => ({ schluessel: k.schluessel, titel: k.titel }))], musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
     },
@@ -2669,7 +2674,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!modell) return { verfuegbar: false, quelle: path.join(dir, 'bestelluebersicht', 'orders.json'), hinweis: 'orders.json fehlt.' };
       const statusAlle = leseRueckrufe(rueckrufePfad(dir));
       // Mit statusAlle: auch Rueckrufwuensche aus der Musterberatung im Warenkorb (ohne Bestellung).
-      const zeilen = rueckrufliste(modell, statusAlle).map(z => {
+      const zeilen = [...rueckrufliste(modell, statusAlle), ...this._terminKarten(dir, modell)].map(z => {
         const s = statusAlle[z.orderId];
         return {
           ...z, status: s?.status || 'offen', notiz: s?.notiz || null,
@@ -2678,6 +2683,34 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         };
       });
       return { verfuegbar: true, zeilen };
+    },
+
+    /** Absprache-Stand je Bestellung (Speditionsware direkt zum Kunden), nur offene/relevante. */
+    _terminStaende(dir, modell) {
+      let statusAlle = {}, termine = {};
+      try { statusAlle = leseAuftragsstatus(auftragsstatusPfad(dir)); } catch { /* ohne Stand keine Karten */ }
+      try { termine = this._privatJson(path.join(dir, 'bestelluebersicht', 'kundentermine.json'), {}); } catch { /* ebenso */ }
+      const heute = kalendertag(now());
+      const m = new Map();
+      for (const a of modell?.auftraege || []) {
+        const st = absprachestand(a, statusAlle, termine[a.id] || null, heute);
+        if (st) m.set(String(a.id), { auftrag: a, stand: st });
+      }
+      return m;
+    },
+
+    /**
+     * Genau eine Karte "Liefertermin ausmachen" je Bestellung in der Rueckrufliste, solange Tag oder
+     * Meldung fehlen. Schluessel "termin-<id>": eigener Status neben einem Beratungsrueckruf derselben
+     * Bestellung. Wiedervorlage taeglich (immer heute faellig), nach 3 Tagen rot.
+     */
+    _terminKarten(dir, modell) {
+      const heute = kalendertag(now());
+      return [...this._terminStaende(dir, modell).values()].filter(x => !x.stand.fertig).map(({ auftrag, stand }) => {
+        const basis = rueckrufZeile(auftrag);
+        return { ...basis, orderId: `termin-${auftrag.id}`, bestellId: String(auftrag.id), quelle: 'liefertermin',
+          thema: `Liefertermin ausmachen ${auftrag.name || ''}`.trim(), datum: stand.seit || basis.datum, faelligAb: heute, absprache: stand };
+      });
     },
 
     /**
@@ -5246,10 +5279,27 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (termin && (!/^\d{4}-\d{2}-\d{2}$/.test(termin) || !Number.isFinite(Date.parse(termin)))) throw new ApiError(400, 'Termin bitte als Datum.');
       const file = path.join(privatDirPath || privatDir(), 'bestelluebersicht', 'kundentermine.json');
       const d = this._privatJson(file, {});
-      if (termin) d[orderId] = { termin, von: benutzer?.name || benutzer?.kuerzel || '', am: now().toISOString() };
-      else delete d[orderId];
+      // Ueber die Absprache-Funktion, damit Zeitfenster, "frühestens" und "gemeldet" erhalten bleiben.
+      setzeKundentermin(d, { orderId, felder: { termin: termin || null } }, { actor: benutzer?.name || benutzer?.kuerzel || 'Unbekannt', jetzt: now() });
       this._privatSchreiben(file, d);
       return { ok: true, orderId, termin: termin || null };
+    },
+    /**
+     * Liefertermin mit dem Kunden ausmachen (Speditionsware): frühestens lieferbar ab, Tag beim Kunden,
+     * Zeitfenster, "dem Lieferanten gemeldet", Haekchen "Liefertermin abstimmen" - oder `zurueck`.
+     * Nur lokal; nichts wird an Kunde oder Lieferant geschickt.
+     */
+    async einkaufLieferterminAbsprache(payload = {}, benutzer = null) {
+      const actor = benutzer?.name || benutzer?.kuerzel || await currentUser() || 'Unbekannt';
+      const file = path.join(privatDirPath || privatDir(), 'bestelluebersicht', 'kundentermine.json');
+      const d = this._privatJson(file, {});
+      let eintrag;
+      try { eintrag = setzeKundentermin(d, { orderId: payload.orderId, felder: payload.felder, zurueck: payload.zurueck === true }, { actor, jetzt: now() }); }
+      catch (e) { if (e instanceof KundenterminFehler) throw new ApiError(400, e.message); throw e; }
+      this._privatSchreiben(file, d);
+      audit({ actor, action: 'liefertermin-absprache', orderId: String(payload.orderId), zurueck: payload.zurueck === true });
+      merke(benutzer, actor, 'Liefertermin', `${payload.orderId}: ${payload.zurueck ? 'zurückgenommen' : Object.keys(payload.felder || {}).join(', ')}`);
+      return { ok: true, eintrag };
     },
     async akquiseAendern(payload = {}, benutzer = null) {
       const q = this._akquiseQuelle();
