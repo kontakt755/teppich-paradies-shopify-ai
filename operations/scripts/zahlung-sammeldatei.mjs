@@ -20,7 +20,8 @@
  * zahlungen/vorgemerkt.json: Rechnungen, die schon in einer Sammeldatei stehen. Wurde eine Datei
  * nicht freigegeben, die Eintraege mit ihrem Dateinamen dort von Hand loeschen.
  * zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege ohne Zahlung (Anschreiben, eigene Rechnung).
- * Kontoauszug: der Commerzbank-CSV-Export des eigenen Kontos wird aus ~/Downloads geholt; mehrere
+ * Kontoauszug: der Commerzbank-CSV-Export des eigenen Kontos wird aus ~/Downloads geholt oder kommt per
+ * Telegram (operations/lib/auszug-telegram.mjs, seit 04.12.2026); mehrere
  * Exporte werden zusammengefuehrt, eine Luecke oder unlesbare Buchung sperrt die Datei. Ein neuer Export
  * ist freiwillig (Benutzer 20.11.2026): was nach der letzten Buchung bezahlt wurde, kennt die Vormerkliste,
  * deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
@@ -332,7 +333,7 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   // Nichts zu zahlen: keine Karte, keine Nachricht; der naechste Lauf prueft wieder (neue Rechnungen).
   if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt
-    ? `Sammelüberweisung: bitte Commerzbank-Umsätze als CSV in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`
+    ? `Sammelüberweisung: bitte Commerzbank-Umsätze als CSV in Downloads speichern oder die CSV hier im Chat senden (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`
     : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Control Center → Freigaben.`;
   return { schritt: neu.stand, id: neu.id, zahlungen: neu.zahlungen, summe: neu.summe, telegram: await telegram(privat, text, telegramSenden) };
 }

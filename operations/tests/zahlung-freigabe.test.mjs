@@ -142,3 +142,13 @@ test('nichts zu zahlen: keine Karte, keine Nachricht', async () => {
   assert.equal(r.schritt, 'nichts-zu-zahlen');
   assert.equal(offeneFreigaben(privat, FREITAG_10).offen.filter(k => k.quelle === 'zahlung').length, 0);
 });
+
+test('Auszug zu alt: Telegram-Bitte nennt Downloads und den Chat-Weg, nur Zahlen', async () => {
+  const privat = privatOrdner();
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'telegram.json'), JSON.stringify({ token: '1:test', chatId: '1' }), { mode: 0o600 });
+  const gesendet = [];
+  const r = await autoLauf({ privat, jetzt: FREITAG_10, lauf: fakeLauf({ auszugBis: '2026-11-19' }).lauf, telegramSenden: async m => { gesendet.push(m.text); } });
+  assert.equal(r.schritt, 'auszug-fehlt');
+  assert.match(gesendet[0], /CSV in Downloads speichern oder die CSV hier im Chat senden \(letzte Buchung 2026-11-19\)/);
+});

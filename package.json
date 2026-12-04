@@ -75,6 +75,7 @@
     "rechnungen:pruefen": "node operations/scripts/rechnungen-pruefen.mjs",
     "belege:bank": "node operations/scripts/belege-bank.mjs",
     "zahlung:sammeldatei": "node operations/scripts/zahlung-sammeldatei.mjs",
+    "zahlung:auszug-telegram": "node operations/scripts/auszug-telegram.mjs",
     "ratgeber:payload": "node scripts/ratgeber-payload.mjs",
     "dashboard:brief": "node scripts/dashboard-brief.mjs",
     "operations:band": "node operations/server.mjs",
