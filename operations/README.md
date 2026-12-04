@@ -1373,6 +1373,20 @@ Die Mail bekommt das Label `05 Muster/Nicht verfügbar`
 „von Hand“. Merkliste: `muster-absagen.json`. Probe: `npm run muster:absagen -- --trocken [--tage 30]`.
 Abschalten: `TP_MUSTER_ABSAGEN=aus`.
 
+**Kunde informiert → Packstation weiter** (`lib/muster-informiert.mjs`, `scripts/muster-informiert.mjs`, Benutzer
+04.12.2026): direkt nach den Muster-Absagen prüft derselbe Takt je Auftrag aus `muster-absagen.json` (Feld
+`auftraege`, Absagen der letzten 30 Tage), ob der Kunde informiert ist. Beleg ist eine Mail im Ordner „Gesendet“
+(IMAP, nur lesend, eine Verbindung für alle Fälle) an die E-Mail-Adresse der Bestellung (To/Cc), gesendet nach der
+letzten Absage zu diesem Auftrag, Betreff mit „Musterbestellung“, im neuen Teil „nicht verfügbar“. Dann führt der
+Lauf über die Serverlogik des Control Centers (`scripts/dashboard-api.mjs`, kein zweiter Schreibweg) aus, was die
+Knöpfe der Packstation tun: „Ohne dieses Muster weiter packen“ (`ohne-muster`, je gesperrte Position, wenn
+`ohneMusterMoeglich`), sonst – wenn `umschlagAbschliessbar` – den Schritt „Muster nicht verfügbar“ mit der Notiz
+„Nicht verfügbar: <Farben> – Kunde am TT.MM. per Mail informiert“. Geht beides nicht, kommt eine Mitteilung „von Hand“.
+Im Shop gesperrt wird dabei nur mit `TP_MUSTER_ABSAGEN_SPERREN=an`. Ohne gesendete Mail ändert sich nichts (der
+nächste Takt fragt wieder). Jeder Fall läuft nur einmal (Merkliste: `muster-absagen.json`, Feld `informiert`, auch
+bei Fehler); schon erledigte oder nicht mehr gesperrte Positionen stehen nicht mehr in der Packliste und werden
+übersprungen. Gesendet wird nie etwas. Probe: `npm run muster:informiert -- --trocken`. Abschalten: `TP_MUSTER_INFORMIERT=aus`.
+
 **Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den
