@@ -55,3 +55,11 @@
     font: inherit;
     cursor: pointer;
   }
+
+/* Teppich nach Mass (Inhaber 2026-12-04, Karten entschlackt): ohne Knopf und
+   Aktionszeile sind die Karten kuerzer. Die allgemeine Mindesthoehe aus
+   snippets/product-card (400/450 px) liesse sonst eine Leerflaeche unter dem
+   Preis stehen; das Raster gleicht die Hoehe je Reihe weiter selbst an. */
+.tp-zubehoer-produkte--teppich-gruppe .product-card__content {
+  min-height: 0;
+}
