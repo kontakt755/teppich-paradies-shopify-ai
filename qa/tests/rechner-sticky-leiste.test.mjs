@@ -78,7 +78,7 @@ test('der Rollenrechner meldet Breite und Laenge am Kaufweg', () => {
   assert.match(rechner, /class="tp-rwc-\{\{ tp_rc_id \}\} tp-kaufweg"[^>]*data-tp-breite=""[^>]*data-tp-laenge=""/);
   assert.match(rechner, /root\.setAttribute\('data-tp-breite', w > 0 && !wErr \? String\(w\) : ''\);/);
   assert.match(rechner, /root\.setAttribute\('data-tp-laenge', valid && w > 0 \? String\(len\) : ''\);/);
-  assert.match(sticky, /attributeFilter: \['data-tp-breite', 'data-tp-laenge'\]/);
+  assert.match(sticky, /attributeFilter: \['data-tp-breite', 'data-tp-laenge', 'data-tp-ek-vorbelegt'\]/);
 });
 
 // Fuehrt die echte Methode #syncRechnerVariantLine in einem VM-DOM-Adapter aus.
@@ -156,8 +156,8 @@ test('Konfigurator: Leiste kennt das fehlende Massfeld', () => {
     value, getAttribute: (a) => (a === 'aria-invalid' ? String(invalid) : null),
     closest: (s) => (s === '[hidden]' && versteckt ? {} : null),
   });
-  const knopf = (felder, { hidden = true, konfigHidden = false } = {}) => {
-    const ek = { querySelector: () => ({ hidden: konfigHidden }), querySelectorAll: () => felder };
+  const knopf = (felder, { hidden = true, konfigHidden = false, vorbelegt = false } = {}) => {
+    const ek = { querySelector: () => ({ hidden: konfigHidden }), querySelectorAll: () => felder, hasAttribute: (n) => n === 'data-tp-ek-vorbelegt' && vorbelegt };
     return { hidden, closest: (s) => (s === '[data-tp-ek]' ? ek : null) };
   };
   const b = feld(''), l = feld('');
@@ -168,6 +168,11 @@ test('Konfigurator: Leiste kennt das fehlende Massfeld', () => {
   assert.equal(ekMassFeld(knopf([feld('200'), feld('', { versteckt: true })])), null);
   assert.equal(ekMassFeld(knopf([b, l], { hidden: false })), null);
   assert.equal(ekMassFeld(knopf([b, l], { konfigHidden: true })), null);
+  // Vorbelegtes Einstiegsmass (Kaufweg 2026-12-04): Knopf sichtbar, Felder gefuellt -
+  // die Leiste fuehrt trotzdem zum ersten Massfeld; nie bei verborgenem Konfigurator.
+  const v = feld('80');
+  assert.equal(ekMassFeld(knopf([v, feld('150')], { hidden: false, vorbelegt: true })), v);
+  assert.equal(ekMassFeld(knopf([v, feld('150')], { hidden: false, vorbelegt: true, konfigHidden: true })), null);
   assert.equal(ekMassFeld({ hidden: true, closest: () => null }), null);
   assert.equal(ekMassFeld(null), null);
   // Klick geht nie an den verborgenen Knopf

@@ -94,6 +94,10 @@
   };
   var BAND_CM = { einfassband: 3, paspelband: 1 };
   var BEISPIEL = { w: 200, l: 300 };
+  // Kaufweg (Inhaber 2026-12-04): Das Einstiegsmass steht schon in den Feldern,
+  // damit Preis, Lieferzeit und Kaufknopf sofort da sind. Es ist dasselbe Mass,
+  // fuer das der ab-Preis im Seitenkopf gilt (snippets/tp-teppich-ab-preis).
+  var VORBELEGUNG = { w: 80, l: 150 };
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var zaehler = 0;
 
@@ -325,6 +329,7 @@
     var massUrlZuletzt = window.location.href;
     var target = null;
     var stand = null;
+    var vorbelegt = false;
     // Waehrend der Warenkorb-Aufruf laeuft, darf rechnen() den Knopf nicht
     // wieder freigeben - sonst legt ein zweiter Klick eine zweite Zeile an.
     var inFlight = false;
@@ -417,6 +422,7 @@
         b.setAttribute('data-l', p[1]);
         b.setAttribute('aria-pressed', 'false');
         b.addEventListener('click', function () {
+          vorbelegungEnde(false);
           inBreite.value = p[0];
           if (inLaenge) inLaenge.value = p[1];
           rechnen();
@@ -953,6 +959,31 @@
 
     // Gueltiges Mass an den Befestigungs-Tipp melden (assets/tp-unterlage-vorschlag.js);
     // null, sobald kein bestellbares Mass vorliegt.
+    // Vorbelegtes Mass: gilt, bis der Kunde selbst ein Mass eingibt, einen
+    // Vorschlag anklickt oder die Form wechselt. Solange meldet der Konfigurator
+    // kein Mass (Adresse, Unterlagen-Vorschlag) und der ab-Preis im Kopf bleibt
+    // stehen; die Kaufleiste fuehrt weiter zum Massfeld (data-tp-ek-vorbelegt,
+    // assets/sticky-add-to-cart.js) und legt nichts ungesehen in den Warenkorb.
+    function vorbelegen() {
+      if (vorbelegt || art === 'raummass' || !inBreite || !inLaenge || inBreite.value || inLaenge.value) return;
+      if (form() !== 'rechteck' || konfig.hidden) return;
+      if (M.pruefeMasse({ form: 'rechteck', w: VORBELEGUNG.w, l: VORBELEGUNG.l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
+      inBreite.value = String(VORBELEGUNG.w);
+      inLaenge.value = String(VORBELEGUNG.l);
+      vorbelegt = true;
+      root.setAttribute('data-tp-ek-vorbelegt', '');
+    }
+
+    function vorbelegungEnde(felderLeeren) {
+      if (!vorbelegt) return;
+      vorbelegt = false;
+      root.removeAttribute('data-tp-ek-vorbelegt');
+      if (felderLeeren) {
+        if (inBreite) inBreite.value = '';
+        if (inLaenge) inLaenge.value = '';
+      }
+    }
+
     function massMelden(mass) {
       massUrlAktualisieren(mass);
       if (typeof root.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
@@ -1033,6 +1064,8 @@
     function rechnen() {
       target = aktuelleVariante();
       musterFarbeAktualisieren(d.produkt_id, target);
+      // Stehen andere Werte in den Feldern (Adresse, Zurueck-Navigation), ist es kein vorbelegtes Mass mehr.
+      if (vorbelegt && (inBreite.value !== String(VORBELEGUNG.w) || inLaenge.value !== String(VORBELEGUNG.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
       var f = form();
       // Fail closed: fremde oder nicht freigegebene Variante - weder Angebot noch Anfrage.
@@ -1159,12 +1192,12 @@
         (!zuschnitt || !!(zs && zs.ausreichend));
       var startpreis = document.querySelector('[data-tp-mass-startpreis]');
       // Der ab-Preis weicht dem Endpreis; ein Preis je m2 (Kante inklusive) bleibt stehen.
-      if (startpreis) startpreis.hidden = gueltig && !startpreis.querySelector('[data-tp-ab-m2-cent]');
+      if (startpreis) startpreis.hidden = gueltig && !vorbelegt && !startpreis.querySelector('[data-tp-ab-m2-cent]');
       zeichnen(f, gueltig ? b.wert : BEISPIEL.w, gueltig ? l.wert : (einMass ? M.boxCm(f, BEISPIEL.w).l : BEISPIEL.l), !gueltig);
       // Die Kacheln rechnen mit jedem eingegebenen Mass, auch wenn es nur fuer diese
       // Kante nicht passt - dann zeigen sie, welche Kante es kann.
       kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert, r: f === 'abgerundete-ecken' ? Number(eckradius()) || 0 : 0 } : null);
-      massMelden(gueltig ? { f: f, w: b.wert, l: l.wert } : null);
+      massMelden(gueltig && !vorbelegt ? { f: f, w: b.wert, l: l.wert } : null);
 
       var bandFehlt = bandWahl && !band;
       if (!gueltig) {
@@ -1505,11 +1538,15 @@
     ansichtSetzen(ansicht);
     baenderAufbauen();
     root.addEventListener('change', function (e) {
-      if (e.target && e.target.name && /^tp-ek-(form|radius)-/.test(e.target.name)) rechnen();
+      if (e.target && e.target.name && /^tp-ek-(form|radius)-/.test(e.target.name)) {
+        // Das vorbelegte Mass gilt nur fuer das Rechteck: andere Formen haben andere Felder.
+        if (/^tp-ek-form-/.test(e.target.name)) vorbelegungEnde(true);
+        rechnen();
+      }
     });
     [inBreite, inLaenge].forEach(function (i) {
       if (!i) return;
-      i.addEventListener('input', rechnen);
+      i.addEventListener('input', function () { vorbelegungEnde(false); rechnen(); });
       i.addEventListener('blur', function () {
         massFeldAbschliessen(i);
         // Zu kurzes Einzelmass: Meldung jetzt, wo das Feld den Fokus verliert (rechnen oben)
@@ -1546,6 +1583,9 @@
       if (r) r.checked = true;
     }
     rechnen();
+    // Erst nach dem ersten Lauf: Variante, Grenzen und Anfrage-Formen stehen dann fest.
+    vorbelegen();
+    if (vorbelegt) rechnen();
 
     // Nach dem Wechsel per Kantenkachel (#tp-ek-kanten) dort weitermachen, wo der
     // Kunde war - das Theme springt beim Laden sonst an den Seitenanfang.

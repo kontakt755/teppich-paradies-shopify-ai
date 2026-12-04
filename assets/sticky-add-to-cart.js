@@ -258,7 +258,7 @@ class StickyAddToCartComponent extends Component {
     if (kaufweg) {
       this.#targetStateObserver.observe(kaufweg, {
         attributes: true,
-        attributeFilter: ['data-tp-breite', 'data-tp-laenge'],
+        attributeFilter: ['data-tp-breite', 'data-tp-laenge', 'data-tp-ek-vorbelegt'],
       });
       // Der Einfass-Konfigurator meldet seine Masse nicht am Kaufweg: Eingaben
       // direkt hoeren, damit "Masse eingeben" zum Feldzustand passt.
@@ -574,8 +574,13 @@ class StickyAddToCartComponent extends Component {
    */
   #ekMassFeld(target) {
     const ek = target?.closest('[data-tp-ek]');
-    if (!ek || !target.hidden || ek.querySelector('[data-konfig]')?.hidden) return null;
+    if (!ek || ek.querySelector('[data-konfig]')?.hidden) return null;
     const felder = /** @type {HTMLInputElement[]} */ ([...ek.querySelectorAll('[data-breite], [data-laenge]')]);
+    // Vorbelegtes Einstiegsmass (Kaufweg 2026-12-04): Der Knopf des Konfigurators
+    // ist dann sichtbar, das Mass hat der Kunde aber noch nicht selbst gesetzt.
+    // Die Leiste fuehrt deshalb weiter zum Massfeld statt zu kaufen.
+    if (ek.hasAttribute('data-tp-ek-vorbelegt')) return felder.find((f) => !f.closest('[hidden]')) ?? null;
+    if (!target.hidden) return null;
     return (
       felder.find((f) => !f.closest('[hidden]') && (f.value === '' || f.getAttribute('aria-invalid') === 'true')) ??
       null
