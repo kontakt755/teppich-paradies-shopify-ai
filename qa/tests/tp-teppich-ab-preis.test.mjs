@@ -423,3 +423,58 @@ test('Wunschmass vom Hersteller (Art Fertig) bleibt beim ab-Preis', async () => 
   const html = await render(produkt({ einheitCent: 92, art: 'Fertig' }), pauschale);
   assert.equal(m2Cent(html), null);
 });
+
+// Zentrale Aktion (Inhaber 2026-12-04): Preis schon nach Abzug, voller Preis als Streichpreis -
+// derselbe Abzug wie TPMass.aktionAbzugCent (= Shopify im Warenkorb).
+test('Zentrale Aktion: ab-Preis nach Abzug, voller Preis gestrichen', async () => {
+  const kollektion = { id: 7 };
+  const aktion = (felder = {}) => ({
+    aktiv: { value: true }, start: { value: '2000-01-01' }, ende: { value: '2999-12-14' },
+    prozent: { value: 15 }, kollektion: { value: kollektion }, abrechnung_promille: { value: 191 }, ...felder,
+  });
+  const html = async (p, aktionen, alle = kettelOk) => engine.parseAndRender(source, { product: p, all_products: alle, variant: null, kopf: false },
+    { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } });
+  const cent = (h, attr) => Number((h.match(new RegExp(attr + '="(\\d+)"')) || [])[1]);
+  const p = { ...produkt({ einheitCent: 50 }), collections: [kollektion] };
+  const r = M.rechnung({ form: 'rechteck', w: W, l: L, preisCent: 50, mindestCent: 9900, kettelCent: 19 });
+  assert.equal(r.summeCent, 14740);
+
+  const ohne = await html(p, [aktion()]);
+  const abzug = M.aktionAbzugCent({ menge: r.menge, preisCent: 50, kanteEinheiten: r.kanteEinheiten, kettelCent: 19, promille: 191 });
+  assert.equal(cent(ohne, 'data-tp-ab-cent'), 14740 - abzug);
+  assert.equal(cent(ohne, 'data-tp-ab-alt-cent'), 14740);
+
+  const mit = await html(p, [aktion({ service_rabattiert: { value: true } })]);
+  const abzugMit = M.aktionAbzugCent({ menge: r.menge, preisCent: 50, kanteEinheiten: r.kanteEinheiten, kettelCent: 19, promille: 191, service: true });
+  assert.equal(cent(mit, 'data-tp-ab-cent'), 14740 - abzugMit);
+  assert.ok(abzugMit / 14740 >= 0.15, 'mit Service kommen mindestens 15 % auf den ganzen Teppich an');
+
+  // Ohne Abrechnungssatz zaehlt der beworbene Satz; ausserhalb der Aktion bleibt alles wie bisher.
+  const nur15 = await html(p, [aktion({ abrechnung_promille: { value: null } })]);
+  assert.equal(cent(nur15, 'data-tp-ab-cent'), 14740 - r.menge * 7);
+  // Stehen gebliebener Vergleichspreis ohne sichtbare Einzelaktion (z. B. UVP): der
+  // Aktionsabzug gilt trotzdem - wie im Konfigurator (Codex-Review PR 2590).
+  const mitUvp = produkt({ einheitCent: 50 });
+  mitUvp.variants[0].compare_at_price = 60;
+  const uvp = await html({ ...mitUvp, collections: [kollektion], tags: [] }, [aktion()]);
+  assert.equal(cent(uvp, 'data-tp-ab-cent'), 14740 - abzug);
+  assert.equal(cent(uvp, 'data-tp-ab-alt-cent'), 14740);
+  const draussen = await html({ ...p, collections: [] }, [aktion()]);
+  assert.equal(cent(draussen, 'data-tp-ab-cent'), 14740);
+  assert.doesNotMatch(draussen, /data-tp-ab-alt-cent/);
+});
+
+// Codex-Review PR 2590, Runde 2: Kostet der Rollenzuschnitt eine Einheit, steht sie in der
+// Zuschnittzeile ausserhalb der Aktion - der Abzug gilt fuer eine Einheit weniger.
+test('Zentrale Aktion mit kostenpflichtigem Rollenzuschnitt: eine Einheit weniger rabattiert', async () => {
+  const kollektion = { id: 7 };
+  const aktionen = [{ aktiv: { value: true }, start: { value: '2000-01-01' }, ende: { value: '2999-12-14' },
+    prozent: { value: 15 }, kollektion: { value: kollektion }, abrechnung_promille: { value: 191 } }];
+  const p = { ...produkt({ einheitCent: 57 }), collections: [kollektion] };
+  p.metafields.custom.zuschnitt_von_rolle = { value: { variants: [{ price: 57 }] } };
+  const h = await engine.parseAndRender(source, { product: p, all_products: kettelOk, variant: null, kopf: false },
+    { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } });
+  const voll = 120 * 57 + 460 * 19;
+  assert.match(h, new RegExp(`data-tp-ab-cent="${voll - 119 * 10}"`));
+  assert.match(h, new RegExp(`data-tp-ab-alt-cent="${voll}"`));
+});
