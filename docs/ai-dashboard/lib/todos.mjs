@@ -230,6 +230,8 @@ function haengtBeiAutomatik(z, lineItemId, jetzt) {
 
 export function rueckrufFaellig(r, heute) {
   if (!r || r.testbestellung || r.status === 'erledigt') return false;
+  // Liefertermin ausmachen: taeglich, bis Tag und Meldung stehen (die Karte verschwindet dann vom Server).
+  if (r.quelle === 'liefertermin') return !r.wiedervorlage || r.wiedervorlage <= heute;
   if (r.status === 'angerufen') return Boolean(r.wiedervorlage && r.wiedervorlage <= heute);
   return !r.wiedervorlage || r.wiedervorlage <= heute;
 }
@@ -644,6 +646,23 @@ function ausFaellen(quellen) {
  * Bestellungen sieht sie nie. Gleiche Faelligkeit und Fristen wie ein Rueckruf an einer
  * Bestellung; das Alter zaehlt ab dem Mail-Eingang.
  */
+function ausTerminKarten(quellen, k) {
+  return (quellen.rueckrufe || [])
+    .filter(r => r.quelle === 'liefertermin' && rueckrufFaellig(r, k.heute))
+    .map(r => {
+      const a = r.absprache || {};
+      return {
+        id: `rueckruf:${r.orderId}`, orderIds: [r.bestellId], art: 'rueckruf', bereich: 'laden',
+        ton: a.rot ? 'crit' : 'warn', alterTage: a.alterTage ?? null,
+        titel: r.thema || 'Liefertermin ausmachen',
+        kontext: [r.kundenname && r.kundenname !== '–' ? r.kundenname : null,
+          a.termin ? 'Termin steht, dem Lieferanten melden' : 'Liefertag mit Kunde ausmachen',
+          r.telefon ? null : 'keine Telefonnummer'].filter(Boolean).join(' · '),
+        knopf: { text: 'Termin ausmachen', href: vorgangsLink('kunden', { auftrag: r.orderId, tab: 'rueckrufe' }) },
+      };
+    });
+}
+
 function ausMailRueckrufen(quellen, k) {
   return (quellen.rueckrufe || [])
     .filter(r => r.quelle === 'mail' && rueckrufFaellig(r, k.heute))
@@ -1217,6 +1236,7 @@ function alleTodos(quellen, opt) {
     ...ausBestellungen(quellen, k),
     ...ausFaellen(quellen),
     ...ausMailRueckrufen(quellen, k),
+    ...ausTerminKarten(quellen, k),
     ...ausServiceanfragen(quellen, k.jetzt),
     ...ausAufgaben(quellen, { ich: opt.ich, jetzt: k.jetzt }),
     ...ausFreigaben(quellen, k.jetzt),

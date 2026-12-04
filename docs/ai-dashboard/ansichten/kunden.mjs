@@ -7,6 +7,7 @@ import { state } from '../kern/zustand.mjs';
 import { emptyState } from '../bausteine/karten.mjs';
 import { kunden } from './kunden/gemeinsam.mjs';
 import { ensureKundenRueckrufe, openRueckrufDialog, viewKundenRueckrufe } from './kunden/rueckrufe.mjs';
+import { terminKarteKlick } from './kunden/terminkarte.mjs';
 import { ensureMusterAnrufe, musterAnrufeKlick, musterAnrufeOffen, viewMusterAnrufe } from './kunden/muster-anrufe.mjs';
 import { viewKundenSuche, viewKundenDetail } from './kunden/akte.mjs';
 import { viewKundenBestellungen, ensureKundenBestellungen } from './kunden/bestellungen.mjs';
@@ -128,6 +129,7 @@ export function kundenKlickAkte(e) {
   if (musterPackenKlick(e)) return true;
   if (musterAnrufeKlick(e)) return true;
   if (lexwareKlick(e)) return true;
+  if (terminKarteKlick(e)) return true;
   const rueckrufBtn = e.target.closest('[data-rueckruf-open]');
   if (rueckrufBtn) { e.preventDefault(); openRueckrufDialog(rueckrufBtn.dataset.rueckrufOpen, rueckrufBtn.dataset.rueckrufStatus); return true; }
   return false;

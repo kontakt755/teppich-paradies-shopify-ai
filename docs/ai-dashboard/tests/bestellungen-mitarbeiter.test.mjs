@@ -8,7 +8,7 @@ import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sort
 import { warenArbeitsstand, kontrollGruende } from '../lib/shop-bestellarbeit.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
-import { ampelPlakette } from '../bausteine/ampel.mjs';
+import { ampelPlakette, terminPlakette } from '../bausteine/ampel.mjs';
 import { wendeFilterAn } from '../../../operations/lib/bestellliste.mjs';
 import * as lieferweg from '../lib/lieferweg.mjs';
 
@@ -23,7 +23,7 @@ function ansicht(zeilen, query = 'tab=bestellungen') {
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), treffer:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params)})`, {
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende, bestellZahlungOffen,
-    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
+    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, terminPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
     esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {}, emptyState: text => text,

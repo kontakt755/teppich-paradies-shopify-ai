@@ -12,6 +12,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { kunden, telLink } from './gemeinsam.mjs';
+import { terminKarteHtml } from './terminkarte.mjs';
 
 const RUECKRUF_STATUS_LABEL = { offen: 'Offen', nicht_erreicht: 'Nicht erreicht', angerufen: 'Angerufen', erledigt: 'Erledigt' };
 
@@ -85,8 +86,10 @@ function eingangText(z) {
 
 function rueckrufZeileHtml(z) {
   const ausMail = z.quelle === 'mail';
+  // Liefertermin ausmachen: eigene Karte, "Erledigt" setzt der Server, sobald Tag und Meldung stehen.
+  const termin = z.quelle === 'liefertermin';
   return `<div class="row rueckruf-row">
-    <div>
+    ${termin ? terminKarteHtml(z) : `<div>
       <div class="t">${esc(z.kundenname)} ${ausMail ? '<span class="badge plain">noch keine Bestellung</span>' : `<span class="muted small mono">${esc(z.orderName)}</span>`}${z.testbestellung ? ' <span class="badge plain">Testbestellung</span>' : ''}</div>
       <div class="m">${ausMail ? `${esc(z.thema)} aus dem Warenkorb · ${eingangText(z)}` : `${esc(z.thema)}${z.wunschzeit ? ` · Wunschzeit: ${esc(z.wunschzeit)}` : ''} · seit ${fmtDate(z.datum)}`}</div>
       <div class="tel-gross">${kontaktHtml(z)}</div>
@@ -94,11 +97,11 @@ function rueckrufZeileHtml(z) {
       ${z.notiz ? `<div class="small muted">Notiz: ${esc(z.notiz)}</div>` : ''}
       ${z.aktualisiertVon ? `<div class="small muted">Zuletzt: ${esc(z.aktualisiertVon)}${z.aktualisiertAm ? ` am ${esc(fmtDate(z.aktualisiertAm))}` : ''}</div>` : ''}
       ${z.wiedervorlage ? `<div class="small${z.wiedervorlage <= heuteTag() ? ' warnc' : ' muted'}">Nochmal versuchen: ${esc(fmtDate(z.wiedervorlage))}${z.wiedervorlage <= heuteTag() ? ' – heute fällig' : ''}</div>` : ''}
-    </div>
+    </div>`}
     <div class="r rueckruf-actions">
       <span class="badge ${z.status === 'erledigt' ? 'ok' : z.status === 'angerufen' ? 'plain' : 'gap'}">${esc(RUECKRUF_STATUS_LABEL[z.status])}</span>
       <div class="btn-row"${istNurLesend() ? ' hidden' : ''}>
-        ${['nicht_erreicht', 'angerufen', 'erledigt'].map(s => `<button type="button" class="btn btn-sm${z.status === s ? ' btn-primary' : ' btn-ghost'}" data-rueckruf-open="${esc(z.orderId)}" data-rueckruf-status="${s}">${esc(RUECKRUF_STATUS_LABEL[s])}</button>`).join('')}
+        ${(termin ? ['nicht_erreicht', 'angerufen'] : ['nicht_erreicht', 'angerufen', 'erledigt']).map(s => `<button type="button" class="btn btn-sm${z.status === s ? ' btn-primary' : ' btn-ghost'}" data-rueckruf-open="${esc(z.orderId)}" data-rueckruf-status="${s}">${esc(RUECKRUF_STATUS_LABEL[s])}</button>`).join('')}
       </div>
     </div>
   </div>`;
