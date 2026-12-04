@@ -1,0 +1,57 @@
+{%- doc -%}
+  Teppich nach Mass im Warenkorb kompakt (Inhaber 2026-12-04: "Massteppich, das
+  ist die Groesse und der Preis - nicht alles einzeln ausfuehren"). Der Kunde
+  sieht je Teppich eine Zeile mit Farbe, Mass, Kante und einem Gesamtpreis; die
+  Servicezeilen derselben _Gruppe (Kettelservice, Pauschale, Formzuschlag)
+  bleiben im Warenkorb, werden aber nicht einzeln ausgefuehrt.
+
+  Nur Anzeige: Zeilen, Mengen, Preise und die Checkout-Sperre
+  (snippets/tp-cart-gruppe) bleiben unveraendert. Eine Servicezeile ohne
+  Hauptzeile (Waise) gilt hier nie als "service" und bleibt samt Warnung sichtbar.
+
+  teil 'art':   "haupt"   = Teppich nach Mass mit _Gruppe und Massen
+                "service" = Zusatzzeile (Produkttyp Service oder Property
+                            "Zu Teppich", z. B. das Zuschnitt-Bundle ohne
+                            Produkttyp), deren _Gruppe eine solche Hauptzeile hat
+                sonst nichts
+  teil 'summe': "<Endbetrag>|<Betrag ohne Rabatt>" in Cent ueber Hauptzeile und
+                Servicezeilen der Gruppe (nur fuer die Hauptzeile sinnvoll)
+
+  @param {object} line_item - Warenkorbposition
+  @param {string} teil - 'art' oder 'summe'
+{%- enddoc -%}
+{%- liquid
+  assign tkm_g = line_item.properties._Gruppe | default: '' | strip
+  assign tkm_art = ''
+  if tkm_g != ''
+    if line_item.product.metafields.custom.preis_pro_001_qm.value == true and line_item.product.metafields.service.einfassung.value != blank and line_item.properties['Maße'] != blank
+      assign tkm_art = 'haupt'
+    elsif line_item.product.type == 'Service' or line_item.properties['Zu Teppich'] != blank
+      for tkm_it in cart.items
+        assign tkm_it_g = tkm_it.properties._Gruppe | default: '' | strip
+        if tkm_it_g == tkm_g and tkm_it.product.metafields.custom.preis_pro_001_qm.value == true and tkm_it.product.metafields.service.einfassung.value != blank and tkm_it.properties['Maße'] != blank
+          assign tkm_art = 'service'
+          break
+        endif
+      endfor
+    endif
+  endif
+  if teil == 'art'
+    echo tkm_art
+  elsif teil == 'summe' and tkm_art == 'haupt'
+    assign tkm_final = line_item.final_line_price
+    assign tkm_original = line_item.original_line_price
+    for tkm_it in cart.items
+      assign tkm_it_g = tkm_it.properties._Gruppe | default: '' | strip
+      assign tkm_it_zusatz = false
+      if tkm_it.product.type == 'Service' or tkm_it.properties['Zu Teppich'] != blank
+        assign tkm_it_zusatz = true
+      endif
+      if tkm_it_g == tkm_g and tkm_it.key != line_item.key and tkm_it_zusatz
+        assign tkm_final = tkm_final | plus: tkm_it.final_line_price
+        assign tkm_original = tkm_original | plus: tkm_it.original_line_price
+      endif
+    endfor
+    echo tkm_final | append: '|' | append: tkm_original
+  endif
+-%}

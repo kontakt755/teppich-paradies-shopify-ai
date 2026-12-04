@@ -163,9 +163,12 @@
                   endif
                 endif
               -%}
+              {%- comment -%} Teppich nach Mass kompakt: eine Zeile je Teppich (snippets/tp-cart-mass-kompakt) {%- endcomment -%}
+              {%- capture tp_km -%}{%- render 'tp-cart-mass-kompakt', line_item: item, teil: 'art' -%}{%- endcapture -%}
+              {%- assign tp_km = tp_km | strip -%}
               <tr
                 role="row"
-                class="cart-items__table-row{% if item.parent_relationship.parent != null %} cart-items__nested-line{% endif %}{% unless item.unit_price_measurement %} cart-items__table-row--full-width-variants{% endunless %}"
+                class="cart-items__table-row{% if tp_km == 'haupt' %} tp-cart-mass{% elsif tp_km == 'service' %} tp-cart-mass-service{% endif %}{% if item.parent_relationship.parent != null %} cart-items__nested-line{% endif %}{% unless item.unit_price_measurement %} cart-items__table-row--full-width-variants{% endunless %}"
                 ref="cartItemRows[]"
                 data-parent-key="{{ item.parent_relationship.parent.key }}"
                 data-key="{{ item.key }}"
@@ -283,6 +286,8 @@
                       {%- render 'tp-cart-leistenzeile', line_item: item -%}
 
                       {%- liquid
+                        # Kompakter Massteppich: Rechengroessen und Standardwerte nicht ausfuehren.
+                        assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer' | split: '|'
                         assign has_visible_properties = false
                         for property in item.properties
                           assign property_first_char = property.first | slice: 0
@@ -298,6 +303,15 @@
                               break
                             endif
                           endfor
+                          if tp_km == 'haupt'
+                            if tp_km_weg contains property.first
+                              assign tp_cart_duplicate = true
+                            elsif property.first == 'Form' and property.last == 'Rechteck'
+                              assign tp_cart_duplicate = true
+                            elsif property.first == 'Garn' and property.last == 'Ton in Ton'
+                              assign tp_cart_duplicate = true
+                            endif
+                          endif
                           if property.last != blank and property_first_char != '_' and tp_cart_duplicate == false
                             assign has_visible_properties = true
                             break
@@ -320,6 +334,15 @@
                                 {%- break -%}
                               {%- endif -%}
                             {%- endfor -%}
+                            {%- if tp_km == 'haupt' -%}
+                              {%- if tp_km_weg contains property.first -%}
+                                {%- assign tp_cart_duplicate = true -%}
+                              {%- elsif property.first == 'Form' and property.last == 'Rechteck' -%}
+                                {%- assign tp_cart_duplicate = true -%}
+                              {%- elsif property.first == 'Garn' and property.last == 'Ton in Ton' -%}
+                                {%- assign tp_cart_duplicate = true -%}
+                              {%- endif -%}
+                            {%- endif -%}
                             {%- if property.last != blank and property_first_char != '_' and tp_cart_duplicate == false -%}
                               <div class="cart-items__property">
                                 <dt>{{ property.first }}:</dt>
@@ -340,7 +363,7 @@
                         <p>{{ item.selling_plan_allocation.selling_plan.name }}</p>
                       {%- endif -%}
 
-                      {%- if item.line_level_discount_allocations.size > 0 -%}
+                      {%- if item.line_level_discount_allocations.size > 0 and tp_km != 'haupt' -%}
                         <ul
                           class="list-unstyled"
                           role="list"
@@ -383,6 +406,10 @@
                       elsif item.unit_price_measurement and item.unit_price == item.final_price and tp_cp_einheit == blank
                         assign tp_cp_einzel_zeigen = false
                       endif
+                    endif
+                    # Kompakter Massteppich: kein Preis je m2, der Gesamtpreis steht rechts.
+                    if tp_km == 'haupt'
+                      assign tp_cp_einzel_zeigen = false
                     endif
                   -%}
                   <div class="cart-items__unit-price-wrapper">
@@ -502,7 +529,13 @@
                       <span class="visually-hidden">{{ 'accessibility.remove' | t }}</span>
                     </button>
                   </div>
-                  {%- render 'tp-cart-gruppe', line_item: item, teil: 'mengenhinweis' -%}
+                  {%- if tp_km == 'haupt' -%}
+                    {%- comment -%} Kompakt: keine Menge sichtbar, also auch kein Satz dazu - nur der Rueckweg. {%- endcomment -%}
+                    {%- capture tp_km_url -%}{%- render 'tp-cart-mass-url', line_item: item -%}{%- endcapture -%}
+                    <p class="tp-cart-mengenhinweis"><a href="{{ tp_km_url | strip | escape }}">Zum Produkt</a></p>
+                  {%- else -%}
+                    {%- render 'tp-cart-gruppe', line_item: item, teil: 'mengenhinweis' -%}
+                  {%- endif -%}
                 </td>
                 <td
                   class="cart-items__error hidden"
@@ -537,8 +570,26 @@
                   role="cell"
                   headers="productTotal"
                 >
-                  <text-component value="{{ price | strip_html }}">{{ price }}</text-component>
-                  {%- if item.unit_price_measurement -%}
+                  {%- if tp_km == 'haupt' -%}
+                    {%- comment -%} Ein Preis je Teppich: Flaeche + Servicezeilen der Gruppe, nach Rabatt. {%- endcomment -%}
+                    {%- capture tp_km_summe -%}{%- render 'tp-cart-mass-kompakt', line_item: item, teil: 'summe' -%}{%- endcapture -%}
+                    {%- liquid
+                      assign tp_km_teile = tp_km_summe | strip | split: '|'
+                      assign tp_km_final = tp_km_teile[0] | plus: 0
+                      assign tp_km_original = tp_km_teile[1] | plus: 0
+                      if settings.currency_code_enabled_cart_items
+                        assign price = tp_km_final | money_with_currency
+                      else
+                        assign price = tp_km_final | money
+                      endif
+                    -%}
+                  {%- endif -%}
+                  <text-component value="{{ price | strip_html }}"{% if tp_km == 'haupt' and tp_km_original > tp_km_final %} class="tp-preis-neu"{% endif %}>{{ price }}</text-component>
+                  {%- if tp_km == 'haupt' -%}
+                    {%- if tp_km_original > tp_km_final -%}
+                      <s class="compare-at-price tp-cart-mass__statt"><span class="visually-hidden">statt </span>{{ tp_km_original | money }}</s>
+                    {%- endif -%}
+                  {%- elsif item.unit_price_measurement -%}
                     <div class="cart-items__price-unit cart-secondary-typography">
                       {% render 'unit-price', price: unit_price, measurement: item.unit_price_measurement %}
                     </div>
@@ -555,6 +606,19 @@
 </div>
 
 {% stylesheet %}
+  /* Teppich nach Mass kompakt: Servicezeilen und Rechenmengen nicht einzeln ausfuehren. */
+  .cart-items .tp-cart-mass-service,
+  .cart-items .tp-cart-mass .cart-items__flaeche,
+  .cart-items .tp-cart-mass .tp-cart-menge,
+  .cart-items .tp-cart-mass .quantity-selector-wrapper {
+    display: none;
+  }
+
+  .cart-items .tp-cart-mass__statt {
+    display: block;
+    font-size: var(--tp-fs-sm);
+  }
+
   .cart-items {
     --cart-item-media-width-min: 2.5rem;
     --cart-item-media-width-max: 7.5rem;
