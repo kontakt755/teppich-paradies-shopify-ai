@@ -16,7 +16,10 @@
   @param {product} product
 {%- enddoc -%}
 {%- liquid
-  assign lph_aktiv = true
+  comment
+    Aktion am 03.12.2026 23:59 beendet (Rabatt in Shopify abgelaufen, w-281).
+  endcomment
+  assign lph_aktiv = false
   assign lph_typen = 'Klickvinyl,Klebevinyl' | split: ','
   if lph_aktiv and lph_typen contains product.type
     capture lph_aktion

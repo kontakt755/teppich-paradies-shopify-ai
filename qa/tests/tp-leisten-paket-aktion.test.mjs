@@ -12,8 +12,12 @@ const root = path.resolve(import.meta.dirname, '../..');
 const quelle = (name) => readFileSync(path.join(root, name), 'utf8')
   .replace(/{%-?\s*(doc|stylesheet|schema)\s*-?%}[\s\S]*?{%-?\s*end\1\s*-?%}/g, '');
 
+// Die Leisten-Aktion endete am 03.12.2026 (w-281), der Schalter steht auf false.
+// Die Tests hier pruefen die Logik bei eingeschalteter Aktion und stellen ihn dafuer an.
+const schalterAn = (text) => text.replace('assign lph_aktiv = false', 'assign lph_aktiv = true');
+
 const engine = new Liquid({ timezoneOffset: 0, templates: {
-  'tp-leisten-paket': quelle('snippets/tp-leisten-paket.liquid'),
+  'tp-leisten-paket': schalterAn(quelle('snippets/tp-leisten-paket.liquid')),
   'tp-aktion-laufend': quelle('snippets/tp-aktion-laufend.liquid'),
   'tp-rollenrest': '',
 } });
@@ -95,4 +99,18 @@ test('Karte, Produktseite und Warenkorb fragen denselben Schalter', () => {
     assert.match(readFileSync(path.join(root, datei), 'utf8'), /render 'tp-leisten-paket'/, datei);
   }
   assert.match(readFileSync(path.join(root, 'snippets/tp-leisten-paket.liquid'), 'utf8'), /render 'tp-aktion-laufend'/);
+});
+
+test('Schalter aus (Aktion beendet, w-281): Seite, Karte und Warenkorb versprechen keine Gratis-Leiste', async () => {
+  const aus = new Liquid({ timezoneOffset: 0, templates: {
+    'tp-leisten-paket': quelle('snippets/tp-leisten-paket.liquid'),
+    'tp-aktion-laufend': quelle('snippets/tp-aktion-laufend.liquid'),
+    'tp-rollenrest': '',
+  } });
+  aus.registerFilter('divided_by', (a, b) => Math.floor(Number(a) / Number(b)));
+  const r = (vorlage, daten) => aus.parseAndRender(vorlage, { ...gemeinsam, ...daten }, { globals: { shop } });
+  assert.match(quelle('snippets/tp-leisten-paket.liquid'), /assign lph_aktiv = false/);
+  assert.doesNotMatch(await r(hinweis, { product: vinyl(SONST) }), /Sockelleiste inklusive|gratis/i);
+  assert.doesNotMatch(await r(karte, { closest: { product: vinyl(SONST) } }), /Sockelleiste inklusive/);
+  assert.doesNotMatch(await r(korb, { cart: { items: [{ product: vinyl(SONST), quantity: 5 }] } }), /gratis/i);
 });
