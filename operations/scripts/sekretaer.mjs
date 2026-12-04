@@ -47,11 +47,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
   const sammlung = sammle({ privat, jetzt, codexDir: env.TP_CODEX_DIR || path.join(home, '.codex') }, deps.quellen || {});
   const zuletzt = leseZuletzt(privat);
-  const { befunde, neueBestellungen } = bewerte(sammlung, { jetzt, zuletzt });
+  const { befunde, neueBestellungen, belegZeile } = bewerte(sammlung, { jetzt, zuletzt });
   const entscheidung = entscheide({ jetzt, zuletzt, befunde, erzwingen });
   const telegram = leseTelegram(privat, deps.telegramDateien || {});
   const link = telegram.ok ? telegram.link : null;
-  const text = formatiere({ befunde, neueBestellungen, zuletzt, art: entscheidung.art || 'tag', link, jetzt });
+  const text = formatiere({ befunde, neueBestellungen, belegZeile, zuletzt, art: entscheidung.art || 'tag', link, jetzt });
 
   if (trocken) {
     aus(`${entscheidung.senden ? `Würde senden (${entscheidung.art})` : `Würde nichts senden (${entscheidung.grund})`}; ${telegram.ok ? 'Telegram eingerichtet' : telegram.grund}.`);

@@ -20,6 +20,7 @@ import { musterAutomatikDaten } from './muster-bestellautomatik.mjs';
 import { bewerteMuster, bewerteCodex, letzteCodexLimits } from './ki-stand.mjs';
 import { leseBestellExport, echteBestellungen, einkaufOffenErgebnis, istBezahlt } from './einkauf-offen.mjs';
 import { offeneFreigaben, ausschreibungFristen } from './freigabe-liste.mjs';
+import { leseVermerkStand } from './belegvermerke.mjs';
 
 export { leseBestellExport };
 
@@ -56,6 +57,8 @@ export function sammle({ privat, jetzt = new Date(), codexDir = null }, deps = {
     bestellungen: probiere(() => (deps.bestellungen || (() => leseBestellExport(privat)))()),
     freigaben: probiere(() => (deps.freigaben || (() => offeneFreigaben(privat, jetzt)))()),
     ausschreibungen: probiere(() => (deps.ausschreibungen || (() => ausschreibungFristen(privat, jetzt, FRIST_DRINGEND_TAGE)))()),
+    // Belegvermerke des Postfach-Dienstes (operations/lib/belegvermerke.mjs): nur Zahlen.
+    belegvermerke: probiere(() => (deps.belegvermerke || (() => leseVermerkStand(privat)))()),
   };
 }
 
@@ -163,7 +166,17 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
     const wann = f.tage <= 0 ? 'heute' : `in ${f.tage} ${f.tage === 1 ? 'Tag' : 'Tagen'}`;
     befunde.push({ key: `frist:${f.nummer}`, text: `Ausschreibung: Frist ${wann} (${f.nummer})`, dringend: true });
   }
-  return { befunde, neueBestellungen };
+  return { befunde, neueBestellungen, belegZeile: belegZeile(sammlung.belegvermerke?.daten, jetzt) };
+}
+
+/**
+ * Eine Zeile fuer das Buendel: heute gesetzte Belegvermerke und offene Hinweise "vermutlich versendet" (die mit
+ * Knopf). Info wie "Neu bezahlt", kein Befund - sie loest nie einen eigenen Versand aus. Nur Zahlen.
+ */
+export function belegZeile(stand, jetzt = new Date()) {
+  const gesetzt = Number(stand?.gesetztJeTag?.[berlinZeit(jetzt).datum]) || 0;
+  const offen = Number(stand?.vorschlaege?.versendet) || 0;
+  return gesetzt || offen ? `Belege: ${gesetzt} Belegvermerke gesetzt, ${offen} Vorschläge offen` : null;
 }
 
 // --- Entscheiden und Formatieren ----------------------------------------------
@@ -189,17 +202,18 @@ export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], e
 }
 
 /** Kurzer Text, hoechstens MAX_ZEILEN Zeilen, am Ende der Link. */
-export function formatiere({ befunde, neueBestellungen = [], zuletzt = null, art = 'tag', link = null, jetzt = new Date() }) {
+export function formatiere({ befunde, neueBestellungen = [], belegZeile = null, zuletzt = null, art = 'tag', link = null, jetzt = new Date() }) {
   const bekannt = new Set(zuletzt?.schluessel || []);
   const [, mm, tt] = berlinZeit(jetzt).datum.split('-');
   const kopf = befunde.length ? `${befunde.length} Punkt${befunde.length === 1 ? '' : 'e'}` : 'Alles ruhig';
   const zeilen = [`Sekretär ${tt}.${mm}.: ${kopf}`];
-  const fest = (neueBestellungen.length ? 1 : 0) + (link ? 1 : 0);
+  const fest = (neueBestellungen.length ? 1 : 0) + (belegZeile ? 1 : 0) + (link ? 1 : 0);
   const platz = MAX_ZEILEN - 1 - fest;
   const sicht = befunde.slice(0, befunde.length > platz ? platz - 1 : platz);
   for (const b of sicht) zeilen.push(`${['neu', 'buendel'].includes(art) && !bekannt.has(b.key) ? 'NEU ' : '- '}${b.text}`);
   if (sicht.length < befunde.length) zeilen.push(`… und ${befunde.length - sicht.length} weitere im Control Center`);
   if (neueBestellungen.length) zeilen.push(`Neu bezahlt: ${neueBestellungen.length} Bestellung(en), ${nummern(neueBestellungen)}`);
+  if (belegZeile) zeilen.push(belegZeile);
   if (link) zeilen.push(link);
   return zeilen.join('\n').slice(0, TELEGRAM_MAX_ZEICHEN);
 }

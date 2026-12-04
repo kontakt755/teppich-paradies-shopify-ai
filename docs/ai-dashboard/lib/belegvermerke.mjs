@@ -1,0 +1,325 @@
+import { nummernSchluessel, normalisiere } from './lieferbelege.mjs';
+import { lieferwegVon } from './lieferweg.mjs';
+/**
+ * Beleg-gestuetztes Abhaken (Benutzer 04.12.2026, mit Codex und Gemini abgestimmt).
+ *
+ * Stufe 1 - Belegvermerke: Ist ein Lieferantenbeleg einer Bestellung SICHER zugeordnet, traegt der
+ *   Dienst an der Position ein: "AB da" (mit Datum und dem Liefertermin laut AB als Vorschlag) und
+ *   "Rechnung da" (mit Datum). Ein Vermerk ist ein Hinweis mit Quelle "beleg" - kein Schritt im
+ *   Auftragsfluss, keine gepruefte AB, kein bestaetigter Liefertermin.
+ * Stufe 2 - "vermutlich versendet": Schickt der Lieferant seine Rechnung laut Team am Versandtag
+ *   (Stammdaten `rechnungAmVersandtag: true`, einzeln geprueft, wird gemessen), steht an der Position
+ *   der Hinweis mit Knopf "Versand buchen". Gebucht wird nur im Versand-Dialog, nie hier.
+ * Stufe 3 - echte Versandmeldungen mit Sendungsnummer werden vorerst nur gezaehlt (messungAus).
+ *
+ * Was die Automatik stoppt (dann bleibt alles wie bisher: To-do und Klick): Zuordnung nur als
+ * Vorschlag, Sammelbeleg, unbekannter Absender, offener Storno, Teillieferung/Teilrechnung, mehrere
+ * verschiedene Belege derselben Art, eine Position, die nicht auf dem Beleg steht, mehrere Positionen
+ * ohne lesbare Mengen, ein Beleg von vor der Bestellung, eine zurueckgenommene Automatik.
+ *
+ * Reine Funktionen ohne DOM, Dateien oder Netz - Browser, Server, Dienst und Tests nutzen sie gleich.
+ */
+
+export const VERMERK_ARTEN = Object.freeze(['ab', 'rechnung']);
+export const VERMERK_WORT = Object.freeze({ ab: 'AB', rechnung: 'Rechnung' });
+const FEST = ['sicher', 'bestaetigt'];
+const TAG_MS = 86400000;
+const BERLIN = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+
+/** Kalendertag in Berlin ("2026-12-03") oder null. */
+function berlinTag(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : BERLIN.format(d);
+}
+/** "03.12." fuer die Anzeige. */
+export function tagKurz(iso) {
+  const t = berlinTag(iso);
+  return t ? `${t.slice(8, 10)}.${t.slice(5, 7)}.` : '';
+}
+
+// ---------------------------------------------------------------- Lesen aus dem Belegtext
+
+const istDatum = (j, m, t) => { const d = new Date(Date.UTC(j, m - 1, t)); return d.getUTCFullYear() === j && d.getUTCMonth() === m - 1 && d.getUTCDate() === t; };
+const iso = (j, m, t) => `${j}-${String(m).padStart(2, '0')}-${String(t).padStart(2, '0')}`;
+/** Freitag der ISO-Kalenderwoche: "KW 51" ist kein Tag - der Vorschlag nimmt das Ende der Woche. */
+function freitagDerWoche(jahr, kw) {
+  const vierter = new Date(Date.UTC(jahr, 0, 4));
+  const montag = vierter.getTime() - ((vierter.getUTCDay() + 6) % 7) * TAG_MS;
+  return new Date(montag + (kw - 1) * 7 * TAG_MS + 4 * TAG_MS).toISOString().slice(0, 10);
+}
+const TERMIN_WORT = /liefertermin|lieferdatum|liefer-?kw|lieferwoche|versandtermin|versanddatum|auslieferung\s+(?:am|in)|lieferung\s+(?:am|bis|in|ca\.?)/gi;
+
+/**
+ * Liefertermin aus dem Text einer Auftragsbestaetigung - nur als VORSCHLAG fuer den Dialog "AB pruefen".
+ * Nur hinter einem Terminwort, als Datum (12.12.2026, 12.12.) oder Kalenderwoche (KW 51, Lieferwoche 2/2027).
+ * Nennt der Text zwei verschiedene Termine oder liegt der Termin vor dem Beleg, gibt es keinen Vorschlag.
+ * @returns {string|null} "JJJJ-MM-TT"
+ */
+export function lieferterminAusText(text, belegDatum) {
+  const basis = new Date(belegDatum);
+  if (Number.isNaN(basis.getTime())) return null;
+  const von = basis.getTime() - TAG_MS, bis = basis.getTime() + 400 * TAG_MS;
+  const imFenster = tag => { const t = Date.parse(`${tag}T12:00:00Z`); return t >= von && t <= bis; };
+  const jahrVoll = j => (j < 100 ? 2000 + j : j);
+  const s = String(text ?? '').slice(0, 20000);
+  const funde = new Set();
+  let unklar = false;
+  for (const m of s.matchAll(TERMIN_WORT)) {
+    const rest = s.slice(m.index + m[0].length, m.index + m[0].length + 40).split('\n')[0];
+    const d = rest.match(/^\D{0,25}?(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})?(?!\d)/);
+    const kw = d ? null : (rest.match(/^\D{0,25}?kw\s*(\d{1,2})(?:\s*[/.-]\s*(\d{4}|\d{2}))?(?!\d)/i)
+      || (/woche|kw/i.test(m[0]) ? rest.match(/^\D{0,10}?(\d{1,2})(?:\s*\/\s*(\d{4}|\d{2}))?(?!\d)/) : null));
+    let tag = null;
+    if (d) {
+      const [t, mo] = [Number(d[1]), Number(d[2])];
+      // Ohne Jahr: das naechste solche Datum ab dem Beleg.
+      const jahre = d[3] ? [jahrVoll(Number(d[3]))] : [basis.getUTCFullYear(), basis.getUTCFullYear() + 1];
+      tag = jahre.filter(j => istDatum(j, mo, t)).map(j => iso(j, mo, t)).find(imFenster) || null;
+      if (!tag) unklar = true;
+    } else if (kw) {
+      const nr = Number(kw[1]);
+      const jahre = kw[2] ? [jahrVoll(Number(kw[2]))] : [basis.getUTCFullYear(), basis.getUTCFullYear() + 1];
+      tag = nr >= 1 && nr <= 53 ? jahre.map(j => freitagDerWoche(j, nr)).find(imFenster) || null : null;
+      if (!tag) unklar = true;
+    }
+    if (tag) funde.add(tag);
+  }
+  return funde.size === 1 && !unklar ? [...funde][0] : null;
+}
+
+const SENDUNG = /(?:sendungs-?(?:nummer|nr\.?)|paket-?(?:nummer|nr\.?)|tracking(?:[- ]?(?:nr\.?|nummer|id|code|number))?|sendungsverfolgung)\s*[:#]?\s*(\d[\d ]{8,40}\d|[A-Z0-9]{8,40})/i;
+const DIENSTE = ['DHL', 'GLS', 'DPD', 'UPS', 'Hermes', 'GEL', 'Schenker', 'Dachser', 'Emons', 'TNT', 'FedEx'];
+
+/** Sendungsnummer einer Versandmeldung (Stufe 3: vorerst nur erfasst und gezaehlt). Mindestens acht Ziffern. */
+export function sendungAusText(text) {
+  const s = String(text ?? '').slice(0, 20000);
+  const m = s.match(SENDUNG);
+  const nummer = m ? m[1].replace(/\s+/g, '').slice(0, 40) : '';
+  if ((nummer.match(/\d/g) || []).length < 8) return null;
+  const dienst = DIENSTE.find(d => new RegExp(`\\b${d}\\b`, 'i').test(s)) || null;
+  return { nummer, dienst };
+}
+
+const TEIL = /teil-?lieferung|teil-?rechnung|teil-?menge|teil-?sendung|rest-?menge|rest-?lieferung|rueckstand|nachlieferung|teilweise (?:geliefert|berechnet|versandt|versendet)/;
+
+/** Nennt der Beleg eine Teillieferung oder Teilrechnung? Dann ist "alles da/alles versendet" nicht belegt. */
+export function teilHinweis(beleg) {
+  return beleg?.pdf?.teil === true || TEIL.test(normalisiere([beleg?.betreff, beleg?.auszug, ...(beleg?.anhaenge || [])].filter(Boolean).join('\n')));
+}
+
+const TEIL_PDF = /teil-?(?:lieferung|rechnung|menge|sendung)(?!en)|rest-?(?:menge|lieferung)(?!en)|teilweise (?:geliefert|berechnet|versandt|versendet)|\b(?:liefer)?rueckstand\b|\bnachlieferung\b/;
+
+/**
+ * Rueckstand/Nachlieferung zaehlen nur als ganzes Wort ("Zahlungsrueckstand", "Nachlieferungen bleiben vorbehalten"
+ * sind Lieferbedingungen).
+ * Teilrechnung/Teillieferung im Text des Beleg-PDF (Codex-Review #2620): steht sie nur dort, waere der Mailtext
+ * neutral. Die Mehrzahl ("Teillieferungen sind zulaessig") ist ein Satz aus den Lieferbedingungen und zaehlt nicht.
+ */
+export function teilImPdf(text) {
+  return TEIL_PDF.test(normalisiere(String(text ?? '').slice(0, 200000)));
+}
+
+// ---------------------------------------------------------------- Stufe 1: was darf der Dienst eintragen?
+
+const gleich = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const STUECK = /^(st|stk|stck|stueck|pce|pcs|ea)$/i;
+const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
+
+/**
+ * Welche Belegvermerke duerfen gesetzt werden - und wo stoppt die Automatik?
+ * @param {object} p
+ * @param {object[]} p.belege      Belege mit `zuordnung` (ordneAlleZu) und `lieferant`
+ * @param {object[]} p.kandidaten  kandidatenAus() - Positionen mit `eintrag` (Auftragsfluss)
+ * @param {object} [p.stammdaten]  Lieferanten-Stammdaten (rechnungAmVersandtag)
+ * @returns {{setzen: object[], gestoppt: object[]}}
+ *   setzen   [{ orderId, lineItemId, art, belegId, datum, menge, liefertermin?, amVersandtag?, grund }]
+ *   gestoppt [{ orderId, lineItemId|null, belegId, art, grund }] - nur Zaehlung und Probelauf, kein eigenes To-do
+ *   sperren  [{ orderId, lineItemId, art, belegId, grund }] - bestehende Vermerke, die heute nicht mehr gesetzt wuerden
+ */
+export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null } = {}) {
+  const setzen = [];
+  const gestoppt = [];
+  const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
+  const fest = belege.filter(b => FEST.includes(b.zuordnung?.stufe) && b.zuordnung.orderIds?.length);
+  const vonWem = b => b.entscheidung?.lieferant || b.lieferant || null;
+  const stopp = (b, orderId, lineItemId, grund) => gestoppt.push({ orderId, lineItemId, belegId: b.id, art: b.art, grund });
+
+  // Offener Storno: sperrt die Positionen seines Lieferanten; ohne erkannten Absender die ganze Bestellung.
+  const storno = new Set();
+  for (const b of fest) {
+    if (b.art !== 'storno') continue;
+    for (const id of b.zuordnung.orderIds) if (offenFuer(b, id)) storno.add(`${id}|${vonWem(b) || '*'}`);
+  }
+
+  const gruppen = new Map();
+  for (const b of fest) {
+    if (!VERMERK_ARTEN.includes(b.art)) continue;
+    const von = vonWem(b);
+    for (const id of b.zuordnung.orderIds) {
+      const k = jeOrder.get(id);
+      if (!k) continue;
+      if (b.zuordnung.orderIds.length > 1) { stopp(b, id, null, 'Sammelbeleg über mehrere Bestellungen'); continue; }
+      if (!von) { stopp(b, id, null, 'Absender ist keinem Lieferanten zugeordnet'); continue; }
+      if (!k.lieferanten.includes(von)) { stopp(b, id, null, 'Absender liefert für diese Bestellung nichts'); continue; }
+      const key = `${id}|${von}|${b.art}`;
+      if (!gruppen.has(key)) gruppen.set(key, { k, von, art: b.art, liste: [] });
+      gruppen.get(key).liste.push(b);
+    }
+  }
+
+  for (const { k, von, art, liste } of gruppen.values()) {
+    // AB gehoert zu Ware, die noch nicht raus ist; eine Rechnung wird auch danach vermerkt (Messung).
+    const positionen = k.positionen.filter(p => p.lieferant === von && !p.istMuster && !p.eigenleistung && p.eintrag?.status
+      && (art === 'rechnung' || ['bestellt', 'geliefert'].includes(p.eintrag.status)));
+    if (!positionen.length) continue;
+    const neuester = [...liste].sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
+    const alle = grund => { for (const p of positionen) stopp(neuester, k.orderId, p.lineItemId, grund); };
+    if (storno.has(`${k.orderId}|${von}`) || storno.has(`${k.orderId}|*`)) { alle('Storno vom Lieferanten offen'); continue; }
+    // Dieselbe Vorgangsnummer zweimal = geaenderte Fassung (die neueste gilt); verschiedene = Teilbeleg oder Widerspruch.
+    const vorgaenge = new Set(liste.map(b => nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`));
+    if (vorgaenge.size > 1) { alle(`Teilbeleg oder Widerspruch: ${vorgaenge.size} verschiedene ${art === 'ab' ? 'Auftragsbestätigungen' : 'Rechnungen'}`); continue; }
+    const b = neuester;
+    if (teilHinweis(b)) { alle('Teillieferung oder Teilrechnung laut Beleg'); continue; }
+    const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
+    if (!zeilen && positionen.length > 1) { alle('mehrere Positionen, der Beleg nennt keine lesbaren Mengen'); continue; }
+    const versandtag = stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag;
+    for (const p of positionen) {
+      const e = p.eintrag;
+      const halt = grund => stopp(b, k.orderId, p.lineItemId, grund);
+      if ((e.belegvermerke?.zurueck || []).includes(`${art}:${b.id}`)) { halt('Vermerk wurde zurückgenommen'); continue; }
+      if (e.bestelltAm && Date.parse(b.datum) < Date.parse(e.bestelltAm) - TAG_MS) { halt('Beleg liegt vor der Bestellung'); continue; }
+      if (art === 'rechnung' && e.beschaffung?.ab?.pruefung?.menge === 'abweichung') { halt('AB weicht bei der Menge ab'); continue; }
+      let menge = null;
+      if (zeilen) {
+        // Eine Belegzeile darf nicht fuer zwei Positionen derselben Artikelnummer herhalten (Codex-Review #2620).
+        if (p.sku && positionen.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) { halt('mehrere Positionen tragen dieselbe Artikelnummer'); continue; }
+        const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) : null;
+        if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
+        if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
+        menge = Number.isFinite(z.menge) ? z.menge : null;
+      }
+      const v = { orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: b.id, datum: b.datum, menge, grund: String(b.zuordnung.grund || b.zuordnung.stufe).slice(0, 160) };
+      if (art === 'ab' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.liefertermin || ''))) v.liefertermin = b.liefertermin;
+      if (art === 'rechnung') v.amVersandtag = versandtag === true ? true : versandtag === false ? false : null;
+      setzen.push(v);
+    }
+  }
+  // Bestehende Vermerke gegen den heutigen Stand pruefen (Codex-Review #2620): kommt spaeter ein Storno, wird die
+  // Zuordnung geloest oder nennt das PDF eine Teilrechnung, darf der alte Vermerk keinen Hinweis mehr tragen.
+  const geplant = new Set(setzen.map(v => `${v.orderId}|${v.lineItemId}|${v.art}`));
+  const sperren = [];
+  for (const k of kandidaten) for (const p of k.positionen || []) {
+    const bv = p.eintrag?.belegvermerke;
+    if (!bv || !p.eintrag.status) continue;
+    for (const art of VERMERK_ARTEN) {
+      const v = bv[art];
+      if (!v || geplant.has(`${k.orderId}|${p.lineItemId}|${art}`)) continue;
+      if (art === 'ab' && !['bestellt', 'geliefert'].includes(p.eintrag.status)) continue;
+      const grund = gestoppt.find(g => g.orderId === k.orderId && g.art === art && (g.lineItemId === p.lineItemId || g.lineItemId === null))?.grund
+        || 'Beleg ist dieser Bestellung nicht mehr sicher zugeordnet';
+      sperren.push({ orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: v.belegId, grund });
+    }
+  }
+  return { setzen, gestoppt, sperren };
+}
+
+// ---------------------------------------------------------------- Stufe 2: Hinweis an der Position
+
+/**
+ * "vermutlich versendet (Rechnung vom …)" - nur bei bestellter Ware mit sicher zugeordneter Rechnung eines
+ * Lieferanten, der laut Stammdaten am Versandtag berechnet, und nur solange niemand "stimmt nicht" gesagt hat.
+ * Den Knopf "Versand buchen" gibt es nur, wenn das Lieferziel der Kunde ist UND das beim Bestellen vermerkt
+ * wurde. Geht die Ware zum Kettler oder in den Laden, ist sie "vermutlich unterwegs zu uns" - keine
+ * Kundenlieferung, kein Versandknopf.
+ * @param {object} p        Position (istMuster, eigenleistung, route, sku, lagerware)
+ * @param {object} eintrag  Auftragsfluss-Eintrag
+ * @returns {null|{art:'versendet'|'unterwegs', knopf:boolean, text:string, rechnungVom:string, belegId:string}}
+ */
+export function versandVorschlag(p, eintrag) {
+  if (!eintrag || eintrag.status !== 'bestellt') return null;
+  const r = eintrag.belegvermerke?.rechnung;
+  if (!r || r.gesperrt || r.amVersandtag !== true || r.vorschlag?.entscheidung === 'verworfen') return null;
+  const lw = lieferwegVon(p, eintrag, { vorschlag: false });
+  if (!lw || lw.weg === 'lager') return null;
+  const von = `Rechnung vom ${tagKurz(r.datum)}`;
+  const basis = { rechnungVom: r.datum, belegId: r.belegId };
+  if (!lw.belegt) return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich unterwegs (${von}) – Lieferziel nicht vermerkt` };
+  if (['hersteller', 'baustelle'].includes(lw.weg)) return { ...basis, art: 'versendet', knopf: true, text: `vermutlich versendet (${von})` };
+  return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich unterwegs zu uns (${von})${lw.weg === 'kettler' ? ' – geht zum Kettler' : ''}` };
+}
+
+/**
+ * Liefertermin, den der Dialog "AB pruefen" vorbelegt: der gewaehlte Beleg geht vor; der Belegvermerk zaehlt nur,
+ * wenn er nicht gesperrt ist und zu diesem Beleg gehoert (oder kein Beleg gewaehlt ist).
+ */
+export function abTerminVorschlag(eintrag, beleg) {
+  if (beleg?.liefertermin) return beleg.liefertermin;
+  const ab = eintrag?.belegvermerke?.ab;
+  if (!ab?.liefertermin || ab.gesperrt || (beleg?.id && ab.belegId !== beleg.id)) return '';
+  return ab.liefertermin;
+}
+
+/** Hinweise einer Bestellung fuer die Bestellliste: je Position mit Vorschlag einer. */
+export function versandVorschlaege(positionen = [], eintragVon = () => null) {
+  return positionen.filter(p => p?.lineItemId).map((p) => {
+    const v = versandVorschlag(p, eintragVon(p));
+    return v ? { ...v, lineItemId: p.lineItemId, titel: p.titel || null } : null;
+  }).filter(Boolean);
+}
+
+// ---------------------------------------------------------------- Messung (Stufe 3 und die Rechnungsregel)
+
+const tageZwischen = (von, bis) => {
+  const a = berlinTag(von), b = berlinTag(bis);
+  return a && b ? Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / TAG_MS) : null;
+};
+
+/**
+ * Trefferquote je Lieferant. Ein Vorschlag gilt als bestaetigt, wenn die Position danach tatsaechlich als
+ * versendet (Ziel Kunde) bzw. eingetroffen (Ziel wir/Kettler) gebucht wurde, als verworfen mit "stimmt nicht".
+ * `tage`: Kalendertage zwischen Rechnungsdatum und dieser Buchung - fuer ALLE Lieferanten mit Rechnungsvermerk,
+ * also auch Grosshaendler ohne Vorschlag: daran zeigt sich, ob "Rechnung am Versandtag" stimmt. Gemessen wird
+ * gegen den Tag unserer Buchung, nicht gegen den wirklichen Versandtag. Versandmeldungen werden nur gezaehlt.
+ * @param {object} p
+ * @param {{lieferant:string, weg:string|null, eintrag:object}[]} p.positionen
+ * @param {object[]} p.belege  mit `lieferant`, `zuordnung`, `sendung`
+ */
+export function messungAus({ positionen = [], belege = [] } = {}) {
+  const je = {};
+  const fuer = id => (je[id] ||= { rechnungen: 0, tage: [], nachtraeglich: 0, vorschlaege: { gesamt: 0, bestaetigt: 0, verworfen: 0, offen: 0 }, trefferquote: null,
+    versandmeldungen: { gesamt: 0, mitSendungsnummer: 0, sicherZugeordnet: 0 } });
+  for (const { lieferant, weg, eintrag: e } of positionen) {
+    const r = e?.belegvermerke?.rechnung;
+    if (!r || !lieferant) continue;
+    const m = fuer(lieferant);
+    m.rechnungen += 1;
+    const zuKunde = ['hersteller', 'baustelle'].includes(weg);
+    const ende = zuKunde ? (e.rausAm || (e.status === 'erledigt' ? e.erledigtAm : null)) : (e.geliefertAm || e.rausAm || null);
+    const tage = ende ? tageZwischen(r.datum, ende) : null;
+    if (tage !== null) m.tage.push(tage);
+    if (r.amVersandtag !== true || r.gesperrt) continue;
+    // Nur Vorschlaege, die es geben konnte (Codex-Review #2620, Runde 2): kein Hinweis bei Lagerware oder unbekanntem
+    // Weg, und keiner, wenn die Position beim Erfassen schon ueber "Bestellt" hinaus war (`beiStatus`).
+    if (!weg || weg === 'lager' || (r.beiStatus && r.beiStatus !== 'bestellt')) continue;
+    // Nur echte Vorschlaege zaehlen: war die Buchung schon da, als der Vermerk entstand, hat niemand einen Hinweis
+    // gesehen (Codex-Review #2620) - das ist eine nachtraeglich erfasste Rechnung, keine Bestaetigung.
+    if (ende && r.erfasstAm && Date.parse(ende) < Date.parse(r.erfasstAm)) { m.nachtraeglich += 1; continue; }
+    m.vorschlaege.gesamt += 1;
+    if (r.vorschlag?.entscheidung === 'verworfen') m.vorschlaege.verworfen += 1;
+    else if (ende) m.vorschlaege.bestaetigt += 1;
+    else m.vorschlaege.offen += 1;
+  }
+  for (const b of belege) {
+    if (!['lieferschein', 'avis'].includes(b.art) || !b.lieferant) continue;
+    const v = fuer(b.lieferant).versandmeldungen;
+    v.gesamt += 1;
+    if (b.sendung?.nummer) v.mitSendungsnummer += 1;
+    if (FEST.includes(b.zuordnung?.stufe)) v.sicherZugeordnet += 1;
+  }
+  for (const m of Object.values(je)) {
+    m.tage.sort((a, b) => a - b);
+    const entschieden = m.vorschlaege.bestaetigt + m.vorschlaege.verworfen;
+    m.trefferquote = entschieden ? Math.round((100 * m.vorschlaege.bestaetigt) / entschieden) : null;
+  }
+  return je;
+}

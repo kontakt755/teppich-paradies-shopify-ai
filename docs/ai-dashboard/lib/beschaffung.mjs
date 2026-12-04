@@ -102,8 +102,7 @@ export function lieferantenStand(eintrag, { jetzt = new Date() } = {}) {
 }
 
 export function beschaffungText(eintrag) {
-  const b = eintrag?.beschaffung;
-  if (!b) return '';
+  const b = eintrag?.beschaffung || {};
   const teile = [];
   if (b.klaerung) teile.push(b.klaerung);
   if (b.ab?.nummer && eintrag?.status) teile.push(`AB-Nr. ${b.ab.nummer}${b.ab.preis ? ` · Preis ${b.ab.preis}` : ''}`);
@@ -119,5 +118,12 @@ export function beschaffungText(eintrag) {
     if (b.grund) teile.push(b.grund);
   }
   if (b.bestellung?.notiz && eintrag?.status === 'bestellt') teile.push(b.bestellung.notiz);
+  // Belegvermerke des Postfach-Dienstes (lib/belegvermerke.mjs): Hinweise mit Quelle "beleg", nie eine Bestaetigung.
+  const v = eintrag?.status ? eintrag.belegvermerke : null;
+  const kurz = iso => datumText(iso).slice(0, 6);
+  // Gesperrte Vermerke (spaeterer Storno, geloeste Zuordnung) zeigt der Text nicht mehr.
+  if (v?.ab && !v.ab.gesperrt && !b.ab) teile.push(`AB da (${kurz(v.ab.datum)}, laut Beleg, noch nicht geprüft)`);
+  if (v?.ab?.liefertermin && !v.ab.gesperrt && !b.ab && !b.liefertermin) teile.push(`Liefertermin laut AB ${datumText(v.ab.liefertermin)} (Vorschlag)`);
+  if (v?.rechnung && !v.rechnung.gesperrt) teile.push(`Rechnung da (${kurz(v.rechnung.datum)})`);
   return teile.join(' · ');
 }

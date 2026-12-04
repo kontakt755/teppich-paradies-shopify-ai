@@ -700,3 +700,48 @@ test('einkaufBelege: Einkauf ueber Verkauf steht rot vorn; Betraege und Text nur
   const danach = apiFuer(dir).einkaufBelegSetzen({ aktion: 'erledigt', mailId: 'm1', orderId: 'gid://shopify/Order/9001' });
   assert.ok(!danach.abweichungen.some(a => a.art === 'einkauf_ueber_verkauf'));
 });
+
+// --- Belegvermerke im Dienst (Stufe 1, 04.12.2026) --------------------------------------------
+
+test('belegvermerkeNachziehen: ohne Schalter trocken, scharf setzt „AB da“ ohne Schritt, danach erst wieder bei einer Aenderung', async () => {
+  const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privat();
+  const f = auftragsstatusPfad(dir);
+  const key = 'gid://shopify/Order/9001::gid://shopify/LineItem/1';
+  setzeStatus(f, { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1', status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  const api = apiFuer(dir);
+  const trocken = api.belegvermerkeNachziehen();
+  assert.deepEqual([trocken.modus, trocken.gesetzt], ['trocken', 1]);
+  assert.equal(leseAlle(f)[key].belegvermerke, undefined, 'trocken schreibt nichts');
+
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf' }));
+  const scharf = api.belegvermerkeNachziehen();
+  assert.deepEqual([scharf.modus, scharf.gesetzt, scharf.arten], ['scharf', 1, { ab: 1 }]);
+  const e = leseAlle(f)[key];
+  assert.equal(e.belegvermerke.ab.belegId, 'm1');
+  assert.equal(e.status, 'bestellt');
+  assert.equal(e.beschaffung, undefined, 'keine gepruefte AB, kein bestaetigter Termin');
+  assert.equal(api.belegvermerkeNachziehen().uebersprungen, true, 'nichts geaendert: kein neuer Lauf');
+  // Der Abgleich bietet die AB weiter zur Pruefung an.
+  assert.ok(api.einkaufBelege().abweichungen.some(a => a.art === 'ab_pruefen'));
+
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'aus' }));
+  assert.deepEqual(api.belegvermerkeNachziehen(), { modus: 'aus', uebersprungen: true });
+});
+
+test('Aktion belegvermerk: Rolle „lesen“ darf nicht, zuruecknehmen entfernt den Vermerk dauerhaft', async () => {
+  const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privat();
+  const f = auftragsstatusPfad(dir);
+  const ziel = { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1' };
+  setzeStatus(f, { ...ziel, status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf' }));
+  const api = apiFuer(dir);
+  api.belegvermerkeNachziehen();
+  await assert.rejects(() => api.einkaufAuftragsstatusSetzen({ aktion: 'belegvermerk', schritt: 'zurueck', art: 'ab', ...ziel }, { name: 'Gast', rolle: 'lesen' }), /lesen/);
+  await assert.rejects(() => api.einkaufAuftragsstatusSetzen({ aktion: 'belegvermerk', schritt: 'verwerfen', ...ziel }, { name: 'Person Zwei', rolle: 'mitarbeiter' }), /kein Rechnungsvermerk/);
+  const r = await api.einkaufAuftragsstatusSetzen({ aktion: 'belegvermerk', schritt: 'zurueck', art: 'ab', ...ziel }, { name: 'Person Zwei', rolle: 'mitarbeiter' });
+  assert.equal(r.eintrag.belegvermerke.ab, undefined);
+  assert.equal(api.belegvermerkeNachziehen({ immer: true }).gesetzt, 0, 'zurueckgenommen bleibt zurueckgenommen');
+  assert.equal(leseAlle(f)[`${ziel.orderId}::${ziel.lineItemId}`].belegvermerke.ab, undefined);
+});

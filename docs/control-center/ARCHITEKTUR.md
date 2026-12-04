@@ -2014,8 +2014,8 @@ abgehakt, ist es mit Shopify synchron“. Neuer Reiter **Einkauf › Belege** (`
   abgeleitet, ohne die Ablage umzuschreiben.
 - **Ablage**: `$TP_PRIVAT_DIR/lieferbelege/belege.json` (`operations/lib/lieferbelege.mjs`), 0600, jede
   Änderung unter einer Sperrdatei (`mitSperre`), beschädigte Datei = Fehler statt leer. Gesichert von
-  `daten:sichern`. **Nie** ein Schreiben in `auftragsstatus.json`: ein Beleg ist ein Hinweis, den Schritt
-  setzt ein Mensch im Einkauf.
+  `daten:sichern`. Den **Schritt** einer Position setzt weiter nur ein Mensch. Seit 04.12.2026 gibt es genau
+  einen engen Schreibweg in `auftragsstatus.json`: die Belegvermerke (Unterabschnitt „Beleg-gestütztes Abhaken“).
 - **API**: `GET /api/einkauf/belege` (alle Rollen) liefert Belege mit Lieferant und Zuordnung, den
   Abgleich je Auftrag × Lieferant (AB, Lieferschein, Stand bei uns, Shopify-Versandstatus, Hinweise
   `storno`, `lieferschein_offen`, `shopify_offen`, `shopify_weiter`) und die Abweichungen.
@@ -2043,8 +2043,82 @@ abgehakt, ist es mit Shopify synchron“. Neuer Reiter **Einkauf › Belege** (`
   werktags länger als vier Stunden kein Lauf kam oder der Lauf unvollständig war).
 - **Tests**: `docs/ai-dashboard/tests/lieferbelege.test.mjs` (Erkennen, Bezüge, Zuordnung, Vorgang,
   Abgleich, Ablage mit Sperre und beschädigter Datei, API, Rollen am Server) – nur Pseudonyme.
-- **Offen**: Anhänge (PDF) liest der Lauf nicht – Nummern nur aus Betreff, Text und Dateinamen. „AB
-  fehlt seit N Tagen“ ist bewusst keine Regel, solange die Abdeckung des Postfachs nicht belegt ist.
+- **Offen**: „AB fehlt seit N Tagen“ ist bewusst keine Regel, solange die Abdeckung des Postfachs nicht
+  belegt ist. (PDFs von AB und Rechnung werden seit 13.11./04.12.2026 gelesen, siehe unten.)
+
+### Beleg-gestütztes Abhaken (Benutzer 04.12.2026, #2613)
+
+Das Verkaufsteam will, dass Bestellungen aus Lieferantenbelegen weitergeführt werden, ohne dass jemand jede AB
+und jede Rechnung von Hand abhakt. Mit Codex und Gemini abgestimmt, in drei Stufen:
+
+| Stufe | Was passiert | Wer klickt |
+|---|---|---|
+| 1 | Bei **sicherer** Zuordnung trägt der Dienst an der Position ein: „AB da“ (Datum, Liefertermin laut AB als Vorschlag), „Rechnung da“ (Datum) | niemand |
+| 2 | Lieferant berechnet laut Team am Versandtag (`rechnungAmVersandtag: true`): Zeile zeigt „vermutlich versendet (Rechnung vom …)“ mit „Versand buchen“ und „stimmt nicht“ | ein Klick, gebucht wird im Versand-Dialog |
+| 3 | Echte Versandmeldung mit Sendungsnummer setzt intern „versendet“ | **noch nicht** – nur Messung, Entscheidung ab 18.12.2026 |
+
+**Was der Dienst schreiben darf – und was nie.**
+
+- **Darf:** `belegvermerke` an einer vorhandenen Position mit Schritt: `ab { belegId, datum, menge, liefertermin?,
+  quelle: 'beleg', grund, erfasstAm }` und `rechnung { …, amVersandtag }`. Einziger Schreibweg:
+  `setzeBelegvermerke` (`operations/lib/auftragsstatus.mjs`), angestoßen von `belegvermerkeNachziehen` im
+  Dashboard-Dienst (minütlich geprüft, gerechnet nur nach einer Änderung an Belegen, Bestellungen, Auftragsfluss,
+  Stammdaten oder Schalter). Der Postfach-Lauf selbst schreibt weiter nur `belege.json` – so bleibt der
+  Dashboard-Dienst der einzige Schreiber der Statusdatei.
+- **Nie:** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
+  `beschaffung.liefertermin` füllen (bestätigt ist eine AB erst mit dem Klick „AB prüfen“; der Termin laut AB ist dort
+  nur vorbelegt, das To-do „Auftragsbestätigung prüfen“ bleibt), einen Eintrag anlegen, `aktualisiertVon` ändern,
+  `fulfillmentCreate` auslösen, eine Mail schicken.
+- **Stopp** (dann bleibt alles wie bisher: To-do und Klick): Zuordnung nur als Vorschlag, Sammelbeleg über mehrere
+  Bestellungen, Absender ohne Lieferant, offener Storno, Teillieferung/Teilrechnung laut Beleg, mehrere verschiedene
+  Belege derselben Art (gleiche Vorgangsnummer = geänderte Fassung, die neueste gilt), Position steht nicht auf dem
+  Beleg oder mit kleinerer Stückzahl, mehrere Positionen ohne lesbare Mengen, Beleg von vor der Bestellung,
+  AB mit geprüfter Mengenabweichung, zurückgenommener Vermerk. Regeln: `planeVermerke`
+  (`docs/ai-dashboard/lib/belegvermerke.mjs`).
+- **Gegenbeleg nach dem Vermerk** (Codex-Review #2620): Jeder Lauf prüft bestehende Vermerke gegen den heutigen
+  Stand. Kommt später ein Storno, wird die Zuordnung gelöst oder nennt das PDF eine Teilrechnung, bekommt der Vermerk
+  `gesperrt { am, grund }` – er bleibt im Verlauf nachvollziehbar, trägt aber keinen Hinweis und keinen Text mehr.
+  Wird der Beleg wieder gültig, hebt der nächste Lauf die Sperre auf. Zwei Positionen mit derselben Artikelnummer
+  teilen sich nie eine Belegzeile (gestoppt).
+- **Protokoll und Rücknahme:** jeder Vermerk steht mit „Belegdienst“ und Beleg im `verlauf` der Position.
+  `nimmBelegvermerkZurueck` (API `POST /api/einkauf/auftragsstatus`, `aktion: 'belegvermerk'`, `schritt: 'zurueck'`,
+  `art`) entfernt ihn und merkt den Beleg unter `zurueck` – der nächste Lauf setzt ihn nicht wieder. „Zurück auf
+  offen“ nimmt die Vermerke mit in den Verlauf. Wiederholte Läufe ändern nichts (die Datei wird dann nicht geschrieben).
+- **Schalter:** `$TP_PRIVAT_DIR/lieferbelege/einstellungen.json` `{ "vermerke": "aus" | "trocken" | "scharf" }`
+  (`npm run -s belege -- schalter [wert]`). Ohne Datei **trocken** (zählt, schreibt nichts), unlesbar = aus.
+  Probelauf von Hand: `npm run -s belege -- vermerke`. Zahlen des letzten Laufs: `lieferbelege/vermerke-stand.json`.
+
+**Stufe 2.** `versandVorschlag` (dieselbe Datei) zeigt den Hinweis nur bei Schritt „Bestellt“, Rechnungsvermerk mit
+`amVersandtag: true` und ohne „stimmt nicht“. Knopf „Versand buchen“ nur, wenn das Lieferziel der Kunde ist **und**
+beim Bestellen vermerkt wurde (Lieferweg Hersteller → Kunde/Baustelle). Geht die Ware zum Kettler oder zu uns, heißt
+es „vermutlich unterwegs zu uns“ – ohne Versandknopf, denn das ist keine Kundenlieferung. Bei Großhändlern (`false`)
+und nicht geprüften Lieferanten (leer) gibt es keinen Hinweis; die Rechnung ist dort Buchhaltung. Anzeige:
+Grund `vermutlich_versendet` der Bestell-Ampel (`lib/bestell-zusatzgruende.mjs`, gelb; die Regel dort liest die
+Belegvermerke der Zeile, die Ansicht bleibt unberührt). „Versand buchen“ öffnet den vorhandenen
+Versand-Dialog mit dieser Position; „stimmt nicht“ verwirft den Hinweis (`schritt: 'verwerfen'`). Ein Grund darf
+dafür mehrere Knöpfe liefern (`knopf` gibt eine Liste, `aktion` kommt beim Klick zurück). Gewinnt an der Ampel ein
+anderer Grund (z. B. „Überfällig“ oder „Abgehakt, Versand nicht gebucht“), steht der Hinweis als eigene Zeile
+darunter (`nebenGruende` in `ansichten/kunden/bestellungen.mjs`, gilt für jeden Zusatzgrund mit Knopf).
+`rechnungAmVersandtag` ist eine **Erfahrung des Teams**, kein Beleg – deshalb die Messung.
+
+**Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
+freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
+ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer
+(`refs.pdfNummern` – der Lieferant druckt sie als Kommission) und bei einer AB den Liefertermin. Eine Nummer im PDF
+ordnet so streng zu wie eine im Betreff: sicher nur, wenn **jede** Nummer eine Bestellung mit Ware dieses hinterlegten
+Lieferanten ist, sonst Vorschlag. Steht im PDF „Teilrechnung“/„Teillieferung“/„Restmenge“ (nicht die Mehrzahl aus
+den Lieferbedingungen), merkt sich die Ablage `pdf.teil` – das stoppt die Automatik wie ein Teil-Hinweis in der Mail.
+Gespeichert werden nur Nummer, Termin, dieses Kennzeichen und „gelesen“, nie der PDF-Text.
+
+**Messung** (`npm run -s belege -- messung`, nur Kennungen und Zahlen): je Lieferant Vorschläge bestätigt (danach
+wirklich als versendet bzw. eingetroffen gebucht) / verworfen („stimmt nicht“) / offen, Trefferquote, Kalendertage
+zwischen Rechnungsdatum und unserer Buchung – auch für Lieferanten ohne Vorschlag, daran zeigt sich, ob „Rechnung am
+Versandtag“ stimmt. Als Vorschlag zählt nur, was als Hinweis wirklich zu sehen war: eine Rechnung, die erst nach der
+Buchung erfasst wurde, steht getrennt als „nachträglich“. Versandmeldungen mit Sendungsnummer (`sendung` am Beleg, aus dem Mailtext) werden nur erfasst und
+gezählt. Der Sekretär-Bericht nennt in seinen Bündeln eine Zeile „Belege: x Belegvermerke gesetzt, y Vorschläge offen“.
+
+**Tests:** `docs/ai-dashboard/tests/belegvermerke.test.mjs`, `operations/tests/belegvermerke.test.mjs`
+(Fehlzuordnung, Teilmenge, Kettler-Ziel, Großhändler, Wiederholungslauf, Rücknahme, Trockenmodus, Messung).
 
 
 **Einkauf über Verkauf (seit 2026-11-13).** Anlass war eine Bestellung, bei der die Auftragsbestätigung von Lieferant C

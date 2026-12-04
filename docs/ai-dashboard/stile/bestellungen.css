@@ -33,6 +33,8 @@
 .bq-punkt.rot { background: var(--crit); border-color: var(--crit); }
 .bq-punkt.gelb { background: var(--warn); border-color: var(--warn); }
 .bq-handgriff { font-weight: 650; }
+/* Zusatzgrund, der an der Ampel nicht gewonnen hat (z. B. "vermutlich versendet"), mit seinen Knoepfen */
+.bq-neben { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .bq-table td .ampel { white-space: normal; border-radius: 10px; }
 .bq-abschnitt { margin: 18px 0 6px; font-size: 1rem; }
 .bq-listenkopf + .bq-abschnitt { margin-top: 4px; }

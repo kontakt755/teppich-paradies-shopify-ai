@@ -810,6 +810,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Muster-Absage: vom Takt als gesendet vermerkte Entwuerfe in der Packstation buchen (operations/lib/muster-entwurf.mjs).
       const entwurfLauf = () => api.musterEntwurfNachziehen().catch(e => logFehler('muster-entwurf', String(e?.message || e).split('\n')[0]));
       setInterval(entwurfLauf, 60_000).unref();
+      // Belegvermerke (Stufe 1 des Beleg-gestuetzten Abhakens, operations/lib/belegvermerke.mjs): "AB da"/"Rechnung da" an
+      // sicher zugeordneten Positionen. Hier im Dienst, damit es keinen zweiten Schreiber auf auftragsstatus.json gibt;
+      // gerechnet wird nur nach einer Aenderung, geschrieben nur im Modus "scharf" (lieferbelege/einstellungen.json).
+      const belegLauf = () => { try { api.belegvermerkeNachziehen(); } catch (e) { logFehler('belegvermerke', String(e?.message || e).split('\n')[0]); } };
+      setInterval(belegLauf, 60_000).unref();
+      setTimeout(belegLauf, 30_000).unref();
     }
     if (NEUBAU_MINUTEN > 0) {
       // Der Start wartet nicht mehr auf GitHub: Aufgabenstand sofort nach dem Oeffnen des Ports holen.

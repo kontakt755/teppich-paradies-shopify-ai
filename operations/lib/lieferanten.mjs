@@ -133,6 +133,10 @@ function pruefer(fehler, ort) {
       }
       return [...new Set(ok)];
     },
+    jaNein(roh, feld) {
+      if (roh === undefined || roh === null || roh === '') return null;
+      return roh === true || roh === false ? roh : melde(feld, 'muss true, false oder leer sein');
+    },
     objekt(roh, feld) {
       if (roh === undefined || roh === null) return {};
       if (!istObjekt(roh)) { melde(feld, 'muss ein Objekt sein'); return {}; }
@@ -192,6 +196,11 @@ function pruefeLieferant(id, roh, fehler) {
     // die Bestellungen hingehen (Lieferantenbelege, docs/ai-dashboard/lib/lieferbelege.mjs).
     postfachDomains: p.domains(roh.postfachDomains, 'postfachDomains'),
     lieferzeitWerktage: p.werktage(roh.lieferzeitWerktage, 'lieferzeitWerktage'),
+    // Schickt der Lieferant seine Rechnung am Versandtag? true: eine sicher zugeordnete Rechnung zeigt an der
+    // Position "vermutlich versendet" (docs/ai-dashboard/lib/belegvermerke.mjs); false (Grosshaendler): die
+    // Rechnung ist reine Buchhaltung; leer: nicht geprueft, kein Hinweis. Je Lieferant einzeln vom Team
+    // bestaetigt (04.12.2026) - Erfahrung, kein Beleg; `npm run -s belege -- messung` misst nach.
+    rechnungAmVersandtag: p.jaNein(roh.rechnungAmVersandtag, 'rechnungAmVersandtag'),
     mindestmenge: p.text(roh.mindestmenge, 'mindestmenge', 500),
     hinweise: p.text(roh.hinweise, 'hinweise', 2000),
     mail: {

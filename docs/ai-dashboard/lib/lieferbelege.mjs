@@ -180,6 +180,11 @@ export function anhangNummern(anhaenge) {
   return [...new Set(alle)];
 }
 
+/** Unsere Bestellnummern ("#1041") im Text eines Beleg-PDF: "#" plus 4 bis 6 Ziffern, wie im Betreff. */
+export function pdfNummern(text) {
+  return [...new Set([...ohneUmlaute(text).slice(0, 200000).matchAll(/#\s?(\d{4,6})(?!\d)/g)].map(m => `#${m[1]}`))].slice(0, 20);
+}
+
 /**
  * Was steht an Bezuegen in der Mail?
  * @returns {{betreffNummern: string[], textNummern: string[], belegnummer: string|null, kommission: string|null, woerter: string[]}}
@@ -235,6 +240,8 @@ export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
       sku: p.sku || null, nettoGesamt: typeof p.nettoGesamt === 'number' ? p.nettoGesamt : null, mengeBestellt: typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null,
       // Eigenleistung (Kettelservice, Fertigungspauschale): nichts beim Lieferanten zu bestellen.
       eigenleistung: !!p.eigenleistung,
+      // Fuer den Lieferweg (lib/lieferweg.mjs): geht die Ware zum Kunden, zum Kettler oder zu uns? (lib/belegvermerke.mjs)
+      route: p.route || null, ...(p.lagerware === undefined ? {} : { lagerware: p.lagerware }),
       // menge = in Shopify noch offene Menge, mengeBestellt = bestellte (bestelluebersicht.mjs);
       // fehlt sie, gilt der Status der Bestellung. Teil: von dieser Position ist schon etwas raus.
       shopifyOffen: typeof p.menge === 'number' && !p.eigenleistung ? p.menge > 0 : null,
@@ -318,8 +325,11 @@ export function ordneZu(beleg, kandidaten = [], { abgelehnt = [] } = {}) {
 
   // Exakte Bestellnummer im Betreff, im Dateinamen des Anhangs oder (ZUGFeRD-XML aus dem Belegarchiv) in der
   // Rechnungsdatei: gleich streng. Nie ein Name.
-  const feste = [...new Set([...(refs.betreffNummern || []), ...(refs.anhangNummern || []), ...(refs.archivNummern || [])])];
-  const ort = refs.betreffNummern?.length ? 'im Betreff' : (refs.anhangNummern?.length ? 'im Anhangsnamen' : 'in der Rechnungsdatei');
+  // Seit 04.12.2026 auch die Nummer im Text des Beleg-PDF (refs.pdfNummern, operations/scripts/lieferbelege.mjs):
+  // der Lieferant druckt dort unsere Bestellnummer als Kommission. Dieselbe Strenge - jede Nummer muss eine
+  // Bestellung mit Ware dieses hinterlegten Lieferanten sein, sonst bleibt es ein Vorschlag.
+  const feste = [...new Set([...(refs.betreffNummern || []), ...(refs.anhangNummern || []), ...(refs.archivNummern || []), ...(refs.pdfNummern || [])])];
+  const ort = refs.betreffNummern?.length ? 'im Betreff' : (refs.anhangNummern?.length ? 'im Anhangsnamen' : (refs.archivNummern?.length ? 'in der Rechnungsdatei' : 'im Beleg-PDF'));
   if (feste.length) {
     const treffer = nachNummer(feste);
     if (treffer.length && treffer.length === feste.length && treffer.every(passt)) {
@@ -399,7 +409,7 @@ export function ordneAlleZu(belege = [], kandidaten = [], { absender = {} } = {}
     const abgelehnt = b.entscheidung?.art === 'abgelehnt' ? b.entscheidung.orderIds || [] : [];
     // Nennt der Beleg selbst Bestellnummern, muessen es genau die des Ankers sein - eine
     // abweichende spricht gegen die Verknuepfung (Codex-Nachpruefung #1432).
-    const eigene = [...new Set([...(b.refs?.betreffNummern || []), ...(b.refs?.textNummern || []), ...(b.refs?.anhangNummern || []), ...(b.refs?.archivNummern || [])])].sort();
+    const eigene = [...new Set([...(b.refs?.betreffNummern || []), ...(b.refs?.textNummern || []), ...(b.refs?.anhangNummern || []), ...(b.refs?.archivNummern || []), ...(b.refs?.pdfNummern || [])])].sort();
     const gleich = s => eigene.join(',') === [...new Set(s.zuordnung.orderIds.map(id => nameVon.get(id)))].sort().join(',');
     const passt = s => s.id !== b.id && nah(s, b) && !s.zuordnung.orderIds.some(id => abgelehnt.includes(id))
       && (!eigene.length || gleich(s));
