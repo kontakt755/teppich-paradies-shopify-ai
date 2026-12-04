@@ -176,7 +176,8 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
 export function belegZeile(stand, jetzt = new Date()) {
   const gesetzt = Number(stand?.gesetztJeTag?.[berlinZeit(jetzt).datum]) || 0;
   const offen = Number(stand?.vorschlaege?.versendet) || 0;
-  return gesetzt || offen ? `Belege: ${gesetzt} Belegvermerke gesetzt, ${offen} Vorschläge offen` : null;
+  const still = Number(stand?.stillJeTag?.[berlinZeit(jetzt).datum]) || 0;
+  return gesetzt || offen || still ? `Belege: ${gesetzt} Belegvermerke gesetzt, ${offen} Vorschläge offen${still ? `, ${still} still abgehakt` : ''}` : null;
 }
 
 // --- Entscheiden und Formatieren ----------------------------------------------

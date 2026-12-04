@@ -125,5 +125,6 @@ export function beschaffungText(eintrag) {
   if (v?.ab && !v.ab.gesperrt && !b.ab) teile.push(`AB da (${kurz(v.ab.datum)}, laut Beleg, noch nicht geprüft)`);
   if (v?.ab?.liefertermin && !v.ab.gesperrt && !b.ab && !b.liefertermin) teile.push(`Liefertermin laut AB ${datumText(v.ab.liefertermin)} (Vorschlag)`);
   if (v?.rechnung && !v.rechnung.gesperrt) teile.push(`Rechnung da (${kurz(v.rechnung.datum)})`);
+  if (v?.versand && !v.versand.gesperrt) teile.push(`Versandmeldung da (${kurz(v.versand.datum)})`);
   return teile.join(' · ');
 }

@@ -8,7 +8,8 @@
  * Stand:    $TP_PRIVAT_DIR/lieferbelege/vermerke-stand.json - nur Zahlen (fuer den Sekretaer-Bericht und
  *   den Probelauf), nie Namen, Bestellnummern oder Belegtexte.
  *
- * Der Lauf bucht nie in Shopify, schickt nie eine Mail und setzt nie einen Schritt.
+ * Dieser Lauf bucht nie in Shopify, schickt nie eine Mail und setzt nie einen Schritt. Das stille Abhaken
+ * (Stufe 3, Schalter `still`) ist ein eigener Lauf im Dashboard-Dienst (belegStillBuchen in scripts/dashboard-api.mjs).
  */
 
 import fs from 'node:fs';
@@ -30,12 +31,16 @@ export const vermerkStandPfad = privatDir => path.join(ordner(privatDir), 'verme
 export function leseBelegEinstellungen(privatDir) {
   let roh;
   try { roh = fs.readFileSync(einstellungenPfad(privatDir), 'utf8'); } catch (e) {
-    return { vermerke: e?.code === 'ENOENT' ? 'trocken' : 'aus' };
+    const m = e?.code === 'ENOENT' ? 'trocken' : 'aus';
+    return { vermerke: m, still: m, stillStreng: false };
   }
   try {
     const d = JSON.parse(roh);
-    return { vermerke: MODI.includes(d?.vermerke) ? d.vermerke : 'aus' };
-  } catch { return { vermerke: 'aus' }; }
+    const vermerke = MODI.includes(d?.vermerke) ? d.vermerke : 'aus';
+    // Stilles Abhaken (Stufe 3): eigener Schalter `still`; fehlt er, laeuft es trocken mit. Nie schaerfer als die Vermerke.
+    const still = d?.still === undefined ? 'trocken' : MODI.includes(d.still) ? d.still : 'aus';
+    return { vermerke, still: vermerke === 'aus' ? 'aus' : still === 'scharf' && vermerke !== 'scharf' ? 'trocken' : still, stillStreng: d?.stillStreng === true };
+  } catch { return { vermerke: 'aus', still: 'aus', stillStreng: false }; }
 }
 
 /** Letzter Stand des Laufs oder null (fehlt/kaputt: der Bericht laesst die Zeile dann weg). */
@@ -106,6 +111,7 @@ export function vermerkeLauf({ privatDir, kontext, modus = null, jetzt = new Dat
   schreibeStand(privatDir, {
     am: jetzt.toISOString(), modus: m, letzterLauf: { gesetzt: ergebnis.gesetzt, unveraendert: ergebnis.unveraendert, gestoppt: ergebnis.gestoppt, gesperrt: ergebnis.gesperrt, arten: ergebnis.arten, gruende: ergebnis.gruende },
     vorschlaege: ergebnis.vorschlaege,
+    ...(alt.still ? { still: alt.still } : {}), ...(alt.stillJeTag ? { stillJeTag: alt.stillJeTag } : {}),
     gesetztJeTag: Object.fromEntries(Object.entries(jeTag).sort().slice(-TAGE_MAX)),
   });
   return ergebnis;
@@ -126,6 +132,7 @@ export function messung({ kontext } = {}) {
     const regel = kontext?.stammdaten?.lieferanten?.[id]?.rechnungAmVersandtag;
     const teile = [];
     if (v.gesamt) teile.push(`${v.gesamt} Vorschläge, ${v.bestaetigt} bestätigt, ${v.verworfen} verworfen, ${v.offen} offen · Trefferquote ${m.trefferquote === null ? 'noch offen' : `${m.trefferquote} %`}`);
+    if (m.still) teile.push(`${m.still} still abgehakt (zählen nicht in die Trefferquote)`);
     if (m.nachtraeglich) teile.push(`${m.nachtraeglich} Rechnungen erst nach der Buchung erfasst (zählen nicht als Vorschlag)`);
     teile.push(`Rechnungen ${m.rechnungen}${m.tage.length ? ` · Tage Rechnung→Buchung: Median ${median(m.tage)}, 0–1 Tage bei ${m.tage.filter(t => t >= 0 && t <= 1).length} von ${m.tage.length}` : ''}`);
     teile.push(`Versandmeldungen ${m.versandmeldungen.gesamt}, mit Sendungsnummer ${m.versandmeldungen.mitSendungsnummer}, sicher zugeordnet ${m.versandmeldungen.sicherZugeordnet}`);
@@ -133,4 +140,13 @@ export function messung({ kontext } = {}) {
     return `Lieferant ${id}: ${teile.join(' · ')}`;
   });
   return { jeLieferant, text: zeilen.length ? zeilen.join('\n') : 'Noch keine Belegvermerke – nichts zu messen.' };
+}
+
+/** Zahlen des letzten Laufs "stilles Abhaken" in den Stand schreiben (nur Zahlen, wie oben). */
+export function merkeStillLauf(privatDir, ergebnis, jetzt = new Date()) {
+  const alt = leseVermerkStand(privatDir) || {};
+  const heute = BERLIN.format(jetzt);
+  const jeTag = { ...(alt.stillJeTag || {}) };
+  if (ergebnis.gebucht) jeTag[heute] = (jeTag[heute] || 0) + ergebnis.gebucht;
+  schreibeStand(privatDir, { ...alt, still: { am: jetzt.toISOString(), ...ergebnis }, stillJeTag: Object.fromEntries(Object.entries(jeTag).sort().slice(-TAGE_MAX)) });
 }

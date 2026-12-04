@@ -13,12 +13,14 @@
  *   DARF  bei SICHERER Zuordnung an der Position vermerken: "AB da" (Datum, Liefertermin laut AB als
  *         Vorschlag) und "Rechnung da" (Datum) - mit Quelle "beleg", Verweis auf den Beleg, Protokoll und
  *         Ruecknahme. Daraus entsteht bei einzeln geprueften Lieferanten der Hinweis "vermutlich versendet".
- *   NIE   einen Schritt setzen oder ueberspringen (bestellt/geliefert/raus/erledigt), eine AB als geprueft
- *         oder einen Liefertermin als bestaetigt eintragen, einen Versand in Shopify buchen
- *         (fulfillmentCreate bleibt der Klick im Versand-Dialog), eine Mail schicken, einen Eintrag anlegen.
+ *   NIE   (Stufe 1 und 2) einen Schritt setzen oder ueberspringen, eine AB als geprueft oder einen Liefertermin
+ *         als bestaetigt eintragen, eine Mail schicken, einen Eintrag anlegen.
+ *   STILL (Stufe 3, Benutzer 04.12.2026, eigener Schalter `still`): nur bestellte Ware mit VERMERKTEM Lieferziel
+ *         Kunde und sicherer Versandmeldung oder Rechnung am Versandtag bucht der Dashboard-Dienst als "raus" -
+ *         ueber den Weg des Versand-Dialogs, also mit Shopify-Versand und Kundenmail (stillBuchung).
  *   STOPP bei Vorschlag statt sicherer Zuordnung, Sammelbeleg, Storno, Teilmenge oder Widerspruch - dann
  *         bleibt es beim To-do und beim Klick wie bisher.
- * Versandmeldungen mit Sendungsnummer werden vorerst nur erfasst und gezaehlt (Messung fuer Stufe 3).
+ * Versandmeldungen (Lieferschein/Avis) bekommen den Vermerk "Versandmeldung da", mit Sendungsnummer, wenn lesbar.
  *
  * Aufbau:
  *   belege   { <mailId>: { id, threadId, datum, von, domain, betreff, auszug, anhaenge, quelle,
@@ -404,7 +406,7 @@ export function preiseSetzen(preise, { privatDir, jetzt = new Date() } = {}) {
 export function pdfAngabenOffen({ privatDir, jetzt = new Date() } = {}) {
   const ab = jetzt.getTime() - PREISE_TAGE * 86400000;
   return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
-    .filter(b => ['ab', 'rechnung'].includes(b.art) && b.pdf === undefined && Date.parse(b.datum) >= ab && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
+    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && b.pdf === undefined && Date.parse(b.datum) >= ab && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
     .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
 }
@@ -422,7 +424,8 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
       if (!b || !a || typeof a !== 'object') continue;
       const nummern = (Array.isArray(a.nummern) ? a.nummern : []).filter(x => /^#\d{4,6}$/.test(String(x))).slice(0, 20);
       // teil: das PDF nennt eine Teilrechnung/Teillieferung - stoppt die Automatik (lib/belegvermerke.mjs, teilHinweis).
-      b.pdf = { am: jetzt.toISOString(), ...(a.teil === true ? { teil: true } : {}) };
+      // unlesbar: kein Text im PDF (Scan, Lesefehler) - "keine Teilmenge" ist dann nicht belegt, das stille Abhaken wartet.
+      b.pdf = { am: jetzt.toISOString(), ...(a.teil === true ? { teil: true } : {}), ...(a.unlesbar === true ? { unlesbar: true } : {}) };
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
       if (b.art === 'ab' && !b.liefertermin && /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || ''))) { b.liefertermin = a.liefertermin; n.mitTermin += 1; }

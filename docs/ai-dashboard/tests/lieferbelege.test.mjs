@@ -711,12 +711,12 @@ test('belegvermerkeNachziehen: ohne Schalter trocken, scharf setzt „AB da“ o
   setzeStatus(f, { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1', status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
   const api = apiFuer(dir);
   const trocken = api.belegvermerkeNachziehen();
-  assert.deepEqual([trocken.modus, trocken.gesetzt], ['trocken', 1]);
+  assert.deepEqual([trocken.modus, trocken.gesetzt], ['trocken', 2]);
   assert.equal(leseAlle(f)[key].belegvermerke, undefined, 'trocken schreibt nichts');
 
   fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf' }));
   const scharf = api.belegvermerkeNachziehen();
-  assert.deepEqual([scharf.modus, scharf.gesetzt, scharf.arten], ['scharf', 1, { ab: 1 }]);
+  assert.deepEqual([scharf.modus, scharf.gesetzt, scharf.arten], ['scharf', 2, { ab: 1, versand: 1 }]);
   const e = leseAlle(f)[key];
   assert.equal(e.belegvermerke.ab.belegId, 'm1');
   assert.equal(e.status, 'bestellt');
@@ -744,4 +744,51 @@ test('Aktion belegvermerk: Rolle „lesen“ darf nicht, zuruecknehmen entfernt 
   assert.equal(r.eintrag.belegvermerke.ab, undefined);
   assert.equal(api.belegvermerkeNachziehen({ immer: true }).gesetzt, 0, 'zurueckgenommen bleibt zurueckgenommen');
   assert.equal(leseAlle(f)[`${ziel.orderId}::${ziel.lineItemId}`].belegvermerke.ab, undefined);
+});
+
+// --- Stilles Abhaken im Dienst (Stufe 3, Benutzer 04.12.2026) ----------------------------------
+
+test('belegStillBuchen: ohne Schalter trocken; scharf setzt "raus" laut Versandmeldung nur bei vermerktem Lieferziel Kunde, einmal', async () => {
+  const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const ziel = { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1' };
+  const key = `${ziel.orderId}::${ziel.lineItemId}`;
+  const schalter = (dir, s) => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(s));
+
+  // Still gebucht wird nur mit gepruefter Menge: der Lieferschein m3 nennt die Position mit der bestellten Menge.
+  const mitMenge = dir => preiseSetzen({ m3: [{ artikel: 'TEST-A-1', menge: 1, einheit: 'STK', netto: 6 }] }, { privatDir: dir, jetzt: JETZT });
+  // Ware geht zu uns (kein Vermerk "kunde"): nie still gebucht.
+  const zuUns = privat();
+  mitMenge(zuUns);
+  setzeStatus(auftragsstatusPfad(zuUns), { ...ziel, status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  schalter(zuUns, { vermerke: 'scharf', still: 'scharf' });
+  const apiUns = apiFuer(zuUns);
+  apiUns.belegvermerkeNachziehen();
+  assert.deepEqual((await apiUns.belegStillBuchen()).geplant, 0);
+  assert.equal(leseAlle(auftragsstatusPfad(zuUns))[key].status, 'bestellt');
+
+  const dir = privat();
+  mitMenge(dir);
+  const f = auftragsstatusPfad(dir);
+  setzeStatus(f, { ...ziel, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  schalter(dir, { vermerke: 'scharf' });
+  const api = apiFuer(dir);
+  api.belegvermerkeNachziehen();
+  assert.equal(leseAlle(f)[key].belegvermerke.versand.belegId, 'm3');
+  const trocken = await api.belegStillBuchen();
+  assert.deepEqual([trocken.modus, trocken.geplant, trocken.gebucht], ['trocken', 1, 0]);
+  assert.equal(leseAlle(f)[key].status, 'bestellt', 'trocken bucht nichts');
+
+  schalter(dir, { vermerke: 'scharf', still: 'scharf' });
+  const scharf = await api.belegStillBuchen();
+  assert.deepEqual([scharf.modus, scharf.geplant, scharf.gebucht, scharf.fehler], ['scharf', 1, 1, 0]);
+  assert.equal(scharf.shopifyOffen, 1, 'ohne Shopify-Zugang gilt der lokale Schritt, die Buchung bleibt als Nachholen offen (Codex #2626)');
+  const e = leseAlle(f)[key];
+  assert.deepEqual([e.status, e.rausVon], ['raus', 'Belegdienst']);
+  assert.match(e.rausNotiz, /Still abgehakt laut Beleg: Versandmeldung vom 15\.10\./);
+  assert.equal(e.versandMail, true, 'Kundenmail gewuenscht - gebucht wird ueber den vorhandenen Versandweg');
+  const noch = await api.belegStillBuchen();
+  assert.deepEqual([noch.geplant, noch.gebucht], [0, 0], 'zweiter Lauf bucht nichts');
+
+  schalter(dir, { vermerke: 'aus', still: 'scharf' });
+  assert.equal((await api.belegStillBuchen()).modus, 'aus', 'ohne Belegvermerke kein stilles Abhaken');
 });

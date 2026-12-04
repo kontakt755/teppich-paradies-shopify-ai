@@ -10,7 +10,8 @@ import { lieferwegVon } from './lieferweg.mjs';
  * Stufe 2 - "vermutlich versendet": Schickt der Lieferant seine Rechnung laut Team am Versandtag
  *   (Stammdaten `rechnungAmVersandtag: true`, einzeln geprueft, wird gemessen), steht an der Position
  *   der Hinweis mit Knopf "Versand buchen". Gebucht wird nur im Versand-Dialog, nie hier.
- * Stufe 3 - echte Versandmeldungen mit Sendungsnummer werden vorerst nur gezaehlt (messungAus).
+ * Stufe 3 - stilles Abhaken (Benutzer 04.12.2026): `stillBuchung` sagt, welche Position der Dienst selbst als
+ *   "raus" buchen darf (sichere Versandmeldung oder Rechnung am Versandtag, Lieferziel Kunde vermerkt).
  *
  * Was die Automatik stoppt (dann bleibt alles wie bisher: To-do und Klick): Zuordnung nur als
  * Vorschlag, Sammelbeleg, unbekannter Absender, offener Storno, Teillieferung/Teilrechnung, mehrere
@@ -20,7 +21,10 @@ import { lieferwegVon } from './lieferweg.mjs';
  * Reine Funktionen ohne DOM, Dateien oder Netz - Browser, Server, Dienst und Tests nutzen sie gleich.
  */
 
-export const VERMERK_ARTEN = Object.freeze(['ab', 'rechnung']);
+export const VERMERK_ARTEN = Object.freeze(['ab', 'rechnung', 'versand']);
+/** Belegart -> Vermerk: Lieferschein und Avis sind beide die Versandmeldung des Lieferanten (Stufe 3). */
+const VERMERK_VON = Object.freeze({ ab: 'ab', rechnung: 'rechnung', lieferschein: 'versand', avis: 'versand' });
+const ART_MEHRZAHL = Object.freeze({ ab: 'Auftragsbestätigungen', rechnung: 'Rechnungen', versand: 'Versandmeldungen' });
 export const VERMERK_WORT = Object.freeze({ ab: 'AB', rechnung: 'Rechnung' });
 const FEST = ['sicher', 'bestaetigt'];
 const TAG_MS = 86400000;
@@ -107,6 +111,18 @@ export function teilHinweis(beleg) {
   return beleg?.pdf?.teil === true || TEIL.test(normalisiere([beleg?.betreff, beleg?.auszug, ...(beleg?.anhaenge || [])].filter(Boolean).join('\n')));
 }
 
+const ANKUENDIGUNG = /voraussichtlich|geplant|erfolgt (?:erst |voraussichtlich )?(?:am|in|ab)\b|wird (?:am|in|ab|voraussichtlich)\b|werden (?:am|in|ab|voraussichtlich)\b|versandbereit|abholbereit|liefertermin|anlieferung (?:am|in|ab)|lieferung (?:am|in|ab) /;
+
+/** Kuendigt die Versandmeldung den Versand erst an? Dann ist nichts unterwegs. */
+export function ankuendigung(beleg) {
+  return ANKUENDIGUNG.test(normalisiere([beleg?.betreff, beleg?.auszug].filter(Boolean).join('\n')));
+}
+
+/** Hat der Beleg einen PDF-Anhang, der noch nicht gelesen wurde oder nicht lesbar war? */
+export function pdfUngeprueft(beleg) {
+  return (beleg?.anhaenge || []).some(a => /\.pdf$/i.test(String(a))) && (!beleg.pdf || beleg.pdf.unlesbar === true);
+}
+
 const TEIL_PDF = /teil-?(?:lieferung|rechnung|menge|sendung)(?!en)|rest-?(?:menge|lieferung)(?!en)|teilweise (?:geliefert|berechnet|versandt|versendet)|\b(?:liefer)?rueckstand\b|\bnachlieferung\b/;
 
 /**
@@ -142,7 +158,7 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
   const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
   const fest = belege.filter(b => FEST.includes(b.zuordnung?.stufe) && b.zuordnung.orderIds?.length);
   const vonWem = b => b.entscheidung?.lieferant || b.lieferant || null;
-  const stopp = (b, orderId, lineItemId, grund) => gestoppt.push({ orderId, lineItemId, belegId: b.id, art: b.art, grund });
+  const stopp = (b, orderId, lineItemId, grund) => gestoppt.push({ orderId, lineItemId, belegId: b.id, art: VERMERK_VON[b.art] || b.art, grund });
 
   // Offener Storno: sperrt die Positionen seines Lieferanten; ohne erkannten Absender die ganze Bestellung.
   const storno = new Set();
@@ -153,7 +169,14 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
 
   const gruppen = new Map();
   for (const b of fest) {
-    if (!VERMERK_ARTEN.includes(b.art)) continue;
+    const vArt = VERMERK_VON[b.art];
+    if (!vArt) continue;
+    // Ein Avis kuendigt oft nur einen Termin an (Codex-Review #2626): als Versandmeldung zaehlt es erst mit Sendungsnummer.
+    // Nennt es aber eine Teillieferung, sperrt es trotzdem (unten ueber den Stopp der ganzen Bestellung).
+    if (b.art === 'avis' && !b.sendung?.nummer) {
+      if (teilHinweis(b)) for (const id of b.zuordnung.orderIds) if (jeOrder.has(id)) stopp(b, id, null, 'Teillieferung laut Avis');
+      continue;
+    }
     const von = vonWem(b);
     for (const id of b.zuordnung.orderIds) {
       const k = jeOrder.get(id);
@@ -161,8 +184,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       if (b.zuordnung.orderIds.length > 1) { stopp(b, id, null, 'Sammelbeleg über mehrere Bestellungen'); continue; }
       if (!von) { stopp(b, id, null, 'Absender ist keinem Lieferanten zugeordnet'); continue; }
       if (!k.lieferanten.includes(von)) { stopp(b, id, null, 'Absender liefert für diese Bestellung nichts'); continue; }
-      const key = `${id}|${von}|${b.art}`;
-      if (!gruppen.has(key)) gruppen.set(key, { k, von, art: b.art, liste: [] });
+      const key = `${id}|${von}|${vArt}`;
+      if (!gruppen.has(key)) gruppen.set(key, { k, von, art: vArt, liste: [] });
       gruppen.get(key).liste.push(b);
     }
   }
@@ -170,16 +193,18 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
   for (const { k, von, art, liste } of gruppen.values()) {
     // AB gehoert zu Ware, die noch nicht raus ist; eine Rechnung wird auch danach vermerkt (Messung).
     const positionen = k.positionen.filter(p => p.lieferant === von && !p.istMuster && !p.eigenleistung && p.eintrag?.status
-      && (art === 'rechnung' || ['bestellt', 'geliefert'].includes(p.eintrag.status)));
+      && (art !== 'ab' || ['bestellt', 'geliefert'].includes(p.eintrag.status)));
     if (!positionen.length) continue;
     const neuester = [...liste].sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0];
     const alle = grund => { for (const p of positionen) stopp(neuester, k.orderId, p.lineItemId, grund); };
     if (storno.has(`${k.orderId}|${von}`) || storno.has(`${k.orderId}|*`)) { alle('Storno vom Lieferanten offen'); continue; }
     // Dieselbe Vorgangsnummer zweimal = geaenderte Fassung (die neueste gilt); verschiedene = Teilbeleg oder Widerspruch.
     const vorgaenge = new Set(liste.map(b => nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`));
-    if (vorgaenge.size > 1) { alle(`Teilbeleg oder Widerspruch: ${vorgaenge.size} verschiedene ${art === 'ab' ? 'Auftragsbestätigungen' : 'Rechnungen'}`); continue; }
+    if (vorgaenge.size > 1) { alle(`Teilbeleg oder Widerspruch: ${vorgaenge.size} verschiedene ${ART_MEHRZAHL[art]}`); continue; }
     const b = neuester;
     if (teilHinweis(b)) { alle('Teillieferung oder Teilrechnung laut Beleg'); continue; }
+    // Versandmeldung, die erst ankuendigt ("Versand erfolgt am …", "voraussichtlich"): kein Versandnachweis.
+    if (art === 'versand' && ankuendigung(b)) { alle('Ankündigung, noch kein Versand'); continue; }
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
     if (!zeilen && positionen.length > 1) { alle('mehrere Positionen, der Beleg nennt keine lesbaren Mengen'); continue; }
     const versandtag = stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag;
@@ -188,8 +213,9 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       const halt = grund => stopp(b, k.orderId, p.lineItemId, grund);
       if ((e.belegvermerke?.zurueck || []).includes(`${art}:${b.id}`)) { halt('Vermerk wurde zurückgenommen'); continue; }
       if (e.bestelltAm && Date.parse(b.datum) < Date.parse(e.bestelltAm) - TAG_MS) { halt('Beleg liegt vor der Bestellung'); continue; }
-      if (art === 'rechnung' && e.beschaffung?.ab?.pruefung?.menge === 'abweichung') { halt('AB weicht bei der Menge ab'); continue; }
+      if (art !== 'ab' && e.beschaffung?.ab?.pruefung?.menge === 'abweichung') { halt('AB weicht bei der Menge ab'); continue; }
       let menge = null;
+      let mengeGeprueft = false;
       if (zeilen) {
         // Eine Belegzeile darf nicht fuer zwei Positionen derselben Artikelnummer herhalten (Codex-Review #2620).
         if (p.sku && positionen.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) { halt('mehrere Positionen tragen dieselbe Artikelnummer'); continue; }
@@ -197,10 +223,16 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
         if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
         if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
         menge = Number.isFinite(z.menge) ? z.menge : null;
+        // Nur eine Belegzeile mit mindestens der bestellten Menge belegt "alles da" - Voraussetzung fuers stille Abhaken.
+        mengeGeprueft = menge !== null && Number.isFinite(p.mengeBestellt) && menge >= p.mengeBestellt;
       }
       const v = { orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: b.id, datum: b.datum, menge, grund: String(b.zuordnung.grund || b.zuordnung.stufe).slice(0, 160) };
       if (art === 'ab' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.liefertermin || ''))) v.liefertermin = b.liefertermin;
       if (art === 'rechnung') v.amVersandtag = versandtag === true ? true : versandtag === false ? false : null;
+      // PDF-Anhang noch nicht gelesen oder unlesbar: eine Teilmenge koennte nur dort stehen - kein stilles Abhaken.
+      if (pdfUngeprueft(b)) v.pdfOffen = true;
+      if (mengeGeprueft) v.mengeGeprueft = true;
+      if (art === 'versand' && b.sendung?.nummer) v.sendung = { nummer: String(b.sendung.nummer).slice(0, 40), dienst: b.sendung.dienst || null };
       setzen.push(v);
     }
   }
@@ -248,6 +280,55 @@ export function versandVorschlag(p, eintrag) {
   return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich unterwegs zu uns (${von})${lw.weg === 'kettler' ? ' – geht zum Kettler' : ''}` };
 }
 
+// ---------------------------------------------------------------- Stufe 3: stilles Abhaken
+
+const verworfen = v => v?.vorschlag?.entscheidung === 'verworfen';
+
+/**
+ * Stilles Abhaken (Benutzer 04.12.2026: "still abhaken", Ausloeser Rechnung und Versandmeldung, mit Versandbuchung
+ * in Shopify samt Kundenmail). Liefert, was der Dienst fuer diese Position buchen darf, sonst null.
+ * Nur bestellte Ware, deren Lieferziel Kunde beim Bestellen VERMERKT wurde (Stammroute reicht nicht), mit
+ *   - sicher zugeordneter Versandmeldung (Lieferschein/Avis) oder
+ *   - sicher zugeordneter Rechnung eines Lieferanten, der laut Stammdaten am Versandtag berechnet.
+ * Nie: Muster, Eigenleistung, Ware zu uns/zum Kettler/aus dem Lager, gesperrte Vermerke, und nie, wenn jemand an
+ * einem der Belege "stimmt nicht" gesagt hat. Teilbelege, Storno, Sammelbelege stoppt schon planeVermerke.
+ */
+export function stillBuchung(p, eintrag) {
+  if (!p || p.istMuster || p.eigenleistung || !eintrag || eintrag.status !== 'bestellt') return null;
+  const lw = lieferwegVon(p, eintrag, { vorschlag: false });
+  if (!lw?.belegt || !['hersteller', 'baustelle'].includes(lw.weg)) return null;
+  const { rechnung: r, versand: v } = eintrag.belegvermerke || {};
+  // Belegartuebergreifend: ein "stimmt nicht" oder ein gesperrter Vermerk (Teilmenge, Storno, Zuordnung geloest) haelt an.
+  if (verworfen(r) || verworfen(v) || r?.gesperrt || v?.gesperrt) return null;
+  if (v) return { art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
+  if (r && r.amVersandtag === true) return { art: 'rechnung', belegId: r.belegId, datum: r.datum, sendung: null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(r.datum)}` };
+  return null;
+}
+
+/**
+ * Alle stillen Buchungen ueber die Kandidaten: [{ orderId, lineItemId, ...stillBuchung }].
+ * Gegen den HEUTIGEN Plan geprueft (`plan` = planeVermerke desselben Stands, Codex-Review #2626):
+ *   - der ausloesende Vermerk muss heute noch genau so geplant sein (Beleg sicher zugeordnet, nicht gestoppt);
+ *   - `streng: true` verlangt zusaetzlich eine gepruefte Menge (Belegzeile zur Position mit mindestens der bestellten
+ *     Menge) und dass kein Beleg der Position ein ungelesenes oder unlesbares PDF hat. Der Benutzer hat am 04.12.2026
+ *     in Kenntnis der offenen Review-Befunde die lockere Fassung gewaehlt ("Locker mergen"): ohne Mengen- und
+ *     PDF-Pruefung. Schalter `stillStreng` in lieferbelege/einstellungen.json stellt die strenge Fassung ein;
+ *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
+ *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an.
+ */
+export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false } = {}) {
+  const gueltig = new Set((plan?.setzen || []).filter(v => !streng || v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
+  const pdfOffen = new Set((plan?.setzen || []).filter(v => streng && v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
+  const gestoppt = new Set((plan?.gestoppt || []).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
+  const liste = [];
+  for (const k of kandidaten) for (const p of k.positionen || []) {
+    if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`) || pdfOffen.has(`${k.orderId}|${p.lineItemId}`)) continue;
+    const b = stillBuchung(p, eintragVon(k, p));
+    if (b && gueltig.has(`${k.orderId}|${p.lineItemId}|${b.art}|${b.belegId}`)) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
+  }
+  return liste;
+}
+
 /**
  * Liefertermin, den der Dialog "AB pruefen" vorbelegt: der gewaehlte Beleg geht vor; der Belegvermerk zaehlt nur,
  * wenn er nicht gesperrt ist und zu diesem Beleg gehoert (oder kein Beleg gewaehlt ist).
@@ -286,9 +367,12 @@ const tageZwischen = (von, bis) => {
  */
 export function messungAus({ positionen = [], belege = [] } = {}) {
   const je = {};
-  const fuer = id => (je[id] ||= { rechnungen: 0, tage: [], nachtraeglich: 0, vorschlaege: { gesamt: 0, bestaetigt: 0, verworfen: 0, offen: 0 }, trefferquote: null,
+  const fuer = id => (je[id] ||= { rechnungen: 0, tage: [], nachtraeglich: 0, still: 0, vorschlaege: { gesamt: 0, bestaetigt: 0, verworfen: 0, offen: 0 }, trefferquote: null,
     versandmeldungen: { gesamt: 0, mitSendungsnummer: 0, sicherZugeordnet: 0 } });
   for (const { lieferant, weg, eintrag: e } of positionen) {
+    // Still abgehakt (Stufe 3): der Dienst hat selbst gebucht - weder ein bestaetigter Vorschlag noch eine Messung der
+    // Tage; gezaehlt auch ohne Rechnungsvermerk (Buchung ueber die Versandmeldung).
+    if (lieferant && e?.rausVon === 'Belegdienst') { fuer(lieferant).still += 1; continue; }
     const r = e?.belegvermerke?.rechnung;
     if (!r || !lieferant) continue;
     const m = fuer(lieferant);

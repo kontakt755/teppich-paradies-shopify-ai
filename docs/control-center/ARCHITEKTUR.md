@@ -2065,7 +2065,7 @@ und jede Rechnung von Hand abhakt. Mit Codex und Gemini abgestimmt, in drei Stuf
   Dashboard-Dienst (minütlich geprüft, gerechnet nur nach einer Änderung an Belegen, Bestellungen, Auftragsfluss,
   Stammdaten oder Schalter). Der Postfach-Lauf selbst schreibt weiter nur `belege.json` – so bleibt der
   Dashboard-Dienst der einzige Schreiber der Statusdatei.
-- **Nie:** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
+- **Nie (Stufe 1 und 2; Stufe 3 siehe unten):** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
   `beschaffung.liefertermin` füllen (bestätigt ist eine AB erst mit dem Klick „AB prüfen“; der Termin laut AB ist dort
   nur vorbelegt, das To-do „Auftragsbestätigung prüfen“ bleibt), einen Eintrag anlegen, `aktualisiertVon` ändern,
   `fulfillmentCreate` auslösen, eine Mail schicken.
@@ -2100,6 +2100,29 @@ dafür mehrere Knöpfe liefern (`knopf` gibt eine Liste, `aktion` kommt beim Kli
 anderer Grund (z. B. „Überfällig“ oder „Abgehakt, Versand nicht gebucht“), steht der Hinweis als eigene Zeile
 darunter (`nebenGruende` in `ansichten/kunden/bestellungen.mjs`, gilt für jeden Zusatzgrund mit Knopf).
 `rechnungAmVersandtag` ist eine **Erfahrung des Teams**, kein Beleg – deshalb die Messung.
+
+**Stufe 3, stilles Abhaken (Benutzer 04.12.2026).** Auslöser „Rechnung und Versandmeldung“, Wirkung „auch Versand in
+Shopify buchen“. `stillBuchung` (`lib/belegvermerke.mjs`) erlaubt die Buchung nur für bestellte Ware, deren
+Lieferziel Kunde **beim Bestellen vermerkt** wurde (die Stammroute reicht nicht), mit sicher zugeordneter
+Versandmeldung (Lieferschein/Avis, neuer Belegvermerk `versand` „Versandmeldung da“) oder Rechnung eines Lieferanten
+mit `rechnungAmVersandtag: true`. Nie bei Mustern, Ware zu uns/zum Kettler/aus dem Lager, gesperrtem Vermerk oder
+nach „stimmt nicht“. Ein Avis zählt nur mit Sendungsnummer (sonst ist es eine Terminankündigung). Geprüft wird gegen
+den heutigen Plan (`planeStillBuchungen`): der auslösende Beleg muss noch sicher zugeordnet und sein PDF gelesen
+sein, und ein Stopp gleich welcher
+Belegart an der Position oder Bestellung (Teillieferung, Storno, Sammelbeleg, Widerspruch, mehrere Positionen ohne
+lesbare Mengen) hält auch die Buchung über den anderen Beleg an. Kündigt die Versandmeldung den Versand
+erst an („erfolgt am …“, „voraussichtlich“), bucht sie nicht. **Locker oder streng:** Der Benutzer hat am 04.12.2026
+in Kenntnis von vier offenen P1 des Codex-Reviews die lockere Fassung gewählt – ohne Mengen- und PDF-Prüfung. Die
+strenge Fassung (`"stillStreng": true` in `lieferbelege/einstellungen.json`) verlangt zusätzlich eine Belegzeile zur
+Position mit mindestens der bestellten Menge und kein ungelesenes PDF. Bekannte Lücken der lockeren Fassung: eine
+Versandmeldung „wird morgen versendet“ mit Sendungsnummer, Teilmengen ohne Schlüsselwort, Mengen in fremder Einheit. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
+`auftragsSchrittSetzen` mit Schritt „raus“ – derselbe Weg wie der Versand-Dialog: lokaler Schritt
+(`rausVon: Belegdienst`, Notiz „Still abgehakt laut Beleg: …“), dann Shopify-Versand **mit Versandmail an den
+Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchungen je Lauf. Schalter `still` in
+`lieferbelege/einstellungen.json` (`npm run -s belege -- schalter still [wert]`; fehlt er: trocken; nie schärfer als
+`vermerke`), Probelauf `npm run -s belege -- still`. Die Messung zählt still Abgehaktes eigens (`still`), nicht als
+bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt „Zurück auf offen“ lokal zurück, die
+Versandmail an den Kunden nicht.
 
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer

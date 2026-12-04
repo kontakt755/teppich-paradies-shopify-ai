@@ -11,6 +11,8 @@
  *   npm run -s belege -- vermerke                                    # Probelauf: was wuerde an Belegvermerken gesetzt (schreibt nichts in den Auftragsfluss)
  *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
  *   npm run -s belege -- schalter [aus|trocken|scharf]               # Schalter der Belegvermerke lesen bzw. setzen
+ *   npm run -s belege -- schalter still [aus|trocken|scharf]         # Schalter des stillen Abhakens (Stufe 3)
+ *   npm run -s belege -- still                                       # Probelauf stilles Abhaken (bucht nichts)
  *
  * Der Dashboard-Dienst liest kein Postfach. Das tut der geplante Claude-Lauf
  * "lieferbelege-postfach" (nur lesend ueber Gmail): `bekannt` liefert, was schon da ist und
@@ -134,7 +136,7 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
   const angaben = Object.fromEntries(Object.entries(texte).map(([id, pdfs]) => {
     const text = pdfs.filter(Boolean).join('\n');
     const b = offen.find(x => x.id === id);
-    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null, teil: teilImPdf(text) }];
+    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()) }];
   }));
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
   return { gelesen: n.gelesen, offen: offen.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin };
@@ -192,18 +194,28 @@ async function main(argv) {
     console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).vermerke, probelauf: r }));
     return 0;
   }
+  if (befehl === 'still') {
+    // Probelauf zum stillen Abhaken (Stufe 3): immer trocken, bucht nichts. Scharf bucht nur der Dashboard-Dienst.
+    const r = await (await serverApi(privatDir)).belegStillBuchen({ modus: 'trocken' });
+    console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).still, probelauf: r }));
+    return 0;
+  }
   if (befehl === 'messung') {
     console.log((await serverApi(privatDir)).belegMessung().text);
     return 0;
   }
   if (befehl === 'schalter') {
-    const wert = rest[0];
-    if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir).vermerke); return 0; }
+    // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
+    const feld = rest[0] === 'still' ? 'still' : 'vermerke';
+    const wert = feld === 'still' ? rest[1] : rest[0];
+    if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
     if (!MODI.includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
     const datei = einstellungenPfad(privatDir);
+    let bisher = {};
+    try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ vermerke: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-    console.log(`Belegvermerke: ${wert}`);
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'still' ? 'Stilles Abhaken' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
   console.error('Befehle: vermerke | messung | schalter [aus|trocken|scharf] | pdf-angaben | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');

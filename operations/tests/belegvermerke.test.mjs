@@ -233,18 +233,23 @@ test('PDF-Angaben: Bestellnummer und Liefertermin aus dem PDF, einmal je Beleg, 
   const b = (id, extra = {}) => ({ id, art: 'rechnung', datum: '2026-12-03T08:00:00Z', von: 'Beleg <beleg@lieferant-d.example>', domain: 'lieferant-d.example', anhaenge: ['Beleg.pdf'], refs: { betreffNummern: [] }, ...extra });
   fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
   fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: {
-    r1: b('r1'), a1: b('a1', { art: 'ab' }), a2: b('a2', { art: 'ab', liefertermin: '2026-12-10' }), fertig: b('fertig', { pdf: { am: 'x' } }), alt: b('alt', { datum: '2026-11-01T08:00:00Z' }), ls: b('ls', { art: 'lieferschein' }),
+    r1: b('r1'), a1: b('a1', { art: 'ab' }), a2: b('a2', { art: 'ab', liefertermin: '2026-12-10' }), fertig: b('fertig', { pdf: { am: 'x' } }), alt: b('alt', { datum: '2026-11-01T08:00:00Z' }), ls: b('ls', { art: 'lieferschein' }), scan: b('scan'),
   } }));
   const mail = text => Buffer.from(`From: beleg@lieferant-d.example\r\nSubject: Beleg\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="g"\r\n\r\n--g\r\nContent-Type: text/plain\r\n\r\nim Anhang\r\n--g\r\nContent-Type: application/pdf; name="Beleg.pdf"\r\nContent-Disposition: attachment; filename="Beleg.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(`%PDF-1.4 ${text}`).toString('base64')}\r\n--g--\r\n`);
   const sitzung = async (zugang, arbeit) => arbeit({
-    suche: async () => [1, 2, 3],
-    daten: async () => [{ uid: 1, id: 'r1' }, { uid: 2, id: 'a1' }, { uid: 3, id: 'a2' }],
+    suche: async () => [1, 2, 3, 4, 5],
+    daten: async () => [{ uid: 1, id: 'r1' }, { uid: 2, id: 'a1' }, { uid: 3, id: 'a2' }, { uid: 4, id: 'ls' }, { uid: 5, id: 'scan' }],
     nachricht: async uid => mail(`BELEG${uid}`),
   });
-  const TEXT = { 1: 'Kommission: #1001 Mustermann GEHEIM\nRechnung 900123', 2: 'Ihr Zeichen #1002\nLiefertermin: 15.12.2026', 3: 'Ihr Zeichen #1003\nLiefertermin: 20.12.2026' };
+  const TEXT = { 1: 'Kommission: #1001 Mustermann GEHEIM\nRechnung 900123', 2: 'Ihr Zeichen #1002\nLiefertermin: 15.12.2026', 3: 'Ihr Zeichen #1003\nLiefertermin: 20.12.2026', 4: 'Lieferschein 55 zu #1004\nTeillieferung', 5: '' };
   const analyse = inhalt => ({ text: TEXT[/BELEG(\d)/.exec(inhalt.toString())[1]] });
   const r = await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang: { benutzer: 'a', passwort: 'test-passwort' } });
-  assert.deepEqual(r, { gelesen: 3, offen: 0, mitNummer: 3, mitTermin: 1 });
+  assert.deepEqual(r, { gelesen: 5, offen: 0, mitNummer: 4, mitTermin: 1 });
+  // Codex-Review #2626: auch Lieferscheine werden gelesen (Teilmenge nur im PDF); ein PDF ohne Text gilt als unlesbar.
+  const nach = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.equal(nach.ls.pdf.teil, true);
+  assert.equal(nach.scan.pdf.unlesbar, true);
+  assert.equal(nach.r1.pdf.unlesbar, undefined);
   const d = leseBelege(lieferbelegePfad(dir)).belege;
   assert.deepEqual(d.r1.refs.pdfNummern, ['#1001']);
   assert.equal(d.r1.liefertermin, undefined, 'Termin nur bei einer AB');
@@ -310,5 +315,23 @@ test('Codex Runde 2: der Rechnungsvermerk haelt fest, in welchem Schritt die Pos
   const alle = leseAlle(datei);
   assert.equal(alle['1001::l1'].belegvermerke.rechnung.beiStatus, 'geliefert');
   assert.equal(alle['1001::l2'].belegvermerke.rechnung.beiStatus, 'bestellt');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Stufe 3: Schalter still - fehlt er, trocken; nie schaerfer als die Belegvermerke; Sekretaer-Zeile nennt still Abgehaktes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-still-'));
+  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken', stillStreng: false });
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  const setze = d => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(d));
+  setze({ vermerke: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'trocken');
+  setze({ vermerke: 'scharf', still: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'scharf');
+  setze({ vermerke: 'trocken', still: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'trocken');
+  setze({ vermerke: 'aus', still: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'aus');
+  setze({ vermerke: 'scharf', still: 'ja' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'aus', 'unbekannter Wert schaltet ab');
   fs.rmSync(dir, { recursive: true, force: true });
 });
