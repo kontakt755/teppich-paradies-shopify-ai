@@ -120,13 +120,13 @@ import { musterKaufLinks } from '../docs/ai-dashboard/lib/muster-kauf-links.mjs'
 import { kontodatenPruefen } from '../docs/ai-dashboard/lib/angebot-nachricht.mjs';
 import { aufraeumFall } from '../docs/ai-dashboard/lib/aufraeumen.mjs';
 import { betriebszustand, sicherungsstand, ausserHausStand } from '../operations/lib/betriebszustand.mjs';
-import { ausCsv as bildrechteAusCsv, prueflisten as bildrechtePrueflisten, raumbildJeProdukt } from '../operations/lib/bildrechte.mjs';
-import { bestellbarkeit, zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs';
+import { prueflisten as bildrechtePrueflisten } from '../operations/lib/bildrechte.mjs';
+import { zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs';
 import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksFehler, ProzesslinksSpeicherFehler } from '../operations/lib/prozesslinks.mjs';
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
-import { suchbegriffe, lexikonTreffer, nurUeberTitel, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
+import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
 import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten-status.mjs';
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
@@ -134,6 +134,10 @@ import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { musterPackliste, ohneMusterMoeglich } from '../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
+import { privatDir, readJsonIfExists, leseFehler, readJsonGecacht } from './dashboard-api/json-lesen.mjs';
+import { auslaufOffen, leseBildrechte, lexikonAmpeln, ampelKurz, linksAusLexikon, rollenbreiteInMetern, lexikonSuchHinweis, lexikonListenEintrag } from './dashboard-api/lexikon-hilfen.mjs';
+import { passtZuKundenFilter, stammOhneBestellung, musterSkusDerFarbe, exportOrders, stammKontakte } from './dashboard-api/daten-hilfen.mjs';
+import { produktSucheTreffer, produktstatusAusLexikon, produktstatusAufbauen } from './dashboard-api/einkauf-produktstatus.mjs';
 
 const execFileP = promisify(execFile);
 
@@ -171,46 +175,6 @@ export function buildComment({ actor, heading, lines = [], text = null }) {
 }
 
 /**
- * Einkauf-Bereich: Bestelluebersicht und Produktdaten-Status.
- *
- * Liest ausschliesslich private Dateien ausserhalb des Repositories
- * ($TP_PRIVAT_DIR, Standard ~/teppich-paradies-analyse). Nichts davon landet
- * in docs/ai-dashboard/issues.json oder sonst im Repository - die Endpunkte
- * existieren nur im lokalen Server (scripts/serve-dashboard.mjs), nicht auf
- * GitHub Pages. Fehlende Dateien sind kein Fehler, nur ein leerer Zustand.
- */
-export function privatDir() {
-  return process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
-}
-
-/**
- * Datei lesen, wenn sie da ist.
- *
- * Frueher verschluckte ein einziges catch jeden Fehler: eine fehlende Datei,
- * kaputtes JSON und fehlende Leserechte wurden ununterscheidbar zu null - die
- * Oberflaeche meldete dann "noch nicht exportiert", obwohl die Datei da, aber
- * beschaedigt war. Fehlt sie wirklich, bleibt es still; alles andere landet
- * im Serverprotokoll und ist ueber leseFehler(file) abrufbar.
- */
-const leseFehlerCache = new Map();
-
-function readJsonIfExists(file) {
-  try {
-    const roh = fs.readFileSync(file, 'utf8');
-    leseFehlerCache.delete(file);
-    return JSON.parse(roh);
-  } catch (e) {
-    if (e?.code === 'ENOENT') { leseFehlerCache.delete(file); return null; }
-    const text = e instanceof SyntaxError
-      ? 'Die Datei ist beschädigt (kein gültiges JSON).'
-      : e?.code === 'EACCES' ? 'Keine Leserechte für die Datei.' : String(e?.message || e).slice(0, 200);
-    leseFehlerCache.set(file, text);
-    logFehler('daten', `${file}: ${text}`);
-    return null;
-  }
-}
-
-/**
  * Eingabefehler aus dem Aufgabenspeicher (fehlender Titel, leerer Kommentar,
  * unbekannter Status) sind 400 - bisher kamen sie als 500 "Das hat nicht
  * geklappt" an, und niemand erfuhr, was an der Eingabe fehlte.
@@ -220,151 +184,6 @@ function mitEingabepruefung(fn) {
     if (e instanceof OrganisationFehler) throw new ApiError(400, e.message);
     throw e;
   }
-}
-
-/** Grund, warum eine Datei nicht gelesen werden konnte - null, wenn sie schlicht fehlt. */
-export function leseFehler(file) { return leseFehlerCache.get(file) || null; }
-
-/**
- * Wie readJsonIfExists, aber zwischengespeichert, solange sich die Datei nicht
- * aendert (Groesse und Aenderungszeit). Gedacht fuer den Lexikon-Export: rund
- * 27 MB, die bisher bei JEDER Anfrage synchron gelesen und geparst wurden -
- * die Befehlspalette fragt beim Tippen alle 150 ms, und waehrenddessen stand
- * der ganze Dienst fuer alle anderen still.
- *
- * Das Ergebnis wird von mehreren Anfragen geteilt: Aufrufer duerfen es nur
- * lesen, nie veraendern.
- */
-const jsonZwischenspeicher = new Map();
-export function readJsonGecacht(file) {
-  let st;
-  try { st = fs.statSync(file); } catch (e) {
-    jsonZwischenspeicher.delete(file);
-    if (e?.code === 'ENOENT') { leseFehlerCache.delete(file); return null; }
-    return readJsonIfExists(file);   // meldet den Grund wie gewohnt
-  }
-  const kennung = `${st.size}:${st.mtimeMs}`;
-  const treffer = jsonZwischenspeicher.get(file);
-  if (treffer && treffer.kennung === kennung) return treffer.daten;
-  const daten = readJsonIfExists(file);
-  if (daten === null) jsonZwischenspeicher.delete(file);
-  else jsonZwischenspeicher.set(file, { kennung, daten });
-  return daten;
-}
-
-/**
- * Auslauf-Befunde, deren Produkte schon archiviert sind, sind erledigt: kein Handle steht mehr
- * im Lexikon-Export (der fuehrt nur aktive und unsichtbare Produkte). Sonst blieb das To-do rot
- * bis zur naechsten Montagspruefung (Fehlersuche 28.10.2026: 15 Befunde, alle am 26.10.
- * archiviert, und "Im Lexikon" fuehrte ins Leere). Ohne Lexikon-Export bleibt alles stehen.
- */
-export function auslaufOffen(befunde = [], lexikon = null) {
-  const produkte = lexikon?.produkte;
-  if (!Array.isArray(produkte) || !produkte.length) return { befunde, archiviert: 0 };
-  const imShop = new Set(produkte.map(p => p?.handle).filter(Boolean));
-  const offen = befunde.filter(b => !b?.handles?.length || b.handles.some(h => imShop.has(h)));
-  return { befunde: offen, archiviert: befunde.length - offen.length };
-}
-
-/**
- * Bildrechte-Verzeichnis ($TP_PRIVAT_DIR/bildrechte/bildrechte.csv, rund 13 MB):
- * zwischengespeichert, solange sich die Datei nicht aendert - sonst laese jeder
- * Seitenwechsel in der Ansicht die ganze Datei neu. null = Datei fehlt; andere
- * Lesefehler werfen, damit die Ansicht eine Stoerung statt "nichts da" zeigt.
- */
-let bildrechteZwischenspeicher = null;
-function leseBildrechte(file) {
-  let st;
-  try { st = fs.statSync(file); } catch (e) {
-    if (e?.code === 'ENOENT') { bildrechteZwischenspeicher = null; return null; }
-    throw e;
-  }
-  const kennung = `${file}:${st.size}:${st.mtimeMs}`;
-  if (bildrechteZwischenspeicher?.kennung !== kennung) {
-    bildrechteZwischenspeicher = { kennung, zeilen: bildrechteAusCsv(fs.readFileSync(file, 'utf8')), stand: st.mtime.toISOString() };
-  }
-  return bildrechteZwischenspeicher;
-}
-
-/**
- * Bestellampel je Lexikon-Produkt (docs/ai-dashboard/lib/ampel.mjs), einmal je Exportstand und
- * Bildverzeichnis - sonst rechnete jeder Tastendruck in der Suche alle Produkte neu. Ist das
- * Bildverzeichnis nicht lesbar, bleibt das Raumbild unbekannt: dann gibt es dafuer keine Warnung,
- * die Ansicht "Bildrechte" meldet den Fehler selbst.
- */
-const lexikonAmpelSpeicher = new WeakMap();
-function lexikonAmpeln(daten, dir) {
-  let bild = null;
-  try { bild = leseBildrechte(path.join(dir, 'bildrechte', 'bildrechte.csv')); } catch { bild = null; }
-  const kennung = bild?.kennung || '';
-  const alt = lexikonAmpelSpeicher.get(daten);
-  if (alt?.kennung === kennung) return alt.je;
-  const raum = bild ? raumbildJeProdukt(bild.zeilen) : new Map();
-  const je = new Map(daten.produkte.map(p => [p, bestellbarkeit(p, { raumbild: raum.has(p.handle) ? raum.get(p.handle) : null })]));
-  lexikonAmpelSpeicher.set(daten, { kennung, je });
-  return je;
-}
-const ampelKurz = a => (a ? { stufe: a.stufe, wort: a.wort, text: a.text } : null);
-
-/** Handle -> Links ins Shopify-Admin und in den Shop, aus dem Lexikon-Export (einmal je Exportstand). */
-const lexikonLinks = new WeakMap();
-function linksAusLexikon(lexikon) {
-  if (!Array.isArray(lexikon?.produkte)) return new Map();
-  if (!lexikonLinks.has(lexikon)) {
-    lexikonLinks.set(lexikon, new Map(lexikon.produkte.filter(p => p?.handle).map(p => [p.handle, { adminUrl: p.adminUrl || null, shopUrl: p.onlineStoreUrl || null }])));
-  }
-  return lexikonLinks.get(lexikon);
-}
-
-/** Wendet dieselben Filterchips wie alleKunden() auf Freitextsuchtreffer an (kundenListenEintrag-Form). */
-function passtZuKundenFilter(filter) {
-  return (k) => {
-    if (filter === 'in_arbeit') return !k.fortschritt.fertig;
-    if (filter === 'fertig') return k.fortschritt.fertig && k.fortschritt.gesamt > 0;
-    if (filter === 'rueckruf_offen') return k.beratungOffen;
-    if (filter === 'muster') return k.muster;
-    if (filter === 'test') return k.nurTestbestellungen;
-    return !k.nurTestbestellungen;
-  };
-}
-
-/**
- * Kunden aus dem Shopify-Kundenstamm, die in den Bestellungen nicht
- * vorkommen (noch nichts bestellt oder die Bestellung liegt ausserhalb des
- * exportierten Zeitfensters). Ohne sie zeigte die Kundenliste nur einen
- * Bruchteil dessen, was im Shopify-Admin steht.
- * Form wie kundenListenEintrag, damit Filter und Anzeige unveraendert
- * funktionieren; `nurStammdaten` markiert die Herkunft.
- */
-function stammOhneBestellung(dir, vorhandeneKeys) {
-  const daten = readJsonIfExists(path.join(dir, 'kunden', 'kunden.json'));
-  const zeilen = [];
-  for (const k of daten?.kunden ?? []) {
-    const key = k.email ? `email:${String(k.email).toLowerCase()}`
-      : k.telefon ? `tel:${String(k.telefon).replace(/[^0-9+]/g, '')}`
-      : `name:${String(k.name || 'unbekannt').toLowerCase()}`;
-    if (vorhandeneKeys.has(key)) continue;
-    zeilen.push({
-      key,
-      name: k.name || '–',
-      email: k.email || null,
-      telefon: k.telefon || null,
-      telefonQuelle: k.telefonQuelle || null,
-      ort: k.anschrift?.ort || null,
-      letzteBestellung: null,
-      letzteBestellungName: null,
-      anzahlBestellungen: k.anzahlBestellungen || 0,
-      gesamtumsatz: k.gesamtumsatz || 0,
-      waehrung: k.waehrung || 'EUR',
-      nurTestbestellungen: false,
-      fortschritt: { fertig: true, gesamt: 0, erledigt: 0 },
-      aeltesteOffeneBestellungDatum: null,
-      beratungOffen: false,
-      muster: false,
-      nurStammdaten: true,
-    });
-  }
-  return zeilen;
 }
 
 /** Laedt und bereitet orders.json auf (dieselbe Logik wie einkaufBestellungen()); null wenn nicht vorhanden/kaputt. */
@@ -391,22 +210,6 @@ function offeneZuProdukt(map, produkt) {
   if (!map) return [];
   const handles = [produkt.handle, produkt.muster?.handle].filter(Boolean);
   return [...new Set(handles)].flatMap(h => map.get(h) ?? []);
-}
-
-/** Muster-SKUs (M-…) einer Farbe in einem Musterprodukt. Nur diese darf "Muster sperren…" anfassen, nie eine Warenvariante. */
-function musterSkusDerFarbe(musterprodukt, farbe) {
-  const f = String(farbe ?? '').trim();
-  const skus = (musterprodukt?.varianten || []).filter(v => String(v.farbe ?? '').trim() === f).map(v => sperrSku(v.sku)).filter(s => s.startsWith('M-') && s.length > 2);
-  return f ? [...new Set(skus)] : [];
-}
-
-/** Bestellungen aus orders.json in jeder Form, die ladeExport kennt - ohne Umweg ueber Text. null = unbrauchbar. */
-function exportOrders(daten) {
-  if (Array.isArray(daten)) return daten;
-  if (Array.isArray(daten?.data?.orders?.nodes)) return daten.data.orders.nodes;
-  if (Array.isArray(daten?.orders)) return daten.orders;
-  if (Array.isArray(daten?.orders?.nodes)) return daten.orders.nodes;
-  return null;
 }
 
 // Beschaedigte Lagerware-Regeln einmal je Meldung ins Dienstprotokoll, nicht bei jedem Laden des Modells.
@@ -503,244 +306,6 @@ function mitMusterlager(modell, dir) {
   const stand = wendeLagerAn(modell, lager, { statusAlle });
   Object.defineProperty(modell, 'musterlagerStand', { value: stand, enumerable: false });
   return modell;
-}
-
-/**
- * Produktdaten-Status: Klartext, Blockier-Status und Naechster-Schritt-Text
- * je Einkaufsfeld. Drei ehrliche Gruppen, nicht zwei:
- *
- * - "blockierend": ohne dieses Feld kann die Ware beim Lieferanten nicht
- *   bestellt werden - Lieferant oder Artikelnummer fehlt. Das ist die einzige
- *   Gruppe, die die grosse Zahl oben treibt.
- * - "nachtragen": wuenschenswerte Zusatzinformation (Farbnummer, Kollektion,
- *   Hersteller, Lieferanten-Produktname/-URL) - fehlt sie, blockiert das
- *   keine Bestellung, ist aber eine echte Luecke.
- * - strukturell offen (kein Meta-Eintrag mit blockierend/nachtragen noetig,
- *   siehe istStrukturellOffenerFall()): umrechnung (Format nie definiert),
- *   procurement_id ausserhalb der Rollenware (dort nie vorgesehen) und jede
- *   Wunschmass-Variante (SKU/Artikelnummer entstehen erst beim Zuschnitt) -
- *   zaehlt nirgends als Aufgabe.
- *
- * Quelle der Feldnamen: einkauf-klaerung/offen.json (Feld `field`).
- */
-const EINKAUF_FELD_META = {
-  lieferant: { klartext: 'Lieferant', blockierend: true },
-  artikelnummer: { klartext: 'Artikelnummer', blockierend: true },
-  'lieferant/artikelnummer': { klartext: 'Lieferant/Artikelnummer', blockierend: true },
-  bestelleinheit: { klartext: 'Bestellmenge unklar', blockierend: true },
-  farbnummer: { klartext: 'Farbnummer', blockierend: false },
-  lieferant_kollektion: { klartext: 'Kollektion', blockierend: false },
-  hersteller: { klartext: 'Hersteller', blockierend: false },
-  farbname: { klartext: 'Farbname', blockierend: false },
-  lieferant_produktname: { klartext: 'Lieferanten-Produktname', blockierend: false },
-  lieferant_url: { klartext: 'Lieferanten-Produktseite', blockierend: false },
-  procurement_id: { klartext: 'Einkaufs-ID', blockierend: false },
-  umrechnung: { klartext: 'Umrechnung', blockierend: false },
-};
-
-function einkaufFeldKlartext(feld) {
-  return EINKAUF_FELD_META[feld]?.klartext || feld;
-}
-
-function einkaufFeldBlockierend(feld) {
-  return Boolean(EINKAUF_FELD_META[feld]?.blockierend);
-}
-
-/**
- * Strukturell offene Faelle zaehlen nie als Aufgabe (weder blockierend noch
- * nachtragen) - siehe Kommentar an EINKAUF_FELD_META. `gruppe` und
- * `variantTitle` kommen aus dem Dry-Run-Plan (plan.json) der Variante.
- */
-function istStrukturellOffenerFall(feld, gruppe, variantTitle) {
-  if (/wunschma/i.test(variantTitle || '')) return true;
-  if (feld === 'umrechnung') return true;
-  if (feld === 'procurement_id' && gruppe !== 'Rollenware') return true;
-  return false;
-}
-
-/**
- * Naechster Schritt in verstaendlichem Deutsch, je Feld und - wo noetig -
- * je nach Grund unterschiedlich (z. B. Kaskade ueber einen offenen
- * Lieferanten, oder das Nummernsystem-Problem aus
- * docs/lessons/zwei-nummernsysteme-doellken.md). Faellt kein Grund-Muster,
- * bleibt der generische Satz fuer das Feld.
- */
-function einkaufNaechsterSchritt(feld, grund) {
-  const g = String(grund || '');
-  const lieferantUnklar = /Lieferant unklar/i.test(g);
-  switch (feld) {
-    case 'lieferant':
-    case 'lieferant/artikelnummer':
-      return 'Lieferant von Hand klären (Preisliste/Lieferantenliste abgleichen)';
-    case 'artikelnummer':
-      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklärt ist';
-      return 'Artikelnummer bei Lieferant nicht gefunden - von Hand in Preisliste/Katalog prüfen';
-    case 'farbnummer':
-      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklärt ist';
-      if (/zwei Nummernsysteme/i.test(g)) return 'Farbcode und Artikelnummer-Suffix weichen ab - von Hand gegen die Lieferantenliste prüfen (zwei Nummernsysteme)';
-      return 'Farbnummer von der Lieferantenliste abschreiben, nie fortlaufend zählen';
-    case 'bestelleinheit':
-      if (/VE oder Stueck/i.test(g)) return 'Verpackungseinheit oder Einzelstück? Von Hand in der Preisliste prüfen';
-      if (/Massteppich/i.test(g)) return 'Bestelleinheit als Zuschnitt+Einfassung von Hand festlegen (Inhaberentscheidung nötig)';
-      return 'Bestelleinheit von Hand aus der Preisliste übernehmen';
-    case 'lieferant_url':
-      return 'Produktseite beim Lieferanten suchen und als Link hinterlegen - bis dahin hilft der Suchlink im Lexikon';
-    case 'lieferant_produktname':
-      return 'Bezeichnung aus der Preisliste/Bestellbestaetigung des Lieferanten übernehmen';
-    case 'lieferant_kollektion':
-      return 'Kollektion kommt automatisch, sobald die Lieferantenseite geholt ist';
-    case 'hersteller':
-      return 'Hersteller kommt automatisch, sobald Lieferant und Kollektion bekannt sind';
-    default:
-      return 'Füllt sich automatisch aus den übrigen Feldern, keine Aktion nötig';
-  }
-}
-
-/** Ist der Schritt fuer dieses Feld+Grund menschliche Handarbeit oder automatisch? */
-function einkaufBrauchtHandarbeit(feld, grund) {
-  if (!einkaufFeldBlockierend(feld)) return false;
-  return !/^Kommt automatisch/.test(einkaufNaechsterSchritt(feld, grund));
-}
-
-function produktSucheTreffer(eintrag, q) {
-  if (!q) return true;
-  const n = q.trim().toLowerCase();
-  if (!n) return true;
-  const skus = (eintrag.varianten || []).map(v => v.sku).filter(Boolean).join(' ');
-  return [eintrag.titel, eintrag.handle, skus].some(v => String(v ?? '').toLowerCase().includes(n));
-}
-
-/**
- * Baut je Produkt (Handle) eine Arbeitslisten-Zeile aus dem Einkauf-Dry-Run
- * (plan.json, Dimension: Titel/Gruppe/Varianten je gid) und dem frischeren
- * Klaerungslauf (offen.json, Feld+Grund je gid - das ist die tatsaechlich
- * noch offene Menge, plan.json selbst ist ein aelterer Zwischenstand).
- */
-/**
- * Dieselben Zeilen wie Einkauf-Dry-Run (plan.json) und Klaerungslauf
- * (offen.json), aber aus dem Lexikon-Export, den der Sync-Dienst laufend
- * erneuert. Die beiden Septemberdateien wurden nie wieder erzeugt: der
- * Reiter meldete am 2026-10-12 "0 von 509 vollstaendig" und Luecken, die
- * laengst geschlossen waren, und kannte die 2.700 spaeter angelegten
- * Produkte nicht.
- *
- * Blockierend bleibt, was eine Bestellung verhindert (Lieferant,
- * Artikelnummer, Bestelleinheit). Eine Bestellbezeichnung des Lieferanten
- * ersetzt die Artikelnummer (Teppich nach Mass direkt vom Hersteller).
- * Nachtragen: Lieferanten-Produktseite, Farbnummer (nur bei Farbvarianten)
- * und Lieferanten-Produktname. Kollektion und Hersteller halten keine
- * Bestellung auf und werden hier nicht gezaehlt. Muster, Dienstleistungen,
- * Testprodukte und Sonderposten aus eigenem Bestand gehoeren nicht dazu.
- */
-export function produktstatusAusLexikon(produkte = []) {
-  const planRows = [];
-  const offenRows = [];
-  for (const p of produkte) {
-    const handle = String(p?.handle ?? '');
-    if (!handle || handle.startsWith('muster-') || handle.startsWith('test-') || /-sonderposten$/.test(handle)) continue;
-    if (p.produktgruppe === 'Musterservice' || p.produktgruppe === 'Service') continue;
-    for (const v of p.varianten || []) {
-      if (v.original || !v.id) continue;
-      const titel = String(v.titel ?? '');
-      planRows.push({
-        gid: v.id, handle, product_title: p.titel || handle, sku: v.sku || null, gruppe: p.produktgruppe || 'Unbekannt',
-        // istStrukturellOffenerFall erkennt Wunschmass am Titel.
-        variant_title: v.wunschmass && !/wunschma/i.test(titel) ? `${titel} (Wunschmaß)` : titel,
-      });
-      const e = v.einkauf || {};
-      const offen = (field, reason) => offenRows.push({ gid: v.id, field, reason });
-      if (!e.lieferant) offen('lieferant', 'Lieferant nicht hinterlegt');
-      if (!e.artikelnummer && !e.produktname) offen('artikelnummer', e.lieferant ? 'Artikelnummer nicht hinterlegt' : 'Lieferant unklar');
-      if (!e.bestelleinheit) offen('bestelleinheit', 'Bestelleinheit nicht hinterlegt');
-      if (v.farbe && !e.farbnummer) offen('farbnummer', e.lieferant ? 'Farbnummer nicht hinterlegt' : 'Lieferant unklar');
-      if (!e.url) offen('lieferant_url', 'Lieferanten-Produktseite nicht hinterlegt');
-      if (!e.produktname) offen('lieferant_produktname', 'Lieferanten-Produktname nicht hinterlegt');
-    }
-  }
-  return { planRows, offenRows };
-}
-
-function produktstatusAufbauen(planRows, offenRows) {
-  const dim = new Map(planRows.map(r => [r.gid, r]));
-  const produkte = new Map();
-  for (const r of planRows) {
-    if (produkte.has(r.handle)) {
-      produkte.get(r.handle).varianten.push({ gid: r.gid, sku: r.sku, variante: r.variant_title });
-      continue;
-    }
-    produkte.set(r.handle, {
-      handle: r.handle,
-      titel: r.product_title,
-      gruppe: r.gruppe || 'Unbekannt',
-      varianten: [{ gid: r.gid, sku: r.sku, variante: r.variant_title }],
-      offeneFelderRoh: new Map(), // feld -> {grund, varianten:Set}
-    });
-  }
-
-  for (const o of offenRows) {
-    const dr = dim.get(o.gid);
-    if (!dr) continue; // Variante nicht (mehr) im Dry-Run-Plan - kann verwaist sein, wird nicht erfunden
-    if (istStrukturellOffenerFall(o.field, dr.gruppe, dr.variant_title)) continue; // keine Aufgabe, siehe Kommentar oben
-    const p = produkte.get(dr.handle);
-    if (!p) continue;
-    const bestehend = p.offeneFelderRoh.get(o.field);
-    if (bestehend) bestehend.varianten.add(o.gid);
-    else p.offeneFelderRoh.set(o.field, { grund: o.reason, varianten: new Set([o.gid]) });
-  }
-
-  const eintraege = [];
-  for (const p of produkte.values()) {
-    let offeneFelder = [...p.offeneFelderRoh.entries()].map(([feld, info]) => ({
-      feld,
-      klartext: einkaufFeldKlartext(feld),
-      blockierend: einkaufFeldBlockierend(feld),
-      grund: info.grund || 'kein Grund hinterlegt',
-      naechsterSchritt: einkaufNaechsterSchritt(feld, info.grund),
-      handarbeit: einkaufBrauchtHandarbeit(feld, info.grund),
-      variantenBetroffen: info.varianten.size,
-    }));
-    // Kaskade: ist der Lieferant selbst offen, sind Artikel-/Farbnummer nur
-    // eine Folge davon - nicht als eigene Handlungspunkte doppeln.
-    if (offeneFelder.some(f => f.feld === 'lieferant' || f.feld === 'lieferant/artikelnummer')) {
-      offeneFelder = offeneFelder.filter(f => !/Lieferant unklar/i.test(f.grund) || f.feld === 'lieferant' || f.feld === 'lieferant/artikelnummer');
-    }
-    offeneFelder.sort((a, b) => (b.blockierend - a.blockierend) || (b.handarbeit - a.handarbeit));
-
-    const blockierendeFelder = offeneFelder.filter(f => f.blockierend);
-    const handarbeitFelder = offeneFelder.filter(f => f.handarbeit);
-    const vollstaendig = offeneFelder.length === 0;
-    const status = vollstaendig ? 'vollstaendig' : handarbeitFelder.length ? 'handarbeit' : 'automatisch';
-
-    eintraege.push({
-      handle: p.handle,
-      titel: p.titel,
-      gruppe: p.gruppe,
-      variantenAnzahl: p.varianten.length,
-      varianten: p.varianten,
-      vollstaendig,
-      status,
-      blockiertBestellung: blockierendeFelder.length > 0,
-      offeneFelder,
-      dringlichkeit: (blockierendeFelder.length * 1000) + (handarbeitFelder.length * 10) + offeneFelder.length,
-    });
-  }
-  return eintraege;
-}
-
-/**
- * Kontaktdaten aus dem Shopify-Kundenstamm (kunden/kunden.json), nach E-Mail
- * und Name gebuendelt. Bestellungen tragen nicht immer eine Telefonnummer -
- * der Kundenstamm hat sie oft trotzdem (aus der Lieferadresse, siehe
- * operations/lib/kunden.mjs::telefonVon). Am Telefon zaehlt genau das.
- */
-function stammKontakte(dir) {
-  const daten = readJsonIfExists(path.join(dir, 'kunden', 'kunden.json'));
-  const index = new Map();
-  for (const k of daten?.kunden ?? []) {
-    if (k.email) index.set(`mail:${String(k.email).toLowerCase()}`, k);
-    if (k.name) index.set(`name:${String(k.name).toLowerCase()}`, k);
-  }
-  return index;
 }
 
 export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined } = {}) {
@@ -5887,72 +5452,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   }
 }
 
-/**
- * Rollenbreite in Metern. Shopify fuehrt custom.rollenbreite in Metern ("4.0");
- * die Mengenhilfe teilte frueher pauschal durch 100 und rechnete damit fuer
- * 20 m² auf einer 2-m-Rolle 1000 lfm statt 10. Werte ueber 10 sind Zentimeter.
- */
-export function rollenbreiteInMetern(wert) {
-  const n = Number(String(wert ?? '').replace(',', '.'));
-  if (!(n > 0)) return null;
-  return n > 10 ? n / 100 : n;
-}
-
-/**
- * Was die Trefferkarte zur Suche erklaert: die passende Farbe samt Farbnummer,
- * sobald die Suche nur einen Teil der Farben trifft ("Linie027 Kora 98"), und
- * den Namen beim Lieferanten, wenn der Treffer nicht schon am Shop-Titel liegt.
- */
-function lexikonSuchHinweis(p, passendeVarianten, begriffe) {
-  if (!begriffe.length) return { passend: [], passendMehr: 0, lieferantName: null };
-  const echte = [...(p.varianten || []), ...(p.ehemalige || [])].filter(v => !v.wunschmass);
-  const gezielt = passendeVarianten.filter(v => !v.wunschmass);
-  const ueberTitel = nurUeberTitel(p, begriffe);
-  const farbenVon = vs => new Set(vs.map(v => v.farbe || v.titel)).size;
-  // Alle Farben passen: bei hoechstens drei Farben trotzdem nennen, wenn die Suche ueber
-  // den Lieferanten kam - sonst fehlte gerade bei einfarbigen Produkten die Farbnummer.
-  const nennen = gezielt.length && (gezielt.length < echte.length || (!ueberTitel && farbenVon(gezielt) <= 3));
-  const je = new Map();
-  if (nennen) {
-    for (const v of gezielt) {
-      const farbnummer = v.einkauf?.farbnummer ?? v.original?.farbnummer ?? null;
-      const farbe = v.farbe || v.titel || null;
-      const key = JSON.stringify([farbe, farbnummer]);
-      if (!je.has(key)) je.set(key, { farbe, farbnummer, artikelnummer: v.einkauf?.artikelnummer ?? v.original?.artikelnummer ?? null, ...(v.zuletztGesehen !== undefined ? { ausgelaufen: true } : {}) });
-    }
-  }
-  const passend = [...je.values()];
-  const lieferantName = ueberTitel ? null
-    : (echte.map(v => v.einkauf?.produktname || v.einkauf?.kollektion).find(Boolean) || null);
-  return { passend: passend.slice(0, 3), passendMehr: Math.max(passend.length - 3, 0), lieferantName };
-}
-
-/** Zeilenform fuer die Trefferliste: Bild, Produktname, Produktgruppe, Anzahl Farben, Preis ab, Link-Zeichen. */
-function lexikonListenEintrag(p) {
-  // Ganz geloeschte Produkte haben nur noch `ehemalige`; ihre alten Preise werden nicht angezeigt.
-  const varianten = p.varianten || [];
-  const farben = new Set((p.geloescht ? p.ehemalige || [] : varianten).map(v => v.farbe).filter(Boolean));
-  // Betrag und Einheit muessen aus derselben Variante kommen. Sonst stand an
-  // einem Paketpreis die Einheit einer anderen Variante ("ab 19,50 €/m²",
-  // obwohl 19,50 der Paketpreis war).
-  const kandidaten = varianten
-    .map(v => (v.preisJeEinheit && typeof v.preisJeEinheit.betrag === 'number')
-      ? { betrag: v.preisJeEinheit.betrag, einheit: v.preisJeEinheit.einheit }
-      : (typeof v.preis === 'number' ? { betrag: v.preis, einheit: null } : null))
-    .filter(Boolean);
-  const guenstigste = kandidaten.length
-    ? kandidaten.reduce((a, b) => (b.betrag < a.betrag ? b : a))
-    : null;
-  const preisAb = guenstigste ? guenstigste.betrag : null;
-  const preisEinheit = guenstigste ? guenstigste.einheit : null;
-  // Muster haben "original" statt "link"; ein Produkt gilt als verlinkt, wenn
-  // jede echte Variante einen Link hat bzw. jede Mustervariante ein Original.
-  const linkRelevant = varianten.filter(v => v.link || v.original);
-  const linkVorhanden = linkRelevant.length > 0 && linkRelevant.every(v => (v.link ? v.link.status === 'vorhanden' : v.original?.gefunden));
-  return {
-    handle: p.handle, titel: p.titel, produktgruppe: p.produktgruppe || null, bild: p.bild || null, status: p.status || null,
-    farbenAnzahl: farben.size, preisAb, preisEinheit, linkVorhanden, ausgelaufeneFarben: p.geloescht ? 0 : (p.ehemalige || []).filter(v => !v.wunschmass).length,
-  };
-}
-
 export { STATUS_LABELS };
+
+// Seit Audit Nr. 22 (Tranche 1) in scripts/dashboard-api/ ausgelagert; hier weiter exportiert, damit alle Aufrufer unveraendert bleiben.
+export { privatDir, leseFehler, readJsonGecacht, auslaufOffen, produktstatusAusLexikon, rollenbreiteInMetern };
