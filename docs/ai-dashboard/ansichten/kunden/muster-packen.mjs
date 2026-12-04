@@ -918,7 +918,7 @@ function zuordnenHtml(d, lesend) {
   const umschlaege = zuordnung.umschlaege.map(u => `<li class="mp-aussen"><div><strong>${esc(u.umschlag)}</strong> · ${esc(u.kunde)} – ${u.vollstaendig ? '<strong>vollständig</strong>' : 'noch nicht vollständig'}</div>
       ${u.fehlt.length ? `<div class="small muted">Fehlt noch: ${u.fehlt.map(f => esc([f.name, f.farbnummer].filter(Boolean).join(' '))).join(', ')}</div>` : ''}</li>`).join('');
   const fertig = zuordnung.umschlaege.filter(u => u.vollstaendig && je.get(u.packSchluessel)?.bereich !== 'gepackt' && !je.get(u.packSchluessel)?.fehlt?.length).map(u => u.packSchluessel);
-  const druck = fertig.length ? `<p><button type="button" class="btn btn-primary" data-mp-zuordnen-druck="${esc(fertig.join(' '))}">Aufkleber, Adresse und Begleitblatt drucken (${plural(fertig.length, 'Umschlag', 'Umschläge')})</button></p>
+  const druck = fertig.length ? `<p><button type="button" class="btn btn-primary" data-mp-zuordnen-druck="${esc(fertig.join(' '))}">Alles drucken: Aufkleber, Adresse, Begleitblatt (${plural(fertig.length, 'Umschlag', 'Umschläge')})</button></p>
       <p class="small muted">Danach zukleben und im Umschlag „Gepackt“ klicken – erst das verschickt und informiert den Kunden.</p>` : '';
   return `${feld}<section class="mp-arbeitsliste" aria-label="Ergebnis der Zuordnung" role="status"><h2 class="mp-titel mp-ohne-pfeil">Ergebnis</h2>${posten}
     ${umschlaege ? `<h2 class="mp-titel mp-ohne-pfeil">Umschläge</h2><ul class="mp-aussenliste">${umschlaege}</ul>` : ''}${druck}
@@ -1354,6 +1354,18 @@ async function blattOeffnen(nummern, knopf = null) {
   render();
 }
 
+/** Begleitblatt direkt am Mac drucken (lp); faellt der Drucker aus, oeffnet es wie bisher als PDF. */
+async function blattDrucken(nummern) {
+  if (!nummern) return;
+  try {
+    const r = await orgSchreiben('/api/kunden/muster-begleitblatt-druck', { nummern });
+    toast(r.ausgelassen?.length ? `Begleitblatt gedruckt – ohne Blatt: ${r.ausgelassen.map(a => a.nummer).join(', ')}` : 'Begleitblatt wird gedruckt');
+  } catch (err) {
+    blattMeldung = `Begleitblatt nicht gedruckt: ${err.message} Bitte über „Begleitblatt“ am Umschlag als PDF öffnen.`;
+    render();
+  }
+}
+
 export function musterPackenKlick(e) {
   const zu = e.target.closest('[data-mp-zuordnen]');
   if (zu) { e.preventDefault(); void zuordnenSenden(zu); return true; }
@@ -1363,8 +1375,12 @@ export function musterPackenKlick(e) {
     e.preventDefault();
     const alle = kunden.musterPacken?.kunden || [];
     const auswahl = zuDruck.dataset.mpZuordnenDruck.split(' ').map(pk => alle.find(k => k.packSchluessel === pk)).filter(Boolean);
-    // Alle Muster sind abgehakt: ihre Aufkleber trotzdem drucken (nicht nurOffen), dazu Adresse und Begleitblatt.
-    if (auswahl.length) drucken(auswahl, `Aufkleber · ${plural(auswahl.length, 'Umschlag', 'Umschläge')} aus dem Paket`, { blatt: true });
+    // Alle Muster sind abgehakt: ihre Aufkleber trotzdem drucken (nicht nurOffen), dazu die Adresse. Das
+    // Begleitblatt kommt ohne Tab und Dialog direkt aus dem Drucker am Mac (04.12.2026).
+    if (auswahl.length) {
+      drucken(auswahl, `Aufkleber · ${plural(auswahl.length, 'Umschlag', 'Umschläge')} aus dem Paket`);
+      void blattDrucken(blattNummern(auswahl));
+    }
     return true;
   }
   if (e.target.closest('[data-mp-neuladen]')) { e.preventDefault(); void packlisteErneutLaden(); return true; }

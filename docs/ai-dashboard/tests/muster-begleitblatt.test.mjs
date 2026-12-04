@@ -132,7 +132,7 @@ const bestellung = (n, name, plz, zeilen) => ({ id: `gid://shopify/Order/${n}`, 
   shippingAddress: { name, address1: 'Testweg 7', address2: null, zip: plz, city: 'Musterstadt', country: 'Germany' },
   totalPriceSet: { shopMoney: { amount: '0', currencyCode: 'EUR' } }, fulfillments: [], lineItems: { nodes: zeilen } });
 
-function umgebung(t, { einstellungen = null, bewertung = null } = {}) {
+function umgebung(t, { einstellungen = null, bewertung = null, papierDruck = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-begleitblatt-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'bestelluebersicht'));
@@ -149,7 +149,7 @@ function umgebung(t, { einstellungen = null, bewertung = null } = {}) {
     { handle: 'testboden', produktgruppe: 'Teppichboden', varianten: [variante(8, 'Grau (2)')] },
   ] }));
   const gedruckt = [];
-  const api = createApi({ root: dir, privatDirPath: dir, now: () => new Date('2026-10-21T12:00:00Z'), begleitblattQr: qr,
+  const api = createApi({ root: dir, privatDirPath: dir, now: () => new Date('2026-10-21T12:00:00Z'), begleitblattQr: qr, papierDruck,
     begleitblattPdf: async html => { gedruckt.push(html); return { pdf: Buffer.from('%PDF-test'), zuVoll: [] }; } });
   return { dir, api, gedruckt };
 }
@@ -281,4 +281,15 @@ test('Vorlage: gemischter Umschlag behaelt QR-Code und Bestellweg, Ausgelaufenes
   assert.match(html, /Menge klären und bestellen/);
   assert.match(html, /Muster ohne QR-Code sind nicht mehr im Sortiment/);
   assert.doesNotMatch(html, /undefined|null"/);
+});
+
+test('API: Begleitblatt direkt drucken schickt das PDF an den Drucker, Rolle lesen 403, Druckerfehler 502', async t => {
+  const papier = [];
+  const { api } = umgebung(t, { papierDruck: async (pdf, ziel) => { papier.push([String(pdf), ziel]); } });
+  await assert.rejects(api.kundenMusterBegleitblattDrucken({ nummern: '801' }, { name: 'Gast', rolle: 'lesen' }), e => e.status === 403);
+  const r = await api.kundenMusterBegleitblattDrucken({ nummern: '801' }, { name: 'Mitarbeiter 1', rolle: 'mitarbeiter' });
+  assert.equal(r.gedruckt, 1);
+  assert.deepEqual(papier, [['%PDF-test', null]]);
+  const kaputt = umgebung(t, { papierDruck: async () => { throw new Error('kein Drucker'); } });
+  await assert.rejects(kaputt.api.kundenMusterBegleitblattDrucken({ nummern: '801' }, null), e => e.status === 502 && /kein Drucker/.test(e.message));
 });
