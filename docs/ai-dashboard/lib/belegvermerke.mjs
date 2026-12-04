@@ -290,12 +290,20 @@ const UNSERE_PLZ = '16515';
  * (Zweispaltige Rechnungen nennen links unsere Rechnungsadresse und rechts die Versandadresse - deshalb "eine fremde".)
  */
 export function pdfLieferziel(text) {
-  const zeilen = String(text ?? '').slice(0, 200000).split('\n');
-  const i = zeilen.findIndex(l => /versand\s?anschrift|versand\s?adresse|liefer\s?anschrift|liefer\s?adresse/i.test(l));
-  if (i < 0) return null;
-  const plz = [...zeilen.slice(i, i + 8).join('\n').matchAll(/(?<!\d)(\d{5})(?!\d)\s+[A-Za-zÄÖÜäöü]/g)].map(m => m[1]);
+  const plz = pdfLieferPlz(text);
   if (!plz.length) return null;
   return plz.some(p => p !== UNSERE_PLZ) ? 'kunde' : 'uns';
+}
+
+/**
+ * Postleitzahlen im Anschriftfeld des PDF (hoechstens vier). Die Direktbuchung vergleicht sie mit der Lieferadresse
+ * der Bestellung - eine fremde PLZ allein reicht nicht, sie kann auch der Kettler sein (Codex-Review #2640).
+ */
+export function pdfLieferPlz(text) {
+  const zeilen = String(text ?? '').slice(0, 200000).split('\n');
+  const i = zeilen.findIndex(l => /versand\s?anschrift|versand\s?adresse|liefer\s?anschrift|liefer\s?adresse/i.test(l));
+  if (i < 0) return [];
+  return [...new Set([...zeilen.slice(i, i + 8).join('\n').matchAll(/(?<!\d)(\d{5})(?!\d)\s+[A-Za-zÄÖÜäöü]/g)].map(m => m[1]))].slice(0, 4);
 }
 
 /** Sendungsnummer im PDF ("Track.No 1Z…"), Dienst aus der Zeile davor oder danach. */
@@ -316,27 +324,55 @@ export function pdfSendung(text) {
  * Nie: Lieferziel wir oder unbekannt, Grosshaendler, Teilrechnung, Sammelrechnung, Rechnung vor der Bestellung,
  * irgendein Stopp an der Bestellung (Storno, Widerspruch), "stimmt nicht", Muster, Position schon raus.
  */
-export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten = null, plan = null } = {}) {
+export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten = null, plan = null, streng = false } = {}) {
   const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
   // Stopps des Vermerklaufs gelten auch hier - ausser "Absender liefert für diese Bestellung nichts": das sagt nur, dass
   // der Lieferant an den Positionen nicht gepflegt ist; die Rechnung nennt unsere Bestellnummer, und unten zaehlen
   // ohnehin nur Positionen dieses oder eines ungeklaerten Lieferanten.
   const gestoppt = new Set((plan?.gestoppt || []).filter(g => g.art !== 'ab' && !/^Absender liefert/.test(g.grund)).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
   const storno = new Set(belege.filter(b => b.art === 'storno' && FEST.includes(b.zuordnung?.stufe)).flatMap(b => b.zuordnung.orderIds || []));
+  const rechnungenJe = new Map();
+  for (const b of belege) {
+    if (b.art !== 'rechnung' || !FEST.includes(b.zuordnung?.stufe)) continue;
+    for (const id of b.zuordnung.orderIds || []) {
+      const key = `${id}|${b.entscheidung?.lieferant || b.lieferant || null}`;
+      rechnungenJe.set(key, (rechnungenJe.get(key) || new Set()).add(nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`));
+    }
+  }
+  const mehrereRechnungen = new Set([...rechnungenJe].filter(([, s]) => s.size > 1).map(([key]) => key));
   const liste = [];
   const schon = new Set();
   for (const b of [...belege].sort((x, y) => String(y.datum).localeCompare(String(x.datum)))) {
     if (b.art !== 'rechnung' || !FEST.includes(b.zuordnung?.stufe) || b.zuordnung.orderIds?.length !== 1) continue;
     const von = b.entscheidung?.lieferant || b.lieferant || null;
     if (!von || stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag !== true) continue;
-    if (b.pdf?.anKunde !== true || b.pdf.unlesbar || teilHinweis(b)) continue;
+    if (!b.pdf || b.pdf.unlesbar || teilHinweis(b)) continue;
     const k = jeOrder.get(b.zuordnung.orderIds[0]);
     if (!k || storno.has(k.orderId) || gestoppt.has(`${k.orderId}|*`)) continue;
+    // Lieferziel Kunde ist erst belegt, wenn die Postleitzahl der Lieferadresse im Anschriftfeld der Rechnung steht.
+    if (!k.plz || k.plz === UNSERE_PLZ || !(b.pdf.lieferPlz || []).includes(k.plz)) continue;
+    // Zwei verschiedene Rechnungen dieses Lieferanten zur selben Bestellung: Teilrechnungen oder Widerspruch - Klick.
+    if (mehrereRechnungen.has(`${k.orderId}|${von}`)) continue;
     if (k.datum && Date.parse(b.datum) < Date.parse(k.datum)) continue;
-    const offen = p => !p.istMuster && p.lagerware !== true && [undefined, null, 'bestellt'].includes(p.eintrag?.status)
+    // Ein vermerkter Lieferweg, der nicht zum Kunden fuehrt (Kettler, Laden, Lager), widerspricht der Direktbuchung.
+    const wegPasst = (p) => { const lw = p.eintrag ? lieferwegVon(p, p.eintrag, { vorschlag: false }) : null; return !lw?.belegt || ['hersteller', 'baustelle'].includes(lw.weg); };
+    const offen = p => !p.istMuster && p.lagerware !== true && wegPasst(p) && [undefined, null, 'bestellt'].includes(p.eintrag?.status)
       && !gestoppt.has(`${k.orderId}|${p.lineItemId}`) && !verworfen(p.eintrag?.belegvermerke?.rechnung) && !verworfen(p.eintrag?.belegvermerke?.versand);
     const ware = (k.positionen || []).filter(p => offen(p) && !p.eigenleistung && (p.lieferant === von || !p.lieferant || p.lieferant === 'UNGEKLAERT'));
     if (!ware.length) continue;
+    // Mengen wie beim Vermerk, unabhaengig vom Schritt: mehrere Positionen brauchen je eine Belegzeile; eine Zeile mit
+    // weniger Stueck als bestellt ist eine Teilmenge. `streng` verlangt die Belegzeile mit voller Menge immer.
+    const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
+    if (!zeilen && (ware.length > 1 || streng)) continue;
+    const mengeOk = (p) => {
+      if (!zeilen) return true;
+      if (p.sku && ware.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) return false;
+      const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) : null;
+      if (!z) return ware.length === 1 && !streng;
+      if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
+      return STUECK.test(String(z.einheit || '')) || streng ? z.menge >= p.mengeBestellt : true;
+    };
+    if (!ware.every(mengeOk)) continue;
     const dazu = (k.positionen || []).filter(p => offen(p) && p.eigenleistung);
     for (const p of [...ware, ...dazu]) {
       const key = `${k.orderId}|${p.lineItemId}`;

@@ -2132,8 +2132,11 @@ die Nummer stand nur im PDF, ohne „#“. Seitdem liest `belege -- uebernehmen`
 Postleitzahl = Kunde, nur unsere = wir → `pdf.anKunde`) und die Sendungsnummer („Track.No“, `pdfSendung`). Gespeichert
 werden nur diese Angaben, nie der PDF-Text. `planeDirektBuchungen` (`lib/belegvermerke.mjs`) bucht dann ohne Schritt
 „Bestellt“ und ohne Vermerk des Lieferziels: Rechnung eines Lieferanten mit `rechnungAmVersandtag: true`, genau
-einer Bestellung sicher zugeordnet, `pdf.anKunde: true`, keine Teilrechnung, nicht vor der Bestellung, kein Stopp
-und kein Storno an der Bestellung. Gebucht werden die offenen Positionen dieses (oder eines ungeklärten) Lieferanten
+einer Bestellung sicher zugeordnet, die Postleitzahl der Lieferadresse der Bestellung steht im Anschriftfeld der
+Rechnung (`pdf.lieferPlz`; eine fremde PLZ allein reicht nicht – sie könnte der Kettler sein), kein vermerkter
+Lieferweg zu Kettler/Laden/Lager, keine Teilrechnung, nicht vor der Bestellung, nur eine Rechnung dieses Lieferanten
+zur Bestellung, kein Stopp und kein Storno. Mehrere Positionen brauchen je eine Belegzeile mit voller Menge;
+`stillStreng` verlangt sie immer. Gebucht werden die offenen Positionen dieses (oder eines ungeklärten) Lieferanten
 samt Eigenleistungen; Positionen anderer Lieferanten bleiben offen. Je Bestellung und Beleg eine Buchung (eine
 Versandmail); ist der Beleg älter als zehn Tage, wird ohne Kundenmail gebucht. Mehrere Positionen ohne lesbare
 Mengen bleiben beim Klick (Hersteller berechnen Positionen teils einzeln).

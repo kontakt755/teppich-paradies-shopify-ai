@@ -9,6 +9,8 @@
 - **Getestet:** Erkennung an den Formaten dreier Hersteller (erfundene Daten), Direktbuchung mit allen Ausschlüssen,
   Dienstlauf (frischer Beleg mit Mail, alter ohne, zweiter Lauf bucht nichts); `npm run -s pruefen`.
 - **Risiken/Annahmen:** „Rechnung = Ware ist raus“ ist die Erfahrung des Benutzers für Hersteller. Das Lieferziel
-  wird nur an der Postleitzahl erkannt (fremde PLZ im Anschriftfeld = Kunde). Berechnet ein Hersteller Positionen
+  gilt erst als Kunde, wenn die Postleitzahl der Lieferadresse der Bestellung im Anschriftfeld der Rechnung steht. Berechnet ein Hersteller Positionen
   einzeln, bucht die erste Rechnung nur bei einer einzigen offenen Position automatisch.
 - **Nächste Stufe:** Avisierungs-Mail des Herstellers D als eigener Auslöser; Mengen aus dem PDF abgleichen.
+- Codex-Review Runde 1 (2 P1, 1 P2) behoben: Abgleich mit der Postleitzahl der Lieferadresse statt „fremde PLZ“,
+  vermerkter Lieferweg zum Kettler schließt aus, Mengenprüfung unabhängig vom Schritt, `stillStreng` gilt auch hier.

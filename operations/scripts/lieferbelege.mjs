@@ -37,7 +37,7 @@ import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { domainVon, FREEMAIL, pdfNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
-import { lieferterminAusText, teilImPdf, pdfLieferziel, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { lieferterminAusText, teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -137,7 +137,7 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
     const text = pdfs.filter(Boolean).join('\n');
     const b = offen.find(x => x.id === id);
     return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
-      ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), sendung: pdfSendung(text) }];
+      ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text) }];
   }));
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
   return { gelesen: n.gelesen, offen: offen.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}) };

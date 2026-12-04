@@ -262,6 +262,8 @@ export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
     }));
     return {
       orderId: z.orderId, orderName: z.orderName, kundenname: z.kundenname && z.kundenname !== '–' ? z.kundenname : null,
+      // Postleitzahl der Lieferadresse: gegen die Versandanschrift im Rechnungs-PDF (lib/belegvermerke.mjs, Direktbuchung).
+      plz: /^\d{5}$/.test(String(z.auftrag?.details?.lieferadresse?.plz || '').trim()) ? String(z.auftrag.details.lieferadresse.plz).trim() : null,
       datum: z.datum || null, fulfillmentstatus: z.fulfillmentstatus || null, versandHinweis: z.versandHinweis || null,
       lieferanten: [...new Set(positionen.map(p => p.lieferant).filter(Boolean))],
       positionen,

@@ -429,13 +429,13 @@ test('PDF: Lieferziel aus Versandanschrift/Lieferanschrift - Kunde nur mit fremd
 
 test('Direktbuchung: sichere Rechnung eines Herstellers mit Lieferziel Kunde im PDF bucht auch ohne Vermerk beim Bestellen', async () => {
   const { planeDirektBuchungen } = await import('../lib/belegvermerke.mjs');
-  const r = extra => beleg('r9', 'rechnung', ['1001'], { datum: '2026-12-03T10:00:00.000Z', pdf: { am: 'x', v: 2, anKunde: true }, ...extra });
+  const r = extra => beleg('r9', 'rechnung', ['1001'], { datum: '2026-12-03T10:00:00.000Z', pdf: { am: 'x', v: 2, anKunde: true, lieferPlz: ['16515', '45772'] }, ...extra });
   const offen = (id, extra = {}) => pos(id, { eintrag: null, route: 'SUPPLIER_TO_TP', ...extra });
-  const k = (positionen, extra = {}) => [auftrag('1001', positionen, { datum: '2026-11-22T10:00:00Z', ...extra })];
+  const k = (positionen, extra = {}) => [auftrag('1001', positionen, { datum: '2026-11-22T10:00:00Z', plz: '45772', ...extra })];
   const plan = (belege, kandidaten) => planeDirektBuchungen({ belege, kandidaten, stammdaten: STAMM, plan: planeVermerke({ belege, kandidaten, stammdaten: STAMM }) });
   // Position ohne Schritt, Pauschale (Eigenleistung) geht mit, fremder Lieferant bleibt.
   const kand = k([offen('l1'), offen('l2', { eigenleistung: true, lieferant: 'UNGEKLAERT' }), offen('l3', { lieferant: 'A' }), pos('l4', { eintrag: { status: 'raus' } })]);
-  const d = plan([r({ pdf: { am: 'x', v: 2, anKunde: true, sendung: { nummer: '1Z7129576876383170', dienst: 'UPS' } } })], kand);
+  const d = plan([r({ pdf: { am: 'x', v: 2, lieferPlz: ['45772'], sendung: { nummer: '1Z7129576876383170', dienst: 'UPS' } }, preise: { positionen: [{ artikel: 'SKU-l1', menge: 1, einheit: 'STK' }] } })], kand);
   assert.deepEqual(d.map(x => [x.lineItemId, x.art, x.belegId]), [['l1', 'rechnung', 'r9'], ['l2', 'rechnung', 'r9']]);
   assert.equal(d[0].sendung.nummer, '1Z7129576876383170');
   assert.match(d[0].notiz, /Still abgehakt laut Beleg: Rechnung vom 03\.12\./);
@@ -444,10 +444,18 @@ test('Direktbuchung: sichere Rechnung eines Herstellers mit Lieferziel Kunde im 
   // Nie: Ware an uns, Lieferziel unbekannt, Grosshaendler, Teilrechnung, Rechnung vor der Bestellung, Vorschlag statt sicher,
   // Sammelrechnung, Storno, "stimmt nicht", Muster, schon raus.
   const ein = () => k([offen('l1')]);
-  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, anKunde: false } })], ein()), []);
+  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, lieferPlz: ['16515'] } })], ein()), []);
   assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2 } })], ein()), []);
+  // Codex #2640: fremde PLZ, aber nicht die des Kunden (Kettler); vermerkter Weg zum Kettler; zwei Positionen ohne
+  // Belegzeilen; Mindermenge; zwei verschiedene Rechnungen; streng ohne Belegzeile.
+  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, lieferPlz: ['10115'] } })], ein()), []);
+  assert.deepEqual(plan([r()], k([offen('l1', { eintrag: { status: 'bestellt', ueber: 'kettler' } })])), []);
+  assert.deepEqual(plan([r()], k([offen('l1'), offen('l2')])), []);
+  assert.deepEqual(plan([r({ preise: { positionen: [{ artikel: 'SKU-l1', menge: 1, einheit: 'STK' }] } })], k([offen('l1', { mengeBestellt: 2 })])), []);
+  assert.deepEqual(plan([r(), beleg('r10', 'rechnung', ['1001'], { pdf: { am: 'x', v: 2, lieferPlz: ['45772'] } })], ein()), []);
+  assert.deepEqual(planeDirektBuchungen({ belege: [r()], kandidaten: ein(), stammdaten: STAMM, plan: null, streng: true }), []);
   assert.deepEqual(plan([r({ lieferant: 'A' })], k([offen('l1', { lieferant: 'A' })])), []);
-  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, anKunde: true, teil: true } })], ein()), []);
+  assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, lieferPlz: ['45772'], teil: true } })], ein()), []);
   assert.deepEqual(plan([r({ datum: '2026-11-20T10:00:00.000Z' })], ein()), []);
   assert.deepEqual(plan([r({ zuordnung: { stufe: 'vorschlag', orderIds: ['1001'] } })], ein()), []);
   assert.deepEqual(plan([r({ zuordnung: { stufe: 'sicher', orderIds: ['1001', '1002'] } })], ein()), []);

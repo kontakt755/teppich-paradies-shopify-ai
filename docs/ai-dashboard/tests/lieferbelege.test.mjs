@@ -803,7 +803,12 @@ test('belegStillBuchen direkt: Hersteller-Rechnung mit Kunde als Lieferziel im P
     d.lieferanten.A.rechnungAmVersandtag = true;
     fs.writeFileSync(sd, JSON.stringify(d));
     uebernehmen([mail('r1', 'Rechnung 900123', { datum: rechnungsDatum, anhaenge: ['Rechnung 900123.pdf'] })], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
-    pdfAngabenSetzen({ r1: { nummern: ['#9001'], anKunde: true } }, { privatDir: dir, jetzt: JETZT });
+    pdfAngabenSetzen({ r1: { nummern: ['#9001'], anKunde: true, lieferPlz: ['16515', '10115'] } }, { privatDir: dir, jetzt: JETZT });
+    // Lieferadresse der Bestellung #9001: dieselbe Postleitzahl wie im Anschriftfeld der Rechnung.
+    const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+    const o = JSON.parse(fs.readFileSync(od, 'utf8'));
+    o.orders[0].shippingAddress = { name: 'Erika Beispiel', address1: 'Beispielweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE' };
+    fs.writeFileSync(od, JSON.stringify(o));
     fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
     return dir;
   };

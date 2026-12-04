@@ -432,7 +432,9 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
       // anKunde: Lieferziel laut Versand-/Lieferanschrift im PDF (true = Kunde, false = wir; fehlt = nicht erkennbar).
       const sendung = typeof a.sendung?.nummer === 'string' && /^[A-Z0-9]{10,30}$/i.test(a.sendung.nummer) ? { nummer: a.sendung.nummer, dienst: typeof a.sendung.dienst === 'string' ? a.sendung.dienst.slice(0, 20) : null } : null;
       b.pdf = { am: jetzt.toISOString(), v: PDF_VERSION, ...(a.teil === true ? { teil: true } : {}), ...(a.unlesbar === true ? { unlesbar: true } : {}),
-        ...(typeof a.anKunde === 'boolean' ? { anKunde: a.anKunde } : {}), ...(sendung ? { sendung } : {}) };
+        ...(typeof a.anKunde === 'boolean' ? { anKunde: a.anKunde } : {}), ...(sendung ? { sendung } : {}),
+        // Postleitzahlen des Anschriftfelds: die Direktbuchung vergleicht sie mit der Lieferadresse der Bestellung.
+        ...(Array.isArray(a.lieferPlz) && a.lieferPlz.length ? { lieferPlz: a.lieferPlz.filter(x => /^\d{5}$/.test(String(x))).slice(0, 4) } : {}) };
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
       if (b.pdf.anKunde === true) n.anKunde = (n.anKunde || 0) + 1;

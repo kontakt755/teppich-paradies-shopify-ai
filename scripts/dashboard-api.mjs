@@ -2988,7 +2988,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
       const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng });
       const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
-      const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan })
+      const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
         .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
       const plan = [...ueberVermerk, ...direkt]
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
