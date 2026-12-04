@@ -491,6 +491,23 @@
   </div>
 
   {%- comment -%}
+    K8: Eine Infozeile statt Vorteilsliste und Lieferabsatz. Lieferzeit ist
+    eine Block-Einstellung, die Versandschwelle die Theme-Einstellung
+    tp_versand_frei_ab, die Aktion kommt aus snippets/tp-aktion-laufend.
+    Kaufweg (Inhaber 2026-12-04): Die Zeile steht zwischen Gesamtpreis und
+    Kaufknopf, damit die Lieferzeit mit Datum am Knopf zu lesen ist - vorher
+    lag sie rund 250 px darunter.
+  {%- endcomment -%}
+  <p class="tp-rwc-infozeile" data-rwc-body>
+    {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
+    {%- render 'tp-lieferzeit', text: block.settings.lieferzeit, product: product, kontext: 'rechner' -%}
+    {%- if product.tags contains 'sonderposten' -%}<span>Versand per Paketdienst oder Spedition je nach Maß</span>
+    {%- else -%}<span>Spedition frei Bordsteinkante</span>{%- endif -%}
+    {%- if settings.tp_versand_frei_ab != blank -%}<span>versandkostenfrei ab {{ settings.tp_versand_frei_ab }} €</span>{%- endif -%}
+    {%- if tp_rc_aktion_prozent > 0 -%}<span class="tp-rwc-infozeile__aktion">Aktion −{{ tp_rc_aktion_prozent }} % bis {{ tp_rc_aktion_ende }}</span>{%- endif -%}
+  </p>
+
+  {%- comment -%}
     Der Button bleibt bis zur ersten gueltigen Laenge komplett verborgen. Ein
     ausgegrauter "Laenge eingeben"-Button wirkte vorher wie eine defekte
     Funktion. calculate() blendet ihn ein, sobald Laenge und Variante passen.
@@ -689,19 +706,6 @@
     </div>
   {%- endif -%}
 
-  {%- comment -%}
-    K8: Eine Infozeile statt Vorteilsliste und Lieferabsatz. Lieferzeit ist
-    eine Block-Einstellung, die Versandschwelle die Theme-Einstellung
-    tp_versand_frei_ab, die Aktion kommt aus snippets/tp-aktion-laufend.
-  {%- endcomment -%}
-  <p class="tp-rwc-infozeile" data-rwc-body>
-    {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
-    {%- render 'tp-lieferzeit', text: block.settings.lieferzeit, product: product, kontext: 'rechner' -%}
-    {%- if product.tags contains 'sonderposten' -%}<span>Versand per Paketdienst oder Spedition je nach Maß</span>
-    {%- else -%}<span>Spedition frei Bordsteinkante</span>{%- endif -%}
-    {%- if settings.tp_versand_frei_ab != blank -%}<span>versandkostenfrei ab {{ settings.tp_versand_frei_ab }} €</span>{%- endif -%}
-    {%- if tp_rc_aktion_prozent > 0 -%}<span class="tp-rwc-infozeile__aktion">Aktion −{{ tp_rc_aktion_prozent }} % bis {{ tp_rc_aktion_ende }}</span>{%- endif -%}
-  </p>
   {%- comment -%} Abholung und Zahlarten als zweite Infozeile (Wortlaut: Theme-Einstellungen "TP Zahlung und Abholung", snippets/tp-zahlung-abholung) {%- endcomment -%}
   {%- render 'tp-zahlung-abholung', kontext: 'rechner' -%}
 
