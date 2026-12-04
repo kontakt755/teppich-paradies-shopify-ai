@@ -41,6 +41,7 @@ import { liesMessung } from './postfach-entwuerfe.mjs';
 import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
 import { liesNachlauf } from './bestell-nachlauf.mjs';
 import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
+import { liesEntwurf } from './zahlung-freigabe.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -51,6 +52,11 @@ export const ART = Object.freeze({
   entwurf: 'Antwort-Entwurf prüfen',
   ausschreibung: 'Neue Ausschreibung ansehen',
   einkauf: 'Einkauf klären',
+});
+/** Sammelueberweisung (Benutzer 2026-12-04): Haken "erledigt" = Freigabe der Datei. */
+export const ART_ZAHLUNG = Object.freeze({
+  freigabe: 'Sammelüberweisung freigeben',
+  auszug: 'Kontoauszug fehlt – Commerzbank-CSV in Downloads legen',
 });
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({
@@ -234,6 +240,27 @@ function nachlaufQuelle(privat) {
 }
 
 /**
+ * Quelle 6 (Benutzer 2026-12-04): Sammelueberweisung. Der Haken "erledigt" IST die Freigabe - erst danach baut der
+ * stuendliche Lauf (zahlung-sammeldatei.mjs --auto) Datei und Druckliste und mailt sie. "Kontoauszug fehlt" ist nicht
+ * abhakbar: die Karte geht, sobald ein frischer Commerzbank-Export in Downloads lag. Nur Inhaber.
+ */
+function zahlungQuelle(privat) {
+  let e;
+  try { e = liesEntwurf(privat); } catch (f) {
+    throw new FreigabeFehler(`Sammelüberweisung nicht lesbar: ${f instanceof SyntaxError ? 'entwurf.json beschädigt' : (f?.code || f?.message)}`);
+  }
+  if (!e) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Lauf' };
+  const vorschlaege = [];
+  if (e.stand === 'auszug-fehlt') {
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:auszug`), quelle: 'zahlung', art: ART_ZAHLUNG.auszug, zusatz: `letzte Buchung ${e.auszugBis || 'unbekannt'}: Umsätze als CSV in Downloads speichern`, seit: e.erstelltAm, link: '', intern: true, abhakbar: false });
+  } else if (e.stand === 'wartet-freigabe') {
+    const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
+  }
+  return { vorschlaege, zeit: e.geprueftAm || e.erstelltAm || null, hinweis: null };
+}
+
+/**
  * Quelle 5 (Inhaber 2026-12-04): Nachtraege bei Ausschreibungen (ausschreibung-nachtraege.mjs) - oeffentliche
  * Aenderung an einer bekannten Bekanntmachung und die woechentliche Erinnerung, im Portal nach Bieterfragen und
  * geaenderten Unterlagen zu sehen. Abhakbar; die Erinnerung kommt in der naechsten Woche wieder. Nur Inhaber.
@@ -323,6 +350,8 @@ const AKTUELL = {
   einkauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= EINKAUF_MAX_STUNDEN * 3_600_000,
   nachtrag: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= AUSSCHREIBUNG_MAX_TAGE * 86_400_000,
   nachlauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= NACHLAUF_MAX_STUNDEN * 3_600_000,
+  // Woechentlicher Lauf: nach dem Versand ruht der Entwurf bis zum naechsten Freitag.
+  zahlung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 8 * 86_400_000,
 };
 
 const QUELLEN = [
@@ -331,6 +360,7 @@ const QUELLEN = [
   { quelle: 'einkauf', name: 'Einkauf', lade: einkaufQuelle },
   { quelle: 'nachlauf', name: 'Bestell-Nachlauf', lade: nachlaufQuelle },
   { quelle: 'nachtrag', name: 'Ausschreibungs-Nachträge', lade: nachtragQuelle },
+  { quelle: 'zahlung', name: 'Sammelüberweisung', lade: zahlungQuelle },
 ];
 
 /**
