@@ -320,7 +320,7 @@ function mitMusterlager(modell, dir) {
   return modell;
 }
 
-export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined } = {}) {
+export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
   let labelCache = { at: 0, names: [] };
@@ -1775,6 +1775,28 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const r = RATGEBER.find(x => x.schluessel === schluessel);
       if (!r) throw new ApiError(404, 'Diesen Ratgeber gibt es nicht.');
       return { inhalt: fs.readFileSync(path.join(RATGEBER_ORDNER, 'pdf', r.datei)), typ: 'application/pdf', name: `Ratgeber ${ratgeberKurzTitel(r)}.pdf` };
+    },
+
+    /**
+     * Begleitblatt direkt am Mac drucken (04.12.2026): dasselbe PDF wie kundenMusterBegleitblatt, per `lp` an den
+     * Standarddrucker (oder TP_BEGLEITBLATT_DRUCKER). Kein Tab, kein Druckdialog - auch vom Handy aus kommt das
+     * Blatt am Mac heraus. Bucht nichts.
+     */
+    async kundenMusterBegleitblattDrucken({ nummern = '' } = {}, benutzer = null) {
+      if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Dieser Zugang darf nicht drucken.');
+      const { ausgelassen, inhalt } = await this.kundenMusterBegleitblatt({ nummern });
+      if (!inhalt) return { ok: true, gedruckt: 0, ausgelassen };
+      const drucker = typeof env.TP_BEGLEITBLATT_DRUCKER === 'string' && env.TP_BEGLEITBLATT_DRUCKER.trim() ? env.TP_BEGLEITBLATT_DRUCKER.trim() : null;
+      const drucken = papierDruck || (async (pdf, ziel) => {
+        const datei = path.join(os.tmpdir(), `tp-begleitblatt-${process.pid}-${Date.now()}.pdf`);
+        fs.writeFileSync(datei, pdf);
+        try { await execFileP('lp', [...(ziel ? ['-d', ziel] : []), '-o', 'media=A4', datei], { timeout: 30_000 }); }
+        finally { fs.rmSync(datei, { force: true }); }
+      });
+      try { await drucken(inhalt, drucker); }
+      catch (e) { throw new ApiError(502, `Drucker nicht erreichbar: ${e.stderr || e.message}`.trim()); }
+      merke(benutzer, null, 'Begleitblatt gedruckt', nummern.split(',').map(n => `#${n}`).join(', '));
+      return { ok: true, gedruckt: nummern.split(',').length - ausgelassen.length, ausgelassen };
     },
 
     /**
