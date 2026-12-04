@@ -21,13 +21,13 @@ const start = source.indexOf('    function vorbelegen() {');
 const end = source.indexOf('    function massMelden(mass) {', start);
 assert.ok(start > 0 && end > start, 'vorbelegen/vorbelegungEnde stehen vor massMelden');
 const funktionen = source.slice(start, end);
-const VORBELEGUNG = JSON.parse(source.match(/var VORBELEGUNG = (\{[^}]+\});/)[1].replace(/(\w+):/g, '"$1":'));
+const VORBELEGUNG = JSON.parse(source.match(/var VORBELEGUNG = (\{.+\});/)[1].replace(/(\w+):/g, '"$1":'));
 
-function konfigurator({ art = 'ketteln', form = 'rechteck', breite = '', laenge = '', maxW = 400, maxL = 1000, min = 50, konfigAus = false } = {}) {
+function konfigurator({ art = 'ketteln', wort = 'teppich', form = 'rechteck', breite = '', laenge = '', maxW = 400, maxL = 1000, min = 50, konfigAus = false } = {}) {
   const attribute = new Set();
   const ctx = vm.createContext({
     M: globalThis.TPMass, String, VORBELEGUNG, art, minCm: min, maxW, maxL, rollenRichtung: '',
-    vorbelegt: false, form: () => form, konfig: { hidden: konfigAus },
+    vorbelegt: false, vorMass: null, d: { wort }, form: () => form, konfig: { hidden: konfigAus },
     inBreite: { value: breite }, inLaenge: { value: laenge },
     root: { setAttribute: (n) => attribute.add(n), removeAttribute: (n) => attribute.delete(n) },
   });
@@ -37,8 +37,24 @@ function konfigurator({ art = 'ketteln', form = 'rechteck', breite = '', laenge 
 
 test('Einstiegsmass ist das Mass des ab-Preises im Seitenkopf', () => {
   const ab = read('snippets/tp-teppich-ab-preis.liquid');
-  assert.match(ab, new RegExp(`assign tp_ab_breite_cm = ${VORBELEGUNG.w}\\b`));
-  assert.match(ab, new RegExp(`assign tp_ab_laenge_cm = ${VORBELEGUNG.l}\\b`));
+  const [teppich, matte] = ab.split("if tp_ab_wort == 'matte'");
+  assert.match(teppich, new RegExp(`assign tp_ab_breite_cm = ${VORBELEGUNG.teppich.w}\\b`));
+  assert.match(teppich, new RegExp(`assign tp_ab_laenge_cm = ${VORBELEGUNG.teppich.l}\\b`));
+  assert.match(matte, new RegExp(`assign tp_ab_breite_cm = ${VORBELEGUNG.matte.w}\\b`));
+  assert.match(matte, new RegExp(`assign tp_ab_laenge_cm = ${VORBELEGUNG.matte.l}\\b`));
+});
+
+test('Matte: vorbelegt wird ihr eigenes Einstiegsmass 60 x 90 cm (Codex-Review PR 2602)', () => {
+  const k = konfigurator({ wort: 'matte', min: 30 });
+  k.ctx.vorbelegen();
+  assert.equal(k.ctx.inBreite.value, '60');
+  assert.equal(k.ctx.inLaenge.value, '90');
+  assert.equal(k.ctx.vorbelegt, true);
+});
+
+test('Kantenlinks tragen kein nur vorbelegtes Mass (Codex-Review PR 2602)', () => {
+  assert.match(source, /if \(mass && !nurPreise\) \{\n\s+url\.searchParams\.set\('breite', String\(mass\.w\)\);/);
+  assert.match(source, /kantenAktualisieren\(eingegeben && !eingabeFehler \? \{[^\n]+\} : null, vorbelegt\);/);
 });
 
 test('Rechteck mit leeren Feldern: Einstiegsmass steht in den Feldern, Merkmal am Konfigurator', () => {
@@ -81,7 +97,7 @@ test('Solange vorbelegt: kein gemeldetes Mass, ab-Preis bleibt, Eingabe/Vorschla
   assert.match(source, /addEventListener\('input', function \(\) \{ vorbelegungEnde\(false\); rechnen\(\); \}\)/);
   assert.match(source, /addEventListener\('click', function \(\) \{\n\s+vorbelegungEnde\(false\);\n\s+inBreite\.value = p\[0\];/);
   assert.match(source, /if \(\/\^tp-ek-form-\/\.test\(e\.target\.name\)\) vorbelegungEnde\(true\);/);
-  assert.match(source, /if \(vorbelegt && \(inBreite\.value !== String\(VORBELEGUNG\.w\) \|\| inLaenge\.value !== String\(VORBELEGUNG\.l\)\)\) vorbelegungEnde\(false\);/);
+  assert.match(source, /if \(vorbelegt && \(inBreite\.value !== String\(vorMass\.w\) \|\| inLaenge\.value !== String\(vorMass\.l\)\)\) vorbelegungEnde\(false\);/);
 });
 
 test('Kaufleiste: vorbelegtes Mass zaehlt als fehlendes Mass und wird beobachtet', () => {

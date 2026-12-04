@@ -96,8 +96,9 @@
   var BEISPIEL = { w: 200, l: 300 };
   // Kaufweg (Inhaber 2026-12-04): Das Einstiegsmass steht schon in den Feldern,
   // damit Preis, Lieferzeit und Kaufknopf sofort da sind. Es ist dasselbe Mass,
-  // fuer das der ab-Preis im Seitenkopf gilt (snippets/tp-teppich-ab-preis).
-  var VORBELEGUNG = { w: 80, l: 150 };
+  // fuer das der ab-Preis im Seitenkopf gilt (snippets/tp-teppich-ab-preis):
+  // Teppich 80 x 150 cm, Matte 60 x 90 cm.
+  var VORBELEGUNG = { teppich: { w: 80, l: 150 }, matte: { w: 60, l: 90 } };
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var zaehler = 0;
 
@@ -330,6 +331,7 @@
     var target = null;
     var stand = null;
     var vorbelegt = false;
+    var vorMass = null;
     // Waehrend der Warenkorb-Aufruf laeuft, darf rechnen() den Knopf nicht
     // wieder freigeben - sonst legt ein zweiter Klick eine zweite Zeile an.
     var inFlight = false;
@@ -861,7 +863,7 @@
       wie unten). Passt das Mass nicht (Cover ist 10 cm schmaler als die Rolle),
       sagt die Kachel das, statt einen Preis zu zeigen.
     */
-    function kantenAktualisieren(mass) {
+    function kantenAktualisieren(mass, nurPreise) {
       if (!kd || !kantenListe.length) return;
       var basisId = target ? kd.eigen[String(target.id)] : null;
       var rolleCm = target && Number(target.max_breite_cm) > 0
@@ -889,7 +891,9 @@
           url.searchParams.delete('laenge');
           url.searchParams.delete('form');
           url.searchParams.delete('radius');
-          if (mass) {
+          // Ein nur vorbelegtes Mass wandert nicht in die Kantenlinks: dort gaelte es
+          // als vom Kunden gesetzt (Codex-Review PR 2602). Die Kachelpreise rechnen damit.
+          if (mass && !nurPreise) {
             url.searchParams.set('breite', String(mass.w));
             if (M.eingabe(mass.f) === 'seiten') url.searchParams.set('laenge', String(mass.l));
             url.searchParams.set('form', mass.f);
@@ -967,9 +971,11 @@
     function vorbelegen() {
       if (vorbelegt || art === 'raummass' || !inBreite || !inLaenge || inBreite.value || inLaenge.value) return;
       if (form() !== 'rechteck' || konfig.hidden) return;
-      if (M.pruefeMasse({ form: 'rechteck', w: VORBELEGUNG.w, l: VORBELEGUNG.l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
-      inBreite.value = String(VORBELEGUNG.w);
-      inLaenge.value = String(VORBELEGUNG.l);
+      var v = d.wort === 'matte' ? VORBELEGUNG.matte : VORBELEGUNG.teppich;
+      if (M.pruefeMasse({ form: 'rechteck', w: v.w, l: v.l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
+      inBreite.value = String(v.w);
+      inLaenge.value = String(v.l);
+      vorMass = v;
       vorbelegt = true;
       root.setAttribute('data-tp-ek-vorbelegt', '');
     }
@@ -1065,7 +1071,7 @@
       target = aktuelleVariante();
       musterFarbeAktualisieren(d.produkt_id, target);
       // Stehen andere Werte in den Feldern (Adresse, Zurueck-Navigation), ist es kein vorbelegtes Mass mehr.
-      if (vorbelegt && (inBreite.value !== String(VORBELEGUNG.w) || inLaenge.value !== String(VORBELEGUNG.l))) vorbelegungEnde(false);
+      if (vorbelegt && (inBreite.value !== String(vorMass.w) || inLaenge.value !== String(vorMass.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
       var f = form();
       // Fail closed: fremde oder nicht freigegebene Variante - weder Angebot noch Anfrage.
@@ -1196,7 +1202,7 @@
       zeichnen(f, gueltig ? b.wert : BEISPIEL.w, gueltig ? l.wert : (einMass ? M.boxCm(f, BEISPIEL.w).l : BEISPIEL.l), !gueltig);
       // Die Kacheln rechnen mit jedem eingegebenen Mass, auch wenn es nur fuer diese
       // Kante nicht passt - dann zeigen sie, welche Kante es kann.
-      kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert, r: f === 'abgerundete-ecken' ? Number(eckradius()) || 0 : 0 } : null);
+      kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert, r: f === 'abgerundete-ecken' ? Number(eckradius()) || 0 : 0 } : null, vorbelegt);
       massMelden(gueltig && !vorbelegt ? { f: f, w: b.wert, l: l.wert } : null);
 
       var bandFehlt = bandWahl && !band;
