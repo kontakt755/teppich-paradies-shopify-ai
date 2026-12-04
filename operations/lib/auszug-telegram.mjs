@@ -8,6 +8,7 @@
  * - Angenommen wird nur ein Dokument aus der hinterlegten chatId; alles andere wird still uebergangen.
  * - Pruefung: CSV, hoechstens MAX_BYTES, lesbar wie ein Bankexport (auszugLesen, keine unlesbare
  *   Buchung) und eigenes Konto (Spalte „IBAN Kontoinhaber“, ohne diese Spalte der Dateiname).
+ * - Textnachrichten aus derselben chatId sind Antworten auf die Posteingang-Liste (posteingang-fragen.mjs).
  * - Nichts wird ueberschrieben; gleicher Inhalt gilt als schon vorhanden.
  * - Antworten nennen nur Zahlen und Daten, nie IBAN oder Namen. Der Token erscheint nie in Fehlern.
  */
@@ -15,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
+import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
 
 export const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
@@ -139,6 +141,16 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         : `Kontoauszug abgelehnt: ${antwort.grund}. Bitte den Umsatz-Export der Commerzbank als CSV senden.`;
       if (antwort.ok) ergebnis.angenommen += 1; else ergebnis.abgelehnt += 1;
       try { await senden({ token, chatId, text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+    } else if (m && String(m.chat?.id) === String(chatId) && typeof m.text === 'string' && !m.text.startsWith('/')) {
+      // Antwort auf die Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
+      const liste = lies(listePfad(privat), null);
+      if (!liste?.punkte?.length) { ergebnis.uebergangen += 1; }
+      else {
+        const gelesen = leseAntwort(m.text, liste);
+        if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id });
+        ergebnis.posteingang = (ergebnis.posteingang || 0) + gelesen.antworten.length;
+        try { await senden({ token, chatId, text: bestaetigung(gelesen) }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+      }
     } else ergebnis.uebergangen += 1;
     // Nach jeder Nachricht merken: ein Abbruch spaeter verarbeitet diese nicht ein zweites Mal.
     offset = u.update_id + 1;

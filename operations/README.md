@@ -908,6 +908,14 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 `tests/stand-datei.test.mjs`). Die Datei ist eine Zusammenfassung, **keine Regelquelle**: Regeln stehen in
 `AGENTS.md`, Aufgaben in der Werkbank. **Nur lesen aus `$TP_PRIVAT_DIR`**, nichts an Shopify, Lexware oder Gmail.
 
+- **Posteingang kontakt@ per Telegram-Liste (Inhaber 04.12.2026):** Die geplante Aufgabe `gmail-aufraeumen`
+  archiviert Werbung wie bisher und legt alle übrigen Mails im Posteingang als nummerierte Liste vor
+  (`operations/scripts/posteingang-fragen.mjs liste`, Logik `lib/posteingang-fragen.mjs`), höchstens einmal je
+  Bündel ab 7 und 13 Uhr. Je Zeile nur Kurzname, Thema, Art und Vorschlag (Freigabe Inhaber, Adressen, Nummern und
+  Links werden entfernt). Der Inhaber antwortet per Diktat („1 ja, 2 nein, 3 später, 4 Spam, 5 antworte: …“,
+  „rest nein“); `auszug-telegram` legt die Antwort in `$TP_PRIVAT_DIR/sekretaer/posteingang/antworten.json` ab und
+  bestätigt. Offene Antworten starten die stündlich geplante Aufgabe (Vorprüfung), die sie abarbeitet (`offen`),
+  Antworten nur als Gmail-Entwurf anlegt und mit `erledigt` zurückmeldet. Nichts davon sendet eine Mail.
 - **Inhalt** (feste Positivliste, nie freie Texte): Kopf mit `Stand-Version` und Zeit; überwachte Dienste
   (Titel, ok/gestört, feste Störungsart, „veraltet“, letzter Erfolg, aus `routinenStand()`); Nummern der
   offenen Bestellungen mit ungeklärtem Einkauf (`bewerteBestellungen`); Ausschreibungen (Zahlen, Fristen und
