@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   argumente, codexAufruf, claudeAufruf, codexAntwort, claudeAntwort, codexKandidaten, kindUmgebung, kopf,
   geheim, KONTINGENT, reviewKopf, reviewDateiname, reviewsLesen, reviewStand, ergebnisZeile, gueltig, vorigeRunde,
-  kopfUmsetzen, umsetzenKopie,
+  kopfUmsetzen, umsetzenKopie, geminiAufruf, geminiAntwort, geminiModell, geminiKandidaten, GEMINI_MAX_FRAGE,
 } from '../../scripts/ki-austausch.mjs';
 
 test('argumente: neue Frage, Fortsetzung und Optionen', () => {
@@ -21,7 +23,7 @@ test('argumente: neue Frage, Fortsetzung und Optionen', () => {
 });
 
 test('argumente: unbekannte KI und unbekannte Option brechen ab', () => {
-  assert.throws(() => argumente(['gemini', 'x']), /codex \| claude/);
+  assert.throws(() => argumente(['grok', 'x']), /codex \| claude \| gemini/);
   assert.throws(() => argumente(['codex', '--schreiben', 'x']), /Unbekannte Option/);
   assert.throws(() => argumente(['codex', '--faden']), /braucht einen Wert/);
 });
@@ -227,4 +229,121 @@ test('kopfUmsetzen: Grenzen und Abschlussformat', () => {
   assert.match(k, /Getestet:/);
   assert.match(k, /Offen:/);
   assert.equal(umsetzenKopie('/r', 'abc'), path.join('/r', '.claude', 'worktrees', 'codex-abc'));
+});
+
+// ---- Gemini (lokale CLI agy), Audit Nr. 19 ----
+
+test('argumente: gemini fragen und fortsetzen, review und umsetzen bleiben bei Codex', () => {
+  assert.deepEqual(argumente(['gemini', 'Hallo', 'Welt']), { befehl: 'gemini', weiter: false, frage: 'Hallo Welt' });
+  const w = argumente(['weiter', 'gemini', '--aufwand', 'low', 'Und?']);
+  assert.equal(w.befehl, 'gemini');
+  assert.equal(w.weiter, true);
+  assert.equal(w.aufwand, 'low');
+  assert.equal(argumente(['review', '12']).befehl, 'review');
+});
+
+test('geminiAufruf: Plan-Modus, JSON, Frage als Argument, Fortsetzung per --conversation', () => {
+  const a = geminiAufruf({ frage: 'Wie?' });
+  assert.equal(a[0], '-p=Wie?');
+  assert.deepEqual(a.slice(a.indexOf('--mode'), a.indexOf('--mode') + 2), ['--mode', 'plan']);
+  assert.ok(a.includes('json'));
+  assert.ok(!a.includes('--dangerously-skip-permissions'));
+  assert.ok(!a.includes('--conversation') && !a.includes('--model'));
+  const w = geminiAufruf({ frage: '--x', id: 'c1', modell: 'gemini-4-hydrogen-high', aufwand: 'low' });
+  assert.equal(w[0], '-p=--x', 'fuehrendes -- in der Frage wird nicht zur Option');
+  assert.deepEqual(w.slice(w.indexOf('--conversation'), w.indexOf('--conversation') + 2), ['--conversation', 'c1']);
+  assert.deepEqual(w.slice(w.indexOf('--model'), w.indexOf('--model') + 2), ['--model', 'gemini-4-hydrogen-high']);
+  assert.deepEqual(w.slice(w.indexOf('--effort'), w.indexOf('--effort') + 2), ['--effort', 'low']);
+  assert.throws(() => geminiAufruf({ frage: 'x'.repeat(GEMINI_MAX_FRAGE + 1) }), /zu lang/);
+});
+
+test('geminiAntwort: Erfolg, Fehlerstatus, verweigerte Befehle, Muell', () => {
+  const ok = geminiAntwort('{"conversation_id":"c1","status":"SUCCESS","response":"OK\\n"}');
+  assert.deepEqual(ok, { id: 'c1', text: 'OK', fehler: [] });
+  assert.match(geminiAntwort('{"conversation_id":"c1","status":"ERROR","response":""}').fehler[0], /Status ERROR/);
+  const verw = geminiAntwort('Warnung\n{"conversation_id":"c2","status":"SUCCESS","response":"","denied_actions":[{"action":"command","display_name":"Bash"}]}');
+  assert.equal(verw.text, '');
+  assert.match(verw.fehler[0], /Bash/);
+  assert.equal(geminiAntwort('authentication required').text, '');
+  assert.match(geminiAntwort('authentication required').fehler[0], /authentication required/);
+});
+
+test('geminiModell: neuestes Gemini in -high, nie ein fremdes Modell', () => {
+  const liste = ['Fetching available models...', 'gemini-3-pro-high\tGemini 3', 'gemini-4-hydrogen-xhigh\tX', 'gemini-4-hydrogen-high\tGemini 4 (High)',
+    'claude-sonnet-9-high\tClaude', 'gpt-9-high\tGPT'].join('\n');
+  assert.equal(geminiModell(liste), 'gemini-4-hydrogen-high');
+  assert.equal(geminiModell('claude-x-high\tC\n'), null);
+  assert.equal(geminiModell(''), null);
+});
+
+test('geminiKandidaten: AGY_BIN zuerst, dann ~/.local/bin, dann PATH', () => {
+  const k = geminiKandidaten({ AGY_BIN: '/x/agy' });
+  assert.equal(k[0], '/x/agy');
+  assert.ok(k.some((p) => p.endsWith('.local/bin/agy')));
+  assert.equal(k.at(-1), 'agy');
+});
+
+test('kindUmgebung: Gemini bekommt weder Zugangsdaten noch Claude-Sitzungsvariablen', () => {
+  const e = kindUmgebung({ PATH: '/bin', GITHUB_TOKEN: 'g', SHOPIFY_X: 's', CLAUDE_CODE_SESSION_ID: 'y', OPENAI_API_KEY: 'o', HOME: '/h' }, 'gemini', 0);
+  assert.equal(e.TP_KI_TIEFE, '1');
+  assert.equal(e.HOME, '/h');
+  for (const k of ['GITHUB_TOKEN', 'SHOPIFY_X', 'CLAUDE_CODE_SESSION_ID', 'OPENAI_API_KEY']) assert.ok(!(k in e), k);
+});
+
+// Ende zu Ende mit Attrappe statt echter CLI: AGY_BIN zeigt auf ein Node-Skript.
+const skript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/ki-austausch.mjs');
+import { spawnSync } from 'node:child_process';
+function require_spawn(args, opts) {
+  const r = spawnSync(process.execPath, [skript, ...args], { ...opts, encoding: 'utf8', input: '', timeout: 60000 });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+test('gemini end-to-end mit Attrappe: Antwort, Gespraech merken, weiter nutzt die ID', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-attrappe-'));
+  const attrappe = path.join(dir, 'agy');
+  fs.writeFileSync(attrappe, `#!/usr/bin/env node
+const a = process.argv.slice(2);
+if (a[0] === '--version') { console.log('0'); process.exit(0); }
+if (a[0] === 'models') { console.log('gemini-4-x-high\\tG'); process.exit(0); }
+const frage = a.find((x) => x.startsWith('-p=')).slice(3);
+const i = a.indexOf('--conversation');
+console.log(JSON.stringify({ conversation_id: i >= 0 ? a[i + 1] : 'conv-1', status: 'SUCCESS',
+  response: (i >= 0 ? 'weiter:' : 'neu:') + (a.includes('plan') ? 'plan:' : 'OFFEN:') + a[a.indexOf('--model') + 1] + ':' + (frage.includes('Pseudonyme') ? 'kopf' : 'ohne-kopf') }));
+`, { mode: 0o755 });
+  const env = { PATH: process.env.PATH, HOME: dir, AGY_BIN: attrappe };
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ki-gemini-'));
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  const neu = require_spawn(['gemini', 'Hallo'], { cwd: repo, env });
+  assert.equal(neu.code, 0, neu.err);
+  assert.equal(neu.out.trim(), 'neu:plan:gemini-4-x-high:kopf');
+  const weiter = require_spawn(['weiter', 'gemini', 'Und?'], { cwd: repo, env });
+  assert.equal(weiter.code, 0, weiter.err);
+  assert.equal(weiter.out.trim(), 'weiter:plan:gemini-4-x-high:ohne-kopf');
+  assert.match(require_spawn(['faeden'], { cwd: repo, env }).out, /gemini\s+gemini\s.*conv-1/);
+});
+
+test('gemini ohne agy: klare Meldung und Exit 1 statt Absturz', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ohne-agy-'));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ki-gemini-'));
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  const r = require_spawn(['gemini', 'Hallo'], { cwd: repo, env: { PATH: '/usr/bin:/bin', HOME: home } });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /Gemini-CLI `agy` nicht gefunden/);
+  assert.doesNotMatch(r.err, /at \S+ \(|node:internal/);
+});
+
+test('gemini: Anmeldung fehlt wird erklaert', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-attrappe-'));
+  const attrappe = path.join(dir, 'agy');
+  fs.writeFileSync(attrappe, `#!/usr/bin/env node
+const a = process.argv.slice(2);
+if (a[0] === '--version' || a[0] === 'models') process.exit(0);
+console.error('authentication required');
+process.exit(1);
+`, { mode: 0o755 });
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ki-gemini-'));
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  const r = require_spawn(['gemini', 'Hallo'], { cwd: repo, env: { PATH: process.env.PATH, HOME: dir, AGY_BIN: attrappe } });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /Anmeldung fehlt: einmal im Terminal `agy`/);
 });

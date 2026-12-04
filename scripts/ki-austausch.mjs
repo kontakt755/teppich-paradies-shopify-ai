@@ -10,6 +10,7 @@
 //
 //   npm run -s ki:frag -- codex "Frage"            neues Gespraech mit Codex
 //   npm run -s ki:frag -- claude "Frage"           neues Gespraech mit Claude (fuer Codex)
+//   npm run -s ki:frag -- gemini "Frage"           neues Gespraech mit Gemini (lokale CLI `agy`, nur lesend)
 //   npm run -s ki:frag -- weiter codex "Rueckfrage" dasselbe Gespraech fortsetzen
 //   npm run -s ki:frag -- faeden                    gemerkte Gespraeche anzeigen
 //   npm run -s ki:frag -- review 1234 ["Zusatz"]    Codex prueft den PR-Diff, gebunden an den Head-Commit
@@ -18,13 +19,19 @@
 //                                                    erneut aufgerufen: Korrekturrunde in derselben Kopie
 //
 // Optionen: --faden <name> (eigener Gespraechsname, Standard = ki),
-//           --modell <m>, --aufwand <low|medium|high|xhigh> (nur Codex),
+//           --modell <m> (Gemini: Standard = neuestes Gemini in -high laut `agy models`),
+//           --aufwand <low|medium|high|xhigh> (Codex und Gemini),
 //           --cd <ordner> (Arbeitsordner, Standard = aktuelle Arbeitskopie).
 // Text auf stdin (z. B. ein Diff) wird an die Frage angehaengt.
 //
 // Gespraechs-IDs liegen im gemeinsamen .git-Ordner (lokal, nicht versioniert,
 // fuer alle Worktrees gleich): <git-common-dir>/ki-austausch/faeden.json,
 // Reviews daneben unter reviews/pr-<nr>-<sha>.md.
+//
+// Gemini (Audit Nr. 19) ist nur ein Befragter wie Claude: frag/weiter, nie review
+// oder umsetzen - der Review-Weg fuer kritische PRs bleibt bei Codex. Die Frage
+// geht als Argument an `agy` (die CLI liest keinen Prompt von stdin), Plan-Modus
+// ohne Dateiaenderungen und Befehle; Fehlt `agy`, endet der Aufruf mit Meldung.
 //
 // Warum review eigens: Bis 2026-10-24 ging ein Diff per stdin an Codex, ohne dass
 // festgehalten wurde, fuer welchen Commit das Ergebnis gilt, und Codex las den
@@ -38,7 +45,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const KIS = ['codex', 'claude'];
+export const KIS = ['codex', 'claude', 'gemini'];
 const MAX_TIEFE = 2; // Claude -> Codex -> Claude reicht; keine Endlosschleife
 const TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -139,6 +146,45 @@ export function codexAufruf({ id, modell, aufwand, cd, schreiben = false }) {
   return a;
 }
 
+/** Antigravity-CLI `agy`: ~/.local/bin ist meist nicht im PATH der Agenten-Shell. */
+export function geminiKandidaten(env = process.env) {
+  return [env.AGY_BIN, path.join(os.homedir(), '.local/bin/agy'), 'agy'].filter(Boolean);
+}
+
+/** Neuestes Gemini in -high aus der Ausgabe von `agy models`; nie ein fremdes Modell (Skill gemini). */
+export function geminiModell(ausgabe) {
+  const treffer = ausgabe.split('\n')
+    .map((z) => /^(gemini-(\d+)(?:\.(\d+))?-\S+-high)\b/.exec(z.trim()))
+    .filter(Boolean)
+    .map((m) => ({ id: m[1], v: Number(m[2]) * 1000 + Number(m[3] || 0) }));
+  return treffer.sort((x, y) => y.v - x.v)[0]?.id ?? null;
+}
+
+// Als Argument gibt es ein Betriebssystemlimit (E2BIG, ~1 MB auf dem Mac).
+export const GEMINI_MAX_FRAGE = 700000;
+
+export function geminiAufruf({ id, modell, aufwand, frage }) {
+  if (frage.length > GEMINI_MAX_FRAGE) throw new Error(`Frage fuer Gemini zu lang (${frage.length} Zeichen, hoechstens ${GEMINI_MAX_FRAGE}) - Diff kuerzen oder Gemini Pfade nennen.`);
+  // -p=<Text>: sonst nimmt agy bei einer Frage mit fuehrendem -- die naechste Option als Prompt
+  const a = [`-p=${frage}`, '--mode', 'plan', '--output-format', 'json', '--print-timeout', `${TIMEOUT_MS / 60000}m`];
+  if (id) a.push('--conversation', id);
+  if (modell) a.push('--model', modell);
+  if (aufwand) a.push('--effort', aufwand);
+  return a;
+}
+
+/** agy --output-format json: {conversation_id, status, response, denied_actions?}. */
+export function geminiAntwort(ausgabe) {
+  let j;
+  try { j = JSON.parse(ausgabe.trim().split('\n').filter((z) => z.trim().startsWith('{')).at(-1)); } catch { return { id: null, text: '', fehler: [ausgabe.trim().slice(0, 500) || 'keine Ausgabe'] }; }
+  const fehler = [];
+  if (j.status && j.status !== 'SUCCESS') fehler.push(`Status ${j.status}${j.error ? `: ${j.error}` : ''}`);
+  const text = (j.response ?? '').trim();
+  // Headless kann keine Befehle freigeben: trotz SUCCESS kommt dann nichts (Skill gemini)
+  if (!text && j.denied_actions?.length) fehler.push(`Gemini wollte ${j.denied_actions.map((d) => d.display_name || d.action).join(', ')} ausfuehren (headless nicht freigegeben) - Dateien einbetten statt Pfade nennen.`);
+  return { id: j.conversation_id ?? null, text, fehler };
+}
+
 export function claudeAufruf({ id, modell }) {
   const a = ['-p', '--output-format', 'json', '--permission-mode', 'plan'];
   if (id) a.push('--resume', id);
@@ -194,7 +240,7 @@ export function geheim(name, ki) {
   if (ki === 'codex' && /^(OPENAI_|CODEX_)/.test(name)) return false;
   return /TOKEN|SECRET|PASS(WORD|WD|WORT|PHRASE)?($|_)|KENNWORT|CREDENTIAL|API_?KEY|PRIVATE_?KEY|(^|_)KEY$|COOKIE/i.test(name)
     || /^(SHOPIFY_|GH_|GITHUB_|LEXWARE_|SUMUP_|ANTHROPIC_API_KEY$|SSH_AUTH_SOCK$|AWS_)/.test(name)
-    || (ki === 'codex' && /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/.test(name));
+    || (ki !== 'claude' && /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/.test(name));
 }
 
 function zustandsDatei() {
@@ -293,7 +339,7 @@ async function main() {
 
   const zusatz = await stdinText();
   if (!a.frage && !zusatz) throw new Error('Keine Frage angegeben.');
-  const von = ki === 'codex' ? 'Claude Code' : 'Codex';
+  const von = ki === 'claude' ? 'Codex' : 'Claude Code';
   const frage = (id ? '' : kopf(von)) + (a.frage || 'Siehe Text unten.') + (zusatz ? `\n\n<stdin>\n${zusatz}\n</stdin>` : '');
 
   const antwort = await frageKi({ ki, id, frage, cd, tiefe, modell: a.modell, aufwand: a.aufwand });
@@ -306,18 +352,26 @@ async function main() {
 /** Kontingent erschoepft: nicht wiederholen (Exit 3), sondern Stand sichern. */
 export const KONTINGENT = /usage limit|rate limit|quota|(?:HTTP|status) 429|too many requests|Wochenlimit|weekly limit/i;
 
-async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false }) {
-  const bin = finde(ki === 'codex' ? codexKandidaten() : claudeKandidaten());
-  if (!bin) throw new Error(ki === 'codex'
-    ? 'Codex-CLI nicht gefunden (ChatGPT-App installiert? sonst CODEX_BIN setzen).'
-    : 'Claude-CLI nicht gefunden (CLAUDE_BIN setzen).');
+function geminiModellLesen(bin, env) {
+  try { return geminiModell(execFileSync(bin, ['models'], { env, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return null; }
+}
 
+async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false }) {
+  const kandidaten = { codex: codexKandidaten, claude: claudeKandidaten, gemini: geminiKandidaten }[ki]();
+  const bin = finde(kandidaten);
+  if (!bin) throw new Error({
+    codex: 'Codex-CLI nicht gefunden (ChatGPT-App installiert? sonst CODEX_BIN setzen).',
+    claude: 'Claude-CLI nicht gefunden (CLAUDE_BIN setzen).',
+    gemini: 'Gemini-CLI `agy` nicht gefunden (Antigravity installieren und einmal anmelden, oder AGY_BIN setzen). Ohne agy gibt es kein Gemini.',
+  }[ki]);
+
+  const env = kindUmgebung(process.env, ki, tiefe);
+  if (ki === 'gemini' && !modell) modell = geminiModellLesen(bin, env);
   const args = ki === 'codex'
     ? codexAufruf({ id, modell, aufwand, cd, schreiben })
-    : claudeAufruf({ id, modell });
-  const env = kindUmgebung(process.env, ki, tiefe);
-  const { code, out, err } = await lauf(bin, args, { env, cwd: cd, eingabe: frage });
-  const antwort = ki === 'codex' ? codexAntwort(out) : claudeAntwort(out);
+    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell });
+  const { code, out, err } = await lauf(bin, args, { env, cwd: cd, eingabe: ki === 'gemini' ? '' : frage });
+  const antwort = ki === 'codex' ? codexAntwort(out) : ki === 'gemini' ? geminiAntwort(out) : claudeAntwort(out);
 
   // Exit != 0 heisst abgebrochen (Timeout, Fehler) - auch wenn schon eine Zwischenmeldung kam
   if (code !== 0 || !antwort.text || antwort.fehler.length) {
@@ -326,7 +380,7 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
       throw Object.assign(new Error(`${ki}: Kontingent erschoepft - nicht wiederholen. Stand sichern (npm run -s handoff, Uebergabedatei) und spaeter fortsetzen.\n${grund}`), { exitCode: 3 });
     }
     const anmelden = /authenticat|log ?in|sign in|OAuth/i.test(grund)
-      ? `\nAnmeldung fehlt: einmal im Terminal \`${ki}\` starten und anmelden (${ki === 'claude' ? '/login, Claude-Abo' : 'mit ChatGPT'}).`
+      ? `\nAnmeldung fehlt: einmal im Terminal \`${ki === 'gemini' ? 'agy' : ki}\` starten und anmelden (${{ claude: '/login, Claude-Abo', gemini: 'mit Google', codex: 'mit ChatGPT' }[ki]}).`
       : '';
     throw new Error(`${ki} hat nicht geantwortet (Exit ${code}).\n${grund}${anmelden}`);
   }
