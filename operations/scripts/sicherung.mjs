@@ -161,6 +161,12 @@ export const SICHERUNGSPFADE = Object.freeze([
   'repo-bundles',
   // Alte Bestellexporte (operations/lib/altexporte.mjs): der einzige Beleg, was wann endgueltig geloescht wurde.
   'altexporte-protokoll.jsonl',
+  // KI-Lernen am Abend: Abrufskript, Kanalliste, Merkstand und Protokoll (ohne die Transkripte) - von Hand gepflegt, nur hier;
+  // die Vorpruefung der Aufgabe (operations/lib/ki-lernen-vorpruefung.mjs) ruft abruf.sh auf. Ohne gesehen.txt kaeme alles doppelt.
+  'ki-lernen/abruf.sh',
+  'ki-lernen/kanaele.txt',
+  'ki-lernen/gesehen.txt',
+  'ki-lernen/protokoll.md',
 ]);
 
 /** Ordner unter $TP_PRIVAT_DIR fuer den Abzug der Mac-Dienste. */

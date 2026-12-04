@@ -15,6 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { berlinZeit, routinenStand, STATUS_DATEIEN, LAUNCH_AGENTS_DIR, privatDir } from './routinen.mjs';
 import { zeitText } from './stand-datei.mjs';
+import { VORPRUEFUNGEN, liesMerkzettel } from './ki-vorpruefung.mjs';
 
 export const PREFIX = 'net.teppich-paradies.';
 const WOCHENTAGE = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -209,14 +210,52 @@ export function leseAufgaben(ordner, jetzt = new Date()) {
   return aufgaben;
 }
 
+// --- 3. Vorpruefungen ohne KI (Audit Nr. 18) ------------------------------------------------------
+
+/**
+ * Vorpruefungen, die als erster Schritt einer geplanten App-Aufgabe laufen: `VORPRUEFUNGEN` aus
+ * ki-vorpruefung.mjs (Merkzettel unter routinen/vorpruefung/) plus der Chat-Waechter (eigener Merkzettel
+ * chat-waechter/stand.json). `gespart` zaehlt die Laeufe, die mit einer Zeile endeten. Eine Vorpruefung ohne
+ * Merkzettel ist noch nicht eingerichtet (die Aufgabe ruft sie nicht auf); das ist kein Fehler.
+ */
+export function leseVorpruefungen(privat, jetzt = new Date()) {
+  const zeilen = VORPRUEFUNGEN.map(v => {
+    const z = liesMerkzettel(privat, v.id);
+    const da = Boolean(z.letztePruefung) || z.unlesbar === true;
+    return {
+      id: v.id, titel: v.titel, aufgabe: v.aufgabe, takt: v.takt, eingerichtet: da,
+      letztePruefung: z.letztePruefung ? zeitText(z.letztePruefung) : null,
+      ergebnis: z.letztesErgebnis || null, grund: z.grund ? kuerze(String(z.grund), 90) : (z.unlesbar ? 'Merkzettel unlesbar' : null),
+      gestartet: z.gestartet ?? 0, gespart: z.gespart ?? 0,
+      fehler: z.unlesbar === true || z.fehler === true,
+    };
+  });
+  try {
+    const stand = JSON.parse(fs.readFileSync(path.join(privat, 'chat-waechter', 'stand.json'), 'utf8'));
+    const vp = stand.vorpruefung;
+    if (vp && vp.letzteVorpruefung) {
+      zeilen.push({
+        id: 'chat-waechter', titel: 'Chat-Wächter', aufgabe: 'chat-waechter', takt: 'alle 30 Min.', eingerichtet: true,
+        letztePruefung: zeitText(vp.letzteVorpruefung),
+        ergebnis: vp.letzterStart && vp.letzterStart === vp.letzteVorpruefung ? 'START' : 'NICHTS',
+        grund: vp.grund ? kuerze(String(vp.grund), 90) : null, gestartet: null, gespart: vp.gespart ?? 0,
+        fehler: /^Vorpruefung nicht moeglich/.test(String(vp.grund || '')),
+      });
+    }
+  } catch { /* kein Merkzettel des Chat-Waechters: nicht aufgefuehrt */ }
+  return zeilen;
+}
+
 // --- Zusammenbau und Ausgabe -------------------------------------------------------------------
 
-export function auffaellig(dienste, aufgaben) {
+export function auffaellig(dienste, aufgaben, vorpruefungen = []) {
   const dienstTeile = dienste.filter(d => d.gruende.length).map(d => `${d.name} (${d.gruende.join(', ')})`);
   const archiv = aufgaben.filter(a => a.archivkandidat).map(a => a.id);
   const teile = [...dienstTeile];
+  const kaputt = vorpruefungen.filter(v => v.fehler).map(v => `${v.id} (${v.grund || 'Fehler'})`);
+  if (kaputt.length) teile.push(`Vorprüfung ohne Befund, KI startet wie bisher: ${kaputt.join(', ')}`);
   if (archiv.length) teile.push(`abgelaufene Einmal-Aufgaben, Archivkandidaten: ${archiv.join(', ')}`);
-  return { dienste: dienstTeile, archivkandidaten: archiv, zeile: `Auffällig: ${teile.length ? teile.join('; ') : 'nichts'}` };
+  return { dienste: dienstTeile, archivkandidaten: archiv, vorpruefungen: kaputt, zeile: `Auffällig: ${teile.length ? teile.join('; ') : 'nichts'}` };
 }
 
 /** Alles sammeln. `deps` ersetzt jede Quelle (Tests); ohne deps wird nur gelesen. */
@@ -227,9 +266,11 @@ export function sammleUebersicht({ jetzt = new Date(), env = process.env, home =
   try { stand = (deps.status || (() => routinenStand(privat, { jetzt, ...(deps.agentsDir ? { agentsDir: deps.agentsDir } : {}) })))(); } catch { stand = []; }
   const zeilenDienste = baueDienste(dienste, geladen, statusJeLabel(stand), jetzt, { launchctlFehler });
   const aufgaben = deps.aufgaben ? deps.aufgaben() : leseAufgaben(path.join(home, '.claude', 'scheduled-tasks'), jetzt);
-  const a = auffaellig(zeilenDienste, aufgaben);
+  let vorpruefungen = [];
+  try { vorpruefungen = deps.vorpruefungen ? deps.vorpruefungen() : leseVorpruefungen(privat, jetzt); } catch { vorpruefungen = []; }
+  const a = auffaellig(zeilenDienste, aufgaben, vorpruefungen);
   if (launchctlFehler) a.zeile = `${a.zeile}; Quelle fehlt: launchctl list nicht lesbar - ob die Dienste geladen sind, ist unbekannt`;
-  return { stand: jetzt.toISOString(), dienste: zeilenDienste, aufgaben, launchctlFehler, auffaellig: a };
+  return { stand: jetzt.toISOString(), dienste: zeilenDienste, aufgaben, vorpruefungen, launchctlFehler, auffaellig: a };
 }
 
 function tabelle(kopf, zeilen) {
@@ -248,9 +289,18 @@ export function rendere(u) {
   const aufgaben = tabelle(['Aufgabe', 'Beschreibung', 'Hinweis'], u.aufgaben.map(a => [
     a.id, kuerze(a.beschreibung, 70) || '–', a.archivkandidat ? `einmalig, ${a.datum} vorbei: Archivkandidat` : (a.datum ? `einmalig, ${a.datum}` : ''),
   ]));
+  const vorpruefungen = u.vorpruefungen?.length ? [
+    `Vorprüfungen ohne KI (${u.vorpruefungen.length}; erster Schritt der App-Aufgabe, „gespart“ = Läufe, die mit einer Zeile endeten)`,
+    tabelle(['Vorprüfung', 'Aufgabe', 'Takt', 'Letzte Prüfung', 'Start', 'Gespart', 'Letztes Ergebnis'], u.vorpruefungen.map(v => [
+      v.id, v.aufgabe, v.takt, v.letztePruefung || (v.eingerichtet ? '–' : 'noch nicht eingerichtet'),
+      v.gestartet == null ? '?' : String(v.gestartet), String(v.gespart),
+      v.ergebnis ? `${v.ergebnis}${v.grund ? `: ${v.grund}` : ''}` : '',
+    ])), '',
+  ] : [];
   return [
     `launchd-Dienste (${u.dienste.length})`, dienste, '',
     `Geplante App-Aufgaben (${u.aufgaben.length}; Zeitplan steht nicht in SKILL.md)`, aufgaben, '',
+    ...vorpruefungen,
     'Cloud-Aufgaben: von hier nicht lesbar.', '', u.auffaellig.zeile,
   ].join('\n');
 }

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   parseLaunchctl, taktAusPlist, statusJeLabel, baueDienste, leseDienste, datumImNamen, kopfAus, leseAufgaben,
-  sammleUebersicht, rendere, auffaellig, PREFIX,
+  sammleUebersicht, rendere, auffaellig, leseVorpruefungen, PREFIX,
 } from '../lib/automationen-uebersicht.mjs';
 import { main } from '../scripts/automationen-uebersicht.mjs';
 import { schreibStatus } from '../lib/routinen.mjs';
@@ -181,11 +181,47 @@ test('auffaellig: ohne Befund steht "nichts"', () => {
 
 test('launchctl nicht lesbar: kein Dienst gilt als "nicht geladen", der Quellenfehler steht in der Auffaellig-Zeile', () => {
   const dienste = () => ({ dienste: [{ label: 'net.teppich-paradies.a', plist: null }], geladen: new Map(), launchctlFehler: true });
-  const u = sammleUebersicht({ jetzt: new Date('2026-12-03T12:00:00Z') }, { dienste, status: () => [], aufgaben: () => [] });
+  const u = sammleUebersicht({ jetzt: new Date('2026-12-03T12:00:00Z') }, { dienste, status: () => [], aufgaben: () => [], vorpruefungen: () => [] });
   assert.deepEqual(u.dienste[0].gruende, []);
   assert.match(u.auffaellig.zeile, /launchctl list nicht lesbar/);
   assert.match(rendere(u), /\?/);
-  const ok = sammleUebersicht({ jetzt: new Date('2026-12-03T12:00:00Z') }, { dienste: () => ({ dienste: [{ label: 'net.teppich-paradies.a', plist: null }], geladen: new Map() }), status: () => [], aufgaben: () => [] });
+  const ok = sammleUebersicht({ jetzt: new Date('2026-12-03T12:00:00Z') }, { dienste: () => ({ dienste: [{ label: 'net.teppich-paradies.a', plist: null }], geladen: new Map() }), status: () => [], aufgaben: () => [], vorpruefungen: () => [] });
   assert.deepEqual(ok.dienste[0].gruende, ['nicht geladen']);
   assert.equal(leseDienste({ agentsDir: '/gibt/es/nicht', launchctl: () => { throw new Error('x'); } }).launchctlFehler, true);
+});
+
+test('Vorpruefungen: Merkzettel lesen, nicht eingerichtete zeigen, Chat-Waechter einbeziehen, Fehler sind auffaellig', () => {
+  const privat = tmp();
+  const leer = leseVorpruefungen(privat, JETZT);
+  assert.deepEqual(leer.map(v => v.id), ['ki-lernen-youtube', 'auslauf-sammlungen', 'gmail-aufraeumen']);
+  assert.ok(leer.every(v => v.eingerichtet === false && v.gespart === 0 && !v.fehler), 'ohne Merkzettel: noch nicht eingerichtet, kein Fehler');
+
+  const ordner = path.join(privat, 'routinen', 'vorpruefung');
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(path.join(ordner, 'gmail-aufraeumen.json'), JSON.stringify({ letztePruefung: '2026-12-03T11:00:00Z', letztesErgebnis: 'NICHTS', grund: 'keine neue Mail im Posteingang', gestartet: 2, gespart: 5 }));
+  fs.writeFileSync(path.join(ordner, 'ki-lernen-youtube.json'), JSON.stringify({ letztePruefung: '2026-12-03T19:00:00Z', letztesErgebnis: 'START', grund: 'Vorprüfung nicht möglich (abruf.sh fehlt)', fehler: true, gestartet: 1, gespart: 0 }));
+  fs.writeFileSync(path.join(ordner, 'auslauf-sammlungen.json'), '{kaputt');
+  fs.mkdirSync(path.join(privat, 'chat-waechter'));
+  fs.writeFileSync(path.join(privat, 'chat-waechter', 'stand.json'), JSON.stringify({ vorpruefung: { letzteVorpruefung: '2026-12-03T11:30:00Z', letzterStart: '2026-12-03T09:00:00Z', grund: 'kein Chat bewegt', gespart: 40 } }));
+  const v = leseVorpruefungen(privat, JETZT);
+  const nach = id => v.find(x => x.id === id);
+  assert.equal(nach('gmail-aufraeumen').gespart, 5);
+  assert.equal(nach('gmail-aufraeumen').ergebnis, 'NICHTS');
+  assert.equal(nach('ki-lernen-youtube').fehler, true);
+  assert.equal(nach('auslauf-sammlungen').fehler, true, 'kaputter Merkzettel ist ein Befund, nie still leer');
+  assert.equal(nach('auslauf-sammlungen').grund, 'Merkzettel unlesbar');
+  assert.equal(nach('chat-waechter').gespart, 40);
+  assert.equal(nach('chat-waechter').ergebnis, 'NICHTS');
+  assert.equal(nach('chat-waechter').gestartet, null);
+
+  const u = sammleUebersicht({ jetzt: JETZT, env: { TP_PRIVAT_DIR: privat }, home: tmp() }, { dienste: () => ({ dienste: [], geladen: new Map() }), status: () => [], aufgaben: () => [] });
+  assert.equal(u.vorpruefungen.length, 4);
+  assert.match(u.auffaellig.zeile, /Vorprüfung ohne Befund, KI startet wie bisher: ki-lernen-youtube \(Vorprüfung nicht möglich \(abruf\.sh fehlt\)\), auslauf-sammlungen \(Merkzettel unlesbar\)/);
+  const text = rendere(u);
+  assert.match(text, /Vorprüfungen ohne KI \(4;/);
+  assert.match(text, /gmail-aufraeumen\s+gmail-aufraeumen\s+täglich 7:00 und 13:00/);
+  assert.match(text, /chat-waechter\s+chat-waechter\s+alle 30 Min\.\s+.*\s\?\s+40/, 'Chat-Wächter kennt keine Startzahl: Fragezeichen');
+  // Ohne Befund: keine Vorpruefungs-Meldung, Abschnitt nur mit Eintraegen
+  assert.equal(auffaellig([], [], [{ id: 'x', fehler: false }]).zeile, 'Auffällig: nichts');
+  assert.doesNotMatch(rendere({ ...u, vorpruefungen: [] }), /Vorprüfungen ohne KI/);
 });
