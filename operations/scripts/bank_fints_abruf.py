@@ -147,15 +147,59 @@ def freigeben(client, antwort, warten):
     return antwort
 
 
-def tan_verfahren_waehlen(client):
-    if client.get_current_tan_mechanism() not in (None, "999"):  # 999 = Einschritt, nur fuer den ersten Dialog
+def bpd_anonym(produkt):
+    """Bankparameter (u. a. HITANS = TAN-Verfahren) ohne Anmeldung holen: anonymer Dialog, keine PIN."""
+    from fints.client import FinTS3PinTanClient
+    from fints.formals import CUSTOMER_ID_ANONYMOUS
+    anon = FinTS3PinTanClient(BLZ, CUSTOMER_ID_ANONYMOUS, None, SERVER, product_id=produkt)
+    d = anon._get_dialog()
+    try:
+        d.init()
+    finally:
+        # Das Dialogende (HKEND) quittiert die Commerzbank anonym mit 9010; die Bankparameter sind dann schon da.
+        try:
+            d.end()
+        except Exception:
+            pass
+    if not verfahren_aus_bpd(anon.bpd):
+        raise RuntimeError("Bankparameter ohne TAN-Verfahren (HITANS) erhalten")
+    return anon.bpd, anon.bpd_version, anon.bpa
+
+
+def verfahren_aus_bpd(bpd):
+    """{Sicherheitsfunktion: Parameter} aus HITANS, nur Versionen, die python-fints kann."""
+    from fints.client import IMPLEMENTED_HKTAN_VERSIONS
+    alle = {}
+    for version in sorted(IMPLEMENTED_HKTAN_VERSIONS):
+        for seg in bpd.find_segments("HITANS", version):
+            for p in seg.parameter.twostep_parameters:
+                alle[p.security_function] = p
+    return alle
+
+
+def phototan_waehlen(verfahren):
+    """photoTAN mit Prozessvariante 2 bevorzugt, sonst das erste Zwei-Schritt-Verfahren; nie 999 (Einschritt)."""
+    zwei = {k: v for k, v in verfahren.items() if k != "999" and str(getattr(v, "tan_process", "2")) == "2"}
+    return next((k for k, v in zwei.items() if "phototan" in str(getattr(v, "name", "")).lower()), next(iter(zwei), None))
+
+
+def tan_verfahren_waehlen(client, produkt):
+    """Commerzbank (PSD2) verlangt schon bei der Anmeldung HKTAN; das Einschritt-Verfahren 999 lehnt sie mit
+    9340 "Ungueltige Signatur" ab (Test 04.12.2026). Darum erst die Bankparameter anonym holen, dann photoTAN
+    setzen, bevor der erste Dialog mit PIN beginnt - dann fuegt python-fints HKTAN in die Anmeldung ein."""
+    # Auch bei gespeichertem Verfahren: fehlen die Bankparameter im Zustand (er speichert sie nur mit BPA), schickt
+    # python-fints kein HKTAN - genau das lehnte die Bank am 04.12.2026 mit 9340 ab.
+    if not verfahren_aus_bpd(client.bpd):
+        client.bpd, client.bpd_version, client.bpa = bpd_anonym(produkt)
+    if client.get_current_tan_mechanism() not in (None, "999") and client.get_tan_mechanisms():
         return
-    client.fetch_tan_mechanisms()
-    verfahren = client.get_tan_mechanisms()
-    wahl = next((k for k, v in verfahren.items() if "phototan" in str(getattr(v, "name", "")).lower()), next(iter(verfahren), None))
+    verfahren = verfahren_aus_bpd(client.bpd)
+    wahl = phototan_waehlen(verfahren)
     if not wahl:
-        raise FreigabeNoetig("Die Bank nennt kein TAN-Verfahren für diesen Zugang.")
+        raise FreigabeNoetig("Die Bank nennt kein Zwei-Schritt-TAN-Verfahren.")
+    client.allowed_security_functions = list(verfahren)
     client.set_tan_mechanism(wahl)
+    print(f"TAN-Verfahren: {wahl} ({getattr(verfahren[wahl], 'name', '')})", file=sys.stderr)
     if client.is_tan_media_required() and not client.selected_tan_medium:
         medien = client.get_tan_media()[1]
         if medien:
@@ -191,7 +235,7 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
         print("Hinweis: keine Produkt-Registrierungsnummer im Schlüsselbund, versuche es unregistriert.", file=sys.stderr)
     client = FinTS3PinTanClient(BLZ, geheim("anmeldename"), geheim("pin"), SERVER, product_id=produkt, from_data=zustand)
     try:
-        tan_verfahren_waehlen(client)
+        tan_verfahren_waehlen(client, produkt)
         with client:
             if client.init_tan_response:
                 freigeben(client, client.init_tan_response, warten)
