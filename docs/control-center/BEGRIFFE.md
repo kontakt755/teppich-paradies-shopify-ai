@@ -35,6 +35,7 @@ Leute im Laden genauso wie fuer alte Hasen).
 | Belege (Reiter) | **Lieferantenpost** | Reiter unter „Bestellen“; ein einzelnes Stueck ist ein „Schreiben“ |
 | AB | **Auftragsbestätigung** | ausgeschrieben in Ueberschriften und Feldern |
 | – (neu 04.12.) | **vermutlich versendet** / **vermutlich unterwegs zu uns** | gelber Hinweis in der Bestellliste: der Lieferant hat die Rechnung geschickt (bei einzeln geprüften Herstellern am Versandtag). Knöpfe „Versand buchen“ (öffnet den Versand-Dialog) und „stimmt nicht“. Im Positionstext: „AB da (…, laut Beleg, noch nicht geprüft)“, „Rechnung da (…)“ – Vermerke des Dienstes, keine Bestätigung |
+| – (neu 04.12.) | **still abgehakt** / **Versandmeldung da** | der Dienst hat eine Position selbst als „raus“ gebucht, weil Versandmeldung oder Rechnung am Versandtag sicher zugeordnet ist und das Lieferziel Kunde vermerkt war (mit Shopify-Versand und Kundenmail); „Versandmeldung da“ ist der Belegvermerk dazu |
 | – (neu 13.11.) | **Einkauf über Verkauf** | rote Zeile in Lieferantenpost, an der Auftragskarte und auf „Heute“: der Lieferant berechnet mehr, als der Kunde netto bezahlt hat. Knopf „Nachricht an Vertreter“ (fertiger Text, nichts wird gesendet) |
 | Wiedervorlage | **wieder melden (am)** | Spalten, Kacheln, Leerzustaende |
 | Arbeitsplatz | **Vorbereiten** | E-Mail, Angebot, Recherche vorbereiten |

@@ -44,7 +44,7 @@ const BEWERTUNGSKARTEN = [
 ];
 import { ratgeberFuerBestellung, ratgeberHtml, kurzTitel as ratgeberKurzTitel, RATGEBER, ORDNER as RATGEBER_ORDNER } from '../domains/shopify/ratgeber-pdf/vorlage.mjs';
 import { BlattFehler, anzeigename as blattName, bewertungText, blaetterHtml, istNah, musterZiel, whatsappNummer } from '../domains/shopify/muster-begleitblatt/vorlage.mjs';
-import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, entscheideVersandvorschlag, nimmBelegvermerkZurueck, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
+import { BELEG_ACTOR, auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, entscheideVersandvorschlag, nimmBelegvermerkZurueck, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
 import { lagerwarePfad, leseLagerware, markiereLagerware, LagerwareFehler } from '../operations/lib/lagerware.mjs';
 import { lieferwegVon, istLagerware } from '../docs/ai-dashboard/lib/lieferweg.mjs';
 import { erledigtMitMailMoeglich } from '../docs/ai-dashboard/lib/versand.mjs';
@@ -97,7 +97,8 @@ import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } 
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
-import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad } from '../operations/lib/belegvermerke.mjs';
+import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf } from '../operations/lib/belegvermerke.mjs';
+import { planeStillBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
@@ -1320,6 +1321,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   }
 
   let musterSofortLauf = null;
+  const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
@@ -2924,7 +2926,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Schreiber auf auftragsstatus.json. Minuetlich aus scripts/serve-dashboard.mjs angestossen; gerechnet wird nur,
      * wenn sich Belege, Bestellungen, Auftragsfluss, Stammdaten oder der Schalter geaendert haben.
      * `modus` nur fuer den Probelauf von Hand ('trocken'): sonst gilt lieferbelege/einstellungen.json.
-     * Rueckgabe: nur Zahlen. Bucht nie in Shopify, schickt nie eine Mail, setzt nie einen Schritt.
+     * Rueckgabe: nur Zahlen. Bucht nie in Shopify, schickt nie eine Mail, setzt nie einen Schritt (das tut nur
+     * belegStillBuchen, Stufe 3).
      */
     belegvermerkeNachziehen({ modus = null, immer = false } = {}) {
       const dir = privatDirPath || privatDir();
@@ -2940,6 +2943,42 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!modus) belegvermerkeMarke = marke();
       if (r.gesetzt && m === 'scharf') audit({ actor: 'Belegdienst', action: 'belegvermerke', gesetzt: r.gesetzt, arten: r.arten });
       return r;
+    },
+
+    /**
+     * Stufe 3, stilles Abhaken (Benutzer 04.12.2026): Positionen, die laut sicher zugeordneter Versandmeldung oder
+     * Rechnung am Versandtag beim Lieferanten raus sind UND deren Lieferziel Kunde vermerkt ist, als "raus" buchen -
+     * ueber denselben Weg wie der Versand-Dialog (auftragsSchrittSetzen: lokaler Schritt, dann Shopify-Versand mit
+     * Kundenmail). Regel: stillBuchung in docs/ai-dashboard/lib/belegvermerke.mjs. Schalter `still` in
+     * lieferbelege/einstellungen.json (fehlt er: trocken). Hoechstens STILL_MAX je Lauf; was scheitert, bleibt
+     * bestellt und steht im Protokoll. Rueckgabe: nur Zahlen.
+     */
+    async belegStillBuchen({ modus = null } = {}) {
+      const dir = privatDirPath || privatDir();
+      const m = modus || leseBelegEinstellungen(dir).still;
+      if (m === 'aus') return { modus: 'aus', uebersprungen: true };
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
+      const plan = planeStillBuchungen(kontext.kandidaten);
+      const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
+      const ergebnis = { modus: m, geplant: plan.length, gebucht: 0, fehler: 0, arten };
+      if (m === 'scharf') {
+        for (const b of plan.slice(0, STILL_MAX)) {
+          try {
+            const dienst = b.sendung?.dienst && VERSANDDIENSTE.includes(b.sendung.dienst) ? b.sendung.dienst : null;
+            await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: [b.lineItemId], notiz: b.notiz,
+              versand: { benachrichtigen: true, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
+            ergebnis.gebucht += 1;
+          } catch (e) {
+            ergebnis.fehler += 1;
+            logFehler('belege-still', String(e?.message || e).split('\n')[0]);
+          }
+        }
+        if (ergebnis.gebucht) audit({ actor: BELEG_ACTOR, action: 'still-abgehakt', gebucht: ergebnis.gebucht, arten });
+      }
+      // Nur der Dienstlauf (ohne `modus`) schreibt den Stand - ein Probelauf von Hand ueberschreibt ihn nicht.
+      if (!modus) merkeStillLauf(dir, ergebnis, now());
+      return ergebnis;
     },
 
     /** Kurzbericht fuer `npm run -s belege -- messung` (Trefferquote je Lieferant, nur Kennungen und Zahlen). */

@@ -57,10 +57,10 @@ function herstellerVersandKaputt(hv) {
 }
 
 /** Belegvermerke des Postfach-Dienstes (setzeBelegvermerke): je Art ein Vermerk, dazu die Liste zurueckgenommener. */
-export const BELEG_ARTEN = Object.freeze(['ab', 'rechnung']);
+export const BELEG_ARTEN = Object.freeze(['ab', 'rechnung', 'versand']);
 /** Unter diesem Namen steht der Dienst im Verlauf - er ist nie die "zuletzt handelnde Person". */
 export const BELEG_ACTOR = 'Belegdienst';
-const BELEG_WORT = Object.freeze({ ab: 'AB', rechnung: 'Rechnung' });
+const BELEG_WORT = Object.freeze({ ab: 'AB', rechnung: 'Rechnung', versand: 'Versandmeldung' });
 
 function belegvermerkeKaputt(bv) {
   if (bv == null) return false;
@@ -391,14 +391,15 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     if ((bv.zurueck || []).includes(`${v.art}:${belegId}`)) { nein('Vermerk wurde zurückgenommen'); continue; }
     const neu = { belegId, datum: new Date(v.datum).toISOString(), menge: Number.isFinite(v.menge) ? v.menge : null };
     if (v.art === 'ab' && gueltigerTag(v.liefertermin)) neu.liefertermin = v.liefertermin;
+    if (v.art === 'versand' && typeof v.sendung?.nummer === 'string' && v.sendung.nummer) neu.sendung = { nummer: clip(v.sendung.nummer, 40), dienst: clip(v.sendung.dienst, 40) || null };
     if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
     const alt = bv[v.art];
-    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null));
+    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null);
     if (gleich && !alt.gesperrt) { unveraendert += 1; continue; }
     // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
     if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;
     // Fuer die Messung: nur wer bei "Bestellt" erfasst wurde, konnte einen Hinweis "vermutlich versendet" ausloesen.
-    if (v.art === 'rechnung') neu.beiStatus = alt?.belegId === belegId && alt.beiStatus ? alt.beiStatus : bisher.status;
+    if (v.art !== 'ab') neu.beiStatus = alt?.belegId === belegId && alt.beiStatus ? alt.beiStatus : bisher.status;
     Object.assign(neu, { quelle: 'beleg', grund: clip(v.grund, 160) || null, erfasstAm: zeit });
     bv[v.art] = neu;
     alle[key] = { ...bisher, belegvermerke: bv,

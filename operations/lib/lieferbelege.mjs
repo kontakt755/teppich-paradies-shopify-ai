@@ -13,12 +13,14 @@
  *   DARF  bei SICHERER Zuordnung an der Position vermerken: "AB da" (Datum, Liefertermin laut AB als
  *         Vorschlag) und "Rechnung da" (Datum) - mit Quelle "beleg", Verweis auf den Beleg, Protokoll und
  *         Ruecknahme. Daraus entsteht bei einzeln geprueften Lieferanten der Hinweis "vermutlich versendet".
- *   NIE   einen Schritt setzen oder ueberspringen (bestellt/geliefert/raus/erledigt), eine AB als geprueft
- *         oder einen Liefertermin als bestaetigt eintragen, einen Versand in Shopify buchen
- *         (fulfillmentCreate bleibt der Klick im Versand-Dialog), eine Mail schicken, einen Eintrag anlegen.
+ *   NIE   (Stufe 1 und 2) einen Schritt setzen oder ueberspringen, eine AB als geprueft oder einen Liefertermin
+ *         als bestaetigt eintragen, eine Mail schicken, einen Eintrag anlegen.
+ *   STILL (Stufe 3, Benutzer 04.12.2026, eigener Schalter `still`): nur bestellte Ware mit VERMERKTEM Lieferziel
+ *         Kunde und sicherer Versandmeldung oder Rechnung am Versandtag bucht der Dashboard-Dienst als "raus" -
+ *         ueber den Weg des Versand-Dialogs, also mit Shopify-Versand und Kundenmail (stillBuchung).
  *   STOPP bei Vorschlag statt sicherer Zuordnung, Sammelbeleg, Storno, Teilmenge oder Widerspruch - dann
  *         bleibt es beim To-do und beim Klick wie bisher.
- * Versandmeldungen mit Sendungsnummer werden vorerst nur erfasst und gezaehlt (Messung fuer Stufe 3).
+ * Versandmeldungen (Lieferschein/Avis) bekommen den Vermerk "Versandmeldung da", mit Sendungsnummer, wenn lesbar.
  *
  * Aufbau:
  *   belege   { <mailId>: { id, threadId, datum, von, domain, betreff, auszug, anhaenge, quelle,

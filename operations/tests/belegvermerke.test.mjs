@@ -312,3 +312,21 @@ test('Codex Runde 2: der Rechnungsvermerk haelt fest, in welchem Schritt die Pos
   assert.equal(alle['1001::l2'].belegvermerke.rechnung.beiStatus, 'bestellt');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('Stufe 3: Schalter still - fehlt er, trocken; nie schaerfer als die Belegvermerke; Sekretaer-Zeile nennt still Abgehaktes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-still-'));
+  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken' });
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  const setze = d => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(d));
+  setze({ vermerke: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'trocken');
+  setze({ vermerke: 'scharf', still: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'scharf');
+  setze({ vermerke: 'trocken', still: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'trocken');
+  setze({ vermerke: 'aus', still: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'aus');
+  setze({ vermerke: 'scharf', still: 'ja' });
+  assert.equal(leseBelegEinstellungen(dir).still, 'aus', 'unbekannter Wert schaltet ab');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

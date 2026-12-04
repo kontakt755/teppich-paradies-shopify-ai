@@ -813,7 +813,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Belegvermerke (Stufe 1 des Beleg-gestuetzten Abhakens, operations/lib/belegvermerke.mjs): "AB da"/"Rechnung da" an
       // sicher zugeordneten Positionen. Hier im Dienst, damit es keinen zweiten Schreiber auf auftragsstatus.json gibt;
       // gerechnet wird nur nach einer Aenderung, geschrieben nur im Modus "scharf" (lieferbelege/einstellungen.json).
-      const belegLauf = () => { try { api.belegvermerkeNachziehen(); } catch (e) { logFehler('belegvermerke', String(e?.message || e).split('\n')[0]); } };
+      // Danach Stufe 3 (stilles Abhaken, Schalter `still`): nur wenn der Vermerklauf gerade gerechnet hat - also nach einer
+      // Aenderung - und nie zwei Laeufe gleichzeitig.
+      let stillLaeuft = false;
+      const belegLauf = async () => {
+        try {
+          const r = api.belegvermerkeNachziehen();
+          if (r?.uebersprungen || stillLaeuft) return;
+          stillLaeuft = true;
+          try { await api.belegStillBuchen(); } finally { stillLaeuft = false; }
+        } catch (e) { logFehler('belegvermerke', String(e?.message || e).split('\n')[0]); }
+      };
       setInterval(belegLauf, 60_000).unref();
       setTimeout(belegLauf, 30_000).unref();
     }

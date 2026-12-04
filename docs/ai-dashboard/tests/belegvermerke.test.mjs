@@ -299,3 +299,46 @@ test('Codex Runde 2: Terminvorschlag im AB-Dialog - der gewaehlte Beleg geht vor
   assert.equal(abTerminVorschlag(e({ belegId: 'alt', liefertermin: '2026-12-10' }), null), '2026-12-10', 'ohne gewaehlten Beleg gilt der Vermerk');
   assert.equal(abTerminVorschlag(null, null), '');
 });
+
+// ---------------------------------------------------------------- Stufe 3: stilles Abhaken (Benutzer 04.12.2026)
+
+test('Stufe 3: sichere Versandmeldung (Lieferschein/Avis) wird als Vermerk "versand" geplant, mit Sendungsnummer', () => {
+  const r = plane([beleg('m7', 'lieferschein', ['1001'], { sendung: { nummer: '123456789012', dienst: 'DHL' } })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(r.gestoppt, []);
+  assert.deepEqual(r.setzen.map(v => [v.art, v.belegId, v.sendung?.nummer]), [['versand', 'm7', '123456789012']]);
+  const teil = plane([beleg('m8', 'avis', ['1001'], { betreff: 'Teillieferung zu Ihrer Bestellung' })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(teil.setzen, []);
+  assert.match(teil.gestoppt[0].grund, /Teil/);
+});
+
+test('Stufe 3: still gebucht wird nur bestellte Ware mit vermerktem Lieferziel Kunde und Rechnung am Versandtag oder Versandmeldung', async () => {
+  const { stillBuchung } = await import('../lib/belegvermerke.mjs');
+  const rechnung = mehr => ({ belegId: 'r1', datum: '2026-12-03T10:00:00.000Z', amVersandtag: true, quelle: 'beleg', ...mehr });
+  const versand = mehr => ({ belegId: 'v1', datum: '2026-12-04T10:00:00.000Z', quelle: 'beleg', sendung: { nummer: '123456789012', dienst: 'DHL' }, ...mehr });
+  const e = (bv, mehr = {}) => ({ status: 'bestellt', ueber: 'kunde', belegvermerke: bv, ...mehr });
+  const p = { lineItemId: 'l1' };
+  assert.deepEqual(stillBuchung(p, e({ rechnung: rechnung() })), { art: 'rechnung', belegId: 'r1', datum: '2026-12-03T10:00:00.000Z', sendung: null, notiz: 'Still abgehakt laut Beleg: Rechnung vom 03.12.' });
+  const v = stillBuchung(p, e({ versand: versand(), rechnung: rechnung() }));
+  assert.equal(v.art, 'versand', 'die Versandmeldung geht vor - sie traegt die Sendungsnummer');
+  assert.equal(v.sendung.nummer, '123456789012');
+  assert.match(v.notiz, /Versandmeldung vom 04\.12\./);
+  assert.equal(stillBuchung(p, e({ rechnung: rechnung({ amVersandtag: false }), versand: versand() })).art, 'versand', 'Grosshaendler: nur die Versandmeldung zaehlt');
+  // Nie: Rechnung des Grosshaendlers allein, Ware zu uns/zum Kettler, Lieferziel nicht vermerkt, verworfen, gesperrt, schon weiter.
+  assert.equal(stillBuchung(p, e({ rechnung: rechnung({ amVersandtag: false }) })), null);
+  assert.equal(stillBuchung(p, e({ versand: versand() }, { ueber: 'laden' })), null);
+  assert.equal(stillBuchung(p, e({ versand: versand() }, { ueber: 'kettler' })), null);
+  assert.equal(stillBuchung({ lineItemId: 'l1', route: 'SUPPLIER_DIRECT' }, e({ versand: versand() }, { ueber: undefined })), null, 'Stammroute ist kein Beleg');
+  assert.equal(stillBuchung(p, e({ rechnung: rechnung({ vorschlag: { entscheidung: 'verworfen' } }) })), null);
+  assert.equal(stillBuchung(p, e({ versand: versand({ vorschlag: { entscheidung: 'verworfen' } }), rechnung: rechnung() })), null, '"stimmt nicht" an einem Beleg haelt die Position an');
+  assert.equal(stillBuchung(p, e({ versand: versand({ gesperrt: { grund: 'x' } }) })), null);
+  assert.equal(stillBuchung(p, e({ versand: versand() }, { status: 'raus' })), null);
+  assert.equal(stillBuchung({ lineItemId: 'l1', istMuster: true }, e({ versand: versand() })), null);
+});
+
+test('Stufe 3: still abgehakte Positionen zaehlen in der Messung eigens, nicht als bestaetigter Vorschlag und nicht bei den Tagen', () => {
+  const r = { belegId: 'b', datum: '2026-12-03T08:00:00.000Z', amVersandtag: true, quelle: 'beleg', erfasstAm: '2026-12-03T10:00:00.000Z', beiStatus: 'bestellt' };
+  const m = messungAus({ positionen: [{ lieferant: 'D', weg: 'hersteller', eintrag: { status: 'raus', rausAm: '2026-12-03T10:01:00.000Z', rausVon: 'Belegdienst', belegvermerke: { rechnung: r } } }] });
+  assert.equal(m.D.still, 1);
+  assert.deepEqual(m.D.vorschlaege, { gesamt: 0, bestaetigt: 0, verworfen: 0, offen: 0 });
+  assert.deepEqual(m.D.tage, []);
+});
