@@ -201,6 +201,9 @@ function pruefeLieferant(id, roh, fehler) {
     // Rechnung ist reine Buchhaltung; leer: nicht geprueft, kein Hinweis. Je Lieferant einzeln vom Team
     // bestaetigt (04.12.2026) - Erfahrung, kein Beleg; `npm run -s belege -- messung` misst nach.
     rechnungAmVersandtag: p.jaNein(roh.rechnungAmVersandtag, 'rechnungAmVersandtag'),
+    // Zaehlt die Avisierung an den Kunden ("wird Ihnen angeliefert") als Versand? Nur true schaltet das stille
+    // Abhaken darueber ein (Benutzer 04.12.2026); leer oder false: Avisierung ist nur eine Ankuendigung.
+    avisIstVersand: p.jaNein(roh.avisIstVersand, 'avisIstVersand'),
     mindestmenge: p.text(roh.mindestmenge, 'mindestmenge', 500),
     hinweise: p.text(roh.hinweise, 'hinweise', 2000),
     mail: {

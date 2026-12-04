@@ -16,6 +16,12 @@ const vermerk = (extra = {}) => ({ orderId: '1001', lineItemId: 'l1', art: 'rech
 
 // ---------------------------------------------------------------- Stammdaten
 
+test('Stammdaten: avisIstVersand kommt beim Lesen durch (sonst greift die Avis-Regel nie)', () => {
+  const s = pruefeStammdaten({ lieferanten: { A: { avisIstVersand: true }, D: {} } });
+  assert.equal(s.lieferanten.A.avisIstVersand, true);
+  assert.notEqual(s.lieferanten.D.avisIstVersand, true);
+});
+
 test('Stammdaten: rechnungAmVersandtag ist true, false oder leer – alles andere wird gemeldet', () => {
   const s = pruefeStammdaten({ lieferanten: { D: { rechnungAmVersandtag: true }, A: { rechnungAmVersandtag: false }, X: {}, Y: { rechnungAmVersandtag: 'ja' } } });
   assert.equal(s.lieferanten.D.rechnungAmVersandtag, true);
