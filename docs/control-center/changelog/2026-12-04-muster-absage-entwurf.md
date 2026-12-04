@@ -5,13 +5,17 @@
   Musterlager, Betreff mit Bestellnummer). Gesendet wird nie automatisch. Schickt jemand den Entwurf ab, vermerkt der
   nächste Postfach-Takt das in der Musterpackstation: das gesperrte Muster ist erledigt, die übrigen gehen raus, bzw.
   die reine Musterbestellung ist als „Muster nicht verfügbar“ abgeschlossen. Bezahlter Musterversand, fehlende
-  Adresse oder unklare Zuordnung bleiben „von Hand“ (Mitteilung). Erkannt wird nur an der eigenen Message-ID im Ordner
-  „Gesendet“, kein Mailtext wird gedeutet (w-561).
-- **Getestet:** `operations/tests/muster-entwurf.test.mjs` (8 Tests, echte Serverlogik im Wegwerfordner, Shopify und
+  Adresse in der Bestellung oder unklare Zuordnung bleiben „von Hand“ (Mitteilung). Erkannt wird am Gmail-Faden des
+  Entwurfs (gesendete Nachricht darin) oder an der eigenen Message-ID im Ordner „Gesendet“, kein Mailtext wird gedeutet
+  (w-561). Der Entwurf wird vor dem Ablegen gemerkt und danach gesucht; fehlt er, legt der nächste Takt ihn mit
+  derselben Message-ID erneut ab, nie doppelt.
+- **Getestet:** `operations/tests/muster-entwurf.test.mjs` (12 Tests, echte Serverlogik im Wegwerfordner, Shopify und
   IMAP ersetzt): Entwurf, kein zweiter, von Hand, gesendet → ohne Muster bzw. Schritt, nicht gesendet, neue Sperre
-  nach dem Entwurf, Fehler bei einem Fall, Abschalter/Trockenlauf/30 Tage. Ein Test-Entwurf an die eigene Adresse
+  nach dem Entwurf, Fehler bei einem Fall, Abschalter/Trockenlauf/30 Tage, Faden mit gesendeter Nachricht unter
+  anderer Message-ID, Faden ohne Gesendetes, Faden nicht ermittelbar, Zeitüberschreitung nach dem Ablegen, Adresse
+  aus der Bestellung. Ein Test-Entwurf an die eigene Adresse
   per IMAP APPEND war über `in:drafts rfc822msgid:` auffindbar und ist gelöscht. `npm test`, `npm run -s pruefen` grün.
-- **Risiken/Annahmen:** Gmail behält beim Senden eines Entwurfs die Message-ID (nicht live geprüft, es wurde nichts
-  gesendet). Wird der Entwurf vor dem Senden umgeschrieben (andere Muster), bucht der Takt trotzdem die gemerkten
+- **Risiken/Annahmen:** Ob Gmail beim Senden die Message-ID behält, ist nicht belegt; deshalb zählt vor allem der Faden.
+  Die Faden-Suche nach Gesendetem ist nicht live geprüft (es wurde nichts gesendet). Wird der Entwurf vor dem Senden umgeschrieben (andere Muster), bucht der Takt trotzdem die gemerkten
   Positionen. Die Shop-Sperre bleibt beim Schalter `TP_MUSTER_ABSAGEN_SPERREN`.
 - **Nächste Stufe:** nach einigen Wochen Entwurfsbetrieb entscheiden, ob der Takt selbst senden darf.

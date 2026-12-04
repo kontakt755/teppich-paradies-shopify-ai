@@ -8,10 +8,14 @@
  *   - die Packstation (Serverlogik des Control Centers): welche Positionen eines Auftrags gesperrt sind,
  *   - die Muster-SKU je Position aus dem Bestellmodell (offeneMusterJeSku, dieselbe Zuordnung wie die Absage).
  * Kein Mailtext wird gelesen oder gedeutet (der Vorgaenger PR #2596 wurde genau daran verworfen): ob der Kunde
- * informiert ist, sagt allein die eigene Message-ID unseres Entwurfs im Ordner "Gesendet".
+ * informiert ist, sagt allein der Gmail-Faden unseres Entwurfs (X-GM-THRID: eine Nachricht im Ordner "Gesendet",
+ * nach dem Anlegen) oder die eigene Message-ID im Ordner "Gesendet". Ob Gmail die Message-ID beim Absenden ueber
+ * Weboberflaeche oder App behaelt, ist nicht belegt - der Faden ist der belastbare Weg.
  *
  * Merkliste: muster-absagen.json, Feld `entwuerfe` - je Auftrag und Satz von Positionen ein Eintrag
- *   { auftrag, orderId, lineItemIds, am, status, messageId?, email?, grund?, aktionen?, gesendetAm? }
+ *   { auftrag, orderId, lineItemIds, am, status, messageId?, thread?, abgelegt?, nachricht?, grund?, aktionen?, gesendetAm? }
+ *   abgelegt: false = gemerkt, aber im Postfach noch nicht gefunden; dann steht `nachricht` (an, betreff, text) dabei,
+ *   und der naechste Takt prueft und legt mit derselben Message-ID erneut ab.
  *   status: entwurf (liegt im Postfach, wartet) · erledigt · nicht-offen · von-hand · fehler · abgelaufen.
  * Eine Position, die in einem Eintrag steht, bekommt nie einen zweiten Entwurf.
  *
@@ -95,7 +99,7 @@ export function mailFuer({ vorlage = null, name = null, auftrag, positionen = []
  * das Muster kommt doch - dann nichts.
  * @returns {{art: 'entwurf'|'von-hand', auftrag, orderId, lineItemIds: string[], email?, betreff?, text?, grund?}[]}
  */
-export function planeEntwuerfe({ ablage = {}, kunden = [], skuVon = new Map(), vorlage = null, jetzt = new Date() } = {}) {
+export function planeEntwuerfe({ ablage = {}, kunden = [], skuVon = new Map(), emailVon = () => null, vorlage = null, jetzt = new Date() } = {}) {
   const aus = [];
   for (const [auftrag, absage] of absagenJeAuftrag(ablage, jetzt)) {
     const umschlaege = kunden.filter(k => (k.bestellungen || []).some(b => b.orderName === auftrag));
@@ -115,11 +119,12 @@ export function planeEntwuerfe({ ablage = {}, kunden = [], skuVon = new Map(), v
       vonHand('Musterversand bezahlt – 4,99 € in Shopify erstatten und den Kunden von Hand informieren');
       continue;
     }
-    const emails = [...new Set(mitNeu.map(k => String(k.email || '').trim().toLowerCase()))];
-    if (emails.length !== 1 || !ADRESSE.test(emails[0])) { vonHand('keine eindeutige E-Mail-Adresse'); continue; }
+    // Die Adresse der Bestellung selbst (Bestellmodell), nicht die des Umschlags (neueste Bestellung des Kunden).
+    const email = String(emailVon(orderId) || '').trim().toLowerCase();
+    if (!ADRESSE.test(email)) { vonHand('keine verwendbare E-Mail-Adresse in der Bestellung'); continue; }
     const mail = mailFuer({ vorlage, name: mitNeu[0].name, auftrag, positionen: neu.map(z => z.m), imUmschlag: mitNeu.flatMap(k => k.muster || []) });
     if (!platzhalterFrei(mail)) { vonHand('Mailvorlage unvollständig'); continue; }
-    aus.push({ art: 'entwurf', ...fall, email: emails[0], betreff: mail.betreff, text: mail.text });
+    aus.push({ art: 'entwurf', ...fall, email, betreff: mail.betreff, text: mail.text });
   }
   return aus;
 }
@@ -138,11 +143,29 @@ export function abgelaufeneEntwuerfe(ablage = {}, jetzt = new Date()) {
   return Object.entries(ablage.entwuerfe || {}).filter(([, e]) => e?.status === 'entwurf' && !(Date.parse(e.am || '') >= grenze)).map(([s]) => s);
 }
 
-/** Gmail-Suche nach genau unserer Message-ID im Ordner "Gesendet" (ohne spitze Klammern). */
-export function gesendetSuche(messageId) {
+const nackteId = messageId => {
   const id = String(messageId || '').trim().replace(/^<|>$/g, '');
   if (!/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/.test(id)) throw new Error('Message-ID ungültig');
-  return `in:sent rfc822msgid:${id}`;
+  return id;
+};
+
+/** Gmail-Suche nach genau unserer Message-ID im Ordner "Gesendet" (ohne spitze Klammern). */
+export const gesendetSuche = messageId => `in:sent rfc822msgid:${nackteId(messageId)}`;
+
+/** Gmail-Suche nach unserer Message-ID ueberall ("Alle Nachrichten" enthaelt Entwuerfe und Gesendetes). */
+export const vorhandenSuche = messageId => `rfc822msgid:${nackteId(messageId)}`;
+
+/**
+ * Suchen, die "gesendet" belegen: die eigene Message-ID im Ordner "Gesendet" und - wenn der Faden bekannt ist - eine
+ * Nachricht im Ordner "Gesendet" in diesem Faden, seit der Entwurf angelegt wurde (after: in Sekunden). Der Faden
+ * traegt, auch wenn Gmail beim Absenden eine neue Message-ID vergibt.
+ * @returns {(string|{thread: string, roh: string})[]}
+ */
+export function gesendetSuchen(e = {}) {
+  const suchen = [gesendetSuche(e.messageId)];
+  const seit = Math.floor(Date.parse(e.am || '') / 1000);
+  if (/^[0-9a-f]{1,16}$/.test(String(e.thread || '')) && Number.isFinite(seit)) suchen.push({ thread: e.thread, roh: `in:sent after:${seit}` });
+  return suchen;
 }
 
 const tagMonat = d => new Date(d).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });

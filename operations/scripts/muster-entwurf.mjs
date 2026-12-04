@@ -9,11 +9,13 @@
  * Abschalten: TP_MUSTER_ENTWURF=aus.
  *
  * Je Takt:
- *   1. Fuer jeden offenen Entwurf genau seine Message-ID im Ordner "Gesendet" suchen (IMAP, nur lesend). Gesendet:
+ *   1. Fuer jeden offenen Entwurf seinen Gmail-Faden (X-GM-THRID, beim Anlegen gemerkt) und seine Message-ID im Ordner
+ *      "Gesendet" suchen (IMAP, nur lesend). Gesendet:
  *      genau die gemerkten Positionen ueber dieselbe Serverlogik wie die Knoepfe der Packstation bearbeiten
  *      (scripts/dashboard-api.mjs, kein zweiter Schreibweg) - "ohne-muster" bzw. Schritt "muster_nicht_verfuegbar".
- *   2. Neue Entwuerfe: per IMAP APPEND in den Entwuerfe-Ordner (lib/mail-entwuerfe.mjs, entwurfAblegen). Es gibt hier
- *      keinen SMTP-Aufruf; APPEND geht nur in den Ordner mit \Drafts.
+ *   2. Neue Entwuerfe: erst merken, dann per IMAP APPEND in den Entwuerfe-Ordner (lib/mail-entwuerfe.mjs, entwurfAblegen),
+ *      danach per Suche bestaetigen und den Faden merken. Es gibt hier keinen SMTP-Aufruf; APPEND geht nur in den
+ *      Ordner mit \Drafts.
  * Im Shop gesperrt wird nur mit TP_MUSTER_ABSAGEN_SPERREN=an (wie bei den Absagen).
  */
 
@@ -22,12 +24,12 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
-import { suchenNurLesend } from '../lib/imap-lesen.mjs';
+import { suchenNurLesend, mitNurLesen } from '../lib/imap-lesen.mjs';
 import { entwurfAblegen } from '../lib/mail-entwuerfe.mjs';
 import { baueNachricht } from '../lib/smtp.mjs';
 import { postfachZugangPfad } from '../lib/postfach-vorpruefung.mjs';
 import { absagenPfad, leseAbsagen, schreibeAbsagen, offeneMusterJeSku } from '../lib/muster-absagen.mjs';
-import { VON, abgeschaltet, absagenJeAuftrag, planeEntwuerfe, offeneEntwuerfe, abgelaufeneEntwuerfe, gesendetSuche, naechsterSchritt, notizText, musterText, skuJePosition, fallSchluessel } from '../lib/muster-entwurf.mjs';
+import { VON, abgeschaltet, absagenJeAuftrag, planeEntwuerfe, offeneEntwuerfe, abgelaufeneEntwuerfe, gesendetSuchen, vorhandenSuche, naechsterSchritt, notizText, musterText, skuJePosition, fallSchluessel } from '../lib/muster-entwurf.mjs';
 import { ladeModell } from './muster-absagen.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -86,37 +88,98 @@ export async function gesendetAusfuehren(api, eintrag, { sperren = false, jetzt 
 }
 
 /**
+ * Wo liegt unsere Nachricht? Nur lesend: Suche nach der Message-ID ueberall, dazu X-GM-THRID (Faden).
+ * @returns {Promise<{gefunden: boolean, thread: string|null}>}
+ */
+export function fadenSuchen(zugang, messageId) {
+  return mitNurLesen(zugang, async s => {
+    const uids = await s.suche(vorhandenSuche(messageId));
+    if (!uids.length) return { gefunden: false, thread: null };
+    const daten = await s.daten(uids);
+    return { gefunden: true, thread: daten.find(d => d.thread)?.thread || null };
+  }, { zeitLimitMs: 60_000 });
+}
+
+/**
  * Ein Lauf. `deps` ersetzt in Tests Postfach, Serverlogik und Bestellmodell.
- * @returns {Promise<{ok: boolean, meldung: string, vonHand: string[], angelegt: number, erledigt: number}>}
+ * @returns {Promise<{ok: boolean, meldung: string, vonHand: string[], hinweise: string[], angelegt: number, erledigt: number}>}
  */
 export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new Date(), env = process.env, deps = {} } = {}) {
-  const leer = meldung => ({ ok: true, meldung, vonHand: [], angelegt: 0, erledigt: 0 });
+  const leer = meldung => ({ ok: true, meldung, vonHand: [], hinweise: [], angelegt: 0, erledigt: 0 });
   if (abgeschaltet(env)) return leer('abgeschaltet (TP_MUSTER_ENTWURF=aus)');
   const file = absagenPfad(privat);
   let ablage = leseAbsagen(file);
   // Ueber 30 Tage: bleibt stehen (kein neuer Entwurf fuer dieselben Positionen), wird nur nicht mehr gesucht.
   const alt = abgelaufeneEntwuerfe(ablage, jetzt);
   if (alt.length && !trocken) ablage = speichere(file, Object.fromEntries(alt.map(s => [s, { ...ablage.entwuerfe[s], status: 'abgelaufen' }])));
-  const offen = offeneEntwuerfe(ablage, jetzt);
-  if (!offen.length && !absagenJeAuftrag(ablage, jetzt).size) return leer('nichts zu tun');
+  if (!offeneEntwuerfe(ablage, jetzt).length && !absagenJeAuftrag(ablage, jetzt).size) return leer('nichts zu tun');
   const zugang = (deps.zugangLesen || lesePostfach)(postfachZugangPfad(privat));
   if (!zugang.zugang) return leer(`übersprungen: kein Postfach-Zugang (${zugang.hinweis || 'nachfassen/postfach.json'})`);
   const api = deps.api || await serverApi(privat, env);
   const sperren = String(env.TP_MUSTER_ABSAGEN_SPERREN || '').toLowerCase() === 'an';
+  const ablegen = deps.ablegen || entwurfAblegen;
+  const faden = deps.faden || fadenSuchen;
   const vonHand = [];
+  const hinweise = [];
   const teile = [];
   let erledigt = 0;
   let angelegt = 0;
   let wartet = 0;
   let ok = true;
 
-  // 1. Gesendet? Eine Verbindung fuer alle offenen Entwuerfe, nur lesend, nur die eigene Message-ID.
+  /**
+   * Ablegen mit Gegenprobe. Vorher gemerkt (abgelegt: false, mit `nachricht`), dann - wenn es die Nachricht nicht
+   * schon gibt - APPEND mit derselben Message-ID, danach suchen. Gefunden: Faden merken, Nachricht aus der Merkliste.
+   * Nicht gefunden oder Fehler: bleibt gemerkt, der naechste Takt prueft und legt erneut ab (kein zweiter Entwurf).
+   */
+  const sichern = async (schluessel, e, { schonVersucht }) => {
+    let abgelegtJetzt = false;
+    try {
+      let f = schonVersucht ? await faden(zugang.zugang, e.messageId) : { gefunden: false };
+      if (!f.gefunden) {
+        const { daten } = baueNachricht({ von: { name: zugang.zugang.absenderName, adresse: zugang.zugang.absender }, an: [e.nachricht.an],
+          betreff: e.nachricht.betreff, text: e.nachricht.text, messageId: e.messageId, datum: new Date(e.am) });
+        await ablegen(zugang.zugang, daten);
+        abgelegtJetzt = true;
+        f = await faden(zugang.zugang, e.messageId);
+      }
+      if (!f.gefunden) {
+        ok = false;
+        vonHand.push(`${e.auftrag}: Entwurf nach dem Ablegen nicht gefunden – nächster Takt prüft erneut`);
+        return abgelegtJetzt;
+      }
+      const { nachricht, ...rest } = e;
+      speichere(file, { [schluessel]: { ...rest, abgelegt: true, thread: f.thread || null } });
+      if (!f.thread) hinweise.push(`${e.auftrag}: Gmail-Faden nicht ermittelt – „gesendet“ nur über die Message-ID erkennbar`);
+    } catch (err) {
+      ok = false;
+      vonHand.push(`${e.auftrag}: Entwurf nicht sicher angelegt (${kurzFehler(err)}) – nächster Takt prüft erneut`);
+    }
+    return abgelegtJetzt;
+  };
+
+  // 0. Gemerkt, aber nicht als abgelegt bestaetigt (Abbruch, Zeitueberschreitung): erst pruefen, dann ggf. erneut ablegen.
+  if (!trocken) {
+    for (const e of offeneEntwuerfe(ablage, jetzt).filter(x => x.abgelegt === false && x.nachricht)) {
+      const { schluessel, ...eintrag } = e;
+      // eslint-disable-next-line no-await-in-loop -- je Entwurf nacheinander.
+      if (await sichern(schluessel, eintrag, { schonVersucht: true })) angelegt += 1;
+    }
+    ablage = leseAbsagen(file);
+  }
+
+  // 1. Gesendet? Eine Verbindung fuer alle offenen Entwuerfe, nur lesend: eigene Message-ID oder Faden in "Gesendet".
+  const offen = offeneEntwuerfe(ablage, jetzt);
   if (offen.length) {
+    const suchen = offen.map(e => gesendetSuchen(e));
     let treffer = null;
-    try { treffer = await (deps.suchen || suchenNurLesend)(zugang.zugang, offen.map(e => gesendetSuche(e.messageId))); }
+    try { treffer = await (deps.suchen || suchenNurLesend)(zugang.zugang, suchen.flat()); }
     catch (e) { ok = false; teile.push(`Gesendet-Suche gescheitert (${kurzFehler(e)})`); }
+    let i0 = 0;
     for (const [i, e] of offen.entries()) {
-      if (!treffer?.[i]?.length) { if (treffer) wartet += 1; continue; } // nicht gesendet: nichts aendert sich, der naechste Takt fragt wieder
+      const meine = treffer ? treffer.slice(i0, i0 + suchen[i].length) : null;
+      i0 += suchen[i].length;
+      if (!meine?.some(t => t?.length)) { if (treffer) wartet += 1; continue; } // nicht gesendet: der naechste Takt fragt wieder
       if (trocken) { teile.push(`${e.auftrag}: Entwurf gesendet – würde weiter packen`); continue; }
       let r;
       try {
@@ -125,7 +188,7 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
       } catch (err) {
         r = { status: 'fehler', aktionen: [], grund: kurzFehler(err) };
       }
-      const { schluessel, ...eintrag } = e;
+      const { schluessel, nachricht, ...eintrag } = e;
       speichere(file, { [schluessel]: { ...eintrag, status: r.status, gesendetAm: jetzt.toISOString(), aktionen: r.aktionen, ...(r.grund ? { grund: r.grund } : {}) } });
       if (r.status === 'erledigt') { erledigt += 1; teile.push(`${e.auftrag}: Kunde informiert, ${r.aktionen.join(', ')}`); }
       if (['von-hand', 'fehler'].includes(r.status)) vonHand.push(`${e.auftrag}: Entwurf gesendet, ${r.grund}${r.aktionen.length ? ` (schon: ${r.aktionen.join(', ')})` : ''}`);
@@ -138,9 +201,10 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
     let plan = [];
     try {
       const modell = (deps.modell || ladeModell)(privat, jetzt);
+      const emails = new Map((modell.auftraege || []).map(a => [String(a.id), a.details?.kunde?.email || null]));
       let vorlage = null;
       try { vorlage = api.kundenMusterTexte?.()?.nichtVerfuegbar || null; } catch { vorlage = null; }
-      plan = planeEntwuerfe({ ablage, kunden: packliste(api), skuVon: skuJePosition(offeneMusterJeSku(modell)), vorlage, jetzt });
+      plan = planeEntwuerfe({ ablage, kunden: packliste(api), skuVon: skuJePosition(offeneMusterJeSku(modell)), emailVon: id => emails.get(String(id)), vorlage, jetzt });
     } catch (e) { ok = false; teile.push(`Entwürfe nicht geplant (${kurzFehler(e)})`); }
     const domain = String(zugang.zugang.absender || '').split('@')[1] || 'teppich-paradies.net';
     for (const p of plan) {
@@ -152,29 +216,22 @@ export async function musterEntwurfLauf({ privat, trocken = false, jetzt = new D
         continue;
       }
       if (trocken) { teile.push(`${p.auftrag}: Entwurf „${p.betreff}“ (${p.lineItemIds.length} Muster)`); continue; }
-      const messageId = `<muster-absage.${randomUUID()}@${domain}>`;
-      try {
-        const { daten } = baueNachricht({ von: { name: zugang.zugang.absenderName, adresse: zugang.zugang.absender }, an: [p.email], betreff: p.betreff, text: p.text, messageId, datum: jetzt });
-        // Erst merken, dann ablegen: bricht der Lauf nach dem Ablegen ab, kennt der naechste Takt die Message-ID.
-        speichere(file, { [schluessel]: { ...basis, status: 'entwurf', messageId } });
-        // eslint-disable-next-line no-await-in-loop -- je Entwurf nacheinander, ein Fehler haelt die anderen nicht auf.
-        await (deps.ablegen || entwurfAblegen)(zugang.zugang, daten);
-        angelegt += 1;
-        teile.push(`${p.auftrag}: Entwurf an den Kunden angelegt`);
-      } catch (e) {
-        // Nicht abgelegt: Eintrag wieder weg, der naechste Takt versucht es erneut.
-        speichere(file, {}, [schluessel]);
-        ok = false;
-        vonHand.push(`${p.auftrag}: Entwurf nicht angelegt (${kurzFehler(e)})`);
-      }
+      // Erst merken, dann ablegen: bricht der Lauf ab oder laeuft das Ablegen in eine Zeitueberschreitung, prueft der
+      // naechste Takt mit derselben Message-ID, ob es den Entwurf schon gibt - nie ein zweiter Entwurf.
+      const eintrag = { ...basis, status: 'entwurf', messageId: `<muster-absage.${randomUUID()}@${domain}>`, abgelegt: false,
+        nachricht: { an: p.email, betreff: p.betreff, text: p.text } };
+      speichere(file, { [schluessel]: eintrag });
+      // eslint-disable-next-line no-await-in-loop -- je Entwurf nacheinander, ein Fehler haelt die anderen nicht auf.
+      if (await sichern(schluessel, eintrag, { schonVersucht: false })) { angelegt += 1; teile.push(`${p.auftrag}: Entwurf an den Kunden angelegt`); }
     }
   }
   const text = [
     trocken && teile.length ? `TROCKEN · ${teile.join(' · ')}` : teile.join(' · ') || null,
     vonHand.length ? `von Hand: ${vonHand.join('; ')}` : null,
+    hinweise.length ? `Hinweis: ${hinweise.join('; ')}` : null,
     wartet ? `${wartet} Entwurf/Entwürfe noch nicht gesendet` : null,
   ].filter(Boolean).join(' · ') || 'nichts zu tun';
-  return { ok, meldung: text, vonHand, angelegt, erledigt };
+  return { ok, meldung: text, vonHand, hinweise, angelegt, erledigt };
 }
 
 async function main(argv) {

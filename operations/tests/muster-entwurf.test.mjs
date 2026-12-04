@@ -8,6 +8,7 @@ import { createApi } from '../../scripts/dashboard-api.mjs';
 import { absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
 import { absagenJeAuftrag, gesendetSuche, mailFuer, notizText, offeneEntwuerfe, TAGE } from '../lib/muster-entwurf.mjs';
 import { musterEntwurfLauf } from '../scripts/muster-entwurf.mjs';
+import { ladeModell } from '../scripts/muster-absagen.mjs';
 
 // Ausschliesslich erfundene Kunden, Anschriften und Artikel; Shopify und IMAP sind ersetzt.
 const ABSAGE = '2026-10-20T08:00:00.000Z';
@@ -43,13 +44,23 @@ function umgebung(t, orders, { gesperrt = ['GESPERRT-1'], mails = absage('a1', [
   return { dir, api };
 }
 
-/** Wirkt wie das Postfach: abgelegte Entwuerfe merken; "gesendet" sind die Message-IDs in `gesendet`. */
+/**
+ * Wirkt wie das Postfach: abgelegte Entwuerfe liegen in `mails` (Message-ID -> Faden). "Gesendet" sind die
+ * Message-IDs in `gesendet` und die Faeden in `gesendeteFaeden` (Gmail hat beim Absenden eine neue Message-ID vergeben).
+ * `ohneFaden`: die Faden-Suche liefert keinen X-GM-THRID.
+ */
 function postfach() {
-  const p = { abgelegt: [], suchen: [], gesendet: new Set() };
+  const p = { abgelegt: [], suchen: [], mails: new Map(), gesendet: new Set(), gesendeteFaeden: new Set(), ohneFaden: false };
   p.deps = {
     zugangLesen: () => ZUGANG,
-    ablegen: async (_z, daten) => { p.abgelegt.push(String(daten)); },
-    suchen: async (_z, suchen) => { p.suchen.push(...suchen); return suchen.map(q => ([...p.gesendet].some(id => q === gesendetSuche(id)) ? ['1'] : [])); },
+    ablegen: async (_z, daten) => { p.abgelegt.push(String(daten)); p.mails.set(kopf(String(daten), 'Message-ID'), (0xa00 + p.mails.size).toString(16)); },
+    faden: async (_z, id) => ({ gefunden: p.mails.has(id), thread: p.mails.has(id) && !p.ohneFaden ? p.mails.get(id) : null }),
+    suchen: async (_z, suchen) => {
+      p.suchen.push(...suchen);
+      return suchen.map(q => (typeof q === 'string'
+        ? ([...p.gesendet].some(id => q === gesendetSuche(id)) ? ['1'] : [])
+        : (/^in:sent after:\d+$/.test(q.roh) && p.gesendeteFaeden.has(q.thread) ? ['2'] : [])));
+    },
   };
   return p;
 }
@@ -115,7 +126,7 @@ test('Entwurf angelegt: an die Adresse der Bestellung, nur das gesperrte Muster,
   const zweiter = await lauf(dir, api, p);
   assert.equal(zweiter.angelegt, 0);
   assert.equal(p.abgelegt.length, 1);
-  assert.deepEqual(p.suchen, [gesendetSuche(e.messageId)]);
+  assert.deepEqual(p.suchen, [gesendetSuche(e.messageId), { thread: e.thread, roh: `in:sent after:${Math.floor(JETZT.getTime() / 1000)}` }]);
   assert.match(zweiter.meldung, /1 Entwurf\/Entwürfe noch nicht gesendet/);
   assert.deepEqual(statusVon(dir), []);
   assert.equal(entwuerfe(dir)[0].status, 'entwurf');
@@ -174,7 +185,7 @@ test('Von Hand statt Entwurf: bezahlter Musterversand, keine Adresse, unsichere 
   assert.equal(p.abgelegt.length, 0, 'kein Entwurf');
   const grund = Object.fromEntries(r.vonHand.map(v => v.split(': ')));
   assert.match(grund['#T801'], /Musterversand bezahlt/);
-  assert.match(grund['#T802'], /keine eindeutige E-Mail-Adresse/);
+  assert.match(grund['#T802'], /keine verwendbare E-Mail-Adresse in der Bestellung/);
   assert.match(grund['#T803'], /nicht eindeutig zugeordnet/);
   assert.match(grund['#T804'], /ohne sichere Absage/);
   assert.deepEqual(entwuerfe(dir).map(e => e.status), ['von-hand', 'von-hand', 'von-hand', 'von-hand']);
@@ -229,14 +240,16 @@ test('Ein Fehler bei einem Fall haelt die anderen nicht auf', async t => {
   const p = postfach();
   // Der erste Entwurf scheitert beim Ablegen, der zweite nicht.
   let n = 0;
-  const r1 = await lauf(dir, api, p, { deps: { ablegen: async (_z, daten) => { n += 1; if (n === 1) throw new Error('Netz weg'); p.abgelegt.push(String(daten)); } } });
+  const r1 = await lauf(dir, api, p, { deps: { ablegen: async (z, daten) => { n += 1; if (n === 1) throw new Error('Netz weg'); return p.deps.ablegen(z, daten); } } });
   assert.equal(r1.ok, false);
   assert.equal(r1.angelegt, 1);
-  assert.match(r1.vonHand.join(' '), /Entwurf nicht angelegt \(Netz weg\)/);
-  assert.equal(entwuerfe(dir).length, 1, 'der gescheiterte Fall ist nicht gemerkt');
+  assert.match(r1.vonHand.join(' '), /Entwurf nicht sicher angelegt \(Netz weg\)/);
+  const wartend = entwuerfe(dir).find(e => e.abgelegt === false);
+  assert.ok(wartend?.nachricht, 'gemerkt mit Nachricht, aber nicht als abgelegt bestaetigt');
   const r2 = await lauf(dir, api, p);
   assert.equal(r2.angelegt, 1, 'naechster Takt holt ihn nach');
-  assert.equal(entwuerfe(dir).length, 2);
+  assert.equal(kopf(p.abgelegt.at(-1), 'Message-ID'), wartend.messageId, 'mit derselben Message-ID');
+  assert.deepEqual(entwuerfe(dir).map(e => [e.abgelegt, 'nachricht' in e]), [[true, false], [true, false]]);
   // Beide gesendet; die Packstation scheitert beim ersten Auftrag.
   for (const e of entwuerfe(dir)) p.gesendet.add(e.messageId);
   const echt = api.kundenMusterPackenSchreiben.bind(api);
@@ -278,4 +291,65 @@ test('Abschalter, Trockenlauf, ohne Zugang, nach 30 Tagen', async t => {
   assert.equal(p.abgelegt.length, 1);
   assert.equal(r.angelegt, 0);
   assert.deepEqual(entwuerfe(dir).map(e => e.status), ['abgelaufen']);
+});
+
+test('Gesendet ueber den Faden: andere Message-ID im Ordner "Gesendet" zaehlt; Faden ohne Gesendetes nicht', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1'), einMuster(8012, 'FREI-1')])]);
+  const p = postfach();
+  await lauf(dir, api, p);
+  const [e] = entwuerfe(dir);
+  assert.equal(e.thread, p.mails.get(e.messageId), 'Faden beim Anlegen gemerkt');
+  assert.equal(e.abgelegt, true);
+  // Faden ohne gesendete Nachricht (nur ein fremder Faden ist gesendet): nichts.
+  p.gesendeteFaeden.add('fff');
+  const nichts = await lauf(dir, api, p);
+  assert.equal(nichts.erledigt, 0);
+  assert.deepEqual(p.suchen.slice(-2), [gesendetSuche(e.messageId), { thread: e.thread, roh: `in:sent after:${Math.floor(JETZT.getTime() / 1000)}` }]);
+  assert.deepEqual(statusVon(dir), []);
+  // Im Faden liegt jetzt eine gesendete Nachricht mit anderer Message-ID: gilt als gesendet.
+  p.gesendeteFaeden.add(e.thread);
+  const r = await lauf(dir, api, p);
+  assert.equal(r.erledigt, 1, r.meldung);
+  assert.deepEqual(statusVon(dir), [[L(8011), 'erledigt']]);
+});
+
+test('Faden nicht ermittelbar: Hinweis, kein Fehler; gesendet dann nur ueber die Message-ID', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1'), einMuster(8012, 'FREI-1')])]);
+  const p = postfach();
+  p.ohneFaden = true;
+  const r = await lauf(dir, api, p);
+  assert.equal(r.ok, true);
+  assert.equal(r.angelegt, 1);
+  assert.match(r.meldung, /Hinweis: #T801: Gmail-Faden nicht ermittelt/);
+  const [e] = entwuerfe(dir);
+  assert.equal(e.thread, null);
+  await lauf(dir, api, p);
+  assert.deepEqual(p.suchen, [gesendetSuche(e.messageId)], 'nur die Message-ID');
+  p.gesendet.add(e.messageId);
+  assert.equal((await lauf(dir, api, p)).erledigt, 1);
+});
+
+test('Zeitueberschreitung nach dem Ablegen: naechster Takt findet den Entwurf, kein zweiter', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1')])]);
+  const p = postfach();
+  const r1 = await lauf(dir, api, p, { deps: { ablegen: async (z, daten) => { await p.deps.ablegen(z, daten); throw new Error('Zeitüberschreitung'); } } });
+  assert.equal(r1.ok, false);
+  assert.equal(entwuerfe(dir)[0].abgelegt, false);
+  const r2 = await lauf(dir, api, p);
+  assert.equal(r2.angelegt, 0);
+  assert.equal(p.abgelegt.length, 1, 'kein zweiter Entwurf');
+  assert.deepEqual(entwuerfe(dir).map(e => [e.abgelegt, e.thread, 'nachricht' in e]), [[true, p.mails.get(entwuerfe(dir)[0].messageId), false]]);
+});
+
+test('E-Mail-Adresse aus der Bestellung (Bestellmodell), nicht aus dem Umschlag; fehlt sie dort, von Hand', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1')])]);
+  assert.equal(api.kundenMusterPacken().kunden[0].email, 'kunde700@example.invalid', 'der Umschlag kennt eine Adresse');
+  const ohneAdresse = (privat, jetzt) => {
+    const m = ladeModell(privat, jetzt);
+    return { ...m, auftraege: m.auftraege.map(a => ({ ...a, details: { ...a.details, kunde: { ...a.details.kunde, email: null } } })) };
+  };
+  const p = postfach();
+  const r = await lauf(dir, api, p, { deps: { modell: ohneAdresse } });
+  assert.equal(p.abgelegt.length, 0);
+  assert.match(r.vonHand.join(' '), /#T801: keine verwendbare E-Mail-Adresse in der Bestellung/);
 });
