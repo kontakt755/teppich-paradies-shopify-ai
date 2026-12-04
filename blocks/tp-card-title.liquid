@@ -149,7 +149,14 @@
     (blocks/_product-card-gallery), nicht mehr als eigene Textzeile: die Zeile
     verschob Preis, Farben und Musterknopf gegenueber den Nachbarkarten.
   {%- endcomment -%}
-  {% render 'tp-card-roll-widths', product_resource: closest.product %}
+  {%- comment -%}
+    Galerien entschlackt (Inhaber 2026-12-04): steht oben schon die Zeile
+    "Linie · Art", wiederholt die Artzeile der Rollenbreiten nichts Neues
+    (z. B. Rollenvinyl "Eichwald · Vinyl von der Rolle" + "Vinyl von der Rolle").
+  {%- endcomment -%}
+  {%- assign tp_ct_ohne_art = false -%}
+  {%- if tp_ct_linie != blank -%}{%- assign tp_ct_ohne_art = true -%}{%- endif -%}
+  {% render 'tp-card-roll-widths', product_resource: closest.product, ohne_art: tp_ct_ohne_art %}
   {% render 'tp-card-fixgroessen', product: closest.product %}
 {% endif %}
 

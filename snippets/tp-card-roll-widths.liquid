@@ -5,6 +5,7 @@
   ignoriert.
 
   @param {product} product_resource - Das Produkt der Karte
+  @param {boolean} [ohne_art] - Artzeile weglassen, wenn die Karte sie schon zeigt
 {% enddoc %}
 
 {%- liquid
@@ -158,7 +159,7 @@
 -%}
 
 {%- if tp_rw_count > 0 -%}
-  {%- if tp_rw_kind_text != blank -%}
+  {%- if tp_rw_kind_text != blank and ohne_art != true -%}
     <p class="tp-card-product-kind">{{ tp_rw_kind_text }}</p>
   {%- endif -%}
   <p class="tp-card-roll-widths" data-tp-roll-width-count="{{ tp_rw_count }}">
