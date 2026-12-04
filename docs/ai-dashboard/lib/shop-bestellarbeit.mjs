@@ -1,10 +1,12 @@
 /** Shop-Arbeit aus vorhandenen Bestellzeilen: keine Ablage und keine Statusaenderung. */
-import { bestellArbeitsstand, bestellZahlungOffen, bestellPruefgruende } from './bestellarbeit.mjs';
+import { bestellArbeitsstand, bestellZahlungOffen, bestellPruefgruende, bestellungAusgeblendet } from './bestellarbeit.mjs';
 import { selbstStand, selbstStandText, lieferwegVon } from './lieferweg.mjs';
 import { beschaffungsStand, restmenge } from './beschaffung.mjs';
 import { werWartet } from './todos.mjs';
 import { kalendertage } from './kalendertage.mjs';
-import { zeilenAblauf, teilstandText, warenAmpel, tageBeimLieferanten } from './auftrags-ablauf.mjs';
+import { zeilenAblauf, teilstandText, warenAmpel, tageBeimLieferanten, kundeInformiertAus } from './auftrags-ablauf.mjs';
+import { warteWort, warteTitel, tageMitBezug, dringendsterGrund } from './ampel.mjs';
+import { zusatzGruende } from './bestell-zusatzgruende.mjs';
 import { lieferantName as lieferantAnzeige } from './einkauf-lieferanten.mjs';
 
 const positionenVon = z => Array.isArray(z?.auftrag?.positionen) ? z.auftrag.positionen.filter(Boolean) : [];
@@ -66,10 +68,11 @@ const seitText = t => (t === 0 ? 'seit heute' : t === 1 ? 'seit 1 Tag' : `seit $
  * Zusaetzlich (#1996, 06.11.2026) aus derselben Rechnung wie "Je Auftrag" (zeilenAblauf):
  *   teilstand  "Teillieferung: 1 von 2 Warenartikeln da – fehlt noch: …" oder ''
  *   ampel      rote Ampel der Ware (warenAmpel) oder null
+ * @param opt.lieferzeitFuer Kennung -> uebliche Lieferzeit in Werktagen (Stammdaten) oder null; dann gelten 7/14 Tage
  * @param opt.lieferantName  Kennung -> Anzeigename fuer den Teilstand (Stammdaten der Ansicht); ohne
  *                           Stammdaten der neutrale Ersatz "Lieferant A" wie in "Je Auftrag" und den To-dos
  */
-export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = id => lieferantAnzeige(id) } = {}) {
+export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = id => lieferantAnzeige(id), lieferzeitFuer = null } = {}) {
   const waren = warenVon(z);
   const gemischt = waren.length > 0 && musterVon(z).length > 0;
   const fortschritt = z.warenFortschritt || (!gemischt && waren.length ? z.fortschritt : null);
@@ -141,7 +144,7 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
   const tage = kalendertage(z.datum, Number(jetzt));
   // Jede Pruef-/Zahlungsaufgabe von oben ist unser Schritt, auch wenn der Lieferant noch liefert.
   if (archiviert || unklar || kontrollieren || zahlungOffen) wartet = null;
-  const lage = !archiviert && !unklar && !abgeschlossen && z.offen ? zeilenAblauf(z, new Date(jetzt)) : null;
+  const lage = !archiviert && !unklar && !abgeschlossen && z.offen ? zeilenAblauf(z, new Date(jetzt), { lieferzeitFuer }) : null;
   const teilstand = lage ? teilstandText(lage.ab, lage.e, { lieferantName }) : '';
   // Wartet nur auf den Lieferanten: der Stand ("Beim Lieferanten bestellt") steht schon in der Zeile -
   // vorher wiederholte der naechste Schritt ihn ("Ware bestellt"). Ein Teilstand sagt mehr; ein
@@ -171,4 +174,133 @@ export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName } =
       || (b.tage ?? -1) - (a.tage ?? -1) || String(a.zeile.orderId).localeCompare(String(b.zeile.orderId)));
   return { verfuegbar: true, laedt: false, zeilen, offen: zeilen.length,
     bezahlt: zeilen.filter(z => z.bezahlt).length, kontrolle: zeilen.filter(z => z.kontrollieren).length };
+}
+
+// ---------------------------------------------------------------------------
+// Bestell-Ampel: eine Farbe, ein Grund und ein Handgriff je Bestellung (Benutzer 04.12.2026)
+// ---------------------------------------------------------------------------
+
+/** Ab so vielen Tagen bei uns ist eingetroffene Ware rot; ab so vielen Tagen holt ein Haken ohne Versandbuchung die Bestellung zurueck. */
+export const BESTELL_AMPEL_TAGE = Object.freeze({ liegt: 7, haken: 7, zahlung: 7, musterBestellen: 3 });
+
+const RUHIG = Object.freeze({ stufe: null, grund: null, wort: '', handgriff: '', wann: null, tage: null, titel: '', gruende: [] });
+const heuteTag = jetzt => new Date(Number(jetzt)).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+const datumKurz = iso => { const [, m, t] = String(iso || '').slice(0, 10).split('-'); return t && m ? `${t}.${m}.` : ''; };
+
+/**
+ * Von Hand abgehakt, aber in Shopify nie als versendet gebucht: Tage seit dem Haken, sonst null.
+ * Ab BESTELL_AMPEL_TAGE.haken kommt die Bestellung zurueck in die offene Liste (gelb) - ein Haken ist kein Versandbeleg.
+ */
+export function hakenOhneVersandTage(z = {}, jetzt = Date.now()) {
+  if (!z.abgehakt?.zeit || z.testbestellung || z.storniert) return null;
+  if (bestellungAusgeblendet({ ...z, abgehakt: null })) return null;
+  if ((z.fortschritt?.minStufe || 0) >= 3 && z.shopifyVersandVermerk === 'gebucht') return null;
+  return kalendertage(z.abgehakt.zeit, Number(jetzt));
+}
+export const hakenUeberfaellig = (z, jetzt = Date.now()) => (hakenOhneVersandTage(z, jetzt) ?? -1) >= BESTELL_AMPEL_TAGE.haken;
+
+/**
+ * Die eine Ampel einer Bestellung in Kunden > Bestellungen. Die dringendste offene Position bestimmt die Farbe.
+ *   rot    Storno vom Lieferanten offen · bestaetigter Liefertermin vorbei · Einkauf ungeklaert bzw. Muster gesperrt ·
+ *          Rueckruf offen · ueberfaellig beim Lieferanten (ab 14 Tagen bzw. Lieferzeit + 1 Woche) ·
+ *          Ware vollstaendig bei uns und seit 7 Tagen nicht raus
+ *   gelb   bezahlt und noch nicht bestellt · Mass erst pruefen · Ware eingetroffen · von uns abzuschicken ·
+ *          Muster da · nachhaken beim Lieferanten (ab 7 Tagen bzw. Lieferzeit) · von Hand abgehakt und nach 7 Tagen
+ *          ohne Versandbuchung · Zahlung seit 7 Tagen offen · sonstige Kontrolle · Zusatzgruende anderer Module
+ *   ruhig  bestellt und im Zeitrahmen, unbezahlt unter Frist, frisch abgehakt, abgeschlossen (stufe null)
+ * Kein falsches Rot: Fehlt nur die Bestellmenge, weil das Mass noch geprueft wird, ist das gelb ("Maß prüfen").
+ * Ein vereinbarter Kundentermin (z.kundentermin, heute oder spaeter) haelt eingetroffene Ware ruhig; ist der
+ * Kunde informiert, zaehlen die 7 Tage ab der Information. Eine Teillieferung wartet auf den Rest und wird nie rot.
+ * @param opt.art             'ware': nur die Warenpositionen zaehlen (Artfilter "Waren" - dort gilt alles fuer die Ware)
+ * @param opt.stornos         Set der orderIds mit offenem Lieferanten-Storno (Belegabgleich) oder null = unbekannt
+ * @param opt.lieferzeitFuer  Lieferantenkennung -> uebliche Lieferzeit in Werktagen oder null
+ * @param opt.zusatz          Liste wie ZUSATZGRUENDE (lib/bestell-zusatzgruende.mjs); nur fuer Tests
+ * @returns {{stufe:'rot'|'gelb'|null, grund:string|null, wort:string, handgriff:string, wann:string|null, tage:number|null, titel:string, gruende:object[]}}
+ */
+export function bestellAmpel(z = {}, { jetzt = Date.now(), lieferantName, lieferzeitFuer = null, stornos = null, zusatz, art = 'alle' } = {}) {
+  if (!z || z.testbestellung || z.storniert) return RUHIG;
+  const jetztMs = Number(jetzt);
+  const waren = warenVon(z);
+  const w = waren.length ? warenArbeitsstand(z, { jetzt: jetztMs, lieferzeitFuer, ...(lieferantName ? { lieferantName } : {}) }) : null;
+  // Abgeschlossen ohne den eigenen Haken: Shopify versendet/archiviert/erstattet bzw. Auftragsfluss erledigt.
+  if (w ? w.abgeschlossen : bestellungAusgeblendet({ ...z, abgehakt: null })) return RUHIG;
+  const hakenTage = hakenOhneVersandTage(z, jetztMs);
+  if (hakenTage !== null && hakenTage < BESTELL_AMPEL_TAGE.haken) return { ...RUHIG, wort: 'Von Hand abgehakt' };
+  // Abgehakt heisst: jemand hielt die Bestellung fuer erledigt. Der alte Lieferantenstand dahinter ist dann kein
+  // Verzug mehr - sie kommt nur gelb zurueck, bis der Versand gebucht oder der Haken zurueckgenommen ist.
+  if (hakenTage !== null) {
+    const haken = { stufe: 'gelb', grund: 'haken', wort: 'Abgehakt, Versand nicht gebucht', handgriff: 'Versand prüfen und in Shopify buchen', wann: null, tage: hakenTage,
+      titel: `Vor ${hakenTage} Tagen von Hand abgehakt – in Shopify ist kein Versand gebucht` };
+    return { ...haken, gruende: [haken] };
+  }
+
+  const k = [];
+  const dazu = (stufe, grund, wort, handgriff, mehr = {}) => k.push({ stufe, grund, wort, handgriff, wann: null, tage: null, titel: '', ...mehr });
+  const bezahlt = ['PAID', 'PARTIALLY_REFUNDED'].includes(z.zahlungsstatus);
+  const { ab, e } = z.offen === false ? { ab: null, e: null } : zeilenAblauf(z, new Date(jetztMs), { lieferzeitFuer });
+  const zaehlt = art === 'ware' ? x => x.art === 'ware' : () => true;
+
+  if (stornos?.has?.(z.orderId)) dazu('rot', 'storno', 'Storno vom Lieferanten', 'Storno-Mail lesen, Kunde informieren', { wann: 'heute' });
+  if (z.rueckrufThema) dazu('rot', 'rueckruf', 'Rückruf offen', 'Kunde anrufen', { wann: 'heute', titel: String(z.rueckrufThema) });
+
+  if (ab && bezahlt) {
+    // Einkauf ungeklaert. Fehlt nur die Menge und das Mass ist noch nicht geprueft, ist erst die Massprüfung dran.
+    const massOffen = x => x.fehlt.length === 1 && /Bestellmenge/.test(x.fehlt[0])
+      && ((x.pos.masspruefung?.status && x.pos.masspruefung.status !== 'ok') || ['Problem', 'Ja'].includes(z.auftrag?.checks?.masspruefung));
+    const ungeklaert = (ab.ungeklaert || []).filter(zaehlt);
+    if (ungeklaert.some(x => !massOffen(x))) dazu('rot', 'blockiert', 'Einkauf ungeklärt', 'Bestellangaben klären', { wann: 'heute', titel: warteTitel({ grund: 'blockiert' }) });
+    else if (ungeklaert.length) dazu('gelb', 'mass', 'Maß prüfen', 'Maß prüfen, dann bestellen');
+    if (ab.lieferanten.some(zaehlt)) {
+      const nurMuster = ab.positionen.every(x => x.art === 'muster');
+      const tage = kalendertage(z.datum, jetztMs);
+      // Muster bestellt die Automatik; erst wenn sie es nach 3 Tagen nicht getan hat, ist jemand dran.
+      if (!nurMuster || (tage ?? 0) >= BESTELL_AMPEL_TAGE.musterBestellen) dazu('gelb', 'bestellen', 'Noch nicht bestellt', 'Beim Lieferanten bestellen', { wann: 'heute', tage });
+    }
+  }
+  if (ab) {
+    if (ab.positionen.filter(zaehlt).some(x => x.gesperrt)) dazu('rot', 'gesperrt', 'Muster kommt nicht', 'Kunde informieren', { wann: 'heute', titel: warteTitel({ grund: 'gesperrt' }) });
+    for (const v of e.verzug.filter(zaehlt)) {
+      const a = v.ampel;
+      const mehr = { tage: a.tage, titel: warteTitel(a) };
+      if (a.grund === 'termin') dazu('rot', 'termin', warteWort(a), 'Lieferanten anrufen', { ...mehr, wann: 'heute' });
+      else if (a.stufe === 'rot') dazu('rot', 'ueberfaellig', warteWort(a), 'Lieferanten anrufen', { ...mehr, wann: 'heute' });
+      else dazu('gelb', 'nachhaken', warteWort(a), 'Beim Lieferanten nachfragen', mehr);
+    }
+    // Ware bei uns: erst wenn alles da ist, das zu uns kommt - eine Teillieferung wartet auf den Rest.
+    const da = e.wareDa || [];
+    if (da.length && ab.eingang?.ware?.alle !== false) {
+      const informiert = kundeInformiertAus(z.verlauf);
+      const termin = typeof z.kundentermin === 'string' ? z.kundentermin.slice(0, 10) : null;
+      const seit = [...da.map(x => x.eintrag?.geliefertAm), informiert?.am].filter(Boolean).sort().at(-1);
+      const tage = kalendertage(seit, jetztMs);
+      const terminSteht = termin && termin >= heuteTag(jetztMs);
+      // Der Handgriff ist der Schritt, den der Warenstand schon nennt ("Eingetroffen – noch packen") -
+      // derselbe wie in "Von uns abschicken" und "Laden". Nur ohne ihn der allgemeine Satz.
+      const selbst = w?.naechstes && !w.wartet && !w.kontrollieren ? w.naechstes : '';
+      if (terminSteht) { /* vereinbarte Lieferung/Abholung: nichts zu tun bis zum Termin */ }
+      else if ((tage ?? 0) >= BESTELL_AMPEL_TAGE.liegt) dazu('rot', 'liegt', informiert ? `Kunde informiert · ${tageMitBezug(tage)} ohne Übergabe` : tageMitBezug(tage, 'hier'),
+        selbst || (informiert ? 'Kunde erneut anrufen' : 'Kunde anrufen und Ware rausgeben'), { wann: 'heute', tage });
+      else dazu('gelb', 'eingetroffen', 'Ware eingetroffen', selbst || (informiert ? 'Übergabe mit Kunde abstimmen' : 'Kunde informieren'), { tage });
+    }
+    if (bezahlt && (ab.selbst || []).length && !da.length) dazu('gelb', 'selbst', 'Von uns abschicken', w?.naechstes || 'Zuschneiden, packen und verschicken');
+    if (art !== 'ware' && e.gruende.includes('muster_da')) dazu('gelb', 'muster_da', 'Muster da', 'Muster packen und verschicken');
+  }
+  if (bestellZahlungOffen(z)) {
+    const tage = kalendertage(z.datum, jetztMs);
+    if ((tage ?? 0) >= BESTELL_AMPEL_TAGE.zahlung) dazu('gelb', 'zahlung', `Zahlung offen · ${tage} Tage`, 'Zahlungseingang prüfen, Kunde erinnern', { tage });
+  }
+  k.push(...zusatzGruende(z, { jetzt: jetztMs, ...(zusatz ? { liste: zusatz } : {}) }));
+  if (!k.length) {
+    const kontrolle = kontrollGruende({ ...z, ...(w ? { warenarbeit: w } : {}) });
+    if (kontrolle.length) dazu('gelb', 'kontrolle', 'Kontrolle nötig', kontrolle[0]);
+  }
+  const beste = dringendsterGrund(k);
+  if (!beste) return { ...RUHIG, handgriff: w?.naechstes || '', wort: z.zahlungsstatus && !bezahlt && bestellZahlungOffen(z) ? 'Wartet auf Zahlung'
+    : z.kundentermin && String(z.kundentermin).slice(0, 10) >= heuteTag(jetztMs) ? `Termin ${datumKurz(z.kundentermin)}` : '' };
+  return { ...beste, gruende: k };
+}
+
+/** "Lieferanten anrufen · heute" - Handgriff mit Zeitpunkt, wie er neben der Plakette steht. */
+export function handgriffText(a) {
+  return [a?.handgriff, a?.wann].filter(Boolean).join(' · ');
 }
