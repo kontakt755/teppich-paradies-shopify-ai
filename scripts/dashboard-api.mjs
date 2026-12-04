@@ -4019,7 +4019,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // (Mail, Portal, Telefon) an jeder Variante, die weder Direkt- noch Suchlink hat.
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const offeneBestellungen = offeneZuProdukt(offeneBestellungenMap(dir), produkt);
-      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
+      // Echter Hersteller hinter dem Lieferantenprodukt (Recherche, lokal in hersteller/zuordnung.json).
+      // Fehlt die Datei oder das Produkt, bleibt das Feld null - die Ansicht zeigt dann nichts.
+      const herstellerDaten = readJsonGecacht(path.join(dir, 'hersteller', 'zuordnung.json'));
+      const hersteller = herstellerDaten?.produkte?.[handle] ?? null;
+      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, hersteller, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
     },
 
     /**
