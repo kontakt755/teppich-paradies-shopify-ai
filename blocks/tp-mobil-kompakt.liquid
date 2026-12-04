@@ -40,8 +40,13 @@
       outline-offset: 3px;
     }
 
-    /* Die Einleitung ist der zweite Textblock der Sektion (der erste ist die H1). */
-    .shopify-section:has(.tp-mk-mehr[aria-expanded='false']) rte-formatter.text-block {
+    /* Die Einleitung ist der zweite Textblock der Sektion (der erste ist die H1):
+       rte-formatter beim Horizon-Textblock; seit den Kategorietexten vom 24.11.
+       gibt blocks/tp-kategorie-text ein div aus. Deshalb zusaetzlich ueber die
+       Stellung: das Element direkt vor dem Knopf (die Vorlagen-Reihenfolge prueft
+       qa/tests/tp-mobil-kompakt.test.mjs). */
+    .shopify-section:has(.tp-mk-mehr[aria-expanded='false']) rte-formatter.text-block,
+    .text-block:has(+ .tp-mk-mehr[aria-expanded='false']) {
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;

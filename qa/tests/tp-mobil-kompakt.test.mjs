@@ -45,3 +45,13 @@ test('der Musterkasten steht im Raster: am Handy nach Karte 4, ab 750 px nach Ka
   assert.match(css, /\.tp-tbk--einschub \{ display: none; \}/);
   assert.match(css, /\.tp-tbk-section:not\(:has\(\.tp-tbk\)\) \{ display: none; \}/);
 });
+
+test('die Zwei-Zeilen-Kuerzung trifft den Einleitungsblock, den die Vorlagen wirklich ausgeben', () => {
+  // Am 24.11. ersetzte blocks/tp-kategorie-text den Horizon-Textblock; die Kuerzung
+  // zielte weiter nur auf rte-formatter und griff im Shop nicht mehr (Befund 04.12.).
+  const klasse = lies('blocks/tp-kategorie-text.liquid').match(/class="([^"]*)"/)[1];
+  assert.match(klasse, /\btp-kategorie-text\b/);
+  const css = lies('blocks/tp-mobil-kompakt.liquid');
+  assert.match(klasse, /\btext-block\b/);
+  assert.match(css, /\.text-block:has\(\+ \.tp-mk-mehr\[aria-expanded='false'\]\) \{\s*display: -webkit-box;[\s\S]*?-webkit-line-clamp: 2;/);
+});
