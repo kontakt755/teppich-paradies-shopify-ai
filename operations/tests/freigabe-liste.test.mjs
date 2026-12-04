@@ -65,7 +65,7 @@ test('fehlende Dateien: leere Liste, kein Fehler, kein Anlegen', () => {
   const privat = tmp();
   const r = offeneFreigaben(privat, JETZT);
   assert.deepEqual({ offen: r.offen, erledigtHeute: r.erledigtHeute, fehler: r.fehler }, { offen: [], erledigtHeute: 0, fehler: [] });
-  assert.deepEqual(r.quellen.map(q => [q.name, q.zuletzt, q.ok]), [['Antwort-Entwürfe', null, false], ['Ausschreibungen', null, false], ['Einkauf', null, false], ['Bestell-Nachlauf', null, false], ['Ausschreibungs-Nachträge', null, false]], 'ohne Läufe ist keine Quelle aktuell');
+  assert.deepEqual(r.quellen.map(q => [q.name, q.zuletzt, q.ok]), [['Antwort-Entwürfe', null, false], ['Ausschreibungen', null, false], ['Einkauf', null, false], ['Bestell-Nachlauf', null, false], ['Ausschreibungs-Nachträge', null, false], ['Sammelüberweisung', null, false]], 'ohne Läufe ist keine Quelle aktuell');
   assert.equal(fs.existsSync(path.join(privat, 'sekretaer')), false, 'Lesen legt nichts an');
 });
 
