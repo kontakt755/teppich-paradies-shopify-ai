@@ -2124,6 +2124,23 @@ Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchung
 bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt „Zurück auf offen“ lokal zurück, die
 Versandmail an den Kunden nicht.
 
+**Hersteller-Rechnung lesen und direkt buchen (Benutzer 04.12.2026: „wenn Rechnung vom Hersteller kommt, ist es
+immer schon raus – immer automatisch abhaken“).** Anlass: Eine Bestellung blieb offen, obwohl die Rechnung da war –
+die Nummer stand nur im PDF, ohne „#“. Seitdem liest `belege -- uebernehmen` aus jedem Beleg-PDF (Stand `pdf.v: 2`,
+ältere im Zeitfenster einmal neu): unsere Bestellnummer auch aus „Ihre Referenz: 1213“, „Ihre Kommission: 1129“ und
+„Referenznummer … '1198-Name“ (`pdfNummern`), das Lieferziel aus Versand-/Lieferanschrift (`pdfLieferziel`: fremde
+Postleitzahl = Kunde, nur unsere = wir → `pdf.anKunde`) und die Sendungsnummer („Track.No“, `pdfSendung`). Gespeichert
+werden nur diese Angaben, nie der PDF-Text. `planeDirektBuchungen` (`lib/belegvermerke.mjs`) bucht dann ohne Schritt
+„Bestellt“ und ohne Vermerk des Lieferziels: Rechnung eines Lieferanten mit `rechnungAmVersandtag: true`, genau
+einer Bestellung sicher zugeordnet, die Postleitzahl der Lieferadresse der Bestellung steht im Anschriftfeld der
+Rechnung (`pdf.lieferPlz`; eine fremde PLZ allein reicht nicht – sie könnte der Kettler sein), kein vermerkter
+Lieferweg zu Kettler/Laden/Lager, keine Teilrechnung, nicht vor der Bestellung, nur eine Rechnung dieses Lieferanten
+zur Bestellung, kein Stopp und kein Storno. Mehrere Positionen brauchen je eine Belegzeile mit voller Menge;
+`stillStreng` verlangt sie immer. Gebucht werden die offenen Positionen dieses (oder eines ungeklärten) Lieferanten
+samt Eigenleistungen; Positionen anderer Lieferanten bleiben offen. Je Bestellung und Beleg eine Buchung (eine
+Versandmail); ist der Beleg älter als zehn Tage, wird ohne Kundenmail gebucht. Mehrere Positionen ohne lesbare
+Mengen bleiben beim Klick (Hersteller berechnen Positionen teils einzeln).
+
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
 ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer

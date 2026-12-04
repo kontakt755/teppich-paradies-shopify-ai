@@ -12,7 +12,7 @@ import {
   klassifiziere, referenzen, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
   zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter,
 } from '../lib/lieferbelege.mjs';
-import { lieferbelegePfad, leseBelege, uebernehmen, entscheide, bekannt, LieferbelegFehler, preiseSetzen } from '../../../operations/lib/lieferbelege.mjs';
+import { lieferbelegePfad, leseBelege, uebernehmen, entscheide, bekannt, LieferbelegFehler, preiseSetzen, pdfAngabenSetzen } from '../../../operations/lib/lieferbelege.mjs';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
 
 const JETZT = new Date('2026-10-16T10:00:00Z');
@@ -791,4 +791,38 @@ test('belegStillBuchen: ohne Schalter trocken; scharf setzt "raus" laut Versandm
 
   schalter(dir, { vermerke: 'aus', still: 'scharf' });
   assert.equal((await api.belegStillBuchen()).modus, 'aus', 'ohne Belegvermerke kein stilles Abhaken');
+});
+
+test('belegStillBuchen direkt: Hersteller-Rechnung mit Kunde als Lieferziel im PDF bucht ohne Schritt "Bestellt" - eine Buchung je Bestellung, Mail nur bei frischem Beleg', async () => {
+  const { leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const aufbau = (rechnungsDatum) => {
+    const dir = privat();
+    // Lieferant A gilt in diesem Test als Hersteller, der am Versandtag berechnet.
+    const sd = path.join(dir, 'lieferanten', 'stammdaten.json');
+    const d = JSON.parse(fs.readFileSync(sd, 'utf8'));
+    d.lieferanten.A.rechnungAmVersandtag = true;
+    fs.writeFileSync(sd, JSON.stringify(d));
+    uebernehmen([mail('r1', 'Rechnung 900123', { datum: rechnungsDatum, anhaenge: ['Rechnung 900123.pdf'] })], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+    pdfAngabenSetzen({ r1: { nummern: ['#9001'], anKunde: true, lieferPlz: ['16515', '10115'] } }, { privatDir: dir, jetzt: JETZT });
+    // Lieferadresse der Bestellung #9001: dieselbe Postleitzahl wie im Anschriftfeld der Rechnung.
+    const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+    const o = JSON.parse(fs.readFileSync(od, 'utf8'));
+    o.orders[0].shippingAddress = { name: 'Erika Beispiel', address1: 'Beispielweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE' };
+    fs.writeFileSync(od, JSON.stringify(o));
+    fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
+    return dir;
+  };
+  const key = 'gid://shopify/Order/9001::gid://shopify/LineItem/1';
+  const frisch = aufbau('2026-10-15T08:00:00Z');
+  const r = await apiFuer(frisch).belegStillBuchen();
+  assert.deepEqual([r.geplant, r.direkt, r.gebucht, r.fehler, r.ohneMail], [1, 1, 1, 0, undefined]);
+  const e = leseAlle(auftragsstatusPfad(frisch))[key];
+  assert.deepEqual([e.status, e.rausVon, e.versandMail], ['raus', 'Belegdienst', true]);
+  assert.match(e.rausNotiz, /Lieferung an den Kunden laut Rechnung/);
+  assert.equal((await apiFuer(frisch).belegStillBuchen()).geplant, 0);
+  // Derselbe Beleg, aber der Lauf kommt erst drei Wochen spaeter: gebucht, ohne Versandmail.
+  const alt = aufbau('2026-10-11T08:00:00Z');
+  const ra = await createApi({ gh: async () => '', root: alt, privatDirPath: alt, env: {}, now: () => new Date('2026-11-01T10:00:00Z') }).belegStillBuchen();
+  assert.deepEqual([ra.gebucht, ra.ohneMail], [1, 1]);
+  assert.equal(leseAlle(auftragsstatusPfad(alt))[key].versandMail, false);
 });

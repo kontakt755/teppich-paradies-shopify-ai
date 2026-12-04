@@ -280,6 +280,139 @@ export function versandVorschlag(p, eintrag) {
   return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich unterwegs zu uns (${von})${lw.weg === 'kettler' ? ' – geht zum Kettler' : ''}` };
 }
 
+// ---------------------------------------------------------------- Rechnungs-PDF lesen (Benutzer 04.12.2026)
+
+const UNSERE_PLZ = '16515';
+
+/**
+ * Wohin liefert der Beleg laut PDF? Sucht das Feld "Versandanschrift"/"Versandadresse"/"Lieferanschrift" und die
+ * Postleitzahlen der Zeilen danach: eine fremde PLZ = 'kunde', nur unsere = 'uns', kein Feld oder keine PLZ = null.
+ * (Zweispaltige Rechnungen nennen links unsere Rechnungsadresse und rechts die Versandadresse - deshalb "eine fremde".)
+ */
+export function pdfLieferziel(text) {
+  const plz = pdfLieferPlz(text);
+  if (!plz.length) return null;
+  return plz.some(p => p !== UNSERE_PLZ) ? 'kunde' : 'uns';
+}
+
+/**
+ * Postleitzahlen im Anschriftfeld des PDF (hoechstens vier). Die Direktbuchung vergleicht sie mit der Lieferadresse
+ * der Bestellung - eine fremde PLZ allein reicht nicht, sie kann auch der Kettler sein (Codex-Review #2640).
+ */
+export function pdfLieferPlz(text) {
+  const zeilen = String(text ?? '').slice(0, 200000).split('\n');
+  const i = zeilen.findIndex(l => /versand\s?anschrift|versand\s?adresse|liefer\s?anschrift|liefer\s?adresse/i.test(l));
+  if (i < 0) return [];
+  return [...new Set([...zeilen.slice(i, i + 8).join('\n').matchAll(/(?<!\d)(\d{5})(?!\d)\s+[A-Za-zÄÖÜäöü]/g)].map(m => m[1]))].slice(0, 4);
+}
+
+/** Sendungsnummer im PDF ("Track.No 1Z…"), Dienst aus der Zeile davor oder danach. */
+export function pdfSendung(text) {
+  const t = String(text ?? '').slice(0, 200000);
+  const m = /track(?:ing)?\.?\s?(?:no|nr|nummer)\.?\s*:?\s*([A-Z0-9]{10,30})\b/i.exec(t);
+  if (!m || (m[1].match(/\d/g) || []).length < 8) return null;
+  const um = t.slice(Math.max(0, m.index - 80), m.index + 120);
+  return { nummer: m[1], dienst: DIENSTE.find(d => new RegExp(`\\b${d}\\b`, 'i').test(um)) || null };
+}
+
+/**
+ * Direktbuchung (Benutzer 04.12.2026: "wenn Rechnung vom Hersteller kommt, ist es immer schon raus - immer
+ * automatisch abhaken"): Die Rechnung eines Herstellers (`rechnungAmVersandtag: true`) ist dieser einen Bestellung
+ * sicher zugeordnet und ihr PDF nennt als Lieferziel den Kunden. Dann braucht es weder den Schritt "Bestellt" noch
+ * den Vermerk des Lieferziels - gebucht werden die offenen Positionen dieses Lieferanten (oder mit ungeklaertem
+ * Lieferanten) samt Eigenleistungen der Bestellung. Positionen anderer Lieferanten bleiben offen.
+ * Nie: Lieferziel wir oder unbekannt, Grosshaendler, Teilrechnung, Sammelrechnung, Rechnung vor der Bestellung,
+ * irgendein Stopp an der Bestellung (Storno, Widerspruch), "stimmt nicht", Muster, Position schon raus.
+ */
+export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten = null, plan = null, streng = false } = {}) {
+  const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
+  // Stopps des Vermerklaufs gelten auch hier - ausser "Absender liefert für diese Bestellung nichts": das sagt nur, dass
+  // der Lieferant an den Positionen nicht gepflegt ist; die Rechnung nennt unsere Bestellnummer, und unten zaehlen
+  // ohnehin nur Positionen dieses oder eines ungeklaerten Lieferanten.
+  const gestoppt = new Set((plan?.gestoppt || []).filter(g => g.art !== 'ab' && !/^Absender liefert/.test(g.grund)).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
+  const storno = new Set(belege.filter(b => b.art === 'storno' && FEST.includes(b.zuordnung?.stufe)).flatMap(b => b.zuordnung.orderIds || []));
+  const rechnungenJe = new Map();
+  for (const b of belege) {
+    if (b.art !== 'rechnung' || !FEST.includes(b.zuordnung?.stufe)) continue;
+    for (const id of b.zuordnung.orderIds || []) {
+      const key = `${id}|${b.entscheidung?.lieferant || b.lieferant || null}`;
+      rechnungenJe.set(key, (rechnungenJe.get(key) || new Set()).add(nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`));
+    }
+  }
+  const mehrereRechnungen = new Set([...rechnungenJe].filter(([, s]) => s.size > 1).map(([key]) => key));
+  const pdfOffen = new Set((plan?.setzen || []).filter(v => v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
+  const teilOrders = new Set(belege.filter(b => FEST.includes(b.zuordnung?.stufe) && teilHinweis(b)).flatMap(b => b.zuordnung.orderIds || []));
+  const geprueft = new Set();
+  const liste = [];
+  const schon = new Set();
+  for (const b of [...belege].sort((x, y) => String(y.datum).localeCompare(String(x.datum)))) {
+    if (b.art !== 'rechnung' || !FEST.includes(b.zuordnung?.stufe) || b.zuordnung.orderIds?.length !== 1) continue;
+    const von = b.entscheidung?.lieferant || b.lieferant || null;
+    if (!von || stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag !== true) continue;
+    // Nur die neueste Rechnung je Bestellung und Lieferant zaehlt: faellt sie durch (z. B. neue Fassung "Lieferung an
+    // uns"), wird nie auf eine aeltere Fassung zurueckgegriffen.
+    const vorgang = `${b.zuordnung.orderIds[0]}|${von}`;
+    if (geprueft.has(vorgang)) continue;
+    geprueft.add(vorgang);
+    if (!b.pdf || b.pdf.unlesbar || teilHinweis(b)) continue;
+    // Irgendein sicher zugeordneter Beleg dieser Bestellung nennt eine Teillieferung/Teilrechnung: Klick.
+    if (teilOrders.has(b.zuordnung.orderIds[0])) continue;
+    const k = jeOrder.get(b.zuordnung.orderIds[0]);
+    if (!k || storno.has(k.orderId) || gestoppt.has(`${k.orderId}|*`)) continue;
+    // Lieferziel Kunde ist erst belegt, wenn die Postleitzahl der Lieferadresse im Anschriftfeld der Rechnung steht.
+    if (!k.plz || k.plz === UNSERE_PLZ || !(b.pdf.lieferPlz || []).includes(k.plz)) continue;
+    // Zwei verschiedene Rechnungen dieses Lieferanten zur selben Bestellung: Teilrechnungen oder Widerspruch - Klick.
+    if (mehrereRechnungen.has(`${k.orderId}|${von}`)) continue;
+    if (k.datum && Date.parse(b.datum) < Date.parse(k.datum)) continue;
+    // Ein vermerkter Lieferweg, der nicht zum Kunden fuehrt (Kettler, Laden, Lager), widerspricht der Direktbuchung.
+    const wegPasst = (p) => { const lw = p.eintrag ? lieferwegVon(p, p.eintrag, { vorschlag: false }) : null; return !lw?.belegt || ['hersteller', 'baustelle'].includes(lw.weg); };
+    const offen = p => !p.istMuster && p.lagerware !== true && wegPasst(p) && [undefined, null, 'bestellt'].includes(p.eintrag?.status)
+      && !gestoppt.has(`${k.orderId}|${p.lineItemId}`) && !verworfen(p.eintrag?.belegvermerke?.rechnung) && !verworfen(p.eintrag?.belegvermerke?.versand);
+    const ware = (k.positionen || []).filter(p => offen(p) && !p.eigenleistung && (p.lieferant === von || !p.lieferant || p.lieferant === 'UNGEKLAERT'));
+    if (!ware.length) continue;
+    // Mengen wie beim Vermerk, unabhaengig vom Schritt: mehrere Positionen brauchen je eine Belegzeile; eine Zeile mit
+    // weniger Stueck als bestellt ist eine Teilmenge. `streng` verlangt die Belegzeile mit voller Menge immer.
+    const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
+    if (!zeilen && (ware.length > 1 || streng)) continue;
+    // Streng: auch ein ungelesenes PDF irgendeines Belegs der Position haelt an (wie planeStillBuchungen).
+    if (streng && ware.some(p => pdfOffen.has(`${k.orderId}|${p.lineItemId}`))) continue;
+    const teile = x => String(x ?? '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+    const passt = (zeile, p) => {
+      const a = teile(zeile.artikel), b2 = teile(p.sku);
+      if (!a.length || a.join('').length < 4 || b2.length < a.length) return false;
+      return a.every((t, i) => t === b2[b2.length - a.length + i]);
+    };
+    const zeileFuer = (p) => {
+      if (!p.sku) return null;
+      const treffer = zeilen.filter(x => passt(x, p));
+      // Eindeutig in beide Richtungen: genau eine Zeile fuer die Position, und die Zeile passt zu keiner anderen.
+      return treffer.length === 1 && ware.filter(x => x.sku && passt(treffer[0], x)).length === 1 ? treffer[0] : null;
+    };
+    const mengeOk = (p) => {
+      if (!zeilen) return true;
+      if (p.sku && ware.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) return false;
+      // Hersteller schreiben ihre eigene Artikelnummer ("3792/297"), unsere SKU enthaelt sie meist ("JAB-3792-297").
+      // Verglichen wird die ganze Nummer: gleich, oder unsere SKU ENDET auf die Herstellernummer hinter einem Trenner
+      // ("3792/29" passt nicht zu "JAB-3792-297"). Jede Belegzeile gehoert hoechstens zu einer Position.
+      const z = zeileFuer(p);
+      // Der Beleg nennt Zeilen, aber keine zu dieser Position: nicht buchen (Codex-Review #2640).
+      if (!z) return false;
+      if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
+      return STUECK.test(String(z.einheit || '')) || streng ? z.menge >= p.mengeBestellt : true;
+    };
+    if (!ware.every(mengeOk)) continue;
+    const dazu = (k.positionen || []).filter(p => offen(p) && p.eigenleistung);
+    for (const p of [...ware, ...dazu]) {
+      const key = `${k.orderId}|${p.lineItemId}`;
+      if (schon.has(key)) continue;
+      schon.add(key);
+      liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, art: 'rechnung', belegId: b.id, datum: b.datum,
+        sendung: b.pdf.sendung?.nummer ? b.pdf.sendung : null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(b.datum)} (Lieferung an den Kunden laut Rechnung)` });
+    }
+  }
+  return liste;
+}
+
 // ---------------------------------------------------------------- Stufe 3: stilles Abhaken
 
 const verworfen = v => v?.vorschlag?.entscheidung === 'verworfen';
