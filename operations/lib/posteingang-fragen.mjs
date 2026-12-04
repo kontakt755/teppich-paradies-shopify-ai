@@ -114,7 +114,7 @@ const ZAHLWOERTER = {
 };
 
 function aktionAus(text) {
-  const t = text.toLowerCase().replace(/[.,;!?]+$/g, '').trim();
+  const t = text.toLowerCase().replace(/[\s.,;!?]+$/g, '').trim();
   if (!t) return null;
   if (/^(ja|jo|ok|okay|passt|gut|mach(en)?|einverstanden|vorschlag)$/.test(t)) return { aktion: 'ja' };
   if (/^(nein|nö|ne|weg|ablegen|archiv(ieren)?|erledigt|egal|löschen|loeschen)$/.test(t)) return { aktion: 'nein' };
@@ -140,7 +140,7 @@ export function leseAntwort(nachricht, liste) {
   s = s.replace(/(^|[\s,;])(nummer|punkt|nr\.?) (?=\d)/gi, '$1');
   // Sammelantwort ("rest nein", "alle anderen später") herausnehmen, bevor die Nummern gelesen werden.
   let sammelAktion = null;
-  s = s.replace(/[\s,;.](alle|rest|alles andere|die anderen|alle anderen)\s+(ja|nein|später|spaeter|spam)\b/i, (m, _w, akt) => { sammelAktion = aktionAus(akt).aktion; return ' '; });
+  s = s.replace(/[\s,;.](alle|rest|alles andere|die anderen|alle anderen)\s+(ja|nein|später|spaeter|spam|ablegen|weg|archivieren)\b/i, (m, _w, akt) => { sammelAktion = aktionAus(akt).aktion; return ' '; });
   // Eine Zahl beginnt nur dann einen neuen Punkt, wenn ein Antwortwort oder ein Doppelpunkt folgt
   // (sonst gehoert sie zum Freitext: "3 schreib, dass wir am 12. 3 Muster schicken").
   const START = /(^|[\s,;.])(\d{1,2})(?:[.)]?\s*:\s*|[.)]?\s+(?=(ja|jo|ok|okay|passt|gut|mach|machen|einverstanden|nein|nö|ne|weg|ablegen|archiv\w*|erledigt|egal|löschen|später|spaeter|morgen|warten|spam|betrug|phishing|antworte\w*|schreib\w*|sag\w*|frag\w*|ruf\w*|bitte|termin\w*|angebot\w*|karte|aufgabe)\b))/gi;

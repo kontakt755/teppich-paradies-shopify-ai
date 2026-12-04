@@ -8,7 +8,7 @@
  * - Angenommen wird nur ein Dokument aus der hinterlegten chatId; alles andere wird still uebergangen.
  * - Pruefung: CSV, hoechstens MAX_BYTES, lesbar wie ein Bankexport (auszugLesen, keine unlesbare
  *   Buchung) und eigenes Konto (Spalte „IBAN Kontoinhaber“, ohne diese Spalte der Dateiname).
- * - Textnachrichten aus derselben chatId sind Antworten auf die Posteingang-Liste (posteingang-fragen.mjs).
+ * - Text- und Sprachnachrichten (lokal abgeschrieben, sprache.mjs) aus derselben chatId sind Antworten auf die Posteingang-Liste (posteingang-fragen.mjs).
  * - Nichts wird ueberschrieben; gleicher Inhalt gilt als schon vorhanden.
  * - Antworten nennen nur Zahlen und Daten, nie IBAN oder Namen. Der Token erscheint nie in Fehlern.
  */
@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
+import { abschreiben as sprachText } from './sprache.mjs';
 import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
 
@@ -117,7 +118,7 @@ async function dateiLaden(holen, token, fileId) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat) }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const { token, chatId } = telegram;
   let offset = leseOffset(privat);
@@ -141,15 +142,26 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         : `Kontoauszug abgelehnt: ${antwort.grund}. Bitte den Umsatz-Export der Commerzbank als CSV senden.`;
       if (antwort.ok) ergebnis.angenommen += 1; else ergebnis.abgelehnt += 1;
       try { await senden({ token, chatId, text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
-    } else if (m && String(m.chat?.id) === String(chatId) && typeof m.text === 'string' && !m.text.startsWith('/')) {
-      // Antwort auf die Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
+    } else if (m && String(m.chat?.id) === String(chatId) && ((typeof m.text === 'string' && !m.text.startsWith('/')) || m.voice || m.audio)) {
+      // Antwort auf die Posteingang-Liste (posteingang-fragen.mjs), getippt oder gesprochen, z. B. "1 ja 2 nein".
       const liste = lies(listePfad(privat), null);
       if (!liste?.punkte?.length) { ergebnis.uebergangen += 1; }
       else {
-        const gelesen = leseAntwort(m.text, liste);
-        if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id });
-        ergebnis.posteingang = (ergebnis.posteingang || 0) + gelesen.antworten.length;
-        try { await senden({ token, chatId, text: bestaetigung(gelesen) }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+        let text = m.text;
+        let gehoert = '';
+        if (!text) {
+          const ton = m.voice || m.audio;
+          const geladen = ton.file_size > MAX_BYTES ? { zuGross: true } : await dateiLaden(holen, token, ton.file_id);
+          const r = geladen.zuGross ? { ok: false, grund: 'Sprachnachricht zu lang' } : abschreiben(geladen.bytes);
+          if (r.ok) { text = r.text; gehoert = `Gehört: „${r.text.slice(0, 300)}“\n`; }
+          else { try { await senden({ token, chatId, text: `Sprachnachricht nicht verstanden (${r.grund}). Bitte noch einmal oder tippen.` }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } }
+        }
+        if (text) {
+          const gelesen = leseAntwort(text, liste);
+          if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id });
+          ergebnis.posteingang = (ergebnis.posteingang || 0) + gelesen.antworten.length;
+          try { await senden({ token, chatId, text: gehoert + bestaetigung(gelesen) }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+        }
       }
     } else ergebnis.uebergangen += 1;
     // Nach jeder Nachricht merken: ein Abbruch spaeter verarbeitet diese nicht ein zweites Mal.
