@@ -72,6 +72,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'mustersperre.json',
   // Muster-Absagen: welche Lieferanten-Mails schon ausgewertet sind (operations/lib/muster-absagen.mjs).
   'muster-absagen.json',
+  // Muster-Absage, Entwurf gesendet: was der Dashboard-Dienst in der Packstation gebucht hat (operations/lib/muster-entwurf.mjs).
+  'muster-entwurf-packstation.json',
   // Private App-/Projektadressen des Arbeitsplatzes.
   'prozesslinks.json',
   'lexikon',

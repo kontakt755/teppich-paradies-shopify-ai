@@ -30,7 +30,7 @@ import { LABEL, VON, suchenAbsagen, werteAus, zusammenfassung, absagenPfad, lese
 const liesJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 /** Bestellmodell aus der Bestelluebersicht; ohne Datei keine Zuordnung zu Bestellungen (die Sperre steht trotzdem). */
-function ladeModell(privat, jetzt) {
+export function ladeModell(privat, jetzt) {
   const file = path.join(privat, 'bestelluebersicht', 'orders.json');
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch { return {}; }
