@@ -299,3 +299,16 @@ test('PDF-Angaben: Teilrechnung im PDF wird als Kennzeichen abgelegt', async () 
   assert.equal(b.r1.pdf.teil, true);
   assert.equal(b.r2.pdf.teil, undefined);
 });
+
+test('Codex Runde 2: der Rechnungsvermerk haelt fest, in welchem Schritt die Position beim Erfassen stand', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-belegstatus-'));
+  const datei = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1');
+  bestellt(dir, '1001', 'l2');
+  setzeStatus(datei, { orderId: '1001', lineItemId: 'l1', status: 'geliefert', actor: 'Person Eins', jetzt: new Date('2026-12-02T09:00:00Z') });
+  setzeBelegvermerke(datei, ['l1', 'l2'].map(l => ({ orderId: '1001', lineItemId: l, art: 'rechnung', belegId: 'b1', datum: '2026-12-03', menge: 1, amVersandtag: true, grund: 'Test' })));
+  const alle = leseAlle(datei);
+  assert.equal(alle['1001::l1'].belegvermerke.rechnung.beiStatus, 'geliefert');
+  assert.equal(alle['1001::l2'].belegvermerke.rechnung.beiStatus, 'bestellt');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

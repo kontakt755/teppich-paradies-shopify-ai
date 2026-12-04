@@ -269,3 +269,33 @@ test('Bestell-Ampel: Grund vermutlich_versendet kommt aus den Belegvermerken der
     assert.equal(zusatzGruende(z).some(x => x.grund === 'vermutlich_versendet'), false);
   }
 });
+
+test('Codex Runde 2: Rueckstand/Nachlieferung im PDF stoppen; Zahlungsrueckstand in den Bedingungen nicht', async () => {
+  const { teilImPdf } = await import('../lib/belegvermerke.mjs');
+  assert.equal(teilImPdf('Pos 2: Rückstand, Lieferung folgt'), true);
+  assert.equal(teilImPdf('Nachlieferung der Restpositionen in KW 51'), true);
+  assert.equal(teilImPdf('Lieferrückstand 3 Rollen'), true);
+  assert.equal(teilImPdf('Bei Zahlungsrückstand berechnen wir Verzugszinsen. Nachlieferungen bleiben vorbehalten.'), false);
+});
+
+test('Codex Runde 2: Messung zaehlt nur Vorschlaege, die es geben konnte (nicht Lagerware, nicht erst bei geliefert erfasst)', () => {
+  const r = mehr => ({ belegId: 'b', datum: '2026-12-03T08:00:00.000Z', menge: 1, amVersandtag: true, quelle: 'beleg', erfasstAm: '2026-12-03T10:00:00.000Z', ...mehr });
+  const m = messungAus({ positionen: [
+    { lieferant: 'D', weg: 'lager', eintrag: { status: 'bestellt', belegvermerke: { rechnung: r({ beiStatus: 'bestellt' }) } } },
+    { lieferant: 'D', weg: 'hersteller', eintrag: { status: 'raus', rausAm: '2026-12-06T10:00:00.000Z', belegvermerke: { rechnung: r({ beiStatus: 'geliefert' }) } } },
+    { lieferant: 'D', weg: 'hersteller', eintrag: { status: 'raus', rausAm: '2026-12-04T10:00:00.000Z', belegvermerke: { rechnung: r({ beiStatus: 'bestellt' }) } } },
+  ] });
+  assert.deepEqual(m.D.vorschlaege, { gesamt: 1, bestaetigt: 1, verworfen: 0, offen: 0 });
+  assert.equal(m.D.rechnungen, 3);
+});
+
+test('Codex Runde 2: Terminvorschlag im AB-Dialog - der gewaehlte Beleg geht vor, gesperrte und fremde Vermerke zaehlen nicht', async () => {
+  const { abTerminVorschlag } = await import('../lib/belegvermerke.mjs');
+  const e = ab => ({ belegvermerke: { ab } });
+  assert.equal(abTerminVorschlag(e({ belegId: 'alt', liefertermin: '2026-12-10' }), { id: 'neu', liefertermin: '2026-12-20' }), '2026-12-20');
+  assert.equal(abTerminVorschlag(e({ belegId: 'alt', liefertermin: '2026-12-10' }), { id: 'neu' }), '', 'Vermerk gehoert zu einem anderen Beleg');
+  assert.equal(abTerminVorschlag(e({ belegId: 'neu', liefertermin: '2026-12-10' }), { id: 'neu' }), '2026-12-10');
+  assert.equal(abTerminVorschlag(e({ belegId: 'neu', liefertermin: '2026-12-10', gesperrt: { grund: 'x' } }), { id: 'neu' }), '');
+  assert.equal(abTerminVorschlag(e({ belegId: 'alt', liefertermin: '2026-12-10' }), null), '2026-12-10', 'ohne gewaehlten Beleg gilt der Vermerk');
+  assert.equal(abTerminVorschlag(null, null), '');
+});

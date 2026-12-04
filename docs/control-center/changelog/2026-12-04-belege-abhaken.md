@@ -15,3 +15,6 @@
   eines Lieferanten ohne lesbare Mengen im Beleg bleiben bewusst beim Klick. Schalter ohne Datei: trocken.
 - **Nächste Stufe:** Stufe 3 (Versandmeldung mit Sendungsnummer setzt „versendet“) erst nach Auswertung der Messung,
   ab 18.12.2026 (Werkbank).
+- Codex-Review Runde 2 (3 P2): „Rückstand“/„Nachlieferung“ im Beleg-PDF stoppen wie eine Teilrechnung; die Messung
+  zählt nur Vorschläge, die es geben konnte (nicht Lagerware, nicht erst nach „Bestellt“ erfasst, Feld `beiStatus`);
+  der Dialog „AB prüfen“ belegt den Termin des gewählten Belegs vor, nie den eines gesperrten oder fremden Vermerks.

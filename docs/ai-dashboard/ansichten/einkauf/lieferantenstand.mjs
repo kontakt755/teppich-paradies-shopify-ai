@@ -11,6 +11,7 @@ import { AB_PRUEFPUNKTE, lieferantenStand } from '../../lib/beschaffung.mjs';
 import { lieferantName } from '../../lib/einkauf-lieferanten.mjs';
 import { lieferwegVon, istLagerware } from '../../lib/lieferweg.mjs';
 import { alleAuftraege, afEintragFuer, ladeStandNeu, einkauf } from './auftragsfluss.mjs';
+import { abTerminVorschlag } from '../../lib/belegvermerke.mjs';
 import { belege } from './belege.mjs';
 
 /** Positionen, fuer die ein Lieferantenstand gilt: Ware beim Lieferanten - kein Muster, keine Eigenleistung, keine Lagerware. */
@@ -167,7 +168,7 @@ function openAb(p, belegId = null) {
   ].filter(([, v]) => v);
   const hinweise = belegHinweise(p, beleg);
   // Liefertermin laut AB (Belegvermerk des Postfach-Dienstes oder der gewaehlte Beleg): nur vorbelegt - bestaetigt ist er erst mit diesem Dialog.
-  const terminVorschlag = e?.belegvermerke?.ab?.liefertermin || beleg?.liefertermin || '';
+  const terminVorschlag = abTerminVorschlag(e, beleg);
   const form = dialog('Auftragsbestätigung prüfen', p, `
     <div class="notice"><b>Unsere Bestellung</b>${unsere.map(([k, v]) => `<div class="small">${esc(k)}: ${esc(v)}</div>`).join('')}</div>
     ${beleg ? `<div class="notice"><b>Beleg</b> <a href="${esc(beleg.viewUrl || '#')}" target="_blank" rel="noopener noreferrer">${esc(beleg.betreff || 'In Gmail öffnen')}</a><div class="small muted">${esc(String(beleg.auszug || '').slice(0, 600))}</div>${hinweise.map(h => `<div class="small wait-warn">${esc(h)}</div>`).join('')}</div>` : ''}

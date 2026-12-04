@@ -397,6 +397,8 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     if (gleich && !alt.gesperrt) { unveraendert += 1; continue; }
     // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
     if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;
+    // Fuer die Messung: nur wer bei "Bestellt" erfasst wurde, konnte einen Hinweis "vermutlich versendet" ausloesen.
+    if (v.art === 'rechnung') neu.beiStatus = alt?.belegId === belegId && alt.beiStatus ? alt.beiStatus : bisher.status;
     Object.assign(neu, { quelle: 'beleg', grund: clip(v.grund, 160) || null, erfasstAm: zeit });
     bv[v.art] = neu;
     alle[key] = { ...bisher, belegvermerke: bv,

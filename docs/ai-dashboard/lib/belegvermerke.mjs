@@ -107,9 +107,11 @@ export function teilHinweis(beleg) {
   return beleg?.pdf?.teil === true || TEIL.test(normalisiere([beleg?.betreff, beleg?.auszug, ...(beleg?.anhaenge || [])].filter(Boolean).join('\n')));
 }
 
-const TEIL_PDF = /teil-?(?:lieferung|rechnung|menge|sendung)(?!en)|rest-?(?:menge|lieferung)(?!en)|teilweise (?:geliefert|berechnet|versandt|versendet)/;
+const TEIL_PDF = /teil-?(?:lieferung|rechnung|menge|sendung)(?!en)|rest-?(?:menge|lieferung)(?!en)|teilweise (?:geliefert|berechnet|versandt|versendet)|\b(?:liefer)?rueckstand\b|\bnachlieferung\b/;
 
 /**
+ * Rueckstand/Nachlieferung zaehlen nur als ganzes Wort ("Zahlungsrueckstand", "Nachlieferungen bleiben vorbehalten"
+ * sind Lieferbedingungen).
  * Teilrechnung/Teillieferung im Text des Beleg-PDF (Codex-Review #2620): steht sie nur dort, waere der Mailtext
  * neutral. Die Mehrzahl ("Teillieferungen sind zulaessig") ist ein Satz aus den Lieferbedingungen und zaehlt nicht.
  */
@@ -246,6 +248,17 @@ export function versandVorschlag(p, eintrag) {
   return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich unterwegs zu uns (${von})${lw.weg === 'kettler' ? ' – geht zum Kettler' : ''}` };
 }
 
+/**
+ * Liefertermin, den der Dialog "AB pruefen" vorbelegt: der gewaehlte Beleg geht vor; der Belegvermerk zaehlt nur,
+ * wenn er nicht gesperrt ist und zu diesem Beleg gehoert (oder kein Beleg gewaehlt ist).
+ */
+export function abTerminVorschlag(eintrag, beleg) {
+  if (beleg?.liefertermin) return beleg.liefertermin;
+  const ab = eintrag?.belegvermerke?.ab;
+  if (!ab?.liefertermin || ab.gesperrt || (beleg?.id && ab.belegId !== beleg.id)) return '';
+  return ab.liefertermin;
+}
+
 /** Hinweise einer Bestellung fuer die Bestellliste: je Position mit Vorschlag einer. */
 export function versandVorschlaege(positionen = [], eintragVon = () => null) {
   return positionen.filter(p => p?.lineItemId).map((p) => {
@@ -285,6 +298,9 @@ export function messungAus({ positionen = [], belege = [] } = {}) {
     const tage = ende ? tageZwischen(r.datum, ende) : null;
     if (tage !== null) m.tage.push(tage);
     if (r.amVersandtag !== true || r.gesperrt) continue;
+    // Nur Vorschlaege, die es geben konnte (Codex-Review #2620, Runde 2): kein Hinweis bei Lagerware oder unbekanntem
+    // Weg, und keiner, wenn die Position beim Erfassen schon ueber "Bestellt" hinaus war (`beiStatus`).
+    if (!weg || weg === 'lager' || (r.beiStatus && r.beiStatus !== 'bestellt')) continue;
     // Nur echte Vorschlaege zaehlen: war die Buchung schon da, als der Vermerk entstand, hat niemand einen Hinweis
     // gesehen (Codex-Review #2620) - das ist eine nachtraeglich erfasste Rechnung, keine Bestaetigung.
     if (ende && r.erfasstAm && Date.parse(ende) < Date.parse(r.erfasstAm)) { m.nachtraeglich += 1; continue; }
