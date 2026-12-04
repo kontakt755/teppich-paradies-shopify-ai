@@ -219,9 +219,9 @@
           "block_order": [
             "tp_bildnachweis_mobil",
             "group_icgrde",
-            "tp_bewertungsbeleg_night1",
             "divider_VJhene",
             "tp_anfrage_formular",
+            "tp_bewertungsbeleg_night1",
             "tp_bildnachweis_desktop"
           ]
         }

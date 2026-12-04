@@ -332,7 +332,6 @@
           },
           "block_order": [
             "teppich_header_group",
-            "tp_bewertungsbeleg_teppich",
             "tp_teppich_vorteile_main",
             "tp_aktion_hinweis",
             "divider_teppich_main",
@@ -342,6 +341,7 @@
             "tp_teppich_wunschmass_main",
             "tp_muster_cta_1",
             "buy_buttons_teppich_main",
+            "tp_bewertungsbeleg_teppich",
             "tp_teppich_versand_main",
             "tp_teppich_auf_einen_blick_main",
             "tp_teppich_description_style",
