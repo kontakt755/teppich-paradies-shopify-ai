@@ -284,6 +284,10 @@ export function drucklisteSchreiben(privat, ergebnis, { weasyprint = process.env
   return `${basis}.html`;
 }
 
+/** Taegliche Erinnerung an den fehlenden Kontoauszug nur in diesem Stundenfenster (Berlin). */
+export const ERINNERUNG_AB_STUNDE = 9;
+export const ERINNERUNG_BIS_STUNDE = 19;
+
 async function telegram(privat, text, senden) {
   const t = leseTelegram(privat);
   if (!t.ok) return `kein Telegram: ${t.grund}`;
@@ -325,15 +329,19 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   const ergebnis = lauf({ privat, schreiben: false, jetzt, downloads, liste: false });
   const auszugFehlt = auszugZuAlt(ergebnis.auszugBis, heute);
   const neu = entwurfAus({ woche, ergebnis, zeilen: ergebnis.zeilen, jetzt, auszugFehlt });
+  const auszugBitte = `bitte Commerzbank-Umsätze als CSV hier im Chat senden oder in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`;
   if (aktuell && aktuell.id === neu.id && aktuell.stand === neu.stand) {
-    schreibeEntwurf(privat, { ...aktuell, geprueftAm: jetzt.toISOString(), auszugBis: neu.auszugBis });
+    // Fehlt der Auszug weiter: einmal am Tag erinnern (Benutzer 04.12.2026), nur tagsueber.
+    const erinnern = aktuell.stand === 'auszug-fehlt' && aktuell.erinnertAm !== heute && stunde >= ERINNERUNG_AB_STUNDE && stunde < ERINNERUNG_BIS_STUNDE;
+    schreibeEntwurf(privat, { ...aktuell, geprueftAm: jetzt.toISOString(), auszugBis: neu.auszugBis, ...(erinnern ? { erinnertAm: heute } : {}) });
+    if (erinnern) return { schritt: 'erinnert', stand: aktuell.stand, telegram: await telegram(privat, `Erinnerung Sammelüberweisung: Kontoauszug fehlt noch – ${auszugBitte}`, telegramSenden) };
     return { schritt: 'unveraendert', stand: aktuell.stand };
   }
-  schreibeEntwurf(privat, neu);
+  schreibeEntwurf(privat, auszugFehlt ? { ...neu, erinnertAm: heute } : neu);
   // Nichts zu zahlen: keine Karte, keine Nachricht; der naechste Lauf prueft wieder (neue Rechnungen).
   if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt
-    ? `Sammelüberweisung: bitte Commerzbank-Umsätze als CSV in Downloads speichern oder die CSV hier im Chat senden (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`
+    ? `Sammelüberweisung: Kontoauszug fehlt – ${auszugBitte}`
     : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Control Center → Freigaben.`;
   return { schritt: neu.stand, id: neu.id, zahlungen: neu.zahlungen, summe: neu.summe, telegram: await telegram(privat, text, telegramSenden) };
 }

@@ -5,7 +5,9 @@
  *   1. Ab Freitag 10 Uhr (Berlin) entsteht je Woche EIN Entwurf in zahlungen/entwurf.json - ohne Datei, ohne Vormerkung.
  *   2. Ist die letzte Buchung im Kontoauszug aelter als AUSZUG_ANFRAGE_TAGE, steht der Entwurf auf
  *      "auszug-fehlt": Karte im Control Center plus Telegram mit der Bitte um einen Commerzbank-CSV-Export.
- *      Jede Stunde wird erneut geprueft; liegt ein frischer Export in Downloads, geht es weiter.
+ *      Jede Stunde wird erneut geprueft; liegt ein frischer Export in Downloads oder kam er per Telegram
+ *      (operations/lib/auszug-telegram.mjs), geht es weiter. Fehlt er weiter, erinnert Telegram einmal am Tag
+ *      (9 bis 19 Uhr, Feld erinnertAm im Entwurf; Benutzer 04.12.2026).
  *   3. Sonst "wartet-freigabe": Karte "Sammelueberweisung freigeben" in der Freigabe-Liste (nur Inhaber).
  *   4. Haken "erledigt" = Freigabe: erst dann entstehen Datei, Vormerkung, Druckliste und die Mail an verkauf@.
  *      Weicht die Auswahl inzwischen vom Entwurf ab, entsteht ein neuer Entwurf statt einer Datei.
