@@ -254,3 +254,48 @@ test('PDF-Angaben: Bestellnummer und Liefertermin aus dem PDF, einmal je Beleg, 
   assert.ok(!JSON.stringify(d).includes('GEHEIM'), 'kein PDF-Text in der Ablage');
   assert.deepEqual(await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang: { benutzer: 'a', passwort: 'test-passwort' } }), { gelesen: 0, offen: 0 });
 });
+
+// ---------------------------------------------------------------- Codex-Review #2620, Runde 1
+
+test('sperren: bestehender Vermerk wird gesperrt (Verlauf), bleibt bei Wiederholung gesperrt und wird mit gueltigem Beleg wieder frei', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1', { ueber: 'kunde' });
+  setzeBelegvermerke(f, [vermerk()], { jetzt });
+  const sperre = { orderId: '1001', lineItemId: 'l1', art: 'rechnung', belegId: 'm2', grund: 'Storno vom Lieferanten offen' };
+  const r = setzeBelegvermerke(f, [], { jetzt, sperren: [sperre] });
+  assert.equal(r.gesperrt.length, 1);
+  const e = leseAlle(f)['1001::l1'];
+  assert.deepEqual(e.belegvermerke.rechnung.gesperrt, { am: jetzt.toISOString(), grund: 'Storno vom Lieferanten offen' });
+  assert.equal(e.status, 'bestellt');
+  assert.equal(e.verlauf.at(-1).aktion, 'Belegvermerk gesperrt: Rechnung');
+  const vorher = fs.readFileSync(f, 'utf8');
+  assert.equal(setzeBelegvermerke(f, [], { jetzt, sperren: [sperre] }).gesperrt.length, 0);
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher, 'zweite Sperre schreibt nichts');
+  assert.equal(setzeBelegvermerke(f, [], { jetzt, sperren: [{ ...sperre, belegId: 'anderer' }] }).gesperrt.length, 0, 'nur der genannte Beleg');
+  const frei = setzeBelegvermerke(f, [vermerk()], { jetzt });
+  assert.equal(frei.gesetzt.length, 1);
+  assert.equal(leseAlle(f)['1001::l1'].belegvermerke.rechnung.gesperrt, undefined);
+});
+
+test('Lauf: kommt nach dem Vermerk ein Storno, verschwindet der Hinweis beim naechsten Lauf', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  const kontext = szene(dir);
+  vermerkeLauf({ privatDir: dir, kontext: kontext(), modus: 'scharf', jetzt });
+  const mitStorno = () => { const k = kontext(); k.belege.push(beleg('s1', 'storno', '1001', 'D')); return k; };
+  const r = vermerkeLauf({ privatDir: dir, kontext: mitStorno(), modus: 'scharf', jetzt });
+  assert.equal(r.gesperrt, 2, 'AB und Rechnung der stornierten Bestellung');
+  assert.deepEqual(r.vorschlaege, { versendet: 0, unterwegs: 1 });
+  assert.ok(leseAlle(f)['1001::l1'].belegvermerke.rechnung.gesperrt);
+  assert.equal(vermerkeLauf({ privatDir: dir, kontext: mitStorno(), modus: 'scharf', jetzt }).gesperrt, 0);
+});
+
+test('PDF-Angaben: Teilrechnung im PDF wird als Kennzeichen abgelegt', async () => {
+  const { pdfAngabenSetzen } = await import('../lib/lieferbelege.mjs');
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: { r1: { id: 'r1', art: 'rechnung', refs: {} }, r2: { id: 'r2', art: 'rechnung', refs: {} } } }));
+  pdfAngabenSetzen({ r1: { nummern: [], liefertermin: null, teil: true }, r2: { nummern: [], liefertermin: null, teil: false } }, { privatDir: dir, jetzt });
+  const b = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.equal(b.r1.pdf.teil, true);
+  assert.equal(b.r2.pdf.teil, undefined);
+});

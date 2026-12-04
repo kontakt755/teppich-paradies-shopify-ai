@@ -71,6 +71,7 @@ function belegvermerkeKaputt(bv) {
     if (v == null) return false;
     if (typeof v !== 'object' || Array.isArray(v) || typeof v.belegId !== 'string' || typeof v.datum !== 'string' || v.quelle !== 'beleg') return true;
     if (v.liefertermin != null && !gueltigerTag(v.liefertermin)) return true;
+    if (v.gesperrt != null && (typeof v.gesperrt !== 'object' || Array.isArray(v.gesperrt))) return true;
     return v.vorschlag != null && (typeof v.vorschlag !== 'object' || Array.isArray(v.vorschlag) || typeof v.vorschlag.entscheidung !== 'string');
   });
 }
@@ -363,6 +364,8 @@ export function setzeHerstellerVersand(file, { orderId, lineItemId, actor, an = 
  * - `aktualisiertAm/Von` bleiben: der Dienst ist keine handelnde Person;
  * - ein zurueckgenommener Vermerk (nimmBelegvermerkZurueck) wird nicht wieder gesetzt;
  * - derselbe Vermerk noch einmal aendert nichts (idempotent, die Datei wird dann nicht geschrieben).
+ * - `sperren`: ein bestehender Vermerk, der heute nicht mehr gesetzt wuerde (spaeterer Storno, geloeste Zuordnung,
+ *   Teilrechnung im PDF), bekommt `gesperrt { am, grund }` - er traegt dann keinen Hinweis mehr.
  * Was gesetzt werden darf, entscheidet planeVermerke (docs/ai-dashboard/lib/belegvermerke.mjs); hier wird
  * jede Angabe noch einmal geprueft. Wie alle Schreiber dieser Datei: lesen, aendern, sofort schreiben.
  *
@@ -370,7 +373,7 @@ export function setzeHerstellerVersand(file, { orderId, lineItemId, actor, an = 
  * @param {{jetzt?: Date, trocken?: boolean}} [opt]  trocken: Ergebnis wie scharf, geschrieben wird nichts
  * @returns {{gesetzt: object[], unveraendert: number, abgelehnt: object[]}}
  */
-export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), trocken = false } = {}) {
+export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), trocken = false, sperren = [] } = {}) {
   const alle = leseAlle(file);
   const zeit = jetzt.toISOString();
   const gesetzt = [];
@@ -390,17 +393,31 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     if (v.art === 'ab' && gueltigerTag(v.liefertermin)) neu.liefertermin = v.liefertermin;
     if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
     const alt = bv[v.art];
-    if (alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null))) { unveraendert += 1; continue; }
+    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null));
+    if (gleich && !alt.gesperrt) { unveraendert += 1; continue; }
     // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
     if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;
     Object.assign(neu, { quelle: 'beleg', grund: clip(v.grund, 160) || null, erfasstAm: zeit });
     bv[v.art] = neu;
     alle[key] = { ...bisher, belegvermerke: bv,
-      verlauf: [...(Array.isArray(bisher.verlauf) ? bisher.verlauf : []), { aktion: `Belegvermerk gesetzt: ${BELEG_WORT[v.art]}`, am: zeit, von: BELEG_ACTOR, belegId, ...(alt ? { vorher: alt } : {}) }].slice(-100) };
+      verlauf: [...(Array.isArray(bisher.verlauf) ? bisher.verlauf : []), { aktion: `${gleich ? 'Belegvermerk wieder gültig' : 'Belegvermerk gesetzt'}: ${BELEG_WORT[v.art]}`, am: zeit, von: BELEG_ACTOR, belegId, ...(alt ? { vorher: alt } : {}) }].slice(-100) };
     gesetzt.push({ orderId: String(v.orderId), lineItemId: String(v.lineItemId), art: v.art, belegId });
   }
-  if (gesetzt.length && !trocken) schreibeAlle(file, alle);
-  return { gesetzt, unveraendert, abgelehnt };
+  // Sperren (planeVermerke.sperren): der Vermerk bleibt nachvollziehbar stehen, traegt aber keinen Hinweis mehr.
+  // Nur genau der genannte Beleg; ein gueltiger Vermerk aus demselben Lauf (oben) hebt die Sperre wieder auf.
+  const gesperrt = [];
+  for (const sp of Array.isArray(sperren) ? sperren : []) {
+    const key = positionKey(sp?.orderId, sp?.lineItemId);
+    const bisher = key ? alle[key] : null;
+    const alt = BELEG_ARTEN.includes(sp?.art) ? bisher?.belegvermerke?.[sp.art] : null;
+    if (!alt || alt.gesperrt || alt.belegId !== sp.belegId || gesetzt.some(g => g.orderId === String(sp.orderId) && g.lineItemId === String(sp.lineItemId) && g.art === sp.art)) continue;
+    const grund = clip(sp.grund, 160) || 'nicht mehr gültig';
+    alle[key] = { ...bisher, belegvermerke: { ...bisher.belegvermerke, [sp.art]: { ...alt, gesperrt: { am: zeit, grund } } },
+      verlauf: [...(Array.isArray(bisher.verlauf) ? bisher.verlauf : []), { aktion: `Belegvermerk gesperrt: ${BELEG_WORT[sp.art]}`, am: zeit, von: BELEG_ACTOR, belegId: alt.belegId, grund }].slice(-100) };
+    gesperrt.push({ orderId: String(sp.orderId), lineItemId: String(sp.lineItemId), art: sp.art, belegId: alt.belegId });
+  }
+  if ((gesetzt.length || gesperrt.length) && !trocken) schreibeAlle(file, alle);
+  return { gesetzt, unveraendert, abgelehnt, gesperrt };
 }
 
 /**

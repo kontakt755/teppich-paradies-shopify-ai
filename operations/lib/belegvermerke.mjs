@@ -76,24 +76,26 @@ function offeneVorschlaege(kandidaten, eintragVon) {
  */
 export function vermerkeLauf({ privatDir, kontext, modus = null, jetzt = new Date() } = {}) {
   const m = MODI.includes(modus) ? modus : leseBelegEinstellungen(privatDir).vermerke;
-  if (m === 'aus') return { modus: 'aus', gesetzt: 0, unveraendert: 0, gestoppt: 0, arten: {}, gruende: {}, vorschlaege: { versendet: 0, unterwegs: 0 } };
+  if (m === 'aus') return { modus: 'aus', gesetzt: 0, unveraendert: 0, gestoppt: 0, gesperrt: 0, arten: {}, gruende: {}, vorschlaege: { versendet: 0, unterwegs: 0 } };
   const plan = planeVermerke(kontext);
   const datei = auftragsstatusPfad(privatDir);
-  const r = setzeBelegvermerke(datei, plan.setzen, { jetzt, trocken: m !== 'scharf' });
+  const r = setzeBelegvermerke(datei, plan.setzen, { jetzt, trocken: m !== 'scharf', sperren: plan.sperren });
   // Was der Schreibweg selbst ablehnt (Stand hat sich seit dem Lesen geaendert), zaehlt wie gestoppt.
   const gestoppt = [...plan.gestoppt, ...r.abgelehnt];
   const frisch = m === 'scharf' ? leseAlle(datei) : null;
   // Trocken: so, als waeren die Vermerke gesetzt - sonst zeigte der Probelauf nie einen Vorschlag.
   const geplant = new Map(plan.setzen.filter(v => v.art === 'rechnung').map(v => [`${v.orderId}::${v.lineItemId}`, v]));
+  const gesperrtGeplant = new Set(plan.sperren.filter(x => x.art === 'rechnung').map(x => `${x.orderId}::${x.lineItemId}`));
   const eintragVon = (k, p) => {
     const key = `${k.orderId}::${p.lineItemId}`;
     if (frisch) return frisch[key] || null;
     const v = geplant.get(key);
-    const e = p.eintrag || null;
+    let e = p.eintrag || null;
+    if (e?.belegvermerke?.rechnung && gesperrtGeplant.has(key)) e = { ...e, belegvermerke: { ...e.belegvermerke, rechnung: { ...e.belegvermerke.rechnung, gesperrt: { grund: 'Probelauf' } } } };
     return v && e ? { ...e, belegvermerke: { ...(e.belegvermerke || {}), rechnung: { ...(e.belegvermerke?.rechnung || {}), belegId: v.belegId, datum: v.datum, amVersandtag: v.amVersandtag, quelle: 'beleg' } } } : e;
   };
   const ergebnis = {
-    modus: m, gesetzt: r.gesetzt.length, unveraendert: r.unveraendert, gestoppt: gestoppt.length,
+    modus: m, gesetzt: r.gesetzt.length, unveraendert: r.unveraendert, gestoppt: gestoppt.length, gesperrt: r.gesperrt.length,
     arten: zaehle(r.gesetzt, v => v.art), gruende: zaehle(gestoppt, g => g.grund.replace(/\d+ verschiedene/, 'verschiedene')),
     vorschlaege: offeneVorschlaege(kontext.kandidaten || [], eintragVon),
   };
@@ -102,7 +104,7 @@ export function vermerkeLauf({ privatDir, kontext, modus = null, jetzt = new Dat
   const jeTag = { ...(alt.gesetztJeTag || {}) };
   if (m === 'scharf') jeTag[heute] = (jeTag[heute] || 0) + ergebnis.gesetzt;
   schreibeStand(privatDir, {
-    am: jetzt.toISOString(), modus: m, letzterLauf: { gesetzt: ergebnis.gesetzt, unveraendert: ergebnis.unveraendert, gestoppt: ergebnis.gestoppt, arten: ergebnis.arten, gruende: ergebnis.gruende },
+    am: jetzt.toISOString(), modus: m, letzterLauf: { gesetzt: ergebnis.gesetzt, unveraendert: ergebnis.unveraendert, gestoppt: ergebnis.gestoppt, gesperrt: ergebnis.gesperrt, arten: ergebnis.arten, gruende: ergebnis.gruende },
     vorschlaege: ergebnis.vorschlaege,
     gesetztJeTag: Object.fromEntries(Object.entries(jeTag).sort().slice(-TAGE_MAX)),
   });
@@ -124,6 +126,7 @@ export function messung({ kontext } = {}) {
     const regel = kontext?.stammdaten?.lieferanten?.[id]?.rechnungAmVersandtag;
     const teile = [];
     if (v.gesamt) teile.push(`${v.gesamt} Vorschläge, ${v.bestaetigt} bestätigt, ${v.verworfen} verworfen, ${v.offen} offen · Trefferquote ${m.trefferquote === null ? 'noch offen' : `${m.trefferquote} %`}`);
+    if (m.nachtraeglich) teile.push(`${m.nachtraeglich} Rechnungen erst nach der Buchung erfasst (zählen nicht als Vorschlag)`);
     teile.push(`Rechnungen ${m.rechnungen}${m.tage.length ? ` · Tage Rechnung→Buchung: Median ${median(m.tage)}, 0–1 Tage bei ${m.tage.filter(t => t >= 0 && t <= 1).length} von ${m.tage.length}` : ''}`);
     teile.push(`Versandmeldungen ${m.versandmeldungen.gesamt}, mit Sendungsnummer ${m.versandmeldungen.mitSendungsnummer}, sicher zugeordnet ${m.versandmeldungen.sicherZugeordnet}`);
     teile.push(`Regel: ${regel === true ? 'Rechnung am Versandtag' : regel === false ? 'Rechnung ist Buchhaltung' : 'nicht geprüft'}`);

@@ -35,7 +35,7 @@ import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { domainVon, FREEMAIL, pdfNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
-import { lieferterminAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { lieferterminAusText, teilImPdf } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -134,7 +134,7 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
   const angaben = Object.fromEntries(Object.entries(texte).map(([id, pdfs]) => {
     const text = pdfs.filter(Boolean).join('\n');
     const b = offen.find(x => x.id === id);
-    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null }];
+    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null, teil: teilImPdf(text) }];
   }));
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
   return { gelesen: n.gelesen, offen: offen.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin };

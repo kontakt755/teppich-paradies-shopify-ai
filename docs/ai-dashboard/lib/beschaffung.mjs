@@ -121,8 +121,9 @@ export function beschaffungText(eintrag) {
   // Belegvermerke des Postfach-Dienstes (lib/belegvermerke.mjs): Hinweise mit Quelle "beleg", nie eine Bestaetigung.
   const v = eintrag?.status ? eintrag.belegvermerke : null;
   const kurz = iso => datumText(iso).slice(0, 6);
-  if (v?.ab && !b.ab) teile.push(`AB da (${kurz(v.ab.datum)}, laut Beleg, noch nicht geprüft)`);
-  if (v?.ab?.liefertermin && !b.ab && !b.liefertermin) teile.push(`Liefertermin laut AB ${datumText(v.ab.liefertermin)} (Vorschlag)`);
-  if (v?.rechnung) teile.push(`Rechnung da (${kurz(v.rechnung.datum)})`);
+  // Gesperrte Vermerke (spaeterer Storno, geloeste Zuordnung) zeigt der Text nicht mehr.
+  if (v?.ab && !v.ab.gesperrt && !b.ab) teile.push(`AB da (${kurz(v.ab.datum)}, laut Beleg, noch nicht geprüft)`);
+  if (v?.ab?.liefertermin && !v.ab.gesperrt && !b.ab && !b.liefertermin) teile.push(`Liefertermin laut AB ${datumText(v.ab.liefertermin)} (Vorschlag)`);
+  if (v?.rechnung && !v.rechnung.gesperrt) teile.push(`Rechnung da (${kurz(v.rechnung.datum)})`);
   return teile.join(' · ');
 }

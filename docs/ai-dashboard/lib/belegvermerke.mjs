@@ -104,7 +104,17 @@ const TEIL = /teil-?lieferung|teil-?rechnung|teil-?menge|teil-?sendung|rest-?men
 
 /** Nennt der Beleg eine Teillieferung oder Teilrechnung? Dann ist "alles da/alles versendet" nicht belegt. */
 export function teilHinweis(beleg) {
-  return TEIL.test(normalisiere([beleg?.betreff, beleg?.auszug, ...(beleg?.anhaenge || [])].filter(Boolean).join('\n')));
+  return beleg?.pdf?.teil === true || TEIL.test(normalisiere([beleg?.betreff, beleg?.auszug, ...(beleg?.anhaenge || [])].filter(Boolean).join('\n')));
+}
+
+const TEIL_PDF = /teil-?(?:lieferung|rechnung|menge|sendung)(?!en)|rest-?(?:menge|lieferung)(?!en)|teilweise (?:geliefert|berechnet|versandt|versendet)/;
+
+/**
+ * Teilrechnung/Teillieferung im Text des Beleg-PDF (Codex-Review #2620): steht sie nur dort, waere der Mailtext
+ * neutral. Die Mehrzahl ("Teillieferungen sind zulaessig") ist ein Satz aus den Lieferbedingungen und zaehlt nicht.
+ */
+export function teilImPdf(text) {
+  return TEIL_PDF.test(normalisiere(String(text ?? '').slice(0, 200000)));
 }
 
 // ---------------------------------------------------------------- Stufe 1: was darf der Dienst eintragen?
@@ -122,6 +132,7 @@ const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
  * @returns {{setzen: object[], gestoppt: object[]}}
  *   setzen   [{ orderId, lineItemId, art, belegId, datum, menge, liefertermin?, amVersandtag?, grund }]
  *   gestoppt [{ orderId, lineItemId|null, belegId, art, grund }] - nur Zaehlung und Probelauf, kein eigenes To-do
+ *   sperren  [{ orderId, lineItemId, art, belegId, grund }] - bestehende Vermerke, die heute nicht mehr gesetzt wuerden
  */
 export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null } = {}) {
   const setzen = [];
@@ -178,6 +189,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       if (art === 'rechnung' && e.beschaffung?.ab?.pruefung?.menge === 'abweichung') { halt('AB weicht bei der Menge ab'); continue; }
       let menge = null;
       if (zeilen) {
+        // Eine Belegzeile darf nicht fuer zwei Positionen derselben Artikelnummer herhalten (Codex-Review #2620).
+        if (p.sku && positionen.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) { halt('mehrere Positionen tragen dieselbe Artikelnummer'); continue; }
         const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) : null;
         if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
         if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
@@ -189,7 +202,23 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       setzen.push(v);
     }
   }
-  return { setzen, gestoppt };
+  // Bestehende Vermerke gegen den heutigen Stand pruefen (Codex-Review #2620): kommt spaeter ein Storno, wird die
+  // Zuordnung geloest oder nennt das PDF eine Teilrechnung, darf der alte Vermerk keinen Hinweis mehr tragen.
+  const geplant = new Set(setzen.map(v => `${v.orderId}|${v.lineItemId}|${v.art}`));
+  const sperren = [];
+  for (const k of kandidaten) for (const p of k.positionen || []) {
+    const bv = p.eintrag?.belegvermerke;
+    if (!bv || !p.eintrag.status) continue;
+    for (const art of VERMERK_ARTEN) {
+      const v = bv[art];
+      if (!v || geplant.has(`${k.orderId}|${p.lineItemId}|${art}`)) continue;
+      if (art === 'ab' && !['bestellt', 'geliefert'].includes(p.eintrag.status)) continue;
+      const grund = gestoppt.find(g => g.orderId === k.orderId && g.art === art && (g.lineItemId === p.lineItemId || g.lineItemId === null))?.grund
+        || 'Beleg ist dieser Bestellung nicht mehr sicher zugeordnet';
+      sperren.push({ orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: v.belegId, grund });
+    }
+  }
+  return { setzen, gestoppt, sperren };
 }
 
 // ---------------------------------------------------------------- Stufe 2: Hinweis an der Position
@@ -207,7 +236,7 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
 export function versandVorschlag(p, eintrag) {
   if (!eintrag || eintrag.status !== 'bestellt') return null;
   const r = eintrag.belegvermerke?.rechnung;
-  if (!r || r.amVersandtag !== true || r.vorschlag?.entscheidung === 'verworfen') return null;
+  if (!r || r.gesperrt || r.amVersandtag !== true || r.vorschlag?.entscheidung === 'verworfen') return null;
   const lw = lieferwegVon(p, eintrag, { vorschlag: false });
   if (!lw || lw.weg === 'lager') return null;
   const von = `Rechnung vom ${tagKurz(r.datum)}`;
@@ -244,7 +273,7 @@ const tageZwischen = (von, bis) => {
  */
 export function messungAus({ positionen = [], belege = [] } = {}) {
   const je = {};
-  const fuer = id => (je[id] ||= { rechnungen: 0, tage: [], vorschlaege: { gesamt: 0, bestaetigt: 0, verworfen: 0, offen: 0 }, trefferquote: null,
+  const fuer = id => (je[id] ||= { rechnungen: 0, tage: [], nachtraeglich: 0, vorschlaege: { gesamt: 0, bestaetigt: 0, verworfen: 0, offen: 0 }, trefferquote: null,
     versandmeldungen: { gesamt: 0, mitSendungsnummer: 0, sicherZugeordnet: 0 } });
   for (const { lieferant, weg, eintrag: e } of positionen) {
     const r = e?.belegvermerke?.rechnung;
@@ -255,7 +284,10 @@ export function messungAus({ positionen = [], belege = [] } = {}) {
     const ende = zuKunde ? (e.rausAm || (e.status === 'erledigt' ? e.erledigtAm : null)) : (e.geliefertAm || e.rausAm || null);
     const tage = ende ? tageZwischen(r.datum, ende) : null;
     if (tage !== null) m.tage.push(tage);
-    if (r.amVersandtag !== true) continue;
+    if (r.amVersandtag !== true || r.gesperrt) continue;
+    // Nur echte Vorschlaege zaehlen: war die Buchung schon da, als der Vermerk entstand, hat niemand einen Hinweis
+    // gesehen (Codex-Review #2620) - das ist eine nachtraeglich erfasste Rechnung, keine Bestaetigung.
+    if (ende && r.erfasstAm && Date.parse(ende) < Date.parse(r.erfasstAm)) { m.nachtraeglich += 1; continue; }
     m.vorschlaege.gesamt += 1;
     if (r.vorschlag?.entscheidung === 'verworfen') m.vorschlaege.verworfen += 1;
     else if (ende) m.vorschlaege.bestaetigt += 1;

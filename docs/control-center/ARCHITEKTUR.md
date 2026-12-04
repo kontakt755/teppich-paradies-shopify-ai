@@ -2075,6 +2075,11 @@ und jede Rechnung von Hand abhakt. Mit Codex und Gemini abgestimmt, in drei Stuf
   Beleg oder mit kleinerer Stückzahl, mehrere Positionen ohne lesbare Mengen, Beleg von vor der Bestellung,
   AB mit geprüfter Mengenabweichung, zurückgenommener Vermerk. Regeln: `planeVermerke`
   (`docs/ai-dashboard/lib/belegvermerke.mjs`).
+- **Gegenbeleg nach dem Vermerk** (Codex-Review #2620): Jeder Lauf prüft bestehende Vermerke gegen den heutigen
+  Stand. Kommt später ein Storno, wird die Zuordnung gelöst oder nennt das PDF eine Teilrechnung, bekommt der Vermerk
+  `gesperrt { am, grund }` – er bleibt im Verlauf nachvollziehbar, trägt aber keinen Hinweis und keinen Text mehr.
+  Wird der Beleg wieder gültig, hebt der nächste Lauf die Sperre auf. Zwei Positionen mit derselben Artikelnummer
+  teilen sich nie eine Belegzeile (gestoppt).
 - **Protokoll und Rücknahme:** jeder Vermerk steht mit „Belegdienst“ und Beleg im `verlauf` der Position.
   `nimmBelegvermerkZurueck` (API `POST /api/einkauf/auftragsstatus`, `aktion: 'belegvermerk'`, `schritt: 'zurueck'`,
   `art`) entfernt ihn und merkt den Beleg unter `zurueck` – der nächste Lauf setzt ihn nicht wieder. „Zurück auf
@@ -2098,12 +2103,15 @@ freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehm
 ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer
 (`refs.pdfNummern` – der Lieferant druckt sie als Kommission) und bei einer AB den Liefertermin. Eine Nummer im PDF
 ordnet so streng zu wie eine im Betreff: sicher nur, wenn **jede** Nummer eine Bestellung mit Ware dieses hinterlegten
-Lieferanten ist, sonst Vorschlag. Gespeichert werden nur Nummer, Termin und „gelesen“, nie der PDF-Text.
+Lieferanten ist, sonst Vorschlag. Steht im PDF „Teilrechnung“/„Teillieferung“/„Restmenge“ (nicht die Mehrzahl aus
+den Lieferbedingungen), merkt sich die Ablage `pdf.teil` – das stoppt die Automatik wie ein Teil-Hinweis in der Mail.
+Gespeichert werden nur Nummer, Termin, dieses Kennzeichen und „gelesen“, nie der PDF-Text.
 
 **Messung** (`npm run -s belege -- messung`, nur Kennungen und Zahlen): je Lieferant Vorschläge bestätigt (danach
 wirklich als versendet bzw. eingetroffen gebucht) / verworfen („stimmt nicht“) / offen, Trefferquote, Kalendertage
 zwischen Rechnungsdatum und unserer Buchung – auch für Lieferanten ohne Vorschlag, daran zeigt sich, ob „Rechnung am
-Versandtag“ stimmt. Versandmeldungen mit Sendungsnummer (`sendung` am Beleg, aus dem Mailtext) werden nur erfasst und
+Versandtag“ stimmt. Als Vorschlag zählt nur, was als Hinweis wirklich zu sehen war: eine Rechnung, die erst nach der
+Buchung erfasst wurde, steht getrennt als „nachträglich“. Versandmeldungen mit Sendungsnummer (`sendung` am Beleg, aus dem Mailtext) werden nur erfasst und
 gezählt. Der Sekretär-Bericht nennt in seinen Bündeln eine Zeile „Belege: x Belegvermerke gesetzt, y Vorschläge offen“.
 
 **Tests:** `docs/ai-dashboard/tests/belegvermerke.test.mjs`, `operations/tests/belegvermerke.test.mjs`

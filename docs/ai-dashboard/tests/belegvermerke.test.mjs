@@ -203,3 +203,48 @@ test('Bestellnummer im Beleg-PDF: sicher nur mit hinterlegtem Lieferanten und pa
   const folge = { id: 'f', datum: '2026-12-03T10:00:00Z', von: 'x@lieferant-d.example', domain: 'lieferant-d.example', lieferant: 'D', refs: { belegnummer: 'AB-500123', pdfNummern: ['#7777'] } };
   assert.equal(ordneAlleZu([anker, folge], k).find(x => x.id === 'f').zuordnung.stufe, 'keine');
 });
+
+// ---------------------------------------------------------------- Codex-Review #2620, Runde 1
+
+test('spaeterer Storno oder verlorene Zuordnung: der bestehende Vermerk wird gesperrt, der Hinweis verschwindet', () => {
+  const mit = { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber: 'kunde', belegvermerke: { rechnung: rechnung() } };
+  const k = [auftrag('1001', [pos('l1', { eintrag: mit })])];
+  const storno = plane([beleg('m2', 'rechnung', ['1001']), beleg('s1', 'storno', ['1001'])], k);
+  assert.deepEqual(storno.setzen, []);
+  assert.deepEqual(storno.sperren.map(s => [s.orderId, s.lineItemId, s.art, s.belegId]), [['1001', 'l1', 'rechnung', 'm2']]);
+  assert.match(storno.sperren[0].grund, /Storno/);
+  const weg = plane([beleg('m2', 'rechnung', ['1001'], { zuordnung: { stufe: 'vorschlag', orderIds: ['1001'] } })], k);
+  assert.match(weg.sperren[0].grund, /nicht mehr sicher zugeordnet/);
+  assert.deepEqual(plane([beleg('m2', 'rechnung', ['1001'])], k).sperren, [], 'alles wie gehabt: nichts zu sperren');
+  assert.equal(versandVorschlag(ware, { ...mit, belegvermerke: { rechnung: rechnung({ gesperrt: { am: 'x', grund: 'Storno vom Lieferanten offen' } }) } }), null);
+  assert.doesNotMatch(beschaffungText({ ...mit, belegvermerke: { rechnung: rechnung({ gesperrt: { am: 'x', grund: 'y' } }) } }), /Rechnung da/);
+});
+
+test('zwei Positionen mit derselben Artikelnummer: eine Belegzeile reicht nicht fuer beide – gestoppt', () => {
+  const k = [auftrag('1001', [pos('l1', { sku: 'GLEICH-1' }), pos('l2', { sku: 'gleich 1' })])];
+  const r = plane([beleg('m1', 'rechnung', ['1001'], { preise: { positionen: [{ artikel: 'GLEICH-1', menge: 1, einheit: 'ST', netto: 10 }] } })], k);
+  assert.deepEqual(r.setzen, []);
+  assert.equal(r.gestoppt.length, 2);
+  assert.match(r.gestoppt[0].grund, /dieselbe Artikelnummer/);
+});
+
+test('Teilrechnung steht nur im PDF: gestoppt; ein Satz in den Lieferbedingungen stoppt nicht', async () => {
+  const { teilImPdf } = await import('../lib/belegvermerke.mjs');
+  assert.equal(teilImPdf('TEILRECHNUNG Nr. 900123\nPos 1'), true);
+  assert.equal(teilImPdf('Restmenge folgt mit separater Lieferung'), true);
+  assert.equal(teilImPdf('Rechnung 900123\nTeillieferungen sind zulässig und werden gesondert berechnet.'), false);
+  const r = plane([beleg('m1', 'rechnung', ['1001'], { pdf: { am: 'x', teil: true } })], [auftrag('1001', [pos('l1')])]);
+  assert.deepEqual(r.setzen, []);
+  assert.match(r.gestoppt[0].grund, /Teil/);
+});
+
+test('Messung: eine nachtraeglich erfasste Rechnung (Versand lag schon davor) ist kein bestaetigter Vorschlag', () => {
+  const m = messungAus({ positionen: [
+    { lieferant: 'D', weg: 'hersteller', eintrag: { status: 'raus', rausAm: '2026-12-02T15:00:00.000Z', belegvermerke: { rechnung: rechnung({ erfasstAm: '2026-12-04T10:00:00.000Z' }) } } },
+    { lieferant: 'D', weg: 'hersteller', eintrag: { status: 'raus', rausAm: '2026-12-05T15:00:00.000Z', belegvermerke: { rechnung: rechnung({ erfasstAm: '2026-12-04T10:00:00.000Z' }) } } },
+    { lieferant: 'D', weg: 'hersteller', eintrag: { status: 'bestellt', belegvermerke: { rechnung: rechnung({ erfasstAm: '2026-12-04T10:00:00.000Z', gesperrt: { am: 'x', grund: 'y' } }) } } },
+  ] });
+  assert.deepEqual(m.D.vorschlaege, { gesamt: 1, bestaetigt: 1, verworfen: 0, offen: 0 });
+  assert.equal(m.D.nachtraeglich, 1);
+  assert.deepEqual(m.D.tage, [-1, 2], 'die Tage zaehlen fuer die Rechnungsregel trotzdem');
+});

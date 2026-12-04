@@ -421,7 +421,8 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
       const b = d.belege[id];
       if (!b || !a || typeof a !== 'object') continue;
       const nummern = (Array.isArray(a.nummern) ? a.nummern : []).filter(x => /^#\d{4,6}$/.test(String(x))).slice(0, 20);
-      b.pdf = { am: jetzt.toISOString() };
+      // teil: das PDF nennt eine Teilrechnung/Teillieferung - stoppt die Automatik (lib/belegvermerke.mjs, teilHinweis).
+      b.pdf = { am: jetzt.toISOString(), ...(a.teil === true ? { teil: true } : {}) };
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
       if (b.art === 'ab' && !b.liefertermin && /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || ''))) { b.liefertermin = a.liefertermin; n.mitTermin += 1; }
