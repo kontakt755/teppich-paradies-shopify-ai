@@ -160,11 +160,12 @@ export function geminiModell(ausgabe) {
   return treffer.sort((x, y) => y.v - x.v)[0]?.id ?? null;
 }
 
-// Als Argument gibt es ein Betriebssystemlimit (E2BIG, ~1 MB auf dem Mac).
-export const GEMINI_MAX_FRAGE = 700000;
+// Als Argument gibt es ein Betriebssystemlimit (E2BIG, ~1 MB auf dem Mac samt Umgebung); gezaehlt wird in UTF-8-Bytes, mit Abstand.
+export const GEMINI_MAX_FRAGE = 500000;
 
 export function geminiAufruf({ id, modell, aufwand, frage }) {
-  if (frage.length > GEMINI_MAX_FRAGE) throw new Error(`Frage fuer Gemini zu lang (${frage.length} Zeichen, hoechstens ${GEMINI_MAX_FRAGE}) - Diff kuerzen oder Gemini Pfade nennen.`);
+  const bytes = Buffer.byteLength(frage, 'utf8');
+  if (bytes > GEMINI_MAX_FRAGE) throw new Error(`Frage fuer Gemini zu lang (${bytes} Bytes, hoechstens ${GEMINI_MAX_FRAGE}) - Diff kuerzen oder Gemini Pfade nennen.`);
   // -p=<Text>: sonst nimmt agy bei einer Frage mit fuehrendem -- die naechste Option als Prompt
   const a = [`-p=${frage}`, '--mode', 'plan', '--output-format', 'json', '--print-timeout', `${TIMEOUT_MS / 60000}m`];
   if (id) a.push('--conversation', id);
@@ -366,7 +367,11 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
   }[ki]);
 
   const env = kindUmgebung(process.env, ki, tiefe);
-  if (ki === 'gemini' && !modell) modell = geminiModellLesen(bin, env);
+  if (ki === 'gemini' && !modell) {
+    modell = geminiModellLesen(bin, env);
+    // Ohne --model antwortet agys Voreinstellung, evtl. ein fremdes Modell als "Gemini"
+    if (!modell) throw new Error('Kein Gemini-Modell erkannt (`agy models` ohne gemini-*-high oder nicht lesbar, evtl. nicht angemeldet) - nicht ohne Modell fragen. Mit --modell <name> ein Gemini nennen.');
+  }
   const args = ki === 'codex'
     ? codexAufruf({ id, modell, aufwand, cd, schreiben })
     : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell });

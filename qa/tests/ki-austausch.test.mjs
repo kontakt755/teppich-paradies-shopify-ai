@@ -255,6 +255,8 @@ test('geminiAufruf: Plan-Modus, JSON, Frage als Argument, Fortsetzung per --conv
   assert.deepEqual(w.slice(w.indexOf('--model'), w.indexOf('--model') + 2), ['--model', 'gemini-4-hydrogen-high']);
   assert.deepEqual(w.slice(w.indexOf('--effort'), w.indexOf('--effort') + 2), ['--effort', 'low']);
   assert.throws(() => geminiAufruf({ frage: 'x'.repeat(GEMINI_MAX_FRAGE + 1) }), /zu lang/);
+  assert.throws(() => geminiAufruf({ frage: 'ä'.repeat(GEMINI_MAX_FRAGE / 2 + 1) }), /zu lang/, 'Bytes, nicht Zeichen');
+  assert.doesNotThrow(() => geminiAufruf({ frage: 'ä'.repeat(GEMINI_MAX_FRAGE / 2) }));
 });
 
 test('geminiAntwort: Erfolg, Fehlerstatus, verweigerte Befehle, Muell', () => {
@@ -343,7 +345,27 @@ process.exit(1);
 `, { mode: 0o755 });
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ki-gemini-'));
   execFileSync('git', ['init', '-q'], { cwd: repo });
-  const r = require_spawn(['gemini', 'Hallo'], { cwd: repo, env: { PATH: process.env.PATH, HOME: dir, AGY_BIN: attrappe } });
+  const r = require_spawn(['gemini', '--modell', 'gemini-9-high', 'Hallo'], { cwd: repo, env: { PATH: process.env.PATH, HOME: dir, AGY_BIN: attrappe } });
   assert.equal(r.code, 1);
   assert.match(r.err, /Anmeldung fehlt: einmal im Terminal `agy`/);
+});
+
+test('gemini ohne erkennbares Gemini-Modell: Abbruch statt Voreinstellung von agy', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-attrappe-'));
+  const attrappe = path.join(dir, 'agy');
+  fs.writeFileSync(attrappe, `#!/usr/bin/env node
+const a = process.argv.slice(2);
+if (a[0] === '--version') process.exit(0);
+if (a[0] === 'models') { console.log('claude-x-high\\tClaude'); process.exit(0); }
+console.log(JSON.stringify({ conversation_id: 'c', status: 'SUCCESS', response: 'FREMD' }));
+`, { mode: 0o755 });
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ki-gemini-'));
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  const env = { PATH: process.env.PATH, HOME: dir, AGY_BIN: attrappe };
+  const r = require_spawn(['gemini', 'Hallo'], { cwd: repo, env });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /Kein Gemini-Modell erkannt/);
+  assert.equal(r.out.trim(), '');
+  const m = require_spawn(['gemini', '--modell', 'gemini-9-high', 'Hallo'], { cwd: repo, env });
+  assert.equal(m.code, 0, m.err);
 });
