@@ -241,6 +241,9 @@ gebraeuchlich), Erfassen.
 
 ## Musterberatung und Sonderposten (06.11.2026)
 
+- **Liefertermin ausmachen** = Karte in Kunden › **Rückrufe & Beratungen** für Speditionsware direkt
+  zum Kunden: Lieferant fragen (**frühestens lieferbar ab**), Kunden anrufen (**Liefertag**), **Termin dem
+  Lieferanten gemeldet**. Knöpfe **Terminvorschlag per WhatsApp** und **Vorlage kopieren**.
 - **Musterberatung aus dem Warenkorb** = Rückrufwunsch über „Lieber erst beraten lassen?“ im
   Muster-Warenkorb. Steht unter Kunden › **Rückrufe & Beratungen** mit **noch keine Bestellung**,
   den angefragten Mustern, dem Text des Kunden und „eingegangen TT.MM., HH:MM“ – nicht unter

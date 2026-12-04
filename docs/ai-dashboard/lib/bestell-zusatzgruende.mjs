@@ -21,7 +21,8 @@
 export const ZUSATZGRUENDE = [
   // Speditionsware ist da bzw. avisiert, mit dem Kunden ist noch kein Liefertag ausgemacht (Modul Terminkarte).
   { id: 'termin_offen', stufe: 'gelb', wort: 'Termin offen', handgriff: 'Liefertag mit Kunde ausmachen',
-    trifft: z => z?.terminOffen === true || (z?.terminOffen && typeof z.terminOffen === 'object' ? z.terminOffen : false) },
+    trifft: z => z?.terminOffen === true || (z?.terminOffen && typeof z.terminOffen === 'object' ? z.terminOffen : false),
+    knopf: z => ({ text: 'Termin ausmachen', href: `#/kunden?tab=rueckrufe&auftrag=${encodeURIComponent(`termin-${z.orderId}`)}` }) },
   // Ein Beleg des Lieferanten spricht fuer Versand, in Shopify ist nichts gebucht (Modul Belege abhaken).
   { id: 'vermutlich_versendet', stufe: 'gelb', wort: 'Vermutlich versendet', handgriff: 'Versand prüfen und abhaken',
     trifft: z => z?.vermutlichVersendet === true || (z?.vermutlichVersendet && typeof z.vermutlichVersendet === 'object' ? z.vermutlichVersendet : false) },
