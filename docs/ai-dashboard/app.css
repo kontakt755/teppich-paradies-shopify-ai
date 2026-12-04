@@ -639,12 +639,14 @@ table.tasks tr.in-group td:first-child { padding-left: 28px; }
   a[href]::after { content: none !important; }
 }
 
-/* Bestellliste (Bereich Kunden -> Bestellungen): dichte Tabelle am Rechner, Karten mobil. */
-.bq-table { display: block; }
+/* Bestellliste (Bereich Kunden -> Bestellungen): Karten je Kunde in jeder Fensterbreite.
+   Vorher Tabelle ab 1100 px - dadurch sah das breite App-Fenster anders aus als ein
+   schmaleres Chrome-Fenster (Inhaber 04.12.2026: ueberall die Kaesten). */
+.bq-table { display: none; }
 .kunden-table.bq-table { max-height: none; }
 /* Neun statt fuenfzehn Spalten passen auf einen normalen Bildschirm. */
 .bq-table table.tasks { min-width: 760px; }
-.bq-karten { display: none; }
+.bq-karten { display: flex; flex-direction: column; gap: 8px; }
 .bq-blaettern { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
 .bq-erledigt { margin-top: 16px; }
 .bq-erledigt > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
@@ -679,10 +681,6 @@ table.tasks tr.in-group td:first-child { padding-left: 28px; }
 .bq-fortschritt.erledigt { color: var(--text-2); font-weight: 400; }
 .bq-fehlt { color: var(--crit); font-size: .8rem; }
 .kunden-zeile.fertig { opacity: .68; }
-@media (max-width: 1100px) {
-  .bq-table { display: none; }
-  .bq-karten { display: flex; flex-direction: column; gap: 8px; }
-}
 
 /* Weitere Angaben in der aufgeklappten Bestellzeile - vorher eigene Spalten,
    die die Tabelle auf fuenfzehn Spalten trieben. */
