@@ -7,25 +7,27 @@ import { aufraeumenBlock, aufraeumenUnterProblem } from '../ansichten/heute/aufr
 import { arbeitsquellenStand } from '../lib/arbeitsquellen.mjs';
 import { selbstAbschickenStand, selbstAbschickenBlock } from '../ansichten/heute/selbst-abschicken.mjs';
 import { rausgebenOhne } from '../lib/todos.mjs';
+import { meineAufgabenBlock } from '../ansichten/heute/meine-aufgaben.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
+import { buendleStoerungen, betriebTodos } from '../lib/stoerungen.mjs';
 
 const quelle = fs.readFileSync(new URL('../ansichten/heute.mjs', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?from ['"][^'"]+['"];\n/gm, '').replace(/^export\s/gm, '');
-function start(query = '', session = {}, { todos = [], abgleich = null, bestellungen = undefined, auftragsstatus = undefined, echtesAufraeumen = false, heuteDaten = {} } = {}) {
+function start(query = '', session = {}, { todos = [], abgleich = null, bestellungen = undefined, auftragsstatus = undefined, echtesAufraeumen = false, heuteDaten = {}, lexware = undefined } = {}) {
   const geladen = [], bloecke = [], sichten = [], waren = {};
   const rolle = session.benutzer?.rolle || 'inhaber';
   // Spiegel von ANSICHT_ROLLEN (kern/router.mjs): Shop-Kontrolle, Technik und Genossenschaften nur beim Inhaber.
-  const darfAnsicht = name => rolle === 'inhaber' || !['shopwache', 'arbeit', 'akquise', 'insights'].includes(name);
+  const darfAnsicht = name => rolle === 'inhaber' || !['shopwache', 'arbeit', 'akquise', 'insights', 'ausschreibungen'].includes(name);
   const ensure = ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'HeuteLieferanten',
     'MusterPacken', 'MusterAnrufe', 'Aktualisierung', 'HeuteMusterTexte', 'KundenRueckrufe', 'KundenFaelle', 'Serviceanfragen',
-    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Belege'];
+    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen', 'Belege', 'LexwareAngebote'];
   const kontext = Object.fromEntries(ensure.map(n => [`ensure${n}`, () => geladen.push(n)]));
   const state = { route: { view: 'heute', params: new URLSearchParams(query) }, session, tasks: [] };
   const block = name => () => { bloecke.push(name); return `<div>${name}</div>`; };
   const api = vm.runInNewContext(quelle + '\ndatenstandZeile=()=>"Datenstand"; viewAlltag=()=>"Expliziter Alltag"; ({viewHeute})', {
-    ...kontext, state, einkauf: { auftragsstatus }, kunden: { bestellungen }, heuteDaten, lieferantAnzeige,
+    ...kontext, state, einkauf: { auftragsstatus }, kunden: { bestellungen, lexware }, heuteDaten, lieferantAnzeige,
     // "Von uns abschicken" (#1995): die echten, reinen Funktionen - ohne Bestellstand kein Block.
-    selbstAbschickenStand, selbstAbschickenBlock, rausgebenOhne,
+    selbstAbschickenStand, selbstAbschickenBlock, rausgebenOhne, meineAufgabenBlock,
     musterNachfassenStand: () => ({ offen: [], erledigt: [], abgemeldet: [] }),
     versandLaeuft: () => null, startBestellarbeit: () => ({}),
     musterAutomatikBlock: () => '',
@@ -36,28 +38,33 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     istNurLesend: () => false, darfAnsicht,
     // Rote To-dos oben (w-206): echte problemeBlock, die Ableitung liefert die uebergebenen To-dos.
     problemeBlock, problemOrderIds, rotMuster, nurProbleme, rotstand: { neu: new Set(), vortag: null }, meldeRotstand: () => {}, seitText: () => 'seit gestern', aufraeumenUnterProblem, arbeitsquellenStand, shopifyAbgleich: { daten: abgleich }, leiteTodosAb: (q, opt) => { sichten.push(opt.sicht); return todos; }, sortiereTodos: x => x,
-    nachfassTodo: () => ({}), belegTodos: () => [], rechnungTodos: () => [], shopifyAbgleichTodos: () => [], datenstandTodo: () => [], veralteteQuellen: () => [],
-    belege: { daten: null }, akquiseFaellig: () => [], hausverwaltungenFaellig: () => [], hinweisText: x => x, sichtFuer: () => 'laden',
+    nachfassTodo: () => ({}), belegTodos: () => [], rechnungTodos: () => [], shopifyAbgleichTodos: () => [], datenstandTodo: () => [], veralteteQuellen: () => [], buendleStoerungen, betriebTodos,
+    belege: { daten: null }, ausschreibungen: { daten: null }, ausschreibungenQuelle: () => ({ verfuegbar: true }), akquiseFaellig: () => [], hausverwaltungenFaellig: () => [], hinweisText: x => x, sichtFuer: () => 'laden',
     esc: s => String(s ?? ''), alterText: t => `${t} Tage`,
     // Inhaberzeile (Rundgang 26.10., #44): eigener Baustein, hier nur ihr Platz und ihre Abrufe.
     // Restrollen-Zeile (2026-11-06): eigener Baustein mit eigenem Test (sonderposten-restrollen.test.mjs).
     restrollenZeile: () => '',
     // Fragen von Claude (Werkbank): eigener Baustein in ansichten/freigaben.mjs, Test werkbank-fragen-ansicht.test.mjs.
     werkbankFragenZeile: () => '',
-    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: block('Inhaberzeile'), nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
+    // Freigabe-Liste fuer Mitarbeiter (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
+    ensureFreigabenListe: () => geladen.push('FreigabenListe'), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}`); return '<div>Vorbereitet</div>'; },
+    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
   });
   return { html: api.viewHeute(), geladen, bloecke, sichten, waren };
 }
 
 test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorhandene Nacharbeit', () => {
   const r = start('', { benutzer: { name: 'Test', rolle: 'mitarbeiter' } });
-  assert.match(r.html, /Shop-Übersicht/);
-  assert.deepEqual(r.bloecke, ['Waren', 'Muster', 'Aufräumen', 'Nacharbeit']);
+  assert.match(r.html, />Heute<\/h1>/);
+  assert.ok(r.html.indexOf('Meine Aufgaben') < r.html.indexOf('<div>Waren</div>'), 'Kacheln ganz oben');
+  // Mitarbeiter: die Freigabe-Liste (2026-12-03) steht nach Waren und Problemen, vor den Mustern.
+  assert.deepEqual(r.bloecke, ['Waren', 'Vorbereitet-kompakt', 'Muster', 'Aufräumen', 'Nacharbeit']);
+  assert.ok(r.geladen.includes('FreigabenListe'), 'Mitarbeiter laden die Liste');
   for (const name of ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'MusterPacken']) assert.ok(r.geladen.includes(name));
   // Fuer die roten To-dos oben (w-206) kommen dieselben Quellen wie in der Gesamtübersicht mit.
   for (const name of ['KundenRueckrufe', 'ShopifyAbgleich', 'Belege']) assert.ok(r.geladen.includes(name), `${name} fuer die roten To-dos`);
   // Kundenfaelle und Team-Aufgaben gehoeren in den Nebenbereich - ihre To-dos stehen nie oben, also kein Abruf.
-  for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'EinkaufKennzahlen', 'Shopwache', 'Akquise']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf eines Mitarbeiters`);
+  for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf eines Mitarbeiters`);
   // Die Service-Anfragen kommen fuer die Zahl an "Weitere Bereiche" mit (#44).
   assert.ok(r.geladen.includes('Serviceanfragen'));
   assert.match(r.html, /Weitere Bereiche: Laden, Aufgaben und Technik · 2 offene Anfragen<\/summary>/);
@@ -66,9 +73,34 @@ test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorh
 test('Inhaber: Warenkennzahl zuerst, dann Warenbestellungen, darunter die Inhaberzeile (#44, Prüfung 05.11.)', () => {
   const r = start();
   assert.deepEqual(r.bloecke, ['Warenkennzahl', 'Waren', 'Inhaberzeile', 'Muster', 'Aufräumen', 'Nacharbeit'], 'Warenkunden bleiben zuerst');
+  assert.ok(!r.geladen.includes('FreigabenListe'), 'der Inhaber hat die Liste unter "Entscheidungen", nicht auf Heute');
   for (const name of ['EinkaufKennzahlen', 'Shopwache']) assert.ok(r.geladen.includes(name), `${name} fuer die Inhaberzeile`);
+  assert.ok(r.geladen.includes('Ausschreibungen'), 'Fristen der Ausschreibungen fuer die To-dos des Inhabers');
   for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'Akquise']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf`);
   assert.doesNotMatch(r.html, /Kennzahlen der letzten/, 'Kennzahlen-Kacheln erst auf Klick');
+});
+
+test('Inhaberzeile: faellige Lexware-Angebote erst nach dem Abruf, vorher keine Zahl (w-515)', () => {
+  const vorher = start();
+  assert.ok(vorher.geladen.includes('LexwareAngebote'), 'Heute laedt die Lexware-Angebote');
+  assert.equal(vorher.waren.inhaber.lexwareFaellig, null);
+  assert.equal(start('', {}, { lexware: { verfuegbar: true, zeilen: [] } }).waren.inhaber.lexwareFaellig, 3);
+});
+
+test('w-506: mehrere technische Stoerungen stehen als eine Problemzeile, die Bestellung bleibt eigen', () => {
+  const todos = [
+    { id: 'routinen', art: 'routinen', bereich: 'website', ton: 'crit', titel: 'Mac-Dienst gestört: Postfach', kontext: 'Fehler', alterTage: 1, knopf: { text: 'Ansehen', href: '#/shopwache' } },
+    { id: 'sicherung', art: 'sicherung', bereich: 'website', ton: 'crit', titel: 'Datensicherung verpasst', kontext: 'gestern', alterTage: 1 },
+    { id: 'shopwache', art: 'shopwache', bereich: 'website', ton: 'crit', titel: 'Shop-Kontrolle: der Shop hat ein Problem', kontext: 'Befund', alterTage: 0 },
+    { id: 'entfernt', art: 'entfernt', bereich: 'laden', ton: 'crit', titel: 'Aus Bestellung entfernt: #T1', kontext: 'Testkunde', alterTage: 3, knopf: { text: 'Ansehen', href: '#/einkauf' } },
+  ];
+  const r = start('', {}, { todos });
+  assert.match(r.html, /Probleme · 2</, 'drei Stoerungen zaehlen als eine Zeile');
+  assert.match(r.html, /data-todo="stoerungen"/);
+  assert.match(r.html, /Technik: 3 Störungen/);
+  assert.match(r.html, /Mac-Dienst gestört: Postfach · Datensicherung verpasst · Shop-Kontrolle: der Shop hat ein Problem/);
+  assert.doesNotMatch(r.html, /data-todo="routinen"/);
+  assert.match(r.html, /data-todo="entfernt"/);
 });
 
 test('rote To-dos stehen als "Probleme" unter den Warenbestellungen; gelbe nicht (w-206, Prüfung 05.11.)', () => {
@@ -98,7 +130,7 @@ test('rote To-dos stehen als "Probleme" unter den Warenbestellungen; gelbe nicht
 
 test('alte Alltagssichten bleiben ausdruecklich erreichbar; unbekannte Sicht bleibt Shop', () => {
   for (const sicht of ['laden', 'website', 'alles', 'inhaber']) assert.equal(start(`sicht=${sicht}`).html, 'Expliziter Alltag');
-  assert.match(start('sicht=unbekannt').html, /Shop-Übersicht/);
+  assert.match(start('sicht=unbekannt').html, />Heute<\/h1>/);
 });
 
 // w-284 (07.11.2026): die Nachfrage-Mails stehen unter Kunden › Kunden nach Produkt fragen. Heute zeichnet
@@ -137,9 +169,10 @@ test('Von uns abschicken (#1995): direkt unter den Warenbestellungen, nur mit Ar
     rausgeben(2, [{ schluessel: 'gid://test/Order/2::x1', istMuster: false, text: 'Anderer Testboden', tage: 6 }]),
   ];
   const r = start('', {}, { todos, bestellungen: TEST_BESTELLUNGEN });
-  assert.match(r.html, /Von uns abschicken · 2</);
+  assert.match(r.html, /Von uns abschicken</, 'die Zahl steht nur an der Kachel');
+  assert.match(r.html, /data-aufgabe="verschicken" data-springe="heuteSelbstAbschicken"><span class="aufgabe-zahl">2</);
   const waren = r.html.indexOf('<div>Waren</div>');
-  const block = r.html.indexOf('heuteSelbstAbschicken');
+  const block = r.html.indexOf('id="heuteSelbstAbschicken"');
   assert.ok(waren < block && block < r.html.indexOf('heute-probleme'), 'unter den Warenbestellungen, vor den Problemen');
   assert.match(r.html, /noch zuschneiden/); assert.match(r.html, /eingetroffen – noch packen/);
   assert.match(r.html, /Rolle hinten links/, 'Hinweis aus der Regeldatei');

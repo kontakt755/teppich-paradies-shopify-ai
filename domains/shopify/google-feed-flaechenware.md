@@ -51,6 +51,14 @@ oder andere Produktart. Fehlende aktive TNM-Varianten, fehlende Bilder, Preis- o
 Vergleichspreisabweichungen und Aenderungen waehrend der Erzeugung brechen ab.
 Der alte schreibende m2-Pfad `feed:titel -- --tnm-aus` ist gesperrt.
 
+**Lieferzeit (seit 2026-11-30):** `tp-tnm-preise.txt` traegt `min_handling_time` und
+`max_handling_time`, wenn `service.lieferzeit` mit einer Wochenspanne beginnt
+(„ca. 4–6 Wochen …“): Wochen x 5 Werktage minus Laufzeit 2 bis 4 der
+Versandrichtlinien im Merchant Center. Sonst bleiben die Zellen leer und die
+Richtlinie gilt (Bearbeitung 3, Laufzeit 2 bis 4). Wird die Laufzeit dort geaendert,
+`LAUFZEIT` in `scripts/teppich-nach-mass-feed.mjs` mitziehen. Ein Datumszusatz wie
+„erst ab Januar“ ist im Feed nicht abbildbar.
+
 Lokal: `npm run -s feed:teppich-nach-mass [-- --theme <id>]` oder
 `--katalog <json>` fuer einen ausdruecklich ueber den bestehenden MCP gelesenen
 Vollkatalog. Format: `{"format":"tp-tnm-katalog-v1","complete":true,"capturedAt":"<ISO>","products":[...]}`.
@@ -142,6 +150,17 @@ einen Variantenpreis je cm bzw. je 0,01 m² und standen mit 0,18 bis 1,76 EUR in
   keinen Wert“ gibt es nicht; die Spalte steht im Editor unter „Feedattribute“). Was der
   Feed nicht liefert, bleibt aus Shopping (das Skript hat deshalb keinen Vorher-Abgleich).
 - **Titel:** Produkttitel, alle Optionswerte (Farbe, Staerke, Ausfuehrung), Beispielgroesse.
+
+## Grundpreis ohne sichtbaren Grundpreis im Shop (seit 2026-11-26)
+
+Die Google-&-YouTube-App sendet `unit_pricing_measure` nur bei `showUnitPrice = true`.
+Der Shop zeigt den Grundpreis bewusst nicht (Inhaber 2026-11-26). Deshalb schreibt der
+Job `grundpreis` in `.github/workflows/feed-tnm-preise.yml`
+(`operations/scripts/feed-grundpreis-abruf.mjs`) die Zusatzquelle `tp-grundpreis.txt`
+auf `feed-daten`: Varianten von Teppichboden, Vinyl von der Rolle und Sauberlauf im
+Google-Kanal mit `unitPriceMeasurement` in m² und `showUnitPrice = false`, ohne die IDs
+aus `tp-tnm-preise.txt` und `tp-nachmass-preise.txt`. Faellt die Zeilenzahl unter 80 %
+des Vortags, bleibt die alte Datei stehen.
 
 ## Wie der Variantenausschluss technisch geht
 

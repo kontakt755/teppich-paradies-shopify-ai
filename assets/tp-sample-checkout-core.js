@@ -29,15 +29,36 @@
   // nach Mass, JAB-Vinyl). Die Musterseite sagt das dazu - der Kunde bekommt
   // sonst Post von einem Absender, den er nicht erwartet.
   var HERSTELLER_MUSTER = ['vorwerk', 'jab anstoetz'];
+  // Hausmarken-Ware, deren Hersteller selbst verschickt, ist nicht an der Marke
+  // erkennbar: sie traegt diesen Produkt-Tag (Inhaber 01.12.2026, w-513). Gleich
+  // in snippets/tp-muster-lieferzeit.
+  var DIREKT_TAG = 'muster-direktversand';
 
   // Sonderposten (Tag sonderposten) liegen bei uns im Lager - dort passt der
   // Hinweis "kommt direkt vom Hersteller" nicht (Rundgang 06.11.2026).
+  function tagNamen(product) {
+    var tags = Array.isArray(product.tags) ? product.tags : String(product.tags || '').split(',');
+    return tags.map(function (tag) { return String(tag || '').trim().toLowerCase(); });
+  }
+
+  function isMarkenversand(product) {
+    return HERSTELLER_MUSTER.indexOf(String(product.vendor || '').trim().toLowerCase()) !== -1;
+  }
+
   function isHerstellerMuster(product) {
     if (!product) return false;
-    var tags = Array.isArray(product.tags) ? product.tags : String(product.tags || '').split(',');
-    var sonderposten = tags.some(function (tag) { return String(tag || '').trim().toLowerCase() === 'sonderposten'; });
-    if (sonderposten) return false;
-    return HERSTELLER_MUSTER.indexOf(String(product.vendor || '').trim().toLowerCase()) !== -1;
+    var tags = tagNamen(product);
+    if (tags.indexOf('sonderposten') !== -1) return false;
+    return isMarkenversand(product) || tags.indexOf(DIREKT_TAG) !== -1;
+  }
+
+  // Zeile an der Musterkarte. Die Zahlen sind gemessen (09.11.2026, Bestellung
+  // bis Versandbuchung, mittlere 60 %: Lieferant 3-8, Marken 4-10 Werktage);
+  // fuer Ware mit DIREKT_TAG gibt es keine Messung, deshalb ohne Zahl.
+  function musterLieferzeit(product) {
+    if (!isHerstellerMuster(product)) return 'Versand meist nach 3–\u20608 Werktagen';
+    if (isMarkenversand(product)) return 'vom Hersteller, Versand meist nach 4–\u206010 Werktagen';
+    return 'Kommt vom Hersteller';
   }
 
   // Der Konfigurator listet die Werte EINER Produktoption als Muster. Welche
@@ -433,6 +454,7 @@
     VINYL_MAX: VINYL_MAX,
     isVinyl: isVinyl,
     isHerstellerMuster: isHerstellerMuster,
+    musterLieferzeit: musterLieferzeit,
     getLimit: getLimit,
     canSample: canSample,
     getUniqueColors: getUniqueColors,

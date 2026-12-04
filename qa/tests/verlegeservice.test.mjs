@@ -412,3 +412,13 @@ test('Service-Einstieg bietet die bestehende schriftliche Anfrage vor dem Sortim
   assert.equal(settings.anfrage_link, '/pages/liefer-verlegeservice#tp-anfrage');
   assert.equal(settings.anfrage_knopf, 'Aufmaß & Verlegung anfragen');
 });
+
+test('w-528: ueber der ersten Zone kostet Fixierung ab der Schwelle nie mehr als darunter', () => {
+  // Inhaber 03.12.2026: weiter als die erste Zone gilt auch ab der Schwelle der
+  // Komplettpreis (basis), nicht lose Verlegung plus Aufpreis.
+  const code = lesen('sections', 'tp-verlegeservice.liquid');
+  for (const art of ['band', 'fluessig', 'kleber']) {
+    const zelle = new RegExp(`bis \\{\\{ vs_nah \\}\\}&nbsp;km</span><span class="tp-vs-zonen__wert">\\{%- render 'tp-vs-preis', wert: settings\\.tp_vs_${art}_premium -%\\}[\\s\\S]*?<li><span>darüber</span><span class="tp-vs-zonen__wert">\\{%- render 'tp-vs-preis', wert: settings\\.tp_vs_${art}_basis -%\\}`);
+    assert.match(code, zelle, `${art}: Zone darueber ohne Komplettpreis`);
+  }
+});

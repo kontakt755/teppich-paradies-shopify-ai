@@ -26,7 +26,13 @@ export const ARTEN = {
   einfassband: { wert: 'Einfassband', kurz: 'EFB', titel: (n) => `${n} Teppich mit Einfassband nach Maß`, handle: 'teppich-mit-einfassband' },
   paspelband: { wert: 'Paspelband', kurz: 'PSP', titel: (n) => `${n} Teppich mit Paspelband nach Maß`, handle: 'teppich-mit-paspelband' },
 };
-export const FORMEN = ['Rechteck', 'Rund', 'Oval', 'Schablone', 'Skizze'];
+// Was der Planer neuen Einfassprodukten gibt. Weitere Formen werden bewusst je
+// Produkt gesetzt.
+export const STANDARD_FORMEN = ['Rechteck', 'Rund', 'Oval', 'Schablone', 'Skizze'];
+const FORM_NAMEN = ['Rechteck', 'Rund', 'Oval', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck', 'Organisch', 'Schablone', 'Skizze'];
+// Erlaubte Werte in service.formen; ":Anfrage" = ohne Preis, nur Anfrageformular
+// (snippets/tp-mass-formen).
+export const FORMEN = [...FORM_NAMEN, ...FORM_NAMEN.map((n) => `${n}:Anfrage`)];
 
 /** Raummass-Preis je m2: Meterware-Preis plus Aufschlag, auf Cent gerundet. */
 export function raummassPreis(m2Preis, prozent) {

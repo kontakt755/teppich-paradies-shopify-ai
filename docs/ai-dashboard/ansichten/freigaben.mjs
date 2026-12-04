@@ -11,9 +11,14 @@ import { emptyState } from '../bausteine/karten.mjs';
 import { prioBadge, statusBadge, taskLink, taskRow, echterSchritt } from '../bausteine/aufgaben.mjs';
 import { entscheidungsGruppen } from '../lib/model.mjs';
 import { personName } from '../kern/konfig.mjs';
+import { vorbereitetBlock, ensureFreigabenListe, freigabenKlick } from '../bausteine/vorbereitet-liste.mjs';
+
+// Die Liste "Vorbereitet" lebt im Baustein (auch Mitarbeiter sehen sie, auf "Heute"); die Ereignisverteilung kennt sie von hier.
+export { ensureFreigabenListe, freigabenKlick };
 
 export function viewFreigaben() {
   ensureWerkbankFragen();
+  ensureFreigabenListe();
   const gruppen = entscheidungsGruppen(state.tasks);
   const open = gruppen.fuerDich.sort((a, b) => a.priorityRank - b.priorityRank);
   const reviews = state.tasks.filter(t => t.status === 'review');
@@ -21,6 +26,7 @@ export function viewFreigaben() {
   return `
     <div class="page-head"><div><h1>Entscheidungen</h1><p class="sub">Hier entscheidest du, was auf dich wartet – jede Frage mit Empfehlung.</p></div>
       <a class="btn" href="${newIssueUrl({ template: 'entscheidung.yml' })}" target="_blank" rel="noopener">Entscheidung anlegen ↗</a></div>
+    ${vorbereitetBlock()}
     ${fragenBlock()}
     <section class="card"><div class="card-head"><h2>Offen (${open.length})</h2></div>
       ${open.length ? `<div class="grid grid-2">${open.map(decisionCard).join('')}</div>` : emptyState('Nichts zu entscheiden.', 'Wenn eine Entscheidung ansteht, lege sie mit Frage, Optionen und Empfehlung an.', { href: newIssueUrl({ template: 'entscheidung.yml' }), text: 'Entscheidung anlegen ↗' })}

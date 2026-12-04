@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { GraphQLProxy } from '../../workflow/graphql-proxy.mjs';
 import { TNM_TYP, istTnm } from './feed-titel.mjs';
-import { feedErzeugen, googleZeile, metaZeile, GOOGLE_SPALTEN, META_SPALTEN, tsv } from '../../scripts/teppich-nach-mass-feed.mjs';
+import { feedErzeugen, tnmZeile, metaZeile, TNM_SPALTEN, META_SPALTEN, tsv } from '../../scripts/teppich-nach-mass-feed.mjs';
 
 export const ABFRAGE = `query($nach: String) {
   products(first: 25, after: $nach, query: "product_type:'${TNM_TYP}' status:active") {
@@ -26,6 +26,7 @@ export const ABFRAGE = `query($nach: String) {
     nodes {
       id title productType status onlineStoreUrl updatedAt handle vendor description
       featuredMedia { preview { image { url } } }
+      lieferzeit: metafield(namespace: "service", key: "lieferzeit") { value }
       variants(first: 250) {
         pageInfo { hasNextPage }
         nodes { id price compareAtPrice availableForSale selectedOptions { name value } image { url } }
@@ -92,7 +93,7 @@ export function katalogHash(jsonl) {
 }
 
 export const META_KOPF = META_SPALTEN;
-export const datei = (zeilen) => tsv(GOOGLE_SPALTEN, zeilen);
+export const datei = (zeilen) => tsv(TNM_SPALTEN, zeilen);
 export const metaZeilen = (angebote) => angebote.map(metaZeile);
 export const metaDatei = (zeilen) => tsv(META_KOPF, zeilen);
 
@@ -169,7 +170,7 @@ export async function vorbereiten({ proxy, vorher, metaVorher, erzeugen = feedEr
     e.pruefung = pruefung;
     throw e;
   }
-  const google = zeilen.map(googleZeile);
+  const google = zeilen.map(tnmZeile);
   const meta = metaZeilen(zeilen);
   const entnahmen = await verifizierteEntnahmen(proxy, [...fehlendeVarianten(google, vorher), ...fehlendeVarianten(meta, metaVorher)]);
   pruefeUmfang(google, vorher, entnahmen);

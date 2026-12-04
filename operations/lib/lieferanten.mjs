@@ -365,6 +365,7 @@ function schlankePosition(pos, statusAlle, jetzt) {
     istMuster: !!pos.istMuster,
     // Additiv: Muster aus dem eigenen Bestand (musterherkunft.mjs) - nicht beim Lieferanten bestellen.
     musterHerkunft: pos.musterHerkunft ?? null,
+    restposten: pos.restposten === true,
     ohneLieferant: !!pos.istMuster && musterOhneLieferant(pos),
     // Additiv: Lagerplatz, wenn das Muster aus dem Musterlager kommt (musterlager.mjs).
     musterLager: pos.musterLager ? { artLabel: pos.musterLager.artLabel, ort: pos.musterLager.ort } : null,
@@ -877,6 +878,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
 const MUSTER_OHNE_LIEFERANT = new Set([ROUTE.SAMPLE_STOCK, ROUTE.SAMPLE_CUT]);
 
 function ohneBestellungGrund(p) {
+  if (p.restposten === true && !p.musterLager) return 'Restposten – liegt bei uns im Laden, Muster wird selbst zugeschnitten und von uns verschickt';
   if (p.musterLager && p.musterHerkunft !== HERKUNFT.VORBEI) return `aus dem Musterlager${p.musterLager.ort ? ` (${p.musterLager.ort})` : ''} – wird von uns verschickt`;
   if (p.musterHerkunft === HERKUNFT.VORBEI) return 'aus eigenem Bestand – wird persönlich vorbeigebracht';
   if (p.musterHerkunft === HERKUNFT.VERSAND) return 'aus eigenem Bestand – wird von uns verschickt';
@@ -1106,10 +1108,10 @@ export function lexikonSchnellzugriff(stammdaten, lieferant, { artikel = {}, art
     aktionen,
     kundennummer: st.kundennummer,
     // Nur mit Eintrag zeigt der Einkauf eine Lieferantenseite ("was fehlt?"); ohne Eintrag und
-    // ohne offene Bestellung meldet er "nicht gefunden" - dann nennt der Hinweis die Datei.
+    // ohne offene Bestellung meldet er "nicht gefunden" - dann sagt der Hinweis, wer ihn anlegt.
     stammdatenEintrag: Boolean(stammdaten?.lieferanten?.[id]),
     hinweis: aktionen.length ? null
-      : `${art === 'muster' ? 'Musterbestellweg' : 'Bestellweg'} von ${st.name} nicht hinterlegt – Mail, Portal oder Telefon in den Lieferanten-Stammdaten eintragen${stammdaten?.lieferanten?.[id] ? '' : ' (private Datei lieferanten/stammdaten.json auf dem Büro-Mac, Inhaber)'}.`,
+      : `${art === 'muster' ? 'Musterbestellweg' : 'Bestellweg'} von ${st.name} nicht hinterlegt – Mail, Portal oder Telefon in den Lieferanten-Stammdaten eintragen${stammdaten?.lieferanten?.[id] ? '' : ' (der Eintrag fehlt noch ganz – ihn legt der Inhaber am Büro-Mac an)'}.`,
   };
 }
 

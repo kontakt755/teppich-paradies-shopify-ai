@@ -91,7 +91,7 @@ test('Einstiege ohne Produkt: keine Gruppe Teppichfliesen, Vorlage ueberschreibt
   const section = read('sections/tp-sample-checkout.liquid');
   const schema = JSON.parse(section.split('{% schema %}')[1].split('{% endschema %}')[0]);
   const zeilen = schema.settings.find((s) => s.id === 'kategorien').default.split('\n');
-  assert.deepEqual(zeilen.map((z) => z.split('|')[0]), ['Teppichboden', 'Klickvinyl', 'Klebevinyl', 'Vinyl von der Rolle', 'Linoleum']);
+  assert.deepEqual(zeilen.map((z) => z.split('|')[0]), ['Teppichboden', 'Klickvinyl', 'Klebevinyl']);
   const vorlage = read('templates/page.muster.json');
   assert.doesNotMatch(vorlage, /kategorien|teppichfliesen/i);
 });
@@ -101,7 +101,9 @@ test('Produktnamen der Einstiegskarten brechen um', () => {
   const regel = /\.tp-sample__produkt-name \{([^}]+)\}/.exec(css)[1];
   assert.match(regel, /min-width: 0;/);
   assert.match(regel, /overflow-wrap: anywhere;/);
-  assert.match(regel, /hyphens: auto;/);
+  // Bild ueber dem Namen: Platz genug, Woerter werden nicht getrennt (01.12.2026).
+  assert.match(regel, /hyphens: manual;/);
+  assert.match(/\.tp-sample__produkt a \{([^}]+)\}/.exec(css)[1], /flex-direction: column;/);
 });
 
 class El {

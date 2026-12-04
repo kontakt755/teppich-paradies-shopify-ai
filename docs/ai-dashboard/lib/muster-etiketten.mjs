@@ -126,7 +126,7 @@ export function originalHandle(handle) {
   return /^[a-z0-9][a-z0-9-]*$/i.test(h) ? h : '';
 }
 
-const WARENGRUPPE = /\s+(Teppichboden|Teppichfliesen?|Teppich|Vinylboden|Vinyl|Designboden|Designbelag|Klickvinyl|Klick-Vinyl|Laminat|Linoleum(boden)?|Kautschuk(boden)?|PVC-Boden|PVC|Parkett|Kork(boden)?|Nadelvlies|Sauberlaufmatte|Läufer)\b.*$/i;
+const WARENGRUPPE = /\s+(Teppichboden|Teppichfliesen?|Kettelteppich|Teppich|Vinylboden|Vinyl|Designboden|Designbelag|Klickvinyl|Klick-Vinyl|Laminat|Linoleum(boden)?|Kautschuk(boden)?|PVC-Boden|PVC|Parkett|Kork(boden)?|Nadelvlies|Sauberlaufmatte|Läufer)\b.*$/i;
 
 /**
  * Serie und Farbe aus Produkttitel, Farbe und Marke (custom.marke): "Solenta Eiche Dunkelbraun –

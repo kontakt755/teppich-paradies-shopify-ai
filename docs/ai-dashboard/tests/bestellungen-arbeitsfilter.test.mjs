@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { esc, plural } from '../kern/helfer.mjs';
 import { bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende } from '../lib/bestellarbeit.mjs';
 import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit } from '../lib/kunden-bestellgruppen.mjs';
-import { warenArbeitsstand, bestellArtPasst, shopBestellarbeit } from '../lib/shop-bestellarbeit.mjs';
+import { warenArbeitsstand, bestellArtPasst, shopBestellarbeit, kontrollGruende } from '../lib/shop-bestellarbeit.mjs';
 import { bestellZahlungOffen } from '../lib/bestellarbeit.mjs';
 import { bestellzeile } from '../../../operations/lib/bestellliste.mjs';
 import { auftragsAblauf, einordnung, teilstandText } from '../lib/auftrags-ablauf.mjs';
@@ -24,7 +24,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = []) {
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString()})`, {
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
-    bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende,
+    bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
@@ -162,4 +162,12 @@ test('Warenliste: Teillieferung zeigt denselben Satz wie "Je Auftrag", ein besta
   assert.equal(satz, 'Teillieferung: 1 von 2 Warenartikeln da – fehlt noch: Teppich · Blau (Lieferant A)');
   assert.equal(naechster(zeileHtml(html, 'TEIL')), satz);
   assert.equal(naechster(zeileHtml(html, 'TERMIN')), 'Ware kommt bis 12.11.2026');
+});
+
+test('Dringendes zuerst: der naechste Schritt steht je Zeile nur einmal, der Warte-Hinweis bleibt', () => {
+  const { html } = ansicht('tab=bestellungen&bart=ware&bsort=wichtigkeit', [zeile('A1')]);
+  const schritt = html.match(/data-l="Nächster Schritt">([^<]+)</)[1];
+  const hinweise = [...html.matchAll(/<span class="bq-grund[^"]*">([^<]*)<\/span>/g)].map(m => m[1]);
+  assert.equal(hinweise.length, 2, 'Tabelle und Handykarte zeigen den Hinweis');
+  for (const h of hinweise) { assert.match(h, /^wartet seit \d+ Tag/); assert.ok(!h.includes(schritt), h); }
 });

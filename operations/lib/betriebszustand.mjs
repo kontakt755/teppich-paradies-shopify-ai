@@ -1,6 +1,8 @@
-/** Nur Zeit-/Erfolgsmetadaten der bestehenden Sicherung, Werkbank-Bruecke und Updates. */
+/** Nur Zeit-/Erfolgsmetadaten der bestehenden Sicherung, Werkbank-Bruecke, Updates und Gedaechtnis-Vault. */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { nachziehStand } from './betrieb-nachziehen.mjs';
 
 function stand(datei, feld, jetzt, maxStunden) {
@@ -39,7 +41,13 @@ export function sicherungsstand(datei, jetzt) {
   if (!fs.existsSync(datei)) return { ...sicherungsTermin(datei, jetzt), fehlt: true };
   const ergebnis = sicherungsTermin(datei, jetzt);
   const fehler = sicherungsFehler(datei, ergebnis.letzterErfolg);
-  return fehler ? { ...ergebnis, letzterFehler: fehler } : ergebnis;
+  const ohne = ohneRepository(datei);
+  return { ...ergebnis, ...(fehler ? { letzterFehler: fehler } : {}), ...(ohne.length ? { ohneRepo: ohne } : {}) };
+}
+/** Repositorys, deren Bundle im letzten erfolgreichen Lauf fehlte (sicherung.mjs, repoBundles) - nur die Namen. */
+function ohneRepository(datei) {
+  try { return (JSON.parse(fs.readFileSync(datei, 'utf8'))?.repos || []).filter(r => r?.ok === false).map(r => String(r.titel || r.name).slice(0, 60)); }
+  catch { return []; }
 }
 function sicherungsTermin(datei, jetzt) {
   const aktuell = stand(datei, 'letzterErfolg', jetzt, 48);
@@ -64,7 +72,37 @@ export function ausserHausStand(datei, jetzt) {
   const fehler = sicherungsFehler(datei, ergebnis.letzterErfolg);
   return fehler ? { ...ergebnis, letzterFehler: fehler } : ergebnis;
 }
-export function betriebszustand(dir, { jetzt = new Date() } = {}) {
+/** git ohne geerbte GIT_*-Variablen: sonst zeigte -C auf das Repository eines laufenden Hooks. */
+export function ohneGitUmgebung(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|NAMESPACE)$/.test(k)));
+}
+
+/** Gedaechtnis-Vault des Hauptcheckouts (wie .claude/hooks/gedaechtnis-sync.sh), TP_GEDAECHTNIS_DIR hat Vorrang. */
+export function gedaechtnisOrdner(home = os.homedir(), env = process.env) {
+  return env.TP_GEDAECHTNIS_DIR
+    || path.join(home, '.claude', 'projects', path.join(home, 'teppich-paradies-shopify-ai').replace(/\//g, '-'), 'memory');
+}
+
+/**
+ * Liegen im Vault Commits, die seit mehr als `maxStunden` nicht auf origin sind? Liest nur.
+ * Gerechnet wird ab dem Autor-Datum: `pull --rebase` beim Sitzungsstart setzt das
+ * Committer-Datum neu, ein haengender Push saehe sonst immer frisch aus.
+ * null = hier kein Vault, 'fehler' = Stand nicht lesbar.
+ */
+export function gedaechtnisStand(ordner, { jetzt = new Date(), maxStunden = 24 } = {}) {
+  if (!ordner || !fs.existsSync(path.join(ordner, '.git'))) return null;
+  let zeiten;
+  try {
+    zeiten = execFileSync('git', ['-C', ordner, 'log', 'HEAD', '--not', '--remotes=origin', '--format=%at'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ohneGitUmgebung(), timeout: 5000 }).split('\n').filter(Boolean).map(Number);
+  } catch { return { status: 'fehler', ungepusht: null, aeltester: null }; }
+  if (!zeiten.length) return { status: 'ok', ungepusht: 0, aeltester: null };
+  const aeltester = Math.min(...zeiten) * 1000;
+  return { status: jetzt.getTime() - aeltester > maxStunden * 3600000 ? 'alt' : 'ok', ungepusht: zeiten.length, aeltester: new Date(aeltester).toISOString() };
+}
+
+export function betriebszustand(dir, { jetzt = new Date(), gedaechtnisDir = null } = {}) {
+  const gedaechtnis = gedaechtnisStand(gedaechtnisDir, { jetzt });
   const lokal = stand(path.join(dir, 'fehlermeldungen-abgleich.json'), 'aktualisiertAm', jetzt, 48);
   return {
     sicherung: sicherungsstand(path.join(dir, 'sicherungsstand.json'), jetzt),
@@ -74,5 +112,6 @@ export function betriebszustand(dir, { jetzt = new Date() } = {}) {
       letzteLokaleRueckmeldung: lokal.letzterErfolg, lokalerStatus: lokal.status, vollabgleich: 'unbekannt' },
     // Automatisches Nachziehen des Dienst-Checkouts (operations/scripts/betrieb-nachziehen.mjs).
     nachziehen: nachziehStand(dir, { jetzt }),
+    ...(gedaechtnis ? { gedaechtnis } : {}),
   };
 }

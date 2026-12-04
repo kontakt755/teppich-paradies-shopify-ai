@@ -21,6 +21,7 @@ import { verwirfHeuteDaten } from '../ansichten/heute/daten.mjs';
 import { verwirfVersandtarif } from '../ansichten/einkauf/versandkosten.mjs';
 import { belege } from '../ansichten/einkauf/belege.mjs';
 import { shopifyAbgleich } from '../ansichten/einkauf/shopify-abgleich.mjs';
+import { NACHZIEHEN_ART } from '../lib/stoerungen.mjs';
 
 // Ohne Eintrag stuende hier der interne Schluessel ('warenkoerbe') - die vier
 // Teile kamen spaeter dazu und fehlten in dieser Liste.
@@ -35,7 +36,7 @@ const AKTUALISIERUNG_TEIL_LABEL = {
  * aelter als ein Tag sind, den Inhaber ansprechen - nur er kann den Zugang hinterlegen.
  */
 const OHNE_ZUGANG_GRUND = 'Geht an diesem Rechner nicht – der Shopify-Zugang fehlt. Die Daten kommen einmal täglich von selbst;';
-const ZUGANG_EINRICHTEN = 'Zugang einrichten: einmalig „npm run operations:verbindung“ im Terminal dieses Rechners.';
+const ZUGANG_EINRICHTEN = 'Den Zugang richtet der Inhaber einmalig an diesem Rechner ein.';
 function ohneZugangHinweis() {
   const rolle = state.session?.benutzer?.rolle;
   return !rolle || rolle === 'inhaber'
@@ -78,21 +79,20 @@ export function aktualisierungHealth() {
     // nur im Status des Automaten, hier der Klartext je Art.
     if (quelle === 'nachziehen') {
       if (s.status === 'unbekannt') return null;
-      // Klartext je Art eines haengenden Updates (operations/scripts/betrieb-nachziehen.mjs).
-      const NACHZIEHEN_ART = {
-        konflikt: 'die neue Version passt nicht zum laufenden Stand',
-        probe: 'die Prüfung der neuen Version ist fehlgeschlagen',
-        neustart: 'nach dem Update startete ein Dienst nicht, der bisherige Stand läuft wieder',
-        ausfall: 'nach dem Update startete ein Dienst nicht, auch der bisherige Stand antwortet nicht',
-        arbeitskopie: 'im Dienst-Ordner liegen eigene Änderungen',
-        zweig: 'der Dienst-Ordner steht auf dem falschen Stand',
-        fehler: 'unerwarteter Fehler',
-      };
+      // Klartext je Art: lib/stoerungen.mjs, damit Insights und das To-do auf Heute dasselbe sagen (w-506).
       const melden = 'Das Dashboard läuft auf dem bisherigen Stand weiter, es geht nichts verloren. Bitte Claude im Chat Bescheid geben: „Dashboard-Update hängt“.';
       if (s.status === 'fehler') return { level: 'warn', title: `Dashboard-Update hängt: ${NACHZIEHEN_ART[s.art] || NACHZIEHEN_ART.fehler}`, detail: melden };
       if (s.status === 'alt') return { level: 'warn', title: `Automatische Dashboard-Updates laufen nicht${s.zuletztGeprueft ? ` · zuletzt geprüft ${fmtDateTime(s.zuletztGeprueft)}` : ''}`, detail: melden };
       if (s.status === 'wartet') return { level: 'warn', title: `Dashboard-Update wartet seit ${fmtDateTime(s.wartetSeit)}`, detail: 'Es kam keine ruhige Minute (gerade Eingaben im Dashboard oder ein Codex-Lauf). Der nächste Versuch kommt von selbst.' };
       return { level: 'ok', title: `Dashboard-Updates: aktuell${s.zuletztNachgezogen ? ` · zuletzt übernommen ${fmtDateTime(s.zuletztNachgezogen)}` : ''}`, detail: '' };
+    }
+    // Gedaechtnis-Vault (operations/lib/betriebszustand.mjs, gedaechtnisStand): nur melden, wenn etwas liegt.
+    if (quelle === 'gedaechtnis') {
+      if (s.status === 'ok') return null;
+      const melden = 'Bitte Claude im Chat Bescheid geben: „Gedächtnis hochladen“.';
+      if (s.status === 'fehler') return { level: 'warn', title: 'Claude-Gedächtnis: Stand nicht lesbar', detail: melden };
+      return { level: 'warn', title: `Claude-Gedächtnis nicht hochgeladen · wartet seit ${fmtDateTime(s.aeltester)}`,
+        detail: `${s.ungepusht} ${s.ungepusht === 1 ? 'Stand liegt' : 'Stände liegen'} nur auf diesem Mac. ${melden}` };
     }
     // quelle: Heute laesst diese Zeile aus der Datenzeile weg (Rundgang 26.10.) - sie betrifft
     // keine Shop-Daten und war dort ein Dauerhinweis, den niemand aufloesen konnte.
@@ -107,7 +107,9 @@ export function aktualisierungHealth() {
     return { level: s.status === 'ok' ? 'ok' : s.status === 'unbekannt' ? 'info' : 'warn',
       title: `${titel}: ${s.letzterErfolg ? `letzter Erfolg ${fmtDateTime(s.letzterErfolg)}` : s.status === 'fehler' ? 'Stand nicht lesbar' : 'Erfolg noch nicht erfasst'}${s.status === 'alt' ? ' – seit über 48 Stunden keine neue Rückmeldung' : ''}`,
       detail: s.status === 'unbekannt' ? 'Noch keine verlässliche Zeitangabe. Beim nächsten erfolgreichen Lauf wird der Stand erfasst.' : s.status === 'ok' ? '' : 'Bitte den Inhaber informieren; die bisherigen Betriebsdaten bleiben erhalten.' };
-  }).filter(Boolean);
+  // betrieb: true - kein Shop-Datenstand; Heute zeigt diese Zeilen als To-do (lib/stoerungen.mjs, w-506)
+  // und zaehlt sie nicht als "Datenquelle veraltet".
+  }).filter(Boolean).map(h => ({ ...h, betrieb: true }));
   const aktualisierungHinweis = a.manuellVerfuegbar
     ? 'Bitte „Jetzt aktualisieren“ verwenden.'
     : `${OHNE_ZUGANG_GRUND} ${ZUGANG_EINRICHTEN}`;

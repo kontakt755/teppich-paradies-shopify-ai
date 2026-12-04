@@ -236,59 +236,18 @@ test('Musterkasten: nur bei Mustern in dieser Sendung, Mischsendung nennt nur da
   assert.ok(misch.includes('products/a%22b%2F..%2Fx?utm_source'), 'fremder Handle bleibt im Shop-Pfad');
 });
 
-// ---- Musterversand gegen Gebuehr (Test 01.12.2026 bis 31.01.2027): Gutscheinkasten nur ueber den Versandbetrag
-const CODE = 'TESTCODE-NUR-IM-TEST';
-const mitCode = { shop: { email: 'laden@example.com', metafields: { custom: { muster_gutscheincode: { value: CODE } } } } };
-const KASTEN = /Gilt ab 150 € Warenwert, einmal einlösbar bis 31\.03\.2027\. Code im Warenkorb eingeben\. Nicht mit anderen Gutscheincodes kombinierbar\./;
-const musterzeile = line('Muster Testvelours', 'M-TEST_036', { _Muster_ID: 'x' });
-const warenzeile = line('Testleiste', 'TEST_1');
-
-test('Mustergebuehr Bestellmail: Kasten mit Preis, Code und Bedingungen nur bei reiner Musterbestellung mit bezahltem Versand', async () => {
-  const bezahlt = await eng.parseAndRender(bestell, { ...base, ...mitCode, attributes: {}, shipping_price: 499, line_items: [musterzeile] });
-  assert.match(bezahlt, /Musterversand: 4,99 €/);
-  assert.match(bezahlt, new RegExp(`Ihr Gutscheincode: <strong[^>]*>${CODE}</strong>`));
-  assert.match(bezahlt, KASTEN);
-  for (const [fall, ctx] of Object.entries({
-    'fruehere Gratisbestellung': { shipping_price: 0, line_items: [musterzeile] },
-    'ohne Versandbetrag': { line_items: [musterzeile] },
-    'Mischbestellung mit Versandkosten': { shipping_price: 499, line_items: [warenzeile, musterzeile] },
-    'Warenbestellung mit Versandkosten': { shipping_price: 499, line_items: [warenzeile] },
-  })) {
-    const html = await eng.parseAndRender(bestell, { ...base, ...mitCode, attributes: {}, ...ctx });
-    assert.doesNotMatch(html, /Gutschein|Musterversand|4,99|150 €/, fall);
-    assert.ok(!html.includes(CODE), fall);
-  }
-});
-
-test('Mustergebuehr Versandmail: Gutschein im Musterkasten nur bei reiner Musterbestellung mit bezahltem Versand', async () => {
+// ---- Mustergebuehr am 30.11.2026 verworfen: Muster bleiben kostenlos, der Gutschein ist deaktiviert
+test('Mustergebuehr verworfen: keine Kundenmail zeigt Gutschein oder Anrechnung, auch nicht bei bezahltem Musterversand', async () => {
+  const shop = { email: 'laden@example.com', metafields: { custom: { muster_gutscheincode: { value: 'TESTCODE-NUR-IM-TEST' } } } };
+  const ctx = { shop, shipping_price: 499, line_items: [line('Muster Testvelours', 'M-TEST_036', { _Muster_ID: 'x' })] };
   const sendung = [mfl('M-TEST_036', 'Muster Testvelours', 'Sand', { _Muster_ID: 'x', _Quellprodukt: 'testvelours' })];
-  const bezahlt = await eng.parseAndRender(versand, { ...vctx(sendung), ...mitCode, shipping_price: 499, line_items: [musterzeile] });
-  assert.match(bezahlt, /rechnen wir Ihnen die 4,99 € für den Musterversand an/);
-  assert.match(bezahlt, new RegExp(`Ihr Gutscheincode: <strong[^>]*>${CODE}</strong>`));
-  assert.match(bezahlt, KASTEN);
-  for (const [fall, ctx] of Object.entries({
-    'fruehere Gratisbestellung': { shipping_price: 0, line_items: [musterzeile] },
-    'Mischbestellung, Muster reisen allein': { shipping_price: 499, line_items: [warenzeile, musterzeile] },
-    'Bestellliste fehlt': { shipping_price: 499 },
-  })) {
-    const html = await eng.parseAndRender(versand, { ...vctx(sendung), ...mitCode, ...ctx });
-    assert.match(html, /Ihr Muster ist unterwegs/, fall);
-    assert.doesNotMatch(html, /Gutschein|4,99|150 €/, fall);
-    assert.ok(!html.includes(CODE), fall);
-  }
-});
-
-test('Mustergebuehr: ohne Metafeld kein leerer Code, Eingabe escaped, kein "kostenlos" mehr und kein Code in den Dateien', async () => {
-  const ohne = await eng.parseAndRender(bestell, { ...base, attributes: {}, shipping_price: 499, line_items: [musterzeile] });
-  assert.match(ohne, /Ihren Gutscheincode nennen wir Ihnen gern: 03301 573 37 20/);
-  assert.doesNotMatch(ohne, /Ihr Gutscheincode:/);
-  // Metafeld ohne Definition kann als blosser Text ankommen
-  const text = await eng.parseAndRender(bestell, { ...base, attributes: {}, shipping_price: 499, line_items: [musterzeile], shop: { metafields: { custom: { muster_gutscheincode: '<b>X1</b>' } } } });
-  assert.match(text, /&lt;b&gt;X1&lt;\/b&gt;<\/strong>/);
-  for (const [name, quelle] of [['Bestellmail', bestell], ['Versandmail', versand]]) {
-    assert.doesNotMatch(quelle.replace(/\{%-? comment[\s\S]*?endcomment -?%\}/g, ''), /kostenlos|gratis/i, name);
-    // Der echte Code gehoert ins Shop-Metafeld, nie ins oeffentliche Repository
-    assert.doesNotMatch(quelle, /Gutscheincode:\s*<strong[^>]*>(?!\{\{)/, name);
+  const mails = {
+    Bestellmail: await eng.parseAndRender(bestell, { ...base, attributes: {}, ...ctx }),
+    Versandmail: await eng.parseAndRender(versand, { ...vctx(sendung), ...ctx }),
+  };
+  for (const [name, html] of Object.entries(mails)) {
+    assert.match(html, /Muster/, name);
+    assert.doesNotMatch(html, /Gutschein|TESTCODE|4,99|150 €/, name);
   }
 });
 
@@ -333,4 +292,31 @@ test('Ratgeber: Muster, Zubehoer und fehlender Produkttyp bekommen keinen', asyn
   const misch = await eng.parseAndRender(bestell, { ...base, attributes: {}, line_items: [mitTyp(line('Testvelours', 'T1'), 'Teppichboden'), mitTyp(line('Muster Testvinyl', 'M-T2'), 'Klickvinyl')] });
   assert.match(misch, /ratgeber-teppichboden\.pdf/);
   assert.doesNotMatch(misch, /ratgeber-klickvinyl\.pdf/);
+});
+
+// ---- Formzuschlag: Menge = Cent, der Kunde sieht nie "4900 ×"
+const zuschlagZeile = { title: 'Formzuschlag', variant_title: 'Default Title', properties: P({ 'Zu Teppich': 'Testvelours Teppich nach Maß', Farbe: 'Sandbeige', Form: 'Rund', _Gruppe: 'K1' }) };
+
+test('Formzuschlag: Bestellbestaetigung zaehlt 1, Versandbestaetigung nennt Teppich und Form', async () => {
+  const out = await eng.parseAndRender(standardListe, { line_items: [{ ...zuschlagZeile, quantity: 4900 }] });
+  assert.equal(out, '[Formzuschlag × 1]');
+  const html = await eng.parseAndRender(versand, vctx([{ quantity: 4900, line_item: zuschlagZeile }]));
+  assert.match(html, /<li>Formzuschlag für Testvelours Teppich nach Maß \(Rund\)<\/li>/);
+  assert.doesNotMatch(html, /4900/);
+});
+
+test('w-405 EU-Gewaehrleistungsmitteilung: eigener Baustein fuer das Ende der Mail, nicht im Einleitungsblock', async () => {
+  assert.doesNotMatch(bestell, /Gew(ä|ae)hrleistung/i, 'im Einleitungsblock stuende sie ueber Bestellknopf und Artikelliste');
+  const gw = readFileSync(join(B, 'bestellbestaetigung-gewaehrleistung.liquid'), 'utf8');
+  // haengt an keiner Bestelleigenschaft: gilt fuer Ware, Muster und Abholung gleich
+  assert.doesNotMatch(gw.replace(/\{%-? comment[\s\S]*?endcomment -?%\}/g, ''), /\{[%{]/);
+  const html = await eng.parseAndRender(gw, {});
+  assert.match(html, /^<table class="row">/, 'eigene Zeile im Raster der Shopify-Vorlage');
+  assert.match(html, /<table class="container">/);
+  assert.match(html, /Ihre gesetzlichen Gewährleistungsrechte/);
+  assert.match(html, /src="https:\/\/www\.teppich-paradies\.net\/cdn\/shop\/files\/eu-gewaehrleistung-de\.png"/);
+  assert.match(html, /alt="Gesetzliche Gewährleistung: Mindestens zwei Jahre/);
+  assert.match(html, /href="https:\/\/europa\.eu\/youreurope\/garantien"/);
+  assert.equal(html.match(/<table/g).length, html.match(/<\/table>/g).length);
+  assert.ok(existsSync(join(B, 'eu-gewaehrleistung-de.png')), 'Grafik der Kommission liegt fuer den Upload bereit');
 });

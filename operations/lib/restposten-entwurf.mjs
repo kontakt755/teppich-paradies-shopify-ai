@@ -125,8 +125,8 @@ export function planeRestEntwuerfe(input, { locationId } = {}) {
     for (const role of ['raummass', 'kettelteppich']) {
       const raum = role === 'raummass';
       const angebot = {
-        // Kettelteppich heisst wie die uebrigen Teppiche nach Mass (Benutzer 07.11.2026); Raummass bleibt UNLISTED.
-        title: raum ? `${name} – Raummaß – Restposten` : `${name} Teppich nach Maß`,
+        // Gekettelt heisst "Kettelteppich nach Mass" (Benutzer 11.11.2026); Raummass bleibt UNLISTED.
+        title: raum ? `${name} – Raummaß – Restposten` : `${name} Kettelteppich nach Maß`,
         handle: handles[role], descriptionHtml: `<p>${raum ? 'Rechteckiger Zuschnitt ohne Einfassung' : 'Rechteckiger Teppich mit umlaufender Kettelung'} aus ${html(name)}.</p>`,
         productType: 'Teppich nach Maß', vendor: text(row.vendor), status: 'DRAFT',
         category: 'gid://shopify/TaxonomyCategory/ha-2-5', templateSuffix: 'einfassung',

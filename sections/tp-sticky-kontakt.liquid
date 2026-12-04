@@ -11,6 +11,12 @@
   if template.name == 'page' and template.suffix == 'muster'
     assign zeigen = false
   endif
+  comment
+    Auf der Kontaktseite stehen dieselben Angaben direkt im Inhalt.
+  endcomment
+  if template.name == 'page' and page.handle == 'kontakt'
+    assign zeigen = false
+  endif
   assign tel_raw = section.settings.telefon | remove: ' ' | remove: '/'
 -%}
 {%- if zeigen -%}

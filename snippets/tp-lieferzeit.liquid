@@ -44,15 +44,20 @@
   - 'mass'    nur die Datumszeile im Preishinweis des Mass-Konfigurators
               (blocks/tp-einfass-konfigurator); die Werktage nennt dort der
               Preishinweis selbst, deshalb ohne Zusatz und ohne Rueckfalltext.
+  - 'warenkorb' Zeile unter dem Titel einer Warenkorbposition
+              (snippets/tp-cart-lieferzeit). Wie bei 'mass' gilt allein der
+              uebergebene Text: er kommt fertig aus snippets/tp-lieferzeit-quelle.
 
   @param {string} [text] - Lieferzeit aus der Block-Einstellung, z. B. "2–5 Werktage"
   @param {object} product - Produkt fuer Metafeld und Tags
-  @param {string} [kontext] - { 'produkt' | 'rechner' | 'mass' }, Standard 'produkt'
+  @param {string} [kontext] - { 'produkt' | 'rechner' | 'mass' | 'warenkorb' }, Standard 'produkt'
 {%- enddoc -%}
 
 {%- liquid
   assign tp_lz_kontext = kontext | default: 'produkt'
   if tp_lz_kontext == 'mass'
+    assign tp_lz_text = text | strip
+  elsif tp_lz_kontext == 'warenkorb'
     assign tp_lz_text = text | strip
   else
     assign tp_lz_text = product.metafields.service.lieferzeit.value | strip
@@ -104,6 +109,8 @@
       {%- if tp_lz_datum -%}
         <p class="tp-ek__preishinweis tp-lieferzeit tp-lieferzeit--mass"{{ tp_lz_attr }} data-zusatz="0" hidden></p>
       {%- endif -%}
+    {%- when 'warenkorb' -%}
+      <p class="tp-lieferzeit tp-lieferzeit--warenkorb"{{ tp_lz_attr }}>Lieferzeit: {{ tp_lz_text | escape }}</p>
     {%- else -%}
       <p class="tp-lieferzeit tp-lieferzeit--produkt"{{ tp_lz_attr }} data-fett="1"><strong>Lieferzeit:</strong> {{ tp_lz_text | escape }}</p>
   {%- endcase -%}
@@ -116,5 +123,11 @@
   .tp-lieferzeit .tp-lieferdatum__zusatz {
     white-space: nowrap;
     opacity: 0.8;
+  }
+
+  .tp-lieferzeit--warenkorb {
+    margin: 0.25rem 0 0;
+    font-size: var(--tp-fs-sm);
+    font-weight: 400;
   }
 {% endstylesheet %}

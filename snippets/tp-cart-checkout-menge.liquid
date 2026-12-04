@@ -1,7 +1,7 @@
 {%- doc -%}
   Ein Satz ueber "Zur Kasse": erklaert die native Checkout-Menge von Artikeln,
   die in Hundertsteln gerechnet werden (Teppich nach Mass 600 = 6,00 m²,
-  Kettelservice 1000 = 10,00 m). Vorher stand der Hinweis je Zeile und
+  Kettelservice 1000 = 10,00 m, Formzuschlag 4900 = 49,00 €). Vorher stand der Hinweis je Zeile und
   verlaengerte den Weg zur Kasse (Pruefung 2026-11-05). Keine Preisberechnung
   und keine Aenderung an der Warenkorbmenge; ohne solchen Artikel kein Satz.
 
@@ -18,13 +18,19 @@
       render 'tp-cart-einzelpreis-einheit', line_item: tp_cm_item
     endcapture
     assign tp_cm_teile = tp_cm_einheit | strip | split: '|'
-    if tp_cm_teile.first != '100' or tp_cm_item.quantity < 1
+    if tp_cm_item.quantity < 1 or tp_cm_teile.size == 0
       continue
     endif
-
-    assign tp_cm_name = tp_cm_teile.last | remove_first: '/'
-    if tp_cm_name == 'lfm'
-      assign tp_cm_name = 'm'
+    if tp_cm_teile.size == 1
+      # Formzuschlag: Menge = Cent
+      assign tp_cm_name = '€'
+    elsif tp_cm_teile.first != '100'
+      continue
+    else
+      assign tp_cm_name = tp_cm_teile.last | remove_first: '/'
+      if tp_cm_name == 'lfm'
+        assign tp_cm_name = 'm'
+      endif
     endif
     assign tp_cm_menge = tp_cm_item.quantity | times: 0.01
     capture tp_cm_zahl

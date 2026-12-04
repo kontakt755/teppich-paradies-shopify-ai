@@ -4,7 +4,7 @@
  * sondern in Kunden: wer wartet auf was, und was mache ich als Naechstes.
  */
 import { state } from '../../kern/zustand.mjs';
-import { esc, toast, fmtPreis } from '../../kern/helfer.mjs';
+import { esc, toast, fmtPreis, istSchmal } from '../../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
 import { render } from '../../kern/render.mjs';
 import { aktualisiereNavZahlen } from '../../kern/navigation.mjs';
@@ -47,6 +47,20 @@ function fallKontakt(f) {
   return teile.length ? teile.join(' · ') : '<span class="muted">kein Kontakt hinterlegt</span>';
 }
 
+/** Ab dieser Laenge klappt die Artikelliste am Handy ein - eine Bestellung fuellte sonst den halben Bildschirm. */
+const MOECHTE_KURZ = 90;
+
+function moechteHtml(moechte) {
+  if (!moechte.length) return '<span class="muted">keine Positionen</span>';
+  const text = moechte.join(' · ');
+  if (!istSchmal() || text.length <= MOECHTE_KURZ) return esc(text);
+  return `<details class="fall-artikel"><summary>${moechte.length} Artikel ansehen</summary>${esc(text)}</details>`;
+}
+
+/** Kundenkarten je Seite: am Handy war die ganze Liste mehrere Meter lang (Sichtpruefung 30.11.). */
+const JE_SEITE = 25;
+const JE_SEITE_SCHMAL = 10;
+
 /** Ein Punkt: was der Kunde moechte und was als Naechstes zu tun ist. */
 function fallPunkt(p) {
   const produkte = (p.produkte || []).filter(x => x.handle);
@@ -61,7 +75,7 @@ function fallPunkt(p) {
     <div><span class="badge ${klasse}">${esc(wer + p.schritt.text)}</span></div>
     ${p.schritt.hinweis ? `<div class="small muted">${esc(p.schritt.hinweis)}</div>` : ''}
     <div class="small">${esc(FALL_QUELLE_LABEL[p.quelle] || p.quelle)}${p.bezug ? ` ${esc(p.bezug)}` : ''}${p.tage !== null ? ` · seit ${p.tage === 0 ? 'heute' : `${p.tage} ${p.tage === 1 ? 'Tag' : 'Tagen'}`}` : ''}${p.betrag ? ` · ${esc(fmtPreis(p.betrag))} ${esc(p.waehrung)}` : ''}</div>
-    <div class="small">${p.moechte.length ? esc(p.moechte.join(' · ')) : '<span class="muted">keine Positionen</span>'}${nachschlagen}</div>
+    <div class="small">${moechteHtml(p.moechte)}${nachschlagen}</div>
     ${p.adminUrl ? `<a class="small" href="${esc(p.adminUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">In Shopify öffnen ↗</a>` : ''}
   </li>`;
 }
@@ -131,9 +145,17 @@ export function viewKundenFaelle() {
     return zurueck + emptyState(d.wartend ? 'Gerade keine Aktion für uns offen.' : 'Nichts offen.', d.wartend ? '' : 'Keine Bestellung, kein Angebot und kein Warenkorb wartet gerade auf eine Antwort.')
       + (wartend ? `<p class="notice">${wartend}</p>` : '') + ausBlock;
   }
+  const jeSeite = istSchmal() ? JE_SEITE_SCHMAL : JE_SEITE;
+  const seiten = Math.max(1, Math.ceil(d.faelle.length / jeSeite));
+  const seite = Math.min(seiten, Math.max(1, Number(state.route.params.get('fseite')) || 1));
+  const blaettern = seiten > 1 ? `<div class="bq-blaettern">
+      <button type="button" class="btn btn-sm" ${seite <= 1 ? 'disabled' : ''} data-param="fseite" data-value="${seite > 2 ? seite - 1 : ''}">← Zurück</button>
+      <span class="small muted">Seite ${seite} von ${seiten}</span>
+      <button type="button" class="btn btn-sm" ${seite >= seiten ? 'disabled' : ''} data-param="fseite" data-value="${seite + 1}">Weiter →</button></div>` : '';
   return `
     ${zurueck}
     <p class="small muted" style="margin:0 0 10px">${ziel ? 'Nur der ausgewählte Fall.' : `${d.anzahl} ${d.anzahl === 1 ? 'Kunde wartet' : 'Kunden warten'} auf uns${d.sofort ? `, davon ${d.sofort} sofort` : ''} · dringendstes zuerst${wartend ? ` · ${wartend}` : ''}`}</p>
-    ${d.faelle.map(f => fallKarte(f)).join('')}
+    ${d.faelle.slice((seite - 1) * jeSeite, seite * jeSeite).map(f => fallKarte(f)).join('')}
+    ${blaettern}
     ${ausBlock}`;
 }

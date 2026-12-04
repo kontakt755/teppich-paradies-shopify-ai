@@ -349,7 +349,7 @@ Rückenausstattung::ruecken
         <td class="ai-product-info-table__value-{{ ai_gen_id }}">
           {%- for tp_pit_rw_entry in tp_pit_rw_sorted -%}
             {%- assign tp_pit_rw_value = tp_pit_rw_entry | split: ':' | last -%}
-            {{- tp_pit_rw_value -}} cm{%- unless forloop.last -%}, {% endunless -%}
+            {{- tp_pit_rw_value }}&nbsp;cm{%- unless forloop.last -%}, {% endunless -%}
           {%- endfor -%}
         </td>
       </tr>

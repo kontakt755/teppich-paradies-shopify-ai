@@ -28,7 +28,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { mitteilung, stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
@@ -39,6 +39,7 @@ import {
 } from '../lib/routinen.mjs';
 import { entwurfNurTextAbgelehnt, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
+import { musterAbsagenLauf } from './muster-absagen.mjs';
 import { bekannt as entwuerfeBekannt, zeilenSeit as messungSeit } from '../lib/postfach-entwuerfe.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
@@ -332,7 +333,16 @@ async function postfachLauf(a, o, deps) {
   if (!a.trocken && !a.erzwingen && !abgeschaltet) {
     try { vp = await (deps.postfachAbfragen || postfachAbfragen)({ privat }); } catch (e) { vp = { fehler: String(e?.message || e).slice(0, 160) }; }
   }
+  // Muster-Absagen der Lieferanten ohne KI (operations/lib/muster-absagen.mjs): vor den Teilen, ein Fehler haelt sie nicht auf.
+  if (!a.trocken) {
+    try {
+      const r = await (deps.musterAbsagen || musterAbsagenLauf)({ privat, jetzt, env });
+      aus(`${jetzt.toISOString()} muster-absagen: ${r.meldung}`);
+      if (r.neu || r.vonHand?.length) melde('Muster-Absagen', r.meldung);
+    } catch (e) { aus(`${jetzt.toISOString()} muster-absagen: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
+  }
   if (a.trocken) {
+    aus('Muster-Absagen: vor den Teilen per IMAP Lieferanten-Mails mit „Muster“ lesen, Absagen als „vom Lieferanten gemeldet“ eintragen, Label setzen (npm run muster:absagen -- --trocken zeigt sie)');
     aus(`Vorprüfung: ${abgeschaltet ? 'abgeschaltet (TP_POSTFACH_VORPRUEFUNG=aus)' : 'vor dem Start per IMAP nur die Mail-Kennungen der Auftragssuchen (nur im echten Lauf); Claude startet nur bei Neuem, nach einem Fehlschlag und einmal am Tag'}`);
     aus(`MCP: nur ${def.nurMcp.join(', ')} – alle anderen Server sperrt der echte Lauf nach einer Werkzeugprobe (--disallowedTools mcp__<server>)`);
   }
@@ -459,7 +469,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
   const aus = deps.aus || console.log;
   const jetzt = deps.jetzt || new Date();
-  const melde = deps.melde || mitteilung;
+  // Hier meldet melde nur Stoerungen der Routinen - seit 03.12. still (lib/mac-mitteilung.mjs, w-506).
+  const melde = deps.melde || stoerungMitteilung;
   let a;
   try { a = argumente(argv); } catch (e) { (deps.fehler || console.error)(e.message); return 2; }
   const def = LAEUFE[a.lauf];

@@ -105,6 +105,8 @@ Nie technische Eigenschaften erfinden oder anhand eines Produktbildes allein abl
 
 **Ausgelaufenes wird nie angezeigt (Inhaber 2026-10-13).** Fuehrt der Lieferant einen Artikel nachweislich nicht mehr (exakte Suche ohne Treffer, Seite 404, Auslaufmeldung), wird das Produkt samt Musterprodukt sofort archiviert und die alte Adresse per 301 auf den Nachfolger oder die passende Kollektion umgeleitet; vorher offene Bestellungen pruefen, danach Lexikon exportieren. Faellt nur eine Variante weg, ist das eine Variantenaenderung und braucht Freigabe. Anschliessend die ganze Linie beim Lieferanten auf neue Artikel abgleichen. Die woechentliche Auslauf-Pruefung (`npm run auslauf:pruefen`, montags 4:00 per LaunchAgent) meldet Kandidaten als To-do im Control Center; sie archiviert nie selbst. Bei Lieferant A meldet sie ausserdem Artikel unserer Linien, die seit dem letzten Lauf neu beim Lieferanten stehen (To-do "neue Artikel", anlegen nach Skill `produktimport`). Auslaufkollektionen mit Restbestand (Tag `auslauf`, noch aktiv) stehen in den Kategorien hinten und tragen im Kartenbild die Plakette "Auslaufkollektion": nach jedem neuen Tag `npm run -s auslauf:sortieren` (Exit 1 = zu tun, dann `-- --schreiben`).
 
+**Restposten liegen alle bei uns im Laden (Inhaber 2026-12-01).** Ihr Muster wird nie beim Hersteller bestellt (weder Bestellmail noch Musterautomatik), sondern selbst zugeschnitten und von uns verschickt; ein vorhandener Restposten heisst nicht, dass das zugeschnittene Muster schon gepackt ist. Der Versandweg je Muster gilt nur mit Beleg (Vermerk beim Bestellen), nie aus der Stammroute. Regel und Ablauf: `docs/ai-dashboard/lib/musterweg.mjs`, `docs/control-center/ARCHITEKTUR.md` (Abschnitt „Versandweg je Muster und Restposten-Regel“), Abgleich `npm run -s muster:weg-abgleich`.
+
 Bei unklaren Produktdaten:
 
 - nicht raten
@@ -123,51 +125,93 @@ Aktionen und Streichpreise bei Teppichboden, Preisstufen der gekettelten Fußlei
 
 ## Tests
 
-`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
+`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Je Rechner läuft nur ein `pruefen` mit Tests oder Theme Check; weitere warten mit der Meldung `WARTET` (bei knappem Zeitlimit im Hintergrund starten, nicht abbrechen). Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
 
 ## Gedächtnis, Übergaben und Review
 
 - **Regeln** stehen nur im Repository (diese Datei, `docs/lessons/`, Skills). Wer eine neue Regel findet, ändert sie dort per PR.
 - **Der Gedächtnis-Vault** (`~/.claude/projects/<projekt>/memory`, zugleich Obsidian-Vault, privates Repo `tp-claude-gedaechtnis`) enthält nur, was nicht aus dem Repository folgt: Entscheidungen des Inhabers, Datenquellen der Lieferanten, Shopify-Fallen, Vorlieben des Benutzers. Keine Zwischenstände, keine Theme-IDs, keine Kopien von Regeln. Dateinamen in snake_case, Wikilinks mit genau diesem Dateinamen. `.claude/hooks/gedaechtnis-sync.sh` holt beim Sitzungsstart und pusht am Sitzungsende (findet den Vault auch aus Worktrees); Codex ruft `npm run gedaechtnis:sync -- pull|push` auf, das bei Fehlern mit Exit 1 abbricht statt still weiterzulaufen.
+- **Auftragsstand (seit 2026-12-03):** Jeder Auftrag mit mehr als einem Schritt führt seinen Stand mit `npm run -s auftrag -- setzen --ziel "…" --naechstes "…"`; nach jeder abgeschlossenen Phase `--erledigt "…" --naechstes "…"`, jede Freigabe des Benutzers für diesen Auftrag sofort mit `--freigabe "…"` (wörtlich, mit Umfang), am Ende `npm run -s auftrag -- fertig`. Der Sitzungsstart zeigt den Stand von selbst – auch nach einer Kompaktierung und in einer neuen Sitzung derselben Arbeitskopie; dann weiterarbeiten statt neu fragen, und eine dort eingetragene Freigabe nicht noch einmal erfragen. Fortsetzen aus einer anderen Arbeitskopie: `npm run -s auftrag -- liste`, dann `-- uebernehmen <id>`. Liegt lokal im `.git`-Ordner: keine Zugangsdaten, keine Kundendaten, Lieferanten nur als Pseudonym.
+- **Zwei Aufgabenlisten, sonst keine (seit 2026-12-03):** Geschäftliches und alles, was auf Inhaber oder Mitarbeiter wartet, steht in der Werkbank; Technik am Repository in den GitHub-Issues (`npm run task`). `MEMORY.md`, `STAND.md`, Pläne und Notizen im Vault führen keine eigenen offenen Aufgaben, sondern verweisen auf den Eintrag dort. Wer eine offene Aufgabe an einem dritten Ort findet, trägt sie in die passende Liste um und ersetzt sie durch den Verweis.
 - **Übergaben zwischen Claude und Codex** nur auf ausdrücklichen Auftrag: `Zusammenarbeit/Start.md` im Vault lesen, je Übergabe eine Datei unter `Zusammenarbeit/Aufgaben/` nach der Vorlage dort. Pflichtinhalt: Ziel, Abnahmekriterien, Ausgangsstand (Branch und Commit oder PR), betroffene Dateien, gelaufene Tests mit Ergebnis, offene Punkte — und **genau ein** `zustaendig` (sonst ist niemand dran). Keine Secrets oder Kundendaten. Offene Übergaben an Claude zeigt der Sitzungsstart; Codex sieht seine mit `npm run -s uebergaben -- --an codex`, alle zeigt `npm run -s uebergaben`.
 - **Direkte Rückfrage Claude ↔ Codex** (nur lesend, ohne Übergabedatei): `npm run -s ki:frag -- codex|claude "Frage"`, fortsetzen mit `npm run -s ki:frag -- weiter codex|claude "…"`, Diffs per stdin. Die Antwort ist eine zweite Meinung, keine Quelle. Schreibarbeit gibt Claude nur über `umsetzen` an Codex (Skill `codex`), sonst bleibt sie eine Übergabe. Zugangsdaten (Shopify, GitHub, Lexware, SumUp, Tokens) gibt das Skript nicht an die andere KI weiter. Details: `.claude/skills/codex/SKILL.md`.
+- **Gemeinsamer Betriebsstand:** `STAND.md` im Gedächtnis-Vault und als Kopie im privaten Werkbank-Repository, stündlich von `npm run -s stand:schreiben` erzeugt (Dienste, offene Vorgänge, Ausschreibungen). Jede KI liest ihn, bevor sie über laufenden Betrieb Auskunft gibt, und nennt Stand-Version und Zeit. Er ist eine Zusammenfassung, keine Regelquelle; andere KIs ändern ihn nie von Hand.
 - **Review:** Kein Pflicht-Review nach jeder Antwort. Vor dem Merge von Änderungen an Preisen, SKUs, Varianten, Massenimporten, Checkout oder der Deploy-Kette einen zweiten Blick auf den **PR-Diff** holen — nie auf den geteilten Working Tree. Ein Codex-Review zählt nur mit festem Prüfgegenstand: `npm run -s ki:frag -- review <PR>` bindet es an den Head-Commit, prüft in einer sauberen Kopie und legt es ab; vor dem Merge muss `npm run -s ki:frag -- review-stand <PR>` „aktuell“ melden (jeder neue Commit macht es veraltet, ein offener P1 blockiert; hält Claude einen P1 für falsch, entscheidet der Benutzer). Ist Codex am Limit (Exit 3), gilt ersatzweise `/code-review` auf Stufe high plus Bestätigung des Benutzers für genau diesen PR; im PR steht es als Claude-Prüfung (Inhaber 2026-11-03). `/code-review` in Claude Code ist eine Claude-Prüfung und heißt auch so, nie „Codex-Review“.
 
 ### Zusammenarbeit Claude und Codex
 
 Claude führt und arbeitet standardmäßig allein; Codex prüft vor kritischen Merges oder setzt per `ki:frag -- umsetzen` in eigener Kopie um; höchstens drei Review-Runden je PR; bei erschöpftem Kontingent (Exit 3) Stand sichern. Vollständige Regeln (gelten auch für Codex): `.claude/skills/codex/SKILL.md`, Abschnitt „Zusammenarbeit Claude und Codex“.
 
-- **Nacheinander, nicht parallel:** eine Aufgabe, eine Arbeitskopie, ein Schreiber. Zusätzliche parallele Agenten oder Sitzungen nur mit Freigabe des Benutzers; lesende Subagenten für breite Suchen sind erlaubt, ihr Ergebnis wird abgewartet.
+- **Parallel nur getrennt:** parallele Agenten sind erlaubt, wenn jeder Teil eine eigene Arbeitskopie und keine gemeinsamen Dateien hat. Agent-Teams (Agenten, die sich während der Arbeit abstimmen) nur mit Freigabe des Benutzers.
 - **Ausgangsstand zuerst:** vor der ersten Änderung `git status` festhalten. Was dort schon geändert ist, stammt von anderen Sitzungen — erhalten, nicht überschreiben, nicht als eigene Arbeit ausgeben.
-- **Fertig heißt belegt:** umgesetzt und getestet, mit Befehl und Ergebnis. Was nicht getestet werden konnte, steht ausdrücklich als ungetestet im Bericht.
+- **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): Skill `completion-gate`.
 - Externe 429/503/Timeouts: höchstens ein unmittelbarer Script-Retry (`workflow/retry.mjs`). Einzige Ausnahme: Der HTTP-Check der Preview direkt nach dem Push prüft 5xx (Kaltstart) bis zu zweimal mit Wartezeit nach (`PREVIEW_HTTP_WAITS_MS`); 4xx und bleibende 5xx brechen ab, die Wartezeiten nicht verlängern. Cloud-/Proxy-403 bei Storefront-Zugriff heißt: lokal auf dem Mac ausführen.
 
 ## Chat-Wächter (stehende Freigabe des Benutzers, 2026-11-11)
 
-Die geplante Aufgabe `chat-waechter` darf wartende Chats mit der empfohlenen Option weiterbringen, fertige Chats archivieren und unkritische PRs nach Skill `ship` mergen. Grenzen und Ablauf (gelten auch für Codex): `.claude/skills/ship/SKILL.md`, Abschnitt „Chat-Wächter“. Kritisch und damit nur mit Ja des Benutzers: Preise, SKUs, Varianten, Massenimporte, Checkout, Deploy-Kette, `.claude/hooks/`, die Chat-Wächter-Regeln; im Zweifel kritisch.
+Die geplante Aufgabe `chat-waechter` darf wartende Chats mit der empfohlenen Option weiterbringen, fertige Chats archivieren und unkritische PRs nach Skill `tp-ship` mergen. Grenzen und Ablauf (gelten auch für Codex): `.claude/skills/tp-ship/SKILL.md`, Abschnitt „Chat-Wächter“. Kritisch und damit nur mit Ja des Benutzers: Preise, SKUs, Varianten, Massenimporte, Checkout, Deploy-Kette, `.claude/hooks/`, die Chat-Wächter-Regeln; im Zweifel kritisch.
 
 ## Eigenen PR selbst mergen (stehende Freigabe des Benutzers, 2026-11-12)
 
-Eine Sitzung fragt bei einem unkritischen PR nicht mehr „Soll ich mergen?“, sondern mergt ihn selbst nach Skill `ship`, inklusive des dort beschriebenen Theme- oder Dashboard-Deploys. Grund: Der Benutzer hat diese Frage vom 03. bis 12.11. praktisch immer mit Ja beantwortet.
+Eine Sitzung fragt bei einem unkritischen PR nicht mehr „Soll ich mergen?“, sondern mergt ihn selbst nach Skill `tp-ship`, inklusive des dort beschriebenen Theme- oder Dashboard-Deploys. Grund: Der Benutzer hat diese Frage vom 03. bis 12.11. praktisch immer mit Ja beantwortet.
 
-- **Nur der eigene PR:** den diese Sitzung für ihren Auftrag geöffnet hat. Fremde PRs mergt nur der Chat-Wächter oder der Benutzer per `/ship`.
+- **Nur der eigene PR:** den diese Sitzung für ihren Auftrag geöffnet hat. Fremde PRs mergt nur der Chat-Wächter oder der Benutzer per `/tp-ship` bzw. „merge #N“.
 - **Voraussetzung:** Auftrag vollständig umgesetzt und getestet, offen gegen `main`, kein Entwurf, CI grün, `npm run -s deploy:frei` frei, kein uncommitteter Stand auf dem Branch.
 - **Weiter nur mit Ja des Benutzers:** kritische PRs (Liste unter „Chat-Wächter“ oben, dazu dieser Abschnitt; im Zweifel kritisch) · alles aus „NIEMALS ohne ausdrückliche Freigabe“ · PRs, deren Titel oder Auftrag einen Termin nennt („erst ab …“) · wenn der Benutzer für diesen Auftrag „nur PR“, „nicht mergen“ oder „nur Plan“ gesagt hat.
 - Ein blockierender Hook oder die Sperre des Auto-Modus ist ein Befund: melden und die eine Zeile nennen, die der Benutzer schreiben müsste, nicht umgehen.
 
+## Arbeitsmodus godmode
+
+**Versuch seit 2026-12-03 (Audit Nr. 6): Das Plugin godmode ist abgeschaltet** (`.claude/settings.json`, `"godmode@godmode": false`). Grund: Seine beiden Dauer-Hooks (Sitzungsstart und jede Benutzernachricht) kosten in jeder Sitzung Kontext und stießen Rückfragen an, die dieser Datei widersprechen; einzeln abschalten lassen sie sich nicht. Die fünf Skills, die hier wirklich genutzt wurden, liegen deshalb als Projekt-Skills unter `.claude/skills/`: `fault-diagnosis`, `rationale`, `test-first`, `completion-gate`, `model-routing`. Bei Widerspruch gilt diese Datei.
+
+- **Auswertung ab 2026-12-17** im Lernlauf: Rückfragen („Soll ich …?“), Anstöße des Benutzers und Kontextverbrauch je Sitzung gegen die Wochen davor. **Rückweg:** den Schalter wieder auf `true` stellen (ein PR, eine Zeile); die Projekt-Skills können bleiben.
+- **Keine Rückfragen aus den Skills:** Wo `rationale` den Benutzer wählen lassen will, die empfohlene Option nehmen, als „vorläufig“ kennzeichnen und weiterarbeiten. Gefragt wird nur in den Fällen aus „Selbst entscheiden“.
+- **Abschluss** immer nach Skill `tp-ship`.
+- **test-first** bei Liquid- und Theme-Dateien: Der Test sind die Guards (`npm run -s pruefen`), die Preview und ein Screenshot.
+- **Zweitmeinung** läuft über `npm run -s ki:frag -- review <PR>` (Codex), Pflicht nur bei kritischen PRs (Liste unter „Chat-Wächter“); sonst prüft Claude.
+- Neues Wissen kommt in den Gedächtnis-Vault nach dessen Regeln (Abschnitt „Gedächtnis, Übergaben und Review“). Neue Regeln nur per PR.
+- Modellwahl je Aufgabe und Subagent: Skill `model-routing`.
+
+## Selbst entscheiden
+
+Ohne Frage erledigen und danach in einer Zeile berichten:
+
+- alles zum Ablauf: Reihenfolge, anfangen, weitermachen, Fehler beheben, neue Sitzung oder hier
+- fertige, geprüfte Arbeit mergen und live stellen, auch wenn ein Gate vorher abbrach und die Ursache behoben ist (Grenzen: „Eigenen PR selbst mergen“)
+- Speichern, Einreichen und Anlegen im Browser, wenn es zum Auftrag gehört
+- temporäre Dateien, Kopien und alte Worktrees aufräumen
+- technische Wege wählen (Skript oder Dienst, Bibliothek, Aufbau)
+- Werkbank-Einträge anlegen und verknüpfen
+- **warten statt enden:** Läuft noch etwas (CI, Deploy-Fenster, Hintergrundbefehl, andere Sitzung), wartet ein Hintergrundbefehl oder Monitor darauf, und die Arbeit geht danach im selben Zug weiter. Nie mit „ich melde mich“ enden und nie um ein Stichwort („weiter“, „ist durch“) bitten – außer für den einen Handgriff, den nur der Benutzer kann (Abschnitt „Anmeldungen und Freigaben“).
+- **ein Auftrag, eine Sitzung, bis fertig:** Mehrere Schritte desselben Auftrags bleiben in dieser Sitzung. Eine eigene Sitzung bekommt nur Arbeit, die nicht zum Auftrag gehört.
+
+Weiter fragen, aber gebündelt in **einer** Frage am Ende, nicht mittendrin:
+
+- Preise, Rabatte, Werbebudget
+- was Kunden sehen und Geschmackssache ist: Bildwahl, Wortlaut, Knopf-Beschriftung
+- alles aus „NIEMALS ohne ausdrückliche Freigabe“
+
+Keine Schlussfragen der Art „Soll ich …?“: Gehört der nächste Schritt zum Auftrag, wird er gemacht. Nennt der Auftrag eine Außenwirkung ausdrücklich (z. B. „Storniere Bestellung 1234 und erstatte 59,90 €“), ist das die Freigabe; nicht noch einmal fragen. Unklare Daten werden nicht erfragt, sondern als offener Fall dokumentiert (Abschnitt „Produktdaten“).
+
+## Anmeldungen und Freigaben
+
+Eine Anmeldung oder Freigabe hält nur den betroffenen Schritt an, nie den Auftrag (Inhaber 2026-11-28).
+
+**Grenzen, auch mit Erlaubnis:** kein Anmelden mit Passwort (auch nicht Browser-Autofill plus Klick), keine gespeicherten Passwörter auslesen, kein CAPTCHA lösen, keine Einmalcodes beschaffen, keine Freigabedialoge bestätigen, keine eigenen Sperren lockern, kein Skript, das eines davon übernimmt. Anmeldecodes nie über den Chat.
+
+1. Zuerst einen Weg ohne Anmeldung nehmen: Connector, API, öffentliche Seite, bestehende Sitzung.
+2. Sonst das Fenster in Claude in Chrome öffnen und alles vorbereiten. Für den Benutzer bleiben nur Passwort, Code, Zustimmung und Absende-Klick. Bei Terminal-Anmeldungen den einen Befehl nennen.
+3. `PushNotification`: Dienst, der eine Handgriff, wo.
+4. Werkbank-Eintrag (Gedächtnis `werkbank_shop_technik`): `status: wartet-inhaber`, `verantwortlich: inhaber`, `frage` = Handgriff, `naechsterSchritt` = wie es weitergeht. Ein offener Eintrag je Zugang, keine Geheimnisse.
+5. Alle unabhängigen Schritte weiter erledigen.
+6. Fortsetzen: Bei Terminal-Anmeldungen wartet ein Hintergrundbefehl, bis die lesende Prüfung grün ist (höchstens 1 Stunde). Browser-Seiten nach den übrigen Schritten erneut ansehen. Endet die Sitzung vorher, steht die Fortsetzung in der Werkbank, Schlusszeile „Offen: …“.
+7. Eine abgelehnte Anmeldung nie wiederholen (Kontosperre).
+
+Dasselbe gilt für Sperren des Auto-Modus. Wiederholt sich eine, gehört der Ablauf in einen schon freigegebenen Weg (Mac-Dienst). Abgelaufene Zugänge meldet vorab der Zugangs-Wächter (`operations/README.md`).
+
 ## Kommunikation
 
-Der Benutzer möchte möglichst wenig Rückfragen.
-
-Bei klaren, reversiblen Aufgaben: analysieren → umsetzen → testen → live prüfen → kurz berichten.
-
-Nur nachfragen, wenn:
-
-- eine wichtige geschäftliche Entscheidung fehlt
-- Daten nicht eindeutig belegbar sind
-- eine irreversible oder riskante Änderung nötig wäre
-- Kosten ausgelöst würden
-- mehrere fachlich unterschiedliche Lösungen erhebliche Auswirkungen hätten
+Bei klaren, reversiblen Aufgaben: analysieren → umsetzen → testen → live prüfen → kurz berichten. Wann gefragt wird: „Selbst entscheiden“.
 
 Abschlussberichte kompakt halten:
 

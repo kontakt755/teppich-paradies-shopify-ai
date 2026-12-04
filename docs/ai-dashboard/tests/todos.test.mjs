@@ -399,6 +399,21 @@ test('Google-Bewertung: auffaellig, gescheitert und stumm werden ein To-do, Norm
   assert.equal(mit({ geprueftAm: vorTagen(34), ampel: 'gruen', meldung: '4,9 aus 246', letzterErfolg: vorTagen(34) }).length, 0);
 });
 
+test('Google-Antworten: Entwurf und fehlender Zugang rot, gescheiterter Lauf erst nach 3 Tagen rot, Normalfall still', () => {
+  const mit = (googleAntworten, sicht = 'website') => leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [], googleAntworten } }, { sicht, jetzt: JETZT });
+  assert.equal(mit(null).length, 0);
+  assert.equal(mit({ geprueftAm: vorTagen(0), zustand: 'ok', meldung: 'nichts Neues', letzterErfolg: vorTagen(0), entwuerfe: [] }).length, 0);
+  const entwurf = mit({ geprueftAm: vorTagen(0), zustand: 'ok', letzterErfolg: vorTagen(0), entwuerfe: [{ id: 'r9', sterne: 2, auszug: 'Muster kam nicht', entwurf: 'Guten Tag, …', grund: '2 Sterne' }] }, 'inhaber');
+  assert.equal(entwurf[0].id, 'google-antwort-r9');
+  assert.equal(entwurf[0].ton, 'crit');
+  assert.match(entwurf[0].kontext, /--senden r9/);
+  const zugang = mit({ geprueftAm: vorTagen(0), zustand: 'wartet-zugang', meldung: 'Zugang fehlt', entwuerfe: [] }, 'inhaber');
+  assert.equal(zugang[0].id, 'google-antworten-zugang');
+  assert.equal(mit({ geprueftAm: vorTagen(0), zustand: 'fehler', meldung: 'HTTP 500', letzterErfolg: vorTagen(1), entwuerfe: [] })[0].ton, 'warn');
+  assert.equal(mit({ geprueftAm: vorTagen(0), zustand: 'fehler', meldung: 'HTTP 500', letzterErfolg: vorTagen(3), entwuerfe: [] })[0].ton, 'crit');
+  assert.match(mit({ geprueftAm: vorTagen(3), zustand: 'ok', letzterErfolg: vorTagen(3), entwuerfe: [] })[0].titel, /meldet sich nicht/);
+});
+
 test('Auslauf-Pruefung: Befunde, gestoerter Lieferant und stumme Pruefung werden ein Website-To-do', () => {
   const mit = auslauf => leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [], auslauf } }, { sicht: 'website', jetzt: JETZT });
   const weg = mit({ geprueftAm: vorTagen(1), befunde: [
@@ -854,6 +869,24 @@ test('Gesperrtes Muster ohne Artikelnummer: kein "Zuerst klären", sondern "Must
   // Ohne Sperrliste bleibt die Bestellung blockiert.
   const ohne = { ...z, gesperrteMuster: [] };
   assert.ok(leiteTodosAb({ bestellzeilen: [ohne], statusAlle }, { sicht: 'laden', jetzt: JETZT }).some(x => x.art === 'blockiert'));
+});
+
+test('Produktdaten-Pruefung: nur neue Befunde werden EIN Website-To-do mit Link ins Lexikon', () => {
+  const mit = befunde => leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [], produktpruefung: { geprueftAm: vorTagen(0), befunde } } }, { sicht: 'website', jetzt: JETZT });
+  const b = (regel, handle, tage) => ({ regel, handle, titel: `Titel ${handle}`, schluessel: `${regel}|${handle}`, seit: vorTagen(tage) });
+  const r = mit([b('bild', 'eins', 0), b('einkauf', 'zwei', 2), { ...b('einkauf', 'zwei', 2), schluessel: 'einkauf|zwei-b' }, b('bild', 'alt', 30)]);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].id, 'produktpruefung');
+  assert.equal(r[0].ton, 'warn');
+  assert.equal(r[0].titel, 'Produktdaten: 3 neue Punkte zu prüfen');
+  assert.equal(r[0].kontext, '1 ohne Bild, 2 ohne Lieferant oder Artikelnummer · Titel eins; Titel zwei');
+  assert.equal(r[0].knopf.href, '#/lexikon?handle=eins');
+  const preis = mit([b('bild', 'eins', 0), b('preis', 'drei', 0)]);
+  assert.equal(preis[0].ton, 'crit');
+  assert.equal(preis[0].knopf.href, '#/lexikon?handle=drei', 'ohne Preis geht vor');
+  assert.match(mit([b('bild', 'eins', 6)])[0].titel, /1 neuer Punkt zu prüfen/);
+  assert.deepEqual(mit([b('bild', 'alt', 7)]), [], 'bekannter Stand wird nicht weiter gemeldet');
+  assert.deepEqual(mit([]), []);
 });
 
 test('Chip Büro (w-234): Laden + Website + Büro = Alles, die Sicht zeigt nur Büro-Themen', () => {

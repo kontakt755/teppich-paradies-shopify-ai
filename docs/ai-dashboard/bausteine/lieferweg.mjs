@@ -6,6 +6,7 @@
  */
 import { esc } from '../kern/helfer.mjs';
 import { wegeImAuftrag, getrenntRaus } from '../lib/lieferweg.mjs';
+import { musterwegText } from '../lib/musterweg.mjs';
 
 const UNBELEGT = 'nicht vermerkt – aus den Stammdaten';
 const VORSCHLAG = 'Vorschlag – so bestellt die Bestellnachricht, wenn du nichts anderes wählst';
@@ -25,4 +26,24 @@ export function lieferwegeAuftrag(positionen = [], eintragVon = () => null) {
   const mitZahl = wege.length > 1 || wege[0].anzahl > 1;
   const getrennt = getrenntRaus(wege) ? '<span class="lieferweg getrennt" title="Teile dieses Auftrags gehen von verschiedenen Orten zum Kunden – nicht zusammen packen">geht getrennt raus</span>' : '';
   return `<span class="lieferwege">${wege.map(w => lieferwegPlakette(w, { anzahl: mitZahl ? w.anzahl : null })).join('')}${getrennt}</span>`;
+}
+
+const MUSTERWEG_TITEL = {
+  ungeklaert: 'Bestellt, aber nicht vermerkt, wohin der Hersteller liefert – bitte festlegen (Packstation: „Kommt direkt zum Kunden…“ oder „Kommt zu uns…“)',
+  hersteller_kunde: 'Der Hersteller schickt direkt an den Kunden – bei uns wird nichts gepackt. „Bestellt“ ist kein Versandnachweis.',
+  hersteller_uns: 'Das Muster kommt zu uns in den Laden – wir verschicken es.',
+  eigen: 'Liegt bei uns (Musterlager, eigener Bestand oder Restposten) – wir verschicken es.',
+};
+
+/**
+ * Versandweg eines Musters (lib/musterweg.mjs) als Plakette - dieselbe Gestalt wie der Lieferweg der Ware.
+ * Beim Direktversand steht "bestellt, Versand nicht bestaetigt" bzw. "vom Hersteller verschickt am …" dahinter;
+ * ein ungeklaerter Weg ist gestrichelt. Leer fuer Ware und fuer noch nicht bestellte Muster.
+ * @param {object|null} w   Ergebnis von musterwegVon
+ * @param {(iso:string)=>string} [datum]  Datumsformat der Ansicht
+ */
+export function musterwegPlakette(w, datum) {
+  if (!w?.weg || ['offen', 'abgeschlossen'].includes(w.weg)) return '';
+  const titel = MUSTERWEG_TITEL[w.weg] || w.wort;
+  return `<span class="lieferweg${w.belegt ? '' : ' unbelegt'}" data-musterweg="${esc(w.weg)}" title="${esc(titel)}">${esc(musterwegText(w, datum))}</span>`;
 }

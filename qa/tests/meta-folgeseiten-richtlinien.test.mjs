@@ -62,6 +62,31 @@ test('Filter statt "tagged"', async () => {
   assert.doesNotMatch(t, /tagged/);
 });
 
+test('Filter-Unterseite: Titel ohne Kuerzel vor dem Doppelpunkt (w-497)', async () => {
+  const t = await titel({ page_title: 'Parkett', current_tags: ['optik: eiche', 'farbe:grau', 'sonderposten'] });
+  assert.equal(t, 'Parkett &ndash; Filter: eiche, grau, sonderposten &ndash; Teppich Paradies');
+});
+
+const robotsBlock = src.match(/{%- if request\.page_type == 'collection' -%}[\s\S]*?(?=\n\n{% if tp_beschreibung)/)[0];
+const robots = async (ctx) => {
+  const html = await engine.parseAndRender(robotsBlock, ctx);
+  return [...html.matchAll(/name="robots"\s+content="([^"]+)"/g)].map((m) => m[1]);
+};
+
+test('Gefilterte Kollektion: genau ein noindex,follow (w-497)', async () => {
+  const request = { page_type: 'collection' };
+  assert.deepEqual(await robots({ request, collection: { handle: 'parkett' }, current_tags: ['optik: eiche'] }), ['noindex,follow']);
+  assert.deepEqual(await robots({ request, collection: { handle: 'angebote-teppichboden' }, current_tags: ['optik: eiche'] }), ['noindex,follow']);
+});
+
+test('Ungefilterte Kollektion bleibt indexierbar, Angebotskollektion bleibt noindex', async () => {
+  const request = { page_type: 'collection' };
+  for (const current_tags of [undefined, []]) {
+    assert.deepEqual(await robots({ request, collection: { handle: 'parkett' }, current_tags }), []);
+  }
+  assert.deepEqual(await robots({ request, collection: { handle: 'angebote-teppichboden' } }), ['noindex,follow']);
+});
+
 test('Erste Seite bleibt unveraendert', async () => {
   assert.equal(await titel({ page_title: KAT }), KAT);
   assert.equal(await titel({ page_title: 'Teppichfliesen' }), 'Teppichfliesen &ndash; Teppich Paradies');

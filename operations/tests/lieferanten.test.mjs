@@ -602,10 +602,11 @@ test('Schnellzugriff ohne Stammdaten: keine Aktion, Hinweis sagt was fehlt - nic
   assert.equal(sz.weg, null);
   assert.match(sz.hinweis, /Bestellweg von Lieferant B nicht hinterlegt/);
   assert.equal(sz.stammdatenEintrag, false);
-  assert.match(sz.hinweis, /lieferanten\/stammdaten\.json/, 'ohne Eintrag fuehrt keine Lieferantenseite weiter - die Datei steht im Hinweis');
+  assert.match(sz.hinweis, /Inhaber am Büro-Mac/, 'ohne Eintrag fuehrt keine Lieferantenseite weiter - der Hinweis sagt, wer ihn anlegt');
+  assert.doesNotMatch(sz.hinweis, /\.json/, 'kein Dateipfad in der Oberflaeche');
   const leer = lexikonSchnellzugriff(pruefeStammdaten({ lieferanten: { B: { muster: { lieferung: 'laden' } } } }), 'B');
   assert.equal(leer.stammdatenEintrag, true, 'mit Eintrag zeigt der Einkauf, was fehlt');
-  assert.doesNotMatch(leer.hinweis, /stammdaten\.json/);
+  assert.doesNotMatch(leer.hinweis, /Inhaber am Büro-Mac/);
   assert.equal(lexikonSchnellzugriff(null, 'B').aktionen.length, 0, 'auch ohne Stammdatendatei');
   assert.equal(lexikonSchnellzugriff(STAMM, null), null, 'ohne Lieferant kein Schnellzugriff');
 });
@@ -1182,4 +1183,12 @@ test('Kettelpuffer: gemischte Kettelwege - nur das Stueck fuer unseren Kettler b
   assert.deepEqual(direkt.kettelPuffer, []);
   assert.match(direkt.text, /Fertigmaß: 180 × 250 cm \(Rechteck\)\n {3}Einfassung: Gekettelt/);
   assert.equal(/Zuschnittmaß|183 × 253/.test(direkt.text), false);
+});
+
+test('Kettelpuffer: weitere Formen bekommen die Zugabe auf das umschliessende Rechteck', () => {
+  const z = t => kettelZuschnitt([`Fertigmaß: ${t}`])?.zuschnitt ?? null;
+  assert.equal(z('200 × 100 cm (Halbrund)'), '203 × 103 cm');
+  assert.equal(z('150 × 150 cm (Viertelkreis)'), '153 × 153 cm');
+  assert.equal(z('200 × 300 cm (Oval mit geraden Seiten)'), '203 × 303 cm');
+  assert.equal(kettelZuschnitt(['Fertigmaß: 200 × 200 cm (Sechseck)']).form, 'Sechseck');
 });

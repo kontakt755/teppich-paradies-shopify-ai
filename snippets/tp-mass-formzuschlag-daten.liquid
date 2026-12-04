@@ -1,0 +1,41 @@
+{%- doc -%}
+  Daten fuer den Formzuschlag im Konfigurator (blocks/tp-einfass-konfigurator,
+  Rechnung in assets/tp-masstepich-rechnung.js). Gibt drei Felder des
+  JSON-Datenblocks aus, jeweils mit Komma dahinter:
+
+    "formzuschlag"          Metafeld service.formzuschlag (json) roh oder null.
+                            Gelesen und geprueft wird es nur im Rechenkern
+                            (fail closed bei ungueltigem Eintrag).
+    "formzuschlag_produkt"  Variante des versteckten Serviceprodukts mit dem
+                            Handle "formzuschlag" ({ id, price, available }) oder
+                            null. Kaufbar nur mit Preis genau 1 Cent - das prueft
+                            das Skript. Fester Handle statt Block-Einstellung,
+                            weil der Block an der Grenze von 40 Einstellungen
+                            steht (Theme Check ExcessiveSettingsCount), wie
+                            kettelservice in snippets/tp-mass-beispiel.
+    "aktion_laufend"        true, wenn eine zentral gesteuerte Aktion laeuft
+                            (snippets/tp-aktion-laufend): dann nennt der
+                            Konfigurator, dass der Rabatt nicht fuer den
+                            Zuschlag gilt.
+    "aktion_promille"       Abrechnungssatz der Aktion in Promille (0 = keine),
+    "aktion_service"        true, wenn der Rabatt auch Kettelservice und Pauschale
+                            trifft - damit zeigt der Konfigurator den Preis schon
+                            nach Abzug (TPMass.aktionAbzugCent, Inhaber 2026-12-04).
+
+  Eigenes Snippet, weil der Block an der Grenze der LiquidComplexity steht.
+
+  @param {object} product - der Teppich nach Mass
+{%- enddoc -%}
+{%- liquid
+  assign tmfz_v = all_products['formzuschlag'].selected_or_first_available_variant
+  capture tmfz_aktion
+    render 'tp-aktion-laufend', product: product
+  endcapture
+  assign tmfz_aktion = tmfz_aktion | strip
+  assign tmfz_teile = tmfz_aktion | split: '|'
+-%}
+"formzuschlag": {{ product.metafields.service.formzuschlag.value | json }},
+"formzuschlag_produkt": {% if tmfz_v %}{ "id": {{ tmfz_v.id | json }}, "price": {{ tmfz_v.price | json }}, "available": {{ tmfz_v.available | json }} }{% else %}null{% endif %},
+"aktion_laufend": {% if tmfz_aktion != blank %}true{% else %}false{% endif %},
+"aktion_promille": {{ tmfz_teile[2] | default: 0 | plus: 0 }},
+"aktion_service": {% if tmfz_teile[3] == 'ja' %}true{% else %}false{% endif %},

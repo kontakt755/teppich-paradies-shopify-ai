@@ -32,12 +32,20 @@
   assign tp_za_seite = request.page_type
   assign tp_za_ueberschrift = section.settings.heading | default: 'Zuletzt angesehen'
   assign tp_za_karten_modus = false
+  # Leerer Warenkorb (Werkbank w-450): statt fester Sockelleisten die zuletzt
+  # angesehenen Produkte zum Wiederfinden. Ohne Verlauf bleibt die Huelle versteckt.
+  assign tp_za_huelle = false
+  if tp_za_seite == 'product' or tp_za_seite == 'collection'
+    assign tp_za_huelle = true
+  elsif tp_za_seite == 'cart' and cart.item_count == 0
+    assign tp_za_huelle = true
+  endif
   if tp_za_seite == 'search' and search.performed and search.terms contains 'id:'
     assign tp_za_karten_modus = true
   endif
 -%}
 
-{%- if tp_za_seite == 'product' or tp_za_seite == 'collection' -%}
+{%- if tp_za_huelle -%}
   <script
     src="{{ 'tp-zuletzt-angesehen.js' | asset_url }}"
     type="module"

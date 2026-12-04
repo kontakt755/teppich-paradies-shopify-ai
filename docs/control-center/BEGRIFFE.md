@@ -25,9 +25,12 @@ Leute im Laden genauso wie fuer alte Hasen).
 |---|---|---|
 | Akquise | **Genossenschaften** (Seite: „Genossenschaften & Hausverwaltungen“) | Menue, Seite, To-do „Genossenschaften: N Firmen nachfassen“; enthaelt auch Ausschreibungen. Nicht verwechseln mit „Neue Aufträge“ der Auftrags-App-Zahlen |
 | – (neu 28.10.) | **Hausverwaltungen** | Menue „Kunden & Einkauf“, Seite und To-do „Hausverwaltungen: N wieder melden“; Verwaltungen mit Ansprechpartner, Objekten und Angeboten. Die Erstansprache bleibt unter „Genossenschaften“ |
+| – (neu 26.11.) | **Ausschreibungen** | Menue „Weitere Bereiche“ (nur Inhaber), Seite „Ausschreibungen“: öffentliche Verfahren offen nach Frist, darunter „Neu im Suchlauf, noch nicht geprüft“ und „Erledigt oder abgesagt“. Pillen: In Arbeit, Wir bieten, Beobachten, Extern, Abgegeben, Nicht geboten, Verpasst, Ungeprüft |
+| – (neu 28.11.) | **Onlineshop** | Menue „Weitere Bereiche“ (nur Inhaber), Reiter **Gewinn je Kauf** und **Preiskontrolle**. Je Kauf: Erlös netto, Einkauf, Ketteln/Zuschläge, Weg zum Kunden, Zahlungsgebühr, **Rohertrag**; Güte **belegt** (Rechnung/AB), **geschätzt** (EK-Liste und Tarife), **unbekannt** (mit „Fehlt: …“). Preiskontrolle: **Nötig mindestens** (Preis brutto je Verkaufseinheit für 30 % Rohertrag), **inzwischen angehoben**, **nicht vergleichbar** (Einheiten passen nicht) |
 | Kunden & Einkauf, Shop & Inhalte, Verwaltung (Menuegruppen) | **Weitere Bereiche** | Eine aufklappbare Gruppe statt drei (2026-11-11, #2143); aeltere Zeilen hier nennen noch die alten Gruppennamen. Technik, Entscheidungen, Bereiche, Kennzahlen und Verlauf ohne Menuepunkt (Werkbank) |
 | – (neu 03.11.) | **Wer kettelt?** | Frage im Bestelldialog je gekettelten Teppich: „Lieferant kettelt, direkt an Kunden“ oder „Unser Kettler“; in der Kundenakte kurz „Kettelt“ |
 | Einkauf | **Bestellen** | Menue und Seitentitel; gemeint ist immer: wir bestellen beim Lieferanten. Die Bestellungen der Kunden heissen weiter „Bestellungen“ |
+| – (neu 26.11.) | **Lieferanten** | eigener Menüpunkt: eine Karte je Lieferant mit „Portal öffnen“, Telefon, E-Mail, Kundennummer und offenen Zahlen |
 | Lexikon | **Lexikon** (bleibt, Inhaber/Mitarbeiter 21.10.) | Menue, Seite, Handy-Leiste |
 | Belege (Reiter) | **Lieferantenpost** | Reiter unter „Bestellen“; ein einzelnes Stueck ist ein „Schreiben“ |
 | AB | **Auftragsbestätigung** | ausgeschrieben in Ueberschriften und Feldern |
@@ -87,6 +90,10 @@ gebraeuchlich), Erfassen.
 - **Versatz waagerecht / senkrecht** (Drucker-Einstellungen) = Druckbild um bis zu 3 mm verschieben, wenn der Drucker nicht mittig auf das Etikett druckt; gilt je Rechner, die Vorschau bleibt mittig (26.10.2026).
 - **Außerhalb der Packliste** = Suchtreffer in Musterbestellungen, die hier nicht gepackt werden (Zahlung offen, geschlossen, storniert, schon versandt oder erledigt).
 - **Bestellung packen** / **Muster kommt an** = die zwei Reiter der Packstation (26.10.2026); vorher „Nach Kunde packen“ / „Wareneingang nach Partnerladen“. Seit 29.10. führt auch der Knopf auf Heute (vorher „Muster-Wareneingang“ in die Bestellen-Liste) zu „Muster kommt an“.
+- **Versandweg** (01.12.2026) = wer das bestellte Muster zum Kunden bringt: **Hersteller → Kunde** (Hersteller schickt direkt), **Hersteller → zu uns** (kommt in den Laden, wir verschicken), **aus unserem Laden** (Musterlager, eigener Bestand, Restposten). **Versandweg ungeklärt** = bestellt, aber nicht vermerkt, wohin geliefert wird: festlegen mit „Kommt direkt zum Kunden…“ oder „Kommt zu uns…“.
+- **bestellt, Versand nicht bestätigt** / **vom Hersteller verschickt** (01.12.2026) = zwei getrennte Stände beim Direktversand: Die Bestellung allein ist kein Versandnachweis; „Hersteller hat verschickt…“ bestätigt ihn von Hand und bucht nichts in Shopify. Reiter **Vom Hersteller** = Muster, die der Hersteller direkt schickt.
+- **✂ Von der Rolle schneiden** (01.12.2026) = Muster von Restposten und Sonderposten: die Rolle hängt bei uns, die Kennzeichnung nennt die **Rolle** (Rollennummer). Nie beim Hersteller bestellt; packbereit erst mit dem Haken. Reiter **✂ Von der Rolle** = Umschläge, in denen nur noch zu schneiden ist; in der **Sammelliste** steht oben **Von den Rollen schneiden**.
+- **schickt direkt an den Kunden** / **bestellen, kommt zu uns** (01.12.2026) = bei noch nicht bestellten Mustern der übliche Weg des Lieferanten (Stammdaten) – ein Plan, belegt wird er erst mit der Bestellung.
 - **Kommt nicht** (04.11.) = das Muster ist gesperrt und noch nicht da; **Kunde informieren…** zeigt den Text, sendet aber nichts; **Ohne dieses Muster weiter packen** schließt nur dieses Muster ab, die übrigen gehen raus, Ware der Bestellung bleibt offen.
 - **Eigene Aufkleber** (02.11.) = frei getippter Text ohne Produkt, z. B. Wegweiser im Lager; auch auf der Rolle 50 × 20 mm oder in **Eigene Größe…** (Breite quer zur Rolle 20 bis 50 mm, Länge in Laufrichtung 10 bis 200 mm). Dazu Schriftgröße (Automatisch oder fest in mm), Schriftstärke, Ausrichtung und **Text drehen** (Text läuft entlang der Rolle). Knopf in Packstation und Musterlager; der Text wird nicht gespeichert, die Größe merkt sich der Rechner.
 - **Fach** (Musterlager, 09.11.) = vorher „Lagerplatz“/„Platz“, wo ein Lagermuster liegt (z. B. B3); steht in der Packstation bei „aus dem Musterlager“ und auf der **Sammelliste** (Packstation: alle Muster der packbereiten Umschläge nach Fach sortiert, zum Ausdrucken). **Knapp** = reicht nur noch für höchstens 3 Muster; nur Anzeige, bestellt wird nichts.
@@ -113,7 +120,7 @@ gebraeuchlich), Erfassen.
 - **Weiterer Umschlag für diesen Empfänger: #… (bestellt am …, Stand)** = Kopfzeile jedes Umschlags, wenn derselbe
   Empfänger noch einen anderen offenen oder gepackten Umschlag hat; der Link öffnet ihn.
 - **Alle Bestellungen** = alle echten Bestellungen im aktuellen Export, einschliesslich Storno und Archiv; Testbestellungen bleiben gesondert.
-- **Kontrolle nötig** = unklare Artikel, offene Versandbuchung oder manueller Haken ohne nachgewiesenen Versand.
+- **Kontrolle nötig** = unklare Artikel, offene Versandbuchung oder von Hand abgehakt ohne nachgewiesenen Versand.
 
 
 ## Vier Arbeitswege (#1614)
@@ -130,7 +137,7 @@ gebraeuchlich), Erfassen.
 
 ## Shopfokus (#1624)
 
-- **Shop-Übersicht** = Startseite für Warenbestellungen, Muster und Versand; zahlende
+- **Heute** (bis 26.11. „Shop-Übersicht“; ältere Zeilen hier nennen noch den alten Namen) = Startseite für Warenbestellungen, Muster und Versand; zahlende
   Warenkunden stehen zuerst. Allgemeine Laden- und Tagesaufgaben bleiben unter „Weitere Bereiche“.
 - **Waren / Muster / Waren und Muster** = unabhängige Artwahl der Bestellliste. Ein gemischter
   Auftrag bleibt bei Waren und bei Mustern auffindbar; Statusfilter gelten zusätzlich.
@@ -150,7 +157,7 @@ gebraeuchlich), Erfassen.
   ausgebliebener Kauf oder erledigte Arbeit gelesen werden.
 - **Versandt, Empfang noch nicht belegt** = vorhandener Versandstand ohne bestätigte
   Zustellung oder dokumentierten Empfang; kein Beweis eines Verlusts.
-- **Hausknopf** = zurück zur Shop-Übersicht; **Mehr** öffnet weitere vorhandene Arbeitswege.
+- **Hausknopf** = zurück zu „Heute“; **Mehr** öffnet weitere vorhandene Arbeitswege.
 
 ## Aufräumen (#1698)
 
@@ -199,6 +206,24 @@ gebraeuchlich), Erfassen.
 - **Inhaberzeile** = eine Zeile unter den Warenbestellungen, nur Inhaber: „Shop in Ordnung · Weitere
   Kennzahlen · N Entscheidungen offen · nächste Frist TT.MM.“.
 - **Ideen & Fragen öffnen ↗** = Link unter „Entscheidungen“; die Werkbank-Fragen bleiben dort.
+- **Vorbereitet – nur noch prüfen** = Abschnitt ganz oben unter „Entscheidungen“ (Inhaber) bzw. auf „Heute“ (Mitarbeiter,
+  nur wenn etwas ansteht; Mitarbeiter sehen nur **Einkauf klären** und **Antwort-Entwurf prüfen**): was der Sekretär (die Automatik)
+  vorbereitet hat, z. B. **Antwort-Entwurf prüfen** (der Entwurf liegt im Postfach, **In Gmail öffnen ↗**) und
+  **Neue Ausschreibung ansehen** (**Ansehen**). **Erledigt** / **Nicht nötig** merken sich nur den Haken; es wird
+  nichts gesendet. **F-…** = die feste Vorschlagsnummer.
+- **Einkauf klären** = Art in „Vorbereitet – nur noch prüfen“: eine **bezahlte** Bestellung, bei der der Einkauf noch
+  offen oder ungeklärt ist (nur die Nummer, z. B. #1234; ausstehend, teilweise bezahlt oder erstattet zählt nicht).
+  Nur **Ansehen** und **Übernehmen**; die Zeile verschwindet von selbst, sobald der Einkauf geklärt ist.
+- **Übernehmen** / **Ich bin dran** / **Abgeben** / **<Name> ist dran** = wer sich um eine Karte in „Vorbereitet“ kümmert.
+  **Übernehmen** setzt dich als Zuständigen (auch wenn schon jemand dran ist – dann wechselt es zu dir), **Abgeben** nimmt
+  nur deine eigene Zuständigkeit weg. Es ist kein Haken: die Karte bleibt offen, bis sie erledigt ist.
+- **Stand: …** = ruhige Zeile unter der Liste „Vorbereitet“: wann Antwort-Entwürfe, Ausschreibungen und Einkauf zuletzt
+  vollständig geprüft wurden. **… nicht aktualisiert – die Liste kann unvollständig sein** = Warnung, wenn eine
+  Quelle zu lange nicht gelaufen ist.
+- **Warum nicht nötig?** = die vier Gründe nach einem Klick auf „Nicht nötig“: **schon erledigt**, **Entwurf
+  unbrauchbar**, **nicht relevant**, **doppelt**. Sie fließen nur als Zahlen in die Auswertung ein.
+- **Bündel** = die Telegram-Meldung des Sekretärs: Tagesbericht ab 8 Uhr, zweites Bündel ab 14 Uhr (nur bei Neuem);
+  dazwischen nur **dringende** neue Befunde.
 - **nicht eingelegt · laut Bestand da – im Regal suchen** = Packstation: als fehlend gemeldet, laut
   Auftragsfluss aber angekommen (vorher „fehlt · angekommen“).
 - **Shopify ist nicht verbunden** = Sonderposten ohne Shop-Zugang, mit „Fehler melden“.
@@ -370,7 +395,8 @@ gebraeuchlich), Erfassen.
 - **Ware beim Kunden / beim Kettler angekommen · beim Lieferanten abgeholt · Lieferschein unklar (12.11.)** = Zeilen im
   selben Abschnitt aus den digitalen Lieferscheinen von Lieferant A. Lieferungen in den Laden stehen dort nicht.
 - **Rechnung prüfen / Rechnungen (24.11.)** = rote Zeile unter „Zu tun“ in der Ansicht Laden: die automatische
-  Rechnungsprüfung hat eine Abweichung zur Auftragsbestätigung gefunden; „Erledigt“ nimmt sie heraus. Abschnitt
+  Rechnungsprüfung hat eine Abweichung zur Auftragsbestätigung gefunden (mit AB-Preis, Rechnungspreis und Betrag zu
+  viel; dieselbe Meldung kommt einmal als Mail an verkauf@); „Erledigt“ nimmt sie heraus. Abschnitt
   **Rechnungen** darunter: „geprüft · passt · offen“ der letzten 7 Tage und, eingeklappt, **nicht automatisch prüfbar**
   (keine AB gefunden oder Beleg nicht sicher lesbar) mit „Gesehen“.
 - **Übernehmen / Wer? / Zurückgeben** = ein Eintrag im Laden wird von einer Person übernommen (Name per Knopf, kein
@@ -384,3 +410,15 @@ gebraeuchlich), Erfassen.
 - **Falsch geliefert – Kunde anrufen (13.11.)** = Wahl unter „Etwas anderes ist passiert …“ an einer Bestellung. Der Kunde
   kommt mit dem eingetragenen Grund in die Rückrufliste; die Bestellung trägt eine rote Marke „Falsch geliefert: … ·
   Kunde anrufen“, bis der Rückruf dort auf **Erledigt** steht.
+
+## Einfacher für alle im Laden (26.11.2026)
+
+- **Meine Aufgaben** = große Kacheln oben auf „Heute“ (nicht beim Zugang „Nur Ansicht“): **Bestellungen
+  bearbeiten** (Zahl wie am Menüpunkt „Bestellungen“), **Ware verschicken** (Zeilen in „Von uns abschicken“),
+  **Muster bestellen** (Muster, die beim Lieferanten noch zu bestellen sind), **Muster packen** (Zahl wie am
+  Menüpunkt „Packstation“). „…“ = wird geladen, „–“ = gerade nicht lesbar.
+- **Prüfen: Ist die Ware da und verschickt?** (alt: „Manueller Haken: Waren- und Versandstand
+  prüfen“) = nächster Schritt, wenn eine Bestellung von Hand abgehakt wurde, aber kein Versand eingetragen ist.
+- **Lieferanten-Artikelnummer** statt „Großhändler-ID“ in der Bestellliste.
+- **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Muster bestellen, Packstation, Lieferanten,
+  Lexikon; „Kunden nach Produkt fragen“, „Musterlager“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**.

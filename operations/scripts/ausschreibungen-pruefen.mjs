@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Ausschreibungen Bodenbelag im Umkreis Oranienburg (woechentlich, Vorschlag: montags 4:30):
+ * Ausschreibungen Bodenbelag bis 50 km um Oranienburg (woechentlich, Vorschlag: montags 4:30):
  *
  *   npm run ausschreibungen:pruefen                 # TED + letzte 7 Tagesexporte + RSS bund.de/Berlin + Liste dtvp.de
  *   npm run ausschreibungen:pruefen -- --tage 14    # weiter zurueck
@@ -11,6 +11,7 @@
  * mit (am 12.11.2026 an Stichproben belegt), auch nationale unterhalb der EU-Schwelle.
  * Die Vergabeplattform Berlin steht dort nur zum Teil (20 von 50 Feed-Eintraegen) - deshalb
  * zusaetzlich ihr RSS-Feed und die Suche von service.bund.de (sammelt Bund, Laender, Kommunen).
+ * Danach legt operations/lib/ausschreibung-paket.mjs je Treffer ohne Ordner ein Vorbereitungspaket an (TP_AUSSCHREIBUNG_PAKET=aus schaltet es ab).
  * dtvp.de sammelt selbst (auch die Vergabeplattform Berlin); rund jede fuenfte Bodenbelags-Ausschreibung
  * dort fehlt im Export des Bundes (13.11.2026: 7 von 35) - deshalb zusaetzlich die oeffentliche CPV-Liste.
  */
@@ -21,6 +22,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, bereinigen, neuSeit } from '../lib/ausschreibungen.mjs';
 import { fileURLToPath } from 'node:url';
+import { merkeNachtraege } from '../lib/ausschreibung-nachtraege.mjs';
+import { paketNachSuchlauf } from '../lib/ausschreibung-paket.mjs';
 
 const TED = 'https://api.ted.europa.eu/v3/notices/search';
 const EXPORT = 'https://oeffentlichevergabe.de/api/notice-exports';
@@ -132,6 +135,14 @@ export async function main(argv = process.argv.slice(2)) {
   treffer.push(...(vorher || []).filter(t => ['berlin.de', 'dtvp.de'].includes(t.quelle) && t.frist));
   treffer = bereinigen(treffer, heute);
   const stand = { geprueftAm: jetzt.toISOString(), tage: a.tage, treffer, neu: neuSeit(treffer, vorher), ausfaelle };
+  // Nachtraege: was sich an schon bekannten Bekanntmachungen geaendert hat (Frist, Titel, Umfang ...), vor dem
+  // Ueberschreiben des alten Stands festhalten. Wirft nie in den Suchlauf; nur beim Standardziel.
+  if (!a.ziel) {
+    try {
+      const n = merkeNachtraege(privatDir(), vorher, treffer, jetzt);
+      if (n) console.log(`${n} geaenderte Bekanntmachung(en) -> nachtraege.json`);
+    } catch (e) { console.error(`Nachtraege nicht geschrieben: ${String(e?.message || e).split('\n')[0]}`); }
+  }
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   fs.writeFileSync(ziel, `${JSON.stringify(stand, null, 2)}\n`);
   for (const t of treffer) {
@@ -139,6 +150,9 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(`${t.frist || '?'}  ${t.titel} - ${t.auftraggeber} (${t.ort}) [${t.quelle}]${klein ? `\n            ${klein}` : ''}`);
   }
   console.log(`${treffer.length} offene Treffer, ${stand.neu.length} neu, ${ausfaelle.length} Ausfaelle -> ${ziel}`);
+  // Vorbereitungspaket je Treffer ohne Ordner (ohne KI, ohne Netz). Wirft nie: ein Fehler dort steht im Protokoll
+  // und im eigenen Status, der Exit dieses Laufs bleibt unveraendert. Nur beim Standardziel (liest status.json im Privatordner).
+  if (!a.ziel) paketNachSuchlauf({ privat: privatDir() });
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

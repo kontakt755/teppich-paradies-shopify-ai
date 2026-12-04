@@ -1,14 +1,14 @@
 # UTM-Regeln fuer TeppichParadies (#53)
 
-Stand 2026-09-29. Gilt fuer jeden Link, der von aussen in den Shop fuehrt.
+Stand 2026-09-29, Google-Abschnitt 2026-12-01. Gilt fuer jeden Link, der von aussen in den Shop fuehrt.
 
 ## Grundsatz
 
-**Google Ads bekommt keine UTM-Parameter.** Google Ads markiert jeden Klick
-automatisch (`gclid`, „Automatische Tag-Kennzeichnung" im Ads-Konto, muss
-**an** sein). GA4 liest daraus Kampagne, Anzeigengruppe und Suchbegriff.
-Manuelle UTMs an Ads-Links liefern weniger Daten und koennen die automatische
-Zuordnung ueberschreiben.
+**Die automatische Tag-Kennzeichnung (`gclid`) im Ads-Konto muss an sein**
+(geprüft 2026-12-01: an). Ads-Conversions und GA4 hängen daran. **Shopify liest
+daraus keine Kampagne** – dafür braucht es das „Suffix der finalen URL“ auf
+Kontoebene (siehe unten). Weitere UTMs an einzelnen Anzeigen, Kampagnen oder
+Zielseiten werden nicht gesetzt. Das Suffix ändert nur der Inhaber.
 
 UTMs gehoeren an **alle anderen** Links: Newsletter, Willkommensmail,
 Social Media, Google-Unternehmensprofil, Flyer/QR-Codes, Partnerseiten.
@@ -24,7 +24,7 @@ Social Media, Google-Unternehmensprofil, Flyer/QR-Codes, Partnerseiten.
 
 | Kanal | utm_source | utm_medium | Beispiel utm_campaign |
 |---|---|---|---|
-| Google Ads (Suche, Shopping, PMax) | – (automatisch) | – | – |
+| Google Ads (Suche, Shopping, PMax) | nur Konto-Suffix, siehe unten | – | – |
 | Google-Unternehmensprofil | `google` | `organic` | `profil-website`, `profil-produkt` |
 | Newsletter / Shopify Messaging | `newsletter` | `email` | `willkommen`, `aktion-2026-10` |
 | Transaktionsmails (Versand, Bestellung) | `shopify` | `email` | `versandmail` |
@@ -62,19 +62,60 @@ https://www.teppich-paradies.net/pages/muster?utm_source=flyer&utm_medium=offlin
 
 ## So kommt Google in Shopify an
 
-Die Google-&-YouTube-App haengt an Klicks aus Google eigene UTM-Werte an. Diese
-setzen wir nicht selbst, wir muessen sie nur richtig lesen:
+Drei Bausteine landen in der Einstiegs-Adresse:
 
-| Herkunft | utm_campaign | utm_medium |
+1. Der **Produktlink im Feed** der Google-&-YouTube-App trägt bei vielen
+   Produkten `utm_source=google&utm_medium=product_sync&utm_campaign=sag_organic`
+   – egal, ob der Klick kostenlos oder bezahlt ist.
+2. Bei **Anzeigenklicks** hängt Google `gad_campaignid=<Kampagnen-ID>` (und
+   `gclid`) an.
+3. Das **Konto-Suffix** steht dahinter. Bei doppelten Werten nimmt Shopify den
+   letzten.
+
+| Konto-Suffix | Shopping-Anzeige in Shopify | Such-Anzeige in Shopify |
 |---|---|---|
-| kostenlose Eintraege (Google Shopping ohne Anzeige) | `sag_organic` | `cpc` oder `product_sync` |
-| bezahlte Klicks aus einer Kampagne | Kampagnen-ID (Zahl) | entscheidet nicht |
+| `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}&utm_content={adgroupid}&utm_term={keyword}` | Kampagnen-ID | Kampagnen-ID |
+| `utm_term={keyword}` (gesetzt am 2026-11-26) | `sag_organic` oder ohne Quelle | ohne Quelle und Kampagne |
 
-**`sag_organic` ist nicht bezahlt**, auch wenn das Medium `cpc` heisst. Fuer
-Werbe-Auswertungen (Kosten je Kauf, Anteil Werbung) nur Sitzungen mit
-Kampagnen-ID als bezahlt zaehlen. Groessenordnung 09.10.–06.11.2026: 647
-Sitzungen mit `sag_organic` gegen 124 mit Kampagnen-ID — wer beides
-zusammenzaehlt, ueberschaetzt die Werbung um ein Mehrfaches.
+Die Kürzung vom 26.11. war damit die Ursache dafür, dass Shopify ab dem 27.11.
+fast keine bezahlten Besuche mehr nach Kampagne zeigte; die Besuche selbst kamen
+weiter an (Werkbank w-502, belegt mit den Ziel-Adressen in Google Ads und den
+Shopify-Sitzungen je `gad_campaignid`).
+
+## Bezahlt oder nicht
+
+Regel als Funktion: `operations/lib/werbeherkunft.mjs` (`googleHerkunft`).
+
+| Merkmal des Besuchs | zählt als |
+|---|---|
+| `gad_campaignid` einer eigenen Kampagne | **bezahlt**, auch bei `sag_organic` oder ohne `utm_*` |
+| `gad_campaignid` einer anderen Kampagne | Anzeige aus einem fremden Konto, getrennt zählen |
+| `sag_organic` in der vollen Adresse, kein `gad_campaignid` | kostenloser Eintrag |
+| nur Bestelldaten mit `sag_organic` | **unklar** |
+
+- Die frühere Regel „`sag_organic` ist nicht bezahlt“ ist **falsch**, sobald das
+  Suffix keine Kampagnen-ID setzt.
+- Die Admin-API liefert `customerJourneySummary…landingPage` ohne den Teil ab
+  dem Fragezeichen. Je Bestellung ist die Kampagne deshalb nur sichtbar, wenn
+  das Suffix `utm_campaign={campaignid}` setzt.
+- Eigene Kampagnen-IDs: Google Ads, `SELECT campaign.id, campaign.name FROM campaign`
+  (auch entfernte Kampagnen gehören dazu).
+
+Sitzungen je Kampagne (ShopifyQL, gilt unabhängig vom Suffix):
+
+```
+FROM sessions SHOW sessions
+WHERE human_or_bot_session = 'human' AND landing_page_url CONTAINS 'gad_campaignid=<Kampagnen-ID>'
+GROUP BY utm_campaign TIMESERIES day SINCE -14d UNTIL today
+```
+
+Kostenlose Einträge:
+
+```
+FROM sessions SHOW sessions
+WHERE human_or_bot_session = 'human' AND utm_campaign = 'sag_organic' AND landing_page_url NOT CONTAINS 'gad_campaignid'
+TIMESERIES day SINCE -14d UNTIL today
+```
 
 ## Auswertung in GA4
 
@@ -83,5 +124,4 @@ Berichte → Akquisition → Traffic-Akquisition, Dimension
 ist erst sinnvoll, wenn Zugriffe da sind; die Werte oben sind so gewaehlt, dass
 die GA4-Standardgruppen (Email, Organic Search, Organic Social, Paid Social, Referral) greifen; `offline` landet dort unter „Unassigned" und wird ueber utm_source gefiltert.
 
-Offen, braucht das Ads-Konto (Inhaber): „Automatische Tag-Kennzeichnung"
-eingeschaltet? Doppelte Kauf-Conversion bereinigt? (#52)
+Offen, braucht das Ads-Konto (Inhaber): doppelte Kauf-Conversion bereinigt? (#52)

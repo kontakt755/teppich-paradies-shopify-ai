@@ -1,21 +1,6 @@
 # TeppichParadies — Claude Code
 
-## Modellwahl und effiziente Ressourcennutzung – hoechste Prioritaet
-
-Waehle fuer jede Aufgabe eigenstaendig das am besten geeignete verfuegbare KI-Modell.
-
-Grundprinzip: So schnell und kostenguenstig wie moeglich, aber so leistungsfaehig wie noetig.
-
-* Einfache Aufgaben: schnelle, kostenguenstige Modelle fuer Routinearbeiten, Dateisuche, einfache Codeaenderungen, Formatierungen und Zusammenfassungen.
-* Mittlere Aufgaben: ausgewogene Modelle fuer normale Programmierung, Fehlerbehebungen, Analysen und die Umsetzung klar definierter Funktionen.
-* Komplexe Aufgaben: leistungsstarke Modelle fuer Architekturentscheidungen, schwierige Fehleranalysen, sicherheitskritische Aenderungen und umfangreiche Programmieraufgaben.
-* Aufgaben aufteilen: einfache Teilaufgaben moeglichst an guenstigere Subagenten delegieren, sofern das insgesamt Ressourcen spart.
-* Eskalation: nur dann zu einem leistungsfaehigeren Modell wechseln, wenn Komplexitaet, Risiko oder fehlgeschlagene Loesungsversuche es rechtfertigen.
-* Qualitaetskontrolle: nie auf Kosten von Zuverlaessigkeit, Sicherheit oder korrekten Ergebnissen sparen.
-* Keine unnoetigen Modellwechsel: den Aufwand durch Kontextuebertragung, erneutes Einlesen und Koordination mitrechnen.
-
-Diese Entscheidung trifft Claude automatisch und ohne Rueckfrage, soweit die Umgebung eine Modellauswahl unterstuetzt.
-Ziel ist die bestmoegliche Kombination aus Qualitaet, Geschwindigkeit, Tokenverbrauch und Kosten.
+**Modellwahl:** so guenstig wie moeglich, so stark wie noetig, je Aufgabe und Subagent nach Skill `model-routing`.
 
 @AGENTS.md
 
@@ -53,7 +38,7 @@ oben eingebunden. Hier steht nur, was Claude Code zusaetzlich betrifft.
 | `werkzeuge` | alle `npm run`-Guards, Doctors und Pruefungen mit Zweck und Zeitpunkt |
 | `theme-audit` | nur lesendes Audit (Performance, SEO, JSON-LD, KI-Abrufbarkeit, App-Last) ergaenzend zu den Guards; Bericht nach `docs/audits/` |
 | `codex` | „frag Codex“, zweite Meinung, Diff/Plan gegenlesen, Review-Blick vor kritischen Merges (`npm run -s ki:frag`) |
-| `ship` | `/ship <PR-Nummer>`, „merge #N“: Freigabe fuer genau diesen PR - Review bei kritischen Aenderungen, CI, `deploy:frei`, Merge-Commit, `pr:doctor`, Theme-/Dashboard-Deploy, eigene Arbeitskopie entfernen |
+| `tp-ship` | `/tp-ship <PR-Nummer>`, „merge #N“: Freigabe fuer genau diesen PR - Review bei kritischen Aenderungen, CI, `deploy:frei`, Merge-Commit, `pr:doctor`, Theme-/Dashboard-Deploy, eigene Arbeitskopie entfernen |
 | `handoff` | „Uebergabe“, „handoff“, „Prompt fuer neuen Chat“, Kontext wird voll (Auto-Compact bei 50 %, vorher anbieten): `npm run -s handoff` ergaenzen und als einen Block ausgeben |
 
 ## Review

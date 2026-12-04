@@ -63,11 +63,11 @@
             "subtitle": ""
           }
         },
-        "tp_kachel_teppich_kurzflor": {
+        "tp_kachel_angebote_reste": {
           "type": "_tp-menu-kachel",
           "settings": {
-            "menu_match": "Kurzflor",
-            "image": "shopify://shop_images/teppichboden-kurzflor-menue.jpg",
+            "menu_match": "Angebote & Reste",
+            "image": "shopify://shop_images/restrolle-tpr9006-rolle-schraeg-oben.jpg",
             "subtitle": ""
           }
         },
@@ -139,6 +139,7 @@
           "type": "_tp-menu-kachel",
           "settings": {
             "menu_match": "Teppich nach Maß",
+            "image_only_match": "Kettelservice anfragen",
             "image": "shopify://shop_images/teppich-nach-mass-kante-massband.jpg",
             "subtitle": "Wunschmaß, rundum eingefasst"
           }
@@ -363,6 +364,7 @@
           "type": "_tp-menu-kachel",
           "settings": {
             "menu_match": "Für Firmenkunden",
+            "image_only_match": "Firmen- & Mengenangebot anfragen",
             "image": "shopify://shop_images/IMG_20230926_095237.jpg",
             "subtitle": "Gewerbliche Räume & Objekte"
           }
@@ -387,7 +389,7 @@
           "type": "_tp-menu-kachel",
           "settings": {
             "menu_match": "Vor Ort in Oranienburg",
-            "image": "shopify://shop_images/2022-08-15.jpg",
+            "image": "shopify://shop_images/teppich-paradies-gebaeude-oranienburg.jpg",
             "subtitle": ""
           }
         },
@@ -489,7 +491,7 @@
         "tp_kachel_teppich_alle",
         "tp_kachel_teppich_hochflor",
         "tp_kachel_teppich_mittelflor",
-        "tp_kachel_teppich_kurzflor",
+        "tp_kachel_angebote_reste",
         "tp_kachel_teppich_velours",
         "tp_kachel_teppich_schlinge",
         "tp_kachel_teppich_wolle",
@@ -575,7 +577,7 @@
     "tp_header_suche": {
       "type": "tp-header-suche",
       "settings": {
-        "platzhalter": "Suchen: grauer Teppichboden, Vinyl Eiche, Sockelleiste weiß …"
+        "platzhalter": "Suchen: Teppich, Vinyl …"
       },
       "blocks": {
         "c1": {

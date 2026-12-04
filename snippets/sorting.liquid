@@ -12,6 +12,12 @@
 
 {%- liquid
   assign tp_price_sort_blocked = false
+  # Suche mischt alle Preiseinheiten: Teppich nach Mass kostet je Variante den
+  # Preis fuer 0,01 m2 (z. B. 0,21 EUR), die Karte zeigt "ab 112,60 EUR" -
+  # "Preis aufsteigend" stellte Masteppiche vor jeden Teppichboden (w-501).
+  if request.page_type == 'search'
+    assign tp_price_sort_blocked = true
+  endif
   if request.page_type == 'collection'
     if collection.all_types contains 'Laminat' or collection.all_types contains 'Parkett' or collection.all_types contains 'Kork' or collection.all_types contains 'Kautschukboden' or collection.all_types contains 'Klickvinyl' or collection.all_types contains 'Klebevinyl'
       assign tp_price_sort_blocked = true
@@ -22,6 +28,26 @@
     assign tp_paket_kollektionen = 'teppichfliesen,teppichfliesen-50x50,teppichfliesen-nadelfilz,teppichplanken,auslauf-teppichfliesen' | split: ','
     if tp_paket_kollektionen contains collection.handle
       assign tp_price_sort_blocked = true
+    endif
+    # Zubehoer mischt Preiseinheiten (Stueck, Meter, Gebinde): Shopify sortiert
+    # nach der billigsten Variante, die Karte zeigt oft eine andere - die
+    # Reihenfolge wirkte zufaellig (w-526, Inhaber 01.12.2026).
+    assign tp_zubehoer_praefix = collection.handle | slice: 0, 8
+    if tp_zubehoer_praefix == 'zubehoer'
+      assign tp_price_sort_blocked = true
+    endif
+    # Teppich nach Mass waehrend einer zentralen Aktion: die Karte zeigt den
+    # Aktionspreis, Shopify sortiert nach dem Variantenpreis. Gesperrt, solange
+    # eine laufende Aktion Teppich nach Mass enthaelt. Bewusst ohne Blick auf die
+    # geladenen Produkte: je Seite ist nur ein Teil der Kategorie sichtbar.
+    if tp_price_sort_blocked == false and collection.handle contains 'nach-mass'
+      capture tp_aktion_laeuft
+        render 'tp-aktion-laufend', produktart: 'Teppich nach Maß'
+      endcapture
+      assign tp_aktion_laeuft = tp_aktion_laeuft | strip
+      if tp_aktion_laeuft != blank
+        assign tp_price_sort_blocked = true
+      endif
     endif
   endif
   assign tp_sort_options = results.sort_options
@@ -51,7 +77,8 @@
     data-tp-default-sort-by="{{ results.default_sort_by }}"
     data-tp-sort-fallback="{{ default_sort_by }}"
   {% endif %}
-  {% if tp_invalid_price_sort %}hidden{% endif %}
+  {% comment %} Nur noch eine Option (Suche: Relevanz) = keine Wahl, Menue weg {% endcomment %}
+  {% if tp_invalid_price_sort or tp_sort_options.size < 2 %}hidden{% endif %}
 >
   {% liquid
     for option in tp_sort_options

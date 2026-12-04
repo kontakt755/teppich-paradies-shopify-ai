@@ -112,6 +112,15 @@ test('Kundentreffer fuehrt mit dem Kurzwert in die Akte, nie mit dem Klartext-Sc
   assert.doesNotMatch(JSON.stringify(u.fahrten[0]), /example|email/);
 });
 
+test('Treffer ueber eine Nummer sagt unter dem Namen, worueber er gefunden wurde', async () => {
+  const u = palette({ kundenTreffer: [{ key: 'test', name: 'Synthetischer Kunde', trefferNummer: { art: 'Sendungsnummer', nummer: 'TEST123456', bestellung: '#P1' } }] });
+  u.paletteFernSuche('TEST123456', () => {});
+  u.timer.shift()();
+  await tick();
+  const zeile = u.paletteItems('TEST123456').find(i => i.kind === 'Kunde');
+  assert.match(zeile.sub, /^Sendungsnummer TEST123456 \(#P1\)/);
+});
+
 test('waehrend einer neuen Suche erscheinen keine Kunden zum alten Suchwort', async () => {
   const u = palette();
   u.paletteFernSuche('Testname', () => {});

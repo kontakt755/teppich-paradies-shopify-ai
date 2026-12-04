@@ -655,6 +655,8 @@ DOM in `lib/einkauf-lieferanten.mjs`, Styles in `stile/einkauf-lieferanten.css`)
   summiert `ueberfaellig.auftraege` der Karten (`nachfassenSumme()`). Hilfsfunktionen ohne DOM in
   `lib/einkauf-uebersicht.mjs`. „Ist eingetroffen“ an bestellter Ware setzt `geliefert` (derselbe
   Schritt wie in der Tabelle). Aufgeklappt („Positionen bearbeiten“) bleiben die Tabellen unverändert.
+  Seit 26.11.2026 ist jede Karte zuerst zu (Zahlen und Knöpfe je Schritt), „Positionen zeigen“ bringt die
+  Schritte mit Positionen; „Zuerst klären“ ist zugeklappt, `af`, `lf` und `auftrag` öffnen direkt.
 - **Ein Hauptknopf je Bestellweg** (`ware.weg`): „Bestellmail öffnen", „Im Portal bestellen" (öffnet
   das Portal in neuem Tab und zugleich den Dialog), „Anrufen". Ohne Bestellweg: „Bestellliste öffnen".
   „Muster bestellen" erscheint, wenn Muster offen sind.
@@ -675,6 +677,11 @@ DOM in `lib/einkauf-lieferanten.mjs`, Styles in `stile/einkauf-lieferanten.css`)
   „Portal“ oder „Anrufen“. Ohne Stammdaten steht dort, was fehlt („Was fehlt?“ führt zum Lieferant-Detail,
   wenn es einen Eintrag gibt). Daten: `link.schnellzugriff` bzw. `original.schnellzugriff` aus
   `/api/lexikon/produkt` (`operations/README.md`, „Schnellzugriff im Lexikon“).
+- **Ausgelaufenes bleibt auffindbar (seit 2026-11-24):** Der Lexikon-Export lädt auch archivierte Produkte und führt sie
+  getrennt unter `archiviert` (nicht in `produkte` – das heißt weiter „gibt es im Shop“). Nur Suchen und Zuordnungen lesen
+  beides (`_lexikonMitArchiv()` in `dashboard-api.mjs`): Produktsuche und Produktblatt, Einlagern im Musterlager, Packstation,
+  Druckliste. Die Oberfläche kennzeichnet sie mit „! Ausgelaufen“; Musterautomatik, Bestellampel, Kauflinks und Vorschläge
+  bleiben ohne Archiv, ein Musteraufkleber entsteht für Ausgelaufenes nicht.
 
 ### 8b. Muster: Inhalt auf einen Blick und Musterlager (seit 2026-10-13)
 
@@ -889,6 +896,10 @@ Musterversand ganz, die lieferbaren Muster gehen trotzdem raus. `nurMusterversan
 (`operations/lib/muster.mjs`): reine Musterbestellung, voll erstattet, keine Position entfernt, nicht
 storniert (eine Teilerstattung bleibt „Restumfang prüfen“). Die Bestellübersicht führt sie dann als `bezahlt: PAID` (Automatik, Packliste, Listen laufen
 weiter), die Musterwirkung zählt sie mit. Storniert oder Positionen erstattet: wie bisher heraus.
+Die Bestellung trägt dazu `musterversand`: `bezahlt` (reine Musterbestellung, bezahlt, Betrag > 0) oder `erstattet`;
+Gratisbestellungen tragen nichts. Die Packstation zeigt bei `bezahlt` und einem gesperrten Muster den Hinweis
+„4,99 € in Shopify erstatten (komplett)“ mit Link zur Bestellung (`musterversandErstattung()`,
+`versandErstattungHtml()`), bei `erstattet` das Kennzeichen „Versand erstattet“. Erstattet wird nie vom Control Center.
 
 **Kennzahl „Ø je Bestellung ohne Muster“** (seit 2026-10-12, bis 19.11. „Ø je bezahlter Bestellung“): Umsatz geteilt durch die Bestellungen **mit
 Betrag** – Musterbestellungen zählen nicht mit (vorher lag der Schnitt dadurch bei einem
@@ -917,6 +928,7 @@ To-dos werden nicht erfasst, sondern abgeleitet: `docs/ai-dashboard/lib/todos.mj
 | Team-Aufgabe | `/api/org/liste?bereich=alle-aufgaben` | Dringlichkeit „überfällig" (rot) oder „jetzt" (gelb), nicht wartend/zurückgestellt |
 | Freigabe | Entwicklungsaufgaben (`issues.json`) | Status Freigabe oder Review durch Mensch; nur Inhaber |
 | Shop-Wache | `/api/shopwache/status` | Ampel gelb/rot; nur Inhaber |
+| Produktdaten prüfen | `/api/shopwache/status`, Feld `produktpruefung` | nur Befunde, die in den letzten 7 Tagen neu dazukamen, als eine Zeile; rot bei fehlendem Preis, sonst gelb; Knopf ins Lexikon; nur Inhaber, Website-Sicht (§ Datenstand-Dienst) |
 | Speicher am Mac mini | `/api/shopwache/status`, Feld `speicher` | gelb unter 40 GiB frei, rot unter 20 GiB (`operations/lib/speicher.mjs`, stündlich von der Shop-Wache gemessen); nur Inhaber, Website-Sicht (seit 2026-10-26) |
 | Neue Service-Anfrage | `/api/kunden/serviceanfragen` | Status „neu“; gelb ab 1, rot ab 3 Tagen (seit 2026-10-19) |
 | Storno vom Lieferanten | `/api/einkauf/belege` | Storno-Beleg zu einer Shop-Bestellung, nicht erledigt; immer rot (§ 25) |
@@ -1077,7 +1089,7 @@ zeigt bei einem Stand von einem anderen Tag das Datum mit („10.10. 09:00“).
 (`npm run daten:sync-dienst`) führt `aktualisieren()` in einer Dauerschleife
 aus statt über eine geplante Aufgabe – Intervall `TP_SYNC_INTERVALL_MINUTEN`
 (Standard 10 Minuten), damit eine am Nachmittag eingegangene Bestellung nicht
-erst am nächsten Morgen im Control Center sichtbar wird. Lexikon und Lagerbestand laufen nur stündlich mit
+erst am nächsten Morgen im Control Center sichtbar wird. Das Lexikon läuft nur alle 30, der Lagerbestand alle 60 Minuten mit
 (`TP_SYNC_LEXIKON_MINUTEN`, `TP_SYNC_BESTAND_MINUTEN`); der Bestand allein kostete vorher rund 90 von 100
 Sekunden je Lauf. Jede Zeile im Sync-Protokoll beginnt mit der Uhrzeit. Läuft entweder von
 Hand in einem Terminal oder dauerhaft über die launchd-Vorlage
@@ -1613,9 +1625,24 @@ Styles `stile/serviceanfragen.css`.
   `tp-start-kontakt`, z. B. „Anfrage Treppenverlegung“), `Name:`, `Plz:`, `E-Mail:`, `Telefon:`,
   `Anliegen:`, `Wunschzeitraum:` (freiwillig, seit 2026-10-26, kommt in die Notiz), `Text:`.
   `ausFormularMail()` füllt daraus den Dialog; Leistung zuerst aus dem Betreff, sonst aus dem Anliegen
-  („Mieterwechsel / mehrere Wohnungen“ zählt als Verlegeservice). Musteranfragen
-  (`Id: ContactForm-sample`) werden abgelehnt. Ein Test prüft, dass jedes Feld und jedes Anliegen des
-  Formulars im Mail-Leser eingeordnet ist.
+  („Mieterwechsel / mehrere Wohnungen“ zählt als Verlegeservice). Mails mit `Id: ContactForm-sample`
+  oder Feld `Produkt` werden abgelehnt (Musteranfrage, Reklamation), außer sie kommen von der
+  Produktseite oder aus dem Maß-Konfigurator (siehe unten). Ein Test prüft, dass jedes Feld und
+  jedes Anliegen des Formulars im Mail-Leser eingeordnet ist.
+- **Produktseite (seit 2026-11-28):** `/pages/kontakt?thema=…` (`assets/tp-sample-request.js`) setzt im
+  Formular `ContactForm-sample` den Betreff und das Feld `Produkt`. „Verlegeanfrage“,
+  „Angebotsanfrage“ und „Beratungstermin“ (`BETREFF_PRODUKTSEITE`) sind Service-Anfragen: Leistung
+  „Verlegeservice“ bei der Verlegeanfrage, sonst „Sonstiges“, Herkunft ist der Betreff, das Produkt
+  steht in der Notiz. „Musteranfrage“, „Kostenlose Musteranfrage“, „Reklamation“ und „Anfrage zum
+  Produkt“ bleiben abgewiesen. Ein Test gleicht die Betreffe mit dem Theme-Skript und die Felder mit
+  `sections/contact-form.liquid` ab. Vor dem 2026-11-28 geprüfte Mails stehen schon in
+  `serviceanfragen-postfach.json` und werden nicht erneut gelesen (bei Bedarf von Hand einfügen).
+- **Maß-Konfigurator (seit 2026-11-28):** Anfrageformen („Schablone“, „Skizze“, „Organische Form“
+  und jede Form, die ein Produkt nur auf Anfrage anbietet; `blocks/tp-einfass-konfigurator.liquid`)
+  schicken keinen Betreff, sondern `Produkt:`, `Farbe:`, `Form:` (beginnt mit dem Namen der Form),
+  Name, E-Mail, `Phone:` und Text. „Rechteck“ zählt nur mit der Kennung `TPEinfassAnfrage-…`. Das
+  Feld `Form` macht daraus trotz `Produkt:` eine Service-Anfrage: Leistung „Sonstiges“, Herkunft „Maß-Konfigurator“,
+  Produkt, Farbe und Form stehen in der Notiz. `Phone:` wird für jedes Formular als Telefon gelesen.
 - **Auswertung oben:** letzte 8 Kalenderwochen inklusive der laufenden, je Woche und je Quelle
   (mit gewonnen/verloren); beide zählen dieselbe Menge.
 - **Automatische Übernahme (seit 2026-10-16, Inhaber: ja):** Der Dienst liest kein Postfach. Das tut
@@ -1624,7 +1651,8 @@ Styles `stile/serviceanfragen.css`.
   Mails von `mailer@shopify.com`, legt sie als JSON in sein Scratchpad und ruft
   `npm run -s service -- uebernehmen --datei <json>` (`operations/scripts/serviceanfragen.mjs`).
   Übernommen wird nur, was `automatischUebernehmbar()` erlaubt: die festen Betreffe der Serviceseiten
-  (`BETREFF_SERVICE`) und die Startseite mit Anliegen Verlegen/Aufmaß/Mieterwechsel/Treppe. Eine Mail nie zweimal
+  (`BETREFF_SERVICE`), die drei Produktseiten-Betreffe, die Startseite mit Anliegen
+  Verlegen/Aufmaß/Mieterwechsel/Treppe und Maß-Anfragen aus dem Maß-Konfigurator. Eine Mail nie zweimal
   (`mailId`), eine schon von Hand erfasste Anfrage nicht noch einmal (gleiche E-Mail oder Telefonnummer
   innerhalb von 7 Tagen). Übersprungene Mails merkt sich `serviceanfragen-postfach.json` (schreibt nur
   das Skript; gesichert). Angelegt wird mit Status „neu“ und „Postfach (automatisch)“ als Urheber; die
@@ -2724,6 +2752,17 @@ nur wenn sich die Menge ändert); `operations/lib/rotstand.mjs` vereinigt sie je
 neu. Nur eine fehlende Datei gilt als leer; kaputtes JSON ist ein 500 und wird nicht überschrieben. Scheitert der
 Abruf, fehlt nur die Marke.
 
+**Störungen gebündelt (w-506, 03.12.2026).** Technische Störungen (`STOERUNG_ARTEN` in `lib/stoerungen.mjs`:
+Mac-Dienst, Shop-Kontrolle, Tailscale, Speicher, Sicherung, Datenstand, Betrieb) stehen ab zwei als **eine** Zeile
+„Technik: N Störungen“, die alle nennt (`buendleStoerungen()` am Ende von `todosDerSicht()`); eine Ursache am Mac
+machte sonst drei rote Zeilen. Rot wird die Zeile mit der ersten roten Störung, „neu“ hängt an den IDs der Teile
+(`teilIds`). Dashboard-Update hängt und Claude-Gedächtnis nicht hochgeladen (`betriebTodos()`, gelb, nur Inhaber in
+den Sichten „Alles“/„Website“) standen vorher nur unter Insights und wurden in der Zeile „Daten“ als „Datenquelle
+veraltet“ mitgezählt; Betriebszeilen tragen jetzt `betrieb: true` und zählen dort nicht mehr. Ein roter Shop steht
+nur unter „Probleme“, nicht zusätzlich in der Inhaberzeile. Die Chip-Zahlen der Alltagssichten zählen die Zeilen
+der jeweiligen Sicht (`chipZahlen()` über `todosDerSicht()`). Bestandsaufnahme der übrigen Meldewege
+(Mac-Mitteilung, Telegram, Statusdateien): Werkbank w-506.
+
 **Probleme oben (w-206, 29.10.2026).** Die Shop-Übersicht zeigt direkt unter dem Titel die roten
 To-dos als Block „Probleme · N“ (`ansichten/heute/probleme.mjs`, reine Funktion; `problemeShop()` in
 `heute.mjs` sammelt). Seit dem Rundgang vom 26.10. stand die To-do-Liste nur in den Alltagssichten;
@@ -2983,6 +3022,23 @@ Schreiber (das jeweilige Skript), eine kaputte Datei gilt als Fehler.
 Tests: `operations/tests/routinen.test.mjs`, `routine-wache.test.mjs`, `claude-lauf.test.mjs`
 (mit einem falschen `claude`: fehlendes Pflichtwerkzeug, Zeitlimit mit Enkelprozess, Werkzeugprobe),
 `datenstand-pruefen.test.mjs`, `todos.test.mjs`, `api.test.mjs`.
+
+**Datenstand-Dienst, Nacharbeit (30.11., w-415/w-417):** Nach der Prüfung meldet er den
+Produktunterschied des Lexikons (`lib/datenstand-nacharbeit.mjs`, Verlauf in
+`routinen/datenstand/produkte-aenderungen.json`), baut `bestelluebersicht.html` neu und startet
+montags ab 8 Uhr die Musterkunden-Liste (`scripts/musterkunden-liste.mjs`, Regeln in
+`lib/musterkunden.mjs`, nur lesend, Ausgabe 0600 unter `musterkunden/`). Die Routine
+`musterkunden` erscheint erst nach ihrem ersten Lauf in den Routinen (`erstNachLauf`).
+Tests: `datenstand-nacharbeit.test.mjs`, `musterkunden.test.mjs`.
+
+**Produktdaten-Prüfung (30.11.):** Dritter Schritt derselben Nacharbeit
+(`lib/produktdaten-pruefung.mjs`), Stand unter `$TP_PRIVAT_DIR/produktpruefung/status.json`.
+Geprüft wird nur aktive echte Ware (ohne Muster, Test, Sonderposten, Service, Gutschein): Preis
+fehlt/0, kein Bild, Teppichboden von der Rolle ohne Rollenbreite (ohne Fliesen und Paketware),
+doppelte SKU, Variante ohne Lieferant bzw. ohne Artikelnummer und Bezeichnung (ohne Wunschmaß und
+`NO_PROCUREMENT`), Option „Breite“ widerspricht der Rollenbreite. Jeder Befund behält sein `seit`;
+`/api/shopwache/status` liefert ihn als Feld `produktpruefung`. Ein Fehler der Prüfung steht nur im
+Protokoll des Dienstes, der Datenstand wird davon nicht rot. Tests: `produktdaten-pruefung.test.mjs`.
 
 ## 29. Rundgang 26.10.2026 (Paket P5 Control Center)
 
@@ -3342,6 +3398,12 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   AB-Wert, Rechnungswert, Differenz in Euro; Toleranz 0,05 € je Position, Mehrmenge ab 0,5 %) oder `nicht_pruefbar`
   mit Grund (keine AB, Beleg nicht sicher lesbar, Position in keiner gefundenen AB). Fracht, Zuschnitt, Mindermenge
   und andere Zuschläge werden nur gemeldet, wenn die AB diese Art nirgends nennt oder einen anderen Prozentsatz.
+- **Strenge Leser je Aufbau** (30.11.2026, `operations/lib/rechnung-layouts.mjs`): drei Layouts, die die allgemeine
+  Rechenprobe nicht lesen kann – Preis je m² mit Fläche in eigener Zeile (AB und Rechnung), verklebte Spalten mit
+  „Fläche:“ im Positionsblock (AB und Rechnung), AB mit Stückpreis je Maßanfertigung. Erkannt wird nur am Aufbau.
+  Ist ein Layout erkannt, muss jede Betragszeile bekannt sein und jede Zahl aufgehen, sonst „nicht lesbar“ – kein
+  Rückfall auf die allgemeine Leseweise. Nennt eine AB nur den Stückpreis und die Rechnung eine andere Menge, wird
+  nicht verglichen (könnte m² sein). In diesen ABs decken „Versandart“/„Versandtermin“ keine Fracht ab.
 - **Ablage (privat):** `$TP_PRIVAT_DIR/rechnungspruefung/ergebnisse.json` (je Rechnung, Schlüssel sha256 des PDFs,
   dazu die Läufe) und `einstellungen.json`: `mailAnVerkauf` (Standard aus), `verkaufAn`, `warenlieferanten`
   { Rechnungsdomain: AB-Domain | null } für Lieferanten, deren Rechnung von woanders kommt oder die keine AB mailen.
@@ -3352,7 +3414,253 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   folgt der Frist einer Laden-Aufgabe. Darunter der Abschnitt **Rechnungen** mit der Wochenzeile „geprüft · passt ·
   offen“ als Lebenszeichen (bleibt der Lauf mehr als 8 Tage aus, wird sie gelb und auf Heute steht ein To-do) und,
   eingeklappt, die nicht prüfbaren der letzten 14 Tage mit „Gesehen“. Einkaufspreise und der Entwurf an den
-  Lieferanten (Knopf „Text für den Lieferanten“, nur kopieren, nie senden) nur für den Inhaber.
-- **Mail an verkauf@:** vorbereitet, aber aus. Mit `mailAnVerkauf: true` geht je Rechnung mit Abweichung genau eine
-  Mail (ohne Einkaufspreise) an `verkaufAn`; eingeschaltet wird das erst nach ausdrücklichem Ja des Benutzers. Nie
-  eine Mail an Lieferanten.
+  Lieferanten (Knopf „Text für den Lieferanten“ auf Heute, nur kopieren, nie senden) für alle – Benutzer 24.11.:
+  Mitarbeiter dürfen hier EK sehen (anders als bei „Einkauf über Verkauf“).
+- **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
+  Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
+  (`gemeldetAm`). Nie eine Mail an Lieferanten.
+
+## 37. Ausschreibungen (26.11.2026, Issue #2371)
+
+Ansicht `#/ausschreibungen` (nur Inhaber; Server: `NUR_INHABER` `ausschreibungen/liste`). Ohne KI bei jedem
+Öffnen aktuell: `GET /api/ausschreibungen/liste` liest jedes Mal frisch `$TP_PRIVAT_DIR/ausschreibungen/status.json`
+(Suchlauf, `operations/scripts/ausschreibungen-pruefen.mjs`) und je Ordner den Kopfblock am Anfang der `CHECKLISTE.md`
+(`<!-- uebersicht` mit `schluessel: wert`-Zeilen: status, titel, auftraggeber, ort, leistung, portal, frist, nebenfrist,
+stand, naechster_schritt, treffer). Zusammenführen als reine Funktion in `lib/ausschreibungen.mjs`: Ordner haben
+Vorrang, Suchtreffer ohne Ordner (Zuordnung über `treffer:` = id, Link oder Portalkennung `CX…`, die als Teil im
+Link steht) stehen als „ungeprüft“, ohne Ortsangabe mit „Ort ungeprüft“ (nie ausgefiltert), abgelaufene
+Treffer fallen weg, Ordner ohne Kopfblock zeigen „Kopfblock fehlt“. Frist ≤ 7 Tage ist bernsteinfarben, überschrittene
+offene Fristen rot. Nur lesend; Daten bleiben lokal, nichts davon im Repository. Wer an einem Verfahren arbeitet,
+pflegt den Kopfblock mit (Format: `LIESMICH-UEBERSICHT.md` im lokalen Ausschreibungen-Ordner).
+
+Vorbereitungspaket (03.12.2026): Am Ende des Suchlaufs legt `operations/lib/ausschreibung-paket.mjs` für jeden Treffer
+ohne Ordner (genau die „ungeprüften“ aus `fuehreZusammen`) einen Ordner mit `CHECKLISTE.md` (Kopfblock mit Status
+`beobachten` und `treffer:`, Fristen rückwärts aus der Abgabefrist) und `KALKULATION.md` (Gerüst ohne Werte) an.
+Ohne KI, ohne Netz, nichts Vorhandenes wird überschrieben; abschaltbar mit `TP_AUSSCHREIBUNG_PAKET=aus`, Details in
+`operations/README.md`.
+
+Die To-dos auf „Heute“ (nur Inhaber) kommen aus derselben Liste, nicht mehr aus der Shop-Wache: je offenem
+Verfahren mit Frist oder Nebenfrist in höchstens 7 Tagen eine Zeile (rot heute, morgen oder bei überschrittener
+`frist`), ungeprüfte Treffer mit naher Frist gebündelt, die übrigen neuen in einer zweiten Zeile. Nebenfristen
+werden aus dem Freitext `nebenfrist:` gelesen (Datum als `TT.MM.`, `TT.MM.JJJJ` oder `JJJJ-MM-TT`, ein Abschnitt
+je Semikolon oder Komma vor einem großgeschriebenen Wort); abgelaufene Nebenfristen gelten als erledigt.
+
+## 38. Onlineshop: Gewinn je Kauf und Preiskontrolle (28.11.2026, Issue #2407)
+
+`#/onlineshop` (Reiter `?teil=preise`) liest `GET /api/onlineshop/gewinn` (nur lesen, kein Schreibpfad).
+Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onlineshop-gewinn.mjs`
+(heute: Inhaber und Notzugang); `darfPfad` im Server und die Antwort fragen beide dort,
+`ANSICHT_ROLLEN.onlineshop` steuert nur die Navigation.
+
+- **Kaeufe:** bezahlte Bestellungen mit Ware (keine Muster, Test-, stornierte oder ganz erstattete);
+  Erloes aus `currentTotalPriceSet` minus `currentTotalTaxSet` (Erstattungen und Aenderungen sind
+  darin), ohne Steuer in Shopify mit 19 % herausgerechnet.
+- **Kosten:** zuerst die Belegsammlung der neuesten `rentabilitaet-JJJJ-MM-TT/belege-daten.json`
+  (Klasse R/AB = belegt, A = geschaetzt, U = nicht verwendet), Zahlungsgebuehr aus `zahlungen.json`,
+  sonst nach dem Tarif in `belege-daten.json`. Ohne Beleg rechnet `bestellWarnung(…, immer: true)`
+  wie im Bestelldialog; Zusatz nur hier: volle Rollenbreite als Verschnitt (Annahme in der Zeile).
+  Fehlt Einkauf, Lieferkosten oder Gebuehrentarif, ist die Zeile „unbekannt“ ohne Zahl.
+- **Preiskontrolle:** Ziel `ZIEL_ROHERTRAG = 0.3`. Je Position zaehlt fuer die Preisfrage der
+  Einkauf ohne Verschnitt (Beleg, sonst EK-Liste je Verkaufseinheit). Sortiment: aktive Varianten
+  aus `lexikon/produkte.json` gegen die EK-Liste (Zuordnung ueber Handle und Variantentitel, sonst
+  SKU), nur wenn `preisJeEinheit` zur Einheit der EK-Liste passt (m², 0,01 m² Konfigurator, Paket,
+  Stueck) und sich der Preis seit der Liste nicht mehr als verdoppelt/halbiert hat; sonst
+  „nicht vergleichbar“. EK-Aufschlag je Lieferant aus den Stammdaten.
+- **Fertigpreis:** `fertigpreis(zeile)` in `operations/lib/bestellwarnung.mjs` erkennt EK-Zeilen, die
+  den fertigen Teppich samt Kante meinen (Quelle `Spalte rug_*` bzw. Preisliste „Teppiche PL“ bei
+  Teppich/Laeufer nach Mass, nicht bei Bemerkung „nur Material“); Mindestflaeche aus der Bemerkung.
+  Solche Positionen gehen standardmaessig direkt vom Hersteller zum Kunden, ohne Verschnitt und nie
+  zusaetzlich ueber unseren Kettler; mit Kettler-Vermerk bleibt der Rohertrag „unbekannt“.
+  Bestelldialog und Onlineshop rechnen damit gleich.
+- **Kaeufe unter Ziel:** `preisKontrolleKaeufe` liefert `kaufFaelle` mit `mindestBrutto`
+  (B ≥ (K + fix) / ((1 − Z)/1,19 − p), p = prozentuale Gebuehr), `mehrBrutto` und der groessten
+  Ursache (Ware, Kante, Verschnitt, Lieferzuschlaege, Weg). Ketteln/Einfassen sind Herstellkosten:
+  reichen Ware + Kante abzueglich Kettelservice-Erloes nicht fuer 30 %, ist es ein Preisfall
+  (`ursache: 'preis'`, Produktzeile in `preisFaelle`).
+- **Kante im Sortiment:** fuer Teppich nach Mass mit reinem Materialpreis rechnet `kanteFuer` die
+  Kante fuer `KANTE_REFERENZ` (200 × 300 cm) mit dem Kettlertarif aus den Stammdaten und zieht den
+  Kettelservice-Erloes (Lexikon-Produkt `kettelservice`) ab; Fertigpreise „Kante im Einkaufspreis“,
+  nicht belegte Faelle „ohne Kante gerechnet“ (Zaehler in der Antwort).
+- `dashboard-pruefen.mjs` kennt zusaetzlich `--breiten 1280` (nicht im Standardlauf) fuer breite Tabellen.
+- Die Rechnungspruefung (w-414) ist keine Quelle: ihre Rechnungen sind keiner Kundenbestellung zugeordnet.
+
+## Zentrale Suche: Rufnummern und Belegnummern (30.11.2026)
+
+`operations/lib/kundensuche.mjs` gilt fuer die Befehlspalette (Cmd+K, `/`) und Kunden › Suche.
+
+- **Telefon** (Kunde, Liefer- und Rechnungsanschrift): Eine Eingabe ab sechs Ziffern wird als Ganzes
+  verglichen; `+49`, `0049`, `0`, `(0)` und Trennzeichen sind gleichwertig. Mit `+` oder `0` getippt
+  zaehlt sie ab Anfang, ohne Vorwahl als Stueck. Kuerzere Zahlen (Bestellnummer, PLZ) treffen nie
+  eine Rufnummer.
+- **Sendungs-, Lieferanten-Bestell- und AB-Nummer** aus dem Auftragsfluss: ganze Nummer, abgesetzter
+  Teil oder ab sechs Zeichen ein Stueck, mindestens vier Zeichen mit Ziffer, nie bei `#…`. Der Treffer
+  nennt Art, Nummer und Bestellung (`trefferNummer`). Alle Rollen sehen diese Felder auch im Einkauf.
+
+## Versandweg je Muster und Restposten-Regel (Inhaber 01.12.2026, Muster #1247)
+
+**Problem.** Die Packstation hielt jedes Muster für „direkt an den Kunden“, dessen Produkt die Stammroute
+`SUPPLIER_DIRECT` trägt – auch wenn die Bestellung an uns gegangen war. „Lieferung zu uns“ wurde beim
+Bestellen gar nicht festgehalten (Vermerk nur für „Kunde“), „bestellt“ und „vom Hersteller verschickt“ waren
+dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Bestellmail und Automatik.
+
+**Regel** (eine Quelle, Browser und Server: `docs/ai-dashboard/lib/musterweg.mjs`, `musterwegVon`):
+
+| Weg | Wort | Beleg |
+|---|---|---|
+| `hersteller_kunde` | Hersteller → Kunde | Vermerk `ueber: 'kunde'` beim Bestellen oder per Korrektur |
+| `hersteller_uns` | Hersteller → zu uns | Vermerk `ueber: 'laden'`, Wareneingang (`geliefert`, auch Teilwareneingang) |
+| `eigen` | aus unserem Laden | Musterlager, „Aus eigenem Bestand“, **Restposten** |
+| `ungeklaert` | Versandweg ungeklärt | bestellt, aber nirgends vermerkt – die Stammroute ist nur ein `vorschlag` |
+| `offen` | noch nicht bestellt | der Weg wird erst mit dem Lieferziel der Bestellnachricht festgelegt |
+
+- **Beleg statt Vermutung:** nur der Vermerk zählt. `ueberQuelle` an der Position nennt, woher er stammt
+  (`bestellnachricht`, `musterautomatik`, `dialog`, `sammelaktion`, `korrektur`, `abgleich-journal`, `abgleich-mail`).
+- **Neue Bestellungen** tragen den Weg aus der tatsächlich gewählten bzw. versendeten Bestellung ein: Mail-Dialog
+  (`lieferanten.mjs` → `markiereMail`: `kunde` → `kunde`, `laden` → `laden`), Musterautomatik (`lieferziel` der
+  gesendeten Sendung), „Bestellt“-Dialog und Sammelaktion fragen bei Mustern „Wohin schickt der Hersteller die
+  Muster?“ (Pflicht). Die Auftrags-Zeitleiste „Ware ist bestellt“ fragt nicht – das Muster steht dann ehrlich auf
+  „Versandweg ungeklärt“.
+- **Bestellt ≠ verschickt:** `herstellerVersand { am, von, quelle }` an der Position ist die getrennte,
+  menschliche Bestätigung „Hersteller hat verschickt…“ (`aktion: 'herstellerVersand'`, nur bei `bestellt` + `kunde`).
+  Sie ändert weder Schritt noch Bestelldatum und löst nie „raus“, eine Shopify-Buchung oder eine Kundenmail aus.
+  Zurücknehmbar; ein Wechsel auf „kommt zu uns“ oder „Zurück auf offen“ räumt sie weg (der Verlauf behält sie).
+- **Korrektur:** Packstation „Kommt direkt zum Kunden…“ / „Kommt zu uns…“ (`aktion: 'direktversand'`, `ueber`),
+  gilt für bestellte Muster, ändert nur den Vermerk. Der Umschlag steht bis dahin unter „Zu klären“ mit dem
+  Hinweis „Versandweg ungeklärt“ (gelbe Ampel, rot bleibt rot bei Überfälligkeit); „Alle angekommen“ und „Ist an
+  den Kunden raus…“ werden für ungeklärte Muster nicht angeboten.
+- **Gemischte Bestellungen:** Muster mit belegtem Direktversand bekommen einen **eigenen Umschlag**
+  (`packSchluessel` endet auf `#direkt`, Reiter „Vom Hersteller“) – er wird bei uns nie gepackt. Alles andere der
+  Bestellung bleibt im Packumschlag und wird normal bearbeitet. Beim Packen werden nie Muster des Direktumschlags
+  auf „raus“ gesetzt.
+- **Anzeige überall dieselbe:** `bausteine/lieferweg.mjs` `musterwegPlakette` in Packstation (Zeile je Muster), Einkauf
+  (Je Lieferant, Je Auftrag, Ablauf: „Versandweg ungeklärt · Muster da 0 von 1“) und Auftragsdetails („Versandweg“).
+
+**Restposten-Regel (dauerhaft).** *Alle Restposten liegen bei uns im Laden.* Ihr Muster wird nie beim Hersteller
+bestellt – weder per Bestellmail noch per Musterautomatik, auch nicht nach einer früheren Wahl „Beim Lieferanten
+bestellen“ (`musterOhneLieferant`, `restposten: true`). Erkannt wird ein Restposten an (1) Produktart oder Tag
+„Sonderposten“ des Quellprodukts (`musterQuelle.restposten`, die Quellvarianten-Abfrage holt `productType` und
+`tags`), (2) der SKU-Form der Restposten (`<Rolle>-VOR-ROLLE|-KETTEL|-RAUM|-ZS-<cm>`, `SP-…`). Hat ein Restposten
+beides nicht, steht er in keiner Regel – dann hilft die Wahl „Aus eigenem Bestand“ je Bestellung. Ein Restposten
+ist **nicht** automatisch gepackt: sein Muster steht in der Packstation auf „Restposten im Laden – noch
+zuschneiden“ und wird erst mit dem Haken packbereit; der Server lehnt „direkt zum Kunden“ und „beim Lieferanten
+bestellen“ für Restposten mit 409 ab.
+
+**Kennzeichnung in der Packstation.** Restposten-Muster tragen überall dieselbe gestrichelte Marke „✂ Von der Rolle
+schneiden · Rolle <Nr>“ (`rollenNummer`: Artikelnummer ohne `-VOR-…`): Kopfzeile, Musterzeile, Suche in „Muster kommt
+an“ und die Schneideliste (`schneideliste`, oben in der Sammelliste, je Rolle). Umschläge, in denen nichts mehr
+erwartet wird, aber noch zu schneiden ist, stehen im Reiter „✂ Von der Rolle“ (`umschlag.schneiden`,
+`zahlen.schneiden`) statt unter „Wartet auf Ware“; die Ampel mahnt ab 2 Tagen. „Muster kommt an“ listet weder
+Restposten noch Direktversand – dort kommt kein Paket.
+
+**Plan vor dem Bestellen.** `muster.lieferung` der privaten Lieferanten-Stammdaten (`kunde` | `laden`) erscheint bei
+offenen Mustern als „<Lieferant> schickt direkt an den Kunden“ bzw. „bei <Lieferant> bestellen, kommt zu uns“
+(`musterwegVon(…, { lieferziel })` → nur `vorschlag`). Er verschiebt keinen Umschlag und belegt nichts.
+
+**Direktumschlag.** Haken, „gepackt“, Druckvermerk und Klärung lehnt der Server dafür mit 409 ab. Kommt ein Muster
+per Korrektur doch zu uns (`kunde` → `laden`), verfallen Gepackt- und Gedruckt-Marken dieser Bestellung
+(`verwerfeMarken`). Hat eine Bestellung Muster in beiden Umschlägen (`bestellungen[].geteilt`), schließt „Kunde
+informieren…“ nie die ganze Bestellung ab: ein gesperrtes Muster geht einzeln weg („Ohne dieses Muster weiter
+packen“). „Ist an den Kunden raus…“ im Einkauf nimmt nur die Direktmuster in den Versanddialog (`data-af-nur`).
+Im Direktumschlag heißt es „Versand noch nicht bestätigt“ bzw. „Vom Hersteller verschickt“, nie „Fehlt“.
+
+**Bestand abgleichen.** `npm run -s muster:weg-abgleich [-- --mails <ordner>] [-- --schreiben]` (Mac mit privaten
+Daten) vergleicht offene bestellte Muster ohne Vermerk mit dem Versandprotokoll der Musterautomatik und gesendeten
+Bestellmails. Ein Beleg zählt nur, wenn er höchstens 36 Stunden vom Vermerk „bestellt“ entfernt ist; eine Mail muss
+zusätzlich im Abschnitt „Lieferanschrift (Kommission #…)“ genau dieser Bestellung eine Artikelzeile mit Artikelnummer
+bzw. Herstellerbezeichnung und – wo bekannt – Farbnummer aus „Farb-Nr.“ bzw. der Bezeichnung enthalten (die
+Listennummer zählt nie). Belegtes wird eingetragen (mit Sicherung der Datei), alles andere bleibt „ungeklärt“; Restposten, die
+als beim Hersteller bestellt stehen, werden gemeldet, nicht verändert. Eine Mail an den Laden nennt bewusst keine
+Kommission und belegt deshalb keine Bestellung.
+
+## Freigabe-Liste: Vorbereitetes des Sekretärs an einer Stelle (03.12.2026)
+
+Unter „Entscheidungen“ steht ganz oben der Abschnitt „Vorbereitet – nur noch prüfen (n)“: alles, was die
+Automatik vorbereitet hat und der Inhaber nur noch ansehen und abhaken muss. **v1 sendet nichts und löst nichts
+aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den Haken.
+
+- **Quellen** (privat, nur lesend): Antwort-Entwürfe aus der Messung des Laufs `postfach-entwuerfe` (nur Mails mit
+  wirklich angelegtem Entwurf, letzte 14 Tage; gezeigt werden nur Klasse, Eingangszeit und ein Link
+  `mail.google.com/…/#all/<Verlauf>`) und neue Ausschreibungen (`neu` in `ausschreibungen/status.json`, Link intern
+  auf `#/ausschreibungen`). Keine Inhalte, keine Namen. Logik: `operations/lib/freigabe-liste.mjs`.
+- **Nummer:** `F-` plus 6 Hex-Zeichen aus `sha256(<quelle>:<kennung>)`, bleibt über alle Läufe gleich.
+- **Haken:** `$TP_PRIVAT_DIR/sekretaer/freigaben.json`, `{ "<nummer>": { status, am, von } }`; der Name kommt aus der
+  Sitzung. Fehlende Datei = leer, beschädigte Datei = Fehler (nichts wird überschrieben).
+- **API:** `GET /api/freigaben/liste` → `{ offen, erledigtHeute, fehler }` und `POST /api/freigaben/abhaken`
+  (`{ nummer, status }`, in der `write`-Liste). Seit Stufe 3 (unten) auch für Mitarbeiter, mit
+  Filter nach Art; „lesen“ bekommt 403. Unbekannte Nummer oder Status → 400.
+- **Menüzahl:** die offenen Vorschläge zählen bewusst nicht in die Zahl am Menüpunkt „Entscheidungen“.
+- **Sekretär-Bericht:** ein Befund „Freigaben offen: n, <Nummern>“ (nur Nummern, nie Inhalte).
+
+### Stufe 2 (03.12.2026)
+
+- **Dritte Quelle „Einkauf klären“:** bezahlte Bestellungen mit offenem oder ungeklärtem Einkauf, nur die
+  Vorgangsnummer (`#1234`), „seit“ = Bestellzeit, Knopf „Ansehen“ öffnet `#/einkauf?abq=%231234` (Je Auftrag,
+  Suche nach der Nummer). Dieselbe Ermittlung wie im Sekretär-Bericht, herausgelöst nach
+  `operations/lib/einkauf-offen.mjs` (`echteBestellungen`, `einkaufOffeneBestellungen`): es gibt keine zweite
+  Logik. Diese Art wird **nie von Hand abgehakt** (`abhakbar: false`, die Oberfläche zeigt nur „Ansehen“,
+  `hakeAb` lehnt mit 400 ab); die Zeile verschwindet, sobald die Quelle den Einkauf als geklärt meldet.
+- **Quellenstand („Herzschlag“):** `GET /api/freigaben/liste` liefert zusätzlich `quellen: [{ name, zuletzt, ok,
+  hinweis }]` – je Quelle der letzte vollständig erfolgreiche Lauf. Antwort-Entwürfe: `letzterErfolg` aus dem Status
+  des Laufs `postfach-entwuerfe`, `ok` nach dem Fenster und `stummNachMin` der Überwachung in `routinen.mjs` (Nacht
+  und Sonntag sind kein Alarm); Ausschreibungen: `geprueftAm`, ok bis 8 Tage; Einkauf: `exportiertAm` des
+  Bestell-Exports (sonst Dateizeit), ok bis 26 Stunden. Unter der Liste steht eine ruhige Zeile „Stand: …“; eine
+  nicht aktuelle Quelle erscheint in Warnfarbe (`--warn`) mit dem Satz „… nicht aktualisiert – die Liste kann
+  unvollständig sein.“ und ersetzt den Leerzustand „Nichts vorbereitet.“.
+- **Gründe bei „Nicht nötig“:** der Klick zeigt an der Zeile vier feste Gründe (schon erledigt, Entwurf
+  unbrauchbar, nicht relevant, doppelt). `POST /api/freigaben/abhaken` nimmt `grund` (nur diese Werte
+  `schon-erledigt`, `unbrauchbar`, `nicht-relevant`, `doppelt`, sonst 400; bei „erledigt“ kein Grund) und speichert
+  ihn zusammen mit der Art (`quelle`) im Abhak-Stand. `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`
+  zählt je Art: vorgelegt, erledigt, nicht nötig je Grund und die Quote erledigt ÷ abgehakt – nur Zahlen.
+- **Telegram gebündelt:** der Sekretär sendet höchstens zwei Bündel am Tag (Tagesbericht ab 8 Uhr, zweites Bündel
+  ab 14 Uhr nur bei Neuem seit dem Tagesbericht; `zuletzt.json` merkt es sich als `zweitesBuendel`). Dazwischen geht
+  sofort nur Dringendes raus: jeder Befund trägt `dringend` (Störungen und stumme Dienste, „Anmeldung nötig“,
+  Musterautomatik, nicht lesbare Bestelldaten, Ausschreibungsfristen in höchstens 3 Tagen). „Einkauf offen“,
+  „Freigaben offen“, Codex-Kontingent und „neu bezahlt“ warten auf das nächste Bündel.
+
+### Stufe 3 (03.12.2026): auch für Mitarbeiter, Karten übernehmen, Einkauf nur bezahlte
+
+- **Rollen:** Der Inhaber (und der Notzugang ohne Benutzer) sieht alle Arten. Die Rolle „mitarbeiter“ sieht nur
+  „Einkauf klären“ und „Antwort-Entwurf prüfen“; „Neue Ausschreibung ansehen“ bleibt beim Inhaber. „lesen“ sieht und
+  darf nichts (403, wie bei den Werkbank-Fragen). Die Filterung passiert im **Server**: `quellenFuerBenutzer()` in
+  `operations/lib/freigabe-liste.mjs` liefert die erlaubten Quellen (`null` = alle, leer = nichts), und
+  `offeneFreigaben`, `hakeAb` und `uebernimm` bekommen sie als Parameter `quellen`. Eine gesperrte Quelle wird gar nicht
+  gelesen; `quellen` (Quellenstand), `fehler` und `erledigtHeute` enthalten nur Passendes. Ein Mitarbeiter, der eine
+  Ausschreibung abhaken oder übernehmen will, bekommt dieselbe 400-Antwort wie bei einer Nummer, die es nicht gibt –
+  kein Hinweis, dass sie existiert. `freigaben/liste` und `freigaben/abhaken` stehen deshalb nicht mehr in
+  `NUR_INHABER`; `freigaben/liste` sperrt „lesen“ im Zweig der Werkbank-Fragen, `abhaken` und `uebernehmen` stehen in
+  der `write`-Liste (Rolle „lesen“: 403).
+- **Übernehmen („ich bin dran“):** `POST /api/freigaben/uebernehmen` `{ nummer, aktion: 'nehmen' | 'abgeben' }`. Der Name
+  kommt aus der Sitzung (`anzeigename`), nie aus dem Körper. „nehmen“ setzt `zustaendig: { wer, seit }` im
+  Abhak-Stand `sekretaer/freigaben.json` und geht auch, wenn schon jemand zuständig ist; der alte Zuständige steht dann in
+  `vorher`. „abgeben“ löscht nur die eigene Zuständigkeit (Inhaber: jede; sonst 403); ohne Zuständigkeit ist es ein
+  stiller Erfolg. Es gilt für alle sichtbaren Arten, auch „Einkauf klären“. Der Eintrag trägt **keinen `status`** und zählt
+  damit **nicht als abgehakt**: `offeneFreigaben` (bleibt offen), `erledigtHeute` und die Auswertung zählen nur Einträge
+  mit `status` (`istAbgehakt`). Ein Haken ersetzt den Eintrag (die Zuständigkeit endet), eine schon abgehakte Karte lässt
+  sich nicht mehr übernehmen. Verschwindet eine Karte aus der Quelle, bleibt ihr Eintrag liegen (kein Aufräumen) und zählt
+  nirgends. `GET /api/freigaben/liste` gibt je Karte `zustaendig: { wer, seit, ich } | null` zurück (`ich` für den
+  Anfragenden). Sekretär-Bericht und Stand-Datei bleiben unverändert (nur Nummern).
+- **Oberfläche:** Ein Baustein, `docs/ai-dashboard/bausteine/vorbereitet-liste.mjs`, zeigt die Liste an zwei Orten:
+  für den Inhaber wie bisher ganz oben unter „Entscheidungen“, für Mitarbeiter auf **„Heute“** (das ist ihr Start;
+  `viewShop` in `ansichten/heute.mjs`) – nach den Warenbestellungen und den roten Problemen, vor den Mustern, nur
+  wenn etwas ansteht (kompakt: erste 5 Karten, der Rest hinter „n weitere“; leer oder lädt = kein Abschnitt).
+  Je Karte: niemand zuständig → „Übernehmen“; bei mir → „Ich bin dran“ + „Abgeben“ (Akzentrand); bei anderem → „<Name>
+  ist dran“ + „Übernehmen“. Sortierung: eigene, freie, fremde (jeweils älteste zuerst). Die Liste wird alle 60 Sekunden
+  neu geholt (beim Zeichnen), damit Übernahmen der Kollegen sichtbar werden. Der Name ist der Anzeigename des
+  Dashboard-Benutzers, wie ihn die Sitzungszeile zeigt.
+- **„Einkauf klären“ nur bezahlte:** `einkaufOffenErgebnis()` in `operations/lib/einkauf-offen.mjs` filtert auf das Feld
+  `bezahlt` der aufbereiteten Bestellung (Quelle `displayFinancialStatus` des Exports): `PAID` und `PARTIALLY_REFUNDED`
+  zählen (dieselbe Regel wie „neu bezahlt“ im Sekretär-Bericht und die Ampel der Bestellübersicht), `PENDING`,
+  `AUTHORIZED`, `PARTIALLY_PAID`, `REFUNDED`, `VOIDED` und `EXPIRED` nicht. Kostenlose Bestellungen führt der Export als
+  `PAID`, sie bleiben. Gilt für Freigabe-Liste, Sekretär-Befund „Einkauf offen“ und damit die Stand-Datei (eine Funktion).
+  Trägt keine Bestellung einen Zahlstatus (alter Export), gilt das alte Verhalten (alle offenen): `hinweis` in der
+  Rückgabe, die Quelle „Einkauf“ steht auf `ok: false` mit dem Hinweis, und der Sekretär meldet einen Befund
+  „Einkauf: Zahlstatus fehlt im Export …“ – kein stilles Leeren.
+
+- **Bestell-Nachlauf und Nachträge (04.12.2026):** zwei weitere Quellen. „Bestell-Nachlauf“ (`quelle: nachlauf`, auch
+  Mitarbeiter, nicht abhakbar) liest `sekretaer/nachlauf.json`; die schreibt nur der Dashboard-Dienst
+  (`api.nachlaufSchreiben()`, Zeitgeber in `scripts/serve-dashboard.mjs`, alle 15 Minuten) aus `leiteTodosAb()` –
+  Arten `keine_bestaetigung`, `ab_abweichung`, `liefertermin`, `nachhaken` (nur Rot). Die Datei trägt nur
+  Vorgangsnummer, Art, Datum, Stufe und einen internen Link. „Ausschreibungs-Nachträge“ (`quelle: nachtrag`, nur
+  Inhaber, abhakbar) zeigt öffentliche Änderungen aus `ausschreibungen/nachtraege.json` (schreibt der Suchlauf) und je
+  Woche eine Erinnerung ans Portal für Ordner mit Status „bieten“/„in-arbeit“ (Kennung mit dem Montag der Woche, darum
+  kommt sie nach dem Abhaken in der nächsten Woche wieder).

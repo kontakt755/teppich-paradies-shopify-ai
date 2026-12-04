@@ -219,8 +219,8 @@
 
     .tp-le__tile-title {
       font-size: var(--tp-fs-sm);
-      overflow-wrap: anywhere;
-      hyphens: auto;
+      overflow-wrap: break-word;
+      hyphens: manual;
     }
 
     .tp-le__tile-count {

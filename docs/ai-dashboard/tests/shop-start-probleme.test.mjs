@@ -31,7 +31,7 @@ test('ohne rotes To-do kein Block - ein leerer Kasten waere Rauschen', () => {
 test('Block: Zahl im Titel, ein Satz, die Zeilen kommen vom Zeichner der Liste', () => {
   const html = problemeBlock([todo('gelb', 'warn'), todo('a', 'crit', 'Mac-Dienst gestört: Postfach'), todo('b', 'crit', 'Aus Bestellung entfernt: #T1')], { zeile });
   assert.match(html, /<section class="heute-probleme" aria-labelledby="heuteProbleme">/);
-  assert.match(html, /<h2 id="heuteProbleme">Probleme · 2<\/h2>/);
+  assert.match(html, /<h2 id="heuteProbleme" tabindex="-1">Probleme · 2<\/h2>/);
   assert.match(html, /Rot heißt: das muss heute jemand lösen\./);
   assert.deepEqual(zeilen(html), ['a', 'b']);
   assert.match(html, /class="heute-todos"/, 'derselbe Kasten wie die Arbeitsliste');

@@ -51,3 +51,11 @@ Preisklassen und Boden-Finder stehen als schmale Streifen weiter **vor** dem Ras
 sind ein Filter, der sich beim Klick selbst neu rendert (`assets/tp-preisklassen.js`), und der Boden-Finder ist ein
 Dialog mit eigenem Skript. Beide in das Raster zu verschieben hätte sie doppelt oder per Skript umgehängt. Nur der
 Musterkasten (reines HTML) wandert ins Raster.
+
+## 03.12.2026: übrige Kategorien gemessen (live, WebKit 390 px, erste Produktkarte)
+
+Teppichboden 960 · Vorwerk 639 · Teppich nach Maß 1.442 (Bezug) · Teppiche 1.117 · Teppichfliesen 698 · Vinyl 1.287 ·
+Klickvinyl 597 · Linoleum 1.229 · Laminat/Parkett 583 · Bodenleisten 1.133 · Restposten 1.083 · Reste 947 · **Zubehör 1.887**.
+
+Deutlich tiefer als Teppich nach Maß lag nur Zubehör. Dort steht „Beliebtes Zubehör“ jetzt vor „Zubehör nach Bereich“
+(nur Reihenfolge, kein Text entfernt): erste Karte 1.887 → 1.059 px (Desktop 2.061 → 932 px). Vorläufig, ohne Rückfrage.

@@ -40,7 +40,7 @@ import { aufbereiten } from '../operations/lib/bestelluebersicht.mjs';
 import { ladeExport } from '../operations/scripts/bestelluebersicht.mjs';
 import { ratgeberFuerBestellung, ratgeberHtml, kurzTitel as ratgeberKurzTitel, RATGEBER, ORDNER as RATGEBER_ORDNER } from '../domains/shopify/ratgeber-pdf/vorlage.mjs';
 import { BlattFehler, anzeigename as blattName, bewertungText, blaetterHtml, istNah, musterZiel, whatsappNummer } from '../domains/shopify/muster-begleitblatt/vorlage.mjs';
-import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeSelbstversand, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
+import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
 import { lagerwarePfad, leseLagerware, markiereLagerware, LagerwareFehler } from '../operations/lib/lagerware.mjs';
 import { lieferwegVon, istLagerware } from '../docs/ai-dashboard/lib/lieferweg.mjs';
 import { erledigtMitMailMoeglich } from '../docs/ai-dashboard/lib/versand.mjs';
@@ -48,7 +48,7 @@ import { ohneGesperrteKlaerung } from '../docs/ai-dashboard/lib/einkauf-uebersic
 import { bucheVersand, versandNachzuholen, andereBestellungenMitSendung, VersandFehler, VERSANDDIENSTE } from '../operations/lib/versand.mjs';
 import { uebernimmAusShopify, abweichungen as shopifyAbweichungen, entfernteBestellt, ABGLEICH_VON } from '../operations/lib/shopify-abgleich.mjs';
 import { abgleichen as musterSofortAbgleichen, leseStand as musterSofortStand, standPfad as musterSofortPfad } from '../operations/lib/muster-sofort.mjs';
-import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
+import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, markiereRestpostenMuster, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
 import { musterSchluessel, lagerGedeckt, musterlagerPfad, leseLager, einlagern as lagerEinlagern, aendern as lagerAendern, entfernen as lagerEntfernen, wendeLagerAn, festzuschreiben as lagerFestzuschreiben, farbenFuer as lagerFarbenFuer, vorschlaege as lagerVorschlaege, kurzTitel as lagerKurzTitel, LAGER_ARTEN, ZAEHLBAR as LAGER_ZAEHLBAR, MUSTER_GROESSE, KNAPP_AB as LAGER_KNAPP_AB, PROBESTUECK_PREIS, wartetAufLieferant as lagerWartetAufLieferant, sofortLieferbar as lagerSofortLieferbar, freiJeSchluessel as lagerFreiJeSchluessel, ersatzAusLager as lagerErsatzAusLager, lieferantJeSchluessel as lagerLieferantJeSchluessel, lieferantVonEintrag as lagerLieferantVon, MusterlagerFehler } from '../operations/lib/musterlager.mjs';
 import { abgleichIndex as resteIndex, sucheBeiAC as resteSucheBeiAC, acTrefferFuer as resteAcTreffer, RESTE_GRUPPEN, RESTE_LIEFERANTEN } from '../operations/lib/reste.mjs';
 import { auftragsverlaufPfad, leseVerlauf, bereiteEreignisVor, schreibeVerlauf, zeitleistenFuerModell, dringendsterSchritt, setzbareSchritte, kettelwegText, SCHRITT_WERTE, SCHRITT_LABEL, ERGEBNIS_SCHRITTE, AuftragsverlaufFehler } from '../operations/lib/auftragsverlauf.mjs';
@@ -73,7 +73,8 @@ import {
   benutzerDeaktivieren, validiereRolle, BenutzerFehler, ROLLEN, pruefePasswort,
 } from '../operations/lib/benutzer.mjs';
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
-import { warnungenAnhaengen } from '../operations/lib/bestellwarnung.mjs';
+import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
+import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
@@ -102,9 +103,12 @@ import { ausVariantentitel } from '../operations/lib/resolve.mjs';
 import { ladeEnvLocal, erzeugeProxy, KEIN_ZUGANG, mitHinweis } from '../operations/sync/zugang.mjs';
 import { leseAkquiseCsv, vorlageAusMarkdown, wendeAenderungAn, akquiseId, pruefeReferenz } from '../docs/ai-dashboard/lib/akquise.mjs';
 import { wendeHvAenderungAn, leererBestand as leererHvBestand } from '../docs/ai-dashboard/lib/hausverwaltungen.mjs';
+import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../docs/ai-dashboard/lib/ausschreibungen.mjs';
 import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korrigiereRollenbestand, SonderpostenFehler, ladenStandAusProtokoll } from '../operations/lib/sonderposten.mjs';
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
+import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
+import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
 import { logFehler } from './dashboard-log.mjs';
@@ -121,6 +125,7 @@ import { bestellbarkeit, zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs
 import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksFehler, ProzesslinksSpeicherFehler } from '../operations/lib/prozesslinks.mjs';
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
+import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, nurUeberTitel, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
 import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten-status.mjs';
@@ -128,7 +133,7 @@ import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, 
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { musterPackliste, ohneMusterMoeglich } from '../docs/ai-dashboard/lib/muster-packen.mjs';
-import { musterPackenPfad, setzeGedruckt, setzeGepackt, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
+import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
 
 const execFileP = promisify(execFile);
 
@@ -431,6 +436,11 @@ function pruefeLagerwareLesbar(modell) {
   if (modell?.lagerwareFehler) throw new ApiError(409, `${modell.lagerwareFehler} Solange wird keine Ware als bestellt eingetragen oder zur Bestellung vorbereitet.`);
 }
 
+/** Woher ein Vermerk "ueber" stammt (eintrag.ueberQuelle), soweit der Browser es meldet. */
+const UEBER_QUELLEN = ['bestellnachricht', 'dialog', 'sammelaktion'];
+
+const DIREKT_NICHT_PACKEN = 'Nicht gepackt, nichts verschickt: Diese Muster schickt der Hersteller direkt an den Kunden. Stimmt das nicht, am Muster „Kommt zu uns…“ wählen.';
+const RESTPOSTEN_NICHT_BESTELLEN = 'Restposten liegen bei uns im Laden – das Muster wird selbst zugeschnitten und von uns verschickt, nicht beim Hersteller bestellt.';
 const LAGERWARE_NICHT_BESTELLEN = 'Aus eigenem Lager – nicht bestellen, als zugeschnitten markieren';
 const LAGERWARE_KOMMT_NICHT_AN = 'Diese Ware kommt nicht vom Lieferanten zu uns: Lagerware als zugeschnitten markieren, Direktware des Herstellers über „Ist beim Kunden…“ abschließen.';
 
@@ -471,6 +481,7 @@ function leseAktuellenStatus(file, modell = ladeBestellModell(path.dirname(file)
  * und danach das Musterlager (musterlager.json): offene Muster, die wir da haben, kommen von dort.
  */
 function mitMusterherkunft(modell, dir) {
+  markiereRestpostenMuster(modell);
   wendeAufModellAn(modell, leseMusterherkunft(musterherkunftPfad(dir)));
   mitMusterlager(modell, dir);
   return modell;
@@ -560,28 +571,28 @@ function einkaufNaechsterSchritt(feld, grund) {
   switch (feld) {
     case 'lieferant':
     case 'lieferant/artikelnummer':
-      return 'Lieferant von Hand klaeren (Preisliste/Lieferantenliste abgleichen)';
+      return 'Lieferant von Hand klären (Preisliste/Lieferantenliste abgleichen)';
     case 'artikelnummer':
-      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklaert ist';
-      return 'Artikelnummer bei Lieferant nicht gefunden - von Hand in Preisliste/Katalog pruefen';
+      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklärt ist';
+      return 'Artikelnummer bei Lieferant nicht gefunden - von Hand in Preisliste/Katalog prüfen';
     case 'farbnummer':
-      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklaert ist';
-      if (/zwei Nummernsysteme/i.test(g)) return 'Farbcode und Artikelnummer-Suffix weichen ab - von Hand gegen die Lieferantenliste pruefen (zwei Nummernsysteme)';
-      return 'Farbnummer von der Lieferantenliste abschreiben, nie fortlaufend zaehlen';
+      if (lieferantUnklar) return 'Kommt automatisch, sobald der Lieferant geklärt ist';
+      if (/zwei Nummernsysteme/i.test(g)) return 'Farbcode und Artikelnummer-Suffix weichen ab - von Hand gegen die Lieferantenliste prüfen (zwei Nummernsysteme)';
+      return 'Farbnummer von der Lieferantenliste abschreiben, nie fortlaufend zählen';
     case 'bestelleinheit':
-      if (/VE oder Stueck/i.test(g)) return 'Verpackungseinheit oder Einzelstueck? Von Hand in der Preisliste pruefen';
-      if (/Massteppich/i.test(g)) return 'Bestelleinheit als Zuschnitt+Einfassung von Hand festlegen (Inhaberentscheidung noetig)';
-      return 'Bestelleinheit von Hand aus der Preisliste uebernehmen';
+      if (/VE oder Stueck/i.test(g)) return 'Verpackungseinheit oder Einzelstück? Von Hand in der Preisliste prüfen';
+      if (/Massteppich/i.test(g)) return 'Bestelleinheit als Zuschnitt+Einfassung von Hand festlegen (Inhaberentscheidung nötig)';
+      return 'Bestelleinheit von Hand aus der Preisliste übernehmen';
     case 'lieferant_url':
       return 'Produktseite beim Lieferanten suchen und als Link hinterlegen - bis dahin hilft der Suchlink im Lexikon';
     case 'lieferant_produktname':
-      return 'Bezeichnung aus der Preisliste/Bestellbestaetigung des Lieferanten uebernehmen';
+      return 'Bezeichnung aus der Preisliste/Bestellbestaetigung des Lieferanten übernehmen';
     case 'lieferant_kollektion':
       return 'Kollektion kommt automatisch, sobald die Lieferantenseite geholt ist';
     case 'hersteller':
       return 'Hersteller kommt automatisch, sobald Lieferant und Kollektion bekannt sind';
     default:
-      return 'Fuellt sich automatisch aus den uebrigen Feldern, keine Aktion noetig';
+      return 'Füllt sich automatisch aus den übrigen Feldern, keine Aktion nötig';
   }
 }
 
@@ -732,7 +743,7 @@ function stammKontakte(dir) {
   return index;
 }
 
-export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined } = {}) {
+export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
   let labelCache = { at: 0, names: [] };
@@ -1441,10 +1452,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const weg = lieferwegVon(p, alle[positionKey(orderId, p.lineItemId)], { vorschlag: false })?.weg;
         return weg === 'hersteller' || weg === 'baustelle' || (weg === 'lager' && stufe(p) < ziel);
       };
-      const auslassen = p => (status === 'bestellt' && (lagerGedeckt(p) || lagerware(p))) || kommtNichtAn(p);
+      const restposten = p => status === 'bestellt' && p.istMuster && p.restposten === true;
+      const auslassen = p => (status === 'bestellt' && (lagerGedeckt(p) || lagerware(p))) || restposten(p) || kommtNichtAn(p);
       if (status === 'bestellt' && positionen.some(p => !p.istMuster)) pruefeLagerwareLesbar(modell);
       const dahinter = positionen.filter(p => stufe(p) < ziel && !auslassen(p));
       if (status === 'bestellt' && !dahinter.length && positionen.some(lagerGedeckt)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
+      if (!dahinter.length && positionen.some(p => restposten(p) && stufe(p) < ziel)) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
       if (status === 'bestellt' && !dahinter.length && positionen.some(p => lagerware(p) && stufe(p) < ziel)) throw new ApiError(409, LAGERWARE_NICHT_BESTELLEN);
       // Bewusste Korrektur zurueck auf "bestellt" bzw. "geliefert": nie fuer Lager- oder Direktware.
       const betroffen = dahinter.length ? dahinter : positionen.filter(p => stufe(p) !== ziel && !auslassen(p));
@@ -1750,6 +1763,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     const muster = auftrag.positionen.filter(p => p.istMuster && (!lineItemId || p.lineItemId === lineItemId));
     if (!muster.length) throw new ApiError(400, lineItemId ? 'Diese Position ist kein Muster' : 'Diese Bestellung enthält keine Muster');
     if (herkunft === 'lieferant' && muster.some(lagerGedeckt)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
+    if (herkunft === 'lieferant' && muster.some(p => p.restposten === true)) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
     let ereignis;
     try {
       ereignis = haengeWahlAn(musterherkunftPfad(dir), { orderId, lineItemId: lineItemId || null, herkunft, actor, notiz, jetzt: now() });
@@ -2205,7 +2219,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const nr = k.bestellungen.map(b => b.orderName);
         if (!nr.some(n => gewuenscht.has(String(n).replace(/^#/, '')))) continue;
         try {
-          if (k.direktversand) throw new BlattFehler('Die Muster gehen direkt vom Hersteller an den Kunden.');
+          if (k.direktversand) {
+            // Gemischte Bestellung: das Blatt gehoert zu unserem Umschlag, der Direktteil braucht keins.
+            if (liste.kunden.some(o => !o.direktversand && o.bestellungen.some(b => nr.includes(b.orderName)))) continue;
+            throw new BlattFehler('Die Muster gehen direkt vom Hersteller an den Kunden.');
+          }
           // Gesperrte Muster kommen nicht in den Umschlag, also auch nicht aufs Blatt.
           const muster = k.muster.filter(x => x.anzahl !== 0 && !x.gesperrt).map(m => musterZiel(m, positionen.get(m.lineItemId), produkte));
           if (!muster.length) throw new BlattFehler('In diesem Umschlag liegt kein Muster mehr.');
@@ -2315,7 +2333,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       };
       const liste = musterPackliste({
         auftraege: modell.auftraege || [],
-        produkte: new Map(katalog.map(p => [p.handle, p])),
+        // Mit Ausgelaufenem: die Zeile eines Musters, dessen Produkt inzwischen archiviert ist, sagt dann "ausgelaufen".
+        produkte: new Map(this._lexikonMitArchiv().map(p => [p.handle, p])),
         ersatzVon,
         // Grund samt Beginn: haengt ein Muster laenger, ist es in der Packstation rot wie das To-do auf Heute.
         automatikFallVon: (orderId, lineItemId) => automatik.auftraege[orderId]?.klaeren.find(e => e.lineItemIds?.includes(lineItemId)) || null,
@@ -2328,11 +2347,17 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         // Ein Umschlag mit rotem Versandhinweis ist selbst rot (Ampel).
         versandProbleme: stand.versandProbleme,
         lieferantVon: id => stammdatenFuer(stammdaten, id).name,
+        lieferzielVon: id => stammdaten.lieferanten?.[id]?.muster?.lieferung || null,
         jetzt: now(),
       });
       try {
         const gespeicherte = leseGrossbriefe(grossbriefPfad(dir));
-        return { verfuegbar: true, ...liste, ...(sperrenFehler ? { sperrenFehler } : {}),
+        // Musterkontakt je Lieferant der offenen Umschlaege, fuer den Entwurf "nachhaken" (nur private Stammdaten).
+        const lieferantenKontakte = Object.fromEntries([...new Set(liste.kunden.flatMap(k => k.muster.map(m => m.lieferantId)).filter(Boolean))].map(id => {
+          const s = stammdatenFuer(stammdaten, id);
+          return [id, { name: s.name || s.anzeigename || `Lieferant ${id}`, mail: s.muster?.mail || null, telefon: s.muster?.telefon || null, kundennummer: s.kundennummer && s.kundennummer !== 'UNGEKLAERT' ? s.kundennummer : null }];
+        }));
+        return { verfuegbar: true, ...liste, lieferantenKontakte, ...(sperrenFehler ? { sperrenFehler } : {}),
           kunden: liste.kunden.map(k => ({ ...k, grossbrief: grossbriefStand(k, gespeicherte) })),
           versandProbleme: Object.entries(stand.versandProbleme || {}).map(([packSchluessel, e]) => ({ packSchluessel, orderIds: e.orderIds || [], bestellungen: e.bestellungen || [], meldung: e.problem || 'Ergebnis unbekannt', am: e.problemAm || null })) };
       } catch (e) { throw new ApiError(500, e.message); }
@@ -2370,6 +2395,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const kunde = (liste.kunden || []).find(k => k.packSchluessel === pk);
       // Nur, was gerade in der Liste steht: eine veraltete Seite darf keinen fremden Stand schreiben.
       if (!kunde) throw new ApiError(409, 'Diese Bestellungen stehen nicht mehr so in der Liste. Bitte neu laden.');
+      // Direktversand: bei uns liegt nichts - keine Haken, kein "gepackt", kein Druckvermerk, keine Klaerung.
+      if (kunde.direktversand) throw new ApiError(409, DIREKT_NICHT_PACKEN);
       const datei = musterPackenPfad(privatDirPath || privatDir());
       const von = benutzer?.name || benutzer?.kuerzel || 'Inhaber';
       const nummern = kunde.bestellungen.map(b => b.orderName).join(', ');
@@ -2497,9 +2524,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         // Wie beim Einlagern aus der Produktsuche: alle Breiten der Farbe, damit jede Bestellung dieser Farbe das Stueck findet.
         let ziel = null, farbe = null;
         // Erst das Produkt vom Aufkleber, sonst das Produkt der Produktsuche, das diese Artikelnummer fuehrt.
-        const perSku = () => this._lexikonProdukte().find(x => !String(x.handle).startsWith('muster-') && (x.varianten || []).some(v => musterSchluessel({ sku: v.sku }) === key))?.handle;
+        const perSku = () => this._lexikonMitArchiv().find(x => !String(x.handle).startsWith('muster-') && (x.varianten || []).some(v => musterSchluessel({ sku: v.sku }) === key))?.handle;
         for (const h of [m.produktHandle, perSku()]) {
-          ziel = this._musterlagerProdukt(h);
+          ziel = this._musterlagerProdukt(h, { mitArchiv: true });
           farbe = ziel?.farben.find(f => f.schluessel.includes(key)) || null;
           if (farbe) break;
         }
@@ -2610,7 +2637,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (stehen.size) {
         try {
           const datei = musterPackenPfad(dir);
-          for (const rest of (this.kundenMusterPacken().kunden || []).filter(k => !k.gepackt && k.bestellungen.length && k.bestellungen.every(b => stehen.has(b.orderId)))) {
+          for (const rest of (this.kundenMusterPacken().kunden || []).filter(k => !k.gepackt && !k.direktversand && k.bestellungen.length && k.bestellungen.every(b => stehen.has(b.orderId)))) {
             setzeGepackt(datei, rest.packSchluessel, { gepackt: true, von: actor, jetzt: now() });
           }
         } catch (e) { logFehler('versand', `Packstation: Gepackt-Vermerk fuer den Rest nicht gesetzt (${String(e?.message || e).split('\n')[0]})`); }
@@ -3222,7 +3249,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const dir = privatDirPath || privatDir();
       // Rechnungspruefung (w-414): steht in jeder Antwort, auch wenn Belege oder Bestellungen fehlen.
       const mitPreisen = !benutzer || benutzer.rolle === 'inhaber';
-      const rechnungen = this._rechnungspruefung({ mitBetraegen: mitPreisen });
+      const rechnungen = this._rechnungspruefung();
       let ablage;
       try { ablage = leseBelege(lieferbelegePfad(dir)); }
       catch (e) { if (e instanceof LieferbelegFehler) return { verfuegbar: false, fehler: true, hinweis: e.message, rechnungen }; throw e; }
@@ -3264,12 +3291,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     /**
      * Ergebnisse des Rechnungspruefers (operations/scripts/rechnungen-pruefen.mjs) fuer Heute und Laden.
      * "Erledigt"/"Gesehen" im Laden blendet eine Rechnung aus (Ablage laden-telefonisch, Schluessel "rechnung:").
-     * Einkaufspreise und der Entwurf an den Lieferanten nur mit mitBetraegen (Inhaber). Kaputte Datei = null.
+     * Mit Einkaufspreisen und Entwurf an den Lieferanten fuer alle (Benutzer 24.11.: Mitarbeiter duerfen EK sehen).
+     * Kaputte Datei = null.
      */
-    _rechnungspruefung({ mitBetraegen = false } = {}) {
+    _rechnungspruefung() {
       const dir = privatDirPath || privatDir();
       try {
-        return rechnungsStand(leseRechnungspruefung(rechnungspruefungPfad(dir)), { jetzt: now(), gesehen: leseLadenTelefonisch(ladenTelefonischPfad(dir)), mitBetraegen });
+        return rechnungsStand(leseRechnungspruefung(rechnungspruefungPfad(dir)), { jetzt: now(), gesehen: leseLadenTelefonisch(ladenTelefonischPfad(dir)), mitBetraegen: true });
       } catch { return null; }
     },
 
@@ -3651,17 +3679,41 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         // dass der Hersteller direkt schickt oder die bestellte Ware zu uns kommt. Sonst blieb nur "Zugeschnitten".
         const unterlage = Boolean(p && !p.istMuster && (p.lagerware || p.ohneRolle));
         if (!p?.istMuster && !unterlage) throw new ApiError(400, 'Nur Muster und Unterlagen aus der Rolle können hier vermerkt werden.');
-        const ueber = unterlage && payload.ueber === 'laden' ? 'laden' : 'kunde';
+        const ueber = payload.ueber === 'laden' && (unterlage || p.istMuster) ? 'laden' : 'kunde';
+        if (p.istMuster && p.restposten === true) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
         if (ueber === 'laden' && p.lagerware) throw new ApiError(409, 'Von dieser Unterlage liegt eine Rolle im Laden – sie wird geschnitten, nicht zu uns bestellt.');
         let eintrag;
         try {
-          eintrag = vermerkeDirektversand(auftragsstatusPfad(dir), { orderId, lineItemId, actor, ueber, auchOffen: unterlage, jetzt: now() });
+          const vorherUeber = leseAuftragsstatus(auftragsstatusPfad(dir))[positionKey(orderId, lineItemId)]?.ueber;
+          // Muster kommt doch zu uns: der Packumschlag bekommt ein Muster dazu, alte Marken gelten nicht mehr.
+          // Vor dem Vermerk, damit ein Schreibfehler nie eine gueltige Marke fuer den neuen Umfang hinterlaesst.
+          if (p.istMuster && ueber === 'laden' && vorherUeber === 'kunde') verwerfeMarken(musterPackenPfad(dir), orderId);
+          eintrag = vermerkeDirektversand(auftragsstatusPfad(dir), { orderId, lineItemId, actor, ueber, auchOffen: unterlage, quelle: 'korrektur', jetzt: now() });
         } catch (e) {
           if (e instanceof AuftragsstatusFehler) throw new ApiError(e.status || 400, e.message);
           throw e;
         }
         audit({ actor, action: 'auftragsstatus-direktversand', orderId, lineItemId });
-        merke(benutzer, actor, p.istMuster ? 'Muster direkt vom Lieferanten' : ueber === 'laden' ? 'Unterlage bestellt, kommt zu uns' : 'Unterlage direkt vom Hersteller', `${orderId}/${lineItemId}`);
+        merke(benutzer, actor, p.istMuster ? (ueber === 'laden' ? 'Muster kommt zu uns (Versandweg korrigiert)' : 'Muster direkt vom Lieferanten') : ueber === 'laden' ? 'Unterlage bestellt, kommt zu uns' : 'Unterlage direkt vom Hersteller', `${orderId}/${lineItemId}`);
+        return { ok: true, eintrag };
+      }
+      // Bestaetigung "der Hersteller hat das Muster verschickt" (an: true) bzw. Ruecknahme (an: false). Getrennt von
+      // "bestellt": nur der Vermerk an der Position, kein Schritt "raus", keine Shopify-Buchung, keine Kundenmail.
+      if (aktion === 'herstellerVersand') {
+        const dir = privatDirPath || privatDir();
+        const modell = ladeBestellModell(dir);
+        const p = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].flatMap(a => a.positionen || []).find(z => z.orderId === orderId && z.lineItemId === lineItemId);
+        if (!p?.istMuster) throw new ApiError(400, 'Nur bei Mustern gibt es einen Hersteller-Versand.');
+        if (typeof payload.an !== 'boolean') throw new ApiError(400, 'Angabe „an“ (ja/nein) fehlt');
+        let eintrag;
+        try {
+          eintrag = setzeHerstellerVersand(auftragsstatusPfad(dir), { orderId, lineItemId, actor, an: payload.an, datum: typeof payload.datum === 'string' ? payload.datum : null, notiz, jetzt: now() });
+        } catch (e) {
+          if (e instanceof AuftragsstatusFehler) throw new ApiError(e.status || 400, e.message);
+          throw e;
+        }
+        audit({ actor, action: 'auftragsstatus-hersteller-versand', orderId, lineItemId, an: payload.an });
+        merke(benutzer, actor, payload.an ? 'Muster: vom Hersteller verschickt bestätigt' : 'Muster: Versandbestätigung zurückgenommen', `${orderId}/${lineItemId}`);
         return { ok: true, eintrag };
       }
       if (aktion === 'wiederOeffnen') {
@@ -3689,13 +3741,14 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const p = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].flatMap(a => a.positionen || []).find(p => p.orderId === orderId && p.lineItemId === lineItemId);
       const vorher = leseAktuellenStatus(file, modell)[positionKey(orderId, lineItemId)];
       if (status === 'bestellt' && lagerGedeckt(p)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
+      if (status === 'bestellt' && p?.istMuster && p.restposten === true) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
       if (status === 'bestellt' && (istLagerware(p, vorher) || ueber === 'lager')) throw new ApiError(409, LAGERWARE_NICHT_BESTELLEN);
       // Nie bestellte Lagerware kann nicht "eingetroffen" sein - sie wird zugeschnitten (aktion selbstversand).
       if (status === 'geliefert' && !vorher?.status && lieferwegVon(p, vorher)?.weg === 'lager') throw new ApiError(409, LAGERWARE_KOMMT_NICHT_AN);
       if (status === 'bestellt' && p && !p.istMuster) pruefeLagerwareLesbar(modell);
       let eintrag;
       try {
-        eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, jetzt: now(),
+        eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {
@@ -3747,10 +3800,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           offen.get(p.musterLager.id).push({ orderId: a.id, orderName: a.name, kunde: kunde(a), wartetAufLieferant: lagerWartetAufLieferant(a, statusAlle) });
         }
       }
-      const gruppen = new Map(this._lexikonProdukte().map(x => [x.handle, x.produktgruppe || null]));
+      const gruppen = new Map(this._lexikonMitArchiv().map(x => [x.handle, x.produktgruppe || null]));
       const { index: acIndex, jeSku } = this._resteIndex();
       // Lieferant je Eintrag ueber die Artikelnummern, der Name kommt aus den privaten Stammdaten.
-      const lieferantJe = lagerLieferantJeSchluessel(this._lexikonProdukte(), kennungAusLexikon);
+      const lieferantJe = lagerLieferantJeSchluessel(this._lexikonMitArchiv(), kennungAusLexikon);
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const lieferantVon = e => { const id = lagerLieferantVon(e, lieferantJe); return id ? { id, name: stammdatenFuer(stammdaten, id).name || `Lieferant ${id}` } : null; };
       return {
@@ -3922,8 +3975,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     /** Farben eines Lexikon-Produkts zum Einlagern, mit Kennzeichen "schon im Lager". */
     einkaufMusterlagerFarben({ handle = '' } = {}) {
       const dir = privatDirPath || privatDir();
-      const ziel = this._musterlagerProdukt(handle);
+      const ziel = this._musterlagerProdukt(handle, { mitArchiv: true });
       if (!ziel) return { verfuegbar: false, hinweis: 'Produkt nicht im Lexikon gefunden – Lexikon aktualisieren oder anders suchen.' };
+      // Ausgelaufen: einlagern geht (das Muster liegt ja hier), im Shop sperren nicht - dort gibt es nichts mehr.
+      const ausgelaufen = ziel.produkt.status === 'ARCHIVED';
       let imLager = new Set();
       try { imLager = new Set(leseLager(musterlagerPfad(dir)).eintraege.filter(e => !e.leer).flatMap(e => e.schluessel)); } catch { /* Lager kaputt: nur ohne Kennzeichen */ }
       // Fuer "Muster sperren…": welche Farbe einen eigenen Musterartikel hat und welche schon gesperrt ist.
@@ -3931,19 +3986,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try { sperren = sperrStand(leseSperren(mustersperrePfad(dir))); } catch { /* Ablage kaputt: der Musterlager-Reiter meldet es, Sperren lehnt der Server ab */ }
       return {
         verfuegbar: true, handle: ziel.produkt.handle, titel: lagerKurzTitel(ziel.produkt.titel), produktgruppe: ziel.produkt.produktgruppe || null,
-        bild: ziel.produkt.bild || null,
+        bild: ziel.produkt.bild || null, ...(ausgelaufen ? { ausgelaufen: true } : {}),
         farben: ziel.farben.map(f => {
           const skus = musterSkusDerFarbe(ziel.muster, f.farbe);
-          return { ...f, imLager: f.schluessel.some(k => imLager.has(k)), sperrbar: skus.length === 1, gesperrt: skus.some(sku => sperren.has(sku)) };
+          return { ...f, imLager: f.schluessel.some(k => imLager.has(k)), sperrbar: skus.length === 1 && !ausgelaufen, gesperrt: skus.some(sku => sperren.has(sku)) };
         }),
       };
     },
 
     /** Lexikon-Produkt samt Musterprodukt und Farben; auch wenn das Musterprodukt selbst gewaehlt wurde. */
-    _musterlagerProdukt(handle) {
+    _musterlagerProdukt(handle, { mitArchiv = false } = {}) {
       const h = String(handle || '').trim();
       if (!h) return null;
-      const produkte = this._lexikonProdukte();
+      const produkte = mitArchiv ? this._lexikonMitArchiv() : this._lexikonProdukte();
       const je = new Map(produkte.map(x => [x.handle, x]));
       const gewaehlt = je.get(h);
       if (!gewaehlt) return null;
@@ -3996,7 +4051,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const { handle, farben, schluessel, titel, farbe, art, anzahl, ort, notiz } = payload;
           let ziele;
           if (handle && Array.isArray(farben) && farben.length) {
-            const z = this._musterlagerProdukt(handle);
+            const z = this._musterlagerProdukt(handle, { mitArchiv: true });
             if (!z) throw new ApiError(404, 'Produkt nicht im Lexikon gefunden – Lexikon aktualisieren oder anders suchen.');
             const gesucht = new Set(farben.map(f => String(f)));
             ziele = z.farben.filter(f => gesucht.has(f.farbe)).map(f => ({ titel: lagerKurzTitel(z.produkt.titel), farbe: f.ganzerArtikel ? null : f.farbe, handle: z.produkt.handle, schluessel: f.schluessel }));
@@ -4057,6 +4112,87 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Fehlt die Datei, liefert diese Funktion nur den Hinweis samt Befehl,
      * der den Export erzeugen wuerde - keine erfundenen Zahlen.
      */
+    /**
+     * Ansicht "Onlineshop" (#/onlineshop): Gewinn je Kauf und Preiskontrolle. Nur lesen, aendert keinen
+     * Preis. Wer es sehen darf, entscheidet allein darfOnlineshop() (Server-Pfad und Antwort fragen beide dort).
+     * Quellen im Privatordner: Bestellungen, EK-Liste, Lieferkosten, Versandtarife, Lexikon (heutige
+     * Preise) und die Belegsammlung der neuesten Rentabilitaetsrechnung (rentabilitaet-*): Kosten je Kauf
+     * aus Rechnung/AB und belegte Zahlungsgebuehren. Rechenregeln: operations/lib/onlineshop-gewinn.mjs.
+     */
+    onlineshopGewinn(benutzer = null) {
+      if (!darfOnlineshop(benutzer)) return onlineshopFuerRolle(null, benutzer);
+      const dir = privatDirPath || privatDir();
+      const k = this._lieferantenKontext();
+      if (!k.modell) return { verfuegbar: false, hinweis: k.hinweis };
+      const roh = new Map((exportOrders(readJsonIfExists(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []).map(o => [o?.id, o]));
+      const kosten = leseLieferkosten(stammdatenPfad(dir));
+      const ek = leseEkListe(dir);
+      const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
+      const absender = k.stammdaten?.absender ?? null;
+      const lieferantName = id => k.stammdaten?.lieferanten?.[id]?.name ?? `Lieferant ${id}`;
+      // Belegsammlung: der neueste Ordner rentabilitaet-JJJJ-MM-TT mit belege-daten.json.
+      let belege = null;
+      let gebuehren = {};
+      let belegStand = null;
+      const hinweise = [];
+      try {
+        const ordner = fs.readdirSync(dir).filter(n => /^rentabilitaet-\d{4}-\d{2}-\d{2}$/.test(n) && fs.existsSync(path.join(dir, n, 'belege-daten.json'))).sort().at(-1);
+        if (ordner) {
+          belegStand = ordner.replace('rentabilitaet-', '');
+          belege = JSON.parse(fs.readFileSync(path.join(dir, ordner, 'belege-daten.json'), 'utf8'));
+          try { gebuehren = JSON.parse(fs.readFileSync(path.join(dir, ordner, 'zahlungen.json'), 'utf8')).gebuehr ?? {}; }
+          catch (e) { if (e.code !== 'ENOENT') hinweise.push('Zahlungsgebühren der Belegsammlung nicht lesbar, sie werden geschätzt.'); }
+        } else hinweise.push('Keine Belegsammlung gefunden: alle Kosten sind geschätzt.');
+      } catch (e) {
+        if (e.code !== 'ENOENT') hinweise.push('Belegsammlung nicht lesbar: alle Kosten sind geschätzt.');
+        belege = null;
+      }
+      const t = belege?.tarife ?? null;
+      const gebuehrTarif = t && Number.isFinite(t.zahlung_prozent_brutto) ? { prozentBrutto: t.zahlung_prozent_brutto, fix: t.zahlung_fix ?? 0 } : null;
+      const jetzt = now();
+      // Standardweg: der Vermerk "bearbeitet" ohne Weg zaehlt dann nicht - die Zeile nennt die Annahme.
+      const ohneStatus = auftrag => {
+        const kopie = { ...k.statusAlle };
+        for (const p of auftrag.positionen ?? []) {
+          const key = positionKey(auftrag.id, p.lineItemId);
+          if (kopie[key] && !UEBER_WERTE.includes(kopie[key].ueber)) kopie[key] = { ...kopie[key], status: null };
+        }
+        return kopie;
+      };
+      const warnungFuer = (auftrag, { standardweg }) => {
+        try {
+          return bestellWarnung({ auftrag, kosten, ek, tarif, statusAlle: standardweg ? ohneStatus(auftrag) : k.statusAlle, absender, nahPlz: KETTLER_NAH_PLZ, ladenPlz: absender?.lieferanschrift?.plz || null, jetzt, lieferantName, immer: true });
+        } catch { return null; }
+      };
+      const ausgeschlossen = {};
+      const zeilen = [];
+      for (const auftrag of k.modell.auftraege) {
+        const o = roh.get(auftrag.id);
+        const art = kaufArt(auftrag, o);
+        if (art !== 'ware') { ausgeschlossen[art] = (ausgeschlossen[art] || 0) + 1; continue; }
+        zeilen.push(gewinnJeKauf({ auftrag, roh: o, warnungFuer, beleg: belege?.kauefe?.[auftrag.name] ?? null, belegTarife: t ?? {}, gebuehr: gebuehren[auftrag.name] ?? null, gebuehrTarif }));
+      }
+      zeilen.sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      const produkte = this._lexikonProdukte();
+      const preise = preisIndex(produkte);
+      const ekAufschlag = Object.fromEntries(Object.entries(kosten.lieferanten).map(([id, x]) => [id, x.ekAufschlag ?? 0]));
+      const sortiment = preisKontrolleSortiment({
+        produkte, ekZeilen: ek.handles ? [...ek.handles.values()].flat() : [], ekAufschlag, kettler: kosten.kettler,
+        // Kettelservice des Shops: je 0,01 laufenden Meter verkauft, Preis je Meter = x 100.
+        kettelVkJeLfmBrutto: (() => { const v = produkte.find(p => p.handle === 'kettelservice')?.varianten?.[0]; return Number(v?.preis) > 0 ? v.preis * 100 : null; })(),
+        verkaufteHandles: new Set(zeilen.flatMap(z => z.positionen.map(p => p.handle)).filter(Boolean)),
+      });
+      if (!ek.verfuegbar) hinweise.push('EK-Liste fehlt: ohne sie gibt es weder Schätzung noch Sortimentsprüfung.');
+      if (!produkte.length) hinweise.push('Lexikon-Export fehlt: heutige Preise unbekannt.');
+      return onlineshopFuerRolle({
+        verfuegbar: true, ziel: ZIEL_ROHERTRAG, stand: { bestellungen: k.modell.erstellt ?? null, ekListe: ek.stand ?? null, belege: belegStand },
+        hinweise, ausgeschlossen, monate: monatsKopf(zeilen), kanteReferenz: KANTE_REFERENZ,
+        kaeufe: zeilen.map(({ positionen, orderId, ...z }) => ({ ...z, titel: [...new Set(positionen.map(p => p.titel))].join(', ') })),
+        kaeufeKontrolle: preisKontrolleKaeufe(zeilen, { preise, ekAufschlag, gebuehrTarif }),
+        sortiment,
+      }, benutzer);
+    },
+
     einkaufKennzahlen() {
       const dir = privatDirPath || privatDir();
       const file = path.join(dir, 'kennzahlen', 'shop-snapshot.json');
@@ -4097,7 +4233,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const { aktion, vorgangId, eintraege, druckauftragId, entfernenIds } = payload;
       let eintrag;
       if (aktion === 'vormerken') {
-        const produkte = this._lexikonProdukte();
+        const produkte = this._lexikonMitArchiv();
         const je = new Map(produkte.map(p => [p.handle, p]));
         const produkt = je.get(payload.handle);
         if (!produkt) throw new ApiError(404, 'Produkt nicht im Lexikon gefunden. Bitte neu suchen.');
@@ -4147,7 +4283,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           items: zeilen.slice((seite - 1) * pageSize, seite * pageSize) } };
     },
 
-    lexikonListe({ q = '', page = 1, pageSize = 20, ampel = '' } = {}) {
+    lexikonListe({ q = '', page = 1, pageSize = 20, ampel = '', ausgelaufen = '' } = {}) {
       const dir = privatDirPath || privatDir();
       const file = path.join(dir, 'lexikon', 'produkte.json');
       const daten = readJsonGecacht(file);
@@ -4161,13 +4297,18 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
       const begriffe = suchbegriffe(q);
       const passendJe = new Map();
+      // Ausgelaufenes bei einer Suche hinter den lieferbaren Treffern und gesammelt unter "Ausgelaufen";
+      // beim Durchblaettern bleibt die Liste, wie sie war.
+      const alle = this._lexikonMitArchiv();
+      const altes = alle.filter(p => p.status === 'ARCHIVED' || p.ehemalige?.length);
+      const nurAltes = ausgelaufen === '1';
       const treffer = begriffe.length
-        ? daten.produkte.filter(p => {
+        ? (nurAltes ? altes : alle).filter(p => {
           const t = lexikonTreffer(p, begriffe);
           if (t.passt) passendJe.set(p, t.varianten);
           return t.passt;
         })
-        : daten.produkte;
+        : nurAltes ? altes : daten.produkte;
       // Bestellampel: Kopfzahlen ueber alle Treffer der Suche, der Filter "Nur rot/gelb" danach -
       // so passen die Zahl am Knopf und die Liste darunter zusammen.
       const ampeln = lexikonAmpeln(daten, dir);
@@ -4190,7 +4331,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       });
       return {
         verfuegbar: true, quelle: file, erstellt: daten.erstellt || null, anzahl: daten.anzahl ?? daten.produkte.length,
-        ampel: { ...zahlen, filter },
+        ampel: { ...zahlen, filter }, ausgelaufen: { anzahl: altes.length, filter: nurAltes },
         treffer: { count: gezeigt.length, page: p, pageSize: size, pages: Math.max(Math.ceil(gezeigt.length / size), 1), items: seite },
       };
     },
@@ -4276,7 +4417,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           befehl: 'npm run lexikon:export',
         };
       }
-      const produkt = daten.produkte.find(p => p.handle === handle);
+      const produkt = this._lexikonMitArchiv().find(p => p.handle === handle);
       if (!produkt) return { verfuegbar: false, quelle: file, hinweis: `Kein Produkt mit Handle "${handle}" im Lexikon.` };
       // Rueckweg zum Kunden: wer wartet gerade auf genau dieses Produkt? Wer im
       // Kundengespraech nachschlaegt, sieht so sofort, dass da noch etwas offen
@@ -4519,9 +4660,22 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       return Array.isArray(daten?.produkte) ? daten.produkte : [];
     },
 
+    /**
+     * Produkte samt Ausgelaufenem (`archiviert` im Export, Status ARCHIVED). Nur fuer Suchen und Zuordnungen:
+     * im Laden liegen dazu weiter Muster und alte Bestellungen (Benutzer 2026-11-24). Alles, was "gibt es im
+     * Shop" bedeutet (Musterautomatik, Bestellampel, Kauflinks, Vorschlaege), bleibt bei _lexikonProdukte().
+     */
+    _lexikonMitArchiv() {
+      const daten = readJsonGecacht(path.join(privatDirPath || privatDir(), 'lexikon', 'produkte.json'));
+      const produkte = Array.isArray(daten?.produkte) ? daten.produkte : [];
+      if (!daten?.archiviert?.length && !daten?.entfallen?.length) return produkte;
+      if (this._archivCache?.daten !== daten) this._archivCache = { daten, alle: mitEntfallenen([...produkte, ...(daten.archiviert || [])], daten.entfallen || []) };
+      return this._archivCache.alle;
+    },
+
     /** Lieferantenangaben je Bestellposition; ein kaputtes Lexikon darf die Kundensuche am Telefon nicht stoppen. */
     _positionSuchtext() {
-      try { return positionSuchtext(this._lexikonProdukte()); } catch { return null; }
+      try { return positionSuchtext(this._lexikonMitArchiv()); } catch { return null; }
     },
 
     /**
@@ -4931,6 +5085,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Tailscale gehoert nicht zum Shop, aber zur selben Frage "laeuft von aussen
       // alles?" - und der Inhaber sieht diese Antwort als To-do auf "Heute".
       const ts = await tailscaleZustand();
+      // Produktdaten-Pruefung (stuendlich im Datenstand-Dienst), dieselbe To-do-Quelle.
+      const pp = readJsonIfExists(path.join(dir, 'produktpruefung', 'status.json'));
+      const produktpruefung = pp?.geprueftAm ? { geprueftAm: pp.geprueftAm, befunde: pp.befunde || [] } : null;
       // Woechentliche Auslauf-Pruefung (operations/scripts/auslauf-pruefen.mjs) faehrt mit:
       // dieselbe Frage "stimmt, was der Shop zeigt?", dieselbe To-do-Quelle auf "Heute".
       const aus = readJsonIfExists(path.join(dir, 'auslauf', 'status.json'));
@@ -4944,15 +5101,18 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           neuheiten: aus.neuheiten ? { neu: aus.neuheiten.neu || [], ausfall: aus.neuheiten.ausfall || null } : null,
         }
         : null;
-      // Ausschreibungen Bodenbelag (operations/scripts/ausschreibungen-pruefen.mjs), dieselbe To-do-Quelle.
-      const aus2 = readJsonIfExists(path.join(dir, 'ausschreibungen', 'status.json'));
-      const ausschreibungen = aus2?.geprueftAm
-        ? { geprueftAm: aus2.geprueftAm, treffer: aus2.treffer || [], neu: aus2.neu || [], ausfaelle: aus2.ausfaelle || [] }
-        : null;
       // Monatslauf Google-Bewertung (scripts/google-bewertung.mjs), dieselbe To-do-Quelle.
       const gb = readJsonIfExists(path.join(dir, 'google-bewertung', 'status.json'));
       const googleBewertung = gb?.geprueftAm
         ? { geprueftAm: gb.geprueftAm, ampel: gb.ampel, meldung: gb.meldung || '', letzterErfolg: gb.letzterErfolg || null }
+        : null;
+      // Google-Bewertungen beantworten (operations/scripts/google-antworten.mjs): Entwuerfe, fehlender Zugang, Fehler.
+      const ga = readJsonIfExists(path.join(dir, 'google-antworten', 'status.json'));
+      const googleAntworten = ga?.geprueftAm
+        ? {
+          geprueftAm: ga.geprueftAm, zustand: ga.zustand, meldung: ga.meldung || '', letzterErfolg: ga.letzterErfolg || null,
+          entwuerfe: (ga.entwuerfe || []).map(e => ({ id: e.id, sterne: e.sterne, auszug: e.auszug, entwurf: e.entwurf, grund: e.grund })),
+        }
         : null;
       // Routinen als Mac-Dienst (operations/lib/routinen.mjs): Stand je Routine, gestoerte werden ein rotes To-do.
       // Eingerichtet = Plist unter ~/Library/LaunchAgents; Tests geben einen eigenen Ordner mit.
@@ -4961,9 +5121,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const sicherung = sicherungsstand(path.join(dir, 'sicherungsstand.json'), now());
       const sicherungAusserHaus = ausserHausStand(path.join(dir, 'sicherung-ausser-haus.json'), now());
       if (!daten || !daten.geprueftAm) {
-        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', tailscale: ts, auslauf, ausschreibungen, googleBewertung, routinen, sicherung, sicherungAusserHaus };
+        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', tailscale: ts, auslauf, produktpruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
       }
-      return { verfuegbar: true, quelle: file, ...daten, tailscale: ts, auslauf, ausschreibungen, googleBewertung, routinen, sicherung, sicherungAusserHaus };
+      return { verfuegbar: true, quelle: file, ...daten, tailscale: ts, auslauf, produktpruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
     },
 
     /**
@@ -5137,6 +5297,67 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
     },
 
+    /**
+     * Bestell-Nachlauf fuer die Freigabe-Liste ablegen (operations/lib/bestell-nachlauf.mjs): dieselben To-dos wie
+     * auf "Heute" (AB fehlt, AB weicht ab, Liefertermin ueberschritten, Lieferung ueberfaellig), je Bestellung nur
+     * die Vorgangsnummer. Laeuft im Dashboard-Dienst alle 15 Minuten; schreibt nur die eigene kleine Datei.
+     * Ohne Bestelldaten wird NICHT geschrieben - der alte Stand veraltet dann sichtbar, statt leer zu wirken.
+     */
+    nachlaufSchreiben() {
+      const dir = privatDirPath || privatDir();
+      const bestellungen = this.kundenBestellungen();
+      if (!bestellungen.verfuegbar) return { ok: false, hinweis: bestellungen.hinweis || 'Bestelldaten fehlen' };
+      let belegZeilen = null;
+      try { const b = this.einkaufBelege({ rolle: 'mitarbeiter' }); if (b.verfuegbar) belegZeilen = b.zeilen; } catch { /* ohne Belege: Datei sagt belege=false */ }
+      const statusAlle = leseAktuellenStatus(auftragsstatusPfad(dir));
+      const eintraege = nachlaufEintraege({ bestellzeilen: bestellungen.zeilen, statusAlle, belegZeilen, jetzt: now() });
+      schreibeNachlauf(dir, eintraege, { jetzt: now(), belege: belegZeilen !== null });
+      return { ok: true, eintraege: eintraege.length, belege: belegZeilen !== null };
+    },
+
+    /**
+     * Freigabe-Liste: was der Sekretaer vorbereitet hat und nur noch abgehakt werden muss. Inhaber sehen alle Arten,
+     * Mitarbeiter nur "Einkauf klaeren" und "Antwort-Entwurf pruefen" (Inhaber 2026-12-03) - gefiltert HIER, nicht in der
+     * Oberflaeche. Rolle "lesen" sperrt serverseitig schon serve-dashboard.mjs; ohne Quellen lieferte diese Funktion
+     * ohnehin eine leere Liste.
+     */
+    freigabenListe({ benutzer = null } = {}) {
+      try {
+        return offeneFreigaben(privatDirPath || privatDir(), now(), { quellen: quellenFuerBenutzer(benutzer), ich: anzeigename(benutzer, 'Inhaber') });
+      } catch (e) {
+        if (e instanceof FreigabeFehler) throw new ApiError(500, e.message);
+        throw e;
+      }
+    },
+
+    /** Haken setzen ("erledigt" / "nicht-noetig" mit festem Grund); der Name kommt aus der Sitzung, nie aus dem Koerper. Sendet und loest nichts aus. Mitarbeiter: nur ihre Arten. */
+    freigabenAbhaken({ nummer, status, grund } = {}, { benutzer = null } = {}) {
+      try {
+        const r = hakeFreigabeAb(privatDirPath || privatDir(), { nummer, status, grund: grund ?? null, von: anzeigename(benutzer, 'Inhaber'), jetzt: now(), quellen: quellenFuerBenutzer(benutzer) });
+        merke(benutzer, 'Inhaber', 'Freigabe abgehakt', `${r.nummer}: ${r.status}`);
+        return r;
+      } catch (e) {
+        if (e instanceof FreigabeFehler) throw new ApiError(/beschädigt|nicht lesbar/.test(e.message) ? 500 : 400, e.message);
+        throw e;
+      }
+    },
+
+    /** Karte uebernehmen ("nehmen") oder abgeben ("abgeben"); der Name kommt aus der Sitzung, nie aus dem Koerper. Schreibt nur die Zustaendigkeit, keinen Haken. */
+    freigabenUebernehmen({ nummer, aktion } = {}, { benutzer = null } = {}) {
+      try {
+        const r = uebernimmFreigabe(privatDirPath || privatDir(), {
+          nummer, aktion, von: anzeigename(benutzer, 'Inhaber'), jetzt: now(),
+          quellen: quellenFuerBenutzer(benutzer), istInhaber: !benutzer || benutzer.rolle === 'inhaber',
+        });
+        merke(benutzer, 'Inhaber', aktion === 'nehmen' ? 'Freigabe übernommen' : 'Freigabe abgegeben', r.nummer);
+        return r;
+      } catch (e) {
+        if (e instanceof FreigabeVerboten) throw new ApiError(403, e.message);
+        if (e instanceof FreigabeFehler) throw new ApiError(/beschädigt|nicht lesbar/.test(e.message) ? 500 : 400, e.message);
+        throw e;
+      }
+    },
+
     /** Fragen von Claude zu Werkbank-Aufgaben: alle offenen und die zuletzt beantworteten. */
     werkbankFragen() {
       try { return { verfuegbar: true, ...fragenUebersicht(leseFragen(fragenPfad(privatDirPath || privatDir()))) }; } catch (e) {
@@ -5211,7 +5432,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const s = status[a.id] || {};
         return { ...a, alterTage: alterTage(a.datum, jetzt), faellig: nachfassFaellig(a, s, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null };
       }).sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
-      return { verfuegbar: true, stand: daten.stand || null, zeilen };
+      return { verfuegbar: true, stand: daten.stand || null, zeilen, abschluss: daten.abschluss || null };
     },
 
     async lexwareAngebotSetzen(payload = {}, benutzer = null) {
@@ -5389,6 +5610,35 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
+     * Ausschreibungen-Uebersicht: liest bei JEDEM Abruf frisch, ohne KI. status.json (Suchlauf) plus
+     * je Ordner den Kopfblock der CHECKLISTE.md ($TP_PRIVAT_DIR/ausschreibungen/). Nur lesend;
+     * Zusammenfuehren und Regeln: docs/ai-dashboard/lib/ausschreibungen.mjs.
+     */
+    async ausschreibungenListe() {
+      const dir = path.join(privatDirPath || privatDir(), 'ausschreibungen');
+      let eintraege;
+      try { eintraege = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) {
+        if (e?.code === 'ENOENT') return { verfuegbar: false, hinweis: 'Auf diesem Rechner gibt es noch keine Ausschreibungen (Ordner fehlt).' };
+        throw new ApiError(500, `Ordner ausschreibungen nicht lesbar: ${e?.code || e?.message}`);
+      }
+      const ordner = [];
+      for (const e of eintraege.filter(x => x.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+        let roh;
+        try { roh = fs.readFileSync(path.join(dir, e.name, 'CHECKLISTE.md'), 'utf8'); } catch (err) {
+          if (err?.code === 'ENOENT') continue; // Ordner ohne Checkliste (z. B. die Bietermappe) ist kein Verfahren
+          throw new ApiError(500, `CHECKLISTE.md in ${e.name} nicht lesbar: ${err?.code || err?.message}`);
+        }
+        ordner.push({ name: e.name, text: roh.slice(0, 6000) }); // der Kopfblock steht ganz oben
+      }
+      // Kaputtes status.json blockiert die Ordner nicht - die Ansicht sagt dann, dass der Suchlauf fehlt.
+      let status = null, statusHinweis = '';
+      try { status = this._privatJson(path.join(privatDirPath || privatDir(), 'ausschreibungen', 'status.json'), null); } catch (e) { statusHinweis = e.message; }
+      if (!status && !statusHinweis) statusHinweis = 'Der Suchlauf hat noch nie ein Ergebnis geschrieben.';
+      const heute = kalendertag(now());
+      return { verfuegbar: true, heute, statusHinweis, ...fuehreAusschreibungenZusammen({ ordner, status, heute }) };
+    },
+
+    /**
      * Hausverwaltungen (w-154, #1768): Verwaltungen, Objekte, Angebote - von Hand gepflegt,
      * nur hier gespeichert ($TP_PRIVAT_DIR/hausverwaltungen/verwaltungen.json, nächtlich gesichert).
      */
@@ -5542,7 +5792,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Fehler, nur ein leerer Zustand mit dem Befehl, der sie anlegen wuerde.
      */
     aktualisierung() {
-      return { ...leseAktualisierungsstand(), letzterKnopfLauf, arbeitsstand: arbeitsstand(privatDirPath || privatDir()), betrieb: betriebszustand(privatDirPath || privatDir(), { jetzt: now() }) };
+      return { ...leseAktualisierungsstand(), letzterKnopfLauf, arbeitsstand: arbeitsstand(privatDirPath || privatDir()), betrieb: betriebszustand(privatDirPath || privatDir(), { jetzt: now(), gedaechtnisDir }) };
     },
 
     /**
@@ -5608,7 +5858,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * `aktualisierung()`). Wird per Abfrage gepollt (kein Warten im Request).
      */
     aktualisierungStatus() {
-      const stand = { ...leseAktualisierungsstand(), letzterKnopfLauf, arbeitsstand: arbeitsstand(privatDirPath || privatDir()), betrieb: betriebszustand(privatDirPath || privatDir(), { jetzt: now() }) };
+      const stand = { ...leseAktualisierungsstand(), letzterKnopfLauf, arbeitsstand: arbeitsstand(privatDirPath || privatDir()), betrieb: betriebszustand(privatDirPath || privatDir(), { jetzt: now(), gedaechtnisDir }) };
       if (aktualisierungLauf) return { ...stand, laeuft: true, seit: aktualisierungLauf.seit };
       return { ...stand, laeuft: false, seit: null };
     },
@@ -5655,7 +5905,7 @@ export function rollenbreiteInMetern(wert) {
  */
 function lexikonSuchHinweis(p, passendeVarianten, begriffe) {
   if (!begriffe.length) return { passend: [], passendMehr: 0, lieferantName: null };
-  const echte = (p.varianten || []).filter(v => !v.wunschmass);
+  const echte = [...(p.varianten || []), ...(p.ehemalige || [])].filter(v => !v.wunschmass);
   const gezielt = passendeVarianten.filter(v => !v.wunschmass);
   const ueberTitel = nurUeberTitel(p, begriffe);
   const farbenVon = vs => new Set(vs.map(v => v.farbe || v.titel)).size;
@@ -5668,7 +5918,7 @@ function lexikonSuchHinweis(p, passendeVarianten, begriffe) {
       const farbnummer = v.einkauf?.farbnummer ?? v.original?.farbnummer ?? null;
       const farbe = v.farbe || v.titel || null;
       const key = JSON.stringify([farbe, farbnummer]);
-      if (!je.has(key)) je.set(key, { farbe, farbnummer, artikelnummer: v.einkauf?.artikelnummer ?? v.original?.artikelnummer ?? null });
+      if (!je.has(key)) je.set(key, { farbe, farbnummer, artikelnummer: v.einkauf?.artikelnummer ?? v.original?.artikelnummer ?? null, ...(v.zuletztGesehen !== undefined ? { ausgelaufen: true } : {}) });
     }
   }
   const passend = [...je.values()];
@@ -5679,8 +5929,9 @@ function lexikonSuchHinweis(p, passendeVarianten, begriffe) {
 
 /** Zeilenform fuer die Trefferliste: Bild, Produktname, Produktgruppe, Anzahl Farben, Preis ab, Link-Zeichen. */
 function lexikonListenEintrag(p) {
+  // Ganz geloeschte Produkte haben nur noch `ehemalige`; ihre alten Preise werden nicht angezeigt.
   const varianten = p.varianten || [];
-  const farben = new Set(varianten.map(v => v.farbe).filter(Boolean));
+  const farben = new Set((p.geloescht ? p.ehemalige || [] : varianten).map(v => v.farbe).filter(Boolean));
   // Betrag und Einheit muessen aus derselben Variante kommen. Sonst stand an
   // einem Paketpreis die Einheit einer anderen Variante ("ab 19,50 €/m²",
   // obwohl 19,50 der Paketpreis war).
@@ -5700,7 +5951,7 @@ function lexikonListenEintrag(p) {
   const linkVorhanden = linkRelevant.length > 0 && linkRelevant.every(v => (v.link ? v.link.status === 'vorhanden' : v.original?.gefunden));
   return {
     handle: p.handle, titel: p.titel, produktgruppe: p.produktgruppe || null, bild: p.bild || null, status: p.status || null,
-    farbenAnzahl: farben.size, preisAb, preisEinheit, linkVorhanden,
+    farbenAnzahl: farben.size, preisAb, preisEinheit, linkVorhanden, ausgelaufeneFarben: p.geloescht ? 0 : (p.ehemalige || []).filter(v => !v.wunschmass).length,
   };
 }
 

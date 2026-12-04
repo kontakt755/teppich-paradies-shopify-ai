@@ -34,7 +34,10 @@
   # "TeppichParadies" gegen einen ausformulierten <title> (gemessen 2026-09-23).
   # Bundesweit statt lokal ausgerichtet (SEO-Audit 2026-09-30, QW 1): das
   # lokale Ranking haengt am Google-Unternehmensprofil, nicht an diesem Titel.
-  assign tp_startseite_titel = 'Teppichboden & Vinylboden online kaufen | Teppich Paradies'
+  # Seit 2026-11-25 ohne Kategoriebegriffe: die Startseite stand bei "teppichboden kaufen",
+  # "teppichfliesen" und "linoleum boden" vor den Kategorien (Search Console, SEO-Bericht 2).
+  # Die Begriffe gehoeren den Kategorieseiten; die Startseite verlinkt dorthin.
+  assign tp_startseite_titel = 'Teppich Paradies – Bodenbeläge vom Fachgeschäft in Oranienburg'
   assign og_title = page_title | default: tp_marke
   assign tp_canonical_url = canonical_url | default: request.origin
   # Alte ?page=2-Links der Mass-Teppiche zeigen bei bis zu 250 Qualitaeten
@@ -227,6 +230,13 @@
   content="{{ og_description | escape_once }}"
 >
 
+{%- if request.page_type == 'metaobject' and metaobject.system.type == 'tp_teppichfarbe' -%}
+  {%- comment -%} Farbseite ohne Produkt oder Variante (archiviert, geloescht) ist leer: nicht indexieren {%- endcomment -%}
+  {%- if metaobject.produkt.value == blank or metaobject.variante.value == blank -%}
+    <meta name="robots" content="noindex">
+  {%- endif -%}
+{%- endif -%}
+
 {%- liquid
   # Vorschaubild beim Teilen. page_image ist auf Produkt- und Artikelseiten
   # gesetzt, auf Kollektionen nur bei gepflegtem Kollektionsbild und auf
@@ -247,6 +257,10 @@
   # waeren die schoenere Quelle, sind hier aber tote Zweige. Bleibt das Logo:
   # als Vorschau schwach, aber der Unterschied zwischen "Shop erkennbar" und
   # "graue Textzeile" im Chat.
+  # Farbseite (Metaobjekt tp_teppichfarbe): Variantenbild der Farbe statt Logo
+  if tp_og_bild == blank and request.page_type == 'metaobject' and metaobject.system.type == 'tp_teppichfarbe'
+    assign tp_og_bild = metaobject.variante.value.featured_image
+  endif
   if tp_og_bild == blank
     assign tp_og_bild = settings.logo
   endif
@@ -348,6 +362,9 @@
   {%- if request.page_type == 'product' -%}
     {%- comment -%} page_title kommt schon maskiert: escape machte aus "&" ein sichtbares "&amp;" (2026-11-12) {%- endcomment -%}
     {{ optimized_page_title | escape_once }}
+  {%- elsif request.page_type == 'metaobject' and metaobject.system.type == 'tp_teppichfarbe' -%}
+    {%- comment -%} Farbseite: der SEO-Titel des Eintrags gilt unveraendert (ohne Marken-Anhang), er traegt schon Qualitaet und Kante {%- endcomment -%}
+    {{ page_title | escape_once }}
   {%- elsif request.page_type == 'index' and page_title == shop.name -%}
     {%- comment -%}
       Ohne Homepage-Titel in den Onlineshop-Einstellungen liefert Shopify nur
@@ -400,9 +417,18 @@
           endif
         endfor
       endif
+      # Tags heissen "optik: eiche"; im Titel steht nur der Wert (w-497).
+      assign tp_filter = ''
+      for tp_tag in current_tags
+        assign tp_tag_wert = tp_tag | split: ':' | last | strip
+        unless forloop.first
+          assign tp_filter = tp_filter | append: ', '
+        endunless
+        assign tp_filter = tp_filter | append: tp_tag_wert
+      endfor
     -%}
     {{ tp_titel_basis }}
-    {%- if current_tags %} &ndash; Filter: {{ current_tags | join: ', ' }}{% endif -%}
+    {%- if current_tags %} &ndash; Filter: {{ tp_filter }}{% endif -%}
     {%- if current_page != 1 %} &ndash; Seite {{ current_page }}{% endif -%}
     {{- tp_titel_marke -}}
     {%- comment -%}
@@ -448,12 +474,14 @@
   Echte Aktionsware (stark-reduziert) bleibt bewusst indexierbar.
   Wird eine Angebotskollektion auf echte Aktionsware begrenzt, Handle hier
   herausnehmen.
+  Tag-gefilterte Unterseiten (/collections/x/tag) zeigen nur einen Ausschnitt
+  ihrer Kategorie und werden ebenfalls verfolgt, aber nicht indexiert (w-497).
 {%- endcomment -%}
 {%- if request.page_type == 'collection' -%}
   {%- liquid
     assign tp_noindex_handles = 'angebote-teppichboden,angebote-vinylboden,angebote-linoleum,angebote-leisten-zubehoer' | split: ','
   -%}
-  {%- if tp_noindex_handles contains collection.handle -%}
+  {%- if tp_noindex_handles contains collection.handle or current_tags != blank -%}
     <meta
       name="robots"
       content="noindex,follow"

@@ -29,6 +29,7 @@ const engine = new Liquid({ templates: {
   'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid'),
   'tp-sonderposten-preisbeleg': ohneDoc('snippets/tp-sonderposten-preisbeleg.liquid'),
   'tp-restrolle-freigegeben': ohneDoc('snippets/tp-restrolle-freigegeben.liquid'),
+  'tp-mass-formen': ohneDoc('snippets/tp-mass-formen.liquid'),
 } });
 
 const KANDIDATEN = [[80, 150], [120, 170], [160, 230], [200, 300]];
@@ -215,11 +216,25 @@ test('gerichteter Rollenrest dreht das Beispiel nicht und braucht dieselbe Freig
   assert.equal(await beispiel(p, v, { aktion: 'nein' }), '', 'fehlende Bestandsfreigabe sperrt auch Suchmaschinenangebot');
 });
 
+test('Beispielpreis nur, wenn das Rechteck mit Preis vorgewaehlt ist', async () => {
+  const p = produkt({ mindest: 99 });
+  const mit = async (formen) => {
+    p.metafields.service.formen = { value: formen };
+    return beispiel(p, variante({ preis: 85 }), { aktion: 'nein' });
+  };
+  const erwartet = await beispiel(produkt({ mindest: 99 }), variante({ preis: 85 }), { aktion: 'nein' });
+  assert.notEqual(erwartet, '');
+  assert.equal(await mit(['Rechteck', 'Halbrund']), erwartet);
+  assert.equal(await mit(['Rechteck:Anfrage']), '', 'Rechteck nur auf Anfrage');
+  assert.equal(await mit(['Halbrund', 'Rechteck']), '', 'erste Form ist nicht das Rechteck');
+});
+
 test('og:price nennt bei Teppich nach Mass den Endpreis der Beispielgroesse, sonst den Preis je m2', async () => {
   const meta = readFileSync(path.join(root, 'snippets/meta-tags.liquid'), 'utf8');
   const block = meta.slice(meta.indexOf("{%- if request.page_type == 'product' -%}"), meta.indexOf('{%- if settings.social_twitter_link'));
   assert.match(block, /og:price:amount/);
   const engine2 = new Liquid({ templates: { 'tp-mass-beispiel': source, 'tp-teppich-max-breite': ohneDoc('snippets/tp-teppich-max-breite.liquid'),
+    'tp-mass-formen': ohneDoc('snippets/tp-mass-formen.liquid'),
     'tp-rabatt-sichtbar': ohneDoc('snippets/tp-rabatt-sichtbar.liquid'),
     'tp-aktion-laufend': ohneDoc('snippets/tp-aktion-laufend.liquid'), 'tp-aktion-aktiv': ohneDoc('snippets/tp-aktion-aktiv.liquid'),
     'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid') } });
@@ -246,4 +261,30 @@ test('Kettelservice- und Pauschalen-Handle sind dieselben wie in den Vorlagen', 
   assert.deepEqual(pauschale, ['wunschmass-pauschale']);
   assert.match(snippet, /all_products\['kettelservice'\]/);
   assert.match(snippet, /all_products\['wunschmass-pauschale'\]/);
+});
+
+// Zentrale Aktion (Inhaber 2026-12-04): sichtbare Preislisten zeigen den Preis nach Abzug
+// (zentral: true), Feed/JSON-LD/og:price bleiben ohne den Parameter beim vollen Preis.
+test('zentral: true rechnet die laufende Aktion ein, ohne Parameter bleibt der volle Preis', async () => {
+  const M = globalThis.TPMass;
+  const kollektion = { id: 7 };
+  const aktion = (felder = {}) => ({
+    aktiv: { value: true }, start: { value: '2000-01-01' }, ende: { value: '2999-12-14' },
+    prozent: { value: 15 }, kollektion: { value: kollektion }, abrechnung_promille: { value: 191 }, ...felder,
+  });
+  const p = { ...produkt(), collections: [kollektion] };
+  const v = variante({ preis: 50 });
+  const lauf = async (zentral, aktionen) => {
+    const e = new Liquid({ templates: engine.options.templates });
+    e.registerFilter('divided_by', (a, b) => (Number.isInteger(a) && Number.isInteger(b) ? Math.floor(a / b) : a / b));
+    return (await e.parseAndRender(source, { product: p, variant: v, all_products: shopProdukte(), zentral },
+      { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } })).trim();
+  };
+  const voll = 120 * 50 + 460 * 19;
+  assert.equal(await lauf(false, [aktion()]), `80|150|${voll}|0|120`);
+  const abzug = M.aktionAbzugCent({ menge: 120, preisCent: 50, kanteEinheiten: 460, kettelCent: 19, promille: 191 });
+  assert.equal(await lauf(true, [aktion()]), `80|150|${voll - abzug}|${voll}|120`);
+  const abzugMit = M.aktionAbzugCent({ menge: 120, preisCent: 50, kanteEinheiten: 460, kettelCent: 19, promille: 191, service: true });
+  assert.equal(await lauf(true, [aktion({ service_rabattiert: { value: true } })]), `80|150|${voll - abzugMit}|${voll}|120`);
+  assert.equal(await lauf(true, []), `80|150|${voll}|0|120`);
 });

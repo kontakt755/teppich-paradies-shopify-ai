@@ -3,14 +3,14 @@
   "live": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-11-23T11:44:48Z",
-    "verifiedBy": "Shopify CLI theme list (role live) am 23.11. nach workflow:live aus dem Deploy-Worktree (main 73688be6, #2282 Muster-Hinweis Marken-Einfassung)."
+    "verifiedAt": "2026-12-04T06:08:04Z",
+    "verifiedBy": "Shopify CLI theme list (Rolle live) und Storefront (Shopify.theme.role main) am 04.12. nach workflow:live (main 359ab4b1, PR #2590 und #2591 Teppich nach Mass: Aktionspreis und Warenkorb)."
   },
   "preview": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-11-23T11:44:48Z",
-    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live (main 73688be6) als Preview getauscht."
+    "verifiedAt": "2026-12-04T06:08:04Z",
+    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
   },
   "fallback": {
     "themeId": "206590509390",

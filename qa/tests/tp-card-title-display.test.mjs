@@ -39,6 +39,13 @@ test('keeps the existing dash suffix shortening for vinyl cards', async () => {
   );
 });
 
+test('Teppich nach Maß behält den Kantenzusatz, sonst sind Paspel und Kettel nicht unterscheidbar', async () => {
+  for (const kante of ['Cover', 'Paspel', 'Paspel (Kontrast)', 'Umgeschlagene Kante (Deluxe)']) {
+    const title = `Musterlinie Teppich nach Maß – ${kante}`;
+    assert.equal(await renderTitle({ title, type: 'Teppich nach Maß' }), title);
+  }
+});
+
 test('predictive-search resource cards preserve the full Teppichboden accessory title', async () => {
   const resourceCard = await readFile(path.join(root, 'snippets/resource-card.liquid'), 'utf8');
   assert.match(resourceCard, /render 'tp-resource-card-title-display'/);
@@ -57,4 +64,13 @@ test('resource cards leave non-product resource titles unchanged', async () => {
     await renderResourceCardTitle({ title: 'Teppichboden für Ihr Zuhause' }, 'collection'),
     'Teppichboden für Ihr Zuhause',
   );
+});
+
+test('Kartentitel-Block kürzt Maßteppiche auf Name plus Kantenzeile', async () => {
+  const block = await readFile(path.join(root, 'blocks/tp-card-title.liquid'), 'utf8');
+  assert.match(block, /tp_ct_typ == 'teppich nach maß'/);
+  for (const kante of ["'Gekettelt'", "'Paspel'", "'Cover'", "'Cover Deluxe'"]) {
+    assert.ok(block.includes(`assign tp_ct_linie = ${kante}`), kante);
+  }
+  assert.match(block, /remove: ' Kettelteppich nach Maß' \| remove: ' Teppich nach Maß'/);
 });

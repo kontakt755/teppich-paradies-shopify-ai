@@ -31,6 +31,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
+import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
   clearedCookieHeader, renderLoginPage, sleep, SESSION_COOKIE, privatDir,
@@ -41,6 +42,7 @@ import { anmeldeGeraet, setzeAbmeldeStand } from '../operations/lib/anmeldeschut
 import { logFehler, pfadOhneAbfrage } from './dashboard-log.mjs';
 import { beimEndeLoeschen } from './dashboard-datenkopie.mjs';
 import { dienstversion } from './dashboard-version.mjs';
+import { darfOnlineshop } from '../operations/lib/onlineshop-gewinn.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -139,6 +141,8 @@ export const api = createApi({
   rebuild,
   sitzungenVerwerfen: (kuerzel) => auth.sitzungenVerwerfen(kuerzel),
   shopifyZugang: () => (shopifyZugangErsatz ? shopifyZugangErsatz() : null),
+  // Systemzustand: warnt, wenn der Gedaechtnis-Vault dieses Macs nicht hochgeladen wird.
+  gedaechtnisDir: gedaechtnisOrdner(),
 });
 
 // Kachel „Laden" auf „Heute": Zahlen aus der Auftrags-App, serverseitig abgerufen
@@ -326,6 +330,11 @@ const NUR_INHABER = new Set([
   // Lexware-Angebote: Kunde, Betrag und Link ins Angebot. Mitarbeiter sollen keine Einsicht in
   // Lexware haben (Inhaber 2026-11-23); bisher sperrte nur die Oberflaeche nichts davon.
   'angebote/lexware',
+  // Ausschreibungen (Fristen, Preise, Entscheidungen): Inhabersache wie die Ansicht selbst.
+  'ausschreibungen/liste',
+  // Freigabe-Liste (freigaben/liste, /abhaken, /uebernehmen) steht NICHT hier: seit 2026-12-03 sehen und bearbeiten
+  // auch Mitarbeiter ihre Arten ("Einkauf klaeren", "Antwort-Entwurf pruefen"). Die Filterung nach Rolle macht
+  // api.freigaben*() (operations/lib/freigabe-liste.mjs, quellenFuerBenutzer); "lesen" bekommt unten 403.
 ]);
 
 function darfPfad(benutzer, simple, taskOp) {
@@ -334,6 +343,8 @@ function darfPfad(benutzer, simple, taskOp) {
   // GitHub-Schreibaktionen gehoeren dem Inhaber - sie wirken oeffentlich.
   if (taskOp && ['transition', 'assign', 'comment'].includes(taskOp)) return rang >= RANG.inhaber;
   if (NUR_INHABER.has(simple)) return rang >= RANG.inhaber;
+  // Onlineshop (Einkauf, Rohertrag): die Regel steht an einer Stelle, in operations/lib/onlineshop-gewinn.mjs.
+  if (simple === 'onlineshop/gewinn') return darfOnlineshop(benutzer);
   return true;
 }
 
@@ -342,7 +353,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
   // Bestelltabelle, Lexikon samt Mengenhilfe und die neuen Datenarten
   // (Kunden, Angebote, Warenkoerbe, Bestand, Erfuellung) - fehlt einer,
   // antwortet der Server 404.
-  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/shopify-abgleich|einkauf\/kennzahlen|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|einkauf\/kundentermin|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
+  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
   if (!m) { apiFehler(req, res, pathname, 404, { error: 'Unbekannter API-Pfad' }); return; }
   const [, simple, number, taskOp] = m;
   // Host-Pruefung fuer JEDEN Aufruf, nicht nur fuer schreibende: sonst kann
@@ -352,7 +363,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung – das macht der Inhaber.' });
     return;
   }
-  const write = (simple === 'kunden/musteretiketten' && req.method === 'POST') || (simple === 'kunden/muster-packen' && req.method === 'POST') || (simple === 'lexikon/druckliste' && req.method === 'POST') || (simple === 'prozesse/links' && req.method === 'POST') || simple === 'sync' || simple === 'aktualisierung/start' || (simple === 'einkauf/auftragsstatus' && req.method === 'POST') || (simple === 'einkauf/musterlager' && req.method === 'POST') || (simple === 'einkauf/mustersperre' && req.method === 'POST') || (simple === 'einkauf/belege' && req.method === 'POST') || (simple === 'kunden/rueckrufe' && req.method === 'POST') || (simple === 'angebote/lexware' && req.method === 'POST') || (simple === 'kunden/muster-anrufe' && req.method === 'POST') || (simple === 'kunden/serviceanfragen' && req.method === 'POST') || simple === 'kunden/bestellung-fertig' || simple === 'kunden/bestellung-abhaken' || simple === 'kunden/nachfassen-abmelden' || simple === 'kunden/nachfassen-senden' || simple === 'kunden/fall-marke' || ['org/neu', 'org/aendern', 'org/kommentar', 'org/pruefen', 'org/analyse', 'org/liste-einfuegen', 'org/anhang', 'fotos/neu', 'social/link-neu', 'social/sperren', 'sonderposten/verkauft', 'sonderposten/bestand', 'akquise/aendern', 'akquise/referenz', 'hausverwaltungen/speichern', 'einkauf/kundentermin', 'fehler/melden', 'werkbank/antworten', 'sitzungen/abmelden', 'etiketten/mac-druck', 'laden/zustaendig', 'laden/aufgabe', 'laden/aufgabe-erledigt', 'laden/telefonisch', 'heute/rotstand'].includes(simple) || ['transition', 'assign', 'comment'].includes(taskOp);
+  const write = (simple === 'kunden/musteretiketten' && req.method === 'POST') || (simple === 'kunden/muster-packen' && req.method === 'POST') || (simple === 'lexikon/druckliste' && req.method === 'POST') || (simple === 'prozesse/links' && req.method === 'POST') || simple === 'sync' || simple === 'aktualisierung/start' || (simple === 'einkauf/auftragsstatus' && req.method === 'POST') || (simple === 'einkauf/musterlager' && req.method === 'POST') || (simple === 'einkauf/mustersperre' && req.method === 'POST') || (simple === 'einkauf/belege' && req.method === 'POST') || (simple === 'kunden/rueckrufe' && req.method === 'POST') || (simple === 'angebote/lexware' && req.method === 'POST') || (simple === 'kunden/muster-anrufe' && req.method === 'POST') || (simple === 'kunden/serviceanfragen' && req.method === 'POST') || simple === 'kunden/bestellung-fertig' || simple === 'kunden/bestellung-abhaken' || simple === 'kunden/nachfassen-abmelden' || simple === 'kunden/nachfassen-senden' || simple === 'kunden/fall-marke' || ['org/neu', 'org/aendern', 'org/kommentar', 'org/pruefen', 'org/analyse', 'org/liste-einfuegen', 'org/anhang', 'fotos/neu', 'social/link-neu', 'social/sperren', 'sonderposten/verkauft', 'sonderposten/bestand', 'akquise/aendern', 'akquise/referenz', 'hausverwaltungen/speichern', 'einkauf/kundentermin', 'fehler/melden', 'werkbank/antworten', 'freigaben/abhaken', 'freigaben/uebernehmen', 'sitzungen/abmelden', 'etiketten/mac-druck', 'laden/zustaendig', 'laden/aufgabe', 'laden/aufgabe-erledigt', 'laden/telefonisch', 'heute/rotstand'].includes(simple) || ['transition', 'assign', 'comment'].includes(taskOp);
   try {
     // Lesen darf jeder. Einrichtungsziele aendern ausschliesslich der Inhaber
     // oder der bestehende Einzelpasswort-Zugang; kein neues Benutzerkonto noetig.
@@ -374,8 +385,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       // Einzige Ausnahme: einen Fehler melden darf jeder. Die Meldung aendert keine
       // Betriebsdaten, und gerade wer nur zuschaut, stolpert oft als Erster darueber.
       if (benutzer && benutzer.rolle === 'lesen' && simple !== 'fehler/melden') { apiFehler(req, res, pathname, 403, { error: 'Rolle "lesen" darf keine Aenderungen vornehmen' }); return; }
-    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen') {
-      // Der Upload-Link ist ein Geheimnis, Werkbank-Fragen sind wie die Werkbank selbst nichts fuer "lesen".
+    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste') {
+      // Der Upload-Link ist ein Geheimnis, Werkbank-Fragen und die Freigabe-Liste sind wie die Werkbank selbst nichts fuer "lesen".
       if (benutzer && benutzer.rolle === 'lesen') { apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung.' }); return; }
       if (req.method !== 'GET') { apiFehler(req, res, pathname, 405, { error: 'GET erwartet' }); return; }
     } else if (simple === 'benutzer' || simple === 'team/liste') {
@@ -400,6 +411,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'einkauf/produktstatus') result = api.einkaufProduktstatus({ page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize'), q: url.searchParams.get('q') || '', gruppe: url.searchParams.get('gruppe') || '', filter: url.searchParams.get('filter') || '' });
     else if (simple === 'einkauf/klaerung') result = api.einkaufKlaerung();
     else if (simple === 'einkauf/kennzahlen') result = api.einkaufKennzahlen();
+    else if (simple === 'onlineshop/gewinn') result = api.onlineshopGewinn(benutzer);
     else if (simple === 'einkauf/lieferanten') result = api.einkaufLieferanten();
     else if (simple === 'einkauf/lieferant') result = api.einkaufLieferant({ id: url.searchParams.get('id') || '' });
     else if (simple === 'einkauf/bestellmail') result = api.einkaufBestellmail({ lieferant: url.searchParams.get('lieferant') || '', art: url.searchParams.get('art') || 'ware', gruppe: url.searchParams.get('gruppe') || '', ziel: url.searchParams.get('ziel') || '', auftrag: url.searchParams.get('auftrag') || '', kettelwege: url.searchParams.get('kettelwege') || '' });
@@ -419,7 +431,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'lexikon/druckliste' && req.method === 'GET') result = api.lexikonDruckliste();
     else if (simple === 'lexikon/druckliste' && req.method === 'POST') result = await api.lexikonDrucklisteSetzen(await readJson(req), benutzer);
     else if (simple === 'lexikon/etiketten-status' && req.method === 'GET') result = api.lexikonEtikettenStatus({ q: url.searchParams.get('q') || '', status: url.searchParams.get('status') || 'pruefen', page: url.searchParams.get('page') || 1 });
-    else if (simple === 'lexikon/liste') result = api.lexikonListe({ q: url.searchParams.get('q') || '', page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize'), ampel: url.searchParams.get('ampel') || '' });
+    else if (simple === 'lexikon/liste') result = api.lexikonListe({ q: url.searchParams.get('q') || '', page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize'), ampel: url.searchParams.get('ampel') || '', ausgelaufen: url.searchParams.get('ausgelaufen') || '' });
     else if (simple === 'lexikon/produkt') result = api.lexikonProdukt(url.searchParams.get('handle') || '');
     else if (simple === 'lexikon/mengenhilfe') result = api.lexikonMengenhilfe({ handle: url.searchParams.get('handle') || '', variantenId: url.searchParams.get('variantenId') || '', kundenmengeM2: url.searchParams.get('kundenmengeM2'), kundenlaengeCm: url.searchParams.get('kundenlaengeCm') });
     else if (simple === 'kunden/suche') result = api.kundenSuche({ q: url.searchParams.get('q') || '', filter: url.searchParams.get('filter') || '' });
@@ -535,6 +547,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'akquise/liste') result = await api.akquiseListe();
     else if (simple === 'akquise/aendern') result = await api.akquiseAendern(await readJson(req), benutzer);
     else if (simple === 'akquise/referenz') result = await api.akquiseReferenz(await readJson(req), benutzer);
+    else if (simple === 'ausschreibungen/liste') result = await api.ausschreibungenListe();
     else if (simple === 'hausverwaltungen/liste') result = await api.hausverwaltungenListe();
     else if (simple === 'hausverwaltungen/speichern') result = await api.hausverwaltungenSpeichern(await readJson(req), benutzer);
     else if (simple === 'einkauf/kundentermin') result = await api.einkaufKundentermin(await readJson(req), benutzer);
@@ -556,6 +569,9 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     }
     else if (simple === 'fehler/liste') result = api.fehlerListe({ benutzer });
     else if (simple === 'werkbank/fragen') result = api.werkbankFragen();
+    else if (simple === 'freigaben/liste') result = api.freigabenListe({ benutzer });
+    else if (simple === 'freigaben/abhaken') result = api.freigabenAbhaken(await readJson(req), { benutzer });
+    else if (simple === 'freigaben/uebernehmen') result = api.freigabenUebernehmen(await readJson(req), { benutzer });
     else if (simple === 'werkbank/antworten') result = api.werkbankFrageAntworten(await readJson(req), { benutzer });
     else if (simple === 'aktualisierung') result = api.aktualisierung();
     else if (simple === 'aktualisierung/status') result = api.aktualisierungStatus();
@@ -777,6 +793,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // niemand das Control Center offen hat (operations/lib/shopify-abgleich.mjs). Prueft nur
     // Groesse und Zeit von orders.json; gerechnet wird erst bei einem neuen Export.
     setInterval(() => { try { api.shopifyAbgleich(); } catch (e) { logFehler('abgleich', String(e?.message || e).split('\n')[0]); } }, 60_000).unref();
+    // Bestell-Nachlauf fuer Freigabe-Liste, Sekretaer und Stand-Datei (operations/lib/bestell-nachlauf.mjs): nur lesen
+    // und die eigene kleine Datei schreiben - laeuft auch, wenn niemand das Control Center offen hat.
+    const nachlaufLauf = () => { try { api.nachlaufSchreiben(); } catch (e) { logFehler('nachlauf', String(e?.message || e).split('\n')[0]); } };
+    setInterval(nachlaufLauf, 15 * 60_000).unref();
+    setTimeout(nachlaufLauf, 20_000).unref();
     if (!process.env.TP_DASHBOARD_DATENKOPIE) {
       const musterLauf = () => api.musterBestellungenAutomatisch().catch(() => logFehler('muster-bestellung', 'Automatische Musterbestellung unterbrochen. Bestellstand prüfen.'));
       setInterval(musterLauf, 60_000).unref();
@@ -787,6 +808,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       sofortLauf();
     }
     if (NEUBAU_MINUTEN > 0) {
+      // Der Start wartet nicht mehr auf GitHub: Aufgabenstand sofort nach dem Oeffnen des Ports holen.
+      if (!process.env.TP_DASHBOARD_DATENKOPIE) regelmaessigNeubauen();
       setInterval(regelmaessigNeubauen, NEUBAU_MINUTEN * 60_000).unref();
       console.log(`Aufgabendaten (issues.json) werden alle ${NEUBAU_MINUTEN} Minuten neu geholt.`);
     }

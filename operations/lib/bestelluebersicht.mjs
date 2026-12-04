@@ -162,12 +162,13 @@ export function lieferantFuer(item, variantMetafelder, zuordnung = LIEFERANT_MET
 
 /**
  * Eigenleistungen ohne Material vom Grosshaendler (Ketteln, Pauschale fuer
- * Wunschmass, Sperrgut-Zuschlag der Treppenkanten): nichts zu bestellen, keine
+ * Wunschmass, Sperrgut-Zuschlag der Treppenkanten, Formzuschlag der Teppiche
+ * nach Mass - Umsatz ohne Wareneinsatz): nichts zu bestellen, keine
  * Grosshaendler-ID noetig. Bewusst eine feste Liste statt productType
  * "Service" - die gekettelte Fussleiste ist auch ein Service, braucht aber
  * Material und bleibt deshalb sichtbar offen.
  */
-const EIGENLEISTUNG_HANDLES = new Set(['kettelservice', 'wunschmass-pauschale', 'sperrgut-versand-treppenkante']);
+const EIGENLEISTUNG_HANDLES = new Set(['kettelservice', 'wunschmass-pauschale', 'sperrgut-versand-treppenkante', 'formzuschlag']);
 
 export function istEigenleistung(lineItem) {
   return EIGENLEISTUNG_HANDLES.has(lineItem?.variant?.product?.handle ?? '');
@@ -393,6 +394,8 @@ export function ausfuehrungFuer(props = {}, kettel = null) {
   const zeilen = [];
   const mass = w('Maße');
   if (mass) zeilen.push(`Fertigmaß: ${mass}${w('Form') ? ` (${w('Form')})` : ''}`);
+  // Abgerundete Ecken: reine Auftragsangabe, gehoert zum Zuschnitt.
+  if (w('Eckradius')) zeilen.push(`Eckradius: ${w('Eckradius')}`);
   // Profile nach Mass (blocks/tp-laengen-zuschnitt): Zuschnitt je Stueck und Bohrung.
   const stueckLaenge = w('Länge je Stück');
   if (stueckLaenge) zeilen.push(`Zuschnitt: ${(w('Anzahl') || '1').replace(/\s*Stück$/, '')} × ${stueckLaenge}`);
@@ -422,6 +425,12 @@ function kettelJeGruppe(zeilen) {
   return m;
 }
 
+/** Sonderposten/Restposten laut Produktart oder Tag - fehlen beide im Export, gilt false (dann entscheidet die SKU-Form). */
+function istSonderposten(produkt) {
+  const tags = Array.isArray(produkt?.tags) ? produkt.tags : String(produkt?.tags ?? '').split(',');
+  return String(produkt?.productType ?? '').trim().toLowerCase() === 'sonderposten' || tags.some(t => String(t).trim().toLowerCase() === 'sonderposten');
+}
+
 /** Muster: Grosshaendler-ID der Quellvariante (Property _Quellvariante_ID). */
 function musterQuelle(item, quellMap, zuordnung) {
   const id = numerischeId(item.einkauf?.quellvariante !== UNGEKLAERT ? item.einkauf?.quellvariante : item.eingaben?.quellvarianteId);
@@ -439,6 +448,8 @@ function musterQuelle(item, quellMap, zuordnung) {
     // SKU der Quellvariante: Schluessel fuers Musterlager bei Mustern ueber das Sammelprodukt.
     sku: leer(n.sku) ? null : String(n.sku).trim(),
     produktHandle: leer(n.product?.handle) ? null : String(n.product.handle).trim(),
+    // Restposten (Produktart oder Tag "sonderposten"): liegt bei uns im Laden, wird nie beim Hersteller bestellt.
+    restposten: istSonderposten(n.product),
     // Farbnummer der Quellvariante: die Musterbestellung beim Lieferanten nennt Artikel UND Farbe.
     farbnummer: leer(vm?.einkauf?.farbnummer) ? UNGEKLAERT : String(vm.einkauf.farbnummer).trim(),
     // Bezeichnung des Herstellers (Qualitaet + Farbnummer, z. B. "Testquali 1Q00"). Wo es sie gibt, ist die
@@ -472,7 +483,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     const kunde = order.shippingAddress?.name ?? order.customer?.displayName ?? null;
     const nachbestellt = nachbestellungen(order);
     const positionen = zeilen.map(li => {
-      const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: zeilen });
+      const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: zeilen, bestelltAm: order.createdAt });
       const vm = metafeldMap(li.variant?.metafields);
       const props = propertiesMap(li.customAttributes ?? li.properties);
       const istM = istMusterPosition(item, li);
@@ -542,6 +553,8 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         musterQuelle: mq,
         ohneVariante: !li.variant,
         masspruefung: item.masspruefung,
+        // Formzuschlag der Hauptzeile (resolve.mjs): erwartet gegen bezahlt, null = nichts zu pruefen.
+        formzuschlag: item.formzuschlag ?? null,
         einkauf: item.einkauf,
         bestellmenge: eigen ? { menge: 0, einheit: 'eigenleistung', text: 'Eigenleistung – nichts zu bestellen', grund: null } : istM ? { menge, einheit: 'muster', text: `${menge} Muster`, grund: null } : (li.variant ? einkaufsmenge(item, menge, { massanfertigung }) : { menge: UNGEKLAERT, einheit: UNGEKLAERT, text: UNGEKLAERT, grund: "Variante in Shopify geloescht - Artikel von Hand klaeren" }),
         idGrund: ghId !== UNGEKLAERT ? null : !li.variant ? "Variante geloescht" : istM ? (mq?.quellvariante ? "Quellvariante ohne ID-Metafeld" : "Muster ohne _Quellvariante_ID - Produkt/Farbe siehe Titel") : "weder lieferant.* noch grosshandel.sku gesetzt",
@@ -582,6 +595,12 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     if (!['PAID', 'PARTIALLY_REFUNDED'].includes(String(bezahlt))) gelb(`Zahlung: ${bezahlt}`);
     if (!offen) { ampel = 'grau'; hinweise.unshift(order.cancelledAt ? 'Storniert' : order.closedAt ? 'In Shopify archiviert' : 'Erledigt'); }
 
+    const details = vollstaendigeDetails(order, positionen);
+    // Bezahlter Musterversand (Test ab 01.12.2026), nur reine Musterbestellungen: 'bezahlt' = bei einem
+    // fehlenden Muster ist die Erstattung faellig, 'erstattet' = schon geschehen. Gratisbestellungen: nichts.
+    const musterversand = nurMusterversandErstattet(order) ? 'erstattet'
+      : order.displayFinancialStatus === 'PAID' && positionen.length && positionen.every(p => p.istMuster) && details.summen.gesamt?.betrag > 0 ? 'bezahlt' : null;
+
     const auftrag = {
       id: order.id,
       name: order.name,
@@ -591,6 +610,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
       archiviert: !!order.closedAt,
       testbestellung: istTest,
       bezahlt,
+      ...(musterversand ? { musterversand } : {}),
       erfuellt: order.displayFulfillmentStatus ?? '–',
       // Sendungen aus Shopify (Zeitleiste: "an Kunden raus" bzw. "zugestellt" automatisch erkennen).
       sendungen: knoten(order.fulfillments).map(f => ({ status: f.displayStatus || f.status || null, am: f.createdAt || null, aktualisiertAm: f.updatedAt || null,
@@ -611,7 +631,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         nachfrage: jaNein(attributWert(order, 'Nachfrage erlaubt')),
       },
       positionen,
-      details: vollstaendigeDetails(order, positionen),
+      details,
     };
     (istTest ? testauftraege : auftraege).push(auftrag);
   }

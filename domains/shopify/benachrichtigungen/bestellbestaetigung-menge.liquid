@@ -5,7 +5,7 @@
   Laengenware steckt das Mass in der Menge (0,01 m2, 0,01 m oder cm). Die
   Standardliste zeigt deshalb "Rivena Teppich nach Mass x 775". Dieses Stueck
   setzt line_display fuer solche Zeilen auf die echte Stueckzahl: 1 Teppich,
-  1 Kettelservice, bei Laengenware Menge / "Laenge je Stueck" (Menge in cm =
+  1 Kettelservice, 1 Formzuschlag (Menge = Cent), bei Laengenware Menge / "Laenge je Stueck" (Menge in cm =
   Laenge x Anzahl). Die Property "Anzahl" wird nicht gelesen: sie ist frei
   setzbar, und line_display landet ungeescaped in der Standardvorlage. Geht
   die Rechnung nicht glatt auf, bleibt line_display unveraendert. Mass,
@@ -31,6 +31,7 @@
   assign tp_mz_breite = false
   assign tp_mz_laenge = false
   assign tp_mz_zu = false
+  assign tp_mz_form = false
   assign tp_mz_je_stueck = false
   assign tp_mz_je_cm = 0
   for tp_mz_p in line.properties
@@ -47,6 +48,8 @@
         assign tp_mz_laenge = true
       when 'Zu Teppich', 'Zu Teppichboden'
         assign tp_mz_zu = true
+      when 'Form'
+        assign tp_mz_form = true
       when 'Länge je Stück'
         assign tp_mz_je_stueck = true
         assign tp_mz_je_cm = tp_mz_w | remove: 'cm' | strip | plus: 0
@@ -56,6 +59,10 @@
     assign tp_mz_eins = true
   endif
   if tp_mz_zu and tp_mz_laenge
+    assign tp_mz_eins = true
+  endif
+  # Formzuschlag zum Teppich nach Mass: Menge = Zuschlag in Cent, gezeigt 1.
+  if tp_mz_zu and tp_mz_form
     assign tp_mz_eins = true
   endif
   if tp_mz_je_stueck

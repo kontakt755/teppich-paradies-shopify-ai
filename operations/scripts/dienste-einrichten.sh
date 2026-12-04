@@ -17,6 +17,32 @@
 #   bash operations/scripts/dienste-einrichten.sh --sammeldatei
 #   bash operations/scripts/dienste-einrichten.sh --bank-abruf
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
+#   bash operations/scripts/dienste-einrichten.sh --zugaenge
+#   bash operations/scripts/dienste-einrichten.sh --sekretaer
+#   bash operations/scripts/dienste-einrichten.sh --stand-datei
+#   bash operations/scripts/dienste-einrichten.sh --google-antworten
+#   bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen
+#
+# --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
+# Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
+# Gehoert nicht zu --routinen. Zugang selbst anlegen: ~/teppich-paradies-analyse/sekretaer/telegram.json (chmod 600).
+# Plist zeigt auf ~/tp-dashboard.
+#
+# --stand-datei richtet net.teppich-paradies.stand-datei ein: erzeugt stuendlich (Minute 40, rund um die Uhr)
+# ohne KI die Stand-Datei STAND.md fuer alle KIs (operations/scripts/stand-datei.mjs): Datei im Gedaechtnis-Vault
+# und Kopie im Werkbank-Repository. Nur lesen und schreiben; Schutz gegen Namen, Betraege, Adressen und Tokens.
+# Gehoert nicht zu --routinen. Plist zeigt auf ~/tp-dashboard.
+#
+# --worktrees-aufraeumen richtet net.teppich-paradies.worktrees-aufraeumen ein: sonntags 4:30 entfernt er ohne KI die
+# Arbeitskopien, die gemergt, sauber, seit 24 Stunden ruhig und ohne laufenden Prozess sind (genau `npm run -s
+# worktrees:aufraeumen -- --entfernen`, Branches bleiben). Ergebnis in Log und Status
+# (operations/scripts/worktrees-aufraeumen-dienst.mjs). Gehoert nicht zu --routinen. Plist zeigt auf ~/tp-dashboard.
+#
+# --google-antworten richtet net.teppich-paradies.google-antworten ein: Mo-Sa 9:10 und 15:10 neue
+# Google-Bewertungen beantworten (Vorpruefung ohne KI, Claude nur zum Formulieren; 1-2 Sterne und
+# Vorwuerfe als Entwurf). Ohne API-Zugang meldet er nur "wartet-zugang" im Control Center.
+# --zugaenge richtet net.teppich-paradies.zugaenge ein: prueft taeglich 8 Uhr nur lesend, ob die
+# Anmeldungen noch gelten (operations/scripts/zugaenge-pruefen.mjs). Plist zeigt auf ~/tp-dashboard.
 #
 # --mail-entwuerfe richtet net.teppich-paradies.mail-entwuerfe ein: alle 5 Minuten Gmail-Entwuerfe
 # mit Anhang aus ~/teppich-paradies-analyse/mail-entwuerfe/eingang/ anlegen, nie senden
@@ -66,12 +92,18 @@ SICHERUNG_LABEL="net.teppich-paradies.sicherung"
 AUSSER_HAUS_LABEL="net.teppich-paradies.sicherung-ausser-haus"
 NACHZIEHEN_LABEL="net.teppich-paradies.nachziehen"
 GEL_DIESEL_LABEL="net.teppich-paradies.gel-diesel"
+SPIEGEL_LABEL="net.teppich-paradies.spiegel-waechter"
 SAMMELDATEI_LABEL="net.teppich-paradies.sammeldatei"
 BANK_ABRUF_LABEL="net.teppich-paradies.bank-abruf"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
+ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
+SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
+STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
+GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
+WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--bank-abruf" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --sammeldatei | --mail-entwuerfe | --bank-abruf]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf]\n' >&2
   exit 1
 fi
 
@@ -260,6 +292,16 @@ gel_diesel_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-gel-diesel.log"
 }
 
+spiegel_waechter_einrichten() {
+  schritt "Waechter gegen fremde Spiegelseiten, taeglich 7:10 (${SPIEGEL_LABEL})"
+  vorlage_einrichten "${SPIEGEL_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 7:10 Uhr; ohne KI, nur lesende Abrufe."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/spiegel-waechter.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && npm run -s spiegel:waechter -- --trocken"
+}
+
 sammeldatei_einrichten() {
   schritt "SEPA-Sammeldatei freitags 10 Uhr (${SAMMELDATEI_LABEL})"
   if [[ ! -f "${HOME}/teppich-paradies-analyse/zahlungen/konfiguration.json" ]]; then
@@ -304,15 +346,112 @@ mail_entwuerfe_einrichten() {
   if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/mail-entwuerfe.mjs" ]]; then
     fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen; bis dahin schlaegt der Lauf fehl."
   fi
+  hinweis "Aus der Cloud: Auftraege in ~/Dropbox/TP Mail-Entwuerfe/, Formularvorlagen in ~/teppich-paradies-analyse/mail-entwuerfe/vorlagen/"
+  # Nur-online-Platzhalter darf launchd nicht laden (24.11.2026); der Ordner muss offline verfuegbar sein.
+  # shortcut: com.dropbox.fp_hydration_policy ist ein undokumentiertes Dropbox-Attribut; fehlt es, nur Hinweis.
+  local dropbox_ordner="${HOME}/Dropbox/TP Mail-Entwuerfe"
+  if xattr -p com.dropbox.fp_hydration_policy "${dropbox_ordner}" >/dev/null 2>&1; then
+    ok "Dropbox-Ordner 'TP Mail-Entwuerfe' ist offline verfuegbar."
+  else
+    fehlt "Einrichtungsschritt: Dropbox-Ordner 'TP Mail-Entwuerfe' im Finder per Rechtsklick auf 'Offline verfuegbar' stellen."
+  fi
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-mail-entwuerfe.log"
 }
 
+zugaenge_einrichten() {
+  schritt "Zugangs-Waechter, taeglich 8:00 (${ZUGAENGE_LABEL})"
+  vorlage_einrichten "${ZUGAENGE_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 8:00 Uhr; ohne KI, nur lesende Pruefungen."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/zugaenge-pruefen.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/zugaenge-pruefen.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-zugaenge.log"
+}
+
+sekretaer_einrichten() {
+  schritt "Sekretaer-Bericht, stuendlich (${SEKRETAER_LABEL})"
+  vorlage_einrichten "${SEKRETAER_LABEL}" || return 1
+  ok "Eingerichtet: stuendlich; Mo-Sa 7-19 Uhr, ab 8 Uhr Tagesbericht, danach nur Neues. Ohne KI, nur lesen und melden."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/sekretaer.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  local telegram="${HOME}/teppich-paradies-analyse/sekretaer/telegram.json"
+  if [[ ! -f "${telegram}" ]]; then
+    fehlt "Telegram noch nicht eingerichtet: Bot bei BotFather anlegen, dann ${telegram} mit token, chatId und link selbst anlegen und chmod 600 setzen. Bis dahin: Mac-Mitteilung und Datei."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/sekretaer.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sekretaer.log"
+}
+
+stand_datei_einrichten() {
+  schritt "Stand-Datei fuer alle KIs, stuendlich (${STAND_DATEI_LABEL})"
+  vorlage_einrichten "${STAND_DATEI_LABEL}" || return 1
+  ok "Eingerichtet: stuendlich zur Minute 40; schreibt STAND.md in den Gedaechtnis-Vault und ins Werkbank-Repository. Ohne KI."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/stand-datei.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/stand-datei.mjs --trocken"
+  hinweis "Abschalten: TP_STAND_VAULT_DATEI=aus und/oder TP_STAND_WERKBANK_DATEI=aus in der Plist setzen, oder den Dienst entladen."
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-stand-datei.log"
+}
+
+google_antworten_einrichten() {
+  schritt "Google-Bewertungen beantworten, Mo-Sa 9:10 und 15:10 (${GOOGLE_ANTWORTEN_LABEL})"
+  mkdir -p "${HOME}/teppich-paradies-analyse/google-antworten"
+  vorlage_einrichten "${GOOGLE_ANTWORTEN_LABEL}" || return 1
+  ok "Eingerichtet: Vorpruefung ohne KI, Claude nur bei neuer Bewertung; 1-2 Sterne und Vorwuerfe nur als Entwurf."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/google-antworten.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/google-antworten/zugang.json" ]]; then
+    fehlt "API-Zugang fehlt noch (Handgriff des Inhabers, operations/README.md Abschnitt 'Google-Bewertungen beantworten'). Bis dahin meldet der Dienst nur wartet-zugang."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/google-antworten.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-google-antworten.log"
+}
+
+worktrees_aufraeumen_einrichten() {
+  schritt "Arbeitskopien woechentlich aufraeumen, sonntags 4:30 (${WORKTREES_LABEL})"
+  vorlage_einrichten "${WORKTREES_LABEL}" || return 1
+  ok "Eingerichtet: sonntags 4:30 Uhr; entfernt nur gemergte, saubere, seit 24 Stunden ruhende Kopien ohne laufenden Prozess. Ohne KI."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/worktrees-aufraeumen-dienst.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/worktrees-aufraeumen-dienst.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-worktrees-aufraeumen.log"
+}
+
+if [[ "${1:-}" == "--worktrees-aufraeumen" ]]; then
+  worktrees_aufraeumen_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--google-antworten" ]]; then
+  google_antworten_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--sekretaer" ]]; then
+  sekretaer_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--stand-datei" ]]; then
+  stand_datei_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--zugaenge" ]]; then
+  zugaenge_einrichten
+  exit 0
+fi
 if [[ "${1:-}" == "--mail-entwuerfe" ]]; then
   mail_entwuerfe_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--sammeldatei" ]]; then
   sammeldatei_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--spiegel-waechter" ]]; then
+  spiegel_waechter_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--gel-diesel" ]]; then

@@ -73,6 +73,26 @@
     assign tp_se_p_anzahl = tp_se_p_max
   endif
 
+  # Farben im Suchbegriff (w-493): Shopifys tippfehlertolerante Vorschlaege
+  # boten zu "teppich blau" auch "teppich grau" an. Nennt der Begriff eine
+  # Farbe, entfaellt ein Vorschlag, der nur andere Farben nennt. Ein Farbwort
+  # zaehlt am Wortende, auch gebeugt ("hellgrau", "grauer"); angefangene
+  # Woerter ("gra") zaehlen nicht. "wort:familie" fasst Toene zusammen.
+  assign tp_se_farben = 'grau,anthrazit:grau,braun,beige,greige,taupe,blau,gruen,oliv,tuerkis,petrol,rot,rosa,lila,orange,gelb,creme,weiss,schwarz' | split: ','
+  assign tp_se_endungen = ',e,er,es,en,em' | split: ','
+  assign tp_se_bn = tp_se_begriff_roh | downcase | replace: 'ü', 'ue' | replace: 'ß', 'ss' | replace: '-', ' ' | replace: ',', ' ' | prepend: ' ' | append: ' '
+  assign tp_se_b_farben = '|'
+  for tp_se_f in tp_se_farben
+    assign tp_se_f_teile = tp_se_f | split: ':'
+    for tp_se_e in tp_se_endungen
+      assign tp_se_f_wort = tp_se_f_teile[0] | append: tp_se_e | append: ' '
+      if tp_se_bn contains tp_se_f_wort
+        assign tp_se_b_farben = tp_se_b_farben | append: tp_se_f_teile.last | append: '|'
+        break
+      endif
+    endfor
+  endfor
+
   # Suchvorschlaege ohne Dubletten (Shopify liefert "teppichboden" zweimal).
   assign tp_se_q_gesehen = '|'
   assign tp_se_q_anzahl = 0
@@ -84,6 +104,29 @@
         continue
       endif
       assign tp_se_q_gesehen = tp_se_q_gesehen | append: tp_se_vt | append: '|'
+      if tp_se_b_farben != '|'
+        assign tp_se_vn = tp_se_vt | replace: 'ü', 'ue' | replace: 'ß', 'ss' | replace: '-', ' ' | replace: ',', ' ' | prepend: ' ' | append: ' '
+        assign tp_se_f_gleich = false
+        assign tp_se_f_fremd = false
+        for tp_se_f in tp_se_farben
+          assign tp_se_f_teile = tp_se_f | split: ':'
+          assign tp_se_f_key = tp_se_f_teile.last | prepend: '|' | append: '|'
+          # Gesuchte Farbe irgendwo im Vorschlag ("graubraun") genuegt.
+          if tp_se_b_farben contains tp_se_f_key and tp_se_vn contains tp_se_f_teile[0]
+            assign tp_se_f_gleich = true
+          endif
+          for tp_se_e in tp_se_endungen
+            assign tp_se_f_wort = tp_se_f_teile[0] | append: tp_se_e | append: ' '
+            if tp_se_vn contains tp_se_f_wort
+              assign tp_se_f_fremd = true
+              break
+            endif
+          endfor
+        endfor
+        if tp_se_f_fremd and tp_se_f_gleich == false
+          continue
+        endif
+      endif
       assign tp_se_q_anzahl = tp_se_q_anzahl | plus: 1
       if tp_se_q_anzahl > 5
         break

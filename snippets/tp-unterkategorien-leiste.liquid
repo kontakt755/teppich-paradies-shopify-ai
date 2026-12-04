@@ -16,6 +16,7 @@
   @param {string} [menu] - Handle des Menues, Standard main-menu
   @param {string} [label] - Bezeichnung fuer Screenreader
   @param {string} [attributes] - Zusaetzliche Attribute fuer das nav-Element (Theme-Editor)
+  @param {boolean} [balance] - Am Desktop so viele Spalten waehlen, dass keine einzelne Kachel allein in der letzten Zeile steht (nur fuer die schmale Spalte im Kopfbereich)
 {%- enddoc -%}
 
 {%- liquid
@@ -98,7 +99,7 @@
     data-tp-uk
     {{ attributes }}
   >
-    <ul class="tp-uk__list" role="list">
+    {%- capture tp_uk_items -%}
       {%- for tp_uk_child in tp_uk_parent.links -%}
         {%- comment -%} Gruppen des Mega-Menues (Farbe, Raum, Rollenbreite - Link "#") sind keine Kategorie {%- endcomment -%}
         {%- if tp_uk_child.url == '#' -%}{%- continue -%}{%- endif -%}
@@ -171,6 +172,30 @@
           </a>
         </li>
       {%- endif -%}
+    {%- endcapture -%}
+    {%- liquid
+      comment
+        Ein einzelnes Kind in der letzten Zeile (z. B. 9 Kacheln als 4+4+1) wirkt
+        verloren: dann 3 oder 5 Spalten waehlen, wenn das aufgeht.
+      endcomment
+      assign tp_uk_spalten = 0
+      if balance
+        assign tp_uk_n = tp_uk_items | split: '<li>' | size | minus: 1
+        assign tp_uk_spalten = 4
+        assign tp_uk_rest4 = tp_uk_n | modulo: 4
+        if tp_uk_rest4 == 1 and tp_uk_n > 4
+          assign tp_uk_rest3 = tp_uk_n | modulo: 3
+          assign tp_uk_rest5 = tp_uk_n | modulo: 5
+          if tp_uk_rest3 != 1
+            assign tp_uk_spalten = 3
+          elsif tp_uk_rest5 != 1
+            assign tp_uk_spalten = 5
+          endif
+        endif
+      endif
+    -%}
+    <ul class="tp-uk__list" role="list"{% if tp_uk_spalten > 0 %} style="--tp-uk-spalten: {{ tp_uk_spalten }}"{% endif %}>
+      {{- tp_uk_items -}}
     </ul>
     {%- comment -%}
       Pfeil als Wisch-Hinweis. Steht ausserhalb der scrollenden Liste, sonst
@@ -212,6 +237,14 @@
     padding: 0;
     list-style: none;
     max-width: 100%;
+  }
+
+  /* Desktop im Kopfbereich: Breite auf die gewaehlte Spaltenzahl begrenzen
+     (Kachel 112 px + 8 px Abstand), damit die Zeilen gleichmaessig fuellen. */
+  @media screen and (min-width: 1025px) {
+    .tp-uk__list[style*='--tp-uk-spalten'] {
+      max-width: calc(var(--tp-uk-spalten) * 112px + (var(--tp-uk-spalten) - 1) * 8px);
+    }
   }
 
   .tp-uk__pill {
@@ -351,7 +384,7 @@
     height: 100%;
     min-height: 112px;
     padding: 10px;
-    border-radius: 12px;
+    border-radius: 10px;
     /* Stufe xs: die Kachel ist 112 px schmal, in 14 px brachen "Alle
        Teppichboeden" und "Auch als Teppichfliesen" mitten im Wort um. */
     font-size: var(--tp-fs-xs);

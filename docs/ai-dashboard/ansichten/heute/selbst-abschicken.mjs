@@ -15,7 +15,7 @@
  * Kundenakte); Klicks verteilt ereignisse.mjs ueber data-Attribute. Styles: stile/heute.css.
  */
 import { esc, plural } from '../../kern/helfer.mjs';
-import { lieferwegVon, selbstStand, selbstStandText } from '../../lib/lieferweg.mjs';
+import { lieferwegVon, selbstStand, selbstStandText, selbstSeit } from '../../lib/lieferweg.mjs';
 import { versandweg } from '../../lib/zuschnitt.mjs';
 import { lieferwegPlakette } from '../../bausteine/lieferweg.mjs';
 import { FRISTEN, alterText, tageSeit, tonNachAlter } from '../../lib/todos.mjs';
@@ -27,16 +27,6 @@ import { selbstKnoepfe } from '../einkauf/auftragsfluss.mjs';
 export const SELBST_SICHTBAR = 5;
 
 const TON_RANG = { crit: 0, warn: 1, '': 2 };
-
-/**
- * Ab wann die Frist zaehlt: beim Zuschneiden ab der Bestellung, danach ab Zuschnitt bzw. Eingang -
- * solange liegt die Ware bei uns, auch wenn sie schon gepackt ist. "Gepackt" setzt die Frist nicht
- * zurueck (Pruefung 06.11.: sonst war eine seit 6 Tagen liegende Ware nach dem Klick wieder neutral).
- */
-function seit(stand, z, eintrag) {
-  if (stand === 'zuschneiden') return z.datum || z.auftrag?.datum || null;
-  return eintrag?.selbstversand?.zugeschnitten?.am || eintrag?.geliefertAm || null;
-}
 
 /**
  * Stand fuer Block und Doppelt-Pruefung. Reine Funktion.
@@ -61,7 +51,7 @@ export function selbstAbschickenStand({ daten, statusAlle = null, jetzt = new Da
       const stand = selbstStand(p, eintrag);
       if (!stand) continue;
       const lw = lieferwegVon(p, eintrag);
-      const tage = tageSeit(seit(stand, z, eintrag), jetzt);
+      const tage = tageSeit(selbstSeit(stand, z.datum || z.auftrag?.datum, eintrag), jetzt);
       zeilen.push({
         key, z, p: { ...p, orderId: z.orderId, orderName: z.orderName || '' }, eintrag, stand, lw, tage,
         ton: tonNachAlter(tage, ...FRISTEN.rausgeben),
@@ -93,7 +83,7 @@ function zeile(x, { erste, lesend }) {
 }
 
 /** Der Block; leer, solange nichts zu tun ist und die Regeldatei lesbar ist. */
-export function selbstAbschickenBlock(stand, { lesend = false } = {}) {
+export function selbstAbschickenBlock(stand, { lesend = false, ohneZahl = false } = {}) {
   if (!stand?.verfuegbar) return '';
   const n = stand.zeilen.length;
   // Eine beschaedigte Regeldatei sagt es laut - sonst stuende Lagerware still wieder unter "bestellen".
@@ -103,7 +93,7 @@ export function selbstAbschickenBlock(stand, { lesend = false } = {}) {
   const rest = stand.zeilen.slice(SELBST_SICHTBAR);
   const zeichne = (x, i) => zeile(x, { erste: i === 0, lesend });
   return `<section class="heute-geschaeft selbst-abschicken" aria-labelledby="heuteSelbstAbschicken"><div class="heute-geschaeft-kopf">
-    <h2 id="heuteSelbstAbschicken">Von uns abschicken${n ? ` · ${n}` : ''}</h2>
+    <h2 id="heuteSelbstAbschicken" tabindex="-1">Von uns abschicken${n && !ohneZahl ? ` · ${n}` : ''}</h2>
     <p>Ware, die wir selbst auf den Weg bringen: aus eigenem Lager zuschneiden oder Eingetroffenes packen und verschicken.</p></div>
     ${fehler}${sichtbar.map(zeichne).join('')}
     ${rest.length ? `<details class="selbst-mehr"><summary>${esc(plural(rest.length, 'weitere Position', 'weitere Positionen'))}</summary>${rest.map(x => zeile(x, { erste: false, lesend })).join('')}</details>` : ''}

@@ -55,7 +55,7 @@
             <button type="submit" class="tp-tep-btn tp-tep-btn--primary tp-tep-rechner__los">Preise für mein Maß</button>
           </div>
           <p class="tp-tep-rechner__fehler" data-tp-rechner-fehler role="alert" hidden></p>
-          <p class="tp-tep-rechner__hinweis">Reihenfolge egal · ab 50 × 50 cm · Preis je Qualität sofort</p>
+          <p class="tp-tep-rechner__hinweis">Preis fürs Rechteck, ab 50 × 50 cm. Andere Formen wählen Sie am Produkt.</p>
         </form>
         {% render 'tp-format-links' %}
       {%- endif -%}
@@ -80,7 +80,16 @@
     </div>
     {%- if tp_th_bild != blank -%}
       <div class="tp-tep-hero__media">
-        {{ tp_th_bild | image_url: width: 1400 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '600, 700, 900, 1200, 1400', sizes: '(min-width: 900px) 46vw, calc(100vw - 32px)', alt: tp_th_bild.alt }}
+        {%- comment -%} preload: Bild in Link-Header/Early Hints; ohne ihn fand der Browser das LCP-Bild erst nach 1,1-1,8 s HTML (Lighthouse 2026-11-25). {%- endcomment -%}
+        {%- comment -%} Unter 900px zeigt das CSS 12:5; ein zugeschnittenes Breitbild spart dort rund drei Viertel der Bytes (Lighthouse 2026-12-02). Je Breite ein eigener Preload mit media, sonst laedt das Handy beide. {%- endcomment -%}
+        {%- capture tp_th_srcset_m -%}{%- for w in (1..3) -%}{%- assign bw = w | times: 400 -%}{%- assign bh = bw | times: 5 | divided_by: 12 -%}{{ tp_th_bild | image_url: width: bw, height: bh, crop: 'center' }} {{ bw }}w{%- unless forloop.last -%}, {% endunless -%}{%- endfor -%}{%- endcapture -%}
+        {%- capture tp_th_srcset_d -%}{%- for bw in (6..14) -%}{%- if bw == 6 or bw == 7 or bw == 9 or bw == 12 or bw == 14 -%}{%- assign bx = bw | times: 100 -%}{{ tp_th_bild | image_url: width: bx }} {{ bx }}w{%- unless bw == 14 -%}, {% endunless -%}{%- endif -%}{%- endfor -%}{%- endcapture -%}
+        {{ tp_th_bild | image_url: width: 800, height: 333, crop: 'center' | preload_tag: as: 'image', media: '(max-width: 899px)', imagesrcset: tp_th_srcset_m, imagesizes: 'calc(100vw - 32px)', fetchpriority: 'high' }}
+        {{ tp_th_bild | image_url: width: 1400 | preload_tag: as: 'image', media: '(min-width: 900px)', imagesrcset: tp_th_srcset_d, imagesizes: '46vw', fetchpriority: 'high' }}
+        <picture>
+          <source media="(max-width: 899px)" srcset="{{ tp_th_srcset_m }}" sizes="calc(100vw - 32px)">
+          {{ tp_th_bild | image_url: width: 1400 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '600, 700, 900, 1200, 1400', sizes: '(min-width: 900px) 46vw, calc(100vw - 32px)', alt: tp_th_bild.alt }}
+        </picture>
         {%- if s.card_title != blank -%}
           <div class="tp-tep-hero__card" aria-hidden="true">
             <strong>{{ s.card_title | escape }}</strong>
@@ -91,6 +100,8 @@
     {%- endif -%}
   </div>
   {%- if tp_th_rechner -%}
+    {%- comment -%} Immer im Dokument, sonst melden Vorlesegeraete das erste Ergebnis nicht {%- endcomment -%}
+    <p class="tp-tep-sr" role="status" data-tp-rechner-status></p>
     <div class="tp-tep-wrap tp-tep-rechner__ergebnis" data-tp-rechner-ergebnis hidden>
       <div class="tp-tep-rechner__kopf">
         <p class="tp-tep-rechner__summe" data-tp-rechner-summe></p>

@@ -144,7 +144,7 @@
     padding: 20px 24px 18px;
     background: #fff;
     border: 1px solid var(--tp-line, #e6e0d8);
-    border-radius: 18px;
+    border-radius: 10px;
     box-shadow: 0 18px 48px rgba(29, 26, 23, 0.16);
     z-index: 60;
     text-align: left;
@@ -177,6 +177,8 @@
        16 px, sonst zoomt iOS. */
     .tp-hs__leiste { max-width: none; }
     .tp-hs__form { height: 44px; margin: 6px 0; padding: 0 4px 0 16px; }
+    /* Der Suchknopf traegt die Lupe, links braucht es keine zweite. */
+    .tp-hs .tp-hs__lupe { display: none; }
     .tp-hs__btn { width: 36px; height: 36px; position: relative; }
     /* Sichtbar 36 px, Trefferflaeche 44 px (Feld ist 44 px hoch) */
     .tp-hs__btn::after { content: ''; position: absolute; inset: -4px; }

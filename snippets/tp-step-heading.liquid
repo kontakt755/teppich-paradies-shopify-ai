@@ -16,24 +16,18 @@
   .tp-step-heading {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     margin: 0 0 12px;
   }
+  /* Schlicht "1." statt gefuelltem Kreis (Optik 03.12.2026) */
   .tp-step-heading__number {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 24px;
-    height: 24px;
-    padding: 0 2px;
-    border-radius: 999px;
-    background: var(--color-foreground, #15171a);
-    color: var(--color-background, #fcfcfb);
+    color: #595959;
     font-size: var(--tp-fs-sm);
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
   }
+  .tp-step-heading__number::after { content: "."; }
   .tp-step-heading__label {
     font-size: var(--tp-fs-sm);
     font-weight: 700;

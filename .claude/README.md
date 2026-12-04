@@ -4,14 +4,15 @@
 
 | Datei | Zweck |
 |---|---|
-| `settings.json` | registriert die Hooks und die Freigaben (`permissions.allow`) |
+| `settings.json` | registriert die Hooks, die Freigaben (`permissions.allow`) und das Plugin godmode (siehe unten) |
 | `hooks/session-start.sh` | zeigt den Kurzstand des Control Centers und offene Übergaben an Claude aus dem Vault (`scripts/uebergaben.mjs --an claude --kurz`; beides immer) und in Remote-Sessions den Projektzustand samt Abhängigkeiten (siehe unten) |
-| `hooks/gedaechtnis-sync.sh` | Gedächtnis-Ordner (Obsidian-Vault) per Git: pull bei SessionStart, push bei SessionEnd. Findet den Vault über den Hauptcheckout, also auch aus Worktrees (bis 24.10. lief er dort ins Leere). Fehler stehen auf stderr; mit `--streng` (so ruft `npm run gedaechtnis:sync` ihn auf, z. B. für Codex) endet er dann mit Exit 1, als Hook nie |
+| `hooks/gedaechtnis-sync.sh` | Gedächtnis-Ordner (Obsidian-Vault) per Git: pull bei SessionStart, push bei SessionEnd. Findet den Vault über den Hauptcheckout, also auch aus Worktrees (bis 24.10. lief er dort ins Leere). Konflikte im Index `MEMORY.md` löst ein Union-Merge (beide Zeilen bleiben); alle anderen (auch Notizen mit Kopfdaten) brechen den Rebase ab, ohne etwas zu verwerfen; Sperre mit Prozessnummer gegen parallele Läufe; liegt der Vault vor/hinter `origin/main`, steht beim pull eine Zeile im Sitzungskontext. Fehler stehen auf stderr; mit `--streng` (so ruft `npm run gedaechtnis:sync` ihn auf, z. B. für Codex) endet er dann mit Exit 1, als Hook nie |
 | `hooks/hauptcheckout-nachziehen.sh` | aus `session-start.sh`: zieht den Hauptcheckout still auf `origin/main`, nur wenn er losgelöst und sauber ist (nie Worktrees, Branches oder geänderte Dateien; ohne Netz nichts) |
 | `hooks/git-gh-guard.mjs`, `theme-delete-guard.mjs` | harte Grenzen (`deny`) für Bash-Befehle |
 | `hooks/deploy-command-guard.mjs` | Hinweis auf `workflow:doctor` bzw. die Troubleshooting-Datei, nur bei Befehlen, die wirklich deployen (`npm run workflow:preview\|live`, `node workflow/cli.mjs preview\|live`, `shopify theme push\|publish`), nicht bei grep/sed/echo/PR-Texten, die die Wörter enthalten |
+| `hooks/agent-modell-hinweis.mjs` | Hinweis (nie `deny`, nie `onFailure: block`) für `Agent`/`Task` ohne `model` und nicht `fork`: Subagenten ohne Modellangabe erben das große Modell (Messung Audit Nr. 7: rund 68 %); der Hinweis nennt die Regel haiku/sonnet/groß aus `godmode:model-routing`. Test: `qa/tests/agent-modell-hinweis.test.mjs` |
 | `hooks/shopify-mcp-guard.mjs` | harte Grenze (`deny`) für den Shopify-MCP (`mcp__*__graphql_mutation`): `themeDelete`, jede Mutation mit der Fallback-Theme-ID, Löschmutationen mit IDs (`productDelete`, `productVariantsBulkDelete`, `collectionDelete`, `menuDelete`, `discountCodeDelete`, `fileDelete`); Preise, `productSet`, Metafelder, Veröffentlichen laufen durch |
-| `settings.json`, Sperr-Hooks | Die drei Sperr-Guards tragen `onFailure: block`: faellt ein Guard aus, wird der Befehl geblockt statt durchgelassen. git- und Theme-Sperre gelten fuer `Bash`, `Monitor` und `mcp__terminal__run_in_terminal`, weil alle drei Shell-Befehle ausfuehren. Der Pfad nimmt `$CLAUDE_PROJECT_DIR`, sonst das Repository des Arbeitsordners (noetig, wenn die Sitzung ausserhalb startete und spaeter hierher wechselte) |
+| `settings.json`, Sperr-Hooks | Die drei Sperr-Guards tragen `onFailure: block`: faellt ein Guard aus, wird der Befehl geblockt statt durchgelassen. git- und Theme-Sperre gelten fuer `Bash`, `Monitor` und `mcp__terminal__run_in_terminal`, weil alle drei Shell-Befehle ausfuehren. Der Pfad nimmt `$CLAUDE_PROJECT_DIR`, sonst das Repository des Arbeitsordners (noetig, wenn die Sitzung ausserhalb startete und spaeter hierher wechselte), zuletzt den Hauptcheckout am festen Platz `~/teppich-paradies-shopify-ai` (w-517: Sitzung im Scratch-Ordner der App, weder Projektordner noch Arbeitsordner zeigen aufs Repository). Der feste Pfad ist eine bewusste Ausnahme von „keine absoluten Pfade“; liegt das Repository woanders, blockt der Guard wie vorher |
 | `workflows/aufbau-pruefen.js` | vierteljaehrliche Pruefung des Aufbaus mit Neuerungen, von Hand gestartet (`/aufbau-pruefen`), nur lesend |
 | `hooks/shopify-cli-guard.mjs` | dieselbe Grenze wie `shopify-mcp-guard.mjs` fuer `shopify store execute`: liest `--query`, `--query-file` und die Variablen, sperrt jede Loeschmutation, `themeDelete` und das Fallback-Theme. Steht die Abfrage erst beim Lauf fest, durchsucht er den Befehlstext und die Dateien aus Platzhaltern. Ein Pfad aus einer Shell-Variable ohne Platzhalter und Skripte, die die CLI selbst aufrufen, bleiben ungeprueft |
 | `hooks/*.test.mjs` | Tests der Hooks (`npm run hooks:test`, Teil von `npm test`); weitere unter `qa/tests/` (`theme-delete-guard`, `shopify-mcp-guard`, `deploy-command-guard`, `git-hook-skripte`) |
@@ -27,6 +28,26 @@
 | `skills/theme-audit/` | nur lesendes Theme-Audit mit Pruefliste; uebernommen aus zwei MIT-Skills (Quellen in `QUELLEN.md`), Bericht nach `docs/audits/` |
 | `hooks/pre-commit-unmerged-branch.sh`, `hooks/SETUP.md` | Git-Pre-Commit-Hook gegen Commits auf alten, nie gemergten Branches (warnt ab 7, blockiert ab 30 Tagen; AGENTS.md Fallstrick 6). Vergleicht seit 16.10. mit `origin/main` statt dem lokalen `main`. Wirkt nur, wenn er je Rechner installiert ist (`hooks/SETUP.md`; auf dem Mac seit 16.10.) |
 | `agents/control-center.md` | Dashboard-Mitarbeiter (Subagent), arbeitet nach dem Skill oben |
+
+## Plugin godmode (Arbeitsmodus, `AGENTS.md`)
+
+**Seit 2026-12-03 abgeschaltet (Versuch, `AGENTS.md` „Arbeitsmodus godmode“):** `enabledPlugins` steht auf `false`, die fünf genutzten Skills liegen als Projekt-Skills unter `skills/` (mit `LICENSE`, MIT). Der Rest dieses Abschnitts beschreibt den Rückweg: Schalter auf `true`, dann gilt wieder alles Folgende.
+
+`settings.json` traegt die Marketplace-Quelle (`extraKnownMarketplaces`, GitHub `NoobyGains/godmode`) und
+`enabledPlugins: {"godmode@godmode": true}`. **Das installiert das Plugin nicht von selbst:** Laut Doku
+(code.claude.com/docs/en/plugins/loading.md, „Enabled in project settings but not installed“) muss es je
+Rechner einmal installiert werden, nachdem der Ordner als vertrauenswuerdig bestaetigt ist:
+
+```
+claude plugin install godmode --marketplace NoobyGains/godmode --scope project
+```
+
+In einer Sitzung geht dasselbe mit `/plugin marketplace add NoobyGains/godmode` und
+`/plugin install godmode@godmode --scope project`. Die Plugin-Dateien liegen unter `~/.claude/plugins`
+und gelten damit auch fuer alle Worktrees dieses Rechners. Fehlt das Plugin, zeigt `/plugin` unter
+„Errors“ den Hinweis „isn't installed here“. In Remote-Sessions (claude.ai/code) installiert
+`hooks/godmode-installieren.sh` es beim Sitzungsstart selbst (aus `session-start.sh`; in einer echten
+Cloud-Sitzung noch nicht erprobt, moeglich ist, dass es erst ab der zweiten Sitzung des Containers laedt). Arbeitsdateien des Plugins (`.godmode/`) sind ignoriert.
 
 ## Was bewusst nicht mehr hier liegt
 

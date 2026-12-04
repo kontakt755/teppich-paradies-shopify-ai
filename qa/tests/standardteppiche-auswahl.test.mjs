@@ -13,10 +13,12 @@ const product = { featured_image: { url: '/genuine-rug.jpg' }, metafields: { cus
 const section = { id: 'choices', settings: { heading: 'Teppicharten', text: 'Auswahl' }, blocks: [
   { settings: { filter_label: 'Webteppich', label: 'Webteppiche', product } },
   { settings: { filter_label: 'Dekofell', label: 'Dekofelle', product } },
+  { settings: { filter_label: 'Kuhfell', label: 'Kuhfelle', product } },
 ] };
 const values = [
   { label: 'Webteppich', count: 67, active: false, url_to_add: '/collection?sort_by=price-ascending&filter.p.m.custom.arten=native-id' },
   { label: 'Dekofell', count: 0, active: false, url_to_add: '/empty' },
+  { label: 'Kuhfell', count: 12, active: false, url_to_add: '/cow' },
 ];
 const artFilter = { param_name: 'filter.p.m.custom.arten', values, active_values: [], url_to_remove: '/clear-art-only?filter.color=beige' };
 const render = (filters) => engine.parseAndRender(markup, { section, collection: { filters } });
@@ -40,10 +42,22 @@ test('Aktive Art bleibt bei null Treffern entfernbar, Reset bewahrt andere Filte
 
 test('Materialauswahl erscheint ausschließlich für einen vorhandenen nativen Materialfilter', async () => {
   assert.doesNotMatch(await render([artFilter]), /Material auswählen/);
-  const material = { param_name: 'filter.p.m.custom.fasermaterial', values: [{ label: 'Wolle', count: 4, active: false, url_to_add: '/native-wool' }] };
+  const material = { param_name: 'filter.p.m.custom.fasermaterial', values: [
+    { label: 'Wolle', count: 4, active: false, url_to_add: '/native-wool' },
+    { label: 'Polyester', count: 9, active: false, url_to_add: '/native-poly' },
+  ] };
   assert.match(await render([artFilter, material]), /href="\/native-wool">Wolle \(4\)/);
-  assert.doesNotMatch(await render([{ ...material, values: [{ ...material.values[0], count: 0 }] }]), /Material auswählen/);
+  assert.doesNotMatch(await render([{ ...material, values: material.values.map((v) => ({ ...v, count: 0 })) }]), /Material auswählen/);
   assert.doesNotMatch(await render([]), /<a /);
+});
+
+test('Eine einzelne Karte oder ein einzelner Material-Chip ist keine Auswahl und bleibt verborgen', async () => {
+  const einzeln = { ...artFilter, values: [values[0]] };
+  assert.doesNotMatch(await render([einzeln]), /67 Produkte|<section/);
+  const chip = { param_name: 'filter.p.m.custom.fasermaterial', values: [{ label: 'Wolle', count: 4, active: false, url_to_add: '/native-wool' }] };
+  assert.doesNotMatch(await render([einzeln, chip]), /Wolle|<section/);
+  const aktiv = { ...chip, values: [{ ...chip.values[0], active: true, url_to_remove: '/ohne-wolle' }] };
+  assert.match(await render([einzeln, aktiv]), /href="\/ohne-wolle" aria-current="true"/);
 });
 
 test('Kurzmodelle betreffen nur Standardgrößen, voller Produkttitel bleibt unangetastet', async () => {
@@ -90,5 +104,5 @@ test('Eigenes Template bewahrt natives Raster, Filter, Sortierung und Pagination
   assert.deepEqual(customized.sections.main.settings, original.settings);
   assert.deepEqual(customized.sections.main.blocks.filters, original.blocks.filters);
   assert.deepEqual(customized.sections.main.blocks['product-card'].block_order, original.blocks['product-card'].block_order);
-  assert.deepEqual(customized.order, ['section', 'teppicharten', 'main']);
+  assert.deepEqual(customized.order, ['section', 'teppicharten', 'main', 'tp_kategorie_beschreibung']);
 });

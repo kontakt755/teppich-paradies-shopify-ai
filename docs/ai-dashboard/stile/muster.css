@@ -52,6 +52,17 @@
 .ml-liste { list-style: none; margin: 0; padding: 0; }
 .ml-zeile { display: flex; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; }
 .ml-zeile + .ml-zeile { border-top: 1px solid var(--line); }
+/* Nur am Handy als <details> (ansichten/einkauf/musterlager.mjs): Kopfzeile gross genug zum Tippen. */
+details.ml-gruppe > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; padding-left: 10px; background: var(--surface-2); min-height: 44px; }
+details.ml-gruppe > summary h3 { flex: 1; min-width: 0; border-bottom: 0; }
+details.ml-gruppe > summary::before { content: '▸'; color: var(--text-2); }
+details.ml-gruppe[open] > summary::before { content: '▾'; }
+details.ml-gruppe > summary::-webkit-details-marker { display: none; }
+.ml-klapp { margin: 0 0 12px; }
+.ml-klapp > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ml-klapp > summary::before { content: '▸'; color: var(--text-2); }
+.ml-klapp[open] > summary::before { content: '▾'; }
+.ml-klapp > summary::-webkit-details-marker { display: none; }
 .ml-zeile.ml-knapp { background: var(--warn-soft); }
 .ml-was { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ml-farbe { font-weight: 600; overflow-wrap: anywhere; }
@@ -154,7 +165,7 @@
 .lex-etiketten-status .card { padding: 0 16px 16px; margin-bottom: 12px; min-width: 0; overflow-wrap: anywhere; }
 .lex-etiketten-status .card-head { padding-left: 0; padding-right: 0; flex-wrap: wrap; }
 .lex-etiketten-status li { margin-block: 6px; overflow-wrap: anywhere; }
-.lex-etiketten { margin-bottom: 16px; padding: 0 18px 18px; }
+.lex-etiketten { margin-bottom: 16px; padding: 16px 18px 18px; }
 .lex-etiketten .card-head { padding-left: 0; padding-right: 0; }
 .lex-etiketten-auswahl { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
 .lex-etiketten-auswahl label { display: grid; gap: 4px; min-width: 0; }

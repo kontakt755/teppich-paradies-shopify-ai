@@ -203,6 +203,12 @@
     font-weight: 500;
     line-height: 1.35;
     letter-spacing: -0.003em;
+  }
+
+  /* Auf schmalen Karten rutscht die Wertezeile samt "cm" unter das Wort
+     "Rollenbreite" - vorher wurde "cm" abgeschnitten. */
+  .tp-card-roll-widths__values {
+    display: inline-block;
     white-space: nowrap;
   }
 
@@ -248,9 +254,4 @@
     }
   }
 
-  @media screen and (max-width: 359px) {
-    .tp-card-roll-widths {
-      white-space: normal;
-    }
-  }
 {% endstylesheet %}

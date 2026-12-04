@@ -271,7 +271,15 @@
             name="{{ filter.label }}"
           >
             {%- assign tp_wg_pos = 0 -%}
-            {%- for value in filter.values -%}
+            {%- comment -%} Anzeigereihenfolge (Nutzschicht nach Zahl): snippets/tp-filter-folge {%- endcomment -%}
+            {%- capture tp_lf_roh -%}{%- render 'tp-filter-folge', filter: filter -%}{%- endcapture -%}
+            {%- assign tp_lf_folge = tp_lf_roh | strip | split: ';' -%}
+            {%- for tp_lf_nr in (1..filter.values.size) -%}
+              {%- liquid
+                assign tp_lf_stelle = tp_lf_nr | minus: 1
+                assign tp_lf_ix = tp_lf_folge[tp_lf_stelle] | default: tp_lf_stelle | plus: 0
+                assign value = filter.values[tp_lf_ix]
+              -%}
               {%- assign tp_zimmer_filterwert = value.label | downcase | strip -%}
               {%- if filter.param_name == 'filter.p.m.custom.zimmer' and tp_zimmer_filterwert == 'treppeneignung' -%}
                 {%- continue -%}
@@ -279,7 +287,7 @@
               {%- liquid
                 assign tp_wg_t = 'N'
                 if tp_wg_genutzt
-                  assign tp_wg_t = tp_wg[forloop.index0]
+                  assign tp_wg_t = tp_wg[tp_lf_ix]
                 endif
                 assign tp_wg_art = tp_wg_t | slice: 0
                 if tp_wg_art == 'X'
@@ -638,7 +646,9 @@
     border-radius: var(--pill-label-border-radius);
     height: var(--pill-label-height);
     width: 100%;
-    padding-inline: var(--pill-label-padding-inline);
+    /* "200 cm" brach in der Seitenspalte um und ragte aus dem Knopf */
+    white-space: nowrap;
+    padding-inline: 4px;
     color: rgb(var(--pill-label-color-rgb));
     background-color: rgb(var(--pill-label-background-color-rgb));
     cursor: pointer;

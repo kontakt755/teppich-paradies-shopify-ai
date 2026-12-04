@@ -225,14 +225,60 @@
                   assign tk_mindest = tk_mp | times: 100 | round
                 endif
                 assign tk_ml = tk_p.metafields.service.max_laenge_cm.value | times: 1
+                # Formen mit Preis und nur auf Anfrage (snippets/tp-mass-formen). Ohne
+                # service.formen gibt es nur Rechteck (wie im Konfigurator).
+                capture tk_formen_roh
+                  render 'tp-mass-formen', product: tk_p
+                endcapture
+                assign tk_formen_roh = tk_formen_roh | strip
+                if tk_formen_roh == blank
+                  assign tk_formen_roh = 'rechteck'
+                endif
+                assign tk_formen_roh = tk_formen_roh | split: ','
+                assign tk_formen = ''
+                assign tk_anfrage = ''
+                for tk_f in tk_formen_roh
+                  assign tk_fk = tk_f | remove: ':anfrage'
+                  if tk_fk == tk_f
+                    assign tk_formen = tk_formen | append: tk_fk | append: ','
+                  else
+                    assign tk_anfrage = tk_anfrage | append: tk_fk | append: ','
+                  endif
+                endfor
+                assign tk_formen = tk_formen | split: ','
+                assign tk_anfrage = tk_anfrage | split: ','
               -%}
               {
                 "art": {{ tk_art | json }},
+                "formen": {{ tk_formen | json }},
+                "anfrage": {{ tk_anfrage | json }},
                 "url": {{ tk_p.url | json }},
                 "aktiv": {% if tk_p.id == product.id %}true{% else %}false{% endif %},
                 "inkl": {% if tk_art == 'ketteln' and tk_ki != 'true' %}false{% else %}true{% endif %},
                 "mindest_cent": {{ tk_mindest | json }},
+                {%- comment -%}
+                  Aktionsabzug in der Kachel nur, wenn er eindeutig ist: keine eigene sichtbare
+                  Einzelaktion (kein Doppelabzug) und kein Rollenzuschnitt (dessen Einheit steht
+                  ausserhalb der Aktion). Sonst zeigt die Kachel den vollen Preis.
+                {%- endcomment -%}
+                {%- liquid
+                  assign tk_aktion = ''
+                  if tk_p.metafields.custom.zuschnitt_von_rolle.value == blank
+                    capture tk_eigen
+                      render 'tp-rabatt-sichtbar', product: tk_p
+                    endcapture
+                    assign tk_eigen = tk_eigen | strip
+                    if tk_eigen != 'ja'
+                      capture tk_aktion
+                        render 'tp-aktion-laufend', product: tk_p
+                      endcapture
+                      assign tk_aktion = tk_aktion | strip
+                    endif
+                  endif
+                -%}
+                "aktion": {{ tk_aktion | json }},
                 "max_l": {{ tk_ml | json }},
+                "zuschlag": {{ tk_p.metafields.service.formzuschlag.value | json }},
                 "v": {
                   {%- for tk_pv in tk_p.variants -%}
                     {%- liquid

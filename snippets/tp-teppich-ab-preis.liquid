@@ -153,6 +153,52 @@
     endif
     assign tp_ab_cent = tp_ab_material_cent | plus: tp_ab_kante_cent | plus: tp_ab_pauschale_cent
 
+    # Zentrale Aktion (snippets/tp-aktion-laufend, Inhaber 2026-12-04): der Preis steht
+    # schon nach Abzug da, der volle Preis wird zum Streichpreis. Gerechnet wie Shopify
+    # im Warenkorb (assets/tp-masstepich-rechnung.js, aktionAbzugCent): Abzug je Einheit
+    # auf den Cent abgerundet, mit dem Abrechnungssatz; Kettelservice und Pauschale nur,
+    # wenn der Rabatt sie trifft. Nicht bei eigenem Vergleichspreis (kein Doppelrabatt).
+    assign tp_ab_abzug_einheit = 0
+    assign tp_ab_zentral_cent = 0
+    # Eigener Streichpreis nur, wenn er auch gezeigt wird (snippets/tp-rabatt-sichtbar) -
+    # ein stehen gebliebener Vergleichspreis (UVP) sperrt den Aktionsabzug nicht; so
+    # rechnet auch der Konfigurator (compare_at_price nur bei sichtbarer Aktion).
+    assign tp_ab_eigen = false
+    if tp_ab_alt_einheit_cent > tp_ab_einheit_cent
+      capture tp_ab_eigen_raw
+        render 'tp-rabatt-sichtbar', product: product
+      endcapture
+      assign tp_ab_eigen_raw = tp_ab_eigen_raw | strip
+      if tp_ab_eigen_raw == 'ja'
+        assign tp_ab_eigen = true
+      endif
+    endif
+    if tp_ab_eigen == false
+      capture tp_ab_zentral
+        render 'tp-aktion-laufend', product: product
+      endcapture
+      assign tp_ab_zentral = tp_ab_zentral | strip | split: '|'
+      assign tp_ab_promille = tp_ab_zentral[2] | plus: 0
+      if tp_ab_promille > 0 and tp_ab_promille < 1000
+        assign tp_ab_abzug_einheit = tp_ab_einheit_cent | times: tp_ab_promille | divided_by: 1000
+        # Kostet der Rollenzuschnitt eine Einheit (Zuschnitt-Bundle mit Preis), steht sie
+        # in der Zuschnittzeile ausserhalb der Aktion - eine Einheit weniger rabattiert.
+        assign tp_ab_menge_rabatt = tp_ab_menge
+        if product.metafields.custom.zuschnitt_von_rolle.value.variants.first.price > 0
+          assign tp_ab_menge_rabatt = tp_ab_menge | minus: 1
+        endif
+        assign tp_ab_zentral_cent = tp_ab_menge_rabatt | times: tp_ab_abzug_einheit
+        if tp_ab_zentral[3] == 'ja'
+          if tp_ab_kante_cent > 0
+            assign tp_ab_abzug_kante = tp_ab_kettel_v.price | times: tp_ab_promille | divided_by: 1000 | times: tp_ab_kante_einheiten
+            assign tp_ab_zentral_cent = tp_ab_zentral_cent | plus: tp_ab_abzug_kante
+          endif
+          assign tp_ab_abzug_pauschale = tp_ab_pauschale_cent | times: tp_ab_promille | divided_by: 1000
+          assign tp_ab_zentral_cent = tp_ab_zentral_cent | plus: tp_ab_abzug_pauschale
+        endif
+      endif
+    endif
+
     # Streichpreis (S-30): derselbe Teppich zum alten Variantenpreis, dieselbe Formel - die
     # Kettelung ist nicht rabattiert und steckt in beiden Summen. Nur bei aktiver Aktion
     # (snippets/tp-aktion-aktiv), wie ueberall im Shop.
@@ -177,6 +223,10 @@
           endif
         endif
       endif
+    endif
+    if tp_ab_zentral_cent > 0
+      assign tp_ab_alt_cent = tp_ab_cent
+      assign tp_ab_cent = tp_ab_cent | minus: tp_ab_zentral_cent
     endif
   endif
 -%}
@@ -237,6 +287,11 @@
       if tp_ab_aktion_kopf == 'ja'
         assign tp_ab_m2_alt_cent = tp_ab_alt_einheit_cent | times: 100
       endif
+    endif
+    # Zentrale Aktion: Preis je m2 nach Abzug, der volle Preis als Streichpreis.
+    if tp_ab_abzug_einheit > 0
+      assign tp_ab_m2_alt_cent = tp_ab_m2_cent
+      assign tp_ab_m2_cent = tp_ab_einheit_cent | minus: tp_ab_abzug_einheit | times: 100
     endif
     case tp_ab_art
       when 'ketteln'

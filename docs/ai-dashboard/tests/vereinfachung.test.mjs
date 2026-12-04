@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import { NACHZIEHEN_ART } from '../lib/stoerungen.mjs';
 import { betriebszustand } from '../../../operations/lib/betriebszustand.mjs';
 import { vorgangsLink, filtereAuftrag } from '../lib/vorgangslink.mjs';
 import { musterKaufLinks, sichereMusterLinks } from '../lib/muster-kauf-links.mjs';
@@ -84,7 +85,7 @@ test('Systemzustand: automatische Dashboard-Updates melden sich nur, wenn sie ha
   const source=fs.readFileSync(new URL('../bausteine/aktualisierung.mjs',import.meta.url),'utf8');
   const a=source.indexOf('export function aktualisierungHealth()'),b=source.indexOf('\n}\n',a);
   const fn=source.slice(a,b+2).replace('export ','');
-  const zeile=s=>vm.runInNewContext(fn+';aktualisierungHealth()',{einkauf:{aktualisierung:{verfuegbar:true,manuellVerfuegbar:true,teile:{},betrieb:{nachziehen:s}}},fmtDateTime:x=>x})[0];
+  const zeile=s=>vm.runInNewContext(fn+';aktualisierungHealth()',{einkauf:{aktualisierung:{verfuegbar:true,manuellVerfuegbar:true,teile:{},betrieb:{nachziehen:s}}},fmtDateTime:x=>x,NACHZIEHEN_ART})[0];
   const ok=zeile({status:'ok',zuletztNachgezogen:'2026-10-26T10:00:00Z'});assert.equal(ok.level,'ok');assert.match(ok.title,/aktuell · zuletzt übernommen 2026-10-26T10:00:00Z/);
   const haengt=zeile({status:'fehler',art:'konflikt',grund:'Neue Version passt nicht (Konflikt in docs/ai-dashboard/app.js)'});
   assert.equal(haengt.level,'warn');assert.equal(haengt.title,'Dashboard-Update hängt: die neue Version passt nicht zum laufenden Stand');assert.match(haengt.detail,/bisherigen Stand weiter/);

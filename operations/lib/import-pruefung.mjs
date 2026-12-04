@@ -79,13 +79,58 @@ export function istTeppichfliese(p) {
   return (p.collections ?? []).some((h) => FLIESEN_SAMMLUNGEN.includes(h));
 }
 
-/** Kein Musterservice: Tag ohne-muster (gilt je Kollektion fuer alle Warenprodukte) oder Teppichfliese. */
+/**
+ * Vinyl von der Rolle und Linoleum haben seit 2026-12-01 keinen Musterservice (Abschnitt 9):
+ * Keiner der Lieferanten gibt dort Muster ab. Restposten (Tag sonderposten) liegen bei uns,
+ * ihr Muster schneiden wir selbst.
+ */
+export const ROLLENBELAG_ARTEN = Object.freeze(['vinyl von der rolle', 'linoleumboden']);
+
+export function istRollenbelag(p) {
+  if (istMusterProdukt(p) || (p.tags ?? []).some((t) => klein(t) === 'sonderposten')) return false;
+  return ROLLENBELAG_ARTEN.includes(klein(p.productType));
+}
+
+/** Warengruppen, die ohne Tag ohne-muster ein Fehler sind. */
+const ohneServiceArt = (p) => istTeppichfliese(p) || istRollenbelag(p);
+
+/** Kein Musterservice: Tag ohne-muster (gilt je Kollektion fuer alle Warenprodukte) oder eine Warengruppe ohne Muster. */
 export function ohneMusterservice(p) {
-  return (p.tags ?? []).some((t) => klein(t) === 'ohne-muster') || istTeppichfliese(p);
+  return (p.tags ?? []).some((t) => klein(t) === 'ohne-muster') || ohneServiceArt(p);
 }
 
 /** In diesen Zustaenden ist ein Musterprodukt fuer Kunden erreichbar; DRAFT und ARCHIVED sind es nicht. */
 export const MUSTER_ERREICHBAR = Object.freeze(['ACTIVE', 'UNLISTED']);
+
+/**
+ * Nur in diesen Versandprofilen kostet ein Muster nichts (Zone Deutschland, 0,00 EUR). Ueber den
+ * Namen, nicht ueber die ID (musterartikel.md); wird ein Profil umbenannt, meldet die Pruefung alles.
+ */
+export const MUSTER_VERSANDPROFILE = Object.freeze(['Kostenlose Muster', 'Herstellermuster kostenlos']);
+
+const versandpflichtig = (m) => (m.variants ?? []).filter((v) => v.requiresShipping !== false);
+
+/** Versandpflichtige Mustervarianten ausserhalb der Musterprofile: der Preis 0,00 EUR allein macht sie nicht kostenlos. */
+function versandprofilBefund(m) {
+  const falsch = versandpflichtig(m).filter((v) => v.versandprofil && !MUSTER_VERSANDPROFILE.includes(v.versandprofil));
+  if (!falsch.length) return null;
+  const namen = [...new Set(falsch.map((v) => v.versandprofil))].sort().map((x) => `"${x}"`).join(', ');
+  return befund(m, 'fehler', 'muster-versandprofil', `${falsch.length} von ${m.variants.length} Mustervariante(n) im Versandprofil ${namen} - der Kunde zahlt Versand: nach "${MUSTER_VERSANDPROFILE[0]}" (Herstellermuster: "${MUSTER_VERSANDPROFILE[1]}"), Versandaenderung nur mit Freigabe`);
+}
+
+/**
+ * Alle nicht archivierten Musterprodukte der Auswahl. versandprofil === null heisst: nicht geladen
+ * (Zugang ohne read_shipping, alter Export) - das wird gemeldet statt still zu bestehen.
+ */
+function pruefeVersandprofile(muster) {
+  const offen = muster.filter((m) => m.status !== 'ARCHIVED');
+  const befunde = offen.map(versandprofilBefund).filter(Boolean);
+  const ungeprueft = offen.map((m) => versandpflichtig(m).filter((v) => v.versandprofil === null).length).filter(Boolean);
+  if (ungeprueft.length) {
+    befunde.push(befund({ handle: 'versandprofil' }, 'hinweis', 'muster-versandprofil', `${ungeprueft.reduce((a, b) => a + b, 0)} Mustervariante(n) in ${ungeprueft.length} Musterprodukt(en) nicht geprueft - Versandprofil fehlt in den Daten (Recht read_shipping). Nachholen: Export ueber die Shopify CLI, dann --jsonl (operations/scripts/import-pruefen.mjs)`));
+  }
+  return befunde;
+}
 
 export function farbOption(p) {
   return (p.options ?? []).find((o) => FARBOPTIONEN.includes(klein(o.name))) ?? null;
@@ -173,6 +218,12 @@ function musterFarbBefund(p, muster, option) {
 function fliesenBefund(p) {
   return befund(p, 'fehler', 'muster-teppichfliese', 'Teppichfliese ohne Tag ohne-muster - Teppichfliesen, -planken und Sauberlauf-Fliesen haben keinen Musterservice: Tag setzen, kein Musterprodukt anlegen');
 }
+
+function rollenbelagBefund(p) {
+  return befund(p, 'fehler', 'muster-rollenbelag', 'Vinyl von der Rolle oder Linoleum ohne Tag ohne-muster - dort gibt es keinen Musterservice: Tag setzen, kein Musterprodukt anlegen');
+}
+
+const ohneServiceBefund = (p) => (istTeppichfliese(p) ? fliesenBefund(p) : rollenbelagBefund(p));
 
 /**
  * Ware ohne Musterservice, deren Musterprodukt noch erreichbar ist (Regel "ganze Kollektion
@@ -294,11 +345,11 @@ export function pruefeImporte({ produkte, seit, handles = null, nachBezeichnung 
       }
     }
 
-    // Teppichfliesen haben keinen Musterservice: statt Musterprodukt und Farbnamen zaehlt dort der Tag.
-    const fliese = istTeppichfliese(p);
-    if (fliese && musterMoeglich(p)) befunde.push(fliesenBefund(p));
+    // Ohne Musterservice (Teppichfliesen, Rollenvinyl, Linoleum): statt Musterprodukt und Farbnamen zaehlt dort der Tag.
+    const ohneArt = ohneServiceArt(p);
+    if (ohneArt && musterMoeglich(p)) befunde.push(ohneServiceBefund(p));
     meldeMusterTrotzdem(p);
-    const musterservice = musterMoeglich(p) && !fliese;
+    const musterservice = musterMoeglich(p) && !ohneArt;
 
     const ohneName = musterservice ? ohneBezeichnung(p, nachBezeichnung) : [];
     if (ohneName.length) befunde.push(befund(p, 'fehler', 'muster-bezeichnung', `${ohneName.length} Variante(n) von Lieferant ${lieferantenVon(ohneName)} ohne einkauf.farbname - die Musterautomatik bestellt deren Muster nicht`));
@@ -324,8 +375,8 @@ export function pruefeImporte({ produkte, seit, handles = null, nachBezeichnung 
       // Eine Kollektion wird spaeter herausgenommen, ein Musterprodukt bleibt dabei leicht stehen.
       meldeMusterTrotzdem(p);
       if (p.status !== 'ACTIVE') continue;
-      if (istTeppichfliese(p)) {
-        if (musterMoeglich(p)) befunde.push(fliesenBefund(p));
+      if (ohneServiceArt(p)) {
+        if (musterMoeglich(p)) befunde.push(ohneServiceBefund(p));
         continue;
       }
       if (!musterMoeglich(p)) continue;
@@ -344,6 +395,12 @@ export function pruefeImporte({ produkte, seit, handles = null, nachBezeichnung 
       befunde.push(befund({ handle: 'altbestand' }, 'hinweis', 'muster-bezeichnung', `${varianten.length} Varianten in ${altOhneName.length} aktiven Produkten von Lieferant ${lieferantenVon(varianten)} ohne einkauf.farbname - deren Muster haelt die Musterautomatik zurueck (z. B. ${altOhneName.slice(0, 3).map((a) => a.handle).join(', ')})`));
     }
   }
+  // Versandprofil am ganzen Bestand: neue Farben kommen auch an alte Musterprodukte. Bei --handles
+  // zaehlen die genannten Musterprodukte und die Muster der genannten Ware.
+  const muster = handles
+    ? neu.map((p) => (istMusterProdukt(p) ? p : nachHandle.get(MUSTER_PRAEFIX + p.handle))).filter(Boolean)
+    : produkte.filter(istMusterProdukt);
+  befunde.push(...pruefeVersandprofile([...new Set(muster)]));
   // Ein Entwurf ist im Shop unsichtbar: seine Luecken sind Arbeitsstand
   // (z. B. Vorlage Sonderposten mit Preis 0), kein Fehler fuer Kunden.
   for (const b of befunde) if (nachHandle.get(b.handle)?.status === 'DRAFT') b.stufe = 'hinweis';
@@ -394,7 +451,8 @@ export function jsonlZuProdukten(text) {
       produkte.set(id, normalisiereProdukt(o));
     } else if (id.includes('/ProductVariant/')) {
       const v = { id, sku: o.sku ?? '', title: o.title ?? '', price: o.price, image: o.image?.url ?? null, selectedOptions: o.selectedOptions ?? [], custom: {},
-        einkaufLieferant: o.einkaufLieferant?.reference?.kuerzel?.value ?? null, einkaufFarbname: String(o.einkaufFarbname?.value ?? '').trim() || null };
+        einkaufLieferant: o.einkaufLieferant?.reference?.kuerzel?.value ?? null, einkaufFarbname: String(o.einkaufFarbname?.value ?? '').trim() || null,
+        requiresShipping: o.inventoryItem?.requiresShipping ?? true, versandprofil: o.deliveryProfile?.name ?? null };
       varianten.set(id, v);
       produkte.get(o.__parentId)?.variants.push(v);
     } else if (id.includes('/Collection/')) {

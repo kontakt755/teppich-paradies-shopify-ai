@@ -271,7 +271,7 @@
 
         {%- if section.settings.show_subcategories and collection != blank -%}
           {%- capture tp_hs_subcats -%}
-            {%- render 'tp-unterkategorien-leiste', collection_resource: collection, label: 'Unterkategorien' -%}
+            {%- render 'tp-unterkategorien-leiste', collection_resource: collection, label: 'Unterkategorien', balance: true -%}
           {%- endcapture -%}
           {%- if tp_hs_subcats != blank -%}
             <div class="hero-feature-split__subcats-{{ hero_id }}">{{ tp_hs_subcats }}</div>

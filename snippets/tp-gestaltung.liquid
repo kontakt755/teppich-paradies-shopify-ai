@@ -108,6 +108,7 @@
   /* V9: Versal-Labels werden normal geschriebene, halbfette Labels in
      Stufe sm (14 px). Badges und Marken bleiben, wie sie sind. */
     html body .tp-br__label,
+    html body .tp-bf__kicker,
     html body .tp-bp__ursachen-label,
     html body .tp-bw-suche__art,
     html body .tp-category-copy__label,
@@ -267,6 +268,39 @@
     main .text-block.rte ol { list-style: decimal; padding-left: 1.4em; }
     main .text-block.rte li { display: list-item; }
   {%- endif -%}
+
+  /* V10 Knoepfe (Inhaber 2026-12-03, "sieht nach KI aus"): eine Form fuer
+     alle Aktionsknoepfe statt zehn Familien mit Rundungen von 5 px bis
+     Pille. Ecken 6 px, keine Hebe-Effekte beim Ueberfahren, Nebenknoepfe
+     in der Grundfarbe statt Gruen. Auswahl-Chips und Umschalter bleiben
+     rund. Farben der Hauptknoepfe bleiben unveraendert (Rot nur fuer
+     "In den Warenkorb"). Zuruecknehmen: diesen Block entfernen. */
+  :root {
+    --tp-knopf-r: 6px;
+    --style-border-radius-buttons-primary: var(--tp-knopf-r);
+    --style-border-radius-buttons-secondary: var(--tp-knopf-r);
+  }
+  html body :is(
+    .tp-s-btn, .tp-bw-suche__knopf, .tp-br__button, .tp-br__cta-link,
+    .tp-tbk__button, .tp-zw__cta, .tp-vg__btn, .tp-bk-button, .tp-se__cta,
+    .tp-tep-btn, .tp-zubehoer-produkte__mehr-knopf, .tp-muster__cta,
+    .tp-vs-knopf, .tp-rm__knopf, .tp-treppen-ausf__button, .treppen-button,
+    .kontakt-formular button, .final-btn-primary, .final-btn-secondary,
+    .final-btn-whatsapp, .b2b-btn, .tp-ek__cta, .tp-ek__tipp-knopf
+  ) {
+    border-radius: var(--tp-knopf-r);
+  }
+  /* Kleinueberschrift Boden-Finder grau wie alle anderen (V9), nicht gruen. */
+  html body .tp-bf__kicker { color: #595959; }
+  html body :is(.final-btn-primary, .final-btn-secondary, .final-btn-whatsapp, .b2b-btn):hover {
+    transform: none;
+  }
+  html body :is(.tp-treppen-ausf__button, .treppen-button) {
+    background: var(--tp-ink, #1d1a17);
+  }
+  html body :is(.tp-treppen-ausf__button, .treppen-button):is(:hover, :focus-visible) {
+    background: #000;
+  }
 </style>
 
 <script>

@@ -43,7 +43,7 @@
   position: relative;
   aspect-ratio: 1000 / 700;
   border: 1px solid var(--tp-vg-linie);
-  border-radius: 14px;
+  border-radius: 10px;
   overflow: hidden;
   background: #faf8f5;
 }
@@ -228,7 +228,7 @@
 .tp-vg__check {
   padding: clamp(18px, 2.5vw, 24px);
   border: 1px solid var(--tp-vg-linie);
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgb(var(--color-foreground-rgb, 34 34 34) / 0.02);
 }
 
@@ -438,7 +438,7 @@
 @media screen and (max-width: 749px) {
   .tp-vg__buehne {
     aspect-ratio: 340 / 380;
-    border-radius: 12px;
+    border-radius: 10px;
   }
 
   .tp-vg__gebiet--breit {

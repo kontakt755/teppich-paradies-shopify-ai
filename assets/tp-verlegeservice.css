@@ -68,7 +68,7 @@
   margin-top: 24px;
   padding: 16px 18px;
   border: 1px solid rgb(var(--tp-vs-gruen) / 0.16);
-  border-radius: 14px;
+  border-radius: 10px;
   background: #eef1ea;
 }
 
@@ -196,7 +196,7 @@
 .tp-vs__hero-bild {
   overflow: hidden;
   aspect-ratio: 4 / 5;
-  border-radius: 18px;
+  border-radius: 10px;
   background: rgb(var(--tp-vs-ton) / 0.08);
 }
 
@@ -281,7 +281,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 22px 20px 20px;
-  border-radius: 16px;
+  border-radius: 10px;
   background: rgb(var(--color-foreground-rgb, 34 34 34) / 0.035);
   counter-increment: tp-vs-schritt;
 }
@@ -335,7 +335,7 @@
   margin: clamp(48px, 7vw, 72px) auto 0;
   overflow: hidden;
   border: 1px solid rgb(var(--tp-vs-ton) / 0.28);
-  border-radius: 16px;
+  border-radius: 10px;
   background: rgb(var(--tp-vs-ton) / 0.07);
 }
 
@@ -437,12 +437,12 @@
 }
 
 .tp-vs-tabelle thead .tp-vs-tabelle__plus {
-  border-radius: 12px 12px 0 0;
+  border-radius: 10px 10px 0 0;
   color: #6d5536;
 }
 
 .tp-vs-tabelle tbody tr:last-child .tp-vs-tabelle__plus {
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 10px 10px;
 }
 
 .tp-vs-tabelle td.tp-vs-tabelle__plus .tp-vs-preis {
@@ -506,6 +506,16 @@
   gap: 0 12px;
 }
 
+/* Preis plus Hinweis in einer Zone (w-528): untereinander, rechtsbuendig. */
+.tp-vs-zonen__wert {
+  text-align: right;
+}
+
+.tp-vs-zonen__wert > .tp-vs-preis,
+.tp-vs-zonen__wert > .tp-vs-klein {
+  display: block;
+}
+
 .tp-vs-zonen li > span:first-child {
   color: var(--tp-vs-leise);
   font-size: var(--tp-fs-sm);
@@ -524,7 +534,7 @@
   max-width: 980px;
   margin: 18px auto 0;
   padding: 14px 18px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: #eef1ea;
   font-size: var(--tp-fs-md);
   line-height: 1.55;
@@ -563,7 +573,7 @@
   max-width: 980px;
   margin-inline: auto;
   padding: clamp(22px, 3.5vw, 40px);
-  border-radius: 18px;
+  border-radius: 10px;
   background: rgb(var(--color-foreground-rgb, 34 34 34) / 0.035);
 }
 
@@ -693,7 +703,7 @@
     margin-bottom: 12px;
     padding: 14px;
     border: 1px solid var(--tp-vs-linie);
-    border-radius: 14px;
+    border-radius: 10px;
   }
 
   .tp-vs-tabelle th,

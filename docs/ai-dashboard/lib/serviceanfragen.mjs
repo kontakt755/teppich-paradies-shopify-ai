@@ -9,9 +9,9 @@
  * nicht zu sagen, was Verlegeservice und Werbung bringen.
  */
 
-export const LEISTUNG = Object.freeze(['verlegeservice', 'treppe', 'aufmass', 'sonstiges']);
+export const LEISTUNG = Object.freeze(['verlegeservice', 'treppe', 'aufmass', 'maler', 'sonstiges']);
 export const LEISTUNG_LABEL = Object.freeze({
-  verlegeservice: 'Verlegeservice', treppe: 'Treppe', aufmass: 'Aufmaß', sonstiges: 'Sonstiges',
+  verlegeservice: 'Verlegeservice', treppe: 'Treppe', aufmass: 'Aufmaß', maler: 'Malerarbeiten', sonstiges: 'Sonstiges',
 });
 
 export const QUELLE = Object.freeze(['formular', 'mail', 'telefon', 'whatsapp', 'laden', 'werbung']);
@@ -26,9 +26,18 @@ export const STATUS_LABEL = Object.freeze({
 /** Abgeschlossen: gewonnen oder verloren - alles andere ist noch Arbeit. */
 export const ABGESCHLOSSEN = Object.freeze(['gewonnen', 'verloren']);
 
+/**
+ * Eigene Probe des Formulars oder der Anzeigenmessung ("TEST …" als Name, Herkunft "Anzeige (test)").
+ * Solche Eintraege standen rot zwischen echten Anfragen (01.12.2026). Sie bleiben gespeichert und unter
+ * dem Filter "Test" sichtbar, zaehlen aber nirgends. Gross geschrieben, damit kein Nachname trifft.
+ */
+export function istTestanfrage(e) {
+  return /^\s*TEST\b/.test(String(e?.name || '')) || /\bAnzeige \(test\)/i.test(String(e?.herkunft || ''));
+}
+
 /** Ein Erstkontakt beendet den Vorgang nicht; Wiedervorlagen bleiben in der Laden-App. */
 export function serviceOffen(e) {
-  return Boolean(e?.id && STATUS.includes(e.status) && !ABGESCHLOSSEN.includes(e.status));
+  return Boolean(e?.id && STATUS.includes(e.status) && !ABGESCHLOSSEN.includes(e.status) && !istTestanfrage(e));
 }
 
 /**
@@ -100,8 +109,13 @@ export function pruefeFelder(roh = {}, { teil = false } = {}) {
  * Mail geprueft). tests/serviceanfragen.test.mjs prueft, dass jedes Feld aus
  * sections/tp-start-kontakt.liquid hier steht. "Muster" schickt die
  * Musterberatung im Warenkorb (snippets/tp-muster-beratungsanfrage.liquid).
+ * "Farbe" und "Form" schickt der Mass-Konfigurator
+ * (blocks/tp-einfass-konfigurator.liquid); sein Telefonfeld contact[phone]
+ * heisst in der Mail "Phone" (geprueft an echten Mails vom 17.10. und 01.11.2026).
+ * "Strasse Und Hausnummer", "Ort" und "Bestellnummer" kommen von der
+ * Kontaktseite (sections/contact-form.liquid).
  */
-export const MAILFELDER = Object.freeze(['Ländercode', 'Id', 'Betreff', 'Herkunft', 'Produkt', 'Produkt Handle', 'Produkt Link', 'Muster', 'Name', 'Plz', 'E-Mail', 'Telefon', 'Anliegen', 'Wunschzeitraum', 'Text', 'Nachricht']);
+export const MAILFELDER = Object.freeze(['Ländercode', 'Id', 'Betreff', 'Herkunft', 'Produkt', 'Produkt Handle', 'Produkt Link', 'Farbe', 'Form', 'Muster', 'Name', 'Straße Und Hausnummer', 'Plz', 'Ort', 'Bestellnummer', 'E-Mail', 'Telefon', 'Phone', 'Anliegen', 'Wunschzeitraum', 'Text', 'Nachricht']);
 const FELD_ZEILE = new RegExp(`^\\s*(${MAILFELDER.map(f => f.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')).join('|')})\\s*:\\s*(.*)$`);
 
 /**
@@ -129,9 +143,11 @@ function datumAusBetreffzeile(roh) {
  */
 export function leistungAus({ betreff = '', anliegen = '' } = {}) {
   const b = betreff.toLowerCase();
+  if (b.includes('maler')) return 'maler';
   if (b.includes('treppe')) return 'treppe';
   if (b.includes('verleg')) return 'verlegeservice';
   const a = anliegen.toLowerCase();
+  if (a.includes('maler')) return 'maler';
   if (a.includes('treppe')) return 'treppe';
   if (a.includes('verlegen')) return 'verlegeservice';
   // "Mieterwechsel / mehrere Wohnungen" (seit 26.10.2026): Boeden fuer Vermieter
@@ -141,9 +157,37 @@ export function leistungAus({ betreff = '', anliegen = '' } = {}) {
 }
 
 /**
+ * Mass-Konfigurator: Anfrageformen (Schablone, Skizze, organisch und jede Form
+ * mit ":Anfrage" am Produkt) kann man nicht in den Warenkorb legen, sie kommen
+ * als Formular-Mail ohne Betreff. Das Feld "Form" beginnt mit dem Namen der
+ * Form (assets/tp-einfass-konfigurator.js). "Rechteck" ist ein Allerweltswort
+ * und zaehlt nur mit der Formular-Kennung des Konfigurators.
+ */
+const MASS_FORM = /^(Rund|Oval|Oval mit geraden Seiten|Oval gerade|Halbrund|Viertelkreis|Abgerundete Ecken|Dreieck|Sechseck|Achteck|Organische Form|Schablone|Skizze)\b/;
+const RECHTECK_FORM = /^Rechteck\b/;
+const KONFIGURATOR_KENNUNG = /TPEinfassAnfrage-/;
+const HERKUNFT_KONFIGURATOR = 'Maß-Konfigurator';
+
+/**
+ * Anfragen von der Produktseite und den Knoepfen "Verlegung anfragen"
+ * (/pages/kontakt?thema=…, assets/tp-sample-request.js): dasselbe Formular wie
+ * die Musteranfrage (Kennung "sample", Feld "Produkt"), aber mit eigenem
+ * Betreff. Nur diese vier sind Service - Musteranfrage, Reklamation und
+ * "Anfrage zum Produkt" stehen in BETREFF_KEIN_SERVICE.
+ */
+export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin', 'Maleranfrage']);
+
+/** Warum eine Mail mit Produktfeld nicht in die Liste kommt. */
+function abweisGrund(betreff) {
+  if (betreff === 'Reklamation') return 'Das ist eine Reklamation, keine Service-Anfrage.';
+  if (betreff === 'Anfrage zum Produkt') return 'Das ist eine „Anfrage zum Produkt“ ohne Thema, keine Service-Anfrage.';
+  return 'Das ist eine Musteranfrage, keine Service-Anfrage.';
+}
+
+/**
  * Liest eine eingefuegte Formular-Mail. Gibt die Felder fuer den Dialog
  * zurueck, oder `{ erkannt: false, grund }`, wenn es keine Service-Anfrage ist
- * (Musterbestellung) oder gar keine Formular-Mail.
+ * (Musterbestellung, Reklamation) oder gar keine Formular-Mail.
  */
 export function ausFormularMail(roh) {
   const zeilen = String(roh ?? '').replace(/\r\n?/g, '\n').split('\n');
@@ -159,10 +203,17 @@ export function ausFormularMail(roh) {
   if (!felder.Betreff && !felder.Name && !felder['E-Mail']) {
     return { erkannt: false, grund: 'Das sieht nicht nach einer Formular-Mail aus („Betreff:“, „Name:“ und „E-Mail:“ fehlen).' };
   }
-  if (/sample/i.test(wert('Id')) || felder.Produkt) {
-    return { erkannt: false, grund: 'Das ist eine Musteranfrage, keine Service-Anfrage.' };
-  }
+  // Der Mailtext bricht lange Werte um - vor dem Vergleich wieder eine Zeile.
+  const zeile = k => wert(k).replace(/\s*\n\s*/g, ' ');
+  const form = zeile('Form');
+  const massanfrage = MASS_FORM.test(form) || (RECHTECK_FORM.test(form) && KONFIGURATOR_KENNUNG.test(wert('Id')));
   const betreff = wert('Betreff');
+  const produktseite = BETREFF_PRODUKTSEITE.includes(betreff);
+  // Die Kennung "sample" und das Feld "Produkt" tragen auch Musteranfragen -
+  // Service ist das nur mit Produktseiten-Betreff oder als Mass-Anfrage.
+  if (!produktseite && (/sample/i.test(wert('Id')) || (felder.Produkt && !massanfrage))) {
+    return { erkannt: false, grund: abweisGrund(betreff) };
+  }
   const anliegen = wert('Anliegen');
   // Feld "Herkunft" setzt das Anfrageformular seit 16.10.2026 selbst
   // (sections/tp-start-kontakt.liquid), z. B. "Google-Anzeige · Kampagne Treppen".
@@ -170,19 +221,21 @@ export function ausFormularMail(roh) {
   // Freiwilliges Feld im Anfrageformular seit 26.10.2026 - landet in der Notiz.
   const zeitraum = wert('Wunschzeitraum');
   const nachricht = wert('Text') || wert('Nachricht');
-  const notiz = [anliegen && `Anliegen: ${anliegen}`, zeitraum && `Wunschzeitraum: ${zeitraum}`, nachricht].filter(Boolean).join('\n');
+  const angabenFelder = massanfrage ? ['Produkt', 'Farbe', 'Form'] : produktseite ? ['Produkt'] : [];
+  const angaben = angabenFelder.map(k => zeile(k) && `${k}: ${zeile(k)}`);
+  const notiz = [...angaben, anliegen && `Anliegen: ${anliegen}`, zeitraum && `Wunschzeitraum: ${zeitraum}`, nachricht].filter(Boolean).join('\n');
   return {
     erkannt: true,
-    betreff, anliegen,
+    betreff, anliegen, massanfrage,
     // Nur fuer die Musterberatung (rueckrufAusMail): Musterliste und Kundentext getrennt.
     muster: wert('Muster'), nachricht,
     felder: {
       datum: datumAusBetreffzeile(roh),
       name: text(wert('Name'), GRENZEN.name),
-      telefon: text(wert('Telefon'), GRENZEN.telefon),
+      telefon: text(wert('Telefon') || wert('Phone'), GRENZEN.telefon),
       email: text(wert('E-Mail'), GRENZEN.email),
       plz: text(wert('Plz'), GRENZEN.plz),
-      herkunft: text([betreff, kampagne].filter(Boolean).join(' · '), GRENZEN.herkunft),
+      herkunft: text([betreff || (massanfrage && HERKUNFT_KONFIGURATOR), kampagne].filter(Boolean).join(' · '), GRENZEN.herkunft),
       leistung: leistungAus({ betreff, anliegen }),
       quelle: istAnzeige(kampagne) ? 'werbung' : 'formular',
       notiz: text(notiz, GRENZEN.notiz),
@@ -209,10 +262,11 @@ export const BETREFF_SERVICE = Object.freeze([
   'Anfrage Teppichboden verlegen',
   'Anfrage Vinylboden verlegen',
   'Anfrage Treppenverlegung',
+  'Anfrage Malerarbeiten',
 ]);
 /** Startseite: Formular ohne eigenen Betreff - Service nur bei diesem Anliegen. */
 export const BETREFF_STARTSEITE = 'Anfrage von der Startseite';
-export const ANLIEGEN_SERVICE = Object.freeze(['Boden verlegen lassen', 'Aufmaß und Angebot', 'Mieterwechsel / mehrere Wohnungen', 'Treppe belegen lassen']);
+export const ANLIEGEN_SERVICE = Object.freeze(['Boden verlegen lassen', 'Aufmaß und Angebot', 'Mieterwechsel / mehrere Wohnungen', 'Treppe belegen lassen', 'Malerarbeiten']);
 /** Auswahl "Ich moechte" im Formular, die bewusst keine Service-Anfrage ist. */
 export const ANLIEGEN_KEIN_SERVICE = Object.freeze(['Beratung zum Produkt', 'Muster bestellen', 'Rückruf']);
 /**
@@ -221,8 +275,9 @@ export const ANLIEGEN_KEIN_SERVICE = Object.freeze(['Beratung zum Produkt', 'Mus
  * rueckrufAusMail() liest die Mail fuer die Rueckrufliste (Kunden > Rueckrufe & Beratungen).
  */
 export const BETREFF_MUSTERBERATUNG = 'RÜCKRUF – Musterberatung';
-/** Bekannte Betreffe ohne Service-Anfrage (Reinigung, Boden-Finder, Musterberatung). */
-export const BETREFF_KEIN_SERVICE = Object.freeze(['Anfrage Teppichreinigung', 'Boden-Finder: persönliche Vorschläge', BETREFF_MUSTERBERATUNG]);
+/** Bekannte Betreffe ohne Service-Anfrage (Reinigung, Boden-Finder, Muster, Reklamation). */
+export const BETREFF_KEIN_SERVICE = Object.freeze(['Anfrage Teppichreinigung', 'Boden-Finder: persönliche Vorschläge', BETREFF_MUSTERBERATUNG,
+  'Musteranfrage', 'Kostenlose Musteranfrage', 'Reklamation', 'Anfrage zum Produkt']);
 
 export const RUECKRUF_GRENZEN = Object.freeze({ muster: 30, musterZeile: 200, nachricht: 2000 });
 
@@ -243,10 +298,14 @@ export function rueckrufAusMail(ergebnis) {
   };
 }
 
-/** Ergebnis von ausFormularMail() -> darf es ohne Menschen in die Liste? */
+/**
+ * Ergebnis von ausFormularMail() -> darf es ohne Menschen in die Liste?
+ * Ja bei festem Service-Betreff, Produktseiten-Betreff, Startseite mit
+ * Service-Anliegen oder eine Mass-Anfrage aus dem Mass-Konfigurator.
+ */
 export function automatischUebernehmbar(ergebnis) {
   if (!ergebnis?.erkannt) return { ok: false, grund: ergebnis?.grund || 'keine Formular-Mail' };
-  if (BETREFF_SERVICE.includes(ergebnis.betreff)) return { ok: true };
+  if (ergebnis.massanfrage || BETREFF_SERVICE.includes(ergebnis.betreff) || BETREFF_PRODUKTSEITE.includes(ergebnis.betreff)) return { ok: true };
   if (ergebnis.betreff === BETREFF_STARTSEITE) {
     return ANLIEGEN_SERVICE.includes(ergebnis.anliegen)
       ? { ok: true }
@@ -285,7 +344,7 @@ export function kalenderwoche(iso) {
  */
 export function auswertung(eintraege = [], { heute, wochen = 8 } = {}) {
   const ab = isoAusTag(tagZahl(wochenStart(heute)) - 7 * (wochen - 1));
-  const imZeitraum = eintraege.filter(e => e.datum >= ab && e.datum <= heute);
+  const imZeitraum = eintraege.filter(e => e.datum >= ab && e.datum <= heute && !istTestanfrage(e));
   const woche = [];
   for (let i = 0; i < wochen; i += 1) {
     const start = isoAusTag(tagZahl(ab) + 7 * i);

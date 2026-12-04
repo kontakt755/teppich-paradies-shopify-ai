@@ -1,5 +1,9 @@
 {% assign tp_card_title_display = product.title | split: ' – ' | first %}
 {% assign tp_card_product_type = product.type | downcase %}
+{% comment %} Bei Massteppichen ist der Zusatz hinter dem Strich die Kante (Paspel, Cover). {% endcomment %}
+{% if tp_card_product_type == 'teppich nach maß' %}
+  {% assign tp_card_title_display = product.title %}
+{% endif %}
 {% if tp_card_product_type contains 'teppichboden' %}
   {% assign tp_card_title_display = tp_card_title_display | split: ' Teppichboden' | first %}
 {% endif %}

@@ -109,18 +109,20 @@ function paletteItems(q) {
     run: () => navigate('organisation', { ob: 'team-aufgaben', oa: 'alle', og: 'alles', oq: suchtext }),
   });
   for (const k of paletteFern.kunden) {
-    // Ueber den Produktnamen gefunden: sagen, was der Kunde bestellt hat - sonst wirkt der Treffer zufaellig.
+    // Ueber Produktname oder Belegnummer gefunden: sagen, worueber - sonst wirkt der Treffer zufaellig.
+    const n = k.trefferNummer, nummer = n ? `${n.art} ${n.nummer} (${n.bestellung})` : null;
     const bestellt = k.trefferProdukt ? `bestellt: ${[k.trefferProdukt.titel, k.trefferProdukt.farbe].filter(Boolean).join(' · ')}` : null;
-    items.push({ kind: 'Kunde', label: k.name || 'ohne Namen', sub: [bestellt, k.ort, k.telefon].filter(x => x && x !== '–').join(' · ') || undefined, treffer: true, run: () => navigate('kunden', { kunde: kundenLinkWert(k.key) }) });
+    items.push({ kind: 'Kunde', label: k.name || 'ohne Namen', sub: [nummer, bestellt, k.ort, k.telefon].filter(x => x && x !== '–').join(' · ') || undefined, treffer: true, run: () => navigate('kunden', { kunde: kundenLinkWert(k.key) }) });
   }
   items.push(...musterZeilen(q));
   for (const p of paletteFern.produkte) {
     const offen = p.offeneBestellungen ? `${p.offeneBestellungen} offene Bestellung${p.offeneBestellungen === 1 ? '' : 'en'}` : null;
-    items.push({ kind: 'Produkt', label: p.titel, sub: [offen, p.produktgruppe].filter(Boolean).join(' · ') || undefined, treffer: true, run: () => navigate('lexikon', { handle: p.handle }) });
+    items.push({ kind: 'Produkt', label: p.titel, sub: [p.status === 'ARCHIVED' ? 'ausgelaufen' : null, offen, p.produktgruppe].filter(Boolean).join(' · ') || undefined, treffer: true, run: () => navigate('lexikon', { handle: p.handle }) });
   }
   items.push({ kind: 'Ansicht', label: 'Versandkosten GLS und GEL vergleichen', run: () => navigate('einkauf', { tab: 'versandkosten' }) });
-  const views = [['heute', 'Heute'], ['einkauf', 'Bestellen beim Lieferanten'], ['kunden', 'Kunden'], ['arbeit', 'Technik (GitHub)'], ['freigaben', 'Entscheidungen'], ['bereiche', 'Bereiche'], ['insights', 'Kennzahlen'], ['aktivitaet', 'Verlauf'], ['ratgeber', 'Ratgeber'], ['organisation', 'Aufgaben'], ['akquise', 'Genossenschaften & Hausverwaltungen (Aufträge anfragen)'], ['hausverwaltungen', 'Hausverwaltungen (Ansprechpartner, Objekte, Angebote)'], ['shopwache', 'Shop-Kontrolle'], ['bildrechte', 'Bildrechte (Herkunft, Bildgröße, ALT-Text)'], ['hilfe', 'Hilfe: So arbeitest du damit']];
+  const views = [['heute', 'Heute'], ['einkauf', 'Bestellen beim Lieferanten'], ['kunden', 'Kunden'], ['arbeit', 'Technik (GitHub)'], ['freigaben', 'Entscheidungen'], ['bereiche', 'Bereiche'], ['insights', 'Kennzahlen'], ['aktivitaet', 'Verlauf'], ['ratgeber', 'Ratgeber'], ['organisation', 'Aufgaben'], ['akquise', 'Genossenschaften & Hausverwaltungen (Aufträge anfragen)'], ['hausverwaltungen', 'Hausverwaltungen (Ansprechpartner, Objekte, Angebote)'], ['ausschreibungen', 'Ausschreibungen (Fristen, Stand, nächster Schritt)'], ['onlineshop', 'Onlineshop (Gewinn je Kauf, Preiskontrolle)'], ['shopwache', 'Shop-Kontrolle'], ['bildrechte', 'Bildrechte (Herkunft, Bildgröße, ALT-Text)'], ['hilfe', 'Hilfe: So arbeitest du damit']];
   for (const [k, l] of views) if (darfAnsicht(k)) items.push({ kind: 'Ansicht', label: l, run: () => navigate(k) });
+  if (darfAnsicht('einkauf')) items.push({ kind: 'Ansicht', label: 'Lieferanten: Portal, Telefon, Kundennummer', run: () => navigate('einkauf', { tab: 'lieferanten' }) });
   // Ziele unter "Mehr" mit denselben Worten und Rollen wie im Menue (index.html, Weitere Bereiche).
   const rolle = state.session?.benutzer?.rolle;
   if (darfAnsicht('sonderposten')) items.push({ kind: 'Ansicht', label: 'Sonderposten', run: () => navigate('sonderposten') });

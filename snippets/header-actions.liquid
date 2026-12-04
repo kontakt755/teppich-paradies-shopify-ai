@@ -119,6 +119,12 @@
       type="module"
       fetchpriority="low"
     ></script>
+    {% # Lieferdatum der Warenkorbzeilen (snippets/tp-cart-lieferzeit): Script-Tags, die erst per Morph ins Schubfach kommen, laufen nicht %}
+    <script
+      src="{{ 'tp-lieferdatum.js' | asset_url }}"
+      type="module"
+      fetchpriority="low"
+    ></script>
     {% # Beratungspflicht im Drawer: auch wenn der Warenkorb erst per Morph erscheint (snippets/tp-cart-beratung.liquid) %}
     <script src="{{ 'tp-cart-beratung.js' | asset_url }}" defer></script>
 
@@ -243,7 +249,10 @@
                 <div
                   class="cart-drawer__summary"
                 >
-                  {% render 'cart-summary', teil: 'kasse' %}
+                  {% # Handy: nur diese Leiste haftet, die Schnellkauf-Knoepfe scrollen (Durchsicht 2026-12-03) %}
+                  <div class="tp-drawer-kasse">
+                    {% render 'cart-summary', teil: 'kasse' %}
+                  </div>
                   {% render 'cart-summary', teil: 'schnellkauf' %}
                 </div>
               </scroll-hint>
@@ -456,6 +465,68 @@
 
   .cart-drawer__items .tp-cart-hinweise {
     padding-block: var(--gap-xl) var(--padding-lg);
+  }
+
+  /* Desktop: die Huelle tritt zurueck, die ganze Leiste haftet wie bisher */
+  .tp-drawer-kasse {
+    display: contents;
+  }
+
+  /*
+    Handy (Durchsicht 2026-12-03): die Leiste mit Summe, "Zur Kasse" und den
+    Schnellkauf-Knoepfen nahm rund 250 von 844 px und verdeckte Positionen und
+    Hinweise. Jetzt haften nur Summe und Kaufknopf; die Schnellkauf-Knoepfe
+    stehen direkt darunter und scrollen mit - wie auf der Warenkorbseite
+    (blocks/_cart-summary). Sticky haelt nur im Elternteil, deshalb tritt
+    .cart-drawer__summary zurueck und .cart-drawer__content wird Elternteil.
+  */
+  @media screen and (max-width: 749px) {
+    .cart-drawer__summary {
+      display: contents;
+    }
+
+    /* Sonst schrumpft die Artikelliste, scrollt allein, und alles darunter stuende fest */
+    .cart-drawer__items {
+      flex: none;
+    }
+
+    /*
+      scroll-hint (assets/scrolling.js) blendet den unteren Rand seines
+      Scrollbereichs per Inline-Maske aus. Hier scrollt jetzt der ganze Inhalt,
+      die Maske laege auf Summe und Kaufknopf.
+    */
+    .cart-drawer__content {
+      /* stylelint-disable-next-line declaration-no-important */
+      mask-image: none !important;
+    }
+
+    .tp-drawer-kasse {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--gap-md);
+      margin-top: auto;
+      padding: var(--padding-md) var(--padding-lg) max(var(--padding-md), env(safe-area-inset-bottom));
+      border-block-start: 1px solid var(--color-border);
+      background-color: var(--color-background);
+    }
+
+    .tp-drawer-kasse .cart-totals {
+      gap: var(--gap-md);
+    }
+
+    /* Sehr niedrige Bildschirme: assets/cart-drawer.js schaltet das Haften ab */
+    .cart-drawer__dialog[cart-summary-sticky='false'] .tp-drawer-kasse {
+      position: static;
+    }
+
+    .cart-drawer__summary > .cart__ctas {
+      width: auto;
+      padding: var(--padding-md) var(--padding-lg) var(--padding-lg);
+    }
   }
 
   .cart-drawer__dialog[cart-summary-sticky='false'] .cart-drawer__summary {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { katalogJsonl, katalogProdukte, katalogHash, pruefeUmfang, datei, metaZeilen, metaDatei, META_KOPF, vorbereiten, verifizierteEntnahmen, diagnoseZeilen, istRestvorlage } from '../scripts/feed-tnm-abruf.mjs';
+import { bearbeitungstage } from '../../scripts/teppich-nach-mass-feed.mjs';
 
 const seite = (nodes, endCursor = null) => ({ products: { pageInfo: { hasNextPage: Boolean(endCursor), endCursor }, nodes } });
 const produkt = (id = 1, variants = [{ id: 'gid://shopify/ProductVariant/11', price: '0.85', compareAtPrice: null, availableForSale: true }]) => ({
@@ -34,6 +35,14 @@ test('vorhandener Proxy blaettert durch den kompletten Katalog mit Meta-/Aktuali
   assert.equal(ps[0].updatedAt, '2026-10-23T10:00:00Z');
 });
 
+test('Tagesjob: Lieferzeit in Wochen steht als Bearbeitungszeit in der Google-Datei, nicht in Meta', async () => {
+  const p = { ...produkt(), lieferzeit: { value: 'ca. 4–6 Wochen (Fertigung beim Hersteller)' } };
+  const proxy = { execute: async (q) => { assert.match(q, /lieferzeit: metafield/); return seite([p]); } };
+  const r = await vorbereiten({ proxy, vorher, metaVorher, erzeugen: async (katalog) => erzeugt([{ ...angebot(), bearbeitung: bearbeitungstage(katalog[0].lieferzeit?.value) }]) });
+  assert.match(r.google.split('\n')[1], /\tin_stock\t18\t26$/);
+  assert.doesNotMatch(r.meta, /handling/);
+});
+
 test('unvollstaendige API-Seiten und wiederholte Cursor brechen ab', async () => {
   await assert.rejects(katalogJsonl({ execute: async () => ({}) }), /keine products/);
   const p = produkt(); p.variants.pageInfo.hasNextPage = true;
@@ -61,7 +70,7 @@ test('Meta bleibt zwoelfspaltiger Vollkatalog mit unveraenderten IDs, Bild, Zust
   assert.equal(m.color, 'Sand'); assert.match(m.description, /Beispielgroesse/);
   assert.match(m.link, /breite=80&laenge=150/);
   assert.equal(metaDatei(rows).split('\n')[0], META_KOPF.join('\t'));
-  assert.equal(datei([['id']]).split('\n')[0], 'id\ttitle\tprice\tsale_price\tlink\tunit_pricing_measure\tunit_pricing_base_measure\tfree_shipping_threshold\tavailability');
+  assert.equal(datei([['id']]).split('\n')[0], 'id\ttitle\tprice\tsale_price\tlink\tunit_pricing_measure\tunit_pricing_base_measure\tfree_shipping_threshold\tavailability\tmin_handling_time\tmax_handling_time');
 });
 
 test('Endpreis- und Meta-Datei kommen aus einem geprueften Snapshot; Aktionsende leert sale_price', async () => {
@@ -138,9 +147,9 @@ test('der eine bestehende Workflow nutzt Proxy-Entry und veroeffentlicht beide Q
   assert.match(yml, /git add tp-tnm-preise\.txt tp-tnm-meta\.tsv tp-tnm-pruefung\.json/);
   assert.match(yml, /name: Vollstaendiges Pruefprotokoll sichern\n\s+if: always\(\)\n\s+uses: actions\/upload-artifact@v\d+/);
   assert.match(yml, /path: tp-tnm-pruefung\.json\n\s+if-no-files-found: warn\n\s+retention-days: 7/);
-  // Beide Jobs (TNM und nach Mass, w-331) veroeffentlichen nur nach einem gruenen Lauf.
+  // Alle drei Jobs (TNM, nach Mass w-331, Grundpreis) veroeffentlichen nur nach einem gruenen Lauf.
   const stufen = yml.split('- name: Auf feed-daten veroeffentlichen').slice(1).map((t) => t.split('\n\n')[0]);
-  assert.equal(stufen.length, 2);
+  assert.equal(stufen.length, 3);
   for (const stufe of stufen) assert.doesNotMatch(stufe, /if: always\(\)|if: failure\(\)/);
   assert.doesNotMatch(yml, /shopify store execute|tnmPreisZeilen|erster Lauf/);
 });
@@ -181,7 +190,7 @@ test('eine frueher gefuehrte aktive Restvorlage darf als belegte Entnahme entfal
 test('Fehllauf meldet sich in einem Issue: eigener Job, nur bei failure, offenes wird wiederverwendet', () => {
   const yml = readFileSync(new URL('../../.github/workflows/feed-tnm-preise.yml', import.meta.url), 'utf8');
   const alarm = yml.slice(yml.indexOf('\n  alarm:'));
-  assert.match(alarm, /needs: \[preise, nachmass\]\n\s+if: \$\{\{ failure\(\) \}\}/);
+  assert.match(alarm, /needs: \[preise, nachmass, grundpreis\]\n\s+if: \$\{\{ failure\(\) \}\}/);
   assert.match(alarm, /permissions:\n\s+issues: write/);
   assert.match(alarm, /gh issue list --state open/);
   assert.ok(alarm.indexOf('gh issue comment') < alarm.indexOf('gh issue create'), 'erst wiederverwenden, dann anlegen');

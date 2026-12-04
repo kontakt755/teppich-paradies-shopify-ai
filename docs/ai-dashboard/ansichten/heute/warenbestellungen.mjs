@@ -25,7 +25,7 @@ const wege = a => {
   return html ? ` ${html}` : '';
 };
 
-export function warenbestellungenBlock({ daten, lesend = false, lieferantName } = {}) {
+export function warenbestellungenBlock({ daten, lesend = false, lieferantName, ohneZahl = false } = {}) {
   const arbeit = shopBestellarbeit(daten, { lieferantName });
   // Hauptknopf auf der ersten Zeile, bei der wir dran sind (Rundgang 29.10., T4) - nicht auf
   // einer Bestellung, die nur auf den Lieferanten wartet.
@@ -38,7 +38,8 @@ export function warenbestellungenBlock({ daten, lesend = false, lieferantName } 
       : `#/kunden?${new URLSearchParams({ tab: 'bestellungen', bart: 'ware', bfilter: 'alle', bq: z.orderName || z.orderId || '' })}`;
     const wert = Number.isFinite(z.gesamtbetrag) && z.waehrung
       ? geldText({ betrag: z.gesamtbetrag, waehrung: z.waehrung }) : 'nicht hinterlegt';
-    const alter = a.tage === null ? 'Bestelldatum fehlt' : a.tage ? `seit ${plural(a.tage, 'Tag', 'Tagen')}` : 'heute eingegangen';
+    // "bestellt vor …": daneben steht in "Von uns abschicken" und "Laden", wie lange die Ware bei uns liegt.
+    const alter = a.tage === null ? 'Bestelldatum fehlt' : a.tage ? `bestellt vor ${plural(a.tage, 'Tag', 'Tagen')}` : 'heute eingegangen';
     const zahlung = a.bezahlt ? 'bezahlt' : z.zahlungsstatus === 'PARTIALLY_PAID' ? 'teilweise bezahlt'
       : z.zahlungsstatus === 'AUTHORIZED' ? 'Zahlung autorisiert' : 'Zahlung prüfen';
     return `<div class="heute-bestellzeile"><div><strong>${esc(z.kundenname || 'Kunde nicht hinterlegt')} · ${esc(z.orderName || 'Bestellung')}</strong>
@@ -47,7 +48,7 @@ export function warenbestellungenBlock({ daten, lesend = false, lieferantName } 
       <a class="btn btn-sm${!lesend && i === erste ? ' btn-primary' : ''}" href="${esc(ziel)}">${lesend || a.wartet ? 'Bestellung ansehen' : 'Bestellung bearbeiten'}</a></div>`;
   };
   return `<section class="heute-geschaeft" aria-labelledby="heuteWarenbestellungen"><div class="heute-geschaeft-kopf">
-    <h2 id="heuteWarenbestellungen">Warenbestellungen${arbeit.offen === null ? '' : ` · ${arbeit.offen}`}</h2>
+    <h2 id="heuteWarenbestellungen">Warenbestellungen${ohneZahl || arbeit.offen === null ? '' : ` · ${arbeit.offen}`}</h2>
     <p>Offene Warenaufträge mit nächstem Schritt. Bestellwert inklusive Versand und gegebenenfalls auch Muster.</p></div>
     ${!arbeit.verfuegbar ? `<p class="${arbeit.laedt ? 'muted' : 'notice warn'}" role="status">${esc(arbeit.hinweis)}</p>`
       : arbeit.zeilen.length ? arbeit.zeilen.slice(0, SICHTBAR).map(zeile).join('')

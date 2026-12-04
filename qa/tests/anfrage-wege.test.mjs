@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 const sampleSource = readFileSync(new URL('../../assets/tp-sample-request.js', import.meta.url), 'utf8');
-const contactSource = readFileSync(new URL('../../sections/tp-start-kontakt.liquid', import.meta.url), 'utf8');
+// CSS liegt seit 25.11.2026 in assets/tp-start-kontakt.css (laedt nur, wo die Section rendert)
+const contactSource = readFileSync(new URL('../../sections/tp-start-kontakt.liquid', import.meta.url), 'utf8') + readFileSync(new URL('../../assets/tp-start-kontakt.css', import.meta.url), 'utf8');
 function node() {
   const attributes = new Map(), handlers = new Map();
   return { value: '', required: false, hidden: false, textContent: '', children: [], attributes, handlers,
@@ -68,6 +69,13 @@ test('Mehrbahnen-Zuschnitt und optionaler Raum bleiben in der vorbereiteten Verl
   const p=samplePage('?'+params);assert.match(p.message.value,/Zuschnitt: 2 × \(400 × 560 cm\)/);assert.match(p.message.value,/Raum: 550 × 660 cm/);
   assert.match(p.message.value,/Breite 400 cm, Länge 1120 cm/);
   const normal=samplePage('?thema=verlegung&produkt=Alvento');assert.doesNotMatch(normal.message.value,/Zuschnitt:|Raum: 550/);
+});
+test('Thema maler: Betreff Maleranfrage, PLZ und Telefon sichtbar, Nachricht vorgeschlagen',()=>{
+  const p=samplePage('?thema=maler');
+  assert.equal(p.hidden.get('Betreff').value,'Maleranfrage');
+  assert.equal(p.root.getAttribute('data-anfrage-felder'),'');
+  assert.match(p.message.value,/Malerarbeiten/);
+  const mitText=samplePage('?thema=maler',{message:'Mein Text'});assert.equal(mitText.message.value,'Mein Text');
 });
 test('Vorhandene Kundennachricht wird durch Kontext nicht ueberschrieben',()=>{
   const p=samplePage('?thema=verlegung&zuschnitt=2%20Bahnen',{message:'Mein bereits geschriebener Text'});assert.equal(p.message.value,'Mein bereits geschriebener Text');

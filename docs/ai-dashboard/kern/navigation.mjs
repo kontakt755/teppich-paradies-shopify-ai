@@ -76,6 +76,19 @@ export function aktualisiereNavZahlen() {
   });
 }
 
+/**
+ * Mitarbeiter sehen nur die taeglichen Hauptpunkte (26.11.2026): was in index.html
+ * data-mitarbeiter-weitere traegt, rueckt in "Weitere Bereiche" - verschoben, nie ausgeblendet.
+ * Die Rolle wechselt nur ueber die Anmeldung (neu geladene Seite), deshalb kein Rueckweg.
+ */
+function ordneMenueFuerRolle() {
+  if (state.session?.benutzer?.rolle !== 'mitarbeiter') return;
+  const menue = document.querySelector('[data-nav-gruppe="weitere"] > .nav-gruppe-menu');
+  if (!menue) return;
+  const neu = [...document.querySelectorAll('#mainnav > [data-mitarbeiter-weitere]')];
+  if (neu.length) menue.prepend(...neu);
+}
+
 /** Nach jedem Zeichnen: aktiven Punkt markieren, Zaehler setzen, "Mehr"-Blatt schliessen. */
 export function aktualisiereNavigation() {
   const view = state.route.view;
@@ -83,13 +96,15 @@ export function aktualisiereNavigation() {
   const kundenTab = !state.route.params.get('kunde') ? state.route.params.get('tab') : null;
   const kundenHauptpunkt = ['bestellungen', 'muster', 'anrufe'].includes(kundenTab) ? kundenTab : null;
   const musterBestellen = state.route.params.get('tab') === 'lieferant' && state.route.params.get('art') === 'muster' && state.route.params.get('af') === 'offen';
-  const einkaufPunkt = musterBestellen ? 'muster' : state.route.params.get('tab') === 'musterlager' ? 'lager' : null;
+  const lieferantenSeite = state.route.params.get('tab') === 'lieferanten' || Boolean(state.route.params.get('lieferant'));
+  const einkaufPunkt = musterBestellen ? 'muster' : lieferantenSeite ? 'lieferanten' : state.route.params.get('tab') === 'musterlager' ? 'lager' : null;
   document.querySelectorAll('[data-nav]').forEach(a => {
     const tabPasst = view !== 'kunden' || (a.dataset.navTab || null) === kundenHauptpunkt;
     const einkaufPasst = view !== 'einkauf' || (a.dataset.navEinkauf || null) === einkaufPunkt;
     if (a.dataset.nav === view && tabPasst && einkaufPasst) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  ordneMenueFuerRolle();
   aktualisiereGruppen();
   aktualisiereNavZahlen();
   const mehr = $('#navToggle');

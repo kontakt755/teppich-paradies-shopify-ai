@@ -21,7 +21,7 @@ import { viewMusterEtikettenStatus, musterEtikettenStatusKlick } from './muster-
 import { musterlagerBlock, musterlagerEingabe } from './lexikon-musterlager.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
 import { ZEICHEN } from '../lib/ampel.mjs';
-import { ampelPlakette, ampelRand } from '../bausteine/ampel.mjs';
+import { ampelPlakette, ampelRand, ausgelaufenPlakette } from '../bausteine/ampel.mjs';
 
 export const lexikon = {
   liste: null, loadingListe: false, listeKey: null,
@@ -50,11 +50,12 @@ function ensureLexikonListe() {
   const q = state.route.params.get('lq') || '';
   const seite = state.route.params.get('lseite') || '1';
   const ampel = ampelFilter();
-  const key = `${q}::${seite}::${ampel}`;
+  const alt = state.route.params.get('lalt') === '1' ? '1' : '';
+  const key = `${q}::${seite}::${ampel}::${alt}`;
   if (lexikon.listeKey === key && (lexikon.liste || lexikon.loadingListe)) return;
   lexikon.listeKey = key;
   lexikon.loadingListe = true;
-  fetchEinkauf(`/api/lexikon/liste?${new URLSearchParams({ q, page: seite, ...(ampel ? { ampel } : {}) })}`).then(d => {
+  fetchEinkauf(`/api/lexikon/liste?${new URLSearchParams({ q, page: seite, ...(ampel ? { ampel } : {}), ...(alt ? { ausgelaufen: alt } : {}) })}`).then(d => {
     if (lexikon.listeKey !== key) return; // Antwort einer aelteren Eingabe
     lexikon.liste = d; lexikon.loadingListe = false;
     if (state.route.view === 'lexikon') render();
@@ -232,8 +233,8 @@ function lexikonTrefferKarte(p) {
   return `<div class="lex-karte${ampelRand(p.ampel?.stufe, 'karte')}" data-lex-open="${esc(p.handle)}" tabindex="0" role="button">
     ${bild}
     <div>
-      <div class="t">${esc(p.titel)}</div>
-      <div class="m">${p.produktgruppe ? esc(p.produktgruppe) : NICHT_HINTERLEGT} · ${p.farbenAnzahl} Farbe${p.farbenAnzahl === 1 ? '' : 'n'}</div>
+      <div class="t">${esc(p.titel)}${p.status === 'ARCHIVED' ? ` ${ausgelaufenPlakette()}` : ''}</div>
+      <div class="m">${p.produktgruppe ? esc(p.produktgruppe) : NICHT_HINTERLEGT} · ${p.farbenAnzahl} Farbe${p.farbenAnzahl === 1 ? '' : 'n'}${p.ausgelaufeneFarben ? ` · ${p.ausgelaufeneFarben} ausgelaufen` : ''}</div>
       ${ampelZeile(p.ampel)}
       ${suchHinweisKurz(p)}
       ${offeneBestellungenKurz(p)}
@@ -248,7 +249,7 @@ function lexikonTrefferKarte(p) {
  * Lieferanten und, wenn die Nummer eine Farbe trifft, Farbe und Farbnummer.
  */
 function suchHinweisKurz(p) {
-  const farben = (p.passend || []).map(f => `<b>${esc(f.farbe || 'Variante')}</b>${f.farbnummer ? ` · Farbnr. ${esc(f.farbnummer)}` : ''}`);
+  const farben = (p.passend || []).map(f => `<b>${esc(f.farbe || 'Variante')}</b>${f.farbnummer ? ` · Farbnr. ${esc(f.farbnummer)}` : ''}${f.ausgelaufen ? ` ${ausgelaufenPlakette()}` : ''}`);
   if (p.passendMehr) farben.push(`+${esc(p.passendMehr)} weitere`);
   return `${p.lieferantName ? `<div class="m small muted">Beim Lieferanten: ${esc(p.lieferantName)}</div>` : ''}${farben.length ? `<div class="m">Passende Farbe: ${farben.join('; ')}</div>` : ''}`;
 }
@@ -281,6 +282,13 @@ function ampelKopf(d) {
   </div>`;
 }
 
+/** Umschalter "Ausgelaufene": alle alten Kollektionen und geloeschten Farben an einer Stelle. */
+function ausgelaufenKnopf(d) {
+  const a = d?.ausgelaufen;
+  if (!a || (!a.anzahl && !a.filter)) return '';
+  return `<p class="lex-ausgelaufen"><button type="button" class="btn btn-sm" data-param="lalt" data-value="${a.filter ? '' : '1'}" aria-pressed="${a.filter}">${a.filter ? '← Wieder aktuelle Produkte zeigen' : `Ausgelaufene Kollektionen und Farben (${a.anzahl.toLocaleString('de-DE')})`}</button></p>`;
+}
+
 function viewLexikonListe() {
   ensureLexikonListe();
   const q = state.route.params.get('lq') || '';
@@ -296,8 +304,9 @@ function viewLexikonListe() {
   const t = d.treffer;
   // Ohne Suchbegriff zuerst die Suche anbieten statt 638 Produkte in Shop-Reihenfolge -
   // die Liste bleibt einen Klick entfernt ("Alle durchblättern").
-  if (!q && !ampel && !state.route.params.get('lalle')) {
-    return `${toolbar}${ampelKopf(d)}
+  const nurAltes = !!d.ausgelaufen?.filter;
+  if (!q && !ampel && !nurAltes && !state.route.params.get('lalle')) {
+    return `${toolbar}${ausgelaufenKnopf(d)}${ampelKopf(d)}
       <div class="empty search-hint"><strong>${d.anzahl} Produkte in der Suche.</strong> Tippe ein, was der Kunde genannt hat – das Lexikon findet das Produkt samt Lieferanten-Artikelnummer und Link. <button type="button" class="btn btn-sm" data-param="lalle" data-value="1">Alle durchblättern</button>
       <div class="small muted" style="margin-top:6px">Stand: ${esc(fmtDateTime(d.erstellt))}</div></div>`;
   }
@@ -310,8 +319,8 @@ function viewLexikonListe() {
     : emptyState(q ? 'Keine Treffer.' : 'Noch keine Produkte.', q ? 'Begriff prüfen oder anders schreiben.' : '');
   // Mit Filter nennt die Zahl am Knopf die Menge - hier keine zweite Trefferzahl.
   const zeile = ampel ? `${q ? `Suche „${esc(q)}" · ` : ''}Stand: ${esc(fmtDateTime(d.erstellt))}`
-    : `${q ? `${t.count} Treffer für „${esc(q)}"` : `${d.anzahl} Produkte`} · Stand: ${esc(fmtDateTime(d.erstellt))}`;
-  return `${toolbar}${ampelKopf(d)}
+    : `${q ? `${t.count} Treffer für „${esc(q)}"` : nurAltes ? `${t.count} Produkte mit Ausgelaufenem` : `${d.anzahl} Produkte`} · Stand: ${esc(fmtDateTime(d.erstellt))}`;
+  return `${toolbar}${ausgelaufenKnopf(d)}${ampelKopf(d)}
     <p class="small muted" style="margin:-4px 0 10px">${zeile}</p>
     <div class="lex-treffer">${t.items.length ? t.items.map(lexikonTrefferKarte).join('') : leer}</div>
     ${pages}`;
@@ -405,7 +414,7 @@ function produktKarte(p, normaleVarianten, ampel = null) {
     fakt('Florhöhe', eig.florhoehe ? esc(eig.florhoehe) : ''),
     fakt('Gesamtstärke', eig.gesamtstaerke ? esc(eig.gesamtstaerke) : ''),
     fakt('Rücken', eig.ruecken ? esc(eig.ruecken) : ''),
-    `<div><dt>Muster</dt><dd>${muster}</dd></div>`,
+    p.geloescht ? '' : `<div><dt>Muster</dt><dd>${muster}</dd></div>`,
   ].join('');
   return `<section class="card lex-produkt">
     <div class="lex-produkt-kopf">
@@ -413,21 +422,22 @@ function produktKarte(p, normaleVarianten, ampel = null) {
       <div class="lex-produkt-titel">
         <div class="gruppe">${p.produktgruppe ? esc(p.produktgruppe) : NICHT_HINTERLEGT}${statusHinweis(p.status)}</div>
         <h1>${esc(p.titel)}</h1>
+        ${p.status === 'ARCHIVED' ? `<p>${ausgelaufenPlakette()} <span class="small">Nicht mehr im Shop und nicht mehr lieferbar. Die Angaben bleiben für Muster und alte Bestellungen stehen.</span></p>` : ''}
         ${ampelZeile(ampel)}
       </div>
       ${minPreis ? `<div class="lex-produkt-preis"><span>ab</span><b>${esc(preisText(minPreis.betrag, minPreis.einheit))}</b></div>` : ''}
     </div>
     <dl class="lex-fakten">${fakten}</dl>
     ${farben.length ? `<div class="lex-abschnitt"><h3>${farben.length === 1 ? 'Farbe' : `${farben.length} Farben`}</h3><div class="lex-farben">${farben.map((f) => `<span>${esc(f)}</span>`).join('')}</div></div>` : ''}
-    <div class="lex-produkt-fuss">
+    ${p.geloescht ? '' : `<div class="lex-produkt-fuss">
       ${p.shopUrl ? `<a class="btn btn-primary" href="${esc(p.shopUrl)}" target="_blank" rel="noopener">Im Shop ansehen ↗</a>` : `<span class="btn" aria-disabled="true">Im Shop ansehen (${NICHT_HINTERLEGT})</span>`}
       ${p.adminUrl ? `<a class="btn" href="${esc(p.adminUrl)}" target="_blank" rel="noopener">Im Shopify-Admin ↗</a>` : `<span class="btn" aria-disabled="true">Im Shopify-Admin (${NICHT_HINTERLEGT})</span>`}
-    </div>
+    </div>`}
   </section>`;
 }
 
 // Shopify-Status in Klartext. "Aktiv" ist der Normalfall und steht nicht da - nur Abweichungen.
-const PRODUKT_STATUS = { DRAFT: 'Entwurf – nicht im Shop', ARCHIVED: 'archiviert – nicht im Shop', UNLISTED: 'nicht gelistet' };
+const PRODUKT_STATUS = { DRAFT: 'Entwurf – nicht im Shop', ARCHIVED: 'ausgelaufen – nicht mehr im Shop', UNLISTED: 'nicht gelistet' };
 function statusHinweis(status) {
   if (!status || status === 'ACTIVE') return '';
   return ` · ${esc(PRODUKT_STATUS[status] || String(status).toLowerCase())}`;
@@ -620,6 +630,32 @@ function musterBestellZeile(v) {
   </tr>`;
 }
 
+/**
+ * Geloeschte Farben (lexikon-verlauf.mjs): nur zum Nachschlagen alter Bestellungen - bewusst ohne
+ * Preis, Bestellknopf und Mengenhilfe, damit niemand sie neu verkauft.
+ */
+function ausgelaufeneFarbenBlock(varianten = [], passende = new Set()) {
+  if (!varianten.length) return '';
+  const zeile = (v) => {
+    const e = v.einkauf || {};
+    const o = v.original || {};
+    return `<tr${passende.has(v) ? ' class="lex-passt"' : ''}>
+      <td data-l="Variante">${lexWert(variantenName(v))}${passende.has(v) ? ' <span class="badge plain">passt zur Suche</span>' : ''}</td>
+      <td data-l="Unsere SKU">${v.sku ? `<code class="mono">${esc(v.sku)}</code>` : NICHT_HINTERLEGT}</td>
+      <td data-l="Lieferant">${lieferantZelle(e.lieferant || o.lieferant)}</td>
+      <td data-l="Artikelnummer">${artikelAngabe({ artikelnummer: e.artikelnummer || o.artikelnummer, produktname: e.produktname }, NICHT_HINTERLEGT)}</td>
+      <td data-l="Farbnummer">${lexWert(e.farbnummer || o.farbnummer)}</td>
+      <td data-l="Zuletzt im Shop">${v.zuletztGesehen ? esc(fmtDate(v.zuletztGesehen)) : NICHT_HINTERLEGT}</td>
+    </tr>`;
+  };
+  const sortiert = [...varianten.filter((v) => passende.has(v)), ...varianten.filter((v) => !passende.has(v))];
+  return `<section class="card" style="margin-bottom:16px"><div class="card-head"><h2>Ausgelaufene Farben (${sortiert.length})</h2></div>
+    <p class="small">${ausgelaufenPlakette()} Nicht mehr im Shop. Nur zum Nachschlagen alter Bestellungen – vor einer Zusage beim Lieferanten fragen.</p>
+    <div class="table-scroll"><table class="tasks compact"><thead><tr><th>Variante</th><th>Unsere SKU</th><th>Lieferant</th><th>Artikelnummer</th><th>Farbnummer</th><th>Zuletzt im Shop</th></tr></thead>
+    <tbody>${sortiert.map(zeile).join('')}</tbody></table></div>
+  </section>`;
+}
+
 /** Mengenhilfe-Widget: Kundenmenge -> Bestellmenge, rechnet ueber /api/lexikon/mengenhilfe (operations/lib/umrechnung.mjs). */
 function mengenhilfeWidget(p, zielVariante, varianten = []) {
   if (!zielVariante || zielVariante.wunschmass) return '';
@@ -716,6 +752,11 @@ function viewLexikonDetail(handle) {
   const normaleVarianten = [...ungefiltert.filter((v) => passende.has(v)), ...ungefiltert.filter((v) => !passende.has(v))];
   const wunschmassVarianten = alleVarianten.filter((v) => v.wunschmass);
   const zielVariante = normaleVarianten[0] || alleVarianten[0];
+  const ehemalige = (p.ehemalige || []).filter((v) => !v.wunschmass);
+  const altePassende = new Set(suchbegriffe(state.route.params.get('lq')).length ? lexikonTreffer(p, suchbegriffe(state.route.params.get('lq'))).varianten.filter((v) => ehemalige.includes(v)) : []);
+  if (p.geloescht) {
+    return `${zurueck}${offeneBestellungenBlock(d.offeneBestellungen, d.wartendeKunden)}${produktKarte(p, [], null)}${ausgelaufeneFarbenBlock(ehemalige, altePassende)}`;
+  }
 
   const bestellTabelle = musterVarianten.length
     ? `${bestellwegKopf(musterVarianten)}<div class="table-scroll"><table class="tasks compact"><thead><tr><th>Unsere SKU</th><th>Lieferant</th><th>Original-Artikelnummer</th><th>Original beim Lieferanten</th></tr></thead>
@@ -734,6 +775,7 @@ function viewLexikonDetail(handle) {
     ${musterEtikettenBlock(p)}
     ${fuersKundengespraech(p, normaleVarianten)}
     <section class="card" id="lexBestellen" style="margin-bottom:16px"><div class="card-head"><h2>Zum Bestellen</h2></div>${bestellTabelle}</section>
+    ${ausgelaufeneFarbenBlock(ehemalige, altePassende)}
     ${internesDetails(p)}`;
 }
 

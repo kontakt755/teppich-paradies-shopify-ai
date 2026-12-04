@@ -1,22 +1,8 @@
-{%- if request.page_type == 'product' and section.id contains '__main' and product.selected_variant == blank and raumteile.size == 4 -%}
-  {%- assign tp_raumfarbe = raumteile | first -%}
-  {%- assign tp_farbindex = raumteile[1] | plus: 0 -%}
-  {%- assign tp_raumvariante = blank -%}
-  {%- for tp_variant in product.variants -%}
-    {%- if tp_variant.options[tp_farbindex] == tp_raumfarbe and tp_variant.available -%}
-      {%- assign tp_raumvariante = tp_variant -%}
-      {%- break -%}
-    {%- endif -%}
-  {%- endfor -%}
-  {%- if tp_raumvariante != blank and tp_raumvariante.id != product.selected_or_first_available_variant.id -%}
-    <script>
-      (() => {
-        const url = new URL(window.location.href);
-        if (!url.searchParams.has('variant')) {
-          url.searchParams.set('variant', '{{ tp_raumvariante.id }}');
-          window.location.replace(url.href);
-        }
-      })();
-    </script>
-  {%- endif -%}
-{%- endif -%}
+{%- comment -%}
+  Leerer Platzhalter, wird nirgends eingebunden (w-526, 2026-12-01).
+  Frueher leitete diese Datei Produktseiten auf die Farbe des Raumbilds um;
+  dadurch luden die Seiten zweimal. Die Datei bleibt, weil der Preview-Push
+  nichts loescht: Fehlt sie im Repository, bricht jeder Deploy mit PREVIEW_DIFF
+  ab. Entfernen erst, wenn sie auch von beiden Wechsel-Themes genommen wird
+  (.ai/DEPLOYMENT-TROUBLESHOOTING.md).
+{%- endcomment -%}

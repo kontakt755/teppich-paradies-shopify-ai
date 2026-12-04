@@ -28,14 +28,20 @@ test('beide Vorlagen setzen den Kompakt-Block hinter die Einleitung', () => {
     const bloecke = Object.entries(kopf.blocks).filter(([, b]) => b.type === 'tp-mobil-kompakt');
     assert.equal(bloecke.length, 1, `${vorlage}: genau ein Kompakt-Block`);
     const reihenfolge = kopf.block_order;
-    const beschreibung = reihenfolge.findIndex((id) => kopf.blocks[id]?.settings?.text === '{{ closest.collection.description }}');
+    const beschreibung = reihenfolge.findIndex((id) => kopf.blocks[id]?.settings?.text === '{{ closest.collection.description }}'
+      || (kopf.blocks[id]?.type === 'tp-kategorie-text' && kopf.blocks[id].settings.teil === 'einleitung'));
     assert.ok(beschreibung >= 0, `${vorlage}: Beschreibungsblock gefunden`);
     assert.equal(reihenfolge[beschreibung + 1], bloecke[0][0], `${vorlage}: Kompakt-Block steht direkt hinter der Einleitung`);
   }
 });
 
-test('der Musterkasten steht am Handy im Raster, vor dem Raster nur ab 750 px', () => {
-  assert.match(lies('sections/main-collection.liquid'), /tp-teppichboden-kampagne-kasten', variante: 'einschub'/);
-  assert.match(lies('sections/tp-teppichboden-kampagne.liquid'), /variante: 'nur-desktop'/);
-  assert.match(lies('assets/tp-teppichboden-kampagne.css'), /\.tp-tbk--einschub \{ display: none; \}/);
+test('der Musterkasten steht im Raster: am Handy nach Karte 4, ab 750 px nach Karte 6, nicht davor', () => {
+  const raster = lies('sections/main-collection.liquid');
+  assert.match(raster, /tp-teppichboden-kampagne-kasten', variante: 'einschub'/);
+  assert.match(raster, /tp-teppichboden-kampagne-kasten', variante: 'einschub-breit'/);
+  assert.match(raster, /forloop\.index == 6/);
+  assert.doesNotMatch(lies('sections/tp-teppichboden-kampagne.liquid'), /variante: 'nur-desktop'/);
+  const css = lies('assets/tp-teppichboden-kampagne.css');
+  assert.match(css, /\.tp-tbk--einschub \{ display: none; \}/);
+  assert.match(css, /\.tp-tbk-section:not\(:has\(\.tp-tbk\)\) \{ display: none; \}/);
 });

@@ -59,3 +59,9 @@ test('reine Funktion und extreme Zahlen erzeugen kein Infinity', () => {
   assert.equal(a.flaecheM2, null); assert.equal(a.durchmesserCm, null);
   assert.ok(a.fehlend.some(t => /Zahlenbereich/.test(t)));
 });
+test('unregelmaessige Formen: weder Flaeche noch Gewicht noch Packmasse erfunden', () => {
+  const a = berechnePackhilfe([p({ form: 'andere', breiteCm: 200, laengeCm: 100 })], { verpackungKg: 1 });
+  for (const k of ['flaecheM2', 'produktgewichtKg', 'bruttogewichtKg', 'rollenachseCm', 'durchmesserCm', 'laengeCm', 'breiteCm', 'hoeheCm']) assert.equal(a[k], null, k);
+  assert.deepEqual(a.fehlend, ['Position synthetisch: unregelmäßige Form – Fläche, Gewicht und Packmaße selbst ermitteln']);
+  assert.equal(berechnePackhilfe([p(), p({ form: 'andere' })]).flaecheM2, null, 'keine Teilsumme');
+});

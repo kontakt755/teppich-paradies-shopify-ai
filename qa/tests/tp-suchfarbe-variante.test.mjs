@@ -382,6 +382,57 @@ test('Teppich nach Mass: nur fuers Einfassen freigegebene Farben', async () => {
   assert.equal((await wahl(p, suche('grauer teppich'))).option1, 'Anthrazit');
 });
 
+// Herstellerfarbwelt (w-445, 2026-11-30): Die Farbwoerter bei Vorwerk wurden am Bild
+// gemessen; der Hersteller fuehrt z. B. 4H83 "Grau Dunkel" als gruen. Die erste Stelle der
+// Farbnummer nennt seine Farbwelt (1 rot, 2 gelb, 3 blau, 4 gruen, 5 grau ...).
+function vorwerk(farben, vendor = 'Vorwerk') {
+  const p = produkt(farben.map(([name, code]) => variante(name, '400 cm', { metafields: { custom: { farbcode: { value: code } } } })));
+  p.vendor = vendor;
+  return p;
+}
+const barista = () => vorwerk([
+  ['Nachtblau Hell (3S20)', '3S20'], ['Grau Dunkel (4H83)', '4H83'], ['Grau Hell (5Y34)', '5Y34'], ['Aubergingrau (7H46)', '7H46'],
+]);
+
+test('Herstellerfarbwelt: gruen gefuehrte "Grau"-Variante ist keine graue Vorschau', async () => {
+  for (const g of [suche('teppichboden grau'), schnellsuche('teppichboden grau'), farbfilter(['Grau'])]) {
+    const p = barista();
+    p.selected_variant = p.variants[1];
+    assert.equal((await wahl(p, g)).option1, 'Grau Hell (5Y34)');
+  }
+});
+
+test('Herstellerfarbwelt: blau, rot und gelb ebenso; braun, beige, weiss und schwarz bleiben', async () => {
+  const bunt = vorwerk([['Moosgrau (3S45)', '3S45'], ['Mauvegrau (1Q18)', '1Q18'], ['Steingrau (2G99)', '2G99'], ['Anthrazit (4J06)', '4J06']]);
+  assert.equal(await wahl(bunt, suche('grau')), null);
+  assert.equal(await wahl(bunt, suche('anthrazit')), null);
+  for (const [name, code] of [['Anthrazit (9G58)', '9G58'], ['Dunkeltaupe (7G96)', '7G96'], ['Taupe (8L89)', '8L89'], ['Greige (6D02)', '6D02']]) {
+    const p = vorwerk([['Grau Dunkel (4H83)', '4H83'], [name, code]]);
+    assert.equal((await wahl(p, suche('grauer teppichboden'))).option1, name);
+  }
+});
+
+test('Herstellerfarbwelt: gilt auch fuer den Beige-Filter, nicht fuer andere Farben', async () => {
+  const p = vorwerk([['Taupe (4G96)', '4G96'], ['Sand (8H81)', '8H81']]);
+  assert.equal((await wahl(p, farbfilter(['Beige']))).option1, 'Sand (8H81)');
+  const blau = vorwerk([['Blaugrau (4J99)', '4J99']]);
+  assert.equal((await wahl(blau, farbfilter(['Blau']))).option1, 'Blaugrau (4J99)');
+});
+
+test('Herstellerfarbwelt: wer die Farbwelt mitsucht, behaelt sie (blaugrau, Filter Grau + Blau)', async () => {
+  const p = vorwerk([['Blaugrau (3S18)', '3S18'], ['Grau (5U23)', '5U23']]);
+  assert.equal((await wahl(p, suche('blaugrau'))).option1, 'Blaugrau (3S18)');
+  assert.equal((await wahl(p, farbfilter(['Blau', 'Grau']))).option1, 'Blaugrau (3S18)');
+  assert.equal((await wahl(p, suche('grau'))).option1, 'Grau (5U23)');
+});
+
+test('Herstellerfarbwelt: andere Marken und fehlende Farbnummer bleiben unveraendert', async () => {
+  const fremd = vorwerk([['Grau Dunkel (4381)', '4381'], ['Grau Hell (5001)', '5001']], 'Teppich Paradies');
+  assert.equal((await wahl(fremd, suche('grau'))).option1, 'Grau Dunkel (4381)');
+  const ohneNummer = vorwerk([['Grau Dunkel', '']]);
+  assert.equal((await wahl(ohneNummer, suche('grau'))).option1, 'Grau Dunkel');
+});
+
 // Groessensuche verwendet dieselbe Auswahlquelle; keinerlei neue Variante.
 function standardteppich() {
   const p = produkt([
@@ -671,6 +722,7 @@ const feldEngine = new Liquid({
     'tp-suchfarbe-variante': ohneDoc('snippets/tp-suchfarbe-variante.liquid'),
     'tp-suchfarbe-gruppen': ohneDoc('snippets/tp-suchfarbe-gruppen.liquid'),
     'tp-farbe-daten': '',
+    'tp-farbfeld-flach': ohneDoc('snippets/tp-farbfeld-flach.liquid'),
   },
 });
 feldEngine.registerFilter('image_url', (media) => media?.src || '');

@@ -24,7 +24,8 @@ function shopTeil(shop, jetzt) {
   if (!shop) return { text: 'Shop-Kontrolle lädt …', ton: '', href: '#/shopwache' };
   if (!shop.verfuegbar) return { text: 'Shop-Kontrolle noch nie gelaufen', ton: 'warn', href: '#/shopwache' };
   const stunden = shop.geprueftAm ? (jetzt.getTime() - Date.parse(shop.geprueftAm)) / 3_600_000 : null;
-  if (shop.ampel === 'rot') return { text: 'Shop hat ein Problem', ton: 'crit', href: '#/shopwache' };
+  // Rot steht schon unter "Probleme" (To-do shopwache bzw. "Technik: N Störungen") - nicht zweimal (w-506).
+  if (shop.ampel === 'rot') return null;
   if (shop.ampel === 'gelb') return { text: 'Shop: Auffälligkeiten', ton: 'warn', href: '#/shopwache' };
   if (stunden === null || stunden > STUMM_STUNDEN) return { text: 'Shop-Kontrolle meldet sich nicht', ton: 'warn', href: '#/shopwache' };
   return { text: 'Shop in Ordnung', ton: '', href: '#/shopwache' };
@@ -66,14 +67,25 @@ function fristTeil(tasks, jetzt) {
 }
 
 /**
+ * Faellige Lexware-Angebote (w-515): standen bis 03.12. nur unter Kunden › Angebote. Ein Teil der
+ * Zeile, keine eigene Karte und kein To-do - die Liste mit den Anruf-Knoepfen bleibt dort.
+ * null = nicht geladen oder Rolle sieht Lexware nicht; 0 = nichts zu sagen.
+ */
+function angeboteTeil(lexwareFaellig) {
+  if (!lexwareFaellig) return null;
+  return { text: `${plural(lexwareFaellig, 'Angebot', 'Angebote')} nachfassen`, ton: 'warn', href: '#/kunden?tab=angebote' };
+}
+
+/**
  * @param {object} p
  * @param {object|null|undefined} p.shop   /api/shopwache/status; undefined = Rolle sieht sie nicht
  * @param {object[]} p.tasks               normalisierte Aufgaben (state.tasks)
  * @param {boolean} p.aufgabenGeladen      issues.json da? Sonst keine "0 Entscheidungen" behaupten
  * @param {boolean} [p.kzOffen]            Kennzahlen-Kacheln aufgeklappt (Parameter kz)
+ * @param {number|null} [p.lexwareFaellig] heute faellige Lexware-Angebote; null = nicht geladen
  */
-export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, jetzt = new Date() }) {
-  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), entscheidungTeil(tasks, aufgabenGeladen), fristTeil(tasks, jetzt)].filter(Boolean);
+export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, lexwareFaellig = null, jetzt = new Date() }) {
+  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), angeboteTeil(lexwareFaellig), entscheidungTeil(tasks, aufgabenGeladen), fristTeil(tasks, jetzt)].filter(Boolean);
   const html = teile.map(t => {
     const klasse = `inhaber-teil${t.ton ? ` ${t.ton}` : ''}`;
     return t.param !== undefined
@@ -91,7 +103,8 @@ export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffe
 export function nebenbereichZusatz(serviceanfragen, jetzt = new Date()) {
   const offen = (serviceanfragen?.eintraege || []).filter(serviceOffen);
   if (!offen.length) return '';
-  const alter = offen.map(e => Date.parse(e.erstelltAm || (e.datum ? `${e.datum}T00:00:00` : '')))
+  // Eingangsdatum zuerst: erstelltAm ist bei importierten Anfragen nur der Importtag.
+  const alter = offen.map(e => Date.parse(e.datum ? `${e.datum}T00:00:00` : e.erstelltAm || ''))
     .filter(Number.isFinite).map(t => Math.floor((jetzt.getTime() - t) / 86_400_000));
   const aeltest = alter.length ? Math.max(...alter) : null;
   return esc(` · ${plural(offen.length, 'offene Anfrage', 'offene Anfragen')}${aeltest >= 1 ? `, älteste seit ${plural(aeltest, 'Tag', 'Tagen')}` : ''}`);

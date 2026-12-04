@@ -3,11 +3,12 @@
  *
  * Flaechenware wird in 0,01-m²-Einheiten verkauft - ein Teppich mit 10 m²
  * hat die Menge 1000. Kundenseitig zaehlt deshalb jede Warenkorbzeile als
- * ein Artikel (Anzahl der Positionen). Die Regel steht in
- * snippets/tp-cart-artikelzahl.liquid (cart.items.size).
+ * ein Artikel; Bestandteile eines konfigurierten Teppichs ("Zu Teppich")
+ * zaehlen nicht mit. Dieselbe Regel wie in
+ * snippets/tp-cart-artikelzahl.liquid.
  *
  * Die Zahl wird nie aus Mengen addiert. Bringt das Ereignis den ganzen
- * Warenkorb mit (resource.items), zaehlt dessen Zeilen; sonst wird sie aus
+ * Warenkorb mit (resource.items), zaehlen dessen Zeilen; sonst wird sie aus
  * Server-HTML mit der Marke data-tp-artikelzahl gelesen:
  *   1. aus den Sections, die das Ereignis mitbringt (Drawer und
  *      Warenkorbseite, snippets/cart-products.liquid),
@@ -32,16 +33,28 @@ export function artikelzahlAusHtml(html) {
 }
 
 /**
+ * @param {any[]} items - Zeilen aus /cart.js oder /cart/change.js
+ * @returns {number} Artikel: ein Teppich samt Kette und Zuschnitt ist einer
+ */
+export function artikelzahlAusZeilen(items) {
+  const eigenschaft = (zeile, name) => String(zeile?.properties?.[name] ?? '').trim();
+  const teppiche = new Set(
+    items.filter((z) => !eigenschaft(z, 'Zu Teppich')).map((z) => eigenschaft(z, '_Gruppe')).filter(Boolean)
+  );
+  return items.filter((z) => !(eigenschaft(z, 'Zu Teppich') && teppiche.has(eigenschaft(z, '_Gruppe')))).length;
+}
+
+/**
  * Die Zahl, die ein cart:update schon vom Server mitbringt.
  *
  * @param {{ resource?: { items?: unknown[], item_count?: number }, data?: { sections?: Record<string, string>, source?: string, itemCount?: number } }} [detail]
  * @returns {number | null} null, wenn sie nachgeladen werden muss
  */
 export function artikelzahlAusEreignis(detail) {
-  // Ganzer Warenkorb im Ereignis (z. B. /cart/change.js): Zeilen zaehlen.
+  // Ganzer Warenkorb im Ereignis (z. B. /cart/change.js): Artikel zaehlen.
   // Ein einzelner Artikel aus /cart/add.js hat kein items-Feld.
   const items = detail?.resource?.items;
-  if (Array.isArray(items) && Number.isInteger(detail?.resource?.item_count)) return items.length;
+  if (Array.isArray(items) && Number.isInteger(detail?.resource?.item_count)) return artikelzahlAusZeilen(items);
   const data = detail?.data;
   for (const html of Object.values(data?.sections ?? {})) {
     const zahl = artikelzahlAusHtml(html);

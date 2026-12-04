@@ -1,10 +1,13 @@
 {%- doc -%}
-  Warenkorb: wann kommt dieses Muster? Eine Zeile je Musterposition, drei Faelle
+  Warenkorb: wann kommt dieses Muster? Eine Zeile je Musterposition, vier Faelle
   wie im Musterkonfigurator (assets/tp-sample-checkout.js, tp-sample__lieferzeit):
   1. SKU im Musterlager (Shop-Metafeld custom.muster_sofort, snippets/tp-muster-sofort;
      aelter als 2 Stunden = ungueltig, wie sofortListe in tp-sample-checkout-core.js)
   2. Vorwerk/JAB ohne Tag sonderposten (wie isHerstellerMuster)
-  3. sonst: wir bestellen beim Lieferanten
+  3. Quellprodukt mit Tag muster-direktversand ohne sonderposten: Hersteller
+     schickt direkt, ohne Zahl (Inhaber 01.12.2026, w-513). Das Quellprodukt steht
+     in der Property _Quellprodukt, sonst im Handle muster-<handle>.
+  4. sonst: wir bestellen beim Lieferanten
 
   Werte gemessen 09.11.2026, Shopify-Bestellungen ab 16.10. (Bestellung bis
   Versandbuchung, Werktage Mo-Fr, mittlere 60 % der Faelle): Lieferant 37
@@ -23,6 +26,18 @@
       unless line_item.product.tags contains 'sonderposten'
         assign tpml_fall = 'hersteller'
       endunless
+    endif
+    if tpml_fall == 'lieferant'
+      assign tpml_handle = line_item.properties._Quellprodukt
+      if tpml_handle == blank
+        assign tpml_handle = line_item.product.handle | remove_first: 'muster-'
+      endif
+      assign tpml_quelle = all_products[tpml_handle]
+      if tpml_quelle.tags contains 'muster-direktversand'
+        unless tpml_quelle.tags contains 'sonderposten'
+          assign tpml_fall = 'direkt'
+        endunless
+      endif
     endif
     assign tpml_meta = shop.metafields.custom.muster_sofort.value
     if tpml_meta.stand != blank
@@ -45,6 +60,7 @@
     {%- case tpml_fall -%}
       {%- when 'lager' -%}Muster auf Lager – wir packen es direkt.
       {%- when 'hersteller' -%}Kommt vom Hersteller – Versand meist nach 4–&#8288;10 Werktagen.
+      {%- when 'direkt' -%}Kommt vom Hersteller.
       {%- else -%}Wir bestellen es beim Lieferanten – Versand meist nach 3–&#8288;8 Werktagen.
     {%- endcase -%}
   </p>

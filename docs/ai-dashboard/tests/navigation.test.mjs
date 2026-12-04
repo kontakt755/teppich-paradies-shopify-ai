@@ -159,7 +159,7 @@ test('Muster bestellen und allgemeiner Einkauf haben getrennte Aktivmarkierung; 
 
 test('Hausknopf fuehrt aus jeder Ansicht direkt zur Shop-Uebersicht und steht staendig im Kopf', () => {
   const kopf = teil('<div class="topbar-ort">', '</div>');
-  assert.match(kopf, /class="kopf-start" href="#\/heute" aria-label="Zur Shop-Übersicht"/);
+  assert.match(kopf, /class="kopf-start" href="#\/heute" aria-label="Zu Heute"/);
   assert.ok(!/data-nur-inhaber|data-nicht-mitarbeiter|data-nicht-lesen|\shidden(?:=|\s|>)/.test(kopf.match(/<a [^>]*class="kopf-start"[^>]*>/)[0]));
   assert.ok(!untereLeiste.includes('data-nav="heute"'), 'Hausknopf belegt keinen mobilen Arbeitslistenplatz');
 });

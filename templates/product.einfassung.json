@@ -163,12 +163,17 @@
                   "settings": {
                     "ziel": "#bewertungen"
                   }
+                },
+                "tp_kanten_leiste": {
+                  "type": "tp-kanten-leiste",
+                  "settings": {}
                 }
               },
               "block_order": [
                 "text_xrnftG",
                 "tp_produkt_sterne",
-                "price_custom_Cp66p6"
+                "price_custom_Cp66p6",
+                "tp_kanten_leiste"
               ]
             },
             "tp_vorteile_sales1": {
@@ -424,6 +429,21 @@
                 "titel": "Preis, Lieferzeit und Bestellung"
               },
               "blocks": {}
+            },
+            "tp_farbseiten_links": {
+              "type": "tp-farbseiten-links",
+              "settings": {}
+            },
+            "tp_perfect_mix_1": {
+              "type": "tp-perfect-mix",
+              "name": "TP Perfect Mix",
+              "settings": {
+                "vendor": "JAB Anstoetz",
+                "titel": "Auch als Perfect Mix",
+                "aufpreis_kante": 102,
+                "aufpreis_cover": 55
+              },
+              "blocks": {}
             }
           },
           "block_order": [
@@ -441,6 +461,7 @@
             "tp_einfass_konfigurator_1",
             "tp_einfass_wechsel_1",
             "buy_buttons_eYQEYi",
+            "tp_perfect_mix_1",
             "tp_vertrauen_sales1",
             "tp_vorteile_sales1",
             "tp_service_links_sales1",
@@ -448,6 +469,7 @@
             "tp_produkt_akkordeon_technik",
             "tp_mass_faq_1",
             "text_aEtTtq",
+            "tp_farbseiten_links",
             "tp_bildnachweis_desktop"
           ]
         }
@@ -618,10 +640,24 @@
         "padding-block-start": 48,
         "padding-block-end": 48
       }
+    },
+    "bewertungen": {
+      "type": "tp-bewertungen",
+      "blocks": {
+        "judgeme_widget": {
+          "type": "shopify://apps/judge-me-reviews/blocks/review_widget/61ccd3b1-a9f2-4160-9fe9-4fec8413e5d8",
+          "settings": {}
+        }
+      },
+      "block_order": [
+        "judgeme_widget"
+      ],
+      "settings": {}
     }
   },
   "order": [
     "main",
+    "bewertungen",
     "product_recommendations_qggXJq"
   ]
 }

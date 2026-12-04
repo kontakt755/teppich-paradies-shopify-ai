@@ -330,19 +330,27 @@
       {%- if tp_rc_min_laenge_cm > 0 -%}
         <p class="tp-rwc-note" data-mindest-hint>Mindestbestellmenge: {{ tp_rc_min_laenge_m }} m Länge. Kürzere Längen liefern und berechnen wir mit {{ tp_rc_min_laenge_m }} m.</p>
       {%- endif -%}
-      <p class="tp-rwc-note tp-rwc-note-error" data-error-min hidden>Mindestlänge {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}</p>
+      {%- comment -%}
+        Excellence 2027, Paket C: Die Meldung nennt Feld und erlaubten Bereich
+        (vorher nur "Mindestlaenge 100 cm" - wer "3,5" fuer Meter tippte, erfuhr
+        nicht, dass cm gemeint sind). Feste IDs: snippets/tp-formular haengt den
+        jeweils sichtbaren Fehler per aria-describedby ans Feld und sagt ihn an.
+      {%- endcomment -%}
+      {%- capture tp_rc_grenze_max -%}{%- if tp_rc_max_laenge_cm >= 100 -%}{%- render 'tp-meter-de', cm: tp_rc_max_laenge_cm -%}{%- endif -%}{%- endcapture -%}
+      {%- assign tp_rc_grenze_max = tp_rc_grenze_max | strip -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-min-{{ tp_rc_id }}" data-error-min hidden>Länge {% if tp_rc_grenze_max != blank %}zwischen{% else %}mindestens{% endif %} {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}{% if tp_rc_grenze_max != blank %} und {{ tp_rc_grenze_max }} m{% endif %}. Bitte in cm – z. B. 350 für 3,5 m.</p>
       {%- comment -%}
         Das Attribut heisst noch data-error-comma, meldet aber jede nicht
         lesbare Angabe (Buchstaben, zwei Kommas, Minus).
       {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" data-error-comma hidden>Bitte nur eine Zahl in cm eingeben – zum Beispiel 350.</p>
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-format-{{ tp_rc_id }}" data-error-comma hidden>Bitte nur eine Zahl in cm eingeben – zum Beispiel 350.</p>
       {%- comment -%}
         Der Bestand wird bei Rollenware nicht getrackt, Shopify nimmt also jede
         Menge an. Ohne Obergrenze landete ein Vertipper (4000 statt 400)
         kommentarlos als Bestellung ueber mehrere hundert Quadratmeter im
         Warenkorb. Darueber wird beraten statt blockiert.
       {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" data-error-max hidden></p>
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-max-{{ tp_rc_id }}" data-error-max hidden></p>
       {%- comment -%}
         Bahnen aus dem Raummass-Helfer (z. B. 2 x 200 x 560 statt 1 x 400 x 560):
         eine Warenkorbzeile ueber die Gesamtlaenge, Vermerk "Zuschnitt" fuer
@@ -1171,9 +1179,10 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-busy { background: var(--tp-rwc-surface); color: var(--tp-rwc-muted); border: 1px solid var(--tp-rwc-line); cursor: not-allowed; }
 
   /* Unvollstaendig heisst gedaempft, nicht unsichtbar: der Button bleibt als
-     Ziel erkennbar und sagt beim Klick, was fehlt. */
+     Ziel erkennbar und sagt beim Klick, was fehlt. Grau statt blassem Rot
+     (Optik 03.12.2026): Rot erst, wenn er wirklich bereit ist. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete,
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: var(--tp-hauptaktion, #B0303F); opacity: .45; cursor: not-allowed; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: #ebe8e4; color: #4a443f; border: 0; opacity: 1; cursor: not-allowed; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: #595959; }
 
   /* Grenzen (1 m bis 50 m) bleiben vorlesbar, sichtbar nennen sie die Fehlertexte */
@@ -1187,8 +1196,11 @@
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-mess { color: var(--tp-rwc-muted); }
 
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 12px 0; font-size: var(--tp-fs-sm); line-height: 1.5; color: #595959; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile span:not(:last-child)::after { content: '\00b7'; margin: 0 6px; }
+  /* Trennpunkt VOR jedem Teil; am Zeilenanfang schneidet clip-path ihn weg -
+     so steht nie ein Punkt am Zeilenende oder -anfang. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 12px 0 12px -14px; clip-path: inset(0 0 0 14px); font-size: var(--tp-fs-sm); line-height: 1.5; color: #595959; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile > span { position: relative; padding-left: 14px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile > span::before { content: '\00b7'; position: absolute; left: 5px; top: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-skizze { margin: 0 0 10px; font-size: var(--tp-fs-sm); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-skizze summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
@@ -1310,6 +1322,8 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-text b { font-size: var(--tp-fs-sm); line-height: 1.25; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-text small { font-size: var(--tp-fs-sm); color: #595959; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-preis { font-size: var(--tp-fs-md); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* Paket C: nicht gewaehltes Zubehoer ruhig - der Betrag zaehlt nicht zur Summe. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte:not(:has(input:checked)) .tp-rwc-karte-preis { font-weight: 400; color: #595959; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; align-items: end; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder[hidden] { display: none; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder .tp-rwc-select,
@@ -2175,6 +2189,37 @@ function tpRwcInit{{ tp_rc_id }}() {
     return m ? { id: v.id, title: v.title, price: parseFloat(v.price), breite: parseInt(m[1], 10) } : null;
   }).filter(function (v) { return v && v.breite > 0 && v.price > 0; });
 
+  // Bahnen nebeneinander, jede in vollen Metern; abgerechnet je laufendem
+  // Meter. Die Unterlage darf auch quer zum Teppich liegen (Inhaber
+  // 2026-12-01): ueber alle Breiten und beide Richtungen gewinnt der
+  // guenstigste Zuschnitt, bei Gleichstand der laengs liegende. Bei mehreren
+  // Teppichbahnen (nurLaengs) ist die Raumform unbekannt: dort bleibt es laengs.
+  function haftZuschnitt(varianten, w, len, nurLaengs) {
+    if (!(w > 0 && len > 0)) return null;
+    var beste = null;
+    var kleinste = Infinity;
+    (nurLaengs ? [false] : [false, true]).forEach(function (quer) {
+      varianten.forEach(function (v) {
+        var bahnen = Math.ceil((quer ? len : w) / v.breite - 1e-9);
+        var meter = bahnen * Math.ceil((quer ? w : len) / 100 - 1e-9);
+        var cent = Math.round(meter * v.price);
+        if (cent < kleinste) {
+          kleinste = cent;
+          beste = { v: v, bahnen: bahnen, meter: meter, summe: cent / 100, quer: quer };
+        }
+      });
+    });
+    return beste;
+  }
+
+  // Antirutsch gehoert unter lose Teppiche, nicht unter raumgross verlegten
+  // Teppichboden (Inhaber 2026-12-03, w-446): nur bis 12 m2 anbieten. Ohne
+  // Masse bleibt sie sichtbar, bis die Flaeche feststeht.
+  function haftGroesseOk(w, len) {
+    if (!(w > 0 && len > 0)) return true;
+    return (w * len) / 10000 <= 12 + 1e-9;
+  }
+
   // Zusaetze nur fuer freigegebene Teppichboeden - dieselbe Freigabe wie
   // fuer das Einfassen, damit es genau eine Wahrheit gibt.
   function extrasAllowed() {
@@ -2256,8 +2301,10 @@ function tpRwcInit{{ tp_rc_id }}() {
       var lUmfang = w > 0 && len > 0 ? Math.ceil((2 * (w + len)) / 100 - 1e-9) : 0;
       var lMeterVorschlag = an ? m : geteilt ? 0 : leisteStreifen(lUmfang, mat.rolleCm).meter;
       if (lPreisEl && lPreisV) {
+        // Paket C: nicht angehakt steht der Betrag als Aufpreis ("+ ..."),
+        // damit er nicht wie ein Teil der Summe darunter liest. Nur Anzeige.
         lPreisEl.textContent = lMeterVorschlag > 0
-          ? fmt(lMeterVorschlag * parseFloat(lPreisV.price) / 100) + ' €'
+          ? (an ? '' : '+ ') + fmt(lMeterVorschlag * parseFloat(lPreisV.price) / 100) + ' €'
           : fmt(parseFloat(lPreisV.price) / 100) + ' € / m';
       } else if (lPreisEl) {
         lPreisEl.textContent = '';
@@ -2300,7 +2347,7 @@ function tpRwcInit{{ tp_rc_id }}() {
       }
     }
     if (haftBox) {
-      var showH = allowed && haftVarianten.length > 0;
+      var showH = allowed && haftVarianten.length > 0 && haftGroesseOk(w, len);
       haftBox.hidden = !showH;
       var hAn = showH && haftBox.querySelector('[data-haft-an]').checked;
       var hHint = haftBox.querySelector('[data-haft-hint]');
@@ -2310,34 +2357,23 @@ function tpRwcInit{{ tp_rc_id }}() {
       if (hPreisEl && haftVarianten.length) {
         hPreisEl.textContent = 'ab ' + fmt(Math.min.apply(null, haftVarianten.map(function (v) { return v.price; })) / 100) + ' € / m';
       }
-      var hPreisSetzen = function (b) { if (hPreisEl && b) hPreisEl.textContent = fmt(b.summe) + ' €'; };
-      // Bahnen nebeneinander, jede in voller Laenge; abgerechnet je laufendem
-      // Meter. Von den vorhandenen Breiten gewinnt die guenstigste Variante.
-      var beste = null;
-      if (showH && w > 0 && len > 0) {
-        haftVarianten.forEach(function (v) {
-          var bahnen = Math.ceil(w / v.breite - 1e-9);
-          var meter = bahnen * Math.ceil(len / 100 - 1e-9);
-          var summe = meter * (v.price / 100);
-          if (!beste || summe < beste.summe) beste = { v: v, bahnen: bahnen, meter: meter, summe: summe };
-        });
-      }
+      var hPreisSetzen = function (b) { if (hPreisEl && b) hPreisEl.textContent = (hAn ? '' : '+ ') + fmt(b.summe) + ' €'; };
+      var beste = showH ? haftZuschnitt(haftVarianten, w, len, geteilt) : null;
       hPreisSetzen(beste);
       if (hHint) {
         hHint.textContent = beste
-          ? beste.v.breite + ' cm breit · ' + beste.bahnen + (beste.bahnen === 1 ? ' Bahn' : ' Bahnen') + ' = ' + beste.meter + ' lfm'
+          ? beste.v.breite + ' cm breit · ' + beste.bahnen + (beste.bahnen === 1 ? ' Bahn' : ' Bahnen') + (beste.quer ? ' quer' : '') + ' = ' + beste.meter + ' lfm'
           : 'Von der Rolle, Preis je laufendem Meter';
       }
       if (hAn && beste) {
-        res.items.push({
-          id: beste.v.id,
-          quantity: beste.meter,
-          properties: {
-            'Zu Teppichboden': data.product_title,
-            'Ausführung': beste.v.title,
-            'Bahnen': String(beste.bahnen)
-          }
-        });
+        var hProps = {
+          'Zu Teppichboden': data.product_title,
+          'Ausführung': beste.v.title,
+          'Bahnen': String(beste.bahnen)
+        };
+        // Fuer Zuschnitt und Verlegung: die Bahnen liegen quer zum Teppich.
+        if (beste.quer) hProps['Verlegung'] = 'quer zum Teppich';
+        res.items.push({ id: beste.v.id, quantity: beste.meter, properties: hProps });
         res.sum += beste.summe;
         res.rows.push(['Haftunterlage · ' + beste.meter + ' m', beste.summe]);
         res.lines.push('+ Haftunterlage: ' + beste.meter + ' m × ' + fmt(beste.v.price / 100) + ' € = ' + fmt(beste.summe) + ' €');
@@ -2573,6 +2609,10 @@ function tpRwcInit{{ tp_rc_id }}() {
     var wFehler = (raum && wunschInput) ? ART.parseMass(wunschInput.value, einheitAktiv).fehler : '';
     var wBad = wFehler === 'ungueltig' || wFehler === 'negativ';
     if (wBad) wErr = errComma ? errComma.textContent : 'Bitte nur eine Zahl eingeben – zum Beispiel 250 (cm) oder 2,50 m.';
+    if (raum && !wBad && wErr && wErr !== 'leer') {
+      var tausch = ART.tauschHinweis(w, ART.parseMass(lengthInput.value, einheitAktiv).cm, WUNSCH_MIN_CM, maxRaumBreite(), 100, MAX_LENGTH_CM);
+      if (tausch) wErr = 'Breiter als ' + maxRaumBreite() + ' cm geht nicht aus einem Stück. ' + tausch;
+    }
     if (wunschError) {
       wunschError.textContent = (raum && wErr && wErr !== 'leer') ? wErr : '';
       wunschError.hidden = !wunschError.textContent;
@@ -2757,10 +2797,13 @@ function tpRwcInit{{ tp_rc_id }}() {
       var fehltJetzt = fehlendesFeld();
       if (extras && extras.leisteInvalid) ctaHint.textContent = extras.leisteInvalidField === 'hoehe' ? 'Bitte eine lieferbare Fußleisten-Höhe wählen' : 'Bitte Fußleisten-Länge angeben';
       else if (extras && extras.holzInvalid) ctaHint.textContent = 'Bitte Länge und Farbe der Sockelleiste angeben';
-      else if (wErr && wErr !== 'leer') ctaHint.textContent = wErr;
-      else if (lenFehler === 'ungueltig' || lenFehler === 'negativ') ctaHint.textContent = errComma ? errComma.textContent : 'Bitte Länge prüfen';
-      else if (!errMin.hidden) ctaHint.textContent = errMin.textContent;
-      else if (tooLong && errMax) ctaHint.textContent = errMax.textContent;
+      // Paket C: Die ausfuehrliche Meldung steht einmal, direkt am Feld
+      // (wunschError, errComma, errMin, errMax). Hier nur der Verweis aufs
+      // Feld - vorher stand derselbe Satz zweimal untereinander.
+      else if (wErr && wErr !== 'leer') ctaHint.textContent = wunschError ? 'Bitte Breite prüfen' : wErr;
+      else if (lenFehler === 'ungueltig' || lenFehler === 'negativ') ctaHint.textContent = 'Bitte Länge prüfen';
+      else if (errMin.dataset.tpRechner === '1') ctaHint.textContent = 'Bitte Länge prüfen';
+      else if (tooLong && errMax) ctaHint.textContent = 'Bitte Länge prüfen';
       else if (blocked) ctaHint.textContent = 'Bitte Länge prüfen';
       else if (fehltJetzt && fehltJetzt.feld === 'breite') ctaHint.textContent = 'Bitte Breite eingeben';
       else if (fehltJetzt) ctaHint.textContent = 'Bitte Länge eingeben';
@@ -2909,8 +2952,9 @@ function tpRwcInit{{ tp_rc_id }}() {
         var breiteFehlt = fehlt.feld === 'breite';
         // Sind beide Felder leer, nennt die Meldung auch beide - sonst tippt
         // der Kunde die Breite ein und stoesst sofort auf die naechste Huerde.
-        var fehlerText = breiteFehlt ? (wunschError && !wunschError.hidden ? wunschError.textContent : '')
-          : (!errMin.hidden ? errMin.textContent : (errMax && !errMax.hidden ? errMax.textContent : ''));
+        // Paket C: steht die Meldung schon am Feld, hier nur der Verweis.
+        var fehlerText = breiteFehlt ? (wunschError && !wunschError.hidden ? 'Bitte Breite prüfen.' : '')
+          : (!errMin.hidden || (errMax && !errMax.hidden) ? 'Bitte Länge prüfen.' : '');
         ctaHint.textContent = fehlerText || ((breiteFehlt && !lenRaw)
           ? 'Bitte Breite und Länge eingeben.'
           : (breiteFehlt ? 'Bitte Breite eingeben.' : 'Bitte Länge eingeben.'));

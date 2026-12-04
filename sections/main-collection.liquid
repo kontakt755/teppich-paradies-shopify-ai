@@ -65,6 +65,14 @@
     {% if section.settings.enable_infinite_scroll == false %}
       {% assign products_per_page = section.settings.products_per_page %}
     {% endif %}
+    {%- comment -%}
+      Reste & Sonderposten: alle Produkte auf eine Seite (bis 50 = 25 Rollen mit
+      Kettelteppich), sonst greift das Ausblenden der Kettel-Karten unten nicht.
+      Bei 18 Rollen (36 Produkten) standen am 03.12. je Rolle zwei Karten (w-448).
+    {%- endcomment -%}
+    {%- if collection.handle == 'reste-sonderposten' -%}
+      {%- assign products_per_page = 50 -%}
+    {%- endif -%}
 
     {%- liquid
       assign tp_gruppe_aktiv = false
@@ -102,9 +110,9 @@
       # Reste & Sonderposten: der Kettelteppich einer Restrolle (service.einfass_basis
       # zeigt auf die Rolle) bekommt keine eigene Karte, solange seine Rolle in der
       # Liste steht - die Rollenkarte verlinkt ihn (blocks/tp-card-aktion).
-      # shortcut: nur bis eine Seite voll ist (products_per_page), darueber bleiben
-      # alle Karten, damit die Paginierung nicht verrutscht; bei mehr Rollen auf eine
-      # Vorlauf-Zaehlung wie bei den Gruppen oben umstellen.
+      # shortcut: nur bis eine Seite voll ist (products_per_page, hier 50), darueber
+      # bleiben alle Karten, damit die Paginierung nicht verrutscht; ab 26 Rollen auf
+      # eine Vorlauf-Zaehlung wie bei den Gruppen oben umstellen.
       assign tp_rest_rollen = ''
       if collection.handle == 'reste-sonderposten' and collection.products_count <= products_per_page
         for tp_rest_p in collection.products
@@ -206,6 +214,13 @@
                 {%- render 'tp-teppichboden-kampagne-kasten', variante: 'einschub' -%}
               </li>
             {%- endif -%}
+            {%- comment -%} Desktop (Optik 03.12.2026): Musterkasten nach der zweiten Reihe statt vor dem Raster {%- endcomment -%}
+            {%- if forloop.index == 6 or forloop.last and forloop.index < 6 -%}
+              <li class="tp-raster-einschub-breit" id="tp-raster-einschub-breit-{{ section.id }}">
+                {{ 'tp-teppichboden-kampagne.css' | asset_url | stylesheet_tag }}
+                {%- render 'tp-teppichboden-kampagne-kasten', variante: 'einschub-breit' -%}
+              </li>
+            {%- endif -%}
           {%- endif -%}
         {% endfor %}
       {% endcapture %}
@@ -271,6 +286,16 @@
     .tp-raster-einschub {
       display: block;
       grid-column: 1 / -1;
+    }
+  }
+
+  /* Einschub ab 750 px (Optik 03.12.2026): Musterkasten nach der zweiten Produktreihe. */
+  .tp-raster-einschub-breit {
+    grid-column: 1 / -1;
+  }
+  @media screen and (max-width: 749px) {
+    .tp-raster-einschub-breit {
+      display: none;
     }
   }
 

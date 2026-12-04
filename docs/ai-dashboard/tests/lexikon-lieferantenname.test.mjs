@@ -6,7 +6,7 @@ import fs from 'node:fs';
 
 test('Lexikon: Lieferantenspalten laufen ueber lieferantName() mit den Stammdaten', () => {
   const quelle = fs.readFileSync(new URL('../ansichten/lexikon.mjs', import.meta.url), 'utf8');
-  assert.equal((quelle.match(/<td data-l="Lieferant">\$\{lieferantZelle\(/g) || []).length, 2, 'Bestell- und Mustertabelle');
+  assert.equal((quelle.match(/<td data-l="Lieferant">\$\{lieferantZelle\(/g) || []).length, 3, 'Bestell-, Muster- und Auslauftabelle');
   assert.doesNotMatch(quelle, /<td data-l="Lieferant">\$\{lexWert\(/);
   // Nach dem Laden der Stammdaten zeichnet auch das Lexikon neu (Skill: "Nach dem Laden nicht neu gezeichnet").
   const fluss = fs.readFileSync(new URL('../ansichten/einkauf/auftragsfluss.mjs', import.meta.url), 'utf8');

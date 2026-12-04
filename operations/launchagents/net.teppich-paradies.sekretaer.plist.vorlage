@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.sekretaer</string>
+
+  <!-- Sekretaer-Bericht (operations/scripts/sekretaer.mjs, Inhaber 2026-12-02): meldet stuendlich den
+       Betriebsstand ohne KI. Im Fenster Mo-Sa 7-19 Uhr sendet der erste Lauf ab 8 Uhr den Tagesbericht,
+       spaetere Laeufe nur neue Befunde. Kanal: Telegram (nur Vorgangsnummern und Link), ohne Einrichtung
+       Mac-Mitteilung plus Datei. Nur lesen und melden; sendet nie Mails, bestellt nichts.
+       Zugang: $TP_PRIVAT_DIR/sekretaer/telegram.json (selbst anlegen, chmod 600).
+       Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-sekretaer -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/sekretaer.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+    <key>HOME</key><string>__HOME__</string>
+  </dict>
+  <!-- Stuendlich zur Minute 20; verpasste Zeiten im Ruhezustand holt launchd beim Aufwachen nach. -->
+  <key>StartCalendarInterval</key>
+  <dict><key>Minute</key><integer>20</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-sekretaer.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-sekretaer.log</string>
+</dict>
+</plist>

@@ -52,11 +52,13 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run -s speicher:pruefen [-- --min <GiB>]` | **vor jedem Bildlauf** (Raumbilder, Schaerfe, Bild-Downloads): Exit ungleich 0 heisst nicht starten (1 = unter 20 GiB frei). Bei Rot meldet die Shop-Wache zusaetzlich einmal am Tag in der Arbeitszeit per Mac-Mitteilung |
 | `npm run -s kurz -- <art>` | Theme-Rollen, Push-Ergebnis, Worktrees gefiltert statt als Rohdump |
 | `npm run -s handoff` | Uebergabetext fuer die naechste Sitzung aus dem Git-Stand |
+| `npm run -s auftrag [-- setzen\|liste\|uebernehmen <id>\|fertig]` | Auftragsstand: Ziel, Erledigtes, naechster Schritt, erteilte Freigaben; der Sitzungsstart zeigt ihn von selbst (auch nach Kompaktierung) |
 | `npm run -s ki:frag -- codex\|claude "Frage"` | direkte, nur lesende Rueckfrage an die andere KI; `weiter <ki>` setzt fort, Diff per stdin → Skill `codex` |
 | `npm run -s ki:frag -- review <PR>` / `review-stand <PR>` | Codex-Review an den Head-Commit gebunden, in sauberer Kopie; `review-stand` endet nur bei passendem Review mit Exit 0 (vor kritischen Merges) |
 | `npm run -s ki:frag -- umsetzen <thema> "Auftrag"` | Codex setzt in einer eigenen Kopie um (ohne Netz und Zugangsdaten, ohne Commit); Claude prueft, testet, committet → Skill `codex` |
 | `npm run -s uebergaben [-- --an claude\|codex\|mensch]` | offene und wartende Uebergaben im Vault nach Empfaenger, mit Hinweisen auf unklare Zustaendigkeit und liegengebliebene Aufgaben |
-| `npm run -s worktrees:aufraeumen [-- --entfernen]` | nach Merges: zeigt bzw. entfernt gemergte, saubere, ruhende Arbeitskopien (Branches bleiben) |
+| `npm run -s worktrees:aufraeumen [-- --entfernen]` | nach Merges: zeigt bzw. entfernt gemergte, saubere, ruhende Arbeitskopien (Branches bleiben); sonntags 4:30 zusaetzlich als Mac-Dienst (`dienste-einrichten.sh --worktrees-aufraeumen`, Probe `node operations/scripts/worktrees-aufraeumen-dienst.mjs --trocken`) |
+| `npm run -s automationen:uebersicht [-- --json]` | **vor Aufraeumen oder Ausfallsuche**: alle launchd-Dienste (Takt, Exit, letzter Erfolg) und geplanten App-Aufgaben (abgelaufene Einmal-Aufgaben = Archivkandidaten) in einer Tabelle, am Ende Zeile "Auffaellig"; nur lesend, Cloud-Aufgaben nicht lesbar |
 | `npm run -s gedaechtnis:sync -- pull\|push` | Vault-Sync von Hand (Codex); bricht bei Fehlern mit Exit 1 ab |
 | `npm run theme:diff -- --manifest <datei>` | Theme gegen Repository abgleichen |
 | `npm run workflow:scratch -- --theme-id <id>` | Wegwerf-Theme zum Ausprobieren, ohne Evidence |

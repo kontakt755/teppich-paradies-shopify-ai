@@ -5,6 +5,7 @@
 import { $, esc, fmtDate, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
+import { istNurLesend } from '../kern/sitzung.mjs';
 import { emptyState } from '../bausteine/karten.mjs';
 import { alsHochladbar } from '../bausteine/bilder.mjs';
 import { ORG_STATUS_LABEL } from './organisation/gemeinsam.mjs';
@@ -98,7 +99,7 @@ export function viewFotos() {
       <div><h1>Baustellenfotos</h1>
       <p class="sub">Hier lädst du Fotos vom fertigen Raum hoch – die Grundlage für unsere Beiträge.</p></div>
     </div>
-    <div class="foto-layout">
+    ${istNurLesend() ? '' : `<div class="foto-layout">
       ${formular}
       <aside class="card foto-hilfe" aria-label="So entstehen gute Baustellenfotos">
         <span class="badge plain">In zwei Minuten erledigt</span>
@@ -110,7 +111,7 @@ export function viewFotos() {
         </ol>
         <p class="small muted foto-datenschutz">Nur mit Zustimmung des Kunden abschicken. Die Bilder bleiben im internen Arbeitsbereich, bis sie geprüft wurden.</p>
       </aside>
-    </div>
+    </div>`}
     <h2 style="margin:24px 0 8px">Eingegangen${d?.anzahl ? ` (${d.anzahl})` : ''}</h2>
     ${galerie}`;
 }

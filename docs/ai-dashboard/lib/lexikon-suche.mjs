@@ -60,6 +60,9 @@ function variantenText(v) {
     o.artikelnummer, o.farbnummer, o.kollektion, o.produktTitel]);
 }
 
+/** Aktuelle und geloeschte Farben (`ehemalige`, operations/lib/lexikon-verlauf.mjs) - gesucht wird in beiden. */
+const alleVarianten = p => (p.ehemalige?.length ? [...(p.varianten || []), ...p.ehemalige] : p.varianten || []);
+
 // Fuer jeden Lexikon-Stand nur einmal aufbauen: die Kundensuche laeuft bei jedem Tastendruck.
 const positionsIndex = new WeakMap();
 
@@ -79,7 +82,7 @@ export function positionSuchtext(produkte = []) {
     index = { sku: new Map(), farbe: new Map() };
     const dazu = (je, schluessel, text) => je.set(schluessel, je.has(schluessel) ? `${je.get(schluessel)} | ${text}` : text);
     for (const p of produkte) {
-      for (const v of p.varianten || []) {
+      for (const v of alleVarianten(p)) {
         const text = variantenText(v);
         if (v.sku) dazu(index.sku, v.sku, text);
         dazu(index.farbe, `${p.handle}\n${farbeOhneBreite(v.farbe || v.titel)}`, text);
@@ -97,7 +100,7 @@ export function positionSuchtext(produkte = []) {
 export function lexikonTreffer(p, begriffe) {
   if (!begriffe.length) return { passt: true, varianten: [] };
   const kopf = produktText(p);
-  const varianten = p.varianten || [];
+  const varianten = alleVarianten(p);
   const texte = varianten.map(v => `${kopf} | ${variantenText(v)}`);
   const passend = varianten.filter((v, i) => begriffe.every(b => passtBegriff(b, texte[i])));
   if (passend.length) return { passt: true, varianten: passend };

@@ -60,7 +60,7 @@ test('Inhaberzeile: ehrliche Zustaende statt geratener Zahlen', () => {
   assert.deepEqual(t({ shop: null }), ['Shop-Kontrolle lädt …', 'Weitere Kennzahlen']);
   assert.deepEqual(t({ shop: { verfuegbar: false } }), ['Shop-Kontrolle noch nie gelaufen', 'Weitere Kennzahlen']);
   assert.equal(t({ shop: { verfuegbar: true, ampel: 'gruen', geprueftAm: '2026-10-26T04:00:00Z' } })[0], 'Shop-Kontrolle meldet sich nicht');
-  assert.equal(t({ shop: { verfuegbar: true, ampel: 'rot', geprueftAm: '2026-10-26T08:30:00Z' } })[0], 'Shop hat ein Problem');
+  assert.deepEqual(t({ shop: { verfuegbar: true, ampel: 'rot', geprueftAm: '2026-10-26T08:30:00Z' } }), ['Weitere Kennzahlen'], 'rot steht unter Probleme, nicht noch einmal hier (w-506)');
   assert.equal(t({ shop: { verfuegbar: true, ampel: 'gelb', geprueftAm: '2026-10-26T08:30:00Z' } })[0], 'Shop: Auffälligkeiten');
   assert.deepEqual(t({ shop: undefined }), ['Weitere Kennzahlen'], 'ohne Shop-Kontrolle fuer die Rolle kein Shopteil');
   // Aufgaben noch nicht geladen: keine "0 Entscheidungen" behaupten.
@@ -81,6 +81,8 @@ test('nebenbereichZusatz: Zahl der offenen Anfragen und Alter der aeltesten, son
   ] };
   assert.equal(nebenbereichZusatz(d, JETZT), ' · 2 offene Anfragen, älteste seit 10 Tagen');
   assert.equal(nebenbereichZusatz({ eintraege: [{ id: 's4', status: 'neu', erstelltAm: '2026-10-26T08:00:00Z' }] }, JETZT), ' · 1 offene Anfrage');
+  // Importierte Anfrage: das Alter zaehlt ab dem Eingang, nicht ab dem Import.
+  assert.equal(nebenbereichZusatz({ eintraege: [{ id: 's5', status: 'neu', datum: '2026-10-06', erstelltAm: '2026-10-16T08:00:00Z' }] }, JETZT), ' · 1 offene Anfrage, älteste seit 20 Tagen');
 });
 
 // Fehlalarm "Frist überschritten" (Prüfung 05.11.): die Frist einer Entscheidung endet mit der Entscheidung.

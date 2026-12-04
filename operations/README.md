@@ -784,9 +784,163 @@ die Überschrift „Abrechnung KW …“ nennt schon die Folgewoche und wird nic
   montags 9:30 als Nachholer, ohne KI-Kontingent. Protokoll: `~/Library/Logs/teppich-paradies-gel-diesel.log`.
 - Meldeweg: der Lauf schreibt `$TP_PRIVAT_DIR/routinen/gel-diesel/status.json` (`STATUS_DATEIEN` in
   `lib/routinen.mjs`). Ein Fehler erscheint im Systemzustand/Shop-Kontrolle und als rotes To-do
-  „Mac-Dienst gestört“, die Mac-Mitteilung nur beim ersten Fehler; acht Tage ohne Erfolg melden
+  „Mac-Dienst gestört“ (keine Mac-Mitteilung mehr, siehe „Meldewege“); acht Tage ohne Erfolg melden
   den Dienst als stumm.
 - Nicht dabei: der GLS-Floater (monatlich, andere Formel) – bleibt von Hand.
+
+## Zugangs-Wächter (täglich 8:00)
+
+Meldet abgelaufene Anmeldungen, bevor Arbeit daran hängen bleibt (AGENTS.md, „Anmeldungen und
+Freigaben“). `scripts/zugaenge-pruefen.mjs` prüft nur lesend und ohne KI: Claude-Abo, GitHub,
+Apps Script und Shopify CLI. Das Firmenpostfach meldet er nicht selbst an, sondern liest den Stand
+der Postfach-Dienste (höchstens 72 Stunden alt). Bank und Zahlungsdienste prüft er nicht, er
+meldet sich nirgends neu an.
+
+- Stand: `$TP_PRIVAT_DIR/zugaenge/status.json` – je Zugang `zustand` (`ok`, `rot`, `unklar`),
+  `seit`, `geprueft` und der `handgriff`. `unklar` heißt Netz, Zeitlimit oder Programm fehlt.
+- Mac-Mitteilung nur, wenn ein Zugang neu `rot` wird. Werkbank-Eintrag und Handy-Push macht die
+  Aufgabe `werkbank-abgleich` anhand des Stands.
+- Dienst: Vorlage `launchagents/net.teppich-paradies.zugaenge.plist.vorlage`, Einrichten mit
+  `bash operations/scripts/dienste-einrichten.sh --zugaenge`, läuft aus `~/tp-dashboard`.
+  Protokoll: `~/Library/Logs/teppich-paradies-zugaenge.log`.
+
+## Ausschreibungen: Vorbereitungspaket je neuem Treffer (ohne KI, seit 03.12.2026)
+
+`npm run -s ausschreibungen:pruefen` (Dienst `net.teppich-paradies.ausschreibungen`, montags) schreibt
+`$TP_PRIVAT_DIR/ausschreibungen/status.json`. Direkt danach, im selben Lauf, ruft das Skript
+`operations/lib/ausschreibung-paket.mjs` auf (`paketNachSuchlauf`): Für jeden Treffer, den das Control Center als
+„ungeprüft“ führt (`fuehreZusammen`: kein Ordner nennt ihn im Kopfblock-Feld `treffer:`, Frist nicht abgelaufen,
+also nicht nur `neu`), entsteht `$TP_PRIVAT_DIR/ausschreibungen/<kurzname>/` (Rechte 700) mit
+
+- `CHECKLISTE.md`: Kopfblock `<!-- uebersicht …-->` (Status `beobachten`, Titel, Auftraggeber, Ort, Leistung, Portal,
+  Frist, Nebenfristen, `treffer:` = id bzw. Link bzw. Portalkennung, damit der Treffer danach als „hat Ordner“ gilt),
+  darunter Eignung prüfen, Fristen (rückwärts aus der Abgabefrist: Eignung 10, Bieterfragen und Preisanfragen 7,
+  Kalkulation 4 Tage vorher, Abgabe am Vortag; Wochenende auf den Freitag; Vergangenes „überfällig“), Unterlagen,
+  Nachweise aus der Bietermappe (nur allgemeine Überschriften), Entscheidung, Abgabe, Nachlauf;
+- `KALKULATION.md`: Gerüst ohne Werte (Preise trägt ein Mensch ein bzw. gibt sie frei).
+
+Kurzname: `<ort-oder-auftraggeber>-<kennung>`, nur `[a-z0-9-]`, höchstens 60 Zeichen, Umlaute umgeschrieben; ist der
+Name schon vergeben (fremder Ordner), kommt `-2`, `-3` … Nichts Vorhandenes wird überschrieben (`mkdir` ohne
+`recursive`, Dateien mit Flag `wx`). Der Schritt lädt nichts aus dem Netz, hat kein Konto, schickt keine Mail und
+legt keinen Kalendereintrag an; im Portal klickt, lädt und reicht nur ein Mensch ein. Ein Treffer ohne eindeutigen
+Schlüssel (Komma in id und Link) wird übersprungen, statt bei jedem Lauf neu angelegt zu werden.
+
+- Von Hand / prüfen: `npm run -s ausschreibungen:paket -- --trocken` (schreibt nichts, nennt nur die Ordner).
+- Abschalten: Umgebungsvariable `TP_AUSSCHREIBUNG_PAKET=aus`. Eine Dienst-Datei muss dafür nicht geändert werden.
+- Ein Fehler im Paketschritt ändert den Exit des Suchlaufs nicht; er steht im Protokoll und in
+  `$TP_PRIVAT_DIR/ausschreibung-paket/status.json` (`ok`, `art`, `meldung`, `angelegt`). Wie der Suchlauf selbst steht
+  der Schritt nicht in `STATUS_DATEIEN` (keine Überwachung im Control Center).
+
+## Sekretär-Bericht (stündlich, ohne KI)
+
+Meldet dem Inhaber den Betriebsstand, damit er nichts selbst nachsehen muss
+(`scripts/sekretaer.mjs`, Logik in `lib/sekretaer.mjs`). **Nur lesen und melden:** sendet nie Mails,
+bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
+
+- **Quellen** (alles vorhandene Funktionen): Zugänge mit Zustand `rot` samt Handgriff
+  (`$TP_PRIVAT_DIR/zugaenge/status.json`), gestörte und stumme Dienste (`routinenStand()`), Musterautomatik
+  (`bewerteMuster`) und Codex-Kontingent (`bewerteCodex`) wie in `ki-stand.mjs`, Bestellungen aus
+  `$TP_PRIVAT_DIR/bestelluebersicht/orders.json` (`aufbereiten()`): neue bezahlte Bestellungen seit dem
+  letzten Bericht (nur Nummern) und Bestellungen mit offenem oder ungeklärtem Einkauf (Position ohne
+  Großhändler-ID oder mit ungeklärter Menge; Muster zählen nicht, die meldet die Musterautomatik).
+- **Freigabe-Liste (v1, Inhaber 03.12.2026):** Was der Sekretär vorbereitet hat und der Inhaber nur noch prüfen
+  soll, steht an einer Stelle: im Control Center unter „Entscheidungen“ ganz oben („Vorbereitet – nur noch
+  prüfen“). Logik `lib/freigabe-liste.mjs`: Quelle 1 sind Mails, für die der Lauf `postfach-entwuerfe` wirklich
+  einen Entwurf angelegt hat (`messung.jsonl`, letzte 14 Tage, nur Klasse, Eingangszeit und Gmail-Link), Quelle 2
+  `neu` in `ausschreibungen/status.json`. Jeder Vorschlag hat eine feste Nummer `F-` plus 6 Hex-Zeichen aus
+  `sha256(<quelle>:<kennung>)`. „Erledigt“ und „Nicht nötig“ schreiben nur `$TP_PRIVAT_DIR/sekretaer/freigaben.json`
+  (Ordner 700, Datei 600, atomar); **v1 sendet und löst nichts aus.** Eine fehlende Datei gilt als leer, eine
+  beschädigte ist ein Fehler. Der Bericht enthält einen Befund „Freigaben offen: n, <Nummern>“ (nur Nummern; der
+  Schlüssel hängt an der Menge der Nummern, ein unveränderter Stand wird nicht erneut gemeldet).
+- **Freigabe-Liste, Stufe 2 (03.12.2026):** dritte Quelle „Einkauf klären“ (bezahlte Bestellungen mit offenem
+  Einkauf, nur die Vorgangsnummer; dieselbe Ermittlung wie der Bericht, `lib/einkauf-offen.mjs`; wird nie von Hand
+  abgehakt, sondern verschwindet von selbst). `offeneFreigaben` liefert zusätzlich `quellen` (je Quelle letzter
+  erfolgreicher Lauf und `ok`; Entwürfe nach Fenster und `stummNachMin` des Laufs, Ausschreibungen 8 Tage, Einkauf
+  26 Stunden). Bei „Nicht nötig“ wählt der Inhaber einen von vier festen Gründen (`grund` im Abhak-Stand, dazu die
+  Art `quelle`). Auswertung nur mit Zahlen: `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`.
+- **Freigabe-Liste, Stufe 3 (03.12.2026):** (a) „Einkauf klären“ zeigt nur **bezahlte** Bestellungen
+  (`einkaufOffenErgebnis` in `lib/einkauf-offen.mjs`: Feld `bezahlt`, Werte `PAID` und `PARTIALLY_REFUNDED`); gilt auch für
+  den Sekretär-Befund „Einkauf offen“ und damit die Stand-Datei. Fehlt der Zahlstatus im ganzen Export (alter Export),
+  werden wie früher alle offenen gezeigt, die Quelle „Einkauf“ meldet es (`ok: false`) und der Bericht hat einen Befund
+  „Einkauf: Zahlstatus fehlt im Export“. (b) Mitarbeiter sehen die Liste auf „Heute“, aber nur „Einkauf klären“ und
+  „Antwort-Entwurf prüfen“ (`quellenFuerBenutzer`, im Server gefiltert; „lesen“ nichts). (c) Karten lassen sich übernehmen
+  (`uebernimm`): `zustaendig: { wer, seit }` im selben `freigaben.json`, ohne `status`, also **nicht abgehakt**; der
+  Bericht und die Stand-Datei zählen weiter nur Nummern und bleiben unverändert.
+- **Freigabe-Liste, Stufe 4 (04.12.2026): Bestell-Nachlauf und Nachträge.** (a) Vierte Quelle „Bestell-Nachlauf“:
+  bestellt, aber Auftragsbestätigung fehlt oder weicht ab, Liefertermin überschritten, Lieferung überfällig (ab Rot,
+  14 Tage). Keine neue Regel: es sind die To-dos des Control Centers (`docs/ai-dashboard/lib/todos.mjs`), je Bestellung
+  eine Karte mit nur der Vorgangsnummer. Der Dashboard-Dienst legt sie alle 15 Minuten in
+  `$TP_PRIVAT_DIR/sekretaer/nachlauf.json` ab (`operations/lib/bestell-nachlauf.mjs`, kein zweiter Prozess stößt den
+  Shopify-Abgleich an). Nicht abhakbar, auch für Mitarbeiter; älter als 2 Stunden = Quelle „zu alt“. (b) Fünfte Quelle
+  „Ausschreibungs-Nachträge“ (`operations/lib/ausschreibung-nachtraege.mjs`, nur Inhaber): der Suchlauf hält fest, wenn
+  sich Frist, Titel, Umfang, Verfahren oder Wert einer bekannten Bekanntmachung ändert (`ausschreibungen/nachtraege.json`),
+  und die Liste erinnert je Verfahren mit Status „bieten“ oder „in-arbeit“ einmal pro Woche, im Portal nach Bieterfragen
+  und geänderten Unterlagen zu sehen. Im Portal liest und klickt die Automatik weiterhin nie.
+- **Wann:** Mo–Sa 7–19 Uhr (`imFenster`), **höchstens zwei Bündel am Tag** (03.12.2026): der erste Lauf ab 8 Uhr
+  sendet den Tagesbericht (auch „Alles ruhig“), ab 14 Uhr gibt es ein zweites Bündel – nur wenn es seit dem
+  Tagesbericht neue Befunde gibt (`zuletzt.json`: `schluessel`, `tagesbericht`, `zweitesBuendel`, Rechte 600).
+  Dazwischen geht sofort nur ein **dringender** neuer Befund raus (Feld `dringend`): Störungen und stumme Dienste,
+  „Anmeldung nötig“, Musterautomatik, nicht lesbare Bestelldaten und Ausschreibungsfristen in höchstens 3 Tagen
+  („Ausschreibung: Frist in n Tagen (F-…)“, nur die Nummer, nie der Titel; `treffer` in
+  `ausschreibungen/status.json`). „Einkauf offen“, „Freigaben offen“, das Codex-Kontingent und „Neu bezahlt“
+  warten auf das nächste Bündel. Außerhalb des Fensters wird nichts gesendet.
+- **Datensparsamkeit:** Telegram bekommt nur Vorgangsnummern (`#1066`), Dienst- und Zugangsnamen, den festen
+  Handgriff, Zahlen und den Link; nie Namen, Adressen oder Mailtexte. Höchstens 15 Zeilen.
+- **Telegram einrichten (selbst, nie im Chat):** bei BotFather einen Bot anlegen, dem Bot einmal schreiben,
+  dann `$TP_PRIVAT_DIR/sekretaer/telegram.json` mit `{ "token": "…", "chatId": "…", "link": "https://…" }`
+  anlegen (`link` = Adresse des Control Centers) und `chmod 600` setzen. Fehlt die Datei oder sind die
+  Rechte weiter als 600, wird nicht gesendet; der Bericht kommt dann als Mac-Mitteilung und Datei
+  `$TP_PRIVAT_DIR/sekretaer/bericht-<datum>.md` (600). Der Token steht nie in Ausgaben oder Fehlermeldungen.
+- **Fehler:** schlägt Telegram fehl, läuft derselbe Ersatzweg, der Lauf endet mit Exit 1 und der Status
+  (`routinen/sekretaer/status.json`, `STATUS_DATEIEN`) wird rot; der Versuch wiederholt sich im nächsten Takt.
+- **Tabu:** die Musterautomatik (`lib/muster-bestellautomatik.mjs`, `net.teppich-paradies.nachfassen`,
+  `muster:nachfassen`, Dashboard) wird nur gelesen, nie geändert oder abgeschaltet.
+- **Probe:** `npm run -s sekretaer -- --trocken` (nichts schreiben, nichts senden); `-- --erzwingen` ignoriert
+  Fenster und Tagesbericht. Dienst: Vorlage `launchagents/net.teppich-paradies.sekretaer.plist.vorlage`,
+  Einrichten mit `bash operations/scripts/dienste-einrichten.sh --sekretaer` (nicht Teil von `--routinen`),
+  läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-sekretaer.log`.
+
+## Stand-Datei für alle KIs (stündlich, ohne KI)
+
+Ein Skript erzeugt `STAND.md`, damit Claude (lokal und Cloud), ChatGPT, Codex und Gemini denselben
+Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, Tests
+`tests/stand-datei.test.mjs`). Die Datei ist eine Zusammenfassung, **keine Regelquelle**: Regeln stehen in
+`AGENTS.md`, Aufgaben in der Werkbank. **Nur lesen aus `$TP_PRIVAT_DIR`**, nichts an Shopify, Lexware oder Gmail.
+
+- **Inhalt** (feste Positivliste, nie freie Texte): Kopf mit `Stand-Version` und Zeit; überwachte Dienste
+  (Titel, ok/gestört, feste Störungsart, „veraltet“, letzter Erfolg, aus `routinenStand()`); Nummern der
+  offenen Bestellungen mit ungeklärtem Einkauf (`bewerteBestellungen`); Ausschreibungen (Zahlen, Fristen und
+  öffentliche Titel wie im Control Center zusammengeführt: abgelaufene Fristen und Treffer mit eigenem Ordner fallen weg); offene Freigaben (nur Nummern, sobald
+  `lib/freigabe-liste.mjs` in main ist); Abgleich der Skill-Kopien Claude/Codex per sha256 (`SKILL_PAARE`);
+  Verweise auf AGENTS.md, Werkbank und `eingang/`.
+- **Version:** fortlaufende Zahl in `$TP_PRIVAT_DIR/sekretaer/stand-version.json`; sie steigt nur, wenn sich
+  der Inhalt der Werkbank-Fassung ohne die Zeitzeile ändert. Die Werkbank-Fassung zeigt die Uhrzeit des letzten
+  Erfolgs nur bei gestörten oder veralteten Diensten (so ändert sich die Datei nur bei echten Änderungen); der
+  Vault zeigt alle Zeiten.
+- **Wohin:** (A) `STAND.md` im Gedächtnis-Vault `~/.claude/projects/-Users-tristan-teppich-paradies-shopify-ai/memory/`
+  (nur Datei, der vorhandene Sync committet sie; eine fremde Datei gleichen Namens wird nie überschrieben,
+  dann entsteht `STAND_BETRIEB.md`), (B) `~/Developer/tp-werkbank/STAND.md` und, nur bei geändertem Inhalt,
+  `git add`, `commit "Stand <Version>"`, `pull --rebase --autostash`, `push` (nie force; scheitert Git, Exit 1,
+  die Datei bleibt lokal committet und der nächste Lauf versucht es erneut). Ziele ändern oder abschalten:
+  `TP_STAND_VAULT_DATEI`, `TP_STAND_WERKBANK_DATEI` (`aus` oder leer = abgeschaltet; ein fehlender Ordner
+  wird übersprungen und gemeldet).
+- **Zweitziel:** `TP_STAND_WERKBANK_ZWEIT` (Standard `firma`, `aus` schaltet ab) nennt ein zweites Git-Remote der
+  Werkbank-Arbeitskopie. Bei jedem Lauf, auch ohne Änderung an `STAND.md`, holt das Skript `origin/main` und
+  spiegelt es mit `git push <remote> origin/main:refs/heads/main` dorthin (nur was schon bei origin liegt, nie
+  force). Fehlt das Remote, wird still übersprungen; ein Fehler macht den Lauf nicht rot, steht aber als Hinweis
+  „Zweitziel <name>: nicht aktualisiert“ im Status.
+- **Schutz:** vor dem Schreiben prüft `pruefeSperre` den fertigen Text auf E-Mail-Adressen, IBAN,
+  Telefonnummern, Beträge (`€`, `EUR`, Komma-Beträge) und token-ähnliche Zeichenfolgen (32 und mehr
+  Base64-/Hex-Zeichen). Bei einem Treffer wird **nichts geschrieben**, der Lauf endet mit Exit 1, Status
+  `routinen/stand-datei/status.json` wird rot (`art: sperre`), und die Meldung nennt nur Art und Abschnitt. Ausnahme: Trifft ein Muster nur in einem Ausschreibungstitel,
+  steht dort „(Titel ausgelassen)“, der Lauf geht weiter und der Status trägt einen Hinweis mit der Anzahl.
+- **Probe:** `npm run -s stand:schreiben -- --trocken` (Text ausgeben, nichts schreiben).
+- **Einrichten:** `bash operations/scripts/dienste-einrichten.sh --stand-datei` (Vorlage
+  `launchagents/net.teppich-paradies.stand-datei.plist.vorlage`, stündlich Minute 40, nicht Teil von
+  `--routinen`), läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-stand-datei.log`.
+  Ein Ausfall erscheint im Systemzustand (`STATUS_DATEIEN`, 180 Minuten ohne Erfolg = stumm).
+- **Abschalten:** Dienst entladen (`launchctl bootout gui/$(id -u)/net.teppich-paradies.stand-datei`) oder
+  in der Plist beide Ziele auf `aus` setzen; die zuletzt geschriebenen Dateien bleiben liegen.
 
 ## Mail-Entwürfe aus dem Ordner (alle 5 Minuten)
 
@@ -809,12 +963,40 @@ Gmail nur noch Senden.
   JSON, ungültige Adresse, Pfad im Anhangsnamen, Dateityp außer pdf/jpg/png/txt/csv/zip/docx/xlsx,
   über 20 MB) gehen mit `FEHLER.txt` nach `fehler/`. Fehlt ein Anhang noch (Sync unterwegs), wartet
   der Auftrag bis zu 24 h. Scheitert die Anmeldung oder das Netz, bleibt er liegen.
+- **Aus der Cloud (Cloud-Sitzung, ChatGPT):** Auftrag als Textdatei in den Dropbox-Ordner
+  `~/Dropbox/TP Mail-Entwuerfe/` (über den Dropbox-Konnektor; anderer Ordner: `TP_MAIL_DROPBOX`). Jeder
+  Lauf verschiebt alle Dateien von dort nach `eingang/`, danach liegt nichts mehr in der Dropbox.
+  **Einrichtungsschritt:** den Ordner im Finder per Rechtsklick auf „Offline verfügbar“ stellen.
+  Über den Konnektor abgelegte Dateien liegen sonst nur als Online-Platzhalter vor, und ein
+  launchd-Dienst darf sie nicht herunterladen (EDEADLK, im Protokoll „Unknown system error -11“; erster
+  Cloud-Auftrag 24.11.2026). Zusätzlich startet die Plist Node über `scripts/dataless-erlauben.py`
+  (`setiopolicy_np`, erlaubt das Nachladen; unter launchd geprüft). Eine nicht lesbare Datei bleibt
+  liegen und wird jeden Lauf neu versucht; die übrigen Dateien und `eingang/` laufen weiter. Hängt
+  eine Datei länger als 15 Minuten, wird der Dienst im Control Center rot („Dropbox-Datei nur online,
+  Ordner offline verfügbar machen“, Statusdatei `routinen/mail-entwuerfe/status.json`) und der Mac
+  zeigt eine Mitteilung.
+- **Formular statt fertigem PDF:** `"formular": {"vorlage": "antrag.pdf", "werte": {"Feld": "Wert"}, "name": "Antrag Müller.pdf"}`.
+  Die leere Vorlage liegt einmalig in `mail-entwuerfe/vorlagen/` (oder neben dem Auftrag). Der Mac füllt sie
+  mit `scripts/pdf_formular.py` (Python aus `~/.venvs/analyse`, anderes: `TP_PYTHON`); Feldnamen und
+  erlaubte Werte zeigt `pdf_formular.py felder <vorlage>`. Falsches Feld oder falscher Wert: Auftrag nach
+  `fehler/`. Das ausgefüllte PDF und seine Vorschau (PNG) liegen danach in `erledigt/`.
+- **Fertige Dateien aus einem privaten Repository** (z. B. VMA als `.xlsx`, die ein Cloud-Chat nicht
+  über die Dropbox hochladen kann):
+  `"anhaenge_git": {"repo": "kontakt755/teppich-paradies-vma", "commit": "<voller Hash>", "dateien": [{"pfad": "ausgabe/2026-11/<Datei>.xlsx", "sha256": "<Prüfsumme>"}]}`.
+  Der Mac holt genau diesen Commit per SSH mit dem Deploy-Key `~/.ssh/vma_deploy` (nur lesend, im
+  VMA-Repository unter Settings → Deploy keys eingetragen; anderer Schlüssel: `TP_VMA_SCHLUESSEL`) in
+  `mail-entwuerfe/git/`, liest die Datei mit `git cat-file` und vergleicht die Prüfsumme. Verbunden wird
+  nur gegen den veröffentlichten Host-Schlüssel von GitHub.
+  Erlaubt sind nur Repositorys aus `GIT_ERLAUBT` in `lib/mail-entwuerfe.mjs` (bisher nur dieses, nur unter
+  `ausgabe/`), Pfade ohne `..`, Dateitypen und 20-MB-Grenze wie bei `anhaenge`. Falsche Prüfsumme, falscher
+  Pfad oder Commit: Auftrag nach `fehler/`. Kein Zugang (Schlüssel fehlt), Zeitlimit oder Netz: Auftrag
+  bleibt liegen und steht im Protokoll.
 - Anhangsnamen erscheinen in der Mail ohne Umlaute und Leerzeichen (`Formular ä 1.pdf` → `Formular_a_1.pdf`).
 - Dienst: Vorlage `launchagents/net.teppich-paradies.mail-entwuerfe.plist.vorlage`, Einrichten mit
   `bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe` (Plist zeigt auf `~/tp-dashboard`).
   Leerer Eingang: keine Anmeldung. Protokoll `~/Library/Logs/teppich-paradies-mail-entwuerfe.log`.
-- Noch nicht dabei (shortcut): Statusdatei für den Systemzustand im Control Center; Fehler stehen
-  bisher nur im Protokoll und in `fehler/`.
+- Im Control Center meldet der Dienst bisher nur Dropbox-Dateien, die nicht abgeholt werden können;
+  unbrauchbare Aufträge stehen weiter nur im Protokoll und in `fehler/`.
 
 ## Google-Bewertung im Shop (monatlich)
 
@@ -845,6 +1027,71 @@ dieser Lauf betrifft nur Note und Anzahl.
   Monatslauf neu an, mangels Vergleichswert auch ohne Sprungprüfung.
 - Grenze: Der Lauf schreibt genau dieses eine Metafeld.
 
+## Google-Bewertungen beantworten (Mo–Sa 9:10 und 15:10, w-461)
+
+Jede neue Google-Bewertung des Ladens bekommt binnen eines Werktags eine kurze, persönliche
+Antwort (Auftrag Benutzer 03.12.2026). Skript `operations/scripts/google-antworten.mjs`, Regeln
+und Prüfungen in `lib/google-antworten.mjs`, Tests `tests/google-antworten.test.mjs`.
+
+Ablauf je Lauf: Bewertungen über die Google Business Profile API lesen → ohne KI die neuen
+unbeantworteten herausfiltern (nichts Neues = Ende, kein Claude) → je Bewertung `claude -p`
+(Sonnet, ohne Werkzeuge, nur Formulieren) → Text gegen die Regeln prüfen, bei Verstoß ein
+zweiter Versuch → posten und gegenlesen oder als Entwurf ablegen → Protokoll und Status.
+
+Regeln für den Text (in `pruefeAntwort` hart geprüft, nicht nur im Prompt):
+
+- Beginnt mit „Guten Tag Vorname,“ – der Vorname nur, wenn im Profil Vor- und Nachname stehen
+  („Diana K.“ ja, „Diana“, „mausi77“, Firmen nein), sonst „Guten Tag,“. Nie Herr/Frau.
+- Höchstens 320 Zeichen; bei 5 Sternen höchstens 2 Sätze, bei 4 Sternen oder weniger höchstens 3
+  und immer die Ladennummer 03301 573 37 20 mit der Frage, was nicht gefallen hat (steht es schon
+  im Text, wird es aufgenommen statt erneut gefragt).
+- Keine Mitarbeiternamen (alles, was in der Bewertung hinter Herr/Frau steht, und die Liste in
+  der privaten `namen.json`), keine Rabatte, Gutscheine, Versprechen, Links, Emojis.
+- Geht auf den Text ein; nur Sterne = kurzer Dank. Die letzten Antworten gehen als „nicht
+  wiederholen“ in den Prompt, eine wortgleiche Antwort wird abgelehnt.
+
+Sicherheitsnetz (`einstufen`): Nie automatisch gepostet, sondern Entwurf werden 1–2 Sterne,
+Vorwürfe im Text (Reklamation, Mangel, Schaden, Anwalt/Gericht, Betrug, Erstattung …),
+Bewertungen, die länger als 45 Tage unbeantwortet liegen, und Texte, die auch im zweiten Versuch
+gegen eine Regel verstoßen. **3–4 Sterne gehen vorläufig automatisch raus** (Entscheidung
+03.12.2026, `AUTO_AB_STERNEN`); auf 5 setzen, wenn auch sie ein Mensch sehen soll.
+Bewertungen vom 03.08.2025 und früher (`AB_DATUM`) bleiben ganz außerhalb der Automatik.
+
+Entwürfe stehen rot im Control Center auf „Heute“ (auch in der Inhaber-Sicht) und kommen als
+Mac-Mitteilung. Freigeben: `npm run -s google-antworten -- --senden <id>` (optional
+`--text "…"` mit geändertem Text), verwerfen: `-- --verwerfen <id>`.
+
+Ablage nur privat unter `~/teppich-paradies-analyse/google-antworten/` (Kundentexte, nie ins
+Repository): `protokoll.jsonl` (jede gepostete Antwort: Datum, Sterne, Bewertung gekürzt,
+Antwort, Weg), `entwuerfe.json`, `status.json` (Control Center), `zugang.json` (0600),
+optional `namen.json` (`{"namen": ["…"]}`, Mitarbeiternamen, die nie in eine Antwort dürfen).
+
+Befehle:
+
+- `npm run -s google-antworten` – Dienstlauf. `-- --trocken` formuliert, postet aber nicht.
+- `npm run -s google-antworten -- --probe <datei.json>` – Bewertungen aus einer Datei (Form der
+  API: `{reviews:[…]}`), postet nie, schreibt keinen Status.
+- Dienst: `bash operations/scripts/dienste-einrichten.sh --google-antworten`
+  (Vorlage `launchagents/net.teppich-paradies.google-antworten.plist.vorlage`, läuft aus
+  `~/tp-dashboard`, Log `~/Library/Logs/teppich-paradies-google-antworten.log`).
+
+**Zugang (einmalig, Handgriff des Inhabers):** Ohne Zugang meldet der Dienst nur
+„wartet-zugang“ (rotes To-do). Nötig sind:
+
+1. API-Zugang bei Google beantragen: Formular „Business Profile API – Antrag auf Zugriff“ in der
+   Google-Business-Profile-Hilfe, mit dem Konto, das das Profil verwaltet, Projektnummer des
+   Cloud-Projekts angeben. Bis zur Freigabe (oft einige Tage) antwortet die API mit Kontingent 0.
+2. Im Cloud-Projekt die APIs „My Business Account Management“, „My Business Business
+   Information“ und „Google My Business“ aktivieren, Zustimmungsbildschirm (intern/Test mit dem
+   Profil-Konto) und einen OAuth-Client „Desktop-App“ anlegen; Client-ID und -Secret in
+   `zugang.json` als `clientId`/`clientSecret` eintragen (chmod 600).
+3. `npm run -s google-antworten -- --anmelden` am Mac: öffnet den Browser, mit dem Profil-Konto
+   bestätigen. Das Skript speichert das Refresh-Token und ermittelt Konto und Standort.
+
+Zurück: `launchctl bootout gui/$(id -u)/net.teppich-paradies.google-antworten`, Plist aus
+`~/Library/LaunchAgents/` entfernen. Gepostete Antworten bleiben bei Google stehen; löschen
+geht im Profil oder per API (`DELETE …/reviews/<id>/reply`).
+
 ## Sync-Dienst (häufigere Aktualisierung)
 
 `operations/scripts/sync-dienst.mjs` führt `aktualisieren()` in einer
@@ -853,11 +1100,11 @@ täglich:
 
 ```
 npm run daten:sync-dienst
-TP_SYNC_INTERVALL_MINUTEN=5 npm run daten:sync-dienst   # Standard 10
+TP_SYNC_INTERVALL_MINUTEN=5 npm run daten:sync-dienst   # Standard 5
 ```
 
 Das Lexikon (Massenabfrage ueber alle Produkte) laeuft nur alle
-`TP_SYNC_LEXIKON_MINUTEN` (Standard 60) mit, der Lagerbestand nur alle
+`TP_SYNC_LEXIKON_MINUTEN` (Standard 30) mit, der Lagerbestand nur alle
 `TP_SYNC_BESTAND_MINUTEN` (Standard 60, seit 2026-10-12: er blaettert durch rund
 3.300 Bestandszeilen, um knapp 150 gefuehrte zu behalten, und kostete rund 90 von
 100 Sekunden je Lauf). Beide nach einem Fehlschlag gleich im naechsten Intervall
@@ -955,6 +1202,22 @@ Control-Center-Benutzer, Notpasswort, Meta-Zugang, Upload-Links im Klartext), di
 Shopify-Exporte, die der Sync-Dienst neu holt, und die Fotos des Social-Moduls.
 `tests/sicherung.test.mjs` sucht im Code nach `path.join(<Privatordner>, '…')` und schlaegt fehl,
 solange eine neue Ablage in keiner der beiden Listen steht.
+
+**Repositorys (seit 2026-11-30).** Jeder Lauf schreibt je ein vollstaendiges `git bundle --all`
+der Auftrags-App (`~/Developer/tp-auftrags-app`) und des Gedaechtnis-Vaults (`TP_GEDAECHTNIS_DIR`
+oder der Ordner des Hauptcheckouts unter `~/.claude/projects`) nach `repo-bundles/` und prueft es
+mit `git bundle verify`; die Repositorys selbst werden nur gelesen. Fehlt eines oder scheitert
+sein Bundle, steht eine Zeile „WARNUNG: Repository …“ im Protokoll, die uebrige Sicherung laeuft
+weiter und das letzte gepruefte Bundle bleibt im Archiv. „Heute“ und die Shop-Kontrolle zeigen
+dann gelb „Sicherung ohne …“. **Nicht im Bundle:** uncommittete Aenderungen, nicht versionierte
+und ignorierte Dateien, aeltere Stashes (nur der neueste) und die Git-Einstellungen. Die Zahl der
+uncommitteten Eintraege aller Arbeitskopien steht im Protokoll und in `sicherungsstand.json`
+(`repos`).
+
+**Gedaechtnis nicht hochgeladen.** Liegt im Vault seit mehr als 24 Stunden ein Commit, der nicht
+auf `origin` ist, steht im Systemzustand des Control Centers eine Warnung (`gedaechtnisStand()`
+in `lib/betriebszustand.mjs`, Alter ab Autor-Datum, Stand laut letztem Abgleich mit `origin`).
+Abhilfe: `npm run gedaechtnis:sync -- push`.
 
 **Stand und Ueberwachung.** Jede Logzeile (`~/Library/Logs/teppich-paradies-sicherung.log`) traegt
 die Uhrzeit, die letzte heisst „Sicherung fertig“ bzw. „mit Fehler beendet“. Scheitert der Lauf,
@@ -1073,7 +1336,7 @@ Lauf. Gemessen: ein Fehlermeldungs-Lauf ohne Arbeit braucht 3 Runden, 8 s, rund 
 |---|---|---|
 | `net.teppich-paradies.fehler-vorpruefung` | alle 15 Min., Mo–Sa 7–19 Uhr (und beim Laden) | `claude-lauf.mjs fehlermeldungen`: `npm run -s fehler -- abgleich` ohne KI; Claude nur bei `neu`, oder für `laufend`/`kuerzlichErledigt` höchstens alle 2 Std. Nach einem Fehlschlag 1 Std. Pause. |
 | `net.teppich-paradies.postfach` | 7:35, 9:35 … 19:35, Mo–Sa | `claude-lauf.mjs postfach`: erst eine IMAP-Vorprüfung ohne KI (unten), dann je Teil höchstens ein `claude -p`-Aufruf, erst Lieferbelege, dann Service-Anfragen. Ein Fehler im ersten verhindert den zweiten nicht. |
-| `net.teppich-paradies.datenstand` | stündlich :20 | `datenstand-pruefen.mjs`: `aktualisierung.json` höchstens 60 Min. alt, jeder Teil erfolgreich, Lexikon/Bestand ≤ 3 Std. Ohne KI. Ersetzt den Datenteil von `shop-zahlen-export` – die Daten holt der Sync-Dienst. |
+| `net.teppich-paradies.datenstand` | stündlich :20 | `datenstand-pruefen.mjs`: `aktualisierung.json` höchstens 60 Min. alt, jeder Teil erfolgreich, Lexikon/Bestand ≤ 3 Std. Ohne KI. Ersetzt `shop-zahlen-export` ganz (die Daten holt der Sync-Dienst): meldet neue, entfernte und im Status gewechselte Produkte (`routinen/datenstand/produkte-aenderungen.json`, Mitteilung bei entfernten), baut `bestelluebersicht.html` neu und startet montags ab 8 Uhr die Musterkunden-Liste (`musterkunden-liste.mjs`, nur lesend, Ausgabe nur unter `musterkunden/`; ersetzt `musterkunden-liste-montag`). Prüft außerdem die Produktdaten des Lexikons (`lib/produktdaten-pruefung.mjs`, Stand `produktpruefung/status.json`, To-do bei neuen Befunden; ein Fehler dieser Prüfung macht den Dienst nicht rot). |
 | `net.teppich-paradies.ki-stand` | stündlich :50 | `ki-stand.mjs`: ohne KI Codex-Kontingent (ab 80 % Woche oder nicht lesbar ein To-do) und native Musterautomatik; montags Claude-Version und Werkzeugprobe (neue Version: gelbes To-do, Update nie selbst); monatlich höchstens ein Sonnet-Lauf ohne Werkzeuge, der bis zu 3 Vorschläge nach `routinen/ki-stand/` schreibt |
 
 Das Nachziehen von `~/tp-dashboard` auf main macht nicht dieser Dienst, sondern
@@ -1100,6 +1363,25 @@ Neues (Vorprüfung ohne KI)“ mit dem Grund in `vorpruefungGrund`. Zugang: das 
 Nachfass-Versands (`nachfassen/postfach.json`, gleiches Konto). Geht die Vorprüfung nicht (kein
 Zugang, Anmeldung abgelehnt, Netz), startet Claude wie bisher. Abschalten:
 `TP_POSTFACH_VORPRUEFUNG=aus`; `--erzwingen` und `--trocken` überspringen sie.
+
+**Muster-Absagen** (`lib/muster-absagen.mjs`, `scripts/muster-absagen.mjs`, Inhaber 03.12.2026): vor der
+Vorprüfung liest derselbe Takt per IMAP die Mails der Lieferanten-Domains mit „Muster“ (7 Tage) und erkennt
+ohne KI Absagen („Muster nicht (mehr) verfügbar/lieferbar/vorrätig“, „nicht (mehr) als Muster“,
+„Musterbestellung nicht möglich“) – nur im neuen Teil, nie in unserer zitierten Bestellung (HTML-Mails: Zitat vor
+der Umwandlung abgeschnitten). Selbst gesperrt wird nur die feste Form der Lieferanten: ein Absagesatz mit „:“ am Ende (ohne Artikel, ohne
+„falls/wenn/ob“ oder Frage), darunter nur Artikelzeilen, keine Zusage, kein Artikel außerhalb; gemischte Antworten oder eine Absage nur im Betreff gehen „von Hand“. Art.-Nr. oder
+Linie + Farbe werden über die Muster-SKUs des Lexikons zu `M-<Art.-Nr.>`; je SKU und offener Musterbestellung
+entsteht ein Ereignis in `mustersperre.json` („gemeldet, im Shop noch zu sperren“, Sperre per Klick). Selbst im
+Shop sperren (`sperreImShop`, nur die Mustervarianten dieser SKU, mit Gegenprobe) ist gebaut, aber vorerst aus
+(Benutzer 03.12.2026); einschalten mit `TP_MUSTER_ABSAGEN_SPERREN=an`. Vorher wird der Stand der Varianten in
+`muster-absagen.json` vorgemerkt; bricht der Lauf ab, trägt der nächste ihn als „bitte prüfen“ mit Rückweg ein. Im Shop schon gesperrte Farben
+lässt der Lauf aus. Geht das nicht (Recht, Zugang,
+Gegenprobe), steht sie in Einkauf > Musterlager unter „Im Shop sperren“ („Erneut sperren“). In der Packstation
+steht das Muster als „kommt nicht“ mit „Kunde informieren…“ (Textvorschlag, nichts wird gesendet).
+Die Mail bekommt das Label `05 Muster/Nicht verfügbar`
+(`lib/imap-label.mjs`, nur `+X-GM-LABELS`). Was sich nicht eindeutig zuordnen lässt, kommt als Mitteilung
+„von Hand“. Merkliste: `muster-absagen.json`. Probe: `npm run muster:absagen -- --trocken [--tage 30]`.
+Abschalten: `TP_MUSTER_ABSAGEN=aus`.
 
 **Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
@@ -1215,6 +1497,7 @@ npm run -s routine -- fehlermeldungen                 # Vorpruefung, Claude nur 
 npm run -s routine -- fehlermeldungen --erzwingen     # Claude auch ohne Arbeit
 npm run -s routine -- postfach --trocken
 npm run -s datenstand:pruefen -- --trocken
+npm run -s musterkunden:liste -- --trocken          # nur Zahlen, ruft Shopify lesend ab
 ```
 
 **Einschalten** (nachdem main mit diesen Skripten in `~/tp-dashboard` nachgezogen ist):
@@ -1293,6 +1576,19 @@ laden. Bei abweichendem Datenordner auch die Umgebung und Logpfade der Plist anp
 Log: `~/teppich-paradies-analyse/linkpruefung-2026-11-11/lauf.log`.
 **Nach Abschluss entladen:** `launchctl bootout gui/$(id -u)/net.teppich-paradies.linkpruefung`;
 die installierte Plist entfernen, damit der Dienst nach Anmeldung nicht erneut laeuft.
+
+## Vorpruefung des Chat-Waechters (w-416)
+
+Die geplante App-Aufgabe `chat-waechter` (alle 30 Min.) braucht App-Werkzeuge (Chats lesen,
+anstossen, archivieren) und kann deshalb kein Mac-Dienst werden. Gemessen 26.11.–03.12.:
+324 von 360 Laeufen ohne Wirkung, nachts 105 von 108, je Leerlauf rund 14 Werkzeugaufrufe.
+`npm run -s waechter:vorpruefung` ist ihr erster Schritt, ohne KI: liest die lokalen
+Sitzungsdateien der Desktop-App (offene, nicht arbeitende, nicht geplante Chats mit
+`lastActivityAt` nach `letzterLauf`) und das Merkmal der offenen PRs gegen `main`
+(Nummer, Head, Entwurf, CI). Ausgabe eine Zeile `START: …` oder `NICHTS: …`; bei `NICHTS`
+rueckt `letzterLauf` im Merkzettel vor und der Lauf endet sofort. Spaetestens alle 6 Std.
+und bei jedem Fehler `START`. Merkzettel: `~/teppich-paradies-analyse/chat-waechter/stand.json`
+(Feld `vorpruefung`, `gespart` zaehlt uebersprungene Laeufe fuers Nachmessen).
 
 ## Shop-Wache und Aufgabenwaechter (Mac-Dienste ohne Vorlage)
 
@@ -1392,6 +1688,18 @@ Sync-Dienst neu.
    `social.db-wal` und `social.db-shm` beiseitelegen und den Block ab `cd` wiederholen. Ebenfalls im
    Archiv und ohne weiteren Schritt wieder da: `social/highlights.json`, der von Hand eingetragene
    Stand der Instagram-Highlights.
+   **Repositorys aus den Bundles** (nur in noch fehlende Ordner; der Vault-Pfad folgt dem Ort des
+   Hauptcheckouts):
+   ```
+   cd ~/teppich-paradies-analyse/repo-bundles
+   git clone auftrags-app.bundle ~/Developer/tp-auftrags-app
+   VAULT=~/.claude/projects/$(printf '%s' ~/teppich-paradies-shopify-ai | sed 's#/#-#g')/memory
+   git clone gedaechtnis.bundle "$VAULT"
+   ```
+   Alle Branches sind danach als `origin/<name>` da. Beim Vault `origin` wieder auf das private
+   Repository stellen (`git -C "$VAULT" remote set-url origin <Adresse>`). Bei der Auftrags-App
+   zeigt `origin` auf die Bundle-Datei: `git -C ~/Developer/tp-auftrags-app remote remove origin`
+   erst ausfuehren, wenn die benoetigten Branches lokal angelegt sind.
 4. **Zugaenge neu anlegen.** Sie stehen absichtlich nicht im Archiv:
 
    | Zugang | Ort | Anleitung |
@@ -1424,6 +1732,19 @@ Sync-Dienst neu.
    die Dashboard-Plist eintragen (`TP_DASHBOARD_EXTRA_HOSTS`).
 7. Danach die Pruefliste „Nach einem Neustart pruefen“ durchgehen.
 
+### Wiederherstellungsprobe
+
+**2026-11-30** (nur Namen, Anzahl und Groessen geprueft, alles in einem Temp-Ordner, danach
+geloescht):
+
+- Tagesarchiv `2026-11-29.tar.gz` (92,7 MB): 928 von 928 Dateien entpackt (252,8 MB), 185 von 185
+  JSON-Dateien lesbar, `social/sicherung.db` besteht `integrity_check`. Von den `SICHERUNGSPFADE`
+  fehlte nur, was es auf dem Mac nicht gab, dazu die damals noch neuen `repo-bundles`.
+- Probelauf der Sicherung auf dieser Kopie mit Temp-Ziel: Archiv 99,7 MB (+7,0 MB), 6 Sekunden.
+- Beide Bundles daraus geklont, `git fsck --full` ohne Befund: Auftrags-App 181 von 181 Refs und
+  733 von 733 Commits, Vault 2 von 2 Refs und 897 von 897 Commits.
+- Nicht geprobt: die Kopie ausser Haus (Entschluesseln) und ein Zurueckspielen auf einem zweiten Mac.
+
 ### Plan B: der Mac mini faellt laenger aus
 
 - **Weiter wie gewohnt:** Der Shop laeuft bei Shopify. Bestellungen, Versand und Kundenmails gehen
@@ -1442,3 +1763,43 @@ Sync-Dienst neu.
 - **Ohne zweite Kopie ausser Haus** sind bei einem Plattenschaden, einem Diebstahl oder einer
   vollen Platte Original und Sicherung zugleich weg. Das ist eine Entscheidung des Inhabers
   (Abschnitt „Taegliche Betriebssicherung“).
+
+### Spiegel-Wächter (fremde Kopien des Shops)
+
+`npm run -s spiegel:waechter` (`-- --trocken` zeigt nur an; `scripts/spiegel-waechter.mjs`, Test `tests/spiegel-waechter.test.mjs`)
+prüft täglich 7:10 ohne KI, ob eine fremde Domain unseren Shop spiegelt (`Shopify.shop = "sjjyq1-6w…"` im HTML, Header
+`powered-by: Shopify`): die bekannte `.live`-Seite und `teppich-paradies.(shop|store|online|de|com)`. Befund: bekannte Seite
+ohne Host-Sperre (`snippets/tp-host-sperre.liquid`, Merkmal `split('').reverse`) = P0, unbekannter Host = P1. Er meldet nur beim
+Wechsel (Mac-Mitteilung, To-do per `npm run task`, Status `routinen/spiegel-waechter/status.json`). Einrichten:
+`bash operations/scripts/dienste-einrichten.sh --spiegel-waechter`.
+
+### Arbeitskopien aufräumen (wöchentlich)
+
+`net.teppich-paradies.worktrees-aufraeumen` führt sonntags 4:30 ohne KI genau `npm run -s worktrees:aufraeumen -- --entfernen`
+aus (`scripts/worktrees-aufraeumen-dienst.mjs`, Test `tests/worktrees-aufraeumen-dienst.test.mjs`): entfernt wird nur, was
+gemergt, sauber, seit 24 Stunden ruhig und ohne laufenden Prozess ist; Branches bleiben. Der Dienst schreibt „N entfernt, M übrig,
+davon K übersprungen mit Grund (…)“ in `~/Library/Logs/teppich-paradies-worktrees-aufraeumen.log` und in
+`routinen/worktrees-aufraeumen/status.json` (Control Center, Stand-Datei, Sekretär: gestört bei Fehlschlag, stumm nach 8 Tagen ohne
+Lauf). Probe: `cd ~/tp-dashboard && node operations/scripts/worktrees-aufraeumen-dienst.mjs --trocken`. Einrichten:
+`bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen` (aus dem Dienst-Checkout).
+
+### Übersicht aller Automationen
+
+`npm run -s automationen:uebersicht` (`-- --json` für JSON; `scripts/automationen-uebersicht.mjs`, Test
+`tests/automationen-uebersicht.test.mjs`) liest nur: je launchd-Dienst Takt (aus der Plist), letzten Exit-Code
+(`launchctl list`) und letzten Erfolg (dieselben Statusdateien wie Stand-Datei und Sekretär, `routinenStand`); je geplanter
+App-Aufgabe (`~/.claude/scheduled-tasks/<id>/SKILL.md`) die Beschreibung und, ob sie einmalig mit Datum im Namen und Datum vor
+heute ist (Archivkandidat). Der Zeitplan der App-Aufgaben steht nicht in `SKILL.md`; Cloud-Aufgaben sind von hier nicht lesbar.
+Die letzte Zeile „Auffällig: …“ nennt Dienste mit Exit ≠ 0 (ein laufender Dienst mit altem Exit zählt nicht), nicht geladene
+Dienste, Dienste ohne Erfolg seit mehr als zwei Takten (längste Lücke der Plist; bei Diensten mit Zeitfenster entscheidet nur
+„stumm“) und abgelaufene Einmal-Aufgaben. Dienste ohne Statusdatei zeigen „keine Statusdatei“ statt eines Erfolgszeitpunkts.
+
+## Meldewege (w-506, Inhaber 03.12.2026)
+
+Störungen der Routinen (neuer Fehler laut `schreibStatus`) gehen nicht mehr als Mac-Mitteilung raus: Sie
+stehen als rotes To-do „Mac-Dienst gestört“ auf „Heute“, mehrere zusammen als eine Zeile „Technik: N Störungen“.
+Standard-Meldeweg dafür ist `stoerungMitteilung()` in `lib/mac-mitteilung.mjs` (still); betrifft
+`claude-lauf`, `datenstand-pruefen`, `ki-stand`, `musterkunden-liste`, `mail-entwuerfe` und `gel-diesel-nachtragen`.
+Mac-Mitteilungen bleiben für Hinweise ohne Gegenstück auf „Heute“: Zugang neu rot (`zugaenge-pruefen`),
+Monteur-App-Spiegel (`spiegel-waechter`), Speicher rot (Shop-Wache), Google-Bewertungen, neue Musterkunden-Liste,
+entfernte Lexikon-Produkte, Claude-Neuerungen und der Sekretär-Bericht, wenn Telegram scheitert.

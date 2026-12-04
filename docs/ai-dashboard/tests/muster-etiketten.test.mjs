@@ -29,6 +29,7 @@ test('produktUrl: Musterprodukt fuehrt zum Original, Unsinn ergibt keine URL', (
 test('serieAus: Farbe und Warengruppe fallen weg', () => {
   assert.equal(serieAus('Testlinea Eiche Natur – Klickvinyl', 'Eiche Natur'), 'Testlinea');
   assert.equal(serieAus('Muster Testvelours Teppichboden 400cm 500cm', 'Sand'), 'Testvelours');
+  assert.equal(serieAus('Muster Testvelours Kettelteppich nach Maß', 'Sand'), 'Testvelours');
   assert.equal(serieAus('Teppichboden', ''), 'Teppichboden');
   assert.deepEqual(serieUndFarbe('Testlinea Eiche Natur – Klebevinyl', 'Testlinea Eiche Natur', 'Testlinea'), { serie: 'Testlinea', farbe: 'Eiche Natur' });
   assert.deepEqual(serieUndFarbe('Testmarke Plus Dekor Rot – Klebevinyl', null, 'Testmarke Plus'), { serie: 'Testmarke Plus', farbe: 'Dekor Rot' });

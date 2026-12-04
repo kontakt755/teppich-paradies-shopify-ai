@@ -21,7 +21,7 @@ const M = globalThis.TPMass;
 const engine = new Liquid({ templates: Object.fromEntries([
   'tp-mass-faq', 'tp-mass-preisliste', 'tp-mass-beispiel', 'tp-mass-kante-wort', 'tp-musteroption',
   'tp-teppich-max-breite', 'tp-aktion-aktiv', 'tp-aktion-laufend', 'tp-rabatt-sichtbar', 'tp-ist-sonderposten',
-  'tp-sonderposten-preisbeleg', 'tp-restrolle-freigegeben', 'tp-faq-beschreibung-structured-data',
+  'tp-sonderposten-preisbeleg', 'tp-restrolle-freigegeben', 'tp-faq-beschreibung-structured-data', 'tp-mass-formen',
 ].map((n) => [n, ohneDoc(`snippets/${n}.liquid`)])) });
 const geld = (c) => {
   const [e, r] = (Number(c) / 100).toFixed(2).split('.');

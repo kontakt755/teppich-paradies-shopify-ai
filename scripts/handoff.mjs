@@ -12,6 +12,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { finde, kennung, ordner } from './auftragsstand.mjs';
 
 const git = (...a) => {
   try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; }
@@ -21,7 +23,7 @@ export function issueAusBranch(branch) {
   return /(?:^|[/_-])(\d{2,5})(?:[/_-]|$)/.exec(branch)?.[1] ?? null;
 }
 
-export function handoffText({ branch, pfad, commits, status, issue, basis }) {
+export function handoffText({ branch, pfad, commits, status, issue, basis, stand = null }) {
   const z = [];
   z.push(`Fortsetzung${issue ? ` von #${issue}` : ''} — Uebergabe aus einer vorigen Sitzung.`);
   z.push('');
@@ -36,8 +38,14 @@ export function handoffText({ branch, pfad, commits, status, issue, basis }) {
   for (const s of status.slice(0, 20)) z.push(`  ${s}`);
   if (status.length > 20) z.push(`  … ${status.length - 20} weitere`);
   z.push('');
-  z.push('Was als Naechstes: <ein Satz>');
-  z.push('Offene Entscheidungen: <oder "keine">');
+  // Mit Auftragsstand (npm run -s auftrag) sind die Felder schon gefuellt; die
+  // neue Sitzung in derselben Arbeitskopie sieht ihn ausserdem beim Start selbst.
+  if (stand?.ziel) z.push(`Ziel: ${stand.ziel}`);
+  for (const e of (stand?.erledigt || []).slice(-8)) z.push(`  erledigt: ${e}`);
+  z.push(`Was als Naechstes: ${stand?.naechstes || '<ein Satz>'}`);
+  for (const f of stand?.freigabe || []) z.push(`Schon freigegeben: ${f}`);
+  z.push(`Offene Entscheidungen: ${stand ? (stand.offen || 'keine') : '<oder "keine">'}`);
+  if (stand?.pr) z.push(`PR: #${stand.pr}`);
   z.push('');
   z.push(issue
     ? `Vor dem Start: gh issue view ${issue} --comments | tail -30 (letzte Notiz lesen), dann weiter in derselben Arbeitskopie.`
@@ -52,9 +60,15 @@ function main() {
   const commits = git('log', '--oneline', `${basis}..HEAD`, '--no-merges').split('\n').filter(Boolean);
   const status = git('status', '--porcelain').split('\n').filter(Boolean)
     .filter((s) => !/docs\/ai-dashboard\/issues\.json$/.test(s)); // gehoert dem Bot
+  const pfad = git('rev-parse', '--show-toplevel');
+  const gemeinsam = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+  const { stand } = gemeinsam ? finde({
+    dir: ordner(gemeinsam), id: kennung({ kopie: pfad, branch }), kopie: pfad,
+    hauptcheckout: path.resolve(gemeinsam, '..') === path.resolve(pfad),
+  }) : { stand: null };
   console.log(handoffText({
-    branch, basis, commits, status,
-    pfad: git('rev-parse', '--show-toplevel'),
+    branch, basis, commits, status, stand,
+    pfad,
     issue: i > 0 ? process.argv[i + 1] : issueAusBranch(branch),
   }));
 }

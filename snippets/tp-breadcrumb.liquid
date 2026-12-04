@@ -28,6 +28,12 @@
     assign tp_bc_aktiv = true
     assign tp_bc_titel = page.title
     assign tp_bc_url = page.url
+  elsif request.page_type == 'metaobject' and metaobject.system.type == 'tp_teppichfarbe' and metaobject.variante.value != blank and metaobject.produkt.value != blank
+    # Farbseite (Test Esmera): Start > Teppich nach Mass > Produkt > Farbe; die Kette steht fest, nicht im Menue
+    assign tp_bc_aktiv = true
+    assign tp_bc_farbseite = true
+    assign tp_bc_titel = metaobject.variante.value.option1
+    assign tp_bc_url = metaobject.system.url
   endif
 
   if template.suffix contains 'ratgeber'
@@ -53,7 +59,7 @@
 
       # Pfad der Ebene 1 (ohne Host, ohne Schraegstrich am Ende)
       assign tp_p1 = ''
-      unless tp_l1.url contains '?'
+      unless tp_l1.url contains '?' or tp_l1.url == '#'
         assign tp_p1 = tp_l1.url | downcase
         if tp_p1 contains '://'
           assign tp_rest = tp_p1 | split: '://' | last
@@ -74,7 +80,7 @@
 
       for tp_l2 in tp_l1.links
         assign tp_p2 = ''
-        unless tp_l2.url contains '?'
+        unless tp_l2.url contains '?' or tp_l2.url == '#'
           assign tp_p2 = tp_l2.url | downcase
           if tp_p2 contains '://'
             assign tp_rest = tp_p2 | split: '://' | last
@@ -99,7 +105,7 @@
 
         for tp_l3 in tp_l2.links
           assign tp_p3 = ''
-          unless tp_l3.url contains '?'
+          unless tp_l3.url contains '?' or tp_l3.url == '#'
             assign tp_p3 = tp_l3.url | downcase
             if tp_p3 contains '://'
               assign tp_rest = tp_p3 | split: '://' | last
@@ -137,6 +143,11 @@
         endif
       endfor
     endfor
+
+    if tp_bc_farbseite
+      assign tp_bc_eltern_titel = 'Teppich nach Maß' | append: tp_bc_sep | append: metaobject.produkt.value.title
+      assign tp_bc_eltern_urls = routes.collections_url | append: '/teppich-nach-mass' | append: tp_bc_sep | append: metaobject.produkt.value.url
+    endif
 
     assign tp_bc_titel_liste = tp_bc_eltern_titel | split: tp_bc_sep
     assign tp_bc_url_liste = tp_bc_eltern_urls | split: tp_bc_sep

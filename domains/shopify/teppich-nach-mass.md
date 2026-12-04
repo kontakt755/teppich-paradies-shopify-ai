@@ -26,8 +26,9 @@ ein neues Produkt. Es gibt dann keinen deaktivierten Knopf und keinen Hinweis �
 | `service.raummass` | Variante „Wunschmaß“ | Diese Raummaß-Variante ist freigegeben. |
 | `service.einfassung` | Einfassprodukt | `Cover`, `Ketteln`, `Einfassband` oder `Paspelband` |
 | `service.max_breite_cm` / `service.max_laenge_cm` | Einfassprodukt | Grenzen. Beim Cover gilt Rollenbreite − 10 cm (die Kante wird umgeschlagen); die Länge beträgt höchstens 1000 cm. |
-| `service.formen` | Einfassprodukt | Liste aus Rechteck, Rund, Oval, Schablone, Skizze. Ohne Angabe gibt es nur Rechteck. |
+| `service.formen` | Einfassprodukt | Liste aus den Formen unter „Formen“, je optional mit `:Anfrage`. Ohne Angabe gibt es nur Rechteck; der erste Eintrag ist vorgewählt. |
 | `service.mindestpreis` | Einfassprodukt | EUR, optional |
+| `service.formzuschlag` | Einfassprodukt | JSON, optional – siehe „Formzuschlag“. Fehlt es, kein Zuschlag; ungültig = Form nur auf Anfrage. |
 | `service.kante_inklusive` | Einfassprodukt | Boolean, optional, nur bei `Ketteln`. `true`: der m²-Preis enthält die Kettelung bereits (Hersteller-UVP je m²) – siehe „Kante im m²-Preis enthalten“. Fehlt das Feld oder ist es `false`, wird die Kante wie bisher über den Kettelservice berechnet. |
 | `service.bandfarbe_fest` | Einfassprodukt | Text, optional, nur bei `Einfassband`/`Paspelband` – siehe „Feste Bandfarbe“. |
 | `service.einfass_label` | Einfassprodukt | Text, optional: Beschriftung seines Chips im Einfass-Wechsel statt Cover/Gekettelt/Einfassband/Paspelband. |
@@ -48,7 +49,148 @@ Die Preislogik bleibt unverändert: Variantenpreis × Menge, abgerechnet durch S
   Abgerechnet wird wie bei der Meterware auf volle m² aufgerundet.
 - **Einfassprodukte:** Der Variantenpreis gilt pro 0,01 m² (`custom.preis_pro_001_qm`). Deshalb sind
   **nur volle Euro je m²** exakt darstellbar: 129 € geht, 129,90 € nicht. Der Planer meldet das als Konflikt.
-- **Rund und oval** werden nach dem umschließenden Rechteck abgerechnet, denn so viel Teppich wird zugeschnitten.
+- **Jede Form außer dem Rechteck** wird nach dem umschließenden Rechteck abgerechnet, denn so viel Teppich wird
+  zugeschnitten. Maßgrenzen und Gewicht gelten für dieses Rechteck.
+- **Die Form geht überall mit:** Kantenkachel und Wechsel Raummaß/Gekettelt hängen `?form=` an (bei abgerundeten
+  Ecken auch `radius`); eine Kante, deren `service.formen` die Form nicht nennt, zeigt „In dieser Form nicht
+  möglich“ statt eines Preises, eine Form nur auf Anfrage „Auf Anfrage“. Der Lieferschein-Text (`_Zuschnitt`) nennt
+  jede Form außer Rechteck. Tests: `qa/tests/tp-einfass-form-wechsel.test.mjs`, `qa/tests/tp-einfass-formen.test.mjs`.
+
+### Formen
+
+| Wert in `service.formen` | Eingabe | Abgerechnete Fläche | Abgerechnete Kante |
+|---|---|---|---|
+| `Rechteck` | Breite, Länge | B × L | 2 × (B + L) |
+| `Rund` | Durchmesser d | d × d | π × d |
+| `Oval` | Breite, Länge | B × L | Ellipse |
+| `Oval gerade` | Breite, Länge | B × L | 2 × (lang − kurz) + π × kurz |
+| `Halbrund` | Breite d (gerade Seite) | d × d/2 (aufgerundet) | π × d/2 + d |
+| `Viertelkreis` | Radius r | r × r | π × r/2 + 2 × r |
+| `Abgerundete Ecken` | Breite, Länge, Eckradius R 10/20/30 cm | B × L | 2 × (B + L) − (8 − 2π) × R (ohne R wie Rechteck) |
+| `Dreieck` (rechtwinklig) | die beiden Seiten am rechten Winkel | B × L | B + L + √(B² + L²) |
+| `Sechseck` (d von Ecke zu Ecke) | Durchmesser d | d × d | 3 × d |
+| `Achteck` (d von Seite zu Seite) | Durchmesser d | d × d | 8 × d × tan(π/8) ≈ 3,314 × d |
+| `Organisch`, `Schablone`, `Skizze` | – | nur Anfrage | – |
+
+- `Halbrund:Anfrage` (Zusatz bei jeder Form möglich): Die Form steht in der Auswahl, statt Preis und Warenkorb
+  erscheint das Anfrageformular.
+- Warenkorb: `Maße` ist bei Rund „Ø d cm“, sonst immer das Rechteck „B × L cm“; `Eckradius` nur bei abgerundeten
+  Ecken. Der Eckradius ändert die Kante (und damit Kettelung und einen Zuschlag je lfm), nicht die Fläche.
+- Die Kante rechnet überall dieselbe Formel: Rechenkern `TPMass.umfangM` (Konfigurator, Kantenkacheln, Bestellprüfung
+  im Control Center beim Formzuschlag). Die interne Bestellmail und `operations/lib/resolve.mjs` (Kettelmenge) nähern
+  sie ganzzahlig, höchstens 1 cm darunter (Wurzel nach Heron, π als 355/113). Tests: `masstepich-formzuschlag`,
+  `bestellmail-masspruefung` (Vergleich Mail gegen Rechenkern), `operations/tests/resolve.test.mjs`.
+- Der Planer (`scripts/masstepich/plan.mjs`) vergibt nur Rechteck, Rund, Oval, Schablone, Skizze. Alle weiteren
+  Formen werden je Produkt bewusst gesetzt. **Vorher** die interne Bestellmail im Shopify-Admin auf den Stand von
+  `domains/shopify/benachrichtigungen/` bringen, sonst meldet sie bei Oval gerade und Halbrund eine Fehlmenge.
+- Der Preis für das Ketteln beim eigenen Kettelservice ist nur für gerade Kanten belegt; die Bestellwarnung
+  zeigt bei allen anderen Formen „Preis nicht belegt“.
+
+### Formzuschlag (`service.formzuschlag`, ab 2026-11-28)
+
+Regel je Produkt im Metafeld `service.formzuschlag` (Typ **json**), nur ganze Zahlen:
+
+```json
+{"rund_oval": {"fest_cent": 4900}, "sonder": {"prozent": 15}, "anfrage": {"fest_cent": 9900}}
+```
+
+| Gruppe | Formen |
+|---|---|
+| `rund_oval` | Rund, Oval |
+| `sonder` | Oval gerade, Halbrund, Viertelkreis, Abgerundete Ecken, Dreieck, Sechseck, Achteck |
+| `anfrage` | Organisch, Schablone, Skizze – wird nur gespeichert, nie berechnet; diese Formen bleiben Anfrage |
+
+Je Gruppe genau eine Art: `fest_cent` (fester Betrag), `prozent` (von Material + Kettelung nach Mindestpreis, ohne
+Fertigungspauschale) oder `je_lfm_cent` (abgerechnete Kante in 0,01-lfm-Einheiten × Satz / 100 – auch wenn die Kante im
+m²-Preis steckt). Kaufmännisch auf ganze Cent. Rechteck hat nie einen Zuschlag.
+
+- **Rechnung** (Rechenkern `TPMass.rechnung`): erst Material und Kettelzeile wie bisher samt Mindestpreis, dann der
+  Zuschlag obendrauf. Er zählt **nicht** in den Mindestpreis; Materialmenge, Kettelmenge, Rollenzuschnitt und Gewicht
+  bleiben unverändert.
+- **Fehlt** das Metafeld oder die Gruppe: kein Zuschlag (bisheriges Verhalten). **Ungültig** (unbekannte Gruppe oder Art,
+  negativ, keine ganze Zahl, zwei Arten, kein JSON): fail closed – die betroffene Form geht nur als Anfrage, nie kostenlos.
+  Eine unbekannte Gruppe (Tippfehler wie `rund-oval`) sperrt alle Formen außer Rechteck.
+- **Warenkorb:** eigene Zeile des versteckten Serviceprodukts mit dem Handle `formzuschlag`, Preis 0,01 € je Einheit,
+  Menge = Zuschlag in Cent, Properties `Zu Teppich`, `Farbe`, `Form`, `_Gruppe`. Die Teppichzeile trägt `_Formzuschlag`
+  (Cent). Fehlt das Serviceprodukt, ist es nicht kaufbar oder kostet es nicht genau 1 Cent, geht jede Form mit fälligem
+  Zuschlag nur als Anfrage. **Abweichung vom Entwurf:** keine Block-Einstellung `formzuschlag_produkt` – der Konfigurator
+  steht bei 40 Einstellungen (Theme Check `ExcessiveSettingsCount` bricht die QA ab, siehe Commit 10facdd2). Der Handle
+  ist fest wie `kettelservice` in `snippets/tp-mass-beispiel` (`snippets/tp-mass-formzuschlag-daten`); in
+  `templates/product.einfassung.json` ist deshalb nichts einzutragen. Das Anfrageformular steht im DOM, sobald eine Form als
+  Anfrage laufen kann: jede markierte (auch `Rechteck:Anfrage`) und jede außer Rechteck, auch wenn keine fest `:anfrage` ist – sonst verschwände bei erzwungener Anfrage nur die
+  Konfiguration (Review PR 2419).
+- **Warenkorb-Regeln** (`assets/tp-cart-gruppen.js`, `snippets/tp-cart-gruppe`, `snippets/tp-cart-formzuschlag-fehlt`):
+  die Zeile gehört zur Gruppe (nur gemeinsam entfernen, Menge gesperrt), Mengenspalte „Form Rund“ statt 4900, Einzelpreis
+  = Zuschlag, Kassenhinweis „4900 = 49,00 €“. Fehlt die Zeile oder ist sie kleiner als `_Formzuschlag`, sperrt der
+  Checkout („Der Formzuschlag fehlt – bitte Teppich entfernen und neu konfigurieren“). Teppich- und Zuschlagzeile
+  werden nur an Produktdaten erkannt (Teppich: Produkt trägt `service.formzuschlag`; Zuschlag: Handle `formzuschlag`),
+  nie an Properties. Die Pflicht kommt aus der Produktregel und der gefertigten Form (Property `Form`; ohne Form oder
+  als Rechteck: Eckradius, „Ø“ oder fehlendes Maß; unbekannte und Anfrage-Formen gelten als Sonderform): Fehlen
+  `_Formzuschlag` oder `_Gruppe`, teilen sich zwei Teppiche eine Gruppe oder liegt `_Formzuschlag` unter einem festen
+  Zuschlag (`fest_cent`), sperrt der Checkout ebenso. Prozent und je lfm prüft der Warenkorb nur gegen
+  `_Formzuschlag`; die Gegenrechnung aus der Regel macht die Bestellprüfung. Die
+  JS-Regeln in `tp-cart-gruppen.js` kennen die Produktregel nicht – die Kassensperre kommt aus dem Liquid
+  (`data-tp-cart-gesperrt`).
+- **Aktion:** Der Aktionsrabatt gilt nicht für den Zuschlag. Der Zuschlag rechnet immer aus dem Variantenpreis, der
+  wirklich berechnet wird – bei einer Aktion mit Streichpreis also aus dem Aktionspreis, wie die Bestellprüfung
+  (Entscheidung Review PR 2419; vorher aus `compare_at_price`). Der Streichpreis ist alter Materialpreis + derselbe
+  Zuschlag. Im Shop trägt das Serviceprodukt den Tag `ohne-rabatt`, damit der automatische Rabatt es auslässt.
+- **Anzeige:** Konfigurator-Summe und Kantenkacheln zeigen den Endpreis inklusive Zuschlag (Kacheln mit der Regel des
+  jeweiligen Zielprodukts). Unter dem Preis nur bei Zuschlag > 0: „Enthält 49,00 € Formzuschlag.“, nur während einer
+  zentral gesteuerten Aktion (`snippets/tp-aktion-laufend`) zusätzlich „Der Aktionsrabatt gilt nicht für den
+  Formzuschlag.“ – ein Streichpreis allein löst den Satz nicht aus. Rechteck-ab-Preise, Preisbeispiele, JSON-LD und
+  Merchant-Feed rechnen Rechteck und bleiben unverändert.
+- **Bestellmails:** Die interne Mail erkennt Teppich und Zuschlagzeile wie der Warenkorb nur am Produkt und zeigt
+  die Zuschlagzeile (Handle `formzuschlag`) als „Formzuschlag – keine Ware“ und meldet „FORMZUSCHLAG
+  FEHLT“, wenn die Zeile fehlt oder kleiner ist als `_Formzuschlag` – und auch ohne `_Formzuschlag` oder `_Gruppe`,
+  wenn die Produktregel für die gefertigte Form einen Zuschlag über 0 verlangt („keine Zuschlagzeile, zur Form gehört
+  laut Produkt ein Formzuschlag“). Grenze: Die Mail entsteht beim Bestellen und liest die dann gültige Regel; wird sie
+  später erneut versendet, gilt die Regel von dann. Bestell- und Versandbestätigung zeigen 1 statt der
+  Cent-Menge bzw. „Formzuschlag für <Teppich> (<Form>)“.
+- **Bestellprüfung** (`operations/lib/resolve.mjs`, `formzuschlagPruefung`): Pflicht und Betrag allein aus
+  `service.formzuschlag` und der gefertigten Form (Property `Form`, sonst die Form im `_Zuschnitt`, Eckradius oder „Ø“
+  im Maß) – nie aus Kennungen, die der Kunde entfernen kann. Erwartet wird, was der Rechenkern aus Regel, Form, Maßen,
+  Eckradius und den Originalpreisen der Teppich- und Kettelzeile ergibt. Ohne `_Gruppe` deckt keine Zuschlagzeile den
+  Teppich. Hauptzeile = Produkt mit `service.formzuschlag`, Deckung nur durch Zeilen mit Handle `formzuschlag`,
+  Prozentbasis nur mit Kettelzeilen mit Handle `kettelservice` – nie nach Properties; zwei Teppiche in einer Gruppe
+  sind „nicht prüfbar“. Alle Mengen sind aktuelle Mengen (`currentQuantity`): entfernte oder erstattete Einheiten
+  zählen nicht, ein ganz entfernter Teppich braucht keine Prüfung. Bezahlt = `priceAfterAllDiscountsBeforeTaxesSet`
+  (netto nach allen Rabatten) × 1,19, kaufmännisch gerundet, 1 Cent Spiel (Test: jeder Betrag bis 2000 € ohne
+  Fehlalarm). Kein eigenes Rabattfeld: `discountAllocations` hob die Kosten von `ORDERS_QUERY` (first 6) auf 1001 >
+  1000. Grenze: Bestellungen mit anderem Steuersatz als 19 % (z. B. Lieferung ins Ausland mit dortiger
+  Mehrwertsteuer) können fälschlich „rabattiert“ melden. Bestellungen
+  vor der letzten Änderung der Regel (`updatedAt` des Metafelds) prüfen nur gegen `_Formzuschlag` der Hauptzeile, ohne
+  ihn gar nicht – die heutige Regel gilt nicht rückwirkend (Achtung: jede Änderung der Regel verschiebt diese Grenze).
+  Der Bestelldialog (`bestellwarnung.mjs`) meldet „fehlt“ (ohne eindeutige Form: „Betrag nicht bestimmbar“), „zu
+  klein“ und „rabattiert oder zu klein“ (bezahlt nach Rabatt und vor Rabatt, je mehr als 1 Cent zu wenig) sowie
+  „nicht prüfbar“.
+- **Control Center:** `formzuschlag` ist Eigenleistung wie der Kettelservice: nichts beim Lieferanten zu bestellen,
+  kein Lieferweg, keine Ware; im Onlineshop-Gewinn Erlös ohne Wareneinsatz.
+- Tests: `masstepich-formzuschlag`, `tp-einfass-formzuschlag`, `cart-formzuschlag`, `bestellmail-masspruefung`,
+  `kundenmail-bloecke`, `operations/tests/resolve`, `bestellwarnung`, `bestelluebersicht`.
+
+#### Livegang Formzuschlag (Reihenfolge)
+
+Durchgefuehrt am 2026-11-29 (Freigabe Inhaber): Schritte 1 bis 5 erledigt, Formen an 411 und Zuschlagregel an
+410 Produkten (ein Produkt ohne Regel), Gegenprobe 821 Werte gleich. Die Variante des Serviceprodukts hat die
+Standardoption (`Default Title`) - ein eigener Optionsname wuerde im Warenkorb angezeigt. Keine
+Testbenachrichtigung verschickt; Admin-Vorschau aller drei Vorlagen ohne Liquid-Fehler.
+Die Reihenfolge gilt weiter, wenn das Serviceprodukt oder die Vorlagen neu aufgesetzt werden.
+
+1. **Interne Bestellmail** im Admin auf den Repo-Stand bringen (`operations/scripts/bestellmail-admin-einsetzen.console.js`,
+   Anleitung im Kopf der Datei), danach Testbenachrichtigung. Ebenso Bestellbestätigung (`bestellbestaetigung-menge.liquid`)
+   und Versandbestätigung (`versandbestaetigung-block.liquid`) nach `domains/shopify/benachrichtigungen/README.md`.
+2. **Serviceprodukt anlegen:** Titel „Formzuschlag“, Handle `formzuschlag`, Produkttyp `Service`, eine Variante zu
+   **0,01 €**, kein Versand nötig (keine physische Ware), keine Bestandsverfolgung (oder „Weiterverkaufen, wenn nicht
+   vorrätig“), steuerpflichtig wie der Teppich, Status **Nicht gelistet** (`UNLISTED`), im Onlineshop veröffentlicht
+   (sonst liefert `all_products['formzuschlag']` nichts und der Konfigurator sperrt jede Form mit Zuschlag). Tags
+   `service` und `ohne-rabatt`. Kein Bild, keine Kategorie (die Importprüfung lässt Hilfsprodukte mit `service` aus).
+3. **Metafeld-Definition** `service.formzuschlag` (Produkt, Typ JSON) mit **Storefront-Zugriff** anlegen – ohne Zugriff
+   sieht das Theme kein Metafeld und berechnet keinen Zuschlag (die Bestellprüfung im Control Center meldet das dann als
+   fehlenden Zuschlag).
+4. **Theme deployen** (dieser Branch nach dem Merge), danach Warenkorb mit einer Sonderform prüfen.
+5. **Werte je Produkt** setzen (Preisänderung = Freigabe des Inhabers). Gegenprobe: Konfigurator zeigt den Hinweis, der
+   Warenkorb hat die Zuschlagzeile, `npm run -s masstepich:guard` bleibt grün.
 
 ### Kante im m²-Preis enthalten (`service.kante_inklusive`)
 

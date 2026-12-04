@@ -109,7 +109,7 @@
     if (vinylEl) vinylEl.hidden = false;
   }
 
-  // JAB und Vorwerk: Muster kommt direkt vom Hersteller (statt "ca. A5").
+  // JAB, Vorwerk und Tag muster-direktversand: Muster kommt direkt vom Hersteller (statt "ca. A5").
   function showHerstellerHinweis() {
     if (!core.isHerstellerMuster(product)) return;
     var infoEl = root.querySelector('[data-sample-info]');
@@ -192,11 +192,7 @@
 
   function renderColors() {
     gridEl.textContent = '';
-    // Gemessen 09.11.2026 (Shopify-Bestellungen ab 16.10., Bestellung bis Versandbuchung, mittlere 60 %):
-    // Lieferant 37 Bestellungen 3-8 Werktage, Hersteller 23 Bestellungen 4-10 - gleich in snippets/tp-muster-lieferzeit.
-    var lieferzeit = core.isHerstellerMuster(product)
-      ? 'vom Hersteller, Versand meist nach 4–\u206010 Werktagen'
-      : 'Versand meist nach 3–\u20608 Werktagen';
+    var lieferzeit = core.musterLieferzeit(product);
 
     colors.forEach(function (color) {
       var key = makeCardKey(color);
@@ -343,6 +339,11 @@
     }).then(function (response) {
       if (!response.ok) throw new Error('add-failed');
       cartLinkEl.hidden = false;
+      // assets/cart-icon.js merkt sich die letzte Artikelzahl 10 Sekunden lang
+      // und ueberschreibt damit die Zahl vom Server. Dieser Weg meldet kein
+      // cart:update - ohne Loeschen zeigte der Kopf nach Rolle + Muster "1",
+      // die Ueberschrift "2" (Durchsicht 2026-12-03).
+      try { window.sessionStorage.removeItem('cart-count'); } catch (e) { /* gesperrter Speicher */ }
       window.location.href = window.TP_SAMPLE_CART_URL || '/cart';
     }).catch(function () {
       submitting = false;

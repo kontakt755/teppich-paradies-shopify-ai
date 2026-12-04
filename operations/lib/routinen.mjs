@@ -597,11 +597,22 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'serviceanfragen', datei: 'postfach/status-serviceanfragen.json', titel: 'Service-Anfragen aus dem Postfach', label: LAEUFE.postfach.label, fenster: ARBEITSZEIT, stummNachMin: 300 },
   { id: 'postfach-entwuerfe', datei: 'postfach-entwuerfe/status.json', titel: 'Postfach: Einordnung und Antwort-Entwürfe', label: LAEUFE['postfach-entwuerfe'].label, fenster: ARBEITSZEIT, stummNachMin: 300 },
   { id: 'daten-gesundheit', datei: 'datenstand/status.json', titel: 'Datenstand des Sync-Dienstes', label: 'net.teppich-paradies.datenstand', fenster: null, stummNachMin: 180 },
+  // Montags ab 8 Uhr vom Datenstand-Dienst gestartet: 8 Tage ohne Erfolg heisst, eine Woche fehlt.
+  { id: 'musterkunden', datei: 'musterkunden/status.json', titel: 'Musterkunden-Liste (montags)', label: 'net.teppich-paradies.datenstand', fenster: null, stummNachMin: 11_520, erstNachLauf: true },
   // Woechentlich (Mo und Di vormittags): 8 Tage ohne Erfolg heisst, ein ganzer Zyklus ist ausgefallen.
   { id: 'gel-diesel', datei: 'gel-diesel/status.json', titel: 'GEL-Dieselzuschlag', label: 'net.teppich-paradies.gel-diesel', fenster: null, stummNachMin: 11_520 },
+  { id: 'spiegel-waechter', datei: 'spiegel-waechter/status.json', titel: 'Fremde Spiegelseiten des Shops', label: 'net.teppich-paradies.spiegel-waechter', fenster: null, stummNachMin: 2_880 },
   { id: 'codex-stand', datei: 'ki-stand/codex.json', titel: 'Codex-Kontingent', label: 'net.teppich-paradies.ki-stand', fenster: null, stummNachMin: 180 },
   { id: 'muster-versand', datei: 'ki-stand/muster.json', titel: 'Musterautomatik', label: 'net.teppich-paradies.ki-stand', fenster: null, stummNachMin: 180 },
+  // Alle 5 Minuten; meldet selbst, wenn eine Dropbox-Datei laenger als 15 Minuten nicht lesbar ist.
+  { id: 'mail-entwuerfe', datei: 'mail-entwuerfe/status.json', titel: 'Mail-Entwürfe aus der Dropbox', label: 'net.teppich-paradies.mail-entwuerfe', fenster: null, stummNachMin: 60 },
   { id: 'claude-stand', datei: 'ki-stand/claude.json', titel: 'Claude-Code-Stand', label: 'net.teppich-paradies.ki-stand', fenster: null, stummNachMin: 12_000 },
+  // Stuendlich, schreibt bei jedem Lauf (auch ohne Versand): 180 Minuten im Fenster Mo-Sa 7-19 Uhr ohne Erfolg = Ausfall.
+  { id: 'sekretaer', datei: 'sekretaer/status.json', titel: 'Sekretär-Bericht', label: 'net.teppich-paradies.sekretaer', fenster: ARBEITSZEIT, stummNachMin: 180 },
+  // Stuendlich zur Minute 40, rund um die Uhr: 180 Minuten ohne Erfolg = Ausfall (die Stand-Datei fuer alle KIs waere veraltet).
+  { id: 'stand-datei', datei: 'stand-datei/status.json', titel: 'Stand-Datei für alle KIs', label: 'net.teppich-paradies.stand-datei', fenster: null, stummNachMin: 180 },
+  // Woechentlich sonntags 4:30: 8 Tage ohne Erfolg heisst, ein ganzer Lauf ist ausgefallen (Arbeitskopien wuerden sich wieder ansammeln).
+  { id: 'worktrees-aufraeumen', datei: 'worktrees-aufraeumen/status.json', titel: 'Arbeitskopien aufräumen (sonntags)', label: 'net.teppich-paradies.worktrees-aufraeumen', fenster: null, stummNachMin: 11_520 },
 ]);
 
 export function statusPfad(privat, id) {
@@ -655,6 +666,8 @@ export function routinenStand(privat = privatDir(), { jetzt = new Date(), agents
     if (!eingerichtet) continue;
     let s;
     try { s = liesStatus(privat, def.id); } catch { s = { ok: false, art: 'unlesbar', meldung: 'Statusdatei unlesbar' }; }
+    // Mitlaeufer eines laengst eingerichteten Dienstes: vor seinem ersten Lauf nicht als stumm melden.
+    if (def.erstNachLauf && !Object.keys(s).length) continue;
     const erfolg = s.letzterErfolg && Number.isFinite(Date.parse(s.letzterErfolg)) ? new Date(s.letzterErfolg) : null;
     const bezug = erfolg && erfolg > eingerichtet ? erfolg : eingerichtet;
     const stumm = s.ok !== false && fensterMinuten(bezug, jetzt, def.fenster, def.stummNachMin) > def.stummNachMin;
@@ -756,7 +769,7 @@ export function routineLaeuft(privat = privatDir(), { jetzt = new Date() } = {})
 
 /**
  * Der Sync-Dienst erneuert alle 10 Minuten Bestellungen, Kennzahlen, Kunden, Angebote und
- * Warenkoerbe, Lexikon und Bestand stuendlich (operations/scripts/sync-dienst.mjs). Gesund
+ * Warenkoerbe, Lexikon alle 30 Minuten, Bestand stuendlich (operations/scripts/sync-dienst.mjs). Gesund
  * heisst: frischer Gesamtstand, jeder Teil erfolgreich und nicht aelter als seine Grenze.
  */
 export const GESUNDHEIT_GRENZEN_MIN = Object.freeze({ gesamt: 60, standard: 60, lexikon: 180, bestand: 180 });
