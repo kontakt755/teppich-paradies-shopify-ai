@@ -454,6 +454,13 @@ test('Direktbuchung: sichere Rechnung eines Herstellers mit Lieferziel Kunde im 
   assert.deepEqual(plan([r({ preise: { positionen: [{ artikel: 'SKU-l1', menge: 1, einheit: 'STK' }] } })], k([offen('l1', { mengeBestellt: 2 })])), []);
   assert.deepEqual(plan([r(), beleg('r10', 'rechnung', ['1001'], { pdf: { am: 'x', v: 2, lieferPlz: ['45772'] } })], ein()), []);
   assert.deepEqual(planeDirektBuchungen({ belege: [r()], kandidaten: ein(), stammdaten: STAMM, plan: null, streng: true }), []);
+  // Codex #2640 Runde 2: Belegzeile mit anderem Artikel; Teil-Lieferschein ohne Schritt an der Position; neue Fassung
+  // derselben Rechnung "an uns" - nie Rueckfall auf die alte Fassung "Kunde". Herstellernummer in unserer SKU zaehlt.
+  assert.deepEqual(plan([r({ preise: { positionen: [{ artikel: 'ANDERER-ARTIKEL', menge: 1, einheit: 'STK' }] } })], ein()), []);
+  assert.equal(plan([r({ preise: { positionen: [{ artikel: '3792/297', menge: 24, einheit: 'm2' }] } })], k([offen('l1', { sku: 'JAB-3792-297', mengeBestellt: 24 })])).length, 1);
+  assert.deepEqual(plan([r(), beleg('ls', 'lieferschein', ['1001'], { betreff: 'Lieferschein 5 – Teillieferung' })], ein()), []);
+  const neu = beleg('r9b', 'rechnung', ['1001'], { datum: '2026-12-04T10:00:00.000Z', refs: { belegnummer: 'V-r9' }, pdf: { am: 'x', v: 2, lieferPlz: ['16515'] } });
+  assert.deepEqual(plan([r(), neu], ein()), []);
   assert.deepEqual(plan([r({ lieferant: 'A' })], k([offen('l1', { lieferant: 'A' })])), []);
   assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, lieferPlz: ['45772'], teil: true } })], ein()), []);
   assert.deepEqual(plan([r({ datum: '2026-11-20T10:00:00.000Z' })], ein()), []);

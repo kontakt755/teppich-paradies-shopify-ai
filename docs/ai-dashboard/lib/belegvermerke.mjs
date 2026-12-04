@@ -340,13 +340,22 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     }
   }
   const mehrereRechnungen = new Set([...rechnungenJe].filter(([, s]) => s.size > 1).map(([key]) => key));
+  const teilOrders = new Set(belege.filter(b => FEST.includes(b.zuordnung?.stufe) && teilHinweis(b)).flatMap(b => b.zuordnung.orderIds || []));
+  const geprueft = new Set();
   const liste = [];
   const schon = new Set();
   for (const b of [...belege].sort((x, y) => String(y.datum).localeCompare(String(x.datum)))) {
     if (b.art !== 'rechnung' || !FEST.includes(b.zuordnung?.stufe) || b.zuordnung.orderIds?.length !== 1) continue;
     const von = b.entscheidung?.lieferant || b.lieferant || null;
     if (!von || stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag !== true) continue;
+    // Nur die neueste Rechnung je Bestellung und Lieferant zaehlt: faellt sie durch (z. B. neue Fassung "Lieferung an
+    // uns"), wird nie auf eine aeltere Fassung zurueckgegriffen.
+    const vorgang = `${b.zuordnung.orderIds[0]}|${von}`;
+    if (geprueft.has(vorgang)) continue;
+    geprueft.add(vorgang);
     if (!b.pdf || b.pdf.unlesbar || teilHinweis(b)) continue;
+    // Irgendein sicher zugeordneter Beleg dieser Bestellung nennt eine Teillieferung/Teilrechnung: Klick.
+    if (teilOrders.has(b.zuordnung.orderIds[0])) continue;
     const k = jeOrder.get(b.zuordnung.orderIds[0]);
     if (!k || storno.has(k.orderId) || gestoppt.has(`${k.orderId}|*`)) continue;
     // Lieferziel Kunde ist erst belegt, wenn die Postleitzahl der Lieferadresse im Anschriftfeld der Rechnung steht.
@@ -367,8 +376,11 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     const mengeOk = (p) => {
       if (!zeilen) return true;
       if (p.sku && ware.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) return false;
-      const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) : null;
-      if (!z) return ware.length === 1 && !streng;
+      // Hersteller schreiben ihre eigene Artikelnummer ("3792/297"), unsere SKU enthaelt sie meist ("JAB-3792-297").
+      const passt = (x) => { const a = gleich(x.artikel), b2 = gleich(p.sku); return a.length >= 4 && b2.length >= 4 && (a === b2 || b2.includes(a) || a.includes(b2)); };
+      const z = p.sku ? zeilen.find(passt) : null;
+      // Der Beleg nennt Zeilen, aber keine zu dieser Position: nicht buchen (Codex-Review #2640).
+      if (!z) return false;
       if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
       return STUECK.test(String(z.einheit || '')) || streng ? z.menge >= p.mengeBestellt : true;
     };
