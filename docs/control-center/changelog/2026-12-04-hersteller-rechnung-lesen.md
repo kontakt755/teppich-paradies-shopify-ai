@@ -15,3 +15,4 @@
 - Codex-Review Runde 1 (2 P1, 1 P2) behoben: Abgleich mit der Postleitzahl der Lieferadresse statt „fremde PLZ“,
   vermerkter Lieferweg zum Kettler schließt aus, Mengenprüfung unabhängig vom Schritt, `stillStreng` gilt auch hier.
 - Codex-Review Runde 2 (3 P1) behoben: Belegzeilen müssen zum Artikel passen (Herstellernummer in unserer SKU zählt), ein Teil-Beleg gleich welcher Art sperrt die Bestellung, nur die neueste Rechnung je Bestellung und Lieferant zählt.
+- Codex-Review Runde 3 (2 P1) behoben: Artikelnummern werden ganz verglichen und Belegzeilen eindeutig zugeordnet; `stillStreng` beachtet auch im Direktweg ungelesene PDFs. Diese Korrektur ist nicht mehr von Codex gegengelesen (drei Runden ausgeschöpft).

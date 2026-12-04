@@ -461,6 +461,17 @@ test('Direktbuchung: sichere Rechnung eines Herstellers mit Lieferziel Kunde im 
   assert.deepEqual(plan([r(), beleg('ls', 'lieferschein', ['1001'], { betreff: 'Lieferschein 5 – Teillieferung' })], ein()), []);
   const neu = beleg('r9b', 'rechnung', ['1001'], { datum: '2026-12-04T10:00:00.000Z', refs: { belegnummer: 'V-r9' }, pdf: { am: 'x', v: 2, lieferPlz: ['16515'] } });
   assert.deepEqual(plan([r(), neu], ein()), []);
+  // Codex #2640 Runde 3: "3792/29" ist nicht "3792-297"; eine Belegzeile bucht nie zwei Positionen; streng beachtet
+  // ein ungelesenes AB-PDF der Position.
+  const zwei = () => k([offen('l1', { sku: 'D-3792-29', mengeBestellt: 1 }), offen('l2', { sku: 'D-3792-297', mengeBestellt: 1 })]);
+  assert.deepEqual(plan([r({ preise: { positionen: [{ artikel: '3792/29', menge: 1, einheit: 'STK' }] } })], zwei()), []);
+  assert.deepEqual(plan([r({ preise: { positionen: [{ artikel: '3792/29', menge: 1, einheit: 'STK' }, { artikel: '3792/297', menge: 1, einheit: 'STK' }] } })], zwei()).map(x => x.lineItemId), ['l1', 'l2']);
+  assert.deepEqual(plan([r({ preise: { positionen: [{ artikel: '3792/29', menge: 1, einheit: 'STK' }] } })], k([offen('l1', { sku: 'D-3792-297' })])), []);
+  const mitAb = k([pos('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z' } })]);
+  const belegeAb = [r({ preise: { positionen: [{ artikel: 'SKU-l1', menge: 1, einheit: 'STK' }] } }), beleg('ab1', 'ab', ['1001'], { anhaenge: ['AB.pdf'] })];
+  const direkt = streng => planeDirektBuchungen({ belege: belegeAb, kandidaten: mitAb, stammdaten: STAMM, plan: planeVermerke({ belege: belegeAb, kandidaten: mitAb, stammdaten: STAMM }), streng });
+  assert.deepEqual(direkt(true), []);
+  assert.equal(direkt(false).length, 1);
   assert.deepEqual(plan([r({ lieferant: 'A' })], k([offen('l1', { lieferant: 'A' })])), []);
   assert.deepEqual(plan([r({ pdf: { am: 'x', v: 2, lieferPlz: ['45772'], teil: true } })], ein()), []);
   assert.deepEqual(plan([r({ datum: '2026-11-20T10:00:00.000Z' })], ein()), []);

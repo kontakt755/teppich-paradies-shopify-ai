@@ -340,6 +340,7 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     }
   }
   const mehrereRechnungen = new Set([...rechnungenJe].filter(([, s]) => s.size > 1).map(([key]) => key));
+  const pdfOffen = new Set((plan?.setzen || []).filter(v => v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
   const teilOrders = new Set(belege.filter(b => FEST.includes(b.zuordnung?.stufe) && teilHinweis(b)).flatMap(b => b.zuordnung.orderIds || []));
   const geprueft = new Set();
   const liste = [];
@@ -373,12 +374,27 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     // weniger Stueck als bestellt ist eine Teilmenge. `streng` verlangt die Belegzeile mit voller Menge immer.
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
     if (!zeilen && (ware.length > 1 || streng)) continue;
+    // Streng: auch ein ungelesenes PDF irgendeines Belegs der Position haelt an (wie planeStillBuchungen).
+    if (streng && ware.some(p => pdfOffen.has(`${k.orderId}|${p.lineItemId}`))) continue;
+    const teile = x => String(x ?? '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+    const passt = (zeile, p) => {
+      const a = teile(zeile.artikel), b2 = teile(p.sku);
+      if (!a.length || a.join('').length < 4 || b2.length < a.length) return false;
+      return a.every((t, i) => t === b2[b2.length - a.length + i]);
+    };
+    const zeileFuer = (p) => {
+      if (!p.sku) return null;
+      const treffer = zeilen.filter(x => passt(x, p));
+      // Eindeutig in beide Richtungen: genau eine Zeile fuer die Position, und die Zeile passt zu keiner anderen.
+      return treffer.length === 1 && ware.filter(x => x.sku && passt(treffer[0], x)).length === 1 ? treffer[0] : null;
+    };
     const mengeOk = (p) => {
       if (!zeilen) return true;
       if (p.sku && ware.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) return false;
       // Hersteller schreiben ihre eigene Artikelnummer ("3792/297"), unsere SKU enthaelt sie meist ("JAB-3792-297").
-      const passt = (x) => { const a = gleich(x.artikel), b2 = gleich(p.sku); return a.length >= 4 && b2.length >= 4 && (a === b2 || b2.includes(a) || a.includes(b2)); };
-      const z = p.sku ? zeilen.find(passt) : null;
+      // Verglichen wird die ganze Nummer: gleich, oder unsere SKU ENDET auf die Herstellernummer hinter einem Trenner
+      // ("3792/29" passt nicht zu "JAB-3792-297"). Jede Belegzeile gehoert hoechstens zu einer Position.
+      const z = zeileFuer(p);
       // Der Beleg nennt Zeilen, aber keine zu dieser Position: nicht buchen (Codex-Review #2640).
       if (!z) return false;
       if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
