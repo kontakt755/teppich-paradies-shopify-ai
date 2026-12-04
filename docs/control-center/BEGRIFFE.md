@@ -112,6 +112,7 @@ gebraeuchlich), Erfassen.
   ersetzt „x von n abgehakt“, solche Umschläge stehen in ihrer Gruppe oben (#1720, 26.10.2026).
 - **Gepackt** = gemeinsamer Packstand; keine Versandbuchung.
 - **Abgehakt / versandt** = aus der Bestell-Arbeitsliste genommen; die Zeile unterscheidet manuelles Abhaken, Versand und Abschluss.
+- **Wir sind dran** / **Wartet auf Lieferant** = die zwei Abschnitte der offenen Bestellliste (seit 04.12.2026): oben, wo ein Handgriff von uns fehlt (roter oder gelber Punkt), unten, was nur wartet (leerer Ring).
 - Umschlaege tragen die Bestellnummer(n), keine wechselnden Listennummern.
 - **Ein Umschlag je Bestelltag** (Rückmeldung 29.10.2026) = Bestellungen desselben Empfängers vom
   selben Tag kommen in einen Umschlag; eine Bestellung von einem anderen Tag ist ein eigener Umschlag mit eigener

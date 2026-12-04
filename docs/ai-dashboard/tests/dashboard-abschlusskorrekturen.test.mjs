@@ -8,24 +8,25 @@ import { warenArbeitsstand } from '../lib/shop-bestellarbeit.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
+import { bestellAmpelKontext } from './_bestellansicht-kontext.mjs';
 
 // Ansichtsmodul mit kleinen Browser-Stubs laden; getestet werden die echten Handler.
 function ladeAnsicht(datei, kontext, ausgabe) {
   const quelltext = fs.readFileSync(new URL(`../ansichten/kunden/${datei}`, import.meta.url), 'utf8')
     .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
     .replace(/^export\s/gm, '');
-  // Hinweis "vermutlich versendet" (beleg-hinweis.mjs) hat eigene Tests; hier bleibt er stumm.
-  return vm.runInNewContext(`${quelltext}\n${ausgabe}`, { URLSearchParams, belegHinweisHtml: () => '', belegHinweisKlick: () => false, ...kontext });
+  return vm.runInNewContext(`${quelltext}\n${ausgabe}`, { URLSearchParams, ...kontext });
 }
 
-test('Neueste zuerst entfernt alte aufsteigende Richtung und Blaetterseite, erhaelt Suche', () => {
+// Seit 04.12.2026 ist "Dringendes zuerst" die Voreinstellung - "Neueste zuerst" steht deshalb in der Adresse.
+test('Neueste zuerst setzt die Datumssortierung, entfernt alte Richtung und Blaetterseite, erhaelt Suche', () => {
   const location = { hash: '' };
   const state = { route: { view: 'kunden', params: new URLSearchParams('tab=bestellungen&bsort=orderName&bdir=asc&bseite=3&bq=blau') } };
   const klick = ladeAnsicht('bestellungen.mjs', { state, location, musteretikettenKlick: () => false, zeitleisteKlick: () => false }, 'kundenKlickBestellungen');
   let verhindert = false;
-  assert.equal(klick({ target: { closest: selector => selector === '[data-bq-neueste]' ? {} : null }, preventDefault() { verhindert = true; } }), true);
+  assert.equal(klick({ target: { closest: selector => selector.includes('[data-bq-neueste]') ? { matches: s => s === '[data-bq-neueste]' } : null }, preventDefault() { verhindert = true; } }), true);
   assert.equal(verhindert, true);
-  assert.equal(location.hash, '#/kunden?tab=bestellungen&bq=blau');
+  assert.equal(location.hash, '#/kunden?tab=bestellungen&bsort=datum&bq=blau');
 });
 
 test('neues Umschlagziel ersetzt Handwahl, stilles Neuzeichnen erhaelt sie', () => {
@@ -60,7 +61,7 @@ function bestellTestAnsicht(filter, zeilen) {
     bestellungAusgeblendet: z => !!(z.abgehakt || z.fertig || z.fulfillmentstatus === 'FULFILLED'),
     kontrollGruende: z => z.abgehakt && !z.fertig && z.fulfillmentstatus !== 'FULFILLED' ? ['Versand offen'] : [],
     bestellArbeitsstand: () => ({ stand: 'Offen', naechstes: 'Prüfen' }),
-    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
+    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, ...bestellAmpelKontext, einkauf: {}, ensureEinkaufLieferanten: () => {},
     istNurLesend: () => true, esc: v => String(v ?? ''),
     fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {},

@@ -67,8 +67,11 @@ export function warteStufe(tage, schwellen = WARTESCHWELLEN) {
  * 'hier' (Status geliefert, gezaehlt ab geliefertAm), sonst null. Die Plakette nennt ihn (warteWort),
  * damit niemand "17 Tage" seit der Kundenbestellung mit 17 Tagen beim Lieferanten verwechselt.
  */
-export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false } = {}) {
+export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false, lieferzeitWerktage = null } = {}) {
   const status = eintrag?.status || null;
+  // Uebliche Lieferzeit des Lieferanten (Stammdaten) nur fuer das Warten beim Lieferanten - was bei uns liegt, zaehlt wie bisher.
+  const eigene = status === 'bestellt' ? schwellenFuerLieferzeit(lieferzeitWerktage) : null;
+  if (eigene) schwellen = eigene;
   const bezug = status === 'bestellt' ? 'lieferant' : status === 'geliefert' ? 'hier' : null;
   const termin = status === 'bestellt' && typeof eintrag?.beschaffung?.liefertermin === 'string' ? eintrag.beschaffung.liefertermin : null;
   let tage = null, grund = null, stufe = null;
@@ -81,9 +84,24 @@ export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWE
     stufe = warteStufe(tage, schwellen);
     if (tage !== null) grund = 'wartet';
   }
+  // `schwellen` steht nur am Ergebnis, wenn sie von 7/14 abweichen - der Tooltip nennt dann die richtige Zahl.
+  const mehr = eigene ? { schwellen: eigene } : {};
   if (blockiert) return { stufe: 'rot', grund: 'blockiert', tage, termin, bezug };
   if (gesperrt) return { stufe: 'rot', grund: 'gesperrt', tage, termin, bezug };
-  return { stufe, grund, tage, termin, bezug };
+  return { stufe, grund, tage, termin, bezug, ...mehr };
+}
+
+/**
+ * Schwellen aus der ueblichen Lieferzeit eines Lieferanten (`lieferzeitWerktage` in den privaten Stammdaten,
+ * operations/lib/lieferanten.mjs) - Benutzer 04.12.2026. Gelb, sobald die uebliche Lieferzeit abgelaufen ist
+ * (Werktage in Kalendertage: x 7/5, aufgerundet), rot eine Woche spaeter. 5 Werktage ergeben genau die
+ * bisherigen 7/14. Ohne Angabe: null, es gelten WARTESCHWELLEN. Vorlaeufige Umrechnung, nicht vom Inhaber bestaetigt.
+ */
+export function schwellenFuerLieferzeit(werktage) {
+  const n = Number(werktage);
+  if (!Number.isInteger(n) || n < 1) return null;
+  const nachhakenTage = Math.ceil(n * 7 / 5);
+  return Object.freeze({ nachhakenTage, problemTage: nachhakenTage + 7 });
 }
 
 const tageText = n => (n === 0 ? 'heute' : n === 1 ? '1 Tag' : `${n} Tage`);
@@ -133,9 +151,30 @@ export function warteTitel(a) {
   const seit = gross(seitTagen(a.tage));
   if (a.bezug === 'hier' && a.stufe) return `${seit} bei uns – an den Kunden rausgeben`;
   const wo = a.bezug === 'lieferant' ? ' beim Lieferanten bestellt' : '';
-  if (a.stufe === 'rot') return `${seit}${wo} – ab ${WARTESCHWELLEN.problemTage} Tagen überfällig`;
-  if (a.stufe === 'gelb') return `${seit}${wo} – ab ${WARTESCHWELLEN.nachhakenTage} Tagen ${wo ? 'nachhaken' : 'beim Lieferanten nachhaken'}`;
+  const sw = a.schwellen || WARTESCHWELLEN;
+  if (a.stufe === 'rot') return `${seit}${wo} – ab ${sw.problemTage} Tagen überfällig`;
+  if (a.stufe === 'gelb') return `${seit}${wo} – ab ${sw.nachhakenTage} Tagen ${wo ? 'nachhaken' : 'beim Lieferanten nachhaken'}`;
   return '';
+}
+
+// ---------------------------------------------------------------------------
+// Bestellliste (Kunden > Bestellungen): eine Ampel je Bestellung
+// ---------------------------------------------------------------------------
+
+/**
+ * Gruende der Bestell-Ampel in ihrer Rangfolge (Benutzer 04.12.2026). Bei gleicher Stufe gewinnt der Grund
+ * weiter vorn. Welche Bestellung welchen Grund hat, rechnet bestellAmpel() in lib/shop-bestellarbeit.mjs;
+ * weitere Gruende anderer Module stehen in lib/bestell-zusatzgruende.mjs und ordnen sich dahinter ein.
+ */
+export const BESTELL_GRUENDE = Object.freeze(['storno', 'termin', 'blockiert', 'gesperrt', 'rueckruf', 'ueberfaellig', 'liegt',
+  'bestellen', 'mass', 'eingetroffen', 'selbst', 'muster_da', 'nachhaken', 'haken', 'zahlung', 'kontrolle']);
+
+/** Der dringendste von mehreren Gruenden ({ stufe, grund, tage? }): Stufe, dann Rangfolge, dann laengeres Warten. null = ruhig. */
+export function dringendsterGrund(kandidaten = [], reihenfolge = BESTELL_GRUENDE) {
+  const platz = g => { const i = reihenfolge.indexOf(g); return i < 0 ? reihenfolge.length : i; };
+  const rang = k => (RANG[k.stufe] || 0) * 1000 - platz(k.grund);
+  return kandidaten.filter(k => RANG[k?.stufe]).reduce((x, y) => (!x || rang(y) > rang(x)
+    || (rang(y) === rang(x) && (y.tage ?? -1) > (x.tage ?? -1)) ? y : x), null);
 }
 
 // ---------------------------------------------------------------------------

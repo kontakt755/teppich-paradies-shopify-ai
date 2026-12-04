@@ -248,3 +248,24 @@ test('Messung: eine nachtraeglich erfasste Rechnung (Versand lag schon davor) is
   assert.equal(m.D.nachtraeglich, 1);
   assert.deepEqual(m.D.tage, [-1, 2], 'die Tage zaehlen fuer die Rechnungsregel trotzdem');
 });
+
+test('Bestell-Ampel: Grund vermutlich_versendet kommt aus den Belegvermerken der Zeile, mit beiden Knoepfen', async () => {
+  const { zusatzGruende, zusatzGrund } = await import('../lib/bestell-zusatzgruende.mjs');
+  const rechnung = { belegId: 'b1', datum: '2026-12-03', menge: 1, amVersandtag: true, quelle: 'beleg' };
+  const zeile = (weg, mehr = {}) => ({ orderId: 'o1', auftrag: { positionen: [{ lineItemId: 'l1', titel: 'Teppich' }] },
+    positionsstatus: { l1: { status: 'bestellt', ueber: weg, belegvermerke: { rechnung: { ...rechnung, ...mehr } } } } });
+  const kunde = zeile('kunde');
+  const g = zusatzGruende(kunde).find(x => x.grund === 'vermutlich_versendet');
+  assert.equal(g?.stufe, 'gelb');
+  assert.match(g.wort, /^Vermutlich versendet \(Rechnung vom 03\.12\.\)/);
+  assert.deepEqual(zusatzGrund('vermutlich_versendet').knopf(kunde).map(k => k.aktion), ['versand', 'verwerfen']);
+  // Ware geht zu uns: Hinweis ja, "Versand buchen" nein.
+  const uns = zeile('laden');
+  assert.match(zusatzGruende(uns).find(x => x.grund === 'vermutlich_versendet').wort, /unterwegs zu uns/);
+  assert.deepEqual(zusatzGrund('vermutlich_versendet').knopf(uns).map(k => k.aktion), ['verwerfen']);
+  // Verworfen, gesperrt, Grosshaendler, storniert oder ohne Vermerk: kein Grund.
+  for (const z of [zeile('kunde', { vorschlag: { entscheidung: 'verworfen' } }), zeile('kunde', { gesperrt: { grund: 'x' } }), zeile('kunde', { amVersandtag: false }),
+    { ...kunde, storniert: true }, { orderId: 'o2', auftrag: { positionen: [{ lineItemId: 'l1' }] }, positionsstatus: {} }, {}]) {
+    assert.equal(zusatzGruende(z).some(x => x.grund === 'vermutlich_versendet'), false);
+  }
+});
