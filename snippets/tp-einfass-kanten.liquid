@@ -256,6 +256,7 @@
                 "aktiv": {% if tk_p.id == product.id %}true{% else %}false{% endif %},
                 "inkl": {% if tk_art == 'ketteln' and tk_ki != 'true' %}false{% else %}true{% endif %},
                 "mindest_cent": {{ tk_mindest | json }},
+                "aktion": {% capture tk_aktion %}{% render 'tp-aktion-laufend', product: tk_p %}{% endcapture %}{{ tk_aktion | strip | json }},
                 "max_l": {{ tk_ml | json }},
                 "zuschlag": {{ tk_p.metafields.service.formzuschlag.value | json }},
                 "v": {

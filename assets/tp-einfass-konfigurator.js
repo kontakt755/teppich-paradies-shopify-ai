@@ -258,6 +258,10 @@
     // Zentral gesteuerte Aktion (automatischer Rabatt im Warenkorb) - fuer den Hinweis,
     // dass der Aktionsrabatt nicht fuer den Zuschlag gilt.
     var aktionLaeuft = d.aktion_laufend === true;
+    // Abrechnungssatz der Aktion: der Preis steht schon nach Abzug da, der volle
+    // Preis als Streichpreis (Inhaber 2026-12-04). Gerechnet wie im Warenkorb.
+    var aktionPromille = aktionLaeuft ? (parseInt(d.aktion_promille, 10) || 0) : 0;
+    var aktionService = d.aktion_service === true;
     // Formen, die dieses Produkt nur auf Anfrage anbietet - dazu jede Form, deren
     // Zuschlagsregel ungueltig ist oder deren Zuschlag ohne Serviceprodukt fiele.
     var anfrageFormen = (d.anfrage_formen || []).filter(Boolean);
@@ -914,11 +918,21 @@
             summe.textContent = 'Auf Anfrage';
           } else if (!separat || kettelK > 0) {
             // Endpreis inklusive Formzuschlag (aus dem berechneten Preis).
-            var kachelSumme = M.summeCent({
+            var kr = M.rechnung({
               form: mass.f, w: mass.w, l: mass.l, radius: mass.r, preisCent: preis,
               mindestCent: parseInt(k.mindest_cent, 10) || 0, kettelCent: separat ? kettelK : 0,
               formzuschlag: k.zuschlag == null ? null : k.zuschlag
             });
+            var kachelSumme = kr.gesperrt ? null : kr.summeCent;
+            // Laeuft fuer das Zielprodukt eine Aktion, steht auch hier der Preis nach Abzug.
+            var ka = String(k.aktion || '').split('|');
+            if (kachelSumme !== null && parseInt(ka[2], 10) > 0) {
+              kachelSumme -= M.aktionAbzugCent({
+                menge: kr.menge, preisCent: preis, kanteEinheiten: separat ? kr.kanteEinheiten : 0,
+                kettelCent: separat ? kettelK : 0, pauschaleCent: 0,
+                promille: parseInt(ka[2], 10), service: ka[3] === 'ja'
+              });
+            }
             summe.textContent = kachelSumme === null ? 'Auf Anfrage' : euro(kachelSumme);
           }
         }
@@ -1214,10 +1228,18 @@
             : 'Mindestpreis ' + euro(mindestCent) + ' für kleine ' + W.plural + '.';
         }
       }
-      q('[data-summe]').textContent = euro(summe);
+      var aktionAbzug = (aktionPromille > 0 && !(parseInt(target.compare_at_price, 10) > preis))
+        ? M.aktionAbzugCent({
+          menge: menge, preisCent: preis, kanteEinheiten: kantenEinheiten,
+          kettelCent: kettel ? parseInt(kettel.price, 10) : 0, pauschaleCent: pauschaleCent,
+          promille: aktionPromille, service: aktionService
+        })
+        : 0;
+      q('[data-summe]').textContent = euro(summe - aktionAbzug);
       var rz = q('[data-rechenzeile]');
       if (rz) {
-        var zeile = !kettel && !pauschale && !zuschlagCent && (!mindest || minFlaeche > 0);
+        // Mit Aktionsabzug passt "m² × €/m²" nicht mehr zum Endpreis - dann nur der Preis.
+        var zeile = !aktionAbzug && !kettel && !pauschale && !zuschlagCent && (!mindest || minFlaeche > 0);
         rz.hidden = !zeile;
         rz.textContent = !zeile ? ''
           : mindest ? fmt(minFlaeche) + ' m² × ' + fmt(preis, 0) + ' €/m² (Mindestfläche)'
@@ -1231,7 +1253,11 @@
       if (summeAlt) {
         var preisAlt = parseInt(target.compare_at_price, 10);
         var zeigen = false;
-        if (preisAlt > preis) {
+        if (aktionAbzug > 0) {
+          summeAlt.textContent = euro(summe);
+          summeAlt.setAttribute('aria-label', 'statt ' + euro(summe));
+          zeigen = true;
+        } else if (preisAlt > preis) {
           var mengeAlt = M.mengeMitMindestpreis(flaeche, preisAlt, Math.max(0, mindestCent - kettelCent));
           var altSumme = mengeAlt * preisAlt + kettelCent + pauschaleCent + zuschlagCent;
           if (mengeAlt === M.mengeHundertstelM2(flaeche) && altSumme > summe) {

@@ -1,7 +1,8 @@
 // Teppich nach Mass waehrend einer zentralen Aktion (Winterdeals 2026): Karte,
-// Kopfpreis und Konfigurator zeigen den vollen Preis, abgezogen wird erst im
-// Warenkorb. Der Aktionshinweis (blocks/tp-aktion-hinweis.liquid) sagt das und
-// nennt, was ausgenommen ist - nur, was wirklich als eigene Zeile berechnet wird.
+// Kopfpreis und Konfigurator zeigen den Preis schon nach Abzug (Inhaber
+// 2026-12-04). Der Aktionshinweis (blocks/tp-aktion-hinweis.liquid) ist eine
+// Zeile mit Prozentschild; "auf die Teppichflaeche" nur, solange Kettelservice
+// oder Pauschale eigene Zeilen sind und der Rabatt sie nicht trifft.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -44,26 +45,34 @@ const hinweis = async (product, aktionen = [aktion()]) => (await engine.parseAnd
   closest: { product }, product, block: { shopify_attributes: '' }, settings: {}, collections: {},
 }, { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } })).replace(/\s+/g, ' ').trim();
 
-const FLAECHE = 'Der Rabatt gilt für die Teppichfläche und wird im Warenkorb abgezogen.';
+const zeile = (worauf) => new RegExp(`−15&nbsp;%</span> <span class="tp-aktion-hinweis__text">${worauf} · bis 14\\.12\\.</span>`);
 
-test('Gekettelt mit eigenem Kettelservice: Flaeche, Warenkorb, Kettelung ausgenommen', async () => {
+test('Gekettelt mit eigenem Kettelservice: eine Zeile, Rabatt auf die Flaeche', async () => {
   const html = await hinweis(teppich());
-  assert.match(html, /Aktion −15&nbsp;% bis 14\.12\.2999/);
-  assert.ok(html.includes(`${FLAECHE} Die Kettelung ist vom Rabatt ausgenommen.`), html);
-  assert.doesNotMatch(html, /Fertigungspauschale/);
+  assert.match(html, zeile('auf die Teppichfläche'));
+  assert.match(html, /tp-aktion-hinweis__schild/);
+  assert.doesNotMatch(html, /Warenkorb|ausgenommen|Fertigungspauschale/);
 });
 
-test('Wunschmass vom Hersteller: Fertigungspauschale ausgenommen', async () => {
+test('Wunschmass vom Hersteller: ebenfalls nur die Flaeche', async () => {
   const html = await hinweis(teppich({ art: 'Fertig' }));
-  assert.ok(html.includes(`${FLAECHE} Die Fertigungspauschale ist vom Rabatt ausgenommen.`), html);
-  assert.doesNotMatch(html, /Kettelung/);
+  assert.match(html, zeile('auf die Teppichfläche'));
+  assert.doesNotMatch(html, /Warenkorb|ausgenommen/);
 });
 
-test('Kante im Quadratmeterpreis: nichts als ausgenommen bezeichnen', async () => {
+test('Trifft der Rabatt auch die Servicezeilen, gilt er fuer den ganzen Teppich', async () => {
+  for (const opt of [{}, { art: 'Fertig' }]) {
+    const html = await hinweis(teppich(opt), [aktion({ service_rabattiert: { value: true } })]);
+    assert.match(html, zeile('auf Ihren Teppich nach Maß'), JSON.stringify(opt));
+    assert.doesNotMatch(html, /Teppichfläche/, JSON.stringify(opt));
+  }
+});
+
+test('Kante im Quadratmeterpreis: Rabatt auf den ganzen Teppich', async () => {
   for (const opt of [{ kanteInkl: true }, { art: 'Paspelband' }, { art: 'Einfassband' }, { art: 'Cover' }, { art: 'Raummass' }]) {
     const html = await hinweis(teppich(opt));
-    assert.match(html, /Der Rabatt wird im Warenkorb abgezogen\./, JSON.stringify(opt));
-    assert.doesNotMatch(html, /ausgenommen|Teppichfläche/, JSON.stringify(opt));
+    assert.match(html, zeile('auf Ihren Teppich nach Maß'), JSON.stringify(opt));
+    assert.doesNotMatch(html, /ausgenommen|Teppichfläche|Warenkorb/, JSON.stringify(opt));
   }
 });
 
@@ -71,7 +80,7 @@ test('Andere Produkte behalten nur Prozent und Enddatum', async () => {
   for (const opt of [{ qm: false }, { art: null }, { art: '' }]) {
     const html = await hinweis(teppich(opt));
     assert.match(html, /Aktion −15&nbsp;% bis 14\.12\.2999/, JSON.stringify(opt));
-    assert.doesNotMatch(html, /Warenkorb|ausgenommen/, JSON.stringify(opt));
+    assert.doesNotMatch(html, /Warenkorb|ausgenommen|abgezogen/, JSON.stringify(opt));
   }
 });
 
