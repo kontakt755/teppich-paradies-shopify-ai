@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApi } from '../../scripts/dashboard-api.mjs';
 import { absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
-import { offeneFaelle, suche, empfaenger, belegMail, notizText, TAGE } from '../lib/muster-informiert.mjs';
+import { offeneFaelle, suche, empfaenger, belegMail, notizText, nenntAuftrag, nenntFarben, TAGE } from '../lib/muster-informiert.mjs';
 import { musterInformiertLauf, fallAusfuehren } from '../scripts/muster-informiert.mjs';
 
 // Ausschliesslich synthetische Kunden, Anschriften und Artikel; Shopify und IMAP sind ersetzt.
@@ -27,7 +27,7 @@ const muster = id => ({ id: `gid://shopify/LineItem/${id}`, sku: 'TP-MUSTER-000'
   customAttributes: [{ key: '_Quellvariante_ID', value: '100' }], originalUnitPriceSet: { shopMoney: { amount: '0', currencyCode: 'EUR' } },
   variant: { id: 'gid://shopify/ProductVariant/900', sku: 'TP-MUSTER-000', title: 'Default Title', metafields: { nodes: [] }, product: { handle: 'kostenloses-muster', title: 'Kostenloses Muster', productType: 'Musterservice', metafields: { nodes: [] } } } });
 const einMuster = (id, sku) => { const m = muster(id); return { ...m, sku: `M-${sku}`, title: 'Muster Testlinea', variantTitle: sku, customAttributes: [], variant: { ...m.variant, sku: `M-${sku}`, title: sku, product: { ...m.variant.product, handle: 'muster-testlinea' } } }; };
-const bestellung = (n, positionen) => ({ id: `gid://shopify/Order/${n}`, name: `#T${n}`, createdAt: '2026-10-18T06:00:00Z', cancelledAt: null, displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', tags: [], customAttributes: [],
+const bestellung = (n, positionen, createdAt = '2026-10-18T06:00:00Z') => ({ id: `gid://shopify/Order/${n}`, name: `#T${n}`, createdAt, cancelledAt: null, displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', tags: [], customAttributes: [],
   customer: { id: 'gid://shopify/Customer/700', displayName: 'Testkunde Packen', email: EMAIL },
   shippingAddress: { name: 'Testkunde Packen', address1: 'Testweg 7', address2: null, zip: '00000', city: 'Musterstadt', country: 'Germany' },
   totalPriceSet: { shopMoney: { amount: '0', currencyCode: 'EUR' } }, fulfillments: [], lineItems: { nodes: positionen } });
@@ -80,23 +80,33 @@ test('Faelle: je Auftrag einer ab der juengsten Absage, gemerkte und zu alte fal
 });
 
 test('Suche: nur Gesendet, nur schlichte Adressen, ASCII', () => {
-  assert.match(suche(EMAIL, ABSAGE), /^in:sent to:packen@example\.invalid subject:Musterbestellung after:\d+$/);
+  assert.match(suche(EMAIL, ABSAGE), /^in:sent \{to:packen@example\.invalid cc:packen@example\.invalid\} subject:Musterbestellung after:\d+$/);
   for (const e of ['', 'kein-at', 'a b@example.invalid', 'x@exämple.invalid', 'a@b)(c.de']) assert.equal(suche(e, ABSAGE), null, e);
 });
 
 test('Beleg: Empfaenger, nach der Absage, Betreff und "nicht verfuegbar" im neuen Teil', () => {
-  const f = { email: EMAIL, seit: ABSAGE };
+  const f = { email: EMAIL, seit: ABSAGE, auftrag: '#T801' };
   const n = roh => [{ id: 'x', roh }];
   assert.deepEqual(belegMail(n(gesendet()), f), { id: 'x', datum: '2026-10-20T13:30:00.000Z' });
-  assert.ok(belegMail(n(gesendet({ betreff: 'Re: Musterbestellung #T801', text: 'Hallo,\nleider ist das Muster nicht mehr verfuegbar.' })), f), 'Antwort im Kundenthread');
+  assert.ok(belegMail(n(gesendet({ betreff: 'Re: Musterbestellung', text: 'Hallo,\nzu Ihrer Bestellung #T801: leider ist das Muster nicht mehr verfuegbar.' })), f)?.id, 'Antwort im Kundenthread, Nummer im Text');
   assert.ok(belegMail(n(gesendet({ an: `Andere <andere@example.invalid>, ${EMAIL.toUpperCase()}` })), f), 'Adresse in der Liste, Gross/Klein egal');
   assert.equal(belegMail(n(gesendet({ datum: 'Tue, 20 Oct 2026 09:59:00 +0200' })), f), null, 'vor der Absage');
   assert.equal(belegMail(n(gesendet({ an: 'Andere <andere@example.invalid>' })), f), null, 'andere Adresse');
+  const nurCc = gesendet({ an: 'Andere <andere@example.invalid>' }).toString('latin1').replace('Subject:', `Cc: ${EMAIL}\r\nSubject:`);
+  assert.ok(belegMail(n(Buffer.from(nurCc, 'latin1')), f), 'Kunde nur unter Cc');
   assert.equal(belegMail(n(gesendet({ an: `"${EMAIL}" <andere@example.invalid>` })), f), null, 'Adresse nur im Anzeigenamen');
   assert.equal(belegMail(n(gesendet({ betreff: 'Ihre Bestellung' })), f), null, 'Betreff ohne Musterbestellung');
   assert.equal(belegMail(n(gesendet({ text: 'Ihre Muster sind unterwegs.' })), f), null, 'kein "nicht verfuegbar"');
   assert.equal(belegMail(n(gesendet({ text: 'Danke!\n\nAm 20.10.2026 schrieb Kunde:\n> ist das Muster nicht verfügbar?' })), f), null, 'nur im Zitat');
   assert.deepEqual(empfaenger(gesendet({ an: `"Name, mit Komma" <${EMAIL}>` })), [EMAIL]);
+  // Bezug zum Auftrag (Codex-Review #2596): andere Nummer -> ohne Bezug; ohne Nummer nur einzig und mit allen Farben.
+  const ohneNr = gesendet({ betreff: 'Re: Ihre Musterbestellung', text: 'Hallo,\nleider ist Grau (Farbe 33) nicht verfügbar.' });
+  assert.deepEqual(belegMail(n(gesendet({ betreff: 'Ihre Musterbestellung bei Teppich Paradies (#T8010)' })), f), { ohneBezug: true, datum: '2026-10-20T13:30:00.000Z' });
+  assert.equal(belegMail(n(ohneNr), { ...f, farben: ['Grau (033)'], einzig: true }).id, 'x');
+  assert.equal(belegMail(n(ohneNr), { ...f, farben: ['Grau (033)'], einzig: false }).ohneBezug, true, 'mehrere Auftraege an die Adresse');
+  assert.equal(belegMail(n(ohneNr), { ...f, farben: ['Grau (033)', 'Beige (040)'], einzig: true }).ohneBezug, true, 'nicht alle Farben');
+  assert.deepEqual([nenntAuftrag('(#1192)', '#1192'), nenntAuftrag('#11920', '#1192'), nenntAuftrag('# 1192', '#1192')], [true, false, true]);
+  assert.deepEqual([nenntFarben('farbe 033', ['Grau (033)']), nenntFarben('grau', ['Grau (033)']), nenntFarben('133 graubeige', ['Grau (033)']), nenntFarben('x', [])], [true, true, false, false]);
   assert.equal(notizText('2026-10-20T13:30:00.000Z'), 'Kunde am 20.10. per Mail informiert');
 });
 
@@ -200,7 +210,7 @@ test('Ein Fehler bei einem Fall haelt die anderen nicht auf; Umschlag mit fremde
     einkaufAuftragsstatusSetzen: () => assert.fail('kein Abschluss: im Umschlag liegt eine Warenbestellung'),
   };
   const r = await musterInformiertLauf({ privat: dir, jetzt: JETZT, env: {}, deps: { zugangLesen: () => ({ zugang: {} }), api,
-    holen: async () => ({ nachrichten: [{ id: 's', roh: gesendet() }] }) } });
+    holen: async () => ({ nachrichten: [1, 2, 3].map(n => ({ id: `s${n}`, roh: gesendet({ betreff: `Ihre Musterbestellung bei Teppich Paradies (#${n})` }) })) }) } });
   assert.equal(r.erledigt, 1);
   assert.deepEqual(geschrieben.map(p => [p.aktion, p.lineItemId]), [['ohne-muster', 'l20']]);
   assert.equal(r.vonHand.length, 2);
@@ -224,4 +234,35 @@ test('Mit TP_MUSTER_ABSAGEN_SPERREN=an traegt der Abschluss die Muster mit (wie 
   const r = await fallAusfuehren(api, { auftrag: '#5' }, { datum: '2026-10-20T13:30:00.000Z' }, { sperren: true });
   assert.equal(r.status, 'erledigt');
   assert.deepEqual(schritte, [{ aktion: 'schritt', orderId: 'o5', schritt: 'muster_nicht_verfuegbar', notiz: 'Kunde am 20.10. per Mail informiert', muster: ['l50', 'l51'] }]);
+});
+
+test('Zwei Bestellungen an dieselbe Adresse: die Mail zu #T801 schliesst #T802 nicht ab (Codex-Review #2596)', async t => {
+  const { dir, api } = umgebung(t, [bestellung(801, [einMuster(8011, 'GESPERRT-1'), einMuster(8012, 'FREI-1')]),
+    bestellung(802, [einMuster(8021, 'GESPERRT-1'), einMuster(8022, 'FREI-1')], '2026-10-19T06:00:00Z')]);
+  const ablage = leseAbsagen(absagenPfad(dir));
+  ablage.mails.a1.auftraege = ['#T801', '#T802'];
+  schreibeAbsagen(absagenPfad(dir), ablage);
+  assert.equal(api.kundenMusterPacken().kunden.length, 2, 'zwei Umschlaege');
+  const r = await lauf(dir, api, [gesendet()]);
+  assert.equal(r.erledigt, 1);
+  assert.deepEqual(statusVon(dir), [['gid://shopify/LineItem/8011', 'erledigt']], 'nur das Muster von #T801');
+  assert.match(r.vonHand.join(' | '), /#T802: Mail an den Kunden nennt weder die Bestellnummer noch eindeutig die Farben/);
+  const merk = Object.values(leseAbsagen(absagenPfad(dir)).informiert).map(e => [e.auftrag, e.status]).sort();
+  assert.deepEqual(merk, [['#T801', 'erledigt'], ['#T802', 'von-hand']]);
+});
+
+test('Bezahlter Musterversand: weder "ohne-muster" noch Abschluss - von Hand, der Erstattungshinweis bleibt (Codex-Review #2596)', async () => {
+  for (const muster of [[true, false], [true]]) {
+    const kunden = [umschlag(7, muster, { musterversand: 'bezahlt' })];
+    const api = {
+      kundenMusterPacken: () => ({ verfuegbar: true, kunden }),
+      kundenMusterPackenSchreiben: () => assert.fail('kein ohne-muster bei bezahltem Versand'),
+      einkaufAuftragsstatusSetzen: () => assert.fail('kein Abschluss bei bezahltem Versand'),
+    };
+    // eslint-disable-next-line no-await-in-loop
+    const r = await fallAusfuehren(api, { auftrag: '#7' }, { datum: '2026-10-20T13:30:00.000Z' });
+    assert.equal(r.status, 'von-hand', JSON.stringify(muster));
+    assert.match(r.grund, /4,99 € in Shopify erstatten/);
+    assert.deepEqual(r.aktionen, []);
+  }
 });

@@ -58,7 +58,8 @@ export function suche(email, seit) {
   const e = String(email || '').trim();
   if (!ADRESSE.test(e)) return null;
   const sek = Math.floor(Date.parse(seit) / 1000) - 24 * 60 * 60;
-  return `in:sent to:${e} subject:Musterbestellung after:${sek}`;
+  // {…} ist in Gmail ODER: Empfaenger unter To oder Cc.
+  return `in:sent {to:${e} cc:${e}} subject:Musterbestellung after:${sek}`;
 }
 
 /** Empfaenger (To, Cc) einer rohen Mail, klein geschrieben. Anzeigenamen zaehlen nicht. */
@@ -73,16 +74,47 @@ export function empfaenger(roh) {
 
 const NICHT_VERFUEGBAR = /nicht (mehr )?verf(ü|ue|u)gbar/i;
 
+/** Steht die Bestellnummer (#NNNN) im Text? Nicht als Teil einer laengeren Nummer (#1192 nicht in #11920). */
+export function nenntAuftrag(text, auftrag) {
+  const a = String(auftrag || '').trim();
+  if (!a) return false;
+  const kern = a.replace(/^#/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`#\\s?${kern}(?![0-9A-Za-z])`, 'i').test(String(text || ''));
+}
+
 /**
- * Die Mail, die belegt, dass der Kunde informiert ist - die frueheste passende nach `seit`; sonst null.
- * @param {{id: string, roh: Buffer}[]} nachrichten
- * @returns {{id: string, datum: string}|null}
+ * Nennt der Text jede Farbe? Je Farbe genuegt der Name ("Grau" aus "Grau (033)") oder die Farbnummer (033 oder 33).
+ * Ohne Farbe kein Beleg.
  */
-export function belegMail(nachrichten = [], { email, seit } = {}) {
+export function nenntFarben(text, farben = []) {
+  const t = String(text || '').toLowerCase();
+  if (!farben.length) return false;
+  return farben.every(f => {
+    const roh = String(f || '').trim();
+    if (!roh) return false;
+    const name = roh.replace(/\([^)]*\)/g, ' ').replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    const nummern = [...roh.matchAll(/\d+/g)].flatMap(m => [m[0], String(Number(m[0]))]);
+    const wort = w => new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(t);
+    return (name.length >= 3 && wort(name)) || nummern.some(n => wort(n));
+  });
+}
+
+/**
+ * Die Mail, die belegt, dass der Kunde ueber DIESEN Auftrag informiert ist (Codex-Review #2596: eine Mail zu #111 an
+ * dieselbe Adresse darf #222 nicht abschliessen). Grundbedingungen: an die Adresse (To/Cc), nach `seit`, Betreff mit
+ * "Musterbestellung", im neuen Teil "nicht verfuegbar". Dazu der Bezug zum Auftrag:
+ *   - die Bestellnummer steht im Betreff oder im neuen Teil, oder
+ *   - `einzig` (genau ein offener Absage-Auftrag dieser Adresse) und der neue Teil nennt alle `farben`.
+ * @returns {{id: string, datum: string}|{ohneBezug: true, datum: string}|null}
+ *   Beleg (frueheste passende Mail); ohneBezug: es gibt eine solche Mail, sie passt aber nicht sicher zu diesem
+ *   Auftrag (Fall von Hand); null: keine Mail.
+ */
+export function belegMail(nachrichten = [], { email, seit, auftrag, farben = [], einzig = false } = {}) {
   const an = String(email || '').trim().toLowerCase();
   const ab = Date.parse(seit || '');
   if (!an || !Number.isFinite(ab)) return null;
   let bester = null;
+  let ohneBezug = null;
   for (const n of nachrichten) {
     let mail;
     try { mail = zerlegeMail(n.roh); } catch { continue; }
@@ -91,10 +123,14 @@ export function belegMail(nachrichten = [], { email, seit } = {}) {
     if (!empfaenger(n.roh).includes(an)) continue;
     if (!/musterbestellung/i.test(mail.betreff || '')) continue;
     // Nur der neue Teil: ein zitierter Text des Kunden oder Lieferanten belegt nichts.
-    if (!NICHT_VERFUEGBAR.test(neuerTeil(mailText(mail)))) continue;
-    if (!bester || t < Date.parse(bester.datum)) bester = { id: n.id, datum: new Date(t).toISOString() };
+    const neu = neuerTeil(mailText(mail));
+    if (!NICHT_VERFUEGBAR.test(neu)) continue;
+    const bezug = nenntAuftrag(mail.betreff, auftrag) || nenntAuftrag(neu, auftrag) || (einzig && nenntFarben(neu, farben));
+    const datum = new Date(t).toISOString();
+    if (!bezug) { if (!ohneBezug || datum < ohneBezug.datum) ohneBezug = { ohneBezug: true, datum }; continue; }
+    if (!bester || t < Date.parse(bester.datum)) bester = { id: n.id, datum };
   }
-  return bester;
+  return bester || ohneBezug;
 }
 
 /** TT.MM. in Berliner Zeit. */

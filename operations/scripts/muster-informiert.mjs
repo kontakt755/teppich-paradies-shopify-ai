@@ -24,7 +24,7 @@ import { nachrichtenNurLesend } from '../lib/imap-lesen.mjs';
 import { postfachZugangPfad } from '../lib/postfach-vorpruefung.mjs';
 import { absagenPfad, leseAbsagen, schreibeAbsagen } from '../lib/muster-absagen.mjs';
 import { VON, offeneFaelle, suche, belegMail, notizText, gesperrteZiele, emailVon } from '../lib/muster-informiert.mjs';
-import { ohneMusterMoeglich, umschlagAbschliessbar } from '../../docs/ai-dashboard/lib/muster-packen.mjs';
+import { ohneMusterMoeglich, umschlagAbschliessbar, musterversandErstattung } from '../../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterKurz } from '../../docs/ai-dashboard/lib/muster-nachfassen.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -52,6 +52,11 @@ export async function fallAusfuehren(api, fall, beleg, { sperren = false } = {})
   for (let runde = 0; runde < 50; runde += 1) {
     const ziele = gesperrteZiele(packliste(api), fall.auftrag);
     if (!ziele.length) return { status: aktionen.length ? 'erledigt' : 'nicht-offen', aktionen };
+    // Bezahlter Musterversand (Inhaber 19.11.): die 4,99 € erstattet ein Mensch. Der Hinweis dazu haengt am gesperrten
+    // Muster und verschwaende mit beiden Wegen - also nichts tun, von Hand (Codex-Review #2596).
+    if (ziele.some(({ k, b }) => musterversandErstattung(k).erstatten.some(x => x.orderId === b.orderId))) {
+      return { status: 'von-hand', aktionen, grund: 'Musterversand bezahlt – 4,99 € in Shopify erstatten, dann in der Packstation weiter' };
+    }
     const ohne = ziele.find(({ k, m }) => ohneMusterMoeglich(k, m));
     if (ohne) {
       // eslint-disable-next-line no-await-in-loop -- nacheinander, jeder Klick aendert die Packliste.
@@ -101,8 +106,12 @@ export async function musterInformiertLauf({ privat, trocken = false, jetzt = ne
     if (!gesperrteZiele(kunden, f.auftrag).length) { merken[f.schluessel] = { am: jetzt.toISOString(), auftrag: f.auftrag, status: 'nicht-offen' }; continue; }
     const s = suche(emailVon(kunden, f.auftrag), f.seit);
     if (!s) { merken[f.schluessel] = { am: jetzt.toISOString(), auftrag: f.auftrag, status: 'von-hand', grund: 'keine verwendbare E-Mail-Adresse' }; vonHand.push(`${f.auftrag}: keine verwendbare E-Mail-Adresse`); continue; }
-    pruefen.push({ ...f, email: emailVon(kunden, f.auftrag), suche: s });
+    const farben = [...new Set(gesperrteZiele(kunden, f.auftrag).map(z => z.m.bestellt?.farbe).filter(Boolean))];
+    pruefen.push({ ...f, email: emailVon(kunden, f.auftrag), farben, suche: s });
   }
+  // Genau ein offener Absage-Auftrag je Adresse? Nur dann darf eine Mail ohne Bestellnummer ueber die Farben zaehlen.
+  const jeAdresse = new Map();
+  for (const f of pruefen) jeAdresse.set(f.email.toLowerCase(), (jeAdresse.get(f.email.toLowerCase()) || 0) + 1);
 
   // 2. Gesendet-Ordner, eine Verbindung fuer alle Faelle.
   let erledigt = 0;
@@ -113,8 +122,15 @@ export async function musterInformiertLauf({ privat, trocken = false, jetzt = ne
     for (const f of pruefen) {
       // Alle geholten Mails: zwei Bestellungen desselben Kunden finden dieselbe Mail, IMAP liefert sie nur einmal.
       // belegMail prueft Empfaenger und Datum selbst.
-      const beleg = belegMail(nachrichten, f);
+      const beleg = belegMail(nachrichten, { ...f, einzig: jeAdresse.get(f.email.toLowerCase()) === 1 });
       if (!beleg) { wartet += 1; continue; } // Ohne gesendete Mail aendert sich nichts - der naechste Takt fragt wieder.
+      if (beleg.ohneBezug) {
+        // Eine Mail an die Adresse, aber weder Bestellnummer noch (bei mehreren Auftraegen) sicher dieser Auftrag.
+        const grund = 'Mail an den Kunden nennt weder die Bestellnummer noch eindeutig die Farben';
+        if (!trocken) merken[f.schluessel] = { am: jetzt.toISOString(), auftrag: f.auftrag, mail: beleg.datum, status: 'von-hand', grund };
+        vonHand.push(`${f.auftrag}: ${grund}`);
+        continue;
+      }
       if (trocken) { teile.push(`${f.auftrag}: Kunde am ${beleg.datum.slice(0, 10)} informiert – würde weiter packen`); continue; }
       let r;
       try {

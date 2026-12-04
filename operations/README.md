@@ -1376,8 +1376,11 @@ Abschalten: `TP_MUSTER_ABSAGEN=aus`.
 **Kunde informiert → Packstation weiter** (`lib/muster-informiert.mjs`, `scripts/muster-informiert.mjs`, Benutzer
 04.12.2026): direkt nach den Muster-Absagen prüft derselbe Takt je Auftrag aus `muster-absagen.json` (Feld
 `auftraege`, Absagen der letzten 30 Tage), ob der Kunde informiert ist. Beleg ist eine Mail im Ordner „Gesendet“
-(IMAP, nur lesend, eine Verbindung für alle Fälle) an die E-Mail-Adresse der Bestellung (To/Cc), gesendet nach der
-letzten Absage zu diesem Auftrag, Betreff mit „Musterbestellung“, im neuen Teil „nicht verfügbar“. Dann führt der
+(IMAP, nur lesend, eine Verbindung für alle Fälle; Suche über To und Cc) an die E-Mail-Adresse der Bestellung (To/Cc), gesendet nach der
+letzten Absage zu diesem Auftrag, Betreff mit „Musterbestellung“, im neuen Teil „nicht verfügbar“ – und mit Bezug zum
+Auftrag: Bestellnummer (#NNNN) im Betreff oder neuen Teil, oder genau ein offener Absage-Auftrag dieser Adresse und alle
+Farben der gesperrten Muster im neuen Teil (Name oder Farbnummer); sonst „von Hand“. Bei bezahltem Musterversand
+(4,99 € zu erstatten) geschieht nichts automatisch, ebenfalls „von Hand“. Dann führt der
 Lauf über die Serverlogik des Control Centers (`scripts/dashboard-api.mjs`, kein zweiter Schreibweg) aus, was die
 Knöpfe der Packstation tun: „Ohne dieses Muster weiter packen“ (`ohne-muster`, je gesperrte Position, wenn
 `ohneMusterMoeglich`), sonst – wenn `umschlagAbschliessbar` – den Schritt „Muster nicht verfügbar“ mit der Notiz
