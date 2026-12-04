@@ -58,7 +58,7 @@
   assign tfi_bild = tfi_v.featured_media
 
   capture tfi_bsp
-    render 'tp-mass-beispiel', product: tfi_p, variant: tfi_v, groessen: '80x150'
+    render 'tp-mass-beispiel', product: tfi_p, variant: tfi_v, groessen: '80x150', zentral: true
   endcapture
   assign tfi_bsp = tfi_bsp | strip | split: '|'
   assign tfi_param = ''

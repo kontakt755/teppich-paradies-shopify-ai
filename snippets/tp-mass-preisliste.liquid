@@ -17,7 +17,7 @@
   assign tmpl_ergebnis = ''
   if variant.available
     capture tmpl_roh
-      render 'tp-mass-beispiel', product: product, variant: variant, groessen: '80x150,120x170,160x230,200x300,250x350,300x400', alle: true
+      render 'tp-mass-beispiel', product: product, variant: variant, groessen: '80x150,120x170,160x230,200x300,250x350,300x400', alle: true, zentral: true
     endcapture
     assign tmpl_zeilen = tmpl_roh | strip | split: ';'
     assign tmpl_vorrang = '160|230,200|300,300|400'

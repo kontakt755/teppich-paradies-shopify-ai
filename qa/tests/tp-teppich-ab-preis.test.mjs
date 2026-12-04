@@ -452,6 +452,13 @@ test('Zentrale Aktion: ab-Preis nach Abzug, voller Preis gestrichen', async () =
   // Ohne Abrechnungssatz zaehlt der beworbene Satz; ausserhalb der Aktion bleibt alles wie bisher.
   const nur15 = await html(p, [aktion({ abrechnung_promille: { value: null } })]);
   assert.equal(cent(nur15, 'data-tp-ab-cent'), 14740 - r.menge * 7);
+  // Stehen gebliebener Vergleichspreis ohne sichtbare Einzelaktion (z. B. UVP): der
+  // Aktionsabzug gilt trotzdem - wie im Konfigurator (Codex-Review PR 2590).
+  const mitUvp = produkt({ einheitCent: 50 });
+  mitUvp.variants[0].compare_at_price = 60;
+  const uvp = await html({ ...mitUvp, collections: [kollektion], tags: [] }, [aktion()]);
+  assert.equal(cent(uvp, 'data-tp-ab-cent'), 14740 - abzug);
+  assert.equal(cent(uvp, 'data-tp-ab-alt-cent'), 14740);
   const draussen = await html({ ...p, collections: [] }, [aktion()]);
   assert.equal(cent(draussen, 'data-tp-ab-cent'), 14740);
   assert.doesNotMatch(draussen, /data-tp-ab-alt-cent/);
