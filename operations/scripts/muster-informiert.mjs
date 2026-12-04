@@ -45,13 +45,18 @@ const packliste = api => {
 /**
  * Fuehrt einen belegten Fall aus. Nach jedem Klick wird die Packliste neu gelesen: "ohne-muster" aendert, was
  * fuer das naechste Muster moeglich ist. Erledigte oder nicht mehr gesperrte Positionen stehen dort nicht mehr.
+ * `farben`: die Farben, die die Mail nennt (alle gesperrten Positionen beim Pruefen); ohne Angabe keine Pruefung (nur Tests).
  * @returns {Promise<{status: 'erledigt'|'von-hand'|'nicht-offen', aktionen: string[], grund?: string}>}
  */
-export async function fallAusfuehren(api, fall, beleg, { sperren = false } = {}) {
+export async function fallAusfuehren(api, fall, beleg, { sperren = false, farben = null } = {}) {
   const aktionen = [];
   for (let runde = 0; runde < 50; runde += 1) {
     const ziele = gesperrteZiele(packliste(api), fall.auftrag);
     if (!ziele.length) return { status: aktionen.length ? 'erledigt' : 'nicht-offen', aktionen };
+    // Nur die Positionen, deren Farbe die Mail nennt (belegMail): kam seither eine gesperrte dazu, nichts weiter tun.
+    if (farben && ziele.some(({ m }) => !farben.includes(String(m.bestellt?.farbe || '').trim()))) {
+      return { status: 'von-hand', aktionen, grund: 'Mail nennt nicht alle abgesagten Muster' };
+    }
     // Bezahlter Musterversand (Inhaber 19.11.): die 4,99 € erstattet ein Mensch. Der Hinweis dazu haengt am gesperrten
     // Muster und verschwaende mit beiden Wegen - also nichts tun, von Hand (Codex-Review #2596).
     if (ziele.some(({ k, b }) => musterversandErstattung(k).erstatten.some(x => x.orderId === b.orderId))) {
@@ -106,7 +111,8 @@ export async function musterInformiertLauf({ privat, trocken = false, jetzt = ne
     if (!gesperrteZiele(kunden, f.auftrag).length) { merken[f.schluessel] = { am: jetzt.toISOString(), auftrag: f.auftrag, status: 'nicht-offen' }; continue; }
     const s = suche(emailVon(kunden, f.auftrag), f.seit);
     if (!s) { merken[f.schluessel] = { am: jetzt.toISOString(), auftrag: f.auftrag, status: 'von-hand', grund: 'keine verwendbare E-Mail-Adresse' }; vonHand.push(`${f.auftrag}: keine verwendbare E-Mail-Adresse`); continue; }
-    const farben = [...new Set(gesperrteZiele(kunden, f.auftrag).map(z => z.m.bestellt?.farbe).filter(Boolean))];
+    // Jede gesperrte Position zaehlt; ohne Farbe ('') kann die Mail sie nicht nennen -> von Hand (Codex-Review #2596 Runde 2).
+    const farben = [...new Set(gesperrteZiele(kunden, f.auftrag).map(z => String(z.m.bestellt?.farbe || '').trim()))];
     pruefen.push({ ...f, email: emailVon(kunden, f.auftrag), farben, suche: s });
   }
   // Genau ein offener Absage-Auftrag je Adresse? Nur dann darf eine Mail ohne Bestellnummer ueber die Farben zaehlen.
@@ -124,9 +130,9 @@ export async function musterInformiertLauf({ privat, trocken = false, jetzt = ne
       // belegMail prueft Empfaenger und Datum selbst.
       const beleg = belegMail(nachrichten, { ...f, einzig: jeAdresse.get(f.email.toLowerCase()) === 1 });
       if (!beleg) { wartet += 1; continue; } // Ohne gesendete Mail aendert sich nichts - der naechste Takt fragt wieder.
-      if (beleg.ohneBezug) {
-        // Eine Mail an die Adresse, aber weder Bestellnummer noch (bei mehreren Auftraegen) sicher dieser Auftrag.
-        const grund = 'Mail an den Kunden nennt weder die Bestellnummer noch eindeutig die Farben';
+      if (beleg.ohneBezug || beleg.farbenFehlen) {
+        // Mail an die Adresse, aber nicht sicher dieser Auftrag - oder nicht alle abgesagten Muster: nichts geteilt erledigen.
+        const grund = beleg.farbenFehlen ? 'Mail nennt nicht alle abgesagten Muster' : 'Mail an den Kunden gehört zu einer anderen oder keiner eindeutigen Bestellung';
         if (!trocken) merken[f.schluessel] = { am: jetzt.toISOString(), auftrag: f.auftrag, mail: beleg.datum, status: 'von-hand', grund };
         vonHand.push(`${f.auftrag}: ${grund}`);
         continue;
@@ -135,7 +141,7 @@ export async function musterInformiertLauf({ privat, trocken = false, jetzt = ne
       let r;
       try {
         // eslint-disable-next-line no-await-in-loop -- je Fall nacheinander, ein Fehler haelt die anderen nicht auf.
-        r = await fallAusfuehren(api, f, beleg, { sperren: String(env.TP_MUSTER_ABSAGEN_SPERREN || '').toLowerCase() === 'an' });
+        r = await fallAusfuehren(api, f, beleg, { farben: f.farben, sperren: String(env.TP_MUSTER_ABSAGEN_SPERREN || '').toLowerCase() === 'an' });
       } catch (e) {
         r = { status: 'fehler', aktionen: [], grund: String(e?.message || e).split('\n')[0].slice(0, 200) };
       }

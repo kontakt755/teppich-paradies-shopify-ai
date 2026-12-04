@@ -1378,8 +1378,10 @@ Abschalten: `TP_MUSTER_ABSAGEN=aus`.
 `auftraege`, Absagen der letzten 30 Tage), ob der Kunde informiert ist. Beleg ist eine Mail im Ordner „Gesendet“
 (IMAP, nur lesend, eine Verbindung für alle Fälle; Suche über To und Cc) an die E-Mail-Adresse der Bestellung (To/Cc), gesendet nach der
 letzten Absage zu diesem Auftrag, Betreff mit „Musterbestellung“, im neuen Teil „nicht verfügbar“ – und mit Bezug zum
-Auftrag: Bestellnummer (#NNNN) im Betreff oder neuen Teil, oder genau ein offener Absage-Auftrag dieser Adresse und alle
-Farben der gesperrten Muster im neuen Teil (Name oder Farbnummer); sonst „von Hand“. Bei bezahltem Musterversand
+Auftrag: Nennt die Mail (Betreff oder neuer Teil) eine Bestellnummer (#NNNN), zählt sie nur für genau diese; nennt sie
+keine, nur bei genau einem offenen Absage-Auftrag dieser Adresse. Außerdem muss der neue Teil alle Farben der gesperrten
+Positionen nennen (Name oder Farbnummer, Ersatzfarben aus dem Musterlager zählen nicht) – auch bei passender Nummer;
+fehlt eine, wird nichts geteilt erledigt und der ganze Auftrag geht „von Hand“. Bei bezahltem Musterversand
 (4,99 € zu erstatten) geschieht nichts automatisch, ebenfalls „von Hand“. Dann führt der
 Lauf über die Serverlogik des Control Centers (`scripts/dashboard-api.mjs`, kein zweiter Schreibweg) aus, was die
 Knöpfe der Packstation tun: „Ohne dieses Muster weiter packen“ (`ohne-muster`, je gesperrte Position, wenn

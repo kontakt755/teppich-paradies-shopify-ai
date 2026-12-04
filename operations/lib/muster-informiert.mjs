@@ -74,17 +74,14 @@ export function empfaenger(roh) {
 
 const NICHT_VERFUEGBAR = /nicht (mehr )?verf(ü|ue|u)gbar/i;
 
-/** Steht die Bestellnummer (#NNNN) im Text? Nicht als Teil einer laengeren Nummer (#1192 nicht in #11920). */
-export function nenntAuftrag(text, auftrag) {
-  const a = String(auftrag || '').trim();
-  if (!a) return false;
-  const kern = a.replace(/^#/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`#\\s?${kern}(?![0-9A-Za-z])`, 'i').test(String(text || ''));
+/** Alle Bestellnummern (#NNNN, auch #T801) im Text, ohne "#", gross geschrieben. */
+export function bestellnummern(text) {
+  return [...String(text || '').matchAll(/#\s?([A-Za-z]{0,3}\d{3,})(?![0-9A-Za-z])/g)].map(m => m[1].toUpperCase());
 }
 
 /**
- * Nennt der Text jede Farbe? Je Farbe genuegt der Name ("Grau" aus "Grau (033)") oder die Farbnummer (033 oder 33).
- * Ohne Farbe kein Beleg.
+ * Nennt der Text jede Farbe? Je Farbe genuegt der Name ("Grau" aus "Grau (033)") oder die Farbnummer (033 oder 33,
+ * mindestens zweistellig im Original - eine einzelne Ziffer steht in jedem Text). Ohne Farbe kein Beleg.
  */
 export function nenntFarben(text, farben = []) {
   const t = String(text || '').toLowerCase();
@@ -93,28 +90,38 @@ export function nenntFarben(text, farben = []) {
     const roh = String(f || '').trim();
     if (!roh) return false;
     const name = roh.replace(/\([^)]*\)/g, ' ').replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-    const nummern = [...roh.matchAll(/\d+/g)].flatMap(m => [m[0], String(Number(m[0]))]);
+    const nummern = [...roh.matchAll(/\d{2,}/g)].flatMap(m => [m[0], String(Number(m[0]))]).filter(n => n.length >= 2);
     const wort = w => new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(t);
     return (name.length >= 3 && wort(name)) || nummern.some(n => wort(n));
   });
 }
 
+/** Der Teil unserer Vorlage, der lieferbare Ersatzfarben anbietet ("… sofort da …"), nennt keine Absage. */
+const ohneErsatzfarben = text => String(text || '').split('\n').filter(z => !/sofort da|musterlager/i.test(z)).join('\n');
+
 /**
- * Die Mail, die belegt, dass der Kunde ueber DIESEN Auftrag informiert ist (Codex-Review #2596: eine Mail zu #111 an
- * dieselbe Adresse darf #222 nicht abschliessen). Grundbedingungen: an die Adresse (To/Cc), nach `seit`, Betreff mit
- * "Musterbestellung", im neuen Teil "nicht verfuegbar". Dazu der Bezug zum Auftrag:
- *   - die Bestellnummer steht im Betreff oder im neuen Teil, oder
- *   - `einzig` (genau ein offener Absage-Auftrag dieser Adresse) und der neue Teil nennt alle `farben`.
- * @returns {{id: string, datum: string}|{ohneBezug: true, datum: string}|null}
- *   Beleg (frueheste passende Mail); ohneBezug: es gibt eine solche Mail, sie passt aber nicht sicher zu diesem
- *   Auftrag (Fall von Hand); null: keine Mail.
+ * Die Mail, die belegt, dass der Kunde ueber DIESEN Auftrag und ALLE seine abgesagten Muster informiert ist
+ * (Codex-Review #2596, Runden 1 und 2). Grundbedingungen: an die Adresse (To/Cc), nach `seit`, Betreff mit
+ * "Musterbestellung", im neuen Teil "nicht verfuegbar". Dann:
+ *   1. Bezug zum Auftrag: Nennt die Mail (Betreff oder neuer Teil) irgendeine Bestellnummer, zaehlt sie nur fuer genau
+ *      diese - steht die des Auftrags nicht darunter, kein Bezug. Nennt sie keine, gilt sie nur, wenn `einzig` (genau ein
+ *      offener Absage-Auftrag dieser Adresse).
+ *   2. Der neue Teil nennt alle `farben` (Farben der gesperrten Positionen) mit Name oder Farbnummer - auch bei
+ *      passender Bestellnummer. Sonst wird nichts geteilt erledigt.
+ * @returns {{id: string, datum: string}|{ohneBezug: true, datum: string}|{farbenFehlen: true, datum: string}|null}
+ *   Beleg (frueheste passende Mail); farbenFehlen: Mail zum Auftrag, aber nicht alle abgesagten Muster genannt;
+ *   ohneBezug: Mail an die Adresse, aber nicht sicher zu diesem Auftrag; null: keine Mail. Die beiden mittleren
+ *   sind Faelle von Hand.
  */
 export function belegMail(nachrichten = [], { email, seit, auftrag, farben = [], einzig = false } = {}) {
   const an = String(email || '').trim().toLowerCase();
   const ab = Date.parse(seit || '');
   if (!an || !Number.isFinite(ab)) return null;
+  const eigene = String(auftrag || '').trim().replace(/^#/, '').toUpperCase();
   let bester = null;
+  let farbenFehlen = null;
   let ohneBezug = null;
+  const frueher = (alt, datum, art) => (!alt || datum < alt.datum ? { [art]: true, datum } : alt);
   for (const n of nachrichten) {
     let mail;
     try { mail = zerlegeMail(n.roh); } catch { continue; }
@@ -125,12 +132,14 @@ export function belegMail(nachrichten = [], { email, seit, auftrag, farben = [],
     // Nur der neue Teil: ein zitierter Text des Kunden oder Lieferanten belegt nichts.
     const neu = neuerTeil(mailText(mail));
     if (!NICHT_VERFUEGBAR.test(neu)) continue;
-    const bezug = nenntAuftrag(mail.betreff, auftrag) || nenntAuftrag(neu, auftrag) || (einzig && nenntFarben(neu, farben));
     const datum = new Date(t).toISOString();
-    if (!bezug) { if (!ohneBezug || datum < ohneBezug.datum) ohneBezug = { ohneBezug: true, datum }; continue; }
+    const nummern = bestellnummern(`${mail.betreff}\n${neu}`);
+    const bezug = nummern.length ? !!eigene && nummern.includes(eigene) : einzig;
+    if (!bezug) { ohneBezug = frueher(ohneBezug, datum, 'ohneBezug'); continue; }
+    if (!nenntFarben(ohneErsatzfarben(neu), farben)) { farbenFehlen = frueher(farbenFehlen, datum, 'farbenFehlen'); continue; }
     if (!bester || t < Date.parse(bester.datum)) bester = { id: n.id, datum };
   }
-  return bester || ohneBezug;
+  return bester || farbenFehlen || ohneBezug;
 }
 
 /** TT.MM. in Berliner Zeit. */
