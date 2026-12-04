@@ -31,6 +31,7 @@ test('Diktat: Ziffern, Zahlwoerter, Sammelantwort, Freitext mit Zahlen', () => {
   assert.equal(sprache.length, 15, '21 bis 30 aus dem Bereich');
   assert.match(sprache[4].text, /am 12\. 3 Muster/);
   assert.equal(kurz('1 kann weg. Drittens kann weg sortiert werden. 4. Da hatten wir noch eine Frage an GLS'), '1nein 3nein 4text');
+  assert.equal(kurz('Ablegen ist erstens AG komplett erledigt. Viertens kannst du ablegen. 2.0 und 3.0, kann auch weg.'), '1text 2nein 3nein 4text');
   assert.deepEqual(leseAntwort('7 ja', liste).unklar, ['7 gibt es nicht']);
   assert.deepEqual(leseAntwort('Danke!', liste).unklar, ['keine Nummer erkannt']);
 });

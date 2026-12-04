@@ -151,9 +151,12 @@ export function leseAntwort(nachricht, liste) {
   // Zahlwoerter am Wortanfang vor einem Trenner in Ziffern umsetzen ("eins ja" -> "1 ja").
   s = s.replace(/(^|[\s,;.])(nummer |punkt )?([a-zäöü]+)(?=[\s:.,)-])/gi, (m, vor, _p, wort) => {
     const z = ZAHLWOERTER[wort.toLowerCase()];
-    return z ? `${vor}${z}` : m;
+    // Ordnungszahlen ("erstens") beginnen immer einen Punkt.
+    return z ? `${vor}${z}${/tens$/i.test(wort) ? ':' : ''}` : m;
   });
   s = s.replace(/(^|[\s,;])(nummer|punkt|nr\.?) (?=\d)/gi, '$1');
+  // Whisper schreibt Nummern oft als "8.0".
+  s = s.replace(/(^|[\s,;.])(\d{1,2})\.0(?=[\s,.;:]|$)/g, '$1$2.');
   // Sammelantwort ("rest nein", "alle anderen später") herausnehmen, bevor die Nummern gelesen werden.
   let sammelAktion = null;
   s = s.replace(/[\s,;.](alle|rest|alles andere|die anderen|alle anderen)\s+(ja|nein|später|spaeter|spam|ablegen|weg|archivieren)\b/i, (m, _w, akt) => { sammelAktion = aktionAus(akt).aktion; return ' '; });
