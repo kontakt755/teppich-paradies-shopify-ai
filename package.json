@@ -98,6 +98,7 @@
     "import:pruefen": "node operations/scripts/import-pruefen.mjs",
     "muster:kauf": "node operations/scripts/muster-kauf.mjs",
     "muster:absagen": "node operations/scripts/muster-absagen.mjs",
+    "muster:entwurf": "node operations/scripts/muster-entwurf.mjs",
     "muster:weg-abgleich": "node operations/scripts/musterweg-abgleich.mjs",
     "feed:titel": "node operations/scripts/feed-titel.mjs",
     "feed:teppich-nach-mass": "node scripts/teppich-nach-mass-feed.mjs",

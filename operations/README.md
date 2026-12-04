@@ -1383,6 +1383,26 @@ Die Mail bekommt das Label `05 Muster/Nicht verfügbar`
 „von Hand“. Merkliste: `muster-absagen.json`. Probe: `npm run muster:absagen -- --trocken [--tage 30]`.
 Abschalten: `TP_MUSTER_ABSAGEN=aus`.
 
+**Muster-Absage: Entwurf an den Kunden** (`lib/muster-entwurf.mjs`, `scripts/muster-entwurf.mjs`, Werkbank w-561,
+Benutzer 04.12.2026, Inhaber: „erst nur Entwurf“): direkt nach den Muster-Absagen legt derselbe Takt je Auftrag aus
+einer sicheren Absage (Feld `auftraege` in `muster-absagen.json`) einen Gmail-**Entwurf** an die E-Mail-Adresse der
+Bestellung an – per IMAP APPEND in den Entwürfe-Ordner (`entwurfAblegen` aus `lib/mail-entwuerfe.mjs`), nie gesendet.
+Inhalt wie „Kunde informieren…“ in der Packstation: Vorlage „Muster nicht verfügbar“ (`/api/kunden/muster-texte`, sonst
+die eingebaute), genau die gesperrten Positionen dieses Auftrags, Ersatzfarben aus dem Musterlager, Betreff mit
+`(#NNNN)`. Kein Mailtext wird gedeutet: Positionen, Sperre und SKU kommen aus Packstation, Absage-Ablage und
+Bestellmodell. Je Position höchstens ein Entwurf. **Von Hand** (Mitteilung, kein Entwurf) bei: bezahltem Musterversand
+(4,99 € erstattet ein Mensch), fehlender oder mehrdeutiger Adresse, Absage mit nicht zugeordneten Artikeln, gesperrtem
+Muster ohne passende sichere Absage. Sind die Positionen nicht mehr gesperrt oder schon erledigt, entsteht nichts.
+Wir setzen eine eigene Message-ID (`<muster-absage.<uuid>@…>`); `muster-absagen.json`, Feld `entwuerfe`, merkt sie mit
+Auftrag, lineItemIds und Zeitpunkt. Jeder Takt sucht nur diese Message-ID im Ordner „Gesendet“
+(`in:sent rfc822msgid:…`, nur lesend). Gesendet: genau die gemerkten Positionen über die Serverlogik der Packstation –
+liegen andere Muster im Umschlag oder hängt Ware dran, „ohne-muster“ je Position; sonst, wenn abschließbar und die
+gemerkten genau alle gesperrten des Auftrags sind, Schritt „Muster nicht verfügbar“ mit Notiz „Nicht verfügbar: … –
+Kunde am TT.MM. per Mail informiert“; sonst von Hand. Jeder Fall nur einmal, ein Fehler hält die anderen nicht auf.
+Gelöschter Entwurf: der Fall bleibt stehen, fällt nach 30 Tagen aus der Suche (`abgelaufen`), kein neuer Entwurf.
+Die Shop-Sperre bleibt beim Schalter `TP_MUSTER_ABSAGEN_SPERREN`. Probe: `npm run muster:entwurf -- --trocken`
+(zeigt, was entstünde, legt nichts ab, bucht nichts). Abschalten: `TP_MUSTER_ENTWURF=aus`.
+
 **Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den
