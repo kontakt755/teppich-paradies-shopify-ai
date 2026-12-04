@@ -38,6 +38,10 @@ import { sendeMail as smtpSenden, adresse } from '../operations/lib/smtp.mjs';
 import { toIssueRecord } from './build-dashboard-data.mjs';
 import { aufbereiten } from '../operations/lib/bestelluebersicht.mjs';
 import { ladeExport } from '../operations/scripts/bestelluebersicht.mjs';
+const BEWERTUNGSKARTEN = [
+  { schluessel: 'bewertungskarte-a6', titel: 'Bewertungskarte A6', datei: 'bewertungskarte-a6.pdf' },
+  { schluessel: 'bewertungskarte-4-auf-a4', titel: 'Bewertungskarte 4× auf A4', datei: 'bewertungskarte-4-auf-a4.pdf' },
+];
 import { ratgeberFuerBestellung, ratgeberHtml, kurzTitel as ratgeberKurzTitel, RATGEBER, ORDNER as RATGEBER_ORDNER } from '../domains/shopify/ratgeber-pdf/vorlage.mjs';
 import { BlattFehler, anzeigename as blattName, bewertungText, blaetterHtml, istNah, musterZiel, whatsappNummer } from '../domains/shopify/muster-begleitblatt/vorlage.mjs';
 import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, entscheideVersandvorschlag, nimmBelegvermerkZurueck, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
@@ -1710,7 +1714,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const gesperrteMuster = z => sperre.ids(z.auftrag);
       const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
       // lagerwareFehler: beschaedigte Regeldatei (operations/lib/lagerware.mjs) - Heute sagt es laut.
-      return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
+      return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: [...RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), ...BEWERTUNGSKARTEN.map(k => ({ schluessel: k.schluessel, titel: k.titel }))], musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
     },
 
     /** Rein lesende Aggregate, ohne Kundennamen oder zweite Bestellablage. */
@@ -1757,6 +1761,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /** Leere Druckvorlage eines Ratgebers (dieselbe Datei wie in Shopify), ohne Bestellbezug. */
     kundenRatgeberVorlage({ schluessel = '' } = {}) {
+      // Bewertungskarte fuers Warenpaket (scripts/bewertungskarte-pdf.mjs), liegt bei den Druckvorlagen.
+      const karte = BEWERTUNGSKARTEN.find(k => k.schluessel === schluessel);
+      if (karte) return { inhalt: fs.readFileSync(path.join(RATGEBER_ORDNER, 'pdf', karte.datei)), typ: 'application/pdf', name: `${karte.titel}.pdf` };
       const r = RATGEBER.find(x => x.schluessel === schluessel);
       if (!r) throw new ApiError(404, 'Diesen Ratgeber gibt es nicht.');
       return { inhalt: fs.readFileSync(path.join(RATGEBER_ORDNER, 'pdf', r.datei)), typ: 'application/pdf', name: `Ratgeber ${ratgeberKurzTitel(r)}.pdf` };
