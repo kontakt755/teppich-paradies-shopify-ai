@@ -53,3 +53,13 @@ test('Nicht kompakt: Waise, Service anderer Gruppen, Rollenware, Zeilen ohne Gru
   assert.equal(await lauf(ohneMass, [ohneMass], 'art'), '');
   assert.equal(await lauf(service('A'), [ohneMass, service('A')], 'summe'), '');
 });
+
+// Codex-Review PR 2591: Das Zuschnitt-Bundle hat keinen Produkttyp - erkannt wird es an "Zu Teppich".
+test('Zuschnitt-Bundle ohne Produkttyp zaehlt zur Gruppe und zur Summe', async () => {
+  const t = teppich('A');
+  const bundle = { key: 'zA', final_line_price: 57, original_line_price: 57,
+    properties: { _Gruppe: 'A', 'Zu Teppich': 'Beispiel', Rollenzuschnitt: '350 cm' }, product: { type: '', metafields: { custom: {}, service: {} } } };
+  const items = [t, service('A'), bundle];
+  assert.equal(await lauf(bundle, items, 'art'), 'service');
+  assert.equal(await lauf(t, items, 'summe'), `${24600 + 19000 + 57}|${30000 + 19000 + 57}`);
+});
