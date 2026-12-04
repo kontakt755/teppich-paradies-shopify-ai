@@ -94,7 +94,10 @@ const MUSTER = {
   storno: /storniert|stornierung|\bstorno\b|nicht mehr (im sortiment|lieferbar|verfuegbar|erhaeltlich|produziert)|nicht lieferbar|ausverkauft|kann nicht geliefert|nicht liefern koennen|leider .{0,40}entfaellt|cancel+ed|annul/,
   lieferschein: /lieferschein|delivery note|pakbon|versandbestaetigung|versandmitteilung|versandanzeige|zum versand gebracht|wurde (heute )?versandt|ist unterwegs|sendungsverfolgung|tracking/,
   avis: /\bavis|avisierung|liefertermin|anlieferung|zustelltermin|wird .{0,40}zugestellt/,
-  rechnung: /rechnung|invoice|gutschrift|factuur/,
+  rechnung: /rechnung|faktura|invoice|gutschrift|factuur/,
+  // Reine Gutschrift/Kreditnote: kein Lieferbeleg. Steht daneben "Rechnung" oder "Faktura" ("Rechnung/Kreditnote"), ist es der Rechnungskopf.
+  gutschrift: /gutschrift|kreditnote|credit ?note|creditnota/,
+  rechnungsWort: /rechnung|faktura|invoice|factuur/,
   ab: /auftragsbest|auftr\.?\s*-?\s*best|order ?confirmation|orderbevestiging|bestellbest|bestaetigung|\bab\b|\bauftrag[_ ]?\d|confirmation de commande/,
   angebot: /\bangebot|offerte|quotation/,
 };
@@ -116,14 +119,38 @@ export function klassifiziere(mail, { eigeneDomain = 'teppich-paradies.net' } = 
   if (MUSTER.storno.test(kopf) || MUSTER.storno.test(text)) return { art: 'storno', grund: 'Storno oder nicht lieferbar' };
   if (MUSTER.lieferschein.test(kopf)) return { art: 'lieferschein', grund: 'Lieferschein im Betreff/Anhang' };
   if (MUSTER.avis.test(kopf)) return { art: 'avis', grund: 'Liefertermin angekündigt' };
+  if (MUSTER.gutschrift.test(kopf) && !MUSTER.rechnungsWort.test(kopf)) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
   if (MUSTER.rechnung.test(kopf)) return { art: 'rechnung', grund: 'Rechnung' };
   if (MUSTER.ab.test(kopf)) return { art: 'ab', grund: 'Auftragsbestätigung' };
   if (MUSTER.angebot.test(kopf)) return { art: 'ignorieren', grund: 'Angebot, kein Beleg' };
   // Ohne klares Stichwort im Betreff: der Text entscheidet - sonst ist es nur ein Beleg mit Anhang.
   if (MUSTER.lieferschein.test(text)) return { art: 'lieferschein', grund: 'Versand im Text' };
   if (MUSTER.ab.test(text)) return { art: 'ab', grund: 'Bestätigung im Text' };
+  // "Faktura"/"Rechnung/Kreditnote" nur im Text und ein Anhang: der Anhang ist die Rechnung.
+  if ((mail?.anhaenge || []).length && MUSTER.rechnungsWort.test(text) && !(MUSTER.gutschrift.test(text) && !/rechnung\s*\/\s*kreditnote|rechnung\s*\/\s*gutschrift/.test(text))) return { art: 'rechnung', grund: 'Rechnung im Text' };
   if ((mail?.anhaenge || []).length) return { art: 'beleg', grund: 'Mail mit Anhang ohne klare Belegart' };
   return { art: 'ignorieren', grund: 'kein Beleg erkennbar' };
+}
+
+/**
+ * Gespeicherten Beleg nach den heutigen Regeln neu bewerten (Faktura = Rechnung, reine Gutschrift = kein Lieferbeleg) und
+ * Bestellnummern aus Anhangsnamen nachtragen. Nur zwischen "rechnung" und "beleg": andere Arten (Storno, Lieferschein, AB)
+ * haengen am ganzen Mailtext, der nur gekuerzt gespeichert ist - die bleiben, wie sie sind. `entscheidung`, `erledigt`,
+ * `quittiert` und alte `refs` bleiben unveraendert (refs bekommen nur `anhangNummern` dazu).
+ * @returns {{ beleg: object, geaendert: { art: boolean, anhangNummern: boolean } }}
+ */
+export function neuBewertet(beleg) {
+  const alt = beleg?.art;
+  let neu = beleg;
+  const geaendert = { art: false, anhangNummern: false };
+  if (alt === 'rechnung' || alt === 'beleg') {
+    const k = klassifiziere({ von: beleg.von, betreff: beleg.betreff, text: beleg.auszug, anhaenge: beleg.anhaenge });
+    if (['rechnung', 'beleg'].includes(k.art) && k.art !== alt) { neu = { ...neu, art: k.art, artGrund: k.grund }; geaendert.art = true; }
+  }
+  const nummern = anhangNummern(beleg?.anhaenge);
+  const hat = [...(beleg?.refs?.anhangNummern || [])].sort().join(',');
+  if (nummern.slice().sort().join(',') !== hat) { neu = { ...neu, refs: { ...(neu.refs || {}), anhangNummern: nummern } }; geaendert.anhangNummern = true; }
+  return { beleg: neu, geaendert };
 }
 
 const NUMMER_NACH_WORT = /(?:auftragsbest\w*|auftr\.?\s*-?\s*best\.?|orderbevestiging|order\s*confirmation|bestellbest\w*|lieferschein(?:nr\.?)?|vorgang|auftrag(?:snummer|s?-?nr\.?)?|\bab\b|belegnummer|rechnung(?:snummer)?)\s*[:#_-]?\s*(?:nr\.?\s*)?([A-Z]{0,4}\d[\dA-Z]*(?:[/._-]\d[\dA-Z]*)*)/i;
@@ -145,9 +172,18 @@ function bereinige(text) {
 }
 
 /**
+ * Unsere Bestellnummern ("#1078") im Dateinamen von Anhaengen, z. B. "Faktura 9210-#1078 Muster.pdf". Nur die Form
+ * "#" plus 3 bis 8 Ziffern; eine Zahl ohne "#" ist keine Bestellnummer.
+ */
+export function anhangNummern(anhaenge) {
+  const alle = (Array.isArray(anhaenge) ? anhaenge : []).flatMap(a => [...ohneUmlaute(a).matchAll(/#\s?(\d{3,8})(?!\d)/g)].map(m => `#${m[1]}`));
+  return [...new Set(alle)];
+}
+
+/**
  * Was steht an Bezuegen in der Mail?
  * @returns {{betreffNummern: string[], textNummern: string[], belegnummer: string|null, kommission: string|null, woerter: string[]}}
- *   betreffNummern/textNummern: unsere Bestellnummern ("#1041"), getrennt nach Fundort
+ *   betreffNummern/textNummern/anhangNummern: unsere Bestellnummern ("#1041"), getrennt nach Fundort
  */
 export function referenzen(mail) {
   const betreff = ohneUmlaute(mail?.betreff);
@@ -172,7 +208,7 @@ export function referenzen(mail) {
   const ausText = text.match(/(?:kommission|bauvorhaben|ihre referenz)[^:\n]{0,30}:\s*([^\n]{2,80})/i)?.[1] || null;
   kommission = bereinige(kommission?.replace(/#\s?\d{4,6}\)?/g, '')) || bereinige(ausText) || null;
   const woerter = woerterVon([kommission, ausText].filter(Boolean).join(' '));
-  return { betreffNummern, textNummern, belegnummer, kommission, woerter };
+  return { betreffNummern, textNummern, anhangNummern: anhangNummern(mail?.anhaenge), belegnummer, kommission, woerter };
 }
 
 /** Lieferant zur Absenderdomain: aus den Stammdaten (postfachDomains, sonst Domains der Bestelladressen) oder einer Entscheidung. */
@@ -280,13 +316,17 @@ export function ordneZu(beleg, kandidaten = [], { abgelehnt = [] } = {}) {
   const passt = k => Boolean(lieferant) && k.lieferanten.includes(lieferant);
   const nachNummer = nummern => pool.filter(k => nummern.includes(k.orderName));
 
-  if (refs.betreffNummern?.length) {
-    const treffer = nachNummer(refs.betreffNummern);
-    if (treffer.length && treffer.length === refs.betreffNummern.length && treffer.every(passt)) {
-      return { stufe: 'sicher', orderIds: treffer.map(k => k.orderId), grund: `${refs.betreffNummern.join(', ')} im Betreff` };
+  // Exakte Bestellnummer im Betreff, im Dateinamen des Anhangs oder (ZUGFeRD-XML aus dem Belegarchiv) in der
+  // Rechnungsdatei: gleich streng. Nie ein Name.
+  const feste = [...new Set([...(refs.betreffNummern || []), ...(refs.anhangNummern || []), ...(refs.archivNummern || [])])];
+  const ort = refs.betreffNummern?.length ? 'im Betreff' : (refs.anhangNummern?.length ? 'im Anhangsnamen' : 'in der Rechnungsdatei');
+  if (feste.length) {
+    const treffer = nachNummer(feste);
+    if (treffer.length && treffer.length === feste.length && treffer.every(passt)) {
+      return { stufe: 'sicher', orderIds: treffer.map(k => k.orderId), grund: `${feste.join(', ')} ${ort}` };
     }
     if (treffer.length) {
-      return { stufe: 'vorschlag', orderIds: treffer.map(k => k.orderId), grund: `${treffer.map(k => k.orderName).join(', ')} im Betreff – ${lieferant ? 'Lieferant passt nicht zu allen Positionen' : 'Absender ist kein hinterlegter Lieferant'}` };
+      return { stufe: 'vorschlag', orderIds: treffer.map(k => k.orderId), grund: `${treffer.map(k => k.orderName).join(', ')} ${ort} – ${lieferant ? 'Lieferant passt nicht zu allen Positionen' : 'Absender ist kein hinterlegter Lieferant'}` };
     }
   }
   // Beim Bestellen notierte Bestellnummer des Lieferanten (Einkauf, "Als bestellt markieren").
@@ -359,7 +399,7 @@ export function ordneAlleZu(belege = [], kandidaten = [], { absender = {} } = {}
     const abgelehnt = b.entscheidung?.art === 'abgelehnt' ? b.entscheidung.orderIds || [] : [];
     // Nennt der Beleg selbst Bestellnummern, muessen es genau die des Ankers sein - eine
     // abweichende spricht gegen die Verknuepfung (Codex-Nachpruefung #1432).
-    const eigene = [...new Set([...(b.refs?.betreffNummern || []), ...(b.refs?.textNummern || [])])].sort();
+    const eigene = [...new Set([...(b.refs?.betreffNummern || []), ...(b.refs?.textNummern || []), ...(b.refs?.anhangNummern || []), ...(b.refs?.archivNummern || [])])].sort();
     const gleich = s => eigene.join(',') === [...new Set(s.zuordnung.orderIds.map(id => nameVon.get(id)))].sort().join(',');
     const passt = s => s.id !== b.id && nah(s, b) && !s.zuordnung.orderIds.some(id => abgelehnt.includes(id))
       && (!eigene.length || gleich(s));

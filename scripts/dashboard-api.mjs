@@ -88,7 +88,8 @@ import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
-import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
+import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
 import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
@@ -2824,7 +2825,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const zeilen = k.modell ? bestellliste(k.modell, { statusAlle: k.statusAlle }) : [];
       const kandidaten = kandidatenAus(zeilen, k.statusAlle);
       // Lieferant: aus der Absenderdomain; ohne Treffer der, den ein Mensch beim Zuordnen gewaehlt hat.
-      const mitLieferant = Object.values(ablage.belege).map(b => {
+      // Alte Eintraege nach den heutigen Regeln lesen (Faktura = Rechnung, Nummer im Anhangsnamen, Bezug aus der
+      // Archiv-XML): nur im Speicher, gespeichert wird nichts (das macht operations/scripts/lieferbelege-neu-bewerten.mjs).
+      const archiv = archivBezuege(dir);
+      const mitLieferant = Object.values(ablage.belege).map(b0 => {
+        const b = mitArchiv(neuBewertet(b0).beleg, archiv);
         const domain = domainVon(b.von);
         return { ...b, domain, lieferant: lieferantZurDomain(domain, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
       });

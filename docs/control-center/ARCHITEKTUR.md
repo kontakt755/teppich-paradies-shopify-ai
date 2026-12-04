@@ -3678,3 +3678,9 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   „Ware angekommen“ gilt für alle Positionen und wird bei Direktversand und Lagerware abgelehnt. Jede Karte der Freigabe-Liste
   trägt `klartext` (ein fester Satz je Art, `klartextFuer()` in `operations/lib/freigabe-liste.mjs`, Datum aus `seit`); der
   Knopf „Ich kümmere mich“ (früher „Übernehmen“) trägt nur den Namen ein, API-Namen unverändert.
+  **Belege zuordnen:** `klassifiziere()` erkennt „Faktura“ als Rechnung, eine reine Gutschrift/Kreditnote als `beleg`;
+  `referenzen()` liest `#<3–8 Ziffern>` aus Anhangsnamen (`refs.anhangNummern`); `operations/lib/lieferbeleg-archiv.mjs`
+  verbindet über die Gmail-Mail-ID (`manifest.json` des Belegarchivs = Schlüssel in `belege.json`) und liest Bestellbezug
+  aus der ZUGFeRD-XML (`refs.archivNummern`, nur im Speicher). `ordneZu()` behandelt alle drei Fundorte gleich streng
+  (exakte Nummer, Lieferant passt = sicher). Beim Lesen (`einkaufBelege`) werden gespeicherte Einträge neu bewertet
+  (`neuBewertet`); `lieferbelege-neu-bewerten.mjs` schreibt das dauerhaft (Trockenlauf Standard).
