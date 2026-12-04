@@ -4,14 +4,16 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { esc, plural } from '../kern/helfer.mjs';
 import { bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende } from '../lib/bestellarbeit.mjs';
-import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit } from '../lib/kunden-bestellgruppen.mjs';
-import { warenArbeitsstand, bestellArtPasst, shopBestellarbeit, kontrollGruende } from '../lib/shop-bestellarbeit.mjs';
+import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit, sortiereNachAmpel } from '../lib/kunden-bestellgruppen.mjs';
+import { warenArbeitsstand, bestellArtPasst, shopBestellarbeit, kontrollGruende, bestellAmpel, handgriffText, hakenUeberfaellig } from '../lib/shop-bestellarbeit.mjs';
+import { zusatzGrund } from '../lib/bestell-zusatzgruende.mjs';
+import { veralteteQuellen } from '../lib/datenstand.mjs';
 import { bestellZahlungOffen } from '../lib/bestellarbeit.mjs';
 import { bestellzeile } from '../../../operations/lib/bestellliste.mjs';
 import { auftragsAblauf, einordnung, teilstandText } from '../lib/auftrags-ablauf.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
-import { ampelPlakette, terminPlakette } from '../bausteine/ampel.mjs';
+import { ampelPlakette } from '../bausteine/ampel.mjs';
 
 // Echtes Ansichtsmodul mit denselben reinen Regeln; Browserzugriffe werden abgegrenzt.
 const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', import.meta.url), 'utf8')
@@ -19,13 +21,15 @@ const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', i
 const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundenname: 'Testkunde',
   datum: '2026-10-20', zahlungsstatus: 'PAID', fulfillmentstatus: 'UNFULFILLED',
   tags: { beratung: [], typ: [], sonstige: [] }, auftrag: { positionen: [] }, ...extra });
-function ansicht(query = 'tab=bestellungen', zeilen = []) {
+function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null } = {}) {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString()})`, {
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
-    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, terminPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
+    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
+    bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, veralteteQuellen, sortiereNachAmpel,
+    belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
     esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
@@ -140,7 +144,20 @@ test('Warenliste: Warten ist ruhig, Unbestelltes gelb, Rot nur aus der Ampel der
   assert.doesNotMatch(wartet, /ampel-/, 'Warten beim Lieferanten ohne Verzug bleibt ruhig');
   assert.equal(naechster(wartet), 'wartet auf Lieferant · seit 3 Tagen', 'der Stand "bestellt" wird nicht wiederholt');
   assert.match(alt, /<span class="ampel ampel-rot"[^>]*><span class="ampel-zeichen" aria-hidden="true">×<\/span>Überfällig · 15 Tage beim Lieferanten<\/span>/);
-  assert.match(block, /ampel-rot[^>]*>[\s\S]*?Blockiert<\/span>/, 'fehlende Bestellangaben halten auf');
+  assert.match(block, /ampel-rot[^>]*>[\s\S]*?Einkauf ungeklärt<\/span>/, 'fehlende Bestellangaben halten auf');
+  // Bestell-Ampel (04.12.2026): Punkt vorn, Grund als Plakette, Handgriff daneben - Farbe nie allein.
+  assert.match(neu, /<span class="bq-punkt gelb" aria-hidden="true"><\/span>/);
+  assert.match(neu, /ampel-gelb[^>]*>[\s\S]*?Noch nicht bestellt<\/span>/);
+  assert.match(naechster(neu), /<strong class="bq-handgriff">Beim Lieferanten bestellen · heute<\/strong>/);
+  assert.match(naechster(alt), /<strong class="bq-handgriff">Lieferanten anrufen · heute<\/strong>/);
+  assert.match(wartet, /<span class="bq-punkt" aria-hidden="true"><\/span>/, 'ruhig: leerer Ring, keine Farbe');
+  assert.match(wartet, /class="bq-row bq-kompakt/, 'was nur wartet, steht als Einzeiler unten');
+  // Zwei Abschnitte, oben rot vor gelb, je die aelteste zuerst.
+  const dran = html.slice(html.indexOf('Wir sind dran'), html.indexOf('Wartet auf Lieferant'));
+  assert.match(html, /Wir sind dran <span class="small muted">· 2 dringend, 1 zu tun<\/span>/);
+  assert.match(html, /Wartet auf Lieferant <span class="small muted">· 1 Bestellung<\/span>/);
+  assert.deepEqual([...dran.matchAll(/<tr class="bq-row[^"]*" data-bq-toggle="([A-Z]+)"/g)].map(m => m[1]), ['ALT', 'BLOCK', 'NEU']);
+  assert.doesNotMatch(dran, /data-bq-toggle="WARTET"/);
   // Die Farben selbst: offen = gelb (zu tun), unterwegs = ruhig, nirgends Rot ueber die Klasse.
   const css = fs.readFileSync(new URL('../app.css', import.meta.url), 'utf8');
   assert.match(css, /\.bq-fortschritt\.offen \{ color: var\(--warn\); \}/);
@@ -164,10 +181,40 @@ test('Warenliste: Teillieferung zeigt denselben Satz wie "Je Auftrag", ein besta
   assert.equal(naechster(zeileHtml(html, 'TERMIN')), 'Ware kommt bis 12.11.2026');
 });
 
-test('Dringendes zuerst: der naechste Schritt steht je Zeile nur einmal, der Warte-Hinweis bleibt', () => {
-  const { html } = ansicht('tab=bestellungen&bart=ware&bsort=wichtigkeit', [zeile('A1')]);
-  const schritt = html.match(/data-l="Nächster Schritt">([^<]+)</)[1];
-  const hinweise = [...html.matchAll(/<span class="bq-grund[^"]*">([^<]*)<\/span>/g)].map(m => m[1]);
-  assert.equal(hinweise.length, 2, 'Tabelle und Handykarte zeigen den Hinweis');
-  for (const h of hinweise) { assert.match(h, /^wartet seit \d+ Tag/); assert.ok(!h.includes(schritt), h); }
+test('Dringendes zuerst ist die Voreinstellung; "Neueste zuerst" steht ausdruecklich in der Adresse', () => {
+  const { html } = ansicht('tab=bestellungen', [zeile('A1')]);
+  assert.match(html, /data-bq-dringend aria-pressed="true"/);
+  assert.match(html, /data-bq-neueste aria-pressed="false"/);
+  assert.doesNotMatch(html, /Sortiert nach/, 'die Voreinstellung braucht keinen Zusatz');
+  assert.match(ansicht('tab=bestellungen&bsort=datum', [zeile('A1')]).html, /data-bq-neueste aria-pressed="true"/);
+});
+
+test('Von Hand abgehakt ohne Versandbuchung: nach 7 Tagen wieder gelb in der offenen Liste', (t) => {
+  // Die Ansicht laeuft in einem eigenen vm-Kontext mit echter Uhr (30-Tage-Grenze von "Abgehakt / versandt").
+  const neulich = new Date(Date.now() - 9 * 864e5).toISOString();
+  t.mock.timers.enable({ apis: ['Date'], now: JETZT });
+  const frisch = zeile('FRISCH', { datum: neulich, abgehakt: { zeit: tag(2) } }), alt = zeile('LANGE', { datum: neulich, abgehakt: { zeit: tag(8) } });
+  const { html } = ansicht('tab=bestellungen', [frisch, alt]);
+  const dran = html.slice(html.indexOf('Wir sind dran'), html.indexOf('bq-erledigt'));
+  assert.match(dran, /data-bq-toggle="LANGE"/);
+  assert.match(dran, /ampel-gelb[^>]*>[\s\S]*?Abgehakt, Versand nicht gebucht<\/span>/);
+  assert.doesNotMatch(dran, /data-bq-toggle="FRISCH"/, 'ein frischer Haken blendet weiter aus');
+  assert.match(html.slice(html.indexOf('bq-erledigt')), /data-bq-toggle="FRISCH"/);
+});
+
+test('Warnzeile: veralteter Bestelldatenstand oder Postfach-Lauf steht ueber der Liste, sonst nichts', () => {
+  assert.doesNotMatch(ansicht('tab=bestellungen', [zeile('A1')]).html, /Stand nicht aktuell/);
+  const alt = new Date(Date.now() - 3 * 36e5).toISOString();
+  const { html } = ansicht('tab=bestellungen', [zeile('A1')], {
+    aktualisierung: { verfuegbar: true, teile: { bestellungen: { erfolg: true, zeitpunkt: alt } } },
+    belege: { daten: { verfuegbar: true, letzterLauf: { alt: true } } } });
+  assert.match(html, /<p class="notice warn" role="status"><strong>Stand nicht aktuell:<\/strong> Bestelldaten seit 3 Stunden nicht aktualisiert · Postfach zuletzt gelesen vor 6 Stunden\./);
+  assert.match(html, /heißt dann nicht „alles in Ordnung“/);
+});
+
+test('Storno vom Lieferanten macht die Bestellung rot, sobald die Belege gelesen sind', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: JETZT });
+  const z = warenZeile('S', [wp('a')], { a: { status: 'bestellt', bestelltAm: tag(2) } });
+  const { html } = ansicht('tab=bestellungen', [z], { belege: { daten: { verfuegbar: true, letzterLauf: {}, abweichungen: [{ art: 'storno', orderId: 'S' }] } } });
+  assert.match(zeileHtml(html, 'S'), /ampel-rot[^>]*>[\s\S]*?Storno vom Lieferanten<\/span>/);
 });

@@ -90,7 +90,7 @@ import { ablaufVon, findeZugang, liesZugaenge, zugangAnlegen, zugangGueltig, zug
 import { ladeUmgebung } from '../social/lib/zugang.mjs';
 import { rueckrufliste, rueckrufZeile } from '../operations/lib/rueckrufliste.mjs';
 import { setzeKundentermin, KundenterminFehler } from '../operations/lib/kundentermine.mjs';
-import { absprachestand } from '../docs/ai-dashboard/lib/liefertermin-absprache.mjs';
+import { absprachestand, ampelGrundTermin } from '../docs/ai-dashboard/lib/liefertermin-absprache.mjs';
 import { musterAnrufliste, anrufErgebnis, anrufErgebnisText } from '../docs/ai-dashboard/lib/muster-anrufe.mjs';
 import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
@@ -1714,7 +1714,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
       // Liefertermin mit dem Kunden (Speditionsware): Stand fuer die Ampel der Zeile (termin_offen).
       const terminStaende = this._terminStaende(dir, modell);
-      for (const z of zeilen) { const t = terminStaende.get(String(z.orderId)); if (t && !t.stand.fertig) z.terminAbsprache = t.stand; }
+      for (const z of zeilen) { const t = terminStaende.get(String(z.orderId)); const g = ampelGrundTermin(t?.stand); if (g) z.terminOffen = { stufe: g.stufe, wort: g.stufe === 'rot' ? 'Termin überfällig' : 'Termin offen', handgriff: g.text, tage: t.stand.alterTage, titel: 'Speditionsware direkt zum Kunden' }; }
       // lagerwareFehler: beschaedigte Regeldatei (operations/lib/lagerware.mjs) - Heute sagt es laut.
       return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: [...RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), ...BEWERTUNGSKARTEN.map(k => ({ schluessel: k.schluessel, titel: k.titel }))], musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
     },
@@ -4059,7 +4059,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // (Mail, Portal, Telefon) an jeder Variante, die weder Direkt- noch Suchlink hat.
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const offeneBestellungen = offeneZuProdukt(offeneBestellungenMap(dir), produkt);
-      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
+      // Echter Hersteller hinter dem Lieferantenprodukt (Recherche, lokal in hersteller/zuordnung.json).
+      // Fehlt die Datei oder das Produkt, bleibt das Feld null - die Ansicht zeigt dann nichts.
+      const herstellerDaten = readJsonGecacht(path.join(dir, 'hersteller', 'zuordnung.json'));
+      const hersteller = herstellerDaten?.produkte?.[handle] ?? null;
+      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, hersteller, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
     },
 
     /**

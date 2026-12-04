@@ -11,6 +11,7 @@ import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { brauchtTermin, absprachestand, ampelGrundTermin, mobilFuerWhatsapp, whatsappLink, terminNachricht } from '../lib/liefertermin-absprache.mjs';
 import { setzeKundentermin } from '../../../operations/lib/kundentermine.mjs';
 import { rueckrufFaellig, leiteTodosAb } from '../lib/todos.mjs';
+import { zusatzGruende } from '../lib/bestell-zusatzgruende.mjs';
 
 const rolle = { istMuster: false, eigenleistung: false, route: 'SUPPLIER_DIRECT', bestellmenge: { einheit: 'lfm', text: '5 lfm · 400 cm breit' } };
 const bestellt = { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-12-05T09:00:00Z' };
@@ -93,13 +94,14 @@ test('API: genau eine Karte je Bestellung, Ampel an der Bestellzeile, verschwind
   // Zweiter Schritt aktualisiert dieselbe Karte statt einer zweiten
   await api.einkaufLieferterminAbsprache({ orderId: O, felder: { fruehestens: '2026-12-08' } }, person);
   assert.equal(karten().length, 1); assert.equal(karten()[0].absprache.schritte.gefragt, true);
-  assert.equal(api.kundenBestellungen().zeilen.find(z => z.orderId === O).terminAbsprache.orderId, O);
+  assert.equal(api.kundenBestellungen().zeilen.find(z => z.orderId === O).terminOffen.stufe, 'rot');
+  assert.equal(zusatzGruende(api.kundenBestellungen().zeilen.find(z => z.orderId === O))[0]?.grund, 'termin_offen');
   // Alter Termin-Knopf im Einkauf behält die Absprache
   await api.einkaufKundentermin({ orderId: O, termin: '2026-12-10' }, person);
   assert.equal(karten()[0].absprache.fruehestens, '2026-12-08');
   await api.einkaufLieferterminAbsprache({ orderId: O, felder: { gemeldet: true } }, person);
   assert.equal(karten().length, 0);
-  assert.equal(api.kundenBestellungen().zeilen.find(z => z.orderId === O).terminAbsprache, undefined);
+  assert.equal(api.kundenBestellungen().zeilen.find(z => z.orderId === O).terminOffen, undefined);
   // Rücknahme bringt die Karte zurück
   await api.einkaufLieferterminAbsprache({ orderId: O, zurueck: true }, person);
   assert.equal(karten().length, 1);

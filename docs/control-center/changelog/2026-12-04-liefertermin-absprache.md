@@ -10,10 +10,10 @@
   „Liefertermin mit dem Kunden abstimmen“ (automatisch / ja / nein). Gespeichert im vorhandenen
   `bestelluebersicht/kundentermine.json` (Tag, Zeitfenster, frühestens lieferbar, gemeldet, mit Verlauf und
   „Letzte Änderung zurücknehmen“), getrennt vom Liefertermin des Lieferanten. Neuer Endpunkt
-  `/api/einkauf/liefertermin-absprache` (Schreibliste). Bestellzeile zeigt den Ampelgrund `termin_offen`
-  (gelb, nach 3 Tagen rot) über eine eigene kleine Funktion, bis die Registrierung der Ampel-Gründe da ist.
+  `/api/einkauf/liefertermin-absprache` (Schreibliste). Die Bestell-Ampel bekommt den Zusatzgrund `termin_offen`
+  (gelb, nach 3 Tagen rot, Knopf „Termin ausmachen“) über `lib/bestell-zusatzgruende.mjs` (Feld `terminOffen` der Zeile).
 - **Getestet:** `docs/ai-dashboard/tests/liefertermin-absprache.test.mjs` (Kennzeichen, Speicher, Rücknahme,
   WhatsApp nur Mobil, Fälligkeit, API: eine Karte, Ampel, verschwindet nach Tag + Meldung). `npm run -s pruefen`.
 - **Risiken/Annahmen:** Spedition wird nur aus Rollenware/Größe abgeleitet; Paletten mit Paketware brauchen das Feld
   „ja“. Kein Versand, kein Bot, kein Shopify-Schreibzugriff.
-- **Nächste Stufe:** Ampelgrund in die Registrierung der Ampel-Gründe umhängen, sobald sie auf main ist.
+- **Nächste Stufe:** Wortlaut der Nachricht nach Rückmeldung des Inhabers anpassen.

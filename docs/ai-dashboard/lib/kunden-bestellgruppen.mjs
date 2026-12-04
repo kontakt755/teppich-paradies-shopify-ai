@@ -68,3 +68,14 @@ export function sortiereNachWichtigkeit(zeilen, jetzt = new Date()) {
       || w.get(a).rang - w.get(b).rang || String(a.datum || '').localeCompare(String(b.datum || ''));
   }).map(z => ({ ...z, wichtigkeit: w.get(z) }));
 }
+
+const AMPEL_RANG = { rot: 0, gelb: 1 };
+
+/**
+ * "Dringendes zuerst" (Benutzer 04.12.2026): rot, dann gelb, dann ruhig - je Stufe die aelteste Bestellung oben.
+ * @param ampelVon  Zeile -> Ergebnis von bestellAmpel() (lib/shop-bestellarbeit.mjs)
+ */
+export function sortiereNachAmpel(zeilen, ampelVon = z => z.bestellAmpel) {
+  const rang = z => AMPEL_RANG[ampelVon(z)?.stufe] ?? 2;
+  return [...zeilen].sort((a, b) => rang(a) - rang(b) || String(a.datum || '').localeCompare(String(b.datum || '')));
+}

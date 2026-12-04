@@ -6,7 +6,6 @@
  */
 import { esc } from '../kern/helfer.mjs';
 import { ZEICHEN } from '../lib/ampel.mjs';
-import { ampelGrundTermin } from '../lib/liefertermin-absprache.mjs';
 
 const FARBIG = new Set(['rot', 'gelb']);
 
@@ -37,13 +36,3 @@ export function lagerPlakette(ort = '', zusatz = '') {
 
 /** "! Ausgelaufen": das Produkt ist im Shop archiviert. Es bleibt auffindbar (Muster, alte Bestellungen), ist aber nicht mehr lieferbar. */
 export const ausgelaufenPlakette = () => ampelPlakette('gelb', 'Ausgelaufen', { titel: 'Im Shop archiviert – nicht mehr lieferbar, nicht mehr bestellen' });
-
-/**
- * Ampelgrund "termin_offen" (Liefertermin mit dem Kunden, lib/liefertermin-absprache.mjs) als Plakette.
- * Eigene kleine Funktion, bis die Registrierung der Ampel-Gruende auf main ist; der Aufruf in der
- * Bestellzeile bleibt ein einziges Anhaengsel.
- */
-export function terminPlakette(z) {
-  const g = ampelGrundTermin(z?.terminAbsprache);
-  return g ? ` ${ampelPlakette(g.stufe, g.text, { titel: g.handgriff })}` : '';
-}

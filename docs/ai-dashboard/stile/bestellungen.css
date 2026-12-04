@@ -27,3 +27,17 @@
   /* Ohne die Begrenzung dehnt die Wischzeile die ganze Leiste ueber den Rand. */
   .bq-wahl .chips { min-width: 0; max-width: 100%; }
 }
+
+/* Bestell-Ampel (04.12.2026): Punkt vorn, daneben immer Plakette und Handgriff. Ruhig = leerer Ring, keine Farbe. */
+.bq-punkt { display: inline-block; width: .72rem; height: .72rem; margin-right: 7px; border: 1.5px solid var(--line); border-radius: 50%; vertical-align: -1px; flex: none; }
+.bq-punkt.rot { background: var(--crit); border-color: var(--crit); }
+.bq-punkt.gelb { background: var(--warn); border-color: var(--warn); }
+.bq-handgriff { font-weight: 650; }
+.bq-table td .ampel { white-space: normal; border-radius: 10px; }
+.bq-abschnitt { margin: 18px 0 6px; font-size: 1rem; }
+.bq-listenkopf + .bq-abschnitt { margin-top: 4px; }
+.bq-wartet > p { margin: 0 0 8px; }
+/* Einzeiler: was nur wartet, braucht keine Karte. */
+.bq-kompakt td { padding-top: 6px; padding-bottom: 6px; color: var(--text-2); }
+.bq-karte.bq-kompakt { padding-top: 8px; padding-bottom: 8px; }
+.bq-karte.bq-kompakt .t { font-weight: 500; }
