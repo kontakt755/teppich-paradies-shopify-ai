@@ -1794,6 +1794,28 @@ Die letzte Zeile „Auffällig: …“ nennt Dienste mit Exit ≠ 0 (ein laufend
 Dienste, Dienste ohne Erfolg seit mehr als zwei Takten (längste Lücke der Plist; bei Diensten mit Zeitfenster entscheidet nur
 „stumm“) und abgelaufene Einmal-Aufgaben. Dienste ohne Statusdatei zeigen „keine Statusdatei“ statt eines Erfolgszeitpunkts.
 
+## Vorpruefungen geplanter Aufgaben (Audit Nr. 18, 04.12.2026)
+
+Geplante Aufgaben der Claude-App kosten bei jedem Start Kontext und Wochenkontingent, auch wenn nichts zu tun ist. Nach dem
+Muster des Chat-Waechters (oben) beginnt eine Aufgabe mit einem Skript ohne KI, das genau eine Zeile ausgibt: `START: <Grund>`
+oder `NICHTS: <Grund>`. Bei `NICHTS` endet die Aufgabe mit dieser Zeile. Kein Zugang, jeder Fehler, ein unlesbarer Merkzettel und
+`TP_VORPRUEFUNG=aus` heissen `START` - im Zweifel arbeitet die KI wie bisher. Gemeinsamer Rumpf: `lib/ki-vorpruefung.mjs`
+(Test `tests/ki-vorpruefung.test.mjs`); die Automationen-Uebersicht zeigt je Vorpruefung letzte Pruefung, Starts und gesparte Laeufe.
+
+Merkzettel: `$TP_PRIVAT_DIR/routinen/vorpruefung/<id>.json`. Etwas gilt erst als abgeglichen, wenn die Aufgabe als **letzten**
+Schritt `--erledigt` aufruft: bei `START` liegt der Stand nur als `ausstehend` da (hoechstens 6 Std. gueltig), `--erledigt` macht
+daraus `abgeglichen`, verglichen wird immer mit `abgeglichen`. Bricht ein KI-Lauf ab (Limit-Bremse, Fehler), bleibt alles neu und der
+naechste Takt startet wieder.
+
+| Aufgabe | Skript (`npm run -s …`) | Quelle ohne KI | `START`, wenn |
+|---|---|---|---|
+| `ki-lernen-youtube` (taeglich 21:00) | `ki-lernen:vorpruefung` | `abruf.sh liste` (yt-dlp, oeffentlich, merkt nichts) | die Liste Videos enthaelt oder der Abruf nicht sauber lief |
+| `auslauf-sammlungen-abgleichen` (montags) | `auslauf-sammlungen:vorpruefung` | Admin API lesend: aktive Produkte mit Tag `auslauf` (Zugang des Sync-Dienstes) | eine der vier Kategorien zwischen leer und gefuellt wechselt, Auslaufware ohne Kategorie neu ist, kein Lauf vermerkt oder 28 Tage Pflichtlauf (das Menue liest die Vorpruefung nicht) |
+| `gmail-aufraeumen` (taeglich 7:00, 13:00) | `gmail-aufraeumen:vorpruefung` | IMAP nur lesend (`imap-lesen.mjs`, nur Kennungen), Zugang `nachfassen/postfach.json` | eine Mail im Posteingang der letzten 2 Tage (ohne Shopify-Bestellmails und eigene Domain) beim letzten abgeschlossenen Lauf noch nicht dabei war oder 48 Std. Pflichtlauf |
+
+Die Skripte aendern nichts im Shop und im Postfach; Labeln, Archivieren und Menue bleiben bei der KI. Einzurichten ist nichts
+(kein Dienst, keine Plist): die Zeile in der `SKILL.md` der Aufgabe als ersten und letzten Schritt reicht.
+
 ## Meldewege (w-506, Inhaber 03.12.2026)
 
 Störungen der Routinen (neuer Fehler laut `schreibStatus`) gehen nicht mehr als Mac-Mitteilung raus: Sie
