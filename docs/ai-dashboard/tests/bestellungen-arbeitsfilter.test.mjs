@@ -6,7 +6,7 @@ import { esc, plural } from '../kern/helfer.mjs';
 import { bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende } from '../lib/bestellarbeit.mjs';
 import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit, sortiereNachAmpel } from '../lib/kunden-bestellgruppen.mjs';
 import { warenArbeitsstand, bestellArtPasst, shopBestellarbeit, kontrollGruende, bestellAmpel, handgriffText, hakenUeberfaellig } from '../lib/shop-bestellarbeit.mjs';
-import { zusatzGrund } from '../lib/bestell-zusatzgruende.mjs';
+import { zusatzGrund, zusatzGruende } from '../lib/bestell-zusatzgruende.mjs';
 import { veralteteQuellen } from '../lib/datenstand.mjs';
 import { bestellZahlungOffen } from '../lib/bestellarbeit.mjs';
 import { bestellzeile } from '../../../operations/lib/bestellliste.mjs';
@@ -28,7 +28,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
-    bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, veralteteQuellen, sortiereNachAmpel,
+    bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,
     belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,

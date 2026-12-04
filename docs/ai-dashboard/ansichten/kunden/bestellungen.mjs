@@ -9,7 +9,7 @@ import {
 } from '../../lib/kunden-bestellgruppen.mjs';
 import { bestellArbeitsstand, bestellungAusgeblendet, bestellZahlungOffen } from '../../lib/bestellarbeit.mjs';
 import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit, kontrollGruende, bestellAmpel, handgriffText, hakenUeberfaellig } from '../../lib/shop-bestellarbeit.mjs';
-import { zusatzGrund } from '../../lib/bestell-zusatzgruende.mjs';
+import { zusatzGrund, zusatzGruende } from '../../lib/bestell-zusatzgruende.mjs';
 import { veralteteQuellen } from '../../lib/datenstand.mjs';
 import { darfAnsicht } from '../../kern/router.mjs';
 import { belege, ensureBelege, laufStand } from '../einkauf/belege.mjs';
@@ -97,7 +97,16 @@ const ampelVon = z => z.bestellAmpel || bestellAmpel(z, { lieferantName, lieferz
 const ampelPunkt = z => { const s = ampelVon(z).stufe; return `<span class="bq-punkt${s ? ` ${s}` : ''}" aria-hidden="true"></span>`; };
 function ampelGrund(z) {
   const a = ampelVon(z);
-  return a.stufe ? `<div>${ampelPlakette(a.stufe, a.wort, { titel: a.titel })}</div>` : '';
+  return `${a.stufe ? `<div>${ampelPlakette(a.stufe, a.wort, { titel: a.titel })}</div>` : ''}${nebenGruende(z, a)}`;
+}
+/**
+ * Zusatzgruende mit Knopf, die an der Ampel nicht gewonnen haben (z. B. "vermutlich versendet" hinter "Ueberfaellig"):
+ * als eigene Zeile mit ihren Knoepfen - sonst saehe niemand den Hinweis genau dort, wo er den Handgriff aendert.
+ */
+function nebenGruende(z, a) {
+  if (z.storniert || z.testbestellung) return '';
+  return zusatzGruende(z).filter(g => g.grund !== a.grund && zusatzGrund(g.grund)?.knopf)
+    .map(g => `<div class="bq-neben">${ampelPlakette(g.stufe, g.wort, { titel: g.titel })}${grundKnopf(z, g)}</div>`).join('');
 }
 /** Knopf eines Zusatzgrunds (lib/bestell-zusatzgruende.mjs), z. B. "vermutlich versendet". */
 function grundKnopf(z, a) {

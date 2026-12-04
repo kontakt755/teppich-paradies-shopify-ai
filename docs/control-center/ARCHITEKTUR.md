@@ -2096,7 +2096,9 @@ und nicht geprüften Lieferanten (leer) gibt es keinen Hinweis; die Rechnung ist
 Grund `vermutlich_versendet` der Bestell-Ampel (`lib/bestell-zusatzgruende.mjs`, gelb; die Regel dort liest die
 Belegvermerke der Zeile, die Ansicht bleibt unberührt). „Versand buchen“ öffnet den vorhandenen
 Versand-Dialog mit dieser Position; „stimmt nicht“ verwirft den Hinweis (`schritt: 'verwerfen'`). Ein Grund darf
-dafür mehrere Knöpfe liefern (`knopf` gibt eine Liste, `aktion` kommt beim Klick zurück).
+dafür mehrere Knöpfe liefern (`knopf` gibt eine Liste, `aktion` kommt beim Klick zurück). Gewinnt an der Ampel ein
+anderer Grund (z. B. „Überfällig“ oder „Abgehakt, Versand nicht gebucht“), steht der Hinweis als eigene Zeile
+darunter (`nebenGruende` in `ansichten/kunden/bestellungen.mjs`, gilt für jeden Zusatzgrund mit Knopf).
 `rechnungAmVersandtag` ist eine **Erfahrung des Teams**, kein Beleg – deshalb die Messung.
 
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
