@@ -6,9 +6,9 @@
 // docs/kundenbindung/bewertung-nach-zustellung.md, Abschnitt 1). Eine eigene Seite fuer
 // Shop-Bewertungen gibt es nicht (Bewertungen nur je Produkt), deshalb nur ein QR-Code.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { ORDNER } from '../domains/shopify/ratgeber-pdf/vorlage.mjs';
 import { mitBrowser } from '../domains/shopify/ratgeber-pdf/pdf.mjs';
 
@@ -60,7 +60,7 @@ p { font-size: 10pt; line-height: 1.45; }
 </style></head><body><div class="blatt">${vier ? k.repeat(4) : k}</div></body></html>`;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await mitBrowser(async (page) => {
     for (const [vier, name] of [[false, 'bewertungskarte-a6.pdf'], [true, 'bewertungskarte-4-auf-a4.pdf']]) {
       const html = kartenHtml({ vier });
