@@ -67,8 +67,11 @@ if [ ! -d node_modules ]; then
   npm install --no-audit --no-fund
 fi
 
-# godmode-Plugin (Arbeitsmodus, AGENTS.md) fuer diesen Container installieren.
-bash .claude/hooks/godmode-installieren.sh || true
+# godmode-Plugin nur installieren, solange es in settings.json eingeschaltet ist
+# (seit 2026-12-03 fuer den Versuch aus, AGENTS.md "Arbeitsmodus").
+if grep -q '"godmode@godmode": true' .claude/settings.json 2>/dev/null; then
+  bash .claude/hooks/godmode-installieren.sh || true
+fi
 
 echo ""
 echo "── Projektzustand ──────────────────────────────────────────"
