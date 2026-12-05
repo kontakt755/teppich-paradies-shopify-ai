@@ -53,7 +53,17 @@
     .tp-hero--kompakt .tp-hero__sub { flex: 1 1 100%; font-size: var(--tp-fs-md); margin-bottom: 2px; }
     .tp-hero--kompakt .tp-hero__ctas { flex: 0 1 auto; }
     .tp-hero--kompakt .tp-hero__ctas .tp-s-btn { flex: 0 1 auto; }
+    /* SNL Paket 9: Hero am Handy flacher, Sicht auf die erste Kachel */
+    .tp-hero--kompakt .tp-hero__h1 { margin-bottom: 4px; }
+    .tp-hero--kompakt .tp-hero__ctas { gap: 0 var(--tp-abstand-4, 16px); }
+    .tp-hero--kompakt .tp-hero__ctas .tp-s-btn { min-height: var(--tp-knopf-h-klein, 44px); }
+    .tp-hero--kompakt .tp-hero__meta { margin-top: 0; }
+    .tp-hero--kompakt .tp-hero__meta a { min-height: 40px; }
   }
+  /* SNL Paket 9: Bewertungshinweis ueber die ganze Zeile der Kompaktansicht statt nur
+     in Breite der Note (vorher harter Umbruch nach "ob die"). Wortlaut unveraendert. */
+  .tp-hero--kompakt .tp-hero__meta { flex: 1 1 100%; }
+  .tp-hero--kompakt .tp-hero__meta .tp-bewertungshinweis { flex: 1 1 100%; width: auto; min-width: 0; margin: -4px 0 0; text-wrap: pretty; }
 
 /* sections/tp-start-kategorien.liquid */
   .tp-kat { scroll-margin-top: var(--header-height, 0px); }
@@ -514,4 +524,14 @@
     /* Reiter scrollen statt schrumpfen: sonst brach "Leisten & Zubehoer" auf
        drei Zeilen um, und alle Reiter wurden 92 px hoch. */
     .tp-tabs__tab { flex-shrink: 0; white-space: nowrap; }
+  }
+
+/* SNL Paket 9: Referenzen, Google und Kontakt rutschen enger zusammen (normal 48, Handy 32). */
+  .tp-s-sec.tp-proj, .tp-s-sec.tp-bew, .tp-s-sec.tp-kon { padding-block: var(--tp-abstand-7, 48px); }
+  .tp-s-sec.tp-proj { padding-bottom: var(--tp-abstand-6, 32px); }
+  .tp-s-sec.tp-bew { padding-top: var(--tp-abstand-6, 32px); }
+  @media (max-width: 767px) {
+    .tp-s-sec.tp-proj, .tp-s-sec.tp-bew, .tp-s-sec.tp-kon { padding-block: var(--tp-abstand-6, 32px); }
+    .tp-s-sec.tp-proj { padding-bottom: var(--tp-abstand-5, 24px); }
+    .tp-s-sec.tp-bew { padding-top: var(--tp-abstand-5, 24px); }
   }
