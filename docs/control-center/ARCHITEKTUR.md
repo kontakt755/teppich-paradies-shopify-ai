@@ -633,6 +633,20 @@ leise Zeile „Rohertrag unbekannt“.
 - **Sammellieferung:** Die Fracht wird nur auf die neue Lieferung geteilt, frühere Bestelltage tragen sie voll. Die Mindermenge zählt je Bestellung; das kann unter der Sammellieferung liegen und steht dann als Anmerkung da.
 - **Lieber keine Zahl:** „Rohertrag unbekannt“ statt einer Zahl, sobald ein Kostenteil fehlt oder der Fall nicht sicher rechenbar ist (`unsicherheiten()`): Fertigmaß unlesbar, unbekannte Form, Menge passt nicht zum Maß oder Maßprüfung offen, Wunschmaß-Rechner (Maß nur in den Properties), Ketteln außerhalb unseres Kettlers, Ketteln rund oder oval, Einfassung ohne hinterlegte Kosten, bearbeitete Ware ohne Vermerk zum Weg. Übersteigen schon die bekannten Kosten den Verkauf, sagt das der Kopf. Eigene Fahrt im Liefergebiet bleibt eine Anmerkung, sie blockiert die Zahl nicht.
 - **Gegenrechnung „Wer kettelt?“ (Benutzer 2026-11-12):** Sind beim Lieferanten `kosten.kettelnJeLfm` und beim Kettler die Preise hinterlegt, rechnet `kettelwegVergleich()` je Bestellung beide Wege: Lieferant kettelt und liefert direkt (Ketteln je Meter, Fracht einmal je Lieferung) gegen eigenen Weg (Kettler, Versand als eine Rolle bis `SCHWELLEN.rolleKg` = 30 kg, darüber je Teppich; mit `kosten.abholungZumKettler` ohne Fracht und Mindermenge, weil wir abholen). Der eigene Weg wird erst ab `SCHWELLEN.kettelwegEuro` (30 €) Ersparnis empfohlen, darunter der Lieferant. Die Empfehlung ersetzt an der Frage im Bestelldialog die Faustregel „über 200 cm meist Lieferant“; Beträge sieht nur der Inhaber. Fehlt ein Preis oder der Versandtarif, bleibt es bei der Faustregel. Geht andere Ware desselben Lieferanten ohnehin direkt, zählt seine Fracht nicht als Ersparnis.
+- **Kettler-Weg mit Abholung (Inhaber 2026-12-05):** Die Kostenrechnung nahm für einen Lieferanten mit
+  `kosten.abholungZumKettler` schon Abholung an, die Bestellmail bat aber weiter um Lieferung an den Kettler. Seitdem
+  gibt es je Lieferant `ware.kettlerAbholort` (Text, geprüft in `pruefeLieferant`): Steht er, schreibt `wareMail()` auf
+  dem Kettler-Weg „zur Abholung – bitte nicht liefern“, nennt den Abholort statt der Anschrift des Kettlers, fragt nach
+  dem Tag der Abholbereitschaft und setzt den Betreff „Abholung <Ort>“; Zuschnittmaß und „nicht ketteln“ bleiben.
+  `leseLieferkosten()` wertet den Abholort wie den alten Schalter, auch bei einem Lieferanten ohne Kostensätze (alles
+  andere bleibt dort unbekannt, `anKundenNurImLiefergebiet: null`); der Schalter ohne Abholort steht als Fehler in den
+  Stammdaten, weil die Mail dann noch liefern ließe. `lieferziel` und der Vermerk `ueber` bleiben `kettler` – es gibt
+  keinen neuen Weg und keinen neuen Schritt. Beim Bestellen schreibt der Server den Abholort aus den Stammdaten des
+  Lieferanten der Position an den Eintrag (`abholort`, `kettlerAbholortFuer()` in `scripts/dashboard-api.mjs`); damit
+  bleiben vorher bestellte Positionen „unterwegs zum Kettler“. Alle Texte lesen ihn nur über `kettlerAbholort()`
+  (`lib/lieferweg.mjs`), das ihn an `ueber: 'kettler'` bindet: Auftragsfluss, Zeile „Je Lieferant“, Band im Einkauf,
+  nächster Schritt im Verlauf (`stand.abholung`), Hinweis „Rechnung am Versandtag“. Was abgeholt wird, zählt im Hinweis
+  „Zwei Lieferungen“ nicht als Lieferung.
 - **Grenzen des Modells:** Paketmaße und Gewicht sind Annahmen (2 kg/m², Rollendurchmesser aus der langen Seite).
   Die EK-Liste ist teils abgeleitet und kann unter echten Rechnungen liegen. Schwellen stehen in `SCHWELLEN`.
   Scheitert die Schätzung, geht der Dialog ohne sie auf (`kostenWarnungFehlt`).

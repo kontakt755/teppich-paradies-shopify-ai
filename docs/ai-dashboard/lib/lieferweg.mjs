@@ -45,6 +45,14 @@ const ROUTE_WEG = Object.freeze({ SUPPLIER_DIRECT: 'hersteller', SUPPLIER_TO_SIT
 /** Ab hier ist die Ware nicht mehr "beim Lieferanten" - die Regeldatei sagt dann nichts mehr. */
 const SCHON_DA = new Set(['geliefert', 'raus', 'erledigt']);
 
+/**
+ * Abholort einer ueber den Kettler bestellten Position (eintrag.abholort, beim Bestellen aus den
+ * Stammdaten des Lieferanten gesetzt: ware.kettlerAbholort). Der Lieferant stellt die Ware dort
+ * bereit, wir holen sie ab und bringen sie zum Kettler (Inhaber 05.12.2026). null = der Lieferant
+ * liefert an den Kettler. Gilt nur zusammen mit dem Vermerk 'kettler'.
+ */
+export const kettlerAbholort = eintrag => (eintrag?.ueber === 'kettler' && typeof eintrag.abholort === 'string' && eintrag.abholort.trim()) || null;
+
 /** Schritte, die wir bei Ware selbst abhaken, bevor sie raus geht (eintrag.selbstversand). */
 export const SELBST_SCHRITTE = Object.freeze(['zugeschnitten', 'gepackt']);
 

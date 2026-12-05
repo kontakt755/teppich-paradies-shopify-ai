@@ -491,6 +491,34 @@ test('nur Lagerware: kein Bestellschritt, "Aus eigenem Lager zugeschnitten" stat
   assert.equal(da.naechsterSchritt.text, 'Ware an den Kunden übergeben oder verschicken');
 });
 
+test('Kettler-Weg mit Abholort: der naechste Schritt nennt die Abholung, ohne Abholort bleibt er wie bisher', () => {
+  const ORT = 'Niederlassung Musterstadt';
+  const teppich = { lineItemId: 'k1', sku: 'TEST-WARE-2', route: 'SUPPLIER_DIRECT', menge: 1, ausfuehrung: ['Einfassung: Gekettelt'] };
+  const bestellt = extra => ({ status: 'bestellt', ueber: 'kettler', bestelltAm: '2026-11-05T09:00:00Z', ...extra });
+  const mit = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt({ abholort: ORT }) }), jetzt: JETZT_WEG });
+  assert.deepEqual(mit.abholung, { ort: ORT, alle: true });
+  assert.equal(mit.naechsterSchritt.text, `Lieferant stellt die Ware zur Abholung bereit (${ORT}) – abholen und zum Kettler bringen`);
+  assert.deepEqual([mit.naechsterSchritt.wer, mit.naechsterSchritt.aktion, mit.naechsterSchritt.stufe], ['lieferant', 'geliefert', 'warten']);
+  // Ohne Abholort liefert der Lieferant an den Kettler - Text und Felder wie vor dem 05.12.
+  const ohne = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt() }), jetzt: JETZT_WEG });
+  assert.equal(ohne.abholung, undefined);
+  assert.equal(ohne.naechsterSchritt.text, 'Lieferant liefert die Ware an uns');
+  // Nur ein Teil wird abgeholt, der Rest kommt zu uns.
+  const beides = zeitleiste(wegAuftrag([teppich, direktPos]), { statusAlle: wegStatus({ k1: bestellt({ abholort: ORT }), d1: { status: 'bestellt', ueber: 'laden', bestelltAm: '2026-11-05T09:00:00Z' } }), jetzt: JETZT_WEG });
+  assert.deepEqual(beides.abholung, { ort: ORT, alle: false });
+  assert.match(beides.naechsterSchritt.text, /^Lieferant stellt einen Teil der Ware zur Abholung bereit \(Niederlassung Musterstadt\) – abholen und zum Kettler bringen/);
+  // Beim Kettler abgeholt ("geliefert"): die Abholung beim Lieferanten ist erledigt.
+  const fertig = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: { ...bestellt({ abholort: ORT }), status: 'geliefert', geliefertAm: '2026-11-06T09:00:00Z' } }), jetzt: JETZT_WEG });
+  assert.equal(fertig.abholung, undefined);
+  assert.doesNotMatch(fertig.naechsterSchritt.text, /Abholung bereit/);
+  // Ein stehen gebliebener Abholort an Ware, die doch zu uns kommt, zaehlt nicht.
+  const laden = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt({ ueber: 'laden', abholort: ORT }) }), jetzt: JETZT_WEG });
+  assert.equal(laden.abholung, undefined);
+  // Wartet es zu lange, geht das Nachhaken vor - wie bei jeder Bestellung.
+  const spaet = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt({ abholort: ORT, bestelltAm: '2026-10-20T09:00:00Z' }) }), jetzt: JETZT_WEG });
+  assert.match(spaet.naechsterSchritt.text, /nachhaken|Problem/);
+});
+
 test('#1078 und reine Auftraege unveraendert: Direktware per Vermerk ohne "bei uns", Ware an uns wie bisher', () => {
   const direkt = zeitleiste(wegAuftrag([direktPos]), { statusAlle: wegStatus({ d1: { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-11-02T09:00:00Z' } }), jetzt: JETZT_WEG });
   assert.equal(direkt.direktversand, true, 'Vermerk "direkt an Kunden" schlaegt die Stammroute "an uns"');

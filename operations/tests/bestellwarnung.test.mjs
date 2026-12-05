@@ -133,6 +133,23 @@ test('Zwei Ziele beim selben Lieferanten sind zwei Lieferungen', () => {
   assert.ok(w.hinweise.some(h => /Zwei Lieferungen/.test(h.text)));
 });
 
+test('Abholung beim Lieferanten ist keine Lieferung: "Zwei Lieferungen" nur, wenn zwei Ziele beliefert werden', () => {
+  const a1 = pos('l1', { nettoGesamt: 300 });
+  const a2 = pos('l2', { nettoGesamt: 300 });
+  const a3 = pos('l3', { nettoGesamt: 300 });
+  const mitAbholung = { ...KOSTEN, lieferanten: { ...KOSTEN.lieferanten, A: { ...KOSTEN.lieferanten.A, abholungZumKettler: true } } };
+  const zwei = [{ lieferziel: 'kunde', positionen: [a1] }, { lieferziel: 'kettler', positionen: [a2] }];
+  const zweiLieferungen = w => w.hinweise.filter(h => /Zwei Lieferungen/.test(h.text));
+  // Kunde wird beliefert, der Teppich fuer den Kettler abgeholt: eine Lieferung.
+  assert.equal(zweiLieferungen(warne(auftrag([a1, a2]), zwei, { kosten: mitAbholung })).length, 0);
+  // Liefert der Lieferant an den Kettler, bleiben es zwei.
+  assert.equal(zweiLieferungen(warne(auftrag([a1, a2]), zwei)).length, 1);
+  // Kunde und Laden beliefert, dazu eine Abholung: zwei Ziele, nicht drei.
+  const drei = [...zwei, { lieferziel: 'laden', positionen: [a3] }];
+  assert.match(zweiLieferungen(warne(auftrag([a1, a2, a3]), drei, { kosten: mitAbholung }))[0].text, /an 2 verschiedene Ziele/);
+  assert.match(zweiLieferungen(warne(auftrag([a1, a2, a3]), drei))[0].text, /an 3 verschiedene Ziele/);
+});
+
 test('Kettler-Weg: Ketteln zaehlt, Fracht teilen sich die Bestellungen derselben Mail', () => {
   const p = pos('l1', { masspruefung: { einheit: '× 0,01 m²' }, mengeBestellt: 200, nettoGesamt: 300, ausfuehrung: ['Fertigmaß: 100 × 200 cm (Rechteck)', 'Einfassung: Gekettelt, umlaufend 6,00 m'], bestellmenge: { menge: 1, einheit: 'stueck' } });
   const w = warne(auftrag([p], '10500'), inMail([p], 'kettler', 2), { ek: EK([eZeile('ART-1', 10)]) });
@@ -209,8 +226,17 @@ test('Dateien: neueste EK-Ableitung gewinnt, kaputte Dateien gelten als fehlend'
     assert.equal(leseEkListe(dir).verfuegbar, false);
     assert.deepEqual(leseLieferkosten(path.join(dir, 'fehlt.json')), { lieferanten: {}, kettler: null });
     const stamm = path.join(dir, 'stamm.json');
-    fs.writeFileSync(stamm, JSON.stringify({ absender: { kettelservice: { kosten: { bis6qmJeLfm: 1 } } }, lieferanten: { A: { kosten: { fracht: 'x', paket: 2 } }, B: {} } }));
+    fs.writeFileSync(stamm, JSON.stringify({ absender: { kettelservice: { kosten: { bis6qmJeLfm: 1 } } }, lieferanten: { A: { kosten: { fracht: 'x', paket: 2 } }, B: {},
+      C: { ware: { kettlerAbholort: 'Niederlassung Musterstadt' }, kosten: { fracht: 5 } }, D: { ware: { kettlerAbholort: '  ' }, kosten: { fracht: 5, abholungZumKettler: true } }, E: { ware: { kettlerAbholort: '' }, kosten: { fracht: 5 } },
+      F: { ware: { kettlerAbholort: 'Niederlassung Musterstadt' } }, G: { ware: { kettlerAbholort: { ort: 'x' } }, kosten: { fracht: 5 } }, H: { ware: { kettlerAbholort: 7 } } } }));
     const k = leseLieferkosten(stamm);
+    // Abholung zum Kettler: der Abholort der Bestellmail genuegt, der alte Schalter gilt weiter. Nur Text zaehlt.
+    assert.deepEqual(['A', 'C', 'D', 'E', 'G'].map(id => k.lieferanten[id].abholungZumKettler), [false, true, true, false, false]);
+    // Abholort ohne Kostensaetze (Review 05.12.): der Lieferant zaehlt trotzdem - sonst hiesse es "Lieferkosten nicht hinterlegt",
+    // obwohl nichts geliefert wird. Alles andere bleibt unbekannt, auch ob er ueberall direkt liefert.
+    assert.deepEqual(k.lieferanten.F, { paket: null, paketBisCm: null, paketBisKg: null, fracht: null, mindermenge: null, mindermengeUnterEk: null, ekAufschlag: 0, anKundenNurImLiefergebiet: null, kettelnJeLfm: null, abholungZumKettler: true });
+    assert.equal(k.lieferanten.H, undefined);
+    assert.equal(k.lieferanten.A.anKundenNurImLiefergebiet, false, 'mit Kostensaetzen bleibt es ein Ja/Nein');
     assert.equal(k.lieferanten.A.fracht, null);
     assert.equal(k.lieferanten.A.paket, 2);
     assert.equal(k.lieferanten.B, undefined);
@@ -762,4 +788,32 @@ test('Formzuschlag ok oder ohne Pruefung (Rechteck): kein Hinweis', () => {
     const w = warne(auftrag([p]), inMail([p]), ek10);
     assert.ok(!(w?.hinweise ?? []).some(x => x.art === 'formzuschlag'));
   }
+});
+
+// ------------------------------------------------------------------ Abholort ohne Kostensaetze (Review 05.12.2026)
+
+test('Lieferant nur mit Abholort, ohne Kostensaetze: der Kettler-Weg rechnet als Abholung, alles andere bleibt "nicht hinterlegt"', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-warnung-abholort-'));
+  try {
+    const stamm = path.join(dir, 'stamm.json');
+    fs.writeFileSync(stamm, JSON.stringify({ absender: { kettelservice: { kosten: { bis6qmJeLfm: 2, ab6qmJeLfm: 3 } } }, lieferanten: { A: { ware: { kettlerAbholort: 'Niederlassung Musterstadt' } } } }));
+    const kosten = leseLieferkosten(stamm);
+    // Ohne Warnung gibt es kein Ergebnis (null) - dann fehlt auch nichts.
+    const fehlt = w => Boolean(w?.anmerkungen.some(a => /Lieferkosten des Lieferanten nicht hinterlegt/.test(a)));
+    const p = teppich('l1');
+    // Gegenprobe: kennt die Kostenrechnung den Lieferanten gar nicht, fehlen die Lieferkosten.
+    assert.equal(fehlt(warne(auftrag([p], '10500'), inMail([p], 'kettler'), { kosten: { lieferanten: {}, kettler: kosten.kettler } })), true);
+    // Abgeholt wird ohne Fracht: es fehlt kein Kostensatz, und es steht kein Lieferposten in der Rechnung.
+    const abholung = warne(auftrag([p], '10500'), inMail([p], 'kettler'), { kosten });
+    assert.equal(fehlt(abholung), false);
+    assert.equal((abholung?.rechnung ?? []).some(z => /vom Lieferanten/.test(z.text)), false);
+    // In den Laden geliefert kostet es weiter Fracht, die niemand hinterlegt hat.
+    const q = pos('l2', { nettoGesamt: 300 });
+    const laden = warne(auftrag([q]), inMail([q], 'laden'), { kosten });
+    assert.equal(fehlt(laden), true);
+    // Ob dieser Lieferant direkt an den Kunden liefern kann, ist ohne Kostensaetze nicht bekannt - kein Wegehinweis.
+    assert.equal(laden.wege.some(x => /kann direkt an den Kunden liefern/.test(x)), false);
+    // Mit Kostensaetzen bleibt der Hinweis wie bisher.
+    assert.equal(warne(auftrag([q]), inMail([q], 'laden')).wege.some(x => /kann direkt an den Kunden liefern/.test(x)), true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
