@@ -192,6 +192,49 @@
     letter-spacing: -0.01em;
   }
 
+  /* Ruhige Karte (Shop Next Level, Paket 5): kein Schatten beim Ueberfahren,
+     Bildrahmen mit 10 px Radius auf Sand (Texturen und Freisteller stehen
+     damit als bewusste Variante neben Raumbildern), Titel ohne automatische
+     Silbentrennung, Zahlen in gleich breiten Ziffern. Rueckfallwerte, damit die
+     Karten auch ohne die Tokens aus snippets/tp-gestaltung stimmen. */
+  .tp-kartenraster .product-card__content:hover {
+    box-shadow: none;
+  }
+
+  .tp-kartenraster .card-gallery {
+    border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+
+  .tp-kartenraster .product-card__content > a.contents [role='heading'] {
+    hyphens: manual;
+    overflow-wrap: break-word;
+  }
+
+  .tp-kartenraster .product-card__content > product-price {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Fokusrahmen: der Link der Karte liegt unter dem Inhalt, ein Rahmen aussen
+     wuerde vom Raster abgeschnitten. Deshalb innen, aber mit 4 px Abstand zur
+     Kartenkante und mit den Ecken der Karte. */
+  .tp-kartenraster .product-card:has(> .product-card__link:focus-visible) .product-card__content {
+    border-radius: var(--tp-r-karte, 10px);
+    outline-offset: -4px;
+  }
+
+  /* Ueberfahren: nur das Bild waechst auf 1,03, nur mit Maus und ohne
+     Bewegungsreduzierung. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .tp-kartenraster .card-gallery .product-media__image {
+      transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, cubic-bezier(0.2, 0.6, 0.2, 1));
+    }
+
+    .tp-kartenraster .product-card:hover .card-gallery .product-media__image {
+      transform: scale(1.03);
+    }
+  }
+
   /* Galerien entschlackt (Inhaber 2026-12-04, wie Teppich nach Mass): ohne
      Musterknopf und Aktionszeile sind die Karten kuerzer. Die allgemeine
      Mindesthoehe aus snippets/product-card (400/450 px) liesse sonst eine

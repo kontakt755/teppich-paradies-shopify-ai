@@ -50,7 +50,7 @@
   {%- capture tp_ca_rest_m_txt -%}{%- render 'tp-zahl-de', zahl: tp_ca_rest_m -%}{%- endcapture -%}
   <p class="tp-card-aktion tp-card-aktion--rest">Noch {{ tp_ca_rest_qm }}&nbsp;m² · {{ tp_ca_rest_m_txt | strip }}&nbsp;m Restlänge</p>
   {%- if tp_ca_kettel -%}
-    <a class="tp-card-aktion__kettel" href="{{ tp_ca_kettel.url }}">Auch als Teppich nach Maß, gekettelt<span class="visually-hidden">: {{ tp_ca_kettel.title | escape }}</span> →</a>
+    <a class="tp-card-aktion__kettel" href="{{ tp_ca_kettel.url }}">Auch als Teppich nach Maß, <span class="tp-card-aktion__ende">gekettelt<span class="visually-hidden">: {{ tp_ca_kettel.title | escape }}</span>&nbsp;→</span></a>
   {%- endif -%}
 {%- endif -%}
 {%- if tp_ca_raw != blank -%}
@@ -102,6 +102,11 @@
     color: var(--tp-ink);
     text-decoration: underline;
     text-underline-offset: 2px;
+  }
+
+  /* Letztes Wort und Pfeil bleiben zusammen: der Pfeil steht nie allein in einer Zeile. */
+  .tp-card-aktion__ende {
+    white-space: nowrap;
   }
 
   .tp-card-aktion__badge {

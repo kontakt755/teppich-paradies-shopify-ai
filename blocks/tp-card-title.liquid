@@ -169,7 +169,7 @@
   weiter gewinnt.
 {% endcomment %}
 {% stylesheet %}
-  .tp-card-title__linie { margin: 0 0 2px; font-size: var(--tp-fs-xs); line-height: 1.3; letter-spacing: .02em; color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.65); }
+  .tp-card-title__linie { margin: 0 0 2px; font-size: var(--tp-fs-xs); font-weight: 500; line-height: 1.3; letter-spacing: .02em; color: var(--tp-muted, #595959); }
   :where(.tp-card-title__link) [role='heading'] {
     margin: 0;
     line-height: 1.4;
@@ -178,6 +178,7 @@
        Kartenkanten in der Collection-Ansicht auseinander). */
     min-height: calc(1.4em * 2);
     word-break: break-word;
+    hyphens: manual;
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
