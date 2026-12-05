@@ -118,6 +118,34 @@
     font-size: var(--tp-fs-sm);
     font-weight: 400;
   }
+
+  /* Shop Next Level, Paket 7: dichte Tabelle. Die Zeilen waren 55 bis 100 px
+     hoch und der Wert stand ueber die volle Seitenbreite weit vom Namen. Die
+     Tabelle endet jetzt nach 760 px, die Zeilen sind flacher; die Spaltenbreite
+     aus den Block-Einstellungen bleibt. */
+  .ai-product-info-table-{{ ai_gen_id }} {
+    max-width: min(100%, 760px);
+  }
+
+  .ai-product-info-table__key-{{ ai_gen_id }},
+  .ai-product-info-table__value-{{ ai_gen_id }} {
+    padding-block: 10px;
+    line-height: 1.4;
+  }
+
+  .tp-pit-lexikon-{{ ai_gen_id }} {
+    margin-top: 2px;
+  }
+
+  @media screen and (max-width: 749px) {
+    .ai-product-info-table__key-{{ ai_gen_id }} {
+      padding-bottom: 2px;
+    }
+
+    .ai-product-info-table__value-{{ ai_gen_id }} {
+      padding-top: 0;
+    }
+  }
 {% endstyle %}
 
 {% comment %}

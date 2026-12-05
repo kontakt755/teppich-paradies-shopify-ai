@@ -43,7 +43,7 @@ function aufbau(korb, fokus = 'anderes') {
     target: { id: 4711, price: 4990, available: true }, data: {}, farbBreiten: [400, 500],
     updateExtras: () => ({ items: [], rows: [], sum: 0 }),
     inFlight: false, cta, ctaHint, cartLink: { hidden: true }, errMin: { hidden: true }, errMax: null,
-    holzBox: null, markInvalid() {}, zeigeFehlerfeld() {}, calculate() {}, setTimeout() {},
+    errLeer: null, holzBox: null, markInvalid() {}, zeigeFehlerfeld() {}, calculate() {}, setTimeout() {},
     window: { innerHeight: 800 },
     document: { dispatchEvent() {}, querySelector: () => null, body, activeElement: fokus === 'body' ? body : {} }, CustomEvent: class {},
     fetch: async (url, options) => {

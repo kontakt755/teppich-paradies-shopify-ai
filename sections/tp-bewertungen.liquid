@@ -6,7 +6,19 @@
   Kunden ueber die QR-Karte bewerten koennen. Der Hinweis nach § 5b UWG steht
   vor dem Widget, weil es oben die Note zeigt (docs/weiterentwicklung/bewertungen.md).
 {%- endcomment -%}
-<div id="bewertungen" class="tp-bewertungen">
+{%- comment -%}
+  Shop Next Level, Paket 7: Ohne eine einzige Produktbewertung bleibt der
+  Abschnitt verborgen - die leere Zeile "Schreiben Sie die erste Bewertung"
+  mit eigenem Knopf wirkte unter jedem Produkt wie ein Mangel. Die Zahl kommt
+  aus demselben Metafeld wie die Sterne unter dem Titel (snippets/tp-sterne).
+  Wer ueber die QR-Karte oder einen Bewertungslink kommt (#bewertungen,
+  judgeme_* in der Adresse), sieht Bereich und Formular weiterhin: das Skript
+  unten nimmt hidden dann weg.
+{%- endcomment -%}
+{%- liquid
+  assign tp_bw_anzahl = product.metafields.reviews.rating_count.value | default: product.metafields.reviews.rating_count | times: 1 | round
+-%}
+<div id="bewertungen" class="tp-bewertungen"{% if tp_bw_anzahl < 1 %} data-tp-bewertungen-leer hidden{% endif %}>
   {%- render 'tp-bewertungshinweis', kurz: true -%}
   {%- comment -%}
     Widget erst laden, wenn es gebraucht wird (25.11.2026): Steht es beim Laden
@@ -29,6 +41,7 @@
       const laden = () => {
         if (geladen) return;
         geladen = true;
+        bereich.hidden = false;
         platz.replaceWith(vorlage.content.cloneNode(true));
         const alt = document.querySelector('script[src*="judgeme"][src*="/loader.js"]');
         if (!alt || !window.jdgm) return;
@@ -40,6 +53,8 @@
       const direkt = () => /bewertungen|judgeme/.test(location.hash + location.search);
       if (direkt() || (window.Shopify && Shopify.designMode) || !('IntersectionObserver' in window)) return laden();
       window.addEventListener('hashchange', () => direkt() && laden());
+      // Ohne Bewertung nur auf direkten Aufruf (QR-Karte, Bewertungslink), nicht beim Scrollen
+      if (bereich.hasAttribute('data-tp-bewertungen-leer')) return;
       const beobachter = new IntersectionObserver((eintraege) => {
         if (eintraege.some((e) => e.isIntersecting)) {
           beobachter.disconnect();

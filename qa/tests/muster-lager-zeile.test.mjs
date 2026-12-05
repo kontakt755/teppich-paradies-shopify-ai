@@ -86,9 +86,12 @@ test('Einbindung: Musterknopf-Block und Rollenware-Rechner rendern das Snippet, 
   assert.match(read('blocks/tp-rollware-rechner.liquid'), /render 'tp-muster-lager', product: product/);
 });
 
-test('Stil: Plakette weiss auf --tp-ink, kein Rot, Schrift aus der Skala', () => {
+// Shop Next Level, Paket 7: ruhige Statuszeile in Gruen (Farbrolle "Status")
+// statt dunkler Plakette unter dem Musterknopf.
+test('Stil: Statuszeile in Gruen ohne dunkle Flaeche, kein Rot, Schrift aus der Skala', () => {
   const css = read('snippets/tp-muster-lager.liquid').split('{% stylesheet %}')[1];
-  assert.match(css, /background: var\(--tp-ink/);
+  assert.match(css, /color: var\(--tp-status, #1d6b47\)/);
+  assert.doesNotMatch(css, /background: var\(--tp-ink/);
   assert.match(css, /font-size: var\(--tp-fs-xs\)/);
   assert.doesNotMatch(css, /c8102e|b3261e|B0303F|tp-hauptaktion/i);
   assert.doesNotMatch(css, /font-size: \d/);

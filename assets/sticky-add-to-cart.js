@@ -312,7 +312,11 @@ class StickyAddToCartComponent extends Component {
     if (label) {
       const text = (target.textContent || '').trim();
       if (unvollstaendig) {
-        label.textContent = 'Maße eingeben';
+        // Meterware: die Rollenbreite ist immer gewaehlt (data-tp-breite am
+        // Kaufweg gesetzt), es fehlt nur die Laenge. Raummass ohne Breite und
+        // der Konfigurator brauchen beide Masse.
+        const nurLaenge = !target.closest('[data-tp-ek]') && Boolean(target.closest('.tp-kaufweg')?.getAttribute('data-tp-breite'));
+        label.textContent = nurLaenge ? 'Länge eingeben' : 'Maße eingeben';
       } else if (usable && text) {
         label.textContent = text;
       } else {
@@ -589,7 +593,11 @@ class StickyAddToCartComponent extends Component {
 
   /**
    * Soll die Leiste bei diesem Stand des Kaufweg-Ankers stehen?
-   * Horizon: erst, wenn der Kaufweg oben aus dem Bild ist. Zusaetzlich auf dem
+   * Horizon: erst, wenn der Kaufweg oben aus dem Bild ist. Am Desktop heisst
+   * das: ganz aus dem Bild (Shop Next Level, Paket 7). Bei hohen Rechnern
+   * reichte vorher die Oberkante - die Leiste lag dann ueber Massfeldern,
+   * Fehlertexten und dem Kaufknopf des Rechners selbst. Am Handy bleibt es
+   * bei der Oberkante. Zusaetzlich auf dem
    * Handy (bis 749 px), solange ein Mass fehlt und der Kaufweg noch unten
    * liegt: dort lagen Farbe, Mass, Kauf- und Musterknopf erst ab dem zweiten
    * Bildschirm (Messung 12.11.2026). Die Leiste bietet dann "Muster" und
@@ -598,12 +606,10 @@ class StickyAddToCartComponent extends Component {
    * @param {DOMRect} rect
    */
   #leisteZeigen(rect) {
-    if (rect.bottom < 0 || rect.top < 0) return true;
-    return (
-      rect.top >= window.innerHeight &&
-      window.matchMedia('(max-width: 749px)').matches &&
-      this.#targetIncomplete(this.#targetAddToCartButton)
-    );
+    if (rect.bottom < 0) return true;
+    if (!window.matchMedia('(max-width: 749px)').matches) return false;
+    if (rect.top < 0) return true;
+    return rect.top >= window.innerHeight && this.#targetIncomplete(this.#targetAddToCartButton);
   }
 
   #clearPendingCartAdd() {

@@ -177,13 +177,18 @@ test('Standard-Kaufblock (Zubehoer): kein Gesamtpreis, Preis unveraendert', () =
   assert.equal(l.preis.textContent, '35,90 €/m²');
 });
 
-test('Gesamtpreis nur am Handy, ersetzt dort den Preis der Leiste', () => {
+test('Gesamtpreis am Handy und am Desktop, ersetzt jeweils den Preis der Leiste', () => {
   assert.match(section, /class="sticky-add-to-cart__gesamt"[^>]*hidden/);
   assert.match(section, /class="sticky-add-to-cart__gesamt-wert"/);
-  // Grundregel: unsichtbar (Desktop unveraendert)
+  // Grundregel: unsichtbar, solange der Rechner keinen Gesamtpreis meldet
   assert.match(section, /\n  \.sticky-add-to-cart__gesamt \{\s*display: none;/);
   const handy = section.slice(section.indexOf('/* Gesamtpreis des Rechners'));
   assert.match(handy, /^[\s\S]{0,400}@media screen and \(max-width: 749px\)/);
   assert.match(handy, /\.sticky-add-to-cart__gesamt:not\(\[hidden\]\) \{[^}]*display: block;/);
   assert.match(handy, /:has\(\.sticky-add-to-cart__gesamt:not\(\[hidden\]\)\) \.sticky-add-to-cart__price \{\s*display: none;/);
+  // Shop Next Level, Paket 7: am Desktop dieselbe Regel in einem eigenen Block
+  const desktop = handy.slice(handy.indexOf('@media screen and (min-width: 750px)'));
+  assert.ok(desktop.startsWith('@media screen and (min-width: 750px)'));
+  assert.match(desktop, /\.sticky-add-to-cart__gesamt:not\(\[hidden\]\) \{[^}]*display: block;/);
+  assert.match(desktop, /:has\(\.sticky-add-to-cart__gesamt:not\(\[hidden\]\)\) \.sticky-add-to-cart__price \{\s*display: none;/);
 });
