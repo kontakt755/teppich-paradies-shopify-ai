@@ -32,7 +32,8 @@
 >
   <div class="{{ cart_summary_inner_class }}">
     <div class="tp-cart-hinweise">
-      {% render 'cart-summary', section_id: section.id, teil: 'hinweise' %}
+      {% # Unterlagen-Tipp und "So geht es weiter" stehen auf der Seite unter den Artikeln (sections/main-cart, teil 'fluss') %}
+      {% render 'cart-summary', section_id: section.id, teil: 'hinweise', fluss_getrennt: true %}
     </div>
     {% # Summe und Kaufknopf bleiben im Bild: Handy als Leiste am unteren Rand, Desktop in der Seitenspalte %}
     <div class="tp-cart-kasse">

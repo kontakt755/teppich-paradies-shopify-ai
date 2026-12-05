@@ -57,13 +57,14 @@
 {%- endif -%}
 
 {% stylesheet %}
+  /* Hinweiskarte (Shop Next Level): Sand-Flaeche ohne Rahmen, Links in Tinte - Gruen bleibt Status */
   .tp-cart-unterlage {
-    margin: 0 0 var(--margin-xs, 0.5rem);
-    padding: var(--padding-sm, 0.875rem);
-    border: 1px solid rgb(29 107 71 / 0.22);
-    border-radius: var(--style-border-radius-inputs, 4px);
-    background: rgb(29 107 71 / 0.06);
-    font-size: var(--font-size--2xs, 0.8125rem);
+    margin: 0;
+    padding: var(--tp-abstand-3, 12px) var(--tp-abstand-4, 16px);
+    border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-flaeche-2, #f6f2ec);
+    color: var(--tp-ink, #1d1a17);
+    font-size: var(--tp-fs-sm);
     line-height: 1.45;
   }
   .tp-cart-unterlage__text {
@@ -71,23 +72,25 @@
   }
   .tp-cart-unterlage__liste {
     display: grid;
-    gap: 0.35rem;
-    margin: 0.5rem 0 0;
+    gap: var(--tp-abstand-1, 4px);
+    margin: var(--tp-abstand-2, 8px) 0 0;
     padding: 0;
     list-style: none;
   }
   .tp-cart-unterlage__liste a {
-    color: #1d6b47;
+    display: inline-block;
+    padding-block: var(--tp-abstand-1, 4px);
+    color: var(--tp-ink, #1d1a17);
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
   .tp-cart-unterlage__liste a span {
-    color: var(--color-foreground);
-    font-weight: 500;
+    font-weight: 400;
   }
   .tp-cart-unterlage__preis {
     white-space: nowrap;
-    color: rgb(var(--color-foreground-rgb) / var(--opacity-subdued-text, 0.7));
+    color: var(--tp-muted, #595959);
+    font-variant-numeric: tabular-nums;
   }
 {% endstylesheet %}

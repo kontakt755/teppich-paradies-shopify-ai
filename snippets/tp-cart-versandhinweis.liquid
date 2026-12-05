@@ -4,6 +4,14 @@
   Muster verwenden die gemeinsame Mustererkennung und ihr kostenloses Profil.
   Liegt mindestens ein Muster im Warenkorb (auch gemischt mit Ware), folgt
   der voruebergehende Geduld-Hinweis (snippets/tp-muster-hinweis).
+
+  Parameter teil (Shop Next Level, Paket 8), damit snippets/cart-summary die
+  Versandzeile mit der Zeile zur Anlieferung in EINE Karte setzen und
+  "So geht es weiter" auf der Warenkorbseite in den Seitenfluss legen kann:
+  - ohne teil: alles wie bisher (Zeile, Geduld-Hinweis, Ablauf)
+  - 'zeile':   nur die Versandzeile
+  - 'muster':  nur Geduld-Hinweis und Ablauf; mit ohne_ablauf: true ohne Ablauf
+  - 'ablauf':  nur "So geht es weiter"
 {%- endcomment -%}
 {%- if cart.items.size > 0 -%}
   {%- assign tp_cart_only_samples = true -%}
@@ -25,11 +33,14 @@
     {%- endif -%}
   {%- endfor -%}
   {%- assign tp_cart_versandfrei_cent = settings.tp_versand_frei_ab | times: 100 -%}
+  {%- if teil == blank or teil == 'zeile' -%}
   <p class="tp-cart-shipping-note">
     {%- if tp_cart_only_samples -%}
       <strong>Kostenloser Musterversand innerhalb Deutschlands.</strong>
     {%- elsif cart.total_price >= tp_cart_versandfrei_cent -%}
       <strong>Versandkostenfrei in Deutschland.</strong>
+      {%- comment -%} Schwelle mitnennen: Kopf und Fuss nennen sie auch (Paket 8, eine Quelle: "TP Versand") {%- endcomment -%}
+      {%- if settings.tp_versand_frei_ab != blank %} Ab {{ settings.tp_versand_frei_ab }} € Bestellwert.{% endif -%}
     {%- elsif settings.tp_versand_preis != blank -%}
       {%- comment -%}
         Unter der Schwelle Versandbetrag und Rest nennen (Rundgang 2026-10-26,
@@ -46,8 +57,15 @@
     {%- endif %}
     <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand und Lieferung</a>
   </p>
+  {%- endif -%}
   {%- if tp_cart_has_sample -%}
-    {%- render 'tp-muster-hinweis', kontext: 'warenkorb' -%}
-    {%- render 'tp-muster-ablauf' -%}
+    {%- if teil == blank or teil == 'muster' -%}
+      {%- render 'tp-muster-hinweis', kontext: 'warenkorb' -%}
+    {%- endif -%}
+    {%- if teil == blank or teil == 'ablauf' -%}
+      {%- render 'tp-muster-ablauf' -%}
+    {%- elsif teil == 'muster' and ohne_ablauf != true -%}
+      {%- render 'tp-muster-ablauf' -%}
+    {%- endif -%}
   {%- endif -%}
 {%- endif -%}

@@ -36,11 +36,12 @@ const daten = {
 };
 const teil = name => engine().parseAndRender(`{% render 'cart-summary', teil: '${name}' %}`, daten, { globals: daten });
 
-test('kasse: nur Summe, Preishinweis, Mengensatz und Kaufknopf', async () => {
+test('kasse: nur Summe, Preishinweis und Kaufknopf', async () => {
   const html = await teil('kasse');
   assert.match(html, /name="checkout"/);
-  const satz = html.indexOf('[tp-cart-checkout-menge]');
-  assert.ok(satz >= 0 && satz < html.indexOf('cart-totals__total-value'), 'Mengensatz steht ueber dem Gesamtbetrag');
+  // Shop Next Level, Paket 8: Die Leiste ist am Handy eine Zeile (Summe + Knopf),
+  // der Mengensatz steht als letzter Hinweis davor.
+  assert.ok(!html.includes('[tp-cart-checkout-menge]'), 'Mengensatz gehoert nicht mehr in die feste Leiste');
   assert.match(html, /cart-totals__total-value/);
   assert.match(html, /\[tax-info\]/);
   for (const fremd of ['versandhinweis', 'zahlung-abholung', 'schnellkauf-knoepfe', 'cart-actions']) {
@@ -52,9 +53,25 @@ test('hinweise: Rabatt, Versand und Musterberatung, aber kein Kaufknopf', async 
   const html = await teil('hinweise');
   assert.ok(!html.includes('name="checkout"'));
   assert.ok(!html.includes('cart-totals__total-value'));
-  for (const hinweis of ['cart-actions', '[versandhinweis]', '[tp-cart-unterlage-hinweis]', '[tp-cart-leisten-paket]', '[tp-muster-beratungsanfrage]']) {
+  for (const hinweis of ['cart-actions', '[versandhinweis]', '[tp-cart-unterlage-hinweis]', '[tp-cart-leisten-paket]', '[tp-muster-beratungsanfrage]', '[tp-cart-checkout-menge]']) {
     assert.ok(html.includes(hinweis), `${hinweis} fehlt`);
   }
+  // Der Mengensatz ist der letzte Hinweis: er steht direkt vor Summe und Kaufknopf.
+  assert.ok(html.trimEnd().endsWith('[tp-cart-checkout-menge]'), 'Mengensatz steht am Ende der Hinweise');
+  assert.equal(html.split('[tp-cart-checkout-menge]').length, 2, 'Mengensatz genau einmal');
+});
+
+test('fluss: Unterlagen-Tipp und Ablauf einmal - auf der Seite getrennt, im Schubfach in den Hinweisen', async () => {
+  const fluss = await teil('fluss');
+  assert.ok(fluss.includes('[tp-cart-unterlage-hinweis]'));
+  assert.ok(fluss.includes('[versandhinweis]'));
+  assert.ok(!fluss.includes('name="checkout"') && !fluss.includes('cart-actions'));
+  const getrennt = await engine().parseAndRender(`{% render 'cart-summary', teil: 'hinweise', fluss_getrennt: true %}`, daten, { globals: daten });
+  assert.ok(!getrennt.includes('[tp-cart-unterlage-hinweis]'), 'Tipp steht auf der Seite nur im Seitenfluss');
+  assert.match(lies('snippets/cart-summary.liquid'), /render 'tp-cart-versandhinweis', teil: 'muster', ohne_ablauf: fluss_getrennt/);
+  assert.match(lies('blocks/_cart-summary.liquid'), /teil: 'hinweise', fluss_getrennt: true/);
+  assert.match(lies('sections/main-cart.liquid'), /render 'cart-summary', teil: 'fluss'/);
+  assert.ok(!lies('snippets/header-actions.liquid').includes('fluss_getrennt'), 'Schubfach behaelt Tipp und Ablauf in den Hinweisen');
 });
 
 test('schnellkauf und zahlung geben nur sich selbst aus', async () => {
