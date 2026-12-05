@@ -138,9 +138,11 @@ test('Einfass-Konfigurator meldet kein Stueck: Zeile nur mit Farbe, sonst unvera
 // Handy, nur unterhalb des Viewports und nie kaufbereit (kein ungesehener Kauf).
 test('fruehe Leiste nur auf dem Handy, unterhalb und mit fehlendem Mass', () => {
   const regel = sticky.match(/#leisteZeigen\(rect\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-  assert.match(regel, /rect\.bottom < 0 \|\| rect\.top < 0/);
+  // Shop Next Level, Paket 7: ganz oben aus dem Bild gilt ueberall; am Desktop
+  // ist das die einzige Bedingung (die Leiste lag sonst ueber dem Rechner),
+  // die Oberkante allein und die fruehe Leiste zaehlen nur am Handy.
+  assert.match(regel, /^\s*if \(rect\.bottom < 0\) return true;\s*if \(!window\.matchMedia\('\(max-width: 749px\)'\)\.matches\) return false;\s*if \(rect\.top < 0\) return true;/);
   assert.match(regel, /rect\.top >= window\.innerHeight/);
-  assert.match(regel, /matchMedia\('\(max-width: 749px\)'\)/);
   assert.match(regel, /this\.#targetIncomplete\(this\.#targetAddToCartButton\)/);
   // alle drei Einblend-Stellen nutzen dieselbe Regel
   assert.equal((sticky.match(/this\.#leisteZeigen\(rect\)/g) || []).length, 3);

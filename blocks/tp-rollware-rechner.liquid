@@ -315,6 +315,13 @@
         <span class="tp-rwc-unit" data-mass-unit>cm</span>
       </div>
       <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-len-echo-{{ tp_rc_id }}" data-length-echo hidden></p>
+      {%- comment -%}
+        Shop Next Level, Paket 7: Klick auf den Kaufknopf ohne Laenge. Die
+        Meldung steht am Feld selbst - am Handy liegt die Zeile unter dem
+        Knopf nach dem Sprung zum Feld ausserhalb des Bildes. Nur Anzeige:
+        der Klick-Handler blendet sie ein, jede Eingabe wieder aus.
+      {%- endcomment -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-leer-{{ tp_rc_id }}" data-error-leer hidden>Bitte Länge in cm eingeben – z. B. 400.</p>
       {%- if tp_rc_bestand_gefuehrt -%}
         <p class="tp-rwc-note" data-rollbestand>
           {%- if tp_rc_max_laenge_cm >= 100 -%}
@@ -910,10 +917,12 @@
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-field { margin-bottom: 10px; }
   /* Schrittzeilen als schlanke einzeilige Labels - das Snippet selbst bleibt
-     unveraendert, hier nur die Abstaende im Rechner. */
+     unveraendert, hier nur die Abstaende im Rechner. Schriftgroesse wie die
+     Schrittzeile "Farbe waehlen" ausserhalb des Rechners (Shop Next Level,
+     Paket 7: vorher zwei Groessen im selben Kaufbereich). */
   .tp-rwc-{{ tp_rc_id }} .tp-step-heading { margin: 0 0 6px; gap: 8px; }
-  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__number { min-width: 20px; height: 20px; font-size: var(--tp-fs-xs); }
-  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__label { font-size: var(--tp-fs-xs); line-height: 1.25; }
+  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__number { font-size: var(--tp-fs-sm); }
+  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__label { font-size: var(--tp-fs-sm); line-height: 1.25; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-label {
     display: block;
     font-size: var(--tp-fs-sm);
@@ -1183,11 +1192,13 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-busy { background: var(--tp-rwc-surface); color: var(--tp-rwc-muted); border: 1px solid var(--tp-rwc-line); cursor: not-allowed; }
 
   /* Unvollstaendig heisst gedaempft, nicht unsichtbar: der Button bleibt als
-     Ziel erkennbar und sagt beim Klick, was fehlt. Grau statt blassem Rot
-     (Optik 03.12.2026): Rot erst, wenn er wirklich bereit ist. */
+     Ziel erkennbar und sagt beim Klick, was fehlt. Rot erst, wenn er wirklich
+     bereit ist (Optik 03.12.2026). Shop Next Level, Paket 7: Sand-Flaeche mit
+     Linie und Text in der Grundfarbe statt Grau auf Grau - der Knopf soll
+     wartend aussehen, nicht kaputt. Die Zeile darunter nennt, was fehlt. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete,
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: #ebe8e4; color: #4a443f; border: 0; opacity: 1; cursor: not-allowed; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: #595959; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: var(--tp-flaeche-2, #f6f2ec); color: var(--tp-ink, #1d1a17); border: 1px solid var(--tp-linie-2, #d5cec4); opacity: 1; cursor: not-allowed; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: var(--tp-ink, #1d1a17); }
 
   /* Grenzen (1 m bis 50 m) bleiben vorlesbar, sichtbar nennen sie die Fehlertexte */
   .tp-rwc-{{ tp_rc_id }} .tp-formular-hinweis { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1351,9 +1362,11 @@
   /* K4: Zubehoer sichtbar, Tooltip statt Aufklapptext. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer { margin: 4px 0 12px; border-top: 1px solid var(--tp-rwc-line); border-bottom: 1px solid var(--tp-rwc-line); }
   /* #3: Verlegung als leise Zeile unter Kaufknopf und Warenkorb-Link. Der
-     Link ist mindestens 44 px hoch (Tippflaeche wie #63). */
+     Link ist mindestens 44 px hoch (Tippflaeche wie #63) und steht in einer
+     eigenen Zeile: mitten im Satz riss seine Hoehe den Zeilenabstand auf
+     (Shop Next Level, Paket 7). */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung { margin: 12px 0 0; font-size: var(--tp-fs-sm); line-height: 1.45; color: var(--tp-rwc-ink); }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung a { display: flex; width: fit-content; align-items: center; min-height: 44px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer__kopf { min-height: 44px; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer__optional { margin-left: -4px; font-size: var(--tp-fs-sm); color: #595959; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra { margin: 0 0 10px; }
@@ -1375,6 +1388,24 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-info summary { display: inline-block; padding: 4px 0; cursor: pointer; color: var(--tp-rwc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-info p { margin: 2px 0 0; line-height: 1.45; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra { margin-bottom: 8px; }
+
+  /* Shop Next Level, Paket 7: eine Karte je Zubehoer. "Mehr dazu" und die
+     Zusatzfelder stehen in der Karte statt lose darunter; der Rahmen liegt
+     deshalb am Zusatz, die Auswahlzeile darin bleibt ohne eigenen Rahmen. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra {
+    padding: 0 12px; border: 1px solid var(--tp-linie-2, #d5cec4); border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-rwc-surface);
+  }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra:has(.tp-rwc-karte input:checked) {
+    border-color: var(--tp-ink, #1d1a17); box-shadow: inset 0 0 0 1px var(--tp-ink, #1d1a17);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte,
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte:hover,
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte:has(input:checked) { padding: 8px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip { margin: -4px 0 4px 30px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra > .tp-rwc-note { margin: 0 0 8px 30px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra-felder { margin: 4px 0 12px; }
 
   @media screen and (max-width: 749px) {
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-opt { flex: 1; min-width: 0; min-height: 46px; font-size: var(--tp-fs-md); }
@@ -1624,6 +1655,11 @@ function tpRwcInit{{ tp_rc_id }}() {
     musterLink.href = musterUrl.toString();
   }
   var widthSeg = root.querySelector('[data-width-seg]');
+  // Paket 7: Meldung am leeren Laengenfeld (nur Anzeige, siehe Markup).
+  var errLeer = root.querySelector('[data-error-leer]');
+  if (errLeer && lengthInput && typeof lengthInput.addEventListener === 'function') {
+    lengthInput.addEventListener('input', function () { errLeer.hidden = true; });
+  }
 
   // Rot markiert wird erst, wenn der Kunde den Kauf versucht hat - nicht schon
   // beim Laden. Ein Formular, das sofort rot ist, bevor irgendetwas eingegeben
@@ -1660,6 +1696,7 @@ function tpRwcInit{{ tp_rc_id }}() {
       markInvalid(holzBox.querySelector('[data-holz-variante]'), false);
     }
     if (ctaHint) { ctaHint.textContent = ''; ctaHint.hidden = true; }
+    if (errLeer) errLeer.hidden = true;
   }
 
   // Dasselbe Mass noch einmal in den Warenkorb (Rundgang 2026-10-26, #20):
@@ -2951,6 +2988,7 @@ function tpRwcInit{{ tp_rc_id }}() {
     if (fehlt) {
       clearInvalid();
       markInvalid(fehlt.el, true);
+      if (errLeer) errLeer.hidden = !(fehlt.el === lengthInput && !lengthInput.value.trim());
       if (ctaHint) {
         var lenRaw = lengthInput.value.trim();
         var breiteFehlt = fehlt.feld === 'breite';
