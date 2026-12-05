@@ -105,10 +105,13 @@
             assign tp_has_submenu = true
           endif
         -%}
+        {%- comment -%}
+          TP: Fokus oeffnet das Untermenue nicht mehr (on:focus entfernt, Tab laeuft
+          durch die Hauptpunkte). Pfeil nach unten oeffnet es, siehe assets/tp-menue-tastatur.js.
+        {%- endcomment -%}
         <li
           role="presentation"
           class="menu-list__list-item"
-          on:focus="/activate"
           on:blur="/deactivate"
           on:pointerenter="/activate"
           on:pointerleave="/deactivate"
