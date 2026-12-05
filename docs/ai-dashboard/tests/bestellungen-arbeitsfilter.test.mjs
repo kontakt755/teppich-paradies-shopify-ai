@@ -14,6 +14,9 @@ import { auftragsAblauf, einordnung, teilstandText } from '../lib/auftrags-ablau
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
+import { abAuskunft, abAuskuenfte, abKundenNachricht, KUNDE_INFORMIERT_VERMERK } from '../lib/ab-termin.mjs';
+import { lieferzeitAbgleiche } from '../lib/lieferzeit-abgleich.mjs';
+import { lieferwegVon } from '../lib/lieferweg.mjs';
 
 // Echtes Ansichtsmodul mit denselben reinen Regeln; Browserzugriffe werden abgegrenzt.
 const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', import.meta.url), 'utf8')
@@ -21,14 +24,15 @@ const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', i
 const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundenname: 'Testkunde',
   datum: '2026-10-20', zahlungsstatus: 'PAID', fulfillmentstatus: 'UNFULFILLED',
   tags: { beratung: [], typ: [], sonstige: [] }, auftrag: { positionen: [] }, ...extra });
-function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null } = {}) {
+function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null' } = {}) {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
-  const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString()})`, { 
+  const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString(), extra:(${extra})})`, { 
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
     bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,
+    abAuskunft, abAuskuenfte, abKundenNachricht, KUNDE_INFORMIERT_VERMERK, lieferzeitAbgleiche, lieferwegVon, textDialog: () => {}, setzeSchritt: async () => true,
     belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
@@ -202,6 +206,31 @@ test('Von Hand abgehakt ohne Versandbuchung: nach 7 Tagen wieder gelb in der off
   assert.match(html.slice(html.indexOf('bq-erledigt')), /data-bq-toggle="FRISCH"/);
 });
 
+test('Lieferzeit laut Auftragsbestaetigung steht an der Bestellung, mit Abgleich zur Lieferzeit im Shop', () => {
+  const ab = { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-10-21T08:00:00.000Z', belegvermerke: { ab: { belegId: 'b1', datum: '2026-10-22T08:00:00.000Z', quelle: 'beleg', liefertermin: '2026-12-18',
+    angaben: { kw: { woche: 51, jahr: 2026, teil: 'ende' }, ungefaehr: true, art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } } } } };
+  const ware = (eintrag, shop) => zeile('#2001', { offen: true, auftrag: { positionen: [{ lineItemId: 'l1', titel: 'Teppich nach Maß', handle: 'teppich', route: 'DROPSHIP', lieferant: 'D' }] },
+    positionsstatus: { l1: eintrag }, ...(shop ? { shopLieferzeit: { l1: shop } } : {}) });
+  const laenger = ansicht('tab=bestellungen', [ware(ab, 'ca. 2–3 Wochen')]).html;
+  assert.match(laenger, /<span class="bq-ab-termin">Laut AB: Versand ab Werk ca\. Ende KW 51 \(bis 18\.12\.\) · UPS Standard<\/span>/);
+  assert.match(laenger, /<span class="bq-ab-shop laenger"[^>]*>Shop: 2–3 Wochen – länger: rund 9 Wochen ab Bestellung, Shop-Angabe prüfen<\/span>/);
+  assert.match(laenger, /title="Laut Auftragsbestätigung vom 22\.10\.: Versand ab Werk/);
+  // Termin der AB liegt hinter uns, die Ware ist noch beim Lieferanten: das steht dabei.
+  const alt = { ...ab, belegvermerke: { ab: { ...ab.belegvermerke.ab, liefertermin: '2026-10-30', angaben: { art: 'ankunft' } } } };
+  assert.match(ansicht('tab=bestellungen', [ware(alt)]).html, /Laut AB: Anlieferung beim Kunden 30\.10\.2026<\/span> <span class="bq-ab-vorbei">Termin vorbei<\/span>/);
+  // Geht die Ware erst zu uns, steht das dabei - am Telefon ist das nicht der Tag beim Kunden.
+  const beiUns = zeile('#2001', { offen: true, auftrag: { positionen: [{ lineItemId: 'l1', titel: 'Teppich nach Maß', handle: 'teppich', route: 'DROPSHIP', lieferant: 'D' }] },
+    positionsstatus: { l1: { ...alt, ueber: 'laden' } } });
+  assert.match(ansicht('tab=bestellungen', [beiUns]).html, /Laut AB: Anlieferung bei uns 30\.10\.2026<\/span>/);
+  // Ohne Shop-Text nur die Angabe der AB; ohne AB, bei gelieferter Ware und bei Storno nichts.
+  const ohneShop = ansicht('tab=bestellungen', [ware(ab)]).html;
+  assert.match(ohneShop, /bq-ab-termin/);
+  assert.doesNotMatch(ohneShop, /bq-ab-shop/);
+  for (const z of [ware({ status: 'bestellt' }), ware({ ...ab, status: 'geliefert' }), { ...ware(ab), storniert: true }]) {
+    assert.doesNotMatch(ansicht('tab=bestellungen&bfilter=alle', [z]).html, /bq-ab/);
+  }
+});
+
 test('Warnzeile: veralteter Bestelldatenstand oder Postfach-Lauf steht ueber der Liste, sonst nichts', () => {
   assert.doesNotMatch(ansicht('tab=bestellungen', [zeile('A1')]).html, /Stand nicht aktuell/);
   const alt = new Date(Date.now() - 3 * 36e5).toISOString();
@@ -217,4 +246,30 @@ test('Storno vom Lieferanten macht die Bestellung rot, sobald die Belege gelesen
   const z = warenZeile('S', [wp('a')], { a: { status: 'bestellt', bestelltAm: tag(2) } });
   const { html } = ansicht('tab=bestellungen', [z], { belege: { daten: { verfuegbar: true, letzterLauf: {}, abweichungen: [{ art: 'storno', orderId: 'S' }] } } });
   assert.match(zeileHtml(html, 'S'), /ampel-rot[^>]*>[\s\S]*?Storno vom Lieferanten<\/span>/);
+});
+
+test('Liefertermin an den Kunden: alle Artikel mit demselben Termin in einem Satz; der Haken gilt nur fuer den mitgeteilten Termin', () => {
+  const ab = (tag, kw) => ({ status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-11-17T08:00:00.000Z', belegvermerke: { ab: { belegId: 'b1', datum: '2026-11-19T08:00:00.000Z', quelle: 'beleg', liefertermin: tag,
+    angaben: { kw, art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } } } } });
+  const pos = (id, titel) => ({ lineItemId: id, titel, handle: 'teppich', route: 'DROPSHIP', lieferant: 'D' });
+  const z = (eintraege, extra = {}) => zeile('#2001', { offen: true, auftrag: { positionen: Object.keys(eintraege).map((id, i) => pos(id, `Teppich ${'ABC'[i]}`)) }, positionsstatus: eintraege, ...extra });
+  const kw51 = ab('2026-12-18', { woche: 51, jahr: 2026 });
+  const text = zeilen => ansicht('tab=bestellungen', zeilen, { extra: 'terminNachrichtFuer(kunden.bestellungen.zeilen[0])' }).extra;
+  // Ein Artikel: beim Namen genannt.
+  assert.match(text([z({ l1: kw51 })]).text, /Ihr Artikel „Teppich A“ verlässt das Werk/);
+  // Zwei Artikel, eine AB: beide gemeint, nicht nur der erste.
+  const beide = text([z({ l1: kw51, l2: kw51 })]);
+  assert.match(beide.text, /Ihre Ware verlässt das Werk voraussichtlich in der Kalenderwoche 51/);
+  assert.equal(beide.vermerk, 'Kunde über Liefertermin informiert: Versand ab Werk KW 51 (14.12.–18.12.)');
+  // Drei Artikel, nur zwei mit Termin: die zwei beim Namen.
+  assert.match(text([z({ l1: kw51, l2: kw51, l3: { status: 'bestellt' } })]).text, /Ihre Artikel „Teppich A“ und „Teppich B“ verlassen das Werk/);
+  // Verschiedene Termine: je ein Satz.
+  assert.match(text([z({ l1: kw51, l2: ab('2027-01-15', { woche: 2, jahr: 2027 }) })]).text, /Ihr Artikel „Teppich A“ verlässt[^\n]+\nIhr Artikel „Teppich B“ verlässt das Werk voraussichtlich in der Kalenderwoche 2 /);
+  // Haken: nur solange der Vermerk denselben Termin nennt.
+  const haken = zeilen => ansicht('tab=bestellungen', zeilen, { extra: 'terminMitgeteiltAktuell(kunden.bestellungen.zeilen[0], terminNachrichtFuer(kunden.bestellungen.zeilen[0]))' }).extra;
+  const notiz = [{ am: '2026-11-20T09:00:00.000Z', von: 'Büro', text: beide.vermerk }];
+  assert.equal(haken([z({ l1: kw51, l2: kw51 })]), false);
+  assert.equal(haken([z({ l1: kw51, l2: kw51 }, { verlaufNotizen: notiz })]), true);
+  const neu = ab('2027-01-15', { woche: 2, jahr: 2027 });
+  assert.equal(haken([z({ l1: neu, l2: neu }, { verlaufNotizen: notiz })]), false, 'neuer Termin: der alte Vermerk gilt nicht mehr');
 });

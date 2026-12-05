@@ -2171,6 +2171,49 @@ gezählt. Der Sekretär-Bericht nennt in seinen Bündeln eine Zeile „Belege: x
 **Tests:** `docs/ai-dashboard/tests/belegvermerke.test.mjs`, `operations/tests/belegvermerke.test.mjs`
 (Fehlzuordnung, Teilmenge, Kettler-Ziel, Großhändler, Wiederholungslauf, Rücknahme, Trockenmodus, Messung).
 
+**Lieferzeit laut Auftragsbestätigung (Inhaber 05.12.2026: „wenn ein Kunde anruft, direkt sehen: AB erhalten, soll
+dann und dann kommen“).** Anlass: Eine AB nannte „Liefertermin ca. Ende KW 51 abgehend“ – das PDF war nie gelesen
+worden (Fenster 7 Tage), der Tabellenabstand hätte die Erkennung ohnehin verfehlt, und „Komm.: 1234 Name“ galt nicht
+als Bestellnummer. Seitdem:
+
+- **Erkennung** in `docs/ai-dashboard/lib/ab-termin.mjs` (rein): `abAngabenAusText` liefert `liefertermin`
+  („JJJJ-MM-TT“, eine Kalenderwoche als ihr Freitag) und `angaben { kw?, ungefaehr?, art?: versand|ankunft|abholung,
+  wortlaut?, versandart? { text, weg: paket|spedition|lkw|abholung, dienst? }, hinweise?, offen? }`. Nur diese feste
+  Form wird gespeichert (`saubereAngaben`), nie freier Belegtext. `lieferterminAusText` (alt) ruft dieselbe Erkennung.
+  Im Zweifel kein Ergebnis: ohne Jahresangabe gilt das Folgejahr nur, wenn der Tag im Belegjahr mehr als 180 Tage
+  zurückliegt (ein knapp verpasster Termin ist keiner in einem Jahr); das Datum hinter „laut Bestellung vom …“ ist kein
+  Termin; „KW 53“ zählt nur in Jahren mit 53. Woche; verneinte Versandarten und das Gegenteil eines Zustellhinweises
+  („Ablagegenehmigung: nicht erforderlich“) zählen nicht.
+- **Ablage:** am Beleg `lieferangaben` (aus dem Mailtext beim Übernehmen, sonst aus dem PDF: Stand `pdf.v: 3`,
+  `pdf.termin: true`, wenn der Termin aus dem PDF kam). Wessen Termin gilt, dessen Angaben gehen vor, die andere
+  Quelle ergänzt nur; `pdf.mail` merkt sich, was der Mailtext sagte, damit ein späteres Neulesen des PDF es nicht
+  verliert. Eine AB wird `AB_PDF_TAGE` (30) nachgelesen, alle anderen
+  Arten weiter 7 Tage; nicht gefundene Mails zählt `pdfFehlt`, nach `PDF_VERSUCHE` (3) ist Schluss.
+  `belege -- pdf-angaben --tage n --max n` weitet das Fenster nur für ABs.
+- **Vermerk:** `planeVermerke` reicht die Angaben durch, `setzeBelegvermerke` schreibt `belegvermerke.ab.angaben`
+  (gleiche Angaben schreiben nichts neu). Die Regel „Beleg von vor der Bestellung“ gilt für eine AB nicht, wenn sie
+  nach der Kundenbestellung kam und die Position nie zurückgesetzt wurde (`zurueckGesetztAm`): bestellt wird oft per
+  Mail und erst später eingetragen. Für Rechnung und Versandmeldung bleibt sie streng. Was der Dienst nie darf,
+  bleibt unverändert – die Angaben bestätigen nichts.
+- **Anzeige:** `abAuskunft(eintrag)` (nur Schritt „bestellt“; der unter „AB prüfen“ bestätigte Termin geht vor dem
+  gelesenen, ein gesperrter Vermerk zählt nicht; „AB geprüft“ nur mit `beschaffung.ab`, ein Termin aus dem
+  Wareneingang heißt „Termin bestätigt“, `ausAb: false`) speist Kunden › Bestellungen (`abInfoHtml`), den Hinweis am
+  Verlaufsschritt „bestellt“ (`operations/lib/auftragsverlauf.mjs`) und `beschaffungText` im Einkauf.
+- **Abgleich mit dem Shop:** `docs/ai-dashboard/lib/lieferzeit-abgleich.mjs` (rein). Der Server hängt je Warenposition
+  den Text der Produktseite an die Bestellzeile (`shopLieferzeit`, aus dem Lexikon-Feld `lieferzeit`).
+  `lieferzeitAbgleich` rechnet Tage von der Kundenbestellung bis zur geschätzten Ankunft (`ankunftLautAb`: ab Werk plus
+  Laufzeit, über uns plus Weitergabe) gegen die Spanne im Shop: `passt` / `laenger` (mehr als `TOLERANZ_TAGE` über der
+  Spanne) / `kuerzer`. Ein „erst ab <Monat Jahr>“ im Shop-Text verlängert die Frist, verkürzt sie nie.
+  `lieferzeitBefunde` wird zum To-do `lieferzeit_shop` (Website, nur `BEFUND_NEU_TAGE` nach Eingang der AB),
+  `lieferzeitBericht` zur Auswertung `belege -- lieferzeiten` (alle ABs je Produkt, auch gelieferte Ware).
+- **Kunde:** `abKundenNachricht` baut den Text für den Dialog „Liefertermin an den Kunden“ (vorhandener `textDialog`:
+  kopieren oder Mailprogramm). Artikel mit derselben Auskunft und demselben Lieferweg stehen in einem Satz
+  (`terminNachrichtFuer`); Anlieferung bei uns und „abholbereit“ werden nicht als Tag beim Kunden genannt.
+  „Als mitgeteilt vermerken“ schreibt eine Notiz in den Verlauf (`KUNDE_INFORMIERT_VERMERK`); der Haken am Knopf gilt
+  nur, solange die Notiz denselben Termin nennt. Kein Versand aus dem Dashboard, kein neuer Endpunkt.
+
+**Tests dazu:** `docs/ai-dashboard/tests/ab-termin.test.mjs`, `docs/ai-dashboard/tests/lieferzeit-abgleich.test.mjs`.
+
 
 **Einkauf über Verkauf (seit 2026-11-13).** Anlass war eine Bestellung, bei der die Auftragsbestätigung von Lieferant C
 mehr nannte, als der Kunde netto bezahlt hatte; aufgefallen ist es erst in einer Auswertung. Seitdem holt

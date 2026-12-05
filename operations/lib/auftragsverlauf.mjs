@@ -36,6 +36,7 @@
 import fs from 'node:fs';
 import { musterNachfassen, ERSTE_NACH_TAGEN, ERINNERUNG_NACH_TAGEN } from '../../docs/ai-dashboard/lib/muster-nachfassen.mjs';
 import { beschaffungText, restmenge, beschaffungsStand } from '../../docs/ai-dashboard/lib/beschaffung.mjs';
+import { abAuskuenfte } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { positionKey, STATUS_ORDER } from './auftragsstatus.mjs';
@@ -397,6 +398,13 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
       };
     }
   }
+
+  // Was die Auftragsbestaetigung zur Lieferung sagt, steht am Schritt "bestellt" (Inhaber 05.12.2026): wer am
+  // Telefon nach der Ware gefragt wird, liest es dort ab. Nur solange die Ware noch beim Lieferanten ist
+  // (lib/ab-termin.mjs abAuskunft) - ein Hinweis, kein Schritt und keine Zusage.
+  const abAuskunft = abAuskuenfte(positionen, p => statusAlle[positionKey(auftrag?.id, p.lineItemId)] || null);
+  const bestelltSchritt = abAuskunft.length ? schritte.find(s => s.schritt === 'bestellt') : null;
+  if (bestelltSchritt) bestelltSchritt.hinweis = abAuskunft.map(a => (abAuskunft.length > 1 && a.titel ? `${a.titel}: ${a.text}` : a.text)).join(' · ');
 
   // Der weiteste getane Schritt bestimmt den Stand; Luecken davor sind "uebersprungen"
   // (z. B. Versand von Shopify erkannt, aber nie "bestellt" geklickt).

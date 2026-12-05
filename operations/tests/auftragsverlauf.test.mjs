@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { aufbereiten } from '../lib/bestelluebersicht.mjs';
-import { auftragsstatusPfad, leseAlle, setzeStatus } from '../lib/auftragsstatus.mjs';
+import { auftragsstatusPfad, leseAlle, setzeStatus, setzeBelegvermerke } from '../lib/auftragsstatus.mjs';
 import { fortschritt } from '../lib/bestellliste.mjs';
 import { WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE } from '../lib/lieferanten.mjs';
 import {
@@ -164,6 +164,32 @@ test('Teilweise bestellt: Schritt bleibt offen und nennt den Teilstand', () => {
   assert.deepEqual(z.verlauf[1].teil, { erledigt: 1, gesamt: 2 });
   assert.equal(z.naechsterSchritt.aktion, 'bestellt');
   assert.match(z.naechsterSchritt.text, /1 von 2/);
+});
+
+test('Auftragsbestaetigung: was sie zur Lieferung sagt, steht am Schritt "bestellt" - nur solange die Ware beim Lieferanten ist', () => {
+  const a = einAuftrag(bestellung(1, [ware(1, 'DROPSHIP'), ware(2, 'DROPSHIP')]));
+  const dir = tmp(); const file = auftragsstatusPfad(dir);
+  const [p1, p2] = a.positionen;
+  const ab = (p, extra = {}) => ({ orderId: a.id, lineItemId: p.lineItemId, art: 'ab', belegId: 'b1', datum: tag(5), menge: null, grund: 'Test', ...extra });
+  const angaben = { kw: { woche: 4, jahr: 2026, teil: 'ende' }, ungefaehr: true, art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } };
+  const bestelltSchritt = () => zeitleiste(a, { statusAlle: leseAlle(file), jetzt: am(6) }).verlauf.find(s => s.schritt === 'bestellt');
+
+  // Erst eine Position bestellt, die AB ist schon da: der Hinweis steht am Schritt, obwohl er noch "aktuell" ist.
+  setzeStatus(file, { orderId: a.id, lineItemId: p1.lineItemId, status: 'bestellt', ueber: 'kunde', actor: 'Mitarbeiter 1', jetzt: new Date(tag(2)) });
+  setzeBelegvermerke(file, [ab(p1, { liefertermin: '2026-01-23', angaben })], { jetzt: new Date(tag(5)) });
+  assert.deepEqual([bestelltSchritt().zustand, bestelltSchritt().hinweis], ['aktuell', 'Laut Auftragsbestätigung vom 05.01.: Versand ab Werk ca. Ende KW 4 (bis 23.01.) · UPS Standard']);
+
+  // Beide bestellt, zweite AB mit anderem Termin: je Artikel eine Angabe.
+  setzeStatus(file, { orderId: a.id, lineItemId: p2.lineItemId, status: 'bestellt', ueber: 'kunde', actor: 'Mitarbeiter 1', jetzt: new Date(tag(2)) });
+  setzeBelegvermerke(file, [ab(p2, { belegId: 'b2', liefertermin: '2026-01-30' })], { jetzt: new Date(tag(5)) });
+  const beide = bestelltSchritt();
+  assert.equal(beide.zustand, 'erledigt');
+  assert.match(beide.hinweis, /^Testdiele Eiche: Laut Auftragsbestätigung vom 05\.01\.: Versand ab Werk ca\. Ende KW 4 .* · Testdiele Eiche: Laut Auftragsbestätigung vom 05\.01\.: Liefertermin 30\.01\.2026$/);
+  assert.equal(leseAlle(file)[`${a.id}::${p1.lineItemId}`].beschaffung, undefined, 'der Hinweis bestaetigt nichts');
+
+  // Ware ist raus: die Angabe der AB ist erledigt und steht nicht mehr da.
+  for (const p of a.positionen) setzeStatus(file, { orderId: a.id, lineItemId: p.lineItemId, status: 'raus', actor: 'Mitarbeiter 1', jetzt: new Date(tag(6)) });
+  assert.equal(bestelltSchritt().hinweis, undefined);
 });
 
 test('Versandzeit wird nie zum Empfangsnachweis; faellige Nachfrage verlinkt den bestehenden Ablauf', () => {

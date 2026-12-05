@@ -183,7 +183,8 @@ export function anhangNummern(anhaenge) {
 /**
  * Unsere Bestellnummern ("#1041") im Text eines Beleg-PDF: "#" plus 4 bis 6 Ziffern, wie im Betreff - und die Felder,
  * in die die Hersteller unsere Nummer ohne "#" schreiben (Benutzer 04.12.2026, Rechnungen genauer lesen):
- * "Ihre Referenz: 1213", "Ihre Kommission: 1129", "Referenznummer … '1198-Name". Andere Zahlen (Vertriebsauftrag,
+ * "Ihre Referenz: 1213", "Ihre Kommission: 1129", "Referenznummer … '1198-Name" und - am Zeilenanfang - "Komm.: 1159 NAME"
+ * (05.12.2026: eine Auftragsbestaetigung ohne "#" blieb sonst ohne Bestellung). Andere Zahlen (Vertriebsauftrag,
  * Kundennummer, Postleitzahl) zaehlen nie; ob es die Bestellung gibt, prueft erst die Zuordnung.
  */
 const PDF_NUMMER_MUSTER = [
@@ -191,6 +192,7 @@ const PDF_NUMMER_MUSTER = [
   /ihre referenz[ \t]*:?[ \t]*(\d{4,6})(?![\dA-Za-z])/gi,
   /ihre kommission[ \t]*:?[ \t]*(\d{4,6})(?![\dA-Za-z])/gi,
   /referenznummer[\s\S]{0,80}?'\s?(\d{4,6})-[A-Za-z]/gi,
+  /^[ \t]*komm\.[ \t]*:?[ \t]*(\d{4,6})(?![\dA-Za-z])/gim,
 ];
 export function pdfNummern(text) {
   const t = ohneUmlaute(text).slice(0, 200000);

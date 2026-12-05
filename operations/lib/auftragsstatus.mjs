@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { darfWeiter, beschaffungsStand } from '../../docs/ai-dashboard/lib/beschaffung.mjs';
+import { saubereAngaben, angabenGleich } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 
 export const STATUS_ORDER = Object.freeze(['bestellt', 'geliefert', 'raus', 'erledigt']);
 
@@ -71,6 +72,7 @@ function belegvermerkeKaputt(bv) {
     if (v == null) return false;
     if (typeof v !== 'object' || Array.isArray(v) || typeof v.belegId !== 'string' || typeof v.datum !== 'string' || v.quelle !== 'beleg') return true;
     if (v.liefertermin != null && !gueltigerTag(v.liefertermin)) return true;
+    if (v.angaben != null && (typeof v.angaben !== 'object' || Array.isArray(v.angaben))) return true;
     if (v.gesperrt != null && (typeof v.gesperrt !== 'object' || Array.isArray(v.gesperrt))) return true;
     return v.vorschlag != null && (typeof v.vorschlag !== 'object' || Array.isArray(v.vorschlag) || typeof v.vorschlag.entscheidung !== 'string');
   });
@@ -369,7 +371,7 @@ export function setzeHerstellerVersand(file, { orderId, lineItemId, actor, an = 
  * Was gesetzt werden darf, entscheidet planeVermerke (docs/ai-dashboard/lib/belegvermerke.mjs); hier wird
  * jede Angabe noch einmal geprueft. Wie alle Schreiber dieser Datei: lesen, aendern, sofort schreiben.
  *
- * @param {object[]} vermerke  [{ orderId, lineItemId, art: 'ab'|'rechnung', belegId, datum, menge?, liefertermin?, amVersandtag?, grund? }]
+ * @param {object[]} vermerke  [{ orderId, lineItemId, art: 'ab'|'rechnung', belegId, datum, menge?, liefertermin?, angaben?, amVersandtag?, grund? }]
  * @param {{jetzt?: Date, trocken?: boolean}} [opt]  trocken: Ergebnis wie scharf, geschrieben wird nichts
  * @returns {{gesetzt: object[], unveraendert: number, abgelehnt: object[]}}
  */
@@ -391,10 +393,13 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     if ((bv.zurueck || []).includes(`${v.art}:${belegId}`)) { nein('Vermerk wurde zurückgenommen'); continue; }
     const neu = { belegId, datum: new Date(v.datum).toISOString(), menge: Number.isFinite(v.menge) ? v.menge : null };
     if (v.art === 'ab' && gueltigerTag(v.liefertermin)) neu.liefertermin = v.liefertermin;
+    // Angaben der AB zur Lieferung (Woche, ab Werk oder Ankunft, Versandart): nur die feste Form, nie freier Belegtext.
+    const angaben = v.art === 'ab' ? saubereAngaben(v.angaben) : null;
+    if (angaben) neu.angaben = angaben;
     if (v.art === 'versand' && typeof v.sendung?.nummer === 'string' && v.sendung.nummer) neu.sendung = { nummer: clip(v.sendung.nummer, 40), dienst: clip(v.sendung.dienst, 40) || null };
     if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
     const alt = bv[v.art];
-    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null);
+    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null) && angabenGleich(alt.angaben, neu.angaben);
     if (gleich && !alt.gesperrt) { unveraendert += 1; continue; }
     // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
     if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;

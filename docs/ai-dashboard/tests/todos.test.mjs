@@ -889,6 +889,31 @@ test('Produktdaten-Pruefung: nur neue Befunde werden EIN Website-To-do mit Link 
   assert.deepEqual(mit([]), []);
 });
 
+test('Lieferzeit im Shop pruefen: frische AB braucht laenger als die Produktseite sagt - EIN Website-To-do, das von selbst endet', () => {
+  const ab = (liefertermin, tageAlt = 1) => ({ status: 'bestellt', ueber: 'kunde', bestelltAm: vorTagen(12), belegvermerke: { ab: { belegId: 'b1', datum: vorTagen(tageAlt), quelle: 'beleg', liefertermin, angaben: { art: 'ankunft' } } } });
+  const zeile = (nr, handle, eintrag, shop = 'ca. 2–3 Wochen (Fertigung beim Hersteller)') => ({ orderId: `gid://o/${nr}`, orderName: `#${nr}`, datum: vorTagen(14), zahlungsstatus: 'PAID', offen: true, tags: { beratung: [], typ: [], sonstige: [] },
+    auftrag: { id: `gid://o/${nr}`, name: `#${nr}`, positionen: [{ lineItemId: 'l1', titel: `Teppich ${handle}`, handle, route: 'DROPSHIP', lieferant: 'D' }] }, positionsstatus: { l1: eintrag }, shopLieferzeit: { l1: shop } });
+  const mit = zeilen => leiteTodosAb({ bestellzeilen: zeilen }, { sicht: 'website', jetzt: JETZT }).filter(t => t.art === 'lieferzeit_shop');
+  // Bestellt vor 14 Tagen (17.09.), Shop 2–3 Wochen -> spätestens 08.10.; AB nennt den 30.10.
+  const r = mit([zeile(1001, 'cover', ab('2026-10-30'))]);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].id, r[0].bereich, r[0].ton], ['lieferzeit-shop', 'website', 'warn']);
+  assert.equal(r[0].titel, 'Lieferzeit im Shop prüfen: Teppich cover');
+  assert.equal(r[0].kontext, 'Teppich cover: im Shop 2–3 Wochen, laut AB rund 6 Wochen (#1001)');
+  assert.equal(r[0].knopf.href, '#/lexikon?handle=cover');
+  assert.equal(r[0].orderIds, undefined, 'kein Problem der Bestellung: die Bestellliste bleibt davon unberührt');
+  const zwei = mit([zeile(1001, 'cover', ab('2026-10-30')), zeile(1002, 'cover', ab('2026-11-13')), zeile(1003, 'earth', ab('2026-10-30'))]);
+  assert.equal(zwei.length, 1);
+  assert.equal(zwei[0].titel, 'Lieferzeit im Shop prüfen: 2 Produkte');
+  assert.match(zwei[0].kontext, /^Teppich cover: im Shop 2–3 Wochen, laut AB rund 8 Wochen \(#1002, #1001\); Teppich earth: /);
+  // Passt die AB, ist die AB alt, steht im Shop schon die längere Zeit oder ist die Ware da: kein To-do.
+  assert.deepEqual(mit([zeile(1001, 'cover', ab('2026-10-06'))]), []);
+  assert.deepEqual(mit([zeile(1001, 'cover', ab('2026-10-30', 20))]), []);
+  assert.deepEqual(mit([zeile(1001, 'cover', ab('2026-10-30'), 'ca. 5–7 Wochen')]), []);
+  assert.deepEqual(mit([zeile(1001, 'cover', { ...ab('2026-10-30'), status: 'geliefert' })]), []);
+  assert.deepEqual(mit([]), []);
+});
+
 test('Chip Büro (w-234): Laden + Website + Büro = Alles, die Sicht zeigt nur Büro-Themen', () => {
   const quellen = { bestellzeilen: [zeile({})], aufgaben: AUFGABEN, freigaben: FREIGABEN };
   const z = zaehleTodos(quellen, { ich: 'chef', jetzt: JETZT });

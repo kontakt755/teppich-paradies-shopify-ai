@@ -1,5 +1,6 @@
 import { nummernSchluessel, normalisiere } from './lieferbelege.mjs';
 import { lieferwegVon } from './lieferweg.mjs';
+import { abTerminAusText, saubereAngaben, DIENSTE } from './ab-termin.mjs';
 /**
  * Beleg-gestuetztes Abhaken (Benutzer 04.12.2026, mit Codex und Gemini abgestimmt).
  *
@@ -44,55 +45,20 @@ export function tagKurz(iso) {
 // ---------------------------------------------------------------- Lesen aus dem Belegtext
 
 const istDatum = (j, m, t) => { const d = new Date(Date.UTC(j, m - 1, t)); return d.getUTCFullYear() === j && d.getUTCMonth() === m - 1 && d.getUTCDate() === t; };
-const iso = (j, m, t) => `${j}-${String(m).padStart(2, '0')}-${String(t).padStart(2, '0')}`;
-/** Freitag der ISO-Kalenderwoche: "KW 51" ist kein Tag - der Vorschlag nimmt das Ende der Woche. */
-function freitagDerWoche(jahr, kw) {
-  const vierter = new Date(Date.UTC(jahr, 0, 4));
-  const montag = vierter.getTime() - ((vierter.getUTCDay() + 6) % 7) * TAG_MS;
-  return new Date(montag + (kw - 1) * 7 * TAG_MS + 4 * TAG_MS).toISOString().slice(0, 10);
-}
-const TERMIN_WORT = /liefertermin|lieferdatum|liefer-?kw|lieferwoche|versandtermin|versanddatum|auslieferung\s+(?:am|in)|lieferung\s+(?:am|bis|in|ca\.?)/gi;
 
 /**
  * Liefertermin aus dem Text einer Auftragsbestaetigung - nur als VORSCHLAG fuer den Dialog "AB pruefen".
- * Nur hinter einem Terminwort, als Datum (12.12.2026, 12.12.) oder Kalenderwoche (KW 51, Lieferwoche 2/2027).
- * Nennt der Text zwei verschiedene Termine oder liegt der Termin vor dem Beleg, gibt es keinen Vorschlag.
+ * Nur hinter einem Terminwort, als Datum (12.12.2026, 12.12.) oder Kalenderwoche (KW 51, Lieferwoche 2/2027; gerechnet
+ * wird mit dem Freitag der Woche). Nennt der Text zwei verschiedene Termine oder liegt der Termin vor dem Beleg, gibt es
+ * keinen Vorschlag. Gelesen wird in lib/ab-termin.mjs - dort steht auch, was die AB sonst zur Lieferung sagt
+ * (Woche, Versand ab Werk oder Ankunft, Versandart).
  * @returns {string|null} "JJJJ-MM-TT"
  */
 export function lieferterminAusText(text, belegDatum) {
-  const basis = new Date(belegDatum);
-  if (Number.isNaN(basis.getTime())) return null;
-  const von = basis.getTime() - TAG_MS, bis = basis.getTime() + 400 * TAG_MS;
-  const imFenster = tag => { const t = Date.parse(`${tag}T12:00:00Z`); return t >= von && t <= bis; };
-  const jahrVoll = j => (j < 100 ? 2000 + j : j);
-  const s = String(text ?? '').slice(0, 20000);
-  const funde = new Set();
-  let unklar = false;
-  for (const m of s.matchAll(TERMIN_WORT)) {
-    const rest = s.slice(m.index + m[0].length, m.index + m[0].length + 40).split('\n')[0];
-    const d = rest.match(/^\D{0,25}?(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})?(?!\d)/);
-    const kw = d ? null : (rest.match(/^\D{0,25}?kw\s*(\d{1,2})(?:\s*[/.-]\s*(\d{4}|\d{2}))?(?!\d)/i)
-      || (/woche|kw/i.test(m[0]) ? rest.match(/^\D{0,10}?(\d{1,2})(?:\s*\/\s*(\d{4}|\d{2}))?(?!\d)/) : null));
-    let tag = null;
-    if (d) {
-      const [t, mo] = [Number(d[1]), Number(d[2])];
-      // Ohne Jahr: das naechste solche Datum ab dem Beleg.
-      const jahre = d[3] ? [jahrVoll(Number(d[3]))] : [basis.getUTCFullYear(), basis.getUTCFullYear() + 1];
-      tag = jahre.filter(j => istDatum(j, mo, t)).map(j => iso(j, mo, t)).find(imFenster) || null;
-      if (!tag) unklar = true;
-    } else if (kw) {
-      const nr = Number(kw[1]);
-      const jahre = kw[2] ? [jahrVoll(Number(kw[2]))] : [basis.getUTCFullYear(), basis.getUTCFullYear() + 1];
-      tag = nr >= 1 && nr <= 53 ? jahre.map(j => freitagDerWoche(j, nr)).find(imFenster) || null : null;
-      if (!tag) unklar = true;
-    }
-    if (tag) funde.add(tag);
-  }
-  return funde.size === 1 && !unklar ? [...funde][0] : null;
+  return abTerminAusText(text, belegDatum)?.tag || null;
 }
 
 const SENDUNG = /(?:sendungs-?(?:nummer|nr\.?)|paket-?(?:nummer|nr\.?)|tracking(?:[- ]?(?:nr\.?|nummer|id|code|number))?|sendungsverfolgung)\s*[:#]?\s*(\d[\d ]{8,40}\d|[A-Z0-9]{8,40})/i;
-const DIENSTE = ['DHL', 'GLS', 'DPD', 'UPS', 'Hermes', 'GEL', 'Schenker', 'Dachser', 'Emons', 'TNT', 'FedEx'];
 
 /** Sendungsnummer einer Versandmeldung (Stufe 3: vorerst nur erfasst und gezaehlt). Mindestens acht Ziffern. */
 export function sendungAusText(text) {
@@ -184,7 +150,7 @@ const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
  * @param {object[]} p.kandidaten  kandidatenAus() - Positionen mit `eintrag` (Auftragsfluss)
  * @param {object} [p.stammdaten]  Lieferanten-Stammdaten (rechnungAmVersandtag)
  * @returns {{setzen: object[], gestoppt: object[]}}
- *   setzen   [{ orderId, lineItemId, art, belegId, datum, menge, liefertermin?, amVersandtag?, grund }]
+ *   setzen   [{ orderId, lineItemId, art, belegId, datum, menge, liefertermin?, angaben?, amVersandtag?, grund }]
  *   gestoppt [{ orderId, lineItemId|null, belegId, art, grund }] - nur Zaehlung und Probelauf, kein eigenes To-do
  *   sperren  [{ orderId, lineItemId, art, belegId, grund }] - bestehende Vermerke, die heute nicht mehr gesetzt wuerden
  */
@@ -268,7 +234,14 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       const e = p.eintrag;
       const halt = grund => stopp(b, k.orderId, p.lineItemId, grund);
       if ((e.belegvermerke?.zurueck || []).includes(`${art}:${b.id}`)) { halt('Vermerk wurde zurückgenommen'); continue; }
-      if (e.bestelltAm && Date.parse(b.datum) < Date.parse(e.bestelltAm) - TAG_MS) { halt('Beleg liegt vor der Bestellung'); continue; }
+      // Ein Beleg, der vor dem Klick "Bestellt" kam, gehoert zu einem frueheren Durchlauf - ausser bei einer AB
+      // (05.12.2026): bestellt wird oft per Mail oder Telefon und erst Tage spaeter eingetragen, die AB ist dann
+      // schon da. Sie gilt, wenn die Position nie auf "offen" zurueckgesetzt wurde (sonst gehoert sie zur alten
+      // Bestellung) und nach der Kundenbestellung kam. Rechnung und Versandmeldung bleiben streng: aus ihnen
+      // werden Versandvorschlaege.
+      const vorKlick = e.bestelltAm && Date.parse(b.datum) < Date.parse(e.bestelltAm) - TAG_MS;
+      const abVorKlick = art === 'ab' && !e.zurueckGesetztAm && Number.isFinite(Date.parse(k.datum)) && Date.parse(b.datum) >= Date.parse(k.datum);
+      if (vorKlick && !abVorKlick) { halt('Beleg liegt vor der Bestellung'); continue; }
       if (art !== 'ab' && e.beschaffung?.ab?.pruefung?.menge === 'abweichung') { halt('AB weicht bei der Menge ab'); continue; }
       let menge = null;
       let mengeGeprueft = false;
@@ -284,6 +257,9 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       }
       const v = { orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: b.id, datum: b.datum, menge, grund: String(b.zuordnung.grund || b.zuordnung.stufe).slice(0, 160) };
       if (art === 'ab' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.liefertermin || ''))) v.liefertermin = b.liefertermin;
+      // Was die AB sonst zur Lieferung sagt (Woche, ab Werk oder Ankunft, Versandart) - nur in fester Form, nie freier Belegtext.
+      const angaben = art === 'ab' ? saubereAngaben(b.lieferangaben) : null;
+      if (angaben) v.angaben = angaben;
       if (art === 'rechnung') v.amVersandtag = versandtag === true ? true : versandtag === false ? false : null;
       // PDF-Anhang noch nicht gelesen oder unlesbar: eine Teilmenge koennte nur dort stehen - kein stilles Abhaken.
       if (pdfUngeprueft(b)) v.pdfOffen = true;
