@@ -434,7 +434,10 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     .map(p => warteAmpel(statusAlle[positionKey(auftrag.id, p.lineItemId)], { jetzt }));
   // Termin vorbei geht vor; sonst das laengste Warten. Nur Termine im Plan: keine Ampel (Regel wie bisher).
   const lieferantAmpel = ampeln.filter(a => a.grund === 'termin').reduce((m, a) => dringendereAmpel(m, a), null)
-    || ampeln.filter(a => a.grund === 'wartet').sort((x, y) => y.tage - x.tage)[0] || null;
+    || ampeln.filter(a => a.grund === 'wartet').sort((x, y) => y.tage - x.tage)[0]
+    // Alles im Plan (bestaetigter Termin oder Termin laut AB liegt vor uns): das geht mit, damit der naechste
+    // Schritt nicht nach Tagen seit dem letzten Klick "nachhaken" ruft.
+    || (ampeln.length && ampeln.every(a => a.grund === 'imPlan') ? ampeln.slice().sort((x, y) => String(y.termin || y.abBis).localeCompare(String(x.termin || x.abBis)))[0] : null);
   const muster = positionen.filter(p => p?.istMuster && (p.menge ?? 1) > 0 && p.lineItemId);
   const kommtNicht = muster.filter(kommtNichtP).length;
   // "Alle": jedes noch nicht eingetroffene Muster ist gesperrt - nur dann ersetzt "Muster kommt nicht" den Schritt.
@@ -500,6 +503,10 @@ function naechsterSchrittOhneSperre(stand, { auftrag = null, versand = null, bes
       return rot(schritt('wir', `Bestätigter Liefertermin überschritten – nachhaken${teil}`, null, aktion, knopf, 'nachhaken', a.tage ?? 0, tage));
     }
     const lt = a?.grund === 'wartet' && Number.isInteger(a.tage) ? a.tage : tage;
+    if (a?.grund === 'imPlan') {
+      const bis = String(a.termin || a.abBis).slice(0, 10).split('-').reverse().join('.');
+      return schritt('lieferant', text + teil, a.termin ? `Im Plan – Liefertermin bestätigt: ${bis}.` : `Im Plan – laut Auftragsbestätigung bis ${bis} erwartet.`, aktion, knopf, 'warten', null, lt);
+    }
     const ws = a?.grund === 'wartet' ? (a.stufe === 'rot' ? 'problem' : a.stufe === 'gelb' ? 'nachhaken' : null) : warnstufe(tage);
     const kopf = ws === 'problem' ? `Problem: ${sache} seit ${tageText(lt)} bestellt und nicht da`
       : ws === 'nachhaken' ? `Beim Lieferanten nachhaken: ${sache} seit ${tageText(lt)} bestellt`

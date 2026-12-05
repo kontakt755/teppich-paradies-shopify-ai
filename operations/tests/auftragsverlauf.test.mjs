@@ -640,3 +640,18 @@ test('Rot beim Lieferanten je Position ab ihrem Bestelldatum, nicht ab dem letzt
   const t = zeitleiste(a, { statusAlle: termin, jetzt: new Date('2026-11-06T12:00:00Z') }).naechsterSchritt;
   assert.deepEqual([t.wer, t.text, t.rot], ['wir', 'Bestätigter Liefertermin überschritten – nachhaken', true]);
 });
+
+test('Ware beim Lieferanten: mit Termin laut Auftragsbestaetigung kein "nachhaken", bis die Ware da sein sollte', () => {
+  const a = einAuftrag(bestellung(1, [ware(1)]));
+  const file = auftragsstatusPfad(tmp());
+  for (const p of a.positionen) setzeStatus(file, { orderId: a.id, lineItemId: p.lineItemId, status: 'bestellt', actor: 'Mitarbeiter 1', jetzt: new Date(tag(2)) });
+  const ohne = t => zeitleiste(a, { statusAlle: leseAlle(file), jetzt: am(t) }).naechsterSchritt;
+  assert.equal(ohne(14).stufe, 'nachhaken', 'ohne AB ruft der Schritt nach 12 Tagen zum Nachhaken');
+  setzeBelegvermerke(file, a.positionen.map(p => ({ orderId: a.id, lineItemId: p.lineItemId, art: 'ab', belegId: 'b1', datum: tag(3), menge: null, liefertermin: '2026-01-30', angaben: { art: 'ankunft' }, grund: 'Test' })), { jetzt: new Date(tag(3)) });
+  const bei = t => zeitleiste(a, { statusAlle: leseAlle(file), jetzt: am(t) }).naechsterSchritt;
+  assert.deepEqual([bei(14).wer, bei(14).stufe, bei(14).faelligSeitTagen], ['lieferant', 'warten', null]);
+  assert.match(bei(14).detail, /Im Plan – laut Auftragsbestätigung bis 30\.01\.2026 erwartet\./);
+  assert.equal(bei(30).stufe, 'warten', 'am Tag selbst noch ruhig');
+  // Tag vorbei und die Ware fehlt: jetzt zaehlt wieder die Wartezeit.
+  assert.equal(bei(31).stufe, 'problem');
+});

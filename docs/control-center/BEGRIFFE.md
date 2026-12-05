@@ -446,7 +446,13 @@ gebraeuchlich), Erfassen.
 - **Ende KW 51 (bis 18.12.)** = die AB nennt eine Kalenderwoche; der Tag in Klammern ordnet sie ein (Freitag der Woche).
 - **Shop: 4–6 Wochen – passt / länger / schneller** = Abgleich mit der Lieferzeit auf der Produktseite, gerechnet ab
   der Kundenbestellung bis zur geschätzten Ankunft. „Länger“ steht gelb da.
+- **Im Plan laut AB** = die AB nennt einen Termin, der noch vor uns liegt: kein „Nachhaken“ und kein „Überfällig“,
+  bis die Ware danach da sein sollte (Versand ab Werk plus Laufzeit: Paket 3, Spedition 6 Tage). Ist der Tag vorbei
+  und die Ware fehlt, zählt wieder die übliche Wartezeit ab „bestellt“.
 - **Lieferzeit im Shop prüfen** = To-do (Website): eine frische AB braucht länger, als die Produktseite sagt.
-- **Liefertermin an Kunden…** = Knopf an der aufgeklappten Bestellung: fertiger Text aus der AB. Gesendet wird nichts
-  automatisch; „Als mitgeteilt vermerken“ hält im Verlauf fest, wer es wann mitgeteilt hat (dann steht ein ✓ am Knopf –
-  nur solange der Termin derselbe ist; nennt eine neue AB einen anderen, verschwindet der Haken).
+- **Liefertermin an Kunden…** = Knopf an der aufgeklappten Bestellung: fertiger Text aus der AB, im Dialog anpassbar.
+  **Jetzt per E-Mail senden** schickt genau diesen Text vom Firmenpostfach an die Adresse der Bestellung (mit
+  Rückfrage; derselbe Termin geht nie zweimal raus, ein abgelaufener gar nicht) und vermerkt es im Verlauf. Gesendet
+  wird nichts automatisch; „Als mitgeteilt vermerken“ hält im Verlauf fest, wer es wann mitgeteilt hat (dann steht ein
+  ✓ am Knopf – nur solange der Kunde jeden Termin von heute kennt; nennt eine neue AB einen anderen, verschwindet der
+  Haken; kommt nur ein Teil der Ware an, bleibt er).

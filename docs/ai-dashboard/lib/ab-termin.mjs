@@ -293,6 +293,20 @@ export function angabenGleich(a, b) {
   return JSON.stringify(saubereAngaben(a)) === JSON.stringify(saubereAngaben(b));
 }
 
+/** Laufzeit ab Werk bis zur Ankunft in Kalendertagen, je Versandweg - eine Schaetzung, keine Zusage. */
+export const LAUFZEIT_TAGE = Object.freeze({ paket: 3, spedition: 6, lkw: 6, abholung: 0, unbekannt: 4 });
+
+/**
+ * Bis wann die Ware laut AB noch unterwegs sein darf: der Termin selbst, bei "Versand ab Werk" plus Laufzeit.
+ * Solange dieser Tag nicht vorbei ist, gibt es beim Lieferanten nichts nachzuhaken (lib/ampel.mjs warteAmpel).
+ * @returns {string|null} "JJJJ-MM-TT"
+ */
+export function abErwartetBis(tag, angaben) {
+  if (!istTag(tag)) return null;
+  const a = saubereAngaben(angaben) || {};
+  return a.art === 'versand' ? plusTage(tag, LAUFZEIT_TAGE[a.versandart?.weg] ?? LAUFZEIT_TAGE.unbekannt) : tag;
+}
+
 // ---------------------------------------------------------------- Anzeige
 
 const ART_WORT = Object.freeze({ versand: 'Versand ab Werk', ankunft: 'Anlieferung', abholung: 'abholbereit' });
@@ -433,7 +447,7 @@ function terminSatz({ artikel, auskunft, direkt }, mehrere) {
  *   `artikel` nennt den Artikel oder alle Artikel mit diesem Termin (leer = die ganze Bestellung),
  *   `auskunft` = abAuskunft(), `direkt` = Ware geht vom Lieferanten direkt zum Kunden
  * @param {string} [p.artikel]   Kurzform fuer genau einen Artikel (mit `auskunft`, `direkt`)
- * @returns {null | { betreff: string, text: string, vermerk: string }}
+ * @returns {null | { betreff: string, text: string, vermerk: string, tage: string[] }}  tage: die genannten Termine als "JJJJ-MM-TT"
  */
 export function abKundenNachricht({ orderName, kundenname, artikel, auskunft, direkt = false, posten = null } = {}) {
   const liste = (Array.isArray(posten) ? posten : [{ artikel, auskunft, direkt }]).filter(p => p?.auskunft?.tag).slice(0, 4);
@@ -447,7 +461,8 @@ export function abKundenNachricht({ orderName, kundenname, artikel, auskunft, di
   const h = [...new Set(direkte.flatMap(p => p.auskunft.angaben?.hinweise || []))];
   const zustellung = [
     h.includes('ohne_avis') ? 'Die Zustellung wird nicht vorab angekündigt.' : null,
-    h.includes('annahme_noetig') || h.includes('keine_ablage') ? 'Bitte sorgen Sie dafür, dass jemand die Lieferung annehmen kann – abgestellt wird sie nicht.' : null,
+    // "Abgestellt wird sie nicht" nur, wenn die AB das sagt - sonst genuegt die Bitte um Annahme.
+    h.includes('annahme_noetig') || h.includes('keine_ablage') ? `Bitte sorgen Sie dafür, dass jemand die Lieferung annehmen kann${h.includes('keine_ablage') ? ' – abgestellt wird sie nicht' : ''}.` : null,
   ].filter(Boolean);
   if (zustellung.length) zeilen.push('', zustellung.join(' '));
   zeilen.push('', direkte.length ? 'Sobald die Sendung unterwegs ist, bekommen Sie von uns die Versandbestätigung mit Sendungsnummer.'
@@ -455,5 +470,66 @@ export function abKundenNachricht({ orderName, kundenname, artikel, auskunft, di
   '', `${liste.length > 1 ? 'Die Termine sind' : 'Der Termin ist'} die Angabe des Herstellers und ${liste.length > 1 ? 'können' : 'kann'} sich in Einzelfällen verschieben.`,
   '', 'Viele Grüße', 'Teppich Paradies Oranienburg');
   return { betreff: `Liefertermin für Ihre Bestellung ${orderName || ''}`.trim(), text: zeilen.join('\n'),
-    vermerk: `${KUNDE_INFORMIERT_VERMERK}: ${liste.map(p => p.auskunft.termin).join(' · ')}`.slice(0, 300) };
+    vermerk: `${KUNDE_INFORMIERT_VERMERK}: ${liste.map(p => p.auskunft.termin).join(VERMERK_TRENNER)}`.slice(0, 300),
+    tage: liste.map(p => p.auskunft.tag) };
+}
+
+const VERMERK_TRENNER = ' · ';
+
+/** Die Termine aus einem Vermerk "Kunde über Liefertermin informiert: A · B" - leer, wenn der Text kein solcher Vermerk ist. */
+export function vermerkTermine(text) {
+  const s = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!s.startsWith(KUNDE_INFORMIERT_VERMERK)) return [];
+  return s.slice(KUNDE_INFORMIERT_VERMERK.length).replace(/^\s*:\s*/, '').split(VERMERK_TRENNER).map(t => t.trim()).filter(Boolean);
+}
+
+/**
+ * Kennt der Kunde den Termin schon? Ja, wenn die letzte Mitteilung jeden Termin der Nachricht von heute nennt.
+ * Faellt eine Position weg (Ware angekommen), bleibt der Rest "schon mitgeteilt" - sonst bekaeme der Kunde nach
+ * jeder Teillieferung denselben Termin noch einmal. Kommt ein Termin dazu oder aendert sich einer, muss er raus.
+ * @param {string} letzter  Vermerk der letzten Mitteilung
+ * @param {string} neuer    Vermerk der Nachricht von heute
+ */
+export function terminSchonMitgeteilt(letzter, neuer) {
+  const alt = new Set(vermerkTermine(letzter));
+  const neu = vermerkTermine(neuer);
+  return neu.length > 0 && neu.every(t => alt.has(t));
+}
+
+/**
+ * Liegt ein Termin der Nachricht schon hinter uns? Dann stimmt "voraussichtlich am ..." nicht mehr: erst beim
+ * Lieferanten nachfragen, statt dem Kunden einen abgelaufenen Tag zu schreiben.
+ * @param {{tage?: string[]}|null} nachricht  Ergebnis von abKundenNachricht
+ * @param {string} heute  "JJJJ-MM-TT" (Berlin)
+ * @returns {string|null} der frueheste abgelaufene Tag
+ */
+export function terminVorbei(nachricht, heute) {
+  if (!istTag(heute)) return null;
+  return (nachricht?.tage || []).filter(t => istTag(t) && t < heute).sort()[0] || null;
+}
+
+/**
+ * Nachricht an den Kunden fuer eine ganze Bestellung: jede Position mit Termin zaehlt, gleiche Auskunft und
+ * gleicher Lieferweg werden ein Satz mit allen Artikelnamen. Dialog (Browser) und Versand per Klick (Server)
+ * rechnen damit denselben Text und denselben Vermerk.
+ * @param {object} z  Bestellzeile (orderName, kundenname, auftrag.positionen, positionsstatus)
+ * @param {{direktVon?: (p: object) => boolean}} [opt]  geht die Position vom Lieferanten direkt zum Kunden?
+ * @returns {null | { betreff: string, text: string, vermerk: string, tage: string[] }}
+ */
+export function abKundenNachrichtFuer(z, { direktVon = () => false } = {}) {
+  const alle = (z?.auftrag?.positionen || []).filter(p => p?.lineItemId);
+  const gruppen = new Map();
+  for (const p of alle) {
+    const direkt = Boolean(direktVon(p));
+    const a = abAuskunft(z.positionsstatus?.[p.lineItemId] || null, { direkt });
+    if (!a?.tag) continue;
+    const schluessel = `${a.text}|${direkt}`;
+    if (!gruppen.has(schluessel)) gruppen.set(schluessel, { artikel: [], auskunft: a, direkt, anzahl: 0 });
+    const g = gruppen.get(schluessel);
+    g.anzahl += 1;
+    if (p.titel && !g.artikel.includes(p.titel)) g.artikel.push(p.titel);
+  }
+  // Gilt ein Termin fuer alle Artikel einer groesseren Bestellung, heisst es "Ihre Ware" statt einer Aufzaehlung.
+  const posten = [...gruppen.values()].map(g => ({ artikel: alle.length > 1 && g.anzahl === alle.length ? [] : g.artikel, auskunft: g.auskunft, direkt: g.direkt }));
+  return abKundenNachricht({ orderName: z?.orderName, kundenname: z?.kundenname, posten });
 }

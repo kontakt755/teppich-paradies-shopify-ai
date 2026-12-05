@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { abTerminAusText, abVersandartAusText, abAngabenAusText, saubereAngaben, angabenGleich, terminInWorten, abAuskunft, abAuskuenfte,
-  abKundenNachricht, kwVon, freitagDerWoche, tagText } from '../lib/ab-termin.mjs';
+  abKundenNachricht, abKundenNachrichtFuer, abErwartetBis, kwVon, freitagDerWoche, tagText, KUNDE_INFORMIERT_VERMERK, vermerkTermine, terminSchonMitgeteilt, terminVorbei } from '../lib/ab-termin.mjs';
 import { pdfNummern } from '../lib/lieferbelege.mjs';
 
 // Alle Belegtexte hier sind erfunden - nachgebaut ist nur die Form (Tabellenabstaende, Wortwahl) echter Belege.
@@ -296,4 +296,63 @@ test('Anlieferung sagt, wo: bei uns oder beim Kunden - wenn der Lieferweg bekann
   assert.equal(terminInWorten('2026-12-18', { art: 'ankunft' }, { direkt: false }), 'Anlieferung bei uns 18.12.2026');
   assert.equal(terminInWorten('2026-12-18', { art: 'ankunft', ungefaehr: true }, { direkt: true }), 'Anlieferung beim Kunden ca. 18.12.2026');
   assert.equal(terminInWorten('2026-12-18', { art: 'versand' }, { direkt: true }), 'Versand ab Werk 18.12.2026');
+});
+
+test('abErwartetBis: der Termin selbst, bei Versand ab Werk plus Laufzeit', () => {
+  assert.equal(abErwartetBis('2026-12-18', { art: 'ankunft' }), '2026-12-18');
+  assert.equal(abErwartetBis('2026-12-18', null), '2026-12-18');
+  assert.equal(abErwartetBis('2026-12-18', { art: 'versand', versandart: { text: 'UPS', weg: 'paket' } }), '2026-12-21');
+  assert.equal(abErwartetBis('2026-12-18', { art: 'versand', versandart: { text: 'Spedition', weg: 'spedition' } }), '2026-12-24');
+  assert.equal(abErwartetBis('2026-12-18', { art: 'versand' }), '2026-12-22');
+  assert.equal(abErwartetBis('kein Tag', { art: 'versand' }), null);
+});
+
+test('Nachricht fuer eine ganze Bestellung: gleiche Auskunft und gleicher Weg in einem Satz, ohne Termin keine Nachricht', () => {
+  const eintrag = { status: 'bestellt', belegvermerke: { ab: vermerk() } };
+  const z = (status) => ({ orderName: '#1001', kundenname: 'Erika Mustermann', auftrag: { positionen: Object.keys(status).map((id, i) => ({ lineItemId: id, titel: `Teppich ${'ABC'[i]}` })) }, positionsstatus: status });
+  assert.match(abKundenNachrichtFuer(z({ l1: eintrag }), { direktVon: () => true }).text, /Ihr Artikel „Teppich A“ verlässt das Werk[^\n]+direkt zu Ihnen/);
+  assert.match(abKundenNachrichtFuer(z({ l1: eintrag, l2: eintrag })).text, /Ihre Ware verlässt das Werk[^\n]+Sobald die Ware bei uns ist/);
+  assert.match(abKundenNachrichtFuer(z({ l1: eintrag, l2: eintrag, l3: { status: 'bestellt' } })).text, /Ihre Artikel „Teppich A“ und „Teppich B“ verlassen das Werk/);
+  // Verschiedener Weg bei gleichem Termin: zwei Saetze.
+  assert.match(abKundenNachrichtFuer(z({ l1: eintrag, l2: eintrag }), { direktVon: p => p.lineItemId === 'l1' }).text, /Ihr Artikel „Teppich A“[^\n]+direkt zu Ihnen[^\n]*\nIhr Artikel „Teppich B“[^\n]+bei uns ist/);
+  assert.equal(abKundenNachrichtFuer(z({ l1: { status: 'bestellt' } })), null);
+  assert.equal(abKundenNachrichtFuer(null), null);
+});
+
+test('Kundentext: "abgestellt wird sie nicht" nur, wenn die AB eine Ablage ausschliesst', () => {
+  const mit = hinweise => abKundenNachricht({ orderName: '#1001', direkt: true,
+    auskunft: abAuskunft({ status: 'bestellt', belegvermerke: { ab: vermerk({ angaben: { ...vermerk().angaben, hinweise } }) } }) }).text;
+  assert.match(mit(['annahme_noetig']), /Bitte sorgen Sie dafür, dass jemand die Lieferung annehmen kann\.\n/);
+  assert.doesNotMatch(mit(['annahme_noetig']), /abgestellt/);
+  assert.match(mit(['keine_ablage']), /annehmen kann – abgestellt wird sie nicht\./);
+});
+
+test('Schon mitgeteilt? Verglichen wird je Termin - eine Teillieferung kuerzt den Vermerk, aendert aber nichts fuer den Kunden', () => {
+  const V = KUNDE_INFORMIERT_VERMERK;
+  assert.deepEqual(vermerkTermine(`${V}: Anlieferung bei uns 27.11.2026 · Versand ab Werk ca. Ende KW 51 (bis 18.12.)`), ['Anlieferung bei uns 27.11.2026', 'Versand ab Werk ca. Ende KW 51 (bis 18.12.)']);
+  assert.deepEqual(vermerkTermine('Kunde hat angerufen'), []);
+  assert.deepEqual(vermerkTermine(null), []);
+  const beide = `${V}: Anlieferung bei uns 27.11.2026 · Versand ab Werk ca. Ende KW 51 (bis 18.12.)`;
+  const rest = `${V}: Versand ab Werk ca. Ende KW 51 (bis 18.12.)`;
+  assert.equal(terminSchonMitgeteilt(beide, beide), true);
+  assert.equal(terminSchonMitgeteilt(`${V}:  Versand ab Werk ca. Ende KW 51  (bis 18.12.) `, rest), true, 'Leerzeichen zaehlen nicht');
+  assert.equal(terminSchonMitgeteilt(beide, rest), true, 'Position 1 ist angekommen: der Rest ist bekannt');
+  assert.equal(terminSchonMitgeteilt(rest, beide), false, 'ein Termin kam dazu');
+  assert.equal(terminSchonMitgeteilt(rest, `${V}: Versand ab Werk KW 2 (11.01.–15.01.)`), false, 'Termin geaendert');
+  assert.equal(terminSchonMitgeteilt('', rest), false);
+  assert.equal(terminSchonMitgeteilt(rest, ''), false, 'ohne Termin von heute gibt es nichts mitzuteilen');
+});
+
+test('Nachricht nennt ihre Tage; ein abgelaufener Termin wird erkannt (am Tag selbst noch nicht)', () => {
+  const n = abKundenNachricht({ orderName: '#1', posten: [
+    { artikel: 'Teppich A', auskunft: abAuskunft({ status: 'bestellt', belegvermerke: { ab: vermerk({ liefertermin: '2026-11-27', angaben: { art: 'ankunft' } }) } }) },
+    { artikel: 'Teppich B', auskunft: abAuskunft({ status: 'bestellt', belegvermerke: { ab: vermerk() } }) },
+  ] });
+  assert.equal(n.tage.length, 2);
+  assert.equal(n.tage[0], '2026-11-27');
+  assert.equal(terminVorbei(n, '2026-11-27'), null);
+  assert.equal(terminVorbei(n, '2026-11-28'), '2026-11-27');
+  assert.equal(terminVorbei(n, '2027-06-01'), '2026-11-27', 'der frueheste abgelaufene Tag');
+  assert.equal(terminVorbei(n, 'heute'), null);
+  assert.equal(terminVorbei(null, '2026-11-28'), null);
 });

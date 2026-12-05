@@ -32,7 +32,7 @@ import { normalizeTask, requirementsFor, labelChangesFor, mitBlockerAbschnitt, S
 import { texteAusMarkdown, musterKurz, musterNachfassen, nachfragenBuendeln, adresseGesperrt, mitMusterListe, fuelleText, platzhalterFrei, vorlageFuer, STUFE_LABEL, NICHT_VERFUEGBAR_VORLAGE } from '../docs/ai-dashboard/lib/muster-nachfassen.mjs';
 import { kundeInformiertAus } from '../docs/ai-dashboard/lib/auftrags-ablauf.mjs';
 import { grenzeFuer } from '../docs/ai-dashboard/lib/datenstand.mjs';
-import { postfachPfad, stopplistePfad, versandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
+import { postfachPfad, stopplistePfad, versandPfad, lieferterminVersandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
 import { postfachAbgleich } from '../operations/lib/nachfass-antworten.mjs';
 import { sendeMail as smtpSenden, adresse } from '../operations/lib/smtp.mjs';
 import { toIssueRecord } from './build-dashboard-data.mjs';
@@ -137,7 +137,8 @@ import { zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs';
 import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksFehler, ProzesslinksSpeicherFehler } from '../operations/lib/prozesslinks.mjs';
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
-import { shopLieferzeitJePosition, lieferzeitBericht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
+import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
+import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../docs/ai-dashboard/lib/ab-termin.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
@@ -2687,6 +2688,123 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       audit({ actor, action: 'nachfassen-einzeln', orderId, stufe: e.stufe, status: eintrag.status, kopie: kopieAn });
       merke(benutzer, actor, 'Muster nachgefasst per E-Mail', String(e.orderName || orderId));
       return { ok: true, an, kopie: kopieAn, stufe: e.stufe, zeitleisteFehler, stand: this.kundenMusterTexte() };
+    },
+
+    /**
+     * Knopf "Jetzt per E-Mail senden" im Dialog "Liefertermin an den Kunden" (Inhaber 05.12.2026): EINE Mail vom
+     * Firmenpostfach mit dem Text, den der Mitarbeiter im Dialog sieht (und ggf. angepasst hat). Von selbst geht
+     * nie etwas raus. Schutzregeln wie bei "Muster nachfassen":
+     *   - Empfaenger nur aus den Bestelldaten, nie aus dem Browser
+     *   - nur wenn eine Auftragsbestaetigung (oder ein bestaetigter Termin) einen Termin nennt; hat er sich seit
+     *     dem Oeffnen des Dialogs geaendert, wird abgelehnt (payload.vermerk)
+     *   - was der Kunde zuletzt bekommen hat, geht nicht noch einmal raus: Protokoll
+     *     nachfassen/liefertermin-versand.json ("sendet" vor dem Senden) und der Vermerk im Verlauf der Bestellung;
+     *     verglichen wird je Termin (terminSchonMitgeteilt), damit eine Teillieferung keine zweite Mail ausloest
+     *   - ein abgelaufener Termin geht nicht raus (terminVorbei)
+     *   - bleibt die Antwort des Mailservers nach der Uebergabe aus (err.unklar), bleibt der Termin gesperrt
+     *   - kein Platzhalter und kein leerer Text erreichen den Kunden
+     * Danach steht der Vermerk (KUNDE_INFORMIERT_VERMERK) als Notiz im Verlauf - mit dem Namen des Absenders.
+     *
+     * @param {{orderId: string, vermerk?: string, betreff?: string, text?: string}} payload
+     * @param {object} [o]
+     * @param {Function} [o.senden] Versandfunktion (Tests: SMTP-Attrappe)
+     */
+    async kundenLieferterminSenden(payload = {}, benutzer = null, { senden = smtpSenden } = {}) {
+      if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Rolle „lesen“ darf keine E-Mails verschicken.');
+      const actor = benutzer?.name || null;
+      if (!actor) throw new ApiError(403, 'Bitte anmelden – wer die E-Mail verschickt, wird festgehalten.');
+      const orderId = String(payload?.orderId || '');
+      if (!orderId) throw new ApiError(400, 'orderId ist Pflicht', { missing: ['orderId'] });
+      const dir = privatDirPath || privatDir();
+      const jetzt = now();
+
+      const pf = lesePostfach(postfachPfad(dir));
+      if (!pf.zugang) throw new ApiError(409, pf.hinweis || 'Das Firmenpostfach ist nicht eingerichtet.');
+      const protokoll = lieferterminVersandPfad(dir);
+      let versand;
+      try { versand = leseVersand(protokoll); } catch (e) { throw new ApiError(409, `Nicht verschickt: ${e.message}`); }
+      const bestellungen = this.kundenBestellungen();
+      if (!bestellungen.verfuegbar) throw new ApiError(409, bestellungen.hinweis || 'Bestelldaten fehlen.');
+      const z = bestellungen.zeilen.find(x => x.orderId === orderId);
+      if (!z) throw new ApiError(404, 'Bestellung nicht gefunden – Bestelldaten evtl. inzwischen aktualisiert.');
+      if (z.storniert) throw new ApiError(409, 'Die Bestellung ist storniert – keine Terminnachricht.');
+      const n = terminNachricht(z);
+      if (!n) throw new ApiError(409, 'Zu dieser Bestellung nennt keine Auftragsbestätigung einen Termin (mehr) – Seite neu laden.');
+      if (payload?.vermerk != null && String(payload.vermerk) !== n.vermerk) throw new ApiError(409, 'Der Termin hat sich inzwischen geändert – Seite neu laden.');
+      const an = adresse(z.email);
+      if (!an) throw new ApiError(409, 'Für diesen Kunden ist keine E-Mail-Adresse hinterlegt.');
+      const tagDe = t => new Date(t).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
+      // Ein abgelaufener Termin geht nicht mehr als "voraussichtlich am ..." raus - erst beim Lieferanten nachfragen.
+      const vorbei = terminVorbei(n, kalendertag(jetzt));
+      if (vorbei) throw new ApiError(409, `Der Termin der Auftragsbestätigung (${tagDe(vorbei)}) ist schon vorbei – bitte erst beim Lieferanten nachfragen. Nichts verschickt.`);
+      // Gesperrt ist, was der Kunde ZULETZT bekommen hat: die juengere Spur aus Protokoll (auch "sendet" = Ausgang
+      // unklar) und Vermerk im Verlauf (auch von Hand gesetzt). Nennt sie schon jeden Termin von heute, geht nichts
+      // raus - auch nicht nach einer Teillieferung, die nur den Vermerk kuerzt. Ein Termin, der zurueckkehrt
+      // (A, dann B, dann wieder A), darf dagegen raus: der Kunde kennt zuletzt B.
+      const zeit = t => { const ms = new Date(t).getTime(); return Number.isFinite(ms) ? ms : 0; };
+      const sendung = versand.sendungen.filter(s => s && String(s.orderId) === orderId && ['sendet', 'gesendet', 'vermerkt'].includes(s.status)).at(-1) || null;
+      const notiz = (z.verlaufNotizen || []).filter(x => String(x?.text || '').startsWith(KUNDE_INFORMIERT_VERMERK)).at(-1) || null;
+      const zuletzt = [sendung && { am: sendung.am, vermerk: sendung.stufe, sendung }, notiz && { am: notiz.am, vermerk: notiz.text }]
+        .filter(Boolean).sort((a, b) => zeit(a.am) - zeit(b.am)).at(-1) || null;
+      if (zuletzt && terminSchonMitgeteilt(zuletzt.vermerk, n.vermerk)) {
+        if (zuletzt.sendung?.status === 'sendet') throw new ApiError(409, `Bei der E-Mail vom ${tagDe(zuletzt.am)} ist offen, ob sie rausging (keine Antwort vom Mailserver) – per Klick geht dieser Termin deshalb nicht noch einmal raus. Bitte im Postfach nachsehen und bei Bedarf über „Im Mailprogramm öffnen“ schreiben.`);
+        throw new ApiError(409, zuletzt.sendung
+          ? `Dieser Termin ist schon am ${tagDe(zuletzt.am)} per E-Mail an den Kunden gegangen – nichts doppelt verschickt.`
+          : `Dieser Termin wurde dem Kunden schon am ${tagDe(zuletzt.am)} mitgeteilt (Vermerk im Verlauf) – nichts doppelt verschickt.`);
+      }
+
+      // Text aus dem Feld des Dialogs; ohne Angabe der Vorschlag aus der Auftragsbestaetigung.
+      const mail = payload?.text != null
+        ? { betreff: String(payload.betreff ?? n.betreff).trim(), text: String(payload.text).replace(/\r\n/g, '\n').trim() }
+        : { betreff: n.betreff, text: n.text };
+      if (!mail.betreff || /[\r\n]/.test(mail.betreff) || mail.betreff.length > 200) throw new ApiError(400, 'Bitte einen Betreff in einer Zeile angeben (höchstens 200 Zeichen).');
+      if (!mail.text || mail.text.length > 20000) throw new ApiError(400, 'Der Text der E-Mail fehlt oder ist zu lang.');
+      if (!platzhalterFrei(mail)) throw new ApiError(400, 'Im Text steht noch ein Platzhalter in {geschweiften Klammern} – bitte ersetzen.');
+
+      // Blindkopie ans Buero wie beim Nachfassen: in der ersten Woche nach dem ersten Versand, danach nur mit "kopieImmer".
+      const kopieAn = kopieNoetig({ ersterVersandAm: versand.ersterVersandAm, jetzt, immer: pf.zugang.kopieImmer }) ? pf.zugang.kopie : null;
+      // Erst "sendet" vermerken, dann senden - ein Abbruch fuehrt nie zu einer zweiten Mail.
+      const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId, orderName: z.orderName, stufe: n.vermerk, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null };
+      // Jedes Schreiben liest das Protokoll frisch und setzt nur den eigenen Eintrag: waehrend des Sendens kann eine
+      // zweite Terminmail (andere Bestellung) ihren Eintrag gespeichert haben - der darf nicht ueberschrieben werden.
+      const sichern = () => {
+        const frisch = leseVersand(protokoll);
+        const i = frisch.sendungen.findIndex(s => s?.id === eintrag.id);
+        if (i >= 0) frisch.sendungen[i] = eintrag; else frisch.sendungen.push(eintrag);
+        if (frisch.sendungen.length > 500) frisch.sendungen = frisch.sendungen.slice(-500);
+        if (['gesendet', 'vermerkt'].includes(eintrag.status) && !frisch.ersterVersandAm) frisch.ersterVersandAm = eintrag.am;
+        schreibeVersand(protokoll, frisch);
+      };
+      sichern();
+      try {
+        const r = await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [an], bcc: kopieAn ? [kopieAn] : [], betreff: mail.betreff, text: mail.text, datum: jetzt });
+        eintrag.status = 'gesendet';
+        eintrag.messageId = r?.messageId || null;
+      } catch (err) {
+        eintrag.fehler = String(err?.message || err).slice(0, 300);
+        // Nachricht schon uebergeben, Antwort blieb aus: sie kann angekommen sein. Der Eintrag bleibt "sendet" und
+        // sperrt den Termin - nur eine eindeutige Ablehnung gibt ihn fuer den naechsten Klick wieder frei.
+        const unklar = err?.unklar === true;
+        if (!unklar) eintrag.status = 'fehler';
+        sichern();
+        audit({ actor, action: 'liefertermin-mail', orderId, status: unklar ? 'unklar' : 'fehler' });
+        throw new ApiError(502, unklar
+          ? `Unklar, ob die E-Mail rausging: ${eintrag.fehler}. Per Klick geht dieser Termin nicht noch einmal raus – bitte im Postfach nachsehen.`
+          : `E-Mail nicht verschickt: ${eintrag.fehler}`);
+      }
+      sichern();
+      let verlaufFehler = null;
+      try {
+        await auftragsSchrittSetzen({ orderId, schritt: 'notiz', notiz: n.vermerk }, benutzer, actor);
+        eintrag.status = 'vermerkt';
+      } catch (err) {
+        // Die Mail ist raus; das Protokoll verhindert die zweite, auch wenn der Vermerk im Verlauf fehlt.
+        verlaufFehler = String(err?.message || err);
+      }
+      sichern();
+      audit({ actor, action: 'liefertermin-mail', orderId, status: eintrag.status, kopie: kopieAn });
+      merke(benutzer, actor, 'Liefertermin per E-Mail mitgeteilt', String(z.orderName || orderId));
+      return { ok: true, an, kopie: kopieAn, vermerk: n.vermerk, verlaufFehler };
     },
 
     /**

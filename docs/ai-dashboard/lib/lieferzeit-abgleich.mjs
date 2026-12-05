@@ -12,13 +12,13 @@
  *
  * Reine Funktionen, ohne DOM und ohne Dateizugriff.
  */
-import { abAuskunft, saubereAngaben } from './ab-termin.mjs';
+import { abAuskunft, abKundenNachrichtFuer, saubereAngaben, LAUFZEIT_TAGE } from './ab-termin.mjs';
 import { lieferwegVon } from './lieferweg.mjs';
 
 /** Kalendertage, die ein Termin ueber der Shop-Spanne liegen darf, bevor er als "laenger" gilt. */
 export const TOLERANZ_TAGE = 3;
 /** Laufzeit ab Werk bis zur Ankunft, wenn die AB nur den Versand ab Werk nennt (Kalendertage). */
-export const LAUFZEIT_TAGE = Object.freeze({ paket: 3, spedition: 6, lkw: 6, abholung: 0, unbekannt: 4 });
+export { LAUFZEIT_TAGE };
 /** Kommt die Ware erst zu uns (pruefen, packen, weiterschicken): so viele Kalendertage bis zum Kunden. */
 export const WEITERGABE_TAGE = 3;
 /** Ein Befund "laenger als im Shop" meldet sich so viele Tage nach Eingang der AB als To-do. */
@@ -161,8 +161,7 @@ export function lieferzeitAbgleiche(z, { jederStand = false } = {}) {
     const eintrag = z.positionsstatus?.[p.lineItemId] || null;
     const a = abAuskunft(eintrag, { jederStand });
     if (!a?.tag) continue;
-    const weg = lieferwegVon(p, eintrag)?.weg;
-    const r = lieferzeitAbgleich({ bestelltAm: z.datum || p.orderDatum, tag: a.tag, angaben: a.angaben, direkt: weg === 'hersteller' || weg === 'baustelle', shop });
+    const r = lieferzeitAbgleich({ bestelltAm: z.datum || p.orderDatum, tag: a.tag, angaben: a.angaben, direkt: gehtDirekt(p, eintrag), shop });
     if (r) liste.push({ lineItemId: p.lineItemId, titel: p.titel || null, handle: p.handle || null, orderId: z.orderId, orderName: z.orderName, belegVom: a.belegVom, ...r });
   }
   return liste;
@@ -229,4 +228,15 @@ export function lieferzeitBericht(zeilen = []) {
     ? [`Lieferzeit im Shop gegen Auftragsbestätigungen: ${positionen} ${positionen === 1 ? 'Position' : 'Positionen'} mit Termin, ${produkte.length} ${produkte.length === 1 ? 'Produkt' : 'Produkte'}`, ...produkte.map(zeile)].join('\n')
     : 'Noch keine Auftragsbestätigung mit Termin zu einem Produkt mit Lieferzeit im Shop – nichts zu vergleichen.';
   return { positionen, produkte, text };
+}
+
+/** Geht die Position vom Lieferanten direkt zum Kunden (oder auf die Baustelle)? Sonst kommt sie erst zu uns. */
+export function gehtDirekt(p, eintrag) {
+  const weg = lieferwegVon(p, eintrag || null)?.weg;
+  return weg === 'hersteller' || weg === 'baustelle';
+}
+
+/** Text und Vermerk "Liefertermin an den Kunden" fuer eine Bestellzeile (lib/ab-termin.mjs abKundenNachrichtFuer). */
+export function terminNachricht(z) {
+  return abKundenNachrichtFuer(z, { direktVon: p => gehtDirekt(p, z?.positionsstatus?.[p.lineItemId]) });
 }

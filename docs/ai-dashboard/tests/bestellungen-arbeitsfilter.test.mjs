@@ -14,9 +14,8 @@ import { auftragsAblauf, einordnung, teilstandText } from '../lib/auftrags-ablau
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
-import { abAuskunft, abAuskuenfte, abKundenNachricht, KUNDE_INFORMIERT_VERMERK } from '../lib/ab-termin.mjs';
-import { lieferzeitAbgleiche } from '../lib/lieferzeit-abgleich.mjs';
-import { lieferwegVon } from '../lib/lieferweg.mjs';
+import { abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../lib/ab-termin.mjs';
+import { lieferzeitAbgleiche, gehtDirekt, terminNachricht } from '../lib/lieferzeit-abgleich.mjs';
 
 // Echtes Ansichtsmodul mit denselben reinen Regeln; Browserzugriffe werden abgegrenzt.
 const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', import.meta.url), 'utf8')
@@ -32,7 +31,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
     bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,
-    abAuskunft, abAuskuenfte, abKundenNachricht, KUNDE_INFORMIERT_VERMERK, lieferzeitAbgleiche, lieferwegVon, textDialog: () => {}, setzeSchritt: async () => true,
+    abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, lieferzeitAbgleiche, gehtDirekt, terminNachricht, textDialog: () => {}, setzeSchritt: async () => true, orgSchreiben: async () => ({}), ladeNeu: async () => {},
     belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
@@ -218,6 +217,12 @@ test('Lieferzeit laut Auftragsbestaetigung steht an der Bestellung, mit Abgleich
   // Termin der AB liegt hinter uns, die Ware ist noch beim Lieferanten: das steht dabei.
   const alt = { ...ab, belegvermerke: { ab: { ...ab.belegvermerke.ab, liefertermin: '2026-10-30', angaben: { art: 'ankunft' } } } };
   assert.match(ansicht('tab=bestellungen', [ware(alt)]).html, /Laut AB: Anlieferung beim Kunden 30\.10\.2026<\/span> <span class="bq-ab-vorbei">Termin vorbei<\/span>/);
+  // "Versand ab Werk" gestern: die Ware ist unterwegs, die Ampel sagt "Im Plan" - also noch kein "Termin vorbei".
+  // Erst nach der Laufzeit (Paket: 3 Tage) steht es da.
+  const tagVor = n => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(Date.now() - n * 864e5));
+  const abWerk = n => ({ ...ab, belegvermerke: { ab: { ...ab.belegvermerke.ab, liefertermin: tagVor(n), angaben: { art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } } } } });
+  assert.doesNotMatch(ansicht('tab=bestellungen', [ware(abWerk(1))]).html, /bq-ab-vorbei/);
+  assert.match(ansicht('tab=bestellungen', [ware(abWerk(5))]).html, /Versand ab Werk [^<]*<\/span> <span class="bq-ab-vorbei">Termin vorbei<\/span>/);
   // Geht die Ware erst zu uns, steht das dabei - am Telefon ist das nicht der Tag beim Kunden.
   const beiUns = zeile('#2001', { offen: true, auftrag: { positionen: [{ lineItemId: 'l1', titel: 'Teppich nach Maß', handle: 'teppich', route: 'DROPSHIP', lieferant: 'D' }] },
     positionsstatus: { l1: { ...alt, ueber: 'laden' } } });
