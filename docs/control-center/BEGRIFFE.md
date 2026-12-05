@@ -434,3 +434,19 @@ gebraeuchlich), Erfassen.
 - **Lieferanten-Artikelnummer** statt „Großhändler-ID“ in der Bestellliste.
 - **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Muster bestellen, Packstation, Lieferanten,
   Lexikon; „Kunden nach Produkt fragen“, „Musterlager“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**.
+
+## Lieferzeit laut Auftragsbestätigung (05.12.2026)
+
+- **Laut AB: …** = was die Auftragsbestätigung des Lieferanten zur Lieferung sagt, an der Bestellung, solange die
+  Ware beim Lieferanten ist. Gelesen, nicht bestätigt. **AB geprüft: …** = der Termin wurde unter „AB prüfen“ bestätigt.
+  **Termin bestätigt: …** = ein Termin ohne geprüfte AB, z. B. im Wareneingang für den Rest einer Teillieferung.
+- **Versand ab Werk** = der Tag, an dem die Ware beim Hersteller rausgeht – nicht der Tag beim Kunden.
+  **Anlieferung bei uns / beim Kunden** = der Tag, an dem sie dort ankommt. **abholbereit** = liegt beim Großhändler
+  zur Abholung.
+- **Ende KW 51 (bis 18.12.)** = die AB nennt eine Kalenderwoche; der Tag in Klammern ordnet sie ein (Freitag der Woche).
+- **Shop: 4–6 Wochen – passt / länger / schneller** = Abgleich mit der Lieferzeit auf der Produktseite, gerechnet ab
+  der Kundenbestellung bis zur geschätzten Ankunft. „Länger“ steht gelb da.
+- **Lieferzeit im Shop prüfen** = To-do (Website): eine frische AB braucht länger, als die Produktseite sagt.
+- **Liefertermin an Kunden…** = Knopf an der aufgeklappten Bestellung: fertiger Text aus der AB. Gesendet wird nichts
+  automatisch; „Als mitgeteilt vermerken“ hält im Verlauf fest, wer es wann mitgeteilt hat (dann steht ein ✓ am Knopf –
+  nur solange der Termin derselbe ist; nennt eine neue AB einen anderen, verschwindet der Haken).

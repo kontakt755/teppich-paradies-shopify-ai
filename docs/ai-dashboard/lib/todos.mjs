@@ -24,6 +24,7 @@ import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-l
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
 import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
+import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
 
 const TAG_MS = 86400000;
 const UNGEKLAERT = 'UNGEKLAERT';
@@ -1229,6 +1230,26 @@ function ausKundenterminen(quellen, k) {
   }));
 }
 
+/**
+ * Lieferzeit im Shop pruefen (Inhaber 05.12.2026): eine frische Auftragsbestaetigung nennt einen Termin, der
+ * laenger braucht als die Lieferzeit auf der Produktseite (lib/lieferzeit-abgleich.mjs). EIN To-do fuer alle
+ * Produkte. Es meldet sich nur in den ersten Tagen nach Eingang der AB (BEFUND_NEU_TAGE) und verschwindet
+ * vorher, sobald der Shop-Text passt oder die Ware da ist - es mahnt also nicht wochenlang dieselbe Bestellung.
+ */
+function ausLieferzeitShop(quellen, k) {
+  const befunde = lieferzeitBefunde(quellen.bestellzeilen || [], { jetzt: k.jetzt });
+  if (!befunde.length) return [];
+  const name = b => b.titel || b.handle;
+  const zeile = b => `${name(b)}: im Shop ${b.shop.spanne}, laut AB ${b.faelle[0].dauer} (${b.faelle.slice(0, 3).map(f => f.orderName).join(', ')})`;
+  return [{
+    id: 'lieferzeit-shop', art: 'lieferzeit_shop', bereich: 'website', ton: 'warn', alterTage: null,
+    titel: befunde.length === 1 ? `Lieferzeit im Shop prüfen: ${name(befunde[0])}` : `Lieferzeit im Shop prüfen: ${befunde.length} Produkte`,
+    // Semikolon zwischen den Produkten: Produkttitel enthalten selbst Kommas.
+    kontext: [befunde.slice(0, 2).map(zeile).join('; '), befunde.length > 2 ? `+${befunde.length - 2} weitere` : null].filter(Boolean).join('; '),
+    knopf: { text: 'Im Lexikon', href: `#/lexikon?${new URLSearchParams({ handle: befunde[0].handle })}` },
+  }];
+}
+
 /** Alle ableitbaren To-dos, unsortiert und ohne Blick auf die Rolle. */
 function alleTodos(quellen, opt) {
   const k = kontext(quellen, opt);
@@ -1243,6 +1264,7 @@ function alleTodos(quellen, opt) {
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
+    ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),

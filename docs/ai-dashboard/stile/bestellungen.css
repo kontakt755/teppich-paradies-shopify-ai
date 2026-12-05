@@ -36,6 +36,15 @@
 /* Zusatzgrund, der an der Ampel nicht gewonnen hat (z. B. "vermutlich versendet"), mit seinen Knoepfen */
 .bq-neben { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .bq-table td .ampel { white-space: normal; border-radius: 10px; }
+/* Was die Auftragsbestaetigung zur Lieferung sagt (05.12.2026): Auskunft fuers Telefon unter dem Stand,
+   dahinter klein der Abgleich mit der Lieferzeit im Shop - nur "laenger" faellt auf. */
+.bq-ab { margin-top: 3px; font-size: .84rem; line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
+.bq-ab-termin { font-weight: 600; }
+.bq-ab-shop { font-size: .78rem; color: var(--text-3); }
+.bq-ab-shop::before { content: "· "; }
+.bq-ab-shop.laenger { color: var(--warn); font-weight: 600; }
+.bq-ab-vorbei { font-size: .78rem; color: var(--warn); font-weight: 600; }
+.bq-ab-vorbei::before { content: "· "; }
 .bq-abschnitt { margin: 18px 0 6px; font-size: 1rem; }
 .bq-listenkopf + .bq-abschnitt { margin-top: 4px; }
 .bq-wartet > p { margin: 0 0 8px; }

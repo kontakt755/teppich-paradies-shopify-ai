@@ -6,7 +6,7 @@ import path from 'node:path';
 import { leseAlle, setzeStatus, setzeZurueckAufOffen, setzeBelegvermerke, nimmBelegvermerkZurueck, entscheideVersandvorschlag, auftragsstatusPfad, AuftragsstatusFehler, BELEG_ACTOR } from '../lib/auftragsstatus.mjs';
 import { vermerkeLauf, leseBelegEinstellungen, leseVermerkStand, messung } from '../lib/belegvermerke.mjs';
 import { pruefeStammdaten } from '../lib/lieferanten.mjs';
-import { uebernehmen, leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
+import { uebernehmen, leseBelege, lieferbelegePfad, pdfAngabenOffen, pdfAngabenSetzen, PDF_VERSION, AB_PDF_TAGE, PDF_VERSUCHE } from '../lib/lieferbelege.mjs';
 import { bewerte, formatiere } from '../lib/sekretaer.mjs';
 
 const privat = () => fs.mkdtempSync(path.join(os.tmpdir(), 'belegvermerke-test-'));
@@ -56,6 +56,30 @@ test('Wiederholungslauf: derselbe Vermerk schreibt nichts mehr (Datei unveraende
   const r = setzeBelegvermerke(f, [vermerk()], { jetzt: new Date('2026-12-04T12:00:00Z') });
   assert.deepEqual([r.gesetzt.length, r.unveraendert], [0, 1]);
   assert.equal(fs.readFileSync(f, 'utf8'), vorher);
+});
+
+test('AB-Vermerk traegt die Lieferangaben der AB (Woche, ab Werk, Versandart) - nur in fester Form; neue Angaben schreiben neu, gleiche nicht', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1', { ueber: 'kunde' });
+  const angaben = { kw: { woche: 51, jahr: 2026, teil: 'ende' }, ungefaehr: true, art: 'versand', wortlaut: 'Liefertermin ca. Ende KW 51.2026 abgehend', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' }, hinweise: ['ohne_avis'] };
+  const ab = (extra = {}) => vermerk({ art: 'ab', belegId: 'm1', liefertermin: '2026-12-18', angaben, ...extra });
+  setzeBelegvermerke(f, [ab({ angaben: { ...angaben, fremd: 'Kundenname', versandart: { ...angaben.versandart, extra: 1 } } })], { jetzt });
+  const e = leseAlle(f)['1001::l1'];
+  assert.deepEqual(e.belegvermerke.ab.angaben, angaben);
+  assert.equal(e.status, 'bestellt');
+  assert.equal(e.beschaffung, undefined, 'die Angaben bestaetigen nichts');
+  const vorher = fs.readFileSync(f, 'utf8');
+  assert.deepEqual(setzeBelegvermerke(f, [ab()], { jetzt: new Date('2026-12-04T12:00:00Z') }).unveraendert, 1);
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher);
+  // Die AB wird spaeter genauer gelesen (z. B. Versandart nachgetragen): der Vermerk wird neu geschrieben.
+  const r = setzeBelegvermerke(f, [ab({ angaben: { ...angaben, versandart: { text: 'Spedition', weg: 'spedition' } } })], { jetzt: new Date('2026-12-04T13:00:00Z') });
+  assert.equal(r.gesetzt.length, 1);
+  assert.equal(leseAlle(f)['1001::l1'].belegvermerke.ab.angaben.versandart.weg, 'spedition');
+  // An einer Rechnung haben Lieferangaben nichts zu suchen; Unsinn wird nie zu einem Vermerk.
+  setzeBelegvermerke(f, [vermerk({ angaben }), ab({ belegId: 'm9', angaben: 'UPS' })], { jetzt });
+  const danach = leseAlle(f)['1001::l1'].belegvermerke;
+  assert.equal(danach.rechnung.angaben, undefined);
+  assert.equal(danach.ab.angaben, undefined);
 });
 
 test('Trockenmodus: meldet, was gesetzt wuerde, und schreibt nichts', () => {
@@ -120,6 +144,8 @@ test('beschaedigte Belegvermerke in der Datei: Lesen bricht ab statt weiterzusch
   const dir = privat(); const f = auftragsstatusPfad(dir);
   fs.writeFileSync(f, JSON.stringify({ version: 1, positionen: { '1001::l1': { status: 'bestellt', belegvermerke: { rechnung: { belegId: 7 } } } } }));
   assert.throws(() => leseAlle(f), /beschädigt/);
+  fs.writeFileSync(f, JSON.stringify({ version: 1, positionen: { '1001::l1': { status: 'bestellt', belegvermerke: { ab: { belegId: 'm1', datum: '2026-12-03T10:00:00.000Z', quelle: 'beleg', angaben: 'UPS' } } } } }));
+  assert.throws(() => leseAlle(f), /beschädigt/);
 });
 
 // ---------------------------------------------------------------- Dienstlauf
@@ -139,7 +165,7 @@ function szene(dir) {
     return {
       stammdaten: pruefeStammdaten({ lieferanten: { D: { rechnungAmVersandtag: true }, A: { rechnungAmVersandtag: false } } }),
       kandidaten: [k('1001', 'l1', 'D'), k('1002', 'l2', 'D'), k('1003', 'l3', 'A'), k('1004', 'l4', 'D')],
-      belege: [beleg('ab1', 'ab', '1001', 'D', { liefertermin: '2026-12-12' }), beleg('r1', 'rechnung', '1001', 'D'), beleg('r2', 'rechnung', '1002', 'D'), beleg('r3', 'rechnung', '1003', 'A'),
+      belege: [beleg('ab1', 'ab', '1001', 'D', { liefertermin: '2026-12-12', lieferangaben: { art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' }, unbekannt: 'x' } }), beleg('r1', 'rechnung', '1001', 'D'), beleg('r2', 'rechnung', '1002', 'D'), beleg('r3', 'rechnung', '1003', 'A'),
         beleg('r4', 'rechnung', '1004', 'D', { betreff: 'Teilrechnung 77' }), beleg('v1', 'ab', '1004', 'D', { zuordnung: { stufe: 'vorschlag', orderIds: ['1004'] } })],
     };
   };
@@ -170,6 +196,7 @@ test('Lauf trocken: Zahlen ja, Datei unveraendert; scharf: Vermerke, Hinweise je
   const alle = leseAlle(f);
   assert.ok(Object.values(alle).every(e => e.status === 'bestellt'), 'kein Schritt geaendert');
   assert.equal(alle['1001::l1'].belegvermerke.ab.liefertermin, '2026-12-12');
+  assert.deepEqual(alle['1001::l1'].belegvermerke.ab.angaben, { art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } }, 'Lieferangaben der AB gehen in fester Form mit');
   assert.equal(alle['1003::l3'].belegvermerke.rechnung.amVersandtag, false, 'Grosshaendler: Rechnung ist Buchhaltung');
   assert.equal(alle['1004::l4'].belegvermerke, undefined, 'Teilrechnung und Vorschlag schreiben nichts');
   assert.deepEqual(s.vorschlaege, { versendet: 1, unterwegs: 1 }, 'Kunde: Versand buchen; Kettler: unterwegs zu uns; Grosshaendler: nichts');
@@ -239,7 +266,7 @@ test('PDF-Angaben: Bestellnummer und Liefertermin aus dem PDF, einmal je Beleg, 
   const b = (id, extra = {}) => ({ id, art: 'rechnung', datum: '2026-12-03T08:00:00Z', von: 'Beleg <beleg@lieferant-d.example>', domain: 'lieferant-d.example', anhaenge: ['Beleg.pdf'], refs: { betreffNummern: [] }, ...extra });
   fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
   fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: {
-    r1: b('r1'), a1: b('a1', { art: 'ab' }), a2: b('a2', { art: 'ab', liefertermin: '2026-12-10' }), fertig: b('fertig', { pdf: { am: 'x', v: 2 } }), alt: b('alt', { datum: '2026-11-01T08:00:00Z' }), ls: b('ls', { art: 'lieferschein' }), scan: b('scan'),
+    r1: b('r1'), a1: b('a1', { art: 'ab' }), a2: b('a2', { art: 'ab', liefertermin: '2026-12-10' }), fertig: b('fertig', { pdf: { am: 'x', v: PDF_VERSION } }), alt: b('alt', { datum: '2026-11-01T08:00:00Z' }), ls: b('ls', { art: 'lieferschein' }), scan: b('scan'),
   } }));
   const mail = text => Buffer.from(`From: beleg@lieferant-d.example\r\nSubject: Beleg\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="g"\r\n\r\n--g\r\nContent-Type: text/plain\r\n\r\nim Anhang\r\n--g\r\nContent-Type: application/pdf; name="Beleg.pdf"\r\nContent-Disposition: attachment; filename="Beleg.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(`%PDF-1.4 ${text}`).toString('base64')}\r\n--g--\r\n`);
   const sitzung = async (zugang, arbeit) => arbeit({
@@ -264,6 +291,80 @@ test('PDF-Angaben: Bestellnummer und Liefertermin aus dem PDF, einmal je Beleg, 
   assert.ok(d.r1.pdf.am && d.a1.pdf.am);
   assert.ok(!JSON.stringify(d).includes('GEHEIM'), 'kein PDF-Text in der Ablage');
   assert.deepEqual(await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang: { benutzer: 'a', passwort: 'test-passwort' } }), { gelesen: 0, offen: 0 });
+});
+
+test('PDF-Angaben einer AB: Woche, Versand ab Werk und Versandart werden gespeichert - auch fuer eine AB, die aelter als eine Woche ist', async () => {
+  const { pdfAngabenNachtragen } = await import('../scripts/lieferbelege.mjs');
+  const dir = privat();
+  const b = (id, extra = {}) => ({ id, art: 'ab', datum: '2026-11-19T06:25:00Z', von: 'Beleg <beleg@lieferant-d.example>', domain: 'lieferant-d.example', anhaenge: ['Auftrag.pdf'], refs: { betreffNummern: [] }, ...extra });
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: {
+    alt: b('alt'), mail: b('mail', { liefertermin: '2026-12-10' }), v2: b('v2', { liefertermin: '2026-12-01', pdf: { am: 'x', v: 2, termin: true } }),
+    rechnung: b('rechnung', { art: 'rechnung' }), uralt: b('uralt', { datum: '2026-10-01T08:00:00Z' }), weg: b('weg'),
+  } }));
+  // Fenster: AB 30 Tage, Rechnung 7 Tage; eine schon gelesene AB alten Stands wird noch einmal gelesen.
+  assert.equal(AB_PDF_TAGE, 30);
+  assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt }).map(x => x.id).sort(), ['alt', 'mail', 'v2', 'weg']);
+  assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt, tage: 90 }).map(x => x.id).sort(), ['alt', 'mail', 'uralt', 'v2', 'weg'], 'das weitere Fenster gilt nur fuer Auftragsbestaetigungen');
+  const AB = 'Komm.:                                 1001 MUSTERMANN GEHEIM\nVersandart:                            UPS Standard\nEine Avisierung vorab ist daher NICHT möglich.\nLiefertermin                           ca. Ende KW 51.2026 abgehend';
+  const mail = nr => Buffer.from(`From: beleg@lieferant-d.example\r\nSubject: Beleg\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="g"\r\n\r\n--g\r\nContent-Type: text/plain\r\n\r\nim Anhang\r\n--g\r\nContent-Type: application/pdf; name="Auftrag.pdf"\r\nContent-Disposition: attachment; filename="Auftrag.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(`%PDF-1.4 BELEG${nr}`).toString('base64')}\r\n--g--\r\n`);
+  const suchen = [];
+  const sitzung = async (zugang, arbeit) => arbeit({
+    suche: async (q) => { suchen.push(q); return [1, 2, 3]; },
+    daten: async () => [{ uid: 1, id: 'alt' }, { uid: 2, id: 'mail' }, { uid: 3, id: 'v2' }],
+    nachricht: async uid => mail(uid),
+  });
+  const analyse = () => ({ text: AB });
+  const zugang = { benutzer: 'a', passwort: 'test-passwort' };
+  const r = await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang });
+  assert.deepEqual(r, { gelesen: 3, offen: 1, mitNummer: 3, mitTermin: 2, nichtGefunden: 1 });
+  assert.match(suchen[0], /newer_than:19d$/, 'die Postfachsuche reicht bis zum aeltesten offenen Beleg');
+  const d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual(d.alt.refs.pdfNummern, ['#1001']);
+  assert.equal(d.alt.liefertermin, '2026-12-18');
+  assert.deepEqual(d.alt.lieferangaben, { kw: { woche: 51, jahr: 2026, teil: 'ende' }, ungefaehr: true, art: 'versand', wortlaut: 'Liefertermin ca. Ende KW 51.2026 abgehend',
+    versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' }, hinweise: ['ohne_avis'] });
+  assert.deepEqual([d.alt.pdf.v, d.alt.pdf.termin], [PDF_VERSION, true]);
+  // Der Termin aus der Mail bleibt; Woche und Wortlaut des PDF gehoeren dann nicht dazu, die Versandart schon.
+  assert.equal(d.mail.liefertermin, '2026-12-10');
+  assert.deepEqual(d.mail.lieferangaben, { versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' }, hinweise: ['ohne_avis'] });
+  // Ein Termin, der schon aus dem PDF kam, wird beim erneuten Lesen ersetzt.
+  assert.equal(d.v2.liefertermin, '2026-12-18');
+  assert.ok(!JSON.stringify(d).includes('GEHEIM'), 'kein PDF-Text in der Ablage');
+  // Nicht im Postfach gefunden: gezaehlt, nach PDF_VERSUCHE nicht mehr geholt.
+  assert.equal(d.weg.pdfFehlt, 1);
+  assert.equal(d.weg.pdf, undefined);
+  for (let i = 1; i < PDF_VERSUCHE; i += 1) await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang });
+  assert.equal(leseBelege(lieferbelegePfad(dir)).belege.weg.pdfFehlt, PDF_VERSUCHE);
+  assert.deepEqual(await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang }), { gelesen: 0, offen: 0 });
+  // Nachhol-Lauf von Hand: Fenster und Menge einstellbar.
+  assert.deepEqual(await pdfAngabenNachtragen({ privatDir: dir, jetzt, sitzung, analyse, zugang, tage: 90, max: 1 }), { gelesen: 0, offen: 1, mitNummer: 0, mitTermin: 0, nichtGefunden: 1 });
+});
+
+test('pdfAngabenSetzen: Angaben nur in erlaubter Form; liest das PDF spaeter keinen Termin mehr, faellt der alte PDF-Termin weg', () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  const b = (id, extra = {}) => ({ id, art: 'ab', datum: '2026-12-01T08:00:00Z', von: 'x@lieferant-d.example', domain: 'lieferant-d.example', anhaenge: ['a.pdf'], refs: {}, ...extra });
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: {
+    a: b('a'), wunsch: b('wunsch', { liefertermin: '2026-12-09', lieferangaben: { art: 'versand' }, pdf: { am: 'x', v: 3, termin: true } }), r: b('r', { art: 'rechnung' }),
+    mail: b('mail', { liefertermin: '2026-12-18', lieferangaben: { kw: { woche: 51, jahr: 2026 }, art: 'versand', wortlaut: 'Lieferwoche KW 51', hinweise: ['ohne_avis'] } }),
+  } }));
+  pdfAngabenSetzen({
+    a: { nummern: [], liefertermin: '2026-12-18', angaben: { kw: { woche: 51, jahr: 2026 }, art: 'unsinn', wortlaut: 'KW 51 <b>', fremd: { tief: 1 } } },
+    wunsch: { nummern: [], liefertermin: null, angaben: null },
+    mail: { nummern: [], liefertermin: null, angaben: { versandart: { text: 'Spedition', weg: 'spedition' }, hinweise: ['annahme_noetig'] } },
+    r: { nummern: [], liefertermin: '2026-12-18', angaben: { art: 'versand' } },
+  }, { privatDir: dir, jetzt });
+  const d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual(d.a.lieferangaben, { kw: { woche: 51, jahr: 2026 }, wortlaut: 'KW 51 b' });
+  assert.deepEqual([d.wunsch.liefertermin, d.wunsch.lieferangaben], [undefined, undefined]);
+  assert.deepEqual([d.r.liefertermin, d.r.lieferangaben], [undefined, undefined], 'nur eine AB traegt Lieferangaben');
+  // Termin und Angaben aus dem Mailtext bleiben; das PDF ergaenzt nur, was dort fehlt.
+  const mitMail = { kw: { woche: 51, jahr: 2026 }, art: 'versand', wortlaut: 'Lieferwoche KW 51', versandart: { text: 'Spedition', weg: 'spedition' }, hinweise: ['ohne_avis', 'annahme_noetig'] };
+  assert.deepEqual([d.mail.liefertermin, d.mail.lieferangaben], ['2026-12-18', mitMail]);
+  // Neulesen: was das PDF frueher beitrug, gilt nicht weiter - was die Mail sagte, schon.
+  pdfAngabenSetzen({ mail: { nummern: [], liefertermin: null, angaben: null } }, { privatDir: dir, jetzt });
+  assert.deepEqual(leseBelege(lieferbelegePfad(dir)).belege.mail.lieferangaben, { kw: { woche: 51, jahr: 2026 }, art: 'versand', wortlaut: 'Lieferwoche KW 51', hinweise: ['ohne_avis'] });
 });
 
 // ---------------------------------------------------------------- Codex-Review #2620, Runde 1

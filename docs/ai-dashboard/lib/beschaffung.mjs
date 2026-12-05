@@ -1,4 +1,6 @@
 /** Kleine gemeinsame Regeln fuer manuell bestaetigten Einkauf - ohne DOM oder Dateizugriff. */
+import { saubereAngaben, terminInWorten } from './ab-termin.mjs';
+
 export function personId(person, fallback = '') {
   return String(person?.id || person?.kuerzel || person?.name || fallback).trim();
 }
@@ -123,7 +125,12 @@ export function beschaffungText(eintrag) {
   const kurz = iso => datumText(iso).slice(0, 6);
   // Gesperrte Vermerke (spaeterer Storno, geloeste Zuordnung) zeigt der Text nicht mehr.
   if (v?.ab && !v.ab.gesperrt && !b.ab) teile.push(`AB da (${kurz(v.ab.datum)}, laut Beleg, noch nicht geprüft)`);
-  if (v?.ab?.liefertermin && !v.ab.gesperrt && !b.ab && !b.liefertermin) teile.push(`Liefertermin laut AB ${datumText(v.ab.liefertermin)} (Vorschlag)`);
+  // Mit den Angaben der AB (Woche, ab Werk oder Ankunft, lib/ab-termin.mjs) steht der Termin so da, wie die AB ihn nennt.
+  const abAngaben = v?.ab && !v.ab.gesperrt ? saubereAngaben(v.ab.angaben) : null;
+  if (v?.ab?.liefertermin && !v.ab.gesperrt && !b.ab && !b.liefertermin) {
+    teile.push(abAngaben ? `Laut AB: ${terminInWorten(v.ab.liefertermin, abAngaben)} (Vorschlag)` : `Liefertermin laut AB ${datumText(v.ab.liefertermin)} (Vorschlag)`);
+  }
+  if (abAngaben?.versandart && eintrag.status === 'bestellt') teile.push(`Versandart laut AB: ${abAngaben.versandart.text}`);
   if (v?.rechnung && !v.rechnung.gesperrt) teile.push(`Rechnung da (${kurz(v.rechnung.datum)})`);
   if (v?.versand && !v.versand.gesperrt) teile.push(`Versandmeldung da (${kurz(v.versand.datum)})`);
   return teile.join(' · ');

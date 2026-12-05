@@ -7,7 +7,9 @@
  *   npm run -s belege -- uebernehmen --datei <json> [--bereiche label,lieferant,stichwort] [--unvollstaendig]
  *   npm run -s belege -- lieferorte                                  # Lieferort aus Lieferschein-PDFs nachtragen (laeuft auch nach uebernehmen)
  *   npm run -s belege -- preise                                      # Einkaufspreise aus AB- und Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen)
- *   npm run -s belege -- pdf-angaben                                 # Bestellnummer und Liefertermin aus AB-/Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen)
+ *   npm run -s belege -- pdf-angaben [--tage 60] [--max 80]          # Bestellnummer, Liefertermin und Versandart aus AB-/Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen);
+ *                                                                    # --tage/--max: aeltere Belege von Hand nachholen (sonst AB 30 Tage, uebrige 7 Tage, 10 je Lauf)
+ *   npm run -s belege -- lieferzeiten                                # Lieferzeit im Shop gegen die Termine der Auftragsbestaetigungen (je Produkt, ohne Kundennamen)
  *   npm run -s belege -- vermerke                                    # Probelauf: was wuerde an Belegvermerken gesetzt (schreibt nichts in den Auftragsfluss)
  *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
  *   npm run -s belege -- schalter [aus|trocken|scharf]               # Schalter der Belegvermerke lesen bzw. setzen
@@ -37,7 +39,8 @@ import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { domainVon, FREEMAIL, pdfNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
-import { lieferterminAusText, teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { abAngabenAusText } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -123,24 +126,33 @@ export async function preiseNachtragen({ privatDir, jetzt = new Date(), sitzung 
 }
 
 /**
- * Unsere Bestellnummer ("#1041", vom Lieferanten als Kommission gedruckt) und - bei einer AB - den Liefertermin aus
- * dem PDF lesen. Damit wird eine Rechnung ohne Nummer im Betreff sicher zuordenbar (ordneZu) und der Dialog
- * "AB pruefen" bekommt den Termin als Vorschlag. Gespeichert werden nur diese Angaben, nie der PDF-Text.
+ * Unsere Bestellnummer ("#1041", vom Lieferanten als Kommission gedruckt) und - bei einer AB - Liefertermin, Kalenderwoche,
+ * Versand ab Werk oder Ankunft und Versandart aus dem PDF lesen (lib/ab-termin.mjs). Damit wird ein Beleg ohne Nummer im
+ * Betreff sicher zuordenbar (ordneZu), und bei der Bestellung steht, was die AB zur Lieferung sagt. Gespeichert werden
+ * nur diese Angaben, nie der PDF-Text.
+ * `tage`/`max` sind fuer den Nachhol-Lauf von Hand (aeltere Belege); die Postfachsuche reicht immer bis zum aeltesten
+ * offenen Beleg zurueck. Eine Mail, die das Postfach nicht mehr hergibt, wird gezaehlt und nach drei Versuchen gelassen.
  * shortcut: eigener Abruf nach preiseNachtragen (zweite kurze IMAP-Sitzung je Lauf) - zusammenlegen, wenn es stoert.
  */
-export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitzung = mitNurLesen, analyse = pdfAnalyse, zugang } = {}) {
-  const offen = pdfAngabenOffen({ privatDir, jetzt }).slice(0, LIEFERORTE_JE_LAUF);
+export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitzung = mitNurLesen, analyse = pdfAnalyse, zugang, tage = null, max = LIEFERORTE_JE_LAUF } = {}) {
+  const alle = pdfAngabenOffen({ privatDir, jetzt, tage });
+  const offen = alle.slice(0, Number.isInteger(max) && max > 0 ? max : LIEFERORTE_JE_LAUF);
   if (!offen.length) return { gelesen: 0, offen: 0 };
-  const texte = await pdfTexte(offen, { privatDir, sitzung, analyse, zugang });
-  if (!texte) return { gelesen: 0, offen: offen.length, fehler: 'kein Postfach-Zugang' };
+  const aeltester = Math.min(...offen.map(b => Date.parse(b.datum)).filter(Number.isFinite));
+  const zeitraum = `${Math.max(10, Math.ceil((jetzt.getTime() - aeltester) / 86400000) + 3)}d`;
+  const texte = await pdfTexte(offen, { privatDir, sitzung, analyse, zugang, zeitraum });
+  if (!texte) return { gelesen: 0, offen: alle.length, fehler: 'kein Postfach-Zugang' };
   const angaben = Object.fromEntries(Object.entries(texte).map(([id, pdfs]) => {
     const text = pdfs.filter(Boolean).join('\n');
     const b = offen.find(x => x.id === id);
-    return [id, { nummern: pdfNummern(text), liefertermin: b?.art === 'ab' ? lieferterminAusText(text, b.datum) : null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
+    const lieferung = b?.art === 'ab' ? abAngabenAusText(text, b.datum) : null;
+    return [id, { nummern: pdfNummern(text), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
       ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text) }];
   }));
+  for (const b of offen) if (!Object.hasOwn(angaben, b.id)) angaben[b.id] = { nichtGefunden: true };
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
-  return { gelesen: n.gelesen, offen: offen.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}) };
+  // offen: was nach diesem Lauf noch zu lesen bleibt - auch ueber die Menge je Lauf hinaus.
+  return { gelesen: n.gelesen, offen: alle.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}), ...(n.nichtGefunden ? { nichtGefunden: n.nichtGefunden } : {}) };
 }
 
 function argWert(args, name) {
@@ -186,7 +198,8 @@ async function main(argv) {
     return 0;
   }
   if (befehl === 'pdf-angaben') {
-    console.log(JSON.stringify(await pdfAngabenNachtragen({ privatDir })));
+    const zahl = name => { const w = Number(argWert(rest, name)); return Number.isInteger(w) && w > 0 ? w : undefined; };
+    console.log(JSON.stringify(await pdfAngabenNachtragen({ privatDir, tage: zahl('--tage') ?? null, max: zahl('--max') })));
     return 0;
   }
   if (befehl === 'vermerke') {
@@ -205,6 +218,11 @@ async function main(argv) {
     console.log((await serverApi(privatDir)).belegMessung().text);
     return 0;
   }
+  if (befehl === 'lieferzeiten') {
+    // Liest nur: Termine der Auftragsbestaetigungen gegen die Lieferzeit auf der Produktseite, je Produkt.
+    console.log((await serverApi(privatDir)).lieferzeitBericht().text);
+    return 0;
+  }
   if (befehl === 'schalter') {
     // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
     const feld = rest[0] === 'still' ? 'still' : 'vermerke';
@@ -219,7 +237,7 @@ async function main(argv) {
     console.log(`${feld === 'still' ? 'Stilles Abhaken' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
-  console.error('Befehle: vermerke | messung | schalter [aus|trocken|scharf] | pdf-angaben | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  console.error('Befehle: vermerke | messung | lieferzeiten | schalter [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 

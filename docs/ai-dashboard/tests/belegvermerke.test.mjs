@@ -88,6 +88,26 @@ test('Muster, Eigenleistung, nicht bestellte Positionen und Belege vor der Beste
   assert.match(alt.gestoppt[0].grund, /vor der Bestellung/);
 });
 
+test('AB vor dem Klick „Bestellt“: gilt, wenn sie nach der Kundenbestellung kam und die Position nie zurückgesetzt wurde', () => {
+  // Kunde bestellt am 14.11., AB kommt am 19.11., „Bestellt“ wird erst am 23.11. eingetragen.
+  const spaet = { status: 'bestellt', bestelltAm: '2026-11-23T07:00:00.000Z' };
+  const ab = extra => beleg('m1', 'ab', ['1001'], { datum: '2026-11-19T06:25:00.000Z', liefertermin: '2026-12-18', ...extra });
+  const k = (eintrag, extra = {}) => [auftrag('1001', [pos('l1', { eintrag })], { datum: '2026-11-14T10:00:00.000Z', ...extra })];
+  const r = plane([ab()], k(spaet));
+  assert.deepEqual(r.gestoppt, []);
+  assert.deepEqual(r.setzen.map(v => [v.art, v.belegId, v.liefertermin]), [['ab', 'm1', '2026-12-18']]);
+  // Zurückgesetzt und neu bestellt: die alte AB gehört zur alten Bestellung.
+  assert.match(plane([ab()], k({ ...spaet, zurueckGesetztAm: '2026-11-22T10:00:00.000Z' })).gestoppt[0].grund, /vor der Bestellung/);
+  // AB älter als die Kundenbestellung oder Bestelldatum unbekannt: bleibt außen vor.
+  assert.match(plane([ab({ datum: '2026-11-10T08:00:00.000Z' })], k(spaet)).gestoppt[0].grund, /vor der Bestellung/);
+  assert.match(plane([ab()], k(spaet, { datum: null })).gestoppt[0].grund, /vor der Bestellung/);
+  // Rechnung und Versandmeldung bleiben streng - aus ihnen werden Versandvorschläge.
+  const streng = plane([beleg('m2', 'rechnung', ['1001'], { datum: '2026-11-19T06:25:00.000Z' })], k(spaet));
+  assert.deepEqual(streng.setzen, []);
+  assert.match(streng.gestoppt[0].grund, /vor der Bestellung/);
+  assert.deepEqual(plane([beleg('m3', 'versand', ['1001'], { datum: '2026-11-19T06:25:00.000Z' })], k(spaet)).setzen, []);
+});
+
 test('AB nur solange die Ware nicht raus ist, Rechnung auch danach (Messung); Ruecknahme bleibt', () => {
   const raus = { status: 'raus', bestelltAm: '2026-12-01T09:00:00.000Z', rausAm: '2026-12-03T12:00:00.000Z' };
   const r = plane([beleg('m1', 'ab', ['1001']), beleg('m2', 'rechnung', ['1001'])], [auftrag('1001', [pos('l1', { eintrag: raus })])]);
@@ -143,6 +163,16 @@ test('Belegvermerke sind keine Bestaetigung: AB fehlt weiter, der Text nennt Bel
   assert.match(t, /Liefertermin laut AB 12\.12\.2026/);
   assert.match(t, /Rechnung da \(03\.12\.\)/);
   assert.doesNotMatch(t, /Bestätigter Liefertermin/);
+  // Mit den Angaben der AB steht der Termin so da, wie die AB ihn nennt - weiter nur als Vorschlag.
+  const mit = { ...e, belegvermerke: { ab: { ...e.belegvermerke.ab, liefertermin: '2026-12-18', angaben: { kw: { woche: 51, jahr: 2026, teil: 'ende' }, ungefaehr: true, art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } } } } };
+  assert.match(beschaffungText(mit), /Laut AB: Versand ab Werk ca\. Ende KW 51 \(bis 18\.12\.\) \(Vorschlag\) · Versandart laut AB: UPS Standard/);
+  assert.equal(lieferantenStand(mit, { jetzt: new Date('2026-12-04T10:00:00Z') }).abFehlt, true);
+  // Nach "AB pruefen" gilt der bestaetigte Termin; die Versandart der AB bleibt als Angabe stehen.
+  const geprueft = beschaffungText({ ...mit, beschaffung: { ab: { nummer: 'A-1' }, liefertermin: '2026-12-18' } });
+  assert.match(geprueft, /Bestätigter Liefertermin 18\.12\.2026/);
+  assert.match(geprueft, /Versandart laut AB: UPS Standard/);
+  assert.doesNotMatch(geprueft, /Vorschlag/);
+  assert.doesNotMatch(beschaffungText({ ...mit, belegvermerke: { ab: { ...mit.belegvermerke.ab, gesperrt: { am: 'x', grund: 'Storno' } } } }), /UPS|KW 51/);
 });
 
 // ---------------------------------------------------------------- Lesen aus Text
