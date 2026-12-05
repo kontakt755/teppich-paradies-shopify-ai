@@ -94,7 +94,7 @@
 
 {%- if tp_uk_parent and tp_uk_parent.links.size > 0 -%}
   <nav
-    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten{% endif %}"
+    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten{% unless balance %} tp-uk--schmal{% endunless %}{% endif %}"
     aria-label="{{ label | default: 'Unterkategorien' | escape }}"
     data-tp-uk
     {{ attributes }}
@@ -422,6 +422,34 @@
     .tp-uk--bildkarten .tp-uk__media {
       width: 72px;
       height: 54px;
+    }
+  }
+
+  /* Paket 4 (Shop Next Level): Typ-Kacheln der Kategorie am Desktop als schmale Zeile
+     mit rundem Bild links statt 112 px hoher Kacheln. Nicht im Kopfbereich mit
+     Spaltenzahl (balance), dort bleiben die Kacheln. Tablet und Handy unveraendert. */
+  @media screen and (min-width: 1025px) {
+    .tp-uk--bildkarten.tp-uk--schmal .tp-uk__pill {
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: var(--tp-abstand-2, 8px);
+      width: auto;
+      height: auto;
+      min-height: var(--tp-knopf-h-klein, 44px);
+      padding: 4px 16px 4px 4px;
+      border-radius: var(--tp-r-pille, 999px);
+      font-size: var(--tp-fs-sm);
+      line-height: 1.2;
+      text-align: left;
+      white-space: nowrap;
+      hyphens: manual;
+    }
+
+    .tp-uk--bildkarten.tp-uk--schmal .tp-uk__media {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--tp-r-pille, 999px);
     }
   }
 

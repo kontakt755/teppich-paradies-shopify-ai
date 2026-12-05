@@ -14,6 +14,9 @@
   Auf Bodenleisten entfaellt Gesamtstaerke ebenfalls: fast alle Leisten liegen
   in "Ueber 12 mm", gewaehlt wird dort nach der Hoehe (Filter Leistenhoehe).
 
+  Seit Paket 4 gilt zusaetzlich fuer jeden Listenfilter einer Kategorie: hoechstens
+  ein Wert mit Treffern und keine Auswahl gesetzt = kein Filter.
+
   @param {object} filter - der Filter
 {%- enddoc -%}
 {%- liquid
@@ -58,6 +61,21 @@
         endif
       endfor
       if tp_fs_treffer <= 1
+        echo 'nein'
+      endif
+    endif
+    # Paket 4 (Shop Next Level): Jede Auswahl ohne Wahl entfaellt auf Kategorieseiten.
+    # Hat ausser einem Wert nichts Treffer (Verfuegbarkeit: nur Auf Lager, Nicht
+    # vorraetig ist leer; Reste: nur eine Farbe), ist die Gruppe nur Rauschen.
+    # Gruppen mit gesetztem Wert bleiben zum Abwaehlen sichtbar.
+    if tp_fs_einwertig == false and filter.type == 'list' and request.page_type == 'collection' and filter.active_values.size == 0
+      assign tp_fs_treffer_alle = 0
+      for tp_fs_wert in filter.values
+        if tp_fs_wert.count > 0
+          assign tp_fs_treffer_alle = tp_fs_treffer_alle | plus: 1
+        endif
+      endfor
+      if tp_fs_treffer_alle <= 1
         echo 'nein'
       endif
     endif

@@ -49,3 +49,19 @@
       position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
     }
   }
+
+  /* Paket 4 (Shop Next Level): am Desktop eine schmale Zeile. Name und Preisbereich
+     stehen auf einer Zeile, die Trefferzahl klein darunter; die Kacheln sind rund
+     ein Drittel niedriger, die erste Produktreihe rueckt hoch. Die Grenzen der
+     Klassen bleiben unveraendert (snippets/tp-preisklassen-def.liquid). */
+  @media screen and (min-width: 1025px) {
+    .tp-pk__kopf { margin-block-end: var(--tp-abstand-2, 8px); }
+    .tp-pk__titel { font-size: var(--tp-fs-md); }
+    .tp-pk__liste { gap: var(--tp-abstand-2, 8px); }
+    .tp-pk__kachel {
+      flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--tp-abstand-2, 8px);
+      padding: 8px 14px; border-radius: var(--tp-r-karte, 10px);
+    }
+    .tp-pk__bereich { font-size: var(--tp-fs-sm); }
+    .tp-pk__anzahl { flex: 0 0 100%; font-size: var(--tp-fs-xs); }
+  }

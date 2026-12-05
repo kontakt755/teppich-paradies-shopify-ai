@@ -149,6 +149,7 @@
           id="sort-label-{{ section_id }}-{{ suffix }}"
         >
           {{- 'actions.sort' | t -}}
+          {%- if status != blank -%}<span class="tp-sort-aktuell">: {{ status }}</span>{%- endif -%}
         </span>
         <span
           class="facets__status h6 desktop:hidden"
@@ -217,6 +218,18 @@
 </sorting-filter-component>
 
 {% stylesheet %}
+  /* Paket 4: am Desktop steht die gewaehlte Sortierung in der Zeile ("Sortieren: Empfohlen");
+     am Handy zeigt sie weiter das Statusfeld. */
+  .tp-sort-aktuell {
+    font-weight: 500;
+  }
+
+  @media screen and (max-width: 749px) {
+    .tp-sort-aktuell {
+      display: none;
+    }
+  }
+
   .sorting-filter__container {
     display: flex;
     align-items: center;

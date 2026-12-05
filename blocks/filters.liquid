@@ -160,7 +160,8 @@
       style="{% render 'spacing-style', settings: block_settings %}{% if block_settings.text_label_case == 'uppercase' %} --facet-label-transform: uppercase;{% endif %}"
     >
       {% if block_settings.enable_filtering %}
-        <h4 class="facets--filters-title">{{ 'content.filters' | t }}</h4>
+        {%- comment -%} Paket 4: h3 statt h4 (nach der h2 "Ihre Preisklasse" folgt sonst ein Sprung), Aussehen bleibt h4 {%- endcomment -%}
+        <h3 class="facets--filters-title h4">{{ 'content.filters' | t }}</h3>
       {% endif %}
 
       <div
