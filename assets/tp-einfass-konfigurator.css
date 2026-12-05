@@ -102,7 +102,7 @@
 .tp-ek__eingabe { position: relative; display: block; }
 /* Eingaberahmen mit mindestens 3:1 zum Grund, Fokus und Fehler 2 px (Rahmen plus Innenlinie). */
 .tp-ek__eingabe input {
-  width: 100%; min-height: 48px; padding: 12px 44px 12px 14px; border: 1px solid var(--tp-ek-line-eingabe); border-radius: var(--tp-ek-r-knopf);
+  width: 100%; min-height: 48px; padding: 10px 44px 10px 14px; border: 1px solid var(--tp-ek-line-eingabe); border-radius: var(--tp-ek-r-knopf);
   background: var(--tp-ek-surface); color: var(--tp-ek-ink); font: inherit; font-size: var(--tp-fs-md); font-weight: 600;
   font-variant-numeric: tabular-nums; -moz-appearance: textfield;
 }
@@ -281,11 +281,13 @@
 .tp-ek__posten > div { display: flex; justify-content: space-between; gap: 12px; color: var(--tp-ek-muted); }
 .tp-ek__posten > div span:last-child { color: var(--tp-ek-ink); font-weight: 600; }
 .tp-ek__summe { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 10px; }
+/* Steht die Summe als Erstes in der Box, gilt nur der Innenabstand der Box (oben wie seitlich). */
+.tp-ek__preis > .tp-ek__summe:first-child { margin-top: 0; }
 .tp-ek__summe span { font-size: var(--tp-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--tp-ek-muted); }
 .tp-ek__summe .tp-ek__summe-werte { display: inline-flex; align-items: baseline; gap: 10px; text-transform: none; letter-spacing: 0; }
 .tp-ek__summe .tp-ek__summe-alt { font-size: var(--tp-fs-md); font-weight: 400; color: var(--tp-ek-muted); text-decoration: line-through; font-variant-numeric: tabular-nums; }
 .tp-ek__summe .tp-ek__summe-alt[hidden] { display: none; }
-.tp-ek__summe strong { font-size: var(--tp-fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.015em; }
+.tp-ek__summe strong { font-size: var(--tp-fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.015em; color: var(--tp-ek-ink); }
 .tp-ek--mass .tp-ek__summe{align-items:center;gap:6px}
 .tp-ek--mass .tp-ek__summe .tp-ek__summe-werte{gap:5px;white-space:nowrap}
 .tp-ek--mass .tp-ek__summe strong{font-size: var(--tp-fs-lg);white-space:nowrap}
@@ -303,7 +305,7 @@
 }
 .tp-ek__cta:hover:not(:disabled) { background: #992a37; }
 .tp-ek__cta:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
-.tp-ek__cta:disabled { background: var(--tp-ek-soft); color: var(--tp-ek-ink); box-shadow: inset 0 0 0 1px var(--tp-ek-line); cursor: not-allowed; }
+.tp-ek__cta:disabled { background: var(--tp-ek-soft); color: var(--tp-ek-ink); box-shadow: inset 0 0 0 1px var(--tp-ek-line-eingabe); cursor: not-allowed; }
 /* Bestaetigt (gruen = Status) und Fehler: weisse Schrift, auch solange der Knopf noch gesperrt ist. */
 .tp-ek__cta.is-done, .tp-ek__cta.is-done:disabled { background: var(--tp-ek-green); color: #fff; box-shadow: none; }
 .tp-ek__cta.is-error, .tp-ek__cta.is-error:disabled, .tp-ek__cta.is-error:hover:not(:disabled) { background: var(--tp-ek-fehler); color: #fff; box-shadow: none; }

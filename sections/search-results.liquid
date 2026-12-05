@@ -279,6 +279,14 @@
 </results-list>
 
 {% stylesheet %}
+  /* Gleiches Raster wie Kopf und Startseite: Inhalt in Containerbreite
+     (Container minus zweimal Rand) statt volle Seitenbreite. Die Spalten des
+     Abschnitts bringen schon 40 px Rand mit, daher -16 px. */
+  @media screen and (min-width: 1100px) {
+    .product-grid-container {
+      padding-inline: max(0px, calc((100% - var(--tp-container, 1240px)) / 2 - 16px));
+    }
+  }
   /* Kompakte Infozeilen ueber dem Raster (Kategorien, Seiten, Ratgeber):
      Beschriftung links, Chips daneben, eine Zeile hoch. Tokens aus
      snippets/tp-gestaltung (Paket 1) mit Rueckfallwert. */

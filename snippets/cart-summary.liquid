@@ -574,6 +574,11 @@
     margin-block-start: var(--gap-xs);
   }
 
+  /* Ohne Ratenzahlungs-Angebot bleibt die Huelle leer und erzeugte nur einen doppelten Abstand */
+  .cart-totals__installments:not(:has(shopify-payment-terms)) {
+    display: none;
+  }
+
   .cart-note {
     width: 100%;
   }

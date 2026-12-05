@@ -83,7 +83,9 @@
   {% liquid
     for option in tp_sort_options
       if option.value == sort_by
-        assign status = option.name
+        assign tp_n1 = option.name | slice: 0 | upcase
+        assign tp_n2 = option.name | slice: 1, 80
+        assign status = tp_n1 | append: tp_n2
       endif
     endfor
   %}
@@ -105,13 +107,18 @@
         {% endif %}
       >
         {% for option in tp_sort_options %}
+          {%- liquid
+            assign tp_n1 = option.name | slice: 0 | upcase
+            assign tp_n2 = option.name | slice: 1, 80
+            assign tp_name = tp_n1 | append: tp_n2
+          -%}
           <option
             value="{{ option.value }}"
             {% if option.value == sort_by %}
               selected
             {% endif %}
           >
-            {{ option.name }}
+            {{ tp_name }}
           </option>
         {% endfor %}
       </select>
@@ -169,6 +176,11 @@
       >
         <div class="sorting-filter__options-inner">
           {% for option in tp_sort_options %}
+            {%- liquid
+              assign tp_n1 = option.name | slice: 0 | upcase
+              assign tp_n2 = option.name | slice: 1, 80
+              assign tp_name = tp_n1 | append: tp_n2
+            -%}
             <label
               for="sort-option-{{ option.value }}-{{ section_id }}-{{ suffix }}"
             >
@@ -187,7 +199,7 @@
                   {% endif %}
                   value="{{ option.value }}"
                   class="sorting-filter__input"
-                  data-option-name="{{ option.name }}"
+                  data-option-name="{{ tp_name }}"
                   {% if option.value == sort_by %}
                     checked
                   {% endif %}
@@ -196,7 +208,7 @@
                 <span class="svg-wrapper icon-checkmark sorting-filter__checkmark">
                   {{- 'icon-checkmark.svg' | inline_asset_content -}}
                 </span>
-                <span class="sorting-filter__label">{{ option.name }}</span>
+                <span class="sorting-filter__label">{{ tp_name }}</span>
               </div>
             </label>
           {% endfor %}

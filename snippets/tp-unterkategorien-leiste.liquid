@@ -413,10 +413,13 @@
   }
 
   @media screen and (max-width: 1024px) {
+    /* 108 px und kleiner Innenabstand: "Teppichboeden" und "Teppichfliesen" passen
+       in eine Zeile, Trennung nur noch von Hand (Designrichtung: kein "Teppichbö-den"). */
     .tp-uk--bildkarten .tp-uk__pill {
-      width: 96px;
+      width: 108px;
       min-height: 108px;
-      padding: 10px 11px;
+      padding: 10px 6px;
+      hyphens: manual;
     }
 
     .tp-uk--bildkarten .tp-uk__media {

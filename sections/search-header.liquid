@@ -41,6 +41,14 @@
 </div>
 
 {% stylesheet %}
+  /* Gleiches Raster wie Kopf und Startseite: Inhalt in Containerbreite
+     (Container minus zweimal Rand) statt volle Seitenbreite. Die Spalten des
+     Abschnitts bringen schon 40 px Rand mit, daher -16 px. */
+  @media screen and (min-width: 1100px) {
+    .section--page-width:has(> .search-page__header) {
+      padding-inline: max(0px, calc((100% - var(--tp-container, 1240px)) / 2 - 16px));
+    }
+  }
   /* Suchbegriff statt zweitem Suchfeld: eine Zeile, Grau, normale Schreibweise */
   .tp-sh__begriff {
     margin: var(--tp-abstand-2, 8px) 0 0;

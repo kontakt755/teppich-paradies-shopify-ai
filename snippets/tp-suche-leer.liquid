@@ -81,6 +81,11 @@
     .tp-suche-leer--hinweis {
       margin-inline: var(--page-margin, 16px);
     }
+
+    /* Keine Treffer: derselbe Seitenrand, sonst klebt der Text am Bildschirmrand */
+    .tp-suche-leer:not(.tp-suche-leer--hinweis) {
+      margin-inline: var(--page-margin, 16px);
+    }
   }
 
   .tp-suche-leer--hinweis .tp-suche-leer__titel {

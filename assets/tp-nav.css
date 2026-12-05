@@ -1048,6 +1048,7 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
      --tp-pad aus assets/tp-startseite.css). */
   #header-component .header__row--top .header__columns,
   #header-component .header__row--bottom .header__columns {
+    width: 100%;
     max-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
     margin-inline: auto;
   }
@@ -1062,9 +1063,15 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   /* Das Mega-Menue-Fenster nutzt dieselbe Inhaltsbreite wie der Kopf. */
   .header-menu .menu-list__submenu-inner.menu-list__submenu-inner {
     padding-inline: max(
-      var(--tp-pad, 24px),
+      40px,
       calc((100% - var(--tp-container, 1240px)) / 2 + var(--tp-pad, 24px))
     );
+  }
+
+  /* Der Abschnitt im Fenster bringt seine eigenen 40-px-Raender mit; sonst
+     stuenden die Karten 40 px weiter innen als Kopf und Inhalt. */
+  .header-menu .menu-list__submenu-inner > .section {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
   }
 
   /* Panelhoehe passt immer in den Bildschirm und scrollt innen (vorher nur bei
@@ -1314,3 +1321,24 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
 .tp-vnav__art-zeile { display: grid; gap: 4px; }
 .tp-vnav__art-zeile dt { font-size: 13px; font-weight: 600; }
 .tp-vnav__art-zeile dd { margin: 0; }
+
+/* Mega-Menue: Kartentitel in der Inhaltsbreite des Rasters (1192 px statt 1360).
+   Fuenf Karten je Reihe sind dort nur rund 125 px breit; Titel in --tp-fs-sm,
+   kleinere Innenabstaende, Pfeil weiter aussen und kontrollierte Silbentrennung
+   (nur lange Woerter, Teppich-boeden statt Teppichb/oeden). */
+@media screen and (min-width: 990px) {
+  .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__body {
+    padding: 0.75rem 0.75rem 0.85rem;
+  }
+
+  .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__title {
+    font-size: var(--tp-fs-sm, 0.875rem);
+    hyphens: auto;
+    -webkit-hyphens: auto;
+    hyphenate-limit-chars: 9 4 4;
+  }
+
+  .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__arrow {
+    right: 0.7rem;
+  }
+}

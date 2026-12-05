@@ -42,7 +42,7 @@
 .tp-tep :focus-visible { outline: 2px solid var(--tp-tep-ink); outline-offset: 3px; }
 .tp-tep-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.tp-tep-wrap { width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px); }
+.tp-tep-wrap { width: 100%; max-width: var(--tp-container, 1240px); margin: 0 auto; padding: 0 var(--tp-pad, 24px); } /* SNL: gleiche Raster-Kanten wie Kopf und Startseite */
 .tp-tep-sec { padding: clamp(40px, 6vw, 84px) 0; }
 .tp-tep-sec--sand { background: var(--tp-tep-sand); }
 .tp-tep-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: clamp(20px, 3vw, 36px); }

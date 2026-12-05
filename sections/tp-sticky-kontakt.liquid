@@ -52,6 +52,8 @@
   .tp-sticky--show { transform: none; }
   .tp-sticky .tp-s-btn { min-height: var(--tp-knopf-h-klein, 44px); font-size: var(--tp-fs-sm); padding: 0 6px; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; border-radius: var(--tp-r-knopf, 6px); }
   .tp-sticky .tp-s-btn svg { width: 18px; height: 18px; }
+  .tp-sticky .tp-s-btn svg { flex: none; }
+  @media (max-width: 359px) { .tp-sticky .tp-s-btn svg { display: none; } .tp-sticky .tp-s-btn { justify-content: center; } }
   @media (max-width: 767px) { .tp-sticky { display: grid; } body { padding-bottom: 64px; } }
   @media (prefers-reduced-motion: reduce) { .tp-sticky { transition: none; } }
 

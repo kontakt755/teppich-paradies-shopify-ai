@@ -40,7 +40,7 @@
     {%- elsif cart.total_price >= tp_cart_versandfrei_cent -%}
       <strong>Versandkostenfrei in Deutschland.</strong>
       {%- comment -%} Schwelle mitnennen: Kopf und Fuss nennen sie auch (Paket 8, eine Quelle: "TP Versand") {%- endcomment -%}
-      {%- if settings.tp_versand_frei_ab != blank %} Ab {{ settings.tp_versand_frei_ab }} € Bestellwert.{% endif -%}
+      {%- if settings.tp_versand_frei_ab != blank %} Ab {{ settings.tp_versand_frei_ab }}&nbsp;€ Bestellwert.{% endif -%}
     {%- elsif settings.tp_versand_preis != blank -%}
       {%- comment -%}
         Unter der Schwelle Versandbetrag und Rest nennen (Rundgang 2026-10-26,

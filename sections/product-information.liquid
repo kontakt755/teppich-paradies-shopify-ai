@@ -271,7 +271,8 @@
     z-index: calc(var(--layer-sticky) - 1); /* Below sticky header */
     box-sizing: border-box;
     width: 100%;
-    padding: var(--padding-sm) max(var(--tp-abstand-5, 24px), calc((100% - var(--tp-container, 1240px)) / 2));
+    /* Kanten wie Kopf und Fuss: Container minus Rand (assets/tp-nav.css) */
+    padding: var(--padding-sm) max(var(--tp-abstand-5, 24px), calc((100% - var(--tp-container, 1240px)) / 2 + var(--tp-pad, 24px)));
     padding-bottom: max(var(--padding-sm), env(safe-area-inset-bottom));
     border-top: 1px solid var(--tp-linie, #e6e0d8);
     background-color: var(--color-background, #fff);

@@ -167,7 +167,6 @@
           <p class="main-collection-grid__empty-wege">
             <a class="main-collection-grid__empty-link" href="{{ routes.root_url }}pages/muster">Kostenlose Muster bestellen</a>
             {%- if tp_pg_tel != blank -%}
-              <span aria-hidden="true">·</span>
               <a class="main-collection-grid__empty-link" href="tel:{{ tp_pg_tel_href }}">Beratung: {{ tp_pg_tel }}</a>
             {%- endif -%}
           </p>
@@ -309,7 +308,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: var(--tp-abstand-2, 8px) var(--tp-abstand-3, 12px);
+    gap: 0 var(--tp-abstand-5, 24px);
     margin: 0;
     font-size: var(--tp-fs-sm);
   }

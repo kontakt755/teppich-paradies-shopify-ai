@@ -161,8 +161,9 @@
           </span>
         </label>
       </div>
-      <p class="tp-ek__grenzen" data-grenzen data-messhilfe="{{ block.settings.messhilfe | escape }}">Zentimetergenau von {{ tp_lz_min }} bis {{ tp_lz_max }} cm je {% if tp_lz_laeufer %}Läufer{% else %}Stück{% endif %}.{% if block.settings.messhilfe != blank %} {{ block.settings.messhilfe | escape }}{% endif %}</p>
+      {%- comment -%} Die Meldung steht direkt unter den Feldern, vor den Grenzen (wie im Einfass-Konfigurator). {%- endcomment -%}
       <p class="tp-ek__fehler" role="alert" data-fehler hidden></p>
+      <p class="tp-ek__grenzen" data-grenzen data-messhilfe="{{ block.settings.messhilfe | escape }}">Zentimetergenau von {{ tp_lz_min }} bis {{ tp_lz_max }} cm je {% if tp_lz_laeufer %}Läufer{% else %}Stück{% endif %}.{% if block.settings.messhilfe != blank %} {{ block.settings.messhilfe | escape }}{% endif %}</p>
     </div>
 
     {%- if tp_lz_laeufer -%}
@@ -312,6 +313,8 @@
   .tp-lz--kacheln .tp-lz__einfassung { max-width: none; }
   .tp-lz--kacheln .tp-lz__einfassung select { display: none; }
   .tp-lz .tp-lz__kacheln { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  /* Kachel fuellt ihre Rasterzelle (das Theme setzt label sonst auf flex, die Karte schrumpft auf den Text). */
+  .tp-lz .tp-lz__kacheln .tp-ek__form { display: grid; min-width: 0; }
   /* Seitlich Platz fuer den Haken der gewaehlten Kachel. */
   .tp-lz .tp-lz__kacheln .tp-ek__form-karte { flex-direction: column; gap: 2px; min-height: 56px; padding: 8px 24px; font-size: var(--tp-fs-sm); }
   .tp-lz .tp-lz__kacheln--farbe { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }

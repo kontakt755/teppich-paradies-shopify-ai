@@ -647,6 +647,11 @@
     white-space: nowrap;
   }
 
+  /* Rueckweg-Link bricht nicht mitten im Wort um ("Zum / Produkt") */
+  .cart-items .tp-cart-mengenhinweis a {
+    white-space: nowrap;
+  }
+
   /* Mass-Signatur: Preise, Flaechen und Masse mit Tabellenziffern */
   .cart-items__price,
   .cart-items__flaeche,
@@ -938,10 +943,14 @@
     height: auto;
   }
 
+  /* Leerer Warenkorb: Knopf "Weiter" in der gemeinsamen Hoehe (48 px, 6 px Ecken) */
   .cart-items__empty-button {
     margin-top: var(--margin-md);
     padding-inline: var(--padding-4xl);
-    padding-block: var(--padding-lg);
+    padding-block: 0;
+    min-height: var(--tp-knopf-h, 48px);
+    border-radius: var(--tp-r-knopf, 6px);
+    font-weight: 600;
   }
 
   /* Error message */

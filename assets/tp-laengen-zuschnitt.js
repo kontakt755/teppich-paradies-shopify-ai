@@ -381,7 +381,7 @@
       }
       var hilfe = grenzen.getAttribute('data-messhilfe') || '';
       var gesamt = !laeufer && Number(d.min_gesamt_cm) > 0 ? ' Mindestens ' + gesamtGrenze(Number(d.min_gesamt_cm)) + '.' : '';
-      grenzen.textContent = 'Zentimetergenau von ' + d.min_cm + ' bis ' + maxCm + ' cm je Stück' + (d.stangen ? ', in einem Stück aus einer Stange geschnitten.' : '.') + gesamt + (hilfe ? ' ' + hilfe : '');
+      grenzen.textContent = 'Zentimetergenau von ' + d.min_cm + ' bis ' + maxCm + ' cm je ' + (laeufer ? 'Läufer' : 'Stück') + (d.stangen ? ', in einem Stück aus einer Stange geschnitten.' : '.') + gesamt + (hilfe ? ' ' + hilfe : '');
     }
 
     // Wie im Einfass-Konfigurator: Farbwahl meldet ihre Variante per
@@ -517,6 +517,12 @@
       });
       fehler.textContent = erg.fehler;
       fehler.hidden = !erg.fehler;
+      // Nur Anzeige: das beanstandete Feld rot umranden. Welche Eingabe gemeint ist,
+      // steht im Wortlaut der Meldung aus rechnen(); Servicemeldungen treffen kein Feld.
+      var feldAnzahl = /Bitte die (Anzahl|Stückzahl) angeben|je Bestellung/.test(erg.fehler);
+      var feldLaenge = !!erg.fehler && !feldAnzahl && !/nicht bestellbar/.test(erg.fehler);
+      inLaenge.setAttribute('aria-invalid', feldLaenge ? 'true' : 'false');
+      inAnzahl.setAttribute('aria-invalid', feldAnzahl ? 'true' : 'false');
       if (schraubenText) {
         var je = sv && erg.ok ? lochzahl(erg.laenge, d.schrauben.rand_mm, d.schrauben.lochabstand_mm) : 0;
         var bedarf = je * (erg.ok ? erg.anzahl : 0);
@@ -533,7 +539,7 @@
         rechenzeile.textContent = '';
         rechnung.hidden = false;
         cta.disabled = true;
-        if (!inFlight) cta.textContent = erg.fehler ? 'In den Warenkorb' : 'Bitte Länge eingeben';
+        if (!inFlight) cta.textContent = feldLaenge ? 'Bitte Länge prüfen' : feldAnzahl ? 'Bitte Anzahl prüfen' : erg.fehler ? 'In den Warenkorb' : 'Bitte Länge eingeben';
         return;
       }
       stand = { erg: erg, variante: v, einfassung: ef, bandfarbe: band, schraube: schraube ? sv : null, art: a, packung: packung };

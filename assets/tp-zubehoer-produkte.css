@@ -102,6 +102,15 @@
   hyphens: manual;
 }
 
+/* Beliebtes Zubehoer (Karussell, Horizon-Titelblock ohne feste Zeilen): Titel
+   reservieren zwei Zeilen, damit die Preiszeilen der Karten auf einer Linie
+   stehen. Teppich nach Mass behaelt sein eigenes Verhalten (siehe oben). */
+.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content [role='heading'] {
+  min-height: calc(1.3em * 2);
+  min-height: 2lh;
+  hyphens: manual;
+}
+
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .tp-zubehoer-produkte .card-gallery .product-media__image {
     transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, cubic-bezier(0.2, 0.6, 0.2, 1));

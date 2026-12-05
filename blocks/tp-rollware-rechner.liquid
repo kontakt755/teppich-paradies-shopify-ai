@@ -321,7 +321,7 @@
         Knopf nach dem Sprung zum Feld ausserhalb des Bildes. Nur Anzeige:
         der Klick-Handler blendet sie ein, jede Eingabe wieder aus.
       {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-leer-{{ tp_rc_id }}" data-error-leer hidden>Bitte Länge in cm eingeben – z. B. 400.</p>
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-leer-{{ tp_rc_id }}" data-error-leer hidden>Bitte Länge in cm eingeben – z.&nbsp;B.&nbsp;400.</p>
       {%- if tp_rc_bestand_gefuehrt -%}
         <p class="tp-rwc-note" data-rollbestand>
           {%- if tp_rc_max_laenge_cm >= 100 -%}
@@ -1180,7 +1180,7 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-details p { margin: 6px 0 0; line-height: 1.5; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta {
-    display: block; width: 100%; min-height: 54px; padding: 16px 18px; border: 0;
+    display: block; width: 100%; min-height: 54px; padding: 15px 18px; border: 1px solid transparent; /* Rahmen immer da: wartend (Sand mit Linie) und bereit (Rot) sind gleich hoch */
     border-radius: var(--style-border-radius-buttons-primary, 8px);
     background: var(--tp-hauptaktion, #B0303F); color: #fff; font: inherit; font-size: var(--tp-fs-md); font-weight: 700; cursor: pointer;
   }
