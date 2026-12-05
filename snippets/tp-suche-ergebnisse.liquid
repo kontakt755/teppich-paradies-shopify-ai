@@ -343,7 +343,7 @@
     {%- endif -%}
 
     <div class="tp-se__fuss">
-      <a role="option" class="tp-se__alle" data-tp-typ="alle" href="{{ tp_se_alle_url }}">Alle Ergebnisse für „{{ tp_se_begriff }}“ anzeigen<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a role="option" class="tp-se__alle" data-tp-typ="alle" href="{{ tp_se_alle_url }}">Alle Ergebnisse für „{{ tp_se_begriff }}“ anzeigen</a>
     </div>
   {%- endif -%}
 </div>
@@ -353,10 +353,9 @@
      jeweils mit Ersatzwert, weil das Suchfenster auf jeder Seite steht. */
   .tp-se {
     --tp-se-ink: var(--tp-ink, #1d1a17);
-    --tp-se-muted: var(--tp-muted, #655e57);
-    --tp-se-line: var(--tp-line, #e6e0d8);
-    --tp-se-bg-2: var(--tp-bg-2, #f6f2ec);
-    --tp-se-red: var(--tp-red, #b0303f);
+    --tp-se-muted: var(--tp-muted, #595959);
+    --tp-se-line: var(--tp-linie, #e6e0d8);
+    --tp-se-bg-2: var(--tp-flaeche-2, #f6f2ec);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 18px 32px;
@@ -414,14 +413,19 @@
     align-items: center;
     min-height: 40px;
     padding: 0 14px;
-    border-radius: 999px;
+    border-radius: var(--tp-r-pille, 999px);
     border: 1px solid var(--tp-se-line);
     background: var(--tp-se-bg-2);
     color: var(--tp-se-ink);
     font-size: var(--tp-fs-sm);
     font-weight: 500;
     text-decoration: none;
-    transition: border-color 0.15s, background 0.15s;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tp-se__chip {
+      transition: border-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease), background-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease);
+    }
   }
 
   /* styled_text der Shopify-Vorschlaege markiert den Treffer mit <mark>/<strong>;
@@ -435,7 +439,7 @@
     min-height: 44px;
     padding: 0 10px;
     margin: 0 -10px;
-    border-radius: 8px;
+    border-radius: var(--tp-r-knopf, 6px);
     color: var(--tp-se-ink);
     font-size: var(--tp-fs-md);
     font-weight: 500;
@@ -453,10 +457,8 @@
   .tp-se__artikel-art {
     flex: none;
     font-size: var(--tp-fs-xs);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--tp-se-red);
+    font-weight: 500;
+    color: var(--tp-se-muted);
   }
 
   .tp-se__produkt {
@@ -466,15 +468,16 @@
     gap: 14px;
     padding: 6px 10px;
     margin: 0 -10px;
-    border-radius: 10px;
+    border-radius: var(--tp-r-karte, 10px);
     color: var(--tp-se-ink);
     text-decoration: none;
   }
 
+  /* Einheitliches Bild: quadratisch, Sand als Grund, gleicher Radius wie die Karten */
   .tp-se__bild {
     width: 64px;
     height: 64px;
-    border-radius: 8px;
+    border-radius: var(--tp-r-karte, 10px);
     overflow: hidden;
     background: var(--tp-se-bg-2);
     flex: none;
@@ -510,15 +513,19 @@
     text-underline-offset: 3px;
   }
 
+  /* Eine Preiszeile: Preis und (falls vorhanden) Streichpreis nebeneinander,
+     Ziffern tabellarisch (Mass-Signatur). */
   .tp-se__preis {
     font-size: var(--tp-fs-md);
-    font-weight: 700;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
     line-height: 1.25;
   }
 
-  .tp-se__preis .price__sale { display: flex; flex-direction: column; align-items: flex-end; }
+  .tp-se__preis .price__sale { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; align-items: baseline; }
+  .tp-se__preis .tp-rabatt-badge { display: none; }
   .tp-se__preis .compare-at-price { font-size: var(--tp-fs-xs); font-weight: 400; color: var(--tp-se-muted); }
   .tp-se__preis .tp-price-card-package,
   .tp-se__preis .volume-pricing-note { display: none; }
@@ -549,14 +556,13 @@
     min-height: 44px;
     padding: 0 12px;
     margin: 0 -12px;
-    border-radius: 8px;
-    color: var(--tp-se-red);
+    border-radius: var(--tp-r-knopf, 6px);
+    color: var(--tp-se-ink);
     font-size: var(--tp-fs-md);
     font-weight: 600;
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
-
-  .tp-se__alle svg { width: 18px; height: 18px; }
 
   /* Horizon zentriert .predictive-search-results__no-results:last-child;
      hier bleibt alles linksbuendig wie der Rest der Schnellsuche. */
@@ -574,7 +580,7 @@
     .tp-se__produkt { grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: 4px 12px; padding: 8px; margin: 0 -8px; }
     .tp-se__bild { width: 56px; height: 56px; grid-row: 1 / span 2; }
     .tp-se__preis { grid-column: 2; text-align: left; font-size: var(--tp-fs-sm); }
-    .tp-se__preis .price__sale { flex-direction: row; gap: 8px; align-items: baseline; }
+    .tp-se__preis .price__sale { justify-content: flex-start; }
     .tp-se__titel { font-size: var(--tp-fs-sm); }
   }
 {% endstylesheet %}
