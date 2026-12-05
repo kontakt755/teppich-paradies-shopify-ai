@@ -897,7 +897,7 @@ function ohneBestellungGrund(p) {
   return p.route === ROUTE.SAMPLE_CUT ? 'Muster wird selbst zugeschnitten' : 'Muster aus dem eigenen Musterlager';
 }
 
-function musterMail(gruppen, { st, absender, statusAlle, adressen, jetzt, ziel }) {
+function musterMail(gruppen, { st, absender, statusAlle, adressen, jetzt, ziel, probestueck = false }) {
   const alle = gruppen.flatMap(g => g.positionen ?? []).map(p => schlankePosition(p, statusAlle, jetzt));
   const offen = alle.filter(p => p.gruppe === 'zuBestellen');
   const lieferung = MUSTER_LIEFERUNG.includes(ziel) ? ziel : st.muster.lieferung;
@@ -916,7 +916,9 @@ function musterMail(gruppen, { st, absender, statusAlle, adressen, jetzt, ziel }
   const person = st.muster.ansprechperson;
   const { anrede, gruss } = rahmen({ st, absender, anredeStandard: person ? `Guten Tag ${person},` : 'Sehr geehrte Damen und Herren,' });
   const du = st.mail.duzen;
-  const zeilen = [anrede, '', du ? 'bitte schick uns folgende Muster:' : 'bitte senden Sie uns folgende Muster:', ''];
+  // Probestueck (muster-bestellautomatik.mjs): bezahlte Ware 2 x 1 m, je Farbe eines - nie als "Muster" angefragt.
+  const was = probestueck ? 'Probestücke (2 × 1 m)' : 'Muster';
+  const zeilen = [anrede, '', du ? `bitte schick uns folgende ${was}:` : `bitte senden Sie uns folgende ${was}:`, ''];
   if (st.kundennummer) zeilen.push(`Unsere Kundennummer: ${st.kundennummer}`, '');
   const nachBezeichnung = st.muster.nachBezeichnung;
   const musterZeile = (p, nr) => {
@@ -939,13 +941,14 @@ function musterMail(gruppen, { st, absender, statusAlle, adressen, jetzt, ziel }
     // (Inhaberentscheidung 2026-10-01). Auch kein Farbname: es sind unsere Shop-Farbwoerter -
     // die Bezeichnung des Herstellers (muster.nachBezeichnung) ist dagegen seine eigene.
     for (const p of aufgenommen) {
-      zeilen.push(`${p.menge}× ${artikelKopf(p, { nachBezeichnung })}`);
+      // Probestueck ohne Farbnummer: nur die Artikelnummer nennt die Farbe - die Serienbezeichnung allein nicht.
+      zeilen.push(probestueck ? `1× Probestück 2 × 1 m · ${artikelKopf(p, { nachBezeichnung: nachBezeichnung && !!p.farbnummer })}` : `${p.menge}× ${artikelKopf(p, { nachBezeichnung })}`);
     }
     zeilen.push('');
   }
   zeilen.push('Vielen Dank.', '', gruss);
   const stueck = aufgenommen.reduce((s, p) => s + Number(p.menge || 0), 0);
-  const betreff = lieferung !== 'kunde' ? 'Musterbestellung' : ['Musterbestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, `${stueck} Muster`, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
+  const betreff = probestueck ? 'Bestellung Probestücke 2 × 1 m' : lieferung !== 'kunde' ? 'Musterbestellung' : ['Musterbestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, `${stueck} Muster`, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
   return fertigeMail({
     st, art: 'muster', an: st.muster.mail, betreff, zeilen, aufgenommen, fehlt,
     extra: { gruppe: null, route: 'MUSTER', lieferziel: lieferung ?? null, bereitsBestellt: alle.length - offen.length, ohneBestellung },
@@ -1022,7 +1025,7 @@ export class LieferantenFehler extends Error {}
  * @param {string} [p.kettelwege]  nur Ware: Wahl je Teppich, siehe leseKettelwege()
  * @returns {{lieferant:string, name:string, art:string, mails:object[]}}
  */
-export function bestellmail({ modell, lieferant, art = 'ware', gruppe = null, ziel = null, kettelwege = '', statusAlle = {}, stammdaten = null, jetzt = new Date() } = {}) {
+export function bestellmail({ modell, lieferant, art = 'ware', gruppe = null, ziel = null, kettelwege = '', probestueck = false, statusAlle = {}, stammdaten = null, jetzt = new Date() } = {}) {
   const id = kennung(lieferant);
   if (!id) throw new LieferantenFehler('lieferant ist Pflicht');
   if (!['ware', 'muster'].includes(art)) throw new LieferantenFehler('art muss "ware" oder "muster" sein');
@@ -1030,7 +1033,7 @@ export function bestellmail({ modell, lieferant, art = 'ware', gruppe = null, zi
     throw new LieferantenFehler(art === 'ware' ? 'ziel muss "kunde", "laden" oder "kettler" sein' : 'ziel muss "kunde" oder "laden" sein');
   }
   const st = stammdatenFuer(stammdaten, id);
-  const kontext = { st, absender: stammdaten?.absender ?? null, statusAlle, adressen: kundenAdressen(modell), jetzt, ziel, kettelwege: leseKettelwege(kettelwege) };
+  const kontext = { st, absender: stammdaten?.absender ?? null, statusAlle, adressen: kundenAdressen(modell), jetzt, ziel, probestueck: probestueck === true, kettelwege: leseKettelwege(kettelwege) };
   let mails;
   let fragen = [];
   if (art === 'muster') {
