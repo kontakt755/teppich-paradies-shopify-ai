@@ -107,8 +107,11 @@
     {% if slideshow_arrows %}
       {{ slideshow_arrows }}
     {% endif %}
+    {%- comment -%} tp: scrollbarer Bereich muss per Tastatur erreichbar sein (axe scrollable-region-focusable), daher tabindex 0 plus Name {%- endcomment -%}
     <slideshow-slides
-      tabindex="-1"
+      tabindex="0"
+      role="group"
+      aria-label="{{ 'blocks.slider_label' | t }}"
       ref="scroller"
       {% if slideshow_gutters %}
         gutters="{{ slideshow_gutters }}"

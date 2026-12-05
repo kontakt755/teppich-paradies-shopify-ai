@@ -1607,7 +1607,21 @@
             detail: { resource: item, sourceId: root.id, data: { itemCount: gesamtMenge, source: 'product-form-component', sections: erg.sections || undefined } }
           }));
           var drawer = document.querySelector('cart-drawer-component');
-          if (drawer && typeof drawer.open === 'function') { fokusNachWarenkorb(drawer, cta); drawer.open(); }
+          if (drawer && typeof drawer.open === 'function') {
+            fokusNachWarenkorb(drawer, cta);
+            // Nur Fokus: Der Kaufknopf bleibt nach dem Kauf 3 s gesperrt ("Im Warenkorb"). Schliesst der
+            // Kunde das Fenster schon vorher (Escape am Desktop), kann der gesperrte Knopf den Fokus
+            // nicht annehmen und er laege bis zu 3 s auf BODY. Darum die Bestaetigung beim Schliessen beenden.
+            if (erg.ok) {
+              drawer.addEventListener('dialog:close', function () {
+                if (!cta.classList.contains('is-done')) return;
+                clearTimeout(resetTimer);
+                cta.classList.remove('is-done', 'is-error');
+                rechnen();
+              }, { once: true });
+            }
+            drawer.open();
+          }
           // Neu rechnen statt alten Text zurueck: Eingaben koennen sich
           // inzwischen geaendert haben. Die Fehlermeldung bleibt laenger stehen.
           resetTimer = setTimeout(function () { cta.classList.remove('is-done', 'is-error'); rechnen(); }, erg.ok ? 3000 : 8000);

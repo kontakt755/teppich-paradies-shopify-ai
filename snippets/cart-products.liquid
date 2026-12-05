@@ -1228,15 +1228,12 @@
   }
 
   /*
-    Handy: Die Flaeche steht schon fett in der Mengenspalte, die Eigenschaft
-    "Flaeche (...)" darueber nimmt sich zurueck. Die Property bleibt unveraendert
-    an der Zeile; Eigenschaften brechen nicht mitten im Namen um.
+    Handy: Eigenschaften brechen nicht mitten im Namen um. Die Zeile
+    "Flaeche (aufgerundet): 22,00 m2" bleibt sichtbar (Runde 3: Runde 2 hatte sie
+    ausgeblendet, weil die Flaeche schon in der Mengenspalte steht; die
+    aufgerundete Zahl soll aber an der Zeile sichtbar sein).
   */
   @media screen and (max-width: 749px) {
-    .cart-items__table-row:has(:is(.cart-items__flaeche, .tp-cart-menge)) .tp-cart-eig-flaeche {
-      display: none;
-    }
-
     .cart-items__properties dt {
       white-space: nowrap;
     }

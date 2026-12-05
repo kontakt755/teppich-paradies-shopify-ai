@@ -358,8 +358,10 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 12px 11px;
+    justify-content: center;
+    gap: 0;
+    min-height: 64px;
+    padding: 10px 12px;
     border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.14);
     border-radius: var(--style-border-radius-md, 8px);
     background: var(--color-background);
@@ -393,12 +395,10 @@
     cursor: pointer;
   }
 
+  /* Kompakte Kachel (Knopfhoehen-Runde 05.12.2026): Mass und Preis zweizeilig, ohne
+     Symbolbild - das Formbild war bei kleinen Massen winzig. Markup bleibt unveraendert. */
   .tp-gf__buehne {
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    height: var(--tp-gf-buehne);
-    pointer-events: none;
+    display: none;
   }
 
   .tp-gf__form {
@@ -457,7 +457,7 @@
   }
 
   .tp-gf__preis {
-    margin-top: 4px;
+    margin-top: 2px;
     color: var(--color-foreground);
     font-variant-numeric: tabular-nums;
   }
@@ -479,7 +479,7 @@
     }
 
     .tp-gf__karte {
-      padding: 10px 8px 9px;
+      padding: 10px 8px;
     }
 
     .tp-gf__masse {

@@ -272,8 +272,12 @@
      Produktbereich stand vorher auf 40 bis 1400, Kopf und Leiste auf 124 bis
      1316. Gilt nur im Produktbereich; die Abschnitte darunter haben eigene
      Einstellungen. */
-  @media screen and (min-width: 750px) {
+  /* Erst ab 1280 px und mit width: 100 %: als Rasterkind mit margin auto
+     schrumpfte das Element sonst auf seinen Inhalt, die Galerie war zwischen
+     750 und 1199 px 0 px breit (Nachpruefung Runde 3). */
+  @media screen and (min-width: 1280px) {
     .product-information__grid {
+      width: 100%;
       max-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
       margin-inline: auto;
     }

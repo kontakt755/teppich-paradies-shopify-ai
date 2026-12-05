@@ -41,6 +41,7 @@
           class="tp-hs__input"
           type="search"
           name="q"
+          {%- if search.performed and search.terms != blank %} value="{{ search.terms | escape }}" onfocus="this.select()"{%- endif %}
           placeholder="{{ section.settings.platzhalter | escape }}"
           autocomplete="off"
           autocapitalize="off"

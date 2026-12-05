@@ -139,7 +139,10 @@
 @media (max-width: 699px) {
   .tp-tep-rechner__zeile { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .tp-tep-rechner__los { grid-column: 1 / -1; }
-  .tp-tep-rechner__liste { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  /* Mass-Ergebnis am Handy: eine Karte je Zeile, Bild links klein, Text rechts (Inhaber 04.12.) */
+  .tp-tep-rechner__liste { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .tp-tep-rechner__link { grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 12px; height: auto; }
+  .tp-tep-rechner__bild { aspect-ratio: 1 / 1; border-radius: var(--tp-r-s, 8px); }
   .tp-tep-rechner__betrag { font-size: var(--tp-fs-lg); }
 }
 
@@ -285,6 +288,11 @@ a.tp-tep-trust__item:hover { border-color: var(--tp-tep-ink); }
   .tp-tep-hero .tp-tep-lead { font-size: var(--tp-fs-md); }
   .tp-tep-hero .tp-tep-rechner { padding: 12px; }
   .tp-tep-hero .tp-format-links { margin: 0; }
+  /* Kopf kuerzen (Handy): Einleitung auf zwei Zeilen, Formate in einer Wischzeile statt vier Zeilen */
+  .tp-tep-hero .tp-tep-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .tp-tep-hero .tp-format-links { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
+  .tp-tep-hero .tp-format-links::-webkit-scrollbar { display: none; }
+  .tp-zubehoer-produkte--teppich .tp-zubehoer-produkte__intro { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .tp-tep-hero .tp-tep-actions { align-items: center; justify-content: space-between; gap: 4px 12px; }
   .tp-tep-hero .tp-tep-actions .tp-tep-btn { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 16px; font-size: var(--tp-fs-sm); }
   .tp-tep-hero .tp-tep-rechner__alle { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--tp-fs-sm); }

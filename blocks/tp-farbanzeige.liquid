@@ -105,6 +105,15 @@
     flex-wrap: wrap;
     padding-block: 0.35rem;
     line-height: 1.3;
+    color: var(--tp-ink);
+  }
+
+  /* Leer (kein Name, kein Hinweis) darf kein Flex-Kind im Gruppenabstand sein:
+     ein leeres Element kostete sonst 28 px Leerabstand. [hidden] setzt tp-farbe.js,
+     das display:flex oben wuerde es sonst ueberstimmen. */
+  .tp-farbanzeige[hidden],
+  .shopify-section:has(tp-farbauswahl:not([hidden])) .tp-farbanzeige:not(:has(> .tp-farbanzeige__hinweis:not([hidden]))) {
+    display: none;
   }
 
   .tp-farbanzeige__swatch {
@@ -125,12 +134,13 @@
     font-size: var(--tp-fs-sm);
     letter-spacing: 0.02em;
     text-transform: uppercase;
-    color: rgb(var(--color-foreground-rgb, 28 25 23) / 0.6);
+    color: var(--tp-ink-2);
   }
 
   .tp-farbanzeige__name {
     font-weight: 600;
     font-size: var(--tp-fs-md);
+    color: var(--tp-ink);
   }
 
   .tp-farbanzeige--klein .tp-farbanzeige__name {
@@ -144,7 +154,7 @@
   .tp-farbanzeige__nummer {
     font-size: var(--tp-fs-xs);
     font-variant-numeric: tabular-nums;
-    color: rgb(var(--color-foreground-rgb, 28 25 23) / 0.5);
+    color: var(--tp-ink-2);
     border: 1px solid rgb(var(--color-foreground-rgb, 28 25 23) / 0.15);
     border-radius: 4px;
     padding: 0.05rem 0.4rem;
@@ -159,7 +169,7 @@
     max-width: 44ch;
     font-size: var(--tp-fs-sm);
     line-height: 1.45;
-    color: rgb(var(--color-foreground-rgb, 28 25 23) / 0.6);
+    color: var(--tp-ink-2);
     text-wrap: pretty;
   }
 {% endstylesheet %}

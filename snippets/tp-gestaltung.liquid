@@ -94,6 +94,21 @@
   @media (max-width: 1023px) { :root { --tp-sec: 48px; } }
   @media (max-width: 767px) { :root { --tp-pad: 16px; --tp-sec: 40px; --tp-sec-kompakt: 24px; } }
 
+  /* Ein Raster fuer Produktseite und Warenkorb (Shop Next Level, Runde 3): Brotkrumen,
+     Abschnitte unter dem Produktbereich ("Gut zu wissen", Bewertungen, Empfehlungen)
+     und der Warenkorb standen auf Horizon-Seitenbreite (x=40 bis 1400), Kopf, Fuss und
+     Produktbereich auf dem Container (x=124 bis 1316 bei 1440 px). Gleiche Regel wie
+     bei den Kollektionsseiten (sections/main-collection.liquid). Erst ab 1280 px:
+     darunter bleibt der Horizon-Rand (40 px) wie an Kopf und Fuss. */
+  @media screen and (min-width: 1280px) {
+    main[data-template^='product'] .section--page-width,
+    main[data-template='cart'] .section--page-width {
+      --page-margin: var(--tp-pad, 24px);
+      --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+      --page-width: var(--tp-container, 1240px);
+    }
+  }
+
   /* Bewegung (Paket 1): Wer im System "Bewegung reduzieren" gewaehlt hat,
      bekommt keine laufenden Animationen und kein weiches Scrollen. Rund 28
      eigene Dateien und assets/base.css (html { scroll-behavior: smooth })
