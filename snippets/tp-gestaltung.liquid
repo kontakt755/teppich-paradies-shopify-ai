@@ -13,6 +13,125 @@
     --tp-hauptaktion-hover: {{ settings.tp_hauptaktion_hover | default: '#962836' }};
   }
 
+  /* Gestaltungs-Tokens (Shop Next Level, Paket 1, 2026-12-05): die eine
+     Quelle fuer Farbe, Radius, Schatten, Abstand, Knopfhoehe und Bewegung.
+     Vorher standen die Werte in assets/tp-startseite.css und als feste
+     Zahlen in rund 200 Bausteinen (sechs Rot, vier Gruen, 36 Radien).
+     Bausteine schreiben var(--tp-r-karte, 10px) - mit Rueckfallwert, damit
+     sie auch ohne diesen Block stimmen. Neue feste Farben und Radien meldet
+     npm run gestaltung:guard.
+     Drei Farbrollen: Tinte (Text, Struktur, gewaehlt), Rot (nur Preis,
+     Rabatt, der eine Kaufknopf, Fehler), Gruen (nur Status). */
+  :root {
+    /* Farbe */
+    --tp-ink: #1d1a17;
+    --tp-ink-2: #4a443f;
+    --tp-muted: #595959;             /* kein Grau heller als das (V9) */
+    --tp-flaeche-2: #f6f2ec;         /* Sand: die einzige zweite Flaeche */
+    --tp-flaeche-3: #ede7de;         /* gedrueckter Zustand */
+    --tp-linie: #e6e0d8;             /* Trenner */
+    --tp-linie-2: #d5cec4;           /* Kartenrahmen */
+    --tp-linie-eingabe: #857d74;     /* Eingabefelder, 3,9:1 auf Weiss */
+    --tp-kauf: var(--tp-hauptaktion);
+    --tp-kauf-hover: var(--tp-hauptaktion-hover);
+    --tp-preis: #c8102e;             /* Preis und Rabatt, 5,9:1 */
+    --tp-fehler: #b3261e;            /* Fehlermeldung und Fehlerrahmen, 6,5:1 */
+    --tp-status: #1d6b47;            /* lieferbar, Lieferzeit, bestaetigt */
+
+    /* Form */
+    --tp-r-knopf: 6px;               /* Knoepfe, Eingaben */
+    --tp-r-karte: 10px;              /* Karten, Bilder, Kaesten, Schubladen */
+    --tp-r-pille: 999px;             /* Chips, Plaketten */
+    --tp-schatten: 0 10px 30px rgba(29, 26, 23, 0.1); /* nur Schwebendes */
+    --tp-knopf-h: 48px;              /* Hauptaktion */
+    --tp-knopf-h-klein: 44px;        /* alles andere */
+
+    /* Abstand: 4, 8, 12, 16, 24, 32, 48, 64 */
+    --tp-abstand-1: 4px;
+    --tp-abstand-2: 8px;
+    --tp-abstand-3: 12px;
+    --tp-abstand-4: 16px;
+    --tp-abstand-5: 24px;
+    --tp-abstand-6: 32px;
+    --tp-abstand-7: 48px;
+    --tp-abstand-8: 64px;
+
+    /* Zeilenhoehe: Ueberschrift, Bedienelement, Fliesstext */
+    --tp-zh-eng: 1.2;
+    --tp-zh-bedien: 1.35;
+    --tp-zh-text: 1.5;
+
+    /* Bewegung: drei Dauern, eine Kurve */
+    --tp-dauer-1: 120ms;
+    --tp-dauer-2: 200ms;
+    --tp-dauer-3: 320ms;
+    --tp-kurve: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+    /* Raster: eine Breite fuer Kopf, Inhalt und Fuss */
+    --tp-container: 1240px;
+    --tp-pad: 24px;
+    --tp-sec: 64px;                  /* Sektionsabstand normal */
+    --tp-sec-kompakt: 32px;          /* Sektionsabstand kompakt */
+
+    /* Bisherige Namen aus assets/tp-startseite.css: bleiben gueltig und
+       zeigen auf die Tokens oben. Neue Regeln nehmen die Namen oben. */
+    --tp-red: var(--tp-kauf);
+    --tp-red-dark: var(--tp-kauf-hover);
+    --tp-red-soft: #fbeeef;
+    --tp-line: var(--tp-linie);
+    --tp-line-2: var(--tp-linie-2);
+    --tp-bg-2: var(--tp-flaeche-2);
+    --tp-bg-3: var(--tp-flaeche-3);
+    --tp-sand: #e9c8a1;
+    --tp-green: var(--tp-status);
+    --tp-green-soft: #e7f3ea;
+    --tp-star: #e5a51c;
+    --tp-r: var(--tp-r-karte);
+    --tp-r-lg: var(--tp-r-karte);
+    --tp-shadow: var(--tp-schatten);
+  }
+  @media (min-width: 1600px) { :root { --tp-container: 1360px; } }
+  @media (max-width: 1023px) { :root { --tp-sec: 48px; } }
+  @media (max-width: 767px) { :root { --tp-pad: 16px; --tp-sec: 40px; --tp-sec-kompakt: 24px; } }
+
+  /* Bewegung (Paket 1): Wer im System "Bewegung reduzieren" gewaehlt hat,
+     bekommt keine laufenden Animationen und kein weiches Scrollen. Rund 28
+     eigene Dateien und assets/base.css (html { scroll-behavior: smooth })
+     beachteten die Einstellung nicht. 0,01 ms statt 0: transitionend und
+     animationend feuern weiter, Skripte, die darauf warten, bleiben heil. */
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+      scroll-behavior: auto !important;
+    }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
+
+  /* Fokus und feste Leisten (Paket 1): Der Kopf klebt oben, unten liegen
+     die Kontaktleiste (Telefon) und die Kaufleiste. Per Tastatur
+     angesprungene Ziele lagen darunter. scroll-padding-bottom haelt den
+     unteren Rand frei; oben traegt jedes Sprung- und Fokusziel den Abstand
+     selbst, weil --header-height am body steht und html sie nicht sieht.
+     :where() = keine Spezifitaet, jede eigene scroll-margin-Regel gewinnt. */
+  html { scroll-padding-bottom: 96px; }
+  :where(#MainContent, main :target, footer :target) {
+    scroll-margin-top: calc(var(--header-height, 0px) + 16px);
+  }
+  /* Nicht in Dialogen: die rollen in sich und haben keinen klebenden Kopf. */
+  :where(main, footer) :where(a[href], button, input, select, textarea, summary, [tabindex]):where(:not(dialog *, [role='dialog'] *)) {
+    scroll-margin-top: calc(var(--header-height, 0px) + 16px);
+  }
+  /* Der Hauptinhalt ist Sprungziel des Links "Zum Inhalt" (tabindex="-1"
+     in layout/theme.liquid), zeigt aber selbst keinen Fokusrahmen. */
+  #MainContent { scroll-margin-top: var(--header-height, 0px); }
+  #MainContent:focus { outline: none; }
+
   /* Schriftskala (Shopvergleich F, 2026-10-15): sechs Stufen statt rund
      20 Groessen je Seite. tp-Bausteine setzen font-size nur noch ueber
      diese Variablen; die Horizon-Typografie (h1-h6, Absatz, feste Stufen
@@ -65,7 +184,7 @@
      Spezifitaet wie die Horizon-Regel (0,1,0): jede eigene :focus-visible-
      Regel eines Bausteins geht weiter vor. */
   :root {
-    --tp-fokus-linie: #1d1a17;
+    --tp-fokus-linie: var(--tp-ink);
     --tp-fokus-ring: #ffffff;
   }
   :where(a[href], button, summary, [role='button'], [tabindex]:not([tabindex='-1'])):where(:not(.button, .button-secondary, .focus-inset)):focus-visible {
@@ -155,7 +274,7 @@
   html body .facets .checkbox__label-text,
   html body .tp-card-product-kind,
   html body .tp-roll-order-help__measure-note {
-    color: #595959;
+    color: var(--tp-muted);
     opacity: 1;
   }
 
@@ -165,7 +284,7 @@
   html body .compare-at-price,
   html body .price-with-unit__compare,
   html body .tp-price-per-sqm__compare {
-    color: #595959;
+    color: var(--tp-muted);
     opacity: 1;
     font-weight: 400;
   }
@@ -176,7 +295,7 @@
   html body .tp-ab-preis:has(.tp-ab-preis__alt) .tp-ab-preis__betrag,
   html body .tp-ek__summe-werte:has(.tp-ek__summe-alt:not([hidden])) [data-summe],
   html body .tp-preis-neu {
-    color: #c8102e;
+    color: var(--tp-preis);
     font-weight: 700;
   }
   html body .facets .checkbox__input:disabled ~ .checkbox__label .checkbox__label-text,
@@ -276,7 +395,7 @@
      rund. Farben der Hauptknoepfe bleiben unveraendert (Rot nur fuer
      "In den Warenkorb"). Zuruecknehmen: diesen Block entfernen. */
   :root {
-    --tp-knopf-r: 6px;
+    --tp-knopf-r: var(--tp-r-knopf);
     --style-border-radius-buttons-primary: var(--tp-knopf-r);
     --style-border-radius-buttons-secondary: var(--tp-knopf-r);
   }
@@ -291,12 +410,12 @@
     border-radius: var(--tp-knopf-r);
   }
   /* Kleinueberschrift Boden-Finder grau wie alle anderen (V9), nicht gruen. */
-  html body .tp-bf__kicker { color: #595959; }
+  html body .tp-bf__kicker { color: var(--tp-muted); }
   html body :is(.final-btn-primary, .final-btn-secondary, .final-btn-whatsapp, .b2b-btn):hover {
     transform: none;
   }
   html body :is(.tp-treppen-ausf__button, .treppen-button) {
-    background: var(--tp-ink, #1d1a17);
+    background: var(--tp-ink);
   }
   html body :is(.tp-treppen-ausf__button, .treppen-button):is(:hover, :focus-visible) {
     background: #000;

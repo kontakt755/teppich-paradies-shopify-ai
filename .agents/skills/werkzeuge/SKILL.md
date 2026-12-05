@@ -20,6 +20,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run template:guard` | Kollektions-Templates, deren Produktkarte abweicht; Shopify-Blockgrenzen (50 je Section, z. B. Header-Kacheln) |
 | `npm run theme:guard` | veraltete Theme-IDs in Anweisungsdateien, ungeschuetztes Live-Theme |
 | `npm run schrift:guard` | feste Schriftgroessen (px/rem/clamp) statt der Skala `var(--tp-fs-*)` |
+| `npm run gestaltung:guard` | neue feste Hex-Farben und Radien statt der Tokens `var(--tp-...)` aus `snippets/tp-gestaltung.liquid`; zaehlt je Datei gegen `qa/gestaltung-baseline.json` (mehr = Fehler, weniger: Baseline mit `-- --schreiben` senken) |
 | `npm run menu:guard` | Menuelinks auf leeres Raster oder ins Nichts (braucht Netz) |
 | `npm run unmerged:guard` | Bloecke/Templates auf ungemergten Branches |
 | `npm run essential:guard` | Pflichtdateien und Template-Verweise vor dem Push |
