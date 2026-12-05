@@ -166,6 +166,7 @@ function netVerbindung(host, port) {
 /**
  * Verschickt genau eine Mail. Gibt { messageId, antwort } zurueck (die 250-Antwort auf DATA),
  * wirft SmtpFehler mit Schritt und Server-Code. Das Passwort erscheint in keiner Meldung.
+ * Fehler mit `unklar: true`: die Nachricht war schon uebergeben, nur die Antwort fehlt - sie kann angekommen sein.
  *
  * @param {{host: string, port: number, sicherheit?: 'tls'|'starttls'|'keine', benutzer?: string, passwort?: string}} zugang
  * @param {{von: string|{name?: string, adresse: string}, an: string[], bcc?: string[], betreff: string, text: string, messageId?: string, datum?: Date}} mail
@@ -217,7 +218,13 @@ export async function sendeMail(zugang, mail, { zeitLimitMs = 30_000, eigenerNam
     await erwarte('Absender', `MAIL FROM:<${vonAdresse}>`, [250]);
     for (const e of empfaenger) await erwarte(`Empfänger ${e}`, `RCPT TO:<${e}>`, [250, 251]);
     await erwarte('DATA', 'DATA', [354]);
-    const antwort = await erwarte('Übergabe', `${punktSchutz(nachricht.daten)}.\r\n`, [250]);
+    let antwort;
+    try { antwort = await erwarte('Übergabe', `${punktSchutz(nachricht.daten)}.\r\n`, [250]); } catch (e) {
+      // Die Nachricht ist uebergeben, die Antwort blieb aus (Zeitlimit, Abbruch): der Mailserver kann sie trotzdem
+      // zustellen. Nur eine Ablehnung mit Code ist eindeutig - alles andere meldet `unklar`, damit niemand doppelt sendet.
+      if (!(e instanceof SmtpFehler) || !e.code) { try { e.unklar = true; } catch { /* eingefrorener Fehler */ } }
+      throw e;
+    }
     try { await erwarte('QUIT', 'QUIT', [221]); } catch { /* Die Mail ist angenommen - ein knurriges QUIT aendert nichts. */ }
     return { messageId: nachricht.messageId, antwort: antwort.text.split('\r\n').pop().slice(0, 200), empfaenger };
   } finally {

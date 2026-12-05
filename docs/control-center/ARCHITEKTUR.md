@@ -2210,9 +2210,39 @@ als Bestellnummer. Seitdem:
   kopieren oder Mailprogramm). Artikel mit derselben Auskunft und demselben Lieferweg stehen in einem Satz
   (`terminNachrichtFuer`); Anlieferung bei uns und „abholbereit“ werden nicht als Tag beim Kunden genannt.
   „Als mitgeteilt vermerken“ schreibt eine Notiz in den Verlauf (`KUNDE_INFORMIERT_VERMERK`); der Haken am Knopf gilt
-  nur, solange die Notiz denselben Termin nennt. Kein Versand aus dem Dashboard, kein neuer Endpunkt.
+  nur, solange die Notiz denselben Termin nennt.
+- **Versand per Klick (Inhaber 05.12.2026):** „Jetzt per E-Mail senden“ im selben Dialog ruft
+  `POST /api/kunden/liefertermin-senden` (`kundenLieferterminSenden`, write-Liste, Rolle „lesen“: 403). Der Server
+  rechnet Text und Vermerk selbst (`terminNachricht` in `lib/lieferzeit-abgleich.mjs`, dieselbe Funktion wie im
+  Browser) und sendet über das Firmenpostfach (`operations/lib/smtp.mjs`, Zugang `nachfassen/postfach.json`).
+  Schutzregeln wie bei „Muster nachfassen“: Empfänger nur aus den Bestelldaten; nur mit Termin; hat sich der Termin
+  seit dem Öffnen geändert, 409; kein Platzhalter, kein leerer Text; Blindkopie ans Büro in der ersten Woche. Danach
+  schreibt der Server die Notiz in den Verlauf. Von selbst geht nie etwas raus – der Belegdienst schickt bei einer AB
+  weiterhin keine Mail.
+  - **Nichts doppelt:** Gesperrt ist, was der Kunde zuletzt bekommen hat – die jüngere Spur aus dem Protokoll
+    `nachfassen/liefertermin-versand.json` („sendet“ vor dem Senden, in der Sicherung) und dem Vermerk im Verlauf
+    (auch von Hand gesetzt). Verglichen wird je Termin (`terminSchonMitgeteilt` in `lib/ab-termin.mjs`, dieselbe Regel
+    für Haken und Dialog im Browser): Fällt nach einer Teillieferung eine Position aus dem Vermerk, geht der
+    unveränderte Rest nicht noch einmal raus; kommt ein Termin dazu, ändert er sich oder kehrt er zurück, darf er raus.
+  - **Abgelaufener Termin:** Liegt ein genannter Tag hinter uns (`terminVorbei`), lehnt der Server ab und der Dialog
+    zeigt keinen Senden-Knopf – erst beim Lieferanten nachfragen.
+  - **Unklarer Ausgang:** Bleibt die Antwort des Mailservers nach der Übergabe aus (`unklar` am Fehler aus
+    `operations/lib/smtp.mjs`), bleibt der Protokolleintrag „sendet“ und sperrt den Termin; nur eine eindeutige
+    Ablehnung („fehler“) gibt ihn wieder frei. Jedes Schreiben liest das Protokoll frisch und ändert nur den eigenen
+    Eintrag (`id`), damit zwei Sendungen zur selben Zeit sich nicht überschreiben.
+  - **Text geändert:** Auch „Im Mailprogramm öffnen“ nimmt den Text aus dem Feld (`bausteine/text-dialog.mjs`).
+- **Ampel (Inhaber 05.12.2026):** `warteAmpel` (`lib/ampel.mjs`) bleibt ruhig (`grund: 'imPlan'`, `abTermin`, `abBis`),
+  solange die Ware laut gelesenem AB-Termin noch unterwegs sein darf (`abErwartetBis`: der Termin, bei Versand ab
+  Werk plus `LAUFZEIT_TAGE`). Danach zählt wieder die Wartezeit ab „bestellt“ (`abVorbei`, der Tooltip nennt den
+  Tag). Rot „Termin vorbei“ bleibt dem bestätigten Termin vorbehalten; ein gesperrter Vermerk zählt nicht. Der
+  „Wartet auf andere“ (`lageVon` in `lib/todos.mjs`) zeigt dann kein Alter, sondern „… laut AB bis … erwartet“, und
+  „Termin vorbei“ an der Bestellzeile erscheint bei Versand ab Werk erst nach derselben Laufzeit. Der
+  nächste Schritt im Verlauf (`operations/lib/auftragsverlauf.mjs`) sagt dann „Im Plan – laut Auftragsbestätigung
+  bis … erwartet“ statt nach Tagen seit dem letzten Klick zum Nachhaken zu rufen (gilt ebenso für den bestätigten
+  Termin).
 
-**Tests dazu:** `docs/ai-dashboard/tests/ab-termin.test.mjs`, `docs/ai-dashboard/tests/lieferzeit-abgleich.test.mjs`.
+**Tests dazu:** `docs/ai-dashboard/tests/ab-termin.test.mjs`, `docs/ai-dashboard/tests/lieferzeit-abgleich.test.mjs`,
+`docs/ai-dashboard/tests/liefertermin-mail-api.test.mjs` (Versand per Klick), `docs/ai-dashboard/tests/ampel.test.mjs`.
 
 
 **Einkauf über Verkauf (seit 2026-11-13).** Anlass war eine Bestellung, bei der die Auftragsbestätigung von Lieferant C

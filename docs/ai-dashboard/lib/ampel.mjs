@@ -12,6 +12,7 @@
  * Tooltip und bei Rot-Gruen-Schwaeche lesbar bleibt.
  */
 import { kalendertage, kalendertag } from './kalendertage.mjs';
+import { abErwartetBis } from './ab-termin.mjs';
 
 export const ZEICHEN = Object.freeze({ rot: '×', gelb: '!', ruhig: '✓' });
 
@@ -61,7 +62,11 @@ export function warteStufe(tage, schwellen = WARTESCHWELLEN) {
  *   blockiert  Bestellangaben fehlen (Artikelnummer, Menge) - rot
  *   termin     bestaetigter Liefertermin ueberschritten - rot, egal wie lange bestellt
  *   wartet     bestellt bzw. bei uns eingetroffen seit `tage` Tagen - gelb/rot nach Schwelle
- *   imPlan     bestaetigter Liefertermin liegt noch vor uns - ruhig
+ *   imPlan     bestaetigter Liefertermin liegt noch vor uns - ruhig. Ebenso der gelesene Termin einer
+ *              Auftragsbestaetigung (Belegvermerk, nicht bestaetigt; Inhaber 05.12.2026): bis die Ware danach da
+ *              sein sollte (`abBis`, lib/ab-termin.mjs abErwartetBis), gibt es nichts nachzuhaken. Ist der Tag
+ *              vorbei, zaehlt wieder die uebliche Wartezeit ab "bestellt" (`abVorbei`) - rot wird ein gelesener
+ *              Termin nie von allein, das bleibt dem bestaetigten vorbehalten.
  * `tage`: seit dem Termin (termin), sonst seit "bestellt" bzw. "geliefert"; null = wartet nicht.
  * `bezug` (#1996, 06.11.2026): wo gezaehlt wird - 'lieferant' (Status bestellt, auch beim Termin) oder
  * 'hier' (Status geliefert, gezaehlt ab geliefertAm), sonst null. Die Plakette nennt ihn (warteWort),
@@ -74,10 +79,14 @@ export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWE
   if (eigene) schwellen = eigene;
   const bezug = status === 'bestellt' ? 'lieferant' : status === 'geliefert' ? 'hier' : null;
   const termin = status === 'bestellt' && typeof eintrag?.beschaffung?.liefertermin === 'string' ? eintrag.beschaffung.liefertermin : null;
+  const vermerk = status === 'bestellt' && !termin && eintrag?.belegvermerke?.ab && !eintrag.belegvermerke.ab.gesperrt ? eintrag.belegvermerke.ab : null;
+  const abBis = vermerk ? abErwartetBis(vermerk.liefertermin, vermerk.angaben) : null;
   let tage = null, grund = null, stufe = null;
   if (termin) {
     if (termin < kalendertag(jetzt)) { tage = kalendertage(`${termin}T12:00:00Z`, jetzt); grund = 'termin'; stufe = 'rot'; }
     else grund = 'imPlan';
+  } else if (abBis && abBis >= kalendertag(jetzt)) {
+    grund = 'imPlan';
   } else {
     const seit = status === 'bestellt' ? eintrag.bestelltAm : status === 'geliefert' ? eintrag.geliefertAm : null;
     tage = seit ? kalendertage(seit, jetzt) : null;
@@ -85,7 +94,8 @@ export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWE
     if (tage !== null) grund = 'wartet';
   }
   // `schwellen` steht nur am Ergebnis, wenn sie von 7/14 abweichen - der Tooltip nennt dann die richtige Zahl.
-  const mehr = eigene ? { schwellen: eigene } : {};
+  const mehr = { ...(eigene ? { schwellen: eigene } : {}),
+    ...(abBis ? { abTermin: vermerk.liefertermin, abBis, ...(grund === 'imPlan' ? {} : { abVorbei: true }) } : {}) };
   if (blockiert) return { stufe: 'rot', grund: 'blockiert', tage, termin, bezug };
   if (gesperrt) return { stufe: 'rot', grund: 'gesperrt', tage, termin, bezug };
   return { stufe, grund, tage, termin, bezug, ...mehr };
@@ -152,6 +162,8 @@ export function warteTitel(a) {
   if (a.bezug === 'hier' && a.stufe) return `${seit} bei uns – an den Kunden rausgeben`;
   const wo = a.bezug === 'lieferant' ? ' beim Lieferanten bestellt' : '';
   const sw = a.schwellen || WARTESCHWELLEN;
+  // Der Termin der Auftragsbestaetigung hielt die Ampel ruhig - jetzt ist er vorbei und die Ware fehlt.
+  if (a.abVorbei && a.stufe) return `${seit}${wo} – laut Auftragsbestätigung sollte die Ware seit ${datumKurz(a.abBis)} da sein`;
   if (a.stufe === 'rot') return `${seit}${wo} – ab ${sw.problemTage} Tagen überfällig`;
   if (a.stufe === 'gelb') return `${seit}${wo} – ab ${sw.nachhakenTage} Tagen ${wo ? 'nachhaken' : 'beim Lieferanten nachhaken'}`;
   return '';

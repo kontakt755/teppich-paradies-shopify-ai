@@ -639,6 +639,26 @@ test('Liefertermin bestaetigt: vorher Lieferant dran (kein Nachhaken), danach wi
   assert.deepEqual(w.lieferant.map(z => [z.name, z.schritt]), [['Termin Zukunft', 'Ware kommt bis 25.10.2026']]);
 });
 
+test('Termin laut Auftragsbestaetigung: "Wartet auf andere" zeigt kein rotes Alter, solange die Ware im Plan ist', () => {
+  const ab = (liefertermin, angaben = { art: 'ankunft' }) => ({ belegvermerke: { ab: { belegId: 'b1', datum: vorTagen(18), liefertermin, angaben } } });
+  const imPlan = zeile({ name: 'AB im Plan', tage: 21 });
+  const gemischt = zeile({ name: 'AB und frisch', tage: 21, positionen: [{}, {}] });
+  const abgelaufen = zeile({ name: 'AB vorbei', tage: 21 });
+  const statusAlle = {
+    ...stand(imPlan, 0, { status: 'bestellt', bestelltAm: vorTagen(20), ...ab('2026-10-11') }),
+    ...stand(gemischt, 0, { status: 'bestellt', bestelltAm: vorTagen(20), ...ab('2026-10-11') }),
+    ...stand(gemischt, 1, { status: 'bestellt', bestelltAm: vorTagen(3) }),
+    ...stand(abgelaufen, 0, { status: 'bestellt', bestelltAm: vorTagen(20), ...ab('2026-09-28') }),
+  };
+  const w = werWartet({ bestellzeilen: [imPlan, gemischt, abgelaufen], statusAlle }, { jetzt: JETZT });
+  assert.deepEqual(w.lieferant.map(z => [z.name, z.schritt, z.alterTage, z.ton, z.liefertermin]), [
+    ['AB und frisch', 'Ware bestellt', 3, '', null],
+    ['AB im Plan', 'Ware laut AB bis 11.10.2026 erwartet', null, '', '2026-10-11'],
+  ], 'gezaehlt wird nur, was ohne Termin wartet');
+  // Termin der AB verstrichen: wieder die uebliche Wartezeit - nach 20 Tagen sind wir dran.
+  assert.deepEqual(w.wir.map(z => [z.name, z.schritt, z.alterTage]), [['AB vorbei', 'Nachhaken', 20]]);
+});
+
 test('Routinen als Mac-Dienst: gestoerte oder stumme Routinen werden ein rotes Website-To-do, sonst nichts', () => {
   const stunden = h => new Date(JETZT.getTime() - h * 3_600_000).toISOString();
   const mit = routinen => leiteTodosAb({ shopwache: { verfuegbar: false, routinen } }, { sicht: 'website', jetzt: JETZT });

@@ -15,7 +15,7 @@ import { darfAnsicht } from '../../kern/router.mjs';
 import { belege, ensureBelege, laufStand } from '../einkauf/belege.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { esc, fmtDate, fmtDateTime, plural, toast, geldText } from '../../kern/helfer.mjs';
-import { fetchEinkauf } from '../../kern/api.mjs';
+import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
@@ -23,13 +23,12 @@ import { einkauf, AF_STATUS_LABEL, setzeAuftragsstatus, ladeStandNeu, ensureEink
 import { lieferantName as lieferantAnzeige } from '../../lib/einkauf-lieferanten.mjs';
 import { ampelPlakette } from '../../bausteine/ampel.mjs';
 import { kunden, telLink, kundenAuftragKarte, ratgeberKnopf, ZAHLUNG_TEXT, VERSAND_TEXT, statusText } from './gemeinsam.mjs';
-import { zeitleisteBlock, auftragAusZeile, zeitleisteKlick, setzeSchritt } from './zeitleiste.mjs';
+import { zeitleisteBlock, auftragAusZeile, zeitleisteKlick, setzeSchritt, ladeNeu } from './zeitleiste.mjs';
 import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { bestellinhalt, wareZeilen } from '../../lib/bestellinhalt.mjs';
-import { abAuskunft, abAuskuenfte, abKundenNachricht, KUNDE_INFORMIERT_VERMERK } from '../../lib/ab-termin.mjs';
-import { lieferwegVon } from '../../lib/lieferweg.mjs';
+import { abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../../lib/ab-termin.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
-import { lieferzeitAbgleiche } from '../../lib/lieferzeit-abgleich.mjs';
+import { lieferzeitAbgleiche, gehtDirekt, terminNachricht } from '../../lib/lieferzeit-abgleich.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
 import { kundenmailFrage } from '../../bausteine/kundenmail.mjs';
 import { aktualisiereMusteretiketten, bestellungsEtikettenDrucken, musteretikettenBlock, musteretikettenKlick } from './musteretiketten.mjs';
@@ -298,6 +297,8 @@ function inhaltHtml(z, { kurz = false, karte = false } = {}) {
   return zeilen.join('');
 }
 
+const heuteBerlin = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+
 /**
  * Was die Auftragsbestaetigung zur Lieferung sagt (Inhaber 05.12.2026): steht an der Bestellung, solange die
  * Ware beim Lieferanten ist - fuer die Auskunft am Telefon. Dahinter, ob es zur Lieferzeit im Shop passt
@@ -305,23 +306,19 @@ function inhaltHtml(z, { kurz = false, karte = false } = {}) {
  */
 function abInfoHtml(z, { kurz = false } = {}) {
   if (z.storniert) return '';
-  const liste = abAuskuenfte(z.auftrag?.positionen, p => z.positionsstatus?.[p.lineItemId] || null, { direktVon: p => gehtDirekt(z, p) });
+  const liste = abAuskuenfte(z.auftrag?.positionen, p => z.positionsstatus?.[p.lineItemId] || null, { direktVon: p => gehtDirekt(p, z.positionsstatus?.[p.lineItemId]) });
   if (!liste.length) return '';
   const abgleich = new Map(lieferzeitAbgleiche(z).map(a => [a.lineItemId, a]));
   // Liegt der Termin der AB schon hinter uns und die Ware ist noch nicht da: sagen, bevor ihn jemand am Telefon nennt.
-  const heute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  // "Versand ab Werk" zaehlt mit Laufzeit (abErwartetBis) - wie die Ampel, die bis dahin "Im Plan" sagt.
+  const heute = heuteBerlin();
   return liste.map((a) => {
     const g = abgleich.get(a.lineItemId);
     const artikel = liste.length > 1 && a.titel ? `${a.titel}: ` : '';
-    const vorbei = a.tag && a.tag < heute ? ' <span class="bq-ab-vorbei">Termin vorbei</span>' : '';
+    const bis = a.tag ? abErwartetBis(a.tag, a.angaben) || a.tag : null;
+    const vorbei = bis && bis < heute ? ' <span class="bq-ab-vorbei">Termin vorbei</span>' : '';
     return `<div class="bq-ab" title="${esc(a.text)}"><span class="bq-ab-termin">${esc(artikel)}${esc(a.kurz)}</span>${vorbei}${g && !(kurz && g.stand === 'passt') ? ` <span class="bq-ab-shop ${esc(g.stand)}" title="${esc(g.text)}">${esc(g.kurz)}</span>` : ''}</div>`;
   }).join('');
-}
-
-/** Geht die Position vom Lieferanten direkt zum Kunden (oder auf die Baustelle)? */
-function gehtDirekt(z, p) {
-  const weg = lieferwegVon(p, z.positionsstatus?.[p.lineItemId] || null)?.weg;
-  return weg === 'hersteller' || weg === 'baustelle';
 }
 
 /** Letzter Vermerk "Kunde ueber Liefertermin informiert" - steht als Notiz im Verlauf der Bestellung. */
@@ -329,35 +326,20 @@ function terminMitgeteilt(z) {
   return (z.verlaufNotizen || []).filter(n => String(n?.text || '').startsWith(KUNDE_INFORMIERT_VERMERK)).at(-1) || null;
 }
 
-/** Gilt der Vermerk noch? Nur wenn er denselben Termin nennt wie die Nachricht von heute - sonst muss der neue raus. */
+/**
+ * Gilt der Vermerk noch? Nur wenn er jeden Termin der Nachricht von heute nennt (lib/ab-termin.mjs
+ * terminSchonMitgeteilt) - sonst muss der neue raus. Der Server sperrt den Versand nach derselben Regel.
+ */
 function terminMitgeteiltAktuell(z, n) {
-  const gleich = t => String(t || '').replace(/\s+/g, ' ').trim();
   const schon = terminMitgeteilt(z);
-  return Boolean(schon && n && gleich(schon.text) === gleich(n.vermerk));
+  return Boolean(schon && n && terminSchonMitgeteilt(schon.text, n.vermerk));
 }
 
 /**
- * Fertiger Text fuer den Kunden aus der Auftragsbestaetigung (lib/ab-termin.mjs abKundenNachricht): nur fuer Ware
- * mit Termin, die noch beim Lieferanten ist. Gesendet wird nichts - kopieren oder im Mailprogramm oeffnen.
- * Jede Position mit Termin zaehlt: gleiche Auskunft und gleicher Weg werden ein Satz mit allen Artikelnamen.
+ * Fertiger Text fuer den Kunden aus der Auftragsbestaetigung (lib/lieferzeit-abgleich.mjs terminNachricht): nur fuer
+ * Ware mit Termin, die noch beim Lieferanten ist. Der Server rechnet denselben Text und Vermerk.
  */
-function terminNachrichtFuer(z) {
-  const alle = (z.auftrag?.positionen || []).filter(p => p?.lineItemId);
-  const gruppen = new Map();
-  for (const p of alle) {
-    const direkt = gehtDirekt(z, p);
-    const a = abAuskunft(z.positionsstatus?.[p.lineItemId] || null, { direkt });
-    if (!a?.tag) continue;
-    const schluessel = `${a.text}|${direkt}`;
-    if (!gruppen.has(schluessel)) gruppen.set(schluessel, { artikel: [], auskunft: a, direkt, anzahl: 0 });
-    const g = gruppen.get(schluessel);
-    g.anzahl += 1;
-    if (p.titel && !g.artikel.includes(p.titel)) g.artikel.push(p.titel);
-  }
-  // Gilt ein Termin fuer alle Artikel einer groesseren Bestellung, heisst es "Ihre Ware" statt einer Aufzaehlung.
-  const posten = [...gruppen.values()].map(g => ({ artikel: alle.length > 1 && g.anzahl === alle.length ? [] : g.artikel, auskunft: g.auskunft, direkt: g.direkt }));
-  return abKundenNachricht({ orderName: z.orderName, kundenname: z.kundenname, posten });
-}
+const terminNachrichtFuer = z => terminNachricht(z);
 
 function terminKnopfHtml(z) {
   const n = terminNachrichtFuer(z);
@@ -365,6 +347,11 @@ function terminKnopfHtml(z) {
   return `<button type="button" class="btn btn-sm" data-bq-termin-kunde="${esc(z.orderId)}" title="Fertiger Text aus der Auftragsbestätigung – gesendet wird nichts automatisch">Liefertermin an Kunden…${terminMitgeteiltAktuell(z, n) ? ' ✓' : ''}</button>`;
 }
 
+/**
+ * Dialog "Liefertermin an den Kunden": Text gegenlesen und anpassen, dann kopieren, im Mailprogramm oeffnen oder
+ * per Klick vom Firmenpostfach senden (Inhaber 05.12.2026). Von selbst geht nichts raus; der Server prueft alles
+ * noch einmal (Empfaenger aus den Bestelldaten, derselbe Termin nie zweimal) und schreibt den Vermerk in den Verlauf.
+ */
 function oeffneTerminNachricht(orderId) {
   const z = (kunden.bestellungen?.zeilen || []).find(x => x.orderId === orderId);
   const n = z ? terminNachrichtFuer(z) : null;
@@ -372,20 +359,44 @@ function oeffneTerminNachricht(orderId) {
   const schon = terminMitgeteilt(z);
   const aktuell = terminMitgeteiltAktuell(z, n);
   const wann = schon ? `${esc(fmtDate(schon.am))}${schon.von ? ` (${esc(schon.von)})` : ''}` : '';
+  // Abgelaufener Termin: der Text nennt ihn noch als "voraussichtlich" - per Klick geht er so nicht mehr raus.
+  const vorbei = terminVorbei(n, heuteBerlin());
   const stand = aktuell ? `Schon mitgeteilt am ${wann}.`
-    : schon ? `Zuletzt mitgeteilt am ${wann} – damals mit anderem Termin. Bitte den neuen Termin mitteilen.`
-      : 'Der Termin ist die Angabe des Herstellers – bitte kurz gegenlesen, bevor der Text rausgeht.';
+    : vorbei ? `Der Termin der Auftragsbestätigung (${esc(fmtDate(vorbei))}) ist schon vorbei – bitte erst beim Lieferanten nachfragen. Per Klick wird dieser Text nicht gesendet.`
+      : schon ? `Zuletzt mitgeteilt am ${wann} – damals mit anderem Termin. Bitte den neuen Termin mitteilen.`
+        : 'Der Termin ist die Angabe des Herstellers – bitte kurz gegenlesen, bevor der Text rausgeht.';
   const mail = /^[^@\s]+@[^@\s]+$/.test(String(z.email || '')) ? z.email : '';
   const telefon = /\d{4}/.test(String(z.telefon || '')) ? z.telefon : '';
-  textDialog({ titel: `Liefertermin an den Kunden · ${z.orderName}`, an: mail, telefon, betreff: n.betreff, text: n.text,
+  // Senden nur mit Adresse, nur solange dieser Termin dem Kunden noch nicht mitgeteilt ist - und nie einen abgelaufenen.
+  const darfSenden = Boolean(mail) && !aktuell && !vorbei && !istNurLesend();
+  textDialog({ titel: `Liefertermin an den Kunden · ${z.orderName}`, an: mail, telefon, betreff: n.betreff, text: n.text, bearbeitbar: darfSenden,
     nachher: `<p class="small" data-ab-mitgeteilt>${stand}</p>
-      <p><button type="button" class="btn btn-sm" data-ab-vermerken>${aktuell ? 'Noch einmal als mitgeteilt vermerken' : 'Als mitgeteilt vermerken'}</button></p>` });
+      <p class="btn-row">${darfSenden ? '<button type="button" class="btn btn-sm btn-primary" data-ab-senden>Jetzt per E-Mail senden</button>' : ''}<button type="button" class="btn btn-sm" data-ab-vermerken>${aktuell ? 'Noch einmal als mitgeteilt vermerken' : 'Als mitgeteilt vermerken'}</button></p>` });
+  const schliessen = () => { document.querySelector('#dialogRoot').innerHTML = ''; };
   const knopf = document.querySelector('#dialogRoot [data-ab-vermerken]');
   knopf?.addEventListener('click', async () => {
     knopf.disabled = true;
     // Notiz im Verlauf der Bestellung: wer wann - damit niemand dem Kunden denselben Termin zweimal schreibt.
-    if (await setzeSchritt(orderId, 'notiz', { notiz: n.vermerk, meldung: 'Vermerkt – steht im Verlauf der Bestellung' })) document.querySelector('#dialogRoot').innerHTML = '';
+    if (await setzeSchritt(orderId, 'notiz', { notiz: n.vermerk, meldung: 'Vermerkt – steht im Verlauf der Bestellung' })) schliessen();
     else knopf.disabled = false;
+  });
+  const senden = document.querySelector('#dialogRoot [data-ab-senden]');
+  senden?.addEventListener('click', async () => {
+    const text = document.getElementById('abTxt')?.value ?? '';
+    if (!text.trim()) { toast('Der Text der E-Mail ist leer.', 'crit'); return; }
+    if (!window.confirm(`E-Mail jetzt vom Firmenpostfach senden?\n\nAn: ${mail}\nBetreff: ${n.betreff}`)) return;
+    senden.disabled = true;
+    try {
+      const antwort = await orgSchreiben('/api/kunden/liefertermin-senden', { orderId, vermerk: n.vermerk, betreff: n.betreff, text });
+      const kopie = antwort?.kopie ? ` (Kopie an ${antwort.kopie})` : '';
+      if (antwort?.verlaufFehler) toast(`E-Mail an ${antwort.an} verschickt${kopie} – Vermerk nicht gespeichert: ${antwort.verlaufFehler}`, 'warn', { dauer: 9000 });
+      else toast(`E-Mail an ${antwort?.an || mail} verschickt${kopie} – steht im Verlauf der Bestellung`);
+      schliessen();
+      await ladeNeu();
+    } catch (err) {
+      toast(`Nicht verschickt: ${err.message}`, 'crit', { dauer: 9000 });
+      senden.disabled = false;
+    }
   });
 }
 

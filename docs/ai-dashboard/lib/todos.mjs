@@ -16,7 +16,7 @@ import { vorgangsLink } from './vorgangslink.mjs';
 import { lieferterminFaellig, beschaffungText, uebernahmeText, lieferantenStand, werktageSeit, NACHFASSEN_WERKTAGE } from './beschaffung.mjs';
 import { LEISTUNG_LABEL, QUELLE_LABEL, STATUS_LABEL, serviceOffen, serviceLink } from './serviceanfragen.mjs';
 import { verzugAmpel, kundenErinnerung } from './auftrags-ablauf.mjs';
-import { WARTESCHWELLEN, tageMitBezug } from './ampel.mjs';
+import { WARTESCHWELLEN, tageMitBezug, warteAmpel } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
 import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
@@ -290,11 +290,17 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
       const termin = bestellt.map(x => x.eintrag.beschaffung.liefertermin).sort().at(-1);
       return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} kommt bis ${termin.split('-').reverse().join('.')}`, termin, alterTage: null, positionen: bestellt };
     }
-    const tage = maxTage(ohneTermin, 'bestelltAm');
     // Verzug: ab 7 Tagen ohne Wareneingang nachhaken (lib/ampel.mjs, wie im Einkauf "Je Auftrag").
-    return ohneTermin.some(x => verzugAmpel(x.eintrag, jetzt) !== null)
-      ? { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: tage, positionen: bestellt }
-      : { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} bestellt`, alterTage: tage, positionen: bestellt };
+    if (ohneTermin.some(x => verzugAmpel(x.eintrag, jetzt) !== null)) return { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: maxTage(ohneTermin, 'bestelltAm'), positionen: bestellt };
+    // Nennt die Auftragsbestaetigung einen Termin, ist die Position im Plan (warteAmpel 'imPlan'): sie zaehlt nicht
+    // zum Alter - sonst stuende eine ruhige Bestellung mit "20 Tage" rot oben in "Wartet auf andere".
+    const plan = x => { const a = warteAmpel(x.eintrag, { jetzt }); return a.grund === 'imPlan' ? a.abBis || a.termin : null; };
+    const wartend = ohneTermin.filter(x => !plan(x));
+    if (!wartend.length) {
+      const termin = bestellt.map(x => x.eintrag?.beschaffung?.liefertermin || plan(x)).filter(Boolean).sort().at(-1);
+      return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} laut AB bis ${termin.split('-').reverse().join('.')} erwartet`, termin, alterTage: null, positionen: bestellt };
+    }
+    return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} bestellt`, alterTage: maxTage(wartend, 'bestelltAm'), positionen: bestellt };
   }
   const geliefert = mit('geliefert');
   if (geliefert.length) return { spalte: 'wir', art: 'rausgeben', schritt: 'An Kunden rausgeben', alterTage: maxTage(geliefert, 'geliefertAm'), positionen: geliefert };

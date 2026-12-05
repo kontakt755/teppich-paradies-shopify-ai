@@ -239,7 +239,7 @@ export function auftragAusZeile(z) {
 }
 
 /** Nach einer Aenderung alles neu holen, was den Stand zeigt - ohne dass die Seite auf "Lade ..." springt. */
-async function ladeNeu() {
+export async function ladeNeu() {
   einkauf.auftragsstatus = null;   // Einkauf zeigt denselben Positionsstatus
   kunden.faelle = null;
   const aufgaben = [];
