@@ -286,8 +286,7 @@
   /* Leere Hilfselemente (Farbwahl-Host, Farbanzeige) hatten 0 px Hoehe, aber
      je 28 px Flex-Abstand davor und danach: "1. Farbe" wirkte, als fehle
      etwas. Absolut gesetzt nehmen sie nicht mehr am Abstand teil. */
-  .product-details .group-block-content > [data-tp-farbwahl][data-darstellung='dropdown'],
-  .product-details .group-block-content:has(> [data-tp-farbwahl][data-darstellung='dropdown']) > tp-farbe-anzeige {
+  .product-details .group-block-content > [data-tp-farbwahl][data-darstellung='dropdown'] {
     position: absolute;
     width: 0;
     height: 0;

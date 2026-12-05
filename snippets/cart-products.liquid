@@ -550,7 +550,7 @@
                   {%- if tp_km == 'haupt' -%}
                     {%- comment -%} Kompakt: keine Menge sichtbar, also auch kein Satz dazu - nur der Rueckweg. {%- endcomment -%}
                     {%- capture tp_km_url -%}{%- render 'tp-cart-mass-url', line_item: item -%}{%- endcapture -%}
-                    <p class="tp-cart-mengenhinweis"><a href="{{ tp_km_url | strip | escape }}">Maße ändern</a></p>
+                    <p class="tp-cart-mengenhinweis"><a href="{{ tp_km_url | strip | escape }}">Zum Produkt</a></p>
                   {%- else -%}
                     {%- render 'tp-cart-gruppe', line_item: item, teil: 'mengenhinweis' -%}
                     {%- if tp_cart_muster contains 'ja' -%}

@@ -216,7 +216,7 @@
         <section class="tp-sr-zeile tp-sr-ratgeber" aria-labelledby="tp-sr-ratgeber-titel">
           <h2 class="tp-sr-zeile__titel" id="tp-sr-ratgeber-titel">Ratgeber</h2>
           <ul class="tp-sr-zeile__liste">
-            {% for tp_sr_a in tp_sr_artikel limit: 6 %}
+            {% for tp_sr_a in tp_sr_artikel %}
               {%- assign tp_sr_a_art = tp_sr_a.metafields.ratgeber.art.value | strip -%}
               <li>
                 <a class="tp-sr-zeile__link" href="{{ tp_sr_a.url | escape }}" title="{{ tp_sr_a.title | escape }}">
