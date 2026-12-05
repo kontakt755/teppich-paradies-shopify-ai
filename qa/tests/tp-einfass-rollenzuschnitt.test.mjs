@@ -146,6 +146,8 @@ async function runCase(o = {}) {
     ctaHidden: q('[data-cta]').hidden,
     ctaDisabled: q('[data-cta]').disabled,
     error: q('[data-fehler]').hidden ? null : q('[data-fehler]').textContent,
+    // Liefer- und Servicemeldungen stehen getrennt vom Massfehler beim Kaufknopf.
+    service: q('[data-service-hinweis]').hidden ? null : q('[data-service-hinweis]').textContent,
   };
 }
 
@@ -247,14 +249,14 @@ test('Rollenzuschnitt: Preis ungleich Teppich-Einheit sperrt den Kauf', async ()
   const r = await runCase({ width: 200, length: 300, zsPreis: 99 });
   assert.equal(r.requests.length, 0);
   assert.equal(r.ctaHidden, true);
-  assert.match(r.error, /nicht bestellbar/);
+  assert.match(r.service, /nicht bestellbar/);
 });
 
 test('Rollenzuschnitt: uneinheitliche Bundle-Preise sperren den Kauf', async () => {
   const r = await runCase({ width: 200, length: 300, zsPreis: [0, 57] });
   assert.equal(r.data.zuschnitt.varianten.filter(Boolean).length, 7);
   assert.equal(r.requests.length, 0);
-  assert.match(r.error, /nicht bestellbar/);
+  assert.match(r.service, /nicht bestellbar/);
 });
 
 test('Rollenzuschnitt: Rolle zu kurz bleibt gesperrt (auch mit 0,57 EUR)', async () => {

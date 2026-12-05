@@ -146,6 +146,8 @@ async function runCase(o = {}) {
     ctaHidden: q('[data-cta]').hidden,
     ctaDisabled: q('[data-cta]').disabled,
     error: q('[data-fehler]').hidden ? null : q('[data-fehler]').textContent,
+    // Liefer- und Servicemeldungen stehen getrennt vom Massfehler beim Kaufknopf.
+    service: q('[data-service-hinweis]').hidden ? null : q('[data-service-hinweis]').textContent,
     breite: q('[data-breite]').value, laenge: q('[data-laenge]').value,
   };
 }
@@ -213,7 +215,7 @@ test('Fertig: nicht kaufbare Pauschale sperrt den Kauf', async () => {
   assert.equal(r.data.pauschale_failed, true);
   assert.equal(r.requests.length, 0);
   assert.equal(r.ctaHidden, true);
-  assert.match(r.error, /nicht bestellbar/);
+  assert.match(r.service, /nicht bestellbar/);
 });
 
 test('Fertig: ohne konfigurierte Pauschale nur die Teppichzeile', async () => {

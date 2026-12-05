@@ -20,10 +20,12 @@
   @param {object} product - der Teppich nach Mass dieser Seite
   @param {object} bilder - block.settings des Konfigurators (Bilder je Art)
   @param {number} kettel_cent - Kettelservice je 0,01 lfm in Cent (0 = keiner)
+  @param {number} [nummer] - Schrittnummer der Ueberschrift, ohne Angabe 3
 {%- enddoc -%}
 
 {%- liquid
   assign tk_arten = 'ketteln,paspelband,einfassband,cover' | split: ','
+  assign tk_nummer = nummer | default: 3
   # Zwei Markenplaetze mit eigenen Herstellerfotos (marke_*, marke2_*)
   assign tk_marken_slots = 'marke,marke2' | split: ','
   assign tk_eigen = product.metafields.service.einfassung.value | strip | downcase
@@ -46,7 +48,7 @@
 
 {%- if tk_anzahl > 1 -%}
   <div class="tp-ek__schritt tp-ek__kanten-schritt" data-schritt="kante" id="tp-ek-kanten">
-    {% render 'tp-step-heading', number: 3, label: 'Kante' %}
+    {% render 'tp-step-heading', number: tk_nummer, label: 'Kante' %}
     <div class="tp-ek__kanten" role="list">
       {%- assign tk_index = 0 -%}
       {%- for tk_art in tk_arten -%}
@@ -166,6 +168,8 @@
             >
               {%- if tk_bild -%}
                 {{ tk_bild | image_url: width: 480 | image_tag: loading: 'lazy', widths: '240, 360, 480', sizes: '(min-width: 750px) 180px, 45vw', alt: '' }}
+                {%- comment -%} Das Foto zeigt die Kantenart, nicht Farbe und Qualitaet dieses Teppichs. {%- endcomment -%}
+                <span class="tp-ek__kante-foto">Beispielfoto</span>
               {%- else -%}
                 <span class="tp-ek__kante-ecke"></span>
               {%- endif -%}

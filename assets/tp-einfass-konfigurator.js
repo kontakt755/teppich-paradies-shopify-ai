@@ -99,6 +99,8 @@
   // fuer das der ab-Preis im Seitenkopf gilt (snippets/tp-teppich-ab-preis):
   // Teppich 80 x 150 cm, Matte 60 x 90 cm.
   var VORBELEGUNG = { teppich: { w: 80, l: 150 }, matte: { w: 60, l: 90 } };
+  // Meter statt Zentimeter eingegeben ("2,5") oder das Komma vom Feld verschluckt.
+  var METER_HINWEIS = 'Bitte in Zentimetern ohne Komma eingeben, zum Beispiel 250 für 2,50 m.';
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var zaehler = 0;
 
@@ -322,6 +324,12 @@
     var legende = q('[data-legende]');
     var rechnung = q('[data-rechnung]');
     var cta = q('[data-cta]');
+    // Nur Anzeige: sichtbarer Platzhalter fuer den verborgenen Kaufknopf und die
+    // Meldungen zu Lieferbarkeit und Service beim Kaufknopf (siehe rechnen()).
+    var ctaHinweis = q('[data-cta-hinweis]');
+    var serviceHinweis = q('[data-service-hinweis]');
+    // Komma oder Punkt getippt: Zahlenfelder verwerfen das Zeichen je nach Browser.
+    var kommaGetippt = { breite: false, laenge: false };
     var resetTimer;
     grundFeld(cta);
     var warenkorb = q('[data-warenkorb]');
@@ -484,6 +492,37 @@
       }
     }
 
+    // Nur Anzeige - an Pruefung, Preis und Sperre aendern die drei Helfer nichts.
+    // Meter statt Zentimeter: ein zu kleiner Wert mit Nachkommastelle ("2,5") oder
+    // ein getipptes Komma, solange kein brauchbares Mass im Feld steht.
+    function meterVerdacht(input, schluessel, min) {
+      if (!input) return false;
+      var roh = parseFloat(input.value);
+      var leer = String(input.value || '') === '' && !(input.validity && input.validity.badInput);
+      if (roh >= min || leer) { kommaGetippt[schluessel] = false; return false; }
+      if (roh > 0 && roh !== Math.floor(roh)) return true;
+      return kommaGetippt[schluessel] === true;
+    }
+
+    // Kein gueltiges Mass: die Preisbox bleibt stehen und zeigt einen Strich statt
+    // eines alten Preises; Rechenzeile, Streichpreis und Hinweise zum alten Mass weg.
+    function preisLeeren() {
+      var summeFeld = q('[data-summe]');
+      if (summeFeld) summeFeld.textContent = '–';
+      ['[data-summe-alt]', '[data-rechenzeile]', '[data-zuschlag-hinweis]', '[data-rund-hinweis]', '[data-mindest-hinweis]'].forEach(function (sel) {
+        var el = q(sel);
+        if (el) el.hidden = true;
+      });
+      rechnung.hidden = false;
+    }
+
+    // Platzhalter an der Stelle des verborgenen Kaufknopfs: sagt, was fehlt.
+    function hinweisKnopf(text) {
+      if (!ctaHinweis) return;
+      if (text) ctaHinweis.textContent = text;
+      ctaHinweis.hidden = !text;
+    }
+
     /*
       Eine Kachel, nie mehrere. patternUnits userSpaceOnUse wiederholt die Kachel,
       sobald die gefuellte Flaeche groesser ist als width/height - genau so entstand
@@ -537,12 +576,12 @@
         svgEl('line', { x1: x1 - 3.5, y1: y1, x2: x1 + 3.5, y2: y1, stroke: ink, 'stroke-width': 0.9 }, g);
         svgEl('line', { x1: x1 - 3.5, y1: y2, x2: x1 + 3.5, y2: y2, stroke: ink, 'stroke-width': 0.9 }, g);
         var ym = (y1 + y2) / 2;
-        var t = svgEl('text', { x: x1 - 9, y: ym, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink, transform: 'rotate(-90 ' + (x1 - 9) + ' ' + ym + ')' }, g);
+        var t = svgEl('text', { x: x1 - 9, y: ym, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink, transform: 'rotate(-90 ' + (x1 - 9) + ' ' + ym + ')' }, g);
         t.textContent = text;
       } else {
         svgEl('line', { x1: x1, y1: y1 - 3.5, x2: x1, y2: y1 + 3.5, stroke: ink, 'stroke-width': 0.9 }, g);
         svgEl('line', { x1: x2, y1: y1 - 3.5, x2: x2, y2: y1 + 3.5, stroke: ink, 'stroke-width': 0.9 }, g);
-        var t2 = svgEl('text', { x: (x1 + x2) / 2, y: y1 - 7, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink }, g);
+        var t2 = svgEl('text', { x: (x1 + x2) / 2, y: y1 - 7, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink }, g);
         t2.textContent = text;
       }
     }
@@ -814,7 +853,7 @@
       var tw = beispiel ? 104 : 88, tx = x + pw / 2 - tw / 2, ty = y + 8;
       if (f === 'dreieck' || f === 'viertelkreis') { tx = x + 8; ty = y + ph - 29; }
       svgEl('rect', { x: tx, y: ty, width: tw, height: 21, rx: 10.5, fill: 'rgba(255,255,255,.90)' }, svg);
-      var tb = svgEl('text', { x: tx + tw / 2, y: ty + 14.5, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 600, fill: beispiel ? '#3b3733' : '#244d31' }, svg);
+      var tb = svgEl('text', { x: tx + tw / 2, y: ty + 14.5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: beispiel ? '#3b3733' : '#244d31' }, svg);
       tb.textContent = beispiel ? 'Beispielmaß' : 'Ihr Maß';
       if (!beispiel && art !== 'raummass') lupe(defs);
 
@@ -1145,6 +1184,9 @@
         }
         massFehler = fehlerListe.length > 0;
       }
+      // Bis hierher stehen nur Massfehler in der Liste; was folgt, sind Liefer- und
+      // Servicemeldungen (getrennte Anzeige weiter unten).
+      var massAnzahl = fehlerListe.length;
       if (!target.available)fehlerListe.push('Diese Farbe ist derzeit nicht lieferbar.');
       // TP-005: unabhaengig von Mass-/Farbzustand sichtbar - ein ausgefallener
       // konfigurierter Service ist kein Eingabefehler des Kunden.
@@ -1164,12 +1206,27 @@
           fehlerListe.push(zsMaxCm > 0
             ? 'Für dieses Maß reicht die Rolle nicht mehr: noch ' + fmt(zsMaxCm / 100) + ' m Rollenlänge (' + fmt(zsRolle / 100) + ' m breit) verfügbar.'
             : 'Diese Rolle ist ausverkauft.');
+          // "Reicht nicht mehr" haengt am Mass und steht deshalb am Feld.
+          if (zsMaxCm > 0) massAnzahl = fehlerListe.length;
         }
       }
-      fehler.textContent = fehlerListe.join(' ');
-      // Vor der ersten Eingabe keine Meldung - ausser die Eingabe selbst ist
-      // das Problem (Komma, 0, negativ) oder der Kettelservice ist ausgefallen.
-      fehler.hidden = !fehlerListe.length || (!eingegeben && !eingabeFehler && !!target && target.available && !kettelServiceFailed && !pauschaleFailed && !zuschnittFailed && !zsPreisFalsch);
+      // Anzeige getrennt: Massfehler direkt am Feld, je Meldung eine Zeile; Liefer-
+      // und Servicemeldungen beim Kaufknopf. fehlerListe bleibt, wie sie ist - an ihr
+      // haengt unten die Sperre.
+      var massZeilen = fehlerListe.slice(0, massAnzahl);
+      var serviceZeilen = fehlerListe.slice(massAnzahl);
+      var meterHinweis = meterVerdacht(inBreite, 'breite', feld.min) || (!einMass && meterVerdacht(inLaenge, 'laenge', minCm));
+      // Steht ein gueltiges Mass da, braucht es den Hinweis nicht mehr.
+      if (meterHinweis && eingegeben && !massZeilen.length) meterHinweis = false;
+      if (meterHinweis) massZeilen = [METER_HINWEIS];
+      fehler.textContent = massZeilen.join('\n');
+      // Vor der ersten Eingabe keine Meldung: Massfehler gibt es erst, wenn etwas
+      // eingegeben ist oder die Eingabe selbst das Problem ist (Komma, 0, negativ).
+      fehler.hidden = !massZeilen.length;
+      if (serviceHinweis) {
+        serviceHinweis.textContent = serviceZeilen.join('\n');
+        serviceHinweis.hidden = !serviceZeilen.length;
+      }
       // Screenreader: das Feld selbst meldet ein ungueltiges Mass, die Meldung
       // haengt per aria-describedby am Feld (Liquid). Nur Massfehler, nicht
       // Liefer- oder Servicefehler.
@@ -1186,7 +1243,7 @@
       var breiteFalsch = seiteFalsch(b, b.wert, einMass ? l.wert : minCm) || (b.wert > 0 && b.wert < feld.min);
       var laengeFalsch = !einMass && seiteFalsch(l, minCm, l.wert);
       var beideFalsch = !breiteFalsch && !laengeFalsch;
-      var zeigtMassFehler = massFehler && !fehler.hidden;
+      var zeigtMassFehler = (massFehler || meterHinweis) && !fehler.hidden;
       if (inBreite) inBreite.setAttribute('aria-invalid', zeigtMassFehler && (breiteFalsch || beideFalsch) ? 'true' : 'false');
       if (inLaenge) inLaenge.setAttribute('aria-invalid', zeigtMassFehler && (laengeFalsch || beideFalsch) ? 'true' : 'false');
 
@@ -1208,10 +1265,14 @@
       var bandFehlt = bandWahl && !band;
       if (!gueltig) {
         stand = null;
-        rechnung.hidden = true;
+        // Der Kaufknopf bleibt verborgen und gesperrt (Sicherung). Sichtbar sind die
+        // Preisbox mit Strich und der Platzhalter, der sagt, was fehlt - ausser eine
+        // Liefer- oder Servicemeldung erklaert es schon.
+        preisLeeren();
         cta.hidden = true;
         grundZeigen(cta, '');
         cta.disabled = true;
+        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : !eingegeben ? 'Bitte Maße eingeben' : '');
         return;
       }
 
@@ -1241,9 +1302,10 @@
       // Regel oder Zuschlag ohne Serviceprodukt - kein Preis, kein Kauf.
       if (rg.gesperrt || (zuschlagCent > 0 && !fzProduktOk)) {
         stand = null;
-        rechnung.hidden = true;
+        preisLeeren();
         cta.hidden = true;
         cta.disabled = true;
+        hinweisKnopf('');
         return;
       }
       var summe = rg.summeCent;
@@ -1327,6 +1389,7 @@
         zuschlagCent: zuschlagCent
       };
       cta.hidden = false;
+      hinweisKnopf('');
       cta.disabled = inFlight || bandFehlt;
       // Der Preis steht direkt darueber unter "Ihr Preis" - im Knopf waere er doppelt (Inhaber 2026-09-20).
       if (!inFlight) cta.textContent = bandFehlt ? 'Bitte Bandfarbe wählen' : 'In den Warenkorb';
@@ -1561,6 +1624,38 @@
       });
     });
     cta.addEventListener('click', hinzufuegen);
+    // Platzhalter-Knopf: fuehrt zum ersten leeren oder beanstandeten Massfeld.
+    if (ctaHinweis) {
+      ctaHinweis.addEventListener('click', function () {
+        var ziel = [inBreite, inLaenge].filter(function (i) {
+          return i && !i.closest('[hidden]') && (i.value === '' || i.getAttribute('aria-invalid') === 'true');
+        })[0] || inBreite;
+        if (!ziel) return;
+        ziel.focus();
+        if (typeof ziel.scrollIntoView === 'function') ziel.scrollIntoView({ block: 'center' });
+      });
+    }
+    // Komma oder Punkt im Massfeld merken (Anzeige des Zentimeter-Hinweises). Das Feld
+    // verwirft das Zeichen je nach Browser ohne input-Ereignis, deshalb neu anzeigen.
+    [[inBreite, 'breite'], [inLaenge, 'laenge']].forEach(function (paar) {
+      var feldEl = paar[0];
+      if (!feldEl) return;
+      var merken = function () { kommaGetippt[paar[1]] = true; setTimeout(rechnen, 0); };
+      feldEl.addEventListener('keydown', function (e) { if (e.key === ',' || e.key === '.') merken(); });
+      feldEl.addEventListener('beforeinput', function (e) { if (typeof e.data === 'string' && /[.,]/.test(e.data)) merken(); });
+    });
+    // "Weitere Formen": zeigt alle Formkacheln (ab Tablet-Breite sind sonst nur die
+    // fuenf Hauptformen zu sehen). Der Knopf entfaellt danach.
+    var formenBox = q('[data-formen]');
+    var formenMehr = q('[data-formen-mehr]');
+    if (formenBox && formenMehr) {
+      formenMehr.addEventListener('click', function () {
+        formenBox.classList.add('is-offen');
+        var erste = formenBox.querySelector('.tp-ek__form--weitere input');
+        formenMehr.remove();
+        if (erste) erste.focus();
+      });
+    }
     document.addEventListener('tp:farbe-wechsel', function (e) {
       gewaehlt = e.detail && e.detail.variantId ? String(e.detail.variantId) : null;
       rechnen();

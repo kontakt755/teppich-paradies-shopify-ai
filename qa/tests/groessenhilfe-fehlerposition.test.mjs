@@ -43,7 +43,7 @@ async function render(wort = 'teppich') {
   return nodes(html);
 }
 
-test('Gerenderte Massfelder, Grenzen und Alarm bleiben vor der aufklappbaren Hilfe', async () => {
+test('Gerenderte Massfelder, Alarm direkt darunter und Grenzen bleiben vor der aufklappbaren Hilfe', async () => {
   const dom = await render();
   const index = (predicate) => dom.findIndex(predicate);
   const breite = index((node) => 'data-breite' in node.attrs);
@@ -52,8 +52,11 @@ test('Gerenderte Massfelder, Grenzen und Alarm bleiben vor der aufklappbaren Hil
   const fehler = index((node) => 'data-fehler' in node.attrs);
   const hilfe = index((node) => node.attrs.class === 'tp-groessenhilfe');
   assert.ok(breite >= 0 && laenge > breite);
-  assert.ok(grenzen > laenge && fehler > grenzen);
-  assert.ok(hilfe > fehler, 'Ein offener Ratgeber darf nicht mehr zwischen Massfeldern und Fehlermeldung stehen');
+  // Die Meldung steht direkt unter den Feldern, vor Massvorschlaegen und Grenzen.
+  assert.ok(fehler > laenge && grenzen > fehler);
+  assert.ok(hilfe > grenzen, 'Ein offener Ratgeber darf nicht mehr zwischen Massfeldern und Fehlermeldung stehen');
+  const vorschlaege = index((node) => 'data-groessen-wrap' in node.attrs);
+  assert.ok(vorschlaege > fehler, 'Zwischen Massfeldern und Fehlermeldung steht nichts anderes');
   assert.equal(dom[fehler].attrs.role, 'alert');
   assert.equal(dom[hilfe].tag, 'details');
   assert.ok(!('open' in dom[hilfe].attrs));

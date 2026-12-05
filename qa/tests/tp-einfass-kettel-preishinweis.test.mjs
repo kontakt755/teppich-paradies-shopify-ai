@@ -86,7 +86,7 @@ test('Rueckfall nur fuer Sonderposten mit Art Ketteln, eigenes Metafeld hat Vorr
 
 test('Preishinweis: Kettelung bei Ketteln, Einfassung nur bei den Bandarten', async () => {
   const kettel = await rendern({ lieferzeit: KETTEL });
-  assert.match(kettel, /Inklusive Zuschnitt und Kettelung rundum\. Inkl\. MwSt\./);
+  assert.match(kettel, /Inklusive Zuschnitt und Kettelung rundum\.<br>Inkl\. MwSt\./);
   assert.doesNotMatch(kettel, /Einfassung/);
   const inklusive = await rendern({ kanteInklusive: true });
   assert.match(inklusive, /Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten\./);

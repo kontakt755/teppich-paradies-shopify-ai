@@ -525,8 +525,15 @@
           : '(' + sv.art + (je ? ', ' + je + ' je Stück, zusammen ' + bedarf + ' Stück à ' + euro(sv.price) : ', ' + euro(sv.price) + ' je Schraube') + ')';
       }
       if (!erg.ok) {
-        rechnung.hidden = true;
+        // Nur Anzeige: Die Preisbox bleibt mit einem Strich stehen statt zu verschwinden
+        // (der Hinweis unter dem Preis, beim Laeufer die Pauschale, ist so schon vor der
+        // Eingabe zu lesen), und der gesperrte Knopf sagt, was fehlt. Die Sperre bleibt.
+        summe.textContent = '–';
+        summeAlt.hidden = true;
+        rechenzeile.textContent = '';
+        rechnung.hidden = false;
         cta.disabled = true;
+        if (!inFlight) cta.textContent = erg.fehler ? 'In den Warenkorb' : 'Bitte Länge eingeben';
         return;
       }
       stand = { erg: erg, variante: v, einfassung: ef, bandfarbe: band, schraube: schraube ? sv : null, art: a, packung: packung };
