@@ -17,8 +17,12 @@
   teil 'summe': "<Endbetrag>|<Betrag ohne Rabatt>" in Cent ueber Hauptzeile und
                 Servicezeilen der Gruppe (nur fuer die Hauptzeile sinnvoll)
 
+  teil 'masse': die gespeicherten Fertigmasse der Hauptzeile ("160 × 230 cm"),
+                unveraendert aus der Property - fuer die Mengenspalte
+                (snippets/cart-products liest selbst keine Properties)
+
   @param {object} line_item - Warenkorbposition
-  @param {string} teil - 'art' oder 'summe'
+  @param {string} teil - 'art', 'summe' oder 'masse'
 {%- enddoc -%}
 {%- liquid
   assign tkm_g = line_item.properties._Gruppe | default: '' | strip
@@ -38,6 +42,8 @@
   endif
   if teil == 'art'
     echo tkm_art
+  elsif teil == 'masse' and tkm_art == 'haupt'
+    echo line_item.properties['Maße']
   elsif teil == 'summe' and tkm_art == 'haupt'
     assign tkm_final = line_item.final_line_price
     assign tkm_original = line_item.original_line_price

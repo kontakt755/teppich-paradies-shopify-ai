@@ -287,7 +287,8 @@
 
                       {%- liquid
                         # Kompakter Massteppich: Rechengroessen und Standardwerte nicht ausfuehren.
-                        assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer' | split: '|'
+                        # Die Masse stehen fett in der Mengenspalte (Paket 8), hier also nicht noch einmal.
+                        assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer|Maße' | split: '|'
                         assign has_visible_properties = false
                         for property in item.properties
                           assign property_first_char = property.first | slice: 0
@@ -502,6 +503,18 @@
 
                     {% render 'tp-cart-flaeche', line_item: item %}
                     {% render 'tp-cart-mindestlaenge', line_item: item %}
+                    {%- if tp_km == 'haupt' -%}
+                      {%- comment -%}
+                        Teppich nach Mass: die Groesse steht dort, wo andere Zeilen
+                        Menge oder Flaeche zeigen (Inhaber 2026-12-04: Groesse und Preis).
+                        Nur Anzeige - die Property bleibt unveraendert an der Zeile.
+                      {%- endcomment -%}
+                      {%- capture tp_km_masse -%}{%- render 'tp-cart-mass-kompakt', line_item: item, teil: 'masse' -%}{%- endcapture -%}
+                      <span class="tp-cart-mass__masse cart-primary-typography">
+                        <span class="visually-hidden">Maße:</span>
+                        {{ tp_km_masse | strip | escape }}
+                      </span>
+                    {%- endif -%}
 
                     {% render 'quantity-selector',
                       product: item.product,
@@ -532,9 +545,13 @@
                   {%- if tp_km == 'haupt' -%}
                     {%- comment -%} Kompakt: keine Menge sichtbar, also auch kein Satz dazu - nur der Rueckweg. {%- endcomment -%}
                     {%- capture tp_km_url -%}{%- render 'tp-cart-mass-url', line_item: item -%}{%- endcapture -%}
-                    <p class="tp-cart-mengenhinweis"><a href="{{ tp_km_url | strip | escape }}">Zum Produkt</a></p>
+                    <p class="tp-cart-mengenhinweis"><a href="{{ tp_km_url | strip | escape }}">Maße ändern</a></p>
                   {%- else -%}
                     {%- render 'tp-cart-gruppe', line_item: item, teil: 'mengenhinweis' -%}
+                    {%- if tp_cart_muster contains 'ja' -%}
+                      {%- comment -%} Erklaert, warum das Plus gesperrt ist (Muster bleiben je Farbe bei Menge 1). {%- endcomment -%}
+                      <p class="tp-cart-mengenhinweis tp-cart-mengenhinweis--muster">Je Farbe ein Muster.</p>
+                    {%- endif -%}
                   {%- endif -%}
                 </td>
                 <td
@@ -617,6 +634,39 @@
   .cart-items .tp-cart-mass__statt {
     display: block;
     font-size: var(--tp-fs-sm);
+  }
+
+  /* Groesse des Massteppichs in der Mengenspalte, wie die Flaeche der Meterware */
+  .cart-items .tp-cart-mass__masse {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--minimum-touch-target);
+    font-size: var(--tp-fs-sm);
+    font-weight: 600;
+    color: var(--color-foreground);
+    white-space: nowrap;
+  }
+
+  /* Mass-Signatur: Preise, Flaechen und Masse mit Tabellenziffern */
+  .cart-items__price,
+  .cart-items__flaeche,
+  .cart-items .tp-cart-menge,
+  .cart-items .tp-cart-mass__masse {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cart-items__price > text-component {
+    font-weight: 600;
+  }
+
+  /* Tippflaechen 44 px: Plus, Minus und das Mengenfeld selbst (vorher 36 x 28) */
+  .cart-items .quantity-selector :is(.quantity-minus, .quantity-plus) {
+    width: var(--minimum-touch-target);
+    height: var(--minimum-touch-target);
+  }
+
+  .cart-items .quantity-selector input[type='number'] {
+    min-height: var(--minimum-touch-target);
   }
 
   .cart-items {
@@ -934,7 +984,8 @@
     .cart-items__table-row {
       --cart-item-price-width: 6rem;
 
-      grid-template-columns: 7.5rem 1fr 1fr minmax(var(--cart-item-price-width), auto);
+      /* Angaben breiter als die Mengenspalte: der Preis rueckt naeher an den Namen */
+      grid-template-columns: 7.5rem minmax(0, 1.6fr) minmax(0, 1fr) minmax(var(--cart-item-price-width), auto);
       grid-template-rows: min-content 1fr;
       grid-template-areas:
         'media details quantity price'
@@ -1124,18 +1175,13 @@
 
   @media screen and (min-width: 750px) {
     .cart-items .quantity-selector {
-      --quantity-selector-width: 105px;
-      height: var(--button-size-md);
+      --quantity-selector-width: 132px;
+      height: var(--minimum-touch-target);
       width: var(--quantity-selector-width);
     }
 
-    .cart-items .quantity-selector button {
-      width: var(--button-size-md);
-      height: var(--button-size-md);
-    }
-
     .cart-items .quantity-selector input {
-      max-width: calc(var(--quantity-selector-width) - var(--button-size-md) * 2);
+      max-width: calc(var(--quantity-selector-width) - var(--minimum-touch-target) * 2);
     }
   }
 
