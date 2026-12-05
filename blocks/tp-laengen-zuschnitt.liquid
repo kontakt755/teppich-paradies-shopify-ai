@@ -12,6 +12,12 @@
   service.bandfarben des Einfass-Produkts) - und je Laeufer die Pauschale.
   Fehlt eines der beiden Produkte oder ist es nicht kaufbar, rendert der Block
   nichts.
+  Laeuft eine zentrale Aktion, deren automatischer Rabatt die Servicezeilen
+  trifft (snippets/tp-aktion-service), steht die Pauschale im Warenkorb reduziert,
+  auch wenn der Laeufer selbst nicht in der Aktion ist. Der Rechner zeigt sie
+  dann genauso ("pauschale_promille", Abzug je Laeufer auf den Cent abgerundet);
+  Laeufer und Einfassung rechnet der Warenkorb voll, die Anzeige auch. Nur
+  Anzeige: die Warenkorbzeilen bleiben, wie sie sind.
 
   Fail closed - der Block rendert nichts, sobald eine Angabe fehlt:
     custom.preis_pro_001_lfm  true (Variantenpreis gilt je 0,01 lfm)
@@ -108,6 +114,14 @@
   # statt einen Knopf zu zeigen, der nie freigeht.
   if tp_lz_laeufer and tp_lz_bi < 0
     assign tp_lz_ausf_ok = false
+  endif
+  # Laeufer: Abrechnungssatz einer laufenden Aktion, deren Rabatt die Pauschale trifft.
+  assign tp_lz_p_promille = 0
+  if tp_lz_laeufer and tp_lz_ausf_ok
+    capture tp_lz_p_aktion
+      render 'tp-aktion-service'
+    endcapture
+    assign tp_lz_p_promille = tp_lz_p_aktion | strip | plus: 0
   endif
 
   assign tp_lz_ok = false
@@ -243,6 +257,7 @@
         "produkt_id": {{ product.id | json }},
         {%- if tp_lz_laeufer %}
         "pauschale": { "id": {{ tp_lz_pv.id | json }}, "price": {{ tp_lz_pv.price | json }} },
+        "pauschale_promille": {{ tp_lz_p_promille | json }},
         "bandfarben": {{ block.settings.einfass_produkt.metafields.service.bandfarben.value | json }},
         "einfassungen": [
           {%- for tp_lz_e in block.settings.einfass_produkt.variants -%}

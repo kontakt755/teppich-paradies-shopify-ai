@@ -290,6 +290,11 @@
     // Preis als Streichpreis (Inhaber 2026-12-04). Gerechnet wie im Warenkorb.
     var aktionPromille = aktionLaeuft ? (parseInt(d.aktion_promille, 10) || 0) : 0;
     var aktionService = d.aktion_service === true;
+    // Teppich selbst nicht in der Aktion, der Rabatt trifft aber die Servicezeilen
+    // (Kettelservice, Pauschale) - Shopify rechnet je Warenkorbzeile. Satz aus
+    // snippets/tp-aktion-service; ohne das zeigte die Seite mehr, als der
+    // Warenkorb berechnet (Velory 90 x 140: 151,66 gegen 137,86 EUR, 05.12.2026).
+    var servicePromille = aktionPromille > 0 ? 0 : (parseInt(d.aktion_service_promille, 10) || 0);
     // Formen, die dieses Produkt nur auf Anfrage anbietet - dazu jede Form, deren
     // Zuschlagsregel ungueltig ist oder deren Zuschlag ohne Serviceprodukt fiele.
     var anfrageFormen = (d.anfrage_formen || []).filter(Boolean);
@@ -1358,7 +1363,13 @@
           kettelCent: kettel ? parseInt(kettel.price, 10) : 0, pauschaleCent: pauschaleCent,
           promille: aktionPromille, service: aktionService
         })
-        : 0;
+        : servicePromille > 0
+          ? M.aktionAbzugCent({
+            menge: 0, preisCent: 0, kanteEinheiten: kantenEinheiten,
+            kettelCent: kettel ? parseInt(kettel.price, 10) : 0, pauschaleCent: pauschaleCent,
+            promille: servicePromille, service: true
+          })
+          : 0;
       q('[data-summe]').textContent = euro(summe - aktionAbzug);
       var rz = q('[data-rechenzeile]');
       if (rz) {

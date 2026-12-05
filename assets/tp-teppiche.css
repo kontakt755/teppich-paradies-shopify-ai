@@ -123,7 +123,7 @@
 .tp-tep-rechner__ab { font-size: var(--tp-fs-sm); font-weight: 600; }
 .tp-tep-rechner__betrag { font-size: var(--tp-fs-lg); font-weight: 700; }
 .tp-tep-rechner__alt { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-3); }
-.tp-tep-rechner__preis:has(.tp-tep-rechner__alt) .tp-tep-rechner__betrag { color: var(--tp-hauptaktion, #b0303f); }
+.tp-tep-rechner__preis:has(.tp-tep-rechner__alt) .tp-tep-rechner__betrag { color: var(--tp-preis, #c8102e); }
 .tp-tep-rechner__grund { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); }
 .tp-tep-rechner__karte--passt-nicht { opacity: .5; }
 .tp-tep-rechner__karte--passt-nicht .tp-tep-rechner__bild img { filter: grayscale(.6); }
