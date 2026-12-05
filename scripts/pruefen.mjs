@@ -41,6 +41,7 @@ export const SCHRITTE = [
   { name: 'template', npm: 'template:guard' },
   { name: 'theme', npm: 'theme:guard' },
   { name: 'schrift', npm: 'schrift:guard' },
+  { name: 'gestaltung', npm: 'gestaltung:guard' },
   { name: 'changelog', npm: 'changelog:guard' },
   { name: 'bewertung', npm: 'bewertung:guard' },
   { name: 'themecheck', npm: 'themecheck:guard' },

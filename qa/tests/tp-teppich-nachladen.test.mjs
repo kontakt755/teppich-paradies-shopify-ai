@@ -265,3 +265,32 @@ test('Ersatzansicht rendert serverseitige Folgeseiten statt JavaScript-Nachladen
   assert.match(html, /class="pagination"/); assert.ok(html.includes(`href="${next}"`));
   assert.doesNotMatch(html, /ref="viewMoreNext"/);
 });
+
+// Zentrale Aktion (snippets/tp-aktion-laufend, Daten "aktion"): die Karte nennt den Preis
+// nach Abzug wie Konfigurator und Warenkorb, der volle Preis steht als Streichpreis daneben.
+// Beispiel aus dem Auftrag: gekettelt, 0,21 EUR je 0,01 m2, 185 x 260 cm, Winterdeals.
+test('Mass-Liste: Karte mit laufender Aktion zeigt Aktionspreis und Streichpreis, ohne Aktion wie bisher', async () => {
+  const teppich = (id, aktion) => ({ id, titel: 'T' + id, url: '/t' + id, bild: null, qualitaet: '', art: 'ketteln', kante_inkl: false,
+    max_l: 1000, mindest: 9900, kg_qm: 0, max_kg: 0, ...(aktion ? { aktion, zs: false } : {}), farben: [{ id: id * 10, p: 21, alt: 0, w: 400 }, null] });
+  const text = JSON.stringify({ kettel: 19, pauschale: null, gesamt: 2, teppiche: [teppich(1), teppich(2, '19|2026-12-31|191|ja'), null] });
+  const h = rechnerHarness(null); h.w.value = '185'; h.l.value = '260'; h.form.requestSubmit(); await h.answer(text);
+  const karten = h.root.querySelector('[data-tp-rechner-liste]').children;
+  const texte = k => { const out = []; (function walk(n) { if (n.textContent) out.push(n.tag + ':' + n.textContent); n.children.forEach(walk); })(k); return out; };
+  // Guenstigste zuerst: der Teppich in der Aktion.
+  assert.match(karten[0].querySelector('a').href, /^\/t2\?variant=20&breite=185&laenge=260$/);
+  assert.ok(texte(karten[0]).includes('span:224,17 €'), texte(karten[0]).join(' | '));
+  assert.ok(texte(karten[0]).includes('s:270,11 €'));
+  assert.equal(karten[0].querySelector('s').getAttribute('aria-label'), 'statt 270,11 €');
+  assert.ok(texte(karten[0]).includes('span:ab'), '"ab" bleibt: guenstigste Farbe');
+  assert.ok(texte(karten[1]).includes('span:270,11 €'));
+  assert.equal(karten[1].querySelector('s'), null, 'ohne Aktion kein Streichpreis');
+  assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /2 von 2 Qualitäten gibt es in 185 × 260 cm – ab 224,17 €/);
+  // Trifft der Rabatt die Servicezeilen (Daten "service_promille"), ist der Kettelservice
+  // auch beim Teppich ausserhalb der Aktion reduziert - wie im Warenkorb (890 x 3 Cent).
+  const mitService = JSON.stringify({ ...JSON.parse(text), service_promille: 191 });
+  const s = rechnerHarness(null); s.w.value = '185'; s.l.value = '260'; s.form.requestSubmit(); await s.answer(mitService);
+  const sk = s.root.querySelector('[data-tp-rechner-liste]').children;
+  assert.ok(texte(sk[0]).includes('span:224,17 €'), 'in der Aktion kein doppelter Abzug');
+  assert.ok(texte(sk[1]).includes('span:243,41 €'), texte(sk[1]).join(' | '));
+  assert.ok(texte(sk[1]).includes('s:270,11 €'));
+});

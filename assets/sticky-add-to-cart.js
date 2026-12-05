@@ -125,8 +125,35 @@ class StickyAddToCartComponent extends Component {
     document.addEventListener(ThemeEvents.cartError, this.#handleCartAddComplete, { signal });
     document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#handleQuantityUpdate, { signal });
 
+    window.addEventListener('scroll', this.#handleScroll, { signal, passive: true });
+    window.addEventListener('resize', this.#handleScroll, { signal, passive: true });
+
     this.#getInitialQuantity();
     this.#setupMusterObserver();
+  }
+
+  /** @type {number} */
+  #scrollRaf = 0;
+
+  /** Scroll und Groessenaenderung: Leiste einmal je Frame nachfuehren */
+  #handleScroll = () => {
+    if (this.#scrollRaf) return;
+    this.#scrollRaf = requestAnimationFrame(() => {
+      this.#scrollRaf = 0;
+      this.#leisteNachfuehren();
+    });
+  };
+
+  /** Zeigt oder verbirgt die Leiste nach der einen Regel aus #leisteZeigen. */
+  #leisteNachfuehren() {
+    if (!this.#anchorElement || !this.refs.stickyBar) return;
+    const soll = this.#leisteZeigen(this.#anchorElement.getBoundingClientRect());
+    if (soll && !this.#isStuck && !this.#hiddenByBottom) {
+      this.#showStickyBar();
+    } else if (!soll && this.#isStuck) {
+      this.#hiddenByBottom = false;
+      this.#hideStickyBar();
+    }
   }
 
   disconnectedCallback() {
@@ -166,23 +193,13 @@ class StickyAddToCartComponent extends Component {
     if (!footer) return;
 
     // Observer for buy buttons visibility
+    // Eine Regel (Shop Next Level, Runde 2): Leiste zeigen, sobald der
+    // Hauptkaufknopf nicht im Bild ist - oberhalb wie unterhalb -, verbergen,
+    // solange er sichtbar ist. Die Entscheidung trifft #leisteNachfuehren;
+    // der Observer und der Scroll-Handler stossen sie nur an.
     this.#buyButtonsIntersectionObserver = new IntersectionObserver((entries) => {
-      const [entry] = entries;
-      if (!entry) return;
-
-      // Only show sticky bar if buy buttons have been scrolled past (above viewport)
-      if (!entry.isIntersecting && !this.#isStuck) {
-        // Check if the element is above the viewport (scrolled past) or below (not yet reached)
-        const rect = entry.target.getBoundingClientRect();
-        if (this.#leisteZeigen(rect)) {
-          // Element is above viewport - show sticky bar
-          this.#showStickyBar();
-        }
-        // Darunter (noch nicht erreicht) nur auf dem Handy mit fehlendem Mass, siehe #leisteZeigen
-      } else if (entry.isIntersecting && this.#isStuck) {
-        this.#hiddenByBottom = false;
-        this.#hideStickyBar();
-      }
+      if (!entries[0]) return;
+      this.#leisteNachfuehren();
     });
 
     // Observer for footer visibility - hides sticky bar at page bottom
@@ -312,7 +329,11 @@ class StickyAddToCartComponent extends Component {
     if (label) {
       const text = (target.textContent || '').trim();
       if (unvollstaendig) {
-        label.textContent = 'Maße eingeben';
+        // Meterware: die Rollenbreite ist immer gewaehlt (data-tp-breite am
+        // Kaufweg gesetzt), es fehlt nur die Laenge. Raummass ohne Breite und
+        // der Konfigurator brauchen beide Masse.
+        const nurLaenge = !target.closest('[data-tp-ek]') && Boolean(target.closest('.tp-kaufweg')?.getAttribute('data-tp-breite'));
+        label.textContent = nurLaenge ? 'Länge eingeben' : 'Maße eingeben';
       } else if (usable && text) {
         label.textContent = text;
       } else {
@@ -588,22 +609,27 @@ class StickyAddToCartComponent extends Component {
   }
 
   /**
-   * Soll die Leiste bei diesem Stand des Kaufweg-Ankers stehen?
-   * Horizon: erst, wenn der Kaufweg oben aus dem Bild ist. Zusaetzlich auf dem
-   * Handy (bis 749 px), solange ein Mass fehlt und der Kaufweg noch unten
-   * liegt: dort lagen Farbe, Mass, Kauf- und Musterknopf erst ab dem zweiten
-   * Bildschirm (Messung 12.11.2026). Die Leiste bietet dann "Muster" und
-   * "Masse eingeben" (springt zum fehlenden Feld, siehe handleAddToCartClick);
-   * kaufbereit legt sie nichts ungesehen in den Warenkorb.
-   * @param {DOMRect} rect
+   * Soll die Leiste jetzt stehen? Eine Regel auf allen Breiten (Shop Next
+   * Level, Runde 2): sobald der Hauptkaufknopf nicht im Bild ist - oberhalb
+   * wie unterhalb -, nie solange er sichtbar ist. Liegt er unterhalb, erst
+   * nach dem ersten Scrollen: bei Position 0 (auch mit vorbelegtem Mass)
+   * decke die Leiste sonst "1. Farbe" ab. Die Leiste bietet bei fehlendem
+   * Mass "Muster" und "Masse eingeben" (springt zum Feld, siehe
+   * handleAddToCartClick); kaufbereit legt sie nichts ungesehen in den
+   * Warenkorb.
+   * @param {DOMRect} rect Kante des Kaufweg-Ankers (Rueckfall ohne Knopf)
    */
   #leisteZeigen(rect) {
-    if (rect.bottom < 0 || rect.top < 0) return true;
-    return (
-      rect.top >= window.innerHeight &&
-      window.matchMedia('(max-width: 749px)').matches &&
-      this.#targetIncomplete(this.#targetAddToCartButton)
-    );
+    const vh = window.innerHeight;
+    // Messpunkt ist der Hauptkaufknopf; ist er nicht messbar (verborgen,
+    // Paketprodukt ohne Knopf), gilt die Kante des Kaufweg-Ankers.
+    const knopf = this.#targetAddToCartButton?.getBoundingClientRect();
+    const ref = knopf && knopf.height > 0 ? knopf : rect;
+    if (ref.bottom < 0) return true;
+    // Knopf im Bild: Leiste weg
+    if (ref.top < vh) return false;
+    // Knopf unterhalb: erst nach dem ersten Scrollen
+    return window.scrollY > 120;
   }
 
   #clearPendingCartAdd() {

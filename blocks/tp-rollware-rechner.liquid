@@ -315,6 +315,13 @@
         <span class="tp-rwc-unit" data-mass-unit>cm</span>
       </div>
       <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-len-echo-{{ tp_rc_id }}" data-length-echo hidden></p>
+      {%- comment -%}
+        Shop Next Level, Paket 7: Klick auf den Kaufknopf ohne Laenge. Die
+        Meldung steht am Feld selbst - am Handy liegt die Zeile unter dem
+        Knopf nach dem Sprung zum Feld ausserhalb des Bildes. Nur Anzeige:
+        der Klick-Handler blendet sie ein, jede Eingabe wieder aus.
+      {%- endcomment -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-leer-{{ tp_rc_id }}" data-error-leer hidden>Bitte Länge in cm eingeben – z.&nbsp;B.&nbsp;400.</p>
       {%- if tp_rc_bestand_gefuehrt -%}
         <p class="tp-rwc-note" data-rollbestand>
           {%- if tp_rc_max_laenge_cm >= 100 -%}
@@ -910,10 +917,12 @@
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-field { margin-bottom: 10px; }
   /* Schrittzeilen als schlanke einzeilige Labels - das Snippet selbst bleibt
-     unveraendert, hier nur die Abstaende im Rechner. */
+     unveraendert, hier nur die Abstaende im Rechner. Schriftgroesse wie die
+     Schrittzeile "Farbe waehlen" ausserhalb des Rechners (Shop Next Level,
+     Paket 7: vorher zwei Groessen im selben Kaufbereich). */
   .tp-rwc-{{ tp_rc_id }} .tp-step-heading { margin: 0 0 6px; gap: 8px; }
-  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__number { min-width: 20px; height: 20px; font-size: var(--tp-fs-xs); }
-  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__label { font-size: var(--tp-fs-xs); line-height: 1.25; }
+  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__number { font-size: var(--tp-fs-sm); }
+  .tp-rwc-{{ tp_rc_id }} .tp-step-heading__label { font-size: var(--tp-fs-sm); line-height: 1.25; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-label {
     display: block;
     font-size: var(--tp-fs-sm);
@@ -939,9 +948,12 @@
     cursor: pointer;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-seg input:checked + .tp-rwc-opt {
-    background: var(--tp-rwc-ink);
-    border-color: var(--tp-rwc-ink);
-    color: var(--tp-rwc-surface);
+    /* Ein Gewaehlt-Zustand im ganzen Shop: Tinte-Rahmen (2 px), Sand, Tinte-Schrift */
+    background: var(--tp-flaeche-2, #f6f2ec);
+    border-color: var(--tp-ink, #1d1a17);
+    box-shadow: inset 0 0 0 1px var(--tp-ink, #1d1a17);
+    color: var(--tp-ink, #1d1a17);
+    font-weight: 600;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-seg input:focus-visible + .tp-rwc-opt { outline: 2px solid var(--tp-rwc-ink); outline-offset: 2px; }
 
@@ -977,9 +989,9 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-title { font-size: var(--tp-fs-md); font-weight: 700; line-height: 1.2; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-sub { font-size: var(--tp-fs-xs); color: var(--tp-rwc-muted); line-height: 1.35; font-variant-numeric: tabular-nums; hyphens: auto; overflow-wrap: anywhere; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art input:checked + .tp-rwc-art-card {
-    border: 2px solid var(--tp-rwc-ink);
+    border: 2px solid var(--tp-ink, #1d1a17);
     padding: 7px 29px 7px 9px;
-    background: var(--tp-rwc-material);
+    background: var(--tp-flaeche-2, #f6f2ec);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art input:checked + .tp-rwc-art-card::after {
     content: "";
@@ -1047,6 +1059,8 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input::-webkit-outer-spin-button,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input:focus { outline: none; border-color: var(--tp-rwc-ink); }
+  /* Fokus: 2 px Outline mit 2 px Abstand wie an Suchfeld und Kontaktfeldern */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-input:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; border-color: var(--tp-ink, #1d1a17); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length { font-size: var(--tp-fs-sm); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length::placeholder { color: var(--tp-rwc-muted); opacity: .75; font-size: var(--tp-fs-sm); font-variant-numeric: normal; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-unit {
@@ -1066,7 +1080,7 @@
   .tp-rwc-{{ tp_rc_id }} [hidden] { display: none !important; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-note { margin: 4px 0 0; font-size: var(--tp-fs-sm); line-height: 1.4; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-error { color: #a62020; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-error { color: var(--tp-fehler, #b3261e); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-note--angehoben { font-weight: 600; color: #7a4a00; }
   .tp-rwc-{{ tp_rc_id }}.tp-rwc-no-service [data-rwc-body] { display: none; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-hint {
@@ -1157,13 +1171,13 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 10px;
-    padding: 8px 14px;
-    background: var(--tp-rwc-material);
-    border: 1px solid transparent;
-    border-radius: 10px;
+    padding: 12px 16px;
+    background: var(--tp-flaeche-2, #f6f2ec);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-radius-karte, 10px);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-label { font-size: var(--tp-fs-md); font-weight: 600; color: var(--tp-rwc-ink); }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-xl); font-weight: 700; color: var(--tp-rwc-ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-lg); font-weight: 600; color: var(--tp-rwc-ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-line { margin: 0 0 4px; font-size: var(--tp-fs-sm); font-weight: 600; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-details { margin: 0 0 16px; font-size: var(--tp-fs-xs); color: var(--tp-rwc-muted); }
@@ -1171,9 +1185,9 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-details p { margin: 6px 0 0; line-height: 1.5; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta {
-    display: block; width: 100%; min-height: 54px; padding: 16px 18px; border: 0;
+    display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; padding: 0 18px; border: 1px solid transparent; /* Rahmen immer da: wartend (Sand mit Linie) und bereit (Rot) sind gleich hoch */
     border-radius: var(--style-border-radius-buttons-primary, 8px);
-    background: var(--tp-hauptaktion, #B0303F); color: #fff; font: inherit; font-size: var(--tp-fs-md); font-weight: 700; cursor: pointer;
+    background: var(--tp-hauptaktion, #B0303F); color: #fff; font: inherit; font-size: var(--tp-fs-md); font-weight: 600; cursor: pointer;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta[hidden] { display: none; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta:hover:not(:disabled, .is-busy) { background: var(--tp-hauptaktion-hover, #962836); }
@@ -1183,11 +1197,13 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-busy { background: var(--tp-rwc-surface); color: var(--tp-rwc-muted); border: 1px solid var(--tp-rwc-line); cursor: not-allowed; }
 
   /* Unvollstaendig heisst gedaempft, nicht unsichtbar: der Button bleibt als
-     Ziel erkennbar und sagt beim Klick, was fehlt. Grau statt blassem Rot
-     (Optik 03.12.2026): Rot erst, wenn er wirklich bereit ist. */
+     Ziel erkennbar und sagt beim Klick, was fehlt. Rot erst, wenn er wirklich
+     bereit ist (Optik 03.12.2026). Shop Next Level, Paket 7: Sand-Flaeche mit
+     Linie und Text in der Grundfarbe statt Grau auf Grau - der Knopf soll
+     wartend aussehen, nicht kaputt. Die Zeile darunter nennt, was fehlt. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete,
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: #ebe8e4; color: #4a443f; border: 0; opacity: 1; cursor: not-allowed; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: #595959; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: var(--tp-flaeche-2, #f6f2ec); color: var(--tp-ink, #1d1a17); border: 1px solid var(--tp-linie-2, #d5cec4); opacity: 1; cursor: not-allowed; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: var(--tp-ink, #1d1a17); }
 
   /* Grenzen (1 m bis 50 m) bleiben vorlesbar, sichtbar nennen sie die Fehlertexte */
   .tp-rwc-{{ tp_rc_id }} .tp-formular-hinweis { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1277,7 +1293,7 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input.is-invalid,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input[aria-invalid="true"],
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-select.is-invalid {
-    border-color: #a62020;
+    border-color: var(--tp-fehler, #b3261e);
     box-shadow: 0 0 0 2px rgba(166, 32, 32, 0.18);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-seg.is-invalid {
@@ -1285,9 +1301,9 @@
     box-shadow: 0 0 0 2px rgba(166, 32, 32, 0.35);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-done { background: #8a2532; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-error { background: #a62020; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-error { background: var(--tp-fehler, #b3261e); }
 
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cart-link { display: block; margin-top: 10px; text-align: center; font-size: var(--tp-fs-sm); text-decoration: underline; text-underline-offset: 3px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cart-link { display: flex; align-items: center; justify-content: center; min-height: var(--tp-knopf-h-klein, 44px); margin-top: 6px; text-align: center; font-size: var(--tp-fs-sm); text-decoration: underline; text-underline-offset: 3px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cart-link[hidden] { display: none; }
   /* K7/V2: Nebenaktion als Schwarz-Outline. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-muster {
@@ -1351,9 +1367,11 @@
   /* K4: Zubehoer sichtbar, Tooltip statt Aufklapptext. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer { margin: 4px 0 12px; border-top: 1px solid var(--tp-rwc-line); border-bottom: 1px solid var(--tp-rwc-line); }
   /* #3: Verlegung als leise Zeile unter Kaufknopf und Warenkorb-Link. Der
-     Link ist mindestens 44 px hoch (Tippflaeche wie #63). */
+     Link ist mindestens 44 px hoch (Tippflaeche wie #63) und steht in einer
+     eigenen Zeile: mitten im Satz riss seine Hoehe den Zeilenabstand auf
+     (Shop Next Level, Paket 7). */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung { margin: 12px 0 0; font-size: var(--tp-fs-sm); line-height: 1.45; color: var(--tp-rwc-ink); }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung a { display: flex; width: fit-content; align-items: center; min-height: 44px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer__kopf { min-height: 44px; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer__optional { margin-left: -4px; font-size: var(--tp-fs-sm); color: #595959; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra { margin: 0 0 10px; }
@@ -1376,13 +1394,31 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-info p { margin: 2px 0 0; line-height: 1.45; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra { margin-bottom: 8px; }
 
+  /* Shop Next Level, Paket 7: eine Karte je Zubehoer. "Mehr dazu" und die
+     Zusatzfelder stehen in der Karte statt lose darunter; der Rahmen liegt
+     deshalb am Zusatz, die Auswahlzeile darin bleibt ohne eigenen Rahmen. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra {
+    padding: 0 12px; border: 1px solid var(--tp-linie-2, #d5cec4); border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-rwc-surface);
+  }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra:has(.tp-rwc-karte input:checked) {
+    border-color: var(--tp-ink, #1d1a17); box-shadow: inset 0 0 0 1px var(--tp-ink, #1d1a17);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte,
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte:hover,
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte:has(input:checked) { padding: 8px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip { margin: -4px 0 4px 30px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra > .tp-rwc-note { margin: 0 0 8px 30px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra-felder { margin: 4px 0 12px; }
+
   @media screen and (max-width: 749px) {
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-opt { flex: 1; min-width: 0; min-height: 46px; font-size: var(--tp-fs-md); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input { min-height: 46px; padding: 10px 46px 10px 12px; font-size: var(--tp-fs-md); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length { font-size: var(--tp-fs-md); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length::placeholder { font-size: var(--tp-fs-md); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-unit { font-size: var(--tp-fs-sm); right: 14px; }
-    .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-xl); }
+    .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-lg); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte { grid-template-columns: 20px 1fr auto; }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder { grid-template-columns: 1fr; }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input-wrap { max-width: none; }
@@ -1573,7 +1609,8 @@ function tpRwcInit{{ tp_rc_id }}() {
     // Einheit an - sonst stuende "3,99 m" neben einem "cm".
     var unitEl = input && input.parentNode ? input.parentNode.querySelector('[data-mass-unit]') : null;
     if (unitEl) unitEl.textContent = p.fehler ? einheitAktiv : p.einheit;
-    el.textContent = ok ? wort + ' ' + ART.massGegenprobe(p.cm) : '';
+    // geschuetztes Leerzeichen vor der Einheit, damit "cm"/"m" nie allein umbricht
+    el.textContent = ok ? wort + ' ' + ART.massGegenprobe(p.cm).replace(/ (cm|m)(?=\s|$)/g, '\u00a0$1') : '';
     el.hidden = !ok;
   }
   var errMin = root.querySelector('[data-error-min]');
@@ -1624,6 +1661,11 @@ function tpRwcInit{{ tp_rc_id }}() {
     musterLink.href = musterUrl.toString();
   }
   var widthSeg = root.querySelector('[data-width-seg]');
+  // Paket 7: Meldung am leeren Laengenfeld (nur Anzeige, siehe Markup).
+  var errLeer = root.querySelector('[data-error-leer]');
+  if (errLeer && lengthInput && typeof lengthInput.addEventListener === 'function') {
+    lengthInput.addEventListener('input', function () { errLeer.hidden = true; });
+  }
 
   // Rot markiert wird erst, wenn der Kunde den Kauf versucht hat - nicht schon
   // beim Laden. Ein Formular, das sofort rot ist, bevor irgendetwas eingegeben
@@ -1660,6 +1702,7 @@ function tpRwcInit{{ tp_rc_id }}() {
       markInvalid(holzBox.querySelector('[data-holz-variante]'), false);
     }
     if (ctaHint) { ctaHint.textContent = ''; ctaHint.hidden = true; }
+    if (errLeer) errLeer.hidden = true;
   }
 
   // Dasselbe Mass noch einmal in den Warenkorb (Rundgang 2026-10-26, #20):
@@ -2951,6 +2994,7 @@ function tpRwcInit{{ tp_rc_id }}() {
     if (fehlt) {
       clearInvalid();
       markInvalid(fehlt.el, true);
+      if (errLeer) errLeer.hidden = !(fehlt.el === lengthInput && !lengthInput.value.trim());
       if (ctaHint) {
         var lenRaw = lengthInput.value.trim();
         var breiteFehlt = fehlt.feld === 'breite';

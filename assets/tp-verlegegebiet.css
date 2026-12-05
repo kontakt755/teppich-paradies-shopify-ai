@@ -278,12 +278,14 @@
   gap: 8px;
 }
 
-.tp-vg__input {
+/* input. davor: Horizon setzt border-color mit input:not([type=checkbox]...) (hoehere Spezifitaet) */
+input.tp-vg__input {
   flex: 1 1 10rem;
   min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.28);
-  border-radius: 10px;
+  min-height: var(--tp-knopf-h, 48px);
+  padding: 0 14px;
+  border: 1px solid var(--tp-linie-eingabe, #857d74);
+  border-radius: var(--tp-r-knopf, 6px);
   background: #fff;
   color: inherit;
   font: inherit;
@@ -386,17 +388,19 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 14px 24px;
+  min-height: var(--tp-knopf-h-klein, 44px);
+  padding: 0 24px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--tp-r-knopf, 6px);
   font-size: var(--tp-fs-md);
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
   transition: opacity 0.2s ease, background-color 0.2s ease;
 }
 
 .tp-vg__btn--primaer {
-  background: #1c1917;
+  min-height: var(--tp-knopf-h, 48px);
+  background: var(--tp-ink, #1d1a17);
   color: #fff;
 }
 
@@ -406,8 +410,9 @@
 }
 
 .tp-vg__btn--check {
-  padding: 12px 20px;
-  background: #1c1917;
+  min-height: var(--tp-knopf-h, 48px);
+  padding: 0 20px;
+  background: var(--tp-ink, #1d1a17);
   color: #fff;
   cursor: pointer;
 }

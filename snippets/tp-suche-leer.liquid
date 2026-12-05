@@ -43,19 +43,11 @@
     Versuchen Sie es mit „Klickvinyl“, „Teppichboden grau“ oder einer Farbnummer – oder stöbern Sie direkt in
     unseren Bereichen:
   </p>
-  <ul class="tp-suche-leer__liste">
-    {%- assign tp_sl_handles = 'teppichboden,vinylboden-1,linoleumboden-1,bodenleisten,zubehoer' | split: ',' -%}
-    {%- for tp_sl_handle in tp_sl_handles -%}
-      {%- assign tp_sl_coll = collections[tp_sl_handle] -%}
-      {%- if tp_sl_coll != blank -%}
-        <li><a href="{{ tp_sl_coll.url }}">{{ tp_sl_coll.title }}</a></li>
-      {%- endif -%}
-    {%- endfor -%}
-  </ul>
-  <p class="tp-suche-leer__hilfe">
-    Wir helfen auch persönlich: <a href="tel:+4933015733720">03301 573 37 20</a>
-    oder per <a href="https://wa.me/491792612211" target="_blank" rel="noopener">WhatsApp</a>.
-  </p>
+  {%- comment -%}
+    Wege weiter (Bereiche inkl. Teppiche und Teppich nach Mass, Telefon,
+    WhatsApp, Muster): gemeinsam mit der 404-Seite in tp-suche-auswege.
+  {%- endcomment -%}
+  {%- render 'tp-suche-auswege' -%}
 </div>
 {%- endif -%}
 
@@ -78,14 +70,20 @@
   .tp-suche-leer--hinweis {
     max-width: none;
     margin: 0 0 24px;
-    padding: 16px 20px;
-    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.15);
-    border-radius: 6px;
+    padding: var(--tp-abstand-4, 16px) var(--tp-abstand-5, 24px);
+    border: 0;
+    border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-flaeche-2, #f6f2ec);
   }
 
   /* Mobil reicht .collection-wrapper bis an den Rand, die Karten ruecken selbst ein */
   @media screen and (max-width: 749px) {
     .tp-suche-leer--hinweis {
+      margin-inline: var(--page-margin, 16px);
+    }
+
+    /* Keine Treffer: derselbe Seitenrand, sonst klebt der Text am Bildschirmrand */
+    .tp-suche-leer:not(.tp-suche-leer--hinweis) {
       margin-inline: var(--page-margin, 16px);
     }
   }
@@ -99,7 +97,7 @@
   }
 
   .tp-suche-leer--hinweis a {
-    color: var(--color-foreground);
+    color: var(--tp-ink, #1d1a17);
   }
 
   .tp-suche-leer--hinweis .tp-suche-leer__liste {
@@ -119,20 +117,18 @@
   .tp-suche-leer__liste a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    padding: 10px 18px;
-    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.25);
-    border-radius: 6px;
-    color: var(--color-foreground);
-    font-weight: 600;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 0 var(--tp-abstand-4, 16px);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-r-pille, 999px);
+    background: var(--color-background, #fff);
+    color: var(--tp-ink, #1d1a17);
+    font-weight: 500;
     text-decoration: none;
   }
 
-  .tp-suche-leer__liste a:hover {
-    background: rgb(var(--color-foreground-rgb, 34 34 34) / 0.06);
-  }
-
-  .tp-suche-leer__hilfe a {
-    color: var(--color-foreground);
+  .tp-suche-leer__liste a:hover,
+  .tp-suche-leer__liste a:focus-visible {
+    border-color: var(--tp-ink, #1d1a17);
   }
 {% endstylesheet %}

@@ -45,12 +45,14 @@
 {% stylesheet %}
   .tp-cart-muster-bild {
     display: block;
-    width: 2.25rem;
-    height: 2.25rem;
+    /* Etwas groesser als bisher (36 px), bleibt aber sichtbar kleiner als ein Warenbild */
+    width: 3.5rem;
     max-width: 100%;
+    height: auto;
+    aspect-ratio: 1;
     object-fit: cover;
     object-position: center center;
-    border-radius: var(--style-border-radius-inputs, 4px);
-    border: 1px solid var(--color-border);
+    border-radius: var(--tp-r-knopf, 6px);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
   }
 {% endstylesheet %}

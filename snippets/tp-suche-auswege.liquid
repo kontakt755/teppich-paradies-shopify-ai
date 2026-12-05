@@ -1,0 +1,87 @@
+{%- doc -%}
+  Auswege fuer Seiten ohne passenden Inhalt: Keine-Treffer-Seite der Suche
+  (snippets/tp-suche-leer) und 404 (sections/main-404). Eine Quelle, damit
+  beide Seiten dieselben Wege nennen: die Bereiche (inklusive Teppiche und
+  Teppich nach Mass), Telefon, WhatsApp und das kostenlose Muster.
+  Paket 3 (Shop Next Level). Die Schnellsuche (tp-suche-ergebnisse) hat
+  ihren eigenen kleinen Leerzustand und bleibt unberuehrt.
+
+  @param {boolean} [mitte] - true = zentriert (404), sonst linksbuendig
+{%- enddoc -%}
+<div class="tp-auswege{% if mitte %} tp-auswege--mitte{% endif %}">
+  <ul class="tp-auswege__liste">
+    {%- assign tp_aw_handles = 'teppichboden,teppiche,teppich-nach-mass,vinylboden-1,linoleumboden-1,bodenleisten,zubehoer' | split: ',' -%}
+    {%- for tp_aw_handle in tp_aw_handles -%}
+      {%- assign tp_aw_coll = collections[tp_aw_handle] -%}
+      {%- if tp_aw_coll != blank -%}
+        <li><a href="{{ tp_aw_coll.url }}">{{ tp_aw_coll.title | escape }}</a></li>
+      {%- endif -%}
+    {%- endfor -%}
+  </ul>
+  <p class="tp-auswege__hilfe">
+    Wir helfen auch persönlich: <a href="tel:+4933015733720">03301 573 37 20</a>
+    oder per <a href="https://wa.me/491792612211" target="_blank" rel="noopener">WhatsApp</a>.
+  </p>
+  <p class="tp-auswege__hilfe">
+    Sie möchten den Boden erst ansehen? <a href="/pages/muster">Kostenloses Muster bestellen</a>
+  </p>
+</div>
+
+{% stylesheet %}
+  .tp-auswege {
+    grid-column: 1 / -1;
+    max-width: 44rem;
+    text-align: left;
+  }
+
+  .tp-auswege--mitte {
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .tp-auswege__liste {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: var(--tp-abstand-2, 8px);
+    margin: var(--tp-abstand-4, 16px) 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tp-auswege--mitte .tp-auswege__liste {
+    justify-content: center;
+  }
+
+  .tp-auswege__liste a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 0 var(--tp-abstand-4, 16px);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-r-pille, 999px);
+    color: var(--tp-ink, #1d1a17);
+    font-size: var(--tp-fs-md);
+    font-weight: 500;
+    line-height: 1.35;
+    text-decoration: none;
+    hyphens: manual;
+  }
+
+  .tp-auswege__liste a:hover,
+  .tp-auswege__liste a:focus-visible {
+    background: var(--tp-flaeche-2, #f6f2ec);
+    border-color: var(--tp-ink, #1d1a17);
+  }
+
+  .tp-auswege__hilfe {
+    margin: 0 0 var(--tp-abstand-2, 8px);
+    font-size: var(--tp-fs-md);
+    line-height: 1.5;
+  }
+
+  .tp-auswege__hilfe a {
+    color: var(--tp-ink, #1d1a17);
+    text-underline-offset: 0.2em;
+  }
+{% endstylesheet %}

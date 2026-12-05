@@ -7,45 +7,52 @@
  * einer Section - Section-CSS landet sonst global im Theme.
  */
 
+/* Eigene Namen --tp-tep-* (Shop Next Level, Paket 1): vorher ueberschrieb
+   dieser Block die seitenweiten Tokens --tp-ink, --tp-line, --tp-sand,
+   --tp-r und --tp-shadow mit anderen Werten - jeder fremde Baustein
+   innerhalb von .tp-tep bekam dadurch andere Farben als im restlichen Shop.
+   Auf :root, damit auch Regeln dieser Datei ausserhalb von .tp-tep sie sehen. */
+:root {
+  --tp-tep-ink: var(--tp-ink, #1d1a17);
+  --tp-tep-ink-2: rgb(31 29 27 / 0.72);
+  --tp-tep-ink-3: rgb(31 29 27 / 0.66);
+  --tp-tep-line: rgb(31 29 27 / 0.12);
+  --tp-tep-line-2: rgb(31 29 27 / 0.22);
+  --tp-tep-sand: #f4efe7;
+  --tp-tep-sand-2: #ebe2d4;
+  --tp-tep-accent: #8a5a3c;
+  --tp-tep-accent-soft: #f3e7dd;
+  --tp-tep-ok: #2f6b4f;
+  --tp-tep-r: var(--tp-r-karte, 10px);
+  --tp-tep-r-s: var(--tp-r-karte, 10px);
+  --tp-tep-shadow: 0 1px 2px rgb(31 29 27 / 0.06), 0 8px 28px rgb(31 29 27 / 0.08);
+}
 .tp-tep {
-  --tp-ink: #1f1d1b;
-  --tp-ink-2: rgb(31 29 27 / 0.72);
-  --tp-ink-3: rgb(31 29 27 / 0.66);
-  --tp-line: rgb(31 29 27 / 0.12);
-  --tp-line-2: rgb(31 29 27 / 0.22);
-  --tp-sand: #f4efe7;
-  --tp-sand-2: #ebe2d4;
-  --tp-accent: #8a5a3c;
-  --tp-accent-soft: #f3e7dd;
-  --tp-ok: #2f6b4f;
-  --tp-r: 10px;
-  --tp-r-s: 10px;
-  --tp-shadow: 0 1px 2px rgb(31 29 27 / 0.06), 0 8px 28px rgb(31 29 27 / 0.08);
-  color: var(--tp-ink);
+  color: var(--tp-tep-ink);
   font-size: var(--tp-fs-md);
   line-height: 1.5;
 }
 .tp-tep *, .tp-tep *::before, .tp-tep *::after { box-sizing: border-box; }
 .tp-tep [hidden] { display: none !important; }
-.tp-tep h1, .tp-tep h2, .tp-tep h3 { margin: 0; color: var(--tp-ink); letter-spacing: -0.015em; line-height: 1.12; }
+.tp-tep h1, .tp-tep h2, .tp-tep h3 { margin: 0; color: var(--tp-tep-ink); letter-spacing: -0.015em; line-height: 1.12; }
 .tp-tep p { margin: 0; }
 .tp-tep ul, .tp-tep ol { margin: 0; padding: 0; list-style: none; }
 .tp-tep a { color: inherit; }
 .tp-tep img { max-width: 100%; }
-.tp-tep :focus-visible { outline: 2px solid var(--tp-ink); outline-offset: 3px; }
+.tp-tep :focus-visible { outline: 2px solid var(--tp-tep-ink); outline-offset: 3px; }
 .tp-tep-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.tp-tep-wrap { width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px); }
+.tp-tep-wrap { width: 100%; max-width: var(--tp-container, 1240px); margin: 0 auto; padding: 0 var(--tp-pad, 24px); } /* SNL: gleiche Raster-Kanten wie Kopf und Startseite */
 .tp-tep-sec { padding: clamp(40px, 6vw, 84px) 0; }
-.tp-tep-sec--sand { background: var(--tp-sand); }
+.tp-tep-sec--sand { background: var(--tp-tep-sand); }
 .tp-tep-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: clamp(20px, 3vw, 36px); }
 .tp-tep-head__text { max-width: 720px; display: grid; gap: 10px; }
-.tp-tep-kicker { font-size: var(--tp-fs-sm); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tp-accent); }
+.tp-tep-kicker { font-size: var(--tp-fs-sm); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tp-tep-accent); }
 .tp-tep-h1 { font-size: var(--tp-fs-2xl); font-weight: 700; text-wrap: balance; }
 .tp-tep-h2 { font-size: var(--tp-fs-2xl); font-weight: 700; text-wrap: balance; }
 .tp-tep-h3 { font-size: var(--tp-fs-lg); font-weight: 600; }
-.tp-tep-lead { font-size: var(--tp-fs-lg); color: var(--tp-ink-2); max-width: 640px; }
-.tp-tep-small { font-size: var(--tp-fs-sm); color: var(--tp-ink-2); }
+.tp-tep-lead { font-size: var(--tp-fs-lg); color: var(--tp-tep-ink-2); max-width: 640px; }
+.tp-tep-small { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); }
 .tp-tep-icon { display: inline-block; flex: none; vertical-align: middle; }
 
 /* Knoepfe */
@@ -57,42 +64,42 @@
 }
 /* Mit .tp-tep davor, sonst gewinnt ".tp-tep a { color: inherit }" und der
    dunkle Knopf traegt dunkle Schrift. */
-.tp-tep .tp-tep-btn--primary { background: var(--tp-ink); color: #fff; }
+.tp-tep .tp-tep-btn--primary { background: var(--tp-tep-ink); color: #fff; }
 .tp-tep .tp-tep-btn--primary:hover { background: #3a3632; color: #fff; }
-.tp-tep .tp-tep-btn--ghost { background: transparent; border-color: rgb(31 29 27 / 0.28); color: var(--tp-ink); }
-.tp-tep .tp-tep-btn--ghost:hover { border-color: var(--tp-ink); }
+.tp-tep .tp-tep-btn--ghost { background: transparent; border-color: rgb(31 29 27 / 0.28); color: var(--tp-tep-ink); }
+.tp-tep .tp-tep-btn--ghost:hover { border-color: var(--tp-tep-ink); }
 .tp-tep-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* Einstieg */
-.tp-tep-hero { padding: clamp(28px, 4vw, 56px) 0 clamp(36px, 5vw, 64px); background: linear-gradient(180deg, var(--tp-sand) 0%, #fff 100%); }
+.tp-tep-hero { padding: clamp(28px, 4vw, 56px) 0 clamp(36px, 5vw, 64px); background: linear-gradient(180deg, var(--tp-tep-sand) 0%, #fff 100%); }
 .tp-tep-hero__grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
 .tp-tep-hero__text { display: grid; gap: 18px; align-content: start; }
-.tp-tep-hero__media { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 1 / 1; background: var(--tp-sand-2); box-shadow: var(--tp-shadow); }
+.tp-tep-hero__media { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 1 / 1; background: var(--tp-tep-sand-2); box-shadow: var(--tp-tep-shadow); }
 .tp-tep-hero__media picture { display: contents; }
 .tp-tep-hero__media img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tp-tep-hero__card {
   position: absolute; right: 16px; bottom: 16px; display: grid; gap: 2px; padding: 12px 14px; border-radius: 10px;
-  background: rgb(255 255 255 / 0.94); box-shadow: var(--tp-shadow); font-size: var(--tp-fs-sm); max-width: 240px;
+  background: rgb(255 255 255 / 0.94); box-shadow: var(--tp-tep-shadow); font-size: var(--tp-fs-sm); max-width: 240px;
 }
 .tp-tep-hero__card strong { font-size: var(--tp-fs-sm); }
-.tp-tep-usps { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 4px; font-size: var(--tp-fs-sm); color: var(--tp-ink-2); }
+.tp-tep-usps { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 4px; font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); }
 .tp-tep-usps li { display: inline-flex; align-items: center; gap: 8px; }
-.tp-tep-usps .tp-tep-icon { color: var(--tp-ok); }
+.tp-tep-usps .tp-tep-icon { color: var(--tp-tep-ok); }
 
 /* Mass-Rechner im Einstieg (sections/tp-teppiche-hero.liquid, assets/tp-teppich-rechner.js) */
-.tp-tep-rechner { display: grid; gap: 8px; padding: 16px; border-radius: var(--tp-r); background: #fff; border: 1px solid var(--tp-line); box-shadow: var(--tp-shadow); }
+.tp-tep-rechner { display: grid; gap: 8px; padding: 16px; border-radius: var(--tp-tep-r); background: #fff; border: 1px solid var(--tp-tep-line); box-shadow: var(--tp-tep-shadow); }
 .tp-tep-rechner__label { font-size: var(--tp-fs-sm); font-weight: 600; }
 .tp-tep-rechner__zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-.tp-tep-rechner__feld { display: grid; gap: 4px; font-size: var(--tp-fs-sm); color: var(--tp-ink-2); }
+.tp-tep-rechner__feld { display: grid; gap: 4px; font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); }
 .tp-tep .tp-tep-rechner__feld input {
-  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--tp-line-2); border-radius: 10px;
-  font: inherit; font-size: var(--tp-fs-md); font-weight: 600; color: var(--tp-ink); background: #fff; font-variant-numeric: tabular-nums;
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--tp-tep-line-2); border-radius: 10px;
+  font: inherit; font-size: var(--tp-fs-md); font-weight: 600; color: var(--tp-tep-ink); background: #fff; font-variant-numeric: tabular-nums;
 }
-.tp-tep .tp-tep-rechner__feld input::placeholder { color: var(--tp-ink-3); font-weight: 400; font-size: var(--tp-fs-md); }
-.tp-tep .tp-tep-rechner__feld input:focus-visible { outline: 2px solid var(--tp-ink); outline-offset: 1px; border-color: var(--tp-ink); }
-.tp-tep-rechner__mal { padding-bottom: 12px; font-size: var(--tp-fs-lg); color: var(--tp-ink-3); }
+.tp-tep .tp-tep-rechner__feld input::placeholder { color: var(--tp-tep-ink-3); font-weight: 400; font-size: var(--tp-fs-md); }
+.tp-tep .tp-tep-rechner__feld input:focus-visible { outline: 2px solid var(--tp-tep-ink); outline-offset: 1px; border-color: var(--tp-tep-ink); }
+.tp-tep-rechner__mal { padding-bottom: 12px; font-size: var(--tp-fs-lg); color: var(--tp-tep-ink-3); }
 .tp-tep-rechner__fehler { font-size: var(--tp-fs-sm); color: #a32a2a; }
-.tp-tep-rechner__hinweis { font-size: var(--tp-fs-sm); color: var(--tp-ink-3); }
+.tp-tep-rechner__hinweis { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-3); }
 .tp-tep .tp-tep-rechner__alle { align-self: center; font-size: var(--tp-fs-md); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 .tp-tep-rechner__ergebnis { display: grid; gap: 16px; margin-top: clamp(28px, 4vw, 44px); scroll-margin-top: 90px; }
@@ -100,24 +107,24 @@
 .tp-tep-rechner__kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .tp-tep-rechner__summe { font-size: var(--tp-fs-lg); font-weight: 600; max-width: 760px; text-wrap: balance; }
 .tp-tep .tp-tep-rechner__loeschen {
-  min-height: 44px; padding: 0 18px; border: 1px solid var(--tp-line-2); border-radius: 999px; background: #fff;
-  font: inherit; font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-ink); cursor: pointer;
+  min-height: 44px; padding: 0 18px; border: 1px solid var(--tp-tep-line-2); border-radius: 999px; background: #fff;
+  font: inherit; font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-tep-ink); cursor: pointer;
 }
-.tp-tep .tp-tep-rechner__loeschen:hover { border-color: var(--tp-ink); }
+.tp-tep .tp-tep-rechner__loeschen:hover { border-color: var(--tp-tep-ink); }
 .tp-tep-rechner__liste { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 16px; }
 .tp-tep-rechner__link { display: grid; gap: 10px; height: 100%; text-decoration: none; color: inherit; }
-.tp-tep-rechner__bild { display: block; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; background: var(--tp-sand-2); }
+.tp-tep-rechner__bild { display: block; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; background: var(--tp-tep-sand-2); }
 .tp-tep-rechner__bild img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
 .tp-tep-rechner__link:hover .tp-tep-rechner__bild img { transform: scale(1.03); }
 .tp-tep-rechner__text { display: grid; gap: 2px; align-content: start; }
 .tp-tep-rechner__titel { font-size: var(--tp-fs-md); font-weight: 600; line-height: 1.3; }
-.tp-tep-rechner__qualitaet { font-size: var(--tp-fs-sm); color: var(--tp-ink-3); }
+.tp-tep-rechner__qualitaet { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-3); }
 .tp-tep-rechner__preis { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .tp-tep-rechner__ab { font-size: var(--tp-fs-sm); font-weight: 600; }
 .tp-tep-rechner__betrag { font-size: var(--tp-fs-lg); font-weight: 700; }
-.tp-tep-rechner__alt { font-size: var(--tp-fs-sm); color: var(--tp-ink-3); }
-.tp-tep-rechner__preis:has(.tp-tep-rechner__alt) .tp-tep-rechner__betrag { color: var(--tp-hauptaktion, #b0303f); }
-.tp-tep-rechner__grund { font-size: var(--tp-fs-sm); color: var(--tp-ink-2); }
+.tp-tep-rechner__alt { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-3); }
+.tp-tep-rechner__preis:has(.tp-tep-rechner__alt) .tp-tep-rechner__betrag { color: var(--tp-preis, #c8102e); }
+.tp-tep-rechner__grund { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); }
 .tp-tep-rechner__karte--passt-nicht { opacity: .5; }
 .tp-tep-rechner__karte--passt-nicht .tp-tep-rechner__bild img { filter: grayscale(.6); }
 /* Solange ein Mass gilt, ersetzt die sortierte Liste das normale Raster. */
@@ -132,32 +139,35 @@
 @media (max-width: 699px) {
   .tp-tep-rechner__zeile { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .tp-tep-rechner__los { grid-column: 1 / -1; }
-  .tp-tep-rechner__liste { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  /* Mass-Ergebnis am Handy: eine Karte je Zeile, Bild links klein, Text rechts (Inhaber 04.12.) */
+  .tp-tep-rechner__liste { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .tp-tep-rechner__link { grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 12px; height: auto; }
+  .tp-tep-rechner__bild { aspect-ratio: 1 / 1; border-radius: var(--tp-r-s, 8px); }
   .tp-tep-rechner__betrag { font-size: var(--tp-fs-lg); }
 }
 
 /* Alle Teppiche: zwei Wege (sections/tp-teppiche-wege.liquid) */
-.tp-tep-wege { padding: clamp(24px, 3.5vw, 48px) 0 clamp(28px, 4vw, 52px); background: linear-gradient(180deg, var(--tp-sand) 0%, #fff 100%); }
+.tp-tep-wege { padding: clamp(24px, 3.5vw, 48px) 0 clamp(28px, 4vw, 52px); background: linear-gradient(180deg, var(--tp-tep-sand) 0%, #fff 100%); }
 .tp-tep-wege__inner { display: grid; gap: clamp(18px, 2.6vw, 30px); }
 .tp-tep-wege__kopf { display: grid; gap: 10px; }
 .tp-tep-wege__liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); }
 .tp-tep-wege__link {
   position: relative; display: grid; grid-template-rows: auto 1fr; height: 100%; border-radius: 10px; overflow: hidden;
-  background: #fff; border: 1px solid var(--tp-line); box-shadow: var(--tp-shadow); text-decoration: none;
+  background: #fff; border: 1px solid var(--tp-tep-line); box-shadow: var(--tp-tep-shadow); text-decoration: none;
   transition: border-color .2s ease, transform .2s ease;
 }
-.tp-tep-wege__link:hover { border-color: var(--tp-ink); }
-.tp-tep-wege__bild { display: block; aspect-ratio: 3 / 2; background: var(--tp-sand-2); overflow: hidden; }
+.tp-tep-wege__link:hover { border-color: var(--tp-tep-ink); }
+.tp-tep-wege__bild { display: block; aspect-ratio: 3 / 2; background: var(--tp-tep-sand-2); overflow: hidden; }
 .tp-tep-wege__bild img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
 .tp-tep-wege__link:hover .tp-tep-wege__bild img { transform: scale(1.03); }
 .tp-tep-wege__text { display: grid; gap: 4px; align-content: start; padding: 16px 64px 18px 20px; }
 .tp-tep-wege__titel { font-size: var(--tp-fs-lg); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
-.tp-tep-wege__kurz { font-size: var(--tp-fs-md); color: var(--tp-ink-2); }
-.tp-tep-wege__zahl { font-size: var(--tp-fs-sm); color: var(--tp-ink-3); }
+.tp-tep-wege__kurz { font-size: var(--tp-fs-md); color: var(--tp-tep-ink-2); }
+.tp-tep-wege__zahl { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-3); }
 .tp-tep-wege__zahl:empty { display: none; }
 .tp-tep-wege__pfeil {
   position: absolute; right: 18px; bottom: 18px; display: grid; place-items: center; width: 40px; height: 40px;
-  border-radius: 50%; background: var(--tp-ink); color: #fff;
+  border-radius: 50%; background: var(--tp-tep-ink); color: #fff;
 }
 @media (prefers-reduced-motion: reduce) {
   .tp-tep-wege__link, .tp-tep-wege__bild img { transition: none; }
@@ -173,21 +183,21 @@
 .tp-tep-gruppen__inner { display: grid; gap: clamp(16px, 2.2vw, 26px); }
 .tp-tep-gruppen__kopf { display: grid; gap: 8px; }
 .tp-tep-gruppen__titel { font-size: var(--tp-fs-2xl); }
-.tp-tep-gruppen__lead { color: var(--tp-ink-2); }
+.tp-tep-gruppen__lead { color: var(--tp-tep-ink-2); }
 /* Desktop: alle Gruppen in einer Reihe, gleich breit - egal ob 4 oder 5 Karten
    (leere Gruppen rendern keine Karte, die Anzahl steht also nicht fest). */
 .tp-tep-gruppen__liste { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: clamp(10px, 1.6vw, 20px); }
 .tp-tep-gruppen__link {
-  display: grid; grid-template-rows: auto 1fr; height: 100%; border-radius: var(--tp-r); overflow: hidden;
-  background: #fff; border: 1px solid var(--tp-line); text-decoration: none; transition: border-color .2s ease;
+  display: grid; grid-template-rows: auto 1fr; height: 100%; border-radius: var(--tp-tep-r); overflow: hidden;
+  background: #fff; border: 1px solid var(--tp-tep-line); text-decoration: none; transition: border-color .2s ease;
 }
-.tp-tep-gruppen__link:hover { border-color: var(--tp-ink); }
-.tp-tep-gruppen__bild { display: block; aspect-ratio: 4 / 3; background: var(--tp-sand-2); overflow: hidden; }
+.tp-tep-gruppen__link:hover { border-color: var(--tp-tep-ink); }
+.tp-tep-gruppen__bild { display: block; aspect-ratio: 4 / 3; background: var(--tp-tep-sand-2); overflow: hidden; }
 .tp-tep-gruppen__bild img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tp-tep-gruppen__text { display: grid; gap: 4px; align-content: start; padding: 12px 14px 14px; }
 .tp-tep-gruppen__name { font-size: var(--tp-fs-lg); font-weight: 700; line-height: 1.2; }
-.tp-tep-gruppen__kurz { font-size: var(--tp-fs-sm); color: var(--tp-ink-2); line-height: 1.4; }
-.tp-tep-gruppen__zahl { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-accent); }
+.tp-tep-gruppen__kurz { font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); line-height: 1.4; }
+.tp-tep-gruppen__zahl { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-tep-accent); }
 @media (max-width: 899px) {
   .tp-tep-gruppen__liste { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* Ungerade Anzahl (z. B. 5 Gruppen): die letzte Karte nimmt die ganze Breite,
@@ -202,28 +212,28 @@
 
 /* Schritte */
 .tp-tep-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.tp-tep-step { position: relative; display: grid; gap: 8px; align-content: start; padding: 20px; border-radius: var(--tp-r); background: #fff; border: 1px solid var(--tp-line); }
-.tp-tep-step__num { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--tp-ink); color: #fff; font-weight: 700; font-size: var(--tp-fs-md); }
-.tp-tep-step--last { background: var(--tp-ink); color: #fff; border-color: var(--tp-ink); }
+.tp-tep-step { position: relative; display: grid; gap: 8px; align-content: start; padding: 20px; border-radius: var(--tp-tep-r); background: #fff; border: 1px solid var(--tp-tep-line); }
+.tp-tep-step__num { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--tp-tep-ink); color: #fff; font-weight: 700; font-size: var(--tp-fs-md); }
+.tp-tep-step--last { background: var(--tp-tep-ink); color: #fff; border-color: var(--tp-tep-ink); }
 .tp-tep-step--last .tp-tep-h3, .tp-tep-step--last p { color: #fff; }
-.tp-tep-step--last .tp-tep-step__num { background: #fff; color: var(--tp-ink); }
+.tp-tep-step--last .tp-tep-step__num { background: #fff; color: var(--tp-tep-ink); }
 
 /* Service */
 .tp-tep-trust { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.tp-tep-trust__item { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 18px; border-radius: var(--tp-r); background: #fff; border: 1px solid var(--tp-line); text-decoration: none; }
-.tp-tep-trust__item .tp-tep-icon { color: var(--tp-accent); margin-top: 2px; }
-a.tp-tep-trust__item:hover { border-color: var(--tp-ink); }
+.tp-tep-trust__item { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 18px; border-radius: var(--tp-tep-r); background: #fff; border: 1px solid var(--tp-tep-line); text-decoration: none; }
+.tp-tep-trust__item .tp-tep-icon { color: var(--tp-tep-accent); margin-top: 2px; }
+a.tp-tep-trust__item:hover { border-color: var(--tp-tep-ink); }
 .tp-tep-trust__body { display: grid; gap: 4px; }
 .tp-tep-trust__title { font-weight: 600; }
 
 /* Fragen */
 .tp-tep-faq { display: grid; gap: 10px; max-width: 880px; }
-.tp-tep-acc { border: 1px solid var(--tp-line); border-radius: var(--tp-r-s); background: #fff; }
+.tp-tep-acc { border: 1px solid var(--tp-tep-line); border-radius: var(--tp-tep-r-s); background: #fff; }
 .tp-tep-acc > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 14px 18px; cursor: pointer; font-weight: 600; list-style: none; }
 .tp-tep-acc > summary::-webkit-details-marker { display: none; }
 .tp-tep-acc > summary::after { content: ''; flex: none; width: 10px; height: 10px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-3px); transition: transform .2s ease; }
 .tp-tep-acc[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
-.tp-tep-acc__body { padding: 0 18px 18px; color: var(--tp-ink-2); display: grid; gap: 10px; }
+.tp-tep-acc__body { padding: 0 18px 18px; color: var(--tp-tep-ink-2); display: grid; gap: 10px; }
 .tp-tep-acc__body p { margin: 0; }
 .tp-tep-acc__body a { font-weight: 600; }
 
@@ -258,8 +268,8 @@ a.tp-tep-trust__item:hover { border-color: var(--tp-ink); }
 .tp-zubehoer-produkte__mehr-knopf {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; min-height: 48px; padding: 12px 18px;
-  font: inherit; font-weight: 600; color: var(--tp-ink, #222);
-  background: #fff; border: 1px solid var(--tp-ink, #222); border-radius: 999px; cursor: pointer;
+  font: inherit; font-weight: 600; color: var(--tp-tep-ink, #222);
+  background: #fff; border: 1px solid var(--tp-tep-ink, #222); border-radius: 999px; cursor: pointer;
 }
 /* Einstellung "auch_desktop" (Inhaber 29.11.: alle Gruppen): auch am Desktop vier Karten und Knopf */
 @media (min-width: 750px) {
@@ -272,12 +282,17 @@ a.tp-tep-trust__item:hover { border-color: var(--tp-ink); }
 @media (max-width: 899px) {
   .tp-tep-hero { padding: 12px 0 20px; }
   .tp-tep-hero__grid { gap: 12px; }
-  .tp-tep-hero__media { aspect-ratio: 12 / 5; border-radius: var(--tp-r); }
+  .tp-tep-hero__media { aspect-ratio: 12 / 5; border-radius: var(--tp-tep-r); }
   .tp-tep-hero__text { gap: 10px; }
   .tp-tep-hero .tp-tep-kicker, .tp-tep-hero .tp-tep-usps { display: none; }
   .tp-tep-hero .tp-tep-lead { font-size: var(--tp-fs-md); }
   .tp-tep-hero .tp-tep-rechner { padding: 12px; }
   .tp-tep-hero .tp-format-links { margin: 0; }
+  /* Kopf kuerzen (Handy): Einleitung auf zwei Zeilen, Formate in einer Wischzeile statt vier Zeilen */
+  .tp-tep-hero .tp-tep-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .tp-tep-hero .tp-format-links { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
+  .tp-tep-hero .tp-format-links::-webkit-scrollbar { display: none; }
+  .tp-zubehoer-produkte--teppich .tp-zubehoer-produkte__intro { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .tp-tep-hero .tp-tep-actions { align-items: center; justify-content: space-between; gap: 4px 12px; }
   .tp-tep-hero .tp-tep-actions .tp-tep-btn { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 16px; font-size: var(--tp-fs-sm); }
   .tp-tep-hero .tp-tep-rechner__alle { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--tp-fs-sm); }
@@ -287,7 +302,7 @@ a.tp-tep-trust__item:hover { border-color: var(--tp-ink); }
   .tp-tep-gruppen__titel { font-size: var(--tp-fs-xl); }
   .tp-tep-gruppen__lead, .tp-tep-gruppen__kurz { display: none; }
   .tp-tep-gruppen__liste { gap: 8px; }
-  .tp-tep-gruppen__link { grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto; align-items: center; border-radius: var(--tp-r-s); }
+  .tp-tep-gruppen__link { grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto; align-items: center; border-radius: var(--tp-tep-r-s); }
   .tp-tep-gruppen__bild,
   .tp-tep-gruppen__gruppe:last-child:nth-child(odd) .tp-tep-gruppen__bild { align-self: stretch; aspect-ratio: auto; position: relative; min-height: 64px; }
   .tp-tep-gruppen__bild img { position: absolute; inset: 0; }

@@ -12,6 +12,12 @@
   service.bandfarben des Einfass-Produkts) - und je Laeufer die Pauschale.
   Fehlt eines der beiden Produkte oder ist es nicht kaufbar, rendert der Block
   nichts.
+  Laeuft eine zentrale Aktion, deren automatischer Rabatt die Servicezeilen
+  trifft (snippets/tp-aktion-service), steht die Pauschale im Warenkorb reduziert,
+  auch wenn der Laeufer selbst nicht in der Aktion ist. Der Rechner zeigt sie
+  dann genauso ("pauschale_promille", Abzug je Laeufer auf den Cent abgerundet);
+  Laeufer und Einfassung rechnet der Warenkorb voll, die Anzeige auch. Nur
+  Anzeige: die Warenkorbzeilen bleiben, wie sie sind.
 
   Fail closed - der Block rendert nichts, sobald eine Angabe fehlt:
     custom.preis_pro_001_lfm  true (Variantenpreis gilt je 0,01 lfm)
@@ -109,6 +115,14 @@
   if tp_lz_laeufer and tp_lz_bi < 0
     assign tp_lz_ausf_ok = false
   endif
+  # Laeufer: Abrechnungssatz einer laufenden Aktion, deren Rabatt die Pauschale trifft.
+  assign tp_lz_p_promille = 0
+  if tp_lz_laeufer and tp_lz_ausf_ok
+    capture tp_lz_p_aktion
+      render 'tp-aktion-service'
+    endcapture
+    assign tp_lz_p_promille = tp_lz_p_aktion | strip | plus: 0
+  endif
 
   assign tp_lz_ok = false
   if product.metafields.custom.preis_pro_001_lfm.value == true and tp_lz_max > tp_lz_min and tp_lz_ausf_ok
@@ -130,7 +144,8 @@
 {%- if tp_lz_ok -%}
   <div class="tp-ek tp-lz" id="tp-lz-{{ tp_lz_id }}" data-tp-lz {{ block.shopify_attributes }}>
     <div class="tp-ek__schritt" data-schritt="mass">
-      {% render 'tp-step-heading', number: 2, label: block.settings.titel_masse %}
+      {%- comment -%} Die Zaehlung beginnt hier: davor steht kein nummerierter Schritt. {%- endcomment -%}
+      {% render 'tp-step-heading', number: 1, label: block.settings.titel_masse %}
       {%- if tp_lz_stangen -%}
         <div class="tp-ek__formen tp-lz__art" role="radiogroup" aria-label="Ganze Stange oder Zuschnitt" data-art-feld>
           <label class="tp-ek__form">
@@ -160,27 +175,34 @@
           </span>
         </label>
       </div>
-      <p class="tp-ek__grenzen" data-grenzen data-messhilfe="{{ block.settings.messhilfe | escape }}">Zentimetergenau von {{ tp_lz_min }} bis {{ tp_lz_max }} cm je {% if tp_lz_laeufer %}Läufer{% else %}Stück{% endif %}.{% if block.settings.messhilfe != blank %} {{ block.settings.messhilfe | escape }}{% endif %}</p>
+      {%- comment -%} Die Meldung steht direkt unter den Feldern, vor den Grenzen (wie im Einfass-Konfigurator). {%- endcomment -%}
       <p class="tp-ek__fehler" role="alert" data-fehler hidden></p>
+      <p class="tp-ek__grenzen" data-grenzen data-messhilfe="{{ block.settings.messhilfe | escape }}">Zentimetergenau von {{ tp_lz_min }} bis {{ tp_lz_max }} cm je {% if tp_lz_laeufer %}Läufer{% else %}Stück{% endif %}.{% if block.settings.messhilfe != blank %} {{ block.settings.messhilfe | escape }}{% endif %}</p>
     </div>
 
     {%- if tp_lz_laeufer -%}
       <div class="tp-ek__schritt" data-schritt="einfassung">
-        {% render 'tp-step-heading', number: 3, label: 'Einfassung der Schnittkanten' %}
-        <label class="tp-ek__mass tp-lz__einfassung">
-          <span class="tp-ek__mass-label">Band an beiden Enden</span>
-          <select data-einfassung><option value="">Bitte wählen</option></select>
-        </label>
-        <label class="tp-ek__mass tp-lz__einfassung" data-bandfarbe-feld hidden>
-          <span class="tp-ek__mass-label">Bandfarbe</span>
-          <select data-bandfarbe></select>
-        </label>
+        {% render 'tp-step-heading', number: 2, label: 'Einfassung der Schnittkanten' %}
+        {%- comment -%}
+          Auswahlkacheln statt Auswahlliste (assets/tp-laeufer-kacheln.js). Die Listen
+          bleiben die Quelle fuer Preis und Warenkorb; ohne das Skript sind sie sichtbar.
+        {%- endcomment -%}
+        <div class="tp-ek__mass tp-lz__einfassung">
+          <span class="tp-ek__mass-label" id="tp-lz-einfassung-{{ tp_lz_id }}">Band an beiden Enden</span>
+          <select data-einfassung aria-labelledby="tp-lz-einfassung-{{ tp_lz_id }}"><option value="">Bitte wählen</option></select>
+          <div class="tp-ek__formen tp-lz__kacheln" role="radiogroup" aria-labelledby="tp-lz-einfassung-{{ tp_lz_id }}" data-kacheln="einfassung" hidden></div>
+        </div>
+        <div class="tp-ek__mass tp-lz__einfassung" data-bandfarbe-feld hidden>
+          <span class="tp-ek__mass-label" id="tp-lz-bandfarbe-{{ tp_lz_id }}">Bandfarbe</span>
+          <select data-bandfarbe aria-labelledby="tp-lz-bandfarbe-{{ tp_lz_id }}"></select>
+          <div class="tp-ek__formen tp-lz__kacheln tp-lz__kacheln--farbe" role="radiogroup" aria-labelledby="tp-lz-bandfarbe-{{ tp_lz_id }}" data-kacheln="bandfarbe" hidden></div>
+        </div>
         {%- if block.settings.einfass_hinweis != blank -%}<p class="tp-ek__grenzen">{{ block.settings.einfass_hinweis | escape }}</p>{%- endif -%}
         <p class="tp-ek__grenzen" data-ohne-hinweis hidden>Ohne Einfassung bleiben die Schnittkanten offen und fransen aus – nur wählen, wenn Sie selbst einfassen.</p>
       </div>
     {%- elsif tp_lz_bohrungen.size > 1 -%}
       <div class="tp-ek__schritt" data-schritt="bohrung">
-        {% render 'tp-step-heading', number: 3, label: 'Bohrung' %}
+        {% render 'tp-step-heading', number: 2, label: 'Bohrung' %}
         <div class="tp-ek__formen" role="radiogroup" aria-label="Bohrung">
           {%- for tp_lz_b in tp_lz_bohrungen -%}
             <label class="tp-ek__form">
@@ -215,7 +237,7 @@
       <div class="tp-ek__summe"><span>Gesamtpreis</span><span class="tp-ek__summe-werte"><s class="tp-ek__summe-alt" data-summe-alt hidden></s><strong data-summe>–</strong></span></div>
       <p class="tp-ek__rechenzeile" data-rechenzeile></p>
       {%- if tp_lz_sperrgut -%}<p class="tp-ek__preishinweis" data-sperrgut-hinweis>Stangen und Stücke über {{ tp_lz_sg_ab }} cm verschicken wir als Sperrgut: einmalig {{ tp_lz_sg.price | money }} je Bestellung.</p>{%- endif -%}
-      <p class="tp-ek__preishinweis">{{ block.settings.preishinweis | escape }} Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.</p>
+      <p class="tp-ek__preishinweis">{{ block.settings.preishinweis | escape }}<br>Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.</p>
     </div>
 
     {%- if block.settings.widerruf_hinweis -%}
@@ -235,6 +257,7 @@
         "produkt_id": {{ product.id | json }},
         {%- if tp_lz_laeufer %}
         "pauschale": { "id": {{ tp_lz_pv.id | json }}, "price": {{ tp_lz_pv.price | json }} },
+        "pauschale_promille": {{ tp_lz_p_promille | json }},
         "bandfarben": {{ block.settings.einfass_produkt.metafields.service.bandfarben.value | json }},
         "einfassungen": [
           {%- for tp_lz_e in block.settings.einfass_produkt.variants -%}
@@ -288,6 +311,9 @@
     </script>
     <script src="{{ 'tp-warenkorb-abschnitte.js' | asset_url }}" defer></script>
     <script src="{{ 'tp-laengen-zuschnitt.js' | asset_url }}" defer></script>
+    {%- if tp_lz_laeufer -%}
+      <script src="{{ 'tp-laeufer-kacheln.js' | asset_url }}" defer></script>
+    {%- endif -%}
   </div>
   {{ 'tp-einfass-konfigurator.css' | asset_url | stylesheet_tag }}
 {%- endif -%}
@@ -297,13 +323,24 @@
   .tp-lz .tp-ek__form-karte svg circle { fill: currentColor; stroke: none; }
   .tp-lz .tp-ek__rechenzeile { margin: 6px 0 0; font-size: var(--tp-fs-sm); color: var(--tp-ek-muted); white-space: pre-line; }
   .tp-lz__einfassung { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
+  .tp-lz__einfassung + .tp-lz__einfassung { margin-top: 14px; }
+  /* Auswahlkacheln fuer Einfassung und Bandfarbe: die Listen weichen erst, wenn das Skript die Kacheln gebaut hat. */
+  .tp-lz--kacheln .tp-lz__einfassung { max-width: none; }
+  .tp-lz--kacheln .tp-lz__einfassung select { display: none; }
+  .tp-lz .tp-lz__kacheln { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  /* Kachel fuellt ihre Rasterzelle (das Theme setzt label sonst auf flex, die Karte schrumpft auf den Text). */
+  .tp-lz .tp-lz__kacheln .tp-ek__form { display: grid; min-width: 0; }
+  /* Seitlich Platz fuer den Haken der gewaehlten Kachel. */
+  .tp-lz .tp-lz__kacheln .tp-ek__form-karte { flex-direction: column; gap: 2px; min-height: 56px; padding: 8px 24px; font-size: var(--tp-fs-sm); }
+  .tp-lz .tp-lz__kacheln--farbe { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .tp-lz .tp-lz__kacheln--farbe .tp-ek__form-karte { min-height: 48px; padding: 8px 10px; }
   .tp-lz__schrauben { margin: 4px 0 0; }
   .tp-lz__art { margin: 0 0 12px; }
   .tp-lz__art .tp-ek__form-karte { flex-direction: column; gap: 2px; }
   .tp-lz__art-zusatz { font-size: var(--tp-fs-xs); font-weight: 400; color: var(--tp-ek-muted); }
   .tp-lz__schrauben-wahl { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-size: var(--tp-fs-md); cursor: pointer; }
   .tp-lz__schrauben-wahl input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--tp-ink, #15171a); }
-  .tp-lz__einfassung select { min-height: 44px; padding: 0 12px; border: 1px solid var(--tp-ek-border, #d8d6d2); border-radius: 8px; background: #fff; font: inherit; font-size: var(--tp-fs-base); }
+  .tp-lz__einfassung select { min-height: 44px; padding: 0 12px; border: 1px solid var(--tp-ek-line-eingabe, #857d74); border-radius: var(--tp-r-knopf, 6px); background: #fff; font: inherit; font-size: var(--tp-fs-md); }
 {% endstylesheet %}
 
 {% schema %}

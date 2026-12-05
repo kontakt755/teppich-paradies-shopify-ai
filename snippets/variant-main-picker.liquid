@@ -181,7 +181,13 @@
                     -%}
                   {%- endcapture -%}
                   {%- assign tp_vp_swatch = tp_vp_swatch | strip -%}
-                  {%- if tp_vp_swatch != blank and product_option_value.swatch == blank -%}
+                  {%- assign tp_vp_oname = product_option.name | downcase -%}
+                  {%- assign tp_vp_ist_farbe = false -%}
+                  {%- if tp_vp_oname contains 'farbe' or tp_vp_oname contains 'color' or tp_vp_oname contains 'dekor' -%}
+                    {%- assign tp_vp_ist_farbe = true -%}
+                  {%- endif -%}
+                  {%- comment -%} Der Punkt zeigt die Farbe des Produkts - bei Breite, Ruecken o. ae. waere er ohne Bedeutung. {%- endcomment -%}
+                  {%- if tp_vp_ist_farbe and tp_vp_swatch != blank and product_option_value.swatch == blank -%}
                     <span
                       class="variant-option__button-label__farbe"
                       style="--tp-vp-farbe: {{ tp_vp_swatch }}"
@@ -300,12 +306,29 @@
       0 0 0 1px rgb(0 0 0 / 0.25);
   }
 
-  /* Der gewaehlte Knopf ist dunkel eingefaerbt. Eine dunkle Farbe wie
-     Dunkelgruen verschwindet darauf, deshalb hier ein klar heller Rahmen. */
-  .variant-option__button-label:has(input:checked) .variant-option__button-label__farbe {
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.5),
-      0 0 0 1.5px rgb(255 255 255 / 0.75);
+  /* Schrift der Wortknoepfe: Tinte statt reinem Schwarz. */
+  .variant-option--buttons .variant-option__button-label {
+    --color-variant-text: var(--tp-ink);
+    --color-variant-hover-text: var(--tp-ink);
+    /* Flaeche und Schrift des Gewaehlt-Zustands schon hier: die herausgleitende
+       Pille der abgewaehlten Kachel blitzte sonst kurz schwarz auf. */
+    --color-selected-variant-background: var(--tp-flaeche-2);
+    --color-selected-variant-text: var(--tp-ink);
+    --color-selected-variant-hover-background: var(--tp-flaeche-2);
+    --color-selected-variant-hover-text: var(--tp-ink);
+  }
+
+  /* Ein einziger Gewaehlt-Zustand (2 px Tinte, Sand, Tinte-Schrift) statt schwarz
+     gefuellt mit weisser Schrift. Nur Darstellung: die Variablen steuern Rahmen
+     (Rahmen + ::before = 2 px), Pille und Schrift des Horizon-Knopfes. Nicht
+     verfuegbare Werte behalten ihren eigenen Zustand. */
+  .variant-option--buttons .variant-option__button-label:has(input:checked):not(:has([data-option-available='false'])) {
+    --color-selected-variant-border: var(--tp-ink);
+    --color-selected-variant-background: var(--tp-flaeche-2);
+    --color-selected-variant-text: var(--tp-ink);
+    --color-selected-variant-hover-border: var(--tp-ink);
+    --color-selected-variant-hover-background: var(--tp-flaeche-2);
+    --color-selected-variant-hover-text: var(--tp-ink);
   }
 
   /* Variant picker container styles - unique to main variant picker */

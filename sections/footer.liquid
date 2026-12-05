@@ -59,6 +59,15 @@
     align-items: start;
   }
 
+  /* SNL Paket 9: Fuss im Inhaltsraster der Startseite (vorher 40 px Rand, Inhalt darueber 124 px). */
+  @media (min-width: 1100px) { .footer-content { max-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px)); margin-inline: auto; } }
+
+  /* SNL Paket 9: Zahlungsarten in einer Zeile. Die Symbole schrumpfen mit der Breite
+     (Seitenverhaeltnis bleibt), statt auf eine zweite Zeile umzubrechen. */
+  .footer-content .payment-icons__list { flex-wrap: nowrap; gap: var(--tp-abstand-2, 8px); }
+  .footer-content .payment-icons__item { flex: 0 1 38px; min-width: 0; }
+  .footer-content .payment-icons__item svg { width: 100%; height: auto; }
+
   .footer-content .menu__heading__default {
     font-weight: var(--font-heading--weight);
   }

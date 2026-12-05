@@ -53,7 +53,17 @@
     .tp-hero--kompakt .tp-hero__sub { flex: 1 1 100%; font-size: var(--tp-fs-md); margin-bottom: 2px; }
     .tp-hero--kompakt .tp-hero__ctas { flex: 0 1 auto; }
     .tp-hero--kompakt .tp-hero__ctas .tp-s-btn { flex: 0 1 auto; }
+    /* SNL Paket 9: Hero am Handy flacher, Sicht auf die erste Kachel */
+    .tp-hero--kompakt .tp-hero__h1 { margin-bottom: 4px; }
+    .tp-hero--kompakt .tp-hero__ctas { gap: 0 var(--tp-abstand-4, 16px); }
+    .tp-hero--kompakt .tp-hero__ctas .tp-s-btn:not(.tp-s-btn--primary) { min-height: var(--tp-knopf-h-klein, 44px); }
+    .tp-hero--kompakt .tp-hero__meta { margin-top: 0; }
+    .tp-hero--kompakt .tp-hero__meta a { min-height: var(--tp-knopf-h-klein, 44px); }
   }
+  /* SNL Paket 9: Bewertungshinweis ueber die ganze Zeile der Kompaktansicht statt nur
+     in Breite der Note (vorher harter Umbruch nach "ob die"). Wortlaut unveraendert. */
+  .tp-hero--kompakt .tp-hero__meta { flex: 1 1 100%; }
+  .tp-hero--kompakt .tp-hero__meta .tp-bewertungshinweis { flex: 1 1 100%; width: auto; min-width: 0; margin: -4px 0 0; text-wrap: pretty; }
 
 /* sections/tp-start-kategorien.liquid */
   .tp-kat { scroll-margin-top: var(--header-height, 0px); }
@@ -108,7 +118,7 @@
     .tp-kat__card--gross .tp-kat__t strong { font-size: var(--tp-fs-xl); }
   }
   @media (max-width: 767px) {
-    .tp-kat__list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x mandatory; padding: 0 var(--tp-pad) 4px; margin: 0 calc(-1 * var(--tp-pad)); scrollbar-width: none; }
+    .tp-kat__list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x mandatory; padding: 0 var(--tp-pad) 4px; margin: 0 calc(-1 * var(--tp-pad)); scroll-padding-inline: var(--tp-pad); scrollbar-width: none; }
     .tp-kat__list::-webkit-scrollbar { display: none; }
     .tp-kat__card { flex: 0 0 68%; scroll-snap-align: start; aspect-ratio: 4 / 4.6; }
     .tp-kat__t strong { font-size: var(--tp-fs-lg); }
@@ -171,14 +181,14 @@
        uebrigen Bedienelemente nachgezogen wurde. */
     min-height: 44px;
     padding: 0 22px;
-    border-radius: 999px;
+    border-radius: var(--tp-r-knopf, 6px);
     /* V2-Korrektur: Muster bestellen ist Nebenaktion - Schwarz-Outline wie die
        uebrigen Nebenknoepfe; Rot bleibt der Hauptaktion und den Akzentwoertern. */
     background: #fff;
-    color: #1d1a17;
-    border: 1.5px solid #1d1a17;
+    color: var(--tp-ink, #1d1a17);
+    border: 1.5px solid var(--tp-ink, #1d1a17);
     font-size: var(--tp-fs-md);
-    font-weight: 700;
+    font-weight: 600;
     text-decoration: none;
   }
 
@@ -365,7 +375,7 @@
     min-height: 44px;
     margin-top: 12px;
     padding: 12px 22px;
-    border-radius: 8px;
+    border-radius: var(--tp-r-knopf, 6px);
     background: var(--color-foreground);
     color: var(--color-background);
     font-weight: 600;
@@ -481,8 +491,11 @@
   @media (min-width: 750px) { .tp-seo__sum { pointer-events: none; } }
   @media (max-width: 749px) {
     .tp-seo__cols { grid-template-columns: 1fr; gap: 0; }
+    /* Tippziele am Handy: Linkzeilen und Kopfzeilen mindestens 44 px */
+    .tp-seo__cols a { min-block-size: var(--tp-knopf-h-klein, 44px); }
+    .tp-seo__cols ul { gap: 0; }
     .tp-seo__acc { border-bottom: 1px solid rgb(0 0 0 / 0.12); }
-    .tp-seo__sum { cursor: pointer; padding: 14px 0; position: relative; }
+    .tp-seo__sum { cursor: pointer; padding: 14px 0; position: relative; min-height: var(--tp-knopf-h-klein, 44px); box-sizing: border-box; }
     .tp-seo__sum .tp-seo__h4 { margin: 0; }
     .tp-seo__sum::after { content: "+"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: var(--tp-fs-lg); }
     .tp-seo__acc[open] > .tp-seo__sum::after { content: "\2212"; }
@@ -515,3 +528,37 @@
        drei Zeilen um, und alle Reiter wurden 92 px hoch. */
     .tp-tabs__tab { flex-shrink: 0; white-space: nowrap; }
   }
+
+/* SNL Paket 9: Referenzen, Google und Kontakt rutschen enger zusammen (normal 48, Handy 32). */
+  .tp-s-sec.tp-proj, .tp-s-sec.tp-bew, .tp-s-sec.tp-kon { padding-block: var(--tp-abstand-7, 48px); }
+  .tp-s-sec.tp-proj { padding-bottom: var(--tp-abstand-6, 32px); }
+  .tp-s-sec.tp-bew { padding-top: var(--tp-abstand-6, 32px); }
+  @media (max-width: 767px) {
+    .tp-s-sec.tp-proj, .tp-s-sec.tp-bew, .tp-s-sec.tp-kon { padding-block: var(--tp-abstand-6, 32px); }
+    .tp-s-sec.tp-proj { padding-bottom: var(--tp-abstand-5, 24px); }
+    .tp-s-sec.tp-bew { padding-top: var(--tp-abstand-5, 24px); }
+  }
+
+/* Startseite "Restrollen" (templates/index.json, Section start_restrollen = Horizon
+   product-list). Shop Next Level Runde 2: Kopf und Karten in den Raster-Kanten
+   von Kopf und Inhalt (x=124 bei 1440 px statt Seitenrand 40), kein Leerraum
+   unter dem Streifen (die naechste Section bringt ihren eigenen Abstand mit),
+   "Alle Restrollen ansehen" als erkennbarer Link. Gleicher Kniff wie
+   sections/tp-start-tabs.liquid (Inhaltsbreite = Container minus zwei Raender). */
+[id$="__start_restrollen"] .section {
+  --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+  --page-width: calc(var(--page-content-width) + var(--page-margin) * 2);
+  /* inline gesetzt von spacing-style, deshalb !important */
+  padding-block-end: 0 !important;
+}
+[id$="__start_restrollen"] .section-resource-list__header a.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tp-knopf-h-klein, 44px);
+  font-weight: 600;
+  color: var(--tp-ink, #1d1a17);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+[id$="__start_restrollen"] .section-resource-list__header a.link:hover { text-decoration-thickness: 2px; }

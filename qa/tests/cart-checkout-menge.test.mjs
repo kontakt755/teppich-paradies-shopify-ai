@@ -17,28 +17,28 @@ const qm = { preis_pro_001_qm: { value: true } };
 
 test('Teppich nach Mass und Kettelservice stehen in einem Satz', async () => {
   const satz = await render(zeile(600, qm), zeile(1000, {}, 'je 0,01 laufender Meter'));
-  assert.match(satz, /In der Kasse zählt die Menge in Hundertsteln: 600 = 6,00 m², 1000 = 10,00 m\. Der Preis bleibt gleich\./);
+  assert.match(satz, /In der Kasse steht die Menge ohne Komma: 600 für 6,00 m², 1000 für 10,00 m\. Der Preis bleibt gleich\./);
   assert.equal(satz.match(/data-tp-checkout-menge/g).length, 1);
 });
 
 test('Profile und kleine Mengen behalten die exakte Einheit', async () => {
-  assert.match(await render(zeile(95, { preis_pro_001_lfm: { value: true } })), /95 = 0,95 m\./);
-  assert.match(await render(zeile(1, qm)), /1 = 0,01 m²\./);
-  assert.match(await render(zeile(100, qm)), /100 = 1,00 m²\./);
+  assert.match(await render(zeile(95, { preis_pro_001_lfm: { value: true } })), /95 für 0,95 m\./);
+  assert.match(await render(zeile(1, qm)), /: 1 für 0,01 m²\./);
+  assert.match(await render(zeile(100, qm)), /100 für 1,00 m²\./);
 });
 
 test('gleiche Zeilen erscheinen einmal, mehr als zwei Beispiele werden gekuerzt', async () => {
-  assert.match(await render(zeile(600, qm), zeile(600, qm)), /Hundertsteln: 600 = 6,00 m²\./);
+  assert.match(await render(zeile(600, qm), zeile(600, qm)), /ohne Komma: 600 für 6,00 m²\./);
   const lang = await render(zeile(600, qm), zeile(1000, {}, 'je 0,01 laufender Meter'), zeile(800, qm));
-  assert.match(lang, /600 = 6,00 m², 1000 = 10,00 m usw\./);
+  assert.match(lang, /600 für 6,00 m², 1000 für 10,00 m usw\./);
   assert.ok(!lang.includes('800'));
 });
 
 test('gleiche Menge in m² und m bleibt in beiden Reihenfolgen zwei Beispiele', async () => {
   const flaeche = zeile(1000, qm);
   const kante = zeile(1000, {}, 'je 0,01 laufender Meter');
-  assert.match(await render(flaeche, kante), /Hundertsteln: 1000 = 10,00 m², 1000 = 10,00 m\. Der Preis/);
-  assert.match(await render(kante, flaeche), /Hundertsteln: 1000 = 10,00 m, 1000 = 10,00 m²\. Der Preis/);
+  assert.match(await render(flaeche, kante), /ohne Komma: 1000 für 10,00 m², 1000 für 10,00 m\. Der Preis/);
+  assert.match(await render(kante, flaeche), /ohne Komma: 1000 für 10,00 m, 1000 für 10,00 m²\. Der Preis/);
 });
 
 test('ohne Hundertstel-Artikel gibt es keinen Satz', async () => {

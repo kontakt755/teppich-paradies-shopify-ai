@@ -224,7 +224,7 @@
     "filters": "Filter",
     "no_products_found": "Keine Produkte gefunden.",
     "price_filter_html": "Der höchste Preis ist {{ price }}",
-    "use_fewer_filters_html": "Versuche, weniger Filter zu verwenden oder <a class=\"{{ class }}\" href=\"{{ link }}\">alle Filter zu löschen</a>.",
+    "use_fewer_filters_html": "Zu Ihrer Auswahl gibt es keine Produkte. Entfernen Sie einzelne Filter oder <a class=\"{{ class }}\" href=\"{{ link }}\">setzen Sie alle Filter zurück</a>.",
     "account_title": "Konto",
     "account_title_personalized": "Hallo {{ first_name }}",
     "account_orders": "Bestellungen",

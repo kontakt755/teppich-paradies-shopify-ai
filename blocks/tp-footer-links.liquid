@@ -262,6 +262,10 @@
     text-decoration: none;
   }
 
+  @media (pointer: coarse) {
+    .tp-footer-links a { min-height: 44px; }
+  }
+
   .tp-footer-links a:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -297,6 +301,12 @@
     }
 
     .tp-footer-links a {
+      min-height: 44px;
+    }
+    /* Tippziel der Gewaehrleistungs-Zeile (38 px) auf 44 px */
+    .tp-footer-links .tp-gewaehrleistung__ausloeser {
+      display: flex;
+      align-items: center;
       min-height: 44px;
     }
   }

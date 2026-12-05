@@ -123,6 +123,17 @@ test('Rechner ohne Masse: Leiste bleibt aktiv und heisst "Maße eingeben"', () =
   assert.equal(beschriftung.textContent, 'Maße eingeben');
 });
 
+// Shop Next Level, Paket 7: Bei Meterware ist die Rollenbreite immer gewaehlt
+// (data-tp-breite am Kaufweg), es fehlt nur die Laenge - dann sagt die Leiste das.
+test('Meterware mit gewaehlter Breite ohne Laenge: Leiste heisst "Länge eingeben"', () => {
+  const { sticky, target, knopf, beschriftung } = fixture();
+  target.closest('.tp-kaufweg').attributes.set('data-tp-breite', '400');
+  sticky.testTarget(null);
+  sticky.testTarget(target);
+  assert.equal(knopf.disabled, false);
+  assert.equal(beschriftung.textContent, 'Länge eingeben');
+});
+
 test('Tipp auf "Maße eingeben" geht an den Rechner, nicht in den Warenkorb', () => {
   const { sticky, target } = fixture();
   sticky.handleAddToCartClick();
@@ -193,10 +204,14 @@ test('Klickmessung: Muster mit ort, auch der Rechner-Link zaehlt', () => {
 
 test('Handy: Warenkorb-Knopf darf schrumpfen und umbrechen, Desktop bleibt einzeilig', () => {
   const handy = section.slice(section.indexOf('/* Handy (Fehlersuche 28.10., Idee 3)'));
-  assert.match(handy, /\.sticky-add-to-cart__bar \.sticky-add-to-cart__button \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;[^}]*white-space: normal;/);
-  assert.match(handy, /\.sticky-add-to-cart__bar \.add-to-cart-text__content \{[^}]*white-space: normal;/);
-  // Desktop: einzeilig, mit Muster breitere Leiste - nur ab 750 px, am Handy bleibt sie 100 %
-  assert.match(section, /@media screen and \(min-width: 750px\) \{\s*\.sticky-add-to-cart__bar:has\(\.sticky-add-to-cart__muster:not\(\[hidden\]\)\) \{\s*width: min\(720px/);
+  assert.match(handy, /\.sticky-add-to-cart__bar \.sticky-add-to-cart__button \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;[^}]*white-space: nowrap;/);
+  assert.match(handy, /\.sticky-add-to-cart__bar \.add-to-cart-text__content \{[^}]*white-space: nowrap;/);
+  // Desktop: einzeilig. Seit Shop Next Level Paket 7 liegt die Leiste auf jeder
+  // Breite ueber die volle Seitenbreite am unteren Rand - die fruehere
+  // Verbreiterung der schwebenden Karte mit "Muster" (720 px) entfaellt damit.
+  assert.match(section, /\n  \.sticky-add-to-cart__bar \.sticky-add-to-cart__button \{\s*flex: 0 0 auto;\s*white-space: nowrap;/);
+  assert.match(section, /\n  \.sticky-add-to-cart__bar \{\s*position: fixed;\s*inset: auto 0 0;[^}]*width: 100%;/);
+  assert.doesNotMatch(section, /width: min\(720px/);
 });
 
 test('Warenkorb aendert sich bei offener Leiste: Muster-Knopf folgt ohne Einblenden oder Klick', () => {
