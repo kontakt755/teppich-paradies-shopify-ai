@@ -16,9 +16,11 @@ test('Daten liefern den Service-Satz unabhaengig vom Produkt', () => {
   assert.match(daten, /"aktion_service_promille": \{\{ tmfz_service \}\}/);
 });
 
-test('Service-Abzug nur, wenn der Teppich selbst nicht in der Aktion ist', () => {
-  assert.match(js, /var servicePromille = aktionPromille > 0 \? 0 : \(parseInt\(d\.aktion_service_promille, 10\) \|\| 0\);/);
-  assert.match(js, /: servicePromille > 0\s*\? M\.aktionAbzugCent\(\{\s*menge: 0, preisCent: 0, kanteEinheiten: kantenEinheiten,/);
+test('Material- und Serviceabzug werden getrennt gerechnet', () => {
+  assert.match(js, /var servicePromille = parseInt\(d\.aktion_service_promille, 10\) \|\| 0;/);
+  assert.match(js, /var materialPromille = \(aktionPromille > 0 && !\(parseInt\(target\.compare_at_price, 10\) > preis\)\) \? aktionPromille : 0;/);
+  assert.match(js, /promille: materialPromille, service: false/);
+  assert.match(js, /promille: aktionService \? aktionPromille : servicePromille, service: true/);
 });
 
 test('Rechnung: Kettelservice 4,60 lfm zu 0,19 EUR je 0,01 lfm, 191 Promille', () => {

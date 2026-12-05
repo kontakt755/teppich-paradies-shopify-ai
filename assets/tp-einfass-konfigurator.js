@@ -294,7 +294,7 @@
     // (Kettelservice, Pauschale) - Shopify rechnet je Warenkorbzeile. Satz aus
     // snippets/tp-aktion-service; ohne das zeigte die Seite mehr, als der
     // Warenkorb berechnet (Velory 90 x 140: 151,66 gegen 137,86 EUR, 05.12.2026).
-    var servicePromille = aktionPromille > 0 ? 0 : (parseInt(d.aktion_service_promille, 10) || 0);
+    var servicePromille = parseInt(d.aktion_service_promille, 10) || 0;
     // Formen, die dieses Produkt nur auf Anfrage anbietet - dazu jede Form, deren
     // Zuschlagsregel ungueltig ist oder deren Zuschlag ohne Serviceprodukt fiele.
     var anfrageFormen = (d.anfrage_formen || []).filter(Boolean);
@@ -1355,21 +1355,23 @@
             : 'Mindestpreis ' + euro(mindestCent) + ' für kleine ' + W.plural + '.';
         }
       }
-      var aktionAbzug = (aktionPromille > 0 && !(parseInt(target.compare_at_price, 10) > preis))
+      // Material- und Serviceabzug getrennt (Codex-Review 05.12.2026): Die Flaeche
+      // bekommt den Abzug nur, wenn der Teppich in der Aktion ist und keinen eigenen
+      // Streichpreis traegt. Die Servicezeilen bekommen ihn, sobald der Rabatt sie
+      // trifft - auch bei eigenem Streichpreis und bei Teppichen ausserhalb der Aktion.
+      var materialPromille = (aktionPromille > 0 && !(parseInt(target.compare_at_price, 10) > preis)) ? aktionPromille : 0;
+      var kettelEinzel = kettel ? parseInt(kettel.price, 10) : 0;
+      var aktionAbzug = (materialPromille > 0
         ? M.aktionAbzugCent({
           // Kostet der Rollenzuschnitt eine Einheit, steht sie in der Zuschnittzeile
           // (nicht in der Aktion) - die Hauptzeile hat dann eine Einheit weniger.
-          menge: Math.max(0, menge - (zuschnitt && zsPreisCent > 0 ? 1 : 0)), preisCent: preis, kanteEinheiten: kantenEinheiten,
-          kettelCent: kettel ? parseInt(kettel.price, 10) : 0, pauschaleCent: pauschaleCent,
-          promille: aktionPromille, service: aktionService
+          menge: Math.max(0, menge - (zuschnitt && zsPreisCent > 0 ? 1 : 0)), preisCent: preis,
+          promille: materialPromille, service: false
         })
-        : servicePromille > 0
-          ? M.aktionAbzugCent({
-            menge: 0, preisCent: 0, kanteEinheiten: kantenEinheiten,
-            kettelCent: kettel ? parseInt(kettel.price, 10) : 0, pauschaleCent: pauschaleCent,
-            promille: servicePromille, service: true
-          })
-          : 0;
+        : 0) + M.aktionAbzugCent({
+          menge: 0, preisCent: 0, kanteEinheiten: kantenEinheiten, kettelCent: kettelEinzel, pauschaleCent: pauschaleCent,
+          promille: aktionService ? aktionPromille : servicePromille, service: true
+        });
       q('[data-summe]').textContent = euro(summe - aktionAbzug);
       var rz = q('[data-rechenzeile]');
       if (rz) {
