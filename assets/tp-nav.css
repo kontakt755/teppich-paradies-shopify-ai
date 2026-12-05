@@ -1342,3 +1342,12 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
     right: 0.7rem;
   }
 }
+
+/* Handy: Kopfzeile straffen. Die Menue-Schaltflaeche (Symbol, Beschriftung)
+   trug 16 px Polster oben und unten und machte die Zeile 72 px hoch; mit 8 px
+   bleibt sie 56 px hoch und die Flaeche weiter ueber 44 px (Logo 42 px). */
+@media screen and (max-width: 749px) {
+  .menu-drawer-container .header__icon--summary {
+    padding-block: 8px;
+  }
+}

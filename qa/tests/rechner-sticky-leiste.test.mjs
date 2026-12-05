@@ -132,20 +132,22 @@ test('Einfass-Konfigurator meldet kein Stueck: Zeile nur mit Farbe, sonst unvera
   assert.equal(variantenzeile({ attrs: { 'data-tp-ek': '' }, farbe: 'Anthrazit' }).text, 'Anthrazit');
 });
 
-// Handy-Kaufweg 12.11.2026: Farbe, Mass, Kauf- und Musterknopf lagen bei 390 px
-// erst ab dem zweiten Bildschirm. Fehlt ein Mass, steht die Leiste ("Muster",
-// "Masse eingeben") deshalb schon, bevor der Kaufweg erreicht ist - nur auf dem
-// Handy, nur unterhalb des Viewports und nie kaufbereit (kein ungesehener Kauf).
-test('fruehe Leiste nur auf dem Handy, unterhalb und mit fehlendem Mass', () => {
+// Eine Regel auf allen Breiten (Shop Next Level, Runde 2): Leiste zeigen, sobald
+// der Hauptkaufknopf nicht im Bild ist - oberhalb wie unterhalb -, verbergen,
+// solange er sichtbar ist. Unterhalb erst nach dem ersten Scrollen, damit sie
+// bei Position 0 (auch mit vorbelegtem Mass) nicht ueber "1. Farbe" liegt.
+test('Leiste: eine Regel - Knopf nicht im Bild, unterhalb erst nach dem Scrollen', () => {
   const regel = sticky.match(/#leisteZeigen\(rect\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-  // Shop Next Level, Paket 7: ganz oben aus dem Bild gilt ueberall; am Desktop
-  // ist das die einzige Bedingung (die Leiste lag sonst ueber dem Rechner),
-  // die Oberkante allein und die fruehe Leiste zaehlen nur am Handy.
-  assert.match(regel, /^\s*if \(rect\.bottom < 0\) return true;\s*if \(!window\.matchMedia\('\(max-width: 749px\)'\)\.matches\) return false;\s*if \(rect\.top < 0\) return true;/);
-  assert.match(regel, /rect\.top >= window\.innerHeight/);
-  assert.match(regel, /this\.#targetIncomplete\(this\.#targetAddToCartButton\)/);
-  // alle drei Einblend-Stellen nutzen dieselbe Regel
-  assert.equal((sticky.match(/this\.#leisteZeigen\(rect\)/g) || []).length, 3);
+  assert.match(regel, /this\.#targetAddToCartButton\?\.getBoundingClientRect\(\)/);
+  assert.match(regel, /if \(ref\.bottom < 0\) return true;/);
+  assert.match(regel, /if \(ref\.top < vh\) return false;/);
+  assert.match(regel, /return window\.scrollY > 120;/);
+  // keine Handy-Sonderregel mehr
+  assert.doesNotMatch(regel, /matchMedia/);
+  // Scroll und Observer fuehren dieselbe Entscheidung nach
+  assert.match(sticky, /#leisteNachfuehren\(\) \{/);
+  assert.match(sticky, /window\.addEventListener\('scroll', this\.#handleScroll/);
+  assert.equal((sticky.match(/this\.#leisteZeigen\(/g) || []).length, 3);
 });
 
 // w-376: Der Einfass-Konfigurator verbirgt seinen Knopf ohne gueltige Masse.

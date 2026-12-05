@@ -66,10 +66,12 @@ test('der Leerzustand der Kategorie siezt, hat einen Zuruecksetzen-Knopf und Aus
   assert.doesNotMatch(satz, /Versuche/);
 });
 
-test('Typ-Kacheln und Preisklassen sind am Desktop schmal', () => {
+// Shop Next Level, Runde 2: die schmale Kachel gilt auf jeder Breite (am Handy
+// stand die erste Produktkarte sonst erst bei 806 px), nicht mehr nur ab 1025 px.
+test('Typ-Kacheln sind schmal, Preisklassen am Desktop schmal', () => {
   const uk = lies('snippets/tp-unterkategorien-leiste.liquid');
   assert.match(uk, /tp-uk--schmal/);
-  assert.match(uk, /@media screen and \(min-width: 1025px\) \{\s*\.tp-uk--bildkarten\.tp-uk--schmal \.tp-uk__pill/);
+  assert.match(uk, /\n  \.tp-uk--bildkarten\.tp-uk--schmal \.tp-uk__pill \{/);
   const pk = lies('assets/tp-preisklassen.css');
   assert.match(pk, /min-width: 1025px\) \{\s*\.tp-pk__kopf/);
 });

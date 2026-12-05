@@ -131,7 +131,8 @@
   .tp-hs { background: #fff; border-bottom: 1px solid var(--tp-line, #e6e0d8); }
   .tp-hs__leiste { display: block; position: relative; max-width: 720px; margin: 0 auto; }
   .tp-hs__form { display: flex; align-items: center; height: var(--tp-knopf-h-klein, 44px); margin: 10px 0; border: 1.5px solid var(--tp-linie-eingabe, #857d74); border-radius: var(--tp-r-knopf, 6px); background: var(--tp-bg-2, #f6f2ec); padding: 0 4px 0 14px; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
-  .tp-hs__form:focus-within { border-color: var(--tp-ink, #1d1a17); background: #fff; box-shadow: 0 0 0 0.5px var(--tp-ink, #1d1a17); }
+  /* Fokus: 2 px Ring in Tintenfarbe, wie die Massfelder (Rahmen allein war 1,5 px) */
+  .tp-hs__form:focus-within { border-color: var(--tp-ink, #1d1a17); background: #fff; outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 1px; }
   .tp-hs__leiste--offen .tp-hs__form { box-shadow: 0 6px 24px rgba(29, 26, 23, 0.08); }
   .tp-hs__lupe { width: 18px; height: 18px; color: var(--tp-muted, #655e57); margin-right: 8px; flex: none; }
   /* Eingabe ohne eigenen Rahmen und Hintergrund: Der Rahmen gehoert dem Formular.
@@ -191,15 +192,15 @@
        (vorher 50 + 40 px, zusammen 219 px bis zum Inhalt). Eingabe bleibt
        16 px, sonst zoomt iOS. */
     .tp-hs__leiste { max-width: none; }
-    .tp-hs__form { margin: 6px 0; padding: 0 4px 0 16px; }
+    .tp-hs__form { margin: 4px 0; padding: 0 4px 0 16px; }
     /* Der Suchknopf traegt die Lupe, links braucht es keine zweite. */
     .tp-hs .tp-hs__lupe { display: none; }
     .tp-hs__panel { display: none; }
     /* Produktseite, Warenkorb: nur die Lupe im Kopf */
     .tp-hs--lupe { display: none; }
-    .tp-hs__chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 var(--tp-pad, 16px) 8px; scroll-padding-inline: var(--tp-pad, 16px); scrollbar-width: none; scroll-snap-type: x proximity; }
+    .tp-hs__chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px var(--tp-pad, 16px) 6px; scroll-padding-inline: var(--tp-pad, 16px); scrollbar-width: none; scroll-snap-type: x proximity; }
     .tp-hs__chips::-webkit-scrollbar { display: none; }
-    .tp-hs__chip { flex: none; scroll-snap-align: start; min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--tp-bg-2, #f6f2ec); border: 1px solid var(--tp-line, #e6e0d8); font-weight: 500; font-size: 14.5px; color: var(--tp-ink, #1d1a17); text-decoration: none; }
+    .tp-hs__chip { flex: none; scroll-snap-align: start; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--tp-bg-2, #f6f2ec); border: 1px solid var(--tp-line, #e6e0d8); font-weight: 500; font-size: 14.5px; color: var(--tp-ink, #1d1a17); text-decoration: none; }
     .tp-hs__chip--rot { background: var(--tp-bg-2, #f6f2ec); color: var(--tp-ink, #1d1a17); border-color: transparent; font-weight: 600; }
   }
 {% endstylesheet %}

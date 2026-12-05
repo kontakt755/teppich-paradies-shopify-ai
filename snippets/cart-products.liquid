@@ -99,10 +99,7 @@
           class="cart-items__table"
           role="table"
         >
-          <caption
-            class="visually-hidden"
-            role="caption"
-          >
+          <caption class="visually-hidden">
             {{ 'content.cart_total' | t }}
             <span>{{ cart.total_price | money_with_currency }}</span>
           </caption>
@@ -345,7 +342,7 @@
                               {%- endif -%}
                             {%- endif -%}
                             {%- if property.last != blank and property_first_char != '_' and tp_cart_duplicate == false -%}
-                              <div class="cart-items__property">
+                              <div class="cart-items__property{% if property.first contains 'che (' %} tp-cart-eig-flaeche{% endif %}">
                                 <dt>{{ property.first }}:</dt>
                                 <dd>
                                   {%- if property.last contains '/uploads/' -%}
@@ -516,12 +513,20 @@
                       </span>
                     {%- endif -%}
 
+                    {%- comment -%}
+                      Muster bei Menge 1: Plus und Minus sind gesperrt (siehe tp_muster_max).
+                      Der Waehler bleibt im Formular und wird nur per CSS ausgeblendet.
+                    {%- endcomment -%}
+                    {%- assign tp_qty_klasse = 'cart-primary-typography' -%}
+                    {%- if tp_cart_muster contains 'ja' and item.quantity == 1 and tp_muster_max == 1 -%}
+                      {%- assign tp_qty_klasse = 'cart-primary-typography tp-cart-menge-fest' -%}
+                    {%- endif -%}
                     {% render 'quantity-selector',
                       product: item.product,
                       variant: item.variant,
                       in_cart_quantity: item.quantity,
                       line_index: item.index,
-                      class: 'cart-primary-typography',
+                      class: tp_qty_klasse,
                       can_update_quantity: can_update_quantity,
                       max_quantity: tp_muster_max
                     %}
@@ -647,9 +652,30 @@
     white-space: nowrap;
   }
 
-  /* Rueckweg-Link bricht nicht mitten im Wort um ("Zum / Produkt") */
+  /* Rueckweg-Link bricht nicht mitten im Wort um ("Zum / Produkt"); Tippflaeche 44 px */
   .cart-items .tp-cart-mengenhinweis a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tp-knopf-h-klein, 44px);
     white-space: nowrap;
+  }
+
+  /* Muster bei Menge 1: Waehler ohne Wirkung ausblenden, der Satz "Je Farbe ein Muster." erklaert es */
+  .cart-items .quantity-selector-wrapper:has(.tp-cart-menge-fest) {
+    display: none;
+  }
+
+  /* Sperrkasten: Knopf in der gemeinsamen Knopfhoehe */
+  .cart-items .tp-cart-sperre__knopf {
+    min-height: var(--tp-knopf-h-klein, 44px);
+    height: var(--tp-knopf-h-klein, 44px);
+    padding-block: 0;
+  }
+
+  /* Vorschaubild: Karten-Ecken wie im ganzen Shop */
+  .cart-items__media-container,
+  .cart-items .cart-items__media-image {
+    border-radius: var(--tp-r-karte, 10px);
   }
 
   /* Mass-Signatur: Preise, Flaechen und Masse mit Tabellenziffern */
@@ -671,7 +697,13 @@
   }
 
   .cart-items .quantity-selector input[type='number'] {
-    min-height: var(--minimum-touch-target);
+    min-height: calc(var(--minimum-touch-target) - 2px);
+  }
+
+  /* Waehler inklusive Rahmen genau 44 px hoch (vorher 46 px) */
+  .cart-items .quantity-selector {
+    box-sizing: border-box;
+    height: var(--minimum-touch-target);
   }
 
   .cart-items {
@@ -816,6 +848,14 @@
 
   .cart-items--dividers .cart-items__table-row:has(+ .cart-items__nested-line) {
     border-bottom: none;
+    margin-bottom: 0;
+  }
+
+  /* Letzte sichtbare Zeile: folgen nur ausgeblendete Servicezeilen (Kettelservice), entfallen Linie und Abstand wie bei der letzten Zeile */
+  .cart-items--dividers .cart-items__table-row:not(:has(~ .cart-items__table-row:not(.tp-cart-mass-service))),
+  .cart-drawer__items .cart-items__table-row:not(:has(~ .cart-items__table-row:not(.tp-cart-mass-service))) {
+    border-block-end: none;
+    padding-block-end: 0;
     margin-bottom: 0;
   }
 
@@ -1180,6 +1220,26 @@
 
   .cart-items__unit-price-wrapper:empty {
     display: none;
+  }
+
+  /* "Passend dazu" auf der Warenkorbseite: Karten so hoch wie ihr Inhalt (Mindesthoehe 400/450 px liess unter dem Preis eine Luecke) */
+  body:has(.cart-page) .resource-list .product-card__content {
+    min-height: 0;
+  }
+
+  /*
+    Handy: Die Flaeche steht schon fett in der Mengenspalte, die Eigenschaft
+    "Flaeche (...)" darueber nimmt sich zurueck. Die Property bleibt unveraendert
+    an der Zeile; Eigenschaften brechen nicht mitten im Namen um.
+  */
+  @media screen and (max-width: 749px) {
+    .cart-items__table-row:has(:is(.cart-items__flaeche, .tp-cart-menge)) .tp-cart-eig-flaeche {
+      display: none;
+    }
+
+    .cart-items__properties dt {
+      white-space: nowrap;
+    }
   }
 
   @media screen and (min-width: 750px) {

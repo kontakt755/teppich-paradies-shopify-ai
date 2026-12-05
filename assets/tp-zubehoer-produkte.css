@@ -120,3 +120,19 @@
     transform: scale(1.03);
   }
 }
+
+
+  /* Runde 2 (Shop Next Level): Teppich nach Mass - Sonderposten, Gruppen und Schlusstext
+     standen auf x=40 bis 1400, Hero und Ueberblick auf dem Container (124 bis 1316).
+     Gleiche Regel wie in sections/main-collection.liquid. */
+  main[data-template^='collection'] .section--page-width {
+    --page-margin: var(--tp-pad, 24px);
+    --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+    --page-width: var(--tp-container, 1240px);
+  }
+
+  /* Preise auf den Karten von Teppich nach Mass wie bei den uebrigen Karten: Tabellenziffern. */
+  .tp-ab-preis__betrag,
+  .tp-ab-preis__alt {
+    font-variant-numeric: tabular-nums;
+  }

@@ -261,6 +261,49 @@
      volle Breite am unteren Rand, ihr Inhalt im Seitenraster. Vorher schwebte
      sie als 600 px breite Karte mitten ueber dem Inhalt (Galerie-Miniaturen,
      Fehlertexte, Tabellenzeilen). Flaeche ohne Verlauf und Glas-Effekt. */
+  /* Knopfhoehe 48 (Hauptaktion), Nebenknopf 44: gilt fuer Kaufbereich und
+     Leiste, Horizon-Vorgabe waren 52 px (Shop Next Level, Runde 2). */
+  .product-details,
+  .sticky-add-to-cart__bar {
+    --height-buy-buttons: 48px;
+  }
+
+  /* Raster wie Kopf und Fuss (Container minus Rand, assets/tp-nav.css): der
+     Produktbereich stand vorher auf 40 bis 1400, Kopf und Leiste auf 124 bis
+     1316. Gilt nur im Produktbereich; die Abschnitte darunter haben eigene
+     Einstellungen. */
+  @media screen and (min-width: 750px) {
+    .product-information__grid {
+      max-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+      margin-inline: auto;
+    }
+  }
+
+  /* Leere Hilfselemente (Farbwahl-Host, Farbanzeige) hatten 0 px Hoehe, aber
+     je 28 px Flex-Abstand davor und danach: "1. Farbe" wirkte, als fehle
+     etwas. Absolut gesetzt nehmen sie nicht mehr am Abstand teil. */
+  .product-details .group-block-content > [data-tp-farbwahl][data-darstellung='dropdown'],
+  .product-details .group-block-content:has(> [data-tp-farbwahl][data-darstellung='dropdown']) > tp-farbe-anzeige {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /* Die mitlaufende Galerie endet 80 px frueher: die Leiste (77 px) verdeckte
+     sonst die Miniaturen am unteren Bildrand. */
+  @media screen and (min-width: 750px) {
+    .product-information .product-media-container.constrain-height {
+      --viewport-offset: calc(var(--header-height, 100px) + 200px) !important;
+    }
+  }
+
+  /* Galerie-Rahmen auf Sand statt kuehlem Grau */
+  .product-information .product-media {
+    background-color: var(--tp-flaeche-2, #f6f2ec);
+  }
+
   .sticky-add-to-cart__bar {
     position: fixed;
     inset: auto 0 0;
@@ -449,7 +492,7 @@
   /* Muster-Knopf der Leiste: Nebenknopf in der Grundfarbe, nicht rot */
   .sticky-add-to-cart__muster {
     flex: 0 0 auto;
-    height: var(--height-buy-buttons);
+    height: 44px;
     padding: 0 var(--padding-lg);
     border: 1.5px solid var(--tp-ink, #1d1a17);
     border-radius: var(--style-border-radius-buttons-primary);
@@ -470,6 +513,7 @@
   .sticky-add-to-cart__bar .sticky-add-to-cart__button {
     flex: 0 0 auto;
     white-space: nowrap;
+    font-weight: 600;
   }
 
   /* Gesperrter Knopf der Leiste (ausverkauft, waehrend und kurz nach dem
@@ -526,12 +570,18 @@
       flex: 0 1 auto;
       min-width: 0;
       width: auto;
-      padding: 0 var(--padding-md);
-      white-space: normal;
+      padding: 0 var(--padding-sm);
+      white-space: nowrap;
+    }
+
+    /* Knopftext einzeilig: "In den Warenkorb legen" brach vorher neben Preis
+       und "Muster" zweizeilig um. */
+    .sticky-add-to-cart__bar .add-to-cart-text__content {
+      white-space: nowrap;
     }
 
     .sticky-add-to-cart__muster {
-      padding: 0 var(--padding-md);
+      padding: 0 var(--padding-sm);
       font-size: var(--tp-fs-sm);
     }
 
@@ -565,9 +615,9 @@
       margin: 0;
       white-space: nowrap;
       font-size: var(--tp-fs-md);
-      font-weight: 700;
+      font-weight: 600;
       line-height: 1.25;
-      color: var(--tp-hauptaktion, #c8102e);
+      color: var(--tp-ink, #1d1a17);
     }
 
     .sticky-add-to-cart__bar:has(.sticky-add-to-cart__gesamt:not([hidden])) .sticky-add-to-cart__price {
@@ -607,7 +657,7 @@
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       line-height: 1.25;
-      color: var(--tp-preis, #c8102e);
+      color: var(--tp-ink, #1d1a17);
     }
 
     .sticky-add-to-cart__bar:has(.sticky-add-to-cart__gesamt:not([hidden])) .sticky-add-to-cart__price {

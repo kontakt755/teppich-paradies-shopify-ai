@@ -25,6 +25,8 @@
   color: var(--tp-ek-ink);
 }
 .tp-ek *, .tp-ek *::before, .tp-ek *::after { box-sizing: border-box; }
+/* In der Spalte der Produktseite setzt deren Abstand (gap) schon das Schrittmass: kein zweiter Aussenabstand. */
+.layout-panel-flex > .tp-ek { margin-block: 0; }
 .tp-ek [hidden] { display: none !important; }
 .tp-ek__schritt { margin-bottom: 22px; }
 
@@ -117,14 +119,12 @@
 .tp-ek__groessen-label { margin: 0 0 6px; font-size: var(--tp-fs-sm); font-weight: 600; }
 .tp-ek__groessen { display: flex; flex-wrap: wrap; gap: 6px; }
 .tp-ek__groesse {
-  min-height: 40px; padding: 6px 14px; border: 1px solid var(--tp-ek-line); border-radius: var(--tp-r-pille, 999px);
+  min-height: var(--tp-knopf-h-klein, 44px); padding: 6px 14px; border: 1px solid var(--tp-ek-line); border-radius: var(--tp-r-pille, 999px);
   background: var(--tp-ek-surface); color: var(--tp-ek-ink); font: inherit; font-size: var(--tp-fs-sm); font-weight: 600;
   font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .tp-ek__groesse:hover { border-color: var(--tp-ek-ink); }
 .tp-ek__groesse:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
-/* Paket C: am Handy 44 px Klickflaeche (vorher 36 px hoch) */
-@media (max-width: 749px) { .tp-ek__groesse { min-height: 44px; } }
 .tp-ek__groesse[aria-pressed="true"] { border-color: var(--tp-ek-ink); background: var(--tp-ek-soft); color: var(--tp-ek-ink); box-shadow: inset 0 0 0 1px var(--tp-ek-ink); }
 .tp-ek__grenzen { margin: 8px 0 0; font-size: var(--tp-fs-xs); color: var(--tp-ek-muted); }
 /* Massfehler direkt unter den Feldern, je Meldung eine Zeile (das Skript trennt mit Zeilenumbruch). */
@@ -137,15 +137,24 @@
 
 /* Kantenwahl als Bildkacheln (snippets/tp-einfass-kanten): Bild, Name, ein Satz, Preis. */
 .tp-ek__kanten-schritt { scroll-margin-top: 96px; }
-.tp-ek__kanten { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.tp-ek__kanten { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
 .tp-ek__kante {
-  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   border: 1px solid var(--tp-ek-line); border-radius: var(--tp-ek-r-karte); background: var(--tp-ek-surface);
   color: var(--tp-ek-ink); text-decoration: none;
 }
 .tp-ek__kante:hover { border-color: var(--tp-ek-ink); }
 .tp-ek__kante:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
 .tp-ek__kante.is-aktiv { border-color: var(--tp-ek-ink); background: var(--tp-ek-soft); box-shadow: inset 0 0 0 1px var(--tp-ek-ink); }
+/* Gewaehlt: Haken oben rechts (auf dem Foto in einer weissen Scheibe), wie bei den Formkarten. */
+.tp-ek__kante.is-aktiv::before {
+  content: ""; position: absolute; z-index: 1; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--tp-ek-surface); box-shadow: 0 0 0 1px var(--tp-ek-ink);
+}
+.tp-ek__kante.is-aktiv::after {
+  content: ""; position: absolute; z-index: 2; top: 14px; right: 13px; width: 11px; height: 6px;
+  border-left: 2px solid var(--tp-ek-ink); border-bottom: 2px solid var(--tp-ek-ink); transform: rotate(-45deg);
+}
 .tp-ek__kante-bild { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; background: #ece6dc; }
 .tp-ek__kante-bild img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* Kantenfotos zeigen die Kantenart an einem anderen Teppich: als Beispielfoto gekennzeichnet. */
@@ -187,10 +196,6 @@
 }
 .tp-ek__kante-kopf { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 12px 0; }
 .tp-ek__kante-name { font-size: var(--tp-fs-md); font-weight: 600; line-height: 1.25; }
-.tp-ek__kante-haken {
-  flex-shrink: 0; padding: 2px 8px; border-radius: var(--tp-r-pille, 999px); background: var(--tp-ek-ink);
-  color: #fff; font-size: var(--tp-fs-xs); font-weight: 600;
-}
 .tp-ek__kante-text { display: block; padding: 4px 12px 0; font-size: var(--tp-fs-xs); line-height: 1.35; color: var(--tp-ek-muted); }
 .tp-ek__kante-preis { display: flex; flex-direction: column; gap: 1px; margin-top: auto; padding: 8px 12px 12px; font-variant-numeric: tabular-nums; }
 .tp-ek__kante-preis strong { font-size: var(--tp-fs-md); font-weight: 600; letter-spacing: -0.01em; }
@@ -234,7 +239,7 @@
 
 .tp-ek__vorschau .is-aus { display: none !important; }
 .tp-ek__ansicht { display: flex; gap: 4px; margin: 0 0 10px; padding: 3px; border-radius: var(--tp-r-pille, 999px); background: var(--tp-ek-surface); box-shadow: inset 0 0 0 1px var(--tp-ek-line); }
-.tp-ek__ansicht button { flex: 1; padding: 7px 10px; border: 0; border-radius: var(--tp-r-pille, 999px); background: none; color: var(--tp-ek-muted); font: inherit; font-size: var(--tp-fs-sm); font-weight: 600; cursor: pointer; }
+.tp-ek__ansicht button { flex: 1; min-height: var(--tp-knopf-h-klein, 44px); padding: 7px 10px; border: 0; border-radius: var(--tp-r-pille, 999px); background: none; color: var(--tp-ek-muted); font: inherit; font-size: var(--tp-fs-sm); font-weight: 600; cursor: pointer; }
 .tp-ek__ansicht button[aria-pressed="true"] { background: var(--tp-ek-ink); color: #fff; }
 .tp-ek__ansicht button:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
 
@@ -266,7 +271,7 @@
 
 .tp-ek__raeume { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
 .tp-ek__raeume::-webkit-scrollbar { display: none; }
-.tp-ek__raeume button { flex: 0 0 auto; padding: 7px 12px; border: 1px solid var(--tp-ek-line); border-radius: var(--tp-r-pille, 999px); background: var(--tp-ek-surface); color: var(--tp-ek-ink); font: inherit; font-size: var(--tp-fs-xs); cursor: pointer; }
+.tp-ek__raeume button { flex: 0 0 auto; min-height: var(--tp-knopf-h-klein, 44px); padding: 7px 12px; border: 1px solid var(--tp-ek-line); border-radius: var(--tp-r-pille, 999px); background: var(--tp-ek-surface); color: var(--tp-ek-ink); font: inherit; font-size: var(--tp-fs-xs); cursor: pointer; }
 .tp-ek__raeume button[aria-pressed="true"] { border-color: var(--tp-ek-ink); background: var(--tp-ek-soft); font-weight: 600; }
 .tp-ek__raeume button:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
 
@@ -405,4 +410,6 @@
   /* 4:3 behalten: die Ecke liegt am Bildrand und darf nicht weggeschnitten werden. */
   .tp-ek__kante-bild { grid-column: 1; grid-row: 1 / -1; align-self: start; margin: 10px 0 10px 10px; border-radius: var(--tp-ek-r-knopf); }
   .tp-ek__kante-kopf, .tp-ek__kante-text, .tp-ek__kante-preis { grid-column: 2; }
+  /* Der Haken sitzt oben rechts in der Karte: der Name laeuft nicht darunter. */
+  .tp-ek__kante.is-aktiv .tp-ek__kante-kopf { padding-right: 40px; }
 }

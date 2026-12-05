@@ -1056,6 +1056,8 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input::-webkit-outer-spin-button,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input:focus { outline: none; border-color: var(--tp-rwc-ink); }
+  /* Fokusring 2 px wie bei den Massfeldern des Massteppichs: Rand Tinte plus 1 px innen */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-input:focus-visible { outline: none; border-color: var(--tp-ink, #1d1a17); box-shadow: 0 0 0 1px var(--tp-ink, #1d1a17); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length { font-size: var(--tp-fs-sm); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length::placeholder { color: var(--tp-rwc-muted); opacity: .75; font-size: var(--tp-fs-sm); font-variant-numeric: normal; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-unit {
@@ -1166,13 +1168,13 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 10px;
-    padding: 8px 14px;
-    background: var(--tp-rwc-material);
-    border: 1px solid transparent;
-    border-radius: 10px;
+    padding: 12px 16px;
+    background: var(--tp-flaeche-2, #f6f2ec);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-radius-karte, 10px);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-label { font-size: var(--tp-fs-md); font-weight: 600; color: var(--tp-rwc-ink); }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-xl); font-weight: 700; color: var(--tp-rwc-ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-lg); font-weight: 600; color: var(--tp-rwc-ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-line { margin: 0 0 4px; font-size: var(--tp-fs-sm); font-weight: 600; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-details { margin: 0 0 16px; font-size: var(--tp-fs-xs); color: var(--tp-rwc-muted); }
@@ -1180,9 +1182,9 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-service-details p { margin: 6px 0 0; line-height: 1.5; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta {
-    display: block; width: 100%; min-height: 54px; padding: 15px 18px; border: 1px solid transparent; /* Rahmen immer da: wartend (Sand mit Linie) und bereit (Rot) sind gleich hoch */
+    display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; padding: 0 18px; border: 1px solid transparent; /* Rahmen immer da: wartend (Sand mit Linie) und bereit (Rot) sind gleich hoch */
     border-radius: var(--style-border-radius-buttons-primary, 8px);
-    background: var(--tp-hauptaktion, #B0303F); color: #fff; font: inherit; font-size: var(--tp-fs-md); font-weight: 700; cursor: pointer;
+    background: var(--tp-hauptaktion, #B0303F); color: #fff; font: inherit; font-size: var(--tp-fs-md); font-weight: 600; cursor: pointer;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta[hidden] { display: none; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta:hover:not(:disabled, .is-busy) { background: var(--tp-hauptaktion-hover, #962836); }
@@ -1413,7 +1415,7 @@
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length { font-size: var(--tp-fs-md); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length::placeholder { font-size: var(--tp-fs-md); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-unit { font-size: var(--tp-fs-sm); right: 14px; }
-    .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-xl); }
+    .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total-value { font-size: var(--tp-fs-lg); }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte { grid-template-columns: 20px 1fr auto; }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-extra-felder { grid-template-columns: 1fr; }
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input-wrap { max-width: none; }
@@ -1604,7 +1606,8 @@ function tpRwcInit{{ tp_rc_id }}() {
     // Einheit an - sonst stuende "3,99 m" neben einem "cm".
     var unitEl = input && input.parentNode ? input.parentNode.querySelector('[data-mass-unit]') : null;
     if (unitEl) unitEl.textContent = p.fehler ? einheitAktiv : p.einheit;
-    el.textContent = ok ? wort + ' ' + ART.massGegenprobe(p.cm) : '';
+    // geschuetztes Leerzeichen vor der Einheit, damit "cm"/"m" nie allein umbricht
+    el.textContent = ok ? wort + ' ' + ART.massGegenprobe(p.cm).replace(/ (cm|m)(?=\s|$)/g, '\u00a0$1') : '';
     el.hidden = !ok;
   }
   var errMin = root.querySelector('[data-error-min]');

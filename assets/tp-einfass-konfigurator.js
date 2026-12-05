@@ -105,6 +105,27 @@
   var zaehler = 0;
 
   // Shopify nennt bei 422 den Grund (Menge, Bestand); sonst bleibt es bei "erneut versuchen".
+  // Nur Fokus: Schliesst der Kunde das Warenkorb-Fenster (Escape, Knopf), geht der Fokus
+  // zurueck auf den Kaufknopf; sonst landet er auf dem Seitenanfang. Ist der Knopf noch
+  // gesperrt (Bestaetigung laeuft), wartet das Skript bis er wieder frei ist.
+  function fokusNachWarenkorb(fenster, knopf) {
+    if (!fenster || !knopf || typeof fenster.addEventListener !== 'function') return;
+    function zurueck() {
+      var aktiv = document.activeElement;
+      // Noch im geschlossenen Fenster zaehlt als verloren; hat der Kunde schon woanders hin gewechselt, bleibt es dort.
+      if (aktiv && aktiv !== document.body && aktiv !== document.documentElement && !fenster.contains(aktiv)) return true;
+      if (knopf.disabled) return false;
+      knopf.focus();
+      return true;
+    }
+    fenster.addEventListener('dialog:close', function () {
+      if (zurueck() || typeof MutationObserver !== 'function') return;
+      var beobachter = new MutationObserver(function () { if (zurueck()) { beobachter.disconnect(); clearTimeout(frist); } });
+      var frist = setTimeout(function () { beobachter.disconnect(); }, 8000);
+      beobachter.observe(knopf, { attributes: true, attributeFilter: ['disabled'] });
+    }, { once: true });
+  }
+
   function ablehnung(r) {
     return r.json().catch(function () { return {}; }).then(function (d) {
       var err = new Error('add');
@@ -1586,7 +1607,7 @@
             detail: { resource: item, sourceId: root.id, data: { itemCount: gesamtMenge, source: 'product-form-component', sections: erg.sections || undefined } }
           }));
           var drawer = document.querySelector('cart-drawer-component');
-          if (drawer && typeof drawer.open === 'function') drawer.open();
+          if (drawer && typeof drawer.open === 'function') { fokusNachWarenkorb(drawer, cta); drawer.open(); }
           // Neu rechnen statt alten Text zurueck: Eingaben koennen sich
           // inzwischen geaendert haben. Die Fehlermeldung bleibt laenger stehen.
           resetTimer = setTimeout(function () { cta.classList.remove('is-done', 'is-error'); rechnen(); }, erg.ok ? 3000 : 8000);

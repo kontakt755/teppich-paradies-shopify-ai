@@ -204,8 +204,8 @@ test('Klickmessung: Muster mit ort, auch der Rechner-Link zaehlt', () => {
 
 test('Handy: Warenkorb-Knopf darf schrumpfen und umbrechen, Desktop bleibt einzeilig', () => {
   const handy = section.slice(section.indexOf('/* Handy (Fehlersuche 28.10., Idee 3)'));
-  assert.match(handy, /\.sticky-add-to-cart__bar \.sticky-add-to-cart__button \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;[^}]*white-space: normal;/);
-  assert.match(handy, /\.sticky-add-to-cart__bar \.add-to-cart-text__content \{[^}]*white-space: normal;/);
+  assert.match(handy, /\.sticky-add-to-cart__bar \.sticky-add-to-cart__button \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;[^}]*white-space: nowrap;/);
+  assert.match(handy, /\.sticky-add-to-cart__bar \.add-to-cart-text__content \{[^}]*white-space: nowrap;/);
   // Desktop: einzeilig. Seit Shop Next Level Paket 7 liegt die Leiste auf jeder
   // Breite ueber die volle Seitenbreite am unteren Rand - die fruehere
   // Verbreiterung der schwebenden Karte mit "Muster" (720 px) entfaellt damit.

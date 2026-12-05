@@ -32,6 +32,20 @@
   </div>
 </div>
 
+{% stylesheet %}
+  /* Produktliste "Vielleicht passt eines davon" (geteilter Abschnitt product-list)
+     in derselben Spalte wie Kopf und Inhalt: Container minus Rand, x=124 bei 1440 px
+     statt 40 px (Raster von snippets/tp-gestaltung.liquid). */
+  @media screen and (min-width: 1100px) {
+    main:has(.tp-auswege--mitte) .ui-test-product-list .section--page-width {
+      grid-template-columns:
+        minmax(var(--tp-pad, 24px), 1fr)
+        minmax(0, calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px)))
+        minmax(var(--tp-pad, 24px), 1fr);
+    }
+  }
+{% endstylesheet %}
+
 {% schema %}
 {
   "name": "t:names.404",

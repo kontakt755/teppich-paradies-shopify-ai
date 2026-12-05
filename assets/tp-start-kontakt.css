@@ -16,9 +16,9 @@
   /* Nach dem Absenden springt Shopify auf #tp-start-anfrage: Kopfleiste freihalten. */
   .tp-kon__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; scroll-margin-top: calc(var(--header-height, 80px) + 24px); }
   .tp-kon__form label { display: grid; gap: 5px; font-size: var(--tp-fs-sm); font-weight: 500; color: var(--tp-ink-2, #4a443f); }
-  .tp-kon__form input, .tp-kon__form select, .tp-kon__form textarea { width: 100%; min-width: 0; height: 46px; border: 1.5px solid var(--tp-line-2, #d5cec4); border-radius: 8px; padding: 0 12px; font: inherit; font-size: var(--tp-fs-md); background: #fff; color: var(--tp-ink, #1d1a17); }
+  .tp-kon__form input, .tp-kon__form select, .tp-kon__form textarea { width: 100%; min-width: 0; height: var(--tp-knopf-h, 48px); border: 1px solid var(--tp-linie-eingabe, #857d74); border-radius: var(--tp-r-knopf, 6px); padding: 0 12px; font: inherit; font-size: var(--tp-fs-md); background: #fff; color: var(--tp-ink, #1d1a17); }
   .tp-kon__form textarea { height: auto; min-height: 80px; padding: 10px 12px; resize: vertical; }
-  .tp-kon__form input:focus, .tp-kon__form select:focus, .tp-kon__form textarea:focus { border-color: var(--tp-ink, #1d1a17); outline: none; }
+  .tp-kon__form input:focus-visible, .tp-kon__form select:focus-visible, .tp-kon__form textarea:focus-visible { border-color: var(--tp-ink, #1d1a17); outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
   .tp-kon__full { grid-column: 1 / -1; }
   .tp-kon__ok { grid-column: 1 / -1; background: var(--tp-green-soft, #e7f3ea); color: #1f5a36; padding: 10px 12px; border-radius: 8px; }
   .tp-kon__err { grid-column: 1 / -1; background: #fff6e5; color: #7a4b00; padding: 10px 12px; border-radius: 8px; }

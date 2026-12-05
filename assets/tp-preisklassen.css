@@ -35,13 +35,16 @@
      Chips in einer Zeile. Die Trefferzahl bleibt fuer Screenreader im Text. */
   @media screen and (max-width: 749px) {
     .tp-pk--kompakt .tp-pk__lead { display: none; }
-    .tp-pk--kompakt .tp-pk__kopf { margin-block-end: 8px; }
+    /* Runde 2: Ueberschrift nur noch fuer Screenreader, die Chips tragen den Preis selbst. */
+    .tp-pk--kompakt .tp-pk__kopf {
+      position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
     .tp-pk--kompakt .tp-pk__titel { font-size: var(--tp-fs-md); }
     .tp-pk--kompakt .tp-pk__liste { gap: 8px; }
     .tp-pk--kompakt .tp-pk__liste > li { width: auto; }
     .tp-pk--kompakt .tp-pk__kachel {
       position: relative; /* haelt die versteckte Trefferzahl (absolut) im wischbaren Streifen, sonst waechst die Seite seitwaerts */
-      flex-direction: row; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 999px; white-space: nowrap;
+      flex-direction: row; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; white-space: nowrap;
     }
     .tp-pk--kompakt .tp-pk__name,
     .tp-pk--kompakt .tp-pk__bereich { font-size: var(--tp-fs-sm); }

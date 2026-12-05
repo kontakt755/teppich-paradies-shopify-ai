@@ -15,15 +15,18 @@
 .tp-s-eyebrow { display: block; font-size: var(--tp-fs-xs); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tp-ink-2); margin-bottom: 10px; }
 .tp-s-sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .tp-s-sec-head p { color: var(--tp-muted); margin: 6px 0 0; max-width: 60ch; }
-.tp-s-link { font-weight: 600; color: var(--tp-ink); border-bottom: 2px solid var(--tp-line-2); padding-bottom: 2px; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
-.tp-s-link:hover { border-color: var(--tp-ink); }
-.tp-s-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: var(--tp-knopf-h, 48px); padding: 0 22px; border-radius: var(--tp-r-knopf, 6px); font-weight: 600; font-size: var(--tp-fs-md); text-decoration: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.tp-s-link { font-weight: 600; color: var(--tp-ink); white-space: nowrap; text-decoration: underline; text-decoration-color: var(--tp-line-2); text-decoration-thickness: 2px; text-underline-offset: 5px; display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
+.tp-s-link:hover { text-decoration-color: var(--tp-ink); }
+.tp-s-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: var(--tp-knopf-h-klein, 44px); max-width: 100%; box-sizing: border-box; padding: 0 22px; border-radius: var(--tp-r-knopf, 6px); font-weight: 600; font-size: var(--tp-fs-md); text-decoration: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; }
+/* Zwei Hoehen: 48 nur fuer die Hauptaktion (--primary), alles andere 44. Auf ganz schmalen Schirmen darf lange Beschriftung umbrechen (1-px-Ueberlauf bei 320 px). */
+.tp-s-btn--primary { min-height: var(--tp-knopf-h, 48px); }
+@media (max-width: 359px) { .tp-s-btn { white-space: normal; padding-left: 16px; padding-right: 16px; text-align: center; } }
 @media (prefers-reduced-motion: no-preference) { .tp-s-btn { transition: background var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); } }
 .tp-s-btn svg { width: 18px; height: 18px; flex: none; }
 .tp-s-btn--primary { background: var(--tp-ink); color: #fff; }
-.tp-s-btn--primary:hover { background: #000; color: #fff; }
+.tp-s-btn--primary:hover { background: var(--tp-ink-2, #4a443f); color: #fff; }
 .tp-s-btn--dark { background: var(--tp-ink); color: #fff; }
-.tp-s-btn--dark:hover { background: #000; color: #fff; }
+.tp-s-btn--dark:hover { background: var(--tp-ink-2, #4a443f); color: #fff; }
 .tp-s-btn--ghost { background: #fff; color: var(--tp-ink); border: 1.5px solid var(--tp-ink); }
 .tp-s-btn--ghost:hover { border-color: var(--tp-ink); }
 .tp-s-btn--light { background: rgba(255, 255, 255, 0.14); color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.55); }
@@ -62,7 +65,7 @@
 .tp-knopf--kauf { background: var(--tp-kauf, #b0303f); border-color: var(--tp-kauf, #b0303f); color: #fff; }
 .tp-knopf--kauf:hover { background: var(--tp-kauf-hover, #962836); border-color: var(--tp-kauf-hover, #962836); color: #fff; }
 .tp-knopf--weiter { background: var(--tp-ink, #1d1a17); border-color: var(--tp-ink, #1d1a17); color: #fff; }
-.tp-knopf--weiter:hover { background: #000; border-color: #000; color: #fff; }
+.tp-knopf--weiter:hover { background: var(--tp-ink-2, #4a443f); border-color: var(--tp-ink-2, #4a443f); color: #fff; }
 .tp-knopf--zweit { background: #fff; border-color: var(--tp-ink, #1d1a17); color: var(--tp-ink, #1d1a17); }
 .tp-knopf--zweit:hover { background: var(--tp-flaeche-2, #f6f2ec); color: var(--tp-ink, #1d1a17); }
 .tp-knopf--text { min-height: var(--tp-knopf-h-klein, 44px); padding: 0; border: 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }

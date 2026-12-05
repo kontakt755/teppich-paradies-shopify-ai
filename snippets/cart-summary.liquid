@@ -278,13 +278,12 @@
 {%- endif -%}
 
 {%- if teil == 'kasse' -%}
-  {%- liquid
-    if settings.currency_code_enabled_cart_total
-      assign total_price = cart.total_price | money_with_currency
-    else
-      assign total_price = cart.total_price | money
-    endif
-  -%}
+  {%- comment -%}
+    Gesamtbetrag immer mit Euro-Zeichen wie alle anderen Preise im Shop
+    (vorher "EUR" ueber die Einstellung currency_code_enabled_cart_total).
+    Nur die Darstellung: der Betrag stammt unveraendert aus cart.total_price.
+  {%- endcomment -%}
+  {%- assign total_price = cart.total_price | money -%}
 
 <div class="cart-totals">
   {% # We need to keep this node in place to allow morphing to work properly # %}
@@ -416,6 +415,37 @@
     flex: none;
     gap: var(--gap-xl);
     width: 100%;
+  }
+
+  /*
+    Hinweise zu einer Karte gebuendelt (Tipp zur Unterlage, Versand, Satz zur Menge
+    in der Kasse): gleiche Sand-Flaeche, ohne Luecke, nur eine feine Linie dazwischen.
+    Nur Reihenfolge und Darstellung, die Texte bleiben unveraendert.
+  */
+  .tp-cart-hinweise > .cart-actions { order: 0; }
+  .tp-cart-hinweise > .tp-cart-unterlage { order: 1; }
+  .tp-cart-hinweise > .tp-cart-versand { order: 2; }
+  .tp-cart-hinweise > .tp-cart-kasse-menge { order: 3; }
+  .tp-cart-hinweise > :not(.cart-actions, .tp-cart-unterlage, .tp-cart-versand, .tp-cart-kasse-menge) { order: 4; }
+
+  .tp-cart-hinweise > .tp-cart-kasse-menge {
+    padding: var(--tp-abstand-3, 12px) var(--tp-abstand-4, 16px);
+    border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+
+  .tp-cart-hinweise > .tp-cart-unterlage:has(~ :is(.tp-cart-versand, .tp-cart-kasse-menge)),
+  .tp-cart-hinweise > .tp-cart-versand:has(~ .tp-cart-kasse-menge) {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .tp-cart-hinweise > .tp-cart-unterlage ~ :is(.tp-cart-versand, .tp-cart-kasse-menge),
+  .tp-cart-hinweise > .tp-cart-versand ~ .tp-cart-kasse-menge {
+    margin-block-start: calc(-1 * var(--gap-xl));
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    border-block-start: 1px solid var(--tp-linie-2, #d5cec4);
   }
 
   .cart-actions {
@@ -555,6 +585,14 @@
 
   .cart-totals__total-label {
     font-size: var(--cart-font-size--sm);
+  }
+
+  /* Gesamtbetrag: die wichtigste Zahl der Seite, 20 px/600 direkt ueber "Zur Kasse" (Seite und Schubfach) */
+  :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals__total-value {
+    font-size: var(--tp-fs-lg);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
   }
 
   .cart-totals__total-value {

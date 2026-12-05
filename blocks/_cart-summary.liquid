@@ -80,6 +80,18 @@
     }
   }
 
+  /* Seitenspalte: weiss mit feiner Linie statt kuehlem Grau; die Sand-Karten stehen darauf */
+  @media screen and (min-width: 750px) {
+    .cart-page__summary > .section-background {
+      background-color: #fff;
+      border-inline-start: 1px solid var(--tp-linie, #e6e0d8);
+    }
+
+    .cart-page__summary .tp-cart-kasse {
+      background-color: #fff;
+    }
+  }
+
   .cart-summary--extend {
     height: 100%;
 
