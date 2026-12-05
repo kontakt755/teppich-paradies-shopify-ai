@@ -22,6 +22,12 @@
       "
     >
       {% content_for 'blocks' %}
+      {%- comment -%}
+        Paket 3 (Shop Next Level): Wege weiter - Bereiche inklusive Teppiche
+        und Teppich nach Mass, Telefon, WhatsApp, Muster (wie Keine-Treffer
+        der Suche, eine Quelle: snippets/tp-suche-auswege).
+      {%- endcomment -%}
+      {% render 'tp-suche-auswege', mitte: true %}
     </div>
   </div>
 </div>

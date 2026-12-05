@@ -20,9 +20,40 @@
     {% endcapture %}
 
     {% content_for 'block', id: 'heading', type: '_heading', text: heading_text %}
-    {% content_for 'block', id: 'search', type: '_search-input' %}
+    {%- comment -%}
+      Paket 3 (Shop Next Level): Das Suchfeld im Kopf steht auf jeder Seite
+      (tp-header-suche), ein zweites Feld unter der Ueberschrift schob die
+      Ware nach unten. Es bleibt nur auf der leeren Suchseite (/search ohne
+      Begriff), dort ist es das einzige Eingabefeld im Inhalt. Stattdessen
+      nennt eine ruhige Zeile den Suchbegriff; bei null Treffern steht der
+      Hinweis zur Schreibweise (frueher im Suchfeld-Block) hier.
+    {%- endcomment -%}
+    {% if search.performed and search.terms != blank %}
+      {% if search.results_count == 0 %}
+        <p class="tp-sh__begriff tp-sh__begriff--leer" role="status">{{ 'content.search_results_no_results_check_spelling' | t: terms: search.terms }}</p>
+      {% else %}
+        <p class="tp-sh__begriff">Ergebnisse für „{{ search.terms | escape }}“</p>
+      {% endif %}
+    {% else %}
+      {% content_for 'block', id: 'search', type: '_search-input' %}
+    {% endif %}
   </div>
 </div>
+
+{% stylesheet %}
+  /* Suchbegriff statt zweitem Suchfeld: eine Zeile, Grau, normale Schreibweise */
+  .tp-sh__begriff {
+    margin: var(--tp-abstand-2, 8px) 0 0;
+    color: var(--tp-muted, #595959);
+    font-size: var(--tp-fs-md);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .tp-sh__begriff--leer {
+    color: var(--tp-ink, #1d1a17);
+  }
+{% endstylesheet %}
 
 {% schema %}
 {

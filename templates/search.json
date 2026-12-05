@@ -50,8 +50,8 @@
       "settings": {
         "alignment": "flex-start",
         "color_scheme": "scheme-1",
-        "padding-block-start": 40,
-        "padding-block-end": 0
+        "padding-block-start": 24,
+        "padding-block-end": 8
       }
     },
     "main": {
@@ -198,7 +198,7 @@
         "padding-inline-start": 0,
         "padding-inline-end": 0,
         "color_scheme": "scheme-1",
-        "padding-block-start": 40,
+        "padding-block-start": 8,
         "padding-block-end": 40
       }
     }
