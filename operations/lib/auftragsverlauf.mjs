@@ -45,7 +45,7 @@ import { kundenSchluessel } from './kundensuche.mjs';
 import { ROUTE } from './route.mjs';
 import { wirdGekettelt } from './kettelpuffer.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
-import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { lieferwegVon, kettlerAbholort } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { warteAmpel, dringendereAmpel } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../../docs/ai-dashboard/lib/nachfrage-mails.mjs';
 
@@ -323,6 +323,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
   let direkt = false;
   let eigen = null;
   let wege = null;
+  let abholung = null;
   if (art === AUFTRAGSART.MUSTER) {
     eigen = eigenerBestand(positionen);
     // Mit Lieferziel "Kunden" bestellt (ueber: 'kunde'): der Hersteller verschickt die Muster
@@ -377,6 +378,11 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     // die Positionen, die ihn ueberhaupt gehen - sonst stuende "Lieferant liefert die Ware an uns"
     // fuer Ware, die nie zu uns kommt. Ebenso, wenn ein Teil schon bei uns liegt und raus soll
     // (#1104), waehrend der Rest noch unterwegs ist. Sonst rechnen Auftraege wie bisher ueber alle Positionen.
+    // Ueber den Kettler mit Abholort bestellt (Inhaber 05.12.2026): der Lieferant liefert nicht, er stellt die Ware
+    // bereit - wir holen sie ab und bringen sie zum Kettler. Das sagt der naechste Schritt, solange sie bestellt ist.
+    const nochBeimLieferanten = vomLieferanten.filter(p => stufe(p) === 1);
+    const abzuholen = nochBeimLieferanten.filter(p => kettlerAbholort(eintragVon(p)));
+    if (abzuholen.length) abholung = { ort: kettlerAbholort(eintragVon(abzuholen[0])), alle: abzuholen.length === nochBeimLieferanten.length };
     const gemischt = lager.length > 0 || (!direkt && vomLieferanten.length < ware.length);
     const teilweise = vomLieferanten.some(p => stufe(p) === 2) && vomLieferanten.some(p => stufe(p) < 2);
     const jeWeg = gemischt || teilweise;
@@ -421,6 +427,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
   const ergebnis = { auftragsart: art, verlauf, verlaufNotizen: notizen, abgeschlossen, direktversand: direkt, eigenerBestand: eigen,
     // Nur bei gemischten Wegen oder Lagerware (#1995): wie viele Positionen wo stehen - fuer den naechsten Schritt.
     ...(wege ? { wege } : {}),
+    ...(abholung ? { abholung } : {}),
     // Gepackt ist noch nicht versandt (#1709): nur als Angabe fuer den naechsten Schritt, kein eigener Zeitleistenschritt.
     ...(art === AUFTRAGSART.MUSTER && gepacktAm ? { gepacktAm } : {}) };
   const bestelltePos = ohneGesperrte.filter(p => p.lineItemId);
@@ -598,7 +605,8 @@ function naechsterSchrittOhneSperre(stand, { auftrag = null, versand = null, bes
       }
       // Ware vom Lieferanten ist unterwegs zu uns; daneben steht, was wir selbst schon tun koennen
       // ("Von uns abschicken" auf Heute) - #1104: die Unterlage liegt da, der Teppich kommt noch.
-      const r = beimLieferanten('Lieferant liefert die Ware an uns', 'geliefert', 'Ware ist angekommen');
+      const ab = stand.abholung;
+      const r = beimLieferanten(ab ? `Lieferant stellt ${ab.alle ? 'die Ware' : 'einen Teil der Ware'} zur Abholung bereit (${ab.ort}) – abholen und zum Kettler bringen` : 'Lieferant liefert die Ware an uns', 'geliefert', 'Ware ist angekommen');
       const dazu = [w?.zuschneiden ? `${vonUns(w.zuschneiden)} zuschneiden` : null, w?.vonUnsRaus ? `${vonUns(w.vonUnsRaus)} verschicken` : null].filter(Boolean);
       return dazu.length ? { ...r, text: [r.text, ...dazu].join(' · ') } : r;
     }

@@ -143,6 +143,38 @@ test('Versand: Sendungsnummer bei "raus", Shopify-Vermerk bleibt bei Wiederholun
   assert.equal(vermerkeShopifyVersand(file, { orderId: 'gid://shopify/Order/2', lineItemId: 'gid://shopify/LineItem/2', vermerk: { status: 'gebucht' } }), null, 'unbekannte Position: nichts angelegt');
 });
 
+test('Kettler-Vermerk mit Abholort: gehoert zum Weg, bleibt bei den naechsten Schritten und faellt mit dem Weg weg', () => {
+  const file = auftragsstatusPfad(tmpDir());
+  const basis = { orderId: 'o1', lineItemId: 'l1', actor: 'test' };
+  const ORT = 'Niederlassung Musterstadt';
+  const stand = () => leseAlle(file)[positionKey('o1', 'l1')];
+  // Eine Zeile, ohne Umbruch - so steht er in Standtext und Verlauf.
+  assert.equal(setzeStatus(file, { ...basis, status: 'bestellt', ueber: 'kettler', abholort: ' Niederlassung\n  Musterstadt ' }).abholort, ORT);
+  assert.equal(setzeStatus(file, { ...basis, status: 'geliefert' }).abholort, ORT, 'der naechste Schritt behaelt ihn');
+  assert.equal(setzeStatus(file, { ...basis, status: 'bestellt' }).abholort, ORT, 'ohne Angabe zum Weg bleibt beides');
+  assert.equal(stand().ueber, 'kettler');
+  // Wer den Weg neu setzt, setzt den Abholort mit: ohne Angabe gilt wieder "Lieferung an den Kettler".
+  assert.equal('abholort' in setzeStatus(file, { ...basis, status: 'bestellt', ueber: 'kettler' }), false);
+  // Nur Text zaehlt, hoechstens 80 Zeichen.
+  for (const kein of ['   ', { ort: ORT }, 7, null]) assert.equal('abholort' in setzeStatus(file, { ...basis, status: 'bestellt', ueber: 'kettler', abholort: kein }), false, JSON.stringify(kein));
+  assert.equal(setzeStatus(file, { ...basis, status: 'bestellt', ueber: 'kettler', abholort: 'x'.repeat(120) }).abholort.length, 80);
+  // Ein anderer Weg kennt keinen Abholort - auch wenn einer mitgeschickt wird.
+  for (const ueber of ['kunde', 'laden', null]) {
+    setzeStatus(file, { ...basis, status: 'bestellt', ueber: 'kettler', abholort: ORT });
+    assert.equal('abholort' in setzeStatus(file, { ...basis, status: 'bestellt', ueber, abholort: ORT }), false, String(ueber));
+  }
+  // Nachtraeglich als "kommt zu uns" bzw. "direkt an den Kunden" vermerkt: der Abholort geht mit.
+  setzeStatus(file, { ...basis, status: 'bestellt', ueber: 'kettler', abholort: ORT });
+  const laden = vermerkeDirektversand(file, { ...basis, ueber: 'laden' });
+  assert.equal(laden.ueber, 'laden');
+  assert.equal('abholort' in laden, false);
+  assert.equal('abholort' in stand(), false);
+  // Nur der Schritt "bestellt" schreibt ihn.
+  const f2 = auftragsstatusPfad(tmpDir());
+  setzeStatus(f2, { ...basis, status: 'bestellt' });
+  assert.equal('abholort' in setzeStatus(f2, { ...basis, status: 'geliefert', ueber: 'kettler', abholort: ORT }), false);
+});
+
 test('Kettler-Vermerk: "bestellt" mit ueber=kettler bleibt bei den naechsten Schritten, null nimmt ihn zurueck', () => {
   const file = auftragsstatusPfad(tmpDir());
   const basis = { orderId: 'o1', lineItemId: 'l1', actor: 'test' };

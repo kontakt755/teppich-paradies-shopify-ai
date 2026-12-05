@@ -157,6 +157,9 @@ function anschrift(roh, p, feld) {
   return o.strasse && o.plz && o.ort ? o : null;
 }
 
+/** Text fuer eine Zeile der Mail und den Betreff: Zeilenumbrueche und Mehrfach-Leerzeichen werden ein Leerzeichen. */
+const einzeilig = s => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() || NICHT_HINTERLEGT : s);
+
 function pruefeLieferant(id, roh, fehler) {
   const p = pruefer(fehler, `lieferanten.${id}`);
   const w = p.objekt(roh.ware, 'ware');
@@ -180,6 +183,11 @@ function pruefeLieferant(id, roh, fehler) {
       kettelnMoeglich: w.kettelnMoeglich === true,
       // Grosshaendler mit oft utopischer UVP: die Warenmail bittet um Fakturasperre, bis der Aussendienst unsere Preise hinterlegt hat.
       fakturasperre: w.fakturasperre === true,
+      // Kettler-Weg mit Abholung (Inhaber 05.12.2026): Hat der Lieferant ein Lager in unserer Naehe, liefert er die
+      // Ware fuer unseren Kettler nicht mehr dorthin. Er stellt sie hier bereit, wir holen selbst ab und bringen
+      // sie zum Kettler - das spart Fracht und Mindermenge. Der Text steht so in der Bestellmail und im Betreff
+      // ("Niederlassung Musterstadt"). Leer: wie bisher Lieferung an die Anschrift des Kettlers.
+      kettlerAbholort: einzeilig(p.text(w.kettlerAbholort, 'ware.kettlerAbholort', 80)),
     },
     muster: {
       weg: p.auswahl(m.weg, 'muster.weg', BESTELLWEGE),
@@ -215,6 +223,11 @@ function pruefeLieferant(id, roh, fehler) {
     // (docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs). Freiwillig - ohne ihn gibt es den Text nur zum Kopieren.
     vertreter: { name: p.text(v.name, 'vertreter.name', 120), mail: p.mail(v.mail, 'vertreter.mail'), duzen: v.duzen === true },
   };
+  // Die Kostenrechnung nimmt mit kosten.abholungZumKettler schon Abholung an (operations/lib/bestellwarnung.mjs).
+  // Ohne Abholort bittet die Bestellmail aber weiter um Lieferung an den Kettler - das faellt hier auf.
+  if (istObjekt(roh.kosten) && roh.kosten.abholungZumKettler === true && !l.ware.kettlerAbholort) {
+    fehler.push(`lieferanten.${id}.ware.kettlerAbholort: fehlt, obwohl kosten.abholungZumKettler gesetzt ist – die Bestellmail bittet deshalb weiter um Lieferung an den Kettler`);
+  }
   l.fehlend = fehlendeAngaben(l);
   l.hinterlegt = istHinterlegt(l);
   l.name = l.anzeigename ?? anzeigeName(id);
@@ -789,6 +802,9 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   const lieferung = WARE_LIEFERUNG.includes(ziel) ? ziel : (st.ware.lieferung ?? 'kunde');
   const anKunden = !direkt && lieferung === 'kunde';
   const anKettler = !direkt && lieferung === 'kettler';
+  // Kettler-Weg mit Abholung (ware.kettlerAbholort): Der Lieferant liefert nicht zum Kettler, er stellt die Ware
+  // bei sich bereit. Wir holen ab und bringen sie selbst hin - alles Weitere am Kettler-Weg bleibt.
+  const abholort = anKettler ? st.ware.kettlerAbholort ?? null : null;
   const zielAdresse = direkt ? adressen.get(gruppe.positionen?.[0]?.orderId) : anKettler ? kettler : absender?.lieferanschrift;
   const aufgenommen = [];
   const fehlt = [];
@@ -813,10 +829,14 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   const { anrede, gruss } = rahmen({ st, absender, anredeStandard: 'Sehr geehrte Damen und Herren,' });
   const du = st.mail.duzen;
   // Die Kommission (#Shop-Bestellnummer) in der AB macht die automatische Zuordnung moeglich (lib/lieferbelege.mjs).
-  const bestaetigen = du ? 'Bitte bestätige uns den Auftrag mit dem voraussichtlichen Liefertermin und gib dabei unsere Kommission an.' : 'Bitte bestätigen Sie uns den Auftrag mit dem voraussichtlichen Liefertermin und geben Sie dabei unsere Kommission an.';
+  // Bei Abholung zaehlt nicht der Liefertag, sondern ab wann die Ware bereitliegt ("abholbereit ab ..." liest die Belegablage).
+  const bestaetigen = abholort
+    ? (du ? 'Bitte bestätige uns den Auftrag mit dem Tag, ab dem die Ware abholbereit ist, und gib dabei unsere Kommission an.' : 'Bitte bestätigen Sie uns den Auftrag mit dem Tag, ab dem die Ware abholbereit ist, und geben Sie dabei unsere Kommission an.')
+    : du ? 'Bitte bestätige uns den Auftrag mit dem voraussichtlichen Liefertermin und gib dabei unsere Kommission an.' : 'Bitte bestätigen Sie uns den Auftrag mit dem voraussichtlichen Liefertermin und geben Sie dabei unsere Kommission an.';
   const einleitung = anKunden ? 'wir bestellen folgende Ware – bitte direkt an unsere Kunden liefern:'
-    : anKettler ? 'wir bestellen folgende Ware – bitte an unseren Kettelservice liefern (Anschrift unten):'
-      : 'wir bestellen folgende Ware:';
+    : abholort ? 'wir bestellen folgende Ware zur Abholung – bitte nicht liefern (Abholort unten):'
+      : anKettler ? 'wir bestellen folgende Ware – bitte an unseren Kettelservice liefern (Anschrift unten):'
+        : 'wir bestellen folgende Ware:';
   const zeilen = [anrede, '', einleitung, ''];
   if (st.kundennummer) zeilen.push(`Unsere Kundennummer: ${st.kundennummer}`, '');
   const nachBezeichnung = st.ware.nachBezeichnung;
@@ -841,6 +861,11 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     if (adresseOk(zielAdresse)) zeilen.push(...adressZeilen(zielAdresse, { telefon: true }));
   } else if (anKunden) {
     zeilen.push('Bitte vor der Anlieferung beim Kunden telefonisch avisieren.');
+  } else if (abholort) {
+    // Keine Anschrift des Kettlers: sonst liefert der Lieferant doch dorthin und berechnet Fracht.
+    zeilen.push(du ? 'Bitte stell die Ware zur Abholung bereit:' : 'Bitte stellen Sie die Ware zur Abholung bereit:', abholort,
+      du ? 'Wir holen selbst ab – bitte nicht versenden. Gib uns bitte Bescheid, sobald die Ware bereitliegt.' : 'Wir holen selbst ab – bitte nicht versenden. Geben Sie uns bitte Bescheid, sobald die Ware bereitliegt.');
+    zeilen.push('', 'Bitte die Kommission gut lesbar auf jedem Stück vermerken.');
   } else if (anKettler) {
     zeilen.push(du ? 'Bitte liefere an unseren Kettelservice:' : 'Bitte liefern Sie an unseren Kettelservice:');
     if (adresseOk(kettler)) zeilen.push(...adressZeilen(kettler, { telefon: true }));
@@ -852,7 +877,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   }
   if (st.ware.fakturasperre) zeilen.push('', FAKTURASPERRE_TEXT[du ? 'du' : 'sie']);
   zeilen.push('', bestaetigen, '', gruss);
-  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
+  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
   // Vorschlag fuer den Dialog: welche offenen Positionen sich fuer den Kettler anbieten.
   const kettlerVorschlag = !ZIEL_JE_AUFTRAG.has(gruppe.route) && adresseOk(kettler)
     ? offen.map(p => ({ p, grund: kettlerGrund(p, adressen.get(p.orderId)) })).filter(x => x.grund)
@@ -877,6 +902,8 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       kettelwegGewaehlt,
       kettelnBeimLieferanten: !anKettler && aufgenommen.some(p => kettelwege[p.lineItemId] === 'lieferant' && wirdGekettelt(p.ausfuehrung)),
       kettelPuffer,
+      // Kettler-Weg mit Abholung: Ort, an dem wir die Ware beim Lieferanten holen (sonst null = er liefert zum Kettler).
+      abholort,
       fakturasperre: st.ware.fakturasperre,
       // Zum Kettler oder auf die Baustelle ist der Weg schon entschieden.
       bezugsweg: anKettler || gruppe.route === ROUTE.SUPPLIER_TO_SITE ? { nah: [], weit: [] } : bezugswegHinweis(offen, adressen),

@@ -88,13 +88,18 @@ export function leseLieferkosten(stammdatenDatei) {
   try { roh = JSON.parse(fs.readFileSync(stammdatenDatei, 'utf8')); } catch { return { lieferanten: {}, kettler: null }; }
   const lieferanten = {};
   for (const [id, l] of Object.entries(roh?.lieferanten ?? {})) {
-    const k = l?.kosten;
-    if (!k || typeof k !== 'object') continue;
+    // Abholung beim Lieferanten fuer den Kettler-Weg: der Schalter in kosten oder der Abholort der Bestellmail
+    // (ware.kettlerAbholort). Der Abholort zaehlt auch ohne Kostensaetze - er ersetzt die Fracht ja gerade.
+    const abholort = typeof l?.ware?.kettlerAbholort === 'string' && l.ware.kettlerAbholort.trim() !== '';
+    const hatKosten = Boolean(l?.kosten) && typeof l.kosten === 'object';
+    if (!hatKosten && !abholort) continue;
+    const k = hatKosten ? l.kosten : {};
     lieferanten[id] = {
       paket: betrag(k.paket), paketBisCm: betrag(k.paketBisCm), paketBisKg: betrag(k.paketBisKg),
       fracht: betrag(k.fracht), mindermenge: betrag(k.mindermenge), mindermengeUnterEk: betrag(k.mindermengeUnterEk),
-      ekAufschlag: betrag(k.ekAufschlag) ?? 0, anKundenNurImLiefergebiet: k.anKundenNurImLiefergebiet === true,
-      kettelnJeLfm: betrag(k.kettelnJeLfm), abholungZumKettler: k.abholungZumKettler === true,
+      // Ohne Kostensaetze ist nicht bekannt, ob der Lieferant ueberall direkt liefert: null, nicht false.
+      ekAufschlag: betrag(k.ekAufschlag) ?? 0, anKundenNurImLiefergebiet: hatKosten ? k.anKundenNurImLiefergebiet === true : null,
+      kettelnJeLfm: betrag(k.kettelnJeLfm), abholungZumKettler: k.abholungZumKettler === true || abholort,
     };
   }
   const k = roh?.absender?.kettelservice?.kosten;
@@ -540,7 +545,9 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     }
   }
   for (const [id, ziele] of zieleJeLieferant) {
-    if (ziele.size > 1 && kosten.lieferanten[id]?.fracht > 0) hinweise.push({ art: 'teillieferung', text: `Zwei Lieferungen: ${lieferantName(id)} liefert diese Bestellung an ${ziele.size} verschiedene Ziele. Der Frachtzuschlag fällt je Lieferung an.` });
+    // Was wir beim Lieferanten abholen, ist keine Lieferung und kostet keine Fracht.
+    const geliefert = [...ziele].filter(z => !(z === 'kettler' && kosten.lieferanten[id]?.abholungZumKettler));
+    if (geliefert.length > 1 && kosten.lieferanten[id]?.fracht > 0) hinweise.push({ art: 'teillieferung', text: `Zwei Lieferungen: ${lieferantName(id)} liefert diese Bestellung an ${geliefert.length} verschiedene Ziele. Der Frachtzuschlag fällt je Lieferung an.` });
   }
 
   const weg = summe(posten.filter(x => x.art === 'weg').map(x => x.betrag));
@@ -788,7 +795,7 @@ function wegeHinweise({ eintraege, kosten, nah, lieferantName }) {
   const ueberUns = eintraege.filter(e => e.ziel === 'laden' && !wirdGekettelt(e.p.ausfuehrung));
   for (const id of new Set(ueberUns.map(e => e.p.lieferant))) {
     const k = kosten.lieferanten[id];
-    if (k && !k.anKundenNurImLiefergebiet && !nah) wege.push(`${lieferantName(id)} kann direkt an den Kunden liefern: Der Weiterversand von uns entfällt.`);
+    if (k && k.anKundenNurImLiefergebiet === false && !nah) wege.push(`${lieferantName(id)} kann direkt an den Kunden liefern: Der Weiterversand von uns entfällt.`);
   }
   const zumKettler = eintraege.filter(e => e.ziel === 'kettler');
   if (zumKettler.some(e => e.m.stueck && Math.min(e.m.stueck.breiteCm, e.m.stueck.laengeCm) > 200) && !nah) {

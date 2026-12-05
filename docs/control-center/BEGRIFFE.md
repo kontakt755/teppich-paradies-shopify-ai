@@ -404,6 +404,11 @@ gebraeuchlich), Erfassen.
   rechts **Zu tun**. Oben die offenen Einträge, darunter eingeklappt **Jemand kümmert sich**.
 - **Ware unterwegs / Gesehen (11.11.)** = Abschnitt in der Ansicht Laden: von diesem Lieferanten ist in den letzten
   7 Tagen eine Rechnung gekommen, die Ware ist dann meist schon verladen. „Gesehen“ blendet die Zeile aus.
+- **Abholung <Ort>, dann zum Kettler (05.12.)** = Kettler-Weg, bei dem der Lieferant nicht liefert, sondern die Ware an
+  seinem Abholort bereitstellt (Stammdaten `ware.kettlerAbholort`): wir holen ab und bringen sie zum Kettler. Steht im
+  Bestellmail-Dialog, am Stand der Position („Bestellt · Abholung …“), im Band „Ware beim Lieferanten abholen (für
+  Kettler)“ und im nächsten Schritt („Lieferant stellt die Ware zur Abholung bereit …“). „Beim Kettler abgeholt“ bleibt
+  der Schritt danach.
 - **Ware beim Kunden / beim Kettler angekommen · beim Lieferanten abgeholt · Lieferschein unklar (12.11.)** = Zeilen im
   selben Abschnitt aus den digitalen Lieferscheinen von Lieferant A. Lieferungen in den Laden stehen dort nicht.
 - **Rechnung prüfen / Rechnungen (24.11.)** = rote Zeile unter „Zu tun“ in der Ansicht Laden: die automatische

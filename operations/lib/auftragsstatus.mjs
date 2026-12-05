@@ -27,6 +27,10 @@ export const STATUS_ORDER = Object.freeze(['bestellt', 'geliefert', 'raus', 'erl
  * Ware mit Lieferziel Kunde/Baustelle, 'laden' = der Lieferant liefert zu uns (seit 06.11.2026),
  * 'lager' = wir schneiden aus eigener Lagerrolle zu und verschicken selbst (gesetzt von
  * "Zugeschnitten", setzeSelbstversand).
+ *
+ * Zum Vermerk 'kettler' kann `abholort` stehen (Text, Inhaber 05.12.2026): der Lieferant liefert nicht
+ * an den Kettler, sondern stellt die Ware dort zur Abholung bereit - wir bringen sie selbst hin.
+ * Gelesen wird er nur ueber kettlerAbholort() in docs/ai-dashboard/lib/lieferweg.mjs.
  */
 export const UEBER_WERTE = Object.freeze(['kettler', 'kunde', 'laden', 'lager']);
 
@@ -193,9 +197,11 @@ function clip(text, max) {
  * @param {boolean} [p.versandMail]    nur bei "raus": bekommt der Kunde die Versandmail? (gilt auch beim Nachholen)
  * @param {'kettler'|'kunde'|null} [p.ueber]  nur bei "bestellt", Werte siehe UEBER_WERTE.
  *                                     null nimmt den Vermerk zurueck, ohne Angabe bleibt er, wie er war.
+ * @param {string|null} [p.abholort]   nur mit ueber 'kettler': dort stellt der Lieferant die Ware zur Abholung bereit.
+ *                                     Wird mit jedem gesetzten Vermerk neu geschrieben - ohne Angabe gilt "Lieferung an den Kettler".
  * @param {Date}   [p.jetzt]
  */
-function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, ueberQuelle = null, jetzt = new Date() } = {}) {
+function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, ueberQuelle = null, abholort = null, jetzt = new Date() } = {}) {
   const key = positionKey(orderId, lineItemId);
   if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
   if (!STATUS_ORDER.includes(status)) throw new AuftragsstatusFehler(`Unbekannter Status "${status}"`);
@@ -222,6 +228,9 @@ function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmen
       eintrag.ueber = UEBER_WERTE.includes(ueber) ? ueber : null;
       // Woher der Vermerk stammt (Bestellnachricht, Musterautomatik, Dialog): nachpruefbar, nie still ueberschrieben.
       if (eintrag.ueber) eintrag.ueberQuelle = ueberQuelle ? clip(ueberQuelle, 60) : 'dialog'; else delete eintrag.ueberQuelle;
+      // Der Abholort gehoert zum Vermerk: wer den Weg neu setzt, setzt ihn mit - sonst bliebe ein alter stehen.
+      const ort = eintrag.ueber === 'kettler' && typeof abholort === 'string' ? abholort.replace(/\s+/g, ' ').trim() : '';
+      if (ort) eintrag.abholort = clip(ort, 80); else delete eintrag.abholort;
     }
     // Beim Lieferanten Bestelltes kommt nie "aus Lager" - der Vermerk gehoert zu "Zugeschnitten".
     if (eintrag.ueber === 'lager') eintrag.ueber = null;
@@ -318,11 +327,14 @@ export function vermerkeDirektversand(file, { orderId, lineItemId, actor, ueber 
   if (auchOffen && !bisher?.status) {
     alle[key] = { ...bisher, orderId: String(orderId), lineItemId: String(lineItemId), status: 'bestellt', bestelltAm: zeit, bestelltVon: actor,
       lieferantBestellnummer: bisher?.lieferantBestellnummer || null, ueber, ueberQuelle: clip(quelle, 60), aktualisiertAm: zeit, aktualisiertVon: actor };
+    delete alle[key].abholort;
     schreibeAlle(file, alle);
     return alle[key];
   }
   if (bisher?.status !== 'bestellt') throw new AuftragsstatusFehler('Nur eine beim Lieferanten bestellte Position kann als Direktversand vermerkt werden.', 409);
   const neu = { ...bisher, ueber, ueberQuelle: clip(quelle, 60), aktualisiertAm: zeit, aktualisiertVon: actor };
+  // Der Abholort galt nur fuer den Weg ueber den Kettler.
+  delete neu.abholort;
   // Geht das Muster doch zu uns, gilt eine fruehere Versandbestaetigung des Herstellers nicht mehr.
   if (ueber !== 'kunde') delete neu.herstellerVersand;
   alle[key] = neu;

@@ -1,5 +1,5 @@
 import { nummernSchluessel, normalisiere } from './lieferbelege.mjs';
-import { lieferwegVon } from './lieferweg.mjs';
+import { lieferwegVon, kettlerAbholort } from './lieferweg.mjs';
 import { abTerminAusText, saubereAngaben, DIENSTE } from './ab-termin.mjs';
 /**
  * Beleg-gestuetztes Abhaken (Benutzer 04.12.2026, mit Codex und Gemini abgestimmt).
@@ -309,6 +309,9 @@ export function versandVorschlag(p, eintrag) {
   const basis = { rechnungVom: r.datum, belegId: r.belegId };
   if (!lw.belegt) return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich unterwegs (${von}) – Lieferziel nicht vermerkt` };
   if (['hersteller', 'baustelle'].includes(lw.weg)) return { ...basis, art: 'versendet', knopf: true, text: `vermutlich versendet (${von})` };
+  // Mit Abholort bestellt: der Lieferant verschickt nichts - die Rechnung heisst dann, dass die Ware bereitliegt.
+  const abholort = kettlerAbholort(eintrag);
+  if (abholort) return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich abholbereit (${von}) – Abholung ${abholort}, dann zum Kettler` };
   return { ...basis, art: 'unterwegs', knopf: false, text: `vermutlich unterwegs zu uns (${von})${lw.weg === 'kettler' ? ' – geht zum Kettler' : ''}` };
 }
 
