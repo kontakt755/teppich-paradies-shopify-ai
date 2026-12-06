@@ -1,6 +1,16 @@
 
 
 {% render 'tp-product-structured-data', product_resource: section.settings.product %}
+{%- comment -%}
+  Kaufformular und Galerie laedt snippets/scripts.liquid nur auf Produktseiten
+  (Paket F, Codex-Review PR 2705 Runde 4). Diese Section zeigt einen Kaufknopf
+  auch auf Start- und Inhaltsseiten. Doppelte Modul-Tags fuehrt der Browser nur einmal aus.
+{%- endcomment -%}
+<script src="{{ 'product-form.js' | asset_url }}" type="module" fetchpriority="low"></script>
+<script src="{{ 'media-gallery.js' | asset_url }}" type="module" fetchpriority="low"></script>
+<script src="{{ 'fly-to-cart.js' | asset_url }}" type="module" fetchpriority="low"></script>
+<script src="{{ 'product-sku.js' | asset_url }}" type="module" fetchpriority="low"></script>
+<script src="{{ 'product-inventory.js' | asset_url }}" type="module" fetchpriority="low"></script>
 
 {% capture media_gallery %}
   {% content_for 'block',

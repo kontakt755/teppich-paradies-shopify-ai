@@ -121,6 +121,8 @@
     {%- endif -%}
     {%- comment -%} Muster dieser Farbe im Musterlager: sofort lieferbar (09.11.2026, snippets/tp-muster-lager) {%- endcomment -%}
     {%- unless tp_mc_anfrage -%}{%- render 'tp-muster-lager', product: product -%}{%- endunless -%}
+    {%- comment -%} Paket D: Musterangebot in einem Satz (Anzahl, Groesse, Versand); nicht bei Musteranfrage und Vinyl-Grenze {%- endcomment -%}
+    {%- if tp_mc_anfrage == false and tp_mc_grenze == blank -%}{%- render 'tp-muster-satz', product: product -%}{%- endif -%}
     {%- if tp_mc_grenze != blank -%}
       <button class="tp-muster-cta__link-{{ tp_mc_id }} tp-muster-cta-voll" type="button" disabled aria-describedby="tp-muster-cta-grenze-{{ tp_mc_id }}" data-tp-mg-voll{% unless tp_mc_grenze == 'voll' %} hidden{% endunless %}>
         {{- block.settings.label | default: 'Kostenloses Muster anfragen' | escape -}}
