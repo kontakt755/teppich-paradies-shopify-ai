@@ -4,8 +4,15 @@
   mit Rezensionen. Das Widget laedt erst nach Marketing-Einwilligung
   (Shopify Customer Privacy API) - wie in sections/google.liquid. Bis das
   Widget tatsaechlich sichtbar ist, bleibt ein direkter Weg zu Google stehen.
-  Keine eingetippten Bewertungen, keine hartcodierte Zahl.
+  Keine eingetippten Bewertungen, keine hartcodierte Zahl. Ohne Einwilligung zeigt
+  die Ersatzkarte die Google-Note aus derselben Quelle wie der Hero (Shop-Metafeld,
+  sonst Theme-Einstellung "TP Google-Bewertung"; Audit 06.12. Befund 11).
 {%- endcomment -%}
+{%- liquid
+  assign tp_gb = shop.metafields.custom.google_bewertung.value
+  assign tp_bew_wert = tp_gb.wert | default: settings.tp_google_wert
+  assign tp_bew_anzahl = tp_gb.anzahl | default: settings.tp_google_anzahl
+-%}
 
 <section class="tp-s-sec tp-bew" id="tp-bewertungen" aria-labelledby="tp-bew-h2">
   <div class="tp-s-wrap">
@@ -22,7 +29,14 @@
       <div class="tp-bew__widget">
         <div class="elfsight-app-{{ section.settings.elfsight_id | escape }}" data-elfsight-app-lazy></div>
         <div class="tp-bew__fallback" data-tp-bew-hinweis>
-          <p>Lesen Sie Erfahrungen mit unserem Fachgeschäft direkt bei Google. Die eingebetteten Bewertungen laden wir hier erst nach Ihrer Einwilligung.</p>
+          {%- if tp_bew_wert != blank -%}
+            <p class="tp-bew__note">
+              <b class="tp-bew__wert">{{ tp_bew_wert | escape }}</b>
+              <span class="tp-bew__sterne" aria-hidden="true">★★★★★</span>
+              {%- if tp_bew_anzahl != blank -%}<span class="tp-bew__anzahl">{{ tp_bew_anzahl | escape }} Google-Bewertungen</span>{%- endif -%}
+            </p>
+          {%- endif -%}
+          <p class="tp-bew__erklaerung">Lesen Sie Erfahrungen mit unserem Fachgeschäft direkt bei Google. Die eingebetteten Bewertungen laden wir hier erst nach Ihrer Einwilligung.</p>
           {%- if section.settings.link != blank -%}
             <a class="tp-bew__fallback-link" href="{{ section.settings.link }}" rel="noopener noreferrer" target="_blank">{{ section.settings.link_label | default: 'Bewertungen bei Google ansehen' | escape }} <span aria-hidden="true">↗</span></a>
           {%- endif -%}
