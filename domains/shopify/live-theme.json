@@ -3,13 +3,13 @@
   "live": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-05T22:28:06Z",
-    "verifiedBy": "Oeffentlicher Shop ohne Vorschau-Parameter meldet diese Theme-ID (Shopify.theme.id) am 05.12. nach workflow:live (main 2589cae0, PR #2654 Shop Next Level)."
+    "verifiedAt": "2026-12-06T07:06:36Z",
+    "verifiedBy": "Oeffentlicher Shop ohne Vorschau-Parameter meldet diese Theme-ID (Shopify.theme.id) am 06.12. nach workflow:live (main 7f07a388, PR #2660 Clean-Stil alle Produktarten)."
   },
   "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-05T22:28:06Z",
+    "verifiedAt": "2026-12-06T07:06:36Z",
     "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
   },
   "fallback": {

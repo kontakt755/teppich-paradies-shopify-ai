@@ -21,6 +21,13 @@
   assign tp_tv2_versandart = product.metafields.custom.versandart.value | downcase | strip
 -%}
 
+{%- comment -%}
+  Kaufbereich als Stichpunkte (Inhaber 2026-12-06): Muster als Umriss-Knopf,
+  Haekchen-Liste (.tp-haken aus snippets/tp-zahlung-abholung) statt Kasten mit
+  Fliesstext, darunter Anrufen/WhatsApp als Knoepfe. Aussagen unveraendert:
+  Paketdienst bis zur Wohnungstuer, Spedition frei Bordsteinkante nur mit
+  custom.versandart = spedition.
+{%- endcomment -%}
 <div class="tp-teppich-versand-{{ tp_tv2_id }}" {{ block.shopify_attributes }}>
   {%- if tp_tv2_sample_url != blank -%}
     <a class="tp-teppich-versand__sample-{{ tp_tv2_id }}" href="{{ tp_tv2_sample_url }}">
@@ -28,59 +35,49 @@
     </a>
   {%- endif -%}
 
-  <div class="tp-teppich-versand__shipping-{{ tp_tv2_id }}" aria-label="Lieferung und Versand">
+  <ul class="tp-haken" role="list" aria-label="Lieferung und Versand">
     {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
-    {%- render 'tp-lieferzeit', text: tp_tv2_delivery_time, product: product, kontext: 'produkt' -%}
-
+    <li>{%- render 'tp-lieferzeit', text: tp_tv2_delivery_time, product: product, kontext: 'produkt' -%}</li>
     {%- if tp_tv2_versandart == 'spedition' -%}
-      <p><strong>Speditionsversand</strong></p>
-      <p>Aufgrund der Größe wird dieser Teppich per Spedition frei Bordsteinkante geliefert.</p>
-      {%- render 'tp-zahlung-abholung', kontext: 'produkt' -%}
-
-      <details class="tp-teppich-versand__shipping-details-{{ tp_tv2_id }}">
-        <summary>Was bedeutet „frei Bordsteinkante“?</summary>
-        <p>
-          Die Spedition bringt die Ware bis zur nächstmöglichen, für das Lieferfahrzeug erreichbaren Stelle an
-          Ihrer Lieferadresse. Der Weitertransport ins Gebäude oder in die Wohnung ist nicht Bestandteil der
-          Lieferung.
-        </p>
-        {%- if tp_tv2_shipping_page != blank -%}
-          <a href="{{ tp_tv2_shipping_page.url }}">Alle Versanddetails</a>
-        {%- endif -%}
-      </details>
+      <li><b>Speditionsversand</b>: Aufgrund der Größe wird dieser Teppich per Spedition frei Bordsteinkante geliefert.</li>
     {%- else -%}
-      <p><strong>Versand per Paketdienst</strong></p>
-      <p>Bequeme Lieferung direkt zu Ihrer Haus- bzw. Wohnungstür.</p>
-      {%- comment -%} Abholung und Zahlarten: Wortlaut und Quelle siehe snippets/tp-zahlung-abholung {%- endcomment -%}
-      {%- render 'tp-zahlung-abholung', kontext: 'produkt' -%}
-
-      <details class="tp-teppich-versand__shipping-details-{{ tp_tv2_id }}">
-        <summary>Wie läuft die Lieferung ab?</summary>
-        <p>
-          Ihr Teppich wird versandfertig verpackt und über einen gängigen Paketdienst zugestellt. Die konkreten
-          Versandkosten werden im Checkout vor Abschluss der Bestellung angezeigt.
-        </p>
-        {%- if tp_tv2_shipping_page != blank -%}
-          <a href="{{ tp_tv2_shipping_page.url }}">Alle Versanddetails</a>
-        {%- endif -%}
-      </details>
+      <li><b>Versand per Paketdienst</b> direkt zu Ihrer Haus- bzw. Wohnungstür</li>
     {%- endif -%}
-  </div>
+    {%- comment -%} Abholung und Zahlarten: Wortlaut und Quelle siehe snippets/tp-zahlung-abholung {%- endcomment -%}
+    {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
+  </ul>
 
-  <div class="tp-teppich-versand__secondary-{{ tp_tv2_id }}">
-    <a href="tel:+4933015733720">Beratung: 03301 573 37 20</a>
-    <span aria-hidden="true">·</span>
-    <a href="https://wa.me/491792612211" target="_blank" rel="noopener">WhatsApp</a>
-  </div>
+  {%- if tp_tv2_versandart == 'spedition' -%}
+    <details class="tp-teppich-versand__shipping-details-{{ tp_tv2_id }}">
+      <summary>Was bedeutet „frei Bordsteinkante“?</summary>
+      <p>
+        Die Spedition bringt die Ware bis zur nächstmöglichen, für das Lieferfahrzeug erreichbaren Stelle an
+        Ihrer Lieferadresse. Der Weitertransport ins Gebäude oder in die Wohnung ist nicht Bestandteil der
+        Lieferung.
+      </p>
+      {%- if tp_tv2_shipping_page != blank -%}
+        <a href="{{ tp_tv2_shipping_page.url }}">Alle Versanddetails</a>
+      {%- endif -%}
+    </details>
+  {%- else -%}
+    <details class="tp-teppich-versand__shipping-details-{{ tp_tv2_id }}">
+      <summary>Wie läuft die Lieferung ab?</summary>
+      <p>
+        Ihr Teppich wird versandfertig verpackt und über einen gängigen Paketdienst zugestellt. Die konkreten
+        Versandkosten werden im Checkout vor Abschluss der Bestellung angezeigt.
+      </p>
+      {%- if tp_tv2_shipping_page != blank -%}
+        <a href="{{ tp_tv2_shipping_page.url }}">Alle Versanddetails</a>
+      {%- endif -%}
+    </details>
+  {%- endif -%}
+
+  {%- render 'tp-kontakt-knoepfe', product: product -%}
 </div>
 
 <style>
   .tp-teppich-versand-{{ tp_tv2_id }} {
-    margin-top: 32px;
-    padding: 32px;
-    background: linear-gradient(135deg, #f8f5f0 0%, #faf8f4 100%);
-    border-radius: 10px;
-    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.06);
+    margin-top: 16px;
   }
 
   .tp-teppich-versand__sample-{{ tp_tv2_id }} {
@@ -88,146 +85,45 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    min-height: 48px;
-    padding: 12px 24px;
-    background: linear-gradient(135deg, #b4976c 0%, #a0855a 100%);
-    border: none;
-    border-radius: 8px;
-    color: #ffffff;
-    text-decoration: none;
+    min-height: var(--tp-knopf-h, 48px);
+    padding: 0 16px;
+    border: 1.5px solid var(--tp-ink, #1d1a17);
+    border-radius: var(--style-border-radius-buttons-primary, 7px);
+    background: transparent;
+    color: var(--tp-ink, #1d1a17);
     font-size: var(--tp-fs-md);
     font-weight: 600;
-    letter-spacing: 0.3px;
-    box-shadow: 0 2px 8px rgba(180, 151, 108, 0.15);
-    transition: transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease), box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
+    text-decoration: none;
   }
 
-  @media (hover: hover) {
-    .tp-teppich-versand__sample-{{ tp_tv2_id }}:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 16px rgba(180, 151, 108, 0.25);
-    }
-  }
-
-  .tp-teppich-versand__sample-{{ tp_tv2_id }}:active {
-    transform: scale(0.98);
-  }
-
-  .tp-teppich-versand__shipping-{{ tp_tv2_id }} {
-    margin-top: 28px;
-    padding: 24px;
-    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.1);
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(10px);
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.8);
-    font-size: var(--tp-fs-sm);
-    line-height: 1.6;
-  }
-
-  .tp-teppich-versand__shipping-{{ tp_tv2_id }} p {
-    margin: 0;
-  }
-
-  .tp-teppich-versand__shipping-{{ tp_tv2_id }} p strong {
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.95);
-    font-weight: 600;
-  }
-
-  .tp-teppich-versand__shipping-{{ tp_tv2_id }} p + p {
-    margin-top: 12px;
+  .tp-teppich-versand__sample-{{ tp_tv2_id }}:hover {
+    background: rgb(0 0 0 / 0.05);
   }
 
   .tp-teppich-versand__shipping-details-{{ tp_tv2_id }} {
-    margin-top: 16px;
+    margin: 8px 0 0 26px;
+    color: var(--tp-ink-2, #4a443f);
+    font-size: var(--tp-fs-sm);
   }
 
   .tp-teppich-versand__shipping-details-{{ tp_tv2_id }} summary {
     width: fit-content;
     cursor: pointer;
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.8);
-    font-weight: 600;
     text-decoration: underline;
-    text-underline-offset: 3px;
-    transition: color 0.2s ease;
-    padding: 4px 0;
-  }
-
-  .tp-teppich-versand__shipping-details-{{ tp_tv2_id }} summary:hover {
-    color: #b4976c;
-  }
-
-  .tp-teppich-versand__shipping-details-{{ tp_tv2_id }}[open] summary {
-    color: #b4976c;
+    text-underline-offset: 2px;
   }
 
   .tp-teppich-versand__shipping-details-{{ tp_tv2_id }} p {
-    margin-top: 12px;
+    margin: 8px 0 0;
     max-width: 64ch;
   }
 
   .tp-teppich-versand__shipping-details-{{ tp_tv2_id }} a {
     display: inline-block;
-    margin-top: 12px;
-    color: #b4976c;
-    font-weight: 500;
-    text-decoration: none;
-    border-bottom: 2px solid #b4976c;
-    padding-bottom: 2px;
-    transition: color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease), border-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease);
-  }
-
-  .tp-teppich-versand__shipping-details-{{ tp_tv2_id }} a:hover {
-    color: #a0855a;
-    border-bottom-color: #a0855a;
-  }
-
-  .tp-teppich-versand__secondary-{{ tp_tv2_id }} {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    margin-top: 20px;
-    font-size: var(--tp-fs-sm);
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.6);
-  }
-
-  .tp-teppich-versand__secondary-{{ tp_tv2_id }} a {
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
-    text-decoration: none;
-    font-weight: 500;
-    border-bottom: 1.5px solid #b4976c;
-    padding-bottom: 1px;
-    transition: color 0.2s ease;
-  }
-
-  .tp-teppich-versand__secondary-{{ tp_tv2_id }} a:hover {
-    color: #b4976c;
-  }
-
-  @media screen and (max-width: 749px) {
-    .tp-teppich-versand-{{ tp_tv2_id }} {
-      margin-top: 24px;
-      padding: 20px;
-    }
-
-    .tp-teppich-versand__sample-{{ tp_tv2_id }} {
-      font-size: var(--tp-fs-md);
-      min-height: 44px;
-      padding: 10px 16px;
-    }
-
-    .tp-teppich-versand__shipping-{{ tp_tv2_id }} {
-      margin-top: 20px;
-      padding: 16px;
-      font-size: var(--tp-fs-xs);
-    }
-
-    .tp-teppich-versand__secondary-{{ tp_tv2_id }} {
-      font-size: var(--tp-fs-xs);
-      margin-top: 16px;
-    }
+    margin-top: 8px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 </style>
 
