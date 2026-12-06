@@ -285,7 +285,13 @@ async function deploySperre(befehl) {
   if (!segmente(befehl).some((seg) => kandidaten(seg).some(({ teil }) => NACH_MAIN.some((m) => m.test(teil))))) return null;
   try {
     const { laufenderDeploy } = await import(new URL('../../workflow/deploy-fenster.mjs', import.meta.url));
-    return laufenderDeploy({ cwd: process.env.CLAUDE_PROJECT_DIR || process.cwd() });
+    // Das Repository des Guards, nicht der Arbeitsordner der Sitzung: Startet sie
+    // ausserhalb des Projekts, fand die Abfrage sonst kein Repository und liess
+    // den Merge waehrend eines Deploys durch (Werkbank w-556). TP_GUARD_REPO
+    // gibt es nur fuer den Test.
+    const { fileURLToPath } = await import('node:url');
+    const repo = process.env.TP_GUARD_REPO || fileURLToPath(new URL('../..', import.meta.url));
+    return laufenderDeploy({ cwd: repo });
   } catch {
     return null;
   }
