@@ -928,6 +928,16 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
   „rest nein“); `auszug-telegram` legt die Antwort in `$TP_PRIVAT_DIR/sekretaer/posteingang/antworten.json` ab und
   bestätigt. Offene Antworten starten die stündlich geplante Aufgabe (Vorprüfung), die sie abarbeitet (`offen`),
   Antworten nur als Gmail-Entwurf anlegt und mit `erledigt` zurückmeldet. Nichts davon sendet eine Mail.
+- **Privates Notizbuch im Sekretär-Bot (Inhaber 04.12.2026, gebaut 06.12.2026):** `auszug-telegram` (alle
+  5 Minuten) liest getippte und gesprochene Nachrichten zuerst als Notizbuch (`lib/notizbuch.mjs`): „Notiz: …“,
+  „Aufgabe: …“, „Erinnere mich morgen um 9: …“ (auch „in 2 Stunden“, „Freitag“, „am 12.12. 10 Uhr“, „heute Abend“),
+  „Notizen“ für die Liste, abhaken mit „Notiz 3 erledigt“ (nacktes „3 erledigt“ nur, wenn keine Posteingang-Liste
+  offen ist). Erinnerungen kommen zur Zeit sofort (auch sonntags), die offene Liste Mo–Sa einmal ab 7 Uhr. Ablage nur
+  in `$TP_PRIVAT_DIR/sekretaer/notizen/notizbuch.json` (Ordner 700, Datei 600) – nie Freigabe-Liste, Werkbank,
+  STAND.md oder andere KIs. Ausnahme: „Laden: …“ oder „… gib das an den Laden“ landet getrennt in
+  `sekretaer/laden.json` und erscheint als abhakbare Karte „Notiz vom Inhaber an den Laden“ in der Freigabe-Liste
+  (auch für Mitarbeiter). Geld- und Kassennotizen werden nie gebucht, nur erinnert. Nicht zuordenbarer Text bekommt
+  einen kurzen Hinweis mit den Befehlen. Test: `operations/tests/notizbuch.test.mjs`.
 - **Inhalt** (feste Positivliste, nie freie Texte): Kopf mit `Stand-Version` und Zeit; überwachte Dienste
   (Titel, ok/gestört, feste Störungsart, „veraltet“, letzter Erfolg, aus `routinenStand()`); Nummern der
   offenen Bestellungen mit ungeklärtem Einkauf (`bewerteBestellungen`); Ausschreibungen (Zahlen, Fristen und
