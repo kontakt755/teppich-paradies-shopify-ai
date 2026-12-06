@@ -195,7 +195,7 @@ function kontaktKarte(kunde) {
  * @param {object} [opt]
  * @param {boolean} [opt.kontakt]  Kontaktkarte mitzeichnen (im Bestelldetail; die Kundenakte hat den Kontakt oben)
  */
-export function zeitleisteBlock(a, { kontakt = false } = {}) {
+export function zeitleisteBlock(a, { kontakt = false, ohneNummer = false } = {}) {
   if (!a?.verlauf?.length) return '';
   // Lieferantennamen aus den Stammdaten (sonst stuende "Lieferant A" statt des Namens).
   if ((a.positionen || []).some(p => gesetzt(p.lieferant))) ensureEinkaufLieferanten();
@@ -207,7 +207,7 @@ export function zeitleisteBlock(a, { kontakt = false } = {}) {
   const lesend = istNurLesend();
   const notizen = a.verlaufNotizen || [];
   return `<section class="zl" data-zl="${esc(a.id)}" aria-label="Stand von ${esc(a.name)}">
-    <div class="zl-kopf"><h3>${esc(a.name)} <span class="zl-art">${esc(ART_TEXT[a.auftragsart] || 'Bestellung')} vom ${esc(fmtDate(a.datum))}</span>${a.testbestellung ? ' <span class="badge plain">Testbestellung</span>' : ''}</h3></div>
+    <div class="zl-kopf"><h3>${ohneNummer ? '' : `${esc(a.name)} `}<span class="zl-art">${esc(ART_TEXT[a.auftragsart] || 'Bestellung')} vom ${esc(fmtDate(a.datum))}</span>${a.testbestellung ? ' <span class="badge plain">Testbestellung</span>' : ''}</h3></div>
     <div class="zl-raster">
       <div class="zl-spalte">
         ${naechsterKarte(a, kunde, lesend)}

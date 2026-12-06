@@ -472,3 +472,8 @@ gebraeuchlich), Erfassen.
 - **bezahlt** steht in den Warenbestellungen auf „Heute“ nicht mehr in jeder Zeile; nur eine Abweichung erscheint in
   Bernstein (**teilweise bezahlt**, **Zahlung autorisiert**, **Zahlung prüfen**).
 - Knöpfe, die eine Seite öffnen, sehen aus wie alle anderen Knöpfe (nicht mehr blau beschriftet); Textlinks bleiben blau.
+
+## Aufgeräumt: Bestellungen (06.12.2026)
+
+- **Stand von Hand setzen …** = eingeklappter Bereich unter den Bestelldetails mit den Statusknöpfen (Bestellt, Geliefert an uns, An Kunden raus…, Kunde fertig…); der eine nächste Schritt steht oben in der Zeitleiste.
+- **Weitere n wartende Bestellungen** = Rest der Liste „Wartet auf Lieferant“ nach den ersten 8.
