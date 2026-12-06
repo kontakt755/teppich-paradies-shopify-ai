@@ -624,6 +624,8 @@
       </a>
       {%- comment -%} Muster dieser Farbe im Musterlager: sofort lieferbar (09.11.2026, snippets/tp-muster-lager) {%- endcomment -%}
       {%- render 'tp-muster-lager', product: product -%}
+      {%- comment -%} Paket D: Musterangebot in einem Satz (Anzahl, Groesse, Versand); Vinyl hat die Grenzzeile darunter {%- endcomment -%}
+      {%- if tp_rc_muster_grenze == blank -%}{%- render 'tp-muster-satz', product: product -%}{%- endif -%}
       {%- if tp_rc_muster_grenze != blank -%}
         <p class="tp-rwc-muster-grenze" data-tp-mg-offen{% if tp_rc_muster_grenze == 'voll' %} hidden{% endif %}>Kostenlos, höchstens 2 Vinyl-Muster je Bestellung</p>
         <button class="tp-rwc-muster" type="button" disabled aria-describedby="tp-rwc-muster-grenze-{{ tp_rc_id }}" data-tp-mg-voll{% unless tp_rc_muster_grenze == 'voll' %} hidden{% endunless %}>
@@ -666,10 +668,16 @@
       {%- else -%}<span class="tp-rwc-haken__zusatz">Spedition frei Bordsteinkante</span>{%- endif -%}</li>
     {%- if settings.tp_versand_frei_ab != blank -%}<li><b>Versandkostenfrei</b> ab {{ settings.tp_versand_frei_ab }}&nbsp;€</li>{%- endif -%}
     {%- if tp_rc_aktion_prozent > 0 -%}<li class="tp-rwc-haken__aktion">Aktion −{{ tp_rc_aktion_prozent }}&nbsp;% bis {{ tp_rc_aktion_ende }}</li>{%- endif -%}
+    {%- comment -%}
+      Paket D: Restposten liegen alle bei uns im Laden (Inhaber 2026-12-01, AGENTS.md
+      "Produktdaten") - das ist der Vorteil gegenueber reinen Onlinehaendlern.
+    {%- endcomment -%}
+    {%- if product.tags contains 'sonderposten' -%}<li><b>Liegt bei uns im Geschäft</b> in Oranienburg – ansehen und abholen</li>{%- endif -%}
     {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
     {%- if tp_rc_vs contains 'ja' -%}
       <li class="tp-rwc-verlegung">
         <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %}</span>
+        {%- render 'tp-verlege-schritte' -%}
         <a class="tp-rwc-haken__link" href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>Verlegung anfragen</a>
       </li>
     {%- endif -%}

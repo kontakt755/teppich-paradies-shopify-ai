@@ -46,6 +46,17 @@
       assign tp_fs_ausblenden = true
     endif
   endif
+  # Paket E (Shop-Qualitaet 2027): Die Suche zeigte bis zu 15 Gruppen, auch
+  # Fachfilter einzelner Bereiche (Nutzschicht, Mindestmenge, Grundfarbe der
+  # Fussmatte). Dort bleiben nur die Grundfilter: Art, Farbe, Preis je m2,
+  # Verfuegbarkeit, Raum, Material, Florhoehe. Gesetzte Werte bleiben zum
+  # Abwaehlen sichtbar; die Fachfilter stehen weiter in den Kategorien.
+  if request.page_type == 'search' and filter.active_values.size == 0
+    case filter.param_name
+      when 'filter.p.m.custom.optik', 'filter.v.option.größe', 'filter.v.m.custom.rollenbreite', 'filter.p.m.custom.kleinste_bestellmenge', 'filter.p.m.custom.gesamtstarke', 'filter.p.m.custom.nutzschicht', 'filter.p.m.custom.konstruktion', 'filter.v.t.shopify.door-mat-base-color'
+        assign tp_fs_ausblenden = true
+    endcase
+  endif
   if tp_fs_ausblenden
     echo 'nein'
   else
@@ -68,7 +79,12 @@
     # Hat ausser einem Wert nichts Treffer (Verfuegbarkeit: nur Auf Lager, Nicht
     # vorraetig ist leer; Reste: nur eine Farbe), ist die Gruppe nur Rauschen.
     # Gruppen mit gesetztem Wert bleiben zum Abwaehlen sichtbar.
-    if tp_fs_einwertig == false and filter.type == 'list' and request.page_type == 'collection' and filter.active_values.size == 0
+    # Paket E: dieselbe Regel auch in der Suche (Liquid kennt keine Klammern, daher die Hilfsvariable)
+    assign tp_fs_liste_mit_treffern = false
+    if request.page_type == 'collection' or request.page_type == 'search'
+      assign tp_fs_liste_mit_treffern = true
+    endif
+    if tp_fs_einwertig == false and filter.type == 'list' and tp_fs_liste_mit_treffern and filter.active_values.size == 0
       assign tp_fs_treffer_alle = 0
       for tp_fs_wert in filter.values
         if tp_fs_wert.count > 0
