@@ -12,7 +12,9 @@ Das Skript gibt sie nie aus. Nach einer abgelehnten PIN legt es zahlungen/fints-
 versucht es nicht erneut (Sperre nach Fehlversuchen), bis die Datei geloescht ist.
 
 Ausgabe: $TP_PRIVAT_DIR/laden-entlastung-2026-11/bank-export/<IBAN>_EUR_<TT-MM-JJJJ>_<HHMM>.csv,
-alle anderen Dateien dort wandern nach bank-export-alt/ (dort liegt immer nur EIN Export).
+aeltere Exporte im selben Format werden zusammengefuehrt: ihre Buchungen vor dem Abrufzeitraum
+bleiben in der neuen Datei erhalten, die Dateien wandern danach nach bank-export-alt/. Dateien in einem anderen
+Format (Handexport mit anderen Spalten, CAMT, PDF) bleiben unberuehrt im Ordner liegen.
 Exit: 0 gut, 2 Freigabe in der photoTAN-App noetig, 3 Zugangsdaten fehlen/PIN gesperrt, 1 sonstiger Fehler.
 """
 import argparse
@@ -20,6 +22,7 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -32,6 +35,10 @@ SERVER = "https://fints.commerzbank.de/fints"
 SCHLUESSELBUND = "tp-fints-commerzbank"
 KOPF = ["Buchungstag", "Wertstellung", "Umsatzart", "Buchungstext", "Betrag", "Währung", "IBAN Kontoinhaber",
         "Kategorie", "Sender", "Empfänger", "Verwendungszweck"]
+# Zusatzspalte am Ende: IBAN des Gegenkontos (der Leser des Zahlungsabgleichs findet sie an "IBAN" im Spaltennamen;
+# "IBAN Kontoinhaber" ist dort das eigene Konto und zaehlt nicht).
+KOPF_NEU = KOPF + ["IBAN Gegenkonto"]
+IBAN_MUSTER = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
 # Lesesperre: nur diese Segmente duerfen zur Bank. Ueberweisung (HKCCS/HKCCM/HKIPZ), Lastschrift (HKDSE ...),
 # Dauerauftrag (HKCDE ...) und alles andere bricht ab, bevor etwas gesendet wird.
 ERLAUBT = {"HKIDN", "HKVVB", "HKSYN", "HKEND", "HKTAN", "HKTAB", "HKSPA", "HKKAZ", "HKCAZ", "HKSAL"}
@@ -74,10 +81,58 @@ def umsatzart(d):
     return "Überweisung"
 
 
+def iban_gueltig(text):
+    t = str(text or "").replace(" ", "").upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", t):
+        return False
+    return int("".join(str(int(c, 36)) for c in t[4:] + t[:4])) % 97 == 1
+
+
+def normalisieren(d):
+    """mt-940 5.1.x haengt das Gegenkonto (?31) an den Namen und liefert keine applicant_iban: \"DE02...Muster GmbH\".
+    Hier wieder trennen. Quellen der IBAN in dieser Reihenfolge: applicant_iban, vorangestellte IBAN im Namen,
+    IBAN-Feld im Verwendungszweck (gvc_applicant_iban). Ergebnis: Kopie mit sauberem Namen und applicant_iban."""
+    d = dict(d)
+    name = " ".join(str(d.get("applicant_name") or "").split())
+    iban = str(d.get("applicant_iban") or "").replace(" ", "").upper()
+    if not iban:
+        roh = name.replace(" ", "").upper()
+        # IBAN-Laengen sind je Land verschieden: den Praefix nehmen, dessen Pruefsumme stimmt (laengster zuerst).
+        for n in range(34, 14, -1):
+            if iban_gueltig(roh[:n]):
+                iban = roh[:n]
+                # Name ohne die vorangestellte IBAN (mit oder ohne Leerzeichen darin).
+                rest, zaehler = name, 0
+                for i, c in enumerate(name):
+                    if c != " ":
+                        zaehler += 1
+                    if zaehler == n:
+                        rest = name[i + 1:]
+                        break
+                name = rest.strip()
+                break
+    if not iban:
+        kandidat = str(d.get("gvc_applicant_iban") or "").replace(" ", "").upper()
+        if iban_gueltig(kandidat):
+            iban = kandidat
+    d["applicant_name"] = name
+    d["applicant_iban"] = iban
+    return d
+
+
+def buchung_aus(t):
+    """Eine Transaktion aus python-fints (mt940 oder fints-Modell) zur Buchung, die zeile() versteht."""
+    d = dict(t.data)
+    d["betrag"] = d["amount"].amount
+    d["currency"] = getattr(d["amount"], "currency", None) or d.get("currency")
+    return normalisieren(d)
+
+
 def zeile(d, iban_eigen):
     """Eine Buchung (Werte aus python-fints/mt940, schon als Python-Typen) zu einer Exportzeile."""
+    d = normalisieren(d)
     betrag = Decimal(d["betrag"])
-    name = " ".join(str(d.get("applicant_name") or "").split())
+    name = d["applicant_name"]
     zweck = " ".join(str(d.get("purpose") or "").split())
     teile = [name, zweck]
     for marke, schluessel in (("End-to-End-Ref.:", "end_to_end_reference"), ("Mandatsref:", "additional_position_reference"),
@@ -88,21 +143,74 @@ def zeile(d, iban_eigen):
     buchung = d.get("entry_date") or d["date"]
     return [buchung.strftime("%d.%m.%Y"), d["date"].strftime("%d.%m.%Y"), umsatzart(d), " ".join(t for t in teile if t),
             betrag_text(betrag), d.get("currency") or "EUR", iban_eigen, "",
-            name if betrag > 0 else "", name if betrag <= 0 else "", zweck]
+            name if betrag > 0 else "", name if betrag <= 0 else "", zweck, d["applicant_iban"]]
 
 
-def csv_text(buchungen, iban_eigen):
-    """Neueste zuerst wie der Banking-Export, UTF-8 mit BOM, Semikolon."""
+def tag_von(text):
+    try:
+        t, m, j = str(text).split(".")
+        return date(int(j), int(m), int(t))
+    except ValueError:
+        return None
+
+
+def historie_lesen(ordner, von):
+    """Buchungen aelterer Exporte im eigenen Format, die VOR dem neuen Abrufzeitraum liegen.
+    Rueckgabe: (Zeilen, Dateinamen der vollstaendig uebernommenen Exporte). Nur Dateien mit unserem Spaltenkopf
+    (die ersten elf Spalten wie KOPF) zaehlen; alles andere bleibt unangetastet im Ordner. Eine Buchung zaehlt so
+    oft, wie sie in einer einzelnen Datei vorkommt (wie der Leser beim Zusammenfuehren ueberlappender Exporte)."""
+    zeilen, dateien, genommen = [], [], {}
+    if not ordner.is_dir():
+        return zeilen, dateien
+    for p in sorted(ordner.glob("*.csv")):
+        try:
+            text = p.read_bytes().decode("utf-8-sig")
+            alle = list(csv.reader(io.StringIO(text), delimiter=";"))
+        except (UnicodeDecodeError, csv.Error, OSError):
+            continue
+        if not alle or alle[0][:len(KOPF)] != KOPF or len(alle[0]) not in (len(KOPF), len(KOPF_NEU)):
+            continue
+        gelesen, ok = [], True
+        for z in alle[1:]:
+            if not z:
+                continue
+            z = (z + [""] * len(KOPF_NEU))[:len(KOPF_NEU)]
+            if tag_von(z[0]) is None:
+                ok = False  # unlesbare Zeile: Datei nicht zusammenfuehren, sie bleibt liegen
+                break
+            gelesen.append(z)
+        if not ok:
+            continue
+        hier = {}
+        for z in gelesen:
+            if tag_von(z[0]) >= von:
+                continue
+            if not z[11]:
+                m = IBAN_MUSTER.findall(z[3])
+                z[11] = next((i for i in m if iban_gueltig(i) and i != z[6]), "")
+            k = tuple(z)
+            hier[k] = hier.get(k, 0) + 1
+            if hier[k] > genommen.get(k, 0):
+                genommen[k] = hier[k]
+                zeilen.append(z)
+        dateien.append(p.name)
+    return zeilen, dateien
+
+
+def csv_text(buchungen, iban_eigen, historie=()):
+    """Neueste zuerst wie der Banking-Export, UTF-8 mit BOM, Semikolon. `historie`: fertige Zeilen aelterer Exporte."""
     puffer = io.StringIO()
     w = csv.writer(puffer, delimiter=";", lineterminator="\n")
-    w.writerow(KOPF)
-    for d in sorted(buchungen, key=lambda d: d.get("entry_date") or d["date"], reverse=True):
-        w.writerow(zeile(d, iban_eigen))
+    w.writerow(KOPF_NEU)
+    zeilen = [zeile(d, iban_eigen) for d in buchungen] + [list(z) for z in historie]
+    for z in sorted(zeilen, key=lambda z: tag_von(z[0]) or date.min, reverse=True):
+        w.writerow(z)
     return "﻿" + puffer.getvalue()
 
 
-def ablegen(text, ordner, alt, iban, jetzt):
-    """Neue Datei atomar schreiben, danach alle anderen Exporte nach alt/ verschieben (nie ueberschreiben)."""
+def ablegen(text, ordner, alt, iban, jetzt, verschieben=None):
+    """Neue Datei atomar schreiben, danach die zusammengefuehrten Exporte (`verschieben`, sonst alle anderen) nach alt/
+    verschieben (nie ueberschreiben)."""
     ordner.mkdir(parents=True, exist_ok=True)
     alt.mkdir(parents=True, exist_ok=True)
     name = f"{iban}_EUR_{jetzt:%d-%m-%Y_%H%M}.csv"
@@ -110,8 +218,8 @@ def ablegen(text, ordner, alt, iban, jetzt):
     temp.write_text(text, encoding="utf-8")
     os.chmod(temp, 0o600)
     os.replace(temp, ordner / name)
-    for p in ordner.iterdir():
-        if p.name == name or p.name.startswith("."):
+    for p in sorted(ordner.iterdir()):
+        if p.name == name or p.name.startswith(".") or (verschieben is not None and p.name not in verschieben):
             continue
         ziel = alt / p.name
         n = 1
@@ -254,13 +362,7 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
     finally:
         zustand_pfad.write_bytes(client.deconstruct(including_private=True))
         os.chmod(zustand_pfad, 0o600)
-    buchungen = []
-    for t in antwort:
-        d = dict(t.data)
-        d["betrag"] = d["amount"].amount
-        d["currency"] = getattr(d["amount"], "currency", None) or d.get("currency")
-        buchungen.append(d)
-    return buchungen
+    return [buchung_aus(t) for t in antwort]
 
 
 def main():
@@ -285,7 +387,9 @@ def main():
         print(f"Zugang: {e}", file=sys.stderr)
         return 3
     basis = privat / "laden-entlastung-2026-11"
-    datei = ablegen(csv_text(buchungen, iban), basis / "bank-export", basis / "bank-export-alt", iban, datetime.now())
+    von = heute - timedelta(days=a.tage)
+    historie, uebernommen = historie_lesen(basis / "bank-export", von)
+    datei = ablegen(csv_text(buchungen, iban, historie), basis / "bank-export", basis / "bank-export-alt", iban, datetime.now(), uebernommen)
     tage = sorted(d.get("entry_date") or d["date"] for d in buchungen)
     print(f"{len(buchungen)} Buchungen {tage[0] if tage else '-'} bis {tage[-1] if tage else '-'} -> {datei.name}")
     return 0
