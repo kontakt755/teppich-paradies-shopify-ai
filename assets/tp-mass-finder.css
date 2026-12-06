@@ -108,9 +108,10 @@ body:has([data-tp-rechner-root]) .facets-toggle__button {
 .tp-filter-aktiv .tp-tep-gruppen,
 .tp-filter-aktiv .tp-zubehoer-produkte--teppich-gruppe { display: none !important; }
 
-/* Raster am Handy wie die Gruppenreihen: eine Karte je Zeile, Bild 4:3 (Inhaber 04.12.) */
+/* Raster am Handy wie die Gruppenreihen: eine Karte je Zeile (Inhaber 04.12.). Bild
+   quadratisch wie die Fotos: 4:3 schnitt Teppichecken und Kanten ab (Benutzer 06.12.). */
 @media screen and (max-width: 749px) {
-  body:has([data-tp-rechner-root]) .product-grid-container .card-gallery > * { --gallery-aspect-ratio: 4 / 3; }
+  body:has([data-tp-rechner-root]) .product-grid-container .card-gallery > * { --gallery-aspect-ratio: 1; }
   body:has([data-tp-rechner-root]) .product-grid-container .tp-card-title__link [role='heading'] { min-height: 0; }
 }
 

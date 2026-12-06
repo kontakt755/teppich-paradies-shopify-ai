@@ -264,18 +264,63 @@ export function bestellZeile(v) {
   if (!o1) return null;
   return `${kopf} · ${v.lieferantName || 'Lieferant'}: ${o1.label}${alt.length ? ` · sonst ${alt.map(o => `${o.nr}) ${o.label}`).join(' ')}` : ''}`;
 }
+const EINHEIT = { stueck: 'Stück', lfm: 'lfm', m2: 'm²', paket: 'Paket' };
+const tagMonat = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' }) : null; };
+/** Eine Position lesbar, ohne Kundendaten: Menge, Artikel, Farbe, Mass, Einfassung, Artikelnummer, Hersteller. */
+function positionZeile(p, lieferantName = '') {
+  // Hersteller nur, wenn er nicht der Lieferant selbst ist (sonst steht derselbe Name zweimal da).
+  const erstesWort = t => String(t || '').toLowerCase().match(/[a-zäöüß]{3,}/)?.[0] || '';
+  const hersteller = p?.hersteller && erstesWort(p.hersteller) !== erstesWort(lieferantName) ? p.hersteller : null;
+  const menge = p?.menge != null ? `${p.menge} ${EINHEIT[p.einheit] || p.einheit || ''}`.trim() : null;
+  return [menge ? `${menge} ${p.titel || 'Artikel'}` : (p?.titel || 'Artikel'), p?.farbe, p?.mass, p?.einfassung,
+    p?.artikelnummer ? `Art. ${p.artikelnummer}` : null, hersteller ? `Hersteller ${hersteller}` : null].filter(Boolean).join(' · ');
+}
+/** Wegbeschreibung einer Option, mit Abholort, wenn die Mail einen nennt. */
+function wegText(o, v = null) {
+  const ort = (o?.mails || []).map(m => m.abholort).find(Boolean);
+  // "(fuer den Kettler)" nur bei Massware - eine Sockelleiste geht nicht zum Kettler.
+  const fuerKettler = /Kettler/.test(o?.label || '') && (v?.positionen || []).some(p => p?.mass) ? ' (für den Kettler)' : '';
+  if (o?.weg === 'abholung') return `Abholung${ort ? ` ${ort}` : ' beim Lieferanten'}${fuerKettler}`;
+  return o?.label;
+}
+/**
+ * Ein Bestellvorschlag als Block, so dass er im Chat ohne Shopify entschieden werden kann (Inhaber 06.12.2026):
+ * Kopf, je Position eine Zeile, Vorschlag mit Grund, Alternativen, ggf. Abgleich mit dem guenstigeren Lieferanten.
+ * Jede Zeile beginnt mit der Kennung (B3), damit sie einzeln verstaendlich bleibt. Nie Kunde, Anschrift, Telefon, Preis.
+ */
+export function bestellZeilen(v) {
+  if (!v || typeof v !== 'object') return [];
+  if (typeof v.zeile === 'string') return [v.zeile];
+  const k = v.kennung || '';
+  const pos = v.positionen || [];
+  const datum = tagMonat(v.datum);
+  const kopf = [k, v.bestellnummer, v.lieferantName || 'Lieferant', datum ? `vom ${datum}` : null, `${pos.length} Position${pos.length === 1 ? '' : 'en'}`].filter(Boolean).join(' · ');
+  const zeilen = [];
+  const [o1, ...alt] = v.optionen || [];
+  if (v.nurHinweis) zeilen.push(`${kopf} – selbst bestellen${v.grundHinweis ? `: ${v.grundHinweis}` : ''} („${k} selbst“)`);
+  else if (o1) zeilen.push(kopf);
+  else return [];
+  pos.slice(0, 4).forEach((p, i) => zeilen.push(`${k} · ${pos.length > 1 ? `Pos. ${i + 1}: ` : ''}${positionZeile(p, v.lieferantName)}`));
+  if (pos.length > 4) zeilen.push(`${k} · und ${pos.length - 4} weitere Position(en)`);
+  if (!v.nurHinweis) {
+    zeilen.push(`${k} · Vorschlag 1) ${wegText(o1, v)}${o1.grund ? ` – ${o1.grund.replace(/^Standardweg:\s*/, '')}` : ''}`);
+    if (alt.length) zeilen.push(`${k} · sonst ${alt.map(o => `${o.nr}) ${wegText(o, v)}`).join(' · ')}`);
+  }
+  for (const a of v.abgleich || []) zeilen.push(`${k} · ${a}`);
+  return zeilen;
+}
 function entscheidenAbschnitt(b, aktiv) {
   const liste = [...(b.neu || []), ...(b.offen || [])];
   const zeilen = [];
   const gezeigt = [];
   for (const v of liste) {
-    const text = bestellZeile(v);
-    if (!text) continue;
-    const [z] = zeilenAus([{ zeile: text, sofort: v.sofort === true }]);
-    if (!z) continue;
-    zeilen.push(z);
-    // Nur echte Vorschlaege (mit Fingerabdruck) werden nach dem Senden als gezeigt markiert.
-    if (v.schluessel) gezeigt.push({ zeile: z.zeile, vorschlag: v });
+    const block = zeilenAus(bestellZeilen(v).map(t => ({ zeile: t, sofort: v.sofort === true })));
+    if (!block.length) continue;
+    for (const z of block) z.gruppe = v.kennung || v.schluessel || null;
+    for (const z of block.slice(1)) z.unter = true;
+    zeilen.push(...block);
+    // Nur echte Vorschlaege (mit Fingerabdruck) werden nach dem Senden als gezeigt markiert - am Kopf erkannt.
+    if (v.schluessel) gezeigt.push({ zeile: block[0].zeile, vorschlag: v });
   }
   if (gezeigt.length) {
     zeilen.push({ zeile: kuerze(`Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“${aktiv === false ? ' – automatisches Bestellen ist noch aus, ich merke mir nur „selbst“/„später“' : ''}`), sofort: false, hilfe: true });
@@ -404,18 +449,24 @@ export function baueBericht({ befunde = [], neueBestellungen = [], belegZeile = 
   const gezeigteKeys = [];
   const gezeigteZeilen = [];
   const bloecke = [];
+  let punkte = 0;
 
   for (const [k, titel] of ABSCHNITTE) {
     const alle = abschnitte?.[k]?.zeilen || [];
     let zeilen = alle.filter(x => !x.hilfe);
     if (art === 'sofort') zeilen = zeilen.filter(x => x.sofort && zeileNeu(x, zuletzt));
     else if (nurNeu) zeilen = zeilen.filter(x => zeileNeu(x, zuletzt));
+    // Ein Bestellblock erscheint ganz oder gar nicht: ist eine Zeile neu, kommt der ganze Block mit.
+    const gruppen = new Set(zeilen.map(x => x.gruppe).filter(Boolean));
+    if (gruppen.size) zeilen = alle.filter(x => !x.hilfe && (zeilen.includes(x) || gruppen.has(x.gruppe)));
     // Hilfezeile nur, wenn der Abschnitt etwas zeigt - dann aber immer (auch wenn sie schon einmal kam).
     if (zeilen.length) zeilen = [...zeilen, ...alle.filter(x => x.hilfe)];
     const info = art === 'tag' ? ({ entscheiden: abschnitte?.entscheiden?.erledigt ? `${abschnitte.entscheiden.erledigt} erledigt` : null, versand: abschnitte?.versand?.gebucht ? `${abschnitte.versand.gebucht} gebucht` : null, zuschnitt: abschnitte?.zuschnitt?.gesendet ? `${abschnitte.zuschnitt.gesendet} heute gesendet` : null })[k] : null;
     if (!zeilen.length && !info) continue;
     for (const x of zeilen) gezeigteZeilen.push(x.zeile);
-    bloecke.push([titel, [...zeilen.map(x => `- ${x.zeile}`), ...(info ? [`- ${info}`] : [])]]);
+    // Unterzeilen (Details eines Bestellvorschlags) eingerueckt und nicht als eigener Punkt gezaehlt.
+    punkte += zeilen.filter(x => !x.unter && !x.hilfe).length + (info ? 1 : 0);
+    bloecke.push([titel, [...zeilen.map(x => (x.unter ? `   ${x.zeile}` : `- ${x.zeile}`)), ...(info ? [`- ${info}`] : [])]]);
   }
   if (['tag', 'buendel'].includes(art) && abschnitte?.posteingang) bloecke.push(['Posteingang', [`- ${abschnitte.posteingang.replace(/^Posteingang:\s*/, '')}`]]);
 
@@ -431,7 +482,7 @@ export function baueBericht({ befunde = [], neueBestellungen = [], belegZeile = 
   if (['tag', 'buendel'].includes(art) && neueBestellungen.length) info.push(`Neu bezahlt: ${neueBestellungen.length} Bestellung(en), ${nummern(neueBestellungen)}`);
   if (art === 'tag' && belegZeile) info.push(belegZeile);
 
-  const punkte = bloecke.filter(([t]) => t !== 'Posteingang').reduce((n, [, zl]) => n + zl.length, 0);
+  punkte += bloecke.filter(([t]) => ['Störungen', 'Stehendes'].includes(t)).reduce((n, [, zl]) => n + zl.length, 0);
   const kopf = art === 'sofort' ? 'SOFORT' : punkte ? `${punkte} Punkt${punkte === 1 ? '' : 'e'}` : (art === 'tag' ? 'Alles ruhig' : 'Neues');
   const zeilen = [`Sekretär ${tt}.${mm}.: ${kopf}`];
   for (const [titel, zl] of bloecke) zeilen.push('', `${titel}:`, ...zl);

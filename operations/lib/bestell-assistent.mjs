@@ -41,6 +41,7 @@ import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { leseTreffer, postfachBefund, grundAusTreffern, pruefePostfach } from './bestell-postfachabgleich.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
+import { GEGENPRUEFEN, leseLexikon, gegenstueck, gegenstueckText } from './gegenstueck.mjs';
 
 export class BestellAssistentFehler extends Error {}
 
@@ -146,9 +147,16 @@ function massVon(ausfuehrung) {
   const z = (Array.isArray(ausfuehrung) ? ausfuehrung : []).find(t => /^(Fertig|Zuschnitt)maß:/.test(t));
   return z ? z.replace(/^[^:]+:\s*/, '').slice(0, 40) : null;
 }
+function einfassungVon(ausfuehrung) {
+  const z = (Array.isArray(ausfuehrung) ? ausfuehrung : []).find(t => /^(Einfassung|Kante|Ketteln):/i.test(t));
+  return z ? z.replace(/^[^:]+:\s*/, '').slice(0, 60) : null;
+}
+const herstellerKurz = h => { const t = klar(h); return t ? String(t).split(',')[0].trim().slice(0, 40) : null; };
 const slimRoh = p => ({
   orderId: p.orderId ?? null, lineItemId: p.lineItemId ?? null, titel: klar(p.titel), farbe: klar(p.farbe),
   menge: klar(p.bestellmenge?.menge), einheit: klar(p.bestellmenge?.einheit), artikelnummer: klar(p.grosshaendlerId), mass: massVon(p.ausfuehrung),
+  // Nur fuer die Anzeige (Sekretaer/Telegram), nie Teil eines Fingerabdrucks.
+  sku: klar(p.sku), hersteller: herstellerKurz(p.einkauf?.hersteller), einfassung: einfassungVon(p.ausfuehrung),
 });
 const slimMail = p => ({
   orderId: p.orderId ?? null, lineItemId: p.lineItemId ?? null, titel: klar(p.titel), farbe: klar(p.farbe),
@@ -335,6 +343,15 @@ export function vorschlaege({ privat, jetzt = new Date(), kontext = null } = {})
   const { vorschlaege: roh, zuAlt } = berechneVorschlaege({ kontext, jetzt, konfig, journal, postfach: leseTreffer(privat) });
   const nummern = { ...alt.nummern };
   let naechste = Number.isInteger(alt.naechsteNr) && alt.naechsteNr > 0 ? alt.naechsteNr : 1;
+  // Inhaber 06.12.: Ware von Lieferant C ist meist teurer als bei A - vor dem Bestellen dort gegenpruefen.
+  let lexikon;
+  const abgleichFuer = v => {
+    const ziel = GEGENPRUEFEN[v.lieferant];
+    if (!ziel) return {};
+    if (lexikon === undefined) lexikon = leseLexikon(privat);
+    const zielName = stammdatenFuer(kontext.stammdaten, ziel)?.name || `Lieferant ${ziel}`;
+    return { abgleich: (v.positionen || []).slice(0, 3).map(p => gegenstueckText(gegenstueck(p, lexikon, ziel), zielName)) };
+  };
   const liste = roh.map(v => {
     if (!nummern[v.schluessel]) nummern[v.schluessel] = { n: naechste++, am: jetzt.toISOString() };
     nummern[v.schluessel].zuletzt = jetzt.toISOString();
@@ -343,7 +360,7 @@ export function vorschlaege({ privat, jetzt = new Date(), kontext = null } = {})
     let ruht = null;
     if (r?.art === 'selbst' && r.positionenStand === v.positionenStand) ruht = { art: 'selbst', seit: r.seit };
     else if (r?.art === 'spaeter' && Date.parse(r.bis) > jetzt.getTime()) ruht = { art: 'spaeter', seit: r.seit, bis: r.bis };
-    return { nr: n, kennung: `B${n}`, ...v, ruht };
+    return { nr: n, kennung: `B${n}`, ...v, ruht, ...abgleichFuer(v) };
   });
   // Nummern vergessener Vorgaenge nach 120 Tagen aufraeumen; die fortlaufende Zahl kehrt nie zurueck.
   for (const [key, e] of Object.entries(nummern)) if (!liste.some(v => v.schluessel === key) && jetzt.getTime() - Date.parse(e.zuletzt || e.am) > 120 * TAG) delete nummern[key];

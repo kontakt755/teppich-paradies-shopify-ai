@@ -65,12 +65,13 @@
 }
 
 /* Teppich nach Mass am Handy eine Karte je Zeile (Inhaber 2026-12-04, Vorbild
-   Fachhandel): Bild im Querformat 4:3 statt quadratisch, damit die Seite nicht
-   unnoetig lang wird. Die Variable wird auf den Kindern gesetzt, weil die Galerie
-   sie inline (und per Skript) auf sich selbst schreibt. */
+   Fachhandel). Bild quadratisch wie die Fotos: das Querformat 4:3 schnitt oben und
+   unten je ein Achtel ab, also Teppichecken und Kanten (Benutzer 2026-12-06). Die
+   Variable wird auf den Kindern gesetzt, weil die Galerie sie inline (und per
+   Skript) auf sich selbst schreibt. */
 @media screen and (max-width: 749px) {
   .tp-zubehoer-produkte--teppich-gruppe .card-gallery > * {
-    --gallery-aspect-ratio: 4 / 3;
+    --gallery-aspect-ratio: 1;
   }
   /* Bei einer Karte je Zeile gibt es keine Nachbarkarte, deren zweizeiliger
      Titel ausgeglichen werden muesste (blocks/tp-card-title reserviert sonst

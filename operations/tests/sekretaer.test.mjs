@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   sammle, sammleAbschnitte, bewerte, bewerteBestellungen, entscheide, formatiere, baueBericht, teile, posteingangZeile,
   leseTelegram, sendeTelegram, ohneToken, leseZuletzt, leseDienstZustand, schreibeZuletzt,
-  telegramPfad, zuletztPfad, dienstZustandPfad, berichtPfad, TELEGRAM_MAX_ZEICHEN, bestellZeile, meldeGezeigt,
+  telegramPfad, zuletztPfad, dienstZustandPfad, berichtPfad, TELEGRAM_MAX_ZEICHEN, bestellZeile, bestellZeilen, meldeGezeigt,
 } from '../lib/sekretaer.mjs';
 import { main } from '../scripts/sekretaer.mjs';
 import { STATUS_DATEIEN, liesStatus } from '../lib/routinen.mjs';
@@ -689,8 +689,8 @@ const ECHT = {
 
 test('Bündel: echte Rückgabeformen von Bestell-Assistent, Versand und Zuschnitt werden zu Zeilen mit Antworthilfe', async () => {
   const a = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: ECHT, posteingang: () => null });
-  assert.equal(bestellZeile(VORSCHLAG), 'B3 · #1066 · 2 Pos. · Lieferant A: direkt an den Kunden · sonst 2) in den Laden');
-  assert.deepEqual(a.entscheiden.zeilen.map(z => z.zeile), [bestellZeile(VORSCHLAG), 'Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“']);
+  assert.deepEqual(a.entscheiden.zeilen.map(z => z.zeile), [...bestellZeilen(VORSCHLAG), 'Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“']);
+  assert.equal(a.entscheiden.zeilen.filter(z => z.unter).length, 4, 'Details sind Unterzeilen');
   assert.equal(a.entscheiden.erledigt, 1);
   assert.equal(a.versand.zeilen[0].sofort, true, 'unklare Buchung ist eine Eskalation');
   assert.match(a.versand.zeilen.at(-1).zeile, /^Nummer zurück: „V3 GLS/);
@@ -714,4 +714,32 @@ test('Bündel: Hilfezeile allein löst nie eine Nachricht aus und erscheint nur 
   assert.equal(await meldeGezeigt({ privat: '/x', jetzt: JETZT, abschnitte: a, text }, { module: ECHT }), 1);
   assert.equal(ECHT.gemeldet[0], VORSCHLAG, 'genau das gezeigte Objekt (mit Fingerabdruck)');
   assert.equal(await meldeGezeigt({ privat: '/x', jetzt: JETZT, abschnitte: a, text: 'anderer Text' }, { module: ECHT }), 0);
+});
+
+test('Bestellblock: Artikel, Farbe, Maß, Einfassung, Weg mit Abholort und Grund, Abgleich – ohne Kundendaten', () => {
+  const v = {
+    nr: 2, kennung: 'B2', schluessel: '#1268|A', bestellnummer: '#1268', lieferantName: 'Lieferant A', datum: '2026-12-05T14:34:28.000Z',
+    positionen: [{ titel: 'Solera Kettelteppich nach Maß', farbe: 'Greige (011)', menge: 1, einheit: 'stueck', mass: '306 × 419 cm (Rechteck)', einfassung: 'Gekettelt', artikelnummer: 'TEPSOLI04_011', hersteller: null }],
+    optionen: [
+      { nr: 1, weg: 'abholung', label: 'Abholung beim Lieferanten (für den Kettler)', grund: 'Maßteppich mit Einfassung: Regel „zum Kettler“', mails: [{ abholort: 'Niederlassung Nord' }] },
+      { nr: 2, weg: 'laden', label: 'an den Laden', mails: [{}] }, { nr: 3, weg: 'kunde', label: 'direkt an den Kunden', mails: [{}] }],
+    abgleich: ['Abgleich mit Lieferant A: dort keine Ware mit gleichen Werten'],
+  };
+  assert.deepEqual(bestellZeilen(v), [
+    'B2 · #1268 · Lieferant A · vom 05.12. · 1 Position',
+    'B2 · 1 Stück Solera Kettelteppich nach Maß · Greige (011) · 306 × 419 cm (Rechteck) · Gekettelt · Art. TEPSOLI04_011',
+    'B2 · Vorschlag 1) Abholung Niederlassung Nord (für den Kettler) – Maßteppich mit Einfassung: Regel „zum Kettler“',
+    'B2 · sonst 2) an den Laden · 3) direkt an den Kunden',
+    'B2 · Abgleich mit Lieferant A: dort keine Ware mit gleichen Werten',
+  ]);
+  const h = bestellZeilen({ ...v, kennung: 'B4', nurHinweis: true, grundHinweis: 'Stammdaten fehlen (kundennummer)', optionen: [] });
+  assert.match(h[0], /^B4 · #1268 · Lieferant A · vom 05\.12\. · 1 Position – selbst bestellen: Stammdaten fehlen \(kundennummer\) \(„B4 selbst“\)$/);
+  // Bericht: Unterzeilen eingerueckt, zaehlen nicht als Punkt; ein Block erscheint ganz, wenn eine Zeile neu ist.
+  const zeilen = bestellZeilen(v).map((zeile, i) => ({ zeile, unter: i > 0, gruppe: 'B2' }));
+  const r = baueBericht({ abschnitte: { entscheiden: { zeilen } }, art: 'tag', jetzt: new Date('2026-12-07T08:00:00Z') });
+  assert.match(r.text, /: 1 Punkt\n/);
+  assert.match(r.text, /\n- B2 · #1268[^\n]*\n   B2 · 1 Stück/);
+  const zuletzt = { zeilen: zeilen.slice(0, 4).map(z => z.zeile) };
+  const b = baueBericht({ abschnitte: { entscheiden: { zeilen } }, art: 'buendel', zuletzt, jetzt: new Date('2026-12-07T08:00:00Z') });
+  assert.equal(b.zeilen.length, 5, 'ganzer Block, obwohl nur die Abgleichzeile neu ist');
 });
