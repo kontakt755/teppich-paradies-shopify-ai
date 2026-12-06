@@ -92,6 +92,7 @@ test('Meldung nennt bei Vinyl die Vinyl-Grenze, sonst wie bisher', () => {
 const liquid = new Liquid({ root: new URL('../../snippets/', import.meta.url).pathname, extname: '.liquid' });
 // Shopify-Tag {% doc %} kennt liquidjs nicht (tp-color-label-mapping beginnt damit)
 liquid.registerTag('doc', { parse(t, ts) { while (ts.length && ts.shift().name !== 'enddoc') {} }, render() { return ''; } });
+liquid.registerTag('stylesheet', { parse(t, ts) { while (ts.length && ts.shift().name !== 'endstylesheet') {} }, render() { return ''; } });
 const grenzeSource = read('snippets/tp-muster-grenze.liquid').replace(/\{%-? doc -?%\}[\s\S]*?\{%-? enddoc -?%\}/, '');
 
 const grenze = async (type, items) => (await liquid.parseAndRender(grenzeSource, { product: { type }, cart: { items } })).trim();
