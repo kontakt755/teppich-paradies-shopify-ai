@@ -68,9 +68,8 @@ class Export(unittest.TestCase):
             alt.mkdir()
             Path(ordner, "alt.csv").write_text("x")
             Path(alt, "alt.csv").write_text("aelter")
-            neu = f.ablegen(text, ordner, alt, EIGEN, datetime(2026, 11, 24, 7, 5), ["alt.csv"])
-            self.assertEqual([p.name for p in ordner.iterdir()], [f"{EIGEN}_EUR_24-11-2026_0705.csv"])
-            self.assertEqual(sorted(p.name for p in alt.iterdir()), ["alt-1.csv", "alt.csv"])
+            neu = f.ablegen(text, ordner, EIGEN, datetime(2026, 11, 24, 7, 5))
+            self.assertEqual(sorted(p.name for p in ordner.iterdir()), sorted(["alt.csv", f"{EIGEN}_EUR_24-11-2026_0705.csv"]))  # nichts verschoben
             self.assertEqual(neu.read_text(encoding="utf-8"), text)
 
 
@@ -84,6 +83,11 @@ class Normalisieren(unittest.TestCase):
         self.assertEqual((d["applicant_iban"], d["applicant_name"]), (LIEF, "Muster AG"))
         d = f.normalisieren({"applicant_name": "Deutsche Muster GmbH"})  # kein IBAN-Praefix
         self.assertEqual((d["applicant_iban"], d["applicant_name"]), ("", "Deutsche Muster GmbH"))
+
+    def test_laenge_nach_land_name_beginnt_wie_eine_iban(self):
+        for name in ("Musterhandel GmbH", "Mustermann KG", "A1 Telekom"):
+            d = f.normalisieren({"applicant_name": f"{LIEF}{name}"})
+            self.assertEqual((d["applicant_iban"], d["applicant_name"]), (LIEF, name))
 
     def test_vorhandene_und_gvc_iban(self):
         d = f.normalisieren({"applicant_name": "Muster AG", "applicant_iban": LIEF})
@@ -104,33 +108,64 @@ class Historie(unittest.TestCase):
     def b(self, tag, betrag="-10", zweck="RE 1"):
         return {"betrag": Decimal(betrag), "date": tag, "applicant_name": "Muster AG", "purpose": zweck}
 
-    def test_zusammenfuehren_und_nur_eigene_dateien_wegraeumen(self):
+    def test_alte_exporte_behalten_ihre_zeitspanne_und_das_original_geht_ins_archiv(self):
         with tempfile.TemporaryDirectory() as t:
             ordner, alt = Path(t, "bank-export"), Path(t, "bank-export-alt")
             ordner.mkdir()
-            self.lege(ordner, "a.csv", [self.b(date(2026, 8, 1)), self.b(date(2026, 11, 20), zweck="ueberholt")])
-            self.lege(ordner, "b.csv", [self.b(date(2026, 8, 1)), self.b(date(2026, 9, 1), "-20", "RE 2")])
+            self.lege(ordner, "mai.csv", [self.b(date(2026, 5, 4)), self.b(date(2026, 5, 20), "-20", "RE 2")])
+            self.lege(ordner, "nov.csv", [self.b(date(2026, 8, 1)), self.b(date(2026, 11, 20), zweck="ueberholt")])
+            self.lege(ordner, "neu.csv", [self.b(date(2026, 11, 25), "-30", "RE 3")])
             Path(ordner, "fremd.csv").write_text("Anderer Kopf;Betrag\n1;2\n", encoding="utf-8")
-            Path(ordner, "kaputt.csv").write_bytes(f.csv_text([self.b(date(2026, 8, 5))], EIGEN).encode("utf-8") + "xx;;;;;;;;;;;\n".encode())
-            zeilen, dateien = f.historie_lesen(ordner, date(2026, 9, 1))
-            self.assertEqual(sorted(dateien), ["a.csv", "b.csv"])
-            self.assertEqual(len(zeilen), 1)  # nur 01.08. (einmal, nicht doppelt); 01.09. und 20.11. liegen im neuen Zeitraum
-            text = f.csv_text([self.b(date(2026, 11, 25), "-30", "RE 3")], EIGEN, zeilen)
-            self.assertEqual([z.split(";")[0] for z in text.splitlines()[1:]], ["25.11.2026", "01.08.2026"])
-            f.ablegen(text, ordner, alt, EIGEN, datetime(2026, 11, 26, 7, 0), dateien)
-            self.assertEqual(sorted(p.name for p in ordner.iterdir()), sorted(["fremd.csv", "kaputt.csv", f"{EIGEN}_EUR_26-11-2026_0700.csv"]))
-            self.assertEqual(sorted(p.name for p in alt.iterdir()), ["a.csv", "b.csv"])
+            kaputt = f.csv_text([self.b(date(2026, 8, 5))], EIGEN).encode("utf-8") + "xx;;;;;;;;;;;\n".encode()
+            Path(ordner, "kaputt.csv").write_bytes(kaputt)
+            fertig = f.historie_kuerzen(ordner, alt, date(2026, 9, 1), "neu.csv")
+            self.assertEqual(sorted(fertig), ["nov.csv"])  # mai.csv hat nichts im neuen Zeitraum und schon die neue Spalte: unveraendert
+            self.assertEqual(sorted(p.name for p in ordner.iterdir()), ["fremd.csv", "kaputt.csv", "mai.csv", "neu.csv", "nov.csv"])
+            tage = lambda n: [z.split(";")[0] for z in Path(ordner, n).read_text(encoding="utf-8").splitlines()[1:]]
+            self.assertEqual(tage("mai.csv"), ["20.05.2026", "04.05.2026"])  # Zeitspanne Mai bleibt eigene Datei: Luecke bis August sichtbar
+            self.assertEqual(tage("nov.csv"), ["01.08.2026"])
+            self.assertEqual(tage("neu.csv"), ["25.11.2026"])
+            self.assertEqual([p.name for p in alt.iterdir()], ["nov.csv"])
+            self.assertIn("ueberholt", Path(alt, "nov.csv").read_text(encoding="utf-8"))  # Original unveraendert
+            self.assertEqual(Path(ordner, "kaputt.csv").read_bytes(), kaputt)
+            self.assertEqual(f.historie_kuerzen(ordner, alt, date(2026, 9, 1), "neu.csv"), [])  # zweiter Lauf: nichts mehr zu tun
+
+    def test_datei_ganz_im_neuen_zeitraum_verschwindet_aus_dem_ordner(self):
+        with tempfile.TemporaryDirectory() as t:
+            ordner, alt = Path(t, "bank-export"), Path(t, "bank-export-alt")
+            ordner.mkdir()
+            self.lege(ordner, "a.csv", [self.b(date(2026, 11, 20))])
+            self.assertEqual(f.historie_kuerzen(ordner, alt, date(2026, 9, 1), "neu.csv"), ["a.csv"])
+            self.assertEqual(list(ordner.iterdir()), [])
+            self.assertEqual([p.name for p in alt.iterdir()], ["a.csv"])
 
     def test_alter_export_ohne_gegenkonto_spalte_bekommt_iban_aus_buchungstext(self):
         with tempfile.TemporaryDirectory() as t:
-            ordner = Path(t)
-            alt_zeile = f.zeile(self.lastschrift_iban(), EIGEN)[:11]
+            ordner, alt = Path(t, "e"), Path(t, "alt")
+            ordner.mkdir()
+            alt_zeile = f.zeile({"betrag": Decimal("-5"), "date": date(2026, 8, 3), "applicant_name": "Muster AG", "applicant_iban": LIEF}, EIGEN)[:11]
             Path(ordner, "alt.csv").write_text("﻿" + ";".join(f.KOPF) + "\n" + ";".join(alt_zeile) + "\n", encoding="utf-8")
-            zeilen, _ = f.historie_lesen(ordner, date(2026, 11, 1))
-            self.assertEqual(zeilen[0][11], LIEF)
+            f.historie_kuerzen(ordner, alt, date(2026, 11, 1), "neu.csv")
+            zeilen = list(f.csv.reader(Path(ordner, "alt.csv").read_text(encoding="utf-8-sig").splitlines(), delimiter=";"))
+            self.assertEqual(zeilen[0][-1], "IBAN Gegenkonto")
+            self.assertEqual(zeilen[1][-1], LIEF)
 
-    def lastschrift_iban(self):
-        return {"betrag": Decimal("-5"), "date": date(2026, 8, 3), "applicant_name": "Muster AG", "applicant_iban": LIEF}
+
+class Bankfehler(unittest.TestCase):
+    def antwort(self, code):
+        r = SimpleNamespace(code=code, text="Fehler")
+        return SimpleNamespace(find_segments=lambda _t: [SimpleNamespace(responses=[r])])
+
+    def test_abgelehnter_umsatzabruf_bricht_ab(self):
+        for code in ("9050", "9210"):
+            with self.assertRaises(f.Bankfehler, msg=code):
+                f.antwort_pruefen(self.antwort(code), True)
+
+    def test_ausserhalb_des_abrufs_nur_log_und_9952_ist_zugang(self):
+        f.antwort_pruefen(self.antwort("9010"), False)
+        f.antwort_pruefen(self.antwort("0020"), True)
+        with self.assertRaises(f.Zugang):
+            f.antwort_pruefen(self.antwort("9952"), False)
 
 
 MT940 = """:20:STARTUMS
@@ -183,6 +218,31 @@ class VomMT940ZumAbgleich(unittest.TestCase):
     def test_falsche_iban_und_name_kein_treffer(self):
         r = self.abgleich(LIEF, "Ganz Anderer Name", {"name": "Musterfirma GmbH", "iban": "DE89370400440532013000"})
         self.assertEqual(r["treffer"], 0)
+
+
+LUECKE = """
+import fs from 'node:fs';
+import { auszugLesen } from './operations/lib/belege-bank.mjs';
+import { exporteZusammenfuehren } from './operations/scripts/zahlung-sammeldatei.mjs';
+const jeDatei = process.argv.slice(1).map(p => auszugLesen(fs.readFileSync(p)).buchungen);
+console.log(JSON.stringify(exporteZusammenfuehren(jeDatei).luecke));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node fehlt")
+class LueckenBleibenSichtbar(unittest.TestCase):
+    def test_mai_und_dezember_getrennt_melden_eine_luecke(self):
+        with tempfile.TemporaryDirectory() as t:
+            ordner, alt = Path(t, "e"), Path(t, "alt")
+            ordner.mkdir()
+            b = lambda tag: {"betrag": Decimal("-10"), "date": tag, "applicant_name": "Muster AG", "purpose": "RE 1"}
+            Path(ordner, "mai.csv").write_text(f.csv_text([b(date(2026, 5, 4)), b(date(2026, 5, 20))], EIGEN), encoding="utf-8")
+            Path(ordner, "neu.csv").write_text(f.csv_text([b(date(2026, 12, 3)), b(date(2026, 12, 4))], EIGEN), encoding="utf-8")
+            f.historie_kuerzen(ordner, alt, date(2026, 11, 7), "neu.csv")
+            r = subprocess.run(["node", "--input-type=module", "-e", LUECKE, str(ordner / "mai.csv"), str(ordner / "neu.csv")],
+                               capture_output=True, text=True, cwd=Path(__file__).resolve().parent.parent)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(r.stdout), "2026-05-20 bis 2026-12-03")
 
 
 if __name__ == "__main__":

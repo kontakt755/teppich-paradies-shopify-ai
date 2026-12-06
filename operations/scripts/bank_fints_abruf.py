@@ -12,9 +12,10 @@ Das Skript gibt sie nie aus. Nach einer abgelehnten PIN legt es zahlungen/fints-
 versucht es nicht erneut (Sperre nach Fehlversuchen), bis die Datei geloescht ist.
 
 Ausgabe: $TP_PRIVAT_DIR/laden-entlastung-2026-11/bank-export/<IBAN>_EUR_<TT-MM-JJJJ>_<HHMM>.csv,
-aeltere Exporte im selben Format werden zusammengefuehrt: ihre Buchungen vor dem Abrufzeitraum
-bleiben in der neuen Datei erhalten, die Dateien wandern danach nach bank-export-alt/. Dateien in einem anderen
-Format (Handexport mit anderen Spalten, CAMT, PDF) bleiben unberuehrt im Ordner liegen.
+aeltere Exporte im selben Format behalten ihre Buchungen vor dem Abrufzeitraum (je Datei, damit der Leser
+Luecken weiter erkennt); das Original geht unveraendert nach bank-export-alt/. Dateien in einem anderen Format
+(Handexport mit anderen Spalten, CAMT, PDF) bleiben unberuehrt im Ordner liegen. Schlaegt der Umsatzabruf bei der
+Bank fehl (9xxx), bricht das Skript ab und laesst alle Exporte, wie sie sind.
 Exit: 0 gut, 2 Freigabe in der photoTAN-App noetig, 3 Zugangsdaten fehlen/PIN gesperrt, 1 sonstiger Fehler.
 """
 import argparse
@@ -54,6 +55,23 @@ class Zugang(Exception):
     pass
 
 
+class Bankfehler(Exception):
+    pass
+
+
+def antwort_pruefen(antwort, abfrage_aktiv):
+    """Fehler (9xxx) der Bank ins Log; waehrend des Umsatzabrufs brechen sie ab, sonst wuerde eine abgelehnte Abfrage
+    wie ein Zeitraum ohne Buchungen aussehen (und die Exporte davor ersetzt). Enthaelt keine Zugangsdaten."""
+    for seg in antwort.find_segments(("HIRMG", "HIRMS")):
+        for r in seg.responses:
+            if r.code.startswith("9"):
+                print(f"Bank {r.code}: {r.text}", file=sys.stderr)
+            if r.code == "9952":
+                raise Zugang("Die Bank lehnt das Programm ab (9952): Produkt-Registrierungsnummer der Deutschen Kreditwirtschaft fehlt.")
+            if r.code.startswith("9") and abfrage_aktiv:
+                raise Bankfehler(f"Die Bank lehnt den Umsatzabruf ab ({r.code}): {r.text}. Nichts geschrieben, Exporte unverändert.")
+
+
 def segmente_pruefen(segmente):
     """Wirft, sobald ein Segment kein reines Abfragesegment ist."""
     for s in segmente:
@@ -88,6 +106,14 @@ def iban_gueltig(text):
     return int("".join(str(int(c, 36)) for c in t[4:] + t[:4])) % 97 == 1
 
 
+# IBAN-Laengen je Land (SEPA-Raum); ein Praefix mit richtiger Pruefsumme reicht nicht: "...MUSTERHAND" kann zufaellig
+# zur Laenge passen, wenn man die Laenge rät.
+IBAN_LAENGE = {"AD": 24, "AT": 20, "BE": 16, "BG": 22, "CH": 21, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "EE": 20,
+               "ES": 24, "FI": 18, "FR": 27, "GB": 22, "GI": 23, "GR": 27, "HR": 21, "HU": 28, "IE": 22, "IS": 26,
+               "IT": 27, "LI": 21, "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MT": 31, "NL": 18, "NO": 15, "PL": 28,
+               "PT": 25, "RO": 24, "SE": 24, "SI": 19, "SK": 24, "SM": 27, "VA": 22}
+
+
 def normalisieren(d):
     """mt-940 5.1.x haengt das Gegenkonto (?31) an den Namen und liefert keine applicant_iban: \"DE02...Muster GmbH\".
     Hier wieder trennen. Quellen der IBAN in dieser Reihenfolge: applicant_iban, vorangestellte IBAN im Namen,
@@ -97,8 +123,9 @@ def normalisieren(d):
     iban = str(d.get("applicant_iban") or "").replace(" ", "").upper()
     if not iban:
         roh = name.replace(" ", "").upper()
-        # IBAN-Laengen sind je Land verschieden: den Praefix nehmen, dessen Pruefsumme stimmt (laengster zuerst).
-        for n in range(34, 14, -1):
+        # Laenge nach Land; unbekanntes Land: kuerzester Praefix mit gueltiger Pruefsumme.
+        laenge = IBAN_LAENGE.get(roh[:2])
+        for n in ([laenge] if laenge else range(15, 35)):
             if iban_gueltig(roh[:n]):
                 iban = roh[:n]
                 # Name ohne die vorangestellte IBAN (mit oder ohne Leerzeichen darin).
@@ -154,80 +181,82 @@ def tag_von(text):
         return None
 
 
-def historie_lesen(ordner, von):
-    """Buchungen aelterer Exporte im eigenen Format, die VOR dem neuen Abrufzeitraum liegen.
-    Rueckgabe: (Zeilen, Dateinamen der vollstaendig uebernommenen Exporte). Nur Dateien mit unserem Spaltenkopf
-    (die ersten elf Spalten wie KOPF) zaehlen; alles andere bleibt unangetastet im Ordner. Eine Buchung zaehlt so
-    oft, wie sie in einer einzelnen Datei vorkommt (wie der Leser beim Zusammenfuehren ueberlappender Exporte)."""
-    zeilen, dateien, genommen = [], [], {}
-    if not ordner.is_dir():
-        return zeilen, dateien
-    for p in sorted(ordner.glob("*.csv")):
-        try:
-            text = p.read_bytes().decode("utf-8-sig")
-            alle = list(csv.reader(io.StringIO(text), delimiter=";"))
-        except (UnicodeDecodeError, csv.Error, OSError):
-            continue
-        if not alle or alle[0][:len(KOPF)] != KOPF or len(alle[0]) not in (len(KOPF), len(KOPF_NEU)):
-            continue
-        gelesen, ok = [], True
-        for z in alle[1:]:
-            if not z:
-                continue
-            z = (z + [""] * len(KOPF_NEU))[:len(KOPF_NEU)]
-            if tag_von(z[0]) is None:
-                ok = False  # unlesbare Zeile: Datei nicht zusammenfuehren, sie bleibt liegen
-                break
-            gelesen.append(z)
-        if not ok:
-            continue
-        hier = {}
-        for z in gelesen:
-            if tag_von(z[0]) >= von:
-                continue
-            if not z[11]:
-                m = IBAN_MUSTER.findall(z[3])
-                z[11] = next((i for i in m if iban_gueltig(i) and i != z[6]), "")
-            k = tuple(z)
-            hier[k] = hier.get(k, 0) + 1
-            if hier[k] > genommen.get(k, 0):
-                genommen[k] = hier[k]
-                zeilen.append(z)
-        dateien.append(p.name)
-    return zeilen, dateien
+def csv_text(buchungen, iban_eigen):
+    """Neueste zuerst wie der Banking-Export, UTF-8 mit BOM, Semikolon."""
+    return zeilen_text([zeile(d, iban_eigen) for d in buchungen])
 
 
-def csv_text(buchungen, iban_eigen, historie=()):
-    """Neueste zuerst wie der Banking-Export, UTF-8 mit BOM, Semikolon. `historie`: fertige Zeilen aelterer Exporte."""
+def zeilen_text(zeilen):
     puffer = io.StringIO()
     w = csv.writer(puffer, delimiter=";", lineterminator="\n")
     w.writerow(KOPF_NEU)
-    zeilen = [zeile(d, iban_eigen) for d in buchungen] + [list(z) for z in historie]
     for z in sorted(zeilen, key=lambda z: tag_von(z[0]) or date.min, reverse=True):
         w.writerow(z)
     return "﻿" + puffer.getvalue()
 
 
-def ablegen(text, ordner, alt, iban, jetzt, verschieben=None):
-    """Neue Datei atomar schreiben, danach die zusammengefuehrten Exporte (`verschieben`, sonst alle anderen) nach alt/
-    verschieben (nie ueberschreiben)."""
+def ablegen(text, ordner, iban, jetzt):
+    """Neue Datei atomar schreiben. Aeltere Exporte bleiben liegen (siehe historie_kuerzen)."""
     ordner.mkdir(parents=True, exist_ok=True)
-    alt.mkdir(parents=True, exist_ok=True)
     name = f"{iban}_EUR_{jetzt:%d-%m-%Y_%H%M}.csv"
     temp = ordner / f".{name}.{os.getpid()}.tmp"
     temp.write_text(text, encoding="utf-8")
     os.chmod(temp, 0o600)
     os.replace(temp, ordner / name)
-    for p in sorted(ordner.iterdir()):
-        if p.name == name or p.name.startswith(".") or (verschieben is not None and p.name not in verschieben):
-            continue
-        ziel = alt / p.name
-        n = 1
-        while ziel.exists():
-            ziel = alt / f"{p.stem}-{n}{p.suffix}"
-            n += 1
-        p.rename(ziel)
     return ordner / name
+
+
+def frei_in(alt, name):
+    ziel = alt / name
+    n = 1
+    while ziel.exists():
+        ziel = alt / f"{Path(name).stem}-{n}{Path(name).suffix}"
+        n += 1
+    return ziel
+
+
+def historie_kuerzen(ordner, alt, von, ausser):
+    """Aeltere Exporte im eigenen Format (Spaltenkopf wie KOPF) behalten ihre Buchungen VOR dem neuen Abrufzeitraum
+    `von`; was im Zeitraum liegt, steht jetzt frisch in der neuen Datei und wird aus der alten gestrichen (sonst
+    zaehlte der Zahlungsabgleich es doppelt). Jede alte Datei bleibt eine eigene Datei: der Leser erkennt Luecken
+    zwischen Exporten an deren Zeitspannen, ein zusammengelegter Export wuerde sie verdecken. Das Original geht
+    unveraendert nach alt/. Bleibt nichts uebrig, verschwindet die Datei aus dem Ordner. Andere Formate (Handexport
+    mit anderen Spalten, CAMT, PDF) und unlesbare Dateien bleiben unangetastet. Rueckgabe: Namen der gekuerzten Dateien."""
+    gekuerzt = []
+    if not ordner.is_dir():
+        return gekuerzt
+    for p in sorted(ordner.glob("*.csv")):
+        if p.name == ausser:
+            continue
+        try:
+            roh = p.read_bytes()
+            alle = list(csv.reader(io.StringIO(roh.decode("utf-8-sig")), delimiter=";"))
+        except (UnicodeDecodeError, csv.Error, OSError):
+            continue
+        if not alle or alle[0][:len(KOPF)] != KOPF or len(alle[0]) not in (len(KOPF), len(KOPF_NEU)):
+            continue
+        zeilen = [(z + [""] * len(KOPF_NEU))[:len(KOPF_NEU)] for z in alle[1:] if z]
+        if any(tag_von(z[0]) is None for z in zeilen):
+            continue  # unlesbare Zeile: nichts anfassen
+        bleiben = [z for z in zeilen if tag_von(z[0]) < von]
+        for z in bleiben:
+            if not z[11]:
+                m = IBAN_MUSTER.findall(z[3])
+                z[11] = next((i for i in m if iban_gueltig(i) and i != z[6]), "")
+        if len(bleiben) == len(zeilen) and len(alle[0]) == len(KOPF_NEU):
+            continue  # nichts zu tun
+        # Erst das Original sichern, dann ersetzen: bricht etwas ab, geht keine Buchung verloren.
+        alt.mkdir(parents=True, exist_ok=True)
+        frei_in(alt, p.name).write_bytes(roh)
+        if bleiben:
+            temp = ordner / f".{p.name}.{os.getpid()}.tmp"
+            temp.write_text(zeilen_text(bleiben), encoding="utf-8")
+            os.chmod(temp, 0o600)
+            os.replace(temp, p)
+        else:
+            p.unlink()
+        gekuerzt.append(p.name)
+    return gekuerzt
 
 
 def geheim(konto):
@@ -320,17 +349,12 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
     from fints.exceptions import FinTSClientPINError, FinTSDialogInitError
 
     original = dialog.FinTSDialog.send
+    abfrage = {"aktiv": False}
 
     def gesperrt(self, *segmente, **kw):
         segmente_pruefen(segmente)
         antwort = original(self, *segmente, **kw)
-        # Fehler (9xxx) der Bank ins Log, sonst bleibt nur "Could not find system_id"; enthalten keine Zugangsdaten.
-        for seg in antwort.find_segments(("HIRMG", "HIRMS")):
-            for r in seg.responses:
-                if r.code.startswith("9"):
-                    print(f"Bank {r.code}: {r.text}", file=sys.stderr)
-                if r.code == "9952":
-                    raise Zugang("Die Bank lehnt das Programm ab (9952): Produkt-Registrierungsnummer der Deutschen Kreditwirtschaft fehlt.")
+        antwort_pruefen(antwort, abfrage["aktiv"])
         return antwort
     dialog.FinTSDialog.send = gesperrt
 
@@ -351,7 +375,11 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
             konto = next((k for k in konten if k.iban == iban_soll), None)
             if not konto:
                 raise RuntimeError(f"Konto {iban_soll[:4]}…{iban_soll[-4:]} nicht unter den {len(konten)} Konten dieses Zugangs")
-            antwort = freigeben(client, client.get_transactions(konto, von, bis), warten)
+            abfrage["aktiv"] = True
+            try:
+                antwort = freigeben(client, client.get_transactions(konto, von, bis), warten)
+            finally:
+                abfrage["aktiv"] = False  # das Dialogende danach darf melden, was es will
     except FinTSDialogInitError as e:
         if isinstance(e.__cause__, Zugang):
             raise e.__cause__
@@ -386,10 +414,14 @@ def main():
     except Zugang as e:
         print(f"Zugang: {e}", file=sys.stderr)
         return 3
+    except Bankfehler as e:
+        print(f"Abbruch: {e}", file=sys.stderr)
+        return 1
     basis = privat / "laden-entlastung-2026-11"
     von = heute - timedelta(days=a.tage)
-    historie, uebernommen = historie_lesen(basis / "bank-export", von)
-    datei = ablegen(csv_text(buchungen, iban, historie), basis / "bank-export", basis / "bank-export-alt", iban, datetime.now(), uebernommen)
+    ordner, alt = basis / "bank-export", basis / "bank-export-alt"
+    datei = ablegen(csv_text(buchungen, iban), ordner, iban, datetime.now())
+    historie_kuerzen(ordner, alt, von, datei.name)
     tage = sorted(d.get("entry_date") or d["date"] for d in buchungen)
     print(f"{len(buchungen)} Buchungen {tage[0] if tage else '-'} bis {tage[-1] if tage else '-'} -> {datei.name}")
     return 0
