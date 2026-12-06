@@ -780,6 +780,70 @@ test('Kettler: Massteppich geht im Fertigmass, aber ungekettelt an die Kettler-A
   assert.match(mail.betreff, /Lieferung an Kettelservice/);
 });
 
+// ------------------------------------------- Kettler-Weg mit Abholung beim Lieferanten (Inhaber 05.12.2026)
+
+const mitA = extra => pruefeStammdaten({ ...ROH, lieferanten: { ...ROH.lieferanten, A: { ...ROH.lieferanten.A, ...extra } } });
+const STAMM_ABHOLUNG = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: ' Niederlassung\n  Musterstadt ' } });
+
+test('Kettler-Weg mit Abholung: die Mail bittet um Bereitstellung am Abholort statt um Lieferung an den Kettler', () => {
+  const mail = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG, jetzt: JETZT }).mails[0];
+  assert.equal(mail.lieferziel, 'kettler', 'der Weg bleibt der Kettler-Weg');
+  assert.equal(mail.abholort, 'Niederlassung Musterstadt', 'eine Zeile, ohne Umbruch');
+  assert.match(mail.betreff, /^Bestellung – Kd\.-Nr\. K-000001 – Abholung Niederlassung Musterstadt – #T4$/);
+  assert.match(mail.text, /wir bestellen folgende Ware zur Abholung – bitte nicht liefern \(Abholort unten\):/);
+  assert.match(mail.text, /Bitte stellen Sie die Ware zur Abholung bereit:\nNiederlassung Musterstadt\nWir holen selbst ab – bitte nicht versenden\. Geben Sie uns bitte Bescheid, sobald die Ware bereitliegt\.\n\nBitte die Kommission gut lesbar auf jedem Stück vermerken\./);
+  // Keine Anschrift des Kettlers - sonst liefert der Lieferant doch dorthin.
+  assert.equal(/Beispiel-Kettelei|Kettelweg 5|00001 Musterstadt|Kettelservice liefern|an unseren Kettelservice:/.test(mail.text), false);
+  // Der Zuschnitt bleibt wie auf dem Kettler-Weg: Zuschnittmass, nicht ketteln, kein Kundenname.
+  assert.match(mail.text, /Zuschnittmaß: 253 × 313 cm \(Rechteck\)\n {3}Ohne Einfassung – bitte genau im Zuschnittmaß zuschneiden, nicht ketteln \(Ketteln macht unser Kettelservice\)/);
+  assert.equal(mail.text.includes('Testkunde 4'), false);
+  assert.deepEqual(mail.kettelPuffer.map(v => [v.orderName, v.zuschnittmass]), [['#T4', '253 × 313 cm']]);
+  // Gefragt ist der Tag, ab dem die Ware bereitliegt - nicht ein Liefertermin.
+  assert.match(mail.text, /Bitte bestätigen Sie uns den Auftrag mit dem Tag, ab dem die Ware abholbereit ist, und geben Sie dabei unsere Kommission an\./);
+  assert.equal(/voraussichtlichen Liefertermin/.test(mail.text), false);
+  assert.ok(mail.mailto.includes(encodeURIComponent('Abholung Niederlassung Musterstadt')));
+});
+
+test('Kettler-Weg mit Abholung: Du-Form, Regel-Abtrennung und die anderen Ziele', () => {
+  const du = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: 'Niederlassung Musterstadt', fakturasperre: true }, mail: { duzen: true } });
+  const m = massteppichModell({ masse: '150 × 230 cm' });
+  m.gruppen[0].positionen.push(...modell().gruppen.find(g => g.lieferant === 'A').positionen);
+  // Nach der Regel abgetrennt (ohne Wahl im Dialog): auch diese Mail bittet um Abholung, der Rest bleibt, wie er ist.
+  const [kettler, rest] = bestellmail({ modell: m, lieferant: 'A', stammdaten: du, jetzt: JETZT }).mails;
+  assert.equal(kettler.kettlerAutomatisch, true);
+  assert.equal(kettler.abholort, 'Niederlassung Musterstadt');
+  assert.match(kettler.text, /Bitte stell die Ware zur Abholung bereit:\nNiederlassung Musterstadt\nWir holen selbst ab – bitte nicht versenden\. Gib uns bitte Bescheid, sobald die Ware bereitliegt\./);
+  assert.match(kettler.text, /Bitte bestätige uns den Auftrag mit dem Tag, ab dem die Ware abholbereit ist, und gib dabei unsere Kommission an\./);
+  assert.equal(/\bSie\b/.test(kettler.text), false);
+  assert.ok(kettler.text.indexOf('Fakturasperre') > kettler.text.indexOf('zur Abholung bereit'), 'Fakturasperre bleibt in der Mail');
+  assert.equal(rest.abholort, null);
+  assert.equal(rest.lieferziel, 'kunde');
+  assert.equal(/Abholung|abholbereit/.test(`${rest.betreff} ${rest.text}`), false, 'Ware an den Kunden ist nicht betroffen');
+  // In den Laden bestellt: Lieferung wie bisher - der Abholort gilt nur fuer den Kettler-Weg.
+  const laden = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'laden', stammdaten: du, jetzt: JETZT }).mails[0];
+  assert.equal(laden.abholort, null);
+  assert.equal(/Abholung|abholbereit/.test(`${laden.betreff} ${laden.text}`), false);
+  assert.match(laden.text, /voraussichtlichen Liefertermin/);
+});
+
+test('Kettler-Weg ohne Abholort bleibt die Lieferung an den Kettler; der alte Kostenschalter allein faellt in den Stammdaten auf', () => {
+  const ohne = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
+  assert.equal(ohne.abholort, null);
+  assert.match(ohne.betreff, /Lieferung an Kettelservice/);
+  assert.equal(STAMM_KETTLER.lieferanten.A.ware.kettlerAbholort, null);
+  assert.equal(stammdatenFuer(STAMM_KETTLER, 'Z').ware.kettlerAbholort, null, 'unbekannter Lieferant');
+  // Leerer Text und falscher Typ gelten als nicht hinterlegt.
+  assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: '   ' } }).lieferanten.A.ware.kettlerAbholort, null);
+  const falsch = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: { ort: 'x' } } });
+  assert.equal(falsch.lieferanten.A.ware.kettlerAbholort, null);
+  assert.ok(falsch.fehler.some(f => /lieferanten\.A\.ware\.kettlerAbholort: muss Text sein/.test(f)));
+  // Kostenrechnung rechnet mit Abholung, die Mail wuerde aber liefern lassen: das steht bei den Stammdaten-Fehlern.
+  const nurSchalter = mitA({ kosten: { ...ROH.lieferanten.A.kosten, abholungZumKettler: true } });
+  assert.ok(nurSchalter.fehler.some(f => /lieferanten\.A\.ware\.kettlerAbholort: fehlt, obwohl kosten\.abholungZumKettler gesetzt ist/.test(f)));
+  const beides = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: 'Niederlassung Musterstadt' }, kosten: { ...ROH.lieferanten.A.kosten, abholungZumKettler: true } });
+  assert.deepEqual(beides.fehler, STAMM_KETTLER.fehler, 'mit Abholort kein zusaetzlicher Fehler');
+});
+
 test('Kettler-Regel: gekettelter Massteppich kommt ohne Auswahl in eine eigene Kettler-Mail, der Rest bleibt', () => {
   const m = massteppichModell({ masse: '150 × 230 cm' });
   m.gruppen[0].positionen.push(...modell().gruppen.find(g => g.lieferant === 'A').positionen);

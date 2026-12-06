@@ -69,6 +69,25 @@ test('Fehler: abgelehnte Anmeldung und abgelehnter Empfaenger werden zum SmtpFeh
   } finally { await t.schliessen(); }
 });
 
+test('Unklarer Ausgang: Nachricht uebergeben, Antwort bleibt aus -> Fehler mit unklar; eine Ablehnung ist eindeutig', async () => {
+  const s = await starteSmtpAttrappe({ stummNachDaten: true });
+  try {
+    await assert.rejects(sendeMail(ZUGANG(s.port), MAIL, { zeitLimitMs: 150 }), (e) => {
+      assert.ok(e instanceof SmtpFehler);
+      assert.equal(e.schritt, 'zeit');
+      assert.equal(e.unklar, true, 'der Mailserver hat die Nachricht - ein zweiter Versuch waere die zweite Mail');
+      return true;
+    });
+    assert.equal(s.nachrichten.length, 1);
+  } finally { await s.schliessen(); }
+
+  // Vor der Uebergabe abgelehnt: sicher nicht verschickt, kein "unklar".
+  const t = await starteSmtpAttrappe({ rcptAblehnen: 'kunde@example.invalid' });
+  try {
+    await assert.rejects(sendeMail(ZUGANG(t.port), MAIL), e => e instanceof SmtpFehler && e.unklar !== true);
+  } finally { await t.schliessen(); }
+});
+
 test('Zugang: ohne Verschluesselung nur lokal, host/port Pflicht', async () => {
   await assert.rejects(sendeMail({ host: 'mail.example.invalid', port: 25, sicherheit: 'keine' }, MAIL), /nur zu 127\.0\.0\.1/);
   await assert.rejects(sendeMail({ host: '', port: 465 }, MAIL), /host, port/);

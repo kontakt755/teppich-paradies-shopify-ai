@@ -16,7 +16,8 @@ const templates = {
   'tp-vs-berechtigt': lies('snippets/tp-vs-berechtigt.liquid'),
   'tp-aktion-aktiv': lies('snippets/tp-aktion-aktiv.liquid'),
 };
-for (const name of ['tp-cart-unterlage-hinweis', 'tp-cart-leisten-paket', 'tp-cart-versandhinweis', 'tp-cart-beratung', 'tp-muster-beratungsanfrage', 'accordion-custom-component', 'tax-info']) templates[name] = '';
+// tp-cart-checkout-menge steht seit Shop Next Level, Paket 8 am Ende der Hinweise
+for (const name of ['tp-cart-checkout-menge', 'tp-cart-unterlage-hinweis', 'tp-cart-leisten-paket', 'tp-cart-versandhinweis', 'tp-cart-beratung', 'tp-muster-beratungsanfrage', 'accordion-custom-component', 'tax-info']) templates[name] = '';
 
 function engine() {
   const e = new Liquid({ templates });

@@ -10,6 +10,7 @@ import { bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sort
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
+import { bestellAmpelKontext } from './_bestellansicht-kontext.mjs';
 
 const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', import.meta.url), 'utf8')
   .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '').replace(/^export\s/gm, '');
@@ -29,11 +30,11 @@ function ansicht(query, zeilen, extras = {}) {
     liste:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params),
     offen:bestellungenOffen({art:'ware'}), gesamt:bestellungenOffen(),
     sichtbar:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params).filter(z=>!istErledigt(z)).map(z=>z.orderId),
-    params:state.route.params.toString() })`, {
+    params:state.route.params.toString() })`, { 
     URLSearchParams, state, kunden: { bestellungen, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende, bestellZahlungOffen,
     bestellArtPasst, warenArbeitsstand, shopBestellarbeit,
-    lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
+    lieferantAnzeige, warteWort, warteTitel, ampelPlakette, ...bestellAmpelKontext, einkauf: {}, ensureEinkaufLieferanten: () => {},
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
     esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {}, emptyState: t => t, stoerungState: () => 'Lesefehler',

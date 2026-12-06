@@ -262,6 +262,26 @@
     if tp_ek_mit_band and tp_ek_band_fest == blank
       assign tp_ek_band_wahl = true
     endif
+    # Schrittnummern stehen schon im HTML richtig (ohne Farbwahl beginnt die
+    # Zaehlung bei 1); das Skript zaehlt nur noch nach, wenn ein Schritt wegfaellt.
+    assign tp_ek_nr_form = 2
+    if product.has_only_default_variant
+      assign tp_ek_nr_form = 1
+    endif
+    assign tp_ek_nr_masse = tp_ek_nr_form
+    if tp_ek_formen.size > 1
+      assign tp_ek_nr_masse = tp_ek_nr_form | plus: 1
+    endif
+    assign tp_ek_nr_kante = tp_ek_nr_masse | plus: 1
+    # Fuenf Hauptformen stehen sofort da, der Rest hinter "Weitere Formen"
+    # (nur ab Tablet-Breite; am Handy bleibt die wischbare Zeile).
+    assign tp_ek_haupt = 'rechteck,rund,oval,halbrund,abgerundete-ecken' | split: ','
+    assign tp_ek_weitere = 0
+    for tp_ek_f in tp_ek_formen
+      unless tp_ek_haupt contains tp_ek_f
+        assign tp_ek_weitere = tp_ek_weitere | plus: 1
+      endunless
+    endfor
   -%}
   {%- if tp_ek_band_wahl -%}
     {%- comment -%}
@@ -290,22 +310,28 @@
 
   <div class="tp-ek tp-kaufweg tp-ek--mass" id="tp-ek-{{ tp_ek_id }}" data-tp-ek {{ block.shopify_attributes }}>
     <div class="tp-ek__schritt" data-schritt="form"{% if tp_ek_formen.size < 2 %} hidden{% endif %}>
-      {% render 'tp-step-heading', number: 2, label: 'Form' %}
-      <div class="tp-ek__formen{% if tp_ek_formen_viele %} tp-ek__formen--viele{% endif %}" role="radiogroup" aria-label="Form">
+      {% render 'tp-step-heading', number: tp_ek_nr_form, label: 'Form' %}
+      <div class="tp-ek__formen{% if tp_ek_formen_viele %} tp-ek__formen--viele{% endif %}{% if tp_ek_weitere > 2 %} tp-ek__formen--kurz{% endif %}" role="radiogroup" aria-label="Form" data-formen>
         {%- for tp_ek_f in tp_ek_formen -%}
-          <label class="tp-ek__form">
+          <label class="tp-ek__form{% if tp_ek_weitere > 2 %}{% unless tp_ek_haupt contains tp_ek_f %} tp-ek__form--weitere{% endunless %}{% endif %}">
             <input type="radio" name="tp-ek-form-{{ tp_ek_id }}" value="{{ tp_ek_f }}"{% if forloop.first %} checked{% endif %}>
             <span class="tp-ek__form-karte">
               {%- render 'tp-mass-form-kachel', form: tp_ek_f -%}
             </span>
           </label>
         {%- endfor -%}
+        {%- if tp_ek_weitere > 2 -%}
+          <button type="button" class="tp-ek__formen-mehr" data-formen-mehr>
+            <span class="tp-ek__formen-plus" aria-hidden="true"></span>
+            <span>Weitere Formen</span>
+          </button>
+        {%- endif -%}
       </div>
     </div>
 
     <div class="tp-ek__konfig" data-konfig>
       <div class="tp-ek__schritt" data-schritt="masse">
-        {% render 'tp-step-heading', number: 3, label: 'Maße' %}
+        {% render 'tp-step-heading', number: tp_ek_nr_masse, label: 'Maße' %}
         <div class="tp-ek__masse">
           <label class="tp-ek__mass">
             <span class="tp-ek__mass-label" data-label-breite>Breite</span>
@@ -323,6 +349,7 @@
             </span>
           </label>
         </div>
+        <p class="tp-ek__fehler" id="tp-ek-fehler-{{ tp_ek_id }}" role="alert" data-fehler hidden></p>
         {%- comment -%} Eckradius: reine Auftragsangabe, ohne Einfluss auf Preis und Kante {%- endcomment -%}
         {%- if tp_ek_formen contains 'abgerundete-ecken' -%}
           <div class="tp-ek__radius" role="radiogroup" aria-label="Eckradius" data-radius hidden>
@@ -339,10 +366,8 @@
         <div class="tp-ek__groessen-wrap" data-groessen-wrap hidden>
           <p class="tp-ek__groessen-label">Beliebte Maßvorschläge</p>
           <div class="tp-ek__groessen" data-groessen></div>
-          <p class="tp-ek__groessen-hinweis">Ein Klick übernimmt die Maße. Auch diese {{ tp_ek_ph[2] }} fertigen wir erst nach Ihrer Bestellung.</p>
         </div>
         <p class="tp-ek__grenzen" id="tp-ek-grenzen-{{ tp_ek_id }}" data-grenzen></p>
-        <p class="tp-ek__fehler" id="tp-ek-fehler-{{ tp_ek_id }}" role="alert" data-fehler hidden></p>
         {%- unless tp_ek_wort == 'matte' -%}
           {% render 'tp-teppich-groessenhilfe' %}
         {%- endunless -%}
@@ -364,11 +389,20 @@
           endif
         endif
       -%}
-      {% render 'tp-einfass-kanten', product: product, bilder: block.settings, kettel_cent: tp_ek_kettel_cent %}
+      {%- capture tp_ek_kanten_html -%}
+        {% render 'tp-einfass-kanten', product: product, bilder: block.settings, kettel_cent: tp_ek_kettel_cent, nummer: tp_ek_nr_kante %}
+      {%- endcapture -%}
+      {{ tp_ek_kanten_html }}
+      {%- liquid
+        assign tp_ek_nr_band = tp_ek_nr_kante
+        if tp_ek_kanten_html contains 'data-schritt="kante"'
+          assign tp_ek_nr_band = tp_ek_nr_kante | plus: 1
+        endif
+      -%}
 
       {%- if tp_ek_band_wahl -%}
         <div class="tp-ek__schritt" data-schritt="band">
-          {% render 'tp-step-heading', number: 4, label: 'Bandfarbe' %}
+          {% render 'tp-step-heading', number: tp_ek_nr_band, label: 'Bandfarbe' %}
           <div class="tp-ek__baender" role="radiogroup" aria-label="Bandfarbe" data-baender></div>
           <p class="tp-ek__bandname" data-band-name>Bitte eine Farbe wählen</p>
         </div>
@@ -414,11 +448,6 @@
         "So rechnen wir" ist aus der Kundenansicht entfernt (Entscheidung des
         Inhabers 2026-09-20); gerechnet wird unveraendert im Skript.
       {%- endcomment -%}
-      {%- comment -%} Interner Link zur Kettel-Seite (SEO Phase 3): Kantenarten erklaert, auch fuer eigene Ware {%- endcomment -%}
-      {%- assign tp_ek_kettelseite = pages['kettelteppich-nach-mass'] -%}
-      {%- if tp_ek_art != 'raummass' and tp_ek_kettelseite.url != blank -%}
-        <p class="tp-ek__preishinweis tp-ek__kettelseite">Kantenarten im Vergleich, auch für eigene Ware: <a href="{{ tp_ek_kettelseite.url }}">Teppich ketteln lassen</a></p>
-      {%- endif -%}
       <div class="tp-ek__preis" aria-live="polite" data-rechnung hidden>
         <div class="tp-ek__summe"><span>Gesamtpreis für Ihr Maß</span><span class="tp-ek__summe-werte"><s class="tp-ek__summe-alt" data-summe-alt hidden></s><strong data-summe>–</strong></span></div>
         {%- comment -%}
@@ -429,7 +458,7 @@
         <p class="tp-ek__rechenzeile" data-rechenzeile hidden></p>
         {%- comment -%} Formzuschlag: nur wenn faellig, Text aus dem Skript (Endpreis enthaelt ihn) {%- endcomment -%}
         <p class="tp-ek__preishinweis" data-zuschlag-hinweis hidden></p>
-        <p class="tp-ek__preishinweis">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}Vom Hersteller nach Ihrem Maß {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Inklusive Zuschnitt und Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %} Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.{% if tp_ek_lieferzeit != blank %}<br>Lieferzeit: {{ tp_ek_lieferzeit | escape }}.{% endif %}</p>
+        <p class="tp-ek__preishinweis">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}Vom Hersteller nach Ihrem Maß {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Inklusive Zuschnitt und Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %}<br>Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.{% if tp_ek_lieferzeit != blank %}<br>Lieferzeit: {{ tp_ek_lieferzeit | escape }}.{% endif %}</p>
         {%- comment -%}
           Keine Rechenaufschluesselung in der Kundenansicht (Entscheidung 2026-09-20):
           sichtbar sind Endpreis und die zwei Hinweise, die den Preis erklaeren muessen.
@@ -454,7 +483,18 @@
       {%- if block.settings.widerruf_hinweis -%}
         {% render 'tp-widerruf-massanfertigung', art: 'teppich' %}
       {%- endif -%}
+      {%- comment -%}
+        Liefer- und Servicemeldungen (Farbe nicht lieferbar, Kettelung faellt aus)
+        stehen hier beim Kaufknopf, getrennt vom Massfehler am Feld.
+      {%- endcomment -%}
+      <p class="tp-ek__service" role="alert" data-service-hinweis hidden></p>
       <button type="button" class="tp-ek__cta" data-cta data-add-to-cart disabled hidden>In den Warenkorb</button>
+      {%- comment -%}
+        Solange ein Mass fehlt oder nicht passt, bleibt der Kaufknopf oben verborgen
+        und gesperrt (Sicherung). An seiner Stelle sagt dieser Knopf, was fehlt, und
+        fuehrt zum Massfeld. Er legt nichts in den Warenkorb.
+      {%- endcomment -%}
+      <button type="button" class="tp-ek__cta tp-ek__cta--offen" data-cta-hinweis hidden>Bitte Maße eingeben</button>
       {%- comment -%}
         Befestigungs-Tipp bei allen selbst zugeschnittenen Kanten (Inhaber 2026-10-12:
         erst gekettelt, dann auch Einfassband, Paspel, Cover): frisch ausgerollt ist der
@@ -539,6 +579,15 @@
           <figure class="tp-ek__schema">{{ tp_ek_vorschau_inhalt }}</figure>
         </details>
       <a href="{{ routes.cart_url }}" class="tp-ek__warenkorb" data-warenkorb hidden>Warenkorb ansehen</a>
+      {%- comment -%}
+        Interner Link zur Kettel-Seite (SEO Phase 3): Kantenarten erklaert, auch fuer eigene
+        Ware. Seit 2026-12-04 unter dem Warenkorb-Knopf (Inhaber: Kaufbereich frei), damit
+        zwischen Massen und Knopf nur noch Preis und Hinweise zum Preis stehen.
+      {%- endcomment -%}
+      {%- assign tp_ek_kettelseite = pages['kettelteppich-nach-mass'] -%}
+      {%- if tp_ek_art != 'raummass' and tp_ek_kettelseite.url != blank -%}
+        <p class="tp-ek__preishinweis tp-ek__kettelseite">Kantenarten im Vergleich, auch für eigene Ware: <a href="{{ tp_ek_kettelseite.url }}">Teppich ketteln lassen</a></p>
+      {%- endif -%}
     </div>
 
     {%- if tp_ek_mit_anfrage -%}

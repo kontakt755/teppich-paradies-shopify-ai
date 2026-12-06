@@ -22,9 +22,29 @@
       "
     >
       {% content_for 'blocks' %}
+      {%- comment -%}
+        Paket 3 (Shop Next Level): Wege weiter - Bereiche inklusive Teppiche
+        und Teppich nach Mass, Telefon, WhatsApp, Muster (wie Keine-Treffer
+        der Suche, eine Quelle: snippets/tp-suche-auswege).
+      {%- endcomment -%}
+      {% render 'tp-suche-auswege', mitte: true %}
     </div>
   </div>
 </div>
+
+{% stylesheet %}
+  /* Produktliste "Vielleicht passt eines davon" (geteilter Abschnitt product-list)
+     in derselben Spalte wie Kopf und Inhalt: Container minus Rand, x=124 bei 1440 px
+     statt 40 px (Raster von snippets/tp-gestaltung.liquid). */
+  @media screen and (min-width: 1100px) {
+    main:has(.tp-auswege--mitte) .ui-test-product-list .section--page-width {
+      grid-template-columns:
+        minmax(var(--tp-pad, 24px), 1fr)
+        minmax(0, calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px)))
+        minmax(var(--tp-pad, 24px), 1fr);
+    }
+  }
+{% endstylesheet %}
 
 {% schema %}
 {

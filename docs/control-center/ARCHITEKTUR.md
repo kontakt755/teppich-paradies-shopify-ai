@@ -633,6 +633,20 @@ leise Zeile „Rohertrag unbekannt“.
 - **Sammellieferung:** Die Fracht wird nur auf die neue Lieferung geteilt, frühere Bestelltage tragen sie voll. Die Mindermenge zählt je Bestellung; das kann unter der Sammellieferung liegen und steht dann als Anmerkung da.
 - **Lieber keine Zahl:** „Rohertrag unbekannt“ statt einer Zahl, sobald ein Kostenteil fehlt oder der Fall nicht sicher rechenbar ist (`unsicherheiten()`): Fertigmaß unlesbar, unbekannte Form, Menge passt nicht zum Maß oder Maßprüfung offen, Wunschmaß-Rechner (Maß nur in den Properties), Ketteln außerhalb unseres Kettlers, Ketteln rund oder oval, Einfassung ohne hinterlegte Kosten, bearbeitete Ware ohne Vermerk zum Weg. Übersteigen schon die bekannten Kosten den Verkauf, sagt das der Kopf. Eigene Fahrt im Liefergebiet bleibt eine Anmerkung, sie blockiert die Zahl nicht.
 - **Gegenrechnung „Wer kettelt?“ (Benutzer 2026-11-12):** Sind beim Lieferanten `kosten.kettelnJeLfm` und beim Kettler die Preise hinterlegt, rechnet `kettelwegVergleich()` je Bestellung beide Wege: Lieferant kettelt und liefert direkt (Ketteln je Meter, Fracht einmal je Lieferung) gegen eigenen Weg (Kettler, Versand als eine Rolle bis `SCHWELLEN.rolleKg` = 30 kg, darüber je Teppich; mit `kosten.abholungZumKettler` ohne Fracht und Mindermenge, weil wir abholen). Der eigene Weg wird erst ab `SCHWELLEN.kettelwegEuro` (30 €) Ersparnis empfohlen, darunter der Lieferant. Die Empfehlung ersetzt an der Frage im Bestelldialog die Faustregel „über 200 cm meist Lieferant“; Beträge sieht nur der Inhaber. Fehlt ein Preis oder der Versandtarif, bleibt es bei der Faustregel. Geht andere Ware desselben Lieferanten ohnehin direkt, zählt seine Fracht nicht als Ersparnis.
+- **Kettler-Weg mit Abholung (Inhaber 2026-12-05):** Die Kostenrechnung nahm für einen Lieferanten mit
+  `kosten.abholungZumKettler` schon Abholung an, die Bestellmail bat aber weiter um Lieferung an den Kettler. Seitdem
+  gibt es je Lieferant `ware.kettlerAbholort` (Text, geprüft in `pruefeLieferant`): Steht er, schreibt `wareMail()` auf
+  dem Kettler-Weg „zur Abholung – bitte nicht liefern“, nennt den Abholort statt der Anschrift des Kettlers, fragt nach
+  dem Tag der Abholbereitschaft und setzt den Betreff „Abholung <Ort>“; Zuschnittmaß und „nicht ketteln“ bleiben.
+  `leseLieferkosten()` wertet den Abholort wie den alten Schalter, auch bei einem Lieferanten ohne Kostensätze (alles
+  andere bleibt dort unbekannt, `anKundenNurImLiefergebiet: null`); der Schalter ohne Abholort steht als Fehler in den
+  Stammdaten, weil die Mail dann noch liefern ließe. `lieferziel` und der Vermerk `ueber` bleiben `kettler` – es gibt
+  keinen neuen Weg und keinen neuen Schritt. Beim Bestellen schreibt der Server den Abholort aus den Stammdaten des
+  Lieferanten der Position an den Eintrag (`abholort`, `kettlerAbholortFuer()` in `scripts/dashboard-api.mjs`); damit
+  bleiben vorher bestellte Positionen „unterwegs zum Kettler“. Alle Texte lesen ihn nur über `kettlerAbholort()`
+  (`lib/lieferweg.mjs`), das ihn an `ueber: 'kettler'` bindet: Auftragsfluss, Zeile „Je Lieferant“, Band im Einkauf,
+  nächster Schritt im Verlauf (`stand.abholung`), Hinweis „Rechnung am Versandtag“. Was abgeholt wird, zählt im Hinweis
+  „Zwei Lieferungen“ nicht als Lieferung.
 - **Grenzen des Modells:** Paketmaße und Gewicht sind Annahmen (2 kg/m², Rollendurchmesser aus der langen Seite).
   Die EK-Liste ist teils abgeleitet und kann unter echten Rechnungen liegen. Schwellen stehen in `SCHWELLEN`.
   Scheitert die Schätzung, geht der Dialog ohne sie auf (`kostenWarnungFehlt`).
@@ -2014,8 +2028,8 @@ abgehakt, ist es mit Shopify synchron“. Neuer Reiter **Einkauf › Belege** (`
   abgeleitet, ohne die Ablage umzuschreiben.
 - **Ablage**: `$TP_PRIVAT_DIR/lieferbelege/belege.json` (`operations/lib/lieferbelege.mjs`), 0600, jede
   Änderung unter einer Sperrdatei (`mitSperre`), beschädigte Datei = Fehler statt leer. Gesichert von
-  `daten:sichern`. **Nie** ein Schreiben in `auftragsstatus.json`: ein Beleg ist ein Hinweis, den Schritt
-  setzt ein Mensch im Einkauf.
+  `daten:sichern`. Den **Schritt** einer Position setzt weiter nur ein Mensch. Seit 04.12.2026 gibt es genau
+  einen engen Schreibweg in `auftragsstatus.json`: die Belegvermerke (Unterabschnitt „Beleg-gestütztes Abhaken“).
 - **API**: `GET /api/einkauf/belege` (alle Rollen) liefert Belege mit Lieferant und Zuordnung, den
   Abgleich je Auftrag × Lieferant (AB, Lieferschein, Stand bei uns, Shopify-Versandstatus, Hinweise
   `storno`, `lieferschein_offen`, `shopify_offen`, `shopify_weiter`) und die Abweichungen.
@@ -2043,8 +2057,206 @@ abgehakt, ist es mit Shopify synchron“. Neuer Reiter **Einkauf › Belege** (`
   werktags länger als vier Stunden kein Lauf kam oder der Lauf unvollständig war).
 - **Tests**: `docs/ai-dashboard/tests/lieferbelege.test.mjs` (Erkennen, Bezüge, Zuordnung, Vorgang,
   Abgleich, Ablage mit Sperre und beschädigter Datei, API, Rollen am Server) – nur Pseudonyme.
-- **Offen**: Anhänge (PDF) liest der Lauf nicht – Nummern nur aus Betreff, Text und Dateinamen. „AB
-  fehlt seit N Tagen“ ist bewusst keine Regel, solange die Abdeckung des Postfachs nicht belegt ist.
+- **Offen**: „AB fehlt seit N Tagen“ ist bewusst keine Regel, solange die Abdeckung des Postfachs nicht
+  belegt ist. (PDFs von AB und Rechnung werden seit 13.11./04.12.2026 gelesen, siehe unten.)
+
+### Beleg-gestütztes Abhaken (Benutzer 04.12.2026, #2613)
+
+Das Verkaufsteam will, dass Bestellungen aus Lieferantenbelegen weitergeführt werden, ohne dass jemand jede AB
+und jede Rechnung von Hand abhakt. Mit Codex und Gemini abgestimmt, in drei Stufen:
+
+| Stufe | Was passiert | Wer klickt |
+|---|---|---|
+| 1 | Bei **sicherer** Zuordnung trägt der Dienst an der Position ein: „AB da“ (Datum, Liefertermin laut AB als Vorschlag), „Rechnung da“ (Datum) | niemand |
+| 2 | Lieferant berechnet laut Team am Versandtag (`rechnungAmVersandtag: true`): Zeile zeigt „vermutlich versendet (Rechnung vom …)“ mit „Versand buchen“ und „stimmt nicht“ | ein Klick, gebucht wird im Versand-Dialog |
+| 3 | Echte Versandmeldung mit Sendungsnummer setzt intern „versendet“ | **noch nicht** – nur Messung, Entscheidung ab 18.12.2026 |
+
+**Was der Dienst schreiben darf – und was nie.**
+
+- **Darf:** `belegvermerke` an einer vorhandenen Position mit Schritt: `ab { belegId, datum, menge, liefertermin?,
+  quelle: 'beleg', grund, erfasstAm }` und `rechnung { …, amVersandtag }`. Einziger Schreibweg:
+  `setzeBelegvermerke` (`operations/lib/auftragsstatus.mjs`), angestoßen von `belegvermerkeNachziehen` im
+  Dashboard-Dienst (minütlich geprüft, gerechnet nur nach einer Änderung an Belegen, Bestellungen, Auftragsfluss,
+  Stammdaten oder Schalter). Der Postfach-Lauf selbst schreibt weiter nur `belege.json` – so bleibt der
+  Dashboard-Dienst der einzige Schreiber der Statusdatei.
+- **Nie (Stufe 1 und 2; Stufe 3 siehe unten):** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
+  `beschaffung.liefertermin` füllen (bestätigt ist eine AB erst mit dem Klick „AB prüfen“; der Termin laut AB ist dort
+  nur vorbelegt, das To-do „Auftragsbestätigung prüfen“ bleibt), einen Eintrag anlegen, `aktualisiertVon` ändern,
+  `fulfillmentCreate` auslösen, eine Mail schicken.
+- **Stopp** (dann bleibt alles wie bisher: To-do und Klick): Zuordnung nur als Vorschlag, Sammelbeleg über mehrere
+  Bestellungen, Absender ohne Lieferant, offener Storno, Teillieferung/Teilrechnung laut Beleg, mehrere verschiedene
+  Belege derselben Art (gleiche Vorgangsnummer = geänderte Fassung, die neueste gilt), Position steht nicht auf dem
+  Beleg oder mit kleinerer Stückzahl, mehrere Positionen ohne lesbare Mengen, Beleg von vor der Bestellung,
+  AB mit geprüfter Mengenabweichung, zurückgenommener Vermerk. Regeln: `planeVermerke`
+  (`docs/ai-dashboard/lib/belegvermerke.mjs`).
+- **Gegenbeleg nach dem Vermerk** (Codex-Review #2620): Jeder Lauf prüft bestehende Vermerke gegen den heutigen
+  Stand. Kommt später ein Storno, wird die Zuordnung gelöst oder nennt das PDF eine Teilrechnung, bekommt der Vermerk
+  `gesperrt { am, grund }` – er bleibt im Verlauf nachvollziehbar, trägt aber keinen Hinweis und keinen Text mehr.
+  Wird der Beleg wieder gültig, hebt der nächste Lauf die Sperre auf. Zwei Positionen mit derselben Artikelnummer
+  teilen sich nie eine Belegzeile (gestoppt).
+- **Protokoll und Rücknahme:** jeder Vermerk steht mit „Belegdienst“ und Beleg im `verlauf` der Position.
+  `nimmBelegvermerkZurueck` (API `POST /api/einkauf/auftragsstatus`, `aktion: 'belegvermerk'`, `schritt: 'zurueck'`,
+  `art`) entfernt ihn und merkt den Beleg unter `zurueck` – der nächste Lauf setzt ihn nicht wieder. „Zurück auf
+  offen“ nimmt die Vermerke mit in den Verlauf. Wiederholte Läufe ändern nichts (die Datei wird dann nicht geschrieben).
+- **Schalter:** `$TP_PRIVAT_DIR/lieferbelege/einstellungen.json` `{ "vermerke": "aus" | "trocken" | "scharf" }`
+  (`npm run -s belege -- schalter [wert]`). Ohne Datei **trocken** (zählt, schreibt nichts), unlesbar = aus.
+  Probelauf von Hand: `npm run -s belege -- vermerke`. Zahlen des letzten Laufs: `lieferbelege/vermerke-stand.json`.
+
+**Stufe 2.** `versandVorschlag` (dieselbe Datei) zeigt den Hinweis nur bei Schritt „Bestellt“, Rechnungsvermerk mit
+`amVersandtag: true` und ohne „stimmt nicht“. Knopf „Versand buchen“ nur, wenn das Lieferziel der Kunde ist **und**
+beim Bestellen vermerkt wurde (Lieferweg Hersteller → Kunde/Baustelle). Geht die Ware zum Kettler oder zu uns, heißt
+es „vermutlich unterwegs zu uns“ – ohne Versandknopf, denn das ist keine Kundenlieferung. Bei Großhändlern (`false`)
+und nicht geprüften Lieferanten (leer) gibt es keinen Hinweis; die Rechnung ist dort Buchhaltung. Anzeige:
+Grund `vermutlich_versendet` der Bestell-Ampel (`lib/bestell-zusatzgruende.mjs`, gelb; die Regel dort liest die
+Belegvermerke der Zeile, die Ansicht bleibt unberührt). „Versand buchen“ öffnet den vorhandenen
+Versand-Dialog mit dieser Position; „stimmt nicht“ verwirft den Hinweis (`schritt: 'verwerfen'`). Ein Grund darf
+dafür mehrere Knöpfe liefern (`knopf` gibt eine Liste, `aktion` kommt beim Klick zurück). Gewinnt an der Ampel ein
+anderer Grund (z. B. „Überfällig“ oder „Abgehakt, Versand nicht gebucht“), steht der Hinweis als eigene Zeile
+darunter (`nebenGruende` in `ansichten/kunden/bestellungen.mjs`, gilt für jeden Zusatzgrund mit Knopf).
+`rechnungAmVersandtag` ist eine **Erfahrung des Teams**, kein Beleg – deshalb die Messung.
+
+**Stufe 3, stilles Abhaken (Benutzer 04.12.2026).** Auslöser „Rechnung und Versandmeldung“, Wirkung „auch Versand in
+Shopify buchen“. `stillBuchung` (`lib/belegvermerke.mjs`) erlaubt die Buchung nur für bestellte Ware, deren
+Lieferziel Kunde **beim Bestellen vermerkt** wurde (die Stammroute reicht nicht), mit sicher zugeordneter
+Versandmeldung (Lieferschein/Avis, neuer Belegvermerk `versand` „Versandmeldung da“) oder Rechnung eines Lieferanten
+mit `rechnungAmVersandtag: true`. Nie bei Mustern, Ware zu uns/zum Kettler/aus dem Lager, gesperrtem Vermerk oder
+nach „stimmt nicht“. Ein Avis zählt nur mit Sendungsnummer (sonst ist es eine Terminankündigung). Geprüft wird gegen
+den heutigen Plan (`planeStillBuchungen`): der auslösende Beleg muss noch sicher zugeordnet und sein PDF gelesen
+sein, und ein Stopp gleich welcher
+Belegart an der Position oder Bestellung (Teillieferung, Storno, Sammelbeleg, Widerspruch, mehrere Positionen ohne
+lesbare Mengen) hält auch die Buchung über den anderen Beleg an. Kündigt die Versandmeldung den Versand
+erst an („erfolgt am …“, „voraussichtlich“), bucht sie nicht. **Locker oder streng:** Der Benutzer hat am 04.12.2026
+in Kenntnis von vier offenen P1 des Codex-Reviews die lockere Fassung gewählt – ohne Mengen- und PDF-Prüfung. Die
+strenge Fassung (`"stillStreng": true` in `lieferbelege/einstellungen.json`) verlangt zusätzlich eine Belegzeile zur
+Position mit mindestens der bestellten Menge und kein ungelesenes PDF. Bekannte Lücken der lockeren Fassung: eine
+Versandmeldung „wird morgen versendet“ mit Sendungsnummer, Teilmengen ohne Schlüsselwort, Mengen in fremder Einheit. `belegStillBuchen` (`scripts/dashboard-api.mjs`) läuft im Dienst nach dem Vermerklauf und ruft je Position
+`auftragsSchrittSetzen` mit Schritt „raus“ – derselbe Weg wie der Versand-Dialog: lokaler Schritt
+(`rausVon: Belegdienst`, Notiz „Still abgehakt laut Beleg: …“), dann Shopify-Versand **mit Versandmail an den
+Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchungen je Lauf. Schalter `still` in
+`lieferbelege/einstellungen.json` (`npm run -s belege -- schalter still [wert]`; fehlt er: trocken; nie schärfer als
+`vermerke`), Probelauf `npm run -s belege -- still`. Die Messung zählt still Abgehaktes eigens (`still`), nicht als
+bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt „Zurück auf offen“ lokal zurück, die
+Versandmail an den Kunden nicht.
+
+**Hersteller-Rechnung lesen und direkt buchen (Benutzer 04.12.2026: „wenn Rechnung vom Hersteller kommt, ist es
+immer schon raus – immer automatisch abhaken“).** Anlass: Eine Bestellung blieb offen, obwohl die Rechnung da war –
+die Nummer stand nur im PDF, ohne „#“. Seitdem liest `belege -- uebernehmen` aus jedem Beleg-PDF (Stand `pdf.v: 2`,
+ältere im Zeitfenster einmal neu): unsere Bestellnummer auch aus „Ihre Referenz: 1213“, „Ihre Kommission: 1129“ und
+„Referenznummer … '1198-Name“ (`pdfNummern`), das Lieferziel aus Versand-/Lieferanschrift (`pdfLieferziel`: fremde
+Postleitzahl = Kunde, nur unsere = wir → `pdf.anKunde`) und die Sendungsnummer („Track.No“, `pdfSendung`). Gespeichert
+werden nur diese Angaben, nie der PDF-Text. `planeDirektBuchungen` (`lib/belegvermerke.mjs`) bucht dann ohne Schritt
+„Bestellt“ und ohne Vermerk des Lieferziels: Rechnung eines Lieferanten mit `rechnungAmVersandtag: true`, genau
+einer Bestellung sicher zugeordnet, die Postleitzahl der Lieferadresse der Bestellung steht im Anschriftfeld der
+Rechnung (`pdf.lieferPlz`; eine fremde PLZ allein reicht nicht – sie könnte der Kettler sein), kein vermerkter
+Lieferweg zu Kettler/Laden/Lager, keine Teilrechnung, nicht vor der Bestellung, nur eine Rechnung dieses Lieferanten
+zur Bestellung, kein Stopp und kein Storno. Mehrere Positionen brauchen je eine Belegzeile mit voller Menge;
+`stillStreng` verlangt sie immer. Gebucht werden die offenen Positionen dieses (oder eines ungeklärten) Lieferanten
+samt Eigenleistungen; Positionen anderer Lieferanten bleiben offen. Je Bestellung und Beleg eine Buchung (eine
+Versandmail); ist der Beleg älter als zehn Tage, wird ohne Kundenmail gebucht. Mehrere Positionen ohne lesbare
+Mengen bleiben beim Klick (Hersteller berechnen Positionen teils einzeln).
+
+**Avisierung an den Kunden (Benutzer 04.12.2026).** Derselbe Weg gilt für die Avisierung eines Lieferanten mit
+`avisIstVersand: true` in den Stammdaten (derzeit Lieferant A): „… wird Ihnen angeliefert! Adresse: …“. Sie zählt nur,
+wenn sie genau einer Bestellung sicher zugeordnet ist und Postleitzahl und Straße samt Hausnummer der Lieferadresse
+der Bestellung in der Adresse der Mail stehen (`avisAnKunde`) – die meisten Avisierungen gehen an uns oder den
+Kettler (der auch im Ort des Kunden sitzen kann), „steht zur Abholung bereit“ zählt nie. Ein genannter Anliefertag
+darf höchstens vier Tage nach der Mail liegen (`avisTerminNah`), sonst ist es eine Terminankündigung. Zwei
+Avisierungen mit verschiedenen Vorgängen zur selben Bestellung – auch eine davon an uns – sind Teillieferungen (Klick);
+ohne Mengenzeilen bucht der Dienst nur bei einer einzigen Warenposition. Im Vermerklauf wird eine solche Avisierung
+zum Vermerk „Versandmeldung“, auch ohne Sendungsnummer und trotz „Anlieferung am …“; liegt daneben ein Lieferschein,
+gilt der Lieferschein.
+
+**Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
+freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
+ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer
+(`refs.pdfNummern` – der Lieferant druckt sie als Kommission) und bei einer AB den Liefertermin. Eine Nummer im PDF
+ordnet so streng zu wie eine im Betreff: sicher nur, wenn **jede** Nummer eine Bestellung mit Ware dieses hinterlegten
+Lieferanten ist, sonst Vorschlag. Steht im PDF „Teilrechnung“/„Teillieferung“/„Restmenge“ (nicht die Mehrzahl aus
+den Lieferbedingungen), merkt sich die Ablage `pdf.teil` – das stoppt die Automatik wie ein Teil-Hinweis in der Mail.
+Gespeichert werden nur Nummer, Termin, dieses Kennzeichen und „gelesen“, nie der PDF-Text.
+
+**Messung** (`npm run -s belege -- messung`, nur Kennungen und Zahlen): je Lieferant Vorschläge bestätigt (danach
+wirklich als versendet bzw. eingetroffen gebucht) / verworfen („stimmt nicht“) / offen, Trefferquote, Kalendertage
+zwischen Rechnungsdatum und unserer Buchung – auch für Lieferanten ohne Vorschlag, daran zeigt sich, ob „Rechnung am
+Versandtag“ stimmt. Als Vorschlag zählt nur, was als Hinweis wirklich zu sehen war: eine Rechnung, die erst nach der
+Buchung erfasst wurde, steht getrennt als „nachträglich“. Versandmeldungen mit Sendungsnummer (`sendung` am Beleg, aus dem Mailtext) werden nur erfasst und
+gezählt. Der Sekretär-Bericht nennt in seinen Bündeln eine Zeile „Belege: x Belegvermerke gesetzt, y Vorschläge offen“.
+
+**Tests:** `docs/ai-dashboard/tests/belegvermerke.test.mjs`, `operations/tests/belegvermerke.test.mjs`
+(Fehlzuordnung, Teilmenge, Kettler-Ziel, Großhändler, Wiederholungslauf, Rücknahme, Trockenmodus, Messung).
+
+**Lieferzeit laut Auftragsbestätigung (Inhaber 05.12.2026: „wenn ein Kunde anruft, direkt sehen: AB erhalten, soll
+dann und dann kommen“).** Anlass: Eine AB nannte „Liefertermin ca. Ende KW 51 abgehend“ – das PDF war nie gelesen
+worden (Fenster 7 Tage), der Tabellenabstand hätte die Erkennung ohnehin verfehlt, und „Komm.: 1234 Name“ galt nicht
+als Bestellnummer. Seitdem:
+
+- **Erkennung** in `docs/ai-dashboard/lib/ab-termin.mjs` (rein): `abAngabenAusText` liefert `liefertermin`
+  („JJJJ-MM-TT“, eine Kalenderwoche als ihr Freitag) und `angaben { kw?, ungefaehr?, art?: versand|ankunft|abholung,
+  wortlaut?, versandart? { text, weg: paket|spedition|lkw|abholung, dienst? }, hinweise?, offen? }`. Nur diese feste
+  Form wird gespeichert (`saubereAngaben`), nie freier Belegtext. `lieferterminAusText` (alt) ruft dieselbe Erkennung.
+  Im Zweifel kein Ergebnis: ohne Jahresangabe gilt das Folgejahr nur, wenn der Tag im Belegjahr mehr als 180 Tage
+  zurückliegt (ein knapp verpasster Termin ist keiner in einem Jahr); das Datum hinter „laut Bestellung vom …“ ist kein
+  Termin; „KW 53“ zählt nur in Jahren mit 53. Woche; verneinte Versandarten und das Gegenteil eines Zustellhinweises
+  („Ablagegenehmigung: nicht erforderlich“) zählen nicht.
+- **Ablage:** am Beleg `lieferangaben` (aus dem Mailtext beim Übernehmen, sonst aus dem PDF: Stand `pdf.v: 3`,
+  `pdf.termin: true`, wenn der Termin aus dem PDF kam). Wessen Termin gilt, dessen Angaben gehen vor, die andere
+  Quelle ergänzt nur; `pdf.mail` merkt sich, was der Mailtext sagte, damit ein späteres Neulesen des PDF es nicht
+  verliert. Eine AB wird `AB_PDF_TAGE` (30) nachgelesen, alle anderen
+  Arten weiter 7 Tage; nicht gefundene Mails zählt `pdfFehlt`, nach `PDF_VERSUCHE` (3) ist Schluss.
+  `belege -- pdf-angaben --tage n --max n` weitet das Fenster nur für ABs.
+- **Vermerk:** `planeVermerke` reicht die Angaben durch, `setzeBelegvermerke` schreibt `belegvermerke.ab.angaben`
+  (gleiche Angaben schreiben nichts neu). Die Regel „Beleg von vor der Bestellung“ gilt für eine AB nicht, wenn sie
+  nach der Kundenbestellung kam und die Position nie zurückgesetzt wurde (`zurueckGesetztAm`): bestellt wird oft per
+  Mail und erst später eingetragen. Für Rechnung und Versandmeldung bleibt sie streng. Was der Dienst nie darf,
+  bleibt unverändert – die Angaben bestätigen nichts.
+- **Anzeige:** `abAuskunft(eintrag)` (nur Schritt „bestellt“; der unter „AB prüfen“ bestätigte Termin geht vor dem
+  gelesenen, ein gesperrter Vermerk zählt nicht; „AB geprüft“ nur mit `beschaffung.ab`, ein Termin aus dem
+  Wareneingang heißt „Termin bestätigt“, `ausAb: false`) speist Kunden › Bestellungen (`abInfoHtml`), den Hinweis am
+  Verlaufsschritt „bestellt“ (`operations/lib/auftragsverlauf.mjs`) und `beschaffungText` im Einkauf.
+- **Abgleich mit dem Shop:** `docs/ai-dashboard/lib/lieferzeit-abgleich.mjs` (rein). Der Server hängt je Warenposition
+  den Text der Produktseite an die Bestellzeile (`shopLieferzeit`, aus dem Lexikon-Feld `lieferzeit`).
+  `lieferzeitAbgleich` rechnet Tage von der Kundenbestellung bis zur geschätzten Ankunft (`ankunftLautAb`: ab Werk plus
+  Laufzeit, über uns plus Weitergabe) gegen die Spanne im Shop: `passt` / `laenger` (mehr als `TOLERANZ_TAGE` über der
+  Spanne) / `kuerzer`. Ein „erst ab <Monat Jahr>“ im Shop-Text verlängert die Frist, verkürzt sie nie.
+  `lieferzeitBefunde` wird zum To-do `lieferzeit_shop` (Website, nur `BEFUND_NEU_TAGE` nach Eingang der AB),
+  `lieferzeitBericht` zur Auswertung `belege -- lieferzeiten` (alle ABs je Produkt, auch gelieferte Ware).
+- **Kunde:** `abKundenNachricht` baut den Text für den Dialog „Liefertermin an den Kunden“ (vorhandener `textDialog`:
+  kopieren oder Mailprogramm). Artikel mit derselben Auskunft und demselben Lieferweg stehen in einem Satz
+  (`terminNachrichtFuer`); Anlieferung bei uns und „abholbereit“ werden nicht als Tag beim Kunden genannt.
+  „Als mitgeteilt vermerken“ schreibt eine Notiz in den Verlauf (`KUNDE_INFORMIERT_VERMERK`); der Haken am Knopf gilt
+  nur, solange die Notiz denselben Termin nennt.
+- **Versand per Klick (Inhaber 05.12.2026):** „Jetzt per E-Mail senden“ im selben Dialog ruft
+  `POST /api/kunden/liefertermin-senden` (`kundenLieferterminSenden`, write-Liste, Rolle „lesen“: 403). Der Server
+  rechnet Text und Vermerk selbst (`terminNachricht` in `lib/lieferzeit-abgleich.mjs`, dieselbe Funktion wie im
+  Browser) und sendet über das Firmenpostfach (`operations/lib/smtp.mjs`, Zugang `nachfassen/postfach.json`).
+  Schutzregeln wie bei „Muster nachfassen“: Empfänger nur aus den Bestelldaten; nur mit Termin; hat sich der Termin
+  seit dem Öffnen geändert, 409; kein Platzhalter, kein leerer Text; Blindkopie ans Büro in der ersten Woche. Danach
+  schreibt der Server die Notiz in den Verlauf. Von selbst geht nie etwas raus – der Belegdienst schickt bei einer AB
+  weiterhin keine Mail.
+  - **Nichts doppelt:** Gesperrt ist, was der Kunde zuletzt bekommen hat – die jüngere Spur aus dem Protokoll
+    `nachfassen/liefertermin-versand.json` („sendet“ vor dem Senden, in der Sicherung) und dem Vermerk im Verlauf
+    (auch von Hand gesetzt). Verglichen wird je Termin (`terminSchonMitgeteilt` in `lib/ab-termin.mjs`, dieselbe Regel
+    für Haken und Dialog im Browser): Fällt nach einer Teillieferung eine Position aus dem Vermerk, geht der
+    unveränderte Rest nicht noch einmal raus; kommt ein Termin dazu, ändert er sich oder kehrt er zurück, darf er raus.
+  - **Abgelaufener Termin:** Liegt ein genannter Tag hinter uns (`terminVorbei`), lehnt der Server ab und der Dialog
+    zeigt keinen Senden-Knopf – erst beim Lieferanten nachfragen.
+  - **Unklarer Ausgang:** Bleibt die Antwort des Mailservers nach der Übergabe aus (`unklar` am Fehler aus
+    `operations/lib/smtp.mjs`), bleibt der Protokolleintrag „sendet“ und sperrt den Termin; nur eine eindeutige
+    Ablehnung („fehler“) gibt ihn wieder frei. Jedes Schreiben liest das Protokoll frisch und ändert nur den eigenen
+    Eintrag (`id`), damit zwei Sendungen zur selben Zeit sich nicht überschreiben.
+  - **Text geändert:** Auch „Im Mailprogramm öffnen“ nimmt den Text aus dem Feld (`bausteine/text-dialog.mjs`).
+- **Ampel (Inhaber 05.12.2026):** `warteAmpel` (`lib/ampel.mjs`) bleibt ruhig (`grund: 'imPlan'`, `abTermin`, `abBis`),
+  solange die Ware laut gelesenem AB-Termin noch unterwegs sein darf (`abErwartetBis`: der Termin, bei Versand ab
+  Werk plus `LAUFZEIT_TAGE`). Danach zählt wieder die Wartezeit ab „bestellt“ (`abVorbei`, der Tooltip nennt den
+  Tag). Rot „Termin vorbei“ bleibt dem bestätigten Termin vorbehalten; ein gesperrter Vermerk zählt nicht. Der
+  „Wartet auf andere“ (`lageVon` in `lib/todos.mjs`) zeigt dann kein Alter, sondern „… laut AB bis … erwartet“, und
+  „Termin vorbei“ an der Bestellzeile erscheint bei Versand ab Werk erst nach derselben Laufzeit. Der
+  nächste Schritt im Verlauf (`operations/lib/auftragsverlauf.mjs`) sagt dann „Im Plan – laut Auftragsbestätigung
+  bis … erwartet“ statt nach Tagen seit dem letzten Klick zum Nachhaken zu rufen (gilt ebenso für den bestätigten
+  Termin).
+
+**Tests dazu:** `docs/ai-dashboard/tests/ab-termin.test.mjs`, `docs/ai-dashboard/tests/lieferzeit-abgleich.test.mjs`,
+`docs/ai-dashboard/tests/liefertermin-mail-api.test.mjs` (Versand per Klick), `docs/ai-dashboard/tests/ampel.test.mjs`.
 
 
 **Einkauf über Verkauf (seit 2026-11-13).** Anlass war eine Bestellung, bei der die Auftragsbestätigung von Lieferant C
@@ -3256,6 +3468,66 @@ nicht, die Summe stünde sonst zweimal da. In jeder Gruppe stehen rote Umschläg
 Tests: `tests/ampel.test.mjs`, `tests/auftrags-ablauf.test.mjs`, `tests/todos.test.mjs`,
 `tests/api.test.mjs` (Lexikon-Filter), `operations/tests/bildrechte.test.mjs`, `operations/tests/lieferanten.test.mjs`,
 Packstation: `tests/muster-packen.test.mjs`, `tests/packstation-arbeitslisten.test.mjs`, `tests/packstation-gepackt-verschickt.test.mjs`.
+
+### Bestell-Ampel in Kunden › Bestellungen (04.12.2026, #2616)
+
+Benutzer 04.12.: Die Bestellliste zeigt je Bestellung **eine** Ampel. Punkt vorn, daneben immer der Grund als
+Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig bleibt ohne Farbe (leerer Ring), kein Grün.
+
+**Regel:** `bestellAmpel(zeile, opt)` in `lib/shop-bestellarbeit.mjs`, Rangfolge `BESTELL_GRUENDE` und
+`dringendsterGrund()` in `lib/ampel.mjs`. Die dringendste offene Position bestimmt die Farbe.
+
+| Stufe | Gründe (`grund`) |
+|---|---|
+| rot | `storno` offenes Storno vom Lieferanten (Belegabgleich) · `termin` bestätigter Liefertermin vorbei · `blockiert` Einkauf ungeklärt · `gesperrt` Muster kommt nicht · `rueckruf` · `ueberfaellig` ab 14 Tagen beim Lieferanten · `liegt` Ware vollständig bei uns und seit 7 Tagen nicht raus |
+| gelb | `bestellen` bezahlt, nicht bestellt (reine Musterbestellung erst nach 3 Tagen, vorher bestellt die Automatik) · `mass` · `eingetroffen` · `selbst` · `muster_da` · `nachhaken` 7–13 Tage · `haken` · `zahlung` seit 7 Tagen offen · `kontrolle` · Zusatzgründe |
+| ruhig | bestellt und im Zeitrahmen, unbezahlt unter Frist, frisch abgehakt, abgeschlossen |
+
+Kein falsches Rot: Fehlt nur die Bestellmenge und die Maßprüfung ist offen, ist es gelb („Maß prüfen“). Ein
+Kundentermin heute oder später (`zeile.kundentermin`, ISO-Datum; liefert das Modul Terminkarte) hält
+eingetroffene Ware ruhig; ist der Kunde informiert (`verlauf`), zählen die 7 Tage ab der Information. Eine
+Teillieferung wartet auf den Rest. Unbezahlte Bestellungen werden nie „zu bestellen“. Im Artfilter „Waren“
+(`art: 'ware'`) zählen nur Warenpositionen.
+
+**Von Hand abgehakt.** Ein Haken ohne Versandbuchung blendet 7 Tage aus (`hakenOhneVersandTage()`,
+`hakenUeberfaellig()`), danach steht die Bestellung gelb wieder in der offenen Liste („Abgehakt, Versand nicht
+gebucht“). Der alte Lieferantenstand dahinter färbt sie dann nicht rot.
+
+**Zwei Abschnitte** im Filter „Offen“: „Wir sind dran“ (rot, gelb) mit vollen Zeilen, darunter „Wartet auf
+Lieferant“ (ruhig) als Einzeiler, die sich aufklappen lassen. „Dringendes zuerst“ ist die Voreinstellung
+(`sortiereNachAmpel()` in `lib/kunden-bestellgruppen.mjs`: rot, gelb, ruhig, je die älteste zuerst); „Neueste
+zuerst“ steht als `bsort=datum` in der Adresse.
+
+**Lieferzeit je Lieferant.** `warteAmpel(…, { lieferzeitWerktage })` rechnet mit `schwellenFuerLieferzeit()`:
+gelb, sobald die übliche Lieferzeit abgelaufen ist (Werktage × 7/5, aufgerundet), rot eine Woche später; 5
+Werktage ergeben die bisherigen 7/14. Leere Stammdaten ändern nichts. Die Bestellliste reicht die Angabe über
+`lieferzeitFuer` durch (`zeilenAblauf()`, `einordnung()`, `verzugAmpel()`). Einkauf „Je Lieferant“/„Je Auftrag“,
+Heute und die Packstation rechnen weiter mit 7/14, bis sie dieselbe Angabe durchreichen. Die Umrechnung ist
+vorläufig und nicht vom Inhaber bestätigt.
+
+**Warnzeile.** Über der Liste steht „Stand nicht aktuell“, wenn die Bestelldaten älter als ihre Grenze sind
+(`lib/datenstand.mjs`, 30 Minuten) oder der Postfach-/Beleglauf überfällig oder unvollständig ist (`laufStand()`
+in `ansichten/einkauf/belege.mjs`, werktags 4 Stunden). So sieht „keine Warnung“ nicht wie „alles gut“ aus.
+Stornos und Postfachstand lädt die Ansicht nur für Rollen mit Zugriff auf den Einkauf.
+
+**Einhängepunkt für andere Module: `lib/bestell-zusatzgruende.mjs`.** Wer einen Grund ergänzt, trägt ihn in
+`ZUSATZGRUENDE` ein und fasst weder Regel noch Ansicht an:
+
+```js
+{ id: 'termin_offen', stufe: 'gelb', wort: 'Termin offen', handgriff: 'Liefertag mit Kunde ausmachen',
+  wann: 'heute',                                   // optional
+  trifft: (zeile, { jetzt }) => zeile.terminOffen === true,   // false | true | { wort?, handgriff?, wann?, tage?, stufe?, titel? }
+  knopf: zeile => ({ text: 'Termin eintragen', href: '#/…' }), // optional; ohne href ruft der Klick `klick`
+  klick: async (zeile, { neuLaden, toast }) => { … } }         // optional, nur im Browser
+```
+
+`zeile` ist eine Zeile aus `/api/kunden/bestellungen`. Fehlt das Feld (Modul noch nicht gemergt), liefert `trifft`
+false und es passiert nichts; ein werfender Eintrag wird übersprungen. Vorbelegt sind `termin_offen`
+(`zeile.terminOffen`) und `vermutlich_versendet` (`zeile.vermutlichVersendet`), je `true` oder ein Objekt mit
+eigenem Wort. Zusatzgründe stehen bei gleicher Stufe hinter den festen. Tests, die die Ansicht ohne Importe in
+einem vm-Kontext laden, spreizen `bestellAmpelKontext` aus `tests/_bestellansicht-kontext.mjs`.
+
+Tests: `tests/bestell-ampel.test.mjs`, `tests/bestellungen-arbeitsfilter.test.mjs`.
 
 ## Lieferantenstand je Position (seit 06.11.2026)
 

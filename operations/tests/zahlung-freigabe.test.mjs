@@ -142,3 +142,24 @@ test('nichts zu zahlen: keine Karte, keine Nachricht', async () => {
   assert.equal(r.schritt, 'nichts-zu-zahlen');
   assert.equal(offeneFreigaben(privat, FREITAG_10).offen.filter(k => k.quelle === 'zahlung').length, 0);
 });
+
+test('Auszug zu alt: Telegram-Bitte nennt Downloads und den Chat-Weg, nur Zahlen', async () => {
+  const privat = privatOrdner();
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'telegram.json'), JSON.stringify({ token: '1:test', chatId: '1' }), { mode: 0o600 });
+  const gesendet = [];
+  const r = await autoLauf({ privat, jetzt: FREITAG_10, lauf: fakeLauf({ auszugBis: '2026-11-19' }).lauf, telegramSenden: async m => { gesendet.push(m.text); } });
+  assert.equal(r.schritt, 'auszug-fehlt');
+  assert.match(gesendet[0], /Kontoauszug fehlt – bitte Commerzbank-Umsätze als CSV hier im Chat senden oder in Downloads speichern \(letzte Buchung 2026-11-19\)/);
+
+  // Gleicher Tag: keine zweite Nachricht. Naechster Tag vor 9 Uhr: noch nicht. Ab 9 Uhr: genau eine Erinnerung.
+  const lauf = fakeLauf({ auszugBis: '2026-11-19' }).lauf;
+  const senden = async m => { gesendet.push(m.text); };
+  assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-04T15:00:00Z'), lauf, telegramSenden: senden })).schritt, 'unveraendert');
+  assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-05T06:00:00Z'), lauf, telegramSenden: senden })).schritt, 'unveraendert');
+  assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-05T08:00:00Z'), lauf, telegramSenden: senden })).schritt, 'erinnert');
+  assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-05T09:00:00Z'), lauf, telegramSenden: senden })).schritt, 'unveraendert');
+  assert.equal(gesendet.length, 2);
+  assert.match(gesendet[1], /^Erinnerung Sammelüberweisung: Kontoauszug fehlt noch – bitte Commerzbank-Umsätze als CSV hier im Chat senden/);
+  assert.ok(!/DE\d{2}/.test(gesendet.join(' ')), 'keine IBAN');
+});

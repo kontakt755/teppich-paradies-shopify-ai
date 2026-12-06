@@ -108,15 +108,31 @@
         data-singleton="{{ product.has_only_default_variant }}"
         data-single-option="{{ has_single_option }}"
       >
+        {%- liquid
+          # Shop Next Level, Paket 7: Name ohne die angehaengten Rollenbreiten
+          # ("Vallora Teppichboden 400cm 500cm" -> "Vallora Teppichboden"), wie
+          # die Seitenueberschrift. Breite und Farbe nennt die Zeile darunter.
+          # Gekuerzt wird nur, wenn hinter "Teppichboden" eine Zahl folgt; der
+          # Produkttitel in Shopify bleibt unveraendert.
+          assign tp_pi_titel = product.title
+          if product.title contains ' Teppichboden '
+            assign tp_pi_titel_teile = product.title | split: ' Teppichboden '
+            assign tp_pi_titel_rest = tp_pi_titel_teile | last | slice: 0, 1
+            if tp_pi_titel_teile.size == 2 and '0123456789' contains tp_pi_titel_rest
+              assign tp_pi_titel = tp_pi_titel_teile | first | append: ' Teppichboden'
+            endif
+          endif
+        -%}
         <p
           class="sticky-add-to-cart__title"
           data-testid="sticky-product-title"
         >
-          {{ product.title | escape }}
+          {{ tp_pi_titel | escape }}
         </p>
         {%- comment -%}
-          Gesamtpreis des Rechners am Handy (Kaufanalyse 26.11.2026). Fuellt
-          assets/sticky-add-to-cart.js mit dem Text des Rechners.
+          Gesamtpreis des Rechners (Kaufanalyse 26.11.2026, seit Shop Next
+          Level Paket 7 auch am Desktop). Fuellt assets/sticky-add-to-cart.js
+          mit dem Text des Rechners.
         {%- endcomment -%}
         <p class="sticky-add-to-cart__gesamt" data-testid="sticky-total-display" hidden>
           <span class="visually-hidden">Gesamtpreis</span>
@@ -241,22 +257,72 @@
 %}
 
 {% stylesheet %}
+  /* Shop Next Level, Paket 7: Die Leiste liegt auch am Desktop ueber die
+     volle Breite am unteren Rand, ihr Inhalt im Seitenraster. Vorher schwebte
+     sie als 600 px breite Karte mitten ueber dem Inhalt (Galerie-Miniaturen,
+     Fehlertexte, Tabellenzeilen). Flaeche ohne Verlauf und Glas-Effekt. */
+  /* Knopfhoehe 48 (Hauptaktion), Nebenknopf 44: gilt fuer Kaufbereich und
+     Leiste, Horizon-Vorgabe waren 52 px (Shop Next Level, Runde 2). */
+  .product-details,
+  .sticky-add-to-cart__bar {
+    --height-buy-buttons: 48px;
+  }
+
+  /* Raster wie Kopf und Fuss (Container minus Rand, assets/tp-nav.css): der
+     Produktbereich stand vorher auf 40 bis 1400, Kopf und Leiste auf 124 bis
+     1316. Gilt nur im Produktbereich; die Abschnitte darunter haben eigene
+     Einstellungen. */
+  /* Erst ab 1280 px und mit width: 100 %: als Rasterkind mit margin auto
+     schrumpfte das Element sonst auf seinen Inhalt, die Galerie war zwischen
+     750 und 1199 px 0 px breit (Nachpruefung Runde 3). */
+  @media screen and (min-width: 1280px) {
+    .product-information__grid {
+      width: 100%;
+      max-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+      margin-inline: auto;
+    }
+  }
+
+  /* Leere Hilfselemente (Farbwahl-Host, Farbanzeige) hatten 0 px Hoehe, aber
+     je 28 px Flex-Abstand davor und danach: "1. Farbe" wirkte, als fehle
+     etwas. Absolut gesetzt nehmen sie nicht mehr am Abstand teil. */
+  .product-details .group-block-content > [data-tp-farbwahl][data-darstellung='dropdown'] {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /* Die mitlaufende Galerie endet 80 px frueher: die Leiste (77 px) verdeckte
+     sonst die Miniaturen am unteren Bildrand. */
+  @media screen and (min-width: 750px) {
+    .product-information .product-media-container.constrain-height {
+      --viewport-offset: calc(var(--header-height, 100px) + 200px) !important;
+    }
+  }
+
+  /* Galerie-Rahmen auf Sand statt kuehlem Grau */
+  .product-information .product-media {
+    background-color: var(--tp-flaeche-2, #f6f2ec);
+  }
+
   .sticky-add-to-cart__bar {
     position: fixed;
-    bottom: 20px;
-    left: 50%;
+    inset: auto 0 0;
     opacity: 0;
     /* Ohne visibility blieb die ausgeblendete Leiste per Tab erreichbar */
     visibility: hidden;
-    transform: translateX(-50%) translateY(calc(100% + 40px));
+    transform: translateY(100%);
     z-index: calc(var(--layer-sticky) - 1); /* Below sticky header */
-    display: block;
-    width: 600px;
-    border-radius: calc(
-      var(--style-border-radius-buttons-primary) + min(var(--padding-sm), var(--style-border-radius-buttons-primary))
-    );
-    box-shadow: var(--shadow-popover);
-    padding: var(--padding-sm);
+    box-sizing: border-box;
+    width: 100%;
+    /* Kanten wie Kopf und Fuss: Container minus Rand (assets/tp-nav.css) */
+    padding: var(--padding-sm) max(var(--tp-abstand-5, 24px), calc((100% - var(--tp-container, 1240px)) / 2 + var(--tp-pad, 24px)));
+    padding-bottom: max(var(--padding-sm), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--tp-linie, #e6e0d8);
+    background-color: var(--color-background, #fff);
+    box-shadow: 0 -10px 30px rgb(29 26 23 / 0.1);
     /* Layout styling */
     display: flex;
     align-items: center;
@@ -264,34 +330,21 @@
 
     @starting-style {
       opacity: 0;
-      transform: translateX(-50%) translateY(calc(100% + 40px));
-    }
-
-    &::before {
-      --border: 2px;
-      content: '';
-      position: absolute;
-      inset: calc(var(--border) * -1);
-      background: linear-gradient(var(--color-background) 0 100%), linear-gradient(hsl(0 0% 0% / 0.15) 0 100%);
-      background-clip: content-box, border-box;
-      border: var(--border) solid #0000;
-      border-radius: inherit;
-      z-index: -1;
-      backdrop-filter: blur(20px) saturate(180%) brightness(1.5);
+      transform: translateY(100%);
     }
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .sticky-add-to-cart__bar {
       transition-property: transform, opacity, display, visibility;
-      transition-duration: 0.3s;
-      transition-timing-function: var(--ease-out-quad);
+      transition-duration: var(--tp-dauer-2, 0.2s);
+      transition-timing-function: var(--tp-kurve, var(--ease-out-quad));
       transition-behavior: allow-discrete;
     }
   }
 
   .sticky-add-to-cart__bar[data-stuck='true'] {
-    transform: translateX(-50%) translateY(0%);
+    transform: translateY(0);
     opacity: 1;
     visibility: visible;
   }
@@ -299,7 +352,7 @@
   sticky-add-to-cart:not([data-variant-available='true']) .sticky-add-to-cart__bar {
     opacity: 0;
     visibility: hidden;
-    transform: translateX(-50%) translateY(calc(100% + 40px));
+    transform: translateY(100%);
     display: none;
   }
 
@@ -345,6 +398,7 @@
 
   .sticky-add-to-cart__price {
     font-weight: var(--font-weight-semibold);
+    font-variant-numeric: tabular-nums;
   }
 
   .sticky-add-to-cart__gesamt {
@@ -359,14 +413,7 @@
   /* Mobile adjustments */
   @media screen and (max-width: 749px) {
     .sticky-add-to-cart__bar {
-      bottom: 0;
-      width: 100%;
-      max-width: none;
-      border-radius: 0;
-
-      &::before {
-        --border: 1px;
-      }
+      padding-inline: var(--padding-sm);
     }
 
     /* Mobil zeigt der Sticky-Button nur das Icon. Der Text bleibt fuer
@@ -448,9 +495,9 @@
   /* Muster-Knopf der Leiste: Nebenknopf in der Grundfarbe, nicht rot */
   .sticky-add-to-cart__muster {
     flex: 0 0 auto;
-    height: var(--height-buy-buttons);
+    height: 44px;
     padding: 0 var(--padding-lg);
-    border: 1px solid var(--tp-ink, #1d1a17);
+    border: 1.5px solid var(--tp-ink, #1d1a17);
     border-radius: var(--style-border-radius-buttons-primary);
     background: var(--color-background);
     color: var(--tp-ink, #1d1a17);
@@ -465,18 +512,21 @@
     display: none;
   }
 
-  /* Desktop: beide Knoepfe einzeilig, Platz gibt der Produktname ab. Mit
-     "Muster" wird die Leiste breiter, damit auch lange Rechnertexte wie
-     "Nicht hinzugefuegt - erneut versuchen" in die Zeile passen. */
+  /* Desktop: beide Knoepfe einzeilig, Platz gibt der Produktname ab. */
   .sticky-add-to-cart__bar .sticky-add-to-cart__button {
     flex: 0 0 auto;
     white-space: nowrap;
+    font-weight: 600;
   }
 
-  @media screen and (min-width: 750px) {
-    .sticky-add-to-cart__bar:has(.sticky-add-to-cart__muster:not([hidden])) {
-      width: min(720px, calc(100vw - 32px));
-    }
+  /* Gesperrter Knopf der Leiste (ausverkauft, waehrend und kurz nach dem
+     Hinzufuegen "... hinzugefuegt"): lesbar auf Sand statt Rot mit halber
+     Deckkraft (Shop Next Level, Paket 7 - der Zustand war hellrosa). */
+  .sticky-add-to-cart__bar .sticky-add-to-cart__button:disabled {
+    opacity: 1;
+    background-color: var(--tp-flaeche-2, #f6f2ec);
+    color: var(--tp-ink, #1d1a17);
+    box-shadow: inset 0 0 0 1px var(--tp-linie-2, #d5cec4);
   }
 
   /* Handy (Fehlersuche 28.10., Idee 3): Knopf mit Text statt nur Symbol, auf
@@ -523,12 +573,18 @@
       flex: 0 1 auto;
       min-width: 0;
       width: auto;
-      padding: 0 var(--padding-md);
-      white-space: normal;
+      padding: 0 var(--padding-sm);
+      white-space: nowrap;
+    }
+
+    /* Knopftext einzeilig: "In den Warenkorb legen" brach vorher neben Preis
+       und "Muster" zweizeilig um. */
+    .sticky-add-to-cart__bar .add-to-cart-text__content {
+      white-space: nowrap;
     }
 
     .sticky-add-to-cart__muster {
-      padding: 0 var(--padding-md);
+      padding: 0 var(--padding-sm);
       font-size: var(--tp-fs-sm);
     }
 
@@ -562,9 +618,9 @@
       margin: 0;
       white-space: nowrap;
       font-size: var(--tp-fs-md);
-      font-weight: 700;
+      font-weight: 600;
       line-height: 1.25;
-      color: var(--tp-hauptaktion, #c8102e);
+      color: var(--tp-ink, #1d1a17);
     }
 
     .sticky-add-to-cart__bar:has(.sticky-add-to-cart__gesamt:not([hidden])) .sticky-add-to-cart__price {
@@ -574,6 +630,41 @@
     /* Der Preis wird nie gekuerzt, dafuer gibt der Knopf Breite ab. */
     .sticky-add-to-cart__bar .sticky-add-to-cart__info:has(.sticky-add-to-cart__gesamt:not([hidden])) {
       min-width: 6.5rem;
+    }
+  }
+
+  /* Desktop (Shop Next Level, Paket 7): derselbe Gesamtpreis rechts neben
+     Name und Mass, vor den Knoepfen. Der Konfigurator zeigte am Desktop gar
+     keinen Preis in der Leiste. Es ist der Text des Rechners, hier wird
+     nichts gerechnet; ohne gueltige Eingabe bleibt das Feld verborgen. */
+  @media screen and (min-width: 750px) {
+    .sticky-add-to-cart__bar .sticky-add-to-cart__info {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--tp-abstand-5, 24px);
+      align-items: center;
+    }
+
+    .sticky-add-to-cart__bar .sticky-add-to-cart__title,
+    .sticky-add-to-cart__bar .sticky-add-to-cart__variant {
+      grid-column: 1;
+    }
+
+    .sticky-add-to-cart__bar .sticky-add-to-cart__gesamt:not([hidden]) {
+      display: block;
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      margin: 0;
+      white-space: nowrap;
+      font-size: var(--tp-fs-lg);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+      color: var(--tp-ink, #1d1a17);
+    }
+
+    .sticky-add-to-cart__bar:has(.sticky-add-to-cart__gesamt:not([hidden])) .sticky-add-to-cart__price {
+      display: none;
     }
   }
 

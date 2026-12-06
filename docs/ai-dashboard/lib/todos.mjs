@@ -16,7 +16,7 @@ import { vorgangsLink } from './vorgangslink.mjs';
 import { lieferterminFaellig, beschaffungText, uebernahmeText, lieferantenStand, werktageSeit, NACHFASSEN_WERKTAGE } from './beschaffung.mjs';
 import { LEISTUNG_LABEL, QUELLE_LABEL, STATUS_LABEL, serviceOffen, serviceLink } from './serviceanfragen.mjs';
 import { verzugAmpel, kundenErinnerung } from './auftrags-ablauf.mjs';
-import { WARTESCHWELLEN, tageMitBezug } from './ampel.mjs';
+import { WARTESCHWELLEN, tageMitBezug, warteAmpel } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
 import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
@@ -24,6 +24,7 @@ import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-l
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
 import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
+import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
 
 const TAG_MS = 86400000;
 const UNGEKLAERT = 'UNGEKLAERT';
@@ -230,6 +231,8 @@ function haengtBeiAutomatik(z, lineItemId, jetzt) {
 
 export function rueckrufFaellig(r, heute) {
   if (!r || r.testbestellung || r.status === 'erledigt') return false;
+  // Liefertermin ausmachen: taeglich, bis Tag und Meldung stehen (die Karte verschwindet dann vom Server).
+  if (r.quelle === 'liefertermin') return !r.wiedervorlage || r.wiedervorlage <= heute;
   if (r.status === 'angerufen') return Boolean(r.wiedervorlage && r.wiedervorlage <= heute);
   return !r.wiedervorlage || r.wiedervorlage <= heute;
 }
@@ -287,11 +290,17 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
       const termin = bestellt.map(x => x.eintrag.beschaffung.liefertermin).sort().at(-1);
       return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} kommt bis ${termin.split('-').reverse().join('.')}`, termin, alterTage: null, positionen: bestellt };
     }
-    const tage = maxTage(ohneTermin, 'bestelltAm');
     // Verzug: ab 7 Tagen ohne Wareneingang nachhaken (lib/ampel.mjs, wie im Einkauf "Je Auftrag").
-    return ohneTermin.some(x => verzugAmpel(x.eintrag, jetzt) !== null)
-      ? { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: tage, positionen: bestellt }
-      : { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} bestellt`, alterTage: tage, positionen: bestellt };
+    if (ohneTermin.some(x => verzugAmpel(x.eintrag, jetzt) !== null)) return { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: maxTage(ohneTermin, 'bestelltAm'), positionen: bestellt };
+    // Nennt die Auftragsbestaetigung einen Termin, ist die Position im Plan (warteAmpel 'imPlan'): sie zaehlt nicht
+    // zum Alter - sonst stuende eine ruhige Bestellung mit "20 Tage" rot oben in "Wartet auf andere".
+    const plan = x => { const a = warteAmpel(x.eintrag, { jetzt }); return a.grund === 'imPlan' ? a.abBis || a.termin : null; };
+    const wartend = ohneTermin.filter(x => !plan(x));
+    if (!wartend.length) {
+      const termin = bestellt.map(x => x.eintrag?.beschaffung?.liefertermin || plan(x)).filter(Boolean).sort().at(-1);
+      return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} laut AB bis ${termin.split('-').reverse().join('.')} erwartet`, termin, alterTage: null, positionen: bestellt };
+    }
+    return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} bestellt`, alterTage: maxTage(wartend, 'bestelltAm'), positionen: bestellt };
   }
   const geliefert = mit('geliefert');
   if (geliefert.length) return { spalte: 'wir', art: 'rausgeben', schritt: 'An Kunden rausgeben', alterTage: maxTage(geliefert, 'geliefertAm'), positionen: geliefert };
@@ -644,6 +653,23 @@ function ausFaellen(quellen) {
  * Bestellungen sieht sie nie. Gleiche Faelligkeit und Fristen wie ein Rueckruf an einer
  * Bestellung; das Alter zaehlt ab dem Mail-Eingang.
  */
+function ausTerminKarten(quellen, k) {
+  return (quellen.rueckrufe || [])
+    .filter(r => r.quelle === 'liefertermin' && rueckrufFaellig(r, k.heute))
+    .map(r => {
+      const a = r.absprache || {};
+      return {
+        id: `rueckruf:${r.orderId}`, orderIds: [r.bestellId], art: 'rueckruf', bereich: 'laden',
+        ton: a.rot ? 'crit' : 'warn', alterTage: a.alterTage ?? null,
+        titel: r.thema || 'Liefertermin ausmachen',
+        kontext: [r.kundenname && r.kundenname !== '–' ? r.kundenname : null,
+          a.termin ? 'Termin steht, dem Lieferanten melden' : 'Liefertag mit Kunde ausmachen',
+          r.telefon ? null : 'keine Telefonnummer'].filter(Boolean).join(' · '),
+        knopf: { text: 'Termin ausmachen', href: vorgangsLink('kunden', { auftrag: r.orderId, tab: 'rueckrufe' }) },
+      };
+    });
+}
+
 function ausMailRueckrufen(quellen, k) {
   return (quellen.rueckrufe || [])
     .filter(r => r.quelle === 'mail' && rueckrufFaellig(r, k.heute))
@@ -1210,6 +1236,26 @@ function ausKundenterminen(quellen, k) {
   }));
 }
 
+/**
+ * Lieferzeit im Shop pruefen (Inhaber 05.12.2026): eine frische Auftragsbestaetigung nennt einen Termin, der
+ * laenger braucht als die Lieferzeit auf der Produktseite (lib/lieferzeit-abgleich.mjs). EIN To-do fuer alle
+ * Produkte. Es meldet sich nur in den ersten Tagen nach Eingang der AB (BEFUND_NEU_TAGE) und verschwindet
+ * vorher, sobald der Shop-Text passt oder die Ware da ist - es mahnt also nicht wochenlang dieselbe Bestellung.
+ */
+function ausLieferzeitShop(quellen, k) {
+  const befunde = lieferzeitBefunde(quellen.bestellzeilen || [], { jetzt: k.jetzt });
+  if (!befunde.length) return [];
+  const name = b => b.titel || b.handle;
+  const zeile = b => `${name(b)}: im Shop ${b.shop.spanne}, laut AB ${b.faelle[0].dauer} (${b.faelle.slice(0, 3).map(f => f.orderName).join(', ')})`;
+  return [{
+    id: 'lieferzeit-shop', art: 'lieferzeit_shop', bereich: 'website', ton: 'warn', alterTage: null,
+    titel: befunde.length === 1 ? `Lieferzeit im Shop prüfen: ${name(befunde[0])}` : `Lieferzeit im Shop prüfen: ${befunde.length} Produkte`,
+    // Semikolon zwischen den Produkten: Produkttitel enthalten selbst Kommas.
+    kontext: [befunde.slice(0, 2).map(zeile).join('; '), befunde.length > 2 ? `+${befunde.length - 2} weitere` : null].filter(Boolean).join('; '),
+    knopf: { text: 'Im Lexikon', href: `#/lexikon?${new URLSearchParams({ handle: befunde[0].handle })}` },
+  }];
+}
+
 /** Alle ableitbaren To-dos, unsortiert und ohne Blick auf die Rolle. */
 function alleTodos(quellen, opt) {
   const k = kontext(quellen, opt);
@@ -1217,12 +1263,14 @@ function alleTodos(quellen, opt) {
     ...ausBestellungen(quellen, k),
     ...ausFaellen(quellen),
     ...ausMailRueckrufen(quellen, k),
+    ...ausTerminKarten(quellen, k),
     ...ausServiceanfragen(quellen, k.jetzt),
     ...ausAufgaben(quellen, { ich: opt.ich, jetzt: k.jetzt }),
     ...ausFreigaben(quellen, k.jetzt),
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
+    ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),

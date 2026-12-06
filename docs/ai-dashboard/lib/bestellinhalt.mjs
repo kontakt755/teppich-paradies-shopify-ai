@@ -11,7 +11,8 @@
  * (auftrag.positionen) bzw. /api/einkauf/bestellungen.
  */
 
-const leer = v => v === null || v === undefined || String(v).trim() === '' || v === '–' || v === 'UNGEKLAERT';
+// "Default Title" ist Shopifys Variantenname fuer Artikel ohne Varianten - nie ein Wert fuer den Laden.
+const leer = v => v === null || v === undefined || String(v).trim() === '' || v === '–' || v === 'UNGEKLAERT' || v === 'Default Title';
 
 /** "Muster Vellana Teppichboden 400cm 500cm" -> "Vellana Teppichboden"; Spiegel von kurzTitel() in operations/lib/musterlager.mjs. */
 export function musterTitel(titel) {
@@ -74,16 +75,24 @@ export function musterHerkunftText(positionen = []) {
  */
 export const mengeKurz = menge => String(menge).replace(/^\d+ × 0,01 (?:m²|lfm) = /, '');
 
+/** Eine Warenposition als Text: "Fortiva Teppich nach Maß (Stahlblau, 2,80 lfm × 2,00 m)". */
+function wareZeile(p) {
+  const menge = leer(p.kundenmenge) ? null : mengeKurz(p.kundenmenge);
+  const zusatz = [leer(p.farbe) ? null : p.farbe, menge].filter(Boolean);
+  return `${leer(p.titel) ? 'Artikel' : p.titel}${zusatz.length ? ` (${zusatz.join(', ')})` : ''}`;
+}
+
+/** Ware je Position als Liste: die ersten `max` Zeilen, dazu wie viele weitere es gibt (Karte der Bestellliste). */
+export function wareZeilen(positionen = [], { max = 2 } = {}) {
+  const ware = (positionen || []).filter(p => p && !p.istMuster);
+  return { zeilen: ware.slice(0, max).map(wareZeile), mehr: Math.max(0, ware.length - max) };
+}
+
 /** "Fortiva Teppich nach Maß (Stahlblau, 2,80 lfm × 2,00 m)" - Ware je Position, hoechstens `max`. */
 export function wareText(positionen = [], { max = 3 } = {}) {
-  const ware = (positionen || []).filter(p => p && !p.istMuster);
-  const zeile = p => {
-    const menge = leer(p.kundenmenge) ? null : mengeKurz(p.kundenmenge);
-    const zusatz = [leer(p.farbe) ? null : p.farbe, menge].filter(Boolean);
-    return `${leer(p.titel) ? 'Artikel' : p.titel}${zusatz.length ? ` (${zusatz.join(', ')})` : ''}`;
-  };
-  const text = ware.slice(0, max).map(zeile).join(' · ');
-  return ware.length > max ? `${text} · +${ware.length - max} weitere` : text;
+  const { zeilen, mehr } = wareZeilen(positionen, { max });
+  const text = zeilen.join(' · ');
+  return mehr ? `${text} · +${mehr} weitere` : text;
 }
 
 /**

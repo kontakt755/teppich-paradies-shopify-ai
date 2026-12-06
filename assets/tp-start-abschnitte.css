@@ -53,15 +53,25 @@
     .tp-hero--kompakt .tp-hero__sub { flex: 1 1 100%; font-size: var(--tp-fs-md); margin-bottom: 2px; }
     .tp-hero--kompakt .tp-hero__ctas { flex: 0 1 auto; }
     .tp-hero--kompakt .tp-hero__ctas .tp-s-btn { flex: 0 1 auto; }
+    /* SNL Paket 9: Hero am Handy flacher, Sicht auf die erste Kachel */
+    .tp-hero--kompakt .tp-hero__h1 { margin-bottom: 4px; }
+    .tp-hero--kompakt .tp-hero__ctas { gap: 0 var(--tp-abstand-4, 16px); }
+    .tp-hero--kompakt .tp-hero__ctas .tp-s-btn:not(.tp-s-btn--primary) { min-height: var(--tp-knopf-h-klein, 44px); }
+    .tp-hero--kompakt .tp-hero__meta { margin-top: 0; }
+    .tp-hero--kompakt .tp-hero__meta a { min-height: var(--tp-knopf-h-klein, 44px); }
   }
+  /* SNL Paket 9: Bewertungshinweis ueber die ganze Zeile der Kompaktansicht statt nur
+     in Breite der Note (vorher harter Umbruch nach "ob die"). Wortlaut unveraendert. */
+  .tp-hero--kompakt .tp-hero__meta { flex: 1 1 100%; }
+  .tp-hero--kompakt .tp-hero__meta .tp-bewertungshinweis { flex: 1 1 100%; width: auto; min-width: 0; margin: -4px 0 0; text-wrap: pretty; }
 
 /* sections/tp-start-kategorien.liquid */
   .tp-kat { scroll-margin-top: var(--header-height, 0px); }
   /* Sieben Kategorien in einer Reihe; ab Tablet vier, dann drei je Zeile. */
   .tp-kat__list { display: grid; grid-template-columns: repeat(7, 1fr); gap: 14px; }
   .tp-kat__card { position: relative; border-radius: 10px; overflow: hidden; background: #ede7de; aspect-ratio: 4 / 5; display: block; color: #fff; text-decoration: none; }
-  .tp-kat__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.5s; }
-  .tp-kat__card:hover .tp-kat__img { transform: scale(1.05); }
+  .tp-kat__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease); }
+  @media (hover: hover) { .tp-kat__card:hover .tp-kat__img { transform: scale(1.05); } }
   /* V8 (Design-Runde 3): dunklerer Verlauf, damit Titel und Unterzeile auch
      auf hellen Bildern (Bodenleisten, Zubehoer) sicher lesbar sind. */
   .tp-kat__card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(20, 16, 12, 0.9) 0%, rgba(20, 16, 12, 0.6) 35%, rgba(20, 16, 12, 0) 65%); }
@@ -108,7 +118,7 @@
     .tp-kat__card--gross .tp-kat__t strong { font-size: var(--tp-fs-xl); }
   }
   @media (max-width: 767px) {
-    .tp-kat__list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x mandatory; padding: 0 var(--tp-pad) 4px; margin: 0 calc(-1 * var(--tp-pad)); scrollbar-width: none; }
+    .tp-kat__list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x mandatory; padding: 0 var(--tp-pad) 4px; margin: 0 calc(-1 * var(--tp-pad)); scroll-padding-inline: var(--tp-pad); scrollbar-width: none; }
     .tp-kat__list::-webkit-scrollbar { display: none; }
     .tp-kat__card { flex: 0 0 68%; scroll-snap-align: start; aspect-ratio: 4 / 4.6; }
     .tp-kat__t strong { font-size: var(--tp-fs-lg); }
@@ -171,14 +181,14 @@
        uebrigen Bedienelemente nachgezogen wurde. */
     min-height: 44px;
     padding: 0 22px;
-    border-radius: 999px;
+    border-radius: var(--tp-r-knopf, 6px);
     /* V2-Korrektur: Muster bestellen ist Nebenaktion - Schwarz-Outline wie die
        uebrigen Nebenknoepfe; Rot bleibt der Hauptaktion und den Akzentwoertern. */
     background: #fff;
-    color: #1d1a17;
-    border: 1.5px solid #1d1a17;
+    color: var(--tp-ink, #1d1a17);
+    border: 1.5px solid var(--tp-ink, #1d1a17);
     font-size: var(--tp-fs-md);
-    font-weight: 700;
+    font-weight: 600;
     text-decoration: none;
   }
 
@@ -365,7 +375,7 @@
     min-height: 44px;
     margin-top: 12px;
     padding: 12px 22px;
-    border-radius: 8px;
+    border-radius: var(--tp-r-knopf, 6px);
     background: var(--color-foreground);
     color: var(--color-background);
     font-weight: 600;
@@ -455,8 +465,8 @@
   .tp-proj__grid { display: grid; grid-template-columns: 1.6fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; height: 520px; }
   .tp-proj__item { position: relative; height: 100%; border-radius: 10px; overflow: hidden; background: #ede7de; display: block; }
   .tp-proj__item:first-child { grid-row: 1 / 3; }
-  .tp-proj__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.5s; }
-  .tp-proj__item:hover .tp-proj__img { transform: scale(1.04); }
+  .tp-proj__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease); }
+  @media (hover: hover) { .tp-proj__item:hover .tp-proj__img { transform: scale(1.04); } }
   .tp-proj__cap { position: absolute; left: 12px; bottom: 12px; background: rgba(29, 26, 23, 0.82); color: #fff; font-size: var(--tp-fs-sm); padding: 6px 11px; border-radius: 999px; }
   .tp-proj__ctas { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
   @media (max-width: 1023px) {
@@ -481,8 +491,11 @@
   @media (min-width: 750px) { .tp-seo__sum { pointer-events: none; } }
   @media (max-width: 749px) {
     .tp-seo__cols { grid-template-columns: 1fr; gap: 0; }
+    /* Tippziele am Handy: Linkzeilen und Kopfzeilen mindestens 44 px */
+    .tp-seo__cols a { min-block-size: var(--tp-knopf-h-klein, 44px); }
+    .tp-seo__cols ul { gap: 0; }
     .tp-seo__acc { border-bottom: 1px solid rgb(0 0 0 / 0.12); }
-    .tp-seo__sum { cursor: pointer; padding: 14px 0; position: relative; }
+    .tp-seo__sum { cursor: pointer; padding: 14px 0; position: relative; min-height: var(--tp-knopf-h-klein, 44px); box-sizing: border-box; }
     .tp-seo__sum .tp-seo__h4 { margin: 0; }
     .tp-seo__sum::after { content: "+"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: var(--tp-fs-lg); }
     .tp-seo__acc[open] > .tp-seo__sum::after { content: "\2212"; }
@@ -506,7 +519,7 @@
 /* sections/tp-start-tabs.liquid */
   .tp-tabs { padding-top: var(--tp-sec); }
   .tp-tabs__list { display: flex; gap: 6px; flex-wrap: wrap; }
-  .tp-tabs__tab { padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--tp-line-2, #d5cec4); background: #fff; font: inherit; font-weight: 500; font-size: var(--tp-fs-md); min-height: 42px; cursor: pointer; color: var(--tp-ink, #1d1a17); }
+  .tp-tabs__tab { padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--tp-line-2, #d5cec4); background: #fff; font: inherit; font-weight: 500; font-size: var(--tp-fs-md); min-height: 44px; cursor: pointer; color: var(--tp-ink, #1d1a17); }
   .tp-tabs__tab[aria-selected="true"] { background: var(--tp-ink, #1d1a17); color: #fff; border-color: var(--tp-ink, #1d1a17); }
   @media (max-width: 767px) {
     .tp-tabs__list { overflow-x: auto; flex-wrap: nowrap; margin: 0 calc(-1 * var(--tp-pad)); padding: 0 var(--tp-pad) 2px; scrollbar-width: none; }
@@ -515,3 +528,37 @@
        drei Zeilen um, und alle Reiter wurden 92 px hoch. */
     .tp-tabs__tab { flex-shrink: 0; white-space: nowrap; }
   }
+
+/* SNL Paket 9: Referenzen, Google und Kontakt rutschen enger zusammen (normal 48, Handy 32). */
+  .tp-s-sec.tp-proj, .tp-s-sec.tp-bew, .tp-s-sec.tp-kon { padding-block: var(--tp-abstand-7, 48px); }
+  .tp-s-sec.tp-proj { padding-bottom: var(--tp-abstand-6, 32px); }
+  .tp-s-sec.tp-bew { padding-top: var(--tp-abstand-6, 32px); }
+  @media (max-width: 767px) {
+    .tp-s-sec.tp-proj, .tp-s-sec.tp-bew, .tp-s-sec.tp-kon { padding-block: var(--tp-abstand-6, 32px); }
+    .tp-s-sec.tp-proj { padding-bottom: var(--tp-abstand-5, 24px); }
+    .tp-s-sec.tp-bew { padding-top: var(--tp-abstand-5, 24px); }
+  }
+
+/* Startseite "Restrollen" (templates/index.json, Section start_restrollen = Horizon
+   product-list). Shop Next Level Runde 2: Kopf und Karten in den Raster-Kanten
+   von Kopf und Inhalt (x=124 bei 1440 px statt Seitenrand 40), kein Leerraum
+   unter dem Streifen (die naechste Section bringt ihren eigenen Abstand mit),
+   "Alle Restrollen ansehen" als erkennbarer Link. Gleicher Kniff wie
+   sections/tp-start-tabs.liquid (Inhaltsbreite = Container minus zwei Raender). */
+[id$="__start_restrollen"] .section {
+  --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+  --page-width: calc(var(--page-content-width) + var(--page-margin) * 2);
+  /* inline gesetzt von spacing-style, deshalb !important */
+  padding-block-end: 0 !important;
+}
+[id$="__start_restrollen"] .section-resource-list__header a.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tp-knopf-h-klein, 44px);
+  font-weight: 600;
+  color: var(--tp-ink, #1d1a17);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+[id$="__start_restrollen"] .section-resource-list__header a.link:hover { text-decoration-thickness: 2px; }

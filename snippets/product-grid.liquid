@@ -144,6 +144,17 @@
         </p>
       </div>
     {% elsif products.size == 0 %}
+      {%- comment -%}
+        Paket 4: Leerzustand in der Kategorie in Sie-Form, mit grossem Zuruecksetzen-Knopf
+        und zwei Auswegen (Muster, Telefon). Die Suche behaelt ihre bisherige Ausgabe.
+      {%- endcomment -%}
+      {%- liquid
+        assign tp_pg_tel = settings.tp_vs_telefon | strip
+        assign tp_pg_tel_href = tp_pg_tel | remove: ' ' | remove: '/' | remove: '-'
+        if tp_pg_tel_href.first == '0'
+          assign tp_pg_tel_href = tp_pg_tel_href | slice: 1, 30 | prepend: '+49'
+        endif
+      -%}
       <div class="main-collection-grid__empty">
         <h2 class="main-collection-grid__empty-title h2">
           {{ 'content.no_products_found' | t }}
@@ -151,6 +162,15 @@
         <p>
           {{ 'content.use_fewer_filters_html' | t: link: collection.url, class: 'main-collection-grid__empty-link' }}
         </p>
+        {%- if request.page_type == 'collection' -%}
+          <a class="button main-collection-grid__empty-reset" href="{{ collection.url }}">Alle Filter zurücksetzen</a>
+          <p class="main-collection-grid__empty-wege">
+            <a class="main-collection-grid__empty-link" href="{{ routes.root_url }}pages/muster">Kostenlose Muster bestellen</a>
+            {%- if tp_pg_tel != blank -%}
+              <a class="main-collection-grid__empty-link" href="tel:{{ tp_pg_tel_href }}">Beratung: {{ tp_pg_tel }}</a>
+            {%- endif -%}
+          </p>
+        {%- endif -%}
       </div>
     {% else %}
       {% if enable_infinite_scroll %}
@@ -276,5 +296,26 @@
 
   .main-collection-grid__empty-title {
     margin: 0;
+  }
+
+  /* Paket 4: grosser Zuruecksetzen-Knopf (44 px) und ruhige Auswege darunter */
+  .main-collection-grid__empty-reset {
+    min-height: var(--tp-knopf-h-klein, 44px);
+    margin-block-start: var(--tp-abstand-2, 8px);
+  }
+
+  .main-collection-grid__empty-wege {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 var(--tp-abstand-5, 24px);
+    margin: 0;
+    font-size: var(--tp-fs-sm);
+  }
+
+  .main-collection-grid__empty-wege .main-collection-grid__empty-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 {% endstylesheet %}

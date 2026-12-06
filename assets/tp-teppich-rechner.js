@@ -14,6 +14,16 @@
   Konfigurator (Material je 0,01 m2 plus Kettelung je 0,01 lfm, Mindestpreis hebt die
   Materialmenge an). Je Teppich zaehlt die guenstigste Farbe, die das Mass hergibt; der
   Link oeffnet genau diese Farbe mit eingetragenem Mass (?variant=&breite=&laenge=).
+
+  Laeuft eine zentral gesteuerte Aktion, steht der Preis schon nach Abzug da - der Betrag,
+  den der Warenkorb berechnet (TPMass.aktionAbzugCent) -, der volle Preis als Streichpreis
+  daneben. Shopify rechnet den Rabatt je Warenkorbzeile:
+    - Teppich (Flaeche): nur wenn er in der Aktion ist (Daten "aktion" je Teppich aus
+      snippets/tp-aktion-laufend: prozent|JJJJ-MM-TT|promille|service).
+    - Kettelservice und Pauschale: sobald die Aktion die Servicezeilen trifft (Daten
+      "service_promille" aus snippets/tp-aktion-service) - auch bei Teppichen, die selbst
+      nicht in der Aktion sind (cart.js 2026-12-05).
+  Ohne Aktion aendert sich nichts.
 */
 (function () {
   'use strict';
@@ -96,7 +106,9 @@
   }
 
   // Preis eines Teppichs fuer w x l: guenstigste Farbe, die das Mass hergibt.
-  function preisFuer(M, t, kettel, w, l, pauschale) {
+  // Ergebnis: summe = angezeigter Preis (bei zentraler Aktion nach Abzug), alt = Streichpreis.
+  // servicePromille: Satz, mit dem die laufende Aktion Kettelservice und Pauschale reduziert.
+  function preisFuer(M, t, kettel, w, l, pauschale, servicePromille) {
     var kurz = Math.min(w, l);
     var lang = Math.max(w, l);
     var flaeche = M.flaecheM2(w, l);
@@ -109,9 +121,22 @@
     var istFertig = t.art === 'fertig';
     if (istFertig && !(pauschale > 0)) return { passt: false, grund: 'preis' };
     if (t.max_kg > 0 && t.kg_qm > 0 && flaeche * t.kg_qm > t.max_kg + 1e-9) return { passt: false, grund: 'mass' };
-    var kettelCent = (mitKettel ? M.kanteEinheiten(M.umfangM('rechteck', w, l)) * kettel : 0) +
+    var kanteEinheiten = mitKettel ? M.kanteEinheiten(M.umfangM('rechteck', w, l)) : 0;
+    var kettelCent = (mitKettel ? kanteEinheiten * kettel : 0) +
       (istFertig ? pauschale : 0);
     var rest = Math.max(0, (t.mindest || 0) - kettelCent);
+    // Zentrale Aktion des Teppichs: Abrechnungssatz in Promille und ob der Rabatt auch
+    // Kettelservice und Pauschale trifft. Leer = keine Aktion, dann kein Abzug.
+    var aktion = String(t.aktion || '').split('|');
+    var promille = parseInt(aktion[2], 10) || 0;
+    // Servicezeilen (Kettelservice je 0,01 lfm, Pauschale je Teppich) haengen nicht am
+    // Teppich: Shopify reduziert sie, sobald die Aktion sie trifft. Der Abzug ist je Farbe
+    // derselbe; aktionAbzugCent rechnet ihn mit Menge 0 fuer die Flaeche.
+    var promilleService = Math.max(Number(servicePromille) || 0, aktion[3] === 'ja' ? promille : 0);
+    var abzugService = M.aktionAbzugCent({
+      menge: 0, preisCent: 0, kanteEinheiten: kanteEinheiten, kettelCent: mitKettel ? kettel : 0,
+      pauschaleCent: istFertig ? pauschale : 0, promille: promilleService, service: true
+    });
     var besteW = 0;
     var best = null;
     (t.farben || []).forEach(function (f) {
@@ -119,15 +144,27 @@
       if (f.w > besteW) besteW = f.w;
       if (!(f.w > 0) || kurz > f.w || !(t.max_l > 0) || lang > t.max_l) return;
       var menge = M.mengeMitMindestpreis(flaeche, f.p, rest);
-      var summe = menge * f.p + kettelCent;
+      var voll = menge * f.p + kettelCent;
+      // Abzug auf die Flaeche wie im Konfigurator (assets/tp-einfass-konfigurator.js): nicht
+      // bei eigenem Streichpreis der Farbe (kein Doppelrabatt); kostet der Rollenzuschnitt
+      // eine Einheit ("zs"), steht sie in der Zuschnittzeile ausserhalb der Aktion.
+      var abzug = abzugService + (promille > 0 && !(f.alt > f.p)
+        ? M.aktionAbzugCent({
+          menge: Math.max(0, menge - (t.zs === true ? 1 : 0)), preisCent: f.p,
+          promille: promille, service: false
+        })
+        : 0);
+      var summe = voll - abzug;
       if (!best || summe < best.summe) {
         var alt = 0;
         if (f.alt > f.p) {
           var mengeAlt = M.mengeMitMindestpreis(flaeche, f.alt, rest);
           var summeAlt = mengeAlt * f.alt + kettelCent;
           // Wie im Konfigurator: greift beim alten Preis der Mindestpreis, kein Streichpreis.
-          if (mengeAlt === M.mengeHundertstelM2(flaeche) && summeAlt > summe) alt = summeAlt;
+          if (mengeAlt === M.mengeHundertstelM2(flaeche) && summeAlt > voll) alt = summeAlt;
         }
+        // Aktionsabzug ohne eigenen Streichpreis: der volle Preis steht durchgestrichen daneben.
+        if (!alt && abzug > 0) alt = voll;
         best = { summe: summe, alt: alt, variante: f.id, mindest: menge > M.mengeHundertstelM2(flaeche) };
       }
     });
@@ -257,7 +294,7 @@
       var passend = [];
       var andere = [];
       teppiche.forEach(function (t) {
-        var r = preisFuer(M, t, daten.kettel, w, l, daten.pauschale);
+        var r = preisFuer(M, t, daten.kettel, w, l, daten.pauschale, daten.service_promille);
         (r.passt ? passend : andere).push({ t: t, r: r });
       });
       passend.sort(function (a, b) { return a.r.summe - b.r.summe; });

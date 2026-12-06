@@ -48,7 +48,7 @@
             "titel": "Teppichboden",
             "untertitel": "Velours, Schlinge, Hochflor, Wolle",
             "zahl_zeigen": true,
-            "zahl_wort": "Qualitäten"
+            "zahl_wort": "Produkte"
           }
         },
         "k0": {
@@ -58,7 +58,7 @@
             "titel": "Teppiche",
             "untertitel": "Standardgrößen oder nach Maß",
             "zahl_zeigen": false,
-            "zahl_wort": "Qualitäten"
+            "zahl_wort": "Produkte"
           }
         },
         "k2": {
@@ -69,7 +69,7 @@
             "titel": "Teppichfliesen",
             "untertitel": "Fliesen und Planken, einzeln austauschbar",
             "zahl_zeigen": true,
-            "zahl_wort": "Qualitäten"
+            "zahl_wort": "Produkte"
           }
         },
         "k3": {
@@ -80,7 +80,7 @@
             "titel": "Vinylboden",
             "untertitel": "Klick-, Klebe- und Rollenvinyl",
             "zahl_zeigen": true,
-            "zahl_wort": "Dekore"
+            "zahl_wort": "Produkte"
           }
         },
         "k7": {
@@ -91,7 +91,7 @@
             "titel": "Laminat",
             "untertitel": "Klick-Laminat für Wohnräume",
             "zahl_zeigen": true,
-            "zahl_wort": "Dekore"
+            "zahl_wort": "Produkte"
           }
         },
         "k8": {
@@ -102,7 +102,7 @@
             "titel": "Parkett",
             "untertitel": "Echtholz, geölt oder lackiert",
             "zahl_zeigen": true,
-            "zahl_wort": "Böden"
+            "zahl_wort": "Produkte"
           }
         },
         "k4": {
@@ -113,7 +113,7 @@
             "titel": "Linoleum",
             "untertitel": "Natürlich, strapazierfähig",
             "zahl_zeigen": true,
-            "zahl_wort": "Qualitäten"
+            "zahl_wort": "Produkte"
           }
         },
         "k5": {
@@ -124,7 +124,7 @@
             "titel": "Bodenleisten",
             "untertitel": "Passend zu jedem Boden",
             "zahl_zeigen": true,
-            "zahl_wort": "Leisten"
+            "zahl_wort": "Produkte"
           }
         },
         "k6": {
@@ -135,7 +135,7 @@
             "titel": "Zubehör",
             "untertitel": "Kleber, Profile, Unterlagen",
             "zahl_zeigen": true,
-            "zahl_wort": "Artikel"
+            "zahl_wort": "Produkte"
           }
         },
         "kt": {
@@ -146,7 +146,7 @@
             "titel": "Teppich nach Maß",
             "untertitel": "Zentimetergenau, rundum eingefasst",
             "zahl_zeigen": false,
-            "zahl_wort": "Qualitäten"
+            "zahl_wort": "Produkte"
           }
         }
       },
@@ -751,7 +751,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -783,20 +784,13 @@
               "name": "TP Card-Merkmale",
               "settings": {},
               "blocks": {}
-            },
-            "tp_card_actions_home_teppich": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
             }
           },
           "block_order": [
             "product_card_gallery_677WP3",
             "product_title_YXxMTj",
             "price_JQzVV4",
-            "tp_card_specs_home_teppich",
-            "tp_card_actions_home_teppich"
+            "tp_card_specs_home_teppich"
           ]
         }
       },
@@ -964,7 +958,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -996,20 +991,13 @@
               "name": "TP Card-Merkmale",
               "settings": {},
               "blocks": {}
-            },
-            "tp_card_actions_home_teppich": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
             }
           },
           "block_order": [
             "product_card_gallery_677WP3",
             "product_title_YXxMTj",
             "price_JQzVV4",
-            "tp_card_specs_home_teppich",
-            "tp_card_actions_home_teppich"
+            "tp_card_specs_home_teppich"
           ]
         }
       },
@@ -1177,7 +1165,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1209,20 +1198,13 @@
               "name": "TP Card-Merkmale",
               "settings": {},
               "blocks": {}
-            },
-            "tp_card_actions_home_teppich": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
             }
           },
           "block_order": [
             "product_card_gallery_677WP3",
             "product_title_YXxMTj",
             "price_JQzVV4",
-            "tp_card_specs_home_teppich",
-            "tp_card_actions_home_teppich"
+            "tp_card_specs_home_teppich"
           ]
         }
       },
@@ -1389,7 +1371,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1421,20 +1404,13 @@
               "name": "TP Card-Merkmale",
               "settings": {},
               "blocks": {}
-            },
-            "tp_card_actions_home_teppich": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
             }
           },
           "block_order": [
             "product_card_gallery_677WP3",
             "product_title_YXxMTj",
             "price_JQzVV4",
-            "tp_card_specs_home_teppich",
-            "tp_card_actions_home_teppich"
+            "tp_card_specs_home_teppich"
           ]
         }
       },
@@ -1600,7 +1576,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1863,7 +1840,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1895,20 +1873,13 @@
               "name": "TP Card-Merkmale",
               "settings": {},
               "blocks": {}
-            },
-            "tp_card_actions_home_teppich": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
             }
           },
           "block_order": [
             "product_card_gallery_677WP3",
             "product_title_YXxMTj",
             "price_JQzVV4",
-            "tp_card_specs_home_teppich",
-            "tp_card_actions_home_teppich"
+            "tp_card_specs_home_teppich"
           ]
         }
       },

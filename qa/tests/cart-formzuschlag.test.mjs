@@ -168,8 +168,8 @@ test('Einzelpreis der Zuschlagzeile ist der Zeilenbetrag, nicht 0,01 EUR', async
 test('Kassenhinweis nennt den Zuschlag in Cent als Betrag', async () => {
   const tpl = ohneDoku(lies('snippets/tp-cart-checkout-menge.liquid'));
   const satz = (await eng.parseAndRender(tpl, { cart: { items: [li(zuschlag('K1')), li(kettel('K1'))] } })).replace(/\s+/g, ' ').trim();
-  assert.match(satz, /In der Kasse zählt die Menge in Hundertsteln: 4900 = 49,00 €, 628 = 6,28 m\. Der Preis bleibt gleich\./);
+  assert.match(satz, /In der Kasse steht die Menge ohne Komma: 4900 für 49,00 €, 628 für 6,28 m\. Der Preis bleibt gleich\./);
   // 100 Cent sind 1,00 EUR, nicht 1,00 "m".
   const hundert = (await eng.parseAndRender(tpl, { cart: { items: [li(zuschlag('K1', 100))] } })).replace(/\s+/g, ' ').trim();
-  assert.match(hundert, /100 = 1,00 €\./);
+  assert.match(hundert, /100 für 1,00 €\./);
 });

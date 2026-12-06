@@ -177,14 +177,16 @@
       background: rgba(255, 255, 255, 0.5);
       border-radius: 10px;
       border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.04);
-      transition: all 0.3s ease;
+      transition: background-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease), border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease), box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease), transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
     }
 
-    .tp-teppich-aeb__item-{{ tp_aeb_id }}:hover {
-      background: rgba(255, 255, 255, 0.8);
-      border-color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.1);
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    @media (hover: hover) {
+      .tp-teppich-aeb__item-{{ tp_aeb_id }}:hover {
+        background: rgba(255, 255, 255, 0.8);
+        border-color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.1);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      }
     }
 
     .tp-teppich-aeb__icon-{{ tp_aeb_id }} {

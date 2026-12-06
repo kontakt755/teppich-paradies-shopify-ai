@@ -52,6 +52,8 @@ export const STANDARD_AUFBEWAHRUNG_TAGE = 30;
 /** Relative Pfade unter $TP_PRIVAT_DIR, die die Sicherung umfasst. */
 export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
+  // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
+  'hersteller/zuordnung.json',
   'kettelversand.json',
   'auftragsverlauf.json',
   'musterherkunft.json',
@@ -120,6 +122,9 @@ export const SICHERUNGSPFADE = Object.freeze([
   'nachfassen/versand.json',
   'nachfassen/stoppliste.json',
   'nachfassen/hinweise.json',
+  // Terminmails per Klick (Liefertermin laut Auftragsbestaetigung): ohne das Protokoll ginge derselbe
+  // Termin nach einer Wiederherstellung ein zweites Mal an den Kunden.
+  'nachfassen/liefertermin-versand.json',
   'muster-nachfassen-texte.md',
   // Musterautomatik: Freigabe, Versandprotokoll der Bestellmails an Lieferanten, Laufstand.
   'muster-bestellung',

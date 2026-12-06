@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { aufbereiten } from '../lib/bestelluebersicht.mjs';
-import { auftragsstatusPfad, leseAlle, setzeStatus } from '../lib/auftragsstatus.mjs';
+import { auftragsstatusPfad, leseAlle, setzeStatus, setzeBelegvermerke } from '../lib/auftragsstatus.mjs';
 import { fortschritt } from '../lib/bestellliste.mjs';
 import { WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE } from '../lib/lieferanten.mjs';
 import {
@@ -164,6 +164,32 @@ test('Teilweise bestellt: Schritt bleibt offen und nennt den Teilstand', () => {
   assert.deepEqual(z.verlauf[1].teil, { erledigt: 1, gesamt: 2 });
   assert.equal(z.naechsterSchritt.aktion, 'bestellt');
   assert.match(z.naechsterSchritt.text, /1 von 2/);
+});
+
+test('Auftragsbestaetigung: was sie zur Lieferung sagt, steht am Schritt "bestellt" - nur solange die Ware beim Lieferanten ist', () => {
+  const a = einAuftrag(bestellung(1, [ware(1, 'DROPSHIP'), ware(2, 'DROPSHIP')]));
+  const dir = tmp(); const file = auftragsstatusPfad(dir);
+  const [p1, p2] = a.positionen;
+  const ab = (p, extra = {}) => ({ orderId: a.id, lineItemId: p.lineItemId, art: 'ab', belegId: 'b1', datum: tag(5), menge: null, grund: 'Test', ...extra });
+  const angaben = { kw: { woche: 4, jahr: 2026, teil: 'ende' }, ungefaehr: true, art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } };
+  const bestelltSchritt = () => zeitleiste(a, { statusAlle: leseAlle(file), jetzt: am(6) }).verlauf.find(s => s.schritt === 'bestellt');
+
+  // Erst eine Position bestellt, die AB ist schon da: der Hinweis steht am Schritt, obwohl er noch "aktuell" ist.
+  setzeStatus(file, { orderId: a.id, lineItemId: p1.lineItemId, status: 'bestellt', ueber: 'kunde', actor: 'Mitarbeiter 1', jetzt: new Date(tag(2)) });
+  setzeBelegvermerke(file, [ab(p1, { liefertermin: '2026-01-23', angaben })], { jetzt: new Date(tag(5)) });
+  assert.deepEqual([bestelltSchritt().zustand, bestelltSchritt().hinweis], ['aktuell', 'Laut Auftragsbestätigung vom 05.01.: Versand ab Werk ca. Ende KW 4 (bis 23.01.) · UPS Standard']);
+
+  // Beide bestellt, zweite AB mit anderem Termin: je Artikel eine Angabe.
+  setzeStatus(file, { orderId: a.id, lineItemId: p2.lineItemId, status: 'bestellt', ueber: 'kunde', actor: 'Mitarbeiter 1', jetzt: new Date(tag(2)) });
+  setzeBelegvermerke(file, [ab(p2, { belegId: 'b2', liefertermin: '2026-01-30' })], { jetzt: new Date(tag(5)) });
+  const beide = bestelltSchritt();
+  assert.equal(beide.zustand, 'erledigt');
+  assert.match(beide.hinweis, /^Testdiele Eiche: Laut Auftragsbestätigung vom 05\.01\.: Versand ab Werk ca\. Ende KW 4 .* · Testdiele Eiche: Laut Auftragsbestätigung vom 05\.01\.: Liefertermin 30\.01\.2026$/);
+  assert.equal(leseAlle(file)[`${a.id}::${p1.lineItemId}`].beschaffung, undefined, 'der Hinweis bestaetigt nichts');
+
+  // Ware ist raus: die Angabe der AB ist erledigt und steht nicht mehr da.
+  for (const p of a.positionen) setzeStatus(file, { orderId: a.id, lineItemId: p.lineItemId, status: 'raus', actor: 'Mitarbeiter 1', jetzt: new Date(tag(6)) });
+  assert.equal(bestelltSchritt().hinweis, undefined);
 });
 
 test('Versandzeit wird nie zum Empfangsnachweis; faellige Nachfrage verlinkt den bestehenden Ablauf', () => {
@@ -465,6 +491,34 @@ test('nur Lagerware: kein Bestellschritt, "Aus eigenem Lager zugeschnitten" stat
   assert.equal(da.naechsterSchritt.text, 'Ware an den Kunden übergeben oder verschicken');
 });
 
+test('Kettler-Weg mit Abholort: der naechste Schritt nennt die Abholung, ohne Abholort bleibt er wie bisher', () => {
+  const ORT = 'Niederlassung Musterstadt';
+  const teppich = { lineItemId: 'k1', sku: 'TEST-WARE-2', route: 'SUPPLIER_DIRECT', menge: 1, ausfuehrung: ['Einfassung: Gekettelt'] };
+  const bestellt = extra => ({ status: 'bestellt', ueber: 'kettler', bestelltAm: '2026-11-05T09:00:00Z', ...extra });
+  const mit = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt({ abholort: ORT }) }), jetzt: JETZT_WEG });
+  assert.deepEqual(mit.abholung, { ort: ORT, alle: true });
+  assert.equal(mit.naechsterSchritt.text, `Lieferant stellt die Ware zur Abholung bereit (${ORT}) – abholen und zum Kettler bringen`);
+  assert.deepEqual([mit.naechsterSchritt.wer, mit.naechsterSchritt.aktion, mit.naechsterSchritt.stufe], ['lieferant', 'geliefert', 'warten']);
+  // Ohne Abholort liefert der Lieferant an den Kettler - Text und Felder wie vor dem 05.12.
+  const ohne = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt() }), jetzt: JETZT_WEG });
+  assert.equal(ohne.abholung, undefined);
+  assert.equal(ohne.naechsterSchritt.text, 'Lieferant liefert die Ware an uns');
+  // Nur ein Teil wird abgeholt, der Rest kommt zu uns.
+  const beides = zeitleiste(wegAuftrag([teppich, direktPos]), { statusAlle: wegStatus({ k1: bestellt({ abholort: ORT }), d1: { status: 'bestellt', ueber: 'laden', bestelltAm: '2026-11-05T09:00:00Z' } }), jetzt: JETZT_WEG });
+  assert.deepEqual(beides.abholung, { ort: ORT, alle: false });
+  assert.match(beides.naechsterSchritt.text, /^Lieferant stellt einen Teil der Ware zur Abholung bereit \(Niederlassung Musterstadt\) – abholen und zum Kettler bringen/);
+  // Beim Kettler abgeholt ("geliefert"): die Abholung beim Lieferanten ist erledigt.
+  const fertig = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: { ...bestellt({ abholort: ORT }), status: 'geliefert', geliefertAm: '2026-11-06T09:00:00Z' } }), jetzt: JETZT_WEG });
+  assert.equal(fertig.abholung, undefined);
+  assert.doesNotMatch(fertig.naechsterSchritt.text, /Abholung bereit/);
+  // Ein stehen gebliebener Abholort an Ware, die doch zu uns kommt, zaehlt nicht.
+  const laden = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt({ ueber: 'laden', abholort: ORT }) }), jetzt: JETZT_WEG });
+  assert.equal(laden.abholung, undefined);
+  // Wartet es zu lange, geht das Nachhaken vor - wie bei jeder Bestellung.
+  const spaet = zeitleiste(wegAuftrag([teppich]), { statusAlle: wegStatus({ k1: bestellt({ abholort: ORT, bestelltAm: '2026-10-20T09:00:00Z' }) }), jetzt: JETZT_WEG });
+  assert.match(spaet.naechsterSchritt.text, /nachhaken|Problem/);
+});
+
 test('#1078 und reine Auftraege unveraendert: Direktware per Vermerk ohne "bei uns", Ware an uns wie bisher', () => {
   const direkt = zeitleiste(wegAuftrag([direktPos]), { statusAlle: wegStatus({ d1: { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-11-02T09:00:00Z' } }), jetzt: JETZT_WEG });
   assert.equal(direkt.direktversand, true, 'Vermerk "direkt an Kunden" schlaegt die Stammroute "an uns"');
@@ -613,4 +667,19 @@ test('Rot beim Lieferanten je Position ab ihrem Bestelldatum, nicht ab dem letzt
   const termin = { ...statusAlle, [`${a.id}::${w2}`]: { ...statusAlle[`${a.id}::${w2}`], beschaffung: { liefertermin: '2026-11-04' } } };
   const t = zeitleiste(a, { statusAlle: termin, jetzt: new Date('2026-11-06T12:00:00Z') }).naechsterSchritt;
   assert.deepEqual([t.wer, t.text, t.rot], ['wir', 'Bestätigter Liefertermin überschritten – nachhaken', true]);
+});
+
+test('Ware beim Lieferanten: mit Termin laut Auftragsbestaetigung kein "nachhaken", bis die Ware da sein sollte', () => {
+  const a = einAuftrag(bestellung(1, [ware(1)]));
+  const file = auftragsstatusPfad(tmp());
+  for (const p of a.positionen) setzeStatus(file, { orderId: a.id, lineItemId: p.lineItemId, status: 'bestellt', actor: 'Mitarbeiter 1', jetzt: new Date(tag(2)) });
+  const ohne = t => zeitleiste(a, { statusAlle: leseAlle(file), jetzt: am(t) }).naechsterSchritt;
+  assert.equal(ohne(14).stufe, 'nachhaken', 'ohne AB ruft der Schritt nach 12 Tagen zum Nachhaken');
+  setzeBelegvermerke(file, a.positionen.map(p => ({ orderId: a.id, lineItemId: p.lineItemId, art: 'ab', belegId: 'b1', datum: tag(3), menge: null, liefertermin: '2026-01-30', angaben: { art: 'ankunft' }, grund: 'Test' })), { jetzt: new Date(tag(3)) });
+  const bei = t => zeitleiste(a, { statusAlle: leseAlle(file), jetzt: am(t) }).naechsterSchritt;
+  assert.deepEqual([bei(14).wer, bei(14).stufe, bei(14).faelligSeitTagen], ['lieferant', 'warten', null]);
+  assert.match(bei(14).detail, /Im Plan – laut Auftragsbestätigung bis 30\.01\.2026 erwartet\./);
+  assert.equal(bei(30).stufe, 'warten', 'am Tag selbst noch ruhig');
+  // Tag vorbei und die Ware fehlt: jetzt zaehlt wieder die Wartezeit.
+  assert.equal(bei(31).stufe, 'problem');
 });

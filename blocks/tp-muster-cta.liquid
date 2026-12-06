@@ -89,12 +89,11 @@
       Vinyl: beide Zustaende stehen im HTML, assets/tp-muster-grenze.js schaltet
       nach Warenkorb-Aenderungen (Drawer, Zurueck-Knopf) um, ohne Neuladen.
     {%- endcomment -%}
-    <a class="tp-muster-cta__link-{{ tp_mc_id }}" href="{{ tp_mc_url }}"{% if tp_mc_farbindex >= 0 %} data-tp-ek-muster="{{ product.id }}" data-tp-ek-muster-farbindex="{{ tp_mc_farbindex }}"{% endif %}{% if tp_mc_grenze != blank %} data-tp-mg-offen{% endif %}{% if tp_mc_grenze == 'voll' %} hidden{% endif %}>
+    {%- comment -%} Hinweiszeilen stehen unter dem Knopf, nicht im Link: Knopf bleibt 48 px hoch (Knopfhoehen-Runde 05.12.2026) {%- endcomment -%}
+    {%- capture tp_mc_hinweise -%}
       {%- if tp_mc_anfrage -%}
-        Muster anfragen
         <small class="tp-muster-cta__hinweis-{{ tp_mc_id }}">Weil diese Muster wertiger sind, senden wir sie nach kurzer Anfrage zu – wir stimmen Ihr Dekor mit Ihnen ab.</small>
       {%- else -%}
-        {{ block.settings.label | default: 'Kostenloses Muster anfragen' | escape }}
         {%- if tp_mc_grenze != blank -%}
           <small class="tp-muster-cta__hinweis-{{ tp_mc_id }}">Höchstens 2 Vinyl-Muster je Bestellung, versandkostenfrei</small>
         {%- elsif block.settings.hinweis != blank -%}
@@ -108,7 +107,18 @@
           <small class="tp-muster-cta__hinweis-{{ tp_mc_id }}">Das Muster zeigt den Teppich, nicht die Einfassung.</small>
         {%- endif -%}
       {%- endif -%}
+    {%- endcapture -%}
+    <a class="tp-muster-cta__link-{{ tp_mc_id }}" href="{{ tp_mc_url }}"{% if tp_mc_farbindex >= 0 %} data-tp-ek-muster="{{ product.id }}" data-tp-ek-muster-farbindex="{{ tp_mc_farbindex }}"{% endif %}{% if tp_mc_grenze != blank %} data-tp-mg-offen{% endif %}{% if tp_mc_grenze == 'voll' %} hidden{% endif %}>
+      {%- if tp_mc_anfrage -%}
+        Muster anfragen
+      {%- else -%}
+        {{ block.settings.label | default: 'Kostenloses Muster anfragen' | escape }}
+      {%- endif -%}
     </a>
+    {%- assign tp_mc_hinweise = tp_mc_hinweise | strip -%}
+    {%- if tp_mc_hinweise != blank -%}
+      <div class="tp-muster-cta__hinweise-{{ tp_mc_id }}"{% if tp_mc_grenze != blank %} data-tp-mg-offen{% endif %}{% if tp_mc_grenze == 'voll' %} hidden{% endif %}>{{ tp_mc_hinweise }}</div>
+    {%- endif -%}
     {%- comment -%} Muster dieser Farbe im Musterlager: sofort lieferbar (09.11.2026, snippets/tp-muster-lager) {%- endcomment -%}
     {%- unless tp_mc_anfrage -%}{%- render 'tp-muster-lager', product: product -%}{%- endunless -%}
     {%- if tp_mc_grenze != blank -%}
@@ -124,10 +134,14 @@
     {%- comment -%} Geduld-Hinweis, voruebergehend und abschaltbar (TP Versand, snippets/tp-muster-hinweis) {%- endcomment -%}
     {%- render 'tp-muster-hinweis', kontext: 'produkt' -%}
     {% if product.template_suffix == 'einfassung' %}
-      <p class="tp-mass-beratung">Fragen zu Ihrem Maß? <a href="tel:+4933015733720">Beratung: 03301 573 37 20</a></p>
-      <style>.tp-mass-beratung{margin:8px 0 0;font-size: var(--tp-fs-sm);line-height:1.4;color:rgb(var(--color-foreground-rgb,34 34 34)/.72)}.tp-mass-beratung a{color:inherit;text-decoration:underline;text-underline-offset:2px}</style>
-      {%- comment -%} Teppich nach Mass hat keinen Lieferkasten im Kaufbereich: Abholung und Zahlarten stehen hier (snippets/tp-zahlung-abholung) {%- endcomment -%}
-      {%- render 'tp-zahlung-abholung', kontext: 'mass' -%}
+      {%- comment -%}
+        Teppich nach Mass hat keinen Lieferkasten im Kaufbereich: Abholung und
+        Zahlarten stehen hier als Haekchen, darunter Anrufen/WhatsApp als
+        Knoepfe (Inhaber 2026-12-06, wie bei Rollenware; vorher "Fragen zu
+        Ihrem Mass? Beratung: ..." als Textzeile).
+      {%- endcomment -%}
+      <ul class="tp-haken" role="list">{%- render 'tp-zahlung-abholung', kontext: 'liste' -%}</ul>
+      {%- render 'tp-kontakt-knoepfe', product: product -%}
     {% endif %}
   </div>
 
@@ -142,8 +156,8 @@
       align-items: center;
       justify-content: center;
       width: 100%;
-      min-height: 44px;
-      padding: 10px 16px;
+      min-height: var(--tp-knopf-h, 48px);
+      padding: 0 16px;
       /* Kontur statt Flaeche: Die Hauptaktion darueber bleibt dominant.
          V2: Nebenaktionen als Schwarz-Outline (Design-Runde 3). */
       background: transparent;
@@ -160,7 +174,11 @@
       background: rgb(0 0 0 / 0.05);
     }
 
-    /* Hinweis im Knopf statt als eigene Zeile darunter (Kaufstrecke kuerzen) */
+    /* Hinweiszeilen unter dem Knopf (nicht im Link), damit der Knopf 48 px hoch bleibt */
+    .tp-muster-cta__hinweise-{{ tp_mc_id }} {
+      margin-top: 6px;
+    }
+
     .tp-muster-cta__hinweis-{{ tp_mc_id }} {
       display: block;
       width: 100%;

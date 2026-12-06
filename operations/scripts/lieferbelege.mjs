@@ -7,27 +7,48 @@
  *   npm run -s belege -- uebernehmen --datei <json> [--bereiche label,lieferant,stichwort] [--unvollstaendig]
  *   npm run -s belege -- lieferorte                                  # Lieferort aus Lieferschein-PDFs nachtragen (laeuft auch nach uebernehmen)
  *   npm run -s belege -- preise                                      # Einkaufspreise aus AB- und Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen)
+ *   npm run -s belege -- pdf-angaben [--tage 60] [--max 80]          # Bestellnummer, Liefertermin und Versandart aus AB-/Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen);
+ *                                                                    # --tage/--max: aeltere Belege von Hand nachholen (sonst AB 30 Tage, uebrige 7 Tage, 10 je Lauf)
+ *   npm run -s belege -- lieferzeiten                                # Lieferzeit im Shop gegen die Termine der Auftragsbestaetigungen (je Produkt, ohne Kundennamen)
+ *   npm run -s belege -- vermerke                                    # Probelauf: was wuerde an Belegvermerken gesetzt (schreibt nichts in den Auftragsfluss)
+ *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
+ *   npm run -s belege -- schalter [aus|trocken|scharf]               # Schalter der Belegvermerke lesen bzw. setzen
+ *   npm run -s belege -- schalter still [aus|trocken|scharf]         # Schalter des stillen Abhakens (Stufe 3)
+ *   npm run -s belege -- still                                       # Probelauf stilles Abhaken (bucht nichts)
  *
  * Der Dashboard-Dienst liest kein Postfach. Das tut der geplante Claude-Lauf
  * "lieferbelege-postfach" (nur lesend ueber Gmail): `bekannt` liefert, was schon da ist und
  * nach welchen Absendern er suchen soll; der Lauf legt neue Mails als JSON in sein Scratchpad -
  * [{ id, threadId, von, datum, betreff, text, anhaenge, quelle, viewUrl }] - und ruft
  * `uebernehmen`. Erkannt und gespeichert wird nur hier (docs/ai-dashboard/lib/lieferbelege.mjs);
- * in auftragsstatus.json wird nie geschrieben. Die Ausgabe nennt nur Zahlen und Belegarten,
- * keine Namen.
+ * dieses Skript schreibt nie in auftragsstatus.json. Die Belegvermerke ("AB da", "Rechnung da") setzt der
+ * Dashboard-Dienst nach jeder Aenderung selbst (operations/lib/belegvermerke.mjs, Schalter `schalter`);
+ * `vermerke` hier ist nur der Probelauf dazu. Rechnungen der Lieferanten kommen mit jedem Lauf mit
+ * (Suche nach Absender); der Rechnungspruefer am Freitag bleibt davon unberuehrt. Die Ausgabe nennt nur
+ * Zahlen und Belegarten, keine Namen.
  */
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, preiseOffen, preiseSetzen, preiseAusText } from '../lib/lieferbelege.mjs';
+import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, preiseOffen, preiseSetzen, preiseAusText, pdfAngabenOffen, pdfAngabenSetzen } from '../lib/lieferbelege.mjs';
 import { leseStammdaten, stammdatenPfad } from '../lib/lieferanten.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
 import { zerlegeMail } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
-import { domainVon, FREEMAIL } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, pdfNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { abAngabenAusText } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
+import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** Die Serverlogik des Control Centers (nur lesend genutzt), erst bei Bedarf geladen (das Modul ist gross). */
+async function serverApi(privatDir) {
+  const { createApi } = await import('../../scripts/dashboard-api.mjs');
+  return createApi({ root: ROOT, privatDirPath: privatDir || undefined, gh: async () => '' });
+}
 
 /** Absenderdomains der hinterlegten Lieferanten (Stammdaten), ohne allgemeine Mailanbieter. */
 export function lieferantenDomains(privatDir) {
@@ -104,6 +125,36 @@ export async function preiseNachtragen({ privatDir, jetzt = new Date(), sitzung 
   return { gelesen: gesetzt, offen: offen.length - gesetzt, mitPreis: Object.values(preise).filter(p => p.length).length };
 }
 
+/**
+ * Unsere Bestellnummer ("#1041", vom Lieferanten als Kommission gedruckt) und - bei einer AB - Liefertermin, Kalenderwoche,
+ * Versand ab Werk oder Ankunft und Versandart aus dem PDF lesen (lib/ab-termin.mjs). Damit wird ein Beleg ohne Nummer im
+ * Betreff sicher zuordenbar (ordneZu), und bei der Bestellung steht, was die AB zur Lieferung sagt. Gespeichert werden
+ * nur diese Angaben, nie der PDF-Text.
+ * `tage`/`max` sind fuer den Nachhol-Lauf von Hand (aeltere Belege); die Postfachsuche reicht immer bis zum aeltesten
+ * offenen Beleg zurueck. Eine Mail, die das Postfach nicht mehr hergibt, wird gezaehlt und nach drei Versuchen gelassen.
+ * shortcut: eigener Abruf nach preiseNachtragen (zweite kurze IMAP-Sitzung je Lauf) - zusammenlegen, wenn es stoert.
+ */
+export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitzung = mitNurLesen, analyse = pdfAnalyse, zugang, tage = null, max = LIEFERORTE_JE_LAUF } = {}) {
+  const alle = pdfAngabenOffen({ privatDir, jetzt, tage });
+  const offen = alle.slice(0, Number.isInteger(max) && max > 0 ? max : LIEFERORTE_JE_LAUF);
+  if (!offen.length) return { gelesen: 0, offen: 0 };
+  const aeltester = Math.min(...offen.map(b => Date.parse(b.datum)).filter(Number.isFinite));
+  const zeitraum = `${Math.max(10, Math.ceil((jetzt.getTime() - aeltester) / 86400000) + 3)}d`;
+  const texte = await pdfTexte(offen, { privatDir, sitzung, analyse, zugang, zeitraum });
+  if (!texte) return { gelesen: 0, offen: alle.length, fehler: 'kein Postfach-Zugang' };
+  const angaben = Object.fromEntries(Object.entries(texte).map(([id, pdfs]) => {
+    const text = pdfs.filter(Boolean).join('\n');
+    const b = offen.find(x => x.id === id);
+    const lieferung = b?.art === 'ab' ? abAngabenAusText(text, b.datum) : null;
+    return [id, { nummern: pdfNummern(text), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
+      ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text) }];
+  }));
+  for (const b of offen) if (!Object.hasOwn(angaben, b.id)) angaben[b.id] = { nichtGefunden: true };
+  const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
+  // offen: was nach diesem Lauf noch zu lesen bleibt - auch ueber die Menge je Lauf hinaus.
+  return { gelesen: n.gelesen, offen: alle.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}), ...(n.nichtGefunden ? { nichtGefunden: n.nichtGefunden } : {}) };
+}
+
 function argWert(args, name) {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] ?? '' : null;
@@ -133,7 +184,9 @@ async function main(argv) {
     try { lieferorte = await lieferorteNachtragen({ privatDir }); } catch (f) { lieferorte = { fehler: String(f?.message || f).slice(0, 120) }; }
     let preise;
     try { preise = await preiseNachtragen({ privatDir }); } catch (f) { preise = { fehler: String(f?.message || f).slice(0, 120) }; }
-    console.log(JSON.stringify({ neu: e.neu.length, arten, uebersprungen: e.uebersprungen.length, gruende, lieferorte, preise }));
+    let pdfAngaben;
+    try { pdfAngaben = await pdfAngabenNachtragen({ privatDir }); } catch (f) { pdfAngaben = { fehler: String(f?.message || f).slice(0, 120) }; }
+    console.log(JSON.stringify({ neu: e.neu.length, arten, uebersprungen: e.uebersprungen.length, gruende, lieferorte, preise, pdfAngaben }));
     return 0;
   }
   if (befehl === 'lieferorte') {
@@ -144,7 +197,47 @@ async function main(argv) {
     console.log(JSON.stringify(await preiseNachtragen({ privatDir })));
     return 0;
   }
-  console.error('Befehle: bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  if (befehl === 'pdf-angaben') {
+    const zahl = name => { const w = Number(argWert(rest, name)); return Number.isInteger(w) && w > 0 ? w : undefined; };
+    console.log(JSON.stringify(await pdfAngabenNachtragen({ privatDir, tage: zahl('--tage') ?? null, max: zahl('--max') })));
+    return 0;
+  }
+  if (befehl === 'vermerke') {
+    // Immer trocken: scharf schreibt nur der Dashboard-Dienst (ein Schreiber auf auftragsstatus.json).
+    const r = (await serverApi(privatDir)).belegvermerkeNachziehen({ modus: 'trocken' });
+    console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).vermerke, probelauf: r }));
+    return 0;
+  }
+  if (befehl === 'still') {
+    // Probelauf zum stillen Abhaken (Stufe 3): immer trocken, bucht nichts. Scharf bucht nur der Dashboard-Dienst.
+    const r = await (await serverApi(privatDir)).belegStillBuchen({ modus: 'trocken' });
+    console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).still, probelauf: r }));
+    return 0;
+  }
+  if (befehl === 'messung') {
+    console.log((await serverApi(privatDir)).belegMessung().text);
+    return 0;
+  }
+  if (befehl === 'lieferzeiten') {
+    // Liest nur: Termine der Auftragsbestaetigungen gegen die Lieferzeit auf der Produktseite, je Produkt.
+    console.log((await serverApi(privatDir)).lieferzeitBericht().text);
+    return 0;
+  }
+  if (befehl === 'schalter') {
+    // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
+    const feld = rest[0] === 'still' ? 'still' : 'vermerke';
+    const wert = feld === 'still' ? rest[1] : rest[0];
+    if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
+    if (!MODI.includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
+    const datei = einstellungenPfad(privatDir);
+    let bisher = {};
+    try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
+    fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'still' ? 'Stilles Abhaken' : 'Belegvermerke'}: ${wert}`);
+    return 0;
+  }
+  console.error('Befehle: vermerke | messung | lieferzeiten | schalter [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 

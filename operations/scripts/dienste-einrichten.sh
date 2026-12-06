@@ -95,6 +95,7 @@ GEL_DIESEL_LABEL="net.teppich-paradies.gel-diesel"
 SPIEGEL_LABEL="net.teppich-paradies.spiegel-waechter"
 SAMMELDATEI_LABEL="net.teppich-paradies.sammeldatei"
 BANK_ABRUF_LABEL="net.teppich-paradies.bank-abruf"
+AUSZUG_TELEGRAM_LABEL="net.teppich-paradies.auszug-telegram"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
@@ -312,6 +313,15 @@ sammeldatei_einrichten() {
   ok "Eingerichtet: freitags 10 Uhr Entwurf, Datei erst nach Freigabe im Control Center (stuendliche Pruefung)."
   hinweis "Vorher den Umsatz-Export der Bank nach ~/teppich-paradies-analyse/laden-entlastung-2026-11/bank-export/ legen."
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sammeldatei.log"
+  # Kontoauszug per Telegram (Benutzer 04.12.2026): gehoert zur Sammeldatei, braucht den Sekretaer-Zugang.
+  schritt "Kontoauszug per Telegram, alle 5 Minuten (${AUSZUG_TELEGRAM_LABEL})"
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/sekretaer/telegram.json" ]]; then
+    fehlt "Telegram-Zugang fehlt (~/teppich-paradies-analyse/sekretaer/telegram.json): Abholer nicht eingerichtet."
+    return 0
+  fi
+  vorlage_einrichten "${AUSZUG_TELEGRAM_LABEL}" || return 1
+  ok "Eingerichtet: eine CSV im Telegram-Chat landet nach Pruefung im Bank-Ordner."
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-auszug-telegram.log"
 }
 
 bank_abruf_einrichten() {

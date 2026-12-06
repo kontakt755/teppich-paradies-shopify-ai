@@ -3,14 +3,14 @@
   "live": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-04T10:26:58Z",
-    "verifiedBy": "Shopify Admin API (Rolle MAIN) und Storefront (Shopify.theme.role main) am 04.12. nach workflow:live (main 057a33ff, PR #2602 und #2605 Kaufweg: Mass vorbelegt, Lieferzeit am Kaufknopf)."
+    "verifiedAt": "2026-12-06T07:32:56Z",
+    "verifiedBy": "Oeffentlicher Shop meldet diese Theme-ID (Shopify.theme.id) nach workflow:live (main f13dfe52, PR #2659 Design-Skills)."
   },
   "preview": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-04T10:26:58Z",
-    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht; Rolle UNPUBLISHED per Admin API bestaetigt."
+    "verifiedAt": "2026-12-06T07:32:56Z",
+    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
   },
   "fallback": {
     "themeId": "206590509390",

@@ -43,7 +43,7 @@ function aufbau(korb, fokus = 'anderes') {
     target: { id: 4711, price: 4990, available: true }, data: {}, farbBreiten: [400, 500],
     updateExtras: () => ({ items: [], rows: [], sum: 0 }),
     inFlight: false, cta, ctaHint, cartLink: { hidden: true }, errMin: { hidden: true }, errMax: null,
-    holzBox: null, markInvalid() {}, zeigeFehlerfeld() {}, calculate() {}, setTimeout() {},
+    errLeer: null, holzBox: null, markInvalid() {}, zeigeFehlerfeld() {}, calculate() {}, setTimeout() {},
     window: { innerHeight: 800 },
     document: { dispatchEvent() {}, querySelector: () => null, body, activeElement: fokus === 'body' ? body : {} }, CustomEvent: class {},
     fetch: async (url, options) => {
@@ -136,7 +136,7 @@ test('/cart.js nicht erreichbar: Kauf geht ohne Hinweis weiter', async () => {
 
 test('#3 Verlegung steht unter dem Kaufknopf, nicht zwischen Zubehoer und Preis', () => {
   // Inhaber 2026-09-21/2026-10-05: nach den Massen sofort Preis und Kaufknopf.
-  const verlegung = rechner.indexOf('<p class="tp-rwc-verlegung"');
+  const verlegung = rechner.indexOf('<li class="tp-rwc-verlegung"');
   const zubehoer = rechner.indexOf('data-zubehoer hidden');
   const preis = rechner.indexOf('<div class="tp-rwc-calc"');
   const cta = rechner.indexOf('data-cta data-add-to-cart');

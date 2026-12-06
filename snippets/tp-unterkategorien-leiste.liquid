@@ -94,7 +94,7 @@
 
 {%- if tp_uk_parent and tp_uk_parent.links.size > 0 -%}
   <nav
-    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten{% endif %}"
+    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten{% unless balance %} tp-uk--schmal{% endunless %}{% endif %}"
     aria-label="{{ label | default: 'Unterkategorien' | escape }}"
     data-tp-uk
     {{ attributes }}
@@ -250,7 +250,7 @@
   .tp-uk__pill {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
+    min-height: var(--tp-knopf-h-klein, 44px);
     padding: 0 16px;
     border: 1px solid var(--tp-line, #e6e0d8);
     border-radius: 999px;
@@ -364,7 +364,7 @@
     }
 
     .tp-uk__pill {
-      min-height: 36px;
+      min-height: var(--tp-knopf-h-klein, 44px);
       padding: 0 14px;
       font-size: var(--tp-fs-sm);
     }
@@ -413,16 +413,50 @@
   }
 
   @media screen and (max-width: 1024px) {
+    /* 108 px und kleiner Innenabstand: "Teppichboeden" und "Teppichfliesen" passen
+       in eine Zeile, Trennung nur noch von Hand (Designrichtung: kein "Teppichbö-den"). */
     .tp-uk--bildkarten .tp-uk__pill {
-      width: 96px;
+      width: 108px;
       min-height: 108px;
-      padding: 10px 11px;
+      padding: 10px 6px;
+      hyphens: manual;
     }
 
     .tp-uk--bildkarten .tp-uk__media {
       width: 72px;
       height: 54px;
     }
+  }
+
+  /* Paket 4 (Shop Next Level), Runde 2: Typ-Kacheln der Kategorie auf allen Breiten als
+     schmale Pille mit rundem Bild links statt 108 bis 112 px hoher Kacheln (Handy: eine
+     Zeile statt 116 px Hoehe, Desktop: eine Reihe auch bei 1192 px Inhaltsbreite). Nicht
+     im Kopfbereich mit Spaltenzahl (balance), dort bleiben die Kacheln. */
+  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    width: auto;
+    height: auto;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 3px 12px 3px 3px;
+    border-radius: var(--tp-r-pille, 999px);
+    font-size: var(--tp-fs-sm);
+    line-height: 1.2;
+    text-align: left;
+    white-space: nowrap;
+    hyphens: manual;
+  }
+
+  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__media {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--tp-r-pille, 999px);
+  }
+
+  @media screen and (min-width: 750px) {
+    .tp-uk--bildkarten.tp-uk--schmal .tp-uk__list { gap: 6px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -82,7 +82,7 @@
     /* Spuren: eine je Element (siehe Liste oben). */
     .tp-kartenraster .product-card__content > :is(.card-gallery, .tp-card-leisten-bild) {
       grid-row: 1;
-      margin: 0 0 10px;
+      margin: 0 calc(-1 * var(--tp-karte-innen, 0px)) 12px;
     }
 
     .tp-kartenraster .product-card__content > .tp-card-title__linie {
@@ -190,5 +190,102 @@
     font-weight: 600;
     line-height: 1.25;
     letter-spacing: -0.01em;
+  }
+
+  /* Ruhige Karte (Shop Next Level, Paket 5): kein Schatten beim Ueberfahren,
+     Bildrahmen mit 10 px Radius auf Sand (Texturen und Freisteller stehen
+     damit als bewusste Variante neben Raumbildern), Titel ohne automatische
+     Silbentrennung, Zahlen in gleich breiten Ziffern. Rueckfallwerte, damit die
+     Karten auch ohne die Tokens aus snippets/tp-gestaltung stimmen. */
+  /* Eigene Karte je Produkt (Inhaber 2026-12-06, Vergleich mit zwei
+     Wettbewerbern am iPhone: "die Produkte laufen ineinander"). Weisser Grund,
+     feiner Rahmen in der Trennerfarbe und ein leichter Schatten; das Bild
+     laeuft bis an den Kartenrand (negativer Rand der Galerie oben bzw. unten
+     im Rueckfall-Layout). Der Schatten bleibt beim Ueberfahren gleich - nur
+     das Bild waechst (siehe unten). Nicht in der Zoom-Ansicht. */
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content,
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content:hover {
+    --tp-karte-innen: 14px;
+    background: #fff;
+    border: 1px solid var(--tp-linie, #e6e0d8);
+    border-radius: var(--tp-r-karte, 10px);
+    box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
+    padding: 0 var(--tp-karte-innen) var(--tp-karte-innen);
+    overflow: hidden;
+  }
+
+  @media screen and (min-width: 750px) {
+    .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content {
+      --tp-karte-innen: 16px;
+    }
+  }
+
+  /* Rueckfall ohne Subgrid: Galerie trotzdem randlos. */
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content > .card-gallery {
+    margin-inline: calc(-1 * var(--tp-karte-innen, 0px));
+  }
+
+  .tp-kartenraster .card-gallery {
+    border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+
+  /* In der Karte hat das Bild keine eigenen Ecken: die Karte schneidet es oben
+     rund ab, unten schliesst es gerade an den Text an. */
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .card-gallery,
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .card-gallery :is(slideshow-component, slideshow-container, slideshow-slides, slideshow-slide, .product-media, .product-media-container, img) {
+    border-radius: 0;
+  }
+
+  .tp-kartenraster .product-card__content > a.contents [role='heading'] {
+    hyphens: manual;
+    overflow-wrap: break-word;
+  }
+
+  .tp-kartenraster .product-card__content > product-price {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Fokusrahmen: der Link der Karte liegt unter dem Inhalt, ein Rahmen aussen
+     wuerde vom Raster abgeschnitten. Deshalb innen, aber mit 4 px Abstand zur
+     Kartenkante und mit den Ecken der Karte. */
+  .tp-kartenraster .product-card:has(> .product-card__link:focus-visible) .product-card__content {
+    border-radius: var(--tp-r-karte, 10px);
+    outline-offset: -4px;
+  }
+
+  /* Ueberfahren: nur das Bild waechst auf 1,03, nur mit Maus und ohne
+     Bewegungsreduzierung. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .tp-kartenraster .card-gallery .product-media__image {
+      transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, cubic-bezier(0.2, 0.6, 0.2, 1));
+    }
+
+    .tp-kartenraster .product-card:hover .card-gallery .product-media__image {
+      transform: scale(1.03);
+    }
+  }
+
+  /* Galerien entschlackt (Inhaber 2026-12-04, wie Teppich nach Mass): ohne
+     Musterknopf und Aktionszeile sind die Karten kuerzer. Die allgemeine
+     Mindesthoehe aus snippets/product-card (400/450 px) liesse sonst eine
+     Leerflaeche unter dem Preis stehen; das Raster gleicht die Hoehe je Reihe
+     weiter selbst an. */
+  .tp-kartenraster .product-card__content {
+    min-height: 0;
+  }
+
+  /* Am Handy eine Karte je Zeile (Abschnittseinstellung "large") mit Bild im
+     Querformat 4:3, damit die Seite nicht unnoetig lang wird. Die Variable
+     steht auf den Kindern, weil die Galerie sie inline auf sich selbst setzt.
+     Ohne Nachbarkarte braucht der Titel keine Reserve fuer zwei Zeilen. */
+  @media screen and (max-width: 749px) {
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery > * {
+      --gallery-aspect-ratio: 4 / 3;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large .tp-card-title__link [role='heading'] {
+      min-height: 0;
+    }
   }
 {% endstylesheet %}

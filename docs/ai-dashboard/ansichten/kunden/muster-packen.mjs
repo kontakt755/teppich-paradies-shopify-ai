@@ -58,6 +58,8 @@ let packFehler = null;
 let packFehlerStand = null;
 let blattMeldung = null;
 let packSpeichert = false;
+// Ergebnis von "Mehrere Muster auf einmal" (04.12.2026): { posten, umschlaege } vom Server, bis zur naechsten Eingabe.
+let zuordnung = null;
 /**
  * Offene Rueckfrage vor dem Verschicken, je Umschlag: { pk, art }. art = alle (alle offenen Muster abhaken),
  * gepackt (alles schon abgehakt), restumfang (teilweise erstattet) oder verschickt (Altfall unter "Gepackt").
@@ -880,7 +882,7 @@ function viewMusterKommtAn(d) {
       <p id="mpHandHilfe" class="small muted">Hersteller, Produkt oder Farbnummer eintippen – oder Kunde, Bestellnummer.</p>
     </div>`;
   const meldung = handMeldungHtml(d);
-  if (!q) return feld + meldung + viewNachLaden(d);
+  if (!q) return feld + zuordnenHtml(d, lesend) + meldung + viewNachLaden(d);
   const mitFertigen = suchwert(state.route.params, 'mpfertig') === q;
   const t = handTreffer(d.kunden, q, d.ausserhalb || [], { mitFertigen });
   const karten = t.karten.length ? `<h2 class="mp-titel mp-ohne-pfeil">${t.karten.length === 1 ? (t.karten[0].muster.direkt ? 'Kommt direkt vom Hersteller' : 'Gehört in') : `${t.karten.length} offene Muster passen – ältere Bestellung zuerst`}</h2>
@@ -892,6 +894,53 @@ function viewMusterKommtAn(d) {
   const nichts = !t.karten.length && !t.eingelegt.length && !t.ausserhalb.length
     ? `<div class="mp-arbeitsleer"><p>${t.fertig ? 'Kein offener Umschlag braucht dieses Muster – es passt nur zu schon gepackten oder versandten Bestellungen.' : 'Nichts gefunden. Weniger Wörter versuchen, z. B. nur die Farbnummer.'}</p></div>` : '';
   return `${feld}${meldung}${fehlen}${fertigHinweis(t.fertig, mitFertigen, q, t.fertigGenauer)}${karten}${mehr}${schon}${t.ausserhalb.length ? ausserhalbHtml(d.ausserhalb || [], t.ausserhalb) : ''}${nichts}`;
+}
+
+const ZUORDNEN_STATUS = { treffer: 'abgehakt', mehrdeutig: 'mehrdeutig – bitte einzeln zuordnen', eingelegt: 'liegt schon im Umschlag', 'ohne-umschlag': 'kein offener Umschlag – ins Musterlager legen', unklar: '' };
+
+/**
+ * Mehrere Muster auf einmal (04.12.2026): ein Feld fuer ein ganzes Lieferantenpaket ("Princessa 3S57, 3S58,
+ * Astro 764"). Der Server hakt nur eindeutige Treffer ab; je Umschlag steht danach "vollstaendig" oder was
+ * fehlt. Gedruckt wird mit einem Klick fuer alle vollstaendigen Umschlaege; "Gepackt" bleibt der eigene Klick.
+ */
+function zuordnenHtml(d, lesend) {
+  if (lesend) return '';
+  const feld = `<div class="mp-hand mp-zuordnen">
+      <label class="mp-hand-label" for="mpZuordnenFeld">Ganzes Paket auf einmal</label>
+      <textarea id="mpZuordnenFeld" class="mp-hand-feld" rows="2" placeholder="z. B. Princessa 3S57, 3S58, Astro 764, Damos 83" aria-describedby="mpZuordnenHilfe"></textarea>
+      <p id="mpZuordnenHilfe" class="small muted">Produktname und Farbnummer, mit Komma getrennt – auch diktiert. Eindeutige Muster werden abgehakt, nichts wird verschickt.</p>
+      <button type="button" class="btn btn-primary" data-mp-zuordnen="1">Zuordnen und abhaken</button>
+    </div>`;
+  if (!zuordnung) return feld;
+  const je = new Map(d.kunden.map(k => [k.packSchluessel, k]));
+  const posten = `<ul class="mp-aussenliste">${zuordnung.posten.map(p => `<li class="mp-aussen"><div><strong>${esc(p.text || [p.name, p.nummer].filter(Boolean).join(' '))}</strong>${p.umschlag ? ` → ${esc(p.umschlag)} · ${esc(p.kunde)}` : ''}</div>
+      <div class="small${p.status === 'treffer' ? '' : ' mp-fehlt'}">${esc(p.status === 'unklar' ? `unklar: ${p.grund}` : ZUORDNEN_STATUS[p.status])}${p.kandidaten ? `: ${p.kandidaten.map(c => `${esc(c.umschlag)} ${esc(c.kunde)}`).join(', ')}` : ''}</div></li>`).join('')}</ul>`;
+  const umschlaege = zuordnung.umschlaege.map(u => `<li class="mp-aussen"><div><strong>${esc(u.umschlag)}</strong> · ${esc(u.kunde)} – ${u.vollstaendig ? '<strong>vollständig</strong>' : 'noch nicht vollständig'}</div>
+      ${u.fehlt.length ? `<div class="small muted">Fehlt noch: ${u.fehlt.map(f => esc([f.name, f.farbnummer].filter(Boolean).join(' '))).join(', ')}</div>` : ''}</li>`).join('');
+  const fertig = zuordnung.umschlaege.filter(u => u.vollstaendig && je.get(u.packSchluessel)?.bereich !== 'gepackt' && !je.get(u.packSchluessel)?.fehlt?.length).map(u => u.packSchluessel);
+  const druck = fertig.length ? `<p><button type="button" class="btn btn-primary" data-mp-zuordnen-druck="${esc(fertig.join(' '))}">Alles drucken: Aufkleber, Adresse, Begleitblatt (${plural(fertig.length, 'Umschlag', 'Umschläge')})</button></p>
+      <p class="small muted">Danach zukleben und im Umschlag „Gepackt“ klicken – erst das verschickt und informiert den Kunden.</p>` : '';
+  return `${feld}<section class="mp-arbeitsliste" aria-label="Ergebnis der Zuordnung" role="status"><h2 class="mp-titel mp-ohne-pfeil">Ergebnis</h2>${posten}
+    ${umschlaege ? `<h2 class="mp-titel mp-ohne-pfeil">Umschläge</h2><ul class="mp-aussenliste">${umschlaege}</ul>` : ''}${druck}
+    <button type="button" class="btn btn-sm btn-ghost" data-mp-zuordnen-weg="1">Ergebnis ausblenden</button></section>`;
+}
+
+async function zuordnenSenden(knopf) {
+  const text = document.getElementById('mpZuordnenFeld')?.value.trim() || '';
+  if (!text) { toast('Bitte eintippen, welche Muster im Paket sind.', 'warn'); return; }
+  if (packSpeichert) { toast('Bitte warten, der vorige Packstand wird noch gespeichert.', 'warn'); return; }
+  packSpeichert = true;
+  knopf.disabled = true;
+  try {
+    zuordnung = await orgSchreiben(ENDPOINT, { aktion: 'zuordnen', text });
+    const n = zuordnung.posten.filter(p => p.status === 'treffer').length;
+    toast(`${plural(n, 'Muster', 'Muster')} abgehakt`);
+  } catch (err) {
+    toast(`Nicht zugeordnet: ${err.message}`, 'crit');
+  } finally {
+    packSpeichert = false;
+  }
+  await packlisteErneutLaden();
 }
 
 /** Eine grosse Karte je passendem Muster: was draufsteht, wohin es gehoert, zwei Knoepfe. */
@@ -1305,7 +1354,35 @@ async function blattOeffnen(nummern, knopf = null) {
   render();
 }
 
+/** Begleitblatt direkt am Mac drucken (lp); faellt der Drucker aus, oeffnet es wie bisher als PDF. */
+async function blattDrucken(nummern) {
+  if (!nummern) return;
+  try {
+    const r = await orgSchreiben('/api/kunden/muster-begleitblatt-druck', { nummern });
+    toast(r.ausgelassen?.length ? `Begleitblatt gedruckt – ohne Blatt: ${r.ausgelassen.map(a => a.nummer).join(', ')}` : 'Begleitblatt wird gedruckt');
+  } catch (err) {
+    blattMeldung = `Begleitblatt nicht gedruckt: ${err.message} Bitte über „Begleitblatt“ am Umschlag als PDF öffnen.`;
+    render();
+  }
+}
+
 export function musterPackenKlick(e) {
+  const zu = e.target.closest('[data-mp-zuordnen]');
+  if (zu) { e.preventDefault(); void zuordnenSenden(zu); return true; }
+  if (e.target.closest('[data-mp-zuordnen-weg]')) { e.preventDefault(); zuordnung = null; render(); return true; }
+  const zuDruck = e.target.closest('[data-mp-zuordnen-druck]');
+  if (zuDruck) {
+    e.preventDefault();
+    const alle = kunden.musterPacken?.kunden || [];
+    const auswahl = zuDruck.dataset.mpZuordnenDruck.split(' ').map(pk => alle.find(k => k.packSchluessel === pk)).filter(Boolean);
+    // Alle Muster sind abgehakt: ihre Aufkleber trotzdem drucken (nicht nurOffen), dazu die Adresse. Das
+    // Begleitblatt kommt ohne Tab und Dialog direkt aus dem Drucker am Mac (04.12.2026).
+    if (auswahl.length) {
+      drucken(auswahl, `Aufkleber · ${plural(auswahl.length, 'Umschlag', 'Umschläge')} aus dem Paket`);
+      void blattDrucken(blattNummern(auswahl));
+    }
+    return true;
+  }
   if (e.target.closest('[data-mp-neuladen]')) { e.preventDefault(); void packlisteErneutLaden(); return true; }
   const versandOk = e.target.closest('[data-mp-versand-ok]');
   if (versandOk) { e.preventDefault(); if (!packSpeichert) void versandVerstanden(versandOk.dataset.mpVersandOk.split(' '), versandOk); return true; }

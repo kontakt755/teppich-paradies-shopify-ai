@@ -10,6 +10,7 @@
  * Bei NICHTS endet die Aufgabe mit dieser Zeile. Bei START arbeitet sie wie bisher und ruft zum Schluss
  * --erledigt auf; erst das merkt die gesehenen Mails. Bricht der Lauf vorher ab, bleiben sie neu und
  * der naechste Takt startet wieder. Kein Postfach-Zugang, IMAP-Fehler oder TP_VORPRUEFUNG=aus: START.
+ * Offene Telegram-Antworten (posteingang-fragen.mjs) starten immer; neue Mails nur im naechsten Buendel (7/13 Uhr).
  * Exit 0 immer, 2 = falscher Aufruf.
  */
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
 import { laufe } from '../lib/ki-vorpruefung.mjs';
 import { ID, entscheide, postfachAbfragen } from '../lib/gmail-aufraeumen-vorpruefung.mjs';
+import { offeneAntworten, sollSenden, lies, listePfad } from '../lib/posteingang-fragen.mjs';
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
@@ -25,9 +27,17 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   return laufe({
     id: ID, argv, privat, env, jetzt, aus: deps.aus, fehlerAus: deps.fehler,
     pruefe: async zettel => {
+      // Antworten des Inhabers aus Telegram (posteingang-fragen.mjs) werden stuendlich abgearbeitet.
+      const offen = offeneAntworten(privat).length;
+      if (offen) return { starten: true, grund: `${offen} Antwort(en) aus Telegram abzuarbeiten` };
       const r = await (deps.abfrage || postfachAbfragen)({ privat });
       if (r.fehler) return { starten: true, grund: `Vorprüfung nicht möglich (${r.fehler})`, fehler: true };
-      return entscheide({ zettel, gefunden: r.gefunden, jetzt });
+      const e = entscheide({ zettel, gefunden: r.gefunden, jetzt });
+      // Neue Mails nur im Buendel (7 und 13 Uhr) vorlegen; die Aufgabe laeuft stuendlich wegen der Antworten.
+      if (e.starten && !/Pflichtlauf|noch kein/.test(e.grund) && !sollSenden({ vorher: lies(listePfad(privat), null), jetzt })) {
+        return { starten: false, grund: `${e.grund}, Liste kommt im nächsten Bündel` };
+      }
+      return e;
     },
   });
 }

@@ -61,6 +61,16 @@
     .tp-bf--mobil-kompakt .tp-bf__h { font-size: var(--tp-fs-md); }
     .tp-bf--mobil-kompakt .tp-bf__start { min-height: 44px; }
     .tp-bf--mobil-kompakt .tp-bf__bequem-link { min-height: 32px; padding: 0; }
+    /* Runde 2 (Shop Next Level): am Handy eine Zeile - Knopf und Link nebeneinander,
+       die Frage bleibt nur fuer Screenreader (aria-labelledby am Abschnitt). */
+    .tp-bf--mobil-kompakt { padding-block: 0 4px; }
+    .tp-bf--mobil-kompakt .tp-bf__band { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 8px 12px; }
+    .tp-bf--mobil-kompakt .tp-bf__text {
+      position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    .tp-bf--mobil-kompakt .tp-bf__aktionen { flex: 1; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 12px; min-width: 0; }
+    .tp-bf--mobil-kompakt .tp-bf__start { flex: 0 0 auto; min-height: 44px; padding-inline: 16px; white-space: nowrap; }
+    .tp-bf--mobil-kompakt .tp-bf__bequem-link { flex: 1; min-width: 0; margin: 0; font-size: var(--tp-fs-xs); line-height: 1.25; text-align: center; }
   }
   /* Kompakt-Kategorien ab 750 px (Optik 03.12.2026): eine Textzeile statt Kasten,
      damit die Produkte hoeher stehen. Der Dialog bleibt unveraendert. */
@@ -84,3 +94,11 @@
     .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn:hover,
     .tp-bf--mobil-kompakt .tp-bf__muster-link:hover { background: none; color: #000; text-decoration-thickness: 2px; }
   }
+  /* Runde 2: bis 899 px stand der Knopf ueber die volle Breite (flex 100 %) und der Text
+     darueber - Streifen gestaffelt. Jetzt Knopf und Link links in einer Reihe. */
+  @media (min-width: 750px) and (max-width: 899px) {
+    .tp-bf--mobil-kompakt .tp-bf__aktionen { flex-wrap: nowrap; }
+    .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn { flex: 0 0 auto; justify-content: flex-start; }
+  }
+  /* Ohne Preisklassen (Leerzustand) saß die Typ-Zeile nur 4 px ueber der Linie des Streifens. */
+  .shopify-section:has(.tp-uk) + .shopify-section:not(:has(.tp-pk__nav)) + .tp-bf-section { margin-top: var(--tp-abstand-4, 16px); }

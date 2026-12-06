@@ -66,6 +66,8 @@ function verlaufZeile(s, naechster) {
   } else if (s.zustand === 'aktuell') {
     teile.push(`jetzt dran: ${esc(WER_TEXT[naechster?.wer] || 'wir')}`);
     if (s.teil) teile.push(`${s.teil.erledigt} von ${s.teil.gesamt} Artikeln`);
+    // Teilweise bestellt: was die AB zur schon bestellten Ware sagt, gehoert trotzdem hierher.
+    if (s.hinweis) teile.push(esc(s.hinweis));
   } else if (s.zustand === 'uebersprungen') {
     teile.push('nicht eingetragen');
   }
@@ -237,7 +239,7 @@ export function auftragAusZeile(z) {
 }
 
 /** Nach einer Aenderung alles neu holen, was den Stand zeigt - ohne dass die Seite auf "Lade ..." springt. */
-async function ladeNeu() {
+export async function ladeNeu() {
   einkauf.auftragsstatus = null;   // Einkauf zeigt denselben Positionsstatus
   kunden.faelle = null;
   const aufgaben = [];

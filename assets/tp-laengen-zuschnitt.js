@@ -9,7 +9,10 @@
   Laeufer (Block-Einstellung modus = laeufer): je Laeufer kommen die Einfassung
   der beiden Schnittkanten (Variante des Einfass-Produkts zur Breite des
   Laeufers, Bandfarbe als Property) und die Pauschale als eigene Zeilen
-  derselben _Gruppe dazu.
+  derselben _Gruppe dazu. Trifft der automatische Rabatt einer laufenden Aktion
+  die Servicezeilen (d.pauschale_promille aus snippets/tp-aktion-service), zeigt
+  die Vorschau die Pauschale wie der Warenkorb: je Laeufer auf den Cent
+  abgerundet reduziert. Laeufer und Einfassung bleiben voll - wie im Warenkorb.
 
   Profile mit Schrauben (Block-Einstellung schrauben_produkt): auf Wunsch kommt
   je Bestellung eine Schraubenzeile derselben _Gruppe dazu. Bedarf = Bohrungen
@@ -95,13 +98,41 @@
     })[0] || null;
   }
 
+  // Abzug je Einheit einer Servicezeile bei laufender zentraler Aktion - so, wie
+  // Shopify den automatischen Rabatt im Warenkorb rechnet: je Einheit auf den
+  // Cent abgerundet (Pauschale 14,99 EUR x 19,1 % = 286,3 -> 2,86 EUR). Dieselbe
+  // Formel wie TPMass.aktionAbzugCent (assets/tp-masstepich-rechnung.js);
+  // qa/tests/tp-laengen-zuschnitt.test.mjs haelt beide gleich.
+  function aktionAbzugJe(cent, promille) {
+    var p = Number(promille) || 0;
+    if (!(p > 0) || p >= 1000) return 0;
+    return Math.floor(((Number(cent) || 0) * p) / 1000 + 1e-9);
+  }
+
+  // Rechenzeile der Pauschale. Ohne Abzug der Text wie bisher; mit Abzug steht
+  // der volle Preis je Laeufer als Streichpreis davor ({vor, alt, nach}).
+  function pauschaleZeile(anzahl, preisCent, abzugJeCent) {
+    var vor = 'Pauschale je Läufer: ' + anzahl + ' × ';
+    var abzug = Number(abzugJeCent) || 0;
+    if (!(abzug > 0)) return vor + euro(preisCent) + ' = ' + euro(preisCent * anzahl);
+    var je = preisCent - abzug;
+    return { vor: vor, alt: euro(preisCent), nach: ' ' + euro(je) + ' = ' + euro(je * anzahl) };
+  }
+
+  // Rechenzeilen als reiner Text (eine Zeile je Eintrag).
+  function zeilenText(zeilen) {
+    return zeilen.map(function (z) { return typeof z === 'string' ? z : z.vor + z.alt + z.nach; }).join('\n');
+  }
+
   // Eingaben pruefen und rechnen. Gibt {ok, fehler, menge, summeCent,
-  // meterpreisCent, altSummeCent, materialCent, zusatzCent, loecher,
-  // schraubenStueck, schraubenPackungen, schraubenCent, sperrgut,
+  // meterpreisCent, altSummeCent, materialCent, zusatzCent, zusatzAbzugCent,
+  // loecher, schraubenStueck, schraubenPackungen, schraubenCent, sperrgut,
   // sperrgutCent} zurueck; fehler ist leer, solange nur etwas fehlt.
-  // e.zusatzCent: Betrag je Stueck obendrauf (Laeufer: Einfassung +
-  // Pauschale), ohne Streichpreis. e.schraube: {preisCent, randMm, abstandMm,
-  // packung} - packung > 0: preisCent gilt je Packung mit so vielen Schrauben,
+  // e.zusatzCent: Betrag je Stueck obendrauf zum vollen Preis (Laeufer:
+  // Einfassung + Pauschale), ohne Streichpreis. e.zusatzAbzugCent: Aktionsabzug
+  // je Stueck darauf (Laeufer: Pauschale, aktionAbzugJe) - die Summe steht dann
+  // nach Abzug da, wie im Warenkorb; zusatzCent im Ergebnis ebenso.
+  // e.schraube: {preisCent, randMm, abstandMm, packung} - packung > 0: preisCent gilt je Packung mit so vielen Schrauben,
   // sonst je Schraube; ebenfalls ohne Streichpreis. e.sperrgut: {preisCent,
   // abCm, schonDa} - Zuschlag einmal, sobald ein Stueck laenger als abCm ist
   // (schonDa: steht schon im Warenkorb, dann 0). e.je: Wort fuer ein Stueck in
@@ -110,7 +141,7 @@
   // gilt nicht fuer e.art "stange". e.stangeWaehlbar: der Hinweis darf die ganze
   // Stange als Ausweg nennen.
   function rechnen(e) {
-    var erg = { ok: false, fehler: '', menge: 0, summeCent: 0, meterpreisCent: 0, altSummeCent: 0, materialCent: 0, zusatzCent: 0, loecher: 0, schraubenStueck: 0, schraubenPackungen: 0, schraubenCent: 0, sperrgut: false, sperrgutCent: 0 };
+    var erg = { ok: false, fehler: '', menge: 0, summeCent: 0, meterpreisCent: 0, altSummeCent: 0, materialCent: 0, zusatzCent: 0, zusatzAbzugCent: 0, loecher: 0, schraubenStueck: 0, schraubenPackungen: 0, schraubenCent: 0, sperrgut: false, sperrgutCent: 0 };
     var laenge = ganzzahl(e.laenge);
     var anzahl = ganzzahl(e.anzahl);
     var preis = Number(e.preisCent) || 0;
@@ -132,7 +163,10 @@
     erg.anzahl = anzahl;
     erg.menge = laenge * anzahl;
     erg.materialCent = preis * erg.menge;
-    erg.zusatzCent = (Number(e.zusatzCent) || 0) * anzahl;
+    var zusatzJe = Number(e.zusatzCent) || 0;
+    var abzugJe = Math.min(Math.max(Number(e.zusatzAbzugCent) || 0, 0), zusatzJe);
+    erg.zusatzAbzugCent = abzugJe * anzahl;
+    erg.zusatzCent = (zusatzJe - abzugJe) * anzahl;
     if (e.schraube && e.schraube.preisCent > 0) {
       erg.loecher = lochzahl(laenge, e.schraube.randMm, e.schraube.abstandMm);
       erg.schraubenStueck = erg.loecher * anzahl;
@@ -152,7 +186,8 @@
     erg.summeCent = erg.materialCent + obendrauf;
     erg.meterpreisCent = preis * 100;
     var alt = Number(e.vergleichCent) || 0;
-    if (alt > preis) erg.altSummeCent = alt * erg.menge + obendrauf;
+    // Die alte Summe rechnet alles zum vollen Preis, auch den Zusatz.
+    if (alt > preis) erg.altSummeCent = alt * erg.menge + obendrauf + erg.zusatzAbzugCent;
     return erg;
   }
 
@@ -254,6 +289,27 @@
   var OHNE = 'ohne Einfassung';
 
   // Shopify nennt bei 422 den Grund (Menge, Bestand); sonst bleibt es bei "erneut versuchen".
+  // Nur Fokus: Schliesst der Kunde das Warenkorb-Fenster (Escape, Knopf), geht der Fokus
+  // zurueck auf den Kaufknopf; sonst landet er auf dem Seitenanfang. Ist der Knopf noch
+  // gesperrt (Bestaetigung laeuft), wartet das Skript bis er wieder frei ist.
+  function fokusNachWarenkorb(fenster, knopf) {
+    if (!fenster || !knopf || typeof fenster.addEventListener !== 'function') return;
+    function zurueck() {
+      var aktiv = document.activeElement;
+      // Noch im geschlossenen Fenster zaehlt als verloren; hat der Kunde schon woanders hin gewechselt, bleibt es dort.
+      if (aktiv && aktiv !== document.body && aktiv !== document.documentElement && !fenster.contains(aktiv)) return true;
+      if (knopf.disabled) return false;
+      knopf.focus();
+      return true;
+    }
+    fenster.addEventListener('dialog:close', function () {
+      if (zurueck() || typeof MutationObserver !== 'function') return;
+      var beobachter = new MutationObserver(function () { if (zurueck()) { beobachter.disconnect(); clearTimeout(frist); } });
+      var frist = setTimeout(function () { beobachter.disconnect(); }, 8000);
+      beobachter.observe(knopf, { attributes: true, attributeFilter: ['disabled'] });
+    }, { once: true });
+  }
+
   function ablehnung(r) {
     return r.json().catch(function () { return {}; }).then(function (d) {
       var err = new Error('add');
@@ -286,11 +342,29 @@
     if (text && (lage.top < 0 || lage.bottom > window.innerHeight)) p.scrollIntoView({ block: 'center' });
   }
 
-  root.TPLaengenZuschnitt = { rechnen: rechnen, laengeFuer: laengeFuer, eigenschaften: eigenschaften, einfassungenFuer: einfassungenFuer, bandfarbenFuer: bandfarbenFuer, laeuferZeilen: laeuferZeilen, profilZeilen: profilZeilen, lochzahl: lochzahl, schraubeFuer: schraubeFuer, variantVonHorizon: variantVonHorizon, euro: euro, meter: meter, OHNE: OHNE };
+  root.TPLaengenZuschnitt = { rechnen: rechnen, laengeFuer: laengeFuer, eigenschaften: eigenschaften, einfassungenFuer: einfassungenFuer, bandfarbenFuer: bandfarbenFuer, laeuferZeilen: laeuferZeilen, profilZeilen: profilZeilen, aktionAbzugJe: aktionAbzugJe, pauschaleZeile: pauschaleZeile, zeilenText: zeilenText, lochzahl: lochzahl, schraubeFuer: schraubeFuer, variantVonHorizon: variantVonHorizon, euro: euro, meter: meter, OHNE: OHNE };
 
   root.TPLaengenZuschnitt.ablehnung = ablehnung;
 
   if (typeof document === 'undefined') return;
+
+  // Rechenzeilen ins Feld schreiben. Reiner Text wie bisher; nur eine Zeile mit
+  // Streichpreis ({vor, alt, nach} aus pauschaleZeile) bekommt ein <s> fuer den
+  // vollen Preis - dezent in der Farbe der Zeile, vorgelesen als "statt ...".
+  function zeilenSetzen(feld, zeilen) {
+    if (zeilen.every(function (z) { return typeof z === 'string'; })) { feld.textContent = zeilen.join('\n'); return; }
+    feld.textContent = '';
+    zeilen.forEach(function (z, i) {
+      if (i) feld.appendChild(document.createTextNode('\n'));
+      if (typeof z === 'string') { feld.appendChild(document.createTextNode(z)); return; }
+      feld.appendChild(document.createTextNode(z.vor));
+      var s = document.createElement('s');
+      s.textContent = z.alt;
+      s.setAttribute('aria-label', 'statt ' + z.alt);
+      feld.appendChild(s);
+      feld.appendChild(document.createTextNode(z.nach));
+    });
+  }
 
   function init(el) {
     if (el.dataset.tpLzInit) return;
@@ -326,6 +400,9 @@
     var artFarben = null;
     var einfassungen = (d.einfassungen || []).filter(Boolean);
     var pauschale = d.pauschale && d.pauschale.id && d.pauschale.price > 0 ? d.pauschale : null;
+    // Nur Anzeige: Abzug je Laeufer, den der automatische Rabatt im Warenkorb auf die
+    // Pauschale gibt (0 ohne laufende Aktion). Die Warenkorbzeile bleibt unveraendert.
+    var pauschaleAbzug = pauschale ? aktionAbzugJe(pauschale.price, d.pauschale_promille) : 0;
     var breiteAngeboten = null;
 
     // Beispielgroesse aus Feed und JSON-LD (snippets/tp-laengen-beispiel):
@@ -381,7 +458,7 @@
       }
       var hilfe = grenzen.getAttribute('data-messhilfe') || '';
       var gesamt = !laeufer && Number(d.min_gesamt_cm) > 0 ? ' Mindestens ' + gesamtGrenze(Number(d.min_gesamt_cm)) + '.' : '';
-      grenzen.textContent = 'Zentimetergenau von ' + d.min_cm + ' bis ' + maxCm + ' cm je Stück' + (d.stangen ? ', in einem Stück aus einer Stange geschnitten.' : '.') + gesamt + (hilfe ? ' ' + hilfe : '');
+      grenzen.textContent = 'Zentimetergenau von ' + d.min_cm + ' bis ' + maxCm + ' cm je ' + (laeufer ? 'Läufer' : 'Stück') + (d.stangen ? ', in einem Stück aus einer Stange geschnitten.' : '.') + gesamt + (hilfe ? ' ' + hilfe : '');
     }
 
     // Wie im Einfass-Konfigurator: Farbwahl meldet ihre Variante per
@@ -505,6 +582,7 @@
         preisCent: v && v.available && (!laeufer || pauschale) ? v.price : 0,
         vergleichCent: v ? v.compare_at_price : 0,
         zusatzCent: zusatz,
+        zusatzAbzugCent: laeufer ? pauschaleAbzug : 0,
         schraube: schraube,
         sperrgut: sperrgut ? { preisCent: sperrgut.price, abCm: sperrgut.ab_cm, schonDa: sperrgutDa } : null,
         minCm: d.min_cm,
@@ -517,6 +595,12 @@
       });
       fehler.textContent = erg.fehler;
       fehler.hidden = !erg.fehler;
+      // Nur Anzeige: das beanstandete Feld rot umranden. Welche Eingabe gemeint ist,
+      // steht im Wortlaut der Meldung aus rechnen(); Servicemeldungen treffen kein Feld.
+      var feldAnzahl = /Bitte die (Anzahl|Stückzahl) angeben|je Bestellung/.test(erg.fehler);
+      var feldLaenge = !!erg.fehler && !feldAnzahl && !/nicht bestellbar/.test(erg.fehler);
+      inLaenge.setAttribute('aria-invalid', feldLaenge ? 'true' : 'false');
+      inAnzahl.setAttribute('aria-invalid', feldAnzahl ? 'true' : 'false');
       if (schraubenText) {
         var je = sv && erg.ok ? lochzahl(erg.laenge, d.schrauben.rand_mm, d.schrauben.lochabstand_mm) : 0;
         var bedarf = je * (erg.ok ? erg.anzahl : 0);
@@ -525,8 +609,15 @@
           : '(' + sv.art + (je ? ', ' + je + ' je Stück, zusammen ' + bedarf + ' Stück à ' + euro(sv.price) : ', ' + euro(sv.price) + ' je Schraube') + ')';
       }
       if (!erg.ok) {
-        rechnung.hidden = true;
+        // Nur Anzeige: Die Preisbox bleibt mit einem Strich stehen statt zu verschwinden
+        // (der Hinweis unter dem Preis, beim Laeufer die Pauschale, ist so schon vor der
+        // Eingabe zu lesen), und der gesperrte Knopf sagt, was fehlt. Die Sperre bleibt.
+        summe.textContent = '–';
+        summeAlt.hidden = true;
+        rechenzeile.textContent = '';
+        rechnung.hidden = false;
         cta.disabled = true;
+        if (!inFlight) cta.textContent = feldLaenge ? 'Bitte Länge prüfen' : feldAnzahl ? 'Bitte Anzahl prüfen' : erg.fehler ? 'In den Warenkorb' : 'Bitte Länge eingeben';
         return;
       }
       stand = { erg: erg, variante: v, einfassung: ef, bandfarbe: band, schraube: schraube ? sv : null, art: a, packung: packung };
@@ -538,7 +629,7 @@
         zeilen[0] += ' = ' + euro(erg.materialCent);
         if (ef) zeilen.push('Einfassung ' + ef.art + (band ? ' ' + band : '') + ': ' + erg.anzahl + ' × ' + euro(ef.price) + ' = ' + euro(ef.price * erg.anzahl));
         else if (ef === null) zeilen.push('Einfassung: bitte wählen');
-        zeilen.push('Pauschale je Läufer: ' + erg.anzahl + ' × ' + euro(pauschale.price) + ' = ' + euro(pauschale.price * erg.anzahl));
+        zeilen.push(pauschaleZeile(erg.anzahl, pauschale.price, pauschaleAbzug));
       }
       if (erg.schraubenStueck || erg.sperrgut) zeilen[0] += ' = ' + euro(erg.materialCent);
       if (erg.schraubenStueck) {
@@ -549,7 +640,7 @@
       if (erg.sperrgut) {
         zeilen.push(erg.sperrgutCent ? 'Sperrgut-Versand (Stück über ' + sperrgut.ab_cm + ' cm): ' + euro(erg.sperrgutCent) : 'Sperrgut-Versand: steht schon im Warenkorb');
       }
-      rechenzeile.textContent = zeilen.join('\n');
+      zeilenSetzen(rechenzeile, zeilen);
       rechnung.hidden = false;
       if (!inFlight) {
         cta.disabled = laeufer && (ef === null || farbeFehlt);
@@ -642,7 +733,7 @@
             detail: { resource: item, sourceId: el.id, data: { itemCount: stueck, source: 'product-form-component', sections: erg.sections || undefined } }
           }));
           var drawer = document.querySelector('cart-drawer-component');
-          if (drawer && typeof drawer.open === 'function') drawer.open();
+          if (drawer && typeof drawer.open === 'function') { fokusNachWarenkorb(drawer, cta); drawer.open(); }
           resetTimer = setTimeout(function () { cta.classList.remove('is-done'); zeigen(); }, 3000);
         })
         .catch(function (err) {

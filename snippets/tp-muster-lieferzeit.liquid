@@ -8,6 +8,8 @@
      schickt direkt, ohne Zahl (Inhaber 01.12.2026, w-513). Das Quellprodukt steht
      in der Property _Quellprodukt, sonst im Handle muster-<handle>.
   4. sonst: wir bestellen beim Lieferanten
+     (Kundentext seit Shop Next Level, Paket 8: "Wir besorgen Ihr Muster" -
+     der Kunde muss den Bezugsweg nicht kennen)
 
   Werte gemessen 09.11.2026, Shopify-Bestellungen ab 16.10. (Bestellung bis
   Versandbuchung, Werktage Mo-Fr, mittlere 60 % der Faelle): Lieferant 37
@@ -61,7 +63,7 @@
       {%- when 'lager' -%}Muster auf Lager – wir packen es direkt.
       {%- when 'hersteller' -%}Kommt vom Hersteller – Versand meist nach 4–&#8288;10 Werktagen.
       {%- when 'direkt' -%}Kommt vom Hersteller.
-      {%- else -%}Wir bestellen es beim Lieferanten – Versand meist nach 3–&#8288;8 Werktagen.
+      {%- else -%}Wir besorgen Ihr Muster – Versand meist nach 3–&#8288;8 Werktagen.
     {%- endcase -%}
   </p>
 {%- endif -%}

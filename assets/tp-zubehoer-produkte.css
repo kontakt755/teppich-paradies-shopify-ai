@@ -35,7 +35,7 @@
     text-decoration: none;
     white-space: nowrap;
     border: 1px solid var(--color-border);
-    border-radius: var(--style-border-radius-pills);
+    border-radius: var(--tp-r-pille, 999px);
   }
 
   .tp-zubehoer-produkte__more:hover,
@@ -54,4 +54,85 @@
     padding: 8px 12px;
     font: inherit;
     cursor: pointer;
+  }
+
+/* Teppich nach Mass (Inhaber 2026-12-04, Karten entschlackt): ohne Knopf und
+   Aktionszeile sind die Karten kuerzer. Die allgemeine Mindesthoehe aus
+   snippets/product-card (400/450 px) liesse sonst eine Leerflaeche unter dem
+   Preis stehen; das Raster gleicht die Hoehe je Reihe weiter selbst an. */
+.tp-zubehoer-produkte--teppich-gruppe .product-card__content {
+  min-height: 0;
+}
+
+/* Teppich nach Mass am Handy eine Karte je Zeile (Inhaber 2026-12-04, Vorbild
+   Fachhandel): Bild im Querformat 4:3 statt quadratisch, damit die Seite nicht
+   unnoetig lang wird. Die Variable wird auf den Kindern gesetzt, weil die Galerie
+   sie inline (und per Skript) auf sich selbst schreibt. */
+@media screen and (max-width: 749px) {
+  .tp-zubehoer-produkte--teppich-gruppe .card-gallery > * {
+    --gallery-aspect-ratio: 4 / 3;
+  }
+  /* Bei einer Karte je Zeile gibt es keine Nachbarkarte, deren zweizeiliger
+     Titel ausgeglichen werden muesste (blocks/tp-card-title reserviert sonst
+     zwei Zeilen). */
+  .tp-zubehoer-produkte--teppich-gruppe .tp-card-title__link [role='heading'] {
+    min-height: 0;
+  }
+}
+
+/* Ruhige Karte (Shop Next Level, Paket 5), gleiche Optik wie das Kartenraster
+   in snippets/tp-kartenraster: kein Schatten beim Ueberfahren, Bildrahmen mit
+   10 px Radius auf Sand, Fokusrahmen innen mit Abstand, Bild waechst nur auf
+   1,03 (nur mit Maus, nicht bei Bewegungsreduzierung). */
+.tp-zubehoer-produkte .product-card__content:hover {
+  box-shadow: none;
+}
+
+.tp-zubehoer-produkte .card-gallery {
+  border-radius: var(--tp-r-karte, 10px);
+  background: var(--tp-flaeche-2, #f6f2ec);
+}
+
+.tp-zubehoer-produkte .product-card:has(> .product-card__link:focus-visible) .product-card__content {
+  border-radius: var(--tp-r-karte, 10px);
+  outline-offset: -4px;
+}
+
+.tp-zubehoer-produkte .tp-card-title__link [role='heading'] {
+  hyphens: manual;
+}
+
+/* Beliebtes Zubehoer (Karussell, Horizon-Titelblock ohne feste Zeilen): Titel
+   reservieren zwei Zeilen, damit die Preiszeilen der Karten auf einer Linie
+   stehen. Teppich nach Mass behaelt sein eigenes Verhalten (siehe oben). */
+.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content [role='heading'] {
+  min-height: calc(1.3em * 2);
+  min-height: 2lh;
+  hyphens: manual;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tp-zubehoer-produkte .card-gallery .product-media__image {
+    transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, cubic-bezier(0.2, 0.6, 0.2, 1));
+  }
+
+  .tp-zubehoer-produkte .product-card:hover .card-gallery .product-media__image {
+    transform: scale(1.03);
+  }
+}
+
+
+  /* Runde 2 (Shop Next Level): Teppich nach Mass - Sonderposten, Gruppen und Schlusstext
+     standen auf x=40 bis 1400, Hero und Ueberblick auf dem Container (124 bis 1316).
+     Gleiche Regel wie in sections/main-collection.liquid. */
+  main[data-template^='collection'] .section--page-width {
+    --page-margin: var(--tp-pad, 24px);
+    --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+    --page-width: var(--tp-container, 1240px);
+  }
+
+  /* Preise auf den Karten von Teppich nach Mass wie bei den uebrigen Karten: Tabellenziffern. */
+  .tp-ab-preis__betrag,
+  .tp-ab-preis__alt {
+    font-variant-numeric: tabular-nums;
   }

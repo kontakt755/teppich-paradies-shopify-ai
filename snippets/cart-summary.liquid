@@ -3,7 +3,8 @@
 
   @param {string} [accelerated_checkout_buttons_layout] - { 'vertical' } Forced layout of the additional checkout buttons, instead of relying on platform's layout.
   @param {string} [section_id] - The section ID for cart discount component.
-  @param {string} teil - { 'hinweise' | 'kasse' | 'schnellkauf' | 'zahlung' } Welcher Teil ausgegeben wird, siehe unten.
+  @param {string} teil - { 'hinweise' | 'kasse' | 'schnellkauf' | 'zahlung' | 'fluss' } Welcher Teil ausgegeben wird, siehe unten.
+  @param {boolean} [fluss_getrennt] - Nur fuer teil 'hinweise': Unterlagen-Tipp und "So geht es weiter" weglassen, weil der Aufrufer sie als teil 'fluss' an anderer Stelle ausgibt (Warenkorbseite).
 {%- enddoc -%}
 
 {%- comment -%}
@@ -17,7 +18,16 @@
   - schnellkauf: Shop Pay, PayPal usw. Im Schubfach eine Zeile unter dem Kaufknopf,
     auf der Seite (untereinander, rund 190 px) unter der festen Leiste.
   - zahlung: Zeile zu Zahlarten und Abholung.
+  - fluss (Shop Next Level, Paket 8): Unterlagen-Tipp und "So geht es weiter".
+    Auf der Warenkorbseite stehen sie unter den Artikeln im Seitenfluss
+    (sections/main-cart), damit die Seitenspalte kurz bleibt und die haftende
+    Kasse nichts mehr ueberdeckt. Im Schubfach bleiben sie in den Hinweisen.
 {%- endcomment -%}
+
+{%- if teil == 'fluss' -%}
+  {% render 'tp-cart-unterlage-hinweis' %}
+  {% render 'tp-cart-versandhinweis', teil: 'ablauf' %}
+{%- endif -%}
 
 {%- if teil == 'hinweise' -%}
   {% if settings.show_cart_note or settings.show_add_discount_code %}
@@ -202,9 +212,16 @@
   {% endif %}
 
   {% # Unterlagen-Tipp bei Teppich nach Mass ohne Unterlage - oberhalb des Gesamtbetrags, nie davor/dahinter %}
-  {% render 'tp-cart-unterlage-hinweis' %}
+  {%- unless fluss_getrennt -%}
+    {% render 'tp-cart-unterlage-hinweis' %}
+  {%- endunless -%}
   {% render 'tp-cart-leisten-paket' %}
-  {% render 'tp-cart-versandhinweis' %}
+  {%- comment -%}
+    Eine Karte fuer beide Schwellen (Paket 8): Versandzeile und die Zeile zur
+    eigenen Anlieferung standen als zwei graue Kaesten hintereinander.
+  {%- endcomment -%}
+  <div class="tp-cart-versand">
+  {% render 'tp-cart-versandhinweis', teil: 'zeile' %}
 
   {%- comment -%}
     Eigene Anlieferung (Inhaber 2026-09-28): stand vorher im Rollware-Rechner
@@ -253,22 +270,20 @@
       </p>
     {%- endif -%}
   {%- endif -%}
+  </div>
+  {% render 'tp-cart-versandhinweis', teil: 'muster', ohne_ablauf: fluss_getrennt %}
 
   {% # Freiwillige Verlegeanfrage: vor Gesamtbetrag und "Zur Kasse", direkt unter der Zusage zur Verlegung (Rundgang 2026-10-26, #3). Zwischen Gesamtbetrag und Kaufknopf bleibt nur der Preishinweis. %}
   {% render 'tp-cart-beratung', stelle: 'vor_summe' %}
 {%- endif -%}
 
 {%- if teil == 'kasse' -%}
-  {%- liquid
-    if settings.currency_code_enabled_cart_total
-      assign total_price = cart.total_price | money_with_currency
-    else
-      assign total_price = cart.total_price | money
-    endif
-  -%}
-
-  {% # Ueber dem Gesamtbetrag, damit zwischen Summe und Kaufknopf nur der Preishinweis steht %}
-  {% render 'tp-cart-checkout-menge' %}
+  {%- comment -%}
+    Gesamtbetrag immer mit Euro-Zeichen wie alle anderen Preise im Shop
+    (vorher "EUR" ueber die Einstellung currency_code_enabled_cart_total).
+    Nur die Darstellung: der Betrag stammt unveraendert aus cart.total_price.
+  {%- endcomment -%}
+  {%- assign total_price = cart.total_price | money -%}
 
 <div class="cart-totals">
   {% # We need to keep this node in place to allow morphing to work properly # %}
@@ -385,6 +400,12 @@
     {% endform %}
   </div>
 {% endif %}
+
+{%- comment -%}
+  Satz zur Mengenanzeige der Kasse: letzter Hinweis vor Summe und Kaufknopf.
+  Stand bis Paket 8 in der festen Leiste und machte sie am Handy hoch.
+{%- endcomment -%}
+{% render 'tp-cart-checkout-menge' %}
 {%- endif -%}
 
 {% stylesheet %}
@@ -394,6 +415,37 @@
     flex: none;
     gap: var(--gap-xl);
     width: 100%;
+  }
+
+  /*
+    Hinweise zu einer Karte gebuendelt (Tipp zur Unterlage, Versand, Satz zur Menge
+    in der Kasse): gleiche Sand-Flaeche, ohne Luecke, nur eine feine Linie dazwischen.
+    Nur Reihenfolge und Darstellung, die Texte bleiben unveraendert.
+  */
+  .tp-cart-hinweise > .cart-actions { order: 0; }
+  .tp-cart-hinweise > .tp-cart-unterlage { order: 1; }
+  .tp-cart-hinweise > .tp-cart-versand { order: 2; }
+  .tp-cart-hinweise > .tp-cart-kasse-menge { order: 3; }
+  .tp-cart-hinweise > :not(.cart-actions, .tp-cart-unterlage, .tp-cart-versand, .tp-cart-kasse-menge) { order: 4; }
+
+  .tp-cart-hinweise > .tp-cart-kasse-menge {
+    padding: var(--tp-abstand-3, 12px) var(--tp-abstand-4, 16px);
+    border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+
+  .tp-cart-hinweise > .tp-cart-unterlage:has(~ :is(.tp-cart-versand, .tp-cart-kasse-menge)),
+  .tp-cart-hinweise > .tp-cart-versand:has(~ .tp-cart-kasse-menge) {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .tp-cart-hinweise > .tp-cart-unterlage ~ :is(.tp-cart-versand, .tp-cart-kasse-menge),
+  .tp-cart-hinweise > .tp-cart-versand ~ .tp-cart-kasse-menge {
+    margin-block-start: calc(-1 * var(--gap-xl));
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    border-block-start: 1px solid var(--tp-linie-2, #d5cec4);
   }
 
   .cart-actions {
@@ -409,14 +461,47 @@
     border-block-start: 1px solid var(--color-border);
   }
 
+  /* Hinweiskarte: eine Sand-Flaeche fuer Versand und Anlieferung, ohne Rahmen */
+  .tp-cart-versand {
+    display: grid;
+    gap: var(--tp-abstand-2, 8px);
+    padding: var(--tp-abstand-3, 12px) var(--tp-abstand-4, 16px);
+    border-radius: var(--tp-r-karte, 10px);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+
+  .tp-cart-versand:not(:has(> *)) {
+    display: none;
+  }
+
   .tp-cart-shipping-note {
     margin: 0;
-    padding: var(--padding-sm);
-    border-radius: var(--style-border-radius-inputs);
-    background: rgb(var(--color-foreground-rgb) / 0.055);
-    color: rgb(var(--color-foreground-rgb) / var(--opacity-subdued-text));
-    font-size: var(--font-size--2xs);
+    color: var(--tp-ink, #1d1a17);
+    font-size: var(--tp-fs-sm);
     line-height: 1.4;
+  }
+
+  .tp-cart-shipping-note a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* Zweite Zeile der Karte (Anlieferung) leiser, durch eine Linie getrennt */
+  .tp-cart-versand > .tp-cart-shipping-note + .tp-cart-shipping-note {
+    padding-block-start: var(--tp-abstand-2, 8px);
+    border-block-start: 1px solid var(--tp-linie, #e6e0d8);
+    color: var(--tp-muted, #595959);
+  }
+
+  .tp-cart-versand > .tp-cart-shipping-note + .tp-cart-shipping-note strong {
+    color: var(--tp-ink, #1d1a17);
+  }
+
+  /* Betraege: Tabellenziffern, damit Summen nicht springen */
+  .cart-totals,
+  .tp-cart-versand {
+    font-variant-numeric: tabular-nums;
   }
 
   .cart-totals__item {
@@ -502,6 +587,14 @@
     font-size: var(--cart-font-size--sm);
   }
 
+  /* Gesamtbetrag: die wichtigste Zahl der Seite, 20 px/600 direkt ueber "Zur Kasse" (Seite und Schubfach) */
+  :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals__total-value {
+    font-size: var(--tp-fs-lg);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
   .cart-totals__total-value {
     font-size: var(--cart-font-size--xl);
 
@@ -517,6 +610,11 @@
 
   .cart-totals__installments--nach-cta {
     margin-block-start: var(--gap-xs);
+  }
+
+  /* Ohne Ratenzahlungs-Angebot bleibt die Huelle leer und erzeugte nur einen doppelten Abstand */
+  .cart-totals__installments:not(:has(shopify-payment-terms)) {
+    display: none;
   }
 
   .cart-note {
@@ -581,10 +679,84 @@
     grid-template-columns: 1fr;
   }
 
+  /* "Zur Kasse" ist der eine Kaufknopf dieser Ansicht: rot, 48 px, 6 px Ecken */
   .cart__ctas .cart__checkout-button {
+    --button-color: #fff;
+    --button-background-color: var(--tp-kauf, #b0303f);
+    --button-border-color: var(--tp-kauf, #b0303f);
+
     width: 100%;
-    height: clamp(25px, var(--height-buy-buttons), 55px);
+    height: var(--tp-knopf-h, 48px);
     padding-inline: var(--padding-4xl);
+    border-radius: var(--tp-r-knopf, 6px);
+    font-weight: 600;
+  }
+
+  .cart__ctas .cart__checkout-button:hover {
+    --button-color: #fff;
+    --button-background-color: color-mix(in srgb, var(--tp-kauf, #b0303f) 88%, #000);
+    --button-border-color: color-mix(in srgb, var(--tp-kauf, #b0303f) 88%, #000);
+  }
+
+  /*
+    Schubfach: die Leiste mit Summe und Kaufknopf blendete nach oben in einen
+    Verlauf aus und schnitt den Versandkasten an. Jetzt eine klare Linie.
+  */
+  .cart-drawer__dialog .cart-drawer__summary {
+    mask-image: none;
+    border-block-start: 1px solid var(--tp-linie, #e6e0d8);
+  }
+
+  /*
+    Handy: Leiste in einer Zeile - links Summe mit Preishinweis, rechts der
+    Kaufknopf (Warenkorbseite: blocks/_cart-summary, Schubfach:
+    snippets/header-actions). Vorher rund 190 von 844 px. Mit Rabattzeilen
+    bleibt es beim Stapel, sonst wird die linke Spalte zu eng.
+  */
+  @media screen and (max-width: 749px) {
+    .cart-page__summary .tp-cart-kasse:not(:has(.cart-discounts)),
+    .cart-drawer__summary .tp-drawer-kasse:not(:has(.cart-discounts)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--tp-abstand-2, 8px) var(--tp-abstand-3, 12px);
+    }
+
+    /* Alles ausser Summe und Knopf (z. B. eine Pflichtangabe) ueber die ganze Breite, davor */
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) > :not(.cart-totals, .cart__ctas) {
+      grid-column: 1 / -1;
+      order: -1;
+    }
+
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) .cart-totals,
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) .cart-totals__container {
+      gap: 0;
+    }
+
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) .cart-totals__total {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) .cart-totals__total-label {
+      color: var(--tp-muted, #595959);
+      font-size: var(--tp-fs-xs);
+      font-weight: 500;
+    }
+
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) .cart-totals__total-value {
+      font-size: var(--tp-fs-lg);
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) .cart-totals__tax-note {
+      line-height: 1.3;
+    }
+
+    :is(.tp-cart-kasse, .tp-drawer-kasse) .cart__ctas .cart__checkout-button {
+      padding-inline: var(--tp-abstand-4, 16px);
+    }
   }
 
   .cart-drawer__summary .cart-totals:not(:has(.cart-totals__original-container:empty)) {

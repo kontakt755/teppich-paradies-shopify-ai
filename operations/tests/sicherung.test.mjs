@@ -262,7 +262,7 @@ test('die Listen widersprechen sich nicht, jede Ausnahme hat einen Grund, Zugaen
     assert.ok(!SICHERUNGSPFADE.some(p => zugang === p || zugang.startsWith(`${p}/`)), `${zugang} darf nicht ins Archiv`);
   }
   // Die Dateien, die steuern, wer automatisch angeschrieben wird (Befund 26.10.2026).
-  for (const rel of ['nachfassen/versand.json', 'nachfassen/stoppliste.json', 'muster-bestellung', 'protokoll.jsonl', 'auslauf/status.json']) {
+  for (const rel of ['nachfassen/versand.json', 'nachfassen/stoppliste.json', 'nachfassen/liefertermin-versand.json', 'muster-bestellung', 'protokoll.jsonl', 'auslauf/status.json']) {
     assert.ok(SICHERUNGSPFADE.includes(rel), `${rel} fehlt in der Sicherung`);
   }
 });

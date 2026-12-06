@@ -3,8 +3,9 @@
 
   Stellen (der Kaufbereich ist je Produktvorlage anders gebaut):
   - 'produkt'   im Lieferkasten von blocks/tp-service-links und blocks/tp-teppich-versand
-  - 'rechner'   unter der Infozeile des Rollware-Rechners (blocks/tp-rollware-rechner)
-  - 'mass'      unter "Fragen zu Ihrem Maß?" bei Teppich nach Maß (blocks/tp-muster-cta)
+  - 'rechner'   als Infozeile (frueher im Rollware-Rechner, seit 2026-12-06 dort 'liste')
+  - 'liste'     nur <li>-Eintraege fuer die Haekchen-Liste (.tp-haken): Rollware-Rechner, tp-service-links, tp-teppich-versand, tp-muster-cta
+  - 'mass'      frueher bei Teppich nach Mass (blocks/tp-muster-cta, seit 2026-12-06 dort 'liste')
   - 'warenkorb' Seite: unter den Kaufknoepfen; Schubfach: Ende des scrollenden Teils (snippets/cart-summary)
 
   Beide Saetze sind Theme-Einstellungen unter "TP Zahlung und Abholung"; leer
@@ -19,7 +20,7 @@
   waere Finanzierungswerbung mit Pflichtangaben (ob schon der Satz welche
   ausloest, entscheidet der Inhaber).
 
-  @param {string} [kontext] - { 'produkt' | 'rechner' | 'mass' | 'warenkorb' }, Standard 'produkt'.
+  @param {string} [kontext] - { 'produkt' | 'rechner' | 'liste' | 'mass' | 'warenkorb' }, Standard 'produkt'.
 {%- enddoc -%}
 
 {%- liquid
@@ -27,7 +28,11 @@
   assign tp_za_zahlung = settings.tp_hinweis_zahlung | strip
   assign tp_za_kontext = kontext | default: 'produkt'
 -%}
-{%- if tp_za_abholung != blank or tp_za_zahlung != blank -%}
+{%- if tp_za_kontext == 'liste' -%}
+  {%- comment -%} Haekchen-Liste im Rechner: das ul liefert der Aufrufer.  Wortlaut unveraendert aus den Einstellungen. {%- endcomment -%}
+  {%- if tp_za_abholung != blank -%}<li class="tp-zahlung-abholung__teil">{{ tp_za_abholung | escape }}</li>{%- endif -%}
+  {%- if tp_za_zahlung != blank -%}<li class="tp-zahlung-abholung__teil">{{ tp_za_zahlung | escape }}</li>{%- endif -%}
+{%- elsif tp_za_abholung != blank or tp_za_zahlung != blank -%}
   {%- comment -%}
     Im Rollware-Rechner uebernimmt die Zeile Klasse und Verhalten der
     Infozeile darueber (Punkte zwischen den Teilen, data-rwc-body blendet sie
@@ -47,6 +52,58 @@
 {%- endif -%}
 
 {% stylesheet %}
+  /* Haekchen-Liste im Kaufbereich (Inhaber 2026-12-06), gemeinsam fuer
+     Service-Links, Teppich-Versand und Teppich nach Mass; der Rollware-Rechner
+     hat dieselbe Optik in eigenem Stil. Die Eintraege aus diesem Snippet
+     (kontext 'liste') stehen darin. */
+  .tp-haken {
+    display: grid;
+    gap: 6px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--tp-ink-2, #4a443f);
+    font-size: var(--tp-fs-sm);
+    line-height: 1.45;
+  }
+
+  .tp-haken > li {
+    position: relative;
+    padding-left: 26px;
+  }
+
+  .tp-haken > li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--tp-status, #1d6b47) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+  }
+
+  .tp-haken > li:empty {
+    display: none;
+  }
+
+  .tp-haken > li > p {
+    margin: 0;
+  }
+
+  .tp-haken b,
+  .tp-haken strong {
+    color: var(--tp-ink, #1d1a17);
+    font-weight: 600;
+  }
+
+  .tp-haken a {
+    color: var(--tp-ink, #1d1a17);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
   .tp-zahlung-abholung__teil {
     display: block;
   }
@@ -73,9 +130,10 @@
     margin-top: 8px;
   }
 
-  /* Rollware-Rechner: zweite Infozeile direkt unter der ersten */
+  /* Rollware-Rechner: steht unter dem Musterknopf, nicht mehr direkt unter
+     der ersten Infozeile - mit -6px klebte sie am Knopfrahmen */
   .tp-zahlung-abholung.tp-zahlung-abholung--rechner.tp-rwc-infozeile {
-    margin-top: -6px;
+    margin-top: 12px;
   }
 
   .tp-zahlung-abholung--rechner .tp-zahlung-abholung__teil {

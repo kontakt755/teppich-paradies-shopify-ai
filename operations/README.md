@@ -223,10 +223,12 @@ die Kennung aus der Bestellübersicht (`A`, `B`, … – dieselbe wie
 | `muster.weg` | wie oben, dazu `muster.ansprechperson`, `muster.mail`, `muster.telefon`, `muster.portalUrl` |
 | `ware.lieferung` | `kunde` (Standard, auch ohne Eintrag: Lieferant liefert direkt an den Kunden) \| `laden` (Ausnahme) |
 | `muster.lieferung` | `kunde` (Lieferant schickt direkt an den Kunden) \| `laden` |
+| `ware.kettlerAbholort` | optional, nur für den Kettler-Weg (seit 05.12.2026): Ort, an dem der Lieferant die Ware zur Abholung bereitstellt, z. B. „Niederlassung Musterstadt“. Dann bittet die Bestellmail um Bereitstellung statt um Lieferung an den Kettler; wir holen ab und bringen die Ware selbst hin. Leer = Lieferung an den Kettler. Die Kostenrechnung nimmt damit Abholung an (wie `kosten.abholungZumKettler`) |
 | `muster.nachBezeichnung` | `true` für Hersteller, die unsere Artikelnummer nicht kennen (dort ist sie unsere eigene SKU): die Mustermail nennt statt „Art.-Nr. … · Farb-Nr. …“ die Bezeichnung aus `einkauf.farbname` der Quellvariante (Qualität plus Farbnummer), ohne Farbname bleibt es bei der Artikelnummer. Standard `false` |
 | `ware.nachBezeichnung` | dasselbe für die Warenbestellmail: Bezeichnung aus `einkauf.farbname` der bestellten Variante statt „Art.-Nr. … · Farb-Nr. …“; Menge, Rollenbreite und Fertigmaß bleiben unverändert. Standard `false` |
 | `ware.fakturasperre` | `true` für Großhändler: Die Warenmail bittet um eine Fakturasperre und um Weiterleitung an den Außendienstmitarbeiter, damit unsere Preise vor der Rechnung hinterlegt sind (sonst steht oft die UVP darauf); der Bestelldialog zeigt dazu einen Hinweis. Standard `false` |
 | `lieferzeitWerktage` | übliche Lieferzeit, ganze Zahl |
+| `rechnungAmVersandtag` | `true`: der Lieferant schickt die Rechnung am Versandtag – eine sicher zugeordnete Rechnung zeigt an der Bestellung „vermutlich versendet“ (Stufe 2, `docs/control-center/ARCHITEKTUR.md` § 25). `false` (Großhändler): Rechnung ist reine Buchhaltung. Leer: nicht geprüft, kein Hinweis. Erfahrung des Teams, gemessen mit `npm run -s belege -- messung` |
 | `mindestmenge`, `hinweise` | Freitext |
 | `mail.anrede`, `mail.gruss` | überschreiben Anrede/Grußformel der Mails |
 | `absender` (oberste Ebene) | `firma`, `kontaktName`, `telefon`, `mail`, `lieferanschrift {name, strasse, plz, ort, land}` – Grußformel und Lieferanschrift „Laden“ |
@@ -366,6 +368,17 @@ Für die Oberfläche:
   `ueber: "kettler"` vermerkt den Kettler-Weg an der Position (`ueber: null`
   nimmt ihn zurück); der Auftragsfluss zeigt dann „Bestellt · unterwegs zum
   Kettler“ und „Beim Kettler abgeholt“ statt „Geliefert an uns“.
+- **Kettler-Weg mit Abholung** (seit 2026-12-05): Hat der Lieferant in den
+  Stammdaten `ware.kettlerAbholort`, bittet die Kettler-Mail um Bereitstellung
+  zur Abholung an diesem Ort statt um Lieferung an den Kettler (Betreff
+  „Abholung <Ort>“, keine Anschrift des Kettlers, gefragt wird nach dem Tag der
+  Abholbereitschaft). Zuschnittmaß, „nicht ketteln“ und Kommission bleiben.
+  Die Mail trägt `abholort`, `lieferziel` bleibt `kettler`. Beim Markieren als
+  bestellt schreibt der Server den Abholort aus den Stammdaten an die Position
+  (`abholort`, nie aus dem Browser); gelesen wird er über `kettlerAbholort()`
+  in `docs/ai-dashboard/lib/lieferweg.mjs` und gilt nur zusammen mit
+  `ueber: "kettler"`. Der Auftragsfluss zeigt dann „Bestellt · Abholung <Ort>,
+  dann zum Kettler“.
 - `400` bei unbekannter `art`/`ziel`/`gruppe`; ohne `orders.json`
   `{verfuegbar:false, hinweis, mails:[]}`.
 
@@ -907,6 +920,14 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 `tests/stand-datei.test.mjs`). Die Datei ist eine Zusammenfassung, **keine Regelquelle**: Regeln stehen in
 `AGENTS.md`, Aufgaben in der Werkbank. **Nur lesen aus `$TP_PRIVAT_DIR`**, nichts an Shopify, Lexware oder Gmail.
 
+- **Posteingang kontakt@ per Telegram-Liste (Inhaber 04.12.2026):** Die geplante Aufgabe `gmail-aufraeumen`
+  archiviert Werbung wie bisher und legt alle übrigen Mails im Posteingang als nummerierte Liste vor
+  (`operations/scripts/posteingang-fragen.mjs liste`, Logik `lib/posteingang-fragen.mjs`), höchstens einmal je
+  Bündel ab 7 und 13 Uhr. Je Zeile nur Kurzname, Thema, Art und Vorschlag (Freigabe Inhaber, Adressen, Nummern und
+  Links werden entfernt). Der Inhaber antwortet per Diktat („1 ja, 2 nein, 3 später, 4 Spam, 5 antworte: …“,
+  „rest nein“); `auszug-telegram` legt die Antwort in `$TP_PRIVAT_DIR/sekretaer/posteingang/antworten.json` ab und
+  bestätigt. Offene Antworten starten die stündlich geplante Aufgabe (Vorprüfung), die sie abarbeitet (`offen`),
+  Antworten nur als Gmail-Entwurf anlegt und mit `erledigt` zurückmeldet. Nichts davon sendet eine Mail.
 - **Inhalt** (feste Positivliste, nie freie Texte): Kopf mit `Stand-Version` und Zeit; überwachte Dienste
   (Titel, ok/gestört, feste Störungsart, „veraltet“, letzter Erfolg, aus `routinenStand()`); Nummern der
   offenen Bestellungen mit ungeklärtem Einkauf (`bewerteBestellungen`); Ausschreibungen (Zahlen, Fristen und

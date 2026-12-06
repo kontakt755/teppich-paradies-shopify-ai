@@ -84,8 +84,10 @@
 {%- liquid
   # Suche, Filterfenster am Handy: 15 offene Gruppen waren 7.148 px lang. Dort
   # beginnen die Gruppen zugeklappt, eine Gruppe mit aktivem Wert bleibt offen.
+  # Paket 4: dasselbe in den Kategorien. Im Filterfenster am Handy beginnen alle
+  # Gruppen zugeklappt; die Zahl der gesetzten Werte steht in der Zeile der Gruppe.
   assign tp_lf_offen = is_vertical
-  if in_drawer and request.page_type == 'search' and filter.active_values.size == 0
+  if in_drawer and filter.active_values.size == 0
     assign tp_lf_offen = false
   endif
 -%}
@@ -291,6 +293,10 @@
                 endif
                 assign tp_wg_art = tp_wg_t | slice: 0
                 if tp_wg_art == 'X'
+                  continue
+                endif
+                # Paket 4: "Nicht vorraetig" (leer, nicht gewaehlt) wird nicht angeboten
+                if filter.param_name == 'filter.v.availability' and value.count == 0 and value.active == false
                   continue
                 endif
                 assign tp_wg_pos = tp_wg_pos | plus: 1

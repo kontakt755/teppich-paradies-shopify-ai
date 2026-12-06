@@ -373,15 +373,15 @@
 
   .carpet-package__submit-{{ package_selector_id }} {
     width: 100%;
-    min-height: 74px;
+    min-height: var(--tp-knopf-h, 48px);
     border: 0;
-    border-radius: var(--style-border-radius-buttons-primary, 7px);
-    background: var(--cp-button-bg);
+    border-radius: var(--tp-r-knopf, 6px);
+    background: var(--tp-kauf, var(--cp-button-bg));
     color: var(--cp-button-text);
     cursor: pointer;
     font: inherit;
-    font-weight: 700;
-    font-size: var(--tp-fs-lg);
+    font-weight: 600;
+    font-size: var(--tp-fs-md);
   }
 
   .carpet-package__submit-{{ package_selector_id }}:hover {
@@ -396,10 +396,6 @@
 
     .carpet-package__total-{{ package_selector_id }} {
       font-size: var(--tp-fs-md);
-    }
-
-    .carpet-package__submit-{{ package_selector_id }} {
-      font-size: var(--tp-fs-lg);
     }
 
     /* Auf schmalen Schirmen bricht "Sie bestellen" neben dem Paket-Steller
@@ -665,6 +661,18 @@
     aria-live="polite"
     aria-atomic="true"
   ></div>
+
+  {%- comment -%} Individuelles Angebot erst ab 25 m² (Inhaber 2026-12-06), Schalter im Skript unten {%- endcomment -%}
+  {%- liquid
+    capture tp_pa_vs
+      render 'tp-vs-berechtigt', product: product
+    endcapture
+    assign tp_pa_vs_ja = false
+    if tp_pa_vs contains 'ja' or product.template_suffix == 'planken'
+      assign tp_pa_vs_ja = true
+    endif
+  -%}
+  {%- render 'tp-angebot-kasten', product: product, verlegung: tp_pa_vs_ja -%}
 </carpet-package-selector-{{ package_selector_id }}>
 
 <script src="{{ 'tp-warenkorb-abschnitte.js' | asset_url }}" defer></script>
@@ -873,7 +881,12 @@
     const mengeHinweis = component.querySelector('[data-menge-hinweis]');
     const ganzzahlFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 
+    // Angebotskasten ab dieser Flaeche (Inhaber 2026-12-06, snippets/tp-angebot-kasten).
+    const ANGEBOT_AB_QM = 25;
+    const angebotKasten = component.querySelector('[data-tp-angebot]');
+
     function renderMengeHinweis(packages, actualSqm) {
+      if (angebotKasten) angebotKasten.hidden = !(actualSqm >= ANGEBOT_AB_QM);
       if (!mengeHinweis) return;
       const gross = actualSqm >= GROSSE_MENGE_SQM;
       mengeHinweis.hidden = !gross;
