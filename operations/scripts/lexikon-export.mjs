@@ -112,6 +112,7 @@ export const BULK_QUERY = `
           value reference { ... on Product { id handle } }
         }
         lieferzeit: metafield(namespace: "service", key: "lieferzeit") { value }
+        uvpFlag: metafield(namespace: "preis", key: "vergleich_ist_uvp") { value }
         featuredImage { url }
         metafields(namespace: "custom", first: 30) { edges { node { namespace key value type } } }
         variants {
@@ -119,7 +120,7 @@ export const BULK_QUERY = `
             node {
               id title sku availableForSale
               image { url }
-              price
+              price compareAtPrice
               selectedOptions { name value }
               einkauf: metafields(namespace: "einkauf", first: 15) {
                 edges { node { namespace key value type reference {

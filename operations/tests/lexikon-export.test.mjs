@@ -238,3 +238,17 @@ test('aufbereiten liest die flache media-Form aus jsonlZuProdukten direkt (Live-
   ].map((z) => JSON.stringify(z)).join('\n'));
   assert.deepEqual(aufbereiten({ produkte }).produkte[0].bilder, [{ url: 'u1', alt: 'x' }]);
 });
+
+test('UVP fuer eBay: Vergleichspreis der Variante und preis.vergleich_ist_uvp kommen ins Lexikon, nur wenn vorhanden', async () => {
+  const { aufbereiten } = await import('../lib/lexikon.mjs');
+  const roh = (extra, variante) => ({
+    id: 'gid://shopify/Product/1', handle: 'a', title: 'A', status: 'ACTIVE', productType: 'Teppichboden', metafields: [],
+    variants: [{ id: 'gid://shopify/ProductVariant/1', title: 'x', price: '41.95', ...variante, metafields: [] }], ...extra,
+  });
+  const [mit] = aufbereiten({ produkte: [roh({ uvpFlag: { value: 'true' } }, { compareAtPrice: '63.99' })] }).produkte;
+  assert.equal(mit.vergleichIstUvp, true);
+  assert.equal(mit.varianten[0].vergleichspreis, 63.99);
+  const [ohne] = aufbereiten({ produkte: [roh({}, { compareAtPrice: null })] }).produkte;
+  assert.equal('vergleichIstUvp' in ohne, false);
+  assert.equal('vergleichspreis' in ohne.varianten[0], false);
+});
