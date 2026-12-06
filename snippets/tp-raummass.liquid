@@ -121,6 +121,14 @@
   .tp-rm > .tp-rm__summary .tp-rm__zu, .tp-rm[open] > .tp-rm__summary .tp-rm__auf { display: none; }
   .tp-rm[open] > .tp-rm__summary .tp-rm__zu { display: inline; }
   .tp-rm__inhalt { padding: 0 14px 14px; }
+  /* Rollenware (Inhaber 2026-12-06): im zugeklappten Zustand nur eine
+     schlanke Zeile "Raummasse eingeben >" ohne Untertitel; die Erklaerung
+     steht nach dem Aufklappen ohnehin darunter. */
+  .tp-rm[data-tp-rm-rolle] > .tp-rm__summary { min-height: 44px; padding: 8px 14px; }
+  .tp-rm[data-tp-rm-rolle] .tp-rm__summary-sub { display: none; }
+  .tp-rm[data-tp-rm-rolle] .tp-rm__summary-titel { font-weight: 600; }
+  .tp-rm[data-tp-rm-rolle] > .tp-rm__summary .tp-rm__auf { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tp-rm[data-tp-rm-rolle] > .tp-rm__summary .tp-rm__pfeil { font-size: var(--tp-fs-md); }
   .tp-rm__hilfe { margin: 0 0 10px; font-size: var(--tp-fs-sm); color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.68); }
   .tp-rm__felder { display: flex; align-items: flex-end; gap: 8px; }
   .tp-rm__feld { flex: 1 1 0; min-width: 0; }

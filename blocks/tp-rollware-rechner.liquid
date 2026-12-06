@@ -393,14 +393,10 @@
             <input type="checkbox" data-leiste-an>
             <span class="tp-rwc-karte-text">
               <b>Passende Fußleiste, gekettelt</b>
-              <small data-leiste-umfang></small>
+              <span class="tp-rwc-karte-unter"><small data-leiste-umfang></small> <span class="tp-rwc-tip"> <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-l-{{ tp_rc_id }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg><span class="visually-hidden">Mehr dazu</span></button> <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-l-{{ tp_rc_id }}">Aus Ihrem Teppichboden fertigen wir eine gekettelte Fußleiste in Ihrer Höhe. Dafür schneiden wir Streifen quer über die ganze Rolle, deshalb fertigen und berechnen wir in ganzen Streifen. Der Meterpreis enthält das Material. {{ 'tp_roll_context.skirting_basis' | t }}</span> </span></span>
             </span>
             <span class="tp-rwc-karte-preis" data-leiste-preis></span>
           </label>
-          <span class="tp-rwc-tip">
-            <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-l-{{ tp_rc_id }}">Mehr dazu</button>
-            <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-l-{{ tp_rc_id }}">Aus Ihrem Teppichboden fertigen wir eine gekettelte Fußleiste in Ihrer Höhe. Dafür schneiden wir Streifen quer über die ganze Rolle, deshalb fertigen und berechnen wir in ganzen Streifen. Der Meterpreis enthält das Material. {{ 'tp_roll_context.skirting_basis' | t }}</span>
-          </span>
           <div class="tp-rwc-extra-felder" data-leiste-felder hidden>
             <div>
               <label class="tp-rwc-label" for="tp-rwc-lh-{{ tp_rc_id }}">Höhe</label>
@@ -424,15 +420,11 @@
             <input type="checkbox" data-haft-an>
             <span class="tp-rwc-karte-text">
               <b>Haftunterlage (Antirutsch)</b>
-              <small data-haft-hint></small>
+              <span class="tp-rwc-karte-unter"><small data-haft-hint></small> <span class="tp-rwc-tip"> <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-h-{{ tp_rc_id }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg><span class="visually-hidden">Mehr dazu</span></button> <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-h-{{ tp_rc_id }}" data-haft-text>Wird unter dem Teppichboden ausgelegt und hält ihn auf glatten Böden an Ort und Stelle – ohne den Untergrund zu verkleben. Mit der Schere zuschneidbar.</span> </span></span>
             </span>
             <span class="tp-rwc-karte-preis" data-haft-preis></span>
           </label>
           <p class="tp-rwc-note" data-haft-basis hidden>{{ 'tp_roll_context.underlay_basis' | t }}</p>
-          <span class="tp-rwc-tip">
-            <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-h-{{ tp_rc_id }}">Mehr dazu</button>
-            <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-h-{{ tp_rc_id }}" data-haft-text>Wird unter dem Teppichboden ausgelegt und hält ihn auf glatten Böden an Ort und Stelle – ohne den Untergrund zu verkleben. Mit der Schere zuschneidbar.</span>
-          </span>
         </div>
       {%- endif -%}
       {%- if tp_rc_holz != blank -%}
@@ -497,22 +489,6 @@
     </div>
   </div>
 
-  {%- comment -%}
-    K8: Eine Infozeile statt Vorteilsliste und Lieferabsatz. Lieferzeit ist
-    eine Block-Einstellung, die Versandschwelle die Theme-Einstellung
-    tp_versand_frei_ab, die Aktion kommt aus snippets/tp-aktion-laufend.
-    Kaufweg (Inhaber 2026-12-04): Die Zeile steht zwischen Gesamtpreis und
-    Kaufknopf, damit die Lieferzeit mit Datum am Knopf zu lesen ist - vorher
-    lag sie rund 250 px darunter.
-  {%- endcomment -%}
-  <p class="tp-rwc-infozeile" data-rwc-body>
-    {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
-    {%- render 'tp-lieferzeit', text: block.settings.lieferzeit, product: product, kontext: 'rechner' -%}
-    {%- if product.tags contains 'sonderposten' -%}<span>Versand per Paketdienst oder Spedition je nach Maß</span>
-    {%- else -%}<span>Spedition frei Bordsteinkante</span>{%- endif -%}
-    {%- if settings.tp_versand_frei_ab != blank -%}<span>versandkostenfrei ab {{ settings.tp_versand_frei_ab }} €</span>{%- endif -%}
-    {%- if tp_rc_aktion_prozent > 0 -%}<span class="tp-rwc-infozeile__aktion">Aktion −{{ tp_rc_aktion_prozent }} % bis {{ tp_rc_aktion_ende }}</span>{%- endif -%}
-  </p>
 
   {%- comment -%}
     Der Button bleibt bis zur ersten gueltigen Laenge komplett verborgen. Ein
@@ -563,62 +539,6 @@
   {%- endcomment -%}
   <p class="tp-rwc-note tp-rwc-cta-hint" data-cta-hint data-tel="{{ settings.tp_vs_telefon | strip | escape }}" aria-live="polite" hidden data-rwc-body></p>
   <a href="{{ routes.cart_url }}" class="tp-rwc-cart-link" data-cart-link hidden>Warenkorb ansehen</a>
-
-  {%- comment -%}
-    Verlegung im Kaufweg (Rundgang 2026-10-26, #3): eine leise Zeile direkt
-    unter Kaufknopf und Warenkorb-Link, nur bei Rollenware mit Verlegeservice
-    (tp-vs-berechtigt). Bewusst NICHT zwischen Zubehoer und Preis: dort steht
-    nach den Massen sofort Preis und Kaufknopf (Inhaber 2026-09-21 und
-    2026-10-05, siehe Reihenfolge oben). Der Satz steht wortgleich im Hinweis
-    unter dem Produkt (blocks/tp-verlegeservice-hinweis), alle Zahlen aus den
-    Theme-Einstellungen. Laeuft eine Preisaktion, gilt das Kostenlos-Versprechen
-    nicht (Inhaber 2026-09-20, snippets/tp-aktion-aktiv) - dann bleibt nur der
-    Link. Die Masse haengt das Skript beim Klick an (data-rwc-verlegung).
-  {%- endcomment -%}
-  {%- liquid
-    capture tp_rc_vs
-      render 'tp-vs-berechtigt', product: product
-    endcapture
-    capture tp_rc_vs_aktion
-      render 'tp-aktion-aktiv', product: product
-    endcapture
-  -%}
-  {%- if tp_rc_vs contains 'ja' -%}
-    <p class="tp-rwc-verlegung" data-rwc-body>
-      <b>Verlegung gewünscht?</b>
-      {%- unless tp_rc_vs_aktion contains 'ja' %} Ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert: Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos.{% endunless %}
-      <a href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>Verlegung anfragen</a>
-    </p>
-  {%- endif -%}
-
-  {%- comment -%}
-    Reihenfolge (Inhaber 2026-10-05): Farbe > Breite > Laenge > Zubehoer >
-    Preis > Visualisierer. Die Skizze steht deshalb unter Kaufknopf und
-    Warenkorb-Link; sie erscheint weiterhin erst nach gueltiger Laenge.
-    Die Skizze bleibt, steht aber eingeklappt - sie erklaert das Mass, ist
-    fuer den Kauf aber kein Schritt (Design-Runde 3). Beim Aufklappen wird
-    neu gezeichnet, weil die Buehne vorher keine Breite hat.
-  {%- endcomment -%}
-  {%- comment -%}
-    Bei Dielenoptik steht die Skizze offen und zeigt die Dielen entlang der
-    Laenge - die Laufrichtung entscheidet hier mit ueber die Rollenbreite.
-  {%- endcomment -%}
-  <details class="tp-rwc-skizze" data-draw hidden data-rwc-body{% if tp_rc_dielen %} open{% endif %}>
-    <summary>Skizze Ihres Stücks{% if tp_rc_dielen %} – mit Laufrichtung der Dielen{% endif %}</summary>
-  {%- if tp_rc_dielen -%}
-    <p class="tp-rwc-muster-hinweis">Die Dielen laufen immer entlang der Länge, also in der Richtung, in der wir von der Rolle abschneiden. Quer dazu liegt die Rollenbreite.</p>
-  {%- endif -%}
-  <figure class="tp-rwc-draw" aria-hidden="true">
-    <svg class="tp-rwc-rolle" viewBox="0 0 340 214" data-rolle-svg hidden></svg>
-    <div class="tp-rwc-stage" data-stage>
-      <div class="tp-rwc-piece{% if tp_rc_dielen %} tp-rwc-piece--dielen{% endif %}" data-piece>
-        {%- if tp_rc_dielen -%}<span class="tp-rwc-laufrichtung">↕ Laufrichtung</span>{%- endif -%}
-        <span class="tp-rwc-tag tp-rwc-tag-w" data-tag-width>–</span>
-        <span class="tp-rwc-tag tp-rwc-tag-l" data-tag-length>–</span>
-      </div>
-    </div>
-  </figure>
-  </details>
 
   {%- comment -%}
     K7: Muster als Outline-Knopf direkt unter dem Kauf, mit dem Namen der
@@ -713,8 +633,90 @@
     </div>
   {%- endif -%}
 
-  {%- comment -%} Abholung und Zahlarten als zweite Infozeile (Wortlaut: Theme-Einstellungen "TP Zahlung und Abholung", snippets/tp-zahlung-abholung) {%- endcomment -%}
-  {%- render 'tp-zahlung-abholung', kontext: 'rechner' -%}
+  {%- comment -%}
+    Kaufbereich als Stichpunkte (Inhaber 2026-12-06, Vergleich mit zwei
+    Wettbewerbern am iPhone: "zu viel Text"). Unter Kaufknopf und Muster steht
+    eine Liste mit Haekchen statt der zwei Infozeilen und des Verlegungs-
+    Absatzes - auch die Lieferzeit, die seit 04.12. ueber dem Knopf stand
+    (Inhaber: "alles als Haekchen unten"). Quellen unveraendert: Lieferzeit
+    snippets/tp-lieferzeit, Versandschwelle tp_versand_frei_ab, Aktion
+    snippets/tp-aktion-laufend, Abholung/Zahlung snippets/tp-zahlung-abholung,
+    Verlegung wie bisher nur bei tp-vs-berechtigt und ohne laufende Aktion mit
+    dem Kostenlos-Satz. Die Masse haengt das Skript beim Klick an
+    (data-rwc-verlegung).
+  {%- endcomment -%}
+  {%- liquid
+    capture tp_rc_vs
+      render 'tp-vs-berechtigt', product: product
+    endcapture
+    capture tp_rc_vs_aktion
+      render 'tp-aktion-aktiv', product: product
+    endcapture
+  -%}
+  <ul class="tp-rwc-haken" role="list" data-rwc-body>
+    {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
+    <li>{%- render 'tp-lieferzeit', text: block.settings.lieferzeit, product: product, kontext: 'rechner' -%}
+      {%- if product.tags contains 'sonderposten' -%}<span> · Versand per Paketdienst oder Spedition je nach Maß</span>
+      {%- else -%}<span> · Spedition frei Bordsteinkante</span>{%- endif -%}</li>
+    {%- if settings.tp_versand_frei_ab != blank -%}<li><b>Versandkostenfrei</b> ab {{ settings.tp_versand_frei_ab }}&nbsp;€</li>{%- endif -%}
+    {%- if tp_rc_aktion_prozent > 0 -%}<li class="tp-rwc-haken__aktion">Aktion −{{ tp_rc_aktion_prozent }}&nbsp;% bis {{ tp_rc_aktion_ende }}</li>{%- endif -%}
+    {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
+    {%- if tp_rc_vs contains 'ja' -%}
+      <li class="tp-rwc-verlegung">
+        <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %} ·
+        <a href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>anfragen</a></span>
+      </li>
+    {%- endif -%}
+  </ul>
+
+  {%- comment -%}
+    Individuelles Angebot (Inhaber 2026-12-06, Vorbild ein Wettbewerber):
+    erscheint erst ab 25 m² berechneter Flaeche (calculate(), ANGEBOT_AB_QM),
+    damit kleine Kaeufe ruhig bleiben. Kein neues Formular (Inhaber
+    2026-09-16), sondern die Kontaktseite mit thema=angebot; Produkt und
+    Masse gehen wie bei der Verlegung mit.
+  {%- endcomment -%}
+  <a class="tp-rwc-angebot" href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-angebot hidden>
+    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V3l18 18H3Z"/><path d="M7 17v-4l4 4H7Z"/></svg>
+    <span>
+      <b class="tp-rwc-angebot__titel">Größeres Projekt?</b>
+      <span class="tp-rwc-angebot__text">Wir erstellen Ihnen gern ein individuelles Angebot{% if tp_rc_vs contains 'ja' %} – auf Wunsch mit Verlegung{% endif %}.</span>
+      <span class="tp-rwc-angebot__link">Individuelles Angebot anfragen</span>
+    </span>
+  </a>
+
+
+
+  {%- comment -%}
+    Reihenfolge (Inhaber 2026-10-05): Farbe > Breite > Laenge > Zubehoer >
+    Preis > Visualisierer. Die Skizze steht deshalb unter Kaufknopf und
+    Warenkorb-Link; sie erscheint weiterhin erst nach gueltiger Laenge.
+    Die Skizze bleibt, steht aber eingeklappt - sie erklaert das Mass, ist
+    fuer den Kauf aber kein Schritt (Design-Runde 3). Beim Aufklappen wird
+    neu gezeichnet, weil die Buehne vorher keine Breite hat.
+  {%- endcomment -%}
+  {%- comment -%}
+    Bei Dielenoptik steht die Skizze offen und zeigt die Dielen entlang der
+    Laenge - die Laufrichtung entscheidet hier mit ueber die Rollenbreite.
+  {%- endcomment -%}
+  <details class="tp-rwc-skizze" data-draw hidden data-rwc-body{% if tp_rc_dielen %} open{% endif %}>
+    <summary>Skizze Ihres Stücks{% if tp_rc_dielen %} – mit Laufrichtung der Dielen{% endif %}</summary>
+  {%- if tp_rc_dielen -%}
+    <p class="tp-rwc-muster-hinweis">Die Dielen laufen immer entlang der Länge, also in der Richtung, in der wir von der Rolle abschneiden. Quer dazu liegt die Rollenbreite.</p>
+  {%- endif -%}
+  <figure class="tp-rwc-draw" aria-hidden="true">
+    <svg class="tp-rwc-rolle" viewBox="0 0 340 214" data-rolle-svg hidden></svg>
+    <div class="tp-rwc-stage" data-stage>
+      <div class="tp-rwc-piece{% if tp_rc_dielen %} tp-rwc-piece--dielen{% endif %}" data-piece>
+        {%- if tp_rc_dielen -%}<span class="tp-rwc-laufrichtung">↕ Laufrichtung</span>{%- endif -%}
+        <span class="tp-rwc-tag tp-rwc-tag-w" data-tag-width>–</span>
+        <span class="tp-rwc-tag tp-rwc-tag-l" data-tag-length>–</span>
+      </div>
+    </div>
+  </figure>
+  </details>
+
+
 
 
 
@@ -768,7 +770,7 @@
         {%- if tp_rc_tel != blank -%}
           <a class="tp-rwc-beratung__weg" href="tel:{{ tp_rc_tel_href }}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.4-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>
-            {{ tp_rc_tel | escape }}
+            <span class="tp-rwc-beratung__kurz">Anrufen</span><span class="tp-rwc-beratung__nr">{{ tp_rc_tel | escape }}</span>
           </a>
         {%- endif -%}
         {%- if tp_rc_wa != blank -%}
@@ -1216,75 +1218,51 @@
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-mess { color: var(--tp-rwc-muted); }
 
-  /* Trennpunkt VOR jedem Teil; am Zeilenanfang schneidet clip-path ihn weg -
-     so steht nie ein Punkt am Zeilenende oder -anfang. */
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 12px 0 12px -14px; clip-path: inset(0 0 0 14px); font-size: var(--tp-fs-sm); line-height: 1.5; color: #595959; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile > span { position: relative; padding-left: 14px; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-infozeile > span::before { content: '\00b7'; position: absolute; left: 5px; top: 0; }
+  /* Haekchen-Liste unter Kaufknopf und Muster (Inhaber 2026-12-06). Gruenes
+     Haekchen in der Statusfarbe, Text in der dunklen Grundfarbe. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; font-size: var(--tp-fs-sm); line-height: 1.45; color: var(--tp-ink-2, #4a443f); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken[hidden] { display: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken > li { position: relative; padding-left: 26px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken > li:empty { display: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken > li::before {
+    content: ''; position: absolute; left: 0; top: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--tp-status, #1d6b47) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+  }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken b,
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken .tp-lieferzeit { font-weight: 600; color: var(--tp-ink, #1d1a17); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken a { color: var(--tp-ink, #1d1a17); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+
+  /* Angebotskasten ab 25 m2: ruhig gruen, ganzer Kasten ist der Link. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0 0; padding: 14px 16px; border: 1px solid #cfe3d8; border-radius: var(--tp-r-karte, 10px); background: var(--tp-green-soft, #e7f3ea); color: var(--tp-status, #1d6b47); text-decoration: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot[hidden] { display: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot svg { flex: none; margin-top: 2px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot > span { display: grid; gap: 2px; font-size: var(--tp-fs-sm); line-height: 1.45; color: var(--tp-ink-2, #4a443f); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot__titel { font-weight: 600; color: var(--tp-ink, #1d1a17); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot__link { margin-top: 4px; font-weight: 600; color: var(--tp-status, #1d6b47); text-decoration: underline; text-underline-offset: 3px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot:hover { border-color: var(--tp-status, #1d6b47); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-skizze { margin: 0 0 10px; font-size: var(--tp-fs-sm); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-skizze summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
-  /* Beratungsweg: bewusst ruhiger als der Kaufknopf. Er ist die Alternative,
-     nicht die Einladung - wer kaufen will, soll nicht abgelenkt werden. */
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung {
-    margin: 4px 0 12px;
-    font-size: var(--tp-fs-sm);
-    color: #595959;
-  }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung .tp-rwc-beratung__wege::before {
-    content: "Fragen?";
-    align-self: center;
-  }
-
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__frage {
-    margin: 0 0 8px;
-    font-size: var(--tp-fs-md);
-    font-weight: 600;
-    color: var(--tp-rwc-ink, #1d1a17);
-  }
-
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__liefer {
-    margin: -4px 0 10px;
-    font-size: var(--tp-fs-sm);
-    line-height: 1.45;
-    color: var(--tp-rwc-ink, #1d1a17);
-  }
-
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__wege {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
+  /* Beratung als zwei gleich breite Nebenknoepfe (Inhaber 2026-12-06):
+     Umriss in der Linienfarbe, ruhiger als Kauf- und Musterknopf. Am Handy
+     "Anrufen", am Computer die Nummer (dort waehlt kaum jemand per Klick). */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung { margin: 14px 0 12px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__wege { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    /* 44 px wie die uebrigen Bedienelemente seit 2026-09-15. */
-    min-height: 44px;
-    padding: 0 4px;
-    font-size: var(--tp-fs-sm);
-    font-weight: 500;
-    color: #595959;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 10px;
+    border: 1px solid var(--tp-linie-2, #d5cec4); border-radius: var(--tp-r-knopf, 6px); background: #fff;
+    font-size: var(--tp-fs-sm); font-weight: 500; color: var(--tp-ink, #1d1a17); text-decoration: none; white-space: nowrap;
   }
-
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg svg {
-    width: 16px;
-    height: 16px;
-    flex: none;
-  }
-
-  /* V2: WhatsApp als Schwarz-Outline mit gruenem Icon. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg svg { width: 18px; height: 18px; flex: none; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg--wa svg { color: #1a8d4a; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg:hover {
-    border-color: var(--tp-rwc-ink, #1d1a17);
-  }
-
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg:focus-visible {
-    outline: 2px solid var(--tp-rwc-ink, #1d1a17);
-    outline-offset: 2px;
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg:hover { border-color: var(--tp-ink, #1d1a17); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__weg:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__nr { display: none; }
+  @media screen and (min-width: 750px) {
+    .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__kurz { display: none; }
+    .tp-rwc-{{ tp_rc_id }} .tp-rwc-beratung__nr { display: inline; }
   }
 
 
@@ -1370,8 +1348,6 @@
      Link ist mindestens 44 px hoch (Tippflaeche wie #63) und steht in einer
      eigenen Zeile: mitten im Satz riss seine Hoehe den Zeilenabstand auf
      (Shop Next Level, Paket 7). */
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung { margin: 12px 0 0; font-size: var(--tp-fs-sm); line-height: 1.45; color: var(--tp-rwc-ink); }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung a { display: flex; width: fit-content; align-items: center; min-height: 44px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer__kopf { min-height: 44px; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer__optional { margin-left: -4px; font-size: var(--tp-fs-sm); color: #595959; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra { margin: 0 0 10px; }
@@ -1408,7 +1384,19 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte:hover,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte:has(input:checked) { padding: 8px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip { margin: -4px 0 4px 30px; }
+  /* Info-Symbol statt eigener Zeile "Mehr dazu" (Inhaber 2026-12-06): das
+     Symbol steht am Ende der grauen Zeile unter dem Namen (neben dem Namen
+     reicht am Handy die Breite nicht), die Karte wird eine Zeile
+     kuerzer. Ein Knopf im Label schaltet die Checkbox nicht um (interaktiver
+     Inhalt). Der Hinweistext oeffnet ueber der ganzen Karte, damit er am
+     Handy nie aus dem Bild laeuft. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra { position: relative; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-unter { display: block; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-unter > small { display: inline; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip { position: static; display: inline; margin: 0; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__knopf { display: inline-flex; justify-content: center; vertical-align: -5px; min-width: 24px; min-height: 24px; padding: 0; color: var(--tp-muted, #595959); text-decoration: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__knopf:hover { color: var(--tp-ink, #1d1a17); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__text { left: 8px; right: 8px; width: auto; bottom: calc(100% - 4px); font-weight: 400; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra > .tp-rwc-note { margin: 0 0 8px 30px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra-felder { margin: 4px 0 12px; }
 
@@ -2225,6 +2213,9 @@ function tpRwcInit{{ tp_rc_id }}() {
   var holzBox = root.querySelector('[data-extra="holz"]');
   var formulaExtras = root.querySelector('[data-formula-extras]');
   var zubehoerBox = root.querySelector('[data-zubehoer]');
+  // Angebotskasten erst ab dieser berechneten Flaeche (Inhaber 2026-12-06).
+  var angebotBox = root.querySelector('[data-rwc-angebot]');
+  var ANGEBOT_AB_QM = 25;
   var leisteVarianten = (data.leiste || []).filter(function (v) { return v && parseFloat(v.price) > 0; });
   var holzVarianten = (data.holz || []).filter(function (v) { return v && parseFloat(v.price) > 0; });
   var holzLaenge = parseFloat(data.holz_laenge) || 0;
@@ -2642,6 +2633,7 @@ function tpRwcInit{{ tp_rc_id }}() {
     // Die Freigabe fuer ein zweites Stueck desselben Masses gilt nur, solange
     // der Hinweis dazu steht - jede neue Eingabe fragt wieder nach.
     doppeltFreigabe = '';
+    if (angebotBox) angebotBox.hidden = true;
     syncArtUi();
     zeigeBahnen();
     var w = selectedWidth();
@@ -2776,6 +2768,7 @@ function tpRwcInit{{ tp_rc_id }}() {
         formulaRound.hidden = !(isRounded || restMindest);
       }
       formulaPrice.textContent = fmt(billedArea) + ' m² × ' + fmt(rate) + ' €/m² = ' + fmt(total) + ' €';
+      if (angebotBox) angebotBox.hidden = !(billedArea >= ANGEBOT_AB_QM);
 
       extras = updateExtras(w, len, billedArea);
       // Eine Summe auf der Seite: Teppichboden plus gewaehlte Zusaetze. Die
@@ -2959,15 +2952,17 @@ function tpRwcInit{{ tp_rc_id }}() {
 
   // #3: Die Verlegeanfrage nimmt die schon eingegebenen Masse mit - die
   // Kontaktseite liest breite und laenge_cm (assets/tp-sample-request.js).
-  var verlegungLink = root.querySelector('[data-rwc-verlegung]');
-  if (verlegungLink) verlegungLink.addEventListener('click', function () {
-    var ziel = new URL(verlegungLink.getAttribute('href'), window.location.origin);
-    // Nur gueltige Masse - fehlendesFeld() prueft Breite und Laenge wie der Kaufknopf.
-    if (!fehlendesFeld()) {
-      ziel.searchParams.set('breite', selectedWidth() + ' cm');
-      ziel.searchParams.set('laenge_cm', String(getEffectiveLengthCm()));
-    }
-    verlegungLink.href = ziel.pathname + ziel.search;
+  // Dasselbe fuer den Angebotskasten (ab 25 m2).
+  [root.querySelector('[data-rwc-verlegung]'), angebotBox].forEach(function (link) {
+    if (link) link.addEventListener('click', function () {
+      var ziel = new URL(link.getAttribute('href'), window.location.origin);
+      // Nur gueltige Masse - fehlendesFeld() prueft Breite und Laenge wie der Kaufknopf.
+      if (!fehlendesFeld()) {
+        ziel.searchParams.set('breite', selectedWidth() + ' cm');
+        ziel.searchParams.set('laenge_cm', String(getEffectiveLengthCm()));
+      }
+      link.href = ziel.pathname + ziel.search;
+    });
   });
 
   cta.addEventListener('click', function () {
