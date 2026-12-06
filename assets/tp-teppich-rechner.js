@@ -249,6 +249,20 @@
     return daten;
   }
 
+  // Art der Schnellauswahl: Gruppe "g" der Daten; "kurzflor" ist keine Gruppe, sondern
+  // Flor bis 5 mm (Florklasse des Inhabers 07.10.2026). Die Florhoehe steht in der
+  // Qualitaetszeile aus snippets/tp-teppich-qualitaet ("Polyamid · Velours · 4,7 mm Flor");
+  // ohne Angabe gehoert der Teppich nicht dazu - nichts wird geraten.
+  function florMm(t) {
+    var m = /([\d]+(?:,\d+)?) mm Flor/.exec(String(t.qualitaet || ''));
+    return m ? parseFloat(m[1].replace(',', '.')) : 0;
+  }
+  function passtArt(t, art) {
+    if (!art) return true;
+    if (art === 'kurzflor') { var mm = florMm(t); return mm > 0 && mm <= 5; }
+    return t.g === art;
+  }
+
   function masstext(masse) {
     return masse.map(function (m) { return m.w + ' × ' + m.l; }).join(', ') + ' cm';
   }
@@ -266,6 +280,51 @@
     });
     farbIds.forEach(function (id) { sp.append(FARBFILTER, 'gid://shopify/TaxonomyValue/' + id); });
     return sp.toString();
+  }
+
+  // Weitere Mass-Kollektionen (JAB, Vorwerk; Inhaber 2026-12-06: "ganz wichtig"): sie stehen
+  // wegen des Renderlimits nicht in teppich-nach-mass, gehoeren aber in dieselbe Liste.
+  // data-tp-rechner-zusatz traegt ihre Datenadressen (dieselbe Ansicht teppiche-rechner),
+  // durch Komma getrennt. Faellt eine aus, rechnet die Liste ohne sie weiter.
+  function zusatzQuellen(datenEl) {
+    return String(datenEl.getAttribute('data-tp-rechner-zusatz') || '').split(',').filter(Boolean);
+  }
+  function textHolen(url) {
+    return fetch(url, { credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    });
+  }
+  function mitFilter(url, filter) {
+    return filter ? url + (url.indexOf('?') < 0 ? '?' : '&') + filter : url;
+  }
+  // Teppiche der Zusatzquellen an die Hauptdaten haengen (je Produkt einmal).
+  function zusammenfuehren(daten, zusatzTexte) {
+    var ids = {};
+    daten.teppiche.forEach(function (t) { if (t) ids[t.id] = true; });
+    var dazu = [];
+    var gesamt = Number(daten.gesamt) || 0;
+    zusatzTexte.forEach(function (text) {
+      if (!text) return;
+      var z;
+      try { z = datenLesen(text); } catch (e) { return; }
+      gesamt += Number(z.gesamt) || 0;
+      z.teppiche.forEach(function (t) {
+        if (!t || ids[t.id]) return;
+        ids[t.id] = true;
+        dazu.push(t);
+      });
+    });
+    var liste = daten.teppiche.filter(Boolean).concat(dazu);
+    liste.push(null);
+    daten.teppiche = liste;
+    daten.gesamt = gesamt;
+    return daten;
+  }
+  function zusatzHolen(urls, filter) {
+    return Promise.all(urls.map(function (u) {
+      return textHolen(mitFilter(u, filter)).catch(function () { return null; });
+    }));
   }
 
   function hatSeitenFilter(suche) {
@@ -446,10 +505,15 @@
       return preis;
     }
 
-    function produktUrl(t, variante, w, l) {
+    // Bei mehreren Massen geht die ganze Liste als ?masse=350x350,250x280 mit: der
+    // Konfigurator (assets/tp-einfass-konfigurator.js) zeigt sie als "Ihre Maße" und traegt
+    // nach jedem Warenkorb das naechste ein. breite/laenge = das Mass, das zuerst im Feld steht.
+    function produktUrl(t, variante, w, l, masse) {
       var url = t.url + (t.url.indexOf('?') < 0 ? '?' : '&');
       if (variante) url += 'variant=' + encodeURIComponent(variante) + '&';
-      return url + 'breite=' + w + '&laenge=' + l;
+      url += 'breite=' + w + '&laenge=' + l;
+      if (masse && masse.length > 1) url += '&masse=' + masse.map(function (m) { return m.w + 'x' + m.l; }).join(',');
+      return url;
     }
 
     function karte(t, r, masse) {
@@ -458,7 +522,7 @@
       var mehrere = masse.length > 1;
       var li = el('li', 'tp-tep-rechner__karte' + (r.passt ? '' : ' tp-tep-rechner__karte--passt-nicht'));
       var a = el('a', 'tp-tep-rechner__link');
-      a.href = produktUrl(t, r.passt ? r.variante : null, w, l);
+      a.href = produktUrl(t, r.passt ? r.variante : null, w, l, masse);
       var bild = el('span', 'tp-tep-rechner__bild');
       if (t.bild) {
         var img = el('img');
@@ -496,7 +560,7 @@
         r.teile.forEach(function (teil) {
           var tli = el('li');
           var ta = el('a', 'tp-tep-rechner__teil');
-          ta.href = produktUrl(t, r.variante, teil.w, teil.l);
+          ta.href = produktUrl(t, r.variante, teil.w, teil.l, masse);
           ta.appendChild(el('span', null, teil.w + ' × ' + teil.l + ' cm'));
           ta.appendChild(el('span', 'tp-tep-rechner__teil-preis', euro(teil.summe)));
           tli.appendChild(ta);
@@ -509,7 +573,7 @@
 
     function anwenden(bestand, masse, scrollen, hinweis) {
       var art = artWahl();
-      var auswahl = bestand.filter(function (t) { return !art || t.g === art; });
+      var auswahl = bestand.filter(function (t) { return passtArt(t, art); });
       var passend = [];
       var andere = [];
       auswahl.forEach(function (t) {
@@ -552,14 +616,13 @@
 
     // Mit Filter (Leiste oder Farbrichtung) kommen die Daten gefiltert von Shopify
     // (dieselbe Ansicht mit ?filter.…), sonst gilt der schon geladene Bestand.
+    // Zusatzquellen (JAB, Vorwerk) nur mit der Farbe der Schnellauswahl: die Filter der
+    // Leiste gehoeren zu dieser Kollektion und gaelten dort nicht sicher.
     function holen(filter) {
       if (!cache[filter]) {
-        cache[filter] = fetch(quelle + (quelle.indexOf('?') < 0 ? '?' : '&') + filter, { credentials: 'same-origin' })
-          .then(function (r) {
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.text();
-          })
-          .then(function (text) { return datenLesen(text).teppiche.filter(Boolean); })
+        var zusatz = hatSeitenFilter(window.location.search) ? [] : zusatzQuellen(datenEl);
+        cache[filter] = Promise.all([textHolen(mitFilter(quelle, filter)), zusatzHolen(zusatz, filter)])
+          .then(function (texte) { return zusammenfuehren(datenLesen(texte[0]), texte[1]).teppiche.filter(Boolean); })
           .catch(function (e) { delete cache[filter]; throw e; });
       }
       return cache[filter];
@@ -652,7 +715,7 @@
     // Art-Knoepfe ohne Treffer ausblenden (nie ein Filter ins Leere).
     root.querySelectorAll('[data-tp-rechner-wahl="art"]').forEach(function (r) {
       if (!r.value) return;
-      var n = teppiche.filter(function (t) { return t.g === r.value; }).length;
+      var n = teppiche.filter(function (t) { return passtArt(t, r.value); }).length;
       var label = r.closest('label');
       if (label) label.hidden = n === 0;
     });
@@ -712,13 +775,14 @@
     if (form) form.addEventListener('submit', frueh);
     var seite = new URL(window.location.href).searchParams.get('page');
     if (seite) quelle += (quelle.indexOf('?') < 0 ? '?' : '&') + 'page=' + encodeURIComponent(seite);
-    fetch(quelle, { credentials: 'same-origin' })
-      .then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.text();
-      })
-      .then(function (text) {
-        datenLesen(text);
+    // Zusatzquellen nur ohne Filter der Leiste (siehe holen in init) und ohne ?page=
+    // (sonst greift der Ruecksprung alter ?page=2-Links in init nicht mehr).
+    var zusatz = (seite || hatSeitenFilter(window.location.search)) ? [] : zusatzQuellen(datenEl);
+    Promise.all([textHolen(quelle), zusatzHolen(zusatz, '')])
+      .then(function (texte) {
+        var text = texte[0];
+        var daten = datenLesen(text);
+        if (texte[1].some(Boolean)) text = JSON.stringify(zusammenfuehren(daten, texte[1]));
         datenEl.textContent = text;
         if (!init(root)) throw new Error('Rechner nicht bereit');
         if (form) form.removeEventListener('submit', frueh);

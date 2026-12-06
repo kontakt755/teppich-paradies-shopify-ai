@@ -326,7 +326,7 @@ test('Plus: zweites Mass, Preis zusammen, je Mass ein Link, Speicher mit "mehr"'
   const karten = h.root.querySelector('[data-tp-rechner-liste]').children;
   // Flausch: 600 + 150 Einheiten x 1 EUR = 750 EUR. Schmal ist nur 120 cm breit -> passt nicht.
   assert.match(karteText(karten[0]), /Flausch \| ab \| 750 € \| 2 Teppiche zusammen, inkl\. Einfassung/);
-  assert.deepEqual(karten[0].querySelectorAll('a').map(a => a.href), ['/flausch?variant=11&breite=200&laenge=300', '/flausch?variant=11&breite=200&laenge=300', '/flausch?variant=11&breite=100&laenge=150']);
+  assert.deepEqual(karten[0].querySelectorAll('a').map(a => a.href), ['/flausch?variant=11&breite=200&laenge=300&masse=200x300,100x150', '/flausch?variant=11&breite=200&laenge=300&masse=200x300,100x150', '/flausch?variant=11&breite=100&laenge=150&masse=200x300,100x150']);
   assert.match(karteText(karten[0]), /100 × 150 cm \| 150 €/);
   assert.match(karteText(karten[1]), /Nur bis 120 × 600 cm/);
   assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /1 von 2 Qualitäten gibt es in allen 2 Maßen \(200 × 300, 100 × 150 cm\) – zusammen ab 750 €/);
