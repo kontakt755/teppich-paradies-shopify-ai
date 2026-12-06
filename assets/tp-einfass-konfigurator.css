@@ -298,6 +298,11 @@
 .tp-ek--mass .tp-ek__summe strong{font-size: var(--tp-fs-lg);white-space:nowrap}
 .tp-ek--mass .tp-ek__summe .tp-ek__summe-alt{font-size: var(--tp-fs-sm)}
 .tp-ek__preishinweis { margin: 6px 0 0; font-size: var(--tp-fs-sm); line-height: 1.45; color: var(--tp-ek-muted); }
+/* Gesamtpreis-Karte: Inklusive-Zeile gross, danach kleine graue Hinweise mit gleichem Abstand.
+   Die Werktage-Zeile weicht der errechneten Datumszeile (eine Lieferangabe statt zwei). */
+.tp-ek__inklusive { margin: 10px 0 0; font-size: var(--tp-fs-md); font-weight: 600; line-height: 1.4; color: var(--tp-ek-ink); }
+.tp-ek__preis .tp-ek__preishinweis + .tp-ek__preishinweis, .tp-ek__inklusive + .tp-ek__preishinweis { margin-top: 6px; }
+.tp-ek__lieferzeit:has(~ .tp-lieferzeit--mass:not([hidden])) { display: none; }
 .tp-ek__preishinweis a { color: var(--tp-ek-ink); text-decoration: underline; text-underline-offset: 3px; }
 .tp-ek__rechenzeile { margin: 2px 0 0; text-align: right; font-size: var(--tp-fs-xs); color: var(--tp-ek-muted); font-variant-numeric: tabular-nums; }
 
@@ -310,7 +315,7 @@
 }
 .tp-ek__cta:hover:not(:disabled) { background: #992a37; }
 .tp-ek__cta:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
-.tp-ek__cta:disabled { background: var(--tp-ek-soft); color: var(--tp-ek-ink); box-shadow: inset 0 0 0 1px var(--tp-ek-line-eingabe); cursor: not-allowed; }
+.tp-ek__cta:disabled { background: #fff; color: var(--tp-ek-ink); font-weight: 600; box-shadow: inset 0 0 0 2px var(--tp-ek-line-eingabe); cursor: not-allowed; }
 /* Bestaetigt (gruen = Status) und Fehler: weisse Schrift, auch solange der Knopf noch gesperrt ist. */
 .tp-ek__cta.is-done, .tp-ek__cta.is-done:disabled { background: var(--tp-ek-green); color: #fff; box-shadow: none; }
 .tp-ek__cta.is-error, .tp-ek__cta.is-error:disabled, .tp-ek__cta.is-error:hover:not(:disabled) { background: var(--tp-ek-fehler); color: #fff; box-shadow: none; }
@@ -398,10 +403,10 @@
   }
   /* position: das unsichtbare Radiofeld (absolut) bleibt in seiner Kachel und damit in der Zeile.
      96 px breit, damit "Abgerundete" ohne Trennung in eine Zeile passt. */
-  .tp-ek__formen--viele .tp-ek__form { flex: 0 0 96px; scroll-snap-align: start; position: relative; }
+  .tp-ek__formen--viele .tp-ek__form { flex: 0 0 100px; scroll-snap-align: start; position: relative; }
   .tp-ek__formen--viele .tp-ek__form:last-child .tp-ek__form-karte { flex-direction: column; min-height: 66px; gap: 6px; }
   .tp-ek__formen.tp-ek__formen--viele { align-items: stretch; }
-  .tp-ek__formen--viele .tp-ek__form-karte { height: 100%; box-sizing: border-box; }
+  .tp-ek__formen--viele .tp-ek__form-karte { height: 100%; box-sizing: border-box; hyphens: none; -webkit-hyphens: none; overflow-wrap: normal; word-break: normal; text-wrap: balance; text-align: center; }
   .tp-ek__masse:has(> .tp-ek__mal[hidden]) { max-width: none; }
   .tp-ek__formular-reihe { grid-template-columns: 1fr; }
   /* Kantenkacheln als Zeilen: Bild links, keine einzelne Kachel in der zweiten Reihe. */

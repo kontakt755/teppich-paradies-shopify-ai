@@ -325,24 +325,18 @@
     font-weight: 600;
   }
 
+  /* Kartenzeilen Art, Rollenbreite und Linie stehen seit dem Audit 2026-12-06 in
+     Stufe sm (ihre Bloecke/Snippets) und sind deshalb nicht mehr in dieser xs-Liste. */
   /* V9: kein Text unter 12 px, am Telefon nicht unter 13 px (Stufe xs).
      Grundpreis (Horizon: 0.85em der Preiszeile) stand bei 10,2 px. */
   html body .unit-price,
-  html body .tp-card-product-kind,
-  html body .tp-card-roll-widths__label,
-  html body .tp-card-roll-widths__values,
   html body [class*="tp-pit-lexikon__titel"],
   html body .tp-lex-inline__link {
     font-size: var(--tp-fs-xs);
   }
   @media screen and (max-width: 749px) {
     html body .tp-kat__n,
-    html body .tp-card-product-kind,
-    html body .tp-card-roll-widths__label,
-    html body .tp-card-roll-widths__values,
-    html body .tp-card-title__linie,
     html body .tp-card-actions__sample,
-    html body .tp-price-card-package,
     html body .tp-muster__hinweis,
     html body .tp-s-note,
     html body .tp-bc,

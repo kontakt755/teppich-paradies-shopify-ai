@@ -1,0 +1,102 @@
+{%- doc -%}
+  Kartenbild fuer Kettelteppiche (service.einfassung = Ketteln): Die Karte soll
+  einen gekettelten Teppich zeigen, nicht die flache Draufsicht oder das
+  Raumbild der Meterware (Inhaber 2026-12-06). Viele Produkte haben echte
+  Kettelfotos je Farbe ("Kettelecke", "gekettelte Kante", Restrollen
+  "kettel-rundum"), aber nicht an erster Stelle.
+
+  Rangfolge der Bilder (erstes passendes gewinnt je Rang):
+    0  ganzer gekettelter Teppich: Dateiname mit "kettel" und "rundum"
+    1  Kettelecke (Alt-Text oder Dateiname)
+    2  gekettelte Kante (Alt-Text "gekettelte Kante" oder Dateiname "-kante-")
+    3  sonst ein Kettelfoto (Dateiname "kettel", Alt-Text "gekettelt")
+  Nie: Kantenfolien der Galerie (Alt-Text beginnt mit "Kante:" oder
+  "Kantenvergleich") - das sind Skizzen bzw. kleine Werksfotos mit Text -
+  und Draufsichten ("draufsicht", auch "restrolle-...-kettel-draufsicht-foto"):
+  die zeigen nur die Flaeche, die Kettelkante ist nicht zu sehen.
+
+  Ein Bild in der Farbe der Kartenvariante geht vor jedem Rang (Alt-Text
+  " | Farbe: <Farbe> |", wie snippets/tp-farbe-raumbild). Zeigt die Karte
+  schon ein Kettelbild (aktuell), bleibt alles, wie es ist - sonst wuerde der
+  ganze Teppich ("rundum") gegen eine Ecke getauscht.
+
+  Ausgabe: nichts, "<Position>" (Bild in der Farbe der Variante) oder
+  "<Position>|<Farbe>" (Bild einer anderen Farbe; der Aufrufer stellt die
+  Kartenvariante auf diese Farbe, damit Bild und Link zusammenpassen).
+
+  @param {object} product - Produkt der Karte
+  @param {object} variant - Variante der Karte
+  @param {object} [aktuell] - Medium, das die Karte sonst zeigen wuerde
+{%- enddoc -%}
+{%- liquid
+  assign tp_kk_art = product.metafields.service.einfassung.value | strip | downcase
+  if tp_kk_art == 'ketteln'
+
+  assign tp_kk_farbe = ''
+  for tp_kk_option in product.options_with_values
+    assign tp_kk_name = tp_kk_option.name | downcase
+    if tp_kk_name == 'farbe' or tp_kk_name == 'color' or tp_kk_name == 'dekor'
+      assign tp_kk_index = tp_kk_option.position | minus: 1
+      assign tp_kk_farbe = variant.options[tp_kk_index]
+      break
+    endif
+  endfor
+  assign tp_kk_marker = '#'
+  if tp_kk_farbe != blank
+    assign tp_kk_marker = ' | Farbe: ' | append: tp_kk_farbe | append: ' |'
+  endif
+
+  assign tp_kk_aktuell_rang = 9
+  assign tp_kk_pos_farbe = -1
+  assign tp_kk_rang_farbe = 9
+  assign tp_kk_pos = -1
+  assign tp_kk_rang = 9
+  for tp_kk_media in product.media
+    assign tp_kk_alt = tp_kk_media.alt | downcase
+    assign tp_kk_kopf = tp_kk_alt | slice: 0, 15
+    assign tp_kk_datei = tp_kk_media.preview_image.src | downcase | split: '?' | first | split: '/' | last
+    assign tp_kk_r = 9
+    if tp_kk_kopf contains 'kante:' or tp_kk_kopf contains 'kantenvergleich'
+      assign tp_kk_r = 9
+    elsif tp_kk_datei contains 'kettel' and tp_kk_datei contains 'rundum'
+      assign tp_kk_r = 0
+    elsif tp_kk_datei contains 'draufsicht' or tp_kk_alt contains 'draufsicht'
+      assign tp_kk_r = 9
+    elsif tp_kk_alt contains 'kettelecke' or tp_kk_datei contains 'kettelecke'
+      assign tp_kk_r = 1
+    elsif tp_kk_alt contains 'gekettelte kante' or tp_kk_datei contains '-kante-'
+      assign tp_kk_r = 2
+    elsif tp_kk_datei contains 'kettel' or tp_kk_alt contains 'gekettelt'
+      assign tp_kk_r = 3
+    endif
+
+    if aktuell != blank and tp_kk_media.id == aktuell.id
+      assign tp_kk_aktuell_rang = tp_kk_r
+    endif
+    if tp_kk_r > 3
+      continue
+    endif
+    assign tp_kk_i = forloop.index0
+    if tp_kk_media.alt contains tp_kk_marker and tp_kk_r < tp_kk_rang_farbe
+      assign tp_kk_rang_farbe = tp_kk_r
+      assign tp_kk_pos_farbe = tp_kk_i
+    endif
+    if tp_kk_r < tp_kk_rang
+      assign tp_kk_rang = tp_kk_r
+      assign tp_kk_pos = tp_kk_i
+    endif
+  endfor
+
+  if tp_kk_aktuell_rang > 3 and tp_kk_pos_farbe >= 0
+    echo tp_kk_pos_farbe
+  elsif tp_kk_aktuell_rang > 3 and tp_kk_pos >= 0
+    assign tp_kk_bild = product.media[tp_kk_pos]
+    assign tp_kk_andere = tp_kk_bild.alt | split: ' | Farbe: '
+    echo tp_kk_pos
+    if tp_kk_andere.size > 1
+      assign tp_kk_andere = tp_kk_andere[1] | split: ' |' | first | strip
+      echo '|' | append: tp_kk_andere
+    endif
+  endif
+  endif
+-%}

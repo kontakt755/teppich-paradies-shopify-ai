@@ -13,6 +13,7 @@
   snippets/tp-teppich-rechner-daten, nachgeladen ueber templates/collection.teppiche-rechner). Knopf 1 wird dann zum Textlink.
 {%- endcomment -%}
 {{ 'tp-teppiche.css' | asset_url | stylesheet_tag }}
+{%- if section.settings.rechner -%}{{ 'tp-mass-finder.css' | asset_url | stylesheet_tag }}{%- endif -%}
 {%- liquid
   assign s = section.settings
   assign tp_th_bild = s.image
@@ -33,6 +34,18 @@
 -%}
 {%- assign tp_th_rechner = false -%}
 {%- if s.rechner and collection != blank -%}{%- assign tp_th_rechner = true -%}{%- endif -%}
+{%- if tp_th_rechner -%}
+  {%- comment -%}
+    Filterleiste (main-collection, Inhaber 2026-12-06): mit aktivem Filter zeigt die Seite das
+    gefilterte Raster statt der Gruppenreihen. Klasse vor dem ersten Zeichnen setzen, sonst
+    springt die Seite; Aenderungen ohne Neuladen setzt assets/tp-teppich-rechner.js.
+  {%- endcomment -%}
+  {%- assign tp_th_gefiltert = false -%}
+  {%- for tp_th_f in collection.filters -%}
+    {%- if tp_th_f.active_values.size > 0 or tp_th_f.min_value.value != blank or tp_th_f.max_value.value != blank -%}{%- assign tp_th_gefiltert = true -%}{%- endif -%}
+  {%- endfor -%}
+  {%- if tp_th_gefiltert -%}<script>document.documentElement.classList.add('tp-filter-aktiv');</script>{%- endif -%}
+{%- endif -%}
 <section class="tp-tep tp-tep-hero" aria-labelledby="tp-th-{{ section.id }}"{% if tp_th_rechner %} data-tp-rechner-root{% endif %}>
   <div class="tp-tep-wrap tp-tep-hero__grid">
     <div class="tp-tep-hero__text">
@@ -52,8 +65,53 @@
               <span>Länge</span>
               <input type="text" inputmode="numeric" autocomplete="off" name="laenge" placeholder="z. B. 240" data-tp-rechner-laenge>
             </label>
-            <button type="submit" class="tp-tep-btn tp-tep-btn--primary tp-tep-rechner__los">Preise für mein Maß</button>
+            <span class="tp-tep-rechner__platz" aria-hidden="true"></span>
           </div>
+          {%- comment -%} Weitere Masse fuer mehrere Raeume (assets/tp-teppich-rechner.js legt die Zeilen an) {%- endcomment -%}
+          <div class="tp-tep-rechner__mehr" data-tp-rechner-mehr></div>
+          <button type="button" class="tp-tep-rechner__plus" data-tp-rechner-plus>
+            <span class="tp-tep-rechner__plus-zeichen" aria-hidden="true">+</span>Weiteres Maß
+          </button>
+          {%- comment -%}
+            Schnellauswahl (Inhaber 2026-12-06). Farbrichtung = Shopify-Farbfilter (Taxonomie-
+            Werte wie in der Filterleiste: 1 Schwarz, 2 Blau, 3 Weiss, 5 Silber, 6 Beige, 7 Braun,
+            8 Grau, 9 Gruen, 10 Orange, 11 Rosa, 12 Violett, 13 Rot, 14 Gelb). Art = Gruppe aus
+            snippets/tp-teppich-gruppe, dieselbe wie im Wegweiser darunter; Knoepfe ohne Treffer
+            blendet das Skript aus.
+          {%- endcomment -%}
+          <fieldset class="tp-tep-rechner__wahl">
+            <legend class="tp-tep-sr">Farbe</legend>
+            <div class="tp-tep-rechner__wahl-zeile">
+            <span class="tp-tep-rechner__wahl-titel" aria-hidden="true">Farbe</span>
+            <div class="tp-tep-rechner__chips">
+              {%- assign tr_farben = 'alle:Alle:,hell:Hell/Beige:3|6,grau:Grau:8|5,dunkel:Dunkel:1|7,farbig:Farbig:2|9|13|14|10|11|12' | split: ',' -%}
+              {%- for tr_f in tr_farben -%}
+                {%- assign tr_t = tr_f | split: ':' -%}
+                <label class="tp-tep-chip">
+                  <input type="radio" name="tp-farbe-{{ section.id }}" value="{% unless tr_t[0] == 'alle' %}{{ tr_t[0] }}{% endunless %}" data-tp-rechner-wahl="farbe" data-tp-farben="{{ tr_t[2] | replace: '|', ',' }}"{% if forloop.first %} checked{% endif %}>
+                  <span>{%- unless tr_t[0] == 'alle' -%}<i class="tp-tep-chip__farbe tp-tep-chip__farbe--{{ tr_t[0] }}" aria-hidden="true"></i>{%- endunless -%}{{ tr_t[1] }}</span>
+                </label>
+              {%- endfor -%}
+            </div>
+            </div>
+          </fieldset>
+          <fieldset class="tp-tep-rechner__wahl">
+            <legend class="tp-tep-sr">Art</legend>
+            <div class="tp-tep-rechner__wahl-zeile">
+            <span class="tp-tep-rechner__wahl-titel" aria-hidden="true">Art</span>
+            <div class="tp-tep-rechner__chips">
+              {%- assign tr_arten = 'alle:Alle,flauschig:Hochflor,weich:Velours,robust:Schlinge,natur:Natur,design:Gemustert' | split: ',' -%}
+              {%- for tr_a in tr_arten -%}
+                {%- assign tr_t = tr_a | split: ':' -%}
+                <label class="tp-tep-chip">
+                  <input type="radio" name="tp-art-{{ section.id }}" value="{% unless tr_t[0] == 'alle' %}{{ tr_t[0] }}{% endunless %}" data-tp-rechner-wahl="art"{% if forloop.first %} checked{% endif %}>
+                  <span>{{ tr_t[1] }}</span>
+                </label>
+              {%- endfor -%}
+            </div>
+            </div>
+          </fieldset>
+          <button type="submit" class="tp-tep-btn tp-tep-btn--primary tp-tep-rechner__los">Preise für mein Maß</button>
           <p class="tp-tep-rechner__fehler" data-tp-rechner-fehler role="alert" hidden></p>
           <p class="tp-tep-rechner__hinweis">Preis fürs Rechteck, ab 50 × 50 cm. Andere Formen wählen Sie am Produkt.</p>
         </form>

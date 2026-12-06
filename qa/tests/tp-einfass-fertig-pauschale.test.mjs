@@ -170,7 +170,7 @@ test('Fertig: Teppich und Pauschale als zwei Zeilen mit derselben Gruppe', async
 });
 
 test('Fertig: Preishinweis nennt nur die belegte Produktlieferzeit', async () => {
-  const hinweis = slice(block, '<p class="tp-ek__preishinweis">{% if', '\n        {%- comment -%}');
+  const hinweis = slice(block, '<p class="tp-ek__inklusive">{% if', '\n        {%- comment -%}');
   const source = slice(block, '{%- liquid', '\n  <div class="tp-ek') + hinweis + '\n{%- endif -%}';
   const mit = await engine.parseAndRender(source, fixture({ lieferzeit: 'ca. 3 Wochen' }));
   assert.match(mit, /Lieferzeit: ca\. 3 Wochen\./);

@@ -615,6 +615,13 @@
             "link": "shopify://collections/vinylboden-klickvinyl"
           }
         },
+        "c11": {
+          "type": "chip",
+          "settings": {
+            "label": "Laminat & Parkett",
+            "link": "shopify://collections/laminat-parkett"
+          }
+        },
         "c4": {
           "type": "chip",
           "settings": {
@@ -658,6 +665,7 @@
         "c10",
         "c2",
         "c3",
+        "c11",
         "c4",
         "c5",
         "c6",

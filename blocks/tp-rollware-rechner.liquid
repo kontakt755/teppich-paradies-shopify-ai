@@ -1203,9 +1203,12 @@
      bereit ist (Optik 03.12.2026). Shop Next Level, Paket 7: Sand-Flaeche mit
      Linie und Text in der Grundfarbe statt Grau auf Grau - der Knopf soll
      wartend aussehen, nicht kaputt. Die Zeile darunter nennt, was fehlt. */
+  /* Service-Audit 06.12., Befund 11: Sand sah aus wie ein Nebenknopf. Jetzt neutrales Grau
+     (Text #595959 auf #ececec, 5,8:1) - erkennbar gesperrt - und der Hinweis darunter in
+     Fehlerrot (#b3261e auf Weiss, 6,5:1). */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete,
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: var(--tp-flaeche-2, #f6f2ec); color: var(--tp-ink, #1d1a17); border: 1px solid var(--tp-linie-2, #d5cec4); opacity: 1; cursor: not-allowed; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: var(--tp-ink, #1d1a17); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: #ececec; color: #595959; border: 1px solid #cfcfcf; opacity: 1; cursor: not-allowed; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: var(--tp-fehler, #b3261e); }
 
   /* Grenzen (1 m bis 50 m) bleiben vorlesbar, sichtbar nennen sie die Fehlertexte */
   .tp-rwc-{{ tp_rc_id }} .tp-formular-hinweis { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

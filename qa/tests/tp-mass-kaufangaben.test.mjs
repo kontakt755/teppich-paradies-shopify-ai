@@ -176,7 +176,7 @@ test('Sichtbarer Text und JSON-LD sind Wort fuer Wort gleich', async () => {
   const json = await fragen(p);
   const html = await render('tp-mass-faq', { product: p, variant: variante() });
   for (const q of json) {
-    assert.ok(roh(html).includes(`>${q.name}</h3>`), q.name);
+    assert.ok(roh(html).includes(`>${q.name}</summary>`), q.name);
     assert.ok(roh(html).includes(`>${q.acceptedAnswer.text}</p>`), q.acceptedAnswer.text);
   }
 });

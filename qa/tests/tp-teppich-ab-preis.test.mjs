@@ -357,7 +357,7 @@ test('Kopf der Produktseite: Preis je m2 der gewaehlten Farbe, Hinweis auf den K
   p.metafields.service.lieferzeit = { value: 'ca. 2–3 Wochen (Fertigung beim Hersteller)' };
   const html = await render(p, kettelOk, { price: 271 }, true);
   assert.equal(m2Cent(html), 27100);
-  assert.match(html, /inkl\. Einfassung rundum · Endpreis nach Ihrem Maß im Konfigurator/);
+  assert.match(html, /inkl\. Einfassung rundum<\/span> · Endpreis nach Ihrem Maß im Konfigurator/);
   assert.match(html, /Lieferzeit ca\. 2–3 Wochen \(Fertigung beim Hersteller\)/);
   assert.doesNotMatch(html, /tp-ab-preis__qualitaet/);
 });

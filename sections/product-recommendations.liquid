@@ -30,7 +30,7 @@
 {% render 'product-badges-styles' %}
 <product-recommendations
   id="product-recommendations-{{ section.id }}"
-  class="product-recommendations"
+  class="product-recommendations{% if section.settings.tp_karten_rahmen %} tp-empfehlung-karten{% endif %}"
   data-url="{{ routes.product_recommendations_url }}?limit={% if section.settings.recommendation_type == 'related' %}10{% else %}{{ section.settings.max_products }}{% endif %}"
   data-section-id="{{ section.id }}"
   data-product-id="{{ section.settings.product.id | default: product.id }}"
@@ -508,6 +508,12 @@
       "step": 1,
       "unit": "px",
       "default": 12
+    },
+    {
+      "type": "checkbox",
+      "id": "tp_karten_rahmen",
+      "label": "Karten mit Rahmen und Schatten",
+      "default": false
     },
     {
       "type": "color_scheme",

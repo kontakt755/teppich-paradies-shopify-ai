@@ -367,17 +367,19 @@
       sich abgehackt. Jetzt zuerst die Ausgangslage, dann je ein Satz pro Fall
       - dieselben Werte, nur in der Reihenfolge, in der ein Kunde fragt.
     {%- endcomment -%}
-    <div class="tp-vs-tabelle__beispiel">
+    <details class="tp-vs-tabelle__beispiel tp-vs-aufklapp">
+      <summary>Ein Beispiel mit Flüssigfixierung</summary>
       <p class="tp-vs-tabelle__beispiel-kopf">Ein Beispiel: Sie wohnen im Umkreis von {{ vs_nah }}&nbsp;km und möchten Ihren Boden mit Flüssigfixierung verlegen lassen.</p>
       <ul class="tp-vs-tabelle__beispiel-faelle" role="list">
         <li><strong>Unter {{ vs_schwelle }}&nbsp;€ Warenwert:</strong> Die Verlegung kostet {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_basis %} inklusive Fixierung, dazu kommt die Lieferung mit {% render 'tp-vs-preis', wert: settings.tp_vs_anfahrt_nah %}.</li>
         <li><strong>Ab {{ vs_schwelle }}&nbsp;€ Warenwert:</strong> Lieferung und lose Verlegung sind im Umkreis von {{ vs_nah }}&nbsp;km kostenlos. Es bleibt der Aufpreis für die Fixierung – {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium %}.</li>
       </ul>
-    </div>
+    </details>
   </div>
 
-  <div class="tp-vs__teil tp-vs__wissen">
-    <h2 class="tp-vs__h2">Gut zu wissen</h2>
+  {%- comment -%} Aufklappbar (Service-Audit 06.12., Befund 4A): die 649-€/15-km-Regel steht oben schon dreimal; der Wortlaut bleibt unveraendert, nur eingeklappt. {%- endcomment -%}
+  <details class="tp-vs__teil tp-vs__wissen tp-vs-aufklapp">
+    <summary><h2 class="tp-vs__h2">Gut zu wissen</h2></summary>
     <ul class="tp-vs__wissen-liste" role="list">
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}
@@ -411,7 +413,7 @@
       </li>
     </ul>
     <p class="tp-vs__wissen-schluss">Alle Kosten nennen wir Ihnen vor der Ausführung – zusätzliche Arbeiten besprechen wir transparent mit Ihnen.</p>
-  </div>
+  </details>
 </div>
 
 

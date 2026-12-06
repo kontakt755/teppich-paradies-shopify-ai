@@ -26,6 +26,12 @@
 
   Rechnet nichts selbst; die Formel steht allein in assets/tp-masstepich-rechnung.js.
 
+  Schnellauswahl und Filter (Inhaber 2026-12-06): "g" ist die Kundengruppe des Teppichs
+  (snippets/tp-teppich-gruppe: flauschig, weich, robust, natur, design oder leer), danach
+  waehlt der Rechner die Art. Mit Shopify-Filtern (?filter.…) kommt dieselbe Ausgabe nur fuer
+  die getroffenen Teppiche; der Farbfilter wirkt dabei je Produkt (Metafeld
+  shopify.color-pattern), nicht je Farbe - die Karte nennt weiter die guenstigste Farbe.
+
   @param {object} collection - Kollektion, deren Teppiche (bis 250) ausgegeben werden
 {%- enddoc -%}
 {%- liquid
@@ -73,6 +79,16 @@
     capture tpr_qualitaet
       render 'tp-teppich-qualitaet', product: tpr_p
     endcapture
+    # Schnellweg wie in sections/tp-zubehoer-produkte (gespeicherte Basisdaten)
+    assign tpr_bd = tpr_p.metafields.custom.teppich_basis_daten.value
+    if tpr_bd.v == 1
+      assign tpr_gruppe = tpr_bd.gruppe | default: ''
+    else
+      capture tpr_gruppe
+        render 'tp-teppich-gruppe', product: tpr_p
+      endcapture
+      assign tpr_gruppe = tpr_gruppe | strip
+    endif
     assign tpr_zentral = ''
     assign tpr_zs = false
     if tpr_ok
@@ -88,7 +104,7 @@
   {%- if tpr_ok -%}
   {"id": {{ tpr_p.id | json }}, "titel": {{ tpr_p.title | json }}, "url": {{ tpr_p.url | json }},
    "bild": {% if tpr_p.featured_image %}{{ tpr_p.featured_image | image_url: width: 600 | json }}{% else %}null{% endif %},
-   "qualitaet": {{ tpr_qualitaet | strip | json }}, "art": {{ tpr_art | json }}, "kante_inkl": {{ tpr_kante_inkl | json }},
+   "qualitaet": {{ tpr_qualitaet | strip | json }}, "g": {{ tpr_gruppe | json }}, "art": {{ tpr_art | json }}, "kante_inkl": {{ tpr_kante_inkl | json }},
    "max_l": {{ tpr_max_l | json }}, "mindest": {{ tpr_mindest | json }},{% if tpr_zentral != blank %} "aktion": {{ tpr_zentral | json }}, "zs": {{ tpr_zs | json }},{% endif %}
    "kg_qm": {{ tpr_p.metafields.service.kg_pro_qm.value | default: 0 | json }}, "max_kg": {{ tpr_p.metafields.service.max_gewicht_kg.value | default: 0 | json }},
    "farben": [

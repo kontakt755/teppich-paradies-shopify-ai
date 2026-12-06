@@ -15,8 +15,15 @@
   .tp-mf { display: grid; gap: 4px; }
   .tp-mf[hidden] { display: none; }
   .tp-mf__titel { margin: 0 0 4px; font-size: var(--tp-fs-lg); font-weight: 600; }
-  .tp-mf__frage { margin: 8px 0 0; font-size: var(--tp-fs-md); font-weight: 600; }
-  .tp-mf__antwort { margin: 0; font-size: var(--tp-fs-sm); font-weight: 400; }
+  /* Fragen aufklappbar: statt einer Textwand drei Zeilen, die Antwort steht beim Oeffnen. */
+  .tp-mf__item { border-top: 1px solid var(--tp-linie, #e6e1da); }
+  .tp-mf__item:last-child { border-bottom: 1px solid var(--tp-linie, #e6e1da); }
+  .tp-mf__frage { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0; padding: 12px 0; font-size: var(--tp-fs-md); font-weight: 600; cursor: pointer; list-style: none; }
+  .tp-mf__frage::-webkit-details-marker { display: none; }
+  .tp-mf__frage::after { content: '+'; flex: none; font-size: var(--tp-fs-lg); font-weight: 400; }
+  .tp-mf__item[open] > .tp-mf__frage::after { content: '\2212'; }
+  .tp-mf__frage:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+  .tp-mf__antwort { margin: 0 0 12px; font-size: var(--tp-fs-sm); font-weight: 400; }
 {% endstylesheet %}
 
 {% schema %}

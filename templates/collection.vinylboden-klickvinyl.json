@@ -49,7 +49,7 @@
         "heading": "Klickvinyl online kaufen",
         "subheading": "Einfach einklicken. Sofort begehbar.",
         "body": "<p>Klickvinyl wird schwimmend und ohne vollflächige Verklebung verlegt – ideal für eine komfortable Renovierung. Je nach Produkt ist eine passende Unterlage bereits integriert.</p>",
-        "content_width": 1440,
+        "content_width": 1240,
         "column_gap": 48,
         "image_radius": 14,
         "heading_size_desktop": 36,
@@ -199,7 +199,7 @@
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "large",
+        "mobile_product_card_size": "small",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",

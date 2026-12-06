@@ -55,6 +55,20 @@
 {%- endif -%}
 
 {% stylesheet %}
+  /* Reste und Angebote (Service-Audit 06.12., Befund 5/10): die zwei Filterchips
+     stehen vollstaendig und umbrechen, statt rechts unter einem Pfeil
+     angeschnitten zu laufen. */
+  main[data-template='collection.sonderposten'] .tp-uk__list {
+    flex-wrap: wrap;
+    overflow: visible;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+
+  main[data-template='collection.sonderposten'] .tp-uk__weiter {
+    display: none !important;
+  }
+
   .tp-card-sp {
     display: grid;
     gap: 2px;

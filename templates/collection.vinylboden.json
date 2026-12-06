@@ -157,13 +157,13 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Klickvinyl entdecken",
+                    "label": "Klickvinyl ansehen",
                     "link": "shopify://collections/vinylboden-klickvinyl",
                     "open_in_new_tab": false,
-                    "style_class": "link",
-                    "width": "fit-content",
+                    "style_class": "button-secondary",
+                    "width": "fill",
                     "custom_width": 100,
-                    "width_mobile": "fit-content",
+                    "width_mobile": "fill",
                     "custom_width_mobile": 100
                   },
                   "blocks": {}
@@ -228,13 +228,13 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Klebevinyl entdecken",
+                    "label": "Klebevinyl ansehen",
                     "link": "shopify://collections/vinylboden-klebevinyl",
                     "open_in_new_tab": false,
-                    "style_class": "link",
-                    "width": "fit-content",
+                    "style_class": "button-secondary",
+                    "width": "fill",
                     "custom_width": 100,
-                    "width_mobile": "fit-content",
+                    "width_mobile": "fill",
                     "custom_width_mobile": 100
                   },
                   "blocks": {}
@@ -299,13 +299,13 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Vinyl von der Rolle entdecken",
+                    "label": "Rollenvinyl ansehen",
                     "link": "shopify://collections/vinylboden-vinyl-von-der-rolle",
                     "open_in_new_tab": false,
-                    "style_class": "link",
-                    "width": "fit-content",
+                    "style_class": "button-secondary",
+                    "width": "fill",
                     "custom_width": 100,
-                    "width_mobile": "fit-content",
+                    "width_mobile": "fill",
                     "custom_width_mobile": 100
                   },
                   "blocks": {}
@@ -623,7 +623,7 @@
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "large",
+        "mobile_product_card_size": "small",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",
