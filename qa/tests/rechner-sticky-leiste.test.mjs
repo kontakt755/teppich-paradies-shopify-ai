@@ -14,7 +14,7 @@ import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lies = (...p) => readFileSync(join(root, ...p), 'utf8');
-const rechner = lies('blocks', 'tp-rollware-rechner.liquid');
+const rechner = (lies('blocks', 'tp-rollware-rechner.liquid') + '\n' + lies('assets', 'tp-rollware-rechner.js'));
 const section = lies('sections', 'product-information.liquid');
 const sticky = lies('assets', 'sticky-add-to-cart.js');
 

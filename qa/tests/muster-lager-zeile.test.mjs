@@ -83,7 +83,7 @@ test('Ohne Farboption (Zubehoer, Einzeldekor): keine Zeile', async () => {
 test('Einbindung: Musterknopf-Block und Rollenware-Rechner rendern das Snippet, im Muster-Aufruf nicht bei "Muster anfragen"', () => {
   const cta = read('blocks/tp-muster-cta.liquid');
   assert.match(cta, /unless tp_mc_anfrage[\s\S]{0,40}render 'tp-muster-lager', product: product/);
-  assert.match(read('blocks/tp-rollware-rechner.liquid'), /render 'tp-muster-lager', product: product/);
+  assert.match((read('blocks/tp-rollware-rechner.liquid') + '\n' + read('assets/tp-rollware-rechner.js')), /render 'tp-muster-lager', product: product/);
 });
 
 // Shop Next Level, Paket 7: ruhige Statuszeile in Gruen (Farbrolle "Status")

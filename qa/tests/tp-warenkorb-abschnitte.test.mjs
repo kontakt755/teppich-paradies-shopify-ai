@@ -45,7 +45,7 @@ test('ohne Warenkorbbereich auf der Seite gibt es keinen Abruf', async () => {
 for (const [datei, block] of [
   ['assets/tp-einfass-konfigurator.js', 'blocks/tp-einfass-konfigurator.liquid'],
   ['assets/tp-laengen-zuschnitt.js', 'blocks/tp-laengen-zuschnitt.liquid'],
-  ['blocks/tp-rollware-rechner.liquid', 'blocks/tp-rollware-rechner.liquid'],
+  ['assets/tp-rollware-rechner.js', 'blocks/tp-rollware-rechner.liquid'],
   ['blocks/paket-auswahl.liquid', 'blocks/paket-auswahl.liquid'],
 ]) {
   test(`${datei}: holt die Abschnitte vor dem Oeffnen und gibt sie weiter`, () => {

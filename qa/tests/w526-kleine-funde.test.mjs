@@ -83,7 +83,7 @@ test('Raummass im Rollenrechner: derselbe Hinweis', () => {
   assert.equal(A.tauschHinweis(500, 40, 50, 400, 100, 1000), '');
   assert.equal(A.tauschHinweis(300, 500, 50, 400, 100, 1000), '');
   assert.equal(A.tauschHinweis(500, 0, 50, 400, 100, 1000), '');
-  assert.match(lies('blocks/tp-rollware-rechner.liquid'), /ART\.tauschHinweis\(/);
+  assert.match((lies('blocks/tp-rollware-rechner.liquid') + '\n' + lies('assets/tp-rollware-rechner.js')), /ART\.tauschHinweis\(/);
 });
 
 // --- Punkt 4: nur eine Ueberschrift "Haeufige Fragen" ------------------------
