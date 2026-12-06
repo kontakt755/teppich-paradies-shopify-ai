@@ -30,7 +30,7 @@
 {% render 'product-badges-styles' %}
 <product-recommendations
   id="product-recommendations-{{ section.id }}"
-  class="product-recommendations"
+  class="product-recommendations{% if section.settings.tp_karten_rahmen %} tp-empfehlung-karten{% endif %}"
   data-url="{{ routes.product_recommendations_url }}?limit={% if section.settings.recommendation_type == 'related' %}10{% else %}{{ section.settings.max_products }}{% endif %}"
   data-section-id="{{ section.id }}"
   data-product-id="{{ section.settings.product.id | default: product.id }}"
@@ -238,6 +238,57 @@
     {%- endif -%}
   </div>
 </product-recommendations>
+
+{% stylesheet %}
+  /* Empfehlungskarten wie die Karten im Kategorieraster (Rahmen, weisser Grund,
+     leichter Schatten, Bild bis an den Rand). Nur wenn der Abschnitt die
+     Einstellung "Karten mit Rahmen" hat; Werte wie snippets/tp-kartenraster. */
+  .tp-empfehlung-karten .resource-list__item .product-card__content {
+    --tp-karte-innen: 14px;
+    background: #fff;
+    border: 1px solid var(--tp-linie, #e6e0d8);
+    border-radius: var(--tp-r-karte, 10px);
+    box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
+    padding: 0 var(--tp-karte-innen) var(--tp-karte-innen);
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  .tp-empfehlung-karten .resource-list__item .product-card__content:hover {
+    box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
+  }
+
+  .tp-empfehlung-karten .resource-list__item .product-card__content > .card-gallery {
+    margin: 0 calc(-1 * var(--tp-karte-innen)) 10px;
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+
+  .tp-empfehlung-karten .resource-list__item .card-gallery,
+  .tp-empfehlung-karten .resource-list__item .card-gallery :is(slideshow-component, slideshow-container, slideshow-slides, slideshow-slide, .product-media, .product-media-container, img) {
+    border-radius: 0;
+  }
+
+  /* Enge Abstaende zwischen Titel, Preis und Merkmalen */
+  .tp-empfehlung-karten .resource-list__item .product-card__content > * + * {
+    margin-block-start: 4px;
+  }
+
+  .tp-empfehlung-karten .resource-list__item .product-card__content > .card-gallery + * {
+    margin-block-start: 0;
+  }
+
+  /* Keine Reserve fuer eine zweite Titelzeile: sie liess 40 px Leerraum
+     zwischen Titel und Preis stehen. */
+  .tp-empfehlung-karten .resource-list__item .tp-card-title__link [role='heading'] {
+    min-height: 0;
+  }
+
+  @media screen and (min-width: 750px) {
+    .tp-empfehlung-karten .resource-list__item .product-card__content {
+      --tp-karte-innen: 16px;
+    }
+  }
+{% endstylesheet %}
 
 {% schema %}
 {
@@ -471,6 +522,12 @@
       "step": 1,
       "unit": "px",
       "default": 12
+    },
+    {
+      "type": "checkbox",
+      "id": "tp_karten_rahmen",
+      "label": "Karten mit Rahmen und Schatten",
+      "default": false
     },
     {
       "type": "color_scheme",
