@@ -121,7 +121,7 @@ import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korri
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
-import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden } from '../operations/lib/bestell-assistent.mjs';
+import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -3399,6 +3399,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const k = this._lieferantenKontext();
       if (!k.modell || !k.exportGueltig) return { anzahl: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       return { anzahl: bestellVorschlaege({ privat: dir, jetzt: now(), kontext: k }).length };
+    },
+
+    /**
+     * Bestell-Assistent: Postfach-Abgleich (nur lesend) fuer alle gerade vorschlagbaren Bestellungen, danach die
+     * Vorschlaege neu berechnen. Takt im Dienst, alle 10 Minuten; ohne frisches Ergebnis ist nichts bestellbar.
+     */
+    async bestellPostfachPruefen() {
+      const dir = privatDirPath || privatDir();
+      const k = this._lieferantenKontext();
+      if (!k.modell || !k.exportGueltig) return { geprueft: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
+      const r = await bestellPostfachAbgleich({ privat: dir, kontext: k, jetzt: now() });
+      this.bestellAssistentAktualisieren();
+      return r;
     },
 
     /**

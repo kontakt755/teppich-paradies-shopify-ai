@@ -38,6 +38,7 @@ import { positionKey, auftragsstatusPfad, leseAlle, schreibeAlle, setzeStatusPos
 import { istBezahlt } from './einkauf-offen.mjs';
 import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
+import { leseTreffer, postfachBefund, grundAusTreffern, pruefePostfach } from './bestell-postfachabgleich.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 
@@ -205,7 +206,7 @@ const GRUND_WV = Object.freeze({
  * Vorschlaege einer Bestellung, je Lieferant einer. Nur lesend; ohne Nummer (die vergibt `vorschlaege`).
  * @returns {object[]}
  */
-function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig }) {
+function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig, postfach = null }) {
   const statusAlle = k.statusAlle || {};
   const gruppen = (k.modell.gruppen || [])
     .map(g => ({ ...g, positionen: (g.positionen || []).filter(p => String(p.orderId) === String(a.id) && p.restposten !== true && !p.istMuster && !p.eigenleistung) }))
@@ -248,6 +249,11 @@ function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig }) {
     if (!mails.length && !standard.kettelwege.length) continue;
     const gruende = grundHinweisFuer(mails, standard.kettelwege);
     if (gruende.length || !mailsGueltig(mails)) { nurHinweis(gruende.join('; ') || 'Bestellung nicht automatisch vorbereitbar'); continue; }
+    // Sekretaer-Regel: vor jedem Vorschlag ins Postfach. Schon eine Bestellmail an den Lieferanten oder seine
+    // Auftragsbestaetigung zu dieser Nummer? Dann nur Hinweis. Ohne frisches Ergebnis: nicht raten, nichts bestellbar.
+    const pf = postfachBefund(postfach, a.name, lieferant, jetzt);
+    if (!pf.geprueft) { nurHinweis('Postfach noch nicht auf schon gesendete Bestellungen geprüft – bitte kurz warten (nächste Prüfung in wenigen Minuten)'); continue; }
+    if (pf.treffer.length) { nurHinweis(grundAusTreffern(pf.treffer)); continue; }
     const wv = wegVorschlag(zuBestellen[0], k.stammdaten);
     const route = mails[0].route;
     const grund1 = mails.length > 1 ? 'gekettelte Maßteppiche gehen zum Kettler, der Rest wie üblich'
@@ -274,18 +280,37 @@ function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig }) {
   return aus;
 }
 
+/** Bezahlt, offen, echt und nicht zu alt: nur solche Bestellungen werden vorgeschlagen (und im Postfach gesucht). */
+function kommtInFrage(a, jetzt, konfig) {
+  if (!a.offen || a.storniert || a.testbestellung || !NUMMER_RE.test(String(a.name ?? ''))) return false;
+  if (!istBezahlt(a)) return false;
+  const t = Date.parse(a.datum);
+  return Number.isFinite(t) && !(jetzt.getTime() - t > (konfig.maxAlterTage ?? MAX_ALTER_TAGE_STANDARD) * TAG || (konfig.ab && t < konfig.ab));
+}
+
+/**
+ * Postfach-Abgleich fuer alle Bestellungen, die gerade als Vorschlag in Frage kommen (Takt im Dashboard-Dienst,
+ * alle 10 Minuten): sucht nur lesend im Postfach und schreibt sekretaer/bestell-postfachtreffer.json.
+ * Eigene Mails des Assistenten (Message-IDs im Journal) zaehlen nicht als Fremdbestellung.
+ */
+export async function postfachAbgleich({ privat, kontext, jetzt = new Date(), ...optionen } = {}) {
+  const k = typeof kontext === 'function' ? kontext() : kontext;
+  if (!k?.modell || !k.exportGueltig) throw new BestellAssistentFehler('Bestelldaten nicht auswertbar – Postfach nicht abgeglichen.');
+  const konfig = leseKonfig(privat);
+  const nummern = (k.modell.auftraege || []).filter(a => kommtInFrage(a, jetzt, konfig)).map(a => String(a.name));
+  const eigeneIds = leseJournal(privat).sendungen.map(s => s.messageId).filter(Boolean);
+  return pruefePostfach({ privat, nummern, stammdaten: k.stammdaten, eigeneIds, jetzt, ...optionen });
+}
+
 /** Alle Vorschlaege der aktuellen Bestelldaten (ohne Kurznummer). Nur bezahlte, offene, echte Warenbestellungen. */
-export function berechneVorschlaege({ kontext, jetzt = new Date(), konfig = { maxAlterTage: MAX_ALTER_TAGE_STANDARD, ab: null }, journal = { sendungen: [] } } = {}) {
+export function berechneVorschlaege({ kontext, jetzt = new Date(), konfig = { maxAlterTage: MAX_ALTER_TAGE_STANDARD, ab: null }, journal = { sendungen: [] }, postfach = null } = {}) {
   const k = typeof kontext === 'function' ? kontext() : kontext;
   if (!k?.modell || !k.exportGueltig) throw new BestellAssistentFehler('Bestelldaten nicht auswertbar – keine neuen Vorschläge.');
   const vorschlaege = [];
   let zuAlt = 0;
   for (const a of k.modell.auftraege || []) {
-    if (!a.offen || a.storniert || a.testbestellung || !NUMMER_RE.test(String(a.name ?? ''))) continue;
-    if (!istBezahlt(a)) continue;
-    const t = Date.parse(a.datum);
-    if (!Number.isFinite(t) || jetzt.getTime() - t > (konfig.maxAlterTage ?? MAX_ALTER_TAGE_STANDARD) * TAG || (konfig.ab && t < konfig.ab)) { zuAlt += 1; continue; }
-    vorschlaege.push(...vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig }));
+    if (!kommtInFrage(a, jetzt, konfig)) { if (a.offen && !a.storniert && !a.testbestellung && NUMMER_RE.test(String(a.name ?? '')) && istBezahlt(a)) zuAlt += 1; continue; }
+    vorschlaege.push(...vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig, postfach }));
   }
   return { vorschlaege, zuAlt };
 }
@@ -307,7 +332,7 @@ export function vorschlaege({ privat, jetzt = new Date(), kontext = null } = {})
   const alt = leseVorschlagsDatei(privat) ?? { naechsteNr: 1, nummern: {} };
   const journal = leseJournal(privat);
   const konfig = leseKonfig(privat);
-  const { vorschlaege: roh, zuAlt } = berechneVorschlaege({ kontext, jetzt, konfig, journal });
+  const { vorschlaege: roh, zuAlt } = berechneVorschlaege({ kontext, jetzt, konfig, journal, postfach: leseTreffer(privat) });
   const nummern = { ...alt.nummern };
   let naechste = Number.isInteger(alt.naechsteNr) && alt.naechsteNr > 0 ? alt.naechsteNr : 1;
   const liste = roh.map(v => {
@@ -664,7 +689,7 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
       if (!frischK?.exportGueltig || !frischK.modell) break;
       const a = (frischK.modell.auftraege || []).find(x => x.name === e.bestellnummer);
       const v = a && istBezahlt(a) && a.offen && !a.storniert && !a.testbestellung
-        ? vorschlaegeFuerAuftrag(a, frischK, { jetzt, journal, konfig }).find(x => x.schluessel === e.schluessel) : null;
+        ? vorschlaegeFuerAuftrag(a, frischK, { jetzt, journal, konfig, postfach: leseTreffer(privat) }).find(x => x.schluessel === e.schluessel) : null;
       if (!v) { abgelehnt(e, 'nicht mehr offen oder nicht mehr automatisch bestellbar. Nichts gesendet.', 'nicht-offen'); continue; }
       if (v.nurHinweis) { abgelehnt(e, `jetzt nicht automatisch bestellbar (${kurz(v.grundHinweis, 150)}). Nichts gesendet.`, 'nur-hinweis'); continue; }
       const o = v.optionen.find(x => x.stand === e.optionStand);
@@ -683,7 +708,7 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         const ids = new Set((aNeu?.positionen || []).map(p => String(p.lineItemId)));
         if (!aNeu || !istBezahlt(aNeu) || !aNeu.offen || aNeu.storniert || aNeu.testbestellung || m.positionen.some(p => !ids.has(String(p.lineItemId)))) { ergebnisse.push('nicht-offen'); continue; }
         // Diese Mail frisch berechnen: nur senden, wenn ihr Fingerabdruck (Positionen, Mengen, Text, Ziel) unveraendert bestellbar ist.
-        const vNeu = vorschlaegeFuerAuftrag(aNeu, kNeu, { jetzt, journal, konfig: leseKonfig(privat) }).find(x => x.schluessel === v.schluessel);
+        const vNeu = vorschlaegeFuerAuftrag(aNeu, kNeu, { jetzt, journal, konfig: leseKonfig(privat), postfach: leseTreffer(privat) }).find(x => x.schluessel === v.schluessel);
         if (!vNeu || vNeu.nurHinweis || !vNeu.optionen.some(x => x.mails.some(y => y.stand === m.stand))) { ergebnisse.push('geaendert'); continue; }
         const stand = leseAlle(statusFile);
         if (keys.some(key => stand[key]?.status || (stand[key]?.uebernahme && stand[key].uebernahme.id !== UEBERNAHME))) { ergebnisse.push('schon-bestellt'); continue; }
