@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  sammle, bewerte, bewerteBestellungen, entscheide, formatiere, leseTelegram, sendeTelegram, ohneToken,
-  leseZuletzt, telegramPfad, zuletztPfad, berichtPfad, MAX_ZEILEN,
+  sammle, sammleAbschnitte, bewerte, bewerteBestellungen, entscheide, formatiere, baueBericht, teile, posteingangZeile,
+  leseTelegram, sendeTelegram, ohneToken, leseZuletzt, leseDienstZustand, schreibeZuletzt,
+  telegramPfad, zuletztPfad, dienstZustandPfad, berichtPfad, TELEGRAM_MAX_ZEICHEN,
 } from '../lib/sekretaer.mjs';
 import { main } from '../scripts/sekretaer.mjs';
 import { STATUS_DATEIEN, liesStatus } from '../lib/routinen.mjs';
@@ -69,8 +70,12 @@ const mitStoerungen = () => ({
   ]),
 });
 
-function sammeln(quellen, zuletzt = null, jetzt = JETZT) {
-  return bewerte(sammle({ privat: '/nicht/benutzt', jetzt, codexDir: '/nicht/benutzt' }, quellen), { jetzt, zuletzt });
+// Der Dienst "gel-diesel" ist schon einmal fehlgeschlagen: der naechste Fehllauf ist der zweite hintereinander.
+const ZWEITER_FEHLLAUF = { 'gel-diesel': { seit: vorMin(60), laeufe: 1, zeit: null } };
+const NUR_ENTSCHEIDEN = { bestellAssistent: { vorschlaegeFuerBericht: () => ({ neu: [{ zeile: 'B1066: 3 Pakete bei Lieferant B bestellen?' }], offen: [], erledigt: 0 }) }, versand: null, zuschnitt: null };
+
+function sammeln(quellen, zuletzt = null, jetzt = JETZT, dienstZustand = {}) {
+  return bewerte(sammle({ privat: '/nicht/benutzt', jetzt, codexDir: '/nicht/benutzt' }, quellen), { jetzt, zuletzt, dienstZustand });
 }
 
 // --- Bewerten und Formatieren ---------------------------------------------------
@@ -86,13 +91,13 @@ test('alles ruhig: kein Befund, Kopfzeile "Alles ruhig", Link am Ende', () => {
 });
 
 test('Befunde: Zugang rot, Dienst gestoert und stumm, Muster, Codex, Einkauf; Test- und unbezahlte Bestellungen nicht', () => {
-  const { befunde, neueBestellungen } = sammeln({ ...mitStoerungen(), muster: () => ({ konfig: { aktiv: false }, journal: { sendungen: [] } }) }, { am: vorMin(24 * 60) });
+  const { befunde, neueBestellungen } = sammeln({ ...mitStoerungen(), muster: () => ({ konfig: { aktiv: false }, journal: { sendungen: [] } }) }, { am: vorMin(24 * 60) }, JETZT, ZWEITER_FEHLLAUF);
   const keys = befunde.map(b => b.key);
   assert.ok(keys.includes('zugang:github'));
-  assert.ok(keys.includes('dienst:gel-diesel:netz'));
+  assert.ok(keys.includes('dienst:gel-diesel'), 'Schlüssel ohne Zustandsart');
   assert.ok(keys.includes('stumm:lieferbelege'));
   assert.ok(keys.includes('muster:aus'));
-  assert.ok(keys.some(k => k.startsWith('einkauf:#1067')));
+  assert.ok(keys.includes('einkauf:offen'));
   assert.ok(!keys.some(k => k.includes('codex-stand')), 'Codex und Musterautomatik werden direkt bewertet, nicht doppelt als Dienst');
   assert.deepEqual(neueBestellungen, ['#1066', '#1067'], 'nur bezahlte, echte Bestellungen; Testbestellung und unbezahlte nicht');
   const stumm = befunde.find(b => b.key === 'stumm:lieferbelege');
@@ -100,21 +105,44 @@ test('Befunde: Zugang rot, Dienst gestoert und stumm, Muster, Codex, Einkauf; Te
 });
 
 test('Text ohne Namen, Adressen, Mailtexte und freie Statusmeldungen', () => {
-  const { befunde, neueBestellungen } = sammeln(mitStoerungen(), { am: vorMin(24 * 60) });
+  const { befunde, neueBestellungen } = sammeln(mitStoerungen(), { am: vorMin(24 * 60) }, JETZT, ZWEITER_FEHLLAUF);
   const text = formatiere({ befunde, neueBestellungen, link: LINK, jetzt: JETZT });
   for (const g of GEHEIM) assert.ok(!text.includes(g), `"${g}" darf nicht im Bericht stehen`);
   assert.match(text, /#1066/);
-  assert.ok(text.split('\n').length <= MAX_ZEILEN);
 });
 
-test('Zeilengrenze: viele Befunde werden gekuerzt, Link bleibt am Ende', () => {
-  const befunde = Array.from({ length: 30 }, (_, i) => ({ key: `k${i}`, text: `Befund ${i}` }));
-  const text = formatiere({ befunde, neueBestellungen: ['#1066'], link: LINK, jetzt: JETZT });
-  const zeilen = text.split('\n');
-  assert.ok(zeilen.length <= MAX_ZEILEN);
-  assert.equal(zeilen.at(-1), LINK);
-  assert.match(text, /… und \d+ weitere/);
-  assert.match(zeilen[0], /30 Punkte/);
+test('Entprellung: ein Fehllauf allein meldet nichts, zwei hintereinander schon, über 3 Std. geht es sofort; Flattern bleibt still', () => {
+  const dienste = ok => () => [{ id: 'gel-diesel', titel: 'GEL-Dieselzuschlag', ok, art: ok ? null : 'netz', stumm: false }];
+  const dienstBefunde = r => r.befunde.filter(b => b.key.startsWith('dienst:'));
+  const stunde = n => new Date(JETZT.getTime() + n * 3_600_000);
+  const eins = sammeln({ ...ruhigeQuellen(), dienste: dienste(false) });
+  assert.deepEqual(dienstBefunde(eins), [], 'ein einzelner Fehllauf');
+  assert.equal(eins.dienstZustand['gel-diesel'].laeufe, 1);
+  const zwei = sammeln({ ...ruhigeQuellen(), dienste: dienste(false) }, null, stunde(1), eins.dienstZustand);
+  assert.deepEqual(dienstBefunde(zwei).map(b => [b.key, b.sofort]), [['dienst:gel-diesel', false]], 'zwei Fehlläufe hintereinander: gestört, aber nicht sofort');
+  const lang = sammeln({ ...ruhigeQuellen(), dienste: dienste(false) }, null, stunde(3), eins.dienstZustand);
+  assert.deepEqual(dienstBefunde(lang).map(b => [b.key, b.sofort]), [['dienst:gel-diesel:sofort', true]], 'über 3 Std.: sofort');
+  assert.match(dienstBefunde(lang)[0].text, /seit 3 Std\. gestört/);
+  // Flattern ok <-> abgelehnt: der Zähler beginnt nach jedem Erfolg von vorn.
+  const gut = sammeln({ ...ruhigeQuellen(), dienste: dienste(true) }, null, stunde(1), eins.dienstZustand);
+  assert.deepEqual(gut.dienstZustand, {});
+  const wieder = sammeln({ ...ruhigeQuellen(), dienste: dienste(false) }, null, stunde(2), gut.dienstZustand);
+  assert.deepEqual(dienstBefunde(wieder), []);
+  // Mit Zeitstempel des Laufs zählt nur ein neuer Lauf: derselbe Fehllauf zweimal gesehen ist noch kein zweiter.
+  const mitZeit = () => [{ id: 'gel-diesel', titel: 'GEL-Dieselzuschlag', ok: false, art: 'netz', zeit: '2026-12-02T06:00:00Z' }];
+  const a = sammeln({ ...ruhigeQuellen(), dienste: mitZeit }, null, JETZT);
+  const b = sammeln({ ...ruhigeQuellen(), dienste: mitZeit }, null, stunde(1), a.dienstZustand);
+  assert.equal(b.dienstZustand['gel-diesel'].laeufe, 1);
+  assert.deepEqual(dienstBefunde(b), []);
+});
+
+test('Schlüssel stabil: Einkauf und Freigaben hängen nicht an der Nummernmenge', () => {
+  const einkauf = orders => sammeln({ ...ruhigeQuellen(), bestellungen: () => exportMit(orders) }, { am: vorMin(24 * 60) }).befunde.find(b => b.key.startsWith('einkauf'));
+  const e1 = einkauf([bestellung(1071, [unklar(1)])]);
+  const e2 = einkauf([bestellung(1071, [unklar(1)]), bestellung(1072, [unklar(2)])]);
+  assert.equal(e1.key, 'einkauf:offen');
+  assert.equal(e1.key, e2.key, 'eine zweite Bestellung macht den Befund nicht neu');
+  assert.notEqual(e1.text, e2.text);
 });
 
 test('Einkauf offen: nur bezahlte (Inhaber 2026-12-03); alter Export ohne Zahlstatus meldet alle mit Hinweis', () => {
@@ -144,21 +172,19 @@ test('ausgefallene Quellen werden als Befund gemeldet, die uebrigen laufen weite
   assert.ok(!befunde.some(b => b.text.includes('Erika')));
 });
 
-test('Freigaben: offene Vorschläge als ein Befund mit Nummern, ohne Inhalte; Schlüssel hängt nur an der Menge', () => {
+test('Freigaben: offene Vorschläge als ein Befund mit Anzahl, ohne Nummern und Inhalte; Schlüssel stabil', () => {
   const vorschlag = nummer => ({ nummer, quelle: 'entwurf', art: 'Antwort-Entwurf prüfen', zusatz: 'Klasse F1 Erika Mustermann', link: 'https://mail.google.com/mail/u/0/#all/ab12' });
   const mit = offen => sammeln({ ...ruhigeQuellen(), freigaben: () => ({ offen: offen.map(vorschlag), erledigtHeute: 0, fehler: [] }) }, { am: vorMin(24 * 60) });
   const { befunde } = mit(['F-bbbbbb', 'F-aaaaaa']);
-  assert.deepEqual(befunde.map(b => b.key), ['freigaben:F-aaaaaa,F-bbbbbb']);
-  assert.equal(befunde[0].text, 'Freigaben offen: 2, F-aaaaaa, F-bbbbbb');
-  assert.equal(mit(['F-aaaaaa', 'F-bbbbbb']).befunde[0].key, befunde[0].key, 'Reihenfolge ändert den Schlüssel nicht');
+  assert.deepEqual(befunde.map(b => b.key), ['freigaben:offen']);
+  assert.equal(befunde[0].text, 'Freigaben offen: 2');
+  assert.equal(mit(['F-aaaaaa', 'F-bbbbbb', 'F-cccccc']).befunde[0].key, befunde[0].key, 'eine weitere Nummer ändert den Schlüssel nicht');
   const text = formatiere({ befunde, link: LINK, jetzt: JETZT });
   for (const g of [...GEHEIM, 'Klasse', 'mail.google.com']) assert.ok(!text.includes(g), `"${g}" darf nicht im Bericht stehen`);
-  // Unveränderter Stand wird nicht erneut gemeldet; ein neuer Vorschlag ist nicht dringend und wartet auf das zweite Bündel.
-  const zuletzt = { tagesbericht: '2026-12-02', schluessel: befunde.map(b => b.key) };
-  assert.equal(entscheide({ jetzt: NACHMITTAG, zuletzt, befunde }).senden, false);
+  // Unveränderter und gewachsener Stand wird nicht erneut gemeldet.
+  const zuletzt = { tagesbericht: '2026-12-02', gesehen: { 'freigaben:offen': '2026-12-02' } };
   const mehr = mit(['F-aaaaaa', 'F-bbbbbb', 'F-cccccc']).befunde;
-  assert.equal(entscheide({ jetzt: SPAET, zuletzt, befunde: mehr }).senden, false, 'vor 14 Uhr: nicht dringend, wartet');
-  assert.deepEqual(entscheide({ jetzt: NACHMITTAG, zuletzt, befunde: mehr }), { senden: true, art: 'buendel' });
+  assert.equal(entscheide({ jetzt: NACHMITTAG, zuletzt, befunde: mehr }).senden, false, 'nichts Neues: auch um 14 Uhr nichts');
   assert.deepEqual(mit([]).befunde, [], 'nichts offen: kein Befund');
 });
 
@@ -167,7 +193,8 @@ test('Freigaben: Ausfall oder unvollständige Quelle wird gemeldet, ein ungülti
   assert.deepEqual(kaputt.map(b => b.key), ['quelle:freigaben']);
   assert.ok(!kaputt[0].text.includes('Erika'));
   const teil = sammeln({ ...ruhigeQuellen(), freigaben: () => ({ offen: [{ nummer: 'Erika Mustermann' }, { nummer: 'F-aaaaaa' }], erledigtHeute: 0, fehler: ['Ausschreibungen: kaputt'] }) }, { am: vorMin(24 * 60) }).befunde;
-  assert.deepEqual(teil.map(b => b.key), ['quelle:freigaben', 'freigaben:F-aaaaaa']);
+  assert.deepEqual(teil.map(b => b.key), ['quelle:freigaben', 'freigaben:offen']);
+  assert.equal(teil[1].text, 'Freigaben offen: 1');
   assert.ok(!teil.some(b => b.text.includes('Erika')));
 });
 
@@ -182,61 +209,83 @@ test('Freigaben: ohne Dateien (fehlt alles) kein Befund, kaputter Abhak-Stand ei
 
 // --- Entscheiden ------------------------------------------------------------------
 
-test('Tagesbericht: erster Lauf ab 8 Uhr sendet immer, auch ruhig; danach nur neue Befunde', () => {
-  assert.deepEqual(entscheide({ jetzt: JETZT, zuletzt: null, befunde: [] }), { senden: true, art: 'tag' });
-  const zuletzt = { am: JETZT.toISOString(), schluessel: ['zugang:github'], tagesbericht: '2026-12-02' };
-  const alt = [{ key: 'zugang:github' }];
-  assert.equal(entscheide({ jetzt: SPAET, zuletzt, befunde: alt }).senden, false);
-  assert.deepEqual(entscheide({ jetzt: SPAET, zuletzt, befunde: [...alt, { key: 'dienst:x:', dringend: true }] }), { senden: true, art: 'neu' });
-  assert.equal(entscheide({ jetzt: SPAET, zuletzt: { ...zuletzt, tagesbericht: '2026-12-01' }, befunde: alt }).art, 'tag', 'neuer Tag, neuer Tagesbericht');
+const MI = (h, min = 20) => new Date(Date.UTC(2026, 11, 2, h - 1, min)); // Mittwoch 02.12.2026, Berliner Zeit
+const neuB = (key, sofort = false) => ({ key, text: key, sofort });
+const zeileX = (zeile, sofort = false) => ({ zeile, sofort });
+const mitZeilen = (...z) => ({ entscheiden: { zeilen: z }, versand: null, zuschnitt: null });
+
+test('Zeitfenster: Tagesbericht um 8 immer, 14 Uhr nur Neues, 11/17 Uhr nur Entscheidungen; So, Nacht, 12-13 Uhr still', () => {
+  // 8 Uhr: immer, auch ruhig.
+  assert.deepEqual(entscheide({ jetzt: MI(8), zuletzt: null, befunde: [] }), { senden: true, art: 'tag', slot: 8 });
+  const tag = { slots: { datum: '2026-12-02', stunden: [8] }, gesehen: { alt: '2026-12-02' }, tagesbericht: '2026-12-02' };
+  // 7 Uhr und 19 Uhr: nichts, auch nicht mit Neuem.
+  assert.equal(entscheide({ jetzt: MI(7, 10), zuletzt: null, befunde: [neuB('x')] }).senden, false, '7 Uhr: kein Bericht mehr');
+  assert.equal(entscheide({ jetzt: MI(19, 10), zuletzt: tag, befunde: [neuB('x')], abschnitte: mitZeilen(zeileX('B1 neu')) }).senden, false);
+  assert.equal(entscheide({ jetzt: NACHTS, zuletzt: null, befunde: [neuB('x')] }).senden, false);
+  // 11 Uhr: nur eine neue Abschnittszeile, kein Befund.
+  assert.equal(entscheide({ jetzt: MI(11), zuletzt: tag, befunde: [neuB('x')] }).senden, false, 'ein neuer Befund wartet auf 14 Uhr');
+  assert.deepEqual(entscheide({ jetzt: MI(11), zuletzt: tag, befunde: [], abschnitte: mitZeilen(zeileX('B1066 neu')) }), { senden: true, art: 'zusatz', slot: 11 });
+  // Eine schon gemeldete Zeile löst nichts aus.
+  assert.equal(entscheide({ jetzt: MI(11), zuletzt: { ...tag, zeilen: ['B1066 neu'] }, befunde: [], abschnitte: mitZeilen(zeileX('B1066 neu')) }).senden, false);
+  // Mittag 12-13 Uhr: nie.
+  for (const [h, m] of [[12, 30], [13, 10]]) {
+    assert.equal(entscheide({ jetzt: MI(h, m), zuletzt: tag, befunde: [neuB('x')], abschnitte: mitZeilen(zeileX('B1 neu')) }).senden, false, `${h} Uhr Ruhezeit`);
+  }
+  // 14 Uhr: nur mit Neuem.
+  assert.deepEqual(entscheide({ jetzt: MI(14, 30), zuletzt: tag, befunde: [neuB('x')] }), { senden: true, art: 'buendel', slot: 14 });
+  assert.deepEqual(entscheide({ jetzt: MI(14, 30), zuletzt: tag, befunde: [neuB('alt')] }), { senden: false, grund: 'kein neuer Befund' });
+  // 14-Uhr-Slot schon bedient: kein zweites Bündel.
+  const vierzehn = { ...tag, slots: { datum: '2026-12-02', stunden: [8, 11, 14] } };
+  assert.equal(entscheide({ jetzt: MI(15, 10), zuletzt: vierzehn, befunde: [neuB('x')] }).senden, false);
+  // 17 Uhr: wieder nur Entscheidungen.
+  assert.equal(entscheide({ jetzt: MI(17, 10), zuletzt: vierzehn, befunde: [neuB('x')] }).senden, false);
+  assert.equal(entscheide({ jetzt: MI(17, 10), zuletzt: vierzehn, befunde: [], abschnitte: mitZeilen(zeileX('V1 heute')) }).art, 'zusatz');
+  // Slots von gestern zählen nicht.
+  assert.equal(entscheide({ jetzt: MI(8), zuletzt: { ...tag, slots: { datum: '2026-12-01', stunden: [8, 11, 14, 17] } }, befunde: [] }).art, 'tag');
+  // Verschlafener Lauf: 11:20 ohne Tagesbericht holt ihn nach.
+  assert.deepEqual(entscheide({ jetzt: MI(11), zuletzt: null, befunde: [] }), { senden: true, art: 'tag', slot: 11 });
+  // Sonntag: nichts.
+  assert.equal(entscheide({ jetzt: SONNTAG, zuletzt: null, befunde: [neuB('x')], abschnitte: mitZeilen(zeileX('B1 neu')) }).senden, false);
+  // --erzwingen ignoriert alles.
+  assert.equal(entscheide({ jetzt: SONNTAG, zuletzt: null, befunde: [], erzwingen: true }).senden, true);
 });
 
-test('Bündel: höchstens zwei am Tag, dazwischen sofort nur Dringendes', () => {
-  const tag = { am: JETZT.toISOString(), schluessel: ['einkauf:alt'], tagesbericht: '2026-12-02' };
-  const nichtDringend = { key: 'einkauf:neu', text: 'Einkauf offen', dringend: false };
-  const dringend = { key: 'dienst:x:', text: 'Dienst gestört', dringend: true };
-  const alt = { key: 'einkauf:alt', dringend: false };
-  // Vormittag: nicht Dringendes wartet, Dringendes geht sofort.
-  assert.deepEqual(entscheide({ jetzt: SPAET, zuletzt: tag, befunde: [alt, nichtDringend] }), { senden: false, grund: 'neue Befunde warten auf das nächste Bündel' });
-  assert.equal(entscheide({ jetzt: SPAET, zuletzt: tag, befunde: [alt, nichtDringend, dringend] }).art, 'neu');
-  // Ab 14 Uhr: zweites Bündel nur mit Neuem seit dem Tagesbericht.
-  assert.deepEqual(entscheide({ jetzt: NACHMITTAG, zuletzt: tag, befunde: [alt, nichtDringend] }), { senden: true, art: 'buendel' });
-  assert.deepEqual(entscheide({ jetzt: NACHMITTAG, zuletzt: tag, befunde: [alt] }), { senden: false, grund: 'kein neuer Befund' });
-  // Zweites Bündel schon gesendet: nichts Nicht-Dringendes mehr, Dringendes weiterhin sofort.
-  const zwei = { ...tag, zweitesBuendel: '2026-12-02' };
-  assert.equal(entscheide({ jetzt: NACHMITTAG, zuletzt: zwei, befunde: [alt, nichtDringend] }).senden, false);
-  assert.equal(entscheide({ jetzt: NACHMITTAG, zuletzt: zwei, befunde: [alt, nichtDringend, dringend] }).art, 'neu');
-  // Ein zweites Bündel von gestern zählt nicht.
-  assert.equal(entscheide({ jetzt: NACHMITTAG, zuletzt: { ...tag, zweitesBuendel: '2026-12-01' }, befunde: [alt, nichtDringend] }).art, 'buendel');
-  // Ohne Tagesbericht des Tages gibt es kein zweites Bündel, sondern den Tagesbericht.
-  assert.equal(entscheide({ jetzt: NACHMITTAG, zuletzt: { ...tag, tagesbericht: '2026-12-01' }, befunde: [alt, nichtDringend] }).art, 'tag');
-  // Vor 8 Uhr (7 Uhr im Fenster): nur Dringendes.
-  const sieben = new Date('2026-12-02T06:10:00Z');
-  assert.equal(entscheide({ jetzt: sieben, zuletzt: { ...tag, tagesbericht: '2026-12-01' }, befunde: [nichtDringend] }).senden, false);
-  assert.equal(entscheide({ jetzt: sieben, zuletzt: { ...tag, tagesbericht: '2026-12-01' }, befunde: [dringend] }).art, 'neu');
-  // Ein Befund ohne Feld gilt nie als dringend (nur ausdrücklich dringend geht sofort).
-  assert.equal(entscheide({ jetzt: SPAET, zuletzt: tag, befunde: [{ key: 'x' }] }).senden, false);
+test('SOFORT nur bei echter Eskalation und jederzeit; alles andere wartet auf den Slot', () => {
+  const tag = { slots: { datum: '2026-12-02', stunden: [8] }, gesehen: {} };
+  for (const jetzt of [MI(12, 30), MI(13, 10), NACHTS, SONNTAG]) {
+    assert.deepEqual(entscheide({ jetzt, zuletzt: tag, befunde: [neuB('dienst:x:sofort', true)] }), { senden: true, art: 'sofort' });
+    assert.equal(entscheide({ jetzt, zuletzt: tag, befunde: [neuB('einkauf:offen')] }).senden, false);
+  }
+  // Fällt die Eskalation mit dem Tagesbericht oder dem 14-Uhr-Bündel zusammen, ist es dieses eine Bündel, nicht zwei Nachrichten.
+  assert.deepEqual(entscheide({ jetzt: MI(8), zuletzt: null, befunde: [neuB('dienst:x:sofort', true)] }), { senden: true, art: 'tag', slot: 8 });
+  assert.deepEqual(entscheide({ jetzt: MI(14, 30), zuletzt: tag, befunde: [neuB('dienst:x:sofort', true)] }), { senden: true, art: 'buendel', slot: 14 });
+  assert.equal(entscheide({ jetzt: MI(11), zuletzt: tag, befunde: [neuB('dienst:x:sofort', true)] }).art, 'sofort', 'ein Zusatz-Slot zeigt keine Befunde, also allein');
+  // Schon gemeldete Eskalation wiederholt sich nicht.
+  assert.equal(entscheide({ jetzt: MI(15, 10), zuletzt: { ...tag, gesehen: { 'dienst:x:sofort': '2026-12-02' }, slots: { datum: '2026-12-02', stunden: [8, 11, 14] } }, befunde: [neuB('dienst:x:sofort', true)] }).senden, false);
+  // Eine Abschnittszeile mit Eskalation (Kunde wartet ausdrücklich, Zahlungsausfall) geht ebenfalls sofort.
+  assert.equal(entscheide({ jetzt: MI(12, 30), zuletzt: tag, befunde: [], abschnitte: mitZeilen(zeileX('B1066 Kunde wartet', true)) }).art, 'sofort');
+  assert.equal(entscheide({ jetzt: MI(12, 30), zuletzt: tag, befunde: [], abschnitte: mitZeilen(zeileX('B1066 neu')) }).senden, false);
 });
 
-test('Dringend: Störungen, Anmeldung und Fristen sofort; Einkauf, Freigaben und neu bezahlt nur im Bündel', () => {
+test('Sofort: nur Frist unter 24 Std. und Dienst über 3 Std.; Zugang, Muster, Einkauf, Freigaben, Codex nie', () => {
   const { befunde } = sammeln({
     ...mitStoerungen(),
     freigaben: () => ({ offen: [{ nummer: 'F-aaaaaa' }], erledigtHeute: 0, fehler: [] }),
-    ausschreibungen: () => [{ nummer: 'F-bbbbbb', tage: 2 }],
-  }, { am: vorMin(24 * 60) });
-  const dringend = Object.fromEntries(befunde.map(b => [b.key.split(':')[0], b.dringend]));
-  assert.equal(dringend.zugang, true);
-  assert.equal(dringend.dienst, true);
-  assert.equal(dringend.stumm, true);
-  assert.equal(dringend.frist, true);
-  assert.equal(dringend.einkauf, false);
-  assert.equal(dringend.freigaben, false);
-  assert.ok(befunde.every(b => typeof b.dringend === 'boolean'), 'jeder Befund trägt das Feld');
+    ausschreibungen: () => [{ nummer: 'F-bbbbbb', tage: 2 }, { nummer: 'F-cccccc', tage: 0 }],
+  }, { am: vorMin(24 * 60) }, JETZT, { 'gel-diesel': { seit: vorMin(4 * 60), laeufe: 5, zeit: null } });
+  const sofort = Object.fromEntries(befunde.map(b => [b.key, b.sofort]));
+  assert.equal(sofort['dienst:gel-diesel:sofort'], true, '4 Std. gestört');
+  assert.equal(sofort['stumm:lieferbelege'], true, '6 Std. stumm');
+  assert.equal(sofort['frist:F-cccccc:sofort'], true, 'Frist heute');
+  assert.equal(sofort['frist:F-bbbbbb'], false, 'Frist in 2 Tagen wartet');
+  assert.equal(sofort['zugang:github'], false);
+  assert.equal(sofort['einkauf:offen'], false);
+  assert.equal(sofort['freigaben:offen'], false);
+  assert.ok(befunde.every(b => typeof b.sofort === 'boolean' && typeof b.neu === 'boolean'), 'jeder Befund trägt die Felder');
   // "Neu bezahlt" ist kein Befund, sondern Info im Buendel: nie Anlass zum sofortigen Senden.
-  const { neueBestellungen } = sammeln(ruhigeQuellen(), { am: vorMin(24 * 60) });
+  const { neueBestellungen, befunde: ruhig } = sammeln(ruhigeQuellen(), { am: vorMin(24 * 60) });
   assert.deepEqual(neueBestellungen, ['#1066']);
-  const { befunde: ruhig } = sammeln(ruhigeQuellen(), { am: vorMin(24 * 60) });
-  assert.equal(entscheide({ jetzt: SPAET, zuletzt: { tagesbericht: '2026-12-02', schluessel: [] }, befunde: ruhig }).senden, false);
+  assert.equal(entscheide({ jetzt: MI(11), zuletzt: { slots: { datum: '2026-12-02', stunden: [8] } }, befunde: ruhig }).senden, false);
 });
 
 test('Fristen: Befund nur mit Nummer und Tagen (nie der Titel), Schlüssel unabhängig von den Tagen', () => {
@@ -247,23 +296,119 @@ test('Fristen: Befund nur mit Nummer und Tagen (nie der Titel), Schlüssel unabh
   assert.equal(mit(1)[0].text, 'Ausschreibung: Frist in 1 Tag (F-bbbbbb)');
   assert.equal(mit(0)[0].text, 'Ausschreibung: Frist heute (F-bbbbbb)');
   assert.equal(mit(1)[0].key, b.key, 'dieselbe Frist wird nicht täglich neu gemeldet');
+  assert.equal(mit(0)[0].key, 'frist:F-bbbbbb:sofort', 'die Eskalation hat einen eigenen Schlüssel');
   assert.ok(!JSON.stringify(b).includes('Geheim'));
   const kaputt = sammeln({ ...ruhigeQuellen(), ausschreibungen: () => { throw new Error('kaputt Erika'); } }, { am: vorMin(24 * 60) }).befunde;
-  assert.deepEqual(kaputt.map(x => [x.key, x.dringend]), [['quelle:Ausschreibungen', false]]);
+  assert.deepEqual(kaputt.map(x => [x.key, x.sofort]), [['quelle:Ausschreibungen', false]]);
 });
 
-test('Fenster: Sonntag und Nacht senden nichts, --erzwingen ignoriert es', () => {
-  assert.equal(entscheide({ jetzt: SONNTAG, zuletzt: null, befunde: [{ key: 'a' }] }).senden, false);
-  assert.equal(entscheide({ jetzt: NACHTS, zuletzt: null, befunde: [{ key: 'a' }] }).senden, false);
-  assert.equal(entscheide({ jetzt: SONNTAG, zuletzt: null, befunde: [], erzwingen: true }).senden, true);
-  assert.equal(entscheide({ jetzt: new Date('2026-12-02T06:10:00Z'), zuletzt: null, befunde: [] }).senden, false, '7 Uhr: noch kein Tagesbericht, nichts Neues');
+// --- Bündel: Abschnitte, Stehendes, Teilung ------------------------------------------
+
+const FAKE = {
+  bestellAssistent: { vorschlaegeFuerBericht: () => ({ neu: [{ zeile: 'B1066: 3 Pakete bei Lieferant B bestellen?' }], offen: [{ zeile: 'B1050: Bestätigung fehlt' }], erledigt: 2 }) },
+  versand: { versandFuerBericht: () => ({ heuteVersenden: [{ zeile: 'V1060: Paket gepackt, GLS buchen' }], wartetAufNummer: [{ zeile: 'V1058: wartet auf Sendungsnummer' }], gebucht: [{ zeile: 'x' }] }) },
+  zuschnitt: { zuschnittFuerBericht: () => ({ gesendetHeute: 1, offen: [{ zeile: 'Z1062: 2 Bahnen zuschneiden' }] }) },
+};
+const OHNE_MODULE = { module: { bestellAssistent: null, versand: null, zuschnitt: null }, posteingang: () => null };
+
+test('Bündel enthält die Abschnitte aus den Modulen in fester Reihenfolge, Stehendes nur um 8 Uhr mit Alter', async () => {
+  const abschnitte = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: FAKE, posteingang: () => 'Posteingang: Liste folgt' });
+  assert.equal(abschnitte.entscheiden.erledigt, 2);
+  assert.equal(abschnitte.versand.gebucht, 1);
+  assert.equal(abschnitte.zuschnitt.gesendet, 1);
+  const zuletzt = { am: vorMin(24 * 60), gesehen: { 'zugang:github': '2026-11-29', 'einkauf:offen': '2026-12-02' }, slots: { datum: '2026-12-02', stunden: [] } };
+  const { befunde, neueBestellungen } = sammeln({ ...mitStoerungen(), dienste: () => [{ id: 'gel-diesel', titel: 'GEL-Dieselzuschlag', ok: false, art: 'netz' }] }, zuletzt, JETZT, ZWEITER_FEHLLAUF);
+  const tag = baueBericht({ befunde, neueBestellungen, abschnitte, zuletzt, art: 'tag', link: LINK, jetzt: JETZT }).text;
+  const reihe = ['Zu entscheiden:', 'Heute versenden:', 'Zuschnitt:', 'Posteingang:', 'Störungen:', 'Stehendes:'].map(t => tag.indexOf(t));
+  assert.ok(reihe.every(i => i >= 0), `alle Abschnitte da: ${reihe}`);
+  assert.deepEqual([...reihe].sort((x, y) => x - y), reihe, 'Reihenfolge: Entscheiden, Versand, Zuschnitt, Posteingang, Störungen, Stehendes');
+  assert.match(tag, /B1066: 3 Pakete/);
+  assert.match(tag, /B1050: Bestätigung fehlt/);
+  assert.match(tag, /V1060/);
+  assert.match(tag, /Z1062/);
+  assert.match(tag, /- 2 erledigt/);
+  assert.match(tag, /Anmeldung nötig: GitHub.*\(seit 3 Tagen\)/);
+  assert.match(tag, /Einkauf offen\/ungeklärt.*\(seit heute\)/);
+  assert.ok(!/Stehendes:[^]*Dienst gestört/.test(tag), 'neue Störung steht unter Störungen, nicht unter Stehendes');
+  for (const g of GEHEIM) assert.ok(!tag.includes(g));
+  // 14 Uhr: nur Neues, nie Stehendes. Gemeldete Zeilen fehlen, neue stehen da.
+  const nachmittag = baueBericht({ befunde, neueBestellungen, abschnitte, zuletzt: { ...zuletzt, zeilen: ['B1050: Bestätigung fehlt', 'V1058: wartet auf Sendungsnummer'] }, art: 'buendel', link: LINK, jetzt: NACHMITTAG }).text;
+  assert.ok(!nachmittag.includes('Stehendes'));
+  assert.ok(!nachmittag.includes('Anmeldung nötig'), 'stehender Befund fehlt um 14 Uhr');
+  assert.ok(!nachmittag.includes('B1050') && !nachmittag.includes('V1058'));
+  assert.match(nachmittag, /B1066/);
+  assert.match(nachmittag, /Dienst gestört: GEL-Dieselzuschlag/);
+  // Zusatz (11/17 Uhr): nur die Abschnitte 1-3, keine Befunde, kein Posteingang.
+  const zusatz = baueBericht({ befunde, neueBestellungen, abschnitte, zuletzt, art: 'zusatz', jetzt: SPAET }).text;
+  assert.ok(!zusatz.includes('Störungen') && !zusatz.includes('Posteingang') && !zusatz.includes('Neu bezahlt'));
+  assert.match(zusatz, /Zu entscheiden:/);
+  // Sofort: nur Eskalierendes.
+  const sofort = baueBericht({ befunde: [...befunde, { key: 'dienst:x:sofort', text: 'Dienst seit 4 Std. gestört: X', sofort: true, neu: true }], abschnitte, zuletzt, art: 'sofort', jetzt: SPAET }).text;
+  assert.match(sofort.split('\n')[0], /SOFORT/);
+  assert.match(sofort, /Dienst seit 4 Std\./);
+  assert.ok(!sofort.includes('Anmeldung') && !sofort.includes('B1066'));
 });
 
-test('neu-Bericht markiert nur die neuen Befunde', () => {
-  const zuletzt = { schluessel: ['a'], tagesbericht: '2026-12-02' };
-  const text = formatiere({ befunde: [{ key: 'a', text: 'alt' }, { key: 'b', text: 'frisch' }], zuletzt, art: 'neu', jetzt: SPAET });
-  assert.match(text, /- alt/);
-  assert.match(text, /NEU frisch/);
+test('fehlende oder kaputte Module: Abschnitt fällt still weg, der Rest läuft', async () => {
+  const leer = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, OHNE_MODULE);
+  assert.deepEqual(leer, { entscheiden: null, versand: null, zuschnitt: null, posteingang: null });
+  const wirft = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: { bestellAssistent: { vorschlaegeFuerBericht: () => { throw new Error('kaputt Erika'); } }, versand: {}, zuschnitt: FAKE.zuschnitt }, posteingang: () => { throw new Error('x'); } });
+  assert.equal(wirft.entscheiden, null);
+  assert.equal(wirft.versand, null, 'Modul ohne die erwartete Funktion');
+  assert.equal(wirft.zuschnitt.zeilen.length, 1);
+  assert.equal(wirft.posteingang, null);
+  const bericht = baueBericht({ befunde: [], abschnitte: leer, zuletzt: null, art: 'tag', jetzt: JETZT }).text;
+  assert.match(bericht, /Alles ruhig/);
+  assert.ok(!/Zu entscheiden|Zuschnitt|Heute versenden/.test(bericht));
+  // Ohne die Moduldateien in main (dynamischer Import schlägt fehl) ebenso: kein Fehler.
+  const echt = await sammleAbschnitte({ privat: tmp(), jetzt: JETZT }, { posteingang: () => null });
+  for (const k of ['entscheiden', 'versand', 'zuschnitt']) assert.ok(echt[k] === null || Array.isArray(echt[k].zeilen));
+});
+
+test('Posteingang-Zeile: "Liste folgt" bis sie raus ist, danach Anzahl', () => {
+  const privat = tmp();
+  assert.equal(posteingangZeile(privat, JETZT), 'Posteingang: Liste folgt');
+  const ordner = path.join(privat, 'sekretaer', 'posteingang');
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(path.join(ordner, 'liste.json'), JSON.stringify({ gesendet: JETZT.toISOString(), punkte: [{}, {}, {}] }));
+  fs.writeFileSync(path.join(ordner, 'antworten.json'), JSON.stringify([{ thread: 'a' }, { thread: 'b', erledigt: 'x' }]));
+  assert.equal(posteingangZeile(privat, JETZT), 'Posteingang: Liste ist raus (3 Punkt(e)), 1 Antwort(en) werden erledigt');
+  assert.equal(posteingangZeile(privat, new Date(JETZT.getTime() + 86_400_000)), 'Posteingang: Liste folgt, 1 Antwort(en) werden erledigt', 'Liste von gestern zählt nicht');
+});
+
+test('Teilung: ein Bündel über 4000 Zeichen wird an Zeilengrenzen geteilt, nichts geht verloren, Link am Ende', () => {
+  const zeilen = Array.from({ length: 80 }, (_, i) => `B${1000 + i}: ${'Text '.repeat(18)}`.trim());
+  const abschnitte = { entscheiden: { zeilen: zeilen.map(z => ({ zeile: z.slice(0, 200), sofort: false })), erledigt: 0 }, versand: null, zuschnitt: null, posteingang: null };
+  const { text } = baueBericht({ befunde: [], abschnitte, zuletzt: null, art: 'tag', link: LINK, jetzt: JETZT });
+  assert.ok(text.length > TELEGRAM_MAX_ZEICHEN);
+  const teilen = teile(text);
+  assert.ok(teilen.length >= 2);
+  for (const t of teilen) assert.ok(t.length <= TELEGRAM_MAX_ZEICHEN, 'jeder Teil passt');
+  teilen.forEach((t, i) => assert.ok(t.startsWith(`(Teil ${i + 1}/${teilen.length})\n`)));
+  const ohneRand = teilen.map(t => t.replace(/^\(Teil \d+\/\d+\)\n/, '')).join('\n');
+  for (let i = 0; i < 80; i++) assert.ok(ohneRand.includes(`B${1000 + i}:`), `Zeile ${i} vorhanden`);
+  assert.ok(teilen.at(-1).endsWith(LINK));
+  assert.deepEqual(teile('kurz'), ['kurz'], 'kurze Texte bleiben eine Nachricht');
+  // Eine einzelne überlange Zeile wird hart gekürzt statt zu platzen.
+  for (const t of teile(`Kopf\n\n${'y'.repeat(9000)}`)) assert.ok(t.length <= TELEGRAM_MAX_ZEICHEN);
+});
+
+test('schreibeZuletzt: gesehene Befunde mit Datum, Slots bis zur Stunde, Zeilen nur wenn gezeigt', () => {
+  const privat = tmp();
+  const befunde = [{ key: 'a', text: 'a', sofort: false, neu: true }, { key: 'b', text: 'b', sofort: false, neu: true }];
+  schreibeZuletzt(privat, { jetzt: SPAET, befunde, art: 'tag', vorher: {}, slot: 11, keys: ['a'], zeilen: ['B1 neu'], abschnitte: mitZeilen(zeileX('B1 neu'), zeileX('B2 neu')) });
+  const z = leseZuletzt(privat);
+  assert.deepEqual(z.gesehen, { a: '2026-12-02' }, '"b" wurde nicht gezeigt und bleibt neu');
+  assert.deepEqual(z.zeilen, ['B1 neu']);
+  assert.deepEqual(z.slots, { datum: '2026-12-02', stunden: [8, 11] });
+  assert.equal(z.tagesbericht, '2026-12-02');
+  assert.equal(z.bestellungenSeit, SPAET.toISOString());
+  // Sofort bedient keinen Slot und verschiebt "Neu bezahlt" nicht.
+  schreibeZuletzt(privat, { jetzt: NACHMITTAG, befunde: [befunde[0]], art: 'sofort', vorher: z, slot: null, keys: [], zeilen: [] });
+  const s = leseZuletzt(privat);
+  assert.deepEqual(s.slots.stunden, [8, 11]);
+  assert.equal(s.bestellungenSeit, SPAET.toISOString());
+  assert.deepEqual(s.gesehen, { a: '2026-12-02' }, 'bekanntes bleibt, Datum des ersten Berichts');
 });
 
 // --- Telegram-Datei ---------------------------------------------------------------
@@ -312,9 +457,9 @@ test('Telegram: sendMessage ohne HTML-Modus, Text hoechstens 4000 Zeichen; Fehle
 
 // --- Lauf -------------------------------------------------------------------------
 
-function lauf(privat, argv, { jetzt = JETZT, quellen = mitStoerungen(), holen, melde } = {}) {
+function lauf(privat, argv, { jetzt = JETZT, quellen = mitStoerungen(), holen, melde, abschnitte = OHNE_MODULE } = {}) {
   const aus = []; const fehler = []; const meldungen = [];
-  const deps = { env: { TP_PRIVAT_DIR: privat, HOME: privat }, jetzt, quellen, aus: t => aus.push(t), fehler: t => fehler.push(t),
+  const deps = { env: { TP_PRIVAT_DIR: privat, HOME: privat }, jetzt, quellen, abschnitte, aus: t => aus.push(t), fehler: t => fehler.push(t),
     melde: melde || ((...m) => meldungen.push(m)), holen };
   return main(argv, deps).then(code => ({ code, aus, fehler, meldungen }));
 }
@@ -333,7 +478,7 @@ test('Lauf --trocken: gibt aus, schreibt nichts, sendet nichts', async () => {
   assert.equal(fs.existsSync(path.join(privat, 'routinen')), false, 'kein Status in der Probe');
 });
 
-test('Lauf mit Telegram: Tagesbericht gesendet, Zustand 600, danach nichts Neues, neuer Befund wird gesendet', async () => {
+test('Lauf mit Telegram: Tagesbericht gesendet, Zustand 600, danach nichts Neues; neuer Befund wartet auf 14 Uhr', async () => {
   const privat = tmp();
   telegramAnlegen(privat, GUELTIG);
   const gesendet = [];
@@ -345,69 +490,116 @@ test('Lauf mit Telegram: Tagesbericht gesendet, Zustand 600, danach nichts Neues
   assert.ok(gesendet[0].endsWith(LINK));
   for (const g of GEHEIM) assert.ok(!gesendet[0].includes(g));
   assert.equal(modus(zuletztPfad(privat)), 0o600);
-  assert.equal(leseZuletzt(privat).tagesbericht, '2026-12-02');
+  assert.equal(modus(dienstZustandPfad(privat)), 0o600);
+  const z = leseZuletzt(privat);
+  assert.equal(z.tagesbericht, '2026-12-02');
+  assert.deepEqual(z.slots, { datum: '2026-12-02', stunden: [8] });
+  assert.equal(z.gesehen['zugang:github'], '2026-12-02');
+  assert.equal(leseDienstZustand(privat)['gel-diesel'].laeufe, 1, 'Entprellung: der Fehllauf ist erst einmal vermerkt, nicht gemeldet');
+  assert.ok(!gesendet[0].includes('GEL-Dieselzuschlag'), 'ein einzelner Fehllauf steht nicht im Bericht');
   assert.equal(liesStatus(privat, 'sekretaer').ok, true);
 
-  // Spaeter am Tag: der Musterlauf ist wieder frisch, sonst waere "Musterautomatik steht" ein neuer Befund.
-  const spaeter = () => ({ ...mitStoerungen(), muster: () => ({ konfig: { aktiv: true }, journal: { sendungen: [], letzterLauf: { am: new Date(SPAET.getTime() - 300_000).toISOString(), hinweis: null } } }) });
-  r = await lauf(privat, [], { holen, jetzt: SPAET, quellen: spaeter() });
+  // 11 Uhr: Musterlauf und Codex sind wieder frisch (sonst waere "steht" ein neuer Befund); der Dienst ist wieder gut.
+  const spaeter = jetzt => ({
+    ...mitStoerungen(),
+    dienste: () => [{ id: 'gel-diesel', titel: 'GEL-Dieselzuschlag', ok: true, art: null, stumm: false }, { id: 'lieferbelege', titel: 'Lieferbelege aus dem Postfach', ok: true, stumm: true, stummSeit: vorMin(6 * 60) }],
+    muster: () => ({ konfig: { aktiv: true }, journal: { sendungen: [], letzterLauf: { am: new Date(jetzt.getTime() - 300_000).toISOString(), hinweis: null } } }),
+    codex: () => ({ zeit: new Date(jetzt.getTime() - 600_000).toISOString(), woche: 40, fuenfStunden: 10, resetWoche: '2026-12-07T12:00:00Z', plan: 'plus', erreicht: null }),
+  });
+  r = await lauf(privat, [], { holen, jetzt: SPAET, quellen: spaeter(SPAET) });
   assert.equal(gesendet.length, 1, 'nichts Neues: nichts gesendet');
   assert.match(r.aus.join('\n'), /nichts gesendet/);
+  assert.deepEqual(leseDienstZustand(privat), {}, 'der Zustand läuft auch ohne Senden weiter (Dienst wieder gut)');
 
-  const neu = spaeter();
-  neu.zugaenge = () => ({ zugaenge: { shopify: { id: 'shopify', name: 'Shopify CLI', zustand: 'rot', handgriff: 'shopify store auth' }, github: { id: 'github', name: 'GitHub', zustand: 'rot', handgriff: 'gh auth login' } } });
-  await lauf(privat, [], { holen, jetzt: SPAET, quellen: neu });
+  // Neuer Befund (nicht sofort): wartet auf das Bündel um 14 Uhr.
+  const neu = jetzt => ({ ...spaeter(jetzt), zugaenge: () => ({ zugaenge: { shopify: { id: 'shopify', name: 'Shopify CLI', zustand: 'rot', handgriff: 'shopify store auth' }, github: { id: 'github', name: 'GitHub', zustand: 'rot', handgriff: 'gh auth login' } } }) });
+  await lauf(privat, [], { holen, jetzt: SPAET, quellen: neu(SPAET) });
+  assert.equal(gesendet.length, 1, '11 Uhr: Befunde warten');
+  await lauf(privat, [], { holen, jetzt: NACHMITTAG, quellen: neu(NACHMITTAG) });
   assert.equal(gesendet.length, 2);
-  assert.match(gesendet[1], /NEU Anmeldung nötig: Shopify CLI/);
+  assert.match(gesendet[1], /Störungen:[^]*Anmeldung nötig: Shopify CLI/);
+  assert.ok(!gesendet[1].includes('GitHub'), 'der stehende Befund steht nicht im 14-Uhr-Bündel');
   assert.equal(leseZuletzt(privat).tagesbericht, '2026-12-02', 'Tagesbericht-Datum bleibt');
   assert.equal(fs.existsSync(berichtPfad(privat, '2026-12-02')), false, 'ohne Fehler keine Ersatzdatei');
 });
 
-test('Lauf: Tagesbericht, dann Nicht-Dringendes erst im zweiten Bündel ab 14 Uhr (einmal), Dringendes sofort', async () => {
+test('Lauf: Rhythmus über den Tag - 8 Tagesbericht, 11 nur Entscheidungen, 14 nur Neues, danach Ruhe, Sofort jederzeit', async () => {
   const privat = tmp();
   telegramAnlegen(privat, GUELTIG);
   const gesendet = [];
   const holen = async (url, opt) => { gesendet.push(JSON.parse(opt.body).text); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
   // Zu jedem Zeitpunkt ein frischer Musterlauf, sonst wäre "Musterautomatik steht" ein neuer Befund.
-  const stand = (jetzt, extra = {}) => ({ ...mitStoerungen(), muster: () => ({ konfig: { aktiv: true }, journal: { sendungen: [], letzterLauf: { am: new Date(jetzt.getTime() - 300_000).toISOString(), hinweis: null } } }), ...extra });
-  await lauf(privat, [], { holen, jetzt: JETZT, quellen: stand(JETZT) });
-  assert.equal(gesendet.length, 1, 'Tagesbericht');
-  assert.equal(leseZuletzt(privat).zweitesBuendel, null);
+  const stand = (jetzt, extra = {}) => ({ ...ruhigeQuellen(), muster: () => ({ konfig: { aktiv: true }, journal: { sendungen: [], letzterLauf: { am: new Date(jetzt.getTime() - 300_000).toISOString(), hinweis: null } } }), codex: () => ({ zeit: new Date(jetzt.getTime() - 600_000).toISOString(), woche: 40, fuenfStunden: 10, resetWoche: '2026-12-07T12:00:00Z', plan: 'plus', erreicht: null }), ...extra });
+  const mit = (jetzt, quellen, abschnitte) => lauf(privat, [], { holen, jetzt, quellen, abschnitte });
 
-  // Neu, aber nicht dringend: Freigaben offen. Vormittags wartet es.
+  await mit(MI(8), stand(MI(8)));
+  assert.equal(gesendet.length, 1, '8 Uhr: Tagesbericht, auch ruhig');
+  assert.match(gesendet[0], /Alles ruhig|Punkt/);
+
+  // 11 Uhr: neue Entscheidung aus dem Bestell-Assistenten -> eine Nachricht.
+  const frisch = { module: { ...NUR_ENTSCHEIDEN }, posteingang: () => null };
+  await mit(MI(11), stand(MI(11)), frisch);
+  assert.equal(gesendet.length, 2);
+  assert.match(gesendet[1], /Zu entscheiden:\n- B1066: 3 Pakete/);
+  await mit(MI(11, 50), stand(MI(11, 50)), frisch);
+  assert.equal(gesendet.length, 2, 'dieselbe Zeile wird nicht noch einmal gemeldet');
+
+  // Mittag: Freigaben neu, aber Ruhezeit.
   const freigaben = () => ({ offen: [{ nummer: 'F-aaaaaa' }], erledigtHeute: 0, fehler: [] });
-  let r = await lauf(privat, [], { holen, jetzt: SPAET, quellen: stand(SPAET, { freigaben }) });
-  assert.equal(gesendet.length, 1);
-  assert.match(r.aus.join('\n'), /warten auf das nächste Bündel/);
+  let r = await mit(MI(12, 30), stand(MI(12, 30), { freigaben }), frisch);
+  assert.equal(gesendet.length, 2);
+  assert.match(r.aus.join('\n'), /Ruhezeit/);
   assert.equal(fs.existsSync(path.join(privat, 'routinen', 'sekretaer', 'status.json')), true, 'Lebenszeichen auch ohne Senden');
 
-  // Ab 14 Uhr: zweites Bündel, genau einmal.
-  await lauf(privat, [], { holen, jetzt: NACHMITTAG, quellen: stand(NACHMITTAG, { freigaben }) });
-  assert.equal(gesendet.length, 2);
-  assert.match(gesendet[1], /NEU Freigaben offen: 1, F-aaaaaa/);
-  assert.equal(leseZuletzt(privat).zweitesBuendel, '2026-12-02');
-  assert.equal(leseZuletzt(privat).tagesbericht, '2026-12-02', 'Tagesbericht-Datum bleibt');
-  const mehr = () => ({ offen: [{ nummer: 'F-aaaaaa' }, { nummer: 'F-bbbbbb' }], erledigtHeute: 0, fehler: [] });
-  const spaeter = new Date(NACHMITTAG.getTime() + 3_600_000);
-  await lauf(privat, [], { holen, jetzt: spaeter, quellen: stand(spaeter, { freigaben: mehr }) });
-  assert.equal(gesendet.length, 2, 'höchstens zwei Bündel am Tag');
-
-  // Dringendes geht trotzdem sofort.
-  const dringend = stand(spaeter, { freigaben: mehr, ausschreibungen: () => [{ nummer: 'F-cccccc', tage: 1 }] });
-  await lauf(privat, [], { holen, jetzt: spaeter, quellen: dringend });
+  // 14 Uhr: genau ein Bündel mit dem Neuen (Freigaben, ohne die schon gemeldete Zeile).
+  await mit(MI(14, 30), stand(MI(14, 30), { freigaben }), frisch);
   assert.equal(gesendet.length, 3);
-  assert.match(gesendet[2], /NEU Ausschreibung: Frist in 1 Tag \(F-cccccc\)/);
-  assert.equal(leseZuletzt(privat).zweitesBuendel, '2026-12-02', 'ein dringender Hinweis ersetzt das Bündel nicht');
+  assert.match(gesendet[2], /Freigaben offen: 1/);
+  assert.ok(!gesendet[2].includes('B1066'));
+  assert.deepEqual(leseZuletzt(privat).slots.stunden, [8, 11, 14]);
+
+  // Danach: mehr Freigaben ändern den Schlüssel nicht, nichts geht raus.
+  const mehr = () => ({ offen: [{ nummer: 'F-aaaaaa' }, { nummer: 'F-bbbbbb' }], erledigtHeute: 0, fehler: [] });
+  await mit(MI(15, 30), stand(MI(15, 30), { freigaben: mehr }), frisch);
+  assert.equal(gesendet.length, 3, 'höchstens ein Bündel je Slot');
+
+  // Sofort: Frist heute, auch am Sonntag und mitten im Mittag.
+  const frist = (jetzt) => stand(jetzt, { freigaben: mehr, ausschreibungen: () => [{ nummer: 'F-cccccc', tage: 0 }] });
+  await mit(MI(15, 40), frist(MI(15, 40)), frisch);
+  assert.equal(gesendet.length, 4);
+  assert.match(gesendet[3], /^Sekretär 02\.12\.: SOFORT/);
+  assert.match(gesendet[3], /Ausschreibung: Frist heute \(F-cccccc\)/);
+  assert.deepEqual(leseZuletzt(privat).slots.stunden, [8, 11, 14], 'ein Sofort bedient keinen Slot');
+  await mit(MI(15, 50), frist(MI(15, 50)), frisch);
+  assert.equal(gesendet.length, 4, 'Sofort nur einmal je Anlass');
 });
 
-test('Lauf ausserhalb des Fensters sendet nichts, schreibt aber Lebenszeichen', async () => {
+test('Lauf am Sonntag und nachts: nichts ausser Eskalation', async () => {
   const privat = tmp();
   telegramAnlegen(privat, GUELTIG);
-  const holen = async () => { throw new Error('darf nicht senden'); };
-  const r = await lauf(privat, [], { holen, jetzt: SONNTAG });
-  assert.equal(r.code, 0);
-  assert.equal(liesStatus(privat, 'sekretaer').ok, true);
-  assert.equal(fs.existsSync(zuletztPfad(privat)), false);
+  const gesendet = [];
+  const holen = async (url, opt) => { gesendet.push(JSON.parse(opt.body).text); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  const so = await lauf(privat, [], { holen, jetzt: SONNTAG, quellen: ruhigeQuellen() });
+  assert.equal(so.code, 0);
+  assert.equal(gesendet.length, 0);
+  assert.match(so.aus.join('\n'), /Sonntag/);
+  await lauf(privat, [], { holen, jetzt: NACHTS, quellen: ruhigeQuellen() });
+  assert.equal(gesendet.length, 0);
+  await lauf(privat, [], { holen, jetzt: SONNTAG, quellen: { ...ruhigeQuellen(), ausschreibungen: () => [{ nummer: 'F-cccccc', tage: 0 }] } });
+  assert.equal(gesendet.length, 1, 'Frist heute geht auch sonntags');
+});
+
+test('Lauf: ein langes Bündel geht als mehrere Teile raus, Zustand wird einmal gespeichert', async () => {
+  const privat = tmp();
+  telegramAnlegen(privat, GUELTIG);
+  const gesendet = [];
+  const holen = async (url, opt) => { gesendet.push(JSON.parse(opt.body).text); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  const viele = { module: { bestellAssistent: { vorschlaegeFuerBericht: () => ({ neu: Array.from({ length: 70 }, (_, i) => ({ zeile: `B${2000 + i}: ${'Pakete bestellen '.repeat(5)}` })), offen: [], erledigt: 0 }) }, versand: null, zuschnitt: null }, posteingang: () => null };
+  await lauf(privat, [], { holen, abschnitte: viele, quellen: ruhigeQuellen() });
+  assert.ok(gesendet.length >= 2);
+  for (const t of gesendet) assert.ok(t.length <= TELEGRAM_MAX_ZEICHEN);
+  assert.ok(gesendet.at(-1).endsWith(LINK), 'der Link steht am Ende des letzten Teils');
+  assert.equal(leseZuletzt(privat).zeilen.length, 70);
 });
 
 test('Lauf ohne Telegram-Datei: Mitteilung und Datei 600, Exit 0, Hinweis im Status', async () => {

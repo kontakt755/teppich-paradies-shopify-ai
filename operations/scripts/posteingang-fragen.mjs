@@ -7,6 +7,8 @@
  *   node operations/scripts/posteingang-fragen.mjs offen                     # offene Antworten des Inhabers (JSON) samt Listenpunkt
  *   node operations/scripts/posteingang-fragen.mjs erledigt < ergebnisse.json # [{thread,ok,ergebnis}] -> eintragen, Bestaetigung an Telegram
  *
+ * Liste kommt Mo-Sa um 8 und 14 Uhr (wie der Sekretaer-Bericht); "spaeter" legt einen Punkt bis zum genannten Tag
+ * (sonst bis zum naechsten Werktag) zurueck.
  * Optionen: --trocken (nichts senden/schreiben, Text ausgeben), --erzwingen (Liste auch ausserhalb des Buendels senden).
  * Exit 0 ok, 1 Fehler, 2 falscher Aufruf.
  */
@@ -14,7 +16,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
-import { baueListe, formatiereListe, sollSenden, lies, schreib, listePfad, offeneAntworten, trageErledigtEin } from '../lib/posteingang-fragen.mjs';
+import { baueListe, formatiereListe, sollSenden, zurueckgestellt, lies, schreib, listePfad, offeneAntworten, trageErledigtEin } from '../lib/posteingang-fragen.mjs';
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
   const privat = privatDir(deps.env || process.env);
@@ -43,7 +45,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     }
     if (befehl === 'liste') {
       const vorher = lies(listePfad(privat), null);
-      const liste = baueListe(eingabe(), { jetzt });
+      const liste = baueListe(eingabe(), { jetzt, zurueck: zurueckgestellt(privat, jetzt) });
       const raus = sollSenden({ vorher, jetzt, erzwingen });
       if (raus) await senden(formatiereListe(liste));
       if (!trocken) schreib(listePfad(privat), { ...liste, gesendet: raus ? jetzt.toISOString() : vorher?.gesendet || null, punkte: raus ? liste.punkte : (vorher?.punkte || liste.punkte) });
