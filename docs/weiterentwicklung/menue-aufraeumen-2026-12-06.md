@@ -1,4 +1,4 @@
-# Menü aufräumen (Audit 2026-12-06) – Plan, noch nicht ausgeführt
+# Menü aufräumen (Audit 2026-12-06)
 
 Quelle: Audit global 2026-12-06 (Punkte 6, 7, 8, 9). Das Theme ist angepasst
 (gleich hohe Karten, Pfeil neben dem Titel, keine Silbentrennung). Die
@@ -34,3 +34,19 @@ führt das Skript nicht aus.
    `main-menu` ableiten (nur `entfernen`, keine neuen IDs).
 2. `node scripts/menue-umbau.mjs --pruefen` (Trockenlauf), Ergebnis prüfen.
 3. Erst nach Freigabe mit Schreiben ausführen, danach `npm run menu:guard`.
+
+## Ausgeführt am 2026-12-06 (Benutzer im Chat: „Aufräumen“)
+
+- **Menübaum** (`domains/shopify/menue-aufraeumen-2026-12.json`): unter
+  „Bodenleisten“ die Unterpunkte „Alle Bodenleisten“ (gleiches Ziel wie die
+  Karte) und „Kleber & Fixierung“ (eigene Karte daneben) entfernt.
+  Gegenprobe: vorher 99, nachher 97, verloren 0.
+- **Vinylboden** (`snippets/tp-vinyl-nav.liquid`): die Gruppe „Nach Optik“
+  entfällt auch am Desktop, die Optik steht als Chips je Verlegeart (wie im
+  Handy-Menü seit 2026-10-02). Die Menüpunkte „Alle Holz-/Steindekore“ bleiben
+  im Baum, sie liefern die Filter für die Chips.
+- **Bewusst nicht geändert:** „Für Firmenkunden“ und „Firmen- & Mengenangebot
+  anfragen“ bleiben beide – die Seite „Für Firmenkunden“ verlinkt das
+  Anfrageformular nicht, ohne die Karte fehlte der Weg dorthin. Das gleiche Foto
+  ist gewollt (`image_only_match`). Unterlisten unter „Profile“ bleiben, sie
+  führen auf eigene Kollektionen. „Marken“ bei Teppichboden bleibt.
