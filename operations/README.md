@@ -839,6 +839,18 @@ legt keinen Kalendereintrag an; im Portal klickt, lädt und reicht nur ein Mensc
 Schlüssel (Komma in id und Link) wird übersprungen, statt bei jedem Lauf neu angelegt zu werden.
 
 - Von Hand / prüfen: `npm run -s ausschreibungen:paket -- --trocken` (schreibt nichts, nennt nur die Ordner).
+
+### Eignungs-Vorprüfung aus den Vergabeunterlagen (ohne KI, seit 06.12.2026)
+
+Liegen Unterlagen (PDF, Text) im Verfahrensordner, zieht `lib/ausschreibung-eignung.mjs` die Stellen heraus, an
+denen ein Ausschluss droht – Mindestumsatz, Beschäftigte, Referenzen, Präqualifikation, Eintragung, Haftpflicht,
+Sicherheiten, Ortstermin, Tariftreue, Nachunternehmer, Nebenangebote, GAEB, Fristen – je mit Datei, Seite und Satz,
+und schreibt `EIGNUNG.md` (600) in den Ordner. Steht eine Zahl drin, vergleicht es mit
+`ausschreibungen/bietermappe/eckdaten.json` (`beschaeftigte`, `umsatzNetto`, `referenzen`, `haftpflichtDeckung`;
+`null` = unbekannt) und setzt „KRITISCH“, wenn die Forderung darüber liegt. **Entscheidet nichts.** Ordner
+`ausgefuellt/`, `werkzeug/`, `angebot/`, `abgabe/` zählen nicht; Verfahren mit Status abgegeben, verpasst oder
+nicht-geboten bleiben liegen. Läuft nach jedem Suchlauf für Ordner mit neuen Unterlagen; von Hand:
+`npm run -s ausschreibungen:eignung [-- <ordnername>]`. Gescannte PDFs ohne Text zählen als „nicht lesbar“.
 - Abschalten: Umgebungsvariable `TP_AUSSCHREIBUNG_PAKET=aus`. Eine Dienst-Datei muss dafür nicht geändert werden.
 - Ein Fehler im Paketschritt ändert den Exit des Suchlaufs nicht; er steht im Protokoll und in
   `$TP_PRIVAT_DIR/ausschreibung-paket/status.json` (`ok`, `art`, `meldung`, `angelegt`). Wie der Suchlauf selbst steht

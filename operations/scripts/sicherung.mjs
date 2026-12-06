@@ -59,6 +59,9 @@ export const SICHERUNGSPFADE = Object.freeze([
   'musterherkunft.json',
   // Erkannte Aenderungen an Bekanntmachungen (Suchlauf): Verlauf, nicht wiederherstellbar.
   'ausschreibungen/nachtraege.json',
+  'ausschreibungen/bietermappe/eckdaten.json',
+  // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
+  'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).
