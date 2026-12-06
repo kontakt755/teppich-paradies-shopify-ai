@@ -18,6 +18,11 @@
 {%- enddoc -%}
 {%- liquid
   assign tpms_fall = 'lieferant'
+  # Restposten: eine Farbe, Muster schneiden wir selbst zu (AGENTS.md "Produktdaten",
+  # Inhaber 2026-12-01) - fuer diesen Weg gibt es keine gemessene Versandzeit.
+  if product.tags contains 'sonderposten'
+    assign tpms_fall = 'rest'
+  endif
   unless product.tags contains 'sonderposten'
     assign tpms_vendor = product.vendor | default: '' | downcase | strip
     if tpms_vendor == 'vorwerk' or tpms_vendor == 'jab anstoetz'
@@ -31,6 +36,7 @@
   {%- case tpms_fall -%}
     {%- when 'hersteller' -%}Bis zu 2 Farben kostenlos · kommt vom Hersteller, Versand meist nach 4–&#8288;10 Werktagen
     {%- when 'direkt' -%}Bis zu 2 Farben kostenlos · kommt direkt vom Hersteller
+    {%- when 'rest' -%}Kostenlos · ca. A5 · schneiden wir in unserem Geschäft zu
     {%- else -%}Bis zu 2 Farben kostenlos · ca. A5 · Versand meist nach 3–&#8288;8 Werktagen
   {%- endcase -%}
 </p>
