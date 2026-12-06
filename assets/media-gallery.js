@@ -45,7 +45,13 @@ export class MediaGallery extends Component {
 
     if (!newMediaGallery) return;
 
+    // TP (w-585): neues erstes Bild kurz aufblenden, nur wenn es wirklich wechselt (Farbe, nicht Groesse).
+    const altesBild = this.querySelector('[data-media-id]')?.getAttribute('data-media-id');
     this.replaceWith(newMediaGallery);
+    const neuesBild = newMediaGallery.querySelector('[data-media-id]');
+    if (neuesBild && neuesBild.getAttribute('data-media-id') !== altesBild) {
+      /** @type {any} */ (window).tpBildWechsel?.(neuesBild);
+    }
   };
 
   /**
