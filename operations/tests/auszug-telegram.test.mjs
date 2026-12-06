@@ -217,3 +217,20 @@ test('Telegram: „B3 mail“ zeigt die Vorschau und merkt nie eine Entscheidung
   assert.deepEqual(bestell.gemerkt, [], 'Vorschau schreibt keine Entscheidung');
   assert.match(f.gesendet[0].text, /B3: Vorschau Option 2/);
 });
+
+test('Telegram: zwei lange Vorschauen werden an Absatzgrenzen geteilt, nichts geht verloren', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([textNachricht(1, 'B3 mail B4 mail')], {});
+  const bestell = fakeBestell({ nummern: [3, 4] });
+  const lang = nr => `B${nr} · Option 1 – so würde die Mail aussehen\n\n${Array.from({ length: 40 }, (_, i) => `Absatz ${i} zu B${nr} ${'x'.repeat(70)}`).join('\n\n')}\n\nZum Bestellen: „B${nr} ja“.`;
+  bestell.mailVorschau = (_privat, { nr }) => ({ ok: true, text: lang(nr) });
+  bestell.erkenneBefehl = () => ({ erkannt: true, befehle: [3, 4].map(nr => ({ nr, kennung: `B${nr}`, aktion: 'mail', option: 1 })), unklar: [] });
+  await auszugAbholen({ privat, iban: EIGEN, ...f, bestell });
+  assert.ok(f.gesendet.length >= 2, 'in mehrere Nachrichten geteilt');
+  for (const g of f.gesendet) assert.ok(g.text.length <= 4000, `Teil zu lang: ${g.text.length}`);
+  const alles = f.gesendet.map(g => g.text).join('\n');
+  for (const nr of [3, 4]) {
+    assert.match(alles, new RegExp(`Zum Bestellen: „B${nr} ja“\\.`), `Hinweis zu B${nr} fehlt`);
+    assert.match(alles, new RegExp(`Absatz 39 zu B${nr} `), `Ende von B${nr} fehlt`);
+  }
+});

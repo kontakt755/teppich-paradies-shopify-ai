@@ -9,6 +9,8 @@
 - **Nachgebessert (Codex-Review):** Die Schwärzung erfasst jetzt auch die unaufgerückten Anschriftsblöcke der echten Vorlagen
   („Bitte liefern Sie / liefere direkt an unseren Kunden bzw. die Baustelle:“, „Lieferanschrift …“) bis zur nächsten Leerzeile.
   Die Schlusszeile nennt die angesehene Option („B2 ja“ nur bei Option 1, sonst „B2 2“).
+- **Lange Antworten:** Antworten im Telegram-Chat gehen jetzt über `teile` (Absatzgrenzen, höchstens 4000 Zeichen je Nachricht,
+  „Teil x/y“), sodass „B2 mail B3 mail“ nichts mehr abschneidet.
 - **Getestet:** `operations/tests/bestell-assistent.test.mjs` (Befehlserkennung, Schwärzung von Name, Anschrift und Telefon,
   keine Schreibzugriffe, ruhend/unbekannt/nur Hinweis, Kürzung), `auszug-telegram.test.mjs` (Weg über Telegram ohne Entscheidung),
   `sekretaer.test.mjs` (Hilfezeile), `npm run -s pruefen`.

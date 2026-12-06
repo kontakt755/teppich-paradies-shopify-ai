@@ -23,7 +23,7 @@ import path from 'node:path';
 import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
 import { abschreiben as sprachText } from './sprache.mjs';
 import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
-import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
+import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
 
@@ -203,7 +203,8 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     } else if (m && String(m.chat?.id) === String(chatId) && ((typeof m.text === 'string' && !m.text.startsWith('/')) || m.voice || m.audio)) {
       // Getippt oder gesprochen: zuerst das private Notizbuch (notizbuch.mjs), sonst Antwort auf die
       // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
-      const antworte = async text => { try { await senden({ token, chatId, text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } };
+      // Lange Antworten (z. B. mehrere Mail-Vorschauen) an Absatzgrenzen teilen, nie still abschneiden.
+      const antworte = async text => { try { for (const teil of teile(String(text))) await senden({ token, chatId, text: teil }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } };
       let text = m.text;
       let gehoert = '';
       if (!text) {
