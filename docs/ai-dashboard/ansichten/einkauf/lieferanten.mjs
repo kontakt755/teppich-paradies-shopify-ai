@@ -488,8 +488,12 @@ function kettlerHinweis(m) {
 function kettelPufferHinweis(m) {
   const liste = m.kettelPuffer || [];
   if (!liste.length) return '';
-  return `<div class="notice lf-puffer"><strong>+3 cm Zuschnittpuffer je Länge und Breite für anschließendes Ketteln</strong>
-    <ul class="small">${liste.map(v => `<li>${esc([v.orderName, anzeigeWert(v.titel || '')].filter(Boolean).join(' · '))}: Fertigmaß ${esc(v.fertigmass)} → bestellt wird ${esc(v.zuschnittmass)}${v.rolleUnbekannt ? ' (Rollenbreite unbekannt – bitte prüfen, ob es aus der Rolle passt)' : ''}</li>`).join('')}</ul></div>`;
+  // Kollektion ohne Raummass (06.12.2026): volle Rollenbreite, Puffer nur auf der Laenge.
+  const kopf = liste.some(v => v.volleBreite)
+    ? '+3 cm Zuschnittpuffer für anschließendes Ketteln (ohne Raummaß: volle Rollenbreite, +3 cm auf der Länge)'
+    : '+3 cm Zuschnittpuffer je Länge und Breite für anschließendes Ketteln';
+  return `<div class="notice lf-puffer"><strong>${kopf}</strong>
+    <ul class="small">${liste.map(v => `<li>${esc([v.orderName, anzeigeWert(v.titel || '')].filter(Boolean).join(' · '))}: Fertigmaß ${esc(v.fertigmass)} → bestellt wird ${esc(v.zuschnittmass)}${v.volleBreite ? ' (Kollektion ohne Raummaß)' : ''}${v.rolleUnbekannt ? ' (Rollenbreite unbekannt – bitte prüfen, ob es aus der Rolle passt)' : ''}</li>`).join('')}</ul></div>`;
 }
 
 /**

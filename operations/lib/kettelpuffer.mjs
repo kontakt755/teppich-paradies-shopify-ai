@@ -54,7 +54,8 @@ export function kettelZuschnitt(ausfuehrung = []) {
  * beide, die laengere (weniger Laufmeter). Ergebnis wie kettelZuschnitt, dazu `volleBreite: true`, `lfm` und `rolleCm`;
  * `{ fehler }`, wenn es nicht passt; null ohne lesbares Fertigmass.
  */
-export const OHNE_RAUMMASS_PUFFER_CM = 5;
+// Inhaber 06.12.2026: ueberall 3 cm, auch bei Kollektionen ohne Raummass.
+export const OHNE_RAUMMASS_PUFFER_CM = KETTEL_PUFFER_CM;
 export function volleBreiteZuschnitt(ausfuehrung = [], rolleCm, pufferCm = OHNE_RAUMMASS_PUFFER_CM) {
   const z = kettelZuschnitt(ausfuehrung);
   if (!z) return null;
@@ -62,12 +63,14 @@ export function volleBreiteZuschnitt(ausfuehrung = [], rolleCm, pufferCm = OHNE_
   if (!(rolle > 0)) return { fehler: 'Rollenbreite unbekannt – volle Breite nicht berechenbar' };
   const w = z.breiteCm - KETTEL_PUFFER_CM;
   const l = z.laengeCm - KETTEL_PUFFER_CM;
-  const passend = [w, l].filter(s => s <= rolle);
+  // Quer zur Rolle braucht der Kettler denselben Puffer: Fertigmass + Puffer muss in die Rollenbreite passen.
+  const passend = [w, l].filter(s => s + KETTEL_PUFFER_CM <= rolle);
   if (!passend.length) return { fehler: `Fertigmaß ${z.fertig} passt nicht in die Rollenbreite ${cm(rolle)} cm` };
   const quer = Math.max(...passend);
-  const laenge = (quer === w ? l : w) + Number(pufferCm);
+  // Auf ganze Zentimeter AUFrunden: nie weniger bestellen als gebraucht.
+  const laenge = Math.ceil((quer === w ? l : w) + Number(pufferCm));
   return {
-    ...z, volleBreite: true, rolleCm: rolle, laengeCm: laenge, breiteCm: rolle, lfm: Math.round(laenge) / 100,
+    ...z, volleBreite: true, rolleCm: rolle, laengeCm: laenge, breiteCm: rolle, lfm: laenge / 100,
     zuschnitt: `volle Rollenbreite ${cm(rolle)} cm × ${cm(laenge)} cm Länge`,
   };
 }

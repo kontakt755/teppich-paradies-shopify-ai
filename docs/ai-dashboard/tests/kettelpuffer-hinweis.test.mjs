@@ -33,3 +33,11 @@ test('Kettelpuffer: ohne Kettler-Weg kein Hinweis, Werte werden maskiert', () =>
   const html = kettlerHinweis({ art: 'ware', lieferziel: 'kettler', kettelPuffer: [{ ...puffer[0], titel: '<b>x</b>' }] });
   assert.equal(html.includes('<b>x</b>'), false);
 });
+
+test('Kettelpuffer: Kollektion ohne Raummass nennt volle Rollenbreite statt "je Laenge und Breite"', () => {
+  const voll = [{ ...puffer[0], zuschnittmass: 'volle Rollenbreite 400 cm × 253 cm Länge', volleBreite: true }];
+  const html = kettlerHinweis({ art: 'ware', lieferziel: 'kettler', kettelPuffer: voll });
+  assert.match(html, /ohne Raummaß: volle Rollenbreite, \+3 cm auf der Länge/);
+  assert.match(html, /bestellt wird volle Rollenbreite 400 cm × 253 cm Länge \(Kollektion ohne Raummaß\)/);
+  assert.equal(html.includes('je Länge und Breite'), false);
+});

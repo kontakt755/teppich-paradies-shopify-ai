@@ -854,8 +854,9 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   const kettelPuffer = anKettler
     ? aufgenommen.map(p => ({ p, z: zuschnittFuer(p, st) })).filter(x => x.z && !x.z.fehler)
       .map(({ p, z }) => ({ orderName: p.orderName, lineItemId: p.lineItemId, titel: p.titel, fertigmass: z.fertig, zuschnittmass: z.zuschnitt,
+        volleBreite: !!z.volleBreite,
         // Ohne bekannte Rollenbreite kann der Server nicht pruefen, ob das Zuschnittmass passt.
-        rolleUnbekannt: !(Number(p.ausRolleCm) > 0) }))
+        rolleUnbekannt: !z.volleBreite && !(Number(p.ausRolleCm) > 0) }))
     : [];
   const { anrede, gruss } = rahmen({ st, absender, anredeStandard: 'Sehr geehrte Damen und Herren,' });
   const du = st.mail.duzen;

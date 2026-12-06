@@ -731,3 +731,26 @@ test('Postfach-Abgleich: eine Mail an zwei Lieferanten zaehlt fuer beide', () =>
   const ab = kopfAuswerten(Buffer.from('From: auftrag@lieferant-a.example\r\nTo: buero@teppich-paradies.example, muster@lieferant-b.example\r\nSubject: AB KOM:#1001\r\n\r\n'));
   assert.deepEqual(ordneMailZu(ab, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['ab', 'A'], ['gesendet', 'B']]);
 });
+
+// ---------------------------------------------------------------- Ketteln nur ueber uns (Inhaber 06.12.2026)
+
+const massTeppich = (() => {
+  const z = zeile({ id: 6, sku: null, title: 'Testteppich nach Maß', variantTitle: 'Sand (036)', quantity: 775,
+    einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '036'], ['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP']],
+    custom: [['preis_pro_001_qm', 'true']] });
+  z.customAttributes = [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Form', value: 'Rechteck' }, { key: 'Maße', value: '250 × 310 cm' }, { key: '_Zuschnitt aus Rolle', value: '400 cm' }];
+  return z;
+})();
+
+test('Kettelt der Lieferant nicht selbst, gibt es keine Alternative, in der er gekettelt liefert', t => {
+  const wege = kettelt => {
+    const u = umgebung(t, { orders: [bestellung(6, [massTeppich])], stamm: stammdaten(x => { x.lieferanten.A.ware.kettelnMoeglich = kettelt; return x; }) });
+    const v = u.vorschlaege()[0];
+    return v.optionen.map(o => [o.weg, o.mails.some(m => /Einfassung: Gekettelt/.test(m.text))]);
+  };
+  const nein = wege(false);
+  assert.ok(nein.length >= 1);
+  assert.deepEqual(nein.filter(([, gekettelt]) => gekettelt), [], 'kein Weg, auf dem der Lieferant kettelt');
+  assert.ok(nein.every(([weg]) => /kettler|abhol/i.test(weg)), JSON.stringify(nein));
+  assert.ok(wege(true).some(([, gekettelt]) => gekettelt), 'kettelt er selbst, bleibt die Alternative');
+});

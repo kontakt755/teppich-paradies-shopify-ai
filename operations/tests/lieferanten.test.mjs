@@ -14,6 +14,7 @@ import {
   kettelZuschnitt, KETTEL_PUFFER_CM,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
+import { volleBreiteZuschnitt } from '../lib/kettelpuffer.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
 
 // Nur synthetische Testdaten: Pseudonyme (Lieferant A/B, *.example), erfundene Kunden.
@@ -1269,13 +1270,13 @@ test('Grosshandelsname steht in jeder Warenposition, ohne ihn bleibt die Mail wi
   assert.equal(ohne.text.includes('Bezeichnung:'), false);
 });
 
-test('Kollektion ohne Raummass: volle Rollenbreite + 5 cm Puffer auf der Laenge, in Laufmetern', () => {
+test('Kollektion ohne Raummass: volle Rollenbreite + 3 cm Puffer auf der Laenge, in Laufmetern', () => {
   const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: SPRINT });
   const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
-  assert.match(mail.text, /Menge: 4,24 lfm in voller Rollenbreite 400 cm \(Zuschnitt 424 cm Länge\)/);
-  assert.match(mail.text, /Zuschnittmaß: volle Rollenbreite 400 cm × 424 cm Länge\n {3}Ohne Einfassung – bitte in voller Rollenbreite abschneiden, nicht ketteln/);
-  assert.equal(/309 × 422|Fertigmaß: 306/.test(mail.text), false, 'kein Raummass-Zuschnitt, kein Fertigmass beim Lieferanten');
-  assert.deepEqual(mail.kettelPuffer.map(v => v.zuschnittmass), ['volle Rollenbreite 400 cm × 424 cm Länge']);
+  assert.match(mail.text, /Menge: 4,22 lfm in voller Rollenbreite 400 cm \(Zuschnitt 422 cm Länge\)/);
+  assert.match(mail.text, /Zuschnittmaß: volle Rollenbreite 400 cm × 422 cm Länge\n {3}Ohne Einfassung – bitte in voller Rollenbreite abschneiden, nicht ketteln/);
+  assert.equal(/309 × 422 cm \(Rechteck\)|Fertigmaß: 306/.test(mail.text), false, 'kein Raummass-Zuschnitt, kein Fertigmass beim Lieferanten');
+  assert.deepEqual(mail.kettelPuffer.map(v => v.zuschnittmass), ['volle Rollenbreite 400 cm × 422 cm Länge']);
   assert.deepEqual(mail.fehlt, []);
   // Andere Kollektion beim selben Lieferanten: Raummass wie bisher (Fertigmass + 3 cm).
   const normal = bestellmail({ modell: massteppichModell({ masse: '306 × 419 cm' }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
@@ -1287,10 +1288,20 @@ test('Kollektion ohne Raummass: passt das Fertigmass nicht in die Rolle, wird ni
   assert.match(mail.fehlt.flatMap(f => f.gruende).join(' '), /Kollektion ohne Raummaß: Fertigmaß .* passt nicht in die Rollenbreite 400 cm/);
 });
 
-test('Stammdaten: ohneRaummass nur als Textliste, Puffer 0-30 cm, sonst 5 cm', () => {
+test('Stammdaten: ohneRaummass nur als Textliste, Puffer 0-30 cm, sonst 3 cm', () => {
   assert.deepEqual(STAMM_SPRINT.lieferanten.A.ware.ohneRaummass, ['Sprint']);
-  assert.equal(STAMM_SPRINT.lieferanten.A.ware.ohneRaummassPufferCm, 5);
+  assert.equal(STAMM_SPRINT.lieferanten.A.ware.ohneRaummassPufferCm, 3);
   assert.deepEqual(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: 'Sprint' } }).lieferanten.A.ware.ohneRaummass, []);
   assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 8 } }).lieferanten.A.ware.ohneRaummassPufferCm, 8);
-  assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 99 } }).lieferanten.A.ware.ohneRaummassPufferCm, 5);
+  assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 99 } }).lieferanten.A.ware.ohneRaummassPufferCm, 3);
+});
+
+test('volle Rollenbreite: quer braucht den Kettelpuffer, Laenge wird auf ganze cm aufgerundet', () => {
+  const aus = m => [`Fertigmaß: ${m} (Rechteck)`, 'Einfassung: Gekettelt'];
+  assert.match(volleBreiteZuschnitt(aus('398 × 500 cm'), 400).fehler, /passt nicht in die Rollenbreite 400 cm/, '398 + 3 cm Puffer > 400');
+  const ok = volleBreiteZuschnitt(aus('397 × 500 cm'), 400);
+  assert.equal(ok.zuschnitt, 'volle Rollenbreite 400 cm × 503 cm Länge');
+  const halb = volleBreiteZuschnitt(aus('306 × 419 cm'), 400, 2.4);
+  assert.equal(halb.laengeCm, 422, '421,4 cm wird 422 cm, nie 421');
+  assert.equal(halb.lfm, 4.22);
 });
