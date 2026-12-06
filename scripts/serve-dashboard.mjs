@@ -813,6 +813,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Muster-Absage: vom Takt als gesendet vermerkte Entwuerfe in der Packstation buchen (operations/lib/muster-entwurf.mjs).
       const entwurfLauf = () => api.musterEntwurfNachziehen().catch(e => logFehler('muster-entwurf', String(e?.message || e).split('\n')[0]));
       setInterval(entwurfLauf, 60_000).unref();
+      // Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): interne Mail an verkauf@ je Bestellung mit Restposten/Lagerrolle,
+      // alle 5 Minuten. Ohne Schalter nur vorbereitet; ein Fehler stoppt den Dienst nie.
+      const zuschnittLauf = () => api.zuschnittBitten().catch(e => logFehler('zuschnitt-bitte', String(e?.message || e).split('\n')[0]));
+      setInterval(zuschnittLauf, 5 * 60_000).unref();
+      setTimeout(zuschnittLauf, 45_000).unref();
       // Belegvermerke (Stufe 1 des Beleg-gestuetzten Abhakens, operations/lib/belegvermerke.mjs): "AB da"/"Rechnung da" an
       // sicher zugeordneten Positionen. Hier im Dienst, damit es keinen zweiten Schreiber auf auftragsstatus.json gibt;
       // gerechnet wird nur nach einer Aenderung, geschrieben nur im Modus "scharf" (lieferbelege/einstellungen.json).
