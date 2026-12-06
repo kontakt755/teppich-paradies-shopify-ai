@@ -39,30 +39,49 @@
 }
 
 /* -- Musterlager --------------------------------------------------------------------- */
-.ml-kopf { display: flex; gap: 12px 20px; align-items: flex-start; justify-content: space-between; margin: 4px 0 12px; }
-.ml-erklaerung { margin: 0; max-width: 70ch; }
-.ml-erklaerung p { margin: 0 0 6px; }
-.ml-kopf .btn { flex: none; }
-.ml-kopf .btn-row { flex: none; display: flex; flex-direction: column; gap: 8px; }
-.ml-zahlen { margin: 0 0 12px; }
+/* Reihenfolge der Ansicht: Suche, Knopfzeile (eine Hauptaktion), Filterchips, Liste je Lieferant. */
+.ml-knopfzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.ml-mehr { position: relative; }
+.ml-mehr > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.ml-mehr > summary::-webkit-details-marker { display: none; }
+.ml-mehr > summary::after { content: '▾'; color: var(--text-2); font-size: .8em; }
+.ml-mehr[open] > summary { background: var(--surface-2); }
+.ml-mehr-liste { list-style: none; margin: 4px 0 0; padding: 4px; position: absolute; z-index: 5; left: 0; min-width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, .12); }
+.ml-mehr-liste .btn { width: 100%; justify-content: flex-start; text-align: left; white-space: nowrap; }
+/* "knapp": nur Anzeige, bewusst leise - rot und "wird gebraucht" sollen als einzige auffallen. */
+.ml-knapp-still { font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; white-space: nowrap; }
 .ml-warn { color: var(--warn); font-weight: 600; }
 
-.ml-gruppe { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
-.ml-gruppe h3 { margin: 0; padding: 10px 14px; font-size: .98rem; background: var(--surface-2); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+/* Je Lieferant EINE Liste; die Produktgruppe ist nur eine schlanke Zwischenueberschrift darin. */
+.ml-lieferliste { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.ml-gruppe h3 { margin: 0; padding: 6px 14px; font-size: .88rem; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.ml-gruppe:first-child h3 { border-top: 0; }
 .ml-liste { list-style: none; margin: 0; padding: 0; }
 .ml-zeile { display: flex; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; }
 .ml-zeile + .ml-zeile { border-top: 1px solid var(--line); }
+
+/* Eine Farbe je Zeile: Farbe | Fach | Bestand | Aktionen; Zusatzzeile nur, wenn es etwas gibt. */
+.ml-eintrag { display: grid; grid-template-columns: minmax(9rem, 1.3fr) 11rem minmax(11rem, 2fr) 19rem; gap: 0 16px; align-items: center; padding: 5px 14px; }
+.ml-eintrag + .ml-eintrag { border-top: 1px solid var(--line); }
+.ml-eintrag .ml-aktionen { gap: 2px; flex-wrap: nowrap; }
+.ml-eintrag .ml-extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 14px; padding-bottom: 2px; line-height: 1.3; }
+.ml-extra > * { min-width: 0; }
+.ml-ort { min-width: 0; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.25; }
+.ml-bestand { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; font-size: .9rem; color: var(--text-2); }
 /* Nur am Handy als <details> (ansichten/einkauf/musterlager.mjs): Kopfzeile gross genug zum Tippen. */
-details.ml-gruppe > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; padding-left: 10px; background: var(--surface-2); min-height: 44px; }
-details.ml-gruppe > summary h3 { flex: 1; min-width: 0; border-bottom: 0; }
+details.ml-gruppe > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; padding-left: 10px; background: var(--surface-2); min-height: 44px; border-top: 1px solid var(--line); }
+details.ml-gruppe > summary h3 { flex: 1; min-width: 0; border: 0; padding-left: 0; }
 details.ml-gruppe > summary::before { content: '▸'; color: var(--text-2); }
 details.ml-gruppe[open] > summary::before { content: '▾'; }
 details.ml-gruppe > summary::-webkit-details-marker { display: none; }
-.ml-klapp { margin: 0 0 12px; }
+.ml-gruppe:first-child > summary { border-top: 0; }
+/* Zusatzlisten und Erklaerung: auf allen Breiten zu, die Zahl steht in der Kopfzeile. */
+.ml-klapp { margin: 14px 0 0; }
 .ml-klapp > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .ml-klapp > summary::before { content: '▸'; color: var(--text-2); }
 .ml-klapp[open] > summary::before { content: '▾'; }
 .ml-klapp > summary::-webkit-details-marker { display: none; }
+.ml-klapp > .ml-sperren, .ml-klapp > .ml-vorschlaege { margin-top: 0; }
 .ml-zeile.ml-knapp { background: var(--warn-soft); }
 .ml-was { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ml-farbe { font-weight: 600; overflow-wrap: anywhere; }
@@ -70,13 +89,59 @@ details.ml-gruppe > summary::-webkit-details-marker { display: none; }
 .ml-angaben { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .88rem; color: var(--text-2); }
 .ml-fach { font-weight: 600; color: var(--text); }
 .ml-filter { margin: 0 0 10px; }
-.ml-fuer { font-size: .88rem; color: var(--text); }
+.ml-fuer { font-size: .9rem; font-weight: 600; color: var(--text); }
 .ml-notiz { font-size: .85rem; color: var(--text-3); overflow-wrap: anywhere; }
 .ml-aktionen { flex: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 
 /* Mustersperre ("Muster nicht verfuegbar"): offen oben, gesperrte unter dem Lager */
 .ml-sperren { margin: 0 0 18px; }
-.ml-sperren:not(.ml-sperren-offen) { margin-top: 22px; }
+.ml-sperren:not(.ml-sperren-offen) { margin-top: 4px; }
+.ml-sperren .ml-liste { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.ml-sperren-offen .ml-liste { border-color: var(--warn); }
+.ml-sperren .section-title { margin-bottom: 4px; }
+.ml-sperren > p { margin: 0 0 10px; max-width: 70ch; }
+.ml-sperren a.btn { color: var(--text); }
+.ml-sperren a.btn:hover { text-decoration: none; }
+
+.ml-lieferant + .ml-lieferant { margin-top: 18px; }
+.ml-lieferant > .section-title { margin-bottom: 8px; overflow-wrap: anywhere; }
+/* Lexikon: zuerst nur lesen (Farbe | Fach | Bestand), Eingabefelder erst nach "Bestand aendern...". */
+.lex-lager-eintrag + .lex-lager-eintrag { border-top: 1px solid var(--line); }
+.lex-lager-d > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(7rem, 1fr) 12rem minmax(10rem, 2fr) auto; gap: 2px 16px; align-items: center; padding: 8px 0; }
+.lex-lager-d > summary::-webkit-details-marker { display: none; }
+.lex-lager-d > summary .lex-lager-bestand { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: .9rem; color: var(--text-2); }
+.lex-lager-lesen { display: grid; grid-template-columns: minmax(7rem, 1fr) 12rem minmax(10rem, 2fr); gap: 2px 16px; align-items: center; padding: 8px 0; }
+.lex-lager-lesen .lex-lager-bestand { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: .9rem; color: var(--text-2); }
+.lex-lager-d[open] > summary .lex-lager-oeffnen { background: var(--surface-2); }
+.lex-lager-zeile { padding: 4px 0 12px; }
+.lex-lager-zeile form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.lex-lager-da input { width: 5rem; }
+.lex-lager-ort { flex: 0 1 16rem; min-width: 0; }
+.lex-lager-ort input { width: 100%; box-sizing: border-box; }
+.lex-lager-neu { margin-top: 10px; }
+.lex-lager-neu > summary { list-style: none; cursor: pointer; display: inline-flex; }
+.lex-lager-neu > summary::-webkit-details-marker { display: none; }
+.lex-lager-neu[open] > summary { background: var(--surface-2); }
+@media (max-width: 640px) {
+  .lex-lager-d > summary, .lex-lager-lesen { grid-template-columns: minmax(0, 1fr) auto; }
+  .lex-lager-d > summary .lex-lager-bestand, .lex-lager-lesen .lex-lager-bestand { grid-column: 1 / -1; }
+  .lex-lager-d > summary .lex-lager-oeffnen { grid-column: 1 / -1; justify-self: start; }
+}
+.ml-vorschlaege { margin-top: 0; }
+.ml-zeile.ml-knapp { background: var(--warn-soft); }
+.ml-was { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ml-farbe { font-weight: 600; overflow-wrap: anywhere; }
+.ml-farbe-zusatz { font-weight: 400; color: var(--text-2); }
+.ml-angaben { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .88rem; color: var(--text-2); }
+.ml-fach { font-weight: 600; color: var(--text); }
+.ml-filter { margin: 0 0 10px; }
+.ml-fuer { font-size: .9rem; font-weight: 600; color: var(--text); }
+.ml-notiz { font-size: .85rem; color: var(--text-3); overflow-wrap: anywhere; }
+.ml-aktionen { flex: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+/* Mustersperre ("Muster nicht verfuegbar"): offen oben, gesperrte unter dem Lager */
+.ml-sperren { margin: 0 0 18px; }
+.ml-sperren:not(.ml-sperren-offen) { margin-top: 4px; }
 .ml-sperren .ml-liste { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
 .ml-sperren-offen .ml-liste { border-color: var(--warn); }
 .ml-sperren .section-title { margin-bottom: 4px; }
@@ -94,7 +159,7 @@ details.ml-gruppe > summary::-webkit-details-marker { display: none; }
 .lex-lager-da input { width: 5rem; }
 .lex-lager-ort { flex: 0 1 16rem; min-width: 0; }
 .lex-lager-ort input { width: 100%; box-sizing: border-box; }
-.ml-vorschlaege { margin-top: 22px; }
+.ml-vorschlaege { margin-top: 4px; }
 .ml-vorschlaege .ml-liste { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
 
 /* Dialog */
@@ -113,12 +178,17 @@ details.ml-gruppe > summary::-webkit-details-marker { display: none; }
 .ml-entfernen { margin-right: auto; color: var(--crit); }
 
 @media (max-width: 640px) {
-  .ml-kopf { flex-direction: column; }
-  .ml-kopf .btn-row { width: 100%; }
-  .ml-kopf .btn { width: 100%; min-height: 44px; }
+  .ml-knopfzeile { gap: 6px; }
+  .ml-knopfzeile > .btn, .ml-mehr > summary { min-height: 44px; }
+  .ml-mehr-liste { position: static; margin-top: 6px; box-shadow: none; }
   .ml-zeile { flex-direction: column; align-items: stretch; }
   .ml-aktionen { justify-content: flex-start; }
   .ml-aktionen .btn { min-height: 40px; }
+  .ml-eintrag { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; gap: 2px 12px; }
+  .ml-eintrag .ml-bestand, .ml-eintrag .ml-aktionen { grid-column: 1 / -1; }
+  .ml-eintrag .ml-aktionen { justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
+  /* Ist leer ans Ende, mit Abstand zu Aufkleber/Bearbeiten (Fehltipp vermeiden) */
+  .ml-eintrag .ml-aktionen .ml-ende { margin-left: auto; }
 }
 
 /* -- Etiketten drucken (bausteine/etiketten-druck.mjs) -------------------------------

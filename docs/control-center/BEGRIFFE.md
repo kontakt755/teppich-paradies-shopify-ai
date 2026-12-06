@@ -463,3 +463,9 @@ gebraeuchlich), Erfassen.
   Haken; kommt nur ein Teil der Ware an, bleibt er).
 - **Versand** (Reiter in „Bestellen“, 06.12.2026) = Pakete und Speditionsaufträge für Ware, die wir selbst verschicken, fertig vorbereitet: **Vorschlag** (GLS, DHL, GEL oder Spedition mit Begründung), **bitte messen** (Maß oder Gewicht ist nicht belegt), **Felder für das Portal** (Kopierblock), **Auftragstext** (für GEL und Speditionen, als Entwurf im Postfach), **V3** (Kurznummer der Bestellung für Telegram: „V3 GLS 12345678901“). Kauft nichts und sendet nichts.
 
+
+## Aufgeräumt (06.12.2026)
+
+- **Wird gebraucht** (Musterlager, Filter) = Einträge, aus denen gerade offene Musterbestellungen bedient werden.
+- **Weitere Aktionen** (Musterlager) = Menü hinter „Muster einlagern…“ und „Aufkleber drucken…“: Muster sperren…, Rest prüfen…, Eigene Aufkleber….
+- **Bestand ändern…** / **Einlagern…** (Lexikon, Block „Im Musterlager“) = öffnen erst die Eingabefelder; vorher steht nur, was liegt.

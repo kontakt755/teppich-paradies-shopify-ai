@@ -18,11 +18,23 @@ import { nachladen as lagerNachladen, schreibe as schreibeLager } from './einkau
 const ARTEN_WAHL = { einzel: 'Einzelmuster', probestueck: 'Probestück 2 × 1 m', bahn: 'Bahn 4 m × 20 cm' };
 const formularLeer = () => ({ farbe: '', art: 'einzel', anzahl: '1', ort: '' });
 
-const lager = { key: null, produktHandle: null, farben: null, eintraege: [], zaehlbar: ZAEHLBAR_STANDARD, arten: {}, fehler: '', laeuft: false, nr: 0, entwurf: {}, formular: formularLeer() };
+const lager = { key: null, produktHandle: null, farben: null, eintraege: [], zaehlbar: ZAEHLBAR_STANDARD, arten: {}, fehler: '', laeuft: false, nr: 0, entwurf: {}, formular: formularLeer(), offen: new Set() };
+
+/** Aufgeklappte Teile ("Bestand ändern…", "Einlagern…") - sie ueberleben das Neuzeichnen beim Datenabgleich. */
+let aufklappenGebunden = false;
+function bindeAufklappen() {
+  if (aufklappenGebunden || !globalThis.document?.addEventListener) return;
+  aufklappenGebunden = true;
+  document.addEventListener('toggle', e => {
+    const k = e.target.closest?.('details[data-lex-auf]')?.dataset.lexAuf;
+    if (!k) return;
+    if (e.target.open) lager.offen.add(k); else lager.offen.delete(k);
+  }, true);
+}
 
 function lade(handle, { still = false } = {}) {
   const nr = ++lager.nr;
-  if (!still) { lager.key = handle; lager.farben = null; lager.eintraege = []; lager.entwurf = {}; lager.formular = formularLeer(); }
+  if (!still) { lager.key = handle; lager.farben = null; lager.eintraege = []; lager.entwurf = {}; lager.formular = formularLeer(); lager.offen = new Set(); }
   lager.fehler = '';
   return Promise.all([
     fetchEinkauf(`/api/einkauf/musterlager-farben?${new URLSearchParams({ handle })}`),
@@ -56,41 +68,47 @@ function zeileHtml(e) {
   const da = lagerNochDa(e, lager.zaehlbar);
   const reserviert = e.stand?.reserviert || 0;
   const leerText = e.leer ? 'leer' : lager.zaehlbar.includes(e.art) && da <= 0 ? 'aufgebraucht' : '';
-  const angaben = `<span>${esc(e.artLabel || ARTEN_WAHL[e.art] || e.art)}</span>${reserviert ? `<span>${esc(reserviert)} reserviert</span>` : ''}${leerText ? `<span class="ml-warn">${esc(leerText)}</span>` : ''}`;
-  const name = `<div class="ml-farbe">${esc(e.farbe || e.titel)}</div>`;
-  if (istNurLesend()) {
-    return `<li class="ml-zeile"><div class="ml-was">${name}<div class="ml-angaben">${angaben}<span>Noch da: ${esc(da)}</span>${e.ort ? `<span>Platz: ${esc(e.ort)}</span>` : '<span class="muted">kein Platz eingetragen</span>'}</div></div></li>`;
-  }
+  // Lesend steht in einer Zeile: Farbe | Fach | Bestand (Art, Reserviertes, leer).
+  const bestand = `<span class="lex-lager-bestand"><span>Noch da: ${esc(da)}</span><span>${esc(e.artLabel || ARTEN_WAHL[e.art] || e.art)}</span>${reserviert ? `<span>${esc(reserviert)} reserviert</span>` : ''}${leerText ? `<span class="ml-warn">${esc(leerText)}</span>` : ''}</span>`;
+  const name = `<span class="ml-farbe">${esc(e.farbe || e.titel)}</span>`;
+  const fach = e.ort ? `<span class="ml-fach">${esc(e.ort)}</span>` : '<span class="muted" title="Kein Platz eingetragen" aria-label="kein Platz eingetragen">–</span>';
+  if (istNurLesend()) return `<li class="lex-lager-eintrag"><div class="lex-lager-lesen">${name}${fach}${bestand}</div></li>`;
   const entwurf = lager.entwurf[e.id] || {};
   // Leer: Feld bleibt frei, erst eine eingetragene Menge hebt das "leer" auf.
   const wertDa = entwurf.nochDa ?? (e.leer ? '' : da);
   const wertOrt = entwurf.ort ?? (e.ort || '');
   const maxDa = lager.zaehlbar.includes(e.art) ? Math.max(0, 999 - (e.stand?.verbraucht ?? 0)) : 999;
   const aus = lager.laeuft ? ' disabled' : '';
-  return `<li class="ml-zeile lex-lager-zeile${leerText ? ' ml-knapp' : ''}"><form data-lex-lager-zeile="${esc(e.id)}">
-      <div class="ml-was">${name}<div class="ml-angaben">${angaben}</div></div>
+  const schluessel = `e:${e.id}`;
+  return `<li class="lex-lager-eintrag"><details class="lex-lager-d" data-lex-auf="${esc(schluessel)}"${lager.offen.has(schluessel) ? ' open' : ''}>
+    <summary>${name}${fach}${bestand}<span class="btn btn-sm btn-ghost lex-lager-oeffnen">Bestand ändern…</span></summary>
+    <div class="lex-lager-zeile"><form data-lex-lager-zeile="${esc(e.id)}">
       <div class="field lex-lager-da"><label for="lexDa-${esc(e.id)}">Noch da</label><input id="lexDa-${esc(e.id)}" name="nochDa" type="number" inputmode="numeric" min="0" max="${esc(maxDa)}" step="1" value="${esc(wertDa)}" data-lex-lager-feld="nochDa" data-focus-erhalten></div>
       <div class="field lex-lager-ort"><label for="lexOrt-${esc(e.id)}">Lagerplatz</label><input id="lexOrt-${esc(e.id)}" name="ort" maxlength="80" autocomplete="off" list="lexLagerOrte" placeholder="nicht eingetragen" value="${esc(wertOrt)}" data-lex-lager-feld="ort" data-focus-erhalten></div>
       <div class="ml-aktionen">
         <button type="submit" class="btn btn-sm"${aus}>Speichern</button>
         ${leerText ? '' : `<button type="submit" name="leer" value="1" formnovalidate class="btn btn-sm btn-ghost" title="Nichts mehr da – neue Musterbestellungen gehen wieder an den Lieferanten"${aus}>Ist leer</button>`}
       </div>
-    </form></li>`;
+    </form></div>
+  </details></li>`;
 }
 
+/** Neues Muster: Formular erst hinter "Einlagern…". */
 function formularHtml(handle) {
   const f = lager.formular;
   const artLabel = k => lager.arten[k] || ARTEN_WAHL[k];
-  return `<form data-lex-lager="${esc(handle)}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px">
+  return `<details class="lex-lager-neu" data-lex-auf="neu"${lager.offen.has('neu') ? ' open' : ''}><summary class="btn">Einlagern…</summary>
+    <form data-lex-lager="${esc(handle)}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px">
       <div class="field"><label for="lexLagerFarbe">Farbe</label><select id="lexLagerFarbe" name="farbe" required data-lex-lager-neu="farbe" data-focus-erhalten>${lager.farben.map(x => `<option value="${esc(x.farbe)}"${x.farbe === f.farbe ? ' selected' : ''}>${esc(x.farbe)}</option>`).join('')}</select></div>
       <div class="field"><label for="lexLagerArt">Art</label><select id="lexLagerArt" name="art" required data-lex-lager-neu="art" data-focus-erhalten>${Object.keys(ARTEN_WAHL).map(k => `<option value="${esc(k)}"${k === f.art ? ' selected' : ''}>${esc(artLabel(k))}</option>`).join('')}</select></div>
       <div class="field"><label for="lexLagerAnzahl">Anzahl</label><input id="lexLagerAnzahl" name="anzahl" type="number" inputmode="numeric" min="1" max="999" step="1" value="${esc(f.anzahl)}" required style="width:80px" data-lex-lager-neu="anzahl" data-focus-erhalten></div>
       <div class="field"><label for="lexLagerOrt">Lagerplatz</label><input id="lexLagerOrt" name="ort" maxlength="80" autocomplete="off" list="lexLagerOrte" placeholder="z. B. Büro" value="${esc(f.ort)}" data-lex-lager-neu="ort" data-focus-erhalten></div>
       <button type="submit" class="btn btn-primary"${lager.laeuft ? ' disabled' : ''}>Ins Lager eintragen</button>
-    </form>`;
+    </form></details>`;
 }
 
 export function musterlagerBlock(handle) {
+  bindeAufklappen();
   if (lager.key !== handle) lade(handle);
   const kopf = '<div class="card-head"><h2>Im Musterlager</h2></div>';
   if (!lager.farben) return `<section class="card" style="margin-bottom:16px">${kopf}<p role="status">Lade Bestand …</p></section>`;
@@ -151,7 +169,7 @@ export function musterlagerAbsenden(e) {
   schreibeUndLade(handle, { aktion: 'einlagern', art, handle, farben: [farbe], anzahl, ort: String(fd.get('ort') || '').trim() }, {
     fehlerText: 'Nicht eingetragen',
     meldung: () => `${anzahl}× ${farbe} ins Lager eingetragen (${lager.arten[art] || ARTEN_WAHL[art]}).`,
-    danach: () => { lager.formular = { ...formularLeer(), farbe }; },
+    danach: () => { lager.formular = { ...formularLeer(), farbe }; lager.offen.delete('neu'); },
   });
   return true;
 }
@@ -171,6 +189,6 @@ function zeileSpeichern(form, knopf) {
   schreibeUndLade(lager.key, body, {
     fehlerText: 'Nicht gespeichert',
     meldung: () => (body.leer ? `${name}: leer – neue Musterbestellungen gehen wieder an den Lieferanten` : `${name}: gespeichert`),
-    danach: () => { delete lager.entwurf[id]; },
+    danach: () => { delete lager.entwurf[id]; lager.offen.delete(`e:${id}`); },
   });
 }
