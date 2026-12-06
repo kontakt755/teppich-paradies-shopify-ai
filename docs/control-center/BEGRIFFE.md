@@ -480,13 +480,11 @@ gebraeuchlich), Erfassen.
 
 ## Aufgeräumt: Musterlager (06.12.2026)
 
-
 - **Wird gebraucht** (Musterlager, Filter) = Einträge, aus denen gerade offene Musterbestellungen bedient werden.
 - **Weitere Aktionen** (Musterlager) = Menü hinter „Muster einlagern…“ und „Aufkleber drucken…“: Muster sperren…, Rest prüfen…, Eigene Aufkleber….
 - **Bestand ändern…** / **Einlagern…** (Lexikon, Block „Im Musterlager“) = öffnen erst die Eingabefelder; vorher steht nur, was liegt.
 
 ## Aufgeräumt: Lexikon (06.12.2026)
-
 
 - **Für alle Farben** (Lexikon › Zum Bestellen) = eine Zeile über der Bestelltabelle mit allem, was in jeder Zeile gleich ist (Lieferant, Bestelleinheit, Preis, Lieferweg, verfügbar, „alle 400 cm“). In der Tabelle stehen nur noch die Spalten, in denen sich die Farben unterscheiden.
 - **Aufkleber: Druckliste · Prüfen · Eigene Aufkleber…** (Lexikon, unter der Suche) = die drei Wege zum Aufkleberdruck in einer leisen Zeile.
