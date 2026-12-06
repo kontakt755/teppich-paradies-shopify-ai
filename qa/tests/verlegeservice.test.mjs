@@ -329,8 +329,11 @@ test('Kontaktdaten kommen aus dem Shop, nicht erfunden', () => {
   assert.equal(standard('tp_vs_telefon').replace(/\D/g, ''), '033015733720');
   assert.equal(standard('tp_vs_whatsapp'), '491792612211');
   assert.equal(standard('tp_vs_email'), 'kontakt@teppich-paradies.net');
-  assert.match(lesen('blocks', 'tp-service-links.liquid'), /tel:\+4933015733720/);
-  assert.match(lesen('blocks', 'tp-service-links.liquid'), /wa\.me\/491792612211/);
+  // Seit 2026-12-06 kommen die Knoepfe aus snippets/tp-kontakt-knoepfe (Einstellung, Rueckfall dieselben Nummern).
+  assert.match(lesen('blocks', 'tp-service-links.liquid'), /render 'tp-kontakt-knoepfe'/);
+  const knoepfe = lesen('snippets', 'tp-kontakt-knoepfe.liquid');
+  assert.match(knoepfe, /settings\.tp_vs_telefon \| strip \| default: '03301 573 37 20'/);
+  assert.match(knoepfe, /settings\.tp_vs_whatsapp \| strip \| default: '491792612211'/);
 });
 
 test('der Link "Verlegeservice" fuehrt je nach Produktart auf die passende Seite', () => {

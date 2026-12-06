@@ -18,6 +18,7 @@ const engine = new Liquid({ templates: {
   'tp-muster-hinweis': '',
   'tp-muster-lager': '',
   'tp-zahlung-abholung': '',
+  'tp-kontakt-knoepfe': '',
 } });
 engine.registerFilter('divided_by', (a, b) => Math.floor(Number(a) / Number(b)));
 const leisten = liquidSource('blocks/tp-leisten-paket-hinweis.liquid');
