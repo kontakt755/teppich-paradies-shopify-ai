@@ -43,6 +43,10 @@ export function bestellAntwort(ba, privat, text, jetzt) {
   if (!r.erkannt || (!r.befehle.length && !r.unklar.length)) return null;
   const zeilen = [];
   for (const b of r.befehle) {
+    if (b.aktion === 'mail') {
+      try { zeilen.push(ba.mailVorschau(privat, { nr: b.nr, option: b.option }).text); } catch (e) { zeilen.push(`${b.kennung}: Vorschau nicht möglich (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
+      continue;
+    }
     try { zeilen.push(ba.merkeEntscheidung(privat, b, { jetzt }).text); } catch (e) { zeilen.push(`${b.kennung}: nicht gespeichert (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
   }
   for (const u of r.unklar) zeilen.push(`${u.grund} Nichts bestellt.`);

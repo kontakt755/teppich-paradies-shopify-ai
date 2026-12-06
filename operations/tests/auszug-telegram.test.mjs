@@ -148,17 +148,19 @@ const textNachricht = (update_id, text) => ({ update_id, message: { message_id: 
 
 /** Bestell-Assistent-Attrappe: merkt Aufrufe, liefert Rueckmeldungen aus einer Liste. */
 function fakeBestell({ nummern = [3], meldungen = [] } = {}) {
-  const gemerkt = [];
+  const gemerkt = [], vorschauen = [];
   return {
-    gemerkt, meldungen,
+    gemerkt, vorschauen, meldungen,
     leseVorschlagsDatei: () => ({ vorschlaege: nummern.map(nr => ({ nr })) }),
     erkenneBefehl: (text, { bekannt }) => {
       const m = /\bB(\d+)\s+(\w+)/i.exec(text);
       if (!m) return { erkannt: false, befehle: [], unklar: [] };
       const nr = Number(m[1]);
       if (!bekannt.includes(nr)) return { erkannt: true, befehle: [], unklar: [{ nr, kennung: `B${nr}`, grund: `Die Nummer B${nr} kenne ich nicht.` }] };
+      if (m[2].toLowerCase() === 'mail') return { erkannt: true, befehle: [{ nr, kennung: `B${nr}`, aktion: 'mail', option: 2 }], unklar: [] };
       return { erkannt: true, befehle: [{ nr, kennung: `B${nr}`, aktion: m[2].toLowerCase() === 'ja' ? 'ja' : 'selbst' }], unklar: [] };
     },
+    mailVorschau: (_privat, { nr, option }) => { vorschauen.push([nr, option]); return { ok: true, text: `B${nr}: Vorschau Option ${option}` }; },
     merkeEntscheidung: (_privat, b) => { gemerkt.push(b); return { ok: true, text: `${b.kennung}: verstanden (${b.aktion}).` }; },
     rueckmeldungen: (_privat, { nach } = {}) => meldungen.filter(e => !nach || e.am > nach),
   };
@@ -203,4 +205,15 @@ test('Telegram: Ergebnisse des Bestell-Assistenten werden genau einmal nachgemel
   f = leer();
   await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
   assert.equal(f.gesendet.length, 0, 'nichts doppelt');
+});
+
+test('Telegram: „B3 mail“ zeigt die Vorschau und merkt nie eine Entscheidung', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([textNachricht(1, 'B3 mail')], {});
+  const bestell = fakeBestell({ nummern: [3] });
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell });
+  assert.equal(r.bestellung, 1);
+  assert.deepEqual(bestell.vorschauen, [[3, 2]]);
+  assert.deepEqual(bestell.gemerkt, [], 'Vorschau schreibt keine Entscheidung');
+  assert.match(f.gesendet[0].text, /B3: Vorschau Option 2/);
 });
