@@ -485,11 +485,11 @@
     }
 
     dialog.tp-fa__sheet.dialog-modal[open] {
-      animation: tp-fa-hoch var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-hoch var(--tp-dauer-3, 320ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
 
     dialog.tp-fa__sheet.dialog-modal.dialog-closing {
-      animation: tp-fa-runter var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-runter var(--tp-dauer-2, 200ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
   }
 
@@ -503,11 +503,11 @@
     /* Die Theme-Animation elementSlideInTop haelt margin-top per forwards auf 0
        und klebt den Dialog damit an den oberen Rand - eigene Ein-/Ausblendung. */
     dialog.tp-fa__sheet.dialog-modal[open] {
-      animation: tp-fa-ein var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-ein var(--tp-dauer-2, 200ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
 
     dialog.tp-fa__sheet.dialog-modal.dialog-closing {
-      animation: tp-fa-aus var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-aus var(--tp-dauer-1, 120ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
 
     .tp-fa__sheet {

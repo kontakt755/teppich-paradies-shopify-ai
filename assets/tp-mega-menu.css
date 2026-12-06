@@ -459,7 +459,9 @@
   border-inline-start-width: 1px;
   border-radius: 10px;
   background: rgb(var(--color-background-rgb));
-  transition: box-shadow 220ms ease, border-color 220ms ease, transform 220ms ease;
+  transition:
+    box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+    border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
 }
 
 .tp-lnav__all--media:hover,
@@ -467,7 +469,6 @@
   background: rgb(var(--color-background-rgb));
   border-color: rgb(var(--color-foreground-rgb) / 0.22);
   box-shadow: 0 10px 28px rgb(var(--color-foreground-rgb) / 0.1);
-  transform: translateY(-2px);
 }
 
 .tp-lnav__all-media {
@@ -482,12 +483,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 380ms ease;
-}
-
-.tp-lnav__all--media:hover .tp-lnav__all-image,
-.tp-lnav__all--media:focus-visible .tp-lnav__all-image {
-  transform: scale(1.045);
 }
 
 .tp-lnav__all--media .tp-lnav__all-title {
@@ -521,14 +516,6 @@
   .tp-lnav__all,
   .tp-lnav__all-media > .tp-lnav__all-image {
     transition: none;
-  }
-
-  .tp-lnav__all--media:hover {
-    transform: none;
-  }
-
-  .tp-lnav__all--media:hover .tp-lnav__all-image {
-    transform: none;
   }
 }
 
@@ -644,9 +631,29 @@
   height: auto;
   max-height: 70%;
   fill: currentColor;
-  transition: transform 380ms ease;
 }
 
-.mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__icon svg {
-  transform: scale(1.06);
+/* Bewegung nur mit Maus und nur, wenn der Besucher sie nicht abgewaehlt hat
+   (gleiche Werte wie die Bildkarten oben: 1,03 mit --tp-dauer-3 / --tp-kurve) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tp-lnav__all--media {
+    transition:
+      box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
+  }
+
+  .tp-lnav__all--media:hover {
+    transform: translateY(-2px);
+  }
+
+  .tp-lnav__all-media > .tp-lnav__all-image,
+  .mega-menu__grid .mega-menu__list .tp-mm-card__icon svg {
+    transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease);
+  }
+
+  .tp-lnav__all--media:hover .tp-lnav__all-image,
+  .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__icon svg {
+    transform: scale(1.03);
+  }
 }

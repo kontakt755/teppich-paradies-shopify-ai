@@ -504,7 +504,8 @@
     --animation-speed: 0.125s;
     --animation-speed-slow: 0.2s;
     --animation-speed-medium: 0.15s;
-    --animation-easing: ease-in-out;
+    /* Ein- und Ausblenden starten schnell und laufen weich aus (ease-out statt ease-in-out) */
+    --animation-easing: cubic-bezier(0.23, 1, 0.32, 1);
     --animation-slideshow-easing: cubic-bezier(0.4, 0, 0.2, 1);
     --drawer-animation-speed: 0.2s;
     --animation-values-slow: var(--animation-speed-slow) var(--animation-easing);

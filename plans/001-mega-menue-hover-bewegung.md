@@ -1,6 +1,6 @@
 # 001 — Hover-Bewegung im Mega-Menü an Maus koppeln, kürzen und vereinheitlichen
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: b860f364
 - **Severity**: HIGH
 - **Category**: Easing & duration / Accessibility / Cohesion & tokens

@@ -46,16 +46,14 @@
     border: 1px solid rgb(var(--color-foreground-rgb) / 0.1);
     border-radius: var(--style-border-radius-md);
     transition:
-      box-shadow var(--animation-speed, 0.2s) var(--animation-easing, ease),
-      transform var(--animation-speed, 0.2s) var(--animation-easing, ease),
-      border-color var(--animation-speed, 0.2s) var(--animation-easing, ease);
+      box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
   .tp-zubehoer__card:hover,
   .tp-zubehoer__card:focus-within {
     border-color: rgb(var(--color-foreground-rgb) / 0.35);
     box-shadow: 0 12px 28px rgb(0 0 0 / 0.09);
-    transform: translateY(-3px);
   }
 
   /* Die ganze Karte ist ueber den Titel-Link anklickbar; Unterlinks liegen
@@ -95,7 +93,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform var(--animation-speed, 0.3s) var(--animation-easing, ease);
   }
 
   .tp-zubehoer__media--contain {
@@ -105,11 +102,6 @@
   .tp-zubehoer__media--contain img {
     padding: 9%;
     object-fit: contain;
-  }
-
-  .tp-zubehoer__card:hover .tp-zubehoer__media img,
-  .tp-zubehoer__card:focus-within .tp-zubehoer__media img {
-    transform: scale(1.04);
   }
 
   .tp-zubehoer__icon {
@@ -196,12 +188,34 @@
     font-weight: 600;
   }
 
-  .tp-zubehoer__cta svg {
-    transition: transform var(--animation-speed, 0.2s) var(--animation-easing, ease);
-  }
+  /* Bewegung nur mit Maus und nur, wenn der Besucher sie nicht abgewaehlt hat */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .tp-zubehoer__card {
+      transition:
+        box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+        border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+        transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
+    }
 
-  .tp-zubehoer__card:hover .tp-zubehoer__cta svg {
-    transform: translateX(3px);
+    .tp-zubehoer__card:hover {
+      transform: translateY(-3px);
+    }
+
+    .tp-zubehoer__media img {
+      transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease);
+    }
+
+    .tp-zubehoer__card:hover .tp-zubehoer__media img {
+      transform: scale(1.03);
+    }
+
+    .tp-zubehoer__cta svg {
+      transition: transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
+    }
+
+    .tp-zubehoer__card:hover .tp-zubehoer__cta svg {
+      transform: translateX(3px);
+    }
   }
 
   /* Chips */
