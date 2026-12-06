@@ -323,7 +323,7 @@ function entscheidenAbschnitt(b, aktiv) {
     if (v.schluessel) gezeigt.push({ zeile: block[0].zeile, vorschlag: v });
   }
   if (gezeigt.length) {
-    zeilen.push({ zeile: kuerze(`Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“${aktiv === false ? ' – automatisches Bestellen ist noch aus, ich merke mir nur „selbst“/„später“' : ''}`), sofort: false, hilfe: true });
+    zeilen.push({ zeile: kuerze(`Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“, Mail vorher ansehen: „B3 mail“${aktiv === false ? ' – automatisches Bestellen ist noch aus, ich merke mir nur „selbst“/„später“' : ''}`), sofort: false, hilfe: true });
   }
   return { zeilen: ohneDoppelte(zeilen), erledigt: anzahl(b.erledigt), gezeigt };
 }

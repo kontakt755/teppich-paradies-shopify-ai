@@ -415,6 +415,8 @@ const SPAETER = new Set(['spaeter', 'morgen', 'warte', 'warten', 'nachher']);
 const UNSICHER = new Set(['vielleicht', 'eventuell', 'evtl', 'kann', 'kannst', 'koennen', 'koennte', 'koenntest', 'soll', 'sollen', 'sollte', 'wenn', 'falls', 'ob', 'oder', 'wie', 'was', 'warum', 'wieso', 'wann', 'welche', 'welcher', 'welches', 'moeglich', 'unsicher', 'mal', 'erst']);
 /** Fuellwoerter, die in einem Befehl stehen duerfen. Jedes andere Wort macht den Befehl unklar (Whitelist, Codex-Review #2690). */
 const FUELL = new Set(['bitte', 'danke', 'dann', 'und', 'an', 'den', 'die', 'der', 'dem', 'zum', 'zur', 'in', 'bei', 'nach', 'ins', 'ich', 'wir', 'das', 'es', 'so', 'gleich', 'sofort', 'option', 'alternative', 'weg', 'variante', 'nr', 'nummer']);
+/** Vorschau-Woerter: „B2 mail“ zeigt nur die Mail an und ist nie eine Freigabe. */
+const MAIL = new Set(['mail', 'email', 'vorschau', 'zeig', 'zeige', 'zeigen', 'anzeigen']);
 const WEGE = Object.freeze({ kunde: 'kunde', kunden: 'kunde', direkt: 'kunde', direktlieferung: 'kunde', laden: 'laden', uns: 'laden', filiale: 'laden', abholen: 'abholung', abholung: 'abholung', abhol: 'abholung', holen: 'abholung', kettler: 'kettler', kettelservice: 'kettler', kettel: 'kettler' });
 
 const normalisiere = t => String(t ?? '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -425,7 +427,7 @@ const normalisiere = t => String(t ?? '').toLowerCase().replace(/ä/g, 'ae').rep
  * @param {string} text
  * @param {{bekannt?: Iterable<number>|null}} [opt] bekannte Kurznummern; eine unbekannte Nummer mit Antwort wird `unklar`,
  *   eine unbekannte Nummer ohne erkennbare Antwort wird ignoriert (war vermutlich kein Befehl)
- * @returns {{erkannt: boolean, befehle: {nr:number, kennung:string, aktion:'ja'|'option'|'weg'|'selbst'|'spaeter', option?:number, weg?:string, text:string}[],
+ * @returns {{erkannt: boolean, befehle: {nr:number, kennung:string, aktion:'ja'|'option'|'weg'|'selbst'|'spaeter'|'mail', option?:number, weg?:string, text:string}[],
  *   unklar: {nr:number, kennung:string, text:string, grund:string}[]}}
  */
 export function erkenneBefehl(text, { bekannt = null } = {}) {
@@ -444,6 +446,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     const deutungen = new Map();
     const setze = (schluessel, wert) => deutungen.set(schluessel, wert);
     for (const w of woerter) {
+      if (MAIL.has(w)) continue;
       if (NEIN.has(w)) setze('selbst', { aktion: 'selbst' });
       else if (SPAETER.has(w)) setze('spaeter', { aktion: 'spaeter' });
       else if (WEGE[w]) setze(`weg:${WEGE[w]}`, { aktion: 'weg', weg: WEGE[w] });
@@ -457,17 +460,78 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     const eindeutig = new Map([...deutungen].map(([k, v]) => [v.aktion === 'ja' ? 'ja' : k, v]));
     const bekanntOk = !kenne || kenne.has(m.nr);
     // Frage oder Unsicherheit: nie als Freigabe werten, auch nicht „selbst“/„später“.
-    const erlaubt = w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
+    const erlaubt = w => MAIL.has(w) || JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
     if (bekanntOk && (vorspannUnklar || /\?/.test(roh) || woerter.some(w => UNSICHER.has(w) || !erlaubt(w)))) {
       unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} klingt das nach einer Frage oder Bedingung – ich bestelle nur auf ein klares „${kennung} ja“.` });
       return;
     }
-    if (!bekanntOk) { if (eindeutig.size) unklar.push({ nr: m.nr, kennung, text: segment, grund: `Die Nummer ${kennung} kenne ich nicht.` }); return; }
+    // Mail-Vorschau: nur Ziffern daneben erlaubt; jede Freigabe-/Weg-/Ruhe-Antwort in derselben Zeile macht es unklar.
+    if (bekanntOk && woerter.some(w => MAIL.has(w))) {
+      const zahlen = [...new Set(woerter.filter(w => /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9)).map(w => (ZAHLWOERTER[w] || Number(w))))];
+      const fremd = woerter.some(w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w]);
+      if (fremd || zahlen.length > 1) { unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} widersprechen sich die Wörter („${segment}“) – „${kennung} mail“ zeigt nur die Mail, bestellt wird nichts.` }); return; }
+      befehle.push({ nr: m.nr, kennung, aktion: 'mail', option: zahlen[0] || 1, text: segment });
+      return;
+    }
+    if (!bekanntOk) { if (eindeutig.size || woerter.some(w => MAIL.has(w))) unklar.push({ nr: m.nr, kennung, text: segment, grund: `Die Nummer ${kennung} kenne ich nicht.` }); return; }
     if (!eindeutig.size) { unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} habe ich keine Antwort verstanden.` }); return; }
     if (eindeutig.size > 1) { unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} widersprechen sich die Wörter („${segment}“).` }); return; }
     befehle.push({ nr: m.nr, kennung, ...[...eindeutig.values()][0], text: segment });
   });
   return { erkannt: treffer.length > 0, befehle, unklar };
+}
+
+// ---------------------------------------------------------------- Mail-Vorschau (nur lesen)
+
+const VORSCHAU_MAX = 3500;
+const ANSCHRIFT_PLATZHALTER = '   [Kundenanschrift – steht in der echten Mail]';
+/** Kundendaten schwaerzen, weil die Vorschau per Telegram geht: Name hinter der Kommission, Anschriftsbloecke, Telefon. */
+const ANSCHRIFT_KOPF = /Lieferanschrift|\ban (?:die Baustelle|unseren Kunden|unsere Kunden)\s*:\s*$/i;
+export function schwaerzeMailText(text) {
+  const zeilen = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const aus = [];
+  for (let i = 0; i < zeilen.length; i++) {
+    let z = zeilen[i];
+    if (ANSCHRIFT_KOPF.test(z)) {
+      // Kopfzeile bleibt (ohne Inhalt hinter dem Doppelpunkt), der Block bis zur naechsten Leerzeile entfaellt - eingerueckt oder nicht.
+      aus.push(z.replace(/(Lieferanschrift\s*:)\s*\S.*$/i, '$1').replace(/\s+$/, ''));
+      let n = 0;
+      while (i + 1 < zeilen.length && zeilen[i + 1].trim() !== '') { i++; n++; }
+      if (n || /Lieferanschrift\s*:\s*$/i.test(z)) aus.push(ANSCHRIFT_PLATZHALTER);
+      continue;
+    }
+    if (/\bTel\./i.test(z)) continue;
+    z = z.replace(/^(\s*Kommission:\s*#?\w+)\b.*$/, '$1');
+    aus.push(z);
+  }
+  return aus.join('\n');
+}
+
+/**
+ * „B2 mail“: zeigt die vorbereitete Bestellmail (An, Betreff, Text) mit geschwaerzten Kundendaten.
+ * Nur lesend: sendet nichts, schreibt weder Entscheidung noch Journal. Ist keine Freigabe.
+ * @returns {{ok:boolean, text:string}}
+ */
+export function mailVorschau(privat, { nr, option = 1 } = {}) {
+  const kennung = `B${nr}`;
+  const datei = leseVorschlagsDatei(privat);
+  const v = (datei?.vorschlaege || []).find(x => x.nr === Number(nr));
+  if (!v) return { ok: false, text: `${kennung}: Diese Nummer kenne ich nicht (mehr). Es wurde nichts gesendet.` };
+  if (v.ruht) return { ok: false, text: `${kennung}: Dieser Vorschlag ruht („${v.ruht.art === 'selbst' ? 'selbst' : 'später'}“), keine Mail vorbereitet.` };
+  if (v.nurHinweis || !Array.isArray(v.optionen) || !v.optionen.length) return { ok: false, text: `${kennung}: Hier gibt es keine Mail vorzuschauen${v.grundHinweis ? ` (${String(v.grundHinweis).slice(0, 160)})` : ''}.` };
+  const o = v.optionen.find(x => x.nr === Number(option));
+  // „B2 ja“ wählt immer Option 1; jede andere Option wird mit ihrer Nummer bestellt („B2 2“).
+  const antwort = o && o.nr === 1 ? `${kennung} ja` : `${kennung} ${o?.nr}`;
+  if (!o) return { ok: false, text: `${kennung}: Option ${option} gibt es nicht (vorhanden: ${v.optionen.map(x => x.nr).join(', ')}).` };
+  const mails = Array.isArray(o.mails) ? o.mails : [];
+  if (!mails.length) return { ok: false, text: `${kennung}: Zu Option ${option} ist keine Mail vorbereitet.` };
+  const teile = mails.map((m, i) => [
+    mails.length > 1 ? `Mail ${i + 1} von ${mails.length}` : null,
+    `An: ${m.an ?? ''}`, `Betreff: ${schwaerzeMailText(m.betreff)}`, '', schwaerzeMailText(m.text),
+  ].filter(x => x !== null).join('\n'));
+  let text = `${kennung} · Option ${o.nr} – so würde die Mail aussehen (Kundendaten ausgeblendet, es wurde nichts gesendet):\n\n${teile.join('\n\n———\n\n')}\n\nZum Bestellen: „${antwort}“.`;
+  if (text.length > VORSCHAU_MAX) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${antwort}“.`;
+  return { ok: true, text };
 }
 
 // ---------------------------------------------------------------- Entscheidung merken (Telegram-Prozess)
