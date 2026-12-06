@@ -130,13 +130,14 @@ class Historie(unittest.TestCase):
             self.assertEqual(Path(ordner, "kaputt.csv").read_bytes(), kaputt)
             self.assertEqual(f.historie_kuerzen(ordner, alt, date(2026, 9, 1), "neu.csv"), [])  # zweiter Lauf: nichts mehr zu tun
 
-    def test_datei_ganz_im_neuen_zeitraum_verschwindet_aus_dem_ordner(self):
+    def test_datei_ganz_im_neuen_zeitraum_bleibt_als_leere_sperre(self):
         with tempfile.TemporaryDirectory() as t:
             ordner, alt = Path(t, "bank-export"), Path(t, "bank-export-alt")
             ordner.mkdir()
             self.lege(ordner, "a.csv", [self.b(date(2026, 11, 20))])
             self.assertEqual(f.historie_kuerzen(ordner, alt, date(2026, 9, 1), "neu.csv"), ["a.csv"])
-            self.assertEqual(list(ordner.iterdir()), [])
+            self.assertEqual([p.name for p in ordner.iterdir()], ["a.csv"])
+            self.assertEqual(Path(ordner, "a.csv").read_text(encoding="utf-8-sig").strip(), ";".join(f.KOPF_NEU))
             self.assertEqual([p.name for p in alt.iterdir()], ["a.csv"])
 
     def test_alter_export_ohne_gegenkonto_spalte_bekommt_iban_aus_buchungstext(self):
@@ -243,6 +244,32 @@ class LueckenBleibenSichtbar(unittest.TestCase):
                                capture_output=True, text=True, cwd=Path(__file__).resolve().parent.parent)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(json.loads(r.stdout), "2026-05-20 bis 2026-12-03")
+
+
+WIEDERIMPORT = """
+import fs from 'node:fs';
+import { exporteHolen } from './operations/scripts/zahlung-sammeldatei.mjs';
+console.log(JSON.stringify(exporteHolen(process.argv[1], process.argv[2], process.argv[3])));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node fehlt")
+class Wiederimport(unittest.TestCase):
+    def test_geleerter_handexport_wird_nicht_erneut_aus_downloads_geholt(self):
+        with tempfile.TemporaryDirectory() as t:
+            ordner, alt, down = Path(t, "e"), Path(t, "alt"), Path(t, "down")
+            ordner.mkdir()
+            down.mkdir()
+            name = f"{EIGEN}_EUR_20-11-2026_0800.csv"
+            text = f.csv_text([{"betrag": Decimal("-10"), "date": date(2026, 11, 20), "applicant_name": "Muster AG"}], EIGEN)
+            Path(ordner, name).write_text(text, encoding="utf-8")
+            Path(down, name).write_text(text, encoding="utf-8")
+            f.historie_kuerzen(ordner, alt, date(2026, 9, 1), "neu.csv")
+            r = subprocess.run(["node", "--input-type=module", "-e", WIEDERIMPORT, str(ordner), EIGEN, str(down)],
+                               capture_output=True, text=True, cwd=Path(__file__).resolve().parent.parent)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(r.stdout), 0)
+            self.assertEqual(Path(ordner, name).read_text(encoding="utf-8-sig").count("\n"), 1)  # nur die Kopfzeile
 
 
 if __name__ == "__main__":

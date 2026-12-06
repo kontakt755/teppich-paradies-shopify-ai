@@ -220,7 +220,7 @@ def historie_kuerzen(ordner, alt, von, ausser):
     `von`; was im Zeitraum liegt, steht jetzt frisch in der neuen Datei und wird aus der alten gestrichen (sonst
     zaehlte der Zahlungsabgleich es doppelt). Jede alte Datei bleibt eine eigene Datei: der Leser erkennt Luecken
     zwischen Exporten an deren Zeitspannen, ein zusammengelegter Export wuerde sie verdecken. Das Original geht
-    unveraendert nach alt/. Bleibt nichts uebrig, verschwindet die Datei aus dem Ordner. Andere Formate (Handexport
+    unveraendert nach alt/. Bleibt nichts uebrig, bleibt eine Datei nur mit Kopfzeile als Sperre gegen den Wiederimport aus Downloads. Andere Formate (Handexport
     mit anderen Spalten, CAMT, PDF) und unlesbare Dateien bleiben unangetastet. Rueckgabe: Namen der gekuerzten Dateien."""
     gekuerzt = []
     if not ordner.is_dir():
@@ -248,13 +248,12 @@ def historie_kuerzen(ordner, alt, von, ausser):
         # Erst das Original sichern, dann ersetzen: bricht etwas ab, geht keine Buchung verloren.
         alt.mkdir(parents=True, exist_ok=True)
         frei_in(alt, p.name).write_bytes(roh)
-        if bleiben:
-            temp = ordner / f".{p.name}.{os.getpid()}.tmp"
-            temp.write_text(zeilen_text(bleiben), encoding="utf-8")
-            os.chmod(temp, 0o600)
-            os.replace(temp, p)
-        else:
-            p.unlink()
+        # Auch ohne Buchungen bleibt die Datei (nur Kopfzeile) liegen: sie sperrt den Wiederimport desselben Handexports
+        # aus Downloads (exporteHolen kopiert nur, was im Ordner noch nicht heisst) und zaehlt als leerer Export nicht mit.
+        temp = ordner / f".{p.name}.{os.getpid()}.tmp"
+        temp.write_text(zeilen_text(bleiben), encoding="utf-8")
+        os.chmod(temp, 0o600)
+        os.replace(temp, p)
         gekuerzt.append(p.name)
     return gekuerzt
 
