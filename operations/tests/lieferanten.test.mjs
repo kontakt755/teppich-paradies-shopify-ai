@@ -648,9 +648,9 @@ test('Lexikon-Produkt: Schnellzugriff nur an Varianten ohne Direkt- und Suchlink
 
 // ------------------------------------------- Teppich nach Mass: Zuschnitt, Ketteln, Kunde
 
-function massteppichModell({ mitEinfassungAmTeppich = true, masse = '250 × 310 cm', form = 'Rechteck', quantity = 775, route = 'SUPPLIER_TO_TP' } = {}) {
+function massteppichModell({ mitEinfassungAmTeppich = true, masse = '250 × 310 cm', form = 'Rechteck', quantity = 775, route = 'SUPPLIER_TO_TP', einkaufExtra = [] } = {}) {
   const teppich = zeile({ id: 20, sku: null, title: 'Testteppich nach Maß', variantTitle: 'Sandbeige (036)', quantity, preis: '0.39',
-    einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '036'], ['bestelleinheit', 'lfm'], ['route', route]],
+    einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '036'], ['bestelleinheit', 'lfm'], ['route', route], ...einkaufExtra],
     custom: [['preis_pro_001_qm', 'true']],
     attrs: [
       ...(mitEinfassungAmTeppich ? [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Kante umlaufend', value: '11,20 m' }, { key: 'Garn', value: 'Ton in Ton' }] : []),
@@ -1255,4 +1255,42 @@ test('Kettelpuffer: weitere Formen bekommen die Zugabe auf das umschliessende Re
   assert.equal(z('150 × 150 cm (Viertelkreis)'), '153 × 153 cm');
   assert.equal(z('200 × 300 cm (Oval mit geraden Seiten)'), '203 × 303 cm');
   assert.equal(kettelZuschnitt(['Fertigmaß: 200 × 200 cm (Sechseck)']).form, 'Sechseck');
+});
+
+// ------------------------------------------- Grosshandelsname und Kollektionen ohne Raummass (Inhaber 06.12.2026)
+
+const SPRINT = [['lieferant_produktname', 'Teppichboden Testflor 400 cm Sprint 027'], ['lieferant_kollektion', 'Sprint 027']];
+const STAMM_SPRINT = mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: ['Sprint'] } });
+
+test('Grosshandelsname steht in jeder Warenposition, ohne ihn bleibt die Mail wie bisher', () => {
+  const mit = bestellmail({ modell: massteppichModell({ einkaufExtra: SPRINT }), lieferant: 'A', ziel: 'laden', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
+  assert.match(mit.text, /\n {3}Bezeichnung: Teppichboden Testflor 400 cm Sprint 027\n {3}Menge:/);
+  const ohne = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'laden', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
+  assert.equal(ohne.text.includes('Bezeichnung:'), false);
+});
+
+test('Kollektion ohne Raummass: volle Rollenbreite + 5 cm Puffer auf der Laenge, in Laufmetern', () => {
+  const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: SPRINT });
+  const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
+  assert.match(mail.text, /Menge: 4,24 lfm in voller Rollenbreite 400 cm \(Zuschnitt 424 cm Länge\)/);
+  assert.match(mail.text, /Zuschnittmaß: volle Rollenbreite 400 cm × 424 cm Länge\n {3}Ohne Einfassung – bitte in voller Rollenbreite abschneiden, nicht ketteln/);
+  assert.equal(/309 × 422|Fertigmaß: 306/.test(mail.text), false, 'kein Raummass-Zuschnitt, kein Fertigmass beim Lieferanten');
+  assert.deepEqual(mail.kettelPuffer.map(v => v.zuschnittmass), ['volle Rollenbreite 400 cm × 424 cm Länge']);
+  assert.deepEqual(mail.fehlt, []);
+  // Andere Kollektion beim selben Lieferanten: Raummass wie bisher (Fertigmass + 3 cm).
+  const normal = bestellmail({ modell: massteppichModell({ masse: '306 × 419 cm' }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
+  assert.match(normal.text, /Zuschnittmaß: 309 × 422 cm \(Rechteck\)/);
+});
+
+test('Kollektion ohne Raummass: passt das Fertigmass nicht in die Rolle, wird nicht bestellt', () => {
+  const mail = bestellmail({ modell: massteppichModell({ masse: '450 × 500 cm', einkaufExtra: SPRINT }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
+  assert.match(mail.fehlt.flatMap(f => f.gruende).join(' '), /Kollektion ohne Raummaß: Fertigmaß .* passt nicht in die Rollenbreite 400 cm/);
+});
+
+test('Stammdaten: ohneRaummass nur als Textliste, Puffer 0-30 cm, sonst 5 cm', () => {
+  assert.deepEqual(STAMM_SPRINT.lieferanten.A.ware.ohneRaummass, ['Sprint']);
+  assert.equal(STAMM_SPRINT.lieferanten.A.ware.ohneRaummassPufferCm, 5);
+  assert.deepEqual(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: 'Sprint' } }).lieferanten.A.ware.ohneRaummass, []);
+  assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 8 } }).lieferanten.A.ware.ohneRaummassPufferCm, 8);
+  assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 99 } }).lieferanten.A.ware.ohneRaummassPufferCm, 5);
 });

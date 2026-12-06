@@ -46,3 +46,41 @@ export function kettelZuschnitt(ausfuehrung = []) {
     form: teile[2] ?? null, breiteCm, laengeCm,
   };
 }
+
+/**
+ * Kollektionen ohne Raummass (Inhaber 06.12.2026): Der Lieferant schneidet dort nur in voller Rollenbreite ab.
+ * Fuer den Kettler wird dann die volle Breite bestellt und die Laenge mit eigenem Puffer (Stammdaten
+ * ware.ohneRaummassPufferCm, Standard 5 cm). Quer zur Rolle liegt die Seite, die in die Rollenbreite passt; passen
+ * beide, die laengere (weniger Laufmeter). Ergebnis wie kettelZuschnitt, dazu `volleBreite: true`, `lfm` und `rolleCm`;
+ * `{ fehler }`, wenn es nicht passt; null ohne lesbares Fertigmass.
+ */
+export const OHNE_RAUMMASS_PUFFER_CM = 5;
+export function volleBreiteZuschnitt(ausfuehrung = [], rolleCm, pufferCm = OHNE_RAUMMASS_PUFFER_CM) {
+  const z = kettelZuschnitt(ausfuehrung);
+  if (!z) return null;
+  const rolle = Number(rolleCm);
+  if (!(rolle > 0)) return { fehler: 'Rollenbreite unbekannt – volle Breite nicht berechenbar' };
+  const w = z.breiteCm - KETTEL_PUFFER_CM;
+  const l = z.laengeCm - KETTEL_PUFFER_CM;
+  const passend = [w, l].filter(s => s <= rolle);
+  if (!passend.length) return { fehler: `Fertigmaß ${z.fertig} passt nicht in die Rollenbreite ${cm(rolle)} cm` };
+  const quer = Math.max(...passend);
+  const laenge = (quer === w ? l : w) + Number(pufferCm);
+  return {
+    ...z, volleBreite: true, rolleCm: rolle, laengeCm: laenge, breiteCm: rolle, lfm: Math.round(laenge) / 100,
+    zuschnitt: `volle Rollenbreite ${cm(rolle)} cm × ${cm(laenge)} cm Länge`,
+  };
+}
+
+/** Gehoert die Position zu einer Kollektion ohne Raummass? Vergleich ohne Gross-/Kleinschreibung als Teilstring. */
+export const ohneRaummass = (p, liste = []) => {
+  const text = `${p?.kollektion ?? ''} ${p?.grosshandelsname ?? ''}`.toLowerCase();
+  return liste.some(k => k && text.includes(String(k).toLowerCase()));
+};
+
+/** Rollenbreite in cm: bekannt aus der Position, sonst aus dem Grosshandelsnamen ("… 400 cm …"). */
+export const rolleAusPosition = p => {
+  if (Number(p?.ausRolleCm) > 0) return Number(p.ausRolleCm);
+  const m = String(p?.grosshandelsname ?? '').match(/(?:^|\D)([2-6]\d{2})\s?cm\b/);
+  return m ? Number(m[1]) : null;
+};
