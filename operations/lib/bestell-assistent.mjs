@@ -486,19 +486,22 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
 const VORSCHAU_MAX = 3500;
 const ANSCHRIFT_PLATZHALTER = '   [Kundenanschrift – steht in der echten Mail]';
 /** Kundendaten schwaerzen, weil die Vorschau per Telegram geht: Name hinter der Kommission, Anschriftsbloecke, Telefon. */
+const ANSCHRIFT_KOPF = /Lieferanschrift|\ban (?:die Baustelle|unseren Kunden|unsere Kunden)\s*:\s*$/i;
 export function schwaerzeMailText(text) {
   const zeilen = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
   const aus = [];
   for (let i = 0; i < zeilen.length; i++) {
     let z = zeilen[i];
-    if (/Lieferanschrift/i.test(z)) {
-      aus.push(/^\s*Lieferanschrift\s*:\s*\S/.test(z) ? '   Lieferanschrift:' : z.replace(/\s+$/, ''));
-      aus.push(ANSCHRIFT_PLATZHALTER);
-      while (i + 1 < zeilen.length && /^\s+\S/.test(zeilen[i + 1])) i++;
+    if (ANSCHRIFT_KOPF.test(z)) {
+      // Kopfzeile bleibt (ohne Inhalt hinter dem Doppelpunkt), der Block bis zur naechsten Leerzeile entfaellt - eingerueckt oder nicht.
+      aus.push(z.replace(/(Lieferanschrift\s*:)\s*\S.*$/i, '$1').replace(/\s+$/, ''));
+      let n = 0;
+      while (i + 1 < zeilen.length && zeilen[i + 1].trim() !== '') { i++; n++; }
+      if (n || /Lieferanschrift\s*:\s*$/i.test(z)) aus.push(ANSCHRIFT_PLATZHALTER);
       continue;
     }
     if (/\bTel\./i.test(z)) continue;
-    z = z.replace(/^(\s*Kommission:\s*#?\d+)\b.*$/, '$1');
+    z = z.replace(/^(\s*Kommission:\s*#?\w+)\b.*$/, '$1');
     aus.push(z);
   }
   return aus.join('\n');
@@ -517,6 +520,8 @@ export function mailVorschau(privat, { nr, option = 1 } = {}) {
   if (v.ruht) return { ok: false, text: `${kennung}: Dieser Vorschlag ruht („${v.ruht.art === 'selbst' ? 'selbst' : 'später'}“), keine Mail vorbereitet.` };
   if (v.nurHinweis || !Array.isArray(v.optionen) || !v.optionen.length) return { ok: false, text: `${kennung}: Hier gibt es keine Mail vorzuschauen${v.grundHinweis ? ` (${String(v.grundHinweis).slice(0, 160)})` : ''}.` };
   const o = v.optionen.find(x => x.nr === Number(option));
+  // „B2 ja“ wählt immer Option 1; jede andere Option wird mit ihrer Nummer bestellt („B2 2“).
+  const antwort = o && o.nr === 1 ? `${kennung} ja` : `${kennung} ${o?.nr}`;
   if (!o) return { ok: false, text: `${kennung}: Option ${option} gibt es nicht (vorhanden: ${v.optionen.map(x => x.nr).join(', ')}).` };
   const mails = Array.isArray(o.mails) ? o.mails : [];
   if (!mails.length) return { ok: false, text: `${kennung}: Zu Option ${option} ist keine Mail vorbereitet.` };
@@ -524,8 +529,8 @@ export function mailVorschau(privat, { nr, option = 1 } = {}) {
     mails.length > 1 ? `Mail ${i + 1} von ${mails.length}` : null,
     `An: ${m.an ?? ''}`, `Betreff: ${schwaerzeMailText(m.betreff)}`, '', schwaerzeMailText(m.text),
   ].filter(x => x !== null).join('\n'));
-  let text = `${kennung} · Option ${o.nr} – so würde die Mail aussehen (Kundendaten ausgeblendet, es wurde nichts gesendet):\n\n${teile.join('\n\n———\n\n')}\n\nZum Bestellen: „${kennung} ja“.`;
-  if (text.length > VORSCHAU_MAX) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${kennung} ja“.`;
+  let text = `${kennung} · Option ${o.nr} – so würde die Mail aussehen (Kundendaten ausgeblendet, es wurde nichts gesendet):\n\n${teile.join('\n\n———\n\n')}\n\nZum Bestellen: „${antwort}“.`;
+  if (text.length > VORSCHAU_MAX) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${antwort}“.`;
   return { ok: true, text };
 }
 

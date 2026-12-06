@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { aufbereiten } from '../lib/bestelluebersicht.mjs';
-import { pruefeStammdaten } from '../lib/lieferanten.mjs';
+import { pruefeStammdaten, bestellmail } from '../lib/lieferanten.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
 import { leseAlle, positionKey, auftragsstatusPfad, setzeStatusPositionen } from '../lib/auftragsstatus.mjs';
 import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
 import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
-  bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau,
+  bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau, schwaerzeMailText,
 } from '../lib/bestell-assistent.mjs';
 import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte, postfachBefund, MAX_TREFFER_JE_SUCHE } from '../lib/bestell-postfachabgleich.mjs';
 
@@ -799,4 +799,53 @@ test('mailVorschau: unbekannt, ruhend, nur Hinweis, fehlende Option; lange Mails
   assert.ok(lang.text.length <= 3600);
   assert.match(lang.text, /gekürzt/);
   assert.equal(mailVorschau(fs.mkdtempSync(path.join(os.tmpdir(), 'tp-leer-')), { nr: 1 }).ok, false, 'keine Vorschlagsdatei');
+});
+
+// ---------------------------------------------------------------- Mail-Vorschau mit echten Vorlagen (Codex-Review #2711)
+
+const KUNDENWERTE = ['Erika Testkundin', 'Testkundin', 'Teststraße', '12345', 'Teststadt', '5550123', '170', 'Tel.'];
+const ohneKunde = (text, wo) => { for (const w of KUNDENWERTE) assert.equal(text.includes(w), false, `"${w}" steht in ${wo}`); };
+
+test('mailVorschau: echte Vorlagen (Kunde, Baustelle, Sie und Du) enthalten keinen Kundenwert', () => {
+  const modell = aufbereiten({ orders: [bestellung(1, [paket])] }, { jetzt: JETZT });
+  for (const duzen of [false, true]) {
+    const st = stammdaten(x => { x.lieferanten.A.mail = { anrede: 'Hallo Testperson,', duzen }; return x; });
+    const roh = bestellmail({ modell, lieferant: 'A', art: 'ware', ziel: 'kunde', stammdaten: st, jetzt: JETZT }).mails[0].text;
+    assert.match(roh, /Erika Testkundin/, 'Testannahme: die Vorlage enthaelt den Kunden');
+    const v = schwaerzeMailText(roh);
+    ohneKunde(v, `Kunde duzen=${duzen}`);
+    assert.match(v, /\[Kundenanschrift/);
+  }
+  const baustelle = zeile({ id: 7, sku: 'TEST-A-7', title: 'Testdiele', variantTitle: 'Natur', quantity: 1,
+    einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-4711'], ['farbnummer', '012'], ['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_SITE']], custom: [['qm_pro_paket', '2,2']] });
+  const m2 = aufbereiten({ orders: [bestellung(1, [baustelle])] }, { jetzt: JETZT });
+  for (const duzen of [false, true]) {
+    const st = stammdaten(x => { x.lieferanten.A.mail = { anrede: 'Hallo Testperson,', duzen }; return x; });
+    const roh = bestellmail({ modell: m2, lieferant: 'A', art: 'ware', stammdaten: st, jetzt: JETZT }).mails[0].text;
+    assert.match(roh, /Baustelle:/);
+    assert.match(roh, /Erika Testkundin/);
+    ohneKunde(schwaerzeMailText(roh), `Baustelle duzen=${duzen}`);
+  }
+});
+
+test('mailVorschau: Vorschlaege aus dem echten Ablauf zeigen keinen Kundenwert', t => {
+  const u = umgebung(t);
+  const a = u.finde(u.vorschlaege(), '#1001');
+  assert.ok(a.optionen.length >= 2);
+  for (const o of a.optionen) {
+    const r = mailVorschau(u.privat, { nr: a.nr, option: o.nr });
+    assert.equal(r.ok, true);
+    ohneKunde(r.text, `Option ${o.nr}`);
+  }
+});
+
+test('mailVorschau: Schlusszeile nennt die angesehene Option („B2 2“ waehlt genau Option 2)', t => {
+  const u = umgebung(t);
+  vorschlagDatei(u, [{ nr: 2, nurHinweis: false, ruht: null, optionen: [{ nr: 1, mails: [mail('eins')] }, { nr: 2, mails: [mail('zwei')] }, { nr: 3, mails: [mail('y'.repeat(6000))] }] }]);
+  assert.match(mailVorschau(u.privat, { nr: 2, option: 1 }).text, /Zum Bestellen: „B2 ja“\.$/);
+  assert.match(mailVorschau(u.privat, { nr: 2, option: 2 }).text, /Zum Bestellen: „B2 2“\.$/);
+  const lang = mailVorschau(u.privat, { nr: 2, option: 3 }).text;
+  assert.match(lang, /gekürzt/);
+  assert.match(lang, /Zum Bestellen: „B2 3“\.$/);
+  assert.deepEqual(erkenneBefehl('B2 2', { bekannt: [2] }).befehle.map(b => [b.nr, b.aktion, b.option]), [[2, 'option', 2]]);
 });
