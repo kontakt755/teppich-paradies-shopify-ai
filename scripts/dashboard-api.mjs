@@ -3631,7 +3631,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Versand vorbereiten: "Unterlagen geholt" (Kopieren) und "Entwurf anlegen" - buchen nie, senden nie.
       if (aktion === 'versandVorbereitet') {
         if (!['kopiert', 'entwurf'].includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert oder entwurf) sind Pflicht');
-        versandMarkiereVorbereitet(privatDirPath || privatDir(), String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : null, { jetzt: now() });
+        const dirV = privatDirPath || privatDir();
+        const kV = this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
+        versandMarkiereVorbereitet(dirV, String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : null, { jetzt: now(), kandidat: kV });
         return { ok: true };
       }
       if (aktion === 'versandEntwurf') {

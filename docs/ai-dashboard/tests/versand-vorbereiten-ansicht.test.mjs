@@ -1,7 +1,8 @@
 // Reiter "Versand" (ansichten/einkauf/versand-vorbereiten.mjs): reine HTML-Bausteine ohne DOM. Nur erfundene Daten.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { versandKarteHtml, versandVorbereitenHtml } from '../ansichten/einkauf/versand-vorbereiten.mjs';
+import fs from 'node:fs';
+import { versandKarteHtml, versandVorbereitenHtml, versandVorbereiten, verwerfeVersandVorbereiten } from '../ansichten/einkauf/versand-vorbereiten.mjs';
 
 const block = (extra = {}) => ({
   felder: [{ label: 'Empfänger', wert: 'Erika Beispielkunde' }, { label: 'Telefon (für Avis und Zusteller)', wert: '' }, { label: 'Referenz', wert: '#1271' }],
@@ -77,4 +78,19 @@ test('Reiter: Ladezustand, nicht verfuegbar, leer, bereit und bald fertig getren
   assert.match(h, /Versandtarife fehlen/);
   assert.match(h, /<details class="vv-bald"><summary>1 Bestellung wird bald fertig/);
   assert.match(h, /Gekauft oder gesendet wird hier nie etwas/);
+});
+
+test('Zwischenspeicher: wird beim Aktualisieren und nach Statusaenderungen verworfen, nicht nur beim Abmelden', () => {
+  versandVorbereiten.daten = { verfuegbar: true, kandidaten: [] };
+  versandVorbereiten.laedt = true;
+  verwerfeVersandVorbereiten();
+  assert.equal(versandVorbereiten.daten, null);
+  assert.equal(versandVorbereiten.laedt, false);
+  // "Jetzt aktualisieren" leert ihn ueber verwirfDatenspeicher, Statuswechsel anderer Reiter ueber ladeStandNeu (Ereignis).
+  const aktualisierung = fs.readFileSync(new URL('../bausteine/aktualisierung.mjs', import.meta.url), 'utf8');
+  assert.match(aktualisierung, /export function verwirfDatenspeicher\(\) \{[\s\S]*?verwerfeVersandVorbereiten\(\);/);
+  const fluss = fs.readFileSync(new URL('../ansichten/einkauf/auftragsfluss.mjs', import.meta.url), 'utf8');
+  assert.match(fluss, /dispatchEvent\(new Event\('tp-auftragsstand-geaendert'\)\)/);
+  const ansicht = fs.readFileSync(new URL('../ansichten/einkauf/versand-vorbereiten.mjs', import.meta.url), 'utf8');
+  assert.match(ansicht, /addEventListener\('tp-auftragsstand-geaendert', verwerfeVersandVorbereiten\)/);
 });

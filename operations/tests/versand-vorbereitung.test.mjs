@@ -379,9 +379,21 @@ test('Unklar, nicht gebucht, abgelehnt: nie wiederholt, immer gemeldet; "laeuft"
   const z = leseZustand(privat);
   z.befehle[id] = { status: 'laeuft', am: JETZT.toISOString() };
   fs.writeFileSync(vorbereitungPfad(privat), JSON.stringify(z));
+  z.befehle[id] = { status: 'laeuft', am: JETZT.toISOString(), nr: 'V1', bestellung: '#1271' };
+  fs.writeFileSync(vorbereitungPfad(privat), JSON.stringify(z));
   const b = bucher();
+  // Neustart: einmal als unklar gemeldet (mit Nummer und Bestellung), nie gebucht, danach nicht noch einmal gemeldet.
+  const lauf = (await verarbeiteBefehle({ ...basisOpt, buche: b.buche })).ergebnisse;
+  assert.deepEqual(lauf.map(e => e.status), ['unklar']);
+  assert.match(lauf[0].text, /V1 · #1271.*unklar.*nicht noch einmal senden/);
+  assert.equal(befehlRueckmeldung(lauf).includes('✗'), true);
+  assert.equal(leseZustand(privat).befehle[id].status, 'unklar');
   assert.equal((await verarbeiteBefehle({ ...basisOpt, buche: b.buche })).ergebnisse.length, 0);
   assert.equal(b.aufrufe.length, 0);
+  // Der Bericht zeigt den Fall unter "Prüfen", bis er aus dem Zeitfenster faellt.
+  const r = versandFuerBericht(privat, new Date(JETZT.getTime() + 60_000));
+  assert.equal(r.probleme.length, 1);
+  assert.match(formatiereVersandBericht(r).join('\n'), /Prüfen:\nV1 · #1271 · Buchung unklar/);
 });
 
 test('Befehl ohne passende Bestellung oder ohne versandbereite Ware: nichts gebucht, gemeldet', async (t) => {
@@ -409,7 +421,7 @@ test('Bericht: heute versenden, wartet auf Nummer, gebucht; Zeilen ohne Namen un
   const s = { ...status([11]), [`gid://shopify/Order/2::${LI(21)}`]: { status: 'geliefert', geliefertAm: '2026-12-04T08:00:00Z' } };
   const liste = versandKandidaten({ privat, jetzt: JETZT, auftraege: [a, b], statusAlle: s });
   await bereiteVor({ privat, kandidaten: liste, auftraege: [a, b], jetzt: JETZT });
-  markiereVorbereitet(privat, 'gid://shopify/Order/2', 'kopiert', 'GLS', { jetzt: JETZT });
+  markiereVorbereitet(privat, 'gid://shopify/Order/2', 'kopiert', 'GLS', { jetzt: JETZT, kandidat: liste.find(k => k.orderId === 'gid://shopify/Order/2') });
   await bereiteVor({ privat, kandidaten: versandKandidaten({ privat, jetzt: JETZT, auftraege: [a, b], statusAlle: s }), auftraege: [a, b], jetzt: JETZT });
   const r = versandFuerBericht(privat, new Date(JETZT.getTime() + 60_000));
   assert.deepEqual(r.heute.map(e => e.nr), ['V1']);
@@ -442,4 +454,81 @@ test('Zustand: kaputte Datei wirft statt ueberschrieben zu werden; bewerteAuftra
   assert.equal(fs.readFileSync(vorbereitungPfad(privat), 'utf8'), '{kaputt');
   assert.equal(bewerteAuftrag(null, {}), null);
   assert.equal(bewerteAuftrag(auftrag(), status([11])).bereit, true);
+});
+
+test('Folgelieferung: nach Teilversand gilt der alte Entwurf nicht mehr, ein neuer entsteht (anderer Fingerabdruck)', async (t) => {
+  const privat = tmp(t);
+  fs.mkdirSync(path.join(privat, 'versandkosten'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'versandkosten', 'portale.json'), JSON.stringify({ auftragsmail: { GEL: 'gel@beispiel.test' } }));
+  const lang = n => position(n, { ausfuehrung: ['Fertigmaß: 400 × 500 cm'] });
+  const a = auftrag({ positionen: [lang(11), lang(12)] });
+  const abgelegt = [];
+  const ablegen = async (_z, daten) => { abgelegt.push(daten); };
+  const zugang = { absender: 'a@beispiel.test', absenderName: 'Laden' };
+  // Erst nur Position 11 da: Entwurf 1.
+  let liste = kandidaten(privat, a, status([11]));
+  assert.equal(liste[0].weg.weg, 'GEL');
+  await bereiteVor({ privat, kandidaten: liste, auftraege: [a], zugangLesen: () => zugang, ablegen, jetzt: JETZT });
+  assert.equal(abgelegt.length, 1);
+  liste = kandidaten(privat, a, status([11]));
+  assert.equal(liste[0].entwurf, true);
+  assert.equal(liste[0].vorbereitet, true);
+  // Teilversand gebucht, jetzt ist Position 12 angekommen: gleiche Bestellung, anderer Stand.
+  const s2 = { ...status([11], 'raus'), ...status([12]) };
+  liste = kandidaten(privat, a, s2);
+  assert.equal(liste[0].entwurf, false, 'alter Entwurf gilt nicht fuer die Folgelieferung');
+  assert.equal(liste[0].aelterEntwurf, true);
+  assert.equal(liste[0].nurTagGeaendert, false);
+  assert.equal(liste[0].vorbereitet, false, 'wieder unter "heute versenden"');
+  assert.deepEqual(liste[0].lineItemIds, [LI(12)]);
+  await bereiteVor({ privat, kandidaten: liste, auftraege: [a], zugangLesen: () => zugang, ablegen, jetzt: JETZT });
+  assert.equal(abgelegt.length, 2, 'neuer Entwurf fuer die Folgelieferung');
+  assert.equal(kandidaten(privat, a, s2)[0].entwurf, true);
+  // Nur der Abholtag wechselt: die Karte meldet den alten Entwurf, es entsteht aber nicht von selbst ein dritter.
+  const morgen = new Date(JETZT.getTime() + 4 * 86400_000); // Dienstag
+  liste = versandKandidaten({ privat, jetzt: morgen, auftraege: [a], statusAlle: s2 });
+  assert.equal(liste[0].entwurf, false);
+  assert.equal(liste[0].nurTagGeaendert, true);
+  await bereiteVor({ privat, kandidaten: liste, auftraege: [a], zugangLesen: () => zugang, ablegen, jetzt: morgen });
+  assert.equal(abgelegt.length, 2);
+  // "Unterlagen kopiert" gilt ebenfalls nur fuer den Stand der Karte.
+  const gls = auftrag({ positionen: [position(11), position(12)] });
+  const l1 = kandidaten(privat, gls, status([11]));
+  markiereVorbereitet(privat, ORDER, 'kopiert', 'GLS', { jetzt: JETZT, kandidat: l1[0] });
+  assert.equal(kandidaten(privat, gls, status([11]))[0].vorbereitet, true);
+  assert.equal(kandidaten(privat, gls, { ...status([11], 'raus'), ...status([12]) })[0].vorbereitet, false);
+});
+
+test('Packstuecke: nie "gemessen", Maße aus Artikeldaten bleiben "geschätzt" und verlangen Nachmessen und Nachwiegen', (t) => {
+  const privat = tmp(t);
+  const voll = () => ({ laengeCm: 202, breiteCm: 15, hoeheCm: 15, gewichtKg: 12, quelle: 'Artikeldaten' });
+  const [k] = kandidaten(privat, auftrag(), status([11]), { packFuer: voll, tarif: basis().t });
+  assert.equal(k.packstuecke.every(p => p.gemessen === false && p.fehlt.length === 0), true);
+  assert.equal(k.weg.geschaetzt, true, 'auch bei vollstaendigen, aber abgeleiteten Werten');
+  const block = kopierBlock({ auftrag: auftrag(), kandidat: k });
+  assert.equal(block.hinweise.some(h => /nachmessen und nachwiegen/.test(h) && /ohne Verpackung/.test(h)), true);
+  const sp = speditionsText({ auftrag: auftrag(), kandidat: k, jetzt: JETZT });
+  assert.equal(sp.fehlt.includes('Maße/Gewicht nachmessen'), true);
+  assert.match(sp.text, /noch nicht gemessen/);
+});
+
+test('Mehrmengen: zehn Pakete sind zehn Packstuecke, die Anzahl bleibt zur Bestaetigung offen; Rolle (lfm) bleibt eine', (t) => {
+  const privat = tmp(t);
+  const pakete = position(11, { menge: 10, bestellmenge: { einheit: 'paket', menge: 10 }, kundenmenge: '10 Pakete', ausfuehrung: [] });
+  const a = auftrag({ positionen: [pakete] });
+  const voll = () => ({ laengeCm: 130, breiteCm: 20, hoeheCm: 10, gewichtKg: 15, quelle: 'Artikeldaten' });
+  const [k] = kandidaten(privat, a, status([11]), { packFuer: voll });
+  assert.equal(k.packstuecke.length, 10);
+  assert.equal(k.packstuecke.every(p => p.art === 'Paket' && p.anzahlOffen), true);
+  assert.equal(kopierBlock({ auftrag: a, kandidat: k }).text.includes('Anzahl Pakete: 10'), true);
+  assert.equal(kopierBlock({ auftrag: a, kandidat: k }).hinweise.some(h => /Anzahl bestätigen/.test(h)), true);
+  assert.match(speditionsText({ auftrag: a, kandidat: k, jetzt: JETZT }).text, /10 Packstücke/);
+  assert.equal(speditionsText({ auftrag: a, kandidat: k, jetzt: JETZT }).fehlt.includes('Anzahl der Pakete bestätigen'), true);
+  // Rolle in laufenden Metern: eine Rolle, Anzahl nicht offen.
+  const rolle = position(12, { menge: 5, bestellmenge: { einheit: 'lfm', menge: 5 } });
+  const [r] = kandidaten(privat, auftrag({ positionen: [rolle] }), status([12]));
+  assert.equal(r.packstuecke.length, 1);
+  assert.equal(r.packstuecke[0].anzahlOffen, false);
+  // Eine einzelne Position mit Menge 1 bleibt unauffaellig.
+  assert.equal(kandidaten(privat, auftrag(), status([11]))[0].packstuecke[0].anzahlOffen, false);
 });

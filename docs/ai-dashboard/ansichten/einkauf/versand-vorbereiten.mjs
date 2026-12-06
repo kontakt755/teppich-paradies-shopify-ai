@@ -20,11 +20,15 @@ import { VERSANDDIENSTE, versandRueckmeldung } from '../../lib/versand.mjs';
 import { ladeStandNeu } from './auftragsfluss.mjs';
 
 export const versandVorbereiten = { daten: null, laedt: false, fehler: null };
+// Jede Invalidierung zaehlt hoch: eine Antwort, die vor dem Verwerfen losgeschickt wurde, darf den Speicher nicht fuellen.
+let generation = 0;
 
 export function ensureVersandVorbereiten() {
   if (versandVorbereiten.daten || versandVorbereiten.laedt) return;
   versandVorbereiten.laedt = true;
+  const token = generation;
   fetchEinkauf('/api/einkauf/versand-vorbereitung').then((d) => {
+    if (token !== generation) return;
     versandVorbereiten.daten = d;
     versandVorbereiten.laedt = false;
     if (state.route.view === 'einkauf') render();
@@ -32,9 +36,9 @@ export function ensureVersandVorbereiten() {
 }
 
 async function neuLaden() {
-  versandVorbereiten.daten = null;
-  ensureVersandVorbereiten();
+  verwerfeVersandVorbereiten();
   await ladeStandNeu();
+  ensureVersandVorbereiten();
 }
 
 const WEG_WORT = { GLS: 'GLS-Paket', DHL: 'DHL (Packstation)', GEL: 'GEL', Spedition: 'Spedition' };
@@ -77,7 +81,7 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
       + `<textarea class="vv-text" readonly rows="14" aria-label="Auftragstext">${esc(u.spedition.text)}</textarea>`
       + `${lesend ? '' : `<p class="vv-aktionen"><button type="button" class="btn btn-sm" data-vv-kopieren="${esc(k.orderId)}" data-vv-weg="${esc(wegName)}">Text kopieren</button> `
         + `${k.entwurf ? `<a class="btn btn-sm" href="${esc(entwuerfeLink)}" target="_blank" rel="noopener noreferrer" data-vv-entwurf-offen="${esc(k.orderId)}">Entwurf öffnen</a>`
-          : u.auftragsmailDa ? `<button type="button" class="btn btn-sm" data-vv-entwurf="${esc(k.orderId)}">Entwurf anlegen</button>` : '<span class="small muted">Adresse der Spedition noch nicht hinterlegt – Text kopieren.</span>'}</p>`}</details>`
+          : u.auftragsmailDa ? `<button type="button" class="btn btn-sm" data-vv-entwurf="${esc(k.orderId)}">${k.aelterEntwurf ? 'Neuen Entwurf anlegen' : 'Entwurf anlegen'}</button>${k.aelterEntwurf ? ' <span class="small muted">Der ältere Entwurf im Postfach passt nicht mehr (Ware oder Abholtag geändert) – bitte löschen.</span>' : ''}` : '<span class="small muted">Adresse der Spedition noch nicht hinterlegt – Text kopieren.</span>'}</p>`}</details>`
     : '';
   const portal = k.portal ? `<a class="btn btn-sm" href="${esc(k.portal)}" target="_blank" rel="noopener noreferrer">${esc(wegName)}-Portal öffnen</a>` : '';
   const dienste = VERSANDDIENSTE.map(d => `<option${d === wegName ? ' selected' : ''}>${esc(d)}</option>`).join('');
@@ -179,5 +183,9 @@ export function versandVorbereitenAbsenden(e) {
   return true;
 }
 
-export function verwerfeVersandVorbereiten() { versandVorbereiten.daten = null; versandVorbereiten.laedt = false; }
-if (typeof window !== 'undefined') window.addEventListener('tp-sitzung-beendet', verwerfeVersandVorbereiten);
+export function verwerfeVersandVorbereiten() { generation += 1; versandVorbereiten.daten = null; versandVorbereiten.laedt = false; }
+if (typeof window !== 'undefined') {
+  window.addEventListener('tp-sitzung-beendet', verwerfeVersandVorbereiten);
+  // Statuswechsel in anderen Reitern (ladeStandNeu): Ware angekommen oder verschickt - die Versandliste ist veraltet.
+  window.addEventListener('tp-auftragsstand-geaendert', verwerfeVersandVorbereiten);
+}
