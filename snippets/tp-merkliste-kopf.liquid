@@ -1,0 +1,52 @@
+{%- doc -%}
+  Dezenter Zugang zur Merkliste im Kopf (Werkbank w-583): ein kleines Herz mit
+  Anzahl, erst sichtbar, wenn etwas gemerkt ist (assets/tp-merkliste.js blendet
+  es ein). Ohne Gemerktes bleibt der Kopf wie vorher, nichts verschiebt sich.
+  Das Herz ist dunkel, nie rot. Zugleich die unsichtbare Ansage fuer Screenreader
+  beim Merken (#tp-merken-live).
+{%- enddoc -%}
+<a
+  href="{{ routes.root_url | append: 'pages/merkliste' }}"
+  class="tp-merk-kopf header-actions__action"
+  data-tp-merk-kopf
+  aria-label="Merkliste"
+  hidden
+>
+  <svg class="tp-merk-kopf__herz" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 21s-8-4.9-9.6-10C1.3 7.4 3.5 4.5 6.7 4.5c2 0 3.7 1.1 5.3 3 1.6-1.9 3.3-3 5.3-3 3.2 0 5.4 2.9 4.3 6.5C20 16.1 12 21 12 21z"/></svg>
+  <span class="tp-merk-kopf__zahl" data-tp-merk-zahl aria-hidden="true"></span>
+</a>
+<span id="tp-merken-live" class="visually-hidden" role="status"></span>
+
+{% stylesheet %}
+  .tp-merk-kopf {
+    position: relative;
+    align-items: center;
+    gap: 2px;
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--tp-ink, #1d1a17);
+    text-decoration: none;
+  }
+
+  .tp-merk-kopf[hidden] {
+    display: none;
+  }
+
+  .tp-merk-kopf__herz {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+  }
+
+  .tp-merk-kopf__zahl {
+    font-size: var(--tp-fs-xs);
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .tp-merk-kopf:focus-visible {
+    outline: 2px solid var(--tp-ink, #1d1a17);
+    outline-offset: 2px;
+  }
+{% endstylesheet %}

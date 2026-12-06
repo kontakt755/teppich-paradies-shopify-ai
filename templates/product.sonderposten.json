@@ -255,6 +255,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -262,6 +268,7 @@
             "tp_sonderposten_daten",
             "divider_VJhene",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_bewertungsbeleg_zubehoer",
             "text_aEtTtq"
           ]
