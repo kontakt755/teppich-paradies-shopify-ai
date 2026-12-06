@@ -109,6 +109,45 @@
   min-height: calc(1.3em * 2);
   min-height: 2lh;
   hyphens: manual;
+  /* Laengere Titel (drei Zeilen) sprengten die Reserve, die Preise sprangen
+     (Service-Audit 06.12., Befund 8): auf zwei Zeilen begrenzen. Der volle Titel
+     bleibt im Text und im Link erhalten. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Karussellkarten wie die Karten im Kartenraster (snippets/tp-kartenraster):
+   weisser Grund, feiner Rahmen, Bild bis an den Rand. Vorher standen sie ohne
+   Rahmen neben den gerahmten Listenkarten derselben Seite. */
+.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content,
+.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content:hover {
+  --tp-karte-innen: 14px;
+  height: 100%;
+  background: #fff;
+  border: 1px solid var(--tp-linie, #e6e0d8);
+  border-radius: var(--tp-r-karte, 10px);
+  box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
+  padding: 0 var(--tp-karte-innen) var(--tp-karte-innen);
+  overflow: hidden;
+}
+
+@media screen and (min-width: 750px) {
+  .tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content {
+    --tp-karte-innen: 16px;
+  }
+}
+
+.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content > .card-gallery {
+  margin-inline: calc(-1 * var(--tp-karte-innen));
+  margin-block-end: 12px;
+  border-radius: 0;
+}
+
+.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .card-gallery :is(.product-media, .product-media-container, img) {
+  border-radius: 0;
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {

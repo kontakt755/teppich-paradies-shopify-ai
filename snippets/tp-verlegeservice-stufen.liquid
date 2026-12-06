@@ -328,6 +328,29 @@
     white-space: nowrap;
   }
 
+  /* Handy (Service-Audit 06.12., Befund 4B): Name und Wert stehen untereinander
+     auf einer linken Kante, die Marke "Zusatzleistung" haengt unter dem Namen
+     statt allein auf einer Zeile, der Wert nicht einzeln rechts. */
+  @media screen and (max-width: 749px) {
+    .tp-vs-kurz li {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
+    .tp-vs-kurz__wert {
+      align-items: flex-start;
+      margin-left: 0;
+      text-align: left;
+    }
+
+    .tp-vs-kurz .tp-vs-zusatz {
+      display: block;
+      width: fit-content;
+      margin: 4px 0 0;
+    }
+  }
+
   .tp-vs-preis {
     font-weight: 700;
     font-variant-numeric: tabular-nums;

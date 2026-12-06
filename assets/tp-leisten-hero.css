@@ -4,13 +4,15 @@
      Template gerendert, ihr stylesheet landet aber im gebuendelten Theme-CSS - der Kopf
      erbte dadurch fremde Abstaende. Die gemessenen Werte stehen jetzt hier, damit das
      Aussehen unveraendert bleibt und nicht an einer fremden Datei haengt. */
+  /* Seitenrand kommt von section--page-width; zusaetzlicher Innenabstand liess den
+     Kopf 20 px (Handy 16 px) weiter eingerueckt stehen als die Nachbarsektionen. */
   .tp-lhero {
-    padding: 8px 20px 40px;
+    padding: 8px 0 40px;
   }
 
   @media screen and (max-width: 749px) {
     .tp-lhero {
-      padding: 4px 16px 28px;
+      padding: 4px 0 28px;
     }
   }
 

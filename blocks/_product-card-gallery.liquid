@@ -136,9 +136,12 @@
   .tp-auslauf-plakette {
     display: inline-flex;
     align-items: center;
-    padding: 3px 8px;
+    padding: 3px 10px;
+    border: 1px solid var(--tp-linie-2, #d5cec4);
     border-radius: var(--tp-r-pille, 999px);
-    background: rgb(255 255 255 / 0.94);
+    /* Sand mit Rand statt Weiss: auf weissen Freistellern (Restrollen) stand das Wort
+       sonst ohne Kontur unter dem Bild und las sich wie ein loser Text (Service-Audit 06.12., Befund 5). */
+    background: var(--tp-flaeche-2, #f6f2ec);
     color: var(--tp-ink, #1d1a17);
     font-size: var(--tp-fs-xs);
     font-weight: 600;
@@ -148,6 +151,7 @@
   }
 
   .tp-auslauf-plakette--empfehlung {
+    border-color: var(--tp-ink, #1d1a17);
     background: var(--tp-ink, #1d1a17);
     color: #fff;
   }
