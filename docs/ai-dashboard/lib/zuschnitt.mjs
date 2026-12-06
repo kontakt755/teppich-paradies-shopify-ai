@@ -79,6 +79,12 @@ export function schnittMass(p) {
 
 const TON_RANG = { crit: 0, warn: 1, '': 2 };
 
+/** Bezahlte, offene echte Bestellungen aus /api/kunden/bestellungen - dieselbe Auswahl fuer die Ansicht und die Zuschnitt-Bitte. */
+export function zuschnittZeilen(daten) {
+  if (!daten?.verfuegbar || !Array.isArray(daten.zeilen)) return [];
+  return daten.zeilen.filter(z => z && !z.testbestellung && !z.storniert && !z.archiviert && z.offen !== false && z.fulfillmentstatus !== 'FULFILLED' && BEZAHLT.includes(z.zahlungsstatus));
+}
+
 /**
  * Stand der Seite "Noch zu schneiden": bezahlte, offene Bestellungen mit einer Unterlage aus der Liste.
  *   schneiden  Rolle liegt im Laden, noch nicht zugeschnitten
@@ -92,8 +98,7 @@ export function zuschnittStand({ daten, statusAlle = null, jetzt = new Date() } 
   const stand = { verfuegbar: false, schneiden: [], hier: [], bestellen: [], fehler: null };
   if (!daten?.verfuegbar || !Array.isArray(daten.zeilen)) return stand;
   const frisch = statusAlle?.positionen && typeof statusAlle.positionen === 'object' ? statusAlle.positionen : null;
-  for (const z of daten.zeilen) {
-    if (!z || z.testbestellung || z.storniert || z.archiviert || z.offen === false || z.fulfillmentstatus === 'FULFILLED' || !BEZAHLT.includes(z.zahlungsstatus)) continue;
+  for (const z of zuschnittZeilen(daten)) {
     const positionen = z.auftrag?.positionen || [];
     const eintragVon = q => (frisch ? frisch[`${z.orderId}::${q.lineItemId}`] : z.positionsstatus?.[q.lineItemId]) || null;
     for (const p of positionen) {
