@@ -7,6 +7,7 @@ import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from 'fs';
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), 'git-gh-guard.mjs');
 const FORCE = 'git ' + 'push --force';
@@ -99,7 +100,9 @@ for (const [erwartet, cmd] of FAELLE) {
     // gerade laufenden Deploy und blockiert Merges (eigener Test dafuer:
     // workflow/tests/deploy-fenster.test.mjs).
     cwd: tmpdir(),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
+    // TP_GUARD_REPO nur im Test: Das Repository des Guards ist sonst der echte
+    // Checkout mit echten Deploy-Fenstern. Ein Nicht-Repo = kein Deploy.
+    env: { ...process.env, CLAUDE_PROJECT_DIR: '', TP_GUARD_REPO: tmpdir() },
   });
   const got = r.stdout.trim() ? 'BLOCK' : 'DURCH';
   if (got !== erwartet) {
@@ -107,5 +110,24 @@ for (const [erwartet, cmd] of FAELLE) {
     console.log(`FEHLER erwartet=${erwartet} bekam=${got}  ${cmd.replace(/\n/g, ' \\n ')}`);
   }
 }
+// --- Deploy-Sperre unabhaengig vom Arbeitsordner (Werkbank w-556) ---
+// Sitzung startet ausserhalb des Projekts (cwd und CLAUDE_PROJECT_DIR ohne
+// Repository), das Repository des Guards hat aber ein offenes Deploy-Fenster.
+const repo = realpathSync(mkdtempSync(join(tmpdir(), 'guard-deploy-')));
+const git = (...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+git('init', '-q', '-b', 'main');
+git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x');
+mkdirSync(join(repo, '.workflow'));
+const merge = (guardRepo) => spawnSync('node', [HOOK], {
+  input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'gh pr merge 12' } }),
+  encoding: 'utf8',
+  cwd: tmpdir(),
+  env: { ...process.env, CLAUDE_PROJECT_DIR: tmpdir(), TP_GUARD_REPO: guardRepo },
+}).stdout.trim();
+const pruefe = (name, ok) => { if (!ok) { fehler++; console.log(`FEHLER ${name}`); } };
+pruefe('ohne Fenster muss der Merge durchgehen', merge(repo) === '');
+writeFileSync(join(repo, '.workflow/deploy-fenster.json'), JSON.stringify({ head: 'abc', pid: 1, host: 'x', startedAt: new Date().toISOString() }));
+pruefe('offenes Fenster, cwd ausserhalb des Repos: Merge muss blockiert werden', merge(repo).includes('Deploy'));
+
 console.log(`git-gh-guard: ${FAELLE.length} Faelle geprueft, ${fehler} Fehler.`);
 process.exit(fehler ? 1 : 0);
