@@ -48,7 +48,7 @@
 {%- endif -%}
 {%- if tp_ca_rest_qm > 0 -%}
   {%- capture tp_ca_rest_m_txt -%}{%- render 'tp-zahl-de', zahl: tp_ca_rest_m -%}{%- endcapture -%}
-  <p class="tp-card-aktion tp-card-aktion--rest">Noch {{ tp_ca_rest_qm }}&nbsp;m² · {{ tp_ca_rest_m_txt | strip }}&nbsp;m Restlänge</p>
+  <p class="tp-card-aktion tp-card-aktion--rest"><span class="tp-card-aktion__teil">Noch {{ tp_ca_rest_qm }}&nbsp;m²</span> <span class="tp-card-aktion__trenner" aria-hidden="true">·</span> <span class="tp-card-aktion__teil">{{ tp_ca_rest_m_txt | strip }}&nbsp;m Restlänge</span></p>
   {%- if tp_ca_kettel -%}
     <a class="tp-card-aktion__kettel" href="{{ tp_ca_kettel.url }}">Auch als Teppich nach Maß, <span class="tp-card-aktion__ende">gekettelt<span class="visually-hidden">: {{ tp_ca_kettel.title | escape }}</span>&nbsp;→</span></a>
   {%- endif -%}

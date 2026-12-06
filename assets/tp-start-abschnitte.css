@@ -613,6 +613,10 @@
 }
 [id$="__start_restrollen"] .product-card__content > a.contents { order: 1; }
 [id$="__start_restrollen"] .product-card__content > a.contents .text-block { padding-block-start: 0 !important; }
+/* Keine feste Hoehe fuer zwei Titelzeilen (Luecke unter einzeiligen Titeln): die Rollenbreite
+   haengt direkt am Titel, der Preisblock sitzt unten (margin-top: auto am Preis). Alle Karten
+   sind gleich hoch und Restmenge sowie Link haben feste Zeilen - die Preise stehen in einer Reihe. */
+[id$="__start_restrollen"] .product-card__content > a.contents [role='heading'] { min-height: 0; }
 [id$="__start_restrollen"] .product-card__content > a.contents p {
   margin: 0;
   font-size: var(--tp-fs-md);
@@ -632,7 +636,8 @@
 [id$="__start_restrollen"] .product-card__content > product-price,
 [id$="__start_restrollen"] .product-card__content > product-price.spacing-style {
   order: 3;
-  margin: var(--tp-abstand-3, 12px) 0 0;
+  margin: auto 0 0;
+  padding-top: var(--tp-abstand-3, 12px);
   font-size: var(--tp-fs-lg);
   font-variant-numeric: tabular-nums;
 }
@@ -640,8 +645,6 @@
 [id$="__start_restrollen"] .product-card__content > product-price .price-card-per-unit { font-size: var(--tp-fs-sm); font-weight: 400; }
 [id$="__start_restrollen"] .product-card__content > .tp-card-aktion__gruppe {
   order: 4;
-  flex: 1;
-  grid-template-rows: auto 1fr;
   gap: 0;
   margin-top: var(--tp-abstand-1, 4px);
 }
@@ -650,9 +653,11 @@
   font-weight: 400;
   color: var(--tp-ink-2, #4a443f);
   font-variant-numeric: tabular-nums;
-  /* Bricht am Handy nach dem Mittelpunkt um statt vor "Restlaenge". */
-  text-wrap: balance;
 }
+/* Restmenge als zwei feste Zeilen ohne Trennpunkt: "Noch 120 m²" / "30,00 m Restlaenge".
+   Mit Punkt blieb er am Handy verwaist am Zeilenende stehen. Gleiche Hoehe in jeder Karte. */
+[id$="__start_restrollen"] .tp-card-aktion--rest { flex-direction: column; align-items: flex-start; gap: 0; }
+[id$="__start_restrollen"] .tp-card-aktion--rest .tp-card-aktion__trenner { display: none; }
 /* Kettel-Link am Kartenfuss, durch eine Linie abgesetzt; ganze Zeile als Tippflaeche. */
 [id$="__start_restrollen"] .tp-card-aktion__kettel {
   align-self: end;
