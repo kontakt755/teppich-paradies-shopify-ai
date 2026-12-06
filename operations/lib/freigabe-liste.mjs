@@ -42,6 +42,7 @@ import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenEr
 import { liesNachlauf } from './bestell-nachlauf.mjs';
 import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
 import { liesEntwurf } from './zahlung-freigabe.mjs';
+import { liesLaden } from './notizbuch.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -72,6 +73,8 @@ export const ART_NACHTRAG = Object.freeze({
   aenderung: 'Ausschreibung geändert – prüfen',
   portal: 'Nachträge im Portal prüfen',
 });
+/** Notiz des Inhabers an den Laden (Telegram „gib das an den Laden“). */
+export const ART_LADEN = 'Notiz vom Inhaber an den Laden';
 /** Wie alt der letzte erfolgreiche Lauf hoechstens sein darf, bevor die Liste als unvollstaendig gilt. */
 export const AUSSCHREIBUNG_MAX_TAGE = 8;
 export const EINKAUF_MAX_STUNDEN = 26;
@@ -83,7 +86,7 @@ export class FreigabeFehler extends Error {}
 export class FreigabeVerboten extends FreigabeFehler {}
 
 /** Quellen, die die Rolle "mitarbeiter" sieht (Inhaber 2026-12-03). Alle anderen Arten bleiben beim Inhaber. */
-export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf']);
+export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden']);
 
 /**
  * Welche Quellen darf ein Benutzer sehen und bearbeiten? `null` = alle (Inhaber und Notzugang ohne Benutzer),
@@ -137,6 +140,7 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
   if (quelle === 'entwurf') return `Zu einer Kundenmail${am ? ` vom ${am}` : ''} liegt ein Antwort-Entwurf im Postfach. Lies ihn durch, ändere ihn bei Bedarf und sende ihn selbst ab.`;
   if (quelle === 'ausschreibung') return 'Neue öffentliche Ausschreibung in der Nähe gefunden. Ansehen und entscheiden, ob wir ein Angebot abgeben.';
   if (quelle === 'einkauf') return 'Die Bestellung ist bezahlt, aber bei mindestens einer Position ist noch offen, woher die Ware kommt. Im Auftrag klären und festhalten.';
+  if (quelle === 'laden') return `Notiz vom Inhaber an den Laden${am ? ` vom ${am}` : ''}. Erledigen und abhaken.`;
   if (quelle === 'nachtrag') return art === 'aenderung'
     ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
     : 'Im Portal einer Ausschreibung können neue Fragen oder Unterlagen stehen. Einmal nachsehen.';
@@ -407,6 +411,31 @@ const AKTUELL = {
   zahlung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 8 * 86_400_000,
 };
 
+/**
+ * Quelle 7 (Inhaber 2026-12-04, gebaut 06.12.): „gib das an den Laden“ aus dem Notizbuch im Telegram-Bot
+ * (notizbuch.mjs). Nur dieser ausdrueckliche Satz landet hier; das private Notizbuch bleibt draussen. Der Text
+ * steht auf der Karte, weil die Mitarbeiter ihn sonst nicht kennen. Abhakbar. Kein Herzschlag (steht nicht im
+ * Quellenstand): die Datei wird nur bei einer Nachricht geschrieben, Stille ist der Normalfall.
+ */
+function ladenQuelle(privat, jetzt) {
+  let daten;
+  try { daten = liesLaden(privat); } catch (e) {
+    throw new FreigabeFehler(`Laden-Notizen nicht lesbar: ${e instanceof SyntaxError ? 'laden.json beschädigt' : (e?.code || e?.message)}`);
+  }
+  const vorschlaege = daten.karten.map(k => ({
+    nummer: freigabeNummer('laden', k.id),
+    quelle: 'laden',
+    art: ART_LADEN,
+    zusatz: String(k.text || '').slice(0, 300),
+    klartext: klartextFuer('laden', null, { seit: k.angelegt }),
+    seit: k.angelegt,
+    link: '',
+    intern: true,
+    abhakbar: true,
+  }));
+  return { vorschlaege, zeit: jetzt.toISOString(), hinweis: null };
+}
+
 const QUELLEN = [
   { quelle: 'entwurf', name: 'Antwort-Entwürfe', lade: entwurfQuelle },
   { quelle: 'ausschreibung', name: 'Ausschreibungen', lade: ausschreibungQuelle },
@@ -414,6 +443,7 @@ const QUELLEN = [
   { quelle: 'nachlauf', name: 'Bestell-Nachlauf', lade: nachlaufQuelle },
   { quelle: 'nachtrag', name: 'Ausschreibungs-Nachträge', lade: nachtragQuelle },
   { quelle: 'zahlung', name: 'Sammelüberweisung', lade: zahlungQuelle },
+  { quelle: 'laden', name: 'Notizen an den Laden', lade: ladenQuelle, herzschlag: false },
 ];
 
 /**
@@ -425,13 +455,13 @@ export function alleVorschlaege(privat, jetzt = new Date(), { quellen: erlaubt =
   const vorschlaege = [];
   const fehler = [];
   const quellen = [];
-  for (const { quelle, name, lade } of QUELLEN) {
+  for (const { quelle, name, lade, herzschlag = true } of QUELLEN) {
     if (erlaubt && !erlaubt.includes(quelle)) continue; // gesperrte Quelle wird nicht gelesen, nicht gemeldet
     try {
       const r = lade(privat, jetzt);
       vorschlaege.push(...r.vorschlaege);
-      const ok = r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt) && !r.unsicher;
-      quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.unsicher || (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf'))) });
+      const ok = !herzschlag || (r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt) && !r.unsicher);
+      if (herzschlag) quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.unsicher || (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf'))) });
     } catch (e) {
       if (!(e instanceof FreigabeFehler)) throw e;
       fehler.push(`${name}: ${e.message}`);

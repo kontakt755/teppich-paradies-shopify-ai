@@ -22,7 +22,7 @@ try {
   if (!iban) throw new Error('auftraggeber.iban fehlt in zahlungen/konfiguration.json');
   const r = await auszugAbholen({ privat, iban });
   console.log(JSON.stringify({ zeit: new Date().toISOString(), ...r }));
-  if (r.antwortFehler) process.exitCode = 1;
+  if (r.antwortFehler || r.notizbuchFehler) process.exitCode = 1;
 } catch (e) {
   console.error(String(e?.message || e));
   process.exitCode = 1;

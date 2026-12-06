@@ -8,7 +8,9 @@
  * - Angenommen wird nur ein Dokument aus der hinterlegten chatId; alles andere wird still uebergangen.
  * - Pruefung: CSV, hoechstens MAX_BYTES, lesbar wie ein Bankexport (auszugLesen, keine unlesbare
  *   Buchung) und eigenes Konto (Spalte „IBAN Kontoinhaber“, ohne diese Spalte der Dateiname).
- * - Text- und Sprachnachrichten (lokal abgeschrieben, sprache.mjs) aus derselben chatId sind Antworten auf die Posteingang-Liste (posteingang-fragen.mjs).
+ * - Text- und Sprachnachrichten (lokal abgeschrieben, sprache.mjs) aus derselben chatId gehen zuerst an das private
+ *   Notizbuch (notizbuch.mjs: „Notiz:“, „Aufgabe:“, „Erinnere mich …“), sonst als Antwort an die Posteingang-Liste
+ *   (posteingang-fragen.mjs). Jeder Lauf ist zugleich der Takt des Notizbuchs (Erinnerungen, Morgenliste).
  * - Nichts wird ueberschrieben; gleicher Inhalt gilt als schon vorhanden.
  * - Antworten nennen nur Zahlen und Daten, nie IBAN oder Namen. Der Token erscheint nie in Fehlern.
  */
@@ -19,6 +21,7 @@ import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
 import { abschreiben as sprachText } from './sprache.mjs';
 import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
+import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
 
 export const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
 export const MAX_BYTES = 2_000_000; // ein Jahr Umsaetze sind rund 1 MB
@@ -118,7 +121,7 @@ async function dateiLaden(holen, token, fileId) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date() }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const { token, chatId } = telegram;
   let offset = leseOffset(privat);
@@ -143,24 +146,34 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       if (antwort.ok) ergebnis.angenommen += 1; else ergebnis.abgelehnt += 1;
       try { await senden({ token, chatId, text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
     } else if (m && String(m.chat?.id) === String(chatId) && ((typeof m.text === 'string' && !m.text.startsWith('/')) || m.voice || m.audio)) {
-      // Antwort auf die Posteingang-Liste (posteingang-fragen.mjs), getippt oder gesprochen, z. B. "1 ja 2 nein".
-      const liste = lies(listePfad(privat), null);
-      if (!liste?.punkte?.length) { ergebnis.uebergangen += 1; }
-      else {
-        let text = m.text;
-        let gehoert = '';
-        if (!text) {
-          const ton = m.voice || m.audio;
-          const geladen = ton.file_size > MAX_BYTES ? { zuGross: true } : await dateiLaden(holen, token, ton.file_id);
-          const r = geladen.zuGross ? { ok: false, grund: 'Sprachnachricht zu lang' } : abschreiben(geladen.bytes);
-          if (r.ok) { text = r.text; gehoert = `Gehört: „${r.text.slice(0, 300)}“\n`; }
-          else { try { await senden({ token, chatId, text: `Sprachnachricht nicht verstanden (${r.grund}). Bitte noch einmal oder tippen.` }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } }
-        }
-        if (text) {
+      // Getippt oder gesprochen: zuerst das private Notizbuch (notizbuch.mjs), sonst Antwort auf die
+      // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
+      const antworte = async text => { try { await senden({ token, chatId, text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } };
+      let text = m.text;
+      let gehoert = '';
+      if (!text) {
+        const ton = m.voice || m.audio;
+        const geladen = ton.file_size > MAX_BYTES ? { zuGross: true } : await dateiLaden(holen, token, ton.file_id);
+        const r = geladen.zuGross ? { ok: false, grund: 'Sprachnachricht zu lang' } : abschreiben(geladen.bytes);
+        if (r.ok) { text = r.text; gehoert = `Gehört: „${r.text.slice(0, 300)}“\n`; }
+        else await antworte(`Sprachnachricht nicht verstanden (${r.grund}). Bitte noch einmal oder tippen.`);
+      }
+      if (text) {
+        const liste = lies(listePfad(privat), null);
+        const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
+        if (notiz) {
+          let antwort;
+          try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
+          ergebnis.notizbuch = (ergebnis.notizbuch || 0) + 1;
+          await antworte(gehoert + antwort);
+        } else if (liste?.punkte?.length) {
           const gelesen = leseAntwort(text, liste);
           if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id, volltext: text });
           ergebnis.posteingang = (ergebnis.posteingang || 0) + gelesen.antworten.length;
-          try { await senden({ token, chatId, text: gehoert + bestaetigung(gelesen) }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+          await antworte(gehoert + bestaetigung(gelesen));
+        } else {
+          ergebnis.uebergangen += 1;
+          await antworte(`${gehoert}Nicht zugeordnet. Möglich: „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Laden: …“, „Notizen“.`);
         }
       }
     } else ergebnis.uebergangen += 1;
@@ -169,5 +182,11 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     schreibeOffset(privat, offset);
   }
   ergebnis.offset = offset;
+  // Notizbuch: faellige Erinnerungen sofort, morgens die eigene Liste. Ein Fehler hier stoppt den Abholer nicht.
+  try {
+    const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
+    if (takt.erinnert || takt.morgen) ergebnis.notizbuchTakt = { erinnert: takt.erinnert, morgen: takt.morgen };
+    if (takt.fehler) ergebnis.antwortFehler = takt.fehler;
+  } catch (e) { ergebnis.notizbuchFehler = String(e?.message || e).slice(0, 120); }
   return ergebnis;
 }
