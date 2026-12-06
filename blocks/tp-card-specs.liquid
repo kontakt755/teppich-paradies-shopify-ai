@@ -72,31 +72,34 @@
 {%- endif -%}
 
 {% stylesheet %}
+  /* Trenner sitzen vor jedem Merkmal; ein Merkmal am Zeilenanfang schiebt seinen
+     Punkt in den 16-px-Streifen links, den clip-path abschneidet. So bleibt nach
+     einem Umbruch kein "·" am Zeilenende oder -anfang stehen (Audit 2026-12-06).
+     Am Handy 14 px statt 12 px. */
   .tp-card-specs {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px 8px;
-    margin: 4px 0 0;
+    gap: 3px 0;
+    margin: 4px 0 0 -16px;
     padding: 0;
     list-style: none;
+    clip-path: inset(0 0 0 16px);
   }
 
   .tp-card-specs li {
+    position: relative;
+    padding-left: 16px;
     font-size: var(--tp-fs-sm);
     line-height: 1.4;
     color: var(--tp-muted, #595959);
+    white-space: nowrap;
   }
 
-  .tp-card-specs li:not(:last-child)::after {
+  .tp-card-specs li::before {
     content: '·';
-    margin-left: 8px;
+    position: absolute;
+    left: 6px;
     opacity: 0.6;
-  }
-
-  @media screen and (max-width: 749px) {
-    .tp-card-specs li {
-      font-size: var(--tp-fs-xs);
-    }
   }
 {% endstylesheet %}
 
