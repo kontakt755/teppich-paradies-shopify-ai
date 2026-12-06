@@ -368,6 +368,8 @@ const TOKEN_RE = new RegExp(`(?:^|\\s)(?:b|be|bee)\\s*(\\d{1,3}|${WOERTER_RE})(?
 const JA = new Set(['ja', 'jo', 'jawohl', 'ok', 'okay', 'passt', 'bestellen', 'gerne', 'gern', 'einverstanden', 'freigeben', 'freigabe', 'klar', 'yes', 'genau', 'mach', 'machs', 'los']);
 const NEIN = new Set(['nein', 'selbst', 'nicht', 'abbrechen', 'stopp', 'stop']);
 const SPAETER = new Set(['spaeter', 'morgen', 'warte', 'warten', 'nachher']);
+/** Woerter, die eine Frage, Bedingung oder Unsicherheit anzeigen: dann nie bestellen (Codex-Review #2690). */
+const UNSICHER = new Set(['vielleicht', 'eventuell', 'evtl', 'kann', 'kannst', 'koennen', 'koennte', 'koenntest', 'soll', 'sollen', 'sollte', 'wenn', 'falls', 'ob', 'oder', 'wie', 'was', 'warum', 'wieso', 'wann', 'welche', 'welcher', 'welches', 'moeglich', 'unsicher', 'mal', 'erst']);
 const WEGE = Object.freeze({ kunde: 'kunde', kunden: 'kunde', direkt: 'kunde', direktlieferung: 'kunde', laden: 'laden', uns: 'laden', filiale: 'laden', abholen: 'abholung', abholung: 'abholung', abhol: 'abholung', holen: 'abholung', kettler: 'kettler', kettelservice: 'kettler', kettel: 'kettler' });
 
 const normalisiere = t => String(t ?? '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -382,6 +384,7 @@ const normalisiere = t => String(t ?? '').toLowerCase().replace(/ä/g, 'ae').rep
  *   unklar: {nr:number, kennung:string, text:string, grund:string}[]}}
  */
 export function erkenneBefehl(text, { bekannt = null } = {}) {
+  const roh = String(text ?? '');
   const t = normalisiere(text);
   const treffer = [...t.matchAll(TOKEN_RE)].map(m => ({ nr: /^\d/.test(m[1]) ? Number(m[1]) : ZAHLWOERTER[m[1]], von: m.index, bis: m.index + m[0].length }));
   const kenne = bekannt ? new Set([...bekannt].map(Number)) : null;
@@ -405,6 +408,11 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     // „ja“ und „1“ sind dieselbe Antwort (Vorschlag).
     const eindeutig = new Map([...deutungen].map(([k, v]) => [v.aktion === 'ja' ? 'ja' : k, v]));
     const bekanntOk = !kenne || kenne.has(m.nr);
+    // Frage oder Unsicherheit: nie als Freigabe werten, auch nicht „selbst“/„später“.
+    if (bekanntOk && (/\?/.test(roh) || woerter.some(w => UNSICHER.has(w)))) {
+      unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} klingt das nach einer Frage oder Bedingung – ich bestelle nur auf ein klares „${kennung} ja“.` });
+      return;
+    }
     if (!bekanntOk) { if (eindeutig.size) unklar.push({ nr: m.nr, kennung, text: segment, grund: `Die Nummer ${kennung} kenne ich nicht.` }); return; }
     if (!eindeutig.size) { unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} habe ich keine Antwort verstanden.` }); return; }
     if (eindeutig.size > 1) { unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} widersprechen sich die Wörter („${segment}“).` }); return; }
@@ -439,6 +447,10 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
     else if (befehl.aktion === 'option') option = v.optionen[befehl.option - 1];
     else option = v.optionen.find(o => o.weg === befehl.weg);
     if (!option) return { ok: false, text: `${kennung}: ${befehl.aktion === 'option' ? `Alternative ${befehl.option} gibt es nicht` : `Den Weg „${befehl.weg}“ gibt es hier nicht`}. Möglich: ${v.optionen.map(o => `${o.nr}) ${o.label}`).join(' ')}` };
+    const gezeigt = leseGemeldetDatei(privat).gemeldet[v.schluessel];
+    if (!gezeigt || typeof gezeigt === 'string' || !gezeigt.staende?.includes(option.stand)) {
+      return { ok: false, text: `${kennung}: Der Vorschlag hat sich seit meiner Nachricht geändert (oder ich habe ihn noch nicht gezeigt). Nichts bestellt – die neue Fassung kommt mit der nächsten Meldung.` };
+    }
     const konfig = leseKonfig(privat);
     if (!konfig.aktiv) return { ok: false, text: `Automatisches Bestellen ist noch ausgeschaltet${konfig.fehler ? ` (${konfig.fehler})` : ''}. ${kennung} bitte selbst bestellen.` };
   }
@@ -481,13 +493,28 @@ export function rueckmeldungen(privat, { nach = null } = {}) {
 }
 
 /** Merkt, dass der Sekretaer diese Vorschlaege (`schluessel`) schon gemeldet hat; `neu` zeigt sie dann nicht mehr. */
-export function markiereGemeldet(privat, schluessel, jetzt = new Date()) {
+export function markiereGemeldet(privat, gezeigt, jetzt = new Date()) {
   const d = leseGemeldetDatei(privat);
   const grenze = jetzt.getTime() - 30 * TAG;
-  const gemeldet = Object.fromEntries(Object.entries(d.gemeldet).filter(([, am]) => Date.parse(am) >= grenze));
-  for (const s of schluessel) gemeldet[s] = jetzt.toISOString();
+  const gemeldet = Object.fromEntries(Object.entries(d.gemeldet).filter(([, e]) => Date.parse(gemeldetAm(e)) >= grenze));
+  const datei = leseVorschlagsDatei(privat);
+  for (const g of gezeigt) {
+    // Am liebsten das gezeigte Vorschlagsobjekt selbst; bei einem reinen Schluessel die aktuelle Datei.
+    const v = typeof g === 'string' ? (datei?.vorschlaege || []).find(x => x.schluessel === g) : g;
+    const schluessel = typeof g === 'string' ? g : g?.schluessel;
+    if (!schluessel) continue;
+    gemeldet[schluessel] = { am: jetzt.toISOString(), staende: (v?.optionen || []).map(o => o.stand) };
+  }
   schreiben(bestellPfade(privat).gemeldet, { version: 1, gemeldet });
 }
+const gemeldetAm = e => (typeof e === 'string' ? e : e?.am);
+/** Ist dieser Vorschlag genau in dieser Fassung (alle Optionen) schon gemeldet? */
+const schonGezeigt = (gemeldet, v) => {
+  const e = gemeldet[v.schluessel];
+  if (!e || typeof e === 'string') return false;
+  const jetzt = (v.optionen || []).map(o => o.stand);
+  return jetzt.length === e.staende?.length && jetzt.every((x, i) => x === e.staende[i]);
+};
 
 /**
  * Fuer das Sekretaer-Buendel. Signatur stabil: `vorschlaegeFuerBericht(privat, jetzt)`.
@@ -503,8 +530,9 @@ export function vorschlaegeFuerBericht(privat, jetzt = new Date()) {
   const veraltet = !datei || !(jetzt.getTime() - Date.parse(datei.erzeugtAm) <= VORSCHLAG_MAX_MIN * MIN);
   const sichtbar = (datei?.vorschlaege || []).filter(v => !v.ruht);
   return {
-    neu: sichtbar.filter(v => !gemeldet[v.schluessel]),
-    offen: sichtbar.filter(v => gemeldet[v.schluessel]),
+    // Hat sich ein gemeldeter Vorschlag geaendert (Weg, Positionen, Text), wird er neu gemeldet.
+    neu: sichtbar.filter(v => !schonGezeigt(gemeldet, v)),
+    offen: sichtbar.filter(v => schonGezeigt(gemeldet, v)),
     erledigt: rueckmeldungen(privat, { nach: new Date(jetzt.getTime() - TAG) }),
     veraltet,
   };
@@ -539,6 +567,7 @@ async function mitSperre(lock, fn) {
   }
 }
 
+const GRUND = Object.freeze({ 'daten-alt': 'Daten nicht aktuell', 'schon-versucht': 'schon früher versucht', abgeschaltet: 'Assistent ausgeschaltet', zurueckgenommen: 'Entscheidung geändert', 'schon-bestellt': 'Position schon anders bestellt' });
 const UEBER = Object.freeze({ kunde: 'kunde', baustelle: 'kunde', laden: 'laden', kettler: 'kettler' });
 
 /**
@@ -555,7 +584,7 @@ const UEBER = Object.freeze({ kunde: 'kunde', baustelle: 'kunde', laden: 'laden'
  */
 export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden = sendeMail, postfach = () => lesePostfach(postfachPfad(privat)) } = {}) {
   const konfig0 = leseKonfig(privat);
-  if (!konfig0.aktiv) return { status: konfig0.fehler ? 'konfig-defekt' : 'inaktiv', verschickt: 0, ...(konfig0.fehler ? { hinweis: konfig0.fehler } : {}) };
+  const inaktiv = { status: konfig0.fehler ? 'konfig-defekt' : 'inaktiv', verschickt: 0, ...(konfig0.fehler ? { hinweis: konfig0.fehler } : {}) };
   const pf = bestellPfade(privat);
   return mitSperre(pf.lauf, async () => {
     const journal = leseJournal(privat);
@@ -580,8 +609,13 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
     const offen = leseEntscheidungen(privat).entscheidungen.filter(e => !journal.verarbeitet[e.id]);
     // Aufraeumen: verarbeitete Eintraege nach 30 Tagen vergessen.
     for (const [id, e] of Object.entries(journal.verarbeitet)) if (jetzt.getTime() - Date.parse(e.am) > 30 * TAG) delete journal.verarbeitet[id];
-    if (!offen.length) { sichern(); return { status: 'ok', verschickt: 0 }; }
+    if (!offen.length) { sichern(); return konfig0.aktiv ? { status: 'ok', verschickt: 0 } : inaktiv; }
 
+    // Eine Entscheidung gilt, solange sie in der Datei steht und keine neuere zum selben Vorschlag kam (z. B. „selbst“).
+    const entscheidungGilt = e => {
+      const liste = leseEntscheidungen(privat).entscheidungen;
+      return liste.some(x => x.id === e.id) && !liste.some(x => x.schluessel === e.schluessel && x.id !== e.id && Date.parse(x.am) >= Date.parse(e.am));
+    };
     const fertig = (e, ergebnis) => { journal.verarbeitet[e.id] = { am: jetzt.toISOString(), ergebnis }; sichern(); };
     let verschickt = 0;
     const jas = [];
@@ -592,9 +626,12 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
           : { art: 'spaeter', seit: jetzt.toISOString(), bis: new Date(jetzt.getTime() + 24 * STUNDE).toISOString(), nr: e.nr };
         meldung(e, e.aktion, e.aktion === 'selbst' ? `${e.kennung} · ${e.bestellnummer}: du bestellst selbst, ich lasse es ruhen.` : `${e.kennung} · ${e.bestellnummer}: wird morgen noch einmal gefragt.`);
         fertig(e, e.aktion);
-      } else if (e.aktion === 'ja') jas.push(e);
-      else fertig(e, 'unbekannt');
+      } else if (e.aktion === 'ja') {
+        if (konfig0.aktiv) jas.push(e);
+        else { meldung(e, 'abgelehnt', `${e.kennung} · ${e.bestellnummer}: Automatisches Bestellen ist ausgeschaltet, nichts gesendet. Bitte selbst bestellen.`); fertig(e, 'inaktiv'); }
+      } else fertig(e, 'unbekannt');
     }
+    if (!konfig0.aktiv) return inaktiv;
     if (!jas.length) return { status: 'ok', verschickt: 0 };
 
     const quelle = path.join(privat, 'bestelluebersicht', 'orders.json');
@@ -632,6 +669,11 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         const keys = m.positionen.map(p => positionKey(v.orderId, p.lineItemId));
         if (journal.sendungen.some(s => s.positionen.some(p => keys.includes(positionKey(s.orderId, p.lineItemId))))) { ergebnisse.push('schon-versucht'); continue; }
         if (!frischeOk()) { ergebnisse.push('daten-alt'); continue; }
+        // Unmittelbar vor SMTP: gilt der Schalter noch, gilt genau diese Entscheidung noch, ist keine Position anders bestellt?
+        if (!leseKonfig(privat).aktiv) { ergebnisse.push('abgeschaltet'); continue; }
+        if (!entscheidungGilt(e)) { ergebnisse.push('zurueckgenommen'); continue; }
+        const stand = leseAlle(statusFile);
+        if (keys.some(key => stand[key]?.status || (stand[key]?.uebernahme && stand[key].uebernahme.id !== UEBERNAHME))) { ergebnisse.push('schon-bestellt'); continue; }
         const bcc = konfig.bccBis && jetzt.getTime() <= konfig.bccBis ? [konfig.bccAn || zugang.kopie || zugang.absender].filter(x => adresse(x) && x !== m.an) : [];
         const s = {
           id: randomUUID(), schluessel: v.schluessel, nr: v.nr, kennung: v.kennung, orderId: v.orderId, orderName: v.bestellnummer, lieferant: v.lieferant,
@@ -658,7 +700,7 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
       const kopf = `${e.kennung} · ${e.bestellnummer}`;
       if (ok === o.mails.length) meldung(e, 'bestellt', `${kopf}: bestellt bei ${v.lieferantName} (${o.label}), Auftragsbestätigung angefragt.`);
       else if (ergebnisse.includes('unklar')) meldung(e, ok ? 'teilweise' : 'unklar', `${kopf}: Mailversand nicht sicher bestätigt${ok ? ` (${ok} von ${o.mails.length} Mails gesendet)` : ''}. Bitte im Postfach prüfen – ich sende nicht erneut.`);
-      else meldung(e, ok ? 'teilweise' : 'abgelehnt', `${kopf}: ${ok ? `${ok} von ${o.mails.length} Mails gesendet, der Rest` : 'nichts gesendet,'} wegen veralteter Daten oder früherem Versuch übersprungen. Bitte im Einkauf prüfen.`);
+      else meldung(e, ok ? 'teilweise' : 'abgelehnt', `${kopf}: ${ok ? `${ok} von ${o.mails.length} Mails gesendet, der Rest` : 'nichts gesendet,'} übersprungen (${[...new Set(ergebnisse.filter(x => x !== 'gesendet'))].map(x => GRUND[x] || x).join(', ')}). Bitte im Einkauf prüfen.`);
       fertig(e, ergebnisse.join(','));
     }
     return { status: 'ok', verschickt };

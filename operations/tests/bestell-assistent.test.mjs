@@ -6,7 +6,7 @@ import path from 'node:path';
 import { aufbereiten } from '../lib/bestelluebersicht.mjs';
 import { pruefeStammdaten } from '../lib/lieferanten.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
-import { leseAlle, positionKey, auftragsstatusPfad } from '../lib/auftragsstatus.mjs';
+import { leseAlle, positionKey, auftragsstatusPfad, setzeStatusPositionen } from '../lib/auftragsstatus.mjs';
 import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
 import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
@@ -79,7 +79,9 @@ function umgebung(t, { orders = null, stamm = stammdaten() } = {}) {
   u.lauf = (extra = {}) => bestellLauf({ privat, kontext: u.kontext, jetzt: JETZT, senden: u.senden, postfach: u.postfach, ...extra });
   u.finde = (liste, bestellnummer, lieferant = 'A') => liste.find(v => v.bestellnummer === bestellnummer && v.lieferant === lieferant);
   /** "ja" des Inhabers zu B<n> (mit Schalter an). */
-  u.ja = (nr, extra = {}) => merkeEntscheidung(privat, { nr, aktion: 'ja', ...extra }, { jetzt: JETZT });
+  /** Der Sekretaer hat die aktuellen Vorschlaege gezeigt (nur gezeigte Fassungen sind bestellbar). */
+  u.zeigen = () => markiereGemeldet(privat, (leseVorschlagsDatei(privat)?.vorschlaege || []).map(v => v.schluessel), JETZT);
+  u.ja = (nr, extra = {}) => { u.zeigen(); return merkeEntscheidung(privat, { nr, aktion: 'ja', ...extra }, { jetzt: JETZT }); };
   return u;
 }
 
@@ -305,7 +307,7 @@ test('BCC nur bis zum Stichtag', async t => {
 
 test('Alternative "laden" wird als Laden-Bestellung gesendet und vermerkt', async t => {
   const u = umgebung(t);
-  u.schalter(); u.vorschlaege();
+  u.schalter(); u.vorschlaege(); u.zeigen();
   assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'weg', weg: 'laden' }, { jetzt: JETZT }).ok, true);
   await u.lauf();
   assert.equal(u.mails.length, 1);
@@ -455,4 +457,79 @@ test('Freigabe-Liste: Quelle "bestellung" zeigt Vorschlaege nur mit Nummern, ohn
   u.vorschlaege();
   assert.deepEqual(karten(), []);
   assert.ok(leseVorschlagsDatei(u.privat));
+});
+
+// ---------------------------------------------------------------- Codex-Review #2690
+
+test('erkenneBefehl: Fragen, Bedingungen und Unsicherheit sind nie eine Freigabe', () => {
+  for (const text of ['B3 kann ich bestellen?', 'B3 vielleicht laden', 'B3 ja?', 'B3 ja falls lieferbar', 'B3 laden oder kunde', 'B3 soll ich?']) {
+    const r = erkenneBefehl(text, { bekannt: [3] });
+    assert.equal(r.befehle.length, 0, text);
+    assert.equal(r.unklar.length, 1, text);
+  }
+  assert.equal(erkenneBefehl('B3 ja', { bekannt: [3] }).befehle[0].aktion, 'ja');
+});
+
+test('Ja gilt nur fuer die gezeigte Fassung: ungezeigt oder geaendert wird abgelehnt, geaendert neu gemeldet', t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege();
+  // Nie gezeigt: kein Ja.
+  const r0 = merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT });
+  assert.equal(r0.ok, false);
+  assert.match(r0.text, /geändert|nicht gezeigt/);
+  u.zeigen();
+  // Gezeigte Fassung manipulieren (anderer Stand): Ja wird abgelehnt und der Vorschlag ist wieder „neu“.
+  const g = JSON.parse(fs.readFileSync(u.pfade.gemeldet, 'utf8'));
+  const sch = Object.keys(g.gemeldet).find(k => k.startsWith('#1001'));
+  g.gemeldet[sch].staende = ['anders'];
+  fs.writeFileSync(u.pfade.gemeldet, JSON.stringify(g));
+  assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).ok, false);
+  assert.ok(vorschlaegeFuerBericht(u.privat, JETZT).neu.some(v => v.schluessel === sch));
+  // Alte Eintraege (nur Zeitstempel) gelten als nicht gezeigt.
+  g.gemeldet[sch] = JETZT.toISOString();
+  fs.writeFileSync(u.pfade.gemeldet, JSON.stringify(g));
+  assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).ok, false);
+});
+
+test('vor jeder Mail: zurueckgenommene Entscheidung, Abschaltung oder andere Bestellung verhindern den Versand', async t => {
+  // Zuruecknahme: nach dem Ja kommt „selbst“ zur selben Bestellung (ersetzt das Ja) - simuliert waehrend des Laufs.
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  const senden = async (z, mail) => { u.mails.push(mail); };
+  const kontext = () => { const k = u.kontext(); return k; };
+  // Entscheidungsdatei waehrend des Laufs aendern: Postfach-Abruf ist der letzte Schritt vor der Schleife.
+  const r = await bestellLauf({ privat: u.privat, kontext, jetzt: JETZT, senden, postfach: () => { merkeEntscheidung(u.privat, { nr: 1, aktion: 'selbst' }, { jetzt: new Date(JETZT.getTime() + 1000) }); return u.postfach(); } });
+  assert.equal(r.verschickt, 0);
+  assert.equal(u.mails.length, 0);
+
+  // Abschaltung zwischen Postfach und Versand.
+  const v = umgebung(t);
+  v.schalter(); v.vorschlaege(); v.ja(1);
+  const r2 = await bestellLauf({ privat: v.privat, kontext: v.kontext, jetzt: JETZT, senden: v.senden, postfach: () => { v.schalter({ aktiv: false }); return v.postfach(); } });
+  assert.equal(r2.verschickt, 0);
+  assert.equal(v.mails.length, 0);
+
+  // Position inzwischen von Hand bestellt.
+  const w = umgebung(t);
+  w.schalter(); w.vorschlaege(); w.ja(1);
+  const a = w.modell.auftraege.find(x => x.name === '#1001');
+  const r3 = await bestellLauf({ privat: w.privat, kontext: w.kontext, jetzt: JETZT, senden: w.senden, postfach: () => {
+    setzeStatusPositionen(w.statusFile, [{ orderId: a.id, lineItemId: a.positionen[0].lineItemId, status: "bestellt", actor: "Test", jetzt: JETZT }]);
+    return w.postfach();
+  } });
+  assert.equal(r3.verschickt, 0);
+  assert.equal(w.mails.length, 0);
+});
+
+test('ausgeschaltet: „selbst“ und „später“ werden trotzdem verarbeitet, alte Jas verworfen, nie gesendet', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  merkeEntscheidung(u.privat, { nr: 2, aktion: 'selbst' }, { jetzt: JETZT });
+  u.schalter({ aktiv: false });
+  const r = await u.lauf();
+  assert.equal(r.status, 'inaktiv');
+  assert.equal(u.mails.length, 0);
+  const arten = rueckmeldungen(u.privat).map(m => m.art).sort();
+  assert.deepEqual(arten, ['abgelehnt', 'selbst']);
+  assert.equal(u.finde(u.vorschlaege(), '#1002', 'B')?.ruht?.art ?? u.vorschlaege().find(v => v.bestellnummer === '#1002')?.ruht?.art, 'selbst');
 });
