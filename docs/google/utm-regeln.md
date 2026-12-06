@@ -1,6 +1,6 @@
 # UTM-Regeln fuer TeppichParadies (#53)
 
-Stand 2026-09-29, Google-Abschnitt 2026-12-01. Gilt fuer jeden Link, der von aussen in den Shop fuehrt.
+Stand 2026-09-29, Google-Abschnitt 2026-12-06. Gilt fuer jeden Link, der von aussen in den Shop fuehrt.
 
 ## Grundsatz
 
@@ -75,12 +75,18 @@ Drei Bausteine landen in der Einstiegs-Adresse:
 | Konto-Suffix | Shopping-Anzeige in Shopify | Such-Anzeige in Shopify |
 |---|---|---|
 | `utm_source=google&utm_medium=cpc&utm_campaign={campaignid}&utm_content={adgroupid}&utm_term={keyword}` | Kampagnen-ID | Kampagnen-ID |
-| `utm_term={keyword}` (gesetzt am 2026-11-26) | `sag_organic` oder ohne Quelle | ohne Quelle und Kampagne |
+| `utm_term={keyword}` (26.11. bis 03.12.2026) | `sag_organic` oder ohne Quelle | ohne Quelle und Kampagne |
 
 Die Kürzung vom 26.11. war damit die Ursache dafür, dass Shopify ab dem 27.11.
 fast keine bezahlten Besuche mehr nach Kampagne zeigte; die Besuche selbst kamen
 weiter an (Werkbank w-502, belegt mit den Ziel-Adressen in Google Ads und den
 Shopify-Sitzungen je `gad_campaignid`).
+
+**Seit 03.12.2026 abends steht wieder das volle Suffix** (oberste Zeile; per
+GAQL `customer.final_url_suffix` am 06.12. gelesen). Shopify-Sitzungen mit
+`gad_campaignid`: 04.12. 45 mit `utm_medium=cpc` / 32 ohne, 05.12. 78 / 11,
+06.12. 56 / 16. Ein Rest ohne `utm_*` bleibt, die Regel unten zählt ihn trotzdem.
+Befundbericht: `docs/analyse/werbemessung-2026-12-06.md`.
 
 ## Bezahlt oder nicht
 
