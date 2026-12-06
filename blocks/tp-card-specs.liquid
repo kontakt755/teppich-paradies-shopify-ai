@@ -80,7 +80,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: 3px 0;
-    margin: 4px 0 0 -16px;
+    /* Verschiebung per left statt negativem Rand: die Rasterregeln setzen margin neu. */
+    position: relative;
+    left: -16px;
+    width: calc(100% + 16px);
+    box-sizing: border-box;
+    margin: 4px 0 0;
     padding: 0;
     list-style: none;
     clip-path: inset(0 0 0 16px);
