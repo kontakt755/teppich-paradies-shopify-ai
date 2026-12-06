@@ -9,13 +9,18 @@
   Gemessen 06.12. auf Start, Kategorien, Suche, Muster, Warenkorb, Ueber uns:
   kein product-form-component, add-to-cart-component, product-sku-component,
   product-inventory, media-gallery, fly-to-cart, quick-add-component.
-  Schnellkauf (settings.quick_add) ist aus; wird er eingeschaltet, laedt
-  quick-add.js wieder ueberall. Importe ueber die Importmap bleiben moeglich.
+  Schnellkauf (settings.quick_add) ist aus; wird er eingeschaltet, laden alle
+  diese Module wieder ueberall. Importe ueber die Importmap bleiben moeglich.
 {%- endcomment -%}
 {%- liquid
   assign tp_produktseite = false
   if template == 'product' or template.name == 'product' or request.page_type == 'product'
     assign tp_produktseite = true
+  endif
+  # Schnellkauf rendert Kaufknopf und Galerie auch auf Kategorie und Suche (Codex-Review #2705)
+  assign tp_produktmodule = tp_produktseite
+  if settings.quick_add
+    assign tp_produktmodule = true
   endif
 -%}
 
@@ -135,7 +140,7 @@
   type="module"
   fetchpriority="low"
 ></script>
-{%- if settings.quick_add or tp_produktseite -%}
+{%- if tp_produktmodule -%}
 <script
   src="{{ 'quick-add.js' | asset_url }}"
   type="module"
@@ -165,14 +170,14 @@
   type="module"
   fetchpriority="low"
 ></script>
-{%- if tp_produktseite -%}
+{%- if tp_produktmodule -%}
 <script
   src="{{ 'product-form.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
 {%- endif -%}
-{%- if tp_produktseite -%}
+{%- if tp_produktmodule -%}
 <script
   src="{{ 'fly-to-cart.js' | asset_url }}"
   type="module"
@@ -194,7 +199,7 @@
   type="module"
   fetchpriority="low"
 ></script>
-{%- if tp_produktseite -%}
+{%- if tp_produktmodule -%}
 <script
   src="{{ 'product-sku.js' | asset_url }}"
   type="module"
@@ -206,7 +211,7 @@
   type="module"
   fetchpriority="low"
 ></script>
-{%- if tp_produktseite -%}
+{%- if tp_produktmodule -%}
 <script
   src="{{ 'product-inventory.js' | asset_url }}"
   type="module"
@@ -248,7 +253,7 @@
   type="module"
   fetchpriority="low"
 ></script>
-{%- if tp_produktseite -%}
+{%- if tp_produktmodule -%}
 <script
   src="{{ 'media-gallery.js' | asset_url }}"
   type="module"
