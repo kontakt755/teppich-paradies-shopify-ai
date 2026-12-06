@@ -215,6 +215,12 @@
   endcapture
   assign tp_ek_lieferzeit = tp_ek_lieferzeit | strip
 
+  # UVP der Ware je m2 bei Kettelteppichen aus Restrollen (Benutzer 2026-12-06).
+  capture tp_ek_uvp_m2_cent
+    render 'tp-uvp-basis-m2', product: product
+  endcapture
+  assign tp_ek_uvp_m2_cent = tp_ek_uvp_m2_cent | strip | plus: 0
+
   # Rohwarenbreiten der Meterware, aus der zugeschnitten wird - nur fuer die
   # interne Angabe im Warenkorb. Der Kunde waehlt keine Rolle.
   assign tp_ek_rollen = ','
@@ -458,6 +464,7 @@
           Sonst bleibt es bei der einen Zahl (Inhaber 2026-09-20).
         {%- endcomment -%}
         <p class="tp-ek__rechenzeile" data-rechenzeile hidden></p>
+        <p class="tp-ek__uvp-ersparnis" data-uvp-ersparnis hidden></p>
         {%- comment -%} Formzuschlag: nur wenn faellig, Text aus dem Skript (Endpreis enthaelt ihn) {%- endcomment -%}
         <p class="tp-ek__preishinweis" data-zuschlag-hinweis hidden></p>
         <p class="tp-ek__inklusive">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}Vom Hersteller nach Ihrem Maß {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Inklusive Zuschnitt und Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %}</p>
@@ -637,6 +644,7 @@
         "min_seite_cm": {{ tp_ek_min_cm | json }},
         "wort": {{ tp_ek_wort | json }},
         "mindestpreis_cent": {{ tp_ek_mindest_cent | json }},
+        "uvp_m2_cent": {{ tp_ek_uvp_m2_cent | json }},
         "erster_schritt": {% if product.has_only_default_variant %}1{% else %}2{% endif %},
         {%- comment -%} Preis je 0,01 lfm Kante, Rollenbreiten in cm {%- endcomment -%}
         "kettel": {% if tp_ek_kettel_v %}{ "id": {{ tp_ek_kettel_v.id | json }}, "price": {{ tp_ek_kettel_v.price | json }} }{% else %}null{% endif %},
