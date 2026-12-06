@@ -10,8 +10,10 @@
     Klebevinyl, Vinyl von der Rolle). Die Kurztexte stehen woertlich so auf der
     Vinyl-Kategorieseite (templates/collection.vinylboden.json, Kategoriekarten),
     damit Menue und Seite dasselbe sagen. Ein Kurztext in der Bildkachel geht vor.
-  - Nach Optik: Unterpunkte mit Optik-Filter (Holz-, Steindekore) plus Fischgraet
-    (Kollektion vinylboden-fischgraet, seit 2026-10 veroeffentlicht; sonst Shopsuche).
+  - Optik: Unterpunkte mit Optik-Filter (Holz-, Steindekore) plus Fischgraet
+    (Kollektion vinylboden-fischgraet, seit 2026-10 veroeffentlicht; sonst Shopsuche),
+    nur noch als Chips je Verlegeart. Die eigene Gruppe "Nach Optik" entfiel 2026-12-06
+    auch am Desktop (doppelt zu "Nach Art und Optik", Audit 2026-12-06).
   - Art und Optik (Inhaber 2026-10-02): unter jeder Verlegeart dieselben Optiken als
     kleine Chips, z. B. "Klebevinyl -> Fischgraet". Holz/Stein = Kollektion der
     Verlegeart mit dem Optik-Filter aus dem Menuepunkt; Fischgraet = Fischgraet-
@@ -53,23 +55,9 @@
 
   # Fischgraet: eigene Kollektion vinylboden-fischgraet (angelegt 2026-09-11,
   # unveroeffentlicht), sobald sie im Onlineshop veroeffentlicht ist. Bis dahin
-  # liefert collections[...] nichts, und der Einstieg bleibt die Shopsuche.
+  # liefert collections[...] nichts, und die Fischgraet-Chips fehlen.
   assign tp_vn_fg = collections['vinylboden-fischgraet']
-  if tp_vn_fg.all_products_count > 0
-    assign tp_vn_fg_url = tp_vn_fg.url
-  else
-    assign tp_vn_fg_url = routes.search_url | append: '?q=Fischgr%C3%A4t&type=product'
-  endif
 -%}
-
-{%- capture tp_vn_optik -%}
-  {%- for c in parent_link.links -%}
-    {%- if c.url contains 'custom.optik' -%}
-      <li><a class="tp-nav-chip" href="{{ c.url }}">{{ c.title | remove_first: 'Alle ' | escape }}</a></li>
-    {%- endif -%}
-  {%- endfor -%}
-  <li><a class="tp-nav-chip" href="{{ tp_vn_fg_url }}">Fischgrät</a></li>
-{%- endcapture -%}
 
 {%- comment -%} Optik-Chips je Verlegeart: tp_vn_art_optik[handle] nicht moeglich, deshalb
   ein String je Verlegeart, getrennt durch @@, in der Reihenfolge von tp_vn_b_handles. {%- endcomment -%}
@@ -219,12 +207,6 @@
             {%- endif -%}
           {%- endfor -%}
         </dl>
-      </div>
-      <div class="tp-vnav__group">
-        <p class="tp-nav-group" id="tp-vnav-optik">Nach Optik</p>
-        <ul class="tp-nav-chips list-unstyled" role="list" aria-labelledby="tp-vnav-optik">
-          {{- tp_vn_optik -}}
-        </ul>
       </div>
       {%- if tp_vn_zub != blank -%}
         <div class="tp-vnav__group">
