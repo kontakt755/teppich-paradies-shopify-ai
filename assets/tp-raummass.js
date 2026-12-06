@@ -548,7 +548,7 @@ if (typeof document !== 'undefined') (function () {
       if (len) { len.value = String(v.laenge); feuer(len, 'input'); }
       if (!offenLassen) box.removeAttribute('open');
       var ziel = rechner.querySelector('.tp-rwc-masse') || len;
-      if (ziel && ziel.scrollIntoView) ziel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (ziel && ziel.scrollIntoView) ziel.scrollIntoView({ block: 'center', behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth' });
     }
 
     function euro(n) { return RM.fmtZahl(n, 2) + ' €'; }
@@ -1021,7 +1021,7 @@ if (typeof document !== 'undefined') (function () {
       feuer(sqm, 'input');
       sqm.dispatchEvent(new Event('blur'));
       box.removeAttribute('open');
-      if (sqm.scrollIntoView) sqm.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (sqm.scrollIntoView) sqm.scrollIntoView({ block: 'center', behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth' });
     });
 
     var erste = neueZeile();

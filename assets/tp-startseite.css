@@ -21,7 +21,7 @@
 /* Zwei Hoehen: 48 nur fuer die Hauptaktion (--primary), alles andere 44. Auf ganz schmalen Schirmen darf lange Beschriftung umbrechen (1-px-Ueberlauf bei 320 px). */
 .tp-s-btn--primary { min-height: var(--tp-knopf-h, 48px); }
 @media (max-width: 359px) { .tp-s-btn { white-space: normal; padding-left: 16px; padding-right: 16px; text-align: center; } }
-@media (prefers-reduced-motion: no-preference) { .tp-s-btn { transition: background var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); } }
+@media (prefers-reduced-motion: no-preference) { .tp-s-btn { transition: background var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out), transform var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); } .tp-s-btn:active { transform: scale(0.98); } }
 .tp-s-btn svg { width: 18px; height: 18px; flex: none; }
 .tp-s-btn--primary { background: var(--tp-ink); color: #fff; }
 .tp-s-btn--primary:hover { background: var(--tp-ink-2, #4a443f); color: #fff; }
@@ -72,5 +72,6 @@
 .tp-knopf--text:hover { text-decoration-thickness: 2px; }
 .tp-knopf:is(.tp-knopf--kauf, .tp-knopf--weiter, .tp-knopf--zweit):is(:disabled, [aria-disabled='true']) { background: var(--tp-flaeche-2, #f6f2ec); border-color: var(--tp-linie-2, #d5cec4); color: var(--tp-ink, #1d1a17); cursor: not-allowed; }
 @media (prefers-reduced-motion: no-preference) {
-  .tp-knopf { transition: background-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out), border-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); }
+  .tp-knopf { transition: background-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out), border-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out), transform var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); }
+  .tp-knopf:not(:disabled, [aria-disabled='true']):active { transform: scale(0.98); }
 }

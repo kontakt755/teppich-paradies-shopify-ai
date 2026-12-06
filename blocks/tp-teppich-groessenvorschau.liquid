@@ -63,7 +63,7 @@
     background-color: {{ carpet_color }};
     border: {{ carpet_border_width }}px solid {{ carpet_border_color }};
     border-radius: {{ carpet_border_radius }}px;
-    transition: all 0.3s ease;
+    transition: width var(--tp-dauer-2, 200ms) var(--tp-kurve, ease), height var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
     position: relative;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
     display: none;
