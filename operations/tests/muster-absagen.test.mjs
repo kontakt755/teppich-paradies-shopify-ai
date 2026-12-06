@@ -353,7 +353,9 @@ test('Gemischte Antwort, Zusage, nur Betreff: nichts sperren, von Hand', () => {
   assert.deepEqual(einSatz.ereignisse, []);
   // Freie Form (Codex Runde 4): Bedingung, Frage, Artikel im Satz - Absage ja (Label, Mitteilung), Sperre nein.
   for (const text of ['Falls das Muster TEPRIGO4_030 nicht lieferbar ist, melden wir uns.', 'Ist das Muster TEPRIGO4_030 nicht mehr lieferbar?',
-    'Das Muster Art.-Nr. TEPRIGO4_030 ist nicht mehr lieferbar.', 'Falls folgende Muster nicht lieferbar sind:\n1× Art.-Nr. TEPRIGO4_030', 'Leider sind folgende Muster nicht lieferbar:']) {
+    'Das Muster Art.-Nr. TEPRIGO4_030 ist nicht mehr lieferbar.', 'Falls folgende Muster nicht lieferbar sind:\n1× Art.-Nr. TEPRIGO4_030', 'Leider sind folgende Muster nicht lieferbar:',
+    // Bedingter Satz ueber zwei Zeilen (Restbefund w-561)
+    'Falls es\nfolgende Muster nicht lieferbar sind:\n1× Art.-Nr. TEPRIGO4_030', 'Sollte\n\ndas Muster nicht mehr lieferbar sein:\n1× Art.-Nr. TEPRIGO4_030']) {
     const r = fall('AW: Musterbestellung', text);
     assert.deepEqual(r.ereignisse, [], text);
     assert.equal(r.ergebnisse[0].absage, true, text);
