@@ -943,6 +943,13 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
     transition: text-decoration-color 150ms ease;
   }
 
+  /* Erster Punkt buendig zum Inhaltsraster: Text begann 3 px links vom Logo
+     (Audit 2026-12-06). */
+  .header-menu .menu-list:not(.menu-list--mobile) .menu-list__list-item:not([slot='overflow']):first-child .menu-link-title,
+  .header-menu .menu-list:not(.menu-list--mobile) .menu-list__list-item:not([slot='overflow']):first-child .menu-list__link-title {
+    padding-inline-start: 10px;
+  }
+
   /* Geoeffneter Punkt rot unterstrichen - bleibt stehen, waehrend die Maus im
      Mega-Menue ist (aria-expanded). Ohne Hover traegt der aktive Bereich die
      Linie. */
@@ -1333,14 +1340,11 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
 
   .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__title {
     font-size: var(--tp-fs-sm, 0.875rem);
-    hyphens: auto;
-    -webkit-hyphens: auto;
-    hyphenate-limit-chars: 9 4 4;
+    /* keine Silbentrennung (Audit 2026-12-06): "Teppichboeden" brach in vier Zeilen */
+    hyphens: none;
+    -webkit-hyphens: none;
   }
 
-  .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__arrow {
-    right: 0.7rem;
-  }
 }
 
 /* Handy: Kopfzeile straffen. Die Menue-Schaltflaeche (Symbol, Beschriftung)

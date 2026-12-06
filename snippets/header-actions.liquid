@@ -415,6 +415,15 @@
 
     @media screen and (max-width: 749px) {
       top: var(--margin-2xs);
+
+      /* Handy: Knopf nicht an den Rand kleben, Fokusring innen (Audit 2026-12-06) */
+      margin-right: 0;
+      right: var(--padding-sm);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--tp-ink, currentColor);
+      outline-offset: -4px;
     }
   }
 
