@@ -51,8 +51,8 @@
     color: var(--color-foreground);
     text-decoration: none;
     transition:
-      border-color var(--animation-speed, 0.2s) var(--animation-easing, ease),
-      box-shadow var(--animation-speed, 0.2s) var(--animation-easing, ease);
+      border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
   .tp-le__tile:hover {
@@ -120,7 +120,7 @@
     font-weight: 600;
     line-height: 1;
     text-decoration: none;
-    transition: border-color var(--animation-speed, 0.2s) var(--animation-easing, ease);
+    transition: border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
   .tp-le__chip:hover {
