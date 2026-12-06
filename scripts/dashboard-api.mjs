@@ -20,6 +20,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { musterAutomatikLauf, musterAutomatikAnzeige } from '../operations/lib/muster-bestellautomatik.mjs';
+import { zuschnittBittenLauf } from '../operations/lib/zuschnitt-bitte.mjs';
 import { vorbereitungStand } from '../operations/lib/bestellvorbereitung.mjs';
 import { arbeitsstand } from '../operations/lib/arbeitsstand.mjs';
 import { routinenStand } from '../operations/lib/routinen.mjs';
@@ -1337,6 +1338,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   const STILL_MAIL_TAGE = 10; // stilles Abhaken: Versandmail nur, wenn der Beleg hoechstens so alt ist
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
+  let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
@@ -3355,6 +3357,24 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       musterEntwurfLauf = musterEntwurfPackstation(this, { privatDir: dir, jetzt: now(), env, leseAblage: d => leseMusterAbsagen(musterAbsagenPfad(d)) })
         .finally(() => { musterEntwurfLauf = null; });
       return musterEntwurfLauf;
+    },
+
+    /**
+     * Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): je bezahlter Bestellung mit Restposten/Lagerrolle EINE interne
+     * Mail an verkauf@ und die Laden-Aufgabe "Rolle schneiden". Schreibt nur seine Dateien unter sekretaer/ und die
+     * Aufgabenliste - nie auftragsstatus.json. Ohne Schalter (sekretaer/zuschnitt-bitte.json) wird nur vorbereitet.
+     */
+    zuschnittBitten({ senden = smtpSenden } = {}) {
+      if (zuschnittBitteLauf) return Promise.resolve({ status: 'laeuft' });
+      const dir = privatDirPath || privatDir();
+      zuschnittBitteLauf = zuschnittBittenLauf({
+        dir, jetzt: now(), senden,
+        holeDaten: () => {
+          const daten = this.kundenBestellungen();
+          return { daten, statusAlle: daten.verfuegbar ? { positionen: leseAktuellenStatus(auftragsstatusPfad(dir)) } : null };
+        },
+      }).finally(() => { zuschnittBitteLauf = null; });
+      return zuschnittBitteLauf;
     },
 
     async musterBestellungenAutomatisch({ probe = false, senden = smtpSenden } = {}) {

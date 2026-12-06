@@ -985,6 +985,31 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 - **Abschalten:** Dienst entladen (`launchctl bootout gui/$(id -u)/net.teppich-paradies.stand-datei`) oder
   in der Plist beide Ziele auf `aus` setzen; die zuletzt geschriebenen Dateien bleiben liegen.
 
+## Zuschnitt-Bitte an verkauf@ (alle 5 Minuten im Dashboard-Dienst, Inhaber 06.12.2026)
+
+„Falls Sonderposten, sollte eine Mail an die verkauf-Mail gehen mit der Bitte, es zu schneiden.“ Der Dashboard-Dienst
+(`scripts/serve-dashboard.mjs`, `api.zuschnittBitten()`, Logik `lib/zuschnitt-bitte.mjs`, Tests
+`tests/zuschnitt-bitte.test.mjs`) schickt je **bezahlter, offener, nicht stornierter Bestellung eine interne Mail** an das
+Laden-Postfach und legt je Position die Laden-Aufgabe „Rolle schneiden“ an. Ohne KI, ohne Kunden-Mail.
+
+- **Was als „zu schneiden“ gilt:** dieselbe Auswahl wie die Ansicht „Noch zu schneiden“ (`zuschnittStand`, `zuschnittZeilen`):
+  Unterlagen aus der Lagerrolle („Jetzt schneiden“) und Restposten-Ware mit der SKU-Form `<Rolle>-VOR-ROLLE | -KETTEL | -RAUM |
+  -ZS-<cm>`. Muster, Eigenleistung, Einzelstücke `SP-…` und Positionen, die schon „Zugeschnitten“/raus sind, nie.
+- **Mailtext:** Betreff „Bitte schneiden: #Nr – Artikel Maß“; Kommission „#Nr Nachname“, je Position Artikel, Farbe, Rolle/Lagerplatz,
+  Zuschnitt (Breite × Länge), Menge, Ausführung, Versandart laut Bestellung, Frist (nächster Werktag), Link ins Control Center.
+  Keine Telefonnummer, keine Anschrift.
+- **Dateien** (privat, `$TP_PRIVAT_DIR/sekretaer/`): `zuschnitt-bitte.json` = Schalter `{ "aktiv": true, "ab": "<ISO>", "an": "<Adresse>",
+  "link": "<Control-Center-URL>" }`. Fehlt er oder steht `aktiv` nicht auf `true`, wird **nichts gesendet** und keine Aufgabe angelegt;
+  der fertige Text steht als `vorbereitet` im Journal `zuschnitt-bitten.json`. Empfänger: `an`, sonst `verkaufAn` aus
+  `rechnungspruefung/einstellungen.json`; Link: `link`, sonst `link` aus `telegram.json`.
+- **Stichtag:** `ab`, sonst der Zeitpunkt des ersten Laufs. Bestellungen davor bekommen nie nachträglich eine Mail.
+- **Sicher senden wie die Musterautomatik:** Journal vor SMTP (`reserviert` → `gesendet` | `unklar`), nie doppelt, `unklar` wird nie
+  wiederholt (im Postfach prüfen), Bestelldaten höchstens 20 Minuten alt, höchstens 5 Mails je Lauf, beschädigtes Journal oder
+  beschädigte Konfig = es wird nichts gesendet. Die Laden-Aufgabe trägt eine Marke `[#Nr·Position]` und entsteht höchstens einmal.
+- **Rückmeldung:** Laden → Aufgabe „Rolle schneiden“ abhaken (Unterlagen zusätzlich unter „Noch zu schneiden“ auf „Zugeschnitten“).
+- **Für den Sekretär-Bericht:** `zuschnittFuerBericht(privat, jetzt)` → `{ aktiv, gesendetHeute: ["#Nr"], offenUnklar: [{bestellung, status, grund}],
+  vorbereitet, hinweis }`; nur lesend, wirft nie.
+
 ## Mail-Entwürfe aus dem Ordner (alle 5 Minuten)
 
 Für Entwürfe mit Anhang, die eine KI nicht selbst hochladen kann (Cloud-Sitzung, geplante
