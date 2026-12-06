@@ -463,3 +463,7 @@ gebraeuchlich), Erfassen.
   Haken; kommt nur ein Teil der Ware an, bleibt er).
 - **Versand** (Reiter in „Bestellen“, 06.12.2026) = Pakete und Speditionsaufträge für Ware, die wir selbst verschicken, fertig vorbereitet: **Vorschlag** (GLS, DHL, GEL oder Spedition mit Begründung), **bitte messen** (Maß oder Gewicht ist nicht belegt), **Felder für das Portal** (Kopierblock), **Auftragstext** (für GEL und Speditionen, als Entwurf im Postfach), **V3** (Kurznummer der Bestellung für Telegram: „V3 GLS 12345678901“). Kauft nichts und sendet nichts.
 
+
+## Aufgeräumt (06.12.2026)
+- **Stand von Hand setzen …** = eingeklappter Bereich unter den Bestelldetails mit den Statusknöpfen (Bestellt, Geliefert an uns, An Kunden raus…, Kunde fertig…); der eine nächste Schritt steht oben in der Zeitleiste.
+- **Weitere n wartende Bestellungen** = Rest der Liste „Wartet auf Lieferant“ nach den ersten 8.
