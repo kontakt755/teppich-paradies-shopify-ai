@@ -83,6 +83,20 @@
   color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
 }
 
+/* Paket F (Shop-Qualitaet 2027): Mit ?produkt= laden Produkt und Farben nach
+   und schoben Knopf und Fuss nach rund 1,5 s weg (CLS 0,47 am Desktop).
+   Jetzt haelt der Abschnitt eine Bildschirmhoehe (Fuss liegt von Anfang an
+   darunter), und der Knopf erscheint erst mit den Farben - neu eingefuegt
+   statt verschoben. Das Attribut setzt das Inline-Skript in
+   sections/tp-sample-checkout.liquid. */
+.tp-sample[data-tp-mit-produkt] {
+  min-height: 100vh;
+}
+
+.tp-sample__loading:not([hidden]) ~ .tp-sample__submit {
+  display: none;
+}
+
 .tp-sample__error {
   background: rgb(178 34 34 / 0.08);
   border: 1px solid rgb(178 34 34 / 0.3);
