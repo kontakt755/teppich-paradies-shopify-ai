@@ -386,6 +386,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -402,6 +408,7 @@
             "tp_service_links_night1",
             "tp_verlegen_lassen",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_aktion_hinweis_unten",
             "tp_muster_cta_1",
             "ai_gen_block_72e444a_tkq6gk",

@@ -333,6 +333,12 @@
                 "titel": "Preis, Lieferzeit und Bestellung"
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -344,6 +350,7 @@
             "tp_farb_kreise",
             "tp_einfass_konfigurator_1",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_mass_preisbeispiele_1",
             "tp_bewertungsbeleg_dekofell",
             "tp_service_links_sales1",

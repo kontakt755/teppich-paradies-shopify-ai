@@ -1,0 +1,243 @@
+{%- comment -%}
+  Seite /pages/merkliste (Werkbank w-583): Merkliste ohne Konto. Alles wird im
+  Browser gespeichert (assets/tp-merkliste.js); die Seite selbst ist nur die
+  Huelle, assets/tp-merkliste-seite.js fuellt sie mit Produktkarten.
+  Karten kommen aus der Section-Gruppe zuletzt_angesehen (gleiche Kartenbloecke
+  wie ueberall, keine eigene Preislogik).
+{%- endcomment -%}
+<script src="{{ 'tp-merkliste-seite.js' | asset_url }}" defer></script>
+
+<div class="section-background color-{{ section.settings.color_scheme }}"></div>
+<div
+  class="section color-{{ section.settings.color_scheme }} tp-ml"
+  data-tp-ml
+  data-search-url="{{ routes.search_url }}"
+  {{ section.shopify_attributes }}
+>
+  <div class="tp-ml__innen">
+  <div class="tp-ml__kopf">
+    <h1 class="tp-ml__titel h2">{{ section.settings.heading | escape }}</h1>
+    <button type="button" class="tp-ml__knopf" data-tp-ml-teilen hidden>Liste teilen</button>
+  </div>
+  <p class="tp-ml__status" data-tp-ml-status role="status"></p>
+
+  <section class="tp-ml__block" data-tp-ml-geteilt hidden aria-labelledby="tp-ml-geteilt-titel">
+    <h2 class="tp-ml__unter h4" id="tp-ml-geteilt-titel">Geteilte Liste</h2>
+    <p class="tp-ml__text">Jemand hat Ihnen diese Auswahl geschickt.</p>
+    <button type="button" class="tp-ml__knopf tp-ml__knopf--voll" data-tp-ml-uebernehmen>Auf meine Merkliste übernehmen</button>
+    <ul class="tp-ml__liste" data-tp-ml-geteilt-liste></ul>
+  </section>
+
+  <section class="tp-ml__block" data-tp-ml-meine hidden aria-labelledby="tp-ml-meine-titel">
+    <h2 class="tp-ml__unter h4" id="tp-ml-meine-titel">Gemerkt</h2>
+    <ul class="tp-ml__liste" data-tp-ml-meine-liste></ul>
+    <p class="tp-ml__text tp-ml__klein">Ihre Liste ist nur in diesem Browser gespeichert. Es wird kein Konto benötigt und nichts an uns übertragen.</p>
+  </section>
+
+  <section class="tp-ml__block" data-tp-ml-muster hidden aria-labelledby="tp-ml-muster-titel">
+    <h2 class="tp-ml__unter h4" id="tp-ml-muster-titel">Ihre Muster</h2>
+    <p class="tp-ml__text">Für diese Produkte haben Sie ein Muster bestellt. So finden Sie sie wieder.</p>
+    <ul class="tp-ml__liste" data-tp-ml-muster-liste></ul>
+  </section>
+
+  <div class="tp-ml__leer" data-tp-ml-leer>
+    <p class="tp-ml__text">Ihre Merkliste ist noch leer. Tippen Sie bei einem Produkt auf das Herz, um es hier wiederzufinden.</p>
+    <ul class="tp-ml__wege">
+      <li><a href="{{ routes.collections_url }}/teppichboden">Teppichboden</a></li>
+      <li><a href="{{ routes.collections_url }}/vinylboden">Vinylboden</a></li>
+      <li><a href="{{ routes.collections_url }}/teppiche">Teppiche</a></li>
+    </ul>
+  </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    // Teilen-Knopf nur zeigen, wenn es etwas zu teilen gibt (Skript der Seite blendet ihn sonst nicht ein).
+    var knopf = document.querySelector('[data-tp-ml-teilen]');
+    function stand() {
+      if (knopf && window.TPMerkliste) knopf.hidden = window.TPMerkliste.liste().length === 0;
+    }
+    document.addEventListener('tp-merkliste:change', stand);
+    window.addEventListener('load', stand);
+  })();
+</script>
+
+{% stylesheet %}
+  .tp-ml {
+    padding-block: var(--padding-3xl, 40px);
+  }
+
+  .tp-ml__innen {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--tp-container, 1240px);
+    margin: 0 auto;
+    padding: 0 var(--tp-pad, 24px);
+    min-width: 0;
+  }
+
+  @media screen and (max-width: 749px) {
+    .tp-ml__innen {
+      padding: 0 16px;
+    }
+  }
+
+  .tp-ml__kopf {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .tp-ml__titel {
+    margin: 0;
+  }
+
+  .tp-ml__unter {
+    margin: 0 0 8px;
+  }
+
+  .tp-ml__block {
+    margin-block-start: 32px;
+  }
+
+  .tp-ml__text {
+    margin: 0 0 12px;
+    font-size: var(--tp-fs-md);
+  }
+
+  .tp-ml__klein {
+    margin-block-start: 16px;
+    font-size: var(--tp-fs-sm);
+    color: var(--tp-muted, #595959);
+  }
+
+  .tp-ml__status {
+    min-height: 1.4em;
+    margin: 8px 0 0;
+    font-size: var(--tp-fs-sm);
+    color: var(--tp-muted, #595959);
+  }
+
+  .tp-ml__knopf {
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--tp-ink, #1d1a17);
+    border-radius: var(--tp-r-knopf, 6px);
+    background: transparent;
+    color: var(--tp-ink, #1d1a17);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+  }
+
+  .tp-ml__knopf[hidden] {
+    display: none;
+  }
+
+  .tp-ml__knopf--voll {
+    background: var(--tp-ink, #1d1a17);
+    color: #fff;
+  }
+
+  .tp-ml__knopf:focus-visible,
+  .tp-ml__weg:focus-visible,
+  .tp-ml__wege a:focus-visible {
+    outline: 2px solid var(--tp-ink, #1d1a17);
+    outline-offset: 2px;
+  }
+
+  /* Gleiches Raster wie "Zuletzt angesehen": vier Karten am Desktop, zwei am Telefon. */
+  .tp-ml__liste {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px 12px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tp-ml__liste > li {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  @media screen and (max-width: 989px) {
+    .tp-ml__liste {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .tp-ml__weg {
+    align-self: flex-start;
+    min-height: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--tp-muted, #595959);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--tp-fs-sm);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .tp-ml__leer[hidden],
+  .tp-ml__block[hidden] {
+    display: none;
+  }
+
+  .tp-ml__wege {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tp-ml__wege a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--tp-ink, #1d1a17);
+    border-radius: var(--tp-r-knopf, 6px);
+    color: var(--tp-ink, #1d1a17);
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+    text-decoration: none;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Merkliste",
+  "tag": "section",
+  "class": "section-wrapper",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Überschrift",
+      "default": "Ihre Merkliste"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "t:settings.color_scheme",
+      "default": "scheme-1"
+    }
+  ],
+  "presets": [
+    {
+      "name": "TP Merkliste"
+    }
+  ]
+}
+{% endschema %}

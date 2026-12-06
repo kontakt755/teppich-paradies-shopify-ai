@@ -378,6 +378,12 @@
               "settings": {
                 "titel": "Kostenloser Zuschnitt in unserem Laden"
               }
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -392,6 +398,7 @@
             "tp_zubehoer_empfehlung",
             "tp_muster_cta_1",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_aktion_hinweis_unten",
             "tp_bewertungsbeleg_night1",
             "tp_bildnachweis_desktop"

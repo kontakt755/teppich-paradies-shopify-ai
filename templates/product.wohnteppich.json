@@ -282,6 +282,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -290,6 +296,7 @@
             "divider_teppich_main",
             "variant_picker_teppich_main",
             "buy_buttons_teppich_main",
+            "tp_merken_produkt",
             "tp_bewertungsbeleg_teppich",
             "tp_teppich_auf_einen_blick_main",
             "tp_teppich_description_style",

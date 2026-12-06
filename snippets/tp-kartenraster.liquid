@@ -53,13 +53,13 @@
        Bedingung steht an allen drei Ebenen: ein halbes Subgrid (li ja, Karte
        nein) wuerde die Spuren der Karte zusammenfallen lassen. */
     .tp-kartenraster:not([product-grid-view='zoom-out'])
-      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, script, style, link, template))) {
+      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, .tp-merken-karte, script, style, link, template))) {
       display: grid;
       grid-template-rows: subgrid;
     }
 
     .tp-kartenraster:not([product-grid-view='zoom-out'])
-      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, script, style, link, template)))
+      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, .tp-merken-karte, script, style, link, template)))
       > product-card {
       display: grid;
       grid-template-rows: subgrid;
@@ -68,7 +68,7 @@
     }
 
     .tp-kartenraster:not([product-grid-view='zoom-out'])
-      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, script, style, link, template)))
+      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, .tp-merken-karte, script, style, link, template)))
       > product-card
       > .product-card__content {
       display: grid;

@@ -338,6 +338,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -351,6 +357,7 @@
             "tp_farbanzeige_tp1",
             "tp_laengen_zuschnitt",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_bewertungsbeleg_zubehoer",
             "tp_service_links_sales1",
             "text_aEtTtq"

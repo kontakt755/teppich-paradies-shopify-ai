@@ -45,6 +45,15 @@
   endif
 -%}
 
+{%- comment -%}
+  Merkliste (w-583): die Seite /pages/merkliste holt ihre Produktkarten ueber
+  diese Section. Die Section-ID traegt einen Gruppen-Praefix und aendert sich,
+  deshalb nennt sie sich hier selbst (assets/tp-merkliste-seite.js liest es).
+{%- endcomment -%}
+{%- if request.page_type == 'page' and page.handle == 'merkliste' -%}
+  <span hidden data-tp-merkliste-karten="{{ section.id }}"></span>
+{%- endif -%}
+
 {%- if tp_za_huelle -%}
   <script
     src="{{ 'tp-zuletzt-angesehen.js' | asset_url }}"
