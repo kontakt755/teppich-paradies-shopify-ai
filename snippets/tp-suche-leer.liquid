@@ -55,8 +55,8 @@
   /* Ueber die ganze Rasterbreite: vorher sass der Block in der 250-px-Filterspalte (Audit B-20) */
   .tp-suche-leer {
     grid-column: 1 / -1;
-    max-width: 44rem;
-    margin: 8px 0 48px;
+    max-width: none;
+    margin: 32px 0 48px;
     padding: 0;
     text-align: left;
   }
@@ -64,6 +64,11 @@
   .tp-suche-leer__titel {
     margin: 0 0 12px;
     font-size: var(--tp-fs-xl);
+  }
+
+  /* Hilfetext ueber die volle Breite, aber mit lesbarer Zeilenlaenge */
+  .tp-suche-leer:not(.tp-suche-leer--hinweis) > p {
+    max-width: 70ch;
   }
 
   /* Hinweis ueber Treffern: kleiner als der Leerzustand, die Produkte bleiben die Hauptsache */

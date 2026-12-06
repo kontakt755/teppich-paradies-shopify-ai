@@ -23,6 +23,12 @@
 {%- liquid
   assign tp_wk_modus = ''
   assign tp_wk_liste = ''
+  assign tp_wk_im_korb = ','
+  if section.settings.tp_warenkorb_inhalt
+    for tp_wk_zeile in cart.items
+      assign tp_wk_im_korb = tp_wk_im_korb | append: tp_wk_zeile.product.handle | append: ','
+    endfor
+  endif
   if section.settings.tp_warenkorb_inhalt and cart.item_count == 0
     assign tp_wk_modus = 'aus'
   elsif section.settings.tp_warenkorb_inhalt
@@ -58,6 +64,10 @@
       assign tp_wk_kandidaten = 'antirutsch-unterlage-fuer-teppiche-rollenware,teppichbremse-fuer-teppiche-rollenware,teppichbremse-fuer-teppiche-abgepasst' | split: ','
     endif
     for tp_wk_handle in tp_wk_kandidaten
+      assign tp_wk_suche = ',' | append: tp_wk_handle | append: ','
+      if tp_wk_im_korb contains tp_wk_suche
+        continue
+      endif
       if all_products[tp_wk_handle].available
         assign tp_wk_liste = tp_wk_liste | append: tp_wk_handle | append: ','
       endif
@@ -262,6 +272,29 @@
           {%- endfor -%}
         {%- endpaginate -%}
       {%- else -%}
+      {%- if section.settings.tp_warenkorb_inhalt == true -%}
+        {%- comment -%} Warenkorb: Produkte im Korb ueberspringen, bis max_items erreicht {%- endcomment -%}
+        {%- assign tp_wk_zaehler = 0 -%}
+        {%- comment -%} ohne paginate: Shopify liefert hier die ersten 50 Produkte {%- endcomment -%}
+          {%- for product in section.settings.collection.products -%}
+            {%- assign tp_wk_suche = ',' | append: product.handle | append: ',' -%}
+            {%- if tp_wk_im_korb contains tp_wk_suche -%}
+              {%- continue -%}
+            {%- endif -%}
+            {%- if tp_wk_zaehler >= max_items -%}
+              {%- break -%}
+            {%- endif -%}
+            {%- if tp_wk_zaehler > 0 -%}
+              <!--@list/split-->
+            {%- endif -%}
+            <div class="resource-list__item">
+              {% # theme-check-disable UniqueStaticBlockId %}
+                {% content_for 'block', type: '_product-card', id: 'static-product-card', closest.product: product, card_index: tp_wk_zaehler %}
+              {% # theme-check-enable UniqueStaticBlockId %}
+            </div>
+            {%- assign tp_wk_zaehler = tp_wk_zaehler | plus: 1 -%}
+          {%- endfor -%}
+      {%- else -%}
       {% paginate section.settings.collection.products by max_items %}
         {% for product in section.settings.collection.products limit: max_items %}
           <div
@@ -277,6 +310,7 @@
           {% endunless %}
         {% endfor %}
       {% endpaginate %}
+      {%- endif -%}
       {%- endif -%}
     {% else %}
       {% for i in (1..max_items) %}

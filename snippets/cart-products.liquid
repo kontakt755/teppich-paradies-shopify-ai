@@ -405,6 +405,11 @@
                         assign tp_cp_einzel_zeigen = false
                       endif
                     endif
+                    # Menge 1 ohne Rabatt und ohne Einheit: der Einzelpreis ist der Zeilenpreis
+                    # rechts - keine zweite Zeile mit demselben Betrag (Audit 2026-12-06).
+                    if tp_cp_ohne_rabatt and item.quantity == 1 and tp_cp_einheit == blank and tp_cp_faktor == 1
+                      assign tp_cp_einzel_zeigen = false
+                    endif
                     # Kompakter Massteppich: kein Preis je m2, der Gesamtpreis steht rechts.
                     if tp_km == 'haupt'
                       assign tp_cp_einzel_zeigen = false
