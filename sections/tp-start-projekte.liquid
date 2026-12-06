@@ -27,7 +27,7 @@
             {{ 'lifestyle-1' | placeholder_svg_tag: 'tp-proj__img' }}
           {%- endif -%}
           {%- if block.settings.objekt != blank -%}
-            <span class="tp-proj__cap"><b>{{ block.settings.objekt | escape }}</b>{% if block.settings.belag != blank %} · {{ block.settings.belag | escape }}{% endif %}</span>
+            <span class="tp-proj__cap"><b>{{ block.settings.objekt | escape }}</b>{% if block.settings.belag != blank %}<span class="tp-proj__belag">{{ block.settings.belag | escape }}</span>{% endif %}</span>
           {%- endif -%}
         </a>
       {%- endfor -%}
