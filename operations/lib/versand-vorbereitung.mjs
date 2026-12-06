@@ -1,0 +1,603 @@
+/**
+ * Versand-Vorbereitung des Sekretaers (Inhaber 06.12.2026, Stufe 1 ohne neue Zugaenge): alles fertig machen,
+ * was Zeit kostet - Mensch macht nur den letzten Klick im Versandportal. Sendungsnummer zurueck, dann bucht das
+ * Control Center in Shopify (Fulfillment mit Nummer, Shopify schickt die Kundenmail).
+ *
+ * Bausteine (rein, ohne Netz; Dateien nur unter $TP_PRIVAT_DIR/sekretaer/):
+ *   versandKandidaten    Bestellungen, deren Ware wir selbst verschicken und die bereit sind oder bald werden;
+ *                        je Bestellung Kurznummer V<n>, Packstuecke, empfohlener Weg (GLS / DHL / GEL / Spedition)
+ *   kopierBlock          GLS/DHL: alle Felder in der Reihenfolge des Portals als Text
+ *   speditionsText       GEL/Spedition: fertiger Auftragstext; legeSpeditionsEntwurfAn legt ihn als Gmail-Entwurf
+ *                        ab (nur Entwurf per IMAP, nie senden)
+ *   erkenneVersandBefehl Telegram "V3 GLS 12345678901", "#1271 GEL 1234", "V3 abgeholt"
+ *   merkeVersandBefehl   schreibt NUR versand-befehle.json (der Telegram-Abholer ist ein eigener Prozess)
+ *   verarbeiteBefehle    Dashboard-Dienst: Befehle abholen und ueber den vorhandenen Weg buchen (einziger Schreiber
+ *                        von auftragsstatus.json bleibt der Dienst); Journal verhindert jede Doppelbuchung
+ *   versandFuerBericht   Zeilen fuers Sekretaer-Buendel, ohne Namen und Adressen
+ *
+ * Dateien (alle Rechte 600, atomar geschrieben):
+ *   versand-vorbereitung.json  Schreiber nur der Dashboard-Dienst: Kurznummern, Schnappschuss, Journal, Entwuerfe
+ *   versand-befehle.json       Schreiber nur der Telegram-Abholer: Posteingang der Befehle
+ *
+ * Nie hier: Labels kaufen, Portale ansteuern, Mails senden. Nichts davon ist vorbereitet worden, solange es kein
+ * Mensch im Portal ausgeloest hat - deshalb gilt erst die Nummer des Menschen als Versand.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { berechneVersand, dieselFortschreiben } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { baueNachricht } from './smtp.mjs';
+import { entwurfAblegen } from './mail-entwuerfe.mjs';
+import { positionKey } from './auftragsstatus.mjs';
+
+/** Oeffentliche Geschaeftsanschrift (Impressum) - Abholadresse fuer Speditionen. */
+export const LADEN = Object.freeze({ name: 'Teppich Paradies Oranienburg GmbH', strasse: 'Saarlandstraße 73-81', plz: '16515', ort: 'Oranienburg', land: 'Deutschland' });
+export const ENTWUERFE_LINK = 'https://mail.google.com/mail/#drafts';
+/** Der Schnappschuss gilt so lange fuer den Bericht; danach laeuft der Dienst nicht mehr, und die Liste waere geraten. */
+export const SCHNAPPSCHUSS_MAX_MIN = 30;
+/** So lange steht eine Buchung unter "gebucht" im Bericht. */
+export const GEBUCHT_STUNDEN = 36;
+/** Nie mehr als so viele Entwuerfe je Lauf - ein Fehler darf das Postfach nicht fluten. */
+export const ENTWUERFE_JE_LAUF = 3;
+/** Pakete, die GLS nicht mehr nimmt (siehe Tarifgrenzen in lib/versandkosten.mjs): Laenge in cm, Gewicht in kg. */
+export const GLS_MAX = Object.freeze({ laengeCm: 200, kg: 40 });
+/** GEL nimmt privat bis 610 cm und 100 kg je Colli; darueber bleibt nur eine Spedition mit Absprache. */
+export const GEL_MAX = Object.freeze({ laengeCm: 610, kg: 100 });
+
+/** Muss Namen aus VERSANDDIENSTE (operations/lib/versand.mjs) liefern - ein Test haelt das fest. */
+export const DIENST_ALIAS = Object.freeze({ gls: 'GLS', gel: 'GEL', dhl: 'DHL', dpd: 'DPD', hermes: 'Hermes', ups: 'UPS', spedition: 'Spedition', spedi: 'Spedition', post: 'Deutsche Post (DE)' });
+
+// ----- Ablage ---------------------------------------------------------------------------------------------------
+
+export const sekretaerDir = privat => path.join(privat, 'sekretaer');
+export const vorbereitungPfad = privat => path.join(sekretaerDir(privat), 'versand-vorbereitung.json');
+export const befehlePfad = privat => path.join(sekretaerDir(privat), 'versand-befehle.json');
+const leerZustand = () => ({ version: 1, aktualisiertAm: null, naechste: 1, nummern: {}, kandidaten: [], schnappschussAm: null, vorbereitet: {}, entwuerfe: {}, befehle: {}, gebucht: [] });
+
+function leseJson(datei, leer) {
+  try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch (e) {
+    // Nur eine FEHLENDE Datei ist leer; eine kaputte darf der naechste Schreibvorgang nie ueberschreiben.
+    if (e.code === 'ENOENT') return leer();
+    throw new Error(`${path.basename(datei)} nicht lesbar: ${String(e.message).split('\n')[0]}`);
+  }
+}
+
+function schreibeJson(datei, daten) {
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  const temp = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify(daten, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(temp, datei);
+}
+
+export function leseZustand(privat) {
+  const z = leseJson(vorbereitungPfad(privat), leerZustand);
+  if (z?.version !== 1 || typeof z.nummern !== 'object' || Array.isArray(z.nummern)) throw new Error('versand-vorbereitung.json: Aufbau ungültig');
+  return { ...leerZustand(), ...z };
+}
+
+/** Lesen, aendern, schreiben in einem synchronen Zug - nie einen Zustand ueber ein await halten (Dienst ist asynchron). */
+export function aendereZustand(privat, fn, { jetzt = new Date() } = {}) {
+  const z = leseZustand(privat);
+  const r = fn(z);
+  z.aktualisiertAm = jetzt.toISOString();
+  schreibeJson(vorbereitungPfad(privat), z);
+  return r;
+}
+
+/** Optionale private Konfiguration neben den Tarifen: Portal-Adressen (https) und Auftragsmail je Weg. */
+export function lesePortale(privat) {
+  const out = { portale: {}, auftragsmail: {}, ladenTelefon: null };
+  let p;
+  try { p = JSON.parse(fs.readFileSync(path.join(privat, 'versandkosten', 'portale.json'), 'utf8')); } catch { return out; }
+  for (const name of ['GLS', 'GEL', 'DHL', 'Spedition']) if (typeof p?.[name] === 'string' && /^https:\/\//.test(p[name])) out.portale[name] = p[name];
+  const mail = p?.auftragsmail;
+  if (mail && typeof mail === 'object') for (const name of ['GEL', 'Spedition']) if (typeof mail[name] === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail[name])) out.auftragsmail[name] = mail[name];
+  if (typeof p?.ladenTelefon === 'string' && p.ladenTelefon.trim()) out.ladenTelefon = p.ladenTelefon.trim();
+  return out;
+}
+
+// ----- Kleine Helfer -----------------------------------------------------------------------------------------------
+
+const text = v => (v === null || v === undefined ? '' : String(v).trim());
+const leer = v => !text(v) || ['–', '-', 'UNGEKLAERT'].includes(text(v));
+const zahl = v => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+const de = (n, stellen = 2) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: stellen }).format(n);
+const euro = n => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
+const meterText = cm => de(Math.round(cm / 10) / 10, 1);
+const berlinTag = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const bestellNr = a => { const n = text(a?.name); return n ? (n.startsWith('#') ? n : `#${n}`) : text(a?.id); };
+const ABHOLUNG = /abhol|pickup/i;
+const PACKSTATION = /packstation|postfiliale|paketshop|postnummer/i;
+
+/** Naechster Werktag ab `jetzt` (Berlin) als ISO-Tag - Wunsch-Abholtermin fuer die Spedition. */
+export function naechsterWerktag(jetzt = new Date()) {
+  const d = new Date(`${berlinTag(jetzt)}T12:00:00Z`);
+  do { d.setUTCDate(d.getUTCDate() + 1); } while ([0, 6].includes(d.getUTCDay()));
+  return d.toISOString().slice(0, 10);
+}
+const tagDe = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+
+// ----- Packstuecke --------------------------------------------------------------------------------------------------
+
+const MASS = /(\d+(?:[.,]\d+)?)\s*(?:cm)?\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*cm/i;
+const num = s => Number(String(s).replace(',', '.'));
+
+/**
+ * Kuerzeste Rollenachse aus den Auftragsdaten: Fertigmass ("Fertigmaß: 200 × 300 cm") oder das Mass in der
+ * Kundenmenge. Die Rolle liegt auf der kurzen Seite - dazu 2 cm Verpackung. Nur die Laenge; Durchmesser und
+ * Gewicht kennt nur die Packhilfe aus dem Artikel (packFuer) oder der Mensch.
+ */
+export function laengeAusPosition(p) {
+  const quellen = [...(Array.isArray(p?.ausfuehrung) ? p.ausfuehrung.filter(z => /^Fertigma/i.test(z)) : []), text(p?.kundenmenge)];
+  for (const q of quellen) {
+    const m = String(q).match(MASS);
+    if (m) { const k = Math.min(num(m[1]), num(m[2])); if (k > 0) return Math.ceil(k) + 2; }
+  }
+  const rolle = Number(p?.ausRolleCm);
+  return rolle > 0 ? Math.ceil(rolle) + 2 : null;
+}
+
+const artVon = p => (p?.bestellmenge?.einheit === 'paket' ? 'Paket' : p?.bestellmenge?.einheit === 'lfm' || laengeAusPosition(p) ? 'Rolle' : 'Packstück');
+
+/**
+ * Ein Packstueck je Warenposition. `packFuer(position, auftrag)` darf {laengeCm, breiteCm, hoeheCm, gewichtKg, quelle}
+ * liefern (Packhilfe aus Artikeldaten); was fehlt, steht in `fehlt` - "bitte messen". Nie geraten.
+ */
+export function packstuecke(auftrag, positionen, { packFuer = null } = {}) {
+  return positionen.map((p) => {
+    let abgeleitet = null;
+    try { abgeleitet = packFuer ? packFuer(p, auftrag) : null; } catch { abgeleitet = null; }
+    const laenge = zahl(abgeleitet?.laengeCm) ?? laengeAusPosition(p);
+    const breite = zahl(abgeleitet?.breiteCm);
+    const hoehe = zahl(abgeleitet?.hoeheCm);
+    const gewicht = zahl(abgeleitet?.gewichtKg);
+    const fehlt = [];
+    if (!laenge) fehlt.push('Länge');
+    if (!breite) fehlt.push('Breite');
+    if (!hoehe) fehlt.push('Höhe');
+    if (!gewicht) fehlt.push('Gewicht');
+    return {
+      lineItemId: p.lineItemId, titel: [text(p.titel), text(p.farbe)].filter(Boolean).join(' · '), art: artVon(p),
+      laengeCm: laenge, breiteCm: breite, hoeheCm: hoehe, gewichtKg: gewicht,
+      quelle: abgeleitet?.quelle || (laenge ? 'aus Auftragsmaß' : null), gemessen: false, fehlt,
+    };
+  });
+}
+
+const vollstaendig = pack => !pack.fehlt.length;
+
+// ----- Weg empfehlen -------------------------------------------------------------------------------------------------
+
+/** Eingabe wie packVergleich (operations/lib/kettelversand.mjs), aber mit fortgeschriebenem Dieselwert. */
+function vergleiche(pack, tarif, { zielPlz, abholPlz, datum, warenwert }) {
+  const eingabe = Object.fromEntries(tarif.felder.map(f => [f.zeile, f.wert ?? '']));
+  const [l, b, h] = [pack.laengeCm, pack.breiteCm, pack.hoeheCm].sort((x, y) => y - x);
+  Object.assign(eingabe, { 5: l, 6: b, 7: h, 8: pack.gewichtKg, 9: 1, 10: zielPlz, 11: abholPlz, 12: 'Ja', 14: Math.max(1, Math.round(warenwert)), 15: 'Rolle', 17: datum });
+  return berechneVersand(eingabe, tarif, dieselFortschreiben(tarif.saetze, {}, datum).anpassung);
+}
+
+/**
+ * Welcher Weg passt? Reihenfolge:
+ *   1. Packstation/Postfiliale: nur DHL liefert dorthin.
+ *   2. Alle Packstuecke vollstaendig und Tarif da: guenstigster zulaessiger Dienst aus dem Vergleich
+ *      (GLS gegen GEL, netto, Summe ueber die Packstuecke). Nichts zulaessig: Spedition.
+ *   3. Sonst nach Laenge und Gewicht: ueber 200 cm oder 40 kg nimmt GLS nicht (-> GEL, darueber Spedition), sonst GLS.
+ *   4. Keine Laenge bekannt: kein Vorschlag, "bitte messen".
+ * `geschaetzt` heisst: aus unvollstaendigen oder abgeleiteten Maßen - vor dem Buchen im Portal gegenpruefen.
+ */
+export function empfehleWeg({ adresse = {}, packs = [], tarif = null, abholPlz = LADEN.plz, jetzt = new Date(), warenwert = 0 } = {}) {
+  const laengeMax = packs.reduce((m, p) => Math.max(m, p.laengeCm || 0), 0) || null;
+  const summeKg = packs.every(p => p.gewichtKg) && packs.length ? packs.reduce((s, p) => s + p.gewichtKg, 0) : null;
+  const kurzMass = laengeMax ? `Länge ${de(laengeMax, 0)} cm` : summeKg ? `Gewicht ${de(summeKg)} kg` : '';
+  if (PACKSTATION.test(text(adresse.strasse))) {
+    return { weg: 'DHL', grund: 'Lieferadresse ist eine Packstation oder Postfiliale – dorthin liefert nur DHL (Postnummer steht im Adressfeld).', kurz: 'Packstation', geschaetzt: false, kosten: null };
+  }
+  if (!packs.length || !laengeMax) {
+    return { weg: null, grund: 'Maße fehlen – Rolle bitte messen und wiegen, dann kommt der Vorschlag.', kurz: 'Maße fehlen', geschaetzt: true, kosten: null };
+  }
+  const zielPlz = text(adresse.plz);
+  if (tarif && packs.every(vollstaendig) && /^\d{5}$/.test(zielPlz)) {
+    const datum = berlinTag(jetzt);
+    const summe = { GLS: 0, GEL: 0 };
+    const gruende = { GLS: [], GEL: [] };
+    let fehler = null;
+    for (const pack of packs) {
+      const r = vergleiche(pack, tarif, { zielPlz, abholPlz, datum, warenwert: warenwert / packs.length });
+      if (r.fehler) { fehler = r.fehler; break; }
+      for (const d of ['GLS', 'GEL']) {
+        const v = r[d.toLowerCase()];
+        if (Number.isFinite(v?.netto) && summe[d] !== null) summe[d] += v.netto; else { summe[d] = null; gruende[d].push(...(v?.gruende || [])); }
+      }
+    }
+    if (!fehler) {
+      const frei = ['GLS', 'GEL'].filter(d => summe[d] !== null).sort((a, b) => summe[a] - summe[b]);
+      const kosten = { GLS: summe.GLS, GEL: summe.GEL };
+      if (!frei.length) {
+        return { weg: 'Spedition', grund: `GLS und GEL gehen nicht (${[...new Set([...gruende.GLS, ...gruende.GEL])].slice(0, 2).join('; ') || 'Grenzen überschritten'}) – Spedition anfragen.`, kurz: kurzMass, geschaetzt: false, kosten };
+      }
+      const vergleich = ['GLS', 'GEL'].map(d => `${d} ${summe[d] === null ? 'geht nicht' : `${euro(summe[d])} netto`}`).join(', ');
+      const warum = `${frei[0]} ${frei.length > 1 ? 'ist günstiger' : 'ist der einzige zulässige Dienst'} (${kurzMass}${summeKg ? `, ${de(summeKg)} kg` : ''})`;
+      // grundOhneKosten: dieselbe Begruendung ohne Betraege, fuer Rollen ohne Einblick in die Versandkosten.
+      return { weg: frei[0], grund: `${vergleich} – ${warum}.`, grundOhneKosten: `${warum}.`, kurz: kurzMass, geschaetzt: packs.length > 1, kosten };
+    }
+  }
+  // Ohne belegten Tarifvergleich: nur die harten Grenzen der Dienste.
+  const schwer = summeKg !== null && Math.max(...packs.map(p => p.gewichtKg)) > GLS_MAX.kg;
+  const zuLang = laengeMax > GLS_MAX.laengeCm;
+  if (zuLang || schwer) {
+    const sprengt = laengeMax > GEL_MAX.laengeCm || (summeKg !== null && Math.max(...packs.map(p => p.gewichtKg)) > GEL_MAX.kg);
+    const warum = zuLang ? `Länge ${de(laengeMax, 0)} cm ist über dem GLS-Höchstmaß von ${GLS_MAX.laengeCm} cm` : `Gewicht über dem GLS-Höchstgewicht von ${GLS_MAX.kg} kg`;
+    return sprengt
+      ? { weg: 'Spedition', grund: `${warum}, auch GEL nimmt das nicht – Spedition anfragen (Maße vorher prüfen).`, kurz: kurzMass, geschaetzt: true, kosten: null }
+      : { weg: 'GEL', grund: `${warum} – GEL (Maße vor dem Buchen messen, Kosten noch nicht berechnet).`, kurz: kurzMass, geschaetzt: true, kosten: null };
+  }
+  return { weg: 'GLS', grund: `Länge ${de(laengeMax, 0)} cm passt in ein GLS-Paket (bis ${GLS_MAX.laengeCm} cm) – Maße und Gewicht noch messen, dann Kosten prüfen.`, kurz: kurzMass, geschaetzt: true, kosten: null };
+}
+
+// ----- Kandidaten ----------------------------------------------------------------------------------------------------
+
+/**
+ * Stand einer Bestellung aus Sicht "was verschicken wir selbst". null, wenn nichts zu tun ist.
+ * Ausgeschlossen: Testbestellung, storniert, Abholung im Laden, Muster (laufen ueber die Packstation) und Ware,
+ * die der Hersteller direkt oder ueber unseren Kettler schickt (eigener Dialog "Kettler & Versand").
+ */
+export function bewerteAuftrag(a, statusAlle = {}) {
+  if (!a || a.testbestellung || a.storniert || !a.id) return null;
+  if (ABHOLUNG.test(text(a.details?.versandart))) return null;
+  const positionen = (a.positionen || []).filter(p => p?.lineItemId);
+  const ware = positionen.filter(p => !p.istMuster && !p.eigenleistung && (p.menge ?? 1) > 0);
+  if (!ware.length) return null;
+  const bereit = [];
+  const bald = [];
+  const wartend = [];
+  for (const p of ware) {
+    const eintrag = statusAlle[positionKey(a.id, p.lineItemId)] || null;
+    if (['raus', 'erledigt'].includes(eintrag?.status)) continue;
+    const weg = lieferwegVon(p, eintrag, { vorschlag: false })?.weg;
+    if (weg !== 'uns' && weg !== 'lager') continue;
+    if (eintrag?.status === 'geliefert') bereit.push({ p, eintrag });
+    else if (weg === 'lager') bald.push({ p, eintrag });
+    else wartend.push({ p, eintrag });
+  }
+  if (!bereit.length && !bald.length) return null;
+  const komplett = !bald.length && !wartend.length;
+  // Eigenleistung (Kettelservice o. ae.) geht mit der letzten Ware raus - wie "An Kunden raus" im Dialog.
+  const eigen = komplett ? positionen.filter(p => p.eigenleistung && !['raus', 'erledigt'].includes(statusAlle[positionKey(a.id, p.lineItemId)]?.status)).map(p => p.lineItemId) : [];
+  const seit = bereit.map(b => b.eintrag?.geliefertAm).filter(Boolean).sort()[0] || null;
+  return { bereitePositionen: bereit.map(b => b.p), lineItemIds: [...bereit.map(b => b.p.lineItemId), ...eigen], bereit: bereit.length > 0, bald: !bereit.length, vollstaendig: komplett, wartetAufWare: [...bald, ...wartend].map(b => text(b.p.titel)).filter(Boolean), seit };
+}
+
+/** Kurztext fuer Telegram und Karte: "2 Rollen 4 m". */
+export function kurzText(packs) {
+  if (!packs.length) return '';
+  const arten = new Set(packs.map(p => p.art));
+  const art = arten.size === 1 ? [...arten][0] : 'Packstück';
+  const mehr = packs.length === 1 ? art : { Rolle: 'Rollen', Paket: 'Pakete', Packstück: 'Packstücke' }[art];
+  const l = packs.reduce((m, p) => Math.max(m, p.laengeCm || 0), 0);
+  return `${packs.length} ${mehr}${l ? ` ${meterText(l)} m` : ''}`;
+}
+
+/**
+ * Versandkandidaten mit stabiler Kurznummer. Schreibt nur dann, wenn neue Nummern vergeben wurden.
+ * @param {object} p
+ * @param {string}   p.privat
+ * @param {object[]} p.auftraege   Auftraege des Bestellmodells (details, positionen)
+ * @param {object}   p.statusAlle  auftragsstatus.json
+ * @param {Function} [p.packFuer]  (position, auftrag) -> {laengeCm, breiteCm, hoeheCm, gewichtKg, quelle}
+ * @param {object}   [p.tarif]     private Versandtarife (versandkosten/tarife.json) oder null
+ */
+export function versandKandidaten({ privat, jetzt = new Date(), auftraege = [], statusAlle = {}, packFuer = null, tarif = null, abholPlz = LADEN.plz, schreiben = true } = {}) {
+  const zustand = leseZustand(privat);
+  const liste = [];
+  for (const a of auftraege) {
+    const s = bewerteAuftrag(a, statusAlle);
+    if (!s) continue;
+    const packs = packstuecke(a, s.bereitePositionen, { packFuer });
+    const warenwert = s.bereitePositionen.reduce((sum, p) => sum + (Number(p.nettoGesamt) || (Number(p.preis?.betrag) || 0) * (Number(p.menge) || 1)), 0);
+    const adresse = a.details?.lieferadresse || {};
+    const empfehlung = s.bereit ? empfehleWeg({ adresse, packs, tarif, abholPlz, jetzt, warenwert }) : { weg: null, grund: 'Ware ist noch nicht fertig zugeschnitten.', kurz: '', geschaetzt: true, kosten: null };
+    liste.push({
+      orderId: a.id, bestellung: bestellNr(a), datum: a.datum || null, seit: s.seit, bereit: s.bereit, bald: s.bald, vollstaendig: s.vollstaendig,
+      lineItemIds: s.lineItemIds, wartetAufWare: s.wartetAufWare, packstuecke: s.bereit ? packs : [], kurz: s.bereit ? kurzText(packs) : '',
+      weg: empfehlung, entwurf: Boolean(zustand.entwuerfe?.[a.id]), vorbereitet: Boolean(zustand.vorbereitet?.[a.id]),
+    });
+  }
+  let geaendert = false;
+  for (const k of liste) {
+    if (!zustand.nummern[k.orderId]) { zustand.nummern[k.orderId] = zustand.naechste++; geaendert = true; }
+    k.nr = `V${zustand.nummern[k.orderId]}`;
+  }
+  if (geaendert && schreiben) aendereZustand(privat, (z) => {
+    // Neu lesen: zwischen Lesen und Schreiben darf nichts verloren gehen (hier synchron, aber der Zustand ist geteilt).
+    for (const k of liste) {
+      if (!z.nummern[k.orderId]) z.nummern[k.orderId] = z.naechste++;
+      k.nr = `V${z.nummern[k.orderId]}`;
+    }
+  }, { jetzt });
+  return liste.sort((a, b) => Number(b.bereit) - Number(a.bereit) || String(a.seit || a.datum || '').localeCompare(String(b.seit || b.datum || '')) || a.nr.localeCompare(b.nr, 'de', { numeric: true }));
+}
+
+// ----- Unterlagen ----------------------------------------------------------------------------------------------------
+
+const mass = p => [p.laengeCm, p.breiteCm, p.hoeheCm].map(v => (v ? de(v, 1) : '?')).join(' × ');
+
+/**
+ * GLS/DHL: alle Felder in der Reihenfolge des Portals zum Kopieren (Empfaenger, Anschrift, Telefon fuer das Avis,
+ * E-Mail, Gewicht, Masse, Anzahl, Referenz). Was fehlt, steht als "FEHLT" im Text und in `fehlt`.
+ */
+export function kopierBlock({ auftrag, kandidat }) {
+  const d = auftrag?.details || {};
+  const l = d.lieferadresse || {};
+  const telefon = [l.telefon, d.kunde?.telefon].find(v => !leer(v)) || '';
+  const email = [d.kunde?.bestellEmail, d.kunde?.email].find(v => !leer(v)) || '';
+  const packs = kandidat?.packstuecke || [];
+  const felder = [
+    ['Empfänger', text(l.name) || text(d.kunde?.name)],
+    ['Straße und Hausnummer', leer(l.strasse) ? '' : text(l.strasse)],
+    ['PLZ', leer(l.plz) ? '' : text(l.plz)],
+    ['Ort', leer(l.ort) ? '' : text(l.ort)],
+    ['Land', leer(l.land) ? 'Deutschland' : text(l.land)],
+    ['Telefon (für Avis und Zusteller)', text(telefon)],
+    ['E-Mail (Sendungsverfolgung)', text(email)],
+  ];
+  if (packs.length <= 1) {
+    const p = packs[0] || {};
+    felder.push(['Gewicht in kg', p.gewichtKg ? de(p.gewichtKg) : ''], ['Länge × Breite × Höhe in cm', p.laengeCm && p.breiteCm && p.hoeheCm ? mass(p) : '']);
+  } else {
+    packs.forEach((p, i) => felder.push([`Paket ${i + 1}: Gewicht in kg`, p.gewichtKg ? de(p.gewichtKg) : ''], [`Paket ${i + 1}: Länge × Breite × Höhe in cm`, p.laengeCm && p.breiteCm && p.hoeheCm ? mass(p) : '']));
+  }
+  felder.push(['Anzahl Pakete', String(Math.max(1, packs.length))], ['Referenz', kandidat?.bestellung || bestellNr(auftrag)], ['Inhalt', 'Bodenbelag / Teppich']);
+  const fehlt = felder.filter(([, w]) => !w).map(([k]) => k);
+  const zeilen = felder.map(([k, w]) => `${k}: ${w || 'FEHLT'}`);
+  const hinweise = [];
+  if (PACKSTATION.test(text(l.strasse))) hinweise.push('Packstation: Postnummer muss im Adressfeld stehen, sonst kommt das Paket zurück.');
+  if (packs.some(p => p.fehlt?.length)) hinweise.push('Maße oder Gewicht fehlen oder sind abgeleitet: Rolle messen und wiegen, bevor das Etikett gekauft wird.');
+  return { titel: `${kandidat?.bestellung || ''} · ${kandidat?.weg?.weg || 'Paket'}`.trim(), felder: felder.map(([label, wert]) => ({ label, wert })), text: zeilen.join('\n'), fehlt, hinweise };
+}
+
+/** GEL/Spedition: fertiger Auftragstext. Nur Text - der Mensch prueft und sendet. */
+export function speditionsText({ auftrag, kandidat, jetzt = new Date(), ladenTelefon = null }) {
+  const d = auftrag?.details || {};
+  const l = d.lieferadresse || {};
+  const telefon = [l.telefon, d.kunde?.telefon].find(v => !leer(v)) || '';
+  const packs = kandidat?.packstuecke || [];
+  const weg = kandidat?.weg?.weg === 'GEL' ? 'GEL' : 'Spedition';
+  const bestellung = kandidat?.bestellung || bestellNr(auftrag);
+  const termin = tagDe(naechsterWerktag(jetzt));
+  const zeilenPack = packs.length
+    ? packs.map((p, i) => `  ${i + 1}. ${p.art}: ${p.laengeCm && p.breiteCm && p.hoeheCm ? `${mass(p)} cm` : 'Maße bitte vor Abholung ergänzen'}, ${p.gewichtKg ? `${de(p.gewichtKg)} kg` : 'Gewicht bitte ergänzen'}`)
+    : ['  (Packstücke bitte ergänzen)'];
+  const anschrift = [text(l.name) || text(d.kunde?.name), leer(l.strasse) ? 'STRASSE FEHLT' : text(l.strasse), `${leer(l.plz) ? 'PLZ FEHLT' : text(l.plz)} ${leer(l.ort) ? 'ORT FEHLT' : text(l.ort)}`, leer(l.land) ? '' : (/^(de|deu|deutschland|germany)$/i.test(text(l.land)) ? '' : text(l.land))].filter(Boolean);
+  const textKoerper = [
+    'Guten Tag,', '',
+    `bitte um Abholung und Zustellung einer Sendung (Referenz ${bestellung}).`, '',
+    'Abholung:', `  ${LADEN.name}`, `  ${LADEN.strasse}`, `  ${LADEN.plz} ${LADEN.ort}`, ladenTelefon ? `  Telefon: ${ladenTelefon}` : null, `  Wunsch-Abholtermin: ${termin}`, '',
+    'Empfänger:', ...anschrift.map(z => `  ${z}`), `  Telefon für Avis: ${telefon || 'FEHLT'}`, '',
+    `Sendung: ${packs.length || 1} ${packs.length === 1 ? 'Packstück' : 'Packstücke'} Bodenbelag`, ...zeilenPack, '',
+    'Bitte um Bestätigung des Abholtermins und die Sendungsnummer.', '',
+    'Mit freundlichen Grüßen', LADEN.name,
+  ].filter(z => z !== null).join('\n');
+  const fehlt = [];
+  if (!telefon) fehlt.push('Telefon für Avis');
+  if (leer(l.strasse) || leer(l.plz) || leer(l.ort)) fehlt.push('Anschrift');
+  if (packs.some(p => p.fehlt?.length)) fehlt.push('Maße/Gewicht');
+  return { weg, betreff: `Speditionsauftrag ${bestellung} – Abholung Oranienburg`, text: textKoerper, fehlt };
+}
+
+const fingerabdruck = (...teile) => createHash('sha1').update(JSON.stringify(teile)).digest('hex').slice(0, 12);
+
+/**
+ * Legt den Speditionstext als Gmail-Entwurf ab (IMAP APPEND in den Entwuerfe-Ordner, nie senden). Doppelt wird
+ * nichts angelegt: gleicher Stand = gleicher Fingerabdruck. Fehlt die Auftragsmail in der privaten Konfiguration
+ * (versandkosten/portale.json, "auftragsmail"), bleibt es beim Text.
+ * @returns {Promise<{ok: boolean, schon?: boolean, grund?: string}>}
+ */
+export async function legeSpeditionsEntwurfAn({ privat, kandidat, auftrag, zugang, ablegen = entwurfAblegen, jetzt = new Date(), konfig = null }) {
+  const k = konfig || lesePortale(privat);
+  const u = speditionsText({ auftrag, kandidat, jetzt, ladenTelefon: k.ladenTelefon });
+  const an = k.auftragsmail[u.weg] || k.auftragsmail.Spedition;
+  if (!an) return { ok: false, grund: 'keine-adresse' };
+  if (!zugang) return { ok: false, grund: 'kein-zugang' };
+  // Zeitstempel (Abholtag) bleibt im Fingerabdruck: ein neuer Tag ist ein neuer Wunschtermin.
+  const stand = fingerabdruck(u.betreff, u.text);
+  if (leseZustand(privat).entwuerfe?.[kandidat.orderId]?.stand === stand) return { ok: true, schon: true };
+  const { daten } = baueNachricht({ von: { name: zugang.absenderName, adresse: zugang.absender }, an: [an], betreff: u.betreff, text: u.text, datum: jetzt });
+  await ablegen(zugang, daten);
+  aendereZustand(privat, (z) => { z.entwuerfe[kandidat.orderId] = { am: jetzt.toISOString(), weg: u.weg, stand, fehlt: u.fehlt }; z.vorbereitet[kandidat.orderId] = { am: jetzt.toISOString(), art: 'entwurf', weg: u.weg }; }, { jetzt });
+  return { ok: true };
+}
+
+/** Der Mensch hat die Unterlagen geholt (Kopieren) oder den Entwurf geoeffnet: ab jetzt "wartet auf Nummer". */
+export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Date() } = {}) {
+  if (!['kopiert', 'entwurf'].includes(art)) throw new Error('Unbekannte Art');
+  aendereZustand(privat, (z) => { z.vorbereitet[orderId] = { am: jetzt.toISOString(), art, weg: weg || null }; }, { jetzt });
+}
+
+/**
+ * Minutentakt des Dashboard-Dienstes: Schnappschuss fuer den Bericht schreiben und - bei GEL/Spedition mit
+ * Auftragsmail - die Entwuerfe anlegen (hoechstens ENTWUERFE_JE_LAUF). Ein Fehler beim Entwurf bricht nichts ab.
+ * @returns {Promise<{kandidaten: number, entwuerfe: number, fehler: string[]}>}
+ */
+export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
+  const ergebnis = { kandidaten: kandidaten.length, entwuerfe: 0, fehler: [] };
+  const k = lesePortale(privat);
+  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
+  let zugang = null;
+  if (brauchtEntwurf.length && zugangLesen) { try { zugang = zugangLesen(); } catch (e) { ergebnis.fehler.push(`Postfach: ${String(e.message).split('\n')[0]}`); } }
+  for (const c of brauchtEntwurf.slice(0, ENTWUERFE_JE_LAUF)) {
+    if (!zugang) break;
+    const auftrag = auftraege.find(a => a.id === c.orderId);
+    try {
+      // eslint-disable-next-line no-await-in-loop -- hoechstens drei, nacheinander.
+      const r = await legeSpeditionsEntwurfAn({ privat, kandidat: c, auftrag, zugang, ablegen, jetzt, konfig: k });
+      if (r.ok && !r.schon) { ergebnis.entwuerfe += 1; c.entwurf = true; c.vorbereitet = true; }
+    } catch (e) { ergebnis.fehler.push(`Entwurf ${c.nr}: ${String(e.message).split('\n')[0]}`); }
+  }
+  // Schnappschuss ohne Namen und Adressen: nur, was der Bericht braucht.
+  aendereZustand(privat, (z) => {
+    z.schnappschussAm = jetzt.toISOString();
+    z.kandidaten = kandidaten.map(c => ({ nr: c.nr, orderId: c.orderId, bestellung: c.bestellung, bereit: c.bereit, kurz: c.kurz, weg: c.weg?.weg || null, wegKurz: c.weg?.kurz || '', entwurf: Boolean(c.entwurf || z.entwuerfe?.[c.orderId]), vorbereitet: Boolean(z.vorbereitet?.[c.orderId]), seit: c.seit }));
+  }, { jetzt });
+  return ergebnis;
+}
+
+// ----- Telegram-Befehle -----------------------------------------------------------------------------------------------
+
+const ZIEL = '(?:v\\s?(\\d{1,5})|#\\s?(\\d{3,8}))';
+const BEFEHL = new RegExp(`^${ZIEL}\\s*[:,-]?\\s+(?:(gls|gel|dhl|dpd|hermes|ups|spedition|spedi|post)(?:\\s*[:#-]\\s*|\\s+)([a-z0-9][a-z0-9 -]{1,48})|(abgeholt|abholung|abgeholt\\s+worden))\\s*[.!]?$`, 'i');
+
+const normNummer = s => String(s ?? '').replace(/[\s-]+/g, '').toUpperCase();
+
+/**
+ * "V3 GLS 12345678901", "#1271 GEL 1234", "V3 Spedition 777", "V3 abgeholt" -> strukturiert, sonst null.
+ * Eine Sendungsnummer braucht 3 bis 40 Zeichen (Buchstaben/Ziffern); "V3 GLS" allein ist kein Befehl.
+ * @returns {{ziel: {typ: 'v'|'bestellung', wert: string}, art: 'sendung'|'abgeholt', dienst: string|null, nummer: string|null}|null}
+ */
+export function erkenneVersandBefehl(eingabe) {
+  const roh = String(eingabe ?? '').replace(/\s+/g, ' ').trim();
+  if (!roh || roh.length > 120) return null;
+  const m = roh.match(BEFEHL);
+  if (!m) return null;
+  const ziel = m[1] ? { typ: 'v', wert: `V${Number(m[1])}` } : { typ: 'bestellung', wert: `#${Number(m[2])}` };
+  if (m[5]) return { ziel, art: 'abgeholt', dienst: null, nummer: null };
+  const nummer = normNummer(m[4]);
+  if (!/^[A-Z0-9]{3,40}$/.test(nummer) || /^(RAUS|ABGEHOLT|GLS|GEL|DHL|DPD|UPS|HERMES|SPEDITION|POST)$/.test(nummer)) return null;
+  return { ziel, art: 'sendung', dienst: DIENST_ALIAS[m[3].toLowerCase()], nummer };
+}
+
+/** Mehrere Befehle in einer Nachricht (Zeilen oder Semikolon). */
+export function erkenneVersandBefehle(eingabe) {
+  return String(eingabe ?? '').split(/[\n;]+|,\s*(?=(?:v\s?\d|#\s?\d))/i).map(erkenneVersandBefehl).filter(Boolean);
+}
+
+const befehlsId = b => `b-${fingerabdruck(b.ziel.typ, b.ziel.wert.toLowerCase(), b.art, b.dienst, b.nummer)}`;
+
+/**
+ * Legt einen erkannten Befehl im Posteingang ab (versand-befehle.json, nur dieser Prozess schreibt dort).
+ * Derselbe Befehl zweimal ergibt keinen zweiten Eintrag - die Nummer wird nie zweimal gebucht.
+ * @returns {{neu: boolean, id: string}}
+ */
+export function merkeVersandBefehl(privat, befehl, { jetzt = new Date(), maxEintraege = 300 } = {}) {
+  if (!befehl?.ziel || !['sendung', 'abgeholt'].includes(befehl.art)) throw new Error('Kein gültiger Versandbefehl');
+  const datei = befehlePfad(privat);
+  const alle = leseJson(datei, () => []);
+  if (!Array.isArray(alle)) throw new Error('versand-befehle.json: Aufbau ungültig');
+  const id = befehlsId(befehl);
+  if (alle.some(e => e.id === id)) return { neu: false, id };
+  alle.push({ id, ziel: befehl.ziel, art: befehl.art, dienst: befehl.dienst || null, nummer: befehl.nummer || null, eingang: jetzt.toISOString() });
+  schreibeJson(datei, alle.slice(-maxEintraege));
+  return { neu: true, id };
+}
+
+/** Kurze Bestaetigung fuer Telegram nach dem Ablegen (noch nicht gebucht). */
+export const befehlQuittung = (befehl, neu) => (neu
+  ? `${befehl.ziel.wert}: ${befehl.art === 'abgeholt' ? 'abgeholt' : `${befehl.dienst} ${befehl.nummer}`} angenommen – wird in der nächsten Minute gebucht.`
+  : `${befehl.ziel.wert}: ${befehl.art === 'abgeholt' ? 'abgeholt' : `${befehl.dienst} ${befehl.nummer}`} war schon angenommen – nichts doppelt gebucht.`);
+
+// ----- Befehle abarbeiten (Dashboard-Dienst) -----------------------------------------------------------------------------
+
+const endeNummer = n => (n && n.length > 4 ? `…${n.slice(-4)}` : n || '');
+
+/**
+ * Holt neue Befehle aus versand-befehle.json und bucht sie ueber `buche` (im Dashboard: auftragsSchrittSetzen mit
+ * Schritt "raus", Sendungsnummer und Versandmail - derselbe Weg wie der Dialog "An Kunden raus").
+ *
+ * Sicherheit gegen Doppelbuchung, in dieser Reihenfolge:
+ *   1. Journal: ein Befehl wird hoechstens einmal angefasst. Der Eintrag "laeuft" wird VOR dem Buchen geschrieben -
+ *      stuerzt der Dienst mitten drin ab, bleibt er "laeuft" und wird als unklar gemeldet, nie wiederholt.
+ *   2. Gleiche Sendungsnummer schon an der Bestellung (auch aus einem anderen Befehl): nicht noch einmal.
+ *   3. Nur bereite Positionen werden gebucht (Teilversand); schon gebuchte kommen nicht mehr vor.
+ *   4. `buche` meldet "gebucht"/"bereits", "unklar" oder etwas anderes: unklar und alles Uebrige wird NIE
+ *      automatisch wiederholt - der Mensch sieht es im Bericht und nutzt "In Shopify nachbuchen" im Control Center.
+ * @param {Function} p.buche  async ({orderId, lineItemIds, dienst, nummer, abgeholt, notiz}) -> {shopify: {status, meldung}}; wirft bei Ablehnung
+ * @returns {Promise<{ergebnisse: {id, nr, bestellung, status, text}[]}>}
+ */
+export async function verarbeiteBefehle({ privat, jetzt = new Date(), auftraege = [], statusAlle = {}, buche }) {
+  const eingang = leseJson(befehlePfad(privat), () => []);
+  if (!Array.isArray(eingang)) throw new Error('versand-befehle.json: Aufbau ungültig');
+  const ergebnisse = [];
+  const protokolliere = (b, nr, bestellung, status, textZeile, extra = {}) => {
+    aendereZustand(privat, (z) => {
+      z.befehle[b.id] = { ...(z.befehle[b.id] || {}), status, am: jetzt.toISOString(), nr: nr || null, bestellung: bestellung || null, dienst: b.dienst, nummer: b.nummer, text: textZeile, ...extra };
+      if (['gebucht', 'bereits'].includes(status)) {
+        z.gebucht = [...(z.gebucht || []), { nr, bestellung, dienst: b.dienst, nummerEnde: endeNummer(b.nummer), am: jetzt.toISOString(), teilweise: Boolean(extra.teilweise), abgeholt: b.art === 'abgeholt' }].slice(-100);
+      }
+    }, { jetzt });
+    ergebnisse.push({ id: b.id, nr, bestellung, status, text: textZeile });
+  };
+  for (const b of eingang) {
+    if (leseZustand(privat).befehle[b.id]) continue;
+    const z0 = leseZustand(privat);
+    const orderId = b.ziel.typ === 'v'
+      ? Object.entries(z0.nummern).find(([, n]) => `V${n}` === b.ziel.wert)?.[0]
+      : auftraege.find(a => bestellNr(a) === b.ziel.wert)?.id;
+    const auftrag = auftraege.find(a => a.id === orderId);
+    const nr = orderId && z0.nummern[orderId] ? `V${z0.nummern[orderId]}` : (b.ziel.typ === 'v' ? b.ziel.wert : null);
+    const bestellung = auftrag ? bestellNr(auftrag) : (b.ziel.typ === 'bestellung' ? b.ziel.wert : null);
+    const kopf = `${nr || b.ziel.wert}${bestellung && bestellung !== b.ziel.wert ? ` · ${bestellung}` : ''}`;
+    if (!auftrag) { protokolliere(b, nr, bestellung, 'fehler', `${kopf}: Bestellung nicht gefunden – nichts gebucht.`, { grund: 'unbekannt' }); continue; }
+    const stand = bewerteAuftrag(auftrag, statusAlle);
+    if (!stand?.bereit) { protokolliere(b, nr, bestellung, 'fehler', `${kopf}: keine Position ist versandbereit (schon raus, nicht angekommen oder kein Versand von uns) – nichts gebucht.`, { grund: 'nichts-bereit' }); continue; }
+    const norm = normNummer(b.nummer);
+    const schonDa = norm && Object.values(statusAlle).some(e => e?.orderId === auftrag.id && normNummer(e.sendungsnummer) === norm);
+    if (schonDa) { protokolliere(b, nr, bestellung, 'doppelt', `${kopf}: ${b.dienst} ${endeNummer(b.nummer)} steht schon an dieser Bestellung – nichts doppelt gebucht.`, { grund: 'nummer-schon-da' }); continue; }
+    // Erst merken, dann buchen: ein Absturz dazwischen darf nie zu einer zweiten Buchung fuehren.
+    aendereZustand(privat, (z) => { z.befehle[b.id] = { status: 'laeuft', am: jetzt.toISOString(), nr, bestellung }; }, { jetzt });
+    try {
+      // eslint-disable-next-line no-await-in-loop -- Befehle nacheinander: dieselbe Bestellung nie gleichzeitig.
+      const r = await buche({ orderId: auftrag.id, lineItemIds: stand.lineItemIds, dienst: b.dienst, nummer: b.nummer, abgeholt: b.art === 'abgeholt', notiz: b.art === 'abgeholt' ? 'Abgeholt (Telegram)' : `Versand per Telegram gemeldet: ${b.dienst} ${endeNummer(b.nummer)}` });
+      const s = r?.shopify?.status;
+      const teilweise = !stand.vollstaendig;
+      const was = b.art === 'abgeholt' ? 'abgeholt' : `${b.dienst} ${endeNummer(b.nummer)}`;
+      if (['gebucht', 'bereits'].includes(s)) protokolliere(b, nr, bestellung, s, `${kopf}: ${was} in Shopify gebucht${b.art === 'abgeholt' ? ' (ohne Kundenmail)' : ', Shopify schickt dem Kunden die Versandmail'}${teilweise ? ' – Teilversand, Rest folgt' : ''}.`, { teilweise });
+      else if (s === 'unklar') protokolliere(b, nr, bestellung, 'unklar', `${kopf}: ob Shopify den Versand gebucht hat, ist unklar – bitte in Shopify nachsehen, nicht noch einmal senden.`, { grund: 'unklar' });
+      else protokolliere(b, nr, bestellung, 'nachzuholen', `${kopf}: in Shopify nicht gebucht (${String(r?.shopify?.meldung || s || 'keine Antwort').slice(0, 120)}). Im Control Center „In Shopify nachbuchen“ drücken.`, { grund: r?.shopify?.grund || s || null });
+    } catch (e) {
+      // Abgelehnt, bevor etwas geschrieben wurde (z. B. Nummer haengt an anderer Bestellung): nie wiederholen.
+      protokolliere(b, nr, bestellung, 'fehler', `${kopf}: nicht gebucht – ${String(e?.message || e).split('\n')[0].slice(0, 160)}`, { grund: 'abgelehnt' });
+    }
+  }
+  return { ergebnisse };
+}
+
+/** Rueckmeldung an Telegram nach dem Abarbeiten; leer, wenn nichts passiert ist. */
+export const befehlRueckmeldung = ergebnisse => (ergebnisse.length ? `Versand:\n${ergebnisse.map(e => `${['gebucht', 'bereits', 'doppelt'].includes(e.status) ? '✓' : '✗'} ${e.text}`).join('\n')}` : '');
+
+// ----- Bericht --------------------------------------------------------------------------------------------------------------
+
+/** Eine Telegram-Zeile ohne Namen und Adressen: "V3 · #1271 · 2 Rollen 4 m · Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit". */
+export function versandZeile(k) {
+  const vorschlag = k.weg ? `Vorschlag ${k.weg}${k.wegKurz ? ` (${k.wegKurz})` : ''}` : 'Maße fehlen';
+  return [k.nr, k.bestellung, k.kurz, vorschlag, k.entwurf ? 'Entwurf liegt bereit' : null].filter(Boolean).join(' · ');
+}
+
+/**
+ * Fuer das Sekretaer-Buendel: heute zu versenden, wartet auf Nummer (Unterlagen geholt oder Entwurf da), gebucht.
+ * Liest nur die Dateien; der Schnappschuss stammt vom Dashboard-Dienst. Ist er aelter als SCHNAPPSCHUSS_MAX_MIN,
+ * bleiben die Listen leer und `veraltet` ist true - eine geratene Liste waere schlimmer als keine.
+ */
+export function versandFuerBericht(privat, jetzt = new Date()) {
+  let z;
+  try { z = leseZustand(privat); } catch { return { heute: [], wartet: [], gebucht: [], veraltet: false, fehler: true }; }
+  const alter = z.schnappschussAm ? (jetzt.getTime() - Date.parse(z.schnappschussAm)) / 60000 : Infinity;
+  const veraltet = !(alter <= SCHNAPPSCHUSS_MAX_MIN);
+  const bereit = veraltet ? [] : (z.kandidaten || []).filter(k => k.bereit);
+  const zeile = k => ({ nr: k.nr, bestellung: k.bestellung, zeile: versandZeile(k) });
+  const grenze = jetzt.getTime() - GEBUCHT_STUNDEN * 3600_000;
+  const gebucht = (z.gebucht || []).filter(g => Date.parse(g.am) >= grenze).map(g => ({
+    nr: g.nr, bestellung: g.bestellung, zeile: [g.nr, g.bestellung, g.abgeholt ? 'abgeholt' : `${g.dienst} ${g.nummerEnde}`, g.teilweise ? 'Teilversand' : null, 'in Shopify gebucht'].filter(Boolean).join(' · '),
+  }));
+  return { heute: bereit.filter(k => !k.vorbereitet).map(zeile), wartet: bereit.filter(k => k.vorbereitet).map(zeile), gebucht, veraltet, fehler: false };
+}
+
+/** Textzeilen fuer das Buendel; leer, wenn nichts zu melden ist. */
+export function formatiereVersandBericht(b) {
+  if (!b || (!b.heute.length && !b.wartet.length && !b.gebucht.length)) return [];
+  const zeilen = ['Versand:'];
+  if (b.heute.length) zeilen.push('Heute versenden:', ...b.heute.map(e => e.zeile));
+  if (b.wartet.length) zeilen.push('Wartet auf Sendungsnummer:', ...b.wartet.map(e => e.zeile));
+  if (b.gebucht.length) zeilen.push('Gebucht:', ...b.gebucht.map(e => e.zeile));
+  if (b.heute.length || b.wartet.length) zeilen.push('Nummer zurück: „V3 GLS 12345678901“, „V3 Spedition 777“ oder „V3 abgeholt“.');
+  return zeilen;
+}

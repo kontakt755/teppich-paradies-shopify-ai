@@ -1,0 +1,445 @@
+// Alle Daten erfunden (Beispielkunde, Beispieladresse, erfundene Tarife). Nichts geht ins Netz, es wird nichts gesendet:
+// Entwuerfe laufen ueber eine Attrappe fuer das Ablegen, Buchungen ueber eine Attrappe fuer den Dashboard-Schritt.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  DIENST_ALIAS, LADEN, bereiteVor, befehlRueckmeldung, befehlePfad, bewerteAuftrag, empfehleWeg, erkenneVersandBefehl, erkenneVersandBefehle,
+  formatiereVersandBericht, kopierBlock, laengeAusPosition, legeSpeditionsEntwurfAn, leseZustand, markiereVorbereitet, merkeVersandBefehl,
+  naechsterWerktag, packstuecke, speditionsText, verarbeiteBefehle, versandFuerBericht, versandKandidaten, versandZeile, vorbereitungPfad,
+} from '../lib/versand-vorbereitung.mjs';
+import { VERSANDDIENSTE } from '../lib/versand.mjs';
+import { basis } from './kettelversand-tarif-fixture.mjs';
+
+const ORDER = 'gid://shopify/Order/1';
+const LI = n => `gid://shopify/LineItem/${n}`;
+const JETZT = new Date('2026-12-04T10:00:00Z'); // Freitag
+const tmp = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'versand-vorb-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+
+const position = (n, extra = {}) => ({
+  lineItemId: LI(n), titel: 'Test-Teppichboden', farbe: `Grau ${n}`, menge: 400, istMuster: false, eigenleistung: false, route: 'SUPPLIER_TO_TP',
+  kundenmenge: '400 × 0,01 m² = 4 m² · 200 × 300 cm', ausfuehrung: ['Fertigmaß: 200 × 300 cm'], bestellmenge: { einheit: 'stueck', menge: 1 }, preis: { betrag: 20 }, nettoGesamt: 80, ...extra,
+});
+const auftrag = (extra = {}) => ({
+  id: ORDER, name: '#1271', datum: '2026-12-01T10:00:00Z', testbestellung: false, storniert: false,
+  details: {
+    kunde: { name: 'Erika Beispielkunde', email: 'erika@beispiel.test', bestellEmail: 'erika@beispiel.test', telefon: '–' },
+    lieferadresse: { name: 'Erika Beispielkunde', strasse: 'Beispielweg 1', plz: '10115', ort: 'Berlin', land: 'Germany', telefon: '030 1234567' },
+    versandart: 'Paketversand',
+  },
+  positionen: [position(11)], ...extra,
+});
+const status = (ids, st = 'geliefert', extra = {}) => Object.fromEntries(ids.map(n => [`${ORDER}::${LI(n)}`, { orderId: ORDER, lineItemId: LI(n), status: st, geliefertAm: '2026-12-03T09:00:00Z', ...extra }]));
+const kandidaten = (privat, a = auftrag(), s = status([11]), extra = {}) => versandKandidaten({ privat, jetzt: JETZT, auftraege: [a], statusAlle: s, ...extra });
+
+test('Kandidat: bereit, stabile Kurznummer V1, Datei mit Rechten 600, zweiter Lauf schreibt nichts neu', (t) => {
+  const privat = tmp(t);
+  const [k] = kandidaten(privat);
+  assert.equal(k.nr, 'V1');
+  assert.equal(k.bestellung, '#1271');
+  assert.equal(k.bereit, true);
+  assert.deepEqual(k.lineItemIds, [LI(11)]);
+  assert.equal(fs.statSync(vorbereitungPfad(privat)).mode & 0o777, 0o600);
+  const vorher = fs.readFileSync(vorbereitungPfad(privat), 'utf8');
+  const [k2] = kandidaten(privat);
+  assert.equal(k2.nr, 'V1');
+  assert.equal(fs.readFileSync(vorbereitungPfad(privat), 'utf8'), vorher);
+  // Eine zweite Bestellung bekommt V2, die erste behaelt V1.
+  const b = auftrag({ id: 'gid://shopify/Order/2', name: '#1272', positionen: [position(21)] });
+  const s = { ...status([11]), [`gid://shopify/Order/2::${LI(21)}`]: { status: 'geliefert', geliefertAm: '2026-12-04T08:00:00Z' } };
+  const liste = versandKandidaten({ privat, jetzt: JETZT, auftraege: [b, auftrag()], statusAlle: s });
+  assert.deepEqual(liste.map(k => k.nr).sort(), ['V1', 'V2']);
+  assert.equal(liste.find(k => k.bestellung === '#1271').nr, 'V1');
+});
+
+test('Ausgeschlossen: Abholung, Test, storniert, nur Muster, Direktlieferung des Herstellers, Kettler, schon raus, Ware noch nicht da', (t) => {
+  const privat = tmp(t);
+  const ok = s => kandidaten(privat, ...s);
+  assert.equal(ok([auftrag({ details: { ...auftrag().details, versandart: 'Abholung im Laden' } })]).length, 0);
+  assert.equal(ok([auftrag({ testbestellung: true })]).length, 0);
+  assert.equal(ok([auftrag({ storniert: true })]).length, 0);
+  assert.equal(ok([auftrag({ positionen: [position(11, { istMuster: true })] })]).length, 0);
+  assert.equal(ok([auftrag({ positionen: [position(11, { route: 'SUPPLIER_DIRECT' })] }), status([11], 'geliefert', { ueber: 'kunde' })]).length, 0);
+  assert.equal(ok([auftrag({ positionen: [position(11, { route: 'SUPPLIER_TO_SITE' })] })]).length, 0);
+  assert.equal(ok([auftrag(), status([11], 'geliefert', { ueber: 'kettler' })]).length, 0);
+  assert.equal(ok([auftrag(), status([11], 'raus')]).length, 0);
+  assert.equal(ok([auftrag(), status([11], 'erledigt')]).length, 0);
+  assert.equal(ok([auftrag(), status([11], 'bestellt')]).length, 0);
+  assert.equal(ok([auftrag(), {}]).length, 0);
+  assert.equal(ok([auftrag()]).length, 1);
+});
+
+test('Direktlieferung zaehlt nicht mit: gemischte Bestellung nennt nur unsere Position', (t) => {
+  const privat = tmp(t);
+  const a = auftrag({ positionen: [position(11), position(12, { route: 'SUPPLIER_DIRECT' })] });
+  const s = { ...status([11]), ...status([12], 'bestellt', { ueber: 'kunde' }) };
+  const [k] = kandidaten(privat, a, s);
+  assert.deepEqual(k.lineItemIds, [LI(11)]);
+  assert.equal(k.vollstaendig, true);
+});
+
+test('Teilversand: nur die bereite Position, Rest wartet; Eigenleistung geht erst mit der letzten Ware', (t) => {
+  const privat = tmp(t);
+  const a = auftrag({ positionen: [position(11), position(12, { titel: 'Zweiter Boden' }), position(13, { eigenleistung: true, menge: 0, titel: 'Kettelservice' })] });
+  const [teil] = kandidaten(privat, a, { ...status([11]), ...status([12], 'bestellt'), ...status([13], 'bestellt') });
+  assert.deepEqual(teil.lineItemIds, [LI(11)]);
+  assert.equal(teil.vollstaendig, false);
+  assert.deepEqual(teil.wartetAufWare, ['Zweiter Boden']);
+  const [voll] = kandidaten(privat, a, { ...status([11, 12]), ...status([13], 'bestellt') });
+  assert.deepEqual(voll.lineItemIds.sort(), [LI(11), LI(12), LI(13)]);
+  assert.equal(voll.vollstaendig, true);
+});
+
+test('Bald: Lagerware, die noch zugeschnitten wird, ist Kandidat ohne Wegvorschlag', (t) => {
+  const privat = tmp(t);
+  const [k] = kandidaten(privat, auftrag({ positionen: [position(11, { lagerware: true })] }), {});
+  assert.equal(k.bereit, false);
+  assert.equal(k.bald, true);
+  assert.equal(k.weg.weg, null);
+  assert.deepEqual(k.packstuecke, []);
+});
+
+test('Packstuecke: Laenge aus dem Fertigmass (kurze Seite + 2 cm), Rest "bitte messen"; Packhilfe liefert Maße', () => {
+  const p = position(11);
+  assert.equal(laengeAusPosition(p), 202);
+  assert.equal(laengeAusPosition(position(11, { ausfuehrung: [], kundenmenge: '5 Stk.' })), null);
+  const ohne = packstuecke(auftrag(), [p]);
+  assert.deepEqual(ohne[0].fehlt, ['Breite', 'Höhe', 'Gewicht']);
+  assert.equal(ohne[0].laengeCm, 202);
+  assert.equal(ohne[0].gemessen, false);
+  const mit = packstuecke(auftrag(), [p], { packFuer: () => ({ laengeCm: 205, breiteCm: 14, hoeheCm: 14, gewichtKg: 11.5, quelle: 'Test' }) });
+  assert.deepEqual(mit[0].fehlt, []);
+  assert.equal(mit[0].laengeCm, 205);
+  // Eine kaputte Packhilfe darf nichts abbrechen.
+  const kaputt = packstuecke(auftrag(), [p], { packFuer: () => { throw new Error('boom'); } });
+  assert.equal(kaputt[0].laengeCm, 202);
+});
+
+const pack = (laengeCm, gewichtKg = 12, extra = {}) => ({ laengeCm, breiteCm: 20, hoeheCm: 20, gewichtKg, fehlt: [], art: 'Rolle', ...extra });
+
+test('Wegwahl ohne Tarif: Laenge und Gewicht entscheiden, Packstation geht an DHL, ohne Laenge kein Vorschlag', () => {
+  const adr = { plz: '10115', strasse: 'Beispielweg 1' };
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(190)] }).weg, 'GLS');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(400)] }).weg, 'GEL');
+  assert.match(empfehleWeg({ adresse: adr, packs: [pack(400)] }).grund, /200 cm/);
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 45)] }).weg, 'GEL');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(700)] }).weg, 'Spedition');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 120)] }).weg, 'Spedition');
+  assert.equal(empfehleWeg({ adresse: { ...adr, strasse: 'Packstation 123, 1234567' }, packs: [pack(100)] }).weg, 'DHL');
+  const unbekannt = empfehleWeg({ adresse: adr, packs: [] });
+  assert.equal(unbekannt.weg, null);
+  assert.match(unbekannt.grund, /messen/);
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(400)] }).kurz, 'Länge 400 cm');
+});
+
+test('Wegwahl mit Tarif: Vergleich GLS gegen GEL aus dem vorhandenen Rechner, Betraege nur intern, Diesel fortgeschrieben', () => {
+  const { b, t } = basis();
+  for (const f of t.felder) f.wert = b[f.zeile];
+  const adr = { plz: '16515', strasse: 'Beispielweg 1' };
+  const klein = empfehleWeg({ adresse: adr, packs: [pack(180, 12)], tarif: t, jetzt: JETZT, warenwert: 250 });
+  assert.equal(klein.weg, 'GLS');
+  assert.ok(Number.isFinite(klein.kosten.GLS));
+  assert.match(klein.grund, /€/);
+  assert.doesNotMatch(klein.grundOhneKosten, /€/);
+  const gross = empfehleWeg({ adresse: adr, packs: [pack(250, 12)], tarif: t, jetzt: JETZT, warenwert: 250 });
+  assert.equal(gross.weg, 'GEL');
+  assert.equal(gross.kosten.GLS, null);
+  // Abgelaufener Dieselzeitraum: es wird mit dem letzten Wert weitergerechnet, nicht "nicht berechenbar".
+  const alt = { ...t, saetze: { ...t.saetze, 'GLS gültig bis': '2020-01-02', 'GEL gültig bis': '2020-01-02' } };
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(180, 12)], tarif: alt, jetzt: JETZT, warenwert: 250 }).weg, 'GLS');
+  // Nichts zulaessig (zu lang und zu schwer): Spedition mit Grund.
+  const nichts = empfehleWeg({ adresse: adr, packs: [pack(700, 300)], tarif: t, jetzt: JETZT, warenwert: 250 });
+  assert.equal(nichts.weg, 'Spedition');
+  // Unvollstaendige Maße: keine Tarifrechnung, Heuristik und "geschaetzt".
+  const teil = empfehleWeg({ adresse: adr, packs: [pack(180, 12, { fehlt: ['Gewicht'] })], tarif: t, jetzt: JETZT });
+  assert.equal(teil.geschaetzt, true);
+  assert.equal(teil.kosten, null);
+});
+
+test('Kopierblock: alle Portalfelder in fester Reihenfolge, Fehlendes als FEHLT, Telefon-Rueckfall, Packstation-Hinweis', (t) => {
+  const privat = tmp(t);
+  const a = auftrag();
+  const [k] = kandidaten(privat, a, status([11]), { packFuer: () => ({ laengeCm: 202, breiteCm: 14, hoeheCm: 14, gewichtKg: 11.5 }) });
+  const b = kopierBlock({ auftrag: a, kandidat: k });
+  assert.deepEqual(b.felder.map(f => f.label), ['Empfänger', 'Straße und Hausnummer', 'PLZ', 'Ort', 'Land', 'Telefon (für Avis und Zusteller)', 'E-Mail (Sendungsverfolgung)', 'Gewicht in kg', 'Länge × Breite × Höhe in cm', 'Anzahl Pakete', 'Referenz', 'Inhalt']);
+  assert.deepEqual(b.fehlt, []);
+  assert.match(b.text, /^Empfänger: Erika Beispielkunde$/m);
+  assert.match(b.text, /^Telefon \(für Avis und Zusteller\): 030 1234567$/m);
+  assert.match(b.text, /^Gewicht in kg: 11,5$/m);
+  assert.match(b.text, /^Länge × Breite × Höhe in cm: 202 × 14 × 14$/m);
+  assert.match(b.text, /^Referenz: #1271$/m);
+  // Ohne Telefon an der Lieferadresse zaehlt das Kundentelefon; ohne beides FEHLT.
+  const ohneTel = auftrag({ details: { ...a.details, lieferadresse: { ...a.details.lieferadresse, telefon: '–' }, kunde: { ...a.details.kunde, telefon: '0151 1234567' } } });
+  assert.match(kopierBlock({ auftrag: ohneTel, kandidat: k }).text, /Telefon \(für Avis und Zusteller\): 0151 1234567/);
+  const keinTel = auftrag({ details: { ...a.details, lieferadresse: { ...a.details.lieferadresse, telefon: '–' } } });
+  const kein = kopierBlock({ auftrag: keinTel, kandidat: k });
+  assert.deepEqual(kein.fehlt, ['Telefon (für Avis und Zusteller)']);
+  assert.match(kein.text, /Avis und Zusteller\): FEHLT/);
+  // Ohne Packhilfe: "bitte messen".
+  const [roh] = kandidaten(privat);
+  assert.deepEqual(kopierBlock({ auftrag: a, kandidat: roh }).fehlt, ['Gewicht in kg', 'Länge × Breite × Höhe in cm']);
+  assert.ok(kopierBlock({ auftrag: a, kandidat: roh }).hinweise.some(h => /messen/.test(h)));
+  const station = auftrag({ details: { ...a.details, lieferadresse: { ...a.details.lieferadresse, strasse: '1234567, Packstation 123' } } });
+  assert.ok(kopierBlock({ auftrag: station, kandidat: k }).hinweise.some(h => /Postnummer/.test(h)));
+});
+
+test('Speditionstext: Abholung im Laden, Empfaenger, Packstuecke, Avis-Telefon, Wunschtermin naechster Werktag, Referenz', (t) => {
+  const privat = tmp(t);
+  const a = auftrag();
+  const [k] = kandidaten(privat, a);
+  assert.equal(naechsterWerktag(JETZT), '2026-12-07');
+  const s = speditionsText({ auftrag: a, kandidat: k, jetzt: JETZT, ladenTelefon: '03301 123456' });
+  assert.equal(s.betreff, 'Speditionsauftrag #1271 – Abholung Oranienburg');
+  assert.ok(s.text.includes(`${LADEN.strasse}`) && s.text.includes('16515 Oranienburg'));
+  assert.match(s.text, /Wunsch-Abholtermin: 07\.12\.2026/);
+  assert.match(s.text, /Telefon für Avis: 030 1234567/);
+  assert.match(s.text, /Referenz #1271/);
+  assert.match(s.text, /Beispielweg 1/);
+  assert.match(s.text, /Telefon: 03301 123456/);
+  assert.ok(s.fehlt.includes('Maße/Gewicht'));
+});
+
+test('Entwurf: nur Ablegen (nie senden), doppelt nie, ohne Adresse nur Text, Fehler bricht nichts', async (t) => {
+  const privat = tmp(t);
+  const a = auftrag({ positionen: [position(11, { ausfuehrung: ['Fertigmaß: 300 × 500 cm'] })] });
+  const [k] = kandidaten(privat, a);
+  assert.equal(k.weg.weg, 'GEL');
+  const zugang = { absender: 'kontakt@beispiel.test', absenderName: 'Beispiel' };
+  const abgelegt = [];
+  const ablegen = async (z, daten) => { abgelegt.push(daten); };
+  // Ohne private Adresse: nur Text.
+  assert.deepEqual(await legeSpeditionsEntwurfAn({ privat, kandidat: k, auftrag: a, zugang, ablegen, jetzt: JETZT }), { ok: false, grund: 'keine-adresse' });
+  assert.equal(abgelegt.length, 0);
+  fs.mkdirSync(path.join(privat, 'versandkosten'));
+  fs.writeFileSync(path.join(privat, 'versandkosten', 'portale.json'), JSON.stringify({ GEL: 'https://portal.beispiel.test', auftragsmail: { GEL: 'spedition@beispiel.test' }, ladenTelefon: '03301 123456' }));
+  const r = await legeSpeditionsEntwurfAn({ privat, kandidat: k, auftrag: a, zugang, ablegen, jetzt: JETZT });
+  assert.deepEqual(r, { ok: true });
+  assert.equal(abgelegt.length, 1);
+  assert.match(abgelegt[0], /^To: spedition@beispiel\.test$/m);
+  assert.match(abgelegt[0], /^From: .*kontakt@beispiel\.test/m);
+  assert.match(Buffer.from(abgelegt[0].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8'), /Abholung:/);
+  assert.ok(leseZustand(privat).entwuerfe[ORDER]);
+  // Gleicher Stand: kein zweiter Entwurf.
+  assert.deepEqual(await legeSpeditionsEntwurfAn({ privat, kandidat: k, auftrag: a, zugang, ablegen, jetzt: JETZT }), { ok: true, schon: true });
+  assert.equal(abgelegt.length, 1);
+  // Ohne Postfach-Zugang nichts.
+  assert.equal((await legeSpeditionsEntwurfAn({ privat: tmp(t), kandidat: k, auftrag: a, zugang: null, ablegen, jetzt: JETZT, konfig: { auftragsmail: { GEL: 'x@beispiel.test' }, portale: {} } })).grund, 'kein-zugang');
+});
+
+test('bereiteVor: Schnappschuss ohne Namen, Entwurf nur bei GEL/Spedition mit Adresse, hoechstens einmal, Zugangsfehler bricht nichts', async (t) => {
+  const privat = tmp(t);
+  fs.mkdirSync(path.join(privat, 'versandkosten'));
+  fs.writeFileSync(path.join(privat, 'versandkosten', 'portale.json'), JSON.stringify({ auftragsmail: { GEL: 'spedition@beispiel.test' } }));
+  const a = auftrag({ positionen: [position(11, { ausfuehrung: ['Fertigmaß: 300 × 500 cm'] })] });
+  const liste = kandidaten(privat, a);
+  const abgelegt = [];
+  const optionen = { privat, kandidaten: liste, auftraege: [a], zugangLesen: () => ({ absender: 'kontakt@beispiel.test', absenderName: 'B' }), ablegen: async (z, d) => abgelegt.push(d), jetzt: JETZT };
+  const r1 = await bereiteVor(optionen);
+  assert.equal(r1.entwuerfe, 1);
+  const r2 = await bereiteVor({ ...optionen, kandidaten: kandidaten(privat, a) });
+  assert.equal(r2.entwuerfe, 0);
+  assert.equal(abgelegt.length, 1);
+  const z = leseZustand(privat);
+  assert.equal(JSON.stringify(z.kandidaten).includes('Erika'), false);
+  assert.equal(JSON.stringify(z.kandidaten).includes('Beispielweg'), false);
+  assert.equal(z.kandidaten[0].entwurf, true);
+  const kaputt = await bereiteVor({ ...optionen, zugangLesen: () => { throw new Error('kein Postfach'); }, kandidaten: [{ ...liste[0], entwurf: false }] });
+  assert.equal(kaputt.entwuerfe, 0);
+  assert.match(kaputt.fehler[0], /kein Postfach/);
+});
+
+test('Befehlsparser: Kurznummer, Bestellnummer, Dienste, abgeholt, Gruppen von Ziffern, Muell', () => {
+  assert.deepEqual(erkenneVersandBefehl('V3 GLS 12345678901'), { ziel: { typ: 'v', wert: 'V3' }, art: 'sendung', dienst: 'GLS', nummer: '12345678901' });
+  assert.deepEqual(erkenneVersandBefehl('v3 gls 1234 5678 901'), { ziel: { typ: 'v', wert: 'V3' }, art: 'sendung', dienst: 'GLS', nummer: '12345678901' });
+  assert.deepEqual(erkenneVersandBefehl('#1271 GEL 1234'), { ziel: { typ: 'bestellung', wert: '#1271' }, art: 'sendung', dienst: 'GEL', nummer: '1234' });
+  assert.deepEqual(erkenneVersandBefehl('V3 Spedition 777'), { ziel: { typ: 'v', wert: 'V3' }, art: 'sendung', dienst: 'Spedition', nummer: '777' });
+  assert.deepEqual(erkenneVersandBefehl('V12: DHL JJD000390000123'), { ziel: { typ: 'v', wert: 'V12' }, art: 'sendung', dienst: 'DHL', nummer: 'JJD000390000123' });
+  assert.deepEqual(erkenneVersandBefehl('V3 abgeholt'), { ziel: { typ: 'v', wert: 'V3' }, art: 'abgeholt', dienst: null, nummer: null });
+  assert.deepEqual(erkenneVersandBefehl('V3 abgeholt.').art, 'abgeholt');
+  for (const schlecht of ['V3 GLS', 'V3 12345', 'hallo', '', 'V3 GLS 12', '1271 GEL 1234', 'V3 Hermesx 123456', 'V3 GLS raus', 'V GLS 123', 'ja', '1 ja 2 nein']) assert.equal(erkenneVersandBefehl(schlecht), null, schlecht);
+  assert.equal(erkenneVersandBefehle('V3 GLS 111222333\nV4 GEL 5555; #1280 abgeholt').length, 3);
+  assert.equal(erkenneVersandBefehle('V3 GLS 111222333, V4 GEL 5555').length, 2);
+  assert.equal(erkenneVersandBefehle('Danke').length, 0);
+});
+
+test('Alle Dienste des Parsers kennt auch Shopify (VERSANDDIENSTE), sonst gaebe es keinen Verfolgungslink', () => {
+  for (const name of Object.values(DIENST_ALIAS)) assert.ok(VERSANDDIENSTE.includes(name), name);
+});
+
+test('merkeVersandBefehl: nur versand-befehle.json, Rechte 600, derselbe Befehl nie zweimal, kaputte Datei wird nicht ueberschrieben', (t) => {
+  const privat = tmp(t);
+  const b = erkenneVersandBefehl('V3 GLS 12345678901');
+  const r = merkeVersandBefehl(privat, b, { jetzt: JETZT });
+  assert.equal(r.neu, true);
+  assert.equal(merkeVersandBefehl(privat, b, { jetzt: JETZT }).neu, false);
+  assert.equal(merkeVersandBefehl(privat, erkenneVersandBefehl('v3 gls 1234 5678 901'), { jetzt: JETZT }).neu, false);
+  assert.equal(merkeVersandBefehl(privat, erkenneVersandBefehl('V3 GLS 99999999999'), { jetzt: JETZT }).neu, true);
+  assert.equal(fs.statSync(befehlePfad(privat)).mode & 0o777, 0o600);
+  assert.equal(JSON.parse(fs.readFileSync(befehlePfad(privat), 'utf8')).length, 2);
+  assert.deepEqual(fs.readdirSync(path.join(privat, 'sekretaer')), ['versand-befehle.json']);
+  fs.writeFileSync(befehlePfad(privat), 'kaputt');
+  assert.throws(() => merkeVersandBefehl(privat, b), /nicht lesbar/);
+  assert.equal(fs.readFileSync(befehlePfad(privat), 'utf8'), 'kaputt');
+  assert.throws(() => merkeVersandBefehl(privat, { ziel: { typ: 'v', wert: 'V1' }, art: 'x' }));
+});
+
+function bucher(antwort = () => ({ shopify: { status: 'gebucht' } })) {
+  const aufrufe = [];
+  return { aufrufe, buche: async (b) => { aufrufe.push(b); const r = antwort(b); if (r instanceof Error) throw r; return r; } };
+}
+function vorbereitet(privat, a = auftrag(), s = status([11])) {
+  versandKandidaten({ privat, jetzt: JETZT, auftraege: [a], statusAlle: s });
+  return { privat, jetzt: JETZT, auftraege: [a], statusAlle: s };
+}
+
+test('Befehl bucht genau einmal: richtige Positionen, Dienst und Nummer; zweiter Lauf und doppelter Befehl buchen nichts', async (t) => {
+  const privat = tmp(t);
+  const basisOpt = vorbereitet(privat);
+  merkeVersandBefehl(privat, erkenneVersandBefehl('V1 GLS 12345678901'), { jetzt: JETZT });
+  const { aufrufe, buche } = bucher();
+  const { ergebnisse } = await verarbeiteBefehle({ ...basisOpt, buche });
+  assert.equal(aufrufe.length, 1);
+  assert.deepEqual(aufrufe[0], { orderId: ORDER, lineItemIds: [LI(11)], dienst: 'GLS', nummer: '12345678901', abgeholt: false, notiz: 'Versand per Telegram gemeldet: GLS …8901' });
+  assert.equal(ergebnisse[0].status, 'gebucht');
+  assert.match(ergebnisse[0].text, /V1 · #1271: GLS …8901 in Shopify gebucht, Shopify schickt dem Kunden die Versandmail/);
+  assert.doesNotMatch(ergebnisse[0].text, /Erika|Beispielweg/);
+  // Zweiter Lauf, selber Eingang: nichts mehr.
+  assert.equal((await verarbeiteBefehle({ ...basisOpt, buche })).ergebnisse.length, 0);
+  // Derselbe Befehl noch einmal von Telegram: wird gar nicht erst abgelegt.
+  assert.equal(merkeVersandBefehl(privat, erkenneVersandBefehl('V1 GLS 12345678901'), { jetzt: JETZT }).neu, false);
+  assert.equal(aufrufe.length, 1);
+  const bericht = versandFuerBericht(privat, JETZT);
+  assert.equal(bericht.gebucht.length, 1);
+  assert.equal(bericht.gebucht[0].zeile, 'V1 · #1271 · GLS …8901 · in Shopify gebucht');
+  assert.match(befehlRueckmeldung(ergebnisse), /^Versand:\n✓ V1 · #1271/);
+});
+
+test('Gleiche Nummer an der Bestellung (auch aus anderem Befehl): nicht noch einmal; Bestellnummer als Ziel geht auch', async (t) => {
+  const privat = tmp(t);
+  const s = status([11, 12], 'geliefert');
+  s[`${ORDER}::${LI(11)}`].sendungsnummer = '12345678901';
+  const a = auftrag({ positionen: [position(11), position(12)] });
+  const basisOpt = vorbereitet(privat, a, { ...s, ...status([11], 'raus', { sendungsnummer: '12345678901' }) });
+  merkeVersandBefehl(privat, erkenneVersandBefehl('#1271 GLS 1234 5678 901'), { jetzt: JETZT });
+  const { aufrufe, buche } = bucher();
+  const { ergebnisse } = await verarbeiteBefehle({ ...basisOpt, buche });
+  assert.equal(aufrufe.length, 0);
+  assert.equal(ergebnisse[0].status, 'doppelt');
+  assert.equal(befehlRueckmeldung(ergebnisse).startsWith('Versand:\n✓'), true);
+});
+
+test('Teilversand per Befehl: nur die bereite Position, Meldung sagt "Teilversand"; Eigenleistung erst mit der letzten Ware', async (t) => {
+  const privat = tmp(t);
+  const a = auftrag({ positionen: [position(11), position(12)] });
+  const basisOpt = vorbereitet(privat, a, { ...status([11]), ...status([12], 'bestellt') });
+  merkeVersandBefehl(privat, erkenneVersandBefehl('V1 GEL 4711'), { jetzt: JETZT });
+  const { aufrufe, buche } = bucher();
+  const { ergebnisse } = await verarbeiteBefehle({ ...basisOpt, buche });
+  assert.deepEqual(aufrufe[0].lineItemIds, [LI(11)]);
+  assert.match(ergebnisse[0].text, /Teilversand, Rest folgt/);
+  assert.equal(leseZustand(privat).gebucht[0].teilweise, true);
+});
+
+test('Abgeholt: bucht ohne Sendungsnummer und ohne Kundenmail-Zusage', async (t) => {
+  const privat = tmp(t);
+  const basisOpt = vorbereitet(privat);
+  merkeVersandBefehl(privat, erkenneVersandBefehl('V1 abgeholt'), { jetzt: JETZT });
+  const { aufrufe, buche } = bucher();
+  const { ergebnisse } = await verarbeiteBefehle({ ...basisOpt, buche });
+  assert.equal(aufrufe[0].abgeholt, true);
+  assert.equal(aufrufe[0].nummer, null);
+  assert.match(ergebnisse[0].text, /abgeholt in Shopify gebucht \(ohne Kundenmail\)/);
+});
+
+test('Unklar, nicht gebucht, abgelehnt: nie wiederholt, immer gemeldet; "laeuft" (Absturz) wird nie noch einmal angefasst', async (t) => {
+  for (const [antwort, erwartet] of [
+    [() => ({ shopify: { status: 'unklar' } }), 'unklar'],
+    [() => ({ shopify: { status: 'fehler', grund: 'zurueckgehalten', meldung: 'Zahlung offen' } }), 'nachzuholen'],
+    [() => new Error('Die Sendungsnummer 12345 steht schon an #1999.'), 'fehler'],
+  ]) {
+    const privat = tmp(t);
+    const basisOpt = vorbereitet(privat);
+    merkeVersandBefehl(privat, erkenneVersandBefehl('V1 GLS 12345678901'), { jetzt: JETZT });
+    const b = bucher(antwort);
+    const { ergebnisse } = await verarbeiteBefehle({ ...basisOpt, buche: b.buche });
+    assert.equal(ergebnisse[0].status, erwartet);
+    assert.equal(befehlRueckmeldung(ergebnisse).includes('✗'), true);
+    await verarbeiteBefehle({ ...basisOpt, buche: b.buche });
+    await verarbeiteBefehle({ ...basisOpt, buche: b.buche });
+    assert.equal(b.aufrufe.length, 1, erwartet);
+    assert.equal(versandFuerBericht(privat, JETZT).gebucht.length, 0);
+  }
+  // Abgestuerzt mitten im Buchen: Journal steht auf "laeuft".
+  const privat = tmp(t);
+  const basisOpt = vorbereitet(privat);
+  const befehl = erkenneVersandBefehl('V1 GLS 12345678901');
+  const { id } = merkeVersandBefehl(privat, befehl, { jetzt: JETZT });
+  const z = leseZustand(privat);
+  z.befehle[id] = { status: 'laeuft', am: JETZT.toISOString() };
+  fs.writeFileSync(vorbereitungPfad(privat), JSON.stringify(z));
+  const b = bucher();
+  assert.equal((await verarbeiteBefehle({ ...basisOpt, buche: b.buche })).ergebnisse.length, 0);
+  assert.equal(b.aufrufe.length, 0);
+});
+
+test('Befehl ohne passende Bestellung oder ohne versandbereite Ware: nichts gebucht, gemeldet', async (t) => {
+  const privat = tmp(t);
+  const basisOpt = vorbereitet(privat);
+  merkeVersandBefehl(privat, erkenneVersandBefehl('V9 GLS 12345678901'), { jetzt: JETZT });
+  merkeVersandBefehl(privat, erkenneVersandBefehl('#9999 GEL 4711'), { jetzt: JETZT });
+  const { aufrufe, buche } = bucher();
+  const { ergebnisse } = await verarbeiteBefehle({ ...basisOpt, buche });
+  assert.equal(aufrufe.length, 0);
+  assert.deepEqual(ergebnisse.map(e => e.status), ['fehler', 'fehler']);
+  // Ware schon raus: nichts bereit.
+  const privat2 = tmp(t);
+  const opt2 = vorbereitet(privat2);
+  merkeVersandBefehl(privat2, erkenneVersandBefehl('V1 GLS 12345678901'), { jetzt: JETZT });
+  const r = await verarbeiteBefehle({ ...opt2, statusAlle: status([11], 'raus'), buche });
+  assert.match(r.ergebnisse[0].text, /keine Position ist versandbereit/);
+  assert.equal(aufrufe.length, 0);
+});
+
+test('Bericht: heute versenden, wartet auf Nummer, gebucht; Zeilen ohne Namen und Adressen; veralteter Schnappschuss meldet nichts Geratenes', async (t) => {
+  const privat = tmp(t);
+  const a = auftrag({ positionen: [position(11, { ausfuehrung: ['Fertigmaß: 400 × 500 cm'] })] });
+  const b = auftrag({ id: 'gid://shopify/Order/2', name: '#1272', positionen: [position(21, { ausfuehrung: ['Fertigmaß: 150 × 300 cm'] })] });
+  const s = { ...status([11]), [`gid://shopify/Order/2::${LI(21)}`]: { status: 'geliefert', geliefertAm: '2026-12-04T08:00:00Z' } };
+  const liste = versandKandidaten({ privat, jetzt: JETZT, auftraege: [a, b], statusAlle: s });
+  await bereiteVor({ privat, kandidaten: liste, auftraege: [a, b], jetzt: JETZT });
+  markiereVorbereitet(privat, 'gid://shopify/Order/2', 'kopiert', 'GLS', { jetzt: JETZT });
+  await bereiteVor({ privat, kandidaten: versandKandidaten({ privat, jetzt: JETZT, auftraege: [a, b], statusAlle: s }), auftraege: [a, b], jetzt: JETZT });
+  const r = versandFuerBericht(privat, new Date(JETZT.getTime() + 60_000));
+  assert.deepEqual(r.heute.map(e => e.nr), ['V1']);
+  assert.deepEqual(r.wartet.map(e => e.nr), ['V2']);
+  assert.equal(r.heute[0].zeile, 'V1 · #1271 · 1 Rolle 4 m · Vorschlag GEL (Länge 402 cm)');
+  assert.equal(r.wartet[0].zeile, 'V2 · #1272 · 1 Rolle 1,5 m · Vorschlag GLS (Länge 152 cm)');
+  const text = formatiereVersandBericht(r).join('\n');
+  assert.match(text, /Heute versenden:\nV1 · #1271/);
+  assert.match(text, /Wartet auf Sendungsnummer:\nV2/);
+  assert.match(text, /V3 GLS 12345678901/);
+  assert.doesNotMatch(text, /Erika|Beispielweg|10115|030 1234567|@/);
+  // Entwurf liegt bereit
+  assert.equal(versandZeile({ nr: 'V3', bestellung: '#1', kurz: '2 Rollen 4 m', weg: 'GEL', wegKurz: 'Länge 400 cm', entwurf: true }), 'V3 · #1 · 2 Rollen 4 m · Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit');
+  assert.equal(versandZeile({ nr: 'V3', bestellung: '#1', kurz: '', weg: null, entwurf: false }), 'V3 · #1 · Maße fehlen');
+  // Schnappschuss zu alt (Dienst steht): keine geratene Liste.
+  const alt = versandFuerBericht(privat, new Date(JETZT.getTime() + 2 * 3600_000));
+  assert.equal(alt.veraltet, true);
+  assert.deepEqual([alt.heute, alt.wartet], [[], []]);
+  // Nichts zu melden: keine Zeilen.
+  assert.deepEqual(formatiereVersandBericht({ heute: [], wartet: [], gebucht: [] }), []);
+  // Keine Datei: leer, kein Fehler.
+  assert.deepEqual(versandFuerBericht(tmp(t), JETZT).heute, []);
+});
+
+test('Zustand: kaputte Datei wirft statt ueberschrieben zu werden; bewerteAuftrag ist rein', (t) => {
+  const privat = tmp(t);
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(vorbereitungPfad(privat), '{kaputt');
+  assert.throws(() => kandidaten(privat), /nicht lesbar/);
+  assert.equal(fs.readFileSync(vorbereitungPfad(privat), 'utf8'), '{kaputt');
+  assert.equal(bewerteAuftrag(null, {}), null);
+  assert.equal(bewerteAuftrag(auftrag(), status([11])).bereit, true);
+});
