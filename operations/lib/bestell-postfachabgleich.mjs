@@ -5,7 +5,7 @@
  *
  *  - Suche nur lesend (imap-lesen.mjs `mitNurLesen`, BODY.PEEK, [READ-ONLY]) in "Alle Nachrichten" von kontakt@
  *    (enthaelt Gesendet): je offener Bestellnummer EINE Gmail-Suche
- *      subject:<nr> (to:(<Domains>) OR from:(<Domains>)) newer_than:60d
+ *      subject:<nr> (to:(<Domains>) OR cc:(<Domains>) OR from:(<Domains>)) -in:drafts newer_than:60d
  *    Die Domains kommen aus den Lieferanten-Stammdaten (Bestell-/Musteradresse, postfachDomains); bei Freemail-
  *    Adressen wird genau die Adresse gesucht. Lieferanten ohne jedes Kennzeichen gelten nie als geprueft.
  *  - Jeder Treffer wird am Mailkopf geprueft: im Betreff muss "#<nr>" stehen (auch "KOM:#<nr>"), nicht als Teil
@@ -214,7 +214,8 @@ export async function pruefePostfach({ privat, nummern, stammdaten, eigeneIds = 
         const gesehen = new Set();
         for (let i = 0; i < begriffe.length; i += 20) {
           const d = begriffe.slice(i, i + 20).join(' OR ');
-          const uids = await s.suche(`subject:${ziffern} (to:(${d}) OR from:(${d})) newer_than:${SUCHE_TAGE}d`);
+          // Entwuerfe zaehlen nie (nicht gesendet); Lieferant auch im Cc.
+          const uids = await s.suche(`subject:${ziffern} (to:(${d}) OR cc:(${d}) OR from:(${d})) -in:drafts newer_than:${SUCHE_TAGE}d`);
           // Zu viele Treffer: nicht nur einen Teil ansehen und "nichts gefunden" melden - die Nummer bleibt ungeprueft.
           if (uids.length > MAX_TREFFER_JE_SUCHE) { unvollstaendig.add(nummer); break; }
           for (const uid of uids) {

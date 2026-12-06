@@ -672,7 +672,7 @@ test('Postfach-Abgleich: erkennt gesendete Bestellmail und AB, schreibt Cache (6
   const d = JSON.parse(fs.readFileSync(postfachTrefferPfad(u.privat), 'utf8'));
   assert.equal(fs.statSync(postfachTrefferPfad(u.privat)).mode & 0o777, 0o600);
   assert.deepEqual(d.treffer['#1001'].map(x => [x.art, x.lieferant]), [['gesendet', 'A'], ['ab', 'A']]);
-  assert.ok(gesucht.some(q => /^subject:1001 \(to:\(.*lieferant-a\.example.*\) OR from:\(/.test(q) && /newer_than:60d/.test(q)), gesucht.join('\n'));
+  assert.ok(gesucht.some(q => /^subject:1001 \(to:\(.*lieferant-a\.example.*\) OR cc:\(.*\) OR from:\(/.test(q) && / -in:drafts /.test(q) && /newer_than:60d/.test(q)), gesucht.join('\n'));
   assert.doesNotMatch(JSON.stringify(d), /Strick|Testdiele|Kunde/, 'keine Betreffe im Cache');
   // Ende zu Ende: der Vorschlag ist jetzt ein Hinweis.
   assert.equal(u.finde(u.vorschlaege(), '#1001').nurHinweis, true);
