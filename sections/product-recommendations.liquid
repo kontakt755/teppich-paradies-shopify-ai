@@ -239,6 +239,43 @@
   </div>
 </product-recommendations>
 
+{% stylesheet %}
+  /* Empfohlene Artikel als eigene Karten, wie im Kategorieraster
+     (snippets/tp-kartenraster, Inhaber 06.12.): weisser Grund, feiner Rahmen,
+     leichter Schatten, Bild bis an den Kartenrand. Die Titelzeile reserviert
+     hier keine zwei Zeilen, sonst entsteht ein Loch unter kurzen Namen. */
+  .product-recommendations .resource-list__item { display: flex; }
+
+  .product-recommendations .resource-list__item > product-card,
+  .product-recommendations .resource-list__item > .product-card { flex: 1; min-width: 0; }
+
+  .product-recommendations .product-card__content {
+    --tp-karte-innen: 12px;
+    box-sizing: border-box;
+    height: 100%;
+    background: #fff;
+    border: 1px solid var(--tp-linie, #e6e0d8);
+    border-radius: var(--tp-r-karte, 10px);
+    box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
+    padding: 0 var(--tp-karte-innen) var(--tp-karte-innen);
+    overflow: hidden;
+  }
+
+  @media screen and (min-width: 750px) {
+    .product-recommendations .product-card__content { --tp-karte-innen: 16px; }
+  }
+
+  .product-recommendations .product-card__content > .card-gallery {
+    margin: 0 calc(-1 * var(--tp-karte-innen)) 12px;
+  }
+
+  .product-recommendations .card-gallery :is(slideshow-component, slideshow-container, slideshow-slides, slideshow-slide, .product-media, .product-media-container, img) {
+    border-radius: 0;
+  }
+
+  .product-recommendations :where(.tp-card-title__link) [role='heading'] { min-height: 0; }
+{% endstylesheet %}
+
 {% schema %}
 {
   "name": "t:names.product_recommendations",

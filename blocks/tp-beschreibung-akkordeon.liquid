@@ -1,0 +1,114 @@
+{% doc %}
+  Klappt die lange Produktbeschreibung ein (Audit Teppichboden 06.12.2026,
+  Punkt 7): Farbliste und Haeufige Fragen standen als 34-Zeilen-Textwand
+  einspaltig im Fliesstext. Der Block gibt nichts aus ausser dem Skript
+  (assets/tp-beschreibung-akkordeon.js) und den Stilen; er gruppiert im
+  Browser die h3-Abschnitte der Beschreibung (div.pd-mehr) in aufklappbare
+  Bereiche. Ohne JavaScript bleibt der Text wie bisher komplett sichtbar.
+  Vorbild: "Gut zu wissen" in templates/product.rolle.json.
+{% enddoc %}
+
+<span hidden data-tp-beschreibung-akkordeon {{ block.shopify_attributes }}></span>
+<script src="{{ 'tp-beschreibung-akkordeon.js' | asset_url }}" type="module"></script>
+
+{% stylesheet %}
+  /* Abschnitt = aufklappbare Zeile, Aufbau wie die Zeilen von "Gut zu wissen" */
+  .tp-besch-abschnitt,
+  .tp-besch-frage {
+    border-top: 1px solid var(--tp-linie, #e6e0d8);
+  }
+
+  .tp-besch-abschnitt:last-child { border-bottom: 1px solid var(--tp-linie, #e6e0d8); }
+
+  .tp-besch-abschnitt > summary,
+  .tp-besch-frage > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    padding: 10px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: var(--tp-fs-md);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--tp-ink, #1d1a17);
+  }
+
+  .tp-besch-frage > summary { font-size: var(--tp-fs-md); font-weight: 500; }
+
+  .tp-besch-abschnitt > summary::-webkit-details-marker,
+  .tp-besch-frage > summary::-webkit-details-marker { display: none; }
+
+  .tp-besch-abschnitt > summary::after,
+  .tp-besch-frage > summary::after {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 0.15s ease;
+  }
+
+  .tp-besch-abschnitt[open] > summary::after,
+  .tp-besch-frage[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+
+  .tp-besch-abschnitt__inhalt { padding: 0 0 14px; }
+  .tp-besch-frage__inhalt { padding: 0 0 12px; }
+  .tp-besch-abschnitt__inhalt > p:first-child,
+  .tp-besch-frage__inhalt > p:first-child { margin-top: 0; }
+
+  /* Farbliste als Chips statt 34 Zeilen */
+  .tp-besch-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tp-besch-chips li { margin: 0; padding: 0; }
+
+  .tp-besch-chips a {
+    display: inline-block;
+    padding: 6px 12px;
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-r-pille, 999px);
+    font-size: var(--tp-fs-sm);
+    line-height: 1.3;
+    color: var(--tp-ink, #1d1a17);
+    text-decoration: none;
+  }
+
+  .tp-besch-chips a:hover { border-color: var(--tp-ink, #1d1a17); }
+
+  .pd-mehr .tp-besch-chips { margin-inline-start: 0; padding-inline-start: 0; }
+
+  /* Aufzaehlungspunkte der Beschreibung (rte) gelten fuer die Chips nicht */
+  .tp-besch-chips li { list-style: none; }
+  .tp-besch-chips li::marker { content: ''; }
+  .tp-besch-chips li::before,
+  .tp-besch-chips li::after { content: none; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Beschreibung klappbar",
+  "tag": null,
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Klappt die Abschnitte der Produktbeschreibung (Farbliste, Häufige Fragen) ein. Direkt hinter dem Beschreibungstext einsetzen."
+    }
+  ],
+  "presets": [
+    {
+      "name": "TP Beschreibung klappbar"
+    }
+  ]
+}
+{% endschema %}

@@ -27,6 +27,7 @@
             "thumbnail_width": 64,
             "thumbnail_radius": 6,
             "aspect_ratio": "1",
+            "aspect_ratio_mobile": "5 / 4",
             "constrain_to_viewport": true,
             "media_fit": "contain",
             "media_radius": 8,
@@ -138,7 +139,7 @@
                   "settings": {
                     "show_sale_price_first": true,
                     "show_installments": false,
-                    "show_tax_info": false,
+                    "show_tax_info": true,
                     "type_preset": "paragraph",
                     "width": "100%",
                     "alignment": "left",
@@ -325,7 +326,6 @@
           },
           "block_order": [
             "group_icgrde",
-            "tp_vorteile_night1",
             "tp_aktion_hinweis",
             "divider_VJhene",
             "tp_farb_dropdown",
@@ -336,6 +336,7 @@
             "tp_muster_cta_1",
             "tp_zubehoer_empfehlung",
             "buy_buttons_eYQEYi",
+            "tp_vorteile_night1",
             "tp_bewertungsbeleg_fliese",
             "text_aEtTtq"
           ]
@@ -557,14 +558,14 @@
         "columns": 4,
         "mobile_columns": "2",
         "columns_gap": 12,
-        "rows_gap": 24,
+        "rows_gap": 12,
         "icons_style": "arrow",
         "icons_shape": "none",
         "section_width": "page-width",
-        "gap": 28,
+        "gap": 20,
         "color_scheme": "scheme-1",
-        "padding-block-start": 48,
-        "padding-block-end": 48
+        "padding-block-start": 32,
+        "padding-block-end": 32
       }
     },
     "bewertungen": {

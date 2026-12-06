@@ -173,8 +173,22 @@
     accent-color: var(--cp-text);
   }
 
+  .carpet-package__waste-more-{{ package_selector_id }} { margin: 0 0 0 23px; }
+
+  .carpet-package__waste-more-{{ package_selector_id }} > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    cursor: pointer;
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+    color: var(--cp-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
   .carpet-package__waste-note-{{ package_selector_id }} {
-    margin: 4px 0 0 23px;
+    margin: 2px 0 0 0;
     font-size: var(--tp-fs-sm);
     line-height: 1.4;
     color: var(--cp-muted);
@@ -501,10 +515,14 @@
       empfohlene Bestellmenge und ist eine Inhaberentscheidung. Die Daten
       dafuer laegen in custom.format_cm (2026-09-21: 293 Produkte gepflegt).
     {% endcomment %}
-    <p class="carpet-package__waste-note-{{ package_selector_id }}">
-      Beim Verlegen fällt an Wänden und Ecken Zuschnitt an. Die Reserve erspart eine Nachbestellung aus anderer
-      Charge – Übriges hilft später bei Reparaturen.
-    </p>
+    {% comment %} Erklaerung eingeklappt (Audit 06.12.): vier Zeilen Text standen direkt unter dem Haken. Text unveraendert. {% endcomment %}
+    <details class="carpet-package__waste-more-{{ package_selector_id }}">
+      <summary>Warum Reserve einplanen?</summary>
+      <p class="carpet-package__waste-note-{{ package_selector_id }}">
+        Beim Verlegen fällt an Wänden und Ecken Zuschnitt an. Die Reserve erspart eine Nachbestellung aus anderer
+        Charge – Übriges hilft später bei Reparaturen.
+      </p>
+    </details>
   </div>
 
   {% if tp_pa_leiste_zeigen %}

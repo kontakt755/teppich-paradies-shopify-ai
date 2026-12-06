@@ -28,8 +28,18 @@
     render 'tp-aktion-laufend', product: tah_produkt
   endcapture
   assign tah_raw = tah_raw | strip
+  # Bereich: 'alles' (Standard), 'oben' (alles ausser dem Restposten-Kasten)
+  # oder 'unten' (nur der Restposten-Kasten, steht dann unter dem Kaufbereich)
+  assign tah_bereich = block.settings.bereich | default: 'alles'
+  assign tah_oben = true
+  assign tah_unten = true
+  if tah_bereich == 'oben'
+    assign tah_unten = false
+  elsif tah_bereich == 'unten'
+    assign tah_oben = false
+  endif
 -%}
-{%- if tah_raw != blank -%}
+{%- if tah_raw != blank and tah_oben -%}
   {%- liquid
     assign tah_teile = tah_raw | split: '|'
     assign tah_prozent = tah_teile[0]
@@ -78,7 +88,7 @@
   stornieren" -, der volle Text mit Ablauf und Telefon steht unter "Mehr
   erfahren" (details, ohne JavaScript).
 {%- endcomment -%}
-{%- if tah_produkt.tags contains 'auslauf' -%}
+{%- if tah_produkt.tags contains 'auslauf' and tah_oben -%}
   {%- liquid
     assign tah_tel = settings.tp_vs_telefon | strip
     assign tah_tel_href = tah_tel | remove: ' ' | remove: '/' | remove: '-'
@@ -109,7 +119,7 @@
   Bestand keine Mengenangabe. Einzelstuecke mit Produkttyp "Sonderposten"
   zeigen ihre Stueckzahl in blocks/tp-sonderposten-daten.
 {%- endcomment -%}
-{%- if tah_produkt.tags contains 'sonderposten' -%}
+{%- if tah_produkt.tags contains 'sonderposten' and tah_oben -%}
   {%- liquid
     capture tah_rest
       render 'tp-rollenrest', product: tah_produkt
@@ -145,7 +155,7 @@
   TeppichParadies sagt nichts ueber die Herkunft, dort erscheint nichts.
   Die gleiche Linie steht vorn, hoechstens zwei Rollen mit Restbestand.
 {%- endcomment -%}
-{%- if tah_produkt.type == 'Teppichboden' and tah_produkt.vendor != 'TeppichParadies' -%}
+{%- if tah_produkt.type == 'Teppichboden' and tah_produkt.vendor != 'TeppichParadies' and tah_unten -%}
   {%- unless tah_produkt.tags contains 'sonderposten' -%}
     {%- liquid
       assign tah_linie = tah_produkt.title | remove_first: tah_produkt.vendor | strip | split: ' ' | first | downcase
@@ -251,7 +261,19 @@
 {
   "name": "TP Aktionshinweis",
   "tag": null,
-  "settings": [],
+  "settings": [
+    {
+      "type": "select",
+      "id": "bereich",
+      "label": "Bereich",
+      "options": [
+        { "value": "alles", "label": "Alles" },
+        { "value": "oben", "label": "Ohne Restposten-Kasten" },
+        { "value": "unten", "label": "Nur Restposten-Kasten" }
+      ],
+      "default": "alles"
+    }
+  ],
   "presets": [
     {
       "name": "TP Aktionshinweis"
