@@ -33,6 +33,7 @@ import crypto, { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { bestellmail, stammdatenFuer, wegVorschlag, LieferantenFehler } from './lieferanten.mjs';
+import { wirdGekettelt } from './kettelpuffer.mjs';
 import { vorbereitungStand } from './bestellvorbereitung.mjs';
 import { positionKey, auftragsstatusPfad, leseAlle, schreibeAlle, setzeStatusPositionen } from './auftragsstatus.mjs';
 import { istBezahlt } from './einkauf-offen.mjs';
@@ -275,6 +276,9 @@ function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig, postfach = null 
         let alt;
         try { alt = rufe(ziel).mails.filter(m => m.positionen.length || m.fehlt.length); } catch (e) { if (e instanceof LieferantenFehler) continue; throw e; }
         if (!mailsGueltig(alt)) continue;
+        // Kettelt der Lieferant nicht selbst (Stammdaten ware.kettelnMoeglich, Inhaber 06.12.: bei A und C immer ueber
+        // unseren Kettler), gibt es fuer gekettelte Ware keine Alternative, in der er sie gekettelt liefern soll.
+        if (!st.ware.kettelnMoeglich && alt.some(m => m.lieferziel !== 'kettler' && m.positionen.some(p => wirdGekettelt(p.ausfuehrung)))) continue;
         if (sortiere(alt.flatMap(m => m.positionen.map(p => p.lineItemId))).join(',') !== sollIds) continue;
         const o = bauOption(optionen.length + 1, ziel, alt, lieferant, a.id, `Alternative: Ziel „${WEG_LABEL[mailWeg(alt[0])]}“ statt Standardweg`);
         const inhalt = ms => ms.map(m => [m.an, m.betreff, m.text].join('\u0001')).join('\u0002');
