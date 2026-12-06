@@ -294,7 +294,7 @@
               "settings": {
                 "desktop_width_percent": 100,
                 "key_column_width": 35,
-                "cell_padding": 0,
+                "cell_padding": 8,
                 "border_radius": 8,
                 "row_border_width": 1,
                 "background_color": "#ffffff",
