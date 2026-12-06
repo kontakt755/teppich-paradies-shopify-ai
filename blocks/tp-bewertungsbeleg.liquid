@@ -106,11 +106,22 @@
     text-underline-offset: 3px;
   }
 
-  @media screen and (max-width: 749px) {
-    .tp-bewertungsbeleg-{{ tp_bb_id }} {
-      font-size: var(--tp-fs-xs);
-    }
+  {%- comment -%}
+    Kleingedrucktes gruppieren (Audit Teppichboden 06.12.2026): Bewertung als
+    eigener Block mit Abstand, der Zusatz "Wir pruefen nicht ..." als eigene
+    Zeile darunter, die Pflichtangaben (Preisangabe, Gewaehrleistung) als
+    zweite Gruppe hinter einer feinen Linie. Nur Abstand und Linie, kein Text.
+  {%- endcomment -%}
+  .tp-bewertungsbeleg-{{ tp_bb_id }} { margin-top: 16px; row-gap: 4px; }
+  .tp-bewertungsbeleg__hinweis { margin-top: 4px; }
+
+  .tp-bewertungsbeleg-{{ tp_bb_id }} ~ .tp-preisangabe {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--tp-linie, #e6e0d8);
   }
+
+  .tp-bewertungsbeleg-{{ tp_bb_id }} ~ .tp-gewaehrleistung { margin-block-start: 6px; }
 </style>
 
 {% schema %}

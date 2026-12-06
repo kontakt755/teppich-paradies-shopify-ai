@@ -13,16 +13,19 @@ const SNIPPET = lies('snippets/tp-mobil-kompakt.liquid');
 const engine = new Liquid();
 const gate = async (handle) => (await engine.parseAndRender(SNIPPET, { collection: { handle } })).trim();
 
-test('das Gate gilt nur fuer Teppichboden und Vorwerk', async () => {
+test('das Gate gilt nur fuer Teppichboden, Vorwerk und die Raum-Kategorien', async () => {
   assert.equal(await gate('teppichboden'), 'ja');
   assert.equal(await gate('vorwerk-teppichboden'), 'ja');
-  for (const handle of ['jab-anstoetz-teppichboden', 'teppichboden-hochflor', 'vinylboden-1', 'teppiche', 'angebote-teppichboden']) {
+  for (const handle of ['teppichboden-schlafzimmer', 'teppichboden-wohnzimmer', 'teppichboden-kinderzimmer', 'teppichboden-hochflor', 'teppichboden-kurzflor', 'teppichboden-nadelvlies', 'teppichboden-buero-gewerbe']) {
+    assert.equal(await gate(handle), 'ja', `${handle} kuerzt die Einleitung wie die Uebersicht`);
+  }
+  for (const handle of ['jab-anstoetz-teppichboden', 'vinylboden-1', 'teppiche', 'angebote-teppichboden']) {
     assert.equal(await gate(handle), '', `${handle} darf nicht kompakt werden`);
   }
 });
 
 test('beide Vorlagen setzen den Kompakt-Block hinter die Einleitung', () => {
-  for (const vorlage of ['templates/collection.teppichboden.json', 'templates/collection.teppichboden-marke.json']) {
+  for (const vorlage of ['templates/collection.teppichboden.json', 'templates/collection.teppichboden-marke.json', 'templates/collection.json']) {
     const json = JSON.parse(lies(vorlage).replace(/^\s*\/\*[\s\S]*?\*\/\s*/, ''));
     const kopf = json.sections.section;
     const bloecke = Object.entries(kopf.blocks).filter(([, b]) => b.type === 'tp-mobil-kompakt');

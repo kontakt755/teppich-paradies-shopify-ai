@@ -27,6 +27,7 @@
             "thumbnail_width": 64,
             "thumbnail_radius": 6,
             "aspect_ratio": "1",
+            "aspect_ratio_mobile": "5 / 4",
             "constrain_to_viewport": true,
             "media_fit": "contain",
             "media_radius": 8,
@@ -339,7 +340,16 @@
             },
             "tp_aktion_hinweis": {
               "type": "tp-aktion-hinweis",
-              "settings": {},
+              "settings": {
+                "bereich": "oben"
+              },
+              "blocks": {}
+            },
+            "tp_aktion_hinweis_unten": {
+              "type": "tp-aktion-hinweis",
+              "settings": {
+                "bereich": "unten"
+              },
               "blocks": {}
             },
             "tp_muster_cta_1": {
@@ -392,6 +402,7 @@
             "tp_service_links_night1",
             "tp_verlegen_lassen",
             "buy_buttons_eYQEYi",
+            "tp_aktion_hinweis_unten",
             "tp_muster_cta_1",
             "ai_gen_block_72e444a_tkq6gk",
             "tp_verkaufstext_night2",
@@ -558,14 +569,14 @@
         "columns": 4,
         "mobile_columns": "2",
         "columns_gap": 12,
-        "rows_gap": 24,
+        "rows_gap": 12,
         "icons_style": "arrow",
         "icons_shape": "none",
         "section_width": "page-width",
-        "gap": 28,
+        "gap": 20,
         "color_scheme": "scheme-1",
-        "padding-block-start": 48,
-        "padding-block-end": 48
+        "padding-block-start": 32,
+        "padding-block-end": 32
       }
     },
     "bewertungen": {

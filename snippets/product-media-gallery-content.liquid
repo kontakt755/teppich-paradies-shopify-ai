@@ -240,6 +240,8 @@
   </style>
 {% render 'tp-gallery-drag-script', enabled: has_image_drop %}
 
+{%- render 'tp-galerie-handy-ratio', ratio: block_settings.aspect_ratio_mobile, adapt: block_settings.aspect_ratio, fit: block_settings.media_fit -%}
+
 {% style %}
   {% unless block_settings.aspect_ratio == 'adapt' %}
     .product-media-container {

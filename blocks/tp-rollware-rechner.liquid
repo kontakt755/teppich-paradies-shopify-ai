@@ -656,15 +656,15 @@
   <ul class="tp-rwc-haken" role="list" data-rwc-body>
     {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
     <li>{%- render 'tp-lieferzeit', text: block.settings.lieferzeit, product: product, kontext: 'rechner' -%}
-      {%- if product.tags contains 'sonderposten' -%}<span> · Versand per Paketdienst oder Spedition je nach Maß</span>
-      {%- else -%}<span> · Spedition frei Bordsteinkante</span>{%- endif -%}</li>
+      {%- if product.tags contains 'sonderposten' -%}<span class="tp-rwc-haken__zusatz">Versand per Paketdienst oder Spedition je nach Maß</span>
+      {%- else -%}<span class="tp-rwc-haken__zusatz">Spedition frei Bordsteinkante</span>{%- endif -%}</li>
     {%- if settings.tp_versand_frei_ab != blank -%}<li><b>Versandkostenfrei</b> ab {{ settings.tp_versand_frei_ab }}&nbsp;€</li>{%- endif -%}
     {%- if tp_rc_aktion_prozent > 0 -%}<li class="tp-rwc-haken__aktion">Aktion −{{ tp_rc_aktion_prozent }}&nbsp;% bis {{ tp_rc_aktion_ende }}</li>{%- endif -%}
     {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
     {%- if tp_rc_vs contains 'ja' -%}
       <li class="tp-rwc-verlegung">
-        <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %} ·
-        <a href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>anfragen</a></span>
+        <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %}</span>
+        <a class="tp-rwc-haken__link" href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>Verlegung anfragen</a>
       </li>
     {%- endif -%}
   </ul>
@@ -1234,6 +1234,10 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken b,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken .tp-lieferzeit { font-weight: 600; color: var(--tp-ink, #1d1a17); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken a { color: var(--tp-ink, #1d1a17); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  /* Zusatzzeile und Link stehen als eigene Zeile, kein Trenner am Zeilenrand */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken__zusatz { display: block; font-weight: 400; color: var(--tp-ink-2, #4a443f); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-verlegung > span { display: block; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-haken__link { display: inline-block; margin-top: 2px; }
 
   /* Angebotskasten ab 25 m2: ruhig gruen, ganzer Kasten ist der Link. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-angebot { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0 0; padding: 14px 16px; border: 1px solid #cfe3d8; border-radius: var(--tp-r-karte, 10px); background: var(--tp-green-soft, #e7f3ea); color: var(--tp-status, #1d6b47); text-decoration: none; }
@@ -1394,6 +1398,12 @@
      Inhalt). Der Hinweistext oeffnet ueber der ganzen Karte, damit er am
      Handy nie aus dem Bild laeuft. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra { position: relative; }
+  /* Zubehoer-Zeilen: Checkbox und Preis oben an der ersten Textzeile, lange
+     Beschriftung bricht im Textfeld um und drueckt die Checkbox nicht mittig. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte { align-items: start; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte input { margin-top: 1px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte-text b { overflow-wrap: anywhere; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-karte-preis { line-height: 1.25; text-align: right; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-unter { display: block; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-unter > small { display: inline; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip { position: static; display: inline; margin: 0; }

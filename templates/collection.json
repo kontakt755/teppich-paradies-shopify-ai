@@ -46,6 +46,10 @@
             "teil": "einleitung"
           }
         },
+        "tp_mobil_kompakt": {
+          "type": "tp-mobil-kompakt",
+          "settings": {}
+        },
         "tp_unterkategorien": {
           "type": "tp-unterkategorien",
           "settings": {
@@ -58,6 +62,7 @@
       "block_order": [
         "text_tqQTNE",
         "text_twGGkJ",
+        "tp_mobil_kompakt",
         "tp_unterkategorien"
       ],
       "name": "Collection heading",

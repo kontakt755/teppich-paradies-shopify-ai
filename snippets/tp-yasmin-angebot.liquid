@@ -11,4 +11,10 @@
 {% stylesheet %}
   .tp-vorwerk-hersteller { display: flex; align-items: center; gap: 8px 12px; margin-block-start: 8px; font-size: var(--tp-fs-sm); line-height: 1.4; flex-wrap: wrap; }
   .tp-vorwerk-hersteller img { width: 90px; height: 36px; object-fit: contain; flex: none; }
+  /* Handy: das Logo allein reicht, der Slogan schiebt die Kaufentscheidung nach unten */
+  @media screen and (max-width: 749px) {
+    .tp-vorwerk-hersteller { margin-block-start: 4px; }
+    .tp-vorwerk-hersteller img { width: 72px; height: 28px; }
+    .tp-vorwerk-hersteller span { display: none; }
+  }
 {% endstylesheet %}
