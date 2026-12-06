@@ -206,7 +206,7 @@ test('Neue Restangebote: unvollständige Grenzen, Richtung oder Quelle schalten 
 });
 
 test('Raummaß-Preishinweis verspricht keine umlaufende Einfassung', async () => {
-  const source = block.match(/<p class="tp-ek__preishinweis">[\s\S]*?<\/p>/)[0];
+  const source = block.match(/<p class="tp-ek__inklusive">[\s\S]*?<\/p>/)[0];
   const html = await engine.parseAndRender(source, { tp_ek_art: 'raummass', settings: {} });
   assert.match(html, /ohne Einfassung/);
   assert.doesNotMatch(html, /Einfassung rundum|Kettelung rundum|Vom Hersteller/);
