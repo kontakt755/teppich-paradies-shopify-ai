@@ -618,7 +618,7 @@
     function preisLeeren() {
       var summeFeld = q('[data-summe]');
       if (summeFeld) summeFeld.textContent = '–';
-      ['[data-summe-alt]', '[data-rechenzeile]', '[data-zuschlag-hinweis]', '[data-rund-hinweis]', '[data-mindest-hinweis]'].forEach(function (sel) {
+      ['[data-summe-alt]', '[data-rechenzeile]', '[data-uvp-ersparnis]', '[data-zuschlag-hinweis]', '[data-rund-hinweis]', '[data-mindest-hinweis]'].forEach(function (sel) {
         var el = q(sel);
         if (el) el.hidden = true;
       });
@@ -1487,6 +1487,25 @@
           }
         }
         summeAlt.hidden = !zeigen;
+      }
+      // Kettelteppich aus Restrolle: Ersparnis der Ware gegenueber der UVP der Rolle,
+      // nur fuer die echte Flaeche (ohne Mindestpreis, Kettelkante, Zuschlag), auch
+      // waehrend einer Aktion (Benutzer 2026-12-06: UVP soll sichtbar sein).
+      var uvpZeile = q('[data-uvp-ersparnis]');
+      if (uvpZeile) {
+        var uvpM2Cent = parseInt(d.uvp_m2_cent, 10) || 0;
+        var uvpEinheiten = M.mengeHundertstelM2(flaeche);
+        // Gegen den Warenpreis, den der Kunde zahlt: laeuft eine Aktion auf den Teppich,
+        // nach ihrem Abzug (gerechnet wie im Warenkorb).
+        var uvpWareCent = uvpEinheiten * preis - (materialPromille > 0
+          ? M.aktionAbzugCent({ menge: uvpEinheiten, preisCent: preis, promille: materialPromille, service: false })
+          : 0);
+        var uvpSparCent = Math.round(uvpEinheiten * uvpM2Cent / 100 - uvpWareCent);
+        var uvpZeigen = uvpM2Cent > 0 && uvpSparCent > 0;
+        uvpZeile.hidden = !uvpZeigen;
+        uvpZeile.textContent = uvpZeigen
+          ? 'statt UVP ' + euro(uvpM2Cent) + '/m² · bei ' + fmt(uvpEinheiten / 100) + '\u00a0m² sparen Sie ' + euro(uvpSparCent)
+          : '';
       }
       // Der Endpreis enthaelt den Zuschlag; der Hinweis nennt ihn, nur wenn er faellig ist.
       var zh = q('[data-zuschlag-hinweis]');
