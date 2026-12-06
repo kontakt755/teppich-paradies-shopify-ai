@@ -488,3 +488,7 @@ gebraeuchlich), Erfassen.
 
 - **Für alle Farben** (Lexikon › Zum Bestellen) = eine Zeile über der Bestelltabelle mit allem, was in jeder Zeile gleich ist (Lieferant, Bestelleinheit, Preis, Lieferweg, verfügbar, „alle 400 cm“). In der Tabelle stehen nur noch die Spalten, in denen sich die Farben unterscheiden.
 - **Aufkleber: Druckliste · Prüfen · Eigene Aufkleber…** (Lexikon, unter der Suche) = die drei Wege zum Aufkleberdruck in einer leisen Zeile.
+
+## Aufgeräumt: Packstation (06.12.2026)
+
+- **Umschlag filtern** (Packstation) = die Filterzeile „alle · noch vorbereiten · vorbereitet · Muster schon drin · bereits im Lager“, eingeklappt; sie geht von selbst auf, solange ein Filter aktiv ist. Die Ansichtswahl „Bestellung packen · Muster kommt an · Sammelliste“ ist eine Reiterleiste (aktiver Reiter fett, unterstrichen).
