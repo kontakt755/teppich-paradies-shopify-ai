@@ -62,10 +62,18 @@
 .tp-tep-chip input:checked + span { background: var(--tp-tep-ink); border-color: var(--tp-tep-ink); color: #fff; }
 .tp-tep-chip input:focus-visible + span { outline: 2px solid var(--tp-tep-ink); outline-offset: 2px; }
 .tp-tep-chip__farbe { display: block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); }
-.tp-tep-chip__farbe--hell { background: var(--tp-mf-hell, #e8dcc6); }
+/* Ruhige, leicht entsaettigte Tupfen je Farbe (Inhaber 2026-12-06: "nicht bunt, sondern ruhig") */
+.tp-tep-chip__farbe--beige { background: var(--tp-mf-beige, #e8dcc6); }
 .tp-tep-chip__farbe--grau { background: var(--tp-mf-grau, #9a9894); }
-.tp-tep-chip__farbe--dunkel { background: var(--tp-mf-dunkel, #3a2f29); }
-.tp-tep-chip__farbe--farbig { background: conic-gradient(var(--tp-mf-rot, #b8463a), var(--tp-mf-gelb, #d9a531), var(--tp-mf-gruen, #4b8b5a), var(--tp-mf-blau, #3a6ea5), var(--tp-mf-lila, #85529a), var(--tp-mf-rot, #b8463a)); }
+.tp-tep-chip__farbe--schwarz { background: var(--tp-mf-schwarz, #2e2b29); }
+.tp-tep-chip__farbe--braun { background: var(--tp-mf-braun, #7a5a43); }
+.tp-tep-chip__farbe--blau { background: var(--tp-mf-blau, #5b7690); }
+.tp-tep-chip__farbe--gruen { background: var(--tp-mf-gruen, #6f8466); }
+.tp-tep-chip__farbe--rot { background: var(--tp-mf-rot, #a2534a); }
+.tp-tep-chip__farbe--gelb { background: var(--tp-mf-gelb, #d6b664); }
+.tp-tep-chip__farbe--orange { background: var(--tp-mf-orange, #c7834f); }
+.tp-tep-chip__farbe--rosa { background: var(--tp-mf-rosa, #d3a4a1); }
+.tp-tep-chip__farbe--lila { background: var(--tp-mf-lila, #806a8c); }
 .tp-tep-chip input:checked + span .tp-tep-chip__farbe { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7); }
 
 /* ---------- Ergebnis unter der Filterleiste ---------- */

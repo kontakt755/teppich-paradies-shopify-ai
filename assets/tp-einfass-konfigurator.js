@@ -335,6 +335,9 @@
     var labelBreite = q('[data-label-breite]');
     var groessen = q('[data-groessen]');
     var groessenWrap = q('[data-groessen-wrap]');
+    var groessenLabel = q('[data-groessen-label]');
+    var groessenLabelText = groessenLabel ? groessenLabel.textContent : '';
+    var plusMass = q('[data-plus-mass]');
     var grenzen = q('[data-grenzen]');
     var fehler = q('[data-fehler]');
     var vorschau = q('[data-vorschau]');
@@ -371,6 +374,7 @@
     var inFlight = false;
     var gewaehlt = null;
     var groessenForm = null;
+    var eigeneMasse = [];
     // Raumansicht: Liste aus dem Block, Massstab aus den Einstellungen.
     var raeume = (d.raeume || []).filter(Boolean);
     var raum = raeume.length ? raeume[0].key : null;
@@ -399,6 +403,78 @@
         var label = input.closest('label');
         if (label) label.style.display = 'none';
         input.disabled = true;
+      });
+    }
+
+    // ---- Mehrere Masse (Inhaber 2026-12-06) ----
+    // Aus dem Mass-Rechner kommen alle Masse als ?masse=350x350,250x280 (erstes = breite/laenge).
+    // "+ Weiteres Maß" merkt das eingetragene Mass und leert die Felder fuer das naechste.
+    // Jedes Mass geht einzeln in den Warenkorb (dieselbe Warenkorblogik wie bisher);
+    // danach traegt der Konfigurator das naechste offene Mass ein.
+    function eigeneMasseLesen() {
+      var roh = new URLSearchParams(window.location.search).get('masse') || '';
+      var liste = [];
+      roh.split(',').forEach(function (teil) {
+        var m = /^(\d{2,4})x(\d{2,4})$/.exec(teil.trim());
+        if (!m || liste.length >= 5) return;
+        var w = Number(m[1]), l = Number(m[2]);
+        if (w < minCm || l < minCm || w > 2000 || l > 2000) return;
+        if (!liste.some(function (x) { return x.w === w && x.l === l; })) liste.push({ w: w, l: l, fertig: false });
+      });
+      return liste.length > 1 ? liste : [];
+    }
+    function eigeneMasseUrl() {
+      if (!window.history || typeof window.history.replaceState !== 'function') return;
+      var url = new URL(window.location.href);
+      if (eigeneMasse.length > 1) url.searchParams.set('masse', eigeneMasse.map(function (m) { return m.w + 'x' + m.l; }).join(','));
+      else url.searchParams.delete('masse');
+      try { window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash); } catch (e) {}
+    }
+    function eigeneMasseNeu() {
+      groessenForm = null;
+      eigeneMasseUrl();
+    }
+    function eingetragenesMass() {
+      var w = lesen(inBreite).wert;
+      var l = inLaenge ? lesen(inLaenge).wert : 0;
+      return w > 0 && l > 0 ? { w: w, l: l } : null;
+    }
+    function eigenesMassMerken(m, fertig) {
+      var da = eigeneMasse.filter(function (x) { return x.w === m.w && x.l === m.l; })[0];
+      if (da) { if (fertig) da.fertig = true; return; }
+      if (eigeneMasse.length >= 5) return;
+      eigeneMasse.push({ w: m.w, l: m.l, fertig: !!fertig });
+    }
+    // Nach dem Warenkorb: aktuelles Mass abhaken, naechstes offenes eintragen.
+    function naechstesMass() {
+      if (M.eingabe(form()) !== 'seiten' || !eigeneMasse.length) return false;
+      var jetzt = eingetragenesMass();
+      if (jetzt) eigenesMassMerken(jetzt, true);
+      var offen = eigeneMasse.filter(function (x) { return !x.fertig; })[0];
+      eigeneMasseNeu();
+      if (!offen) return false;
+      vorbelegungEnde(false);
+      inBreite.value = String(offen.w);
+      if (inLaenge) inLaenge.value = String(offen.l);
+      return true;
+    }
+    if (plusMass && typeof plusMass.addEventListener === 'function') {
+      plusMass.addEventListener('click', function () {
+        var m = eingetragenesMass();
+        if (!m) {
+          fehler.textContent = 'Bitte zuerst Breite und Länge eintragen, dann das nächste Maß hinzufügen.';
+          fehler.hidden = false;
+          inBreite.focus();
+          return;
+        }
+        eigenesMassMerken(m, false);
+        if (eigeneMasse.length >= 5) plusMass.hidden = true;
+        vorbelegungEnde(false);
+        inBreite.value = '';
+        if (inLaenge) inLaenge.value = '';
+        eigeneMasseNeu();
+        rechnen();
+        inBreite.focus();
       });
     }
 
@@ -448,12 +524,19 @@
       liste = liste.map(function (x) { return [x, x]; });
       // Radius und Halbrund bekommen keine Vorschlaege.
       if (f === 'eckig') liste = eckigVorschlaege.filter(function (p) { return passt('rechteck', p[0], p[1]); });
-      if (groessenWrap) groessenWrap.hidden = liste.length === 0;
+      // Eigene Masse (mehrere Raeume) ersetzen beim Rechteck die Vorschlaege.
+      var eigene = f === 'eckig' && eigeneMasse.length > 0;
+      if (eigene) liste = eigeneMasse.map(function (m) { return [m.w, m.l, m.fertig]; });
+      if (groessenLabel) groessenLabel.textContent = eigene ? 'Ihre Maße – nacheinander in den Warenkorb' : groessenLabelText;
+      if (plusMass) plusMass.hidden = f !== 'eckig';
+      if (groessenLabel) groessenLabel.hidden = liste.length === 0;
+      if (groessenWrap) groessenWrap.hidden = liste.length === 0 && f !== 'eckig';
       liste.forEach(function (p) {
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = 'tp-ek__groesse';
-        b.textContent = f === 'eckig' ? p[0] + ' × ' + p[1] : 'Ø ' + p[0];
+        b.className = 'tp-ek__groesse' + (p[2] ? ' is-fertig' : '');
+        b.textContent = (p[2] ? '✓ ' : '') + (f === 'eckig' ? p[0] + ' × ' + p[1] : 'Ø ' + p[0]);
+        if (p[2]) b.setAttribute('aria-label', p[0] + ' × ' + p[1] + ' cm, schon im Warenkorb');
         b.setAttribute('data-w', p[0]);
         b.setAttribute('data-l', p[1]);
         b.setAttribute('aria-pressed', 'false');
@@ -1630,6 +1713,7 @@
                 if (!cta.classList.contains('is-done')) return;
                 clearTimeout(resetTimer);
                 cta.classList.remove('is-done', 'is-error');
+                naechstesMass();
                 rechnen();
               }, { once: true });
             }
@@ -1637,7 +1721,7 @@
           }
           // Neu rechnen statt alten Text zurueck: Eingaben koennen sich
           // inzwischen geaendert haben. Die Fehlermeldung bleibt laenger stehen.
-          resetTimer = setTimeout(function () { cta.classList.remove('is-done', 'is-error'); rechnen(); }, erg.ok ? 3000 : 8000);
+          resetTimer = setTimeout(function () { cta.classList.remove('is-done', 'is-error'); if (erg.ok) naechstesMass(); rechnen(); }, erg.ok ? 3000 : 8000);
         })
         .catch(function (err) {
           inFlight = false;
@@ -1650,6 +1734,7 @@
         });
     }
 
+    eigeneMasse = eigeneMasseLesen();
     massAusUrl();
     raeumeAufbauen();
     ansichtSetzen(ansicht);

@@ -364,8 +364,10 @@
           </div>
         {%- endif -%}
         <div class="tp-ek__groessen-wrap" data-groessen-wrap hidden>
-          <p class="tp-ek__groessen-label">Beliebte Maßvorschläge</p>
+          <p class="tp-ek__groessen-label" data-groessen-label>Beliebte Maßvorschläge</p>
           <div class="tp-ek__groessen" data-groessen></div>
+          {%- comment -%} Mehrere Masse (Inhaber 2026-12-06): merkt das eingetragene Mass, je Mass eine Warenkorbzeile {%- endcomment -%}
+          <button type="button" class="tp-ek__plus-mass" data-plus-mass hidden><span aria-hidden="true">+</span> Weiteres Maß</button>
         </div>
         <p class="tp-ek__grenzen" id="tp-ek-grenzen-{{ tp_ek_id }}" data-grenzen></p>
         {%- unless tp_ek_wort == 'matte' -%}
