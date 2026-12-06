@@ -1294,6 +1294,10 @@ test('Stammdaten: ohneRaummass nur als Textliste, Puffer 0-30 cm, sonst 3 cm', (
   assert.deepEqual(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: 'Sprint' } }).lieferanten.A.ware.ohneRaummass, []);
   assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 8 } }).lieferanten.A.ware.ohneRaummassPufferCm, 8);
   assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 99 } }).lieferanten.A.ware.ohneRaummassPufferCm, 3);
+  for (const leer of [null, '', '  ', false, []]) {
+    assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: leer } }).lieferanten.A.ware.ohneRaummassPufferCm, 3, `leer (${JSON.stringify(leer)}) = Standard, nie 0`);
+  }
+  assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: '0' } }).lieferanten.A.ware.ohneRaummassPufferCm, 0, 'ausdruecklich 0 bleibt 0');
 });
 
 test('volle Rollenbreite: quer braucht den Kettelpuffer, Laenge wird auf ganze cm aufgerundet', () => {

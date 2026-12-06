@@ -70,7 +70,7 @@ export function volleBreiteZuschnitt(ausfuehrung = [], rolleCm, pufferCm = OHNE_
   // Auf ganze Zentimeter AUFrunden: nie weniger bestellen als gebraucht.
   const laenge = Math.ceil((quer === w ? l : w) + Number(pufferCm));
   return {
-    ...z, volleBreite: true, rolleCm: rolle, laengeCm: laenge, breiteCm: rolle, lfm: laenge / 100,
+    ...z, volleBreite: true, pufferCm: Number(pufferCm), rolleCm: rolle, laengeCm: laenge, breiteCm: rolle, lfm: laenge / 100,
     zuschnitt: `volle Rollenbreite ${cm(rolle)} cm × ${cm(laenge)} cm Länge`,
   };
 }

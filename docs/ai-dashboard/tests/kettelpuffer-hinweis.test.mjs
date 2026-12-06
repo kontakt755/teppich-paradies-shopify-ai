@@ -40,4 +40,6 @@ test('Kettelpuffer: Kollektion ohne Raummass nennt volle Rollenbreite statt "je 
   assert.match(html, /ohne Raummaß: volle Rollenbreite, \+3 cm auf der Länge/);
   assert.match(html, /bestellt wird volle Rollenbreite 400 cm × 253 cm Länge \(Kollektion ohne Raummaß\)/);
   assert.equal(html.includes('je Länge und Breite'), false);
+  const acht = kettlerHinweis({ art: 'ware', lieferziel: 'kettler', kettelPuffer: [{ ...voll[0], pufferCm: 8 }] });
+  assert.match(acht, /volle Rollenbreite, \+8 cm auf der Länge/, 'tatsaechlicher Puffer, nicht fest 3 cm');
 });

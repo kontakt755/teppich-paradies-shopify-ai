@@ -189,9 +189,11 @@ function pruefeLieferant(id, roh, fehler) {
       // ("Niederlassung Musterstadt"). Leer: wie bisher Lieferung an die Anschrift des Kettlers.
       kettlerAbholort: einzeilig(p.text(w.kettlerAbholort, 'ware.kettlerAbholort', 80)),
       // Kollektionen ohne Raummass (Inhaber 06.12.2026): Teilstrings von Kollektion bzw. Grosshandelsname. Fuer den
-      // Kettler wird dort die volle Rollenbreite bestellt, die Laenge mit ohneRaummassPufferCm (Standard 5 cm).
+      // Kettler wird dort die volle Rollenbreite bestellt, die Laenge mit ohneRaummassPufferCm (Standard 3 cm;
+      // leer/null heisst Standard, nie 0).
       ohneRaummass: Array.isArray(w.ohneRaummass) ? w.ohneRaummass.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 60)).slice(0, 30) : [],
-      ohneRaummassPufferCm: Number.isFinite(Number(w.ohneRaummassPufferCm)) && Number(w.ohneRaummassPufferCm) >= 0 && Number(w.ohneRaummassPufferCm) <= 30
+      ohneRaummassPufferCm: (typeof w.ohneRaummassPufferCm === 'number' || (typeof w.ohneRaummassPufferCm === 'string' && w.ohneRaummassPufferCm.trim() !== ''))
+        && Number.isFinite(Number(w.ohneRaummassPufferCm)) && Number(w.ohneRaummassPufferCm) >= 0 && Number(w.ohneRaummassPufferCm) <= 30
         ? Number(w.ohneRaummassPufferCm) : OHNE_RAUMMASS_PUFFER_CM,
     },
     muster: {
@@ -854,7 +856,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   const kettelPuffer = anKettler
     ? aufgenommen.map(p => ({ p, z: zuschnittFuer(p, st) })).filter(x => x.z && !x.z.fehler)
       .map(({ p, z }) => ({ orderName: p.orderName, lineItemId: p.lineItemId, titel: p.titel, fertigmass: z.fertig, zuschnittmass: z.zuschnitt,
-        volleBreite: !!z.volleBreite,
+        volleBreite: !!z.volleBreite, pufferCm: z.volleBreite ? z.pufferCm : KETTEL_PUFFER_CM,
         // Ohne bekannte Rollenbreite kann der Server nicht pruefen, ob das Zuschnittmass passt.
         rolleUnbekannt: !z.volleBreite && !(Number(p.ausRolleCm) > 0) }))
     : [];
