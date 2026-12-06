@@ -130,7 +130,12 @@ export function auswerten({ betreff = '', text = '' } = {}) {
     // der Absagesatz endet mit ":", nennt selbst keinen Artikel, ist keine Bedingung oder Frage.
     const satz = zeilen[i].trim();
     const a0 = artikelAus(satz);
-    if (!satz.endsWith(':') || a0.artNr.length + a0.linieFarbe.length || BEDINGT.test(klein(satz))) freieForm = true;
+    // Der Satz kann ueber zwei Zeilen laufen ("Falls es\nfolgende Muster nicht lieferbar sind:"): endet die letzte
+    // nichtleere Zeile davor nicht mit Satzzeichen, gehoert sie zum Satz (Codex-Restbefund w-561).
+    let k = i - 1;
+    while (k >= 0 && !zeilen[k].trim()) k -= 1;
+    const davor = k >= 0 && !/[.!?:]\s*$/.test(zeilen[k].trim()) ? zeilen[k].trim() : '';
+    if (!satz.endsWith(':') || a0.artNr.length + a0.linieFarbe.length || BEDINGT.test(klein(`${davor} ${satz}`))) freieForm = true;
     const listeVorher = block.length;
     // Nur die Satzteile der Zeile, die selbst absagen (Codex 03.12.: "A nicht lieferbar; B ist lieferbar").
     const teile = satzteile(zeilen[i]).filter(t => ABSAGE.some(r => r.test(klein(t))));
