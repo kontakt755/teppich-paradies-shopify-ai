@@ -133,3 +133,15 @@ test('Karte "Lieferant hat geliefert": Klartext unter dem Titel (maskiert), Knop
   assert.match(zeile('F-ffffff'), />Nachfragen</, 'Verzug behält seinen Knopf');
   assert.doesNotMatch(zeile('F-ffffff'), /vorbereitet-klartext/, 'ohne Klartext keine leere Zeile');
 });
+
+test('Vertretung: liegen gebliebene Karte eines anderen steht bei den freien und bittet ums Übernehmen', async () => {
+  const b = await import('../bausteine/vorbereitet-liste.mjs');
+  const LIEGT = { ...FREMDE, nummer: 'F-eeeeee', zustaendig: { ...FREMDE.zustaendig, liegt: true, werktage: 3 } };
+  assert.deepEqual(b.nachZustaendigkeit([FREMDE, LIEGT, FREI, MEINE]).map(v => v.nummer), [MEINE.nummer, 'F-eeeeee', FREI.nummer, FREMDE.nummer]);
+  state.session = { benutzer: { name: 'Test', rolle: 'mitarbeiter' } };
+  state.route = { view: 'test', params: new URLSearchParams() };
+  await ladeListe(b, { offen: [LIEGT], erledigtHeute: 0, fehler: [], quellen: [] });
+  const html = b.vorbereitetBlock();
+  assert.match(html, /vorbereitet-dran liegt"[^>]*>Liegt seit 3 Werktagen bei [^<]+ – bitte übernehmen</);
+  assert.match(html, /data-freigabe-uebernehmen="nehmen"[^>]*>Ich kümmere mich</);
+});

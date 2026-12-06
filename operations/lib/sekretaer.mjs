@@ -155,6 +155,9 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null } = {}) {
     const offen = (f.daten.offen || []).map(v => v.nummer).filter(n => /^F-[0-9a-f]{6}$/.test(String(n))).sort();
     if (f.daten.fehler?.length) befunde.push({ key: 'quelle:freigaben', text: 'Freigaben: Liste unvollständig (im Control Center unter Entscheidungen prüfen)', dringend: false });
     if (offen.length) befunde.push({ key: `freigaben:${offen.join(',')}`, text: `Freigaben offen: ${offen.length}, ${nummern(offen)}`, dringend: false });
+    // Vertretung: uebernommen, aber liegen geblieben - nur Nummern, kein Name (der Bericht geht per Telegram raus).
+    const liegt = (f.daten.offen || []).filter(v => v.zustaendig?.liegt).map(v => v.nummer).filter(n => /^F-[0-9a-f]{6}$/.test(String(n))).sort();
+    if (liegt.length) befunde.push({ key: `freigaben-liegt:${liegt.join(',')}`, text: `Übernommen, aber liegen geblieben: ${liegt.length}, ${nummern(liegt)} – bitte jemand anderes übernehmen`, dringend: false });
   }
 
   // Ausschreibungsfristen in wenigen Tagen: nur die Nummer (dieselbe wie in der Freigabe-Liste), nie der Titel.

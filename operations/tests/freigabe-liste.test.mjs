@@ -492,7 +492,7 @@ test('Übernehmen: nehmen, wieder nehmen, überschreiben (Vorgänger im Ergebnis
   assert.equal(uebernimm(privat, { nummer, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: t1, quellen: QUELLEN_MITARBEITER }).zustaendig.seit, JETZT.toISOString());
   // Zustaendigkeit steht in der Liste, `ich` nach Anfragendem.
   const fuerMa = offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER, ich: 'test-mitarbeiter' }).offen.find(v => v.nummer === nummer);
-  assert.deepEqual(fuerMa.zustaendig, { wer: 'test-mitarbeiter', seit: JETZT.toISOString(), ich: true });
+  assert.deepEqual(fuerMa.zustaendig, { wer: 'test-mitarbeiter', seit: JETZT.toISOString(), ich: true, liegt: false, werktage: 0 });
   assert.equal(offeneFreigaben(privat, JETZT, { ich: 'test-inhaber' }).offen.find(v => v.nummer === nummer).zustaendig.ich, false);
   // Jemand anderes uebernimmt: Vorgaenger im Ergebnis.
   const b = uebernimm(privat, { nummer, aktion: 'nehmen', von: 'test-inhaber', jetzt: t1 });
@@ -544,4 +544,24 @@ test('Haken beendet die Zuständigkeit und die Karte lässt sich danach nicht me
   assert.equal(e.zustaendig, undefined);
   assert.throws(() => uebernimm(privat, { nummer: n.entwurf, aktion: 'nehmen', von: 'test-inhaber', jetzt: JETZT }), /Nummer unbekannt/);
   assert.equal(offeneFreigaben(privat, JETZT).erledigtHeute, 1);
+});
+
+test('Vertretung: übernommen und 2 Werktage ohne Haken = liegt; Sonntag zählt nicht; Haken beendet es', async () => {
+  const { werktageSeit, LIEGT_AB_WERKTAGEN } = await import('../lib/freigabe-liste.mjs');
+  assert.equal(LIEGT_AB_WERKTAGEN, 2);
+  // Do 03.12. -> Fr 04.12. = 1, Sa 05.12. = 2, So 06.12. = 2, Mo 07.12. = 3
+  assert.equal(werktageSeit(JETZT, new Date('2026-12-03T22:00:00Z')), 0, 'derselbe Tag (Berlin 23 Uhr)');
+  assert.equal(werktageSeit(JETZT, new Date('2026-12-04T09:00:00Z')), 1);
+  assert.equal(werktageSeit(JETZT, new Date('2026-12-05T09:00:00Z')), 2);
+  assert.equal(werktageSeit(JETZT, new Date('2026-12-06T09:00:00Z')), 2, 'Sonntag zählt nicht');
+  assert.equal(werktageSeit(JETZT, new Date('2026-12-07T09:00:00Z')), 3);
+  const privat = tmp();
+  const n = ausschreibungUndEntwurf(privat);
+  uebernimm(privat, { nummer: n.einkauf, aktion: 'nehmen', von: 'test-mitarbeiter', jetzt: JETZT, quellen: QUELLEN_MITARBEITER });
+  const karte = jetzt => offeneFreigaben(privat, jetzt, { quellen: QUELLEN_MITARBEITER, ich: 'test-inhaber' }).offen.find(v => v.nummer === n.einkauf);
+  assert.equal(karte(new Date('2026-12-04T09:00:00Z')).zustaendig.liegt, false);
+  assert.deepEqual(karte(new Date('2026-12-05T09:00:00Z')).zustaendig, { wer: 'test-mitarbeiter', seit: JETZT.toISOString(), ich: false, liegt: true, werktage: 2 });
+  // Jemand anderes uebernimmt: die Uhr beginnt neu.
+  uebernimm(privat, { nummer: n.einkauf, aktion: 'nehmen', von: 'test-inhaber', jetzt: new Date('2026-12-05T09:00:00Z') });
+  assert.equal(karte(new Date('2026-12-05T10:00:00Z')).zustaendig.liegt, false);
 });

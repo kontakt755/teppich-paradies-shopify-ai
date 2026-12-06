@@ -76,11 +76,12 @@ const GRUND_TEXT = { 'schon-erledigt': 'schon erledigt', unbrauchbar: 'Entwurf u
 let grundFuer = null;
 
 /**
- * Eigene Karten zuerst, dann freie, dann die von anderen. Innerhalb jeder Gruppe bleibt die Reihenfolge der
+ * Eigene Karten zuerst, dann freie (auch liegen gebliebene), dann die von anderen. Innerhalb jeder Gruppe bleibt die Reihenfolge der
  * Liste (aelteste zuerst) - `sort` ist stabil.
  */
 export function nachZustaendigkeit(offen) {
-  const rang = v => (v.zustaendig?.ich ? 0 : (v.zustaendig ? 2 : 1));
+  // Liegen gebliebene Karten anderer (Vertretung, LIEGT_AB_WERKTAGEN) stehen bei den freien.
+  const rang = v => (v.zustaendig?.ich ? 0 : (v.zustaendig && !v.zustaendig.liegt ? 2 : 1));
   return [...offen].sort((a, b) => rang(a) - rang(b));
 }
 
@@ -92,7 +93,8 @@ function zustaendigkeit(v) {
   const z = v.zustaendig;
   const knopf = (aktion, text, ghost = false) => `<button class="btn btn-sm${ghost ? ' btn-ghost' : ''}" type="button" data-freigabe-uebernehmen="${aktion}" data-nummer="${esc(v.nummer)}" title="${esc(KUEMMERN_HINWEIS)}">${text}</button>`;
   if (!z) return knopf('nehmen', 'Ich kümmere mich');
-  if (z.ich) return `<span class="vorbereitet-dran ich">Ich kümmere mich</span>${knopf('abgeben', 'Abgeben', true)}`;
+  if (z.ich) return `<span class="vorbereitet-dran ich${z.liegt ? ' liegt' : ''}">Ich kümmere mich${z.liegt ? ` · liegt seit ${esc(String(z.werktage))} Werktagen` : ''}</span>${knopf('abgeben', 'Abgeben', true)}`;
+  if (z.liegt) return `<span class="vorbereitet-dran liegt" title="übernommen ${esc(since(z.seit))}">Liegt seit ${esc(String(z.werktage))} Werktagen bei ${esc(z.wer)} – bitte übernehmen</span>${knopf('nehmen', 'Ich kümmere mich')}`;
   return `<span class="vorbereitet-dran" title="seit ${esc(since(z.seit))}">${esc(z.wer)} kümmert sich</span>${knopf('nehmen', 'Ich kümmere mich')}`;
 }
 

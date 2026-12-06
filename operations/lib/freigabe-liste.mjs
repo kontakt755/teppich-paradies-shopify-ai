@@ -349,6 +349,29 @@ export function ausschreibungFristen(privat, jetzt = new Date(), tage = 3) {
   return [...gesehen].map(([nummer, rest]) => ({ nummer, tage: rest })).sort((a, b) => a.tage - b.tage || a.nummer.localeCompare(b.nummer));
 }
 
+/**
+ * Vertretung (Zielbild 03.12., gebaut 06.12.2026): Eine uebernommene Karte, die so viele Werktage (Mo-Sa) ohne
+ * Haken liegt, gilt als liegen geblieben. Sie bleibt beim Namen, wird aber wieder wie eine freie Karte gefuehrt
+ * („liegt seit … – bitte übernehmen“), und der Sekretaer-Bericht nennt sie. So ist niemand der Engpass, auch
+ * wenn der Zustaendige krank oder im Urlaub ist; feste Vertreter je Person braucht es dafuer nicht.
+ */
+export const LIEGT_AB_WERKTAGEN = 2;
+
+/** Ganze Werktage (Mo-Sa, Berliner Kalendertage) zwischen `seit` und `jetzt`; der Tag der Uebernahme zaehlt nicht. */
+export function werktageSeit(seit, jetzt = new Date()) {
+  const start = berlinZeit(new Date(seit)).datum;
+  const ende = berlinZeit(jetzt).datum;
+  if (!start || !ende || start >= ende) return 0;
+  let n = 0;
+  const d = new Date(`${start}T12:00:00Z`);
+  const bis = new Date(`${ende}T12:00:00Z`);
+  while (d < bis) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() !== 0) n += 1;
+  }
+  return n;
+}
+
 /** Ein Eintrag zaehlt nur mit gueltigem Status als abgehakt - ein Eintrag nur mit `zustaendig` nicht. */
 export const istAbgehakt = eintrag => STATUS_ABGEHAKT.includes(eintrag?.status);
 
@@ -426,7 +449,7 @@ const aelterZuerst = (a, b) => {
 };
 
 /**
- * Offene Vorschlaege mit Zustaendigkeit (`zustaendig: { wer, seit, ich } | null`).
+ * Offene Vorschlaege mit Zustaendigkeit (`zustaendig: { wer, seit, ich, liegt, werktage } | null`; `liegt` siehe LIEGT_AB_WERKTAGEN).
  * @param {{ quellen?: readonly string[]|null, ich?: string|null }} opt
  *   quellen: nur diese Quellen (siehe quellenFuerBenutzer), null = alle; ich: Name des Anfragenden, setzt `ich`.
  *   `erledigtHeute` zaehlt nur Haken auf sichtbaren Quellen.
@@ -436,7 +459,9 @@ export function offeneFreigaben(privat, jetzt = new Date(), { quellen: erlaubt =
   const { vorschlaege, fehler, quellen } = alleVorschlaege(privat, jetzt, { quellen: erlaubt });
   const offen = vorschlaege.filter(v => !istAbgehakt(stand[v.nummer])).sort(aelterZuerst).map(v => {
     const z = zustaendigVon(stand[v.nummer]);
-    return { ...v, zustaendig: z ? { ...z, ich: ich !== null && z.wer === ich } : null };
+    if (!z) return { ...v, zustaendig: null };
+    const tage = werktageSeit(z.seit, jetzt);
+    return { ...v, zustaendig: { ...z, ich: ich !== null && z.wer === ich, liegt: tage >= LIEGT_AB_WERKTAGEN, werktage: tage } };
   });
   const heute = berlinZeit(jetzt).datum;
   const erledigtHeute = Object.values(stand).filter(s => istAbgehakt(s) && (!erlaubt || erlaubt.includes(s.quelle)) && Number.isFinite(Date.parse(s.am)) && berlinZeit(new Date(s.am)).datum === heute).length;
