@@ -163,7 +163,9 @@ test('Mass-Liste: Karte, Sortierung und Zusammenfassung nehmen den angezeigten P
   assert.match(src, /el\('span', 'tp-tep-rechner__betrag', euro\(r\.summe\)\)/);
   assert.match(src, /passend\.sort\(function \(a, b\) \{ return a\.r\.summe - b\.r\.summe; \}\);/);
   assert.match(src, /M\.aktionAbzugCent\(/, 'Abzug kommt aus dem Rechenkern, nicht nachgebaut');
-  assert.match(src, /preisFuer\(M, t, daten\.kettel, w, l, daten\.pauschale, daten\.service_promille\)/);
+  // Seit 2026-12-06 ueber preisFuerMasse (mehrere Masse), das je Mass preisFuer aufruft.
+  assert.match(src, /preisFuerMasse\(M, t, daten\.kettel, masse, daten\.pauschale, daten\.service_promille\)/);
+  assert.match(src, /var r = preisFuer\(M, nurFarbe, kettel, masse\[i\]\.w, masse\[i\]\.l, pauschale, servicePromille\);/);
   assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /191|\/ ?1000/, 'kein eigener Satz, keine eigene Promille-Rechnung');
   const css = lies('assets/tp-teppiche.css');
   assert.match(css, /\.tp-tep-rechner__preis:has\(\.tp-tep-rechner__alt\) \.tp-tep-rechner__betrag \{ color: var\(--tp-preis, #c8102e\); \}/);
@@ -178,6 +180,7 @@ const engine = new Liquid({ templates: {
   'tp-rabatt-sichtbar': '{{ product.rabatt_sichtbar }}',
   'tp-teppich-qualitaet': '',
   'tp-teppich-max-breite': '400',
+  'tp-teppich-gruppe': '{{ product.gruppe_live }}',
 } });
 engine.registerFilter('image_url', (v) => String(v));
 
@@ -251,4 +254,14 @@ test('Daten: Rollenzuschnitt mit Preis wird gemeldet, eigener Streichpreis bleib
   assert.equal('service_promille' in json, false, 'Aktion ohne Servicezeilen: kein Service-Satz');
   assert.equal(c.farben[0].alt, 30);
   assert.equal(preisFuer(M, c, json.kettel, 185, 260, null, json.service_promille).summe, 481 * 21 + 890 * 19, 'kein Doppelrabatt');
+});
+
+// Schnellauswahl (2026-12-06): Gruppe je Teppich fuer die Art.
+test('Daten: Gruppe aus den Basisdaten, sonst aus dem Snippet', async () => {
+  const mitDaten = produktDaten({ id: 1 });
+  mitDaten.metafields.custom.teppich_basis_daten = { value: { v: 1, gruppe: 'flauschig' } };
+  const ohne = { ...produktDaten({ id: 2 }), gruppe_live: 'robust' };
+  const leer = produktDaten({ id: 3 });
+  const { json } = await daten([mitDaten, ohne, leer], []);
+  assert.deepEqual(json.teppiche.filter(Boolean).map((t) => t.g), ['flauschig', 'robust', '']);
 });

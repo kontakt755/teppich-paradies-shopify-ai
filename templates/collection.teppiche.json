@@ -951,8 +951,8 @@
           "type": "filters",
           "static": true,
           "settings": {
-            "enable_filtering": false,
-            "filter_style": "vertical",
+            "enable_filtering": true,
+            "filter_style": "horizontal",
             "filter_width": "centered",
             "text_label_case": "default",
             "show_swatch_label": true,
@@ -1070,7 +1070,7 @@
       },
       "settings": {
         "layout_type": "grid",
-        "product_card_size": "large",
+        "product_card_size": "medium",
         "mobile_product_card_size": "large",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
@@ -1083,8 +1083,7 @@
         "color_scheme": "scheme-1",
         "padding-block-start": 32,
         "padding-block-end": 32
-      },
-      "disabled": true
+      }
     },
     "tp_teppiche_schritte": {
       "type": "tp-teppiche-schritte",
@@ -1325,6 +1324,7 @@
   "order": [
     "tp_teppiche_hero",
     "tp_teppiche_gruppen",
+    "main",
     "tp_gruppe_sonderposten",
     "tp_gruppe_flauschig",
     "tp_gruppe_weich",
@@ -1333,7 +1333,6 @@
     "tp_gruppe_design",
     "tp_gruppe_rest",
     "tp_mass_ueberblick",
-    "main",
     "tp_kategorie_beschreibung",
     "tp_teppiche_schritte",
     "tp_teppiche_service",
