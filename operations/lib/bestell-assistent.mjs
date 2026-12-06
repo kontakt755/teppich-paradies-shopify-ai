@@ -392,6 +392,9 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
   const treffer = [...t.matchAll(TOKEN_RE)].map(m => ({ nr: /^\d/.test(m[1]) ? Number(m[1]) : ZAHLWOERTER[m[1]], von: m.index, bis: m.index + m[0].length }));
   const kenne = bekannt ? new Set([...bekannt].map(Number)) : null;
   const befehle = [], unklar = [];
+  // Text vor der ersten Kurznummer („Nicht B3 bestellen“, „Falls lieferbar B3 …“) macht alle Befehle unklar.
+  const vorspann = treffer.length ? t.slice(0, treffer[0].von).trim() : '';
+  const vorspannUnklar = vorspann && vorspann.split(' ').some(w => !FUELL.has(w));
   treffer.forEach((m, i) => {
     const segment = t.slice(m.bis, i + 1 < treffer.length ? treffer[i + 1].von : t.length).trim();
     const woerter = segment ? segment.split(' ') : [];
@@ -413,7 +416,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     const bekanntOk = !kenne || kenne.has(m.nr);
     // Frage oder Unsicherheit: nie als Freigabe werten, auch nicht „selbst“/„später“.
     const erlaubt = w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
-    if (bekanntOk && (/\?/.test(roh) || woerter.some(w => UNSICHER.has(w) || !erlaubt(w)))) {
+    if (bekanntOk && (vorspannUnklar || /\?/.test(roh) || woerter.some(w => UNSICHER.has(w) || !erlaubt(w)))) {
       unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} klingt das nach einer Frage oder Bedingung – ich bestelle nur auf ein klares „${kennung} ja“.` });
       return;
     }
@@ -570,7 +573,7 @@ async function mitSperre(lock, fn) {
   }
 }
 
-const GRUND = Object.freeze({ 'daten-alt': 'Daten nicht aktuell', 'schon-versucht': 'schon früher versucht', abgeschaltet: 'Assistent ausgeschaltet', zurueckgenommen: 'Entscheidung geändert', 'nicht-offen': 'Bestellung geändert oder storniert', 'schon-bestellt': 'Position schon anders bestellt' });
+const GRUND = Object.freeze({ 'daten-alt': 'Daten nicht aktuell', 'schon-versucht': 'schon früher versucht', abgeschaltet: 'Assistent ausgeschaltet', zurueckgenommen: 'Entscheidung geändert', 'nicht-offen': 'Bestellung geändert oder storniert', geaendert: 'Mail hätte sich geändert', 'schon-bestellt': 'Position schon anders bestellt' });
 const UEBER = Object.freeze({ kunde: 'kunde', baustelle: 'kunde', laden: 'laden', kettler: 'kettler' });
 
 /**
@@ -679,6 +682,9 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         const aNeu = kNeu?.exportGueltig ? (kNeu.modell?.auftraege || []).find(x => x.name === e.bestellnummer) : null;
         const ids = new Set((aNeu?.positionen || []).map(p => String(p.lineItemId)));
         if (!aNeu || !istBezahlt(aNeu) || !aNeu.offen || aNeu.storniert || aNeu.testbestellung || m.positionen.some(p => !ids.has(String(p.lineItemId)))) { ergebnisse.push('nicht-offen'); continue; }
+        // Diese Mail frisch berechnen: nur senden, wenn ihr Fingerabdruck (Positionen, Mengen, Text, Ziel) unveraendert bestellbar ist.
+        const vNeu = vorschlaegeFuerAuftrag(aNeu, kNeu, { jetzt, journal, konfig: leseKonfig(privat) }).find(x => x.schluessel === v.schluessel);
+        if (!vNeu || vNeu.nurHinweis || !vNeu.optionen.some(x => x.mails.some(y => y.stand === m.stand))) { ergebnisse.push('geaendert'); continue; }
         const stand = leseAlle(statusFile);
         if (keys.some(key => stand[key]?.status || (stand[key]?.uebernahme && stand[key].uebernahme.id !== UEBERNAHME))) { ergebnisse.push('schon-bestellt'); continue; }
         const bcc = konfig.bccBis && jetzt.getTime() <= konfig.bccBis ? [konfig.bccAn || zugang.kopie || zugang.absender].filter(x => adresse(x) && x !== m.an) : [];

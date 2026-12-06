@@ -462,7 +462,7 @@ test('Freigabe-Liste: Quelle "bestellung" zeigt Vorschlaege nur mit Nummern, ohn
 // ---------------------------------------------------------------- Codex-Review #2690
 
 test('erkenneBefehl: Fragen, Bedingungen und Unsicherheit sind nie eine Freigabe', () => {
-  for (const text of ['B3 kann ich bestellen?', 'B3 vielleicht laden', 'B3 ja?', 'B3 ja falls lieferbar', 'B3 laden oder kunde', 'B3 soll ich?', 'B3 auf keinen Fall bestellen', 'B3 unter Vorbehalt bestellen', 'B3 ja danke Erika']) {
+  for (const text of ['B3 kann ich bestellen?', 'B3 vielleicht laden', 'B3 ja?', 'B3 ja falls lieferbar', 'B3 laden oder kunde', 'B3 soll ich?', 'B3 auf keinen Fall bestellen', 'B3 unter Vorbehalt bestellen', 'B3 ja danke Erika', 'Nicht B3 bestellen', 'Falls lieferbar B3 bestellen']) {
     const r = erkenneBefehl(text, { bekannt: [3] });
     assert.equal(r.befehle.length, 0, text);
     assert.equal(r.unklar.length, 1, text);
@@ -543,4 +543,31 @@ test('Reservierung des Bestell-Assistenten sperrt manuelles „Bestellt“ im ze
   const key = positionKey(a.id, a.positionen[0].lineItemId);
   u.json(u.statusFile, { version: 1, positionen: { [key]: { orderId: a.id, lineItemId: a.positionen[0].lineItemId, uebernahme: { id: 'bestellassistent', person: 'Bestell-Assistent', seit: JETZT.toISOString() } } } });
   assert.throws(() => setzeStatusPositionen(u.statusFile, [{ orderId: a.id, lineItemId: a.positionen[0].lineItemId, status: 'bestellt', actor: 'mensch', jetzt: JETZT }]), /Mailversand läuft/);
+});
+
+test('Mail wird unmittelbar vor dem Versand frisch berechnet: Mengenaenderung im letzten Moment sendet nichts', async t => {
+  // Wie oft fragt ein normaler Lauf die Bestelldaten ab? Der letzte Abruf ist die Pruefung direkt vor SMTP.
+  const z = umgebung(t);
+  z.schalter(); z.vorschlaege(); z.ja(1);
+  let n = 0;
+  await bestellLauf({ privat: z.privat, kontext: () => { n += 1; return z.kontext(); }, jetzt: JETZT, senden: z.senden, postfach: z.postfach });
+  assert.equal(z.mails.length, 1);
+
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  let i = 0;
+  const kontext = () => {
+    i += 1;
+    const k = u.kontext();
+    if (i < n) return k;
+    // Neu eingelesener Export: Kunde hat die Menge geaendert (3 -> 8 Pakete).
+    const mehr = { ...paket, quantity: 8, currentQuantity: 8, unfulfilledQuantity: 8 };
+    const modell = aufbereiten({ orders: [bestellung(1, [mehr]), bestellung(2, [portalWare])] }, { jetzt: JETZT });
+    markiereLagerware(modell, [{ skuPraefix: 'LAGER', hinweis: null }]);
+    return { ...k, modell };
+  };
+  const r = await bestellLauf({ privat: u.privat, kontext, jetzt: JETZT, senden: u.senden, postfach: u.postfach });
+  assert.equal(r.verschickt, 0);
+  assert.equal(u.mails.length, 0);
+  assert.match(rueckmeldungen(u.privat).at(-1).text, /geändert/);
 });
