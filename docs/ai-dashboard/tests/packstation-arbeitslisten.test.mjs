@@ -138,7 +138,7 @@ test('Filter "Umschlag" zaehlt und zeigt noch vorzubereitende, vorbereitete und 
   const offen = ansicht('tab=muster&mpumschlag=vorbereiten', liste);
   assert.deepEqual(reihe(offen), ['order1', 'order4'], 'packbereit vor zu klären, wie in der Liste');
   assert.ok(chip(offen, 'noch vorbereiten')[2]);
-  assert.match(offen, /<button type="button" class="btn" data-mp-vorbereiten="order1 order4">Diese 2 Umschläge vorbereiten \(4 Aufkleber\)<\/button>/);
+  assert.match(offen, /<button type="button" class="btn btn-sm" data-mp-vorbereiten="order1 order4">Diese 2 Umschläge vorbereiten \(4 Aufkleber\)<\/button>/);
   assert.doesNotMatch(offen, /data-mp-alle>/, 'nur ein Druckknopf');
   assert.match(offen, /<h2 class="mp-titel">Alle offenen · Umschlag noch vorbereiten/);
 
@@ -206,7 +206,7 @@ test('gebuendelter Umschlag verlinkt jede Bestellung und behaelt gewaehlten Part
 test('Packer-Info: Herstelleretiketten ab, ausser bei Vorwerk und JAB (Inhaber 26.10.)', () => {
   for (const query of ['tab=muster', 'tab=muster&mpbereich=gepackt']) {
     const html = ansicht(query, [kunde(1, 'packen'), kunde(2, 'gepackt')]);
-    assert.match(html, /<p class="notice mp-packer-info"><strong>Wichtig beim Packen:<\/strong> Herstelleretiketten von den Mustern entfernen – außer bei Vorwerk und JAB\. Dort bleibt das Herstelleretikett dran\.<\/p>/);
+    assert.match(html, /<p class="mp-packer-info small"><strong>Wichtig beim Packen:<\/strong> Herstelleretiketten von den Mustern entfernen – außer bei Vorwerk und JAB\. Dort bleibt das Herstelleretikett dran\.<\/p>/);
     assert.equal((html.match(/mp-packer-info/g) || []).length, 1, 'genau einmal, nicht je Umschlag');
   }
   const k = { ...kunde(6, 'warten'), muster: [{ ...kunde(6, 'warten').muster[0], lieferant: 'Partner A' }] };
@@ -295,7 +295,7 @@ test('Muster schon im Umschlag: Bernstein-Marke in der Kopfzeile, Randbalken, ob
   assert.deepEqual([...liste.matchAll(/data-mp-kunde="(order\d)"/g)].map(m => m[1]), ['order3', 'order2', 'order1'], 'innerhalb der Gruppe zuerst');
   assert.match(liste, /class="mp-kunde mp-warten mp-angefangen"[^>]*data-mp-kunde="order2"/);
   assert.doesNotMatch(liste, /mp-angefangen"[^>]*data-mp-kunde="order1"/);
-  assert.match(liste, /data-mp-kunde="order2"[\s\S]*?<div class="mp-stempelzeile"><span class="mp-stempel">Umschlag vorbereitet · 25\.10\.<\/span><span class="mp-stempel mp-stempel-drin">1 von 3 Mustern schon im Umschlag</);
+  assert.match(liste, /data-mp-kunde="order2"[\s\S]*?<div class="mp-stempelzeile"><span class="mp-stempel">Umschlag vorbereitet · 25\.10\.<\/span><span class="mp-stempel mp-stempel-drin mp-stempel-teil">1 von 3 Mustern schon im Umschlag</);
   assert.doesNotMatch(liste, /abgehakt<\/span>/, 'keine stille Zaehlzeile mehr in den Metadaten');
   const nurWarten = ansicht('tab=muster&mpbereich=warten', [leer, angefangen]);
   assert.deepEqual([...nurWarten.matchAll(/data-mp-kunde="(order\d)"/g)].map(m => m[1]), ['order2', 'order1']);
@@ -675,7 +675,7 @@ test('Ampel (06.11.): Reiter zaehlen rote Umschlaege, Rot steht oben, ein Rand j
   assert.doesNotMatch(karte('order3')[0], /ampel/, 'ruhig: kein Rand, keine Plakette, nichts Gruenes');
   assert.match(karte('order4')[1], /mp-angefangen/);
   assert.doesNotMatch(karte('order4')[1], /ampel-karte/, 'angefangen ist kein eigener Rand mehr, die Marke bleibt');
-  assert.match(karte('order4')[0], /mp-stempel-drin">1 von 2 Mustern schon im Umschlag/);
+  assert.match(karte('order4')[0], /mp-stempel-drin mp-stempel-teil">1 von 2 Mustern schon im Umschlag/);
   assert.match(karte('order6')[0], /!<\/span>Fehlt noch</, 'Zu klären ist mindestens gelb');
   assert.match(karte('order7')[0], /×<\/span>Zuordnung fehlt</);
   assert.match(karte('order8')[0], /!<\/span>Nicht bestellt</);
@@ -695,12 +695,14 @@ test('Ampel (06.11.): Reiter zaehlen rote Umschlaege, Rot steht oben, ein Rand j
   assert.doesNotMatch(html, /wait-warn/, 'keine zweite Bernstein-Regel neben der Ampel');
 });
 
-test('Kopf am Handy: beide Druckknoepfe teilen eine Zeile, der Platzhalter ist kurz', () => {
+test('Kopf am Handy: Suche, Aufkleber und Druckknoepfe teilen eine Werkzeugzeile, der Platzhalter ist kurz', () => {
   const html = ansicht('tab=muster', [kunde(1, 'packen')]);
   const druck = html.match(/<div class="mp-summe mp-drucken">[\s\S]*?<\/div>/)[0];
   assert.match(druck, /data-mp-alle/);
   assert.match(druck, /data-mp-blatt/);
-  assert.doesNotMatch(html.match(/<div class="toolbar mp-suche">[\s\S]*?<\/div>/)[0], /data-mp-blatt/);
+  const zeile = html.match(/<div class="toolbar mp-suche">[\s\S]*?<\/div><\/div>/)[0];
+  assert.match(zeile, /data-mp-eigene[\s\S]*data-mp-alle[\s\S]*data-mp-blatt/, 'Suche, Eigene Aufkleber und beide Druckknoepfe in einer Zeile');
+  assert.match(druck, /btn btn-sm" data-mp-alle/, 'kleine Knoepfe');
   assert.match(html, /placeholder="Muster oder Kunde"/);
 });
 
@@ -764,4 +766,11 @@ test('Ueberfaelliger Umschlag traegt je Lieferant den Knopf "nachhaken" (27.11.)
   const html = ansicht('tab=muster', [k]);
   assert.deepEqual([...html.matchAll(/data-mp-nachhaken="([^"]+)">([^<]+)</g)].map(x => [x[1], x[2]]), [['A', 'Bei Lieferant A nachhaken…'], ['B', 'Bei Lieferant B nachhaken…']]);
   assert.doesNotMatch(ansicht('tab=muster', [kunde(2, 'warten')]), /data-mp-nachhaken/);
+});
+
+test('Umschlag-Chips sind eingeklappt und gehen nur bei aktivem Filter auf (06.12.2026)', () => {
+  const liste = [kunde(1, 'packen'), kunde(2, 'klaeren')];
+  assert.match(ansicht('tab=muster', liste), /<details class="mp-umschlagwahl"><summary>Umschlag filtern<\/summary><nav class="chips chips-zeile mp-umschlagfilter"/);
+  assert.match(ansicht('tab=muster&mpumschlag=vorbereiten', liste), /<details class="mp-umschlagwahl" open><summary>Umschlag filtern · noch vorbereiten<\/summary>/);
+  assert.match(ansicht('tab=muster', liste), /<nav class="chips-zeile mp-modus no-print"[\s\S]*class="mp-reiter mp-reiter-aktiv"[^>]*>Bestellung packen</, 'Reiter statt Knoepfe');
 });
