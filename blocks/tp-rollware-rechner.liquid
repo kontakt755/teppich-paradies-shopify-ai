@@ -184,6 +184,11 @@
     render 'tp-rabatt-sichtbar', product: product
   endcapture
   assign tp_rc_rabatt = tp_rc_rabatt | strip
+  # UVP-Ersparnis (1 oder 0) nur bei Restrollen mit UVP ohne laufende Aktion (Inhaber 2026-12-06)
+  capture tp_rc_uvp_spar
+    render 'tp-uvp-ersparnis-aktiv', product: product, rabatt: tp_rc_rabatt, aktion_prozent: tp_rc_aktion_prozent
+  endcapture
+  assign tp_rc_uvp_spar = tp_rc_uvp_spar | strip | plus: 0
   assign tp_rc_ohne_raum = false
   if product.tags contains 'ohne-raummass'
     assign tp_rc_ohne_raum = true
@@ -482,6 +487,7 @@
       <div class="tp-rwc-calc-extras" data-formula-extras hidden></div>
     </div>
     <dl class="tp-rwc-summe" data-summe-zeilen></dl>
+    <p class="tp-rwc-uvp-ersparnis" data-uvp-ersparnis hidden></p>
     <p class="tp-rwc-calc-round" data-formula-round hidden></p>
     <div class="tp-rwc-calc-total">
       <span class="tp-rwc-calc-total-label">Gesamt</span>
@@ -875,6 +881,7 @@
           "farbe_intern": {{ tp_rc_v_farbe_intern | strip | json }},
           "price": {{ variant.price | json }},
           "compare_at_price": {% if tp_rc_rabatt == 'ja' %}{{ variant.compare_at_price | default: 0 | json }}{% else %}0{% endif %},
+          "uvp_cent": {{ variant.compare_at_price | default: 0 | times: tp_rc_uvp_spar | json }},
           "available": {{ variant.available | json }},
           {%- comment -%}
             Zwei Saetze nebeneinander, bewusst. service.* gehoert zu diesem
@@ -1167,6 +1174,8 @@
     font-family: system-ui, -apple-system, sans-serif;
     letter-spacing: 0.2px;
   }
+  /* Restrollen: Ersparnis gegenueber der UVP, nur Meterware (Inhaber 2026-12-06); kein Rot */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-uvp-ersparnis { margin: 0 0 6px; font-size: var(--tp-fs-sm); font-weight: 700; color: var(--tp-ink-2, #4a443f); font-variant-numeric: tabular-nums; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-aktion { margin: 0 0 6px; font-size: var(--tp-fs-sm); font-weight: 600; color: #b3261e; font-variant-numeric: tabular-nums; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-total {
     display: flex;
@@ -1637,6 +1646,7 @@ function tpRwcInit{{ tp_rc_id }}() {
   var outTotal = root.querySelector('[data-total]');
   var aktionZeile = root.querySelector('[data-aktion-zeile]');
   var aktionProzent = Number(data.aktion_prozent) || 0;
+  var uvpErsparnis = root.querySelector('[data-uvp-ersparnis]');
   var cta = root.querySelector('[data-cta]');
   var ctaHint = root.querySelector('[data-cta-hint]');
   // Mass, das schon im Warenkorb liegt und nach dem Hinweis bewusst ein
@@ -2806,6 +2816,16 @@ function tpRwcInit{{ tp_rc_id }}() {
       var summe = [[(data.produkt_art || 'Teppich') + ' · ' + fmtArea(billedArea) + ' m² × ' + fmt(rate) + ' €', total]];
       if (aktionAbzug > 0) summe.push(['Aktion −' + aktionProzent + ' %', -aktionAbzug]);
       zeigeSumme(summe.concat(extras.rows));
+      // Ersparnis gegenueber der UVP: nur Meterware, wie die UVP-Zeile im Kopf.
+      // Raummass und Restzuschnitt haben keine UVP, dort bleibt die Zeile weg.
+      if (uvpErsparnis) {
+        var uvpRate = parseFloat(target.uvp_cent) || 0;
+        uvpRate = cmExact ? uvpRate : uvpRate / 100;
+        var uvpSpar = Math.round((uvpRate - rate) * billedArea * 100) / 100;
+        var uvpZeigen = !raum && !target.rest_raum && !target.quote_only && aktionProzent === 0 && uvpRate > rate && uvpSpar > 0;
+        uvpErsparnis.hidden = !uvpZeigen;
+        if (uvpZeigen) uvpErsparnis.textContent = 'Bei ' + fmt(billedArea) + '\u00a0m² sparen Sie ' + fmt(uvpSpar) + '\u00a0€ gegenüber UVP';
+      }
       outTotal.textContent = fmt(total - aktionAbzug + extras.sum) + ' €';
       if (!inFlight) {
         // TP-003: angehakte, aber unvollstaendige Fussleiste haelt den Kauf
@@ -2819,6 +2839,7 @@ function tpRwcInit{{ tp_rc_id }}() {
       formulaArea.textContent = '– cm × – cm = –';
       formulaPrice.textContent = '–';
       zeigeSumme([]);
+      if (uvpErsparnis) uvpErsparnis.hidden = true;
       if (formulaRound) formulaRound.hidden = true;
       outTotal.textContent = '–';
       // Die Beschriftung nennt das naechste fehlende Feld statt pauschal

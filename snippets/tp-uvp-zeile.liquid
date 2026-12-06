@@ -13,12 +13,21 @@
   @param {string} betrag - fertig formatierter Betrag, z. B. "68,63 €" oder "53,58"
   @param {string} [einheit] - Einheit hinter dem Betrag, z. B. "€/m²"
   @param {number} [prozent] - Abstand zur UVP in ganzen Prozent, nur bei Sonderposten
+  @param {string} [ersparnis] - Ersparnis gegenueber der UVP je Einheit, fertig formatiert (nur Restrollen); steht als "Sie sparen ..." dahinter
+  @param {boolean} [karte] - auf Produktkarten: "statt UVP" statt "UVP"
+
+  Restrollen nennen die Ersparnis zusaetzlich in Euro (Inhaber 2026-12-06): gut
+  lesbar in dunklem Grau, die Euro-Zahl fett, kein Rot (Rot bleibt der Pille).
+  Wortlaut immer mit Bezug auf die UVP, nie "Rabatt" oder "reduziert".
 {% enddoc %}
-<div class="tp-uvp">
-  <span aria-hidden="true">UVP</span>
+<div class="tp-uvp{% if ersparnis != blank %} tp-uvp--ersparnis{% endif %}">
+  <span aria-hidden="true">{% if karte %}statt UVP{% else %}UVP{% endif %}</span>
   <s><span class="visually-hidden">Unverbindliche Preisempfehlung des Herstellers: </span>{{ betrag }}{% if einheit != blank %}&nbsp;{{ einheit }}{% endif %}</s>
   {%- if prozent != blank and prozent > 0 -%}
     <span class="tp-uvp__abstand"><span aria-hidden="true">−{{ prozent }}&nbsp;% ggü. UVP</span><span class="visually-hidden">{{ prozent }}&nbsp;% unter der unverbindlichen Preisempfehlung</span></span>
+  {%- endif -%}
+  {%- if ersparnis != blank -%}
+    <span class="tp-uvp__spar"><span aria-hidden="true">{% if karte %}&nbsp;·{% endif %} Sie sparen <strong>{{ ersparnis }}{% if einheit != blank %}&nbsp;{{ einheit }}{% endif %}</strong></span><span class="visually-hidden">Sie sparen {{ ersparnis }}{% if einheit != blank %} {{ einheit }}{% endif %} gegenüber der unverbindlichen Preisempfehlung</span></span>
   {%- endif -%}
 </div>
 
@@ -34,6 +43,20 @@
 
   .tp-uvp s {
     white-space: nowrap;
+  }
+
+  /* Restrollen: Ersparnis in Euro, gut lesbar (Inhaber 2026-12-06) */
+  .tp-uvp--ersparnis {
+    color: var(--tp-ink-2, #4a443f);
+  }
+
+  .tp-uvp__spar {
+    white-space: nowrap;
+  }
+
+  .tp-uvp__spar strong {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
 
   /* Restrollen: Abstand zur UVP als rote Pille (Rot = Rabatt, Inhaber 2026-11-06) */
