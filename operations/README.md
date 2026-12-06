@@ -1941,3 +1941,20 @@ Standard-Meldeweg dafür ist `stoerungMitteilung()` in `lib/mac-mitteilung.mjs` 
 Mac-Mitteilungen bleiben für Hinweise ohne Gegenstück auf „Heute“: Zugang neu rot (`zugaenge-pruefen`),
 Monteur-App-Spiegel (`spiegel-waechter`), Speicher rot (Shop-Wache), Google-Bewertungen, neue Musterkunden-Liste,
 entfernte Lexikon-Produkte, Claude-Neuerungen und der Sekretär-Bericht, wenn Telegram scheitert.
+
+## Versand vorbereiten (Dashboard-Dienst, minütlich, ohne KI)
+
+`lib/versand-vorbereitung.mjs` (Tests `tests/versand-vorbereitung.test.mjs`, Ende-zu-Ende
+`docs/ai-dashboard/tests/versand-vorbereitung-api.test.mjs`): bereitet Pakete und Speditionsaufträge für Ware vor,
+die wir selbst verschicken; Hintergrund und Regeln in `docs/control-center/ARCHITEKTUR.md`, „Versand vorbereiten“.
+**Kauft keine Labels, steuert keine Portale an, sendet nie Mails** (nur Gmail-Entwurf).
+
+- Dateien (Rechte 600): `$TP_PRIVAT_DIR/sekretaer/versand-vorbereitung.json` (Schreiber nur der Dashboard-Dienst:
+  Kurznummern, Schnappschuss, Journal, Entwürfe) und `versand-befehle.json` (Schreiber nur der Telegram-Abholer).
+- Private Konfiguration optional in `$TP_PRIVAT_DIR/versandkosten/portale.json`: Portal-Adressen `GLS`, `GEL`, `DHL`,
+  `Spedition` (https) und `auftragsmail: { "GEL": "…", "Spedition": "…" }` für den Entwurf; `ladenTelefon` für den
+  Auftragstext. Ohne `auftragsmail` gibt es nur den Text zum Kopieren.
+- Telegram-Anbindung (für den Abholer): `erkenneVersandBefehle(text)` → je Treffer `merkeVersandBefehl(privat, befehl)`,
+  Quittung `befehlQuittung(befehl, neu)`. Die Rückmeldung nach dem Buchen sendet der Dienst selbst (`befehlRueckmeldung`).
+- Bericht: `versandFuerBericht(privat, jetzt)` und `formatiereVersandBericht(bericht)` für das Sekretär-Bündel.
+
