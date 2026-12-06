@@ -1,7 +1,7 @@
 {
   "format": "tp-tnm-endpreis-v1",
   "ok": true,
-  "erstellt": "2026-12-05T13:31:24.510Z",
+  "erstellt": "2026-12-06T13:40:21.402Z",
   "theme": "live",
   "produkte": 438,
   "varianten": 4582,
@@ -504,7 +504,7 @@
     },
     {
       "id": "gid://shopify/Product/16074967777614",
-      "updatedAt": "2026-12-03T11:53:47Z",
+      "updatedAt": "2026-12-05T14:34:41Z",
       "variantIds": [
         "60835903045966",
         "60835903078734",
@@ -7226,7 +7226,7 @@
   ],
   "kanalFreigabe": false,
   "hinweis": "Das Manifest veroeffentlicht keine Produkte. Freigabe erst nach verarbeiteter Endpreisquelle.",
-  "katalogHash": "a9a3ab7f8d537e5b5c2180c1c2cebdc844f4335b5ff37a636e51ee1a7f32fa03",
+  "katalogHash": "5ceb7022c5701a2d766e5ee9e5b2150bc37f705246c0636104c46d098c1035dc",
   "entnahmen": [],
   "vorherGoogle": 4582,
   "vorherMeta": 4582
