@@ -24,11 +24,21 @@
       "service_promille" aus snippets/tp-aktion-service) - auch bei Teppichen, die selbst
       nicht in der Aktion sind (cart.js 2026-12-05).
   Ohne Aktion aendert sich nichts.
+
+  Ausbau 2026-12-06 (Inhaber):
+    - "+ Weiteres Maß": bis fuenf Masse; je Teppich die guenstigste Farbe, die alle Masse
+      hergibt, Preis zusammen und je Mass ein Link (preisFuerMasse ruft je Mass preisFuer).
+    - Schnellauswahl Farbrichtung und Art (Radiogruppen im Formular): die Art waehlt ueber
+      die Gruppe "g" der Daten, die Farbrichtung holt die Daten mit Shopify-Farbfilter.
+    - Filterleiste der Seite (main-collection, ?filter.…): gilt auch fuer die Liste; die
+      Liste steht unter der Leiste. Ohne Mass zeigt die Seite bei aktivem Filter das
+      normale Raster statt der Gruppenreihen (Klasse tp-filter-aktiv).
 */
 (function () {
   'use strict';
 
   var SPEICHER = 'tp-teppich-mass';
+  var SPEICHER_WAHL = 'tp-teppich-mass-wahl';
   var MIN_CM = 50;
   var MAX_EINGABE_CM = 2000;
 
@@ -70,7 +80,10 @@
   function lesenGespeichert() {
     try {
       var s = JSON.parse(sessionStorage.getItem(SPEICHER) || 'null');
-      if (s && s.w >= MIN_CM && s.l >= MIN_CM) return s;
+      if (s && s.w >= MIN_CM && s.l >= MIN_CM) {
+        if (Array.isArray(s.mehr)) s.mehr = s.mehr.filter(function (m) { return m && m.w >= MIN_CM && m.l >= MIN_CM && m.w <= MAX_EINGABE_CM && m.l <= MAX_EINGABE_CM; });
+        return s;
+      }
     } catch (e) { /* ohne Speicher geht es auch */ }
     return null;
   }
@@ -98,10 +111,14 @@
     window.history.replaceState(window.history.state, '', ziel.pathname + ziel.search + ziel.hash);
   }
 
-  function speichern(w, l) {
+  // Ein Mass: { w, l } wie bisher; weitere Masse unter "mehr".
+  function speichern(masse) {
     try {
-      if (w && l) sessionStorage.setItem(SPEICHER, JSON.stringify({ w: w, l: l }));
-      else sessionStorage.removeItem(SPEICHER);
+      if (masse && masse.length) {
+        var s = { w: masse[0].w, l: masse[0].l };
+        if (masse.length > 1) s.mehr = masse.slice(1).map(function (m) { return { w: m.w, l: m.l }; });
+        sessionStorage.setItem(SPEICHER, JSON.stringify(s));
+      } else sessionStorage.removeItem(SPEICHER);
     } catch (e) { /* ohne Speicher geht es auch */ }
   }
 
@@ -175,6 +192,44 @@
     return { passt: false, grund: 'mass', maxKurz: besteW, maxLang: t.max_l };
   }
 
+  // Mehrere Masse (Knopf "+ Weiteres Maß", Inhaber 2026-12-06): Preis je Teppich fuer alle
+  // Masse zusammen, in einer Farbe, die alle Masse hergibt - die guenstigste. Gerechnet wird
+  // je Mass und Farbe mit preisFuer, also mit derselben Formel wie bei einem Mass; bei
+  // einem Mass ist das Ergebnis genau das von preisFuer.
+  function preisFuerMasse(M, t, kettel, masse, pauschale, servicePromille) {
+    if (masse.length === 1) {
+      var einzeln = preisFuer(M, t, kettel, masse[0].w, masse[0].l, pauschale, servicePromille);
+      if (einzeln.passt) einzeln.teile = [{ w: masse[0].w, l: masse[0].l, summe: einzeln.summe }];
+      return einzeln;
+    }
+    var best = null;
+    (t.farben || []).forEach(function (f) {
+      if (!f) return;
+      var nurFarbe = Object.assign({}, t, { farben: [f] });
+      var teile = [];
+      var summe = 0;
+      var altSumme = 0;
+      var mitAlt = false;
+      var mindest = false;
+      for (var i = 0; i < masse.length; i++) {
+        var r = preisFuer(M, nurFarbe, kettel, masse[i].w, masse[i].l, pauschale, servicePromille);
+        if (!r.passt) return;
+        teile.push({ w: masse[i].w, l: masse[i].l, summe: r.summe });
+        summe += r.summe;
+        if (r.alt > 0) mitAlt = true;
+        altSumme += r.alt > 0 ? r.alt : r.summe;
+        if (r.mindest) mindest = true;
+      }
+      if (!best || summe < best.summe) best = { passt: true, summe: summe, alt: mitAlt ? altSumme : 0, variante: f.id, mindest: mindest, teile: teile };
+    });
+    if (best) return best;
+    for (var j = 0; j < masse.length; j++) {
+      var grund = preisFuer(M, t, kettel, masse[j].w, masse[j].l, pauschale, servicePromille);
+      if (!grund.passt) return grund;
+    }
+    return { passt: false, grund: 'farbe' };
+  }
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -192,6 +247,31 @@
       }));
     })) throw new Error('Ungueltige Rechner-Daten');
     return daten;
+  }
+
+  function masstext(masse) {
+    return masse.map(function (m) { return m.w + ' × ' + m.l; }).join(', ') + ' cm';
+  }
+
+  // Shopify-Filter der Seite (Filterleiste von main-collection, ?filter.…) plus Farbrichtung
+  // der Schnellauswahl. Die Farbrichtung ersetzt einen Farbfilter der Leiste, sonst
+  // verknuepfte Shopify beide mit "oder".
+  var FARBFILTER = 'filter.v.t.shopify.color-pattern';
+  function anfrageFilter(suche, farbIds) {
+    var sp = new URLSearchParams();
+    new URLSearchParams(suche || '').forEach(function (wert, name) {
+      if (name.indexOf('filter.') !== 0) return;
+      if (farbIds.length && name === FARBFILTER) return;
+      sp.append(name, wert);
+    });
+    farbIds.forEach(function (id) { sp.append(FARBFILTER, 'gid://shopify/TaxonomyValue/' + id); });
+    return sp.toString();
+  }
+
+  function hatSeitenFilter(suche) {
+    var ja = false;
+    new URLSearchParams(suche || '').forEach(function (_, name) { if (name.indexOf('filter.') === 0) ja = true; });
+    return ja;
   }
 
   function init(root) {
@@ -223,7 +303,13 @@
     var zusammenfassung = root.querySelector('[data-tp-rechner-summe]');
     var status = root.querySelector('[data-tp-rechner-status]');
     var loeschen = root.querySelectorAll('[data-tp-rechner-loeschen]');
+    var mehrListe = root.querySelector('[data-tp-rechner-mehr]');
+    var plus = root.querySelector('[data-tp-rechner-plus]');
     if (!form || !inW || !inL || !ergebnis || !liste) return;
+    var quelle = datenEl.getAttribute('data-tp-rechner-quelle') || '';
+    var cache = {};
+    var lauf = 0;
+    var aktuell = null; // zuletzt gerechnete Masse { masse, hinweis }
 
     function fehlerZeigen(text) {
       fehler.textContent = text || '';
@@ -231,26 +317,148 @@
     }
 
     function ergebnisVerbergen() {
+      lauf++;
+      aktuell = null;
       ergebnis.hidden = true;
       if (status) status.textContent = '';
       document.documentElement.classList.remove('tp-rechner-aktiv');
     }
 
+    // ---- Schnellauswahl Farbrichtung und Art (Radiogruppen im Formular) ----
+    function gewaehlt(name) {
+      var r = root.querySelector('[data-tp-rechner-wahl="' + name + '"]:checked');
+      return r ? r : null;
+    }
+    function farbIds() {
+      var r = gewaehlt('farbe');
+      var ids = r ? String(r.getAttribute('data-tp-farben') || '') : '';
+      return ids ? ids.split(',').filter(Boolean) : [];
+    }
+    function artWahl() {
+      var r = gewaehlt('art');
+      return r ? String(r.value || '') : '';
+    }
+    function auswahlAktiv() {
+      return !!(farbIds().length || artWahl() || hatSeitenFilter(window.location.search));
+    }
+
+    // ---- Weitere Masse ----
+    var MAX_MASSE = 5;
+    function zusatzZeilen() { return mehrListe ? mehrListe.querySelectorAll('[data-tp-rechner-zusatz]') : []; }
+    function plusAktualisieren() {
+      var n = zusatzZeilen().length;
+      if (plus) plus.hidden = n + 1 >= MAX_MASSE;
+      form.classList[n ? 'add' : 'remove']('tp-tep-rechner--mehrere');
+      Array.prototype.forEach.call(zusatzZeilen(), function (z, i) {
+        var nr = i + 2;
+        z.setAttribute('aria-label', 'Maß ' + nr);
+        var weg = z.querySelector('[data-tp-rechner-weg]');
+        if (weg) weg.setAttribute('aria-label', 'Maß ' + nr + ' entfernen');
+      });
+    }
+    function zusatzFeld(art, text) {
+      var label = el('label', 'tp-tep-rechner__feld');
+      label.appendChild(el('span', 'tp-tep-sr', text));
+      var input = el('input');
+      input.type = 'text';
+      input.setAttribute('inputmode', 'numeric');
+      input.setAttribute('autocomplete', 'off');
+      input.setAttribute('placeholder', text);
+      input.setAttribute('data-tp-zusatz-' + art, '');
+      label.appendChild(input);
+      return { label: label, input: input };
+    }
+    function zusatzAnlegen(w, l) {
+      if (!mehrListe || zusatzZeilen().length + 1 >= MAX_MASSE) return null;
+      var zeile = el('div', 'tp-tep-rechner__zeile tp-tep-rechner__zeile--mehr');
+      zeile.setAttribute('role', 'group');
+      zeile.setAttribute('data-tp-rechner-zusatz', '');
+      var b = zusatzFeld('breite', 'Breite');
+      var mal = el('span', 'tp-tep-rechner__mal', '×');
+      mal.setAttribute('aria-hidden', 'true');
+      var lg = zusatzFeld('laenge', 'Länge');
+      var weg = el('button', 'tp-tep-rechner__weg', '×');
+      weg.type = 'button';
+      weg.setAttribute('data-tp-rechner-weg', '');
+      weg.addEventListener('click', function () {
+        var naechste = zeile.nextSibling || null;
+        mehrListe.removeChild(zeile);
+        plusAktualisieren();
+        var fokus = naechste && naechste.querySelector ? naechste.querySelector('input') : null;
+        (fokus || (plus && !plus.hidden ? plus : inW)).focus();
+        if (aktuell && form.requestSubmit) form.requestSubmit();
+      });
+      if (w) b.input.value = w;
+      if (l) lg.input.value = l;
+      zeile.appendChild(b.label);
+      zeile.appendChild(mal);
+      zeile.appendChild(lg.label);
+      zeile.appendChild(weg);
+      mehrListe.appendChild(zeile);
+      plusAktualisieren();
+      return b.input;
+    }
+    function zusatzLeeren() {
+      Array.prototype.forEach.call(zusatzZeilen(), function (z) { mehrListe.removeChild(z); });
+      plusAktualisieren();
+    }
+
     function zuruecksetzen() {
       inW.value = '';
       inL.value = '';
+      zusatzLeeren();
       fehlerZeigen('');
-      speichern(0, 0);
+      speichern([]);
       ergebnisVerbergen();
       while (liste.firstChild) liste.removeChild(liste.firstChild);
     }
 
-    function karte(t, r, w, l) {
+    // Alle Masse lesen: erstes Mass wie bisher, weitere nur, wenn eine Seite ausgefuellt ist.
+    function masseLesen() {
+      var erstes = massPruefen(inW, inL);
+      if (erstes.fehler) return { fehler: erstes.fehler };
+      var masse = [{ w: erstes.w, l: erstes.l }];
+      var hinweise = erstes.hinweis ? [erstes.hinweis] : [];
+      var dezimal = erstes.dezimal;
+      var zeilen = zusatzZeilen();
+      for (var i = 0; i < zeilen.length; i++) {
+        var zb = zeilen[i].querySelector('[data-tp-zusatz-breite]');
+        var zl = zeilen[i].querySelector('[data-tp-zusatz-laenge]');
+        if (!String(zb.value || '').trim() && !String(zl.value || '').trim()) continue;
+        var m = massPruefen(zb, zl);
+        if (m.fehler) return { fehler: 'Maß ' + (i + 2) + ': ' + m.fehler };
+        if (m.dezimal) { zb.value = String(m.w); zl.value = String(m.l); }
+        if (m.hinweis) hinweise.push(m.hinweis);
+        masse.push({ w: m.w, l: m.l });
+      }
+      return { masse: masse, dezimal: dezimal, erstes: erstes, hinweis: hinweise.join('; ') };
+    }
+
+    function preisZeile(r) {
+      var preis = el('span', 'tp-tep-rechner__preis');
+      preis.appendChild(el('span', 'tp-tep-rechner__ab', 'ab'));
+      preis.appendChild(el('span', 'tp-tep-rechner__betrag', euro(r.summe)));
+      if (r.alt > 0) {
+        var s = el('s', 'tp-tep-rechner__alt', euro(r.alt));
+        s.setAttribute('aria-label', 'statt ' + euro(r.alt));
+        preis.appendChild(s);
+      }
+      return preis;
+    }
+
+    function produktUrl(t, variante, w, l) {
+      var url = t.url + (t.url.indexOf('?') < 0 ? '?' : '&');
+      if (variante) url += 'variant=' + encodeURIComponent(variante) + '&';
+      return url + 'breite=' + w + '&laenge=' + l;
+    }
+
+    function karte(t, r, masse) {
+      var w = masse[0].w;
+      var l = masse[0].l;
+      var mehrere = masse.length > 1;
       var li = el('li', 'tp-tep-rechner__karte' + (r.passt ? '' : ' tp-tep-rechner__karte--passt-nicht'));
       var a = el('a', 'tp-tep-rechner__link');
-      var url = t.url + (t.url.indexOf('?') < 0 ? '?' : '&');
-      if (r.passt) url += 'variant=' + encodeURIComponent(r.variante) + '&';
-      a.href = url + 'breite=' + w + '&laenge=' + l;
+      a.href = produktUrl(t, r.passt ? r.variante : null, w, l);
       var bild = el('span', 'tp-tep-rechner__bild');
       if (t.bild) {
         var img = el('img');
@@ -265,80 +473,149 @@
       var text = el('span', 'tp-tep-rechner__text');
       text.appendChild(el('span', 'tp-tep-rechner__titel', t.titel));
       if (t.qualitaet) text.appendChild(el('span', 'tp-tep-rechner__qualitaet', t.qualitaet));
-      var preis = el('span', 'tp-tep-rechner__preis');
+      var kante = t.art === 'ketteln' ? 'inkl. Kettelung' : t.art === 'fertig' ? 'inkl. Einfassung und Pauschale' : 'inkl. Einfassung';
       if (r.passt) {
-        preis.appendChild(el('span', 'tp-tep-rechner__ab', 'ab'));
-        var betrag = el('span', 'tp-tep-rechner__betrag', euro(r.summe));
-        preis.appendChild(betrag);
-        if (r.alt > 0) {
-          var s = el('s', 'tp-tep-rechner__alt', euro(r.alt));
-          s.setAttribute('aria-label', 'statt ' + euro(r.alt));
-          preis.appendChild(s);
-        }
-        text.appendChild(preis);
+        text.appendChild(preisZeile(r));
         text.appendChild(el('span', 'tp-tep-rechner__grund',
-          w + ' × ' + l + ' cm' + (t.art === 'ketteln' ? ', inkl. Kettelung' : t.art === 'fertig' ? ', inkl. Einfassung und Pauschale' : ', inkl. Einfassung') +
+          (mehrere ? masse.length + ' Teppiche zusammen, ' : w + ' × ' + l + ' cm, ') + kante +
           (r.mindest ? ' · Mindestpreis' : '')));
       } else if (r.grund === 'mass') {
         text.appendChild(el('span', 'tp-tep-rechner__grund',
           r.maxKurz > 0 ? 'Nur bis ' + r.maxKurz + ' × ' + r.maxLang + ' cm' : 'Dieses Maß ist hier nicht möglich'));
+      } else if (r.grund === 'farbe') {
+        text.appendChild(el('span', 'tp-tep-rechner__grund', 'Nicht alle Maße in einer Farbe'));
       } else {
         text.appendChild(el('span', 'tp-tep-rechner__grund', 'Preis im Konfigurator'));
       }
       a.appendChild(text);
       li.appendChild(a);
+      // Je Mass ein eigener Link: die Produktseite konfiguriert einen Teppich je Warenkorbzeile.
+      if (mehrere && r.passt && r.teile) {
+        var ul = el('ul', 'tp-tep-rechner__teile');
+        ul.setAttribute('role', 'list');
+        r.teile.forEach(function (teil) {
+          var tli = el('li');
+          var ta = el('a', 'tp-tep-rechner__teil');
+          ta.href = produktUrl(t, r.variante, teil.w, teil.l);
+          ta.appendChild(el('span', null, teil.w + ' × ' + teil.l + ' cm'));
+          ta.appendChild(el('span', 'tp-tep-rechner__teil-preis', euro(teil.summe)));
+          tli.appendChild(ta);
+          ul.appendChild(tli);
+        });
+        li.appendChild(ul);
+      }
       return li;
     }
 
-    function anwenden(w, l, scrollen, hinweis) {
+    function anwenden(bestand, masse, scrollen, hinweis) {
+      var art = artWahl();
+      var auswahl = bestand.filter(function (t) { return !art || t.g === art; });
       var passend = [];
       var andere = [];
-      teppiche.forEach(function (t) {
-        var r = preisFuer(M, t, daten.kettel, w, l, daten.pauschale, daten.service_promille);
+      auswahl.forEach(function (t) {
+        var r = preisFuerMasse(M, t, daten.kettel, masse, daten.pauschale, daten.service_promille);
         (r.passt ? passend : andere).push({ t: t, r: r });
       });
       passend.sort(function (a, b) { return a.r.summe - b.r.summe; });
       while (liste.firstChild) liste.removeChild(liste.firstChild);
-      passend.concat(andere).forEach(function (x) { liste.appendChild(karte(x.t, x.r, w, l)); });
+      passend.concat(andere).forEach(function (x) { liste.appendChild(karte(x.t, x.r, masse)); });
 
       if (zusammenfassung) {
-        var masstext = w + ' × ' + l + ' cm' + (hinweis ? ' (' + hinweis + ')' : '');
-        zusammenfassung.textContent = passend.length
-          ? passend.length + ' von ' + teppiche.length + ' Qualitäten gibt es in ' + masstext + ' – ab ' + euro(passend[0].r.summe) + ', günstigste zuerst.'
-          : 'Für ' + masstext + ' passt keine Qualität. Probieren Sie ein kleineres Maß oder rufen Sie uns an.';
-        if (status) status.textContent = zusammenfassung.textContent;
+        var mt = masstext(masse) + (hinweis ? ' (' + hinweis + ')' : '');
+        var ihre = auswahlAktiv() ? ' Ihrer Auswahl' : '';
+        var text;
+        if (!auswahl.length) text = 'Keine Qualität passt zu Ihrer Auswahl. Wählen Sie bei Farbe oder Art „Alle“.';
+        else if (masse.length > 1) text = passend.length
+          ? passend.length + ' von ' + auswahl.length + ' Qualitäten' + ihre + ' gibt es in allen ' + masse.length + ' Maßen (' + mt + ') – zusammen ab ' + euro(passend[0].r.summe) + ', günstigste zuerst.'
+          : 'Für alle ' + masse.length + ' Maße (' + mt + ') passt keine Qualität' + ihre + '. Probieren Sie kleinere Maße oder rufen Sie uns an.';
+        else text = passend.length
+          ? passend.length + ' von ' + auswahl.length + ' Qualitäten' + ihre + ' gibt es in ' + mt + ' – ab ' + euro(passend[0].r.summe) + ', günstigste zuerst.'
+          : 'Für ' + mt + ' passt keine Qualität' + ihre + '. Probieren Sie ein kleineres Maß oder rufen Sie uns an.';
+        zusammenfassung.textContent = text;
+        if (status) status.textContent = text;
       }
       // Querverweise auf JAB, Vorwerk und Sisal mit Bordüre (snippets/tp-mass-querverweise)
-      // nehmen das Mass mit; die Zielkollektion gibt es an die Produktseite weiter.
-      root.querySelectorAll('[data-tp-mass-link]').forEach(function (link) {
+      // nehmen das (erste) Mass mit; die Zielkollektion gibt es an die Produktseite weiter.
+      ergebnis.querySelectorAll('[data-tp-mass-link]').forEach(function (link) {
         var basis = link.getAttribute('data-tp-mass-link');
-        link.href = basis + (basis.indexOf('?') < 0 ? '?' : '&') + 'breite=' + w + '&laenge=' + l;
+        link.href = basis + (basis.indexOf('?') < 0 ? '?' : '&') + 'breite=' + masse[0].w + '&laenge=' + masse[0].l;
       });
       ergebnis.hidden = false;
       document.documentElement.classList.add('tp-rechner-aktiv');
-      speichern(w, l);
+      speichern(masse);
       if (scrollen) {
         var reduziert = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        ergebnis.scrollIntoView({ behavior: reduziert ? 'auto' : 'smooth', block: 'start' });
+        var ziel = ergebnis.getAttribute('data-tp-rechner-scrollziel') && document.querySelector(ergebnis.getAttribute('data-tp-rechner-scrollziel'));
+        (ziel || ergebnis).scrollIntoView({ behavior: reduziert ? 'auto' : 'smooth', block: 'start' });
       }
+    }
+
+    // Mit Filter (Leiste oder Farbrichtung) kommen die Daten gefiltert von Shopify
+    // (dieselbe Ansicht mit ?filter.…), sonst gilt der schon geladene Bestand.
+    function holen(filter) {
+      if (!cache[filter]) {
+        cache[filter] = fetch(quelle + (quelle.indexOf('?') < 0 ? '?' : '&') + filter, { credentials: 'same-origin' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.text();
+          })
+          .then(function (text) { return datenLesen(text).teppiche.filter(Boolean); })
+          .catch(function (e) { delete cache[filter]; throw e; });
+      }
+      return cache[filter];
+    }
+
+    function rechnen(masse, scrollen, hinweis) {
+      var nr = ++lauf;
+      aktuell = { masse: masse, hinweis: hinweis };
+      var filter = anfrageFilter(window.location.search, farbIds());
+      if (!filter) { anwenden(teppiche, masse, scrollen, hinweis); return; }
+      root.setAttribute('aria-busy', 'true');
+      holen(filter).then(function (bestand) {
+        if (nr !== lauf) return;
+        root.removeAttribute('aria-busy');
+        anwenden(bestand, masse, scrollen, hinweis);
+      }).catch(function () {
+        if (nr !== lauf) return;
+        root.removeAttribute('aria-busy');
+        ergebnisVerbergen();
+        fehlerZeigen('Die Preise konnten gerade nicht geladen werden. Bitte gleich noch einmal versuchen.');
+      });
+    }
+
+    function neuRechnen() {
+      if (aktuell) rechnen(aktuell.masse, false, aktuell.hinweis);
     }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var mass = massPruefen(inW, inL);
-      fehlerZeigen(mass.fehler);
-      if (mass.fehler) {
+      var gelesen = masseLesen();
+      fehlerZeigen(gelesen.fehler);
+      if (gelesen.fehler) {
         // Das alte Ergebnis nicht neben der Fehlermeldung stehen lassen: es nannte
         // weiter das vorige Mass (Rundgang 2026-10-26). Das Raster kommt zurueck.
         ergebnisVerbergen();
         return;
       }
       // Im Feld steht danach das Mass, mit dem gerechnet wird (wie auf der Produktseite).
-      if (mass.dezimal) {
-        inW.value = String(mass.w);
-        inL.value = String(mass.l);
+      if (gelesen.dezimal) {
+        inW.value = String(gelesen.erstes.w);
+        inL.value = String(gelesen.erstes.l);
       }
-      anwenden(mass.w, mass.l, true, mass.hinweis);
+      rechnen(gelesen.masse, true, gelesen.hinweis);
+    });
+    if (plus) {
+      plus.addEventListener('click', function () {
+        var neu = zusatzAnlegen();
+        if (neu) neu.focus();
+      });
+    }
+    // Schnellauswahl: steht schon ein Ergebnis, gilt die Wahl sofort.
+    root.querySelectorAll('[data-tp-rechner-wahl]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        auswahlSpeichern();
+        neuRechnen();
+      });
     });
     // "oder alle Qualitaeten ansehen": Mass verwerfen, der Link springt dann zum normalen Raster.
     root.querySelectorAll('[data-tp-rechner-alle]').forEach(function (link) {
@@ -351,6 +628,46 @@
         inW.focus();
       });
     });
+    // Filterleiste (Horizon, main-collection): neue Filter gelten auch fuer die Mass-Liste.
+    document.addEventListener('filter:update', function () { neuRechnen(); });
+    if (window.addEventListener) window.addEventListener('popstate', function () { neuRechnen(); });
+
+    function auswahlSpeichern() {
+      try {
+        sessionStorage.setItem(SPEICHER_WAHL, JSON.stringify({ farbe: (gewaehlt('farbe') || {}).value || '', art: artWahl() }));
+      } catch (e) { /* ohne Speicher geht es auch */ }
+    }
+    function auswahlLesen() {
+      try {
+        var s = JSON.parse(sessionStorage.getItem(SPEICHER_WAHL) || 'null');
+        if (!s) return;
+        ['farbe', 'art'].forEach(function (name) {
+          if (!s[name]) return;
+          var r = root.querySelector('[data-tp-rechner-wahl="' + name + '"][value="' + s[name] + '"]');
+          if (r) r.checked = true;
+        });
+      } catch (e) { /* ohne Speicher geht es auch */ }
+    }
+
+    // Art-Knoepfe ohne Treffer ausblenden (nie ein Filter ins Leere).
+    root.querySelectorAll('[data-tp-rechner-wahl="art"]').forEach(function (r) {
+      if (!r.value) return;
+      var n = teppiche.filter(function (t) { return t.g === r.value; }).length;
+      var label = r.closest('label');
+      if (label) label.hidden = n === 0;
+    });
+
+    // Ergebnis direkt unter die Filterleiste der Seite (main-collection) setzen: so stehen
+    // Filter und Liste zusammen. Ohne Filterleiste bleibt es im Einstieg.
+    var raster = document.querySelector('results-list');
+    var rasterSektion = raster && raster.closest('.shopify-section');
+    if (rasterSektion && rasterSektion.parentNode) {
+      var ablage = document.createElement('div');
+      ablage.className = 'tp-tep tp-tep-rechner__ablage';
+      rasterSektion.parentNode.insertBefore(ablage, rasterSektion.nextSibling);
+      ablage.appendChild(ergebnis);
+      if (rasterSektion.id) ergebnis.setAttribute('data-tp-rechner-scrollziel', '#' + rasterSektion.id);
+    }
 
     // Zurueck vom Produkt: das zuletzt gerechnete Mass steht wieder da.
     // Auch eine erst teilweise eingegebene oder wieder geloeschte Eingabe gehoert
@@ -358,12 +675,20 @@
     var bearbeitet = root.getAttribute('data-tp-rechner-bearbeitet') || inW.value || inL.value;
     var ausAdresse = bearbeitet ? null : lesenAusAdresse(window.location.search);
     var alt = bearbeitet ? null : (ausAdresse || lesenGespeichert());
+    if (!bearbeitet) auswahlLesen();
     if (alt) {
       inW.value = alt.w;
       inL.value = alt.l;
-      anwenden(alt.w, alt.l, !!ausAdresse);
+      var masse = [{ w: alt.w, l: alt.l }];
+      if (!ausAdresse && Array.isArray(alt.mehr)) {
+        alt.mehr.forEach(function (m) {
+          if (zusatzAnlegen(m.w, m.l)) masse.push({ w: m.w, l: m.l });
+        });
+      }
+      rechnen(masse, !!ausAdresse);
     }
     if (ausAdresse) adresseBereinigen();
+    plusAktualisieren();
     root.setAttribute('data-tp-rechner-bereit', '1');
     return true;
   }
@@ -439,6 +764,21 @@
     if (document.readyState === 'complete') setTimeout(alle, 0);
     else window.addEventListener('load', function () { setTimeout(alle, 0); }, { once: true });
   }
+  // Filterleiste (main-collection): mit aktivem Filter zeigt die Seite das gefilterte Raster
+  // statt der Gruppenreihen (assets/tp-mass-finder.css). Den Anfangszustand setzt
+  // sections/tp-teppiche-hero.liquid schon beim Rendern, hier folgen Aenderungen ohne Neuladen.
+  function filterKlasse(suche) {
+    if (!document.querySelector('[data-tp-rechner-root]')) return;
+    var html = document.documentElement;
+    if (hatSeitenFilter(suche)) html.classList.add('tp-filter-aktiv');
+    else html.classList.remove('tp-filter-aktiv');
+  }
+  document.addEventListener('filter:update', function (e) {
+    var q = e && e.detail && e.detail.queryParams;
+    filterKlasse(q ? '?' + q.toString() : window.location.search);
+  });
+  if (window.addEventListener) window.addEventListener('popstate', function () { filterKlasse(window.location.search); });
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', spaeter);
   else spaeter();
   document.addEventListener('shopify:section:load', alle);

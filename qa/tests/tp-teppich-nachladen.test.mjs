@@ -33,6 +33,7 @@ class Element {
   removeChild(n) { this.children = this.children.filter(x => x !== n); n.parent = null; }
   contains(n) { return n === this || this.children.some(c => c.contains(n)); }
   matches(s) {
+    if (s.endsWith(':checked')) return !!this.checked && this.matches(s.slice(0, -8));
     if (s.startsWith('.')) return this.classes.has(s.slice(1));
     const m = s.match(/^(\w+)?(?:\[([^=\]]+)(?:="([^"]*)")?\])?$/);
     return m && (!m[1] || this.tag === m[1]) && (!m[2] || (this.hasAttribute(m[2]) && (m[3] === undefined || this.getAttribute(m[2]) === m[3])));
@@ -72,12 +73,22 @@ function rechnerHarness(saved = { w: 200, l: 300 }) {
   const form = root.appendChild(h.node('form', { 'data-tp-rechner': '' }));
   const w = form.appendChild(h.node('input', { 'data-tp-rechner-breite': '' }));
   const l = form.appendChild(h.node('input', { 'data-tp-rechner-laenge': '' }));
+  const mehr = form.appendChild(h.node('div', { 'data-tp-rechner-mehr': '' }));
+  const plus = form.appendChild(h.node('button', { 'data-tp-rechner-plus': '' }));
+  const wahl = {};
+  for (const [name, value, farben] of [['farbe', '', ''], ['farbe', 'grau', '8,5'], ['art', '', ''], ['art', 'flauschig', ''], ['art', 'robust', '']]) {
+    const label = form.appendChild(h.node('label'));
+    const r = label.appendChild(h.node('input', { 'data-tp-rechner-wahl': name, ...(farben ? { 'data-tp-farben': farben } : {}) }));
+    r.value = value; r.checked = value === '';
+    wahl[name + ':' + value] = r;
+  }
   for (const key of ['daten', 'fehler', 'ergebnis', 'liste', 'summe']) root.appendChild(h.node('div', { [`data-tp-rechner-${key}`]: '' }));
   root.querySelector('[data-tp-rechner-daten]').setAttribute('data-tp-rechner-quelle', '/data');
   let storage = JSON.stringify(saved);
   const context = vm.createContext({ document: h.doc, URL, URLSearchParams, fetch: h.fetch, setTimeout: fn => fn(), sessionStorage: { getItem: () => storage, setItem: (_, v) => { storage = v; }, removeItem: () => { storage = 'null'; } }, window: { location: { href: 'https://example.test/collection', search: '', replace() {} } } });
   vm.runInContext(read('assets/tp-masstepich-rechnung.js'), context); vm.runInContext(rechner, context);
-  return { ...h, root, form, w, l, storage: () => JSON.parse(storage), async answer(text = daten, ok = true) { h.requests.at(-1).resolve({ ok, status: ok ? 200 : 503, text: async () => text }); await tick(); } };
+  const waehle = (name, value) => { for (const [k, r] of Object.entries(wahl)) if (k.startsWith(name + ':')) r.checked = k === name + ':' + value; wahl[name + ':' + value].dispatchEvent({ type: 'change' }); };
+  return { ...h, root, form, w, l, mehr, plus, wahl, waehle, storage: () => JSON.parse(storage), async answer(text = daten, ok = true) { h.requests.at(-1).resolve({ ok, status: ok ? 200 : 503, text: async () => text }); await tick(); } };
 }
 
 test('Frueher Submit erhaelt 350 x 350 statt gespeicherter 200 x 300', async () => {
@@ -293,4 +304,88 @@ test('Mass-Liste: Karte mit laufender Aktion zeigt Aktionspreis und Streichpreis
   assert.ok(texte(sk[0]).includes('span:224,17 €'), 'in der Aktion kein doppelter Abzug');
   assert.ok(texte(sk[1]).includes('span:243,41 €'), texte(sk[1]).join(' | '));
   assert.ok(texte(sk[1]).includes('s:270,11 €'));
+});
+
+// --- Mehrere Masse und Schnellauswahl (Inhaber 2026-12-06) ---
+const zwei = JSON.stringify({ kettel: null, pauschale: null, gesamt: 2, teppiche: [
+  { id: 1, titel: 'Flausch', url: '/flausch', bild: null, qualitaet: '', g: 'flauschig', art: 'cover', kante_inkl: false, max_l: 600, mindest: 0, kg_qm: 0, max_kg: 0, farben: [{ id: 11, p: 100, alt: 0, w: 400 }, null] },
+  { id: 2, titel: 'Schmal', url: '/schmal', bild: null, qualitaet: '', g: 'weich', art: 'cover', kante_inkl: false, max_l: 600, mindest: 0, kg_qm: 0, max_kg: 0, farben: [{ id: 21, p: 50, alt: 0, w: 120 }, null] },
+  null] });
+const karteText = k => { const out = []; (function walk(n) { if (n.textContent) out.push(n.textContent); n.children.forEach(walk); })(k); return out.join(' | '); };
+
+test('Plus: zweites Mass, Preis zusammen, je Mass ein Link, Speicher mit "mehr"', async () => {
+  const h = rechnerHarness(null); await h.answer(zwei);
+  h.plus.dispatchEvent({ type: 'click' });
+  const zeile = h.mehr.querySelector('[data-tp-rechner-zusatz]');
+  assert.ok(zeile, 'zweite Zeile angelegt');
+  assert.equal(zeile.getAttribute('aria-label'), 'Maß 2');
+  h.w.value = '200'; h.l.value = '300';
+  zeile.querySelector('[data-tp-zusatz-breite]').value = '100';
+  zeile.querySelector('[data-tp-zusatz-laenge]').value = '150';
+  h.form.requestSubmit();
+  const karten = h.root.querySelector('[data-tp-rechner-liste]').children;
+  // Flausch: 600 + 150 Einheiten x 1 EUR = 750 EUR. Schmal ist nur 120 cm breit -> passt nicht.
+  assert.match(karteText(karten[0]), /Flausch \| ab \| 750 € \| 2 Teppiche zusammen, inkl\. Einfassung/);
+  assert.deepEqual(karten[0].querySelectorAll('a').map(a => a.href), ['/flausch?variant=11&breite=200&laenge=300', '/flausch?variant=11&breite=200&laenge=300', '/flausch?variant=11&breite=100&laenge=150']);
+  assert.match(karteText(karten[0]), /100 × 150 cm \| 150 €/);
+  assert.match(karteText(karten[1]), /Nur bis 120 × 600 cm/);
+  assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /1 von 2 Qualitäten gibt es in allen 2 Maßen \(200 × 300, 100 × 150 cm\) – zusammen ab 750 €/);
+  assert.deepEqual(h.storage(), { w: 200, l: 300, mehr: [{ w: 100, l: 150 }] });
+  // Leere Zusatzzeile zaehlt nicht, fehlerhafte nennt die Nummer.
+  zeile.querySelector('[data-tp-zusatz-breite]').value = '30';
+  h.form.requestSubmit();
+  assert.match(h.root.querySelector('[data-tp-rechner-fehler]').textContent, /^Maß 2: Beide Seiten mindestens 50 cm\./);
+  zeile.querySelector('[data-tp-zusatz-breite]').value = ''; zeile.querySelector('[data-tp-zusatz-laenge]').value = '';
+  h.form.requestSubmit();
+  assert.deepEqual(h.storage(), { w: 200, l: 300 });
+});
+
+test('Plus: gespeicherte weitere Masse kommen beim Rueckweg wieder', async () => {
+  const h = rechnerHarness({ w: 200, l: 300, mehr: [{ w: 100, l: 150 }, { w: 20, l: 20 }] }); await h.answer(zwei);
+  const zeilen = h.mehr.querySelectorAll('[data-tp-rechner-zusatz]');
+  assert.equal(zeilen.length, 1, 'ungueltiges Mass aus dem Speicher wird verworfen');
+  assert.equal(zeilen[0].querySelector('[data-tp-zusatz-breite]').value, 100);
+  assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /in allen 2 Maßen/);
+});
+
+test('Plus: hoechstens fuenf Masse, danach verschwindet der Knopf', async () => {
+  const h = rechnerHarness(null); await h.answer(zwei);
+  for (let i = 0; i < 6; i++) h.plus.dispatchEvent({ type: 'click' });
+  assert.equal(h.mehr.querySelectorAll('[data-tp-rechner-zusatz]').length, 4);
+  assert.equal(h.plus.hidden, true);
+  h.mehr.querySelectorAll('[data-tp-rechner-weg]')[0].dispatchEvent({ type: 'click' });
+  assert.equal(h.mehr.querySelectorAll('[data-tp-rechner-zusatz]').length, 3);
+  assert.equal(h.plus.hidden, false);
+});
+
+test('Schnellauswahl Art filtert die Liste sofort, ohne neue Anfrage', async () => {
+  const h = rechnerHarness(null); await h.answer(zwei);
+  h.w.value = '100'; h.l.value = '100'; h.form.requestSubmit();
+  assert.equal(h.root.querySelector('[data-tp-rechner-liste]').children.length, 2);
+  h.waehle('art', 'flauschig');
+  const liste = h.root.querySelector('[data-tp-rechner-liste]').children;
+  assert.equal(liste.length, 1); assert.match(karteText(liste[0]), /Flausch/);
+  assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /^1 von 1 Qualitäten Ihrer Auswahl gibt es in 100 × 100 cm/);
+  assert.equal(h.requests.length, 1);
+  h.waehle('art', 'robust');
+  assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /Keine Qualität passt zu Ihrer Auswahl/);
+});
+
+test('Schnellauswahl Farbe holt die Liste mit Shopify-Farbfilter und rechnet mit den gefilterten Teppichen', async () => {
+  const h = rechnerHarness(null); await h.answer(zwei);
+  h.w.value = '100'; h.l.value = '100'; h.form.requestSubmit();
+  h.waehle('farbe', 'grau');
+  assert.equal(h.requests.length, 2);
+  const url = new URL(h.requests[1].url, 'https://example.test');
+  assert.equal(url.pathname, '/data');
+  assert.deepEqual(url.searchParams.getAll('filter.v.t.shopify.color-pattern'), ['gid://shopify/TaxonomyValue/8', 'gid://shopify/TaxonomyValue/5']);
+  const grau = JSON.stringify({ kettel: null, pauschale: null, gesamt: 2, teppiche: [{ ...JSON.parse(zwei).teppiche[0], farben: [{ id: 12, p: 120, alt: 0, w: 400 }, null] }, null] });
+  await h.answer(grau);
+  const liste = h.root.querySelector('[data-tp-rechner-liste]').children;
+  assert.equal(liste.length, 1);
+  assert.equal(liste[0].querySelector('a').href, '/flausch?variant=12&breite=100&laenge=100');
+  assert.match(karteText(liste[0]), /120 €/);
+  // Zurueck auf "Alle": wieder der geladene Bestand, keine Anfrage.
+  h.waehle('farbe', '');
+  assert.equal(h.requests.length, 2); assert.equal(h.root.querySelector('[data-tp-rechner-liste]').children.length, 2);
 });
