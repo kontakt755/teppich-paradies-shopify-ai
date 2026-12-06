@@ -243,8 +243,10 @@ Produkttyp). Inhalte, Druck und Zuordnung: `../ratgeber-pdf/README.md`.
   `_Muster_ID`): je Muster ein Link auf die Farbe und ein Knopf zum Rechner
   (`utm_campaign=muster-versandmail`), Telefonnummer, Satz zum
   Widerspruchsrecht. Kein Rabatt, keine Preise. Der Block prüft die Stoppliste
-  des Nachfass-Dienstes nicht. Rückbau: Text zwischen den beiden Markierungen
-  löschen (Admin und hier).
+  des Nachfass-Dienstes nicht. **Entfernt am 06.12.2026 (Entscheidung Inhaber,
+  w-275: brachte 0 Sitzungen):** Kasten samt Markierungen ist in
+  `versandbestaetigung-block.liquid` gelöscht, im Admin am 06.12.2026 ebenfalls gelöscht (Hash-Abgleich: Block gleich Repo-Stand, Rest der Vorlage unverändert). Wieder
+  einsetzen: Block aus Commit 4748c9c0 (Zeilen zwischen den Markierungen).
 - **Mustergebühr verworfen (30.11.2026):** Muster bleiben kostenlos. Der
   Gutschein-Kasten (`TP-MUSTERGEBUEHR`, vom 19.11. bis zum Rückbau in beiden
   Blöcken) ist hier entfernt, der Gutschein ist deaktiviert. Das Shop-Metafeld
