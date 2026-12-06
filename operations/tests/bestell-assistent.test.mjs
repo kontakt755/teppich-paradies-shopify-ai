@@ -80,7 +80,7 @@ function umgebung(t, { orders = null, stamm = stammdaten() } = {}) {
   u.finde = (liste, bestellnummer, lieferant = 'A') => liste.find(v => v.bestellnummer === bestellnummer && v.lieferant === lieferant);
   /** "ja" des Inhabers zu B<n> (mit Schalter an). */
   /** Der Sekretaer hat die aktuellen Vorschlaege gezeigt (nur gezeigte Fassungen sind bestellbar). */
-  u.zeigen = () => markiereGemeldet(privat, (leseVorschlagsDatei(privat)?.vorschlaege || []).map(v => v.schluessel), JETZT);
+  u.zeigen = () => markiereGemeldet(privat, leseVorschlagsDatei(privat)?.vorschlaege || [], JETZT);
   u.ja = (nr, extra = {}) => { u.zeigen(); return merkeEntscheidung(privat, { nr, aktion: 'ja', ...extra }, { jetzt: JETZT }); };
   return u;
 }
@@ -427,7 +427,7 @@ test('vorschlaegeFuerBericht: neu, offen, erledigt; markiereGemeldet verschiebt 
   u.schalter(); u.vorschlaege();
   let b = vorschlaegeFuerBericht(u.privat, JETZT);
   assert.deepEqual([b.neu.length, b.offen.length, b.erledigt.length, b.veraltet], [2, 0, 0, false]);
-  markiereGemeldet(u.privat, b.neu.map(v => v.schluessel), JETZT);
+  markiereGemeldet(u.privat, b.neu, JETZT);
   b = vorschlaegeFuerBericht(u.privat, JETZT);
   assert.deepEqual([b.neu.length, b.offen.length], [0, 2]);
   u.ja(1);
@@ -462,7 +462,7 @@ test('Freigabe-Liste: Quelle "bestellung" zeigt Vorschlaege nur mit Nummern, ohn
 // ---------------------------------------------------------------- Codex-Review #2690
 
 test('erkenneBefehl: Fragen, Bedingungen und Unsicherheit sind nie eine Freigabe', () => {
-  for (const text of ['B3 kann ich bestellen?', 'B3 vielleicht laden', 'B3 ja?', 'B3 ja falls lieferbar', 'B3 laden oder kunde', 'B3 soll ich?']) {
+  for (const text of ['B3 kann ich bestellen?', 'B3 vielleicht laden', 'B3 ja?', 'B3 ja falls lieferbar', 'B3 laden oder kunde', 'B3 soll ich?', 'B3 auf keinen Fall bestellen', 'B3 unter Vorbehalt bestellen', 'B3 ja danke Erika']) {
     const r = erkenneBefehl(text, { bekannt: [3] });
     assert.equal(r.befehle.length, 0, text);
     assert.equal(r.unklar.length, 1, text);
@@ -485,6 +485,9 @@ test('Ja gilt nur fuer die gezeigte Fassung: ungezeigt oder geaendert wird abgel
   fs.writeFileSync(u.pfade.gemeldet, JSON.stringify(g));
   assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).ok, false);
   assert.ok(vorschlaegeFuerBericht(u.privat, JETZT).neu.some(v => v.schluessel === sch));
+  // Nur per Schluessel markiert (ohne gezeigte Fassung): kein Ja.
+  markiereGemeldet(u.privat, [sch], JETZT);
+  assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).ok, false);
   // Alte Eintraege (nur Zeitstempel) gelten als nicht gezeigt.
   g.gemeldet[sch] = JETZT.toISOString();
   fs.writeFileSync(u.pfade.gemeldet, JSON.stringify(g));
@@ -532,4 +535,12 @@ test('ausgeschaltet: „selbst“ und „später“ werden trotzdem verarbeitet,
   const arten = rueckmeldungen(u.privat).map(m => m.art).sort();
   assert.deepEqual(arten, ['abgelehnt', 'selbst']);
   assert.equal(u.finde(u.vorschlaege(), '#1002', 'B')?.ruht?.art ?? u.vorschlaege().find(v => v.bestellnummer === '#1002')?.ruht?.art, 'selbst');
+});
+
+test('Reservierung des Bestell-Assistenten sperrt manuelles „Bestellt“ im zentralen Statusschutz', t => {
+  const u = umgebung(t);
+  const a = u.modell.auftraege.find(x => x.name === '#1001');
+  const key = positionKey(a.id, a.positionen[0].lineItemId);
+  u.json(u.statusFile, { version: 1, positionen: { [key]: { orderId: a.id, lineItemId: a.positionen[0].lineItemId, uebernahme: { id: 'bestellassistent', person: 'Bestell-Assistent', seit: JETZT.toISOString() } } } });
+  assert.throws(() => setzeStatusPositionen(u.statusFile, [{ orderId: a.id, lineItemId: a.positionen[0].lineItemId, status: 'bestellt', actor: 'mensch', jetzt: JETZT }]), /Mailversand läuft/);
 });

@@ -263,7 +263,8 @@ function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig }) {
         if (!mailsGueltig(alt)) continue;
         if (sortiere(alt.flatMap(m => m.positionen.map(p => p.lineItemId))).join(',') !== sollIds) continue;
         const o = bauOption(optionen.length + 1, ziel, alt, lieferant, a.id, `Alternative: Ziel „${WEG_LABEL[mailWeg(alt[0])]}“ statt Standardweg`);
-        if (optionen.some(x => x.weg === o.weg && x.mails.map(m => m.stand).join() === o.mails.map(m => m.stand).join())) continue;
+        const inhalt = ms => ms.map(m => [m.an, m.betreff, m.text].join('\u0001')).join('\u0002');
+        if (optionen.some(x => x.weg === o.weg || inhalt(x.mails) === inhalt(o.mails))) continue;
         optionen.push(o);
       }
     }
@@ -370,6 +371,8 @@ const NEIN = new Set(['nein', 'selbst', 'nicht', 'abbrechen', 'stopp', 'stop']);
 const SPAETER = new Set(['spaeter', 'morgen', 'warte', 'warten', 'nachher']);
 /** Woerter, die eine Frage, Bedingung oder Unsicherheit anzeigen: dann nie bestellen (Codex-Review #2690). */
 const UNSICHER = new Set(['vielleicht', 'eventuell', 'evtl', 'kann', 'kannst', 'koennen', 'koennte', 'koenntest', 'soll', 'sollen', 'sollte', 'wenn', 'falls', 'ob', 'oder', 'wie', 'was', 'warum', 'wieso', 'wann', 'welche', 'welcher', 'welches', 'moeglich', 'unsicher', 'mal', 'erst']);
+/** Fuellwoerter, die in einem Befehl stehen duerfen. Jedes andere Wort macht den Befehl unklar (Whitelist, Codex-Review #2690). */
+const FUELL = new Set(['bitte', 'danke', 'dann', 'und', 'an', 'den', 'die', 'der', 'dem', 'zum', 'zur', 'in', 'bei', 'nach', 'ins', 'ich', 'wir', 'das', 'es', 'so', 'gleich', 'sofort', 'option', 'alternative', 'weg', 'variante', 'nr', 'nummer']);
 const WEGE = Object.freeze({ kunde: 'kunde', kunden: 'kunde', direkt: 'kunde', direktlieferung: 'kunde', laden: 'laden', uns: 'laden', filiale: 'laden', abholen: 'abholung', abholung: 'abholung', abhol: 'abholung', holen: 'abholung', kettler: 'kettler', kettelservice: 'kettler', kettel: 'kettler' });
 
 const normalisiere = t => String(t ?? '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -409,7 +412,8 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     const eindeutig = new Map([...deutungen].map(([k, v]) => [v.aktion === 'ja' ? 'ja' : k, v]));
     const bekanntOk = !kenne || kenne.has(m.nr);
     // Frage oder Unsicherheit: nie als Freigabe werten, auch nicht „selbst“/„später“.
-    if (bekanntOk && (/\?/.test(roh) || woerter.some(w => UNSICHER.has(w)))) {
+    const erlaubt = w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
+    if (bekanntOk && (/\?/.test(roh) || woerter.some(w => UNSICHER.has(w) || !erlaubt(w)))) {
       unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} klingt das nach einer Frage oder Bedingung – ich bestelle nur auf ein klares „${kennung} ja“.` });
       return;
     }
@@ -497,13 +501,12 @@ export function markiereGemeldet(privat, gezeigt, jetzt = new Date()) {
   const d = leseGemeldetDatei(privat);
   const grenze = jetzt.getTime() - 30 * TAG;
   const gemeldet = Object.fromEntries(Object.entries(d.gemeldet).filter(([, e]) => Date.parse(gemeldetAm(e)) >= grenze));
-  const datei = leseVorschlagsDatei(privat);
   for (const g of gezeigt) {
-    // Am liebsten das gezeigte Vorschlagsobjekt selbst; bei einem reinen Schluessel die aktuelle Datei.
-    const v = typeof g === 'string' ? (datei?.vorschlaege || []).find(x => x.schluessel === g) : g;
+    // Nur das tatsaechlich gezeigte Vorschlagsobjekt traegt einen Fingerabdruck. Ein reiner Schluessel markiert nur
+    // „gemeldet“ ohne Fassung: ein Ja darauf wird abgelehnt (nie die inzwischen geaenderte aktuelle Fassung bestellen).
     const schluessel = typeof g === 'string' ? g : g?.schluessel;
     if (!schluessel) continue;
-    gemeldet[schluessel] = { am: jetzt.toISOString(), staende: (v?.optionen || []).map(o => o.stand) };
+    gemeldet[schluessel] = { am: jetzt.toISOString(), staende: typeof g === 'string' ? [] : (g.optionen || []).map(o => o.stand) };
   }
   schreiben(bestellPfade(privat).gemeldet, { version: 1, gemeldet });
 }
@@ -567,7 +570,7 @@ async function mitSperre(lock, fn) {
   }
 }
 
-const GRUND = Object.freeze({ 'daten-alt': 'Daten nicht aktuell', 'schon-versucht': 'schon früher versucht', abgeschaltet: 'Assistent ausgeschaltet', zurueckgenommen: 'Entscheidung geändert', 'schon-bestellt': 'Position schon anders bestellt' });
+const GRUND = Object.freeze({ 'daten-alt': 'Daten nicht aktuell', 'schon-versucht': 'schon früher versucht', abgeschaltet: 'Assistent ausgeschaltet', zurueckgenommen: 'Entscheidung geändert', 'nicht-offen': 'Bestellung geändert oder storniert', 'schon-bestellt': 'Position schon anders bestellt' });
 const UEBER = Object.freeze({ kunde: 'kunde', baustelle: 'kunde', laden: 'laden', kettler: 'kettler' });
 
 /**
@@ -672,6 +675,10 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         // Unmittelbar vor SMTP: gilt der Schalter noch, gilt genau diese Entscheidung noch, ist keine Position anders bestellt?
         if (!leseKonfig(privat).aktiv) { ergebnisse.push('abgeschaltet'); continue; }
         if (!entscheidungGilt(e)) { ergebnisse.push('zurueckgenommen'); continue; }
+        const kNeu = kontext();
+        const aNeu = kNeu?.exportGueltig ? (kNeu.modell?.auftraege || []).find(x => x.name === e.bestellnummer) : null;
+        const ids = new Set((aNeu?.positionen || []).map(p => String(p.lineItemId)));
+        if (!aNeu || !istBezahlt(aNeu) || !aNeu.offen || aNeu.storniert || aNeu.testbestellung || m.positionen.some(p => !ids.has(String(p.lineItemId)))) { ergebnisse.push('nicht-offen'); continue; }
         const stand = leseAlle(statusFile);
         if (keys.some(key => stand[key]?.status || (stand[key]?.uebernahme && stand[key].uebernahme.id !== UEBERNAHME))) { ergebnisse.push('schon-bestellt'); continue; }
         const bcc = konfig.bccBis && jetzt.getTime() <= konfig.bccBis ? [konfig.bccAn || zugang.kopie || zugang.absender].filter(x => adresse(x) && x !== m.an) : [];
