@@ -17,7 +17,7 @@
   if template == 'product' or template.name == 'product' or request.page_type == 'product'
     assign tp_produktseite = true
   endif
-  # Schnellkauf rendert Kaufknopf und Galerie auch auf Kategorie und Suche (Codex-Review #2705)
+  # Schnellkauf rendert Kaufknopf und Galerie auch auf Kategorie und Suche (Codex-Review PR 2705)
   assign tp_produktmodule = tp_produktseite
   if settings.quick_add
     assign tp_produktmodule = true
