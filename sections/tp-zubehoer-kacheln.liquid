@@ -90,8 +90,9 @@
             assign fit = 'contain'
           endif
           if image == blank and target.image != blank
+            # Kollektionsbilder sind Packshots (Flasche, Eimer, Band): ganz zeigen statt anschneiden.
             assign image = target.image
-            assign fit = 'cover'
+            assign fit = 'contain'
           endif
           if image == blank
             for p in target.products limit: 12

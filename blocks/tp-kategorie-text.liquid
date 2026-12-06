@@ -23,14 +23,87 @@
 -%}
 
 {%- if tpkt_html != blank -%}
-  <div
-    class="spacing-style text-block rte tp-kategorie-text"
-    style="--width: fit-content; --max-width: var(--max-width--body-normal);"
-    {{ block.shopify_attributes }}
-  >
-    {{ tpkt_html }}
-  </div>
+  {%- unless block.settings.mobil_einklappen -%}
+    <div
+      class="spacing-style text-block rte tp-kategorie-text"
+      style="--width: fit-content; --max-width: var(--max-width--body-normal);"
+      {{ block.shopify_attributes }}
+    >
+      {{ tpkt_html }}
+    </div>
+  {%- else -%}
+    {%- comment -%}
+      Handy: nur drei Zeilen, der Rest hinter "Mehr" (CSS-Schalter ohne Skript).
+      Der Text bleibt vollstaendig im Dokument, nur die Anzeige ist gekuerzt.
+    {%- endcomment -%}
+    <div class="tp-kategorie-text-kompakt" {{ block.shopify_attributes }}>
+      <input type="checkbox" id="tp-kt-{{ block.id }}" class="tp-kategorie-text-kompakt__schalter">
+      <div
+        class="spacing-style text-block rte tp-kategorie-text"
+        style="--width: fit-content; --max-width: var(--max-width--body-normal);"
+      >
+        {{ tpkt_html }}
+      </div>
+      <label for="tp-kt-{{ block.id }}" class="tp-kategorie-text-kompakt__mehr">
+        <span class="tp-kategorie-text-kompakt__zu">Mehr</span>
+        <span class="tp-kategorie-text-kompakt__auf">Weniger</span>
+      </label>
+    </div>
+  {%- endunless -%}
 {%- endif -%}
+
+{% stylesheet %}
+  .tp-kategorie-text-kompakt__schalter,
+  .tp-kategorie-text-kompakt__mehr {
+    display: none;
+  }
+
+  @media screen and (max-width: 749px) {
+    .tp-kategorie-text-kompakt__schalter {
+      display: block;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .tp-kategorie-text-kompakt__schalter:not(:checked) + .tp-kategorie-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      overflow: hidden;
+    }
+
+    .tp-kategorie-text-kompakt__mehr {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--tp-ink, #1d1a17);
+      font-size: var(--tp-fs-sm);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    .tp-kategorie-text-kompakt__auf,
+    .tp-kategorie-text-kompakt__schalter:checked ~ .tp-kategorie-text-kompakt__mehr .tp-kategorie-text-kompakt__zu {
+      display: none;
+    }
+
+    .tp-kategorie-text-kompakt__schalter:checked ~ .tp-kategorie-text-kompakt__mehr .tp-kategorie-text-kompakt__auf {
+      display: inline;
+    }
+
+    .tp-kategorie-text-kompakt__schalter:focus-visible ~ .tp-kategorie-text-kompakt__mehr {
+      outline: 2px solid var(--tp-ink, #1d1a17);
+      outline-offset: 2px;
+    }
+  }
+{% endstylesheet %}
 
 {% schema %}
 {
@@ -47,6 +120,12 @@
         { "value": "alles", "label": "Ganze Beschreibung" }
       ],
       "default": "einleitung"
+    },
+    {
+      "type": "checkbox",
+      "id": "mobil_einklappen",
+      "label": "Am Handy auf drei Zeilen kuerzen (Mehr-Knopf)",
+      "default": false
     }
   ],
   "presets": [

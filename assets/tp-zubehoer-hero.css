@@ -170,9 +170,33 @@
       font-size: var(--tp-fs-md);
     }
 
+    /* Handy: Hero schlank (Befund 2/13 Service-Audit 06.12.): das Mosaik ist
+       Dekoration, dieselben Produkte stehen gleich darunter bei "Beliebtes
+       Zubehoer". Die Leistungen stehen in einer umbrechenden Zeile statt als
+       Liste, so rutschen Bereiche und Produkte nach oben. */
+    .tp-zh.spacing-style {
+      padding-block: 24px;
+    }
+
+    .tp-zh__grid {
+      gap: 0;
+    }
+
+    .tp-zh__media--mosaic {
+      display: none;
+    }
+
+    .tp-zh__content {
+      gap: 10px;
+    }
+
     .tp-zh__usps {
-      flex-direction: column;
-      gap: 6px;
+      gap: 4px 16px;
+      margin: 0;
+    }
+
+    .tp-zh__usps li {
+      font-size: var(--tp-fs-sm);
     }
 
     .tp-zh__ctas {

@@ -336,6 +336,18 @@
       <span class="tp-ab-preis__betrag">{% if tp_ab_alt_cent > 0 %}<span class="visually-hidden">Aktionspreis </span>{% endif %}{{ tp_ab_cent | money_without_trailing_zeros }}</span>
       {%- if tp_ab_alt_cent > 0 -%}
         <s class="tp-ab-preis__alt" data-tp-ab-alt-cent="{{ tp_ab_alt_cent }}"><span class="visually-hidden">statt </span>{{ tp_ab_alt_cent | money_without_trailing_zeros }}</s>
+        {%- comment -%}
+          Ersparnis auf der Karte (Service-Audit 06.12., Befund 10): nur aus den beiden
+          Preisen oben gerechnet, nur wenn der Streichpreis hoeher ist und der Rabatt
+          die Schwelle der Rabattplakette (Theme-Einstellung, Standard 10 %) erreicht.
+        {%- endcomment -%}
+        {%- if variant == blank or karte -%}
+          {%- assign tp_ab_spar_prozent = tp_ab_alt_cent | minus: tp_ab_cent | times: 100.0 | divided_by: tp_ab_alt_cent | round -%}
+          {%- assign tp_ab_spar_ab = settings.tp_rabatt_badge_ab | default: 10 -%}
+          {%- if tp_ab_spar_prozent >= tp_ab_spar_ab -%}
+            <span class="tp-ab-preis__spar"><span aria-hidden="true">−{{ tp_ab_spar_prozent }}&nbsp;%</span><span class="visually-hidden">{{ tp_ab_spar_prozent }}&nbsp;% gespart</span></span>
+          {%- endif -%}
+        {%- endif -%}
       {%- endif -%}
     </span>
     <span class="tp-ab-preis__grund">z.&nbsp;B. {{ tp_ab_breite_cm }}&nbsp;×&nbsp;{{ tp_ab_laenge_cm }}&nbsp;cm, inkl. {% if tp_ab_art == 'ketteln' %}Kettelung{% elsif tp_ab_art == 'fertig' %}{{ tp_ab_inkl_fertig }}{% elsif tp_ab_raummass %}Zuschnitt, ohne Kettelung{% else %}Einfassung{% endif %}</span>

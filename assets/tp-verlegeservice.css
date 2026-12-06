@@ -754,3 +754,54 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* Aufklappbare Teile (Service-Audit 06.12., Befund 4A): Beispiel und "Gut zu
+   wissen" wiederholen die 649-EUR/15-km-Regel. Eingeklappt bleibt die Seite
+   kurz, der Text ist unveraendert. */
+.tp-vs-aufklapp > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+
+.tp-vs-aufklapp > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tp-vs-aufklapp > summary::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  margin-inline-end: 4px;
+}
+
+.tp-vs-aufklapp[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.tp-vs-aufklapp > summary:focus-visible {
+  outline: 2px solid var(--tp-ink, #1d1a17);
+  outline-offset: 2px;
+}
+
+.tp-vs__wissen > summary .tp-vs__h2 {
+  margin: 0;
+}
+
+.tp-vs__wissen[open] > summary .tp-vs__h2 {
+  margin-bottom: 20px;
+}
+
+.tp-vs-tabelle__beispiel[open] > summary {
+  margin-bottom: 8px;
+}
