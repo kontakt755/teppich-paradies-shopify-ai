@@ -42,7 +42,9 @@ const WURZEL = new URL('../', import.meta.url);
 test('Mitarbeiter: Nebenpunkte ruecken in "Weitere Bereiche", Inhaber-Menue bleibt', () => {
   const html = fs.readFileSync(new URL('index.html', WURZEL), 'utf8');
   const verschoben = [...html.matchAll(/<a href="([^"]+)"[^>]*data-mitarbeiter-weitere/g)].map(m => m[1].replaceAll('&amp;', '&'));
-  assert.deepEqual(verschoben, ['#/kunden?tab=anrufe', '#/einkauf?tab=musterlager', '#/lexikon']);
+  // Musterlager bleibt seit 06.12.2026 direkt im Menue (taeglich genutzt), nur noch zwei Punkte ruecken nach unten.
+  assert.deepEqual(verschoben, ['#/kunden?tab=anrufe', '#/lexikon']);
+  assert.doesNotMatch(html.match(/<a href="#\/einkauf\?tab=musterlager"[^>]*>/)[0], /data-mitarbeiter-weitere/, 'Musterlager bleibt oben');
   assert.doesNotMatch(html.slice(html.indexOf('id="tabbar"')), /data-mitarbeiter-weitere/, 'Handyleiste unveraendert');
   assert.doesNotMatch(html.match(/<a href="#\/zuschnitt"[^>]*>/)[0], /data-mitarbeiter-weitere/, 'Noch zu schneiden bleibt oben');
   const text = fs.readFileSync(new URL('kern/navigation.mjs', WURZEL), 'utf8').replace(/^import.*;\n/gm, '').replace(/^export /gm, '');

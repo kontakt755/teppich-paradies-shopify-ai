@@ -438,7 +438,8 @@ gebraeuchlich), Erfassen.
   prüfen“) = nächster Schritt, wenn eine Bestellung von Hand abgehakt wurde, aber kein Versand eingetragen ist.
 - **Lieferanten-Artikelnummer** statt „Großhändler-ID“ in der Bestellliste.
 - **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Muster bestellen, Packstation, Lieferanten,
-  Lexikon; „Kunden nach Produkt fragen“, „Musterlager“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**.
+  Musterlager, Lexikon; „Kunden nach Produkt fragen“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**
+  (Musterlager seit 06.12.2026 wieder direkt, weil täglich genutzt).
 
 ## Lieferzeit laut Auftragsbestätigung (05.12.2026)
 
@@ -463,3 +464,11 @@ gebraeuchlich), Erfassen.
   Haken; kommt nur ein Teil der Ware an, bleibt er).
 - **Versand** (Reiter in „Bestellen“, 06.12.2026) = Pakete und Speditionsaufträge für Ware, die wir selbst verschicken, fertig vorbereitet: **Vorschlag** (GLS, DHL, GEL oder Spedition mit Begründung), **bitte messen** (Maß oder Gewicht ist nicht belegt), **Felder für das Portal** (Kopierblock), **Auftragstext** (für GEL und Speditionen, als Entwurf im Postfach), **V3** (Kurznummer der Bestellung für Telegram: „V3 GLS 12345678901“). Kauft nichts und sendet nichts.
 
+## Aufgeräumt: Startseite und Menü (06.12.2026)
+
+- **Automatik und Datenstand** = eingeklappter Bereich auf „Heute“ (vorher „Weiteres: Musterautomatik, Nachfassen und
+  Datenstand“): Musterautomatik, Nachfassen, „Im Hintergrund“. Nicht zu verwechseln mit **Weitere Bereiche** (Laden,
+  Aufgaben, Technik).
+- **bezahlt** steht in den Warenbestellungen auf „Heute“ nicht mehr in jeder Zeile; nur eine Abweichung erscheint in
+  Bernstein (**teilweise bezahlt**, **Zahlung autorisiert**, **Zahlung prüfen**).
+- Knöpfe, die eine Seite öffnen, sehen aus wie alle anderen Knöpfe (nicht mehr blau beschriftet); Textlinks bleiben blau.

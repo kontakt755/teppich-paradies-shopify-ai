@@ -149,6 +149,12 @@ button { font: inherit; color: inherit; }
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font-size: .9rem; font-weight: 550; line-height: 1.2; }
 .btn:hover { background: var(--surface-2); }
+/* Links, die wie Knoepfe aussehen, tragen die Knopffarbe statt Link-Blau. Vorher war jeder
+   <a class="btn"> blau umrandet beschriftet und wurde an acht Stellen einzeln nachgezogen
+   (belege.css, heute.css, muster.css …). :where() haelt die Spezifitaet bei einer Klasse, damit
+   .btn-primary, .btn-ghost und .btn-danger weiter gewinnen. */
+.btn:where(a) { color: var(--text); }
+.btn:where(a):hover { text-decoration: none; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn-primary:hover { background: var(--accent); filter: brightness(1.08); }

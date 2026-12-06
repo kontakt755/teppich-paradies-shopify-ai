@@ -40,10 +40,11 @@ export function warenbestellungenBlock({ daten, lesend = false, lieferantName, o
       ? geldText({ betrag: z.gesamtbetrag, waehrung: z.waehrung }) : 'nicht hinterlegt';
     // "bestellt vor …": daneben steht in "Von uns abschicken" und "Laden", wie lange die Ware bei uns liegt.
     const alter = a.tage === null ? 'Bestelldatum fehlt' : a.tage ? `bestellt vor ${plural(a.tage, 'Tag', 'Tagen')}` : 'heute eingegangen';
-    const zahlung = a.bezahlt ? 'bezahlt' : z.zahlungsstatus === 'PARTIALLY_PAID' ? 'teilweise bezahlt'
+    // Bezahlt ist der Normalfall und steht deshalb nicht in jeder Zeile - nur eine Abweichung.
+    const zahlung = a.bezahlt ? '' : z.zahlungsstatus === 'PARTIALLY_PAID' ? 'teilweise bezahlt'
       : z.zahlungsstatus === 'AUTHORIZED' ? 'Zahlung autorisiert' : 'Zahlung prüfen';
     return `<div class="heute-bestellzeile"><div><strong>${esc(z.kundenname || 'Kunde nicht hinterlegt')} · ${esc(z.orderName || 'Bestellung')}</strong>
-      <p>Bestellwert ${wert} · ${esc(zahlung)} · ${esc(alter)}${a.gemischt ? ' · mit Mustern' : ''}</p>
+      <p>Bestellwert ${wert}${zahlung ? ` · <span class="wait-warn">${esc(zahlung)}</span>` : ''} · ${esc(alter)}${a.gemischt ? ' · mit Mustern' : ''}</p>
       <p>${esc(a.stand)} · ${esc(weiterText(a))}${wege(a)}</p></div>
       <a class="btn btn-sm${!lesend && i === erste ? ' btn-primary' : ''}" href="${esc(ziel)}">${lesend || a.wartet ? 'Bestellung ansehen' : 'Bestellung bearbeiten'}</a></div>`;
   };

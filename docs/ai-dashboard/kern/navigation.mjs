@@ -95,7 +95,9 @@ export function aktualisiereNavigation() {
   // aria-current braucht den Wert "page" - ein leeres Attribut hebt nichts hervor.
   const kundenTab = !state.route.params.get('kunde') ? state.route.params.get('tab') : null;
   const kundenHauptpunkt = ['bestellungen', 'muster', 'anrufe'].includes(kundenTab) ? kundenTab : null;
-  const musterBestellen = state.route.params.get('tab') === 'lieferant' && state.route.params.get('art') === 'muster' && state.route.params.get('af') === 'offen';
+  // Der Punkt bleibt markiert, wenn man in der Musterliste den Filter wechselt (bestellt, angekommen …) -
+  // vorher sprang die Markierung dann auf keinen Punkt.
+  const musterBestellen = state.route.params.get('tab') === 'lieferant' && state.route.params.get('art') === 'muster';
   const lieferantenSeite = state.route.params.get('tab') === 'lieferanten' || Boolean(state.route.params.get('lieferant'));
   const einkaufPunkt = musterBestellen ? 'muster' : lieferantenSeite ? 'lieferanten' : state.route.params.get('tab') === 'musterlager' ? 'lager' : null;
   document.querySelectorAll('[data-nav]').forEach(a => {
