@@ -251,6 +251,51 @@ async function ladeModul(name, deps) {
   } catch { /* Modul noch nicht in main */ }
   return null;
 }
+/**
+ * Echte Rueckgabeformen der Module in Zeilen uebersetzen (Stand 06.12.2026). Bereits fertige Zeilen ({zeile})
+ * bleiben unveraendert, damit Tests und kuenftige Module mit `zeile` weiter gehen.
+ */
+export function bestellZeile(v) {
+  if (!v || typeof v !== 'object') return null;
+  if (typeof v.zeile === 'string') return v.zeile;
+  const kopf = [v.kennung, v.bestellnummer, `${(v.positionen || []).length} Pos.`].filter(Boolean).join(' · ');
+  if (v.nurHinweis) return `${kopf} · ${v.lieferantName || 'Lieferant'}: bitte selbst bestellen${v.grundHinweis ? ` (${String(v.grundHinweis).slice(0, 80)})` : ''} – „${v.kennung} selbst“`;
+  const [o1, ...alt] = v.optionen || [];
+  if (!o1) return null;
+  return `${kopf} · ${v.lieferantName || 'Lieferant'}: ${o1.label}${alt.length ? ` · sonst ${alt.map(o => `${o.nr}) ${o.label}`).join(' ')}` : ''}`;
+}
+function entscheidenAbschnitt(b, aktiv) {
+  const liste = [...(b.neu || []), ...(b.offen || [])];
+  const zeilen = [];
+  const gezeigt = [];
+  for (const v of liste) {
+    const text = bestellZeile(v);
+    if (!text) continue;
+    const [z] = zeilenAus([{ zeile: text, sofort: v.sofort === true }]);
+    if (!z) continue;
+    zeilen.push(z);
+    // Nur echte Vorschlaege (mit Fingerabdruck) werden nach dem Senden als gezeigt markiert.
+    if (v.schluessel) gezeigt.push({ zeile: z.zeile, vorschlag: v });
+  }
+  if (gezeigt.length) {
+    zeilen.push({ zeile: kuerze(`Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“${aktiv === false ? ' – automatisches Bestellen ist noch aus, ich merke mir nur „selbst“/„später“' : ''}`), sofort: false, hilfe: true });
+  }
+  return { zeilen: ohneDoppelte(zeilen), erledigt: anzahl(b.erledigt), gezeigt };
+}
+function versandAbschnitt(v) {
+  if (v.veraltet) return { zeilen: [], gebucht: anzahl(v.gebucht) };
+  const heute = v.heute ?? v.heuteVersenden;
+  const wartet = v.wartet ?? v.wartetAufNummer;
+  const zeilen = [...zeilenAus((v.probleme || []).map(p => ({ zeile: p.zeile, sofort: true }))), ...zeilenAus(heute), ...zeilenAus(wartet)];
+  if (zeilenAus(heute).length || zeilenAus(wartet).length) zeilen.push({ zeile: 'Nummer zurück: „V3 GLS 12345678901“, „V3 Spedition 777“ oder „V3 abgeholt“', sofort: false, hilfe: true });
+  return { zeilen: ohneDoppelte(zeilen), gebucht: anzahl(v.gebucht) };
+}
+function zuschnittAbschnitt(z) {
+  const offen = Array.isArray(z.offen) ? z.offen
+    : (z.offenUnklar || []).map(o => ({ zeile: `${o.bestellung}: Zuschnitt-Mail ${o.grund}` }));
+  return { zeilen: ohneDoppelte(zeilenAus(offen)), gesendet: anzahl(z.gesendetHeute) };
+}
+
 async function rufe(modul, funktion, privat, jetzt) {
   if (typeof modul?.[funktion] !== 'function') return null;
   try { return (await modul[funktion](privat, jetzt)) ?? null; } catch { return null; }
@@ -278,12 +323,14 @@ export async function sammleAbschnitte({ privat, jetzt = new Date() }, deps = {}
     rufe(ve, 'versandFuerBericht', privat, jetzt),
     rufe(zu, 'zuschnittFuerBericht', privat, jetzt),
   ]);
+  let aktivBestellen = null;
+  try { aktivBestellen = typeof ba?.leseKonfig === 'function' ? ba.leseKonfig(privat).aktiv === true : null; } catch { aktivBestellen = null; }
   let posteingang = null;
   try { posteingang = (deps.posteingang || (() => posteingangZeile(privat, jetzt)))(); } catch { posteingang = null; }
   return {
-    entscheiden: b ? { zeilen: ohneDoppelte([...zeilenAus(b.neu), ...zeilenAus(b.offen)]), erledigt: anzahl(b.erledigt) } : null,
-    versand: v ? { zeilen: ohneDoppelte([...zeilenAus(v.heuteVersenden), ...zeilenAus(v.wartetAufNummer)]), gebucht: anzahl(v.gebucht) } : null,
-    zuschnitt: z ? { zeilen: ohneDoppelte(zeilenAus(z.offen)), gesendet: anzahl(z.gesendetHeute) } : null,
+    entscheiden: b && !b.veraltet ? entscheidenAbschnitt(b, aktivBestellen) : null,
+    versand: v ? versandAbschnitt(v) : null,
+    zuschnitt: z ? zuschnittAbschnitt(z) : null,
     posteingang,
   };
 }
@@ -322,7 +369,8 @@ export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], a
   const z = berlinZeit(jetzt);
   const bekannt = bekanntMap(zuletzt);
   const neueBefunde = befunde.filter(b => !bekannt.has(b.key));
-  const neueZeilen = alleZeilen(abschnitte).filter(x => zeileNeu(x, zuletzt));
+  // Hilfezeilen („Antwort: B3 ja …“) sind nie selbst ein Grund zu senden.
+  const neueZeilen = alleZeilen(abschnitte).filter(x => !x.hilfe && zeileNeu(x, zuletzt));
   const eskalation = neueBefunde.some(b => b.sofort === true) || neueZeilen.some(x => x.sofort);
   const erledigt = zuletzt?.slots?.datum === z.datum ? zuletzt.slots.stunden || [] : [];
   const faellig = WERKTAGE.includes(z.wochentag) && !RUHE_STUNDEN.includes(z.stunde);
@@ -358,9 +406,12 @@ export function baueBericht({ befunde = [], neueBestellungen = [], belegZeile = 
   const bloecke = [];
 
   for (const [k, titel] of ABSCHNITTE) {
-    let zeilen = abschnitte?.[k]?.zeilen || [];
+    const alle = abschnitte?.[k]?.zeilen || [];
+    let zeilen = alle.filter(x => !x.hilfe);
     if (art === 'sofort') zeilen = zeilen.filter(x => x.sofort && zeileNeu(x, zuletzt));
     else if (nurNeu) zeilen = zeilen.filter(x => zeileNeu(x, zuletzt));
+    // Hilfezeile nur, wenn der Abschnitt etwas zeigt - dann aber immer (auch wenn sie schon einmal kam).
+    if (zeilen.length) zeilen = [...zeilen, ...alle.filter(x => x.hilfe)];
     const info = art === 'tag' ? ({ entscheiden: abschnitte?.entscheiden?.erledigt ? `${abschnitte.entscheiden.erledigt} erledigt` : null, versand: abschnitte?.versand?.gebucht ? `${abschnitte.versand.gebucht} gebucht` : null, zuschnitt: abschnitte?.zuschnitt?.gesendet ? `${abschnitte.zuschnitt.gesendet} heute gesendet` : null })[k] : null;
     if (!zeilen.length && !info) continue;
     for (const x of zeilen) gezeigteZeilen.push(x.zeile);
@@ -525,4 +576,17 @@ export async function sendeTelegram({ token, chatId, text }, { holen = globalThi
   if (!antwort.ok || j?.ok !== true) {
     throw new Error(`Telegram lehnte ab (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
   }
+}
+
+/**
+ * Nach erfolgreichem Senden: dem Bestell-Assistenten melden, welche Vorschlaege (genau diese Fassung) im Text standen.
+ * Nur dann nimmt er ein „B3 ja“ an. Fehler hier stoppen den Sekretaer nicht.
+ */
+export async function meldeGezeigt({ privat, jetzt = new Date(), abschnitte, text }, deps = {}) {
+  const gezeigt = (abschnitte?.entscheiden?.gezeigt || []).filter(g => String(text).includes(g.zeile)).map(g => g.vorschlag);
+  if (!gezeigt.length) return 0;
+  const ba = await ladeModul('bestellAssistent', deps);
+  if (typeof ba?.markiereGemeldet !== 'function') return 0;
+  ba.markiereGemeldet(privat, gezeigt, jetzt);
+  return gezeigt.length;
 }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   sammle, sammleAbschnitte, bewerte, bewerteBestellungen, entscheide, formatiere, baueBericht, teile, posteingangZeile,
   leseTelegram, sendeTelegram, ohneToken, leseZuletzt, leseDienstZustand, schreibeZuletzt,
-  telegramPfad, zuletztPfad, dienstZustandPfad, berichtPfad, TELEGRAM_MAX_ZEICHEN,
+  telegramPfad, zuletztPfad, dienstZustandPfad, berichtPfad, TELEGRAM_MAX_ZEICHEN, bestellZeile, meldeGezeigt,
 } from '../lib/sekretaer.mjs';
 import { main } from '../scripts/sekretaer.mjs';
 import { STATUS_DATEIEN, liesStatus } from '../lib/routinen.mjs';
@@ -669,4 +669,49 @@ test('Vorlage, Einrichtungsskript und package.json kennen den Dienst', () => {
   const routinenBlock = skript.match(/ROUTINEN_LABELS=\(([^)]*)\)/)[1];
   assert.ok(!routinenBlock.includes('sekretaer'), 'nicht Teil von --routinen');
   assert.equal(JSON.parse(fs.readFileSync(path.join(wurzel, 'package.json'), 'utf8')).scripts.sekretaer, 'node operations/scripts/sekretaer.mjs');
+});
+
+// ---------------------------------------------------------------- Echte Modulformen (Integration 06.12.2026)
+
+const VORSCHLAG = {
+  nr: 3, kennung: 'B3', schluessel: '#1066|A', bestellnummer: '#1066', lieferantName: 'Lieferant A', positionen: [{}, {}],
+  optionen: [{ nr: 1, label: 'direkt an den Kunden', stand: 's1' }, { nr: 2, label: 'in den Laden', stand: 's2' }],
+};
+const ECHT = {
+  bestellAssistent: {
+    vorschlaegeFuerBericht: () => ({ neu: [VORSCHLAG], offen: [], erledigt: [{ art: 'bestellt' }], veraltet: false }),
+    leseKonfig: () => ({ aktiv: true }),
+    markiereGemeldet: (privat, gezeigt) => { ECHT.gemeldet = gezeigt; },
+  },
+  versand: { versandFuerBericht: () => ({ heute: [{ nr: 'V1', zeile: 'V1 · #1060 · 1 Rolle · Vorschlag GEL' }], wartet: [], gebucht: [], probleme: [{ zeile: 'V2 · #1058 · Buchung unklar' }], veraltet: false }) },
+  zuschnitt: { zuschnittFuerBericht: () => ({ aktiv: true, gesendetHeute: ['#1062'], offenUnklar: [{ bestellung: '#1061', status: 'unklar', grund: 'Versand nicht bestätigt' }], vorbereitet: 0, hinweis: null }) },
+};
+
+test('Bündel: echte Rückgabeformen von Bestell-Assistent, Versand und Zuschnitt werden zu Zeilen mit Antworthilfe', async () => {
+  const a = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: ECHT, posteingang: () => null });
+  assert.equal(bestellZeile(VORSCHLAG), 'B3 · #1066 · 2 Pos. · Lieferant A: direkt an den Kunden · sonst 2) in den Laden');
+  assert.deepEqual(a.entscheiden.zeilen.map(z => z.zeile), [bestellZeile(VORSCHLAG), 'Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“']);
+  assert.equal(a.entscheiden.erledigt, 1);
+  assert.equal(a.versand.zeilen[0].sofort, true, 'unklare Buchung ist eine Eskalation');
+  assert.match(a.versand.zeilen.at(-1).zeile, /^Nummer zurück: „V3 GLS/);
+  assert.deepEqual(a.zuschnitt.zeilen.map(z => z.zeile), ['#1061: Zuschnitt-Mail Versand nicht bestätigt']);
+  assert.equal(a.zuschnitt.gesendet, 1);
+  // Veraltete Vorschlaege erscheinen nicht.
+  const alt = await sammleAbschnitte({ privat: '/x', jetzt: JETZT }, { module: { ...ECHT, bestellAssistent: { vorschlaegeFuerBericht: () => ({ neu: [VORSCHLAG], offen: [], erledigt: [], veraltet: true }) } }, posteingang: () => null });
+  assert.equal(alt.entscheiden, null);
+});
+
+test('Bündel: Hilfezeile allein löst nie eine Nachricht aus und erscheint nur mit Inhalt; gezeigte Vorschläge werden gemeldet', async () => {
+  const a = await sammleAbschnitte({ privat: '/x', jetzt: JETZT }, { module: ECHT, posteingang: () => null });
+  const text = baueBericht({ befunde: [], neueBestellungen: [], abschnitte: a, zuletzt: null, art: 'tag', link: null, jetzt: JETZT }).text;
+  assert.match(text, /B3 · #1066/);
+  assert.match(text, /Antwort: „B3 ja“/);
+  // Spaeter: Vorschlag schon gezeigt -> „nur Neues“ zeigt auch die Hilfezeile nicht.
+  const zuletzt = { zeilen: a.entscheiden.zeilen.map(z => z.zeile).concat(a.versand.zeilen.map(z => z.zeile), a.zuschnitt.zeilen.map(z => z.zeile)) };
+  const spaet = baueBericht({ befunde: [], neueBestellungen: [], abschnitte: a, zuletzt, art: 'buendel', link: null, jetzt: JETZT }).text;
+  assert.doesNotMatch(spaet, /Antwort: „B3 ja“/);
+  ECHT.gemeldet = null;
+  assert.equal(await meldeGezeigt({ privat: '/x', jetzt: JETZT, abschnitte: a, text }, { module: ECHT }), 1);
+  assert.equal(ECHT.gemeldet[0], VORSCHLAG, 'genau das gezeigte Objekt (mit Fingerabdruck)');
+  assert.equal(await meldeGezeigt({ privat: '/x', jetzt: JETZT, abschnitte: a, text: 'anderer Text' }, { module: ECHT }), 0);
 });
