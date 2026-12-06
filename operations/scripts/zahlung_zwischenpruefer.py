@@ -99,7 +99,7 @@ def bank_lesen(ordner):
                 continue
             text_ = f"{z.get('Buchungstext') or ''} {z.get('Verwendungszweck') or ''}"
             # Commerzbank: Empfaenger-IBAN im Buchungstext („IBAN Kontoinhaber“ ist das eigene Konto); andere Exporte: Spalte IBAN.
-            quellen = f"{z.get('Buchungstext') or ''} {z.get('IBAN') or ''} {z.get('IBAN Empfänger') or ''}"
+            quellen = f"{z.get('Buchungstext') or ''} {z.get('IBAN') or ''} {z.get('IBAN Empfänger') or ''} {z.get('IBAN Gegenkonto') or ''}"
             ibans = [i for i in re.findall(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b", quellen.replace(" ", " ")) if iban_gueltig(i)]
             name = next((z.get(k) for k in ("Empfänger", "Beguenstigter", "Begünstigter", "Begünstigter/Zahlungspflichtiger", "Beguenstigter/Zahlungspflichtiger", "Name") if z.get(k)), "")
             buchungen.append({"datum": f"{j}-{m}-{t}", "betrag": betrag, "name": name, "ibans": ibans, "text": text_})
