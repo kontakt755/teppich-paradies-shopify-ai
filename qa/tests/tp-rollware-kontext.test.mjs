@@ -66,7 +66,7 @@ function calculator({ art = 'meter', width = '250', length = '1120', rollWidth =
     errComma: new Element(), errMin: new Element(), errMax: new Element(), messRaum: new Element(), mindestHint: null,
     bahnenHint: new Element(), syncArtUi() {},
     leisteBox: { querySelector: selector => leiste[selector] ?? null },
-    haftBox: { querySelector: selector => haft[selector] ?? null }, holzBox: null, formulaExtras: null, zubehoerBox: null,
+    haftBox: { querySelector: selector => haft[selector] ?? null }, holzBox: null, formulaExtras: null, zubehoerBox: null, angebotBox: null, ANGEBOT_AB_QM: 25,
     leisteVarianten: [{ id: 'pruefleiste', title: '10 cm', price: 795 }],
     haftVarianten: [{ id: 'pruefunterlage', title: '80 cm breit', breite: 80, price: 890 }],
     target: { options: ['Petrol', '400 cm'], price: 1000, einfassen: 'Verfügbar' },
