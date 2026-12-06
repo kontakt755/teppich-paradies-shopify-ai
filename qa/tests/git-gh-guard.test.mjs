@@ -18,7 +18,11 @@ import path from 'node:path';
 const hook = path.join(import.meta.dirname, '..', '..', '.claude', 'hooks', 'git-gh-guard.mjs');
 // Diese Regex-Tests duerfen kein echtes Deploy-Fenster einer anderen
 // Arbeitskopie sehen. Die Deploy-Sperre hat eigene Tests mit Git-Fixture.
-const hookKontext = { cwd: tmpdir(), env: { ...process.env, CLAUDE_PROJECT_DIR: '' } };
+// Seit der Guard das Fenster im eigenen Repository sucht (PR #2679), reichen
+// cwd und CLAUDE_PROJECT_DIR nicht mehr: TP_GUARD_REPO zeigt auf einen Ordner
+// ohne Repository. Sonst scheitern diese Tests in jedem workflow preview, weil
+// dessen eigenes Fenster offen ist.
+const hookKontext = { cwd: tmpdir(), env: { ...process.env, CLAUDE_PROJECT_DIR: '', TP_GUARD_REPO: tmpdir() } };
 
 /** true = der Hook verweigert den Befehl. */
 const blockiert = (command) => {
