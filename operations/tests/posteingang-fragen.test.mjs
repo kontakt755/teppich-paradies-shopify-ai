@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { baueListe, bereinige, formatiereListe, leseAntwort, sollSenden, merkeAntworten, offeneAntworten, trageErledigtEin, listePfad, schreib } from '../lib/posteingang-fragen.mjs';
+import { baueListe, bereinige, formatiereListe, leseAntwort, bestaetigung, sollSenden, buendelBeginn, merkeAntworten, offeneAntworten, trageErledigtEin, listePfad, schreib, wiedervorlageDatum, naechsterWerktag, zurueckgestellt, BUENDEL_STUNDEN } from '../lib/posteingang-fragen.mjs';
 import { auszugAbholen } from '../lib/auszug-telegram.mjs';
 import { main } from '../scripts/posteingang-fragen.mjs';
 
@@ -36,12 +36,19 @@ test('Diktat: Ziffern, Zahlwoerter, Sammelantwort, Freitext mit Zahlen', () => {
   assert.deepEqual(leseAntwort('Danke!', liste).unklar, ['keine Nummer erkannt']);
 });
 
-test('Buendel: einmal ab 7 und einmal ab 13 Uhr', () => {
-  const um = h => new Date(2026, 11, 4, h, 5);
-  assert.equal(sollSenden({ vorher: null, jetzt: um(6) }), false);
-  assert.equal(sollSenden({ vorher: null, jetzt: um(7) }), true);
-  assert.equal(sollSenden({ vorher: { gesendet: um(7).toISOString() }, jetzt: um(9) }), false);
-  assert.equal(sollSenden({ vorher: { gesendet: um(7).toISOString() }, jetzt: um(13) }), true);
+test('Buendel: einmal ab 8 und einmal ab 14 Uhr, nur Mo-Sa', () => {
+  const um = (h, tag = 4) => new Date(Date.UTC(2026, 11, tag, h - 1, 5)); // Freitag 04.12.2026, Berliner Zeit
+  assert.deepEqual(BUENDEL_STUNDEN, [8, 14]);
+  assert.equal(sollSenden({ vorher: null, jetzt: um(7) }), false);
+  assert.equal(sollSenden({ vorher: null, jetzt: um(8) }), true);
+  assert.equal(sollSenden({ vorher: { gesendet: um(8).toISOString() }, jetzt: um(11) }), false);
+  assert.equal(sollSenden({ vorher: { gesendet: um(8).toISOString() }, jetzt: um(14) }), true);
+  assert.equal(sollSenden({ vorher: { gesendet: um(14).toISOString() }, jetzt: um(17) }), false);
+  assert.equal(sollSenden({ vorher: null, jetzt: um(10, 6) }), false, 'Sonntag 06.12.: keine Liste');
+  assert.equal(sollSenden({ vorher: null, jetzt: um(10, 6), erzwingen: true }), true);
+  assert.equal(sollSenden({ vorher: null, jetzt: um(9, 5) }), true, 'Samstag zählt');
+  assert.equal(buendelBeginn(um(10, 6)), null);
+  assert.equal(buendelBeginn(um(15)).toISOString(), new Date(Date.UTC(2026, 11, 4, 13, 0)).toISOString(), '14:00 Berlin');
 });
 
 test('Liste kuerzt auf Telegram-Laenge', () => {
@@ -51,13 +58,66 @@ test('Liste kuerzt auf Telegram-Laenge', () => {
   assert.match(text, /weitere im nächsten Bündel/);
 });
 
+test('"spaeter" = Wiedervorlage: Datum genannt oder naechster Werktag, Punkt bleibt bis dahin aus der Liste', () => {
+  const fr = new Date('2026-12-04T10:00:00Z'); // Freitag
+  const sa = new Date('2026-12-05T10:00:00Z');
+  assert.equal(naechsterWerktag(fr), '2026-12-05', 'Samstag ist Listentag');
+  assert.equal(naechsterWerktag(sa), '2026-12-07', 'Sonntag fällt weg');
+  assert.equal(wiedervorlageDatum('am 12.12.', fr), '2026-12-12');
+  assert.equal(wiedervorlageDatum('13.12.', fr), '2026-12-14', 'Sonntag rutscht auf Montag');
+  assert.equal(wiedervorlageDatum('bis Montag', fr), '2026-12-07');
+  assert.equal(wiedervorlageDatum('in 3 Tagen', fr), '2026-12-07');
+  assert.equal(wiedervorlageDatum('3.12.', fr), '2027-12-03', 'vergangenes Datum ohne Jahr: nächstes Jahr');
+  assert.equal(wiedervorlageDatum('Quatsch', fr), null);
+  const l = (t, jetzt = fr) => leseAntwort(t, liste, { jetzt }).antworten.map(a => `${a.nr}${a.aktion}${a.wiedervorlage ? `@${a.wiedervorlage}` : ''}`).join(' ');
+  assert.equal(l('1 später 2 später am 12.12. 3 ja'), '1spaeter@2026-12-05 2spaeter@2026-12-12 3ja');
+  assert.equal(l('1 morgen'), '1spaeter@2026-12-05');
+  assert.equal(l('1 ja rest später'), '1ja 2spaeter@2026-12-05 3spaeter@2026-12-05 4spaeter@2026-12-05 5spaeter@2026-12-05');
+  assert.equal(l('2 behalten', sa), '2spaeter@2026-12-07');
+  assert.equal(l('3 später antworte ich selbst'), '3text', 'später mit Freitext ohne Datum bleibt ein Text');
+  // Bestätigung nennt das Datum.
+  assert.match(bestaetigung(leseAntwort('1 später bis 12.12.', liste, { jetzt: fr })), /Verstanden: 1 später bis 12\.12\./);
+  // Zurückgestellt: in der Liste fehlt der Punkt bis zum Tag, danach ist er wieder da.
+  const privat = temp();
+  merkeAntworten(privat, leseAntwort('1 später 2 später am 12.12. 3 ja', liste, { jetzt: fr }).antworten);
+  assert.deepEqual([...zurueckgestellt(privat, fr).keys()].sort(), ['thread1', 'thread2']);
+  assert.deepEqual([...zurueckgestellt(privat, sa).keys()].sort(), ['thread2'], 'thread1 darf ab Samstag wieder');
+  assert.equal(zurueckgestellt(privat, new Date('2026-12-12T10:00:00Z')).size, 0);
+  const eintraege = [1, 2, 3].map(i => ({ thread: `thread${i}`, kurz: `K${i}`, thema: 'x', vorschlag: 'Entwurf: y' }));
+  const l2 = baueListe(eintraege, { jetzt: fr, zurueck: zurueckgestellt(privat, fr) });
+  assert.deepEqual(l2.punkte.map(p => p.thread), ['thread3']);
+  assert.equal(l2.zurueckgestellt, 2);
+  assert.match(formatiereListe(l2), /2 zurückgestellt/);
+  // Eine spätere Antwort zum selben Thread hebt die Zurückstellung auf.
+  merkeAntworten(privat, leseAntwort('2 ja', liste, { jetzt: fr }).antworten);
+  assert.deepEqual([...zurueckgestellt(privat, fr).keys()], ['thread1']);
+});
+
+test('Bestaetigung: eine Zeile; bis 5 Punkte einzeln, darüber gezählt; Erledigt als Zusammenfassung', () => {
+  const g = bestaetigung(leseAntwort('1 ja 2 nein 3 später 4 spam 5 ja', liste));
+  assert.ok(!g.includes('\n'));
+  assert.match(g, /^Verstanden: 1 ja, 2 ablegen, 3 später bis \d\d\.\d\d\., 4 Spam, 5 ja\./);
+  const viele = baueListe(Array.from({ length: 30 }, (_, i) => ({ thread: `thread${i + 1}`, kurz: 'k', thema: 't' })));
+  const z = bestaetigung(leseAntwort('1 ja 2 ja 3 ja 4 nein 5 nein 6 nein 7 später 8 später rest nein', viele));
+  assert.match(z, /^Verstanden: 30 Punkte \(ja 3, ablegen 25, später 2\)\./);
+  assert.ok(!z.includes('\n'));
+  const privat = temp();
+  merkeAntworten(privat, [1, 2, 3].map(i => ({ nr: i, thread: `thread${i}`, aktion: 'ja' })));
+  assert.equal(trageErledigtEin(privat, [1, 2].map(i => ({ thread: `thread${i}`, ok: true, ergebnis: i === 1 ? 'Entwurf liegt in Gmail' : 'abgelegt' })).concat([{ thread: 'thread3', ok: false, ergebnis: 'braucht Chat: Angebot' }])),
+    'Posteingang: 2 erledigt (1 Entwürfe liegen bereit), 1 Problem:\n3 ✗ braucht Chat: Angebot');
+  const privat2 = temp();
+  merkeAntworten(privat2, [{ nr: 1, thread: 'thread1', aktion: 'ja' }, { nr: 2, thread: 'thread2', aktion: 'nein' }]);
+  assert.equal(trageErledigtEin(privat2, [{ thread: 'thread1', ok: true, ergebnis: 'x' }, { thread: 'thread2', ok: true, ergebnis: 'y' }]), 'Posteingang: 2 erledigt, 0 Probleme');
+  assert.equal(trageErledigtEin(privat2, [{ thread: 'unbekannt', ok: true, ergebnis: 'x' }]), '', 'nichts Eintragbares: keine Nachricht');
+});
+
 test('Antworten merken, ersetzen, erledigt eintragen', () => {
   const privat = temp();
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'ja' }]);
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'nein' }]);
   assert.deepEqual(offeneAntworten(privat).map(a => a.aktion), ['nein']);
   const text = trageErledigtEin(privat, [{ thread: 'thread1', ok: true, ergebnis: 'abgelegt' }]);
-  assert.equal(text, 'Posteingang erledigt:\n1 ✓ abgelegt');
+  assert.equal(text, 'Posteingang: 1 erledigt, 0 Probleme');
   assert.equal(offeneAntworten(privat).length, 0);
 });
 
@@ -78,10 +138,10 @@ test('Skript liste: sendet im Buendel, haelt Nummern sonst fest', async () => {
   const gesendet = [];
   const deps = { env, senden: async x => gesendet.push(x.text), telegram: () => ({ ok: true, token: 't', chatId: '1' }) };
   const eintraege = JSON.stringify([{ thread: 'abcdef1', kurz: 'Frau K.', thema: 'Vinyl', art: 'antwort', vorschlag: 'Entwurf' }]);
-  assert.equal(await main(['liste'], { ...deps, stdin: eintraege, jetzt: new Date(2026, 11, 4, 7, 2) }), 0);
+  assert.equal(await main(['liste'], { ...deps, stdin: eintraege, jetzt: new Date(Date.UTC(2026, 11, 4, 7, 2)) }), 0);
   assert.equal(gesendet.length, 1);
   const andere = JSON.stringify([{ thread: 'zzzzzz9', kurz: 'X', thema: 'Y' }]);
-  assert.equal(await main(['liste'], { ...deps, stdin: andere, jetzt: new Date(2026, 11, 4, 9, 0) }), 0);
+  assert.equal(await main(['liste'], { ...deps, stdin: andere, jetzt: new Date(Date.UTC(2026, 11, 4, 9, 0)) }), 0);
   assert.equal(gesendet.length, 1);
   assert.equal(JSON.parse(fs.readFileSync(listePfad(privat), 'utf8')).punkte[0].thread, 'abcdef1');
   assert.equal(await main(['falsch'], deps), 2);
@@ -93,13 +153,13 @@ test('Vorpruefung: offene Antwort startet, neue Mail ausserhalb des Buendels war
   const env = { TP_PRIVAT_DIR: privat };
   const aus = [];
   const lauf = (gefunden, jetzt) => vorpruefung([], { env, jetzt, aus: t => aus.push(t), abfrage: async () => ({ gefunden }) });
-  await lauf(['a'], new Date(2026, 11, 4, 7, 1));
-  await vorpruefung(['--erledigt'], { env, jetzt: new Date(2026, 11, 4, 7, 20), aus: () => {} });
-  schreib(listePfad(privat), { ...liste, gesendet: new Date(2026, 11, 4, 7, 5).toISOString() });
-  await lauf(['a', 'b'], new Date(2026, 11, 4, 9, 0));
+  await lauf(['a'], new Date(Date.UTC(2026, 11, 4, 7, 1)));
+  await vorpruefung(['--erledigt'], { env, jetzt: new Date(Date.UTC(2026, 11, 4, 7, 20)), aus: () => {} });
+  schreib(listePfad(privat), { ...liste, gesendet: new Date(Date.UTC(2026, 11, 4, 7, 5)).toISOString() });
+  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 9, 0)));
   assert.match(aus.at(-1), /^NICHTS:.*nächsten Bündel/);
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'ja' }]);
-  await lauf(['a', 'b'], new Date(2026, 11, 4, 9, 30));
+  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 9, 30)));
   assert.match(aus.at(-1), /^START:.*Antwort/);
 });
 

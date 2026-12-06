@@ -253,7 +253,7 @@ test('Sekretaer-Bericht: eine Zeile mit Zahlen, nur wenn es etwas gibt, kein eig
   assert.equal(mit.belegZeile, 'Belege: 3 Belegvermerke gesetzt, 2 Vorschläge offen');
   assert.ok(!mit.befunde.some(b => /Beleg/.test(b.text)), 'kein Befund: loest keinen Versand aus');
   const text = formatiere({ befunde: [], belegZeile: mit.belegZeile, link: 'http://x', jetzt });
-  assert.deepEqual(text.split('\n').slice(1), ['Belege: 3 Belegvermerke gesetzt, 2 Vorschläge offen', 'http://x']);
+  assert.deepEqual(text.split('\n').slice(1).filter(Boolean), ['Belege: 3 Belegvermerke gesetzt, 2 Vorschläge offen', 'http://x']);
   assert.equal(bewerte({ ...leer, belegvermerke: { daten: null } }, { jetzt }).belegZeile, null);
   assert.equal(bewerte({ ...leer, belegvermerke: { daten: { gesetztJeTag: {}, vorschlaege: { versendet: 0, unterwegs: 4 } } } }, { jetzt }).belegZeile, null);
 });

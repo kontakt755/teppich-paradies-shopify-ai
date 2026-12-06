@@ -315,6 +315,8 @@
 .tp-ek__preis .tp-ek__preishinweis + .tp-ek__preishinweis, .tp-ek__inklusive + .tp-ek__preishinweis { margin-top: 6px; }
 .tp-ek__lieferzeit:has(~ .tp-lieferzeit--mass:not([hidden])) { display: none; }
 .tp-ek__preishinweis a { color: var(--tp-ek-ink); text-decoration: underline; text-underline-offset: 3px; }
+.tp-ek__uvp-ersparnis { margin: 4px 0 0; text-align: right; font-size: var(--tp-fs-sm); font-weight: 700; color: var(--tp-ink-2, #4a443f); font-variant-numeric: tabular-nums; }
+.tp-ek__uvp-ersparnis[hidden] { display: none; }
 .tp-ek__rechenzeile { margin: 2px 0 0; text-align: right; font-size: var(--tp-fs-xs); color: var(--tp-ek-muted); font-variant-numeric: tabular-nums; }
 
 /* Kaufknopf: der eine rote Knopf der Ansicht, 48 px hoch. Gesperrt bleibt er sichtbar

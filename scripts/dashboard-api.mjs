@@ -20,6 +20,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { musterAutomatikLauf, musterAutomatikAnzeige } from '../operations/lib/muster-bestellautomatik.mjs';
+import { zuschnittBittenLauf } from '../operations/lib/zuschnitt-bitte.mjs';
 import { vorbereitungStand } from '../operations/lib/bestellvorbereitung.mjs';
 import { arbeitsstand } from '../operations/lib/arbeitsstand.mjs';
 import { routinenStand } from '../operations/lib/routinen.mjs';
@@ -147,6 +148,9 @@ import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
+import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
+import { versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
+import { leseTelegram, sendeTelegram } from '../operations/lib/sekretaer.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
 import { privatDir, readJsonIfExists, leseFehler, readJsonGecacht } from './dashboard-api/json-lesen.mjs';
@@ -332,6 +336,9 @@ function mitMusterlager(modell, dir) {
   Object.defineProperty(modell, 'musterlagerStand', { value: stand, enumerable: false });
   return modell;
 }
+
+/** Unter diesem Namen stehen per Telegram gemeldete Sendungen im Verlauf (operations/lib/versand-vorbereitung.mjs). */
+const VERSAND_BEFEHL_ACTOR = 'Versandbefehl (Telegram)';
 
 export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
@@ -1338,7 +1345,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   const STILL_MAIL_TAGE = 10; // stilles Abhaken: Versandmail nur, wenn der Beleg hoechstens so alt ist
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
+  let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
+  let versandVorbereitungLauf = null; // Versand vorbereiten: ein Lauf zur Zeit (Befehle, Schnappschuss, Entwuerfe)
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
 
@@ -3358,6 +3367,24 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       return musterEntwurfLauf;
     },
 
+    /**
+     * Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): je bezahlter Bestellung mit Restposten/Lagerrolle EINE interne
+     * Mail an verkauf@ und die Laden-Aufgabe "Rolle schneiden". Schreibt nur seine Dateien unter sekretaer/ und die
+     * Aufgabenliste - nie auftragsstatus.json. Ohne Schalter (sekretaer/zuschnitt-bitte.json) wird nur vorbereitet.
+     */
+    zuschnittBitten({ senden = smtpSenden } = {}) {
+      if (zuschnittBitteLauf) return Promise.resolve({ status: 'laeuft' });
+      const dir = privatDirPath || privatDir();
+      zuschnittBitteLauf = zuschnittBittenLauf({
+        dir, jetzt: now(), senden,
+        holeDaten: () => {
+          const daten = this.kundenBestellungen();
+          return { daten, statusAlle: daten.verfuegbar ? { positionen: leseAktuellenStatus(auftragsstatusPfad(dir)) } : null };
+        },
+      }).finally(() => { zuschnittBitteLauf = null; });
+      return zuschnittBitteLauf;
+    },
+
     async musterBestellungenAutomatisch({ probe = false, senden = smtpSenden } = {}) {
       const dir = privatDirPath || privatDir();
       return musterAutomatikLauf({ dir, kontext: () => this._lieferantenKontext(), katalog: () => this._lexikonProdukte(), jetzt: now(), probe, senden });
@@ -3465,6 +3492,103 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         pakete:stand.pakete.map(p=>({...p,vergleich:packVergleich(p,tarif,{zielPlz:auftrag.details?.lieferadresse?.plz,abholPlz})})),portale};
     },
 
+    /** Packwerte aus Artikeldaten (Lexikon) und der Bestellposition - fuer "Versand vorbereiten". */
+    _versandPackFuer(dir) {
+      let katalog = [];
+      try { katalog = this._lexikonProdukte(); } catch { /* ohne Artikeldaten bleibt "bitte messen" */ }
+      let rohAuftraege = [];
+      try { rohAuftraege = exportOrders(readJsonGecacht(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []; } catch { /* dito */ }
+      const positionenVon = (a) => (Array.isArray(a?.lineItems) ? a.lineItems : Array.isArray(a?.lineItems?.nodes) ? a.lineItems.nodes
+        : Array.isArray(a?.lineItems?.edges) ? a.lineItems.edges.map(e => e.node).filter(Boolean) : []);
+      return (p, auftrag) => {
+        const roh = positionenVon(rohAuftraege.find(a => a?.id === auftrag.id)).filter(x => x?.id === p.lineItemId);
+        const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
+        const daten = packhilfeDaten({ position: p, rohPosition: roh.length === 1 ? roh[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
+        // Ohne Rollenkern, 2 cm Zugabe: derselbe Vorschlag wie im Kettler-Dialog. Gewicht ohne Verpackung - der Mensch wiegt nach.
+        const r = berechnePackhilfe([{ id: p.lineItemId, ...daten }], { kernCm: 0, zugabeCm: 2, verpackungKg: null });
+        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: r.bruttogewichtKg ?? r.produktgewichtKg, quelle: 'Artikeldaten (ohne Verpackung, bitte nachwiegen)' };
+      };
+    },
+
+    _versandVorbereitungKandidaten(dir, k = this._lieferantenKontext()) {
+      if (!k.modell) return { modell: null, kandidaten: [], hinweis: k.hinweis || 'Bestelldaten fehlen.' };
+      const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
+      const kandidaten = versandKandidaten({ privat: dir, jetzt: now(), auftraege: k.modell.auftraege, statusAlle: k.statusAlle, packFuer: this._versandPackFuer(dir), tarif, abholPlz: VERSAND_LADEN.plz });
+      return { modell: k.modell, kandidaten, tarif: Boolean(tarif) };
+    },
+
+    /**
+     * "Versand vorbereiten" (Inhaber 06.12.2026): Bestellungen, deren Ware wir selbst verschicken, mit Wegvorschlag,
+     * Kopierblock (GLS/DHL) bzw. Speditionstext (GEL/Spedition) und Portal-Link. Gebucht wird ueber den
+     * vorhandenen Schritt "raus" (POST aktion "schritt", mit Sendungsnummer) - nichts Neues im Schreibpfad.
+     * Betraege der Kostenvergleiche sehen nur Inhaber und der Notzugang.
+     */
+    einkaufVersandVorbereitung(benutzer = null) {
+      const dir = privatDirPath || privatDir();
+      const mitKosten = !benutzer || benutzer.rolle === 'inhaber';
+      const stand = this._versandVorbereitungKandidaten(dir);
+      if (!stand.modell) return { verfuegbar: false, hinweis: stand.hinweis, kandidaten: [] };
+      const konfig = leseVersandPortale(dir);
+      const kandidaten = stand.kandidaten.map((c) => {
+        const auftrag = stand.modell.auftraege.find(a => a.id === c.orderId);
+        const wegName = c.weg?.weg || null;
+        const weg = mitKosten ? c.weg : { ...c.weg, grund: c.weg.grundOhneKosten ?? c.weg.grund, kosten: null };
+        const sped = ['GEL', 'Spedition'].includes(wegName) ? speditionsText({ auftrag, kandidat: c, jetzt: now(), ladenTelefon: konfig.ladenTelefon }) : null;
+        return {
+          ...c, weg, portal: wegName ? konfig.portale[wegName] || null : null,
+          unterlagen: c.bereit ? {
+            kopierBlock: kopierBlock({ auftrag, kandidat: c }),
+            spedition: sped ? { betreff: sped.betreff, text: sped.text, fehlt: sped.fehlt } : null,
+            auftragsmailDa: Boolean(konfig.auftragsmail[wegName] || konfig.auftragsmail.Spedition),
+          } : null,
+        };
+      });
+      return { verfuegbar: true, stand: now().toISOString(), mitKosten, tarifVorhanden: stand.tarif, entwuerfeLink: ENTWUERFE_LINK, kandidaten };
+    },
+
+    /**
+     * Minutentakt (scripts/serve-dashboard.mjs): Telegram-Befehle abarbeiten ("V3 GLS 123", "V3 abgeholt") ueber
+     * auftragsSchrittSetzen (lokaler Schritt "raus", dann Shopify-Versand mit Sendungsnummer und Kundenmail), danach
+     * Schnappschuss fuer den Sekretaer-Bericht und - nur bei GEL/Spedition mit hinterlegter Auftragsmail - Gmail-Entwuerfe.
+     * Ein Lauf zur Zeit. Schreiber auf auftragsstatus.json bleibt dieser Dienst; gesendet wird nie, nur Entwurf.
+     * Rueckmeldung an Telegram nur zu Befehlen, ohne Namen und Adressen. Rueckgabe: nur Zahlen.
+     */
+    versandVorbereitungNachziehen({ senden = sendeTelegram } = {}) {
+      if (versandVorbereitungLauf) return Promise.resolve({ uebersprungen: true });
+      const dir = privatDirPath || privatDir();
+      versandVorbereitungLauf = (async () => {
+        const ergebnis = { befehle: 0, kandidaten: 0, entwuerfe: 0, fehler: [] };
+        let k = this._lieferantenKontext();
+        if (!k.modell) return { ...ergebnis, uebersprungen: true };
+        const { ergebnisse } = await versandBefehleAbarbeiten({
+          privat: dir, jetzt: now(), auftraege: k.modell.auftraege, statusAlle: k.statusAlle,
+          buche: ({ orderId, lineItemIds, dienst, nummer, abgeholt, notiz }) => auftragsSchrittSetzen(
+            { orderId, schritt: 'raus', lineItemIds, notiz, versand: abgeholt ? { benachrichtigen: false } : { sendungsnummer: nummer, versanddienst: dienst, benachrichtigen: true } },
+            null, VERSAND_BEFEHL_ACTOR),
+        });
+        ergebnis.befehle = ergebnisse.length;
+        if (ergebnisse.length) {
+          audit({ actor: VERSAND_BEFEHL_ACTOR, action: 'versand-befehle', anzahl: ergebnisse.length, status: ergebnisse.map(e => e.status) });
+          const tg = leseTelegram(dir);
+          if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: befehlRueckmeldung(ergebnisse) }); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+        }
+        // Nach den Buchungen neu lesen: was gerade raus ging, ist kein Kandidat mehr.
+        k = this._lieferantenKontext();
+        const stand = this._versandVorbereitungKandidaten(dir, k);
+        ergebnis.kandidaten = stand.kandidaten.length;
+        const vorb = await versandBereiteVor({
+          privat: dir, kandidaten: stand.kandidaten, auftraege: stand.modell?.auftraege || [], jetzt: now(),
+          zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
+        });
+        ergebnis.entwuerfe = vorb.entwuerfe;
+        ergebnis.fehler.push(...vorb.fehler);
+        for (const f of ergebnis.fehler) logFehler('versand-vorbereitung', f);
+        return ergebnis;
+      })().catch((e) => { logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]); return { uebersprungen: true, fehler: [String(e?.message || e).split('\n')[0]] }; })
+        .finally(() => { versandVorbereitungLauf = null; });
+      return versandVorbereitungLauf;
+    },
+
     /** Auftragsfluss-Status je Position, rein lokal (nie im Repository). */
     einkaufAuftragsstatus() {
       const dir = privatDirPath || privatDir();
@@ -3545,6 +3669,28 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Bis zu den lokalen Writes kein await: Vorpruefung und Uebernahmesperre werden
       // im selben JS-Schritt frisch gelesen; asynchron bleibt nur die bestehende Versandbuchung.
       const { orderId, lineItemId, status, lieferantBestellnummer, notiz, aktion } = payload || {};
+      // Versand vorbereiten: "Unterlagen geholt" (Kopieren) und "Entwurf anlegen" - buchen nie, senden nie.
+      if (aktion === 'versandVorbereitet') {
+        if (!['kopiert', 'entwurf'].includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert oder entwurf) sind Pflicht');
+        const dirV = privatDirPath || privatDir();
+        const kV = this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
+        versandMarkiereVorbereitet(dirV, String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : null, { jetzt: now(), kandidat: kV });
+        return { ok: true };
+      }
+      if (aktion === 'versandEntwurf') {
+        const dir = privatDirPath || privatDir();
+        const stand = this._versandVorbereitungKandidaten(dir);
+        const c = stand.kandidaten.find(x => x.orderId === orderId);
+        if (!c?.bereit) throw new ApiError(404, 'Diese Bestellung ist nicht versandbereit.');
+        if (!['GEL', 'Spedition'].includes(c.weg?.weg)) throw new ApiError(409, 'Einen Speditionsentwurf gibt es nur bei GEL oder Spedition.');
+        const pf = lesePostfach(postfachPfad(dir));
+        if (!pf.zugang) throw new ApiError(409, 'Kein Postfach-Zugang eingerichtet – der Entwurf kann nicht angelegt werden. Den Text kannst du kopieren.');
+        let r;
+        try { r = await legeSpeditionsEntwurfAn({ privat: dir, kandidat: c, auftrag: stand.modell.auftraege.find(a => a.id === orderId), zugang: pf.zugang, jetzt: now() }); } catch (e) { throw new ApiError(502, `Entwurf nicht angelegt: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`); }
+        if (!r.ok) throw new ApiError(409, r.grund === 'keine-adresse' ? 'Die Adresse der Spedition ist noch nicht hinterlegt (versandkosten/portale.json, Feld auftragsmail). Den Text kannst du kopieren.' : 'Entwurf nicht möglich.');
+        audit({ actor, action: 'versand-entwurf', orderId, weg: c.weg.weg });
+        return { ok: true, schon: Boolean(r.schon), entwuerfeLink: ENTWUERFE_LINK };
+      }
       if (aktion === 'kettelversand') {
         const dir=privatDirPath || privatDir(), k=this._lieferantenKontext();
         try {

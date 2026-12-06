@@ -141,3 +141,66 @@ test('Auszug per Telegram: ohne Zugang kein Abruf; Netzfehler zeigt keinen Token
   await assert.rejects(auszugAbholen({ privat, iban: EIGEN, holen, telegram: { ok: true, token: TOKEN, chatId: CHAT } }), e => !e.message.includes(TOKEN));
   assert.equal(leseOffset(privat), 0);
 });
+
+// ---------------------------------------------------------------- Versand- und Bestellbefehle (Sekretaer 2.0)
+
+const textNachricht = (update_id, text) => ({ update_id, message: { message_id: update_id * 10, chat: { id: Number(CHAT) }, text } });
+
+/** Bestell-Assistent-Attrappe: merkt Aufrufe, liefert Rueckmeldungen aus einer Liste. */
+function fakeBestell({ nummern = [3], meldungen = [] } = {}) {
+  const gemerkt = [];
+  return {
+    gemerkt, meldungen,
+    leseVorschlagsDatei: () => ({ vorschlaege: nummern.map(nr => ({ nr })) }),
+    erkenneBefehl: (text, { bekannt }) => {
+      const m = /\bB(\d+)\s+(\w+)/i.exec(text);
+      if (!m) return { erkannt: false, befehle: [], unklar: [] };
+      const nr = Number(m[1]);
+      if (!bekannt.includes(nr)) return { erkannt: true, befehle: [], unklar: [{ nr, kennung: `B${nr}`, grund: `Die Nummer B${nr} kenne ich nicht.` }] };
+      return { erkannt: true, befehle: [{ nr, kennung: `B${nr}`, aktion: m[2].toLowerCase() === 'ja' ? 'ja' : 'selbst' }], unklar: [] };
+    },
+    merkeEntscheidung: (_privat, b) => { gemerkt.push(b); return { ok: true, text: `${b.kennung}: verstanden (${b.aktion}).` }; },
+    rueckmeldungen: (_privat, { nach } = {}) => meldungen.filter(e => !nach || e.am > nach),
+  };
+}
+
+test('Telegram: „V3 GLS …“ wird als Versandbefehl abgelegt und quittiert, doppelt nicht noch einmal', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([textNachricht(1, 'V3 GLS 12345678901'), textNachricht(2, 'V3 GLS 12345678901')], {});
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: null });
+  assert.equal(r.versand, 2);
+  assert.match(f.gesendet[0].text, /^V3: GLS 12345678901 angenommen/);
+  assert.match(f.gesendet[1].text, /war schon angenommen/);
+  const befehle = JSON.parse(fs.readFileSync(path.join(privat, 'sekretaer', 'versand-befehle.json'), 'utf8'));
+  assert.equal(befehle.length, 1);
+});
+
+test('Telegram: „B3 ja“ geht an den Bestell-Assistenten, unbekannte Nummer bekommt Grund, sonst nichts bestellt', async () => {
+  const privat = privatOrdner();
+  const ba = fakeBestell();
+  const f = fakeTelegram([textNachricht(1, 'B3 ja'), textNachricht(2, 'B9 ja'), textNachricht(3, 'Notiz: B3 Regal aufräumen')], {});
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(r.bestellung, 2);
+  assert.deepEqual(ba.gemerkt.map(b => [b.nr, b.aktion]), [[3, 'ja']]);
+  assert.match(f.gesendet[0].text, /B3: verstanden \(ja\)/);
+  assert.match(f.gesendet[1].text, /B9 kenne ich nicht\. Nichts bestellt\./);
+  assert.equal(r.notizbuch, 1, 'Notizen gehen vor');
+});
+
+test('Telegram: Ergebnisse des Bestell-Assistenten werden genau einmal nachgemeldet, alte beim ersten Lauf nicht', async () => {
+  const privat = privatOrdner();
+  const ba = fakeBestell({ meldungen: [{ am: '2026-12-06T08:00:00.000Z', art: 'bestellt', text: 'B1 · #1001: alt' }] });
+  const leer = () => fakeTelegram([], {});
+  let f = leer();
+  await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(f.gesendet.length, 0, 'erster Lauf flutet nicht');
+  ba.meldungen.push({ am: '2026-12-06T09:00:00.000Z', art: 'bestellt', text: 'B2 · #1002: bestellt bei Lieferant A' }, { am: '2026-12-06T09:01:00.000Z', art: 'unklar', text: 'B3 · #1003: Mailversand nicht sicher bestätigt' });
+  f = leer();
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(r.bestellErgebnisse, 2);
+  assert.equal(f.gesendet.length, 1);
+  assert.match(f.gesendet[0].text, /^Bestellungen:\n✓ B2 · #1002: bestellt bei Lieferant A\n✗ B3/);
+  f = leer();
+  await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(f.gesendet.length, 0, 'nichts doppelt');
+});

@@ -270,15 +270,21 @@
   // Shopify-Filter der Seite (Filterleiste von main-collection, ?filter.…) plus Farbrichtung
   // der Schnellauswahl. Die Farbrichtung ersetzt einen Farbfilter der Leiste, sonst
   // verknuepfte Shopify beide mit "oder".
+  // Raum (Inhaber 2026-12-06) ist der Shopify-Filter "Zimmer" (Metafeld custom.zimmer,
+  // Metaobjekte); er ersetzt ebenso einen Zimmerfilter der Leiste.
   var FARBFILTER = 'filter.v.t.shopify.color-pattern';
-  function anfrageFilter(suche, farbIds) {
+  var RAUMFILTER = 'filter.p.m.custom.zimmer';
+  function anfrageFilter(suche, farbIds, raumIds) {
+    raumIds = raumIds || [];
     var sp = new URLSearchParams();
     new URLSearchParams(suche || '').forEach(function (wert, name) {
       if (name.indexOf('filter.') !== 0) return;
       if (farbIds.length && name === FARBFILTER) return;
+      if (raumIds.length && name === RAUMFILTER) return;
       sp.append(name, wert);
     });
     farbIds.forEach(function (id) { sp.append(FARBFILTER, 'gid://shopify/TaxonomyValue/' + id); });
+    raumIds.forEach(function (id) { sp.append(RAUMFILTER, 'gid://shopify/Metaobject/' + id); });
     return sp.toString();
   }
 
@@ -393,12 +399,17 @@
       var ids = r ? String(r.getAttribute('data-tp-farben') || '') : '';
       return ids ? ids.split(',').filter(Boolean) : [];
     }
+    function raumIds() {
+      var r = gewaehlt('raum');
+      var ids = r ? String(r.getAttribute('data-tp-raeume') || '') : '';
+      return ids ? ids.split(',').filter(Boolean) : [];
+    }
     function artWahl() {
       var r = gewaehlt('art');
       return r ? String(r.value || '') : '';
     }
     function auswahlAktiv() {
-      return !!(farbIds().length || artWahl() || hatSeitenFilter(window.location.search));
+      return !!(farbIds().length || raumIds().length || artWahl() || hatSeitenFilter(window.location.search));
     }
 
     // ---- Weitere Masse ----
@@ -588,7 +599,7 @@
         var mt = masstext(masse) + (hinweis ? ' (' + hinweis + ')' : '');
         var ihre = auswahlAktiv() ? ' Ihrer Auswahl' : '';
         var text;
-        if (!auswahl.length) text = 'Keine Qualität passt zu Ihrer Auswahl. Wählen Sie bei Farbe oder Art „Alle“.';
+        if (!auswahl.length) text = 'Keine Qualität passt zu Ihrer Auswahl. Wählen Sie bei Farbe, Art oder Raum „Alle“.';
         else if (masse.length > 1) text = passend.length
           ? passend.length + ' von ' + auswahl.length + ' Qualitäten' + ihre + ' gibt es in allen ' + masse.length + ' Maßen (' + mt + ') – zusammen ab ' + euro(passend[0].r.summe) + ', günstigste zuerst.'
           : 'Für alle ' + masse.length + ' Maße (' + mt + ') passt keine Qualität' + ihre + '. Probieren Sie kleinere Maße oder rufen Sie uns an.';
@@ -631,7 +642,7 @@
     function rechnen(masse, scrollen, hinweis) {
       var nr = ++lauf;
       aktuell = { masse: masse, hinweis: hinweis };
-      var filter = anfrageFilter(window.location.search, farbIds());
+      var filter = anfrageFilter(window.location.search, farbIds(), raumIds());
       if (!filter) { anwenden(teppiche, masse, scrollen, hinweis); return; }
       root.setAttribute('aria-busy', 'true');
       holen(filter).then(function (bestand) {
@@ -697,14 +708,14 @@
 
     function auswahlSpeichern() {
       try {
-        sessionStorage.setItem(SPEICHER_WAHL, JSON.stringify({ farbe: (gewaehlt('farbe') || {}).value || '', art: artWahl() }));
+        sessionStorage.setItem(SPEICHER_WAHL, JSON.stringify({ farbe: (gewaehlt('farbe') || {}).value || '', art: artWahl(), raum: (gewaehlt('raum') || {}).value || '' }));
       } catch (e) { /* ohne Speicher geht es auch */ }
     }
     function auswahlLesen() {
       try {
         var s = JSON.parse(sessionStorage.getItem(SPEICHER_WAHL) || 'null');
         if (!s) return;
-        ['farbe', 'art'].forEach(function (name) {
+        ['farbe', 'art', 'raum'].forEach(function (name) {
           if (!s[name]) return;
           var r = root.querySelector('[data-tp-rechner-wahl="' + name + '"][value="' + s[name] + '"]');
           if (r) r.checked = true;

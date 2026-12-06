@@ -19,6 +19,7 @@ import { shopwache } from '../ansichten/shopwache.mjs';
 import { verwirfMusterwirkung } from '../ansichten/kunden/musterwirkung.mjs';
 import { verwirfHeuteDaten } from '../ansichten/heute/daten.mjs';
 import { verwirfVersandtarif } from '../ansichten/einkauf/versandkosten.mjs';
+import { verwerfeVersandVorbereiten } from '../ansichten/einkauf/versand-vorbereiten.mjs';
 import { belege } from '../ansichten/einkauf/belege.mjs';
 import { shopifyAbgleich } from '../ansichten/einkauf/shopify-abgleich.mjs';
 import { NACHZIEHEN_ART } from '../lib/stoerungen.mjs';
@@ -204,6 +205,7 @@ export async function aktualisierenNow() {
  */
 export function verwirfDatenspeicher() {
   verwirfVersandtarif();
+  verwerfeVersandVorbereiten();
   Object.assign(einkauf, {
     bestellungen: null, produktstatus: null, produktstatusKey: null,
     auftragsstatus: null, kennzahlen: null, lieferanten: null,
