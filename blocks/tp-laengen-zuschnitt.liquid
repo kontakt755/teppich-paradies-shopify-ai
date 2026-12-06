@@ -142,7 +142,8 @@
 -%}
 
 {%- if tp_lz_ok -%}
-  <div class="tp-ek tp-lz" id="tp-lz-{{ tp_lz_id }}" data-tp-lz {{ block.shopify_attributes }}>
+  {%- comment -%} Laeufer: tp-kaufweg macht den Rechner fuer die Kaufleiste (assets/sticky-add-to-cart.js) auffindbar. {%- endcomment -%}
+  <div class="tp-ek tp-lz{% if tp_lz_laeufer %} tp-kaufweg{% endif %}" id="tp-lz-{{ tp_lz_id }}" data-tp-lz {{ block.shopify_attributes }}>
     <div class="tp-ek__schritt" data-schritt="mass">
       {%- comment -%} Die Zaehlung beginnt hier: davor steht kein nummerierter Schritt. {%- endcomment -%}
       {% render 'tp-step-heading', number: 1, label: block.settings.titel_masse %}

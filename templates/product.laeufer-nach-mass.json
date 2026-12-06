@@ -26,7 +26,7 @@
             "thumbnail_position": "bottom",
             "thumbnail_width": 64,
             "thumbnail_radius": 6,
-            "aspect_ratio": "1",
+            "aspect_ratio": "adapt",
             "constrain_to_viewport": true,
             "media_fit": "contain",
             "media_radius": 8,
@@ -203,7 +203,8 @@
                 "value_text_color": "#000000",
                 "key_font_size": 14,
                 "key_font_weight": "600",
-                "value_font_size": 14
+                "value_font_size": 14,
+                "hide_rollenbreite": true
               },
               "blocks": {}
             },
@@ -360,11 +361,11 @@
             "tp_aktion_hinweis",
             "divider_VJhene",
             "tp_groessen_auswahl",
-            "ai_gen_block_b888d9b_CJbJ8X",
             "tp_farb_dropdown",
             "variant_picker_R3rGDr",
             "tp_farbanzeige_tp1",
             "tp_laengen_zuschnitt",
+            "ai_gen_block_b888d9b_CJbJ8X",
             "buy_buttons_eYQEYi",
             "tp_bewertungsbeleg_zubehoer",
             "tp_service_links_sales1",

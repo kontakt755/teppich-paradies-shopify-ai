@@ -117,7 +117,7 @@
   {%- if tmf_f2 != blank -%}{%- unless tmf_erste -%},{%- endunless -%}{"@type":"Question","name":{{ tmf_f2 | json }},"acceptedAnswer":{"@type":"Answer","text":{{ tmf_a2 | json }}}}{%- assign tmf_erste = false -%}{%- endif -%}
   {%- if tmf_f3 != blank -%}{%- unless tmf_erste -%},{%- endunless -%}{"@type":"Question","name":{{ tmf_f3 | json }},"acceptedAnswer":{"@type":"Answer","text":{{ tmf_a3 | json }}}}{%- endif -%}
 {%- else -%}
-  {%- if tmf_f1 != blank -%}<h3 class="tp-mf__frage">{{ tmf_f1 | escape }}</h3><p class="tp-mf__antwort">{{ tmf_a1 | escape }}</p>{%- endif -%}
-  {%- if tmf_f2 != blank -%}<h3 class="tp-mf__frage">{{ tmf_f2 | escape }}</h3><p class="tp-mf__antwort">{{ tmf_a2 | escape }}</p>{%- endif -%}
-  {%- if tmf_f3 != blank -%}<h3 class="tp-mf__frage">{{ tmf_f3 | escape }}</h3><p class="tp-mf__antwort">{{ tmf_a3 | escape }}</p>{%- endif -%}
+  {%- if tmf_f1 != blank -%}<details class="tp-mf__item"><summary class="tp-mf__frage">{{ tmf_f1 | escape }}</summary><p class="tp-mf__antwort">{{ tmf_a1 | escape }}</p></details>{%- endif -%}
+  {%- if tmf_f2 != blank -%}<details class="tp-mf__item"><summary class="tp-mf__frage">{{ tmf_f2 | escape }}</summary><p class="tp-mf__antwort">{{ tmf_a2 | escape }}</p></details>{%- endif -%}
+  {%- if tmf_f3 != blank -%}<details class="tp-mf__item"><summary class="tp-mf__frage">{{ tmf_f3 | escape }}</summary><p class="tp-mf__antwort">{{ tmf_a3 | escape }}</p></details>{%- endif -%}
 {%- endif -%}

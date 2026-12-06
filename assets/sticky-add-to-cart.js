@@ -279,7 +279,7 @@ class StickyAddToCartComponent extends Component {
       });
       // Der Einfass-Konfigurator meldet seine Masse nicht am Kaufweg: Eingaben
       // direkt hoeren, damit "Masse eingeben" zum Feldzustand passt.
-      if (kaufweg.hasAttribute('data-tp-ek') && this.#ekKaufweg !== kaufweg) {
+      if ((kaufweg.hasAttribute('data-tp-ek') || kaufweg.hasAttribute('data-tp-lz')) && this.#ekKaufweg !== kaufweg) {
         this.#ekKaufweg = kaufweg;
         kaufweg.addEventListener('input', () => this.#syncTargetState(), { signal: this.#abortController.signal });
       }
@@ -333,7 +333,11 @@ class StickyAddToCartComponent extends Component {
         // Kaufweg gesetzt), es fehlt nur die Laenge. Raummass ohne Breite und
         // der Konfigurator brauchen beide Masse.
         const nurLaenge = !target.closest('[data-tp-ek]') && Boolean(target.closest('.tp-kaufweg')?.getAttribute('data-tp-breite'));
-        label.textContent = nurLaenge ? 'Länge eingeben' : 'Maße eingeben';
+        // Nur vorbelegtes Einstiegsmass (Felder sind gefuellt, der Konfigurator
+        // zeigt schon "In den Warenkorb"): "Maße prüfen" statt "Maße eingeben",
+        // damit Leiste und Knopf im Text sich nicht widersprechen.
+        const vorbelegt = Boolean(target.closest('[data-tp-ek]')?.hasAttribute('data-tp-ek-vorbelegt'));
+        label.textContent = target.closest('[data-tp-lz]') ? 'Länge eingeben' : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
       } else if (usable && text) {
         label.textContent = text;
       } else {
@@ -353,7 +357,7 @@ class StickyAddToCartComponent extends Component {
       const kaufweg = target.closest('.tp-kaufweg');
       const total = kaufweg?.querySelector('[data-total]');
       const totalText = (total?.textContent || '').trim();
-      if (target.closest('[data-tp-ek]') || !usable || !totalText || totalText === '–') {
+      if (target.closest('[data-tp-ek], [data-tp-lz]') || !usable || !totalText || totalText === '–') {
         priceElement.style.display = 'none';
       } else {
         priceElement.textContent = totalText;
@@ -399,7 +403,12 @@ class StickyAddToCartComponent extends Component {
     const kaufweg = target?.closest('.tp-kaufweg');
     if (!kaufweg) return '';
     let feld;
-    if (kaufweg.hasAttribute('data-tp-ek')) {
+    if (kaufweg.hasAttribute('data-tp-lz')) {
+      // Laeufer-Zuschnitt: Preisblock steht nur bei gueltiger Eingabe (nicht verborgen).
+      const rechnung = kaufweg.querySelector('[data-rechnung]');
+      if (target.disabled || !rechnung || rechnung.closest('[hidden]')) return '';
+      feld = rechnung.querySelector('[data-summe]');
+    } else if (kaufweg.hasAttribute('data-tp-ek')) {
       // Einfass-Konfigurator: Preisblock und Knopf sind nur bei gueltigem Mass da.
       const rechnung = kaufweg.querySelector('[data-rechnung]');
       if (target.hidden || !rechnung || rechnung.closest('[hidden]')) return '';
@@ -505,6 +514,11 @@ class StickyAddToCartComponent extends Component {
       ? productForm.querySelector('[ref="addToCartButton"]')
       : (this.#getPackageSelector() ?? this.#getKaufweg())?.querySelector('[data-add-to-cart]');
 
+    if (!button) {
+      // Laeufer-Zuschnitt (blocks/tp-laengen-zuschnitt.liquid): eigener Knopf [data-cta]
+      const lz = this.#getKaufweg();
+      if (lz?.hasAttribute('data-tp-lz')) return /** @type {HTMLButtonElement | null} */ (lz.querySelector('[data-cta]'));
+    }
     return /** @type {HTMLButtonElement | null} */ (button ?? null);
   }
 
@@ -520,6 +534,12 @@ class StickyAddToCartComponent extends Component {
     if (ekFeld) {
       ekFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
       ekFeld.focus({ preventScroll: true });
+      return;
+    }
+    const lzFeld = this.#lzLaengenFeld(target);
+    if (lzFeld) {
+      lzFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      lzFeld.focus({ preventScroll: true });
       return;
     }
     // Der Rechner markiert das fehlende Feld, nennt es und scrollt dorthin;
@@ -570,7 +590,7 @@ class StickyAddToCartComponent extends Component {
    * @param {HTMLButtonElement | null} target
    */
   #targetIncomplete(target) {
-    if (this.#ekMassFeld(target)) return true;
+    if (this.#ekMassFeld(target) || this.#lzLaengenFeld(target)) return true;
     const kaufweg = target?.closest('.tp-kaufweg');
     return Boolean(
       target &&
@@ -581,6 +601,20 @@ class StickyAddToCartComponent extends Component {
         kaufweg.hasAttribute('data-tp-laenge') &&
         kaufweg.getAttribute('data-tp-laenge') === ''
     );
+  }
+
+  /**
+   * Laeufer-Zuschnitt, dem die Laenge fehlt: sein Knopf ist gesperrt und
+   * nennt "Bitte Laenge eingeben/pruefen". Liefert dann das Laengenfeld, sonst
+   * null (auch waehrend des Warenkorb-Aufrufs und bei anderen Sperrgruenden
+   * wie fehlender Einfassung - dort zeigt die Leiste nur den Knopftext).
+   * @param {HTMLButtonElement | null} target
+   * @returns {HTMLInputElement | null}
+   */
+  #lzLaengenFeld(target) {
+    const lz = target?.closest('[data-tp-lz]');
+    if (!lz || !target.disabled || !/^Bitte Länge/.test((target.textContent || '').trim())) return null;
+    return /** @type {HTMLInputElement | null} */ (lz.querySelector('[data-laenge]'));
   }
 
   /**
