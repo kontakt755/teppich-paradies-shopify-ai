@@ -12,7 +12,7 @@ import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
   bestellPfade, leseVorschlagsDatei, postfachAbgleich,
 } from '../lib/bestell-assistent.mjs';
-import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte } from '../lib/bestell-postfachabgleich.mjs';
+import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte, postfachBefund, MAX_TREFFER_JE_SUCHE } from '../lib/bestell-postfachabgleich.mjs';
 
 // Nur erfundene Daten: Pseudonyme (Lieferant A/B, *.example), erfundene Kunden.
 const JETZT = new Date('2026-12-06T10:00:00Z');
@@ -78,7 +78,7 @@ function umgebung(t, { orders = null, stamm = stammdaten() } = {}) {
   u.schalter = (wert = { aktiv: true, bccBis: '2026-12-20' }) => u.json(u.pfade.konfig, wert);
   /** Ergebnis des Postfach-Abgleichs ablegen: alle Bestellungen des Modells geprueft, `treffer` je Nummer. */
   u.postfachCache = ({ treffer = {}, am = JETZT, geprueft = null } = {}) =>
-    u.json(postfachTrefferPfad(privat), { version: 1, geprueftAm: am.toISOString(), geprueft: geprueft ?? u.modell.auftraege.map(a => a.name), treffer });
+    u.json(postfachTrefferPfad(privat), { version: 2, geprueftAm: am.toISOString(), geprueft: geprueft ?? u.modell.auftraege.map(a => a.name), abgedeckt: ['A', 'B'], treffer });
   u.postfachCache();
   u.vorschlaege = (jetzt = JETZT) => vorschlaege({ privat, jetzt, kontext: u.kontext });
   u.lauf = (extra = {}) => bestellLauf({ privat, kontext: u.kontext, jetzt: JETZT, senden: u.senden, postfach: u.postfach, ...extra });
@@ -694,4 +694,40 @@ test('Mailkopf: codierter Betreff und Anzeigename mit fremder Adresse', () => {
   assert.equal(k.subject, 'Auftr.-Best. KOM:#1001');
   const karte = domainKarte(stammdaten());
   assert.equal(ordneMailZu(k, { nummer: '#1001', karte }), null, 'der Anzeigename zaehlt nie');
+});
+
+test('Postfach-Abgleich: mehr Treffer als die Grenze -> Nummer bleibt ungeprueft, kein Vorschlag', async t => {
+  const u = umgebung(t);
+  const mails = Array.from({ length: MAX_TREFFER_JE_SUCHE + 1 }, (_, i) => ({ kopf: kopf({ betreff: `Rundschreiben ${i}`, von: 'info@lieferant-a.example', an: 'buero@teppich-paradies.example' }) }));
+  const { sitzung } = attrappe(mails);
+  const r = await postfachAbgleich({ privat: u.privat, kontext: u.kontext, jetzt: JETZT, sitzung, zugangLesen: zugangOk });
+  assert.ok(r.unvollstaendig >= 1);
+  const d = JSON.parse(fs.readFileSync(postfachTrefferPfad(u.privat), 'utf8'));
+  assert.equal(d.geprueft.includes('#1001'), false);
+  assert.equal(u.finde(u.vorschlaege(), '#1001').nurHinweis, true);
+});
+
+test('Postfach-Abgleich: Freemail-Bestelladresse wird genau gesucht und erkannt; Lieferant ohne Adresse gilt als ungeprueft', async t => {
+  const stamm = stammdaten(x => { x.lieferanten.A.ware.mail = 'lieferant.a@gmail.com'; x.lieferanten.A.muster.mail = 'lieferant.a@gmail.com'; return x; });
+  const karte = domainKarte(stamm);
+  assert.equal(karte.domains.has('gmail.com'), false, 'Freemail-Domain nie als Ganzes');
+  assert.deepEqual([...karte.adressen.get('lieferant.a@gmail.com')], ['A']);
+  assert.deepEqual([...karte.abgedeckt].sort(), ['A', 'B']);
+  const k = kopfAuswerten(Buffer.from('From: buero@teppich-paradies.example\r\nTo: Lieferant <lieferant.a@gmail.com>\r\nSubject: Bestellung #1001\r\n\r\n'));
+  assert.deepEqual(ordneMailZu(k, { nummer: '#1001', karte }), [{ art: 'gesendet', lieferant: 'A' }]);
+  const fremd = kopfAuswerten(Buffer.from('From: buero@teppich-paradies.example\r\nTo: jemand.anders@gmail.com\r\nSubject: Bestellung #1001\r\n\r\n'));
+  assert.equal(ordneMailZu(fremd, { nummer: '#1001', karte }), null, 'andere Freemail-Adresse zaehlt nicht');
+  // Ergebnis ohne A in "abgedeckt": A gilt als ungeprueft, B nicht betroffen.
+  const daten = { geprueftAm: JETZT.toISOString(), geprueft: ['#1001'], abgedeckt: ['B'], treffer: {} };
+  assert.equal(postfachBefund(daten, '#1001', 'A', JETZT).geprueft, false);
+  assert.equal(postfachBefund(daten, '#1001', 'B', JETZT).geprueft, true);
+  assert.equal(postfachBefund({ ...daten, abgedeckt: null }, '#1001', 'B', JETZT).geprueft, false, 'altes Ergebnis ohne Abdeckung gilt nicht');
+});
+
+test('Postfach-Abgleich: eine Mail an zwei Lieferanten zaehlt fuer beide', () => {
+  const karte = domainKarte(stammdaten());
+  const k = kopfAuswerten(Buffer.from('From: buero@teppich-paradies.example\r\nTo: bestellung@lieferant-a.example\r\nCc: muster@lieferant-b.example\r\nSubject: Bestellung #1001\r\n\r\n'));
+  assert.deepEqual(ordneMailZu(k, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['gesendet', 'A'], ['gesendet', 'B']]);
+  const ab = kopfAuswerten(Buffer.from('From: auftrag@lieferant-a.example\r\nTo: buero@teppich-paradies.example, muster@lieferant-b.example\r\nSubject: AB KOM:#1001\r\n\r\n'));
+  assert.deepEqual(ordneMailZu(ab, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['ab', 'A'], ['gesendet', 'B']]);
 });

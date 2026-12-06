@@ -6,7 +6,8 @@
  *  - Suche nur lesend (imap-lesen.mjs `mitNurLesen`, BODY.PEEK, [READ-ONLY]) in "Alle Nachrichten" von kontakt@
  *    (enthaelt Gesendet): je offener Bestellnummer EINE Gmail-Suche
  *      subject:<nr> (to:(<Domains>) OR from:(<Domains>)) newer_than:60d
- *    Die Domains kommen aus den Lieferanten-Stammdaten (Bestell-/Musteradresse, postfachDomains).
+ *    Die Domains kommen aus den Lieferanten-Stammdaten (Bestell-/Musteradresse, postfachDomains); bei Freemail-
+ *    Adressen wird genau die Adresse gesucht. Lieferanten ohne jedes Kennzeichen gelten nie als geprueft.
  *  - Jeder Treffer wird am Mailkopf geprueft: im Betreff muss "#<nr>" stehen (auch "KOM:#<nr>"), nicht als Teil
  *    einer laengeren Zahl. Absender in einer Lieferanten-Domain = Auftragsbestaetigung ("ab"), sonst Mail an den
  *    Lieferanten = "gesendet". Mails des Bestell-Assistenten selbst (Message-ID im Journal) zaehlen nicht.
@@ -28,6 +29,8 @@ export const POSTFACH_MAX_MIN = 30;
 /** So weit zurueck sucht der Abgleich (Bestellungen sind hoechstens 21 Tage alt, dazu Puffer). */
 export const SUCHE_TAGE = 60;
 const MIN = 60_000;
+/** Mehr Treffer je Suche wertet der Abgleich nicht aus - die Nummer gilt dann als nicht geprueft (nie raten). */
+export const MAX_TREFFER_JE_SUCHE = 200;
 
 export const postfachTrefferPfad = privat => path.join(privat, 'sekretaer', 'bestell-postfachtreffer.json');
 
@@ -36,7 +39,8 @@ export function leseTreffer(privat) {
   try {
     const d = JSON.parse(fs.readFileSync(postfachTrefferPfad(privat), 'utf8'));
     if (d && typeof d === 'object' && typeof d.geprueftAm === 'string' && d.treffer && typeof d.treffer === 'object' && !Array.isArray(d.treffer)) {
-      return { geprueftAm: d.geprueftAm, geprueft: Array.isArray(d.geprueft) ? d.geprueft.map(String) : [], treffer: d.treffer };
+      return { geprueftAm: d.geprueftAm, geprueft: Array.isArray(d.geprueft) ? d.geprueft.map(String) : [], treffer: d.treffer,
+        abgedeckt: Array.isArray(d.abgedeckt) ? d.abgedeckt.map(String) : null };
     }
   } catch { /* fehlt oder kaputt */ }
   return null;
@@ -62,6 +66,8 @@ export function postfachBefund(daten, nummer, lieferant, jetzt = new Date()) {
   const alter = jetzt.getTime() - Date.parse(daten.geprueftAm);
   if (!Number.isFinite(alter) || alter > POSTFACH_MAX_MIN * MIN || alter < -MIN) return { geprueft: false, treffer: [] };
   if (!daten.geprueft.includes(String(nummer))) return { geprueft: false, treffer: [] };
+  // Lieferant ohne durchsuchbare Adresse (oder Ergebnis aus der Zeit vor der Abdeckungsliste): nicht geprueft.
+  if (lieferant && !(Array.isArray(daten.abgedeckt) && daten.abgedeckt.includes(String(lieferant)))) return { geprueft: false, treffer: [] };
   // Treffer ohne erkennbaren Lieferanten blockieren sicherheitshalber jeden Lieferanten dieser Bestellung.
   const treffer = (daten.treffer[nummer] || []).filter(t => !t.lieferant || !lieferant || t.lieferant === lieferant);
   return { geprueft: true, treffer };
@@ -106,13 +112,18 @@ export function kopfAuswerten(kopf) {
   };
 }
 
+/** Adressen in einem Adressfeld (klein geschrieben); Anzeigenamen in Anfuehrungszeichen zaehlen nie. */
+export function adressenAus(feld) {
+  const ohneNamen = String(feld ?? '').replace(/"(?:[^"\\]|\\.)*"/g, ' ');
+  const spitz = [...ohneNamen.matchAll(/<([^<>\s]+@[^<>\s]+)>/g)].map(m => m[1]);
+  const rest = ohneNamen.replace(/<[^<>]*>/g, ' ');
+  const nackt = [...rest.matchAll(/[^\s<>,;()]+@[^\s<>,;()]+/g)].map(m => m[0]);
+  return [...new Set([...spitz, ...nackt].map(a => a.toLowerCase()))];
+}
+
 /** Domains der Adressen in einem Adressfeld; Anzeigenamen in Anfuehrungszeichen zaehlen nie. */
 export function domainsAusAdressen(feld) {
-  const ohneNamen = String(feld ?? '').replace(/"(?:[^"\\]|\\.)*"/g, ' ');
-  const spitz = [...ohneNamen.matchAll(/<([^<>\s]+@([^<>\s]+))>/g)].map(m => m[2]);
-  const rest = ohneNamen.replace(/<[^<>]*>/g, ' ');
-  const nackt = [...rest.matchAll(/[^\s<>,;()]+@([^\s<>,;()]+)/g)].map(m => m[1]);
-  return [...new Set([...spitz, ...nackt].map(d => d.toLowerCase()))];
+  return [...new Set(adressenAus(feld).map(a => a.slice(a.lastIndexOf('@') + 1)))];
 }
 
 /** Betreff nennt genau diese Bestellnummer (#1243, auch "KOM:#1243"), nicht Teil einer laengeren Zahl. */
@@ -123,34 +134,53 @@ export function betreffNenntNummer(betreff, nummer) {
 
 // ---------------------------------------------------------------- Lieferanten-Domains
 
-/** Domain -> Lieferantenkennung aus den Stammdaten (Bestell-/Musteradresse, postfachDomains). Freemail nie. */
+const mehrfach = (map, schluessel, wert) => { if (!map.has(schluessel)) map.set(schluessel, new Set()); map.get(schluessel).add(wert); };
+
+/**
+ * Suchbare Kennzeichen je Lieferant aus den Stammdaten (Bestell-/Musteradresse, postfachDomains):
+ *  - domains:   Firmendomain -> Lieferanten (mehrere moeglich, wenn sie sich eine Domain teilen)
+ *  - adressen:  genaue Adresse -> Lieferanten, nur fuer Freemail-Adressen (die Domain wuerde jeden treffen)
+ *  - abgedeckt: Lieferanten mit mindestens einem Kennzeichen. Nur deren Bestellungen gelten als geprueft.
+ */
 export function domainKarte(stammdaten) {
-  const karte = new Map();
+  const domains = new Map();
+  const adressen = new Map();
+  const abgedeckt = new Set();
   for (const [kennung, l] of Object.entries(stammdaten?.lieferanten || {})) {
-    for (const d of [...(l.postfachDomains || []), domainVon(l.ware?.mail), domainVon(l.muster?.mail)]) {
-      if (d && !FREEMAIL.includes(d) && !karte.has(d)) karte.set(d, kennung);
+    for (const d of l.postfachDomains || []) {
+      const dom = String(d || '').trim().toLowerCase();
+      if (dom && !FREEMAIL.includes(dom)) { mehrfach(domains, dom, kennung); abgedeckt.add(kennung); }
+    }
+    for (const mail of [l.ware?.mail, l.muster?.mail]) {
+      const d = domainVon(mail);
+      if (!d) continue;
+      if (FREEMAIL.includes(d)) mehrfach(adressen, String(mail).trim().toLowerCase(), kennung);
+      else mehrfach(domains, d, kennung);
+      abgedeckt.add(kennung);
     }
   }
-  return karte;
+  return { domains, adressen, abgedeckt };
 }
 
-const lieferantZuDomain = (karte, domain) => {
-  for (const [d, k] of karte) if (domain === d || domain.endsWith(`.${d}`)) return k;
-  return undefined;
+const lieferantenFuer = (karte, adresse) => {
+  const gefunden = new Set(karte.adressen.get(adresse) || []);
+  const domain = adresse.slice(adresse.lastIndexOf('@') + 1);
+  for (const [d, k] of karte.domains) if (domain === d || domain.endsWith(`.${d}`)) for (const x of k) gefunden.add(x);
+  return gefunden;
 };
 
 /**
- * Ordnet eine Mail zu: { art, lieferant } oder null (gehoert nicht zu einem Lieferanten, Betreff passt nicht,
- * oder es ist eine Mail des Bestell-Assistenten selbst).
+ * Ordnet eine Mail zu: Liste [{ art, lieferant }] - je beteiligtem Lieferanten ein Eintrag (Absender = "ab",
+ * Empfaenger = "gesendet") - oder null (kein Lieferant beteiligt, Betreff passt nicht, oder eine Mail des
+ * Bestell-Assistenten selbst).
  */
 export function ordneMailZu(kopf, { nummer, karte, eigeneIds = new Set() }) {
   if (!betreffNenntNummer(kopf.subject, nummer)) return null;
   if (kopf.messageId && eigeneIds.has(kopf.messageId)) return null;
-  const von = domainsAusAdressen(kopf.from);
-  const anLieferant = domainsAusAdressen(`${kopf.to}, ${kopf.cc}`);
-  for (const d of von) { const l = lieferantZuDomain(karte, d); if (l !== undefined) return { art: 'ab', lieferant: l }; }
-  for (const d of anLieferant) { const l = lieferantZuDomain(karte, d); if (l !== undefined) return { art: 'gesendet', lieferant: l }; }
-  return null;
+  const ergebnis = new Map();
+  for (const a of adressenAus(kopf.from)) for (const l of lieferantenFuer(karte, a)) ergebnis.set(l, 'ab');
+  for (const a of adressenAus(`${kopf.to}, ${kopf.cc}`)) for (const l of lieferantenFuer(karte, a)) if (!ergebnis.has(l)) ergebnis.set(l, 'gesendet');
+  return ergebnis.size ? [...ergebnis].map(([lieferant, art]) => ({ art, lieferant })) : null;
 }
 
 // ---------------------------------------------------------------- Abgleich
@@ -171,34 +201,39 @@ export async function pruefePostfach({ privat, nummern, stammdaten, eigeneIds = 
   const liste = [...new Set((nummern || []).map(String))];
   const eigene = new Set(eigeneIds.map(x => String(x).trim().toLowerCase()));
   const treffer = {};
-  if (liste.length && !karte.size) throw new Error('Keine Lieferanten-Domains in den Stammdaten – Postfach nicht prüfbar');
+  const unvollstaendig = new Set();
+  if (liste.length && !karte.abgedeckt.size) throw new Error('Keine Lieferanten-Domains in den Stammdaten – Postfach nicht prüfbar');
   if (liste.length) {
     const zug = zugangLesen();
     if (!zug.zugang) throw new Error(`Kein Postfach-Zugang (${zug.hinweis || 'nachfassen/postfach.json'})`);
-    const domains = [...karte.keys()];
+    const begriffe = [...karte.domains.keys(), ...karte.adressen.keys()];
     await sitzung(zug.zugang, async s => {
       for (const nummer of liste) {
         const ziffern = nummer.replace(/^#/, '');
         const gefunden = [];
         const gesehen = new Set();
-        for (let i = 0; i < domains.length; i += 20) {
-          const d = domains.slice(i, i + 20).join(' OR ');
+        for (let i = 0; i < begriffe.length; i += 20) {
+          const d = begriffe.slice(i, i + 20).join(' OR ');
           const uids = await s.suche(`subject:${ziffern} (to:(${d}) OR from:(${d})) newer_than:${SUCHE_TAGE}d`);
-          for (const uid of uids.slice(0, 50)) {
+          // Zu viele Treffer: nicht nur einen Teil ansehen und "nichts gefunden" melden - die Nummer bleibt ungeprueft.
+          if (uids.length > MAX_TREFFER_JE_SUCHE) { unvollstaendig.add(nummer); break; }
+          for (const uid of uids) {
             if (gesehen.has(uid)) continue;
             gesehen.add(uid);
             const kopf = kopfAuswerten(await s.kopf(uid));
             const z = ordneMailZu(kopf, { nummer, karte, eigeneIds: eigene });
             if (!z) continue;
             const t = Date.parse(kopf.date);
-            gefunden.push({ art: z.art, am: new Date(Number.isFinite(t) ? t : jetzt).toISOString(), lieferant: z.lieferant ?? null });
+            const am = new Date(Number.isFinite(t) ? t : jetzt).toISOString();
+            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null });
           }
         }
-        if (gefunden.length) treffer[nummer] = gefunden;
+        if (gefunden.length && !unvollstaendig.has(nummer)) treffer[nummer] = gefunden;
       }
     });
   }
-  const ergebnis = { version: 1, geprueftAm: jetzt.toISOString(), geprueft: liste, treffer };
+  const ergebnis = { version: 2, geprueftAm: jetzt.toISOString(), geprueft: liste.filter(n => !unvollstaendig.has(n)),
+    abgedeckt: [...karte.abgedeckt].sort(), treffer };
   schreibeTreffer(privat, ergebnis);
-  return { geprueft: liste.length, mitTreffer: Object.keys(treffer).length };
+  return { geprueft: ergebnis.geprueft.length, unvollstaendig: unvollstaendig.size, mitTreffer: Object.keys(treffer).length };
 }
