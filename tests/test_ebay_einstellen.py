@@ -177,7 +177,78 @@ class Kettel(unittest.TestCase):
         self.assertEqual(e['maengel'], [])
         self.assertTrue(e['schluessel'].endswith('-K190X290'))
         self.assertEqual(e['angebote'][0]['categoryId'], modul.KATEGORIE_TEPPICHE)
-        self.assertIn('gekettelt 190 x 290 cm', e['artikel'][e['schluessel']]['product']['title'])
+        self.assertIn('Teppich gekettelt Restposten 190x290 cm', e['artikel'][e['schluessel']]['product']['title'])
+
+
+def rolle_uvp(uvp=60.0, flag=True, tags=('sonderposten', 'restvorlage:tpr0001', 'farbe: blau'), titel='Rolle Eins – Restposten, 400 cm', flor='ca. 7 mm'):
+    p = produkt(titel=titel)
+    p['musterRegeln'] = {'tags': list(tags)}
+    p['eigenschaften'] = {'material': 'Polyamid', 'florhoehe': flor}
+    if flag:
+        p['vergleichIstUvp'] = True
+    p['varianten'][0]['vergleichspreis'] = uvp
+    return p
+
+
+class UvpUndTitel(unittest.TestCase):
+    def test_meterware_streichpreis_je_laenge(self):
+        e = modul.plane_welle1(liste(), [rolle_uvp(uvp=60.0)], KONFIG)[0]
+        a = next(x for x in e['angebote'] if x['sku'].endswith('-L200'))
+        self.assertLess(float(a['pricingSummary']['price']['value']), 480.0)
+        self.assertEqual(a['pricingSummary']['originalRetailPrice'], {'value': '480.00', 'currency': 'EUR'})
+        self.assertEqual(a['pricingSummary']['originallySoldForRetailPriceOn'], 'OFF_EBAY')
+        self.assertNotIn('pricingVisibility', a['pricingSummary'])
+
+    def test_ohne_beleg_oder_unter_preis_kein_streichpreis(self):
+        for rolle in (rolle_uvp(flag=False), rolle_uvp(uvp=30.0), rolle_uvp(uvp=25.0)):
+            e = modul.plane_welle1(liste(), [rolle], KONFIG)[0]
+            self.assertTrue(all('originalRetailPrice' not in a['pricingSummary'] for a in e['angebote']))
+        ohne = rolle_uvp()
+        del ohne['varianten'][0]['vergleichspreis']
+        e = modul.plane_welle1(liste(), [ohne], KONFIG)[0]
+        self.assertTrue(all('originalRetailPrice' not in a['pricingSummary'] for a in e['angebote']))
+
+    def test_kettel_uvp_nur_material_ueber_preis(self):
+        k = kettelprodukt(preis=40.0)
+        e = modul.plane_kettel(liste(), [rolle_uvp(uvp=60.0), k], KETTEL_KONFIG)[0]
+        a = next(x for x in e['angebote'] if x['sku'].endswith('-K200X300'))
+        self.assertEqual(a['pricingSummary']['price']['value'], '240.00')
+        self.assertEqual(a['pricingSummary']['originalRetailPrice']['value'], '360.00')
+        e = modul.plane_kettel(liste(), [rolle_uvp(uvp=40.0), k], KETTEL_KONFIG)[0]
+        self.assertTrue(all('originalRetailPrice' not in x['pricingSummary'] for x in e['angebote']))
+
+    def test_titel_meterware(self):
+        e = modul.plane_welle1(liste(), [rolle_uvp()], KONFIG)[0]
+        self.assertEqual(e['gruppe']['title'], 'Teppichboden Restposten 4 m breit blau Mittelflor Auslegware Rolle Eins')
+        self.assertEqual(modul.titel_rolle('Dream 732 blau', 400, rolle_uvp()), 'Teppichboden Restposten 4 m breit blau Mittelflor Auslegware Dream 732')
+
+    def test_titel_kettel(self):
+        self.assertEqual(modul.titel_kettel('Dream 732 blau', [(120, 170), (240, 340)], rolle_uvp()),
+                         'Teppich gekettelt Restposten blau Mittelflor 120x170–240x340 cm Dream 732')
+
+    def test_titel_ohne_daten_keine_erfindung(self):
+        p = rolle_uvp(tags=('sonderposten',), flor='')
+        self.assertEqual(modul.titel_rolle('Pleasure 040 – Restposten', 400, p), 'Teppichboden Restposten 4 m breit Auslegware Pleasure 040')
+
+    def test_florart_aus_hoehe(self):
+        for mm, klasse in (('ca. 3 mm', 'Kurzflor'), ('5 mm', 'Kurzflor'), ('9 mm', 'Mittelflor'), ('ca. 10 mm', 'Hochflor')):
+            self.assertEqual(modul.florklasse_von(rolle_uvp(flor=mm)), klasse)
+
+    def test_titel_immer_hoechstens_80(self):
+        t = modul.titel_rolle('Sehr langer Kollektionsname mit vielen Woertern 12345 blau', 400, rolle_uvp())
+        self.assertLessEqual(len(t), 80)
+        self.assertTrue(t.endswith('12345') or 'Kollektionsname' in t)
+        self.assertLessEqual(len(modul.titel_rolle('L' * 120, 400, rolle_uvp())), 80)
+
+    def test_update_schickt_titel_und_streichpreis(self):
+        e = modul.plane_welle1(liste(), [rolle_uvp()], KONFIG)[0]
+        server = FalscherServer(vorhanden=True, status='PUBLISHED')
+        modul.sende(e, modul.Ebay('sandbox', ZUGANG, server), True)
+        self.assertNotIn(('POST', '/sell/inventory/v1/offer'), server.aufrufe)
+        angebot = server.inhalte['/sell/inventory/v1/offer/alt'][0]
+        self.assertIn('originalRetailPrice', angebot['pricingSummary'])
+        gruppe = server.inhalte['/sell/inventory/v1/inventory_item_group/' + e['schluessel']][0]
+        self.assertTrue(gruppe['title'].startswith('Teppichboden Restposten 4 m breit'))
 
 
 class Plan(unittest.TestCase):

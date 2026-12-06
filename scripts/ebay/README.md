@@ -98,3 +98,20 @@ Ein gekettelter Teppich im Wunschmaß: zusätzlich `--kettel`. Dann zählen die 
 - Je Größe stehen höchstens `KETTEL_MENGE` (2) Stück im Angebot. Meterware und Kettelteppich teilen sich die Rolle, eBay gleicht das nicht ab.
 - Bilder (`--kettel`, auch `--einzelmass --kettel`): alle Shop-Bilder des Kettelteppichs in Shop-Reihenfolge (Hauptbild, dann Kettelkante mit Lupe), höchstens `MAX_BILDER`. Bilder der Rolle kommen nicht dazu: deren Schnittkante wäre beim gekettelten Teppich irreführend.
   Die Liste kommt aus dem Lexikon-Export (`bilder: [{url, alt}]`, aus `media` der Admin-API; `product.images` ist in 2026-10 veraltet). Das Lexikon ist ohnehin die einzige Quelle des Skripts und läuft offline, ein eigener Admin-API-Abruf im Skript hätte den Probelauf vom Netz abhängig gemacht. Nach dem Ändern von Kettelbildern im Shop: `npm run lexikon:export -- --live`. Ein älterer Export ohne `bilder` liefert weiter nur das Hauptbild.
+
+## Titel und UVP-Streichpreis (Dezember 2026)
+
+**Titel** (höchstens 80 Zeichen, Suchbegriffe vorn):
+
+- Meterware: `Teppichboden Restposten 4 m breit blau Mittelflor Auslegware <Name>`
+- Gekettelt: `Teppich gekettelt Restposten blau Mittelflor 120x170–240x340 cm <Name>`
+
+Farbe kommt nur aus den Shop-Tags `farbe: …` der Rolle, ein Farbwort am Namensende wandert nach vorn (nur wenn es zu einem Tag passt). Florart aus `custom.florklasse`, sonst aus der Florhöhe nach der Regel des Inhabers (bis 5 mm Kurzflor, unter 10 mm Mittelflor, ab 10 mm Hochflor). Fehlt eine Angabe, entfällt sie. Wird der Titel zu lang, fallen zuerst „Auslegware“, Florart, Farbe und zuletzt „Restposten“ weg; der Name wird erst danach gekürzt.
+
+**UVP als Streichpreis:** `pricingSummary.originalRetailPrice` plus `originallySoldForRetailPriceOn: OFF_EBAY` (eBay Inventory API, Streichpreis gilt auf eBay.de). `pricingVisibility` gehört zur US-Preisbindung (MAP) und wird nicht gesetzt.
+
+- Quelle: Vergleichspreis (`compareAtPrice`) der Rollenvariante je m², nur wenn `preis.vergleich_ist_uvp` = true. Beides kommt aus dem Lexikon-Export (`vergleichspreis`, `vergleichIstUvp`); nach dem Ändern von UVPs im Shop: `npm run lexikon:export -- --live`.
+- Meterware: UVP je m² × Fläche der Länge (wie der Preis).
+- Gekettelt: UVP je m² der **Rolle** × Fläche der Größe, ohne Kettelkosten. Der Kettelteppich im Shop trägt keine UVP; sein Preis je m² enthält das Ketteln, die UVP ist reiner Materialwert.
+- Gesetzt wird nur, wenn die UVP über dem eBay-Preis der jeweiligen Länge/Größe liegt. Ohne Beleg oder darunter: kein Streichpreis; ein erneuter Lauf entfernt einen alten.
+- Die UVP ist ein Hersteller-Richtpreis (eBay prüft ihn nicht); der Beleg steht im Shop (`uvpBeleg` der Rolle).
