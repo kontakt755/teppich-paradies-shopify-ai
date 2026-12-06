@@ -1,0 +1,75 @@
+{
+  "blog": "ratgeber-teppichboden",
+  "parent": "ratgeber-teppichboden",
+  "status": "entwurf",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-TB-021",
+  "handle": "teppichboden-entfernen",
+  "title": "Teppichboden entfernen: Vorgehen, Kleberreste, Entsorgung",
+  "tags": [
+    "Vorbereiten"
+  ],
+  "cluster": "teppichboden/vorbereiten",
+  "intent": "anleitung",
+  "frage": "Wie entferne ich Teppichboden?",
+  "begriff": "teppichboden entfernen",
+  "verwandte": [
+    "untergrund-pruefen-und-vorbereiten",
+    "teppichboden-verlegen-lose-fixieren-oder-kleben",
+    "teppichboden-verlegen-kosten-pro-m2"
+  ],
+  "naechster_schritt": "untergrund-pruefen-und-vorbereiten",
+  "lexikon": [
+    "fixierung"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Umweltbundesamt: Asbest (Stand 30.07.2024)",
+      "url": "https://www.umweltbundesamt.de/themen/gesundheit/umwelteinfluesse-auf-den-menschen/chemische-stoffe/asbest"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Verbraucherzentrale: Asbest, gefährlich und immer noch aktuell",
+      "url": "https://www.verbraucherzentrale.de/wissen/umwelt-haushalt/wohnen/asbest-gefaehrlich-und-immer-noch-aktuell-48383"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Bayerisches Landesamt für Umwelt: Schadstoffratgeber Gebäuderückbau, Klebstoffe (09/2020)",
+      "url": "https://www.lfu.bayern.de/abfall/schadstoffratgeber_gebaeuderueckbau/suchregister/doc/428.pdf"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "toom: Teppichboden entfernen (Vorgehen, Entsorgung)",
+      "url": "https://toom.de/selbermachen/bauen-renovieren/bodenbelaege/bodenrenovierung/teppichboden-entfernen/"
+    }
+  ],
+  "excerpt": "Lose, fixiert oder verklebt: So entfernen Sie Teppichboden und Kleberreste, wann ein Schadstoffverdacht ein Fachbetrieb-Fall ist und wohin der alte Belag gehört.",
+  "seo": {
+    "title": "Teppichboden entfernen: so geht's",
+    "description": "Teppichboden entfernen: lose, fixiert oder verklebt, Kleberreste lösen, Untergrund prüfen, richtig entsorgen. Mit Hinweis auf Asbest in Altbelägen vor 1993."
+  },
+  "metafields": {
+    "kurzantwort": "Teppichboden entfernen Sie, indem Sie Sockelleisten abnehmen, den Belag in Bahnen schneiden und abziehen und danach Kleber- und Bandreste lösen. Bei Gebäuden vor 1993 können Bodenbelagskleber Asbest enthalten; dann nicht selbst entfernen, sondern einen Sachverständigen oder Fachbetrieb fragen.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [
+      "Cutter",
+      "Spachtel",
+      "Handschuhe",
+      "Atemschutz",
+      "Föhn"
+    ],
+    "cta": [
+      "verlegeservice",
+      "zubehoer"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-bauchemie",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

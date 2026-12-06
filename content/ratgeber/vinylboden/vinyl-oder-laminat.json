@@ -1,0 +1,83 @@
+{
+  "id": "RAT-VI-003",
+  "handle": "vinyl-oder-laminat",
+  "title": "Vinyl oder Laminat: Was passt zu welchem Raum?",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "vinylboden/auswahl",
+  "parent": "ratgeber-vinylboden",
+  "intent": "kaufberatung",
+  "frage": "Soll ich Vinyl oder Laminat nehmen?",
+  "begriff": "vinyl oder laminat",
+  "nebenfragen": [
+    "laminat oder vinyl",
+    "vinyl oder laminat küche",
+    "vinyl oder laminat bad",
+    "vinyl oder laminat unterschied"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "klickvinyl-oder-klebevinyl",
+    "laminat-verlegen",
+    "vinylboden-verlegen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "nutzungsklasse",
+    "nutzschicht",
+    "trittschall",
+    "fussbodenheizung"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten Laminat im Shop (68 Produkte: Stärken, Nutzungsklassen, Fußbodenheizung)",
+      "url": "/collections/laminat"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten Klickvinyl, Klebevinyl, Rolle im Shop (Stärke, Nutzschicht, Nutzungsklasse, Material, Zimmer)",
+      "url": "/collections/vinylboden-1"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber Laminat verlegen und Vinylboden verlegen (Bad/Küche-Aussagen)",
+      "url": "/blogs/ratgeber-weitere-boeden/laminat-verlegen"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Querschnitt Laminat (Holzwerkstoff-Träger) neben Klickvinyl und Klebevinyl",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-03",
+    "grund": "Sortimentswerte (Stärken, Klassen, Nutzschicht) ändern sich mit jedem Import"
+  },
+  "expert_input": [],
+  "excerpt": "Laminat hat einen Holzwerkstoff-Träger, Vinyl ist meist Kunststoff. Was das für Bad, Küche, Aufbauhöhe, Trittschall und das Selbstverlegen bedeutet.",
+  "seo": {
+    "title": "Vinyl oder Laminat? Unterschiede je Raum",
+    "description": "Vinyl oder Laminat: Was ist besser für Bad, Küche und Wohnraum? Unterschiede bei Feuchte, Aufbauhöhe, Trittschall, Robustheit und Verlegung im Vergleich."
+  },
+  "metafields": {
+    "kurzantwort": "Laminat hat einen Träger aus Holzwerkstoff und reagiert auf stehende Nässe, Vinyl nimmt selbst kein Wasser auf. Für Bad und feuchte Räume ist deshalb Vinyl die bessere Wahl, in Wohnräumen passen beide. Vinyl baut als Klebevinyl sehr niedrig, Laminat ist steifer und braucht eine Unterlage.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-1",
+    "zubehoer_kollektion": "zubehoer-profile",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

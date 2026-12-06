@@ -1,0 +1,69 @@
+{
+  "blog": "ratgeber-weitere-boeden",
+  "parent": "ratgeber-weitere-boeden",
+  "status": "entwurf",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-WB-007",
+  "handle": "parkett-pflegen",
+  "title": "Parkett pflegen: geölt und lackiert richtig reinigen",
+  "tags": [
+    "Pflege"
+  ],
+  "cluster": "parkett/pflege",
+  "intent": "anleitung",
+  "frage": "Wie pflege ich Parkett?",
+  "begriff": "parkett pflegen",
+  "verwandte": [
+    "sauberlauf-richtig-auslegen-und-pflegen",
+    "laminat-verlegen",
+    "parkett-oder-vinyl"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "stuhlrolleneignung"
+  ],
+  "quellen": [
+    {
+      "art": "hersteller",
+      "titel": "LOBA: Pflegeanweisung nach DIN 18356, 03/2019",
+      "url": "https://www.loba.de/fileadmin/produkte/10020/de/BRO_DE_10020_Pflegeanweisung_LOBAHOME.pdf"
+    },
+    {
+      "art": "hersteller",
+      "titel": "Saicos: Pflegeanweisung lackiertes Parkett",
+      "url": "https://www.fries24.de/out/media/saicos_pflege_lackiert_d.pdf"
+    },
+    {
+      "art": "hersteller",
+      "titel": "GWF Stuttgart: Pflegeanleitung versiegeltes Parkett, 09/2025",
+      "url": "https://www.gwf-stuttgart.de/wp-content/uploads/Pflegeanleitung-Parkett.pdf"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetzwissen: Reinigung und Pflege von Parkett",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/_parkett/reinigung-und-pflege-von-parkett-967081"
+    }
+  ],
+  "excerpt": "Lackiertes Parkett wird nebelfeucht gewischt, geöltes bei Bedarf nachgepflegt. Was für jedes Parkett gilt und welches Raumklima das Holz braucht.",
+  "seo": {
+    "title": "Parkett pflegen: geölt und lackiert",
+    "description": "Parkett richtig pflegen: Unterschiede zwischen geöltem und lackiertem Parkett, nebelfeucht wischen, Raumklima, Filzgleiter. Mit Tipps zur Erstpflege."
+  },
+  "metafields": {
+    "kurzantwort": "Parkett reinigen Sie trocken und nebelfeucht, nie nass und nie mit dem Dampfreiniger. Lackiertes Parkett wird mit einem für Lack freigegebenen Mittel gepflegt, geöltes Parkett wird bei Bedarf nachgeölt. Filzgleiter, eine Sauberlaufzone und ein Raumklima um 40 bis 60 % Luftfeuchte schützen das Holz.",
+    "art": "Pflege",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "zubehoer",
+      "muster"
+    ],
+    "kollektion": "parkett",
+    "zubehoer_kollektion": "zubehoer-reinigungsmittel",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

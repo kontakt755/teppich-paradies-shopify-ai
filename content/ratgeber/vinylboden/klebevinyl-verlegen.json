@@ -1,0 +1,74 @@
+{
+  "blog": "ratgeber-vinylboden",
+  "parent": "ratgeber-vinylboden",
+  "status": "entwurf",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-VI-006",
+  "handle": "klebevinyl-verlegen",
+  "title": "Klebevinyl verlegen: Untergrund, Kleber und Schritte",
+  "tags": [
+    "Verlegung & Anleitung"
+  ],
+  "cluster": "vinylboden/verlegen",
+  "intent": "anleitung",
+  "frage": "Wie verlege ich Klebevinyl?",
+  "begriff": "klebevinyl verlegen",
+  "verwandte": [
+    "vinylboden-verlegen",
+    "klickvinyl-oder-klebevinyl",
+    "untergrund-pruefen-und-vorbereiten"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "klebevinyl",
+    "fussbodenheizung"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Vinylboden verlegen (Klebevinyl-Schritte, Werkzeug; dort mit Herstellerquellen)",
+      "url": "/blogs/ratgeber-vinylboden/vinylboden-verlegen"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Klickvinyl oder Klebevinyl (Ebenheit, Rückbau, Fußbodenheizung 27 °C)",
+      "url": "/blogs/ratgeber-vinylboden/klickvinyl-oder-klebevinyl"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Produktdaten Klebevinyl (Stärke 2–2,5 mm)",
+      "url": "/collections/vinylboden-klebevinyl"
+    }
+  ],
+  "excerpt": "Klebevinyl wird vollflächig verklebt und baut nur 2 bis 2,5 mm auf. Wie der Untergrund vorbereitet wird und wie Sie in sechs Schritten kleben.",
+  "seo": {
+    "title": "Klebevinyl verlegen: Anleitung und Untergrund",
+    "description": "Klebevinyl verlegen: Untergrund spachteln, Kleber auftragen, ablüften, einlegen und anwalzen. Was der Untergrund verlangt und wann der Verlegeservice lohnt."
+  },
+  "metafields": {
+    "kurzantwort": "Klebevinyl wird vollflächig mit dem Untergrund verklebt. Der Untergrund wird gereinigt, grundiert und meist vollflächig gespachtelt; dann tragen Sie den vom Hersteller freigegebenen Kleber auf, lassen ihn ablüften, legen die Planken dicht an dicht und walzen sie an.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [
+      "Zahnspachtel (Zahnung laut Kleber)",
+      "Andrückwalze",
+      "Cuttermesser mit Hakenklinge",
+      "Stahllineal",
+      "Richtlatte",
+      "Grundierung und Spachtelmasse",
+      "Kleber laut Belaghersteller"
+    ],
+    "cta": [
+      "muster",
+      "verlegeservice",
+      "zubehoer"
+    ],
+    "kollektion": "vinylboden-klebevinyl",
+    "zubehoer_kollektion": "zubehoer-kleber-fixierung",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
