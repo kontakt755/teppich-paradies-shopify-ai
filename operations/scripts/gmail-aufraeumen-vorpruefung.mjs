@@ -10,7 +10,7 @@
  * Bei NICHTS endet die Aufgabe mit dieser Zeile. Bei START arbeitet sie wie bisher und ruft zum Schluss
  * --erledigt auf; erst das merkt die gesehenen Mails. Bricht der Lauf vorher ab, bleiben sie neu und
  * der naechste Takt startet wieder. Kein Postfach-Zugang, IMAP-Fehler oder TP_VORPRUEFUNG=aus: START.
- * Offene Telegram-Antworten (posteingang-fragen.mjs) starten immer; neue Mails nur im naechsten Buendel (7/13 Uhr).
+ * Offene Telegram-Antworten (posteingang-fragen.mjs) starten immer; neue Mails nur im naechsten Buendel (Mo-Sa 8/14 Uhr).
  * Exit 0 immer, 2 = falscher Aufruf.
  */
 import fs from 'node:fs';

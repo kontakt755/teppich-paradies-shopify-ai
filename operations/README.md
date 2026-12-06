@@ -901,16 +901,29 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   sich Frist, Titel, Umfang, Verfahren oder Wert einer bekannten Bekanntmachung ändert (`ausschreibungen/nachtraege.json`),
   und die Liste erinnert je Verfahren mit Status „bieten“ oder „in-arbeit“ einmal pro Woche, im Portal nach Bieterfragen
   und geänderten Unterlagen zu sehen. Im Portal liest und klickt die Automatik weiterhin nie.
-- **Wann:** Mo–Sa 7–19 Uhr (`imFenster`), **höchstens zwei Bündel am Tag** (03.12.2026): der erste Lauf ab 8 Uhr
-  sendet den Tagesbericht (auch „Alles ruhig“), ab 14 Uhr gibt es ein zweites Bündel – nur wenn es seit dem
-  Tagesbericht neue Befunde gibt (`zuletzt.json`: `schluessel`, `tagesbericht`, `zweitesBuendel`, Rechte 600).
-  Dazwischen geht sofort nur ein **dringender** neuer Befund raus (Feld `dringend`): Störungen und stumme Dienste,
-  „Anmeldung nötig“, Musterautomatik, nicht lesbare Bestelldaten und Ausschreibungsfristen in höchstens 3 Tagen
-  („Ausschreibung: Frist in n Tagen (F-…)“, nur die Nummer, nie der Titel; `treffer` in
-  `ausschreibungen/status.json`). „Einkauf offen“, „Freigaben offen“, das Codex-Kontingent und „Neu bezahlt“
-  warten auf das nächste Bündel. Außerhalb des Fensters wird nichts gesendet.
+- **Wann (Rhythmus seit 06.12.2026, Konstanten `SLOTS`, `RUHE_STUNDEN`, `FRIST_SOFORT_TAGE`,
+  `DIENST_SOFORT_STUNDEN`, `DIENST_ENTPRELLUNG_LAEUFE` in `lib/sekretaer.mjs`):** Mo–Sa, je Slot höchstens eine
+  Nachricht. **8 Uhr** Tagesbericht (immer, auch „Alles ruhig“; einziger Ort für Stehendes, jeweils „seit n Tagen“),
+  **14 Uhr** nur Neues, **11 und 17 Uhr** nur, wenn es bei Bestellungen, Versand oder Zuschnitt etwas Neues zu
+  entscheiden gibt. Sonntag, nachts und 12–13 Uhr nichts. Der Dienst läuft stündlich; ein verschlafener Slot wird
+  bis zu seinem `bis` nachgeholt (8 Uhr bis 12 Uhr). **SOFORT** nur bei echter Eskalation: Ausschreibungsfrist in
+  weniger als 24 Stunden („heute“), Dienst länger als 3 Stunden gestört oder stumm (zwei Fehlläufe hintereinander
+  gelten erst als gestört; der Zähler steht in `sekretaer/dienst-zustand.json`, Rechte 600, und läuft bei jedem Lauf
+  weiter), Kunde wartet ausdrücklich oder Zahlungsausfall (Zeile mit `sofort`, `eskalation` oder `kundeWartet` aus
+  den Modulen). Alles andere (Anmeldung nötig, Musterautomatik, Einkauf, Freigaben, Codex) wartet auf den Slot.
+  Fällt eine Eskalation auf 8 oder 14 Uhr, ist es dieses eine Bündel. Schlüssel sind stabil (`zuletzt.json`:
+  `gesehen` = Schlüssel mit Datum des ersten Berichts, `zeilen`, `slots`, `bestellungenSeit`): ohne Zustandsart,
+  Freigaben und Einkauf als Anzahl statt Nummernmenge.
+- **Aufbau des Bündels** (feste Reihenfolge): 1. Zu entscheiden (`bestell-assistent.mjs`,
+  `vorschlaegeFuerBericht(privat, jetzt)` → `{ neu, offen, erledigt }`), 2. Heute versenden
+  (`versand-vorbereitung.mjs`, `versandFuerBericht` → `{ heuteVersenden, wartetAufNummer, gebucht }`), 3. Zuschnitt
+  (`zuschnitt-bitte.mjs`, `zuschnittFuerBericht` → `{ gesendetHeute, offen }`), 4. Posteingang kurz („Liste folgt“
+  oder Anzahl), 5. Störungen (neue Befunde), 6. Stehendes (nur 8 Uhr). Die Module werden dynamisch geladen
+  (`sammleAbschnitte`); fehlt eins oder wirft es, fällt der Abschnitt still weg. Jede Zeile steht in `zeile`, ohne
+  Namen und Adressen. Ein Bündel ist eine Nachricht; über 4000 Zeichen wird an Absatz- und Zeilengrenzen geteilt
+  („(Teil 1/2)“ vorn, Link am Ende des letzten Teils).
 - **Datensparsamkeit:** Telegram bekommt nur Vorgangsnummern (`#1066`), Dienst- und Zugangsnamen, den festen
-  Handgriff, Zahlen und den Link; nie Namen, Adressen oder Mailtexte. Höchstens 15 Zeilen.
+  Handgriff, Zahlen und den Link; nie Namen, Adressen oder Mailtexte. Keine Zeilengrenze mehr, dafür die Teilung bei 4000 Zeichen.
 - **Telegram einrichten (selbst, nie im Chat):** bei BotFather einen Bot anlegen, dem Bot einmal schreiben,
   dann `$TP_PRIVAT_DIR/sekretaer/telegram.json` mit `{ "token": "…", "chatId": "…", "link": "https://…" }`
   anlegen (`link` = Adresse des Control Centers) und `chmod 600` setzen. Fehlt die Datei oder sind die
@@ -921,7 +934,7 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
 - **Tabu:** die Musterautomatik (`lib/muster-bestellautomatik.mjs`, `net.teppich-paradies.nachfassen`,
   `muster:nachfassen`, Dashboard) wird nur gelesen, nie geändert oder abgeschaltet.
 - **Probe:** `npm run -s sekretaer -- --trocken` (nichts schreiben, nichts senden); `-- --erzwingen` ignoriert
-  Fenster und Tagesbericht. Dienst: Vorlage `launchagents/net.teppich-paradies.sekretaer.plist.vorlage`,
+  Slots und Ruhezeiten. Dienst: Vorlage `launchagents/net.teppich-paradies.sekretaer.plist.vorlage`,
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --sekretaer` (nicht Teil von `--routinen`),
   läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-sekretaer.log`.
 
@@ -935,10 +948,14 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 - **Posteingang kontakt@ per Telegram-Liste (Inhaber 04.12.2026):** Die geplante Aufgabe `gmail-aufraeumen`
   archiviert Werbung wie bisher und legt alle übrigen Mails im Posteingang als nummerierte Liste vor
   (`operations/scripts/posteingang-fragen.mjs liste`, Logik `lib/posteingang-fragen.mjs`), höchstens einmal je
-  Bündel ab 7 und 13 Uhr. Je Zeile nur Kurzname, Thema, Art und Vorschlag (Freigabe Inhaber, Adressen, Nummern und
+  Bündel, Mo–Sa um 8 und 14 Uhr (wie der Sekretär-Bericht; Konstante `BUENDEL_STUNDEN`). Je Zeile nur Kurzname, Thema, Art und Vorschlag (Freigabe Inhaber, Adressen, Nummern und
   Links werden entfernt). Der Inhaber antwortet per Diktat („1 ja, 2 nein, 3 später, 4 Spam, 5 antworte: …“,
   „rest nein“); `auszug-telegram` legt die Antwort in `$TP_PRIVAT_DIR/sekretaer/posteingang/antworten.json` ab und
-  bestätigt. Offene Antworten starten die stündlich geplante Aufgabe (Vorprüfung), die sie abarbeitet (`offen`),
+  bestätigt (beim Diktat eine Zeile, beim Erledigen eine Zusammenfassung „12 erledigt, 0 Probleme“). „später“ ist eine
+  Wiedervorlage (genanntes Datum, sonst nächster Werktag Mo–Sa, Feld `wiedervorlage`): der Punkt fehlt bis dahin in
+  der Liste. Die geplante Aufgabe legt eindeutige Typen (Rechnungen, Versandmails, Lieferanten-, Shop-, Fuhrpark-Mails,
+  Werbung) nach den Regeln ohne Nachfrage ab und meldet eine Sammelzeile; ein Listenpunkt braucht Empfehlung plus
+  Entwurf oder Aktion plus Frist. Offene Antworten starten die stündlich geplante Aufgabe (Vorprüfung), die sie abarbeitet (`offen`),
   Antworten nur als Gmail-Entwurf anlegt und mit `erledigt` zurückmeldet. Nichts davon sendet eine Mail.
 - **Privates Notizbuch im Sekretär-Bot (Inhaber 04.12.2026, gebaut 06.12.2026):** `auszug-telegram` (alle
   5 Minuten) liest getippte und gesprochene Nachrichten zuerst als Notizbuch (`lib/notizbuch.mjs`): „Notiz: …“,
