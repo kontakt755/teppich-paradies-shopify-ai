@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 createRequire(import.meta.url)('../../assets/tp-raummass.js');
 const RM = globalThis.TPRaummass;
-const source = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const source = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 const start = source.indexOf('  root.tpRwcPreis = function (art, wCm, lenCm) {');
 const end = source.indexOf('\n  };', start) + 5;
 assert.ok(start >= 0 && end > start);

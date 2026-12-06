@@ -5,7 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
-const source = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const source = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 const start = source.indexOf('  var raumAnfrage =');
 const end = source.indexOf('\n  var widths;', start);
 const zuschnitt = [25, 50, 100, 300, 1000].map((cm, i) => ({ id: 900 + i, cm, price: 47, available: cm <= 300 }));

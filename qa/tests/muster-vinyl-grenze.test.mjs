@@ -155,7 +155,7 @@ test('Produktseite: Teppichboden unveraendert', async () => {
 });
 
 test('Rollenrechner: Musterknopf nutzt dieselbe Grenze', () => {
-  const s = read('blocks/tp-rollware-rechner.liquid');
+  const s = (read('blocks/tp-rollware-rechner.liquid') + '\n' + read('assets/tp-rollware-rechner.js'));
   assert.match(s, /render 'tp-muster-grenze', product: product/);
   assert.match(s, /<button class="tp-rwc-muster" type="button" disabled[^>]*data-tp-mg-voll\{% unless tp_rc_muster_grenze == 'voll' %\} hidden/);
   assert.match(s, /data-tp-mg-offen\{% endif %\}\{% if tp_rc_muster_grenze == 'voll' %\} hidden/);
@@ -393,7 +393,7 @@ test('Grenzlogik: 2 normal, 3 mit Lagermuster, kein 3. ohne, Vinyl unveraendert'
 // Vinyl von der Rolle hat oft nur die Option "Breite"; der Knopf hiess dann
 // "Kostenloses Muster in 200 cm". Farbe ist die erste Option ausser Breite,
 // sonst der Tag "farbe: ...".
-const rechner = read('blocks/tp-rollware-rechner.liquid');
+const rechner = (read('blocks/tp-rollware-rechner.liquid') + '\n' + read('assets/tp-rollware-rechner.js'));
 const rcStart = rechner.indexOf("{%- liquid\n    capture tp_rc_muster_url");
 const rcLiquid = rechner.slice(rcStart, rechner.indexOf('-%}', rcStart) + 3)
   .replace("render 'tp-musteroption', product: product", 'echo tp_test_url')
