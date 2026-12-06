@@ -10,8 +10,9 @@ import { leseAlle, positionKey, auftragsstatusPfad, setzeStatusPositionen } from
 import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
 import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
-  bestellPfade, leseVorschlagsDatei,
+  bestellPfade, leseVorschlagsDatei, postfachAbgleich,
 } from '../lib/bestell-assistent.mjs';
+import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte } from '../lib/bestell-postfachabgleich.mjs';
 
 // Nur erfundene Daten: Pseudonyme (Lieferant A/B, *.example), erfundene Kunden.
 const JETZT = new Date('2026-12-06T10:00:00Z');
@@ -75,6 +76,10 @@ function umgebung(t, { orders = null, stamm = stammdaten() } = {}) {
   u.senden = async (_zugang, mail) => { u.mails.push(mail); return { messageId: mail.messageId }; };
   u.json = (datei, wert) => { fs.mkdirSync(path.dirname(datei), { recursive: true }); fs.writeFileSync(datei, JSON.stringify(wert), { mode: 0o600 }); };
   u.schalter = (wert = { aktiv: true, bccBis: '2026-12-20' }) => u.json(u.pfade.konfig, wert);
+  /** Ergebnis des Postfach-Abgleichs ablegen: alle Bestellungen des Modells geprueft, `treffer` je Nummer. */
+  u.postfachCache = ({ treffer = {}, am = JETZT, geprueft = null } = {}) =>
+    u.json(postfachTrefferPfad(privat), { version: 1, geprueftAm: am.toISOString(), geprueft: geprueft ?? u.modell.auftraege.map(a => a.name), treffer });
+  u.postfachCache();
   u.vorschlaege = (jetzt = JETZT) => vorschlaege({ privat, jetzt, kontext: u.kontext });
   u.lauf = (extra = {}) => bestellLauf({ privat, kontext: u.kontext, jetzt: JETZT, senden: u.senden, postfach: u.postfach, ...extra });
   u.finde = (liste, bestellnummer, lieferant = 'A') => liste.find(v => v.bestellnummer === bestellnummer && v.lieferant === lieferant);
@@ -570,4 +575,123 @@ test('Mail wird unmittelbar vor dem Versand frisch berechnet: Mengenaenderung im
   assert.equal(r.verschickt, 0);
   assert.equal(u.mails.length, 0);
   assert.match(rueckmeldungen(u.privat).at(-1).text, /geändert/);
+});
+
+// ---------------------------------------------------------------- Postfach-Abgleich (schon per Mail bestellt?)
+
+test('Postfach: gesendete Bestellmail an den Lieferanten zu #1001 macht den Vorschlag zum Hinweis, ohne Betreff im Text', t => {
+  const u = umgebung(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:30:00Z', lieferant: 'A' }] } });
+  const v = u.finde(u.vorschlaege(), '#1001');
+  assert.equal(v.nurHinweis, true);
+  assert.deepEqual(v.optionen, []);
+  assert.match(v.grundHinweis, /Schon per Mail bestellt \(Bestellmail am 05\.12\.2026 gesendet\).*als bestellt markieren/);
+  assert.doesNotMatch(telegramText(u.vorschlaege()), /Testkundin|Betreff/);
+});
+
+test('Postfach: Auftragsbestaetigung des Lieferanten (AB) zaehlt ebenso; Treffer eines anderen Lieferanten nicht', t => {
+  const u = umgebung(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-05T14:00:00Z', lieferant: 'A' }], '#1002': [{ art: 'ab', am: '2026-12-05T14:00:00Z', lieferant: 'B' }] } });
+  const liste = u.vorschlaege();
+  assert.match(u.finde(liste, '#1001').grundHinweis, /Auftragsbestätigung am 05\.12\.2026 erhalten/);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T14:00:00Z', lieferant: 'B' }] } });
+  assert.equal(u.finde(u.vorschlaege(), '#1001').nurHinweis, false, 'Mail an Lieferant B betrifft Lieferant A nicht');
+});
+
+test('Postfach: Cache fehlt, ist aelter als 30 Minuten oder kennt die Nummer nicht -> nichts bestellbar', t => {
+  const u = umgebung(t);
+  fs.rmSync(postfachTrefferPfad(u.privat));
+  assert.match(u.finde(u.vorschlaege(), '#1001').grundHinweis, /Postfach noch nicht/);
+  u.postfachCache({ am: new Date(JETZT.getTime() - 31 * 60_000) });
+  const alt = u.finde(u.vorschlaege(), '#1001');
+  assert.equal(alt.nurHinweis, true);
+  assert.match(alt.grundHinweis, /Postfach noch nicht/);
+  u.postfachCache({ geprueft: ['#9999'] });
+  assert.equal(u.finde(u.vorschlaege(), '#1001').nurHinweis, true, 'neue Bestellung, noch nicht gesucht');
+  u.postfachCache({ am: new Date(JETZT.getTime() - 29 * 60_000) });
+  assert.equal(u.finde(u.vorschlaege(), '#1001').nurHinweis, false);
+});
+
+test('Postfach: Lauf sendet bei Treffer nach dem Ja nicht und meldet die Ablehnung', async t => {
+  const u = umgebung(t);
+  u.schalter();
+  const v = u.finde(u.vorschlaege(), '#1001');
+  const r = u.ja(v.nr);
+  assert.equal(r.ok, true);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-06T08:00:00Z', lieferant: 'A' }] } });
+  await u.lauf();
+  assert.equal(u.mails.length, 0);
+  const m = rueckmeldungen(u.privat).find(x => x.bestellnummer === '#1001');
+  assert.equal(m.art, 'abgelehnt');
+  assert.match(m.text, /Schon per Mail bestellt/);
+});
+
+test('Postfach: Lauf sendet ohne frischen Cache nicht', async t => {
+  const u = umgebung(t);
+  u.schalter();
+  const v = u.finde(u.vorschlaege(), '#1001');
+  u.ja(v.nr);
+  u.postfachCache({ am: new Date(JETZT.getTime() - 40 * 60_000) });
+  await u.lauf();
+  assert.equal(u.mails.length, 0);
+});
+
+test('Postfach: Lauf sendet normal, wenn der frische Cache keinen Treffer kennt', async t => {
+  const u = umgebung(t);
+  u.schalter();
+  const v = u.finde(u.vorschlaege(), '#1001');
+  u.ja(v.nr);
+  await u.lauf();
+  assert.equal(u.mails.length, 1);
+});
+
+function attrappe(mails) {
+  /** Attrappe fuer mitNurLesen: `mails` = [{ kopf }]; suche liefert alle UIDs, kopf den Mailkopf. */
+  const gesucht = [];
+  const sitzung = async (_zugang, arbeit) => arbeit({
+    suche: async q => { gesucht.push(q); return mails.map((_, i) => i + 1); },
+    kopf: async uid => Buffer.from(mails[uid - 1].kopf),
+  });
+  return { sitzung, gesucht };
+}
+const kopf = ({ betreff, von, an, datum = 'Fri, 05 Dec 2026 10:30:00 +0100', id = '<x@example.invalid>' }) =>
+  `From: ${von}\r\nTo: ${an}\r\nSubject: ${betreff}\r\nDate: ${datum}\r\nMessage-ID: ${id}\r\n\r\n`;
+const zugangOk = () => ({ zugang: { benutzer: 'buero@example.invalid', passwort: 'synthetisch' } });
+
+test('Postfach-Abgleich: erkennt gesendete Bestellmail und AB, schreibt Cache (600), ignoriert fremde Nummer und eigene Assistenten-Mail', async t => {
+  const u = umgebung(t);
+  const { sitzung, gesucht } = attrappe([
+    { kopf: kopf({ betreff: 'Bestellung TP050 – #1001 Strick – Testdiele', von: 'Testfirma <buero@teppich-paradies.example>', an: 'bestellung@lieferant-a.example' }) },
+    { kopf: kopf({ betreff: 'Ihre Auftr.-Best. 555 KOM:#1001 Kunde', von: 'Vertrieb <auftrag@lieferant-a.example>', an: 'buero@teppich-paradies.example', datum: 'Sat, 06 Dec 2026 08:00:00 +0100' }) },
+    { kopf: kopf({ betreff: 'Bestellung – #10011', von: 'buero@teppich-paradies.example', an: 'bestellung@lieferant-a.example' }) },
+    { kopf: kopf({ betreff: 'Bestellung #1001', von: 'buero@teppich-paradies.example', an: 'bestellung@lieferant-a.example', id: '<eigene-1@example.invalid>' }) },
+    { kopf: kopf({ betreff: 'Bestellung #1001', von: 'buero@teppich-paradies.example', an: 'jemand@anderswo.example' }) },
+  ]);
+  const r = await postfachAbgleich({ privat: u.privat, kontext: u.kontext, jetzt: JETZT, sitzung, zugangLesen: zugangOk, eigeneIds: ['<eigene-1@example.invalid>'] });
+  assert.ok(r.geprueft >= 2);
+  const d = JSON.parse(fs.readFileSync(postfachTrefferPfad(u.privat), 'utf8'));
+  assert.equal(fs.statSync(postfachTrefferPfad(u.privat)).mode & 0o777, 0o600);
+  assert.deepEqual(d.treffer['#1001'].map(x => [x.art, x.lieferant]), [['gesendet', 'A'], ['ab', 'A']]);
+  assert.ok(gesucht.some(q => /^subject:1001 \(to:\(.*lieferant-a\.example.*\) OR from:\(/.test(q) && /newer_than:60d/.test(q)), gesucht.join('\n'));
+  assert.doesNotMatch(JSON.stringify(d), /Strick|Testdiele|Kunde/, 'keine Betreffe im Cache');
+  // Ende zu Ende: der Vorschlag ist jetzt ein Hinweis.
+  assert.equal(u.finde(u.vorschlaege(), '#1001').nurHinweis, true);
+});
+
+test('Postfach-Abgleich: eigene Assistenten-Mail allein ist kein Treffer; Fehler ueberschreibt den Cache nicht', async t => {
+  const u = umgebung(t);
+  const { sitzung } = attrappe([{ kopf: kopf({ betreff: 'Bestellung #1001', von: 'buero@teppich-paradies.example', an: 'bestellung@lieferant-a.example', id: '<eigene-2@example.invalid>' }) }]);
+  await postfachAbgleich({ privat: u.privat, kontext: u.kontext, jetzt: JETZT, sitzung, zugangLesen: zugangOk, eigeneIds: ['<eigene-2@example.invalid>'] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(postfachTrefferPfad(u.privat), 'utf8')).treffer, {});
+  const vorher = fs.readFileSync(postfachTrefferPfad(u.privat), 'utf8');
+  await assert.rejects(postfachAbgleich({ privat: u.privat, kontext: u.kontext, jetzt: JETZT, sitzung: async () => { throw new Error('IMAP weg'); }, zugangLesen: zugangOk }), /IMAP weg/);
+  await assert.rejects(postfachAbgleich({ privat: u.privat, kontext: u.kontext, jetzt: JETZT, sitzung, zugangLesen: () => ({ hinweis: 'fehlt' }) }), /Kein Postfach-Zugang/);
+  assert.equal(fs.readFileSync(postfachTrefferPfad(u.privat), 'utf8'), vorher);
+});
+
+test('Mailkopf: codierter Betreff und Anzeigename mit fremder Adresse', () => {
+  const k = kopfAuswerten(Buffer.from('From: "auftrag@lieferant-a.example" <evil@anderswo.example>\r\nTo: x@teppich-paradies.example\r\nSubject: =?utf-8?B?QXVmdHIuLUJlc3QuIEtPTTojMTAwMQ==?=\r\n\r\n'));
+  assert.equal(k.subject, 'Auftr.-Best. KOM:#1001');
+  const karte = domainKarte(stammdaten());
+  assert.equal(ordneMailZu(k, { nummer: '#1001', karte }), null, 'der Anzeigename zaehlt nie');
 });

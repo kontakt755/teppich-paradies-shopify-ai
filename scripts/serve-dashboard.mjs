@@ -812,6 +812,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const bestellVorschlagLauf = () => { try { api.bestellAssistentAktualisieren(); } catch (e) { logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]); } };
       setInterval(bestellVorschlagLauf, 5 * 60_000).unref();
       setTimeout(bestellVorschlagLauf, 40_000).unref();
+      // Postfach-Abgleich (nur lesend): vor jedem Vorschlag pruefen, ob die Bestellung schon per Mail beim Lieferanten
+      // bestellt wurde. Alle 10 Minuten; danach werden die Vorschlaege neu berechnet.
+      const bestellPostfachLauf = () => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0]));
+      setInterval(bestellPostfachLauf, 10 * 60_000).unref();
+      setTimeout(bestellPostfachLauf, 30_000).unref();
       const bestellSendeLauf = () => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]));
       setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.
