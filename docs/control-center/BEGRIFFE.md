@@ -477,3 +477,10 @@ gebraeuchlich), Erfassen.
 
 - **Stand von Hand setzen …** = eingeklappter Bereich unter den Bestelldetails mit den Statusknöpfen (Bestellt, Geliefert an uns, An Kunden raus…, Kunde fertig…); der eine nächste Schritt steht oben in der Zeitleiste.
 - **Weitere n wartende Bestellungen** = Rest der Liste „Wartet auf Lieferant“ nach den ersten 8.
+
+## Aufgeräumt: Musterlager (06.12.2026)
+
+
+- **Wird gebraucht** (Musterlager, Filter) = Einträge, aus denen gerade offene Musterbestellungen bedient werden.
+- **Weitere Aktionen** (Musterlager) = Menü hinter „Muster einlagern…“ und „Aufkleber drucken…“: Muster sperren…, Rest prüfen…, Eigene Aufkleber….
+- **Bestand ändern…** / **Einlagern…** (Lexikon, Block „Im Musterlager“) = öffnen erst die Eingabefelder; vorher steht nur, was liegt.

@@ -38,6 +38,7 @@ import { oeffneEtikettenDruck, etikettenFuerBestellung } from '../../bausteine/e
 import { gesamtAusNochDa, nachLieferant, nochDaZaehlbar, stueckJeArt } from '../../lib/musterlager-bestand.mjs';
 import { musterlagerAmpel } from '../../lib/ampel.mjs';
 import { ampelPlakette, ampelRand, ausgelaufenPlakette } from '../../bausteine/ampel.mjs';
+import { FILTER_WORT, filterWert, filtere, filterZahlen, sichtbareFilter } from '../../lib/musterlager-filter.mjs';
 
 export const musterlager = { daten: null, laedt: false, geladenAm: 0 };
 
@@ -97,6 +98,16 @@ const resteLieferanten = (trenner = ' und ') => (musterlager.daten?.reste?.liefe
 
 const passt = (e, q) => !q || [e.titel, e.farbe, e.ort, e.notiz, e.artLabel, e.lieferant?.name].some(v => String(v || '').toLowerCase().includes(q));
 
+/**
+ * Eine Farbe, eine Zeile: Farbe | Fach | Bestand | Aktionen (Raster am Rechner, Inhaber 06.12.:
+ * "viel zu unuebersichtlich"). Darunter nur, was vom Normalfall abweicht - Art ausser Einzelmuster,
+ * Verschicktes, Notiz. "Verschicken an" bleibt hervorgehoben: das ist Arbeit.
+ * "Knapp" ist reine Anzeige (es wird nichts bestellt) und bekommt deshalb nur die Plakette; den
+ * roten Rand tragen nur leer und aufgebraucht.
+ */
+/** Rot faellt auf, "knapp" nur leise (es wird nichts bestellt, Inhaber 06.12.): grauer Text statt gelber Plakette. */
+const stillePlakette = b => (b.stufe === 'gelb' ? '<span class="ml-knapp-still">knapp</span>' : ampelPlakette(b.stufe, b.wort));
+
 function zeileHtml(e) {
   const b = bestandVon(e);
   const lesend = istNurLesend();
@@ -106,29 +117,27 @@ function zeileHtml(e) {
   // Gemischte Bestellung: geht zusammen mit den Lieferanten-Mustern raus (Inhaber 2026-10-15).
   const wartet = offene.filter(o => o.wartetAufLieferant).map(o => `${o.orderName}${o.kunde ? ` ${o.kunde}` : ''}`);
   const nachkaufen = e.art === 'probestueck' && b.stufe && musterlager.daten?.probestueckPreis ? `Neues Probestück beim Lieferanten: ${musterlager.daten.probestueckPreis}` : '';
+  const art = e.art === 'einzel' ? '' : (e.artLabel || arten()[e.art] || e.art || '');
+  const zusatz = [art, verschickt].filter(Boolean);
   const knoepfe = lesend ? '' : `<div class="ml-aktionen">
-      ${e.leer || (zaehlbar(e) && nochDa(e) <= 0)
-        ? `<button type="button" class="btn btn-sm" data-ml-wieder="${esc(e.id)}">Wieder da…</button>`
-        : `<button type="button" class="btn btn-sm btn-ghost" data-ml-leer="${esc(e.id)}" title="Nichts mehr da – neue Musterbestellungen gehen wieder an den Lieferanten">Ist leer</button>`}
       ${e.handle ? `<button type="button" class="btn btn-sm btn-ghost" data-ml-etikett-eintrag="${esc(e.id)}" title="Aufkleber für dieses Stück">Aufkleber</button>` : ''}
       <button type="button" class="btn btn-sm btn-ghost" data-ml-bearbeiten="${esc(e.id)}">Bearbeiten…</button>
+      ${e.leer || (zaehlbar(e) && nochDa(e) <= 0)
+        ? `<button type="button" class="btn btn-sm btn-ghost ml-ende" data-ml-wieder="${esc(e.id)}">Wieder da…</button>`
+        : `<button type="button" class="btn btn-sm btn-ghost ml-ende" data-ml-leer="${esc(e.id)}" title="Nichts mehr da – neue Musterbestellungen gehen wieder an den Lieferanten">Ist leer</button>`}
     </div>`;
-  return `<li class="ml-zeile${ampelRand(b.stufe)}">
-    <div class="ml-was">
-      <div class="ml-farbe">${esc(e.farbe || e.titel)}</div>
-      <div class="ml-angaben">
-        ${e.ort ? `<span class="ml-fach">Fach ${esc(e.ort)}</span>` : '<span class="muted">ohne Fach</span>'}
-        ${ampelPlakette(b.stufe, b.wort)}
-        <span>${esc(e.artLabel || arten()[e.art] || e.art)}</span>
-        ${b.text ? `<span>${esc(b.text)}</span>` : ''}
-        ${verschickt ? `<span class="muted">${esc(verschickt)}</span>` : ''}
-      </div>
+  return `<li class="ml-eintrag${ampelRand(b.stufe === 'rot' ? 'rot' : null)}">
+    <div class="ml-farbe">${esc(e.farbe || e.titel)}</div>
+    <div class="ml-ort">${e.ort ? `<span class="ml-fach">${esc(e.ort)}</span>` : '<span class="muted" title="Kein Fach eingetragen" aria-label="kein Fach">–</span>'}</div>
+    <div class="ml-bestand">${stillePlakette(b)}${b.text ? `<span>${esc(b.text)}</span>` : ''}</div>
+    ${knoepfe}
+    ${zusatz.length || fuer.length || wartet.length || nachkaufen || e.notiz ? `<div class="ml-extra">
       ${fuer.length ? `<div class="ml-fuer">Verschicken an: ${esc(fuer.join(', '))}</div>` : ''}
+      ${zusatz.length ? `<div class="small muted">${esc(zusatz.join(' · '))}</div>` : ''}
       ${wartet.length ? `<div class="small muted">Zurückgelegt, geht mit den Mustern vom Lieferanten zusammen raus: ${esc(wartet.join(', '))}</div>` : ''}
       ${nachkaufen ? `<div class="small muted">${esc(nachkaufen)}</div>` : ''}
       ${e.notiz ? `<div class="ml-notiz">${esc(e.notiz)}</div>` : ''}
-    </div>
-    ${knoepfe}
+    </div>` : ''}
   </li>`;
 }
 
@@ -159,19 +168,23 @@ function bindeAufklappen() {
   aufklappenGebunden = true;
   document.addEventListener('toggle', e => {
     const schluessel = e.target.closest?.('details[data-ml-auf]')?.dataset.mlAuf;
-    if (!schluessel) return;
+    if (!schluessel || e.target.hasAttribute?.('data-ml-auto')) return;
     if (e.target.open) aufgeklappt.add(schluessel); else aufgeklappt.delete(schluessel);
   }, true);
 }
 
-/** Am Handy einklappbar, am Rechner unveraendert offen (Sichtpruefung 30.11.: rund 20 Bildschirme). */
-function einklappbar(schluessel, titel, inhalt) {
+/** Einklappbarer Block, auf allen Breiten zu; der Zustand ueberlebt das Neuzeichnen (aufgeklappt). */
+function einklappbar(schluessel, titel, inhalt, { offen = false } = {}) {
   if (!inhalt) return '';
-  if (!istSchmal()) return inhalt;
-  return `<details class="ml-klapp" data-ml-auf="${esc(schluessel)}"${aufgeklappt.has(schluessel) ? ' open' : ''}><summary>${titel}</summary>${inhalt}</details>`;
+  // Von der Suche erzwungen offen: nicht als Wunsch merken (data-ml-auto), sonst bliebe es nach der Suche offen.
+  return `<details class="ml-klapp" data-ml-auf="${esc(schluessel)}"${offen ? ' open data-ml-auto' : aufgeklappt.has(schluessel) ? ' open' : ''}><summary>${titel}</summary>${inhalt}</details>`;
 }
 
-/** Eine Produktgruppe. Zugeklappt sagt die Kopfzeile, was rot oder gelb ist; mit offener Bestellung bleibt sie offen. */
+/**
+ * Eine Produktgruppe: schlanke Zwischenueberschrift ueber ihren Zeilen, die Liste gehoert dem Lieferanten.
+ * Am Handy klappt sie ein; zugeklappt sagt die Kopfzeile, was rot oder gelb ist, mit offener
+ * Bestellung oder Suche bleibt sie offen.
+ */
 function gruppeHtml(titel, farben, { gesucht }) {
   const kopf = `${esc(titel)} <span class="small muted">${esc(plural(farben.length, 'Farbe', 'Farben'))}</span>`;
   const liste = `<ul class="ml-liste">${farben.map(zeileHtml).join('')}</ul>`;
@@ -182,7 +195,8 @@ function gruppeHtml(titel, farben, { gesucht }) {
   const stufen = farben.map(e => bestandVon(e).stufe);
   const marken = [['rot', 'leer'], ['gelb', 'knapp']].map(([stufe, wort]) => {
     const n = stufen.filter(x => x === stufe).length;
-    return n ? ` ${ampelPlakette(stufe, `${n} ${wort}`)}` : '';
+    if (!n) return '';
+    return stufe === 'rot' ? ` ${ampelPlakette(stufe, `${n} ${wort}`)}` : ` <span class="ml-knapp-still">${n} ${wort}</span>`;
   }).join('');
   const schluessel = `produkt:${titel}`;
   return `<details class="ml-gruppe" data-ml-auf="${esc(schluessel)}"${aufgeklappt.has(schluessel) ? ' open' : ''}>
@@ -199,71 +213,72 @@ export function viewEinkaufMusterlager() {
   if (d?.fehler) return stoerungState(d, 'Das Musterlager');
   if (!d || !d.verfuegbar) return emptyState('Musterlager nicht verfügbar.', d?.hinweis || '');
   const q = (state.route.params.get('mlq') || '').trim().toLowerCase();
-  // Filter "ohne Fach" (09.11.): damit jedes Lagermuster ein Fach bekommt und die Sammelliste stimmt.
-  const ohneFach = d.eintraege.filter(e => !String(e.ort || '').trim());
-  const nurOhneFach = state.route.params.get('mlf') === 'ohnefach';
-  const eintraege = (nurOhneFach ? ohneFach : d.eintraege).filter(e => passt(e, q));
-  const offen = d.eintraege.reduce((s, e) => s + (e.offeneBestellungen?.length || 0), 0);
-  const stufen = d.eintraege.map(e => bestandVon(e).stufe);
-  const rot = stufen.filter(x => x === 'rot').length;
-  const gelb = stufen.filter(x => x === 'gelb').length;
+  const lesend = istNurLesend();
+  const stufeVon = e => bestandVon(e).stufe;
+  // Filterleiste (06.12.): jede Zahl steht nur noch hier. "ohnefach" (09.11.) bleibt fuer alte Links.
+  // Eine Suche geht immer durch ALLE Eintraege: Wer "Taupe" tippt, will wissen, wo es liegt - nicht, ob es im Filter steckt.
+  const filter = q ? '' : filterWert(state.route.params.get('mlf'));
+  const zahlen = filterZahlen(d.eintraege, stufeVon);
+  const eintraege = filtere(d.eintraege, filter, stufeVon).filter(e => passt(e, q));
+
+  const suche = `<div class="toolbar search-hero"><input type="search" autocomplete="off" placeholder="Wo liegt …? Farbe, Produkt oder Fach" value="${esc(state.route.params.get('mlq') || '')}" data-param="mlq" aria-label="Musterlager durchsuchen: wo liegt eine Farbe"></div>`;
+  // Eine Hauptaktion, der Rest im Menue; die Knoepfe behalten ihre data-Attribute (Klick-Handler unten).
+  const weitere = [
+    lesend ? '' : '<li><button type="button" class="btn btn-ghost" data-ms-neu>Muster sperren…</button></li>',
+    '<li><button type="button" class="btn btn-ghost" data-ml-rest-pruefen>Rest prüfen…</button></li>',
+    '<li><button type="button" class="btn btn-ghost" data-ml-eigene>Eigene Aufkleber…</button></li>',
+  ].join('');
+  const knopfzeile = `<div class="ml-knopfzeile">
+    ${lesend ? '' : '<button type="button" class="btn btn-primary" data-ml-neu>Muster einlagern…</button>'}
+    <button type="button" class="btn" data-ml-etikett>Aufkleber drucken…</button>
+    <details class="ml-mehr"><summary class="btn">Weitere Aktionen</summary><ul class="ml-mehr-liste">${weitere}</ul></details>
+  </div>`;
+  const chip = f => `<button type="button" class="chip" data-param="mlf" data-value="${esc(f)}" aria-pressed="${filter === f}">${esc(FILTER_WORT[f])}<span class="chip-zahl">${zahlen[f]}</span></button>`;
+  const chips = d.eintraege.length ? `<div class="chips chips-zeile ml-filter" role="group" aria-label="Musterlager filtern">${sichtbareFilter(zahlen, filter).map(chip).join('')}</div>` : '';
 
   const erklaerung = `<p class="small muted">Muster, die wir selbst da haben. Kommt eine Musterbestellung für eines davon, steht sie automatisch auf „aus dem Musterlager“ – sie geht nicht in die Bestellung an den Lieferanten. Einzelmuster zählen beim Verschicken ab; von Probestück, Bahn und Verlegerest schneiden wir A5-Muster zu. Gemischte Bestellungen gehen zusammen raus, sobald die Lieferanten-Muster da sind.</p>
     <p class="small muted"><b>Verlegereste:</b> Teppichboden und Vinyl von Lieferant ${esc(resteLieferanten())} – Rest immer aufheben und beschriften. Ware anderer Hersteller nur, wenn ${esc(resteLieferanten(' oder '))} sie auch führt: „Rest prüfen…“.</p>`;
-  const kopf = `<div class="ml-kopf">
-    <div class="ml-erklaerung">${einklappbar('erklaerung', 'Wie das Musterlager funktioniert', erklaerung)}</div>
-    <div class="btn-row">${istNurLesend() ? '' : '<button type="button" class="btn btn-primary" data-ml-neu>Muster einlagern…</button><button type="button" class="btn" data-ms-neu>Muster sperren…</button>'}
-    <button type="button" class="btn" data-ml-rest-pruefen>Rest prüfen…</button>
-    <button type="button" class="btn" data-ml-etikett>Aufkleber drucken…</button>
-    <button type="button" class="btn" data-ml-eigene>Eigene Aufkleber…</button></div>
-  </div>`;
-  // Eine Zeile mit den Zahlen, die vom Normalfall abweichen; 0 faellt weg. Rot und gelb mit
-  // Zeichen und Wort wie an den Zeilen.
-  const zahlen = [
-    plural(d.eintraege.length, 'Muster im Lager', 'Muster im Lager'),
-    offen ? `<b>${esc(plural(offen, 'Musterbestellung wird', 'Musterbestellungen werden'))} daraus bedient</b>` : null,
-    rot ? ampelPlakette('rot', `${rot} leer oder aufgebraucht`) : null,
-    gelb ? ampelPlakette('gelb', `${gelb} knapp`) : null,
-  ].filter(Boolean);
 
   let liste;
   if (!d.eintraege.length) {
     liste = emptyState('Noch nichts im Musterlager.', 'Kommt ein Probestück 2 × 1 m oder eine Bahn vom Lieferanten, hier einlagern – „Muster einlagern…“ oder unten bei den Vorschlägen.');
   } else if (!eintraege.length) {
-    liste = nurOhneFach && !q ? emptyState('Jedes Muster hat ein Fach.', 'Filter aufheben, um alle zu sehen.') : emptyState(`Nichts passt zu „${q}“.`, 'Suche leeren oder anders suchen.');
+    liste = filter && !q ? emptyState(`Nichts bei „${FILTER_WORT[filter]}“.`, 'Oben „Alle“ wählen, um alle zu sehen.') : emptyState(`Nichts passt zu „${q}“.`, 'Suche leeren oder anders suchen.');
   } else {
-    // Je Lieferant ein Abschnitt mit Summe (Wunsch 02.11.), darin je Produkt eine Gruppe mit den Farben.
+    // Je Lieferant ein Abschnitt mit Summe (Wunsch 02.11.) und EINER Liste; darin je Produkt eine schlanke Zwischenueberschrift.
     const namen = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
     const produkte = l => {
       const je = new Map();
       for (const e of l) { if (!je.has(e.titel)) je.set(e.titel, []); je.get(e.titel).push(e); }
       return [...je].sort(([a], [b]) => namen.compare(a, b)).map(([titel, farben]) => gruppeHtml(titel,
-        [...farben].sort((a, b) => namen.compare(a.farbe || '', b.farbe || '')), { gesucht: Boolean(q) || nurOhneFach })).join('');
+        [...farben].sort((a, b) => namen.compare(a.farbe || '', b.farbe || '')), { gesucht: Boolean(q) || Boolean(filter) })).join('');
     };
     liste = nachLieferant(eintraege, d.zaehlbar).map(g => `<section class="ml-lieferant">
       <h2 class="section-title">${esc(g.name)} <span class="small muted">${esc(plural(g.eintraege.length, 'Eintrag', 'Einträge'))} · ${esc(stueckJeArt(g.jeArt))}</span></h2>
-      ${produkte(g.eintraege)}
+      <div class="ml-lieferliste">${produkte(g.eintraege)}</div>
     </section>`).join('');
   }
 
-  const vorschlaege = (d.vorschlaege || []).length ? `<section class="ml-vorschlaege">
-      <h2 class="section-title">Einlagern?</h2>
+  // Mit Suche nur die Treffer (der Index bleibt der echte: die Knoepfe greifen ueber ihn zu).
+  const vorschlagTreffer = (d.vorschlaege || []).map((v, i) => [v, i]).filter(([v]) => !q || [v.titel, v.farbe].some(x => String(x || '').toLowerCase().includes(q)));
+  const vorschlaege = vorschlagTreffer.length ? `<section class="ml-vorschlaege">
       <p class="small muted">Aus den Bestellungen: eingetroffene Probestücke und Farben, die öfter als Muster bestellt wurden.</p>
-      <ul class="ml-liste">${d.vorschlaege.map(vorschlagHtml).join('')}</ul>
+      <ul class="ml-liste">${vorschlagTreffer.map(([v, i]) => vorschlagHtml(v, i)).join('')}</ul>
     </section>` : '';
 
   const sp = d.sperren || { gesperrt: [], offen: [] };
+  const gesperrt = (sp.gesperrt || []).filter(x => !q || [sperrName(x), x.sku].some(v => String(v || '').toLowerCase().includes(q)));
   const sperrFehler = sp.fehler ? `<div class="notice crit" role="alert">Gesperrte Muster nicht lesbar: ${esc(sp.fehler)}</div>` : '';
 
-  return `${kopf}
+  return `${suche}
+    ${knopfzeile}
     ${sperrFehler}
     ${sperrenOffenHtml(sp.offen || [])}
-    <div class="toolbar search-hero"><input type="search" autocomplete="off" placeholder="Wo liegt …? Farbe, Produkt oder Fach" value="${esc(state.route.params.get('mlq') || '')}" data-param="mlq" aria-label="Musterlager durchsuchen: wo liegt eine Farbe"></div>
-    ${ohneFach.length || nurOhneFach ? `<div class="btn-row ml-filter"><button type="button" class="btn btn-sm${nurOhneFach ? ' btn-primary' : ''}" data-param="mlf" data-value="${nurOhneFach ? '' : 'ohnefach'}" aria-pressed="${nurOhneFach}">Ohne Fach (${ohneFach.length})</button></div>` : ''}
-    ${d.eintraege.length ? `<p class="small muted ml-zahlen">${zahlen.join(' · ')}</p>` : ''}
+    ${chips}
     ${liste}
-    ${einklappbar('gesperrt', `Im Shop gesperrte Muster · ${(sp.gesperrt || []).length}`, sperrenImShopHtml(sp.gesperrt || []))}
-    ${einklappbar('vorschlaege', `Einlagern? · ${(d.vorschlaege || []).length}`, vorschlaege)}`;
+    ${einklappbar('gesperrt', `Im Shop gesperrte Muster · ${gesperrt.length}`, sperrenImShopHtml(gesperrt), { offen: Boolean(q) })}
+    ${einklappbar('vorschlaege', `Einlagern? · ${vorschlagTreffer.length}`, vorschlaege, { offen: Boolean(q) })}
+    ${einklappbar('erklaerung', 'Wie das Musterlager funktioniert', erklaerung)}`;
 }
 
 // -- Mustersperre ---------------------------------------------------------------
@@ -298,8 +313,7 @@ function sperrenOffenHtml(liste) {
 function sperrenImShopHtml(liste) {
   if (!liste.length) return '';
   const lesend = istNurLesend();
-  return `<section class="ml-sperren" aria-labelledby="mlSperrenShop">
-    <h2 class="section-title" id="mlSperrenShop">Im Shop gesperrte Muster</h2>
+  return `<section class="ml-sperren">
     <p class="small muted">Diese Muster sind beim Lieferanten nicht verfügbar und im Shop nicht bestellbar. Kommt eine Farbe wieder, „Wieder verfügbar“ – dann ist sie sofort wieder bestellbar.</p>
     <ul class="ml-liste">${liste.map(s => `<li class="ml-zeile">
       <div class="ml-was">
@@ -564,6 +578,8 @@ function oeffneBearbeiten(e, { wieder = false } = {}) {
 
 /** Klicks der Ansicht. Gibt true zurueck, wenn der Klick damit erledigt ist. */
 export function einkaufKlickMusterlager(ev) {
+  // Menue "Weitere Aktionen" schliesst sich mit dem Klick auf einen Eintrag.
+  ev.target.closest?.('details.ml-mehr .ml-mehr-liste')?.closest('details')?.removeAttribute('open');
   if (ev.target.closest('[data-ml-neu]')) { oeffneEinlagern(); return true; }
   if (ev.target.closest('[data-ms-neu]')) { oeffneSperren(); return true; }
   // Einzeletikett von Hand, z. B. fuer Muster im Lager ohne Bestellung.
