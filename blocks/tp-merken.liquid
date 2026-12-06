@@ -1,0 +1,114 @@
+{% doc %}
+  Merken-Knopf (Herz) fuer die Merkliste ohne Konto (Werkbank w-583).
+  Auf der Produktkarte schwebt er klein oben rechts ueber dem Bild, auf der
+  Produktseite steht er als ruhiger Textknopf "Merken". Gespeichert wird nur
+  im Browser (assets/tp-merkliste.js), nichts geht an einen Server.
+  Das Herz ist dunkel (--tp-ink), nie rot: Rot bleibt Preis und Hauptknopf.
+{% enddoc %}
+
+{%- assign tp_mk_produkt = closest.product -%}
+{%- if tp_mk_produkt != blank -%}
+  {%- assign tp_mk_titel = tp_mk_produkt.title | escape -%}
+  {%- if block.settings.stil == 'text' -%}
+    <div class="tp-merken-zeile" {{ block.shopify_attributes }}>
+      <button type="button" class="tp-merken tp-merken--text" data-tp-merken="{{ tp_mk_produkt.id }}" aria-pressed="false">
+        <svg class="tp-merken__herz" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-8-4.9-9.6-10C1.3 7.4 3.5 4.5 6.7 4.5c2 0 3.7 1.1 5.3 3 1.6-1.9 3.3-3 5.3-3 3.2 0 5.4 2.9 4.3 6.5C20 16.1 12 21 12 21z"/></svg>
+        <span data-tp-merken-text>Merken</span><span class="visually-hidden">: {{ tp_mk_titel }}</span>
+      </button>
+    </div>
+  {%- else -%}
+    <div class="tp-merken-karte" {{ block.shopify_attributes }}>
+      <button type="button" class="tp-merken" data-tp-merken="{{ tp_mk_produkt.id }}" aria-pressed="false">
+        <svg class="tp-merken__herz" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-8-4.9-9.6-10C1.3 7.4 3.5 4.5 6.7 4.5c2 0 3.7 1.1 5.3 3 1.6-1.9 3.3-3 5.3-3 3.2 0 5.4 2.9 4.3 6.5C20 16.1 12 21 12 21z"/></svg>
+        <span class="visually-hidden">Merken: {{ tp_mk_titel }}</span>
+      </button>
+    </div>
+  {%- endif -%}
+{%- endif -%}
+
+{% stylesheet %}
+  /* Karte: der Inhalt der Karte wird Bezugsrahmen, das Herz schwebt oben rechts. */
+  .product-card__content:has(> .tp-merken-karte) {
+    position: relative;
+  }
+
+  .tp-merken-karte {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 3;
+  }
+
+  .tp-merken {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--tp-r-pille, 999px);
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--tp-ink, #1d1a17);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+  }
+
+  .tp-merken:focus-visible {
+    outline: 2px solid var(--tp-ink, #1d1a17);
+    outline-offset: 2px;
+  }
+
+  .tp-merken__herz {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+  }
+
+  .tp-merken[aria-pressed='true'] .tp-merken__herz {
+    fill: currentColor;
+  }
+
+  /* Produktseite: ruhiger Textknopf ohne Flaeche. */
+  .tp-merken-zeile {
+    display: flex;
+  }
+
+  .tp-merken--text {
+    padding: 0 12px 0 8px;
+    border-radius: var(--tp-r-knopf, 6px);
+    background: transparent;
+    box-shadow: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Merken (Herz)",
+  "tag": null,
+  "settings": [
+    {
+      "type": "select",
+      "id": "stil",
+      "label": "Darstellung",
+      "options": [
+        { "value": "karte", "label": "Herz auf der Karte" },
+        { "value": "text", "label": "Textknopf (Produktseite)" }
+      ],
+      "default": "karte"
+    }
+  ],
+  "presets": [
+    {
+      "name": "TP Merken (Herz)"
+    }
+  ]
+}
+{% endschema %}

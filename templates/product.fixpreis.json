@@ -327,6 +327,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -338,6 +344,7 @@
             "variant_picker_R3rGDr",
             "tp_zubehoer_menge",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_leisten_vorschau",
             "tp_bewertungsbeleg_fixpreis",
             "tp_service_links_sales1",

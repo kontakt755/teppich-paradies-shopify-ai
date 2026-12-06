@@ -53,13 +53,13 @@
        Bedingung steht an allen drei Ebenen: ein halbes Subgrid (li ja, Karte
        nein) wuerde die Spuren der Karte zusammenfallen lassen. */
     .tp-kartenraster:not([product-grid-view='zoom-out'])
-      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, script, style, link, template))) {
+      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, .tp-merken-karte, script, style, link, template))) {
       display: grid;
       grid-template-rows: subgrid;
     }
 
     .tp-kartenraster:not([product-grid-view='zoom-out'])
-      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, script, style, link, template)))
+      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, .tp-merken-karte, script, style, link, template)))
       > product-card {
       display: grid;
       grid-template-rows: subgrid;
@@ -68,7 +68,7 @@
     }
 
     .tp-kartenraster:not([product-grid-view='zoom-out'])
-      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, script, style, link, template)))
+      > .product-grid__item:not(:has(.product-card__content > :not(.card-gallery, .product-grid-view-zoom-out--details, .tp-card-leisten-bild, .tp-card-title__linie, a.contents, .tp-card-sterne, .tp-card-product-kind, .tp-card-specs, .tp-card-leisten, .tp-card-roll-widths, .tp-card-fixgroessen, .tp-card-groessen, product-price, .tp-card-aktion, .tp-card-aktion__gruppe, .tp-card-sp, .tp-card-color-thumbs, .tp-card-actions, .tp-merken-karte, script, style, link, template)))
       > product-card
       > .product-card__content {
       display: grid;
@@ -275,13 +275,14 @@
     min-height: 0;
   }
 
-  /* Am Handy eine Karte je Zeile (Abschnittseinstellung "large") mit Bild im
-     Querformat 4:3, damit die Seite nicht unnoetig lang wird. Die Variable
-     steht auf den Kindern, weil die Galerie sie inline auf sich selbst setzt.
-     Ohne Nachbarkarte braucht der Titel keine Reserve fuer zwei Zeilen. */
+  /* Am Handy eine Karte je Zeile (Abschnittseinstellung "large"). Bild
+     quadratisch wie die Produktfotos: das Querformat 4:3 schnitt oben und unten
+     je ein Achtel ab, also Teppichecken und Kanten (Benutzer 2026-12-06). Die
+     Variable steht auf den Kindern, weil die Galerie sie inline auf sich selbst
+     setzt. Ohne Nachbarkarte braucht der Titel keine Reserve fuer zwei Zeilen. */
   @media screen and (max-width: 749px) {
     .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery > * {
-      --gallery-aspect-ratio: 4 / 3;
+      --gallery-aspect-ratio: 1;
     }
 
     .tp-kartenraster.product-grid-mobile--large .tp-card-title__link [role='heading'] {

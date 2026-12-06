@@ -1305,6 +1305,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -1313,7 +1317,8 @@
             "tp_card_sterne",
             "price_EzJzMm",
             "tp_card_color_thumbs",
-            "tp_card_specs_priceEzJzMm"
+            "tp_card_specs_priceEzJzMm",
+            "tp_merken"
           ]
         }
       },
@@ -1509,6 +1514,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -1517,7 +1526,8 @@
             "tp_card_sterne",
             "price_EzJzMm",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       }

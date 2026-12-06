@@ -712,6 +712,8 @@
 
         const featuredMediaId = variant.featured_media ? String(variant.featured_media.id) : null;
         const gallery = document.querySelector('media-gallery');
+        // w-585: weicher Bildwechsel; beim Sprung unten schon erledigt, sonst nach dem Austausch.
+        let bildGewechselt = false;
         // Sofort zum passenden Bild springen, solange die neue Galerie laedt.
         if (featuredMediaId) {
           const slides = Array.from(gallery ? gallery.querySelectorAll('slideshow-slide') : []);
@@ -720,6 +722,8 @@
           });
           if (index >= 0 && gallery.slideshow) {
             gallery.slideshow.select(index, undefined, { animate: false });
+            if (window.tpBildWechsel) window.tpBildWechsel(slides[index].querySelector('[data-media-id]'));
+            bildGewechselt = true;
           }
         }
 
@@ -743,6 +747,7 @@
             const current = document.querySelector('media-gallery');
             if (replacement && current) {
               current.replaceWith(replacement);
+              if (!bildGewechselt && window.tpBildWechsel) window.tpBildWechsel(replacement.querySelector('[data-media-id]'));
               document.dispatchEvent(new CustomEvent('tp:galerie-aktualisiert', {
                 detail: {
                   productId: {{ product.id | json }},
