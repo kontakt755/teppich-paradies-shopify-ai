@@ -33,13 +33,13 @@
         }
       },
       "block_order": [
-        "weg_standard",
-        "weg_mass"
+        "weg_mass",
+        "weg_standard"
       ],
       "settings": {
         "kicker": "",
         "heading": "Teppiche",
-        "text": "In festen Größen wie 160 × 230 cm oder zentimetergenau nach Maß."
+        "text": "Zentimetergenau nach Maß oder in festen Größen wie 160 × 230 cm."
       }
     },
     "main": {

@@ -319,7 +319,7 @@
         <s class="tp-ab-preis__alt"><span class="visually-hidden">statt </span>{{ tp_ab_m2_alt_cent | money_without_currency | remove: ',00' }}&nbsp;€/m²</s>
       {%- endif -%}
     </span>
-    <span class="tp-ab-preis__grund">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}{% if kopf %} · Endpreis nach Ihrem Maß im Konfigurator{% endif %}</span>
+    <span class="tp-ab-preis__grund"><span class="tp-ab-preis__inkl">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}</span>{% if kopf %} · Endpreis nach Ihrem Maß im Konfigurator{% endif %}</span>
     {{- tp_ab_lieferzeit_zeile -}}
   </span>
 {%- elsif tp_ab_belegt and tp_ab_cent > 0 -%}
@@ -338,7 +338,7 @@
         <s class="tp-ab-preis__alt" data-tp-ab-alt-cent="{{ tp_ab_alt_cent }}"><span class="visually-hidden">statt </span>{{ tp_ab_alt_cent | money_without_trailing_zeros }}</s>
       {%- endif -%}
     </span>
-    <span class="tp-ab-preis__grund">z.&nbsp;B. {{ tp_ab_breite_cm }}&nbsp;×&nbsp;{{ tp_ab_laenge_cm }}&nbsp;cm, inkl. {% if tp_ab_art == 'ketteln' %}Kettelung{% elsif tp_ab_art == 'fertig' %}{{ tp_ab_inkl_fertig }}{% elsif tp_ab_raummass %}Zuschnitt, ohne Kettelung{% else %}Einfassung{% endif %}</span>
+    <span class="tp-ab-preis__grund">z.&nbsp;B. {{ tp_ab_breite_cm }}&nbsp;×&nbsp;{{ tp_ab_laenge_cm }}&nbsp;cm, <span class="tp-ab-preis__inkl">inkl. {% if tp_ab_art == 'ketteln' %}Kettelung{% elsif tp_ab_art == 'fertig' %}{{ tp_ab_inkl_fertig }}{% elsif tp_ab_raummass %}Zuschnitt, ohne Kettelung{% else %}Einfassung{% endif %}</span></span>
     {{- tp_ab_lieferzeit_zeile -}}
   </span>
 {%- else -%}
