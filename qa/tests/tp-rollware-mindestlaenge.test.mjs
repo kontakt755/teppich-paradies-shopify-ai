@@ -8,7 +8,7 @@ import { Liquid } from 'liquidjs';
 const engine = new Liquid();
 engine.registerFilter('divided_by', (a, b) => Number.isInteger(b) ? Math.floor(a / b) : a / b);
 
-const rechner = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const rechner = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 const start = rechner.indexOf('{%- liquid\n  # Mindestbestelllaenge');
 const end = rechner.indexOf('-%}', start) + 3;
 assert.ok(start >= 0 && end > start);

@@ -4,6 +4,21 @@
   @param {object} [product] - The product object, available on product pages.
 {% enddoc %}
 
+{%- comment -%}
+  Produktmodule nur dort laden, wo ihre Elemente stehen (Paket F, Shop-Qualitaet 2027).
+  Gemessen 06.12. auf Start, Kategorien, Suche, Muster, Warenkorb, Ueber uns:
+  kein product-form-component, add-to-cart-component, product-sku-component,
+  product-inventory, media-gallery, fly-to-cart, quick-add-component.
+  Schnellkauf (settings.quick_add) ist aus; wird er eingeschaltet, laedt
+  quick-add.js wieder ueberall. Importe ueber die Importmap bleiben moeglich.
+{%- endcomment -%}
+{%- liquid
+  assign tp_produktseite = false
+  if template == 'product' or template.name == 'product' or request.page_type == 'product'
+    assign tp_produktseite = true
+  endif
+-%}
+
 <script type="importmap">
   {
     "imports": {
@@ -120,11 +135,13 @@
   type="module"
   fetchpriority="low"
 ></script>
+{%- if settings.quick_add or tp_produktseite -%}
 <script
   src="{{ 'quick-add.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
+{%- endif -%}
 {% if settings.show_add_discount_code %}
   <script
     src="{{ 'cart-discount.js' | asset_url }}"
@@ -148,16 +165,20 @@
   type="module"
   fetchpriority="low"
 ></script>
+{%- if tp_produktseite -%}
 <script
   src="{{ 'product-form.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
+{%- endif -%}
+{%- if tp_produktseite -%}
 <script
   src="{{ 'fly-to-cart.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
+{%- endif -%}
 <script
   src="{{ 'accordion-custom.js' | asset_url }}"
   type="module"
@@ -173,21 +194,25 @@
   type="module"
   fetchpriority="low"
 ></script>
+{%- if tp_produktseite -%}
 <script
   src="{{ 'product-sku.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
+{%- endif -%}
 <script
   src="{{ 'product-title-truncation.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
+{%- if tp_produktseite -%}
 <script
   src="{{ 'product-inventory.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
+{%- endif -%}
 <script
   src="{{ 'show-more.js' | asset_url }}"
   type="module"
@@ -223,11 +248,13 @@
   type="module"
   fetchpriority="low"
 ></script>
+{%- if tp_produktseite -%}
 <script
   src="{{ 'media-gallery.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
+{%- endif -%}
 <script
   src="{{ 'rte-formatter.js' | asset_url }}"
   type="module"

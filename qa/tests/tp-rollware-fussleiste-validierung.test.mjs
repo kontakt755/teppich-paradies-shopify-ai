@@ -13,7 +13,7 @@ import vm from 'node:vm';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const rollFile = 'blocks/tp-rollware-rechner.liquid';
-const rollSource = readFileSync(path.join(root, rollFile), 'utf8');
+const rollSource = (readFileSync(path.join(root, rollFile), 'utf8') + '\n' + readFileSync(path.join(root, 'assets/tp-rollware-rechner.js'), 'utf8'));
 const artSource = readFileSync(path.join(root, 'assets/tp-rollware-art.js'), 'utf8');
 
 const markStart = rollSource.indexOf('  function markInvalid(el, on) {');

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 createRequire(import.meta.url)('../../assets/tp-rollware-art.js');
-const rechner = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const rechner = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 
 function slice(a, b) {
   const s = rechner.indexOf(a);
@@ -34,7 +34,7 @@ function aufbau(korb, fokus = 'anderes') {
   const body = {};
   const ctaHint = { hidden: true, textContent: '' };
   const context = vm.createContext({
-    ART: globalThis.TPRollwareArt, einheitAktiv: 'cm', MIN_BESTELL_CM: 0, MAX_LENGTH_CM: 5000,
+    TP_RC_ID: 'test', ART: globalThis.TPRollwareArt, einheitAktiv: 'cm', MIN_BESTELL_CM: 0, MAX_LENGTH_CM: 5000,
     lengthInput: { value: '420' }, wunschInput: { value: '380' }, widthSeg: {},
     fmt: (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     fmtArea: (n) => String(n),

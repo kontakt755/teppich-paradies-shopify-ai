@@ -157,7 +157,12 @@
               -%}
               {%- if tp_uk_image != blank -%}
                 <span class="tp-uk__media" aria-hidden="true">
+                  {%- comment -%} Schmale Pille: Bild immer 32 px rund (CSS unten), 64 px reichen bis 2x Pixeldichte (Paket F) {%- endcomment -%}
+                  {%- if balance -%}
                   {{ tp_uk_image | image_url: width: 288 | image_tag: widths: '96, 144, 216, 288', sizes: '(max-width: 1024px) 72px, 88px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
+                  {%- else -%}
+                  {{ tp_uk_image | image_url: width: 96 | image_tag: widths: '64, 96', sizes: '32px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
+                  {%- endif -%}
                 </span>
               {%- endif -%}
             {%- endif -%}
