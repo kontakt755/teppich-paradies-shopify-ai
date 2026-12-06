@@ -1290,3 +1290,25 @@ table.tasks td { padding-top: 12px; padding-bottom: 12px; }
 /* Dienstupdate bleibt unabhaengig von der Ansicht und ihren Eingaben. */
 .dienstversion-leiste:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
 .dienstversion-leiste > span { min-width:0; overflow-wrap:anywhere; }
+
+/* Lexikon (Aufraeumen 06.12.2026) */
+/* Liste: die drei Aufkleber-Wege als eine leise Zeile unter der Suche. */
+.lex-aufkleber-zeile { margin: -4px 0 12px; }
+/* Bestelltabelle: die Seite scrollt, nicht die Tabelle (sonst schnitt die innere Hoehe Zeilen ab). */
+.lex-bestell-tabelle .table-scroll { max-height: none; overflow-y: visible; }
+.lex-gemeinsam { margin: 0 0 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.lex-gemeinsam div { display: inline; }
+.lex-gemeinsam b { color: var(--text-2); font-weight: 600; }
+/* Zweite Faktenzeile in der Produktkarte (frueher "Fuer das Kundengespraech"): ruhiger als die Eckdaten. */
+.lex-fakten-ruhig { border-top: 0; }
+.lex-fakten-ruhig dd { font-weight: 500; font-size: .9rem; }
+/* Musteraufkleber: Felder wie alle anderen Eingabefelder, Beschriftung klein darueber. */
+.lex-kopflinks { display: inline-flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+.lex-etiketten .lex-feldname { font-size: .78rem; color: var(--text-2); }
+.lex-etiketten .lex-etiketten-auswahl select,
+.lex-etiketten .lex-etiketten-auswahl input { font: inherit; font-size: .88rem; min-height: 42px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
+.lex-etiketten .lex-etiketten-auswahl select:focus,
+.lex-etiketten .lex-etiketten-auswahl input:focus { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
+.lex-etiketten-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lex-kopflinks .more, .lex-kopflinks .btn-link { font-size: .82rem; }
+.lex-etiketten .lex-etiketten-auswahl { margin-top: 10px; }
