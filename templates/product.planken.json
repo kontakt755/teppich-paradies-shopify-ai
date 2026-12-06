@@ -363,8 +363,8 @@
           "block_order": [
             "tp_bildnachweis_mobil",
             "group_icgrde",
-            "tp_bewertungsbeleg_planken",
             "tp_vorteile_night1",
+            "tp_bewertungsbeleg_planken",
             "tp_aktion_hinweis",
             "tp_leisten_paket_hinweis",
             "divider_VJhene",
@@ -372,8 +372,8 @@
             "variant_picker_R3rGDr",
             "tp_farbanzeige_tp1",
             "paket_auswahl_xLTafR",
-            "tp_service_links_night1",
             "tp_muster_cta_1",
+            "tp_service_links_night1",
             "tp_verlegen_lassen",
             "tp_zubehoer_empfehlung",
             "buy_buttons_eYQEYi",
@@ -487,7 +487,7 @@
           "name": "t:names.product_card",
           "static": true,
           "settings": {
-            "product_card_gap": 8,
+            "product_card_gap": 4,
             "inherit_color_scheme": true,
             "color_scheme": "",
             "border": "none",
@@ -495,7 +495,7 @@
             "border_opacity": 100,
             "border_radius": 0,
             "padding-block-start": 0,
-            "padding-block-end": 8,
+            "padding-block-end": 0,
             "padding-inline-start": 0,
             "padding-inline-end": 0
           },
@@ -597,15 +597,16 @@
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",
-        "columns_gap": 12,
-        "rows_gap": 24,
+        "columns_gap": 10,
+        "rows_gap": 12,
+        "tp_karten_rahmen": true,
         "icons_style": "arrow",
         "icons_shape": "none",
         "section_width": "page-width",
-        "gap": 28,
+        "gap": 16,
         "color_scheme": "scheme-1",
-        "padding-block-start": 48,
-        "padding-block-end": 48
+        "padding-block-start": 32,
+        "padding-block-end": 32
       }
     },
     "bewertungen": {

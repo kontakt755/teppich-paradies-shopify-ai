@@ -360,9 +360,12 @@
     background: var(--cp-surface);
   }
   .carpet-package__extra-{{ package_selector_id }} h3 { margin: 0 0 8px; font-size: var(--tp-fs-md); }
-  .carpet-package__extra-{{ package_selector_id }} label { display: flex; align-items: center; gap: 8px; font-size: var(--tp-fs-md); }
+  /* base.css setzt label:has(input[type="checkbox"]) auf align-items: center;
+     das Kaestchen steht sonst neben der zweiten Zeile eines zweizeiligen Textes.
+     Die Zusatzklasse hebt die Spezifitaet darueber. */
+  .carpet-package__extra-{{ package_selector_id }} label:has(> input[type="checkbox"]) { display: flex; align-items: flex-start; gap: 8px; font-size: var(--tp-fs-md); }
   .carpet-package__extra-{{ package_selector_id }} label small { display: block; margin-top: 2px; color: var(--cp-muted); font-size: var(--tp-fs-sm); }
-  .carpet-package__extra-{{ package_selector_id }} input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
+  .carpet-package__extra-{{ package_selector_id }} input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 2px 0 0; }
   .carpet-package__extra-fields-{{ package_selector_id }} { display: grid; gap: 8px; margin-top: 10px; }
   .carpet-package__extra-fields-{{ package_selector_id }}[hidden] { display: none; }
   .carpet-package__extra-fields-{{ package_selector_id }} label { display: block; font-size: var(--tp-fs-sm); }

@@ -49,7 +49,7 @@
         "heading": "Klebevinyl – Vinylboden zum Kleben",
         "subheading": "Extra flach. Dauerhaft verklebt.",
         "body": "<p>Klebevinyl wird vollflächig auf einem besonders sauber vorbereiteten Untergrund verklebt. Die geringe Aufbauhöhe und das ruhige Laufgefühl machen es zu einer präzisen Lösung für viele Renovierungen.</p>",
-        "content_width": 1440,
+        "content_width": 1240,
         "column_gap": 48,
         "image_radius": 14,
         "heading_size_desktop": 36,
@@ -199,7 +199,7 @@
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "large",
+        "mobile_product_card_size": "small",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",
