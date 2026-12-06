@@ -28,131 +28,90 @@
     Diese Zone behaelt Lieferzeit und Versandhinweis.
   {%- endcomment -%}
 
-  {%- comment -%} Kontaktzeile zuerst: sie soll direkt unter dem Warenkorb-Knopf stehen, Lieferinfo danach (Inhaber 2026-09-27) {%- endcomment -%}
-  <div class="tp-service-links__secondary-{{ tp_sl_id }}">
-    {%- comment -%} D8: aus, wenn der Kaufbereich schon eine Kontaktbox hat (Rollenware-Rechner) {%- endcomment -%}
-    {%- unless block.settings.kontakt_ausblenden -%}
-    <a href="tel:+4933015733720">Beratung: 03301 573 37 20</a>
-    <span aria-hidden="true">·</span>
-    <a href="https://wa.me/491792612211" target="_blank" rel="noopener" data-tp-produktberatung="whatsapp" data-tp-produkt-id="{{ product.id }}">WhatsApp</a>
-    {%- unless block.settings.verlegeservice_ausblenden -%}
-    <span aria-hidden="true">·</span>
-    {%- endunless -%}
-    {%- endunless -%}
-    {%- comment -%}
-      Ziel nach Produktart: Laminat/Parkett/Kork zur persoenlichen Anfrage,
-      Rollenware mit Service (snippets/tp-vs-berechtigt) auf die Serviceseite,
-      Klick- und Klebevinyl auf "Vinylboden verlegen", alles andere wie bisher.
-      Vorher fuehrte der Link bei jedem Produkt auf
-      die Gewerbeseite "Boden & Malerarbeiten". Wohnaccessoires wie Dekofelle
-      werden nicht verlegt - dort blendet die Einstellung den Link aus.
-    {%- endcomment -%}
-    {%- unless block.settings.verlegeservice_ausblenden -%}
-    {%- liquid
-      capture tp_sl_vs
-        render 'tp-vs-berechtigt', product: product
-      endcapture
-      assign tp_sl_verlegen_label = 'Verlegeservice'
-      if tp_sl_neuer_holzboden
-        assign tp_sl_verlegen_url = pages['kontakt'].url | default: '/pages/kontakt'
-        assign tp_sl_verlegen_label = 'Verlegung anfragen'
-      elsif tp_sl_vs contains 'ja'
-        assign tp_sl_verlegen_url = pages['liefer-verlegeservice'].url | default: '/pages/liefer-verlegeservice'
-      elsif product.template_suffix == 'planken'
-        assign tp_sl_verlegen_url = pages['vinylboden-verlegen'].url | default: '/pages/vinylboden-verlegen'
-      else
-        assign tp_sl_verlegen_url = pages['boden-malerarbeiten'].url | default: '/pages/boden-malerarbeiten'
+  {%- comment -%}
+    Kaufbereich als Stichpunkte (Inhaber 2026-12-06, wie im Rollware-Rechner):
+    Haekchen-Liste mit Lieferzeit, Versand, Abholung/Zahlung und Verlegung,
+    darunter zwei Knoepfe Anrufen/WhatsApp (snippets/tp-kontakt-knoepfe).
+    Vorher eine Kontaktzeile mit Punkten und ein grauer Lieferkasten mit
+    Fliesstext. Die Zusagen sind unveraendert: frei Bordsteinkante ohne
+    Weitertransport (Inhaber 2026-09-15, gemeinsam mit tp-rollware-rechner,
+    tp-teppich-versand, tp-shipping-delivery aendern), eigene Anlieferung wie
+    w-173 (Inhaber 28.10.2026).
+  {%- endcomment -%}
+  {%- liquid
+    capture tp_sl_vs
+      render 'tp-vs-berechtigt', product: product
+    endcapture
+    # Ziel nach Produktart: Laminat/Parkett/Kork zur persoenlichen Anfrage,
+    # Rollenware mit Service (snippets/tp-vs-berechtigt) auf die Serviceseite,
+    # Klick- und Klebevinyl auf "Vinylboden verlegen", sonst Boden & Malerarbeiten.
+    # Wohnaccessoires (Dekofelle) blenden den Link per Einstellung aus.
+    assign tp_sl_verlegen_label = 'Verlegeservice'
+    if tp_sl_neuer_holzboden
+      assign tp_sl_verlegen_url = pages['kontakt'].url | default: '/pages/kontakt'
+      assign tp_sl_verlegen_label = 'Verlegung anfragen'
+    elsif tp_sl_vs contains 'ja'
+      assign tp_sl_verlegen_url = pages['liefer-verlegeservice'].url | default: '/pages/liefer-verlegeservice'
+    elsif product.template_suffix == 'planken'
+      assign tp_sl_verlegen_url = pages['vinylboden-verlegen'].url | default: '/pages/vinylboden-verlegen'
+    else
+      assign tp_sl_verlegen_url = pages['boden-malerarbeiten'].url | default: '/pages/boden-malerarbeiten'
+    endif
+    assign tp_sl_is_flooring = false
+    if product.metafields.custom.qm_pro_paket.value != blank or product.metafields.custom.rollenbreite.value != blank or product.metafields.custom.wunschmass_mindestbreite_cm.value != blank
+      assign tp_sl_is_flooring = true
+    endif
+    for tp_sl_variant in product.variants
+      if tp_sl_variant.metafields.custom.rollenbreite.value != blank
+        assign tp_sl_is_flooring = true
+        break
       endif
-    -%}
-    <a href="{{ tp_sl_verlegen_url }}">{{ tp_sl_verlegen_label }}</a>
-    {%- endunless -%}
-  </div>
+    endfor
+  -%}
 
   {%- comment -%} Geschenkgutschein: Zustellung per E-Mail, kein Versand, keine Abholung (w-034) {%- endcomment -%}
   {%- unless product.gift_card? -%}
-  <div class="tp-service-links__shipping-{{ tp_sl_id }}" aria-label="Lieferung und Versand">
+  {%- comment -%}
+    Versandprofile (Stand 2026-09-11): alle aktiven Produkte im allgemeinen
+    Profil, Preis und Schwelle aus "TP Versand" - deshalb nennt die Liste die
+    Schwelle (Audit B-18).
+  {%- endcomment -%}
+  <ul class="tp-haken tp-service-links__shipping-{{ tp_sl_id }}" role="list" aria-label="Lieferung und Versand">
     {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
-    {%- render 'tp-lieferzeit', text: tp_sl_delivery_time, product: product, kontext: 'produkt' -%}
-    {%- comment -%}
-      Stand der Versandprofile am 2026-09-11 (Admin API): alle aktiven Produkte,
-      auch Rollen- und Paketware, liegen im allgemeinen Profil - Preis und
-      Schwelle stehen in den Theme-Einstellungen unter "TP Versand" und muessen
-      zum Profil passen. Das Profil "Bodenbelaege & Teppiche - kostenlos"
-      enthaelt nur ein Entwurfsprodukt. Ein einzelnes Paket (z. B. 34,95 EUR)
-      kostet also Versand - deshalb nennt der Hinweis die Schwelle (Audit B-18).
-    {%- endcomment -%}
-    {%- liquid
-      assign tp_sl_is_flooring = false
-      if product.metafields.custom.qm_pro_paket.value != blank or product.metafields.custom.rollenbreite.value != blank or product.metafields.custom.wunschmass_mindestbreite_cm.value != blank
-        assign tp_sl_is_flooring = true
-      endif
-      for tp_sl_variant in product.variants
-        if tp_sl_variant.metafields.custom.rollenbreite.value != blank
-          assign tp_sl_is_flooring = true
-          break
-        endif
-      endfor
-    -%}
+    <li>{%- render 'tp-lieferzeit', text: tp_sl_delivery_time, product: product, kontext: 'produkt' -%}</li>
     {%- if tp_sl_is_flooring -%}
-      <p><strong>Paket und Spedition deutschlandweit: versandkostenfrei ab {{ settings.tp_versand_frei_ab }} € Bestellwert</strong></p>
-      {%- comment -%}
-        "Bis vor die Haustuer" stand hier im Widerspruch zur Erklaerung direkt
-        darunter, die frei Bordsteinkante definiert - "Weitertransport ins
-        Gebaeude oder in die Wohnung ist nicht Bestandteil der Lieferung". Zwei
-        verschiedene Zusagen an derselben Stelle, und die groessere davon stand
-        oben. Angeglichen an den Begriff, den ausserdem tp-teppich-versand und
-        tp-shipping-delivery verwenden.
-
-        Vom Inhaber am 2026-09-15 ausdruecklich bestaetigt: frei Bordsteinkante
-        ist der tatsaechlich vereinbarte Lieferumfang. Das ist keine
-        Formulierungsfrage, sondern die Zusage selbst - wer hier wieder "bis vor
-        die Haustuer" schreibt, verspricht eine Leistung, die nicht erbracht
-        wird. Aendern nur nach Ruecksprache, und dann in allen vier Dateien
-        gemeinsam (hier, tp-rollware-rechner, tp-teppich-versand,
-        tp-shipping-delivery).
-      {%- endcomment -%}
-      {%- comment -%}
-        Nacharbeit 2026-09-28: Der Satz zum Weitertransport steht jetzt direkt
-        bei der Spedition, damit er nicht der eigenen Anlieferung darunter
-        zugeordnet wird (die traegt ausdruecklich in die Wohnung).
-        Seit w-173 (Inhaber 28.10.2026) wie auf den Verlegeseiten: ebenerdig
-        bzw. in die Wohnung, obere Etagen gegen Aufpreis nach Absprache.
-      {%- endcomment -%}
-      <p>Rollen und große Pakete kommen per Spedition frei Bordsteinkante. Wir rufen vor der Lieferung an. Bei Spedition endet die Lieferung an der Bordsteinkante; der Weitertransport in die Wohnung ist dort nicht enthalten.</p>
-      {%- comment -%}
-        E3 (Inhaber 2026-09-28): zweite Lieferart klar getrennt nennen. Nur
-        wenn der Liefer- und Verlegeservice gilt (tp_sl_vs oben).
-      {%- endcomment -%}
+      <li><b>Versandkostenfrei ab {{ settings.tp_versand_frei_ab }}&nbsp;€</b> – Paket und Spedition deutschlandweit</li>
+      <li>Rollen und große Pakete per Spedition frei Bordsteinkante, ohne Weitertransport in die Wohnung. Wir rufen vor der Lieferung an.</li>
       {%- if tp_sl_vs contains 'ja' and settings.tp_vs_schwelle != blank and settings.tp_vs_radius_basis != blank -%}
-        <p><strong>Oder: eigene Anlieferung durch unser Team</strong></p>
-        <p>Bis {{ settings.tp_vs_radius_basis }}&nbsp;km ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert kostenlos – ebenerdig bzw. in die Wohnung, obere Etagen gegen Aufpreis nach Absprache.</p>
+        <li><b>Oder eigene Anlieferung</b> durch unser Team: bis {{ settings.tp_vs_radius_basis }}&nbsp;km ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert kostenlos – ebenerdig bzw. in die Wohnung, obere Etagen gegen Aufpreis nach Absprache.</li>
       {%- endif -%}
     {%- else -%}
-      <p><strong>Versand in Deutschland {{ settings.tp_versand_preis }}, ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos</strong></p>
+      <li><b>Versand in Deutschland {{ settings.tp_versand_preis }}</b>, ab {{ settings.tp_versand_frei_ab }}&nbsp;€ Bestellwert kostenlos</li>
     {%- endif -%}
-
-    {%- comment -%}
-      Abholung und Zahlarten: eine ruhige Zeile aus dem Checkout-Befund vom
-      2026-10-08 (snippets/tp-zahlung-abholung, Einstellungen "TP Zahlung und
-      Abholung"). Sie steht im Lieferkasten, damit der Kaufbereich nicht um
-      einen eigenen Kasten waechst.
-    {%- endcomment -%}
-    {%- render 'tp-zahlung-abholung', kontext: 'produkt' -%}
-
-    {%- if tp_sl_is_flooring -%}
-    <details class="tp-service-links__shipping-details-{{ tp_sl_id }}">
-      <summary>Was bedeutet „frei Bordsteinkante“?</summary>
-      <p>
-        Frei Bordsteinkante bedeutet: Die Spedition bringt die Ware bis zur nächstmöglichen, für das
-        Lieferfahrzeug erreichbaren Stelle an Ihrer Lieferadresse. Der Weitertransport ins Gebäude oder in die
-        Wohnung ist bei Speditionslieferung nicht enthalten.
-      </p>
-      {%- if tp_sl_shipping_page != blank -%}
-        <a href="{{ tp_sl_shipping_page.url }}">Alle Versanddetails</a>
-      {%- endif -%}
-    </details>
+    {%- comment -%} Abholung und Zahlarten, Wortlaut aus den Einstellungen "TP Zahlung und Abholung" {%- endcomment -%}
+    {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
+    {%- unless block.settings.verlegeservice_ausblenden -%}
+      <li><a href="{{ tp_sl_verlegen_url }}">{{ tp_sl_verlegen_label }}</a></li>
+    {%- endunless -%}
+  </ul>
+  {%- if tp_sl_is_flooring -%}
+  <details class="tp-service-links__shipping-details-{{ tp_sl_id }}">
+    <summary>Was bedeutet „frei Bordsteinkante“?</summary>
+    <p>
+      Frei Bordsteinkante bedeutet: Die Spedition bringt die Ware bis zur nächstmöglichen, für das
+      Lieferfahrzeug erreichbaren Stelle an Ihrer Lieferadresse. Der Weitertransport ins Gebäude oder in die
+      Wohnung ist bei Speditionslieferung nicht enthalten.
+    </p>
+    {%- if tp_sl_shipping_page != blank -%}
+      <a href="{{ tp_sl_shipping_page.url }}">Alle Versanddetails</a>
     {%- endif -%}
-  </div>
+  </details>
+  {%- endif -%}
+  {%- endunless -%}
+
+  {%- comment -%} D8: aus, wenn der Kaufbereich schon eine Kontaktbox hat (Rollenware-Rechner) {%- endcomment -%}
+  {%- unless block.settings.kontakt_ausblenden -%}
+    {%- render 'tp-kontakt-knoepfe', product: product -%}
   {%- endunless -%}
 
 </div>
@@ -166,40 +125,22 @@
 
 
 
-  .tp-service-links__shipping-{{ tp_sl_id }} {
-    margin-top: 12px;
-    padding: 12px 14px;
-    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.14);
-    border-radius: 8px;
-    background: rgb(var(--color-foreground-rgb, 34 34 34) / 0.025);
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.76);
-    font-size: var(--tp-fs-sm);
-    line-height: 1.45;
-  }
-
-  .tp-service-links__shipping-{{ tp_sl_id }} p {
-    margin: 0;
-  }
-
-  .tp-service-links__shipping-{{ tp_sl_id }} p + p {
-    margin-top: 3px;
-  }
-
+  /* Liste ohne Kasten (Optik aus snippets/tp-zahlung-abholung, .tp-haken). */
   .tp-service-links__shipping-details-{{ tp_sl_id }} {
-    margin-top: 8px;
+    margin: 8px 0 0 26px;
+    font-size: var(--tp-fs-sm);
+    color: var(--tp-ink-2, #4a443f);
   }
 
   .tp-service-links__shipping-details-{{ tp_sl_id }} summary {
     width: fit-content;
     cursor: pointer;
-    color: inherit;
-    font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
   .tp-service-links__shipping-details-{{ tp_sl_id }} p {
-    margin-top: 8px;
+    margin: 8px 0 0;
     max-width: 64ch;
   }
 
@@ -209,30 +150,6 @@
     color: inherit;
     text-decoration: underline;
     text-underline-offset: 2px;
-  }
-
-  .tp-service-links__secondary-{{ tp_sl_id }} {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 5px 8px;
-    margin-bottom: 10px;
-    font-size: var(--tp-fs-sm);
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
-  }
-
-  .tp-service-links__secondary-{{ tp_sl_id }} a {
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  @media screen and (max-width: 749px) {
-    .tp-service-links__shipping-{{ tp_sl_id }},
-    .tp-service-links__secondary-{{ tp_sl_id }} {
-      font-size: var(--tp-fs-xs);
-    }
   }
 </style>
 
