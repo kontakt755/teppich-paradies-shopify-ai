@@ -925,6 +925,38 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --sekretaer` (nicht Teil von `--routinen`),
   läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-sekretaer.log`.
 
+## Bestell-Assistent (Warenbestellungen per Telegram freigeben, seit 06.12.2026)
+
+Auftrag des Inhabers: Der Sekretär sieht bezahlte, noch nicht bestellte Ware, fragt, wie er sie bestellen soll, schlägt
+einen Weg vor und bestellt nach einem ausdrücklichen Ja zu genau diesem Vorschlag. Code: `lib/bestell-assistent.mjs`
+(Tests: `tests/bestell-assistent.test.mjs`). Kein eigener Prozess: alles läuft im Dashboard-Dienst.
+
+- **Vorschläge** (Dashboard-Dienst, alle 5 Minuten, `api.bestellAssistentAktualisieren()`): je Bestellung und Lieferant ein
+  Vorschlag mit stabiler Kurznummer `B<n>` (bleibt, auch nach Neustart). Der Weg kommt aus `bestellmail()`/`wegVorschlag()`
+  (Standardweg des Lieferanten, Kettler-Regel, Direktversand), bis zu 2 Alternativen (an den Laden, direkt an den Kunden,
+  Kettler). Nie dabei: Muster, Restposten, Lagerware, Test- und Stornobestellungen, unbezahlte und ältere als 21 Tage
+  (`maxAlterTage`). `nurHinweis` (mit Grund, nie geraten): Bestellweg Portal/Telefon, Stammdaten fehlen, Einkauf ungeklärt,
+  teilweise erstattet, schon in Bearbeitung, Mailversand unklar, „Wer kettelt?“ offen.
+- **Telegram** (`telegramText`, `erkenneBefehl`, `merkeEntscheidung`; die Anbindung steht im Sekretär): je Bestellung 2–4 Zeilen,
+  nie Kundennamen, Anschriften, Telefonnummern oder Preise. Antworten: „B3 ja“, „B3 2“ (Alternative), „B3 laden“ /
+  „kunde“ / „abholen“ / „kettler“, „B3 selbst“ (ruht), „B3 später“ (morgen wieder), mehrere pro Nachricht, gesprochen
+  („B drei ja“). Der Telegram-Prozess schreibt nur `sekretaer/bestell-entscheidungen.json`, nie den Auftragsstatus, und sendet nie.
+- **Senden** (Dashboard-Dienst, jede Minute, `api.bestellAssistentLauf()`): nur mit `sekretaer/bestell-assistent.json`
+  `{ "aktiv": true, "bccBis": "2026-12-20" }` (optional `bccAn`, `ab`, `maxAlterTage`). Fehlt die Datei, ist `aktiv` nicht
+  true oder die Datei defekt: nie senden, auch kein Ja annehmen. Vor dem Senden: Bestellexport höchstens 20 Minuten alt, Vorschlag
+  frisch neu gerechnet und mit dem Fingerabdruck des Jas identisch (sonst „hat sich geändert, bitte neu bestätigen“), Journal-Eintrag
+  `sendet` und Position reserviert (`uebernahme.id = bestellassistent`), Prozesssperre. Nach SMTP-Annahme wird die Position wie im
+  Einkaufsdialog als „bestellt“ mit Weg (`ueber`) vermerkt; Zeitlimit oder Fehler = `unklar`, wird nie wiederholt und steht als
+  Hinweis im Vorschlag. Ein Ja gilt höchstens 48 Stunden. Bis `bccBis` geht jede Bestellmail als BCC an `bccAn`, sonst an
+  `kopie`/`absender` aus `nachfassen/postfach.json`.
+- **Rückmeldung**: `rueckmeldungen(privat, { nach })` (Datei `sekretaer/bestell-rueckmeldungen.json`) liefert Ergebnistexte wie
+  „B3 · #1271: bestellt bei Lieferant A (direkt an den Kunden), Auftragsbestätigung angefragt.“;
+  `vorschlaegeFuerBericht(privat, jetzt)` liefert `{ neu, offen, erledigt, veraltet }` für das Sekretär-Bündel,
+  `markiereGemeldet(privat, schluessel[])` merkt Gemeldetes.
+- **Freigabe-Liste**: Quelle `bestellung` („Bestellung entscheiden“, bei `nurHinweis` „Bestellung selbst erledigen“), nicht
+  abhakbar, verschwindet bei „bestellt“ oder „selbst“; sichtbar für Inhaber und Mitarbeiter, Link `#/einkauf?abq=<Nr>`.
+  Ohne Vorschlagsdatei bleibt die Quelle still (kein Alarm im Quellenstand).
+
 ## Stand-Datei für alle KIs (stündlich, ohne KI)
 
 Ein Skript erzeugt `STAND.md`, damit Claude (lokal und Cloud), ChatGPT, Codex und Gemini denselben

@@ -120,6 +120,7 @@ import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korri
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
+import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden } from '../operations/lib/bestell-assistent.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -3360,6 +3361,26 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     async musterBestellungenAutomatisch({ probe = false, senden = smtpSenden } = {}) {
       const dir = privatDirPath || privatDir();
       return musterAutomatikLauf({ dir, kontext: () => this._lieferantenKontext(), katalog: () => this._lexikonProdukte(), jetzt: now(), probe, senden });
+    },
+
+    /**
+     * Bestell-Assistent (operations/lib/bestell-assistent.mjs): Vorschlaege fuer bezahlte, noch nicht bestellte Ware
+     * neu berechnen und ablegen (Dienst, alle 5 Minuten). Nur lesen und die eigene Vorschlagsdatei schreiben.
+     */
+    bestellAssistentAktualisieren() {
+      const dir = privatDirPath || privatDir();
+      const k = this._lieferantenKontext();
+      if (!k.modell || !k.exportGueltig) return { anzahl: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
+      return { anzahl: bestellVorschlaege({ privat: dir, jetzt: now(), kontext: k }).length };
+    },
+
+    /**
+     * Bestell-Assistent: sendet nur, was der Inhaber per Telegram mit "ja" bestaetigt hat, und nur mit
+     * sekretaer/bestell-assistent.json aktiv:true. Im Dienst, damit es keinen zweiten Schreiber auf auftragsstatus.json gibt.
+     */
+    async bestellAssistentLauf({ senden = smtpSenden } = {}) {
+      const dir = privatDirPath || privatDir();
+      return bestellAssistentSenden({ privat: dir, kontext: () => this._lieferantenKontext(), jetzt: now(), senden });
     },
 
     /** Alle Lieferanten mit Stammdaten, offenen Positionen je Stufe und ueberfaelligen Bestellungen. */

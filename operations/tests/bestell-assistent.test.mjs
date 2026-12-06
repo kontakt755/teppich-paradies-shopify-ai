@@ -1,0 +1,458 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { aufbereiten } from '../lib/bestelluebersicht.mjs';
+import { pruefeStammdaten } from '../lib/lieferanten.mjs';
+import { markiereLagerware } from '../lib/lagerware.mjs';
+import { leseAlle, positionKey, auftragsstatusPfad } from '../lib/auftragsstatus.mjs';
+import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
+import {
+  vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
+  bestellPfade, leseVorschlagsDatei,
+} from '../lib/bestell-assistent.mjs';
+
+// Nur erfundene Daten: Pseudonyme (Lieferant A/B, *.example), erfundene Kunden.
+const JETZT = new Date('2026-12-06T10:00:00Z');
+const mf = (namespace, key, value) => ({ namespace, key, value });
+
+function zeile({ id, sku, title, variantTitle = null, quantity = 1, einkauf = [], custom = [] }) {
+  return {
+    id: `gid://shopify/LineItem/${id}`, sku, title, variantTitle, quantity, currentQuantity: quantity, unfulfilledQuantity: quantity,
+    customAttributes: [],
+    originalUnitPriceSet: { shopMoney: { amount: '19.90', currencyCode: 'EUR' } },
+    variant: {
+      id: `gid://shopify/ProductVariant/${id}`, sku, title: variantTitle ?? 'Default Title',
+      metafields: { nodes: einkauf.map(([k, v]) => mf('einkauf', k, v)) },
+      lieferant: { nodes: [] },
+      product: { id: `gid://shopify/Product/${id}`, handle: `testprodukt-${id}`, title, productType: null, metafields: { nodes: custom.map(([k, v]) => mf('custom', k, v)) }, grosshandel: { nodes: [] } },
+    },
+  };
+}
+function bestellung(nr, zeilen, extra = {}) {
+  return {
+    id: `gid://shopify/Order/9000${nr}`, name: `#100${nr}`, createdAt: '2026-12-04T10:00:00Z', cancelledAt: null,
+    displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', customAttributes: [], tags: [],
+    customer: { id: `gid://shopify/Customer/500${nr}`, displayName: 'Erika Testkundin', email: 'erika.testkundin@example.invalid' },
+    shippingAddress: { name: 'Erika Testkundin', address1: 'Teststraße 7', zip: '12345', city: 'Teststadt', country: 'Deutschland', phone: '+49 170 5550123' },
+    lineItems: { nodes: zeilen }, ...extra,
+  };
+}
+const paket = zeile({ id: 1, sku: 'TEST-A-1', title: 'Testdiele Eiche', variantTitle: 'Natur', quantity: 3,
+  einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-4711'], ['farbnummer', '012'], ['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], custom: [['qm_pro_paket', '2,2']] });
+const portalWare = zeile({ id: 2, sku: 'TEST-B-1', title: 'Testmatte', variantTitle: 'Anthrazit', quantity: 2,
+  einkauf: [['lieferant', 'B'], ['artikelnummer', 'B-77'], ['bestelleinheit', 'stueck'], ['route', 'SUPPLIER_TO_TP']] });
+const lagerWare = zeile({ id: 3, sku: 'LAGER-1', title: 'Testunterlage', variantTitle: 'Grau', quantity: 1,
+  einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-5000'], ['bestelleinheit', 'stueck'], ['route', 'SUPPLIER_TO_TP']] });
+const muster = zeile({ id: 4, sku: 'M-TEST-1', title: 'Muster Testteppich', variantTitle: 'Grau' });
+const zweiter = zeile({ id: 5, sku: 'TEST-A-2', title: 'Testfliese', variantTitle: 'Weiß', quantity: 1,
+  einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-9000'], ['farbnummer', '020'], ['bestelleinheit', 'stueck'], ['route', 'SUPPLIER_TO_TP']] });
+
+function stammdaten(aendere = x => x) {
+  return pruefeStammdaten(aendere({
+    absender: { firma: 'Testfirma GmbH', kontaktName: 'Erika Beispiel', lieferanschrift: { name: 'Testfirma GmbH', strasse: 'Musterweg 1', plz: '00000', ort: 'Musterstadt', land: 'Deutschland' },
+      kettelservice: { name: 'Test-Kettelei', strasse: 'Kettelweg 5', plz: '00001', ort: 'Musterstadt', telefon: '+49 30 2222222' } },
+    lieferanten: {
+      A: { anzeigename: 'Lieferant A', kundennummer: 'K-000001', ware: { weg: 'mail', mail: 'bestellung@lieferant-a.example', lieferung: 'kunde' }, muster: { weg: 'mail', mail: 'muster@lieferant-a.example', lieferung: 'laden' } },
+      B: { anzeigename: 'Lieferant B', kundennummer: 'K-000002', ware: { weg: 'portal', portalUrl: 'https://lieferant-b.example/haendler' }, muster: { weg: 'mail', mail: 'muster@lieferant-b.example', lieferung: 'laden' } },
+    },
+  }));
+}
+
+function umgebung(t, { orders = null, stamm = stammdaten() } = {}) {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-bestell-assistent-'));
+  t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
+  const exportDatei = path.join(privat, 'bestelluebersicht', 'orders.json');
+  fs.mkdirSync(path.dirname(exportDatei), { recursive: true });
+  fs.writeFileSync(exportDatei, '{}');
+  fs.utimesSync(exportDatei, JETZT, JETZT);
+  const u = { privat, stamm, exportDatei, statusFile: auftragsstatusPfad(privat), pfade: bestellPfade(privat), mails: [], jetzt: JETZT };
+  u.modell = aufbereiten({ orders: orders || [bestellung(1, [paket]), bestellung(2, [portalWare]), bestellung(3, [muster]), bestellung(4, [paket], { displayFinancialStatus: 'PENDING' })] }, { jetzt: JETZT });
+  markiereLagerware(u.modell, [{ skuPraefix: 'LAGER', hinweis: null }]);
+  u.kontext = () => ({ modell: u.modell, stammdaten: u.stamm, exportGueltig: true, statusAlle: leseAlle(u.statusFile) });
+  u.postfach = () => ({ zugang: { host: 'mail.example.invalid', port: 465, benutzer: 'buero@example.invalid', passwort: 'synthetisch', absender: 'buero@example.invalid', absenderName: 'Testfirma', kopie: 'buero@example.invalid' } });
+  u.senden = async (_zugang, mail) => { u.mails.push(mail); return { messageId: mail.messageId }; };
+  u.json = (datei, wert) => { fs.mkdirSync(path.dirname(datei), { recursive: true }); fs.writeFileSync(datei, JSON.stringify(wert), { mode: 0o600 }); };
+  u.schalter = (wert = { aktiv: true, bccBis: '2026-12-20' }) => u.json(u.pfade.konfig, wert);
+  u.vorschlaege = (jetzt = JETZT) => vorschlaege({ privat, jetzt, kontext: u.kontext });
+  u.lauf = (extra = {}) => bestellLauf({ privat, kontext: u.kontext, jetzt: JETZT, senden: u.senden, postfach: u.postfach, ...extra });
+  u.finde = (liste, bestellnummer, lieferant = 'A') => liste.find(v => v.bestellnummer === bestellnummer && v.lieferant === lieferant);
+  /** "ja" des Inhabers zu B<n> (mit Schalter an). */
+  u.ja = (nr, extra = {}) => merkeEntscheidung(privat, { nr, aktion: 'ja', ...extra }, { jetzt: JETZT });
+  return u;
+}
+
+// ---------------------------------------------------------------- Vorschlaege
+
+test('Vorschlaege: nur bezahlte Ware, Muster und Lagerware nie, Portal-Lieferant nur als Hinweis', t => {
+  const u = umgebung(t, { orders: [bestellung(1, [paket, lagerWare]), bestellung(2, [portalWare]), bestellung(3, [muster]), bestellung(4, [paket], { displayFinancialStatus: 'PENDING' }), bestellung(5, [paket], { displayFinancialStatus: 'PARTIALLY_REFUNDED' })] });
+  const liste = u.vorschlaege();
+  assert.deepEqual(liste.map(v => [v.kennung, v.bestellnummer, v.lieferant, v.nurHinweis]), [['B1', '#1001', 'A', false], ['B2', '#1002', 'B', true], ['B3', '#1005', 'A', true]]);
+  const a = liste[0];
+  assert.equal(a.positionen.length, 1, 'Lagerware ist nicht dabei');
+  assert.equal(a.lagerAusgenommen, 1);
+  assert.equal(a.positionen[0].artikelnummer, 'A-4711');
+  assert.equal(a.optionen[0].weg, 'kunde');
+  assert.match(a.optionen[0].grund, /Standardweg|liefert direkt/);
+  assert.ok(a.optionen.length >= 2 && a.optionen.length <= 3, 'Empfehlung plus bis zu 2 Alternativen');
+  assert.deepEqual(a.optionen.map(o => o.nr), a.optionen.map((_, i) => i + 1));
+  assert.ok(a.optionen.some(o => o.weg === 'laden'));
+  assert.match(a.optionen[0].mails[0].text, /Kommission: #1001/);
+  assert.deepEqual(a.optionen[0].mails[0].an, 'bestellung@lieferant-a.example');
+  assert.match(liste[1].grundHinweis, /Portal/);
+  assert.match(liste[2].grundHinweis, /teilweise erstattet/);
+  assert.equal(u.finde(liste, '#1003'), undefined, 'reine Musterbestellung');
+  assert.equal(u.finde(liste, '#1004'), undefined, 'unbezahlt');
+  assert.equal(fs.statSync(u.pfade.vorschlaege).mode & 0o777, 0o600);
+});
+
+test('Kurznummern sind stabil: gleiche Bestellung behaelt B<n>, neue bekommt die naechste, Nummern kehren nie zurueck', t => {
+  const u = umgebung(t);
+  const erste = u.vorschlaege();
+  assert.equal(u.finde(erste, '#1001').kennung, 'B1');
+  u.modell = aufbereiten({ orders: [bestellung(0, [zweiter]), bestellung(1, [paket]), bestellung(2, [portalWare])] }, { jetzt: JETZT });
+  const zweite = u.vorschlaege(new Date(JETZT.getTime() + 5 * 60_000));
+  assert.equal(u.finde(zweite, '#1001').kennung, 'B1');
+  assert.equal(u.finde(zweite, '#1000').kennung, 'B3', 'B2 gehoert #1002/B');
+  u.modell = aufbereiten({ orders: [bestellung(1, [paket])] }, { jetzt: JETZT });
+  u.vorschlaege(new Date(JETZT.getTime() + 10 * 60_000));
+  u.modell = aufbereiten({ orders: [bestellung(1, [paket]), bestellung(6, [paket])] }, { jetzt: JETZT });
+  const dritte = u.vorschlaege(new Date(JETZT.getTime() + 15 * 60_000));
+  assert.equal(u.finde(dritte, '#1006').kennung, 'B4');
+});
+
+test('Vorschlaege ohne kontext lesen nur die Datei; ohne Datei leer; kaputte Datei ist ein Fehler', t => {
+  const u = umgebung(t);
+  assert.deepEqual(vorschlaege({ privat: u.privat }), []);
+  u.vorschlaege();
+  assert.equal(vorschlaege({ privat: u.privat }).length, 2);
+  fs.writeFileSync(u.pfade.vorschlaege, '{kaputt');
+  assert.throws(() => vorschlaege({ privat: u.privat }), /beschädigt/);
+  assert.throws(() => u.vorschlaege(), /beschädigt/, 'nie still leer lesen und die Nummern ueberschreiben');
+});
+
+test('Ungeklaerter Einkauf (Lieferant fehlt in den Stammdaten, ohne Weg) ist nur ein Hinweis, nie geraten', t => {
+  const u = umgebung(t, { stamm: stammdaten(x => { delete x.lieferanten.A.ware.mail; return x; }) });
+  const v = u.finde(u.vorschlaege(), '#1001');
+  assert.equal(v.nurHinweis, true);
+  assert.deepEqual(v.optionen, []);
+  assert.match(v.grundHinweis, /Stammdaten fehlen|Mailadresse/);
+});
+
+test('Veraltete, aeltere Bestellungen und Test/Storno kommen nicht vor', t => {
+  const alt = bestellung(1, [paket], { createdAt: '2026-10-01T10:00:00Z' });
+  const storno = bestellung(2, [paket], { cancelledAt: '2026-12-05T10:00:00Z' });
+  const test_ = bestellung(3, [paket], { tags: ['TESTBESTELLUNG'] });
+  const u = umgebung(t, { orders: [alt, storno, test_, bestellung(5, [paket])] });
+  assert.deepEqual(u.vorschlaege().map(v => v.bestellnummer), ['#1005']);
+});
+
+// ---------------------------------------------------------------- Telegram-Text
+
+test('Telegram-Text: kompakt, mit Vorschlag und Alternativen, ohne Namen, Anschriften, Telefon, Preise', t => {
+  const u = umgebung(t);
+  const text = telegramText(u.vorschlaege());
+  assert.match(text, /B1 · #1001 · 1 Pos\.: 3 paket Testdiele Eiche Natur/);
+  assert.match(text, /→ Vorschlag: Lieferant A direkt an den Kunden \(/);
+  assert.match(text, /Alternativen: 2\) an den Laden/);
+  assert.match(text, /B2 · #1002 .*\n→ Bitte selbst bestellen \(Lieferant B\)/);
+  assert.match(text, /„B3 ja“/);
+  for (const verboten of ['Erika', 'Testkundin', 'Teststraße', '12345', 'Teststadt', '5550123', 'Tel', '€', 'EUR', 'erika.testkundin', 'Musterweg', 'K-000001', 'lieferant-a.example']) {
+    assert.equal(text.includes(verboten), false, `"${verboten}" darf nicht in Telegram stehen`);
+  }
+  assert.equal(telegramText([]), '');
+  assert.match(telegramText(u.vorschlaege(), { aktiv: false }), /noch ausgeschaltet/);
+});
+
+// ---------------------------------------------------------------- Befehle
+
+test('erkenneBefehl: Antworten, mehrere in einer Nachricht, gesprochen', () => {
+  const f = (text, opt) => { const r = erkenneBefehl(text, opt); return [r.befehle.map(({ nr, aktion, option, weg }) => [nr, aktion, option ?? weg ?? null]), r.unklar.length]; };
+  assert.deepEqual(f('B3 ja'), [[[3, 'ja', null]], 0]);
+  assert.deepEqual(f('b3 JA!'), [[[3, 'ja', null]], 0]);
+  assert.deepEqual(f('B 3: ja bitte'), [[[3, 'ja', null]], 0]);
+  assert.deepEqual(f('B3 1'), [[[3, 'ja', null]], 0], '1 ist der Vorschlag');
+  assert.deepEqual(f('B3 2'), [[[3, 'option', 2]], 0]);
+  assert.deepEqual(f('B3 laden'), [[[3, 'weg', 'laden']], 0]);
+  assert.deepEqual(f('B3 abholen'), [[[3, 'weg', 'abholung']], 0]);
+  assert.deepEqual(f('B3 kunde'), [[[3, 'weg', 'kunde']], 0]);
+  assert.deepEqual(f('B3 Kettler'), [[[3, 'weg', 'kettler']], 0]);
+  assert.deepEqual(f('B3 nein'), [[[3, 'selbst', null]], 0]);
+  assert.deepEqual(f('B3 selbst'), [[[3, 'selbst', null]], 0]);
+  assert.deepEqual(f('B3 mach ich selbst'), [[[3, 'selbst', null]], 0], '"mach" darf hier nicht Ja heissen');
+  assert.deepEqual(f('B3 später'), [[[3, 'spaeter', null]], 0]);
+  assert.deepEqual(f('B3 ja B4 laden'), [[[3, 'ja', null], [4, 'weg', 'laden']], 0]);
+  assert.deepEqual(f('b3 ja, b4 nein und b12 später'), [[[3, 'ja', null], [4, 'selbst', null], [12, 'spaeter', null]], 0]);
+  assert.deepEqual(f('B drei ja'), [[[3, 'ja', null]], 0]);
+  assert.deepEqual(f('Bee vier zwei'), [[[4, 'option', 2]], 0]);
+  assert.deepEqual(f('be zwölf abholung'), [[[12, 'weg', 'abholung']], 0]);
+});
+
+test('erkenneBefehl: unklar statt raten - widerspruechlich, ohne Antwort, unbekannte Nummer, kein Befehl', () => {
+  assert.equal(erkenneBefehl('B3 ja nein').befehle.length, 0);
+  assert.match(erkenneBefehl('B3 ja nein').unklar[0].grund, /widersprechen/);
+  assert.equal(erkenneBefehl('B3 ja laden').befehle.length, 0);
+  assert.equal(erkenneBefehl('B3').befehle.length, 0);
+  assert.equal(erkenneBefehl('B3').unklar.length, 1);
+  assert.equal(erkenneBefehl('B3 vielleicht').unklar.length, 1);
+  const r = erkenneBefehl('B3 ja B9 ja', { bekannt: [3, 4] });
+  assert.deepEqual(r.befehle.map(b => b.nr), [3]);
+  assert.match(r.unklar[0].grund, /B9 kenne ich nicht/);
+  assert.equal(erkenneBefehl('B9 Kisten', { bekannt: [3] }).unklar.length, 0, 'unbekannte Nummer ohne Antwort war kein Befehl');
+  for (const kein of ['Hallo Welt', 'Bestellung wegen Lieferung', 'ab3 ja', '', null, undefined]) {
+    const r2 = erkenneBefehl(kein);
+    assert.deepEqual([r2.erkannt, r2.befehle.length, r2.unklar.length], [false, 0, 0], String(kein));
+  }
+});
+
+// ---------------------------------------------------------------- Entscheidung merken
+
+test('merkeEntscheidung schreibt NUR die Entscheidung, nie auftragsstatus.json; Ja nur mit Schalter und zu bestellbarem Vorschlag', t => {
+  const u = umgebung(t);
+  u.vorschlaege();
+  // Schalter aus: kein Ja annehmen.
+  const aus = u.ja(1);
+  assert.equal(aus.ok, false);
+  assert.match(aus.text, /ausgeschaltet/);
+  assert.equal(fs.existsSync(u.pfade.entscheidungen), false);
+  u.schalter();
+  const ok = u.ja(1);
+  assert.equal(ok.ok, true);
+  assert.match(ok.text, /B1 · #1001: Lieferant A direkt an den Kunden – ich bestelle jetzt/);
+  const d = JSON.parse(fs.readFileSync(u.pfade.entscheidungen, 'utf8')).entscheidungen;
+  assert.equal(d.length, 1);
+  assert.deepEqual([d[0].kennung, d[0].aktion, d[0].option, d[0].bestellnummer], ['B1', 'ja', 1, '#1001']);
+  assert.ok(d[0].optionStand);
+  assert.equal(fs.existsSync(u.statusFile), false, 'der Telegram-Prozess schreibt nie den Auftragsstatus');
+  assert.equal(fs.existsSync(u.pfade.journal), false);
+  // Portal-Lieferant (B2) laesst sich nicht bestellen, aber ruhen lassen.
+  const hinweis = u.ja(2);
+  assert.equal(hinweis.ok, false);
+  assert.match(hinweis.text, /nicht automatisch bestellen/);
+  assert.equal(merkeEntscheidung(u.privat, { nr: 2, aktion: 'selbst' }, { jetzt: JETZT }).ok, true);
+  // Unbekannte Nummer, nicht vorhandene Alternative und unbekannter Weg.
+  assert.match(u.ja(99).text, /B99 kenne ich nicht \(offen: B1/);
+  assert.match(merkeEntscheidung(u.privat, { nr: 1, aktion: 'option', option: 9 }, { jetzt: JETZT }).text, /Alternative 9 gibt es nicht/);
+  assert.match(merkeEntscheidung(u.privat, { nr: 1, aktion: 'weg', weg: 'abholung' }, { jetzt: JETZT }).text, /Weg „abholung“ gibt es hier nicht/);
+  // Zu alter Vorschlagsstand.
+  assert.match(merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: new Date(JETZT.getTime() + 31 * 60_000) }).text, /zu alt/);
+  // Neue Entscheidung zur selben Bestellung ersetzt die alte, noch nicht verarbeitete.
+  merkeEntscheidung(u.privat, { nr: 1, aktion: 'weg', weg: 'laden' }, { jetzt: JETZT });
+  const neu = JSON.parse(fs.readFileSync(u.pfade.entscheidungen, 'utf8')).entscheidungen.filter(e => e.schluessel === '#1001|A');
+  assert.equal(neu.length, 1);
+  assert.equal(neu[0].option, 2);
+});
+
+// ---------------------------------------------------------------- Lauf: Senden
+
+test('ohne Schalter, mit aktiv:false oder defekter Datei wird nie gesendet', async t => {
+  const u = umgebung(t);
+  u.vorschlaege(); u.schalter(); u.ja(1);
+  for (const [name, wert] of [['fehlt', null], ['aus', { aktiv: false }], ['defekt', 'kaputt{']]) {
+    if (wert === null) fs.rmSync(u.pfade.konfig); else if (typeof wert === 'string') fs.writeFileSync(u.pfade.konfig, wert); else u.schalter(wert);
+    const r = await u.lauf();
+    assert.ok(['inaktiv', 'konfig-defekt'].includes(r.status), name);
+    assert.equal(u.mails.length, 0, name);
+  }
+  assert.equal(fs.existsSync(u.statusFile), false);
+});
+
+test('ohne Ja des Inhabers wird nie gesendet, auch nicht mit Schalter', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege();
+  assert.deepEqual(await u.lauf(), { status: 'ok', verschickt: 0 });
+  assert.equal(u.mails.length, 0);
+  assert.equal(fs.existsSync(u.statusFile), false);
+});
+
+test('Ja: sendet genau einmal, vermerkt Bestellt mit Weg, BCC in den ersten 14 Tagen, Rueckmeldung ohne Namen', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  const r = await u.lauf();
+  assert.deepEqual([r.status, r.verschickt], ['ok', 1]);
+  assert.equal(u.mails.length, 1);
+  const mail = u.mails[0];
+  assert.deepEqual(mail.an, ['bestellung@lieferant-a.example']);
+  assert.deepEqual(mail.bcc, ['buero@example.invalid']);
+  assert.match(mail.text, /A-4711/);
+  assert.match(mail.text, /Teststraße 7/, 'Direktlieferung: Anschrift des Kunden gehoert in die Mail an den Lieferanten');
+  assert.match(mail.betreff, /^Bestellung – Kd\.-Nr\. K-000001 – #1001/);
+  const key = positionKey(u.modell.auftraege.find(a => a.name === '#1001').id, u.modell.auftraege.find(a => a.name === '#1001').positionen[0].lineItemId);
+  const e = leseAlle(u.statusFile)[key];
+  assert.equal(e.status, 'bestellt');
+  assert.equal(e.ueber, 'kunde');
+  assert.equal(e.ueberQuelle, 'dialog');
+  assert.equal(e.uebernahme, null);
+  const m = rueckmeldungen(u.privat);
+  assert.equal(m.length, 1);
+  assert.equal(m[0].art, 'bestellt');
+  assert.equal(m[0].text, 'B1 · #1001: bestellt bei Lieferant A (direkt an den Kunden), Auftragsbestätigung angefragt.');
+  assert.equal(/Erika|Teststraße|12345/.test(JSON.stringify(m)), false);
+  // Zweiter Lauf und nachgezogene Vorschlaege: nichts mehr zu tun, kein Doppelversand.
+  assert.deepEqual(await u.lauf(), { status: 'ok', verschickt: 0 });
+  assert.equal(u.mails.length, 1);
+  assert.equal(u.finde(u.vorschlaege(), '#1001'), undefined, 'bestellt: kein Vorschlag mehr');
+});
+
+test('BCC nur bis zum Stichtag', async t => {
+  const u = umgebung(t);
+  u.schalter({ aktiv: true, bccBis: '2026-12-05' }); u.vorschlaege(); u.ja(1);
+  await u.lauf();
+  assert.equal(u.mails.length, 1);
+  assert.equal(u.mails[0].bcc, undefined);
+});
+
+test('Alternative "laden" wird als Laden-Bestellung gesendet und vermerkt', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege();
+  assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'weg', weg: 'laden' }, { jetzt: JETZT }).ok, true);
+  await u.lauf();
+  assert.equal(u.mails.length, 1);
+  assert.match(u.mails[0].text, /Lieferanschrift:\nTestfirma GmbH\nMusterweg 1/);
+  assert.equal(u.mails[0].text.includes('Teststraße 7'), false);
+  const a = u.modell.auftraege.find(x => x.name === '#1001');
+  assert.equal(leseAlle(u.statusFile)[positionKey(a.id, a.positionen[0].lineItemId)].ueber, 'laden');
+});
+
+test('Journal verhindert Doppelversand: eine zweite Entscheidung zur selben Position sendet nichts', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  await u.lauf();
+  // Dieselbe Position wird (etwa durch Zuruecksetzen) wieder offen - das Journal kennt den Versuch trotzdem.
+  fs.rmSync(u.statusFile);
+  const stand = u.vorschlaege();
+  const v = u.finde(stand, '#1001');
+  assert.equal(v, undefined, 'laut Journal schon gesendet/vermerkt: nicht erneut vorschlagen');
+  assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).ok, false);
+  assert.equal(u.mails.length, 1);
+});
+
+test('unklarer Mailversand wird nie wiederholt und braucht einen Menschen', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  const r = await u.lauf({ senden: async () => { throw new Error('Zeitlimit'); } });
+  assert.deepEqual([r.status, r.verschickt], ['ok', 0]);
+  const journal = JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8'));
+  assert.deepEqual(journal.sendungen.map(s => s.status), ['unklar']);
+  assert.equal(rueckmeldungen(u.privat)[0].art, 'unklar');
+  assert.match(rueckmeldungen(u.privat)[0].text, /ich sende nicht erneut/);
+  const a = u.modell.auftraege.find(x => x.name === '#1001');
+  const e = leseAlle(u.statusFile)[positionKey(a.id, a.positionen[0].lineItemId)];
+  assert.equal(e.status, undefined, 'nicht als bestellt vermerkt');
+  assert.equal(e.uebernahme.id, 'bestellassistent', 'Position bleibt reserviert');
+  // Weder der naechste Lauf noch ein neues Ja senden etwas.
+  const v = u.finde(u.vorschlaege(), '#1001');
+  assert.equal(v.nurHinweis, true);
+  assert.match(v.grundHinweis, /Ausgang unklar/);
+  assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).ok, false);
+  await u.lauf();
+  assert.equal(u.mails.length, 0);
+  assert.equal(JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8')).sendungen.length, 1);
+});
+
+test('veraltete Bestelldaten: kein Senden; nach 30 Minuten abgelehnt, Inhaber bestaetigt neu', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  const alt = new Date(JETZT.getTime() - 25 * 60_000);
+  fs.utimesSync(u.exportDatei, alt, alt);
+  assert.deepEqual(await u.lauf(), { status: 'daten-fehlen', verschickt: 0 });
+  assert.equal(u.mails.length, 0);
+  assert.equal(rueckmeldungen(u.privat).length, 0, 'noch Geduld: der Abgleich kommt gleich');
+  const spaet = new Date(JETZT.getTime() + 31 * 60_000);
+  fs.utimesSync(u.exportDatei, JETZT, JETZT);
+  assert.equal((await u.lauf({ jetzt: spaet })).status, 'daten-fehlen');
+  assert.equal(u.mails.length, 0);
+  assert.equal(rueckmeldungen(u.privat)[0].art, 'abgelehnt');
+  assert.match(rueckmeldungen(u.privat)[0].text, /nicht aktuell/);
+});
+
+test('hat sich der Vorschlag seit dem Ja geaendert, wird nichts gesendet', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  u.stamm = stammdaten(x => { x.lieferanten.A.ware.mail = 'andere@lieferant-a.example'; return x; });
+  await u.lauf();
+  assert.equal(u.mails.length, 0);
+  assert.equal(rueckmeldungen(u.privat)[0].art, 'abgelehnt');
+  assert.match(rueckmeldungen(u.privat)[0].text, /geändert/);
+});
+
+test('Ja ist nach 48 Stunden verfallen', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  const spaet = new Date(JETZT.getTime() + 49 * 3_600_000);
+  fs.utimesSync(u.exportDatei, spaet, spaet);
+  await u.lauf({ jetzt: spaet });
+  assert.equal(u.mails.length, 0);
+  assert.match(rueckmeldungen(u.privat)[0].text, /48 Stunden/);
+});
+
+test('ohne Postfach-Zugang wird nichts gesendet und nichts verbraucht', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  const r = await u.lauf({ postfach: () => ({ hinweis: 'postfach.json fehlt' }) });
+  assert.equal(r.status, 'postfach-fehlt');
+  assert.equal(u.mails.length, 0);
+  assert.equal(fs.existsSync(u.pfade.journal), false);
+  assert.equal((await u.lauf()).verschickt, 1, 'sobald das Postfach da ist, geht die Bestellung raus');
+});
+
+test('"selbst" laesst den Vorschlag ruhen, "spaeter" blendet ihn einen Tag aus - beides ohne Senden', async t => {
+  const u = umgebung(t, { orders: [bestellung(1, [paket]), bestellung(2, [zweiter])] });
+  u.schalter(); u.vorschlaege();
+  assert.equal(merkeEntscheidung(u.privat, { nr: 1, aktion: 'selbst' }, { jetzt: JETZT }).ok, true);
+  assert.equal(merkeEntscheidung(u.privat, { nr: 2, aktion: 'spaeter' }, { jetzt: JETZT }).ok, true);
+  await u.lauf();
+  assert.equal(u.mails.length, 0);
+  const liste = u.vorschlaege();
+  assert.equal(u.finde(liste, '#1001').ruht.art, 'selbst');
+  assert.equal(u.finde(liste, '#1002').ruht.art, 'spaeter');
+  assert.equal(telegramText(liste), '');
+  assert.deepEqual(rueckmeldungen(u.privat).map(m => m.art).sort(), ['selbst', 'spaeter']);
+  // Am Folgetag meldet sich "spaeter" wieder, "selbst" bleibt ruhig, bis sich die Positionen aendern.
+  const morgen = new Date(JETZT.getTime() + 25 * 3_600_000);
+  fs.utimesSync(u.exportDatei, morgen, morgen);
+  const spaeter = u.vorschlaege(morgen);
+  assert.equal(u.finde(spaeter, '#1001').ruht.art, 'selbst');
+  assert.equal(u.finde(spaeter, '#1002').ruht, null);
+});
+
+// ---------------------------------------------------------------- Bericht und Freigabe-Liste
+
+test('vorschlaegeFuerBericht: neu, offen, erledigt; markiereGemeldet verschiebt neu nach offen; veraltet wird gemeldet', async t => {
+  const u = umgebung(t);
+  assert.deepEqual(vorschlaegeFuerBericht(u.privat, JETZT), { neu: [], offen: [], erledigt: [], veraltet: true });
+  u.schalter(); u.vorschlaege();
+  let b = vorschlaegeFuerBericht(u.privat, JETZT);
+  assert.deepEqual([b.neu.length, b.offen.length, b.erledigt.length, b.veraltet], [2, 0, 0, false]);
+  markiereGemeldet(u.privat, b.neu.map(v => v.schluessel), JETZT);
+  b = vorschlaegeFuerBericht(u.privat, JETZT);
+  assert.deepEqual([b.neu.length, b.offen.length], [0, 2]);
+  u.ja(1);
+  await u.lauf();
+  b = vorschlaegeFuerBericht(u.privat, JETZT);
+  assert.equal(b.erledigt[0].art, 'bestellt');
+  assert.equal(vorschlaegeFuerBericht(u.privat, new Date(JETZT.getTime() + 31 * 60_000)).veraltet, true);
+  assert.equal(rueckmeldungen(u.privat, { nach: new Date(JETZT.getTime() + 1) }).length, 0);
+});
+
+test('Freigabe-Liste: Quelle "bestellung" zeigt Vorschlaege nur mit Nummern, ohne Namen; ruhende und bestellte verschwinden', async t => {
+  const u = umgebung(t);
+  assert.equal(offeneFreigaben(u.privat, JETZT).offen.filter(v => v.quelle === 'bestellung').length, 0);
+  assert.equal(offeneFreigaben(u.privat, JETZT).quellen.some(q => q.name === 'Bestell-Assistent'), false, 'ohne Assistent bleibt die Quelle still');
+  u.schalter(); u.vorschlaege();
+  const karten = () => offeneFreigaben(u.privat, JETZT, { quellen: ['bestellung'] }).offen;
+  assert.deepEqual(karten().map(k => [k.art, k.zusatz, k.abhakbar, k.link]).sort(), [
+    ['Bestellung entscheiden', 'B1 · #1001', false, '#/einkauf?abq=%231001'],
+    ['Bestellung selbst erledigen', 'B2 · #1002', false, '#/einkauf?abq=%231002'],
+  ]);
+  assert.equal(/Erika|Teststraße/.test(JSON.stringify(karten())), false);
+  assert.equal(offeneFreigaben(u.privat, JETZT).quellen.find(q => q.name === 'Bestell-Assistent').ok, true);
+  assert.equal(offeneFreigaben(u.privat, new Date(JETZT.getTime() + 2 * 3_600_000)).quellen.find(q => q.name === 'Bestell-Assistent').ok, false, 'zwei Stunden ohne neuen Stand');
+  merkeEntscheidung(u.privat, { nr: 2, aktion: 'selbst' }, { jetzt: JETZT });
+  u.ja(1);
+  await u.lauf();
+  u.vorschlaege();
+  assert.deepEqual(karten(), []);
+  assert.ok(leseVorschlagsDatei(u.privat));
+});

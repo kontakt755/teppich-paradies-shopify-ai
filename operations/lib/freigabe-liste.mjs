@@ -43,6 +43,7 @@ import { liesNachlauf } from './bestell-nachlauf.mjs';
 import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
 import { liesEntwurf } from './zahlung-freigabe.mjs';
 import { liesLaden } from './notizbuch.mjs';
+import { leseVorschlagsDatei } from './bestell-assistent.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -53,7 +54,10 @@ export const ART = Object.freeze({
   entwurf: 'Antwort-Entwurf prüfen',
   ausschreibung: 'Neue Ausschreibung ansehen',
   einkauf: 'Einkauf klären',
+  bestellung: 'Bestellung entscheiden',
 });
+/** Bestell-Assistent (Inhaber 2026-12-06): Vorschlag nicht automatisch bestellbar, der Mensch bestellt selbst. */
+export const ART_BESTELLUNG_SELBST = 'Bestellung selbst erledigen';
 /** Sammelueberweisung (Benutzer 2026-12-04): Haken "erledigt" = Freigabe der Datei. */
 export const ART_ZAHLUNG = Object.freeze({
   freigabe: 'Sammelüberweisung freigeben',
@@ -86,7 +90,7 @@ export class FreigabeFehler extends Error {}
 export class FreigabeVerboten extends FreigabeFehler {}
 
 /** Quellen, die die Rolle "mitarbeiter" sieht (Inhaber 2026-12-03). Alle anderen Arten bleiben beim Inhaber. */
-export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden']);
+export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden', 'bestellung']);
 
 /**
  * Welche Quellen darf ein Benutzer sehen und bearbeiten? `null` = alle (Inhaber und Notzugang ohne Benutzer),
@@ -140,6 +144,9 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
   if (quelle === 'entwurf') return `Zu einer Kundenmail${am ? ` vom ${am}` : ''} liegt ein Antwort-Entwurf im Postfach. Lies ihn durch, ändere ihn bei Bedarf und sende ihn selbst ab.`;
   if (quelle === 'ausschreibung') return 'Neue öffentliche Ausschreibung in der Nähe gefunden. Ansehen und entscheiden, ob wir ein Angebot abgeben.';
   if (quelle === 'einkauf') return 'Die Bestellung ist bezahlt, aber bei mindestens einer Position ist noch offen, woher die Ware kommt. Im Auftrag klären und festhalten.';
+  if (quelle === 'bestellung') return art === 'selbst'
+    ? 'Diese bezahlte Bestellung kann der Sekretär nicht automatisch beim Lieferanten bestellen (zum Beispiel Portal, Telefon oder fehlende Angaben). Im Einkauf selbst bestellen.'
+    : 'Der Sekretär hat einen Weg für diese bezahlte Bestellung vorgeschlagen. Per Telegram mit „B<Nummer> ja“ bestätigen, eine Alternative wählen oder „selbst“ antworten.';
   if (quelle === 'laden') return `Notiz vom Inhaber an den Laden${am ? ` vom ${am}` : ''}. Erledigen und abhaken.`;
   if (quelle === 'nachtrag') return art === 'aenderung'
     ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
@@ -242,6 +249,34 @@ function einkaufQuelle(privat, jetzt) {
   const zeit = bestellExportZeit(privat, daten);
   // Alter Export ohne Zahlstatus: es werden alle offenen gezeigt - die Quelle gilt dann als unsicher.
   return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit des Exports unbekannt', unsicher: zahlHinweis };
+}
+
+/**
+ * Quelle 8 (Inhaber 2026-12-06): Bestell-Assistent - Vorschlaege fuer bezahlte, noch nicht bestellte Ware
+ * (bestellvorschlaege.json des Dashboard-Dienstes, operations/lib/bestell-assistent.mjs). Nur Kurznummer und
+ * Vorgangsnummer, nie Namen oder Produkte. Nicht abhakbar: die Karte geht, sobald bestellt ist oder der Inhaber
+ * "selbst" geantwortet hat (dann liegt `ruht` an). Gibt es die Datei nicht (Assistent nie gelaufen), bleibt die Quelle
+ * still und taucht nicht im Quellenstand auf.
+ */
+function bestellungQuelle(privat, jetzt) {
+  let daten;
+  try { daten = leseVorschlagsDatei(privat); } catch (e) {
+    throw new FreigabeFehler(`Bestell-Vorschläge nicht lesbar: ${e?.message || e}`);
+  }
+  if (!daten) return { vorschlaege: [], zeit: jetzt.toISOString(), hinweis: null, ohneHerzschlag: true };
+  const vorschlaege = daten.vorschlaege.filter(v => !v.ruht).map(v => ({
+    nummer: freigabeNummer('bestellung', v.schluessel),
+    quelle: 'bestellung',
+    art: v.nurHinweis ? ART_BESTELLUNG_SELBST : ART.bestellung,
+    zusatz: `${v.kennung} · ${v.bestellnummer}`,
+    klartext: klartextFuer('bestellung', v.nurHinweis ? 'selbst' : 'entscheiden'),
+    seit: iso(v.datum),
+    link: `#/einkauf?abq=${encodeURIComponent(v.bestellnummer)}`,
+    intern: true,
+    abhakbar: false,
+  }));
+  const zeit = iso(daten.erzeugtAm);
+  return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit unbekannt' };
 }
 
 /**
@@ -409,6 +444,8 @@ const AKTUELL = {
   nachlauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= NACHLAUF_MAX_STUNDEN * 3_600_000,
   // Woechentlicher Lauf: nach dem Versand ruht der Entwurf bis zum naechsten Freitag.
   zahlung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 8 * 86_400_000,
+  // Der Dashboard-Dienst rechnet alle 5 Minuten; eine Stunde ohne neuen Stand gilt als zu alt.
+  bestellung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 3_600_000,
 };
 
 /**
@@ -444,6 +481,7 @@ const QUELLEN = [
   { quelle: 'nachtrag', name: 'Ausschreibungs-Nachträge', lade: nachtragQuelle },
   { quelle: 'zahlung', name: 'Sammelüberweisung', lade: zahlungQuelle },
   { quelle: 'laden', name: 'Notizen an den Laden', lade: ladenQuelle, herzschlag: false },
+  { quelle: 'bestellung', name: 'Bestell-Assistent', lade: bestellungQuelle },
 ];
 
 /**
@@ -460,8 +498,8 @@ export function alleVorschlaege(privat, jetzt = new Date(), { quellen: erlaubt =
     try {
       const r = lade(privat, jetzt);
       vorschlaege.push(...r.vorschlaege);
-      const ok = !herzschlag || (r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt) && !r.unsicher);
-      if (herzschlag) quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.unsicher || (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf'))) });
+      const ok = !herzschlag || r.ohneHerzschlag || (r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt) && !r.unsicher);
+      if (herzschlag && !r.ohneHerzschlag) quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.unsicher || (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf'))) });
     } catch (e) {
       if (!(e instanceof FreigabeFehler)) throw e;
       fehler.push(`${name}: ${e.message}`);

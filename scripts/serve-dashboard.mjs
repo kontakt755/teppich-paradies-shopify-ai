@@ -806,6 +806,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const musterLauf = () => api.musterBestellungenAutomatisch().catch(() => logFehler('muster-bestellung', 'Automatische Musterbestellung unterbrochen. Bestellstand prüfen.'));
       setInterval(musterLauf, 60_000).unref();
       musterLauf();
+      // Bestell-Assistent (operations/lib/bestell-assistent.mjs): Vorschlaege alle 5 Minuten, Senden (nur nach "ja" des Inhabers
+      // und mit Schalter sekretaer/bestell-assistent.json) jede Minute. Ein Fehler stoppt den Dienst nie.
+      const bestellVorschlagLauf = () => { try { api.bestellAssistentAktualisieren(); } catch (e) { logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]); } };
+      setInterval(bestellVorschlagLauf, 5 * 60_000).unref();
+      setTimeout(bestellVorschlagLauf, 40_000).unref();
+      const bestellSendeLauf = () => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]));
+      setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.
       const sofortLauf = () => api.musterSofortAbgleich().catch(e => logFehler('muster-sofort', String(e?.message || e).split('\n')[0]));
       setInterval(sofortLauf, 60_000).unref();

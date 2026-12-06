@@ -444,7 +444,7 @@ function ausschreibungUndEntwurf(privat) {
 test('Rollen: Quellen je Benutzer - Inhaber und Notzugang alle, Mitarbeiter Entwurf und Einkauf, alles andere nichts', () => {
   assert.equal(quellenFuerBenutzer(null), null);
   assert.equal(quellenFuerBenutzer({ rolle: 'inhaber' }), null);
-  assert.deepEqual([...quellenFuerBenutzer({ rolle: 'mitarbeiter' })], ['entwurf', 'einkauf', 'nachlauf', 'laden']);
+  assert.deepEqual([...quellenFuerBenutzer({ rolle: 'mitarbeiter' })], ['entwurf', 'einkauf', 'nachlauf', 'laden', 'bestellung']);
   assert.deepEqual(quellenFuerBenutzer({ rolle: 'lesen' }), []);
   assert.deepEqual(quellenFuerBenutzer({ rolle: 'irgendwas' }), []);
   assert.ok(!QUELLEN_MITARBEITER.includes('ausschreibung'));
