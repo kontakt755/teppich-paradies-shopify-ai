@@ -11,6 +11,9 @@
  * - Text- und Sprachnachrichten (lokal abgeschrieben, sprache.mjs) aus derselben chatId gehen zuerst an das private
  *   Notizbuch (notizbuch.mjs: „Notiz:“, „Aufgabe:“, „Erinnere mich …“), sonst als Antwort an die Posteingang-Liste
  *   (posteingang-fragen.mjs). Jeder Lauf ist zugleich der Takt des Notizbuchs (Erinnerungen, Morgenliste).
+ * - Danach Versand-Nummern („V3 GLS 1234…“, versand-vorbereitung.mjs) und Bestellantworten („B3 ja“, bestell-assistent.mjs).
+ *   Beide schreiben hier nur ihre Entscheidungsdatei; gebucht bzw. bestellt wird ausschliesslich im Dashboard-Dienst.
+ *   Ergebnisse des Bestell-Assistenten (bestellt, abgelehnt, unklar) meldet jeder Lauf einmal nach.
  * - Nichts wird ueberschrieben; gleicher Inhalt gilt als schon vorhanden.
  * - Antworten nennen nur Zahlen und Daten, nie IBAN oder Namen. Der Token erscheint nie in Fehlern.
  */
@@ -22,6 +25,53 @@ import { abschreiben as sprachText } from './sprache.mjs';
 import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
+import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
+
+/** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
+async function ladeBestell(bestell) {
+  if (bestell !== undefined) return bestell;
+  try { return await import('./bestell-assistent.mjs'); } catch { return null; }
+}
+export const bestellCursorPfad = privat => path.join(sekretaerDir(privat), 'bestell-rueckmeldung-cursor.json');
+
+/** Antwort auf „B3 ja“ & Co. oder null, wenn der Text kein Bestellbefehl ist. Schreibt nur bestell-entscheidungen.json. */
+export function bestellAntwort(ba, privat, text, jetzt) {
+  if (typeof ba?.erkenneBefehl !== 'function') return null;
+  let bekannt = null;
+  try { bekannt = (ba.leseVorschlagsDatei(privat)?.vorschlaege || []).map(v => v.nr); } catch { bekannt = []; }
+  const r = ba.erkenneBefehl(text, { bekannt });
+  if (!r.erkannt || (!r.befehle.length && !r.unklar.length)) return null;
+  const zeilen = [];
+  for (const b of r.befehle) {
+    try { zeilen.push(ba.merkeEntscheidung(privat, b, { jetzt }).text); } catch (e) { zeilen.push(`${b.kennung}: nicht gespeichert (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
+  }
+  for (const u of r.unklar) zeilen.push(`${u.grund} Nichts bestellt.`);
+  return zeilen.join('\n');
+}
+
+/** Neue Ergebnisse des Bestell-Assistenten seit dem letzten Lauf als eine Nachricht (oder null). Cursor erst nach dem Senden. */
+async function meldeBestellErgebnisse(ba, privat, senden) {
+  if (typeof ba?.rueckmeldungen !== 'function') return 0;
+  let cursor = null;
+  try { cursor = JSON.parse(fs.readFileSync(bestellCursorPfad(privat), 'utf8')).bis || null; } catch { cursor = null; }
+  const neu = ba.rueckmeldungen(privat, cursor ? { nach: cursor } : {});
+  if (!cursor) {
+    // Erster Lauf: nichts nachholen, nur den Stand merken (keine alten Meldungen fluten).
+    schreibeCursor(privat, neu.at(-1)?.am || new Date(0).toISOString());
+    return 0;
+  }
+  if (!neu.length) return 0;
+  await senden(`Bestellungen:\n${neu.map(e => `${['bestellt'].includes(e.art) ? '✓' : ['selbst', 'spaeter'].includes(e.art) ? '·' : '✗'} ${e.text}`).join('\n')}`);
+  schreibeCursor(privat, neu.at(-1).am);
+  return neu.length;
+}
+function schreibeCursor(privat, bis) {
+  const datei = bestellCursorPfad(privat);
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  const temp = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify({ bis })}\n`, { mode: 0o600 });
+  fs.renameSync(temp, datei);
+}
 
 export const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
 export const MAX_BYTES = 2_000_000; // ein Jahr Umsaetze sind rund 1 MB
@@ -121,8 +171,9 @@ async function dateiLaden(holen, token, fileId) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date() }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
+  const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
   let offset = leseOffset(privat);
   const updates = await api(holen, token, 'getUpdates', { offset, timeout: 0, allowed_updates: ['message'] });
@@ -160,12 +211,23 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       }
       if (text) {
         const liste = lies(listePfad(privat), null);
+        let bestellText = null;
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
         if (notiz) {
           let antwort;
           try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
           ergebnis.notizbuch = (ergebnis.notizbuch || 0) + 1;
           await antworte(gehoert + antwort);
+        } else if (erkenneVersandBefehle(text).length) {
+          const zeilen = [];
+          for (const b of erkenneVersandBefehle(text)) {
+            try { zeilen.push(befehlQuittung(b, merkeVersandBefehl(privat, b, { jetzt: jetzt() }).neu)); } catch (e) { zeilen.push(`${b.ziel.wert}: nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`); }
+          }
+          ergebnis.versand = (ergebnis.versand || 0) + zeilen.length;
+          await antworte(gehoert + zeilen.join('\n'));
+        } else if ((bestellText = bestellAntwort(ba, privat, text, jetzt())) !== null) {
+          ergebnis.bestellung = (ergebnis.bestellung || 0) + 1;
+          await antworte(gehoert + bestellText);
         } else if (liste?.punkte?.length) {
           const gelesen = leseAntwort(text, liste);
           if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id, volltext: text });
@@ -182,6 +244,11 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     schreibeOffset(privat, offset);
   }
   ergebnis.offset = offset;
+  // Ergebnisse des Bestell-Assistenten (im Dashboard-Dienst gesendet) einmal nachmelden.
+  try {
+    const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
+    if (n) ergebnis.bestellErgebnisse = n;
+  } catch (e) { ergebnis.bestellFehler = String(e?.message || e).slice(0, 120); }
   // Notizbuch: faellige Erinnerungen sofort, morgens die eigene Liste. Ein Fehler hier stoppt den Abholer nicht.
   try {
     const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { privatDir, schreibStatus, berlinZeit } from '../lib/routinen.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
 import {
-  sammle, sammleAbschnitte, bewerte, entscheide, baueBericht, teile, leseZuletzt, schreibeZuletzt, leseDienstZustand,
+  sammle, sammleAbschnitte, meldeGezeigt, bewerte, entscheide, baueBericht, teile, leseZuletzt, schreibeZuletzt, leseDienstZustand,
   schreibeDienstZustand, leseTelegram, sendeTelegram, ohneToken, berichtPfad, sekretaerDir,
 } from '../lib/sekretaer.mjs';
 
@@ -87,6 +87,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 1;
   }
   speichern();
+  try { await meldeGezeigt({ privat, jetzt, abschnitte, text }, deps.abschnitte || {}); } catch (e) { fehler(`Sekretär: Bestellvorschläge nicht als gezeigt markiert – ${String(e?.message || e).slice(0, 120)}`); }
   aus(`${jetzt.toISOString()} Sekretär: gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`);
   schreibStatus(privat, 'sekretaer', { ok: true, art: null, meldung: `Gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`, hinweis: null }, jetzt);
   return 0;
