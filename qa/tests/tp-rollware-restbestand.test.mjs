@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { Liquid } from 'liquidjs';
-const source = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const source = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 const start = source.indexOf('{%- liquid\n  assign tp_rc_max_laenge_cm');
 const end = source.indexOf('-%}', start) + 3;
 assert.ok(start >= 0 && end > start);

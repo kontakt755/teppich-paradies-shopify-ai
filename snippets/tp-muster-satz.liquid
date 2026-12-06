@@ -1,0 +1,56 @@
+{%- doc -%}
+  Paket D (Shop-Qualitaet 2027): das Musterangebot in einem Satz unter dem
+  Musterknopf - Anzahl, Groesse, wann es rausgeht. Vorbild Benchmark Prinzip 6
+  (Muster mit klaren Zahlen).
+
+  Nur belegte Werte, dieselben Quellen wie Musterseite und Warenkorb:
+  - Anzahl: Wortlaut "Bis zu zwei Muster je Bestellung kostenlos" (Inhaber
+    03.11.2026, qa/tests/muster-texte.test.mjs), MAX_SAMPLES in
+    assets/tp-sample-checkout-core.js (mit Lagermuster eins mehr, das sagt die Musterseite).
+  - "ca. A5": sections/tp-sample-checkout (Inhaber 15.10., w-091); nicht bei
+    Mustern, die der Hersteller selbst schickt.
+  - Versandzeiten gemessen 09.11.2026 (snippets/tp-muster-lieferzeit,
+    musterLieferzeit() im Konfigurator): Lieferant 3-8, Marken 4-10 Werktage,
+    Tag muster-direktversand ohne Zahl.
+  Vinyl hat eine eigene Grenzzeile am Knopf, dann bleibt der Satz weg (Parameter grenze).
+
+  @param {object} product - Produkt der Seite
+  @param {string} [grenze] - Ergebnis von snippets/tp-muster-grenze; gesetzt (Vinyl) = nichts ausgeben
+  @param {string} [klasse] - CSS-Klasse des Absatzes
+{%- enddoc -%}
+{%- liquid
+  assign tpms_fall = 'lieferant'
+  # Restposten: eine Farbe, Muster schneiden wir selbst zu (AGENTS.md "Produktdaten",
+  # Inhaber 2026-12-01) - fuer diesen Weg gibt es keine gemessene Versandzeit.
+  if product.tags contains 'sonderposten'
+    assign tpms_fall = 'rest'
+  endif
+  unless product.tags contains 'sonderposten'
+    assign tpms_vendor = product.vendor | default: '' | downcase | strip
+    if tpms_vendor == 'vorwerk' or tpms_vendor == 'jab anstoetz'
+      assign tpms_fall = 'hersteller'
+    elsif product.tags contains 'muster-direktversand'
+      assign tpms_fall = 'direkt'
+    endif
+  endunless
+-%}
+{%- if grenze == blank -%}
+<p class="tp-muster-satz {{ klasse }}">
+  {%- case tpms_fall -%}
+    {%- when 'hersteller' -%}Bis zu zwei Muster je Bestellung kostenlos · vom Hersteller, Versand meist nach 4–&#8288;10 Werktagen
+    {%- when 'direkt' -%}Bis zu zwei Muster je Bestellung kostenlos · kommt direkt vom Hersteller
+    {%- when 'rest' -%}Bis zu zwei Muster je Bestellung kostenlos · ca. A5 · von uns zugeschnitten
+    {%- else -%}Bis zu zwei Muster je Bestellung kostenlos · ca. A5 · Versand meist nach 3–&#8288;8 Werktagen
+  {%- endcase -%}
+</p>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-muster-satz {
+    margin: 4px 0 0;
+    font-size: var(--tp-fs-sm);
+    line-height: 1.4;
+    color: var(--tp-muted, #595959);
+    text-align: center;
+  }
+{% endstylesheet %}

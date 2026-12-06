@@ -689,7 +689,7 @@ const ECHT = {
 
 test('Bündel: echte Rückgabeformen von Bestell-Assistent, Versand und Zuschnitt werden zu Zeilen mit Antworthilfe', async () => {
   const a = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: ECHT, posteingang: () => null });
-  assert.deepEqual(a.entscheiden.zeilen.map(z => z.zeile), [...bestellZeilen(VORSCHLAG), 'Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“']);
+  assert.deepEqual(a.entscheiden.zeilen.map(z => z.zeile), [...bestellZeilen(VORSCHLAG), 'Antwort: „B3 ja“ (Vorschlag), „B3 2“ (Alternative), „B3 selbst“, „B3 später“, Mail vorher ansehen: „B3 mail“']);
   assert.equal(a.entscheiden.zeilen.filter(z => z.unter).length, 4, 'Details sind Unterzeilen');
   assert.equal(a.entscheiden.erledigt, 1);
   assert.equal(a.versand.zeilen[0].sofort, true, 'unklare Buchung ist eine Eskalation');

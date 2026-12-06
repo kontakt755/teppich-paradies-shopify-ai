@@ -182,7 +182,7 @@ test('Restrollen: UVP-Kopfzeile mit Abstand, im Rechner nur bei Meterware', () =
   const block = readFileSync(new URL('../../blocks/price_custom.liquid', import.meta.url), 'utf8');
   assert.match(block, /tp_pc_aktion == 'uvp' and tp_pc_zentral == 0 and product_resource\.tags contains 'sonderposten'/);
   assert.match(block, /data-tp-uvp-kopf data-variante="\{\{ selected_variant\.id \}\}"/);
-  const rechner = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+  const rechner = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
   assert.match(rechner, /uvp\.hidden = String\(v\.id\) !== uvp\.dataset\.variante/);
   const zeile = readFileSync(new URL('../../snippets/tp-uvp-zeile.liquid', import.meta.url), 'utf8');
   // Rote Pille, aber immer mit Bezug auf die UVP (Inhaber 2026-11-06)
@@ -216,7 +216,7 @@ test('Restrollen: Ersparnis in Euro gegenueber der UVP auf Karte, Produktseite u
   const lesen = (datei) => readFileSync(path.join(root, datei), 'utf8');
   assert.match(lesen('snippets/price.liquid'), /ersparnis: tp_pr_uvp_ersparnis, karte: is_product_card/);
   assert.match(lesen('blocks/price_custom.liquid'), /ersparnis: tp_pc_uvp_ersparnis/);
-  const rechner = lesen('blocks/tp-rollware-rechner.liquid');
+  const rechner = (lesen('blocks/tp-rollware-rechner.liquid') + '\n' + lesen('assets/tp-rollware-rechner.js'));
   assert.match(rechner, /data-uvp-ersparnis hidden/);
   assert.match(rechner, /uvpZeigen = !raum && !target\.rest_raum/, 'bei Raummass blendet sich die Ersparnis aus');
   assert.match(rechner, /sparen Sie ' \+ fmt\(uvpSpar\) \+ '\\u00a0€ gegenüber UVP/);

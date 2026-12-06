@@ -62,7 +62,7 @@ test('Ohne gesicherten Bestand oder in anderer Mengeneinheit keine Menge', async
 });
 
 test('Gleiche Bedingung wie die Laengengrenze im Rollenrechner', async () => {
-  const quelle = lies('blocks/tp-rollware-rechner.liquid');
+  const quelle = (lies('blocks/tp-rollware-rechner.liquid') + '\n' + lies('assets/tp-rollware-rechner.js'));
   const start = quelle.indexOf('{%- liquid\n  assign tp_rc_max_laenge_cm');
   const ende = quelle.indexOf('-%}', start) + 3;
   assert.ok(start >= 0 && ende > start);
@@ -102,7 +102,7 @@ test('Produktseite: kein Hinweis ohne Tag oder ohne gesicherten Bestand', async 
 });
 
 test('Rechner zeigt "20 m" statt "20,0 m"', async () => {
-  const quelle = lies('blocks/tp-rollware-rechner.liquid');
+  const quelle = (lies('blocks/tp-rollware-rechner.liquid') + '\n' + lies('assets/tp-rollware-rechner.js'));
   assert.doesNotMatch(quelle, /tp_rc_max_laenge_cm \| divided_by: 100\.0 \| replace/);
   assert.match(quelle, /render 'tp-meter-de', cm: tp_rc_max_laenge_cm/);
 });

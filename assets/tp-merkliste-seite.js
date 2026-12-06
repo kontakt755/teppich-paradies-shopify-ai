@@ -1,0 +1,208 @@
+/**
+ * Seite /pages/merkliste (Werkbank w-583).
+ *
+ * Zeigt die im Browser gemerkten Produkte (window.TPMerkliste, assets/
+ * tp-merkliste.js), die bestellten Muster und - bei einem geteilten Link
+ * (?m=ID,ID) - die Liste des Absenders zum Uebernehmen.
+ *
+ * Karten kommen wie bei "Zuletzt angesehen" ueber die Section Rendering API:
+ * die Suche id:1 OR id:2 wird mit der Section-Gruppe zuletzt_angesehen
+ * gerendert, die Karten tragen damit Preis, Titelkuerzung und EUR/m2 aus den
+ * gewohnten Bloecken. Hier steckt keine eigene Preislogik.
+ */
+(function () {
+  'use strict';
+
+  var wurzel = document.querySelector('[data-tp-ml]');
+  if (!wurzel) return;
+  var api = window.TPMerkliste;
+  var marke = document.querySelector('[data-tp-merkliste-karten]');
+  var abschnittId = marke ? marke.getAttribute('data-tp-merkliste-karten') : '';
+  var suchUrl = wurzel.getAttribute('data-search-url') || '/search';
+  var TEIL = 12;
+
+  var el = {
+    leer: wurzel.querySelector('[data-tp-ml-leer]'),
+    meine: wurzel.querySelector('[data-tp-ml-meine]'),
+    meineListe: wurzel.querySelector('[data-tp-ml-meine-liste]'),
+    teilen: wurzel.querySelector('[data-tp-ml-teilen]'),
+    status: wurzel.querySelector('[data-tp-ml-status]'),
+    muster: wurzel.querySelector('[data-tp-ml-muster]'),
+    musterListe: wurzel.querySelector('[data-tp-ml-muster-liste]'),
+    geteilt: wurzel.querySelector('[data-tp-ml-geteilt]'),
+    geteiltListe: wurzel.querySelector('[data-tp-ml-geteilt-liste]'),
+    uebernehmen: wurzel.querySelector('[data-tp-ml-uebernehmen]'),
+  };
+
+  function geteilteIds() {
+    var roh = new URLSearchParams(window.location.search).get('m') || '';
+    return roh.split(',').filter(function (id, i, a) {
+      return /^\d{4,20}$/.test(id) && a.indexOf(id) === i;
+    }).slice(0, api.maximum);
+  }
+
+  var fehler = false;
+
+  function karten(ids) {
+    fehler = false;
+    if (!abschnittId) { fehler = true; return Promise.resolve([]); }
+    var stuecke = [];
+    for (var i = 0; i < ids.length; i += TEIL) stuecke.push(ids.slice(i, i + TEIL));
+    return Promise.all(stuecke.map(function (stueck) {
+      var url = new URL(suchUrl, window.location.origin);
+      url.searchParams.set('q', stueck.map(function (id) { return 'id:' + id; }).join(' OR '));
+      url.searchParams.set('type', 'product');
+      url.searchParams.set('section_id', abschnittId);
+      return fetch(url, { headers: { Accept: 'text/html' } })
+        .then(function (antwort) { if (!antwort.ok) fehler = true; return antwort.ok ? antwort.text() : ''; })
+        .catch(function () { fehler = true; return ''; });
+    })).then(function (texte) {
+      var nachId = {};
+      texte.forEach(function (text) {
+        var dok = new DOMParser().parseFromString(text, 'text/html');
+        dok.querySelectorAll('[data-tp-za-karten] > li[data-product-id]').forEach(function (li) {
+          nachId[li.getAttribute('data-product-id')] = li;
+        });
+      });
+      return ids.map(function (id) { return nachId[id]; }).filter(Boolean);
+    });
+  }
+
+  function saeubern(li) {
+    li.querySelectorAll('a[href]').forEach(function (a) {
+      try {
+        var u = new URL(a.getAttribute('href'), window.location.origin);
+        ['_pos', '_sid', '_ss'].forEach(function (n) { u.searchParams.delete(n); });
+        a.setAttribute('href', u.pathname + u.search + u.hash);
+      } catch (e) { /* Link bleibt */ }
+    });
+  }
+
+  function fuellen(liste, ids, art) {
+    return karten(ids).then(function (lis) {
+      var neu = lis.map(function (li) {
+        saeubern(li);
+        var id = li.getAttribute('data-product-id');
+        var knopf = document.createElement('button');
+        knopf.type = 'button';
+        knopf.className = 'tp-ml__weg';
+        knopf.setAttribute('data-tp-ml-weg', id);
+        knopf.setAttribute('data-art', art);
+        knopf.textContent = 'Entfernen';
+        li.appendChild(knopf);
+        return li;
+      });
+      liste.replaceChildren.apply(liste, neu);
+      return neu.length;
+    });
+  }
+
+  function zeigen(knoten, an) {
+    if (knoten) knoten.hidden = !an;
+  }
+
+  var gerendertP = '';
+  var gerendertM = '';
+
+  function aufbauen() {
+    var geteilt = geteilteIds();
+    var meine = api.liste();
+    var muster = api.muster();
+
+    zeigen(el.geteilt, geteilt.length > 0);
+    if (geteilt.length > 0 && el.geteiltListe && el.geteiltListe.getAttribute('data-ids') !== geteilt.join(',')) {
+      el.geteiltListe.setAttribute('data-ids', geteilt.join(','));
+      fuellen(el.geteiltListe, geteilt, 'g').then(function (n) {
+        if (n === 0) zeigen(el.geteilt, false);
+      });
+    }
+
+    var schluesselP = meine.join(',');
+    if (schluesselP !== gerendertP) {
+      gerendertP = schluesselP;
+      if (meine.length > 0) {
+        fuellen(el.meineListe, meine, 'p').then(function (n) {
+          // Nicht mehr verkaeufliche Produkte aus der Liste nehmen.
+          if (n < meine.length && !fehler) {
+            var vorhanden = [];
+            el.meineListe.querySelectorAll('[data-product-id]').forEach(function (li) { vorhanden.push(li.getAttribute('data-product-id')); });
+            meine.forEach(function (id) { if (vorhanden.indexOf(id) === -1) api.entfernen(id, 'p'); });
+          }
+          zeigen(el.leer, api.liste().length === 0 && geteilt.length === 0);
+        });
+      } else {
+        el.meineListe.replaceChildren();
+      }
+    }
+    zeigen(el.meine, meine.length > 0);
+    zeigen(el.leer, meine.length === 0 && muster.length === 0 && geteilt.length === 0);
+
+    var schluesselM = muster.join(',');
+    if (schluesselM !== gerendertM) {
+      gerendertM = schluesselM;
+      if (muster.length > 0) fuellen(el.musterListe, muster, 'm');
+      else el.musterListe.replaceChildren();
+    }
+    zeigen(el.muster, muster.length > 0);
+  }
+
+  function ansagen(text) {
+    if (!el.status) return;
+    el.status.textContent = text;
+    window.setTimeout(function () { if (el.status.textContent === text) el.status.textContent = ''; }, 4000);
+  }
+
+  wurzel.addEventListener('click', function (ereignis) {
+    var weg = ereignis.target.closest('[data-tp-ml-weg]');
+    if (weg) {
+      var art = weg.getAttribute('data-art');
+      var id = weg.getAttribute('data-tp-ml-weg');
+      var li = weg.closest('li');
+      if (art === 'g') { if (li) li.remove(); return; }
+      api.entfernen(id, art);
+      if (li) li.remove();
+      ansagen('Entfernt');
+      return;
+    }
+    if (ereignis.target.closest('[data-tp-ml-teilen]')) {
+      var link = window.location.origin + window.location.pathname + '?m=' + api.liste().join(',');
+      if (navigator.share) {
+        navigator.share({ title: 'Meine Merkliste bei Teppich Paradies', url: link }).catch(function () {});
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(function () { ansagen('Link kopiert'); }, function () { ansagen(link); });
+      } else {
+        ansagen(link);
+      }
+      return;
+    }
+    if (ereignis.target.closest('[data-tp-ml-uebernehmen]')) {
+      api.hinzufuegen(geteilteIds());
+      window.history.replaceState(null, '', window.location.pathname);
+      if (el.geteiltListe) el.geteiltListe.removeAttribute('data-ids');
+      ansagen('Auf Ihre Merkliste übernommen');
+      aufbauen();
+    }
+  });
+
+  // Herz einer Karte ausgeschaltet: Karte aus der eigenen Liste nehmen.
+  document.addEventListener('tp-merkliste:change', function () {
+    el.meineListe.querySelectorAll('li[data-product-id]').forEach(function (li) {
+      if (!api.hat(li.getAttribute('data-product-id'))) li.remove();
+    });
+    gerendertP = api.liste().join(',');
+    aufbauen();
+  });
+
+  // Muster, die im Warenkorb liegen, aber noch nicht gemerkt sind (anderer Weg ins Warenkorb).
+  fetch('/cart.js', { headers: { Accept: 'application/json' } })
+    .then(function (a) { return a.json(); })
+    .then(function (warenkorb) {
+      (warenkorb.items || []).slice().reverse().forEach(function (pos) {
+        var id = pos.properties && pos.properties._Quellprodukt_ID;
+        if (id && api.muster().indexOf(String(id)) === -1) api.musterMerken(id);
+      });
+    })
+    .catch(function () {});
+
+  aufbauen();
+})();

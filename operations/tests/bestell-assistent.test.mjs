@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { aufbereiten } from '../lib/bestelluebersicht.mjs';
-import { pruefeStammdaten } from '../lib/lieferanten.mjs';
+import { pruefeStammdaten, bestellmail } from '../lib/lieferanten.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
 import { leseAlle, positionKey, auftragsstatusPfad, setzeStatusPositionen } from '../lib/auftragsstatus.mjs';
 import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
 import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
-  bestellPfade, leseVorschlagsDatei, postfachAbgleich,
+  bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau, schwaerzeMailText,
 } from '../lib/bestell-assistent.mjs';
 import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte, postfachBefund, MAX_TREFFER_JE_SUCHE } from '../lib/bestell-postfachabgleich.mjs';
 
@@ -730,6 +730,124 @@ test('Postfach-Abgleich: eine Mail an zwei Lieferanten zaehlt fuer beide', () =>
   assert.deepEqual(ordneMailZu(k, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['gesendet', 'A'], ['gesendet', 'B']]);
   const ab = kopfAuswerten(Buffer.from('From: auftrag@lieferant-a.example\r\nTo: buero@teppich-paradies.example, muster@lieferant-b.example\r\nSubject: AB KOM:#1001\r\n\r\n'));
   assert.deepEqual(ordneMailZu(ab, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['ab', 'A'], ['gesendet', 'B']]);
+});
+
+// ---------------------------------------------------------------- Mail-Vorschau
+
+test('erkenneBefehl: „B2 mail“ zeigt nur die Mail und ist nie eine Freigabe', () => {
+  const f = text => { const r = erkenneBefehl(text, { bekannt: [2, 3] }); return [r.befehle.map(({ nr, aktion, option }) => [nr, aktion, option ?? null]), r.unklar.length]; };
+  assert.deepEqual(f('B2 mail'), [[[2, 'mail', 1]], 0]);
+  assert.deepEqual(f('B2 mail 2'), [[[2, 'mail', 2]], 0]);
+  assert.deepEqual(f('B2 mail zeigen'), [[[2, 'mail', 1]], 0]);
+  assert.deepEqual(f('B2 zeig mail'), [[[2, 'mail', 1]], 0]);
+  assert.deepEqual(f('B2 email vorschau'), [[[2, 'mail', 1]], 0]);
+  assert.deepEqual(f('b zwei anzeigen'), [[[2, 'mail', 1]], 0]);
+  for (const unklar of ['B2 mail ja', 'B2 ja mail', 'B2 mail laden', 'B2 mail selbst', 'B2 mail später', 'B2 mail 1 2', 'B2 mail?', 'Falls B2 mail', 'B2 mail vielleicht', 'B2 mail bitte schicken']) {
+    const r = erkenneBefehl(unklar, { bekannt: [2] });
+    assert.equal(r.befehle.length, 0, unklar);
+    assert.equal(r.unklar.length, 1, unklar);
+  }
+  assert.match(erkenneBefehl('B9 mail', { bekannt: [2] }).unklar[0].grund, /B9 kenne ich nicht/);
+  assert.deepEqual(f('B2 mail B3 ja'), [[[2, 'mail', 1], [3, 'ja', null]], 0]);
+});
+
+function vorschlagDatei(u, vorschlaege) {
+  u.json(u.pfade.vorschlaege, { version: 1, erzeugtAm: JETZT.toISOString(), naechsteNr: 9, nummern: {}, zuAlt: [], vorschlaege });
+}
+const MAILTEXT = [
+  'Sehr geehrte Damen und Herren,', '', 'bitte liefern Sie folgende Ware:', '',
+  'Kommission #1268 – Lieferanschrift:', '   Erika Testkundin', '   Teststraße 12', '   12345 Teststadt', '   Tel. 0123 5550123', '',
+  '   3 paket Testdiele Eiche Natur', '   Kommission: #1268 · Erika Testkundin', '   Menge: 3', '',
+  'Lieferanschrift:', '   Testfirma', '   Musterweg 1', '', 'Bitte bestätigen Sie den Auftrag.',
+].join('\n');
+const mail = (text = MAILTEXT) => ({ an: 'bestellung@lieferant-a.example', betreff: 'Bestellung #1268 Testfirma', text, abholort: null, weg: 'kunde' });
+
+test('mailVorschau: Name, Anschrift und Telefon sind geschwaerzt, Rest bleibt; schreibt nichts', t => {
+  const u = umgebung(t);
+  vorschlagDatei(u, [{ nr: 2, kennung: 'B2', nurHinweis: false, ruht: null, optionen: [{ nr: 1, weg: 'kunde', mails: [mail()] }, { nr: 2, weg: 'laden', mails: [{ ...mail('Zweite Mail ohne Kunde'), an: 'zweite@lieferant-a.example' }] }] }]);
+  const stand = () => ['vorschlaege', 'entscheidungen', 'journal'].map(k => fs.existsSync(u.pfade[k]) ? fs.readFileSync(u.pfade[k], 'utf8') : null);
+  const vorher = stand();
+  const r = mailVorschau(u.privat, { nr: 2 });
+  assert.equal(r.ok, true);
+  assert.match(r.text, /An: bestellung@lieferant-a\.example/);
+  assert.match(r.text, /Betreff: Bestellung #1268 Testfirma/);
+  assert.match(r.text, /Kommission: #1268\n/);
+  assert.match(r.text, /\[Kundenanschrift – steht in der echten Mail\]/);
+  assert.match(r.text, /3 paket Testdiele Eiche Natur/);
+  for (const verboten of ['Erika', 'Testkundin', 'Teststraße', '12345', 'Teststadt', '5550123', 'Tel.', 'Musterweg']) {
+    assert.equal(r.text.includes(verboten), false, `"${verboten}" darf nicht in der Vorschau stehen`);
+  }
+  assert.match(r.text, /„B2 ja“/);
+  assert.match(mailVorschau(u.privat, { nr: 2, option: 2 }).text, /An: zweite@lieferant-a\.example/);
+  assert.deepEqual(stand(), vorher, 'nur lesen: keine Datei veraendert');
+  assert.equal(fs.existsSync(u.pfade.entscheidungen), false);
+  assert.equal(u.mails.length, 0);
+});
+
+test('mailVorschau: unbekannt, ruhend, nur Hinweis, fehlende Option; lange Mails werden gekuerzt', t => {
+  const u = umgebung(t);
+  vorschlagDatei(u, [
+    { nr: 2, nurHinweis: false, ruht: null, optionen: [{ nr: 1, mails: [mail('x'.repeat(6000))] }] },
+    { nr: 3, nurHinweis: false, ruht: { art: 'selbst', seit: JETZT.toISOString() }, optionen: [{ nr: 1, mails: [mail()] }] },
+    { nr: 4, nurHinweis: true, grundHinweis: 'Portal-Lieferant', optionen: [], ruht: null },
+  ]);
+  assert.deepEqual([mailVorschau(u.privat, { nr: 9 }).ok, mailVorschau(u.privat, { nr: 3 }).ok, mailVorschau(u.privat, { nr: 4 }).ok, mailVorschau(u.privat, { nr: 2, option: 5 }).ok], [false, false, false, false]);
+  assert.match(mailVorschau(u.privat, { nr: 4 }).text, /Portal-Lieferant/);
+  assert.match(mailVorschau(u.privat, { nr: 3 }).text, /ruht/);
+  const lang = mailVorschau(u.privat, { nr: 2 });
+  assert.equal(lang.ok, true);
+  assert.ok(lang.text.length <= 3600);
+  assert.match(lang.text, /gekürzt/);
+  assert.equal(mailVorschau(fs.mkdtempSync(path.join(os.tmpdir(), 'tp-leer-')), { nr: 1 }).ok, false, 'keine Vorschlagsdatei');
+});
+
+// ---------------------------------------------------------------- Mail-Vorschau mit echten Vorlagen (Codex-Review #2711)
+
+const KUNDENWERTE = ['Erika Testkundin', 'Testkundin', 'Teststraße', '12345', 'Teststadt', '5550123', '170', 'Tel.'];
+const ohneKunde = (text, wo) => { for (const w of KUNDENWERTE) assert.equal(text.includes(w), false, `"${w}" steht in ${wo}`); };
+
+test('mailVorschau: echte Vorlagen (Kunde, Baustelle, Sie und Du) enthalten keinen Kundenwert', () => {
+  const modell = aufbereiten({ orders: [bestellung(1, [paket])] }, { jetzt: JETZT });
+  for (const duzen of [false, true]) {
+    const st = stammdaten(x => { x.lieferanten.A.mail = { anrede: 'Hallo Testperson,', duzen }; return x; });
+    const roh = bestellmail({ modell, lieferant: 'A', art: 'ware', ziel: 'kunde', stammdaten: st, jetzt: JETZT }).mails[0].text;
+    assert.match(roh, /Erika Testkundin/, 'Testannahme: die Vorlage enthaelt den Kunden');
+    const v = schwaerzeMailText(roh);
+    ohneKunde(v, `Kunde duzen=${duzen}`);
+    assert.match(v, /\[Kundenanschrift/);
+  }
+  const baustelle = zeile({ id: 7, sku: 'TEST-A-7', title: 'Testdiele', variantTitle: 'Natur', quantity: 1,
+    einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-4711'], ['farbnummer', '012'], ['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_SITE']], custom: [['qm_pro_paket', '2,2']] });
+  const m2 = aufbereiten({ orders: [bestellung(1, [baustelle])] }, { jetzt: JETZT });
+  for (const duzen of [false, true]) {
+    const st = stammdaten(x => { x.lieferanten.A.mail = { anrede: 'Hallo Testperson,', duzen }; return x; });
+    const roh = bestellmail({ modell: m2, lieferant: 'A', art: 'ware', stammdaten: st, jetzt: JETZT }).mails[0].text;
+    assert.match(roh, /Baustelle:/);
+    assert.match(roh, /Erika Testkundin/);
+    ohneKunde(schwaerzeMailText(roh), `Baustelle duzen=${duzen}`);
+  }
+});
+
+test('mailVorschau: Vorschlaege aus dem echten Ablauf zeigen keinen Kundenwert', t => {
+  const u = umgebung(t);
+  const a = u.finde(u.vorschlaege(), '#1001');
+  assert.ok(a.optionen.length >= 2);
+  for (const o of a.optionen) {
+    const r = mailVorschau(u.privat, { nr: a.nr, option: o.nr });
+    assert.equal(r.ok, true);
+    ohneKunde(r.text, `Option ${o.nr}`);
+  }
+});
+
+test('mailVorschau: Schlusszeile nennt die angesehene Option („B2 2“ waehlt genau Option 2)', t => {
+  const u = umgebung(t);
+  vorschlagDatei(u, [{ nr: 2, nurHinweis: false, ruht: null, optionen: [{ nr: 1, mails: [mail('eins')] }, { nr: 2, mails: [mail('zwei')] }, { nr: 3, mails: [mail('y'.repeat(6000))] }] }]);
+  assert.match(mailVorschau(u.privat, { nr: 2, option: 1 }).text, /Zum Bestellen: „B2 ja“\.$/);
+  assert.match(mailVorschau(u.privat, { nr: 2, option: 2 }).text, /Zum Bestellen: „B2 2“\.$/);
+  const lang = mailVorschau(u.privat, { nr: 2, option: 3 }).text;
+  assert.match(lang, /gekürzt/);
+  assert.match(lang, /Zum Bestellen: „B2 3“\.$/);
+  assert.deepEqual(erkenneBefehl('B2 2', { bekannt: [2] }).befehle.map(b => [b.nr, b.aktion, b.option]), [[2, 'option', 2]]);
 });
 
 // ---------------------------------------------------------------- Ketteln nur ueber uns (Inhaber 06.12.2026)

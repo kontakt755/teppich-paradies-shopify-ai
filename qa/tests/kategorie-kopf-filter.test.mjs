@@ -28,9 +28,25 @@ test('mit zwei Werten mit Treffern oder gesetztem Wert bleibt der Filter', async
   assert.equal(await sichtbar(gesetzt), '');
 });
 
-test('in der Suche gilt die neue Regel nicht (die Suche gehoert Paket 3)', async () => {
+// Paket E (Shop-Qualitaet 2027): die Regel gilt seit 06.12. auch in der Suche.
+test('in der Suche entfaellt ein Listenfilter mit nur einem Wert mit Treffern ebenfalls', async () => {
   const einer = { type: 'list', param_name: 'filter.p.m.custom.farbe', active_values: [], values: [wert(5), wert(0)] };
-  assert.equal(await sichtbar(einer, 'teppiche', 'search'), '');
+  assert.equal(await sichtbar(einer, 'teppiche', 'search'), 'nein');
+});
+
+test('Suche: Fachfilter einzelner Bereiche entfallen, Grundfilter und gesetzte Werte bleiben', async () => {
+  const mehr = [wert(3), wert(5)];
+  for (const name of ['filter.p.m.custom.optik', 'filter.v.option.größe', 'filter.v.m.custom.rollenbreite', 'filter.p.m.custom.kleinste_bestellmenge',
+    'filter.p.m.custom.gesamtstarke', 'filter.p.m.custom.nutzschicht', 'filter.p.m.custom.konstruktion', 'filter.v.t.shopify.door-mat-base-color']) {
+    assert.equal(await sichtbar({ type: 'list', param_name: name, active_values: [], values: mehr }, '', 'search'), 'nein', name);
+    assert.equal(await sichtbar({ type: 'list', param_name: name, active_values: [{ value: 'x' }], values: mehr }, '', 'search'), '', name + ' gesetzt');
+  }
+  for (const name of ['filter.p.m.custom.arten', 'filter.v.availability', 'filter.p.m.custom.meterpreis_bereich', 'filter.v.t.shopify.color-pattern',
+    'filter.p.m.custom.zimmer', 'filter.p.m.custom.fasermaterial', 'filter.p.m.custom.florhoehe_mm']) {
+    assert.equal(await sichtbar({ type: 'list', param_name: name, active_values: [], values: mehr }, '', 'search'), '', name);
+  }
+  // In der Kategorie bleiben die Fachfilter
+  assert.equal(await sichtbar({ type: 'list', param_name: 'filter.p.m.custom.nutzschicht', active_values: [], values: mehr }, 'vinylboden', 'collection'), '');
 });
 
 test('Nicht vorraetig wird in der Filterliste uebersprungen, solange leer und nicht gewaehlt', () => {

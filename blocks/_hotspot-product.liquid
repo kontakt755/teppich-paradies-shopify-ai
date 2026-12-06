@@ -62,6 +62,14 @@
         </div>
         {% if hotspot_product != blank %}
           {% if hotspot_product.available %}
+            {%- comment -%}
+              Schnellkauf im Hotspot braucht Kaufformular und Galerie auch ausserhalb
+              von Produktseiten; snippets/scripts.liquid laedt sie nur dort (Paket F,
+              Codex-Review PR 2705). Doppelte Modul-Tags fuehrt der Browser nur einmal aus.
+            {%- endcomment -%}
+            <script src="{{ 'product-form.js' | asset_url }}" type="module" fetchpriority="low"></script>
+            <script src="{{ 'media-gallery.js' | asset_url }}" type="module" fetchpriority="low"></script>
+            <script src="{{ 'fly-to-cart.js' | asset_url }}" type="module" fetchpriority="low"></script>
             {% render 'quick-add',
               product: hotspot_product,
               section_id: section.id,

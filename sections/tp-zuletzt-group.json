@@ -102,13 +102,18 @@
               "name": "TP Card-Merkmale",
               "settings": {},
               "blocks": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
             "product_card_gallery_DNizbJ",
             "product_title_M7MJkb",
             "price_gLWgA6",
-            "tp_card_specs_pricegLWgA6"
+            "tp_card_specs_pricegLWgA6",
+            "tp_merken"
           ]
         }
       },

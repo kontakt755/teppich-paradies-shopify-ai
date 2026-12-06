@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 createRequire(import.meta.url)('../../assets/tp-rollware-art.js');
 const ART = globalThis.TPRollwareArt;
-const source = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const source = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 const start = source.indexOf('  function syncArtUi() {');
 const end = source.indexOf('\n  // Im Raummass sagen', start);
 assert.ok(start >= 0 && end > start);
@@ -15,7 +15,7 @@ function auswahl({ widths = [400, 500], farbBreiten = widths, raum = true } = {}
   const element = () => ({ hidden: false, disabled: false, textContent: '' });
   const chipByWidth = Object.fromEntries(widths.map((w, i) => [w, { input: { ...element(), checked: i === 0 }, label: element() }]));
   const context = vm.createContext({
-    ART, widths, farbBreiten, chipByWidth, WUNSCH_MIN_CM: 50, wIdx: 0, raumAnfrage: false,
+    TP_RC_ID: 'test', ART, widths, farbBreiten, chipByWidth, WUNSCH_MIN_CM: 50, wIdx: 0, raumAnfrage: false,
     artField: element(), widthField: element(), widthStep: element(), widthLabel: element(), lengthNumber: element(),
     artRaumCard: element(), artRadios: [], artSubMeter: element(), artSubRaum: element(),
     artTitleMeter: element(), artTitleRaum: element(), wunschBox: element(), wunschHint: element(),
