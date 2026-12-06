@@ -99,12 +99,18 @@
     font-weight: 600;
     letter-spacing: 0.3px;
     box-shadow: 0 2px 8px rgba(180, 151, 108, 0.15);
-    transition: all 0.3s ease;
+    transition: transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease), box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
-  .tp-teppich-versand__sample-{{ tp_tv2_id }}:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 16px rgba(180, 151, 108, 0.25);
+  @media (hover: hover) {
+    .tp-teppich-versand__sample-{{ tp_tv2_id }}:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(180, 151, 108, 0.25);
+    }
+  }
+
+  .tp-teppich-versand__sample-{{ tp_tv2_id }}:active {
+    transform: scale(0.98);
   }
 
   .tp-teppich-versand__shipping-{{ tp_tv2_id }} {
@@ -168,7 +174,7 @@
     text-decoration: none;
     border-bottom: 2px solid #b4976c;
     padding-bottom: 2px;
-    transition: all 0.2s ease;
+    transition: color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease), border-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease);
   }
 
   .tp-teppich-versand__shipping-details-{{ tp_tv2_id }} a:hover {

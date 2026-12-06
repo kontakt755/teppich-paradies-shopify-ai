@@ -70,8 +70,8 @@
   /* Sieben Kategorien in einer Reihe; ab Tablet vier, dann drei je Zeile. */
   .tp-kat__list { display: grid; grid-template-columns: repeat(7, 1fr); gap: 14px; }
   .tp-kat__card { position: relative; border-radius: 10px; overflow: hidden; background: #ede7de; aspect-ratio: 4 / 5; display: block; color: #fff; text-decoration: none; }
-  .tp-kat__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.5s; }
-  .tp-kat__card:hover .tp-kat__img { transform: scale(1.05); }
+  .tp-kat__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease); }
+  @media (hover: hover) { .tp-kat__card:hover .tp-kat__img { transform: scale(1.05); } }
   /* V8 (Design-Runde 3): dunklerer Verlauf, damit Titel und Unterzeile auch
      auf hellen Bildern (Bodenleisten, Zubehoer) sicher lesbar sind. */
   .tp-kat__card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(20, 16, 12, 0.9) 0%, rgba(20, 16, 12, 0.6) 35%, rgba(20, 16, 12, 0) 65%); }
@@ -465,8 +465,8 @@
   .tp-proj__grid { display: grid; grid-template-columns: 1.6fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; height: 520px; }
   .tp-proj__item { position: relative; height: 100%; border-radius: 10px; overflow: hidden; background: #ede7de; display: block; }
   .tp-proj__item:first-child { grid-row: 1 / 3; }
-  .tp-proj__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.5s; }
-  .tp-proj__item:hover .tp-proj__img { transform: scale(1.04); }
+  .tp-proj__img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease); }
+  @media (hover: hover) { .tp-proj__item:hover .tp-proj__img { transform: scale(1.04); } }
   .tp-proj__cap { position: absolute; left: 12px; bottom: 12px; background: rgba(29, 26, 23, 0.82); color: #fff; font-size: var(--tp-fs-sm); padding: 6px 11px; border-radius: 999px; }
   .tp-proj__ctas { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
   @media (max-width: 1023px) {
@@ -519,7 +519,7 @@
 /* sections/tp-start-tabs.liquid */
   .tp-tabs { padding-top: var(--tp-sec); }
   .tp-tabs__list { display: flex; gap: 6px; flex-wrap: wrap; }
-  .tp-tabs__tab { padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--tp-line-2, #d5cec4); background: #fff; font: inherit; font-weight: 500; font-size: var(--tp-fs-md); min-height: 42px; cursor: pointer; color: var(--tp-ink, #1d1a17); }
+  .tp-tabs__tab { padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--tp-line-2, #d5cec4); background: #fff; font: inherit; font-weight: 500; font-size: var(--tp-fs-md); min-height: 44px; cursor: pointer; color: var(--tp-ink, #1d1a17); }
   .tp-tabs__tab[aria-selected="true"] { background: var(--tp-ink, #1d1a17); color: #fff; border-color: var(--tp-ink, #1d1a17); }
   @media (max-width: 767px) {
     .tp-tabs__list { overflow-x: auto; flex-wrap: nowrap; margin: 0 calc(-1 * var(--tp-pad)); padding: 0 var(--tp-pad) 2px; scrollbar-width: none; }

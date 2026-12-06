@@ -44,7 +44,7 @@
     .tp-pk--kompakt .tp-pk__liste > li { width: auto; }
     .tp-pk--kompakt .tp-pk__kachel {
       position: relative; /* haelt die versteckte Trefferzahl (absolut) im wischbaren Streifen, sonst waechst die Seite seitwaerts */
-      flex-direction: row; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; white-space: nowrap;
+      flex-direction: row; align-items: center; gap: 6px; padding: 8px 14px; min-height: var(--tp-knopf-h-klein, 44px); border-radius: 999px; white-space: nowrap;
     }
     .tp-pk--kompakt .tp-pk__name,
     .tp-pk--kompakt .tp-pk__bereich { font-size: var(--tp-fs-sm); }
@@ -63,7 +63,7 @@
     .tp-pk__liste { gap: var(--tp-abstand-2, 8px); }
     .tp-pk__kachel {
       flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--tp-abstand-2, 8px);
-      padding: 8px 14px; border-radius: var(--tp-r-karte, 10px);
+      padding: 8px 18px; border-radius: var(--tp-r-pille, 999px);
     }
     .tp-pk__bereich { font-size: var(--tp-fs-sm); }
     .tp-pk__anzahl { flex: 0 0 100%; font-size: var(--tp-fs-xs); }
