@@ -335,6 +335,7 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 .vorbereitet-klartext { margin: 2px 0 4px; overflow-wrap: anywhere; }
 .vorbereitet-dran { font-size: .85rem; color: var(--text-2); overflow-wrap: anywhere; }
 .vorbereitet-dran.ich { color: var(--text); font-weight: 600; }
+.vorbereitet-dran.liegt { color: var(--warn); }
 .vorbereitet-zeile.ich { border-color: var(--accent); }
 .vorbereitet-rest summary { cursor: pointer; margin: 8px 0; font-size: .85rem; color: var(--text-2); }
 @media (max-width: 600px) {
