@@ -5,8 +5,12 @@
 .mp-hier { margin: 4px 0 12px; }
 .mp-hier > summary { cursor: pointer; color: var(--text-2); }
 .mp-hier > .sub { margin: 4px 0 0; }
-.mp-packer-info { margin: 0 0 12px; }
+/* Leise Zeile (06.12.2026): nur das fette "Wichtig" hebt sich ab, kein farbiger Kasten. */
+.mp-packer-info { margin: 0 0 10px; color: var(--text-2); }
+.mp-packer-info strong { color: var(--text); }
 .mp-summe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 12px; }
+/* Druckknoepfe stehen in der Werkzeugzeile neben der Suche. */
+.mp-suche .mp-drucken { display: contents; }
 .mp-kunden { display: grid; gap: 12px; }
 .mp-kunde { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); overflow-wrap: anywhere; }
 .mp-gepackt { background: var(--surface-2); }
@@ -15,7 +19,8 @@
 .mp-kopf { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 16px; }
 .mp-wer { min-width: 0; flex: 1 1 260px; }
 .mp-wer h3 { margin: 0 0 2px; font-family: var(--serif); font-size: 1.15rem; }
-.mp-pos { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; margin-right: 8px; border-radius: 999px; background: var(--text); color: var(--surface); font-family: var(--font); font-size: .8rem; vertical-align: 2px; }
+/* Bestellnummer als fetter Text, keine schwarze Pille (06.12.2026). */
+.mp-pos { display: inline-block; margin-right: 8px; color: var(--text); font-family: var(--font); font-size: .95rem; font-weight: 800; }
 /* Feste zweite Spalte, linksbuendig (13.11.2026): Plakette, Stand und Daten beginnen auf jeder Karte an
    derselben Kante. Vorher rechtsbuendig mit wechselnder Zeilenlaenge - das Auge fand keinen Halt. */
 .mp-meta { display: grid; justify-items: start; gap: 2px; flex: 0 0 min(44%, 430px); text-align: left; }
@@ -43,8 +48,9 @@
 /* Was schon auf dem Packtisch liegt (#1720), in der Kopfzeile: vorbereiteter Umschlag kraeftig neutral,
    Muster schon im Umschlag in Bernstein (angefangene Arbeit). Der Randbalken gehoert seit 06.11. der Ampel. */
 .mp-stempelzeile { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
-.mp-stempel { display: inline-flex; align-items: center; padding: 3px 10px; border: 2px solid var(--text); border-radius: 6px; color: var(--text); font-size: .85rem; font-weight: 700; }
-.mp-stempel-drin { border-color: var(--warn); background: var(--warn); color: var(--surface); }
+/* Leise Plaketten (06.12.2026): umrandet, ohne Flaeche; Bernstein nur, wenn noch etwas zu tun ist ("x von n schon drin"). */
+.mp-stempel { display: inline-flex; align-items: center; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text-2); font-size: .8rem; font-weight: 600; }
+.mp-stempel-teil { border-color: var(--warn); color: var(--warn); }
 /* Bereits im Lager (26.11.): dieselbe Flaeche wie die Plakette am Muster. */
 .mp-stempel-lager { border-color: var(--text); background: var(--warn); color: var(--surface); }
 .mp-karte-ziel .mp-stempelzeile { margin: 2px 0; }
@@ -85,7 +91,12 @@
 .mp-fertig { margin-top: 16px; }
 .mp-fertig > summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
 
-.mp-modus, .mp-laeden { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.mp-laeden { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+/* Reiterleiste statt drei Knoepfen (06.12.2026): aktiver Reiter fett mit Unterstrich, immer eine Zeile. */
+.mp-modus { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.mp-reiter { flex: 0 0 auto; padding: 9px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-2); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.mp-reiter:hover { background: var(--surface-2); }
+.mp-reiter-aktiv { border-bottom-color: var(--accent); color: var(--text); font-weight: 700; }
 .mp-sortliste { list-style: none; margin: 8px 0 0; padding: 0; }
 .mp-sortzeile { display: grid; grid-template-columns: 28px 72px minmax(0, 1fr) 20px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .mp-sortzeile .mp-haken, .mp-sortzeile .mp-pfeil { padding-top: 0; }
@@ -106,7 +117,8 @@
   .mp-sortzeile .mp-haken { grid-row: span 2; }
   .mp-sortzeile .mp-ziel { grid-column: 3; }
   .mp-druck1 { min-height: 44px; }
-  .mp-modus .btn, .mp-laeden .btn { min-height: 44px; }
+  .mp-laeden .btn { min-height: 44px; }
+  .mp-reiter { min-height: 44px; display: inline-flex; align-items: center; }
   .mp-zeile { grid-template-columns: 28px 64px minmax(0, 1fr); }
   .mp-haken { grid-row: span 3; padding-top: 2px; }
   .mp-bild { width: 64px; height: 64px; grid-row: span 3; }
@@ -122,39 +134,46 @@
 .mp-kunde > summary::-webkit-details-marker { display: none; }
 .mp-kunde > summary::after { content: 'Öffnen ▾'; color: var(--text-3); font-size: .8rem; }
 .mp-kunde[open] > summary::after { content: 'Schließen ▴'; }
-.mp-pos, .mp-umschlag { height: auto; min-height: 2em; border-radius: 6px; padding: 4px 8px; overflow-wrap: anywhere; }
+.mp-umschlag { height: auto; min-height: 2em; border-radius: 6px; padding: 4px 8px; overflow-wrap: anywhere; }
+.mp-pos { overflow-wrap: anywhere; }
 .mp-kunde h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .mp-ziel { grid-template-columns: minmax(0, 1fr); }
 .mp-ziel > :not(.mp-umschlag) { grid-column: 1; }
 .mp-umschlag { justify-self: start; grid-row: auto; }
 
 /* Eine Arbeitsliste zur Zeit; Mengen stehen ausschliesslich in der Filterleiste. */
-.mp-arbeitsfilter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
-/* Breiter Bildschirm: alle sechs Listen in einer Zeile statt 4 + 2. */
-@media (min-width: 1100px) { .mp-arbeitsfilter { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Alle Listen in EINER Reihe (06.12.2026): am Rechner gleich breit, am Handy ein eigener Wisch-Container. */
+.mp-arbeitsfilter { display: flex; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; overflow-x: auto; }
+.mp-arbeitsfilter .btn { flex: 1 1 0; min-width: 0; }
 .mp-arbeitsfilter .mp-null { color: var(--text-3); }
 .mp-arbeitsfilter .mp-null .mp-filterzahl { font-weight: 400; }
 /* flex-wrap: rote Umschlaege im Reiter ("× 2 überfällig") stehen in eigener Zeile unter Name und Zahl. */
 .mp-arbeitsfilter .btn { display: flex; flex-wrap: wrap; align-content: center; justify-content: space-between; gap: 2px 8px; min-height: 44px; white-space: normal; text-align: left; }
+.mp-umschlagwahl { margin: 0 0 12px; }
+.mp-umschlagwahl > summary { cursor: pointer; color: var(--text-2); padding: 4px 0; }
+.mp-umschlagwahl > .chips { margin-top: 6px; }
 .mp-filterzahl { font-weight: 700; }
 .mp-filterampel { flex-basis: 100%; display: flex; }
 .mp-arbeitsleer { padding: 16px 0; color: var(--text-2); }
 /* Handy: Kopf verdichtet - drei Spalten statt zwei, Ansichtswahl in einer Zeile, Knopf neben der Suche. */
 @media (max-width: 760px) {
-  .mp-arbeitsfilter { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .mp-arbeitsfilter .btn { padding-inline: 6px; column-gap: 4px; font-size: .82rem; }
-  .mp-modus { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .mp-modus .btn { padding-inline: 6px; white-space: normal; text-align: center; }
-  .mp-hier > summary { padding-block: 11px; }
-  .mp-packer-info { padding-block: 8px; }
-  .mp-suche input[type="search"] { min-width: 0; flex-basis: 120px; }
-  .mp-drucken { gap: 6px; }
-  .mp-drucken .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 8px; white-space: normal; font-size: .82rem; }
+  .mp-arbeitsfilter { gap: 6px; scroll-snap-type: x proximity; }
+  .mp-arbeitsfilter .btn { flex: 0 0 auto; min-width: 96px; padding-inline: 10px; column-gap: 8px; font-size: .82rem; white-space: nowrap; scroll-snap-align: start; }
+  .mp-modus { gap: 0; }
+  .mp-reiter { padding-inline: 9px; font-size: .86rem; }
+  .mp-hier > summary { padding-block: 8px; }
+  .mp-suche { gap: 6px; }
+  .mp-suche input[type="search"] { min-width: 0; flex: 1 1 140px; }
+  .mp-suche .btn { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 4px 8px; white-space: normal; font-size: .8rem; }
+  .mp-packer-info { margin-bottom: 8px; font-size: .8rem; line-height: 1.35; }
+  .mp-hier { margin: 0 0 4px; }
+  .mp-arbeitsfilter { margin-bottom: 8px; }
+  .mp-umschlagwahl { margin-bottom: 8px; }
   /* Die Ueberschrift wiederholt den markierten Filter darueber; am Handy nur noch fuer Vorleser. */
   .mp-arbeitsliste > .mp-titel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Zweite Zeile "Umschlag:" (28.10.), wirkt zusammen mit der Arbeitsliste darueber. */
-.mp-umschlagfilter { align-items: center; margin: -8px 0 16px; }
+.mp-umschlagfilter { align-items: center; margin: 0; }
 
 /* Baby-einfach (#1701): je Umschlag drei Schritte, nur der aktuelle leuchtet. */
 .mp-schritte { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; gap: 6px; }

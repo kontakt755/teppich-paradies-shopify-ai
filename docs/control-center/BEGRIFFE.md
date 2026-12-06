@@ -438,7 +438,8 @@ gebraeuchlich), Erfassen.
   prüfen“) = nächster Schritt, wenn eine Bestellung von Hand abgehakt wurde, aber kein Versand eingetragen ist.
 - **Lieferanten-Artikelnummer** statt „Großhändler-ID“ in der Bestellliste.
 - **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Muster bestellen, Packstation, Lieferanten,
-  Lexikon; „Kunden nach Produkt fragen“, „Musterlager“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**.
+  Musterlager, Lexikon; „Kunden nach Produkt fragen“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**
+  (Musterlager seit 06.12.2026 wieder direkt, weil täglich genutzt).
 
 ## Lieferzeit laut Auftragsbestätigung (05.12.2026)
 
@@ -463,3 +464,31 @@ gebraeuchlich), Erfassen.
   Haken; kommt nur ein Teil der Ware an, bleibt er).
 - **Versand** (Reiter in „Bestellen“, 06.12.2026) = Pakete und Speditionsaufträge für Ware, die wir selbst verschicken, fertig vorbereitet: **Vorschlag** (GLS, DHL, GEL oder Spedition mit Begründung), **bitte messen** (Maß oder Gewicht ist nicht belegt), **Felder für das Portal** (Kopierblock), **Auftragstext** (für GEL und Speditionen, als Entwurf im Postfach), **V3** (Kurznummer der Bestellung für Telegram: „V3 GLS 12345678901“). Kauft nichts und sendet nichts.
 
+## Aufgeräumt: Startseite und Menü (06.12.2026)
+
+- **Automatik und Datenstand** = eingeklappter Bereich auf „Heute“ (vorher „Weiteres: Musterautomatik, Nachfassen und
+  Datenstand“): Musterautomatik, Nachfassen, „Im Hintergrund“. Nicht zu verwechseln mit **Weitere Bereiche** (Laden,
+  Aufgaben, Technik).
+- **bezahlt** steht in den Warenbestellungen auf „Heute“ nicht mehr in jeder Zeile; nur eine Abweichung erscheint in
+  Bernstein (**teilweise bezahlt**, **Zahlung autorisiert**, **Zahlung prüfen**).
+- Knöpfe, die eine Seite öffnen, sehen aus wie alle anderen Knöpfe (nicht mehr blau beschriftet); Textlinks bleiben blau.
+
+## Aufgeräumt: Bestellungen (06.12.2026)
+
+- **Stand von Hand setzen …** = eingeklappter Bereich unter den Bestelldetails mit den Statusknöpfen (Bestellt, Geliefert an uns, An Kunden raus…, Kunde fertig…); der eine nächste Schritt steht oben in der Zeitleiste.
+- **Weitere n wartende Bestellungen** = Rest der Liste „Wartet auf Lieferant“ nach den ersten 8.
+
+## Aufgeräumt: Musterlager (06.12.2026)
+
+- **Wird gebraucht** (Musterlager, Filter) = Einträge, aus denen gerade offene Musterbestellungen bedient werden.
+- **Weitere Aktionen** (Musterlager) = Menü hinter „Muster einlagern…“ und „Aufkleber drucken…“: Muster sperren…, Rest prüfen…, Eigene Aufkleber….
+- **Bestand ändern…** / **Einlagern…** (Lexikon, Block „Im Musterlager“) = öffnen erst die Eingabefelder; vorher steht nur, was liegt.
+
+## Aufgeräumt: Lexikon (06.12.2026)
+
+- **Für alle Farben** (Lexikon › Zum Bestellen) = eine Zeile über der Bestelltabelle mit allem, was in jeder Zeile gleich ist (Lieferant, Bestelleinheit, Preis, Lieferweg, verfügbar, „alle 400 cm“). In der Tabelle stehen nur noch die Spalten, in denen sich die Farben unterscheiden.
+- **Aufkleber: Druckliste · Prüfen · Eigene Aufkleber…** (Lexikon, unter der Suche) = die drei Wege zum Aufkleberdruck in einer leisen Zeile.
+
+## Aufgeräumt: Packstation (06.12.2026)
+
+- **Umschlag filtern** (Packstation) = die Filterzeile „alle · noch vorbereiten · vorbereitet · Muster schon drin · bereits im Lager“, eingeklappt; sie geht von selbst auf, solange ein Filter aktiv ist. Die Ansichtswahl „Bestellung packen · Muster kommt an · Sammelliste“ ist eine Reiterleiste (aktiver Reiter fett, unterstrichen).

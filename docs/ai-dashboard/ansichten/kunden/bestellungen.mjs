@@ -203,20 +203,31 @@ function versandZelle(z) {
 
 function wertText(v) { return v === null || v === undefined ? '<span class="small muted">nicht hinterlegt</span>' : esc(v); }
 
+/**
+ * Unter den Details (Benutzer 06.12.2026): Ein naechster Schritt - der steht oben in der Zeitleiste. Hier bleibt sichtbar
+ * nur, was kein Statussprung ist (Ratgeber, Aufkleber, Termintext, Weg zur Rueckrufliste); die Statusknoepfe
+ * stehen eingeklappt unter "Stand von Hand setzen". Die data-Attribute sind unveraendert (Klick-Handler).
+ */
 function bestellzeileAktionen(z) {
   // Rolle "lesen" darf nichts aendern - der Server lehnt ab, die Knoepfe
   // endeten in einer Fehlermeldung. Der Weg zur Rueckrufliste bleibt, das
   // ist nur Navigation.
   const lesend = istNurLesend();
   const af = ['bestellt', 'geliefert', 'raus'];
-  return `<div class="btn-row">
-    ${lesend ? '' : af.map(s => `<button type="button" class="btn btn-sm btn-ghost" data-bq-af="${esc(z.orderId)}" data-bq-af-status="${s}" title="${esc(`Alle Artikel dieser Bestellung auf „${AF_STATUS_LABEL[s]}“`)}">${esc(AF_STATUS_LABEL[s])}${s === 'raus' ? '…' : ''}</button>`).join('')}
-    ${!lesend && !z.fertig && z.anzahlArtikel ? `<button type="button" class="btn btn-sm btn-primary" data-bq-fertig="${esc(z.orderId)}">Kunde fertig …</button>` : ''}
-    ${(z.auftrag?.positionen || []).some(p => p?.istMuster) ? `<button type="button" class="btn btn-sm" data-bq-etiketten="${esc(z.orderId)}">Aufkleber drucken</button>` : ''}
-    ${!lesend && !z.storniert ? terminKnopfHtml(z) : ''}
-    ${ratgeberKnopf(z.auftrag, z.orderId)}
-    ${z.beratungOffen || z.rueckrufThema ? `<a class="btn btn-sm" href="#/kunden?tab=rueckrufe">Zur Rückrufliste →</a>` : ''}
-  </div>`;
+  const fertig = !lesend && !z.fertig && z.anzahlArtikel;
+  const vonHand = lesend ? '' : `<details class="bq-vonhand"><summary>Stand von Hand setzen …</summary>
+    <p class="small muted">Nur nötig, wenn der Ablauf oben nicht passt. Gilt für alle Artikel der Bestellung.</p>
+    <div class="btn-row">
+      ${af.map(s => `<button type="button" class="btn btn-sm btn-ghost" data-bq-af="${esc(z.orderId)}" data-bq-af-status="${s}" title="${esc(`Alle Artikel dieser Bestellung auf „${AF_STATUS_LABEL[s]}“`)}">${esc(AF_STATUS_LABEL[s])}${s === 'raus' ? '…' : ''}</button>`).join('')}
+      ${fertig ? `<button type="button" class="btn btn-sm btn-ghost" data-bq-fertig="${esc(z.orderId)}">Kunde fertig …</button>` : ''}
+    </div></details>`;
+  const sichtbar = [
+    (z.auftrag?.positionen || []).some(p => p?.istMuster) ? `<button type="button" class="btn btn-sm" data-bq-etiketten="${esc(z.orderId)}">Aufkleber drucken</button>` : '',
+    !lesend && !z.storniert ? terminKnopfHtml(z) : '',
+    ratgeberKnopf(z.auftrag, z.orderId),
+    z.beratungOffen || z.rueckrufThema ? `<a class="btn btn-sm" href="#/kunden?tab=rueckrufe">Zur Rückrufliste →</a>` : '',
+  ].join('');
+  return `${sichtbar.trim() ? `<div class="btn-row bq-aktionen">${sichtbar}</div>` : ''}${vonHand}`;
 }
 
 /** "Kunde fertig": alle Positionen einer Bestellung auf Erledigt - mit Rueckfrage,
@@ -284,7 +295,7 @@ function inhaltHtml(z, { kurz = false, karte = false } = {}) {
   const i = bestellinhalt(z.auftrag?.positionen);
   const zeilen = [];
   if (i.muster.anzahl) {
-    zeilen.push(`<div class="bq-inhalt-zeile"><span class="bq-art">${esc(i.muster.anzahl === 1 ? '1 Muster' : `${i.muster.anzahl} Muster`)}</span> <span class="bq-was">${esc(i.muster.text)}</span>${i.muster.herkunft ? ` <span class="bq-herkunft">${esc(i.muster.herkunft)}</span>` : ''}<button type="button" class="btn btn-sm btn-ghost bq-aufkleber" data-bq-musteretiketten-open="${esc(z.orderId)}">Musteraufkleber ansehen</button></div>`);
+    zeilen.push(`<div class="bq-inhalt-zeile"><span class="bq-art">${esc(i.muster.anzahl === 1 ? '1 Muster' : `${i.muster.anzahl} Muster`)}</span> <span class="bq-was">${esc(i.muster.text)}</span>${i.muster.herkunft ? ` <span class="bq-herkunft">${esc(i.muster.herkunft)}</span>` : ''}${kurz ? '' : `<button type="button" class="btn btn-sm btn-ghost bq-aufkleber" data-bq-musteretiketten-open="${esc(z.orderId)}">Musteraufkleber ansehen</button>`}</div>`);
   }
   if (i.ware.anzahl && karte) {
     // Karte: eine Zeile je Artikel, hoechstens zwei, der Rest als "+N weitere" (Details zeigen alles).
@@ -475,7 +486,7 @@ function bestellzeileHtml(z, { kompakt = false } = {}) {
       <td data-l="Nächster Schritt">${handgriffHtml(z)}</td>
     </tr>
     ${inhalt ? `<tr class="bq-inhalt${offenKlasse}" data-bq-toggle="${esc(z.orderId)}"><td colspan="4">${inhalt}</td></tr>` : ''}
-    ${kunden.erweitert.has(z.orderId) ? `<tr class="bq-detail"><td colspan="4">${musteretikettenBlock(z)}${zeitleisteBlock(auftragAusZeile(z), { kontakt: true })}<details><summary>Kontakt, Zahlung und weitere Angaben</summary>${kontaktZelle(z)}${weitereAngaben(z, tagListe)}</details><details><summary>Artikel und Beleg ansehen</summary>${kundenAuftragKarte(z.auftrag, { ohneStatus: true })}</details>${bestellzeileAktionen(z)}</td></tr>` : ''}`;
+    ${kunden.erweitert.has(z.orderId) ? `<tr class="bq-detail"><td colspan="4">${musteretikettenBlock(z)}${zeitleisteBlock(auftragAusZeile(z), { kontakt: true, ohneNummer: true })}<details><summary>Kontakt, Zahlung und weitere Angaben</summary>${kontaktZelle(z)}${weitereAngaben(z, tagListe)}</details><details><summary>Artikel und Beleg ansehen</summary>${kundenAuftragKarte(z.auftrag, { ohneStatus: true })}</details>${bestellzeileAktionen(z)}</td></tr>` : ''}`;
 }
 
 function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
@@ -493,7 +504,8 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
   // Datum und Betrag, rechts der naechste Schritt fett; darunter die Plaketten in einer Zeile (der
   // Stand nur klein dahinter) und die Artikel. Die Zahlung steht nur da, wenn sie vom Normalfall abweicht.
   const zahlung = z.zahlungsstatus !== 'PAID' ? ` · ${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}` : '';
-  return `<div class="row bq-karte${a.stufe ? ` ampel-karte ${a.stufe}` : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${offen}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} auf- oder zuklappen">
+  // Karte und aufgeklappte Details sind EINE Einheit (gleicher Rahmen, gleicher Ampelrand) - sonst haengt das Detail lose darunter.
+  return `<div class="bq-einheit${offen ? ' offen' : ''}${a.stufe ? ` ${a.stufe}` : ''}"><div class="row bq-karte${a.stufe ? ` ampel-karte ${a.stufe}` : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${offen}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} auf- oder zuklappen">
     <div class="bq-karte-inhalt">
       <div class="bq-kopf">
         <div class="t bq-id">${ampelPunkt(z)}${hakenKnopf(z)}${esc(z.orderName)}${neuBadge(z)}${gruppiert ? '' : ` · ${wertText(z.kundenname)}`}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''} <span class="bq-meta">${fmtDate(z.datum)} · ${betragText(z)}${zahlung}</span></div>
@@ -505,7 +517,7 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
     </div>
     <div class="r"><span class="small muted">${offen ? 'zuklappen ▲' : 'Details ▼'}</span></div>
   </div>
-  ${offen ? `<div class="bq-detail-mobil">${musteretikettenBlock(z)}${zeitleisteBlock(auftragAusZeile(z), { kontakt: true })}<details><summary>Artikel und Beleg ansehen</summary>${kundenAuftragKarte(z.auftrag, { ohneStatus: true })}</details>${bestellzeileAktionen(z)}</div>` : ''}`;
+  ${offen ? `<div class="bq-detail-mobil">${musteretikettenBlock(z)}${zeitleisteBlock(auftragAusZeile(z), { kontakt: true, ohneNummer: true })}<details><summary>Artikel und Beleg ansehen</summary>${kundenAuftragKarte(z.auftrag, { ohneStatus: true })}</details>${bestellzeileAktionen(z)}</div>` : ''}</div>`;
 }
 
 export function viewKundenBestellungen() {
@@ -551,7 +563,9 @@ export function viewKundenBestellungen() {
       <button type="button" class="btn btn-sm" ${seite <= 1 ? 'disabled' : ''} data-param="bseite" data-value="${seite > 2 ? seite - 1 : ''}">← Zurück</button>
       <span class="small muted">Seite ${seite} von ${seiten}</span>
       <button type="button" class="btn btn-sm" ${seite >= seiten ? 'disabled' : ''} data-param="bseite" data-value="${seite + 1}">Weiter →</button></div>` : '';
-  const filterKnopf = f => `<button type="button" class="chip" data-param="bfilter" data-value="${f === 'nicht_fertig' ? '' : f}" aria-pressed="${filter === f}">${esc(BQ_FILTER_LABEL[f])}</button>`;
+  // Kontrolle nur einmal (Benutzer 06.12.2026): die Zahl steht am Filter, kein eigener Kasten darueber.
+  const pruefen = zeilenNachArt(d.zeilen, art).filter(z => pruefgruende(z, art).length).length;
+  const filterKnopf = f => `<button type="button" class="chip" data-param="bfilter" data-value="${f === 'nicht_fertig' ? '' : f}" aria-pressed="${filter === f}">${esc(BQ_FILTER_LABEL[f])}${f === 'pruefen' && pruefen ? `<span class="chip-zahl bq-pruef-zahl">${pruefen}</span>` : ''}</button>`;
   const weitererFilterAktiv = FILTERCHIPS_WEITERE.includes(filter);
   const chips = `<div class="chips chips-zeile bq-filter-haupt" role="group" aria-label="Bestellarbeit filtern">
     ${FILTERCHIPS_KUNDEN.map(filterKnopf).join('')}
@@ -560,8 +574,9 @@ export function viewKundenBestellungen() {
     <summary>Weitere Filter${weitererFilterAktiv ? ` · ${esc(BQ_FILTER_LABEL[filter])}` : ''}</summary>
     <div class="chips" role="group" aria-label="Weitere Bestellfilter">${FILTERCHIPS_WEITERE.map(filterKnopf).join('')}</div>
   </details>`;
-  const artWahl = `<div class="chips chips-zeile" role="group" aria-label="Bestellart">
-    ${[['ware', 'Waren'], ['muster', 'Muster'], ['alle', 'Waren und Muster']].map(([wert, label]) => `<button type="button" class="chip" data-param="bart" data-value="${wert === 'alle' ? '' : wert}" aria-pressed="${art === wert}">${label}</button>`).join('')}
+  // Segmentschalter statt Chips: die Art ist eine andere Wahl als die Arbeitsliste und soll nicht gleich aussehen.
+  const artWahl = `<div class="seg bq-seg" role="group" aria-label="Bestellart">
+    ${[['ware', 'Waren'], ['muster', 'Muster'], ['alle', 'Waren und Muster']].map(([wert, label]) => `<button type="button" data-param="bart" data-value="${wert === 'alle' ? '' : wert}" aria-pressed="${art === wert}">${label}</button>`).join('')}
   </div>`;
   // Kein data-param hier: der generische Handler wuerde vorher greifen und nur
   // die Spalte setzen - die Richtung liesse sich dann nie umschalten.
@@ -583,17 +598,18 @@ export function viewKundenBestellungen() {
   const rot = dran.filter(z => ampelVon(z).stufe === 'rot').length;
   const dranKopf = geteilt ? `<h3 class="bq-abschnitt">Wir sind dran <span class="small muted">· ${dran.length ? [rot ? `${rot} dringend` : '', dran.length - rot ? `${dran.length - rot} zu tun` : ''].filter(Boolean).join(', ') : 'nichts offen'}</span></h3>` : '';
   // Einzeiler: aufgeklappt zeigt die Zeile dieselben Details wie oben.
+  const wartetErste = wartet.slice(0, WARTET_ZEILEN);
+  const wartetRest = wartet.slice(WARTET_ZEILEN);
+  const wartetListe = liste => `<div class="table-wrap kunden-table bq-table"><table><tbody class="bq-tbody-desktop">${liste.map(z => bestellzeileHtml(z, { kompakt: true })).join('')}</tbody></table></div>
+      <div class="rows bq-karten">${liste.map(z => bestellzeileKarte(z, false, { kompakt: true })).join('')}</div>`;
   const wartetBlock = wartet.length ? `<section class="bq-wartet">
       <h3 class="bq-abschnitt">Wartet auf Lieferant <span class="small muted">· ${plural(wartet.length, 'Bestellung', 'Bestellungen')}</span></h3>
-      <p class="small muted">Hier ist gerade nichts zu tun: bestellt und im Zeitrahmen, oder der Kunde ist dran (Zahlung, Termin). Wird es eng, rückt die Bestellung von selbst nach oben.</p>
-      <div class="table-wrap kunden-table bq-table"><table><tbody class="bq-tbody-desktop">${wartet.map(z => bestellzeileHtml(z, { kompakt: true })).join('')}</tbody></table></div>
-      <div class="rows bq-karten">${wartet.map(z => bestellzeileKarte(z, false, { kompakt: true })).join('')}</div>
+      <p class="small muted">Hier ist gerade nichts zu tun – rückt bei Bedarf von selbst nach oben.</p>
+      ${wartetListe(wartetErste)}
+      ${wartetRest.length ? `<details class="bq-wartet-rest"><summary>Weitere ${plural(wartetRest.length, 'wartende Bestellung', 'wartende Bestellungen')}</summary>${wartetListe(wartetRest)}</details>` : ''}
     </section>` : '';
-  const pruefen = zeilenNachArt(d.zeilen, art).filter(z => pruefgruende(z, art).length).length;
   const alleLink = new URLSearchParams(params);
   alleLink.set('bfilter', 'alle'); alleLink.delete('bseite');
-  const pruefLink = new URLSearchParams(params);
-  pruefLink.set('bfilter', 'pruefen'); pruefLink.delete('bseite');
   // Die beiden Sortierknoepfe sagen ihre Reihenfolge selbst; nur eine Spaltensortierung wird benannt.
   const sortiert = sort === 'wichtigkeit' || (sort === 'datum' && dir === 'desc') ? '' : ` · Sortiert nach ${esc(BQ_SORT_LABEL[sort] || 'Kunde')} ${dir === 'asc' ? 'aufsteigend' : 'absteigend'}`;
   // Eine Leiste statt acht Zeilen (13.11.2026): Suche, Art und Arbeitsliste zusammen, Seltenes eingeklappt
@@ -602,8 +618,7 @@ export function viewKundenBestellungen() {
   return `
     ${datenWarnungHtml()}
     ${art !== 'ware' && d.musterAutomatik?.hinweis ? `<p class="notice warn">${esc(d.musterAutomatik.hinweis)}</p>` : ''}
-    ${pruefen && filter !== 'pruefen' ? `<p class="notice warn"><a href="#/kunden?${esc(pruefLink)}">${plural(pruefen, 'Bestellung braucht', 'Bestellungen brauchen')} Kontrolle</a> – zum Beispiel von Hand abgehakt, aber nicht versendet, oder unklare Artikel.</p>` : ''}
-    ${filter === 'pruefen' ? '<p class="notice warn">Hier bleiben auch manuell abgehakte Fälle sichtbar. Prüfe den Versand- und Artikelstand, bevor du einen Fall abschließt.</p>' : ''}
+    ${filter === 'pruefen' ? '<p class="small muted">Hier bleiben auch von Hand abgehakte Fälle sichtbar – erst Versand und Artikel prüfen, dann abschließen.</p>' : ''}
     <div class="bq-leiste">
       <div class="toolbar"><input type="search" placeholder="Suchen – Kunde, E-Mail, Telefon, Bestellnummer, Produkt, Farbe, Tags …" value="${esc(params.get('bq') || '')}" data-param="bq" aria-label="Bestellungen durchsuchen"></div>
       <div class="bq-wahl">${artWahl}${chips}</div>
@@ -612,7 +627,7 @@ export function viewKundenBestellungen() {
     ${params.get('bq') && filter !== 'alle' ? `<p class="small muted">Die Suche gilt für „${esc(BQ_FILTER_LABEL[filter] || filter)}“. <a href="#/kunden?${esc(alleLink)}">In allen Bestellungen suchen →</a></p>` : ''}
     ${filter === 'alle' ? '<p class="small muted">Alle echten Bestellungen im Betriebsbestand: letzte 90 Tage sowie ältere mit offenem Versand oder offener Zahlung. Ältere vollständig abgeschlossene Bestellungen findest du in Shopify.</p>' : ''}
     <div class="bq-listenkopf">
-      <p class="small muted">${zeilen.length} ${zeilen.length === 1 ? 'Bestellung' : 'Bestellungen'}${seiten > 1 ? ` · Seite ${seite} von ${seiten}` : ''}${sortiert} · Zeile anklicken für Details</p>
+      <p class="small muted"${art === 'ware' ? ` title="${esc(WARE_HINWEIS)}"` : ''}>${zeilen.length} ${zeilen.length === 1 ? 'Bestellung' : 'Bestellungen'}${seiten > 1 ? ` · Seite ${seite} von ${seiten}` : ''}${sortiert} · Zeile anklicken für Details${art === 'ware' ? ` <span class="bq-info" title="${esc(WARE_HINWEIS)}" aria-label="${esc(WARE_HINWEIS)}">ⓘ</span>` : ''}</p>
       <div class="chips" role="group" aria-label="Sortierung">
         <button class="chip" data-bq-dringend aria-pressed="${sort === 'wichtigkeit'}" title="Rot, dann gelb, dann was nur wartet – je die älteste zuerst">Dringendes zuerst</button>
         <button class="chip" data-bq-neueste aria-pressed="${sort === 'datum' && dir === 'desc'}">Neueste zuerst</button>
@@ -625,7 +640,6 @@ export function viewKundenBestellungen() {
     <div class="rows bq-karten">${karten}</div>
     ${blaettern}
     ${wartetBlock}
-    ${art === 'ware' ? '<p class="small muted">Stand und nächster Schritt beziehen sich auf die Ware. Gemischte Bestellungen behalten ihre Muster in den Details; der Betrag ist der ganze Bestellwert.</p>' : ''}
     ${erledigt.length || erledigtAelter ? `<details class="bq-erledigt"${filter === 'fertig' ? ' open' : ''}><summary>Abgehakt / versandt · ${plural(erledigt.length, 'Bestellung', 'Bestellungen')}${erledigtAelter ? ` <span class="small muted">· letzte ${ERLEDIGT_TAGE} Tage, ${erledigtAelter} ältere über die Suche</span>` : ''}</summary>
       <div class="table-wrap kunden-table bq-table"><table><thead>${kopf}</thead><tbody class="bq-tbody-desktop">${erledigt.map(bestellzeileHtml).join('')}</tbody></table></div>
       <div class="rows bq-karten">${erledigt.map(z => bestellzeileKarte(z)).join('')}</div>
@@ -659,6 +673,9 @@ function ratgeberVorlagenHtml(vorlagen = []) {
   </details>`;
 }
 
+// Frueher ein Dauersatz unter der Liste; jetzt ein Hinweis am Listenkopf (nur bei "Waren").
+const WARE_HINWEIS = 'Stand und nächster Schritt beziehen sich auf die Ware. Gemischte Bestellungen behalten ihre Muster in den Details; der Betrag ist der ganze Bestellwert.';
+const WARTET_ZEILEN = 8;
 const BQ_SEITE = 25;
 const ERLEDIGT_TAGE = 30;
 const NEU_STUNDEN = 24;

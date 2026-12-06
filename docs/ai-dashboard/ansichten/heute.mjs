@@ -247,7 +247,7 @@ function viewShop() {
     ${bestellarbeitBlock({ arbeit, pack: kunden.musterPacken, anrufe: musterAnrufeOffen(), lesend, nurMuster: true, ohneZahl })}
     ${aufraeumenBlock({ daten: kunden.bestellungen, lesend: istNurLesend(), ohne: probleme.orderIds })}
     ${/* Abgespeckt (#2143): Nachfassen, Musterautomatik und Datenstand hinter einem Klick; Rotes steht oben unter "Probleme". */ ''}
-    <details class="shop-nebenbereiche" data-collapsible="shop-weiteres"${weiteresOffen() ? ' open' : ''}><summary>Weiteres: Musterautomatik, Nachfassen und Datenstand${klaerung ? ' · Musterautomatik: Klärung nötig' : ''}</summary>
+    <details class="shop-nebenbereiche" data-collapsible="shop-weiteres"${weiteresOffen() ? ' open' : ''}><summary>Automatik und Datenstand: Musterautomatik, Nachfassen${klaerung ? ' · Musterautomatik: Klärung nötig' : ''}</summary>
     ${klaerung}
     ${shopNacharbeitBlock({ bestellungen: kunden.bestellungen, nachfassen: nf.alle, texte: heuteDaten.musterTexte })}
     <section class="shop-werkzeuge" aria-label="Shop-Werkzeuge">
