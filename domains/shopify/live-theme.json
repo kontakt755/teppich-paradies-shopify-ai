@@ -1,16 +1,16 @@
 {
   "_comment": "Einzige Quelle fuer Theme-IDs. Nirgends sonst darf eine Theme-ID als Fakt in Prosa stehen - qa/run-live-theme-guard.mjs erzwingt das. Nach jedem Theme-Wechsel hier aktualisieren, dann faellt der Guard wieder gruen aus.",
   "live": {
-    "themeId": "204436144462",
-    "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-06T12:49:09Z",
-    "verifiedBy": "Shopify Admin API role MAIN nach workflow:live (Restrollen UVP-Ersparnis, PR #2684)"
-  },
-  "preview": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-06T12:49:09Z",
-    "verifiedBy": "shopify theme list meldet [live] nach workflow:live (main 1fe6058f, Menue aufraeumen PR #2678); Shopify.theme.id im oeffentlichen Shop geprueft."
+    "verifiedAt": "2026-12-06T13:00:11Z",
+    "verifiedBy": "workflow:live nach main 8ee9ff85 (PR #2686 Teppich nach Mass); Shopify.theme.id im oeffentlichen Shop geprueft."
+  },
+  "preview": {
+    "themeId": "204436144462",
+    "name": "Kopie von preview-main-2026-09-04",
+    "verifiedAt": "2026-12-06T13:00:11Z",
+    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
   },
   "fallback": {
     "themeId": "206590509390",
