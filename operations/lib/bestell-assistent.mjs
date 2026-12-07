@@ -320,15 +320,14 @@ export async function postfachAbgleich({ privat, kontext, jetzt = new Date(), ..
   return { ...r, selbstAbgehakt: selbst.abgehakt };
 }
 
-/** Gmail-Labels (wie in list_labels): gesendete Bestellmail bzw. Auftragsbestaetigung des Lieferanten. */
+/** Gmail-Label (wie in list_labels) fuer die von uns gesendete Bestellmail. Eingehende Mails werden nie gelabelt. */
 export const LABEL_BESTELLUNG = '04 Bestellungen';
-export const LABEL_AB = '07 AB und Lieferscheine';
-const labelFuer = art => (art === 'ab' ? LABEL_AB : LABEL_BESTELLUNG);
 
 /**
- * „selbst“-Vorschlaege (ruhen) weiter beobachten: steht im frischen Postfach-Ergebnis eine Bestellmail an den
- * Lieferanten oder seine Auftragsbestaetigung zur Nummer, werden die noch ohne Status gebliebenen Positionen als
- * „bestellt“ vermerkt (genau einmal je Vorschlag, `abgehaktAm` im Journal) und die Mail bekommt das Label
+ * „selbst“-Vorschlaege (ruhen) weiter beobachten: steht im frischen Postfach-Ergebnis eine von uns GESENDETE Bestellmail
+ * an den Lieferanten zur Nummer, werden die noch ohne Status gebliebenen Positionen als „bestellt“ vermerkt
+ * (genau einmal je Vorschlag, `abgehaktAm` im Journal) und die gesendete Mail bekommt das Label „04 Bestellungen“
+ * (eingehende Mails des Lieferanten haken nie ab und werden nie gelabelt, nur ein Hinweis)
  * (nur Label setzen, nie verschieben oder loeschen; Gmail-Label-Weg wie bei den Muster-Absagen). Schlaegt das
  * Label fehl, bleibt es als `etikettOffen` im Journal und wird beim naechsten Abgleich erneut versucht.
  * Nur im Dashboard-Dienst (einziger Schreiber von auftragsstatus.json).
@@ -346,13 +345,13 @@ export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etiket
       if (r?.art !== 'selbst' || r.abgehaktAm || r.positionenStand !== positionenStand(v.positionen || [])) continue;
       const befund = postfachBefund(daten, v.bestellnummer, v.lieferant, jetzt);
       if (!befund.geprueft || !befund.treffer.length) continue;
-      // Nur eine gesendete Bestellmail von uns oder eine nachweislich erkannte Auftragsbestaetigung hakt ab. Absage,
-      // Rueckfrage oder Unklares vom Lieferanten: nur ein Hinweis (einmal), nichts wird abgehakt.
-      const gueltig = befund.treffer.filter(t => t.art === 'gesendet' || (t.art === 'ab' && t.klasse === 'ab'));
+      // Nur eine von UNS gesendete Bestellmail an den Lieferanten hakt ab. Eingehende Mails des Lieferanten (AB, Absage,
+      // Rueckfrage - die Texterkennung ist nie sicher genug) erzeugen nur einen Hinweis (einmal), nichts wird abgehakt.
+      const gueltig = befund.treffer.filter(t => t.art === 'gesendet');
       if (!gueltig.length) {
         if (!r.hinweisAm) {
           fuegeRueckmeldung(privat, { nr: v.nr ?? null, bestellnummer: v.bestellnummer ?? null, art: 'selbst-hinweis',
-            text: `${v.kennung} ${v.bestellnummer} selbst: Mail vom Lieferanten gefunden, aber keine AB – bitte prüfen` }, jetzt);
+            text: `${v.kennung} ${v.bestellnummer} selbst: Mail vom Lieferanten gefunden – bitte prüfen und im Control Center abhaken` }, jetzt);
           r.hinweisAm = jetzt.toISOString();
           schreiben(pf.journal, journal);
         }
@@ -373,7 +372,7 @@ export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etiket
       }
       r.abgehaktAm = jetzt.toISOString();
       // Auch ohne Gmail-ID vormerken (ID-Abruf kann einmal scheitern): dann ueber die Message-ID nachholen.
-      r.etikettOffen = gueltig.filter(t => t.id || t.mid).map(t => ({ id: t.id ?? null, mid: t.mid ?? null, label: labelFuer(t.art) }));
+      r.etikettOffen = gueltig.filter(t => t.id || t.mid).map(t => ({ id: t.id ?? null, mid: t.mid ?? null, label: LABEL_BESTELLUNG }));
       schreiben(pf.journal, journal);
     }
     return { abgehakt };

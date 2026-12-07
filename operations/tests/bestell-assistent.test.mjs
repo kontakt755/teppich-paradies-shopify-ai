@@ -12,7 +12,7 @@ import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
   bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau, schwaerzeMailText, selbstBestelltAbhaken,
 } from '../lib/bestell-assistent.mjs';
-import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte, postfachBefund, MAX_TREFFER_JE_SUCHE, abKlasse } from '../lib/bestell-postfachabgleich.mjs';
+import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte, postfachBefund, MAX_TREFFER_JE_SUCHE } from '../lib/bestell-postfachabgleich.mjs';
 
 // Nur erfundene Daten: Pseudonyme (Lieferant A/B, *.example), erfundene Kunden.
 const JETZT = new Date('2026-12-06T10:00:00Z');
@@ -907,9 +907,21 @@ test('selbst + Bestellmail im Postfach: Position wird genau einmal als bestellt 
   assert.equal(u.etiketten.length, 1);
 });
 
-test('selbst + AB des Lieferanten bekommt das AB-Label; fehlgeschlagenes Label wird spaeter nachgeholt', async t => {
+test('selbst + eingehende AB (auch eine echte) hakt nie ab und wird nie gelabelt; nur ein Hinweis, einmal', async t => {
   const { u } = await selbstRuhend(t);
-  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'ab', id: 'def456' }] } });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 'def456' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+  const h = rueckmeldungen(u.privat).filter(x => x.art === 'selbst-hinweis');
+  assert.equal(h.length, 1);
+  assert.match(h[0].text, /selbst: Mail vom Lieferanten gefunden – bitte prüfen und im Control Center abhaken/);
+});
+
+test('fehlgeschlagenes Label der gesendeten Bestellmail wird spaeter nachgeholt', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 'def456' }] } });
   let fehler = true;
   const echt = u.etikett;
   u.etikett = async (...a) => { if (fehler) throw new Error('IMAP weg'); return echt(...a); };
@@ -917,7 +929,7 @@ test('selbst + AB des Lieferanten bekommt das AB-Label; fehlgeschlagenes Label w
   assert.equal(u.etiketten.length, 0);
   fehler = false;
   assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
-  assert.deepEqual(u.etiketten, [['07 AB und Lieferscheine', 'def456']]);
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'def456']]);
 });
 
 test('selbst ohne Treffer, mit Treffer eines anderen Lieferanten oder mit altem Cache: nichts abgehakt', async t => {
@@ -948,19 +960,19 @@ test('nur „selbst“ wird abgehakt: ein Vorschlag, der nicht ruht, bleibt unbe
   assert.deepEqual(await selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett: async () => assert.fail('kein Label'), zugangLesen: u.postfach }), { abgehakt: 0 });
 });
 
-test('selbst + Absage oder Rueckfrage des Lieferanten (keine AB): nichts abgehakt, nur ein Hinweis, einmal', async t => {
+test('selbst + Absage oder Rueckfrage des Lieferanten: nichts abgehakt; spaeter gesendete Bestellmail hakt ab, nur sie wird gelabelt', async t => {
   const { u } = await selbstRuhend(t);
-  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'storno', id: 's1' }] } });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 's1' }] } });
   assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
-  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'ignorieren', id: 's2' }] } });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 's2' }] } });
   assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
   assert.equal(u.status()?.status, undefined);
   assert.equal(u.etiketten.length, 0);
   const h = rueckmeldungen(u.privat).filter(x => x.art === 'selbst-hinweis');
   assert.equal(h.length, 1);
-  assert.match(h[0].text, /selbst: Mail vom Lieferanten gefunden, aber keine AB – bitte prüfen/);
+  assert.match(h[0].text, /selbst: Mail vom Lieferanten gefunden – bitte prüfen und im Control Center abhaken/);
   // Spaeter kommt die gesendete Bestellmail: dann wird abgehakt.
-  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'storno', id: 's1' }, { art: 'gesendet', am: '2026-12-06T10:00:00Z', lieferant: 'A', id: 's3' }] } });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 's1' }, { art: 'gesendet', am: '2026-12-06T10:00:00Z', lieferant: 'A', id: 's3' }] } });
   assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
   assert.deepEqual(u.etiketten, [['04 Bestellungen', 's3']]);
 });
@@ -979,19 +991,6 @@ test('Label-Teilfehler: nur gesetzte IDs verlassen die Warteschlange, fehlende w
   assert.equal(u.etiketten.length, 1);
 });
 
-test('abKlasse: nur Betreff UND Text als AB ohne Absage/Rueckfrage; Antworten nie', () => {
-  const von = 'auftrag@lieferant-a.example';
-  assert.equal(abKlasse({ von, betreff: 'Ihre Auftragsbestätigung #1001', text: 'Anbei die Bestätigung. Liefertermin KW 51.' }), 'ab');
-  assert.equal(abKlasse({ von, betreff: 'Re: Auftragsbestätigung #1001', text: 'Bestätigt.' }), 'antwort');
-  assert.equal(abKlasse({ von, betreff: 'AW: Auftragsbestätigung #1001', text: 'Bestätigt.' }), 'antwort');
-  assert.equal(abKlasse({ von, betreff: 'Auftragsbestätigung #1001', text: 'Leider ist der Artikel nicht lieferbar.' }), 'storno');
-  assert.equal(abKlasse({ von, betreff: 'Auftragsbestätigung #1001', text: 'Bitte um Rückmeldung zur Farbe.' }), 'rueckfrage');
-  assert.equal(abKlasse({ von, betreff: 'Auftragsbestätigung #1001', text: 'Welche Farbe war gemeint?' }), 'rueckfrage');
-  assert.equal(abKlasse({ von, betreff: 'Auftragsbestätigung #1001', text: 'Bestätigt.\n\nAm 05.12. schrieb Sie:\n> nicht lieferbar?' }), 'ab');
-  assert.equal(abKlasse({ von, betreff: 'Auftragsbestätigung #1001', text: null }), 'unklar');
-  assert.equal(abKlasse({ von, betreff: 'Rückfrage zu #1001', text: 'Bestätigung?' }), 'unklar');
-});
-
 function attrappeMitText(mails) {
   return async (_z, arbeit) => arbeit({
     suche: async () => mails.map((_, i) => i + 1),
@@ -1001,7 +1000,7 @@ function attrappeMitText(mails) {
   });
 }
 
-test('Abgleich: „Re: Auftragsbestätigung“ mit „nicht lieferbar“ im Text wird nie abgehakt; echte AB schon', async t => {
+test('Abgleich: eingehende Lieferanten-Mails (Re:, Absage, auch echte AB) haken nie ab; die gesendete Bestellmail schon', async t => {
   const { u } = await selbstRuhend(t);
   const abgleich = sitzung => postfachAbgleich({ privat: u.privat, kontext: u.kontext, jetzt: JETZT, sitzung, zugangLesen: zugangOk, etikett: u.etikett });
   const mail = (betreff, id, text, gmail) => ({ kopf: kopf({ betreff, von: 'Vertrieb <auftrag@lieferant-a.example>', an: 'buero@teppich-paradies.example', id }), text, gmail });
@@ -1010,10 +1009,14 @@ test('Abgleich: „Re: Auftragsbestätigung“ mit „nicht lieferbar“ im Text
   assert.equal(rueckmeldungen(u.privat).filter(x => x.art === 'selbst-hinweis').length, 1);
   await abgleich(attrappeMitText([mail('Auftragsbestätigung #1001', '<r2@x>', 'Leider ist der Artikel nicht lieferbar.', 'g2')]));
   assert.equal(u.status()?.status, undefined);
-  const r = await abgleich(attrappeMitText([mail('Auftragsbestätigung #1001', '<r3@x>', 'Wir bestätigen Ihren Auftrag. Liefertermin KW 51.', 'g3')]));
+  await abgleich(attrappeMitText([mail('Auftragsbestätigung #1001', '<r3@x>', 'Wir bestätigen Ihren Auftrag. Liefertermin KW 51.', 'g3')]));
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+  const gesendet = { kopf: kopf({ betreff: 'Bestellung #1001', von: 'buero@teppich-paradies.example', an: 'bestellung@lieferant-a.example', id: '<g4@x>' }), text: 'Bitte liefern.', gmail: 'g4' };
+  const r = await abgleich(attrappeMitText([mail('Auftragsbestätigung #1001', '<r3@x>', 'Wir bestätigen Ihren Auftrag.', 'g3'), gesendet]));
   assert.equal(r.selbstAbgehakt, 1);
   assert.equal(u.status().status, 'bestellt');
-  assert.deepEqual(u.etiketten, [['07 AB und Lieferscheine', 'g3']]);
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'g4']]);
 });
 
 test('Wiederanlauf: scheitert der Gmail-ID-Abruf, wird abgehakt und spaeter ueber die Message-ID gelabelt', async t => {
