@@ -1453,7 +1453,7 @@
         })
         : 0) + M.aktionAbzugCent({
           menge: 0, preisCent: 0, kanteEinheiten: kantenEinheiten, kettelCent: kettelEinzel, pauschaleCent: pauschaleCent,
-          promille: aktionService ? aktionPromille : servicePromille, service: true
+          promille: Math.max(servicePromille, aktionService ? aktionPromille : 0), service: true
         });
       q('[data-summe]').textContent = euro(summe - aktionAbzug);
       var rz = q('[data-rechenzeile]');
