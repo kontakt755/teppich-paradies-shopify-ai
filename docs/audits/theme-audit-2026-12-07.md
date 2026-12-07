@@ -119,3 +119,10 @@ Außerhalb der Top 10: N6 (benannte Fachperson als Ratgeber-Autor, Inhaltsentsch
 ## 8. Nächster Schritt
 
 Befunde, die umgesetzt werden sollen, als Aufgabe per `npm run task` anlegen; dieses Audit ändert nichts.
+
+## 9. Abarbeitung 07.12.2026 (Nachprüfung im Quelltext von `main`)
+
+- [x] Nr. 3 `tp-startseite.css`: kein Fehler. Eingebunden nur in `layout/theme.liquid:61`; die zwei weiteren Treffer im Live-HTML sind CSS-Kommentare aus `snippets/tp-gestaltung.liquid` (Zeilen 18 und 76), keine Tags.
+- [x] Nr. 4 Überschrift im Suchfenster: die Vorschlagstitel tragen schon `aria-level="3"` (`snippets/predictive-search-products-list.liquid:26,85`), Screenreader lesen Stufe 3; das Tag `h4` bleibt wegen der Horizon-Typografie.
+- [x] Nr. 10 Tippziele „Mehr dazu“ und „Oder: Vorschläge von uns anfordern“: Trefferfläche bereits 44 px über `::after` (`blocks/tp-rollware-rechner.liquid:727-729`, `assets/tp-boden-finder-abschnitt.css:70-73`); `seo:check` misst nur die sichtbare Box. Paket-Plus/Minus (36 px) bleibt: Paketrechner mit Warenkorbbezug, nicht in diesem Lauf.
+- [ ] Nr. 1, 2, 5, 6, 7, 8, 9 offen: Werkbank-Eintrag (Theme-Audit 07.12., Restpunkte).
