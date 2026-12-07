@@ -358,6 +358,25 @@ export function baueRelevantQuery(tageFenster = STANDARD_TAGE_FENSTER, jetzt = (
 }
 
 /**
+ * Bestellarchiv: Der Abruf holt nur das 90-Tage-Fenster plus Offenes. Damit abgeschlossene
+ * Bestellungen danach nicht aus Suche und Kundenakte fallen (Inhaber 07.12.2026: "#1120 findet
+ * nichts"), bleiben aus dem bisherigen Stand die Bestellungen stehen, die der neue Abruf gar nicht
+ * mehr holen konnte - also vor dem Fenster angelegt. Fehlt eine Bestellung INNERHALB des Fensters,
+ * ist sie in Shopify geloescht und faellt weg. Der frische Abruf gewinnt immer.
+ *
+ * @param {Array} neu   frisch abgerufene Bestellungen
+ * @param {Array} alt   Bestellungen aus der bisherigen orders.json
+ * @param {string} fensterAbIso  Beginn des Abruf-Fensters (ISO)
+ * @returns {{orders:Array, archiviert:number}}
+ */
+export function mitArchiv(neu = [], alt = [], fensterAbIso) {
+  const ids = new Set(neu.map(o => o?.id).filter(Boolean));
+  const behalten = (alt || []).filter(o => o?.id && !ids.has(o.id) && String(o.createdAt ?? '') < String(fensterAbIso));
+  const orders = [...neu, ...behalten];
+  return { orders, archiviert: behalten.length };
+}
+
+/**
  * Alle fuer den Betrieb relevanten Bestellungen: die letzten `tageFenster`
  * Tage plus alle offenen/teil-erfuellten und noch nicht bezahlten unabhaengig vom Alter, vollstaendig
  * paginiert (kein festes Limit 50). Ersetzt die bisherige "letzte 50

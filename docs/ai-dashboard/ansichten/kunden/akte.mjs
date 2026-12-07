@@ -16,6 +16,8 @@ import { ensureKundenFaelle, fallKarte } from './faelle.mjs';
 import { ORG_STATUS_LABEL } from '../organisation/gemeinsam.mjs';
 import { zeitleisteBlock, kontaktKnoepfe } from './zeitleiste.mjs';
 import { suchwert } from '../../lib/suchverweis.mjs';
+import { eindeutigerBestellKunde } from '../../lib/bestellnummer-direkt.mjs';
+import { kundenLinkWert } from '../../lib/kunden-linkwert.mjs';
 
 // Voreinstellung "in Arbeit" (Inhabervorgabe) - die Liste ist beim Oeffnen
 // sofort da, ohne Suchtext getippt zu haben.
@@ -97,6 +99,20 @@ function kundenTrefferZeile(k, q = '') {
   </div>`;
 }
 
+/**
+ * Eindeutige Bestellnummer gesucht ("1120") -> gleich die Akte oeffnen. Je Suchwort nur einmal:
+ * wer mit "Zurueck" zur Liste kommt, bleibt dort. Nur auf die Antwort zu genau diesem Suchwort.
+ */
+function direktOeffnen(q, filter, d) {
+  const such = q.trim();
+  if (kunden.loadingSuche || kunden.sucheKey !== `${such}::${filter}` || kunden.direktGeoeffnet === such) return;
+  const key = eindeutigerBestellKunde(such, d.treffer);
+  if (!key) return;
+  kunden.direktGeoeffnet = such;
+  const p = new URLSearchParams({ kunde: kundenLinkWert(key), kq: such });
+  setTimeout(() => { if (state.route.view === 'kunden') location.hash = `#/kunden?${p}`; }, 0);
+}
+
 export function viewKundenSuche() {
   const q = suchwert(state.route.params, 'kq');
   const filterRaw = state.route.params.get('kf') || '';
@@ -114,6 +130,7 @@ export function viewKundenSuche() {
   const d = kunden.suche;
   if (!d && kunden.loadingSuche) return toolbar + chips + `<div class="empty">Lade Kunden …</div>`;
   if (!d || !d.verfuegbar) return toolbar + chips + emptyState('Keine Kundendaten verfügbar.', d?.hinweis || 'Bestellübersicht noch nicht exportiert.');
+  direktOeffnen(q, filter, d);
   return toolbar + chips + `
     <p class="small muted" style="margin:-4px 0 10px">${d.treffer.length} Kunde${d.treffer.length === 1 ? '' : 'n'}${sucht && filter === 'alle' ? ' · Suche in allen Kunden, fertige sind blass mit „Fertig“ markiert' : ''}</p>
     <div class="rows">${d.treffer.length ? d.treffer.map(k => kundenTrefferZeile(k, q)).join('') : emptyState('Keine Treffer.', 'Begriff oder Filter anpassen.')}</div>`;
