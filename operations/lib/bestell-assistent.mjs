@@ -41,6 +41,7 @@ import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { leseTreffer, postfachBefund, grundAusTreffern, pruefePostfach } from './bestell-postfachabgleich.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
+import { labelSetzen } from './imap-label.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { GEGENPRUEFEN, leseLexikon, gegenstueck, gegenstueckText } from './gegenstueck.mjs';
 
@@ -311,7 +312,80 @@ export async function postfachAbgleich({ privat, kontext, jetzt = new Date(), ..
   const konfig = leseKonfig(privat);
   const nummern = (k.modell.auftraege || []).filter(a => kommtInFrage(a, jetzt, konfig)).map(a => String(a.name));
   const eigeneIds = leseJournal(privat).sendungen.map(s => s.messageId).filter(Boolean);
-  return pruefePostfach({ privat, nummern, stammdaten: k.stammdaten, eigeneIds, jetzt, ...optionen });
+  const { etikett, ...rest } = optionen;
+  const r = await pruefePostfach({ privat, nummern, stammdaten: k.stammdaten, eigeneIds, jetzt, ...rest });
+  // Inhaber 07.12.: Wer „B3 selbst“ sagt, dessen Bestellung hakt der Dienst ab, sobald die Mail im Postfach steht.
+  const selbst = await selbstBestelltAbhaken({ privat, jetzt, etikett, zugangLesen: rest.zugangLesen });
+  return { ...r, selbstAbgehakt: selbst.abgehakt };
+}
+
+/** Gmail-Labels (wie in list_labels): gesendete Bestellmail bzw. Auftragsbestaetigung des Lieferanten. */
+export const LABEL_BESTELLUNG = '04 Bestellungen';
+export const LABEL_AB = '07 AB und Lieferscheine';
+const labelFuer = art => (art === 'ab' ? LABEL_AB : LABEL_BESTELLUNG);
+
+/**
+ * „selbst“-Vorschlaege (ruhen) weiter beobachten: steht im frischen Postfach-Ergebnis eine Bestellmail an den
+ * Lieferanten oder seine Auftragsbestaetigung zur Nummer, werden die noch ohne Status gebliebenen Positionen als
+ * „bestellt“ vermerkt (genau einmal je Vorschlag, `abgehaktAm` im Journal) und die Mail bekommt das Label
+ * (nur Label setzen, nie verschieben oder loeschen; Gmail-Label-Weg wie bei den Muster-Absagen). Schlaegt das
+ * Label fehl, bleibt es als `etikettOffen` im Journal und wird beim naechsten Abgleich erneut versucht.
+ * Nur im Dashboard-Dienst (einziger Schreiber von auftragsstatus.json).
+ */
+export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etikett = labelSetzen, zugangLesen = () => lesePostfach(postfachPfad(privat)) } = {}) {
+  const pf = bestellPfade(privat);
+  const ergebnis = await mitSperre(pf.lauf, async () => {
+    const journal = leseJournal(privat);
+    const statusFile = auftragsstatusPfad(privat);
+    const daten = leseTreffer(privat);
+    const liste = leseVorschlagsDatei(privat)?.vorschlaege ?? [];
+    let abgehakt = 0;
+    for (const v of liste) {
+      const r = journal.ruht[v.schluessel];
+      if (r?.art !== 'selbst' || r.abgehaktAm || r.positionenStand !== positionenStand(v.positionen || [])) continue;
+      const befund = postfachBefund(daten, v.bestellnummer, v.lieferant, jetzt);
+      if (!befund.geprueft || !befund.treffer.length) continue;
+      const alle = leseAlle(statusFile);
+      const frei = (v.positionen || []).filter(p => !alle[positionKey(v.orderId, p.lineItemId)]?.status);
+      const erste = [...befund.treffer].sort((a, b) => Date.parse(a.am) - Date.parse(b.am))[0];
+      if (frei.length) {
+        const tag = new Date(erste.am).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });
+        setzeStatusPositionen(statusFile, frei.map(p => ({
+          orderId: v.orderId, lineItemId: p.lineItemId, status: 'bestellt', actor: ACTOR, jetzt, ueber: null, abholort: null,
+          notiz: `Selbst bestellt, im Postfach gefunden (Mail vom ${tag}) – ${v.kennung}`,
+        })));
+        fuegeRueckmeldung(privat, { nr: v.nr ?? null, bestellnummer: v.bestellnummer ?? null, art: 'selbst-abgehakt',
+          text: `${v.kennung} ${v.bestellnummer} selbst bestellt – im Postfach gefunden, abgehakt` }, jetzt);
+        abgehakt += 1;
+      }
+      r.abgehaktAm = jetzt.toISOString();
+      r.etikettOffen = befund.treffer.filter(t => t.id).map(t => ({ id: t.id, label: labelFuer(t.art) }));
+      schreiben(pf.journal, journal);
+    }
+    return { abgehakt };
+  });
+  if (ergebnis.status === 'laeuft') return { abgehakt: 0 };
+  await etikettenNachholen({ privat, etikett, zugangLesen });
+  return ergebnis;
+}
+
+/** Offene Labels (Journal `etikettOffen`) setzen; Fehler bleiben stehen und werden spaeter erneut versucht. */
+async function etikettenNachholen({ privat, etikett, zugangLesen }) {
+  const pf = bestellPfade(privat);
+  const offen = Object.values(leseJournal(privat).ruht).filter(r => r?.etikettOffen?.length);
+  if (!offen.length) return;
+  const zug = zugangLesen();
+  if (!zug?.zugang) return;
+  const erledigt = new Set();
+  for (const label of new Set(offen.flatMap(r => r.etikettOffen.map(e => e.label)))) {
+    const ids = [...new Set(offen.flatMap(r => r.etikettOffen.filter(e => e.label === label).map(e => e.id)))];
+    try { await etikett(zug.zugang, ids, label); for (const id of ids) erledigt.add(`${label}|${id}`); } catch { /* spaeter erneut */ }
+  }
+  await mitSperre(pf.lauf, async () => {
+    const journal = leseJournal(privat);
+    for (const r of Object.values(journal.ruht)) if (r?.etikettOffen) r.etikettOffen = r.etikettOffen.filter(e => !erledigt.has(`${e.label}|${e.id}`));
+    schreiben(pf.journal, journal);
+  });
 }
 
 /** Alle Vorschlaege der aktuellen Bestelldaten (ohne Kurznummer). Nur bezahlte, offene, echte Warenbestellungen. */

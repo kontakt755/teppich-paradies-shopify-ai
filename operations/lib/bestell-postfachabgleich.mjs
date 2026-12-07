@@ -226,7 +226,10 @@ export async function pruefePostfach({ privat, nummern, stammdaten, eigeneIds = 
             if (!z) continue;
             const t = Date.parse(kopf.date);
             const am = new Date(Number.isFinite(t) ? t : jetzt).toISOString();
-            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null });
+            // Gmail-ID nur fuer das spaetere Label (kein Betreff, keine Namen); Attrappen ohne daten() liefern keine.
+            let id = null;
+            if (typeof s.daten === 'function') { try { id = (await s.daten([uid]))[0]?.id ?? null; } catch { id = null; } }
+            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null, ...(id ? { id } : {}) });
           }
         }
         if (gefunden.length && !unvollstaendig.has(nummer)) treffer[nummer] = gefunden;

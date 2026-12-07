@@ -1,0 +1,6 @@
+## 2026-12-07 · „B3 selbst“: Dienst hakt ab, sobald die Bestellmail im Postfach steht
+
+- **Geändert:** Ein Bestellvorschlag, bei dem der Inhaber „selbst“ geantwortet hat, wird bei jedem Postfach-Abgleich weiter beobachtet. Findet der Dienst eine gesendete Bestellmail an den Lieferanten oder dessen Auftragsbestätigung zur Bestellnummer, setzt er die noch offenen Positionen auf „bestellt“ (Notiz „Selbst bestellt, im Postfach gefunden“), genau einmal je Vorschlag. Die Mail bekommt das Gmail-Label „04 Bestellungen“ bzw. „07 AB und Lieferscheine“ (nur Label setzen, kein Entfernen aus dem Eingang). Im nächsten Sekretär-Bericht steht die Zeile „B3 #1269 selbst bestellt – im Postfach gefunden, abgehakt“.
+- **Getestet:** Neue Tests in `operations/tests/bestell-assistent.test.mjs` (gefunden = einmal abgehakt, nicht gefunden, anderer Lieferant, alter Cache, Position schon mit Status, Vorschlag ruht nicht, Label-Nachholen).
+- **Risiken/Annahmen:** Das Label nutzt den bestehenden Weg der Muster-Absagen (`imap-label.mjs`); es verschiebt nichts. Eine Mail an den Lieferanten mit der Bestellnummer im Betreff gilt als Bestellung.
+- **Nächste Stufe:** Mail zusätzlich aus dem Eingang archivieren, falls der Inhaber das möchte (braucht eine freigegebene schreibende IMAP-Funktion).

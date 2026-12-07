@@ -10,7 +10,7 @@ import { leseAlle, positionKey, auftragsstatusPfad, setzeStatusPositionen } from
 import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
 import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
-  bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau, schwaerzeMailText,
+  bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau, schwaerzeMailText, selbstBestelltAbhaken,
 } from '../lib/bestell-assistent.mjs';
 import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte, postfachBefund, MAX_TREFFER_JE_SUCHE } from '../lib/bestell-postfachabgleich.mjs';
 
@@ -871,4 +871,77 @@ test('Kettelt der Lieferant nicht selbst, gibt es keine Alternative, in der er g
   assert.deepEqual(nein.filter(([, gekettelt]) => gekettelt), [], 'kein Weg, auf dem der Lieferant kettelt');
   assert.ok(nein.every(([weg]) => /kettler|abhol/i.test(weg)), JSON.stringify(nein));
   assert.ok(wege(true).some(([, gekettelt]) => gekettelt), 'kettelt er selbst, bleibt die Alternative');
+});
+
+// ---------------------------------------------------------------- „selbst“ + Mail im Postfach = abgehakt (07.12.)
+
+async function selbstRuhend(t) {
+  const u = umgebung(t, { orders: [bestellung(1, [paket]), bestellung(2, [portalWare]), bestellung(5, [zweiter])] });
+  u.schalter(); u.vorschlaege();
+  const v = u.finde(u.vorschlaege(), '#1001');
+  assert.equal(merkeEntscheidung(u.privat, { nr: v.nr, aktion: 'selbst' }, { jetzt: JETZT }).ok, true);
+  await u.lauf();
+  u.vorschlaege(); // Vorschlagsdatei mit ruht
+  u.etiketten = [];
+  u.etikett = async (_z, ids, label) => { u.etiketten.push([label, ...ids]); return { gesetzt: ids, fehlt: [] }; };
+  u.abhaken = () => selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett: u.etikett, zugangLesen: u.postfach });
+  u.status = () => leseAlle(u.statusFile)[positionKey(v.orderId, v.positionen[0].lineItemId)];
+  return { u, v };
+}
+
+test('selbst + Bestellmail im Postfach: Position wird genau einmal als bestellt abgehakt, Label gesetzt, Telegram-Zeile ohne Kunde', async t => {
+  const { u, v } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'abc123' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  const e = u.status();
+  assert.equal(e.status, 'bestellt');
+  assert.match(e.bestelltNotiz, /Selbst bestellt, im Postfach gefunden \(Mail vom 05\.12\.2026\) – B\d+/);
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'abc123']]);
+  const m = rueckmeldungen(u.privat).find(x => x.art === 'selbst-abgehakt');
+  assert.equal(m.text, `${v.kennung} #1001 selbst bestellt – im Postfach gefunden, abgehakt`);
+  assert.doesNotMatch(m.text, /Testkundin|€/);
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(rueckmeldungen(u.privat).filter(x => x.art === 'selbst-abgehakt').length, 1);
+  assert.equal(u.etiketten.length, 1);
+});
+
+test('selbst + AB des Lieferanten bekommt das AB-Label; fehlgeschlagenes Label wird spaeter nachgeholt', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 'def456' }] } });
+  let fehler = true;
+  const echt = u.etikett;
+  u.etikett = async (...a) => { if (fehler) throw new Error('IMAP weg'); return echt(...a); };
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  assert.equal(u.etiketten.length, 0);
+  fehler = false;
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.deepEqual(u.etiketten, [['07 AB und Lieferscheine', 'def456']]);
+});
+
+test('selbst ohne Treffer, mit Treffer eines anderen Lieferanten oder mit altem Cache: nichts abgehakt', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: {} });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'B', id: 'x1' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'x1' }] }, am: new Date(JETZT.getTime() - 3_600_000) });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+});
+
+test('selbst + Treffer, aber Position hat schon einen Status: nichts doppelt', async t => {
+  const { u, v } = await selbstRuhend(t);
+  setzeStatusPositionen(u.statusFile, [{ orderId: v.orderId, lineItemId: v.positionen[0].lineItemId, status: 'bestellt', actor: 'Mensch', jetzt: JETZT, notiz: 'von Hand' }]);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'x2' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status().bestelltNotiz, 'von Hand');
+  assert.equal(rueckmeldungen(u.privat).filter(x => x.art === 'selbst-abgehakt').length, 0);
+});
+
+test('nur „selbst“ wird abgehakt: ein Vorschlag, der nicht ruht, bleibt unberuehrt', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege();
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'x3' }] } });
+  assert.deepEqual(await selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett: async () => assert.fail('kein Label'), zugangLesen: u.postfach }), { abgehakt: 0 });
 });
