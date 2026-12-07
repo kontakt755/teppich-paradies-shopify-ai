@@ -42,6 +42,7 @@ import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { leseTreffer, postfachBefund, grundAusTreffern, pruefePostfach } from './bestell-postfachabgleich.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
 import { labelSetzen } from './imap-label.mjs';
+import { mitNurLesen } from './imap-lesen.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { GEGENPRUEFEN, leseLexikon, gegenstueck, gegenstueckText } from './gegenstueck.mjs';
 
@@ -312,10 +313,10 @@ export async function postfachAbgleich({ privat, kontext, jetzt = new Date(), ..
   const konfig = leseKonfig(privat);
   const nummern = (k.modell.auftraege || []).filter(a => kommtInFrage(a, jetzt, konfig)).map(a => String(a.name));
   const eigeneIds = leseJournal(privat).sendungen.map(s => s.messageId).filter(Boolean);
-  const { etikett, ...rest } = optionen;
+  const { etikett, idSuchen, ...rest } = optionen;
   const r = await pruefePostfach({ privat, nummern, stammdaten: k.stammdaten, eigeneIds, jetzt, ...rest });
   // Inhaber 07.12.: Wer „B3 selbst“ sagt, dessen Bestellung hakt der Dienst ab, sobald die Mail im Postfach steht.
-  const selbst = await selbstBestelltAbhaken({ privat, jetzt, etikett, zugangLesen: rest.zugangLesen });
+  const selbst = await selbstBestelltAbhaken({ privat, jetzt, etikett, idSuchen, zugangLesen: rest.zugangLesen });
   return { ...r, selbstAbgehakt: selbst.abgehakt };
 }
 
@@ -332,7 +333,7 @@ const labelFuer = art => (art === 'ab' ? LABEL_AB : LABEL_BESTELLUNG);
  * Label fehl, bleibt es als `etikettOffen` im Journal und wird beim naechsten Abgleich erneut versucht.
  * Nur im Dashboard-Dienst (einziger Schreiber von auftragsstatus.json).
  */
-export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etikett = labelSetzen, zugangLesen = () => lesePostfach(postfachPfad(privat)) } = {}) {
+export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etikett = labelSetzen, idSuchen = gmailIdsSuchen, zugangLesen = () => lesePostfach(postfachPfad(privat)) } = {}) {
   const pf = bestellPfade(privat);
   const ergebnis = await mitSperre(pf.lauf, async () => {
     const journal = leseJournal(privat);
@@ -371,32 +372,56 @@ export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etiket
         abgehakt += 1;
       }
       r.abgehaktAm = jetzt.toISOString();
-      r.etikettOffen = gueltig.filter(t => t.id).map(t => ({ id: t.id, label: labelFuer(t.art) }));
+      // Auch ohne Gmail-ID vormerken (ID-Abruf kann einmal scheitern): dann ueber die Message-ID nachholen.
+      r.etikettOffen = gueltig.filter(t => t.id || t.mid).map(t => ({ id: t.id ?? null, mid: t.mid ?? null, label: labelFuer(t.art) }));
       schreiben(pf.journal, journal);
     }
     return { abgehakt };
   });
   if (ergebnis.status === 'laeuft') return { abgehakt: 0 };
-  await etikettenNachholen({ privat, etikett, zugangLesen });
+  await etikettenNachholen({ privat, etikett, idSuchen, zugangLesen });
   return ergebnis;
 }
 
-/** Offene Labels (Journal `etikettOffen`) setzen; Fehler bleiben stehen und werden spaeter erneut versucht. */
-async function etikettenNachholen({ privat, etikett, zugangLesen }) {
+/** Gmail-IDs zu Message-IDs (nur lesend): { <message-id>: <gmail-id> }. */
+async function gmailIdsSuchen(zugang, mids) {
+  const aus = {};
+  await mitNurLesen(zugang, async s => {
+    for (const mid of mids) {
+      const uids = await s.suche(`rfc822msgid:${String(mid).replace(/^<|>$/g, '')}`);
+      if (uids.length === 1) { const d = await s.daten(uids); if (d[0]?.id) aus[mid] = d[0].id; }
+    }
+  });
+  return aus;
+}
+
+/**
+ * Offene Labels (Journal `etikettOffen`) setzen. Fehlt die Gmail-ID, wird sie ueber die Message-ID nachgeholt.
+ * Nur wirklich gesetzte Labels verlassen die Warteschlange; alles andere wird beim naechsten Abgleich erneut versucht.
+ */
+async function etikettenNachholen({ privat, etikett, idSuchen, zugangLesen }) {
   const pf = bestellPfade(privat);
-  const offen = Object.values(leseJournal(privat).ruht).filter(r => r?.etikettOffen?.length);
+  const offen = Object.values(leseJournal(privat).ruht).flatMap(r => r?.etikettOffen || []);
   if (!offen.length) return;
   const zug = zugangLesen();
   if (!zug?.zugang) return;
+  const schluessel = e => e.mid || e.id;
+  const idVon = {};
+  const ohneId = [...new Set(offen.filter(e => !e.id && e.mid).map(e => e.mid))];
+  if (ohneId.length) { try { Object.assign(idVon, await idSuchen(zug.zugang, ohneId)); } catch { /* spaeter erneut */ } }
   const erledigt = new Set();
-  for (const label of new Set(offen.flatMap(r => r.etikettOffen.map(e => e.label)))) {
-    const ids = [...new Set(offen.flatMap(r => r.etikettOffen.filter(e => e.label === label).map(e => e.id)))];
+  for (const label of new Set(offen.map(e => e.label))) {
+    const gruppe = offen.filter(e => e.label === label).map(e => ({ k: schluessel(e), id: e.id || idVon[e.mid] })).filter(x => x.id);
+    if (!gruppe.length) continue;
     // Nur was wirklich gesetzt wurde, verlaesst die Warteschlange; `fehlt` (nicht gefunden) wird erneut versucht.
-    try { const r = await etikett(zug.zugang, ids, label); for (const id of r?.gesetzt || []) erledigt.add(`${label}|${id}`); } catch { /* spaeter erneut */ }
+    try { const r = await etikett(zug.zugang, [...new Set(gruppe.map(x => x.id))], label); const ok = new Set(r?.gesetzt || []); for (const x of gruppe) if (ok.has(x.id)) erledigt.add(`${label}|${x.k}`); } catch { /* spaeter erneut */ }
   }
   await mitSperre(pf.lauf, async () => {
     const journal = leseJournal(privat);
-    for (const r of Object.values(journal.ruht)) if (r?.etikettOffen) r.etikettOffen = r.etikettOffen.filter(e => !erledigt.has(`${e.label}|${e.id}`));
+    for (const r of Object.values(journal.ruht)) {
+      if (!r?.etikettOffen) continue;
+      r.etikettOffen = r.etikettOffen.filter(e => !erledigt.has(`${e.label}|${schluessel(e)}`)).map(e => (!e.id && idVon[e.mid] ? { ...e, id: idVon[e.mid] } : e));
+    }
     schreiben(pf.journal, journal);
   });
 }

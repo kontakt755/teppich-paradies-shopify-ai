@@ -22,7 +22,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mitNurLesen } from './imap-lesen.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
-import { domainVon, FREEMAIL, klassifiziere } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, klassifiziere, aktuellerTeil, normalisiere } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { zerlegeMail } from './mime.mjs';
 
 /** So alt darf das Suchergebnis beim Vorschlagen und Senden hoechstens sein. */
 export const POSTFACH_MAX_MIN = 30;
@@ -31,6 +32,26 @@ export const SUCHE_TAGE = 60;
 const MIN = 60_000;
 /** Mehr Treffer je Suche wertet der Abgleich nicht aus - die Nummer gilt dann als nicht geprueft (nie raten). */
 export const MAX_TREFFER_JE_SUCHE = 200;
+
+/** Absage-/Rueckfrage-Signale im neuen Mailteil (zusaetzlich zu den Storno-Mustern der Lieferbelege). */
+const RUECKFRAGE_RE = /rueckfrage|rueckfragen|bitte um |bitten um |koennen sie |koennten sie |klaeren|unklar|\?/;
+
+/**
+ * Ist eine Mail des Lieferanten nachweislich eine Auftragsbestaetigung? Nur dann haengt der Dienst ab.
+ * Betreff UND aktueller Mailtext (ohne zitierten Verlauf) muessen eine AB sein, ohne Absage- oder Rueckfrage-Signal;
+ * Antworten ("Re:", "AW:", "Fwd:") zaehlen nie. Im Zweifel nicht "ab" - dann gibt es nur einen Hinweis.
+ * @returns {'ab'|'antwort'|'storno'|'rueckfrage'|'unklar'}
+ */
+export function abKlasse({ von, betreff, text }) {
+  if (/^\s*((re|aw|antw|fwd?|wg)\s*:\s*)+/i.test(String(betreff ?? ''))) return 'antwort';
+  if (typeof text !== 'string' || !text.trim()) return 'unklar';
+  if (klassifiziere({ von, betreff }).art !== 'ab') return klassifiziere({ von, betreff }).art === 'storno' ? 'storno' : 'unklar';
+  const voll = klassifiziere({ von, betreff, text });
+  if (voll.art === 'storno') return 'storno';
+  if (voll.art !== 'ab') return 'unklar';
+  if (RUECKFRAGE_RE.test(normalisiere(aktuellerTeil(text).slice(0, 2500)))) return 'rueckfrage';
+  return 'ab';
+}
 
 export const postfachTrefferPfad = privat => path.join(privat, 'sekretaer', 'bestell-postfachtreffer.json');
 
@@ -226,13 +247,18 @@ export async function pruefePostfach({ privat, nummern, stammdaten, eigeneIds = 
             if (!z) continue;
             const t = Date.parse(kopf.date);
             const am = new Date(Number.isFinite(t) ? t : jetzt).toISOString();
-            // Gmail-ID nur fuer das spaetere Label (kein Betreff, keine Namen); Attrappen ohne daten() liefern keine.
+            // Gmail-ID und Message-ID nur fuer das spaetere Label (kein Betreff, keine Namen); Attrappen ohne daten() liefern keine.
             let id = null;
             if (typeof s.daten === 'function') { try { id = (await s.daten([uid]))[0]?.id ?? null; } catch { id = null; } }
-            // Eingehende Mail: nur die Belegart (gleiche Erkennung wie die Lieferbelege), nie der Betreff selbst.
-            // "ab" im Treffer heisst nur "Mail vom Lieferanten"; Absage oder Rueckfrage sind keine Auftragsbestaetigung.
-            const klasse = klassifiziere({ von: kopf.from, betreff: kopf.subject }).art;
-            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null, ...(x.art === 'ab' ? { klasse } : {}), ...(id ? { id } : {}) });
+            // Eingehende Mail: nur die Belegart (gleiche Erkennung wie die Lieferbelege, Betreff UND neuer Text), nie der Text selbst.
+            // "ab" im Treffer heisst nur "Mail vom Lieferanten"; `klasse` sagt, ob es nachweislich eine AB ist.
+            let klasse = 'unklar';
+            if (z.some(x => x.art === 'ab')) {
+              let text = null;
+              if (typeof s.nachricht === 'function') { try { text = zerlegeMail(await s.nachricht(uid)).text; } catch { text = null; } }
+              klasse = abKlasse({ von: kopf.from, betreff: kopf.subject, text });
+            }
+            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null, ...(x.art === 'ab' ? { klasse } : {}), ...(id ? { id } : {}), ...(kopf.messageId ? { mid: kopf.messageId } : {}) });
           }
         }
         if (gefunden.length && !unvollstaendig.has(nummer)) treffer[nummer] = gefunden;
