@@ -65,3 +65,15 @@ test('Argumente: Standard ist Trockenlauf', () => {
   assert.deepEqual(argumente(['--schreiben', '--nur', 'Sand (070), Taupe (075)']).nur, ['Sand (070)', 'Taupe (075)']);
   assert.throws(() => argumente(['--x']), /unbekannte Option/);
 });
+
+test('vorhandeneLesen blaettert ueber 250 Metaobjekte hinaus (sonst Doppelanlage)', async () => {
+  const { vorhandeneLesen, VORHANDEN_ABFRAGE } = await import('../../scripts/farbseiten-anlegen.mjs');
+  assert.match(VORHANDEN_ABFRAGE, /hasNextPage/);
+  const seiten = {
+    '': { nodes: [{ handle: 'a' }], pageInfo: { hasNextPage: true, endCursor: 'c1' } },
+    c1: { nodes: [{ handle: 'b' }], pageInfo: { hasNextPage: false, endCursor: null } },
+  };
+  const frage = (q, v) => ({ metaobjects: seiten[v.nach ?? ''] });
+  const alle = vorhandeneLesen(frage);
+  assert.deepEqual(alle.map((n) => n.handle), ['a', 'b']);
+});

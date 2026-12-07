@@ -178,7 +178,19 @@ export const PRODUKT_ABFRAGE = `query($handle:String!){ productByIdentifier(iden
   metafields(first:60){ nodes{ namespace key value } }
 } }`;
 
-export const VORHANDEN_ABFRAGE = `query{ metaobjects(type:"${TYP}", first:250){ nodes{ id handle capabilities{ publishable{ status } } fields{ key value } } } }`;
+export const VORHANDEN_ABFRAGE = `query($nach:String){ metaobjects(type:"${TYP}", first:250, after:$nach){ nodes{ id handle capabilities{ publishable{ status } } fields{ key value } } pageInfo{ hasNextPage endCursor } } }`;
+
+/** Alle vorhandenen Farbseiten, seitenweise - ab 250 Eintraegen fehlten sonst Handles (Doppelanlage, falsche Gegenprobe). */
+export function vorhandeneLesen(frage) {
+  const alle = [];
+  let nach = null;
+  do {
+    const seite = frage(VORHANDEN_ABFRAGE, nach ? { nach } : {}).metaobjects;
+    alle.push(...seite.nodes);
+    nach = seite.pageInfo?.hasNextPage ? seite.pageInfo.endCursor : null;
+  } while (nach);
+  return alle;
+}
 
 export function anlegenMutation(eintraege) {
   const g = (s) => JSON.stringify(s);
@@ -228,7 +240,7 @@ async function main() {
     return;
   }
 
-  const vorhanden = cli(VORHANDEN_ABFRAGE, { dir }).metaobjects.nodes;
+  const vorhanden = vorhandeneLesen((q, variablen) => cli(q, { dir, variablen }));
   const bekannt = new Set(vorhanden.map((n) => n.handle));
   const neu = auswahl.filter((e) => !bekannt.has(e.handle));
   console.log(`Vorhanden: ${vorhanden.length}; neu anzulegen: ${neu.length}`);
@@ -248,7 +260,7 @@ async function main() {
   fs.writeFileSync(path.join(o.ausgabe, 'rollback.json'), JSON.stringify({ mutation: loeschenMutation(angelegt.map((a) => a.id)), ids: angelegt.map((a) => a.id) }, null, 2));
   if (fehler.length) throw new Error(`userErrors: ${JSON.stringify(fehler)}`);
   // Gegenprobe: frisch lesen, Status muss DRAFT sein, Felder wie geplant
-  const danach = cli(VORHANDEN_ABFRAGE, { dir }).metaobjects.nodes;
+  const danach = vorhandeneLesen((q, variablen) => cli(q, { dir, variablen }));
   let abweichend = 0;
   for (const e of neu) {
     const n = danach.find((x) => x.handle === e.handle);
