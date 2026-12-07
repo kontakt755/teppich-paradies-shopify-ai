@@ -287,12 +287,30 @@
     assign tp_sd_versand_ok = false
   endif
 
+  # Optionen auf schema.org abbilden (Theme-Audit 2026-12-07, B5): Farbe bzw.
+  # Dekor -> color; Masse und Gebinde -> size; alles andere (Ruecken,
+  # Qualitaet, Einfassband ...) hat kein Google-Gegenstueck und steht als
+  # additionalProperty an der Variante. "Title" ist Shopifys Einzelvariante.
   assign tp_sd_color_index = -1
+  assign tp_sd_size_idx = ''
+  assign tp_sd_extra_idx = ''
   for tp_sd_option in product_resource.options
-    if tp_sd_option == 'Farbe'
-      assign tp_sd_color_index = forloop.index0
-    endif
+    case tp_sd_option
+      when 'Farbe'
+        assign tp_sd_color_index = forloop.index0
+      when 'Dekor'
+        if tp_sd_color_index < 0
+          assign tp_sd_color_index = forloop.index0
+        endif
+      when 'Größe', 'Breite', 'Länge', 'Ausführung', 'Gebinde', 'Stärke', 'Stangendurchmesser'
+        assign tp_sd_size_idx = tp_sd_size_idx | append: forloop.index0 | append: ','
+      when 'Title'
+      else
+        assign tp_sd_extra_idx = tp_sd_extra_idx | append: forloop.index0 | append: ','
+    endcase
   endfor
+  assign tp_sd_size_idx = tp_sd_size_idx | split: ','
+  assign tp_sd_extra_idx = tp_sd_extra_idx | split: ','
 
   # Blockgrenzen (Absatz, Listenpunkt, Ueberschrift, Zeilenumbruch) werden
   # vor strip_html zu Leerzeichen, sonst klebt strip_html sie zusammen:
@@ -478,6 +496,27 @@
           {%- endif -%}
           {%- if tp_sd_color_index >= 0 -%},
           "color": {{ tp_sd_variant.options[tp_sd_color_index] | json }}
+          {%- endif -%}
+          {%- if tp_sd_size_idx.size > 0 -%}
+            {%- assign tp_sd_size = '' -%}
+            {%- for tp_sd_i in tp_sd_size_idx -%}
+              {%- assign tp_sd_i = tp_sd_i | plus: 0 -%}
+              {%- if tp_sd_size != '' -%}{%- assign tp_sd_size = tp_sd_size | append: ', ' -%}{%- endif -%}
+              {%- assign tp_sd_size = tp_sd_size | append: tp_sd_variant.options[tp_sd_i] -%}
+            {%- endfor -%},
+          "size": {{ tp_sd_size | json }}
+          {%- endif -%}
+          {%- if tp_sd_extra_idx.size > 0 -%},
+          "additionalProperty": [
+            {%- for tp_sd_i in tp_sd_extra_idx -%}
+              {%- assign tp_sd_i = tp_sd_i | plus: 0 -%}
+              {
+                "@type": "PropertyValue",
+                "name": {{ product_resource.options[tp_sd_i] | json }},
+                "value": {{ tp_sd_variant.options[tp_sd_i] | json }}
+              }{%- unless forloop.last -%},{%- endunless -%}
+            {%- endfor -%}
+          ]
           {%- endif -%},
           "offers": {
             "@type": "Offer",
@@ -610,8 +649,12 @@
           {%- endfor -%}
         ],
         {%- endif -%}
-        {%- if tp_sd_color_index >= 0 -%}
+        {%- if tp_sd_color_index >= 0 and tp_sd_size_idx.size > 0 -%}
+        "variesBy": ["https://schema.org/color", "https://schema.org/size"],
+        {%- elsif tp_sd_color_index >= 0 -%}
         "variesBy": ["https://schema.org/color"],
+        {%- elsif tp_sd_size_idx.size > 0 -%}
+        "variesBy": ["https://schema.org/size"],
         {%- endif -%}
         {%- if tp_sd_merkmale != blank -%}
         "additionalProperty": [{{ tp_sd_merkmale }}],

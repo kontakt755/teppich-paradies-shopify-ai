@@ -216,3 +216,90 @@ test('Ohne gepflegte Merkmale entsteht kein leeres additionalProperty', async ()
   assert.equal('additionalProperty' in d, false);
   assert.equal(d.hasVariant[0].offers.price, 23.9);
 });
+
+// Theme-Audit 2026-12-07, B5: Varianten unterschieden sich im JSON-LD nur nach
+// Farbe. Breite/Groesse/Ausfuehrung kamen nicht vor, Produkte ohne Farboption
+// (Teppichbremse) hatten gar kein variesBy - Google konnte die Varianten nicht
+// auseinanderhalten. Preise und Angebote bleiben dabei unveraendert.
+const SIZE = 'https://schema.org/size';
+const COLOR = 'https://schema.org/color';
+
+test('Farbe + Breite: color und size je Variante, variesBy nennt beide', async () => {
+  const p = produkt({ options: ['Farbe', 'Breite'], variants: [
+    variante({ id: 1, title: 'Rot / 400 cm', options: ['Rot', '400 cm'] }),
+    variante({ id: 2, title: 'Rot / 500 cm', options: ['Rot', '500 cm'] }),
+  ] });
+  const d = gruppe(await rendern(p));
+  assert.deepEqual(d.variesBy, [COLOR, SIZE]);
+  assert.deepEqual(d.hasVariant.map((v) => [v.color, v.size]), [['Rot', '400 cm'], ['Rot', '500 cm']]);
+  assert.deepEqual(d.hasVariant.map((v) => v.offers.price), [23.9, 23.9]);
+  assert.equal(d.hasVariant[0].additionalProperty, undefined);
+});
+
+test('Breite vor Farbe: Reihenfolge der Optionen egal', async () => {
+  const d = gruppe(await rendern(produkt()));
+  assert.deepEqual(d.variesBy, [COLOR, SIZE]);
+  assert.equal(d.hasVariant[0].color, 'Sand');
+  assert.equal(d.hasVariant[0].size, '400 cm');
+});
+
+test('Nur Ausfuehrung (Teppichbremse): size und variesBy size, keine Farbe', async () => {
+  const p = produkt({ type: 'Zubehör', options: ['Ausführung'], variants: [
+    variante({ id: 1, title: '3 mm, 120 × 180 cm', options: ['3 mm, 120 × 180 cm'], price: 6599, rollenbreite: 0 }),
+    variante({ id: 2, title: '3 mm, 180 × 290 cm', options: ['3 mm, 180 × 290 cm'], price: 12099, rollenbreite: 0 }),
+  ] });
+  const d = gruppe(await rendern(p));
+  assert.deepEqual(d.variesBy, [SIZE]);
+  assert.deepEqual(d.hasVariant.map((v) => v.size), ['3 mm, 120 × 180 cm', '3 mm, 180 × 290 cm']);
+  assert.equal(d.hasVariant[0].color, undefined);
+  assert.deepEqual(d.hasVariant.map((v) => v.offers.price), [65.99, 120.99]);
+});
+
+for (const name of ['Größe', 'Länge', 'Gebinde', 'Stärke']) {
+  test(`Option ${name} gilt als size`, async () => {
+    const p = produkt({ type: 'Zubehör', options: ['Farbe', name], variants: [
+      variante({ id: 1, title: 'Grau / A', options: ['Grau', 'A'], rollenbreite: 0 }),
+    ] });
+    const d = gruppe(await rendern(p));
+    assert.deepEqual(d.variesBy, [COLOR, SIZE]);
+    assert.equal(d.hasVariant[0].size, 'A');
+  });
+}
+
+test('Dekor ist die Farbe (Sockelleisten, Vinyl)', async () => {
+  const p = produkt({ type: 'Sockelleisten', options: ['Dekor'], variants: [
+    variante({ id: 1, title: 'Eiche Hell', options: ['Eiche Hell'], rollenbreite: 0 }),
+  ] });
+  const d = gruppe(await rendern(p));
+  assert.deepEqual(d.variesBy, [COLOR]);
+  assert.equal(d.hasVariant[0].color, 'Eiche Hell');
+  assert.equal(d.hasVariant[0].size, undefined);
+});
+
+test('Nur Farbe: wie bisher, kein size', async () => {
+  const p = produkt({ options: ['Farbe'], variants: [variante({ options: ['Sand'], title: 'Sand' })] });
+  const d = gruppe(await rendern(p));
+  assert.deepEqual(d.variesBy, [COLOR]);
+  assert.equal(d.hasVariant[0].color, 'Sand');
+  assert.equal('size' in d.hasVariant[0], false);
+});
+
+test('Option ohne schema.org-Gegenstueck (Ruecken) steht als additionalProperty an der Variante', async () => {
+  const p = produkt({ options: ['Farbe', 'Breite', 'Rücken'], variants: [
+    variante({ id: 1, title: 'Rot / 67 cm / Latexrücken', options: ['Rot', '67 cm', 'Latexrücken'] }),
+  ] });
+  const d = gruppe(await rendern(p));
+  assert.deepEqual(d.variesBy, [COLOR, SIZE]);
+  assert.equal(d.hasVariant[0].size, '67 cm');
+  assert.deepEqual(d.hasVariant[0].additionalProperty, [{ '@type': 'PropertyValue', name: 'Rücken', value: 'Latexrücken' }]);
+});
+
+test('Einzelvariante (Title / Default Title): kein variesBy, kein size, kein additionalProperty', async () => {
+  const p = produkt({ type: 'Zubehör', options: ['Title'], variants: [
+    variante({ title: 'Default Title', options: ['Default Title'], rollenbreite: 0 }),
+  ] });
+  const d = gruppe(await rendern(p));
+  assert.equal('variesBy' in d, false);
+  assert.equal('size' in d.hasVariant[0], false);
+  assert.equal('additionalProperty' in d.hasVariant[0], false);
+});
