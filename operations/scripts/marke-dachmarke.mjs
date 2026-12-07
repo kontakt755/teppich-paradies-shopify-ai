@@ -17,6 +17,9 @@
  * Aufruf:
  *   node operations/scripts/marke-dachmarke.mjs --marke <Name>               # Trockenlauf
  *   node operations/scripts/marke-dachmarke.mjs --marke <Name> --schreiben   # setzt custom.dachmarke
+ *        Option --typen "Wohnteppich,Teppich nach Maß": nur diese Produkttypen. Bauprodukte
+ *        (Teppichboden, Vinyl, Laminat, Parkett) brauchen unter eigener Marke eine
+ *        Leistungserklaerung auf uns (Art. 15 BauPVO) - ohne sie nicht mitnehmen.
  *   node operations/scripts/marke-dachmarke.mjs --entfernen                  # Rueckweg: loescht das Feld
  *   node operations/scripts/marke-dachmarke.mjs --ean [--typen "Wohnteppich,Teppich nach Maß"]
  *        # Hersteller-EAN an Eigennamen-Produkten zaehlen und lokal sichern (nur lesen)
@@ -187,9 +190,12 @@ async function main(argv) {
 
   if (!marke) throw new Error('--marke <Name> fehlt');
   const echte = ladeEchteMarken();
-  const { rein, fremd } = auswahl(produkte, marke, echte);
-  console.log(`Bodenbelaege gesamt: ${produkte.length}`);
-  console.log(`Bekommen "${marke}": ${rein.length} (bereits gesetzt: ${produkte.length - rein.length - fremd.length})`);
+  const typen = argv.includes('--typen') ? argv[argv.indexOf('--typen') + 1].split(',').map((t) => t.trim()) : null;
+  const basis = typen ? produkte.filter((p) => typen.includes(p.productType)) : produkte;
+  const { rein, fremd } = auswahl(basis, marke, echte);
+  if (typen) console.log(`Nur Typen: ${typen.join(', ')}`);
+  console.log(`Bodenbelaege gesamt: ${basis.length}`);
+  console.log(`Bekommen "${marke}": ${rein.length} (bereits gesetzt: ${basis.length - rein.length - fremd.length})`);
   console.log('  nach Typ:', zaehle(rein, 'productType').map(([k, n]) => `${k} ${n}`).join(', '));
   console.log(`Bleiben bei echter Marke: ${fremd.length}`);
   console.log('  nach Hersteller:', zaehle(fremd, 'vendor').map(([k, n]) => `${k} ${n}`).join(', '));
@@ -214,7 +220,7 @@ async function main(argv) {
     const f = r?.metafieldsSet?.userErrors || [];
     if (f.length) throw new Error(f.map((e) => `${e.field}: ${e.message}`).join('; '));
   }
-  const nachher = auswahl(await alleProdukte(proxy), marke, echte);
+  const nachher = auswahl((await alleProdukte(proxy)).filter((p) => !typen || typen.includes(p.productType)), marke, echte);
   console.log(`Gegenprobe: ${nachher.rein.length} Produkte ohne "${marke}" (erwartet 0).`);
   process.exitCode = nachher.rein.length ? 1 : 0;
 }
