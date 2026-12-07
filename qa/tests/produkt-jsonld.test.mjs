@@ -294,6 +294,18 @@ test('Option ohne schema.org-Gegenstueck (Ruecken) steht als additionalProperty 
   assert.deepEqual(d.hasVariant[0].additionalProperty, [{ '@type': 'PropertyValue', name: 'Rücken', value: 'Latexrücken' }]);
 });
 
+// Preview 2026-12-07: In Shopify-Liquid ueberschreibt "assign i = i | plus: 0" die
+// for-Schleifenvariable nicht (LiquidJS schon) - size kam leer, name als null an.
+// Darum darf kein Snippet des JSON-LD seine Schleifenvariable neu zuweisen.
+test('JSON-LD-Snippets weisen keine for-Schleifenvariable neu zu', () => {
+  for (const datei of ['snippets/tp-sd-varianten-optionen.liquid', 'snippets/tp-product-structured-data.liquid']) {
+    const code = readFileSync(join(root, datei), 'utf8');
+    for (const [, v] of code.matchAll(/\bfor (\w+) in\b/g)) {
+      assert.doesNotMatch(code, new RegExp(`assign ${v}\\s*=`), `${datei}: Schleifenvariable ${v} wird neu zugewiesen`);
+    }
+  }
+});
+
 test('Einzelvariante (Title / Default Title): kein variesBy, kein size, kein additionalProperty', async () => {
   const p = produkt({ type: 'Zubehör', options: ['Title'], variants: [
     variante({ title: 'Default Title', options: ['Default Title'], rollenbreite: 0 }),
