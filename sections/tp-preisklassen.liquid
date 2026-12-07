@@ -42,10 +42,10 @@
     endif
     if f.type == 'price_range'
       if f.min_value.value != nil
-        assign pk_rest = pk_rest | append: '&' | append: f.min_value.param_name | append: '=' | append: f.min_value.value
+        assign pk_rest = pk_rest | append: '&' | append: f.min_value.param_name | append: '=' | append: f.min_value.value | divided_by: 100.0
       endif
       if f.max_value.value != nil
-        assign pk_rest = pk_rest | append: '&' | append: f.max_value.param_name | append: '=' | append: f.max_value.value
+        assign pk_rest = pk_rest | append: '&' | append: f.max_value.param_name | append: '=' | append: f.max_value.value | divided_by: 100.0
       endif
     else
       for av in f.active_values
