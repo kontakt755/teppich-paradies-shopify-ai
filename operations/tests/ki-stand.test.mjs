@@ -40,6 +40,26 @@ test('Codex: neuester Stand nach Ereigniszeit, nicht nach Dateizeit', () => {
   assert.equal(letzteCodexLimits(codex, JETZT).woche, 100);
 });
 
+test('Codex: viele neue Protokolle ohne rate_limits verdraengen den lesbaren Stand nicht (Fehlalarm Dez. 2026)', () => {
+  const codex = tmp();
+  const heute = path.join(codex, 'sessions', '2026', '11', '03');
+  const gestern = path.join(codex, 'sessions', '2026', '11', '02');
+  fs.mkdirSync(heute, { recursive: true });
+  fs.mkdirSync(gestern, { recursive: true });
+  // Aelterer lesbarer Stand von gestern, danach 30 Automationssitzungen ohne rate_limits.
+  const lesbar = path.join(gestern, 'lesbar.jsonl');
+  fs.writeFileSync(lesbar, `${JSON.stringify({ ...tokenZeile(55), timestamp: vorMin(600) })}\n`);
+  fs.utimesSync(lesbar, new Date(JETZT.getTime() - 600 * 60_000), new Date(JETZT.getTime() - 600 * 60_000));
+  for (let i = 0; i < 30; i += 1) {
+    const datei = path.join(heute, `leer-${i}.jsonl`);
+    fs.writeFileSync(datei, `${JSON.stringify({ timestamp: vorMin(i), payload: { type: 'message', text: 'x' } })}\n`);
+    fs.utimesSync(datei, new Date(JETZT.getTime() - i * 60_000), new Date(JETZT.getTime() - i * 60_000));
+  }
+  const l = letzteCodexLimits(codex, JETZT);
+  assert.equal(l?.woche, 55, 'der aeltere lesbare Stand wird gefunden');
+  assert.equal(bewerteCodex(l, JETZT).ok, true);
+});
+
 test('Codex ohne Protokoll, mit fremdem Format oder altem Stand: nicht lesbar, nie ok', () => {
   assert.equal(letzteCodexLimits(tmp(), JETZT), null);
   assert.equal(bewerteCodex(null, JETZT).art, 'nicht-lesbar');

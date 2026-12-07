@@ -26,13 +26,20 @@ function rolloutDateien(codexDir, jetzt) {
   }
   return dateien
     .map((d) => { try { return { d, m: fs.statSync(d).mtimeMs }; } catch { return null; } })
-    .filter(Boolean).sort((a, b) => b.m - a.m).map(x => x.d);
+    .filter(Boolean).sort((a, b) => b.m - a.m);
 }
 
-/** Letzter Kontingent-Stand aus den Codex-Protokollen; liest nur das Feld rate_limits, keine Chatinhalte. */
+/**
+ * Letzter Kontingent-Stand aus den Codex-Protokollen; liest nur das Feld rate_limits, keine Chatinhalte.
+ * Alle Protokolle der letzten drei Tage, neueste zuerst: Bis 12/2026 waren es nur die 8 neuesten, und
+ * Schuebe von Automationssitzungen ohne rate_limits verdraengten den lesbaren Stand (Fehlalarm "nicht lesbar").
+ */
+export const CODEX_MAX_DATEIEN = 400;
 export function letzteCodexLimits(codexDir, jetzt = new Date()) {
   let neuester = null;
-  for (const datei of rolloutDateien(codexDir, jetzt).slice(0, 8)) {
+  for (const { d: datei, m } of rolloutDateien(codexDir, jetzt).slice(0, CODEX_MAX_DATEIEN)) {
+    // Eine Datei, die vor dem besten Stand zuletzt geschrieben wurde, kann keinen neueren enthalten.
+    if (neuester && m < Date.parse(neuester.zeit)) break;
     const treffer = letzterStandInDatei(datei);
     // Die Dateizeit reicht nicht: spaetere Aktivitaet einer Sitzung kann einen alten Stand nach vorn holen.
     if (treffer && (!neuester || Date.parse(treffer.zeit) > Date.parse(neuester.zeit))) neuester = treffer;
