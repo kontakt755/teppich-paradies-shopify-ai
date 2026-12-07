@@ -977,6 +977,9 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 `tests/stand-datei.test.mjs`). Die Datei ist eine Zusammenfassung, **keine Regelquelle**: Regeln stehen in
 `AGENTS.md`, Aufgaben in der Werkbank. **Nur lesen aus `$TP_PRIVAT_DIR`**, nichts an Shopify, Lexware oder Gmail.
 
+- **Neuerungen und Hilfe (Inhaber 07.12.2026):** Wer dem Sekretär eine Fähigkeit gibt, die der Inhaber bemerken soll,
+  hängt in `lib/sekretaer-neuerungen.mjs` (`NEUERUNGEN`) einen Eintrag an und passt bei Bedarf `HILFE` an. `auszug-telegram`
+  meldet neue Einträge einmal (8–20 Uhr, gesammelt); „Was kannst du?“/„Hilfe“ und „Was ist neu?“ antworten ohne KI.
 - **Fotos und PDFs an den Sekretär (Inhaber 07.12.2026):** Ein Foto oder PDF im Bot-Chat (Rechnung, Lieferschein, AB,
   Aufmaß-Zettel, Visitenkarte) legt `auszug-telegram` unter `$TP_PRIVAT_DIR/sekretaer/dateien/` ab und reiht es als Frage
   ein (`lib/sekretaer-dateien.mjs`). Der Lauf `sekretaer-frage` sieht es an, ordnet es Bestellung oder Lieferant zu und

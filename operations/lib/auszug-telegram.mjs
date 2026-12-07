@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
 import { abschreiben as sprachText } from './sprache.mjs';
+import { erkenneBefehl as erkenneNeuBefehl, antwortAufBefehl, neuerungenTakt } from './sekretaer-neuerungen.mjs';
 import { endung, speichereEingang, MAX_DATEI_BYTES } from './sekretaer-dateien.mjs';
 import { leseKnopf, leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { erkenneFilterBefehl, fuehreFilterBefehlAus, filterTakt } from './sekretaer-lernen.mjs';
@@ -202,7 +203,7 @@ async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
@@ -268,7 +269,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         : `Kontoauszug abgelehnt: ${antwort.grund}. Bitte den Umsatz-Export der Commerzbank als CSV senden.`;
       if (antwort.ok) ergebnis.angenommen += 1; else ergebnis.abgelehnt += 1;
       try { await senden({ token, chatId, text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
-    } else if (m && String(m.chat?.id) === String(chatId) && ((typeof m.text === 'string' && !m.text.startsWith('/')) || m.voice || m.audio)) {
+    } else if (m && String(m.chat?.id) === String(chatId) && ((typeof m.text === 'string' && (!m.text.startsWith('/') || erkenneNeuBefehl(m.text))) || m.voice || m.audio)) {
       // Getippt oder gesprochen: zuerst das private Notizbuch (notizbuch.mjs), sonst Antwort auf die
       // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
       // Lange Antworten (z. B. mehrere Mail-Vorschauen) an Absatzgrenzen teilen, nie still abschneiden.
@@ -293,8 +294,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         };
         const liste = lies(listePfad(privat), null);
         let bestellText = null;
+        const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
-        if (notiz) {
+        if (hilfeBefehl) {
+          // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
+          ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
+          await antworte(gehoert + antwortAufBefehl(hilfeBefehl));
+        } else if (notiz) {
           let antwort;
           try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
           ergebnis.notizbuch = (ergebnis.notizbuch || 0) + 1;
@@ -356,6 +362,11 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
     if (n) ergebnis.bestellErgebnisse = n;
   } catch (e) { ergebnis.bestellFehler = String(e?.message || e).slice(0, 120); }
+  // Neuerungen des Sekretaers einmal melden (sekretaer-neuerungen.mjs). Ein Fehler hier stoppt den Abholer nicht.
+  try {
+    const n = await (neuTakt || neuerungenTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
+    if (n.gemeldet) ergebnis.neuerungen = n.gemeldet;
+  } catch (e) { ergebnis.neuerungenFehler = String(e?.message || e).slice(0, 120); }
   // Notizbuch: faellige Erinnerungen sofort, morgens die eigene Liste. Ein Fehler hier stoppt den Abholer nicht.
   try {
     const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
