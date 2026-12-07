@@ -10,6 +10,11 @@
  *       Texte, sendet per Telegram an den hinterlegten Chat und schliesst die Frage
  *   node operations/scripts/sekretaer-antwort.mjs aufgabe --datei <Arbeitsordner>/aufgabe.txt
  *       legt eine Aufgabe im privaten Notizbuch ab (wie „Aufgabe: …“ per Telegram)
+ *   node operations/scripts/sekretaer-antwort.mjs verschieben --verlauf <id[,id…]> [--ablage "04 Bestellungen"]
+ *       nimmt die genannten Gmail-Verlaeufe aus dem Posteingang, mit --ablage zusaetzlich in diese Ablage
+ *       (nur nummerierte Ablagen und "Werbung", nie "Auftrag"); hoechstens 15 je Aufruf; Journal fuer "zurueck"
+ *   node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf <id[,id…]> [--ablage "…"]
+ *       legt Verlaeufe wieder in den Posteingang (und nimmt das Label wieder ab)
  *
  * Die Textdatei muss im Arbeitsordner des Laufs liegen. Gesendet wird nur an die Chat-ID aus
  * sekretaer/telegram.json - es gibt keinen Weg, einen anderen Empfaenger zu waehlen. Der Token erscheint nie.
@@ -21,6 +26,8 @@ import { fileURLToPath } from 'node:url';
 import { arbeitsOrdner, privatDir } from '../lib/routinen.mjs';
 import { leseTelegram, sendeTelegram, teile } from '../lib/sekretaer.mjs';
 import { erkenne, fuehreAus, MAX_TEXT } from '../lib/notizbuch.mjs';
+import { verlaufVerschieben } from '../lib/imap-label.mjs';
+import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { frageAbschliessen, frageLesen, merkeLetzte, offeneFragen, schwaerzen } from '../lib/sekretaer-fragen.mjs';
 
 export const MAX_DATEI_BYTES = 12_000;
@@ -29,7 +36,7 @@ function optionen(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
-    if (!['--id', '--datei'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
+    if (!['--id', '--datei', '--verlauf', '--ablage'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
     o[k.slice(2)] = argv[i + 1];
   }
   return o;
@@ -45,6 +52,17 @@ export function leseArbeitsdatei(privat, datei) {
   const text = fs.readFileSync(d, 'utf8').trim();
   if (!text) throw new Error('Datei ist leer');
   return text;
+}
+
+/** Journal der Postfach-Aktionen (fuer "rueckgaengig" und den Nachweis), nur IDs und Ablage, keine Inhalte. */
+export const postfachJournalPfad = privat => path.join(privat, 'sekretaer', 'fragen', 'postfach-aktionen.json');
+function postfachJournal(privat, eintrag) {
+  const datei = postfachJournalPfad(privat);
+  let liste = [];
+  try { liste = JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { liste = []; }
+  liste.push(eintrag);
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(datei, `${JSON.stringify(liste.slice(-500), null, 2)}\n`, { mode: 0o600 });
 }
 
 /**
@@ -88,7 +106,19 @@ export async function main(argv, deps = {}) {
       aus(fuehreAus(privat, b, { jetzt: jetzt() }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei>');
+    if (befehl === 'verschieben' || befehl === 'zurueck') {
+      const o = optionen(rest);
+      const verlaeufe = String(o.verlauf || '').split(',').map(x => x.trim()).filter(Boolean);
+      if (!verlaeufe.length || verlaeufe.some(x => !/^[0-9a-f]{6,20}$/i.test(x))) throw new Error('--verlauf: Gmail-Verlaufs-IDs (hex), mit Komma getrennt');
+      const zug = (deps.zugangLesen || (() => lesePostfach(postfachPfad(privat))))();
+      if (!zug.zugang) throw new Error(`Kein Postfach-Zugang (${zug.hinweis || 'postfach.json'})`);
+      const zurueck = befehl === 'zurueck';
+      const r = await (deps.verschieben || verlaufVerschieben)(zug.zugang, { verlaeufe }, o.ablage ?? null, { zurueck });
+      postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: r.verschoben, fehlt: r.fehlt });
+      aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
+      return 0;
+    }
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>]');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;

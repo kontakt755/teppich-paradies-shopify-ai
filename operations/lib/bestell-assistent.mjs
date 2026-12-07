@@ -41,7 +41,17 @@ import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { leseTreffer, postfachBefund, grundAusTreffern, pruefePostfach } from './bestell-postfachabgleich.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
-import { labelSetzen } from './imap-label.mjs';
+import { verlaufVerschieben } from './imap-label.mjs';
+
+/**
+ * Inhaber 07.12.2026 („Mail in den passenden Ordner verschieben“): der ganze Verlauf der gesendeten Bestellmail
+ * bekommt die Ablage und verlaesst den Posteingang (umkehrbar). Liefert { gesetzt } wie frueher labelSetzen.
+ */
+export async function bestellVerlaufAblegen(zugang, ids, label) {
+  const r = await verlaufVerschieben(zugang, { nachrichten: ids }, label);
+  const fehlt = new Set(r.fehlt);
+  return { gesetzt: r.verschoben.length ? ids.filter(id => !fehlt.has(id)) : [] };
+}
 import { mitNurLesen } from './imap-lesen.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { GEGENPRUEFEN, leseLexikon, gegenstueck, gegenstueckText } from './gegenstueck.mjs';
@@ -332,7 +342,7 @@ export const LABEL_BESTELLUNG = '04 Bestellungen';
  * Label fehl, bleibt es als `etikettOffen` im Journal und wird beim naechsten Abgleich erneut versucht.
  * Nur im Dashboard-Dienst (einziger Schreiber von auftragsstatus.json).
  */
-export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etikett = labelSetzen, idSuchen = gmailIdsSuchen, zugangLesen = () => lesePostfach(postfachPfad(privat)) } = {}) {
+export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etikett = bestellVerlaufAblegen, idSuchen = gmailIdsSuchen, zugangLesen = () => lesePostfach(postfachPfad(privat)) } = {}) {
   const pf = bestellPfade(privat);
   const ergebnis = await mitSperre(pf.lauf, async () => {
     const journal = leseJournal(privat);

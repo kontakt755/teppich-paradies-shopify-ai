@@ -23,7 +23,7 @@
  *  - label_thread (nur Lauf postfach-entwuerfe): nur die festen Labels aus routinen.mjs.
  *  - Lauf sekretaer-frage (Stufe P2): Read und jq zusaetzlich nur in einer festen Dateiliste unter
  *    $TP_PRIVAT_DIR (FRAGE_LESEN_FREIGABEN, nie telegram.json oder Zugangsdateien); Bash nur
- *    sekretaer-antwort.mjs, date, jq; create_draft mit denselben Textregeln wie oben, aber ohne Vorpruefung des
+ *    sekretaer-antwort.mjs (auch verschieben/zurueck: nur erlaubte Ablagen, nie Loeschen), date, jq; create_draft mit denselben Textregeln wie oben, aber ohne Vorpruefung des
  *    Empfaengers (der Entwurf bleibt ein Entwurf, ein Mensch sendet) und hoechstens FRAGE_ENTWUERFE_MAX je Lauf;
  *    label_thread nur die festen Labels.
  */
