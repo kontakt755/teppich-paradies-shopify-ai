@@ -599,6 +599,10 @@
         "url": {{ tp_sd_product_url | json }},
         {%- comment -%} Marke wie in Titeln, og:site_name und Organization (sections/header.liquid): Hausware steht im Admin als "TeppichParadies" {%- endcomment -%}
         {%- assign tp_sd_marke = product_resource.vendor | replace: 'TeppichParadies', 'Teppich Paradies' -%}
+        {%- comment -%} Eigene Dachmarke (custom.dachmarke, Inhaber 2026-12-07) geht vor; ohne Feld bleibt alles wie bisher {%- endcomment -%}
+        {%- if product_resource.metafields.custom.dachmarke.value != blank -%}
+          {%- assign tp_sd_marke = product_resource.metafields.custom.dachmarke.value | strip -%}
+        {%- endif -%}
         "brand": {
           "@type": "Brand",
           "name": {{ tp_sd_marke | json }}

@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+/**
+ * Dachmarke fuer Bodenbelaege mit Eigennamen setzen (Inhaber 2026-12-07).
+ * Der Markenname steht bewusst nicht im (oeffentlichen) Repository: er kommt per --marke.
+ *
+ * Das Hersteller-Feld (vendor) bleibt unangetastet: es traegt den Eigennamen der
+ * Linie und wird im Theme als Linienkennung genutzt (Kartentitel, Restposten-
+ * Hinweis, Muster). Die Dachmarke steht deshalb im eigenen Metafeld
+ * custom.dachmarke. Das Theme gibt sie als Marke in den strukturierten Daten und
+ * als kleine Zeile ueber dem Produkttitel aus - nur wo das Feld gesetzt ist.
+ *
+ * Erfasst: aktive und Entwurfs-Produkte der Bodenbelag-Typen (BODEN_TYPEN), deren
+ * Hersteller keine echte Fremdmarke ist. Die Liste der echten Marken liegt lokal
+ * (TP_ECHTE_MARKEN, Standard ~/teppich-paradies-analyse/marke/echte-marken.json,
+ * JSON-Array mit Herstellernamen); sie enthaelt Lieferanten und gehoert nicht ins Repo.
+ *
+ * Aufruf:
+ *   node operations/scripts/marke-dachmarke.mjs --marke <Name>               # Trockenlauf
+ *   node operations/scripts/marke-dachmarke.mjs --marke <Name> --schreiben   # setzt custom.dachmarke
+ *   node operations/scripts/marke-dachmarke.mjs --entfernen                  # Rueckweg: loescht das Feld
+ *   Option: --liste (jede Zeile ausgeben)
+ * Zugang: .env.local wie alle Betriebsskripte (TP_ENV_LOCAL zeigt auf eine andere Datei).
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const NAMESPACE = 'custom';
+export const KEY = 'dachmarke';
+
+export const BODEN_TYPEN = Object.freeze([
+  'Teppichboden', 'Vinyl von der Rolle', 'Klickvinyl', 'Klebevinyl', 'Laminat', 'Parkett', 'Kork',
+  'Linoleumboden', 'Kautschukboden', 'Kunstrasen', 'Teppich nach Maß', 'Läufer nach Maß',
+  'Wohnteppich', 'Teppich', 'Sauberlauf', 'Sonderposten',
+]);
+
+export function ladeEchteMarken(datei = process.env.TP_ECHTE_MARKEN || path.join(os.homedir(), 'teppich-paradies-analyse', 'marke', 'echte-marken.json')) {
+  if (!fs.existsSync(datei)) throw new Error(`Liste der echten Marken fehlt: ${datei}`);
+  return JSON.parse(fs.readFileSync(datei, 'utf8')).map((m) => String(m).trim().toLowerCase());
+}
+
+export const istEchteMarke = (vendor, echte) => {
+  const v = String(vendor || '').trim().toLowerCase();
+  return echte.includes(v) || /-kollektion$/.test(v);
+};
+
+export function abfrageText() {
+  const typen = BODEN_TYPEN.map((t) => `product_type:"${t}"`).join(' OR ');
+  return `(${typen}) AND (status:active OR status:draft)`;
+}
+
+export function auswahl(produkte, marke, echte) {
+  const rein = [];
+  const fremd = [];
+  for (const p of produkte) {
+    if (istEchteMarke(p.vendor, echte)) fremd.push(p);
+    else if (p.dachmarke?.value !== marke) rein.push(p);
+  }
+  return { rein, fremd };
+}
+
+const LISTE = `query($nach: String, $q: String!) {
+  products(first: 250, after: $nach, query: $q) {
+    pageInfo { hasNextPage endCursor }
+    nodes { id title vendor productType status dachmarke: metafield(namespace: "${NAMESPACE}", key: "${KEY}") { id value } }
+  }
+}`;
+
+const DEFINITION = `{ metafieldDefinitions(first: 1, ownerType: PRODUCT, namespace: "${NAMESPACE}", key: "${KEY}") { nodes { id } } }`;
+const DEFINITION_ANLEGEN = `mutation { metafieldDefinitionCreate(definition: {
+  name: "Dachmarke", namespace: "${NAMESPACE}", key: "${KEY}", ownerType: PRODUCT,
+  type: "single_line_text_field",
+  description: "Eigene Handelsmarke ueber dem Linien-Eigennamen. Theme: Marke in strukturierten Daten und Zeile ueber dem Titel.",
+  access: { storefront: PUBLIC_READ }
+}) { createdDefinition { id } userErrors { message } } }`;
+const SETZEN = `mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { field message } } }`;
+const LOESCHEN = `mutation($m: [MetafieldIdentifierInput!]!) { metafieldsDelete(metafields: $m) { userErrors { field message } } }`;
+
+async function alleProdukte(proxy) {
+  const out = [];
+  let nach = null;
+  do {
+    const seite = (await proxy.execute(LISTE, { nach, q: abfrageText() }))?.products;
+    if (!seite) throw new Error('Admin API lieferte keine products.');
+    out.push(...seite.nodes);
+    nach = seite.pageInfo.hasNextPage ? seite.pageInfo.endCursor : null;
+  } while (nach);
+  return out;
+}
+
+function zaehle(liste, feld) {
+  const z = {};
+  for (const p of liste) z[p[feld]] = (z[p[feld]] || 0) + 1;
+  return Object.entries(z).sort((a, b) => b[1] - a[1]);
+}
+
+async function main(argv) {
+  const marke = argv.includes('--marke') ? argv[argv.indexOf('--marke') + 1] : '';
+  const schreiben = argv.includes('--schreiben');
+  const entfernen = argv.includes('--entfernen');
+  const { erzeugeProxy } = await import('../sync/zugang.mjs');
+  const { proxy } = await erzeugeProxy();
+  if (!proxy.live) throw new Error("kein Shopify-Zugang (.env.local)");
+
+  const produkte = await alleProdukte(proxy);
+  if (entfernen) {
+    const mit = produkte.filter((p) => p.dachmarke);
+    console.log(`Rueckweg: ${mit.length} Produkte tragen ${NAMESPACE}.${KEY}.`);
+    for (let i = 0; i < mit.length; i += 25) {
+      const teil = mit.slice(i, i + 25).map((p) => ({ ownerId: p.id, namespace: NAMESPACE, key: KEY }));
+      const r = await proxy.execute(LOESCHEN, { m: teil });
+      const f = r?.metafieldsDelete?.userErrors || [];
+      if (f.length) throw new Error(f.map((e) => e.message).join('; '));
+    }
+    const rest = (await alleProdukte(proxy)).filter((p) => p.dachmarke).length;
+    console.log(`Gegenprobe: ${rest} Produkte tragen das Feld noch.`);
+    process.exitCode = rest ? 1 : 0;
+    return;
+  }
+
+  if (!marke) throw new Error('--marke <Name> fehlt');
+  const echte = ladeEchteMarken();
+  const { rein, fremd } = auswahl(produkte, marke, echte);
+  console.log(`Bodenbelaege gesamt: ${produkte.length}`);
+  console.log(`Bekommen "${marke}": ${rein.length} (bereits gesetzt: ${produkte.length - rein.length - fremd.length})`);
+  console.log('  nach Typ:', zaehle(rein, 'productType').map(([k, n]) => `${k} ${n}`).join(', '));
+  console.log(`Bleiben bei echter Marke: ${fremd.length}`);
+  console.log('  nach Hersteller:', zaehle(fremd, 'vendor').map(([k, n]) => `${k} ${n}`).join(', '));
+  console.log(`Linien (Hersteller-Feld) unter "${marke}": ${zaehle(rein, 'vendor').length}`);
+  console.log('  ', zaehle(rein, 'vendor').map(([k]) => k).join(', '));
+  if (argv.includes('--liste')) for (const p of rein) console.log(`  ${p.status}\t${p.productType}\t${p.vendor}\t${p.title}`);
+
+  if (!schreiben) {
+    console.log('\nTrockenlauf - nichts geschrieben. Schreiben mit --schreiben (nur nach Freigabe des Inhabers).');
+    return;
+  }
+  const def = await proxy.execute(DEFINITION);
+  if (!def?.metafieldDefinitions?.nodes?.length) {
+    const r = await proxy.execute(DEFINITION_ANLEGEN);
+    const f = r?.metafieldDefinitionCreate?.userErrors || [];
+    if (f.length) throw new Error(`Definition: ${f.map((e) => e.message).join('; ')}`);
+    console.log('Metafeld-Definition angelegt.');
+  }
+  for (let i = 0; i < rein.length; i += 25) {
+    const teil = rein.slice(i, i + 25).map((p) => ({ ownerId: p.id, namespace: NAMESPACE, key: KEY, type: 'single_line_text_field', value: marke }));
+    const r = await proxy.execute(SETZEN, { m: teil });
+    const f = r?.metafieldsSet?.userErrors || [];
+    if (f.length) throw new Error(f.map((e) => `${e.field}: ${e.message}`).join('; '));
+  }
+  const nachher = auswahl(await alleProdukte(proxy), marke, echte);
+  console.log(`Gegenprobe: ${nachher.rein.length} Produkte ohne "${marke}" (erwartet 0).`);
+  process.exitCode = nachher.rein.length ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(1); });
+}
