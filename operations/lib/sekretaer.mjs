@@ -248,6 +248,7 @@ async function ladeModul(name, deps) {
     if (name === 'bestellAssistent') return await import('./bestell-assistent.mjs');
     if (name === 'versand') return await import('./versand-vorbereitung.mjs');
     if (name === 'zuschnitt') return await import('./zuschnitt-bitte.mjs');
+    if (name === 'kunden') return await import('./kunden-nachhaken.mjs');
   } catch { /* Modul noch nicht in main */ }
   return null;
 }
@@ -362,11 +363,12 @@ export function posteingangZeile(privat, jetzt = new Date()) {
  *   { zeilen: [{ zeile, sofort }], ...Zaehler }
  */
 export async function sammleAbschnitte({ privat, jetzt = new Date() }, deps = {}) {
-  const [ba, ve, zu] = await Promise.all([ladeModul('bestellAssistent', deps), ladeModul('versand', deps), ladeModul('zuschnitt', deps)]);
-  const [b, v, z] = await Promise.all([
+  const [ba, ve, zu, ku] = await Promise.all([ladeModul('bestellAssistent', deps), ladeModul('versand', deps), ladeModul('zuschnitt', deps), ladeModul('kunden', deps)]);
+  const [b, v, z, k] = await Promise.all([
     rufe(ba, 'vorschlaegeFuerBericht', privat, jetzt),
     rufe(ve, 'versandFuerBericht', privat, jetzt),
     rufe(zu, 'zuschnittFuerBericht', privat, jetzt),
+    rufe(ku, 'nachhakenFuerBericht', privat, jetzt),
   ]);
   let aktivBestellen = null;
   try { aktivBestellen = typeof ba?.leseKonfig === 'function' ? ba.leseKonfig(privat).aktiv === true : null; } catch { aktivBestellen = null; }
@@ -376,6 +378,8 @@ export async function sammleAbschnitte({ privat, jetzt = new Date() }, deps = {}
     entscheiden: b && !b.veraltet ? entscheidenAbschnitt(b, aktivBestellen) : null,
     versand: v ? versandAbschnitt(v) : null,
     zuschnitt: z ? zuschnittAbschnitt(z) : null,
+    // Nur im Tagesbericht (8 Uhr), siehe baueBericht - Kunden mit Stufe nachhaken/problem.
+    nachhaken: k?.zeilen?.length ? { zeilen: zeilenAus(k.zeilen) } : null,
     posteingang,
   };
 }
@@ -384,8 +388,11 @@ const ABSCHNITTE = [
   ['entscheiden', 'Zu entscheiden'],
   ['versand', 'Heute versenden'],
   ['zuschnitt', 'Zuschnitt'],
+  ['nachhaken', 'Kunden nachhaken'],
 ];
 const alleZeilen = abschnitte => ABSCHNITTE.flatMap(([k]) => abschnitte?.[k]?.zeilen || []);
+// Die Morgenliste (nachhaken) steht nur im Tagesbericht und ist nie selbst ein Grund, zwischendurch zu senden.
+const sendeZeilen = abschnitte => ABSCHNITTE.filter(([k]) => k !== 'nachhaken').flatMap(([k]) => abschnitte?.[k]?.zeilen || []);
 
 // --- Entscheiden und Formatieren ----------------------------------------------
 
@@ -415,7 +422,7 @@ export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], a
   const bekannt = bekanntMap(zuletzt);
   const neueBefunde = befunde.filter(b => !bekannt.has(b.key));
   // Hilfezeilen („Antwort: B3 ja …“) sind nie selbst ein Grund zu senden.
-  const neueZeilen = alleZeilen(abschnitte).filter(x => !x.hilfe && zeileNeu(x, zuletzt));
+  const neueZeilen = sendeZeilen(abschnitte).filter(x => !x.hilfe && zeileNeu(x, zuletzt));
   const eskalation = neueBefunde.some(b => b.sofort === true) || neueZeilen.some(x => x.sofort);
   const erledigt = zuletzt?.slots?.datum === z.datum ? zuletzt.slots.stunden || [] : [];
   const faellig = WERKTAGE.includes(z.wochentag) && !RUHE_STUNDEN.includes(z.stunde);
@@ -452,6 +459,8 @@ export function baueBericht({ befunde = [], neueBestellungen = [], belegZeile = 
   let punkte = 0;
 
   for (const [k, titel] of ABSCHNITTE) {
+    // Morgenliste: einmal am Tag im Tagesbericht, nie in Zwischenberichten oder SOFORT.
+    if (k === 'nachhaken' && art !== 'tag') continue;
     const alle = abschnitte?.[k]?.zeilen || [];
     let zeilen = alle.filter(x => !x.hilfe);
     if (art === 'sofort') zeilen = zeilen.filter(x => x.sofort && zeileNeu(x, zuletzt));

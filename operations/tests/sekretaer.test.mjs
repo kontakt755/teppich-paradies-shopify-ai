@@ -309,7 +309,7 @@ const FAKE = {
   versand: { versandFuerBericht: () => ({ heuteVersenden: [{ zeile: 'V1060: Paket gepackt, GLS buchen' }], wartetAufNummer: [{ zeile: 'V1058: wartet auf Sendungsnummer' }], gebucht: [{ zeile: 'x' }] }) },
   zuschnitt: { zuschnittFuerBericht: () => ({ gesendetHeute: 1, offen: [{ zeile: 'Z1062: 2 Bahnen zuschneiden' }] }) },
 };
-const OHNE_MODULE = { module: { bestellAssistent: null, versand: null, zuschnitt: null }, posteingang: () => null };
+const OHNE_MODULE = { module: { bestellAssistent: null, versand: null, zuschnitt: null, kunden: null }, posteingang: () => null };
 
 test('Bündel enthält die Abschnitte aus den Modulen in fester Reihenfolge, Stehendes nur um 8 Uhr mit Alter', async () => {
   const abschnitte = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: FAKE, posteingang: () => 'Posteingang: Liste folgt' });
@@ -351,8 +351,8 @@ test('Bündel enthält die Abschnitte aus den Modulen in fester Reihenfolge, Ste
 
 test('fehlende oder kaputte Module: Abschnitt fällt still weg, der Rest läuft', async () => {
   const leer = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, OHNE_MODULE);
-  assert.deepEqual(leer, { entscheiden: null, versand: null, zuschnitt: null, posteingang: null });
-  const wirft = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: { bestellAssistent: { vorschlaegeFuerBericht: () => { throw new Error('kaputt Erika'); } }, versand: {}, zuschnitt: FAKE.zuschnitt }, posteingang: () => { throw new Error('x'); } });
+  assert.deepEqual(leer, { entscheiden: null, versand: null, zuschnitt: null, nachhaken: null, posteingang: null });
+  const wirft = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: { bestellAssistent: { vorschlaegeFuerBericht: () => { throw new Error('kaputt Erika'); } }, versand: {}, zuschnitt: FAKE.zuschnitt, kunden: null }, posteingang: () => { throw new Error('x'); } });
   assert.equal(wirft.entscheiden, null);
   assert.equal(wirft.versand, null, 'Modul ohne die erwartete Funktion');
   assert.equal(wirft.zuschnitt.zeilen.length, 1);

@@ -205,6 +205,9 @@ function mitEingabepruefung(fn) {
   }
 }
 
+/** Filterknoepfe der Kundenliste ('' = alle) - Zahlen dazu liefert kundenSuche() mit. */
+const KUNDEN_FILTER = Object.freeze(['', 'in_arbeit', 'fertig', 'rueckruf_offen', 'muster', 'test']);
+
 /** Laedt und bereitet orders.json auf (dieselbe Logik wie einkaufBestellungen()); null wenn nicht vorhanden/kaputt. */
 function ladeBestellModell(dir) {
   const file = path.join(dir, 'bestelluebersicht', 'orders.json');
@@ -1651,9 +1654,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Kundenliste (Inhabervorgabe) - gefiltert/sortiert wie alleKunden().
       // Ab zwei Zeichen bleibt es Freitextsuche, mit demselben Filter drauf.
       const q2 = String(q ?? '').trim();
-      const roh = q2.length >= 2
-        ? sucheKunden(modell, q2, { statusAlle, einkaufText: this._positionSuchtext() }).map(k => kundenListenEintrag(k, { statusAlle })).filter(passtZuKundenFilter(filter))
-        : alleKunden(modell, { statusAlle, filter });
+      // Ungefiltert: Grundlage fuer die Liste (Suche) und fuer die Zahlen auf den Filterknoepfen.
+      const ungefiltert = q2.length >= 2
+        ? sucheKunden(modell, q2, { statusAlle, einkaufText: this._positionSuchtext() }).map(k => kundenListenEintrag(k, { statusAlle }))
+        : kundenIndex(modell, { statusAlle }).map(k => kundenListenEintrag(k, { statusAlle }));
+      const roh = q2.length >= 2 ? ungefiltert.filter(passtZuKundenFilter(filter)) : alleKunden(modell, { statusAlle, filter });
       const stamm = stammKontakte(dir);
       // Additiv: der dringendste naechste Schritt je Kunde (Zeitleiste) - fuer Listen und die Heute-Seite.
       const zl = zeitleisten(dir, modell, statusAlle);
@@ -1671,7 +1676,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         .filter(passtZuKundenFilter(filter))
         .filter(t => q2.length < 2 || kontaktPasst([t.name, t.email, t.telefon, t.ort], q2));
       const treffer = [...ausBestellungen, ...nurStamm];
-      return { verfuegbar: true, treffer, gesamt: treffer.length };
+      // Zahlen je Filterknopf (Inhaber 07.12.2026) - dieselbe Filterlogik wie die Liste, zur aktuellen Suche.
+      const stammAlle = stammOhneBestellung(dir, new Set(kundenIndex(modell, { statusAlle }).map(k => k.key)))
+        .filter(t => q2.length < 2 || kontaktPasst([t.name, t.email, t.telefon, t.ort], q2));
+      const zahlen = Object.fromEntries(KUNDEN_FILTER.map(f => [f || 'alle',
+        ungefiltert.filter(passtZuKundenFilter(f)).length + stammAlle.filter(passtZuKundenFilter(f)).length]));
+      return { verfuegbar: true, treffer, gesamt: treffer.length, zahlen };
     },
 
     /** Kunden-Detailansicht: Kontakt, Anschriften, alle Bestellungen mit Positionen. */
