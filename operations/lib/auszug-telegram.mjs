@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
 import { abschreiben as sprachText } from './sprache.mjs';
-import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
+import { leseKnopf, leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { erkenneFilterBefehl, fuehreFilterBefehlAus, filterTakt } from './sekretaer-lernen.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
@@ -206,12 +206,28 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
   let offset = leseOffset(privat);
-  const updates = await api(holen, token, 'getUpdates', { offset, timeout: 0, allowed_updates: ['message'] });
+  const updates = await api(holen, token, 'getUpdates', { offset, timeout: 0, allowed_updates: ['message', 'callback_query'] });
   const ergebnis = { schritt: 'abgeholt', angenommen: 0, abgelehnt: 0, uebergangen: 0, offset };
   let neueFragen = 0;
   for (const u of updates || []) {
     const m = u.message;
-    if (m && String(m.chat?.id) === String(chatId) && m.document) {
+    const cq = u.callback_query;
+    if (cq && String(cq.message?.chat?.id) === String(chatId)) {
+      // Knopf unter der Posteingang-Liste (posteingang-fragen.mjs, listenKnoepfe).
+      const liste = lies(listePfad(privat), null);
+      const r = leseKnopf(cq.data, liste);
+      let kurz = 'Unbekannter Knopf';
+      if (r?.veraltet) kurz = 'Diese Liste ist schon abgelöst';
+      else if (r) {
+        if (r.antworten.length) merkeAntworten(privat, r.antworten, { nachricht: cq.message?.message_id, volltext: `Knopf: ${cq.data.split(':')[2]}` });
+        ergebnis.posteingang = (ergebnis.posteingang || 0) + r.antworten.length;
+        kurz = 'Verstanden';
+        try { await senden({ token, chatId, text: bestaetigung(r) }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+      }
+      try { await api(holen, token, 'answerCallbackQuery', { callback_query_id: cq.id, text: kurz }); } catch { /* nur die Sanduhr */ }
+      // Knoepfe nach dem Tippen entfernen, damit nichts doppelt ankommt.
+      if (r && !r.veraltet) { try { await api(holen, token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch { /* Anzeige */ } }
+    } else if (m && String(m.chat?.id) === String(chatId) && m.document) {
       const d = m.document;
       let antwort;
       const name = String(d.file_name || '');

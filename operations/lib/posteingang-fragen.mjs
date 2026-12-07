@@ -323,3 +323,28 @@ export function trageErledigtEin(privat, ergebnisse, { jetzt = new Date() } = {}
   const kopf = `Posteingang: ${gut} erledigt${entwuerfe ? ` (${entwuerfe} Entwürfe liegen bereit)` : ''}, ${probleme.length} Problem${probleme.length === 1 ? '' : 'e'}`;
   return probleme.length ? `${kopf}:\n${probleme.join('\n')}` : kopf;
 }
+
+/**
+ * Knoepfe unter der Liste (Inhaber 07.12.2026): ein Tippen statt Diktat. callback_data traegt die
+ * Kennung der Liste, damit ein alter Knopf nie auf eine neuere Liste wirkt (Telegram: hoechstens 64 Byte).
+ */
+export const KNOPF_TEXT = { ablage: 'Ablegen passt', alle: 'alle ja', spaeter: 'alle später' };
+export const listenKennung = liste => Number(new Date(liste?.erstellt || 0)).toString(36);
+
+export function listenKnoepfe(liste) {
+  const punkte = liste?.punkte || [];
+  if (!punkte.length) return null;
+  const id = listenKennung(liste);
+  const reihe = [];
+  if (punkte.some(p => p.ablage)) reihe.push({ text: '✓ Ablegen passt', callback_data: `pe:${id}:ablage` });
+  reihe.push({ text: '✓ Alle Vorschläge', callback_data: `pe:${id}:alle` });
+  return [reihe, [{ text: 'Später', callback_data: `pe:${id}:spaeter` }]];
+}
+
+/** Knopfdruck lesen. @returns {{ antworten, unklar } | { veraltet: true } | null} */
+export function leseKnopf(daten, liste) {
+  const m = /^pe:([0-9a-z]+):(ablage|alle|spaeter)$/.exec(String(daten || ''));
+  if (!m) return null;
+  if (!liste?.punkte?.length || m[1] !== listenKennung(liste)) return { veraltet: true };
+  return leseAntwort(KNOPF_TEXT[m[2]], liste);
+}

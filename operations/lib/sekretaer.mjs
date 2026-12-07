@@ -619,13 +619,13 @@ export function leseTelegram(privat, { stat = fs.statSync, lies = fs.readFileSyn
 }
 
 /** Telegram Bot API sendMessage; wirft einen Fehler ohne Token. */
-export async function sendeTelegram({ token, chatId, text }, { holen = globalThis.fetch } = {}) {
+export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { holen = globalThis.fetch } = {}) {
   let antwort;
   try {
     antwort = await holen(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, TELEGRAM_MAX_ZEICHEN), disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, TELEGRAM_MAX_ZEICHEN), disable_web_page_preview: true, ...(knoepfe ? { reply_markup: { inline_keyboard: knoepfe } } : {}) }),
       signal: AbortSignal.timeout(TELEGRAM_ZEITLIMIT_MS),
     });
   } catch (e) {
