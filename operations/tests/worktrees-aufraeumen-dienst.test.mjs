@@ -102,7 +102,11 @@ test('Stand der Routine: eingerichtet und gestoert erscheint in routinenStand, n
   const privat = privatOrdner();
   const agents = privatOrdner();
   assert.deepEqual(routinenStand(privat, { jetzt: JETZT, agentsDir: agents }).filter(r => r.id === 'worktrees-aufraeumen'), []);
-  fs.writeFileSync(path.join(agents, 'net.teppich-paradies.worktrees-aufraeumen.plist'), '<plist/>');
+  const plist = path.join(agents, 'net.teppich-paradies.worktrees-aufraeumen.plist');
+  fs.writeFileSync(plist, '<plist/>');
+  // Einrichtung fest auf JETZT: mit dem echten Dateidatum lag sie ab 2026-12-07
+  // nach dem geprueften Zeitpunkt (JETZT + 9 Tage), der Test kippte mit dem Kalender.
+  fs.utimesSync(plist, JETZT, JETZT);
   const r = routinenStand(privat, { jetzt: new Date(JETZT.getTime() + 9 * 86_400_000), agentsDir: agents }).find(x => x.id === 'worktrees-aufraeumen');
   assert.equal(r.stumm, true, '9 Tage ohne Lauf nach der Einrichtung gelten als Ausfall');
 });
