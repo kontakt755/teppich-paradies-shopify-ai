@@ -1422,6 +1422,9 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte-unter > small { display: inline; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip { position: static; display: inline; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__knopf { display: inline-flex; justify-content: center; vertical-align: -5px; min-width: 24px; min-height: 24px; padding: 0; color: var(--tp-muted, #595959); text-decoration: none; }
+  /* Sichtbar 24 px, Trefferflaeche 44 x 44 px ueber ::after (nur Tippflaeche, Layout unveraendert). */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__knopf { position: relative; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__knopf::after { content: ""; position: absolute; inset: -10px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__knopf:hover { color: var(--tp-ink, #1d1a17); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-tip__text { left: 8px; right: 8px; width: auto; bottom: calc(100% - 4px); font-weight: 400; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-zubehoer .tp-rwc-extra > .tp-rwc-note { margin: 0 0 8px 30px; }
