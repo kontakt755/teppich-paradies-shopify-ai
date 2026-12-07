@@ -709,7 +709,7 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
     if (!option) return { ok: false, text: `${kennung}: ${befehl.aktion === 'option' ? `Alternative ${befehl.option} gibt es nicht` : `Den Weg „${befehl.weg}“ gibt es hier nicht`}. Möglich: ${v.optionen.map(o => `${o.nr}) ${o.label}`).join(' ')}` };
     const gezeigt = leseGemeldetDatei(privat).gemeldet[v.schluessel];
     if (!gezeigt || typeof gezeigt === 'string' || !gezeigt.staende?.includes(option.stand)) {
-      return { ok: false, text: `${kennung}: Der Vorschlag hat sich seit meiner Nachricht geändert (oder ich habe ihn noch nicht gezeigt). Nichts bestellt – die neue Fassung kommt mit der nächsten Meldung.` };
+      return { ok: false, ungezeigt: true, option: option.nr, text: `${kennung}: Der Vorschlag hat sich seit meiner Nachricht geändert (oder ich habe ihn noch nicht gezeigt). Nichts bestellt – die neue Fassung kommt mit der nächsten Meldung.` };
     }
     const konfig = leseKonfig(privat);
     if (!konfig.aktiv) return { ok: false, text: `Automatisches Bestellen ist noch ausgeschaltet${konfig.fehler ? ` (${konfig.fehler})` : ''}. ${kennung} bitte selbst bestellen.` };

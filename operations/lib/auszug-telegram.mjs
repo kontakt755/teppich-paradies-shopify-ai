@@ -53,7 +53,19 @@ export function bestellAntwort(ba, privat, text, jetzt) {
       try { const vs = ba.mailVorschau(privat, { nr: b.nr, option: b.option }); zeilen.push(vs.text); if (vs.ok && vs.stand) gezeigt.push(vs); } catch (e) { zeilen.push(`${b.kennung}: Vorschau nicht möglich (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
       continue;
     }
-    try { zeilen.push(ba.merkeEntscheidung(privat, b, { jetzt }).text); } catch (e) { zeilen.push(`${b.kennung}: nicht gespeichert (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
+    try {
+      const r = ba.merkeEntscheidung(privat, b, { jetzt });
+      if (!r.ok && r.ungezeigt && typeof ba.mailVorschau === 'function') {
+        // Statt Sackgasse (07.12.): die aktuelle Fassung gleich zeigen; das naechste „ja“ bestellt sie.
+        const vs = ba.mailVorschau(privat, { nr: b.nr, option: r.option ?? 1 });
+        if (vs.ok && vs.stand) {
+          zeilen.push(`${b.kennung}: Die Bestellung hat sich seit meiner letzten Meldung geändert. Nichts bestellt. Hier die aktuelle Fassung – zum Bestellen noch einmal „${b.kennung} ja“ schicken.\n\n${vs.text}`);
+          gezeigt.push(vs);
+          continue;
+        }
+      }
+      zeilen.push(r.text);
+    } catch (e) { zeilen.push(`${b.kennung}: nicht gespeichert (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
   }
   for (const u of r.unklar) zeilen.push(`${u.grund} Nichts bestellt.`);
   // Erst nach allen Befehlen: ein „ja“ in derselben Nachricht gilt nie fuer die eben gezeigte Fassung.
