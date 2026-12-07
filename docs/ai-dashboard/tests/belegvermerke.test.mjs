@@ -588,3 +588,25 @@ test('Direktbuchung ueber die Avisierung an den Kunden: ohne vermerktes Lieferzi
   assert.deepEqual(direkt([avis('a1')], k([ware('l1', { eintrag: { status: 'raus' } })])), [], 'schon raus');
   assert.deepEqual(direkt([avis('a1'), beleg('s1', 'storno', ['1001'], { lieferant: 'A' })], k()), [], 'Storno offen');
 });
+
+test('Direktbuchung und Vermerk: Meterware mit deutlich weniger als bestellt ist Teilmenge, auch in der lockeren Fassung', async () => {
+  const { planeDirektBuchungen } = await import('../lib/belegvermerke.mjs');
+  const r = extra => beleg('r9', 'rechnung', ['1001'], { datum: '2026-12-03T10:00:00.000Z', pdf: { am: 'x', v: 2, anKunde: true, lieferPlz: ['16515', '45772'] }, ...extra });
+  const offen = (id, extra = {}) => pos(id, { eintrag: null, route: 'SUPPLIER_TO_TP', ...extra });
+  const k = positionen => [auftrag('1001', positionen, { datum: '2026-11-22T10:00:00Z', plz: '45772' })];
+  const zeile = (menge, einheit) => ({ preise: { positionen: [{ artikel: 'SKU-l1', menge, einheit }] } });
+  const direkt = (belege, kand) => planeDirektBuchungen({ belege, kandidaten: kand, stammdaten: STAMM, plan: planeVermerke({ belege, kandidaten: kand, stammdaten: STAMM }) });
+  const kand = () => k([offen('l1', { mengeBestellt: 20 })]);
+  for (const einheit of ['m2', 'm\u00b2', 'lfm', 'm']) {
+    assert.deepEqual(direkt([r(zeile(10, einheit))], kand()), [], `10 von 20 ${einheit} = Teilmenge`);
+    const v = planeVermerke({ belege: [r(zeile(10, einheit))], kandidaten: kand(), stammdaten: STAMM });
+    assert.deepEqual(v.setzen, [], `Vermerk: 10 von 20 ${einheit} = Teilmenge`);
+  }
+  // Kleine Abweichung (Rundung, Zuschnitt) und volle Menge buchen weiter; ohne lesbare Menge bleibt die lockere Fassung locker.
+  assert.equal(direkt([r(zeile(19.8, 'm2'))], kand()).length, 1);
+  assert.equal(direkt([r(zeile(20, 'm2'))], kand()).length, 1);
+  assert.equal(direkt([r(zeile(null, 'm2'))], kand()).length, 1);
+  // Stueck bleibt exakt, streng bleibt streng.
+  assert.deepEqual(direkt([r(zeile(19, 'STK'))], k([offen('l1', { mengeBestellt: 20 })])), []);
+  assert.deepEqual(planeDirektBuchungen({ belege: [r(zeile(19.8, 'm2'))], kandidaten: kand(), stammdaten: STAMM, plan: null, streng: true }), []);
+});

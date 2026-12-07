@@ -98,6 +98,9 @@ const MUSTER = {
   // Reine Gutschrift/Kreditnote: kein Lieferbeleg. Steht daneben "Rechnung" oder "Faktura" ("Rechnung/Kreditnote"), ist es der Rechnungskopf.
   gutschrift: /gutschrift|kreditnote|credit ?note|creditnota/,
   rechnungsWort: /rechnung|faktura|invoice|factuur/,
+  // Gutschrift im Kopf, auch mit Bezug auf eine Rechnung ("Gutschrift zur Rechnung 4711"); echte Doppelkoepfe nicht.
+  gutschriftStark: /gutschrift|kreditnote|credit ?note|creditnota|rechnungskorrektur|stornorechnung/,
+  doppelkopf: /rechnung\s*[\/+&]\s*(gutschrift|kreditnote)|(gutschrift|kreditnote)\s*[\/+&]\s*rechnung|rechnung[^\n]{0,30}\s(und|mit)\s+(gutschrift|kreditnote)/,
   ab: /auftragsbest|auftr\.?\s*-?\s*best|order ?confirmation|orderbevestiging|bestellbest|bestaetigung|\bab\b|\bauftrag[_ ]?\d|confirmation de commande/,
   angebot: /\bangebot|offerte|quotation/,
 };
@@ -119,7 +122,7 @@ export function klassifiziere(mail, { eigeneDomain = 'teppich-paradies.net' } = 
   if (MUSTER.storno.test(kopf) || MUSTER.storno.test(text)) return { art: 'storno', grund: 'Storno oder nicht lieferbar' };
   if (MUSTER.lieferschein.test(kopf)) return { art: 'lieferschein', grund: 'Lieferschein im Betreff/Anhang' };
   if (MUSTER.avis.test(kopf)) return { art: 'avis', grund: 'Liefertermin angekündigt' };
-  if (MUSTER.gutschrift.test(kopf) && !MUSTER.rechnungsWort.test(kopf)) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
+  if (MUSTER.gutschriftStark.test(kopf) && !MUSTER.doppelkopf.test(kopf)) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
   if (MUSTER.rechnung.test(kopf)) return { art: 'rechnung', grund: 'Rechnung' };
   if (MUSTER.ab.test(kopf)) return { art: 'ab', grund: 'Auftragsbestätigung' };
   if (MUSTER.angebot.test(kopf)) return { art: 'ignorieren', grund: 'Angebot, kein Beleg' };

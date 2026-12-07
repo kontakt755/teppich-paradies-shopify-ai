@@ -141,6 +141,13 @@ export function avisTerminNah(beleg) {
 
 const gleich = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const STUECK = /^(st|stk|stck|stueck|pce|pcs|ea)$/i;
+// Meterware (m2, lfm, m): Rundung und Zuschnitt erlauben eine kleine Abweichung nach unten, alles darunter ist eine Teilmenge.
+const MENGEN_TOLERANZ = 0.02;
+/** Sicher gelesene Belegmenge, die deutlich unter der bestellten liegt. Ohne lesbare Menge: false (die Aufrufer entscheiden). */
+function zuWenig(z, p) {
+  if (!Number.isFinite(z?.menge) || !Number.isFinite(p?.mengeBestellt)) return false;
+  return STUECK.test(String(z.einheit || '')) ? z.menge < p.mengeBestellt : z.menge < p.mengeBestellt * (1 - MENGEN_TOLERANZ);
+}
 const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
 
 /**
@@ -250,7 +257,7 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
         if (p.sku && positionen.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) { halt('mehrere Positionen tragen dieselbe Artikelnummer'); continue; }
         const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) : null;
         if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
-        if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
+        if (zuWenig(z, p)) { halt('Teilmenge: weniger als bestellt'); continue; }
         menge = Number.isFinite(z.menge) ? z.menge : null;
         // Nur eine Belegzeile mit mindestens der bestellten Menge belegt "alles da" - Voraussetzung fuers stille Abhaken.
         mengeGeprueft = menge !== null && Number.isFinite(p.mengeBestellt) && menge >= p.mengeBestellt;
@@ -444,7 +451,8 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
       // Der Beleg nennt Zeilen, aber keine zu dieser Position: nicht buchen (Codex-Review #2640).
       if (!z) return false;
       if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
-      return STUECK.test(String(z.einheit || '')) || streng ? z.menge >= p.mengeBestellt : true;
+      if (zuWenig(z, p)) return false;
+      return streng ? z.menge >= p.mengeBestellt : true;
     };
     if (!ware.every(mengeOk)) continue;
     const dazu = (k.positionen || []).filter(p => offen(p) && p.eigenleistung);

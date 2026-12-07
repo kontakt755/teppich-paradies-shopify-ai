@@ -99,3 +99,15 @@ test('Nachlauf-Skript: Trockenlauf zaehlt, schreibt nichts; --schreiben-Logik er
   assert.deepEqual(d.belege.a.entscheidung, { art: 'kein_shop' });
   assert.equal(d.belege.b.art, 'ab');
 });
+
+test('Gutschrift mit Bezug auf eine Rechnung ist keine Rechnung; echter Doppelkopf bleibt Rechnung', () => {
+  const m = betreff => klassifiziere({ von: 'x@lieferant-a.example', betreff, text: '', anhaenge: ['a.pdf'] }).art;
+  assert.equal(m('Gutschrift zur Rechnung 4711'), 'beleg');
+  assert.equal(m('Credit note for invoice 12'), 'beleg');
+  assert.equal(m('Rechnungskorrektur zu Rechnung 5'), 'beleg');
+  assert.equal(m('Stornorechnung 9'), 'beleg');
+  assert.equal(m('Rechnung/Gutschrift 88'), 'rechnung');
+  assert.equal(m('Gutschrift / Rechnung 88'), 'rechnung');
+  assert.equal(m('Rechnung R1 mit Gutschrift'), 'rechnung');
+  assert.equal(m('Rechnung 4711'), 'rechnung');
+});
