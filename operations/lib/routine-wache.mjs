@@ -23,7 +23,7 @@
  *  - label_thread (nur Lauf postfach-entwuerfe): nur die festen Labels aus routinen.mjs.
  *  - Lauf sekretaer-frage (Stufe P2): Read und jq zusaetzlich nur in einer festen Dateiliste unter
  *    $TP_PRIVAT_DIR (FRAGE_LESEN_FREIGABEN, nie telegram.json oder Zugangsdateien); Bash nur
- *    sekretaer-antwort.mjs, date, jq; create_draft mit denselben Textregeln wie oben, aber ohne Vorpruefung des
+ *    sekretaer-antwort.mjs (auch verschieben/zurueck: nur erlaubte Ablagen, nie Loeschen), date, jq; create_draft mit denselben Textregeln wie oben, aber ohne Vorpruefung des
  *    Empfaengers (der Entwurf bleibt ein Entwurf, ein Mensch sendet) und hoechstens FRAGE_ENTWUERFE_MAX je Lauf;
  *    label_thread nur die festen Labels.
  */
@@ -295,6 +295,32 @@ function entwurfTextFehler(e) {
 export function entwurfNurTextAbgelehnt(a) {
   if (a?.werkzeug !== GMAIL_ENTWURF || !a.eingabe) return false;
   return Boolean(entwurfTextFehler(a.eingabe)) && !entwurfZielFehler(a.eingabe);
+}
+
+/**
+ * Lauf sekretaer-frage: ein abgelehnter Bash-Befehl ist harmlos, wenn er nur am Format scheiterte (Pipe, grep …)
+ * und jeder Pfad darin ohnehin lesbar waere (feste Liste oder Arbeitsordner). Ein Griff nach telegram.json,
+ * Zugangs- oder Passwortdateien bleibt eine Stoerung (Codex #2726).
+ */
+export function frageBashHarmlos(a, { privat, arbeit }) {
+  if (a?.werkzeug !== 'Bash' || typeof a.befehl !== 'string') return false;
+  if (/[\r\n\0\t\v\f]/.test(a.befehl)) return false;
+  const b = a.befehl.trim();
+  // Nur lesende Werkzeuge am Anfang, nichts Ausfuehrendes oder Schreibendes irgendwo im Befehl.
+  if (!/^(?:jq|grep|cat|head|tail)\s/.test(b)) return false;
+  if (/[;&><`$]/.test(b)) return false;
+  // Ausserhalb zitierter Filter keine Verkettung: genau ein Befehl (Codex #2726 Runde 4: `| truncate`, `| dd`).
+  const ohneZitate = b.replace(/'[^']*'|"[^"]*"/g, ' ');
+  if (/['"|\\(){}*?\[\]!~#]/.test(ohneZitate)) return false;
+  // Positivliste je Wort ausserhalb der Zitate: Befehl, Optionen, Pfade, schlichte Woerter - sonst nichts.
+  const woerterAussen = ohneZitate.trim().split(/ +/);
+  if (!woerterAussen.slice(1).every(w => /^(?:-{1,2}[A-Za-z][A-Za-z-]*|\/[\w./äöüÄÖÜß-]+|[\w.äöüÄÖÜß-]+)$/.test(w))) return false;
+  if (/\b(?:rm|mv|cp|tee|sh|bash|zsh|xargs|python3?|node|perl|ruby|env|input|inputs|debug|stderr|curl|wget|nc|ssh|open|osascript)\b/i.test(b)) return false;
+  if (/(?:^|\s)(?:-n|--null-input|-f|--from-file|--rawfile|--slurpfile|--args|--jsonargs|-r?f)\b/.test(b) && /^jq\s/.test(b)) return false;
+  if (/telegram|postfach\.json|passwort|zugang|token|\.env|\.ssh|secret/i.test(b)) return false;
+  const pfade = a.befehl.match(/(?:~|\/)[^\s'"|;&<>()]+/g) || [];
+  if (!pfade.length) return false;
+  return pfade.every(p => frageLesbar(p.replace(/^~/, os.homedir()), privat) || innerhalb(p, arbeit));
 }
 
 /** Merkmal einer Adresse: Der Vergleich braucht die Adresse nicht im Klartext. */

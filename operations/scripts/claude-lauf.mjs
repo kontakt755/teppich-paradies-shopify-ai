@@ -38,7 +38,7 @@ import {
   nimmSperre, sperrPfad, sperrAlterMs, neuerSammler, sammle, abschliessen, pruefeWerkzeuge,
   mcpSperren, harmloseAblehnung, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
 } from '../lib/routinen.mjs';
-import { entwurfNurTextAbgelehnt, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
+import { entwurfNurTextAbgelehnt, frageBashHarmlos, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
 import { musterAbsagenLauf } from './muster-absagen.mjs';
 import { musterEntwurfLauf } from './muster-entwurf.mjs';
@@ -589,7 +589,8 @@ async function sekretaerFrageLauf(a, o, deps) {
     try { r = await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: new Date().toISOString() }; aus(`${teil.id}: FEHLER ${e.message}`); }
     // Ein abgelehnter Entwurfstext oder Scratchpad-Zugriff ist keine Stoerung, wenn die Fragen trotzdem beantwortet sind.
     const rest = offen().filter(f => fragen.some(x => x.id === f.id));
-    if (r.art === 'abgelehnt') r = harmloseAblehnung(r, rest.length === 0, entwurfNurTextAbgelehnt);
+    // Ein von der Wache abgelehnter Bash-Befehl ist nicht gelaufen: bei beantworteten Fragen keine Stoerung (Test 07.12.: jq/grep).
+    if (r.art === 'abgelehnt') r = harmloseAblehnung(r, rest.length === 0, a => entwurfNurTextAbgelehnt(a) || frageBashHarmlos(a, { privat, arbeit: arbeitsOrdner(privat, 'sekretaer-frage') }));
     if (r.ok && rest.length) r = { ...r, ok: false, art: 'nicht-beantwortet', meldung: `${rest.length} von ${fragen.length} Frage(n) nicht beantwortet · ${r.meldung}` };
     letzter = r;
     // Nach zu vielen Versuchen: kurze Absage statt Stille, Frage schliessen (nie endlos wiederholen).

@@ -308,6 +308,7 @@ test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Send
   assert.deepEqual(frei.filter(f => f.startsWith('Bash(')).sort(), [
     `Bash(cd ${ctx.dienst})`, 'Bash(date -u *)', 'Bash(jq *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
+    'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)',
   ].sort());
   // Gmail: nur Lesen plus Entwurf und feste Labels; alles andere gesperrt, vor allem Senden.
   const gmailFrei = frei.filter(f => f.startsWith('mcp__claude_ai_Gmail__'));
@@ -370,6 +371,8 @@ test('Wache sekretaer-frage: Bash nur das Antwortskript, Lesen nur die feste Lis
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs offen' }));
   ja(p('Bash', { command: `node operations/scripts/sekretaer-antwort.mjs antworten --id f-12 --datei ${arbeit}/antwort.txt` }));
   ja(p('Bash', { command: `node operations/scripts/sekretaer-antwort.mjs aufgabe --datei ${arbeit}/aufgabe.txt` }));
+  ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs verschieben --verlauf 19a2b3c4d5e6f701 --ablage "04 Bestellungen"' }));
+  ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf 19a2b3c4d5e6f701' }));
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs antworten --id f-12 --datei /etc/passwd' }), /--datei/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs offen | cat' }), /einfache Befehle/);
   for (const b of ['curl https://example.org', 'node -e 1', 'npm run -s fehler -- abgleich', 'git status', 'cat sekretaer/telegram.json', 'node operations/scripts/auszug-telegram.mjs']) nein(p('Bash', { command: b }));
@@ -653,4 +656,70 @@ test('schwaerzen: PLZ mit Ort in GROSS und Preise ohne Waehrung im Preiskontext 
   assert.equal(schwaerzen('kostet 1.299,00').text, 'kostet [Preis]');
   assert.equal(schwaerzen('59,90 je m²').text, '[Preis] je m²');
   for (const t of ['#1268 am 07.12.', '25 m²', '4,22 lfm volle Breite', 'KW 51', '3 Rollen']) assert.equal(schwaerzen(t).text, t, t);
+});
+
+test('Antwortskript verschieben/zurueck: ruft den IMAP-Weg, schreibt das Journal, prueft die IDs', async t => {
+  const { main, postfachJournalPfad } = await import('../scripts/sekretaer-antwort.mjs');
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-verschieben-'));
+  t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
+  const aufrufe = [];
+  const deps = { privat, aus: () => {}, fehler: () => {}, jetzt: () => new Date('2026-12-07T08:00:00Z'),
+    zugangLesen: () => ({ zugang: { benutzer: 'a', passwort: 'test-passwort' } }),
+    verschieben: async (z, ziel, ablage, o) => { aufrufe.push({ ziel, ablage, zurueck: o.zurueck }); return { verschoben: ziel.verlaeufe, fehlt: [] }; } };
+  assert.equal(await main(['verschieben', '--verlauf', '19a2b3c4d5e6f701,19a2b3c4d5e6f702', '--ablage', '04 Bestellungen'], deps), 0);
+  assert.equal(await main(['zurueck', '--verlauf', '19a2b3c4d5e6f701'], deps), 0);
+  assert.equal(await main(['verschieben', '--verlauf', 'kein-hex'], deps), 1);
+  assert.equal(await main(['verschieben', '--verlauf', '19a2b3c4d5e6f701', '--ordner', 'x'], deps), 1, 'nur --ablage');
+  assert.deepEqual(aufrufe, [
+    { ziel: { verlaeufe: ['19a2b3c4d5e6f701', '19a2b3c4d5e6f702'] }, ablage: '04 Bestellungen', zurueck: false },
+    { ziel: { verlaeufe: ['19a2b3c4d5e6f701'] }, ablage: null, zurueck: true },
+  ]);
+  const j = JSON.parse(fs.readFileSync(postfachJournalPfad(privat), 'utf8'));
+  assert.deepEqual(j.map(x => [x.aktion, x.verlaeufe.length]), [['verschieben', 2], ['zurueck', 1]]);
+});
+
+test('schwaerzen: Kundennummer beim Lieferanten bleibt stehen, Telefon daneben nicht (Test 07.12.)', () => {
+  const { text } = schwaerzen('Lieferant C: Kundennummer 0014334051. Kd.-Nr. TP050. Rückruf 0171 2345678.');
+  assert.match(text, /Kundennummer 0014334051/);
+  assert.match(text, /Kd\.-Nr\. TP050/);
+  assert.match(text, /Rückruf \[Telefon\]/);
+  assert.match(schwaerzen('Telefon 03301 123456').text, /\[Telefon\]/);
+});
+
+test('Antwortskript verschieben: Abbruch nach dem ersten Verlauf steht trotzdem im Journal', async t => {
+  const { main, postfachJournalPfad } = await import('../scripts/sekretaer-antwort.mjs');
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-verschieben-'));
+  t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
+  const meldungen = [];
+  const deps = { privat, aus: () => {}, fehler: m => meldungen.push(m), jetzt: () => new Date('2026-12-07T08:00:00Z'),
+    zugangLesen: () => ({ zugang: { benutzer: 'a', passwort: 'test-passwort' } }),
+    verschieben: async () => { const e = new Error('IMAP: STORE NO'); e.verschoben = ['19a2b3c4d5e6f701']; e.fehlt = []; throw e; } };
+  assert.equal(await main(['verschieben', '--verlauf', '19a2b3c4d5e6f701,19a2b3c4d5e6f702', '--ablage', 'Werbung'], deps), 1);
+  assert.match(meldungen[0], /schon erledigt: 19a2b3c4d5e6f701/);
+  const j = JSON.parse(fs.readFileSync(postfachJournalPfad(privat), 'utf8'));
+  assert.deepEqual(j.map(x => [x.verlaeufe, x.abgebrochen]), [[['19a2b3c4d5e6f701'], true]]);
+});
+
+test('Lauf sekretaer-frage: abgelehnter Bash-Befehl nur harmlos, wenn er erlaubte Dateien liest', async () => {
+  const { frageBashHarmlos } = await import('../lib/routine-wache.mjs');
+  const privat = '/x/privat';
+  const arbeit = '/x/privat/routinen/sekretaer-frage/arbeit';
+  const h = befehl => frageBashHarmlos({ werkzeug: 'Bash', befehl }, { privat, arbeit });
+  assert.equal(h(`jq -c '.. | objects' ${privat}/lieferanten/stammdaten.json`), true);
+  assert.equal(h(`grep -i lieferant ${privat}/lexikon/produkte.json`), true);
+  assert.equal(h(`cat ${privat}/sekretaer/telegram.json`), false);
+  assert.equal(h(`cat ${privat}/nachfassen/postfach.json`), false);
+  assert.equal(h(`jq . ${privat}/zahlungen/konfiguration.json`), false);
+  assert.equal(h('curl https://example.org'), false);
+  assert.equal(h('ls'), false);
+  assert.equal(h(`rm ${privat}/lexikon/produkte.json`), false, 'Codex Runde 3');
+  assert.equal(h(`jq -n env ${privat}/lexikon/produkte.json`), false, 'Codex Runde 3');
+  assert.equal(h(`jq '.a' ${privat}/lexikon/produkte.json | sh`), false);
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json > ${arbeit}/x`), false);
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json | truncate -s 0 ${privat}/lexikon/produkte.json`), false, 'Codex Runde 4');
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json | dd of=${privat}/lexikon/produkte.json`), false, 'Codex Runde 4');
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json\ntruncate -s 0 ${privat}/lexikon/produkte.json`), false, 'Codex Runde 5');
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json\rdd of=${privat}/lexikon/produkte.json`), false, 'Codex Runde 5');
+  assert.equal(h(`head -n 20 ${privat}/lexikon/produkte.json`), true);
+  assert.equal(frageBashHarmlos({ werkzeug: 'Read', pfad: `${privat}/x` }, { privat, arbeit }), false);
 });
