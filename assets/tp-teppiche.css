@@ -92,7 +92,7 @@
 .tp-tep-rechner__zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .tp-tep-rechner__feld { display: grid; gap: 4px; font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); }
 .tp-tep .tp-tep-rechner__feld input {
-  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--tp-tep-line-2); border-radius: 10px;
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--tp-linie-eingabe, #857d74); border-radius: 10px;
   font: inherit; font-size: var(--tp-fs-md); font-weight: 600; color: var(--tp-tep-ink); background: #fff; font-variant-numeric: tabular-nums;
 }
 .tp-tep .tp-tep-rechner__feld input::placeholder { color: var(--tp-tep-ink-3); font-weight: 400; font-size: var(--tp-fs-md); }

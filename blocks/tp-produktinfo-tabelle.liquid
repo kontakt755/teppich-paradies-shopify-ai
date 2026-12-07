@@ -334,7 +334,7 @@ Rückenausstattung::ruecken
 
       {% if metafield_value != blank %}
         <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
-          <td class="ai-product-info-table__key-{{ ai_gen_id }}">{{ row_label }}</td>
+          <th scope="row" class="ai-product-info-table__key-{{ ai_gen_id }}">{{ row_label }}</th>
 
           <td class="ai-product-info-table__value-{{ ai_gen_id }}">
             {% if metafield_key == 'zimmer' %}
@@ -382,7 +382,7 @@ Rückenausstattung::ruecken
 
     {% if tp_pit_rw_count > 0 and block.settings.hide_rollenbreite != true %}
       <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
-        <td class="ai-product-info-table__key-{{ ai_gen_id }}">Rollenbreite</td>
+        <th scope="row" class="ai-product-info-table__key-{{ ai_gen_id }}">Rollenbreite</th>
         <td class="ai-product-info-table__value-{{ ai_gen_id }}">
           {%- for tp_pit_rw_entry in tp_pit_rw_sorted -%}
             {%- assign tp_pit_rw_value = tp_pit_rw_entry | split: ':' | last -%}
@@ -394,7 +394,7 @@ Rückenausstattung::ruecken
 
     {% if tp_pit_paket_qm != blank %}
       <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
-        <td class="ai-product-info-table__key-{{ ai_gen_id }}">m² pro Paket</td>
+        <th scope="row" class="ai-product-info-table__key-{{ ai_gen_id }}">m² pro Paket</th>
         <td class="ai-product-info-table__value-{{ ai_gen_id }}">{{ tp_pit_paket_qm | replace: '.', ',' }} m²</td>
       </tr>
     {% endif %}
