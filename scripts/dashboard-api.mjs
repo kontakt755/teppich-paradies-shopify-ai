@@ -4858,15 +4858,21 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       return /^https?:\/\/[^\s<>]+$/.test(basis) ? basis.replace(/\/+$/, '') : '';
     },
     _uploadLinksDatei() { return path.join(this._socialDir(), 'upload-links.json'); },
+    // Nur eine FEHLENDE Datei ist leer: kaputtes JSON als [] liess den naechsten neuen Link
+    // die Datei mit genau einem Eintrag ueberschreiben - alle gemerkten Links waren weg.
     _uploadLinks() {
-      try { return JSON.parse(fs.readFileSync(this._uploadLinksDatei(), 'utf8')).links ?? []; } catch { return []; }
+      const d = this._privatJson(this._uploadLinksDatei(), { links: [] });
+      return Array.isArray(d?.links) ? d.links : [];
     },
 
     socialZugaenge() {
       const dir = this._socialDir();
       const liste = liesZugaenge(path.join(dir, 'upload-zugaenge.json'));
       const basis = this._uploadBasis();
-      const gemerkt = this._uploadLinks();
+      // Ist die Ablage beschaedigt, bleiben die Zugaenge sichtbar, nur ohne Link zum Kopieren
+      // (Schreiben bricht dann ab, siehe _uploadLinks).
+      let gemerkt = [];
+      try { gemerkt = this._uploadLinks(); } catch { /* nur Anzeige */ }
       // Gueltig = aktiv und nicht abgelaufen (Links gelten 180 Tage, social/lib/eingang.mjs).
       const jetzt = now();
       const gueltig = liste.filter(z => zugangGueltig(z, jetzt));
@@ -4910,10 +4916,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const sauber = String(name || '').trim();
       if (!sauber) throw new ApiError(400, 'Welcher Zugang? Der Name fehlt.');
       const dir = this._socialDir();
+      // Vor dem Sperren lesen: ist die Ablage beschaedigt, aendert sich gar nichts.
+      const links = this._uploadLinks();
       const n = zugangSperren(sauber, { datei: path.join(dir, 'upload-zugaenge.json') });
       if (!n) throw new ApiError(404, `Kein aktiver Zugang „${sauber}“.`);
       // Den gemerkten Klartext gleich mit entfernen - ein gesperrter Link soll nirgends mehr liegen.
-      const links = this._uploadLinks();
       const rest = links.filter(l => l.name.toLowerCase() !== sauber.toLowerCase());
       if (rest.length !== links.length) {
         fs.writeFileSync(this._uploadLinksDatei(), JSON.stringify({ links: rest }, null, 2), { mode: 0o600 });
