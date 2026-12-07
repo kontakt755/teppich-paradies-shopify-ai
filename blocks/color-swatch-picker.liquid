@@ -324,7 +324,12 @@
           wirt.setAttribute('data-tp-fa-vorab', '');
           window.addEventListener('load', function () {
             setTimeout(function () {
-              if (!wirt.hasAttribute('data-tp-fa-aktiv')) wirt.removeAttribute('data-tp-fa-vorab');
+              if (wirt.hasAttribute('data-tp-fa-aktiv')) return;
+              wirt.removeAttribute('data-tp-fa-vorab');
+              // Die vorab sichtbare Farbauswahl (snippets/tp-farbauswahl) wieder weg.
+              document.querySelectorAll('tp-farbauswahl').forEach(function (fa) {
+                if ((fa.dataset.host || '').toLowerCase() === wirt.localName) fa.hidden = true;
+              });
             }, 4000);
           });
         })();
