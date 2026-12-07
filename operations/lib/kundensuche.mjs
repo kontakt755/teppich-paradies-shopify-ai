@@ -15,7 +15,7 @@
  * davon darf ins Repository, in Tests (nur erfundene Fixtures) oder in Logs.
  */
 
-import { kundenFortschritt, fortschritt } from './bestellliste.mjs';
+import { kundenFortschritt, auftragFertig } from './bestellliste.mjs';
 import { positionKey, STATUS_LABEL } from './auftragsstatus.mjs';
 import { normalisieren, passtBegriff, suchbegriffe } from '../../docs/ai-dashboard/lib/lexikon-suche.mjs';
 
@@ -232,10 +232,7 @@ export function offeneBestellungenJeProdukt(modell, { statusAlle = {} } = {}) {
 
 function aeltesteOffeneDatum(k, statusAlle) {
   const offene = k.auftraege.filter(a => !a.testbestellung);
-  const kandidaten = offene.filter(a => {
-    const f = fortschritt(a, statusAlle);
-    return f.stufe !== 'erledigt' && f.gesamt > 0;
-  });
+  const kandidaten = offene.filter(a => !auftragFertig(a, statusAlle));
   const quelle = kandidaten.length ? kandidaten : offene;
   if (!quelle.length) return null;
   return quelle.reduce((min, a) => (!min || String(a.datum) < String(min)) ? a.datum : min, null);
@@ -262,10 +259,7 @@ export function kundenListenEintrag(k, { statusAlle = {} } = {}) {
     trefferNummer: k.trefferNummer ?? null,
     // Alle echten Bestellnummern, neueste zuerst, mit Haken fuer erledigte (gleiche Regel wie
     // kundenFortschritt) - die Liste zeigt sie direkt an der Kundenzeile (Inhaber 07.12.2026).
-    bestellungen: k.auftraege.filter(a => !a.testbestellung && a.name).map(a => {
-      const f = fortschritt(a, statusAlle);
-      return { name: a.name, offen: !!(f.unklar || (f.stufe !== 'erledigt' && f.gesamt > 0)) };
-    }),
+    bestellungen: k.auftraege.filter(a => !a.testbestellung && a.name).map(a => ({ name: a.name, offen: !auftragFertig(a, statusAlle) })),
   };
 }
 
