@@ -735,17 +735,25 @@ test('Ware: duzen in den Stammdaten - die ganze Mail ohne "Sie"', () => {
   assert.match(text, /Viele Grüße/);
 });
 
+const nurA = () => { const m = modell(); m.gruppen = m.gruppen.filter(g => g.lieferant === 'A'); return m; };
 test('Ware: ware.fakturasperre bittet in der Mail um Fakturasperre und Weiterleitung an den Aussendienst', () => {
-  const ohne = bestellmail({ modell: massteppichModell(), lieferant: 'A', stammdaten: pruefeStammdaten({ lieferanten: { A: {} } }), jetzt: JETZT }).mails[0];
+  const ohne = bestellmail({ modell: nurA(), lieferant: 'A', stammdaten: pruefeStammdaten({ lieferanten: { A: {} } }), jetzt: JETZT }).mails[0];
   assert.equal(/Fakturasperre/.test(ohne.text), false);
   assert.equal(ohne.fakturasperre, false);
-  const sie = bestellmail({ modell: massteppichModell(), lieferant: 'A', stammdaten: pruefeStammdaten({ lieferanten: { A: { ware: { fakturasperre: true } } } }), jetzt: JETZT }).mails[0];
+  const sie = bestellmail({ modell: nurA(), lieferant: 'A', stammdaten: pruefeStammdaten({ lieferanten: { A: { ware: { fakturasperre: true } } } }), jetzt: JETZT }).mails[0];
   assert.equal(sie.fakturasperre, true);
   assert.match(sie.text, /Bitte Fakturasperre setzen und an den Außendienst weiterleiten, damit er unsere Preise vor der Rechnung hinterlegt\./);
   assert.ok(sie.text.indexOf('Fakturasperre') < sie.text.indexOf('Bitte mit Liefertermin und unserer Kommission bestätigen'), 'vor der Bitte um Bestaetigung');
-  const du = bestellmail({ modell: massteppichModell(), lieferant: 'A', stammdaten: pruefeStammdaten({ lieferanten: { A: { ware: { fakturasperre: true }, mail: { duzen: true } } } }), jetzt: JETZT }).mails[0];
+  const du = bestellmail({ modell: nurA(), lieferant: 'A', stammdaten: pruefeStammdaten({ lieferanten: { A: { ware: { fakturasperre: true }, mail: { duzen: true } } } }), jetzt: JETZT }).mails[0];
   assert.match(du.text, /Bitte Fakturasperre setzen/);
   assert.equal(/\bSie\b/.test(du.text), false);
+});
+
+test('Fakturasperre entfaellt beim Massteppich aus der Rolle (Teppichboden, Preise beim Lieferanten hinterlegt)', () => {
+  const st = pruefeStammdaten({ lieferanten: { A: { ware: { fakturasperre: true } } } });
+  const mail = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'laden', stammdaten: st, jetzt: JETZT }).mails[0];
+  assert.equal(mail.fakturasperre, false);
+  assert.equal(/Fakturasperre/.test(mail.text), false);
 });
 
 // ------------------------------------------- Ware ueber unseren Kettelservice (2026-10-19)
@@ -791,7 +799,7 @@ test('Kettler-Weg mit Abholung: die Mail bittet um Bereitstellung am Abholort st
   assert.equal(mail.lieferziel, 'kettler', 'der Weg bleibt der Kettler-Weg');
   assert.equal(mail.abholort, 'Niederlassung Musterstadt', 'eine Zeile, ohne Umbruch');
   assert.match(mail.betreff, /^Bestellung – Kd\.-Nr\. K-000001 – Abholung Niederlassung Musterstadt – #T4$/);
-  assert.match(mail.text, /^Guten Tag Frau Muster,\n\nbitte zur Abholung in Niederlassung Musterstadt bereitlegen, nicht liefern\. Kd\.-Nr\. K-000001\.\n\n1\. /);
+  assert.match(mail.text, /^Guten Tag Frau Muster,\n\nbitte zur Abholung bereitlegen \(Niederlassung Musterstadt\), nicht liefern\. Kd\.-Nr\. K-000001\.\n\n1\. /);
   // Keine Anschrift des Kettlers - sonst liefert der Lieferant doch dorthin.
   assert.equal(/Beispiel-Kettelei|Kettelweg 5|00001 Musterstadt|Kettelservice liefern|an unseren Kettelservice:/.test(mail.text), false);
   // Der Zuschnitt bleibt wie auf dem Kettler-Weg: Zuschnittmass, nicht ketteln, kein Kundenname.
@@ -812,10 +820,10 @@ test('Kettler-Weg mit Abholung: Du-Form, Regel-Abtrennung und die anderen Ziele'
   const [kettler, rest] = bestellmail({ modell: m, lieferant: 'A', stammdaten: du, jetzt: JETZT }).mails;
   assert.equal(kettler.kettlerAutomatisch, true);
   assert.equal(kettler.abholort, 'Niederlassung Musterstadt');
-  assert.match(kettler.text, /bitte zur Abholung in Niederlassung Musterstadt bereitlegen, nicht liefern\./);
+  assert.match(kettler.text, /bitte zur Abholung bereitlegen \(Niederlassung Musterstadt\), nicht liefern\./);
   assert.match(kettler.text, /Bestätigung mit Kommission und Tag, ab dem die Ware abholbereit ist\./);
   assert.equal(/\bSie\b/.test(kettler.text), false);
-  assert.ok(kettler.text.indexOf('Fakturasperre') > kettler.text.indexOf('zur Abholung in'), 'Fakturasperre bleibt in der Mail');
+  assert.equal(/Fakturasperre/.test(kettler.text), false, 'Massteppich aus der Rolle: keine Fakturasperre');
   assert.equal(rest.abholort, null);
   assert.equal(rest.lieferziel, 'kunde');
   assert.equal(/Abholung|abholbereit/.test(`${rest.betreff} ${rest.text}`), false, 'Ware an den Kunden ist nicht betroffen');
@@ -1318,7 +1326,7 @@ test('Kurzmail Abholung: genau der Aufbau aus der Vorgabe des Inhabers, Du-Form,
   const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
   assert.equal(mail.text, [
     'Hallo Nele,', '',
-    'bitte zur Abholung in Charlottenburg bereitlegen, nicht liefern. Kd.-Nr. TP050.', '',
+    'bitte zur Abholung bereitlegen (Charlottenburg), nicht liefern. Kd.-Nr. TP050.', '',
     '1. TEPSOLI04_011, Farbe 11 – Teppichboden Testflor 400 cm Sprint 027',
     '   4,22 lfm volle Breite (400 × 422 cm), nur zuschneiden, nicht ketteln',
     '   Kommission #T4', '',
@@ -1332,7 +1340,7 @@ test('Kurzmail je Ziel: Einleitungszeile mit Ziel und Kundennummer, Position in 
     ['kunde', STAMM, /^bitte direkt an unsere Kunden liefern \(Anschrift je Kommission unten\)\. Kd\.-Nr\. K-000001\.$/, /Kommission #T4 – Lieferanschrift:\n {3}Testkunde 4\n {3}Testweg 4\n {3}00000 Musterstadt\n {3}Deutschland\n {3}Tel\. \+49 000 0000/],
     ['laden', STAMM, /^bitte an unsere Lieferanschrift \(unten\) liefern\. Kd\.-Nr\. K-000001\.$/, /Lieferanschrift:\nBeispielhandel GmbH\nMusterweg 1\n00000 Musterstadt/],
     ['kettler', STAMM, /^bitte an unseren Kettelservice liefern \(Anschrift unten\)\. Kd\.-Nr\. K-000001\.$/, /Lieferung an unseren Kettelservice:\nBeispiel-Kettelei\nKettelweg 5\n00001 Musterstadt\nTel\. \+49 30 2222222/],
-    ['kettler', STAMM_ABHOLUNG, /^bitte zur Abholung in Niederlassung Musterstadt bereitlegen, nicht liefern\. Kd\.-Nr\. K-000001\.$/, /^(?![\s\S]*Kettelweg)/],
+    ['kettler', STAMM_ABHOLUNG, /^bitte zur Abholung bereitlegen \(Niederlassung Musterstadt\), nicht liefern\. Kd\.-Nr\. K-000001\.$/, /^(?![\s\S]*Kettelweg)/],
   ];
   for (const [ziel, stamm, einleitung, anschrift] of ziele) {
     const mail = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel, stammdaten: stamm, jetzt: JETZT }).mails[0];

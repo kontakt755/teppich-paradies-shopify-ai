@@ -896,7 +896,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   const kundennr = st.kundennummer ? ` Kd.-Nr. ${st.kundennummer}.` : '';
   const einleitung = direkt ? `bitte direkt ${gruppe.route === ROUTE.SUPPLIER_TO_SITE ? 'an die Baustelle' : 'an unseren Kunden'} liefern (Anschrift unten).`
     : anKunden ? 'bitte direkt an unsere Kunden liefern (Anschrift je Kommission unten).'
-      : abholort ? `bitte zur Abholung in ${abholort} bereitlegen, nicht liefern.`
+      : abholort ? `bitte zur Abholung bereitlegen (${abholort}), nicht liefern.`
         : anKettler ? 'bitte an unseren Kettelservice liefern (Anschrift unten).'
           : adresseOk(zielAdresse) ? 'bitte an unsere Lieferanschrift (unten) liefern.' : 'bitte an unsere bekannte Geschäftsadresse liefern.';
   const bestaetigen = abholort ? 'Bitte Kommission aufs Stück schreiben; Bestätigung mit Kommission und Tag, ab dem die Ware abholbereit ist.'
