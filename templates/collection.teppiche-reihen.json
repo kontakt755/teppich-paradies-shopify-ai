@@ -100,6 +100,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -107,7 +111,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -223,6 +228,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -230,7 +239,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -253,7 +263,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_weich": {
       "type": "tp-zubehoer-produkte",
@@ -345,6 +356,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -352,7 +367,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -375,7 +391,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_robust": {
       "type": "tp-zubehoer-produkte",
@@ -467,6 +484,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -474,7 +495,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -497,7 +519,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_natur": {
       "type": "tp-zubehoer-produkte",
@@ -589,6 +612,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -596,7 +623,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -619,7 +647,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_design": {
       "type": "tp-zubehoer-produkte",
@@ -711,6 +740,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -718,7 +751,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -741,7 +775,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_rest": {
       "type": "tp-zubehoer-produkte",
@@ -833,6 +868,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -840,7 +879,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -863,7 +903,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     }
   },
   "order": [

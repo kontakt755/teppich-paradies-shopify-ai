@@ -44,11 +44,20 @@
           "settings": {
             "teil": "einleitung"
           }
+        },
+        "tp_unterkategorien": {
+          "type": "tp-unterkategorien",
+          "settings": {
+            "menu": "main-menu",
+            "label": "Unterkategorien"
+          },
+          "blocks": {}
         }
       },
       "block_order": [
         "text_tqQTNE",
-        "text_twGGkJ"
+        "text_twGGkJ",
+        "tp_unterkategorien"
       ],
       "name": "Collection heading",
       "settings": {
@@ -198,6 +207,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -206,7 +219,8 @@
             "tp_card_sterne",
             "price_EzJzMm",
             "tp_card_color_thumbs",
-            "tp_card_specs_priceEzJzMm"
+            "tp_card_specs_priceEzJzMm",
+            "tp_merken"
           ]
         }
       },

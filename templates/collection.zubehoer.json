@@ -348,6 +348,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -357,14 +361,15 @@
             "price_EzJzMm",
             "tp_card_groessen",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       },
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "small",
+        "mobile_product_card_size": "large",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",
@@ -476,6 +481,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -485,7 +494,8 @@
             "price_EzJzMm",
             "tp_card_groessen",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       },
@@ -612,6 +622,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -621,7 +635,8 @@
             "price_EzJzMm",
             "tp_card_groessen",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       },

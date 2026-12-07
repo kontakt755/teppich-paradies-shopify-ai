@@ -270,20 +270,26 @@
   // Shopify-Filter der Seite (Filterleiste von main-collection, ?filter.…) plus Farbrichtung
   // der Schnellauswahl. Die Farbrichtung ersetzt einen Farbfilter der Leiste, sonst
   // verknuepfte Shopify beide mit "oder".
+  // Raum (Inhaber 2026-12-06) ist der Shopify-Filter "Zimmer" (Metafeld custom.zimmer,
+  // Metaobjekte); er ersetzt ebenso einen Zimmerfilter der Leiste.
   var FARBFILTER = 'filter.v.t.shopify.color-pattern';
-  function anfrageFilter(suche, farbIds) {
+  var RAUMFILTER = 'filter.p.m.custom.zimmer';
+  function anfrageFilter(suche, farbIds, raumIds) {
+    raumIds = raumIds || [];
     var sp = new URLSearchParams();
     new URLSearchParams(suche || '').forEach(function (wert, name) {
       if (name.indexOf('filter.') !== 0) return;
       if (farbIds.length && name === FARBFILTER) return;
+      if (raumIds.length && name === RAUMFILTER) return;
       sp.append(name, wert);
     });
     farbIds.forEach(function (id) { sp.append(FARBFILTER, 'gid://shopify/TaxonomyValue/' + id); });
+    raumIds.forEach(function (id) { sp.append(RAUMFILTER, 'gid://shopify/Metaobject/' + id); });
     return sp.toString();
   }
 
-  // Weitere Mass-Kollektionen (JAB, Vorwerk; Inhaber 2026-12-06: "ganz wichtig"): sie stehen
-  // wegen des Renderlimits nicht in teppich-nach-mass, gehoeren aber in dieselbe Liste.
+  // Weitere Datenquellen: seit 2026-12-07 die Seiten 2 ff. derselben Kollektion (JAB und
+  // Vorwerk stehen jetzt in teppich-nach-mass, zusammen mehr als 250 Teppiche).
   // data-tp-rechner-zusatz traegt ihre Datenadressen (dieselbe Ansicht teppiche-rechner),
   // durch Komma getrennt. Faellt eine aus, rechnet die Liste ohne sie weiter.
   function zusatzQuellen(datenEl) {
@@ -308,7 +314,8 @@
       if (!text) return;
       var z;
       try { z = datenLesen(text); } catch (e) { return; }
-      gesamt += Number(z.gesamt) || 0;
+      // Seiten derselben Kollektion tragen dieselbe Gesamtzahl: nicht addieren.
+      gesamt = Math.max(gesamt, Number(z.gesamt) || 0);
       z.teppiche.forEach(function (t) {
         if (!t || ids[t.id]) return;
         ids[t.id] = true;
@@ -393,12 +400,17 @@
       var ids = r ? String(r.getAttribute('data-tp-farben') || '') : '';
       return ids ? ids.split(',').filter(Boolean) : [];
     }
+    function raumIds() {
+      var r = gewaehlt('raum');
+      var ids = r ? String(r.getAttribute('data-tp-raeume') || '') : '';
+      return ids ? ids.split(',').filter(Boolean) : [];
+    }
     function artWahl() {
       var r = gewaehlt('art');
       return r ? String(r.value || '') : '';
     }
     function auswahlAktiv() {
-      return !!(farbIds().length || artWahl() || hatSeitenFilter(window.location.search));
+      return !!(farbIds().length || raumIds().length || artWahl() || hatSeitenFilter(window.location.search));
     }
 
     // ---- Weitere Masse ----
@@ -588,7 +600,7 @@
         var mt = masstext(masse) + (hinweis ? ' (' + hinweis + ')' : '');
         var ihre = auswahlAktiv() ? ' Ihrer Auswahl' : '';
         var text;
-        if (!auswahl.length) text = 'Keine Qualität passt zu Ihrer Auswahl. Wählen Sie bei Farbe oder Art „Alle“.';
+        if (!auswahl.length) text = 'Keine Qualität passt zu Ihrer Auswahl. Wählen Sie bei Farbe, Art oder Raum „Alle“.';
         else if (masse.length > 1) text = passend.length
           ? passend.length + ' von ' + auswahl.length + ' Qualitäten' + ihre + ' gibt es in allen ' + masse.length + ' Maßen (' + mt + ') – zusammen ab ' + euro(passend[0].r.summe) + ', günstigste zuerst.'
           : 'Für alle ' + masse.length + ' Maße (' + mt + ') passt keine Qualität' + ihre + '. Probieren Sie kleinere Maße oder rufen Sie uns an.';
@@ -616,11 +628,11 @@
 
     // Mit Filter (Leiste oder Farbrichtung) kommen die Daten gefiltert von Shopify
     // (dieselbe Ansicht mit ?filter.…), sonst gilt der schon geladene Bestand.
-    // Zusatzquellen (JAB, Vorwerk) nur mit der Farbe der Schnellauswahl: die Filter der
-    // Leiste gehoeren zu dieser Kollektion und gaelten dort nicht sicher.
+    // Zusatzquellen sind seit 2026-12-07 weitere Seiten derselben Kollektion, die
+    // Filter gelten dort also genauso.
     function holen(filter) {
       if (!cache[filter]) {
-        var zusatz = hatSeitenFilter(window.location.search) ? [] : zusatzQuellen(datenEl);
+        var zusatz = zusatzQuellen(datenEl);
         cache[filter] = Promise.all([textHolen(mitFilter(quelle, filter)), zusatzHolen(zusatz, filter)])
           .then(function (texte) { return zusammenfuehren(datenLesen(texte[0]), texte[1]).teppiche.filter(Boolean); })
           .catch(function (e) { delete cache[filter]; throw e; });
@@ -631,7 +643,7 @@
     function rechnen(masse, scrollen, hinweis) {
       var nr = ++lauf;
       aktuell = { masse: masse, hinweis: hinweis };
-      var filter = anfrageFilter(window.location.search, farbIds());
+      var filter = anfrageFilter(window.location.search, farbIds(), raumIds());
       if (!filter) { anwenden(teppiche, masse, scrollen, hinweis); return; }
       root.setAttribute('aria-busy', 'true');
       holen(filter).then(function (bestand) {
@@ -697,14 +709,14 @@
 
     function auswahlSpeichern() {
       try {
-        sessionStorage.setItem(SPEICHER_WAHL, JSON.stringify({ farbe: (gewaehlt('farbe') || {}).value || '', art: artWahl() }));
+        sessionStorage.setItem(SPEICHER_WAHL, JSON.stringify({ farbe: (gewaehlt('farbe') || {}).value || '', art: artWahl(), raum: (gewaehlt('raum') || {}).value || '' }));
       } catch (e) { /* ohne Speicher geht es auch */ }
     }
     function auswahlLesen() {
       try {
         var s = JSON.parse(sessionStorage.getItem(SPEICHER_WAHL) || 'null');
         if (!s) return;
-        ['farbe', 'art'].forEach(function (name) {
+        ['farbe', 'art', 'raum'].forEach(function (name) {
           if (!s[name]) return;
           var r = root.querySelector('[data-tp-rechner-wahl="' + name + '"][value="' + s[name] + '"]');
           if (r) r.checked = true;
@@ -773,11 +785,10 @@
     var wartet = !!abgeschickt;
     function frueh(e) { e.preventDefault(); wartet = true; }
     if (form) form.addEventListener('submit', frueh);
-    var seite = new URL(window.location.href).searchParams.get('page');
-    if (seite) quelle += (quelle.indexOf('?') < 0 ? '?' : '&') + 'page=' + encodeURIComponent(seite);
-    // Zusatzquellen nur ohne Filter der Leiste (siehe holen in init) und ohne ?page=
-    // (sonst greift der Ruecksprung alter ?page=2-Links in init nicht mehr).
-    var zusatz = (seite || hatSeitenFilter(window.location.search)) ? [] : zusatzQuellen(datenEl);
+    // Seit 2026-12-07 zeigt die Seite ein normales Raster mit 24 Teppichen je Seite
+    // (?page=2 ist dort eine echte Seite). Die Rechnerdaten lesen deshalb immer ab
+    // Seite 1 ihrer eigenen 250er-Bloecke; die weiteren Bloecke sind die Zusatzquellen.
+    var zusatz = zusatzQuellen(datenEl);
     Promise.all([textHolen(quelle), zusatzHolen(zusatz, '')])
       .then(function (texte) {
         var text = texte[0];

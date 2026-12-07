@@ -3956,3 +3956,37 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   aus der ZUGFeRD-XML (`refs.archivNummern`, nur im Speicher). `ordneZu()` behandelt alle drei Fundorte gleich streng
   (exakte Nummer, Lieferant passt = sicher). Beim Lesen (`einkaufBelege`) werden gespeicherte Einträge neu bewertet
   (`neuBewertet`); `lieferbelege-neu-bewerten.mjs` schreibt das dauerhaft (Trockenlauf Standard).
+
+## Versand vorbereiten (Inhaber 06.12.2026, Stufe 1 ohne neue Zugänge)
+
+Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick im Versandportal. Regeln und Daten in
+`operations/lib/versand-vorbereitung.mjs` (Tests `operations/tests/versand-vorbereitung.test.mjs`), Anzeige im Reiter
+**Einkauf › Versand** (`ansichten/einkauf/versand-vorbereiten.mjs`).
+
+- **Kandidaten:** Ware, die wir selbst verschicken (Lieferweg „über uns“ oder „aus Lager“) und die angekommen bzw.
+  zugeschnitten ist (Schritt „geliefert“, noch nicht „raus“). Nicht dabei: Testbestellung, storniert, Abholung im Laden
+  (`versandart`), reine Muster (Packstation), Hersteller-Direktlieferung und Kettler-Ware (eigener Dialog „Kettler &
+  Versand“). „Bald“ = Lagerware, die noch zugeschnitten wird. Je Bestellung eine stabile Kurznummer `V<n>`.
+- **Wegvorschlag** (`empfehleWeg`): Packstation/Postfiliale → DHL; vollständige Packmaße und Tarif → günstigster
+  zulässiger Dienst aus dem GLS/GEL-Vergleich (`berechneVersand`, Dieselwert fortgeschrieben, Summe über die Packstücke),
+  nichts zulässig → Spedition; sonst nach Länge/Gewicht (über 200 cm oder 40 kg nicht GLS, über 610 cm oder 100 kg
+  Spedition); keine Länge → kein Vorschlag. Packwerte aus der Packhilfe (Lexikon, ohne Verpackung) oder aus dem Fertigmaß
+  (kurze Seite + 2 cm); was fehlt, steht als „bitte messen“. Beträge sehen nur Inhaber und Notzugang.
+- **Unterlagen:** GLS/DHL: Kopierblock (Empfänger, Anschrift, Telefon für Avis, E-Mail, Gewicht, Maße, Anzahl, Referenz,
+  Fehlendes als „FEHLT“). GEL/Spedition: Auftragstext (Abholung Laden, Empfänger, Packstücke, Avis, Wunschtermin = nächster
+  Werktag, Referenz); mit `auftragsmail` in `versandkosten/portale.json` legt der Dienst ihn als Gmail-Entwurf ab
+  (`entwurfAblegen`, höchstens 3 je Lauf, derselbe Stand nie zweimal, **nie senden**).
+- **Sendungsnummer zurück:** Karte (Feld → `POST /api/einkauf/auftragsstatus`, Schritt „raus“ mit Nummer, Dienst und
+  Kundenmail, doppelte Nummer wie im Dialog nur nach Bestätigung) oder Telegram: `erkenneVersandBefehl` versteht „V3 GLS
+  12345678901“, „#1271 GEL 1234“, „V3 Spedition 777“, „V3 abgeholt“; `merkeVersandBefehl` legt ihn in
+  `sekretaer/versand-befehle.json` (Schreiber: nur der Telegram-Abholer). Der Dashboard-Dienst holt die Befehle jede Minute
+  (`api.versandVorbereitungNachziehen()`, Zeitgeber in `scripts/serve-dashboard.mjs`) und bucht über
+  `auftragsSchrittSetzen` – einziger Schreiber von `auftragsstatus.json` bleibt der Dienst.
+- **Keine Doppelbuchung:** Journal in `sekretaer/versand-vorbereitung.json` (Schreiber: nur der Dienst): „läuft“ wird vor
+  dem Buchen geschrieben, jeder Befehl wird höchstens einmal angefasst; gleiche Nummer an der Bestellung bucht nicht noch
+  einmal; nur bereite Positionen (Teilversand, Eigenleistung erst mit der letzten Ware). „Unklar“, „Shopify hat nicht
+  gebucht“ und „abgelehnt“ werden nie automatisch wiederholt – Rückmeldung per Telegram, dann „In Shopify nachbuchen“.
+- **Bericht:** `versandFuerBericht(privat, jetzt)` liest nur den Schnappschuss des Dienstes (älter als 30 Minuten: leer,
+  `veraltet`) und liefert `{ heute, wartet, gebucht }`; Zeilen ohne Namen und Adressen („V3 · #1271 · 2 Rollen 4 m ·
+  Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit“). `formatiereVersandBericht` baut die Textzeilen für das Bündel.
+

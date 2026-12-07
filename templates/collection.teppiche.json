@@ -87,7 +87,8 @@
         "robust",
         "natur",
         "design"
-      ]
+      ],
+      "disabled": true
     },
     "tp_gruppe_sonderposten": {
       "type": "tp-zubehoer-produkte",
@@ -179,6 +180,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -186,7 +191,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -302,6 +308,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -309,7 +319,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -332,7 +343,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 4
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_weich": {
       "type": "tp-zubehoer-produkte",
@@ -424,6 +436,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -431,7 +447,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -454,7 +471,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 4
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_robust": {
       "type": "tp-zubehoer-produkte",
@@ -546,6 +564,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -553,7 +575,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -576,7 +599,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 4
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_natur": {
       "type": "tp-zubehoer-produkte",
@@ -668,6 +692,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -675,7 +703,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -698,7 +727,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 4
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_design": {
       "type": "tp-zubehoer-produkte",
@@ -790,6 +820,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -797,7 +831,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -820,7 +855,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 4
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_rest": {
       "type": "tp-zubehoer-produkte",
@@ -912,6 +948,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -919,7 +959,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -942,7 +983,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 4
-      }
+      },
+      "disabled": true
     },
     "main": {
       "type": "main-collection",
@@ -1057,6 +1099,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -1064,7 +1110,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
@@ -1319,13 +1366,58 @@
         "rund_fertig": "runde-teppiche",
         "laeufer": "laeufer-nach-mass"
       }
+    },
+    "tp_mass_auswahl": {
+      "type": "section",
+      "name": "Auswahl Marke und Art",
+      "blocks": {
+        "tp_unterkategorien": {
+          "type": "tp-unterkategorien",
+          "settings": {
+            "menu": "main-menu",
+            "label": "Unterkategorien"
+          },
+          "blocks": {}
+        }
+      },
+      "block_order": [
+        "tp_unterkategorien"
+      ],
+      "settings": {
+        "content_direction": "column",
+        "vertical_on_mobile": true,
+        "horizontal_alignment": "flex-start",
+        "vertical_alignment": "center",
+        "align_baseline": false,
+        "horizontal_alignment_flex_direction_column": "flex-start",
+        "vertical_alignment_flex_direction_column": "center",
+        "gap": 12,
+        "section_width": "page-width",
+        "section_height": "",
+        "section_height_custom": 50,
+        "color_scheme": "scheme-1",
+        "background_media": "none",
+        "video_position": "cover",
+        "background_image_position": "cover",
+        "border": "none",
+        "border_width": 1,
+        "border_opacity": 100,
+        "border_radius": 0,
+        "toggle_overlay": false,
+        "overlay_color": "#00000026",
+        "overlay_style": "solid",
+        "gradient_direction": "to top",
+        "padding-block-start": 0,
+        "padding-block-end": 0
+      }
     }
   },
   "order": [
     "tp_teppiche_hero",
+    "tp_mass_auswahl",
     "tp_teppiche_gruppen",
-    "main",
     "tp_gruppe_sonderposten",
+    "main",
     "tp_gruppe_flauschig",
     "tp_gruppe_weich",
     "tp_gruppe_robust",

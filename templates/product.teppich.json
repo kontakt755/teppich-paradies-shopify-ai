@@ -328,6 +328,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -341,6 +347,7 @@
             "tp_teppich_wunschmass_main",
             "tp_muster_cta_1",
             "buy_buttons_teppich_main",
+            "tp_merken_produkt",
             "tp_bewertungsbeleg_teppich",
             "tp_teppich_versand_main",
             "tp_teppich_auf_einen_blick_main",
@@ -529,7 +536,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",

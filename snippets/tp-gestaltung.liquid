@@ -428,6 +428,29 @@
   html body :is(.tp-treppen-ausf__button, .treppen-button):is(:hover, :focus-visible) {
     background: var(--tp-ink-2, #4a443f);
   }
+
+  /* Karussell-Pfeile auf die Bildmitte (Benutzer 2026-12-06: "Die Pfeile decken die Schrift ab").
+     Horizon setzt slideshow-arrows auf die halbe Hoehe des ganzen Karussells; seit die
+     Produktkarten Titel, Masse und Preis tragen, liegt das genau auf dem Titel. Die Kartenbilder
+     der Karussells sind quadratisch (image_ratio square), die Bildmitte liegt also eine halbe
+     Kartenbreite unter der Oberkante. Kartenbreite wie in snippets/resource-list-carousel. */
+  .resource-list__carousel:has(product-card) slideshow-arrows {
+    align-items: flex-start;
+    padding-block-start: max(0px, calc(var(--tp-karussell-karte) / 2 - var(--minimum-touch-target, 44px) / 2));
+  }
+  @container resource-list-carousel (max-width: 749px) {
+    .resource-list__carousel:has(product-card) slideshow-arrows {
+      --tp-karussell-karte: clamp(150px, var(--mobile-card-size, 60cqw), var(--slide-width-max, 300px));
+    }
+  }
+  @container resource-list-carousel (min-width: 750px) {
+    .resource-list__carousel:has(product-card) slideshow-arrows {
+      --tp-karussell-karte: calc(
+        (100cqw - (var(--resource-list-column-gap, 0px) * (var(--column-count, 4) - 1)) - var(--peek-next-slide-size, 0px)) /
+          var(--column-count, 4)
+      );
+    }
+  }
 </style>
 
 <script>

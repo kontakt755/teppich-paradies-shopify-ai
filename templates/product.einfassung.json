@@ -445,6 +445,12 @@
                 "aufpreis_cover": 55
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -458,6 +464,7 @@
             "tp_teppich_struktur_1",
             "tp_einfass_konfigurator_1",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_muster_cta_1",
             "tp_mass_preisbeispiele_1",
             "tp_einfass_wechsel_1",
@@ -627,7 +634,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",

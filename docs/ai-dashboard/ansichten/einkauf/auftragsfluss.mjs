@@ -404,6 +404,8 @@ export async function ladeStandNeu({ bestellungen = false } = {}) {
   // Laedt auch die offene Kundenakte (einmal - vorher holte ladeStandNeu sie ein zweites Mal).
   auftraege.push(ladeKundenArbeitsstandNeu());
   kunden.faelle = null;
+  // Der Reiter "Versand" haengt am selben Stand und verwirft seine Liste selbst (bausteine/aktualisierung.mjs kennt ihn auch).
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('tp-auftragsstand-geaendert'));
   await Promise.all(auftraege);
   render();
 }

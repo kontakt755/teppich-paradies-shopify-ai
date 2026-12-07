@@ -11,7 +11,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const source = readFileSync(path.join(root, 'blocks/tp-rollware-rechner.liquid'), 'utf8');
+const source = (readFileSync(path.join(root, 'blocks/tp-rollware-rechner.liquid'), 'utf8') + '\n' + readFileSync(path.join(root, 'assets/tp-rollware-rechner.js'), 'utf8'));
 
 const start = source.indexOf('  function farbeText() {');
 const end = source.indexOf('\n  function updateExtras(', start);

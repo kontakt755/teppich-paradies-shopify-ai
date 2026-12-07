@@ -91,7 +91,7 @@
     {%- comment -%} Abholung und Zahlarten, Wortlaut aus den Einstellungen "TP Zahlung und Abholung" {%- endcomment -%}
     {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
     {%- unless block.settings.verlegeservice_ausblenden -%}
-      <li><a href="{{ tp_sl_verlegen_url }}">{{ tp_sl_verlegen_label }}</a></li>
+      <li><a href="{{ tp_sl_verlegen_url }}">{{ tp_sl_verlegen_label }}</a>{%- if tp_sl_vs contains 'ja' -%}{%- render 'tp-verlege-schritte' -%}{%- endif -%}</li>
     {%- endunless -%}
   </ul>
   {%- if tp_sl_is_flooring -%}

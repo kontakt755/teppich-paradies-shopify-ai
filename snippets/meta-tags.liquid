@@ -230,6 +230,11 @@
   content="{{ og_description | escape_once }}"
 >
 
+{%- comment -%} Merkliste (w-583): persoenliche Seite, nicht indexieren {%- endcomment -%}
+{%- if page.handle == 'merkliste' -%}
+  <meta name="robots" content="noindex,follow">
+{%- endif -%}
+
 {%- if request.page_type == 'metaobject' and metaobject.system.type == 'tp_teppichfarbe' -%}
   {%- comment -%} Farbseite ohne Produkt oder Variante (archiviert, geloescht) ist leer: nicht indexieren {%- endcomment -%}
   {%- if metaobject.produkt.value == blank or metaobject.variante.value == blank -%}

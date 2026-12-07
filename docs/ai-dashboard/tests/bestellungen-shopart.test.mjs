@@ -100,10 +100,9 @@ test('Kontroll- und Abschlussfilter beziehen sich bewusst auf den gewaehlten War
   assert.deepEqual(ansicht('tab=bestellungen&bart=ware&bfilter=fertig', z).ids, ['WARE-FERTIG']);
   assert.deepEqual(ansicht('tab=bestellungen&bart=ware&bfilter=pruefen', z).ids.sort(), ['HAKEN', 'LEGACY-OHNE-VERSAND']);
   const r = ansicht('tab=bestellungen&bart=ware', z);
-  const pruef = r.html.match(/href="([^"]*)">2 Bestellungen brauchen Kontrolle/)[1].replaceAll('&amp;', '&');
-  const p = new URLSearchParams(pruef.split('?')[1]);
-  assert.equal(p.get('bart'), 'ware');
-  assert.equal(p.get('bfilter'), 'pruefen');
+  // Kontrolle steht nur noch einmal: als Zahl am Filter (kein gelber Kasten mehr), und der Filter erhaelt die Art.
+  assert.match(r.html, /data-param="bfilter" data-value="pruefen" aria-pressed="false">Kontrolle nötig<span class="chip-zahl bq-pruef-zahl">2<\/span>/);
+  assert.doesNotMatch(r.html, /brauchen Kontrolle/);
 });
 
 test('Artwahl bewahrt Suche, Sortierung und weitere Filter im Weg zu allen Treffern', () => {
@@ -137,4 +136,17 @@ test('Shopify-Archivierung bleibt bewusst fertig; offene Zahlung und fehlender V
   assert.equal(shopBestellarbeit({ verfuegbar: true, zeilen }).offen, 2);
   assert.deepEqual(ansicht('tab=bestellungen&bart=ware&bfilter=fertig', zeilen).ids, ['ARCHIV-BEZAHLT']);
   assert.equal(ansicht('tab=bestellungen&bart=ware&bfilter=alle', zeilen).ids.length, 3);
+});
+
+test('Warteliste zeigt höchstens 8 Einzeiler, der Rest liegt unter "Weitere n wartende Bestellungen"', () => {
+  const z = Array.from({ length: 11 }, (_, i) => zeile(`R${i}`, [false], ['bestellt']));
+  const r = ansicht('tab=bestellungen&bart=ware&bsort=wichtigkeit', z);
+  const wartet = r.html.match(/<section class="bq-wartet">[\s\S]*<\/section>/)?.[0] || '';
+  assert.ok(wartet, 'Warteliste vorhanden');
+  const gesamt = (wartet.match(/class="row bq-karte bq-kompakt"/g) || []).length;
+  const rest = wartet.match(/<details class="bq-wartet-rest"><summary>Weitere (\d+) wartende Bestellungen<\/summary>([\s\S]*?)<\/details>/);
+  assert.equal(gesamt, 11);
+  assert.ok(rest, 'Rest eingeklappt');
+  assert.equal(rest[1], '3');
+  assert.doesNotMatch(r.html, /Stand und nächster Schritt beziehen sich auf die Ware[^"]*<\/p>/, 'kein Dauersatz unter der Liste');
 });

@@ -79,7 +79,7 @@ test('Auszug per Telegram: der Sammellauf nutzt den abgelegten Auszug', async ()
   assert.equal(e.auszugAktuell, true);
 });
 
-test('Auszug per Telegram: fremder Chat, Text und Foto werden uebergangen; eigener Freitext bekommt nur einen Hinweis', async () => {
+test('Auszug per Telegram: fremder Chat und Foto werden uebergangen; eigener Freitext wird als Frage eingereiht (Stufe P2)', async () => {
   const privat = privatOrdner();
   const f = fakeTelegram([
     dokument(1, 'a', 'Umsaetze.csv', '999'),
@@ -88,11 +88,12 @@ test('Auszug per Telegram: fremder Chat, Text und Foto werden uebergangen; eigen
     { update_id: 4, edited_message: {} },
   ], { a: csv() });
   const r = await auszugAbholen({ privat, iban: EIGEN, ...f });
-  assert.deepEqual([r.angenommen, r.abgelehnt, r.uebergangen], [0, 0, 4]);
-  // Notizbuch (06.12.2026): eigener, nicht zuordenbarer Text bekommt einen Hinweis statt Stille; fremde Chats nie.
+  assert.deepEqual([r.angenommen, r.abgelehnt, r.uebergangen], [0, 0, 3]);
+  // Stufe P2 (07.12.2026): eigener, nicht zuordenbarer Text wird als Frage eingereiht und quittiert; fremde Chats nie.
   assert.equal(f.gesendet.length, 1);
   assert.equal(f.gesendet[0].chatId, CHAT);
-  assert.match(f.gesendet[0].text, /^Nicht zugeordnet\. Möglich: „Notiz: …“/);
+  assert.equal(f.gesendet[0].text, 'Ich schaue nach …');
+  assert.equal(r.fragen, 1);
   assert.ok(!f.aufrufe.some(u => /getFile|documents/.test(u)), 'fremde Datei nie geladen');
   assert.equal(fs.existsSync(path.join(privat, ...BANK_EXPORT)), false);
   assert.equal(leseOffset(privat), 5);
@@ -140,4 +141,97 @@ test('Auszug per Telegram: ohne Zugang kein Abruf; Netzfehler zeigt keinen Token
   const holen = async (url) => { throw new Error(`fetch failed ${url}`); };
   await assert.rejects(auszugAbholen({ privat, iban: EIGEN, holen, telegram: { ok: true, token: TOKEN, chatId: CHAT } }), e => !e.message.includes(TOKEN));
   assert.equal(leseOffset(privat), 0);
+});
+
+// ---------------------------------------------------------------- Versand- und Bestellbefehle (Sekretaer 2.0)
+
+const textNachricht = (update_id, text) => ({ update_id, message: { message_id: update_id * 10, chat: { id: Number(CHAT) }, text } });
+
+/** Bestell-Assistent-Attrappe: merkt Aufrufe, liefert Rueckmeldungen aus einer Liste. */
+function fakeBestell({ nummern = [3], meldungen = [] } = {}) {
+  const gemerkt = [], vorschauen = [];
+  return {
+    gemerkt, vorschauen, meldungen,
+    leseVorschlagsDatei: () => ({ vorschlaege: nummern.map(nr => ({ nr })) }),
+    erkenneBefehl: (text, { bekannt }) => {
+      const m = /\bB(\d+)\s+(\w+)/i.exec(text);
+      if (!m) return { erkannt: false, befehle: [], unklar: [] };
+      const nr = Number(m[1]);
+      if (!bekannt.includes(nr)) return { erkannt: true, befehle: [], unklar: [{ nr, kennung: `B${nr}`, grund: `Die Nummer B${nr} kenne ich nicht.` }] };
+      if (m[2].toLowerCase() === 'mail') return { erkannt: true, befehle: [{ nr, kennung: `B${nr}`, aktion: 'mail', option: 2 }], unklar: [] };
+      return { erkannt: true, befehle: [{ nr, kennung: `B${nr}`, aktion: m[2].toLowerCase() === 'ja' ? 'ja' : 'selbst' }], unklar: [] };
+    },
+    mailVorschau: (_privat, { nr, option }) => { vorschauen.push([nr, option]); return { ok: true, text: `B${nr}: Vorschau Option ${option}` }; },
+    merkeEntscheidung: (_privat, b) => { gemerkt.push(b); return { ok: true, text: `${b.kennung}: verstanden (${b.aktion}).` }; },
+    rueckmeldungen: (_privat, { nach } = {}) => meldungen.filter(e => !nach || e.am > nach),
+  };
+}
+
+test('Telegram: „V3 GLS …“ wird als Versandbefehl abgelegt und quittiert, doppelt nicht noch einmal', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([textNachricht(1, 'V3 GLS 12345678901'), textNachricht(2, 'V3 GLS 12345678901')], {});
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: null });
+  assert.equal(r.versand, 2);
+  assert.match(f.gesendet[0].text, /^V3: GLS 12345678901 angenommen/);
+  assert.match(f.gesendet[1].text, /war schon angenommen/);
+  const befehle = JSON.parse(fs.readFileSync(path.join(privat, 'sekretaer', 'versand-befehle.json'), 'utf8'));
+  assert.equal(befehle.length, 1);
+});
+
+test('Telegram: „B3 ja“ geht an den Bestell-Assistenten, unbekannte Nummer bekommt Grund, sonst nichts bestellt', async () => {
+  const privat = privatOrdner();
+  const ba = fakeBestell();
+  const f = fakeTelegram([textNachricht(1, 'B3 ja'), textNachricht(2, 'B9 ja'), textNachricht(3, 'Notiz: B3 Regal aufräumen')], {});
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(r.bestellung, 2);
+  assert.deepEqual(ba.gemerkt.map(b => [b.nr, b.aktion]), [[3, 'ja']]);
+  assert.match(f.gesendet[0].text, /B3: verstanden \(ja\)/);
+  assert.match(f.gesendet[1].text, /B9 kenne ich nicht\. Nichts bestellt\./);
+  assert.equal(r.notizbuch, 1, 'Notizen gehen vor');
+});
+
+test('Telegram: Ergebnisse des Bestell-Assistenten werden genau einmal nachgemeldet, alte beim ersten Lauf nicht', async () => {
+  const privat = privatOrdner();
+  const ba = fakeBestell({ meldungen: [{ am: '2026-12-06T08:00:00.000Z', art: 'bestellt', text: 'B1 · #1001: alt' }] });
+  const leer = () => fakeTelegram([], {});
+  let f = leer();
+  await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(f.gesendet.length, 0, 'erster Lauf flutet nicht');
+  ba.meldungen.push({ am: '2026-12-06T09:00:00.000Z', art: 'bestellt', text: 'B2 · #1002: bestellt bei Lieferant A' }, { am: '2026-12-06T09:01:00.000Z', art: 'unklar', text: 'B3 · #1003: Mailversand nicht sicher bestätigt' });
+  f = leer();
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(r.bestellErgebnisse, 2);
+  assert.equal(f.gesendet.length, 1);
+  assert.match(f.gesendet[0].text, /^Bestellungen:\n✓ B2 · #1002: bestellt bei Lieferant A\n✗ B3/);
+  f = leer();
+  await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba });
+  assert.equal(f.gesendet.length, 0, 'nichts doppelt');
+});
+
+test('Telegram: „B3 mail“ zeigt die Vorschau und merkt nie eine Entscheidung', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([textNachricht(1, 'B3 mail')], {});
+  const bestell = fakeBestell({ nummern: [3] });
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell });
+  assert.equal(r.bestellung, 1);
+  assert.deepEqual(bestell.vorschauen, [[3, 2]]);
+  assert.deepEqual(bestell.gemerkt, [], 'Vorschau schreibt keine Entscheidung');
+  assert.match(f.gesendet[0].text, /B3: Vorschau Option 2/);
+});
+
+test('Telegram: zwei lange Vorschauen werden an Absatzgrenzen geteilt, nichts geht verloren', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([textNachricht(1, 'B3 mail B4 mail')], {});
+  const bestell = fakeBestell({ nummern: [3, 4] });
+  const lang = nr => `B${nr} · Option 1 – so würde die Mail aussehen\n\n${Array.from({ length: 40 }, (_, i) => `Absatz ${i} zu B${nr} ${'x'.repeat(70)}`).join('\n\n')}\n\nZum Bestellen: „B${nr} ja“.`;
+  bestell.mailVorschau = (_privat, { nr }) => ({ ok: true, text: lang(nr) });
+  bestell.erkenneBefehl = () => ({ erkannt: true, befehle: [3, 4].map(nr => ({ nr, kennung: `B${nr}`, aktion: 'mail', option: 1 })), unklar: [] });
+  await auszugAbholen({ privat, iban: EIGEN, ...f, bestell });
+  assert.ok(f.gesendet.length >= 2, 'in mehrere Nachrichten geteilt');
+  for (const g of f.gesendet) assert.ok(g.text.length <= 4000, `Teil zu lang: ${g.text.length}`);
+  const alles = f.gesendet.map(g => g.text).join('\n');
+  for (const nr of [3, 4]) {
+    assert.match(alles, new RegExp(`Zum Bestellen: „B${nr} ja“\\.`), `Hinweis zu B${nr} fehlt`);
+    assert.match(alles, new RegExp(`Absatz 39 zu B${nr} `), `Ende von B${nr} fehlt`);
+  }
 });

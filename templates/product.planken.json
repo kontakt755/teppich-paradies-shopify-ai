@@ -358,6 +358,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -377,6 +383,7 @@
             "tp_verlegen_lassen",
             "tp_zubehoer_empfehlung",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "text_aEtTtq",
             "tp_bildnachweis_desktop"
           ]
@@ -593,7 +600,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",

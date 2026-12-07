@@ -28,6 +28,9 @@ export const EINKAUF_KEYS = Object.freeze([
   'farbname',
   // Profile nach Mass: Laenge der Stange, aus der der Lieferant zuschneidet (cm, je Variante).
   'stangenlaenge_cm',
+  // Name und Kollektion beim Grosshaendler: stehen in der Bestellmail (Inhaber 06.12.2026), Kollektion fuer Regeln
+  // wie "ohne Raummass" (ware.ohneRaummass in den Stammdaten).
+  'lieferant_produktname', 'lieferant_kollektion',
 ]);
 
 export const CUSTOM_KEYS = Object.freeze(['qm_pro_paket', 'rollenbreite', 'stangenlaenge', 'preis_pro_001_qm']);

@@ -65,12 +65,13 @@
 }
 
 /* Teppich nach Mass am Handy eine Karte je Zeile (Inhaber 2026-12-04, Vorbild
-   Fachhandel): Bild im Querformat 4:3 statt quadratisch, damit die Seite nicht
-   unnoetig lang wird. Die Variable wird auf den Kindern gesetzt, weil die Galerie
-   sie inline (und per Skript) auf sich selbst schreibt. */
+   Fachhandel). Bild quadratisch wie die Fotos: das Querformat 4:3 schnitt oben und
+   unten je ein Achtel ab, also Teppichecken und Kanten (Benutzer 2026-12-06). Die
+   Variable wird auf den Kindern gesetzt, weil die Galerie sie inline (und per
+   Skript) auf sich selbst schreibt. */
 @media screen and (max-width: 749px) {
   .tp-zubehoer-produkte--teppich-gruppe .card-gallery > * {
-    --gallery-aspect-ratio: 4 / 3;
+    --gallery-aspect-ratio: 1;
   }
   /* Bei einer Karte je Zeile gibt es keine Nachbarkarte, deren zweizeiliger
      Titel ausgeglichen werden muesste (blocks/tp-card-title reserviert sonst
@@ -121,9 +122,11 @@
 
 /* Karussellkarten wie die Karten im Kartenraster (snippets/tp-kartenraster):
    weisser Grund, feiner Rahmen, Bild bis an den Rand. Vorher standen sie ohne
-   Rahmen neben den gerahmten Listenkarten derselben Seite. */
-.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content,
-.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content:hover {
+   Rahmen neben den gerahmten Listenkarten derselben Seite. Seit 2026-12-07 auch
+   die Reihen von Teppich nach Mass (Inhaber: "die Produkte fliessen wieder
+   ineinander, es fehlen die Abgrenzungen wie bei Teppichboden"). */
+.tp-zubehoer-produkte .product-card__content,
+.tp-zubehoer-produkte .product-card__content:hover {
   --tp-karte-innen: 14px;
   height: 100%;
   background: #fff;
@@ -135,18 +138,18 @@
 }
 
 @media screen and (min-width: 750px) {
-  .tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content {
+  .tp-zubehoer-produkte .product-card__content {
     --tp-karte-innen: 16px;
   }
 }
 
-.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .product-card__content > .card-gallery {
+.tp-zubehoer-produkte .product-card__content > .card-gallery {
   margin-inline: calc(-1 * var(--tp-karte-innen));
   margin-block-end: 12px;
   border-radius: 0;
 }
 
-.tp-zubehoer-produkte:not(.tp-zubehoer-produkte--teppich-gruppe) .card-gallery :is(.product-media, .product-media-container, img) {
+.tp-zubehoer-produkte .card-gallery :is(slideshow-component, slideshow-container, slideshow-slides, slideshow-slide, .product-media, .product-media-container, img) {
   border-radius: 0;
 }
 
@@ -175,3 +178,15 @@
   .tp-ab-preis__alt {
     font-variant-numeric: tabular-nums;
   }
+
+/* Vorwerk-Logo unter dem Kartenbild (blocks/tp-card-title, Inhaber 2026-12-07):
+   Die Reihen haben kein Subgrid wie das Kartenraster, die Vorwerk-Karte rutschte
+   ab 750 px (mehrere Karten nebeneinander) um Logo + Rand + Abstand (32 + 2 +
+   4 px) tiefer als ihre Nachbarn. Steht in der Reihe ein Logo, bekommen die
+   Karten ohne Logo denselben Platz unter dem Bild. Am Handy (eine Karte je
+   Zeile) nicht noetig. */
+@media screen and (min-width: 750px) {
+  .tp-zubehoer-produkte__karten:has(.tp-card-title__logo) .product-card__content:not(:has(.tp-card-title__logo)) > .card-gallery {
+    margin-block-end: calc(12px + 38px);
+  }
+}

@@ -10,6 +10,12 @@
   Findet sich kein passender Menuepunkt oder hat er keine Unterpunkte, wird
   nichts ausgegeben - keine leere Flaeche.
 
+  Zweite Ebene (Inhaber 2026-12-07, Teppiche > Teppich nach Mass > Vorwerk ...):
+  Zeigt ein Unterpunkt mit eigenen Unterpunkten auf die Kollektion, oder einer
+  dieser Unterpunkte, stehen dessen Unterpunkte in der Leiste - davor "Alle"
+  zurueck auf den Unterpunkt selbst. So hat Teppich nach Mass die Auswahl
+  Alle, Vorwerk, JAB Anstoetz, ... statt der Geschwister unter Teppiche.
+
   Genutzt von blocks/tp-unterkategorien.liquid und sections/hero_split.liquid.
 
   @param {object} collection_resource - Die aktuelle Kollektion
@@ -38,6 +44,33 @@
     for tp_uk_link in tp_uk_menu.links
       if tp_uk_link.links.size > 0 and tp_uk_link.url == collection_resource.url
         assign tp_uk_parent = tp_uk_link
+        break
+      endif
+    endfor
+  endif
+  assign tp_uk_zweite = false
+  if tp_uk_parent == null and collection_resource != blank
+    for tp_uk_oben in tp_uk_menu.links
+      for tp_uk_mitte in tp_uk_oben.links
+        if tp_uk_mitte.links.size == 0 or tp_uk_mitte.url == '#'
+          continue
+        endif
+        if tp_uk_mitte.url == collection_resource.url
+          assign tp_uk_parent = tp_uk_mitte
+        else
+          for tp_uk_enkel in tp_uk_mitte.links
+            if tp_uk_enkel.url == collection_resource.url
+              assign tp_uk_parent = tp_uk_mitte
+              break
+            endif
+          endfor
+        endif
+        if tp_uk_parent
+          assign tp_uk_zweite = true
+          break
+        endif
+      endfor
+      if tp_uk_parent
         break
       endif
     endfor
@@ -100,6 +133,15 @@
     {{ attributes }}
   >
     {%- capture tp_uk_items -%}
+      {%- if tp_uk_zweite -%}
+        {%- assign tp_uk_alle_aktiv = false -%}
+        {%- if tp_uk_parent.url == collection_resource.url -%}{%- assign tp_uk_alle_aktiv = true -%}{%- endif -%}
+        <li>
+          <a class="tp-uk__pill{% if tp_uk_alle_aktiv %} tp-uk__pill--aktiv{% endif %}" href="{{ tp_uk_parent.url }}"{% if tp_uk_alle_aktiv %} aria-current="page"{% endif %}>
+            <span>Alle</span>
+          </a>
+        </li>
+      {%- endif -%}
       {%- for tp_uk_child in tp_uk_parent.links -%}
         {%- comment -%} Gruppen des Mega-Menues (Farbe, Raum, Rollenbreite - Link "#") sind keine Kategorie {%- endcomment -%}
         {%- if tp_uk_child.url == '#' -%}{%- continue -%}{%- endif -%}
@@ -157,7 +199,12 @@
               -%}
               {%- if tp_uk_image != blank -%}
                 <span class="tp-uk__media" aria-hidden="true">
+                  {%- comment -%} Schmale Pille: Bild immer 32 px rund (CSS unten), 64 px reichen bis 2x Pixeldichte (Paket F) {%- endcomment -%}
+                  {%- if balance -%}
                   {{ tp_uk_image | image_url: width: 288 | image_tag: widths: '96, 144, 216, 288', sizes: '(max-width: 1024px) 72px, 88px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
+                  {%- else -%}
+                  {{ tp_uk_image | image_url: width: 96 | image_tag: widths: '64, 96', sizes: '32px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
+                  {%- endif -%}
                 </span>
               {%- endif -%}
             {%- endif -%}

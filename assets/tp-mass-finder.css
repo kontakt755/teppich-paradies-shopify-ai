@@ -91,12 +91,11 @@
 .tp-tep-rechner__teil-preis { font-weight: 600; color: var(--tp-tep-ink); }
 
 /* ---------- Filterleiste der Seite (main-collection) ---------- */
-/* Ohne Filter: nur die Leiste, die Produkte stehen in den Gruppenreihen darunter. */
-html:not(.tp-filter-aktiv) body:has([data-tp-rechner-root]) .product-grid-container #ResultsList,
-html:not(.tp-filter-aktiv) body:has([data-tp-rechner-root]) .product-grid-container .tp-raster-preisangabe,
+/* Seit 2026-12-07 (Inhaber: wie Teppichboden) steht das Raster mit allen Massteppichen
+   immer da; die Gruppenreihen sind abgeschaltet. Nur ein eingegebenes Mass ersetzt es
+   durch die sortierte Rechnerliste. */
 .tp-rechner-aktiv body:has([data-tp-rechner-root]) .product-grid-container .tp-raster-preisangabe { display: none !important; }
 body:has([data-tp-rechner-root]) .product-grid-container { --padding-block-start: 8px !important; }
-html:not(.tp-filter-aktiv) body:has([data-tp-rechner-root]) .product-grid-container,
 .tp-rechner-aktiv body:has([data-tp-rechner-root]) .product-grid-container { --padding-block-end: 0px !important; }
 /* Rechner springt zur Leiste: Platz fuer den festen Kopf lassen */
 body:has([data-tp-rechner-root]) .shopify-section:has(> results-list) { scroll-margin-top: 110px; }
@@ -108,9 +107,10 @@ body:has([data-tp-rechner-root]) .facets-toggle__button {
 .tp-filter-aktiv .tp-tep-gruppen,
 .tp-filter-aktiv .tp-zubehoer-produkte--teppich-gruppe { display: none !important; }
 
-/* Raster am Handy wie die Gruppenreihen: eine Karte je Zeile, Bild 4:3 (Inhaber 04.12.) */
+/* Raster am Handy wie die Gruppenreihen: eine Karte je Zeile (Inhaber 04.12.). Bild
+   quadratisch wie die Fotos: 4:3 schnitt Teppichecken und Kanten ab (Benutzer 06.12.). */
 @media screen and (max-width: 749px) {
-  body:has([data-tp-rechner-root]) .product-grid-container .card-gallery > * { --gallery-aspect-ratio: 4 / 3; }
+  body:has([data-tp-rechner-root]) .product-grid-container .card-gallery > * { --gallery-aspect-ratio: 1; }
   body:has([data-tp-rechner-root]) .product-grid-container .tp-card-title__link [role='heading'] { min-height: 0; }
 }
 

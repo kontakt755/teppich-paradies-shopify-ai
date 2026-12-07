@@ -119,6 +119,7 @@ function paletteItems(q) {
     const offen = p.offeneBestellungen ? `${p.offeneBestellungen} offene Bestellung${p.offeneBestellungen === 1 ? '' : 'en'}` : null;
     items.push({ kind: 'Produkt', label: p.titel, sub: [p.status === 'ARCHIVED' ? 'ausgelaufen' : null, offen, p.produktgruppe].filter(Boolean).join(' · ') || undefined, treffer: true, run: () => navigate('lexikon', { handle: p.handle }) });
   }
+  items.push({ kind: 'Ansicht', label: 'Versand vorbereiten (Weg, Unterlagen, Sendungsnummer)', run: () => navigate('einkauf', { tab: 'versand' }) });
   items.push({ kind: 'Ansicht', label: 'Versandkosten GLS und GEL vergleichen', run: () => navigate('einkauf', { tab: 'versandkosten' }) });
   const views = [['heute', 'Heute'], ['einkauf', 'Bestellen beim Lieferanten'], ['kunden', 'Kunden'], ['arbeit', 'Technik (GitHub)'], ['freigaben', 'Entscheidungen'], ['bereiche', 'Bereiche'], ['insights', 'Kennzahlen'], ['aktivitaet', 'Verlauf'], ['ratgeber', 'Ratgeber'], ['organisation', 'Aufgaben'], ['akquise', 'Genossenschaften & Hausverwaltungen (Aufträge anfragen)'], ['hausverwaltungen', 'Hausverwaltungen (Ansprechpartner, Objekte, Angebote)'], ['ausschreibungen', 'Ausschreibungen (Fristen, Stand, nächster Schritt)'], ['onlineshop', 'Onlineshop (Gewinn je Kauf, Preiskontrolle)'], ['shopwache', 'Shop-Kontrolle'], ['bildrechte', 'Bildrechte (Herkunft, Bildgröße, ALT-Text)'], ['hilfe', 'Hilfe: So arbeitest du damit']];
   for (const [k, l] of views) if (darfAnsicht(k)) items.push({ kind: 'Ansicht', label: l, run: () => navigate(k) });

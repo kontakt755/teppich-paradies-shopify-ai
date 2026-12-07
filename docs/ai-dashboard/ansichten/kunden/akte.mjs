@@ -73,17 +73,22 @@ function kundenTrefferZeile(k) {
 export function viewKundenSuche() {
   const q = suchwert(state.route.params, 'kq');
   const filterRaw = state.route.params.get('kf') || '';
-  const filter = Object.hasOwn(KUNDEN_FILTER_LABEL, filterRaw) ? filterRaw : KUNDEN_FILTER_STANDARD;
+  // Wer etwas eintippt (Name, Bestellnummer …), sucht in ALLEN Kunden - auch fertigen (Inhaber 07.12.2026:
+  // "#1120 findet nichts"). Die Voreinstellung "In Arbeit" gilt nur fuer die Liste ohne Suchtext;
+  // ein ausdruecklich gewaehlter Filter bleibt.
+  const sucht = q.trim().length >= 2;
+  const standard = sucht ? 'alle' : KUNDEN_FILTER_STANDARD;
+  const filter = Object.hasOwn(KUNDEN_FILTER_LABEL, filterRaw) ? filterRaw : standard;
   ensureKundenSuche(q, filter);
   const toolbar = `<div class="toolbar search-hero"><input type="search" placeholder="Name, E-Mail, Telefon, Bestellnummer, Produkt, Straße/Ort oder PLZ … (Liste filtert waehrend des Tippens)" value="${esc(q)}" data-param="kq" aria-label="Kunden durchsuchen" autofocus></div>`;
   const chips = `<div class="chips" style="margin:8px 0">
-    ${Object.entries(KUNDEN_FILTER_LABEL).map(([k, l]) => `<button type="button" class="chip" data-param="kf" data-value="${k === KUNDEN_FILTER_STANDARD ? '' : k}" aria-pressed="${filter === k}">${esc(l)}</button>`).join('')}
+    ${Object.entries(KUNDEN_FILTER_LABEL).map(([k, l]) => `<button type="button" class="chip" data-param="kf" data-value="${k === standard ? '' : k}" aria-pressed="${filter === k}">${esc(l)}</button>`).join('')}
   </div>`;
   const d = kunden.suche;
   if (!d && kunden.loadingSuche) return toolbar + chips + `<div class="empty">Lade Kunden …</div>`;
   if (!d || !d.verfuegbar) return toolbar + chips + emptyState('Keine Kundendaten verfügbar.', d?.hinweis || 'Bestellübersicht noch nicht exportiert.');
   return toolbar + chips + `
-    <p class="small muted" style="margin:-4px 0 10px">${d.treffer.length} Kunde${d.treffer.length === 1 ? '' : 'n'}</p>
+    <p class="small muted" style="margin:-4px 0 10px">${d.treffer.length} Kunde${d.treffer.length === 1 ? '' : 'n'}${sucht && filter === 'alle' ? ' · Suche in allen Kunden, fertige sind blass mit „Fertig“ markiert' : ''}</p>
     <div class="rows">${d.treffer.length ? d.treffer.map(kundenTrefferZeile).join('') : emptyState('Keine Treffer.', 'Begriff oder Filter anpassen.')}</div>`;
 }
 

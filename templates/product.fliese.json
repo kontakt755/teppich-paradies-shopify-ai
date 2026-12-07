@@ -322,6 +322,12 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -336,6 +342,7 @@
             "tp_muster_cta_1",
             "tp_zubehoer_empfehlung",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_vorteile_night1",
             "tp_bewertungsbeleg_fliese",
             "text_aEtTtq"
@@ -553,7 +560,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",

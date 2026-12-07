@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
 const read = file => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
-const source = read('blocks/tp-rollware-rechner.liquid');
+const source = (read('blocks/tp-rollware-rechner.liquid') + '\n' + read('assets/tp-rollware-rechner.js'));
 const advice = read('assets/tp-produktberatung.js');
 const locale = file => JSON.parse(read(file).replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '').replace(/^\s*\/\/.*$/gm, ''));
 const de = locale('locales/de.json');
@@ -58,7 +58,7 @@ function calculator({ art = 'meter', width = '250', length = '1120', rollWidth =
   leiste['[data-leiste-meter-label]'].setAttribute('data-label-raum', de.tp_roll_context.room_perimeter_label);
   leiste['[data-leiste-raumhinweis]'].textContent = de.tp_roll_context.room_perimeter_hint;
   const haft = Object.fromEntries(['an', 'hint', 'preis', 'basis'].map(name => ['[data-haft-' + name + ']', new Element()]));
-  const context = vm.createContext({ root, ART: pure.TPRollwareArt,
+  const context = vm.createContext({ TP_RC_ID: 'test', tpRcCfg: { bestandGefuehrt: false }, root, ART: pure.TPRollwareArt,
     wIdx: 1, widths: [400, 500], farbBreiten: [400, 500], fallbackWidthCm: 400, raumAnfrage: false,
     einheitAktiv: 'cm', MAX_LENGTH_CM: 5000, MIN_BESTELL_CM: 0, WUNSCH_MIN_CM: 50,
     lengthInput: new Element(length), wunschInput: new Element(width),

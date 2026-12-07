@@ -35,23 +35,23 @@
 {%- assign tp_th_rechner = false -%}
 {%- if s.rechner and collection != blank -%}{%- assign tp_th_rechner = true -%}{%- endif -%}
 {%- liquid
-  # Weitere Mass-Kollektionen in der Rechnerliste (nicht die Kollektion selbst, nur mit Produkten)
+  # Seit 2026-12-07 (Inhaber: alle Massteppiche in einer Kategorie) stehen JAB und Vorwerk in
+  # teppich-nach-mass selbst. Die Rechnerdaten lesen je Abruf hoechstens 250 Teppiche
+  # (paginate); weitere Seiten derselben Ansicht kommen als Zusatzquellen dazu, das Skript
+  # fuehrt sie je Produkt einmal zusammen. Die Handles bleiben fuer tp-mass-querverweise,
+  # damit dort keine Links auf Kategorien stehen, deren Teppiche schon in der Liste sind.
   assign tp_th_zusatz = ''
-  assign tp_th_zusatz_handles = ''
+  assign tp_th_zusatz_handles = 'jab-anstoetz-teppiche-nach-mass,vorwerk-teppiche-nach-mass'
   if tp_th_rechner
-    assign tp_th_zusatz_liste = 'jab-anstoetz-teppiche-nach-mass,vorwerk-teppiche-nach-mass' | split: ','
-    for tp_th_zh in tp_th_zusatz_liste
-      assign tp_th_zc = collections[tp_th_zh]
-      if tp_th_zc == blank or tp_th_zc.products_count == 0 or tp_th_zc.handle == collection.handle
-        continue
-      endif
-      if tp_th_zusatz != ''
-        assign tp_th_zusatz = tp_th_zusatz | append: ','
-        assign tp_th_zusatz_handles = tp_th_zusatz_handles | append: ','
-      endif
-      assign tp_th_zusatz = tp_th_zusatz | append: tp_th_zc.url | append: '?view=teppiche-rechner'
-      assign tp_th_zusatz_handles = tp_th_zusatz_handles | append: tp_th_zh
-    endfor
+    assign tp_th_seiten = collection.products_count | plus: 249 | divided_by: 250
+    if tp_th_seiten > 1
+      for tp_th_seite in (2..tp_th_seiten)
+        if tp_th_zusatz != ''
+          assign tp_th_zusatz = tp_th_zusatz | append: ','
+        endif
+        assign tp_th_zusatz = tp_th_zusatz | append: collection.url | append: '?view=teppiche-rechner&page=' | append: tp_th_seite
+      endfor
+    endif
   endif
 -%}
 {%- if tp_th_rechner -%}
@@ -134,6 +134,26 @@
             </div>
             </div>
           </fieldset>
+          {%- comment -%}
+            Raum (Inhaber 2026-12-06) = Shopify-Filter "Zimmer" (Metafeld custom.zimmer, Metaobjekt-IDs
+            wie in der Filterleiste). Arbeitszimmer ist dort nur eine Gruppe ohne Treffer und fehlt hier.
+          {%- endcomment -%}
+          <fieldset class="tp-tep-rechner__wahl">
+            <legend class="tp-tep-sr">Raum</legend>
+            <div class="tp-tep-rechner__wahl-zeile">
+            <span class="tp-tep-rechner__wahl-titel" aria-hidden="true">Raum</span>
+            <div class="tp-tep-rechner__chips">
+              {%- assign tr_raeume = 'alle:Alle:,wohnzimmer:Wohnzimmer:1720806834510,schlafzimmer:Schlafzimmer:1720807031118,kinderzimmer:Kinderzimmer:1720806998350,flur:Flur:1720807293262,buero:Büro:1749145616718' | split: ',' -%}
+              {%- for tr_r in tr_raeume -%}
+                {%- assign tr_t = tr_r | split: ':' -%}
+                <label class="tp-tep-chip">
+                  <input type="radio" name="tp-raum-{{ section.id }}" value="{% unless tr_t[0] == 'alle' %}{{ tr_t[0] }}{% endunless %}" data-tp-rechner-wahl="raum" data-tp-raeume="{{ tr_t[2] }}"{% if forloop.first %} checked{% endif %}>
+                  <span>{{ tr_t[1] }}</span>
+                </label>
+              {%- endfor -%}
+            </div>
+            </div>
+          </fieldset>
           <button type="submit" class="tp-tep-btn tp-tep-btn--primary tp-tep-rechner__los">Preise für mein Maß</button>
           <p class="tp-tep-rechner__fehler" data-tp-rechner-fehler role="alert" hidden></p>
           <p class="tp-tep-rechner__hinweis">Preis fürs Rechteck, ab 50 × 50 cm. Andere Formen wählen Sie am Produkt.</p>
@@ -190,8 +210,8 @@
       </div>
       {%- comment -%}
         Sisal mit Borduere steht in einer eigenen Kollektion; der Rechner haengt das Mass an den
-        Link. JAB und Vorwerk stehen seit 2026-12-06 direkt in der Liste (data-tp-rechner-zusatz
-        unten) und fallen hier deshalb weg. Direkt unter der Zusammenfassung, nicht erst hinter
+        Link. JAB und Vorwerk stehen seit 2026-12-07 in der Kollektion selbst und fallen hier
+        deshalb weg. Direkt unter der Zusammenfassung, nicht erst hinter
         der ganzen Liste, sonst sieht ihn am Handy niemand.
       {%- endcomment -%}
       {%- render 'tp-mass-querverweise', ohne: tp_th_zusatz_handles -%}
@@ -199,8 +219,7 @@
     </div>
     {%- comment -%}
       Daten kommen nach dem Laden aus templates/collection.teppiche-rechner (Renderzeit).
-      Zusatz: JAB und Vorwerk (Inhaber 2026-12-06) aus ihren eigenen Mass-Kollektionen in
-      derselben Ansicht - in teppich-nach-mass selbst sprengten sie Shopifys Renderlimit.
+      Zusatz: die Seiten 2 ff. derselben Ansicht, sobald die Kollektion mehr als 250 Teppiche hat.
     {%- endcomment -%}
     <script type="application/json" data-tp-rechner-daten data-tp-rechner-quelle="{{ collection.url }}?view=teppiche-rechner"{% if tp_th_zusatz != '' %} data-tp-rechner-zusatz="{{ tp_th_zusatz }}"{% endif %}></script>
     <script src="{{ 'tp-masstepich-rechnung.js' | asset_url }}" defer></script>
