@@ -323,6 +323,8 @@ export const LAEUFE = Object.freeze({
     label: 'net.teppich-paradies.sekretaer-frage',
     fenster: null,
     zeitlimitMin: 10,
+    durchgaenge: 3,
+    probeMin: 2,
     modus: ['--setting-sources', 'user'],
     nurMcp: ['claude.ai Gmail'],
     teile: [{ id: 'sekretaer-frage', aufgabe: 'sekretaer-frage', titel: 'Sekretär: Fragen beantworten' }],
@@ -753,7 +755,9 @@ export function routinenStand(privat = privatDir(), { jetzt = new Date(), agents
 /** Laenger als das darf eine Sperre nicht stehen: Zeitlimit aller Teile plus Puffer. */
 export function sperrAlterMs(lauf) {
   const def = LAEUFE[lauf];
-  return (def.zeitlimitMin * def.teile.length + SPERRE_PUFFER_MIN) * 60_000;
+  // Mehrere Durchgaenge je Start (sekretaer-frage): jeder mit Zeitlimit plus Werkzeugprobe (2 Min.).
+  const durchgaenge = def.durchgaenge || 1;
+  return ((def.zeitlimitMin * def.teile.length + (def.probeMin || 0)) * durchgaenge + SPERRE_PUFFER_MIN) * 60_000;
 }
 
 /**

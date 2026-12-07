@@ -1,7 +1,7 @@
 /**
  * Freie Fragen an den Telegram-Sekretaer (Inhaber 07.12.2026, Stufe P2 „KI-Stufe“).
  *
- * Der Abholer (auszug-telegram.mjs) versteht feste Befehle ohne KI. Alles andere - „Kundennummer Knittel?“,
+ * Der Abholer (auszug-telegram.mjs) versteht feste Befehle ohne KI. Alles andere - „Kundennummer Lieferant A?“,
  * „Was ist mit #1268?“, „Die Mail ist zu lang, mach es kuerzer“ - wird hier als Frage in eine private
  * Warteschlange gelegt:
  *
@@ -36,6 +36,9 @@ export const BEZUG_MAX_ALTER_MS = 24 * 3_600_000;
 export const MAX_VERSUCHE = 2;
 /** Erledigte Fragen bleiben so lange zum Nachsehen. */
 export const ERLEDIGT_BEHALTEN_TAGE = 14;
+/** Abschaltsperre: Solange diese Datei existiert, reiht der Abholer nichts ein und der Lauf startet nicht. */
+export const fragenAusPfad = privat => path.join(fragenDir(privat), 'aus');
+export const fragenAus = privat => fs.existsSync(fragenAusPfad(privat));
 export const ID_MUSTER = /^f-[A-Za-z0-9_-]{1,40}$/;
 
 const jetztIso = jetzt => new Date(jetzt).toISOString();
@@ -132,10 +135,37 @@ export function frageAbschliessen(privat, id, status, jetzt = new Date()) {
 /** Erledigte Fragen aelter als 14 Tage weg (sie tragen Kundenbezuege). */
 export function alteFragenWeg(privat, jetzt = new Date(), tage = ERLEDIGT_BEHALTEN_TAGE) {
   for (const f of leseFragen(privat)) {
-    if (f.status === 'offen') continue;
+    if (f.status === 'offen' || f.absageOffen) continue;
     const ende = Date.parse(f.erledigtAm || f.zeit);
     if (new Date(jetzt).getTime() - ende > tage * 86_400_000) fs.rmSync(fragePfad(privat, f.id), { force: true });
   }
+}
+
+// --- Absage (Zustellung ohne KI, wiederholbar) ---------------------------------------------------------------
+
+export const offeneAbsagen = privat => leseFragen(privat).filter(f => f.status === 'gescheitert' && f.absageOffen);
+
+/** Merkt die Absage, bevor sie gesendet wird: geht das Senden schief, wird es spaeter ohne neuen KI-Lauf wiederholt. */
+export function absageVormerken(privat, id, text, jetzt = new Date()) {
+  return frageAendern(privat, id, { status: 'gescheitert', erledigtAm: jetztIso(jetzt), absageOffen: true, absageText: String(text).slice(0, 400) });
+}
+
+/**
+ * Stellt offene Absagen zu (schwaerzt den Text). Erfolg: absageOffen weg. Ohne Telegram oder bei Sendefehler bleibt sie offen.
+ * @returns {{ zugestellt: number, offen: number }}
+ */
+export async function absagenZustellen(privat, { telegram, senden, jetzt = new Date() }) {
+  let zugestellt = 0;
+  const liste = offeneAbsagen(privat);
+  if (!liste.length || !telegram?.ok) return { zugestellt, offen: liste.length };
+  for (const f of liste) {
+    try {
+      await senden({ token: telegram.token, chatId: telegram.chatId, text: schwaerzen(f.absageText || '').text });
+      frageAendern(privat, f.id, { absageOffen: false, absageZugestellt: jetztIso(jetzt) });
+      zugestellt += 1;
+    } catch { /* bleibt offen, naechster Takt */ }
+  }
+  return { zugestellt, offen: liste.length - zugestellt };
 }
 
 // --- Telegram-Text ohne Anschrift, Telefon, Preise ----------------------------------------------------------

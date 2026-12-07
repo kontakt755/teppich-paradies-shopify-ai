@@ -29,7 +29,7 @@ import { abschreiben as sprachText } from './sprache.mjs';
 import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
-import { frageEinreihen, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
+import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
@@ -227,6 +227,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       if (text) {
         // Freie Frage in die Warteschlange (nie ein fester Befehl, siehe oben). false = nicht moeglich, dann bleibt es beim alten Hinweis.
         const einreihen = (t, nachricht) => {
+          if (fragenAus(privat)) return false; // Abschaltsperre sekretaer/fragen/aus
           try { frageEinreihen(privat, { text: t, nachricht: nachricht.message_id, jetzt: jetzt(), gehoert: Boolean(gehoert) }); } catch (e) { ergebnis.frageFehler = String(e?.message || e).slice(0, 120); return false; }
           ergebnis.fragen = (ergebnis.fragen || 0) + 1;
           neueFragen += 1;

@@ -6,14 +6,14 @@ import path from 'node:path';
 import { auszugAbholen } from '../lib/auszug-telegram.mjs';
 import {
   frageEinreihen, offeneFragen, leseFragen, frageLesen, frageAbschliessen, fragenDir, istFesterBefehl, merkeLetzte,
-  schwaerzen, starteFragenLauf, alteFragenWeg, MAX_VERSUCHE,
+  schwaerzen, starteFragenLauf, alteFragenWeg, MAX_VERSUCHE, fragenAusPfad, offeneAbsagen,
 } from '../lib/sekretaer-fragen.mjs';
 import { main as antwortMain, leseArbeitsdatei } from '../scripts/sekretaer-antwort.mjs';
 import { main as laufMain, argumente } from '../scripts/claude-lauf.mjs';
 import { schreib, listePfad, baueListe } from '../lib/posteingang-fragen.mjs';
 import {
   LAEUFE, claudeArgumente, arbeitsOrdner, auftragPfad, liesStatus, routineLaeuft, FRAGE_LESEN_FREIGABEN, FRAGE_ENTWUERFE_MAX,
-  GMAIL_SCHREIBEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, GMAIL_ENTWUERFE_LESEN, promptKopf, routinenStand, statusPfad,
+  GMAIL_SCHREIBEN, sperrAlterMs, sperreBesetzt, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, GMAIL_ENTWUERFE_LESEN, promptKopf, routinenStand, statusPfad,
 } from '../lib/routinen.mjs';
 import { pruefeAufruf, wacheKontext, frageLesbar, merkeEntwurf, frageSpurPfad } from '../lib/routine-wache.mjs';
 
@@ -58,7 +58,7 @@ function fakeBestell() {
 
 test('Freitext wird eingereiht statt abgewiesen: Quittung, private Datei (600), Lauf-Start genau einmal', async () => {
   const privat = privatOrdner();
-  const f = fakeTelegram([textNachricht(1, 'Kundennummer Knittel?'), textNachricht(2, 'Was ist mit #1268?')]);
+  const f = fakeTelegram([textNachricht(1, 'Kundennummer Lieferant A?'), textNachricht(2, 'Was ist mit #1268?')]);
   const starts = [];
   const r = await auszugAbholen({ privat, iban: IBAN, ...f, bestell: null, fragenStarten: x => starts.push(x) });
   assert.equal(r.fragen, 2);
@@ -67,7 +67,7 @@ test('Freitext wird eingereiht statt abgewiesen: Quittung, private Datei (600), 
   assert.equal(starts.length, 1, 'ein Start fuer alle neuen Fragen');
   assert.equal(starts[0].privat, privat);
   const fragen = offeneFragen(privat);
-  assert.deepEqual(fragen.map(x => x.text), ['Kundennummer Knittel?', 'Was ist mit #1268?']);
+  assert.deepEqual(fragen.map(x => x.text), ['Kundennummer Lieferant A?', 'Was ist mit #1268?']);
   assert.equal(fragen[0].status, 'offen');
   assert.equal((fs.statSync(path.join(fragenDir(privat), `${fragen[0].id}.json`)).mode & 0o777).toString(8), '600');
   assert.equal((fs.statSync(fragenDir(privat)).mode & 0o777).toString(8), '700');
@@ -199,7 +199,7 @@ test('Warteschlange: gleiche Nachricht = gleiche Frage, Bezug nur wenn frisch, a
 
 function antwortUmgebung() {
   const privat = privatOrdner();
-  const { id } = frageEinreihen(privat, { text: 'Kundennummer Knittel?', nachricht: 1 });
+  const { id } = frageEinreihen(privat, { text: 'Kundennummer Lieferant A?', nachricht: 1 });
   const arbeit = arbeitsOrdner(privat, 'sekretaer-frage');
   fs.mkdirSync(arbeit, { recursive: true });
   const ausgabe = [];
@@ -463,7 +463,7 @@ test('Lauf: ohne offene Frage startet Claude nicht (auch abends), Status ok', as
 
 test('Lauf: offene Frage -> ein Claude-Aufruf zu jeder Zeit; neu eingereihte Fragen nimmt derselbe Lauf mit', async () => {
   const { privat, env } = laufUmgebung();
-  const a = frageEinreihen(privat, { text: 'Kundennummer Knittel?', nachricht: 1 });
+  const a = frageEinreihen(privat, { text: 'Kundennummer Lieferant A?', nachricht: 1 });
   const starts = [];
   const starte = async (bin, args, o) => {
     starts.push({ args, o });
@@ -569,4 +569,54 @@ test('Vorlage des Auftragstexts: im Repository, ohne Zugangsdaten, mit den feste
   const einrichten = fs.readFileSync(new URL('../scripts/dienste-einrichten.sh', import.meta.url), 'utf8');
   assert.match(einrichten, /operations\/routinen\/vorlagen\/sekretaer-frage\.md/);
   assert.match(einrichten, /--sekretaer-frage/);
+});
+
+test('Sperre: haelt alle Durchgaenge samt Werkzeugproben aus (kein Paralleldurchlauf bei lebendem Prozess)', () => {
+  assert.ok(sperrAlterMs('sekretaer-frage') >= 3 * 12 * 60_000);
+  const privat = privatOrdner();
+  const sperre = path.join(privat, 'routinen', 'sekretaer-frage', 'sperre');
+  fs.mkdirSync(path.dirname(sperre), { recursive: true });
+  const jetzt = new Date('2026-12-07T12:00:00Z');
+  fs.writeFileSync(sperre, JSON.stringify({ pid: process.pid, seit: new Date(jetzt.getTime() - 35 * 60_000).toISOString() }));
+  assert.equal(sperreBesetzt(sperre, { jetzt, maxAlterMs: sperrAlterMs('sekretaer-frage') }), true, '35 Minuten: lebt noch');
+  assert.equal(sperreBesetzt(sperre, { jetzt: new Date(jetzt.getTime() + 20 * 60_000), maxAlterMs: sperrAlterMs('sekretaer-frage') }), false, 'ueber 46 Minuten: verwaist');
+});
+
+test('Absage: geschwaerzt; ohne Telegram oder bei Sendefehler bleibt sie vorgemerkt und wird spaeter ohne KI zugestellt', async () => {
+  const { privat, env } = laufUmgebung();
+  fs.rmSync(path.join(privat, 'sekretaer', 'telegram.json'));
+  const a = frageEinreihen(privat, { text: 'Rufe 0171 1234567 an, Musterstraße 12, Preis 59,90 €', nachricht: 1 });
+  const gesendet = [];
+  const deps = grunddeps(env, { starte: async () => antwort('Sekretär-Fragen: 0'), senden: async m => { gesendet.push(m); } });
+  await laufMain(['sekretaer-frage'], deps);
+  await laufMain(['sekretaer-frage'], deps);
+  assert.equal(frageLesen(privat, a.id).status, 'gescheitert');
+  assert.equal(offeneAbsagen(privat).length, 1, 'ohne Telegram nicht verloren');
+  assert.equal(gesendet.length, 0);
+  // Telegram da, Senden scheitert zuerst, danach klappt es - ohne neuen KI-Lauf.
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'telegram.json'), JSON.stringify({ token: TOKEN, chatId: CHAT }), { mode: 0o600 });
+  let starts = 0;
+  await laufMain(['sekretaer-frage'], grunddeps(env, { starte: async () => { starts += 1; return antwort('x'); }, senden: async () => { throw new Error('Netz'); } }));
+  assert.equal(offeneAbsagen(privat).length, 1);
+  await laufMain(['sekretaer-frage'], { ...deps, starte: async () => { starts += 1; return antwort('x'); } });
+  assert.equal(starts, 0);
+  assert.equal(offeneAbsagen(privat).length, 0);
+  assert.equal(gesendet.length, 1);
+  for (const roh of ['0171', 'Musterstraße', '59,90']) assert.ok(!gesendet[0].text.includes(roh), roh);
+});
+
+test('Abschaltsperre sekretaer/fragen/aus: Abholer reiht nicht ein und startet nichts, Lauf startet nicht', async () => {
+  const { privat, env } = laufUmgebung();
+  fs.mkdirSync(path.dirname(fragenAusPfad(privat)), { recursive: true });
+  fs.writeFileSync(fragenAusPfad(privat), '');
+  const f = fakeTelegram([textNachricht(1, 'Hat Müller bezahlt?')]);
+  const starts = [];
+  const r = await auszugAbholen({ privat, iban: IBAN, ...f, bestell: null, fragenStarten: x => starts.push(x) });
+  assert.equal(r.fragen, undefined);
+  assert.equal(starts.length, 0);
+  assert.match(f.gesendet[0].text, /^Nicht zugeordnet/);
+  frageEinreihen(privat, { text: 'x', nachricht: 5 });
+  let claude = 0;
+  assert.equal(await laufMain(['sekretaer-frage', '--erzwingen'], grunddeps(env, { starte: async () => { claude += 1; return antwort('x'); } })), 0);
+  assert.equal(claude, 0);
 });

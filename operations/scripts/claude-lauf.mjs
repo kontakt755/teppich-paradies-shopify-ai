@@ -47,7 +47,7 @@ import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
 import { bekannt as serviceBekannt } from './serviceanfragen.mjs';
 import { sperreVerwaist } from './betrieb-nachziehen.mjs';
-import { alteFragenWeg, frageAbschliessen, frageAendern, offeneFragen, MAX_VERSUCHE } from '../lib/sekretaer-fragen.mjs';
+import { absagenZustellen, absageVormerken, alteFragenWeg, frageAendern, fragenAus, fragenAusPfad, offeneAbsagen, offeneFragen, MAX_VERSUCHE } from '../lib/sekretaer-fragen.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 
 const PROTOKOLL_TAGE = 14;
@@ -551,8 +551,16 @@ async function sekretaerFrageLauf(a, o, deps) {
   const { privat, aus, melde, jetzt } = o;
   const teil = LAEUFE['sekretaer-frage'].teile[0];
   const offen = () => offeneFragen(privat);
+  // Abschaltsperre (gilt auch fuer --erzwingen): gewollt, keine Stoerung.
+  if (fragenAus(privat)) {
+    aus(`${jetzt.toISOString()} ${teil.id}: Abschaltsperre aktiv (${fragenAusPfad(privat)}) – übersprungen.`);
+    if (!a.trocken) schreibStatus(privat, teil.id, { ok: true, art: null, meldung: 'Abschaltsperre aktiv – Lauf übersprungen', hinweis: 'Abschaltsperre aktiv' }, jetzt);
+    return 0;
+  }
+  const zustellen = () => absagenZustellen(privat, { telegram: leseTelegram(privat), senden: deps.senden || sendeTelegram, jetzt });
+  if (!a.trocken) { try { await zustellen(); } catch { /* naechster Takt */ } }
   if (a.trocken) {
-    aus(`Warteschlange: ${offen().length} offene Frage(n) (sekretaer/fragen/); Claude startet nur bei offenen Fragen, höchstens ${FRAGE_DURCHGAENGE} Durchgänge je Start`);
+    aus(`Warteschlange: ${offen().length} offene Frage(n), ${offeneAbsagen(privat).length} Absage(n) noch nicht zugestellt (sekretaer/fragen/); Claude startet nur bei offenen Fragen, höchstens ${FRAGE_DURCHGAENGE} Durchgänge je Start`);
     aus(`MCP: nur ${LAEUFE['sekretaer-frage'].nurMcp.join(', ')} – alle anderen Server sperrt der echte Lauf nach einer Werkzeugprobe`);
     try { await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { aus(`${teil.id}: FEHLER ${e.message}`); return 1; }
     return 0;
@@ -586,7 +594,8 @@ async function sekretaerFrageLauf(a, o, deps) {
     letzter = r;
     // Nach zu vielen Versuchen: kurze Absage statt Stille, Frage schliessen (nie endlos wiederholen).
     const aufgegeben = rest.filter(f => (Number(f.versuche) || 0) >= MAX_VERSUCHE);
-    for (const f of aufgegeben) await frageAufgeben(privat, f, deps.senden || sendeTelegram, jetzt);
+    for (const f of aufgegeben) absageVormerken(privat, f.id, `Dazu konnte ich gerade nichts Belastbares finden („${String(f.text).slice(0, 80)}“). Bitte anders fragen oder später noch einmal.`, jetzt);
+    if (aufgegeben.length) { try { await zustellen(); } catch { /* bleibt vorgemerkt */ } }
     const { mitteilen } = schreibStatus(privat, teil.id, {
       ok: r.ok, art: r.art, meldung: r.meldung, letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok,
       tokens: r.tokens ?? null, hinweis: r.hinweis || null,
@@ -596,15 +605,6 @@ async function sekretaerFrageLauf(a, o, deps) {
   }
   try { alteFragenWeg(privat, new Date()); } catch { /* aufraeumen ist nicht kritisch */ }
   return letzter && !letzter.ok ? 1 : 0;
-}
-
-/** Die KI hat die Frage nicht beantwortet: dem Inhaber einmal knapp Bescheid geben, Frage schliessen. */
-async function frageAufgeben(privat, frage, senden, jetzt) {
-  const t = leseTelegram(privat);
-  try {
-    if (t.ok) await senden({ token: t.token, chatId: t.chatId, text: `Dazu konnte ich gerade nichts Belastbares finden („${String(frage.text).slice(0, 80)}“). Bitte anders fragen oder später noch einmal.` });
-  } catch { /* die Frage bleibt trotzdem geschlossen, die Stoerung steht im Status */ }
-  frageAbschliessen(privat, frage.id, 'gescheitert', jetzt);
 }
 
 async function fehlermeldungenLauf(a, o, deps) {

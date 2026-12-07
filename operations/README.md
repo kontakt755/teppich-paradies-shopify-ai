@@ -1566,7 +1566,7 @@ Claude nicht, auch nicht einmal am Tag. Geht die Vorprüfung nicht, startet Clau
 **Sekretär: freie Fragen (Stufe P2, Inhaber 07.12.2026)** (`lib/sekretaer-fragen.mjs`, `scripts/sekretaer-antwort.mjs`,
 Lauf `sekretaer-frage` in `lib/routinen.mjs`/`scripts/claude-lauf.mjs`, Vorlage des Auftragstexts
 `operations/routinen/vorlagen/sekretaer-frage.md`): Der Telegram-Abholer versteht feste Befehle ohne KI. Alles andere
-(„Kundennummer Knittel?“, „Was ist mit #1268?“, „Mach die Mail kürzer“) wird nicht mehr mit „Nicht zugeordnet“ oder
+(„Kundennummer Lieferant A?“, „Was ist mit #1268?“, „Mach die Mail kürzer“) wird nicht mehr mit „Nicht zugeordnet“ oder
 „Nicht verstanden: keine Nummer erkannt“ abgewiesen, sondern als Frage in `sekretaer/fragen/<id>.json` gelegt (Ordner 700,
 Datei 600, atomar, je Telegram-Nachricht genau eine Frage) und mit „Ich schaue nach …“ quittiert. Bezug: die zuletzt
 gesendete Antwort des Sekretärs (`sekretaer/letzte-nachricht.json`, z. B. die Mailvorschau B2, höchstens 24 Stunden alt) hängt an
@@ -1589,11 +1589,11 @@ Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die War
   Texte (`teile`), sendet nur an die Chat-ID aus `sekretaer/telegram.json` und schließt die Frage. Wünsche, die Regeln oder
   Programm ändern („Mail immer kürzer“), legt die KI mit `aufgabe` im Notizbuch ab (wie „Aufgabe: …“ per Telegram) und
   meldet „Als Aufgabe notiert“.
-- *Fehlerfall:* Eine unbeantwortete Frage ist eine Störung (`nicht-beantwortet`, Mitteilung); nach dem zweiten Versuch bekommt der
-  Inhaber eine kurze Absage per Telegram und die Frage wird geschlossen. Erledigte Fragen verfallen nach 14 Tagen.
+- *Fehlerfall:* Eine unbeantwortete Frage ist eine Störung (`nicht-beantwortet`, Mitteilung); nach dem zweiten Versuch wird die Frage
+  geschlossen und eine kurze Absage (geschwärzt) vorgemerkt (`absageOffen`); sie wird bei jedem Start ohne KI zugestellt, auch wenn Telegram
+  zuerst nicht erreichbar war. Die Sperre des Laufs gilt für alle Durchgänge samt Werkzeugproben (`sperrAlterMs`: 46 Min.). Erledigte Fragen verfallen nach 14 Tagen.
 - *Proben:* `node operations/scripts/claude-lauf.mjs sekretaer-frage --trocken` (Befehl, Werkzeuge, Freigaben, Sperren,
-  Warteschlange; startet nichts) und `… --werkzeugprobe`. Abschalten: Ersatzdienst entladen; der Abholer reiht dann weiter
-  ein, aber niemand antwortet (die Quittung „Ich schaue nach …“ bliebe stehen).
+  Warteschlange; startet nichts) und `… --werkzeugprobe`. Abschalten: Datei `sekretaer/fragen/aus` anlegen (gilt für Abholer und Lauf, auch `--erzwingen`): der Abholer reiht dann nichts mehr ein und antwortet wie früher „Nicht zugeordnet“, der Lauf startet nicht. Löschen schaltet wieder ein. Den Ersatzdienst allein zu entladen schaltet nichts ab.
 
 **Auftragstexte** liegen privat unter `~/teppich-paradies-analyse/routinen/auftraege/<aufgabe>.md`
 (enthalten u. a. die Werkbank-Adresse). `dienste-einrichten.sh --routinen` kopiert sie einmalig aus

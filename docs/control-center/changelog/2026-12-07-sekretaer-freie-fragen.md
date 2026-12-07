@@ -1,6 +1,6 @@
 ## 2026-12-07 · Telegram-Sekretär versteht freien Text (Stufe P2, KI-Stufe)
 
-- **Geändert:** Was der Telegram-Abholer nicht als festen Befehl erkennt („Kundennummer Knittel?“, „Was ist mit #1268?“, „Mach die Mail
+- **Geändert:** Was der Telegram-Abholer nicht als festen Befehl erkennt („Kundennummer Lieferant A?“, „Was ist mit #1268?“, „Mach die Mail
   kürzer“), wird nicht mehr abgewiesen („Nicht zugeordnet“, „Nicht verstanden: keine Nummer erkannt“), sondern als Frage in eine
   private Warteschlange gelegt und mit „Ich schaue nach …“ quittiert. Der neue Lauf `sekretaer-frage` (Sonnet, jederzeit, höchstens eine
   Instanz) sucht selbst in Lexikon, Lieferanten-Stammdaten, Bestellübersicht, Auftragsstand und Postfach und antwortet kurz per
