@@ -12,13 +12,18 @@
   Kollektionen ohne Produkte werden ausgelassen, ohne Ziel entfaellt die Zeile.
 
   @param {string} [text] - Text vor den Links, Standard "Auch in Ihrem Mass:" (mit sz)
+  @param {string} [ohne] - Handles, durch Komma getrennt, die schon in der Liste stehen (Rechner mit JAB/Vorwerk)
 {%- enddoc -%}
 {%- liquid
   assign tp_mq_ziele = 'jab-anstoetz-teppiche-nach-mass|JAB,vorwerk-teppiche-nach-mass|Vorwerk,sisal-kokos-teppiche-nach-mass|Sisal mit Bordüre' | split: ','
+  assign tp_mq_ohne = ohne | default: '' | split: ','
   assign tp_mq_links = ''
   for tp_mq_ziel in tp_mq_ziele
     assign tp_mq_teile = tp_mq_ziel | split: '|'
     assign tp_mq_handle = tp_mq_teile | first
+    if tp_mq_ohne contains tp_mq_handle
+      continue
+    endif
     assign tp_mq_coll = collections[tp_mq_handle]
     if tp_mq_coll == blank or tp_mq_coll.products_count == 0
       continue

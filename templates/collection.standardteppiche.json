@@ -44,11 +44,20 @@
           "settings": {
             "teil": "einleitung"
           }
+        },
+        "tp_unterkategorien": {
+          "type": "tp-unterkategorien",
+          "settings": {
+            "menu": "main-menu",
+            "label": "Unterkategorien"
+          },
+          "blocks": {}
         }
       },
       "block_order": [
         "text_tqQTNE",
-        "text_twGGkJ"
+        "text_twGGkJ",
+        "tp_unterkategorien"
       ],
       "name": "Collection heading",
       "settings": {
@@ -158,7 +167,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -190,22 +200,16 @@
               "settings": {},
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -214,17 +218,16 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
             "tp_card_specs_priceEzJzMm",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "small",
+        "mobile_product_card_size": "large",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",

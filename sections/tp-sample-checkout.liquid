@@ -82,7 +82,7 @@
                     <li class="tp-sample__produkt">
                       <a href="{{ tp_sample_ziel }}">
                         {%- if tp_sample_p.featured_image != blank -%}
-                          {{ tp_sample_p.featured_image | image_url: width: 200 | image_tag: loading: 'lazy', widths: '100, 150, 200', sizes: '84px', alt: tp_sample_alt, class: 'tp-sample__produkt-bild' }}
+                          {{ tp_sample_p.featured_image | image_url: width: 200 | image_tag: loading: 'lazy', widths: '100, 150, 200', sizes: '64px', alt: tp_sample_alt, class: 'tp-sample__produkt-bild' }}
                         {%- endif -%}
                         <span class="tp-sample__produkt-name">{{ tp_sample_name | strip | escape }}</span>
                       </a>
@@ -151,6 +151,29 @@
   <a class="tp-sample__cart-link" href="{{ routes.cart_url }}" data-sample-cart-link hidden>Zum Warenkorb</a>
   {%- comment -%} Ablauf nach der Musterbestellung, sichtbar sobald Farben geladen sind (assets/tp-sample-checkout.js) {%- endcomment -%}
   <div data-sample-ablauf hidden>{%- render 'tp-muster-ablauf' -%}</div>
+  {%- comment -%}
+    Einstieg ohne ?produkt=: Produktliste sofort zeigen, nicht erst nach dem
+    verzoegerten Skript. Vorher sprang der Fuss am Desktop nach rund 0,8 s
+    aus dem Bild (CLS 0,23, Paket F Shop-Qualitaet 2027). Gleiche Bedingung
+    wie init() in assets/tp-sample-checkout.js, das danach dasselbe setzt.
+  {%- endcomment -%}
+  <script>
+    (function () {
+      var h = new URLSearchParams(window.location.search).get('produkt');
+      var root = document.currentScript.closest('[data-tp-sample-checkout]');
+      if (h && /^[a-z0-9-]+$/.test(h)) {
+        if (root) root.setAttribute('data-tp-mit-produkt', '');
+        return;
+      }
+      var leer = root && root.querySelector('[data-sample-empty]');
+      if (!leer) return;
+      leer.hidden = false;
+      ['[data-sample-loading]', '[data-sample-submit]', '[data-sample-intro]'].forEach(function (s) {
+        var el = root.querySelector(s);
+        if (el) el.hidden = true;
+      });
+    })();
+  </script>
 </section>
 
 {% schema %}

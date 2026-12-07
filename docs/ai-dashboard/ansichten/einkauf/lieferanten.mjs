@@ -18,7 +18,7 @@ import { ampelPlakette, ampelRand, lagerPlakette } from '../../bausteine/ampel.m
 import { imLagerVon } from '../../lib/musterlager-bestand.mjs';
 import { lieferwegPlakette, musterwegPlakette } from '../../bausteine/lieferweg.mjs';
 import { musterwegVon } from '../../lib/musterweg.mjs';
-import { lieferwegVon } from '../../lib/lieferweg.mjs';
+import { lieferwegVon, kettlerAbholort } from '../../lib/lieferweg.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { uebernahmeBlock } from './beschaffung.mjs';
 import { mitLieferantenstand } from './lieferantenstand.mjs';
@@ -185,6 +185,8 @@ function wareZeile(x, namen) {
   // ist "Ist beim Kunden…" (der vorhandene Versand-Dialog, Schritt "raus").
   const status = x.eintrag?.status;
   const kettler = status === 'bestellt' && x.eintrag?.ueber === 'kettler';
+  // Mit Abholort bestellt: der Lieferant liefert nicht an den Kettler, wir holen dort ab und bringen die Ware hin.
+  const abholort = kettler ? kettlerAbholort(x.eintrag) : null;
   const lw = lieferwegVon(p, x.eintrag);
   const direkt = ['hersteller', 'baustelle'].includes(lw?.weg) || (p.istMuster && musterwegVon(p, x.eintrag)?.weg === 'hersteller_kunde');
   const daten = `data-af-set data-af-order="${esc(p.orderId)}" data-af-item="${esc(p.lineItemId)}" data-af-name="${esc(p.orderName)}" data-af-titel="${esc(p.titel)}" data-af-farbe="${esc(p.farbe)}"`;
@@ -198,7 +200,7 @@ function wareZeile(x, namen) {
       ${aus.map(z => `<div class="s">${esc(z)}</div>`).join('')}
       ${wer ? `<div class="s lf-wer">${esc(wer)}</div>` : ''}
       ${lw ? `<div class="s">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` ${esc(p.lagerHinweis)}` : ''}</div>` : p.istMuster && musterwegPlakette(musterwegVon(p, x.eintrag)) ? `<div class="s">${musterwegPlakette(musterwegVon(p, x.eintrag))}</div>` : ''}
-      ${kettler ? '<div class="s lf-kettler">Geht zum Kettler – nach dem Ketteln dort abholen</div>' : ''}
+      ${kettler ? `<div class="s lf-kettler">${abholort ? `Abholung: ${esc(abholort)} – abholen und zum Kettler bringen, nach dem Ketteln dort abholen` : 'Geht zum Kettler – nach dem Ketteln dort abholen'}</div>` : ''}
       ${belegZeile(x.eintrag?.status, p.orderId, p.lieferant)}
       ${lieferantenZeile(p, x.eintrag)}
       ${block.length ? `<div class="lf-grund">${esc(block.join(' · '))}</div>` : ''}
@@ -456,6 +458,12 @@ function musterWahlListe(m) {
 }
 
 const LIEFERZIEL_TEXT = { laden: 'Lieferung in den Laden', kunde: 'Lieferung direkt an den Kunden', baustelle: 'Lieferung direkt an die Baustelle', kettler: 'Lieferung an unseren Kettler' };
+/** Ziel einer Mail in Worten. Mit Abholort (m.abholort, Stammdaten ware.kettlerAbholort) liefert der Lieferant nicht, wir holen ab. */
+const lieferzielText = m => (m.lieferziel === 'kettler' && m.abholort ? `Abholung ${m.abholort}, dann zu unserem Kettler` : LIEFERZIEL_TEXT[m.lieferziel] || '');
+/** Was der Lieferant auf dem Kettler-Weg mit dem ungekettelten Teppich tut (Satzteil nach "Der Lieferant"). */
+const kettlerWegSatz = (m, mehrzahl = false) => (m.abholort
+  ? `stellt ${mehrzahl ? 'sie' : 'den Teppich'} ungekettelt im Zuschnittmaß zur Abholung bereit (${esc(m.abholort)}). Wir holen ${mehrzahl ? 'sie' : 'ihn'} ab und bringen ${mehrzahl ? 'sie' : 'ihn'} zum Kettler.`
+  : mehrzahl ? 'schickt sie ungekettelt im Zuschnittmaß dorthin, wir holen sie dort ab.' : 'schickt den Teppich ungekettelt im Zuschnittmaß dorthin.');
 
 /**
  * Ware mit Ketteln, die sich fuer unseren Kettler anbietet (gekettelt mit Fertigmass oder Kunde in der Naehe).
@@ -463,9 +471,9 @@ const LIEFERZIEL_TEXT = { laden: 'Lieferung in den Laden', kunde: 'Lieferung dir
  */
 function kettlerHinweis(m) {
   const puffer = kettelPufferHinweis(m);
-  if (m.kettelwegGewaehlt) return `<p class="small muted lf-kettler">Gewählt: Unser Kettler kettelt. Der Lieferant schickt den Teppich ungekettelt im Zuschnittmaß dorthin.</p>${puffer}`;
+  if (m.kettelwegGewaehlt) return `<p class="small muted lf-kettler">Gewählt: Unser Kettler kettelt. Der Lieferant ${kettlerWegSatz(m)}</p>${puffer}`;
   if (m.kettelnBeimLieferanten) return `<p class="small muted lf-kettler">Gewählt: Der Lieferant kettelt und liefert fertig im Fertigmaß an den Kunden.</p>${puffer}`;
-  if (m.kettlerAutomatisch) return `<p class="small muted lf-kettler">Nach unserer Regel: Gekettelte Maßteppiche kettelt unser Kettler. Der Lieferant schickt sie ungekettelt im Zuschnittmaß dorthin, wir holen sie dort ab.</p>${puffer}`;
+  if (m.kettlerAutomatisch) return `<p class="small muted lf-kettler">Nach unserer Regel: Gekettelte Maßteppiche kettelt unser Kettler. Der Lieferant ${kettlerWegSatz(m, true)}</p>${puffer}`;
   const liste = m.kettlerVorschlag || [];
   if (m.art !== 'ware' || !m.kettlerMoeglich || m.lieferziel === 'kettler' || !liste.length) return puffer;
   return `<div class="notice lf-kettler"><strong>Über unseren Kettler? (${liste.length})</strong>
@@ -480,8 +488,15 @@ function kettlerHinweis(m) {
 function kettelPufferHinweis(m) {
   const liste = m.kettelPuffer || [];
   if (!liste.length) return '';
-  return `<div class="notice lf-puffer"><strong>+3 cm Zuschnittpuffer je Länge und Breite für anschließendes Ketteln</strong>
-    <ul class="small">${liste.map(v => `<li>${esc([v.orderName, anzeigeWert(v.titel || '')].filter(Boolean).join(' · '))}: Fertigmaß ${esc(v.fertigmass)} → bestellt wird ${esc(v.zuschnittmass)}${v.rolleUnbekannt ? ' (Rollenbreite unbekannt – bitte prüfen, ob es aus der Rolle passt)' : ''}</li>`).join('')}</ul></div>`;
+  // Kollektion ohne Raummass (06.12.2026): volle Rollenbreite, Puffer nur auf der Laenge.
+  // Der Puffer kommt je Teppich vom Server; die Ueberschrift nennt nur, was fuer alle gleich ist.
+  const voll = liste.filter(v => v.volleBreite);
+  const pufferVoll = [...new Set(voll.map(v => v.pufferCm ?? 3))];
+  const kopf = voll.length
+    ? `Zuschnittpuffer für anschließendes Ketteln (ohne Raummaß: volle Rollenbreite, ${pufferVoll.length === 1 ? `+${esc(pufferVoll[0])} cm` : 'Puffer je Teppich unten'} auf der Länge)`
+    : '+3 cm Zuschnittpuffer je Länge und Breite für anschließendes Ketteln';
+  return `<div class="notice lf-puffer"><strong>${kopf}</strong>
+    <ul class="small">${liste.map(v => `<li>${esc([v.orderName, anzeigeWert(v.titel || '')].filter(Boolean).join(' · '))}: Fertigmaß ${esc(v.fertigmass)} → bestellt wird ${esc(v.zuschnittmass)}${v.volleBreite ? ' (Kollektion ohne Raummaß)' : ''}${v.rolleUnbekannt ? ' (Rollenbreite unbekannt – bitte prüfen, ob es aus der Rolle passt)' : ''}</li>`).join('')}</ul></div>`;
 }
 
 /**
@@ -578,7 +593,7 @@ function ohneKnopf(f) {
 
 function mailAbschnitt(m, i, mehrere) {
   const lesend = istNurLesend();
-  const kopf = mehrere ? `<h3 class="lf-mail-titel">${esc(m.art === 'muster' ? 'Muster' : 'Ware')}${LIEFERZIEL_TEXT[m.lieferziel] ? ` · ${esc(LIEFERZIEL_TEXT[m.lieferziel])}` : ''}</h3>` : '';
+  const kopf = mehrere ? `<h3 class="lf-mail-titel">${esc(m.art === 'muster' ? 'Muster' : 'Ware')}${lieferzielText(m) ? ` · ${esc(lieferzielText(m))}` : ''}</h3>` : '';
   const fehlt = (m.fehlt || []).length ? `<div class="notice warn lf-fehltliste"><strong>${m.text ? 'Nicht in der Mail' : 'Kann so nicht bestellt werden'} (${m.fehlt.length}):</strong>
       <ul>${m.fehlt.map(f => `<li>${esc([f.orderName, [f.titel, f.farbe].filter(Boolean).join(', ')].filter(Boolean).join(' · '))} – weil: ${esc((f.gruende || []).join('; '))}</li>`).join('')}</ul></div>` : '';
   const ohne = (m.ohneBestellung || []).length ? `<div class="small muted lf-ohne"><p style="margin:0 0 4px">Nicht beim Lieferanten zu bestellen (${m.ohneBestellung.length}):</p><ul class="lf-liste">${m.ohneBestellung.map(f => `<li class="lf-posten"><div class="lf-posten-text"><div class="t">${esc(anzeigeWert(f.titel || ''))}</div><div class="s">${esc([kundeOrtText(f.orderId), f.orderName, ...(f.gruende || [])].filter(Boolean).join(' · '))}</div></div>${ohneKnopf(f)}</li>`).join('')}</ul></div>` : '';

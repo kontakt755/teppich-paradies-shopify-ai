@@ -33,13 +33,13 @@
         }
       },
       "block_order": [
-        "weg_standard",
-        "weg_mass"
+        "weg_mass",
+        "weg_standard"
       ],
       "settings": {
         "kicker": "",
         "heading": "Teppiche",
-        "text": "In festen Größen wie 160 × 230 cm oder zentimetergenau nach Maß."
+        "text": "Zentimetergenau nach Maß oder in festen Größen wie 160 × 230 cm."
       }
     },
     "main": {
@@ -121,7 +121,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -147,22 +148,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -171,9 +166,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },

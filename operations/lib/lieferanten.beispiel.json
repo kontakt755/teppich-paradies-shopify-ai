@@ -37,7 +37,9 @@
         "mail": "bestellung@lieferant-a.example",
         "telefon": "+49 30 1111111",
         "lieferung": "kunde",
-        "nachBezeichnung": false
+        "nachBezeichnung": false,
+        "_hinweisKettlerAbholort": "Optional, nur fuer den Kettler-Weg: steht hier ein Abholort (z. B. \"Niederlassung Musterstadt\"), bittet die Bestellmail um Bereitstellung zur Abholung statt um Lieferung an den Kettler - wir holen ab und bringen die Ware selbst hin. Leer = der Lieferant liefert an den Kettler.",
+        "kettlerAbholort": ""
       },
       "muster": {
         "weg": "mail",

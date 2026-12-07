@@ -140,9 +140,9 @@
         endif
       -%}
       {%- if tp_sr_thema_k.size > 0 and paginate.current_page == 1 -%}
-        <section class="tp-sr-ziele" aria-labelledby="tp-sr-thema-titel">
-          <h2 class="tp-sr-ziele__titel" id="tp-sr-thema-titel">{% if tp_sr_thema_k.size > 1 %}Passende Kategorien{% else %}Passende Kategorie{% endif %}</h2>
-          <ul class="tp-sr-ziele__liste">
+        <section class="tp-sr-zeile" aria-labelledby="tp-sr-thema-titel">
+          <h2 class="tp-sr-zeile__titel" id="tp-sr-thema-titel">{% if tp_sr_thema_k.size > 1 %}Passende Kategorien{% else %}Passende Kategorie{% endif %}</h2>
+          <ul class="tp-sr-zeile__liste">
             {% for tp_sr_th in tp_sr_thema_k %}
               <li><a href="{{ collections[tp_sr_th].url | escape }}">{{ collections[tp_sr_th].title | escape }}</a></li>
             {% endfor %}
@@ -151,9 +151,9 @@
       {%- endif -%}
       {%- capture tp_sr_seiten_html -%}
         {% if tp_sr_seiten.size > 0 or tp_sr_fest_liste.size > 0 %}
-          <section class="tp-sr-ziele" aria-labelledby="tp-sr-seiten-titel">
-            <h2 class="tp-sr-ziele__titel" id="tp-sr-seiten-titel">Seiten &amp; Service</h2>
-            <ul class="tp-sr-ziele__liste">
+          <section class="tp-sr-zeile" aria-labelledby="tp-sr-seiten-titel">
+            <h2 class="tp-sr-zeile__titel" id="tp-sr-seiten-titel">Seiten &amp; Service</h2>
+            <ul class="tp-sr-zeile__liste">
               {% for tp_sr_fh in tp_sr_fest_liste %}
                 {%- if tp_sr_fh == 'refund-policy' -%}
                   {%- assign tp_sr_fs = shop.refund_policy -%}
@@ -194,9 +194,9 @@
       {%- unless tp_sr_fest_liste.size > 0 -%}{{ tp_sr_seiten_html }}{%- endunless -%}
 
       {% if tp_sr_kategorien.size > 0 %}
-        <section class="tp-sr-ziele" aria-labelledby="tp-sr-kategorien-titel">
-          <h2 class="tp-sr-ziele__titel" id="tp-sr-kategorien-titel">Kategorien</h2>
-          <ul class="tp-sr-ziele__liste">
+        <section class="tp-sr-zeile" aria-labelledby="tp-sr-kategorien-titel">
+          <h2 class="tp-sr-zeile__titel" id="tp-sr-kategorien-titel">Kategorien</h2>
+          <ul class="tp-sr-zeile__liste">
             {% for tp_sr_k in tp_sr_kategorien %}
               <li><a href="{{ tp_sr_k.url | escape }}">{{ tp_sr_k.title | escape }}</a></li>
             {% endfor %}
@@ -206,17 +206,24 @@
 
       {% if tp_sr_artikel.size > 0 %}
         {% comment %}
-          Ratgeber-Treffer: eigener Abschnitt vor dem Produktraster, mit der
-          bestehenden Artikelkarte (snippets/tp-ratgeber-karte.liquid) statt
-          einer eigenen Kartenoptik. Keine Begrenzung auf 3 wie in der
-          Schnellsuche - das hier ist bereits die vollstaendige, paginierte
-          Ergebnisseite.
+          Ratgeber-Treffer als kompakte Zeile (Paket 3, Shop Next Level): wer
+          sucht, soll zuerst Ware sehen. Frueher standen hier grosse Karten mit
+          Bild (die Produkte rutschten unter den ersten Bildschirm). Die Zeile
+          bleibt ueber dem Raster, weil das Raster per Endlos-Scroll waechst
+          und ein Abschnitt darunter nie erreichbar waere. Die Karte
+          snippets/tp-ratgeber-karte gilt weiter im Ratgeber-Portal.
         {% endcomment %}
-        <section class="tp-sr-ratgeber" aria-labelledby="tp-sr-ratgeber-titel">
-          <h2 class="tp-sr-ratgeber__titel" id="tp-sr-ratgeber-titel">Ratgeber</h2>
-          <ul class="tp-sr-ratgeber__raster">
+        <section class="tp-sr-zeile tp-sr-ratgeber" aria-labelledby="tp-sr-ratgeber-titel">
+          <h2 class="tp-sr-zeile__titel" id="tp-sr-ratgeber-titel">Ratgeber</h2>
+          <ul class="tp-sr-zeile__liste">
             {% for tp_sr_a in tp_sr_artikel %}
-              <li>{% render 'tp-ratgeber-karte', artikel: tp_sr_a %}</li>
+              {%- assign tp_sr_a_art = tp_sr_a.metafields.ratgeber.art.value | strip -%}
+              <li>
+                <a class="tp-sr-zeile__link" href="{{ tp_sr_a.url | escape }}" title="{{ tp_sr_a.title | escape }}">
+                  {%- if tp_sr_a_art != blank -%}<span class="tp-sr-zeile__art">{{ tp_sr_a_art | escape }}</span>{%- endif -%}
+                  <span class="tp-sr-zeile__text">{{ tp_sr_a.title | escape }}</span>
+                </a>
+              </li>
             {% endfor %}
           </ul>
         </section>
@@ -272,72 +279,126 @@
 </results-list>
 
 {% stylesheet %}
-  .tp-sr-ziele {
+  /* Gleiches Raster wie Kopf und Startseite: Inhalt in Containerbreite
+     (Container minus zweimal Rand) statt volle Seitenbreite. Die Spalten des
+     Abschnitts bringen schon 40 px Rand mit, daher -16 px. */
+  @media screen and (min-width: 1100px) {
+    .product-grid-container {
+      padding-inline: max(0px, calc((100% - var(--tp-container, 1240px)) / 2 - 16px));
+    }
+  }
+  /* Kompakte Infozeilen ueber dem Raster (Kategorien, Seiten, Ratgeber):
+     Beschriftung links, Chips daneben, eine Zeile hoch. Tokens aus
+     snippets/tp-gestaltung (Paket 1) mit Rueckfallwert. */
+  .tp-sr-zeile {
     grid-column: 1 / -1;
-    margin: 8px 0 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--tp-abstand-2, 8px) var(--tp-abstand-3, 12px);
+    margin: var(--tp-abstand-1, 4px) 0 var(--tp-abstand-3, 12px);
   }
 
-  /* Mobil reicht .collection-wrapper bis an den Rand (wie .tp-suche-leer--hinweis) */
-  @media screen and (max-width: 749px) {
-    .tp-sr-ziele {
-      margin-inline: var(--page-margin, 16px);
+  .tp-sr-zeile__titel {
+    margin: 0;
+    color: var(--tp-muted, #595959);
+    font-size: var(--tp-fs-xs);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .tp-sr-zeile__liste {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--tp-abstand-2, 8px);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tp-sr-zeile__liste li {
+    min-width: 0;
+  }
+
+  .tp-sr-zeile__liste a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tp-abstand-2, 8px);
+    max-width: 100%;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 0 var(--tp-abstand-4, 16px);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-r-pille, 999px);
+    background: transparent;
+    color: var(--tp-ink, #1d1a17);
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+    line-height: 1.35;
+    text-decoration: none;
+    hyphens: manual;
+  }
+
+  .tp-sr-zeile__liste a:hover,
+  .tp-sr-zeile__liste a:focus-visible {
+    background: var(--tp-flaeche-2, #f6f2ec);
+    border-color: var(--tp-ink, #1d1a17);
+  }
+
+  /* Ratgeber: Art-Etikett klein und grau, Titel auf eine Zeile gekuerzt
+     (voller Titel im title-Attribut und im Link selbst) */
+  .tp-sr-zeile__art {
+    flex: none;
+    color: var(--tp-muted, #595959);
+    font-size: var(--tp-fs-xs);
+    font-weight: 500;
+  }
+
+  .tp-sr-zeile__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tp-sr-ratgeber .tp-sr-zeile__liste a {
+    max-width: min(34rem, 100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tp-sr-zeile__liste a {
+      transition: background-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease), border-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease);
     }
   }
 
-  .tp-sr-ziele__titel {
-    margin: 0 0 12px;
-    font-size: var(--tp-fs-xl);
-  }
+  /* Mobil reicht .collection-wrapper bis an den Rand: Rand wie die Karten.
+     Beschriftung steht ueber den Chips; Ratgeber scrollt in einer Zeile. */
+  @media screen and (max-width: 749px) {
+    .tp-sr-zeile {
+      margin-inline: var(--page-margin, 16px);
+      gap: var(--tp-abstand-1, 4px);
+    }
 
-  .tp-sr-ziele__liste {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
+    .tp-sr-zeile__titel {
+      flex: 0 0 100%;
+    }
 
-  .tp-sr-ziele__liste a {
-    display: inline-block;
-    padding: 10px 14px;
-    border: 1px solid currentColor;
-    border-radius: 4px;
-    text-decoration: none;
-  }
+    .tp-sr-ratgeber .tp-sr-zeile__liste {
+      flex: 0 0 100%;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: var(--tp-abstand-1, 4px);
+      scrollbar-width: thin;
+    }
 
-  .tp-sr-ziele__liste a:hover,
-  .tp-sr-ziele__liste a:focus-visible {
-    text-decoration: underline;
-  }
+    .tp-sr-ratgeber .tp-sr-zeile__liste li {
+      flex: none;
+    }
 
-  /* TP Aufgabe #505: Ratgeber-Abschnitt ueber die volle Rasterbreite, wie
-     snippets/tp-suche-leer.liquid es fuer den Leerzustand schon macht - sonst
-     quetscht sich der Block in die 250-px-Filterspalte von .collection-wrapper. */
-  .tp-sr-ratgeber {
-    grid-column: 1 / -1;
-    margin: 8px 0 32px;
-  }
-
-  .tp-sr-ratgeber__titel {
-    margin: 0 0 16px;
-    font-size: var(--tp-fs-xl);
-  }
-
-  .tp-sr-ratgeber__raster {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 16px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  @media (max-width: 639px) {
-    .tp-sr-ratgeber { padding-inline: var(--page-margin, 16px); }
-    .tp-sr-ratgeber__raster {
-      grid-template-columns: 1fr;
-      gap: 12px;
+    .tp-sr-ratgeber .tp-sr-zeile__liste a {
+      max-width: 80vw;
     }
   }
 {% endstylesheet %}

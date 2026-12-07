@@ -38,32 +38,6 @@
           },
           "blocks": {}
         },
-        "tp_abholung": {
-          "type": "text",
-          "name": "Abholung",
-          "settings": {
-            "text": "<p><strong>Im Laden ansehen, selbst abholen:</strong> Im Checkout „Abholung“ statt Versand wählen. <a href=\"#laden\">Zum Laden</a></p><p>Aus einem Rest wird in unserer Werkstatt ein Teppich mit sauberer Kante: <a href=\"/pages/kettelteppich-nach-mass\">Teppich ketteln lassen</a></p>",
-            "width": "fit-content",
-            "max_width": "normal",
-            "alignment": "left",
-            "type_preset": "rte",
-            "font": "var(--font-primary--family)",
-            "font_size": "",
-            "line_height": "normal",
-            "letter_spacing": "normal",
-            "case": "none",
-            "wrap": "pretty",
-            "color": "",
-            "background": true,
-            "background_color": "#0000000d",
-            "corner_radius": 8,
-            "padding-block-start": 12,
-            "padding-block-end": 12,
-            "padding-inline-start": 16,
-            "padding-inline-end": 16
-          },
-          "blocks": {}
-        },
         "tp_kategorie_produktsprung": {
           "type": "tp-kategorie-produktsprung",
           "settings": {}
@@ -79,7 +53,8 @@
         "tp_kategorie_einleitung": {
           "type": "tp-kategorie-text",
           "settings": {
-            "teil": "einleitung"
+            "teil": "einleitung",
+            "mobil_einklappen": true
           }
         }
       },
@@ -87,7 +62,6 @@
         "text_tqQTNE",
         "tp_kategorie_produktsprung",
         "tp_kategorie_einleitung",
-        "tp_abholung",
         "tp_unterkategorien"
       ],
       "name": "Collection heading",
@@ -198,7 +172,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -239,6 +214,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -248,14 +227,15 @@
             "price_EzJzMm",
             "tp_card_sonderposten",
             "tp_card_aktion",
-            "tp_card_color_thumbs"
+            "tp_card_color_thumbs",
+            "tp_merken"
           ]
         }
       },
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "small",
+        "mobile_product_card_size": "large",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",
@@ -398,6 +378,32 @@
     "tp_kategorie_beschreibung": {
       "type": "section",
       "blocks": {
+        "tp_abholung": {
+          "type": "text",
+          "name": "Abholung",
+          "settings": {
+            "text": "<p><strong>Im Laden ansehen, selbst abholen:</strong> Im Checkout „Abholung“ statt Versand wählen. <a href=\"#laden\">Zum Laden</a></p><p>Aus einem Rest wird in unserer Werkstatt ein Teppich mit sauberer Kante: <a href=\"/pages/kettelteppich-nach-mass\">Teppich ketteln lassen</a></p>",
+            "width": "fit-content",
+            "max_width": "normal",
+            "alignment": "left",
+            "type_preset": "rte",
+            "font": "var(--font-primary--family)",
+            "font_size": "",
+            "line_height": "normal",
+            "letter_spacing": "normal",
+            "case": "none",
+            "wrap": "pretty",
+            "color": "",
+            "background": true,
+            "background_color": "#0000000d",
+            "corner_radius": 8,
+            "padding-block-start": 12,
+            "padding-block-end": 12,
+            "padding-inline-start": 16,
+            "padding-inline-end": 16
+          },
+          "blocks": {}
+        },
         "tp_kategorie_text": {
           "type": "tp-kategorie-text",
           "settings": {
@@ -406,6 +412,7 @@
         }
       },
       "block_order": [
+        "tp_abholung",
         "tp_kategorie_text"
       ],
       "name": "Kategoriebeschreibung",

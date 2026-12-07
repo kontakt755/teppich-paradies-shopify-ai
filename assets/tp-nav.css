@@ -831,6 +831,16 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   visibility: hidden;
 }
 
+/* Handy, Produktseite und Warenkorb (sections/tp-header-suche.liquid, Klasse
+   tp-hs--lupe): Dort ist die Suchzeile ausgeblendet, die Lupe im Kopf ist der
+   Weg zur Suche und bleibt deshalb sichtbar. Gleiche Spezifitaet wie oben,
+   steht dahinter. */
+@media screen and (max-width: 767px) {
+  #header-group:has(.tp-hs--lupe) #header-component:not([data-sticky-state='active']) search-button.search-action {
+    visibility: visible;
+  }
+}
+
 /* ------------------------------------------------------------------
    Desktop: Kontakt als Symbolkacheln (snippets/tp-kontakt-nav.liquid)
    Telefon dunkel, WhatsApp gruen (Grundregel in tp-mega-menu.css), Standort
@@ -933,6 +943,13 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
     transition: text-decoration-color 150ms ease;
   }
 
+  /* Erster Punkt buendig zum Inhaltsraster: Text begann 3 px links vom Logo
+     (Audit 2026-12-06). */
+  .header-menu .menu-list:not(.menu-list--mobile) .menu-list__list-item:not([slot='overflow']):first-child .menu-link-title,
+  .header-menu .menu-list:not(.menu-list--mobile) .menu-list__list-item:not([slot='overflow']):first-child .menu-list__link-title {
+    padding-inline-start: 10px;
+  }
+
   /* Geoeffneter Punkt rot unterstrichen - bleibt stehen, waehrend die Maus im
      Mega-Menue ist (aria-expanded). Ohne Hover traegt der aktive Bereich die
      Linie. */
@@ -1005,7 +1022,6 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   }
 
   .tp-kopf-suche .tp-hs__form {
-    height: 46px;
     margin: 0;
   }
 
@@ -1032,6 +1048,45 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
 
   #header-component .header__row--bottom header-menu {
     width: 100%;
+  }
+
+  /* Ein Raster fuer Kopf, Menue und Inhalt (Designrichtung "Ruhiger Fachhandel
+     nach Mass"): Inhaltsbreite = Container minus zweimal Rand (--tp-container und
+     --tp-pad aus assets/tp-startseite.css). */
+  #header-component .header__row--top .header__columns,
+  #header-component .header__row--bottom .header__columns {
+    width: 100%;
+    max-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+    margin-inline: auto;
+  }
+
+  /* Logo am Desktop groesser (36 auf 44 px Hoehe). Die Groesse setzt sonst die
+     Theme-Einstellung inline; die Regel ist genauer als die des Logo-Bausteins. */
+  #header-component .header-logo__image-container .header-logo__image {
+    height: 44px;
+    width: auto;
+  }
+
+  /* Das Mega-Menue-Fenster nutzt dieselbe Inhaltsbreite wie der Kopf. */
+  .header-menu .menu-list__submenu-inner.menu-list__submenu-inner {
+    padding-inline: max(
+      40px,
+      calc((100% - var(--tp-container, 1240px)) / 2 + var(--tp-pad, 24px))
+    );
+  }
+
+  /* Der Abschnitt im Fenster bringt seine eigenen 40-px-Raender mit; sonst
+     stuenden die Karten 40 px weiter innen als Kopf und Inhalt. */
+  .header-menu .menu-list__submenu-inner > .section {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+  }
+
+  /* Panelhoehe passt immer in den Bildschirm und scrollt innen (vorher nur bei
+     wenig Hoehe und ab 1700 px; dazwischen schnitt 80 vh Karten ab). */
+  .header-menu .menu-list__submenu-inner.menu-list__submenu-inner {
+    max-height: calc(100vh - var(--header-height, 88px) - 16px);
+    max-height: calc(100dvh - var(--header-height, 88px) - 16px);
+    overscroll-behavior: contain;
   }
 }
 
@@ -1273,3 +1328,30 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
 .tp-vnav__art-zeile { display: grid; gap: 4px; }
 .tp-vnav__art-zeile dt { font-size: 13px; font-weight: 600; }
 .tp-vnav__art-zeile dd { margin: 0; }
+
+/* Mega-Menue: Kartentitel in der Inhaltsbreite des Rasters (1192 px statt 1360).
+   Fuenf Karten je Reihe sind dort nur rund 125 px breit; Titel in --tp-fs-sm,
+   kleinere Innenabstaende, Pfeil weiter aussen und kontrollierte Silbentrennung
+   (nur lange Woerter, Teppich-boeden statt Teppichb/oeden). */
+@media screen and (min-width: 990px) {
+  .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__body {
+    padding: 0.75rem 0.75rem 0.85rem;
+  }
+
+  .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__title {
+    font-size: var(--tp-fs-sm, 0.875rem);
+    /* keine Silbentrennung (Audit 2026-12-06): "Teppichboeden" brach in vier Zeilen */
+    hyphens: none;
+    -webkit-hyphens: none;
+  }
+
+}
+
+/* Handy: Kopfzeile straffen. Die Menue-Schaltflaeche (Symbol, Beschriftung)
+   trug 16 px Polster oben und unten und machte die Zeile 72 px hoch; mit 8 px
+   bleibt sie 56 px hoch und die Flaeche weiter ueber 44 px (Logo 42 px). */
+@media screen and (max-width: 749px) {
+  .menu-drawer-container .header__icon--summary {
+    padding-block: 8px;
+  }
+}

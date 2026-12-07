@@ -176,6 +176,8 @@ ${zeile('Auftraggeber', t.auftraggeber)}${zeile('Ort', t.ort)}${zeile('Verfahren
 
 ## Eignung prüfen (zuerst)
 
+Sobald die Unterlagen in \`unterlagen/\` liegen, zieht der nächste Suchlauf die Forderungen (Mindestumsatz, Beschäftigte, Referenzen, Versicherung, Sicherheiten …) mit Fundstelle nach \`EIGNUNG.md\` und vergleicht sie mit unseren Eckdaten. Sofort: \`npm run -s ausschreibungen:eignung -- <ordnername>\`. Entscheidet nichts.
+
 - [ ] Entfernung ≤ 50 km um Oranienburg (der Suchlauf filtert vor; Ausführungsort in den Unterlagen gegenprüfen)
   Beleg/Notiz:
 - [ ] Leistungsumfang passt (nur Boden: Belag, Untergrund, Sockel/Profile; kein Maler-, Fliesen- oder Trockenbau-Anteil)

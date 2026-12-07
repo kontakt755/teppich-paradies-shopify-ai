@@ -51,8 +51,8 @@
     color: var(--color-foreground);
     text-decoration: none;
     transition:
-      border-color var(--animation-speed, 0.2s) var(--animation-easing, ease),
-      box-shadow var(--animation-speed, 0.2s) var(--animation-easing, ease);
+      border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
   .tp-le__tile:hover {
@@ -120,7 +120,7 @@
     font-weight: 600;
     line-height: 1;
     text-decoration: none;
-    transition: border-color var(--animation-speed, 0.2s) var(--animation-easing, ease);
+    transition: border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
   .tp-le__chip:hover {
@@ -144,14 +144,20 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 16px;
-    margin-block-start: 16px;
-    min-height: 24px;
+    margin-block-start: 8px;
+    min-height: 0;
   }
 
+  /* Die Zahl steht schon als "72 Artikel" ueber dem Raster (Service-Audit
+     06.12., Befund 9): hier nur noch fuer Screenreader (Statusmeldung). */
   .tp-le__status {
-    margin: 0;
-    font-size: var(--tp-fs-md);
-    color: rgb(var(--color-foreground-rgb) / 0.72);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .tp-le__status:empty {

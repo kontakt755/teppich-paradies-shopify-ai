@@ -6,7 +6,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
-const rechner = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const rechner = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 const start = rechner.indexOf('  function haftZuschnitt(');
 const ende = rechner.indexOf('\n  // Zusaetze nur fuer freigegebene', start);
 assert.ok(start >= 0 && ende > start, 'haftZuschnitt nicht gefunden');

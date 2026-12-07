@@ -1,0 +1,30 @@
+{%- doc -%}
+  Flacheres Hauptbild der Produktgalerie auf dem Handy (Teppichboden-UX
+  06.12.2026): das quadratische Bild schob die Kaufauswahl auf ueber 1600 px.
+  Gibt nur CSS aus, und nur wenn die Galerie-Einstellung "Seitenverhaeltnis auf
+  dem Handy" gesetzt ist und das Bild kein Auto-Verhaeltnis hat.
+
+  @param {string} ratio - z. B. "5 / 4" oder "gleich"
+  @param {string} adapt - Einstellung aspect_ratio der Galerie ("adapt" = Auto)
+  @param {string} fit - media_fit der Galerie (cover oder contain)
+{%- enddoc -%}
+{%- if ratio != blank and ratio != 'gleich' and adapt != 'adapt' -%}
+  <style>
+    @media screen and (max-width: 749px) {
+      media-gallery .product-media-container,
+      media-gallery .product-media {
+        aspect-ratio: {{ ratio }} !important;
+        min-height: 0 !important;
+      }
+
+      media-gallery .product-media-constraint-wrapper { height: auto; }
+
+      {%- if fit == 'cover' %}
+      media-gallery .product-media .product-media__image {
+        height: 100% !important;
+        object-fit: cover !important;
+      }
+      {%- endif %}
+    }
+  </style>
+{%- endif -%}

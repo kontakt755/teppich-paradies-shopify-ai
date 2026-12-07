@@ -53,12 +53,16 @@ export function ensureFreigabenListe() {
   ladeFreigabenListe();
 }
 
+/** Wortlaut der Karte "Lieferant hat geliefert" (gleich in operations/lib/freigabe-liste.mjs, ART_NACHLAUF.geliefert). */
+const ART_GELIEFERT = 'Lieferant hat geliefert – Bestellung abschließen';
+
 /** Nur diese Ziele werden zum Link; alles andere zeigt keinen Knopf (esc() allein sichert keine Adresse). */
 function freigabeLink(v) {
   if (v.intern) {
     if (v.link === '#/ausschreibungen') return { href: '#/ausschreibungen', text: 'Ansehen', extern: false };
     // "Einkauf klaeren": Bestellen > Je Auftrag, mit der Vorgangsnummer in der Suche.
-    if (typeof v.link === 'string' && /^#\/einkauf\?abq=%23\d{3,8}$/.test(v.link)) return { href: v.link, text: 'Ansehen', extern: false };
+    // "Lieferant hat geliefert": dieselbe Seite, der Knopf sagt, was dort passiert (die Position abhaken).
+    if (typeof v.link === 'string' && /^#\/einkauf\?abq=%23\d{3,8}$/.test(v.link)) return { href: v.link, text: v.art === ART_GELIEFERT ? 'Auftrag öffnen' : 'Ansehen', extern: false };
     // Bestell-Nachlauf "Lieferung ueberfaellig": Einkauf > Im Verzug, dort liegt der fertige Nachfragetext.
     if (v.link === '#/einkauf?ab=verzug') return { href: v.link, text: 'Nachfragen', extern: false };
     return null;
@@ -72,21 +76,26 @@ const GRUND_TEXT = { 'schon-erledigt': 'schon erledigt', unbrauchbar: 'Entwurf u
 let grundFuer = null;
 
 /**
- * Eigene Karten zuerst, dann freie, dann die von anderen. Innerhalb jeder Gruppe bleibt die Reihenfolge der
+ * Eigene Karten zuerst, dann freie (auch liegen gebliebene), dann die von anderen. Innerhalb jeder Gruppe bleibt die Reihenfolge der
  * Liste (aelteste zuerst) - `sort` ist stabil.
  */
 export function nachZustaendigkeit(offen) {
-  const rang = v => (v.zustaendig?.ich ? 0 : (v.zustaendig ? 2 : 1));
+  // Liegen gebliebene Karten anderer (Vertretung, LIEGT_AB_WERKTAGEN) stehen bei den freien.
+  const rang = v => (v.zustaendig?.ich ? 0 : (v.zustaendig && !v.zustaendig.liegt ? 2 : 1));
   return [...offen].sort((a, b) => rang(a) - rang(b));
 }
 
-/** Wer ist dran, und der passende Knopf: "Übernehmen" / "Ich bin dran" + "Abgeben" / "<Name> ist dran" + "Übernehmen". */
+/** Hinweis am Knopf: sagt ausdruecklich, dass nichts gesendet wird (Inhaber 2026-12-04). */
+const KUEMMERN_HINWEIS = 'Trägt nur deinen Namen ein, damit es kein Kollege doppelt macht. Es wird nichts gesendet.';
+
+/** Wer kuemmert sich, und der passende Knopf: "Ich kümmere mich" / "Ich kümmere mich" + "Abgeben" / "<Name> kümmert sich" + "Ich kümmere mich". */
 function zustaendigkeit(v) {
   const z = v.zustaendig;
-  const knopf = (aktion, text, ghost = false) => `<button class="btn btn-sm${ghost ? ' btn-ghost' : ''}" type="button" data-freigabe-uebernehmen="${aktion}" data-nummer="${esc(v.nummer)}">${text}</button>`;
-  if (!z) return knopf('nehmen', 'Übernehmen');
-  if (z.ich) return `<span class="vorbereitet-dran ich">Ich bin dran</span>${knopf('abgeben', 'Abgeben', true)}`;
-  return `<span class="vorbereitet-dran" title="seit ${esc(since(z.seit))}">${esc(z.wer)} ist dran</span>${knopf('nehmen', 'Übernehmen')}`;
+  const knopf = (aktion, text, ghost = false) => `<button class="btn btn-sm${ghost ? ' btn-ghost' : ''}" type="button" data-freigabe-uebernehmen="${aktion}" data-nummer="${esc(v.nummer)}" title="${esc(KUEMMERN_HINWEIS)}">${text}</button>`;
+  if (!z) return knopf('nehmen', 'Ich kümmere mich');
+  if (z.ich) return `<span class="vorbereitet-dran ich${z.liegt ? ' liegt' : ''}">Ich kümmere mich${z.liegt ? ` · liegt seit ${esc(String(z.werktage))} Werktagen` : ''}</span>${knopf('abgeben', 'Abgeben', true)}`;
+  if (z.liegt) return `<span class="vorbereitet-dran liegt" title="übernommen ${esc(since(z.seit))}">Liegt seit ${esc(String(z.werktage))} Werktagen bei ${esc(z.wer)} – bitte übernehmen</span>${knopf('nehmen', 'Ich kümmere mich')}`;
+  return `<span class="vorbereitet-dran" title="seit ${esc(since(z.seit))}">${esc(z.wer)} kümmert sich</span>${knopf('nehmen', 'Ich kümmere mich')}`;
 }
 
 function freigabeZeile(v) {
@@ -96,6 +105,7 @@ function freigabeZeile(v) {
   const nachGrund = abhakbar && grundFuer === v.nummer;
   return `<div class="row vorbereitet-zeile${v.zustaendig?.ich ? ' ich' : ''}" data-freigabe="${esc(v.nummer)}">
     <div><div class="t">${esc(v.art)}</div>
+      ${v.klartext ? `<div class="small muted vorbereitet-klartext">${esc(v.klartext)}</div>` : ''}
       <div class="m"><span>${esc(v.nummer)}</span>${v.zusatz ? `<span>${esc(v.zusatz)}</span>` : ''}${v.seit ? `<span>${esc(since(v.seit))}</span>` : ''}</div></div>
     <div class="r">
       ${zustaendigkeit(v)}
@@ -162,7 +172,7 @@ export function vorbereitetBlock({ kompakt = false } = {}) {
 
 const HAKEN_TEXT = { erledigt: 'erledigt', 'nicht-noetig': 'nicht nötig' };
 
-/** Klicks der Liste (aus ereignisse.mjs, click): "Erledigt", "Nicht nötig" mit Grund, "Zurück", "Übernehmen", "Abgeben". */
+/** Klicks der Liste (aus ereignisse.mjs, click): "Erledigt", "Nicht nötig" mit Grund, "Zurück", "Ich kümmere mich", "Abgeben". */
 export function freigabenKlick(e) {
   const knopf = e.target.closest?.('[data-freigabe-haken]');
   if (knopf) {
@@ -183,10 +193,10 @@ export function freigabenKlick(e) {
     uebernehmen.disabled = true;
     orgSchreiben('/api/freigaben/uebernehmen', { nummer, aktion })
       .then(r => {
-        toast(aktion === 'nehmen' ? (r?.vorher ? `${nummer} übernommen (vorher: ${r.vorher}).` : `${nummer} übernommen.`) : `${nummer} abgegeben.`, 'ok');
+        toast(aktion === 'nehmen' ? (r?.vorher ? `${nummer}: du kümmerst dich (vorher: ${r.vorher}).` : `${nummer}: du kümmerst dich.`) : `${nummer} abgegeben.`, 'ok');
         return ladeFreigabenListe();
       })
-      .catch(err => { uebernehmen.disabled = false; toast(`${aktion === 'nehmen' ? 'Nicht übernommen' : 'Nicht abgegeben'}: ${err.message}`, 'crit'); });
+      .catch(err => { uebernehmen.disabled = false; toast(`${aktion === 'nehmen' ? 'Nicht eingetragen' : 'Nicht abgegeben'}: ${err.message}`, 'crit'); });
     return true;
   }
   const auf = e.target.closest?.('[data-freigabe-grund-auf]');

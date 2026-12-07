@@ -49,7 +49,8 @@
         "heading": "Velours-Teppichboden",
         "subheading": "Velours Teppichböden in allen Qualitäten und Farben",
         "body": "<p>Veloursteppichboden wird ähnlich wie Schlingenteppichboden hergestellt, allerdings werden die Schlingen danach aufgeschnitten, um eine samtartige Oberflächenstruktur zu erzeugen.</p>",
-        "content_width": 1440,
+        "content_width": 1240,
+        "kompakt": true,
         "column_gap": 48,
         "image_radius": 14,
         "heading_size_desktop": 36,
@@ -57,7 +58,7 @@
         "subheading_size": 18,
         "body_size": 16,
         "feature_size": 16,
-        "accent_color": "#5f7562",
+        "accent_color": "#595959",
         "text_color": "#111111",
         "muted_color": "#8d8d8d",
         "background_color": "#ffffff",
@@ -162,7 +163,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -196,16 +198,12 @@
               "type": "tp-card-specs",
               "settings": {}
             },
-            "tp_card_actions": {
-              "type": "tp-card-actions",
-              "settings": {}
-            },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -214,17 +212,16 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
             "tp_card_specs",
-            "tp_card_actions"
+            "tp_merken"
           ]
         }
       },
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "small",
+        "mobile_product_card_size": "large",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",
@@ -1209,7 +1206,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1243,12 +1241,12 @@
               "type": "tp-card-specs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -1257,9 +1255,9 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       }

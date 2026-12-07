@@ -52,11 +52,16 @@ export const STANDARD_AUFBEWAHRUNG_TAGE = 30;
 /** Relative Pfade unter $TP_PRIVAT_DIR, die die Sicherung umfasst. */
 export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
+  // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
+  'hersteller/zuordnung.json',
   'kettelversand.json',
   'auftragsverlauf.json',
   'musterherkunft.json',
   // Erkannte Aenderungen an Bekanntmachungen (Suchlauf): Verlauf, nicht wiederherstellbar.
   'ausschreibungen/nachtraege.json',
+  'ausschreibungen/bietermappe/eckdaten.json',
+  // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
+  'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).
@@ -72,6 +77,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'mustersperre.json',
   // Muster-Absagen: welche Lieferanten-Mails schon ausgewertet sind (operations/lib/muster-absagen.mjs).
   'muster-absagen.json',
+  // Muster-Absage, Entwurf gesendet: was der Dashboard-Dienst in der Packstation gebucht hat (operations/lib/muster-entwurf.mjs).
+  'muster-entwurf-packstation.json',
   // Private App-/Projektadressen des Arbeitsplatzes.
   'prozesslinks.json',
   'lexikon',
@@ -118,6 +125,9 @@ export const SICHERUNGSPFADE = Object.freeze([
   'nachfassen/versand.json',
   'nachfassen/stoppliste.json',
   'nachfassen/hinweise.json',
+  // Terminmails per Klick (Liefertermin laut Auftragsbestaetigung): ohne das Protokoll ginge derselbe
+  // Termin nach einer Wiederherstellung ein zweites Mal an den Kunden.
+  'nachfassen/liefertermin-versand.json',
   'muster-nachfassen-texte.md',
   // Musterautomatik: Freigabe, Versandprotokoll der Bestellmails an Lieferanten, Laufstand.
   'muster-bestellung',

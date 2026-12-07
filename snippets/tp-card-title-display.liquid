@@ -7,6 +7,10 @@
 {% if tp_card_product_type contains 'teppichboden' %}
   {% assign tp_card_title_display = tp_card_title_display | split: ' Teppichboden' | first %}
 {% endif %}
+{% comment %} Linoleum-Rollen: "Elastium Linoleumboden 200cm" - die Breite steht schon in der Zeile "Rollenbreite" (Audit 2026-12-06). {% endcomment %}
+{% if tp_card_product_type contains 'linoleum' %}
+  {% assign tp_card_title_display = tp_card_title_display | split: ' Linoleumboden' | first %}
+{% endif %}
 {% if collection.handle == 'teppiche-standardgroessen' %}
   {% if tp_card_product_type == 'wohnteppich' %}
     {% assign tp_card_title_display = tp_card_title_display | split: ' Wohnteppich' | first %}

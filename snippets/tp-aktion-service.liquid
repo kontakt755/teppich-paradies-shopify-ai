@@ -1,0 +1,59 @@
+{% doc %}
+  Trifft der automatische Rabatt einer heute laufenden zentralen Aktion die
+  Servicezeilen (Kettelservice, Wunschmass-Pauschale) - unabhaengig vom Produkt
+  der Seite? Gibt den Abrechnungssatz in Promille aus oder nichts.
+
+  Warum ohne Produkt: Shopify rechnet den automatischen Rabatt je Warenkorbzeile.
+  Die Serviceprodukte liegen in einer zweiten, internen Kollektion desselben
+  Rabatts (Winterdeals 2026: "winterdeals-2026-service", nicht im Onlineshop
+  veroeffentlicht - das Theme sieht sie nicht). Das Feld "service_rabattiert" am
+  Metaobjekt "tp_aktion" spiegelt sie. Die Pauschale steht deshalb auch dann
+  reduziert im Warenkorb, wenn das Hauptprodukt nicht in der Aktionskollektion
+  liegt (Laeufer nach Mass, geprueft 2026-12-05 gegen cart.js: 14,99 -> 12,13 EUR).
+  snippets/tp-aktion-laufend beantwortet dagegen die Frage fuer ein Produkt der
+  Aktionskollektion und liefert fuer ein Serviceprodukt nichts.
+
+  Gleiche Regeln wie dort: "aktiv" an, heute zwischen "start" und "ende" (beide
+  Tage eingeschlossen), Kollektion gesetzt; Abrechnungssatz aus
+  "abrechnung_promille", leer = beworbener Satz. Es zaehlen nur Aktionen mit
+  "service_rabattiert". Treffen mehrere zu, gilt der hoechste Satz - so waehlt
+  Shopify bei nicht kombinierbaren automatischen Rabatten.
+
+  Der Abzug je Einheit wird auf den Cent abgerundet (Pauschale 1499 x 191 / 1000
+  = 286). Gerechnet wird beim Aufrufer.
+
+  Nur Anzeige. Wer ein Serviceprodukt aus der internen Kollektion nimmt oder
+  dort eines ergaenzt, muss "service_rabattiert" mitziehen, sonst weicht die
+  Anzeige vom Warenkorb ab.
+{% enddoc %}
+{%- liquid
+  assign tasv_heute = 'now' | date: '%Y%m%d' | plus: 0
+  assign tasv_best = 0
+  for tasv_a in shop.metaobjects.tp_aktion.values
+    if tasv_a.aktiv.value != true or tasv_a.service_rabattiert.value != true
+      continue
+    endif
+    assign tasv_von = tasv_a.start.value | date: '%Y%m%d' | plus: 0
+    assign tasv_bis = tasv_a.ende.value | date: '%Y%m%d' | plus: 0
+    if tasv_von == 0 or tasv_bis == 0 or tasv_heute < tasv_von or tasv_heute > tasv_bis
+      continue
+    endif
+    if tasv_a.kollektion.value == blank
+      continue
+    endif
+    assign tasv_p = tasv_a.prozent.value | plus: 0
+    if tasv_p <= 0
+      continue
+    endif
+    assign tasv_promille = tasv_a.abrechnung_promille.value | plus: 0
+    if tasv_promille <= 0
+      assign tasv_promille = tasv_p | times: 10
+    endif
+    if tasv_promille < 1000 and tasv_promille > tasv_best
+      assign tasv_best = tasv_promille
+    endif
+  endfor
+  if tasv_best > 0
+    echo tasv_best
+  endif
+-%}

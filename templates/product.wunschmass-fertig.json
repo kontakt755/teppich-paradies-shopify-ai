@@ -174,7 +174,8 @@
             "tp_aktion_hinweis": {
               "type": "tp-aktion-hinweis",
               "settings": {},
-              "blocks": {}
+              "blocks": {},
+              "disabled": true
             },
             "tp_produktmerkmale": {
               "type": "tp-produktmerkmale",
@@ -332,6 +333,12 @@
                 "titel": "Preis, Lieferzeit und Bestellung"
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
@@ -343,6 +350,7 @@
             "tp_farb_kreise",
             "tp_einfass_konfigurator_1",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
             "tp_mass_preisbeispiele_1",
             "tp_bewertungsbeleg_dekofell",
             "tp_service_links_sales1",
@@ -356,7 +364,7 @@
       "settings": {
         "content_width": "content-center-aligned",
         "desktop_media_position": "left",
-        "equal_columns": false,
+        "equal_columns": true,
         "limit_details_width": false,
         "gap": 48,
         "enable_sticky_add_to_cart": true,

@@ -41,6 +41,9 @@ import { liesMessung } from './postfach-entwuerfe.mjs';
 import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
 import { liesNachlauf } from './bestell-nachlauf.mjs';
 import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
+import { liesEntwurf } from './zahlung-freigabe.mjs';
+import { liesLaden } from './notizbuch.mjs';
+import { leseVorschlagsDatei } from './bestell-assistent.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -51,6 +54,14 @@ export const ART = Object.freeze({
   entwurf: 'Antwort-Entwurf prüfen',
   ausschreibung: 'Neue Ausschreibung ansehen',
   einkauf: 'Einkauf klären',
+  bestellung: 'Bestellung entscheiden',
+});
+/** Bestell-Assistent (Inhaber 2026-12-06): Vorschlag nicht automatisch bestellbar, der Mensch bestellt selbst. */
+export const ART_BESTELLUNG_SELBST = 'Bestellung selbst erledigen';
+/** Sammelueberweisung (Benutzer 2026-12-04): Haken "erledigt" = Freigabe der Datei. */
+export const ART_ZAHLUNG = Object.freeze({
+  freigabe: 'Sammelüberweisung freigeben',
+  auszug: 'Kontoauszug fehlt – Commerzbank-CSV in Downloads legen',
 });
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({
@@ -58,12 +69,16 @@ export const ART_NACHLAUF = Object.freeze({
   'ab-abweichung': 'Auftragsbestätigung weicht ab – klären',
   termin: 'Liefertermin überschritten – nachhaken',
   verzug: 'Lieferung überfällig – nachfragen',
+  geliefert: 'Lieferant hat geliefert – Bestellung abschließen',
 });
+const BELEG_WORT = Object.freeze({ lieferschein: 'Lieferschein', rechnung: 'Rechnung' });
 /** Nachtraege bei Ausschreibungen (Inhaber 2026-12-04), operations/lib/ausschreibung-nachtraege.mjs. */
 export const ART_NACHTRAG = Object.freeze({
   aenderung: 'Ausschreibung geändert – prüfen',
   portal: 'Nachträge im Portal prüfen',
 });
+/** Notiz des Inhabers an den Laden (Telegram „gib das an den Laden“). */
+export const ART_LADEN = 'Notiz vom Inhaber an den Laden';
 /** Wie alt der letzte erfolgreiche Lauf hoechstens sein darf, bevor die Liste als unvollstaendig gilt. */
 export const AUSSCHREIBUNG_MAX_TAGE = 8;
 export const EINKAUF_MAX_STUNDEN = 26;
@@ -75,7 +90,7 @@ export class FreigabeFehler extends Error {}
 export class FreigabeVerboten extends FreigabeFehler {}
 
 /** Quellen, die die Rolle "mitarbeiter" sieht (Inhaber 2026-12-03). Alle anderen Arten bleiben beim Inhaber. */
-export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf']);
+export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden', 'bestellung']);
 
 /**
  * Welche Quellen darf ein Benutzer sehen und bearbeiten? `null` = alle (Inhaber und Notzugang ohne Benutzer),
@@ -118,6 +133,33 @@ function liesJson(datei, leer) {
 }
 
 const iso = v => (Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null);
+/** "13.11." aus einem Zeitstempel (Berliner Tag) - fuer die Saetze auf den Karten. */
+const tagMonat = v => { const d = iso(v) ? berlinZeit(new Date(v)).datum : null; return d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : null; };
+/**
+ * Ein Satz Klartext je Karte, fuer Mitarbeiter ohne Vorwissen (Inhaber 2026-12-04): was ist los, was ist zu tun.
+ * Fest je Art hinterlegt, ohne interne Begriffe; das Datum kommt aus `seit`. Nie ein Name, nie ein Betrag.
+ */
+export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {}) {
+  const am = tagMonat(seit);
+  if (quelle === 'entwurf') return `Zu einer Kundenmail${am ? ` vom ${am}` : ''} liegt ein Antwort-Entwurf im Postfach. Lies ihn durch, ändere ihn bei Bedarf und sende ihn selbst ab.`;
+  if (quelle === 'ausschreibung') return 'Neue öffentliche Ausschreibung in der Nähe gefunden. Ansehen und entscheiden, ob wir ein Angebot abgeben.';
+  if (quelle === 'einkauf') return 'Die Bestellung ist bezahlt, aber bei mindestens einer Position ist noch offen, woher die Ware kommt. Im Auftrag klären und festhalten.';
+  if (quelle === 'bestellung') return art === 'selbst'
+    ? 'Diese bezahlte Bestellung kann der Sekretär nicht automatisch beim Lieferanten bestellen (zum Beispiel Portal, Telefon oder fehlende Angaben). Im Einkauf selbst bestellen.'
+    : 'Der Sekretär hat einen Weg für diese bezahlte Bestellung vorgeschlagen. Per Telegram mit „B<Nummer> ja“ bestätigen, eine Alternative wählen oder „selbst“ antworten.';
+  if (quelle === 'laden') return `Notiz vom Inhaber an den Laden${am ? ` vom ${am}` : ''}. Erledigen und abhaken.`;
+  if (quelle === 'nachtrag') return art === 'aenderung'
+    ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
+    : 'Im Portal einer Ausschreibung können neue Fragen oder Unterlagen stehen. Einmal nachsehen.';
+  switch (art) {
+    case 'ab-fehlt': return `Ware${am ? ` am ${am}` : ''} beim Lieferanten bestellt, bisher keine Auftragsbestätigung. Beim Lieferanten nachfragen, ob die Bestellung angekommen ist.`;
+    case 'ab-abweichung': return 'Die Auftragsbestätigung des Lieferanten weicht von unserer Bestellung ab (zum Beispiel Menge, Maß oder Lieferweg). Im Auftrag prüfen und mit dem Lieferanten klären.';
+    case 'termin': return 'Der zugesagte Liefertermin ist vorbei und es gibt noch keinen Beleg. Beim Lieferanten nachhaken.';
+    case 'verzug': return `Ware${am ? ` am ${am}` : ''} beim Lieferanten bestellt, seitdem kein Lieferschein und keine Rechnung. Beim Lieferanten nachfragen.`;
+    case 'geliefert': return `Der Lieferant hat laut ${BELEG_WORT[belegArt] || 'Beleg'}${am ? ` vom ${am}` : ''} geliefert. Im Auftrag die Ware als eingetroffen oder rausgegeben abhaken.`;
+    default: return '';
+  }
+}
 
 /**
  * Quelle 1: je Mail mit angelegtem Entwurf ein Vorschlag, nur die letzten ENTWURF_TAGE Tage.
@@ -138,6 +180,7 @@ function entwurfQuelle(privat, jetzt) {
       art: ART.entwurf,
       // Klartext je Klasse gibt es im Code (noch) nicht: die Kennung (K1, F3 ...) ist die Auskunft.
       zusatz: typeof z.klasse === 'string' ? `Klasse ${z.klasse.slice(0, 4)}` : '',
+      klartext: klartextFuer('entwurf', null, { seit: z.erfasst }),
       seit: new Date(z.erfasst).toISOString(),
       link: HEX.test(String(z.threadId)) ? `https://mail.google.com/mail/u/0/#all/${z.threadId}` : null,
       intern: false,
@@ -165,6 +208,7 @@ function ausschreibungQuelle(privat, jetzt) {
       quelle: 'ausschreibung',
       art: ART.ausschreibung,
       zusatz: text(n.titel).slice(0, 160) || 'Ohne Titel',
+      klartext: klartextFuer('ausschreibung'),
       seit,
       link: '#/ausschreibungen',
       intern: true,
@@ -195,6 +239,7 @@ function einkaufQuelle(privat, jetzt) {
       quelle: 'einkauf',
       art: ART.einkauf,
       zusatz: `#${nr}`,
+      klartext: klartextFuer('einkauf'),
       seit: iso(x.datum),
       link: `#/einkauf?abq=${encodeURIComponent(`#${nr}`)}`,
       intern: true,
@@ -204,6 +249,34 @@ function einkaufQuelle(privat, jetzt) {
   const zeit = bestellExportZeit(privat, daten);
   // Alter Export ohne Zahlstatus: es werden alle offenen gezeigt - die Quelle gilt dann als unsicher.
   return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit des Exports unbekannt', unsicher: zahlHinweis };
+}
+
+/**
+ * Quelle 8 (Inhaber 2026-12-06): Bestell-Assistent - Vorschlaege fuer bezahlte, noch nicht bestellte Ware
+ * (bestellvorschlaege.json des Dashboard-Dienstes, operations/lib/bestell-assistent.mjs). Nur Kurznummer und
+ * Vorgangsnummer, nie Namen oder Produkte. Nicht abhakbar: die Karte geht, sobald bestellt ist oder der Inhaber
+ * "selbst" geantwortet hat (dann liegt `ruht` an). Gibt es die Datei nicht (Assistent nie gelaufen), bleibt die Quelle
+ * still und taucht nicht im Quellenstand auf.
+ */
+function bestellungQuelle(privat, jetzt) {
+  let daten;
+  try { daten = leseVorschlagsDatei(privat); } catch (e) {
+    throw new FreigabeFehler(`Bestell-Vorschläge nicht lesbar: ${e?.message || e}`);
+  }
+  if (!daten) return { vorschlaege: [], zeit: jetzt.toISOString(), hinweis: null, ohneHerzschlag: true };
+  const vorschlaege = daten.vorschlaege.filter(v => !v.ruht).map(v => ({
+    nummer: freigabeNummer('bestellung', v.schluessel),
+    quelle: 'bestellung',
+    art: v.nurHinweis ? ART_BESTELLUNG_SELBST : ART.bestellung,
+    zusatz: `${v.kennung} · ${v.bestellnummer}`,
+    klartext: klartextFuer('bestellung', v.nurHinweis ? 'selbst' : 'entscheiden'),
+    seit: iso(v.datum),
+    link: `#/einkauf?abq=${encodeURIComponent(v.bestellnummer)}`,
+    intern: true,
+    abhakbar: false,
+  }));
+  const zeit = iso(daten.erzeugtAm);
+  return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit unbekannt' };
 }
 
 /**
@@ -223,7 +296,8 @@ function nachlaufQuelle(privat) {
     nummer: freigabeNummer('nachlauf', `${e.art}:${e.nr}`),
     quelle: 'nachlauf',
     art: ART_NACHLAUF[e.art],
-    zusatz: `#${e.nr}`,
+    zusatz: e.art === 'geliefert' ? `#${e.nr} · ${BELEG_WORT[e.belegArt]}${tagMonat(e.belegDatum) ? ` vom ${tagMonat(e.belegDatum)}` : ''}` : `#${e.nr}`,
+    klartext: klartextFuer('nachlauf', e.art, { seit: e.seit, belegArt: e.belegArt }),
     seit: e.seit,
     link: e.link,
     intern: true,
@@ -231,6 +305,27 @@ function nachlaufQuelle(privat) {
   }));
   // Ohne geladene Belege meldet die Ableitung nie "AB fehlt": die Quelle ist dann unvollstaendig und sagt es.
   return { vorschlaege, zeit: daten.erzeugtAm, hinweis: daten.erzeugtAm ? null : 'Zeit unbekannt', unsicher: daten.belege ? null : 'Belege nicht geladen – „Auftragsbestätigung fehlt“ wird nicht geprüft' };
+}
+
+/**
+ * Quelle 6 (Benutzer 2026-12-04): Sammelueberweisung. Der Haken "erledigt" IST die Freigabe - erst danach baut der
+ * stuendliche Lauf (zahlung-sammeldatei.mjs --auto) Datei und Druckliste und mailt sie. "Kontoauszug fehlt" ist nicht
+ * abhakbar: die Karte geht, sobald ein frischer Commerzbank-Export in Downloads lag. Nur Inhaber.
+ */
+function zahlungQuelle(privat) {
+  let e;
+  try { e = liesEntwurf(privat); } catch (f) {
+    throw new FreigabeFehler(`Sammelüberweisung nicht lesbar: ${f instanceof SyntaxError ? 'entwurf.json beschädigt' : (f?.code || f?.message)}`);
+  }
+  if (!e) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Lauf' };
+  const vorschlaege = [];
+  if (e.stand === 'auszug-fehlt') {
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:auszug`), quelle: 'zahlung', art: ART_ZAHLUNG.auszug, zusatz: `letzte Buchung ${e.auszugBis || 'unbekannt'}: Umsätze als CSV in Downloads speichern`, seit: e.erstelltAm, link: '', intern: true, abhakbar: false });
+  } else if (e.stand === 'wartet-freigabe' && e.zahlungen > 0) {
+    const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
+  }
+  return { vorschlaege, zeit: e.geprueftAm || e.erstelltAm || null, hinweis: null };
 }
 
 /**
@@ -256,6 +351,7 @@ function nachtragQuelle(privat, jetzt) {
     quelle: 'nachtrag',
     art: k.art === 'aenderung' ? ART_NACHTRAG.aenderung : ART_NACHTRAG.portal,
     zusatz: k.zusatz,
+    klartext: klartextFuer('nachtrag', k.art),
     seit: k.seit,
     link: '#/ausschreibungen',
     intern: true,
@@ -292,6 +388,29 @@ export function ausschreibungFristen(privat, jetzt = new Date(), tage = 3) {
   return [...gesehen].map(([nummer, rest]) => ({ nummer, tage: rest })).sort((a, b) => a.tage - b.tage || a.nummer.localeCompare(b.nummer));
 }
 
+/**
+ * Vertretung (Zielbild 03.12., gebaut 06.12.2026): Eine uebernommene Karte, die so viele Werktage (Mo-Sa) ohne
+ * Haken liegt, gilt als liegen geblieben. Sie bleibt beim Namen, wird aber wieder wie eine freie Karte gefuehrt
+ * („liegt seit … – bitte übernehmen“), und der Sekretaer-Bericht nennt sie. So ist niemand der Engpass, auch
+ * wenn der Zustaendige krank oder im Urlaub ist; feste Vertreter je Person braucht es dafuer nicht.
+ */
+export const LIEGT_AB_WERKTAGEN = 2;
+
+/** Ganze Werktage (Mo-Sa, Berliner Kalendertage) zwischen `seit` und `jetzt`; der Tag der Uebernahme zaehlt nicht. */
+export function werktageSeit(seit, jetzt = new Date()) {
+  const start = berlinZeit(new Date(seit)).datum;
+  const ende = berlinZeit(jetzt).datum;
+  if (!start || !ende || start >= ende) return 0;
+  let n = 0;
+  const d = new Date(`${start}T12:00:00Z`);
+  const bis = new Date(`${ende}T12:00:00Z`);
+  while (d < bis) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() !== 0) n += 1;
+  }
+  return n;
+}
+
 /** Ein Eintrag zaehlt nur mit gueltigem Status als abgehakt - ein Eintrag nur mit `zustaendig` nicht. */
 export const istAbgehakt = eintrag => STATUS_ABGEHAKT.includes(eintrag?.status);
 
@@ -323,7 +442,36 @@ const AKTUELL = {
   einkauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= EINKAUF_MAX_STUNDEN * 3_600_000,
   nachtrag: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= AUSSCHREIBUNG_MAX_TAGE * 86_400_000,
   nachlauf: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= NACHLAUF_MAX_STUNDEN * 3_600_000,
+  // Woechentlicher Lauf: nach dem Versand ruht der Entwurf bis zum naechsten Freitag.
+  zahlung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 8 * 86_400_000,
+  // Der Dashboard-Dienst rechnet alle 5 Minuten; eine Stunde ohne neuen Stand gilt als zu alt.
+  bestellung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 3_600_000,
 };
+
+/**
+ * Quelle 7 (Inhaber 2026-12-04, gebaut 06.12.): „gib das an den Laden“ aus dem Notizbuch im Telegram-Bot
+ * (notizbuch.mjs). Nur dieser ausdrueckliche Satz landet hier; das private Notizbuch bleibt draussen. Der Text
+ * steht auf der Karte, weil die Mitarbeiter ihn sonst nicht kennen. Abhakbar. Kein Herzschlag (steht nicht im
+ * Quellenstand): die Datei wird nur bei einer Nachricht geschrieben, Stille ist der Normalfall.
+ */
+function ladenQuelle(privat, jetzt) {
+  let daten;
+  try { daten = liesLaden(privat); } catch (e) {
+    throw new FreigabeFehler(`Laden-Notizen nicht lesbar: ${e instanceof SyntaxError ? 'laden.json beschädigt' : (e?.code || e?.message)}`);
+  }
+  const vorschlaege = daten.karten.map(k => ({
+    nummer: freigabeNummer('laden', k.id),
+    quelle: 'laden',
+    art: ART_LADEN,
+    zusatz: String(k.text || '').slice(0, 300),
+    klartext: klartextFuer('laden', null, { seit: k.angelegt }),
+    seit: k.angelegt,
+    link: '',
+    intern: true,
+    abhakbar: true,
+  }));
+  return { vorschlaege, zeit: jetzt.toISOString(), hinweis: null };
+}
 
 const QUELLEN = [
   { quelle: 'entwurf', name: 'Antwort-Entwürfe', lade: entwurfQuelle },
@@ -331,6 +479,9 @@ const QUELLEN = [
   { quelle: 'einkauf', name: 'Einkauf', lade: einkaufQuelle },
   { quelle: 'nachlauf', name: 'Bestell-Nachlauf', lade: nachlaufQuelle },
   { quelle: 'nachtrag', name: 'Ausschreibungs-Nachträge', lade: nachtragQuelle },
+  { quelle: 'zahlung', name: 'Sammelüberweisung', lade: zahlungQuelle },
+  { quelle: 'laden', name: 'Notizen an den Laden', lade: ladenQuelle, herzschlag: false },
+  { quelle: 'bestellung', name: 'Bestell-Assistent', lade: bestellungQuelle },
 ];
 
 /**
@@ -342,13 +493,13 @@ export function alleVorschlaege(privat, jetzt = new Date(), { quellen: erlaubt =
   const vorschlaege = [];
   const fehler = [];
   const quellen = [];
-  for (const { quelle, name, lade } of QUELLEN) {
+  for (const { quelle, name, lade, herzschlag = true } of QUELLEN) {
     if (erlaubt && !erlaubt.includes(quelle)) continue; // gesperrte Quelle wird nicht gelesen, nicht gemeldet
     try {
       const r = lade(privat, jetzt);
       vorschlaege.push(...r.vorschlaege);
-      const ok = r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt) && !r.unsicher;
-      quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.unsicher || (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf'))) });
+      const ok = !herzschlag || r.ohneHerzschlag || (r.zeit !== null && AKTUELL[quelle](r.zeit, jetzt) && !r.unsicher);
+      if (herzschlag && !r.ohneHerzschlag) quellen.push({ name, zuletzt: r.zeit, ok, hinweis: ok ? '' : (r.unsicher || (r.zeit ? 'zu alt' : (r.hinweis || 'noch kein Lauf'))) });
     } catch (e) {
       if (!(e instanceof FreigabeFehler)) throw e;
       fehler.push(`${name}: ${e.message}`);
@@ -366,7 +517,7 @@ const aelterZuerst = (a, b) => {
 };
 
 /**
- * Offene Vorschlaege mit Zustaendigkeit (`zustaendig: { wer, seit, ich } | null`).
+ * Offene Vorschlaege mit Zustaendigkeit (`zustaendig: { wer, seit, ich, liegt, werktage } | null`; `liegt` siehe LIEGT_AB_WERKTAGEN).
  * @param {{ quellen?: readonly string[]|null, ich?: string|null }} opt
  *   quellen: nur diese Quellen (siehe quellenFuerBenutzer), null = alle; ich: Name des Anfragenden, setzt `ich`.
  *   `erledigtHeute` zaehlt nur Haken auf sichtbaren Quellen.
@@ -376,7 +527,9 @@ export function offeneFreigaben(privat, jetzt = new Date(), { quellen: erlaubt =
   const { vorschlaege, fehler, quellen } = alleVorschlaege(privat, jetzt, { quellen: erlaubt });
   const offen = vorschlaege.filter(v => !istAbgehakt(stand[v.nummer])).sort(aelterZuerst).map(v => {
     const z = zustaendigVon(stand[v.nummer]);
-    return { ...v, zustaendig: z ? { ...z, ich: ich !== null && z.wer === ich } : null };
+    if (!z) return { ...v, zustaendig: null };
+    const tage = werktageSeit(z.seit, jetzt);
+    return { ...v, zustaendig: { ...z, ich: ich !== null && z.wer === ich, liegt: tage >= LIEGT_AB_WERKTAGEN, werktage: tage } };
   });
   const heute = berlinZeit(jetzt).datum;
   const erledigtHeute = Object.values(stand).filter(s => istAbgehakt(s) && (!erlaubt || erlaubt.includes(s.quelle)) && Number.isFinite(Date.parse(s.am)) && berlinZeit(new Date(s.am)).datum === heute).length;

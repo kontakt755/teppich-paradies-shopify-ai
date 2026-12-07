@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 createRequire(import.meta.url)('../../assets/tp-rollware-art.js');
-const rechner = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const rechner = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 
 function slice(a, b) {
   const s = rechner.indexOf(a);
@@ -34,7 +34,7 @@ function aufbau(korb, fokus = 'anderes') {
   const body = {};
   const ctaHint = { hidden: true, textContent: '' };
   const context = vm.createContext({
-    ART: globalThis.TPRollwareArt, einheitAktiv: 'cm', MIN_BESTELL_CM: 0, MAX_LENGTH_CM: 5000,
+    TP_RC_ID: 'test', ART: globalThis.TPRollwareArt, einheitAktiv: 'cm', MIN_BESTELL_CM: 0, MAX_LENGTH_CM: 5000,
     lengthInput: { value: '420' }, wunschInput: { value: '380' }, widthSeg: {},
     fmt: (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     fmtArea: (n) => String(n),
@@ -43,7 +43,7 @@ function aufbau(korb, fokus = 'anderes') {
     target: { id: 4711, price: 4990, available: true }, data: {}, farbBreiten: [400, 500],
     updateExtras: () => ({ items: [], rows: [], sum: 0 }),
     inFlight: false, cta, ctaHint, cartLink: { hidden: true }, errMin: { hidden: true }, errMax: null,
-    holzBox: null, markInvalid() {}, zeigeFehlerfeld() {}, calculate() {}, setTimeout() {},
+    errLeer: null, holzBox: null, markInvalid() {}, zeigeFehlerfeld() {}, calculate() {}, setTimeout() {},
     window: { innerHeight: 800 },
     document: { dispatchEvent() {}, querySelector: () => null, body, activeElement: fokus === 'body' ? body : {} }, CustomEvent: class {},
     fetch: async (url, options) => {
@@ -136,7 +136,7 @@ test('/cart.js nicht erreichbar: Kauf geht ohne Hinweis weiter', async () => {
 
 test('#3 Verlegung steht unter dem Kaufknopf, nicht zwischen Zubehoer und Preis', () => {
   // Inhaber 2026-09-21/2026-10-05: nach den Massen sofort Preis und Kaufknopf.
-  const verlegung = rechner.indexOf('<p class="tp-rwc-verlegung"');
+  const verlegung = rechner.indexOf('<li class="tp-rwc-verlegung"');
   const zubehoer = rechner.indexOf('data-zubehoer hidden');
   const preis = rechner.indexOf('<div class="tp-rwc-calc"');
   const cta = rechner.indexOf('data-cta data-add-to-cart');

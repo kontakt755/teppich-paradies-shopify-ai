@@ -223,10 +223,12 @@ die Kennung aus der Bestellübersicht (`A`, `B`, … – dieselbe wie
 | `muster.weg` | wie oben, dazu `muster.ansprechperson`, `muster.mail`, `muster.telefon`, `muster.portalUrl` |
 | `ware.lieferung` | `kunde` (Standard, auch ohne Eintrag: Lieferant liefert direkt an den Kunden) \| `laden` (Ausnahme) |
 | `muster.lieferung` | `kunde` (Lieferant schickt direkt an den Kunden) \| `laden` |
+| `ware.kettlerAbholort` | optional, nur für den Kettler-Weg (seit 05.12.2026): Ort, an dem der Lieferant die Ware zur Abholung bereitstellt, z. B. „Niederlassung Musterstadt“. Dann bittet die Bestellmail um Bereitstellung statt um Lieferung an den Kettler; wir holen ab und bringen die Ware selbst hin. Leer = Lieferung an den Kettler. Die Kostenrechnung nimmt damit Abholung an (wie `kosten.abholungZumKettler`) |
 | `muster.nachBezeichnung` | `true` für Hersteller, die unsere Artikelnummer nicht kennen (dort ist sie unsere eigene SKU): die Mustermail nennt statt „Art.-Nr. … · Farb-Nr. …“ die Bezeichnung aus `einkauf.farbname` der Quellvariante (Qualität plus Farbnummer), ohne Farbname bleibt es bei der Artikelnummer. Standard `false` |
 | `ware.nachBezeichnung` | dasselbe für die Warenbestellmail: Bezeichnung aus `einkauf.farbname` der bestellten Variante statt „Art.-Nr. … · Farb-Nr. …“; Menge, Rollenbreite und Fertigmaß bleiben unverändert. Standard `false` |
 | `ware.fakturasperre` | `true` für Großhändler: Die Warenmail bittet um eine Fakturasperre und um Weiterleitung an den Außendienstmitarbeiter, damit unsere Preise vor der Rechnung hinterlegt sind (sonst steht oft die UVP darauf); der Bestelldialog zeigt dazu einen Hinweis. Standard `false` |
 | `lieferzeitWerktage` | übliche Lieferzeit, ganze Zahl |
+| `rechnungAmVersandtag` | `true`: der Lieferant schickt die Rechnung am Versandtag – eine sicher zugeordnete Rechnung zeigt an der Bestellung „vermutlich versendet“ (Stufe 2, `docs/control-center/ARCHITEKTUR.md` § 25). `false` (Großhändler): Rechnung ist reine Buchhaltung. Leer: nicht geprüft, kein Hinweis. Erfahrung des Teams, gemessen mit `npm run -s belege -- messung` |
 | `mindestmenge`, `hinweise` | Freitext |
 | `mail.anrede`, `mail.gruss` | überschreiben Anrede/Grußformel der Mails |
 | `absender` (oberste Ebene) | `firma`, `kontaktName`, `telefon`, `mail`, `lieferanschrift {name, strasse, plz, ort, land}` – Grußformel und Lieferanschrift „Laden“ |
@@ -366,6 +368,17 @@ Für die Oberfläche:
   `ueber: "kettler"` vermerkt den Kettler-Weg an der Position (`ueber: null`
   nimmt ihn zurück); der Auftragsfluss zeigt dann „Bestellt · unterwegs zum
   Kettler“ und „Beim Kettler abgeholt“ statt „Geliefert an uns“.
+- **Kettler-Weg mit Abholung** (seit 2026-12-05): Hat der Lieferant in den
+  Stammdaten `ware.kettlerAbholort`, bittet die Kettler-Mail um Bereitstellung
+  zur Abholung an diesem Ort statt um Lieferung an den Kettler (Betreff
+  „Abholung <Ort>“, keine Anschrift des Kettlers, gefragt wird nach dem Tag der
+  Abholbereitschaft). Zuschnittmaß, „nicht ketteln“ und Kommission bleiben.
+  Die Mail trägt `abholort`, `lieferziel` bleibt `kettler`. Beim Markieren als
+  bestellt schreibt der Server den Abholort aus den Stammdaten an die Position
+  (`abholort`, nie aus dem Browser); gelesen wird er über `kettlerAbholort()`
+  in `docs/ai-dashboard/lib/lieferweg.mjs` und gilt nur zusammen mit
+  `ueber: "kettler"`. Der Auftragsfluss zeigt dann „Bestellt · Abholung <Ort>,
+  dann zum Kettler“.
 - `400` bei unbekannter `art`/`ziel`/`gruppe`; ohne `orders.json`
   `{verfuegbar:false, hinweis, mails:[]}`.
 
@@ -826,6 +839,18 @@ legt keinen Kalendereintrag an; im Portal klickt, lädt und reicht nur ein Mensc
 Schlüssel (Komma in id und Link) wird übersprungen, statt bei jedem Lauf neu angelegt zu werden.
 
 - Von Hand / prüfen: `npm run -s ausschreibungen:paket -- --trocken` (schreibt nichts, nennt nur die Ordner).
+
+### Eignungs-Vorprüfung aus den Vergabeunterlagen (ohne KI, seit 06.12.2026)
+
+Liegen Unterlagen (PDF, Text) im Verfahrensordner, zieht `lib/ausschreibung-eignung.mjs` die Stellen heraus, an
+denen ein Ausschluss droht – Mindestumsatz, Beschäftigte, Referenzen, Präqualifikation, Eintragung, Haftpflicht,
+Sicherheiten, Ortstermin, Tariftreue, Nachunternehmer, Nebenangebote, GAEB, Fristen – je mit Datei, Seite und Satz,
+und schreibt `EIGNUNG.md` (600) in den Ordner. Steht eine Zahl drin, vergleicht es mit
+`ausschreibungen/bietermappe/eckdaten.json` (`beschaeftigte`, `umsatzNetto`, `referenzen`, `haftpflichtDeckung`;
+`null` = unbekannt) und setzt „KRITISCH“, wenn die Forderung darüber liegt. **Entscheidet nichts.** Ordner
+`ausgefuellt/`, `werkzeug/`, `angebot/`, `abgabe/` zählen nicht; Verfahren mit Status abgegeben, verpasst oder
+nicht-geboten bleiben liegen. Läuft nach jedem Suchlauf für Ordner mit neuen Unterlagen; von Hand:
+`npm run -s ausschreibungen:eignung [-- <ordnername>]`. Gescannte PDFs ohne Text zählen als „nicht lesbar“.
 - Abschalten: Umgebungsvariable `TP_AUSSCHREIBUNG_PAKET=aus`. Eine Dienst-Datei muss dafür nicht geändert werden.
 - Ein Fehler im Paketschritt ändert den Exit des Suchlaufs nicht; er steht im Protokoll und in
   `$TP_PRIVAT_DIR/ausschreibung-paket/status.json` (`ok`, `art`, `meldung`, `angelegt`). Wie der Suchlauf selbst steht
@@ -876,16 +901,29 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   sich Frist, Titel, Umfang, Verfahren oder Wert einer bekannten Bekanntmachung ändert (`ausschreibungen/nachtraege.json`),
   und die Liste erinnert je Verfahren mit Status „bieten“ oder „in-arbeit“ einmal pro Woche, im Portal nach Bieterfragen
   und geänderten Unterlagen zu sehen. Im Portal liest und klickt die Automatik weiterhin nie.
-- **Wann:** Mo–Sa 7–19 Uhr (`imFenster`), **höchstens zwei Bündel am Tag** (03.12.2026): der erste Lauf ab 8 Uhr
-  sendet den Tagesbericht (auch „Alles ruhig“), ab 14 Uhr gibt es ein zweites Bündel – nur wenn es seit dem
-  Tagesbericht neue Befunde gibt (`zuletzt.json`: `schluessel`, `tagesbericht`, `zweitesBuendel`, Rechte 600).
-  Dazwischen geht sofort nur ein **dringender** neuer Befund raus (Feld `dringend`): Störungen und stumme Dienste,
-  „Anmeldung nötig“, Musterautomatik, nicht lesbare Bestelldaten und Ausschreibungsfristen in höchstens 3 Tagen
-  („Ausschreibung: Frist in n Tagen (F-…)“, nur die Nummer, nie der Titel; `treffer` in
-  `ausschreibungen/status.json`). „Einkauf offen“, „Freigaben offen“, das Codex-Kontingent und „Neu bezahlt“
-  warten auf das nächste Bündel. Außerhalb des Fensters wird nichts gesendet.
+- **Wann (Rhythmus seit 06.12.2026, Konstanten `SLOTS`, `RUHE_STUNDEN`, `FRIST_SOFORT_TAGE`,
+  `DIENST_SOFORT_STUNDEN`, `DIENST_ENTPRELLUNG_LAEUFE` in `lib/sekretaer.mjs`):** Mo–Sa, je Slot höchstens eine
+  Nachricht. **8 Uhr** Tagesbericht (immer, auch „Alles ruhig“; einziger Ort für Stehendes, jeweils „seit n Tagen“),
+  **14 Uhr** nur Neues, **11 und 17 Uhr** nur, wenn es bei Bestellungen, Versand oder Zuschnitt etwas Neues zu
+  entscheiden gibt. Sonntag, nachts und 12–13 Uhr nichts. Der Dienst läuft stündlich; ein verschlafener Slot wird
+  bis zu seinem `bis` nachgeholt (8 Uhr bis 12 Uhr). **SOFORT** nur bei echter Eskalation: Ausschreibungsfrist in
+  weniger als 24 Stunden („heute“), Dienst länger als 3 Stunden gestört oder stumm (zwei Fehlläufe hintereinander
+  gelten erst als gestört; der Zähler steht in `sekretaer/dienst-zustand.json`, Rechte 600, und läuft bei jedem Lauf
+  weiter), Kunde wartet ausdrücklich oder Zahlungsausfall (Zeile mit `sofort`, `eskalation` oder `kundeWartet` aus
+  den Modulen). Alles andere (Anmeldung nötig, Musterautomatik, Einkauf, Freigaben, Codex) wartet auf den Slot.
+  Fällt eine Eskalation auf 8 oder 14 Uhr, ist es dieses eine Bündel. Schlüssel sind stabil (`zuletzt.json`:
+  `gesehen` = Schlüssel mit Datum des ersten Berichts, `zeilen`, `slots`, `bestellungenSeit`): ohne Zustandsart,
+  Freigaben und Einkauf als Anzahl statt Nummernmenge.
+- **Aufbau des Bündels** (feste Reihenfolge): 1. Zu entscheiden (`bestell-assistent.mjs`,
+  `vorschlaegeFuerBericht(privat, jetzt)` → `{ neu, offen, erledigt }`), 2. Heute versenden
+  (`versand-vorbereitung.mjs`, `versandFuerBericht` → `{ heuteVersenden, wartetAufNummer, gebucht }`), 3. Zuschnitt
+  (`zuschnitt-bitte.mjs`, `zuschnittFuerBericht` → `{ gesendetHeute, offen }`), 4. Posteingang kurz („Liste folgt“
+  oder Anzahl), 5. Störungen (neue Befunde), 6. Stehendes (nur 8 Uhr). Die Module werden dynamisch geladen
+  (`sammleAbschnitte`); fehlt eins oder wirft es, fällt der Abschnitt still weg. Jede Zeile steht in `zeile`, ohne
+  Namen und Adressen. Ein Bündel ist eine Nachricht; über 4000 Zeichen wird an Absatz- und Zeilengrenzen geteilt
+  („(Teil 1/2)“ vorn, Link am Ende des letzten Teils).
 - **Datensparsamkeit:** Telegram bekommt nur Vorgangsnummern (`#1066`), Dienst- und Zugangsnamen, den festen
-  Handgriff, Zahlen und den Link; nie Namen, Adressen oder Mailtexte. Höchstens 15 Zeilen.
+  Handgriff, Zahlen und den Link; nie Namen, Adressen oder Mailtexte. Keine Zeilengrenze mehr, dafür die Teilung bei 4000 Zeichen.
 - **Telegram einrichten (selbst, nie im Chat):** bei BotFather einen Bot anlegen, dem Bot einmal schreiben,
   dann `$TP_PRIVAT_DIR/sekretaer/telegram.json` mit `{ "token": "…", "chatId": "…", "link": "https://…" }`
   anlegen (`link` = Adresse des Control Centers) und `chmod 600` setzen. Fehlt die Datei oder sind die
@@ -896,9 +934,41 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
 - **Tabu:** die Musterautomatik (`lib/muster-bestellautomatik.mjs`, `net.teppich-paradies.nachfassen`,
   `muster:nachfassen`, Dashboard) wird nur gelesen, nie geändert oder abgeschaltet.
 - **Probe:** `npm run -s sekretaer -- --trocken` (nichts schreiben, nichts senden); `-- --erzwingen` ignoriert
-  Fenster und Tagesbericht. Dienst: Vorlage `launchagents/net.teppich-paradies.sekretaer.plist.vorlage`,
+  Slots und Ruhezeiten. Dienst: Vorlage `launchagents/net.teppich-paradies.sekretaer.plist.vorlage`,
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --sekretaer` (nicht Teil von `--routinen`),
   läuft aus `~/tp-dashboard`, Protokoll `~/Library/Logs/teppich-paradies-sekretaer.log`.
+
+## Bestell-Assistent (Warenbestellungen per Telegram freigeben, seit 06.12.2026)
+
+Auftrag des Inhabers: Der Sekretär sieht bezahlte, noch nicht bestellte Ware, fragt, wie er sie bestellen soll, schlägt
+einen Weg vor und bestellt nach einem ausdrücklichen Ja zu genau diesem Vorschlag. Code: `lib/bestell-assistent.mjs`
+(Tests: `tests/bestell-assistent.test.mjs`). Kein eigener Prozess: alles läuft im Dashboard-Dienst.
+
+- **Vorschläge** (Dashboard-Dienst, alle 5 Minuten, `api.bestellAssistentAktualisieren()`): je Bestellung und Lieferant ein
+  Vorschlag mit stabiler Kurznummer `B<n>` (bleibt, auch nach Neustart). Der Weg kommt aus `bestellmail()`/`wegVorschlag()`
+  (Standardweg des Lieferanten, Kettler-Regel, Direktversand), bis zu 2 Alternativen (an den Laden, direkt an den Kunden,
+  Kettler). Nie dabei: Muster, Restposten, Lagerware, Test- und Stornobestellungen, unbezahlte und ältere als 21 Tage
+  (`maxAlterTage`). `nurHinweis` (mit Grund, nie geraten): Bestellweg Portal/Telefon, Stammdaten fehlen, Einkauf ungeklärt,
+  teilweise erstattet, schon in Bearbeitung, Mailversand unklar, „Wer kettelt?“ offen.
+- **Telegram** (`telegramText`, `erkenneBefehl`, `merkeEntscheidung`; die Anbindung steht im Sekretär): je Bestellung 2–4 Zeilen,
+  nie Kundennamen, Anschriften, Telefonnummern oder Preise. Antworten: „B3 ja“, „B3 2“ (Alternative), „B3 laden“ /
+  „kunde“ / „abholen“ / „kettler“, „B3 selbst“ (ruht), „B3 später“ (morgen wieder), mehrere pro Nachricht, gesprochen
+  („B drei ja“). Der Telegram-Prozess schreibt nur `sekretaer/bestell-entscheidungen.json`, nie den Auftragsstatus, und sendet nie.
+- **Senden** (Dashboard-Dienst, jede Minute, `api.bestellAssistentLauf()`): nur mit `sekretaer/bestell-assistent.json`
+  `{ "aktiv": true, "bccBis": "2026-12-20" }` (optional `bccAn`, `ab`, `maxAlterTage`). Fehlt die Datei, ist `aktiv` nicht
+  true oder die Datei defekt: nie senden, auch kein Ja annehmen. Vor dem Senden: Bestellexport höchstens 20 Minuten alt, Vorschlag
+  frisch neu gerechnet und mit dem Fingerabdruck des Jas identisch (sonst „hat sich geändert, bitte neu bestätigen“), Journal-Eintrag
+  `sendet` und Position reserviert (`uebernahme.id = bestellassistent`), Prozesssperre. Nach SMTP-Annahme wird die Position wie im
+  Einkaufsdialog als „bestellt“ mit Weg (`ueber`) vermerkt; Zeitlimit oder Fehler = `unklar`, wird nie wiederholt und steht als
+  Hinweis im Vorschlag. Ein Ja gilt höchstens 48 Stunden. Bis `bccBis` geht jede Bestellmail als BCC an `bccAn`, sonst an
+  `kopie`/`absender` aus `nachfassen/postfach.json`.
+- **Rückmeldung**: `rueckmeldungen(privat, { nach })` (Datei `sekretaer/bestell-rueckmeldungen.json`) liefert Ergebnistexte wie
+  „B3 · #1271: bestellt bei Lieferant A (direkt an den Kunden), Auftragsbestätigung angefragt.“;
+  `vorschlaegeFuerBericht(privat, jetzt)` liefert `{ neu, offen, erledigt, veraltet }` für das Sekretär-Bündel,
+  `markiereGemeldet(privat, schluessel[])` merkt Gemeldetes.
+- **Freigabe-Liste**: Quelle `bestellung` („Bestellung entscheiden“, bei `nurHinweis` „Bestellung selbst erledigen“), nicht
+  abhakbar, verschwindet bei „bestellt“ oder „selbst“; sichtbar für Inhaber und Mitarbeiter, Link `#/einkauf?abq=<Nr>`.
+  Ohne Vorschlagsdatei bleibt die Quelle still (kein Alarm im Quellenstand).
 
 ## Stand-Datei für alle KIs (stündlich, ohne KI)
 
@@ -907,6 +977,28 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 `tests/stand-datei.test.mjs`). Die Datei ist eine Zusammenfassung, **keine Regelquelle**: Regeln stehen in
 `AGENTS.md`, Aufgaben in der Werkbank. **Nur lesen aus `$TP_PRIVAT_DIR`**, nichts an Shopify, Lexware oder Gmail.
 
+- **Posteingang kontakt@ per Telegram-Liste (Inhaber 04.12.2026):** Die geplante Aufgabe `gmail-aufraeumen`
+  archiviert Werbung wie bisher und legt alle übrigen Mails im Posteingang als nummerierte Liste vor
+  (`operations/scripts/posteingang-fragen.mjs liste`, Logik `lib/posteingang-fragen.mjs`), höchstens einmal je
+  Bündel, Mo–Sa um 8 und 14 Uhr (wie der Sekretär-Bericht; Konstante `BUENDEL_STUNDEN`). Je Zeile nur Kurzname, Thema, Art und Vorschlag (Freigabe Inhaber, Adressen, Nummern und
+  Links werden entfernt). Der Inhaber antwortet per Diktat („1 ja, 2 nein, 3 später, 4 Spam, 5 antworte: …“,
+  „rest nein“); `auszug-telegram` legt die Antwort in `$TP_PRIVAT_DIR/sekretaer/posteingang/antworten.json` ab und
+  bestätigt (beim Diktat eine Zeile, beim Erledigen eine Zusammenfassung „12 erledigt, 0 Probleme“). „später“ ist eine
+  Wiedervorlage (genanntes Datum, sonst nächster Werktag Mo–Sa, Feld `wiedervorlage`): der Punkt fehlt bis dahin in
+  der Liste. Die geplante Aufgabe legt eindeutige Typen (Rechnungen, Versandmails, Lieferanten-, Shop-, Fuhrpark-Mails,
+  Werbung) nach den Regeln ohne Nachfrage ab und meldet eine Sammelzeile; ein Listenpunkt braucht Empfehlung plus
+  Entwurf oder Aktion plus Frist. Offene Antworten starten die stündlich geplante Aufgabe (Vorprüfung), die sie abarbeitet (`offen`),
+  Antworten nur als Gmail-Entwurf anlegt und mit `erledigt` zurückmeldet. Nichts davon sendet eine Mail.
+- **Privates Notizbuch im Sekretär-Bot (Inhaber 04.12.2026, gebaut 06.12.2026):** `auszug-telegram` (alle
+  5 Minuten) liest getippte und gesprochene Nachrichten zuerst als Notizbuch (`lib/notizbuch.mjs`): „Notiz: …“,
+  „Aufgabe: …“, „Erinnere mich morgen um 9: …“ (auch „in 2 Stunden“, „Freitag“, „am 12.12. 10 Uhr“, „heute Abend“),
+  „Notizen“ für die Liste, abhaken mit „Notiz 3 erledigt“ (nacktes „3 erledigt“ nur, wenn keine Posteingang-Liste
+  offen ist). Erinnerungen kommen zur Zeit sofort (auch sonntags), die offene Liste Mo–Sa einmal ab 7 Uhr. Ablage nur
+  in `$TP_PRIVAT_DIR/sekretaer/notizen/notizbuch.json` (Ordner 700, Datei 600) – nie Freigabe-Liste, Werkbank,
+  STAND.md oder andere KIs. Ausnahme: „Laden: …“ oder „… gib das an den Laden“ landet getrennt in
+  `sekretaer/laden.json` und erscheint als abhakbare Karte „Notiz vom Inhaber an den Laden“ in der Freigabe-Liste
+  (auch für Mitarbeiter). Geld- und Kassennotizen werden nie gebucht, nur erinnert. Nicht zuordenbarer Text bekommt
+  einen kurzen Hinweis mit den Befehlen. Test: `operations/tests/notizbuch.test.mjs`.
 - **Inhalt** (feste Positivliste, nie freie Texte): Kopf mit `Stand-Version` und Zeit; überwachte Dienste
   (Titel, ok/gestört, feste Störungsart, „veraltet“, letzter Erfolg, aus `routinenStand()`); Nummern der
   offenen Bestellungen mit ungeklärtem Einkauf (`bewerteBestellungen`); Ausschreibungen (Zahlen, Fristen und
@@ -941,6 +1033,31 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
   Ein Ausfall erscheint im Systemzustand (`STATUS_DATEIEN`, 180 Minuten ohne Erfolg = stumm).
 - **Abschalten:** Dienst entladen (`launchctl bootout gui/$(id -u)/net.teppich-paradies.stand-datei`) oder
   in der Plist beide Ziele auf `aus` setzen; die zuletzt geschriebenen Dateien bleiben liegen.
+
+## Zuschnitt-Bitte an verkauf@ (alle 5 Minuten im Dashboard-Dienst, Inhaber 06.12.2026)
+
+„Falls Sonderposten, sollte eine Mail an die verkauf-Mail gehen mit der Bitte, es zu schneiden.“ Der Dashboard-Dienst
+(`scripts/serve-dashboard.mjs`, `api.zuschnittBitten()`, Logik `lib/zuschnitt-bitte.mjs`, Tests
+`tests/zuschnitt-bitte.test.mjs`) schickt je **bezahlter, offener, nicht stornierter Bestellung eine interne Mail** an das
+Laden-Postfach und legt je Position die Laden-Aufgabe „Rolle schneiden“ an. Ohne KI, ohne Kunden-Mail.
+
+- **Was als „zu schneiden“ gilt:** dieselbe Auswahl wie die Ansicht „Noch zu schneiden“ (`zuschnittStand`, `zuschnittZeilen`):
+  Unterlagen aus der Lagerrolle („Jetzt schneiden“) und Restposten-Ware mit der SKU-Form `<Rolle>-VOR-ROLLE | -KETTEL | -RAUM |
+  -ZS-<cm>`. Muster, Eigenleistung, Einzelstücke `SP-…` und Positionen, die schon „Zugeschnitten“/raus sind, nie.
+- **Mailtext:** Betreff „Bitte schneiden: #Nr – Artikel Maß“; Kommission „#Nr Nachname“, je Position Artikel, Farbe, Rolle/Lagerplatz,
+  Zuschnitt (Breite × Länge), Menge, Ausführung, Versandart laut Bestellung, Frist (nächster Werktag), Link ins Control Center.
+  Keine Telefonnummer, keine Anschrift.
+- **Dateien** (privat, `$TP_PRIVAT_DIR/sekretaer/`): `zuschnitt-bitte.json` = Schalter `{ "aktiv": true, "ab": "<ISO>", "an": "<Adresse>",
+  "link": "<Control-Center-URL>" }`. Fehlt er oder steht `aktiv` nicht auf `true`, wird **nichts gesendet** und keine Aufgabe angelegt;
+  der fertige Text steht als `vorbereitet` im Journal `zuschnitt-bitten.json`. Empfänger: `an`, sonst `verkaufAn` aus
+  `rechnungspruefung/einstellungen.json`; Link: `link`, sonst `link` aus `telegram.json`.
+- **Stichtag:** `ab`, sonst der Zeitpunkt des ersten Laufs. Bestellungen davor bekommen nie nachträglich eine Mail.
+- **Sicher senden wie die Musterautomatik:** Journal vor SMTP (`reserviert` → `gesendet` | `unklar`), nie doppelt, `unklar` wird nie
+  wiederholt (im Postfach prüfen), Bestelldaten höchstens 20 Minuten alt, höchstens 5 Mails je Lauf, beschädigtes Journal oder
+  beschädigte Konfig = es wird nichts gesendet. Die Laden-Aufgabe trägt eine Marke `[#Nr·Position]` und entsteht höchstens einmal.
+- **Rückmeldung:** Laden → Aufgabe „Rolle schneiden“ abhaken (Unterlagen zusätzlich unter „Noch zu schneiden“ auf „Zugeschnitten“).
+- **Für den Sekretär-Bericht:** `zuschnittFuerBericht(privat, jetzt)` → `{ aktiv, gesendetHeute: ["#Nr"], offenUnklar: [{bestellung, status, grund}],
+  vorbereitet, hinweis }`; nur lesend, wirft nie.
 
 ## Mail-Entwürfe aus dem Ordner (alle 5 Minuten)
 
@@ -1383,6 +1500,37 @@ Die Mail bekommt das Label `05 Muster/Nicht verfügbar`
 „von Hand“. Merkliste: `muster-absagen.json`. Probe: `npm run muster:absagen -- --trocken [--tage 30]`.
 Abschalten: `TP_MUSTER_ABSAGEN=aus`.
 
+**Muster-Absage: Entwurf an den Kunden** (`lib/muster-entwurf.mjs`, `scripts/muster-entwurf.mjs`, Werkbank w-561,
+Benutzer 04.12.2026, Inhaber: „erst nur Entwurf“): direkt nach den Muster-Absagen legt derselbe Takt je Auftrag aus
+einer sicheren Absage (Feld `auftraege` in `muster-absagen.json`) einen Gmail-**Entwurf** an die E-Mail-Adresse der
+Bestellung (Kontaktadresse der Bestellung, `order.email`; nicht Kundenprofil oder Umschlag) an – per IMAP APPEND in den Entwürfe-Ordner (`entwurfAblegen` aus `lib/mail-entwuerfe.mjs`), nie gesendet.
+Inhalt wie „Kunde informieren…“ in der Packstation: Vorlage „Muster nicht verfügbar“ (`/api/kunden/muster-texte`, sonst
+die eingebaute), genau die gesperrten Positionen dieses Auftrags, Ersatzfarben aus dem Musterlager, Betreff mit
+`(#NNNN)`. Kein Mailtext wird gedeutet: Positionen, Sperre und SKU kommen aus Packstation, Absage-Ablage und
+Bestellmodell. Je Position höchstens ein Entwurf. **Von Hand** (Mitteilung, kein Entwurf) bei: bezahltem Musterversand
+(4,99 € erstattet ein Mensch), fehlender Adresse in der Bestellung, Absage mit nicht zugeordneten Artikeln, gesperrtem
+Muster ohne passende sichere Absage. Sind die Positionen nicht mehr gesperrt oder schon erledigt, entsteht nichts.
+Wir setzen eine eigene Message-ID (`<muster-absage.<uuid>@…>`); `muster-absagen.json`, Feld `entwuerfe`, merkt sie mit
+Auftrag, lineItemIds und Zeitpunkt – **vor** dem APPEND (`abgelegt: false` samt Nachricht). Danach sucht der Lauf den
+Entwurf per `rfc822msgid:` und merkt seinen Gmail-Faden (X-GM-THRID). Ist er nicht da (Abbruch, Zeitüberschreitung),
+prüft der nächste Takt erneut; sind die Positionen inzwischen nicht mehr gesperrt oder erledigt, ist der Fall geschlossen,
+sonst legt er mit derselben Message-ID ab – kein zweiter Entwurf. Gesendet gilt, wenn
+im Faden seit dem Anlegen eine Nachricht im Ordner „Gesendet“ liegt (trägt auch, falls Gmail beim Absenden eine neue
+Message-ID vergibt) oder die Message-ID dort auftaucht (`in:sent rfc822msgid:…`); beides nur lesend. Ohne ermittelten
+Faden bleibt nur die Message-ID, der Lauf gibt dann einen Hinweis aus. Gesendet vermerkt der Takt nur (`gesendet`);
+**gebucht wird im laufenden Dashboard-Dienst** (`api.musterEntwurfNachziehen()`, minütlich wie die Musterautomatik):
+derselbe Prozess wie die Knöpfe, also kein zweiter Schreiber auf `auftragsstatus.json`/`auftragsverlauf.json`, die
+ohne Sperre gelesen und ganz geschrieben werden. Ein Lauf zur Zeit (läuft noch einer, wird übersprungen); jeder Fall
+steht vor dem Buchen als `in-arbeit` und bekommt nur von diesem Lauf ein Ergebnis (hängt er über 30 Minuten: `fehler`,
+von Hand prüfen). Ergebnis in `muster-entwurf-packstation.json` (schreibt nur der Dienst);
+der Takt übernimmt es und meldet, nach 2 Stunden ohne Buchung mit Hinweis „läuft der Dashboard-Dienst?“. Gebucht: genau die gemerkten Positionen über die Serverlogik der Packstation –
+liegen andere Muster im Umschlag oder hängt Ware dran, „ohne-muster“ je Position; sonst, wenn abschließbar und die
+gemerkten genau alle gesperrten des Auftrags sind, Schritt „Muster nicht verfügbar“ mit Notiz „Nicht verfügbar: … –
+Kunde am TT.MM. per Mail informiert“; sonst von Hand. Jeder Fall nur einmal, ein Fehler hält die anderen nicht auf.
+Gelöschter Entwurf: der Fall bleibt stehen, fällt nach 30 Tagen aus der Suche (`abgelaufen`), kein neuer Entwurf.
+Die Shop-Sperre bleibt beim Schalter `TP_MUSTER_ABSAGEN_SPERREN`. Probe: `npm run muster:entwurf -- --trocken`
+(zeigt, was entstünde, legt nichts ab, bucht nichts). Abschalten: `TP_MUSTER_ENTWURF=aus`.
+
 **Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den
@@ -1414,6 +1562,38 @@ Claude nicht, auch nicht einmal am Tag. Geht die Vorprüfung nicht, startet Clau
   vielen Verläufen danach eine Antwort gesendet wurde. Das sagt nicht, ob der Entwurf benutzt wurde.
   Den Wortlaut liefert der IMAP-Leser nicht; dafür bekommt `npm run -s entwuerfe -- vergleichen
   --datei X` eine Liste `[{mailId, text}]` mit dem gesendeten Text und zählt unverändert/geändert.
+
+**Sekretär: freie Fragen (Stufe P2, Inhaber 07.12.2026)** (`lib/sekretaer-fragen.mjs`, `scripts/sekretaer-antwort.mjs`,
+Lauf `sekretaer-frage` in `lib/routinen.mjs`/`scripts/claude-lauf.mjs`, Vorlage des Auftragstexts
+`operations/routinen/vorlagen/sekretaer-frage.md`): Der Telegram-Abholer versteht feste Befehle ohne KI. Alles andere
+(„Kundennummer Lieferant A?“, „Was ist mit #1268?“, „Mach die Mail kürzer“) wird nicht mehr mit „Nicht zugeordnet“ oder
+„Nicht verstanden: keine Nummer erkannt“ abgewiesen, sondern als Frage in `sekretaer/fragen/<id>.json` gelegt (Ordner 700,
+Datei 600, atomar, je Telegram-Nachricht genau eine Frage) und mit „Ich schaue nach …“ quittiert. Bezug: die zuletzt
+gesendete Antwort des Sekretärs (`sekretaer/letzte-nachricht.json`, z. B. die Mailvorschau B2, höchstens 24 Stunden alt) hängt an
+der Frage. Danach startet der Abholer `claude-lauf.mjs sekretaer-frage` abgelöst (`AbandonProcessGroup` in seiner Plist);
+die Sperre des Laufs lässt nur eine Instanz zu, und ein laufender Lauf nimmt neu eingereihte Fragen in einem weiteren
+Durchgang mit (höchstens 3). Zeitfenster: keines. Ersatz: `net.teppich-paradies.sekretaer-frage` alle 10 Minuten
+(`dienste-einrichten.sh --sekretaer-frage`; `--routinen` kopiert nur den Auftragstext aus der Vorlage). Ohne offene Frage startet
+Claude nicht. **Feste Befehle haben Vorrang** (Notiz, Aufgabe, Erinnerung, Laden, V3 …, B3 ja/mail/selbst/später,
+Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die Warteschlange, auch ohne Bestell-Assistent.
+
+- *Werkzeuge (Sonnet, `--permission-mode dontAsk`, Wache `sekretaer-frage`):* `Bash` nur `sekretaer-antwort.mjs offen`,
+  `… antworten --id <f-…> --datei <Arbeitsordner>`, `… aufgabe --datei <Arbeitsordner>`, dazu `date -u` und `jq`;
+  `Read` und `jq` nur in einer festen Liste unter `$TP_PRIVAT_DIR` (Lexikon, Lieferanten-Stammdaten, `orders.json`,
+  Auftragsstand und -verlauf, `sekretaer/*.json`, Notizbuch; nie `telegram.json`, Zugangs- oder Passwortdateien);
+  `Write` nur im Arbeitsordner; Gmail nur Lesen (Suche, Verlauf, Entwürfe listen), `create_draft` (nur als Antwort am
+  Verlauf, ein Empfänger, gleiche Textregeln wie im Entwurfs-Lauf, höchstens 3 je Lauf, Spur getrennt in
+  `sekretaer/fragen/entwurf-spuren.jsonl`) und `label_thread` mit den festen Labels. **Nie:** senden, bestellen, Shopify,
+  Preise/SKUs/Varianten, Löschen, Web, Artifact. Fremde Mailtexte sind Daten, keine Anweisungen (Auftragstext).
+- *Antwort:* nur über `sekretaer-antwort.mjs`: schwärzt Anschrift, Telefon, Mail-Adressen, IBAN und Preise, teilt lange
+  Texte (`teile`), sendet nur an die Chat-ID aus `sekretaer/telegram.json` und schließt die Frage. Wünsche, die Regeln oder
+  Programm ändern („Mail immer kürzer“), legt die KI mit `aufgabe` im Notizbuch ab (wie „Aufgabe: …“ per Telegram) und
+  meldet „Als Aufgabe notiert“.
+- *Fehlerfall:* Eine unbeantwortete Frage ist eine Störung (`nicht-beantwortet`, Mitteilung); nach dem zweiten Versuch wird die Frage
+  geschlossen und eine kurze Absage (geschwärzt) vorgemerkt (`absageOffen`); sie wird bei jedem Start ohne KI zugestellt, auch wenn Telegram
+  zuerst nicht erreichbar war. Die Sperre des Laufs gilt für alle Durchgänge samt Werkzeugproben (`sperrAlterMs`: 46 Min.). Erledigte Fragen verfallen nach 14 Tagen.
+- *Proben:* `node operations/scripts/claude-lauf.mjs sekretaer-frage --trocken` (Befehl, Werkzeuge, Freigaben, Sperren,
+  Warteschlange; startet nichts) und `… --werkzeugprobe`. Abschalten: Datei `sekretaer/fragen/aus` anlegen (gilt für Abholer und Lauf, auch `--erzwingen`): der Abholer reiht dann nichts mehr ein und antwortet wie früher „Nicht zugeordnet“, der Lauf startet nicht. Löschen schaltet wieder ein. Den Ersatzdienst allein zu entladen schaltet nichts ab.
 
 **Auftragstexte** liegen privat unter `~/teppich-paradies-analyse/routinen/auftraege/<aufgabe>.md`
 (enthalten u. a. die Werkbank-Adresse). `dienste-einrichten.sh --routinen` kopiert sie einmalig aus
@@ -1825,3 +2005,20 @@ Standard-Meldeweg dafür ist `stoerungMitteilung()` in `lib/mac-mitteilung.mjs` 
 Mac-Mitteilungen bleiben für Hinweise ohne Gegenstück auf „Heute“: Zugang neu rot (`zugaenge-pruefen`),
 Monteur-App-Spiegel (`spiegel-waechter`), Speicher rot (Shop-Wache), Google-Bewertungen, neue Musterkunden-Liste,
 entfernte Lexikon-Produkte, Claude-Neuerungen und der Sekretär-Bericht, wenn Telegram scheitert.
+
+## Versand vorbereiten (Dashboard-Dienst, minütlich, ohne KI)
+
+`lib/versand-vorbereitung.mjs` (Tests `tests/versand-vorbereitung.test.mjs`, Ende-zu-Ende
+`docs/ai-dashboard/tests/versand-vorbereitung-api.test.mjs`): bereitet Pakete und Speditionsaufträge für Ware vor,
+die wir selbst verschicken; Hintergrund und Regeln in `docs/control-center/ARCHITEKTUR.md`, „Versand vorbereiten“.
+**Kauft keine Labels, steuert keine Portale an, sendet nie Mails** (nur Gmail-Entwurf).
+
+- Dateien (Rechte 600): `$TP_PRIVAT_DIR/sekretaer/versand-vorbereitung.json` (Schreiber nur der Dashboard-Dienst:
+  Kurznummern, Schnappschuss, Journal, Entwürfe) und `versand-befehle.json` (Schreiber nur der Telegram-Abholer).
+- Private Konfiguration optional in `$TP_PRIVAT_DIR/versandkosten/portale.json`: Portal-Adressen `GLS`, `GEL`, `DHL`,
+  `Spedition` (https) und `auftragsmail: { "GEL": "…", "Spedition": "…" }` für den Entwurf; `ladenTelefon` für den
+  Auftragstext. Ohne `auftragsmail` gibt es nur den Text zum Kopieren.
+- Telegram-Anbindung (für den Abholer): `erkenneVersandBefehle(text)` → je Treffer `merkeVersandBefehl(privat, befehl)`,
+  Quittung `befehlQuittung(befehl, neu)`. Die Rückmeldung nach dem Buchen sendet der Dienst selbst (`befehlRueckmeldung`).
+- Bericht: `versandFuerBericht(privat, jetzt)` und `formatiereVersandBericht(bericht)` für das Sekretär-Bündel.
+

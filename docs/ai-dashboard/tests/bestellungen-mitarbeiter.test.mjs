@@ -9,6 +9,7 @@ import { warenArbeitsstand, kontrollGruende } from '../lib/shop-bestellarbeit.mj
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
+import { bestellAmpelKontext } from './_bestellansicht-kontext.mjs';
 import { wendeFilterAn } from '../../../operations/lib/bestellliste.mjs';
 import * as lieferweg from '../lib/lieferweg.mjs';
 
@@ -20,10 +21,10 @@ const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundennam
 function ansicht(zeilen, query = 'tab=bestellungen') {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
-  const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), treffer:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params)})`, {
+  const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), treffer:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params)})`, { 
     URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende, bestellZahlungOffen,
-    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
+    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, ...bestellAmpelKontext, einkauf: {}, ensureEinkaufLieferanten: () => {},
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
     esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {}, emptyState: text => text,
@@ -33,7 +34,7 @@ function ansicht(zeilen, query = 'tab=bestellungen') {
   return api;
 }
 const mobil = html => html.slice(html.indexOf('<div class="rows bq-karten">'));
-const karte = (html, id) => mobil(html).match(new RegExp(`<div class="row bq-karte" data-bq-toggle="${id}"[^>]*>([\\s\\S]*?)<div class="r">`))?.[1] || '';
+const karte = (html, id) => mobil(html).match(new RegExp(`<div class="row bq-karte[^"]*" data-bq-toggle="${id}"[^>]*>([\\s\\S]*?)<div class="r">`))?.[1] || '';
 
 test('Zahlung offen richtet sich nach ausstehender Zahlung statt nach offenem Versand', () => {
   const ausstehend = ['PENDING', 'AUTHORIZED', 'PARTIALLY_PAID'];

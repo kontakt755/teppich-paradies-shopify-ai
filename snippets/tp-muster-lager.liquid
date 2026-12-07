@@ -100,7 +100,9 @@
   <script src="{{ 'tp-muster-lager.js' | asset_url }}" defer></script>
 {%- endif -%}
 {% stylesheet %}
-  /* Plakette wie im Musterkonfigurator (.tp-sample__card-plakette): weiss auf --tp-ink, bewusst kein Rot */
+  /* Shop Next Level, Paket 7: ruhige Statuszeile in Gruen (Farbrolle "Status":
+     lieferbar) mit Punkt davor. Vorher eine dunkle Plakette, die unter dem
+     Musterknopf wie ein zweiter Knopf wirkte. Bewusst kein Rot. */
   .tp-muster-lager {
     margin: 8px 0 0;
     text-align: center;
@@ -111,15 +113,25 @@
   }
 
   .tp-muster-lager__plakette {
-    display: inline-block;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
     max-width: 100%;
-    padding: 3px 8px;
-    border-radius: 4px;
-    background: var(--tp-ink, #1d1a17);
-    color: #fff;
+    color: var(--tp-status, #1d6b47);
     font-size: var(--tp-fs-xs);
-    font-weight: 600;
-    line-height: 1.25;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+  }
+
+  .tp-muster-lager__plakette::before {
+    content: '';
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: translateY(-1px);
   }
 
   /* Vinyl-Grenze erreicht (snippets/tp-muster-grenze): der Knopf ist gesperrt, dann kein "sofort lieferbar" */

@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/**
+ * Hilfsskript des Laufs `sekretaer-frage` (Stufe P2, Inhaber 07.12.2026). Die KI ruft nur diese drei
+ * Unterbefehle auf; die Wache (operations/lib/routine-wache.mjs) erlaubt ihr dafuer genau diese Befehle:
+ *
+ *   node operations/scripts/sekretaer-antwort.mjs offen
+ *       offene Fragen als JSON (id, zeit, text, bezug = zuletzt gesendete Nachricht des Sekretaers)
+ *   node operations/scripts/sekretaer-antwort.mjs antworten --id f-123 --datei <Arbeitsordner>/antwort.txt
+ *       schwaerzt (keine Anschrift, kein Telefon, keine Preise, keine Mail-Adressen, keine IBAN), teilt lange
+ *       Texte, sendet per Telegram an den hinterlegten Chat und schliesst die Frage
+ *   node operations/scripts/sekretaer-antwort.mjs aufgabe --datei <Arbeitsordner>/aufgabe.txt
+ *       legt eine Aufgabe im privaten Notizbuch ab (wie „Aufgabe: …“ per Telegram)
+ *   node operations/scripts/sekretaer-antwort.mjs verschieben --verlauf <id[,id…]> [--ablage "04 Bestellungen"]
+ *       nimmt die genannten Gmail-Verlaeufe aus dem Posteingang, mit --ablage zusaetzlich in diese Ablage
+ *       (nur nummerierte Ablagen und "Werbung", nie "Auftrag"); hoechstens 15 je Aufruf; Journal fuer "zurueck"
+ *   node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf <id[,id…]> [--ablage "…"]
+ *       legt Verlaeufe wieder in den Posteingang (und nimmt das Label wieder ab)
+ *
+ *   node operations/scripts/sekretaer-antwort.mjs lernen --datei <Arbeitsordner>/lektion.txt
+ *       legt eine Lektion (ein Satz, geschwaerzt) im Lernbuch ab; jeder Lauf liest sie (sekretaer-lernen.mjs)
+ *
+ * Die Textdatei muss im Arbeitsordner des Laufs liegen. Gesendet wird nur an die Chat-ID aus
+ * sekretaer/telegram.json - es gibt keinen Weg, einen anderen Empfaenger zu waehlen. Der Token erscheint nie.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { arbeitsOrdner, privatDir } from '../lib/routinen.mjs';
+import { leseTelegram, sendeTelegram, teile } from '../lib/sekretaer.mjs';
+import { erkenne, fuehreAus, MAX_TEXT } from '../lib/notizbuch.mjs';
+import { verlaufVerschieben } from '../lib/imap-label.mjs';
+import { merkeAktion, merkeLektion } from '../lib/sekretaer-lernen.mjs';
+import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
+import { frageAbschliessen, frageLesen, merkeLetzte, offeneFragen, schwaerzen } from '../lib/sekretaer-fragen.mjs';
+
+export const MAX_DATEI_BYTES = 12_000;
+
+function optionen(argv) {
+  const o = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    const k = argv[i];
+    if (!['--id', '--datei', '--verlauf', '--ablage'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
+    o[k.slice(2)] = argv[i + 1];
+  }
+  return o;
+}
+
+/** Text aus einer Datei im Arbeitsordner des Laufs (nie anderswo). */
+export function leseArbeitsdatei(privat, datei) {
+  const ordner = path.resolve(arbeitsOrdner(privat, 'sekretaer-frage'));
+  const d = path.resolve(String(datei || ''));
+  if (!datei || !d.startsWith(ordner + path.sep)) throw new Error('--datei nur aus dem Arbeitsordner des Laufs');
+  const st = fs.statSync(d);
+  if (!st.isFile() || st.size > MAX_DATEI_BYTES) throw new Error('Datei fehlt oder ist zu gross');
+  const text = fs.readFileSync(d, 'utf8').trim();
+  if (!text) throw new Error('Datei ist leer');
+  return text;
+}
+
+/** Journal der Postfach-Aktionen (fuer "rueckgaengig" und den Nachweis), nur IDs und Ablage, keine Inhalte. */
+export const postfachJournalPfad = privat => path.join(privat, 'sekretaer', 'fragen', 'postfach-aktionen.json');
+function postfachJournal(privat, eintrag) {
+  const datei = postfachJournalPfad(privat);
+  let liste = [];
+  try { liste = JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { liste = []; }
+  liste.push(eintrag);
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(datei, `${JSON.stringify(liste.slice(-500), null, 2)}\n`, { mode: 0o600 });
+}
+
+/**
+ * @param {string[]} argv  Unterbefehl und Optionen
+ * @param {{ privat?: string, aus?: (s: string) => void, senden?: Function, telegram?: object, jetzt?: () => Date }} deps
+ * @returns {Promise<number>} Exit-Code
+ */
+export async function main(argv, deps = {}) {
+  const privat = deps.privat || privatDir();
+  const aus = deps.aus || console.log;
+  const fehler = deps.fehler || console.error;
+  const jetzt = deps.jetzt || (() => new Date());
+  const [befehl, ...rest] = argv;
+  try {
+    if (befehl === 'offen') {
+      if (rest.length) throw new Error('„offen“ nimmt keine Argumente');
+      aus(JSON.stringify(offeneFragen(privat).map(({ id, zeit, text, gehoert, versuche, bezug }) => ({ id, zeit, text, gehoert, versuche, bezug })), null, 2));
+      return 0;
+    }
+    if (befehl === 'antworten') {
+      const o = optionen(rest);
+      const frage = frageLesen(privat, o.id);
+      if (!frage) throw new Error(`Frage ${o.id} gibt es nicht`);
+      if (frage.status !== 'offen') throw new Error(`Frage ${o.id} ist schon ${frage.status}`);
+      const { text, ersetzt } = schwaerzen(leseArbeitsdatei(privat, o.datei));
+      const telegram = deps.telegram || leseTelegram(privat);
+      if (!telegram.ok) throw new Error(`Telegram: ${telegram.grund}`);
+      const senden = deps.senden || sendeTelegram;
+      const stuecke = teile(text);
+      for (const t of stuecke) await senden({ token: telegram.token, chatId: telegram.chatId, text: t });
+      frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
+      merkeLetzte(privat, { art: 'antwort', text, jetzt: jetzt() });
+      aus(JSON.stringify({ ok: true, id: frage.id, nachrichten: stuecke.length, geschwaerzt: ersetzt }));
+      return 0;
+    }
+    if (befehl === 'aufgabe') {
+      const o = optionen(rest);
+      const text = leseArbeitsdatei(privat, o.datei).replace(/\s+/g, ' ').slice(0, MAX_TEXT);
+      const b = erkenne(`Aufgabe: ${text}`, { jetzt: jetzt() });
+      if (!b || b.befehl !== 'neu') throw new Error('Aufgabe nicht erkannt');
+      aus(fuehreAus(privat, b, { jetzt: jetzt() }));
+      return 0;
+    }
+    if (befehl === 'lernen') {
+      const o = optionen(rest);
+      const { text } = schwaerzen(leseArbeitsdatei(privat, o.datei));
+      const n = merkeLektion(privat, text, jetzt());
+      aus(JSON.stringify({ ok: true, lektionen: n }));
+      return 0;
+    }
+    if (befehl === 'verschieben' || befehl === 'zurueck') {
+      const o = optionen(rest);
+      const verlaeufe = String(o.verlauf || '').split(',').map(x => x.trim()).filter(Boolean);
+      if (!verlaeufe.length || verlaeufe.some(x => !/^[0-9a-f]{6,20}$/i.test(x))) throw new Error('--verlauf: Gmail-Verlaufs-IDs (hex), mit Komma getrennt');
+      const zug = (deps.zugangLesen || (() => lesePostfach(postfachPfad(privat))))();
+      if (!zug.zugang) throw new Error(`Kein Postfach-Zugang (${zug.hinweis || 'postfach.json'})`);
+      const zurueck = befehl === 'zurueck';
+      let r;
+      try {
+        r = await (deps.verschieben || verlaufVerschieben)(zug.zugang, { verlaeufe }, o.ablage ?? null, { zurueck });
+      } catch (e) {
+        // Was schon verschoben ist, kommt ins Journal und in die Meldung (zum Zuruecklegen).
+        if (e?.verschoben?.length) {
+          postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: e.verschoben, fehlt: e.fehlt || [], abgebrochen: true });
+          try { merkeAktion(privat, { aktion: befehl, ablage: o.ablage ?? null, absender: e.verschoben.map(t => e.absender?.[t]).filter(Boolean) }, jetzt()); } catch { /* nur Lernen */ }
+        }
+        throw new Error(`${e?.message || e}${e?.verschoben?.length ? ` – schon erledigt: ${e.verschoben.join(',')}` : ''}`);
+      }
+      postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: r.verschoben, fehlt: r.fehlt });
+      // Lernbuch: je Absender zaehlen (ab 3 gleichen Verschiebungen schlaegt der Sekretaer einen Filter vor).
+      try { merkeAktion(privat, { aktion: befehl, ablage: o.ablage ?? null, absender: r.verschoben.map(t => r.absender?.[t]).filter(Boolean) }, jetzt()); } catch { /* nur Lernen */ }
+      aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
+      return 0;
+    }
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei>');
+  } catch (e) {
+    fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
+    return 1;
+  }
+}
+
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.umask(0o077);
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(String(e?.message || e)); process.exitCode = 1; });
+}

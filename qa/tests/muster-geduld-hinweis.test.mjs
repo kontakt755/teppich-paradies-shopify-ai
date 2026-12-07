@@ -85,11 +85,11 @@ test('Eingebunden unter dem Muster-Knopf (beide Zweige) und auf der Musterseite'
   assert.ok(aufruf > block.indexOf('</a>'), 'Hinweis steht nicht unter dem Knopf');
   assert.ok(aufruf < block.indexOf("{% if product.template_suffix == 'einfassung' %}"));
   // Rollenware (Teppichboden, Rollenvinyl): dort ist tp-muster-cta abgeschaltet, der Knopf sitzt im Rechner
-  const rechner = read('blocks/tp-rollware-rechner.liquid');
+  const rechner = (read('blocks/tp-rollware-rechner.liquid') + '\n' + read('assets/tp-rollware-rechner.js'));
   const rcKnopf = rechner.indexOf('<a class="tp-rwc-muster"');
   const rcAufruf = rechner.indexOf("render 'tp-muster-hinweis', kontext: 'produkt'");
   assert.ok(rcKnopf > 0 && rcAufruf > rcKnopf, 'Hinweis fehlt unter dem Muster-Knopf im Rollware-Rechner');
-  assert.ok(rcAufruf < rechner.indexOf('tp-rwc-infozeile', rcKnopf), 'Hinweis gehoert in den Musterbereich, vor die Infozeile');
+  assert.ok(rcAufruf < rechner.indexOf('tp-rwc-haken', rcKnopf), 'Hinweis gehoert in den Musterbereich, vor die Haekchen-Liste');
   const seite = read('sections/tp-sample-checkout.liquid');
   const info = seite.indexOf('data-sample-hersteller');
   const seitenAufruf = seite.indexOf("render 'tp-muster-hinweis', kontext: 'musterseite'");

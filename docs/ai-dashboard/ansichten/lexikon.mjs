@@ -127,10 +127,13 @@ function vorauswahlZurSuche(produkt, liste) {
   return i >= 0 ? i : 0;
 }
 
+/** Kopf der Karte "Musteraufkleber": rechts die zwei Wege, die sonst oben auf jeder Seite standen. */
+const ETIKETTEN_KOPF = `<div class="card-head"><h2>Musteraufkleber</h2><span class="lex-kopflinks"><a class="more" href="#/lexikon?tab=druckliste">Druckliste →</a><button type="button" class="btn-link small" data-lex-eigene>Eigene Aufkleber…</button></span></div>`;
+
 function musterEtikettenBlock(produkt) {
-  if (produkt.handle === 'kostenloses-muster') return `<section class="card lex-etiketten"><div class="card-head"><h2>Musteraufkleber</h2></div><p>Für den Aufkleber bitte das konkrete Produkt im Lexikon öffnen. Dort sind Farbe, Artikelnummer und Produktlink hinterlegt.</p><a class="btn" href="#/lexikon">Produkt suchen</a></section>`;
+  if (produkt.handle === 'kostenloses-muster') return `<section class="card lex-etiketten">${ETIKETTEN_KOPF}<p>Für den Aufkleber bitte das konkrete Produkt im Lexikon öffnen. Dort sind Farbe, Artikelnummer und Produktlink hinterlegt.</p><a class="btn" href="#/lexikon">Produkt suchen</a></section>`;
   ensureLexikonEtiketten(produkt);
-  if (lexikon.loadingEtiketten) return `<section class="card lex-etiketten"><div class="card-head"><h2>Musteraufkleber</h2></div><p role="status">Lade die Angaben für den Aufkleber …</p></section>`;
+  if (lexikon.loadingEtiketten) return `<section class="card lex-etiketten">${ETIKETTEN_KOPF}<p role="status">Lade die Angaben für den Aufkleber …</p></section>`;
   const liste = lexikon.etiketten;
   if (!liste.length) return '';
   const angefragt = Number(state.route.params.get('letikett'));
@@ -138,14 +141,16 @@ function musterEtikettenBlock(produkt) {
   const index = gewaehlt ? angefragt : vorauswahlZurSuche(produkt, liste);
   const auswahl = liste[index];
   return `<section class="card lex-etiketten" data-lex-etiketten>
-    <div class="card-head"><h2>Musteraufkleber</h2></div>
+    ${ETIKETTEN_KOPF}
     <p class="small muted">Fertiger Aufkleber mit Produktname, Farbe und QR-Code für eure Etiketten (50 × 50, 50 × 80 oder 50 × 100 mm, Größe im Druckfenster wählen).</p>
     <div class="lex-etiketten-auswahl">
-      <label>Farbe / Ausführung<select data-param="letikett" aria-label="Farbe oder Ausführung für den Aufkleber">${liste.map((x, i) => `<option value="${i}"${i === index ? ' selected' : ''}>${esc(x.bezeichnung)}</option>`).join('')}</select></label>
-      <label>Anzahl<input id="lexEtikettAnzahl" type="number" min="1" max="20" step="1" value="${esc(lexikon.etikettAnzahl)}" data-lex-etikett-anzahl data-focus-erhalten inputmode="numeric"></label>
+      <label><span class="lex-feldname">Farbe / Ausführung</span><select data-param="letikett" aria-label="Farbe oder Ausführung für den Aufkleber">${liste.map((x, i) => `<option value="${i}"${i === index ? ' selected' : ''}>${esc(x.bezeichnung)}</option>`).join('')}</select></label>
+      <label><span class="lex-feldname">Anzahl</span><input id="lexEtikettAnzahl" type="number" min="1" max="20" step="1" value="${esc(lexikon.etikettAnzahl)}" data-lex-etikett-anzahl data-focus-erhalten inputmode="numeric"></label>
+      <div class="lex-etiketten-knoepfe">
       ${istNurLesend() ? '' : `<button type="button" class="btn btn-primary" data-lex-etikett-vormerken${auswahl.etikett.fehlt.length || lexikon.vormerkenLaeuft ? ' disabled' : ''}>${lexikon.vormerkenLaeuft ? 'Wird vorgemerkt …' : 'Zum Drucken vormerken'}</button>`}
       <button type="button" class="btn btn-ghost" data-lex-etikett-drucken>Aufkleber ansehen</button>
       <button type="button" class="btn btn-ghost" data-lex-etikett-aendern>Ändern und drucken…</button>
+      </div>
     </div>
     ${lexikon.vorgemerkt?.handle === produkt.handle ? `<div class="lex-vorgemerkt" role="status"><p><strong>Vorgemerkt:</strong> ${esc(lexikon.vorgemerkt.anzahl)} × ${esc(lexikon.vorgemerkt.bezeichnung)}</p><div class="md-aktionen"><a class="btn" href="#/lexikon" data-lex-weiteres-muster>Weiteres Muster suchen</a><a class="btn" href="#/lexikon?tab=druckliste">Druckliste öffnen</a></div></div>` : ''}
     ${lexikon.vormerkFehler ? `<p class="notice warn" role="alert">${esc(lexikon.vormerkFehler)}</p>` : ''}
@@ -293,7 +298,9 @@ function viewLexikonListe() {
   ensureLexikonListe();
   const q = state.route.params.get('lq') || '';
   const ampel = ampelFilter();
-  const toolbar = `<div class="toolbar search-hero"><input type="search" placeholder="Was hat der Kunde gesagt? Produktname, Farbe, SKU oder Artikelnummer …" value="${esc(q)}" data-param="lq" aria-label="Produkte durchsuchen"></div>`;
+  // Die drei Aufkleber-Wege stehen leise unter der Suche: genutzt wird die Suche, nicht der Druck.
+  const toolbar = `<div class="toolbar search-hero"><input type="search" placeholder="Was hat der Kunde gesagt? Produktname, Farbe, SKU oder Artikelnummer …" value="${esc(q)}" data-param="lq" aria-label="Produkte durchsuchen"></div>
+    <p class="lex-aufkleber-zeile small muted">Aufkleber: <a href="#/lexikon?tab=druckliste">Druckliste</a> · <a href="#/lexikon?tab=etiketten">Prüfen</a> · <button type="button" class="btn-link" data-lex-eigene>Eigene Aufkleber…</button></p>`;
   const d = lexikon.liste;
   if (!d && lexikon.loadingListe) return toolbar + `<div class="empty">Lade Produkte …</div>`;
   if (d?.fehler) return toolbar + stoerungState(d, 'Das Lexikon');
@@ -372,12 +379,6 @@ function nutzungsklasseText(roh) {
 }
 function leerWert(w) { return w === null || w === undefined || w === ''; }
 
-/** Kundengespraechs-Kachel: Frage -> Antwort, nur was hinterlegt ist. */
-function kgZeile(frage, antwort) {
-  if (leerWert(antwort)) return '';
-  return `<div class="kg-zeile"><span class="kg-frage">${esc(frage)}</span><span class="kg-antwort">${esc(antwort)}</span></div>`;
-}
-
 /**
  * Die Rollenbreite ist je nach Quelle in Metern ("4.0") oder Zentimetern ("400") hinterlegt.
  * Bisher stand hinter beidem "cm" - "4.0 cm" am Telefon vorgelesen ist falsch. Keine Rolle
@@ -392,8 +393,9 @@ function rollenbreiteText(roh) {
 
 /**
  * Produktkarte: das, was man unterwegs wissen will, ohne zu lesen - Preis, die wichtigsten
- * Eckdaten, Farben, Muster. Jede Angabe steht genau einmal: was hier steht, fehlt unten in
- * "Fuer das Kundengespraech".
+ * Eckdaten, Farben, Muster. Die frueheren Angaben "Fuer das Kundengespraech" (Herkunft,
+ * Fasermaterial, was die Nutzungsklasse bedeutet) stehen als zweite, ruhigere Zeile darunter -
+ * das Telefongespraech bleibt vorn, jede Angabe steht genau einmal.
  */
 function produktKarte(p, normaleVarianten, ampel = null) {
   const eig = p.eigenschaften || {};
@@ -408,7 +410,8 @@ function produktKarte(p, normaleVarianten, ampel = null) {
   const fakten = [
     fakt('Rollenbreite', rollenbreiteText(eig.rollenbreite)),
     fakt('m² pro Paket', eig.qmProPaket ? esc(eig.qmProPaket) : ''),
-    fakt('Nutzungsklasse', eig.nutzungsklasse ? esc(eig.nutzungsklasse) : ''),
+    // Mit Klartext, wenn es ihn gibt ("Klasse 23: Wohnen, starke Beanspruchung"), sonst die Zahl.
+    fakt('Nutzungsklasse', eig.nutzungsklasse ? esc(nutzungsklasseText(eig.nutzungsklasse)) : ''),
     fakt('Fußbodenheizung', eig.fussbodenheizung ? esc(eig.fussbodenheizung) : '', jaNein(eig.fussbodenheizung)),
     fakt('Material', eig.material ? esc(eig.material) : ''),
     fakt('Florhöhe', eig.florhoehe ? esc(eig.florhoehe) : ''),
@@ -416,6 +419,13 @@ function produktKarte(p, normaleVarianten, ampel = null) {
     fakt('Rücken', eig.ruecken ? esc(eig.ruecken) : ''),
     p.geloescht ? '' : `<div><dt>Muster</dt><dd>${muster}</dd></div>`,
   ].join('');
+  const mehr = [
+    ['Kollektion', normaleVarianten[0]?.einkauf?.kollektion],
+    ['Marke', normaleVarianten[0]?.einkauf?.marke],
+    ['Fasermaterial', eig.fasermaterial],
+    ['Trittschallverbesserung', eig.trittschallverbesserung],
+    ['Brandverhalten', eig.brandverhalten],
+  ].map(([name, wert]) => fakt(name, leerWert(wert) ? '' : esc(String(wert)))).join('');
   return `<section class="card lex-produkt">
     <div class="lex-produkt-kopf">
       ${p.bild ? `<img class="lex-produkt-bild" src="${esc(p.bild)}" alt="" loading="lazy">` : ''}
@@ -428,6 +438,7 @@ function produktKarte(p, normaleVarianten, ampel = null) {
       ${minPreis ? `<div class="lex-produkt-preis"><span>ab</span><b>${esc(preisText(minPreis.betrag, minPreis.einheit))}</b></div>` : ''}
     </div>
     <dl class="lex-fakten">${fakten}</dl>
+    ${mehr ? `<dl class="lex-fakten lex-fakten-ruhig">${mehr}</dl>` : ''}
     ${farben.length ? `<div class="lex-abschnitt"><h3>${farben.length === 1 ? 'Farbe' : `${farben.length} Farben`}</h3><div class="lex-farben">${farben.map((f) => `<span>${esc(f)}</span>`).join('')}</div></div>` : ''}
     ${p.geloescht ? '' : `<div class="lex-produkt-fuss">
       ${p.shopUrl ? `<a class="btn btn-primary" href="${esc(p.shopUrl)}" target="_blank" rel="noopener">Im Shop ansehen ↗</a>` : `<span class="btn" aria-disabled="true">Im Shop ansehen (${NICHT_HINTERLEGT})</span>`}
@@ -441,24 +452,6 @@ const PRODUKT_STATUS = { DRAFT: 'Entwurf – nicht im Shop', ARCHIVED: 'ausgelau
 function statusHinweis(status) {
   if (!status || status === 'ACTIVE') return '';
   return ` · ${esc(PRODUKT_STATUS[status] || String(status).toLowerCase())}`;
-}
-
-/** Was oben in der Produktkarte keinen Platz hat: Herkunft und die Angaben, die man erklaeren muss. */
-function fuersKundengespraech(p, normaleVarianten) {
-  const eig = p.eigenschaften || {};
-  const zeilen = [
-    kgZeile('Kollektion', normaleVarianten[0]?.einkauf?.kollektion),
-    kgZeile('Marke', normaleVarianten[0]?.einkauf?.marke),
-    kgZeile('Fasermaterial', eig.fasermaterial),
-    kgZeile('Trittschallverbesserung', eig.trittschallverbesserung),
-    // Die Zahl steht oben; hier, was sie bedeutet - aber nur, wenn es dazu einen Klartext gibt.
-    eig.nutzungsklasse && nutzungsklasseText(eig.nutzungsklasse) !== String(eig.nutzungsklasse) ? kgZeile('Nutzungsklasse bedeutet', nutzungsklasseText(eig.nutzungsklasse)) : '',
-    kgZeile('Brandverhalten', eig.brandverhalten),
-  ].join('');
-  if (!zeilen.trim()) return '';
-  return `<section class="card" style="margin-bottom:16px"><div class="card-head"><h2>Für das Kundengespräch</h2></div>
-    <div class="kg-liste">${zeilen}</div>
-  </section>`;
 }
 
 /**
@@ -531,31 +524,110 @@ function bestellwegKopf(varianten) {
   }).join('');
 }
 
-function bestellZeile(v, passende = new Set()) {
+/**
+ * Welche Spalten der Bestelltabelle am Rechner nötig sind (reine Rechnung, getestet).
+ * Was in allen Zeilen gleich ist, steht einmal darüber statt 19-mal darunter: Lieferant,
+ * Bestelleinheit, Preis, Lieferweg, "verfügbar". Dasselbe für einen gemeinsamen Zusatz aller
+ * Variantennamen (" / 400 cm") und für denselben Lieferantenlink. Bei nur einer Zeile bleibt
+ * alles in der Tabelle - "für alle" wäre dort irreführend.
+ */
+export function bestellSpalten(varianten) {
+  const viele = varianten.length > 1;
+  const gleich = (lesen) => {
+    if (!viele) return null;
+    const werte = [...new Set(varianten.map(lesen).map((w) => (leerWert(w) ? '' : String(w))))];
+    return werte.length === 1 && werte[0] ? werte[0] : null;
+  };
+  const eink = (feld) => (v) => v.einkauf?.[feld];
+  const gemeinsam = {
+    lieferant: gleich(eink('lieferant')),
+    einheit: gleich(eink('bestelleinheit')),
+    lieferweg: gleich(eink('lieferweg')),
+    preis: gleich(preisZelle),
+    verfuegbar: gleich((v) => (typeof v.verfuegbar === 'boolean' ? v.verfuegbar : null)),
+  };
+  // Gemeinsamer Zusatz hinter dem letzten " / " aller Namen ("Anthrazit / 400 cm" -> "400 cm").
+  let zusatz = null;
+  if (viele) {
+    const teile = varianten.map((v) => String(variantenName(v) ?? '').match(/^(.+?)\s*\/\s*([^/]+)$/));
+    if (teile.every(Boolean)) {
+      const z = [...new Set(teile.map((m) => m[2].trim()))];
+      if (z.length === 1 && z[0]) zusatz = z[0];
+    }
+  }
+  const skuGleichArtikel = viele && varianten.every((v) => v.sku && v.einkauf?.artikelnummer && String(v.sku) === String(v.einkauf.artikelnummer));
+  const urls = varianten.map((v) => (v.link?.status === 'vorhanden' && v.einkauf?.url ? v.einkauf.url : null));
+  const linkGleich = viele && urls.every(Boolean) && new Set(urls).size === 1 ? urls[0] : null;
+  // Kein Link, kein Suchlink, kein Bestellweg und überall derselbe Grund: der Satz steht einmal.
+  const ohneWeg = viele && varianten.every((v) => v.link?.status !== 'vorhanden' && !v.link?.suchlink && !schnellzugriffVon(v)?.aktionen?.length);
+  const gruende = ohneWeg ? [...new Set(varianten.map((v) => v.link?.grund || 'kein Link hinterlegt'))] : [];
+  const grundGleich = gruende.length === 1 ? gruende[0] : null;
+  return { gemeinsam, zusatz, skuGleichArtikel, linkGleich, grundGleich };
+}
+
+function bestellZeile(v, passende, sp) {
   const e = v.einkauf || {};
   const artikelZelle = artikelAngabe(e, NICHT_HINTERLEGT);
   const sz = schnellzugriffVon(v);
   const linkZelle = v.link?.status === 'vorhanden'
-    ? `<a class="btn btn-sm" href="${esc(e.url)}" target="_blank" rel="noopener">Beim Lieferanten öffnen ↗</a>`
+    ? `<a class="small" href="${esc(e.url)}" target="_blank" rel="noopener" aria-label="Beim Lieferanten öffnen">öffnen ↗</a>`
     : sz?.aktionen?.length
       ? `${schnellKnopf(sz)}${gmailZusatz(sz)}`
       : `<div class="small muted">${esc(v.link?.grund || 'kein Link hinterlegt')}</div>${v.link?.suchlink ? `<a class="small" href="${esc(v.link.suchlink)}" target="_blank" rel="noopener">Beim Lieferanten suchen ↗</a>` : ''}`;
+  const g = sp.gemeinsam;
+  let name = String(variantenName(v) ?? '');
+  if (sp.zusatz) name = name.replace(/\s*\/\s*[^/]+$/, '');
   // data-l traegt die Spaltenueberschrift; am Handy wird daraus eine Karte
-  // (app.css, .table-scroll table.tasks.compact). Ohne sie stand die Tabelle
-  // mit zehn Spalten auf 980 px fest - die Artikelnummer, wegen der man diese
-  // Ansicht ueberhaupt oeffnet, lag ausserhalb des Bildes.
+  // (app.css, .table-scroll table.tasks.compact). Am Handy zeigt die Seite aber
+  // die Liste (bestellListe), die Tabelle ist dort ausgeblendet.
   return `<tr${passende.has(v) ? ' class="lex-passt"' : ''}>
-    <td data-l="Variante">${lexWert(variantenName(v))}${passende.has(v) ? ' <span class="badge plain">passt zur Suche</span>' : ''}</td>
-    <td data-l="Unsere SKU">${v.sku ? `<code class="mono">${esc(v.sku)}</code>` : NICHT_HINTERLEGT}</td>
-    <td data-l="Lieferant">${lieferantZelle(e.lieferant)}</td>
+    <td data-l="Variante">${lexWert(name)}${passende.has(v) ? ' <span class="badge plain">passt zur Suche</span>' : ''}</td>
+    ${sp.skuGleichArtikel ? '' : `<td data-l="Unsere SKU">${v.sku ? `<code class="mono">${esc(v.sku)}</code>` : NICHT_HINTERLEGT}</td>`}
+    ${g.lieferant ? '' : `<td data-l="Lieferant">${lieferantZelle(e.lieferant)}</td>`}
     <td data-l="Artikelnummer">${artikelZelle}</td>
     <td data-l="Farbnummer">${lexWert(e.farbnummer)}</td>
-    <td data-l="Bestelleinheit">${lexWert(e.bestelleinheit)}</td>
-    <td data-l="Preis">${preisZelle(v)}</td>
-    <td data-l="Verfügbar">${v.verfuegbar === true ? 'Ja' : v.verfuegbar === false ? 'Nein' : NICHT_HINTERLEGT}</td>
-    <td data-l="Lieferweg">${e.lieferweg ? esc(LIEFERWEG_LABEL[e.lieferweg] || e.lieferweg) : NICHT_HINTERLEGT}</td>
-    <td data-l="Lieferantenseite">${linkZelle}</td>
+    ${g.einheit ? '' : `<td data-l="Bestelleinheit">${lexWert(e.bestelleinheit)}</td>`}
+    ${g.preis ? '' : `<td data-l="Preis">${preisZelle(v)}</td>`}
+    ${g.verfuegbar ? '' : `<td data-l="Verfügbar">${v.verfuegbar === true ? 'Ja' : v.verfuegbar === false ? 'Nein' : NICHT_HINTERLEGT}</td>`}
+    ${g.lieferweg ? '' : `<td data-l="Lieferweg">${e.lieferweg ? esc(LIEFERWEG_LABEL[e.lieferweg] || e.lieferweg) : NICHT_HINTERLEGT}</td>`}
+    ${sp.linkGleich || sp.grundGleich ? '' : `<td data-l="Lieferantenseite">${linkZelle}</td>`}
   </tr>`;
+}
+
+/**
+ * Bestelltabelle am Rechner: nur die Spalten, in denen sich die Farben unterscheiden. Die
+ * gemeinsamen Angaben stehen in einer ruhigen Zeile darüber. Die Seite scrollt, nicht die Tabelle.
+ */
+export function bestellTabelle(varianten, passende = new Set(), lieferantSchonOben = false) {
+  const sp = bestellSpalten(varianten);
+  const g = sp.gemeinsam;
+  const gemeinsamZeile = [
+    g.lieferant && !lieferantSchonOben ? `Lieferant ${lieferantZelle(g.lieferant)}` : '',
+    g.einheit ? `Bestelleinheit ${esc(g.einheit)}` : '',
+    g.preis ? `Preis ${g.preis}` : '',
+    g.lieferweg ? `Lieferweg ${esc(LIEFERWEG_LABEL[g.lieferweg] || g.lieferweg)}` : '',
+    g.verfuegbar ? (g.verfuegbar === 'true' ? 'verfügbar' : '<span class="warnc">nicht verfügbar</span>') : '',
+    sp.zusatz ? `alle ${esc(sp.zusatz)}` : '',
+    sp.linkGleich ? `Lieferantenseite <a href="${esc(sp.linkGleich)}" target="_blank" rel="noopener">öffnen ↗</a>` : '',
+    sp.grundGleich ? `Lieferantenseite: ${esc(sp.grundGleich)}` : '',
+  ].filter(Boolean).join(' · ');
+  const spalten = [
+    ['Variante', true],
+    ['Unsere SKU', !sp.skuGleichArtikel],
+    ['Lieferant', !g.lieferant],
+    [sp.skuGleichArtikel ? 'Artikelnummer (= unsere SKU)' : 'Artikelnummer', true],
+    ['Farbnummer', true],
+    ['Bestelleinheit', !g.einheit],
+    ['Preis', !g.preis],
+    ['Verfügbar', !g.verfuegbar],
+    ['Lieferweg', !g.lieferweg],
+    ['Lieferantenseite', !sp.linkGleich && !sp.grundGleich],
+  ].filter(([, an]) => an).map(([k]) => k);
+  return `<div class="lex-bestell-tabelle">
+    ${gemeinsamZeile ? `<div class="lex-gemeinsam small muted"><b>Für alle Farben:</b> ${gemeinsamZeile}</div>` : ''}
+    <div class="table-scroll"><table class="tasks compact"><thead><tr>${spalten.map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>
+      <tbody>${varianten.map((v) => bestellZeile(v, passende, sp)).join('') || `<tr><td colspan="${spalten.length}">${NICHT_HINTERLEGT}</td></tr>`}</tbody></table></div>
+  </div>`;
 }
 
 /**
@@ -681,7 +753,7 @@ function mengenhilfeWidget(p, zielVariante, varianten = []) {
   </div>`;
 }
 
-// Eigenschaften, die bereits in der Produktkarte oder im Kundengespraech stehen - der Rest (Optik,
+// Eigenschaften, die bereits in der Produktkarte stehen (Eckdaten und zweite Zeile) - der Rest (Optik,
 // Zimmer, Belagsart, Aufbau, Poleneinsatzgewicht, Komfortklasse, ...) gehoert
 // zu keiner der beiden Aufgaben und landet deshalb nur noch bei "Interne Angaben".
 const KUNDENGESPRAECH_EIGENSCHAFTEN = new Set([
@@ -758,23 +830,22 @@ function viewLexikonDetail(handle) {
     return `${zurueck}${offeneBestellungenBlock(d.offeneBestellungen, d.wartendeKunden)}${produktKarte(p, [], null)}${ausgelaufeneFarbenBlock(ehemalige, altePassende)}`;
   }
 
-  const bestellTabelle = musterVarianten.length
+  const lieferantSchonOben = normaleVarianten.some((v) => schnellzugriffVon(v)?.aktionen?.length);
+  const bestellInhalt = musterVarianten.length
     ? `${bestellwegKopf(musterVarianten)}<div class="table-scroll"><table class="tasks compact"><thead><tr><th>Unsere SKU</th><th>Lieferant</th><th>Original-Artikelnummer</th><th>Original beim Lieferanten</th></tr></thead>
       <tbody>${musterVarianten.map(musterBestellZeile).join('')}</tbody></table></div>`
-    : `${bestellwegKopf(normaleVarianten)}${bestellListe(normaleVarianten, passende)}<div class="table-scroll lex-bestell-tabelle"><table class="tasks compact"><thead><tr><th>Variante</th><th>Unsere SKU</th><th>Lieferant</th><th>Artikelnummer</th><th>Farbnummer</th><th>Bestelleinheit</th><th>Preis</th><th>Verfügbar</th><th>Lieferweg</th><th>Lieferantenseite</th></tr></thead>
-      <tbody>${normaleVarianten.map((v) => bestellZeile(v, passende)).join('') || `<tr><td colspan="10">${NICHT_HINTERLEGT}</td></tr>`}</tbody></table></div>
+    : `${bestellwegKopf(normaleVarianten)}${bestellListe(normaleVarianten, passende)}${bestellTabelle(normaleVarianten, passende, lieferantSchonOben)}
       ${wunschmassVarianten.length ? `<p class="small muted" style="margin:10px 0 0">Wunschmaß (${wunschmassVarianten.length} Variante${wunschmassVarianten.length === 1 ? '' : 'n'}): wird erst beim Zuschnitt bestellt, deshalb hier ohne eigene Artikelnummer – keine fehlende Angabe.</p>` : ''}
       ${mengenhilfeWidget(p, zielVariante, normaleVarianten)}`;
 
-  // Der Sprung ersetzt das Scrollen; die Reihenfolge bleibt, das Kundengespraech am Telefon steht vorn.
-  const zumBestellen = `<p class="no-print small" style="margin:6px 0 0"><a href="#" onclick="event.preventDefault();document.getElementById('lexBestellen').scrollIntoView()">Zum Bestellen springen ↓</a></p>`;
-  return `${zurueck}${zumBestellen}
+  // Reihenfolge nach Gebrauch: Produkt (Telefon), dann Bestellen, dann das, was seltener gebraucht wird.
+  return `${zurueck}
     ${offeneBestellungenBlock(d.offeneBestellungen, d.wartendeKunden)}
     ${produktKarte(p, normaleVarianten, d.ampel)}
-    ${musterlagerBlock(p.handle)}
+    ${herstellerBlock(d.hersteller)}
+    <section class="card" id="lexBestellen" style="margin-bottom:16px"><div class="card-head"><h2>Zum Bestellen</h2></div>${bestellInhalt}</section>
     ${musterEtikettenBlock(p)}
-    ${fuersKundengespraech(p, normaleVarianten)}
-    <section class="card" id="lexBestellen" style="margin-bottom:16px"><div class="card-head"><h2>Zum Bestellen</h2></div>${bestellTabelle}</section>
+    ${musterlagerBlock(p.handle)}
     ${ausgelaufeneFarbenBlock(ehemalige, altePassende)}
     ${internesDetails(p)}`;
 }
@@ -787,11 +858,10 @@ export function viewLexikon() {
   const handle = state.route.params.get('handle');
   if (state.route.params.get('tab') === 'druckliste') return viewMusterDruckliste();
   if (state.route.params.get('tab') === 'etiketten') return viewMusterEtikettenStatus();
-  const drucklisteLink = '<p class="lex-druckliste-link"><a class="btn" href="#/lexikon?tab=druckliste">Aufkleber-Druckliste</a><a class="btn" href="#/lexikon?tab=etiketten">Aufkleber prüfen</a><button type="button" class="btn" data-lex-eigene>Eigene Aufkleber…</button></p>';
   const head = `<div class="page-head"><div><h1>Lexikon</h1><p class="sub">Hier findest du zum Produktnamen des Kunden das Original beim Lieferanten samt Bestelldaten.</p></div></div>`;
   // Im Produkt entfaellt der erklaerende Seitenkopf: am Handy schob er Name und Preis aus dem
   // ersten Bildschirm. "Lexikon" steht weiter in der Kopfzeile.
-  return drucklisteLink + (handle ? viewLexikonDetail(handle) : head + viewLexikonListe());
+  return handle ? viewLexikonDetail(handle) : head + viewLexikonListe();
 }
 
 /** Lexikon: Produkt oeffnen, Mengenhilfe rechnen, zurueck zur Liste. Gibt true zurueck, wenn der Klick damit erledigt ist. */
@@ -860,4 +930,25 @@ export function lexikonKlick(e) {
   const lexZurueck = e.target.closest('[data-lex-zurueck]');
   if (lexZurueck) { e.preventDefault(); location.hash = `#/lexikon${state.route.params.get('lq') ? `?${new URLSearchParams({ lq: state.route.params.get('lq') })}` : ''}`; return true; }
   return false;
+}
+
+const HERSTELLER_SICHERHEIT = { sicher: 'belegt', wahrscheinlich: 'wahrscheinlich', offen: 'nicht belegt' };
+
+/**
+ * Echter Hersteller hinter dem Lieferantenprodukt (Inhaber 04.12.2026): fuer Rueckfragen
+ * und Datenblaetter direkt beim Hersteller. Nur intern sichtbar, nie im Shop.
+ */
+export function herstellerBlock(h) {
+  if (!h || !h.hersteller) return '';
+  const sicherheit = HERSTELLER_SICHERHEIT[h.sicherheit] || h.sicherheit || '';
+  const links = [
+    h.herstellerUrl ? `<a class="btn btn-sm" href="${esc(h.herstellerUrl)}" target="_blank" rel="noopener">Hersteller ↗</a>` : '',
+    h.datenblattUrl ? `<a class="btn btn-sm" href="${esc(h.datenblattUrl)}" target="_blank" rel="noopener">Datenblatt ↗</a>` : '',
+  ].filter(Boolean).join(' ');
+  return `<section class="card" aria-label="Hersteller">
+    <h3 style="margin:0 0 6px">Hersteller</h3>
+    <p style="margin:0"><strong>${esc(h.hersteller)}</strong>${h.herstellerprodukt ? ` · ${esc(h.herstellerprodukt)}` : ''}${sicherheit ? ` <span class="small ${h.sicherheit === 'sicher' ? 'muted' : 'warn'}">(${esc(sicherheit)})</span>` : ''}</p>
+    ${h.beleg ? `<p class="small muted" style="margin:4px 0 0;overflow-wrap:anywhere">${esc(h.beleg)}</p>` : ''}
+    ${links ? `<p style="margin:8px 0 0">${links}</p>` : ''}
+  </section>`;
 }

@@ -43,21 +43,22 @@ test('Sortierung: eigene Karten zuerst, dann freie, dann fremde - innerhalb jede
   assert.deepEqual(ids([FREI, EINKAUF]), ['F-aaaaaa', 'F-dddddd'], 'ohne Zuständige bleibt die Reihenfolge');
 });
 
-test('Zeilen: frei = "Übernehmen"; bei mir = "Ich bin dran" + "Abgeben"; bei anderem = "<Name> ist dran" + "Übernehmen", Name maskiert', async () => {
+test('Zeilen: frei = "Ich kümmere mich"; bei mir = "Ich kümmere mich" + "Abgeben"; bei anderem = "<Name> kümmert sich" + "Ich kümmere mich", Name maskiert', async () => {
   const b = await import('../bausteine/vorbereitet-liste.mjs');
   state.session = { benutzer: { name: 'Test', rolle: 'mitarbeiter' } };
   state.route = { view: 'test', params: new URLSearchParams() };
   await ladeListe(b, { offen: [FREMDE, FREI, EINKAUF, MEINE], erledigtHeute: 0, fehler: [], quellen: [] });
   const html = b.vorbereitetBlock();
   const zeile = nr => html.slice(html.indexOf(`data-freigabe="${nr}"`)).split('<div class="row')[0];
-  assert.match(zeile('F-aaaaaa'), /data-freigabe-uebernehmen="nehmen"[^>]*>Übernehmen</);
-  assert.doesNotMatch(zeile('F-aaaaaa'), /ist dran|Ich bin dran|Abgeben/);
-  assert.match(zeile('F-bbbbbb'), /Ich bin dran/);
+  assert.match(zeile('F-aaaaaa'), /data-freigabe-uebernehmen="nehmen"[^>]*>Ich kümmere mich</);
+  assert.match(zeile('F-aaaaaa'), /title="Trägt nur deinen Namen ein, damit es kein Kollege doppelt macht\. Es wird nichts gesendet\."/);
+  assert.doesNotMatch(zeile('F-aaaaaa'), /kümmert sich|Abgeben|Übernehmen|Ich bin dran/);
+  assert.match(zeile('F-bbbbbb'), /vorbereitet-dran ich">Ich kümmere mich</);
   assert.match(zeile('F-bbbbbb'), /data-freigabe-uebernehmen="abgeben"[^>]*>Abgeben</);
   assert.doesNotMatch(zeile('F-bbbbbb'), /data-freigabe-uebernehmen="nehmen"/);
-  assert.match(zeile('F-cccccc'), /&lt;b&gt;test-kollegin&lt;\/b&gt; ist dran/);
+  assert.match(zeile('F-cccccc'), /&lt;b&gt;test-kollegin&lt;\/b&gt; kümmert sich/);
   assert.doesNotMatch(html, /<b>test-kollegin/, 'Name wird maskiert');
-  assert.match(zeile('F-cccccc'), /data-freigabe-uebernehmen="nehmen"[^>]*>Übernehmen</, 'auch bei fremder Karte übernehmbar');
+  assert.match(zeile('F-cccccc'), /data-freigabe-uebernehmen="nehmen"[^>]*>Ich kümmere mich</, 'auch bei fremder Karte übernehmbar');
   // Einkauf klaeren: uebernehmbar, aber nie "Erledigt"/"Nicht nötig".
   assert.match(zeile('F-dddddd'), /data-freigabe-uebernehmen="nehmen"/);
   assert.doesNotMatch(zeile('F-dddddd'), /data-freigabe-haken|data-freigabe-grund-auf/);
@@ -115,4 +116,32 @@ test('Rolle "lesen": kein Abschnitt, kein Abruf; Mitarbeiter und Inhaber laden',
   assert.equal(b.istMitarbeiter(), true);
   state.session = null;
   assert.equal(b.darfVorbereitet(), true, 'Notzugang ohne Benutzer gilt als Inhaber');
+});
+
+test('Karte "Lieferant hat geliefert": Klartext unter dem Titel (maskiert), Knopf "Auftrag öffnen", nicht abhakbar', async () => {
+  const b = await import('../bausteine/vorbereitet-liste.mjs');
+  state.session = { benutzer: { name: 'Test', rolle: 'mitarbeiter' } };
+  state.route = { view: 'test', params: new URLSearchParams() };
+  const GELIEFERT = karte('F-eeeeee', { quelle: 'nachlauf', art: 'Lieferant hat geliefert – Bestellung abschließen', zusatz: '#1234 · Rechnung vom 13.11.', klartext: 'Der Lieferant hat laut Rechnung vom 13.11. geliefert. <b>x</b>', link: '#/einkauf?abq=%231234', intern: true, abhakbar: false });
+  const VERZUG = karte('F-ffffff', { quelle: 'nachlauf', art: 'Lieferung überfällig – nachfragen', zusatz: '#1235', link: '#/einkauf?ab=verzug', intern: true, abhakbar: false });
+  await ladeListe(b, { offen: [GELIEFERT, VERZUG], erledigtHeute: 0, fehler: [], quellen: [] });
+  const html = b.vorbereitetBlock();
+  const zeile = nr => html.slice(html.indexOf(`data-freigabe="${nr}"`)).split('<div class="row')[0];
+  assert.match(zeile('F-eeeeee'), /href="#\/einkauf\?abq=%231234">Auftrag öffnen</);
+  assert.match(zeile('F-eeeeee'), /vorbereitet-klartext">Der Lieferant hat laut Rechnung vom 13\.11\. geliefert\. &lt;b&gt;x&lt;\/b&gt;</);
+  assert.doesNotMatch(zeile('F-eeeeee'), /data-freigabe-haken|Nachfragen|<b>x/);
+  assert.match(zeile('F-ffffff'), />Nachfragen</, 'Verzug behält seinen Knopf');
+  assert.doesNotMatch(zeile('F-ffffff'), /vorbereitet-klartext/, 'ohne Klartext keine leere Zeile');
+});
+
+test('Vertretung: liegen gebliebene Karte eines anderen steht bei den freien und bittet ums Übernehmen', async () => {
+  const b = await import('../bausteine/vorbereitet-liste.mjs');
+  const LIEGT = { ...FREMDE, nummer: 'F-eeeeee', zustaendig: { ...FREMDE.zustaendig, liegt: true, werktage: 3 } };
+  assert.deepEqual(b.nachZustaendigkeit([FREMDE, LIEGT, FREI, MEINE]).map(v => v.nummer), [MEINE.nummer, 'F-eeeeee', FREI.nummer, FREMDE.nummer]);
+  state.session = { benutzer: { name: 'Test', rolle: 'mitarbeiter' } };
+  state.route = { view: 'test', params: new URLSearchParams() };
+  await ladeListe(b, { offen: [LIEGT], erledigtHeute: 0, fehler: [], quellen: [] });
+  const html = b.vorbereitetBlock();
+  assert.match(html, /vorbereitet-dran liegt"[^>]*>Liegt seit 3 Werktagen bei [^<]+ – bitte übernehmen</);
+  assert.match(html, /data-freigabe-uebernehmen="nehmen"[^>]*>Ich kümmere mich</);
 });

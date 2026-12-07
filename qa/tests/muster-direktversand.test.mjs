@@ -45,8 +45,10 @@ test('Warenkorb: Sammelmuster findet das Quellprodukt, Muster ohne Property uebe
 });
 
 test('Warenkorb: ohne Tag, als Sonderposten oder auf Lager bleibt es beim bisherigen Weg', async () => {
-  assert.match(await zeile(), /beim Lieferanten – Versand meist nach 3–8 Werktagen/);
-  assert.match(await zeile({ quelle: { tags: [TAG, 'sonderposten'] } }), /beim Lieferanten/);
+  // Wortlaut seit Shop Next Level, Paket 8 ohne "beim Lieferanten"
+  assert.match(await zeile(), /^Wir besorgen Ihr Muster – Versand meist nach 3–8 Werktagen\.$/);
+  assert.match(await zeile({ quelle: { tags: [TAG, 'sonderposten'] } }), /^Wir besorgen Ihr Muster/);
+  assert.doesNotMatch(await zeile(), /Lieferant/);
   assert.match(await zeile({ quelle: { tags: [TAG] }, lager: ['TEST-1'] }), /Muster auf Lager/);
 });
 

@@ -26,6 +26,31 @@
   body:has([data-tp-standardteppiche]) .product-grid-container [data-tp-bild-da] .card-gallery .product-media-container,
   html:not(.tp-bild-warten) body:has([data-tp-standardteppiche]) .product-grid-container .card-gallery .product-media-container { background: #fff; }
   body:has([data-tp-standardteppiche]) .product-grid-container .product-card__content { min-height: 0; }
+  /* Frueher am Handy zwei Spalten erzwungen. Seit 2026-12-07 wie ueberall eine
+     Karte je Zeile (Inhaber: "im ganzen Shop einheitlich wie bei Teppichboden");
+     es gilt die Abschnittseinstellung mobile_product_card_size. */
+
+  /* Runde 2 (Shop Next Level): der Bildnachweis stand als erste Textzeile ueber dem Kachelnamen
+     ("(c) ASTRA-Kollektion ..." las sich wie ein Fehler). Er steht jetzt klein und grau ganz
+     unten in der Kachel; Reihenfolge nur per CSS, der Nachweis bleibt sichtbar und im Text. */
+  .tp-st__media { order: 0; }
+  .tp-st__card strong { order: 1; }
+  .tp-st__count { order: 2; }
+  .tp-st__description { order: 3; }
+  .tp-st__selected { order: 4; }
+  .tp-st__credit { order: 5; margin-top: auto; padding-top: 4px; color: var(--tp-muted, #595959); }
+  /* Handy: kompakter Kopf, damit die erste Produktkarte frueher steht (1214 px vorher). */
   @media screen and (max-width: 749px) {
-    body:has([data-tp-standardteppiche]) .product-grid-container .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tp-standardteppiche { padding-block: 0 8px; }
+    .tp-standardteppiche h2 { font-size: var(--tp-fs-lg); }
+    .tp-st__intro { margin: 4px 0 8px; font-size: var(--tp-fs-sm); line-height: 1.4; }
+    .tp-st__cards > li { flex-basis: 132px; }
+    .tp-st__card { padding: 8px; gap: 3px; }
+    .tp-st__media { width: 80px; height: 52px; }
+    .tp-st__description { display: none; }
+    .tp-st__materials { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-top: 4px; gap: 6px; padding-bottom: 2px; }
+    .tp-st__materials::-webkit-scrollbar { display: none; }
+    .tp-st__materials > * { flex: none; }
+    .tp-st__material { min-height: 40px; padding: 4px 12px; white-space: nowrap; }
+    .tp-st__format { margin: 0; }
   }

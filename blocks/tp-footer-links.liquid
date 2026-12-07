@@ -213,6 +213,25 @@
     margin-top: 16px;
   }
 
+  /* Untere Reihe: drei gleich breite Spalten (Preisangabe, Newsletter,
+     Zahlarten), Oberkanten buendig, Kleingedrucktes nicht unter 14 px. */
+  @media screen and (min-width: 990px) {
+    .footer-content:has(> .tp-footer-links) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .footer-content > .tp-footer-links__preisangabe {
+    align-self: start;
+    margin-top: 0;
+  }
+
+  .footer-content > .tp-footer-links__preisangabe .tp-preisangabe {
+    margin: 0;
+    font-size: var(--tp-fs-sm);
+    line-height: 1.5;
+  }
+
   .tp-footer-links {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -254,12 +273,25 @@
      Liste bleibt optisch gleich, weil der Listen-gap darunter kleiner wird. */
   .tp-footer-links__laden p { margin: 0 0 8px; line-height: 1.5; }
 
+  /* Einheitliche Zeilenhoehe: zweizeilige Links hatten engeren Zeilenabstand
+     als der Abstand zwischen zwei Links (Audit 2026-12-06). */
   .tp-footer-links a {
     display: inline-flex;
     align-items: center;
     min-height: 32px;
+    padding-block: 4px;
+    line-height: 1.4;
     color: inherit;
     text-decoration: none;
+  }
+
+  .tp-footer-links__laden p,
+  .tp-footer-links__laden p a {
+    line-height: 1.4;
+  }
+
+  @media (pointer: coarse) {
+    .tp-footer-links a { min-height: 44px; }
   }
 
   .tp-footer-links a:hover {
@@ -299,6 +331,12 @@
     .tp-footer-links a {
       min-height: 44px;
     }
+    /* Tippziel der Gewaehrleistungs-Zeile (38 px) auf 44 px */
+    .tp-footer-links .tp-gewaehrleistung__ausloeser {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
 
   /* Aufklapper: Ueberschrift als Zeile, auf Desktop nicht bedienbar */
@@ -317,6 +355,21 @@
     .tp-fl-acc__details[open] > .tp-fl-acc__summary::after { content: "\2212"; }
     .tp-fl-acc__details[open] > ul { padding-bottom: 12px; }
     .tp-footer-links__laden, .tp-footer-links > nav:last-child { padding-top: 16px; }
+
+    /* Rechtliches: zwei Spalten statt sieben Zeilen untereinander (halbe Hoehe) */
+    .tp-footer-links > nav:last-child > ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 12px;
+    }
+
+    .tp-footer-links > nav:last-child .tp-footer-links__widerruf-zeile,
+    .tp-footer-links > nav:last-child .tp-gewaehrleistung {
+      grid-column: 1 / -1;
+    }
+
+    .tp-footer-links a { min-height: 40px; }
+    .tp-footer-links a.tp-footer-links__widerruf { min-height: 44px; }
+    .tp-footer-links__laden p { margin-block: 0 4px; }
   }
 {% endstylesheet %}
 

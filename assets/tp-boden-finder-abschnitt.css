@@ -16,10 +16,14 @@
   .tp-bf__kicker { display: block; font-size: var(--font-size--2xs); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tp-green, #2f7a4c); margin-bottom: 6px; }
   .tp-bf__h { font-size: clamp(var(--font-size--xl), 2vw, var(--font-size--2xl)); font-weight: 700; line-height: 1.15; margin: 0; color: var(--tp-ink, #1d1a17); text-wrap: balance; }
   .tp-bf__p { margin: 6px 0 0; color: var(--tp-ink-2, #4a443f); max-width: 60ch; }
-  /* Fragen als ruhige Textzeile statt nummerierter Kreis-Chips (Optik 03.12.) */
-  .tp-bf__schritte { display: flex; flex-wrap: wrap; gap: 0; list-style: none; margin: 10px 0 0; padding: 0; }
-  .tp-bf__schritte li { font-size: var(--font-size--sm); color: #595959; }
-  .tp-bf__schritte li + li::before { content: "\00B7"; margin: 0 8px; color: #595959; }
+  /* Fragen als kleine Chips ohne Nummern (Designrunde 06.12.): Die Textzeile mit
+     Trennpunkten brach am Handy mitten in der Aufzaehlung um, der Punkt stand
+     dann eingerueckt am Zeilenanfang. Chips brechen als Ganzes um. */
+  .tp-bf__schritte { display: flex; flex-wrap: wrap; gap: var(--tp-abstand-2, 8px); list-style: none; margin: var(--tp-abstand-3, 12px) 0 0; padding: 0; }
+  .tp-bf__schritte li {
+    padding: 3px 10px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: var(--tp-r-pille, 999px); background: #fff;
+    font-size: var(--tp-fs-xs); line-height: 1.3; color: var(--tp-ink-2, #4a443f); white-space: nowrap;
+  }
   .tp-bf__aktionen { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 240px; }
   .tp-bf__start[aria-busy='true'] { opacity: 0.75; cursor: progress; }
   .tp-bf__bequem-link {
@@ -40,7 +44,10 @@
     .tp-bf__muster span, .tp-bf--kompakt .tp-bf__muster span { width: 40px; height: 52px; border-width: 2px; }
     .tp-bf__muster span:nth-child(2), .tp-bf--kompakt .tp-bf__muster span:nth-child(2) { left: 16px; }
     .tp-bf__muster span:nth-child(3), .tp-bf--kompakt .tp-bf__muster span:nth-child(3) { left: 32px; }
-    .tp-bf__text { padding-right: 80px; }
+    /* Nur Kicker und Ueberschrift weichen den Musterkarten oben rechts aus; Text und
+       Chips darunter nutzen die volle Breite (vorher 4 Zeilen in einer schmalen Spalte). */
+    .tp-bf__kicker, .tp-bf__h { padding-right: 80px; }
+    .tp-bf__p { max-width: none; }
     .tp-bf__aktionen { min-width: 0; }
     /* Kategorieseite: flach halten, damit die Produkte nah bleiben. */
     .tp-bf--kompakt .tp-bf__band { gap: 12px; padding: 16px; }
@@ -61,6 +68,16 @@
     .tp-bf--mobil-kompakt .tp-bf__h { font-size: var(--tp-fs-md); }
     .tp-bf--mobil-kompakt .tp-bf__start { min-height: 44px; }
     .tp-bf--mobil-kompakt .tp-bf__bequem-link { min-height: 32px; padding: 0; }
+    /* Runde 2 (Shop Next Level): am Handy eine Zeile - Knopf und Link nebeneinander,
+       die Frage bleibt nur fuer Screenreader (aria-labelledby am Abschnitt). */
+    .tp-bf--mobil-kompakt { padding-block: 0 4px; }
+    .tp-bf--mobil-kompakt .tp-bf__band { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 8px 12px; }
+    .tp-bf--mobil-kompakt .tp-bf__text {
+      position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    .tp-bf--mobil-kompakt .tp-bf__aktionen { flex: 1; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 12px; min-width: 0; }
+    .tp-bf--mobil-kompakt .tp-bf__start { flex: 0 0 auto; min-height: 44px; padding-inline: 16px; white-space: nowrap; }
+    .tp-bf--mobil-kompakt .tp-bf__bequem-link { flex: 1; min-width: 0; margin: 0; font-size: var(--tp-fs-xs); line-height: 1.25; text-align: center; }
   }
   /* Kompakt-Kategorien ab 750 px (Optik 03.12.2026): eine Textzeile statt Kasten,
      damit die Produkte hoeher stehen. Der Dialog bleibt unveraendert. */
@@ -72,7 +89,8 @@
       background: none; border: 0; border-block: 1px solid var(--tp-line, #e6e0d8); border-radius: 0; padding: 4px 0;
     }
     .tp-bf--mobil-kompakt :is(.tp-bf__muster, .tp-bf__kicker, .tp-bf__p, .tp-bf__schritte, .tp-bf__bequem-link) { display: none; }
-    .tp-bf--mobil-kompakt .tp-bf__text { padding-right: 0; }
+    .tp-bf--mobil-kompakt .tp-bf__text,
+    .tp-bf--mobil-kompakt .tp-bf__h { padding-right: 0; }
     .tp-bf--mobil-kompakt .tp-bf__h { font-size: var(--tp-fs-md); font-weight: 400; color: #595959; }
     .tp-bf--mobil-kompakt .tp-bf__aktionen { flex-direction: row; align-items: center; gap: 0 24px; min-width: 0; }
     .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn,
@@ -84,3 +102,11 @@
     .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn:hover,
     .tp-bf--mobil-kompakt .tp-bf__muster-link:hover { background: none; color: #000; text-decoration-thickness: 2px; }
   }
+  /* Runde 2: bis 899 px stand der Knopf ueber die volle Breite (flex 100 %) und der Text
+     darueber - Streifen gestaffelt. Jetzt Knopf und Link links in einer Reihe. */
+  @media (min-width: 750px) and (max-width: 899px) {
+    .tp-bf--mobil-kompakt .tp-bf__aktionen { flex-wrap: nowrap; }
+    .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn { flex: 0 0 auto; justify-content: flex-start; }
+  }
+  /* Ohne Preisklassen (Leerzustand) saß die Typ-Zeile nur 4 px ueber der Linie des Streifens. */
+  .shopify-section:has(.tp-uk) + .shopify-section:not(:has(.tp-pk__nav)) + .tp-bf-section { margin-top: var(--tp-abstand-4, 16px); }

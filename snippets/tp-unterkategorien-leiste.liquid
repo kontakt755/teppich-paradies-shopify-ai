@@ -10,6 +10,12 @@
   Findet sich kein passender Menuepunkt oder hat er keine Unterpunkte, wird
   nichts ausgegeben - keine leere Flaeche.
 
+  Zweite Ebene (Inhaber 2026-12-07, Teppiche > Teppich nach Mass > Vorwerk ...):
+  Zeigt ein Unterpunkt mit eigenen Unterpunkten auf die Kollektion, oder einer
+  dieser Unterpunkte, stehen dessen Unterpunkte in der Leiste - davor "Alle"
+  zurueck auf den Unterpunkt selbst. So hat Teppich nach Mass die Auswahl
+  Alle, Vorwerk, JAB Anstoetz, ... statt der Geschwister unter Teppiche.
+
   Genutzt von blocks/tp-unterkategorien.liquid und sections/hero_split.liquid.
 
   @param {object} collection_resource - Die aktuelle Kollektion
@@ -38,6 +44,33 @@
     for tp_uk_link in tp_uk_menu.links
       if tp_uk_link.links.size > 0 and tp_uk_link.url == collection_resource.url
         assign tp_uk_parent = tp_uk_link
+        break
+      endif
+    endfor
+  endif
+  assign tp_uk_zweite = false
+  if tp_uk_parent == null and collection_resource != blank
+    for tp_uk_oben in tp_uk_menu.links
+      for tp_uk_mitte in tp_uk_oben.links
+        if tp_uk_mitte.links.size == 0 or tp_uk_mitte.url == '#'
+          continue
+        endif
+        if tp_uk_mitte.url == collection_resource.url
+          assign tp_uk_parent = tp_uk_mitte
+        else
+          for tp_uk_enkel in tp_uk_mitte.links
+            if tp_uk_enkel.url == collection_resource.url
+              assign tp_uk_parent = tp_uk_mitte
+              break
+            endif
+          endfor
+        endif
+        if tp_uk_parent
+          assign tp_uk_zweite = true
+          break
+        endif
+      endfor
+      if tp_uk_parent
         break
       endif
     endfor
@@ -94,12 +127,21 @@
 
 {%- if tp_uk_parent and tp_uk_parent.links.size > 0 -%}
   <nav
-    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten{% endif %}"
+    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten{% unless balance %} tp-uk--schmal{% endunless %}{% endif %}"
     aria-label="{{ label | default: 'Unterkategorien' | escape }}"
     data-tp-uk
     {{ attributes }}
   >
     {%- capture tp_uk_items -%}
+      {%- if tp_uk_zweite -%}
+        {%- assign tp_uk_alle_aktiv = false -%}
+        {%- if tp_uk_parent.url == collection_resource.url -%}{%- assign tp_uk_alle_aktiv = true -%}{%- endif -%}
+        <li>
+          <a class="tp-uk__pill{% if tp_uk_alle_aktiv %} tp-uk__pill--aktiv{% endif %}" href="{{ tp_uk_parent.url }}"{% if tp_uk_alle_aktiv %} aria-current="page"{% endif %}>
+            <span>Alle</span>
+          </a>
+        </li>
+      {%- endif -%}
       {%- for tp_uk_child in tp_uk_parent.links -%}
         {%- comment -%} Gruppen des Mega-Menues (Farbe, Raum, Rollenbreite - Link "#") sind keine Kategorie {%- endcomment -%}
         {%- if tp_uk_child.url == '#' -%}{%- continue -%}{%- endif -%}
@@ -157,7 +199,12 @@
               -%}
               {%- if tp_uk_image != blank -%}
                 <span class="tp-uk__media" aria-hidden="true">
+                  {%- comment -%} Schmale Pille: Bild immer 32 px rund (CSS unten), 64 px reichen bis 2x Pixeldichte (Paket F) {%- endcomment -%}
+                  {%- if balance -%}
                   {{ tp_uk_image | image_url: width: 288 | image_tag: widths: '96, 144, 216, 288', sizes: '(max-width: 1024px) 72px, 88px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
+                  {%- else -%}
+                  {{ tp_uk_image | image_url: width: 96 | image_tag: widths: '64, 96', sizes: '32px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
+                  {%- endif -%}
                 </span>
               {%- endif -%}
             {%- endif -%}
@@ -250,7 +297,7 @@
   .tp-uk__pill {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
+    min-height: var(--tp-knopf-h-klein, 44px);
     padding: 0 16px;
     border: 1px solid var(--tp-line, #e6e0d8);
     border-radius: 999px;
@@ -364,7 +411,7 @@
     }
 
     .tp-uk__pill {
-      min-height: 36px;
+      min-height: var(--tp-knopf-h-klein, 44px);
       padding: 0 14px;
       font-size: var(--tp-fs-sm);
     }
@@ -413,16 +460,50 @@
   }
 
   @media screen and (max-width: 1024px) {
+    /* 108 px und kleiner Innenabstand: "Teppichboeden" und "Teppichfliesen" passen
+       in eine Zeile, Trennung nur noch von Hand (Designrichtung: kein "Teppichbö-den"). */
     .tp-uk--bildkarten .tp-uk__pill {
-      width: 96px;
+      width: 108px;
       min-height: 108px;
-      padding: 10px 11px;
+      padding: 10px 6px;
+      hyphens: manual;
     }
 
     .tp-uk--bildkarten .tp-uk__media {
       width: 72px;
       height: 54px;
     }
+  }
+
+  /* Paket 4 (Shop Next Level), Runde 2: Typ-Kacheln der Kategorie auf allen Breiten als
+     schmale Pille mit rundem Bild links statt 108 bis 112 px hoher Kacheln (Handy: eine
+     Zeile statt 116 px Hoehe, Desktop: eine Reihe auch bei 1192 px Inhaltsbreite). Nicht
+     im Kopfbereich mit Spaltenzahl (balance), dort bleiben die Kacheln. */
+  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    width: auto;
+    height: auto;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 3px 12px 3px 3px;
+    border-radius: var(--tp-r-pille, 999px);
+    font-size: var(--tp-fs-sm);
+    line-height: 1.2;
+    text-align: left;
+    white-space: nowrap;
+    hyphens: manual;
+  }
+
+  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__media {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--tp-r-pille, 999px);
+  }
+
+  @media screen and (min-width: 750px) {
+    .tp-uk--bildkarten.tp-uk--schmal .tp-uk__list { gap: 6px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

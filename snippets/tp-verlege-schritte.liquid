@@ -1,0 +1,47 @@
+{%- doc -%}
+  Paket D (Shop-Qualitaet 2027): Verlegeservice in drei Schritten, eingeklappt
+  unter der Verlege-Zeile im Kaufbereich (Benchmark Prinzip 10). Eingeklappt,
+  weil der Inhaber am 06.12. "zu viel Text" im Kaufbereich bemaengelt hat.
+
+  Wortlaut nur aus der Seite pages/liefer-verlegeservice (Ablauf "So einfach
+  geht's" und Einzugsgebiet, Stand 06.12.2026) - dort bei Aenderungen mitziehen.
+  Nur fuer Ware mit Verlegeservice (snippets/tp-vs-berechtigt), das prueft der Aufrufer.
+{%- enddoc -%}
+<details class="tp-verlege-schritte">
+  <summary>So läuft die Verlegung</summary>
+  <ol role="list">
+    <li><b>Beraten</b> im Geschäft in Oranienburg, am Telefon oder per WhatsApp</li>
+    <li><b>Aufmaß vor Ort</b> – wir messen Ihre Räume aus</li>
+    <li><b>Lieferung und Verlegung</b> durch unser eigenes Team in Berlin, Potsdam und bis ca. 50&nbsp;km um Oranienburg</li>
+  </ol>
+</details>
+
+{% stylesheet %}
+  .tp-verlege-schritte {
+    margin-top: 4px;
+    font-size: var(--tp-fs-sm);
+    line-height: 1.4;
+  }
+
+  .tp-verlege-schritte > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--tp-ink, #1f2328);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .tp-verlege-schritte > summary::-webkit-details-marker { display: none; }
+
+  .tp-verlege-schritte ol {
+    margin: 0 0 4px;
+    padding-left: 1.4em;
+    display: grid;
+    gap: 4px;
+    list-style: decimal;
+  }
+
+  .tp-verlege-schritte ol li::before { content: none; }
+{% endstylesheet %}

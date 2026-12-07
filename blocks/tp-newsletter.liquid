@@ -107,7 +107,8 @@
     }
   }
 
-  .tp-nl__input {
+  /* input. davor: Horizon setzt border-color mit input:not([type=checkbox]...) (hoehere Spezifitaet) */
+  input.tp-nl__input {
     flex: 1;
     min-height: 44px;
     padding: 0 14px;
@@ -115,8 +116,8 @@
     line-height: 1.2;
     color: var(--tp-ink, #1d1a17);
     background: #fff;
-    border: 1px solid var(--tp-line-2, #d5cec4);
-    border-radius: var(--tp-r, 10px);
+    border: 1px solid var(--tp-linie-eingabe, #857d74);
+    border-radius: var(--tp-r-knopf, 6px);
   }
 
   .tp-nl__input::placeholder {
@@ -136,7 +137,7 @@
     min-height: 44px;
     padding: 0 20px;
     border: 0;
-    border-radius: var(--tp-r, 10px);
+    border-radius: var(--tp-r-knopf, 6px);
     background: var(--tp-ink, #1d1a17);
     color: #fff;
     font-size: var(--tp-fs-md);
@@ -148,7 +149,7 @@
   }
 
   .tp-nl__button:hover {
-    background: #000;
+    background: var(--tp-ink-2, #4a443f);
   }
 
   .tp-nl__button:focus-visible {
@@ -157,7 +158,7 @@
   }
 
   .tp-nl__hinweis {
-    font-size: var(--tp-fs-xs);
+    font-size: var(--tp-fs-sm);
     line-height: 1.5;
     color: var(--tp-ink-2, #4a443f);
   }

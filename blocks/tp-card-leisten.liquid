@@ -15,10 +15,25 @@
   assign tp_cl_material = tp_cl_parts[0] | strip
   assign tp_cl_hoehe = tp_cl_parts[1] | strip
   assign tp_cl_farben = tp_cl_parts[2] | strip | plus: 0
+
+  # Einheit zum Preis (Service-Audit 06.12., Befund 9): "je Leiste, 2,4 m" nur, wenn die
+  # Variante eine Grundpreis-Messung in Metern traegt (Leistenlaenge aus Shopify); sonst nichts.
+  assign tp_cl_je = ''
+  assign tp_cl_mass = tp_cl_product.selected_or_first_available_variant.unit_price_measurement
+  if tp_cl_mass
+    assign tp_cl_einheit = tp_cl_mass.quantity_unit | downcase
+    if tp_cl_einheit == 'm' and tp_cl_mass.quantity_value > 0
+      capture tp_cl_laenge
+        render 'tp-zahl-de', zahl: tp_cl_mass.quantity_value
+      endcapture
+      assign tp_cl_je = 'je Leiste, ' | append: tp_cl_laenge | strip | append: ' m'
+    endif
+  endif
 -%}
 
 {%- if tp_cl_material != blank or tp_cl_hoehe != blank -%}
   <ul class="tp-card-leisten" {{ block.shopify_attributes }}>
+    {%- if tp_cl_je != blank -%}<li class="tp-card-leisten__je">{{ tp_cl_je }}</li>{%- endif -%}
     {%- if tp_cl_material != blank -%}<li>{{ tp_cl_material }}</li>{%- endif -%}
     {%- if tp_cl_hoehe != blank -%}<li>{{ tp_cl_hoehe }}</li>{%- endif -%}
     {%- if tp_cl_farben > 1 -%}<li>{{ tp_cl_farben }} Farben</li>{%- endif -%}
@@ -39,6 +54,11 @@
     font-size: var(--tp-fs-sm);
     line-height: 1.4;
     color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.72);
+  }
+
+  .tp-card-leisten .tp-card-leisten__je {
+    color: var(--tp-ink, #1d1a17);
+    font-weight: 600;
   }
 
   .tp-card-leisten li:not(:last-child)::after {

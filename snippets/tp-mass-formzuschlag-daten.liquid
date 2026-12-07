@@ -21,6 +21,10 @@
     "aktion_service"        true, wenn der Rabatt auch Kettelservice und Pauschale
                             trifft - damit zeigt der Konfigurator den Preis schon
                             nach Abzug (TPMass.aktionAbzugCent, Inhaber 2026-12-04).
+    "aktion_service_promille" Satz einer laufenden Aktion, die die Servicezeilen
+                            trifft, unabhaengig vom Produkt (snippets/tp-aktion-service,
+                            0 = keine): gilt, wenn der Teppich selbst nicht in der
+                            Aktion ist.
 
   Eigenes Snippet, weil der Block an der Grenze der LiquidComplexity steht.
 
@@ -33,9 +37,14 @@
   endcapture
   assign tmfz_aktion = tmfz_aktion | strip
   assign tmfz_teile = tmfz_aktion | split: '|'
+  capture tmfz_service
+    render 'tp-aktion-service'
+  endcapture
+  assign tmfz_service = tmfz_service | strip | plus: 0
 -%}
 "formzuschlag": {{ product.metafields.service.formzuschlag.value | json }},
 "formzuschlag_produkt": {% if tmfz_v %}{ "id": {{ tmfz_v.id | json }}, "price": {{ tmfz_v.price | json }}, "available": {{ tmfz_v.available | json }} }{% else %}null{% endif %},
 "aktion_laufend": {% if tmfz_aktion != blank %}true{% else %}false{% endif %},
 "aktion_promille": {{ tmfz_teile[2] | default: 0 | plus: 0 }},
 "aktion_service": {% if tmfz_teile[3] == 'ja' %}true{% else %}false{% endif %},
+"aktion_service_promille": {{ tmfz_service }},

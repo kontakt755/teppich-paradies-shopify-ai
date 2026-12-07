@@ -55,6 +55,8 @@
     {%- endcomment -%}
     {%- render 'tp-mobil' -%}
     {%- render 'tp-gestaltung' -%}
+    {%- comment -%} Dezente Bewegung (w-585): Einblenden, weicher Bildwechsel, Druckzustand. {%- endcomment -%}
+    {%- render 'tp-bewegung' -%}
     {%- comment -%} Einmal je Seite statt je Section (Audit 2026-11-11, Befund 5). Im Kopf: am Seitenende flackern Knoepfe (Uebergang von Grau auf Dunkel). {%- endcomment -%}
     {{ 'tp-startseite.css' | asset_url | stylesheet_tag }}
     {%- render 'tp-megamenu' -%}
@@ -147,6 +149,7 @@
       id="MainContent"
       class="content-for-layout"
       role="main"
+      tabindex="-1"
       data-page-transition-enabled="{{ settings.page_transition_enabled }}"
       data-product-transition="{{ settings.transition_to_main_product }}"
       data-template="{{ template }}"

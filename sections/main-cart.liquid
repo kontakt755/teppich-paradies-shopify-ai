@@ -42,6 +42,16 @@
 
       <div class="cart-page__items">
         {%- content_for 'block', id: 'cart-page-items', type: '_cart-products' %}
+        {%- unless cart.empty? -%}
+          {%- comment -%}
+            Shop Next Level, Paket 8: Unterlagen-Tipp und "So geht es weiter"
+            stehen unter den Artikeln im Seitenfluss statt in der Seitenspalte -
+            dort ueberdeckte die haftende Kasse sie.
+          {%- endcomment -%}
+          <div class="cart-page__fluss">
+            {%- render 'cart-summary', teil: 'fluss' -%}
+          </div>
+        {%- endunless -%}
       </div>
 
       {%- unless cart.empty? -%}
@@ -94,6 +104,22 @@
 
   .cart-page__title + .cart-page__items {
     margin-block-start: var(--margin-lg);
+  }
+
+  /* Hinweise unter den Artikeln: Lesebreite, kein eigener Kasten */
+  .cart-page__fluss {
+    display: grid;
+    gap: var(--tp-abstand-4, 16px);
+    max-width: 44rem;
+    margin-block: var(--tp-abstand-5, 24px) var(--tp-abstand-6, 32px);
+  }
+
+  .cart-page__fluss:not(:has(> *)) {
+    display: none;
+  }
+
+  .cart-page__fluss > * {
+    margin: 0;
   }
 
   @media screen and (min-width: 750px) {

@@ -1,0 +1,26 @@
+{% doc %}
+  Gibt die UVP der Ware je m2 in Cent aus, sonst 0: fuer Kettelteppiche aus Restrollen
+  (Tag sonderposten), deren Rolle (service.einfass_basis) die UVP als Vergleichspreis
+  traegt und fuer die tp-rabatt-sichtbar "uvp" meldet (Benutzer 2026-12-06). Am
+  Kettelprodukt selbst steht kein Vergleichspreis - sein Preis gilt je 0,01 m2 und
+  koennte eine UVP wie 49,95 nicht centgenau tragen.
+
+  @param {object} product - das Kettelprodukt
+{% enddoc %}
+{%- liquid
+  assign tuvb_cent = 0
+  if product.tags contains 'sonderposten'
+    assign tuvb_basis = product.metafields.service.einfass_basis.value
+    if tuvb_basis
+      capture tuvb_aktion
+        render 'tp-rabatt-sichtbar', product: tuvb_basis
+      endcapture
+      assign tuvb_aktion = tuvb_aktion | strip
+      assign tuvb_v = tuvb_basis.variants.first
+      if tuvb_aktion == 'uvp' and tuvb_v.compare_at_price > tuvb_v.price
+        assign tuvb_cent = tuvb_v.compare_at_price
+      endif
+    endif
+  endif
+  echo tuvb_cent
+-%}

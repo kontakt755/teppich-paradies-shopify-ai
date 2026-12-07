@@ -149,6 +149,12 @@ button { font: inherit; color: inherit; }
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font-size: .9rem; font-weight: 550; line-height: 1.2; }
 .btn:hover { background: var(--surface-2); }
+/* Links, die wie Knoepfe aussehen, tragen die Knopffarbe statt Link-Blau. Vorher war jeder
+   <a class="btn"> blau umrandet beschriftet und wurde an acht Stellen einzeln nachgezogen
+   (belege.css, heute.css, muster.css …). :where() haelt die Spezifitaet bei einer Klasse, damit
+   .btn-primary, .btn-ghost und .btn-danger weiter gewinnen. */
+.btn:where(a) { color: var(--text); }
+.btn:where(a):hover { text-decoration: none; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn-primary:hover { background: var(--accent); filter: brightness(1.08); }
@@ -332,8 +338,10 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 .row .vorbereitet-gruende { grid-column: 1 / -1; justify-content: flex-start; }
 .vorbereitet-stand { margin: 10px 0 0; }
 /* Zustaendigkeit (Inhaber 2026-12-03): wer dran ist, steht vor den Knoepfen; die eigene Karte faellt mit dem Akzent-Rand auf. */
+.vorbereitet-klartext { margin: 2px 0 4px; overflow-wrap: anywhere; }
 .vorbereitet-dran { font-size: .85rem; color: var(--text-2); overflow-wrap: anywhere; }
 .vorbereitet-dran.ich { color: var(--text); font-weight: 600; }
+.vorbereitet-dran.liegt { color: var(--warn); }
 .vorbereitet-zeile.ich { border-color: var(--accent); }
 .vorbereitet-rest summary { cursor: pointer; margin: 8px 0; font-size: .85rem; color: var(--text-2); }
 @media (max-width: 600px) {
@@ -638,12 +646,14 @@ table.tasks tr.in-group td:first-child { padding-left: 28px; }
   a[href]::after { content: none !important; }
 }
 
-/* Bestellliste (Bereich Kunden -> Bestellungen): dichte Tabelle am Rechner, Karten mobil. */
-.bq-table { display: block; }
+/* Bestellliste (Bereich Kunden -> Bestellungen): Karten je Kunde in jeder Fensterbreite.
+   Vorher Tabelle ab 1100 px - dadurch sah das breite App-Fenster anders aus als ein
+   schmaleres Chrome-Fenster (Inhaber 04.12.2026: ueberall die Kaesten). */
+.bq-table { display: none; }
 .kunden-table.bq-table { max-height: none; }
 /* Neun statt fuenfzehn Spalten passen auf einen normalen Bildschirm. */
 .bq-table table.tasks { min-width: 760px; }
-.bq-karten { display: none; }
+.bq-karten { display: flex; flex-direction: column; gap: 8px; }
 .bq-blaettern { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
 .bq-erledigt { margin-top: 16px; }
 .bq-erledigt > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
@@ -678,10 +688,6 @@ table.tasks tr.in-group td:first-child { padding-left: 28px; }
 .bq-fortschritt.erledigt { color: var(--text-2); font-weight: 400; }
 .bq-fehlt { color: var(--crit); font-size: .8rem; }
 .kunden-zeile.fertig { opacity: .68; }
-@media (max-width: 1100px) {
-  .bq-table { display: none; }
-  .bq-karten { display: flex; flex-direction: column; gap: 8px; }
-}
 
 /* Weitere Angaben in der aufgeklappten Bestellzeile - vorher eigene Spalten,
    die die Tabelle auf fuenfzehn Spalten trieben. */
@@ -1284,3 +1290,25 @@ table.tasks td { padding-top: 12px; padding-bottom: 12px; }
 /* Dienstupdate bleibt unabhaengig von der Ansicht und ihren Eingaben. */
 .dienstversion-leiste:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
 .dienstversion-leiste > span { min-width:0; overflow-wrap:anywhere; }
+
+/* Lexikon (Aufraeumen 06.12.2026) */
+/* Liste: die drei Aufkleber-Wege als eine leise Zeile unter der Suche. */
+.lex-aufkleber-zeile { margin: -4px 0 12px; }
+/* Bestelltabelle: die Seite scrollt, nicht die Tabelle (sonst schnitt die innere Hoehe Zeilen ab). */
+.lex-bestell-tabelle .table-scroll { max-height: none; overflow-y: visible; }
+.lex-gemeinsam { margin: 0 0 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.lex-gemeinsam div { display: inline; }
+.lex-gemeinsam b { color: var(--text-2); font-weight: 600; }
+/* Zweite Faktenzeile in der Produktkarte (frueher "Fuer das Kundengespraech"): ruhiger als die Eckdaten. */
+.lex-fakten-ruhig { border-top: 0; }
+.lex-fakten-ruhig dd { font-weight: 500; font-size: .9rem; }
+/* Musteraufkleber: Felder wie alle anderen Eingabefelder, Beschriftung klein darueber. */
+.lex-kopflinks { display: inline-flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+.lex-etiketten .lex-feldname { font-size: .78rem; color: var(--text-2); }
+.lex-etiketten .lex-etiketten-auswahl select,
+.lex-etiketten .lex-etiketten-auswahl input { font: inherit; font-size: .88rem; min-height: 42px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
+.lex-etiketten .lex-etiketten-auswahl select:focus,
+.lex-etiketten .lex-etiketten-auswahl input:focus { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
+.lex-etiketten-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lex-kopflinks .more, .lex-kopflinks .btn-link { font-size: .82rem; }
+.lex-etiketten .lex-etiketten-auswahl { margin-top: 10px; }

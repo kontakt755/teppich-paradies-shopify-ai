@@ -48,7 +48,8 @@
         "heading": "Nadelfilz-Teppichboden",
         "subheading": "Nadelfilz-Teppichboden für Keller, Hobbyraum, Büro und stark beanspruchte Flächen",
         "body": "<p>Nadelfilz – auch Nadelvlies genannt – ist ein technischer Teppichboden ohne klassischen Flor. Die verdichteten Fasern machen ihn besonders robust, formstabil und pflegeleicht.</p>",
-        "content_width": 1440,
+        "content_width": 1240,
+        "kompakt": true,
         "column_gap": 48,
         "image_radius": 14,
         "heading_size_desktop": 36,
@@ -56,7 +57,7 @@
         "subheading_size": 18,
         "body_size": 16,
         "feature_size": 16,
-        "accent_color": "#5f7562",
+        "accent_color": "#595959",
         "text_color": "#111111",
         "muted_color": "#8d8d8d",
         "background_color": "#ffffff",
@@ -1035,7 +1036,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1069,12 +1071,12 @@
               "type": "tp-card-specs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -1083,9 +1085,9 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       }
@@ -1203,7 +1205,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1237,10 +1240,6 @@
               "type": "tp-card-specs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_merkmale": {
               "type": "_tp-card-merkmale",
               "settings": {
@@ -1250,6 +1249,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -1258,9 +1261,9 @@
             "tp_card_sterne",
             "tp_card_merkmale",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       },
@@ -1339,7 +1342,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1373,10 +1377,6 @@
               "type": "tp-card-specs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_merkmale": {
               "type": "_tp-card-merkmale",
               "settings": {
@@ -1386,6 +1386,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -1394,9 +1398,9 @@
             "tp_card_sterne",
             "tp_card_merkmale",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       },
@@ -1475,7 +1479,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -1509,10 +1514,6 @@
               "type": "tp-card-specs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_merkmale": {
               "type": "_tp-card-merkmale",
               "settings": {
@@ -1522,6 +1523,10 @@
             "tp_card_sterne": {
               "type": "tp-card-sterne",
               "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -1530,9 +1535,9 @@
             "tp_card_sterne",
             "tp_card_merkmale",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_specs"
+            "tp_card_specs",
+            "tp_merken"
           ]
         }
       },

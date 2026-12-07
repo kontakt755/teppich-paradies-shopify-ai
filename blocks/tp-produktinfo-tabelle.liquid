@@ -66,12 +66,12 @@
     font-weight: {{ block.settings.key_font_weight }};
     color: {{ block.settings.key_text_color }};
     width: {{ block.settings.key_column_width }}%;
-    font-size: {{ block.settings.key_font_size }}px;
+    font-size: var(--tp-fs-sm);
   }
 
   .ai-product-info-table__value-{{ ai_gen_id }} {
     color: {{ block.settings.value_text_color }};
-    font-size: {{ block.settings.value_font_size }}px;
+    font-size: var(--tp-fs-sm);
   }
 
   @media screen and (max-width: 749px) {
@@ -117,6 +117,43 @@
     margin-top: 4px;
     font-size: var(--tp-fs-sm);
     font-weight: 400;
+  }
+
+  /* Shop Next Level, Paket 7: dichte Tabelle. Die Zeilen waren 55 bis 100 px
+     hoch und der Wert stand ueber die volle Seitenbreite weit vom Namen. Die
+     Tabelle endet jetzt nach 760 px, die Zeilen sind flacher; die Spaltenbreite
+     aus den Block-Einstellungen bleibt. */
+  .ai-product-info-table-{{ ai_gen_id }} {
+    max-width: min(100%, 760px);
+  }
+
+  .ai-product-info-table__key-{{ ai_gen_id }},
+  .ai-product-info-table__value-{{ ai_gen_id }} {
+    padding-block: 10px;
+    line-height: 1.4;
+  }
+
+  .tp-pit-lexikon-{{ ai_gen_id }} {
+    margin-top: 2px;
+  }
+
+  @media screen and (max-width: 749px) {
+    .ai-product-info-table__key-{{ ai_gen_id }} {
+      padding-bottom: 2px;
+    }
+
+    .ai-product-info-table__value-{{ ai_gen_id }} {
+      padding-top: 0;
+      text-align: left;
+      overflow-wrap: break-word;
+    }
+
+    /* Handy: Bezeichnung und Wert stehen untereinander, die Bezeichnung als
+       kleine graue Zeile, damit lange Werte nicht dreizeilig neben ihr brechen. */
+    .ai-product-info-table__key-{{ ai_gen_id }} {
+      color: var(--tp-muted, #595959);
+      font-weight: 500;
+    }
   }
 {% endstyle %}
 
@@ -343,7 +380,7 @@ Rückenausstattung::ruecken
       {% endif %}
     {% endfor %}
 
-    {% if tp_pit_rw_count > 0 %}
+    {% if tp_pit_rw_count > 0 and block.settings.hide_rollenbreite != true %}
       <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
         <td class="ai-product-info-table__key-{{ ai_gen_id }}">Rollenbreite</td>
         <td class="ai-product-info-table__value-{{ ai_gen_id }}">
@@ -462,13 +499,20 @@ Rückenausstattung::ruecken
       "default": "#000000"
     },
     {
+      "type": "checkbox",
+      "id": "hide_rollenbreite",
+      "label": "Zeile Rollenbreite ausblenden",
+      "info": "Sinnvoll, wenn die Breite direkt darüber im Variantenwähler steht (Läufer).",
+      "default": false
+    },
+    {
       "type": "header",
       "content": "Typografie"
     },
     {
       "type": "range",
       "id": "key_font_size",
-      "label": "Schriftgröße Bezeichnung",
+      "label": "Schriftgröße Bezeichnung (ohne Wirkung, Skala --tp-fs-sm)",
       "min": 12,
       "max": 20,
       "step": 1,
@@ -490,7 +534,7 @@ Rückenausstattung::ruecken
     {
       "type": "range",
       "id": "value_font_size",
-      "label": "Schriftgröße Wert",
+      "label": "Schriftgröße Wert (ohne Wirkung, Skala --tp-fs-sm)",
       "min": 12,
       "max": 20,
       "step": 1,

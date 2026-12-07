@@ -3,10 +3,12 @@
   Test nur auf diesen zwei Kategorien, damit Vorher/Nachher messbar bleibt.
   Gibt "ja" aus, wenn die aktuelle Kategorie dazugehoert, sonst nichts.
   Aufruf: {%- capture x -%}{%- render 'tp-mobil-kompakt' -%}{%- endcapture -%}
+  Seit 06.12.2026 auch die drei Raum-Kategorien (Schlafzimmer, Wohnzimmer, Kinderzimmer): ihre langen Einleitungen standen ungekuerzt.
+  Dazu die Typ-Unterkategorien (Hochflor ... Buero): dort greift nur die kompakte Preisklassen-Zeile am Handy.
   Weitere Kategorien erst nach der Auswertung (Handle in die Zeile unten).
   Die Vorwerk-Kategorie teilt ihre Vorlage mit JAB, deshalb gilt hier das Handle
   und nicht die Vorlage.
 {%- endcomment -%}
 {%- case collection.handle -%}
-  {%- when 'teppichboden', 'vorwerk-teppichboden' -%}ja
+  {%- when 'teppichboden', 'vorwerk-teppichboden', 'teppichboden-schlafzimmer', 'teppichboden-wohnzimmer', 'teppichboden-kinderzimmer', 'teppichboden-hochflor', 'teppichboden-mittelflor', 'teppichboden-kurzflor', 'teppichboden-velours', 'teppichboden-schlinge', 'teppichboden-wolle', 'teppichboden-sisal', 'teppichboden-nadelvlies', 'teppichboden-buero-gewerbe' -%}ja
 {%- endcase -%}

@@ -4,6 +4,8 @@
  *
  *   npm run -s zahlung:sammeldatei                # Probelauf: schreibt nur die Pruefliste
  *   npm run -s zahlung:sammeldatei -- --schreiben # schreibt Sammeldatei und merkt die Rechnungen vor
+ *   npm run -s zahlung:sammeldatei -- --auto      # Dienst (Benutzer 04.12.2026): Entwurf, Datei erst nach Freigabe im Control Center
+ *                                                 # (Ablauf: operations/lib/zahlung-freigabe.mjs); --mail legt eine A4-Druckliste bei
  *
  * Liest die Manifeste und XML-Rechnungen aus belege-archiv (belege:monat) und den Kontoauszug-Export
  * aus laden-entlastung-2026-11/bank-export/ (CSV, CAMT.053 oder die PDF-Umsatzuebersicht; CSV ist besser,
@@ -18,7 +20,8 @@
  * zahlungen/vorgemerkt.json: Rechnungen, die schon in einer Sammeldatei stehen. Wurde eine Datei
  * nicht freigegeben, die Eintraege mit ihrem Dateinamen dort von Hand loeschen.
  * zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege ohne Zahlung (Anschreiben, eigene Rechnung).
- * Kontoauszug: der Commerzbank-CSV-Export des eigenen Kontos wird aus ~/Downloads geholt; mehrere
+ * Kontoauszug: der Commerzbank-CSV-Export des eigenen Kontos wird aus ~/Downloads geholt oder kommt per
+ * Telegram (operations/lib/auszug-telegram.mjs, seit 04.12.2026); mehrere
  * Exporte werden zusammengefuehrt, eine Luecke oder unlesbare Buchung sperrt die Datei. Ein neuer Export
  * ist freiwillig (Benutzer 20.11.2026): was nach der letzten Buchung bezahlt wurde, kennt die Vormerkliste,
  * deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
@@ -37,6 +40,9 @@ import { auszugLesen } from '../lib/belege-bank.mjs';
 import { konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
+import { auswahlSchluessel, drucklisteHtml, liesEntwurf, schreibeEntwurf, laufWoche, berlin, auszugZuAlt, entwurfAus, euro } from '../lib/zahlung-freigabe.mjs';
+import { freigabeNummer, liesAbgehakt } from '../lib/freigabe-liste.mjs';
+import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 
 const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
 // Reine PDF-Rechnungen erst ab hier: aeltere sind ueber die Bank bezahlt worden, bevor es die Datei gab.
@@ -181,7 +187,7 @@ function bankLesen(privat, pdf, heute, { iban, downloads }) {
 }
 
 /** @returns zahlen fuer die Ausgabe (keine Namen, keine IBAN) */
-export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText }) {
+export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText, liste: listeSchreiben = true, nurWenn = null }) {
   const ordner = path.join(privat, 'zahlungen');
   const konfigPfad = path.join(ordner, 'konfiguration.json');
   if (!fs.existsSync(konfigPfad)) throw new Error(`Konfiguration fehlt: ${konfigPfad} (Aufbau steht im Kopf des Skripts)`);
@@ -197,6 +203,9 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
 
   // Uhrzeit im Namen: zwei Laeufe am selben Tag ueberschreiben sich nicht und haben eigene Kennungen.
   const stempel = `${heute}-${jetzt.toISOString().slice(11, 19).replace(/:/g, '')}`;
+  // Freigabe (Benutzer 04.12.2026): Datei nur, wenn die Auswahl noch genau dem freigegebenen Entwurf entspricht.
+  const abweichung = Boolean(nurWenn) && auswahlSchluessel(auswahl.zeilen).join('\n') !== [...nurWenn].sort().join('\n');
+  if (abweichung) schreiben = false;
   const pain = schreiben ? painBauen({ zeilen: auswahl.zeilen, konfig, heute, kennung: `TP-${stempel.replace(/-/g, '')}` }) : null;
   const datei = pain ? `sammeldatei-${stempel}.xml` : null;
   const zahlen = auswahl.zeilen.filter(z => z.status === 'zahlen');
@@ -212,14 +221,17 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
     fs.renameSync(temp, vorgemerktPfad);
     fs.writeFileSync(path.join(ordner, datei), pain.xml, { mode: 0o600, flag: 'wx' });
   }
-  fs.writeFileSync(path.join(ordner, liste), pruefliste({ auswahl, abgleich, datei, andere, vorStart, pdfAb: PDF_AB, summeCent, fazit: lastschriftFazit({ buchungen: abgleich.liste, konfig, heute }) }), { mode: 0o600 });
+  if (listeSchreiben || schreiben) fs.writeFileSync(path.join(ordner, liste), pruefliste({ auswahl, abgleich, datei, andere, vorStart, pdfAb: PDF_AB, summeCent, fazit: lastschriftFazit({ buchungen: abgleich.liste, konfig, heute }) }), { mode: 0o600 });
 
   const status = {};
   for (const z of auswahl.zeilen) status[z.status] = (status[z.status] || 0) + 1;
-  return {
+  const ergebnis = {
     lauf: heute, naechsterLauf: auswahl.naechster, schreiben, bezahltAbgleich: abgleich.moeglich, auszugAktuell: abgleich.aktuell, bankDateienNichtLesbar: abgleich.fehler, bankZeilenNichtLesbar: abgleich.zeilenNichtLesbar, bankLuecke: abgleich.luecke, bankAusDownloads: abgleich.ausDownloads,
-    zahlungen: zahlen.length, summe: summeCent / 100, status, andereLieferanten: andere, pdfVorStart: vorStart, ordner, pruefliste: liste, datei,
+    zahlungen: zahlen.length, summe: summeCent / 100, status, andereLieferanten: andere, pdfVorStart: vorStart, ordner, pruefliste: liste, datei, auszugBis: abgleich.bis, ...(abweichung ? { abweichung } : {}),
   };
+  // Nicht in der Ausgabe (Namen): fuer Entwurf und Druckliste. Nicht aufzaehlbar, JSON.stringify laesst es weg.
+  Object.defineProperty(ergebnis, 'zeilen', { value: auswahl.zeilen, enumerable: false });
+  return ergebnis;
 }
 
 const PYTHON = process.env.TP_ANALYSE_PYTHON || path.join(os.homedir(), '.venvs', 'analyse', 'bin', 'python');
@@ -252,22 +264,107 @@ export async function laufMailen({ privat, ergebnis, senden = sendeMail, pruefen
   const text = pruef ? `${pruef.frei ? '' : 'Der Zwischenprüfer hat Fehler gefunden: diese Datei NICHT hochladen.\n\n'}${inhalt.text}\n\n${pruef.bericht}` : inhalt.text;
   const anhaenge = [{ name: ergebnis.pruefliste, typ: 'text/csv', inhalt: liste }];
   if (ergebnis.datei) anhaenge.unshift({ name: ergebnis.datei, typ: 'application/xml', inhalt: fs.readFileSync(path.join(ordner, ergebnis.datei)) });
+  if (ergebnis.druckliste) anhaenge.push({ name: ergebnis.druckliste, typ: ergebnis.druckliste.endsWith('.pdf') ? 'application/pdf' : 'text/html', inhalt: fs.readFileSync(path.join(ordner, ergebnis.druckliste)) });
   await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [konfig.mailAn], betreff, text, anhaenge });
   return `gesendet an ${konfig.mailAn}`;
+}
+
+/**
+ * Druckliste A4 neben die Datei legen (Benutzer 04.12.2026). PDF ueber WeasyPrint; fehlt es, die HTML-Datei
+ * (laesst sich im Browser drucken). @returns Dateiname im Ordner zahlungen/ oder null
+ */
+export function drucklisteSchreiben(privat, ergebnis, { weasyprint = process.env.TP_WEASYPRINT || '/opt/homebrew/bin/weasyprint' } = {}) {
+  if (!ergebnis.datei || !ergebnis.zeilen) return null;
+  const ordner = path.join(privat, 'zahlungen');
+  const basis = ergebnis.datei.replace(/^sammeldatei-/, 'druckliste-').replace(/\.xml$/, '');
+  const htmlPfad = path.join(ordner, `${basis}.html`);
+  fs.writeFileSync(htmlPfad, drucklisteHtml({ zeilen: ergebnis.zeilen, lauf: ergebnis.lauf, datei: ergebnis.datei, summe: ergebnis.summe }), { mode: 0o600 });
+  const r = spawnSync(weasyprint, [htmlPfad, path.join(ordner, `${basis}.pdf`)], { encoding: 'utf8', timeout: 120_000 });
+  if (r.status === 0 && fs.existsSync(path.join(ordner, `${basis}.pdf`))) { fs.rmSync(htmlPfad); return `${basis}.pdf`; }
+  return `${basis}.html`;
+}
+
+/** Taegliche Erinnerung an den fehlenden Kontoauszug nur in diesem Stundenfenster (Berlin). */
+export const ERINNERUNG_AB_STUNDE = 9;
+export const ERINNERUNG_BIS_STUNDE = 19;
+
+async function telegram(privat, text, senden) {
+  const t = leseTelegram(privat);
+  if (!t.ok) return `kein Telegram: ${t.grund}`;
+  try { await senden({ token: t.token, chatId: t.chatId, text: t.link ? `${text}\n${t.link}` : text }); return 'Telegram gesendet'; } catch (e) { return `Telegram-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
+}
+
+/**
+ * Stuendlicher Lauf mit Freigabe (Benutzer 04.12.2026), Ablauf im Kopf von operations/lib/zahlung-freigabe.mjs.
+ * Telegram nennt nur Zahlen.
+ */
+export async function autoLauf({ privat, jetzt = new Date(), downloads = null, lauf = sammelLauf, mailen = laufMailen, telegramSenden = sendeTelegram, druck = drucklisteSchreiben }) {
+  const woche = laufWoche(jetzt);
+  const { tag: heute, wochentag, stunde } = berlin(jetzt);
+  const alt = liesEntwurf(privat);
+  const aktuell = alt && alt.woche === woche ? alt : null;
+  if (aktuell && ['versendet', 'verworfen'].includes(aktuell.stand)) return { schritt: 'nichts', stand: aktuell.stand };
+  // Vor dem ersten Freitag 10 Uhr dieser Lauf-Woche nichts Neues; laufWoche springt erst dann um.
+  const faellig = wochentag !== 5 || stunde >= 10;
+  if (!aktuell && !faellig) return { schritt: 'nichts', grund: 'noch nicht faellig' };
+
+  if (aktuell?.stand === 'wartet-freigabe') {
+    const haken = liesAbgehakt(privat)[freigabeNummer('zahlung', aktuell.id)];
+    if (haken?.status === 'nicht-noetig') { schreibeEntwurf(privat, { ...aktuell, stand: 'verworfen', am: jetzt.toISOString() }); return { schritt: 'verworfen' }; }
+    if (haken?.status === 'erledigt') {
+      const ergebnis = lauf({ privat, schreiben: true, jetzt, downloads, nurWenn: aktuell.schluessel });
+      if (!ergebnis.abweichung && ergebnis.datei) {
+        ergebnis.druckliste = druck(privat, ergebnis);
+        try { ergebnis.mail = await mailen({ privat, ergebnis }); } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; }
+        schreibeEntwurf(privat, { ...aktuell, stand: 'versendet', am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail });
+        ergebnis.telegram = await telegram(privat, `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`, telegramSenden);
+        return { schritt: 'versendet', ...ergebnis };
+      }
+      // Seit dem Entwurf hat sich etwas geaendert (neue Rechnung, Zahlung im Auszug): neuer Entwurf, neue Freigabe.
+    } else {
+      return { schritt: 'wartet', id: aktuell.id };
+    }
+  }
+
+  const ergebnis = lauf({ privat, schreiben: false, jetzt, downloads, liste: false });
+  const auszugFehlt = auszugZuAlt(ergebnis.auszugBis, heute);
+  const neu = entwurfAus({ woche, ergebnis, zeilen: ergebnis.zeilen, jetzt, auszugFehlt });
+  const auszugBitte = `bitte Commerzbank-Umsätze als CSV hier im Chat senden oder in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`;
+  if (aktuell && aktuell.id === neu.id && aktuell.stand === neu.stand) {
+    // Fehlt der Auszug weiter: einmal am Tag erinnern (Benutzer 04.12.2026), nur tagsueber.
+    const erinnern = aktuell.stand === 'auszug-fehlt' && aktuell.erinnertAm !== heute && stunde >= ERINNERUNG_AB_STUNDE && stunde < ERINNERUNG_BIS_STUNDE;
+    schreibeEntwurf(privat, { ...aktuell, geprueftAm: jetzt.toISOString(), auszugBis: neu.auszugBis, ...(erinnern ? { erinnertAm: heute } : {}) });
+    if (erinnern) return { schritt: 'erinnert', stand: aktuell.stand, telegram: await telegram(privat, `Erinnerung Sammelüberweisung: Kontoauszug fehlt noch – ${auszugBitte}`, telegramSenden) };
+    return { schritt: 'unveraendert', stand: aktuell.stand };
+  }
+  schreibeEntwurf(privat, auszugFehlt ? { ...neu, erinnertAm: heute } : neu);
+  // Nichts zu zahlen: keine Karte, keine Nachricht; der naechste Lauf prueft wieder (neue Rechnungen).
+  if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
+  const text = auszugFehlt
+    ? `Sammelüberweisung: Kontoauszug fehlt – ${auszugBitte}`
+    : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Control Center → Freigaben.`;
+  return { schritt: neu.stand, id: neu.id, zahlungen: neu.zahlungen, summe: neu.summe, telegram: await telegram(privat, text, telegramSenden) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const args = process.argv.slice(2);
-    const fremd = args.filter(a => !['--schreiben', '--mail'].includes(a));
-    if (fremd.length) throw new Error(`Unbekanntes Argument: ${fremd.join(' ')} (erlaubt: --schreiben, --mail)`);
+    const fremd = args.filter(a => !['--schreiben', '--mail', '--auto'].includes(a));
+    if (fremd.length) throw new Error(`Unbekanntes Argument: ${fremd.join(' ')} (erlaubt: --schreiben, --mail, --auto)`);
     const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
-    const ergebnis = sammelLauf({ privat, schreiben: args.includes('--schreiben'), downloads: path.join(os.homedir(), 'Downloads') });
-    // Die Mail ist Zugabe: scheitert sie, bleibt der Lauf gueltig, aber der Exit-Code meldet es.
-    if (args.includes('--mail')) {
-      try { ergebnis.mail = await laufMailen({ privat, ergebnis }); } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; process.exitCode = 1; }
+    if (args.includes('--auto')) {
+      const r = await autoLauf({ privat, downloads: path.join(os.homedir(), 'Downloads') });
+      console.log(JSON.stringify(r, null, 1));
+      if (/FEHLER/.test(String(r.mail || ''))) process.exitCode = 1;
+    } else {
+      const ergebnis = sammelLauf({ privat, schreiben: args.includes('--schreiben'), downloads: path.join(os.homedir(), 'Downloads') });
+      // Die Mail ist Zugabe: scheitert sie, bleibt der Lauf gueltig, aber der Exit-Code meldet es.
+      if (args.includes('--mail')) {
+        ergebnis.druckliste = drucklisteSchreiben(privat, ergebnis);
+        try { ergebnis.mail = await laufMailen({ privat, ergebnis }); } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; process.exitCode = 1; }
+      }
+      console.log(JSON.stringify(ergebnis, null, 1));
     }
-    console.log(JSON.stringify(ergebnis, null, 1));
   } catch (e) {
     console.error(String(e?.message || e));
     process.exitCode = 1;

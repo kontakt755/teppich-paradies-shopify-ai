@@ -1,0 +1,130 @@
+{% doc %}
+  Dezente Bewegung (w-585, Benutzer 06.12.2026): nur opacity und
+  translate/scale, kurze Dauern, Kurve und Dauern aus tp-gestaltung
+  (--tp-kurve, --tp-dauer-*). Eingebunden ueber eine Zeile in
+  layout/theme.liquid; die Zeile zu entfernen nimmt alles zurueck.
+
+  1. Einblenden beim Scrollen (nur Startseite und Kategorien): Abschnitte
+     und Produktkarten, die beim Laden ganz unterhalb des ersten Bildschirms
+     liegen, blenden beim Hereinscrollen kurz ein. Nichts im ersten
+     Bildschirm wird je versteckt (LCP), ohne JavaScript bleibt alles
+     sichtbar, translate verschiebt kein Layout (CLS 0). Abschnitte mit
+     Eingabefeldern (Finder, Rechner) bewegen sich nie.
+  2. Weicher Bildwechsel: window.tpBildWechsel(el) blendet ein Galeriebild
+     nach dem Farbwechsel kurz auf (assets/media-gallery.js,
+     blocks/color-swatch-picker.liquid).
+  3. Druckzustand an Knoepfen und am Musterlink der Karten. Der Knopf
+     "In den Warenkorb" hat seinen eigenen (Horizon, mit Haekchen).
+
+  "Bewegung reduzieren" im System schaltet alles ab: das Skript startet
+  dann nicht, und tp-gestaltung kuerzt alle Uebergaenge auf 0,01 ms.
+{% enddoc %}
+
+<style>
+  /* 1. Einblenden */
+  html.tp-einblenden [data-tp-einblenden='wartet'] {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  html.tp-einblenden [data-tp-einblenden='da'] {
+    transition: opacity var(--tp-dauer-3, 320ms) var(--tp-kurve, ease-out),
+      translate var(--tp-dauer-3, 320ms) var(--tp-kurve, ease-out);
+    transition-delay: var(--tp-einblenden-verzug, 0ms);
+  }
+
+  /* 2. Weicher Bildwechsel: von 40 % statt 0, damit kein weisser Blitz entsteht */
+  @keyframes tp-bild-ein {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+  }
+  .tp-bild-wechsel {
+    animation: tp-bild-ein var(--tp-dauer-2, 200ms) var(--tp-kurve, ease-out);
+  }
+
+  /* 3. Druckzustand. Uebergaenge von base.css (.button) bleiben, scale kommt dazu;
+     der Warenkorb-Knopf behaelt seinen eigenen Ablauf. */
+  .button:not(.add-to-cart-button, .button-unstyled),
+  .button-secondary:not(.add-to-cart-button, .button-unstyled) {
+    transition: color var(--animation-speed) var(--animation-easing),
+      box-shadow var(--animation-speed) var(--animation-easing),
+      background-color var(--animation-speed) var(--animation-easing),
+      scale var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out);
+  }
+  .tp-card-actions__sample {
+    transition: background-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out),
+      scale var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out);
+  }
+  :is(.button, .button-secondary):not(.add-to-cart-button, .button-unstyled, [disabled], [aria-disabled='true']):active,
+  .tp-card-actions__sample:active {
+    scale: 0.97;
+  }
+</style>
+
+<script>
+  (function () {
+    var still = !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* 2. Weicher Bildwechsel */
+    window.tpBildWechsel = function (el) {
+      if (still || !el) return;
+      el.classList.remove('tp-bild-wechsel');
+      void el.offsetWidth;
+      el.classList.add('tp-bild-wechsel');
+      el.addEventListener('animationend', function () { el.classList.remove('tp-bild-wechsel'); }, { once: true });
+    };
+
+    /* 1. Einblenden: nur Startseite und Kategorien */
+    {%- if request.page_type == 'index' or request.page_type == 'collection' %}
+    if (still || !('IntersectionObserver' in window) || location.hash) return;
+    var nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+    if (nav && nav.type === 'back_forward') return;
+    document.documentElement.classList.add('tp-einblenden');
+
+    function ziele() {
+      var main = document.getElementById('MainContent') || document.querySelector('main');
+      var liste = [];
+      if (!main) return liste;
+      main.querySelectorAll(':scope > .shopify-section').forEach(function (abschnitt) {
+        if (abschnitt.querySelector('.product-grid')) {
+          abschnitt.querySelectorAll('.product-grid__item').forEach(function (karte) { liste.push(karte); });
+        } else if (!abschnitt.querySelector('input, select, textarea')) {
+          liste.push(abschnitt);
+        }
+      });
+      return liste;
+    }
+
+    function start() {
+      var hoehe = window.innerHeight;
+      // Erst alles messen, dann schreiben: ein Layout-Durchgang.
+      var unten = ziele().filter(function (el) {
+        var r = el.getBoundingClientRect();
+        return r.height > 0 && r.top > hoehe;
+      });
+      if (!unten.length) return;
+      var beobachter = new IntersectionObserver(function (eintraege) {
+        var n = 0;
+        eintraege.forEach(function (eintrag) {
+          if (!eintrag.isIntersecting) return;
+          var el = eintrag.target;
+          beobachter.unobserve(el);
+          el.style.setProperty('--tp-einblenden-verzug', Math.min(n++, 4) * 50 + 'ms');
+          el.setAttribute('data-tp-einblenden', 'da');
+          // Danach wieder ohne Zusatz: eigene Uebergaenge der Karte gelten wieder.
+          setTimeout(function () {
+            el.removeAttribute('data-tp-einblenden');
+            el.style.removeProperty('--tp-einblenden-verzug');
+          }, 700);
+        });
+      }, { rootMargin: '0px 0px -40px 0px' });
+      unten.forEach(function (el) {
+        el.setAttribute('data-tp-einblenden', 'wartet');
+        beobachter.observe(el);
+      });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+    {%- endif %}
+  })();
+</script>

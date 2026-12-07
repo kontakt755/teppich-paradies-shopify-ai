@@ -128,7 +128,7 @@ html.tp-bf-offen { overflow: hidden; }
 .tp-bf-zimmer legend { padding: 0; margin: 0 0 10px; font-weight: 700; font-size: var(--font-size--md); }
 .tp-bf-zimmer legend span { font-weight: 400; color: var(--tp-muted, #595959); }
 .tp-bf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.tp-bf-chip { display: inline-flex; align-items: center; min-height: 42px; padding: 0 16px; border-radius: 999px; font-size: var(--font-size--md); }
+.tp-bf-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: var(--font-size--md); }
 
 /* Fusszeile mit dem naechsten Schritt: bleibt beim Scrollen sichtbar */
 .tp-bf-fuss {
@@ -171,7 +171,7 @@ html.tp-bf-offen { overflow: hidden; }
 .tp-bf-preise { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; min-height: 88px; }
 .tp-bf-preise[aria-busy='true'] { min-height: 88px; }
 .tp-bf-preis { display: grid; align-content: start; gap: 2px; padding: 12px 34px 12px 14px; }
-.tp-bf-preis__stufe { font-weight: 700; font-size: var(--font-size--lg); line-height: 1.25; white-space: nowrap; }
+.tp-bf-preis__stufe { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--font-size--lg); line-height: 1.25; white-space: nowrap; }
 .tp-bf-preis__raum { font-size: var(--font-size--sm); color: var(--tp-ink-2, #4a443f); }
 .tp-bf-preis__zahl { font-size: var(--font-size--xs); color: var(--tp-muted, #595959); }
 .tp-bf-zaehler { margin: 16px 0 0; min-height: 1.45em; color: var(--tp-green, #2f7a4c); font-weight: 600; }
@@ -180,7 +180,7 @@ html.tp-bf-offen { overflow: hidden; }
 
 /* Ergebnis */
 .tp-bf-auswahl { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 10px 0 0; padding: 0; }
-.tp-bf-chip--aendern { min-height: 36px; padding: 0 12px 0 14px; gap: 6px; font-size: var(--font-size--sm); background: var(--tp-bg-2, #f6f2ec); border-color: var(--tp-line, #e6e0d8); }
+.tp-bf-chip--aendern { min-height: 44px; padding: 0 12px 0 14px; gap: 6px; font-size: var(--font-size--sm); background: var(--tp-bg-2, #f6f2ec); border-color: var(--tp-line, #e6e0d8); }
 .tp-bf-chip--aendern::after {
   content: ''; width: 14px; height: 14px; opacity: 0.7;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1a17' stroke-width='2'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16v4z'/%3E%3C/svg%3E") center / contain no-repeat;

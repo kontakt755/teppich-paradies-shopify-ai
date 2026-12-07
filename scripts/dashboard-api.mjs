@@ -20,6 +20,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { musterAutomatikLauf, musterAutomatikAnzeige } from '../operations/lib/muster-bestellautomatik.mjs';
+import { zuschnittBittenLauf } from '../operations/lib/zuschnitt-bitte.mjs';
 import { vorbereitungStand } from '../operations/lib/bestellvorbereitung.mjs';
 import { arbeitsstand } from '../operations/lib/arbeitsstand.mjs';
 import { routinenStand } from '../operations/lib/routinen.mjs';
@@ -32,15 +33,19 @@ import { normalizeTask, requirementsFor, labelChangesFor, mitBlockerAbschnitt, S
 import { texteAusMarkdown, musterKurz, musterNachfassen, nachfragenBuendeln, adresseGesperrt, mitMusterListe, fuelleText, platzhalterFrei, vorlageFuer, STUFE_LABEL, NICHT_VERFUEGBAR_VORLAGE } from '../docs/ai-dashboard/lib/muster-nachfassen.mjs';
 import { kundeInformiertAus } from '../docs/ai-dashboard/lib/auftrags-ablauf.mjs';
 import { grenzeFuer } from '../docs/ai-dashboard/lib/datenstand.mjs';
-import { postfachPfad, stopplistePfad, versandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
+import { postfachPfad, stopplistePfad, versandPfad, lieferterminVersandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
 import { postfachAbgleich } from '../operations/lib/nachfass-antworten.mjs';
 import { sendeMail as smtpSenden, adresse } from '../operations/lib/smtp.mjs';
 import { toIssueRecord } from './build-dashboard-data.mjs';
 import { aufbereiten } from '../operations/lib/bestelluebersicht.mjs';
 import { ladeExport } from '../operations/scripts/bestelluebersicht.mjs';
+const BEWERTUNGSKARTEN = [
+  { schluessel: 'bewertungskarte-a6', titel: 'Bewertungskarte A6', datei: 'bewertungskarte-a6.pdf' },
+  { schluessel: 'bewertungskarte-4-auf-a4', titel: 'Bewertungskarte 4× auf A4', datei: 'bewertungskarte-4-auf-a4.pdf' },
+];
 import { ratgeberFuerBestellung, ratgeberHtml, kurzTitel as ratgeberKurzTitel, RATGEBER, ORDNER as RATGEBER_ORDNER } from '../domains/shopify/ratgeber-pdf/vorlage.mjs';
 import { BlattFehler, anzeigename as blattName, bewertungText, blaetterHtml, istNah, musterZiel, whatsappNummer } from '../domains/shopify/muster-begleitblatt/vorlage.mjs';
-import { auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
+import { BELEG_ACTOR, auftragsstatusPfad, leseAlle as leseAuftragsstatus, schreibeAlle as schreibeAuftragsstatus, setzeStatus, setzeStatusPositionen, bereiteStatusPositionenVor, oeffneWieder, setzeZurueckAufOffen, vermerkeShopifyVersand, vermerkeDirektversand, setzeHerstellerVersand, setzeSelbstversand, entscheideVersandvorschlag, nimmBelegvermerkZurueck, STATUS_ORDER, UEBER_WERTE, SELBST_SCHRITTE, AuftragsstatusFehler, positionKey } from '../operations/lib/auftragsstatus.mjs';
 import { lagerwarePfad, leseLagerware, markiereLagerware, LagerwareFehler } from '../operations/lib/lagerware.mjs';
 import { lieferwegVon, istLagerware } from '../docs/ai-dashboard/lib/lieferweg.mjs';
 import { erledigtMitMailMoeglich } from '../docs/ai-dashboard/lib/versand.mjs';
@@ -52,6 +57,8 @@ import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn,
 import { musterSchluessel, lagerGedeckt, musterlagerPfad, leseLager, einlagern as lagerEinlagern, aendern as lagerAendern, entfernen as lagerEntfernen, wendeLagerAn, festzuschreiben as lagerFestzuschreiben, farbenFuer as lagerFarbenFuer, vorschlaege as lagerVorschlaege, kurzTitel as lagerKurzTitel, LAGER_ARTEN, ZAEHLBAR as LAGER_ZAEHLBAR, MUSTER_GROESSE, KNAPP_AB as LAGER_KNAPP_AB, PROBESTUECK_PREIS, wartetAufLieferant as lagerWartetAufLieferant, sofortLieferbar as lagerSofortLieferbar, freiJeSchluessel as lagerFreiJeSchluessel, ersatzAusLager as lagerErsatzAusLager, lieferantJeSchluessel as lagerLieferantJeSchluessel, lieferantVonEintrag as lagerLieferantVon, MusterlagerFehler } from '../operations/lib/musterlager.mjs';
 import { abgleichIndex as resteIndex, sucheBeiAC as resteSucheBeiAC, acTrefferFuer as resteAcTreffer, RESTE_GRUPPEN, RESTE_LIEFERANTEN } from '../operations/lib/reste.mjs';
 import { auftragsverlaufPfad, leseVerlauf, bereiteEreignisVor, schreibeVerlauf, zeitleistenFuerModell, dringendsterSchritt, setzbareSchritte, kettelwegText, SCHRITT_WERTE, SCHRITT_LABEL, ERGEBNIS_SCHRITTE, AuftragsverlaufFehler } from '../operations/lib/auftragsverlauf.mjs';
+import { absagenPfad as musterAbsagenPfad, leseAbsagen as leseMusterAbsagen } from '../operations/lib/muster-absagen.mjs';
+import { packstationNachziehen as musterEntwurfPackstation } from '../operations/lib/muster-entwurf.mjs';
 import { norm as sperrSku, mustersperrePfad, leseSperren, haengeAn as sperreAnhaengen, ereignis as sperrEreignis, stand as sperrStand, schonErledigt as sperreSchonErledigt, adminLink as sperrAdminLink, pruefeRechte as pruefeSperrRechte, rechtFehltText as sperrRechtFehlt, sperreImShop, freigebenImShop, GRUND as SPERR_GRUND, MustersperreFehler } from '../operations/lib/mustersperre.mjs';
 import { sucheKunden, kontaktPasst, kundenListenEintrag, findeKunde, alleKunden, kundenIndex, offeneBestellungenJeProdukt, kundenSchluessel } from '../operations/lib/kundensuche.mjs';
 import { faelle as kundenFaelle, istTestkontakt } from '../operations/lib/kundenfaelle.mjs';
@@ -82,13 +89,19 @@ import {
 import { protokollPfad, protokolliere } from '../operations/lib/protokoll.mjs';
 import { ablaufVon, findeZugang, liesZugaenge, zugangAnlegen, zugangGueltig, zugangSperren } from '../social/lib/eingang.mjs';
 import { ladeUmgebung } from '../social/lib/zugang.mjs';
-import { rueckrufliste } from '../operations/lib/rueckrufliste.mjs';
+import { rueckrufliste, rueckrufZeile } from '../operations/lib/rueckrufliste.mjs';
+import { setzeKundentermin, KundenterminFehler } from '../operations/lib/kundentermine.mjs';
+import { absprachestand, ampelGrundTermin } from '../docs/ai-dashboard/lib/liefertermin-absprache.mjs';
 import { musterAnrufliste, anrufErgebnis, anrufErgebnisText } from '../docs/ai-dashboard/lib/muster-anrufe.mjs';
 import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
-import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf } from '../operations/lib/belegvermerke.mjs';
+import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
+import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
 import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
@@ -108,6 +121,7 @@ import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korri
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
+import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -125,6 +139,8 @@ import { zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs';
 import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksFehler, ProzesslinksSpeicherFehler } from '../operations/lib/prozesslinks.mjs';
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
+import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
+import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../docs/ai-dashboard/lib/ab-termin.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
@@ -132,7 +148,10 @@ import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
-import { musterPackliste, ohneMusterMoeglich } from '../docs/ai-dashboard/lib/muster-packen.mjs';
+import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
+import { versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
+import { leseTelegram, sendeTelegram } from '../operations/lib/sekretaer.mjs';
+import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
 import { privatDir, readJsonIfExists, leseFehler, readJsonGecacht } from './dashboard-api/json-lesen.mjs';
 import { auslaufOffen, leseBildrechte, lexikonAmpeln, ampelKurz, linksAusLexikon, rollenbreiteInMetern, lexikonSuchHinweis, lexikonListenEintrag } from './dashboard-api/lexikon-hilfen.mjs';
@@ -242,6 +261,16 @@ function pruefeLagerwareLesbar(modell) {
 /** Woher ein Vermerk "ueber" stammt (eintrag.ueberQuelle), soweit der Browser es meldet. */
 const UEBER_QUELLEN = ['bestellnachricht', 'dialog', 'sammelaktion'];
 
+/**
+ * Abholort fuer den Kettler-Weg aus den Stammdaten des Lieferanten der Position (ware.kettlerAbholort) oder null.
+ * Steht er dort, bittet die Bestellmail um Bereitstellung zur Abholung - der Vermerk an der Position sagt dann dasselbe.
+ * Der Browser liefert ihn nie mit. Sind die Stammdaten nicht lesbar, gilt "kein Abholort": der Schritt scheitert daran nicht.
+ */
+function kettlerAbholortFuer(dir, p) {
+  if (!p?.lieferant) return null;
+  try { return stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant).ware?.kettlerAbholort || null; } catch { return null; }
+}
+
 const DIREKT_NICHT_PACKEN = 'Nicht gepackt, nichts verschickt: Diese Muster schickt der Hersteller direkt an den Kunden. Stimmt das nicht, am Muster „Kommt zu uns…“ wählen.';
 const RESTPOSTEN_NICHT_BESTELLEN = 'Restposten liegen bei uns im Laden – das Muster wird selbst zugeschnitten und von uns verschickt, nicht beim Hersteller bestellt.';
 const LAGERWARE_NICHT_BESTELLEN = 'Aus eigenem Lager – nicht bestellen, als zugeschnitten markieren';
@@ -308,7 +337,10 @@ function mitMusterlager(modell, dir) {
   return modell;
 }
 
-export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined } = {}) {
+/** Unter diesem Namen stehen per Telegram gemeldete Sendungen im Verlauf (operations/lib/versand-vorbereitung.mjs). */
+const VERSAND_BEFEHL_ACTOR = 'Versandbefehl (Telegram)';
+
+export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
   let labelCache = { at: 0, names: [] };
@@ -1031,7 +1063,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const blockiert = positionen.map(p => alle[positionKey(orderId, p.lineItemId)]).find(e => !darfWeiter(e, status));
       if (blockiert) throw new ApiError(409, blockiert.beschaffung?.klaerung || 'Die bestätigte Fehlmenge ist noch offen. Zuerst den Wareneingang vervollständigen.');
       setzeStatusPositionen(statusDatei, betroffen.map(p => ({ orderId, lineItemId: p.lineItemId, status, actor, bestellmenge: p.bestellSoll || p.bestellmenge || null, lieferantBestellnummer, notiz: text, jetzt: now(),
-        ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId] } : {}),
+        ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId], abholort: kettelwege[p.lineItemId] === 'kettler' ? kettlerAbholortFuer(dir, p) : null } : {}),
         ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail } : {}),
         // Nur der ausdrueckliche Schritt "Erledigt" kennt die Rueckfrage mit Kundenmail - Ergebnisse von Musterauftraegen nicht.
         ...(status === 'erledigt' && schritt === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, alle[positionKey(orderId, p.lineItemId)]) } : {}) })));
@@ -1309,6 +1341,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   }
 
   let musterSofortLauf = null;
+  const stillBlockiert = new Set(); // Positionen, deren stille Buchung in diesem Prozess scheiterte (bis zum Neustart)
+  const STILL_MAIL_TAGE = 10; // stilles Abhaken: Versandmail nur, wenn der Beleg hoechstens so alt ist
+  const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
+  let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
+  let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
+  let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
+  let versandVorbereitungLauf = null; // Versand vorbereiten: ein Lauf zur Zeit (Befehle, Schnappschuss, Entwuerfe)
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
 
@@ -1702,8 +1741,25 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const sperre = sperrBereinigung(dir, statusAlle);
       const gesperrteMuster = z => sperre.ids(z.auftrag);
       const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
+      // Liefertermin mit dem Kunden (Speditionsware): Stand fuer die Ampel der Zeile (termin_offen).
+      // Lieferzeit laut Produktseite je Warenposition (Lexikon): die Bestellliste gleicht sie mit dem Termin der
+      // Auftragsbestaetigung ab (lib/lieferzeit-abgleich.mjs). Fehlt das Lexikon, fehlt nur dieser Abgleich.
+      const shopLieferzeit = new Map(katalog.filter(p => typeof p?.lieferzeit === 'string' && p.handle).map(p => [p.handle, p.lieferzeit]));
+      for (const z of zeilen) { const je = shopLieferzeitJePosition(z.auftrag?.positionen, h => shopLieferzeit.get(h)); if (Object.keys(je).length) z.shopLieferzeit = je; }
+      const terminStaende = this._terminStaende(dir, modell);
+      for (const z of zeilen) { const t = terminStaende.get(String(z.orderId)); const g = ampelGrundTermin(t?.stand); if (g) z.terminOffen = { stufe: g.stufe, wort: g.stufe === 'rot' ? 'Termin überfällig' : 'Termin offen', handgriff: g.text, tage: t.stand.alterTage, titel: 'Speditionsware direkt zum Kunden' }; }
       // lagerwareFehler: beschaedigte Regeldatei (operations/lib/lagerware.mjs) - Heute sagt es laut.
-      return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
+      return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: [...RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), ...BEWERTUNGSKARTEN.map(k => ({ schluessel: k.schluessel, titel: k.titel }))], musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
+    },
+
+    /**
+     * Lieferzeit im Shop gegen die Termine der Auftragsbestaetigungen, je Produkt (`npm run -s belege -- lieferzeiten`).
+     * Rein lesend, nur Produkte und Bestellnummern.
+     */
+    lieferzeitBericht() {
+      const b = this.kundenBestellungen();
+      if (!b.verfuegbar) return { verfuegbar: false, positionen: 0, produkte: [], text: b.hinweis || 'Bestelldaten fehlen.' };
+      return { verfuegbar: true, ...lieferzeitBericht(b.zeilen) };
     },
 
     /** Rein lesende Aggregate, ohne Kundennamen oder zweite Bestellablage. */
@@ -1750,9 +1806,34 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /** Leere Druckvorlage eines Ratgebers (dieselbe Datei wie in Shopify), ohne Bestellbezug. */
     kundenRatgeberVorlage({ schluessel = '' } = {}) {
+      // Bewertungskarte fuers Warenpaket (scripts/bewertungskarte-pdf.mjs), liegt bei den Druckvorlagen.
+      const karte = BEWERTUNGSKARTEN.find(k => k.schluessel === schluessel);
+      if (karte) return { inhalt: fs.readFileSync(path.join(RATGEBER_ORDNER, 'pdf', karte.datei)), typ: 'application/pdf', name: `${karte.titel}.pdf` };
       const r = RATGEBER.find(x => x.schluessel === schluessel);
       if (!r) throw new ApiError(404, 'Diesen Ratgeber gibt es nicht.');
       return { inhalt: fs.readFileSync(path.join(RATGEBER_ORDNER, 'pdf', r.datei)), typ: 'application/pdf', name: `Ratgeber ${ratgeberKurzTitel(r)}.pdf` };
+    },
+
+    /**
+     * Begleitblatt direkt am Mac drucken (04.12.2026): dasselbe PDF wie kundenMusterBegleitblatt, per `lp` an den
+     * Standarddrucker (oder TP_BEGLEITBLATT_DRUCKER). Kein Tab, kein Druckdialog - auch vom Handy aus kommt das
+     * Blatt am Mac heraus. Bucht nichts.
+     */
+    async kundenMusterBegleitblattDrucken({ nummern = '' } = {}, benutzer = null) {
+      if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Dieser Zugang darf nicht drucken.');
+      const { ausgelassen, inhalt } = await this.kundenMusterBegleitblatt({ nummern });
+      if (!inhalt) return { ok: true, gedruckt: 0, ausgelassen };
+      const drucker = typeof env.TP_BEGLEITBLATT_DRUCKER === 'string' && env.TP_BEGLEITBLATT_DRUCKER.trim() ? env.TP_BEGLEITBLATT_DRUCKER.trim() : null;
+      const drucken = papierDruck || (async (pdf, ziel) => {
+        const datei = path.join(os.tmpdir(), `tp-begleitblatt-${process.pid}-${Date.now()}.pdf`);
+        fs.writeFileSync(datei, pdf);
+        try { await execFileP('lp', [...(ziel ? ['-d', ziel] : []), '-o', 'media=A4', datei], { timeout: 30_000 }); }
+        finally { fs.rmSync(datei, { force: true }); }
+      });
+      try { await drucken(inhalt, drucker); }
+      catch (e) { throw new ApiError(502, `Drucker nicht erreichbar: ${e.stderr || e.message}`.trim()); }
+      merke(benutzer, null, 'Begleitblatt gedruckt', nummern.split(',').map(n => `#${n}`).join(', '));
+      return { ok: true, gedruckt: nummern.split(',').length - ausgelassen.length, ausgelassen };
     },
 
     /**
@@ -2017,10 +2098,31 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      *                  dort geht das Muster immer so weg, auch als letztes im Umschlag; die Ware bleibt unberuehrt.
      *   versand-verstanden  { packSchluessel: [...] } nimmt die roten Versandhinweise weg.
      */
+    /**
+     * Mehrere Muster auf einmal (Packstation, 04.12.2026): { text } wie diktiert ("Princessa 3S57, 3S58, Astro 764").
+     * Eindeutige Treffer werden abgehakt (wie "haken"), Mehrdeutiges nur gemeldet. Gepackt/verschickt wird nichts -
+     * das bleibt der Klick des Menschen. Antwort: Posten mit Status und Stand je beruehrtem Umschlag.
+     */
+    kundenMusterZuordnen(payload = {}, benutzer = null) {
+      if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Dieser Zugang darf Muster packen nur ansehen.');
+      const eingabe = typeof payload.text === 'string' ? payload.text.trim().slice(0, 2000) : '';
+      if (!eingabe) throw new ApiError(400, 'Bitte eintippen oder diktieren, welche Muster angekommen sind.');
+      const liste = this.kundenMusterPacken();
+      if (!liste.verfuegbar) throw new ApiError(409, liste.hinweis || 'Die Packliste ist gerade nicht lesbar.');
+      const { posten, haken } = musterZuordnen(liste.kunden || [], eingabe);
+      for (const [packSchluessel, lineItemIds] of haken) this.kundenMusterPackenSetzen({ packSchluessel, aktion: 'haken', lineItemIds, an: true }, benutzer);
+      const beruehrt = new Set(posten.map(p => p.packSchluessel).filter(Boolean));
+      const danach = haken.size ? this.kundenMusterPacken().kunden || [] : liste.kunden || [];
+      const umschlaege = danach.filter(k => beruehrt.has(k.packSchluessel)).map(umschlagStand);
+      if (haken.size) merke(benutzer, null, 'Muster zugeordnet (Packstation)', `${[...haken.values()].flat().length} Muster in ${haken.size} Umschlag/Umschlägen`);
+      return { ok: true, posten, umschlaege };
+    },
+
     async kundenMusterPackenSchreiben(payload = {}, benutzer = null) {
       // "Eingeworfen" (#1937) gibt es seit 06.11.2026 nicht mehr: eine noch offene alte Seite sagt das ehrlich.
       if (['eingeworfen', 'eingeworfen-zurueck'].includes(payload?.aktion)) throw new ApiError(409, 'Diese Seite ist veraltet: „Gepackt“ verschickt jetzt sofort. Bitte neu laden.');
       if (payload?.aktion === 'versand-verstanden') return this.kundenMusterVersandVerstanden(payload, benutzer);
+      if (payload?.aktion === 'zuordnen') return this.kundenMusterZuordnen(payload, benutzer);
       if ((payload?.aktion ?? 'gepackt') === 'gepackt' && payload?.gepackt === true) return this.kundenMusterGepacktVerschicken(payload, benutzer);
       if (payload?.aktion === 'ohne-muster') {
         if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Dieser Zugang darf Muster packen nur ansehen.');
@@ -2609,6 +2711,123 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
+     * Knopf "Jetzt per E-Mail senden" im Dialog "Liefertermin an den Kunden" (Inhaber 05.12.2026): EINE Mail vom
+     * Firmenpostfach mit dem Text, den der Mitarbeiter im Dialog sieht (und ggf. angepasst hat). Von selbst geht
+     * nie etwas raus. Schutzregeln wie bei "Muster nachfassen":
+     *   - Empfaenger nur aus den Bestelldaten, nie aus dem Browser
+     *   - nur wenn eine Auftragsbestaetigung (oder ein bestaetigter Termin) einen Termin nennt; hat er sich seit
+     *     dem Oeffnen des Dialogs geaendert, wird abgelehnt (payload.vermerk)
+     *   - was der Kunde zuletzt bekommen hat, geht nicht noch einmal raus: Protokoll
+     *     nachfassen/liefertermin-versand.json ("sendet" vor dem Senden) und der Vermerk im Verlauf der Bestellung;
+     *     verglichen wird je Termin (terminSchonMitgeteilt), damit eine Teillieferung keine zweite Mail ausloest
+     *   - ein abgelaufener Termin geht nicht raus (terminVorbei)
+     *   - bleibt die Antwort des Mailservers nach der Uebergabe aus (err.unklar), bleibt der Termin gesperrt
+     *   - kein Platzhalter und kein leerer Text erreichen den Kunden
+     * Danach steht der Vermerk (KUNDE_INFORMIERT_VERMERK) als Notiz im Verlauf - mit dem Namen des Absenders.
+     *
+     * @param {{orderId: string, vermerk?: string, betreff?: string, text?: string}} payload
+     * @param {object} [o]
+     * @param {Function} [o.senden] Versandfunktion (Tests: SMTP-Attrappe)
+     */
+    async kundenLieferterminSenden(payload = {}, benutzer = null, { senden = smtpSenden } = {}) {
+      if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Rolle „lesen“ darf keine E-Mails verschicken.');
+      const actor = benutzer?.name || null;
+      if (!actor) throw new ApiError(403, 'Bitte anmelden – wer die E-Mail verschickt, wird festgehalten.');
+      const orderId = String(payload?.orderId || '');
+      if (!orderId) throw new ApiError(400, 'orderId ist Pflicht', { missing: ['orderId'] });
+      const dir = privatDirPath || privatDir();
+      const jetzt = now();
+
+      const pf = lesePostfach(postfachPfad(dir));
+      if (!pf.zugang) throw new ApiError(409, pf.hinweis || 'Das Firmenpostfach ist nicht eingerichtet.');
+      const protokoll = lieferterminVersandPfad(dir);
+      let versand;
+      try { versand = leseVersand(protokoll); } catch (e) { throw new ApiError(409, `Nicht verschickt: ${e.message}`); }
+      const bestellungen = this.kundenBestellungen();
+      if (!bestellungen.verfuegbar) throw new ApiError(409, bestellungen.hinweis || 'Bestelldaten fehlen.');
+      const z = bestellungen.zeilen.find(x => x.orderId === orderId);
+      if (!z) throw new ApiError(404, 'Bestellung nicht gefunden – Bestelldaten evtl. inzwischen aktualisiert.');
+      if (z.storniert) throw new ApiError(409, 'Die Bestellung ist storniert – keine Terminnachricht.');
+      const n = terminNachricht(z);
+      if (!n) throw new ApiError(409, 'Zu dieser Bestellung nennt keine Auftragsbestätigung einen Termin (mehr) – Seite neu laden.');
+      if (payload?.vermerk != null && String(payload.vermerk) !== n.vermerk) throw new ApiError(409, 'Der Termin hat sich inzwischen geändert – Seite neu laden.');
+      const an = adresse(z.email);
+      if (!an) throw new ApiError(409, 'Für diesen Kunden ist keine E-Mail-Adresse hinterlegt.');
+      const tagDe = t => new Date(t).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
+      // Ein abgelaufener Termin geht nicht mehr als "voraussichtlich am ..." raus - erst beim Lieferanten nachfragen.
+      const vorbei = terminVorbei(n, kalendertag(jetzt));
+      if (vorbei) throw new ApiError(409, `Der Termin der Auftragsbestätigung (${tagDe(vorbei)}) ist schon vorbei – bitte erst beim Lieferanten nachfragen. Nichts verschickt.`);
+      // Gesperrt ist, was der Kunde ZULETZT bekommen hat: die juengere Spur aus Protokoll (auch "sendet" = Ausgang
+      // unklar) und Vermerk im Verlauf (auch von Hand gesetzt). Nennt sie schon jeden Termin von heute, geht nichts
+      // raus - auch nicht nach einer Teillieferung, die nur den Vermerk kuerzt. Ein Termin, der zurueckkehrt
+      // (A, dann B, dann wieder A), darf dagegen raus: der Kunde kennt zuletzt B.
+      const zeit = t => { const ms = new Date(t).getTime(); return Number.isFinite(ms) ? ms : 0; };
+      const sendung = versand.sendungen.filter(s => s && String(s.orderId) === orderId && ['sendet', 'gesendet', 'vermerkt'].includes(s.status)).at(-1) || null;
+      const notiz = (z.verlaufNotizen || []).filter(x => String(x?.text || '').startsWith(KUNDE_INFORMIERT_VERMERK)).at(-1) || null;
+      const zuletzt = [sendung && { am: sendung.am, vermerk: sendung.stufe, sendung }, notiz && { am: notiz.am, vermerk: notiz.text }]
+        .filter(Boolean).sort((a, b) => zeit(a.am) - zeit(b.am)).at(-1) || null;
+      if (zuletzt && terminSchonMitgeteilt(zuletzt.vermerk, n.vermerk)) {
+        if (zuletzt.sendung?.status === 'sendet') throw new ApiError(409, `Bei der E-Mail vom ${tagDe(zuletzt.am)} ist offen, ob sie rausging (keine Antwort vom Mailserver) – per Klick geht dieser Termin deshalb nicht noch einmal raus. Bitte im Postfach nachsehen und bei Bedarf über „Im Mailprogramm öffnen“ schreiben.`);
+        throw new ApiError(409, zuletzt.sendung
+          ? `Dieser Termin ist schon am ${tagDe(zuletzt.am)} per E-Mail an den Kunden gegangen – nichts doppelt verschickt.`
+          : `Dieser Termin wurde dem Kunden schon am ${tagDe(zuletzt.am)} mitgeteilt (Vermerk im Verlauf) – nichts doppelt verschickt.`);
+      }
+
+      // Text aus dem Feld des Dialogs; ohne Angabe der Vorschlag aus der Auftragsbestaetigung.
+      const mail = payload?.text != null
+        ? { betreff: String(payload.betreff ?? n.betreff).trim(), text: String(payload.text).replace(/\r\n/g, '\n').trim() }
+        : { betreff: n.betreff, text: n.text };
+      if (!mail.betreff || /[\r\n]/.test(mail.betreff) || mail.betreff.length > 200) throw new ApiError(400, 'Bitte einen Betreff in einer Zeile angeben (höchstens 200 Zeichen).');
+      if (!mail.text || mail.text.length > 20000) throw new ApiError(400, 'Der Text der E-Mail fehlt oder ist zu lang.');
+      if (!platzhalterFrei(mail)) throw new ApiError(400, 'Im Text steht noch ein Platzhalter in {geschweiften Klammern} – bitte ersetzen.');
+
+      // Blindkopie ans Buero wie beim Nachfassen: in der ersten Woche nach dem ersten Versand, danach nur mit "kopieImmer".
+      const kopieAn = kopieNoetig({ ersterVersandAm: versand.ersterVersandAm, jetzt, immer: pf.zugang.kopieImmer }) ? pf.zugang.kopie : null;
+      // Erst "sendet" vermerken, dann senden - ein Abbruch fuehrt nie zu einer zweiten Mail.
+      const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId, orderName: z.orderName, stufe: n.vermerk, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null };
+      // Jedes Schreiben liest das Protokoll frisch und setzt nur den eigenen Eintrag: waehrend des Sendens kann eine
+      // zweite Terminmail (andere Bestellung) ihren Eintrag gespeichert haben - der darf nicht ueberschrieben werden.
+      const sichern = () => {
+        const frisch = leseVersand(protokoll);
+        const i = frisch.sendungen.findIndex(s => s?.id === eintrag.id);
+        if (i >= 0) frisch.sendungen[i] = eintrag; else frisch.sendungen.push(eintrag);
+        if (frisch.sendungen.length > 500) frisch.sendungen = frisch.sendungen.slice(-500);
+        if (['gesendet', 'vermerkt'].includes(eintrag.status) && !frisch.ersterVersandAm) frisch.ersterVersandAm = eintrag.am;
+        schreibeVersand(protokoll, frisch);
+      };
+      sichern();
+      try {
+        const r = await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [an], bcc: kopieAn ? [kopieAn] : [], betreff: mail.betreff, text: mail.text, datum: jetzt });
+        eintrag.status = 'gesendet';
+        eintrag.messageId = r?.messageId || null;
+      } catch (err) {
+        eintrag.fehler = String(err?.message || err).slice(0, 300);
+        // Nachricht schon uebergeben, Antwort blieb aus: sie kann angekommen sein. Der Eintrag bleibt "sendet" und
+        // sperrt den Termin - nur eine eindeutige Ablehnung gibt ihn fuer den naechsten Klick wieder frei.
+        const unklar = err?.unklar === true;
+        if (!unklar) eintrag.status = 'fehler';
+        sichern();
+        audit({ actor, action: 'liefertermin-mail', orderId, status: unklar ? 'unklar' : 'fehler' });
+        throw new ApiError(502, unklar
+          ? `Unklar, ob die E-Mail rausging: ${eintrag.fehler}. Per Klick geht dieser Termin nicht noch einmal raus – bitte im Postfach nachsehen.`
+          : `E-Mail nicht verschickt: ${eintrag.fehler}`);
+      }
+      sichern();
+      let verlaufFehler = null;
+      try {
+        await auftragsSchrittSetzen({ orderId, schritt: 'notiz', notiz: n.vermerk }, benutzer, actor);
+        eintrag.status = 'vermerkt';
+      } catch (err) {
+        // Die Mail ist raus; das Protokoll verhindert die zweite, auch wenn der Vermerk im Verlauf fehlt.
+        verlaufFehler = String(err?.message || err);
+      }
+      sichern();
+      audit({ actor, action: 'liefertermin-mail', orderId, status: eintrag.status, kopie: kopieAn });
+      merke(benutzer, actor, 'Liefertermin per E-Mail mitgeteilt', String(z.orderName || orderId));
+      return { ok: true, an, kopie: kopieAn, vermerk: n.vermerk, verlaufFehler };
+    },
+
+    /**
      * "Kunde fertig": setzt ALLE offenen Positionen einer Bestellung auf
      * Erledigt - bewusster Sammelschritt mit Rueckfrage im Browser und
      * Protokolleintrag (wer/wann je Position ueber merke()), nie ein
@@ -2655,7 +2874,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!modell) return { verfuegbar: false, quelle: path.join(dir, 'bestelluebersicht', 'orders.json'), hinweis: 'orders.json fehlt.' };
       const statusAlle = leseRueckrufe(rueckrufePfad(dir));
       // Mit statusAlle: auch Rueckrufwuensche aus der Musterberatung im Warenkorb (ohne Bestellung).
-      const zeilen = rueckrufliste(modell, statusAlle).map(z => {
+      const zeilen = [...rueckrufliste(modell, statusAlle), ...this._terminKarten(dir, modell)].map(z => {
         const s = statusAlle[z.orderId];
         return {
           ...z, status: s?.status || 'offen', notiz: s?.notiz || null,
@@ -2664,6 +2883,34 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         };
       });
       return { verfuegbar: true, zeilen };
+    },
+
+    /** Absprache-Stand je Bestellung (Speditionsware direkt zum Kunden), nur offene/relevante. */
+    _terminStaende(dir, modell) {
+      let statusAlle = {}, termine = {};
+      try { statusAlle = leseAuftragsstatus(auftragsstatusPfad(dir)); } catch { /* ohne Stand keine Karten */ }
+      try { termine = this._privatJson(path.join(dir, 'bestelluebersicht', 'kundentermine.json'), {}); } catch { /* ebenso */ }
+      const heute = kalendertag(now());
+      const m = new Map();
+      for (const a of modell?.auftraege || []) {
+        const st = absprachestand(a, statusAlle, termine[a.id] || null, heute);
+        if (st) m.set(String(a.id), { auftrag: a, stand: st });
+      }
+      return m;
+    },
+
+    /**
+     * Genau eine Karte "Liefertermin ausmachen" je Bestellung in der Rueckrufliste, solange Tag oder
+     * Meldung fehlen. Schluessel "termin-<id>": eigener Status neben einem Beratungsrueckruf derselben
+     * Bestellung. Wiedervorlage taeglich (immer heute faellig), nach 3 Tagen rot.
+     */
+    _terminKarten(dir, modell) {
+      const heute = kalendertag(now());
+      return [...this._terminStaende(dir, modell).values()].filter(x => !x.stand.fertig).map(({ auftrag, stand }) => {
+        const basis = rueckrufZeile(auftrag);
+        return { ...basis, orderId: `termin-${auftrag.id}`, bestellId: String(auftrag.id), quelle: 'liefertermin',
+          thema: `Liefertermin ausmachen ${auftrag.name || ''}`.trim(), datum: stand.seit || basis.datum, faelligAb: heute, absprache: stand };
+      });
     },
 
     /**
@@ -2815,21 +3062,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Rechnungspruefung (w-414): steht in jeder Antwort, auch wenn Belege oder Bestellungen fehlen.
       const mitPreisen = !benutzer || benutzer.rolle === 'inhaber';
       const rechnungen = this._rechnungspruefung();
-      let ablage;
-      try { ablage = leseBelege(lieferbelegePfad(dir)); }
-      catch (e) { if (e instanceof LieferbelegFehler) return { verfuegbar: false, fehler: true, hinweis: e.message, rechnungen }; throw e; }
-      const k = this._lieferantenKontext();
-      // Ohne Bestellungen ist weder "kein Shop-Auftrag" noch "nichts zu pruefen" belegt.
-      if (!k.modell || !k.exportGueltig) return { verfuegbar: false, fehler: true, hinweis: k.hinweis || 'orders.json hat kein gültiges Bestellformat – bitte die Daten aktualisieren.', rechnungen };
-      const zeilen = k.modell ? bestellliste(k.modell, { statusAlle: k.statusAlle }) : [];
-      const kandidaten = kandidatenAus(zeilen, k.statusAlle);
-      // Lieferant: aus der Absenderdomain; ohne Treffer der, den ein Mensch beim Zuordnen gewaehlt hat.
-      const mitLieferant = Object.values(ablage.belege).map(b => {
-        const domain = domainVon(b.von);
-        return { ...b, domain, lieferant: lieferantZurDomain(domain, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
-      });
-      const belege = ordneAlleZu(mitLieferant, kandidaten, { absender: ablage.absender })
-        .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { verfuegbar: false, fehler: true, hinweis: kontext.hinweis, rechnungen };
+      const { ablage, k, kandidaten, belege } = kontext;
       const { zeilen: abgleichZeilen, abweichungen } = belegAbgleich({ belege, kandidaten, jetzt: now() });
       const absenderZeilen = [k.stammdaten.absender?.kontaktName, k.stammdaten.absender?.firma];
       abweichungen.unshift(...einkaufUeberVerkauf({ belege, kandidaten }).map(w => (mitPreisen
@@ -2851,6 +3086,128 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         belege: belege.map(({ preise, ...b }) => b), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
         absender: ablage.absender, rechnungen,
       };
+    },
+
+    /**
+     * Belege mit Zuordnung und Lieferant plus die Bestellungen, gegen die zugeordnet wird - eine Ermittlung fuer
+     * den Reiter "Belege", die Belegvermerke (belegvermerkeNachziehen) und die Messung. Liest nur.
+     */
+    _belegKontext() {
+      const dir = privatDirPath || privatDir();
+      let ablage;
+      try { ablage = leseBelege(lieferbelegePfad(dir)); }
+      catch (e) { if (e instanceof LieferbelegFehler) return { verfuegbar: false, hinweis: e.message }; throw e; }
+      const k = this._lieferantenKontext();
+      // Ohne Bestellungen ist weder "kein Shop-Auftrag" noch "nichts zu pruefen" belegt.
+      if (!k.modell || !k.exportGueltig) return { verfuegbar: false, hinweis: k.hinweis || 'orders.json hat kein gültiges Bestellformat – bitte die Daten aktualisieren.' };
+      const zeilen = k.modell ? bestellliste(k.modell, { statusAlle: k.statusAlle }) : [];
+      const kandidaten = kandidatenAus(zeilen, k.statusAlle);
+      // Lieferant: aus der Absenderdomain; ohne Treffer der, den ein Mensch beim Zuordnen gewaehlt hat.
+      // Alte Eintraege nach den heutigen Regeln lesen (Faktura = Rechnung, Nummer im Anhangsnamen, Bezug aus der
+      // Archiv-XML): nur im Speicher, gespeichert wird nichts (das macht operations/scripts/lieferbelege-neu-bewerten.mjs).
+      const archiv = archivBezuege(dir);
+      const mitLieferant = Object.values(ablage.belege).map(b0 => {
+        const b = mitArchiv(neuBewertet(b0).beleg, archiv);
+        const domain = domainVon(b.von);
+        // Aeltere ABs (vor dem 04.12.2026 uebernommen) tragen keinen Termin: aus dem gespeicherten Auszug nachlesen, nur im Speicher.
+        const liefertermin = b.art === 'ab' && !b.liefertermin ? lieferterminAusText(b.auszug, b.datum) : null;
+        return { ...b, ...(liefertermin ? { liefertermin } : {}), domain, lieferant: lieferantZurDomain(domain, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
+      });
+      const belege = ordneAlleZu(mitLieferant, kandidaten, { absender: ablage.absender })
+        .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      return { verfuegbar: true, dir, ablage, k, kandidaten, belege, stammdaten: k.stammdaten };
+    },
+
+    /**
+     * Stufe 1 des Beleg-gestuetzten Abhakens: Belegvermerke an sicher zugeordneten Positionen setzen
+     * (operations/lib/belegvermerke.mjs). Laeuft hier im Dienst - derselbe Prozess wie alle Knoepfe, kein zweiter
+     * Schreiber auf auftragsstatus.json. Minuetlich aus scripts/serve-dashboard.mjs angestossen; gerechnet wird nur,
+     * wenn sich Belege, Bestellungen, Auftragsfluss, Stammdaten oder der Schalter geaendert haben.
+     * `modus` nur fuer den Probelauf von Hand ('trocken'): sonst gilt lieferbelege/einstellungen.json.
+     * Rueckgabe: nur Zahlen. Bucht nie in Shopify, schickt nie eine Mail, setzt nie einen Schritt (das tut nur
+     * belegStillBuchen, Stufe 3).
+     */
+    belegvermerkeNachziehen({ modus = null, immer = false } = {}) {
+      const dir = privatDirPath || privatDir();
+      const m = modus || leseBelegEinstellungen(dir).vermerke;
+      if (m === 'aus') return { modus: 'aus', uebersprungen: true };
+      const marke = () => [lieferbelegePfad(dir), auftragsstatusPfad(dir), path.join(dir, 'bestelluebersicht', 'orders.json'), stammdatenPfad(dir), belegEinstellungenPfad(dir)]
+        .map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } }).join('|');
+      if (!immer && !modus && belegvermerkeMarke === marke()) return { modus: m, uebersprungen: true };
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
+      const r = vermerkeLauf({ privatDir: dir, kontext, modus: m, jetzt: now() });
+      // Erst nach dem Schreiben merken: der eigene Schreibvorgang soll keinen zweiten Lauf ausloesen.
+      if (!modus) belegvermerkeMarke = marke();
+      if (r.gesetzt && m === 'scharf') audit({ actor: 'Belegdienst', action: 'belegvermerke', gesetzt: r.gesetzt, arten: r.arten });
+      return r;
+    },
+
+    /**
+     * Stufe 3, stilles Abhaken (Benutzer 04.12.2026): Positionen, die laut sicher zugeordneter Versandmeldung oder
+     * Rechnung am Versandtag beim Lieferanten raus sind UND deren Lieferziel Kunde vermerkt ist, als "raus" buchen -
+     * ueber denselben Weg wie der Versand-Dialog (auftragsSchrittSetzen: lokaler Schritt, dann Shopify-Versand mit
+     * Kundenmail). Regel: stillBuchung in docs/ai-dashboard/lib/belegvermerke.mjs. Schalter `still` in
+     * lieferbelege/einstellungen.json (fehlt er: trocken). Hoechstens STILL_MAX je Lauf; was scheitert, bleibt
+     * bestellt und steht im Protokoll. Rueckgabe: nur Zahlen.
+     */
+    async belegStillBuchen({ modus = null } = {}) {
+      const dir = privatDirPath || privatDir();
+      const m = modus || leseBelegEinstellungen(dir).still;
+      if (m === 'aus') return { modus: 'aus', uebersprungen: true };
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
+      // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
+      const vermerkPlan = planeVermerke(kontext);
+      // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
+      // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
+      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng });
+      const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
+      const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
+        .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
+      const plan = [...ueberVermerk, ...direkt]
+        .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
+      const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
+      const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direkt.includes(b)).length, gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
+      if (m === 'scharf') {
+        // Je Bestellung und Beleg EINE Buchung (eine Versandmail), nicht eine je Position.
+        const gruppen = new Map();
+        for (const b of plan) {
+          const key = `${b.orderId}|${b.belegId}`;
+          if (!gruppen.has(key)) gruppen.set(key, { ...b, lineItemIds: [] });
+          gruppen.get(key).lineItemIds.push(b.lineItemId);
+        }
+        const alle = [...gruppen.values()];
+        for (const b of alle.slice(0, STILL_MAX)) {
+          try {
+            const dienst = b.sendung?.dienst ? VERSANDDIENSTE.find(d => d.toLowerCase().startsWith(String(b.sendung.dienst).toLowerCase())) || null : null;
+            // Die Versandmail geht nur raus, solange der Beleg frisch ist - drei Wochen nach dem Versand verwirrt sie nur.
+            const frisch = now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
+            const r = await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: b.lineItemIds, notiz: b.notiz,
+              versand: { benachrichtigen: frisch, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
+            ergebnis.gebucht += b.lineItemIds.length;
+            if (!frisch) ergebnis.ohneMail = (ergebnis.ohneMail || 0) + 1;
+            // Der lokale Schritt steht; hat Shopify nicht gebucht, bleibt das wie beim Klick als Nachholen an der Position.
+            if (!['gebucht', 'bereits'].includes(r?.shopify?.status)) ergebnis.shopifyOffen += 1;
+          } catch (e) {
+            ergebnis.fehler += 1;
+            for (const id of b.lineItemIds) stillBlockiert.add(`${b.orderId}::${id}`);
+            logFehler('belege-still', String(e?.message || e).split('\n')[0]);
+          }
+        }
+        ergebnis.rest = Math.max(0, alle.length - STILL_MAX);
+        if (ergebnis.gebucht) audit({ actor: BELEG_ACTOR, action: 'still-abgehakt', gebucht: ergebnis.gebucht, shopifyOffen: ergebnis.shopifyOffen, arten });
+      }
+      // Nur der Dienstlauf (ohne `modus`) schreibt den Stand - ein Probelauf von Hand ueberschreibt ihn nicht.
+      if (!modus) merkeStillLauf(dir, ergebnis, now());
+      return ergebnis;
+    },
+
+    /** Kurzbericht fuer `npm run -s belege -- messung` (Trefferquote je Lieferant, nur Kennungen und Zahlen). */
+    belegMessung() {
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { text: `Messung nicht möglich: ${kontext.hinweis}`, jeLieferant: {} };
+      return belegMessung({ kontext });
     },
 
     /**
@@ -2996,9 +3353,74 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       };
     },
 
+    /**
+     * Muster-Absage, Entwurf an den Kunden gesendet (operations/lib/muster-entwurf.mjs): der Postfach-Takt vermerkt
+     * nur "gesendet"; gebucht wird hier im Dienst - derselbe Prozess wie die Knoepfe der Packstation, kein zweiter
+     * Schreiber auf auftragsstatus.json/auftragsverlauf.json. Minuetlich aus scripts/serve-dashboard.mjs.
+     */
+    musterEntwurfNachziehen() {
+      // Ein Lauf zur Zeit (wie musterSofortAbgleich): laeuft noch einer, wird dieser uebersprungen (Codex #2601 Runde 2).
+      if (musterEntwurfLauf) return Promise.resolve({ neu: 0, uebersprungen: true });
+      const dir = privatDirPath || privatDir();
+      musterEntwurfLauf = musterEntwurfPackstation(this, { privatDir: dir, jetzt: now(), env, leseAblage: d => leseMusterAbsagen(musterAbsagenPfad(d)) })
+        .finally(() => { musterEntwurfLauf = null; });
+      return musterEntwurfLauf;
+    },
+
+    /**
+     * Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): je bezahlter Bestellung mit Restposten/Lagerrolle EINE interne
+     * Mail an verkauf@ und die Laden-Aufgabe "Rolle schneiden". Schreibt nur seine Dateien unter sekretaer/ und die
+     * Aufgabenliste - nie auftragsstatus.json. Ohne Schalter (sekretaer/zuschnitt-bitte.json) wird nur vorbereitet.
+     */
+    zuschnittBitten({ senden = smtpSenden } = {}) {
+      if (zuschnittBitteLauf) return Promise.resolve({ status: 'laeuft' });
+      const dir = privatDirPath || privatDir();
+      zuschnittBitteLauf = zuschnittBittenLauf({
+        dir, jetzt: now(), senden,
+        holeDaten: () => {
+          const daten = this.kundenBestellungen();
+          return { daten, statusAlle: daten.verfuegbar ? { positionen: leseAktuellenStatus(auftragsstatusPfad(dir)) } : null };
+        },
+      }).finally(() => { zuschnittBitteLauf = null; });
+      return zuschnittBitteLauf;
+    },
+
     async musterBestellungenAutomatisch({ probe = false, senden = smtpSenden } = {}) {
       const dir = privatDirPath || privatDir();
       return musterAutomatikLauf({ dir, kontext: () => this._lieferantenKontext(), katalog: () => this._lexikonProdukte(), jetzt: now(), probe, senden });
+    },
+
+    /**
+     * Bestell-Assistent (operations/lib/bestell-assistent.mjs): Vorschlaege fuer bezahlte, noch nicht bestellte Ware
+     * neu berechnen und ablegen (Dienst, alle 5 Minuten). Nur lesen und die eigene Vorschlagsdatei schreiben.
+     */
+    bestellAssistentAktualisieren() {
+      const dir = privatDirPath || privatDir();
+      const k = this._lieferantenKontext();
+      if (!k.modell || !k.exportGueltig) return { anzahl: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
+      return { anzahl: bestellVorschlaege({ privat: dir, jetzt: now(), kontext: k }).length };
+    },
+
+    /**
+     * Bestell-Assistent: Postfach-Abgleich (nur lesend) fuer alle gerade vorschlagbaren Bestellungen, danach die
+     * Vorschlaege neu berechnen. Takt im Dienst, alle 10 Minuten; ohne frisches Ergebnis ist nichts bestellbar.
+     */
+    async bestellPostfachPruefen() {
+      const dir = privatDirPath || privatDir();
+      const k = this._lieferantenKontext();
+      if (!k.modell || !k.exportGueltig) return { geprueft: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
+      const r = await bestellPostfachAbgleich({ privat: dir, kontext: k, jetzt: now() });
+      this.bestellAssistentAktualisieren();
+      return r;
+    },
+
+    /**
+     * Bestell-Assistent: sendet nur, was der Inhaber per Telegram mit "ja" bestaetigt hat, und nur mit
+     * sekretaer/bestell-assistent.json aktiv:true. Im Dienst, damit es keinen zweiten Schreiber auf auftragsstatus.json gibt.
+     */
+    async bestellAssistentLauf({ senden = smtpSenden } = {}) {
+      const dir = privatDirPath || privatDir();
+      return bestellAssistentSenden({ privat: dir, kontext: () => this._lieferantenKontext(), jetzt: now(), senden });
     },
 
     /** Alle Lieferanten mit Stammdaten, offenen Positionen je Stufe und ueberfaelligen Bestellungen. */
@@ -3083,6 +3505,103 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         pakete:stand.pakete.map(p=>({...p,vergleich:packVergleich(p,tarif,{zielPlz:auftrag.details?.lieferadresse?.plz,abholPlz})})),portale};
     },
 
+    /** Packwerte aus Artikeldaten (Lexikon) und der Bestellposition - fuer "Versand vorbereiten". */
+    _versandPackFuer(dir) {
+      let katalog = [];
+      try { katalog = this._lexikonProdukte(); } catch { /* ohne Artikeldaten bleibt "bitte messen" */ }
+      let rohAuftraege = [];
+      try { rohAuftraege = exportOrders(readJsonGecacht(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []; } catch { /* dito */ }
+      const positionenVon = (a) => (Array.isArray(a?.lineItems) ? a.lineItems : Array.isArray(a?.lineItems?.nodes) ? a.lineItems.nodes
+        : Array.isArray(a?.lineItems?.edges) ? a.lineItems.edges.map(e => e.node).filter(Boolean) : []);
+      return (p, auftrag) => {
+        const roh = positionenVon(rohAuftraege.find(a => a?.id === auftrag.id)).filter(x => x?.id === p.lineItemId);
+        const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
+        const daten = packhilfeDaten({ position: p, rohPosition: roh.length === 1 ? roh[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
+        // Ohne Rollenkern, 2 cm Zugabe: derselbe Vorschlag wie im Kettler-Dialog. Gewicht ohne Verpackung - der Mensch wiegt nach.
+        const r = berechnePackhilfe([{ id: p.lineItemId, ...daten }], { kernCm: 0, zugabeCm: 2, verpackungKg: null });
+        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: r.bruttogewichtKg ?? r.produktgewichtKg, quelle: 'Artikeldaten (ohne Verpackung, bitte nachwiegen)' };
+      };
+    },
+
+    _versandVorbereitungKandidaten(dir, k = this._lieferantenKontext()) {
+      if (!k.modell) return { modell: null, kandidaten: [], hinweis: k.hinweis || 'Bestelldaten fehlen.' };
+      const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
+      const kandidaten = versandKandidaten({ privat: dir, jetzt: now(), auftraege: k.modell.auftraege, statusAlle: k.statusAlle, packFuer: this._versandPackFuer(dir), tarif, abholPlz: VERSAND_LADEN.plz });
+      return { modell: k.modell, kandidaten, tarif: Boolean(tarif) };
+    },
+
+    /**
+     * "Versand vorbereiten" (Inhaber 06.12.2026): Bestellungen, deren Ware wir selbst verschicken, mit Wegvorschlag,
+     * Kopierblock (GLS/DHL) bzw. Speditionstext (GEL/Spedition) und Portal-Link. Gebucht wird ueber den
+     * vorhandenen Schritt "raus" (POST aktion "schritt", mit Sendungsnummer) - nichts Neues im Schreibpfad.
+     * Betraege der Kostenvergleiche sehen nur Inhaber und der Notzugang.
+     */
+    einkaufVersandVorbereitung(benutzer = null) {
+      const dir = privatDirPath || privatDir();
+      const mitKosten = !benutzer || benutzer.rolle === 'inhaber';
+      const stand = this._versandVorbereitungKandidaten(dir);
+      if (!stand.modell) return { verfuegbar: false, hinweis: stand.hinweis, kandidaten: [] };
+      const konfig = leseVersandPortale(dir);
+      const kandidaten = stand.kandidaten.map((c) => {
+        const auftrag = stand.modell.auftraege.find(a => a.id === c.orderId);
+        const wegName = c.weg?.weg || null;
+        const weg = mitKosten ? c.weg : { ...c.weg, grund: c.weg.grundOhneKosten ?? c.weg.grund, kosten: null };
+        const sped = ['GEL', 'Spedition'].includes(wegName) ? speditionsText({ auftrag, kandidat: c, jetzt: now(), ladenTelefon: konfig.ladenTelefon }) : null;
+        return {
+          ...c, weg, portal: wegName ? konfig.portale[wegName] || null : null,
+          unterlagen: c.bereit ? {
+            kopierBlock: kopierBlock({ auftrag, kandidat: c }),
+            spedition: sped ? { betreff: sped.betreff, text: sped.text, fehlt: sped.fehlt } : null,
+            auftragsmailDa: Boolean(konfig.auftragsmail[wegName] || konfig.auftragsmail.Spedition),
+          } : null,
+        };
+      });
+      return { verfuegbar: true, stand: now().toISOString(), mitKosten, tarifVorhanden: stand.tarif, entwuerfeLink: ENTWUERFE_LINK, kandidaten };
+    },
+
+    /**
+     * Minutentakt (scripts/serve-dashboard.mjs): Telegram-Befehle abarbeiten ("V3 GLS 123", "V3 abgeholt") ueber
+     * auftragsSchrittSetzen (lokaler Schritt "raus", dann Shopify-Versand mit Sendungsnummer und Kundenmail), danach
+     * Schnappschuss fuer den Sekretaer-Bericht und - nur bei GEL/Spedition mit hinterlegter Auftragsmail - Gmail-Entwuerfe.
+     * Ein Lauf zur Zeit. Schreiber auf auftragsstatus.json bleibt dieser Dienst; gesendet wird nie, nur Entwurf.
+     * Rueckmeldung an Telegram nur zu Befehlen, ohne Namen und Adressen. Rueckgabe: nur Zahlen.
+     */
+    versandVorbereitungNachziehen({ senden = sendeTelegram } = {}) {
+      if (versandVorbereitungLauf) return Promise.resolve({ uebersprungen: true });
+      const dir = privatDirPath || privatDir();
+      versandVorbereitungLauf = (async () => {
+        const ergebnis = { befehle: 0, kandidaten: 0, entwuerfe: 0, fehler: [] };
+        let k = this._lieferantenKontext();
+        if (!k.modell) return { ...ergebnis, uebersprungen: true };
+        const { ergebnisse } = await versandBefehleAbarbeiten({
+          privat: dir, jetzt: now(), auftraege: k.modell.auftraege, statusAlle: k.statusAlle,
+          buche: ({ orderId, lineItemIds, dienst, nummer, abgeholt, notiz }) => auftragsSchrittSetzen(
+            { orderId, schritt: 'raus', lineItemIds, notiz, versand: abgeholt ? { benachrichtigen: false } : { sendungsnummer: nummer, versanddienst: dienst, benachrichtigen: true } },
+            null, VERSAND_BEFEHL_ACTOR),
+        });
+        ergebnis.befehle = ergebnisse.length;
+        if (ergebnisse.length) {
+          audit({ actor: VERSAND_BEFEHL_ACTOR, action: 'versand-befehle', anzahl: ergebnisse.length, status: ergebnisse.map(e => e.status) });
+          const tg = leseTelegram(dir);
+          if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: befehlRueckmeldung(ergebnisse) }); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+        }
+        // Nach den Buchungen neu lesen: was gerade raus ging, ist kein Kandidat mehr.
+        k = this._lieferantenKontext();
+        const stand = this._versandVorbereitungKandidaten(dir, k);
+        ergebnis.kandidaten = stand.kandidaten.length;
+        const vorb = await versandBereiteVor({
+          privat: dir, kandidaten: stand.kandidaten, auftraege: stand.modell?.auftraege || [], jetzt: now(),
+          zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
+        });
+        ergebnis.entwuerfe = vorb.entwuerfe;
+        ergebnis.fehler.push(...vorb.fehler);
+        for (const f of ergebnis.fehler) logFehler('versand-vorbereitung', f);
+        return ergebnis;
+      })().catch((e) => { logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]); return { uebersprungen: true, fehler: [String(e?.message || e).split('\n')[0]] }; })
+        .finally(() => { versandVorbereitungLauf = null; });
+      return versandVorbereitungLauf;
+    },
+
     /** Auftragsfluss-Status je Position, rein lokal (nie im Repository). */
     einkaufAuftragsstatus() {
       const dir = privatDirPath || privatDir();
@@ -3163,6 +3682,28 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Bis zu den lokalen Writes kein await: Vorpruefung und Uebernahmesperre werden
       // im selben JS-Schritt frisch gelesen; asynchron bleibt nur die bestehende Versandbuchung.
       const { orderId, lineItemId, status, lieferantBestellnummer, notiz, aktion } = payload || {};
+      // Versand vorbereiten: "Unterlagen geholt" (Kopieren) und "Entwurf anlegen" - buchen nie, senden nie.
+      if (aktion === 'versandVorbereitet') {
+        if (!['kopiert', 'entwurf'].includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert oder entwurf) sind Pflicht');
+        const dirV = privatDirPath || privatDir();
+        const kV = this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
+        versandMarkiereVorbereitet(dirV, String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : null, { jetzt: now(), kandidat: kV });
+        return { ok: true };
+      }
+      if (aktion === 'versandEntwurf') {
+        const dir = privatDirPath || privatDir();
+        const stand = this._versandVorbereitungKandidaten(dir);
+        const c = stand.kandidaten.find(x => x.orderId === orderId);
+        if (!c?.bereit) throw new ApiError(404, 'Diese Bestellung ist nicht versandbereit.');
+        if (!['GEL', 'Spedition'].includes(c.weg?.weg)) throw new ApiError(409, 'Einen Speditionsentwurf gibt es nur bei GEL oder Spedition.');
+        const pf = lesePostfach(postfachPfad(dir));
+        if (!pf.zugang) throw new ApiError(409, 'Kein Postfach-Zugang eingerichtet – der Entwurf kann nicht angelegt werden. Den Text kannst du kopieren.');
+        let r;
+        try { r = await legeSpeditionsEntwurfAn({ privat: dir, kandidat: c, auftrag: stand.modell.auftraege.find(a => a.id === orderId), zugang: pf.zugang, jetzt: now() }); } catch (e) { throw new ApiError(502, `Entwurf nicht angelegt: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`); }
+        if (!r.ok) throw new ApiError(409, r.grund === 'keine-adresse' ? 'Die Adresse der Spedition ist noch nicht hinterlegt (versandkosten/portale.json, Feld auftragsmail). Den Text kannst du kopieren.' : 'Entwurf nicht möglich.');
+        audit({ actor, action: 'versand-entwurf', orderId, weg: c.weg.weg });
+        return { ok: true, schon: Boolean(r.schon), entwuerfeLink: ENTWUERFE_LINK };
+      }
       if (aktion === 'kettelversand') {
         const dir=privatDirPath || privatDir(), k=this._lieferantenKontext();
         try {
@@ -3177,6 +3718,24 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Lieferantenstand (Anfrage, Bestelldaten, geprüfte AB) im vorhandenen Positionsspeicher; der
       // Schritt im Auftragsfluss bleibt, kein Shopify-Aufruf. Nur Warenpositionen beim Lieferanten:
       // Eigenleistung (Kettelservice) und Muster werden hier nie beim Lieferanten geführt.
+      // Belegvermerke (Stufe 1/2): "stimmt nicht" am Hinweis "vermutlich versendet", wieder oeffnen, oder einen
+      // Vermerk zuruecknehmen (art ab|rechnung). Aendert nie den Schritt und bucht nichts.
+      if (aktion === 'belegvermerk') {
+        const dir = privatDirPath || privatDir();
+        const schritt = String(payload.schritt || '');
+        try {
+          let eintrag;
+          if (schritt === 'verwerfen' || schritt === 'oeffnen') eintrag = entscheideVersandvorschlag(auftragsstatusPfad(dir), { orderId, lineItemId, entscheidung: schritt === 'verwerfen' ? 'verworfen' : 'offen', actor, jetzt: now() });
+          else if (schritt === 'zurueck') eintrag = nimmBelegvermerkZurueck(auftragsstatusPfad(dir), { orderId, lineItemId, art: payload.art, actor, notiz, jetzt: now() });
+          else throw new ApiError(400, 'Unbekannter Schritt zum Belegvermerk.');
+          audit({ actor, action: 'belegvermerk', schritt, orderId, lineItemId });
+          merke(benutzer, actor, schritt === 'verwerfen' ? 'Vermutlich versendet: stimmt nicht' : schritt === 'oeffnen' ? 'Vermutlich versendet: wieder offen' : 'Belegvermerk zurückgenommen', `${orderId}/${lineItemId}`);
+          return { ok: true, eintrag };
+        } catch (e) {
+          if (e instanceof AuftragsstatusFehler) throw new ApiError(e.status || 400, e.message);
+          throw e;
+        }
+      }
       if (aktion === 'lieferantenstand') {
         const dir = privatDirPath || privatDir();
         const modell = ladeBestellModell(dir);
@@ -3313,7 +3872,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (status === 'bestellt' && p && !p.istMuster) pruefeLagerwareLesbar(modell);
       let eintrag;
       try {
-        eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined, jetzt: now(),
+        eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined,
+          abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {
@@ -3997,7 +4557,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // (Mail, Portal, Telefon) an jeder Variante, die weder Direkt- noch Suchlink hat.
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const offeneBestellungen = offeneZuProdukt(offeneBestellungenMap(dir), produkt);
-      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
+      // Echter Hersteller hinter dem Lieferantenprodukt (Recherche, lokal in hersteller/zuordnung.json).
+      // Fehlt die Datei oder das Produkt, bleibt das Feld null - die Ansicht zeigt dann nichts.
+      const herstellerDaten = readJsonGecacht(path.join(dir, 'hersteller', 'zuordnung.json'));
+      const hersteller = herstellerDaten?.produkte?.[handle] ?? null;
+      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, hersteller, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
     },
 
     /**
@@ -5147,10 +5711,27 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (termin && (!/^\d{4}-\d{2}-\d{2}$/.test(termin) || !Number.isFinite(Date.parse(termin)))) throw new ApiError(400, 'Termin bitte als Datum.');
       const file = path.join(privatDirPath || privatDir(), 'bestelluebersicht', 'kundentermine.json');
       const d = this._privatJson(file, {});
-      if (termin) d[orderId] = { termin, von: benutzer?.name || benutzer?.kuerzel || '', am: now().toISOString() };
-      else delete d[orderId];
+      // Ueber die Absprache-Funktion, damit Zeitfenster, "frühestens" und "gemeldet" erhalten bleiben.
+      setzeKundentermin(d, { orderId, felder: { termin: termin || null } }, { actor: benutzer?.name || benutzer?.kuerzel || 'Unbekannt', jetzt: now() });
       this._privatSchreiben(file, d);
       return { ok: true, orderId, termin: termin || null };
+    },
+    /**
+     * Liefertermin mit dem Kunden ausmachen (Speditionsware): frühestens lieferbar ab, Tag beim Kunden,
+     * Zeitfenster, "dem Lieferanten gemeldet", Haekchen "Liefertermin abstimmen" - oder `zurueck`.
+     * Nur lokal; nichts wird an Kunde oder Lieferant geschickt.
+     */
+    async einkaufLieferterminAbsprache(payload = {}, benutzer = null) {
+      const actor = benutzer?.name || benutzer?.kuerzel || await currentUser() || 'Unbekannt';
+      const file = path.join(privatDirPath || privatDir(), 'bestelluebersicht', 'kundentermine.json');
+      const d = this._privatJson(file, {});
+      let eintrag;
+      try { eintrag = setzeKundentermin(d, { orderId: payload.orderId, felder: payload.felder, zurueck: payload.zurueck === true }, { actor, jetzt: now() }); }
+      catch (e) { if (e instanceof KundenterminFehler) throw new ApiError(400, e.message); throw e; }
+      this._privatSchreiben(file, d);
+      audit({ actor, action: 'liefertermin-absprache', orderId: String(payload.orderId), zurueck: payload.zurueck === true });
+      merke(benutzer, actor, 'Liefertermin', `${payload.orderId}: ${payload.zurueck ? 'zurückgenommen' : Object.keys(payload.felder || {}).join(', ')}`);
+      return { ok: true, eintrag };
     },
     async akquiseAendern(payload = {}, benutzer = null) {
       const q = this._akquiseQuelle();

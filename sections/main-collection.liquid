@@ -299,6 +299,27 @@
     }
   }
 
+  /* Runde 2 (Shop Next Level): ein Raster. Kopf, Typ-Pillen, Preisklassen, Beschreibung
+     und Karussells der Kategorien standen auf Horizon-Seitenbreite (x=40 bis 1400), der
+     Boden-Finder und das Kartenraster auf dem Container der Startseite (x=124 bis 1316).
+     Jetzt gilt --tp-container und --tp-pad fuer alle Abschnitte der Kollektionsseite. */
+  main[data-template^='collection'] .section--page-width {
+    --page-margin: var(--tp-pad, 24px);
+    --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+    --page-width: var(--tp-container, 1240px);
+  }
+
+  /* Musterkasten im Raster: neben der Filterspalte (bis 1100 px) ist die Zeile zu schmal
+     fuer Text und Knopf nebeneinander - die Ueberschrift brach bei 768 px in sechs Zeilen. */
+  @media screen and (max-width: 1100px) {
+    .tp-raster-einschub-breit .tp-tbk--einschub-breit .tp-tbk__inner {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tp-raster-einschub-breit .tp-tbk--einschub-breit .tp-tbk__button {
+      justify-self: start;
+    }
+  }
+
   /* Telefon: results-list ist dort kein Raster, der Hinweis lief bis an den
      Bildschirmrand. Gleicher Abstand wie die Produktkarten darunter. */
   @media screen and (max-width: 749px) {

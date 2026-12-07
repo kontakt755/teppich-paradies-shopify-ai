@@ -144,6 +144,13 @@ async function runCase(o = {}) {
     ctaHidden: q('[data-cta]').hidden,
     ctaDisabled: q('[data-cta]').disabled,
     error: q('[data-fehler]').hidden ? null : q('[data-fehler]').textContent,
+    // Liefer- und Servicemeldungen stehen getrennt vom Massfehler beim Kaufknopf.
+    service: q('[data-service-hinweis]').hidden ? null : q('[data-service-hinweis]').textContent,
+    // Sichtbarer Platzhalter an der Stelle des verborgenen Kaufknopfs und die Preisbox.
+    hinweisKnopf: q('[data-cta-hinweis]').hidden ? null : q('[data-cta-hinweis]').textContent,
+    rechnungHidden: q('[data-rechnung]').hidden,
+    summeAltHidden: q('[data-summe-alt]').hidden,
+    breiteInvalid: q('[data-breite]').getAttribute('aria-invalid'),
   };
 }
 
@@ -173,7 +180,8 @@ test('TP-005: konfigurierter, aber nicht verfügbarer Service blockiert den Kauf
   assert.equal(result.data.kettel_service_failed, true);
   assert.equal(result.requests.length, 0, 'kein Cart-Request bei ausgefallenem Pflichtservice');
   assert.equal(result.ctaHidden, true, 'kein kaufbereiter Button ohne den gewählten Service');
-  assert.match(result.error, /Kettelung ist aktuell nicht verfügbar/);
+  assert.match(result.service, /Kettelung ist aktuell nicht verfügbar/);
+  assert.equal(result.error, null, 'ein Serviceausfall ist kein Massfehler am Feld');
 });
 
 test('TP-005: konfigurierter Service mit Preis 0 wird ebenfalls als Ausfall behandelt', async () => {
@@ -278,4 +286,59 @@ test('NM-06: gueltige Masse ergeben den Preis wie bisher', async () => {
   assert.equal(result.error, null);
   assert.equal(result.ctaHidden, false);
   assert.equal(result.requests.length, 1);
+});
+
+// Shop Next Level, Paket 6 (nur Anzeige): Der Preis ist nie ein alter Preis, der
+// Kaufknopf bleibt als Sicherung verborgen, ein Platzhalter sagt, was fehlt.
+
+test('Anzeige: ungueltiges Mass zeigt Strich statt Preis, Kaufknopf bleibt verborgen, Platzhalter nennt den Grund', async () => {
+  const r = await runCase({ width: 25, length: 32 });
+  assert.equal(r.requests.length, 0);
+  assert.equal(r.ctaHidden, true, 'Sperre bleibt');
+  assert.equal(r.ctaDisabled, true);
+  assert.equal(r.rechnungHidden, false, 'Preisbox bleibt stehen');
+  assert.equal(r.summe, '–');
+  assert.equal(r.summeAltHidden, true);
+  assert.equal(r.mindestHinweis, null);
+  assert.equal(r.hinweisKnopf, 'Bitte Maße prüfen');
+  assert.equal(r.error, 'Breite mindestens 50 cm.\nLänge mindestens 50 cm.', 'je Meldung eine Zeile');
+  assert.equal(r.breiteInvalid, 'true');
+});
+
+test('Anzeige: ohne Mass bittet der Platzhalter um die Eingabe, ohne Fehlermeldung', async () => {
+  const r = await runCase({ width: '', length: '' });
+  assert.equal(r.ctaHidden, true);
+  assert.equal(r.summe, '–');
+  assert.equal(r.error, null);
+  assert.equal(r.hinweisKnopf, 'Bitte Maße eingeben');
+});
+
+test('Anzeige: gueltiges Mass zeigt den Kaufknopf und keinen Platzhalter', async () => {
+  const r = await runCase();
+  assert.equal(r.ctaHidden, false);
+  assert.equal(r.hinweisKnopf, null);
+  assert.equal(r.rechnungHidden, false);
+  assert.match(r.summe, /€$/);
+});
+
+test('Anzeige: Meter statt Zentimeter (2,5) bekommt den Zentimeter-Hinweis am Feld', async () => {
+  const hinweis = 'Bitte in Zentimetern ohne Komma eingeben, zum Beispiel 250 für 2,50 m.';
+  const beide = await runCase({ width: '2.5', length: 300 });
+  assert.equal(beide.error, hinweis);
+  assert.equal(beide.breiteInvalid, 'true');
+  assert.equal(beide.ctaHidden, true);
+  assert.equal(beide.hinweisKnopf, 'Bitte Maße prüfen');
+  // Auch waehrend das Feld noch den Fokus hat und das zweite Mass fehlt.
+  const eins = await runCase({ width: '2.5', length: '', fokus: 'breite' });
+  assert.equal(eins.error, hinweis);
+  // Ganze, zu kleine Zahlen bleiben bei der bisherigen Meldung.
+  assert.equal((await runCase({ width: 200, length: 3 })).error, 'Länge mindestens 50 cm.');
+});
+
+test('Anzeige: bei ausgefallenem Service erklaert die Servicemeldung, kein Platzhalter', async () => {
+  const r = await runCase({ service: 'unavailable' });
+  assert.equal(r.ctaHidden, true);
+  assert.equal(r.hinweisKnopf, null);
+  assert.equal(r.summe, '–');
+  assert.match(r.service, /Kettelung ist aktuell nicht verfügbar/);
 });

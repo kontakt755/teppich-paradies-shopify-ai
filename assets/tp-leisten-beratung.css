@@ -117,7 +117,7 @@
 
   .tp-lb__caret {
     flex: 0 0 auto;
-    transition: transform var(--animation-speed, 0.2s) var(--animation-easing, ease);
+    transition: transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
   .tp-lb__item[open] .tp-lb__caret {

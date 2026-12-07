@@ -1,0 +1,718 @@
+{
+ "assets/product-hotspots.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-arbeiten-galerie.css": {
+  "hex": 1,
+  "radius": 3
+ },
+ "assets/tp-boden-finder-abschnitt.css": {
+  "hex": 3,
+  "radius": 3
+ },
+ "assets/tp-boden-finder.css": {
+  "hex": 3,
+  "radius": 14
+ },
+ "assets/tp-boden-kategorie.css": {
+  "hex": 54,
+  "radius": 9
+ },
+ "assets/tp-boden-rechner.css": {
+  "hex": 1,
+  "radius": 6
+ },
+ "assets/tp-bodenprobleme.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-bodenwissen-einstiege.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-bodenwissen-suche.css": {
+  "hex": 1,
+  "radius": 1
+ },
+ "assets/tp-breadcrumb.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-einfass-konfigurator.css": {
+  "hex": 13,
+  "radius": 28
+ },
+ "assets/tp-farbuebersicht.css": {
+  "hex": 1,
+  "radius": 1
+ },
+ "assets/tp-format-seite.css": {
+  "hex": 3,
+  "radius": 0
+ },
+ "assets/tp-laden-sortiment.css": {
+  "hex": 2,
+  "radius": 3
+ },
+ "assets/tp-leisten-beratung.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-leisten-einstiege.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-leisten-farbwahl.css": {
+  "hex": 1,
+  "radius": 6
+ },
+ "assets/tp-leisten-hero.css": {
+  "hex": 1,
+  "radius": 0
+ },
+ "assets/tp-lexikon.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-mega-menu.css": {
+  "hex": 2,
+  "radius": 6
+ },
+ "assets/tp-nadelfilz-stufen.css": {
+  "hex": 4,
+  "radius": 2
+ },
+ "assets/tp-nav.css": {
+  "hex": 11,
+  "radius": 12
+ },
+ "assets/tp-newsletter-kachel.css": {
+  "hex": 5,
+  "radius": 1
+ },
+ "assets/tp-newsletter-vorteil.css": {
+  "hex": 7,
+  "radius": 0
+ },
+ "assets/tp-preisklassen.css": {
+  "hex": 2,
+  "radius": 2
+ },
+ "assets/tp-ratgeber-beitrag.css": {
+  "hex": 6,
+  "radius": 0
+ },
+ "assets/tp-ratgeber-bereiche.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-ratgeber-hub.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-sample-checkout.css": {
+  "hex": 7,
+  "radius": 10
+ },
+ "assets/tp-service-einstieg.css": {
+  "hex": 0,
+  "radius": 3
+ },
+ "assets/tp-shipping-delivery.css": {
+  "hex": 1,
+  "radius": 1
+ },
+ "assets/tp-standardteppiche-einstiege.css": {
+  "hex": 0,
+  "radius": 2
+ },
+ "assets/tp-start-abschnitte.css": {
+  "hex": 32,
+  "radius": 15
+ },
+ "assets/tp-start-faq.css": {
+  "hex": 4,
+  "radius": 0
+ },
+ "assets/tp-start-kontakt.css": {
+  "hex": 5,
+  "radius": 7
+ },
+ "assets/tp-start-trust.css": {
+  "hex": 10,
+  "radius": 0
+ },
+ "assets/tp-startseite.css": {
+  "hex": 2,
+  "radius": 0
+ },
+ "assets/tp-teppichboden-kampagne.css": {
+  "hex": 10,
+  "radius": 2
+ },
+ "assets/tp-teppiche.css": {
+  "hex": 7,
+  "radius": 8
+ },
+ "assets/tp-teppichreinigung.css": {
+  "hex": 7,
+  "radius": 2
+ },
+ "assets/tp-treppen-ausfuehrung.css": {
+  "hex": 13,
+  "radius": 5
+ },
+ "assets/tp-verlegegebiet.css": {
+  "hex": 15,
+  "radius": 6
+ },
+ "assets/tp-verlegeservice-kontakt.css": {
+  "hex": 7,
+  "radius": 3
+ },
+ "assets/tp-verlegeservice.css": {
+  "hex": 11,
+  "radius": 13
+ },
+ "assets/tp-vorher-nachher.css": {
+  "hex": 0,
+  "radius": 1
+ },
+ "assets/tp-wahlhilfe.css": {
+  "hex": 8,
+  "radius": 2
+ },
+ "assets/tp-widerruf-massanfertigung.css": {
+  "hex": 3,
+  "radius": 0
+ },
+ "assets/tp-widerruf.css": {
+  "hex": 1,
+  "radius": 2
+ },
+ "assets/tp-zubehoer-hero.css": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/_product-card-gallery.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "blocks/_search-input.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "blocks/_tp-card-merkmale.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/buy-buttons.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/color-swatch-picker.liquid": {
+  "hex": 1,
+  "radius": 6
+ },
+ "blocks/footer-policy-list.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "blocks/paket-auswahl.liquid": {
+  "hex": 3,
+  "radius": 7
+ },
+ "blocks/price_custom.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "blocks/swatches.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "blocks/tp-aktion-hinweis.liquid": {
+  "hex": 5,
+  "radius": 3
+ },
+ "blocks/tp-anfrage-formular.liquid": {
+  "hex": 2,
+  "radius": 2
+ },
+ "blocks/tp-bewertungsbeleg.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-bild-impressum.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-bildnachweis.liquid": {
+  "hex": 2,
+  "radius": 0
+ },
+ "blocks/tp-boden-raumansicht.liquid": {
+  "hex": 38,
+  "radius": 9
+ },
+ "blocks/tp-card-actions.liquid": {
+  "hex": 2,
+  "radius": 2
+ },
+ "blocks/tp-card-aktion.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "blocks/tp-card-color-thumbs.liquid": {
+  "hex": 0,
+  "radius": 2
+ },
+ "blocks/tp-card-leisten-bild.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-card-sonderposten.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "blocks/tp-einfass-konfigurator.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-einfass-wechsel.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "blocks/tp-farbanzeige.liquid": {
+  "hex": 0,
+  "radius": 2
+ },
+ "blocks/tp-footer-links.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "blocks/tp-groessen-form.liquid": {
+  "hex": 4,
+  "radius": 2
+ },
+ "blocks/tp-kachel-raster.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-kanten-leiste.liquid": {
+  "hex": 4,
+  "radius": 1
+ },
+ "blocks/tp-laengen-zuschnitt.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "blocks/tp-leisten-kurzinfo.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "blocks/tp-leisten-paket-hinweis.liquid": {
+  "hex": 3,
+  "radius": 2
+ },
+ "blocks/tp-leisten-vorschau.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "blocks/tp-mass-preisbeispiele.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-nachmass-hinweis.liquid": {
+  "hex": 1,
+  "radius": 2
+ },
+ "blocks/tp-perfect-mix.liquid": {
+  "hex": 5,
+  "radius": 1
+ },
+ "blocks/tp-produktinfo-tabelle.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-produktmerkmale.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-roll-order-help.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "blocks/tp-rollware-anzeige.liquid": {
+  "hex": 0,
+  "radius": 3
+ },
+ "blocks/tp-rollware-rechner.liquid": {
+  "hex": 28,
+  "radius": 12
+ },
+ "blocks/tp-service-links.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "blocks/tp-sonderposten-daten.liquid": {
+  "hex": 8,
+  "radius": 3
+ },
+ "blocks/tp-teppich-auf-einen-blick.liquid": {
+  "hex": 1,
+  "radius": 2
+ },
+ "blocks/tp-teppich-groessenvorschau.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "blocks/tp-teppich-produktdetails.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "blocks/tp-teppich-struktur.liquid": {
+  "hex": 0,
+  "radius": 3
+ },
+ "blocks/tp-teppich-versand.liquid": {
+  "hex": 13,
+  "radius": 3
+ },
+ "blocks/tp-teppich-vorteile.liquid": {
+  "hex": 2,
+  "radius": 0
+ },
+ "blocks/tp-teppich-wunschmass.liquid": {
+  "hex": 2,
+  "radius": 2
+ },
+ "blocks/tp-verkaufstext.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-verlegen-lassen.liquid": {
+  "hex": 1,
+  "radius": 2
+ },
+ "blocks/tp-verlegeservice-hinweis.liquid": {
+  "hex": 2,
+  "radius": 3
+ },
+ "blocks/tp-vertrauen.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-vorteile.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "blocks/tp-zubehoer-empfehlung.liquid": {
+  "hex": 0,
+  "radius": 2
+ },
+ "blocks/tp-zubehoer-menge.liquid": {
+  "hex": 0,
+  "radius": 2
+ },
+ "blocks/tp-zuschnitt-laden.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "sections/b2b-hero-bereich.liquid": {
+  "hex": 20,
+  "radius": 5
+ },
+ "sections/b2b-struktur.liquid": {
+  "hex": 5,
+  "radius": 1
+ },
+ "sections/contact-form.liquid": {
+  "hex": 29,
+  "radius": 10
+ },
+ "sections/final-cta.liquid": {
+  "hex": 4,
+  "radius": 1
+ },
+ "sections/hero_split.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "sections/kundenbilder-grid.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "sections/predictive-search.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "sections/product-information.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "sections/product-list.liquid": {
+  "hex": 5,
+  "radius": 0
+ },
+ "sections/search-results.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "sections/teppichboden-verlegen.liquid": {
+  "hex": 4,
+  "radius": 1
+ },
+ "sections/tp-boden-finder.liquid": {
+  "hex": 3,
+  "radius": 0
+ },
+ "sections/tp-header-suche.liquid": {
+  "hex": 1,
+  "radius": 3
+ },
+ "sections/tp-laden-sortiment.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "sections/tp-maler-service.liquid": {
+  "hex": 3,
+  "radius": 1
+ },
+ "sections/tp-mass-ueberblick.liquid": {
+  "hex": 4,
+  "radius": 1
+ },
+ "sections/tp-service-einstieg.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "sections/tp-start-hero.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "sections/tp-sticky-kontakt.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "sections/tp-topbar.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "sections/tp-widerruf.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "sections/treppenverlegun.liquid": {
+  "hex": 9,
+  "radius": 5
+ },
+ "sections/vinylboden-verlegen.liquid": {
+  "hex": 19,
+  "radius": 5
+ },
+ "snippets/cart-products.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "snippets/list-filter.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/localization-form.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/meta-tags.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/pagination-controls.liquid": {
+  "hex": 0,
+  "radius": 4
+ },
+ "snippets/predictive-search-styles.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/product-card.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "snippets/product-media-gallery-content-styles.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/product-media-gallery-content.liquid": {
+  "hex": 3,
+  "radius": 1
+ },
+ "snippets/quick-add-styles.liquid": {
+  "hex": 1,
+  "radius": 2
+ },
+ "snippets/resource-card.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/slideshow-controls.liquid": {
+  "hex": 0,
+  "radius": 3
+ },
+ "snippets/sorting.liquid": {
+  "hex": 0,
+  "radius": 2
+ },
+ "snippets/tp-cart-gruppe.liquid": {
+  "hex": 2,
+  "radius": 0
+ },
+ "snippets/tp-cart-leisten-paket.liquid": {
+  "hex": 3,
+  "radius": 1
+ },
+ "snippets/tp-cart-mindestlaenge.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-cart-unterlage-hinweis.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-datenschutz-hinweis.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-drawer-nav.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-farbauswahl.liquid": {
+  "hex": 0,
+  "radius": 5
+ },
+ "snippets/tp-farbseite-inhalt.liquid": {
+  "hex": 6,
+  "radius": 2
+ },
+ "snippets/tp-flor-navigation.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/tp-format-links.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-gewaehrleistung.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/tp-kartenraster.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-kontakt-nav.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-leisten-paket.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-lieferzeit.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-linoleum-nav.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-mass-beispiel.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-mass-weitergabe.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-medien-doppelt.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-muster-ablauf.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/tp-muster-beratungsanfrage.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "snippets/tp-muster-hinweis.liquid": {
+  "hex": 3,
+  "radius": 0
+ },
+ "snippets/tp-muster-lager.liquid": {
+  "hex": 0,
+  "radius": 1
+ },
+ "snippets/tp-product-structured-data.liquid": {
+  "hex": 3,
+  "radius": 0
+ },
+ "snippets/tp-rabatt-badge-styles.liquid": {
+  "hex": 1,
+  "radius": 1
+ },
+ "snippets/tp-ratgeber-karte.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-raummass.liquid": {
+  "hex": 5,
+  "radius": 2
+ },
+ "snippets/tp-sonderposten-vergleich.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-step-heading.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-sterne.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-suche-ergebnisse.liquid": {
+  "hex": 1,
+  "radius": 5
+ },
+ "snippets/tp-suche-leer.liquid": {
+  "hex": 0,
+  "radius": 2
+ },
+ "snippets/tp-suchfarbe-gruppen.liquid": {
+  "hex": 1,
+  "radius": 0
+ },
+ "snippets/tp-teppich-groessenhilfe.liquid": {
+  "hex": 7,
+  "radius": 3
+ },
+ "snippets/tp-unterkategorien-leiste.liquid": {
+  "hex": 0,
+  "radius": 4
+ },
+ "snippets/tp-uvp-zeile.liquid": {
+  "hex": 2,
+  "radius": 1
+ },
+ "snippets/tp-verlegeservice-stufen.liquid": {
+  "hex": 5,
+  "radius": 5
+ },
+ "snippets/tp-vinyl-nav.liquid": {
+  "hex": 1,
+  "radius": 0
+ }
+}

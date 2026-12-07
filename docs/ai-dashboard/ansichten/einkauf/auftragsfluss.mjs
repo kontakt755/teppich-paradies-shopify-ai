@@ -17,7 +17,7 @@ import { kettelwegNoetig, musterSchritt } from '../../lib/einkauf-uebersicht.mjs
 import { musterwegVon } from '../../lib/musterweg.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
 import { kundenmailFeld, kundenmailGewaehlt } from '../../bausteine/kundenmail.mjs';
-import { LIEFERWEG_WORT, istLagerware, lieferwegVon, selbstStand } from '../../lib/lieferweg.mjs';
+import { LIEFERWEG_WORT, istLagerware, lieferwegVon, selbstStand, kettlerAbholort } from '../../lib/lieferweg.mjs';
 
 export { musterEigen };
 
@@ -83,6 +83,8 @@ export function afStatusText(eintrag) {
   if (!s) return 'Noch nicht bestellt';
   if (s === 'bestellt' && istDirektZumKunden(eintrag)) return 'Bestellt · Lieferant schickt direkt an den Kunden';
   if (s === 'geliefert' && eintrag.ueber === 'lager') return eintrag.selbstversand?.gepackt ? 'Zugeschnitten und gepackt' : 'Aus eigenem Lager zugeschnitten';
+  // Mit Abholort bestellt: nichts ist unterwegs - die Ware wird beim Lieferanten bereitgestellt, wir bringen sie zum Kettler.
+  if (s === 'bestellt' && kettlerAbholort(eintrag)) return `Bestellt · Abholung ${kettlerAbholort(eintrag)}, dann zum Kettler`;
   return (eintrag.ueber === 'kettler' && AF_KETTLER_LABEL[s]) || AF_STATUS_LABEL[s] || s;
 }
 export const istUeberKettler = eintrag => eintrag?.ueber === 'kettler';
@@ -402,6 +404,8 @@ export async function ladeStandNeu({ bestellungen = false } = {}) {
   // Laedt auch die offene Kundenakte (einmal - vorher holte ladeStandNeu sie ein zweites Mal).
   auftraege.push(ladeKundenArbeitsstandNeu());
   kunden.faelle = null;
+  // Der Reiter "Versand" haengt am selben Stand und verwirft seine Liste selbst (bausteine/aktualisierung.mjs kennt ihn auch).
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('tp-auftragsstand-geaendert'));
   await Promise.all(auftraege);
   render();
 }

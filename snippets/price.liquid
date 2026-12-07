@@ -335,6 +335,15 @@
     if product_resource.tags contains 'sonderposten' and product.handle == product_resource.handle
       assign tp_pr_uvp_prozent = compare_at_price | minus: price | times: 100 | divided_by: compare_at_price
     endif
+    # Restrollen: Ersparnis gegenueber der UVP in Euro je Einheit (Inhaber 2026-12-06), Karte und Produktseite.
+    if product_resource.tags contains 'sonderposten'
+      assign tp_pr_uvp_ersparnis = compare_at_price | minus: price
+      if is_sqm_card
+        assign tp_pr_uvp_ersparnis = tp_pr_uvp_ersparnis | money_without_currency
+      else
+        assign tp_pr_uvp_ersparnis = tp_pr_uvp_ersparnis | money
+      endif
+    endif
   endif
   # Prozent-Chip nur auf der Produktseite; die Karte zeigt ihn im Bild (_product-card-gallery)
   assign tp_pr_chip = false
@@ -420,9 +429,9 @@
       </div>
       {%- if tp_pr_uvp -%}
         {%- if is_sqm_card -%}
-          {% render 'tp-uvp-zeile', betrag: compare_at_price, einheit: '€/m²', prozent: tp_pr_uvp_prozent %}
+          {% render 'tp-uvp-zeile', betrag: compare_at_price, einheit: '€/m²', prozent: tp_pr_uvp_prozent, ersparnis: tp_pr_uvp_ersparnis, karte: is_product_card %}
         {%- else -%}
-          {% render 'tp-uvp-zeile', betrag: compare_at_price, prozent: tp_pr_uvp_prozent %}
+          {% render 'tp-uvp-zeile', betrag: compare_at_price, prozent: tp_pr_uvp_prozent, ersparnis: tp_pr_uvp_ersparnis, karte: is_product_card %}
         {%- endif -%}
       {%- endif -%}
     {% endif %}
@@ -443,9 +452,13 @@
       tatsaechlichen Einstiegskosten erst auf der Produktseite.
     {%- endcomment -%}
     <div class="tp-price-card-package">
-      {%- if show_from_price %}ab {% endif -%}
-      {{ tp_pr_paketpreis | money_without_currency }}&nbsp;€ / Paket ·
-      {% render 'tp-paketinhalt', product: product_resource, sqm_per_package: sqm_per_package, prefix: '', nur_flaeche: true %}
+      {%- comment -%}
+        Umbruch nur zwischen Preis und Inhalt, nie in "€ / Paket"; der Trenner sitzt vor
+        dem zweiten Teil und wird am Zeilenanfang abgeschnitten (wie tp-card-specs,
+        Karten 14 px seit 2026-12-06).
+      {%- endcomment -%}
+      <span class="tp-price-card-package__teil">{% if show_from_price %}ab {% endif %}{{ tp_pr_paketpreis | money_without_currency }}&nbsp;€&nbsp;/&nbsp;Paket</span>
+      <span class="tp-price-card-package__teil">{% render 'tp-paketinhalt', product: product_resource, sqm_per_package: sqm_per_package, prefix: '', nur_flaeche: true %}</span>
     </div>
   {%- endif -%}
   {%- comment -%}
@@ -497,12 +510,23 @@
      zurueckhaltend - der Quadratmeterpreis bleibt die Leitgroesse. */
   .tp-price-card-package {
     margin-top: 2px;
-    /* Gleiche Groesse wie die Preiszeile darueber (12 px). Mit 0.78em lag sie
-       bei 9,4 px - lesbar nur mit Muehe, obwohl sie die Mindestmenge nennt. */
-    font-size: 1em;
+    /* Stufe sm (14 px, Audit 2026-12-06): sie nennt Paketpreis und Mindestmenge.
+       Vorher 1em der Preiszeile = 12 px, davor 0.78em = 9,4 px. */
+    font-size: var(--tp-fs-sm);
     line-height: 1.3;
     font-weight: 400;
     color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
     text-wrap: balance;
   }
+  .tp-price-card-package {
+    display: flex;
+    flex-wrap: wrap;
+    position: relative;
+    left: -12px;
+    width: calc(100% + 12px);
+    box-sizing: border-box;
+    clip-path: inset(0 0 0 12px);
+  }
+  .tp-price-card-package__teil { position: relative; padding-left: 12px; white-space: nowrap; }
+  .tp-price-card-package__teil + .tp-price-card-package__teil::before { content: '·'; position: absolute; left: 4px; }
 {% endstylesheet %}

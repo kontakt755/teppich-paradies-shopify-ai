@@ -200,7 +200,126 @@ def titel(name, breite):
     return (voll if len(voll) <= MAX_TITEL else teile)[:MAX_TITEL]
 
 
-def angebot_grund(sku, preis, menge, kategorie, text, konfig):
+FARB_ANZEIGE = {'gruen': 'grün', 'weiss': 'weiß', 'tuerkis': 'türkis'}
+FLORKLASSEN = ('Kurzflor', 'Mittelflor', 'Hochflor')
+
+
+def _falte(text):
+    """Vergleichsform: klein, ohne Umlaute und ß."""
+    t = str(text).lower().replace('ü', 'ue').replace('ö', 'oe').replace('ä', 'ae').replace('ß', 'ss')
+    return t.strip()
+
+
+def farben_aus_tags(produkt):
+    """Farbe aus den Shop-Tags 'farbe: x' (Lexikon); ohne Tag keine Farbe, nie aus dem Bild geraten."""
+    ergebnis = []
+    for t in tags(produkt):
+        if t.startswith('farbe:'):
+            f = t.split(':', 1)[1].strip()
+            f = FARB_ANZEIGE.get(f, f)
+            if f and f not in ergebnis:
+                ergebnis.append(f)
+    return ergebnis
+
+
+def florklasse_von(produkt):
+    """Florart aus custom.florklasse; fehlt sie, aus der Florhoehe nach der Regel des Inhabers
+    (bis 5 mm Kurzflor, unter 10 mm Mittelflor, ab 10 mm Hochflor, 07.10.2026). Ohne beides keine Angabe."""
+    eig = produkt.get('eigenschaften') or {}
+    klasse = wert(eig, ('florklasse',))
+    if klasse in FLORKLASSEN:
+        return klasse
+    treffer = re.search(r'\d+(?:[.,]\d+)?', wert(eig, ('florhoehe',)) or '')
+    if not treffer:
+        return None
+    mm = float(treffer.group().replace(',', '.'))
+    if mm <= 0:
+        return None
+    return 'Kurzflor' if mm <= 5 else 'Mittelflor' if mm < 10 else 'Hochflor'
+
+
+def name_und_farbe(name, produkt):
+    """Rollenname ohne Zusatz und ohne nachgestelltes Farbwort; die Farbe kommt dann vorn in den Titel.
+
+    Ein Farbwort am Namensende zaehlt nur, wenn es zu einem Farb-Tag des Produkts passt.
+    """
+    grund = re.sub(r'\s+–.*$', '', name)
+    grund = re.sub(r'\s+Teppichboden.*$', '', grund).strip()
+    farben = farben_aus_tags(produkt)
+    woerter = grund.split()
+    if len(woerter) > 1 and any(_falte(f) in _falte(woerter[-1]) for f in farben):
+        return ' '.join(woerter[:-1]), [woerter[-1].lower()]
+    return grund, farben[:3]
+
+
+def baue_titel(teile, name, hinten=''):
+    """teile: [(Text, Rang)] in Titelreihenfolge; Rang 0 bleibt, hoehere Raenge fallen zuerst weg (Auslegware, Florart, Farbe, zuletzt Restposten), wenn der Titel
+    ueber MAX_TITEL laeuft. Der Name wird zuletzt gekuerzt."""
+    aktiv = [(t, r) for t, r in teile if t]
+    fest = (' ' + hinten) if hinten else ''
+    while True:
+        text = ' '.join([t for t, _ in aktiv] + [name]) + fest
+        if len(text) <= MAX_TITEL or not any(r for _, r in aktiv):
+            break
+        raus = max(r for _, r in aktiv)
+        aktiv = [(t, r) for t, r in aktiv if r != raus]
+    if len(text) > MAX_TITEL:
+        kopf = ' '.join(t for t, _ in aktiv)
+        platz = MAX_TITEL - len(kopf) - len(fest) - 1
+        text = f'{kopf} {name[:max(platz, 1)].rstrip()}{fest}'
+    return text[:MAX_TITEL]
+
+
+def breite_text(breite_cm):
+    if not breite_cm:
+        return ''
+    meter = f'{breite_cm / 100:g}'.replace('.', ',')
+    return f'{meter} m breit'
+
+
+def titel_rolle(name, breite_cm, produkt, hinten=''):
+    """Meterware: Suchbegriffe vorn (Teppichboden Restposten, Breite, Farbe, Florart, Auslegware), Name zuletzt."""
+    grund, farbe = name_und_farbe(name, produkt)
+    return baue_titel([
+        ('Teppichboden', 0), ('Restposten', 1), (breite_text(breite_cm), 0),
+        ('/'.join(farbe), 2), (florklasse_von(produkt) or '', 3), ('Auslegware', 4),
+    ], grund, hinten)
+
+
+def titel_kettel(name, groessen, produkt):
+    """Gekettelt: 'Teppich gekettelt Restposten <Farbe> <Florart> <kleinste>–<groesste> cm <Name>'.
+    groessen: [(breite, laenge)] aufsteigend."""
+    grund, farbe = name_und_farbe(name, produkt)
+    spanne = ''
+    if groessen:
+        a, z = groessen[0], groessen[-1]
+        spanne = f'{a[0]}x{a[1]}–{z[0]}x{z[1]} cm' if len(groessen) > 1 else f'{a[0]}x{a[1]} cm'
+    return baue_titel([
+        ('Teppich gekettelt', 0), ('Restposten', 1), ('/'.join(farbe), 2),
+        (florklasse_von(produkt) or '', 3), (spanne, 0),
+    ], grund)
+
+
+def uvp_je_m2(rolle):
+    """UVP je m² der Rolle: Vergleichspreis der Rollenvariante, aber nur mit preis.vergleich_ist_uvp (Lexikon
+    vergleichIstUvp). Ohne Beleg None - dann zeigt das Angebot keinen Streichpreis."""
+    if not rolle.get('vergleichIstUvp'):
+        return None
+    for v in rolle.get('varianten') or []:
+        betrag = zahl(v.get('vergleichspreis'))
+        if betrag and betrag > 0:
+            return betrag
+    return None
+
+
+def angebot_grund(sku, preis, menge, kategorie, text, konfig, uvp=None):
+    """uvp: UVP fuer genau diese Menge/Groesse in EUR. Nur wenn sie ueber dem Preis liegt, kommt ein Streichpreis
+    (Inventory API pricingSummary.originalRetailPrice, Herkunft Hersteller-UVP also OFF_EBAY). pricingVisibility
+    gehoert zur US-Preisbindung (MAP) und bleibt unberuehrt."""
+    summe = {'price': {'value': f'{preis:.2f}', 'currency': 'EUR'}}
+    if uvp is not None and round(uvp, 2) > round(preis, 2):
+        summe['originalRetailPrice'] = {'value': f'{uvp:.2f}', 'currency': 'EUR'}
+        summe['originallySoldForRetailPriceOn'] = 'OFF_EBAY'
     return {
         'sku': sku,
         'marketplaceId': MARKTPLATZ,
@@ -211,7 +330,7 @@ def angebot_grund(sku, preis, menge, kategorie, text, konfig):
         'listingDuration': 'GTC',
         'listingPolicies': {k: konfig.get(k, '') for k in KONFIG_PFLICHT[:3]},
         'merchantLocationKey': konfig.get('merchantLocationKey', ''),
-        'pricingSummary': {'price': {'value': f'{preis:.2f}', 'currency': 'EUR'}},
+        'pricingSummary': summe,
     }
 
 
@@ -334,7 +453,8 @@ def plane_welle1(liste, lexikon, konfig):
             preis_m2 = mischpreis(zeile['preis'], breite, laengen, zeile['einkauf'], liste, konfig)
         posten, angebote, margen = {}, [], []
         aspekte = merkmale(produkt, konfig, maengel)
-        ueberschrift = titel(name, breite)
+        ueberschrift = titel_rolle(name, breite, produkt)
+        uvp_m2 = uvp_je_m2(produkt)
         bilder = bilder_alle(produkt, variante)
         if not bilder:
             maengel.append('kein Bild')
@@ -363,7 +483,8 @@ def plane_welle1(liste, lexikon, konfig):
             sku = f'{eigene_sku(variante)}-L{laenge}'
             menge = int(rest_cm // laenge)
             posten[sku] = artikel(ueberschrift, text, bilder, dict(aspekte, Länge=[text_laenge(laenge)]), menge)
-            angebote.append(angebot_grund(sku, round(preis_m2 * flaeche, 2), menge, KATEGORIE_TEPPICHBODEN, text, konfig))
+            angebote.append(angebot_grund(sku, round(preis_m2 * flaeche, 2), menge, KATEGORIE_TEPPICHBODEN, text, konfig,
+                                          uvp_m2 * flaeche if uvp_m2 else None))
         eintrag = {
             'name': name, 'art': 'gruppe', 'maengel': maengel, 'schluessel': gruppen_schluessel(produkt),
             'artikel': posten, 'angebote': angebote,
@@ -401,13 +522,6 @@ def finde_kettel(zeile, rolle, lexikon, konfig):
         handle = (konfig.get('kettel_zuordnung') or {}).get(zeile['rolle'])
         treffer = [p for p in kandidaten if handle and p['handle'] == handle]
     return treffer
-
-
-def kettel_titel(name, groessen=()):
-    grund = re.sub(r'\s+–.*$', '', name)
-    spanne = f' {groessen[0][0]}x{groessen[0][1]} bis {groessen[-1][0]}x{groessen[-1][1]} cm' if len(groessen) > 1 else ''
-    voll = f'{grund} Teppich gekettelt{spanne}'
-    return (voll if len(voll) <= MAX_TITEL else f'{grund} Teppich gekettelt')[:MAX_TITEL]
 
 
 def plane_kettel(liste, lexikon, konfig):
@@ -456,7 +570,9 @@ def plane_kettel(liste, lexikon, konfig):
             groessen.append((b, l, preis, marge))
         if not groessen and not maengel:
             maengel.append('keine Größe über der Mindestmarge')
-        ueberschrift = kettel_titel(name, groessen)
+        ueberschrift = titel_kettel(name, [(b, l) for b, l, _, _ in groessen], rollen[0])
+        # UVP der Rolle je m² mal Flaeche: nur Material, ohne Ketteln (das steckt im Preis je m² des Kettelteppichs)
+        uvp_m2 = uvp_je_m2(rollen[0])
         aspekte = merkmale(produkt, konfig, maengel)
         aspekte['Produktart'] = ['Teppich']
         bilder = bilder_alle(produkt, variante)
@@ -483,7 +599,7 @@ def plane_kettel(liste, lexikon, konfig):
             menge = max(1, min(KETTEL_MENGE, (breite // b) * int(rest_cm // l)))
             groesse = f'{b} x {l} cm'
             posten[sku] = artikel(ueberschrift, text, bilder, dict(aspekte, Größe=[groesse]), menge)
-            angebote.append(angebot_grund(sku, preis, menge, KATEGORIE_TEPPICHE, text, konfig))
+            angebote.append(angebot_grund(sku, preis, menge, KATEGORIE_TEPPICHE, text, konfig, uvp_m2 * b * l / 10000 if uvp_m2 else None))
         eintrag = {
             'name': f'{name} gekettelt', 'art': 'gruppe', 'maengel': maengel, 'schluessel': gruppen_schluessel(produkt),
             'artikel': posten, 'angebote': angebote,
@@ -534,6 +650,7 @@ def plane_einzelmass(liste, lexikon, konfig, name, breite_cm, laenge_cm, preis, 
         if len(passend) != 1:
             raise Abbruch(f"{len(passend)} Kettelprodukte im Lexikon für {zeile['rolle']}")
         produkt, kategorie = passend[0], KATEGORIE_TEPPICHE
+    uvp_m2 = uvp_je_m2(gefunden[0])
     variante = produkt['varianten'][0]
     sku = f"{eigene_sku(variante)}-{'K' if kettel else 'E'}{breite_cm}X{laenge_cm}"
     aspekte = merkmale(produkt, konfig, maengel)
@@ -543,18 +660,18 @@ def plane_einzelmass(liste, lexikon, konfig, name, breite_cm, laenge_cm, preis, 
         kurzname = re.sub(r'\s+–.*$', '', zeile['rolle'])
         text = beschreibung(produkt, [f'Gekettelter Teppich nach Ihrer Anfrage: {groesse}, {euro(flaeche)} m². Restposten, rundum gekettelt.'],
                             kopf=f'{kurzname} Teppich gekettelt {groesse}', versand=VERSAND_KETTEL)
-        ueberschrift = kettel_titel(zeile['rolle']).split(' Teppich gekettelt')[0][:MAX_TITEL - len(groesse) - 19] + ' Teppich gekettelt ' + groesse
+        ueberschrift = titel_kettel(zeile['rolle'], [(breite_cm, laenge_cm)], gefunden[0])
     else:
         groesse = f'{text_laenge(breite_cm)} × {text_laenge(laenge_cm)}'
         text = beschreibung(produkt, [f'Zuschnitt nach Ihrer Anfrage: {groesse}, {euro(flaeche)} m². Restposten.'])
-        ueberschrift = titel(zeile['rolle'], None)[:MAX_TITEL - len(groesse) - 1] + ' ' + groesse
+        ueberschrift = titel_rolle(zeile['rolle'], None, produkt, hinten=groesse)
     bilder = bilder_alle(produkt, variante)
     if not bilder:
         maengel.append('kein Bild')
     return [{
         'name': f"{zeile['rolle']} {groesse}", 'art': 'einzel', 'maengel': maengel, 'schluessel': sku,
         'artikel': {sku: artikel(ueberschrift, text, bilder, dict(aspekte, **({'Größe': [groesse]} if kettel else {'Länge': [text_laenge(laenge_cm)]})), 1)},
-        'angebote': [angebot_grund(sku, preis, 1, kategorie, text, konfig)],
+        'angebote': [angebot_grund(sku, preis, 1, kategorie, text, konfig, uvp_m2 * flaeche if uvp_m2 else None)],
         'rechnung': {'marge_stueck': None if marge is None else round(marge, 2)},
     }]
 

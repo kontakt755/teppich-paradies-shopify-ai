@@ -19,7 +19,7 @@ import {
   positionsGruppe, musterEigen, MUSTER_HERKUNFT_KURZ, zurueckGruppen, musterSchrittKnopf,
   afStatusText, istUeberKettler, istDirektZumKunden, selbstKnoepfe, herstellerDirekt,
 } from './auftragsfluss.mjs';
-import { lieferwegVon, selbstStand, selbstStandText, istLagerware } from '../../lib/lieferweg.mjs';
+import { lieferwegVon, selbstStand, selbstStandText, istLagerware, kettlerAbholort } from '../../lib/lieferweg.mjs';
 import { lieferwegPlakette, musterwegPlakette } from '../../bausteine/lieferweg.mjs';
 import { musterwegVon } from '../../lib/musterweg.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
@@ -338,7 +338,10 @@ export function viewEinkaufBestellungen() {
   // offener Kundenauftraege steht unten bei "Alle offenen Auftraege".
   const nachfassen = nachfassenSumme(d);
   // Bestellt und an unseren Kettler unterwegs: dort abholen (bzw. von dort verschicken lassen).
-  const zumKettler = ware.filter(p => afEintragFuer(p)?.status === 'bestellt' && istUeberKettler(afEintragFuer(p))).length;
+  // Mit Abholort bestellt (lib/lieferweg.mjs kettlerAbholort): nichts ist unterwegs - wir holen beim Lieferanten ab und bringen es hin.
+  const ueberKettler = ware.filter(p => afEintragFuer(p)?.status === 'bestellt' && istUeberKettler(afEintragFuer(p)));
+  const abzuholen = ueberKettler.filter(p => kettlerAbholort(afEintragFuer(p))).length;
+  const zumKettler = ueberKettler.length - abzuholen;
   const abgeschlossen = af === 'erledigt' ? abgeschlosseneAuftraegeKarte(auftragId) : '';
   // Lieferantenstand (lib/beschaffung.mjs): offene Anfragen, fehlende AB, Abweichungen, Verspaetung - nur wenn > 0.
   const ls = lieferantenstandZahlen(ware);
@@ -353,6 +356,7 @@ export function viewEinkaufBestellungen() {
       ${ls.abFehlt ? bandItem(ls.abFehlt, ls.nachfassen ? `AB fehlt · ${ls.nachfassen} nachfassen` : 'AB fehlt', 'warn') : ''}
       ${ls.abweichung ? bandItem(ls.abweichung, 'AB weicht ab', 'warn') : ''}
       ${ls.verspaetet ? bandItem(ls.verspaetet, 'Liefertermin überschritten', 'crit') : ''}
+      ${abzuholen ? bandItem(abzuholen, 'Ware beim Lieferanten abholen (für Kettler)', 'plain') : ''}
       ${zumKettler ? bandItem(zumKettler, 'Ware unterwegs zum Kettler', 'plain') : ''}
       ${muster.some(p => gruppe(p) === 'eigen') ? bandItem(muster.filter(p => gruppe(p) === 'eigen').length, 'Muster haben wir da', 'plain') : ''}
       ${bandItem(rot, rot === 1 ? 'Auftrag mit Problem' : 'Aufträge mit Problem', 'crit')}

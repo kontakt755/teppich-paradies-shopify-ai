@@ -165,17 +165,23 @@ class TpSucheLeiste extends HTMLElement {
     const text = this.input.value;
     modal.showDialog();
     this.#geisterklickSchlucken();
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const ziel = modal.querySelector('input[type="search"]');
-        if (!ziel) return;
-        if (text) {
-          ziel.value = text;
-          ziel.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        ziel.focus();
-      });
-    });
+    // Fokus sofort setzen, noch innerhalb der Beruehrung: Nur dann zeigt iOS die
+    // Bildschirmtastatur. Das Fenster ist nach showDialog() schon im Dokument.
+    const uebernehmen = () => {
+      const ziel = modal.querySelector('input[type="search"]');
+      if (!ziel) return false;
+      if (text && ziel.value !== text) {
+        ziel.value = text;
+        ziel.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (document.activeElement !== ziel) ziel.focus();
+      return document.activeElement === ziel;
+    };
+    // Nach zwei Bildern noch einmal pruefen: Das Fenster stellt das Feld mitunter
+    // erst dann bereit oder setzt den Fokus selbst anders (die Pruefung ist
+    // idempotent: Text und Fokus werden nur gesetzt, wenn sie fehlen).
+    uebernehmen();
+    requestAnimationFrame(() => requestAnimationFrame(uebernehmen));
   };
 
   /**
@@ -345,7 +351,11 @@ class TpSucheLeiste extends HTMLElement {
     if (treffer) {
       // Auch eine noch anstehende Ladeanzeige der abgebrochenen Anfrage loeschen.
       this.#ladeAnzeige(false);
-      this.#einsetzen(treffer.cloneNode(true), begriff);
+      try {
+        this.#einsetzen(treffer.cloneNode(true), begriff);
+      } catch {
+        this.#fehler();
+      }
       return;
     }
 

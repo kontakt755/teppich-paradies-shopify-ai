@@ -4,7 +4,7 @@
  * Betriebsstand ohne KI per Telegram (nur Vorgangsnummern und Link), ohne Telegram per
  * Mac-Mitteilung und Datei. Nur lesen und melden; Logik und Quellen: operations/lib/sekretaer.mjs.
  *
- *   node operations/scripts/sekretaer.mjs               # Fenster Mo-Sa 7-19 Uhr: ab 8 Uhr Tagesbericht, ab 14 Uhr ein zweites Buendel (nur bei Neuem), dazwischen nur Dringendes
+ *   node operations/scripts/sekretaer.mjs               # Mo-Sa 8 Uhr Tagesbericht, 14 Uhr nur Neues, 11/17 Uhr nur Entscheidungen; SOFORT nur bei echter Eskalation
  *   node operations/scripts/sekretaer.mjs --trocken     # nur ausgeben, nichts schreiben, nichts senden
  *   node operations/scripts/sekretaer.mjs --erzwingen   # Fenster und Tagesbericht ignorieren
  *
@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { privatDir, schreibStatus, berlinZeit } from '../lib/routinen.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
 import {
-  sammle, bewerte, entscheide, formatiere, leseZuletzt, schreibeZuletzt, leseTelegram, sendeTelegram,
-  ohneToken, berichtPfad, sekretaerDir,
+  sammle, sammleAbschnitte, meldeGezeigt, bewerte, entscheide, baueBericht, teile, leseZuletzt, schreibeZuletzt, leseDienstZustand,
+  schreibeDienstZustand, leseTelegram, sendeTelegram, ohneToken, berichtPfad, sekretaerDir,
 } from '../lib/sekretaer.mjs';
 
 /** Ersatzweg: Mac-Mitteilung (nur die Kopfzeile) und private Datei mit dem ganzen Bericht. */
@@ -46,12 +46,16 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const home = env.HOME || os.homedir();
 
   const sammlung = sammle({ privat, jetzt, codexDir: env.TP_CODEX_DIR || path.join(home, '.codex') }, deps.quellen || {});
+  const abschnitte = await sammleAbschnitte({ privat, jetzt }, deps.abschnitte || {});
   const zuletzt = leseZuletzt(privat);
-  const { befunde, neueBestellungen } = bewerte(sammlung, { jetzt, zuletzt });
-  const entscheidung = entscheide({ jetzt, zuletzt, befunde, erzwingen });
+  const { befunde, neueBestellungen, belegZeile, dienstZustand } = bewerte(sammlung, { jetzt, zuletzt, dienstZustand: leseDienstZustand(privat) });
+  // Entprellung der Dienste: der Stand wird bei jedem Lauf fortgeschrieben, nicht nur beim Senden.
+  if (!trocken) schreibeDienstZustand(privat, dienstZustand);
+  const entscheidung = entscheide({ jetzt, zuletzt, befunde, abschnitte, erzwingen });
   const telegram = leseTelegram(privat, deps.telegramDateien || {});
   const link = telegram.ok ? telegram.link : null;
-  const text = formatiere({ befunde, neueBestellungen, zuletzt, art: entscheidung.art || 'tag', link, jetzt });
+  const bericht = baueBericht({ befunde, neueBestellungen, belegZeile, abschnitte, zuletzt, art: entscheidung.art || 'tag', link, jetzt });
+  const text = bericht.text;
 
   if (trocken) {
     aus(`${entscheidung.senden ? `Würde senden (${entscheidung.art})` : `Würde nichts senden (${entscheidung.grund})`}; ${telegram.ok ? 'Telegram eingerichtet' : telegram.grund}.`);
@@ -64,7 +68,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 0;
   }
 
-  const speichern = () => schreibeZuletzt(privat, { jetzt, befunde, art: entscheidung.art, vorher: zuletzt });
+  const speichern = () => schreibeZuletzt(privat, { jetzt, befunde, art: entscheidung.art, vorher: zuletzt, slot: entscheidung.slot ?? null, keys: bericht.keys, zeilen: bericht.zeilen, abschnitte });
   if (!telegram.ok) {
     ablegen({ privat, jetzt, text, melde });
     speichern();
@@ -73,7 +77,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 0;
   }
   try {
-    await sendeTelegram({ token: telegram.token, chatId: telegram.chatId, text }, { holen: deps.holen || globalThis.fetch });
+    // Ein Buendel = eine Nachricht; nur ueber 4000 Zeichen wird sauber geteilt.
+    for (const teil of teile(text)) await sendeTelegram({ token: telegram.token, chatId: telegram.chatId, text: teil }, { holen: deps.holen || globalThis.fetch });
   } catch (e) {
     const grund = ohneToken(e?.message, telegram.token);
     ablegen({ privat, jetzt, text, melde });
@@ -82,6 +87,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 1;
   }
   speichern();
+  try { await meldeGezeigt({ privat, jetzt, abschnitte, text }, deps.abschnitte || {}); } catch (e) { fehler(`Sekretär: Bestellvorschläge nicht als gezeigt markiert – ${String(e?.message || e).slice(0, 120)}`); }
   aus(`${jetzt.toISOString()} Sekretär: gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`);
   schreibStatus(privat, 'sekretaer', { ok: true, art: null, meldung: `Gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`, hinweis: null }, jetzt);
   return 0;

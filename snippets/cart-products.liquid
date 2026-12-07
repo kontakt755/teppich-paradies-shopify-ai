@@ -99,10 +99,7 @@
           class="cart-items__table"
           role="table"
         >
-          <caption
-            class="visually-hidden"
-            role="caption"
-          >
+          <caption class="visually-hidden">
             {{ 'content.cart_total' | t }}
             <span>{{ cart.total_price | money_with_currency }}</span>
           </caption>
@@ -287,7 +284,8 @@
 
                       {%- liquid
                         # Kompakter Massteppich: Rechengroessen und Standardwerte nicht ausfuehren.
-                        assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer' | split: '|'
+                        # Die Masse stehen fett in der Mengenspalte (Paket 8), hier also nicht noch einmal.
+                        assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer|Maße' | split: '|'
                         assign has_visible_properties = false
                         for property in item.properties
                           assign property_first_char = property.first | slice: 0
@@ -344,7 +342,7 @@
                               {%- endif -%}
                             {%- endif -%}
                             {%- if property.last != blank and property_first_char != '_' and tp_cart_duplicate == false -%}
-                              <div class="cart-items__property">
+                              <div class="cart-items__property{% if property.first contains 'che (' %} tp-cart-eig-flaeche{% endif %}">
                                 <dt>{{ property.first }}:</dt>
                                 <dd>
                                   {%- if property.last contains '/uploads/' -%}
@@ -406,6 +404,11 @@
                       elsif item.unit_price_measurement and item.unit_price == item.final_price and tp_cp_einheit == blank
                         assign tp_cp_einzel_zeigen = false
                       endif
+                    endif
+                    # Menge 1 ohne Rabatt und ohne Einheit: der Einzelpreis ist der Zeilenpreis
+                    # rechts - keine zweite Zeile mit demselben Betrag (Audit 2026-12-06).
+                    if tp_cp_ohne_rabatt and item.quantity == 1 and tp_cp_einheit == blank and tp_cp_faktor == 1
+                      assign tp_cp_einzel_zeigen = false
                     endif
                     # Kompakter Massteppich: kein Preis je m2, der Gesamtpreis steht rechts.
                     if tp_km == 'haupt'
@@ -502,13 +505,33 @@
 
                     {% render 'tp-cart-flaeche', line_item: item %}
                     {% render 'tp-cart-mindestlaenge', line_item: item %}
+                    {%- if tp_km == 'haupt' -%}
+                      {%- comment -%}
+                        Teppich nach Mass: die Groesse steht dort, wo andere Zeilen
+                        Menge oder Flaeche zeigen (Inhaber 2026-12-04: Groesse und Preis).
+                        Nur Anzeige - die Property bleibt unveraendert an der Zeile.
+                      {%- endcomment -%}
+                      {%- capture tp_km_masse -%}{%- render 'tp-cart-mass-kompakt', line_item: item, teil: 'masse' -%}{%- endcapture -%}
+                      <span class="tp-cart-mass__masse cart-primary-typography">
+                        <span class="visually-hidden">Maße:</span>
+                        {{ tp_km_masse | strip | escape }}
+                      </span>
+                    {%- endif -%}
 
+                    {%- comment -%}
+                      Muster bei Menge 1: Plus und Minus sind gesperrt (siehe tp_muster_max).
+                      Der Waehler bleibt im Formular und wird nur per CSS ausgeblendet.
+                    {%- endcomment -%}
+                    {%- assign tp_qty_klasse = 'cart-primary-typography' -%}
+                    {%- if tp_cart_muster contains 'ja' and item.quantity == 1 and tp_muster_max == 1 -%}
+                      {%- assign tp_qty_klasse = 'cart-primary-typography tp-cart-menge-fest' -%}
+                    {%- endif -%}
                     {% render 'quantity-selector',
                       product: item.product,
                       variant: item.variant,
                       in_cart_quantity: item.quantity,
                       line_index: item.index,
-                      class: 'cart-primary-typography',
+                      class: tp_qty_klasse,
                       can_update_quantity: can_update_quantity,
                       max_quantity: tp_muster_max
                     %}
@@ -535,6 +558,10 @@
                     <p class="tp-cart-mengenhinweis"><a href="{{ tp_km_url | strip | escape }}">Zum Produkt</a></p>
                   {%- else -%}
                     {%- render 'tp-cart-gruppe', line_item: item, teil: 'mengenhinweis' -%}
+                    {%- if tp_cart_muster contains 'ja' -%}
+                      {%- comment -%} Erklaert, warum das Plus gesperrt ist (Muster bleiben je Farbe bei Menge 1). {%- endcomment -%}
+                      <p class="tp-cart-mengenhinweis tp-cart-mengenhinweis--muster">Je Farbe ein Muster.</p>
+                    {%- endif -%}
                   {%- endif -%}
                 </td>
                 <td
@@ -617,6 +644,71 @@
   .cart-items .tp-cart-mass__statt {
     display: block;
     font-size: var(--tp-fs-sm);
+  }
+
+  /* Groesse des Massteppichs in der Mengenspalte, wie die Flaeche der Meterware */
+  .cart-items .tp-cart-mass__masse {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--minimum-touch-target);
+    font-size: var(--tp-fs-sm);
+    font-weight: 600;
+    color: var(--color-foreground);
+    white-space: nowrap;
+  }
+
+  /* Rueckweg-Link bricht nicht mitten im Wort um ("Zum / Produkt"); Tippflaeche 44 px */
+  .cart-items .tp-cart-mengenhinweis a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    white-space: nowrap;
+  }
+
+  /* Muster bei Menge 1: Waehler ohne Wirkung ausblenden, der Satz "Je Farbe ein Muster." erklaert es */
+  .cart-items .quantity-selector-wrapper:has(.tp-cart-menge-fest) {
+    display: none;
+  }
+
+  /* Sperrkasten: Knopf in der gemeinsamen Knopfhoehe */
+  .cart-items .tp-cart-sperre__knopf {
+    min-height: var(--tp-knopf-h-klein, 44px);
+    height: var(--tp-knopf-h-klein, 44px);
+    padding-block: 0;
+  }
+
+  /* Vorschaubild: Karten-Ecken wie im ganzen Shop */
+  .cart-items__media-container,
+  .cart-items .cart-items__media-image {
+    border-radius: var(--tp-r-karte, 10px);
+  }
+
+  /* Mass-Signatur: Preise, Flaechen und Masse mit Tabellenziffern */
+  .cart-items__price,
+  .cart-items__flaeche,
+  .cart-items .tp-cart-menge,
+  .cart-items .tp-cart-mass__masse {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cart-items__price > text-component {
+    font-weight: 600;
+  }
+
+  /* Tippflaechen 44 px: Plus, Minus und das Mengenfeld selbst (vorher 36 x 28) */
+  .cart-items .quantity-selector :is(.quantity-minus, .quantity-plus) {
+    width: var(--minimum-touch-target);
+    height: var(--minimum-touch-target);
+  }
+
+  .cart-items .quantity-selector input[type='number'] {
+    min-height: calc(var(--minimum-touch-target) - 2px);
+  }
+
+  /* Waehler inklusive Rahmen genau 44 px hoch (vorher 46 px) */
+  .cart-items .quantity-selector {
+    box-sizing: border-box;
+    height: var(--minimum-touch-target);
   }
 
   .cart-items {
@@ -764,6 +856,14 @@
     margin-bottom: 0;
   }
 
+  /* Letzte sichtbare Zeile: folgen nur ausgeblendete Servicezeilen (Kettelservice), entfallen Linie und Abstand wie bei der letzten Zeile */
+  .cart-items--dividers .cart-items__table-row:not(:has(~ .cart-items__table-row:not(.tp-cart-mass-service))),
+  .cart-drawer__items .cart-items__table-row:not(:has(~ .cart-items__table-row:not(.tp-cart-mass-service))) {
+    border-block-end: none;
+    padding-block-end: 0;
+    margin-bottom: 0;
+  }
+
   .cart-items--dividers .cart-items__table-row:last-of-type {
     border-block-end: none;
     padding-block-end: 0;
@@ -888,10 +988,14 @@
     height: auto;
   }
 
+  /* Leerer Warenkorb: Knopf "Weiter" in der gemeinsamen Hoehe (48 px, 6 px Ecken) */
   .cart-items__empty-button {
     margin-top: var(--margin-md);
     padding-inline: var(--padding-4xl);
-    padding-block: var(--padding-lg);
+    padding-block: 0;
+    min-height: var(--tp-knopf-h, 48px);
+    border-radius: var(--tp-r-knopf, 6px);
+    font-weight: 600;
   }
 
   /* Error message */
@@ -934,7 +1038,8 @@
     .cart-items__table-row {
       --cart-item-price-width: 6rem;
 
-      grid-template-columns: 7.5rem 1fr 1fr minmax(var(--cart-item-price-width), auto);
+      /* Angaben breiter als die Mengenspalte: der Preis rueckt naeher an den Namen */
+      grid-template-columns: 7.5rem minmax(0, 1.6fr) minmax(0, 1fr) minmax(var(--cart-item-price-width), auto);
       grid-template-rows: min-content 1fr;
       grid-template-areas:
         'media details quantity price'
@@ -1122,20 +1227,32 @@
     display: none;
   }
 
+  /* "Passend dazu" auf der Warenkorbseite: Karten so hoch wie ihr Inhalt (Mindesthoehe 400/450 px liess unter dem Preis eine Luecke) */
+  body:has(.cart-page) .resource-list .product-card__content {
+    min-height: 0;
+  }
+
+  /*
+    Handy: Eigenschaften brechen nicht mitten im Namen um. Die Zeile
+    "Flaeche (aufgerundet): 22,00 m2" bleibt sichtbar (Runde 3: Runde 2 hatte sie
+    ausgeblendet, weil die Flaeche schon in der Mengenspalte steht; die
+    aufgerundete Zahl soll aber an der Zeile sichtbar sein).
+  */
+  @media screen and (max-width: 749px) {
+    .cart-items__properties dt {
+      white-space: nowrap;
+    }
+  }
+
   @media screen and (min-width: 750px) {
     .cart-items .quantity-selector {
-      --quantity-selector-width: 105px;
-      height: var(--button-size-md);
+      --quantity-selector-width: 132px;
+      height: var(--minimum-touch-target);
       width: var(--quantity-selector-width);
     }
 
-    .cart-items .quantity-selector button {
-      width: var(--button-size-md);
-      height: var(--button-size-md);
-    }
-
     .cart-items .quantity-selector input {
-      max-width: calc(var(--quantity-selector-width) - var(--button-size-md) * 2);
+      max-width: calc(var(--quantity-selector-width) - var(--minimum-touch-target) * 2);
     }
   }
 

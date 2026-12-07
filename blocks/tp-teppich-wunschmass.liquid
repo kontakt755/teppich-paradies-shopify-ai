@@ -161,8 +161,8 @@
       width: 100%;
       max-width: 440px;
       padding: 16px;
-      border-radius: var(--style-border-radius, 8px);
-      background: rgb(var(--color-foreground-rgb, 34 34 34) / 0.045);
+      border-radius: var(--tp-r-karte, 10px);
+      background: var(--tp-flaeche-2, #f6f2ec);
       color: var(--wm-text);
     }
 
@@ -195,11 +195,20 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 44px;
+      height: 48px;
       padding: 0 12px;
       background: var(--wm-surface);
-      border: 1px solid var(--wm-border);
-      border-radius: 7px;
+      border: 1px solid var(--tp-linie-eingabe, #857d74);
+      border-radius: var(--tp-r-knopf, 6px);
+    }
+
+    .tp-teppich-wm__input-row-{{ tp_wm_id }}:focus-within {
+      border-color: var(--tp-ink, #1d1a17);
+      box-shadow: inset 0 0 0 1px var(--tp-ink, #1d1a17);
+    }
+
+    .tp-teppich-wm__input-row-{{ tp_wm_id }} input:focus {
+      outline: none;
     }
 
     .tp-teppich-wm__input-row-{{ tp_wm_id }} input {
@@ -208,7 +217,8 @@
       border: 0;
       background: transparent;
       font-size: var(--tp-fs-md);
-      font-weight: 700;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
       color: var(--wm-text);
       -moz-appearance: textfield;
     }
@@ -235,8 +245,9 @@
       margin: 14px 0 0;
       padding: 12px 14px;
       background: var(--wm-surface);
-      border: 1px solid var(--wm-border);
-      border-radius: 7px;
+      border: 1px solid var(--tp-linie-2, #d5cec4);
+      border-radius: var(--tp-r-karte, 10px);
+      font-variant-numeric: tabular-nums;
     }
 
     .tp-teppich-wm__results-row-{{ tp_wm_id }} {
@@ -265,26 +276,33 @@
     }
 
     .tp-teppich-wm__note-{{ tp_wm_id }}[data-error="true"] {
-      color: #b00020;
+      color: var(--tp-fehler, #b3261e);
       font-weight: 600;
     }
 
     .tp-teppich-wm__submit-{{ tp_wm_id }} {
       width: 100%;
-      min-height: 56px;
+      min-height: var(--tp-knopf-h, 48px);
       margin-top: 14px;
       border: 0;
-      border-radius: var(--style-border-radius-buttons-primary, 7px);
-      background: var(--color-foreground, #111111);
-      color: var(--color-background, #ffffff);
+      border-radius: var(--tp-r-knopf, 6px);
+      background: var(--tp-kauf, #b0303f);
+      color: #ffffff;
       font: inherit;
-      font-weight: 700;
+      font-weight: 600;
       font-size: var(--tp-fs-md);
       cursor: pointer;
     }
 
+    .tp-teppich-wm__submit-{{ tp_wm_id }}:focus-visible {
+      outline: 2px solid var(--tp-ink, #1d1a17);
+      outline-offset: 2px;
+    }
+
     .tp-teppich-wm__submit-{{ tp_wm_id }}:disabled {
-      opacity: 0.45;
+      background: var(--wm-surface);
+      color: var(--tp-ink, #1d1a17);
+      box-shadow: inset 0 0 0 1px var(--tp-linie-2, #d5cec4);
       cursor: not-allowed;
     }
 
@@ -295,7 +313,7 @@
     }
 
     .tp-teppich-wm__message-{{ tp_wm_id }}[data-error="true"] {
-      color: #b00020;
+      color: var(--tp-fehler, #b3261e);
     }
 
     @media screen and (max-width: 749px) {
@@ -461,6 +479,11 @@
         return Math.max(areaUnits + surchargeUnits, minPriceUnits);
       }
 
+      // Nur Anzeige: der gesperrte Knopf sagt, was fehlt. An der Sperre aendert das nichts.
+      function knopfText(fehlt) {
+        submitButton.textContent = fehlt ? 'Bitte Maße eingeben' : 'In den Warenkorb';
+      }
+
       function render() {
         refreshVariantContext();
         const dims = readDimensionsCm();
@@ -474,6 +497,7 @@
           areaDisplay.textContent = '–';
           priceDisplay.textContent = '–';
           submitButton.disabled = true;
+          knopfText(true);
           if (result.errors.length && !(isNaN(dims.width))) {
             note.setAttribute('data-error', 'true');
             note.textContent = result.errors.join(' ');
@@ -510,6 +534,7 @@
         }
 
         submitButton.disabled = false;
+        knopfText(false);
         return { ok: true, units: units, areaSqm: areaSqm, dims: dims };
       }
 

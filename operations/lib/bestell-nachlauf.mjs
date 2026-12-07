@@ -14,6 +14,9 @@
  * Datensparsamkeit: die Datei traegt nur Vorgangsnummer, Art, Datum und Stufe - keine Namen, Produkte,
  * Lieferanten oder Betraege.  $TP_PRIVAT_DIR/sekretaer/nachlauf.json
  *   { version: 1, erzeugtAm: ISO, belege: boolean, eintraege: [{ art, nr, seit, stufe, link }] }
+ * Art "geliefert" (2026-12-04): zu einer Bestellung, die als "Verzug" oder "Termin" gemeldet wuerde, liegt im Belegarchiv
+ * ein Lieferschein oder eine Rechnung des Lieferanten, nicht aelter als die Bestellung - die Ware ist raus, nur die
+ * Position wurde nicht abgehakt. Dieser Eintrag traegt zusaetzlich belegArt und belegDatum (kein Name, kein Betrag).
  */
 
 import fs from 'node:fs';
@@ -30,10 +33,14 @@ export const NACHLAUF_ARTEN = Object.freeze({
   liefertermin: 'termin',
   nachhaken: 'verzug',
 });
-export const NACHLAUF_KENNUNGEN = Object.freeze(Object.values(NACHLAUF_ARTEN));
+/** "geliefert" entsteht nur aus Beleg und Bestellung, nie aus einer To-do-Art. */
+export const NACHLAUF_KENNUNGEN = Object.freeze([...Object.values(NACHLAUF_ARTEN), 'geliefert']);
+/** Belege, die beweisen, dass der Lieferant geliefert hat (ein Avis kuendigt nur an, eine AB bestaetigt nur). */
+export const LIEFERBELEG_ARTEN = Object.freeze(['lieferschein', 'rechnung']);
 
 const NUMMER = /^#?\d{3,8}$/;
 const iso = v => (Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null);
+const tag = v => iso(v)?.slice(0, 10) ?? null;
 /**
  * Zwei feste Ziele im Control Center (die Oberflaeche laesst nur diese zu): Verzug -> Einkauf "Im Verzug" mit dem
  * fertigen Nachfragetext; alles andere -> Bestellen > Je Auftrag mit der Vorgangsnummer in der Suche.
@@ -41,20 +48,61 @@ const iso = v => (Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : n
 export const nachlaufLink = (art, nr) => (art === 'verzug' ? '#/einkauf?ab=verzug' : `#/einkauf?abq=${encodeURIComponent(`#${nr}`)}`);
 
 /**
+ * Hat der Lieferant zu ALLEN bestellten Positionen dieser Bestellung geliefert (Lieferschein oder Rechnung, Zuordnung
+ * wie im Belegabgleich des Control Centers: nur sichere oder bestaetigte, je Bestellung und Lieferant)? Der Beleg darf
+ * nicht vor der Bestellung der Position liegen - ein alter Beleg derselben Nummer beweist nichts.
+ * Teilweise Deckung gilt nicht: sonst verschwaende die Meldung fuer den Lieferanten, der noch nichts geschickt hat.
+ * @returns {{ belegArt: string, belegDatum: string }|null}
+ */
+function lieferbelegFuer(orderId, alle, belegZeilen) {
+  // Eigenleistung (Kettelservice, Fertigungspauschale) bestellt niemand beim Lieferanten: kein Beleg dafuer noetig.
+  const positionen = alle.filter(p => !p.eigen);
+  if (!positionen.length) return null;
+  let bester = null;
+  for (const p of positionen) {
+    const ab = tag(p.bestelltAm);
+    if (!p.lieferant || !ab) return null;
+    const treffer = [];
+    for (const zeile of belegZeilen) {
+      if (zeile?.orderId !== orderId || zeile.lieferant !== p.lieferant) continue;
+      for (const art of LIEFERBELEG_ARTEN) {
+        // Im Feld "lieferschein" steht auch ein Avis (nur angekuendigt): zaehlt nicht.
+        if (zeile[art] && zeile[art].art !== art) continue;
+        const d = tag(zeile[art]?.datum);
+        if (d && d >= ab) treffer.push({ belegArt: art, belegDatum: d });
+      }
+    }
+    if (!treffer.length) return null;
+    for (const t of treffer) {
+      if (!bester || t.belegDatum > bester.belegDatum || (t.belegDatum === bester.belegDatum && t.belegArt === 'lieferschein')) bester = t;
+    }
+  }
+  return bester;
+}
+
+/**
  * Je Bestellung und Art eine Zeile.
  * @param {{ bestellzeilen: object[], statusAlle: object, belegZeilen: object[]|null, jetzt?: Date }} p
  *   belegZeilen null = Belege nicht geladen: dann meldet die To-do-Ableitung nie "AB fehlt" (nicht belegt).
- * @returns {{ art: string, nr: string, seit: string|null, stufe: 'rot'|'gelb', link: string }[]}
+ *   Verzug/Termin wird zu "geliefert", wenn ein Lieferschein oder eine Rechnung des Lieferanten nach der Bestellung vorliegt.
+ * @returns {{ art: string, nr: string, seit: string|null, stufe: 'rot'|'gelb', link: string, belegArt?: string, belegDatum?: string }[]}
  */
 export function nachlaufEintraege({ bestellzeilen = [], statusAlle = {}, belegZeilen = null, jetzt = new Date() } = {}) {
   const todos = leiteTodosAb({ bestellzeilen, statusAlle, belegZeilen }, { sicht: 'alles', alle: true, jetzt });
+  // Lieferant je Position (lineItemId) aus den Bestellzeilen - die Status-Eintraege kennen ihn nicht.
+  const lieferantJe = new Map();
+  for (const z of bestellzeilen || []) {
+    for (const p of z?.auftrag?.positionen || []) if (p?.lineItemId) lieferantJe.set(`${z.orderId}::${p.lineItemId}`, { lieferant: p.lieferant || null, eigen: Boolean(p.eigenleistung) });
+  }
   const nrZu = new Map((bestellzeilen || []).map(z => [z?.orderId, String(z?.orderName ?? '')]));
   // Bestellte Positionen je Bestellung: fuer "seit" (aelteste Bestellung beim Lieferanten) und die Stufe.
   const bestellt = new Map();
-  for (const p of Object.values(statusAlle || {})) {
+  for (const [key, p] of Object.entries(statusAlle || {})) {
     if (p?.status !== 'bestellt' || !p.orderId) continue;
     if (!bestellt.has(p.orderId)) bestellt.set(p.orderId, []);
-    bestellt.get(p.orderId).push(p);
+    // Ohne Eintrag in den Bestellzeilen gilt "kein Lieferant" = nicht gedeckt (lieber Verzug als eine falsche Entwarnung).
+    const je = lieferantJe.get(key);
+    bestellt.get(p.orderId).push({ ...p, lieferant: je?.lieferant ?? null, eigen: je?.eigen === true });
   }
   const zeilen = new Map();
   for (const t of todos) {
@@ -72,6 +120,16 @@ export function nachlaufEintraege({ bestellzeilen = [], statusAlle = {}, belegZe
         : t.ton === 'crit');
       // Verzug erst ab Rot (14 Tage, lib/ampel.mjs): Gelb (ab 7 Tagen) bleibt im Einkauf - die Liste soll ruhig bleiben.
       if (art === 'verzug' && !rot) continue;
+      // Ware laut Beleg schon geliefert: statt "ueberfaellig" die Aufforderung, die Bestellung abzuschliessen.
+      // Nur mit geladenen Belegen; ohne sie bleibt alles wie bisher.
+      const geliefert = (art === 'verzug' || art === 'termin') && Array.isArray(belegZeilen)
+        ? lieferbelegFuer(orderId, pos, belegZeilen)
+        : null;
+      if (geliefert) {
+        const k = `geliefert:${nr}`;
+        if (!zeilen.has(k)) zeilen.set(k, { art: 'geliefert', nr, seit: `${geliefert.belegDatum}T00:00:00.000Z`, stufe: 'gelb', link: nachlaufLink('geliefert', nr), ...geliefert });
+        continue;
+      }
       const schluessel = `${art}:${nr}`;
       if (!zeilen.has(schluessel)) zeilen.set(schluessel, { art, nr, seit, stufe: rot ? 'rot' : 'gelb', link: nachlaufLink(art, nr) });
     }
@@ -100,6 +158,11 @@ export function liesNachlauf(privat) {
   const daten = JSON.parse(roh);
   const eintraege = (Array.isArray(daten?.eintraege) ? daten.eintraege : [])
     .filter(e => e && NACHLAUF_KENNUNGEN.includes(e.art) && /^\d{3,8}$/.test(String(e.nr)))
-    .map(e => ({ art: e.art, nr: String(e.nr), seit: iso(e.seit), stufe: e.stufe === 'rot' ? 'rot' : 'gelb', link: nachlaufLink(e.art, String(e.nr)) }));
+    // "geliefert" nur mit Belegart und Belegdatum - sonst kennt die Karte ihren Satz nicht: lieber weglassen als raten.
+    .filter(e => e.art !== 'geliefert' || (LIEFERBELEG_ARTEN.includes(e.belegArt) && tag(e.belegDatum)))
+    .map(e => ({
+      art: e.art, nr: String(e.nr), seit: iso(e.seit), stufe: e.stufe === 'rot' ? 'rot' : 'gelb', link: nachlaufLink(e.art, String(e.nr)),
+      ...(e.art === 'geliefert' ? { belegArt: e.belegArt, belegDatum: tag(e.belegDatum) } : {}),
+    }));
   return { erzeugtAm: iso(daten?.erzeugtAm), belege: daten?.belege === true, eintraege };
 }

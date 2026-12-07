@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.auszug-telegram</string>
+
+  <!-- Kontoauszug per Telegram (Benutzer 04.12.2026): holt alle 5 Minuten neue Nachrichten des
+       Sekretaer-Bots (getUpdates, einziger Abholer), prueft eine gesendete Commerzbank-CSV und legt sie
+       nach $TP_PRIVAT_DIR/laden-entlastung-2026-11/bank-export/; der stuendliche Sammellauf
+       (net.teppich-paradies.sammeldatei) nutzt sie dann. Antwort im Chat nur mit Zahlen.
+       Ablauf: operations/lib/auszug-telegram.mjs.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-sammeldatei -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>operations/scripts/auszug-telegram.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+  </dict>
+  <!-- Der Abholer startet den KI-Lauf fuer freie Fragen abgeloest (sekretaer-frage, Stufe P2): launchd darf ihn
+       beim Ende dieses Laufs nicht mit aufraeumen. -->
+  <key>AbandonProcessGroup</key><true/>
+  <key>StartInterval</key><integer>300</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-auszug-telegram.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-auszug-telegram.log</string>
+</dict>
+</plist>

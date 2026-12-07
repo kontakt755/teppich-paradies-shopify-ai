@@ -63,3 +63,12 @@ test('Zuschnitt-Bundle ohne Produkttyp zaehlt zur Gruppe und zur Summe', async (
   assert.equal(await lauf(bundle, items, 'art'), 'service');
   assert.equal(await lauf(t, items, 'summe'), `${24600 + 19000 + 57}|${30000 + 19000 + 57}`);
 });
+
+// Shop Next Level, Paket 8: Die Groesse steht in der Mengenspalte der Hauptzeile.
+test('Masse: nur die Hauptzeile gibt ihre gespeicherten Fertigmasse aus', async () => {
+  const t = teppich('A', { masse: '160 × 230 cm' }); const s = service('A'); const items = [t, s];
+  assert.equal(await lauf(t, items, 'masse'), '160 × 230 cm');
+  assert.equal(await lauf(s, items, 'masse'), '');
+  const r = rollenware('R');
+  assert.equal(await lauf(r, [r], 'masse'), '');
+});

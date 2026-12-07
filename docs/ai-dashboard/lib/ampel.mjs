@@ -12,6 +12,7 @@
  * Tooltip und bei Rot-Gruen-Schwaeche lesbar bleibt.
  */
 import { kalendertage, kalendertag } from './kalendertage.mjs';
+import { abErwartetBis } from './ab-termin.mjs';
 
 export const ZEICHEN = Object.freeze({ rot: '×', gelb: '!', ruhig: '✓' });
 
@@ -61,29 +62,56 @@ export function warteStufe(tage, schwellen = WARTESCHWELLEN) {
  *   blockiert  Bestellangaben fehlen (Artikelnummer, Menge) - rot
  *   termin     bestaetigter Liefertermin ueberschritten - rot, egal wie lange bestellt
  *   wartet     bestellt bzw. bei uns eingetroffen seit `tage` Tagen - gelb/rot nach Schwelle
- *   imPlan     bestaetigter Liefertermin liegt noch vor uns - ruhig
+ *   imPlan     bestaetigter Liefertermin liegt noch vor uns - ruhig. Ebenso der gelesene Termin einer
+ *              Auftragsbestaetigung (Belegvermerk, nicht bestaetigt; Inhaber 05.12.2026): bis die Ware danach da
+ *              sein sollte (`abBis`, lib/ab-termin.mjs abErwartetBis), gibt es nichts nachzuhaken. Ist der Tag
+ *              vorbei, zaehlt wieder die uebliche Wartezeit ab "bestellt" (`abVorbei`) - rot wird ein gelesener
+ *              Termin nie von allein, das bleibt dem bestaetigten vorbehalten.
  * `tage`: seit dem Termin (termin), sonst seit "bestellt" bzw. "geliefert"; null = wartet nicht.
  * `bezug` (#1996, 06.11.2026): wo gezaehlt wird - 'lieferant' (Status bestellt, auch beim Termin) oder
  * 'hier' (Status geliefert, gezaehlt ab geliefertAm), sonst null. Die Plakette nennt ihn (warteWort),
  * damit niemand "17 Tage" seit der Kundenbestellung mit 17 Tagen beim Lieferanten verwechselt.
  */
-export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false } = {}) {
+export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false, lieferzeitWerktage = null } = {}) {
   const status = eintrag?.status || null;
+  // Uebliche Lieferzeit des Lieferanten (Stammdaten) nur fuer das Warten beim Lieferanten - was bei uns liegt, zaehlt wie bisher.
+  const eigene = status === 'bestellt' ? schwellenFuerLieferzeit(lieferzeitWerktage) : null;
+  if (eigene) schwellen = eigene;
   const bezug = status === 'bestellt' ? 'lieferant' : status === 'geliefert' ? 'hier' : null;
   const termin = status === 'bestellt' && typeof eintrag?.beschaffung?.liefertermin === 'string' ? eintrag.beschaffung.liefertermin : null;
+  const vermerk = status === 'bestellt' && !termin && eintrag?.belegvermerke?.ab && !eintrag.belegvermerke.ab.gesperrt ? eintrag.belegvermerke.ab : null;
+  const abBis = vermerk ? abErwartetBis(vermerk.liefertermin, vermerk.angaben) : null;
   let tage = null, grund = null, stufe = null;
   if (termin) {
     if (termin < kalendertag(jetzt)) { tage = kalendertage(`${termin}T12:00:00Z`, jetzt); grund = 'termin'; stufe = 'rot'; }
     else grund = 'imPlan';
+  } else if (abBis && abBis >= kalendertag(jetzt)) {
+    grund = 'imPlan';
   } else {
     const seit = status === 'bestellt' ? eintrag.bestelltAm : status === 'geliefert' ? eintrag.geliefertAm : null;
     tage = seit ? kalendertage(seit, jetzt) : null;
     stufe = warteStufe(tage, schwellen);
     if (tage !== null) grund = 'wartet';
   }
+  // `schwellen` steht nur am Ergebnis, wenn sie von 7/14 abweichen - der Tooltip nennt dann die richtige Zahl.
+  const mehr = { ...(eigene ? { schwellen: eigene } : {}),
+    ...(abBis ? { abTermin: vermerk.liefertermin, abBis, ...(grund === 'imPlan' ? {} : { abVorbei: true }) } : {}) };
   if (blockiert) return { stufe: 'rot', grund: 'blockiert', tage, termin, bezug };
   if (gesperrt) return { stufe: 'rot', grund: 'gesperrt', tage, termin, bezug };
-  return { stufe, grund, tage, termin, bezug };
+  return { stufe, grund, tage, termin, bezug, ...mehr };
+}
+
+/**
+ * Schwellen aus der ueblichen Lieferzeit eines Lieferanten (`lieferzeitWerktage` in den privaten Stammdaten,
+ * operations/lib/lieferanten.mjs) - Benutzer 04.12.2026. Gelb, sobald die uebliche Lieferzeit abgelaufen ist
+ * (Werktage in Kalendertage: x 7/5, aufgerundet), rot eine Woche spaeter. 5 Werktage ergeben genau die
+ * bisherigen 7/14. Ohne Angabe: null, es gelten WARTESCHWELLEN. Vorlaeufige Umrechnung, nicht vom Inhaber bestaetigt.
+ */
+export function schwellenFuerLieferzeit(werktage) {
+  const n = Number(werktage);
+  if (!Number.isInteger(n) || n < 1) return null;
+  const nachhakenTage = Math.ceil(n * 7 / 5);
+  return Object.freeze({ nachhakenTage, problemTage: nachhakenTage + 7 });
 }
 
 const tageText = n => (n === 0 ? 'heute' : n === 1 ? '1 Tag' : `${n} Tage`);
@@ -133,9 +161,32 @@ export function warteTitel(a) {
   const seit = gross(seitTagen(a.tage));
   if (a.bezug === 'hier' && a.stufe) return `${seit} bei uns – an den Kunden rausgeben`;
   const wo = a.bezug === 'lieferant' ? ' beim Lieferanten bestellt' : '';
-  if (a.stufe === 'rot') return `${seit}${wo} – ab ${WARTESCHWELLEN.problemTage} Tagen überfällig`;
-  if (a.stufe === 'gelb') return `${seit}${wo} – ab ${WARTESCHWELLEN.nachhakenTage} Tagen ${wo ? 'nachhaken' : 'beim Lieferanten nachhaken'}`;
+  const sw = a.schwellen || WARTESCHWELLEN;
+  // Der Termin der Auftragsbestaetigung hielt die Ampel ruhig - jetzt ist er vorbei und die Ware fehlt.
+  if (a.abVorbei && a.stufe) return `${seit}${wo} – laut Auftragsbestätigung sollte die Ware seit ${datumKurz(a.abBis)} da sein`;
+  if (a.stufe === 'rot') return `${seit}${wo} – ab ${sw.problemTage} Tagen überfällig`;
+  if (a.stufe === 'gelb') return `${seit}${wo} – ab ${sw.nachhakenTage} Tagen ${wo ? 'nachhaken' : 'beim Lieferanten nachhaken'}`;
   return '';
+}
+
+// ---------------------------------------------------------------------------
+// Bestellliste (Kunden > Bestellungen): eine Ampel je Bestellung
+// ---------------------------------------------------------------------------
+
+/**
+ * Gruende der Bestell-Ampel in ihrer Rangfolge (Benutzer 04.12.2026). Bei gleicher Stufe gewinnt der Grund
+ * weiter vorn. Welche Bestellung welchen Grund hat, rechnet bestellAmpel() in lib/shop-bestellarbeit.mjs;
+ * weitere Gruende anderer Module stehen in lib/bestell-zusatzgruende.mjs und ordnen sich dahinter ein.
+ */
+export const BESTELL_GRUENDE = Object.freeze(['storno', 'termin', 'blockiert', 'gesperrt', 'rueckruf', 'ueberfaellig', 'liegt',
+  'bestellen', 'mass', 'eingetroffen', 'selbst', 'muster_da', 'nachhaken', 'haken', 'zahlung', 'kontrolle']);
+
+/** Der dringendste von mehreren Gruenden ({ stufe, grund, tage? }): Stufe, dann Rangfolge, dann laengeres Warten. null = ruhig. */
+export function dringendsterGrund(kandidaten = [], reihenfolge = BESTELL_GRUENDE) {
+  const platz = g => { const i = reihenfolge.indexOf(g); return i < 0 ? reihenfolge.length : i; };
+  const rang = k => (RANG[k.stufe] || 0) * 1000 - platz(k.grund);
+  return kandidaten.filter(k => RANG[k?.stufe]).reduce((x, y) => (!x || rang(y) > rang(x)
+    || (rang(y) === rang(x) && (y.tage ?? -1) > (x.tage ?? -1)) ? y : x), null);
 }
 
 // ---------------------------------------------------------------------------

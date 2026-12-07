@@ -64,8 +64,8 @@
     border: 1px solid rgb(var(--color-foreground-rgb) / 0.18);
     border-radius: 8px;
     transition:
-      border-color var(--animation-speed, 0.15s) var(--animation-easing, ease),
-      box-shadow var(--animation-speed, 0.15s) var(--animation-easing, ease);
+      border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
   }
 
   .tp-lfw__tile:hover .tp-lfw__bild {
