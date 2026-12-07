@@ -10,7 +10,7 @@ import { leseAlle, positionKey, auftragsstatusPfad, setzeStatusPositionen } from
 import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
 import {
   vorschlaege, telegramText, erkenneBefehl, merkeEntscheidung, bestellLauf, rueckmeldungen, vorschlaegeFuerBericht, markiereGemeldet,
-  bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau, schwaerzeMailText,
+  bestellPfade, leseVorschlagsDatei, postfachAbgleich, mailVorschau, schwaerzeMailText, selbstBestelltAbhaken,
 } from '../lib/bestell-assistent.mjs';
 import { postfachTrefferPfad, kopfAuswerten, ordneMailZu, domainKarte, postfachBefund, MAX_TREFFER_JE_SUCHE } from '../lib/bestell-postfachabgleich.mjs';
 
@@ -729,7 +729,10 @@ test('Postfach-Abgleich: eine Mail an zwei Lieferanten zaehlt fuer beide', () =>
   const k = kopfAuswerten(Buffer.from('From: buero@teppich-paradies.example\r\nTo: bestellung@lieferant-a.example\r\nCc: muster@lieferant-b.example\r\nSubject: Bestellung #1001\r\n\r\n'));
   assert.deepEqual(ordneMailZu(k, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['gesendet', 'A'], ['gesendet', 'B']]);
   const ab = kopfAuswerten(Buffer.from('From: auftrag@lieferant-a.example\r\nTo: buero@teppich-paradies.example, muster@lieferant-b.example\r\nSubject: AB KOM:#1001\r\n\r\n'));
-  assert.deepEqual(ordneMailZu(ab, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['ab', 'A'], ['gesendet', 'B']]);
+  assert.deepEqual(ordneMailZu(ab, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['ab', 'A']], 'Mail von A mit B im Cc ist keine Bestellung bei B');
+  // Codex Runde 4: eingehende Kundenmail mit der Nummer und dem Lieferanten im To/Cc ist nie "gesendet".
+  const kunde = kopfAuswerten(Buffer.from('From: kunde@kundenmail.example\r\nTo: buero@teppich-paradies.example\r\nCc: bestellung@lieferant-a.example\r\nSubject: Frage zu #1001\r\n\r\n'));
+  assert.equal(ordneMailZu(kunde, { nummer: '#1001', karte }), null);
 });
 
 // ---------------------------------------------------------------- Mail-Vorschau
@@ -873,4 +876,164 @@ test('Kettelt der Lieferant nicht selbst, gibt es keine Alternative, in der er g
   assert.deepEqual(nein.filter(([, gekettelt]) => gekettelt), [], 'kein Weg, auf dem der Lieferant kettelt');
   assert.ok(nein.every(([weg]) => /kettler|abhol/i.test(weg)), JSON.stringify(nein));
   assert.ok(wege(true).some(([, gekettelt]) => gekettelt), 'kettelt er selbst, bleibt die Alternative');
+});
+
+// ---------------------------------------------------------------- „selbst“ + Mail im Postfach = abgehakt (07.12.)
+
+async function selbstRuhend(t) {
+  const u = umgebung(t, { orders: [bestellung(1, [paket]), bestellung(2, [portalWare]), bestellung(5, [zweiter])] });
+  u.schalter(); u.vorschlaege();
+  const v = u.finde(u.vorschlaege(), '#1001');
+  assert.equal(merkeEntscheidung(u.privat, { nr: v.nr, aktion: 'selbst' }, { jetzt: JETZT }).ok, true);
+  await u.lauf();
+  u.vorschlaege(); // Vorschlagsdatei mit ruht
+  u.etiketten = [];
+  u.etikett = async (_z, ids, label) => { u.etiketten.push([label, ...ids]); return { gesetzt: ids, fehlt: [] }; };
+  u.abhaken = () => selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett: u.etikett, zugangLesen: u.postfach });
+  u.status = () => leseAlle(u.statusFile)[positionKey(v.orderId, v.positionen[0].lineItemId)];
+  return { u, v };
+}
+
+test('selbst + Bestellmail im Postfach: Position wird genau einmal als bestellt abgehakt, Label gesetzt, Telegram-Zeile ohne Kunde', async t => {
+  const { u, v } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'abc123' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  const e = u.status();
+  assert.equal(e.status, 'bestellt');
+  assert.match(e.bestelltNotiz, /Selbst bestellt, im Postfach gefunden \(Mail vom 05\.12\.2026\) – B\d+/);
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'abc123']]);
+  const m = rueckmeldungen(u.privat).find(x => x.art === 'selbst-abgehakt');
+  assert.equal(m.text, `${v.kennung} #1001 selbst bestellt – im Postfach gefunden, abgehakt`);
+  assert.doesNotMatch(m.text, /Testkundin|€/);
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(rueckmeldungen(u.privat).filter(x => x.art === 'selbst-abgehakt').length, 1);
+  assert.equal(u.etiketten.length, 1);
+});
+
+test('selbst + eingehende AB (auch eine echte) hakt nie ab und wird nie gelabelt; nur ein Hinweis, einmal', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 'def456' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+  const h = rueckmeldungen(u.privat).filter(x => x.art === 'selbst-hinweis');
+  assert.equal(h.length, 1);
+  assert.match(h[0].text, /selbst: Mail vom Lieferanten gefunden – bitte prüfen und im Control Center abhaken/);
+});
+
+test('fehlgeschlagenes Label der gesendeten Bestellmail wird spaeter nachgeholt', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 'def456' }] } });
+  let fehler = true;
+  const echt = u.etikett;
+  u.etikett = async (...a) => { if (fehler) throw new Error('IMAP weg'); return echt(...a); };
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  assert.equal(u.etiketten.length, 0);
+  fehler = false;
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'def456']]);
+});
+
+test('selbst ohne Treffer, mit Treffer eines anderen Lieferanten oder mit altem Cache: nichts abgehakt', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: {} });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'B', id: 'x1' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'x1' }] }, am: new Date(JETZT.getTime() - 3_600_000) });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+});
+
+test('selbst + Treffer, aber Position hat schon einen Status: nichts doppelt', async t => {
+  const { u, v } = await selbstRuhend(t);
+  setzeStatusPositionen(u.statusFile, [{ orderId: v.orderId, lineItemId: v.positionen[0].lineItemId, status: 'bestellt', actor: 'Mensch', jetzt: JETZT, notiz: 'von Hand' }]);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'x2' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status().bestelltNotiz, 'von Hand');
+  assert.equal(rueckmeldungen(u.privat).filter(x => x.art === 'selbst-abgehakt').length, 0);
+});
+
+test('nur „selbst“ wird abgehakt: ein Vorschlag, der nicht ruht, bleibt unberuehrt', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege();
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'x3' }] } });
+  assert.deepEqual(await selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett: async () => assert.fail('kein Label'), zugangLesen: u.postfach }), { abgehakt: 0 });
+});
+
+test('selbst + Absage oder Rueckfrage des Lieferanten: nichts abgehakt; spaeter gesendete Bestellmail hakt ab, nur sie wird gelabelt', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 's1' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 's2' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+  const h = rueckmeldungen(u.privat).filter(x => x.art === 'selbst-hinweis');
+  assert.equal(h.length, 1);
+  assert.match(h[0].text, /selbst: Mail vom Lieferanten gefunden – bitte prüfen und im Control Center abhaken/);
+  // Spaeter kommt die gesendete Bestellmail: dann wird abgehakt.
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 's1' }, { art: 'gesendet', am: '2026-12-06T10:00:00Z', lieferant: 'A', id: 's3' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 's3']]);
+});
+
+test('Label-Teilfehler: nur gesetzte IDs verlassen die Warteschlange, fehlende werden erneut versucht', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'abc123' }] } });
+  let weg = true;
+  u.etikett = async (_z, ids, label) => { if (weg) return { gesetzt: [], fehlt: ids }; u.etiketten.push([label, ...ids]); return { gesetzt: ids, fehlt: [] }; };
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  assert.equal(u.etiketten.length, 0);
+  weg = false;
+  await u.abhaken();
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'abc123']]);
+  await u.abhaken();
+  assert.equal(u.etiketten.length, 1);
+});
+
+function attrappeMitText(mails) {
+  return async (_z, arbeit) => arbeit({
+    suche: async () => mails.map((_, i) => i + 1),
+    kopf: async uid => Buffer.from(mails[uid - 1].kopf),
+    nachricht: async uid => Buffer.from(`${mails[uid - 1].kopf}${mails[uid - 1].text}`),
+    daten: async uids => [{ id: mails[uids[0] - 1].gmail ?? null }].filter(x => x.id),
+  });
+}
+
+test('Abgleich: eingehende Lieferanten-Mails (Re:, Absage, auch echte AB) haken nie ab; die gesendete Bestellmail schon', async t => {
+  const { u } = await selbstRuhend(t);
+  const abgleich = sitzung => postfachAbgleich({ privat: u.privat, kontext: u.kontext, jetzt: JETZT, sitzung, zugangLesen: zugangOk, etikett: u.etikett });
+  const mail = (betreff, id, text, gmail) => ({ kopf: kopf({ betreff, von: 'Vertrieb <auftrag@lieferant-a.example>', an: 'buero@teppich-paradies.example', id }), text, gmail });
+  await abgleich(attrappeMitText([mail('Re: Auftragsbestätigung #1001', '<r1@x>', 'Leider nicht lieferbar.', 'g1')]));
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(rueckmeldungen(u.privat).filter(x => x.art === 'selbst-hinweis').length, 1);
+  await abgleich(attrappeMitText([mail('Auftragsbestätigung #1001', '<r2@x>', 'Leider ist der Artikel nicht lieferbar.', 'g2')]));
+  assert.equal(u.status()?.status, undefined);
+  await abgleich(attrappeMitText([mail('Auftragsbestätigung #1001', '<r3@x>', 'Wir bestätigen Ihren Auftrag. Liefertermin KW 51.', 'g3')]));
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+  const gesendet = { kopf: kopf({ betreff: 'Bestellung #1001', von: 'buero@teppich-paradies.example', an: 'bestellung@lieferant-a.example', id: '<g4@x>' }), text: 'Bitte liefern.', gmail: 'g4' };
+  const r = await abgleich(attrappeMitText([mail('Auftragsbestätigung #1001', '<r3@x>', 'Wir bestätigen Ihren Auftrag.', 'g3'), gesendet]));
+  assert.equal(r.selbstAbgehakt, 1);
+  assert.equal(u.status().status, 'bestellt');
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'g4']]);
+});
+
+test('Wiederanlauf: scheitert der Gmail-ID-Abruf, wird abgehakt und spaeter ueber die Message-ID gelabelt', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', mid: '<m1@x>' }] } });
+  let findet = false;
+  const idSuchen = async (_z, mids) => (findet ? Object.fromEntries(mids.map(m => [m, 'gid9'])) : {});
+  const lauf = () => selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett: u.etikett, idSuchen, zugangLesen: u.postfach });
+  assert.deepEqual(await lauf(), { abgehakt: 1 });
+  assert.equal(u.etiketten.length, 0);
+  assert.equal(u.status().status, 'bestellt');
+  findet = true;
+  await lauf();
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'gid9']]);
+  await lauf();
+  assert.equal(u.etiketten.length, 1);
 });
