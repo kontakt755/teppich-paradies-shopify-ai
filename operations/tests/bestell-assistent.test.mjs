@@ -1037,3 +1037,21 @@ test('Wiederanlauf: scheitert der Gmail-ID-Abruf, wird abgehakt und spaeter uebe
   await lauf();
   assert.equal(u.etiketten.length, 1);
 });
+
+test('„B1 mail“ zaehlt als gezeigt: danach gilt „B1 ja“; ja in derselben Nachricht wie mail gilt nie (07.12.)', async t => {
+  const ba = await import('../lib/bestell-assistent.mjs');
+  const { bestellAntwort } = await import('../lib/auszug-telegram.mjs');
+  const u = umgebung(t);
+  u.vorschlaege();
+  u.schalter();
+  // Ohne Meldung: abgelehnt.
+  assert.match(ba.merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).text, /noch nicht gezeigt/);
+  // mail und ja in einer Nachricht: die Vorschau zaehlt erst danach.
+  const beides = bestellAntwort(ba, u.privat, 'B1 mail B1 ja', JETZT);
+  assert.match(beides, /noch nicht gezeigt/);
+  assert.equal(fs.existsSync(u.pfade.entscheidungen), false);
+  // Jetzt hat er die Vorschau gesehen: das Ja gilt.
+  const ja = bestellAntwort(ba, u.privat, 'B1 ja', JETZT);
+  assert.match(ja, /ich bestelle jetzt/);
+  assert.equal(JSON.parse(fs.readFileSync(u.pfade.entscheidungen, 'utf8')).entscheidungen.length, 1);
+});
