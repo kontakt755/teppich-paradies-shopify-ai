@@ -324,6 +324,8 @@ export function musterlagerAmpel({ leer = false, zaehlbar = false, nochDa = 0, f
 // ---------------------------------------------------------------------------
 
 const RUHIG = Object.freeze({ stufe: null, grund: null, wort: '', titel: '' });
+/** Direktmuster: nach mehr als so vielen Kalendertagen ohne Versandmeldung des Herstellers gelb nachfragen. */
+const DIREKT_NACHFRAGEN_NACH = 7;
 const werktageText = n => (n === 1 ? '1 Werktag' : `${n} Werktage`);
 
 /**
@@ -354,7 +356,14 @@ export function packMusterAmpel(m, { jetzt = Date.now(), schwellen = WARTESCHWEL
   // Restposten im Laden: nichts zu bestellen, nur noch zuschneiden - kein "Nicht bestellt".
   if (m.stand === 'zuschneiden') return RUHIG;
   // Direktversand (ueber 'kunde', #1049): bei uns kommt nie etwas an - kein Ueberfaellig, der Umschlag sagt "Direktversand pruefen".
-  if (m.stand === 'bestellt' && m.direkt) return RUHIG;
+  // Fehlt der Haken "Hersteller hat verschickt" nach mehr als 7 Tagen, nur gelb nachfragen (Befund 07.12.2026: neun
+  // Direktmuster standen bis zu 16 Tage unbemerkt auf "bestellt"). Nur Anzeige - gebucht wird nie von selbst.
+  if (m.stand === 'bestellt' && m.direkt) {
+    const tage = m.herstellerVersand === 'verschickt' || !m.bestelltAm ? null : kalendertage(m.bestelltAm, jetzt);
+    if (!(tage > DIREKT_NACHFRAGEN_NACH)) return RUHIG;
+    return { stufe: 'gelb', grund: 'versandmeldung', wort: `Seit ${tage} Tagen ohne Versandmeldung`, tage,
+      titel: 'Beim Hersteller nachfragen: er sollte direkt an den Kunden schicken, der Haken „Hersteller hat verschickt“ fehlt noch' };
+  }
   if (m.stand === 'bestellt') {
     const a = warteAmpel({ status: 'bestellt', bestelltAm: m.bestelltAm, beschaffung: m.liefertermin ? { liefertermin: m.liefertermin } : null }, { jetzt, schwellen });
     // Bestellt, aber der Versandweg ist nirgends belegt: gelb, solange nichts ueberfaellig ist (dann gewinnt das Rot).
@@ -373,7 +382,7 @@ export function packMusterAmpel(m, { jetzt = Date.now(), schwellen = WARTESCHWEL
 }
 
 /** Bei gleicher Stufe gewinnt der Grund weiter vorn: was den Kunden sicher aufhaelt, vor dem, was nur dauert. */
-const PACK_GRUENDE = ['nichtEingetragen', 'versand', 'kommtNicht', 'adresse', 'zuordnung', 'termin', 'ueberfaellig', 'haengt', 'liegt', 'nachhaken', 'nichtBestellt', 'fehltNoch', 'pruefen', 'klaeren'];
+const PACK_GRUENDE = ['nichtEingetragen', 'versand', 'kommtNicht', 'adresse', 'zuordnung', 'termin', 'ueberfaellig', 'haengt', 'liegt', 'nachhaken', 'versandmeldung', 'nichtBestellt', 'fehltNoch', 'pruefen', 'klaeren'];
 
 /**
  * Ampel eines Umschlags: die dringendste Stufe seiner Muster, dazu was nur den Umschlag betrifft.

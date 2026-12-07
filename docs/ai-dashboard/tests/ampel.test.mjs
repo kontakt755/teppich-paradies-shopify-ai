@@ -228,6 +228,20 @@ test('Packstation je Muster: im Haus ruhig, beim Lieferanten 7/14 Tage wie ueber
   assert.deepEqual(kurz(a({ gesperrt: { imShop: true }, fehlt: ['Farbe'] })), ['rot', 'kommtNicht', 'Kommt nicht']);
 });
 
+test('Packstation: Direktmuster ohne Versandmeldung ab dem 8. Tag gelb "beim Hersteller nachfragen" (Befund 07.12.2026)', () => {
+  const a = m => packMusterAmpel({ fehlt: [], stand: 'bestellt', direkt: true, weg: 'hersteller_kunde', ...m }, { jetzt: JETZT });
+  assert.equal(a({ bestelltAm: vor(7) }).stufe, null, '7 Tage: noch ruhig');
+  const g = a({ bestelltAm: vor(9) });
+  assert.deepEqual([g.stufe, g.grund, g.wort, g.tage], ['gelb', 'versandmeldung', 'Seit 9 Tagen ohne Versandmeldung', 9]);
+  assert.match(g.titel, /^Beim Hersteller nachfragen/);
+  assert.equal(a({ bestelltAm: vor(30), herstellerVersand: 'verschickt' }).stufe, null, 'Haken "Hersteller hat verschickt": ruhig');
+  assert.equal(a({ bestelltAm: vor(30), liefertermin: '2026-11-04' }).stufe, 'gelb', 'nie rot und nie "ueberfaellig" - bei uns kommt nichts an');
+  assert.equal(a({ bestelltAm: null }).stufe, null, 'ohne Bestelldatum keine Wartezeit');
+  // Im Kopf des Umschlags geht der Hinweis vor dem immer gelben "Direktversand pruefen".
+  const k = packUmschlagAmpel({ bereich: 'klaeren', direktversand: true, nurDirekt: true, hinweise: ['x'], adressFehlt: [], muster: [{ ampel: g }] });
+  assert.deepEqual([k.stufe, k.wort], ['gelb', 'Seit 9 Tagen ohne Versandmeldung']);
+});
+
 test('Packstation: nie bestellt wird rot wie das To-do "Muster bei … bestellen" auf Heute, auch ohne Musterautomatik', () => {
   assert.deepEqual(FRISTEN.bestellen, [3, 7], 'dieselbe Frist wie Heute');
   const rotAb = FRISTEN.bestellen[1];

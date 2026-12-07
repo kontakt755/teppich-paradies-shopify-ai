@@ -300,7 +300,9 @@ function fehltHtml(k) {
     const text = [...je].map(([lieferant, namen]) => `${namen.join(' · ')}${lieferant ? ` – ${lieferant}` : ''}`).join('; ');
     return `<span class="small mp-fehlt-liste">${esc(`${wort}: ${text}${rest}`)}</span>`;
   };
-  return zeile(k.direktversand ? 'Versand noch nicht bestätigt' : 'Fehlt', offen.filter(m => !unterwegs(m)))
+  // Seit mehr als 7 Tagen ohne Versandmeldung (Ampel 'versandmeldung', 07.12.2026): die Zeile sagt, was zu tun ist.
+  const nachfragen = k.direktversand && offen.some(m => m.ampel?.grund === 'versandmeldung');
+  return zeile(k.direktversand ? (nachfragen ? 'Beim Hersteller nachfragen' : 'Versand noch nicht bestätigt') : 'Fehlt', offen.filter(m => !unterwegs(m)))
     + zeile('Vom Hersteller verschickt', offen.filter(unterwegs));
 }
 
@@ -312,7 +314,7 @@ function nachhakKnoepfe(k, lesend) {
 }
 
 /** Plaketten-Gruende, deren Wort schon eine Tageszahl traegt ("Überfällig · 17 Tage beim Lieferanten", "Hängt · 3 Werktage"). */
-const PLAKETTE_MIT_TAGEN = new Set(['ueberfaellig', 'nachhaken', 'haengt', 'liegt']);
+const PLAKETTE_MIT_TAGEN = new Set(['ueberfaellig', 'nachhaken', 'haengt', 'liegt', 'versandmeldung']);
 const tagKurz = iso => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Berlin' });
 
 /**

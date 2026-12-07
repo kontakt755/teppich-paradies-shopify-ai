@@ -3796,6 +3796,12 @@ dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Be
   menschliche Bestätigung „Hersteller hat verschickt…“ (`aktion: 'herstellerVersand'`, nur bei `bestellt` + `kunde`).
   Sie ändert weder Schritt noch Bestelldatum und löst nie „raus“, eine Shopify-Buchung oder eine Kundenmail aus.
   Zurücknehmbar; ein Wechsel auf „kommt zu uns“ oder „Zurück auf offen“ räumt sie weg (der Verlauf behält sie).
+- **Erinnerung ohne Versandmeldung (07.12.2026):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
+  „bestellt“ und fehlt der Haken „Hersteller hat verschickt“, wird es in der Packstation gelb: Plakette „Seit N Tagen
+  ohne Versandmeldung“ (`packMusterAmpel`, Grund `versandmeldung`; im Umschlagkopf vor „Direktversand prüfen“), im
+  Kopf die Zeile „Beim Hersteller nachfragen: <Muster> – <Lieferant>“. Nie rot, nur Anzeige: keine Buchung, keine Mail. Anlass: neun Direktmuster standen bis zu
+  16 Tage unbemerkt auf „bestellt“. Das Lieferziel im Rechnungs-PDF (`pdfLieferPlz`) liest dafür zuerst den Block
+  „Versandanschrift“, erst ohne ihn „Lieferanschrift“ (Lieferant C nennt im Kopf eine Lieferanschrift als Referenz).
 - **Korrektur:** Packstation „Kommt direkt zum Kunden…“ / „Kommt zu uns…“ (`aktion: 'direktversand'`, `ueber`),
   gilt für bestellte Muster, ändert nur den Vermerk. Der Umschlag steht bis dahin unter „Zu klären“ mit dem
   Hinweis „Versandweg ungeklärt“ (gelbe Ampel, rot bleibt rot bei Überfälligkeit); „Alle angekommen“ und „Ist an
