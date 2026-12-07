@@ -203,48 +203,12 @@
     assign tp_rc_rest_raum = tp_rc_rest_raum | strip | default: 'null'
   endif
 
-  # CLS (2026-12-07): Anfangszustand der Art-Karten schon im HTML, damit sie
-  # nicht erst nach dem Skript 125 px hoch einblenden. Nur Anzeige - dieselbe
-  # Pruefung wie syncArtUi()/ART.wunschOk fuer die Startvariante: gibt es zu
-  # ihrer Farbe eine bestellbare "Wunschmaß"-Variante mit Preis, die der
-  # Lieferant nicht ausschliesst? Das Skript entscheidet danach wie bisher
-  # selbst und blendet die Karten bei Abweichung aus. Restrolle/Anfrage
-  # (ohne Breiten-Option) bleibt beim Skript.
-  assign tp_rc_raum_start = false
-  if tp_rc_ohne_raum == false
-    assign tp_rc_w_idx = -1
-    for tp_rc_sv in product.variants
-      for tp_rc_so in tp_rc_sv.options
-        assign tp_rc_so_dc = tp_rc_so | downcase
-        if tp_rc_so_dc == 'wunschmaß' or tp_rc_so_dc == 'wunschmass'
-          assign tp_rc_w_idx = forloop.index0
-        endif
-      endfor
-    endfor
-    if tp_rc_w_idx >= 0
-      assign tp_rc_start_v = product.selected_or_first_available_variant
-      for tp_rc_sv in product.variants
-        assign tp_rc_so_dc = tp_rc_sv.options[tp_rc_w_idx] | downcase
-        unless tp_rc_so_dc == 'wunschmaß' or tp_rc_so_dc == 'wunschmass'
-          continue
-        endunless
-        assign tp_rc_sv_title = tp_rc_sv.title | downcase
-        if tp_rc_sv.available != true or tp_rc_sv.price <= 0 or tp_rc_sv_title contains 'opc-' or tp_rc_sv.metafields.lieferant.wunschmass.value == false
-          continue
-        endif
-        assign tp_rc_sv_passt = true
-        for tp_rc_so in tp_rc_sv.options
-          if forloop.index0 != tp_rc_w_idx and tp_rc_so != tp_rc_start_v.options[forloop.index0]
-            assign tp_rc_sv_passt = false
-          endif
-        endfor
-        if tp_rc_sv_passt
-          assign tp_rc_raum_start = true
-          break
-        endif
-      endfor
-    endif
-  endif
+  # CLS (2026-12-07): Art-Karten schon im HTML sichtbar, wenn die Startfarbe
+  # Raummass hat - sonst blendet das Skript sie 125 px hoch nach.
+  capture tp_rc_art_hidden
+    render 'tp-rollware-raum-start', product: product, ohne_raum: tp_rc_ohne_raum
+  endcapture
+  assign tp_rc_art_hidden = tp_rc_art_hidden | strip
 -%}
 {%- comment -%}
   Die Gestaltung steht vor dem Markup (CLS, 2026-12-07): stand sie dahinter,
@@ -815,20 +779,20 @@
     und [data-zubehoer]. Der Raummass-Helfer steht unter "Breite und Laenge",
     weil er genau diese Felder befuellt.
   {%- endcomment -%}
-  <div class="tp-rwc-field" data-art-field data-rwc-body{% unless tp_rc_raum_start %} hidden{% endunless %}>
+  <div class="tp-rwc-field" data-art-field data-rwc-body {{ tp_rc_art_hidden }}>
     {% render 'tp-step-heading', number: 2, label: 'Zuschnitt' %}
     <div class="tp-rwc-art" role="radiogroup" aria-label="Art des Zuschnitts">
       <input type="radio" id="tp-rwc-art-m-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="meter" checked>
       <label class="tp-rwc-art-card" for="tp-rwc-art-m-{{ tp_rc_id }}">
         <span class="tp-rwc-art-text">
-          <span class="tp-rwc-art-title" data-art-title-meter>Meterware{% if tp_rc_raum_start %}<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span>{% endif %}</span>
+          <span class="tp-rwc-art-title" data-art-title-meter>Meterware<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span></span>
           <span class="tp-rwc-art-sub" data-art-sub-meter>volle Rollenbreite</span>
         </span>
       </label>
       <input type="radio" id="tp-rwc-art-r-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="raum">
-      <label class="tp-rwc-art-card" for="tp-rwc-art-r-{{ tp_rc_id }}" data-art-card-raum{% unless tp_rc_raum_start %} hidden{% endunless %}>
+      <label class="tp-rwc-art-card" for="tp-rwc-art-r-{{ tp_rc_id }}" data-art-card-raum {{ tp_rc_art_hidden }}>
         <span class="tp-rwc-art-text">
-          <span class="tp-rwc-art-title" data-art-title-raum>Raummaß{% if tp_rc_raum_start %}<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span>{% endif %}</span>
+          <span class="tp-rwc-art-title" data-art-title-raum>Raummaß<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span></span>
           <span class="tp-rwc-art-sub" data-art-sub-raum>eigene Breite, zentimetergenau</span>
         </span>
       </label>
