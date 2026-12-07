@@ -304,7 +304,13 @@ export function entwurfNurTextAbgelehnt(a) {
  */
 export function frageBashHarmlos(a, { privat, arbeit }) {
   if (a?.werkzeug !== 'Bash' || typeof a.befehl !== 'string') return false;
-  if (/telegram|postfach\.json|passwort|zugang|token|\.env|\.ssh|secret|curl|wget|\bnc\b|ssh\b/i.test(a.befehl)) return false;
+  const b = a.befehl.trim();
+  // Nur lesende Werkzeuge am Anfang, nichts Ausfuehrendes oder Schreibendes irgendwo im Befehl.
+  if (!/^(?:jq|grep|cat|head|tail)\s/.test(b)) return false;
+  if (/[;&><`$]/.test(b)) return false;
+  if (/\b(?:rm|mv|cp|tee|sh|bash|zsh|xargs|python3?|node|perl|ruby|env|input|inputs|debug|stderr|curl|wget|nc|ssh|open|osascript)\b/i.test(b)) return false;
+  if (/(?:^|\s)(?:-n|--null-input|-f|--from-file|--rawfile|--slurpfile|--args|--jsonargs|-r?f)\b/.test(b) && /^jq\s/.test(b)) return false;
+  if (/telegram|postfach\.json|passwort|zugang|token|\.env|\.ssh|secret/i.test(b)) return false;
   const pfade = a.befehl.match(/(?:~|\/)[^\s'"|;&<>()]+/g) || [];
   if (!pfade.length) return false;
   return pfade.every(p => frageLesbar(p.replace(/^~/, os.homedir()), privat) || innerhalb(p, arbeit));
