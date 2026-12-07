@@ -1070,3 +1070,21 @@ test('„B1 ja“ auf eine ungezeigte Fassung: keine Sackgasse – die Fassung k
   assert.equal(fs.existsSync(u.pfade.entscheidungen), false, 'das erste Ja bestellt nie');
   assert.match(bestellAntwort(ba, u.privat, 'B1 ja', JETZT), /ich bestelle jetzt/);
 });
+
+test('gesendete Bestellmail: Verlauf kommt beim naechsten Abgleich nach „04 Bestellungen“, genau einmal (07.12.)', async t => {
+  const u = umgebung(t);
+  u.vorschlaege(); u.schalter(); u.ja(1);
+  await u.lauf();
+  assert.equal(u.mails.length, 1);
+  const s = JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8')).sendungen[0];
+  assert.equal(s.ablageOffen, true);
+  const abgelegt = [];
+  const etikett = async (_z, ids, label) => { abgelegt.push([label, ...ids]); return { gesetzt: ids, fehlt: [] }; };
+  const idSuchen = async (_z, mids) => Object.fromEntries(mids.map(m => [m, 'gid42']));
+  const lauf = () => selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett, idSuchen, zugangLesen: u.postfach });
+  await lauf();
+  assert.deepEqual(abgelegt, [['04 Bestellungen', 'gid42']]);
+  assert.equal(JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8')).sendungen[0].ablageOffen, undefined);
+  await lauf();
+  assert.equal(abgelegt.length, 1, 'nur einmal');
+});
