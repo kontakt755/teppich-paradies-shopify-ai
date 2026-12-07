@@ -25,6 +25,9 @@
  *        # Hersteller-EAN an Eigennamen-Produkten zaehlen und lokal sichern (nur lesen)
  *   node operations/scripts/marke-dachmarke.mjs --ean-entfernen --typen "..."
  *        # sichert zuerst, loescht dann die EAN dieser Typen (nur nach Freigabe des Inhabers)
+ *        Option --nur <n>: nur die ersten n Produkte (Probe vor dem ganzen Lauf)
+ *   node operations/scripts/marke-dachmarke.mjs --ean-zurueck --datei <ean-sicherung-....json> [--schreiben]
+ *        # Rueckweg: setzt die gesicherten EAN wieder, nur wo die Variante heute leer ist
  *   Option: --liste (jede Zeile ausgeben)
  * Die EAN gehoert dem Hersteller: Google fuehrt Angebote mit gleicher EAN zusammen
  * (Preisvergleich, Herkunft). Unter eigener Marke wird sie entfernt; Rueckweg ist
@@ -100,6 +103,43 @@ export function eanZeilen(produkt, varianten) {
 export const sicherungsPfad = (tag = new Date().toISOString().slice(0, 10)) =>
   path.join(os.homedir(), 'teppich-paradies-analyse', 'marke', `ean-sicherung-${tag}.json`);
 
+/** Welche Varianten bekommen ihre EAN zurueck? Nur leere; abweichende Werte bleiben und werden gemeldet. */
+export function zurueckPlan(sicherung, aktuell) {
+  const jetzt = new Map(aktuell.map((v) => [v.id, String(v.barcode || '').trim()]));
+  const setzen = [];
+  const abweichend = [];
+  const fehlt = [];
+  for (const z of sicherung) {
+    if (!jetzt.has(z.varianteId)) fehlt.push(z);
+    else if (!jetzt.get(z.varianteId)) setzen.push(z);
+    else if (jetzt.get(z.varianteId) !== z.ean) abweichend.push(z);
+  }
+  return { setzen, abweichend, fehlt };
+}
+
+async function eanZurueck(proxy, argv) {
+  const datei = argv[argv.indexOf('--datei') + 1];
+  if (!argv.includes('--datei') || !datei || !fs.existsSync(datei)) throw new Error('--ean-zurueck braucht --datei <Sicherung>');
+  const sicherung = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  const produktIds = [...new Set(sicherung.map((z) => z.produktId))];
+  const aktuell = [];
+  for (const pid of produktIds) aktuell.push(...await variantenVon(proxy, pid));
+  const { setzen, abweichend, fehlt } = zurueckPlan(sicherung, aktuell);
+  console.log(`Sicherung: ${sicherung.length} Varianten. Zurueck: ${setzen.length}, schon anders belegt: ${abweichend.length}, Variante weg: ${fehlt.length}`);
+  if (!argv.includes('--schreiben')) return console.log('Trockenlauf. Mit --schreiben ausfuehren.');
+  const jeProdukt = {};
+  for (const z of setzen) (jeProdukt[z.produktId] ||= []).push({ id: z.varianteId, barcode: z.ean });
+  for (const [pid, v] of Object.entries(jeProdukt)) {
+    const f = (await proxy.execute(EAN_LEEREN, { p: pid, v }))?.productVariantsBulkUpdate?.userErrors || [];
+    if (f.length) throw new Error(`${pid}: ${f.map((e) => e.message).join('; ')}`);
+  }
+  const nachher = [];
+  for (const pid of Object.keys(jeProdukt)) nachher.push(...await variantenVon(proxy, pid));
+  const offen = zurueckPlan(setzen, nachher).setzen.length;
+  console.log(`Gegenprobe: ${offen} Varianten noch ohne EAN (erwartet 0).`);
+  process.exitCode = offen ? 1 : 0;
+}
+
 async function variantenVon(proxy, id) {
   const out = [];
   let nach = null;
@@ -115,7 +155,9 @@ async function variantenVon(proxy, id) {
 async function eanLauf(proxy, produkte, argv) {
   const echte = ladeEchteMarken();
   const typen = argv.includes('--typen') ? argv[argv.indexOf('--typen') + 1].split(',').map((t) => t.trim()) : null;
-  const ziel = produkte.filter((p) => !istEchteMarke(p.vendor, echte) && (!typen || typen.includes(p.productType)));
+  const nur = argv.includes('--nur') ? Number(argv[argv.indexOf('--nur') + 1]) : 0;
+  const alleZiel = produkte.filter((p) => !istEchteMarke(p.vendor, echte) && (!typen || typen.includes(p.productType)));
+  const ziel = nur > 0 ? alleZiel.slice(0, nur) : alleZiel;
   const zeilen = [];
   for (const p of ziel) zeilen.push(...eanZeilen(p, await variantenVon(proxy, p.id)));
   const produkteMit = new Set(zeilen.map((z) => z.produktId));
@@ -172,6 +214,7 @@ async function main(argv) {
   if (!proxy.live) throw new Error("kein Shopify-Zugang (.env.local)");
 
   const produkte = await alleProdukte(proxy);
+  if (argv.includes('--ean-zurueck')) return eanZurueck(proxy, argv);
   if (argv.includes('--ean') || argv.includes('--ean-entfernen')) return eanLauf(proxy, produkte, argv);
   if (entfernen) {
     const mit = produkte.filter((p) => p.dachmarke);

@@ -53,3 +53,17 @@ test('Produkttabelle zeigt die Herstellerzeile nur bei gesetzter Dachmarke', () 
   assert.match(t.slice(i, i + 600), />Hersteller</);
   assert.match(t.slice(i, i + 600), /shop\.address\.address1/);
 });
+
+test('zurueckPlan setzt nur leere Varianten und meldet abweichende und fehlende', async () => {
+  const { zurueckPlan } = await import('../scripts/marke-dachmarke.mjs');
+  const sicherung = [
+    { produktId: 'p1', varianteId: 'v1', ean: '1' },
+    { produktId: 'p1', varianteId: 'v2', ean: '2' },
+    { produktId: 'p1', varianteId: 'v3', ean: '3' },
+    { produktId: 'p1', varianteId: 'v4', ean: '4' },
+  ];
+  const r = zurueckPlan(sicherung, [{ id: 'v1', barcode: '' }, { id: 'v2', barcode: '2' }, { id: 'v3', barcode: '9' }]);
+  assert.deepEqual(r.setzen.map((z) => z.varianteId), ['v1']);
+  assert.deepEqual(r.abweichend.map((z) => z.varianteId), ['v3']);
+  assert.deepEqual(r.fehlt.map((z) => z.varianteId), ['v4']);
+});
