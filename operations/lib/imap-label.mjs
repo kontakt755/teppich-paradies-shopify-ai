@@ -106,6 +106,7 @@ export async function verlaufVerschieben(zugang, { verlaeufe = [], nachrichten =
     }
     const name = label != null ? imapText(utf7Imap(label)) : null;
     const verschoben = [];
+    try {
     for (const t of threads) {
       const uids = suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-THRID ${BigInt(`0x${t}`).toString(10)}`), 'SEARCH').zeilen);
       if (!uids.length) { fehlt.push(t); continue; }
@@ -119,6 +120,12 @@ export async function verlaufVerschieben(zugang, { verlaeufe = [], nachrichten =
         pruefe(await v.befehl(`UID STORE ${menge} -X-GM-LABELS (\\Inbox)`), 'STORE');
       }
       verschoben.push(t);
+    }
+    } catch (e) {
+      // Teilergebnis mitgeben: was schon verschoben ist, muss im Journal stehen (Codex #2726).
+      e.verschoben = verschoben;
+      e.fehlt = fehlt;
+      throw e;
     }
     return { verschoben, fehlt };
   } finally {

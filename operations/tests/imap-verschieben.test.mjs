@@ -20,6 +20,7 @@ function server() {
       else if (cmd.startsWith('UID SEARCH X-GM-MSGID')) senden(`* SEARCH\r\n${marke} OK\r\n`);
       else if (cmd.startsWith('UID FETCH 7')) senden(`* 1 FETCH (UID 7 X-GM-MSGID ${0xaa} X-GM-THRID ${0xbb})\r\n${marke} OK\r\n`);
       else if (cmd === `UID SEARCH X-GM-THRID ${0xbb}`) senden(`* SEARCH 7 8\r\n${marke} OK\r\n`);
+      else if (cmd === `UID SEARCH X-GM-THRID ${0xbc}`) senden(`* SEARCH 9\r\n${marke} OK\r\n`);
       else if (cmd.startsWith('UID SEARCH X-GM-THRID')) senden(`* SEARCH\r\n${marke} OK\r\n`);
       else if (cmd.startsWith('UID STORE')) senden(`${marke} OK\r\n`);
       else if (cmd.startsWith('LOGOUT')) senden(`* BYE\r\n${marke} OK\r\n`);
@@ -60,4 +61,24 @@ test('Verschieben: nur erlaubte Ablagen, hoechstens 15 Verlaeufe, ohne IDs keine
   const viele = Array.from({ length: MAX_VERLAEUFE_JE_AUFRUF + 1 }, (_, i) => (0x100 + i).toString(16));
   await assert.rejects(verlaufVerschieben(Z, { verlaeufe: viele }, null), /Höchstens/);
   assert.deepEqual(await verlaufVerschieben(Z, { verlaeufe: ['kein-hex'] }, null, { verbinden: () => { throw new Error('keine Verbindung erwartet'); } }), { verschoben: [], fehlt: [] });
+});
+
+test('Bestellmails ablegen: mehr als 15 werden in Gruppen verschoben, eine kaputte Gruppe haelt die anderen nicht auf', async () => {
+  const { bestellVerlaufAblegen } = await import('../lib/bestell-assistent.mjs');
+  const ids = Array.from({ length: 20 }, (_, i) => (0x100 + i).toString(16));
+  const gruppen = [];
+  const verschieben = async (z, ziel) => { gruppen.push(ziel.nachrichten.length); if (gruppen.length === 1) throw new Error('IMAP weg'); return { verschoben: ['t'], fehlt: [] }; };
+  const r = await bestellVerlaufAblegen(Z, ids, '04 Bestellungen', { verschieben });
+  assert.deepEqual(gruppen, [15, 5]);
+  assert.deepEqual(r.gesetzt, ids.slice(15));
+});
+
+test('Verschieben: bricht die Verbindung mitten drin ab, kommt das Teilergebnis mit dem Fehler', async () => {
+  const s = server();
+  let stores = 0;
+  const verbinden = () => { const sock = s.verbinden(); const w = sock.write; sock.write = z => { if (/UID STORE/.test(z) && ++stores === 3) { const m = z.trim().split(' ')[0]; setImmediate(() => sock.emit('data', Buffer.from(`${m} NO kaputt\r\n`))); return true; } return w(z); }; return sock; };
+  await assert.rejects(verlaufVerschieben(Z, { verlaeufe: ['bb', 'bc'] }, '04 Bestellungen', { verbinden }), e => {
+    assert.deepEqual(e.verschoben, ['bb']);
+    return true;
+  });
 });

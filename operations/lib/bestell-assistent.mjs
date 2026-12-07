@@ -41,16 +41,24 @@ import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { leseTreffer, postfachBefund, grundAusTreffern, pruefePostfach } from './bestell-postfachabgleich.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
-import { verlaufVerschieben } from './imap-label.mjs';
+import { verlaufVerschieben, MAX_VERLAEUFE_JE_AUFRUF } from './imap-label.mjs';
 
 /**
  * Inhaber 07.12.2026 („Mail in den passenden Ordner verschieben“): der ganze Verlauf der gesendeten Bestellmail
  * bekommt die Ablage und verlaesst den Posteingang (umkehrbar). Liefert { gesetzt } wie frueher labelSetzen.
  */
-export async function bestellVerlaufAblegen(zugang, ids, label) {
-  const r = await verlaufVerschieben(zugang, { nachrichten: ids }, label);
-  const fehlt = new Set(r.fehlt);
-  return { gesetzt: r.verschoben.length ? ids.filter(id => !fehlt.has(id)) : [] };
+export async function bestellVerlaufAblegen(zugang, ids, label, { verschieben = verlaufVerschieben } = {}) {
+  // In Gruppen bis zum Limit je Aufruf; eine scheiternde Gruppe haelt die anderen nicht auf (Codex #2726).
+  const gesetzt = [];
+  for (let i = 0; i < ids.length; i += MAX_VERLAEUFE_JE_AUFRUF) {
+    const gruppe = ids.slice(i, i + MAX_VERLAEUFE_JE_AUFRUF);
+    try {
+      const r = await verschieben(zugang, { nachrichten: gruppe }, label);
+      const fehlt = new Set(r.fehlt);
+      if (r.verschoben.length) gesetzt.push(...gruppe.filter(id => !fehlt.has(id)));
+    } catch { /* beim naechsten Abgleich erneut */ }
+  }
+  return { gesetzt };
 }
 import { mitNurLesen } from './imap-lesen.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';

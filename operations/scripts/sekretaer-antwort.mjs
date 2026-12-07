@@ -113,7 +113,14 @@ export async function main(argv, deps = {}) {
       const zug = (deps.zugangLesen || (() => lesePostfach(postfachPfad(privat))))();
       if (!zug.zugang) throw new Error(`Kein Postfach-Zugang (${zug.hinweis || 'postfach.json'})`);
       const zurueck = befehl === 'zurueck';
-      const r = await (deps.verschieben || verlaufVerschieben)(zug.zugang, { verlaeufe }, o.ablage ?? null, { zurueck });
+      let r;
+      try {
+        r = await (deps.verschieben || verlaufVerschieben)(zug.zugang, { verlaeufe }, o.ablage ?? null, { zurueck });
+      } catch (e) {
+        // Was schon verschoben ist, kommt ins Journal und in die Meldung (zum Zuruecklegen).
+        if (e?.verschoben?.length) postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: e.verschoben, fehlt: e.fehlt || [], abgebrochen: true });
+        throw new Error(`${e?.message || e}${e?.verschoben?.length ? ` – schon erledigt: ${e.verschoben.join(',')}` : ''}`);
+      }
       postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: r.verschoben, fehlt: r.fehlt });
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;

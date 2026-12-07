@@ -677,3 +677,25 @@ test('Antwortskript verschieben/zurueck: ruft den IMAP-Weg, schreibt das Journal
   const j = JSON.parse(fs.readFileSync(postfachJournalPfad(privat), 'utf8'));
   assert.deepEqual(j.map(x => [x.aktion, x.verlaeufe.length]), [['verschieben', 2], ['zurueck', 1]]);
 });
+
+test('schwaerzen: Kundennummer beim Lieferanten bleibt stehen, Telefon daneben nicht (Test 07.12.)', () => {
+  const { text } = schwaerzen('Knittel: Kundennummer 0014334051. Kd.-Nr. TP050. Rückruf 0171 2345678.');
+  assert.match(text, /Kundennummer 0014334051/);
+  assert.match(text, /Kd\.-Nr\. TP050/);
+  assert.match(text, /Rückruf \[Telefon\]/);
+  assert.match(schwaerzen('Telefon 03301 123456').text, /\[Telefon\]/);
+});
+
+test('Antwortskript verschieben: Abbruch nach dem ersten Verlauf steht trotzdem im Journal', async t => {
+  const { main, postfachJournalPfad } = await import('../scripts/sekretaer-antwort.mjs');
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-verschieben-'));
+  t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
+  const meldungen = [];
+  const deps = { privat, aus: () => {}, fehler: m => meldungen.push(m), jetzt: () => new Date('2026-12-07T08:00:00Z'),
+    zugangLesen: () => ({ zugang: { benutzer: 'a', passwort: 'test-passwort' } }),
+    verschieben: async () => { const e = new Error('IMAP: STORE NO'); e.verschoben = ['19a2b3c4d5e6f701']; e.fehlt = []; throw e; } };
+  assert.equal(await main(['verschieben', '--verlauf', '19a2b3c4d5e6f701,19a2b3c4d5e6f702', '--ablage', 'Werbung'], deps), 1);
+  assert.match(meldungen[0], /schon erledigt: 19a2b3c4d5e6f701/);
+  const j = JSON.parse(fs.readFileSync(postfachJournalPfad(privat), 'utf8'));
+  assert.deepEqual(j.map(x => [x.verlaeufe, x.abgebrochen]), [[['19a2b3c4d5e6f701'], true]]);
+});
