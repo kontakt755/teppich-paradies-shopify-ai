@@ -22,6 +22,9 @@
     <key>PATH</key><string>__NODE_DIR__:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>TZ</key><string>Europe/Berlin</string>
   </dict>
+  <!-- Der Abholer startet den KI-Lauf fuer freie Fragen abgeloest (sekretaer-frage, Stufe P2): launchd darf ihn
+       beim Ende dieses Laufs nicht mit aufraeumen. -->
+  <key>AbandonProcessGroup</key><true/>
   <key>StartInterval</key><integer>300</integer>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>

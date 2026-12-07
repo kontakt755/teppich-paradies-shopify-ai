@@ -6,6 +6,7 @@
  *   node operations/scripts/claude-lauf.mjs fehlermeldungen --erzwingen   # Claude auch ohne Arbeit/ausserhalb der Zeit
  *   node operations/scripts/claude-lauf.mjs postfach                      # Lieferbelege, danach Service-Anfragen
  *   node operations/scripts/claude-lauf.mjs postfach-entwuerfe            # Mails einordnen, Antwort-Entwuerfe anlegen, nie senden
+ *   node operations/scripts/claude-lauf.mjs sekretaer-frage               # freie Telegram-Fragen beantworten (Stufe P2), jederzeit, nie senden
  *   node operations/scripts/claude-lauf.mjs <lauf> --trocken              # Befehl, Werkzeuglisten, Prompt-Kopf; startet nichts
  *   node operations/scripts/claude-lauf.mjs <lauf> --werkzeugprobe        # startet claude -p nur bis zum init-Ereignis
  *
@@ -46,6 +47,8 @@ import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
 import { bekannt as serviceBekannt } from './serviceanfragen.mjs';
 import { sperreVerwaist } from './betrieb-nachziehen.mjs';
+import { alteFragenWeg, frageAbschliessen, frageAendern, offeneFragen, MAX_VERSUCHE } from '../lib/sekretaer-fragen.mjs';
+import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 
 const PROTOKOLL_TAGE = 14;
 /** So lange wartet ein Lauf auf ein laufendes Nachziehen (#1715), bevor er diesen Takt auslaesst. */
@@ -495,7 +498,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     for (const teil of def.teile) ok = (await teilAusfuehren(a.lauf, teil, { ...o, probe: true, mcpGesperrt })).ok && ok;
     return ok ? 0 : 1;
   }
-  if (!a.erzwingen && !a.trocken && !imFenster(jetzt, def.fenster)) {
+  if (def.fenster && !a.erzwingen && !a.trocken && !imFenster(jetzt, def.fenster)) {
     aus(`${jetzt.toISOString()} ${a.lauf}: ausserhalb der Zeit (${z.datum} ${String(z.stunde).padStart(2, '0')}:${String(z.minute).padStart(2, '0')}, Mo–Sa ${def.fenster.von}–${def.fenster.bis} Uhr) – nichts zu tun.`);
     return 0;
   }
@@ -505,7 +508,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (!a.trocken) schreibStatus(privat, a.lauf, { ok: true, art: null, meldung: 'Bremse aktiv – Lauf übersprungen', hinweis: 'Bremse aktiv' }, jetzt);
     return 0;
   }
-  if (a.trocken) aus(`Zeitfenster: ${imFenster(jetzt, def.fenster) ? 'innerhalb' : 'ausserhalb'} (Mo–Sa ${def.fenster.von}–${def.fenster.bis} Uhr, jetzt ${z.datum} ${z.stunde}:${String(z.minute).padStart(2, '0')})`);
+  if (a.trocken) aus(def.fenster ? `Zeitfenster: ${imFenster(jetzt, def.fenster) ? 'innerhalb' : 'ausserhalb'} (Mo–Sa ${def.fenster.von}–${def.fenster.bis} Uhr, jetzt ${z.datum} ${z.stunde}:${String(z.minute).padStart(2, '0')})` : 'Zeitfenster: keines, der Lauf darf jederzeit starten');
 
   // Uebersprungen ist kein Fehler: nur ein Lebenszeichen mit Grund. Bleibt der Erfolg zu lange
   // aus, meldet das die Stumm-Pruefung im Control Center (routinenStand).
@@ -526,10 +529,82 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   try {
     if (a.lauf === 'fehlermeldungen') return await fehlermeldungenLauf(a, o, deps);
     if (a.lauf === 'postfach-entwuerfe') return await entwuerfeLauf(a, o, deps);
+    if (a.lauf === 'sekretaer-frage') return await sekretaerFrageLauf(a, o, deps);
     return await postfachLauf(a, o, deps);
   } finally {
     sperre.freigeben();
   }
+}
+
+/** So viele Durchgaenge hoechstens je Start: ein laufender Lauf nimmt neu eingereihte Fragen mit. */
+export const FRAGE_DURCHGAENGE = 3;
+
+/**
+ * Sekretaer-Fragen (Stufe P2): freie Telegram-Fragen, die der Abholer nicht als festen Befehl erkannte
+ * (operations/lib/sekretaer-fragen.mjs). Vorpruefung ohne KI: keine offene Frage = kein Claude. Je Durchgang ein
+ * `claude -p`-Aufruf fuer alle offenen Fragen; danach noch einmal nachsehen (die Sperre haelt den Doppelstart ab,
+ * deshalb nimmt dieser Lauf Fragen mit, die waehrenddessen eingereiht wurden). Eine Frage, die nach
+ * MAX_VERSUCHE Durchgaengen offen ist, bekommt eine kurze Absage per Telegram statt Stille.
+ * Gegenprobe ohne KI: Beantwortet ist nur, was sekretaer-antwort.mjs gesendet und geschlossen hat.
+ */
+async function sekretaerFrageLauf(a, o, deps) {
+  const { privat, aus, melde, jetzt } = o;
+  const teil = LAEUFE['sekretaer-frage'].teile[0];
+  const offen = () => offeneFragen(privat);
+  if (a.trocken) {
+    aus(`Warteschlange: ${offen().length} offene Frage(n) (sekretaer/fragen/); Claude startet nur bei offenen Fragen, höchstens ${FRAGE_DURCHGAENGE} Durchgänge je Start`);
+    aus(`MCP: nur ${LAEUFE['sekretaer-frage'].nurMcp.join(', ')} – alle anderen Server sperrt der echte Lauf nach einer Werkzeugprobe`);
+    try { await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { aus(`${teil.id}: FEHLER ${e.message}`); return 1; }
+    return 0;
+  }
+  let letzter = null;
+  for (let durchgang = 1; durchgang <= FRAGE_DURCHGAENGE; durchgang += 1) {
+    let fragen;
+    try { fragen = offen(); } catch (e) {
+      const meldung = `Warteschlange nicht lesbar: ${String(e?.message || e).slice(0, 120)}`;
+      aus(`${jetzt.toISOString()} ${teil.id}: FEHLER ${meldung}`);
+      const { mitteilen } = schreibStatus(privat, teil.id, { ok: false, art: 'ablage-kaputt', meldung, hinweis: null }, new Date());
+      if (mitteilen) melde(teil.titel, meldung);
+      return 1;
+    }
+    if (!fragen.length) {
+      if (!letzter) {
+        aus(`${jetzt.toISOString()} ${teil.id}: keine offene Frage – Claude startet nicht.`);
+        schreibStatus(privat, teil.id, { ok: true, art: null, meldung: 'keine offene Frage', hinweis: null }, new Date());
+      }
+      break;
+    }
+    for (const f of fragen) { try { frageAendern(privat, f.id, { versuche: (Number(f.versuche) || 0) + 1 }); } catch { /* naechster Durchgang */ } }
+    try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('sekretaer-frage', { privat, dienst: o.dienst, env: o.env }); } catch { o.mcpGesperrt = []; }
+    aus(`${new Date().toISOString()} ${teil.id}: Durchgang ${durchgang} – ${fragen.length} offene Frage(n), Claude startet${o.mcpGesperrt?.length ? ` · ${o.mcpGesperrt.length} MCP-Server gesperrt` : ''}`);
+    let r;
+    try { r = await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: new Date().toISOString() }; aus(`${teil.id}: FEHLER ${e.message}`); }
+    // Ein abgelehnter Entwurfstext oder Scratchpad-Zugriff ist keine Stoerung, wenn die Fragen trotzdem beantwortet sind.
+    const rest = offen().filter(f => fragen.some(x => x.id === f.id));
+    if (r.art === 'abgelehnt') r = harmloseAblehnung(r, rest.length === 0, entwurfNurTextAbgelehnt);
+    if (r.ok && rest.length) r = { ...r, ok: false, art: 'nicht-beantwortet', meldung: `${rest.length} von ${fragen.length} Frage(n) nicht beantwortet · ${r.meldung}` };
+    letzter = r;
+    // Nach zu vielen Versuchen: kurze Absage statt Stille, Frage schliessen (nie endlos wiederholen).
+    const aufgegeben = rest.filter(f => (Number(f.versuche) || 0) >= MAX_VERSUCHE);
+    for (const f of aufgegeben) await frageAufgeben(privat, f, deps.senden || sendeTelegram, jetzt);
+    const { mitteilen } = schreibStatus(privat, teil.id, {
+      ok: r.ok, art: r.art, meldung: r.meldung, letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok,
+      tokens: r.tokens ?? null, hinweis: r.hinweis || null,
+    }, new Date());
+    if (mitteilen) melde(teil.titel, r.meldung);
+    if (!r.ok && !aufgegeben.length) break; // Fehler: nicht sofort noch einmal, der Ersatzdienst versucht es spaeter
+  }
+  try { alteFragenWeg(privat, new Date()); } catch { /* aufraeumen ist nicht kritisch */ }
+  return letzter && !letzter.ok ? 1 : 0;
+}
+
+/** Die KI hat die Frage nicht beantwortet: dem Inhaber einmal knapp Bescheid geben, Frage schliessen. */
+async function frageAufgeben(privat, frage, senden, jetzt) {
+  const t = leseTelegram(privat);
+  try {
+    if (t.ok) await senden({ token: t.token, chatId: t.chatId, text: `Dazu konnte ich gerade nichts Belastbares finden („${String(frage.text).slice(0, 80)}“). Bitte anders fragen oder später noch einmal.` });
+  } catch { /* die Frage bleibt trotzdem geschlossen, die Stoerung steht im Status */ }
+  frageAbschliessen(privat, frage.id, 'gescheitert', jetzt);
 }
 
 async function fehlermeldungenLauf(a, o, deps) {

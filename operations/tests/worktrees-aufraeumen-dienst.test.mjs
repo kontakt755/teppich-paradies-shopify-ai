@@ -103,6 +103,6 @@ test('Stand der Routine: eingerichtet und gestoert erscheint in routinenStand, n
   const agents = privatOrdner();
   assert.deepEqual(routinenStand(privat, { jetzt: JETZT, agentsDir: agents }).filter(r => r.id === 'worktrees-aufraeumen'), []);
   fs.writeFileSync(path.join(agents, 'net.teppich-paradies.worktrees-aufraeumen.plist'), '<plist/>');
-  const r = routinenStand(privat, { jetzt: new Date(JETZT.getTime() + 9 * 86_400_000), agentsDir: agents }).find(x => x.id === 'worktrees-aufraeumen');
+  const r = routinenStand(privat, { jetzt: new Date(Date.now() + 9 * 86_400_000), agentsDir: agents }).find(x => x.id === 'worktrees-aufraeumen');
   assert.equal(r.stumm, true, '9 Tage ohne Lauf nach der Einrichtung gelten als Ausfall');
 });

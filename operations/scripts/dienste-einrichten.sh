@@ -19,6 +19,7 @@
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer
+#   bash operations/scripts/dienste-einrichten.sh --sekretaer-frage
 #   bash operations/scripts/dienste-einrichten.sh --stand-datei
 #   bash operations/scripts/dienste-einrichten.sh --google-antworten
 #   bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen
@@ -27,6 +28,12 @@
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
 # Gehoert nicht zu --routinen. Zugang selbst anlegen: ~/teppich-paradies-analyse/sekretaer/telegram.json (chmod 600).
 # Plist zeigt auf ~/tp-dashboard.
+#
+# --sekretaer-frage richtet den Ersatzdienst net.teppich-paradies.sekretaer-frage ein (Stufe P2 des Telegram-
+# Sekretaers): alle 10 Minuten beantwortet Claude offene freie Fragen, falls der Direktstart durch den Abholer
+# scheiterte. Kopiert den Auftragstext aus operations/routinen/vorlagen/ (das tut auch --routinen, dort aber ohne
+# Dienst), prueft per Werkzeugprobe und laedt dann die Plist. Der Abholer (--sammeldatei) braucht fuer den
+# Direktstart die Plist mit AbandonProcessGroup: dort erneut einrichten.
 #
 # --stand-datei richtet net.teppich-paradies.stand-datei ein: erzeugt stuendlich (Minute 40, rund um die Uhr)
 # ohne KI die Stand-Datei STAND.md fuer alle KIs (operations/scripts/stand-datei.mjs): Datei im Gedaechtnis-Vault
@@ -96,6 +103,7 @@ SPIEGEL_LABEL="net.teppich-paradies.spiegel-waechter"
 SAMMELDATEI_LABEL="net.teppich-paradies.sammeldatei"
 BANK_ABRUF_LABEL="net.teppich-paradies.bank-abruf"
 AUSZUG_TELEGRAM_LABEL="net.teppich-paradies.auszug-telegram"
+SEKRETAER_FRAGE_LABEL="net.teppich-paradies.sekretaer-frage"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
@@ -103,8 +111,8 @@ STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
 GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf]\n' >&2
   exit 1
 fi
 
@@ -188,6 +196,29 @@ nachziehen_einrichten() {
 ROUTINEN_LABELS=(net.teppich-paradies.fehler-vorpruefung net.teppich-paradies.postfach net.teppich-paradies.datenstand net.teppich-paradies.ki-stand)
 ROUTINEN_AUFGABEN=(fehlermeldungen-werkbank lieferbelege-postfach serviceanfragen-postfach)
 
+# Auftragstext fuer den Lauf sekretaer-frage: aus operations/routinen/vorlagen/ nach routinen/auftraege/.
+# Eine vorhandene Kopie bleibt (der Inhaber darf sie angepasst haben); Abweichung zur Vorlage wird nur gemeldet.
+sekretaer_frage_auftrag() {
+  local quelle="${REPO}/operations/routinen/vorlagen/sekretaer-frage.md"
+  local ziel="${HOME}/teppich-paradies-analyse/routinen/auftraege/sekretaer-frage.md"
+  if [[ ! -f "${quelle}" ]]; then
+    fehler "Vorlage fehlt: ${quelle} - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+    return 1
+  fi
+  mkdir -p "${HOME}/teppich-paradies-analyse/routinen/auftraege"
+  chmod 700 "${HOME}/teppich-paradies-analyse/routinen" "${HOME}/teppich-paradies-analyse/routinen/auftraege"
+  if [[ -f "${ziel}" ]]; then
+    if cmp -s "${quelle}" "${ziel}"; then
+      ok "Auftrag sekretaer-frage: vorhanden, entspricht der Vorlage."
+    else
+      fehlt "Auftrag sekretaer-frage: vorhanden, weicht von der Vorlage ab (bleibt unveraendert): ${ziel}"
+    fi
+  else
+    install -m 600 "${quelle}" "${ziel}"
+    ok "Auftrag sekretaer-frage: aus der Vorlage kopiert."
+  fi
+}
+
 routinen_einrichten() {
   schritt "Routinen als Mac-Dienst (Fehlermeldungen, Postfach, Datenstand)"
   # Die Plists zeigen auf ${REPO}; dort muss main mit den Skripten schon nachgezogen sein.
@@ -226,6 +257,9 @@ routinen_einrichten() {
       return 1
     fi
   done
+
+  # Auftragstext des Sekretaer-Laufs (Stufe P2) aus der Vorlage im Repository; Plist gehoert nicht zu --routinen.
+  sekretaer_frage_auftrag || return 1
 
   # Vor dem Laden: hat claude -p unter launchd-Bedingungen (leere Umgebung wie in der Plist)
   # alle Pflichtwerkzeuge? Startet claude nur bis zum init-Ereignis - kein Auftrag, keine Arbeit.
@@ -379,6 +413,36 @@ zugaenge_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-zugaenge.log"
 }
 
+sekretaer_frage_einrichten() {
+  local ordner="${HOME}/teppich-paradies-analyse/routinen"
+  schritt "Sekretaer: freie Fragen beantworten, Ersatzdienst alle 10 Minuten (${SEKRETAER_FRAGE_LABEL})"
+  if [[ "$(git -C "${REPO}" symbolic-ref --quiet --short HEAD 2>/dev/null)" != "dashboard-betrieb" ]]; then
+    fehler "Nur aus dem Dienst-Checkout (Zweig dashboard-betrieb) einrichten, nicht aus ${REPO}."
+    return 1
+  fi
+  if [[ ! -x "${HOME}/.local/bin/claude" ]]; then
+    fehler "claude fehlt unter ${HOME}/.local/bin/claude."
+    return 1
+  fi
+  if [[ ! -f "${ordner}/postfach-entwuerfe/labels.json" ]]; then
+    fehlt "Label-Zuordnung fehlt (${ordner}/postfach-entwuerfe/labels.json): der Lauf kann dann keine Labels setzen, antwortet aber."
+  fi
+  sekretaer_frage_auftrag || return 1
+  mkdir -p "${ordner}/sekretaer-frage" "${HOME}/teppich-paradies-analyse/sekretaer/fragen"
+  chmod 700 "${ordner}/sekretaer-frage" "${HOME}/teppich-paradies-analyse/sekretaer" "${HOME}/teppich-paradies-analyse/sekretaer/fragen"
+  if ! (cd "${REPO}" && env -i HOME="${HOME}" PATH="$(dirname "${NODE_PFAD}"):/usr/bin:/bin:/usr/sbin:/sbin" TZ=Europe/Berlin \
+      TP_PRIVAT_DIR="${HOME}/teppich-paradies-analyse" TP_DIENST_DIR="${REPO}" \
+      "${NODE_PFAD}" operations/scripts/claude-lauf.mjs sekretaer-frage --werkzeugprobe); then
+    fehler "Werkzeugprobe sekretaer-frage fehlgeschlagen - Dienst nicht geladen."
+    return 1
+  fi
+  vorlage_einrichten "${SEKRETAER_FRAGE_LABEL}" || return 1
+  ok "Eingerichtet und geladen: alle 10 Minuten, jederzeit; Claude nur bei offenen Fragen. Hauptstart: der Telegram-Abholer."
+  hinweis "Der Abholer braucht die Plist mit AbandonProcessGroup fuer den Direktstart: bash operations/scripts/dienste-einrichten.sh --sammeldatei"
+  hinweis "Probe: cd ${REPO} && node operations/scripts/claude-lauf.mjs sekretaer-frage --trocken"
+  hinweis "Log: ${ordner}/sekretaer-frage/dienst.log"
+}
+
 sekretaer_einrichten() {
   schritt "Sekretaer-Bericht, stuendlich (${SEKRETAER_LABEL})"
   vorlage_einrichten "${SEKRETAER_LABEL}" || return 1
@@ -438,6 +502,10 @@ if [[ "${1:-}" == "--worktrees-aufraeumen" ]]; then
 fi
 if [[ "${1:-}" == "--google-antworten" ]]; then
   google_antworten_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--sekretaer-frage" ]]; then
+  sekretaer_frage_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--sekretaer" ]]; then
