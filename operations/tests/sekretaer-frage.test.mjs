@@ -638,3 +638,9 @@ test('Schwaerzen: Preise mit Waehrung vorn/hinten, Telefon in Schreibweisen, Str
   const ok = schwaerzen('Bestellung #1268 vom 07.12.2026 um 09:30, 25 m², Platz 25 m², Rolle 4,00 m x 3,50 m, KW 51, 3 Rollen');
   assert.equal(ok.ersetzt, 0, ok.text);
 });
+
+test('schwaerzen: GROSS geschriebene Strassen und beliebiger Leerraum vor der Waehrung (Codex Runde 3)', () => {
+  for (const t of ['MUSTERSTRASSE 12', 'HAUPTSTR. 5', 'STRASSE DES FRIEDENS 12']) assert.equal(schwaerzen(t).text, '[Anschrift]', t);
+  for (const t of ['59,90  EUR', 'EUR   59,90', '59,90 €', '12,- €']) assert.equal(schwaerzen(t).text, '[Preis]', t);
+  for (const t of ['#1268 am 07.12.', '25 m² Platz', 'KW 51', '3 Rollen']) assert.equal(schwaerzen(t).text, t, t);
+});

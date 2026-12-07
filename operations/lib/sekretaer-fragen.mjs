@@ -171,7 +171,7 @@ export async function absagenZustellen(privat, { telegram, senden, jetzt = new D
 // --- Telegram-Text ohne Anschrift, Telefon, Preise ----------------------------------------------------------
 
 const ZAHL = String.raw`(?:\d{1,3}(?:[.\s\u00a0\u202f]\d{3})+|\d+)(?:[,.]\d{1,2}|,-|,--)?`;
-const PREIS = new RegExp(`(?:${ZAHL}\\s?(?:€|(?<![A-Za-z])EUR(?![A-Za-z])|(?<![A-Za-z])Euro(?![A-Za-z])))|(?:(?:€|(?<![A-Za-z])EUR(?![A-Za-z])|(?<![A-Za-z])Euro(?![A-Za-z]))\\s?${ZAHL})`, 'gi');
+const PREIS = new RegExp(`(?:${ZAHL}[\\s\u00a0\u202f]*(?:€|(?<![A-Za-z])EUR(?![A-Za-z])|(?<![A-Za-z])Euro(?![A-Za-z])))|(?:(?:€|(?<![A-Za-z])EUR(?![A-Za-z])|(?<![A-Za-z])Euro(?![A-Za-z]))[\\s\u00a0\u202f]*${ZAHL})`, 'gi');
 const STRASSE_ENDE = String.raw`(?:[Ss]tra(?:ß|ss)e|[Ss]tr\.|[Ww]eg|[Aa]llee|[Pp]latz|[Rr]ing|[Dd]amm|[Cc]haussee|[Uu]fer|[Gg]asse)`;
 const NR = String.raw`\d+(?!\d)(?!\s?(?:m²|qm\b|m\b|cm\b|mm\b|%|Stück|Rollen?\b))(?:\s?[a-z]\b)?`;
 const SCHWAERZEN = Object.freeze([
@@ -182,8 +182,9 @@ const SCHWAERZEN = Object.freeze([
   [/\(?\b0\d{2,5}\)?[\s./-]*\d(?:[\s./-]?\d){4,}/g, '[Telefon]'],
   [PREIS, '[Preis]'],
   // Musterstraße 12, Karl-Liebknecht-Str. 3a, Am Markt Weg 4 / Straße des Friedens 12
-  [new RegExp(String.raw`(?:[A-ZÄÖÜ][\wäöüß.-]*\s+){0,3}[\wäöüß.-]*${STRASSE_ENDE}\s+${NR}`, 'g'), '[Anschrift]'],
-  [new RegExp(String.raw`\b${STRASSE_ENDE}(?:\s+(?:[a-zäöüß]{2,4}\s+)?[A-ZÄÖÜ][\wäöüß.-]*){1,3}\s+${NR}`, 'g'), '[Anschrift]'],
+  // i: auch GROSS geschrieben (MUSTERSTRASSE 12)
+  [new RegExp(String.raw`(?:[A-ZÄÖÜ][\wäöüßÄÖÜ.-]*\s+){0,3}[\wäöüßÄÖÜ.-]*${STRASSE_ENDE}\s+${NR}`, 'gi'), '[Anschrift]'],
+  [new RegExp(String.raw`\b${STRASSE_ENDE}(?:\s+(?:[a-zäöüß]{2,4}\s+)?[A-ZÄÖÜ][\wäöüßÄÖÜ.-]*){1,3}\s+${NR}`, 'gi'), '[Anschrift]'],
   [/\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß-]+(?:\s[A-ZÄÖÜ][a-zäöüß-]+)?/g, '[Anschrift]'],
 ]);
 
