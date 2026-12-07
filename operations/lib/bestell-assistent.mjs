@@ -416,7 +416,12 @@ async function gmailIdsSuchen(zugang, mids) {
  */
 async function etikettenNachholen({ privat, etikett, idSuchen, zugangLesen }) {
   const pf = bestellPfade(privat);
-  const offen = Object.values(leseJournal(privat).ruht).flatMap(r => r?.etikettOffen || []);
+  const j0 = leseJournal(privat);
+  const offen = [
+    ...Object.values(j0.ruht).flatMap(r => r?.etikettOffen || []),
+    // Vom Assistenten selbst gesendete Bestellmails: Verlauf ablegen (die Bcc-Kopie landet sonst im Posteingang).
+    ...j0.sendungen.filter(x => x.ablageOffen && x.messageId).map(x => ({ id: null, mid: x.messageId, label: LABEL_BESTELLUNG })),
+  ];
   if (!offen.length) return;
   const zug = zugangLesen();
   if (!zug?.zugang) return;
@@ -433,6 +438,7 @@ async function etikettenNachholen({ privat, etikett, idSuchen, zugangLesen }) {
   }
   await mitSperre(pf.lauf, async () => {
     const journal = leseJournal(privat);
+    for (const x of journal.sendungen) if (x.ablageOffen && erledigt.has(`${LABEL_BESTELLUNG}|${x.messageId}`)) delete x.ablageOffen;
     for (const r of Object.values(journal.ruht)) {
       if (!r?.etikettOffen) continue;
       r.etikettOffen = r.etikettOffen.filter(e => !erledigt.has(`${e.label}|${schluessel(e)}`)).map(e => (!e.id && idVon[e.mid] ? { ...e, id: idVon[e.mid] } : e));
@@ -957,7 +963,8 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         } catch {
           s.status = 'unklar'; sichern(); ergebnisse.push('unklar'); continue;
         }
-        s.status = 'gesendet'; sichern();
+        // Die Kopie (Bcc) soll nicht im Posteingang liegen bleiben: Verlauf nach „04 Bestellungen“ (Inhaber 07.12.).
+        s.status = 'gesendet'; s.ablageOffen = true; sichern();
         verschickt += 1;
         try { vermerken(s); } catch { /* der naechste Lauf holt den Vermerk nach, gesendet wird nie erneut */ }
         ergebnisse.push('gesendet');
