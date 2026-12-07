@@ -649,14 +649,14 @@ test('Lexikon-Produkt: Schnellzugriff nur an Varianten ohne Direkt- und Suchlink
 
 // ------------------------------------------- Teppich nach Mass: Zuschnitt, Ketteln, Kunde
 
-function massteppichModell({ mitEinfassungAmTeppich = true, masse = '250 × 310 cm', form = 'Rechteck', quantity = 775, route = 'SUPPLIER_TO_TP', einkaufExtra = [] } = {}) {
+function massteppichModell({ mitEinfassungAmTeppich = true, masse = '250 × 310 cm', form = 'Rechteck', quantity = 775, route = 'SUPPLIER_TO_TP', einkaufExtra = [], mitRolle = true } = {}) {
   const teppich = zeile({ id: 20, sku: null, title: 'Testteppich nach Maß', variantTitle: 'Sandbeige (036)', quantity, preis: '0.39',
     einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '036'], ['bestelleinheit', 'lfm'], ['route', route], ...einkaufExtra],
     custom: [['preis_pro_001_qm', 'true']],
     attrs: [
       ...(mitEinfassungAmTeppich ? [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Kante umlaufend', value: '11,20 m' }, { key: 'Garn', value: 'Ton in Ton' }] : []),
       { key: 'Form', value: form }, { key: 'Maße', value: masse },
-      { key: '_Zuschnitt aus Rolle', value: '400 cm' }, { key: '_Gruppe', value: 'Kabc' },
+      ...(mitRolle ? [{ key: '_Zuschnitt aus Rolle', value: '400 cm' }] : []), { key: '_Gruppe', value: 'Kabc' },
     ] });
   const kettel = zeile({ id: 21, sku: null, title: 'Kettelservice', variantTitle: 'je 0,01 laufender Meter', quantity: 1120,
     attrs: [{ key: 'Kante umlaufend', value: '11,20 m' }, { key: '_Gruppe', value: 'Kabc' }] });
@@ -1401,4 +1401,12 @@ test('Kurzmail: die Schwaerzung fuers Telegram entfernt auch in der neuen Form a
     einkauf: [['lieferant', 'B'], ['artikelnummer', 'B-78'], ['bestelleinheit', 'stueck'], ['route', 'SUPPLIER_DIRECT'], ['neutralversand', 'VERIFIED']] });
   const d = schwaerzeMailText(bestellmail({ modell: aufbereiten({ orders: [bestellung(5, [direkt])] }, { jetzt: JETZT }), lieferant: 'B', stammdaten: STAMM, jetzt: JETZT }).mails[0].text);
   for (const verboten of ['Testkunde', 'Testweg', 'Musterstadt']) assert.equal(d.includes(verboten), false, `"${verboten}" in ${d}`);
+});
+
+test('Fakturasperre entfaellt auch beim Massteppich ohne bekannte Rollenbreite', () => {
+  const st = pruefeStammdaten({ lieferanten: { A: { ware: { fakturasperre: true } } } });
+  const m = massteppichModell({ mitRolle: false });
+  assert.ok(m.gruppen.flatMap(g => g.positionen).some(p => p.ausRolleCm === null && p.rollenware === true), 'ohne Rollenbreite trotzdem Rollenware');
+  const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'laden', stammdaten: st, jetzt: JETZT }).mails[0];
+  assert.equal(/Fakturasperre/.test(mail.text), false);
 });
