@@ -179,7 +179,7 @@ export const FRAGE_ENTWUERFE_MAX = 3;
  */
 export const FRAGE_LESEN_FREIGABEN = Object.freeze([
   'lexikon/produkte.json', 'lieferanten/stammdaten.json', 'bestelluebersicht/orders.json',
-  'auftragsstatus.json', 'auftragsverlauf.json', 'sekretaer/*.json', 'sekretaer/fragen/*.json', 'sekretaer/notizen/notizbuch.json',
+  'auftragsstatus.json', 'auftragsverlauf.json', 'sekretaer/*.json', 'sekretaer/fragen/*.json', 'sekretaer/notizen/notizbuch.json', 'sekretaer/lernen/postfach.json',
 ]);
 
 /**
@@ -338,6 +338,7 @@ export const LAEUFE = Object.freeze({
       'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
       'Bash(date -u *)',
       'Bash(jq *)',
       ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN,
@@ -359,7 +360,7 @@ export const LAEUFE = Object.freeze({
         `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Es gibt in diesem Lauf keinen Weg zu senden.`,
         `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
         `Du darfst nur diese Dateien lesen (Read oder jq), relativ zum privaten Ordner${privat ? ` ${privat}` : ''}: ${FRAGE_LESEN_FREIGABEN.join(', ')}; die Wache lehnt jede andere ab.`,
-        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>]); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
+        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
         'Die Zwischendateien NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },

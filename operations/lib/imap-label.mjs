@@ -10,7 +10,7 @@
  * so sein: das Label pflegt der Mensch.
  */
 
-import { verbinde, anmelden, pruefe, imapText, alleNachrichtenOrdner, suchErgebnis, nachrichtenDaten } from './imap-lesen.mjs';
+import { verbinde, anmelden, pruefe, imapText, alleNachrichtenOrdner, suchErgebnis, nachrichtenDaten, absenderAus } from './imap-lesen.mjs';
 
 /** Modifiziertes UTF-7 fuer Ordner- und Labelnamen. */
 export function utf7Imap(text) {
@@ -81,7 +81,7 @@ export const MAX_VERLAEUFE_JE_AUFRUF = 15;
  * @param {object} zugang
  * @param {{ verlaeufe?: string[], nachrichten?: string[] }} ziel  Gmail-IDs (hex): Verlaeufe direkt oder
  *        Nachrichten, deren ganzer Verlauf gemeint ist
- * @returns {Promise<{ verschoben: string[], fehlt: string[] }>}  verschoben: Verlaufs-IDs (hex)
+ * @returns {Promise<{ verschoben: string[], fehlt: string[], absender: Object<string,string> }>}  verschoben: Verlaufs-IDs (hex); absender: Verlauf → Adresse
  */
 export async function verlaufVerschieben(zugang, { verlaeufe = [], nachrichten = [] } = {}, label = null, { zurueck = false, host = 'imap.gmail.com', port = 993, verbinden, zeitLimitMs = 60_000 } = {}) {
   if (label != null && !ordnerErlaubt(label)) throw new Error(`Ordner „${label}“ ist nicht erlaubt`);
@@ -106,11 +106,17 @@ export async function verlaufVerschieben(zugang, { verlaeufe = [], nachrichten =
     }
     const name = label != null ? imapText(utf7Imap(label)) : null;
     const verschoben = [];
+    const absender = {};
     try {
     for (const t of threads) {
       const uids = suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-THRID ${BigInt(`0x${t}`).toString(10)}`), 'SEARCH').zeilen);
       if (!uids.length) { fehlt.push(t); continue; }
       const menge = uids.map(Number).join(',');
+      // Absender der ersten Nachricht (nur die Adresse) fuer das Lernbuch des Sekretaers; scheitert das, egal.
+      try {
+        const a = absenderAus(pruefe(await v.befehl(`UID FETCH ${Number(uids[0])} (X-GM-MSGID BODY.PEEK[HEADER.FIELDS (FROM)])`), 'FETCH').eintraege)[0];
+        if (a?.adressen?.[0]) absender[t] = a.adressen[0];
+      } catch { /* ohne Absender */ }
       if (zurueck) {
         pruefe(await v.befehl(`UID STORE ${menge} +X-GM-LABELS (\\Inbox)`), 'STORE');
         if (name) pruefe(await v.befehl(`UID STORE ${menge} -X-GM-LABELS (${name})`), 'STORE');
@@ -125,9 +131,10 @@ export async function verlaufVerschieben(zugang, { verlaeufe = [], nachrichten =
       // Teilergebnis mitgeben: was schon verschoben ist, muss im Journal stehen (Codex #2726).
       e.verschoben = verschoben;
       e.fehlt = fehlt;
+      e.absender = absender;
       throw e;
     }
-    return { verschoben, fehlt };
+    return { verschoben, fehlt, absender };
   } finally {
     await v.schliessen();
   }

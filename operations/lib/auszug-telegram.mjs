@@ -27,6 +27,8 @@ import path from 'node:path';
 import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
 import { abschreiben as sprachText } from './sprache.mjs';
 import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
+import { erkenneFilterBefehl, fuehreFilterBefehlAus, filterTakt } from './sekretaer-lernen.mjs';
+import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
 import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
@@ -199,7 +201,7 @@ async function dateiLaden(holen, token, fileId) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
@@ -263,6 +265,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           }
           ergebnis.versand = (ergebnis.versand || 0) + zeilen.length;
           await antworte(gehoert + zeilen.join('\n'));
+        } else if (erkenneFilterBefehl(text)) {
+          // Gelernte Postfach-Filter: „F3 ja“, „F3 nein“, „F3 aus“, „Filter“ (sekretaer-lernen.mjs).
+          let antwort;
+          try { antwort = fuehreFilterBefehlAus(privat, erkenneFilterBefehl(text), jetzt()); } catch (e) { antwort = `Filter nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`; }
+          ergebnis.filter = (ergebnis.filter || 0) + 1;
+          await antworte(gehoert + antwort);
         } else if ((bestellText = bestellAntwort(ba, privat, text, jetzt())) !== null) {
           ergebnis.bestellung = (ergebnis.bestellung || 0) + 1;
           // Bezug fuer die KI-Stufe: "mach es kuerzer" meint diese Vorschau.
@@ -295,6 +303,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   if (neueFragen && typeof fragenStarten === 'function') {
     try { fragenStarten({ privat }); ergebnis.fragenGestartet = true; } catch (e) { ergebnis.fragenStartFehler = String(e?.message || e).slice(0, 120); }
   }
+  // Lernen: neue Filtervorschlaege melden, bestaetigte Filter anwenden (sekretaer-lernen.mjs).
+  try {
+    const f = await (lernTakt || filterTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }), zugangLesen: () => lesePostfach(postfachPfad(privat)) });
+    if (f.gemeldet) ergebnis.filterVorschlaege = f.gemeldet;
+    if (f.verschoben) ergebnis.filterVerschoben = f.verschoben;
+    if (f.gelernt) ergebnis.gelernt = f.gelernt;
+  } catch (e) { ergebnis.filterFehler = String(e?.message || e).slice(0, 120); }
   // Ergebnisse des Bestell-Assistenten (im Dashboard-Dienst gesendet) einmal nachmelden.
   try {
     const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
