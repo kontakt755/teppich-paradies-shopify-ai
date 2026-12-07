@@ -183,3 +183,15 @@ test('argumente: I gehoert zum Standardlauf und zu --nur, Unbekanntes bricht ab'
   assert.deepEqual(argumente(['--nur', 'i']).nur, ['I']);
   assert.throws(() => argumente(['--nur', 'X']), /kennt nur A,C,D,E,I/);
 });
+
+test('unbekannte Menge haelt den Auslauf-Zaehler an, setzt ihn nie zurueck (#2774, Review)', () => {
+  const v0 = fortschreibeVerlauf(fortschreibeVerlauf(null, [leer], tag(0)), [leer], tag(1));
+  const b = leseBestandCsv(csv('U1;;0;0;;X;Y'));
+  const [p] = beobachteProdukte(b, [var_('U1', 'a')]);
+  assert.equal(p.verfuegbar, false);
+  assert.equal(p.unbekannt, true);
+  const v1 = fortschreibeVerlauf(v0, [p], tag(2));
+  assert.equal(v1.produkte.a.seit, tag(0).toISOString(), 'seit bleibt stehen');
+  const v2 = fortschreibeVerlauf(null, [p], tag(2));
+  assert.equal(v2.produkte.a.seit, null, 'unbekannt startet keinen Zaehler');
+});
