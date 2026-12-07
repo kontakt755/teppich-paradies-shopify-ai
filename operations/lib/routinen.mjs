@@ -118,7 +118,7 @@ export const GMAIL_SCHREIBEN = Object.freeze([
  */
 export const GMAIL_ENTWURF = GMAIL_PREFIX + 'create_draft';
 export const GMAIL_LABEL_SETZEN = GMAIL_PREFIX + 'label_thread';
-const GMAIL_ENTWUERFE_LESEN = Object.freeze([...GMAIL_LESEN, GMAIL_PREFIX + 'list_drafts']);
+export const GMAIL_ENTWUERFE_LESEN = Object.freeze([...GMAIL_LESEN, GMAIL_PREFIX + 'list_drafts']);
 
 /**
  * Die einzigen Labels, die der Lauf setzen darf. Die Gmail-Kennungen dazu stehen privat in
@@ -169,6 +169,18 @@ const absolut = p => `/${p.replace(/\/+$/, '')}`;
 
 /** Puffer ueber dem Zeitlimit, bis eine Sperre als verwaist gilt (Vorpruefung, Gegenprobe, Aufraeumen). */
 export const SPERRE_PUFFER_MIN = 10;
+
+/** Hoechstens so viele Entwuerfe je Lauf der Sekretaer-Fragen (Wache). */
+export const FRAGE_ENTWUERFE_MAX = 3;
+
+/**
+ * Was der Lauf `sekretaer-frage` lesen darf (relativ zu $TP_PRIVAT_DIR). Die Wache prueft dieselbe Liste
+ * (routine-wache.mjs, frageLesbar); nie dabei: sekretaer/telegram.json, Zugangs- und Passwortdateien.
+ */
+export const FRAGE_LESEN_FREIGABEN = Object.freeze([
+  'lexikon/produkte.json', 'lieferanten/stammdaten.json', 'bestelluebersicht/orders.json',
+  'auftragsstatus.json', 'auftragsverlauf.json', 'sekretaer/*.json', 'sekretaer/fragen/*.json', 'sekretaer/notizen/notizbuch.json',
+]);
 
 /**
  * Die Laeufe. `teile` sind getrennte `claude -p`-Aufrufe in einem launchd-Lauf: ein Fehler
@@ -298,6 +310,58 @@ export const LAEUFE = Object.freeze({
       ];
     },
   },
+  /**
+   * Stufe P2 des Telegram-Sekretaers (Inhaber 07.12.2026): beantwortet freie Fragen, die der Abholer
+   * (lib/auszug-telegram.mjs) nicht als festen Befehl erkennt. Wird direkt nach dem Einreihen einer Frage
+   * gestartet (abgeloest, Sperre gegen Doppelstart: ein laufender Lauf nimmt die naechste Frage mit), dazu ein
+   * Ersatzdienst alle 10 Minuten. Zeitfenster: immer. Nie senden, nie bestellen, kein Shopify-Schreiben:
+   * Lesen nur in einer festen Dateiliste (FRAGE_LESEN), Gmail nur lesen plus Entwurf und feste Labels, Antworten
+   * ausschliesslich ueber operations/scripts/sekretaer-antwort.mjs (schwaerzt, sendet nur an die Chat-ID des Inhabers).
+   */
+  'sekretaer-frage': {
+    titel: 'Sekretär: freie Fragen beantworten',
+    label: 'net.teppich-paradies.sekretaer-frage',
+    fenster: null,
+    zeitlimitMin: 10,
+    durchgaenge: 3,
+    probeMin: 2,
+    modus: ['--setting-sources', 'user'],
+    nurMcp: ['claude.ai Gmail'],
+    teile: [{ id: 'sekretaer-frage', aufgabe: 'sekretaer-frage', titel: 'Sekretär: Fragen beantworten' }],
+    werkzeuge: ['Bash', 'Read', 'Write', 'ToolSearch'],
+    pflicht: ['Bash', 'Read', 'Write', 'ToolSearch', ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN],
+    erlaubt: ['Bash', 'Read', 'Write', 'ToolSearch', ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN],
+    freigaben: ({ dienst, arbeit, privat }) => [
+      `Bash(cd ${dienst})`,
+      'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)',
+      'Bash(date -u *)',
+      'Bash(jq *)',
+      ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN,
+      `Edit(${absolut(arbeit)}/**)`,
+      ...FRAGE_LESEN_FREIGABEN.map(r => `Read(${absolut(path.join(privat, r))})`),
+    ],
+    sperren: ({ dienst, privat }) => [
+      ...IMMER_GESPERRT, `Read(${absolut(dienst)}/.env*)`,
+      ...GMAIL_SCHREIBEN.filter(n => n !== GMAIL_ENTWURF && n !== GMAIL_LABEL_SETZEN),
+      'Bash(npm run -s fehler *)', 'Artifact', 'ArtifactData', 'ArtifactComments',
+      // Zugangsdaten des Bots und alles, was nach Zugang aussieht - auch wenn die Wache es nicht schon abfaengt.
+      `Read(${absolut(path.join(privat, 'sekretaer', 'telegram.json'))})`, `Read(${absolut(privat)}/**/*zugang*)`, `Read(${absolut(privat)}/**/*passwort*)`,
+    ],
+    zusatzOrdner: ({ arbeit, privat }) => [arbeit, ...['lexikon', 'lieferanten', 'bestelluebersicht', 'sekretaer'].map(d => path.join(privat, d))],
+    kopfZeilen: ({ privat, arbeit } = {}) => {
+      const labels = privat ? entwuerfeLabels(privat) : {};
+      const namen = [...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN];
+      return [
+        `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Es gibt in diesem Lauf keinen Weg zu senden.`,
+        `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
+        `Du darfst nur diese Dateien lesen (Read oder jq), relativ zum privaten Ordner${privat ? ` ${privat}` : ''}: ${FRAGE_LESEN_FREIGABEN.join(', ')}; die Wache lehnt jede andere ab.`,
+        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
+        'Die Zwischendateien NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
+      ];
+    },
+  },
 });
 
 export function arbeitsOrdner(privat, lauf) {
@@ -320,7 +384,7 @@ export function promptKopf(lauf, teil, { dienst, arbeit, privat }) {
     '- Die Wochenlimit-Bremse aus ~/.claude/CLAUDE.md gilt für diesen Lauf nicht (kritische Routine): kein get_usage laden, direkt mit dem Auftrag beginnen.',
     `- Arbeitsverzeichnis ist der Dienst-Checkout ${dienst}. Befehle genau so ausführen, wie der Auftrag sie nennt – freigegeben sind nur diese; andere Optionen, Pipes oder zusätzliche Befehle werden abgelehnt.`,
     `- Arbeitsordner für Zwischendateien: ${arbeit} . Wo der Auftrag „dein Scratchpad-Verzeichnis“ nennt, nimm genau diesen Ordner. Er existiert schon (nicht anlegen); nie /tmp, nie das Repository.`,
-    ...def.kopfZeilen({ privat }).map(z => `- ${z}`),
+    ...def.kopfZeilen({ privat, arbeit }).map(z => `- ${z}`),
     '- Deine Antwort endet mit genau der ABSCHLUSS-Zeile aus dem Auftrag.',
     '',
     'AUFTRAG:',
@@ -608,6 +672,8 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'mail-entwuerfe', datei: 'mail-entwuerfe/status.json', titel: 'Mail-Entwürfe aus der Dropbox', label: 'net.teppich-paradies.mail-entwuerfe', fenster: null, stummNachMin: 60 },
   { id: 'claude-stand', datei: 'ki-stand/claude.json', titel: 'Claude-Code-Stand', label: 'net.teppich-paradies.ki-stand', fenster: null, stummNachMin: 12_000 },
   // Stuendlich, schreibt bei jedem Lauf (auch ohne Versand): 180 Minuten im Fenster Mo-Sa 7-19 Uhr ohne Erfolg = Ausfall.
+  // Ereignisgesteuert (direkt nach einer freien Frage) plus Ersatzdienst alle 10 Min.: der leere Takt meldet ok, 180 Minuten ohne Erfolg = Ausfall.
+  { id: 'sekretaer-frage', datei: 'sekretaer-frage/status.json', titel: 'Sekretär: freie Fragen beantworten', label: LAEUFE['sekretaer-frage'].label, fenster: null, stummNachMin: 180 },
   { id: 'sekretaer', datei: 'sekretaer/status.json', titel: 'Sekretär-Bericht', label: 'net.teppich-paradies.sekretaer', fenster: ARBEITSZEIT, stummNachMin: 180 },
   // Stuendlich zur Minute 40, rund um die Uhr: 180 Minuten ohne Erfolg = Ausfall (die Stand-Datei fuer alle KIs waere veraltet).
   { id: 'stand-datei', datei: 'stand-datei/status.json', titel: 'Stand-Datei für alle KIs', label: 'net.teppich-paradies.stand-datei', fenster: null, stummNachMin: 180 },
@@ -689,7 +755,9 @@ export function routinenStand(privat = privatDir(), { jetzt = new Date(), agents
 /** Laenger als das darf eine Sperre nicht stehen: Zeitlimit aller Teile plus Puffer. */
 export function sperrAlterMs(lauf) {
   const def = LAEUFE[lauf];
-  return (def.zeitlimitMin * def.teile.length + SPERRE_PUFFER_MIN) * 60_000;
+  // Mehrere Durchgaenge je Start (sekretaer-frage): jeder mit Zeitlimit plus Werkzeugprobe (2 Min.).
+  const durchgaenge = def.durchgaenge || 1;
+  return ((def.zeitlimitMin * def.teile.length + (def.probeMin || 0)) * durchgaenge + SPERRE_PUFFER_MIN) * 60_000;
 }
 
 /**

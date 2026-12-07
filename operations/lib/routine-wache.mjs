@@ -21,6 +21,11 @@
  *    fremden Links oder Bankverbindungen, je Mail nur einmal, hoechstens ENTWUERFE_MAX_VERLAEUFE
  *    je Lauf.
  *  - label_thread (nur Lauf postfach-entwuerfe): nur die festen Labels aus routinen.mjs.
+ *  - Lauf sekretaer-frage (Stufe P2): Read und jq zusaetzlich nur in einer festen Dateiliste unter
+ *    $TP_PRIVAT_DIR (FRAGE_LESEN_FREIGABEN, nie telegram.json oder Zugangsdateien); Bash nur
+ *    sekretaer-antwort.mjs, date, jq; create_draft mit denselben Textregeln wie oben, aber ohne Vorpruefung des
+ *    Empfaengers (der Entwurf bleibt ein Entwurf, ein Mensch sendet) und hoechstens FRAGE_ENTWUERFE_MAX je Lauf;
+ *    label_thread nur die festen Labels.
  */
 
 import fs from 'node:fs';
@@ -29,7 +34,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {
   LAEUFE, arbeitsOrdner, auftragPfad, entwuerfeLabels, entwuerfeOrdner, sperrPfad,
-  ENTWUERFE_LABELS_NIE, ENTWUERFE_MAX_VERLAEUFE, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN,
+  ENTWUERFE_LABELS_NIE, ENTWUERFE_MAX_VERLAEUFE, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, FRAGE_ENTWUERFE_MAX,
 } from './routinen.mjs';
 
 /** Adresse eines claude.ai-Artefakts (Werkbank) im Auftragstext. */
@@ -119,7 +124,27 @@ const JQ_OPTIONEN = new Set(['-r', '-c', '-e', '-s', '-M', '-j', '-a', '-S', '-n
 export function lesbar(datei, ctx) {
   if (ENV_DATEI.test(String(datei))) return false;
   return innerhalb(datei, ctx.arbeit)
-    || (innerhalb(datei, ctx.ergebnisse) && path.resolve(String(datei)).includes(`${path.sep}tool-results${path.sep}`));
+    || (innerhalb(datei, ctx.ergebnisse) && path.resolve(String(datei)).includes(`${path.sep}tool-results${path.sep}`))
+    || (ctx.lauf === 'sekretaer-frage' && frageLesbar(datei, ctx.privat));
+}
+
+/**
+ * Lauf sekretaer-frage: nur die feste Dateiliste unter $TP_PRIVAT_DIR (FRAGE_LESEN_FREIGABEN in routinen.mjs),
+ * nach Aufloesen von `..`. Namen mit „telegram“, „zugang“, „passwort“, „token“ nie (auch nicht unter sekretaer/).
+ */
+const FRAGE_LESEN_MUSTER = Object.freeze([
+  /^lexikon\/produkte\.json$/, /^lieferanten\/stammdaten\.json$/, /^bestelluebersicht\/orders\.json$/,
+  /^auftragsstatus\.json$/, /^auftragsverlauf\.json$/, /^sekretaer\/[\w.-]+\.json$/, /^sekretaer\/fragen\/[\w.-]+\.json$/,
+  /^sekretaer\/notizen\/notizbuch\.json$/,
+]);
+export function frageLesbar(datei, privat) {
+  if (typeof datei !== 'string' || !path.isAbsolute(datei) || !privat) return false;
+  const d = path.resolve(datei);
+  const basis = path.resolve(privat);
+  if (!d.startsWith(basis + path.sep)) return false;
+  const rel = d.slice(basis.length + 1).split(path.sep).join('/');
+  if (/telegram|zugang|passwort|token|secret|\.env/i.test(rel)) return false;
+  return FRAGE_LESEN_MUSTER.some(m => m.test(rel));
 }
 
 /** jq: nur einfache Optionen, kein Zugriff auf Umgebung oder Module, Dateien nur lesbare. */
@@ -297,20 +322,25 @@ function liesAbsender(privat) {
 }
 
 function pruefeEntwurf(e, ctx) {
+  // Lauf sekretaer-frage: keine Vorpruefung der Absender (es gibt keine); der Entwurf bleibt Entwurf.
+  const frage = ctx.lauf === 'sekretaer-frage';
   for (const k of Object.keys(e)) if (!ENTWURF_FELDER.has(k)) return `Feld „${k}“ ist im Entwurf nicht erlaubt`;
   if (typeof e.replyToMessageId !== 'string' || !/^[0-9a-f]{6,32}$/i.test(e.replyToMessageId)) return 'Entwurf nur als Antwort am Verlauf (replyToMessageId)';
   if (!Array.isArray(e.to) || e.to.length !== 1 || !ADRESSE.test(String(e.to[0]))) return 'genau ein Empfänger';
   const an = String(e.to[0]).toLowerCase();
   if (an === 'mailer@shopify.com' || an.endsWith('@teppich-paradies.net')) return 'Empfänger ist die Kundenadresse, nie das Formular oder die eigene Adresse';
-  const absender = ctx.absender?.[e.replyToMessageId.toLowerCase()];
-  if (!Array.isArray(absender)) return 'diese Mail steht nicht in der Vorprüfung des Laufs';
-  if (!absender.includes(adressMerkmal(an))) return 'Empfänger ist nicht Absender oder Antwort-an-Adresse dieser Mail';
+  if (!frage) {
+    const absender = ctx.absender?.[e.replyToMessageId.toLowerCase()];
+    if (!Array.isArray(absender)) return 'diese Mail steht nicht in der Vorprüfung des Laufs';
+    if (!absender.includes(adressMerkmal(an))) return 'Empfänger ist nicht Absender oder Antwort-an-Adresse dieser Mail';
+  }
   const fehler = entwurfZielFehler(e) || entwurfTextFehler(e);
   if (fehler) return fehler;
   const spuren = ctx.entwurfSpuren || [];
   if (spuren.some(s => s.mailId === e.replyToMessageId)) return 'zu dieser Mail gibt es schon einen Entwurf';
+  const max = frage ? FRAGE_ENTWUERFE_MAX : ENTWUERFE_MAX_VERLAEUFE;
   const inDiesemLauf = spuren.filter(s => !ctx.laufSeit || s.zeit >= ctx.laufSeit).length;
-  if (inDiesemLauf >= ENTWUERFE_MAX_VERLAEUFE) return `höchstens ${ENTWUERFE_MAX_VERLAEUFE} Entwürfe je Lauf`;
+  if (inDiesemLauf >= max) return `höchstens ${max} Entwürfe je Lauf`;
   return null;
 }
 
@@ -337,9 +367,14 @@ export function spurPfad(privat) {
   return path.join(entwuerfeOrdner(privat), 'entwurf-spuren.jsonl');
 }
 
-function liesSpurZeilen(privat) {
+/** Spuren des Laufs sekretaer-frage: getrennt von denen des Entwurfs-Laufs (kein Einfluss auf dessen Messung). */
+export function frageSpurPfad(privat) {
+  return path.join(privat, 'sekretaer', 'fragen', 'entwurf-spuren.jsonl');
+}
+
+function liesSpurZeilen(privat, pfad = spurPfad(privat)) {
   let text;
-  try { text = fs.readFileSync(spurPfad(privat), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+  try { text = fs.readFileSync(pfad, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
   return text.split('\n').filter(Boolean).map(z => JSON.parse(z));
 }
 
@@ -376,8 +411,9 @@ export function gescheitertSeit(privat, start) {
 export function merkeEntwurf(aufruf, ctx, jetzt = new Date()) {
   if (aufruf?.tool_name !== GMAIL_ENTWURF) return;
   const e = aufruf.tool_input;
-  fs.mkdirSync(path.dirname(spurPfad(ctx.privat)), { recursive: true, mode: 0o700 });
-  fs.appendFileSync(spurPfad(ctx.privat), `${JSON.stringify({ zeit: jetzt.toISOString(), mailId: e.replyToMessageId, laenge: entwurfNormal(e.body).length, sha: entwurfSha(e.body) })}\n`, { mode: 0o600 });
+  const pfad = ctx.lauf === 'sekretaer-frage' ? frageSpurPfad(ctx.privat) : spurPfad(ctx.privat);
+  fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
+  fs.appendFileSync(pfad, `${JSON.stringify({ zeit: jetzt.toISOString(), mailId: e.replyToMessageId, laenge: entwurfNormal(e.body).length, sha: entwurfSha(e.body) })}\n`, { mode: 0o600 });
 }
 
 /**
@@ -397,6 +433,11 @@ export function wacheKontext(lauf, { privat, dienst, home = os.homedir() }) {
     ctx.labels = entwuerfeLabels(privat);
     ctx.absender = liesAbsender(privat);
     ctx.entwurfSpuren = liesSpuren(privat);
+    try { ctx.laufSeit = JSON.parse(fs.readFileSync(sperrPfad(privat, lauf), 'utf8')).seit || null; } catch { ctx.laufSeit = null; }
+  }
+  if (lauf === 'sekretaer-frage') {
+    ctx.labels = entwuerfeLabels(privat);
+    try { ctx.entwurfSpuren = liesSpurZeilen(privat, frageSpurPfad(privat)); } catch { ctx.entwurfSpuren = []; }
     try { ctx.laufSeit = JSON.parse(fs.readFileSync(sperrPfad(privat, lauf), 'utf8')).seit || null; } catch { ctx.laufSeit = null; }
   }
   return ctx;

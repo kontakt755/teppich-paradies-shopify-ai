@@ -79,7 +79,7 @@ test('Auszug per Telegram: der Sammellauf nutzt den abgelegten Auszug', async ()
   assert.equal(e.auszugAktuell, true);
 });
 
-test('Auszug per Telegram: fremder Chat, Text und Foto werden uebergangen; eigener Freitext bekommt nur einen Hinweis', async () => {
+test('Auszug per Telegram: fremder Chat und Foto werden uebergangen; eigener Freitext wird als Frage eingereiht (Stufe P2)', async () => {
   const privat = privatOrdner();
   const f = fakeTelegram([
     dokument(1, 'a', 'Umsaetze.csv', '999'),
@@ -88,11 +88,12 @@ test('Auszug per Telegram: fremder Chat, Text und Foto werden uebergangen; eigen
     { update_id: 4, edited_message: {} },
   ], { a: csv() });
   const r = await auszugAbholen({ privat, iban: EIGEN, ...f });
-  assert.deepEqual([r.angenommen, r.abgelehnt, r.uebergangen], [0, 0, 4]);
-  // Notizbuch (06.12.2026): eigener, nicht zuordenbarer Text bekommt einen Hinweis statt Stille; fremde Chats nie.
+  assert.deepEqual([r.angenommen, r.abgelehnt, r.uebergangen], [0, 0, 3]);
+  // Stufe P2 (07.12.2026): eigener, nicht zuordenbarer Text wird als Frage eingereiht und quittiert; fremde Chats nie.
   assert.equal(f.gesendet.length, 1);
   assert.equal(f.gesendet[0].chatId, CHAT);
-  assert.match(f.gesendet[0].text, /^Nicht zugeordnet\. Möglich: „Notiz: …“/);
+  assert.equal(f.gesendet[0].text, 'Ich schaue nach …');
+  assert.equal(r.fragen, 1);
   assert.ok(!f.aufrufe.some(u => /getFile|documents/.test(u)), 'fremde Datei nie geladen');
   assert.equal(fs.existsSync(path.join(privat, ...BANK_EXPORT)), false);
   assert.equal(leseOffset(privat), 5);

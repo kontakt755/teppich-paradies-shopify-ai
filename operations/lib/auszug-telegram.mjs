@@ -14,6 +14,10 @@
  * - Danach Versand-Nummern („V3 GLS 1234…“, versand-vorbereitung.mjs) und Bestellantworten („B3 ja“, bestell-assistent.mjs).
  *   Beide schreiben hier nur ihre Entscheidungsdatei; gebucht bzw. bestellt wird ausschliesslich im Dashboard-Dienst.
  *   Ergebnisse des Bestell-Assistenten (bestellt, abgelehnt, unklar) meldet jeder Lauf einmal nach.
+ * - Freie Fragen (Stufe P2, 07.12.2026): Was keine feste Regel trifft - auch "keine Nummer erkannt" bei offener
+ *   Posteingang-Liste -, wird nicht mehr abgewiesen, sondern in die private Warteschlange sekretaer/fragen/ gelegt
+ *   (sekretaer-fragen.mjs) und mit "Ich schaue nach ..." quittiert; danach startet der Abholer den Lauf
+ *   `sekretaer-frage` (claude-lauf.mjs). Feste Befehle haben Vorrang; "B2 ja" & Co. laufen nie ueber die KI.
  * - Nichts wird ueberschrieben; gleicher Inhalt gilt als schon vorhanden.
  * - Antworten nennen nur Zahlen und Daten, nie IBAN oder Namen. Der Token erscheint nie in Fehlern.
  */
@@ -25,6 +29,7 @@ import { abschreiben as sprachText } from './sprache.mjs';
 import { leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
+import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
@@ -76,6 +81,10 @@ function schreibeCursor(privat, bis) {
   fs.writeFileSync(temp, `${JSON.stringify({ bis })}\n`, { mode: 0o600 });
   fs.renameSync(temp, datei);
 }
+
+const SCHAUE_NACH = 'Ich schaue nach …';
+/** Posteingang-Antwort, die nur "keine Nummer erkannt" ergab: Freitext, kein Fehler des Inhabers. */
+const nurKeineNummer = g => Array.isArray(g?.unklar) && g.unklar.length === 1 && /keine Nummer erkannt/i.test(String(g.unklar[0]));
 
 export const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
 export const MAX_BYTES = 2_000_000; // ein Jahr Umsaetze sind rund 1 MB
@@ -175,13 +184,14 @@ async function dateiLaden(holen, token, fileId) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
   let offset = leseOffset(privat);
   const updates = await api(holen, token, 'getUpdates', { offset, timeout: 0, allowed_updates: ['message'] });
   const ergebnis = { schritt: 'abgeholt', angenommen: 0, abgelehnt: 0, uebergangen: 0, offset };
+  let neueFragen = 0;
   for (const u of updates || []) {
     const m = u.message;
     if (m && String(m.chat?.id) === String(chatId) && m.document) {
@@ -215,6 +225,14 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         else await antworte(`Sprachnachricht nicht verstanden (${r.grund}). Bitte noch einmal oder tippen.`);
       }
       if (text) {
+        // Freie Frage in die Warteschlange (nie ein fester Befehl, siehe oben). false = nicht moeglich, dann bleibt es beim alten Hinweis.
+        const einreihen = (t, nachricht) => {
+          if (fragenAus(privat)) return false; // Abschaltsperre sekretaer/fragen/aus
+          try { frageEinreihen(privat, { text: t, nachricht: nachricht.message_id, jetzt: jetzt(), gehoert: Boolean(gehoert) }); } catch (e) { ergebnis.frageFehler = String(e?.message || e).slice(0, 120); return false; }
+          ergebnis.fragen = (ergebnis.fragen || 0) + 1;
+          neueFragen += 1;
+          return true;
+        };
         const liste = lies(listePfad(privat), null);
         let bestellText = null;
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
@@ -232,12 +250,21 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           await antworte(gehoert + zeilen.join('\n'));
         } else if ((bestellText = bestellAntwort(ba, privat, text, jetzt())) !== null) {
           ergebnis.bestellung = (ergebnis.bestellung || 0) + 1;
+          // Bezug fuer die KI-Stufe: "mach es kuerzer" meint diese Vorschau.
+          try { merkeLetzte(privat, { art: 'bestellung', text: bestellText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
           await antworte(gehoert + bestellText);
         } else if (liste?.punkte?.length) {
           const gelesen = leseAntwort(text, liste);
-          if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id, volltext: text });
-          ergebnis.posteingang = (ergebnis.posteingang || 0) + gelesen.antworten.length;
-          await antworte(gehoert + bestaetigung(gelesen));
+          if (!gelesen.antworten.length && nurKeineNummer(gelesen) && !istFesterBefehl(text)) {
+            if (einreihen(text, m)) await antworte(`${gehoert}${SCHAUE_NACH}`);
+            else await antworte(gehoert + bestaetigung(gelesen));
+          } else {
+            if (gelesen.antworten.length) merkeAntworten(privat, gelesen.antworten, { nachricht: m.message_id, volltext: text });
+            ergebnis.posteingang = (ergebnis.posteingang || 0) + gelesen.antworten.length;
+            await antworte(gehoert + bestaetigung(gelesen));
+          }
+        } else if (!istFesterBefehl(text) && einreihen(text, m)) {
+          await antworte(`${gehoert}${SCHAUE_NACH}`);
         } else {
           ergebnis.uebergangen += 1;
           await antworte(`${gehoert}Nicht zugeordnet. Möglich: „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Laden: …“, „Notizen“.`);
@@ -249,6 +276,10 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     schreibeOffset(privat, offset);
   }
   ergebnis.offset = offset;
+  // Neue freie Fragen: den KI-Lauf abgeloest starten (er nimmt alle offenen mit; die Sperre haelt Doppelstarts ab).
+  if (neueFragen && typeof fragenStarten === 'function') {
+    try { fragenStarten({ privat }); ergebnis.fragenGestartet = true; } catch (e) { ergebnis.fragenStartFehler = String(e?.message || e).slice(0, 120); }
+  }
   // Ergebnisse des Bestell-Assistenten (im Dashboard-Dienst gesendet) einmal nachmelden.
   try {
     const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
