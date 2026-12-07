@@ -345,9 +345,21 @@ export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etiket
       if (r?.art !== 'selbst' || r.abgehaktAm || r.positionenStand !== positionenStand(v.positionen || [])) continue;
       const befund = postfachBefund(daten, v.bestellnummer, v.lieferant, jetzt);
       if (!befund.geprueft || !befund.treffer.length) continue;
+      // Nur eine gesendete Bestellmail von uns oder eine nachweislich erkannte Auftragsbestaetigung hakt ab. Absage,
+      // Rueckfrage oder Unklares vom Lieferanten: nur ein Hinweis (einmal), nichts wird abgehakt.
+      const gueltig = befund.treffer.filter(t => t.art === 'gesendet' || (t.art === 'ab' && t.klasse === 'ab'));
+      if (!gueltig.length) {
+        if (!r.hinweisAm) {
+          fuegeRueckmeldung(privat, { nr: v.nr ?? null, bestellnummer: v.bestellnummer ?? null, art: 'selbst-hinweis',
+            text: `${v.kennung} ${v.bestellnummer} selbst: Mail vom Lieferanten gefunden, aber keine AB – bitte prüfen` }, jetzt);
+          r.hinweisAm = jetzt.toISOString();
+          schreiben(pf.journal, journal);
+        }
+        continue;
+      }
       const alle = leseAlle(statusFile);
       const frei = (v.positionen || []).filter(p => !alle[positionKey(v.orderId, p.lineItemId)]?.status);
-      const erste = [...befund.treffer].sort((a, b) => Date.parse(a.am) - Date.parse(b.am))[0];
+      const erste = [...gueltig].sort((a, b) => Date.parse(a.am) - Date.parse(b.am))[0];
       if (frei.length) {
         const tag = new Date(erste.am).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });
         setzeStatusPositionen(statusFile, frei.map(p => ({
@@ -359,7 +371,7 @@ export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etiket
         abgehakt += 1;
       }
       r.abgehaktAm = jetzt.toISOString();
-      r.etikettOffen = befund.treffer.filter(t => t.id).map(t => ({ id: t.id, label: labelFuer(t.art) }));
+      r.etikettOffen = gueltig.filter(t => t.id).map(t => ({ id: t.id, label: labelFuer(t.art) }));
       schreiben(pf.journal, journal);
     }
     return { abgehakt };
@@ -379,7 +391,8 @@ async function etikettenNachholen({ privat, etikett, zugangLesen }) {
   const erledigt = new Set();
   for (const label of new Set(offen.flatMap(r => r.etikettOffen.map(e => e.label)))) {
     const ids = [...new Set(offen.flatMap(r => r.etikettOffen.filter(e => e.label === label).map(e => e.id)))];
-    try { await etikett(zug.zugang, ids, label); for (const id of ids) erledigt.add(`${label}|${id}`); } catch { /* spaeter erneut */ }
+    // Nur was wirklich gesetzt wurde, verlaesst die Warteschlange; `fehlt` (nicht gefunden) wird erneut versucht.
+    try { const r = await etikett(zug.zugang, ids, label); for (const id of r?.gesetzt || []) erledigt.add(`${label}|${id}`); } catch { /* spaeter erneut */ }
   }
   await mitSperre(pf.lauf, async () => {
     const journal = leseJournal(privat);

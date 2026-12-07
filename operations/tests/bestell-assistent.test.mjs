@@ -907,7 +907,7 @@ test('selbst + Bestellmail im Postfach: Position wird genau einmal als bestellt 
 
 test('selbst + AB des Lieferanten bekommt das AB-Label; fehlgeschlagenes Label wird spaeter nachgeholt', async t => {
   const { u } = await selbstRuhend(t);
-  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', id: 'def456' }] } });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'ab', id: 'def456' }] } });
   let fehler = true;
   const echt = u.etikett;
   u.etikett = async (...a) => { if (fehler) throw new Error('IMAP weg'); return echt(...a); };
@@ -944,4 +944,35 @@ test('nur „selbst“ wird abgehakt: ein Vorschlag, der nicht ruht, bleibt unbe
   u.schalter(); u.vorschlaege();
   u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'x3' }] } });
   assert.deepEqual(await selbstBestelltAbhaken({ privat: u.privat, jetzt: JETZT, etikett: async () => assert.fail('kein Label'), zugangLesen: u.postfach }), { abgehakt: 0 });
+});
+
+test('selbst + Absage oder Rueckfrage des Lieferanten (keine AB): nichts abgehakt, nur ein Hinweis, einmal', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'storno', id: 's1' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'ignorieren', id: 's2' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 0 });
+  assert.equal(u.status()?.status, undefined);
+  assert.equal(u.etiketten.length, 0);
+  const h = rueckmeldungen(u.privat).filter(x => x.art === 'selbst-hinweis');
+  assert.equal(h.length, 1);
+  assert.match(h[0].text, /selbst: Mail vom Lieferanten gefunden, aber keine AB – bitte prüfen/);
+  // Spaeter kommt die gesendete Bestellmail: dann wird abgehakt.
+  u.postfachCache({ treffer: { '#1001': [{ art: 'ab', am: '2026-12-06T09:00:00Z', lieferant: 'A', klasse: 'storno', id: 's1' }, { art: 'gesendet', am: '2026-12-06T10:00:00Z', lieferant: 'A', id: 's3' }] } });
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 's3']]);
+});
+
+test('Label-Teilfehler: nur gesetzte IDs verlassen die Warteschlange, fehlende werden erneut versucht', async t => {
+  const { u } = await selbstRuhend(t);
+  u.postfachCache({ treffer: { '#1001': [{ art: 'gesendet', am: '2026-12-05T09:00:00Z', lieferant: 'A', id: 'abc123' }] } });
+  let weg = true;
+  u.etikett = async (_z, ids, label) => { if (weg) return { gesetzt: [], fehlt: ids }; u.etiketten.push([label, ...ids]); return { gesetzt: ids, fehlt: [] }; };
+  assert.deepEqual(await u.abhaken(), { abgehakt: 1 });
+  assert.equal(u.etiketten.length, 0);
+  weg = false;
+  await u.abhaken();
+  assert.deepEqual(u.etiketten, [['04 Bestellungen', 'abc123']]);
+  await u.abhaken();
+  assert.equal(u.etiketten.length, 1);
 });

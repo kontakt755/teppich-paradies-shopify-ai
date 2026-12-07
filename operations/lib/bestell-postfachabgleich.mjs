@@ -22,7 +22,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mitNurLesen } from './imap-lesen.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
-import { domainVon, FREEMAIL } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, klassifiziere } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 
 /** So alt darf das Suchergebnis beim Vorschlagen und Senden hoechstens sein. */
 export const POSTFACH_MAX_MIN = 30;
@@ -229,7 +229,10 @@ export async function pruefePostfach({ privat, nummern, stammdaten, eigeneIds = 
             // Gmail-ID nur fuer das spaetere Label (kein Betreff, keine Namen); Attrappen ohne daten() liefern keine.
             let id = null;
             if (typeof s.daten === 'function') { try { id = (await s.daten([uid]))[0]?.id ?? null; } catch { id = null; } }
-            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null, ...(id ? { id } : {}) });
+            // Eingehende Mail: nur die Belegart (gleiche Erkennung wie die Lieferbelege), nie der Betreff selbst.
+            // "ab" im Treffer heisst nur "Mail vom Lieferanten"; Absage oder Rueckfrage sind keine Auftragsbestaetigung.
+            const klasse = klassifiziere({ von: kopf.from, betreff: kopf.subject }).art;
+            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null, ...(x.art === 'ab' ? { klasse } : {}), ...(id ? { id } : {}) });
           }
         }
         if (gefunden.length && !unvollstaendig.has(nummer)) treffer[nummer] = gefunden;
