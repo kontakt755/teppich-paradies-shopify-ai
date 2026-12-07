@@ -202,717 +202,55 @@
     endcapture
     assign tp_rc_rest_raum = tp_rc_rest_raum | strip | default: 'null'
   endif
--%}
-{%- comment -%}
-  data-tp-breite / data-tp-laenge: das Stueck fuer die klebende Kaufleiste
-  (assets/sticky-add-to-cart.js), gesetzt von calculate(). Leer heisst noch
-  offen - die Leiste zeigt dann nicht die Startvariante.
-{%- endcomment -%}
-<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
 
-  {%- comment -%}
-    Faehrt eine Farbe nur noch ueber den Zweitlieferanten, gibt es dafuer
-    keinen Zuschnitt. Der Rechner verschwindet dann samt Button; der Hinweis
-    unten sagt, was stattdessen geht. Fehlt das Metafeld, bleibt alles wie
-    bisher sichtbar - ein unbekannter Zustand darf nichts wegnehmen.
-  {%- endcomment -%}
-  <p class="tp-rwc-service-hint" data-service-hint hidden></p>
-
-  {%- comment -%}
-    Die fruehere Kurzanleitung ("Farbe waehlen -> Mass eingeben -> ...") ist
-    entfallen: die nummerierten Schritte zeigen den Weg selbst (Inhaber
-    2026-09-22, Kaufstrecke kuerzen).
-  {%- endcomment -%}
-
-  {%- comment -%}
-    K3 (Design-Runde 3): "Zuschnitt und Masse" als ein Abschnitt ohne
-    Schrittnummern. Oben die Art als zwei Karten (Preis, Streichpreis, eine
-    Zeile), darunter Breite und Laenge in einer Zeile. Die Raummass-Karte
-    erscheint weiterhin nur, wenn die gewaehlte Farbe eine bestellbare
-    "Wunschmaß"-Variante hat (syncArtUi). Gemessen wird immer in cm - der
-    cm/m-Umschalter ist entfallen; eine mitgetippte Einheit ("3,5 m") liest
-    ART.parseMass trotzdem richtig.
-    Shopvergleich 2026-10-15 (w-096 E): wieder nummerierte Schritte - 1 Farbe
-    (Block tp-step vor dem Rechner), 2 Zuschnitt, 3 Breite und Laenge,
-    4 Zubehoer. Die Zahlen setzt renumberSteps() nach dem, was sichtbar ist:
-    ohne Raummass-Variante entfaellt "Zuschnitt", ohne Farbwahl beginnt es bei 1.
-    Die Ueberschriften stehen deshalb in [data-art-field], [data-length-step]
-    und [data-zubehoer]. Der Raummass-Helfer steht unter "Breite und Laenge",
-    weil er genau diese Felder befuellt.
-  {%- endcomment -%}
-  <div class="tp-rwc-field" data-art-field data-rwc-body hidden>
-    {% render 'tp-step-heading', number: 2, label: 'Zuschnitt' %}
-    <div class="tp-rwc-art" role="radiogroup" aria-label="Art des Zuschnitts">
-      <input type="radio" id="tp-rwc-art-m-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="meter" checked>
-      <label class="tp-rwc-art-card" for="tp-rwc-art-m-{{ tp_rc_id }}">
-        <span class="tp-rwc-art-text">
-          <span class="tp-rwc-art-title" data-art-title-meter>Meterware</span>
-          <span class="tp-rwc-art-sub" data-art-sub-meter>volle Rollenbreite</span>
-        </span>
-      </label>
-      <input type="radio" id="tp-rwc-art-r-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="raum">
-      <label class="tp-rwc-art-card" for="tp-rwc-art-r-{{ tp_rc_id }}" data-art-card-raum hidden>
-        <span class="tp-rwc-art-text">
-          <span class="tp-rwc-art-title" data-art-title-raum>Raummaß</span>
-          <span class="tp-rwc-art-sub" data-art-sub-raum>eigene Breite, zentimetergenau</span>
-        </span>
-      </label>
-    </div>
-  </div>
-
-  <div class="tp-rwc-schritt" data-length-step data-rwc-body>
-    {% render 'tp-step-heading', number: 3, label: 'Breite und Länge' %}
-  </div>
-  {%- comment -%}
-    Raummass-Helfer (Inhaber 2026-10-02): Raummasse eingeben, Bestellmass mit
-    oder ohne Zugabe uebernehmen. Befuellt nur die Felder unten.
-    Produkte mit Tag "ohne-raummass" zeigen ihn nur nach einer gueltigen
-    Finder-Uebergabe fuer Meterware. Wunschmass bleibt ausgeschlossen.
-  {%- endcomment -%}
-  {%- liquid
-    assign tp_rc_helfer = true
-    if block.settings.raummass_helfer == false
-      assign tp_rc_helfer = false
-    endif
-  -%}
-  {%- if tp_rc_helfer -%}
-    <div data-rwc-body>{% render 'tp-raummass', art: 'rolle', id: tp_rc_id, muster: tp_rc_dielen, nur_finder: tp_rc_ohne_raum %}</div>
-  {%- endif -%}
-
-  <div class="tp-rwc-masse" data-rwc-body>
-  <div class="tp-rwc-field" data-width-field>
-    <span class="tp-rwc-label" data-width-label>Rollenbreite</span>
-    <div class="tp-rwc-seg tp-rwc-seg--width" role="radiogroup" aria-label="Rollenbreite" data-width-seg></div>
-  </div>
-
-  <div class="tp-rwc-field tp-rwc-wunsch" data-wunsch-box hidden>
-    {%- comment -%}
-      Rundgang 2026-10-26 (#56): Das Feld heisst nach dem, was geschnitten wird.
-      "Raumbreite" stand hier und im Raummasse-Helfer darueber fuer zwei
-      verschiedene Masse - wer das Zimmermass eintrug, bekam ein Stueck ohne
-      Zugabe. Die Warenkorb-Property bleibt "Ihre Breite".
-    {%- endcomment -%}
-    <label class="tp-rwc-label" for="tp-rwc-wb-{{ tp_rc_id }}">Breite des Stücks (Bestellmaß)</label>
-    <div class="tp-rwc-input-wrap">
-      <input type="text" id="tp-rwc-wb-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" autocomplete="off" placeholder="z. B. 250" aria-describedby="tp-rwc-wb-grenze-{{ tp_rc_id }} tp-rwc-wb-echo-{{ tp_rc_id }} tp-rwc-wb-error-{{ tp_rc_id }} tp-rwc-wb-zugabe-{{ tp_rc_id }}" data-wunsch-input>
-      <span class="tp-rwc-unit" data-mass-unit>cm</span>
-    </div>
-    <p class="tp-rwc-note" id="tp-rwc-wb-grenze-{{ tp_rc_id }}" data-wunsch-hint></p>
-    <p class="tp-rwc-note tp-rwc-note-mess" id="tp-rwc-wb-zugabe-{{ tp_rc_id }}">Zimmermaß gemessen? Breite und Länge je etwa 10&nbsp;cm zugeben{% if tp_rc_helfer %} – oder oben „Raummaße eingeben“ nutzen{% endif %}.</p>
-    <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-wb-echo-{{ tp_rc_id }}" data-wunsch-echo hidden></p>
-    <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-wb-error-{{ tp_rc_id }}" data-wunsch-error hidden></p>
-  </div>
-
-  <div class="tp-rwc-mode-panel" data-mode-panel="length">
-    <div class="tp-rwc-field">
-      <label class="tp-rwc-label" for="tp-rwc-len-{{ tp_rc_id }}">Länge des Stücks</label>
-      <div class="tp-rwc-input-wrap">
-        <input
-          type="text"
-          id="tp-rwc-len-{{ tp_rc_id }}"
-          name="laenge"
-          class="tp-rwc-input tp-rwc-input--length"
-          inputmode="decimal"
-          autocomplete="off"
-          placeholder="z. B. 400"
-          aria-describedby="tp-rwc-len-echo-{{ tp_rc_id }}"
-          data-length-input>
-        <span class="tp-rwc-unit" data-mass-unit>cm</span>
-      </div>
-      <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-len-echo-{{ tp_rc_id }}" data-length-echo hidden></p>
-      {%- comment -%}
-        Shop Next Level, Paket 7: Klick auf den Kaufknopf ohne Laenge. Die
-        Meldung steht am Feld selbst - am Handy liegt die Zeile unter dem
-        Knopf nach dem Sprung zum Feld ausserhalb des Bildes. Nur Anzeige:
-        der Klick-Handler blendet sie ein, jede Eingabe wieder aus.
-      {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-leer-{{ tp_rc_id }}" data-error-leer hidden>Bitte Länge in cm eingeben – z.&nbsp;B.&nbsp;400.</p>
-      {%- if tp_rc_bestand_gefuehrt -%}
-        <p class="tp-rwc-note" data-rollbestand>
-          {%- if tp_rc_max_laenge_cm >= 100 -%}
-            {%- capture tp_rc_max_laenge_m -%}{%- render 'tp-meter-de', cm: tp_rc_max_laenge_cm -%}{%- endcapture -%}
-            Aktuell bis {{ tp_rc_max_laenge_m | strip }} m Länge bei voller Rollenbreite verfügbar.
-          {%- elsif tp_rc_max_laenge_cm > 0 -%}
-            Restlänge unter 1 m – bitte fragen Sie im Laden an.
-          {%- else -%}
-            Dieser Sonderposten ist ausverkauft.
-          {%- endif -%}
-        </p>
-      {%- endif -%}
-      {%- if tp_rc_min_laenge_cm > 0 -%}
-        <p class="tp-rwc-note" data-mindest-hint>Mindestbestellmenge: {{ tp_rc_min_laenge_m }} m Länge. Kürzere Längen liefern und berechnen wir mit {{ tp_rc_min_laenge_m }} m.</p>
-      {%- endif -%}
-      {%- comment -%}
-        Excellence 2027, Paket C: Die Meldung nennt Feld und erlaubten Bereich
-        (vorher nur "Mindestlaenge 100 cm" - wer "3,5" fuer Meter tippte, erfuhr
-        nicht, dass cm gemeint sind). Feste IDs: snippets/tp-formular haengt den
-        jeweils sichtbaren Fehler per aria-describedby ans Feld und sagt ihn an.
-      {%- endcomment -%}
-      {%- capture tp_rc_grenze_max -%}{%- if tp_rc_max_laenge_cm >= 100 -%}{%- render 'tp-meter-de', cm: tp_rc_max_laenge_cm -%}{%- endif -%}{%- endcapture -%}
-      {%- assign tp_rc_grenze_max = tp_rc_grenze_max | strip -%}
-      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-min-{{ tp_rc_id }}" data-error-min hidden>Länge {% if tp_rc_grenze_max != blank %}zwischen{% else %}mindestens{% endif %} {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}{% if tp_rc_grenze_max != blank %} und {{ tp_rc_grenze_max }} m{% endif %}. Bitte in cm – z. B. 350 für 3,5 m.</p>
-      {%- comment -%}
-        Das Attribut heisst noch data-error-comma, meldet aber jede nicht
-        lesbare Angabe (Buchstaben, zwei Kommas, Minus).
-      {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-format-{{ tp_rc_id }}" data-error-comma hidden>Bitte nur eine Zahl in cm eingeben – zum Beispiel 350.</p>
-      {%- comment -%}
-        Der Bestand wird bei Rollenware nicht getrackt, Shopify nimmt also jede
-        Menge an. Ohne Obergrenze landete ein Vertipper (4000 statt 400)
-        kommentarlos als Bestellung ueber mehrere hundert Quadratmeter im
-        Warenkorb. Darueber wird beraten statt blockiert.
-      {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-max-{{ tp_rc_id }}" data-error-max hidden></p>
-      {%- comment -%}
-        Bahnen aus dem Raummass-Helfer (z. B. 2 x 200 x 560 statt 1 x 400 x 560):
-        eine Warenkorbzeile ueber die Gesamtlaenge, Vermerk "Zuschnitt" fuer
-        den Zuschnitt in einzelne Rollen. Verschwindet, sobald Breite, Laenge
-        oder Art nicht mehr dazu passen.
-      {%- endcomment -%}
-      <p class="tp-rwc-note tp-rwc-bahnen" data-bahnen-hint hidden></p>
-    </div>
-  </div>
-  </div>
-
-  <p class="tp-rwc-note tp-rwc-note-tipp" data-meter-tipp hidden data-rwc-body></p>
-
-  <p class="tp-rwc-note tp-rwc-note-error" data-error-stock hidden></p>
-
-  {%- comment -%}
-    K4: Zubehoer als sichtbarer Abschnitt direkt unter den Massen. Jede
-    Zeile ist eine Checkbox mit dem fuer dieses Stueck berechneten Preis
-    (Fussleiste: Umfang, Haftunterlage: Bahnen x Laenge). "Mehr dazu" ist ein
-    Tooltip statt eines aufklappenden Absatzes. Sichtbar nur, wenn der Rechner
-    fuer diese Farbe mindestens einen Zusatz anbietet (updateExtras).
-  {%- endcomment -%}
-  {%- if tp_rc_leiste != blank or tp_rc_haft != blank or tp_rc_holz != blank -%}
-    <div class="tp-rwc-zubehoer" id="tp-rwc-extras-{{ tp_rc_id }}" data-zubehoer hidden data-rwc-body>
-      <div class="tp-step-heading tp-rwc-zubehoer__kopf">
-        <span class="tp-step-heading__number">4</span>
-        <span class="tp-step-heading__label">Zubehör</span>
-        <span class="tp-rwc-zubehoer__optional">(optional)</span>
-      </div>
-      {%- if tp_rc_leiste != blank -%}
-        <div class="tp-rwc-extra" data-extra="leiste" hidden>
-          <label class="tp-rwc-karte">
-            <input type="checkbox" data-leiste-an>
-            <span class="tp-rwc-karte-text">
-              <b>Passende Fußleiste, gekettelt</b>
-              <span class="tp-rwc-karte-unter"><small data-leiste-umfang></small> <span class="tp-rwc-tip"> <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-l-{{ tp_rc_id }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg><span class="visually-hidden">Mehr dazu</span></button> <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-l-{{ tp_rc_id }}">Aus Ihrem Teppichboden fertigen wir eine gekettelte Fußleiste in Ihrer Höhe. Dafür schneiden wir Streifen quer über die ganze Rolle, deshalb fertigen und berechnen wir in ganzen Streifen. Der Meterpreis enthält das Material. {{ 'tp_roll_context.skirting_basis' | t }}</span> </span></span>
-            </span>
-            <span class="tp-rwc-karte-preis" data-leiste-preis></span>
-          </label>
-          <div class="tp-rwc-extra-felder" data-leiste-felder hidden>
-            <div>
-              <label class="tp-rwc-label" for="tp-rwc-lh-{{ tp_rc_id }}">Höhe</label>
-              <select id="tp-rwc-lh-{{ tp_rc_id }}" class="tp-rwc-select" data-leiste-hoehe></select>
-            </div>
-            <div>
-              <label class="tp-rwc-label" for="tp-rwc-lm-{{ tp_rc_id }}" data-leiste-meter-label data-label-stueck="{{ 'tp_roll_context.length_label' | t | escape }}" data-label-raum="{{ 'tp_roll_context.room_perimeter_label' | t | escape }}">{{ 'tp_roll_context.length_label' | t }}</label>
-              <div class="tp-rwc-input-wrap">
-                <input type="number" id="tp-rwc-lm-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" min="0.5" step="0.1" placeholder="z. B. 18,5" data-leiste-meter>
-                <span class="tp-rwc-unit">m</span>
-              </div>
-            </div>
-            <p class="tp-rwc-note" data-leiste-raumhinweis hidden>{{ 'tp_roll_context.room_perimeter_hint' | t }}</p>
-            <p class="tp-rwc-note" data-leiste-hint></p>
-          </div>
-        </div>
-      {%- endif -%}
-      {%- if tp_rc_haft != blank -%}
-        <div class="tp-rwc-extra" data-extra="haft" hidden>
-          <label class="tp-rwc-karte">
-            <input type="checkbox" data-haft-an>
-            <span class="tp-rwc-karte-text">
-              <b>Haftunterlage (Antirutsch)</b>
-              <span class="tp-rwc-karte-unter"><small data-haft-hint></small> <span class="tp-rwc-tip"> <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-h-{{ tp_rc_id }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg><span class="visually-hidden">Mehr dazu</span></button> <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-h-{{ tp_rc_id }}" data-haft-text>Wird unter dem Teppichboden ausgelegt und hält ihn auf glatten Böden an Ort und Stelle – ohne den Untergrund zu verkleben. Mit der Schere zuschneidbar.</span> </span></span>
-            </span>
-            <span class="tp-rwc-karte-preis" data-haft-preis></span>
-          </label>
-          <p class="tp-rwc-note" data-haft-basis hidden>{{ 'tp_roll_context.underlay_basis' | t }}</p>
-        </div>
-      {%- endif -%}
-      {%- if tp_rc_holz != blank -%}
-        <div class="tp-rwc-extra" data-extra="holz" hidden>
-          <label class="tp-rwc-karte">
-            <input type="checkbox" data-holz-an>
-            <span class="tp-rwc-karte-text">
-              <b>Sockelleiste aus Echtholzfurnier, 60 mm hoch</b>
-              <small data-holz-hint>16 × 60 mm · Verkauf in ganzen Leisten</small>
-            </span>
-            <span class="tp-rwc-karte-preis" data-holz-preis></span>
-          </label>
-          <div class="tp-rwc-extra-felder" data-holz-felder hidden>
-            <div>
-              <label class="tp-rwc-label" for="tp-rwc-hm-{{ tp_rc_id }}">Benötigte Länge in Metern</label>
-              <div class="tp-rwc-input-wrap">
-                <input type="text" id="tp-rwc-hm-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" placeholder="z. B. 18,5" data-holz-meter>
-                <span class="tp-rwc-unit">m</span>
-              </div>
-            </div>
-            <div>
-              <label class="tp-rwc-label" for="tp-rwc-hv-{{ tp_rc_id }}">Farbe der Sockelleiste</label>
-              <select id="tp-rwc-hv-{{ tp_rc_id }}" class="tp-rwc-select" data-holz-variante>
-                <option value="">Bitte Farbe wählen</option>
-                {% for tp_rc_hv in tp_rc_holz.variants %}
-                  {% if tp_rc_hv.available %}<option value="{{ tp_rc_hv.id }}">{{ tp_rc_hv.title | escape }}</option>{% endif %}
-                {% endfor %}
-              </select>
-            </div>
-            <p class="tp-rwc-note" data-holz-ergebnis></p>
-          </div>
-        </div>
-      {%- endif -%}
-    </div>
-  {%- endif -%}
-
-  {%- comment -%}
-    Reihenfolge der Kaufstrecke (Inhaberauftrag 2026-09-21): nach den Massen
-    sofort Preis und Kaufknopf. Visualisierer, Zusatzoptionen, Vertrauenszeile,
-    Lieferhinweis und Beratung folgen darunter - alles bleibt erhalten, nur
-    nichts davon steht mehr zwischen Mass und Kauf. Das JS findet alle Teile
-    ueber data-Attribute, die Reihenfolge im Markup spielt fuer die Rechnung
-    keine Rolle.
-  {%- endcomment -%}
-  {%- comment -%}
-    K5: Live-Zusammenfassung - Teppich (m2 x Preis), gewaehltes Zubehoer,
-    Gesamt. Alle Zeilen kommen aus derselben Rechnung wie die Summe
-    (calculate/updateExtras); hier wird nichts neu gerechnet. Das fruehere
-    Preisbeispiel vor der ersten Eingabe ist entfallen.
-  {%- endcomment -%}
-  <div class="tp-rwc-calc" aria-live="polite" data-calc hidden data-rwc-body>
-    <div class="tp-rwc-calc-formula" hidden>
-      <div class="tp-rwc-calc-step" data-formula-area>– cm × – cm = –</div>
-      <div class="tp-rwc-calc-step" data-formula-price>–</div>
-      <div class="tp-rwc-calc-extras" data-formula-extras hidden></div>
-    </div>
-    <dl class="tp-rwc-summe" data-summe-zeilen></dl>
-    <p class="tp-rwc-uvp-ersparnis" data-uvp-ersparnis hidden></p>
-    <p class="tp-rwc-calc-round" data-formula-round hidden></p>
-    <div class="tp-rwc-calc-total">
-      <span class="tp-rwc-calc-total-label">Gesamt</span>
-      <span class="tp-rwc-calc-total-value" data-total>–</span>
-    </div>
-  </div>
-
-
-  {%- comment -%}
-    Der Button bleibt bis zur ersten gueltigen Laenge komplett verborgen. Ein
-    ausgegrauter "Laenge eingeben"-Button wirkte vorher wie eine defekte
-    Funktion. calculate() blendet ihn ein, sobald Laenge und Variante passen.
-  {%- endcomment -%}
-  {%- comment -%}
-    Vertrauenszeile direkt am Kaufbutton - die drei Punkte, die beim Zuschnitt
-    die Kaufangst nehmen: vorher anfassen, keine Versandkosten, jemand am
-    Telefon. Die 50-Euro-Schwelle steht genauso in Topbar, Warenkorb und
-    tp-service-links; sie darf nur gemeinsam mit denen geaendert werden.
-  {%- endcomment -%}
-
-  {%- comment -%}
-    Lieferart am Kaufbutton. Rollenware geht per Spedition - das ist die Frage,
-    die sonst erst im Warenkorb auftaucht ("wie kommt eine 4 m breite Rolle zu
-    mir?"). Eine Lieferzeit in Tagen steht hier bewusst NICHT: die pflegt
-    tp-service-links als Block-Einstellung, und eine zweite, hart verdrahtete
-    Zahl im Theme waere genau die Sorte Angabe, die still veraltet.
-
-    Verlegeservice und Aufmass bleiben in der Section product_service_rolle
-    unter dem Produkt (PR #278 hat sie bewusst dorthin verlegt, um den oberen
-    Kaufbereich schlank zu halten). Hier steht nur der Verweis darauf - das
-    haelt den Kaufbereich kompakt und beantwortet die Frage trotzdem.
-  {%- endcomment -%}
-
-
-  {%- comment -%}
-    Der Button bleibt sichtbar und anklickbar, auch solange Breite oder Laenge
-    fehlen. Vorher verschwand er (cta.hidden = cta.disabled) - der Kunde sah an
-    der Stelle nichts und hatte keinen Anhaltspunkt, was noch fehlt. Ein echtes
-    disabled waere genauso stumm: ein Klick darauf loest kein Event aus. Statt
-    dessen traegt er aria-disabled und meldet beim Klick, welches Feld fehlt.
-  {%- endcomment -%}
-  {%- comment -%}
-    Widerrufs-Hinweis auf Wunsch des Inhabers (2026-10-02) standardmaessig
-    aus - schreckte Kunden ab. Pflichtinformation nach Art. 246a EGBGB,
-    Risiko bewusst getragen; per Block-Einstellung wieder einschaltbar.
-  {%- endcomment -%}
-  {%- if block.settings.widerruf_hinweis -%}
-    {% render 'tp-widerruf-massanfertigung', art: 'zuschnitt', extra_attributes: 'data-rwc-body' %}
-  {%- endif -%}
-  <button type="button" class="tp-rwc-cta is-incomplete" data-cta data-add-to-cart aria-disabled="true" data-rwc-body>In den Warenkorb</button>
-  {%- comment -%}
-    K6: Der Knopf heisst immer "In den Warenkorb". Solange etwas fehlt, ist er
-    sichtbar gedaempft (aria-disabled, weiter fokussierbar) und die Zeile
-    darunter sagt, was fehlt - nicht erst nach dem Klick.
-  {%- endcomment -%}
-  <p class="tp-rwc-note tp-rwc-cta-hint" data-cta-hint data-tel="{{ settings.tp_vs_telefon | strip | escape }}" aria-live="polite" hidden data-rwc-body></p>
-  <a href="{{ routes.cart_url }}" class="tp-rwc-cart-link" data-cart-link hidden>Warenkorb ansehen</a>
-
-  {%- comment -%}
-    K7: Muster als Outline-Knopf direkt unter dem Kauf, mit dem Namen der
-    gewaehlten Farbe. Ziel allein aus snippets/tp-musteroption; die
-    Beschriftung ist eine Block-Einstellung, {farbe} setzt das Skript bei
-    jedem Farbwechsel neu ein.
-  {%- endcomment -%}
-  {%- liquid
-    capture tp_rc_muster_url
-      render 'tp-musteroption', product: product
-    endcapture
-    assign tp_rc_muster_url = tp_rc_muster_url | strip
-    assign tp_rc_muster_vorlage = block.settings.muster_label | default: 'Kostenloses Muster in {farbe}'
-    assign tp_rc_muster_ohne_farbe = block.settings.muster_label_ohne_farbe | default: 'Kostenloses Muster bestellen'
-    # Farbe = erste Option, die nicht die Breite ist. Vinyl von der Rolle hat
-    # oft nur "Breite" - frueher stand dann "Kostenloses Muster in 200 cm" im
-    # Knopf. Ohne Farboption greift der Tag "farbe: ..." wie bei Default Title;
-    # der Tag ist Filterschreibweise ("gruen"), deshalb laeuft er durch
-    # tp-color-label-mapping (Gruen -> Gruen mit Umlaut). Ist gar keine Farbe
-    # bekannt (Restrollen ohne Tag), steht die zweite Beschriftung ohne {farbe}
-    # im Knopf - vorher ein haengendes "Kostenloses Muster in".
-    assign tp_rc_start_farbe = 'Default Title'
-    assign tp_rc_start_variante = product.selected_or_first_available_variant
-    for tp_rc_opt in product.options_with_values
-      assign tp_rc_opt_name = tp_rc_opt.name | downcase | strip
-      unless tp_rc_opt_name contains 'breite'
-        assign tp_rc_start_farbe = tp_rc_start_variante.options[forloop.index0]
-        break
-      endunless
+  # CLS (2026-12-07): Anfangszustand der Art-Karten schon im HTML, damit sie
+  # nicht erst nach dem Skript 125 px hoch einblenden. Nur Anzeige - dieselbe
+  # Pruefung wie syncArtUi()/ART.wunschOk fuer die Startvariante: gibt es zu
+  # ihrer Farbe eine bestellbare "Wunschmaß"-Variante mit Preis, die der
+  # Lieferant nicht ausschliesst? Das Skript entscheidet danach wie bisher
+  # selbst und blendet die Karten bei Abweichung aus. Restrolle/Anfrage
+  # (ohne Breiten-Option) bleibt beim Skript.
+  assign tp_rc_raum_start = false
+  if tp_rc_ohne_raum == false
+    assign tp_rc_w_idx = -1
+    for tp_rc_sv in product.variants
+      for tp_rc_so in tp_rc_sv.options
+        assign tp_rc_so_dc = tp_rc_so | downcase
+        if tp_rc_so_dc == 'wunschmaß' or tp_rc_so_dc == 'wunschmass'
+          assign tp_rc_w_idx = forloop.index0
+        endif
+      endfor
     endfor
-    if tp_rc_start_farbe == 'Default Title' or tp_rc_start_farbe == blank
-      assign tp_rc_start_farbe = ''
-      for tp_rc_tag in product.tags
-        assign tp_rc_tag_anfang = tp_rc_tag | slice: 0, 7 | downcase
-        if tp_rc_tag_anfang == 'farbe: '
-          assign tp_rc_start_farbe = tp_rc_tag | slice: 7, 1000 | strip | capitalize
+    if tp_rc_w_idx >= 0
+      assign tp_rc_start_v = product.selected_or_first_available_variant
+      for tp_rc_sv in product.variants
+        assign tp_rc_so_dc = tp_rc_sv.options[tp_rc_w_idx] | downcase
+        unless tp_rc_so_dc == 'wunschmaß' or tp_rc_so_dc == 'wunschmass'
+          continue
+        endunless
+        assign tp_rc_sv_title = tp_rc_sv.title | downcase
+        if tp_rc_sv.available != true or tp_rc_sv.price <= 0 or tp_rc_sv_title contains 'opc-' or tp_rc_sv.metafields.lieferant.wunschmass.value == false
+          continue
+        endif
+        assign tp_rc_sv_passt = true
+        for tp_rc_so in tp_rc_sv.options
+          if forloop.index0 != tp_rc_w_idx and tp_rc_so != tp_rc_start_v.options[forloop.index0]
+            assign tp_rc_sv_passt = false
+          endif
+        endfor
+        if tp_rc_sv_passt
+          assign tp_rc_raum_start = true
           break
         endif
       endfor
-      if tp_rc_start_farbe != blank
-        capture tp_rc_start_farbe
-          render 'tp-color-label-mapping', filter_label: 'Farbe', value_label: tp_rc_start_farbe
-        endcapture
-        assign tp_rc_start_farbe = tp_rc_start_farbe | strip
-      endif
     endif
-    assign tp_rc_muster_platzhalter = '{farbe}'
-    if tp_rc_start_farbe == blank
-      assign tp_rc_muster_text = tp_rc_muster_ohne_farbe
-    else
-      assign tp_rc_muster_text = tp_rc_muster_vorlage | replace: tp_rc_muster_platzhalter, tp_rc_start_farbe
-    endif
-    assign tp_rc_muster_farbe = tp_rc_start_farbe | url_encode
-    # Ohne Muster (Tag ohne-muster, zubehoer) liefert tp-musteroption nichts -
-    # dann nichts anhaengen, sonst entsteht ein Knopf mit kaputtem Link: das
-    # relative "&farbe=130 cm" wurde zu /products/&farbe=130+cm (bis 09.10.
-    # bei Google als 404). Wie tp-muster-cta und tp-card-actions nur an eine
-    # Adresse mit ?produkt= anhaengen, nie an /pages/muster ohne Fragezeichen.
-    if tp_rc_muster_url contains '?produkt='
-      assign tp_rc_muster_url = tp_rc_muster_url | append: '&farbe=' | append: tp_rc_muster_farbe
-    endif
-    # Vinyl-Muster hoechstens 2 je Bestellung (snippets/tp-muster-grenze):
-    # "vinyl" = Hinweis unter dem Knopf, "voll" = Knopf deaktiviert.
-    capture tp_rc_muster_grenze
-      render 'tp-muster-grenze', product: product
-    endcapture
-    assign tp_rc_muster_grenze = tp_rc_muster_grenze | strip
-  -%}
-  {%- if block.settings.muster_anzeigen and tp_rc_muster_url != blank -%}
-    {%- comment -%}
-      Vinyl: beide Zustaende stehen im HTML, assets/tp-muster-grenze.js schaltet
-      nach Warenkorb-Aenderungen (Drawer, Zurueck-Knopf) um, ohne Neuladen.
-    {%- endcomment -%}
-    <div{% if tp_rc_muster_grenze != blank %} data-tp-muster-grenze="{{ tp_rc_muster_grenze }}"{% endif %} data-rwc-body>
-      <a class="tp-rwc-muster" href="{{ tp_rc_muster_url }}" data-muster-link data-muster-vorlage="{{ tp_rc_muster_vorlage | escape }}" data-muster-fallback-farbe="{{ tp_rc_start_farbe | escape }}" data-muster-ohne-farbe="{{ tp_rc_muster_ohne_farbe | escape }}"{% if tp_rc_muster_grenze != blank %} data-tp-mg-offen{% endif %}{% if tp_rc_muster_grenze == 'voll' %} hidden{% endif %}>
-        {{- tp_rc_muster_text | escape -}}
-      </a>
-      {%- comment -%} Muster dieser Farbe im Musterlager: sofort lieferbar (09.11.2026, snippets/tp-muster-lager) {%- endcomment -%}
-      {%- render 'tp-muster-lager', product: product -%}
-      {%- comment -%} Paket D: Musterangebot in einem Satz (Anzahl, Groesse, Versand); Vinyl hat die Grenzzeile darunter {%- endcomment -%}
-      {%- render 'tp-muster-satz', product: product, grenze: tp_rc_muster_grenze -%}
-      {%- if tp_rc_muster_grenze != blank -%}
-        <p class="tp-rwc-muster-grenze" data-tp-mg-offen{% if tp_rc_muster_grenze == 'voll' %} hidden{% endif %}>Kostenlos, höchstens 2 Vinyl-Muster je Bestellung</p>
-        <button class="tp-rwc-muster" type="button" disabled aria-describedby="tp-rwc-muster-grenze-{{ tp_rc_id }}" data-tp-mg-voll{% unless tp_rc_muster_grenze == 'voll' %} hidden{% endunless %}>
-          {{- tp_rc_muster_text | escape -}}
-        </button>
-        <p class="tp-rwc-muster-grenze tp-rwc-muster-grenze--voll" id="tp-rwc-muster-grenze-{{ tp_rc_id }}" data-tp-mg-voll{% unless tp_rc_muster_grenze == 'voll' %} hidden{% endunless %}>
-          2 von 2 Vinyl-Mustern im Warenkorb – mehr sind je Bestellung nicht möglich. <a href="{{ routes.cart_url }}">Zum Warenkorb</a>
-        </p>
-        <script src="{{ 'tp-muster-grenze.js' | asset_url }}" defer></script>
-      {%- endif -%}
-      {%- comment -%} Geduld-Hinweis, voruebergehend und abschaltbar (TP Versand, snippets/tp-muster-hinweis); auf Rollenware ist tp-muster-cta abgeschaltet {%- endcomment -%}
-      {%- render 'tp-muster-hinweis', kontext: 'produkt' -%}
-    </div>
-  {%- endif -%}
-
-  {%- comment -%}
-    Kaufbereich als Stichpunkte (Inhaber 2026-12-06, Vergleich mit zwei
-    Wettbewerbern am iPhone: "zu viel Text"). Unter Kaufknopf und Muster steht
-    eine Liste mit Haekchen statt der zwei Infozeilen und des Verlegungs-
-    Absatzes - auch die Lieferzeit, die seit 04.12. ueber dem Knopf stand
-    (Inhaber: "alles als Haekchen unten"). Quellen unveraendert: Lieferzeit
-    snippets/tp-lieferzeit, Versandschwelle tp_versand_frei_ab, Aktion
-    snippets/tp-aktion-laufend, Abholung/Zahlung snippets/tp-zahlung-abholung,
-    Verlegung wie bisher nur bei tp-vs-berechtigt und ohne laufende Aktion mit
-    dem Kostenlos-Satz. Die Masse haengt das Skript beim Klick an
-    (data-rwc-verlegung).
-  {%- endcomment -%}
-  {%- liquid
-    capture tp_rc_vs
-      render 'tp-vs-berechtigt', product: product
-    endcapture
-    capture tp_rc_vs_aktion
-      render 'tp-aktion-aktiv', product: product
-    endcapture
-  -%}
-  <ul class="tp-rwc-haken" role="list" data-rwc-body>
-    {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
-    <li>{%- render 'tp-lieferzeit', text: block.settings.lieferzeit, product: product, kontext: 'rechner' -%}
-      {%- if product.tags contains 'sonderposten' -%}<span class="tp-rwc-haken__zusatz">Versand per Paketdienst oder Spedition je nach Maß</span>
-      {%- else -%}<span class="tp-rwc-haken__zusatz">Spedition frei Bordsteinkante</span>{%- endif -%}</li>
-    {%- if settings.tp_versand_frei_ab != blank -%}<li><b>Versandkostenfrei</b> ab {{ settings.tp_versand_frei_ab }}&nbsp;€</li>{%- endif -%}
-    {%- if tp_rc_aktion_prozent > 0 -%}<li class="tp-rwc-haken__aktion">Aktion −{{ tp_rc_aktion_prozent }}&nbsp;% bis {{ tp_rc_aktion_ende }}</li>{%- endif -%}
-    {%- comment -%} Paket D: Restposten liegen bei uns im Geschaeft (snippets/tp-rest-im-laden) {%- endcomment -%}
-    {%- render 'tp-rest-im-laden', product: product -%}
-    {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
-    {%- if tp_rc_vs contains 'ja' -%}
-      <li class="tp-rwc-verlegung">
-        <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %}</span>
-        {%- render 'tp-verlege-schritte' -%}
-        <a class="tp-rwc-haken__link" href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>Verlegung anfragen</a>
-      </li>
-    {%- endif -%}
-  </ul>
-
-  {%- comment -%}
-    Individuelles Angebot (Inhaber 2026-12-06, Vorbild ein Wettbewerber):
-    erscheint erst ab 25 m² berechneter Flaeche (calculate(), ANGEBOT_AB_QM),
-    damit kleine Kaeufe ruhig bleiben. Kein neues Formular (Inhaber
-    2026-09-16), sondern die Kontaktseite mit thema=angebot; Produkt und
-    Masse gehen wie bei der Verlegung mit.
-  {%- endcomment -%}
-  <a class="tp-rwc-angebot" href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-angebot hidden>
-    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V3l18 18H3Z"/><path d="M7 17v-4l4 4H7Z"/></svg>
-    <span>
-      <b class="tp-rwc-angebot__titel">Größeres Projekt?</b>
-      <span class="tp-rwc-angebot__text">Wir erstellen Ihnen gern ein individuelles Angebot{% if tp_rc_vs contains 'ja' %} – auf Wunsch mit Verlegung{% endif %}.</span>
-      <span class="tp-rwc-angebot__link">Individuelles Angebot anfragen</span>
-    </span>
-  </a>
-
-
-
-  {%- comment -%}
-    Reihenfolge (Inhaber 2026-10-05): Farbe > Breite > Laenge > Zubehoer >
-    Preis > Visualisierer. Die Skizze steht deshalb unter Kaufknopf und
-    Warenkorb-Link; sie erscheint weiterhin erst nach gueltiger Laenge.
-    Die Skizze bleibt, steht aber eingeklappt - sie erklaert das Mass, ist
-    fuer den Kauf aber kein Schritt (Design-Runde 3). Beim Aufklappen wird
-    neu gezeichnet, weil die Buehne vorher keine Breite hat.
-  {%- endcomment -%}
-  {%- comment -%}
-    Bei Dielenoptik steht die Skizze offen und zeigt die Dielen entlang der
-    Laenge - die Laufrichtung entscheidet hier mit ueber die Rollenbreite.
-  {%- endcomment -%}
-  <details class="tp-rwc-skizze" data-draw hidden data-rwc-body{% if tp_rc_dielen %} open{% endif %}>
-    <summary>Skizze Ihres Stücks{% if tp_rc_dielen %} – mit Laufrichtung der Dielen{% endif %}</summary>
-  {%- if tp_rc_dielen -%}
-    <p class="tp-rwc-muster-hinweis">Die Dielen laufen immer entlang der Länge, also in der Richtung, in der wir von der Rolle abschneiden. Quer dazu liegt die Rollenbreite.</p>
-  {%- endif -%}
-  <figure class="tp-rwc-draw" aria-hidden="true">
-    <svg class="tp-rwc-rolle" viewBox="0 0 340 214" data-rolle-svg hidden></svg>
-    <div class="tp-rwc-stage" data-stage>
-      <div class="tp-rwc-piece{% if tp_rc_dielen %} tp-rwc-piece--dielen{% endif %}" data-piece>
-        {%- if tp_rc_dielen -%}<span class="tp-rwc-laufrichtung">↕ Laufrichtung</span>{%- endif -%}
-        <span class="tp-rwc-tag tp-rwc-tag-w" data-tag-width>–</span>
-        <span class="tp-rwc-tag tp-rwc-tag-l" data-tag-length>–</span>
-      </div>
-    </div>
-  </figure>
-  </details>
-
-
-
-
-
-
-  {%- comment -%}
-    Zweiter Weg neben dem Warenkorb (Inhaberentscheidung 2026-09-16:
-    Beratungstermin ja, Angebotsformular und Aufmassanfrage nein).
-
-    Warum er hier steht und nicht weiter unten: Wer bis zum Kaufknopf gescrollt
-    ist und dann doch nicht klickt, ist unsicher - ueber das Mass, die Farbe
-    oder darueber, ob der Belag zum Raum passt. Bisher endete der Kaufbereich
-    fuer diese Leute im Nichts; der einzige Zwischenschritt war die
-    Musterbestellung, und die beantwortet keine Frage, die man stellen moechte.
-
-    Bewusst kein Formular: Die Kontaktwege gibt es schon (Telefon, WhatsApp,
-    Kontaktseite), sie sind besetzt und beantwortet. Ein zusaetzliches Formular
-    waere ein neuer Eingang, der ueberwacht werden muesste - und ein
-    Versprechen ("wir melden uns in X Stunden"), das hier niemand gibt.
-
-    Nummern kommen aus den Theme-Einstellungen und nicht aus dem Text, damit
-    eine geaenderte Nummer nicht an einer Stelle stehen bleibt.
-  {%- endcomment -%}
-  {%- liquid
-    assign tp_rc_tel = settings.tp_vs_telefon | strip
-    assign tp_rc_wa = settings.tp_vs_whatsapp | strip
-    # Fuehrende 0 zu +49, wie in sections/tp-verlegeservice.liquid und wie es
-    # die Einstellung selbst ankuendigt. Ohne Landesvorwahl waehlt ein Handy im
-    # Ausland oder mit auslaendischer SIM nicht - und der Anruf ist genau der
-    # Weg, den dieser Abschnitt anbietet.
-    assign tp_rc_tel_href = tp_rc_tel | remove: ' ' | remove: '/' | remove: '-'
-    if tp_rc_tel_href.first == '0'
-      assign tp_rc_tel_href = tp_rc_tel_href | slice: 1, 30 | prepend: '+49'
-    endif
-  -%}
-  {%- comment -%}
-    K9: Eine Box am Ende des Kaufbereichs - Beratung (Telefon, WhatsApp) und
-    der Weg zum fertigen Teppich nach Mass. Ersetzt Beratungsbox und
-    "Lieber als fertigen Teppich nach Mass?". Die Einfass-Links erscheinen
-    weiterhin nur, wenn die gewaehlte Variante service.einfassen exakt
-    "Verfuegbar" traegt (updateEinfassChips).
-  {%- endcomment -%}
-  {%- if tp_rc_tel != blank or tp_rc_wa != blank -%}
-    <div class="tp-rwc-beratung" data-rwc-body>
-      {%- comment -%}
-        Inhaber 2026-09-28: keine Frage "Unsicher beim Mass?", kein
-        Liefertext, kein Link zum Teppich nach Mass - nur eine leise
-        Kontaktzeile, damit nichts vom Kauf wegfuehrt.
-      {%- endcomment -%}
-      {%- if tp_rc_tel != blank or tp_rc_wa != blank -%}
-      <div class="tp-rwc-beratung__wege">
-        {%- if tp_rc_tel != blank -%}
-          <a class="tp-rwc-beratung__weg" href="tel:{{ tp_rc_tel_href }}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.4-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>
-            <span class="tp-rwc-beratung__kurz">Anrufen</span><span class="tp-rwc-beratung__nr">{{ tp_rc_tel | escape }}</span>
-          </a>
-        {%- endif -%}
-        {%- if tp_rc_wa != blank -%}
-          <a class="tp-rwc-beratung__weg tp-rwc-beratung__weg--wa" href="https://wa.me/{{ tp_rc_wa }}" target="_blank" rel="noopener" data-tp-produktberatung="whatsapp" data-tp-produkt-id="{{ product.id }}">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15L2 22l5.1-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-1.7-.1a12 12 0 0 1-5.7-5c-.4-.6-.9-1.5-.9-2.4 0-.9.5-1.4.7-1.6.2-.2.4-.3.6-.3h.4c.2 0 .4 0 .5.4l.7 1.7c.1.2 0 .4-.1.5l-.3.4c-.1.2-.3.3-.1.6.2.3.7 1.1 1.5 1.8a6 6 0 0 0 1.9 1.2c.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.5-.1l1.6.8c.3.1.4.2.4.4v.9Z"/></svg>
-            WhatsApp
-          </a>
-        {%- endif -%}
-      </div>
-      {%- endif -%}
-    </div>
-  {%- endif -%}
-
-</div>
-
-{% render 'tp-produktberatung', product: product %}
-
-{%- if tp_rc_rest_raum != 'null' -%}<script src="{{ 'tp-zuschnitt-abgleich.js' | asset_url }}" defer></script>{%- endif -%}
-<script type="application/json" data-rwc-data-{{ tp_rc_id }}>
-{
-  "options": {{ product.options_with_values | json }},
-  "selected_options": {{ product.selected_or_first_available_variant.options | json }},
-  "fallback_width_cm": {{ tp_rc_fallback_width_cm | json }},
-  "cm_exact": {{ tp_rc_cm_exact | json }},
-  "raummass_anfrage": {% if tp_rc_rest_raum == 'null' and product.handle == 'vorwerk-passion-yasmin-anthrazit-teppichboden-400-cm-sonderposten' and product.variants.size == 1 and tp_rc_bestand_gefuehrt %}true{% else %}false{% endif %},
-  "rest_raum": {{ tp_rc_rest_raum }},
-  "product_handle": {{ product.handle | json }},
-  "meter_tipp": {{ block.settings.meterware_tipp_anzeigen | json }},
-  "aktion_prozent": {{ tp_rc_aktion_prozent | default: 0 }},
-  "product_title": {{ product.title | json }},
-  "produkt_art": {{ product.type | default: 'Teppich' | json }},
-  "leiste": [
-    {%- if tp_rc_leiste != blank -%}
-      {%- for tp_rc_lv in tp_rc_leiste.variants -%}
-        {%- if tp_rc_lv.available and tp_rc_lv.price > 0 -%}
-          { "id": {{ tp_rc_lv.id | json }}, "title": {{ tp_rc_lv.title | json }}, "price": {{ tp_rc_lv.price | json }}, "options": {{ tp_rc_lv.options | json }} },
-        {%- endif -%}
-      {%- endfor -%}
-    {%- endif -%}
-    null
-  ],
-  "holz_laenge": {{ tp_rc_holz.metafields.custom.stangenlaenge.value | default: 0 | json }},
-  "holz": [
-    {%- if tp_rc_holz != blank -%}
-      {%- for tp_rc_hv in tp_rc_holz.variants -%}
-        {%- if tp_rc_hv.available and tp_rc_hv.price > 0 -%}
-          { "id": {{ tp_rc_hv.id | json }}, "title": {{ tp_rc_hv.title | json }}, "price": {{ tp_rc_hv.price | json }} },
-        {%- endif -%}
-      {%- endfor -%}
-    {%- endif -%}
-    null
-  ],
-  {%- comment -%}
-    Haftunterlage: alle bestellbaren Breiten mit Preis je laufendem Meter. Die
-    Breite steht im Variantentitel ("1 mm, 180 cm breit (je lfm)"); ohne
-    erkennbare Breite faellt die Variante weg, statt eine Menge zu raten.
-  {%- endcomment -%}
-  "haft": [
-    {%- if tp_rc_haft != blank -%}
-      {%- for tp_rc_hv in tp_rc_haft.variants -%}
-        {%- if tp_rc_hv.available and tp_rc_hv.price > 0 -%}
-          { "id": {{ tp_rc_hv.id | json }}, "title": {{ tp_rc_hv.title | json }}, "price": {{ tp_rc_hv.price | json }} },
-        {%- endif -%}
-      {%- endfor -%}
-    {%- endif -%}
-    null
-  ],
-  "einfass": {
-    {%- for tp_rc_ep in tp_rc_einfass_gruppe -%}
-      "{{ tp_rc_ep.id }}": {
-        {%- for tp_rc_ev in tp_rc_ep.variants -%}
-          {%- assign tp_rc_bv = tp_rc_ev.metafields.service.basisvariante.value -%}
-          {%- if tp_rc_ev.metafields.service.einfassen.value == 'Verfügbar' and tp_rc_ev.available and tp_rc_bv -%}
-            "{{ tp_rc_bv.id }}": "{{ tp_rc_ev.id }}",
-          {%- endif -%}
-        {%- endfor -%}
-        "_": ""
-      },
-    {%- endfor -%}
-    "_": {}
-  },
-  "variants": [
-    {%- for variant in product.variants -%}
-      {%- assign tp_rc_v_title = variant.title | downcase -%}
-      {%- comment -%}
-        Tag "ohne-raummass": das Produkt gibt es nur als Meterware (Nadelfilz,
-        Auslaufkollektionen). Die Wunschmass-Varianten bleiben in Shopify
-        bestehen, kommen aber nicht in den Rechner - ohne sie fehlt die
-        Raummass-Karte, wie bei jedem Produkt ohne solche Variante.
-      {%- endcomment -%}
-      {%- assign tp_rc_v_aus = false -%}
-      {%- if tp_rc_v_title contains 'opc-' -%}{%- assign tp_rc_v_aus = true -%}{%- endif -%}
-      {%- if tp_rc_ohne_raum -%}
-        {%- if variant.options contains 'Wunschmaß' or variant.options contains 'Wunschmass' -%}{%- assign tp_rc_v_aus = true -%}{%- endif -%}
-      {%- endif -%}
-      {%- unless tp_rc_v_aus -%}
-        {%- capture tp_rc_v_farbnummer -%}{% render 'tp-farbe-daten', variant: variant, product: product, feld: 'nummer' %}{%- endcapture -%}
-        {%- capture tp_rc_v_farbe_intern -%}{% render 'tp-farbe-daten', variant: variant, product: product, feld: 'intern' %}{%- endcapture -%}
-        {
-          "id": {{ variant.id | json }},
-          "farbnummer": {{ tp_rc_v_farbnummer | strip | json }},
-          "farbe_intern": {{ tp_rc_v_farbe_intern | strip | json }},
-          "price": {{ variant.price | json }},
-          "compare_at_price": {% if tp_rc_rabatt == 'ja' %}{{ variant.compare_at_price | default: 0 | json }}{% else %}0{% endif %},
-          "uvp_cent": {{ variant.compare_at_price | default: 0 | times: tp_rc_uvp_spar | json }},
-          "available": {{ variant.available | json }},
-          {%- comment -%}
-            Zwei Saetze nebeneinander, bewusst. service.* gehoert zu diesem
-            Zweig und faellt geschlossen aus (nur exakt "Verfuegbar" zaehlt),
-            lieferant.* steht seit #229 live und faellt offen aus (fehlendes
-            Feld = erlaubt). Welches Modell gilt, entscheidet der Inhaber -
-            bis dahin nimmt hier niemand dem anderen die Grundlage weg.
-          {%- endcomment -%}
-          "raummass": {{ variant.metafields.service.raummass.value | default: '' | json }},
-          "einfassen": {{ variant.metafields.service.einfassen.value | default: '' | json }},
-          {%- comment -%}
-            Nur ein ausdrueckliches false schaltet den Dienst ab. Ein fehlendes
-            Metafeld liefert nil und wird unten zu true - so bleibt jedes noch
-            nicht erfasste Produkt unveraendert.
-          {%- endcomment -%}
-          "wunschmass": {% if variant.metafields.lieferant.wunschmass.value == false %}false{% else %}true{% endif %},
-          "kettelung": {% if variant.metafields.lieferant.kettelung.value == false %}false{% else %}true{% endif %},
-          "options": {{ variant.options | json }}
-        },
-      {%- endunless -%}
-    {%- endfor -%}
-    null
-  ]
-}
-</script>
-
+  endif
+-%}
+{%- comment -%}
+  Die Gestaltung steht vor dem Markup (CLS, 2026-12-07): stand sie dahinter,
+  malte der Browser den Rechner beim Streamen erst ungestaltet (Beratung
+  rund 800 px hoch, Knopf 21 px) und sprang danach in die Endform.
+{%- endcomment -%}
 <style>
   .tp-rwc-{{ tp_rc_id }} {
     --tp-rwc-ink: var(--color-foreground, #15171a);
@@ -1439,6 +777,716 @@
     .tp-rwc-{{ tp_rc_id }} .tp-rwc-input-wrap { max-width: none; }
   }
 </style>
+
+{%- comment -%}
+  data-tp-breite / data-tp-laenge: das Stueck fuer die klebende Kaufleiste
+  (assets/sticky-add-to-cart.js), gesetzt von calculate(). Leer heisst noch
+  offen - die Leiste zeigt dann nicht die Startvariante.
+{%- endcomment -%}
+<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
+
+  {%- comment -%}
+    Faehrt eine Farbe nur noch ueber den Zweitlieferanten, gibt es dafuer
+    keinen Zuschnitt. Der Rechner verschwindet dann samt Button; der Hinweis
+    unten sagt, was stattdessen geht. Fehlt das Metafeld, bleibt alles wie
+    bisher sichtbar - ein unbekannter Zustand darf nichts wegnehmen.
+  {%- endcomment -%}
+  <p class="tp-rwc-service-hint" data-service-hint hidden></p>
+
+  {%- comment -%}
+    Die fruehere Kurzanleitung ("Farbe waehlen -> Mass eingeben -> ...") ist
+    entfallen: die nummerierten Schritte zeigen den Weg selbst (Inhaber
+    2026-09-22, Kaufstrecke kuerzen).
+  {%- endcomment -%}
+
+  {%- comment -%}
+    K3 (Design-Runde 3): "Zuschnitt und Masse" als ein Abschnitt ohne
+    Schrittnummern. Oben die Art als zwei Karten (Preis, Streichpreis, eine
+    Zeile), darunter Breite und Laenge in einer Zeile. Die Raummass-Karte
+    erscheint weiterhin nur, wenn die gewaehlte Farbe eine bestellbare
+    "Wunschmaß"-Variante hat (syncArtUi). Gemessen wird immer in cm - der
+    cm/m-Umschalter ist entfallen; eine mitgetippte Einheit ("3,5 m") liest
+    ART.parseMass trotzdem richtig.
+    Shopvergleich 2026-10-15 (w-096 E): wieder nummerierte Schritte - 1 Farbe
+    (Block tp-step vor dem Rechner), 2 Zuschnitt, 3 Breite und Laenge,
+    4 Zubehoer. Die Zahlen setzt renumberSteps() nach dem, was sichtbar ist:
+    ohne Raummass-Variante entfaellt "Zuschnitt", ohne Farbwahl beginnt es bei 1.
+    Die Ueberschriften stehen deshalb in [data-art-field], [data-length-step]
+    und [data-zubehoer]. Der Raummass-Helfer steht unter "Breite und Laenge",
+    weil er genau diese Felder befuellt.
+  {%- endcomment -%}
+  <div class="tp-rwc-field" data-art-field data-rwc-body{% unless tp_rc_raum_start %} hidden{% endunless %}>
+    {% render 'tp-step-heading', number: 2, label: 'Zuschnitt' %}
+    <div class="tp-rwc-art" role="radiogroup" aria-label="Art des Zuschnitts">
+      <input type="radio" id="tp-rwc-art-m-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="meter" checked>
+      <label class="tp-rwc-art-card" for="tp-rwc-art-m-{{ tp_rc_id }}">
+        <span class="tp-rwc-art-text">
+          <span class="tp-rwc-art-title" data-art-title-meter>Meterware{% if tp_rc_raum_start %}<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span>{% endif %}</span>
+          <span class="tp-rwc-art-sub" data-art-sub-meter>volle Rollenbreite</span>
+        </span>
+      </label>
+      <input type="radio" id="tp-rwc-art-r-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="raum">
+      <label class="tp-rwc-art-card" for="tp-rwc-art-r-{{ tp_rc_id }}" data-art-card-raum{% unless tp_rc_raum_start %} hidden{% endunless %}>
+        <span class="tp-rwc-art-text">
+          <span class="tp-rwc-art-title" data-art-title-raum>Raummaß{% if tp_rc_raum_start %}<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span>{% endif %}</span>
+          <span class="tp-rwc-art-sub" data-art-sub-raum>eigene Breite, zentimetergenau</span>
+        </span>
+      </label>
+    </div>
+  </div>
+
+  <div class="tp-rwc-schritt" data-length-step data-rwc-body>
+    {% render 'tp-step-heading', number: 3, label: 'Breite und Länge' %}
+  </div>
+  {%- comment -%}
+    Raummass-Helfer (Inhaber 2026-10-02): Raummasse eingeben, Bestellmass mit
+    oder ohne Zugabe uebernehmen. Befuellt nur die Felder unten.
+    Produkte mit Tag "ohne-raummass" zeigen ihn nur nach einer gueltigen
+    Finder-Uebergabe fuer Meterware. Wunschmass bleibt ausgeschlossen.
+  {%- endcomment -%}
+  {%- liquid
+    assign tp_rc_helfer = true
+    if block.settings.raummass_helfer == false
+      assign tp_rc_helfer = false
+    endif
+  -%}
+  {%- if tp_rc_helfer -%}
+    <div data-rwc-body>{% render 'tp-raummass', art: 'rolle', id: tp_rc_id, muster: tp_rc_dielen, nur_finder: tp_rc_ohne_raum %}</div>
+  {%- endif -%}
+
+  <div class="tp-rwc-masse" data-rwc-body>
+  <div class="tp-rwc-field" data-width-field>
+    <span class="tp-rwc-label" data-width-label>Rollenbreite</span>
+    <div class="tp-rwc-seg tp-rwc-seg--width" role="radiogroup" aria-label="Rollenbreite" data-width-seg></div>
+  </div>
+
+  <div class="tp-rwc-field tp-rwc-wunsch" data-wunsch-box hidden>
+    {%- comment -%}
+      Rundgang 2026-10-26 (#56): Das Feld heisst nach dem, was geschnitten wird.
+      "Raumbreite" stand hier und im Raummasse-Helfer darueber fuer zwei
+      verschiedene Masse - wer das Zimmermass eintrug, bekam ein Stueck ohne
+      Zugabe. Die Warenkorb-Property bleibt "Ihre Breite".
+    {%- endcomment -%}
+    <label class="tp-rwc-label" for="tp-rwc-wb-{{ tp_rc_id }}">Breite des Stücks (Bestellmaß)</label>
+    <div class="tp-rwc-input-wrap">
+      <input type="text" id="tp-rwc-wb-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" autocomplete="off" placeholder="z. B. 250" aria-describedby="tp-rwc-wb-grenze-{{ tp_rc_id }} tp-rwc-wb-echo-{{ tp_rc_id }} tp-rwc-wb-error-{{ tp_rc_id }} tp-rwc-wb-zugabe-{{ tp_rc_id }}" data-wunsch-input>
+      <span class="tp-rwc-unit" data-mass-unit>cm</span>
+    </div>
+    <p class="tp-rwc-note" id="tp-rwc-wb-grenze-{{ tp_rc_id }}" data-wunsch-hint></p>
+    <p class="tp-rwc-note tp-rwc-note-mess" id="tp-rwc-wb-zugabe-{{ tp_rc_id }}">Zimmermaß gemessen? Breite und Länge je etwa 10&nbsp;cm zugeben{% if tp_rc_helfer %} – oder oben „Raummaße eingeben“ nutzen{% endif %}.</p>
+    <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-wb-echo-{{ tp_rc_id }}" data-wunsch-echo hidden></p>
+    <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-wb-error-{{ tp_rc_id }}" data-wunsch-error hidden></p>
+  </div>
+
+  <div class="tp-rwc-mode-panel" data-mode-panel="length">
+    <div class="tp-rwc-field">
+      <label class="tp-rwc-label" for="tp-rwc-len-{{ tp_rc_id }}">Länge des Stücks</label>
+      <div class="tp-rwc-input-wrap">
+        <input
+          type="text"
+          id="tp-rwc-len-{{ tp_rc_id }}"
+          name="laenge"
+          class="tp-rwc-input tp-rwc-input--length"
+          inputmode="decimal"
+          autocomplete="off"
+          placeholder="z. B. 400"
+          aria-describedby="tp-rwc-len-echo-{{ tp_rc_id }}"
+          data-length-input>
+        <span class="tp-rwc-unit" data-mass-unit>cm</span>
+      </div>
+      <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-len-echo-{{ tp_rc_id }}" data-length-echo hidden></p>
+      {%- comment -%}
+        Shop Next Level, Paket 7: Klick auf den Kaufknopf ohne Laenge. Die
+        Meldung steht am Feld selbst - am Handy liegt die Zeile unter dem
+        Knopf nach dem Sprung zum Feld ausserhalb des Bildes. Nur Anzeige:
+        der Klick-Handler blendet sie ein, jede Eingabe wieder aus.
+      {%- endcomment -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-leer-{{ tp_rc_id }}" data-error-leer hidden>Bitte Länge in cm eingeben – z.&nbsp;B.&nbsp;400.</p>
+      {%- if tp_rc_bestand_gefuehrt -%}
+        <p class="tp-rwc-note" data-rollbestand>
+          {%- if tp_rc_max_laenge_cm >= 100 -%}
+            {%- capture tp_rc_max_laenge_m -%}{%- render 'tp-meter-de', cm: tp_rc_max_laenge_cm -%}{%- endcapture -%}
+            Aktuell bis {{ tp_rc_max_laenge_m | strip }} m Länge bei voller Rollenbreite verfügbar.
+          {%- elsif tp_rc_max_laenge_cm > 0 -%}
+            Restlänge unter 1 m – bitte fragen Sie im Laden an.
+          {%- else -%}
+            Dieser Sonderposten ist ausverkauft.
+          {%- endif -%}
+        </p>
+      {%- endif -%}
+      {%- if tp_rc_min_laenge_cm > 0 -%}
+        <p class="tp-rwc-note" data-mindest-hint>Mindestbestellmenge: {{ tp_rc_min_laenge_m }} m Länge. Kürzere Längen liefern und berechnen wir mit {{ tp_rc_min_laenge_m }} m.</p>
+      {%- endif -%}
+      {%- comment -%}
+        Excellence 2027, Paket C: Die Meldung nennt Feld und erlaubten Bereich
+        (vorher nur "Mindestlaenge 100 cm" - wer "3,5" fuer Meter tippte, erfuhr
+        nicht, dass cm gemeint sind). Feste IDs: snippets/tp-formular haengt den
+        jeweils sichtbaren Fehler per aria-describedby ans Feld und sagt ihn an.
+      {%- endcomment -%}
+      {%- capture tp_rc_grenze_max -%}{%- if tp_rc_max_laenge_cm >= 100 -%}{%- render 'tp-meter-de', cm: tp_rc_max_laenge_cm -%}{%- endif -%}{%- endcapture -%}
+      {%- assign tp_rc_grenze_max = tp_rc_grenze_max | strip -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-min-{{ tp_rc_id }}" data-error-min hidden>Länge {% if tp_rc_grenze_max != blank %}zwischen{% else %}mindestens{% endif %} {% if tp_rc_min_laenge_cm > 0 %}{{ tp_rc_min_laenge_m }} m{% else %}100 cm{% endif %}{% if tp_rc_grenze_max != blank %} und {{ tp_rc_grenze_max }} m{% endif %}. Bitte in cm – z. B. 350 für 3,5 m.</p>
+      {%- comment -%}
+        Das Attribut heisst noch data-error-comma, meldet aber jede nicht
+        lesbare Angabe (Buchstaben, zwei Kommas, Minus).
+      {%- endcomment -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-format-{{ tp_rc_id }}" data-error-comma hidden>Bitte nur eine Zahl in cm eingeben – zum Beispiel 350.</p>
+      {%- comment -%}
+        Der Bestand wird bei Rollenware nicht getrackt, Shopify nimmt also jede
+        Menge an. Ohne Obergrenze landete ein Vertipper (4000 statt 400)
+        kommentarlos als Bestellung ueber mehrere hundert Quadratmeter im
+        Warenkorb. Darueber wird beraten statt blockiert.
+      {%- endcomment -%}
+      <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-len-max-{{ tp_rc_id }}" data-error-max hidden></p>
+      {%- comment -%}
+        Bahnen aus dem Raummass-Helfer (z. B. 2 x 200 x 560 statt 1 x 400 x 560):
+        eine Warenkorbzeile ueber die Gesamtlaenge, Vermerk "Zuschnitt" fuer
+        den Zuschnitt in einzelne Rollen. Verschwindet, sobald Breite, Laenge
+        oder Art nicht mehr dazu passen.
+      {%- endcomment -%}
+      <p class="tp-rwc-note tp-rwc-bahnen" data-bahnen-hint hidden></p>
+    </div>
+  </div>
+  </div>
+
+  <p class="tp-rwc-note tp-rwc-note-tipp" data-meter-tipp hidden data-rwc-body></p>
+
+  <p class="tp-rwc-note tp-rwc-note-error" data-error-stock hidden></p>
+
+  {%- comment -%}
+    K4: Zubehoer als sichtbarer Abschnitt direkt unter den Massen. Jede
+    Zeile ist eine Checkbox mit dem fuer dieses Stueck berechneten Preis
+    (Fussleiste: Umfang, Haftunterlage: Bahnen x Laenge). "Mehr dazu" ist ein
+    Tooltip statt eines aufklappenden Absatzes. Sichtbar nur, wenn der Rechner
+    fuer diese Farbe mindestens einen Zusatz anbietet (updateExtras).
+  {%- endcomment -%}
+  {%- if tp_rc_leiste != blank or tp_rc_haft != blank or tp_rc_holz != blank -%}
+    <div class="tp-rwc-zubehoer" id="tp-rwc-extras-{{ tp_rc_id }}" data-zubehoer hidden data-rwc-body>
+      <div class="tp-step-heading tp-rwc-zubehoer__kopf">
+        <span class="tp-step-heading__number">4</span>
+        <span class="tp-step-heading__label">Zubehör</span>
+        <span class="tp-rwc-zubehoer__optional">(optional)</span>
+      </div>
+      {%- if tp_rc_leiste != blank -%}
+        <div class="tp-rwc-extra" data-extra="leiste" hidden>
+          <label class="tp-rwc-karte">
+            <input type="checkbox" data-leiste-an>
+            <span class="tp-rwc-karte-text">
+              <b>Passende Fußleiste, gekettelt</b>
+              <span class="tp-rwc-karte-unter"><small data-leiste-umfang></small> <span class="tp-rwc-tip"> <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-l-{{ tp_rc_id }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg><span class="visually-hidden">Mehr dazu</span></button> <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-l-{{ tp_rc_id }}">Aus Ihrem Teppichboden fertigen wir eine gekettelte Fußleiste in Ihrer Höhe. Dafür schneiden wir Streifen quer über die ganze Rolle, deshalb fertigen und berechnen wir in ganzen Streifen. Der Meterpreis enthält das Material. {{ 'tp_roll_context.skirting_basis' | t }}</span> </span></span>
+            </span>
+            <span class="tp-rwc-karte-preis" data-leiste-preis></span>
+          </label>
+          <div class="tp-rwc-extra-felder" data-leiste-felder hidden>
+            <div>
+              <label class="tp-rwc-label" for="tp-rwc-lh-{{ tp_rc_id }}">Höhe</label>
+              <select id="tp-rwc-lh-{{ tp_rc_id }}" class="tp-rwc-select" data-leiste-hoehe></select>
+            </div>
+            <div>
+              <label class="tp-rwc-label" for="tp-rwc-lm-{{ tp_rc_id }}" data-leiste-meter-label data-label-stueck="{{ 'tp_roll_context.length_label' | t | escape }}" data-label-raum="{{ 'tp_roll_context.room_perimeter_label' | t | escape }}">{{ 'tp_roll_context.length_label' | t }}</label>
+              <div class="tp-rwc-input-wrap">
+                <input type="number" id="tp-rwc-lm-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" min="0.5" step="0.1" placeholder="z. B. 18,5" data-leiste-meter>
+                <span class="tp-rwc-unit">m</span>
+              </div>
+            </div>
+            <p class="tp-rwc-note" data-leiste-raumhinweis hidden>{{ 'tp_roll_context.room_perimeter_hint' | t }}</p>
+            <p class="tp-rwc-note" data-leiste-hint></p>
+          </div>
+        </div>
+      {%- endif -%}
+      {%- if tp_rc_haft != blank -%}
+        <div class="tp-rwc-extra" data-extra="haft" hidden>
+          <label class="tp-rwc-karte">
+            <input type="checkbox" data-haft-an>
+            <span class="tp-rwc-karte-text">
+              <b>Haftunterlage (Antirutsch)</b>
+              <span class="tp-rwc-karte-unter"><small data-haft-hint></small> <span class="tp-rwc-tip"> <button type="button" class="tp-rwc-tip__knopf" aria-describedby="tp-rwc-tip-h-{{ tp_rc_id }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg><span class="visually-hidden">Mehr dazu</span></button> <span class="tp-rwc-tip__text" role="tooltip" id="tp-rwc-tip-h-{{ tp_rc_id }}" data-haft-text>Wird unter dem Teppichboden ausgelegt und hält ihn auf glatten Böden an Ort und Stelle – ohne den Untergrund zu verkleben. Mit der Schere zuschneidbar.</span> </span></span>
+            </span>
+            <span class="tp-rwc-karte-preis" data-haft-preis></span>
+          </label>
+          <p class="tp-rwc-note" data-haft-basis hidden>{{ 'tp_roll_context.underlay_basis' | t }}</p>
+        </div>
+      {%- endif -%}
+      {%- if tp_rc_holz != blank -%}
+        <div class="tp-rwc-extra" data-extra="holz" hidden>
+          <label class="tp-rwc-karte">
+            <input type="checkbox" data-holz-an>
+            <span class="tp-rwc-karte-text">
+              <b>Sockelleiste aus Echtholzfurnier, 60 mm hoch</b>
+              <small data-holz-hint>16 × 60 mm · Verkauf in ganzen Leisten</small>
+            </span>
+            <span class="tp-rwc-karte-preis" data-holz-preis></span>
+          </label>
+          <div class="tp-rwc-extra-felder" data-holz-felder hidden>
+            <div>
+              <label class="tp-rwc-label" for="tp-rwc-hm-{{ tp_rc_id }}">Benötigte Länge in Metern</label>
+              <div class="tp-rwc-input-wrap">
+                <input type="text" id="tp-rwc-hm-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" placeholder="z. B. 18,5" data-holz-meter>
+                <span class="tp-rwc-unit">m</span>
+              </div>
+            </div>
+            <div>
+              <label class="tp-rwc-label" for="tp-rwc-hv-{{ tp_rc_id }}">Farbe der Sockelleiste</label>
+              <select id="tp-rwc-hv-{{ tp_rc_id }}" class="tp-rwc-select" data-holz-variante>
+                <option value="">Bitte Farbe wählen</option>
+                {% for tp_rc_hv in tp_rc_holz.variants %}
+                  {% if tp_rc_hv.available %}<option value="{{ tp_rc_hv.id }}">{{ tp_rc_hv.title | escape }}</option>{% endif %}
+                {% endfor %}
+              </select>
+            </div>
+            <p class="tp-rwc-note" data-holz-ergebnis></p>
+          </div>
+        </div>
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+
+  {%- comment -%}
+    Reihenfolge der Kaufstrecke (Inhaberauftrag 2026-09-21): nach den Massen
+    sofort Preis und Kaufknopf. Visualisierer, Zusatzoptionen, Vertrauenszeile,
+    Lieferhinweis und Beratung folgen darunter - alles bleibt erhalten, nur
+    nichts davon steht mehr zwischen Mass und Kauf. Das JS findet alle Teile
+    ueber data-Attribute, die Reihenfolge im Markup spielt fuer die Rechnung
+    keine Rolle.
+  {%- endcomment -%}
+  {%- comment -%}
+    K5: Live-Zusammenfassung - Teppich (m2 x Preis), gewaehltes Zubehoer,
+    Gesamt. Alle Zeilen kommen aus derselben Rechnung wie die Summe
+    (calculate/updateExtras); hier wird nichts neu gerechnet. Das fruehere
+    Preisbeispiel vor der ersten Eingabe ist entfallen.
+  {%- endcomment -%}
+  <div class="tp-rwc-calc" aria-live="polite" data-calc hidden data-rwc-body>
+    <div class="tp-rwc-calc-formula" hidden>
+      <div class="tp-rwc-calc-step" data-formula-area>– cm × – cm = –</div>
+      <div class="tp-rwc-calc-step" data-formula-price>–</div>
+      <div class="tp-rwc-calc-extras" data-formula-extras hidden></div>
+    </div>
+    <dl class="tp-rwc-summe" data-summe-zeilen></dl>
+    <p class="tp-rwc-uvp-ersparnis" data-uvp-ersparnis hidden></p>
+    <p class="tp-rwc-calc-round" data-formula-round hidden></p>
+    <div class="tp-rwc-calc-total">
+      <span class="tp-rwc-calc-total-label">Gesamt</span>
+      <span class="tp-rwc-calc-total-value" data-total>–</span>
+    </div>
+  </div>
+
+
+  {%- comment -%}
+    Der Button bleibt bis zur ersten gueltigen Laenge komplett verborgen. Ein
+    ausgegrauter "Laenge eingeben"-Button wirkte vorher wie eine defekte
+    Funktion. calculate() blendet ihn ein, sobald Laenge und Variante passen.
+  {%- endcomment -%}
+  {%- comment -%}
+    Vertrauenszeile direkt am Kaufbutton - die drei Punkte, die beim Zuschnitt
+    die Kaufangst nehmen: vorher anfassen, keine Versandkosten, jemand am
+    Telefon. Die 50-Euro-Schwelle steht genauso in Topbar, Warenkorb und
+    tp-service-links; sie darf nur gemeinsam mit denen geaendert werden.
+  {%- endcomment -%}
+
+  {%- comment -%}
+    Lieferart am Kaufbutton. Rollenware geht per Spedition - das ist die Frage,
+    die sonst erst im Warenkorb auftaucht ("wie kommt eine 4 m breite Rolle zu
+    mir?"). Eine Lieferzeit in Tagen steht hier bewusst NICHT: die pflegt
+    tp-service-links als Block-Einstellung, und eine zweite, hart verdrahtete
+    Zahl im Theme waere genau die Sorte Angabe, die still veraltet.
+
+    Verlegeservice und Aufmass bleiben in der Section product_service_rolle
+    unter dem Produkt (PR #278 hat sie bewusst dorthin verlegt, um den oberen
+    Kaufbereich schlank zu halten). Hier steht nur der Verweis darauf - das
+    haelt den Kaufbereich kompakt und beantwortet die Frage trotzdem.
+  {%- endcomment -%}
+
+
+  {%- comment -%}
+    Der Button bleibt sichtbar und anklickbar, auch solange Breite oder Laenge
+    fehlen. Vorher verschwand er (cta.hidden = cta.disabled) - der Kunde sah an
+    der Stelle nichts und hatte keinen Anhaltspunkt, was noch fehlt. Ein echtes
+    disabled waere genauso stumm: ein Klick darauf loest kein Event aus. Statt
+    dessen traegt er aria-disabled und meldet beim Klick, welches Feld fehlt.
+  {%- endcomment -%}
+  {%- comment -%}
+    Widerrufs-Hinweis auf Wunsch des Inhabers (2026-10-02) standardmaessig
+    aus - schreckte Kunden ab. Pflichtinformation nach Art. 246a EGBGB,
+    Risiko bewusst getragen; per Block-Einstellung wieder einschaltbar.
+  {%- endcomment -%}
+  {%- if block.settings.widerruf_hinweis -%}
+    {% render 'tp-widerruf-massanfertigung', art: 'zuschnitt', extra_attributes: 'data-rwc-body' %}
+  {%- endif -%}
+  <button type="button" class="tp-rwc-cta is-incomplete" data-cta data-add-to-cart aria-disabled="true" data-rwc-body>In den Warenkorb</button>
+  {%- comment -%}
+    K6: Der Knopf heisst immer "In den Warenkorb". Solange etwas fehlt, ist er
+    sichtbar gedaempft (aria-disabled, weiter fokussierbar) und die Zeile
+    darunter sagt, was fehlt - nicht erst nach dem Klick.
+  {%- endcomment -%}
+  <p class="tp-rwc-note tp-rwc-cta-hint" data-cta-hint data-tel="{{ settings.tp_vs_telefon | strip | escape }}" aria-live="polite" data-rwc-body>Bitte Länge eingeben</p>
+  <a href="{{ routes.cart_url }}" class="tp-rwc-cart-link" data-cart-link hidden>Warenkorb ansehen</a>
+
+  {%- comment -%}
+    K7: Muster als Outline-Knopf direkt unter dem Kauf, mit dem Namen der
+    gewaehlten Farbe. Ziel allein aus snippets/tp-musteroption; die
+    Beschriftung ist eine Block-Einstellung, {farbe} setzt das Skript bei
+    jedem Farbwechsel neu ein.
+  {%- endcomment -%}
+  {%- liquid
+    capture tp_rc_muster_url
+      render 'tp-musteroption', product: product
+    endcapture
+    assign tp_rc_muster_url = tp_rc_muster_url | strip
+    assign tp_rc_muster_vorlage = block.settings.muster_label | default: 'Kostenloses Muster in {farbe}'
+    assign tp_rc_muster_ohne_farbe = block.settings.muster_label_ohne_farbe | default: 'Kostenloses Muster bestellen'
+    # Farbe = erste Option, die nicht die Breite ist. Vinyl von der Rolle hat
+    # oft nur "Breite" - frueher stand dann "Kostenloses Muster in 200 cm" im
+    # Knopf. Ohne Farboption greift der Tag "farbe: ..." wie bei Default Title;
+    # der Tag ist Filterschreibweise ("gruen"), deshalb laeuft er durch
+    # tp-color-label-mapping (Gruen -> Gruen mit Umlaut). Ist gar keine Farbe
+    # bekannt (Restrollen ohne Tag), steht die zweite Beschriftung ohne {farbe}
+    # im Knopf - vorher ein haengendes "Kostenloses Muster in".
+    assign tp_rc_start_farbe = 'Default Title'
+    assign tp_rc_start_variante = product.selected_or_first_available_variant
+    for tp_rc_opt in product.options_with_values
+      assign tp_rc_opt_name = tp_rc_opt.name | downcase | strip
+      unless tp_rc_opt_name contains 'breite'
+        assign tp_rc_start_farbe = tp_rc_start_variante.options[forloop.index0]
+        break
+      endunless
+    endfor
+    if tp_rc_start_farbe == 'Default Title' or tp_rc_start_farbe == blank
+      assign tp_rc_start_farbe = ''
+      for tp_rc_tag in product.tags
+        assign tp_rc_tag_anfang = tp_rc_tag | slice: 0, 7 | downcase
+        if tp_rc_tag_anfang == 'farbe: '
+          assign tp_rc_start_farbe = tp_rc_tag | slice: 7, 1000 | strip | capitalize
+          break
+        endif
+      endfor
+      if tp_rc_start_farbe != blank
+        capture tp_rc_start_farbe
+          render 'tp-color-label-mapping', filter_label: 'Farbe', value_label: tp_rc_start_farbe
+        endcapture
+        assign tp_rc_start_farbe = tp_rc_start_farbe | strip
+      endif
+    endif
+    assign tp_rc_muster_platzhalter = '{farbe}'
+    if tp_rc_start_farbe == blank
+      assign tp_rc_muster_text = tp_rc_muster_ohne_farbe
+    else
+      assign tp_rc_muster_text = tp_rc_muster_vorlage | replace: tp_rc_muster_platzhalter, tp_rc_start_farbe
+    endif
+    assign tp_rc_muster_farbe = tp_rc_start_farbe | url_encode
+    # Ohne Muster (Tag ohne-muster, zubehoer) liefert tp-musteroption nichts -
+    # dann nichts anhaengen, sonst entsteht ein Knopf mit kaputtem Link: das
+    # relative "&farbe=130 cm" wurde zu /products/&farbe=130+cm (bis 09.10.
+    # bei Google als 404). Wie tp-muster-cta und tp-card-actions nur an eine
+    # Adresse mit ?produkt= anhaengen, nie an /pages/muster ohne Fragezeichen.
+    if tp_rc_muster_url contains '?produkt='
+      assign tp_rc_muster_url = tp_rc_muster_url | append: '&farbe=' | append: tp_rc_muster_farbe
+    endif
+    # Vinyl-Muster hoechstens 2 je Bestellung (snippets/tp-muster-grenze):
+    # "vinyl" = Hinweis unter dem Knopf, "voll" = Knopf deaktiviert.
+    capture tp_rc_muster_grenze
+      render 'tp-muster-grenze', product: product
+    endcapture
+    assign tp_rc_muster_grenze = tp_rc_muster_grenze | strip
+  -%}
+  {%- if block.settings.muster_anzeigen and tp_rc_muster_url != blank -%}
+    {%- comment -%}
+      Vinyl: beide Zustaende stehen im HTML, assets/tp-muster-grenze.js schaltet
+      nach Warenkorb-Aenderungen (Drawer, Zurueck-Knopf) um, ohne Neuladen.
+    {%- endcomment -%}
+    <div{% if tp_rc_muster_grenze != blank %} data-tp-muster-grenze="{{ tp_rc_muster_grenze }}"{% endif %} data-rwc-body>
+      <a class="tp-rwc-muster" href="{{ tp_rc_muster_url }}" data-muster-link data-muster-vorlage="{{ tp_rc_muster_vorlage | escape }}" data-muster-fallback-farbe="{{ tp_rc_start_farbe | escape }}" data-muster-ohne-farbe="{{ tp_rc_muster_ohne_farbe | escape }}"{% if tp_rc_muster_grenze != blank %} data-tp-mg-offen{% endif %}{% if tp_rc_muster_grenze == 'voll' %} hidden{% endif %}>
+        {{- tp_rc_muster_text | escape -}}
+      </a>
+      {%- comment -%} Muster dieser Farbe im Musterlager: sofort lieferbar (09.11.2026, snippets/tp-muster-lager) {%- endcomment -%}
+      {%- render 'tp-muster-lager', product: product -%}
+      {%- comment -%} Paket D: Musterangebot in einem Satz (Anzahl, Groesse, Versand); Vinyl hat die Grenzzeile darunter {%- endcomment -%}
+      {%- render 'tp-muster-satz', product: product, grenze: tp_rc_muster_grenze -%}
+      {%- if tp_rc_muster_grenze != blank -%}
+        <p class="tp-rwc-muster-grenze" data-tp-mg-offen{% if tp_rc_muster_grenze == 'voll' %} hidden{% endif %}>Kostenlos, höchstens 2 Vinyl-Muster je Bestellung</p>
+        <button class="tp-rwc-muster" type="button" disabled aria-describedby="tp-rwc-muster-grenze-{{ tp_rc_id }}" data-tp-mg-voll{% unless tp_rc_muster_grenze == 'voll' %} hidden{% endunless %}>
+          {{- tp_rc_muster_text | escape -}}
+        </button>
+        <p class="tp-rwc-muster-grenze tp-rwc-muster-grenze--voll" id="tp-rwc-muster-grenze-{{ tp_rc_id }}" data-tp-mg-voll{% unless tp_rc_muster_grenze == 'voll' %} hidden{% endunless %}>
+          2 von 2 Vinyl-Mustern im Warenkorb – mehr sind je Bestellung nicht möglich. <a href="{{ routes.cart_url }}">Zum Warenkorb</a>
+        </p>
+        <script src="{{ 'tp-muster-grenze.js' | asset_url }}" defer></script>
+      {%- endif -%}
+      {%- comment -%} Geduld-Hinweis, voruebergehend und abschaltbar (TP Versand, snippets/tp-muster-hinweis); auf Rollenware ist tp-muster-cta abgeschaltet {%- endcomment -%}
+      {%- render 'tp-muster-hinweis', kontext: 'produkt' -%}
+    </div>
+  {%- endif -%}
+
+  {%- comment -%}
+    Kaufbereich als Stichpunkte (Inhaber 2026-12-06, Vergleich mit zwei
+    Wettbewerbern am iPhone: "zu viel Text"). Unter Kaufknopf und Muster steht
+    eine Liste mit Haekchen statt der zwei Infozeilen und des Verlegungs-
+    Absatzes - auch die Lieferzeit, die seit 04.12. ueber dem Knopf stand
+    (Inhaber: "alles als Haekchen unten"). Quellen unveraendert: Lieferzeit
+    snippets/tp-lieferzeit, Versandschwelle tp_versand_frei_ab, Aktion
+    snippets/tp-aktion-laufend, Abholung/Zahlung snippets/tp-zahlung-abholung,
+    Verlegung wie bisher nur bei tp-vs-berechtigt und ohne laufende Aktion mit
+    dem Kostenlos-Satz. Die Masse haengt das Skript beim Klick an
+    (data-rwc-verlegung).
+  {%- endcomment -%}
+  {%- liquid
+    capture tp_rc_vs
+      render 'tp-vs-berechtigt', product: product
+    endcapture
+    capture tp_rc_vs_aktion
+      render 'tp-aktion-aktiv', product: product
+    endcapture
+  -%}
+  <ul class="tp-rwc-haken" role="list" data-rwc-body>
+    {%- comment -%} Lieferzeit samt voraussichtlichem Datum, Quelle siehe snippets/tp-lieferzeit (#165) {%- endcomment -%}
+    <li>{%- render 'tp-lieferzeit', text: block.settings.lieferzeit, product: product, kontext: 'rechner' -%}
+      {%- if product.tags contains 'sonderposten' -%}<span class="tp-rwc-haken__zusatz">Versand per Paketdienst oder Spedition je nach Maß</span>
+      {%- else -%}<span class="tp-rwc-haken__zusatz">Spedition frei Bordsteinkante</span>{%- endif -%}</li>
+    {%- if settings.tp_versand_frei_ab != blank -%}<li><b>Versandkostenfrei</b> ab {{ settings.tp_versand_frei_ab }}&nbsp;€</li>{%- endif -%}
+    {%- if tp_rc_aktion_prozent > 0 -%}<li class="tp-rwc-haken__aktion">Aktion −{{ tp_rc_aktion_prozent }}&nbsp;% bis {{ tp_rc_aktion_ende }}</li>{%- endif -%}
+    {%- comment -%} Paket D: Restposten liegen bei uns im Geschaeft (snippets/tp-rest-im-laden) {%- endcomment -%}
+    {%- render 'tp-rest-im-laden', product: product -%}
+    {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
+    {%- if tp_rc_vs contains 'ja' -%}
+      <li class="tp-rwc-verlegung">
+        <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %}</span>
+        {%- render 'tp-verlege-schritte' -%}
+        <a class="tp-rwc-haken__link" href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>Verlegung anfragen</a>
+      </li>
+    {%- endif -%}
+  </ul>
+
+  {%- comment -%}
+    Individuelles Angebot (Inhaber 2026-12-06, Vorbild ein Wettbewerber):
+    erscheint erst ab 25 m² berechneter Flaeche (calculate(), ANGEBOT_AB_QM),
+    damit kleine Kaeufe ruhig bleiben. Kein neues Formular (Inhaber
+    2026-09-16), sondern die Kontaktseite mit thema=angebot; Produkt und
+    Masse gehen wie bei der Verlegung mit.
+  {%- endcomment -%}
+  <a class="tp-rwc-angebot" href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-angebot hidden>
+    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V3l18 18H3Z"/><path d="M7 17v-4l4 4H7Z"/></svg>
+    <span>
+      <b class="tp-rwc-angebot__titel">Größeres Projekt?</b>
+      <span class="tp-rwc-angebot__text">Wir erstellen Ihnen gern ein individuelles Angebot{% if tp_rc_vs contains 'ja' %} – auf Wunsch mit Verlegung{% endif %}.</span>
+      <span class="tp-rwc-angebot__link">Individuelles Angebot anfragen</span>
+    </span>
+  </a>
+
+
+
+  {%- comment -%}
+    Reihenfolge (Inhaber 2026-10-05): Farbe > Breite > Laenge > Zubehoer >
+    Preis > Visualisierer. Die Skizze steht deshalb unter Kaufknopf und
+    Warenkorb-Link; sie erscheint weiterhin erst nach gueltiger Laenge.
+    Die Skizze bleibt, steht aber eingeklappt - sie erklaert das Mass, ist
+    fuer den Kauf aber kein Schritt (Design-Runde 3). Beim Aufklappen wird
+    neu gezeichnet, weil die Buehne vorher keine Breite hat.
+  {%- endcomment -%}
+  {%- comment -%}
+    Bei Dielenoptik steht die Skizze offen und zeigt die Dielen entlang der
+    Laenge - die Laufrichtung entscheidet hier mit ueber die Rollenbreite.
+  {%- endcomment -%}
+  <details class="tp-rwc-skizze" data-draw hidden data-rwc-body{% if tp_rc_dielen %} open{% endif %}>
+    <summary>Skizze Ihres Stücks{% if tp_rc_dielen %} – mit Laufrichtung der Dielen{% endif %}</summary>
+  {%- if tp_rc_dielen -%}
+    <p class="tp-rwc-muster-hinweis">Die Dielen laufen immer entlang der Länge, also in der Richtung, in der wir von der Rolle abschneiden. Quer dazu liegt die Rollenbreite.</p>
+  {%- endif -%}
+  <figure class="tp-rwc-draw" aria-hidden="true">
+    <svg class="tp-rwc-rolle" viewBox="0 0 340 214" data-rolle-svg hidden></svg>
+    <div class="tp-rwc-stage" data-stage>
+      <div class="tp-rwc-piece{% if tp_rc_dielen %} tp-rwc-piece--dielen{% endif %}" data-piece>
+        {%- if tp_rc_dielen -%}<span class="tp-rwc-laufrichtung">↕ Laufrichtung</span>{%- endif -%}
+        <span class="tp-rwc-tag tp-rwc-tag-w" data-tag-width>–</span>
+        <span class="tp-rwc-tag tp-rwc-tag-l" data-tag-length>–</span>
+      </div>
+    </div>
+  </figure>
+  </details>
+
+
+
+
+
+
+  {%- comment -%}
+    Zweiter Weg neben dem Warenkorb (Inhaberentscheidung 2026-09-16:
+    Beratungstermin ja, Angebotsformular und Aufmassanfrage nein).
+
+    Warum er hier steht und nicht weiter unten: Wer bis zum Kaufknopf gescrollt
+    ist und dann doch nicht klickt, ist unsicher - ueber das Mass, die Farbe
+    oder darueber, ob der Belag zum Raum passt. Bisher endete der Kaufbereich
+    fuer diese Leute im Nichts; der einzige Zwischenschritt war die
+    Musterbestellung, und die beantwortet keine Frage, die man stellen moechte.
+
+    Bewusst kein Formular: Die Kontaktwege gibt es schon (Telefon, WhatsApp,
+    Kontaktseite), sie sind besetzt und beantwortet. Ein zusaetzliches Formular
+    waere ein neuer Eingang, der ueberwacht werden muesste - und ein
+    Versprechen ("wir melden uns in X Stunden"), das hier niemand gibt.
+
+    Nummern kommen aus den Theme-Einstellungen und nicht aus dem Text, damit
+    eine geaenderte Nummer nicht an einer Stelle stehen bleibt.
+  {%- endcomment -%}
+  {%- liquid
+    assign tp_rc_tel = settings.tp_vs_telefon | strip
+    assign tp_rc_wa = settings.tp_vs_whatsapp | strip
+    # Fuehrende 0 zu +49, wie in sections/tp-verlegeservice.liquid und wie es
+    # die Einstellung selbst ankuendigt. Ohne Landesvorwahl waehlt ein Handy im
+    # Ausland oder mit auslaendischer SIM nicht - und der Anruf ist genau der
+    # Weg, den dieser Abschnitt anbietet.
+    assign tp_rc_tel_href = tp_rc_tel | remove: ' ' | remove: '/' | remove: '-'
+    if tp_rc_tel_href.first == '0'
+      assign tp_rc_tel_href = tp_rc_tel_href | slice: 1, 30 | prepend: '+49'
+    endif
+  -%}
+  {%- comment -%}
+    K9: Eine Box am Ende des Kaufbereichs - Beratung (Telefon, WhatsApp) und
+    der Weg zum fertigen Teppich nach Mass. Ersetzt Beratungsbox und
+    "Lieber als fertigen Teppich nach Mass?". Die Einfass-Links erscheinen
+    weiterhin nur, wenn die gewaehlte Variante service.einfassen exakt
+    "Verfuegbar" traegt (updateEinfassChips).
+  {%- endcomment -%}
+  {%- if tp_rc_tel != blank or tp_rc_wa != blank -%}
+    <div class="tp-rwc-beratung" data-rwc-body>
+      {%- comment -%}
+        Inhaber 2026-09-28: keine Frage "Unsicher beim Mass?", kein
+        Liefertext, kein Link zum Teppich nach Mass - nur eine leise
+        Kontaktzeile, damit nichts vom Kauf wegfuehrt.
+      {%- endcomment -%}
+      {%- if tp_rc_tel != blank or tp_rc_wa != blank -%}
+      <div class="tp-rwc-beratung__wege">
+        {%- if tp_rc_tel != blank -%}
+          <a class="tp-rwc-beratung__weg" href="tel:{{ tp_rc_tel_href }}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.4-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>
+            <span class="tp-rwc-beratung__kurz">Anrufen</span><span class="tp-rwc-beratung__nr">{{ tp_rc_tel | escape }}</span>
+          </a>
+        {%- endif -%}
+        {%- if tp_rc_wa != blank -%}
+          <a class="tp-rwc-beratung__weg tp-rwc-beratung__weg--wa" href="https://wa.me/{{ tp_rc_wa }}" target="_blank" rel="noopener" data-tp-produktberatung="whatsapp" data-tp-produkt-id="{{ product.id }}">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15L2 22l5.1-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-1.7-.1a12 12 0 0 1-5.7-5c-.4-.6-.9-1.5-.9-2.4 0-.9.5-1.4.7-1.6.2-.2.4-.3.6-.3h.4c.2 0 .4 0 .5.4l.7 1.7c.1.2 0 .4-.1.5l-.3.4c-.1.2-.3.3-.1.6.2.3.7 1.1 1.5 1.8a6 6 0 0 0 1.9 1.2c.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.5-.1l1.6.8c.3.1.4.2.4.4v.9Z"/></svg>
+            WhatsApp
+          </a>
+        {%- endif -%}
+      </div>
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+
+</div>
+
+{% render 'tp-produktberatung', product: product %}
+
+{%- if tp_rc_rest_raum != 'null' -%}<script src="{{ 'tp-zuschnitt-abgleich.js' | asset_url }}" defer></script>{%- endif -%}
+<script type="application/json" data-rwc-data-{{ tp_rc_id }}>
+{
+  "options": {{ product.options_with_values | json }},
+  "selected_options": {{ product.selected_or_first_available_variant.options | json }},
+  "fallback_width_cm": {{ tp_rc_fallback_width_cm | json }},
+  "cm_exact": {{ tp_rc_cm_exact | json }},
+  "raummass_anfrage": {% if tp_rc_rest_raum == 'null' and product.handle == 'vorwerk-passion-yasmin-anthrazit-teppichboden-400-cm-sonderposten' and product.variants.size == 1 and tp_rc_bestand_gefuehrt %}true{% else %}false{% endif %},
+  "rest_raum": {{ tp_rc_rest_raum }},
+  "product_handle": {{ product.handle | json }},
+  "meter_tipp": {{ block.settings.meterware_tipp_anzeigen | json }},
+  "aktion_prozent": {{ tp_rc_aktion_prozent | default: 0 }},
+  "product_title": {{ product.title | json }},
+  "produkt_art": {{ product.type | default: 'Teppich' | json }},
+  "leiste": [
+    {%- if tp_rc_leiste != blank -%}
+      {%- for tp_rc_lv in tp_rc_leiste.variants -%}
+        {%- if tp_rc_lv.available and tp_rc_lv.price > 0 -%}
+          { "id": {{ tp_rc_lv.id | json }}, "title": {{ tp_rc_lv.title | json }}, "price": {{ tp_rc_lv.price | json }}, "options": {{ tp_rc_lv.options | json }} },
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    null
+  ],
+  "holz_laenge": {{ tp_rc_holz.metafields.custom.stangenlaenge.value | default: 0 | json }},
+  "holz": [
+    {%- if tp_rc_holz != blank -%}
+      {%- for tp_rc_hv in tp_rc_holz.variants -%}
+        {%- if tp_rc_hv.available and tp_rc_hv.price > 0 -%}
+          { "id": {{ tp_rc_hv.id | json }}, "title": {{ tp_rc_hv.title | json }}, "price": {{ tp_rc_hv.price | json }} },
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    null
+  ],
+  {%- comment -%}
+    Haftunterlage: alle bestellbaren Breiten mit Preis je laufendem Meter. Die
+    Breite steht im Variantentitel ("1 mm, 180 cm breit (je lfm)"); ohne
+    erkennbare Breite faellt die Variante weg, statt eine Menge zu raten.
+  {%- endcomment -%}
+  "haft": [
+    {%- if tp_rc_haft != blank -%}
+      {%- for tp_rc_hv in tp_rc_haft.variants -%}
+        {%- if tp_rc_hv.available and tp_rc_hv.price > 0 -%}
+          { "id": {{ tp_rc_hv.id | json }}, "title": {{ tp_rc_hv.title | json }}, "price": {{ tp_rc_hv.price | json }} },
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    null
+  ],
+  "einfass": {
+    {%- for tp_rc_ep in tp_rc_einfass_gruppe -%}
+      "{{ tp_rc_ep.id }}": {
+        {%- for tp_rc_ev in tp_rc_ep.variants -%}
+          {%- assign tp_rc_bv = tp_rc_ev.metafields.service.basisvariante.value -%}
+          {%- if tp_rc_ev.metafields.service.einfassen.value == 'Verfügbar' and tp_rc_ev.available and tp_rc_bv -%}
+            "{{ tp_rc_bv.id }}": "{{ tp_rc_ev.id }}",
+          {%- endif -%}
+        {%- endfor -%}
+        "_": ""
+      },
+    {%- endfor -%}
+    "_": {}
+  },
+  "variants": [
+    {%- for variant in product.variants -%}
+      {%- assign tp_rc_v_title = variant.title | downcase -%}
+      {%- comment -%}
+        Tag "ohne-raummass": das Produkt gibt es nur als Meterware (Nadelfilz,
+        Auslaufkollektionen). Die Wunschmass-Varianten bleiben in Shopify
+        bestehen, kommen aber nicht in den Rechner - ohne sie fehlt die
+        Raummass-Karte, wie bei jedem Produkt ohne solche Variante.
+      {%- endcomment -%}
+      {%- assign tp_rc_v_aus = false -%}
+      {%- if tp_rc_v_title contains 'opc-' -%}{%- assign tp_rc_v_aus = true -%}{%- endif -%}
+      {%- if tp_rc_ohne_raum -%}
+        {%- if variant.options contains 'Wunschmaß' or variant.options contains 'Wunschmass' -%}{%- assign tp_rc_v_aus = true -%}{%- endif -%}
+      {%- endif -%}
+      {%- unless tp_rc_v_aus -%}
+        {%- capture tp_rc_v_farbnummer -%}{% render 'tp-farbe-daten', variant: variant, product: product, feld: 'nummer' %}{%- endcapture -%}
+        {%- capture tp_rc_v_farbe_intern -%}{% render 'tp-farbe-daten', variant: variant, product: product, feld: 'intern' %}{%- endcapture -%}
+        {
+          "id": {{ variant.id | json }},
+          "farbnummer": {{ tp_rc_v_farbnummer | strip | json }},
+          "farbe_intern": {{ tp_rc_v_farbe_intern | strip | json }},
+          "price": {{ variant.price | json }},
+          "compare_at_price": {% if tp_rc_rabatt == 'ja' %}{{ variant.compare_at_price | default: 0 | json }}{% else %}0{% endif %},
+          "uvp_cent": {{ variant.compare_at_price | default: 0 | times: tp_rc_uvp_spar | json }},
+          "available": {{ variant.available | json }},
+          {%- comment -%}
+            Zwei Saetze nebeneinander, bewusst. service.* gehoert zu diesem
+            Zweig und faellt geschlossen aus (nur exakt "Verfuegbar" zaehlt),
+            lieferant.* steht seit #229 live und faellt offen aus (fehlendes
+            Feld = erlaubt). Welches Modell gilt, entscheidet der Inhaber -
+            bis dahin nimmt hier niemand dem anderen die Grundlage weg.
+          {%- endcomment -%}
+          "raummass": {{ variant.metafields.service.raummass.value | default: '' | json }},
+          "einfassen": {{ variant.metafields.service.einfassen.value | default: '' | json }},
+          {%- comment -%}
+            Nur ein ausdrueckliches false schaltet den Dienst ab. Ein fehlendes
+            Metafeld liefert nil und wird unten zu true - so bleibt jedes noch
+            nicht erfasste Produkt unveraendert.
+          {%- endcomment -%}
+          "wunschmass": {% if variant.metafields.lieferant.wunschmass.value == false %}false{% else %}true{% endif %},
+          "kettelung": {% if variant.metafields.lieferant.kettelung.value == false %}false{% else %}true{% endif %},
+          "options": {{ variant.options | json }}
+        },
+      {%- endunless -%}
+    {%- endfor -%}
+    null
+  ]
+}
+</script>
 
 {%- comment -%}
   defer statt script_tag: nicht parser-blockierend (Theme Check). Deshalb wartet
