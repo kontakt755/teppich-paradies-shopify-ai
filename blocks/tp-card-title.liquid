@@ -167,10 +167,12 @@
     <p class="tp-card-title__linie">{{ tp_ct_linie }} · {{ tp_ct_art }}</p>
   {%- endif -%}
   {% assign product_title = '<p role="heading" aria-level="3">' | append: tp_card_title_display | append: '</p>' %}
+  {%- comment -%} Standardvariante -> saubere Produktadresse, andere Farbe -> ?variant= (Audit 2026-12-07, B2) {%- endcomment -%}
+  {%- capture tp_ct_link -%}{%- render 'tp-kartenlink', product: closest.product, variant: tp_card_title_variant -%}{%- endcapture -%}
   <a
     class="contents user-select-text tp-card-title__link"
     ref="productTitleLink"
-    href="{{ tp_card_title_variant.url }}"
+    href="{{ tp_ct_link | strip }}"
   >
     {% render 'text', fallback_text: product_title, block: block %}
   </a>

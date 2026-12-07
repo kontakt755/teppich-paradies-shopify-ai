@@ -487,12 +487,19 @@
   herausnehmen.
   Tag-gefilterte Unterseiten (/collections/x/tag) zeigen nur einen Ausschnitt
   ihrer Kategorie und werden ebenfalls verfolgt, aber nicht indexiert (w-497).
+  Shopify erzeugt /collections/vendors?q= und /collections/types?q= selbst
+  (Marke bzw. Produktart); intern nicht verlinkt, aber indexierbar mit
+  eigenem Canonical. Ebenfalls noindex,follow (Theme-Audit 2026-12-07, B8).
 {%- endcomment -%}
 {%- if request.page_type == 'collection' -%}
   {%- liquid
     assign tp_noindex_handles = 'angebote-teppichboden,angebote-vinylboden,angebote-linoleum,angebote-leisten-zubehoer' | split: ','
+    assign tp_shopify_sammel = false
+    if collection.handle == 'vendors' or collection.handle == 'types' or request.path == '/collections/vendors' or request.path == '/collections/types'
+      assign tp_shopify_sammel = true
+    endif
   -%}
-  {%- if tp_noindex_handles contains collection.handle or current_tags != blank -%}
+  {%- if tp_shopify_sammel or tp_noindex_handles contains collection.handle or current_tags != blank -%}
     <meta
       name="robots"
       content="noindex,follow"

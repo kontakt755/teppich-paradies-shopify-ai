@@ -287,12 +287,8 @@
     assign tp_sd_versand_ok = false
   endif
 
-  assign tp_sd_color_index = -1
-  for tp_sd_option in product_resource.options
-    if tp_sd_option == 'Farbe'
-      assign tp_sd_color_index = forloop.index0
-    endif
-  endfor
+  # Variantenoptionen (color, size, additionalProperty, variesBy):
+  # snippets/tp-sd-varianten-optionen (Theme-Audit 2026-12-07, B5).
 
   # Blockgrenzen (Absatz, Listenpunkt, Ueberschrift, Zeilenumbruch) werden
   # vor strip_html zu Leerzeichen, sonst klebt strip_html sie zusammen:
@@ -476,9 +472,7 @@
           {%- if tp_sd_gtin_valid -%},
           {{ tp_sd_gtin_property | json }}: {{ tp_sd_gtin | json }}
           {%- endif -%}
-          {%- if tp_sd_color_index >= 0 -%},
-          "color": {{ tp_sd_variant.options[tp_sd_color_index] | json }}
-          {%- endif -%},
+          {%- render 'tp-sd-varianten-optionen', product: product_resource, variant: tp_sd_variant -%},
           "offers": {
             "@type": "Offer",
             "@id": {{ tp_sd_variant_url | append: '#offer' | json }},
@@ -610,9 +604,7 @@
           {%- endfor -%}
         ],
         {%- endif -%}
-        {%- if tp_sd_color_index >= 0 -%}
-        "variesBy": ["https://schema.org/color"],
-        {%- endif -%}
+        {%- render 'tp-sd-varianten-optionen', product: product_resource -%}
         {%- if tp_sd_merkmale != blank -%}
         "additionalProperty": [{{ tp_sd_merkmale }}],
         {%- endif -%}
