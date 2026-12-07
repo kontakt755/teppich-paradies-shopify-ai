@@ -260,6 +260,12 @@ export function kundenListenEintrag(k, { statusAlle = {} } = {}) {
     muster: k.auftraege.some(a => !a.testbestellung && (a.positionen || []).some(p => p.istMuster)),
     trefferProdukt: k.trefferProdukt ?? null,
     trefferNummer: k.trefferNummer ?? null,
+    // Alle echten Bestellnummern, neueste zuerst, mit Haken fuer erledigte (gleiche Regel wie
+    // kundenFortschritt) - die Liste zeigt sie direkt an der Kundenzeile (Inhaber 07.12.2026).
+    bestellungen: k.auftraege.filter(a => !a.testbestellung && a.name).map(a => {
+      const f = fortschritt(a, statusAlle);
+      return { name: a.name, offen: !!(f.unklar || (f.stufe !== 'erledigt' && f.gesamt > 0)) };
+    }),
   };
 }
 

@@ -155,6 +155,18 @@ test('sucheKunden gibt den Fortschritt mit zurueck', () => {
   assert.ok(treffer[0].fortschritt);
 });
 
+test('Kundenliste traegt alle echten Bestellnummern mit offen/erledigt', async () => {
+  const { alleKunden } = await import('../lib/kundensuche.mjs');
+  const t1 = modell.auftraege.find(a => a.name === '#T1');
+  const offen = alleKunden(modell, { statusAlle: {} }).find(k => k.name === 'Testkunde 1');
+  assert.deepEqual(offen.bestellungen, [{ name: '#T1', offen: true }]);
+  const statusAlle = Object.fromEntries(t1.positionen.map(p => [positionKey(t1.id, p.lineItemId), { status: 'erledigt' }]));
+  const fertig = alleKunden(modell, { statusAlle }).find(k => k.name === 'Testkunde 1');
+  assert.deepEqual(fertig.bestellungen, [{ name: '#T1', offen: false }]);
+  const nurTest = alleKunden(modell, { statusAlle: {}, filter: 'test' })[0];
+  assert.deepEqual(nurTest.bestellungen, [], 'Testbestellungen stehen nicht in der Nummernliste');
+});
+
 test('alleKunden: Standardfilter zeigt keine Testbestellungen', async () => {
   const { alleKunden } = await import('../lib/kundensuche.mjs');
   const alle = alleKunden(modell, { statusAlle: {} });
