@@ -97,7 +97,7 @@
     <div class="tp-br__formular">
       <div class="tp-br__feld">
         <label class="tp-br__label" for="tp-br-breite-{{ tp_br_id }}">Raumbreite</label>
-        <p class="tp-br__hilfe">Breiteste Stelle, mit Zollstock oder Laser an mehreren Punkten gemessen.</p>
+        <p class="tp-br__hilfe" id="tp-br-breite-hilfe-{{ tp_br_id }}">Breiteste Stelle, mit Zollstock oder Laser an mehreren Punkten gemessen.</p>
         <div class="tp-br__input-wrap">
           <input
             type="text"
@@ -106,6 +106,7 @@
             inputmode="decimal"
             autocomplete="off"
             placeholder="z. B. 350"
+            aria-describedby="tp-br-breite-hilfe-{{ tp_br_id }} tp-br-fehler-{{ tp_br_id }}"
             data-breite-input>
           <span class="tp-br__einheit" aria-hidden="true">cm</span>
         </div>
@@ -113,7 +114,7 @@
 
       <div class="tp-br__feld">
         <label class="tp-br__label" for="tp-br-laenge-{{ tp_br_id }}">Raumlänge</label>
-        <p class="tp-br__hilfe">Längste Stelle, bis in Türnischen hinein gemessen.</p>
+        <p class="tp-br__hilfe" id="tp-br-laenge-hilfe-{{ tp_br_id }}">Längste Stelle, bis in Türnischen hinein gemessen.</p>
         <div class="tp-br__input-wrap">
           <input
             type="text"
@@ -122,6 +123,7 @@
             inputmode="decimal"
             autocomplete="off"
             placeholder="z. B. 550"
+            aria-describedby="tp-br-laenge-hilfe-{{ tp_br_id }} tp-br-fehler-{{ tp_br_id }}"
             data-laenge-input>
           <span class="tp-br__einheit" aria-hidden="true">cm</span>
         </div>
@@ -148,7 +150,7 @@
       </fieldset>
 
       <button type="button" class="tp-br__button" data-berechnen>Bedarf berechnen</button>
-      <p class="tp-br__fehler" data-fehler role="alert" hidden></p>
+      <p class="tp-br__fehler" id="tp-br-fehler-{{ tp_br_id }}" data-fehler role="alert" hidden></p>
 
       <noscript>
         <p class="tp-br__noscript">

@@ -40,7 +40,7 @@
     {%- else -%}
       <p class="tp-af__form-titel">Verfügbarkeit anfragen</p>
       {%- if form.errors -%}
-        <p class="tp-af__err" role="alert">Bitte Name und E-Mail prüfen.</p>
+        <p class="tp-af__err" id="tp-af-fehler-{{ block.id }}" role="alert">Bitte Name und E-Mail prüfen.</p>
       {%- endif -%}
       <input type="hidden" name="contact[Betreff]" value="ANFRAGE Restrolle – {{ tp_af_p.title | escape }}">
       <input type="hidden" name="contact[Produkt]" value="{{ tp_af_p.title | escape }}">
@@ -79,6 +79,10 @@
         Es entsteht keine Bestellung. {% render 'tp-datenschutz-hinweis' %}
       </p>
       <button type="submit" class="button tp-af__btn">Verfügbarkeit anfragen</button>
+      {%- liquid
+        assign tp_ff_id = 'tp-af-fehler-' | append: block.id
+        render 'tp-formular-fehler', fehler_id: tp_ff_id
+      -%}
     {%- endif -%}
   {%- endform -%}
 </div>

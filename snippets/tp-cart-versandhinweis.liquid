@@ -34,7 +34,7 @@
   {%- endfor -%}
   {%- assign tp_cart_versandfrei_cent = settings.tp_versand_frei_ab | times: 100 -%}
   {%- if teil == blank or teil == 'zeile' -%}
-  <p class="tp-cart-shipping-note">
+  <p class="tp-cart-shipping-note" role="status">
     {%- if tp_cart_only_samples -%}
       <strong>Kostenloser Musterversand innerhalb Deutschlands.</strong>
     {%- elsif cart.total_price >= tp_cart_versandfrei_cent -%}

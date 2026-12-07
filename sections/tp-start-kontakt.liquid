@@ -22,7 +22,7 @@
           {%- comment -%} Nach dem Absenden nur die Meldung zeigen: das leere Formular darunter
             sah aus, als sei nichts passiert, Kunden schickten mehrfach (w-111, 29.11.). {%- endcomment -%}
           {%- if form.errors -%}
-            <p class="tp-kon__err" role="alert">Bitte prüfen Sie Name und E-Mail-Adresse.</p>
+            <p class="tp-kon__err" id="tp-kon-fehler-{{ section.id }}" role="alert">Bitte prüfen Sie Name und E-Mail-Adresse.</p>
           {%- endif -%}
           <label>Name<input type="text" name="contact[name]" autocomplete="name" required value="{{ form.name }}"></label>
           <label>PLZ<input type="text" name="contact[PLZ]" inputmode="numeric" maxlength="5" autocomplete="postal-code"></label>
@@ -33,6 +33,10 @@
           <label class="tp-kon__full">{{ section.settings.nachricht_label | default: 'Nachricht (Raum, Fläche, Wunschboden)' | escape }}<textarea name="contact[body]" rows="3">{{ form.body }}</textarea></label>
           <p class="tp-s-note tp-kon__full">{{ section.settings.foto_hinweis | default: 'Fotos oder Grundrisse schicken Sie uns am einfachsten per WhatsApp.' | escape }} {% render 'tp-datenschutz-hinweis' %}</p>
           <button class="tp-s-btn tp-s-btn--primary tp-kon__full" type="submit">Anfrage senden</button>
+          {%- liquid
+            assign tp_ff_id = 'tp-kon-fehler-' | append: section.id
+            render 'tp-formular-fehler', fehler_id: tp_ff_id
+          -%}
           {%- endif -%}
         {%- endform -%}
       </div>
