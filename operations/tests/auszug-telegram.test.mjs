@@ -84,7 +84,8 @@ test('Auszug per Telegram: fremder Chat und Foto werden uebergangen; eigener Fre
   const f = fakeTelegram([
     dokument(1, 'a', 'Umsaetze.csv', '999'),
     { update_id: 2, message: { message_id: 20, chat: { id: Number(CHAT) }, text: 'hallo' } },
-    { update_id: 3, message: { message_id: 30, chat: { id: Number(CHAT) }, photo: [{ file_id: 'p' }] } },
+    // Fotos aus dem eigenen Chat nimmt seit 07.12.2026 sekretaer-dateien.mjs an (eigener Test); aus fremden Chats nie.
+    { update_id: 3, message: { message_id: 30, chat: { id: 999 }, photo: [{ file_id: 'p' }] } },
     { update_id: 4, edited_message: {} },
   ], { a: csv() });
   const r = await auszugAbholen({ privat, iban: EIGEN, ...f });
@@ -102,13 +103,13 @@ test('Auszug per Telegram: fremder Chat und Foto werden uebergangen; eigener Fre
 test('Auszug per Telegram: Ablehnungen mit Grund, ohne IBAN', async () => {
   const privat = privatOrdner();
   const f = fakeTelegram([
-    dokument(1, 'a', 'auszug.pdf'),
+    // PDFs und Fotos gehen seit 07.12.2026 an den Sekretaer (sekretaer-dateien.mjs), nicht mehr in die Ablehnung.
     dokument(2, 'b', 'anderes-konto.csv'),
     dokument(3, 'c', 'kaputt.csv'),
-  ], { a: csv(), b: csv(FREMD), c: Buffer.from('irgendwas;ohne;kopf\n1;2;3\n') });
+  ], { b: csv(FREMD), c: Buffer.from('irgendwas;ohne;kopf\n1;2;3\n') });
   const r = await auszugAbholen({ privat, iban: EIGEN, ...f });
-  assert.equal(r.abgelehnt, 3);
-  assert.deepEqual(f.gesendet.map(m => m.text.split(':')[1].split('.')[0].trim()), ['keine CSV-Datei', 'nicht das Geschäftskonto', 'nicht als Commerzbank-Export lesbar']);
+  assert.equal(r.abgelehnt, 2);
+  assert.deepEqual(f.gesendet.map(m => m.text.split(':')[1].split('.')[0].trim()), ['nicht das Geschäftskonto', 'nicht als Commerzbank-Export lesbar']);
   assert.ok(f.gesendet.every(m => !m.text.includes(FREMD) && !m.text.includes(EIGEN)));
   assert.equal(fs.existsSync(path.join(privat, ...BANK_EXPORT)), false);
 });

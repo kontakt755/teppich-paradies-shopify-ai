@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
 import { abschreiben as sprachText } from './sprache.mjs';
+import { endung, speichereEingang, MAX_DATEI_BYTES } from './sekretaer-dateien.mjs';
 import { leseKnopf, leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
 import { erkenneFilterBefehl, fuehreFilterBefehlAus, filterTakt } from './sekretaer-lernen.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
@@ -186,10 +187,10 @@ async function api(holen, token, methode, parameter) {
   return j.result;
 }
 
-async function dateiLaden(holen, token, fileId) {
+async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
   const info = await api(holen, token, 'getFile', { file_id: fileId });
   if (!info?.file_path) throw new Error('Telegram getFile ohne Pfad');
-  if (info.file_size > MAX_BYTES) return { zuGross: true };
+  if (info.file_size > grenze) return { zuGross: true };
   let antwort;
   try { antwort = await holen(`https://api.telegram.org/file/bot${token}/${info.file_path}`, { signal: AbortSignal.timeout(TELEGRAM_ZEITLIMIT_MS) }); } catch (e) { throw new Error(`Telegram-Datei nicht ladbar: ${ohneToken(e?.message, token)}`); }
   if (!antwort.ok) throw new Error(`Telegram-Datei nicht ladbar (HTTP ${antwort.status})`);
@@ -227,6 +228,30 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       try { await api(holen, token, 'answerCallbackQuery', { callback_query_id: cq.id, text: kurz }); } catch { /* nur die Sanduhr */ }
       // Knoepfe nach dem Tippen entfernen, damit nichts doppelt ankommt.
       if (r && !r.veraltet) { try { await api(holen, token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch { /* Anzeige */ } }
+    } else if (m && String(m.chat?.id) === String(chatId) && (m.photo?.length || (m.document && !/\.csv$/i.test(String(m.document.file_name || ''))))) {
+      // Foto oder PDF (sekretaer-dateien.mjs): privat ablegen, als Frage einreihen, der Lauf sekretaer-frage ordnet zu.
+      const foto = m.photo?.length ? m.photo[m.photo.length - 1] : null;
+      const d = foto || m.document;
+      const ext = endung({ dateiname: m.document?.file_name, mime: m.document?.mime_type, foto: Boolean(foto) });
+      let text;
+      if (!ext) text = 'Diese Dateiart kann ich nicht ansehen. Bitte als Foto oder PDF schicken.';
+      else if (d.file_size > MAX_DATEI_BYTES) text = 'Datei zu groß (über 15 MB). Bitte als Foto schicken.';
+      else if (fragenAus(privat)) text = 'Der Sekretär-Lauf ist gerade ausgeschaltet; die Datei habe ich nicht angenommen.';
+      else {
+        const geladen = await dateiLaden(holen, token, d.file_id, MAX_DATEI_BYTES);
+        if (geladen.zuGross) text = 'Datei zu groß (über 15 MB). Bitte als Foto schicken.';
+        else {
+          const rel = speichereEingang(privat, { bytes: geladen.bytes, ext, nachricht: m.message_id });
+          const beschreibung = String(m.caption || '').trim();
+          try {
+            frageEinreihen(privat, { text: `[Datei ${rel}] ${beschreibung || '(ohne Text) – bitte ansehen, einordnen und ablegen'}`, nachricht: m.message_id, jetzt: jetzt(), datei: rel });
+            ergebnis.dateien = (ergebnis.dateien || 0) + 1;
+            neueFragen += 1;
+            text = 'Angekommen. Ich sehe es mir an und melde mich gleich.';
+          } catch (e) { ergebnis.frageFehler = String(e?.message || e).slice(0, 120); text = 'Angekommen, aber nicht einreihbar. Bitte später noch einmal.'; }
+        }
+      }
+      try { await senden({ token, chatId, text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
     } else if (m && String(m.chat?.id) === String(chatId) && m.document) {
       const d = m.document;
       let antwort;

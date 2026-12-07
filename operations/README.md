@@ -977,6 +977,11 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 `tests/stand-datei.test.mjs`). Die Datei ist eine Zusammenfassung, **keine Regelquelle**: Regeln stehen in
 `AGENTS.md`, Aufgaben in der Werkbank. **Nur lesen aus `$TP_PRIVAT_DIR`**, nichts an Shopify, Lexware oder Gmail.
 
+- **Fotos und PDFs an den Sekretär (Inhaber 07.12.2026):** Ein Foto oder PDF im Bot-Chat (Rechnung, Lieferschein, AB,
+  Aufmaß-Zettel, Visitenkarte) legt `auszug-telegram` unter `$TP_PRIVAT_DIR/sekretaer/dateien/` ab und reiht es als Frage
+  ein (`lib/sekretaer-dateien.mjs`). Der Lauf `sekretaer-frage` sieht es an, ordnet es Bestellung oder Lieferant zu und
+  kopiert es mit `sekretaer-antwort.mjs ablegen` nach `belege-archiv/sekretaer/<JJJJ-MM>/` (Verzeichnis `index.json`).
+  Nichts wird gelöscht oder gebucht; nach Merge die Vorlage `routinen/vorlagen/sekretaer-frage.md` in den privaten Auftrag übernehmen.
 - **Posteingang kontakt@ per Telegram-Liste (Inhaber 04.12.2026):** Die geplante Aufgabe `gmail-aufraeumen`
   archiviert Werbung wie bisher und legt alle übrigen Mails im Posteingang als nummerierte Liste vor
   (`operations/scripts/posteingang-fragen.mjs liste`, Logik `lib/posteingang-fragen.mjs`), höchstens einmal je

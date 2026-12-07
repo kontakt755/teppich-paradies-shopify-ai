@@ -16,6 +16,8 @@
  *   node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf <id[,id…]> [--ablage "…"]
  *       legt Verlaeufe wieder in den Posteingang (und nimmt das Label wieder ab)
  *
+ *   node operations/scripts/sekretaer-antwort.mjs ablegen --id <f-…> --art rechnung|lieferschein|… [--bezug "#1268"] [--notiz "…"]
+ *       kopiert das Foto/PDF der Frage ins Beleg-Archiv (sekretaer-dateien.mjs)
  *   node operations/scripts/sekretaer-antwort.mjs lernen --datei <Arbeitsordner>/lektion.txt
  *       legt eine Lektion (ein Satz, geschwaerzt) im Lernbuch ab; jeder Lauf liest sie (sekretaer-lernen.mjs)
  *
@@ -32,6 +34,7 @@ import { erkenne, fuehreAus, MAX_TEXT } from '../lib/notizbuch.mjs';
 import { verlaufVerschieben } from '../lib/imap-label.mjs';
 import { merkeAktion, merkeLektion } from '../lib/sekretaer-lernen.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
+import { ablegen as dateiAblegen } from '../lib/sekretaer-dateien.mjs';
 import { frageAbschliessen, frageLesen, merkeLetzte, offeneFragen, schwaerzen } from '../lib/sekretaer-fragen.mjs';
 
 export const MAX_DATEI_BYTES = 12_000;
@@ -40,7 +43,7 @@ function optionen(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
-    if (!['--id', '--datei', '--verlauf', '--ablage'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
+    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
     o[k.slice(2)] = argv[i + 1];
   }
   return o;
@@ -110,6 +113,16 @@ export async function main(argv, deps = {}) {
       aus(fuehreAus(privat, b, { jetzt: jetzt() }));
       return 0;
     }
+    if (befehl === 'ablegen') {
+      // Foto/PDF der Frage ins Beleg-Archiv kopieren (sekretaer-dateien.mjs). Die Datei kommt aus der Frage, nie vom Aufrufer.
+      const o = optionen(rest);
+      const frage = frageLesen(privat, o.id);
+      if (!frage) throw new Error(`Frage ${o.id} gibt es nicht`);
+      if (!frage.datei) throw new Error(`Frage ${o.id} hat keine Datei`);
+      const r = dateiAblegen(privat, { datei: frage.datei, art: o.art, bezug: schwaerzen(o.bezug || '').text, notiz: schwaerzen(o.notiz || '').text, jetzt: jetzt() });
+      aus(JSON.stringify({ ok: true, ...r }));
+      return 0;
+    }
     if (befehl === 'lernen') {
       const o = optionen(rest);
       const { text } = schwaerzen(leseArbeitsdatei(privat, o.datei));
@@ -141,7 +154,7 @@ export async function main(argv, deps = {}) {
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei>');
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>]');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;
