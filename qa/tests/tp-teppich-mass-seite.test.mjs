@@ -76,19 +76,26 @@ test('Kasten rund nennt keine feste Auswahl mehr', async () => {
   assert.match(html, /Zum Beispiel/);
 });
 
-test('Seite: Produkte vor Ueberblick und Erklaerung, doppelter Ablauf aus', () => {
+// Inhaber 2026-12-07: Teppich nach Mass wie Teppichboden - ein Raster mit allen
+// Massteppichen (auch Vorwerk, JAB, Design), Auswahlleiste aus dem Menue, Gruppenreihen aus.
+test('Seite: Auswahlleiste unter dem Kopf, Sonderposten vor dem Raster, Raster vor Ueberblick', () => {
   const v = vorlage('templates/collection.teppiche.json');
   const pos = (k) => v.order.indexOf(k);
-  assert.ok(pos('tp_teppiche_gruppen') === pos('tp_teppiche_hero') + 1, 'Wegweiser direkt nach dem Einstieg');
-  assert.ok(pos('tp_mass_ueberblick') > pos('tp_gruppe_rest'), 'Ueberblick hinter den Produkten');
+  assert.ok(pos('tp_mass_auswahl') === pos('tp_teppiche_hero') + 1, 'Auswahlleiste direkt nach dem Einstieg');
+  assert.equal(v.sections.tp_mass_auswahl.blocks.tp_unterkategorien.type, 'tp-unterkategorien');
+  assert.ok(pos('tp_gruppe_sonderposten') < pos('main'), 'Sonderposten vor dem Raster');
+  assert.ok(pos('tp_mass_ueberblick') > pos('main'), 'Ueberblick hinter den Produkten');
+  assert.equal(v.sections.tp_teppiche_gruppen.disabled, true, 'Wegweiser zu den Gruppenreihen aus');
   assert.equal(v.sections.tp_teppiche_schritte.disabled, true);
+  assert.doesNotMatch(lies('assets/tp-mass-finder.css'), /html:not\(\.tp-filter-aktiv\)[^{]*#ResultsList/, 'Raster nicht mehr nur mit Filter');
 });
 
-test('Alle Gruppen: auch am Desktop vier Karten mit Knopf, in beiden Vorlagen', () => {
+test('Nur noch die Sonderposten-Reihe, auch am Desktop vier Karten mit Knopf, in beiden Vorlagen', () => {
   for (const datei of ['templates/collection.teppiche.json', 'templates/collection.teppiche-reihen.json']) {
     const v = vorlage(datei);
     const gruppen = v.order.map((k) => v.sections[k]).filter((s) => s.type === 'tp-zubehoer-produkte' && !s.disabled);
-    assert.equal(gruppen.length, 7, datei);
+    assert.equal(gruppen.length, 1, datei);
+    assert.equal(gruppen[0].settings.teppich_gruppe, 'sonderposten', datei);
     for (const g of gruppen) {
       assert.equal(g.settings.auch_desktop, true, `${datei}: ${g.settings.teppich_gruppe}`);
       assert.equal(g.settings.layout_type, 'grid', 'die CSS-Regel greift nur im Raster');

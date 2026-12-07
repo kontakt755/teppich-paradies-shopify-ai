@@ -263,7 +263,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_weich": {
       "type": "tp-zubehoer-produkte",
@@ -390,7 +391,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_robust": {
       "type": "tp-zubehoer-produkte",
@@ -517,7 +519,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_natur": {
       "type": "tp-zubehoer-produkte",
@@ -644,7 +647,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_design": {
       "type": "tp-zubehoer-produkte",
@@ -771,7 +775,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_rest": {
       "type": "tp-zubehoer-produkte",
@@ -898,7 +903,8 @@
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     }
   },
   "order": [
