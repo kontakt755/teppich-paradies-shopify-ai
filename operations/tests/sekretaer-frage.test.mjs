@@ -644,3 +644,13 @@ test('schwaerzen: GROSS geschriebene Strassen und beliebiger Leerraum vor der Wa
   for (const t of ['59,90  EUR', 'EUR   59,90', '59,90 €', '12,- €']) assert.equal(schwaerzen(t).text, '[Preis]', t);
   for (const t of ['#1268 am 07.12.', '25 m² Platz', 'KW 51', '3 Rollen']) assert.equal(schwaerzen(t).text, t, t);
 });
+
+test('schwaerzen: PLZ mit Ort in GROSS und Preise ohne Waehrung im Preiskontext (Codex Runde 4)', () => {
+  assert.equal(schwaerzen('16515 ORANIENBURG').text, '[Anschrift]');
+  assert.equal(schwaerzen('16515 Oranienburg').text, '[Anschrift]');
+  assert.equal(schwaerzen('Preis: 59,90 je m²').text, 'Preis: [Preis] je m²');
+  assert.equal(schwaerzen('EK 12,50').text, 'EK [Preis]');
+  assert.equal(schwaerzen('kostet 1.299,00').text, 'kostet [Preis]');
+  assert.equal(schwaerzen('59,90 je m²').text, '[Preis] je m²');
+  for (const t of ['#1268 am 07.12.', '25 m²', '4,22 lfm volle Breite', 'KW 51', '3 Rollen']) assert.equal(schwaerzen(t).text, t, t);
+});
