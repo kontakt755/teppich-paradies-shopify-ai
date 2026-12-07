@@ -136,6 +136,8 @@ const FRAGE_LESEN_MUSTER = Object.freeze([
   /^lexikon\/produkte\.json$/, /^lieferanten\/stammdaten\.json$/, /^bestelluebersicht\/orders\.json$/,
   /^auftragsstatus\.json$/, /^auftragsverlauf\.json$/, /^sekretaer\/[\w.-]+\.json$/, /^sekretaer\/fragen\/[\w.-]+\.json$/,
   /^sekretaer\/notizen\/notizbuch\.json$/, /^sekretaer\/lernen\/postfach\.json$/,
+  // Fotos und PDFs, die der Inhaber per Telegram schickt (sekretaer-dateien.mjs), und das Verzeichnis der Ablage.
+  /^sekretaer\/dateien\/[0-9]{1,15}\.(pdf|jpg|png|webp)$/, /^belege-archiv\/sekretaer\/index\.json$/,
 ]);
 export function frageLesbar(datei, privat) {
   if (typeof datei !== 'string' || !path.isAbsolute(datei) || !privat) return false;
