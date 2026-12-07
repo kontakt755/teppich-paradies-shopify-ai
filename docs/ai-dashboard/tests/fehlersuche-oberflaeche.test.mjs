@@ -72,27 +72,31 @@ test('Einkauf: nach einem Fehler ist der Statusknopf wieder klickbar', async () 
 });
 
 test('Laden: „Aufgabe speichern“ doppelt abgeschickt legt die Aufgabe nur einmal an', async () => {
-  const geschrieben = [];
-  let freigeben;
+  const geschrieben = [], offen = [];
   const ctx = {
     state: { route: { view: 'laden' } }, esc, toast() {}, since: String, render() {}, istNurLesend: () => false,
     stoerungState: () => '', liegtZuLange: () => false, teileSpalte: () => [], wochenZeile: () => '',
     fetchEinkauf: async () => ({ verfuegbar: true }), document: { body: { classList: { toggle() {} } }, querySelectorAll: () => [] },
     setInterval() {}, clearInterval() {}, setTimeout() {}, clearTimeout() {},
-    orgSchreiben: (pfad, rumpf) => { geschrieben.push({ pfad, rumpf }); return new Promise(r => { freigeben = r; }); },
+    orgSchreiben: (pfad, rumpf) => { geschrieben.push({ pfad, rumpf }); return new Promise(r => { offen.push(r); }); },
   };
-  const api = vm.runInNewContext(quelltext('laden') + '\n({ ladenAbsenden })', ctx);
+  const api = vm.runInNewContext(quelltext('laden') + '\n({ ladenAbsenden, ladenKlick })', ctx);
   const form = { elements: { art: { value: 'Sonstiges' }, text: { value: 'Rolle 4 m zuschneiden' } } };
   const absenden = () => api.ladenAbsenden({ target: { closest: s => s === '[data-laden-form]' ? form : null }, preventDefault() {} });
   absenden();
   absenden();
   await tick();
   assert.equal(geschrieben.length, 1, 'Enter und Klick kurz hintereinander duerfen keine zweite Aufgabe anlegen');
-  freigeben({ ok: true });
+  // Ein Klick auf eine andere Zeile ("Gesehen") waehrenddessen geht trotzdem durch.
+  const gesehen = { dataset: { ladenGesehen: 'beleg:1' } };
+  api.ladenKlick({ target: { closest: s => s === '[data-laden-gesehen]' ? gesehen : null } });
+  await tick();
+  assert.equal(geschrieben.length, 2, 'andere Zeilen bleiben klickbar');
+  for (const r of offen) r({ ok: true });
   await tick(); await tick();
   absenden();
   await tick();
-  assert.equal(geschrieben.length, 2, 'nach dem Speichern geht die naechste Aufgabe wieder');
+  assert.equal(geschrieben.length, 3, 'nach dem Speichern geht die naechste Aufgabe wieder');
 });
 
 test('Neue Aufträge: Website-Link aus der Firmenliste wird nur als http(s) verlinkt', () => {

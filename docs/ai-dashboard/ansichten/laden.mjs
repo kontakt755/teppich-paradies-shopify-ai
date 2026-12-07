@@ -187,12 +187,13 @@ export function viewLaden() {
 }
 
 /** rumpf darf eine Liste sein (zusammengelegte Mails): nacheinander, beim ersten Fehler Schluss.
- * Solange ein Schreiben samt Neuladen laeuft, zaehlt kein weiterer Klick: Enter plus Klick auf
- * "Speichern" legte sonst dieselbe Aufgabe zweimal an. */
-let schreibtGerade = false;
+ * Solange dieselbe Anfrage samt Neuladen laeuft, zaehlt sie nicht noch einmal: Enter plus Klick
+ * auf "Speichern" legte sonst dieselbe Aufgabe zweimal an. Andere Zeilen bleiben klickbar. */
+const laufendeSchreiben = new Set();
 async function schreiben(pfad, rumpf, erfolg) {
-  if (schreibtGerade) return;
-  schreibtGerade = true;
+  const schluessel = `${pfad} ${JSON.stringify(rumpf)}`;
+  if (laufendeSchreiben.has(schluessel)) return;
+  laufendeSchreiben.add(schluessel);
   try {
     try {
       for (const r of [rumpf].flat()) await orgSchreiben(pfad, r);
@@ -205,7 +206,7 @@ async function schreiben(pfad, rumpf, erfolg) {
     Object.assign(laden, { wer: null, formOffen: false });
     await holen();
   } finally {
-    schreibtGerade = false;
+    laufendeSchreiben.delete(schluessel);
   }
 }
 
