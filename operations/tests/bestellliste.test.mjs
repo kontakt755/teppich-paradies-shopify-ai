@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { aufbereiten } from '../lib/bestelluebersicht.mjs';
-import { bestellliste, fortschritt, istFertig, wasFehlt, kundenFortschritt, wendeFilterAn, FILTERCHIPS } from '../lib/bestellliste.mjs';
+import { bestellliste, fortschritt, auftragFertig, istFertig, wasFehlt, kundenFortschritt, wendeFilterAn, FILTERCHIPS } from '../lib/bestellliste.mjs';
 import { kundenIndex, sucheKunden } from '../lib/kundensuche.mjs';
 import { positionKey } from '../lib/auftragsstatus.mjs';
 
@@ -165,6 +165,21 @@ test('Kundenliste traegt alle echten Bestellnummern mit offen/erledigt', async (
   assert.deepEqual(fertig.bestellungen, [{ name: '#T1', offen: false }]);
   const nurTest = alleKunden(modell, { statusAlle: {}, filter: 'test' })[0];
   assert.deepEqual(nurTest.bestellungen, [], 'Testbestellungen stehen nicht in der Nummernliste');
+});
+
+test('auftragFertig: raus zaehlt nur bei Ware ohne Verlegung (Inhaber 07.12.2026)', () => {
+  const t1 = modell.auftraege.find(a => a.name === '#T1');
+  const mit = status => Object.fromEntries(t1.positionen.map(p => [positionKey(t1.id, p.lineItemId), { status }]));
+  assert.equal(auftragFertig(t1, {}), false, 'offen');
+  assert.equal(auftragFertig(t1, mit('geliefert')), false, 'geliefert reicht nicht');
+  assert.equal(auftragFertig(t1, mit('raus')), true, 'Ware raus = fertig');
+  assert.equal(auftragFertig(t1, mit('erledigt')), true);
+  assert.equal(auftragFertig({ ...t1, checks: { ...t1.checks, verlegung: 'Ja' } }, mit('raus')), false, 'Verlegung kommt noch');
+  const muster = { ...t1, positionen: t1.positionen.map(p => ({ ...p, istMuster: true })) };
+  assert.equal(auftragFertig(muster, mit('raus')), false, 'bei Mustern wird nachgefasst');
+  assert.equal(auftragFertig(muster, mit('erledigt')), true);
+  const kunde = (st) => kundenIndex(modell, { statusAlle: st }).find(k => k.auftraege.some(a => a.name === '#T1'));
+  assert.equal(kunde(mit('raus')).fortschritt.fertig, true, 'Kunde nur mit Ware auf raus ist fertig');
 });
 
 test('alleKunden: Standardfilter zeigt keine Testbestellungen', async () => {
