@@ -585,7 +585,10 @@ export function viewKundenBestellungen() {
   const gruppenkopf = g => `<tr class="bq-gruppenkopf"><th colspan="4" scope="rowgroup"><span>${esc(g.name)}</span><span class="small muted">${plural(g.zeilen.length, 'Bestellung', 'Bestellungen')}</span></th></tr>`;
   // Ein Kunde, eine Bestellung (der Normalfall): keine eigene Kopfzeile - der Name stand sonst zweimal untereinander.
   const allein = g => g.zeilen.length === 1;
-  const leer = geteilt && wartet.length ? emptyState('Gerade ist bei uns nichts zu tun.', 'Alle offenen Bestellungen warten – siehe unten.') : emptyState('Keine Treffer.', '');
+  // Mit Suchtext stehen erledigte Treffer (z. B. versandte #1120) gleich darunter aufgeklappt - vorher hiess es
+  // oben "Keine Treffer", der Treffer lag zugeklappt im Erledigt-Bereich (Inhaber 07.12.2026).
+  const leer = params.get('bq') && erledigt.length ? emptyState('Keine offene Bestellung dazu.', `${plural(erledigt.length, 'erledigter Treffer', 'erledigte Treffer')} direkt darunter.`)
+    : geteilt && wartet.length ? emptyState('Gerade ist bei uns nichts zu tun.', 'Alle offenen Bestellungen warten – siehe unten.') : emptyState('Keine Treffer.', '');
   const tabelle = dran.length ? gruppen
     ? gruppen.map(g => `<tbody class="bq-tbody-desktop bq-kundengruppe">${allein(g) ? bestellzeileHtml(g.zeilen[0]) : gruppenkopf(g) + g.zeilen.map(z => bestellzeileHtml(z)).join('')}</tbody>`).join('')
     : `<tbody class="bq-tbody-desktop">${sichtbar.map(z => bestellzeileHtml(z)).join('')}</tbody>`
@@ -640,7 +643,7 @@ export function viewKundenBestellungen() {
     <div class="rows bq-karten">${karten}</div>
     ${blaettern}
     ${wartetBlock}
-    ${erledigt.length || erledigtAelter ? `<details class="bq-erledigt"${filter === 'fertig' ? ' open' : ''}><summary>Abgehakt / versandt · ${plural(erledigt.length, 'Bestellung', 'Bestellungen')}${erledigtAelter ? ` <span class="small muted">· letzte ${ERLEDIGT_TAGE} Tage, ${erledigtAelter} ältere über die Suche</span>` : ''}</summary>
+    ${erledigt.length || erledigtAelter ? `<details class="bq-erledigt"${filter === 'fertig' || params.get('bq') ? ' open' : ''}><summary>Abgehakt / versandt · ${plural(erledigt.length, 'Bestellung', 'Bestellungen')}${erledigtAelter ? ` <span class="small muted">· letzte ${ERLEDIGT_TAGE} Tage, ${erledigtAelter} ältere über die Suche</span>` : ''}</summary>
       <div class="table-wrap kunden-table bq-table"><table><thead>${kopf}</thead><tbody class="bq-tbody-desktop">${erledigt.map(bestellzeileHtml).join('')}</tbody></table></div>
       <div class="rows bq-karten">${erledigt.map(z => bestellzeileKarte(z)).join('')}</div>
     </details>` : ''}
