@@ -63,3 +63,16 @@ test('verlaufFortschreiben: Einzelfehler halten den Auslauf-Verlauf nicht an (#2
   assert.equal(verlaufFortschreiben({ schreiben: true, datei: 'x.csv' }), false);
   assert.equal(verlaufFortschreiben({ schreiben: false, datei: null }), false);
 });
+
+test('planeAbgleich: viele unbekannte Mengen sperren das Schreiben (#2774, Review)', () => {
+  const zeilen = Array.from({ length: 20 }, (_, i) => `S${i};S${i};${i};X;X;1;0;${i < 5 ? '' : '1'};0`);
+  const b = leseBestandCsv(csv(...zeilen));
+  const varianten = Array.from({ length: 20 }, (_, i) => ({ sku: `S${i}`, barcode: '', inventoryItemId: `i${i}`, verfuegbar: 1 }));
+  assert.match(planeAbgleich(b, varianten, { minZeilen: 1 }).sperre || '', /Menge unbekannt/);
+});
+
+test('leseBestandCsv: abweichende Dublette macht auch den alten EAN-Eintrag unbekannt (Review)', () => {
+  const b = leseBestandCsv(csv('X1;X1;111;X;X;5;0;5;0', 'X1;X1;222;X;X;0;0;0;0'));
+  assert.equal(b.nachEan.get('111').verfuegbar, null);
+  assert.equal(b.nachEan.get('222').verfuegbar, null);
+});

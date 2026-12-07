@@ -214,16 +214,20 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
 
   fs.mkdirSync(ordner, { recursive: true, mode: 0o700 });
   if (pain) {
-    // Erst die Datei, dann vormerken (#2773): scheitert die Datei, bleibt nichts vorgemerkt; scheitert die
-    // Vormerkung, wird die Datei wieder entfernt. So gibt es nie Vormerkungen ohne Datei (Skonto verfiele).
+    // Reihenfolge (#2773): XML unter Temp-Namen, dann vormerken, zuletzt die XML per rename freigeben.
+    // Scheitert etwas, bleibt weder eine Vormerkung ohne Datei (Skonto verfiele) noch eine fertige Datei ohne
+    // Vormerkung (der naechste Lauf baute sonst eine zweite Datei fuer dieselben Rechnungen).
     const dateiPfad = path.join(ordner, datei);
-    fs.writeFileSync(dateiPfad, pain.xml, { mode: 0o600, flag: 'wx' });
+    if (fs.existsSync(dateiPfad)) throw new Error(`Sammeldatei ${datei} gibt es schon`);
+    const xmlTemp = `${dateiPfad}.${process.pid}.tmp`;
+    const temp = `${vorgemerktPfad}.${process.pid}.tmp`;
+    fs.writeFileSync(xmlTemp, pain.xml, { mode: 0o600, flag: 'wx' });
     try {
       const neu = [...vorgemerkt, ...zahlen.map(z => ({ schluessel: z.schluessel, nummer: z.nummer, betrag: z.zahlbetrag, datei, am: heute }))];
-      const temp = `${vorgemerktPfad}.${process.pid}.tmp`;
       fs.writeFileSync(temp, `${JSON.stringify(neu, null, 1)}\n`, { mode: 0o600 });
       fs.renameSync(temp, vorgemerktPfad);
-    } catch (e) { fs.rmSync(dateiPfad, { force: true }); throw e; }
+    } catch (e) { fs.rmSync(xmlTemp, { force: true }); fs.rmSync(temp, { force: true }); throw e; }
+    fs.renameSync(xmlTemp, dateiPfad);
   }
   if (listeSchreiben || schreiben) fs.writeFileSync(path.join(ordner, liste), pruefliste({ auswahl, abgleich, datei, andere, vorStart, pdfAb: PDF_AB, summeCent, fazit: lastschriftFazit({ buchungen: abgleich.liste, konfig, heute }) }), { mode: 0o600 });
 
@@ -292,6 +296,9 @@ export function drucklisteSchreiben(privat, ergebnis, { weasyprint = process.env
 export const ERINNERUNG_AB_STUNDE = 9;
 export const ERINNERUNG_BIS_STUNDE = 19;
 
+/** Nur die Art des Mailfehlers fuer Telegram, nie die rohe Meldung (Adressen, Server); Einzelheiten stehen im Entwurf. */
+const mailFehlerArt = mail => /^keine Mail/.test(String(mail || '')) ? 'kein Postfach oder keine Empfängeradresse' : 'Fehler beim Senden oder bei der Druckliste';
+
 async function telegram(privat, text, senden) {
   const t = leseTelegram(privat);
   if (!t.ok) return `kein Telegram: ${t.grund}`;
@@ -329,7 +336,7 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
         schreibeEntwurf(privat, { ...aktuell, stand, am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail });
         ergebnis.telegram = await telegram(privat, gesendet
           ? `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`
-          : `Sammelüberweisung freigegeben, aber NICHT gemailt: ${ergebnis.mail}. Die Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) liegt im Zahlungsordner – bitte selbst ins Banking laden.`, telegramSenden);
+          : `Sammelüberweisung freigegeben, aber NICHT gemailt (${mailFehlerArt(ergebnis.mail)}). Die Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) liegt im Zahlungsordner – bitte selbst ins Banking laden.`, telegramSenden);
         return { schritt: stand, ...ergebnis };
       }
       // Seit dem Entwurf hat sich etwas geaendert (neue Rechnung, Zahlung im Auszug): neuer Entwurf, neue Freigabe.

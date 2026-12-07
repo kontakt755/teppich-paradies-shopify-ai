@@ -164,6 +164,12 @@ test('Auszug zu alt: Telegram-Bitte nennt Downloads und den Chat-Weg, nur Zahlen
   assert.ok(!/DE\d{2}/.test(gesendet.join(' ')), 'keine IBAN');
 });
 
+const mitTelegram = (privat) => {
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'telegram.json'), JSON.stringify({ token: '1:test', chatId: '1' }), { mode: 0o600 });
+  return privat;
+};
+
 for (const [name, mailen, druck] of [
   ['keine Mail (Postfach fehlt)', async () => 'keine Mail: kein Postfach-Zugang', () => 'd.pdf'],
   ['Sendefehler', async () => { throw new Error('SMTP weg'); }, () => 'd.pdf'],
@@ -176,12 +182,41 @@ for (const [name, mailen, druck] of [
     const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
     hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
     const texte = [];
+    mitTelegram(privat);
     const r = await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen, druck, telegramSenden: async m => { texte.push(m.text); } });
     assert.equal(r.schritt, 'mail-fehlt');
     assert.equal(liesEntwurf(privat).stand, 'mail-fehlt');
-    assert.match(String(r.telegram), /Telegram|kein Telegram/);
+    assert.equal(r.telegram, 'Telegram gesendet');
+    assert.equal(texte.length, 1);
+    assert.match(texte[0], /NICHT gemailt/);
     assert.ok(!texte.some(t => /an verkauf@ gegangen/.test(t)));
     const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-04T12:00:00Z'), lauf, mailen, druck, telegramSenden: ohneTelegram });
     assert.equal(r2.schritt, 'nichts', 'kein zweiter Schreiblauf, Datei liegt schon');
   });
 }
+
+test('mail-fehlt: Karte im Control Center, abhakbar (#2773, Review)', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf();
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
+  const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
+  hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
+  await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen: async () => 'keine Mail: x', druck: () => 'd.pdf', telegramSenden: async () => {} });
+  const neu = offeneFreigaben(privat, FREITAG_10).offen.filter(k => k.quelle === 'zahlung');
+  assert.equal(neu.length, 1);
+  assert.equal(neu[0].art, ART_ZAHLUNG.mailFehlt);
+  assert.match(neu[0].zusatz, /sammeldatei-2026-12-04-100000\.xml/);
+});
+
+test('Telegram bei Mailfehler nennt keine rohe Fehlermeldung (Review)', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf();
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
+  const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
+  hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
+  const texte = [];
+  mitTelegram(privat);
+  await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen: async () => { throw new Error('550 geheim@example.com rejected'); }, druck: () => 'd.pdf', telegramSenden: async m => { texte.push(m.text); } });
+  assert.equal(texte.length, 1);
+  assert.ok(!texte[0].includes('geheim@'), texte[0]);
+});
