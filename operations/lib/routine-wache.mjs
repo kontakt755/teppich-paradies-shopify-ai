@@ -308,6 +308,9 @@ export function frageBashHarmlos(a, { privat, arbeit }) {
   // Nur lesende Werkzeuge am Anfang, nichts Ausfuehrendes oder Schreibendes irgendwo im Befehl.
   if (!/^(?:jq|grep|cat|head|tail)\s/.test(b)) return false;
   if (/[;&><`$]/.test(b)) return false;
+  // Ausserhalb zitierter Filter keine Verkettung: genau ein Befehl (Codex #2726 Runde 4: `| truncate`, `| dd`).
+  const ohneZitate = b.replace(/'[^']*'|"[^"]*"/g, ' ');
+  if (/['"|\\(){}*?\[\]!~#]/.test(ohneZitate)) return false;
   if (/\b(?:rm|mv|cp|tee|sh|bash|zsh|xargs|python3?|node|perl|ruby|env|input|inputs|debug|stderr|curl|wget|nc|ssh|open|osascript)\b/i.test(b)) return false;
   if (/(?:^|\s)(?:-n|--null-input|-f|--from-file|--rawfile|--slurpfile|--args|--jsonargs|-r?f)\b/.test(b) && /^jq\s/.test(b)) return false;
   if (/telegram|postfach\.json|passwort|zugang|token|\.env|\.ssh|secret/i.test(b)) return false;

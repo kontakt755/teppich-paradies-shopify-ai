@@ -716,5 +716,7 @@ test('Lauf sekretaer-frage: abgelehnter Bash-Befehl nur harmlos, wenn er erlaubt
   assert.equal(h(`jq -n env ${privat}/lexikon/produkte.json`), false, 'Codex Runde 3');
   assert.equal(h(`jq '.a' ${privat}/lexikon/produkte.json | sh`), false);
   assert.equal(h(`cat ${privat}/lexikon/produkte.json > ${arbeit}/x`), false);
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json | truncate -s 0 ${privat}/lexikon/produkte.json`), false, 'Codex Runde 4');
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json | dd of=${privat}/lexikon/produkte.json`), false, 'Codex Runde 4');
   assert.equal(frageBashHarmlos({ werkzeug: 'Read', pfad: `${privat}/x` }, { privat, arbeit }), false);
 });
