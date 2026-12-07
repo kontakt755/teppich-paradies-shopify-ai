@@ -1442,6 +1442,8 @@
       // bekommt den Abzug nur, wenn der Teppich in der Aktion ist und keinen eigenen
       // Streichpreis traegt. Die Servicezeilen bekommen ihn, sobald der Rabatt sie
       // trifft - auch bei eigenem Streichpreis und bei Teppichen ausserhalb der Aktion.
+      // Laufen zwei Aktionen zugleich, gilt fuer den Service der hoehere Satz - wie
+      // preisFuer in assets/tp-teppich-rechner.js.
       var materialPromille = (aktionPromille > 0 && !(parseInt(target.compare_at_price, 10) > preis)) ? aktionPromille : 0;
       var kettelEinzel = kettel ? parseInt(kettel.price, 10) : 0;
       var aktionAbzug = (materialPromille > 0
