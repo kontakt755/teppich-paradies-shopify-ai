@@ -139,6 +139,8 @@ function cookieJarErzeugen() {
 async function seiteHolen({ basis, pid, fetch, cookieJar }) {
   const res = await fetch(`${basis}/de-DE/product/${pid}`, { headers: cookieJar.header() ? { cookie: cookieJar.header() } : {} });
   cookieJar.uebernehmen(res.headers?.get?.('set-cookie'));
+  // Drosselung oder Stoerung (429, 5xx): nicht als leere Produktseite in den Cache - der naechste Lauf holt sie nach.
+  if (res.ok === false) throw new Error(`HTTP ${res.status}`);
   return res.text();
 }
 

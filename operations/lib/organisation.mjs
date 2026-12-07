@@ -339,7 +339,13 @@ export function naechsterTermin(regel, ab = new Date()) {
   if (!r) return null;
   const d = ab instanceof Date ? new Date(ab) : new Date(`${ab}T00:00:00`);
   if (r.tage) d.setDate(d.getDate() + r.tage);
-  else d.setMonth(d.getMonth() + r.monate);
+  else {
+    // Monatsende: 31.01. + 1 Monat ist der 28./29.02. - setMonth allein liefe in den 03.03. ueber.
+    const tag = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + r.monate);
+    d.setDate(Math.min(tag, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  }
   return alsTag(d);
 }
 

@@ -18,8 +18,10 @@ const LESE_BYTES = 512 * 1024;
 function rolloutDateien(codexDir, jetzt) {
   const dateien = [];
   for (const tage of [0, 1, 2]) {
-    const t = new Date(jetzt.getTime() - tage * 86_400_000);
-    const ordner = path.join(codexDir, 'sessions', String(t.getUTCFullYear()), String(t.getUTCMonth() + 1).padStart(2, '0'), String(t.getUTCDate()).padStart(2, '0'));
+    // Codex legt sessions/JJJJ/MM/TT nach Ortszeit an (gemessen 07.12.2026): mit UTC fehlte kurz nach
+    // Mitternacht der neue Tag, ein frisches Limit fiel erst ein bis zwei Stunden spaeter auf.
+    const t = new Date(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate() - tage, 12);
+    const ordner = path.join(codexDir, 'sessions', String(t.getFullYear()), String(t.getMonth() + 1).padStart(2, '0'), String(t.getDate()).padStart(2, '0'));
     let namen = [];
     try { namen = fs.readdirSync(ordner); } catch { continue; }
     for (const n of namen) if (n.endsWith('.jsonl')) dateien.push(path.join(ordner, n));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, imUmkreis, bereinigen, neuSeit } from '../lib/ausschreibungen.mjs';
+import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, imUmkreis, bereinigen, neuSeit, behalteVorherige } from '../lib/ausschreibungen.mjs';
 
 // Nur erfundene Daten.
 const release = (cpv, region, titel = 'Bodenbelag Kita') => ({
@@ -160,4 +160,23 @@ test('dtvp.de: offene Ausschreibungen mit Berlin/Brandenburg im Namen, Frist, Li
   const [e, e2] = bereinigen([{ quelle: 'oeffentlichevergabe.de', id: 'ocds-1', titel: t.titel, auftraggeber: t.auftraggeber, ort: '13437 Berlin', frist: null }, t], '2026-11-13');
   assert.equal(e2, undefined);
   assert.deepEqual([e.id, e.ort, e.frist], ['ocds-1', '13437 Berlin', '2026-11-26']);
+});
+
+test('behalteVorherige: Treffer einer ausgefallenen Quelle bleiben stehen und kommen danach nicht wieder als neu', () => {
+  const vorher = [
+    { quelle: 'TED', id: 'ted-1', titel: 'Bodenbelag Schule', auftraggeber: 'Bezirk', frist: '2026-12-20' },
+    { quelle: 'oeffentlichevergabe.de', id: 'ocds-1', titel: 'Teppich Rathaus', auftraggeber: 'Stadt', frist: null },
+    { quelle: 'berlin.de', id: 'b-1', titel: 'Boden Kita', auftraggeber: '', frist: '2026-12-15' },
+    { quelle: 'berlin.de', id: 'b-2', titel: 'Boden ohne Frist', auftraggeber: '', frist: null },
+    { quelle: 'service.bund.de', id: 's-1', titel: 'Linoleum Amt', auftraggeber: 'Amt', frist: null },
+  ];
+  const ausfaelle = [{ quelle: 'TED', grund: 'Timeout' }, { quelle: 'oeffentlichevergabe.de 2026-12-06', grund: 'HTTP 503' }];
+  assert.deepEqual(behalteVorherige(vorher, ausfaelle).map(t => t.id), ['ted-1', 'ocds-1', 'b-1']);
+  // Ohne Ausfall bleibt es bei der bisherigen Regel: berlin.de und dtvp.de mit Frist.
+  assert.deepEqual(behalteVorherige(vorher, []).map(t => t.id), ['b-1']);
+  assert.deepEqual(behalteVorherige(null, ausfaelle), []);
+  // TED fiel aus, die anderen Quellen liefern wie zuvor: nichts davon ist "neu".
+  const lauf = [vorher[1], vorher[4]];
+  const treffer = bereinigen([...lauf, ...behalteVorherige(vorher, [ausfaelle[0]])], '2026-12-07');
+  assert.deepEqual(neuSeit(treffer, vorher), []);
 });

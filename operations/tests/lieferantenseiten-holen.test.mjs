@@ -136,6 +136,23 @@ test('laufen: ein Fehler bei einer Seite beendet den Lauf nicht (naechste Seite 
   assert.ok(!cache['4711']);
 });
 
+test('laufen: eine Fehlerseite (HTTP 429/503) landet nicht im Cache, der naechste Lauf holt sie nach', async () => {
+  const dir = tmpDir();
+  const cachePfad = path.join(dir, 'cache.json');
+  fs.writeFileSync(cachePfad, JSON.stringify({}));
+  const fetch = async (url) => {
+    if (url.includes('/product/4711')) return { ok: false, status: 429, headers: { get: () => null }, text: async () => '<html>Too Many Requests</html>' };
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => BEISPIEL_HTML };
+  };
+  const fehler = [];
+  const { geholt } = await laufen({ basis: 'https://lieferant-a.example', ids: ['4711', '4712'], cachePfad, fetch, delayMs: 0, protokoll: { log() {}, error: (m) => fehler.push(m) } });
+  assert.equal(geholt, 1);
+  const cache = JSON.parse(fs.readFileSync(cachePfad, 'utf8'));
+  assert.ok(!cache['4711'], 'die Fehlerseite gilt nicht als fertig geholt');
+  assert.ok(cache['4712']);
+  assert.ok(fehler.some((m) => m.includes('4711') && m.includes('429')));
+});
+
 test('laufen: nichts offen -> keine Anfrage, geholt 0', async () => {
   const dir = tmpDir();
   const cachePfad = path.join(dir, 'cache.json');

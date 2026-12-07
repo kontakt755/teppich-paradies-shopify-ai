@@ -199,6 +199,17 @@ export function bereinigen(treffer, heute) {
   return liste.filter(t => !(t.frist && t.frist < heute)).sort(kleineZuerst);
 }
 
+/**
+ * Treffer des letzten Laufs, die stehen bleiben: berlin.de zeigt nur die neuesten 50 (rund 5 Tage), dtvp.de
+ * wird nur --tage zurueck gelesen - deren Treffer mit Frist bleiben bis zur Frist. Dazu alles einer Quelle,
+ * die in diesem Lauf ausgefallen ist (Ausfall "TED", "service.bund.de <Wort>", "oeffentlichevergabe.de <Tag>"):
+ * sonst fehlten ihre Treffer einen Lauf lang und kaemen danach als "neu" wieder (To-do im Control Center).
+ */
+export function behalteVorherige(vorher, ausfaelle = []) {
+  const ausgefallen = new Set((ausfaelle || []).map(a => String(a?.quelle || '').split(' ')[0]).filter(Boolean));
+  return (vorher || []).filter(t => ausgefallen.has(t.quelle) || (['berlin.de', 'dtvp.de'].includes(t.quelle) && t.frist));
+}
+
 /** Neu seit dem letzten Lauf (nach id). */
 export function neuSeit(treffer, vorher) {
   const alt = new Set((vorher || []).map(t => t.id));
