@@ -319,6 +319,9 @@ function sendung(eintraege) {
 }
 
 /** GLS/GEL ueber den vorhandenen Rechner; der guenstigere moegliche Dienst zaehlt. */
+// Versanddatum als Berliner Kalendertag: der Dieselzuschlag wechselt montags nach Ortszeit.
+export const versandTagBerlin = jetzt => new Date(jetzt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+
 function versand(s, { zielPlz, abholPlz, warenwert, tarif, jetzt }) {
   if (!tarif) return { netto: null, grund: 'Versandtarife fehlen' };
   let packung;
@@ -334,7 +337,7 @@ function versand(s, { zielPlz, abholPlz, warenwert, tarif, jetzt }) {
       ? { l: s.stangeCm + VERPACKUNG_CM, w: 15, h: 15, kg: Math.max(1, Math.ceil(s.kg)), anzahl: 1, art: 'Rolle' }
       : { l: SACK.laenge, w: SACK.breite, h: SACK.hoehe, kg: Math.max(1, Math.ceil(s.kg / anzahl)), anzahl, art: 'Sortierfähig' };
   }
-  const heute = new Date(jetzt).toISOString().slice(0, 10);
+  const heute = versandTagBerlin(jetzt);
   const eingabe = Object.fromEntries(tarif.felder.map(f => [f.zeile, f.wert ?? '']));
   Object.assign(eingabe, { 5: packung.l, 6: packung.w, 7: packung.h, 8: packung.kg, 9: packung.anzahl, 10: zielPlz, 11: abholPlz || eingabe[11], 12: 'Ja', 14: Math.max(1, Math.round(warenwert)), 15: packung.art, 17: heute });
   // Beide GEL-Rechnungen bisher (02.11. und 09.11.2026) berechnen das Depot-Avis, nicht das technische.

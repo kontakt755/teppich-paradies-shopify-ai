@@ -817,3 +817,9 @@ test('Lieferant nur mit Abholort, ohne Kostensaetze: der Kettler-Weg rechnet als
     assert.equal(warne(auftrag([q]), inMail([q], 'laden')).wege.some(x => /kann direkt an den Kunden liefern/.test(x)), true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('versandTagBerlin: Montag 00:30 Berlin ist Montag, nicht der UTC-Sonntag (#2776)', async () => {
+  const { versandTagBerlin } = await import('../lib/bestellwarnung.mjs');
+  assert.equal(versandTagBerlin(new Date('2026-12-06T23:30:00Z')), '2026-12-07');
+  assert.equal(versandTagBerlin(new Date('2027-06-06T22:30:00Z')), '2027-06-07');
+});
