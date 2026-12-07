@@ -1,0 +1,70 @@
+{
+  "blog": "ratgeber-vinylboden",
+  "parent": "ratgeber-vinylboden",
+  "status": "veroeffentlicht",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-VI-008",
+  "handle": "vinylboden-verlegen",
+  "title": "Vinylboden verlegen: Klickvinyl, Klebevinyl und Rolle Schritt für Schritt",
+  "tags": [
+    "Verlegen"
+  ],
+  "cluster": "vinylboden/verlegen",
+  "intent": "anleitung",
+  "frage": "Wie verlege ich Vinylboden?",
+  "begriff": "vinylboden verlegen",
+  "verwandte": [
+    "klickvinyl-oder-klebevinyl",
+    "untergrund-pruefen-und-vorbereiten",
+    "laminat-verlegen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "klickvinyl",
+    "klebevinyl",
+    "fussbodenheizung",
+    "trittschall"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Im Shop veröffentlichter Ratgeber Vinylboden verlegen (Quelltext aus dem Shop übernommen, Herstellerquellen dort nicht hinterlegt)",
+      "url": "/blogs/ratgeber-vinylboden/vinylboden-verlegen"
+    }
+  ],
+  "excerpt": "<p>Klickvinyl schwimmend, Klebevinyl vollflächig verklebt, Vinyl von der Rolle in Bahnen: So verlegen Sie jede Art Schritt für Schritt, mit Werkzeugliste und Untergrund-Check.</p>",
+  "seo": {
+    "title": "Vinylboden verlegen: Anleitung für Klick, Klebe & Rolle",
+    "description": "Vinylboden verlegen Schritt für Schritt: Klickvinyl schwimmend, Klebevinyl verklebt, Vinyl von der Rolle. Mit Werkzeugliste, Untergrund-Check und FAQ."
+  },
+  "metafields": {
+    "kurzantwort": "Klickvinyl wird schwimmend auf einer passenden Unterlage verlegt, mit Dehnungsfuge rundum. Klebevinyl wird vollflächig auf einen gespachtelten, ebenen Untergrund geklebt und angewalzt. Vinyl von der Rolle wird in Bahnen zugeschnitten, an den Nähten im Doppelschnitt getrennt und je nach Produkt fixiert oder verklebt. Für alle gilt: Der Untergrund muss fest, eben, trocken und sauber sein.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [
+      "Zollstock oder Maßband",
+      "Cuttermesser mit Trapez- und Hakenklinge",
+      "Stahllineal",
+      "Abstandskeile",
+      "Gummihammer und Zugeisen",
+      "Zahnspachtel und Andrückwalze",
+      "Verlegeunterlage nach Herstellerangabe",
+      "Sockelleisten und Übergangsprofile"
+    ],
+    "cta": [
+      "verlegeservice",
+      "zubehoer"
+    ],
+    "kollektion": "vinylboden-1",
+    "zubehoer_kollektion": "zubehoer-verlegeunterlagen",
+    "geprueft_von": "",
+    "stand": ""
+  },
+  "titelbild": {
+    "url": "https://cdn.shopify.com/s/files/1/0875/4852/6926/articles/ratgeber-vinylboden-verlegen-titel.jpg?v=1796223557",
+    "alt": "Beispielbild: Hände klicken Vinyl-Planken in einem hellen Raum ineinander"
+  }
+}
