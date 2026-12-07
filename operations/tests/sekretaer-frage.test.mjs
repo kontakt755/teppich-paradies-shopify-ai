@@ -125,7 +125,7 @@ test('Bezug: „mach es kuerzer“ nach einer Mailvorschau B2 haengt die Vorscha
   const privat = privatOrdner();
   const f = fakeTelegram([
     textNachricht(1, 'B2 mail'),
-    textNachricht(2, 'Die Mail ist zu lang, bei Teppichböden sind die Preise hinterlegt bei JOKA. Mach es viel kürzer und zeig es mir nochmal'),
+    textNachricht(2, 'Die Mail ist zu lang, bei Teppichböden sind die Preise hinterlegt bei Lieferant B. Mach es viel kürzer und zeig es mir nochmal'),
   ]);
   const r = await auszugAbholen({ privat, iban: IBAN, ...f, bestell: fakeBestell(), fragenStarten: () => {} });
   assert.equal(r.bestellung, 1);
@@ -151,7 +151,7 @@ test('Offene Posteingang-Liste: „keine Nummer erkannt“ wird zur Frage, „1 
 
 test('Ohne Startfunktion (z. B. kein Dienst-Checkout) bleibt die Frage in der Warteschlange und der Abholer laeuft weiter', async () => {
   const privat = privatOrdner();
-  const f = fakeTelegram([textNachricht(1, 'Hat Müller schon bezahlt?')]);
+  const f = fakeTelegram([textNachricht(1, 'Hat Kunde K. schon bezahlt?')]);
   const r = await auszugAbholen({ privat, iban: IBAN, ...f, bestell: null });
   assert.equal(r.fragen, 1);
   assert.equal(r.fragenGestartet, undefined);
@@ -519,7 +519,7 @@ test('Lauf: unbeantwortete Frage -> Stoerung; nach dem zweiten Versuch kurze Abs
   assert.equal(frageLesen(privat, a.id).status, 'gescheitert');
   assert.equal(gesendet.length, 1);
   assert.equal(gesendet[0].chatId, CHAT);
-  assert.match(gesendet[0].text, /^Dazu konnte ich gerade nichts Belastbares finden/);
+  assert.match(gesendet[0].text, /^Zu deiner Frage von \d\d:\d\d konnte ich gerade nichts Belastbares finden/);
   assert.equal(offeneFragen(privat).length, 0);
 });
 
@@ -585,7 +585,7 @@ test('Sperre: haelt alle Durchgaenge samt Werkzeugproben aus (kein Paralleldurch
 test('Absage: geschwaerzt; ohne Telegram oder bei Sendefehler bleibt sie vorgemerkt und wird spaeter ohne KI zugestellt', async () => {
   const { privat, env } = laufUmgebung();
   fs.rmSync(path.join(privat, 'sekretaer', 'telegram.json'));
-  const a = frageEinreihen(privat, { text: 'Rufe 0171 1234567 an, Musterstraße 12, Preis 59,90 €', nachricht: 1 });
+  const a = frageEinreihen(privat, { text: 'Rufe 0171 1234567 an, Musterstraße 12, Preis 59,90 EUR', nachricht: 1 });
   const gesendet = [];
   const deps = grunddeps(env, { starte: async () => antwort('Sekretär-Fragen: 0'), senden: async m => { gesendet.push(m); } });
   await laufMain(['sekretaer-frage'], deps);
@@ -602,14 +602,15 @@ test('Absage: geschwaerzt; ohne Telegram oder bei Sendefehler bleibt sie vorgeme
   assert.equal(starts, 0);
   assert.equal(offeneAbsagen(privat).length, 0);
   assert.equal(gesendet.length, 1);
-  for (const roh of ['0171', 'Musterstraße', '59,90']) assert.ok(!gesendet[0].text.includes(roh), roh);
+  for (const roh of ['0171', 'Musterstraße', '59,90', 'EU']) assert.ok(!gesendet[0].text.includes(roh), roh);
+  assert.doesNotMatch(gesendet[0].text, /Rufe|Preis/, 'kein Fragetext in der Absage');
 });
 
 test('Abschaltsperre sekretaer/fragen/aus: Abholer reiht nicht ein und startet nichts, Lauf startet nicht', async () => {
   const { privat, env } = laufUmgebung();
   fs.mkdirSync(path.dirname(fragenAusPfad(privat)), { recursive: true });
   fs.writeFileSync(fragenAusPfad(privat), '');
-  const f = fakeTelegram([textNachricht(1, 'Hat Müller bezahlt?')]);
+  const f = fakeTelegram([textNachricht(1, 'Hat Kunde K. bezahlt?')]);
   const starts = [];
   const r = await auszugAbholen({ privat, iban: IBAN, ...f, bestell: null, fragenStarten: x => starts.push(x) });
   assert.equal(r.fragen, undefined);
@@ -619,4 +620,21 @@ test('Abschaltsperre sekretaer/fragen/aus: Abholer reiht nicht ein und startet n
   let claude = 0;
   assert.equal(await laufMain(['sekretaer-frage', '--erzwingen'], grunddeps(env, { starte: async () => { claude += 1; return antwort('x'); } })), 0);
   assert.equal(claude, 0);
+});
+
+test('Schwaerzen: Preise mit Waehrung vorn/hinten, Telefon in Schreibweisen, Strassen mehrwortig, PLZ + Ort', () => {
+  const faelle = {
+    Preis: ['59,90 EUR', 'EUR 59,90', 'EUR59,90', '59,90 Euro', 'Euro 59', '€ 59,90', '59,90€', '1.299,00 €', '1 299 €', '12,- €', '59 euro'],
+    Telefon: ['+49 (0)171 1234567', '+49 171 1234567', '0049 171 1234567', '0171 1234567', '0171/1234567', '0171-1234567', '(030) 123 456', '03301 - 123456', '+49 (0) 3301 / 12 34 56'],
+    Anschrift: ['Straße des Friedens 12', 'Musterstraße 12', 'Musterstr. 12a', 'Karl-Liebknecht-Str. 3', 'Am Alten Weg 4', 'Berliner Allee 7', 'Platz der Republik 1', 'Hauptstrasse 5', 'Kurfürstendamm 99 Damm 3', 'Ring der Freiheit 8', '16515 Oranienburg', '10115 Berlin Mitte'],
+  };
+  for (const [art, liste] of Object.entries(faelle)) {
+    for (const roh of liste) {
+      const r = schwaerzen(`Vorher ${roh} nachher`);
+      assert.ok(r.ersetzt > 0, `${art}: ${roh} -> ${r.text}`);
+      assert.doesNotMatch(r.text, /\d{3}|Friedens|Muster|Liebknecht|Oranienburg|Freiheit|Republik|Alten/, `${art}: ${roh} -> ${r.text}`);
+    }
+  }
+  const ok = schwaerzen('Bestellung #1268 vom 07.12.2026 um 09:30, 25 m², Platz 25 m², Rolle 4,00 m x 3,50 m, KW 51, 3 Rollen');
+  assert.equal(ok.ersetzt, 0, ok.text);
 });

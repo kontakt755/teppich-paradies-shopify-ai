@@ -170,14 +170,20 @@ export async function absagenZustellen(privat, { telegram, senden, jetzt = new D
 
 // --- Telegram-Text ohne Anschrift, Telefon, Preise ----------------------------------------------------------
 
-const PREIS = /(?:\d[\d.]*(?:,\d{1,2})?\s?(?:€|EUR\b|Euro\b)|€\s?\d[\d.]*(?:,\d{1,2})?)/gi;
+const ZAHL = String.raw`(?:\d{1,3}(?:[.\s\u00a0\u202f]\d{3})+|\d+)(?:[,.]\d{1,2}|,-|,--)?`;
+const PREIS = new RegExp(`(?:${ZAHL}\\s?(?:€|(?<![A-Za-z])EUR(?![A-Za-z])|(?<![A-Za-z])Euro(?![A-Za-z])))|(?:(?:€|(?<![A-Za-z])EUR(?![A-Za-z])|(?<![A-Za-z])Euro(?![A-Za-z]))\\s?${ZAHL})`, 'gi');
+const STRASSE_ENDE = String.raw`(?:[Ss]tra(?:ß|ss)e|[Ss]tr\.|[Ww]eg|[Aa]llee|[Pp]latz|[Rr]ing|[Dd]amm|[Cc]haussee|[Uu]fer|[Gg]asse)`;
+const NR = String.raw`\d+(?!\d)(?!\s?(?:m²|qm\b|m\b|cm\b|mm\b|%|Stück|Rollen?\b))(?:\s?[a-z]\b)?`;
 const SCHWAERZEN = Object.freeze([
   [/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,}(?: ?[A-Z0-9]{1,4})?\b/g, '[IBAN]'],
   [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[Mail]'],
-  [/(?:\+|\b00)\d{1,3}[\s/-]?\(?\d{2,5}\)?[\s/-]?\d[\d\s/-]{4,}\d/g, '[Telefon]'],
-  [/\b0\d{2,5}[\s/-]?\d[\d\s/-]{4,}\d\b/g, '[Telefon]'],
+  // Telefon: +49 (0)171 …, 0049 …, 0171/1234567, (030) 123 456, 03301-123456
+  [/(?:\+|\b00)\d{1,3}(?:[\s./-]*\(\d\))?[\s./-]*\(?\d{2,5}\)?(?:[\s./-]*\d){5,}/g, '[Telefon]'],
+  [/\(?\b0\d{2,5}\)?[\s./-]*\d(?:[\s./-]?\d){4,}/g, '[Telefon]'],
   [PREIS, '[Preis]'],
-  [/\b[A-ZÄÖÜ][\wäöüß.-]*(?:straße|strasse|str\.|weg|allee|platz|gasse|ring|damm|chaussee|ufer)\s+\d+\s?[a-z]?\b/gi, '[Anschrift]'],
+  // Musterstraße 12, Karl-Liebknecht-Str. 3a, Am Markt Weg 4 / Straße des Friedens 12
+  [new RegExp(String.raw`(?:[A-ZÄÖÜ][\wäöüß.-]*\s+){0,3}[\wäöüß.-]*${STRASSE_ENDE}\s+${NR}`, 'g'), '[Anschrift]'],
+  [new RegExp(String.raw`\b${STRASSE_ENDE}(?:\s+(?:[a-zäöüß]{2,4}\s+)?[A-ZÄÖÜ][\wäöüß.-]*){1,3}\s+${NR}`, 'g'), '[Anschrift]'],
   [/\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß-]+(?:\s[A-ZÄÖÜ][a-zäöüß-]+)?/g, '[Anschrift]'],
 ]);
 

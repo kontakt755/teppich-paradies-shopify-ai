@@ -594,7 +594,11 @@ async function sekretaerFrageLauf(a, o, deps) {
     letzter = r;
     // Nach zu vielen Versuchen: kurze Absage statt Stille, Frage schliessen (nie endlos wiederholen).
     const aufgegeben = rest.filter(f => (Number(f.versuche) || 0) >= MAX_VERSUCHE);
-    for (const f of aufgegeben) absageVormerken(privat, f.id, `Dazu konnte ich gerade nichts Belastbares finden („${String(f.text).slice(0, 80)}“). Bitte anders fragen oder später noch einmal.`, jetzt);
+    // Ohne Fragetext: nichts, was die Schwaerzung umgehen koennte.
+    for (const f of aufgegeben) {
+      const z = berlinZeit(new Date(f.zeit));
+      absageVormerken(privat, f.id, `Zu deiner Frage von ${String(z.stunde).padStart(2, '0')}:${String(z.minute).padStart(2, '0')} konnte ich gerade nichts Belastbares finden. Bitte anders fragen oder später noch einmal.`, jetzt);
+    }
     if (aufgegeben.length) { try { await zustellen(); } catch { /* bleibt vorgemerkt */ } }
     const { mitteilen } = schreibStatus(privat, teil.id, {
       ok: r.ok, art: r.art, meldung: r.meldung, letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok,
