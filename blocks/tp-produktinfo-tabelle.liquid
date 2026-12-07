@@ -392,6 +392,19 @@ Rückenausstattung::ruecken
       </tr>
     {% endif %}
 
+    {%- comment -%}
+      Herstellerangabe nach GPSR Art. 19 fuer Produkte unter eigener Dachmarke
+      (custom.dachmarke): unter eigener Marke ist der Haendler Hersteller.
+    {%- endcomment -%}
+    {% if product.metafields.custom.dachmarke.value != blank %}
+      <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
+        <td class="ai-product-info-table__key-{{ ai_gen_id }}">Hersteller</td>
+        <td class="ai-product-info-table__value-{{ ai_gen_id }}">
+          Teppich Paradies Oranienburg GmbH, {{ shop.address.address1 }}, {{ shop.address.zip }} {{ shop.address.city }}, {{ shop.email }}
+        </td>
+      </tr>
+    {% endif %}
+
     {% if tp_pit_paket_qm != blank %}
       <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
         <td class="ai-product-info-table__key-{{ ai_gen_id }}">m² pro Paket</td>

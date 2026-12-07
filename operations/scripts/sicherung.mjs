@@ -55,6 +55,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
   'hersteller/zuordnung.json',
   'kettelversand.json',
+  // Dachmarke: Liste echter Fremdmarken und EAN-Sicherungen (Rueckweg beim Entfernen).
+  'marke',
   'auftragsverlauf.json',
   'musterherkunft.json',
   // Erkannte Aenderungen an Bekanntmachungen (Suchlauf): Verlauf, nicht wiederherstellbar.

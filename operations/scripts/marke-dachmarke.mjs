@@ -18,7 +18,14 @@
  *   node operations/scripts/marke-dachmarke.mjs --marke <Name>               # Trockenlauf
  *   node operations/scripts/marke-dachmarke.mjs --marke <Name> --schreiben   # setzt custom.dachmarke
  *   node operations/scripts/marke-dachmarke.mjs --entfernen                  # Rueckweg: loescht das Feld
+ *   node operations/scripts/marke-dachmarke.mjs --ean [--typen "Wohnteppich,Teppich nach Maß"]
+ *        # Hersteller-EAN an Eigennamen-Produkten zaehlen und lokal sichern (nur lesen)
+ *   node operations/scripts/marke-dachmarke.mjs --ean-entfernen --typen "..."
+ *        # sichert zuerst, loescht dann die EAN dieser Typen (nur nach Freigabe des Inhabers)
  *   Option: --liste (jede Zeile ausgeben)
+ * Die EAN gehoert dem Hersteller: Google fuehrt Angebote mit gleicher EAN zusammen
+ * (Preisvergleich, Herkunft). Unter eigener Marke wird sie entfernt; Rueckweg ist
+ * die Sicherung in ~/teppich-paradies-analyse/marke/.
  * Zugang: .env.local wie alle Betriebsskripte (TP_ENV_LOCAL zeigt auf eine andere Datei).
  */
 import fs from 'node:fs';
@@ -77,6 +84,64 @@ const DEFINITION_ANLEGEN = `mutation { metafieldDefinitionCreate(definition: {
 const SETZEN = `mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { field message } } }`;
 const LOESCHEN = `mutation($m: [MetafieldIdentifierInput!]!) { metafieldsDelete(metafields: $m) { userErrors { field message } } }`;
 
+const VARIANTEN = `query($id: ID!, $nach: String) { product(id: $id) {
+  variants(first: 250, after: $nach) { pageInfo { hasNextPage endCursor } nodes { id barcode } } } }`;
+const EAN_LEEREN = `mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) {
+  productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { field message } } }`;
+
+export function eanZeilen(produkt, varianten) {
+  return varianten.filter((v) => String(v.barcode || '').trim())
+    .map((v) => ({ produktId: produkt.id, titel: produkt.title, typ: produkt.productType, varianteId: v.id, ean: v.barcode.trim() }));
+}
+
+export const sicherungsPfad = (tag = new Date().toISOString().slice(0, 10)) =>
+  path.join(os.homedir(), 'teppich-paradies-analyse', 'marke', `ean-sicherung-${tag}.json`);
+
+async function variantenVon(proxy, id) {
+  const out = [];
+  let nach = null;
+  do {
+    const seite = (await proxy.execute(VARIANTEN, { id, nach }))?.product?.variants;
+    if (!seite) break;
+    out.push(...seite.nodes);
+    nach = seite.pageInfo.hasNextPage ? seite.pageInfo.endCursor : null;
+  } while (nach);
+  return out;
+}
+
+async function eanLauf(proxy, produkte, argv) {
+  const echte = ladeEchteMarken();
+  const typen = argv.includes('--typen') ? argv[argv.indexOf('--typen') + 1].split(',').map((t) => t.trim()) : null;
+  const ziel = produkte.filter((p) => !istEchteMarke(p.vendor, echte) && (!typen || typen.includes(p.productType)));
+  const zeilen = [];
+  for (const p of ziel) zeilen.push(...eanZeilen(p, await variantenVon(proxy, p.id)));
+  const produkteMit = new Set(zeilen.map((z) => z.produktId));
+  console.log(`Eigennamen-Produkte geprueft: ${ziel.length}${typen ? ` (Typen: ${typen.join(', ')})` : ''}`);
+  console.log(`Mit Hersteller-EAN: ${produkteMit.size} Produkte, ${zeilen.length} Varianten`);
+  const jeTyp = {};
+  for (const z of zeilen) jeTyp[z.typ] = (jeTyp[z.typ] || 0) + 1;
+  console.log('  Varianten nach Typ:', Object.entries(jeTyp).map(([k, n]) => `${k} ${n}`).join(', ') || '-');
+  const datei = sicherungsPfad();
+  fs.mkdirSync(path.dirname(datei), { recursive: true });
+  const alt = fs.existsSync(datei) ? JSON.parse(fs.readFileSync(datei, 'utf8')) : [];
+  const bekannt = new Set(alt.map((z) => z.varianteId));
+  fs.writeFileSync(datei, JSON.stringify([...alt, ...zeilen.filter((z) => !bekannt.has(z.varianteId))], null, 1));
+  console.log(`Sicherung: ${datei}`);
+  if (!argv.includes('--ean-entfernen')) return;
+  if (!typen) throw new Error('--ean-entfernen nur mit --typen');
+  const jeProdukt = {};
+  for (const z of zeilen) (jeProdukt[z.produktId] ||= []).push({ id: z.varianteId, barcode: '' });
+  for (const [pid, v] of Object.entries(jeProdukt)) {
+    const r = await proxy.execute(EAN_LEEREN, { p: pid, v });
+    const f = r?.productVariantsBulkUpdate?.userErrors || [];
+    if (f.length) throw new Error(`${pid}: ${f.map((e) => e.message).join('; ')}`);
+  }
+  let rest = 0;
+  for (const pid of Object.keys(jeProdukt)) rest += (await variantenVon(proxy, pid)).filter((v) => String(v.barcode || '').trim()).length;
+  console.log(`Gegenprobe: ${rest} Varianten tragen noch eine EAN (erwartet 0).`);
+  process.exitCode = rest ? 1 : 0;
+}
+
 async function alleProdukte(proxy) {
   const out = [];
   let nach = null;
@@ -104,6 +169,7 @@ async function main(argv) {
   if (!proxy.live) throw new Error("kein Shopify-Zugang (.env.local)");
 
   const produkte = await alleProdukte(proxy);
+  if (argv.includes('--ean') || argv.includes('--ean-entfernen')) return eanLauf(proxy, produkte, argv);
   if (entfernen) {
     const mit = produkte.filter((p) => p.dachmarke);
     console.log(`Rueckweg: ${mit.length} Produkte tragen ${NAMESPACE}.${KEY}.`);
