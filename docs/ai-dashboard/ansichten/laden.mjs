@@ -186,18 +186,27 @@ export function viewLaden() {
     ${rechnungAbschnitt(d.rechnungen, lesen)}`;
 }
 
-/** rumpf darf eine Liste sein (zusammengelegte Mails): nacheinander, beim ersten Fehler Schluss. */
+/** rumpf darf eine Liste sein (zusammengelegte Mails): nacheinander, beim ersten Fehler Schluss.
+ * Solange ein Schreiben samt Neuladen laeuft, zaehlt kein weiterer Klick: Enter plus Klick auf
+ * "Speichern" legte sonst dieselbe Aufgabe zweimal an. */
+let schreibtGerade = false;
 async function schreiben(pfad, rumpf, erfolg) {
+  if (schreibtGerade) return;
+  schreibtGerade = true;
   try {
-    for (const r of [rumpf].flat()) await orgSchreiben(pfad, r);
-  } catch (err) {
-    // Auswahl und Eingabe bleiben stehen, damit nichts neu getippt werden muss.
-    toast(`Fehler: ${err.message}`, 'crit');
-    return;
+    try {
+      for (const r of [rumpf].flat()) await orgSchreiben(pfad, r);
+    } catch (err) {
+      // Auswahl und Eingabe bleiben stehen, damit nichts neu getippt werden muss.
+      toast(`Fehler: ${err.message}`, 'crit');
+      return;
+    }
+    if (erfolg) toast(erfolg);
+    Object.assign(laden, { wer: null, formOffen: false });
+    await holen();
+  } finally {
+    schreibtGerade = false;
   }
-  if (erfolg) toast(erfolg);
-  Object.assign(laden, { wer: null, formOffen: false });
-  await holen();
 }
 
 export function ladenKlick(e) {

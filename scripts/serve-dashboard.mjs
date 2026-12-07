@@ -192,7 +192,12 @@ function readJson(req, max = MAX_BODY) {
     });
     req.on('end', () => {
       if (zuGross) return;
-      try { resolveBody(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new ApiError(400, 'Ungültiges JSON')); }
+      let daten;
+      try { daten = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { reject(new ApiError(400, 'Ungültiges JSON')); return; }
+      // Jeder Endpunkt erwartet ein Objekt: `null` oder eine Liste liefen sonst als TypeError
+      // (Standardwert greift nur bei undefined) auf einen Serverfehler 500.
+      if (daten === null || typeof daten !== 'object' || Array.isArray(daten)) { reject(new ApiError(400, 'JSON-Objekt erwartet')); return; }
+      resolveBody(daten);
     });
     req.on('error', reject);
   });
