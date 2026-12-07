@@ -185,14 +185,18 @@ const SCHWAERZEN = Object.freeze([
   // i: auch GROSS geschrieben (MUSTERSTRASSE 12)
   [new RegExp(String.raw`(?:[A-ZÄÖÜ][\wäöüßÄÖÜ.-]*\s+){0,3}[\wäöüßÄÖÜ.-]*${STRASSE_ENDE}\s+${NR}`, 'gi'), '[Anschrift]'],
   [new RegExp(String.raw`\b${STRASSE_ENDE}(?:\s+(?:[a-zäöüß]{2,4}\s+)?[A-ZÄÖÜ][\wäöüßÄÖÜ.-]*){1,3}\s+${NR}`, 'gi'), '[Anschrift]'],
-  [/\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß-]+(?:\s[A-ZÄÖÜ][a-zäöüß-]+)?/g, '[Anschrift]'],
+  // PLZ + Ort, auch GROSS (16515 ORANIENBURG)
+  [/\b\d{5}\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]+(?:\s[A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]+)?/g, '[Anschrift]'],
+  // Betraege ohne Waehrung, aber mit Preiskontext (Preis/EK/VK/Summe/je m²)
+  [/\b(Preis|EK|VK|Summe|Betrag|Netto|Brutto|kostet|Kosten)(\s*[:=]?\s*)\d+(?:[.\s]\d{3})*(?:,\d{1,2})?/gi, (_, wort, zwischen) => `${wort}${zwischen}[Preis]`],
+  [/\b\d+(?:[.\s]\d{3})*,\d{2}(?=\s*(?:je|pro|\/)\s*(?:m²|qm|lfm|m\b|Stück|Paket))/gi, '[Preis]'],
 ]);
 
 /** @returns {{ text: string, ersetzt: number }} */
 export function schwaerzen(text) {
   let t = String(text ?? '');
   let ersetzt = 0;
-  for (const [muster, ersatz] of SCHWAERZEN) t = t.replace(muster, () => { ersetzt += 1; return ersatz; });
+  for (const [muster, ersatz] of SCHWAERZEN) t = t.replace(muster, (...m) => { ersetzt += 1; return typeof ersatz === 'function' ? ersatz(...m) : ersatz; });
   return { text: t, ersetzt };
 }
 
