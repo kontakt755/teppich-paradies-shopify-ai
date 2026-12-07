@@ -534,6 +534,10 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         // unseren Kettler die Meterware ohne Masszuschnitt berechnet (lieferanten.mjs).
         // Seit 14.10. schreibt der Konfigurator "_Zuschnitt aus Rolle" nicht mehr - dann gilt die
         // Rollenbreite am Produkt (custom.rollenbreite in m), damit der Kettelpuffer pruefbar bleibt.
+        // Warengruppe Rollenware/Teppichboden: bei reiner Rollenware entfaellt die Fakturasperre in der Warenmail.
+        // Massteppich aus der Rolle (Kettelteppich nach Mass) ist Teppichboden vom Meter - Preise beim Lieferanten hinterlegt.
+        rollenware: !istM && !eigen && (procurementReadyGruppe(item) === GRUPPE.ROLLE
+          || Boolean(massanfertigung && (item.eingaben?.ausRolleCm ?? produktRollenbreiteCm(item.produkt)))),
         ausRolleCm: massanfertigung ? (item.eingaben?.ausRolleCm ?? produktRollenbreiteCm(item.produkt)) : null,
         // Wunschmass-Rechner: Mass nur in diesen Properties, rund und oval nach echter Flaeche (resolve.mjs).
         wunschmassRechner: !istM && leer(props['Maße']) && leer(props['Gewünschte Länge']) && ['Durchmesser', 'Seitenlänge', 'Breite'].some(k => !leer(props[k])),

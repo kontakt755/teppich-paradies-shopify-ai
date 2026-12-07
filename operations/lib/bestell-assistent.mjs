@@ -505,7 +505,7 @@ export function schwaerzeMailText(text) {
       continue;
     }
     if (/\bTel\./i.test(z)) continue;
-    z = z.replace(/^(\s*Kommission:\s*#?\w+)\b.*$/, '$1');
+    z = z.replace(/^(\s*Kommission:?\s*#?\w+)\b.*$/, '$1');
     aus.push(z);
   }
   return aus.join('\n');
