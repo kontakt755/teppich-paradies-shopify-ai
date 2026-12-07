@@ -172,6 +172,8 @@
       clearTimeout(knopf.tpTimer);
       grundZeigen(knopf, '');
       knopf.classList.remove('is-done');
+      // Ein gesperrter Knopf verliert den Fokus; danach dorthin zurueck statt an den Seitenanfang.
+      var hatteFokus = document.activeElement === knopf;
       knopf.disabled = true;
       knopf.textContent = 'Wird hinzugefügt …';
       fetch('/cart/add.js', {
@@ -196,7 +198,11 @@
           grundZeigen(knopf, grund);
           if (grund) knopf.tpTimer = setTimeout(function () { grundZeigen(knopf, ''); knopf.textContent = 'Mit in den Warenkorb'; }, 8000);
         })
-        .then(function () { knopf.disabled = false; });
+        .then(function () {
+          knopf.disabled = false;
+          var aktiv = document.activeElement;
+          if (hatteFokus && (!aktiv || aktiv === document.body)) knopf.focus();
+        });
     });
 
     block.addEventListener('tp-ek:mass', function (ev) { zeigen(ev.detail || null); });

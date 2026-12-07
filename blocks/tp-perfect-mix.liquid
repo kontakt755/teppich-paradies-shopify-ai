@@ -53,7 +53,7 @@
           <p class="tp-pmix__ok" role="status"><b>Danke, Ihre Anfrage ist angekommen.</b> Wir melden uns mit einem festen Angebot.</p>
         {%- else -%}
           {%- if form.errors -%}
-            <p class="tp-pmix__err" role="alert">Bitte Name und E-Mail prüfen.</p>
+            <p class="tp-pmix__err" id="tp-pmix-fehler-{{ block.id }}" role="alert">Bitte Name und E-Mail prüfen.</p>
           {%- endif -%}
           <input type="hidden" name="contact[Betreff]" value="ANFRAGE Perfect Mix – {{ tp_pm_p.title | escape }}">
           <input type="hidden" name="contact[Produkt]" value="{{ tp_pm_p.title | escape }}">
@@ -80,6 +80,10 @@
           </label>
           <p class="tp-pmix__note">Es entsteht keine Bestellung. {% render 'tp-datenschutz-hinweis' %}</p>
           <button type="submit" class="button button-secondary tp-pmix__btn">Perfect Mix anfragen</button>
+          {%- liquid
+            assign tp_ff_id = 'tp-pmix-fehler-' | append: block.id
+            render 'tp-formular-fehler', fehler_id: tp_ff_id
+          -%}
         {%- endif -%}
       {%- endform -%}
     </div>

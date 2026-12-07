@@ -549,6 +549,8 @@ if (typeof document !== 'undefined') (function () {
       if (!offenLassen) box.removeAttribute('open');
       var ziel = rechner.querySelector('.tp-rwc-masse') || len;
       if (ziel && ziel.scrollIntoView) ziel.scrollIntoView({ block: 'center', behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth' });
+      // Fokus auf das uebernommene Laengenfeld statt an den Seitenanfang.
+      if (!offenLassen && len && !box.contains(len)) len.focus({ preventScroll: true });
     }
 
     function euro(n) { return RM.fmtZahl(n, 2) + ' €'; }
@@ -1022,6 +1024,8 @@ if (typeof document !== 'undefined') (function () {
       sqm.dispatchEvent(new Event('blur'));
       box.removeAttribute('open');
       if (sqm.scrollIntoView) sqm.scrollIntoView({ block: 'center', behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth' });
+      // Fokus auf das uebernommene Flaechenfeld statt an den Seitenanfang.
+      if (!box.contains(sqm)) sqm.focus({ preventScroll: true });
     });
 
     var erste = neueZeile();

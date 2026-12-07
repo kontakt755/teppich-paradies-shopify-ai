@@ -24,6 +24,15 @@
       this.liste = this.querySelector('[data-tp-fa-liste]');
       this.suche = this.querySelector('[data-tp-fa-suche]');
       this.leer = this.querySelector('[data-tp-fa-leer]');
+      // Dauerhafte Live-Region fuer "Keine passende ...": die sichtbare Zeile wird
+      // per hidden ein- und ausgeblendet und waere dadurch nicht hoerbar.
+      this.leerAnsage = null;
+      if (this.leer && this.leer.parentNode) {
+        this.leerAnsage = document.createElement('p');
+        this.leerAnsage.className = 'visually-hidden';
+        this.leerAnsage.setAttribute('role', 'status');
+        this.leer.parentNode.insertBefore(this.leerAnsage, this.leer);
+      }
       this.dialogKomponente = this.querySelector('dialog-component');
       this.ausloeser = this.querySelector('[data-tp-fa-ausloeser]');
       this.musterLink = this.querySelector('[data-tp-fa-muster]');
@@ -165,6 +174,7 @@
         if (passt) treffer += 1;
       });
       if (this.leer) this.leer.hidden = treffer > 0;
+      if (this.leerAnsage) this.leerAnsage.textContent = treffer > 0 ? '' : this.leer.textContent;
     }
 
     geoeffnet() {

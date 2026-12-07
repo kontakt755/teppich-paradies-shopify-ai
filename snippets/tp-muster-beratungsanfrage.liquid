@@ -57,7 +57,7 @@
         <span class="tp-mba__unter">Muster mit Rückruf anfragen – wir melden uns und schicken dann die passenden Muster.</span>
       </summary>
       {%- if form.errors -%}
-        <p class="tp-mba__err" role="alert">Bitte Name, E-Mail und Telefonnummer prüfen.</p>
+        <p class="tp-mba__err" id="{{ tpm_id }}-fehler" role="alert">Bitte Name, E-Mail und Telefonnummer prüfen.</p>
       {%- endif -%}
       <input type="hidden" name="contact[Betreff]" value="RÜCKRUF – Musterberatung">
       <input type="hidden" name="contact[Muster]" value="{{ tpm_muster | escape }}">
@@ -67,6 +67,10 @@
       <label class="tp-mba__feld">Worum geht es? <em>(optional)</em><textarea name="contact[body]" rows="2" maxlength="500">{{ form.body }}</textarea></label>
       <p class="tp-mba__note">Es entsteht keine Bestellung. {% render 'tp-datenschutz-hinweis' %}</p>
       <button type="submit" class="button tp-mba__btn">Beratung anfragen</button>
+      {%- liquid
+        assign tp_ff_id = tpm_id | append: '-fehler'
+        render 'tp-formular-fehler', fehler_id: tp_ff_id
+      -%}
     </details>
   {%- endform -%}
 {%- endif -%}

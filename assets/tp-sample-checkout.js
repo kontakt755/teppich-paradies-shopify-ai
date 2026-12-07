@@ -64,6 +64,15 @@
     noneEl.hidden = false;
   }
 
+  // Der Absendeknopf wird waehrend des Absendens gesperrt und verliert dabei
+  // den Fokus. Scheitert es, Fokus zurueck auf den Knopf, sonst auf die Meldung.
+  function fokusRetten() {
+    var aktiv = document.activeElement;
+    if (aktiv && aktiv !== document.body) return;
+    if (!submitEl.disabled) { if (typeof submitEl.focus === 'function') submitEl.focus(); return; }
+    if (!errorEl.hidden && typeof errorEl.focus === 'function') { errorEl.setAttribute('tabindex', '-1'); errorEl.focus(); }
+  }
+
   function hideError() {
     errorEl.hidden = true;
     errorEl.textContent = '';
@@ -312,6 +321,7 @@
           showError(ueber
             ? 'Im Warenkorb liegen inzwischen weitere Muster. Je Bestellung sind höchstens ' + limit.max + ' ' + limit.word + ' möglich – bitte wählen Sie erneut.'
             : 'Ein ausgewähltes Muster liegt inzwischen schon im Warenkorb. Bitte prüfen Sie Ihre Auswahl.');
+          fokusRetten();
           return;
         }
       }
@@ -349,6 +359,7 @@
       submitting = false;
       updateCount();
       showError('Das Hinzufügen hat nicht funktioniert. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
+      fokusRetten();
     });
   }
 
