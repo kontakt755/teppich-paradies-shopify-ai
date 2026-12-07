@@ -1048,10 +1048,25 @@ test('„B1 mail“ zaehlt als gezeigt: danach gilt „B1 ja“; ja in derselben
   assert.match(ba.merkeEntscheidung(u.privat, { nr: 1, aktion: 'ja' }, { jetzt: JETZT }).text, /noch nicht gezeigt/);
   // mail und ja in einer Nachricht: die Vorschau zaehlt erst danach.
   const beides = bestellAntwort(ba, u.privat, 'B1 mail B1 ja', JETZT);
-  assert.match(beides, /noch nicht gezeigt/);
+  assert.match(beides, /Nichts bestellt/);
+  assert.doesNotMatch(beides, /ich bestelle jetzt/);
   assert.equal(fs.existsSync(u.pfade.entscheidungen), false);
   // Jetzt hat er die Vorschau gesehen: das Ja gilt.
   const ja = bestellAntwort(ba, u.privat, 'B1 ja', JETZT);
   assert.match(ja, /ich bestelle jetzt/);
   assert.equal(JSON.parse(fs.readFileSync(u.pfade.entscheidungen, 'utf8')).entscheidungen.length, 1);
+});
+
+test('„B1 ja“ auf eine ungezeigte Fassung: keine Sackgasse – die Fassung kommt mit, das naechste Ja bestellt (07.12.)', async t => {
+  const ba = await import('../lib/bestell-assistent.mjs');
+  const { bestellAntwort } = await import('../lib/auszug-telegram.mjs');
+  const u = umgebung(t);
+  u.vorschlaege();
+  u.schalter();
+  const erst = bestellAntwort(ba, u.privat, 'B1 ja', JETZT);
+  assert.match(erst, /Nichts bestellt/);
+  assert.match(erst, /so würde die Mail aussehen/);
+  assert.match(erst, /noch einmal „B1 ja“/);
+  assert.equal(fs.existsSync(u.pfade.entscheidungen), false, 'das erste Ja bestellt nie');
+  assert.match(bestellAntwort(ba, u.privat, 'B1 ja', JETZT), /ich bestelle jetzt/);
 });
