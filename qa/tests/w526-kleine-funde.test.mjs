@@ -103,6 +103,6 @@ test('Kategorien mit FAQ im Kategorietext setzen keine zweite FAQ-Ueberschrift',
       assert.equal(s.settings.faq_heading, '', `${name}: zweite Ueberschrift "Häufige Fragen"`);
     }
   }
-  assert.deepEqual(betroffen.sort(), ['collection.laminat.json', 'collection.linoleumboden.json', 'collection.parkett.json']);
+  assert.deepEqual(betroffen.sort(), ['collection.laminat.json', 'collection.linoleumboden.json', 'collection.parkett.json', 'collection.vinylboden-fischgraet.json']);
   assert.match(lies('sections/tp-boden-kategorie-ratgeber.liquid'), /{%- if section\.settings\.faq_heading != blank -%}\s*<h3>/);
 });
