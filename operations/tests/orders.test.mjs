@@ -408,3 +408,19 @@ test('Nachbestellungen: nur offene, nachtraeglich geaenderte Bestellungen bekomm
   assert.equal(f.fehler, 'Throttled');
   assert.equal(kaputt[0].agreements, undefined);
 });
+
+test('mitArchiv: aeltere Bestellungen bleiben, geloeschte im Fenster fallen weg, frischer Abruf gewinnt', async () => {
+  const { mitArchiv } = await import('../sync/orders.mjs');
+  const fensterAb = '2026-09-08T00:00:00Z';
+  const alt = [
+    { id: 'A', name: '#T1', createdAt: '2026-03-01T10:00:00Z', stand: 'alt' },   // vor dem Fenster -> Archiv
+    { id: 'B', name: '#T2', createdAt: '2026-10-01T10:00:00Z', stand: 'alt' },   // im Fenster, nicht mehr geliefert -> geloescht
+    { id: 'C', name: '#T3', createdAt: '2026-02-01T10:00:00Z', stand: 'alt' },   // wieder im frischen Abruf
+  ];
+  const neu = [{ id: 'C', name: '#T3', createdAt: '2026-02-01T10:00:00Z', stand: 'neu' }, { id: 'D', name: '#T4', createdAt: '2026-12-01T10:00:00Z' }];
+  const { orders, archiviert } = mitArchiv(neu, alt, fensterAb);
+  assert.deepEqual(orders.map(o => o.id), ['C', 'D', 'A']);
+  assert.equal(orders.find(o => o.id === 'C').stand, 'neu');
+  assert.equal(archiviert, 1);
+  assert.deepEqual(mitArchiv(neu, null, fensterAb).orders.map(o => o.id), ['C', 'D']);
+});

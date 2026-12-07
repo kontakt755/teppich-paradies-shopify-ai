@@ -228,7 +228,7 @@ function inGruppen(liste, groesse) {
 
 async function teilBestellungen(dir) {
   const { erzeugeProxy } = await import('../sync/zugang.mjs');
-  const { fetchOrdersRelevant, wartenBeiThrottle } = await import('../sync/orders.mjs');
+  const { fetchOrdersRelevant, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
   const { proxy, art } = await erzeugeProxy();
   if (art === 'sammeln') throw new Error(KEIN_ZUGANG);
 
@@ -237,8 +237,14 @@ async function teilBestellungen(dir) {
   // siehe baueRelevantQuery in sync/orders.mjs. Vollstaendig paginiert, kein
   // festes Limit mehr (vorher: letzte 50 Bestellungen, seit 2026-09 zu wenig
   // fuer den taeglichen Betrieb).
-  const { orders, seiten, gesammelt, agreements } = await fetchOrdersRelevant(proxy);
+  const fensterAb = new Date(Date.now() - STANDARD_TAGE_FENSTER * 24 * 60 * 60 * 1000).toISOString();
+  const { orders: frisch, seiten, gesammelt, agreements } = await fetchOrdersRelevant(proxy);
   if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Bestellungen konnten nicht geladen werden');
+  // Archiv: aeltere, abgeschlossene Bestellungen aus dem bisherigen Stand behalten (mitArchiv).
+  const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
+  let bisher = [];
+  try { bisher = JSON.parse(fs.readFileSync(ziel, 'utf8'))?.orders ?? []; } catch { /* erster Lauf oder kaputte Datei: ohne Archiv */ }
+  const { orders, archiviert } = mitArchiv(frisch, bisher, fensterAb);
 
   // Quellvarianten der Muster ohne festes Limit: die Admin API nimmt bis zu
   // 250 IDs je nodes()-Aufruf, bei mehr wird in Gruppen nachgeladen.
@@ -262,7 +268,6 @@ async function teilBestellungen(dir) {
       .filter(l => l.id && l.kuerzel);
   } catch { /* Rueckfall: feste Liste */ }
 
-  const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   const exportiertAm = new Date().toISOString();
   fs.writeFileSync(ziel, JSON.stringify({ exportiertAm, orders, quellvarianten, lieferanten }, null, 2));
@@ -277,7 +282,7 @@ async function teilBestellungen(dir) {
 
   return {
     anzahl: orders.length,
-    hinweis: `${seiten} Seite(n) · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}`,
+    hinweis: `${seiten} Seite(n) · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}`,
   };
 }
 
