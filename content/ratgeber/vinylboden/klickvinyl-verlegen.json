@@ -1,0 +1,74 @@
+{
+  "blog": "ratgeber-vinylboden",
+  "parent": "ratgeber-vinylboden",
+  "status": "entwurf",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-VI-005",
+  "handle": "klickvinyl-verlegen",
+  "title": "Klickvinyl verlegen: Anleitung Schritt für Schritt",
+  "tags": [
+    "Verlegung & Anleitung"
+  ],
+  "cluster": "vinylboden/verlegen",
+  "intent": "anleitung",
+  "frage": "Wie verlege ich Klickvinyl?",
+  "begriff": "klickvinyl verlegen",
+  "verwandte": [
+    "vinylboden-verlegen",
+    "klickvinyl-oder-klebevinyl",
+    "untergrund-pruefen-und-vorbereiten"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "klickvinyl",
+    "fussbodenheizung",
+    "trittschall"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Vinylboden verlegen (Schritte, Werkzeug, FAQ; dort mit Herstellerquellen)",
+      "url": "/blogs/ratgeber-vinylboden/vinylboden-verlegen"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Klickvinyl oder Klebevinyl",
+      "url": "/blogs/ratgeber-vinylboden/klickvinyl-oder-klebevinyl"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Produktdaten Klickvinyl (Stärke 4,5–10 mm, Fußbodenheizung, Trittschall)",
+      "url": "/collections/vinylboden-klickvinyl"
+    }
+  ],
+  "excerpt": "Klickvinyl liegt schwimmend und ohne Kleber. Untergrund prüfen, Unterlage wählen, Reihe für Reihe verlegen und die Dehnungsfuge einhalten.",
+  "seo": {
+    "title": "Klickvinyl verlegen: Anleitung in 8 Schritten",
+    "description": "Klickvinyl selbst verlegen: Untergrund prüfen, Unterlage wählen, Reihen mit Versatz legen, Dehnungsfuge einhalten, Leisten montieren. Mit Werkzeugliste."
+  },
+  "metafields": {
+    "kurzantwort": "Klickvinyl wird schwimmend und ohne Kleber verlegt: Unterlage auslegen, an der längsten Wand beginnen, Reihe für Reihe mit Versatz einklicken und rundum die Dehnungsfuge lassen, die der Hersteller vorgibt. Der Untergrund muss fest, eben, trocken und sauber sein.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [
+      "Cuttermesser mit Trapez- und Hakenklinge",
+      "Stahllineal",
+      "Abstandskeile",
+      "Gummihammer und Zugeisen",
+      "Verlegeunterlage, falls die Planke keine Dämmung hat",
+      "Sockelleisten und Übergangsprofile"
+    ],
+    "cta": [
+      "muster",
+      "verlegeservice",
+      "zubehoer"
+    ],
+    "kollektion": "vinylboden-klickvinyl",
+    "zubehoer_kollektion": "zubehoer-verlegeunterlagen",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
