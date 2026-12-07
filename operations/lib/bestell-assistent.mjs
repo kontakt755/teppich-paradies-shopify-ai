@@ -661,8 +661,24 @@ export function mailVorschau(privat, { nr, option = 1 } = {}) {
     `An: ${m.an ?? ''}`, `Betreff: ${schwaerzeMailText(m.betreff)}`, '', schwaerzeMailText(m.text),
   ].filter(x => x !== null).join('\n'));
   let text = `${kennung} · Option ${o.nr} – so würde die Mail aussehen (Kundendaten ausgeblendet, es wurde nichts gesendet):\n\n${teile.join('\n\n———\n\n')}\n\nZum Bestellen: „${antwort}“.`;
-  if (text.length > VORSCHAU_MAX) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${antwort}“.`;
-  return { ok: true, text };
+  const gekuerzt = text.length > VORSCHAU_MAX;
+  if (gekuerzt) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${antwort}“.`;
+  return { ok: true, text, schluessel: v.schluessel, stand: gekuerzt ? null : o.stand };
+}
+
+/**
+ * Die per „B2 mail“ gezeigte Fassung zaehlt als gemeldet (07.12.2026: das Ja auf die Vorschau wurde abgelehnt, weil
+ * nur das Buendel als Meldung galt). Nur genau diese Option, nur wenn die Vorschau ungekuerzt war; bestehende
+ * Staende bleiben. Der Abholer ruft das erst NACH allen Befehlen einer Nachricht auf - ein „ja“ in derselben
+ * Nachricht gilt nie fuer die eben erst gezeigte Fassung.
+ */
+export function vorschauGezeigt(privat, { schluessel, stand }, jetzt = new Date()) {
+  if (!schluessel || !stand) return;
+  const d = leseGemeldetDatei(privat);
+  const alt = d.gemeldet[schluessel];
+  const staende = typeof alt === 'string' || !alt ? [] : (alt.staende || []);
+  d.gemeldet[schluessel] = { am: jetzt.toISOString(), staende: [...new Set([...staende, stand])] };
+  schreiben(bestellPfade(privat).gemeldet, { version: 1, gemeldet: d.gemeldet });
 }
 
 // ---------------------------------------------------------------- Entscheidung merken (Telegram-Prozess)

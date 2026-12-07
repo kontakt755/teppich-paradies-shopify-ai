@@ -47,14 +47,17 @@ export function bestellAntwort(ba, privat, text, jetzt) {
   const r = ba.erkenneBefehl(text, { bekannt });
   if (!r.erkannt || (!r.befehle.length && !r.unklar.length)) return null;
   const zeilen = [];
+  const gezeigt = [];
   for (const b of r.befehle) {
     if (b.aktion === 'mail') {
-      try { zeilen.push(ba.mailVorschau(privat, { nr: b.nr, option: b.option }).text); } catch (e) { zeilen.push(`${b.kennung}: Vorschau nicht möglich (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
+      try { const vs = ba.mailVorschau(privat, { nr: b.nr, option: b.option }); zeilen.push(vs.text); if (vs.ok && vs.stand) gezeigt.push(vs); } catch (e) { zeilen.push(`${b.kennung}: Vorschau nicht möglich (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
       continue;
     }
     try { zeilen.push(ba.merkeEntscheidung(privat, b, { jetzt }).text); } catch (e) { zeilen.push(`${b.kennung}: nicht gespeichert (${String(e?.message || e).slice(0, 100)}). Nichts bestellt.`); }
   }
   for (const u of r.unklar) zeilen.push(`${u.grund} Nichts bestellt.`);
+  // Erst nach allen Befehlen: ein „ja“ in derselben Nachricht gilt nie fuer die eben gezeigte Fassung.
+  if (typeof ba.vorschauGezeigt === 'function') for (const g of gezeigt) { try { ba.vorschauGezeigt(privat, g, jetzt); } catch { /* bleibt ungezeigt */ } }
   return zeilen.join('\n');
 }
 
