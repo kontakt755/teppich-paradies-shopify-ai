@@ -363,7 +363,12 @@
   content="{{ og_description | escape_once }}"
 >
 
-<title>
+{%- comment -%}
+  Titel erst sammeln, dann in einer Zeile ausgeben: live stand bei Kollektionen
+  ein Zeilenumbruch vor dem Marken-Anhang (SEO-Bericht 2026-12-07).
+  Ausgabe ohne Umbrueche und ohne doppelte Leerzeichen.
+{%- endcomment -%}
+{%- capture tp_seitentitel -%}
   {%- if request.page_type == 'product' -%}
     {%- comment -%} page_title kommt schon maskiert: escape machte aus "&" ein sichtbares "&amp;" (2026-11-12) {%- endcomment -%}
     {{ optimized_page_title | escape_once }}
@@ -449,7 +454,8 @@
     -%}
     {%- unless page_title contains tp_marke or page_title contains shop.name or tp_title_gesamt > 65 %} &ndash; {{ tp_marke }}{% endunless -%}
   {%- endif -%}
-</title>
+{%- endcapture -%}
+<title>{{ tp_seitentitel | strip_newlines | replace: '  ', ' ' | replace: '  ', ' ' | strip }}</title>
 
 <link
   rel="canonical"
