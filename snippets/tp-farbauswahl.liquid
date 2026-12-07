@@ -223,6 +223,16 @@
     display: none;
   }
 
+  /* Vorab-Zustand (setzt color-swatch-picker per Inline-Skript, nur mit JS):
+     Der Ausloeser belegt seinen Platz schon vor dem Start von
+     tp-farbauswahl.js, bleibt aber unsichtbar und nicht bedienbar. Sonst
+     schiebt das Einblenden den Rechner darunter nach unten (Layoutsprung). */
+  [data-tp-fa-vorab] .tp-fa[hidden] {
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
   .tp-fa__titel {
     margin: 0 0 8px;
     font-size: var(--tp-fs-md);
@@ -243,12 +253,13 @@
   /* Der Ausloeser zeigt Farbbild und Farbname bereits. Die Zeile von
      tp-farbanzeige waere dieselbe Angabe ein zweites Mal; ihr Hinweis auf ein
      fehlendes Foto bleibt. Die Variantenkarte im Element liest tp-farbe.js
-     unabhaengig von der Sichtbarkeit weiter. */
-  .shopify-section:has(tp-farbauswahl:not([hidden])) .tp-farbanzeige {
+     unabhaengig von der Sichtbarkeit weiter. Gilt schon im Vorab-Zustand,
+     damit die Hoehe vor und nach dem Skriptstart gleich ist. */
+  .shopify-section:has(:is(tp-farbauswahl:not([hidden]), [data-tp-fa-vorab] tp-farbauswahl)) .tp-farbanzeige {
     padding-block: 0;
   }
 
-  .shopify-section:has(tp-farbauswahl:not([hidden])) .tp-farbanzeige > span {
+  .shopify-section:has(:is(tp-farbauswahl:not([hidden]), [data-tp-fa-vorab] tp-farbauswahl)) .tp-farbanzeige > span {
     display: none;
   }
 

@@ -112,7 +112,7 @@
      ein leeres Element kostete sonst 28 px Leerabstand. [hidden] setzt tp-farbe.js,
      das display:flex oben wuerde es sonst ueberstimmen. */
   .tp-farbanzeige[hidden],
-  .shopify-section:has(tp-farbauswahl:not([hidden])) .tp-farbanzeige:not(:has(> .tp-farbanzeige__hinweis:not([hidden]))) {
+  .shopify-section:has(:is(tp-farbauswahl:not([hidden]), [data-tp-fa-vorab] tp-farbauswahl)) .tp-farbanzeige:not(:has(> .tp-farbanzeige__hinweis:not([hidden]))) {
     display: none;
   }
 
