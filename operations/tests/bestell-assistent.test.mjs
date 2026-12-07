@@ -729,7 +729,10 @@ test('Postfach-Abgleich: eine Mail an zwei Lieferanten zaehlt fuer beide', () =>
   const k = kopfAuswerten(Buffer.from('From: buero@teppich-paradies.example\r\nTo: bestellung@lieferant-a.example\r\nCc: muster@lieferant-b.example\r\nSubject: Bestellung #1001\r\n\r\n'));
   assert.deepEqual(ordneMailZu(k, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['gesendet', 'A'], ['gesendet', 'B']]);
   const ab = kopfAuswerten(Buffer.from('From: auftrag@lieferant-a.example\r\nTo: buero@teppich-paradies.example, muster@lieferant-b.example\r\nSubject: AB KOM:#1001\r\n\r\n'));
-  assert.deepEqual(ordneMailZu(ab, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['ab', 'A'], ['gesendet', 'B']]);
+  assert.deepEqual(ordneMailZu(ab, { nummer: '#1001', karte }).map(x => [x.art, x.lieferant]).sort(), [['ab', 'A']], 'Mail von A mit B im Cc ist keine Bestellung bei B');
+  // Codex Runde 4: eingehende Kundenmail mit der Nummer und dem Lieferanten im To/Cc ist nie "gesendet".
+  const kunde = kopfAuswerten(Buffer.from('From: kunde@kundenmail.example\r\nTo: buero@teppich-paradies.example\r\nCc: bestellung@lieferant-a.example\r\nSubject: Frage zu #1001\r\n\r\n'));
+  assert.equal(ordneMailZu(kunde, { nummer: '#1001', karte }), null);
 });
 
 // ---------------------------------------------------------------- Mail-Vorschau
