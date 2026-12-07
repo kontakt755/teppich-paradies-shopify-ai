@@ -220,6 +220,40 @@
     }
   }
 
+  /* Dieselbe Karte in allen uebrigen Produktlisten (Inhaber 2026-12-07: "im
+     ganzen Shop einheitlich, mit dieser einen Produktkarte und der Abgrenzung
+     wie bei Teppichboden"): Startseite,
+     Warenkorb, 404 - alles, was snippets/resource-list ausgibt. Die Reihen aus
+     sections/tp-zubehoer-produkte und die Empfehlungen (sections/
+     product-recommendations) haben eigene Regeln und sind hier ausgenommen. */
+  .resource-list:not(:is(.product-recommendations, .tp-zubehoer-produkte) *) .product-card__content,
+  .resource-list:not(:is(.product-recommendations, .tp-zubehoer-produkte) *) .product-card__content:hover {
+    --tp-karte-innen: 14px;
+    height: 100%;
+    background: #fff;
+    border: 1px solid var(--tp-linie, #e6e0d8);
+    border-radius: var(--tp-r-karte, 10px);
+    box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
+    padding: 0 var(--tp-karte-innen) var(--tp-karte-innen);
+    overflow: hidden;
+  }
+
+  .resource-list:not(:is(.product-recommendations, .tp-zubehoer-produkte) *) .product-card__content > .card-gallery {
+    margin-inline: calc(-1 * var(--tp-karte-innen));
+    margin-block-end: 12px;
+  }
+
+  .resource-list:not(:is(.product-recommendations, .tp-zubehoer-produkte) *) .card-gallery,
+  .resource-list:not(:is(.product-recommendations, .tp-zubehoer-produkte) *) .card-gallery :is(slideshow-component, slideshow-container, slideshow-slides, slideshow-slide, .product-media, .product-media-container, img) {
+    border-radius: 0;
+  }
+
+  @media screen and (min-width: 750px) {
+    .resource-list:not(:is(.product-recommendations, .tp-zubehoer-produkte) *) .product-card__content {
+      --tp-karte-innen: 16px;
+    }
+  }
+
   /* Rueckfall ohne Subgrid: Galerie trotzdem randlos. */
   .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content > .card-gallery {
     margin-inline: calc(-1 * var(--tp-karte-innen, 0px));
