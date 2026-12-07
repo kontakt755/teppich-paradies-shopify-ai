@@ -718,5 +718,8 @@ test('Lauf sekretaer-frage: abgelehnter Bash-Befehl nur harmlos, wenn er erlaubt
   assert.equal(h(`cat ${privat}/lexikon/produkte.json > ${arbeit}/x`), false);
   assert.equal(h(`cat ${privat}/lexikon/produkte.json | truncate -s 0 ${privat}/lexikon/produkte.json`), false, 'Codex Runde 4');
   assert.equal(h(`cat ${privat}/lexikon/produkte.json | dd of=${privat}/lexikon/produkte.json`), false, 'Codex Runde 4');
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json\ntruncate -s 0 ${privat}/lexikon/produkte.json`), false, 'Codex Runde 5');
+  assert.equal(h(`cat ${privat}/lexikon/produkte.json\rdd of=${privat}/lexikon/produkte.json`), false, 'Codex Runde 5');
+  assert.equal(h(`head -n 20 ${privat}/lexikon/produkte.json`), true);
   assert.equal(frageBashHarmlos({ werkzeug: 'Read', pfad: `${privat}/x` }, { privat, arbeit }), false);
 });

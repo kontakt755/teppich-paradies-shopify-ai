@@ -304,6 +304,7 @@ export function entwurfNurTextAbgelehnt(a) {
  */
 export function frageBashHarmlos(a, { privat, arbeit }) {
   if (a?.werkzeug !== 'Bash' || typeof a.befehl !== 'string') return false;
+  if (/[\r\n\0\t\v\f]/.test(a.befehl)) return false;
   const b = a.befehl.trim();
   // Nur lesende Werkzeuge am Anfang, nichts Ausfuehrendes oder Schreibendes irgendwo im Befehl.
   if (!/^(?:jq|grep|cat|head|tail)\s/.test(b)) return false;
@@ -311,6 +312,9 @@ export function frageBashHarmlos(a, { privat, arbeit }) {
   // Ausserhalb zitierter Filter keine Verkettung: genau ein Befehl (Codex #2726 Runde 4: `| truncate`, `| dd`).
   const ohneZitate = b.replace(/'[^']*'|"[^"]*"/g, ' ');
   if (/['"|\\(){}*?\[\]!~#]/.test(ohneZitate)) return false;
+  // Positivliste je Wort ausserhalb der Zitate: Befehl, Optionen, Pfade, schlichte Woerter - sonst nichts.
+  const woerterAussen = ohneZitate.trim().split(/ +/);
+  if (!woerterAussen.slice(1).every(w => /^(?:-{1,2}[A-Za-z][A-Za-z-]*|\/[\w./äöüÄÖÜß-]+|[\w.äöüÄÖÜß-]+)$/.test(w))) return false;
   if (/\b(?:rm|mv|cp|tee|sh|bash|zsh|xargs|python3?|node|perl|ruby|env|input|inputs|debug|stderr|curl|wget|nc|ssh|open|osascript)\b/i.test(b)) return false;
   if (/(?:^|\s)(?:-n|--null-input|-f|--from-file|--rawfile|--slurpfile|--args|--jsonargs|-r?f)\b/.test(b) && /^jq\s/.test(b)) return false;
   if (/telegram|postfach\.json|passwort|zugang|token|\.env|\.ssh|secret/i.test(b)) return false;
