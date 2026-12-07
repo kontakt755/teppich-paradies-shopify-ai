@@ -71,6 +71,20 @@
     # Die Gruppen-Reihen sind das Raster selbst: kein Teppich darf an max_products scheitern.
     assign max_items = 250
   endif
+  # Sonderposten-Reihe (2026-12-07): Die Seitenkollektion hat seit dem gemeinsamen Raster
+  # ueber 250 Teppiche. Die Schleife sah nur die ersten 250 (3 von 18 Sonderposten fehlten)
+  # und kostete kalt rund 0,7 s. Quelle ist deshalb die kleine Kollektion reste-sonderposten;
+  # gezeigt wird nur, was auch in der Seitenkollektion liegt. Nachgeladen wird weiter ueber
+  # die Seitenkollektion, dort greift derselbe Weg.
+  assign tp_tg_nachladen_url = source.url
+  assign tp_tg_seite_handle = ''
+  if tp_tg_filter == 'sonderposten' and source.products_count > 250
+    assign tp_tg_reste = collections['reste-sonderposten']
+    if tp_tg_reste.products_count > 0 and tp_tg_reste.products_count <= 250 and tp_tg_reste.handle != source.handle
+      assign tp_tg_seite_handle = source.handle
+      assign source = tp_tg_reste
+    endif
+  endif
   if tp_tg_filter != 'alle'
     # Ohne paginate liefert Shopify nur 50 Produkte; die Reihe muss alle Teppiche sehen.
     paginate source.products by 250
@@ -141,6 +155,12 @@
       {%- if tp_tg != tp_tg_filter -%}
         {%- continue -%}
       {%- endif -%}
+      {%- if tp_tg_seite_handle != '' -%}
+        {%- assign tp_tg_handles = item.collections | map: 'handle' -%}
+        {%- unless tp_tg_handles contains tp_tg_seite_handle -%}
+          {%- continue -%}
+        {%- endunless -%}
+      {%- endif -%}
       {%- assign tp_tg_gesamt = tp_tg_gesamt | plus: 1 -%}
       {%- if tp_tg_sofort > 0 and rendered >= tp_tg_sofort -%}
         {%- continue -%}
@@ -180,7 +200,7 @@
     style="{% render 'spacing-style', settings: section.settings %} {% render 'gap-style', value: section.settings.gap %}"
     data-testid="tp-zubehoer-produkte-{{ section.id }}"
     {% if tp_tg_filter != 'alle' %}data-tp-reihe-gruppe="{{ tp_tg_filter }}"{% endif %}
-    {% if tp_tg_gesamt > list_items_array.size %}data-tp-reihe-nachladen="{{ source.url }}?view=teppiche-reihen"{% endif %}
+    {% if tp_tg_gesamt > list_items_array.size %}data-tp-reihe-nachladen="{{ tp_tg_nachladen_url }}?view=teppiche-reihen"{% endif %}
   >
     <header class="tp-zubehoer-produkte__head">
       <div>

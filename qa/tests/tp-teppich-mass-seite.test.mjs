@@ -128,3 +128,16 @@ test('FAQ nennt die Grenzen wie die Kategoriebeschreibung', () => {
   assert.match(f.f2.settings.answer, /1\.000 cm/);
   assert.doesNotMatch(f.f5.settings.answer, /an der Kante gekettelt und/);
 });
+
+// 07.12.2026: Seit dem gemeinsamen Raster hat die Seitenkollektion ueber 250 Teppiche. Die
+// Sonderposten-Reihe las nur die ersten 250 (3 von 18 fehlten) und bremste die kalte Seite.
+test('Sonderposten-Reihe: liest die kleine Kollektion statt der ganzen Seitenkollektion', () => {
+  const quelle = lies('sections/tp-zubehoer-produkte.liquid');
+  assert.match(quelle, /tp_tg_filter == 'sonderposten' and source\.products_count > 250/);
+  assert.match(quelle, /assign tp_tg_reste = collections\['reste-sonderposten'\]/);
+  // gezeigt wird nur, was auch in der Seitenkollektion liegt
+  assert.match(quelle, /unless tp_tg_handles contains tp_tg_seite_handle/);
+  // nachgeladen wird ueber die Seitenkollektion, nicht ueber die Quelle
+  assert.match(quelle, /data-tp-reihe-nachladen="\{\{ tp_tg_nachladen_url \}\}\?view=teppiche-reihen"/);
+  assert.doesNotMatch(quelle, /data-tp-reihe-nachladen="\{\{ source\.url \}\}/);
+});
