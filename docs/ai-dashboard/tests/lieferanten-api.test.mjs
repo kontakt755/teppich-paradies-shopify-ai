@@ -74,7 +74,7 @@ test('Bestelldaten ohne Stammdaten: Lieferant erscheint mit leeren Stammdaten', 
   const mail = a.einkaufBestellmail({ lieferant: 'A' }).mails[0];
   assert.equal(mail.an, null);
   assert.equal(mail.mailto, null);
-  assert.match(mail.text, /Art\.-Nr\. A-4711/);
+  assert.match(mail.text, /1\. A-4711/);
 });
 
 test('einkaufLieferant: Detail, 400 ohne id, 404 bei unbekannter Kennung', () => {

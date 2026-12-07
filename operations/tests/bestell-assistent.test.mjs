@@ -105,7 +105,7 @@ test('Vorschlaege: nur bezahlte Ware, Muster und Lagerware nie, Portal-Lieferant
   assert.ok(a.optionen.length >= 2 && a.optionen.length <= 3, 'Empfehlung plus bis zu 2 Alternativen');
   assert.deepEqual(a.optionen.map(o => o.nr), a.optionen.map((_, i) => i + 1));
   assert.ok(a.optionen.some(o => o.weg === 'laden'));
-  assert.match(a.optionen[0].mails[0].text, /Kommission: #1001/);
+  assert.match(a.optionen[0].mails[0].text, /Kommission #1001/);
   assert.deepEqual(a.optionen[0].mails[0].an, 'bestellung@lieferant-a.example');
   assert.match(liste[1].grundHinweis, /Portal/);
   assert.match(liste[2].grundHinweis, /teilweise erstattet/);
@@ -755,10 +755,12 @@ function vorschlagDatei(u, vorschlaege) {
   u.json(u.pfade.vorschlaege, { version: 1, erzeugtAm: JETZT.toISOString(), naechsteNr: 9, nummern: {}, zuAlt: [], vorschlaege });
 }
 const MAILTEXT = [
-  'Sehr geehrte Damen und Herren,', '', 'bitte liefern Sie folgende Ware:', '',
+  'Sehr geehrte Damen und Herren,', '', 'bitte direkt an unsere Kunden liefern (Anschrift je Kommission unten). Kd.-Nr. K-1.', '',
   'Kommission #1268 – Lieferanschrift:', '   Erika Testkundin', '   Teststraße 12', '   12345 Teststadt', '   Tel. 0123 5550123', '',
-  '   3 paket Testdiele Eiche Natur', '   Kommission: #1268 · Erika Testkundin', '   Menge: 3', '',
-  'Lieferanschrift:', '   Testfirma', '   Musterweg 1', '', 'Bitte bestätigen Sie den Auftrag.',
+  '1. A-1, Farbe 2 – Testdiele Eiche Natur', '   3 Paket(e) = 6,60 m²', '   Kommission #1268 · Erika Testkundin', '',
+  'Lieferung direkt an unseren Kunden:', '   Erika Testkundin', '   Teststraße 12', '   12345 Teststadt', '',
+  'Lieferung direkt an die Baustelle:', '   Baufirma Test', '   Baustraße 3', '',
+  'Lieferanschrift:', '   Testfirma', '   Musterweg 1', '', 'Bitte mit Liefertermin und unserer Kommission bestätigen.',
 ].join('\n');
 const mail = (text = MAILTEXT) => ({ an: 'bestellung@lieferant-a.example', betreff: 'Bestellung #1268 Testfirma', text, abholort: null, weg: 'kunde' });
 
@@ -771,10 +773,10 @@ test('mailVorschau: Name, Anschrift und Telefon sind geschwaerzt, Rest bleibt; s
   assert.equal(r.ok, true);
   assert.match(r.text, /An: bestellung@lieferant-a\.example/);
   assert.match(r.text, /Betreff: Bestellung #1268 Testfirma/);
-  assert.match(r.text, /Kommission: #1268\n/);
+  assert.match(r.text, /Kommission #1268\n/);
   assert.match(r.text, /\[Kundenanschrift – steht in der echten Mail\]/);
-  assert.match(r.text, /3 paket Testdiele Eiche Natur/);
-  for (const verboten of ['Erika', 'Testkundin', 'Teststraße', '12345', 'Teststadt', '5550123', 'Tel.', 'Musterweg']) {
+  assert.match(r.text, /1\. A-1, Farbe 2 – Testdiele Eiche Natur/);
+  for (const verboten of ['Erika', 'Testkundin', 'Teststraße', '12345', 'Teststadt', '5550123', 'Tel.', 'Musterweg', 'Baufirma', 'Baustraße']) {
     assert.equal(r.text.includes(verboten), false, `"${verboten}" darf nicht in der Vorschau stehen`);
   }
   assert.match(r.text, /„B2 ja“/);
