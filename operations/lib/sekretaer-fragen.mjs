@@ -24,6 +24,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sekretaerDir } from './sekretaer.mjs';
+import { erkenneBefehl as erkenneNeuBefehl } from './sekretaer-neuerungen.mjs';
 
 export const fragenDir = privat => path.join(sekretaerDir(privat), 'fragen');
 export const fragePfad = (privat, id) => path.join(fragenDir(privat), `${id}.json`);
@@ -53,6 +54,7 @@ function schreibAtomar(datei, daten) {
 
 /** Klare Befehle gehoeren nie in die KI-Warteschlange: „B2 ja“, „B3 mail“, „V3 GLS 1234…“. */
 export function istFesterBefehl(text) {
+  if (erkenneNeuBefehl(text)) return true;
   return /^\s*[BVF]\s?\d{1,4}\b/i.test(String(text ?? '')) || /^\s*filter\s*$/i.test(String(text ?? ''));
 }
 

@@ -1,0 +1,88 @@
+/**
+ * Neuerungen und Hilfe im Telegram-Sekretaer (Inhaber 07.12.2026): Kann der Sekretaer etwas Neues, bekommt der
+ * Inhaber es einmal kurz gemeldet; „Was kannst du?“ / „Hilfe“ zeigt alle Faehigkeiten mit Beispielsatz,
+ * „Was ist neu?“ die letzten zehn Neuerungen.
+ *
+ * Pflege: Wer dem Sekretaer eine Faehigkeit gibt, die der Inhaber bemerken soll, haengt in NEUERUNGEN einen Eintrag
+ * an (neue, nie wiederverwendete `id`, Datum, ein Satz mit Beispiel) und passt bei Bedarf HILFE an. Keine
+ * Lieferanten- oder Kundennamen (oeffentliches Repository).
+ *
+ * Gemeldet wird hoechstens einmal je Eintrag, zwischen 8 und 20 Uhr, alle neuen in einer Nachricht. Was gemeldet ist,
+ * merkt $TP_PRIVAT_DIR/sekretaer/neuerungen-gemeldet.json.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { sekretaerDir, telegramPfad } from './sekretaer.mjs';
+
+export const NEUERUNGEN = Object.freeze([
+  { id: 'posteingang-liste', datum: '2026-12-04', text: 'Posteingang: Ich räume kontakt@ auf und schicke dir zweimal am Tag eine nummerierte Liste. Antwort z. B. „1 ja, 2 nein, 3 später“.' },
+  { id: 'sprachnachrichten', datum: '2026-12-04', text: 'Sprachnachrichten: Du kannst mir alles auch sagen statt tippen – ich schreibe es ab und zeige dir, was ich gehört habe.' },
+  { id: 'ablegen-passt', datum: '2026-12-04', text: 'Liste in zwei Blöcken: erst „Zum Bearbeiten“, dann „Zum Ablegen“. „Ablegen passt, aber 14 behalten“ erledigt den ganzen Block.' },
+  { id: 'regeln-in-zukunft', datum: '2026-12-04', text: 'Feste Regeln: Sag „… in Zukunft direkt wegsortieren“, dann mache ich das ab jetzt immer so.' },
+  { id: 'notizbuch', datum: '2026-12-06', text: 'Notizbuch: „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Notizen“ zeigt alles. „Laden: …“ geht an die Kollegen.' },
+  { id: 'bestellen-versand', datum: '2026-12-06', text: 'Bestellen und Versand: Auf Vorschläge antwortest du mit „B3 ja“, „B3 mail“ (Mail vorher ansehen) oder „V3 GLS <Nummer>“.' },
+  { id: 'freie-fragen', datum: '2026-12-07', text: 'Freie Fragen: z. B. „Was ist mit #1268?“ oder „Hat Kunde Müller schon bezahlt?“ – ich sehe nach und antworte kurz.' },
+  { id: 'postfach-lernen', datum: '2026-12-07', text: 'Ich lerne aus deinem Postfach: Verschiebst du dreimal Gleiches, schlage ich einen Filter vor („F3 ja“). „Filter“ zeigt alle.' },
+  { id: 'knoepfe', datum: '2026-12-07', text: 'Knöpfe unter der Posteingang-Liste: „✓ Ablegen passt“, „✓ Alle Vorschläge“, „Später“ – ein Tippen reicht.' },
+  { id: 'fotos-pdfs', datum: '2026-12-07', text: 'Fotos und PDFs: Schick mir Rechnung, Lieferschein, Aufmaß-Zettel oder Visitenkarte – ich ordne sie der Bestellung zu und lege sie ab.' },
+  { id: 'neuerungen-hilfe', datum: '2026-12-07', text: '„Was kannst du?“ zeigt alles, was ich kann, „Was ist neu?“ die letzten Neuerungen.' },
+]);
+
+export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
+
+Posteingang – auf meine Liste: „1 ja, 2 nein, 3 später, 4 Spam“, „Ablegen passt, aber 14 behalten“, oder die Knöpfe.
+Fotos und PDFs – Beleg schicken, ich ordne zu und lege ab.
+Fragen – „Was ist mit #1268?“, „Hat Kunde Müller bezahlt?“, „Kundennummer bei Lieferant X?“
+Notizen – „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Notizen“, „Laden: …“
+Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“
+Versand – „V3 GLS 12345678901“, „V3 abgeholt“
+Postfach – „Leg die AB von X ab“, „Posteingang aufräumen“, Filter: „F3 ja“, „Filter“
+Kontoauszug – Commerzbank-CSV schicken.
+
+„Was ist neu?“ zeigt die letzten Neuerungen.`;
+
+export const gemeldetPfad = privat => path.join(sekretaerDir(privat), 'neuerungen-gemeldet.json');
+
+/** Fester Befehl? @returns 'hilfe' | 'neu' | null */
+export function erkenneBefehl(text) {
+  const t = String(text ?? '').toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^(hilfe|help|\/help|\/start|was kannst du( alles)?|was kannst du so|wie geht das)$/.test(t)) return 'hilfe';
+  if (/^(was ist neu|was gibt es neues|was gibts neues|neuerungen|\/neu)$/.test(t)) return 'neu';
+  return null;
+}
+
+function fmtDatum(iso) { const [j, m, d] = iso.split('-'); return `${d}.${m}.`; }
+
+export function letzteNeuerungen(anzahl = 10) {
+  const n = NEUERUNGEN.slice(-anzahl).reverse();
+  return `Neu beim Sekretär:\n\n${n.map(e => `${fmtDatum(e.datum)} ${e.text}`).join('\n\n')}`;
+}
+
+export function antwortAufBefehl(befehl) {
+  return befehl === 'neu' ? letzteNeuerungen() : HILFE;
+}
+
+/**
+ * Takt: noch nicht gemeldete Neuerungen in einer Nachricht melden (8-20 Uhr). Gemerkt wird erst nach dem Senden.
+ * @returns {{ gemeldet: number }}
+ */
+export async function neuerungenTakt({ privat, jetzt = new Date(), senden }) {
+  const h = jetzt.getHours();
+  if (h < 8 || h >= 20) return { gemeldet: 0 };
+  // Nur in der echten Einrichtung (Bot-Zugang liegt als Datei vor), nie in Proben mit untergeschobenem Zugang.
+  if (!fs.existsSync(telegramPfad(privat))) return { gemeldet: 0 };
+  let schon;
+  try { schon = new Set(JSON.parse(fs.readFileSync(gemeldetPfad(privat), 'utf8')).ids || []); } catch { schon = new Set(); }
+  const neu = NEUERUNGEN.filter(e => !schon.has(e.id));
+  if (!neu.length) return { gemeldet: 0 };
+  const text = neu.length === 1
+    ? `Neu beim Sekretär: ${neu[0].text}`
+    : `Neu beim Sekretär (${neu.length}):\n\n${neu.map(e => `• ${e.text}`).join('\n\n')}\n\n„Was kannst du?“ zeigt jederzeit alles.`;
+  await senden(text);
+  const datei = gemeldetPfad(privat);
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  const temp = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify({ ids: [...schon, ...neu.map(e => e.id)], zeit: jetzt.toISOString() })}\n`, { mode: 0o600 });
+  fs.renameSync(temp, datei);
+  return { gemeldet: neu.length };
+}
