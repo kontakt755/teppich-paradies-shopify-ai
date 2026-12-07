@@ -2530,8 +2530,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       ergebnis.kopie = kopieAn;
       // Probe ohne Postfach: dieselbe Unterschrift wie der echte Lauf ohne eigene Angabe.
       const unterschrift = pf.zugang?.unterschrift || UNTERSCHRIFT_STANDARD;
-      const schrittSetzen = (e, betreff) => auftragsSchrittSetzen(
-        { orderId: e.orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} automatisch per E-Mail: „${betreff}“` },
+      const schrittSetzen = (e, betreff, zusatz = '') => auftragsSchrittSetzen(
+        { orderId: e.orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} automatisch per E-Mail: „${betreff}“${zusatz}` },
         { name: AUTOMATISCH, rolle: 'system' }, AUTOMATISCH,
       );
       const sichern = () => { if (!probe) schreibeVersand(versandPfad(dir), versand); };
@@ -2549,7 +2549,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           // Mail ging schon raus, nur der Zeitleisten-Schritt fehlt (Abbruch im letzten Lauf): nachtragen, nicht neu senden.
           if (probe) { ergebnis.nachgetragen.push({ ...kurz, am: vorher.am }); continue; }
           try {
-            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe]);
+            // Blieb beim Versand die Antwort des Mailservers aus, steht das auch in der Zeitleiste (#2651).
+            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '');
             vorher.status = 'vermerkt';
             ergebnis.nachgetragen.push({ ...kurz, am: vorher.am });
           } catch (err) {
@@ -2590,10 +2591,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           for (const { eintrag } of posten) { eintrag.status = 'gesendet'; eintrag.messageId = r?.messageId || null; }
           if (!versand.ersterVersandAm) versand.ersterVersandAm = jetzt.toISOString();
         } catch (err) {
-          const fehler = String(err?.message || err).slice(0, 300);
+          // Nachricht schon uebergeben, Antwort blieb aus (err.unklar): sie kann angekommen sein. Die Eintraege bleiben
+          // "sendet" - der naechste Lauf sendet nicht noch einmal, er traegt nur die Zeitleiste nach (#2651).
+          const unklar = err?.unklar === true;
+          const grund = String(err?.message || err).slice(0, 300);
+          const fehler = unklar ? `Unklar, ob die E-Mail rausging (${grund}) – wird nicht noch einmal gesendet, bitte im Postfach nachsehen.` : grund;
           for (const { e, eintrag } of posten) {
-            eintrag.status = 'fehler';
-            eintrag.fehler = fehler;
+            if (unklar) eintrag.unklar = true;
+            else eintrag.status = 'fehler';
+            eintrag.fehler = grund;
             ergebnis.fehler.push({ ...kurzVon(e), fehler });
           }
           sichern();
@@ -2661,7 +2667,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (payload?.stufe && payload.stufe !== e.stufe) throw new ApiError(409, 'Der Stand hat sich inzwischen geändert – Seite neu laden.');
       if (e.kontakt.weg !== 'email') throw new ApiError(409, 'Für diesen Kunden ist keine E-Mail-Adresse hinterlegt.');
       const vorher = schonVerschickt(versand, orderId, e.stufe);
-      if (vorher) throw new ApiError(409, `Diese E-Mail ist schon am ${new Date(vorher.am).toLocaleDateString('de-DE')} rausgegangen – nichts doppelt verschickt.`);
+      if (vorher) {
+        const am = new Date(vorher.am).toLocaleDateString('de-DE');
+        throw new ApiError(409, vorher.unklar
+          ? `Am ${am} blieb unklar, ob diese E-Mail rausging – nichts doppelt verschickt. Bitte im Postfach (Gesendet) nachsehen.`
+          : `Diese E-Mail ist schon am ${am} rausgegangen – nichts doppelt verschickt.`);
+      }
 
       // Text aus dem Feld der Karte; ohne Angabe die Vorlage, unterschrieben vom Absender.
       let mail;
@@ -2689,11 +2700,17 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         eintrag.messageId = r?.messageId || null;
         if (!versand.ersterVersandAm) versand.ersterVersandAm = jetzt.toISOString();
       } catch (err) {
-        eintrag.status = 'fehler';
         eintrag.fehler = String(err?.message || err).slice(0, 300);
+        // Wie bei der Terminmail: Nachricht schon uebergeben, Antwort blieb aus - sie kann angekommen sein. Der Eintrag
+        // bleibt "sendet" und sperrt diese Stufe; nur eine eindeutige Ablehnung gibt sie fuer den naechsten Klick frei (#2651).
+        const unklar = err?.unklar === true;
+        if (unklar) eintrag.unklar = true;
+        else eintrag.status = 'fehler';
         sichern();
-        audit({ actor, action: 'nachfassen-einzeln', orderId, stufe: e.stufe, status: 'fehler' });
-        throw new ApiError(502, `E-Mail nicht verschickt: ${eintrag.fehler}`);
+        audit({ actor, action: 'nachfassen-einzeln', orderId, stufe: e.stufe, status: unklar ? 'unklar' : 'fehler' });
+        throw new ApiError(502, unklar
+          ? `Unklar, ob die E-Mail rausging: ${eintrag.fehler}. Per Klick geht diese Nachfrage nicht noch einmal raus – bitte im Postfach (Gesendet) nachsehen.`
+          : `E-Mail nicht verschickt: ${eintrag.fehler}`);
       }
       sichern();
       let zeitleisteFehler = null;
