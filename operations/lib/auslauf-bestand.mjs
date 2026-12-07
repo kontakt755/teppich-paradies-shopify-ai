@@ -49,7 +49,7 @@ export function beobachteProdukte(bestand, varianten = []) {
     const treffer = trefferFuer(bestand, v);
     p.varianten++;
     if (!treffer) p.fehlend.push(v.sku);
-    else if (treffer.verfuegbar > 0) p.verfuegbar = true;
+    else if (treffer.verfuegbar === null || treffer.verfuegbar > 0) p.verfuegbar = true; // unbekannt startet keinen Auslauf
     produkte.set(v.handle, p);
   }
   return [...produkte.values()];

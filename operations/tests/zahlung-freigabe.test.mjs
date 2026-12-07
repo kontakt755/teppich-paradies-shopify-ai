@@ -163,3 +163,25 @@ test('Auszug zu alt: Telegram-Bitte nennt Downloads und den Chat-Weg, nur Zahlen
   assert.match(gesendet[1], /^Erinnerung Sammelüberweisung: Kontoauszug fehlt noch – bitte Commerzbank-Umsätze als CSV hier im Chat senden/);
   assert.ok(!/DE\d{2}/.test(gesendet.join(' ')), 'keine IBAN');
 });
+
+for (const [name, mailen, druck] of [
+  ['keine Mail (Postfach fehlt)', async () => 'keine Mail: kein Postfach-Zugang', () => 'd.pdf'],
+  ['Sendefehler', async () => { throw new Error('SMTP weg'); }, () => 'd.pdf'],
+  ['Druckliste wirft', async () => 'gesendet an x', () => { throw new Error('Platte voll'); }],
+]) {
+  test(`Freigabe mit ${name}: nie als versendet melden, Fehler per Telegram (#2773)`, async () => {
+    const privat = privatOrdner();
+    const { lauf } = fakeLauf();
+    await autoLauf({ privat, jetzt: FREITAG_10, lauf, mailen, druck, telegramSenden: ohneTelegram });
+    const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
+    hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
+    const texte = [];
+    const r = await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen, druck, telegramSenden: async m => { texte.push(m.text); } });
+    assert.equal(r.schritt, 'mail-fehlt');
+    assert.equal(liesEntwurf(privat).stand, 'mail-fehlt');
+    assert.match(String(r.telegram), /Telegram|kein Telegram/);
+    assert.ok(!texte.some(t => /an verkauf@ gegangen/.test(t)));
+    const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-04T12:00:00Z'), lauf, mailen, druck, telegramSenden: ohneTelegram });
+    assert.equal(r2.schritt, 'nichts', 'kein zweiter Schreiblauf, Datei liegt schon');
+  });
+}
