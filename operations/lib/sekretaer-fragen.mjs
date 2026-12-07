@@ -53,7 +53,7 @@ function schreibAtomar(datei, daten) {
 
 /** Klare Befehle gehoeren nie in die KI-Warteschlange: „B2 ja“, „B3 mail“, „V3 GLS 1234…“. */
 export function istFesterBefehl(text) {
-  return /^\s*[BV]\s?\d{1,4}\b/i.test(String(text ?? ''));
+  return /^\s*[BVF]\s?\d{1,4}\b/i.test(String(text ?? '')) || /^\s*filter\s*$/i.test(String(text ?? ''));
 }
 
 // --- Bezug: die zuletzt gesendete Antwort des Sekretaers --------------------------------------------------

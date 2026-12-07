@@ -18,6 +18,7 @@ function server() {
       else if (cmd.startsWith('SELECT')) senden(`* 9 EXISTS\r\n${marke} OK [READ-WRITE]\r\n`);
       else if (cmd === `UID SEARCH X-GM-MSGID ${0xaa}`) senden(`* SEARCH 7\r\n${marke} OK\r\n`);
       else if (cmd.startsWith('UID SEARCH X-GM-MSGID')) senden(`* SEARCH\r\n${marke} OK\r\n`);
+      else if (cmd.startsWith('UID FETCH 7 (X-GM-MSGID BODY.PEEK')) { const k = 'From: Shop <news@shop.example>\r\n\r\n'; senden(`* 1 FETCH (X-GM-MSGID ${0xaa} BODY[HEADER.FIELDS (FROM)] {${Buffer.byteLength(k)}}\r\n${k})\r\n${marke} OK\r\n`); }
       else if (cmd.startsWith('UID FETCH 7')) senden(`* 1 FETCH (UID 7 X-GM-MSGID ${0xaa} X-GM-THRID ${0xbb})\r\n${marke} OK\r\n`);
       else if (cmd === `UID SEARCH X-GM-THRID ${0xbb}`) senden(`* SEARCH 7 8\r\n${marke} OK\r\n`);
       else if (cmd === `UID SEARCH X-GM-THRID ${0xbc}`) senden(`* SEARCH 9\r\n${marke} OK\r\n`);
@@ -39,7 +40,7 @@ const Z = { benutzer: 'a', passwort: 'test-passwort' };
 test('Verschieben: ganzer Verlauf bekommt die Ablage und verlaesst den Posteingang, erst Label dann Inbox', async () => {
   const s = server();
   const r = await verlaufVerschieben(Z, { nachrichten: ['aa', 'cc'] }, '04 Bestellungen', { verbinden: s.verbinden });
-  assert.deepEqual(r, { verschoben: ['bb'], fehlt: ['cc'] });
+  assert.deepEqual(r, { verschoben: ['bb'], fehlt: ['cc'], absender: { bb: 'news@shop.example' } });
   const stores = s.befehle.filter(b => b.startsWith('UID STORE'));
   assert.deepEqual(stores, ['UID STORE 7,8 +X-GM-LABELS ("04 Bestellungen")', 'UID STORE 7,8 -X-GM-LABELS (\\Inbox)']);
   assert.ok(!s.befehle.some(b => /EXPUNGE|\\Deleted|\\Trash|COPY|MOVE/i.test(b)), 'nie loeschen');

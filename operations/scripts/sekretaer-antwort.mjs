@@ -16,6 +16,9 @@
  *   node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf <id[,id…]> [--ablage "…"]
  *       legt Verlaeufe wieder in den Posteingang (und nimmt das Label wieder ab)
  *
+ *   node operations/scripts/sekretaer-antwort.mjs lernen --datei <Arbeitsordner>/lektion.txt
+ *       legt eine Lektion (ein Satz, geschwaerzt) im Lernbuch ab; jeder Lauf liest sie (sekretaer-lernen.mjs)
+ *
  * Die Textdatei muss im Arbeitsordner des Laufs liegen. Gesendet wird nur an die Chat-ID aus
  * sekretaer/telegram.json - es gibt keinen Weg, einen anderen Empfaenger zu waehlen. Der Token erscheint nie.
  */
@@ -27,6 +30,7 @@ import { arbeitsOrdner, privatDir } from '../lib/routinen.mjs';
 import { leseTelegram, sendeTelegram, teile } from '../lib/sekretaer.mjs';
 import { erkenne, fuehreAus, MAX_TEXT } from '../lib/notizbuch.mjs';
 import { verlaufVerschieben } from '../lib/imap-label.mjs';
+import { merkeAktion, merkeLektion } from '../lib/sekretaer-lernen.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { frageAbschliessen, frageLesen, merkeLetzte, offeneFragen, schwaerzen } from '../lib/sekretaer-fragen.mjs';
 
@@ -106,6 +110,13 @@ export async function main(argv, deps = {}) {
       aus(fuehreAus(privat, b, { jetzt: jetzt() }));
       return 0;
     }
+    if (befehl === 'lernen') {
+      const o = optionen(rest);
+      const { text } = schwaerzen(leseArbeitsdatei(privat, o.datei));
+      const n = merkeLektion(privat, text, jetzt());
+      aus(JSON.stringify({ ok: true, lektionen: n }));
+      return 0;
+    }
     if (befehl === 'verschieben' || befehl === 'zurueck') {
       const o = optionen(rest);
       const verlaeufe = String(o.verlauf || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -118,14 +129,19 @@ export async function main(argv, deps = {}) {
         r = await (deps.verschieben || verlaufVerschieben)(zug.zugang, { verlaeufe }, o.ablage ?? null, { zurueck });
       } catch (e) {
         // Was schon verschoben ist, kommt ins Journal und in die Meldung (zum Zuruecklegen).
-        if (e?.verschoben?.length) postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: e.verschoben, fehlt: e.fehlt || [], abgebrochen: true });
+        if (e?.verschoben?.length) {
+          postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: e.verschoben, fehlt: e.fehlt || [], abgebrochen: true });
+          try { merkeAktion(privat, { aktion: befehl, ablage: o.ablage ?? null, absender: e.verschoben.map(t => e.absender?.[t]).filter(Boolean) }, jetzt()); } catch { /* nur Lernen */ }
+        }
         throw new Error(`${e?.message || e}${e?.verschoben?.length ? ` – schon erledigt: ${e.verschoben.join(',')}` : ''}`);
       }
       postfachJournal(privat, { am: jetzt().toISOString(), aktion: befehl, ordner: o.ablage ?? null, verlaeufe: r.verschoben, fehlt: r.fehlt });
+      // Lernbuch: je Absender zaehlen (ab 3 gleichen Verschiebungen schlaegt der Sekretaer einen Filter vor).
+      try { merkeAktion(privat, { aktion: befehl, ablage: o.ablage ?? null, absender: r.verschoben.map(t => r.absender?.[t]).filter(Boolean) }, jetzt()); } catch { /* nur Lernen */ }
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>]');
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei>');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;
