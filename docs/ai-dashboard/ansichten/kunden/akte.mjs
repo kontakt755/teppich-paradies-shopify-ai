@@ -54,18 +54,45 @@ function kundenFortschrittBadge(f) {
   return ` <span class="badge ${klasse}">${f.fertig ? 'Fertig' : esc(f.text)}</span>`;
 }
 
-function kundenTrefferZeile(k) {
+// So viele Bestellnummern stehen direkt an der Zeile; der Rest als "+N" (die Akte zeigt alle).
+const NUMMERN_SICHTBAR = 5;
+const nurZiffern = v => String(v || '').replace(/\D/g, '');
+
+/** Bestellnummern des Kunden: offene normal, erledigte mit Haken; eine zur Suche passende hervorgehoben. */
+function bestellnummernZeile(k, q) {
+  const liste = k.bestellungen || [];
+  if (!liste.length) return '';
+  const such = nurZiffern(q);
+  const passt = b => such.length >= 3 && nurZiffern(b.name) === such;
+  // Der Treffer rutscht nach vorn, damit er nie hinter "+N" verschwindet.
+  const sortiert = [...liste.filter(passt), ...liste.filter(b => !passt(b))];
+  const sichtbar = sortiert.slice(0, NUMMERN_SICHTBAR);
+  const rest = sortiert.length - sichtbar.length;
+  return `<div class="kunden-nummern">${sichtbar.map(b => `<span class="kunden-nr${b.offen ? '' : ' erledigt'}${passt(b) ? ' treffer' : ''}" title="${b.offen ? 'offen' : 'erledigt'}">${esc(b.name)}${b.offen ? '' : ' ✓'}</span>`).join('')}${rest > 0 ? `<span class="small muted">+${rest} weitere</span>` : ''}</div>`;
+}
+
+/** Der dringendste naechste Schritt (vom Server, ueber alle Bestellungen) - nur bei Kunden in Arbeit. */
+function naechsterSchrittZeile(k) {
+  const n = k.naechsterSchritt;
+  if (!n?.text || k.fortschritt?.fertig) return '';
+  const dringend = n.stufe === 'problem' || n.stufe === 'nachhaken';
+  return `<div class="small${dringend ? ' kunden-schritt-dringend' : ''}">Als Nächstes: ${esc(n.text)}${n.orderName && (k.bestellungen || []).length > 1 ? ` <span class="muted">(${esc(n.orderName)})</span>` : ''}</div>`;
+}
+
+function kundenTrefferZeile(k, q = '') {
   const fertig = k.fortschritt?.fertig;
   return `<div class="row kunden-zeile${fertig ? ' fertig' : ''}" data-kunden-open="${esc(k.key)}" tabindex="0" role="button" aria-label="${esc(k.name)}">
     <div>
       <div class="t">${esc(k.name)}${k.ort ? ` <span class="small muted">· ${esc(k.ort)}</span>` : ''}${k.nurTestbestellungen ? ' <span class="badge plain">nur Testbestellungen</span>' : ''}${k.nurStammdaten ? ' <span class="badge plain">aus Shopify, keine Bestellung hier</span>' : kundenFortschrittBadge(k.fortschritt)}</div>
       <div class="m">${k.email && k.email !== '–' ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : '<span class="small muted">keine E-Mail</span>'} · ${telLink(k.telefon)}${k.telefonQuelle === 'lieferadresse' ? ' <span class="small muted">(aus der Lieferadresse)</span>' : ''}</div>
+      ${bestellnummernZeile(k, q)}
+      ${naechsterSchrittZeile(k)}
       ${k.trefferNummer ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(k.trefferNummer.art)} ${esc(k.trefferNummer.nummer)} (${esc(k.trefferNummer.bestellung)})</div>` : ''}
       ${k.trefferProdukt ? `<div class="small muted">bestellt: ${esc(k.trefferProdukt.titel)}${k.trefferProdukt.farbe ? ` · ${esc(k.trefferProdukt.farbe)}` : ''}${k.trefferProdukt.bestellung ? ` (${esc(k.trefferProdukt.bestellung)})` : ''}</div>` : ''}
     </div>
     <div class="r">
       <div class="small">${plural(k.anzahlBestellungen, 'Bestellung', 'Bestellungen')} · ${geldText({ betrag: k.gesamtumsatz, waehrung: k.waehrung })}</div>
-      <div class="small muted">${k.nurStammdaten && !k.letzteBestellung ? 'noch keine Bestellung' : `letzte: ${k.letzteBestellungName ? `${esc(k.letzteBestellungName)} · ` : ''}${fmtDate(k.letzteBestellung)}`}</div>
+      <div class="small muted">${k.nurStammdaten && !k.letzteBestellung ? 'noch keine Bestellung' : `letzte am ${fmtDate(k.letzteBestellung)}`}</div>
     </div>
   </div>`;
 }
@@ -89,7 +116,7 @@ export function viewKundenSuche() {
   if (!d || !d.verfuegbar) return toolbar + chips + emptyState('Keine Kundendaten verfügbar.', d?.hinweis || 'Bestellübersicht noch nicht exportiert.');
   return toolbar + chips + `
     <p class="small muted" style="margin:-4px 0 10px">${d.treffer.length} Kunde${d.treffer.length === 1 ? '' : 'n'}${sucht && filter === 'alle' ? ' · Suche in allen Kunden, fertige sind blass mit „Fertig“ markiert' : ''}</p>
-    <div class="rows">${d.treffer.length ? d.treffer.map(kundenTrefferZeile).join('') : emptyState('Keine Treffer.', 'Begriff oder Filter anpassen.')}</div>`;
+    <div class="rows">${d.treffer.length ? d.treffer.map(k => kundenTrefferZeile(k, q)).join('') : emptyState('Keine Treffer.', 'Begriff oder Filter anpassen.')}</div>`;
 }
 
 function adresseHtml(a, titel) {
