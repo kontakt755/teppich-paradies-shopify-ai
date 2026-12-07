@@ -759,6 +759,21 @@ test('Reiner Direktversand steht im Reiter "Vom Hersteller", nicht unter "Zu kl�
   assert.deepEqual(reihe(ansicht('tab=muster&umschlag=order1', liste)), ['order1']);
 });
 
+test('Vom Hersteller: Direktmuster seit mehr als 7 Tagen ohne Versandmeldung zeigt gelb "beim Hersteller nachfragen" (07.12.2026)', () => {
+  const direkt = (nr, tage, extra = {}) => {
+    const k = { ...kunde(nr, 'klaeren'), direktversand: true, nurDirekt: true };
+    k.muster = [{ ...k.muster[0], direkt: true, weg: 'hersteller_kunde', lieferant: 'Lieferant C', bestelltAm: new Date(STICHTAG.getTime() - tage * 864e5).toISOString(), ...extra }];
+    return mitAmpel(k);
+  };
+  const h = ansicht('tab=muster&mpbereich=direkt', [direkt(1, 10), direkt(2, 3), direkt(3, 12, { herstellerVersand: 'verschickt' })]);
+  const karte = nr => h.split('data-mp-kunde=').find(t => t.startsWith(`"order${nr}"`)) || '';
+  assert.match(karte(1), /ampel-gelb[^>]*>.*Seit 10 Tagen ohne Versandmeldung/);
+  assert.match(karte(1), /Beim Hersteller nachfragen: Test Sand – Lieferant C/);
+  assert.doesNotMatch(karte(2), /Versandmeldung|nachfragen/, '3 Tage: noch nichts');
+  assert.doesNotMatch(karte(3), /ohne Versandmeldung/, 'Haken gesetzt: kein Hinweis');
+  assert.doesNotMatch(h, /ampel-rot/, 'nie rot');
+});
+
 test('Ueberfaelliger Umschlag traegt je Lieferant den Knopf "nachhaken" (27.11.)', () => {
   const k = kunde(1, 'warten');
   const rot = { ...k.muster[0], lieferantId: 'A', lieferant: 'Lieferant A', ampel: { stufe: 'rot', grund: 'ueberfaellig', wort: 'Überfällig', titel: '' } };

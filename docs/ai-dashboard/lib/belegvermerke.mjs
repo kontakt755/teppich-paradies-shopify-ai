@@ -334,7 +334,10 @@ export function pdfLieferziel(text) {
  */
 export function pdfLieferPlz(text) {
   const zeilen = String(text ?? '').slice(0, 200000).split('\n');
-  const i = zeilen.findIndex(l => /versand\s?anschrift|versand\s?adresse|liefer\s?anschrift|liefer\s?adresse/i.test(l));
+  // "Versandanschrift" vor "Lieferanschrift": Lieferant C nennt im Kopf als Referenztext unserer Bestellmail eine
+  // "Lieferanschrift" mit unserer PLZ, die echte Versandanschrift steht weiter unten (Befund 07.12.2026).
+  const versand = zeilen.findIndex(l => /versand\s?anschrift|versand\s?adresse/i.test(l));
+  const i = versand >= 0 ? versand : zeilen.findIndex(l => /liefer\s?anschrift|liefer\s?adresse/i.test(l));
   if (i < 0) return [];
   return [...new Set([...zeilen.slice(i, i + 8).join('\n').matchAll(/(?<!\d)(\d{5})(?!\d)\s+[A-Za-zÄÖÜäöü]/g)].map(m => m[1]))].slice(0, 4);
 }
