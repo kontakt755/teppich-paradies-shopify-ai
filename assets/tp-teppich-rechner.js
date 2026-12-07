@@ -288,8 +288,8 @@
     return sp.toString();
   }
 
-  // Weitere Mass-Kollektionen (JAB, Vorwerk; Inhaber 2026-12-06: "ganz wichtig"): sie stehen
-  // wegen des Renderlimits nicht in teppich-nach-mass, gehoeren aber in dieselbe Liste.
+  // Weitere Datenquellen: seit 2026-12-07 die Seiten 2 ff. derselben Kollektion (JAB und
+  // Vorwerk stehen jetzt in teppich-nach-mass, zusammen mehr als 250 Teppiche).
   // data-tp-rechner-zusatz traegt ihre Datenadressen (dieselbe Ansicht teppiche-rechner),
   // durch Komma getrennt. Faellt eine aus, rechnet die Liste ohne sie weiter.
   function zusatzQuellen(datenEl) {
@@ -314,7 +314,8 @@
       if (!text) return;
       var z;
       try { z = datenLesen(text); } catch (e) { return; }
-      gesamt += Number(z.gesamt) || 0;
+      // Seiten derselben Kollektion tragen dieselbe Gesamtzahl: nicht addieren.
+      gesamt = Math.max(gesamt, Number(z.gesamt) || 0);
       z.teppiche.forEach(function (t) {
         if (!t || ids[t.id]) return;
         ids[t.id] = true;
@@ -627,11 +628,11 @@
 
     // Mit Filter (Leiste oder Farbrichtung) kommen die Daten gefiltert von Shopify
     // (dieselbe Ansicht mit ?filter.…), sonst gilt der schon geladene Bestand.
-    // Zusatzquellen (JAB, Vorwerk) nur mit der Farbe der Schnellauswahl: die Filter der
-    // Leiste gehoeren zu dieser Kollektion und gaelten dort nicht sicher.
+    // Zusatzquellen sind seit 2026-12-07 weitere Seiten derselben Kollektion, die
+    // Filter gelten dort also genauso.
     function holen(filter) {
       if (!cache[filter]) {
-        var zusatz = hatSeitenFilter(window.location.search) ? [] : zusatzQuellen(datenEl);
+        var zusatz = zusatzQuellen(datenEl);
         cache[filter] = Promise.all([textHolen(mitFilter(quelle, filter)), zusatzHolen(zusatz, filter)])
           .then(function (texte) { return zusammenfuehren(datenLesen(texte[0]), texte[1]).teppiche.filter(Boolean); })
           .catch(function (e) { delete cache[filter]; throw e; });
@@ -784,11 +785,10 @@
     var wartet = !!abgeschickt;
     function frueh(e) { e.preventDefault(); wartet = true; }
     if (form) form.addEventListener('submit', frueh);
-    var seite = new URL(window.location.href).searchParams.get('page');
-    if (seite) quelle += (quelle.indexOf('?') < 0 ? '?' : '&') + 'page=' + encodeURIComponent(seite);
-    // Zusatzquellen nur ohne Filter der Leiste (siehe holen in init) und ohne ?page=
-    // (sonst greift der Ruecksprung alter ?page=2-Links in init nicht mehr).
-    var zusatz = (seite || hatSeitenFilter(window.location.search)) ? [] : zusatzQuellen(datenEl);
+    // Seit 2026-12-07 zeigt die Seite ein normales Raster mit 24 Teppichen je Seite
+    // (?page=2 ist dort eine echte Seite). Die Rechnerdaten lesen deshalb immer ab
+    // Seite 1 ihrer eigenen 250er-Bloecke; die weiteren Bloecke sind die Zusatzquellen.
+    var zusatz = zusatzQuellen(datenEl);
     Promise.all([textHolen(quelle), zusatzHolen(zusatz, '')])
       .then(function (texte) {
         var text = texte[0];
