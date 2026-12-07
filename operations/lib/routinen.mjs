@@ -605,7 +605,7 @@ export function bewerteLauf({ exitCode, signal, stdout, ergebnis, aufrufe, wache
   const ablehnungen = (j.permission_denials || []).map(ablehnungKurz);
   // Voller Pfad je Ablehnung (ablehnungen kuerzt auf 120 Zeichen): fuer harmloseAblehnung.
   // Beim Entwurf auch die Eingabe, nur fuer diese Pruefung; sie geht nie in Status oder Mitteilung.
-  const abgelehnt = (j.permission_denials || []).map(d => ({ werkzeug: d?.tool_name || '?', pfad: typeof d?.tool_input?.file_path === 'string' ? d.tool_input.file_path : null, ...(d?.tool_name === GMAIL_ENTWURF ? { eingabe: d.tool_input } : {}) }));
+  const abgelehnt = (j.permission_denials || []).map(d => ({ werkzeug: d?.tool_name || '?', pfad: typeof d?.tool_input?.file_path === 'string' ? d.tool_input.file_path : null, ...(d?.tool_name === GMAIL_ENTWURF ? { eingabe: d.tool_input } : {}), ...(d?.tool_name === 'Bash' && typeof d?.tool_input?.command === 'string' ? { befehl: d.tool_input.command } : {}) }));
   const zeile = abschlussZeile(j.result);
   const basis = { tokens: tokensAus(j.usage), runden: j.num_turns ?? null, dauerSek: j.duration_ms ? Math.round(j.duration_ms / 1000) : null, abschluss: zeile, ablehnungen, abgelehnt, wache, aufrufe };
   if (j.is_error || j.subtype !== 'success' || exitCode) {

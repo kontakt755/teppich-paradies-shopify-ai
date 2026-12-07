@@ -63,14 +63,15 @@ test('Verschieben: nur erlaubte Ablagen, hoechstens 15 Verlaeufe, ohne IDs keine
   assert.deepEqual(await verlaufVerschieben(Z, { verlaeufe: ['kein-hex'] }, null, { verbinden: () => { throw new Error('keine Verbindung erwartet'); } }), { verschoben: [], fehlt: [] });
 });
 
-test('Bestellmails ablegen: mehr als 15 werden in Gruppen verschoben, eine kaputte Gruppe haelt die anderen nicht auf', async () => {
+test('Bestellmails ablegen: je Nachricht einzeln, ein Fehler verwirft keinen Teilerfolg, hoechstens 15 je Abgleich', async () => {
   const { bestellVerlaufAblegen } = await import('../lib/bestell-assistent.mjs');
   const ids = Array.from({ length: 20 }, (_, i) => (0x100 + i).toString(16));
-  const gruppen = [];
-  const verschieben = async (z, ziel) => { gruppen.push(ziel.nachrichten.length); if (gruppen.length === 1) throw new Error('IMAP weg'); return { verschoben: ['t'], fehlt: [] }; };
+  const aufrufe = [];
+  const verschieben = async (z, ziel) => { aufrufe.push(ziel.nachrichten); if (aufrufe.length === 2) throw new Error('IMAP weg'); return { verschoben: ['t'], fehlt: [] }; };
   const r = await bestellVerlaufAblegen(Z, ids, '04 Bestellungen', { verschieben });
-  assert.deepEqual(gruppen, [15, 5]);
-  assert.deepEqual(r.gesetzt, ids.slice(15));
+  assert.equal(aufrufe.length, 15);
+  assert.ok(aufrufe.every(a => a.length === 1));
+  assert.deepEqual(r.gesetzt, ids.slice(0, 15).filter((_, i) => i !== 1));
 });
 
 test('Verschieben: bricht die Verbindung mitten drin ab, kommt das Teilergebnis mit dem Fehler', async () => {

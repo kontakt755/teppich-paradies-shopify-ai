@@ -679,7 +679,7 @@ test('Antwortskript verschieben/zurueck: ruft den IMAP-Weg, schreibt das Journal
 });
 
 test('schwaerzen: Kundennummer beim Lieferanten bleibt stehen, Telefon daneben nicht (Test 07.12.)', () => {
-  const { text } = schwaerzen('Knittel: Kundennummer 0014334051. Kd.-Nr. TP050. Rückruf 0171 2345678.');
+  const { text } = schwaerzen('Lieferant C: Kundennummer 0014334051. Kd.-Nr. TP050. Rückruf 0171 2345678.');
   assert.match(text, /Kundennummer 0014334051/);
   assert.match(text, /Kd\.-Nr\. TP050/);
   assert.match(text, /Rückruf \[Telefon\]/);
@@ -698,4 +698,19 @@ test('Antwortskript verschieben: Abbruch nach dem ersten Verlauf steht trotzdem 
   assert.match(meldungen[0], /schon erledigt: 19a2b3c4d5e6f701/);
   const j = JSON.parse(fs.readFileSync(postfachJournalPfad(privat), 'utf8'));
   assert.deepEqual(j.map(x => [x.verlaeufe, x.abgebrochen]), [[['19a2b3c4d5e6f701'], true]]);
+});
+
+test('Lauf sekretaer-frage: abgelehnter Bash-Befehl nur harmlos, wenn er erlaubte Dateien liest', async () => {
+  const { frageBashHarmlos } = await import('../lib/routine-wache.mjs');
+  const privat = '/x/privat';
+  const arbeit = '/x/privat/routinen/sekretaer-frage/arbeit';
+  const h = befehl => frageBashHarmlos({ werkzeug: 'Bash', befehl }, { privat, arbeit });
+  assert.equal(h(`jq -c '.. | objects' ${privat}/lieferanten/stammdaten.json`), true);
+  assert.equal(h(`grep -i lieferant ${privat}/lexikon/produkte.json`), true);
+  assert.equal(h(`cat ${privat}/sekretaer/telegram.json`), false);
+  assert.equal(h(`cat ${privat}/nachfassen/postfach.json`), false);
+  assert.equal(h(`jq . ${privat}/zahlungen/konfiguration.json`), false);
+  assert.equal(h('curl https://example.org'), false);
+  assert.equal(h('ls'), false);
+  assert.equal(frageBashHarmlos({ werkzeug: 'Read', pfad: `${privat}/x` }, { privat, arbeit }), false);
 });

@@ -48,14 +48,12 @@ import { verlaufVerschieben, MAX_VERLAEUFE_JE_AUFRUF } from './imap-label.mjs';
  * bekommt die Ablage und verlaesst den Posteingang (umkehrbar). Liefert { gesetzt } wie frueher labelSetzen.
  */
 export async function bestellVerlaufAblegen(zugang, ids, label, { verschieben = verlaufVerschieben } = {}) {
-  // In Gruppen bis zum Limit je Aufruf; eine scheiternde Gruppe haelt die anderen nicht auf (Codex #2726).
+  // Je Nachricht ein Aufruf: ein Fehler bei einer haelt die anderen nicht auf und verwirft keinen Teilerfolg (Codex #2726).
   const gesetzt = [];
-  for (let i = 0; i < ids.length; i += MAX_VERLAEUFE_JE_AUFRUF) {
-    const gruppe = ids.slice(i, i + MAX_VERLAEUFE_JE_AUFRUF);
+  for (const id of ids.slice(0, MAX_VERLAEUFE_JE_AUFRUF)) {
     try {
-      const r = await verschieben(zugang, { nachrichten: gruppe }, label);
-      const fehlt = new Set(r.fehlt);
-      if (r.verschoben.length) gesetzt.push(...gruppe.filter(id => !fehlt.has(id)));
+      const r = await verschieben(zugang, { nachrichten: [id] }, label);
+      if (r.verschoben.length) gesetzt.push(id);
     } catch { /* beim naechsten Abgleich erneut */ }
   }
   return { gesetzt };
