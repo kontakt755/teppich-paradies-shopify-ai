@@ -397,8 +397,6 @@
           "block_order": [
             "tp_bildnachweis_mobil",
             "group_icgrde",
-            "tp_bewertungsbeleg_standard",
-            "tp_vorteile_night1",
             "tp_aktion_hinweis",
             "divider_VJhene",
             "tp_farb_dropdown",
@@ -411,6 +409,8 @@
             "tp_merken_produkt",
             "tp_aktion_hinweis_unten",
             "tp_muster_cta_1",
+            "tp_vorteile_night1",
+            "tp_bewertungsbeleg_standard",
             "ai_gen_block_72e444a_tkq6gk",
             "tp_verkaufstext_night2",
             "ai_gen_block_b888d9b_CJbJ8X",
