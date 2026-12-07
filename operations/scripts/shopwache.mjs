@@ -96,7 +96,16 @@ export function ergebnisAblegen(ziel, ergebnis) {
   try { vorher = JSON.parse(fs.readFileSync(ziel, 'utf8')); } catch { vorher = null; }
   ergebnis.stoerungSeit = stoerungSeit(vorher, ergebnis);
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, JSON.stringify(ergebnis, null, 2));
+  // tmp + rename: bei voller Platte (ENOSPC) bleibt der alte Stand samt stoerungSeit stehen statt einer
+  // leeren Datei, und das Control Center liest nie eine halb geschriebene.
+  const tmp = `${ziel}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(ergebnis, null, 2));
+    fs.renameSync(tmp, ziel);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
   const eintrag = verlaufEintrag(vorher, ergebnis);
   if (eintrag) fs.appendFileSync(path.join(path.dirname(ziel), 'verlauf.jsonl'), `${JSON.stringify(eintrag)}\n`);
   return eintrag;

@@ -154,6 +154,16 @@ test('Fälligkeiten: heute, morgen, Wochentag, Datum', () => {
   assert.equal(erkenneFaelligkeit('kein Datum hier', JETZT), null);
 });
 
+test('Fälligkeit: Datum ohne Jahr wird erkannt, ein ungültiges Datum nicht', () => {
+  // JETZT = 25.09.2026: ein Tag ohne Jahr, der schon vorbei ist, meint das naechste Jahr.
+  assert.equal(erkenneFaelligkeit('Angebot bis 12.12. schicken', JETZT)?.faellig, '2026-12-12');
+  assert.equal(erkenneFaelligkeit('am 30.9. anrufen', JETZT)?.faellig, '2026-09-30');
+  assert.equal(erkenneFaelligkeit('Termin 5.1. Kunde', JETZT)?.faellig, '2027-01-05');
+  assert.equal(erkenneFaelligkeit('am 30.09.26 liefern', JETZT)?.faellig, '2026-09-30');
+  assert.equal(erkenneFaelligkeit('bis 31.02.2026 erledigen', JETZT), null);
+  assert.equal(erkenneFaelligkeit('Version 1.2.3 einspielen', JETZT), null);
+});
+
 test('Person wird nur erkannt, wenn sie im Team steht', () => {
   assert.equal(erkennePerson('Ben soll anrufen', TEAM).kuerzel, 'ben');
   assert.equal(erkennePerson('Herr Meier soll anrufen', TEAM), null);
@@ -328,6 +338,16 @@ test('wiederkehrende Aufgabe: nach dem Abhaken steht der nächste Termin fest', 
   // Noch nicht fällig
   assert.equal(faelligeWiederholungen([e], { jetzt: JETZT }).length, 0);
   assert.equal(faelligeWiederholungen([e], { jetzt: new Date('2026-10-25T08:00:00') }).length, 1);
+});
+
+test('wiederkehrende Aufgabe: Monatsende rutscht nicht in den übernächsten Monat', async () => {
+  const { naechsterTermin } = await import('../lib/organisation.mjs');
+  assert.equal(naechsterTermin('monatlich', new Date('2026-01-31T10:00:00')), '2026-02-28');
+  assert.equal(naechsterTermin('monatlich', new Date('2028-01-31T10:00:00')), '2028-02-29');
+  assert.equal(naechsterTermin('monatlich', '2026-03-31'), '2026-04-30');
+  assert.equal(naechsterTermin('monatlich', new Date('2026-12-15T10:00:00')), '2027-01-15');
+  assert.equal(naechsterTermin('vierteljaehrlich', new Date('2026-11-30T10:00:00')), '2027-02-28');
+  assert.equal(naechsterTermin('jaehrlich', new Date('2028-02-29T10:00:00')), '2029-02-28');
 });
 
 test('Wiederholung erzeugt eine neue Aufgabe und läuft nicht doppelt', async () => {
