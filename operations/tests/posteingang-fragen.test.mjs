@@ -111,6 +111,17 @@ test('Bestaetigung: eine Zeile; bis 5 Punkte einzeln, darüber gezählt; Erledig
   assert.equal(trageErledigtEin(privat2, [{ thread: 'unbekannt', ok: true, ergebnis: 'x' }]), '', 'nichts Eintragbares: keine Nachricht');
 });
 
+test('Problem nur einmal melden, nach MAX_VERSUCHE aufgeben', () => {
+  const privat = temp();
+  merkeAntworten(privat, [{ nr: 3, thread: 't3', aktion: 'ja' }]);
+  const fehl = { thread: 't3', ok: false, ergebnis: 'Konnektor sperrt Thread' };
+  assert.equal(trageErledigtEin(privat, [fehl]), 'Posteingang: 0 erledigt, 1 Problem:\n3 ✗ Konnektor sperrt Thread');
+  assert.equal(trageErledigtEin(privat, [fehl]), '', 'zweiter Fehlversuch: still');
+  assert.equal(offeneAntworten(privat).length, 1);
+  assert.equal(trageErledigtEin(privat, [fehl]), '');
+  assert.equal(offeneAntworten(privat).length, 0, 'nach drei Versuchen nicht mehr offen');
+});
+
 test('Antworten merken, ersetzen, erledigt eintragen', () => {
   const privat = temp();
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'ja' }]);
