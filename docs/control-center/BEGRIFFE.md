@@ -123,6 +123,7 @@ gebraeuchlich), Erfassen.
 - **Weiterer Umschlag für diesen Empfänger: #… (bestellt am …, Stand)** = Kopfzeile jedes Umschlags, wenn derselbe
   Empfänger noch einen anderen offenen oder gepackten Umschlag hat; der Link öffnet ihn.
 - **Alle Bestellungen** = alle echten Bestellungen im aktuellen Export, einschliesslich Storno und Archiv; Testbestellungen bleiben gesondert.
+- **Lieferzeit angefragt** = beim Lieferanten nachgefragt, wie lange die Ware braucht (Weg: direkt zum Kunden, zu uns/Kettler oder beide Wege); der Chip zählt die Tage seit der Anfrage und wird ohne Antwort ab Tag 3 bernsteinfarben (08.12.2026).
 - **Kontrolle nötig** = unklare Artikel, offene Versandbuchung oder von Hand abgehakt ohne nachgewiesenen Versand.
 
 

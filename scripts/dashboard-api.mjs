@@ -63,6 +63,7 @@ import { norm as sperrSku, mustersperrePfad, leseSperren, haengeAn as sperreAnha
 import { sucheKunden, kontaktPasst, kundenListenEintrag, findeKunde, alleKunden, kundenIndex, offeneBestellungenJeProdukt, kundenSchluessel } from '../operations/lib/kundensuche.mjs';
 import { faelle as kundenFaelle, istTestkontakt } from '../operations/lib/kundenfaelle.mjs';
 import { bestellmarkenPfad, leseAlle as leseBestellmarken, setzeHaken as setzeBestellhaken } from '../operations/lib/bestellmarken.mjs';
+import { lieferzeitanfragenPfad, leseAlle as leseLieferzeitanfragen, setzeAnfrage as setzeLieferzeitanfrage } from '../operations/lib/lieferzeitanfragen.mjs';
 import { fallmarkenPfad, leseAlle as leseFallmarken, setzeMarke as setzeFallmarke, teileAuf as teileFaelleAuf, juengsterPunkt, FALL_GRUND } from '../operations/lib/fallmarken.mjs';
 import {
   sortiere as orgSortiere, passtZuAnsicht, darfSehen, darfAendern, findeDoppelgaenger,
@@ -1742,6 +1743,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let katalog = [];
       try { katalog = this._lexikonProdukte(); } catch { /* Optionale Kaufquelle unlesbar: keine Links, Bestellliste bleibt nutzbar. */ }
       const haken = leseBestellmarken(bestellmarkenPfad(dir));
+      const lieferzeitAnfragen = leseLieferzeitanfragen(lieferzeitanfragenPfad(dir));
       const musterAutomatik = musterAutomatikAnzeige(dir, { modell, statusAlle, stammdaten: leseStammdaten(stammdatenPfad(dir)) }, katalog, now());
       // Packstation als Beleg fuers Aufraeumen (#1698); ist ihre Ablage kaputt, fehlt nur dieser Beleg.
       let packen = null;
@@ -1750,7 +1752,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Gesperrte Muster je Bestellung fuers To-do "Kunde informieren"; ist die Ablage kaputt, meldet das das Musterlager.
       const sperre = sperrBereinigung(dir, statusAlle);
       const gesperrteMuster = z => sperre.ids(z.auftrag);
-      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
+      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, lieferzeitAnfrage: lieferzeitAnfragen[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
       // Liefertermin mit dem Kunden (Speditionsware): Stand fuer die Ampel der Zeile (termin_offen).
       // Lieferzeit laut Produktseite je Warenposition (Lexikon): die Bestellliste gleicht sie mit dem Termin der
       // Auftragsbestaetigung ab (lib/lieferzeit-abgleich.mjs). Fehlt das Lexikon, fehlt nur dieser Abgleich.
@@ -1790,6 +1792,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (typeof orderId !== 'string' || !orderId.trim() || orderId.length > 200) throw new ApiError(400, 'Bestellkennung fehlt.');
       const ergebnis = setzeBestellhaken(bestellmarkenPfad(dir), orderId, { erledigt: Boolean(erledigt), von: benutzer?.name || benutzer?.kuerzel || 'Inhaber' });
       merke(benutzer, null, 'Bestellung abgehakt', `${orderId}: ${erledigt ? 'erledigt' : 'zurückgenommen'}`);
+      return { ok: true, ...ergebnis };
+    },
+
+    /** "Lieferzeit angefragt" setzen, ergaenzen oder zuruecknehmen - rein lokal, ohne Shopify (Inhaber 08.12.2026). */
+    bestellungLieferzeitAnfrage({ orderId, angefragt, weg = 'beide', antwort = '' } = {}, { benutzer = null } = {}) {
+      const dir = privatDirPath || privatDir();
+      if (typeof orderId !== 'string' || !orderId.trim() || orderId.length > 200) throw new ApiError(400, 'Bestellkennung fehlt.');
+      if (typeof weg !== 'string' || (antwort !== null && typeof antwort !== 'string')) throw new ApiError(400, 'Weg oder Antwort ungültig.');
+      let ergebnis;
+      try {
+        ergebnis = setzeLieferzeitanfrage(lieferzeitanfragenPfad(dir), orderId, { angefragt: Boolean(angefragt), weg, antwort: antwort || '', von: benutzer?.name || benutzer?.kuerzel || 'Inhaber' });
+      } catch (e) {
+        // Eingabefehler sind 400; eine beschaedigte Ablage bleibt ein Serverfehler mit Hinweis auf die Sicherung.
+        if (/Unbekannter Weg|zu lang|Keine Bestellung/.test(e.message)) throw new ApiError(400, e.message);
+        throw e;
+      }
+      merke(benutzer, null, 'Lieferzeit angefragt', `${orderId}: ${angefragt ? weg : 'zurückgenommen'}`);
       return { ok: true, ...ergebnis };
     },
 
