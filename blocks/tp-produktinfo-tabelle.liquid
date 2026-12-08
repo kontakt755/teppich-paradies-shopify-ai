@@ -96,12 +96,20 @@
   }
 
   .tp-pit-lexikon-{{ ai_gen_id }} summary {
+    position: relative;
     cursor: pointer;
     font-size: var(--tp-fs-xs);
     font-weight: 500;
     color: {{ block.settings.key_text_color }};
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  /* Sichtbar 39 px, Trefferflaeche mind. 44 px (nur Tippflaeche, Layout unveraendert). */
+  .tp-pit-lexikon-{{ ai_gen_id }} summary::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
   }
 
   .tp-pit-lexikon-{{ ai_gen_id }} summary::marker {
