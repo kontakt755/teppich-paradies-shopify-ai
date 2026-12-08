@@ -59,9 +59,9 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     [
       `1. KV-Namespace "${KV_NAME}" suchen, sonst per wrangler anlegen`,
       '2. temporaere wrangler.toml mit der KV-ID ausserhalb des Repos schreiben',
-      '3. zufaelliges PING_SECRET erzeugen',
-      '4. Secrets PING_SECRET, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID per `wrangler secret put` (stdin) setzen',
-      `5. Worker deployen (Cron alle 5 Minuten) aus ${path.relative(process.cwd(), WORKER_DIR) || WORKER_DIR}`,
+      `3. Worker deployen (Cron alle 5 Minuten) aus ${path.relative(process.cwd(), WORKER_DIR) || WORKER_DIR}`,
+      '4. zufaelliges PING_SECRET erzeugen, Secrets PING_SECRET, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID per `wrangler secret put` (stdin) setzen',
+      '5. (Deploy vor den Secrets: secret put auf einen neuen Worker fragt sonst interaktiv nach)',
       `6. { url, secret } nach ${ziel} schreiben (Rechte 600)`,
       `Telegram-Zugang: gefunden (${path.join(privat, 'sekretaer', 'telegram.json')}); Werte werden nicht angezeigt.`,
     ].forEach(z => console.log(`  ${z}`));
@@ -85,17 +85,18 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     const vorlage = fs.readFileSync(path.join(WORKER_DIR, 'wrangler.toml'), 'utf8');
     fs.writeFileSync(path.join(tmp, 'wrangler.toml'), toml(vorlage, kvId), { mode: 0o600 });
     fs.copyFileSync(path.join(WORKER_DIR, 'worker.mjs'), path.join(tmp, 'worker.mjs'));
-    // 3./4. Secrets
+    // 3. Deploy zuerst: `secret put` auf einen noch nicht vorhandenen Worker fragt sonst interaktiv nach. Ohne Secrets
+    // lehnt der Worker jeden Ping ab (401) und sendet nichts - harmlos bis Schritt 4.
+    const d = wrangler(['deploy'], { cwd: tmp });
+    if (d.status !== 0) { console.error('Abbruch: Deploy fehlgeschlagen.'); return 1; }
+    const m = /https:\/\/tp-herzschlag\.[a-z0-9-]+\.workers\.dev/i.exec(d.stdout + d.stderr);
+    if (!m) { console.error('Deploy lief, aber die Worker-Adresse steht nicht in der Ausgabe: bitte die Adresse im Cloudflare-Dashboard nachsehen; das Skript danach erneut ausfuehren.'); return 1; }
+    // 4. Secrets (ueber stdin, nie in Ausgaben)
     const pingSecret = crypto.randomBytes(32).toString('base64url');
     for (const [name, wert] of [['PING_SECRET', pingSecret], ['TELEGRAM_TOKEN', tg.token], ['TELEGRAM_CHAT_ID', tg.chatId]]) {
       const r = wrangler(['secret', 'put', name], { cwd: tmp, input: `${wert}\n` });
       if (r.status !== 0) { console.error(`Abbruch: Secret ${name} konnte nicht gesetzt werden.`); return 1; }
     }
-    // 5. Deploy
-    const d = wrangler(['deploy'], { cwd: tmp });
-    if (d.status !== 0) { console.error('Abbruch: Deploy fehlgeschlagen.'); return 1; }
-    const m = /https:\/\/tp-herzschlag\.[a-z0-9-]+\.workers\.dev/i.exec(d.stdout + d.stderr);
-    if (!m) { console.error('Deploy lief, aber die Worker-Adresse steht nicht in der Ausgabe: bitte die Adresse im Cloudflare-Dashboard nachsehen; das Skript danach erneut ausfuehren.'); return 1; }
     // 6. Zugang fuer den Mac
     fs.mkdirSync(path.dirname(ziel), { recursive: true, mode: 0o700 });
     fs.writeFileSync(ziel, `${JSON.stringify({ url: m[0], secret: pingSecret }, null, 2)}\n`, { mode: 0o600 });
