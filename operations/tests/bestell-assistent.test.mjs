@@ -1088,3 +1088,35 @@ test('gesendete Bestellmail: Verlauf kommt beim naechsten Abgleich nach „04 Be
   await lauf();
   assert.equal(abgelegt.length, 1, 'nur einmal');
 });
+
+test('„B3 raus“ schliesst einen unklaren Versand: nur vermerken, nie senden; ohne unklaren Versand abgelehnt', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  await u.lauf({ senden: async () => { throw new Error('Zeitlimit'); } });
+  assert.match(rueckmeldungen(u.privat)[0].text, /„B1 raus“, dann vermerke ich sie als bestellt/);
+  u.vorschlaege();
+  const r = merkeEntscheidung(u.privat, { nr: 1, aktion: 'raus' }, { jetzt: JETZT });
+  assert.equal(r.ok, true, r.text);
+  assert.match(r.text, /nichts wird neu gesendet/);
+  await u.lauf();
+  assert.equal(u.mails.length, 0, 'raus sendet nie');
+  const journal = JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8'));
+  assert.deepEqual(journal.sendungen.map(s => s.status), ['vermerkt']);
+  assert.equal(journal.sendungen[0].bestaetigt.von, 'inhaber');
+  const a = u.modell.auftraege.find(x => x.name === '#1001');
+  const e = leseAlle(u.statusFile)[positionKey(a.id, a.positionen[0].lineItemId)];
+  assert.equal(e.status, 'bestellt');
+  assert.equal(e.uebernahme, null, 'Reservierung aufgehoben');
+  assert.equal(rueckmeldungen(u.privat).at(-1).art, 'bestellt');
+});
+
+test('„raus“ ohne unklaren Versand wird abgelehnt, und „B3 ja raus“ ist widerspruechlich', t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.zeigen();
+  const r = merkeEntscheidung(u.privat, { nr: 1, aktion: 'raus' }, { jetzt: JETZT });
+  assert.equal(r.ok, false);
+  assert.match(r.text, /kein unklarer Mailversand offen/);
+  assert.deepEqual(erkenneBefehl('B3 raus').befehle.map(b => b.aktion), ['raus']);
+  assert.match(erkenneBefehl('B3 ja raus').unklar[0].grund, /widersprechen/);
+  assert.equal(erkenneBefehl('B3 raus?').befehle.length, 0, 'Frage ist keine Bestaetigung');
+});
