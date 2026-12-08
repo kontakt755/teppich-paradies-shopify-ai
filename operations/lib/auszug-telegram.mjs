@@ -40,6 +40,7 @@ import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle
 import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
 import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
 import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
+import { erkenneWochenende, fuehreWochenendeAus, wochenendTakt, holeWetter } from './sekretaer-wochenende.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
 async function ladeBestell(bestell) {
@@ -339,12 +340,19 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
-        const privatBefehl = erkennePrivat(text);
+        const wochenendBefehl = erkenneWochenende(text);
+        const privatBefehl = wochenendBefehl ? null : erkennePrivat(text);
         const wartenBefehl = erkenneWartenBefehl(text);
         if (hilfeBefehl) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
           await antworte(gehoert + antwortAufBefehl(hilfeBefehl));
+        } else if (wochenendBefehl) {
+          // „Wochenende“, „Andere Idee“, „Diesmal Sofa“, Ausflugsideen (sekretaer-wochenende.mjs), ohne KI.
+          let antwort;
+          try { antwort = await fuehreWochenendeAus(privat, wochenendBefehl, { jetzt: jetzt(), wetterHolen: () => holeWetter(holen) }); } catch (e) { antwort = `Nicht möglich (${String(e?.message || e).slice(0, 100)}).`; }
+          ergebnis.wochenende = (ergebnis.wochenende || 0) + 1;
+          await antworte(gehoert + antwort);
         } else if (privatBefehl) {
           // Familien-Gedaechtnis, Anlaesse, Florist und „Blumen Freitag 17 Uhr“ (sekretaer-privat.mjs), ohne KI.
           let r;
@@ -459,6 +467,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     if (p.gemeldet) ergebnis.privatTakt = p.gemeldet;
     if (p.fehler) ergebnis.privatFehler = p.fehler;
   } catch (e) { ergebnis.privatFehler = String(e?.message || e).slice(0, 120); }
+  // Wochenend-Vorschlag (sekretaer-wochenende.mjs): donnerstags einmal.
+  try {
+    const w = await wochenendTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }), wetterHolen: () => holeWetter(holen) });
+    if (w.gemeldet) ergebnis.wochenendTakt = w.gemeldet;
+    if (w.fehler) ergebnis.wochenendFehler = w.fehler;
+  } catch (e) { ergebnis.wochenendFehler = String(e?.message || e).slice(0, 120); }
   // Notizbuch: faellige Erinnerungen sofort, morgens die eigene Liste. Ein Fehler hier stoppt den Abholer nicht.
   try {
     const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
