@@ -1479,6 +1479,7 @@
       // gibt es keinen Streichpreis - die Rundung ergaebe sonst einen Cent-"Rabatt".
       // Der Formzuschlag ist in beiden Summen derselbe: der Rabatt gilt nicht fuer ihn.
       var summeAlt = q('[data-summe-alt]');
+      var streichpreisSichtbar = false;
       if (summeAlt) {
         var preisAlt = parseInt(target.compare_at_price, 10);
         var zeigen = false;
@@ -1496,6 +1497,7 @@
           }
         }
         summeAlt.hidden = !zeigen;
+        streichpreisSichtbar = zeigen;
       }
       // Kettelteppich aus Restrolle: Ersparnis der Ware gegenueber der UVP der Rolle,
       // nur fuer die echte Flaeche (ohne Mindestpreis, Kettelkante, Zuschlag), auch
@@ -1510,7 +1512,11 @@
           ? M.aktionAbzugCent({ menge: uvpEinheiten, preisCent: preis, promille: materialPromille, service: false })
           : 0);
         var uvpSparCent = Math.round(uvpEinheiten * uvpM2Cent / 100 - uvpWareCent);
-        var uvpZeigen = uvpM2Cent > 0 && uvpSparCent > 0;
+        // Nur ohne Streichpreis daneben und wenn UVP x Flaeche ueber dem Endpreis liegt
+        // (Inhaber 2026-12-08, w-581): zwei Vergleichsbasen nebeneinander und eine UVP-Summe
+        // unter dem Endpreis waeren fuer Kunden nicht nachvollziehbar.
+        var uvpSummeCent = Math.round(uvpEinheiten * uvpM2Cent / 100);
+        var uvpZeigen = uvpM2Cent > 0 && uvpSparCent > 0 && !streichpreisSichtbar && uvpSummeCent > summe - aktionAbzug;
         uvpZeile.hidden = !uvpZeigen;
         uvpZeile.textContent = uvpZeigen
           ? 'statt UVP ' + euro(uvpM2Cent) + '/m² · bei ' + fmt(uvpEinheiten / 100) + '\u00a0m² sparen Sie ' + euro(uvpSparCent)
