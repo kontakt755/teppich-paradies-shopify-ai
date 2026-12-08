@@ -87,22 +87,9 @@ export function abholerNachricht({ kommission, artikel = [], anzahl = null, abho
  * @returns {{text:string, fehlt:string[]}}  fehlt: Positionen ohne lesbares Fertigmass (dann nicht senden, erst klaeren)
  */
 export function kettlerNachricht({ kommission, positionen = [], lieferant = null, abholTag = null, kettlerName = null, abholerName = null } = {}) {
-  const fehlt = [];
-  const bloecke = positionen.map((p, i) => {
-    // Der Server rechnet den Zuschnitt wie die Bestellmail (auch volle Rollenbreite ohne Raummass); sonst Standardpuffer.
-    const z0 = p.zuschnitt !== undefined ? p.zuschnitt : kettelZuschnitt(p.ausfuehrung || []);
-    const z = z0 && !z0.fehler ? z0 : null;
-    if (!z) fehlt.push(p.titel);
-    // Auf der Ware steht der Name des Lieferanten (Benutzer 08.12.2026): nur dieser. Unser Shopname nur, wenn er fehlt.
-    const kopf = p.grosshandelsname ? `${lieferant ? `${kurzname(lieferant)} ` : ''}${p.grosshandelsname}` : [p.titel, p.farbe].filter(Boolean).join(' · ');
-    const rand = einfassung(p.ausfuehrung);
-    return [
-      `${positionen.length > 1 ? `${i + 1}) ` : ''}${kopf}`,
-      z ? `Fertigmaß ${z.fertig}${z.form ? `, ${z.form}` : ''} – geliefert: ${z.zuschnitt}` : 'Fertigmaß: bitte bei uns nachfragen',
-      `Zuschneiden und ketteln${rand && rand.toLowerCase() !== 'gekettelt' ? ` (${rand})` : ''}`,
-    ].join('\n');
-  });
-  const bringt = istTag(abholTag) ? `${abholerName || 'Wir bringen'}${abholerName ? ' bringt' : ''} die Ware ab ${abholTagDe(abholTag)}` : null;
+  const { zeilen, fehlt } = kettlerZeilen(positionen, lieferant);
+  const bloecke = zeilen.map(z => z.join('\n'));
+  const bringt = bringtZeile(abholTag, abholerName);
   const text = [
     `Hallo${kettlerName ? ` ${kettlerName}` : ''},`,
     `Kettelauftrag Kommission ${kommission} (Teppich Paradies):`,
@@ -114,4 +101,66 @@ export function kettlerNachricht({ kommission, positionen = [], lieferant = null
     'Danke!',
   ].join('\n');
   return { text, fehlt };
+}
+
+const bringtZeile = (abholTag, abholerName) =>
+  istTag(abholTag) ? `${abholerName || 'Wir bringen'}${abholerName ? ' bringt' : ''} die Ware ab ${abholTagDe(abholTag)}` : null;
+
+/** Je Position drei Zeilen (Kopf, Mass, Arbeit); fehlt: Positionen ohne lesbares Fertigmass. */
+function kettlerZeilen(positionen, lieferant) {
+  const fehlt = [];
+  const zeilen = positionen.map((p, i) => {
+    // Der Server rechnet den Zuschnitt wie die Bestellmail (auch volle Rollenbreite ohne Raummass); sonst Standardpuffer.
+    const z0 = p.zuschnitt !== undefined ? p.zuschnitt : kettelZuschnitt(p.ausfuehrung || []);
+    const z = z0 && !z0.fehler ? z0 : null;
+    if (!z) fehlt.push(p.titel);
+    // Auf der Ware steht der Name des Lieferanten (Benutzer 08.12.2026): nur dieser. Unser Shopname nur, wenn er fehlt.
+    const kopf = p.grosshandelsname ? `${lieferant ? `${kurzname(lieferant)} ` : ''}${p.grosshandelsname}` : [p.titel, p.farbe].filter(Boolean).join(' · ');
+    const rand = einfassung(p.ausfuehrung);
+    return [
+      `${positionen.length > 1 ? `${i + 1}) ` : ''}${kopf}`,
+      z ? `Fertigmaß ${z.fertig}${z.form ? `, ${z.form}` : ''} – geliefert: ${z.zuschnitt}` : 'Fertigmaß: bitte bei uns nachfragen',
+      `Zuschneiden und ketteln${rand && rand.toLowerCase() !== 'gekettelt' ? ` (${rand})` : ''}`,
+    ];
+  });
+  return { zeilen, fehlt };
+}
+
+/*
+ * Parameter fuer die freigegebenen Meta-Vorlagen (WhatsApp Cloud API). Gleicher Inhalt wie die Texte oben, aber Meta
+ * erlaubt in Platzhaltern keine Zeilenumbrueche, Tabs und keine vier Leerzeichen am Stueck: Listen deshalb mit " · ".
+ * Die Vorlagentexte selbst stehen bei Meta (Namen unten); aendert sich ein Text dort, aendert sich die Reihenfolge hier mit.
+ *
+ * kettel_abholen: "Hallo {{1}}, bitte bei {{2}} abholen ab {{3}} und zu {{4}} bringen. Danke! / Merhaba {{1}}, lütfen {{5}}
+ *   itibaren {{6}} al ve {{7}} götür. Teşekkürler! / Kommission {{8}}: {{9}} / Teppich Paradies"
+ * kettel_auftrag: "Hallo {{1}}, Kettelauftrag Kommission {{2}} (Teppich Paradies): {{3}} Bitte jedes Stück mit
+ *   Kommission {{4}} beschriften. {{5}} Danke!"
+ */
+export const VORLAGE_ABHOLER = 'kettel_abholen';
+export const VORLAGE_KETTLER = 'kettel_auftrag';
+const einzeilig = t => String(t ?? '').replace(/\s+/g, ' ').trim();
+
+/** null, wenn etwas fuer eine vollstaendige Nachricht fehlt (Abholtag, Namen) - dann bleibt es beim Knopf. */
+export function abholerVorlage({ kommission, artikel = [], anzahl = null, abholTag, lieferant, abholort = null, kettlerName = null, abholerName = null } = {}) {
+  if (!istTag(abholTag) || !kommission || !lieferant || !kettlerName || !abholerName) return null;
+  const kurz = kurzname(lieferant);
+  const n = Math.max(1, Number(anzahl ?? artikel.length) || 1);
+  const namen = artikel.filter(Boolean);
+  const params = [
+    abholerName, `${kurz}${abholort ? ` (${abholort})` : ''}`, abholTagDe(abholTag), kettlerName,
+    `${kurzDatum(abholTag)} ${trVon(TAG_TR[wochentag(abholTag)])}`, trVon(kurz), trZu(kettlerName),
+    kommission, namen.length ? namen.join(' · ') : `${n} ${n === 1 ? 'Teppich' : 'Teppiche'} / ${n} halı`,
+  ].map(einzeilig);
+  return { name: VORLAGE_ABHOLER, params };
+}
+
+/** null ohne Kettlername oder Abholtag und solange ein Fertigmass fehlt (das klaert ein Mensch vorher). */
+export function kettlerVorlage({ kommission, positionen = [], lieferant = null, abholTag = null, kettlerName = null, abholerName = null } = {}) {
+  if (!kommission || !kettlerName || !istTag(abholTag) || !positionen.length) return null;
+  const { zeilen, fehlt } = kettlerZeilen(positionen, lieferant);
+  if (fehlt.length) return null;
+  const params = [
+    kettlerName, kommission, zeilen.map(z => z.join(' – ')).join(' · '), kommission, bringtZeile(abholTag, abholerName),
+  ].map(einzeilig);
+  return { name: VORLAGE_KETTLER, params };
 }

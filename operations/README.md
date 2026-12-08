@@ -817,6 +817,26 @@ meldet sich nirgends neu an.
   `bash operations/scripts/dienste-einrichten.sh --zugaenge`, läuft aus `~/tp-dashboard`.
   Protokoll: `~/Library/Logs/teppich-paradies-zugaenge.log`.
 
+## Kettel-Nachrichten per WhatsApp (ohne KI, seit 08.12.2026)
+
+Nennt die Auftragsbestätigung des Lieferanten einen Abholtag für Ware, die zum Kettler geht, bekommen der Abholer
+(Vorlage `kettel_abholen`, kurz auf Deutsch und Türkisch) und der Kettler (Vorlage `kettel_auftrag`: Kommission,
+Artikel, Fertigmaß, beschriften) eine WhatsApp über die Cloud API von Meta. Absender ist die zweite Firmennummer.
+Jede Nachricht geht je Auftrag und Abholtag einmal raus. Verschiebt eine neue AB den Tag, geht sie neu raus. Am
+Abholtag selbst bekommt der Abholer morgens eine Erinnerung. Vergangene Tage werden nie nachgeschickt. Fehlt ein
+Fertigmaß, eine Nummer oder ein Name, bleibt es beim Knopf im Control Center (Dialog „Kettler & Versand“), und der
+Lauf meldet es im Protokoll.
+
+- Skript: `operations/scripts/kettel-whatsapp.mjs` (ohne `--senden` nur Trockenlauf), Texte und Parameter:
+  `operations/lib/kettel-nachrichten.mjs`, Versand: `operations/lib/whatsapp-api.mjs`.
+- Privat: `$TP_PRIVAT_DIR/whatsapp/zugang.json` (chmod 600, IDs und Token des Systemnutzers),
+  `whatsapp/gesendet.json` (was raus ist). Namen und Nummern in den Lieferanten-Stammdaten
+  (`absender.kettelservice`, `absender.abholer`).
+- Ändert sich ein Vorlagentext bei Meta, muss die Reihenfolge der Parameter in `kettel-nachrichten.mjs` mit.
+- Dienst: Vorlage `launchagents/net.teppich-paradies.kettel-whatsapp.plist.vorlage` (Mo–Sa 7:30, 11:30, 15:30),
+  Einrichten mit `bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp`, läuft aus `~/tp-dashboard`.
+  Protokoll: `~/Library/Logs/teppich-paradies-kettel-whatsapp.log`.
+
 ## Ausschreibungen: Vorbereitungspaket je neuem Treffer (ohne KI, seit 03.12.2026)
 
 `npm run -s ausschreibungen:pruefen` (Dienst `net.teppich-paradies.ausschreibungen`, montags) schreibt
