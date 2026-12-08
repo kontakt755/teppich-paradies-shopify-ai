@@ -196,7 +196,7 @@
       </label>
       <label class="tp-beratung__feld" for="{{ tpb_id }}-thema">
         <span>Wobei dürfen wir helfen? <em>(optional)</em></span>
-        <textarea id="{{ tpb_id }}-thema" name="attributes[Beratungsthema]" data-tp-feld="thema" form="cart-form" rows="2" maxlength="500">{{ tpb_thema }}</textarea>
+        <textarea id="{{ tpb_id }}-thema" name="attributes[Beratungsthema]" data-tp-feld="thema" form="cart-form" rows="2" maxlength="500">{{ tpb_thema | escape }}</textarea>
       </label>
     </div>
   {%- endif -%}
