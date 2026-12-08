@@ -320,7 +320,7 @@ function kachel(ziel, mass, { fzProduktOk = true } = {}) {
     URL, String, Number, parseInt,
     kd: { eigen: { 11: 'b1' }, kettel_cent: 19 },
     kantenListe: [{ art: 'ketteln', url: '/products/kettel', aktiv: false, inkl: false, formen: ['rechteck', 'rund', 'abgerundete-ecken'], mindest_cent: 0, max_l: 1000, v: { b1: [22, 79, null] }, ...ziel }],
-    target: { id: 11, max_breite_cm: 400 }, art: 'paspelband', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null, fzProduktOk,
+    target: { id: 11, max_breite_cm: 400 }, art: 'paspelband', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null, servicePromille: 0, fzProduktOk,
     fmt: (n) => String(n), euro: (c) => c + ' Cent', q: () => null,
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [k] : []), querySelector: () => null },
     window: { location: { href: 'https://shop.example/products/paspel?variant=11' } },
