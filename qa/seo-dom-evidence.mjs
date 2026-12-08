@@ -13,43 +13,67 @@ export function collectSmallTouchTargets() {
   const viewportWidth = document.documentElement.clientWidth;
   const viewportHeight = document.documentElement.clientHeight;
   const scrollBefore = typeof window !== 'undefined' && window.scrollTo ? [window.scrollX, window.scrollY] : null;
-  const changed = [];
 
   const visible = element => {
     const rect = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (!(rect.width > 0 && rect.height > 0) || style.display === 'none' || style.visibility === 'hidden' || !(Number(style.opacity) > 0)) return false;
     if (typeof element.checkVisibility === 'function' && !element.checkVisibility({ checkVisibilityCSS: true })) return false;
-    // Inhalt eines geschlossenen details ist nicht bedienbar; nur dessen eigenes summary ist es.
+    // Ausserhalb des Dokuments nach links/rechts (z. B. Skip-Link bei left:-99999px, Karussell-Folie): nicht erreichbar.
+    if (rect.right <= 0 || rect.left >= viewportWidth) return false;
     for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      // Inhalt eines geschlossenen details ist nicht bedienbar; nur dessen eigenes summary ist es.
       if (parent.tagName === 'DETAILS' && !parent.open && !(element.tagName === 'SUMMARY' && element.parentElement === parent)) return false;
+      // Von einem Eltern-Ueberlauf (hidden/clip/scroll) vollstaendig abgeschnitten: nicht sichtbar. Das ist nur die
+      // Sichtbarkeitsregel (keine Schnittflaeche), die Groessenentscheidung bleibt beim Raster-Hit-Test.
+      if (parent.getBoundingClientRect) {
+        const style = getComputedStyle(parent);
+        if ((style.overflowX && style.overflowX !== 'visible') || (style.overflowY && style.overflowY !== 'visible')) {
+          const box = parent.getBoundingClientRect();
+          const clippedX = style.overflowX && style.overflowX !== 'visible' && (rect.right <= box.left || rect.left >= box.right);
+          const clippedY = style.overflowY && style.overflowY !== 'visible' && (rect.bottom <= box.top || rect.top >= box.bottom);
+          if (clippedX || clippedY) return false;
+        }
+      }
     }
     return true;
   };
 
-  // Overlays (fixed/sticky), die kein Ziel enthalten, fuer die Messung durchlaessig machen: ein Marker-Attribut
-  // plus ein temporaeres Stylesheet; das style-Attribut der Seite bleibt unberuehrt.
+  // Overlays (fixed/sticky): Liste einmal je Seite. Je gemessenem Ziel werden alle Overlays durchlaessig, die das Ziel
+  // (oder sein Label) weder enthalten noch darin liegen; Marker-Attribut plus ein temporaeres Stylesheet, das
+  // style-Attribut der Seite bleibt unberuehrt. Nach jeder Messung wird der Marker wieder entfernt.
   const MARKER = 'data-tp-durchlaessig';
   let temporaryStyle = null;
-  const releaseOverlays = elements => {
-    for (const node of [...document.querySelectorAll('*')]) {
-      const position = getComputedStyle(node).position;
-      if ((position !== 'fixed' && position !== 'sticky') || elements.some(element => node.contains(element))) continue;
-      if (!temporaryStyle) {
+  let overlays = null;
+  const withOverlaysReleased = (candidates, work) => {
+    if (!overlays) {
+      overlays = [...document.querySelectorAll('*')].filter(node => ['fixed', 'sticky'].includes(getComputedStyle(node).position));
+      if (overlays.length) {
         temporaryStyle = document.createElement('style');
         temporaryStyle.textContent = `[${MARKER}], [${MARKER}] * { pointer-events: none !important; }`;
         document.head.appendChild(temporaryStyle);
       }
-      node.setAttribute(MARKER, '');
-      changed.push(node);
+    }
+    const marked = overlays.filter(node => !candidates.some(candidate => node.contains(candidate) || candidate.contains(node)));
+    try {
+      for (const node of marked) node.setAttribute(MARKER, '');
+      return work();
+    } finally {
+      for (const node of marked) node.removeAttribute(MARKER);
     }
   };
 
   // Treffbare Flaeche eines Ziels: { adequate, width, height } oder null, wenn kein Punkt treffbar ist.
   const size = (candidate, control) => {
-    // Nur das Fenster scrollen (nicht scrollIntoView): Das wuerde auch overflow:hidden-Container verschieben.
-    const before = candidate.getBoundingClientRect();
-    if (typeof window !== 'undefined' && window.scrollBy) window.scrollBy({ top: before.top + before.height / 2 - viewportHeight / 2, behavior: 'instant' });
+    // scrollIntoView macht auch Inhalte mit content-visibility:auto sofort trefferfaehig (reines window.scrollBy nicht,
+    // Karten waeren dann nicht treffbar). Verschobene Ueberlauf-Container (overflow:hidden laesst sich per Skript scrollen)
+    // werden danach auf ihre Ausgangsposition zurueckgesetzt, nur das Fenster bleibt zentriert.
+    const scrolled = [];
+    for (let parent = candidate.parentElement; parent && parent !== document.body && parent !== document.documentElement; parent = parent.parentElement) {
+      if (parent.scrollTop || parent.scrollLeft || parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth) scrolled.push([parent, parent.scrollLeft, parent.scrollTop]);
+    }
+    if (candidate.scrollIntoView) candidate.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    for (const [parent, left, top] of scrolled) { parent.scrollLeft = left; parent.scrollTop = top; }
     const rect = candidate.getBoundingClientRect();
     const hits = (x, y) => {
       if (x < 0 || y < 0 || x >= viewportWidth || y >= viewportHeight) return false;
@@ -62,6 +86,7 @@ export function collectSmallTouchTargets() {
       left: Math.max(rect.left - margin, 0), top: Math.max(rect.top - margin, 0),
       right: Math.min(rect.right + margin, viewportWidth), bottom: Math.min(rect.bottom + margin, viewportHeight),
     };
+    // null (hier und unten) heisst "kein treffbarer Punkt"; measure() meldet das Ziel dann als 0 x 0, es faellt nie still weg.
     if (!(box.right > box.left && box.bottom > box.top)) return null;
     let step = 2;
     while ((box.right - box.left) / step * ((box.bottom - box.top) / step) > MAX_POINTS) step += 1;
@@ -119,31 +144,28 @@ export function collectSmallTouchTargets() {
   try {
     const elements = [...document.querySelectorAll('main button, main input, main select, main textarea, main a.button, main a[role="button"], main a[class*="button"], main summary')]
       .filter(visible);
-    const measure = element => {
+    const measure = (element, releaseOverlays) => {
       const candidates = [element];
       if (element.matches('input[type="checkbox"], input[type="radio"]')) candidates.push(...(element.labels || []));
-      const areas = candidates.filter(visible).map(candidate => size(candidate, candidate === element ? null : element)).filter(Boolean);
-      if (!areas.length) return null;
+      const visibleCandidates = candidates.filter(visible);
+      const run = () => visibleCandidates.map(candidate => size(candidate, candidate === element ? null : element)).filter(Boolean);
+      const areas = releaseOverlays ? withOverlaysReleased(candidates, run) : run();
+      // Kein Punkt treffbar: nur ein vorlaeufiges Ergebnis, bis die Overlays frei sind (dann als "nicht treffbar" gemeldet).
       const adequate = areas.some(rect => rect.adequate);
-      const largest = areas.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      const largest = areas.sort((a, b) => b.width * b.height - a.width * a.height)[0] || { width: 0, height: 0 };
       const name = [element.getAttribute('aria-label'), element.getAttribute('title'), ...Array.from(element.labels || [], label => label.textContent), element.innerText, element.textContent]
         .map(value => String(value || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '';
       return { adequate, name: name.slice(0, 80), tag: element.tagName, width: Math.round(largest.width), height: Math.round(largest.height) };
     };
     // Erst ohne Eingriff messen; ein Overlay kann Treffer nur wegnehmen, "ausreichend" bleibt also gueltig.
-    // Nur fuer auffaellige oder nicht messbare Ziele werden Overlays durchlaessig gemacht (einmal, Scan der Seite) und neu gemessen.
-    const results = elements.map(measure);
-    const suspicious = result => !result || !result.adequate;
-    if (results.some(suspicious)) {
-      releaseOverlays(elements);
-      results.forEach((result, index) => { if (suspicious(result)) results[index] = measure(elements[index]); });
-    }
+    // Nur auffaellige Ziele (auch voellig verdeckte, 0 x 0) werden mit freigeschalteten Overlays neu gemessen.
+    const results = elements.map(element => measure(element, false));
+    results.forEach((result, index) => { if (!result.adequate) results[index] = measure(elements[index], true); });
     return results
-      .filter(target => target && !target.adequate)
+      .filter(target => !target.adequate)
       .slice(0, 12)
       .map(({ adequate, ...target }) => target);
   } finally {
-    for (const node of changed) node.removeAttribute(MARKER);
     if (temporaryStyle) temporaryStyle.remove();
     if (scrollBefore) window.scrollTo({ left: scrollBefore[0], top: scrollBefore[1], behavior: 'instant' });
   }

@@ -136,12 +136,13 @@ test('Kreuzflaeche und schmale Streifen ergeben keine 40x40-Flaeche', () => {
   assert.deepEqual([r[0].width, r[0].height], [100, 20]);
 });
 
-test('Verdeckte Haelfte oder ein anderes Element im Weg zaehlt nicht; ausserhalb des Fensters nichts gemeldet', () => {
+test('Verdeckte Haelfte oder ein anderes Element im Weg zaehlt nicht; nicht treffbar wird als 0x0 gemeldet', () => {
   const target = element({ width: 44, height: 44 });
   const other = element({ width: 400, height: 400 });
   const r = smallTargets([target], (x, y) => inRect(target.getBoundingClientRect(), x, y) && y < 120 ? target : other);
   assert.deepEqual([r.length, r[0].height], [1, 20]);
-  assert.deepEqual(smallTargets([element({ width: 16, height: 16, top: 900 })]), [], 'nicht im Fenster: nicht antippbar, nicht messbar');
+  const draussen = smallTargets([element({ width: 16, height: 16, top: 900 })]);
+  assert.deepEqual([draussen.length, draussen[0].width, draussen[0].height], [1, 0, 0], 'nicht treffbar: als 0x0 gemeldet, nie still uebersprungen');
 });
 
 test('Unsichtbare Ziele (Größe 0, display none, geschlossenes details) werden übersprungen', () => {

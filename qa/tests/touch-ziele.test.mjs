@@ -183,3 +183,35 @@ test('44x44-Ziel mit clip-path inset(5px 0) (44x34 treffbar) wird gemeldet', { s
   assert.equal(r.length, 1);
   assert.deepEqual([r[0].width, r[0].height], [44, 34]);
 });
+
+test('Overlay mit eigenem Button in main: verdeckter 24x24-Knopf wird gemeldet, Overlay-Button gemessen, Overlays danach klickbar', { skip }, async () => {
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}button{display:block;padding:0;border:0}.u{width:24px;height:24px;margin:300px 0 0 20px}.ov{position:fixed;left:0;right:0;top:0;height:2000px;background:rgba(0,0,0,.1)}.ov button{width:44px;height:44px;margin:200px 0 0 150px}.klein{width:30px!important;height:30px!important;margin-top:100px!important}</style><main><button class="u">u</button><div class="ov" id="ov"><button id="im">ok</button><button id="ik" class="klein">k</button></div></main>');
+    const r = await page.evaluate(collectSmallTouchTargets);
+    const sizes = r.map(t => `${t.width}x${t.height}`).sort();
+    assert.deepEqual(sizes, ['24x24', '30x30'], 'verdeckter Knopf und kleiner Overlay-Knopf werden beide gemeldet, der 44-px-Overlay-Button besteht');
+    const state = await page.evaluate(() => [document.querySelectorAll('[data-tp-durchlaessig]').length, document.head.querySelectorAll('style').length, getComputedStyle(document.getElementById('ov')).pointerEvents, (() => { const b = document.getElementById('im').getBoundingClientRect(); return document.elementFromPoint(b.left + 5, b.top + 5) === document.getElementById('im'); })()]);
+    assert.deepEqual(state, [0, 1, 'auto', true], 'Marker und temporaeres Stylesheet entfernt, Overlay-Button wieder klickbar');
+  } finally { await browser.close(); }
+});
+
+test('Vollstaendig verdecktes Ziel faellt nicht still weg: als 0x0 gemeldet', { skip }, async () => {
+  const css = '.k{width:30px;height:30px;margin-left:40px}.d{position:absolute;left:0;top:100px;width:390px;height:400px;background:#eee}';
+  const r = await messen('<button class="k">x</button><div class="d"></div>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [0, 0]);
+});
+
+test('Dokumentierte Unsichtbarkeit: Skip-Link ausserhalb des Dokuments und vom Eltern-Ueberlauf abgeschnittenes Ziel werden nicht gemeldet', { skip }, async () => {
+  const css = '.s{position:absolute;left:-9999px;width:30px;height:30px}.c{width:100px;height:60px;overflow:hidden;margin-left:20px}.i{margin-left:200px;width:30px;height:30px}';
+  assert.deepEqual(await messen('<button class="s">Zum Inhalt springen</button><div class="c"><button class="i">x</button></div>', css), []);
+});
+
+test('Ziel in content-visibility:auto weit unter dem Fold wird gemessen (30x30), nicht als 0x0 verloren', { skip }, async () => {
+  const css = '.card{content-visibility:auto;contain-intrinsic-size:auto 300px;height:300px}.k{width:30px;height:30px;margin-left:40px}';
+  const r = await messen('<div style="height:4000px"></div><div class="card"><button class="k">x</button></div><div style="height:2000px"></div>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [30, 30]);
+});
