@@ -88,27 +88,6 @@
             "text": "Tapeten und Wandbekleidungen im Innenbereich, zum Beispiel beim Wohnungswechsel oder vor dem Einzug."
           }
         },
-        "deko": {
-          "type": "leistung",
-          "settings": {
-            "titel": "Gardinen und Dekorationen",
-            "text": "Raum- und Fensterdekorationen, passend zu Wand und Boden. Wir beraten Sie zu Stoff und Ausführung."
-          }
-        },
-        "sonnenschutz": {
-          "type": "leistung",
-          "settings": {
-            "titel": "Sicht- und Sonnenschutz",
-            "text": "Licht-, Sicht- und Sonnenschutz für innen: Auswahl, Anfertigung und Montage."
-          }
-        },
-        "polster": {
-          "type": "leistung",
-          "settings": {
-            "titel": "Polsterarbeiten",
-            "text": "Neu beziehen oder aufpolstern. Schicken Sie uns Fotos Ihres Möbels, wir sagen Ihnen, was möglich ist."
-          }
-        },
         "kombi": {
           "type": "leistung",
           "settings": {
@@ -122,9 +101,6 @@
         "decke",
         "spachteln",
         "tapete",
-        "deko",
-        "sonnenschutz",
-        "polster",
         "kombi"
       ],
       "settings": {}
@@ -147,7 +123,7 @@
           "type": "frage",
           "settings": {
             "frage": "Welche Arbeiten übernehmen Sie?",
-            "antwort": "<p>Im Innenbereich spachteln, streichen und tapezieren wir Wände und Decken. Dazu kommen Wandbekleidungen, Gardinen und Dekorationen, Sicht- und Sonnenschutz, Polsterarbeiten und der Boden. Außenarbeiten und Fassaden gehören nicht dazu.</p>"
+            "antwort": "<p>Im Innenbereich spachteln, streichen und tapezieren wir Wände und Decken und verlegen den neuen Boden dazu. Außenarbeiten und Fassaden gehören nicht dazu.</p>"
           }
         },
         "q3": {
@@ -215,7 +191,7 @@
         "whatsapp": "https://wa.me/491792612211",
         "anliegen": "Wände und Decken",
         "betreff": "Anfrage Malerarbeiten",
-        "form_text": "Für Wand, Decke, Dekoration oder Polster und, wenn Sie möchten, gleich den neuen Boden dazu. Bitte nennen Sie Ihre Postleitzahl.",
+        "form_text": "Für Wand und Decke und, wenn Sie möchten, gleich den neuen Boden dazu. Bitte nennen Sie Ihre Postleitzahl.",
         "nachricht_label": "Nachricht (Postleitzahl, Räume, ungefähre Fläche, Wunsch)",
         "wa_text": "Fotos der Räume schicken – wir antworten in den Öffnungszeiten.",
         "foto_hinweis": "Fotos der Räume oder einen Grundriss schicken Sie uns am einfachsten per WhatsApp.",

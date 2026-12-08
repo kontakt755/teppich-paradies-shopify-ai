@@ -1,6 +1,6 @@
 {%- comment -%}
-  TP Maler-Service: Einstieg der Seite /pages/raumausstattung-oranienburg (Template
-  page.raumausstattung-oranienburg) - Raumausstattung innen und Boden aus einer Hand.
+  TP Maler-Service: Einstieg der Seite /pages/boden-und-wand-oranienburg (Template
+  page.boden-und-wand-oranienburg) - Boden und Wand aus einer Hand.
   Die Ueberschrift nennt die Leistung, nicht eine Berufsbezeichnung.
 
   Aufbau:
@@ -33,7 +33,7 @@
         <p class="tp-maler__sub">{{ section.settings.sub | escape }}</p>
       {%- endif -%}
       <div class="tp-maler__aktionen">
-        {%- render 'tp-service-hauptaktion', label: section.settings.anfrage_knopf, ziel: '/pages/raumausstattung-oranienburg#tp-anfrage' -%}
+        {%- render 'tp-service-hauptaktion', label: section.settings.anfrage_knopf, ziel: '/pages/boden-und-wand-oranienburg#tp-anfrage' -%}
       </div>
     </header>
 
@@ -69,14 +69,14 @@
 
 {%- liquid
   assign tm_gebiete = section.settings.gebiet_liste | split: ','
-  assign tm_name = section.settings.service_name | default: 'Raumausstattung: Wände, Decken und Boden'
+  assign tm_name = section.settings.service_name | default: 'Boden und Wand: Wände, Decken und Boden'
 -%}
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "Service",
   "name": {{ tm_name | json }},
-  "serviceType": "Raumausstattung innen",
+  "serviceType": "Renovierung innen: Boden und Wand",
   "description": {{ section.settings.sub | strip_html | json }},
   "url": {{ canonical_url | json }},
   "provider": { "@id": {{ request.origin | append: '/#organization' | json }} },
@@ -137,7 +137,7 @@
   "name": "TP Maler-Service",
   "tag": "div",
   "settings": [
-    { "type": "text", "id": "eyebrow", "label": "Kleine Überschrift", "default": "Raumausstattung und Boden aus einer Hand" },
+    { "type": "text", "id": "eyebrow", "label": "Kleine Überschrift", "default": "Boden und Wand aus einer Hand" },
     { "type": "text", "id": "heading", "label": "Überschrift (H1)", "default": "Wände streichen lassen in Oranienburg" },
     { "type": "textarea", "id": "sub", "label": "Einleitung", "default": "Wir spachteln, tapezieren und streichen Ihre Wände und Decken und verlegen auf Wunsch gleich den neuen Boden. Ein Ansprechpartner, ein Angebot – in Oranienburg, Oberhavel und Berlin." },
     { "type": "text", "id": "anfrage_knopf", "label": "Text des Anfrage-Knopfs", "default": "Angebot anfragen" },
@@ -147,7 +147,7 @@
     { "type": "text", "id": "kombi_vorteil", "label": "Kombi-Vorteil", "info": "Bleibt leer, bis ein Vorteil festgelegt ist (Preise und Rabatte entscheidet der Inhaber)." },
     { "type": "textarea", "id": "gebiet_text", "label": "Einsatzgebiet", "default": "Wir arbeiten in Oranienburg und im Umkreis von etwa 50 km sowie in Berlin. Weiter entfernt auf Anfrage." },
     { "type": "header", "content": "Strukturierte Daten" },
-    { "type": "text", "id": "service_name", "label": "Name der Leistung", "default": "Raumausstattung: Wände, Decken und Boden" },
+    { "type": "text", "id": "service_name", "label": "Name der Leistung", "default": "Boden und Wand: Wände, Decken und Boden" },
     { "type": "text", "id": "gebiet_liste", "label": "Einsatzgebiet (Orte, mit Komma getrennt)", "default": "Oranienburg, Oberhavel, Berlin" }
   ],
   "blocks": [
