@@ -14,15 +14,14 @@ function hilfeKarte(titel, inhalt) {
  * auch hier nachziehen (Rundgang 26.10.: die Hilfe kannte die Packstation noch nicht).
  */
 export const MENUE_KURZ = [
-  ['Heute', 'Die Shop-Übersicht: zuerst die Warenbestellungen, dann Probleme, Muster und Versand. Ein Knopf je Zeile führt direkt hin.'],
+  ['Heute', 'Die Shop-Übersicht: zuerst die Warenbestellungen, dann Packstation und Versand. Ein Knopf je Zeile führt direkt hin.'],
   ['Bestellungen', 'Alle Bestellungen der Kunden: was offen ist und was als Nächstes dran ist.'],
-  ['Muster bestellen', 'Muster, die noch beim Lieferanten bestellt werden müssen. Vollständige Muster, die uns der Lieferant kostenlos schickt, kann das Dashboard selbst per Mail bestellen.'],
-  ['Kunden nach Produkt fragen', 'Wer seit 5 Tagen Muster hat, wird gefragt, wie sie angekommen sind: Anruf oder Rückfrage-Mail. Ergebnis anklicken, Notiz eintippen. Ganz oben steht der Stand der automatischen Nachfrage-Mails („Ansehen“ zeigt die einzelnen Kunden und Texte), darunter, welche Gründe bisher genannt wurden. Am Handy unter „Mehr“.'],
+  ['Kunden nach Produkt fragen', 'Jeden Werktag 2 bis 5 Kunden, die seit mindestens 5 Tagen Muster haben – hier im Dashboard (keine Mail). Anrufen (oder Rückfrage-Mail), dann das Ergebnis mit einem Klick eintragen; „Anderes / Notiz …“ für alles Weitere. Oben sucht man nach Name oder Bestellnummer, zum Beispiel „Vanessa Schulze“ oder „1234“. Darunter eingeklappt alle, die dran wären, und welche Gründe bisher genannt wurden. Am Handy unter „Mehr“.'],
   ['Packstation', 'Musterumschläge packen. Reiter „Bestellung packen“: je Bestelltag ein Umschlag, Bestellungen eines Kunden vom selben Tag zusammen. Reiter „Muster kommt an“: ein eingetroffenes Muster in den richtigen Umschlag.'],
   ['Musterlager', 'Muster, die wir selbst da haben: was noch liegt, was reserviert ist, einlagern und Aufkleber drucken. Am Handy unter „Mehr“.'],
   ['Lexikon', 'Alles zu einem Produkt: Preis, Farben, Eigenschaften, wo man es bestellt.'],
   ['Eigene Aufkleber drucken', 'Aufkleber mit frei getipptem Text, ohne Produkt, zum Beispiel Wegweiser fürs Lager.'],
-  ['Weitere Bereiche', 'Aufklappen: Kunden suchen, Service-Anfragen, Bestellen beim Lieferanten (mit dem Reiter „Lieferantenpost“ für Auftragsbestätigungen und Lieferscheine), Genossenschaften, Hausverwaltungen, Sonderposten (Reststück oder Rolle im Laden als verkauft buchen, vor Zahlung und Zuschnitt), Aufgaben, Zugänge und diese Hilfe. Bildrechte und Social Media nur mit Büro- oder Inhaberzugang. Was du siehst, hängt von deinem Zugang ab.'],
+  ['Weitere Bereiche', 'Aufklappen: Kunden suchen, Service-Anfragen, Bestellen beim Lieferanten (auch Muster, die nicht die Automatik bestellt), Genossenschaften, Hausverwaltungen, Sonderposten (Reststück oder Rolle im Laden als verkauft buchen, vor Zahlung und Zuschnitt), Aufgaben, Zugänge und diese Hilfe. Bildrechte und Social Media nur mit Büro- oder Inhaberzugang. Was du siehst, hängt von deinem Zugang ab.'],
   ['Fehler melden', 'Ganz unten in der Seitenleiste: kurz schreiben, was nicht stimmt. Die Technik bekommt die Seite mit.'],
 ];
 
@@ -34,14 +33,13 @@ export const MENUE_KURZ = [
 export const HEUTE_BLOECKE = [
   ['Warenbestellungen', 'Offene Warenaufträge, bezahlte Kunden zuerst, je Zeile der nächste Schritt. Ist erst ein Teil der Ware da, steht dort „Teillieferung: 1 von 2 Warenartikeln da – fehlt noch: …“.'],
   ['Von uns abschicken', 'Ware, die wir selbst zuschneiden, packen und verschicken.'],
-  ['Probleme', 'Was rot ist und eine Bestellung aufhält. Ein Knopf je Zeile führt hin. Steht eine Bestellung schon lange still, stehen dort auch „Abschließen…“ und „Läuft noch“.'],
-  ['Muster & Packstation', 'Muster bestellen und Umschläge packen; darunter „Kunden nach Produkt fragen“.'],
+  ['Packstation', 'Umschläge packen, was wartet und was zu klären ist; darunter „Kunden nach Produkt fragen“. Muster bestellt die Musterautomatik selbst.'],
   ['Versand & Kunden nachfassen', 'Versandbuchungen, die geprüft werden müssen, versandte Bestellungen ohne Empfangsbeleg und Warnungen zu den Nachfrage-Mails (Fehler im Versand, Postfach-Suche). Der normale Stand der Nachfrage-Mails steht unter „Kunden nach Produkt fragen“.'],
   ['Im Hintergrund', 'Ruhige Zeilen: was die Musterautomatik in 7 Tagen bestellt hat und wie alt die Daten sind, mit „Jetzt aktualisieren“.'],
   ['Weitere Bereiche', 'Zum Aufklappen: Laden & Anfragen, Aufgaben, Shop & Technik (nur Inhaber) und die bisherige Gesamtübersicht.'],
 ];
 /** Bloecke, die nur erscheinen, wenn es dort etwas gibt (dieselben Namen wie auf der Seite). */
-export const HEUTE_BEI_BEDARF = ['Von uns abschicken', 'Probleme', 'Musterautomatik', 'Alte Bestellungen aufräumen', 'Versand & Kunden nachfassen'];
+export const HEUTE_BEI_BEDARF = ['Von uns abschicken', 'Musterautomatik', 'Alte Bestellungen aufräumen', 'Versand & Kunden nachfassen'];
 
 function heuteKarte() {
   const nurBeiBedarf = n => (HEUTE_BEI_BEDARF.includes(n) ? ' <span class="muted">(nur wenn es etwas gibt)</span>' : '');
@@ -132,7 +130,6 @@ export function viewHilfe() {
         <li>Muster selbst da (Katalog, Musterlager)? <b>Haben wir da…</b> am Muster oder in der Kundenakte: dann wird es nicht bestellt, sondern erscheint als „Muster vorbeibringen“ bzw. „Muster verschicken“ – mit Ort des Kunden.</li>
       </ol>
       <p style="margin-top:8px"><b>Musterlager:</b> Kommt ein Probestück 2 × 1 m (PVC, Linoleum) oder eine Bahn 4 m × 20 cm vom Lieferanten, dort mit Lagerplatz einlagern – eingetroffene Probestücke schlägt die Seite unter <b>Einlagern?</b> vor. Bestellt ein Kunde ein Muster, das im Lager liegt, steht es auf „aus dem Musterlager“ und geht nicht in die Bestellung an den Lieferanten. Ist nichts mehr da: <b>Ist leer</b>.</p>
-      <p style="margin-top:8px"><b>Lieferantenpost</b> (Reiter unter <b>Bestellen</b>): was die Lieferanten geschickt haben – Auftragsbestätigung, Lieferschein, Storno – und ob es zu unserem Stand passt. Den Schritt setzt trotzdem immer ein Mensch.</p>
       <p class="small muted" style="margin-top:8px"><b>! Gelb</b> heißt: seit 7 Tagen bestellt, bitte nachhaken. <b>× Rot</b>: seit 14 Tagen, Liefertermin vorbei, Bestellung blockiert oder Muster nicht lieferbar. Ein Klick auf den Namen zeigt Kontakt, Lieferzeit und Verlauf des Lieferanten.</p>`)}
 
     ${hilfeKarte('Was die Kennzeichen bedeuten', `

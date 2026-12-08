@@ -21,16 +21,16 @@ test('Jeder Name in „In 1 Minute erklärt“ steht so in der Seitenleiste', ()
 });
 
 test('Jeder Hauptpunkt der Seitenleiste und jede Gruppe kommt in der Hilfe vor', () => {
-  assert.deepEqual(hauptpunkte, ['Heute', 'Bestellungen', 'Muster bestellen', 'Packstation', 'Lexikon']);
+  assert.deepEqual(hauptpunkte, ['Heute', 'Bestellungen', 'Packstation', 'Lexikon']);
   const gruppen = [...seitenleiste.matchAll(/<summary class="nav-more-kopf"><span>([^<]+)<\/span>/g)].map(m => ent(m[1]))
     .filter(g => g !== 'Weitere Dashboards');
   const namen = MENUE_KURZ.map(([n]) => n);
   for (const p of [...hauptpunkte, ...gruppen, 'Fehler melden']) assert.ok(namen.includes(p), `Hilfe erklärt „${p}“ nicht`);
 });
 
-test('Hilfe nennt Packstation-Reiter und Lieferantenpost und widerspricht der Musterautomatik nicht', () => {
+test('Hilfe nennt Packstation-Reiter, nicht mehr Lieferantenpost, und widerspricht der Musterautomatik nicht', () => {
   const seite = viewHilfe();
-  for (const wort of ['Bestellung packen', 'Muster kommt an', 'Lieferantenpost', 'Umschlag gepackt', 'Muster packen']) assert.match(seite, new RegExp(wort), wort);
+  for (const wort of ['Bestellung packen', 'Muster kommt an', 'Umschlag gepackt', 'Muster packen']) assert.match(seite, new RegExp(wort), wort);
   assert.doesNotMatch(seite, /nie etwas (automatisch )?(gesendet|bestellt)/);
   assert.doesNotMatch(seite, /unter „Mehr"|Partnerladen|Einkauf &amp; Wareneingang/);
   // Die Reiter heissen in den Ansichten genauso.
@@ -38,7 +38,9 @@ test('Hilfe nennt Packstation-Reiter und Lieferantenpost und widerspricht der Mu
   assert.match(packstation, />Bestellung packen<\/a>/);
   assert.match(packstation, />Muster kommt an<\/a>/);
   const bestellen = readFileSync(new URL('../ansichten/einkauf.mjs', import.meta.url), 'utf8');
-  assert.match(bestellen, /\['belege', 'Lieferantenpost'\]/);
+  // Reiter "Lieferantenpost" entfernt (Inhaber 08.12.2026) - die Hilfe nennt ihn deshalb auch nicht mehr.
+  assert.doesNotMatch(bestellen, /'Lieferantenpost'/);
+  assert.doesNotMatch(seite, /Lieferantenpost/);
 });
 
 // ---------------------------------------------------------------------------

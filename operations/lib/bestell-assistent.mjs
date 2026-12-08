@@ -548,6 +548,8 @@ const TOKEN_RE = new RegExp(`(?:^|\\s)(?:b|be|bee)\\s*(\\d{1,3}|${WOERTER_RE})(?
 const JA = new Set(['ja', 'jo', 'jawohl', 'ok', 'okay', 'passt', 'bestellen', 'gerne', 'gern', 'einverstanden', 'freigeben', 'freigabe', 'klar', 'yes', 'genau', 'mach', 'machs', 'los']);
 const NEIN = new Set(['nein', 'selbst', 'nicht', 'abbrechen', 'stopp', 'stop']);
 const SPAETER = new Set(['spaeter', 'morgen', 'warte', 'warten', 'nachher']);
+/** „B3 raus“ (08.12.2026): der Inhaber hat im Postfach gesehen, dass eine unklare Bestellmail doch rausging. Nie ein Senden. */
+const RAUS = new Set(['raus', 'rausgegangen', 'gesendet', 'verschickt']);
 /** Woerter, die eine Frage, Bedingung oder Unsicherheit anzeigen: dann nie bestellen (Codex-Review #2690). */
 const UNSICHER = new Set(['vielleicht', 'eventuell', 'evtl', 'kann', 'kannst', 'koennen', 'koennte', 'koenntest', 'soll', 'sollen', 'sollte', 'wenn', 'falls', 'ob', 'oder', 'wie', 'was', 'warum', 'wieso', 'wann', 'welche', 'welcher', 'welches', 'moeglich', 'unsicher', 'mal', 'erst']);
 /** Fuellwoerter, die in einem Befehl stehen duerfen. Jedes andere Wort macht den Befehl unklar (Whitelist, Codex-Review #2690). */
@@ -564,7 +566,7 @@ const normalisiere = t => String(t ?? '').toLowerCase().replace(/ä/g, 'ae').rep
  * @param {string} text
  * @param {{bekannt?: Iterable<number>|null}} [opt] bekannte Kurznummern; eine unbekannte Nummer mit Antwort wird `unklar`,
  *   eine unbekannte Nummer ohne erkennbare Antwort wird ignoriert (war vermutlich kein Befehl)
- * @returns {{erkannt: boolean, befehle: {nr:number, kennung:string, aktion:'ja'|'option'|'weg'|'selbst'|'spaeter'|'mail', option?:number, weg?:string, text:string}[],
+ * @returns {{erkannt: boolean, befehle: {nr:number, kennung:string, aktion:'ja'|'option'|'weg'|'selbst'|'spaeter'|'raus'|'mail', option?:number, weg?:string, text:string}[],
  *   unklar: {nr:number, kennung:string, text:string, grund:string}[]}}
  */
 export function erkenneBefehl(text, { bekannt = null } = {}) {
@@ -586,6 +588,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
       if (MAIL.has(w)) continue;
       if (NEIN.has(w)) setze('selbst', { aktion: 'selbst' });
       else if (SPAETER.has(w)) setze('spaeter', { aktion: 'spaeter' });
+      else if (RAUS.has(w)) setze('raus', { aktion: 'raus' });
       else if (WEGE[w]) setze(`weg:${WEGE[w]}`, { aktion: 'weg', weg: WEGE[w] });
       else if (/^\d{1,2}$/.test(w)) setze(`option:${Number(w)}`, Number(w) === 1 ? { aktion: 'ja' } : { aktion: 'option', option: Number(w) });
       else if (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9) setze(`option:${ZAHLWOERTER[w]}`, ZAHLWOERTER[w] === 1 ? { aktion: 'ja' } : { aktion: 'option', option: ZAHLWOERTER[w] });
@@ -597,7 +600,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     const eindeutig = new Map([...deutungen].map(([k, v]) => [v.aktion === 'ja' ? 'ja' : k, v]));
     const bekanntOk = !kenne || kenne.has(m.nr);
     // Frage oder Unsicherheit: nie als Freigabe werten, auch nicht „selbst“/„später“.
-    const erlaubt = w => MAIL.has(w) || JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
+    const erlaubt = w => MAIL.has(w) || JA.has(w) || NEIN.has(w) || SPAETER.has(w) || RAUS.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
     if (bekanntOk && (vorspannUnklar || /\?/.test(roh) || woerter.some(w => UNSICHER.has(w) || !erlaubt(w)))) {
       unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} klingt das nach einer Frage oder Bedingung – ich bestelle nur auf ein klares „${kennung} ja“.` });
       return;
@@ -605,7 +608,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     // Mail-Vorschau: nur Ziffern daneben erlaubt; jede Freigabe-/Weg-/Ruhe-Antwort in derselben Zeile macht es unklar.
     if (bekanntOk && woerter.some(w => MAIL.has(w))) {
       const zahlen = [...new Set(woerter.filter(w => /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9)).map(w => (ZAHLWOERTER[w] || Number(w))))];
-      const fremd = woerter.some(w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w]);
+      const fremd = woerter.some(w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || RAUS.has(w) || WEGE[w]);
       if (fremd || zahlen.length > 1) { unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} widersprechen sich die Wörter („${segment}“) – „${kennung} mail“ zeigt nur die Mail, bestellt wird nichts.` }); return; }
       befehle.push({ nr: m.nr, kennung, aktion: 'mail', option: zahlen[0] || 1, text: segment });
       return;
@@ -706,6 +709,9 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
   const alter = jetzt.getTime() - Date.parse(datei.erzeugtAm);
   if (!(alter <= VORSCHLAG_MAX_MIN * MIN)) return { ok: false, text: `Mein Bestellstand ist zu alt (${Math.round(alter / MIN)} Minuten). ${kennung} bitte in ein paar Minuten noch einmal.` };
   const bestellen = ['ja', 'option', 'weg'].includes(befehl.aktion);
+  if (befehl.aktion === 'raus' && !leseJournal(privat).sendungen.some(s => s.schluessel === v.schluessel && s.status === 'unklar')) {
+    return { ok: false, text: `${kennung}: Zu dieser Bestellung ist kein unklarer Mailversand offen. „raus“ brauche ich nur, wenn ich „nicht sicher bestätigt“ gemeldet habe.` };
+  }
   let option = null;
   if (bestellen) {
     if (v.nurHinweis) return { ok: false, text: `${kennung} kann ich nicht automatisch bestellen: ${kurz(v.grundHinweis, 200)} Bitte selbst bestellen („${kennung} selbst“, dann lasse ich es ruhen).` };
@@ -731,7 +737,8 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
   const liste = alle.entscheidungen.filter(e => Date.parse(e.am) >= grenze && !(e.schluessel === v.schluessel && !journal.verarbeitet[e.id]));
   liste.push(eintrag);
   schreiben(bestellPfade(privat).entscheidungen, { version: 1, entscheidungen: liste.slice(-200) });
-  const text = bestellen ? `${v.kennung} · ${v.bestellnummer}: ${v.lieferantName} ${option.label} – ich bestelle jetzt (dauert bis zu 2 Minuten) und melde das Ergebnis.`
+  const text = bestellen ? `${v.kennung} · ${v.bestellnummer}: ${v.lieferantName} ${option.label} – ich bestelle jetzt und melde das Ergebnis gleich (meist unter einer Minute).`
+    : befehl.aktion === 'raus' ? `${v.kennung} · ${v.bestellnummer}: Verstanden, die Mail ist raus. Ich vermerke sie als bestellt (nichts wird neu gesendet).`
     : befehl.aktion === 'selbst' ? `${v.kennung} · ${v.bestellnummer}: Verstanden, du bestellst selbst. Ich lasse es ruhen.`
       : `${v.kennung} · ${v.bestellnummer}: Verstanden, ich frage morgen noch einmal.`;
   return { ok: true, text, entscheidung: eintrag };
@@ -891,6 +898,14 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
           : { art: 'spaeter', seit: jetzt.toISOString(), bis: new Date(jetzt.getTime() + 24 * STUNDE).toISOString(), nr: e.nr };
         meldung(e, e.aktion, e.aktion === 'selbst' ? `${e.kennung} · ${e.bestellnummer}: du bestellst selbst, ich lasse es ruhen.` : `${e.kennung} · ${e.bestellnummer}: wird morgen noch einmal gefragt.`);
         fertig(e, e.aktion);
+      } else if (e.aktion === 'raus') {
+        // Bestaetigung des Inhabers fuer einen unklaren Versand: nur vermerken, nie senden.
+        const unklare = journal.sendungen.filter(s => s.schluessel === e.schluessel && s.status === 'unklar');
+        for (const s of unklare) { s.status = 'gesendet'; s.bestaetigt = { von: 'inhaber', am: jetzt.toISOString() }; sichern(); vermerken(s); }
+        meldung(e, unklare.length ? 'bestellt' : 'abgelehnt', unklare.length
+          ? `${e.kennung} · ${e.bestellnummer}: als bestellt vermerkt (Mail laut dir gesendet).`
+          : `${e.kennung} · ${e.bestellnummer}: kein unklarer Versand mehr offen, nichts geändert.`);
+        fertig(e, unklare.length ? 'raus' : 'raus-nichts');
       } else if (e.aktion === 'ja') {
         if (konfig0.aktiv) jas.push(e);
         else { meldung(e, 'abgelehnt', `${e.kennung} · ${e.bestellnummer}: Automatisches Bestellen ist ausgeschaltet, nichts gesendet. Bitte selbst bestellen.`); fertig(e, 'inaktiv'); }
@@ -972,7 +987,7 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
       const ok = ergebnisse.filter(x => x === 'gesendet').length;
       const kopf = `${e.kennung} · ${e.bestellnummer}`;
       if (ok === o.mails.length) meldung(e, 'bestellt', `${kopf}: bestellt bei ${v.lieferantName} (${o.label}), Auftragsbestätigung angefragt.`);
-      else if (ergebnisse.includes('unklar')) meldung(e, ok ? 'teilweise' : 'unklar', `${kopf}: Mailversand nicht sicher bestätigt${ok ? ` (${ok} von ${o.mails.length} Mails gesendet)` : ''}. Bitte im Postfach prüfen – ich sende nicht erneut.`);
+      else if (ergebnisse.includes('unklar')) meldung(e, ok ? 'teilweise' : 'unklar', `${kopf}: Mailversand nicht sicher bestätigt${ok ? ` (${ok} von ${o.mails.length} Mails gesendet)` : ''}. Bitte im Postfach unter „Gesendet“ nachsehen – ich sende nicht erneut. Ist sie raus: „${e.kennung} raus“, dann vermerke ich sie als bestellt. Fehlt sie: „${e.kennung} selbst“ und selbst bestellen.`);
       else meldung(e, ok ? 'teilweise' : 'abgelehnt', `${kopf}: ${ok ? `${ok} von ${o.mails.length} Mails gesendet, der Rest` : 'nichts gesendet,'} übersprungen (${[...new Set(ergebnisse.filter(x => x !== 'gesendet'))].map(x => GRUND[x] || x).join(', ')}). Bitte im Einkauf prüfen.`);
       fertig(e, ergebnisse.join(','));
     }

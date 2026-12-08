@@ -54,6 +54,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
   // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
   'hersteller/zuordnung.json',
+  // Gleiches Produkt beim Hersteller mit Kennwerten aus dem Datenblatt (Recherche 08.12.2026).
+  'hersteller/vergleiche.json',
   'kettelversand.json',
   'auftragsverlauf.json',
   'musterherkunft.json',
@@ -69,6 +71,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // WhatsApp-Nummer auf dem Begleitblatt (domains/shopify/muster-begleitblatt): nur hier, nie im Repository.
   'muster-begleitblatt/einstellungen.json',
   'bestellmarken.json',
+  // "Lieferzeit angefragt" an Waren-Bestellungen (operations/lib/lieferzeitanfragen.mjs).
+  'lieferzeitanfragen.json',
   // Musterlager: welche Muster wir selbst da haben (operations/lib/musterlager.mjs).
   'musterlager.json',
   // Gemeinsam vorgemerkte Musteretiketten samt Druckauftraegen.

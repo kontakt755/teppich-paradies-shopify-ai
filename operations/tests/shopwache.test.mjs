@@ -120,6 +120,26 @@ test('ergebnisAblegen: status.json mit stoerungSeit, verlauf.jsonl nur bei Wechs
   assert.equal(ergebnisAblegen(ziel, lauf('2026-10-26T12:05:00.000Z', 'gelb')).art, 'beginn');
 });
 
+test('ergebnisAblegen: bricht das Schreiben ab (Platte voll), bleibt der alte Stand samt stoerungSeit lesbar', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-shopwache-'));
+  const ziel = path.join(dir, 'shopwache', 'status.json');
+  ergebnisAblegen(ziel, lauf('2026-10-26T09:05:00.000Z', 'rot', ['Startseite']));
+  const vorher = fs.readFileSync(ziel, 'utf8');
+  const original = fs.writeFileSync;
+  // Wie ENOSPC: die Datei ist schon geoeffnet (und damit geleert), dann bricht das Schreiben ab.
+  fs.writeFileSync = (p, ...rest) => {
+    if (String(p).includes('status.json')) { original(p, ''); throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); }
+    return original(p, ...rest);
+  };
+  try {
+    assert.throws(() => ergebnisAblegen(ziel, lauf('2026-10-26T10:05:00.000Z', 'rot', ['Startseite'])), /ENOSPC/);
+  } finally {
+    fs.writeFileSync = original;
+  }
+  assert.equal(fs.readFileSync(ziel, 'utf8'), vorher);
+  assert.deepEqual(fs.readdirSync(path.dirname(ziel)).filter(n => n.endsWith('.tmp')), []);
+});
+
 test('Logzeilen der Wache beginnen mit der Uhrzeit (ISO, UTC)', () => {
   const zeilen = [];
   const p = mitZeitstempel({ log: z => zeilen.push(z), error: z => zeilen.push(z) }, () => new Date('2026-10-26T12:05:00.000Z'));

@@ -56,12 +56,22 @@
   }
 
   .tp-gewaehrleistung__ausloeser {
+    position: relative;
     cursor: pointer;
     padding-block: 8px;
     font-weight: 400;
     color: var(--tp-ink, currentColor);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  /* Sichtbar 38 px, Trefferflaeche 44 px (nur Tippflaeche, Layout unveraendert).
+     Nur nach oben verlaengert: Der folgende Block im Kaufbereich ist positioniert
+     und spaeter im DOM, er ueberdeckt eine untere Verlaengerung. */
+  .tp-gewaehrleistung__ausloeser::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0 0;
   }
 
   .tp-gewaehrleistung__inhalt {

@@ -32,12 +32,11 @@ function palette({ packliste = null, produkte = [], kundenTreffer = [{ key: 'tes
   return { ...api, fahrten, timer, druck, fenster };
 }
 
-test('Packstation, Bestellungen und Muster bestellen sind auch fuer Mitarbeiter direkt auffindbar', () => {
+test('Packstation, Bestellungen und Musterlager sind auch fuer Mitarbeiter direkt auffindbar', () => {
   for (const [q, view, params] of [
     ['Packstation', 'kunden', { tab: 'muster' }],
     ['Lexikon', 'lexikon', {}],
     ['Bestellungen', 'kunden', { tab: 'bestellungen', bart: 'ware', bsort: 'wichtigkeit' }],
-    ['Muster bestellen', 'einkauf', { tab: 'lieferant', art: 'muster', af: 'offen' }],
     ['Musterlager', 'einkauf', { tab: 'musterlager' }],
   ]) {
     const u = palette(), item = u.paletteItems(q)[0];
@@ -183,9 +182,8 @@ test('Nur eine fertige Bestellung passt genau: oben steht sie, der Klick zeigt s
 });
 
 test('Teiltreffer verdraengen keinen genannten Arbeitsweg, und Enter beim Kundennamen bleibt beim Kunden', async () => {
-  const breit = await suche('Muster bestellen');
-  assert.equal(breit.zeilen[0].label, 'Muster bestellen');
-  assert.match(breit.zeilen.find(i => i.kind === 'Muster').sub, /teilweise, nicht gefunden: bestellen/);
+  const breit = await suche('Musterlager');
+  assert.equal(breit.zeilen[0].label, 'Musterlager');
   const name = await suche('Testkunde 1', { kundenTreffer: [{ key: 'k1', name: 'Testkunde 1' }] });
   assert.deepEqual(Array.from(name.zeilen.slice(0, 2), i => i.kind), ['Kunde', 'Muster']);
 });

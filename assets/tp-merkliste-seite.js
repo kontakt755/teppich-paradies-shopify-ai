@@ -152,15 +152,32 @@
     window.setTimeout(function () { if (el.status.textContent === text) el.status.textContent = ''; }, 4000);
   }
 
+  // Der entfernte Knopf verschwindet mit seiner Zeile; Fokus auf den naechsten
+  // (sonst vorherigen) Entfernen-Knopf, ohne Eintraege auf die Ueberschrift.
+  function fokusNachEntfernen(knopf) {
+    var alle = Array.prototype.slice.call(wurzel.querySelectorAll('[data-tp-ml-weg]'));
+    var i = alle.indexOf(knopf);
+    var ziel = alle[i + 1] || alle[i - 1] || null;
+    return function () {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      var z = ziel && ziel.isConnected ? ziel : wurzel.querySelector('h1');
+      if (!z) return;
+      if (z.tagName === 'H1') z.setAttribute('tabindex', '-1');
+      z.focus();
+    };
+  }
+
   wurzel.addEventListener('click', function (ereignis) {
     var weg = ereignis.target.closest('[data-tp-ml-weg]');
     if (weg) {
       var art = weg.getAttribute('data-art');
       var id = weg.getAttribute('data-tp-ml-weg');
       var li = weg.closest('li');
-      if (art === 'g') { if (li) li.remove(); return; }
+      var nachher = fokusNachEntfernen(weg);
+      if (art === 'g') { if (li) li.remove(); nachher(); return; }
       api.entfernen(id, art);
       if (li) li.remove();
+      nachher();
       ansagen('Entfernt');
       return;
     }

@@ -88,7 +88,7 @@ test('Verschnitt: volle Rollenbreite wird als Risiko gerechnet, nicht als Tatsac
   assert.match(h.text, /4,00 m²/);
   // 2 m² mehr zu 10 je m²; der Rohertrag bleibt die Rechnung mit der echten Flaeche.
   assert.equal(w.rohertrag, 300 - 20 - 30);
-  assert.ok(w.rechnung.some(z => z.text === 'Bleibt bei voller Rollenbreite' && z.betrag === 300 - 40 - 30));
+  assert.ok(w.rechnung.some(z => z.text === 'Bleibt bei voller Rollenbreite (ohne Raummaßaufschlag)' && z.betrag === 300 - 40 - 30));
 });
 
 test('Meterware: bestellt mehr als verkauft', () => {
@@ -234,7 +234,7 @@ test('Dateien: neueste EK-Ableitung gewinnt, kaputte Dateien gelten als fehlend'
     assert.deepEqual(['A', 'C', 'D', 'E', 'G'].map(id => k.lieferanten[id].abholungZumKettler), [false, true, true, false, false]);
     // Abholort ohne Kostensaetze (Review 05.12.): der Lieferant zaehlt trotzdem - sonst hiesse es "Lieferkosten nicht hinterlegt",
     // obwohl nichts geliefert wird. Alles andere bleibt unbekannt, auch ob er ueberall direkt liefert.
-    assert.deepEqual(k.lieferanten.F, { paket: null, paketBisCm: null, paketBisKg: null, fracht: null, mindermenge: null, mindermengeUnterEk: null, ekAufschlag: 0, anKundenNurImLiefergebiet: null, kettelnJeLfm: null, abholungZumKettler: true });
+    assert.deepEqual(k.lieferanten.F, { paket: null, paketBisCm: null, paketBisKg: null, fracht: null, mindermenge: null, mindermengeUnterEk: null, ekAufschlag: 0, anKundenNurImLiefergebiet: null, kettelnJeLfm: null, abholungZumKettler: true, ohneRaummass: [] });
     assert.equal(k.lieferanten.H, undefined);
     assert.equal(k.lieferanten.A.anKundenNurImLiefergebiet, false, 'mit Kostensaetzen bleibt es ein Ja/Nein');
     assert.equal(k.lieferanten.A.fracht, null);
@@ -269,9 +269,9 @@ test('Mitarbeiter: teurer Weg ohne Zahl, auch ohne Einkaufspreis', () => {
 test('Mitarbeiter: Menge bleibt, nur ohne den Einkaufsbetrag; Teillieferung wie beim Inhaber', () => {
   const stueck = pos('l1', { masspruefung: { einheit: '× 0,01 m²' }, mengeBestellt: 200, nettoGesamt: 300, ausfuehrung: ['Fertigmaß: 100 × 200 cm (Rechteck)'], bestellmenge: { menge: 1, einheit: 'stueck' } });
   const roh = warne(auftrag([stueck]), inMail([stueck]), { ek: EK([eZeile('ART-1', 10)]) });
-  assert.match(roh.hinweise[0].text, /mehr Einkauf/);
+  assert.match(roh.hinweise[0].text, /mehr Fläche im Einkauf/);
   const w = warnungFuerMitarbeiter(roh);
-  assert.match(w.hinweise[0].text, /Verschnitt möglich/);
+  assert.match(w.hinweise[0].text, /Raummaß oder volle Rollenbreite/);
   assert.match(w.hinweise[0].text, /4,00 m²/);
   assert.doesNotMatch(JSON.stringify(w), /Einkauf|€/);
   assert.equal(w.kopf, 'Hinweis zu Menge oder Lieferung');
@@ -338,8 +338,8 @@ test('Volle Rollenbreite: Stueck laenger als die Rolle breit laeuft der Laenge n
   const h = w.hinweise.find(x => x.art === 'menge').text;
   // 600 cm laeuft, 400 cm Rolle: 24 m², nicht 8 m².
   assert.match(h, /sind es 24,00 m²/);
-  assert.match(h, /etwa 120 € mehr Einkauf/);
-  assert.equal(w.rechnung.find(z => z.text === 'Bleibt bei voller Rollenbreite').betrag, w.rohertrag - 120);
+  assert.match(h, /etwa 120 € mehr Fläche im Einkauf/);
+  assert.equal(w.rechnung.find(z => z.text === 'Bleibt bei voller Rollenbreite (ohne Raummaßaufschlag)').betrag, w.rohertrag - 120);
   assert.equal(w.stufe, 'crit');
 });
 
@@ -409,7 +409,7 @@ test('Rundmass: Durchmesser zaehlt als umschliessendes Quadrat, volle Rollenbrei
   const w = warne(auftrag([p]), inMail([p]), ek10);
   // 100 Verkauf - 40 Einkauf (4 m²) - 20 Fracht - 10 Mindermenge
   assert.equal(w.rohertrag, 30);
-  assert.equal(w.rechnung.find(z => z.text === 'Bleibt bei voller Rollenbreite').betrag, -10);
+  assert.equal(w.rechnung.find(z => z.text === 'Bleibt bei voller Rollenbreite (ohne Raummaßaufschlag)').betrag, -10);
   assert.equal(w.stufe, 'crit');
   assert.match(w.kopf, /Verlust möglich bei voller Rollenbreite/);
   assert.match(w.hinweise.find(h => h.art === 'menge').text, /sind es 8,00 m²/);
@@ -420,7 +420,7 @@ test('Rundmass beim Kettler: Verschnitt wird genannt, der Rohertrag bleibt unbek
   const w = warne(auftrag([p], '10000'), inMail([p], 'kettler'), ek10);
   unbekannt(w);
   assert.ok(w.anmerkungen.some(a => /Ketteln rund oder oval/.test(a)));
-  assert.match(w.hinweise.find(h => h.art === 'menge').text, /Verschnitt möglich/);
+  assert.match(w.hinweise.find(h => h.art === 'menge').text, /Raummaß oder volle Rollenbreite/);
 });
 
 test('Oval rechnet wie sein umschliessendes Rechteck', () => {
@@ -816,4 +816,21 @@ test('Lieferant nur mit Abholort, ohne Kostensaetze: der Kettler-Weg rechnet als
     // Mit Kostensaetzen bleibt der Hinweis wie bisher.
     assert.equal(warne(auftrag([q]), inMail([q], 'laden')).wege.some(x => /kann direkt an den Kunden liefern/.test(x)), true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('versandTagBerlin: Montag 00:30 Berlin ist Montag, nicht der UTC-Sonntag (#2776)', async () => {
+  const { versandTagBerlin } = await import('../lib/bestellwarnung.mjs');
+  assert.equal(versandTagBerlin(new Date('2026-12-06T23:30:00Z')), '2026-12-07');
+  assert.equal(versandTagBerlin(new Date('2027-06-06T22:30:00Z')), '2027-06-07');
+});
+
+test('Kollektion ohne Raummass: volle Rollenbreite ist die Bestellung, kein Verschnitt-Hinweis (Inhaber 08.12.2026)', () => {
+  const ohne = { ...KOSTEN, lieferanten: { ...KOSTEN.lieferanten, A: { ...KOSTEN.lieferanten.A, ohneRaummass: ['Sprint'] } } };
+  const p = pos('l1', { masspruefung: { einheit: '× 0,01 m²' }, mengeBestellt: 200, nettoGesamt: 300, ausfuehrung: ['Fertigmaß: 100 × 200 cm (Rechteck)'], bestellmenge: { menge: 1, einheit: 'stueck' },
+    einkauf: { lieferant_kollektion: 'Sprint 027', lieferant_produktname: 'Testboden 400 cm Sprint 027' } });
+  const w = warne(auftrag([p]), inMail([p]), { ek: EK([eZeile('ART-1', 10)]), kosten: ohne, immer: true });
+  assert.ok(!w.hinweise.some(h => /Raummaß oder volle Rollenbreite|Menge weicht ab/.test(h.text)), JSON.stringify(w.hinweise));
+  assert.ok(!w.rechnung.some(z => /voller Rollenbreite/.test(z.text)));
+  // Eingekauft wird 100 × 400 cm = 4 m² zu 10 €/m².
+  assert.equal(w.rechnung.find(z => z.text === 'Einkauf').betrag, -40);
 });

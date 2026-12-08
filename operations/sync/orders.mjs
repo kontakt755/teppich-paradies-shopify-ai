@@ -38,6 +38,8 @@ const LINE_ITEM_FELDER = `
               grosshandel: metafields(namespace: "grosshandel", first: 5) { nodes { namespace key type value } }
               # Formzuschlag je Form (Teppich nach Mass): erwarteten Zuschlag selbst rechnen (resolve.mjs).
               formzuschlag: metafield(namespace: "service", key: "formzuschlag") { namespace key type value updatedAt }
+              # Teppich nach Mass: Teppichboden, aus dem zugeschnitten wird (Rollenbreiten, ergaenzeBasisRollen).
+              einfassBasis: metafield(namespace: "service", key: "einfass_basis") { namespace key type value }
             }
           }`;
 
@@ -154,6 +156,87 @@ export async function ergaenzeAgreements(proxy, orders, { warten } = {}) {
   }
 }
 
+/**
+ * Rollenbreiten des Teppichbodens hinter einem Teppich nach Mass (service.einfass_basis). Die Variante des
+ * Kettelteppichs ist nur mit EINER Rolle verknuepft (meist 400 cm); gibt es die Farbe auch in 500 cm, muss die
+ * Bestellung den passenden Artikel nehmen (Amara #1284, 440 × 440 cm). Ein Produkt je Abruf: 100 Varianten mit
+ * sechs Einzelfeldern bleiben unter dem Kostenlimit.
+ */
+export const BASIS_ROLLEN_QUERY = `
+query OpsBasisRollen($id: ID!, $after: String) {
+  product(id: $id) {
+    id
+    variants(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        selectedOptions { name value }
+        rb: metafield(namespace: "custom", key: "rollenbreite") { value }
+        artikelnummer: metafield(namespace: "einkauf", key: "artikelnummer") { value }
+        farbnummer: metafield(namespace: "einkauf", key: "farbnummer") { value }
+        lieferant_url: metafield(namespace: "einkauf", key: "lieferant_url") { value }
+        lieferant_produktname: metafield(namespace: "einkauf", key: "lieferant_produktname") { value }
+        procurement_id: metafield(namespace: "einkauf", key: "procurement_id") { value }
+      }
+    }
+  }
+}`;
+
+const farbeDer = (v) => (v?.selectedOptions ?? []).find(o => o?.name === 'Farbe')?.value ?? null;
+
+/**
+ * Haengt an jede Position eines Teppichs nach Mass die Rollen ihrer Farbe: `variant.product.basisRollen`
+ * = [{ rolleCm, einkauf: {artikelnummer, …} }]. Welche passt, entscheidet resolve.mjs. Scheitert der Abruf,
+ * bleibt es bei der verknuepften Rolle - wie bisher.
+ * @returns {Promise<{abgefragt:number, fehler:string|null}>}
+ */
+export async function ergaenzeBasisRollen(proxy, orders, { warten } = {}) {
+  const jeBasis = new Map();
+  for (const o of orders) for (const li of o.lineItems?.nodes ?? []) {
+    const p = li?.variant?.product;
+    const id = (p?.metafields ?? []).find(m => m?.namespace === 'service' && m?.key === 'einfass_basis')?.value;
+    if (typeof id !== 'string' || !id.startsWith('gid://shopify/Product/')) continue;
+    if (!jeBasis.has(id)) jeBasis.set(id, []);
+    jeBasis.get(id).push(li);
+  }
+  let abgefragt = 0;
+  try {
+    for (const [id, positionen] of jeBasis) {
+      // Alle Seiten: die passende breite Rolle kann hinter den ersten 100 Varianten liegen.
+      const varianten = [];
+      let after = null;
+      let vollstaendig = false;
+      for (let seite = 0; seite < 25; seite += 1) {
+        if (abgefragt > 0) await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
+        const daten = await proxy.execute(BASIS_ROLLEN_QUERY, { id, after });
+        if (daten === null) return { abgefragt, fehler: null }; // Sammelmodus ohne Zugang
+        abgefragt += 1;
+        const conn = daten?.product?.variants;
+        varianten.push(...(conn?.nodes ?? []));
+        if (!conn?.pageInfo?.hasNextPage) { vollstaendig = true; break; }
+        if (!conn.pageInfo.endCursor) break;
+        after = conn.pageInfo.endCursor;
+      }
+      // Unvollstaendig gelesen: keine Auswahl aus einem Teil der Rollen, es bleibt bei der verknuepften Rolle.
+      if (!vollstaendig) continue;
+      for (const li of positionen) {
+        const farbe = li.variant.title ?? null;
+        const rollen = varianten
+          .filter(v => farbe && farbeDer(v) === farbe && Number(v.rb?.value) > 0)
+          .map(v => ({
+            rolleCm: Math.round(Number(v.rb.value) * 100),
+            einkauf: Object.fromEntries(['artikelnummer', 'farbnummer', 'lieferant_url', 'lieferant_produktname', 'procurement_id']
+              .map(k => [k, v[k]?.value ?? null]).filter(([, w]) => w)),
+          }))
+          .sort((a, b) => a.rolleCm - b.rolleCm);
+        if (rollen.length) li.variant.product.basisRollen = rollen;
+      }
+    }
+    return { abgefragt, fehler: null };
+  } catch (e) {
+    return { abgefragt, fehler: String(e?.message || e) };
+  }
+}
+
 export const ORDER_STATE_QUERY = `
 query OpsOrderState($id: ID!) {
   order(id: $id) {
@@ -190,7 +273,7 @@ export function normalisiereLineItem(li) {
   // blieb die Einkaufsmenge UNGEKLAERT, obwohl der Wert im Shop steht.
   const vNodes = [...(v.metafields?.nodes ?? []), ...(v.lieferant?.nodes ?? []), ...(v.custom?.nodes ?? [])];
   const p = v.product;
-  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? []), ...(p.formzuschlag ? [p.formzuschlag] : [])] : [];
+  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? []), ...(p.formzuschlag ? [p.formzuschlag] : []), ...(p.einfassBasis ? [p.einfassBasis] : [])] : [];
   // Produktbild: Shopify liefert es unter featuredMedia.preview.image; die
   // Karte sucht es als featuredImage. Einmal hier umhaengen, nicht dort raten.
   const pBild = p?.featuredMedia?.preview?.image ?? null;
@@ -200,7 +283,7 @@ export function normalisiereLineItem(li) {
       id: v.id, sku: v.sku, title: v.title,
       image: v.image ?? null,
       metafields: vNodes,
-      product: p ? { id: p.id, handle: p.handle, title: p.title, productType: p.productType, ...(p.tags ? { tags: p.tags } : {}), featuredImage: pBild, metafields: pNodes } : null,
+      product: p ? { id: p.id, handle: p.handle, title: p.title, productType: p.productType, ...(p.tags ? { tags: p.tags } : {}), featuredImage: pBild, metafields: pNodes, ...(p.basisRollen ? { basisRollen: p.basisRollen } : {}) } : null,
     },
   };
 }
@@ -322,7 +405,8 @@ async function paginiereOrders(proxy, query, { first = SEITENGROESSE, warten, fe
     after = weiter;
     await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
   }
-  return { orders, seiten, gesammelt: false };
+  const basisRollen = await ergaenzeBasisRollen(proxy, orders, { warten });
+  return { orders, seiten, gesammelt: false, ...(basisRollen.fehler ? { basisRollen } : {}) };
 }
 
 /**

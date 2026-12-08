@@ -21,7 +21,7 @@ import path from 'node:path';
 
 /** Aelter als so viele Tage: erst nach einem neuen Kontoauszug fragen (Benutzer 04.12.2026). */
 export const AUSZUG_ANFRAGE_TAGE = 3;
-export const STAND = Object.freeze(['auszug-fehlt', 'wartet-freigabe', 'versendet', 'verworfen']);
+export const STAND = Object.freeze(['auszug-fehlt', 'wartet-freigabe', 'versendet', 'mail-fehlt', 'verworfen']);
 
 export const entwurfPfad = privat => path.join(privat, 'zahlungen', 'entwurf.json');
 

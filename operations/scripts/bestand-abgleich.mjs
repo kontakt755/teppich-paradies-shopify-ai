@@ -31,7 +31,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ladeEnvLocal, hatZugangsdaten, KEIN_ZUGANG, erzeugeProxy } from '../sync/zugang.mjs';
 import { wartenBeiThrottle } from '../sync/orders.mjs';
-import { leseBestandCsv, planeAbgleich, bauePakete } from '../lib/lieferanten-bestand.mjs';
+import { leseBestandCsv, planeAbgleich, bauePakete, verlaufFortschreiben } from '../lib/lieferanten-bestand.mjs';
 import { beobachteProdukte, fortschreibeVerlauf, verlaufDatei } from '../lib/auslauf-bestand.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -129,9 +129,9 @@ async function main() {
   const status = {
     zeit: new Date().toISOString(), modus: a.schreiben ? 'schreiben' : 'planen',
     dateiArtikel: bestand.zeilen, varianten: plan.varianten, aenderungen: plan.aenderungen.length,
-    ausverkauft: plan.aufNull, fehlendInDatei: plan.fehlend.length, sperre: plan.sperre, fehler: [],
+    ausverkauft: plan.aufNull, fehlendInDatei: plan.fehlend.length, unbekannt: plan.unbekannt.slice(0, 50), unbekanntAnzahl: plan.unbekannt.length, sperre: plan.sperre, fehler: [],
   };
-  console.log(`Datei ${bestand.zeilen} Artikel, Shop ${plan.varianten} Varianten, ${plan.aenderungen.length} Aenderungen, ${plan.aufNull} ausverkauft, ${plan.fehlend.length} nicht in der Datei`);
+  console.log(`Datei ${bestand.zeilen} Artikel, Shop ${plan.varianten} Varianten, ${plan.aenderungen.length} Aenderungen, ${plan.aufNull} ausverkauft, ${plan.fehlend.length} nicht in der Datei, ${plan.unbekannt.length} Menge unbekannt (nicht geschrieben)`);
   if (plan.sperre) {
     status.fehler.push(plan.sperre);
     schreibeStatus(status);
@@ -147,7 +147,7 @@ async function main() {
   } else {
     for (const x of plan.aenderungen.slice(0, 10)) console.log(`  ${x.sku}: ${x.von} -> ${x.auf}`);
   }
-  if (a.schreiben && !a.datei && !status.fehler.length) {
+  if (verlaufFortschreiben(a)) {
     const privat = process.env.TP_PRIVAT_DIR || path.dirname(path.dirname(STATUS_DATEI));
     const v = aktualisiereAuslaufVerlauf(bestand, varianten, { datei: verlaufDatei(privat) });
     status.auslaufVerlauf = v;

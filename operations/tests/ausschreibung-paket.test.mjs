@@ -190,7 +190,8 @@ test('Paket-Fehler: Suchlauf-Aufruf wirft nie, Fehler steht im Protokoll und im 
 
 test('Suchlauf-Skript ruft den Paketschritt nach dem Schreiben von status.json auf, ohne den Exit zu beruehren', () => {
   const quelle = fs.readFileSync(new URL('../scripts/ausschreibungen-pruefen.mjs', import.meta.url), 'utf8');
-  const schreiben = quelle.indexOf('fs.writeFileSync(ziel');
+  // status.json steht erst nach dem rename der tmp-Datei an ihrem Platz.
+  const schreiben = quelle.indexOf('fs.renameSync(tmpZiel, ziel)');
   const aufruf = quelle.indexOf('paketNachSuchlauf({');
   assert.ok(schreiben > 0 && aufruf > schreiben, 'Aufruf nach dem Schreiben');
   assert.doesNotMatch(quelle.slice(aufruf, aufruf + 120), /process\.exit|throw/);

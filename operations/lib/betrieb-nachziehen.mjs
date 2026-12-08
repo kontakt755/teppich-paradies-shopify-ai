@@ -143,6 +143,9 @@ export function neustartNoetig(geaendert = []) {
   if (abhaengigkeiten || geaendert.some(d => !NUR_THEME.test(d))) dienste.add('dashboard');
   if (abhaengigkeiten || geaendert.some(d => d.startsWith('operations/'))) dienste.add('sync');
   if (abhaengigkeiten || geaendert.some(d => d.startsWith('social/'))) dienste.add('social');
+  // Der Telegram-Abholer laeuft seit 08.12.2026 dauerhaft (Long Polling, KeepAlive) und laedt seinen Code nur beim
+  // Start: ohne Neustart blieben neue Sekretaer-Funktionen bis zum naechsten Handgriff wirkungslos.
+  if (abhaengigkeiten || geaendert.some(d => d.startsWith('operations/'))) dienste.add('telegram');
   return [...dienste];
 }
 

@@ -1,0 +1,15 @@
+# Externer Herzschlag fuer den KI-Sekretaer (Cloudflare Worker).
+# Keine IDs und keine Secrets im Repository: Das Einrichtungsskript
+# operations/scripts/herzschlag-worker-einrichten.mjs schreibt eine temporaere Kopie mit der echten
+# KV-ID ausserhalb des Repos. Secrets (PING_SECRET, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID) setzt
+# dasselbe Skript per `wrangler secret put`.
+name = "tp-herzschlag"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "HERZ"
+id = "HIER_DIE_KV_ID_EINTRAGEN"
+
+[triggers]
+crons = ["*/5 * * * *"]

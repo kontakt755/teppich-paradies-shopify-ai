@@ -62,6 +62,7 @@ export const ART_BESTELLUNG_SELBST = 'Bestellung selbst erledigen';
 export const ART_ZAHLUNG = Object.freeze({
   freigabe: 'Sammelüberweisung freigeben',
   auszug: 'Kontoauszug fehlt – Commerzbank-CSV in Downloads legen',
+  mailFehlt: 'Sammelüberweisung nicht gemailt – Datei selbst ins Banking laden',
 });
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({
@@ -324,6 +325,9 @@ function zahlungQuelle(privat) {
   } else if (e.stand === 'wartet-freigabe' && e.zahlungen > 0) {
     const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
     vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
+  } else if (e.stand === 'mail-fehlt') {
+    // Freigegeben, Datei liegt, Mail kam nicht an (#2773): abhaken, sobald die Datei im Banking ist.
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:mail`), quelle: 'zahlung', art: ART_ZAHLUNG.mailFehlt, zusatz: `${e.datei || 'Datei'} im Zahlungsordner, ${e.zahlungen} Zahlungen`, seit: e.am || e.erstelltAm, link: '', intern: true, abhakbar: true });
   }
   return { vorschlaege, zeit: e.geprueftAm || e.erstelltAm || null, hinweis: null };
 }

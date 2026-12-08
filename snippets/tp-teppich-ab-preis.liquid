@@ -156,10 +156,15 @@
     # Zentrale Aktion (snippets/tp-aktion-laufend, Inhaber 2026-12-04): der Preis steht
     # schon nach Abzug da, der volle Preis wird zum Streichpreis. Gerechnet wie Shopify
     # im Warenkorb (assets/tp-masstepich-rechnung.js, aktionAbzugCent): Abzug je Einheit
-    # auf den Cent abgerundet, mit dem Abrechnungssatz; Kettelservice und Pauschale nur,
-    # wenn der Rabatt sie trifft. Nicht bei eigenem Vergleichspreis (kein Doppelrabatt).
+    # auf den Cent abgerundet, mit dem Abrechnungssatz.
+    # Material: nur wenn der Teppich in der Aktion liegt, nicht bei eigenem Vergleichspreis
+    # (kein Doppelrabatt). Servicezeilen (Kettelservice, Pauschale): der Rabatt trifft sie
+    # unabhaengig davon, ob der Teppich in der Aktion liegt und auch bei eigenem Streichpreis;
+    # Satz = Maximum aus zentralem Servicesatz und Satz der Teppich-Aktion
+    # (snippets/tp-aktion-service-satz, wie Konfigurator und Masslistenrechner).
     assign tp_ab_abzug_einheit = 0
     assign tp_ab_zentral_cent = 0
+    assign tp_ab_service_cent = 0
     # Eigener Streichpreis nur, wenn er auch gezeigt wird (snippets/tp-rabatt-sichtbar) -
     # ein stehen gebliebener Vergleichspreis (UVP) sperrt den Aktionsabzug nicht; so
     # rechnet auch der Konfigurator (compare_at_price nur bei sichtbarer Aktion).
@@ -173,13 +178,18 @@
         assign tp_ab_eigen = true
       endif
     endif
-    if tp_ab_eigen == false
+    assign tp_ab_hat_service = false
+    if tp_ab_kante_cent > 0 or tp_ab_pauschale_cent > 0
+      assign tp_ab_hat_service = true
+    endif
+    if tp_ab_eigen == false or tp_ab_hat_service
       capture tp_ab_zentral
         render 'tp-aktion-laufend', product: product
       endcapture
-      assign tp_ab_zentral = tp_ab_zentral | strip | split: '|'
-      assign tp_ab_promille = tp_ab_zentral[2] | plus: 0
-      if tp_ab_promille > 0 and tp_ab_promille < 1000
+      assign tp_ab_zentral = tp_ab_zentral | strip
+      assign tp_ab_zentral_teile = tp_ab_zentral | split: '|'
+      assign tp_ab_promille = tp_ab_zentral_teile[2] | plus: 0
+      if tp_ab_eigen == false and tp_ab_promille > 0 and tp_ab_promille < 1000
         assign tp_ab_abzug_einheit = tp_ab_einheit_cent | times: tp_ab_promille | divided_by: 1000
         # Kostet der Rollenzuschnitt eine Einheit (Zuschnitt-Bundle mit Preis), steht sie
         # in der Zuschnittzeile ausserhalb der Aktion - eine Einheit weniger rabattiert.
@@ -188,13 +198,19 @@
           assign tp_ab_menge_rabatt = tp_ab_menge | minus: 1
         endif
         assign tp_ab_zentral_cent = tp_ab_menge_rabatt | times: tp_ab_abzug_einheit
-        if tp_ab_zentral[3] == 'ja'
+      endif
+      if tp_ab_hat_service
+        capture tp_ab_service_satz
+          render 'tp-aktion-service-satz', zentral: tp_ab_zentral
+        endcapture
+        assign tp_ab_service_satz = tp_ab_service_satz | strip | plus: 0
+        if tp_ab_service_satz > 0
           if tp_ab_kante_cent > 0
-            assign tp_ab_abzug_kante = tp_ab_kettel_v.price | times: tp_ab_promille | divided_by: 1000 | times: tp_ab_kante_einheiten
-            assign tp_ab_zentral_cent = tp_ab_zentral_cent | plus: tp_ab_abzug_kante
+            assign tp_ab_abzug_kante = tp_ab_kettel_v.price | times: tp_ab_service_satz | divided_by: 1000 | times: tp_ab_kante_einheiten
+            assign tp_ab_service_cent = tp_ab_service_cent | plus: tp_ab_abzug_kante
           endif
-          assign tp_ab_abzug_pauschale = tp_ab_pauschale_cent | times: tp_ab_promille | divided_by: 1000
-          assign tp_ab_zentral_cent = tp_ab_zentral_cent | plus: tp_ab_abzug_pauschale
+          assign tp_ab_abzug_pauschale = tp_ab_pauschale_cent | times: tp_ab_service_satz | divided_by: 1000
+          assign tp_ab_service_cent = tp_ab_service_cent | plus: tp_ab_abzug_pauschale
         endif
       endif
     endif
@@ -224,9 +240,13 @@
         endif
       endif
     endif
-    if tp_ab_zentral_cent > 0
+    assign tp_ab_abzug_gesamt = tp_ab_zentral_cent | plus: tp_ab_service_cent
+    if tp_ab_eigen == false and tp_ab_abzug_gesamt > 0
       assign tp_ab_alt_cent = tp_ab_cent
-      assign tp_ab_cent = tp_ab_cent | minus: tp_ab_zentral_cent
+      assign tp_ab_cent = tp_ab_cent | minus: tp_ab_abzug_gesamt
+    elsif tp_ab_service_cent > 0
+      # Eigener sichtbarer Streichpreis bleibt stehen; nur die Servicezeilen sinken.
+      assign tp_ab_cent = tp_ab_cent | minus: tp_ab_service_cent
     endif
   endif
 -%}

@@ -532,3 +532,11 @@ test('Mehrmengen: zehn Pakete sind zehn Packstuecke, die Anzahl bleibt zur Besta
   // Eine einzelne Position mit Menge 1 bleibt unauffaellig.
   assert.equal(kandidaten(privat, auftrag(), status([11]))[0].packstuecke[0].anzahlOffen, false);
 });
+
+test('naechsterWerktag ueberspringt Feiertage in Brandenburg (#2775)', () => {
+  assert.equal(naechsterWerktag(new Date('2026-12-24T10:00:00Z')), '2026-12-28');
+  assert.equal(naechsterWerktag(new Date('2026-12-31T10:00:00Z')), '2027-01-04');
+  assert.equal(naechsterWerktag(new Date('2027-03-25T10:00:00Z')), '2027-03-30'); // Karfreitag 26.03., Ostermontag 29.03.
+  assert.equal(naechsterWerktag(new Date('2027-05-05T10:00:00Z')), '2027-05-07'); // Himmelfahrt 06.05.
+  assert.equal(naechsterWerktag(new Date('2027-10-29T10:00:00Z')), '2027-11-01'); // 31.10. Sonntag
+});

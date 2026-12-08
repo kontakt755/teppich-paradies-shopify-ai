@@ -152,6 +152,7 @@
       {%- endif -%}
     {%- else -%}
       {%- if bp_gruppen_zahl > 1 -%}
+        <p class="visually-hidden" role="status" data-tp-bp-ansage></p>
         <div class="tp-bp__filter" role="group" aria-label="{{ section.settings.filter_label | default: 'Nach Belag filtern' | escape }}" data-tp-bp-filter>
           <button type="button" class="tp-bp__chip is-aktiv" data-tp-bp-chip="alle" aria-pressed="true">
             {{ section.settings.alle_label | default: 'Alle' | escape }} <span class="tp-bp__zahl">{{ bp_gesamt_zahl }}</span>
@@ -193,6 +194,8 @@
         gruppen.forEach(function (gruppe) {
           gruppe.hidden = ziel !== 'alle' && gruppe.getAttribute('data-tp-bp-gruppe') !== ziel;
         });
+        var ansage = wurzel.querySelector('[data-tp-bp-ansage]');
+        if (ansage) ansage.textContent = knopf.textContent.replace(/\s+/g, ' ').trim();
       });
     })();
   </script>

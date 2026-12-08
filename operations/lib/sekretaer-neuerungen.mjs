@@ -26,16 +26,29 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'knoepfe', datum: '2026-12-07', text: 'Knöpfe unter der Posteingang-Liste: „✓ Ablegen passt“, „✓ Alle Vorschläge“, „Später“ – ein Tippen reicht.' },
   { id: 'fotos-pdfs', datum: '2026-12-07', text: 'Fotos und PDFs: Schick mir Rechnung, Lieferschein, Aufmaß-Zettel oder Visitenkarte – ich ordne sie der Bestellung zu und lege sie ab.' },
   { id: 'neuerungen-hilfe', datum: '2026-12-07', text: '„Was kannst du?“ zeigt alles, was ich kann, „Was ist neu?“ die letzten Neuerungen.' },
+  { id: 'schnellbetrieb', datum: '2026-12-08', text: 'Schneller: Knöpfe und „B3 ja“ wirken jetzt in Sekunden statt nach bis zu 5 Minuten, das Bestell-Ergebnis kommt meist unter einer Minute.' },
+  { id: 'sofort-auskunft', datum: '2026-12-08', text: 'Sofort-Auskunft: „#1268?“ oder „Kundennummer bei …?“ beantworte ich jetzt sofort, ohne nachzudenken. Alles andere sehe ich wie bisher nach.' },
+  { id: 'kontingent-parken', datum: '2026-12-08', text: 'Ausfallsicher: Ist Claude am Limit, parke ich deine Fragen und sage dir das. Bestellungen, Knöpfe und Sofort-Auskünfte laufen weiter. Steht der Mac, warne ich nach 15 Minuten.' },
+  { id: 'bestellung-raus', datum: '2026-12-08', text: 'Meldet ein Versand „nicht sicher bestätigt“: im Postfach unter Gesendet nachsehen, dann „B3 raus“ – ich vermerke ihn als bestellt, ohne neu zu senden.' },
+  { id: 'abhaken', datum: '2026-12-08', text: 'Abhaken im Control Center: „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“ oder „#1285 abhaken“ – auch frei („Ware von Müller ist da“). Ich melde, ob es geklappt hat.' },
+  { id: 'mails-senden', datum: '2026-12-08', text: 'Mails: „Antworte Müller, dass die Ware Freitag kommt“ – ich zeige dir die Mail, „Senden“ oder „M3 ja“ schickt sie ab. Ohne dein Ja geht nichts raus.' },
+  { id: 'privat-blumen', datum: '2026-12-08', text: 'Privat: „Merk dir privat: …“, „Hochzeitstag 12.06.“, „Florist: Name name@…“. Ich erinnere 5 Tage vorher, „Blumen Freitag 17 Uhr“ bereitet die Vorbestellung vor. Bleibt nur bei mir.' },
+  { id: 'warten-auf', datum: '2026-12-08', text: 'Warten auf Antwort: Nach einer Mail „M3 warten“ – kommt in 3 Werktagen nichts, sage ich Bescheid. „Warten“ zeigt alles, „M3 angekommen“ beendet.' },
+  { id: 'montage-check', datum: '2026-12-08', text: 'Montage-Check: Steht heute oder in den nächsten 2 Werktagen ein Kundentermin an und fehlt noch Ware, steht das oben im Bericht um 8 Uhr. Sonst kommt nichts.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
 
 Posteingang – auf meine Liste: „1 ja, 2 nein, 3 später, 4 Spam“, „Ablegen passt, aber 14 behalten“, oder die Knöpfe.
 Fotos und PDFs – Beleg schicken, ich ordne zu und lege ab.
-Fragen – „Was ist mit #1268?“, „Hat Kunde Müller bezahlt?“, „Kundennummer bei Lieferant X?“
+Fragen – „#1268?“ und „Kundennummer bei Lieferant X?“ sofort; sonst frei, z. B. „Hat Kunde Müller bezahlt?“
 Notizen – „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Notizen“, „Laden: …“
-Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“
+Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“, nach unklarem Versand „B3 raus“
 Versand – „V3 GLS 12345678901“, „V3 abgeholt“
+Abhaken – „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“, „#1285 abhaken“
+Mails – „Antworte Müller, …“, „Schreib dem Kunden von #1285, …“; senden mit Knopf oder „M3 ja“, „M3 nein“
+Warten – „M3 warten“ (ich melde mich, wenn keine Antwort kommt), „Warten“, „M3 angekommen“
+Privat – „Merk dir privat: …“, „Privat“, „Ideen für …?“, „Hochzeitstag 12.06.“, „Florist: Name name@…“, „Blumenwunsch: …“, „Blumen Freitag 17 Uhr“
 Postfach – „Leg die AB von X ab“, „Posteingang aufräumen“, Filter: „F3 ja“, „Filter“
 Kontoauszug – Commerzbank-CSV schicken.
 

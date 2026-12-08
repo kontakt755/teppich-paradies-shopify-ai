@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { main, bewerte, befunde, SHOP, SPERRE_MERKMAL, BEKANNT } from '../scripts/spiegel-waechter.mjs';
+import { main, holen, bewerte, befunde, SHOP, SPERRE_MERKMAL, BEKANNT } from '../scripts/spiegel-waechter.mjs';
+import { liesStatus } from '../lib/routinen.mjs';
 
 const shopHtml = sperre => `<script>Shopify.shop = "${SHOP}";</script>${sperre ? `<i>${SPERRE_MERKMAL}</i>` : ''}`;
 
@@ -34,6 +35,31 @@ test('main: ruhig, dann Befund nur einmal melden', async () => {
   assert.deepEqual(todos.map(t => t[1]), [true]);
   assert.equal(await main(['--trocken'], deps(false)), 1);
   assert.equal(meldungen.length, 1);
+});
+
+test('holen: kein Eintrag (NXDOMAIN) heisst nichts zu spiegeln, ein DNS-Ausfall ist ein Fehler', async () => {
+  const dnsFehler = code => async () => { throw Object.assign(new Error(code), { code }); };
+  assert.equal(await holen('teppich-paradies.xyz', { aufloesen: dnsFehler('ENOTFOUND') }), null);
+  assert.equal(await holen('teppich-paradies.xyz', { aufloesen: dnsFehler('ENODATA') }), null);
+  const r = await holen('teppich-paradies.xyz', { aufloesen: dnsFehler('ECONNREFUSED') });
+  assert.equal(r?.fehler, true);
+  assert.equal(r?.dns, true);
+});
+
+test('main: ohne Netz (DNS fuer keinen Host erreichbar) ist der Lauf nicht "ruhig"', async () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-spiegel-'));
+  const meldungen = []; const todos = [];
+  const deps = { env: { TP_PRIVAT_DIR: privat }, aus: () => {}, melde: (...m) => meldungen.push(m), todo: (...t) => todos.push(t),
+    abruf: async host => ({ host, gespiegelt: false, sperre: false, fehler: true, dns: true }) };
+  assert.equal(await main([], deps), 1);
+  const s = liesStatus(privat, 'spiegel-waechter');
+  assert.equal(s.ok, false);
+  assert.equal(s.art, 'nicht-pruefbar');
+  assert.equal(meldungen.length, 1);
+  assert.equal(todos.length, 0, 'ein Netzausfall ist kein Spiegel-Befund');
+  // Netz wieder da: ruhig, Status wieder gruen.
+  assert.equal(await main([], { ...deps, abruf: async () => null }), 0);
+  assert.equal(liesStatus(privat, 'spiegel-waechter').ok, true);
 });
 
 test('kandidatenHosts: Schreibweise ohne Bindestrich dabei, eigene Domain nie', async () => {

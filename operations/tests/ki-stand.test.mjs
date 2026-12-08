@@ -40,6 +40,20 @@ test('Codex: neuester Stand nach Ereigniszeit, nicht nach Dateizeit', () => {
   assert.equal(letzteCodexLimits(codex, JETZT).woche, 100);
 });
 
+test('Codex: Tagesordner nach Ortszeit - kurz nach Mitternacht (Berlin) zaehlt der neue Tag schon', () => {
+  // Codex legt sessions/JJJJ/MM/TT nach Ortszeit an (Datei 23:13 Uhr am 05.12. liegt im Ordner 05).
+  const tzVorher = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
+  try {
+    const codex = tmp();
+    const jetzt = new Date('2026-12-07T23:30:00Z'); // 08.12.2026, 00:30 Uhr in Berlin
+    rollout(codex, [{ ...tokenZeile(77), timestamp: new Date(jetzt.getTime() - 5 * 60_000).toISOString() }], ['2026', '12', '08']);
+    assert.equal(letzteCodexLimits(codex, jetzt)?.woche, 77);
+  } finally {
+    if (tzVorher === undefined) delete process.env.TZ; else process.env.TZ = tzVorher;
+  }
+});
+
 test('Codex: viele neue Protokolle ohne rate_limits verdraengen den lesbaren Stand nicht (Fehlalarm Dez. 2026)', () => {
   const codex = tmp();
   const heute = path.join(codex, 'sessions', '2026', '11', '03');

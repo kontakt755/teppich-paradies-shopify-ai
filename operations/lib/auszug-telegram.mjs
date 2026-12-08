@@ -35,6 +35,11 @@ import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_Z
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
 import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
+import { antwortAuskunft } from './sekretaer-auskunft.mjs';
+import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
+import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
+import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
+import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
 async function ladeBestell(bestell) {
@@ -108,6 +113,18 @@ const nurKeineNummer = g => Array.isArray(g?.unklar) && g.unklar.length === 1 &&
 export const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
 export const MAX_BYTES = 2_000_000; // ein Jahr Umsaetze sind rund 1 MB
 export const offsetPfad = privat => path.join(sekretaerDir(privat), 'auszug-offset.json');
+/** Lebenszeichen des Abholers (Telegram erreichbar, Zyklus durchgelaufen); der externe Herzschlag liest es. */
+export const abholerHerzschlagPfad = privat => path.join(sekretaerDir(privat), 'abholer-herzschlag.json');
+/** Laengstes Warten auf neue Nachrichten (Long Polling, Sekunden): Telegram antwortet sofort, sobald etwas kommt. */
+export const LANG_WARTEN_SEK = 25;
+
+function schreibeHerzschlag(privat, jetzt) {
+  const datei = abholerHerzschlagPfad(privat);
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  const temp = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify({ zeit: jetzt.toISOString(), pid: process.pid })}\n`, { mode: 0o600 });
+  fs.renameSync(temp, datei);
+}
 
 const nurIban = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const deDatum = iso => iso.split('-').reverse().join('.');
@@ -175,16 +192,20 @@ export function ablegen(privat, bytes, { iban, dateiname, nachricht }) {
   return { datei: ziel, neu: true };
 }
 
-async function api(holen, token, methode, parameter) {
+async function api(holen, token, methode, parameter, zeitlimitMs = TELEGRAM_ZEITLIMIT_MS) {
   let antwort;
   try {
     antwort = await holen(`https://api.telegram.org/bot${token}/${methode}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parameter), signal: AbortSignal.timeout(TELEGRAM_ZEITLIMIT_MS),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parameter), signal: AbortSignal.timeout(zeitlimitMs),
     });
   } catch (e) { throw new Error(`Telegram nicht erreichbar: ${ohneToken(e?.message, token)}`); }
   let j = null;
   try { j = await antwort.json(); } catch { j = null; }
-  if (!antwort.ok || j?.ok !== true) throw new Error(`Telegram ${methode} abgelehnt (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
+  if (!antwort.ok || j?.ok !== true) {
+    const f = new Error(`Telegram ${methode} abgelehnt (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
+    f.status = antwort.status; // 409 = ein zweiter Abholer fragt gerade ab
+    throw f;
+  }
   return j.result;
 }
 
@@ -203,18 +224,29 @@ async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
   let offset = leseOffset(privat);
-  const updates = await api(holen, token, 'getUpdates', { offset, timeout: 0, allowed_updates: ['message', 'callback_query'] });
+  // warten > 0 (Dauerbetrieb): Telegram haelt die Anfrage offen und antwortet, sobald eine Nachricht kommt.
+  const updates = await api(holen, token, 'getUpdates', { offset, timeout: warten, allowed_updates: ['message', 'callback_query'] }, TELEGRAM_ZEITLIMIT_MS + warten * 1000);
   const ergebnis = { schritt: 'abgeholt', angenommen: 0, abgelehnt: 0, uebergangen: 0, offset };
   let neueFragen = 0;
   for (const u of updates || []) {
     const m = u.message;
     const cq = u.callback_query;
-    if (cq && String(cq.message?.chat?.id) === String(chatId)) {
+    const mailKnopf = cq && String(cq.message?.chat?.id) === String(chatId) ? leseMailKnopf(cq.data) : null;
+    if (mailKnopf) {
+      // Knopf „Senden“/„Verwerfen“ unter einem Mail-Vorschlag (sekretaer-mail.mjs): nur ablegen, der Dienst sendet.
+      let r;
+      try { r = merkeMailEntscheidung(privat, { ...mailKnopf, herkunft: `k${String(cq.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`, jetzt: jetzt() }); } catch (e) { r = { ok: false, text: `Nicht angenommen (${String(e?.message || e).slice(0, 100)}).` }; }
+      ergebnis.mails = (ergebnis.mails || 0) + 1;
+      try { await api(holen, token, 'answerCallbackQuery', { callback_query_id: cq.id, text: r.ok ? (mailKnopf.aktion === 'ja' ? 'Wird gesendet' : 'Verworfen') : 'Nicht angenommen' }); } catch { /* nur die Sanduhr */ }
+      try { await senden({ token, chatId, text: r.text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+      // Knoepfe weg, damit nichts doppelt ankommt (auch bei einem alten Knopf).
+      try { await api(holen, token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch { /* Anzeige */ }
+    } else if (cq && String(cq.message?.chat?.id) === String(chatId)) {
       // Knopf unter der Posteingang-Liste (posteingang-fragen.mjs, listenKnoepfe).
       const liste = lies(listePfad(privat), null);
       const r = leseKnopf(cq.data, liste);
@@ -273,7 +305,14 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       // Getippt oder gesprochen: zuerst das private Notizbuch (notizbuch.mjs), sonst Antwort auf die
       // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
       // Lange Antworten (z. B. mehrere Mail-Vorschauen) an Absatzgrenzen teilen, nie still abschneiden.
-      const antworte = async text => { try { for (const teil of teile(String(text))) await senden({ token, chatId, text: teil }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } };
+      const antworte = async (text, knoepfe = null) => {
+        try {
+          const stuecke = teile(String(text));
+          for (const [i, teil] of stuecke.entries()) await senden({ token, chatId, text: teil, ...(knoepfe && i === stuecke.length - 1 ? { knoepfe } : {}) });
+        } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+      };
+      // Sofort-Quittung: „schreibt …“ im Chat, solange abgeschrieben, gebucht oder nachgesehen wird (nur Anzeige).
+      try { await api(holen, token, 'sendChatAction', { chat_id: chatId, action: 'typing' }); } catch { /* nur Anzeige */ }
       let text = m.text;
       let gehoert = '';
       if (!text) {
@@ -294,17 +333,41 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         };
         const liste = lies(listePfad(privat), null);
         let bestellText = null;
+        let auskunftText = null;
+        let abhaken = [];
+        const mailBefehl = erkenneMailBefehl(text);
+        const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
+        const privatBefehl = erkennePrivat(text);
+        const wartenBefehl = erkenneWartenBefehl(text);
         if (hilfeBefehl) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
           await antworte(gehoert + antwortAufBefehl(hilfeBefehl));
+        } else if (privatBefehl) {
+          // Familien-Gedaechtnis, Anlaesse, Florist und „Blumen Freitag 17 Uhr“ (sekretaer-privat.mjs), ohne KI.
+          let r;
+          try { r = fuehrePrivatAus(privat, privatBefehl, { jetzt: jetzt() }); } catch (e) { r = { text: `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).` }; }
+          ergebnis.privat = (ergebnis.privat || 0) + 1;
+          await antworte(gehoert + r.text, r.knoepfe || null);
+        } else if (wartenBefehl) {
+          // „M3 warten“, „M3 angekommen“, „Warten“ (sekretaer-warten.mjs).
+          let antwort;
+          try { antwort = fuehreWartenAus(privat, wartenBefehl, { jetzt: jetzt() }); } catch (e) { antwort = `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`; }
+          ergebnis.warten = (ergebnis.warten || 0) + 1;
+          await antworte(gehoert + antwort);
         } else if (notiz) {
           let antwort;
           try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
           ergebnis.notizbuch = (ergebnis.notizbuch || 0) + 1;
           await antworte(gehoert + antwort);
+        } else if (mailBefehl) {
+          // „M3 ja“, „M3 nein“, „M3 nochmal“, „M3“ (sekretaer-mail.mjs): ablegen bzw. Vorschau zeigen; gesendet wird im Dienst.
+          let r;
+          try { r = merkeMailEntscheidung(privat, { ...mailBefehl, herkunft: `tg${m.message_id}`, jetzt: jetzt() }); } catch (e) { r = { ok: false, text: `Nicht angenommen (${String(e?.message || e).slice(0, 100)}).` }; }
+          ergebnis.mails = (ergebnis.mails || 0) + 1;
+          await antworte(gehoert + r.text, r.zeigen ? vorschauKnoepfe(r.vorschlag) : null);
         } else if (erkenneVersandBefehle(text).length) {
           const zeilen = [];
           for (const b of erkenneVersandBefehle(text)) {
@@ -312,6 +375,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           }
           ergebnis.versand = (ergebnis.versand || 0) + zeilen.length;
           await antworte(gehoert + zeilen.join('\n'));
+        } else if ((abhaken = erkenneAbhaken(text)).length) {
+          // „#1285 bestellt“, „#1285 ist da“, „#1285 abhaken“ (abhaken-befehle.mjs): nur ablegen, das Control Center traegt ein.
+          let antwort;
+          try { merkeAbhaken(privat, abhaken, { herkunft: `tg${m.message_id}`, jetzt: jetzt() }); antwort = abhakenQuittung(abhaken); } catch (e) { antwort = `Nicht angenommen (${String(e?.message || e).slice(0, 100)}). Bitte im Control Center eintragen.`; }
+          ergebnis.abhaken = (ergebnis.abhaken || 0) + abhaken.length;
+          await antworte(gehoert + antwort);
         } else if (erkenneFilterBefehl(text)) {
           // Gelernte Postfach-Filter: „F3 ja“, „F3 nein“, „F3 aus“, „Filter“ (sekretaer-lernen.mjs).
           let antwort;
@@ -323,6 +392,11 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           // Bezug fuer die KI-Stufe: "mach es kuerzer" meint diese Vorschau.
           try { merkeLetzte(privat, { art: 'bestellung', text: bestellText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
           await antworte(gehoert + bestellText);
+        } else if ((auskunftText = sofortAuskunft(text)) !== null) {
+          // Standardfrage („#1268?“, „Kundennummer bei …?“) sofort aus der Auskunft des Control Centers, ohne KI.
+          ergebnis.auskunft = (ergebnis.auskunft || 0) + 1;
+          try { merkeLetzte(privat, { art: 'auskunft', text: auskunftText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
+          await antworte(gehoert + auskunftText);
         } else if (liste?.punkte?.length) {
           const gelesen = leseAntwort(text, liste);
           if (!gelesen.antworten.length && nurKeineNummer(gelesen) && !istFesterBefehl(text)) {
@@ -346,10 +420,21 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     schreibeOffset(privat, offset);
   }
   ergebnis.offset = offset;
+  // Lebenszeichen erst nach erfolgreicher Verarbeitung: haengt der Abholer an einer Nachricht (wiederholter Fehler,
+  // Offset bleibt stehen), wird es alt und der externe Herzschlag meldet ihn (Codex-Review #2817).
+  schreibeHerzschlag(privat, jetzt());
   // Neue freie Fragen: den KI-Lauf abgeloest starten (er nimmt alle offenen mit; die Sperre haelt Doppelstarts ab).
   if (neueFragen && typeof fragenStarten === 'function') {
     try { fragenStarten({ privat }); ergebnis.fragenGestartet = true; } catch (e) { ergebnis.fragenStartFehler = String(e?.message || e).slice(0, 120); }
   }
+  // Ergebnisse des Bestell-Assistenten (im Dashboard-Dienst gesendet) einmal nachmelden - in jedem Zyklus, damit
+  // „bestellt“ kurz nach dem Versand ankommt.
+  try {
+    const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
+    if (n) ergebnis.bestellErgebnisse = n;
+  } catch (e) { ergebnis.bestellFehler = String(e?.message || e).slice(0, 120); }
+  // Nebentakte (Filter, Neuerungen, Notizbuch) im Dauerbetrieb hoechstens einmal je Minute (nebentakte: false dazwischen).
+  if (!nebentakte) return ergebnis;
   // Lernen: neue Filtervorschlaege melden, bestaetigte Filter anwenden (sekretaer-lernen.mjs).
   try {
     const f = await (lernTakt || filterTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }), zugangLesen: () => lesePostfach(postfachPfad(privat)) });
@@ -357,16 +442,23 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     if (f.verschoben) ergebnis.filterVerschoben = f.verschoben;
     if (f.gelernt) ergebnis.gelernt = f.gelernt;
   } catch (e) { ergebnis.filterFehler = String(e?.message || e).slice(0, 120); }
-  // Ergebnisse des Bestell-Assistenten (im Dashboard-Dienst gesendet) einmal nachmelden.
-  try {
-    const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
-    if (n) ergebnis.bestellErgebnisse = n;
-  } catch (e) { ergebnis.bestellFehler = String(e?.message || e).slice(0, 120); }
   // Neuerungen des Sekretaers einmal melden (sekretaer-neuerungen.mjs). Ein Fehler hier stoppt den Abholer nicht.
   try {
     const n = await (neuTakt || neuerungenTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
     if (n.gemeldet) ergebnis.neuerungen = n.gemeldet;
   } catch (e) { ergebnis.neuerungenFehler = String(e?.message || e).slice(0, 120); }
+  // Warten auf Antworten (sekretaer-warten.mjs): Versand nachtragen, Antworten nur lesend erkennen, Ueberfaelliges melden.
+  try {
+    const w = await wartenTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }), zugangLesen: () => lesePostfach(postfachPfad(privat)) });
+    if (w.beantwortet || w.erinnert) ergebnis.wartenTakt = { beantwortet: w.beantwortet, erinnert: w.erinnert };
+    if (w.fehler) ergebnis.wartenFehler = w.fehler;
+  } catch (e) { ergebnis.wartenFehler = String(e?.message || e).slice(0, 120); }
+  // Anlaesse und Blumen (sekretaer-privat.mjs): einmal am Tag.
+  try {
+    const p = await privatTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
+    if (p.gemeldet) ergebnis.privatTakt = p.gemeldet;
+    if (p.fehler) ergebnis.privatFehler = p.fehler;
+  } catch (e) { ergebnis.privatFehler = String(e?.message || e).slice(0, 120); }
   // Notizbuch: faellige Erinnerungen sofort, morgens die eigene Liste. Ein Fehler hier stoppt den Abholer nicht.
   try {
     const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });

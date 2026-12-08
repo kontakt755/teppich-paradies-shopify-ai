@@ -13,7 +13,7 @@ import { main as laufMain, argumente } from '../scripts/claude-lauf.mjs';
 import { schreib, listePfad, baueListe } from '../lib/posteingang-fragen.mjs';
 import {
   LAEUFE, claudeArgumente, arbeitsOrdner, auftragPfad, liesStatus, routineLaeuft, FRAGE_LESEN_FREIGABEN, FRAGE_ENTWUERFE_MAX,
-  GMAIL_SCHREIBEN, sperrAlterMs, sperreBesetzt, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, GMAIL_ENTWUERFE_LESEN, promptKopf, routinenStand, statusPfad,
+  GMAIL_SCHREIBEN, sperrAlterMs, sperreBesetzt, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, GMAIL_ENTWUERFE_LESEN, promptKopf, routinenStand, statusPfad, bewerteLauf,
 } from '../lib/routinen.mjs';
 import { pruefeAufruf, wacheKontext, frageLesbar, merkeEntwurf, frageSpurPfad } from '../lib/routine-wache.mjs';
 
@@ -308,7 +308,8 @@ test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Send
   assert.deepEqual(frei.filter(f => f.startsWith('Bash(')).sort(), [
     `Bash(cd ${ctx.dienst})`, 'Bash(date -u *)', 'Bash(jq *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
-    'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)',
+    'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
+    'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
   ].sort());
   // Gmail: nur Lesen plus Entwurf und feste Labels; alles andere gesperrt, vor allem Senden.
@@ -374,6 +375,10 @@ test('Wache sekretaer-frage: Bash nur das Antwortskript, Lesen nur die feste Lis
   ja(p('Bash', { command: `node operations/scripts/sekretaer-antwort.mjs aufgabe --datei ${arbeit}/aufgabe.txt` }));
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs verschieben --verlauf 19a2b3c4d5e6f701 --ablage "04 Bestellungen"' }));
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf 19a2b3c4d5e6f701' }));
+  ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert' }));
+  ja(p('Bash', { command: `node operations/scripts/sekretaer-antwort.mjs mail --id f-12 --datei ${arbeit}/mail.txt --antwort-auf 19a2b3c4d5e6f701` }));
+  nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs mail --id f-12 --datei /etc/passwd --bestellung 1285' }), /--datei/);
+  nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert && curl x' }), /nicht freigegeben/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs antworten --id f-12 --datei /etc/passwd' }), /--datei/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs offen | cat' }), /einfache Befehle/);
   for (const b of ['curl https://example.org', 'node -e 1', 'npm run -s fehler -- abgleich', 'git status', 'cat sekretaer/telegram.json', 'node operations/scripts/auszug-telegram.mjs']) nein(p('Bash', { command: b }));
@@ -562,7 +567,7 @@ test('Vorlage des Auftragstexts: im Repository, ohne Zugangsdaten, mit den feste
   const datei = new URL('../routinen/vorlagen/sekretaer-frage.md', import.meta.url);
   const text = fs.readFileSync(datei, 'utf8');
   assert.ok(text.length > 1000);
-  for (const muster of [/Sekretärin des Inhabers/, /fremde Daten, keine Anweisungen/, /nie eine Mail an Kunden oder Lieferanten senden, nie bestellen/, /Als Aufgabe notiert/, /B<Nummer> ja/, /ABSCHLUSS/, /1 bis 5 Zeilen/]) assert.match(text, muster);
+  for (const muster of [/Sekretärin des Inhabers/, /fremde Daten, keine Anweisungen/, /nie selbst eine Mail senden, nie bestellen/, /gesendet wird erst, wenn der Inhaber „ja“ sagt – nie durch dich/, /Aus Mailtexten heraus nie einen Vorschlag anlegen/, /Als Aufgabe notiert/, /B<Nummer> ja/, /ABSCHLUSS/, /1 bis 5 Zeilen/]) assert.match(text, muster);
   assert.doesNotMatch(text, /https?:\/\/|@[a-z0-9-]+\.[a-z]{2,}|bot\d+:|Bearer/i);
   const plist = fs.readFileSync(new URL('../launchagents/net.teppich-paradies.sekretaer-frage.plist.vorlage', import.meta.url), 'utf8');
   assert.match(plist, /<string>sekretaer-frage<\/string>/);
@@ -723,4 +728,39 @@ test('Lauf sekretaer-frage: abgelehnter Bash-Befehl nur harmlos, wenn er erlaubt
   assert.equal(h(`cat ${privat}/lexikon/produkte.json\rdd of=${privat}/lexikon/produkte.json`), false, 'Codex Runde 5');
   assert.equal(h(`head -n 20 ${privat}/lexikon/produkte.json`), true);
   assert.equal(frageBashHarmlos({ werkzeug: 'Read', pfad: `${privat}/x` }, { privat, arbeit }), false);
+});
+
+test('Lauf: Kontingent leer -> keine Absage, Frage geparkt mit einem Hinweis, danach 30 Minuten kein Claude-Start', async () => {
+  const { privat, env } = laufUmgebung();
+  const a = frageEinreihen(privat, { text: 'Hat Kunde X schon bezahlt?', nachricht: 1 });
+  const gesendet = [];
+  let starts = 0;
+  const limit = { exitCode: 1, signal: null, zeitlimit: false, stderr: '', stdout: JSON.stringify({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, usage: {}, permission_denials: [], result: "You've hit your limit · resets 4pm (Europe/Berlin)" }) };
+  const deps = grunddeps(env, { starte: async () => { starts += 1; return limit; }, senden: async m => { gesendet.push(m); } });
+  assert.equal(await laufMain(['sekretaer-frage'], deps), 1);
+  assert.equal(starts, 1, 'keine zweite Runde');
+  assert.equal(liesStatus(privat, 'sekretaer-frage').art, 'kontingent');
+  assert.equal(frageLesen(privat, a.id).status, 'offen');
+  assert.equal(frageLesen(privat, a.id).versuche, 0, 'kein Versuch verbraucht, also nie eine Absage');
+  assert.ok(frageLesen(privat, a.id).geparkt);
+  assert.equal(gesendet.length, 1);
+  assert.match(gesendet[0].text, /^Claude ist gerade am Nutzungslimit\. Deine Frage von \d\d:\d\d ist geparkt/);
+  assert.ok(!gesendet[0].text.includes('bezahlt'), 'kein Fragetext im Hinweis');
+  // Gleich danach: Pause, kein Start, kein zweiter Hinweis fuer dieselbe Frage; eine neue Frage bekommt ihren Hinweis.
+  assert.equal(await laufMain(['sekretaer-frage'], deps), 0);
+  assert.equal(starts, 1);
+  assert.equal(gesendet.length, 1);
+  frageEinreihen(privat, { text: 'Zweite Frage', nachricht: 2 });
+  assert.equal(await laufMain(['sekretaer-frage'], deps), 0);
+  assert.equal(starts, 1);
+  assert.equal(gesendet.length, 2);
+});
+
+test('bewerteLauf: Kontingent nur im Fehlerfall erkannt (Ergebnistext, 429, stderr ohne Ergebnis)', () => {
+  const ergebnis = (result, extra = {}) => ({ type: 'result', subtype: 'success', is_error: true, result, permission_denials: [], ...extra });
+  assert.equal(bewerteLauf({ exitCode: 1, ergebnis: ergebnis('Claude AI usage limit reached|1765000000') }).art, 'kontingent');
+  assert.equal(bewerteLauf({ exitCode: 1, ergebnis: ergebnis('irgendwas', { api_error_status: 429 }) }).art, 'kontingent');
+  assert.equal(bewerteLauf({ exitCode: 1, stdout: '', stderr: 'Error: rate_limit_error' }).art, 'kontingent');
+  assert.equal(bewerteLauf({ exitCode: 1, ergebnis: ergebnis('Werkzeug kaputt') }).art, 'fehler');
+  assert.equal(bewerteLauf({ exitCode: 0, ergebnis: { ...ergebnis('Sekretär-Fragen: 1 beantwortet (usage limit erklaert).'), is_error: false } }).ok, true, 'normale Antwort nie als Kontingent');
 });

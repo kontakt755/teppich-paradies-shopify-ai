@@ -32,7 +32,7 @@ Leute im Laden genauso wie fuer alte Hasen).
 | Einkauf | **Bestellen** | Menue und Seitentitel; gemeint ist immer: wir bestellen beim Lieferanten. Die Bestellungen der Kunden heissen weiter „Bestellungen“ |
 | – (neu 26.11.) | **Lieferanten** | eigener Menüpunkt: eine Karte je Lieferant mit „Portal öffnen“, Telefon, E-Mail, Kundennummer und offenen Zahlen |
 | Lexikon | **Lexikon** (bleibt, Inhaber/Mitarbeiter 21.10.) | Menue, Seite, Handy-Leiste |
-| Belege (Reiter) | **Lieferantenpost** | Reiter unter „Bestellen“; ein einzelnes Stueck ist ein „Schreiben“ |
+| Belege (Reiter) | **Lieferantenpost** | seit 08.12.2026 nicht mehr im Dashboard (Inhaber); die Belege laufen im Hintergrund weiter |
 | AB | **Auftragsbestätigung** | ausgeschrieben in Ueberschriften und Feldern |
 | – (neu 04.12.) | **vermutlich versendet** / **vermutlich unterwegs zu uns** | gelber Hinweis in der Bestellliste: der Lieferant hat die Rechnung geschickt (bei einzeln geprüften Herstellern am Versandtag). Knöpfe „Versand buchen“ (öffnet den Versand-Dialog) und „stimmt nicht“. Im Positionstext: „AB da (…, laut Beleg, noch nicht geprüft)“, „Rechnung da (…)“ – Vermerke des Dienstes, keine Bestätigung |
 | – (neu 04.12.) | **still abgehakt** / **Versandmeldung da** | der Dienst hat eine Position selbst als „raus“ gebucht, weil Versandmeldung oder Rechnung am Versandtag sicher zugeordnet ist und das Lieferziel Kunde vermerkt war (mit Shopify-Versand und Kundenmail); „Versandmeldung da“ ist der Belegvermerk dazu |
@@ -54,7 +54,7 @@ Leute im Laden genauso wie fuer alte Hasen).
 | GitHub synchronisieren | **Aufgaben neu laden** | |
 | Packliste (lokale Datei) | **Packstation** (Arbeitsgang: „Muster packen“) | Reiter unter Kunden (#1572); „Umschlag gepackt“ ist der gemeinsame Stand, das Abhaken je Muster nur eine Packhilfe am Gerät |
 | Einkauf & Wareneingang (Menuepunkt) | **Bestellen** | Menuepunkt unter „Kunden & Einkauf“, wie der Seitentitel (Rundgang 26.10.2026) |
-| Abtelefonieren verschickter Muster | **Kunden nach Produkt fragen** | Menüpunkt direkt unter Packstation; Ergebnis anklicken, Notiz eintippen, „Rückfrage-Mail öffnen“ für alle, die nicht angerufen werden |
+| Abtelefonieren verschickter Muster | **Kunden nach Produkt fragen** | Menüpunkt; seit 08.12.2026 **Heute fragen** (2 bis 5 Kunden je Werktag, nur im Dashboard – die Morgenmail ist aus, Inhaber 08.12.2026), Suche nach Name oder Bestellnummer, Ergebnis mit einem Klick; „Anderes / Notiz …“ für alles Weitere |
 | A4-Blatt im Musterumschlag | **Begleitblatt** | Packstation, Knopf „Begleitblatt drucken“ |
 | Partnerladen | **Lieferant** | Packstation, Reiter „Muster kommt an“ („Lieferant nicht hinterlegt“) |
 | Wareneingang nach Partnerladen | **Muster kommt an** | Reiter der Packstation; auch in Leerzustaenden und Rueckweg-Knoepfen |
@@ -123,15 +123,16 @@ gebraeuchlich), Erfassen.
 - **Weiterer Umschlag für diesen Empfänger: #… (bestellt am …, Stand)** = Kopfzeile jedes Umschlags, wenn derselbe
   Empfänger noch einen anderen offenen oder gepackten Umschlag hat; der Link öffnet ihn.
 - **Alle Bestellungen** = alle echten Bestellungen im aktuellen Export, einschliesslich Storno und Archiv; Testbestellungen bleiben gesondert.
+- **Lieferzeit angefragt** = beim Lieferanten nachgefragt, wie lange die Ware braucht (Weg: direkt zum Kunden, zu uns/Kettler oder beide Wege); der Chip zählt die Tage seit der Anfrage und wird ohne Antwort ab Tag 3 bernsteinfarben (08.12.2026).
 - **Kontrolle nötig** = unklare Artikel, offene Versandbuchung oder von Hand abgehakt ohne nachgewiesenen Versand.
 
 
 ## Vier Arbeitswege (#1614)
 
-- **Muster bestellen** = offene Muster je Lieferant vorbereiten; vorhandener Dialog,
-  Bestellstand erst nach bewusster Bestaetigung. Allgemeiner Einkauf bleibt unter „Kunden & Einkauf“.
+- **Muster bestellen** = offene Muster je Lieferant vorbereiten; seit 08.12.2026 kein Menüpunkt und kein Block auf
+  „Heute“ mehr (Inhaber), nur noch der Knopf in Bestellen › Je Lieferant. Die Musterautomatik bestellt selbst.
 - **Weitere Aufgaben heute** = uebrige Tagesaufgaben unter der priorisierten Bestellarbeit.
-- **Probleme** (Shop-Übersicht, seit 29.10., w-206) = nur die roten To-dos, ganz oben; „Rot heißt: das muss
+- **Probleme** (Shop-Übersicht, 29.10. bis 08.12.2026 – entfernt, Inhaber) = nur die roten To-dos, ganz oben; „Rot heißt: das muss
   heute jemand lösen.“ Gelbes und Normales sowie Laden-Anfragen, Angebote und Team-Aufgaben bleiben
   unter „Weitere Bereiche“.
 - **Arbeitsliste** in der Packstation = Alle offenen (Standard) oder jeweils Packbereit / Wartet auf Ware /
@@ -346,7 +347,7 @@ gebraeuchlich), Erfassen.
   aber Angaben fehlen (vorher Überschrift, Leersatz und Hinweis mit derselben Zahl).
 - **× n Umschläge nicht eingetragen** = rote Plakette in „Muster & Packstation“: gepackt, aber nie als verschickt
   eingetragen, der Kunde hat keine Versandmail (vorher Bernstein „gepackt, nicht verschickt“).
-- **n Kunden nach Produkt fragen →** = Zeile in „Muster & Packstation“ mit derselben Zahl wie am Menüpunkt.
+- **n Kunden nach Produkt fragen →** = Zeile in „Packstation“ (Heute) mit derselben Zahl wie am Menüpunkt: wer aus der Tagesliste noch nicht gefragt ist.
 
 ## Heute: jede Bestellung einmal (06.11.2026, #1996)
 
@@ -437,8 +438,8 @@ gebraeuchlich), Erfassen.
 - **Prüfen: Ist die Ware da und verschickt?** (alt: „Manueller Haken: Waren- und Versandstand
   prüfen“) = nächster Schritt, wenn eine Bestellung von Hand abgehakt wurde, aber kein Versand eingetragen ist.
 - **Lieferanten-Artikelnummer** statt „Großhändler-ID“ in der Bestellliste.
-- **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Muster bestellen, Packstation, Lieferanten,
-  Musterlager, Lexikon; „Kunden nach Produkt fragen“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**
+- **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Packstation, Lieferanten,
+  Musterlager, Lexikon, Kunden nach Produkt fragen (seit 08.12.2026 direkt); „Eigene Aufkleber drucken“ unter **Weitere Bereiche**
   (Musterlager seit 06.12.2026 wieder direkt, weil täglich genutzt).
 
 ## Lieferzeit laut Auftragsbestätigung (05.12.2026)
@@ -492,3 +493,4 @@ gebraeuchlich), Erfassen.
 ## Aufgeräumt: Packstation (06.12.2026)
 
 - **Umschlag filtern** (Packstation) = die Filterzeile „alle · noch vorbereiten · vorbereitet · Muster schon drin · bereits im Lager“, eingeklappt; sie geht von selbst auf, solange ein Filter aktiv ist. Die Ansichtswahl „Bestellung packen · Muster kommt an · Sammelliste“ ist eine Reiterleiste (aktiver Reiter fett, unterstrichen).
+- **Gleiches Produkt beim Hersteller** (Produktsuche, 08.12.2026) = Kasten im Produkt: dasselbe Produkt unter dem Namen des Herstellers. Erscheint nur, wenn die Zuordnung eindeutig ist und jeder Kennwert (Florhöhe, Gesamthöhe, Nutzschicht, Gewicht, Material, Rücken, Breiten, Format) zum Hersteller-Datenblatt passt; ersetzt den Kasten „Hersteller“ (04.12.).

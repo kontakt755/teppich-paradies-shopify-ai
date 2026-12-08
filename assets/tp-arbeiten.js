@@ -25,6 +25,12 @@
     var schritt = parseInt(wurzel.getAttribute('data-tp-schritt'), 10) || 9;
     var aktiv = wurzel.getAttribute('data-tp-start') || 'alle';
     var sichtbar = schritt;
+    // Dauerhafte Live-Region: Ergebnis nach dem Filtern ansagen.
+    var ansage = document.createElement('p');
+    ansage.className = 'visually-hidden';
+    ansage.setAttribute('role', 'status');
+    wurzel.appendChild(ansage);
+    var ersteZeichnung = true;
 
     function passt(zelle) {
       return aktiv === 'alle' || zelle.getAttribute('data-tp-slug') === aktiv;
@@ -45,6 +51,11 @@
         mehr.textContent = 'Weitere ' + Math.min(rest, schritt) + ' Arbeiten anzeigen';
       }
       if (leer) leer.hidden = treffer > 0;
+      var aktiverChip = chips.filter(function (c) { return c.getAttribute('data-tp-chip') === aktiv; })[0];
+      // Beim ersten Zeichnen (Seitenaufbau) nichts ansagen, erst nach einer Auswahl.
+      if (ersteZeichnung) { ersteZeichnung = false; } else ansage.textContent = treffer > 0
+        ? (aktiverChip ? aktiverChip.textContent.replace(/\s+/g, ' ').trim() : '')
+        : (leer ? leer.textContent.replace(/\s+/g, ' ').trim() : '');
       chips.forEach(function (chip) {
         var an = chip.getAttribute('data-tp-chip') === aktiv;
         chip.setAttribute('aria-pressed', an ? 'true' : 'false');

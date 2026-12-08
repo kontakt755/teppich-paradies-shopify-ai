@@ -992,6 +992,18 @@ steht unter „Wir sind dran“ („Muster nachfassen“), nicht mehr zugleich u
 (`werWartet(…, { nachfassen })` in `lib/todos.mjs`, die orderIds kommen aus `musterNachfassen()`). Nach
 „Erledigt – nachgefasst“ wandert er zurück zum Kunden.
 
+**Kunden nach Produkt fragen – Tagesliste und Morgenmail** (seit 2026-12-08, Inhaber: „aktiv starten“): oben im Reiter
+die Suche (Parameter `aq`, Name in beliebiger Reihenfolge ohne Akzente oder Bestellnummer mit/ohne `#`,
+`sucheFragen()`), darunter **Heute fragen** mit 2 bis 5 Kunden (`heuteFragen()` in `lib/muster-anrufe.mjs`, ohne eigene
+Ablage: wer heute schon ein Ergebnis bekam, bleibt abgehakt stehen und belegt einen Platz, die übrigen füllen die
+nächsten Offenen – Rückrufwunsch, anrufbar, wieder fällig, frischeste Muster). Je Kunde sieben Ein-Klick-Ergebnisse
+(`SCHNELL_ERGEBNISSE`, Wiedervorlage aus dem Ergebnis) und „Anderes / Notiz …“ (bisheriger Dialog). Die volle Liste
+steht eingeklappt darunter, die automatischen Nachfrage-Mails ganz unten. Menüzahl = noch offene der Tagesliste.
+Morgenmail: `operations/lib/kunden-fragen-mail.mjs`, vom Dienst alle 15 Minuten angestoßen (`kundenFragenMail()` in
+`scripts/dashboard-api.mjs`, nicht in der Prüfkopie), Mo–Fr ab 8 Uhr höchstens einmal je Tag an `an` aus
+`sekretaer/kunden-fragen.json` bzw. `verkaufAn` der Rechnungsprüfung. Ohne `"aktiv": true` nur Vorschau im Journal
+`sekretaer/kunden-fragen-mails.json`; Reservierung vor SMTP, „unklar“ wird nie wiederholt.
+
 **Kunden nach Produkt fragen** (seit 2026-11-05, im Menü direkt unter Packstation, Route `#/kunden?tab=anrufe`): Ziel ist zu erfahren, warum aus Mustern selten
 Käufe werden. `lib/muster-anrufe.mjs` rechnet aus den Bestellzeilen, wer dran ist: Muster seit mindestens
 5 Tagen beim Kunden, je Kunde eine Zeile, nicht abgeschlossen, nicht auf der Stoppliste, nicht „Möchte keine
@@ -2843,7 +2855,7 @@ Die Packhilfe im bestehenden Dialog ergaenzt pro Position belegte Fertigmasse, F
 
 Fuer gemeinsames Rollen liegen die kurzen Achsen parallel: laengste kurze Seite als Rollenachse, maximal ueberlappender Querschnitt als Summe aus langer Seite mal Gesamtdicke mal Stueckzahl. Der theoretische Durchmesser ist die Wurzel aus Kernquadrat plus vierfacher Querschnittsflaeche geteilt durch Pi. Kern (Vorgabe 0 cm) und gesamte Verpackungszugabe je Aussenmass (Vorgabe 2 cm) bleiben aenderbar. Aussenmasse werden auf volle cm aufgerundet und fuer den bestehenden Tarifrechner absteigend sortiert. Die benoetigte Dicke wird niemals geraten. Vorschlaege aktualisieren eigene automatische Felder; manuelle Korrekturen bleiben erhalten, ausser bei ausdruecklicher Uebernahme. Eine neue Teppichauswahl leert alte Packwerte und den Warenwert. Jede Aenderung an Rechen-/Packangaben hebt die Mess- und gemeinsame Rollbestaetigung auf. Die Hilfe schreibt nichts; erst die bestehende, physisch bestaetigte Speicheraktion legt ein Packstueck an. Sind alle Teppiche fertig, ist der Kettler-Verlauf platzsparend aufklappbar.
 
-`GET /api/einkauf/kettelversand?orderId=...` liest den Stand. `POST /api/einkauf/auftragsstatus` mit `aktion: kettelversand` und `kettelAktion: angekommen|fertig|paket|paketEntfernen|schein` schreibt ausschliesslich diese private Ablage. Leserollen sind gesperrt; Revision und Dateisperre schuetzen gegen konkurrierende Schreiber. Die Datei wird mit den Betriebsdaten gesichert und fuer Browserproben kopiert.
+Die Antwort traegt dazu `nachrichten` (Abholer und Kettler, je Text und `wa.me`-Link, `operations/lib/kettel-nachrichten.mjs`, 08.12.2026); der Dialog zeigt sie als Karte „Nachrichten“, solange nicht alle Stuecke fertig sind. Namen und Mobilnummern nur aus den privaten Stammdaten (`absender.kettelservice.ansprechpartner/whatsapp`, `absender.abholer`). `GET /api/einkauf/kettelversand?orderId=...` liest den Stand. `POST /api/einkauf/auftragsstatus` mit `aktion: kettelversand` und `kettelAktion: angekommen|fertig|paket|paketEntfernen|schein` schreibt ausschliesslich diese private Ablage. Leserollen sind gesperrt; Revision und Dateisperre schuetzen gegen konkurrierende Schreiber. Die Datei wird mit den Betriebsdaten gesichert und fuer Browserproben kopiert.
 
 Optionale HTTPS-Portaladressen stehen privat unter `versandkosten/portale.json` als Objekt mit den Schluesseln `GLS` und `GEL`. Ein Portalaufruf ist keine API-Buchung und erzeugt allein keinen Schein. Erst die Sendungsnummer des tatsaechlich erstellten Scheins wird mit Dienst und Zeitpunkt erfasst. Packstuecke mit Schein sind gegen Aenderung und doppeltes Hinterlegen gesperrt; ohne Schein ist Neuplanung moeglich. Der neue Dialog bucht weder Shopify-Fulfillment noch Kundenmail, Abholung oder Zustellung. Bei tatsaechlicher Uebergabe bleibt der vorhandene Dialog **An Kunden raus** zustaendig; GEL ist dort jetzt ebenfalls waehlbar. Eine direkte GLS/GEL-Label-API ist nicht angebunden. Dieselben Portaladressen liefert `GET /api/einkauf/versandtarife` als `portale` mit; der Versandkostenvergleich zeigt damit je Dienst den Knopf „Schein im Portal erstellen“, sobald ein Preis berechnet ist.
 
@@ -3192,8 +3204,10 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    `node_modules` erst loescht). Dann `git merge --ff-only` auf den getesteten Commit,
    Neustart per `launchctl kickstart -k` nur fuer geladene, betroffene Dienste
    (`neustartNoetig`): Dashboard bei allem ausser Theme-Ordnern, `.claude/`, `.github/`,
-   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync bei `operations/`; Social bei
-   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401).
+   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync und Telegram-Abholer
+   (`auszug-telegram`, Dauerbetrieb seit 08.12.2026) bei `operations/`; Social bei
+   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401; Sync und Abholer:
+   dieselbe neue PID 10 Sekunden lang).
    Der Dashboard-Start baut zuerst `issues.json`; scheitert der GitHub-Abruf, startet er mit der
    bisherigen Datei (`--weiter-mit-alten-daten`), deshalb bis zu 4 Minuten Startzeit.
 7. Fehler nach dem Vorspulen: `git reset --keep` auf den Commit von vorher, alte Bibliotheken
@@ -3996,3 +4010,56 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
   `veraltet`) und liefert `{ heute, wartet, gebucht }`; Zeilen ohne Namen und Adressen („V3 · #1271 · 2 Rollen 4 m ·
   Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit“). `formatiereVersandBericht` baut die Textzeilen für das Bündel.
 
+
+### Abhaken per Telegram (08.12.2026)
+
+Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintragen nur im Dashboard-Dienst.
+
+- **Eingang:** `operations/lib/abhaken-befehle.mjs`. Der Abholer erkennt feste Sätze ohne KI (`erkenneAbhaken`: „#1285
+  bestellt“, „ist da“/„angekommen“, „Kunde informiert“, „nachgefasst“, „abhaken“/„erledigt“, „Haken weg“; die ganze
+  Nachricht muss aus Befehlen bestehen, ein „?“ macht sie zur Frage). Freie Sätze löst der KI-Lauf `sekretaer-frage` auf
+  und ruft `sekretaer-antwort.mjs abhaken --id <Frage> --bestellung <Nr.> --aktion <Aktion>`. Beide schreiben nur
+  den Ordner `sekretaer/abhaken-befehle/`, je Befehl eine Datei (`merkeAbhaken`, Kennung aus Herkunft und Position,
+  exklusiv per `link()` angelegt): zwei Schreiber können sich nie überschreiben, dieselbe Nachricht zweimal ergibt keinen
+  zweiten Befehl.
+- **Eintragen:** `api.abhakenNachziehen()` – Zeitgeber jede Minute und `watchFile` auf den Eingang in
+  `scripts/serve-dashboard.mjs`. Schritte über `auftragsSchrittSetzen` (Akteur „Abhaken (Telegram)“, Notiz „per
+  Telegram“), der Haken über `bestellungAbhaken`; dieselben Regeln und Ablehnungen wie bei den Knöpfen. Journal
+  `sekretaer/abhaken-journal.json` (Schreiber: nur der Dienst) nach jedem Befehl, danach wird die Befehlsdatei entfernt;
+  jeder Befehl genau einmal, Fehler werden gemeldet, nie wiederholt. Rückmeldung per Telegram („Control Center: ✓ …/✗ …“)
+  getrennt von der Buchung: sie bleibt im Journal offen (`gemeldet: false`), bis Telegram sie angenommen hat.
+- **Nicht per Telegram:** „raus“, „Erledigt“ und die Muster-Ergebnisse („kein Interesse“, „Kunde hat bestellt“, „Kunde
+  hat Muster“) – sie buchen in Shopify.
+
+
+### Mails senden per Telegram (08.12.2026)
+
+Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster wie der Bestell-Assistent).
+
+- **Vorschlag:** `sekretaer-antwort.mjs mail --id <Frage> --datei <Text> (--antwort-auf <Gmail-ID> | --bestellung <Nr.>)`
+  (KI-Lauf `sekretaer-frage`, Wache-Freigabe). Den Empfänger bestimmt das Skript: Kopfzeilen der Mail per IMAP nur lesend
+  (`mitNurLesen` → `sucheId`; Antwort-an vor Absender, nie `@teppich-paradies.net`, nie automatische Absender) bzw. die
+  Kundenadresse aus `orders.json`. Textregeln `versandTextFehler` (`routine-wache.mjs`). Ablage
+  `sekretaer/mails/vorschlaege/M<n>.json`, exklusiv angelegt; Nummern nie wiederverwendet (`zaehler.json`). Telegram
+  zeigt die Vorschau geschwärzt mit Knöpfen `mail:<nr>:<id>:ja|nein` (die Kennung macht alte Knöpfe wirkungslos).
+- **Entscheidung:** Abholer erkennt „M3 ja/nein/nochmal/zeigen“ und die Knöpfe (`erkenneMailBefehl`, `leseMailKnopf`) und
+  legt je Entscheidung eine Datei in `sekretaer/mails/entscheidungen/` ab. „M3 kürzer“ ist kein Befehl, sondern eine
+  Frage an die KI: `vorschlag --nr M3` zeigt ihr den alten Text, `mail --ersetzt M3` legt die neue Fassung mit
+  Empfänger und Verlauf des alten an; ein neuerer Vorschlag zum selben Ziel ersetzt den alten.
+- **Senden:** nur `api.mailsNachziehen()` im Dashboard-Dienst (`watchFile` auf die Entscheidungen, sonst jede Minute):
+  `sendet` ins Journal `sekretaer/mails/journal.json`, dann SMTP (`smtp.mjs`, In-Reply-To/References), dann
+  `gesendet`. Ablehnung des Servers vor der Übergabe (`sicherNichtGesendet`) → `fehler`, „M3 ja“ versucht erneut;
+  sonst `unklar` (ebenso ein verwaistes `sendet` nach Absturz), nie automatisch erneut, nur „M3 nochmal“. `verworfen`
+  ist endgültig. Fehlertexte des Servers gehen nur geschwärzt nach Telegram. Vorschläge gelten 72 Stunden. Rückmeldung bleibt im Journal
+  offen, bis Telegram sie angenommen hat.
+
+
+### Lieferzeit angefragt (08.12.2026, #2803)
+
+Waren-Bestellungen tragen optional die Markierung „Lieferzeit angefragt“ mit Weg (`direkt`, `zu_uns`, `beide`),
+optionaler Antwort (höchstens 200 Zeichen), Zeitpunkt und Setzer. Ablage nur lokal in
+`$TP_PRIVAT_DIR/lieferzeitanfragen.json` (`operations/lib/lieferzeitanfragen.mjs`: atomar, „last write wins“ je
+Bestellung, beschädigte Datei wirft). `kundenBestellungen()` liefert je Zeile `lieferzeitAnfrage`; geschrieben wird
+nur per POST `/api/kunden/lieferzeit-anfrage` (in der `write`-Liste: Rolle „lesen“ 403). Ergänzen behält den
+ursprünglichen Zeitpunkt, damit die Tage seit der Anfrage weiterzählen. Reine Anzeige, ändert keine Ampel und
+nichts in Shopify.

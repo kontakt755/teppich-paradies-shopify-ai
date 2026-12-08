@@ -64,14 +64,14 @@ test('Weitere Dashboards: keine Adresse im Markup - die Links kommen vom Server'
   assert.ok(!/claude\.ai\/artifact|script\.google\.com/.test(html), 'keine Adresse von Werkbank oder Auftrags-App im oeffentlichen Repository');
 });
 
-test('untere Leiste am Handy: dieselben vier Arbeitswege und Mehr', () => {
+test('untere Leiste am Handy: drei Arbeitswege und Mehr (Muster bestellen seit 08.12.2026 raus)', () => {
   const direkt = [...untereLeiste.matchAll(/<a href="([^"]+)" data-nav="([^"]+)"([^>]*)>/g)];
-  assert.deepEqual(direkt.map(m => m[2]), ['kunden', 'einkauf', 'kunden', 'lexikon']);
+  assert.deepEqual(direkt.map(m => m[2]), ['kunden', 'kunden', 'lexikon']);
   assert.ok(direkt.every(m => !m[3].includes('data-nur-inhaber')));
   assert.match(direkt[0][1], /tab=bestellungen&amp;bart=ware&amp;bsort=wichtigkeit/);
-  assert.match(direkt[1][1], /tab=lieferant&amp;art=muster&amp;af=offen/);
-  assert.match(untereLeiste, /Muster bestellen/);
-  // Diese vier duerfen keinem vorenthalten sein - sonst stuende am Handy ein toter Punkt.
+  assert.match(direkt[1][1], /tab=muster/);
+  assert.doesNotMatch(untereLeiste, /Muster bestellen/);
+  // Diese drei duerfen keinem vorenthalten sein - sonst stuende am Handy ein toter Punkt.
   for (const l of links(untereLeiste)) assert.ok(!l.rest.includes('data-nur-inhaber'), `"${l.nav}" in der unteren Leiste ist dem Inhaber vorbehalten`);
   assert.match(untereLeiste, /<button type="button" id="navToggle"[^>]*aria-controls="side"/, '"Mehr" muss die Seitenleiste als Blatt oeffnen');
 });
@@ -98,7 +98,7 @@ test('Meldung laesst Klicks durch, bleibt aber ueber einem Schliess-Hintergrund 
 test('Shop-Hauptwege und zwei standardgeschlossene Bereichsgruppen', () => {
   const nav = teil('<nav class="mainnav"', '</nav>');
   const haupt = [...nav.matchAll(/<a [^>]*class="nav-haupt"[^>]*>[\s\S]*?<span>([^<]+)<\/span>/g)].map(m => m[1]);
-  assert.deepEqual(haupt, ['Heute', 'Bestellungen', 'Muster bestellen', 'Packstation', 'Lexikon']);
+  assert.deepEqual(haupt, ['Heute', 'Bestellungen', 'Packstation', 'Lexikon']);
   const gruppen = [...nav.matchAll(/<details class="nav-gruppe"([^>]*)>/g)];
   assert.equal(gruppen.length, 2);
   assert.ok(gruppen.every(m => !/\bopen\b/.test(m[1])));

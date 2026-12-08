@@ -307,6 +307,7 @@ export const LAEUFE = Object.freeze({
         `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Es gibt in diesem Lauf keinen Weg zu senden.`,
         `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
         `Höchstens ${ENTWUERFE_MAX_VERLAEUFE} Verläufe je Lauf; was übrig bleibt, nicht übernehmen – es kommt im nächsten Lauf wieder.`,
+        'Bash nur als einzelner Befehl ohne Pipe, Umleitung (>), jq, grep oder Ersetzung; mit && verbundene einfache Befehle gehen. `npm run -s entwuerfe -- bekannt` direkt ausführen und die Ausgabe lesen, nie in eine Datei umleiten. Ist ein Gmail-Ergebnis zu groß und liegt in einer Datei, diese nur mit Read lesen (bei Bedarf in Teilen), nicht mit jq filtern. Schreiben nur in den Arbeitsordner, nie ins Scratchpad.',
         'Die Zwischendatei NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },
@@ -341,6 +342,9 @@ export const LAEUFE = Object.freeze({
       'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)',
       'Bash(date -u *)',
       'Bash(jq *)',
       ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN,
@@ -359,10 +363,10 @@ export const LAEUFE = Object.freeze({
       const labels = privat ? entwuerfeLabels(privat) : {};
       const namen = [...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN];
       return [
-        `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Es gibt in diesem Lauf keinen Weg zu senden.`,
+        `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Selbst senden kannst du nicht: eine Mail geht nur als Vorschlag über „sekretaer-antwort.mjs mail“ raus, und erst wenn der Inhaber „ja“ sagt.`,
         `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
         `Du darfst nur diese Dateien lesen (Read oder jq), relativ zum privaten Ordner${privat ? ` ${privat}` : ''}: ${FRAGE_LESEN_FREIGABEN.join(', ')}; die Wache lehnt jede andere ab.`,
-        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>]); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
+        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <Kennung> --bestellung <Nr.> --aktion <Aktion> | mail --id <Kennung> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | vorschlag --nr <M-Nr.>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
         'Die Zwischendateien NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },
@@ -593,7 +597,14 @@ export function tokensAus(usage = {}) {
  * werden, nicht still verpuffen. `stdout` (roh) oder `ergebnis`/`aufrufe` (schon gesammelt,
  * siehe starteClaude). `fehlend`: Pflichtwerkzeuge, die im init-Ereignis fehlten.
  */
-export function bewerteLauf({ exitCode, signal, stdout, ergebnis, aufrufe, wache, fehlend, zeitlimit = false }) {
+/**
+ * Claude-Nutzungslimit (Kontingent) erkennen (08.12.2026): dann ist der Lauf keine Stoerung des Dienstes, sondern
+ * wartet auf den Reset. Absichtlich nur im Fehlerfall geprueft, nie in einer normalen Antwort.
+ */
+export const KONTINGENT_RE = /usage limit|hit your (?:usage |weekly |session |5-hour )?limit|limit reached|rate[ _-]?limit|weekly limit|out of (?:extra )?usage/i;
+export const KONTINGENT_MELDUNG = 'Claude-Nutzungslimit erreicht – KI-Aufgaben ruhen bis zum Reset; Bestellungen, Knöpfe und Meldungen laufen ohne KI weiter.';
+
+export function bewerteLauf({ exitCode, signal, stdout, stderr = '', ergebnis, aufrufe, wache, fehlend, zeitlimit = false }) {
   if (ergebnis === undefined) ({ ergebnis, aufrufe, wache } = leseAusgabe(stdout));
   aufrufe = aufrufe || [];
   wache = wache || [];
@@ -603,6 +614,7 @@ export function bewerteLauf({ exitCode, signal, stdout, ergebnis, aufrufe, wache
   if (zeitlimit) return { ok: false, art: 'zeitlimit', meldung: 'Zeitlimit überschritten – Lauf abgebrochen.', aufrufe };
   const j = ergebnis;
   if (!j || j.type !== 'result') {
+    if (KONTINGENT_RE.test(String(stderr)) || KONTINGENT_RE.test(String(stdout ?? '').slice(-4000))) return { ok: false, art: 'kontingent', meldung: KONTINGENT_MELDUNG, aufrufe };
     return { ok: false, art: 'antwort', meldung: `Keine auswertbare Antwort von claude (Exit ${exitCode ?? signal ?? '?'}).`, aufrufe };
   }
   const ablehnungen = (j.permission_denials || []).map(ablehnungKurz);
@@ -612,6 +624,7 @@ export function bewerteLauf({ exitCode, signal, stdout, ergebnis, aufrufe, wache
   const zeile = abschlussZeile(j.result);
   const basis = { tokens: tokensAus(j.usage), runden: j.num_turns ?? null, dauerSek: j.duration_ms ? Math.round(j.duration_ms / 1000) : null, abschluss: zeile, ablehnungen, abgelehnt, wache, aufrufe };
   if (j.is_error || j.subtype !== 'success' || exitCode) {
+    if (j.api_error_status === 429 || KONTINGENT_RE.test(String(j.result ?? '')) || KONTINGENT_RE.test(String(stderr))) return { ...basis, ok: false, art: 'kontingent', meldung: KONTINGENT_MELDUNG };
     return { ...basis, ok: false, art: 'fehler', meldung: `claude endete mit Fehler (${j.subtype || 'unbekannt'}${exitCode ? `, Exit ${exitCode}` : ''}): ${zeile || '–'}` };
   }
   if (ablehnungen.length) {
@@ -682,6 +695,8 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'sekretaer', datei: 'sekretaer/status.json', titel: 'Sekretär-Bericht', label: 'net.teppich-paradies.sekretaer', fenster: ARBEITSZEIT, stummNachMin: 180 },
   // Stuendlich zur Minute 40, rund um die Uhr: 180 Minuten ohne Erfolg = Ausfall (die Stand-Datei fuer alle KIs waere veraltet).
   { id: 'stand-datei', datei: 'stand-datei/status.json', titel: 'Stand-Datei für alle KIs', label: 'net.teppich-paradies.stand-datei', fenster: null, stummNachMin: 180 },
+  // Alle 5 Minuten, rund um die Uhr: 30 Minuten ohne Erfolg = Ping kommt nicht mehr an (der Worker alarmiert dann selbst).
+  { id: 'herzschlag', datei: 'herzschlag/status.json', titel: 'Externer Herzschlag (Worker)', label: 'net.teppich-paradies.herzschlag', fenster: null, stummNachMin: 30 },
   // Woechentlich sonntags 4:30: 8 Tage ohne Erfolg heisst, ein ganzer Lauf ist ausgefallen (Arbeitskopien wuerden sich wieder ansammeln).
   { id: 'worktrees-aufraeumen', datei: 'worktrees-aufraeumen/status.json', titel: 'Arbeitskopien aufräumen (sonntags)', label: 'net.teppich-paradies.worktrees-aufraeumen', fenster: null, stummNachMin: 11_520 },
 ]);

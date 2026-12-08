@@ -291,6 +291,23 @@ function entwurfTextFehler(e) {
 }
 
 /**
+ * Text einer Mail, die erst nach „M3 ja“ des Inhabers rausgeht (sekretaer-mail.mjs): Regeln wie beim Entwurf, aber ein
+ * Termin ist erlaubt (der Inhaber sieht jede Mail vorher in Telegram) und kein Platzhalter darf offen bleiben.
+ * @returns {string|null}
+ */
+export function versandTextFehler({ betreff, text }) {
+  const e = { subject: String(betreff ?? ''), body: String(text ?? '') };
+  const ziel = entwurfZielFehler(e);
+  if (ziel) return ziel.replace('im Entwurf', 'in der Mail');
+  if (!/^\s*Guten Tag\b/.test(e.body)) return 'Text beginnt mit „Guten Tag“';
+  if (!e.body.includes('Mit freundlichen Grüßen') || !e.body.includes('Teppich Paradies')) return 'Text endet mit Gruß und Firmensignatur';
+  if (KI_SATZ.test(e.body)) return 'keine KI-Sätze in der Mail';
+  if (BETRAEGE.some(b => b.test(e.body) || b.test(e.subject))) return 'keine Preise in der Mail (Telegram zeigt keine Beträge)';
+  if (/\[[^\]]{1,80}\]/.test(e.body) || /\[[^\]]{1,80}\]/.test(e.subject)) return 'ein Platzhalter in eckigen Klammern ist noch offen';
+  return null;
+}
+
+/**
  * Lehnt die Wache nur den Wortlaut ab, korrigiert Claude ihn laut Auftrag; das ist keine Stoerung
  * (fuer harmloseAblehnung). Empfaenger, fremde Links und alles andere bleiben eine.
  */
