@@ -31,10 +31,10 @@ test('Dienst: „M1 ja“ sendet genau einmal aus dem Firmenpostfach und meldet 
   assert.equal(mails[0].zugang.host, 'smtp.example.invalid');
   assert.deepEqual([mails[0].mail.an, mails[0].mail.betreff, mails[0].mail.von.adresse], [['kundin@kunde.example.invalid'], 'Ihre Bestellung #1285', 'kontakt@teppich-paradies.net']);
   assert.match(tg[0].text, /^✓ M1: gesendet an Kundin/);
-  merkeMailEntscheidung(u.dir, { nr: 1, aktion: 'ja', herkunft: 'tg2' });
+  assert.match(merkeMailEntscheidung(u.dir, { nr: 1, aktion: 'ja', herkunft: 'tg2' }).text, /schon gesendet/);
   await u.api.mailsNachziehen({ senden: async m => { tg.push(m); }, mailSenden: async (zugang, mail) => { mails.push({ zugang, mail }); } });
   assert.equal(mails.length, 1);
-  assert.match(tg[1].text, /schon gesendet/);
+  assert.equal(tg.length, 1);
 });
 
 test('Dienst: faellt Telegram aus, kommt die Rueckmeldung im naechsten Lauf - gesendet wird nur einmal', async () => {

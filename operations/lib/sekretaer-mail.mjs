@@ -170,6 +170,8 @@ export function erkenneMailBefehl(text) {
   if (!m) return null;
   const nr = Number(m[1]);
   const rest = (m[2] || '').trim();
+  // „M3 ja?“ ist eine Frage, keine Freigabe: mit Fragezeichen nur „zeigen“.
+  if (rest && /\?\s*$/.test(String(text))) return null;
   if (!rest || /^(?:zeigen|zeig|anzeigen|zeig nochmal|zeig mal)$/.test(rest)) return { nr, aktion: 'zeigen' };
   if (/^(?:ja|ja bitte|bitte senden|senden|absenden|abschicken|schicken|schick ab|schick|raus damit|ja senden|ok|okay)$/.test(rest)) return { nr, aktion: 'ja' };
   if (/^(?:nein|verwerfen|weg|nicht senden|löschen|loeschen|abbrechen)$/.test(rest)) return { nr, aktion: 'nein' };
@@ -198,6 +200,8 @@ export function merkeMailEntscheidung(privat, { nr, aktion, id = null, herkunft,
     return { ok: true, zeigen: true, vorschlag: v, text: vorschauText(v) };
   }
   if (!['ja', 'nein', 'nochmal'].includes(aktion)) return { ok: false, text: 'Unbekannte Entscheidung.' };
+  if (stand?.status === 'gesendet') return { ok: false, text: `${v.kennung} ist schon gesendet – nichts erneut gesendet.` };
+  if (stand?.status === 'verworfen') return { ok: false, text: `${v.kennung} ist verworfen – nichts gesendet. Für eine neue Fassung einfach neu anfragen.` };
   if (!herkunft || !/^[A-Za-z0-9_-]{1,80}$/.test(herkunft)) throw new Error('Herkunft fehlt oder ist ungültig');
   const neu = legeExklusivAn(path.join(entscheidungenDir(privat), `e-${herkunft}.json`), { id: `e-${herkunft}`, nr, vorschlagId: v.id, aktion, eingang: jetzt.toISOString() });
   const text = aktion === 'nein' ? `${v.kennung}: wird verworfen.` : `${v.kennung}: wird gesendet – die Bestätigung kommt gleich.`;
@@ -223,14 +227,15 @@ function leseEntscheidungen(privat) {
   }).filter(Boolean).sort((a, b) => String(a.eingang ?? '').localeCompare(String(b.eingang ?? '')) || a.id.localeCompare(b.id));
 }
 
-function ersetztDurch(privat, v) {
+function ersetztDurch(privat, v, journal) {
   let neuer = null;
   try {
     for (const n of fs.readdirSync(vorschlaegeDir(privat))) {
       const m = /^M(\d+)\.json$/.exec(n);
       if (!m || Number(m[1]) <= v.nr) continue;
       const w = leseVorschlag(privat, Number(m[1]));
-      if (w?.ziel === v.ziel && (!neuer || w.nr > neuer)) neuer = w.nr;
+      // Eine verworfene neuere Fassung ersetzt nichts - sonst waere keine der beiden mehr sendbar.
+      if (w?.ziel === v.ziel && journal?.mails?.[w.kennung]?.status !== 'verworfen' && (!neuer || w.nr > neuer)) neuer = w.nr;
     }
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return neuer;
@@ -270,7 +275,7 @@ export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(),
     else if (e.aktion === 'nochmal' && !unklar) text = `${k}: „nochmal“ gibt es nur nach einem unklaren Versand – nichts gesendet. Zum Senden: „${k} ja“.`;
     else if (jetzt.getTime() - Date.parse(v.erstellt) > GUELTIG_STUNDEN * 3_600_000) text = `${k}: älter als ${GUELTIG_STUNDEN / 24} Tage – nichts gesendet. Bitte neu anfragen.`;
     else {
-      const neuer = ersetztDurch(privat, v);
+      const neuer = ersetztDurch(privat, v, journal);
       const regel = neuer ? null : textFehler(v);
       const zug = neuer || regel ? null : zugangLesen();
       if (neuer) text = `${k}: durch ${kennung(neuer)} ersetzt – nichts gesendet. „${kennung(neuer)} ja“ sendet die neue Fassung.`;

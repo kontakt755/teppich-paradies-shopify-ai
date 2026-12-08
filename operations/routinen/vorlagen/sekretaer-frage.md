@@ -63,7 +63,8 @@ Betreff, Text und den Knöpfen „Senden“/„Verwerfen“; gesendet wird erst,
    Bestellnummer. Andere Empfänger gibt es nicht; der Empfänger kommt immer aus der Mail bzw. der Bestellung.
    Unklar, welche Mail oder welcher Kunde gemeint ist: nichts anlegen, die Kandidaten kurz nennen und nachfragen.
 2. Text mit Write in eine Datei im Arbeitsordner, z. B. `mail-<id>.txt`. Bei einer Bestellung beginnt die Datei mit der
-   Zeile „Betreff: …“, dann eine Leerzeile, dann der Text. Bei einer Antwort ist der Betreff automatisch „Re: …“.
+   Zeile „Betreff: …“, dann eine Leerzeile, dann der Text. Bei einer Antwort ist der Betreff automatisch „Re: …“; steht im
+   Original-Betreff ein Betrag, eine eigene Zeile „Betreff: Re: …“ ohne Betrag voranstellen.
    Textregeln: Anfang „Guten Tag …,“, Ende „Mit freundlichen Grüßen“ und „Teppich Paradies“; Sie-Form, kurz und freundlich;
    keine Preise, keine Links außer teppich-paradies.net, keine Platzhalter in eckigen Klammern. Termine und Fakten nur,
    wenn der Inhaber sie genannt hat oder sie belegt in den Daten stehen – nie erfinden.

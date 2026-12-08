@@ -56,6 +56,8 @@ test('SMTP: Antwort-Kopfzeilen fuer denselben Verlauf, ungueltige Verweise abgel
   assert.match(n.daten, /\r\nReferences: <z@b>\r\n <a@b>\r\n/);
   assert.doesNotMatch(baueNachricht({ von: 'kontakt@teppich-paradies.net', an: 'max@kunde.example.invalid', betreff: 'x', text: 'x' }).daten, /In-Reply-To/);
   assert.throws(() => baueNachricht({ von: 'kontakt@teppich-paradies.net', an: 'max@kunde.example.invalid', betreff: 'x', text: 'x', references: ['kaputt\r\nBcc: x@y'] }), /ungültig/);
+  const lang = Array.from({ length: 25 }, (_, i) => `<r${i}@b>`);
+  assert.match(baueNachricht({ von: 'kontakt@teppich-paradies.net', an: 'max@kunde.example.invalid', betreff: 'x', text: 'x', references: lang }).daten, /References: <r5@b>/, 'lange Ketten werden gekuerzt, nicht abgelehnt');
 });
 
 test('Textregeln fuer gesendete Mails: Termin erlaubt, Platzhalter, Preise und fremde Links nicht', () => {
@@ -75,7 +77,7 @@ test('Befehle: M3 ja/nein/nochmal/zeigen, Knopf mit Kennung; Aenderungswuensche 
   assert.equal(f('M3 nochmal'), '{"nr":3,"aktion":"nochmal"}');
   assert.equal(f('M3'), '{"nr":3,"aktion":"zeigen"}');
   assert.equal(f('M3?'), '{"nr":3,"aktion":"zeigen"}');
-  for (const t of ['M3 kürzer', 'M3 ja, aber ohne den zweiten Satz', 'Mail an Müller', 'B3 ja', '#1285 ist da']) assert.equal(erkenneMailBefehl(t), null, t);
+  for (const t of ['M3 ja?', 'M3 senden?', 'M3 kürzer', 'M3 ja, aber ohne den zweiten Satz', 'Mail an Müller', 'B3 ja', '#1285 ist da']) assert.equal(erkenneMailBefehl(t), null, t);
   assert.deepEqual(leseMailKnopf('mail:3:0a1b2c3d:ja'), { nr: 3, id: '0a1b2c3d', aktion: 'ja' });
   assert.equal(leseMailKnopf('mail:3:0a1b2c3d:nochmal'), null);
   assert.equal(leseMailKnopf('pe:1:ja'), null);
@@ -140,12 +142,13 @@ test('Senden: nach Ja genau einmal, im selben Verlauf; zweites Ja sendet nicht e
   assert.deepEqual([m.an, m.betreff, m.inReplyTo, m.von.adresse], [['max@kunde.example.invalid'], 'Re: Ihre Bestellung #1285', '<orig-2@kunde.example.invalid>', 'kontakt@teppich-paradies.net']);
   assert.match(r.ergebnisse[0].text, /M1: gesendet an Testkunde/);
   assert.deepEqual(fs.readdirSync(entscheidungenDir(privat)), []);
-  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'k2', jetzt: JETZT });
-  const r2 = await lauf(privat, s);
+  // Zweites Ja: schon der Abholer sagt „schon gesendet“ und legt nichts ab.
+  const r2 = merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'k2', jetzt: JETZT });
+  assert.match(r2.text, /schon gesendet/);
+  assert.equal((await lauf(privat, s)).ergebnisse.length, 0);
   assert.equal(s.gesendet.length, 1);
-  assert.match(r2.ergebnisse[0].text, /schon gesendet/);
-  assert.equal(offeneMailRueckmeldungen(privat).length, 2);
-  assert.equal(markiereMailGemeldet(privat, offeneMailRueckmeldungen(privat).map(e => e.id), JETZT), 2);
+  assert.equal(offeneMailRueckmeldungen(privat).length, 1);
+  assert.equal(markiereMailGemeldet(privat, offeneMailRueckmeldungen(privat).map(e => e.id), JETZT), 1);
   assert.deepEqual(offeneMailRueckmeldungen(privat), []);
   // Dieselbe Telegram-Nachricht noch einmal zugestellt: das Journal faengt sie ab.
   merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'tg1', jetzt: JETZT });
@@ -175,12 +178,21 @@ test('Senden: verworfen ist endgueltig - spaeteres Ja oder alter Knopf sendet ni
   const s = senderAttrappe(privat);
   merkeMailEntscheidung(privat, { nr: 1, aktion: 'nein', herkunft: 'a', jetzt: JETZT });
   assert.match((await lauf(privat, s)).ergebnisse[0].text, /M1: verworfen/);
-  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'b', jetzt: JETZT });
-  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', id: v.id, herkunft: 'k1', jetzt: JETZT });
+  // Liegt trotzdem ein Ja im Eingang (z. B. abgelegt, bevor „nein“ verarbeitet war), sendet der Dienst nicht.
+  fs.writeFileSync(path.join(entscheidungenDir(privat), 'e-b.json'), JSON.stringify({ id: 'e-b', nr: 1, vorschlagId: v.id, aktion: 'ja', eingang: JETZT.toISOString() }));
   const r = await lauf(privat, s);
-  assert.deepEqual(r.ergebnisse.map(e => /ist verworfen/.test(e.text)), [true, true]);
+  assert.deepEqual(r.ergebnisse.map(e => /ist verworfen/.test(e.text)), [true]);
   assert.equal(s.gesendet.length, 0);
   assert.match(merkeMailEntscheidung(privat, { nr: 1, aktion: 'zeigen' }).text, /M1 ist verworfen/);
+  assert.match(merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'c', jetzt: JETZT }).text, /ist verworfen/, 'Quittung sagt es gleich');
+  // Eine verworfene neuere Fassung ersetzt die aeltere nicht.
+  const privat2 = privatOrdner();
+  vorschlag(privat2); vorschlag(privat2);
+  const s2 = senderAttrappe(privat2);
+  merkeMailEntscheidung(privat2, { nr: 2, aktion: 'nein', herkunft: 'a', jetzt: JETZT });
+  await lauf(privat2, s2);
+  merkeMailEntscheidung(privat2, { nr: 1, aktion: 'ja', herkunft: 'b', jetzt: JETZT });
+  assert.match((await lauf(privat2, s2)).ergebnisse[0].text, /M1: gesendet/);
 });
 
 test('Senden: nach einem Absturz mitten im Versand („sendet“) nur auf „nochmal“ (Codex-Review #2838)', async () => {

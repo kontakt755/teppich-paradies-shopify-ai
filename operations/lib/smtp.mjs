@@ -75,9 +75,10 @@ function datumKopf(d) {
  */
 const NACHRICHTEN_ID = /^<[^<>\s]{3,250}>$/;
 function antwortKoepfe(inReplyTo, references) {
-  const ids = (Array.isArray(references) ? references : []).map(String).filter(x => NACHRICHTEN_ID.test(x)).slice(-20);
+  const alle = (Array.isArray(references) ? references : []).map(String);
   const zurueck = inReplyTo && NACHRICHTEN_ID.test(String(inReplyTo)) ? String(inReplyTo) : null;
-  if ((inReplyTo && !zurueck) || ids.length !== (Array.isArray(references) ? references.length : 0)) throw new SmtpFehler('Verweis auf die Ursprungsmail ungültig', { schritt: 'nachricht' });
+  const ids = alle.filter(x => NACHRICHTEN_ID.test(x)).slice(-20);
+  if ((inReplyTo && !zurueck) || alle.some(x => !NACHRICHTEN_ID.test(x))) throw new SmtpFehler('Verweis auf die Ursprungsmail ungültig', { schritt: 'nachricht' });
   return [...(zurueck ? [`In-Reply-To: ${zurueck}`] : []), ...(ids.length ? [`References: ${ids.join('\r\n ')}`] : [])];
 }
 
