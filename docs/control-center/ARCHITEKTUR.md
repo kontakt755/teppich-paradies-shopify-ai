@@ -3996,3 +3996,13 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
   `veraltet`) und liefert `{ heute, wartet, gebucht }`; Zeilen ohne Namen und Adressen („V3 · #1271 · 2 Rollen 4 m ·
   Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit“). `formatiereVersandBericht` baut die Textzeilen für das Bündel.
 
+
+### Lieferzeit angefragt (08.12.2026, #2803)
+
+Waren-Bestellungen tragen optional die Markierung „Lieferzeit angefragt“ mit Weg (`direkt`, `zu_uns`, `beide`),
+optionaler Antwort (höchstens 200 Zeichen), Zeitpunkt und Setzer. Ablage nur lokal in
+`$TP_PRIVAT_DIR/lieferzeitanfragen.json` (`operations/lib/lieferzeitanfragen.mjs`: atomar, „last write wins“ je
+Bestellung, beschädigte Datei wirft). `kundenBestellungen()` liefert je Zeile `lieferzeitAnfrage`; geschrieben wird
+nur per POST `/api/kunden/lieferzeit-anfrage` (in der `write`-Liste: Rolle „lesen“ 403). Ergänzen behält den
+ursprünglichen Zeitpunkt, damit die Tage seit der Anfrage weiterzählen. Reine Anzeige, ändert keine Ampel und
+nichts in Shopify.
