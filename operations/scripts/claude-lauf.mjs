@@ -42,6 +42,7 @@ import { entwurfNurTextAbgelehnt, frageBashHarmlos, gescheitertSeit, liesSpuren,
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
 import { musterAbsagenLauf } from './muster-absagen.mjs';
 import { musterEntwurfLauf } from './muster-entwurf.mjs';
+import { laufzettelAusPostfach } from './laufzettel.mjs';
 import { bekannt as entwuerfeBekannt, zeilenSeit as messungSeit } from '../lib/postfach-entwuerfe.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
@@ -350,6 +351,12 @@ async function postfachLauf(a, o, deps) {
       aus(`${jetzt.toISOString()} muster-entwurf: ${r.meldung}`);
       if (r.angelegt || r.erledigt || r.vonHand?.length) melde('Muster-Absagen', r.meldung);
     } catch (e) { aus(`${jetzt.toISOString()} muster-entwurf: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
+    // Laufzettel je Laden-Auftrag ohne KI (operations/lib/laufzettel.mjs): AB oder Kalendertermin -> PDF an verkauf@.
+    try {
+      const r = await (deps.laufzettel || laufzettelAusPostfach)({ privat, jetzt });
+      aus(`${jetzt.toISOString()} laufzettel: ${r.meldung}`);
+      if ((r.aktiv && r.neu?.length) || r.fehler?.length) melde('Laufzettel', r.meldung);
+    } catch (e) { aus(`${jetzt.toISOString()} laufzettel: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
   }
   if (a.trocken) {
     aus('Muster-Absagen: vor den Teilen per IMAP Lieferanten-Mails mit „Muster“ lesen, Absagen als „vom Lieferanten gemeldet“ eintragen, Label setzen (npm run muster:absagen -- --trocken zeigt sie)');
