@@ -39,6 +39,14 @@
     z-index: 3;
   }
 
+  /* Rabatt-Plakette rechts oben (product-badges--top-right) sass auf dem Herz und
+     verdeckte dessen obere Haelfte. Sie rueckt links neben das Herz (8 px Rand +
+     44 px Herz + 6 px Luft) und steht mittig zur Herzhoehe; nichts wird verdeckt. */
+  .product-card__content:has(> .tp-merken-karte) .product-badges--top-right {
+    top: 19px;
+    right: 58px;
+  }
+
   .tp-merken {
     display: inline-flex;
     align-items: center;
