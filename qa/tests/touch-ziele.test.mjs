@@ -215,3 +215,28 @@ test('Ziel in content-visibility:auto weit unter dem Fold wird gemessen (30x30),
   assert.equal(r.length, 1);
   assert.deepEqual([r[0].width, r[0].height], [30, 30]);
 });
+
+async function imContainer(knopf) {
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0}main{display:block;padding:600px 0 2000px}#c{height:300px;overflow:auto;margin-left:20px;width:200px}.in{height:2000px;position:relative}button{display:block;padding:0;border:0;position:absolute;bottom:0;left:20px;${knopf}}</style><main><div id="c"><div class="in"><button>x</button></div></div></main>`);
+    await page.evaluate(() => { document.getElementById('c').scrollTop = 120; window.scrollTo({ top: 200, behavior: 'instant' }); });
+    const r = await page.evaluate(collectSmallTouchTargets);
+    const after = await page.evaluate(() => [document.getElementById('c').scrollTop, window.scrollY]);
+    return { r, after };
+  } finally { await browser.close(); }
+}
+
+test('44x44-Knopf unten in 2000 px hohem Inhalt eines 300-px-Ueberlaufcontainers besteht; Scrollpositionen danach exakt wie vorher', { skip }, async () => {
+  const { r, after } = await imContainer('width:44px;height:44px');
+  assert.deepEqual(r, []);
+  assert.deepEqual(after, [120, 200]);
+});
+
+test('Derselbe Aufbau mit 24x24-Knopf meldet 24x24', { skip }, async () => {
+  const { r, after } = await imContainer('width:24px;height:24px');
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [24, 24]);
+  assert.deepEqual(after, [120, 200]);
+});

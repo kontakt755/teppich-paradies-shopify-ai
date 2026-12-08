@@ -24,16 +24,13 @@ export function collectSmallTouchTargets() {
     for (let parent = element.parentElement; parent; parent = parent.parentElement) {
       // Inhalt eines geschlossenen details ist nicht bedienbar; nur dessen eigenes summary ist es.
       if (parent.tagName === 'DETAILS' && !parent.open && !(element.tagName === 'SUMMARY' && element.parentElement === parent)) return false;
-      // Von einem Eltern-Ueberlauf (hidden/clip/scroll) vollstaendig abgeschnitten: nicht sichtbar. Das ist nur die
-      // Sichtbarkeitsregel (keine Schnittflaeche), die Groessenentscheidung bleibt beim Raster-Hit-Test.
+      // Von einem Eltern-Ueberlauf hidden/clip vollstaendig abgeschnitten: nicht sichtbar und nicht erreichbar (scroll/auto
+      // dagegen ist per Wischen erreichbar und wird gemessen). Reine Sichtbarkeitsregel, die Groessenentscheidung bleibt beim Raster.
       if (parent.getBoundingClientRect) {
         const style = getComputedStyle(parent);
-        if ((style.overflowX && style.overflowX !== 'visible') || (style.overflowY && style.overflowY !== 'visible')) {
-          const box = parent.getBoundingClientRect();
-          const clippedX = style.overflowX && style.overflowX !== 'visible' && (rect.right <= box.left || rect.left >= box.right);
-          const clippedY = style.overflowY && style.overflowY !== 'visible' && (rect.bottom <= box.top || rect.top >= box.bottom);
-          if (clippedX || clippedY) return false;
-        }
+        const clips = value => value === 'hidden' || value === 'clip';
+        const box = parent.getBoundingClientRect();
+        if ((clips(style.overflowX) && (rect.right <= box.left || rect.left >= box.right)) || (clips(style.overflowY) && (rect.bottom <= box.top || rect.top >= box.bottom))) return false;
       }
     }
     return true;
@@ -64,16 +61,7 @@ export function collectSmallTouchTargets() {
   };
 
   // Treffbare Flaeche eines Ziels: { adequate, width, height } oder null, wenn kein Punkt treffbar ist.
-  const size = (candidate, control) => {
-    // scrollIntoView macht auch Inhalte mit content-visibility:auto sofort trefferfaehig (reines window.scrollBy nicht,
-    // Karten waeren dann nicht treffbar). Verschobene Ueberlauf-Container (overflow:hidden laesst sich per Skript scrollen)
-    // werden danach auf ihre Ausgangsposition zurueckgesetzt, nur das Fenster bleibt zentriert.
-    const scrolled = [];
-    for (let parent = candidate.parentElement; parent && parent !== document.body && parent !== document.documentElement; parent = parent.parentElement) {
-      if (parent.scrollTop || parent.scrollLeft || parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth) scrolled.push([parent, parent.scrollLeft, parent.scrollTop]);
-    }
-    if (candidate.scrollIntoView) candidate.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-    for (const [parent, left, top] of scrolled) { parent.scrollLeft = left; parent.scrollTop = top; }
+  const measureArea = (candidate, control) => {
     const rect = candidate.getBoundingClientRect();
     const hits = (x, y) => {
       if (x < 0 || y < 0 || x >= viewportWidth || y >= viewportHeight) return false;
@@ -139,6 +127,22 @@ export function collectSmallTouchTargets() {
       if (filled >= 0.85 * need * need) { adequate = true; break; }
     }
     return { adequate, width: bestWidth * step, height: bestHeight * step };
+  };
+
+  // Reihenfolge: (1) Ausgangszustand der Ueberlauf-Vorfahren merken, (2) Ziel per scrollIntoView sichtbar machen
+  // (macht auch content-visibility:auto-Inhalte trefferfaehig), (3) MESSEN, solange es sichtbar ist,
+  // (4) erst danach die Container zuruecksetzen (instant, auch im Fehlerfall). Das Fenster setzt der aeussere finally zurueck.
+  const size = (candidate, control) => {
+    const scrolled = [];
+    for (let parent = candidate.parentElement; parent && parent !== document.body && parent !== document.documentElement; parent = parent.parentElement) {
+      if (parent.scrollTop || parent.scrollLeft || parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth) scrolled.push([parent, parent.scrollLeft, parent.scrollTop]);
+    }
+    try {
+      if (candidate.scrollIntoView) candidate.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      return measureArea(candidate, control);
+    } finally {
+      for (const [parent, left, top] of scrolled) parent.scrollTo ? parent.scrollTo({ left, top, behavior: 'instant' }) : (parent.scrollLeft = left, parent.scrollTop = top);
+    }
   };
 
   try {
