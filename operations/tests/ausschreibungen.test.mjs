@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, imUmkreis, bereinigen, neuSeit, behalteVorherige } from '../lib/ausschreibungen.mjs';
+import { tedAbfrage, ausTed, ausOcds, ausRss, ausBundHtml, ausDtvp, imUmkreis, bereinigen, neuSeit, behalteVorherige } from '../lib/ausschreibungen.mjs';
 
 // Nur erfundene Daten.
 const release = (cpv, region, titel = 'Bodenbelag Kita') => ({
@@ -179,4 +179,30 @@ test('behalteVorherige: Treffer einer ausgefallenen Quelle bleiben stehen und ko
   const lauf = [vorher[1], vorher[4]];
   const treffer = bereinigen([...lauf, ...behalteVorherige(vorher, [ausfaelle[0]])], '2026-12-07');
   assert.deepEqual(neuSeit(treffer, vorher), []);
+});
+
+// Aufbau der Suchseite von service.bund.de (Stand 12/2026), Daten erfunden.
+const bundEintrag = (uid, titel, stelle, ort, frist) => `
+<li class="results-list__item"><div class="results-list__content"><h3 class="results-list__title">
+<a href="/ausschreibungen/ausschreibungen-detail?tx_tenders_tenders%5Baction%5D=tenderShow&amp;tx_tenders_tenders%5Bcontroller%5D=Tender&amp;tx_tenders_tenders%5BtenderUid%5D=${uid}&amp;cHash=abc">${titel}</a></h3>
+<p class="results-list__meta results-list__meta--provider">${stelle}</p>
+<ul class="results-list__meta-list">
+<li class="results-list__meta"><span class="results-list__meta-label">Vergabeart:</span> VOB </li>
+<li class="results-list__meta"><span class="results-list__meta-label">Ort:</span> ${ort} </li></ul></div>
+<div class="results-list__aside"><span class="results-list__deadline"><span class="results-list__meta-label">Angebotsfrist:</span> ${frist} </span></div></li>`;
+
+test('service.bund.de-Trefferliste: Boden-Titel im Umkreis mit Frist, Rest faellt weg', () => {
+  const html = `<ul>${[
+    bundEintrag(1, 'Bodenbelagsarbeiten Rathaus', 'Stadt Beispielhausen', '16515 Oranienburg', '15.12.2026'),
+    bundEintrag(2, 'Parkett Schule', 'Gemeinde Weitweg', '66629 Freisen', '12.10.2026'),
+    bundEintrag(3, 'Baureinigung Neubau', 'Amt Nah', '16515 Oranienburg', '20.12.2026'),
+  ].join('')}</ul>`;
+  const { treffer, anzahl } = ausBundHtml(html);
+  assert.equal(anzahl, 3);
+  assert.equal(treffer.length, 1);
+  const [t] = treffer;
+  assert.deepEqual([t.quelle, t.titel, t.auftraggeber, t.ort, t.frist, t.verfahren],
+    ['service.bund.de', 'Bodenbelagsarbeiten Rathaus', 'Stadt Beispielhausen', '16515 Oranienburg', '2026-12-15', 'VOB']);
+  assert.match(t.link, /^https:\/\/service\.bund\.de\/ausschreibungen\/ausschreibungen-detail\?.*tenderUid%5D=1$/);
+  assert.deepEqual(ausBundHtml('<html>nichts</html>'), { treffer: [], anzahl: 0 });
 });

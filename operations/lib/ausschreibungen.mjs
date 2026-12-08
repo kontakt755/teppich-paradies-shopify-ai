@@ -153,6 +153,42 @@ export function ausRss(xml, quelle) {
 }
 
 /**
+ * Trefferliste der Suche von service.bund.de (HTML, seit 12/2026; RSS ist abgeschaltet) -> Treffer.
+ * Je Eintrag Titel + Link, Vergabestelle, "Ort: <PLZ> <Ort>", "Angebotsfrist: TT.MM.JJJJ".
+ * Titel mit Boden-Suchwort und PLZ im Umkreis zaehlen; abgelaufene Fristen sortiert bereinigen() aus.
+ * `anzahl`: Eintraege der Seite (0 = Ende der Liste, nicht weiterblaettern).
+ */
+export function ausBundHtml(html, quelle = 'service.bund.de') {
+  const treffer = [];
+  let anzahl = 0;
+  for (const roh of String(html || '').split('results-list__item').slice(1)) {
+    const a = roh.match(/<a href="([^"]*tenderUid[^"]*)"[^>]*>([\s\S]*?)<\/a>/);
+    if (!a) continue;
+    anzahl++;
+    const titel = klartext(a[2]);
+    const meta = name => klartext(roh.match(new RegExp(`${name}:</span>([\\s\\S]*?)</(?:li|span)>`))?.[1]);
+    const ort = meta('Ort');
+    const plz = plzAus(ort);
+    if (!BODEN.test(titel) || !imUmkreis('', plz)) continue;
+    const uid = a[1].match(/tenderUid%5D=(\d+)/)?.[1];
+    const link = uid ? `https://service.bund.de/ausschreibungen/ausschreibungen-detail?tx_tenders_tenders%5Baction%5D=tenderShow&tx_tenders_tenders%5Bcontroller%5D=Tender&tx_tenders_tenders%5BtenderUid%5D=${uid}` : '';
+    treffer.push({
+      quelle,
+      id: link || `${quelle}|${titel}`,
+      titel,
+      auftraggeber: klartext(roh.match(/results-list__meta--provider">([\s\S]*?)<\/p>/)?.[1]),
+      ort,
+      frist: isoTag(meta('Angebotsfrist')),
+      link: sichereUrl(link),
+      verfahren: meta('Vergabeart'),
+      wert: null,
+      umfang: '',
+    });
+  }
+  return { treffer, anzahl };
+}
+
+/**
  * shortcut: dtvp.de nennt in der Liste keinen Ort (Details erst nach Anmeldung) - Berlin/Brandenburg nur am
  * Namen in Titel oder Vergabestelle. Vergabestellen ohne Ortsnamen fallen durch; genauer erst mit der
  * Umkreissuche von DTVP, die ein Konto oder die Sitzung eines Browsers braucht.
