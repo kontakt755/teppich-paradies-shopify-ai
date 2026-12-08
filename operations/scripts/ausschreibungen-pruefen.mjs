@@ -2,7 +2,7 @@
 /**
  * Ausschreibungen Bodenbelag bis 50 km um Oranienburg (woechentlich, Vorschlag: montags 4:30):
  *
- *   npm run ausschreibungen:pruefen                 # TED + letzte 7 Tagesexporte + RSS bund.de/Berlin + Liste dtvp.de
+ *   npm run ausschreibungen:pruefen                 # TED + letzte 7 Tagesexporte + bund.de (HTML-Suche)/Berlin-RSS + Liste dtvp.de
  *   npm run ausschreibungen:pruefen -- --tage 14    # weiter zurueck
  *
  * Nur lesende Abrufe ohne Konto. Schreibt $TP_PRIVAT_DIR/ausschreibungen/status.json;
@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, bereinigen, neuSeit, behalteVorherige } from '../lib/ausschreibungen.mjs';
+import { tedAbfrage, ausTed, ausOcds, ausRss, ausBundHtml, ausDtvp, bereinigen, neuSeit, behalteVorherige } from '../lib/ausschreibungen.mjs';
 import { fileURLToPath } from 'node:url';
 import { merkeNachtraege } from '../lib/ausschreibung-nachtraege.mjs';
 import { paketNachSuchlauf } from '../lib/ausschreibung-paket.mjs';
@@ -29,8 +29,10 @@ import { pruefeAlle as eignungAlle } from '../lib/ausschreibung-eignung.mjs';
 
 const TED = 'https://api.ted.europa.eu/v3/notices/search';
 const EXPORT = 'https://oeffentlichevergabe.de/api/notice-exports';
-// Die Suche von service.bund.de kennt nur ganze Woerter: je Suchwort ein Feed (alle offenen, neueste 100).
-const BUND = wort => `https://www.service.bund.de/Content/DE/Ausschreibungen/Suche/Formular.html?nn=4641482&resultsPerPage=100&templateQueryString=${encodeURIComponent(wort)}&sortOrder=dateOfIssue_dt+desc&jobsrss=true`;
+// Die Suche von service.bund.de kennt nur ganze Woerter: je Suchwort ein Abruf, neueste zuerst, 10 je Seite.
+// Ortsfilter der Seite liefert fuer Oranienburg 0 Treffer, deshalb ohne Ort abfragen und selbst nach PLZ filtern.
+const BUND = (wort, seite) => `https://service.bund.de/ausschreibungen?tx_solr%5Bq%5D=${encodeURIComponent(wort)}&tx_solr%5Bsort%5D=created+desc&tx_solr%5Bpage%5D=${seite}`;
+const BUND_SEITEN = 3;
 const BUND_WOERTER = ['Bodenbelagsarbeiten', 'Bodenbelagarbeiten', 'Bodenbelag', 'Bodenbeläge', 'Bodenlegerarbeiten', 'Teppichboden', 'Linoleum', 'Parkett'];
 // berlin.de verlangt von Robotern eine eindeutige Kennung; service.bund.de setzt Crawl-delay 30.
 const KENNUNG = 'ausschreibungssuche-bodenbelag/1.0';
@@ -67,6 +69,20 @@ function holeRss(url, quelle) {
   const xml = execFileSync('curl', ['-s', '-f', '-L', '-m', '20', '--retry', '1', '-A', KENNUNG, url], { encoding: 'utf8', maxBuffer: 20e6 });
   if (!xml.includes('<rss')) throw new Error('kein RSS in der Antwort');
   return ausRss(xml, quelle);
+}
+
+/** service.bund.de je Suchwort bis BUND_SEITEN Seiten, mit Crawl-Pause (30 s) zwischen allen Abrufen. */
+function holeBund(wort, erster) {
+  const treffer = [];
+  for (let seite = 1; seite <= BUND_SEITEN; seite++) {
+    if (!erster || seite > 1) warte(30000);
+    const html = execFileSync('curl', ['-s', '-f', '-L', '-m', '20', '--retry', '1', '-A', KENNUNG, BUND(wort, seite)], { encoding: 'utf8', maxBuffer: 20e6 });
+    if (!html.includes('results-list') && seite === 1) throw new Error('keine Trefferliste in der Antwort');
+    const teil = ausBundHtml(html);
+    treffer.push(...teil.treffer);
+    if (teil.anzahl < 10) break;
+  }
+  return treffer;
 }
 
 /** dtvp.de seitenweise bis `abTag` zurueck (rund 3 Seiten je Woche), mit Pause zwischen den Abrufen. */
@@ -125,8 +141,7 @@ export async function main(argv = process.argv.slice(2)) {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   for (const [i, w] of BUND_WOERTER.entries()) {
-    if (i) warte(30000);
-    try { treffer.push(...holeRss(BUND(w), 'service.bund.de')); } catch (e) { ausfaelle.push({ quelle: `service.bund.de ${w}`, grund: e.message.slice(0, 200) }); }
+    try { treffer.push(...holeBund(w, i === 0)); } catch (e) { ausfaelle.push({ quelle: `service.bund.de ${w}`, grund: e.message.slice(0, 200) }); }
   }
   try { treffer.push(...holeRss(BERLIN, 'berlin.de')); } catch (e) { ausfaelle.push({ quelle: 'berlin.de', grund: e.message.slice(0, 200) }); }
   // Nach den anderen Quellen: ein Doppel ergaenzt dort nur, was fehlt (die Exporte nennen keine Frist, dtvp.de schon).
