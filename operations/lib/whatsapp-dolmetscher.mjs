@@ -291,7 +291,7 @@ export const VORLAGEN = {
     beispiel: ['Mert', 'Paul', 'Bitte morgen (Mi 09.12.) 2 Rollen Teppichboden beim Großhandel abholen, für #1290.', "Paul'dan", 'Lütfen yarın (Çarşamba 09.12.) toptancıdan 2 rulo halıfleks al, #1290 için.'],
   },
   [VORLAGE_ANTWORT]: {
-    text: 'Antwort von {{1}} zu Ihrem Auftrag: {{2}}',
+    text: 'Antwort von {{1}} zu Ihrem Auftrag: {{2}} (übersetzt, Teppich Paradies)',
     beispiel: ['Mert', 'Ich hole die Ware morgen um 9 Uhr ab.'],
   },
 };

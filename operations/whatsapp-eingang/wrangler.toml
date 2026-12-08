@@ -12,4 +12,4 @@ enabled = false
 [[d1_databases]]
 binding = "DB"
 database_name = "tp-whatsapp-eingang"
-database_id = "NOCH_ANLEGEN"
+database_id = "10714b48-f08e-4849-8663-013e4b19e67d"
