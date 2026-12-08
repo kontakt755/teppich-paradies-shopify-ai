@@ -21,6 +21,7 @@ import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { musterAutomatikLauf, musterAutomatikAnzeige } from '../operations/lib/muster-bestellautomatik.mjs';
 import { zuschnittBittenLauf } from '../operations/lib/zuschnitt-bitte.mjs';
+import { kundenFragenLauf } from '../operations/lib/kunden-fragen-mail.mjs';
 import { vorbereitungStand } from '../operations/lib/bestellvorbereitung.mjs';
 import { arbeitsstand } from '../operations/lib/arbeitsstand.mjs';
 import { routinenStand } from '../operations/lib/routinen.mjs';
@@ -1350,6 +1351,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
   let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
+  let kundenFragenLaeuft = null; // Tagesmail "Kunden nach Produkt fragen": nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   let versandVorbereitungLauf = null; // Versand vorbereiten: ein Lauf zur Zeit (Befehle, Schnappschuss, Entwuerfe)
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
@@ -3429,6 +3431,17 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         },
       }).finally(() => { zuschnittBitteLauf = null; });
       return zuschnittBitteLauf;
+    },
+
+    /**
+     * Kunden nach Produkt fragen (operations/lib/kunden-fragen-mail.mjs): werktags einmal die Tagesliste (2 bis 5 Kunden)
+     * als interne Mail an das Laden-Postfach. Ohne Schalter (sekretaer/kunden-fragen.json) nur vorbereitet.
+     */
+    kundenFragenMail({ senden = smtpSenden } = {}) {
+      if (kundenFragenLaeuft) return Promise.resolve({ status: 'laeuft' });
+      kundenFragenLaeuft = kundenFragenLauf({ dir: privatDirPath || privatDir(), jetzt: now(), senden, holeListe: () => this.kundenMusterAnrufe() })
+        .finally(() => { kundenFragenLaeuft = null; });
+      return kundenFragenLaeuft;
     },
 
     async musterBestellungenAutomatisch({ probe = false, senden = smtpSenden } = {}) {

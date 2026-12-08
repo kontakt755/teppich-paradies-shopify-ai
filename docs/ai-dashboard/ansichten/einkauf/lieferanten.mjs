@@ -7,7 +7,6 @@
  * nichts gesendet. Gezaehlt wird aus dem Stand im Browser (lib/einkauf-lieferanten.mjs),
  * damit Zahl und Liste nach einem Klick sofort zusammenpassen.
  */
-import { belegStandText } from './belege.mjs';
 import {
   lieferantenKarten, karteImFilter, ueberfaelligText, hauptAktion, bestellwegText, feldKlartext,
   telLink, verlauf, lieferzeiten, SCHWELLEN_STANDARD, gmailLink, afNorm } from '../../lib/einkauf-lieferanten.mjs';
@@ -201,7 +200,6 @@ function wareZeile(x, namen) {
       ${wer ? `<div class="s lf-wer">${esc(wer)}</div>` : ''}
       ${lw ? `<div class="s">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` ${esc(p.lagerHinweis)}` : ''}</div>` : p.istMuster && musterwegPlakette(musterwegVon(p, x.eintrag)) ? `<div class="s">${musterwegPlakette(musterwegVon(p, x.eintrag))}</div>` : ''}
       ${kettler ? `<div class="s lf-kettler">${abholort ? `Abholung: ${esc(abholort)} – abholen und zum Kettler bringen, nach dem Ketteln dort abholen` : 'Geht zum Kettler – nach dem Ketteln dort abholen'}</div>` : ''}
-      ${belegZeile(x.eintrag?.status, p.orderId, p.lieferant)}
       ${lieferantenZeile(p, x.eintrag)}
       ${block.length ? `<div class="lf-grund">${esc(block.join(' · '))}</div>` : ''}
     </div><div class="lf-posten-rechts">${warteChip(x)}${knopf}</div></li>`;
@@ -215,15 +213,7 @@ function musterZeile(g, namen, { herkunft = false } = {}) {
       <div class="t">${esc(wer || 'Kunde unbekannt')}</div>
       <div class="s">${esc(musterText(g.positionen))}</div>
       ${woher ? `<div class="s lf-wer">${esc(woher)}</div>` : ''}
-      ${belegZeile(g.eintraege?.[0]?.eintrag?.status, g.orderId, g.positionen[0]?.lieferant)}
     </div><div class="lf-posten-rechts"><span class="lf-anzahl">${esc(plural(g.positionen.length, 'Muster', 'Muster'))}</span>${warteChip(g)}${musterSchrittKnopf(g.positionen, { klasse: 'btn btn-sm lf-zeilenknopf' })}</div></li>`;
-}
-
-/** Beleg vom Lieferanten (Postfach) an bestellten und eingetroffenen Posten: "AB 14.10. · LS 16.10.". */
-function belegZeile(status, orderId, lieferant) {
-  if (!['bestellt', 'geliefert'].includes(status) || !orderId || !lieferant) return '';
-  const text = belegStandText(orderId, lieferant);
-  return text ? `<div class="s lf-beleg"><a href="#/einkauf?tab=belege&amp;blf=beleg" title="Beleg vom Lieferanten aus dem Postfach">${esc(text)}</a></div>` : '';
 }
 
 /** Ueberschrift einer Stufe: "Ware bestellen 3", darunter ein Satz, rechts der Knopf. */

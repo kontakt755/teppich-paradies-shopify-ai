@@ -255,3 +255,63 @@ export function musterAnrufliste(zeilen = [], eintraege = {}, { jetzt = new Date
   ergebnis.erledigt.sort((a, b) => String(b.aktualisiertAm).localeCompare(String(a.aktualisiertAm)));
   return ergebnis;
 }
+
+/**
+ * Tagesliste "Heute fragen" (Inhaber 08.12.2026): Wir haben das Nachfragen nie aktiv betrieben - statt einer langen
+ * Liste bekommt der Laden jeden Tag 2 bis 5 Kunden, morgens per Mail (operations/lib/kunden-fragen-mail.mjs) und hier
+ * zum Abhaken. Ohne eigene Ablage: wer heute schon ein Ergebnis bekam, bleibt als "erledigt" stehen, die freien
+ * Plaetze fuellen die naechsten Offenen. So zeigen Mail und Dashboard dieselben Kunden, auch nach einem Neustart.
+ */
+export const FRAGEN_JE_TAG = 5;
+export const FRAGEN_MINDESTENS = 2;
+
+/** Reihenfolge der Offenen: Rueckrufwunsch, dann anrufbar, dann wieder faellig, dann die frischesten Muster. */
+const fragenVorrang = (a, b) => Number(b.rueckrufWunsch) - Number(a.rueckrufWunsch)
+  || Number(Boolean(b.telefon)) - Number(Boolean(a.telefon))
+  || Number(Boolean(b.wiedervorlage)) - Number(Boolean(a.wiedervorlage))
+  || a.tage - b.tage
+  || String(a.schluessel).localeCompare(String(b.schluessel));
+
+/** Hat diese Zeile heute (Ortszeit) einen Eintrag bekommen? */
+export function heuteGefragt(zeile, jetzt = new Date()) {
+  const tag = heuteTag(jetzt);
+  return (zeile?.verlauf || []).some(v => v?.am && heuteTag(new Date(v.am)) === tag);
+}
+
+/**
+ * @param {object} liste  Ergebnis von musterAnrufliste()
+ * @returns {{ datum: string, zeilen: object[], erledigt: number, offen: number }}
+ *   zeilen: heute schon Gefragte (erledigtHeute: true) zuerst, dann die offenen Plaetze bis `anzahl`.
+ */
+export function heuteFragen(liste, { jetzt = new Date(), anzahl = FRAGEN_JE_TAG } = {}) {
+  const n = Math.min(FRAGEN_JE_TAG, Math.max(FRAGEN_MINDESTENS, Number(anzahl) || FRAGEN_JE_TAG));
+  const alle = ['anrufen', 'gesperrt', 'ohneNummer', 'spaeter', 'erledigt'].flatMap(k => liste?.[k] || []);
+  const erledigt = alle.filter(z => heuteGefragt(z, jetzt)).map(z => ({ ...z, erledigtHeute: true }));
+  const schon = new Set(erledigt.map(z => z.schluessel));
+  const offen = ['anrufen', 'gesperrt', 'ohneNummer'].flatMap(k => liste?.[k] || [])
+    .filter(z => !schon.has(z.schluessel)).sort(fragenVorrang)
+    .slice(0, Math.max(0, n - erledigt.length));
+  return { datum: heuteTag(jetzt), zeilen: [...erledigt, ...offen], erledigt: erledigt.length, offen: offen.length };
+}
+
+const suchform = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
+
+/**
+ * Suche nach Bestellnummer ("1234", "#1234") oder Name ("Vanessa Schulze", "schulze vanessa") ueber alle Zeilen der
+ * Liste - auch Spaeter und Abgeschlossen, damit sich ein Ergebnis nachtragen oder korrigieren laesst.
+ */
+export function sucheFragen(liste, q) {
+  const roh = String(q || '').trim();
+  if (roh.length < 2) return [];
+  const alle = ['anrufen', 'gesperrt', 'ohneNummer', 'spaeter', 'erledigt'].flatMap(k => liste?.[k] || []);
+  const nummer = roh.replace(/^#/, '');
+  if (/^\d{3,}$/.test(nummer)) return alle.filter(z => (z.orderNames || []).some(o => String(o).replace(/\D/g, '') === nummer));
+  const woerter = suchform(roh).split(/\s+/).filter(Boolean);
+  return alle.filter((z) => {
+    const text = suchform([z.kundenname, z.email].filter(Boolean).join(' '));
+    return woerter.every(w => text.includes(w));
+  });
+}
+
+/** Die Ergebnisse fuer den Ein-Klick-Eintrag in der Tagesliste; alles andere ueber "Anderes …" (Dialog mit Notiz). */
+export const SCHNELL_ERGEBNISSE = Object.freeze(['nicht_erreicht', 'ueberlegt_noch', 'will_bestellen', 'hat_bestellt', 'gefaellt_nicht', 'zu_teuer', 'woanders_gekauft']);

@@ -1,4 +1,9 @@
 /**
+ * Seit 08.12.2026 (Inhaber: "aktiv starten") oben die Tagesliste "Heute fragen" mit 2 bis 5 Kunden
+ * (lib/muster-anrufe.mjs heuteFragen) - dieselben, die morgens per Mail an den Laden gehen -, darueber die
+ * Suche nach Name oder Bestellnummer und je Kunde das Ergebnis mit einem Klick. Die volle Liste steht
+ * eingeklappt darunter, die Nachfrage-Mails ganz unten.
+ *
  * Kunden, Reiter "Kunden nach Produkt fragen": wer seit 5 Tagen Muster hat, wird nachgefragt - am Telefon oder,
  * wenn das nicht geht, per Rueckfrage-Mail. Das Ergebnis wird angeklickt, Notizen eingetippt. Oben
  * steht die Anrufliste, darunter, welche Gruende bisher genannt wurden, und zugeklappt Vermutungen
@@ -16,7 +21,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { kundenLinkWert } from '../../lib/kunden-linkwert.mjs';
-import { ANRUF_ERGEBNISSE, ANRUF_GRUPPEN, ANRUF_NACH_TAGEN, HOECHSTENS_VERSUCHE, anrufErgebnis, anrufErgebnisText, rueckfrageLink, whatsappLink, wiedervorlageTag } from '../../lib/muster-anrufe.mjs';
+import { ANRUF_ERGEBNISSE, ANRUF_GRUPPEN, ANRUF_NACH_TAGEN, HOECHSTENS_VERSUCHE, SCHNELL_ERGEBNISSE, anrufErgebnis, anrufErgebnisText, heuteFragen, rueckfrageLink, sucheFragen, whatsappLink, wiedervorlageTag } from '../../lib/muster-anrufe.mjs';
 import { MUSTER_ALTERNATIVEN, MUSTER_VERMUTUNGEN, vermutungGenannt } from '../../lib/muster-ideen.mjs';
 import { kunden, telLink } from './gemeinsam.mjs';
 import { ensureKundenBestellungen } from './bestellungen.mjs';
@@ -32,10 +37,10 @@ export function ensureMusterAnrufe() {
   });
 }
 
-/** Zahl im Menue und am Reiter: alle, die jetzt dran sind, egal ob per Telefon oder E-Mail. */
+/** Zahl im Menue und am Reiter: wer aus der heutigen Tagesliste (2 bis 5) noch nicht gefragt ist. */
 export function musterAnrufeOffen() {
   const m = kunden.musterAnrufe;
-  return m?.verfuegbar ? m.anrufen.length + m.ohneNummer.length + m.gesperrt.length : 0;
+  return m?.verfuegbar ? heuteFragen(m).offen : 0;
 }
 
 const alleZeilen = () => {
@@ -144,27 +149,74 @@ function nachfrageMailsHtml() {
   return `<div class="nachfrage-mails">${nachfrageMailsZeile(stand, auf)}${auf ? musterNachfassenBlock(stand, { eingebettet: true }) : ''}</div>`;
 }
 
+/** Ein Klick = eingetragen. "Anderes …" oeffnet den bisherigen Dialog mit allen Ergebnissen und Notiz. */
+function schnellKnoepfe(z) {
+  if (istNurLesend()) return '';
+  const key = esc(z.schluessel);
+  return `<div class="fragen-knoepfe" role="group" aria-label="Ergebnis für ${esc(z.kundenname || z.orderNames[0])}">
+    ${SCHNELL_ERGEBNISSE.map(w => `<button type="button" class="chip" aria-pressed="${Boolean(z.erledigtHeute && z.ergebnis === w)}" data-fragen-ergebnis="${esc(w)}" data-schluessel="${key}">${esc(anrufErgebnisText(w))}</button>`).join('')}
+    <button type="button" class="chip" data-anruf-eintragen="${key}">Anderes / Notiz …</button>
+  </div>`;
+}
+
+function fragenKarte(z) {
+  const kundeHref = z.kundenSchluessel ? `#/kunden?kunde=${kundenLinkWert(z.kundenSchluessel)}` : '#/kunden?tab=bestellungen';
+  const mail = !z.telefon ? rueckfrageLink(z, state.session?.benutzer?.name || null) : null;
+  const ergebnis = z.ergebnis ? anrufErgebnisText(z.ergebnis) : null;
+  return `<li class="fragen-karte${z.erledigtHeute ? ' erledigt' : ''}">
+    <div class="fragen-kopf">
+      <span class="fragen-haken" aria-hidden="true">${z.erledigtHeute ? '✓' : ''}</span>
+      <div><div class="t"><a href="${esc(kundeHref)}">${esc(z.kundenname || z.orderNames[0])}</a> <span class="muted small mono">${esc(z.orderNames.join(', '))}</span>${z.rueckrufWunsch ? ' <span class="badge plain">Rückruf gewünscht</span>' : ''}</div>
+      ${z.muster.length ? `<div class="small">Muster: ${esc(z.muster.join(' · '))}</div>` : ''}
+      <div class="small muted">seit ${esc(plural(z.tage, 'Tag', 'Tagen'))} beim Kunden${z.versuche ? ` · ${esc(plural(z.versuche, 'Versuch', 'Versuche'))}` : ''}${z.erledigtHeute && ergebnis ? ` · <b>${esc(ergebnis)}</b>` : ''}</div></div>
+      <div class="fragen-weg">${z.telefon ? telLink(z.telefon) : mail ? `<a class="btn btn-sm" href="${esc(mail)}" title="Öffnet die fertige E-Mail im Mailprogramm. Gesendet wird erst dort.">Rückfrage-Mail</a>` : '<span class="small muted">weder Telefon noch E-Mail</span>'}</div>
+    </div>
+    ${schnellKnoepfe(z)}
+  </li>`;
+}
+
+/** Suche nach Name oder Nummer (Parameter aq), darunter die Treffer mit denselben Knoepfen. */
+function sucheHtml(m) {
+  const q = state.route.params.get('aq') || '';
+  const treffer = q ? sucheFragen(m, q) : [];
+  const ergebnis = !q ? ''
+    : treffer.length ? `<ul class="fragen-liste">${treffer.slice(0, 10).map(fragenKarte).join('')}</ul>`
+      : `<p class="small muted" role="status">„${esc(q)}“ steht nicht auf der Liste (nur Musterkunden der letzten Wochen). <a href="#/kunden?tab=suche&amp;kq=${encodeURIComponent(q)}">In allen Kunden suchen →</a></p>`;
+  return `<div class="toolbar fragen-suche"><input type="search" data-param="aq" value="${esc(q)}" aria-label="Kunde suchen: Name oder Bestellnummer" placeholder="Name oder Bestellnummer, z. B. Vanessa Schulze oder 1234"></div>${ergebnis}`;
+}
+
+function tageslisteHtml(m) {
+  const t = heuteFragen(m);
+  if (!t.zeilen.length) return emptyState('Heute ist niemand dran.', 'Neue Musterkunden erscheinen hier von selbst, 5 Tage nach dem Versand.');
+  const kopf = `<h2 class="fragen-titel">Heute fragen <span class="muted">${t.erledigt} von ${t.zeilen.length} erledigt</span></h2>
+    <p class="small muted">Frage: „Wie gefallen Ihnen die Muster – haben Sie sich schon entschieden?“ Danach das Ergebnis anklicken, fertig.</p>`;
+  return `<section class="fragen-tag" aria-label="Heute fragen">${kopf}<ul class="fragen-liste">${t.zeilen.map(fragenKarte).join('')}</ul></section>`;
+}
+
 export function viewMusterAnrufe() {
   ensureMusterAnrufe();
   const m = kunden.musterAnrufe;
   const mails = nachfrageMailsHtml();
-  if (!m && kunden.loadingMusterAnrufe) return `${mails}<div class="empty">Lade Anrufliste …</div>`;
+  if (!m && kunden.loadingMusterAnrufe) return '<div class="empty">Lade die Liste …</div>';
   if (m?.fehler) return mails + stoerungState(m, 'Die Anrufliste');
   if (!m || !m.verfuegbar) return mails + emptyState('Keine Daten verfügbar.', m?.hinweis || 'Bestellübersicht noch nicht exportiert.');
   const nichts = !m.anrufen.length && !m.ohneNummer.length && !m.gesperrt.length;
   const gruende = m.gruende?.length
     ? `<div class="anruf-gruende" aria-label="Genannte Gründe">${m.gruende.map(g => `<span class="anruf-grund"><b>${g.anzahl}</b> ${esc(g.text)}</span>`).join('')}</div>`
     : '<p class="small muted">Noch keine Gründe erfasst. Sobald Ergebnisse eingetragen sind, steht hier, warum gekauft wird oder nicht.</p>';
-  // Erst die Arbeit, dann das Nachdenken: die Anrufliste beginnt oben, die Auswertung steht darunter.
+  // Erst die Tagesarbeit (Suche, 2 bis 5 Kunden), dann der Rest eingeklappt, dann das Nachdenken.
+  const alleOffen = m.anrufen.length + m.ohneNummer.length + m.gesperrt.length;
   return `
-    ${mails}
+    ${sucheHtml(m)}
+    ${tageslisteHtml(m)}
     <p class="small muted anruf-regel">Ab ${ANRUF_NACH_TAGEN} Tagen nach Versand · erst fragen, ob es passt · nach ${HOECHSTENS_VERSUCHE}× „Nicht erreicht“ Schluss · „Möchte keine Anrufe“ gilt dauerhaft</p>
-    ${nichts ? emptyState('Gerade ist niemand dran.', 'Neue Kunden erscheinen hier von selbst.') : arbeitslisteHtml(m)}
+    ${nichts ? '' : `<details class="anruf-mehr"><summary>Alle, die dran wären (${alleOffen})</summary>${arbeitslisteHtml(m)}</details>`}
+    ${m.spaeter.length ? aufgeklappt('Später nochmal', m.spaeter) : ''}
+    ${m.erledigt.length ? aufgeklappt('Abgeschlossen', m.erledigt) : ''}
     <h3 class="anruf-titel">Warum gekauft wird oder nicht</h3>
     ${gruende}
     ${ideenHtml(m)}
-    ${m.spaeter.length ? aufgeklappt('Später nochmal', m.spaeter) : ''}
-    ${m.erledigt.length ? aufgeklappt('Abgeschlossen', m.erledigt) : ''}
+    ${mails}
   `;
 }
 
@@ -201,12 +253,7 @@ function oeffneDialog(schluessel) {
     const knopf = form.querySelector('[type=submit]');
     knopf.disabled = true;
     try {
-      const antwort = await orgSchreiben('/api/kunden/muster-anrufe', { orderIds: z.orderIds, ergebnis, notiz, wiedervorlage: String(daten.get('wiedervorlage') || '') || null });
-      if (antwort?.stand) kunden.musterAnrufe = antwort.stand;
-      // Die Zeitleiste hat sich geaendert: Bestellzeilen beim naechsten Oeffnen frisch holen.
-      kunden.bestellungen = null;
-      if (antwort?.zeitleisteFehler) toast(`Eingetragen, aber nicht in der Zeitleiste: ${antwort.zeitleisteFehler}`, 'warn', { dauer: 9000 });
-      else toast(`Eingetragen: ${(ergebnis && anrufErgebnisText(ergebnis)) || 'Notiz'}`);
+      await eintragen(z, { ergebnis, notiz, wiedervorlage: String(daten.get('wiedervorlage') || '') || null });
       $('#dialogRoot').innerHTML = '';
       render();
     } catch (err) {
@@ -216,8 +263,29 @@ function oeffneDialog(schluessel) {
   });
 }
 
+async function eintragen(z, { ergebnis, notiz = null, wiedervorlage = null }) {
+  const antwort = await orgSchreiben('/api/kunden/muster-anrufe', { orderIds: z.orderIds, ergebnis, notiz, wiedervorlage });
+  if (antwort?.stand) kunden.musterAnrufe = antwort.stand;
+  // Die Zeitleiste hat sich geaendert: Bestellzeilen beim naechsten Oeffnen frisch holen.
+  kunden.bestellungen = null;
+  if (antwort?.zeitleisteFehler) toast(`Eingetragen, aber nicht in der Zeitleiste: ${antwort.zeitleisteFehler}`, 'warn', { dauer: 9000 });
+  else toast(`Eingetragen: ${(ergebnis && anrufErgebnisText(ergebnis)) || 'Notiz'}`);
+}
+
 /** Klicks des Reiters. Gibt true zurueck, wenn der Klick damit erledigt ist. */
 export function musterAnrufeKlick(e) {
+  const schnell = e.target.closest('[data-fragen-ergebnis]');
+  if (schnell) {
+    e.preventDefault();
+    const z = alleZeilen().find(x => x.schluessel === schnell.dataset.schluessel);
+    const art = anrufErgebnis(schnell.dataset.fragenErgebnis);
+    if (!z || !art || schnell.disabled) return true;
+    schnell.disabled = true;
+    eintragen(z, { ergebnis: art.wert, wiedervorlage: art.tage ? wiedervorlageTag(art.tage) : null })
+      .then(() => render())
+      .catch((err) => { toast(`Nicht gespeichert: ${err.message}`, 'crit'); schnell.disabled = false; });
+    return true;
+  }
   const knopf = e.target.closest('[data-anruf-eintragen]');
   if (!knopf) return false;
   e.preventDefault();

@@ -992,6 +992,18 @@ steht unter „Wir sind dran“ („Muster nachfassen“), nicht mehr zugleich u
 (`werWartet(…, { nachfassen })` in `lib/todos.mjs`, die orderIds kommen aus `musterNachfassen()`). Nach
 „Erledigt – nachgefasst“ wandert er zurück zum Kunden.
 
+**Kunden nach Produkt fragen – Tagesliste und Morgenmail** (seit 2026-12-08, Inhaber: „aktiv starten“): oben im Reiter
+die Suche (Parameter `aq`, Name in beliebiger Reihenfolge ohne Akzente oder Bestellnummer mit/ohne `#`,
+`sucheFragen()`), darunter **Heute fragen** mit 2 bis 5 Kunden (`heuteFragen()` in `lib/muster-anrufe.mjs`, ohne eigene
+Ablage: wer heute schon ein Ergebnis bekam, bleibt abgehakt stehen und belegt einen Platz, die übrigen füllen die
+nächsten Offenen – Rückrufwunsch, anrufbar, wieder fällig, frischeste Muster). Je Kunde sieben Ein-Klick-Ergebnisse
+(`SCHNELL_ERGEBNISSE`, Wiedervorlage aus dem Ergebnis) und „Anderes / Notiz …“ (bisheriger Dialog). Die volle Liste
+steht eingeklappt darunter, die automatischen Nachfrage-Mails ganz unten. Menüzahl = noch offene der Tagesliste.
+Morgenmail: `operations/lib/kunden-fragen-mail.mjs`, vom Dienst alle 15 Minuten angestoßen (`kundenFragenMail()` in
+`scripts/dashboard-api.mjs`, nicht in der Prüfkopie), Mo–Fr ab 8 Uhr höchstens einmal je Tag an `an` aus
+`sekretaer/kunden-fragen.json` bzw. `verkaufAn` der Rechnungsprüfung. Ohne `"aktiv": true` nur Vorschau im Journal
+`sekretaer/kunden-fragen-mails.json`; Reservierung vor SMTP, „unklar“ wird nie wiederholt.
+
 **Kunden nach Produkt fragen** (seit 2026-11-05, im Menü direkt unter Packstation, Route `#/kunden?tab=anrufe`): Ziel ist zu erfahren, warum aus Mustern selten
 Käufe werden. `lib/muster-anrufe.mjs` rechnet aus den Bestellzeilen, wer dran ist: Muster seit mindestens
 5 Tagen beim Kunden, je Kunde eine Zeile, nicht abgeschlossen, nicht auf der Stoppliste, nicht „Möchte keine
