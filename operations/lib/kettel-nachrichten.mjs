@@ -55,24 +55,28 @@ const einfassung = (ausfuehrung = []) => {
 /**
  * Nachricht an den Abholer. null ohne Abholtag - ohne Tag aus der Auftragsbestaetigung gibt es nichts zu holen.
  * Auf der Ware steht der Name des Lieferanten, nicht unser Shopname (Benutzer 08.12.2026): deshalb nur dieser.
- * @param {{kommission:string, artikel?:string[], anzahl?:number, abholTag:string|null, lieferant:string, abholort?:string|null, kettlerName?:string|null}} q
+ * Mit Gruss, Bitte und Danke in beiden Sprachen (Benutzer 08.12.2026: sonst wirkt es unfreundlich).
+ * @param {{kommission:string, artikel?:string[], anzahl?:number, abholTag:string|null, lieferant:string, abholort?:string|null,
+ *   kettlerName?:string|null, abholerName?:string|null}} q
  */
-export function abholerNachricht({ kommission, artikel = [], anzahl = null, abholTag, lieferant, abholort = null, kettlerName = null } = {}) {
+export function abholerNachricht({ kommission, artikel = [], anzahl = null, abholTag, lieferant, abholort = null, kettlerName = null, abholerName = null } = {}) {
   if (!istTag(abholTag) || !kommission || !lieferant) return null;
   lieferant = kurzname(lieferant);
   const n = Math.max(1, Number(anzahl ?? artikel.length) || 1);
   const ort = abholort ? ` (${abholort})` : '';
   const zu = kettlerName || 'Kettler';
   const namen = artikel.filter(Boolean);
+  const an = abholerName ? ` ${abholerName}` : '';
+  const tagTr = `${kurzDatum(abholTag)} ${trVon(TAG_TR[wochentag(abholTag)])}`;
   return [
+    `Hallo${an},`,
+    `bitte bei ${lieferant}${ort} abholen ab ${abholTagDe(abholTag)} und zu ${zu} bringen. Danke!`,
+    '',
+    `Merhaba${an},`,
+    `lütfen ${tagTr} itibaren ${trVon(lieferant)} al ve ${trZu(zu)} götür. Teşekkürler!`,
+    '',
     `Kommission ${kommission}`,
     ...(namen.length ? namen : [`${n} ${n === 1 ? 'Teppich' : 'Teppiche'} / ${n} halı`]),
-    '',
-    `Abholen bei ${lieferant}${ort} ab ${abholTagDe(abholTag)}`,
-    `Dann zu ${zu} bringen.`,
-    '',
-    `${trVon(lieferant)} al${ort}, ${abholTagTr(abholTag)} itibaren.`,
-    `Sonra ${trZu(zu)} götür.`,
   ].join('\n');
 }
 

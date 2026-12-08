@@ -21,9 +21,9 @@ test('tuerkische Endungen nach Vokalharmonie', () => {
 });
 
 test('Abholer: kurz, zweisprachig, ohne Tag keine Nachricht', () => {
-  const t = abholerNachricht({ kommission: '#1001', artikel: ['Velours 090', 'Velours 091'], abholTag: '2026-12-09', lieferant: 'Kaya', kettlerName: 'Nils' });
-  assert.equal(t, "Kommission #1001\nVelours 090\nVelours 091\n\nAbholen bei Kaya ab Mi 09.12.\nDann zu Nils bringen.\n\nKaya'dan al, 09.12. Çarşamba itibaren.\nSonra Nils'e götür.");
-  assert.match(abholerNachricht({ kommission: '#1001', anzahl: 2, abholTag: '2026-12-09', lieferant: 'Kaya' }), /^Kommission #1001\n2 Teppiche \/ 2 halı\n/);
+  const t = abholerNachricht({ kommission: '#1001', artikel: ['Velours 090', 'Velours 091'], abholTag: '2026-12-09', lieferant: 'Kaya', kettlerName: 'Nils', abholerName: 'Kemal' });
+  assert.equal(t, "Hallo Kemal,\nbitte bei Kaya abholen ab Mi 09.12. und zu Nils bringen. Danke!\n\nMerhaba Kemal,\nlütfen 09.12. Çarşamba'dan itibaren Kaya'dan al ve Nils'e götür. Teşekkürler!\n\nKommission #1001\nVelours 090\nVelours 091");
+  assert.match(abholerNachricht({ kommission: '#1001', anzahl: 2, abholTag: '2026-12-10', lieferant: 'Kaya' }), /^Hallo,\n[\s\S]*10\.12\. Perşembe'den itibaren[\s\S]*\nKommission #1001\n2 Teppiche \/ 2 halı$/);
   assert.doesNotMatch(t, /Teppich nach Maß/);
   assert.equal(abholerNachricht({ kommission: '#1001', anzahl: 1, abholTag: null, lieferant: 'Kaya' }), null);
 });
@@ -56,5 +56,5 @@ test('wa.me: mit Mobilnummer direkt, sonst Kontaktauswahl', () => {
 test('Kurzname aus Klammer', () => {
   assert.equal(kurzname('Kaya (KY)'), 'KY');
   assert.equal(kurzname('Kaya'), 'Kaya');
-  assert.match(abholerNachricht({ kommission: '#1', anzahl: 1, abholTag: '2026-12-09', lieferant: 'Kaya Handel (KY)' }), /Abholen bei KY [\s\S]*KY'dan al/);
+  assert.match(abholerNachricht({ kommission: '#1', anzahl: 1, abholTag: '2026-12-09', lieferant: 'Kaya Handel (KY)' }), /bei KY abholen[\s\S]*KY'dan al/);
 });
