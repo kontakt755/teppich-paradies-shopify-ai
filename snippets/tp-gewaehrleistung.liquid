@@ -56,12 +56,20 @@
   }
 
   .tp-gewaehrleistung__ausloeser {
+    position: relative;
     cursor: pointer;
     padding-block: 8px;
     font-weight: 400;
     color: var(--tp-ink, currentColor);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  /* Sichtbar 38 px, Trefferflaeche 44 px (nur Tippflaeche, Layout unveraendert). */
+  .tp-gewaehrleistung__ausloeser::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
   }
 
   .tp-gewaehrleistung__inhalt {
