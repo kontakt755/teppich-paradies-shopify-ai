@@ -37,6 +37,7 @@ import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekre
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
 import { antwortAuskunft } from './sekretaer-auskunft.mjs';
 import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
+import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
 async function ladeBestell(bestell) {
@@ -233,7 +234,17 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   for (const u of updates || []) {
     const m = u.message;
     const cq = u.callback_query;
-    if (cq && String(cq.message?.chat?.id) === String(chatId)) {
+    const mailKnopf = cq && String(cq.message?.chat?.id) === String(chatId) ? leseMailKnopf(cq.data) : null;
+    if (mailKnopf) {
+      // Knopf „Senden“/„Verwerfen“ unter einem Mail-Vorschlag (sekretaer-mail.mjs): nur ablegen, der Dienst sendet.
+      let r;
+      try { r = merkeMailEntscheidung(privat, { ...mailKnopf, herkunft: `k${String(cq.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`, jetzt: jetzt() }); } catch (e) { r = { ok: false, text: `Nicht angenommen (${String(e?.message || e).slice(0, 100)}).` }; }
+      ergebnis.mails = (ergebnis.mails || 0) + 1;
+      try { await api(holen, token, 'answerCallbackQuery', { callback_query_id: cq.id, text: r.ok ? (mailKnopf.aktion === 'ja' ? 'Wird gesendet' : 'Verworfen') : 'Nicht angenommen' }); } catch { /* nur die Sanduhr */ }
+      try { await senden({ token, chatId, text: r.text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+      // Knoepfe weg, damit nichts doppelt ankommt (auch bei einem alten Knopf).
+      try { await api(holen, token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch { /* Anzeige */ }
+    } else if (cq && String(cq.message?.chat?.id) === String(chatId)) {
       // Knopf unter der Posteingang-Liste (posteingang-fragen.mjs, listenKnoepfe).
       const liste = lies(listePfad(privat), null);
       const r = leseKnopf(cq.data, liste);
@@ -292,7 +303,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       // Getippt oder gesprochen: zuerst das private Notizbuch (notizbuch.mjs), sonst Antwort auf die
       // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
       // Lange Antworten (z. B. mehrere Mail-Vorschauen) an Absatzgrenzen teilen, nie still abschneiden.
-      const antworte = async text => { try { for (const teil of teile(String(text))) await senden({ token, chatId, text: teil }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } };
+      const antworte = async (text, knoepfe = null) => {
+        try {
+          const stuecke = teile(String(text));
+          for (const [i, teil] of stuecke.entries()) await senden({ token, chatId, text: teil, ...(knoepfe && i === stuecke.length - 1 ? { knoepfe } : {}) });
+        } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+      };
       // Sofort-Quittung: „schreibt …“ im Chat, solange abgeschrieben, gebucht oder nachgesehen wird (nur Anzeige).
       try { await api(holen, token, 'sendChatAction', { chat_id: chatId, action: 'typing' }); } catch { /* nur Anzeige */ }
       let text = m.text;
@@ -317,6 +333,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         let bestellText = null;
         let auskunftText = null;
         let abhaken = [];
+        const mailBefehl = erkenneMailBefehl(text);
         const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
@@ -329,6 +346,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
           ergebnis.notizbuch = (ergebnis.notizbuch || 0) + 1;
           await antworte(gehoert + antwort);
+        } else if (mailBefehl) {
+          // „M3 ja“, „M3 nein“, „M3 nochmal“, „M3“ (sekretaer-mail.mjs): ablegen bzw. Vorschau zeigen; gesendet wird im Dienst.
+          let r;
+          try { r = merkeMailEntscheidung(privat, { ...mailBefehl, herkunft: `tg${m.message_id}`, jetzt: jetzt() }); } catch (e) { r = { ok: false, text: `Nicht angenommen (${String(e?.message || e).slice(0, 100)}).` }; }
+          ergebnis.mails = (ergebnis.mails || 0) + 1;
+          await antworte(gehoert + r.text, r.zeigen ? vorschauKnoepfe(r.vorschlag) : null);
         } else if (erkenneVersandBefehle(text).length) {
           const zeilen = [];
           for (const b of erkenneVersandBefehle(text)) {

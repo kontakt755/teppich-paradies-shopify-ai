@@ -4030,6 +4030,26 @@ Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintrage
   hat Muster“) – sie buchen in Shopify.
 
 
+### Mails senden per Telegram (08.12.2026)
+
+Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster wie der Bestell-Assistent).
+
+- **Vorschlag:** `sekretaer-antwort.mjs mail --id <Frage> --datei <Text> (--antwort-auf <Gmail-ID> | --bestellung <Nr.>)`
+  (KI-Lauf `sekretaer-frage`, Wache-Freigabe). Den Empfänger bestimmt das Skript: Kopfzeilen der Mail per IMAP nur lesend
+  (`mitNurLesen` → `sucheId`; Antwort-an vor Absender, nie `@teppich-paradies.net`, nie automatische Absender) bzw. die
+  Kundenadresse aus `orders.json`. Textregeln `versandTextFehler` (`routine-wache.mjs`). Ablage
+  `sekretaer/mails/vorschlaege/M<n>.json`, exklusiv angelegt; Nummern nie wiederverwendet (`zaehler.json`). Telegram
+  zeigt die Vorschau geschwärzt mit Knöpfen `mail:<nr>:<id>:ja|nein` (die Kennung macht alte Knöpfe wirkungslos).
+- **Entscheidung:** Abholer erkennt „M3 ja/nein/nochmal/zeigen“ und die Knöpfe (`erkenneMailBefehl`, `leseMailKnopf`) und
+  legt je Entscheidung eine Datei in `sekretaer/mails/entscheidungen/` ab. „M3 kürzer“ ist kein Befehl, sondern eine
+  Frage an die KI (neuer Vorschlag zum selben Ziel ersetzt den alten).
+- **Senden:** nur `api.mailsNachziehen()` im Dashboard-Dienst (`watchFile` auf die Entscheidungen, sonst jede Minute):
+  `sendet` ins Journal `sekretaer/mails/journal.json`, dann SMTP (`smtp.mjs`, In-Reply-To/References), dann
+  `gesendet`. Ablehnung des Servers vor der Übergabe (`sicherNichtGesendet`) → `fehler`, „M3 ja“ versucht erneut;
+  sonst `unklar`, nie automatisch erneut, nur „M3 nochmal“. Vorschläge gelten 72 Stunden. Rückmeldung bleibt im Journal
+  offen, bis Telegram sie angenommen hat.
+
+
 ### Lieferzeit angefragt (08.12.2026, #2803)
 
 Waren-Bestellungen tragen optional die Markierung „Lieferzeit angefragt“ mit Weg (`direkt`, `zu_uns`, `beide`),
