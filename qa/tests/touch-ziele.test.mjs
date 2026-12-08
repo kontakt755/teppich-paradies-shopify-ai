@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { chromium } from 'playwright-core';
+import { resolveBrowserExecutable } from '../browser-resolver.mjs';
+import { collectSmallTouchTargets } from '../seo-dom-evidence.mjs';
+
+// Echte Messung in Chromium mit kleinen HTML-Fixtures (390 x 844). Ohne Browser
+// (z. B. Remote-Sitzung) werden die Tests uebersprungen; die Mock-Tests in
+// shoptechnik-rest.test.mjs laufen immer.
+const { executablePath } = resolveBrowserExecutable({ playwrightChromium: chromium });
+const skip = executablePath ? false : 'kein Chromium vorhanden';
+
+async function messen(body, css = '') {
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}main{display:block;padding:100px 0}a,button{display:block;padding:0;border:0;font:14px/1 sans-serif}${css}</style><main>${body}</main>`);
+    return await page.evaluate(collectSmallTouchTargets);
+  } finally { await browser.close(); }
+}
+
+const knopf = '.k{height:36px;width:200px;background:#eee}';
+const verlaengert = '.v{position:relative}.v::after{content:"";position:absolute;inset:-4px 0}';
+
+test('36-px-Knopf ohne ::after wird gemeldet', { skip }, async () => {
+  const r = await messen('<button class="k">Klein</button>', knopf);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].height, 36);
+});
+
+test('36-px-Knopf mit ::after auf 44 px (inset) wird nicht gemeldet', { skip }, async () => {
+  assert.deepEqual(await messen('<button class="k v">Gross</button>', knopf + verlaengert), []);
+});
+
+test('24-px-Knopf unterhalb des Folds wird weiter gemeldet, einer mit ::after nicht', { skip }, async () => {
+  const css = '.u{margin-top:2000px;height:24px;width:24px}.u2{position:relative;height:24px;width:24px;margin:40px 0 0 20px}.u2::after{content:"";position:absolute;inset:-10px}';
+  const r = await messen('<button class="u">x</button><button class="u2">y</button>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [24, 24]);
+});
+
+test('36-px-Knopf mit ::after unterhalb des Folds wird nicht gemeldet', { skip }, async () => {
+  assert.deepEqual(await messen('<div style="height:2000px"></div><button class="k v">Unten</button>', knopf + verlaengert), []);
+});
+
+test('Verlaengerung, die ein spaeterer positionierter Nachbar ueberdeckt, zaehlt nicht', { skip }, async () => {
+  // 30 px + 4 px nach oben = 34 px; die untere Verlaengerung liegt unter dem Nachbarn.
+  const css = '.k{height:30px;width:200px}' + verlaengert + '.n{position:relative;height:50px}';
+  const r = await messen('<button class="k v">Knopf</button><div class="n"></div>', css);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].height, 34);
+});
+
+test('Pseudoflaeche mit pointer-events:none oder bei static-Element zaehlt nicht', { skip }, async () => {
+  const keinKlick = '.k{height:36px;width:200px;position:relative}.k::after{content:"";position:absolute;inset:-4px 0;pointer-events:none}';
+  assert.equal((await messen('<button class="k">A</button>', keinKlick)).length, 1);
+  const statisch = '.k{height:36px;width:200px}.k::after{content:"";position:absolute;inset:-4px 0}';
+  assert.equal((await messen('<button class="k">B</button>', statisch)).length, 1);
+});
+
+test('versteckte summary-Aufklapper werden uebersprungen, ein kleines offenes summary nicht', { skip }, async () => {
+  const css = 'summary{height:30px;display:block}.inh{overflow:clip;height:0}';
+  const geschlossen = '<details><summary>Aussen</summary><div class="inh"><details><summary>Innen versteckt</summary>x</details></div></details>';
+  const r = await messen(geschlossen + '<details style="display:none"><summary>weg</summary></details>', css);
+  assert.deepEqual(r.map(t => t.name), ['Aussen'], 'nur das sichtbare summary, nie mit Hoehe 0');
+  assert.equal(r[0].height, 30);
+});
+
+test('Checkbox: Label mit ::after auf 44 px zaehlt, kleines Label ohne ::after nicht', { skip }, async () => {
+  const css = 'input{width:16px;height:16px;margin:0}label{display:inline-flex;height:20px;position:relative}.gross::after{content:"";position:absolute;inset:-12px 0}';
+  const gut = await messen('<input type="checkbox" id="a"><label for="a" class="gross">Mit Flaeche</label>', css);
+  assert.deepEqual(gut, []);
+  const schlecht = await messen('<input type="checkbox" id="b"><label for="b">Ohne</label>', css);
+  assert.equal(schlecht.length, 1);
+});

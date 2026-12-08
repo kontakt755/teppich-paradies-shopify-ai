@@ -91,8 +91,8 @@ test('Prüfer unterscheidet Modulwiederholung und echte Mehrfachausführung', ()
 function element({ width = 16, height = 16, left = 100, top = 100, label, pseudo, clip, checkbox = false } = {}) {
   const target = {
     tagName: checkbox ? 'INPUT' : 'BUTTON', labels: label ? [label] : [], parentElement: clip,
-    getBoundingClientRect: () => ({ width, height, left, top }), getAttribute: () => '', textContent: 'Testziel', contains: () => false,
-    matches: () => checkbox, style: { opacity: '1' }, pseudo,
+    getBoundingClientRect: () => ({ width, height, left, top, right: left + width, bottom: top + height }), getAttribute: () => '', textContent: 'Testziel', contains: () => false,
+    matches: () => checkbox, style: { opacity: '1', position: pseudo ? 'relative' : 'static' }, pseudo,
   };
   return target;
 }
@@ -119,19 +119,31 @@ test('Labelnamen funktionieren mit einer iterierbaren DOM-NodeList ohne Array.ma
   assert.equal(result[0].name, 'Zugeordnetes Label');
 });
 
-test('44-px-Pseudotrefferfläche zählt; dekorative oder abgeschnittene Fläche zählt nicht', () => {
-  const pseudo = { content: '""', position: 'absolute', width: '44px', height: '44px', pointerEvents: 'auto' };
-  assert.deepEqual(smallTargets([element({ width: 36, height: 36, pseudo })]), []);
-  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo: { ...pseudo, pointerEvents: 'none' } })]).length, 1);
-  const clip = element({ width: 36, height: 36 }); clip.style.overflowX = 'hidden';
-  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo, clip })]).length, 1);
-  assert.equal(smallTargets([element({ width: 100, height: 20, pseudo: { ...pseudo, width: '10px', height: '100px' } })]).length, 1);
+const pseudoBox = { content: '""', position: 'absolute', top: '-4px', right: '-4px', bottom: '-4px', left: '-4px', width: '44px', height: '44px', pointerEvents: 'auto' };
+const inside = (target, x, y) => { const r = target.getBoundingClientRect(); return x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height; };
+
+test('Pseudotrefferfläche (inset) auf 44 px zählt; dekorative, nicht positionierte oder zu kleine Fläche nicht', () => {
+  assert.deepEqual(smallTargets([element({ width: 36, height: 36, pseudo: pseudoBox })]), []);
+  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo: { ...pseudoBox, pointerEvents: 'none' } })]).length, 1);
+  const statisch = element({ width: 36, height: 36, pseudo: pseudoBox }); statisch.style.position = 'static';
+  assert.equal(smallTargets([statisch]).length, 1, 'ohne position am Element ist die Verlängerung nicht an das Element gebunden');
+  const klein = { ...pseudoBox, top: '-1px', bottom: '-1px' };
+  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo: klein })]).length, 1, '38 px reichen nicht');
 });
 
-test('Verschobenes oder verdecktes 44-px-Pseudoelement wird nicht als bedienbare Fläche ausgegeben', () => {
-  const pseudo = { content: '""', position: 'absolute', width: '44px', height: '44px', pointerEvents: 'auto' };
-  const target = element({ width: 36, height: 36, pseudo });
-  assert.equal(smallTargets([target], (x, y) => x >= 100 && x < 136 && y >= 100 && y < 136 ? target : null).length, 1, 'verschobene Erweiterung trifft nicht rund um den Knopf');
-  assert.equal(smallTargets([target], () => element({ width: 44, height: 44 })).length, 1, 'anderes Element verdeckt die Trefferfläche');
-  assert.equal(smallTargets([element({ width: 36, height: 36, top: 900, pseudo })]).length, 1, 'außerhalb Viewport ist die Erweiterung nicht belegt');
+test('Von einem anderen Element verdeckte Verlängerung zählt nicht, außerhalb des Fensters nichts gemeldet', () => {
+  const target = element({ width: 36, height: 36, pseudo: pseudoBox });
+  const other = element({ width: 400, height: 400 });
+  assert.equal(smallTargets([target], (x, y) => inside(target, x, y) ? target : other).length, 1, 'nur das eigene Rechteck trifft');
+  assert.deepEqual(smallTargets([element({ width: 16, height: 16, top: 900 })]), [], 'nicht im Fenster: nicht antippbar, nicht messbar');
+});
+
+test('Unsichtbare Ziele (Größe 0, display none, geschlossenes details) werden übersprungen', () => {
+  assert.deepEqual(smallTargets([element({ width: 100, height: 0 })]), []);
+  const weg = element({ width: 16, height: 16 }); weg.style.display = 'none';
+  assert.deepEqual(smallTargets([weg]), []);
+  const inhalt = element({ width: 100, height: 20 }); inhalt.parentElement = { tagName: 'DETAILS', open: false, parentElement: null };
+  assert.deepEqual(smallTargets([inhalt]), []);
+  const summary = element({ width: 100, height: 20 }); summary.tagName = 'SUMMARY'; summary.parentElement = { tagName: 'DETAILS', open: false, parentElement: null };
+  assert.equal(smallTargets([summary]).length, 1, 'das eigene summary eines geschlossenen details bleibt bedienbar und wird gemessen');
 });

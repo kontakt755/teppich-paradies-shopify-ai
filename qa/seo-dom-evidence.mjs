@@ -1,57 +1,103 @@
-/** Sichtbare Touch-Ziele inklusive zugeordnetem Label und aktiver Trefferflaeche. */
+/**
+ * Sichtbare Touch-Ziele inklusive zugeordnetem Label und aktiver Trefferflaeche.
+ * Die Trefferflaeche ist das Elementrechteck, vereinigt mit dem Rechteck eines
+ * ::before/::after (position:absolute, Element nicht static, Pointer-Events an),
+ * soweit ein Hit-Test es belegt. Vor der Messung wird jedes Ziel in die
+ * Fenstermitte gescrollt; unsichtbare Ziele (display none, geschlossene
+ * details, Groesse 0) werden uebersprungen statt mit 0 px gemeldet.
+ */
 export function collectSmallTouchTargets() {
+  const MIN = 40;
+  const px = value => Number.parseFloat(value);
+  const viewportWidth = document.documentElement.clientWidth;
+  const viewportHeight = document.documentElement.clientHeight;
+  const scrollBefore = typeof window !== 'undefined' && window.scrollTo ? [window.scrollX, window.scrollY] : null;
+
   const visible = element => {
     const rect = element.getBoundingClientRect();
     const style = getComputedStyle(element);
-    return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0;
-  };
-  const size = element => {
-    const rect = element.getBoundingClientRect();
-    const areas = [{ width: rect.width, height: rect.height }];
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const reachableSquare = () => [[0, 0], [-19.5, -19.5], [19.5, -19.5], [-19.5, 19.5], [19.5, 19.5]].every(([dx, dy]) => {
-      const x = centerX + dx;
-      const y = centerY + dy;
-      if (x < 0 || y < 0 || x >= document.documentElement.clientWidth || y >= document.documentElement.clientHeight) return false;
-      const hit = document.elementFromPoint(x, y);
-      return Boolean(hit && (hit === element || element.contains(hit)));
-    });
-    for (const pseudo of ['::before', '::after']) {
-      const style = getComputedStyle(element, pseudo);
-      if (!style.content || ['none', 'normal'].includes(style.content) || style.position !== 'absolute' || style.pointerEvents === 'none') continue;
-      const pseudoWidth = Number.parseFloat(style.width);
-      const pseudoHeight = Number.parseFloat(style.height);
-      if (pseudoWidth >= 40 && pseudoHeight >= 40 && reachableSquare()) {
-        areas.push({ width: 40, height: 40 });
-      }
-    }
-    // Ein abgeschnittener Pseudobereich vergroessert die reale Trefferflaeche nicht.
+    if (!(rect.width > 0 && rect.height > 0) || style.display === 'none' || style.visibility === 'hidden' || !(Number(style.opacity) > 0)) return false;
+    if (typeof element.checkVisibility === 'function' && !element.checkVisibility({ checkVisibilityCSS: true })) return false;
+    // Inhalt eines geschlossenen details ist nicht bedienbar; nur dessen eigenes summary ist es.
     for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      const style = getComputedStyle(parent);
-      const rect = parent.getBoundingClientRect();
-      for (const area of areas) {
-        if (['hidden', 'clip', 'scroll', 'auto'].includes(style.overflowX)) area.width = Math.min(area.width, rect.width);
-        if (['hidden', 'clip', 'scroll', 'auto'].includes(style.overflowY)) area.height = Math.min(area.height, rect.height);
-      }
+      if (parent.tagName === 'DETAILS' && !parent.open && !(element.tagName === 'SUMMARY' && element.parentElement === parent)) return false;
     }
-    return areas.find(area => area.width >= 40 && area.height >= 40) || areas.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    return true;
   };
-  return [...document.querySelectorAll('main button, main input, main select, main textarea, main a.button, main a[role="button"], main a[class*="button"], main summary')]
+
+  // Lage eines Pseudoelements auf einer Achse relativ zur Padding-Box des Elements: [Anfang, Ende] oder null.
+  const axis = (start, end, size, padding) => {
+    const s = px(start), e = px(end), z = px(size);
+    if (Number.isFinite(s) && Number.isFinite(e)) return [s, padding - e];
+    if (Number.isFinite(s) && Number.isFinite(z)) return [s, s + z];
+    if (Number.isFinite(e) && Number.isFinite(z)) return [padding - e - z, padding - e];
+    return null;
+  };
+
+  // Wie weit die Flaeche ab einer Kante nach aussen tatsaechlich dieses Ziel trifft (Hit-Test, 1-px-Schritte).
+  const reachedExtension = (limit, point, owner, control) => {
+    let reached = 0;
+    for (let step = 1; step <= Math.ceil(limit); step += 1) {
+      const [x, y] = point(step - 0.5);
+      if (x < 0 || y < 0 || x >= viewportWidth || y >= viewportHeight) break;
+      const hit = document.elementFromPoint(x, y);
+      if (!(hit && (hit === owner || owner.contains(hit) || hit === control))) break;
+      reached = Math.min(step, limit);
+    }
+    return reached;
+  };
+
+  const size = (candidate, control) => {
+    if (candidate.scrollIntoView) candidate.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const rect = candidate.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    // Auch nach dem Scrollen ausserhalb des Fensters (z. B. in einem Karussell): nicht antippbar, nicht messbar.
+    if (cx < 0 || cy < 0 || cx >= viewportWidth || cy >= viewportHeight) return null;
+    const plain = { width: rect.width, height: rect.height };
+    const center = document.elementFromPoint(cx, cy);
+    // Mitte von etwas anderem verdeckt: nur das eigene Rechteck zaehlt.
+    if (!(center && (center === candidate || candidate.contains(center) || center === control))) return plain;
+    const own = getComputedStyle(candidate);
+    if (own.position === 'static') return plain;
+    const borderLeft = px(own.borderLeftWidth) || 0, borderTop = px(own.borderTopWidth) || 0;
+    const paddingWidth = rect.width - borderLeft - (px(own.borderRightWidth) || 0);
+    const paddingHeight = rect.height - borderTop - (px(own.borderBottomWidth) || 0);
+    const extension = { up: 0, down: 0, left: 0, right: 0 };
+    for (const pseudo of ['::before', '::after']) {
+      const style = getComputedStyle(candidate, pseudo);
+      if (!style.content || ['none', 'normal'].includes(style.content) || style.position !== 'absolute' || style.pointerEvents === 'none') continue;
+      const horizontal = axis(style.left, style.right, style.width, paddingWidth);
+      const vertical = axis(style.top, style.bottom, style.height, paddingHeight);
+      if (!horizontal || !vertical) continue;
+      const left = rect.left + borderLeft + horizontal[0], right = rect.left + borderLeft + horizontal[1];
+      const top = rect.top + borderTop + vertical[0], bottom = rect.top + borderTop + vertical[1];
+      extension.up = Math.max(extension.up, reachedExtension(rect.top - top, d => [cx, rect.top - d], candidate, control));
+      extension.down = Math.max(extension.down, reachedExtension(bottom - rect.bottom, d => [cx, rect.bottom + d], candidate, control));
+      extension.left = Math.max(extension.left, reachedExtension(rect.left - left, d => [rect.left - d, cy], candidate, control));
+      extension.right = Math.max(extension.right, reachedExtension(right - rect.right, d => [rect.right + d, cy], candidate, control));
+    }
+    return { width: plain.width + extension.left + extension.right, height: plain.height + extension.up + extension.down };
+  };
+
+  const targets = [...document.querySelectorAll('main button, main input, main select, main textarea, main a.button, main a[role="button"], main a[class*="button"], main summary')]
     .filter(visible)
     .map(element => {
       const candidates = [element];
       if (element.matches('input[type="checkbox"], input[type="radio"]')) candidates.push(...(element.labels || []));
-      const areas = candidates.filter(visible).map(size);
-      const adequate = areas.some(rect => rect.width >= 40 && rect.height >= 40);
+      const areas = candidates.filter(visible).map(candidate => size(candidate, element)).filter(Boolean);
+      if (!areas.length) return null;
+      const adequate = areas.some(rect => rect.width >= MIN && rect.height >= MIN);
       const largest = areas.sort((a, b) => b.width * b.height - a.width * a.height)[0];
       const name = [element.getAttribute('aria-label'), element.getAttribute('title'), ...Array.from(element.labels || [], label => label.textContent), element.innerText, element.textContent]
         .map(value => String(value || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '';
       return { adequate, name: name.slice(0, 80), tag: element.tagName, width: Math.round(largest.width), height: Math.round(largest.height) };
     })
-    .filter(target => !target.adequate)
+    .filter(target => target && !target.adequate)
     .slice(0, 12)
     .map(({ adequate, ...target }) => target);
+  if (scrollBefore) window.scrollTo(scrollBefore[0], scrollBefore[1]);
+  return targets;
 }
 
 /** Dieselbe Modul-URL wird vom Browser einmal ausgefuehrt; klassische Tags je Einbindung. */

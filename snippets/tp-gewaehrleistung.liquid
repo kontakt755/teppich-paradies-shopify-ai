@@ -65,11 +65,13 @@
     text-underline-offset: 3px;
   }
 
-  /* Sichtbar 38 px, Trefferflaeche 44 px (nur Tippflaeche, Layout unveraendert). */
+  /* Sichtbar 38 px, Trefferflaeche 44 px (nur Tippflaeche, Layout unveraendert).
+     Nur nach oben verlaengert: Der folgende Block im Kaufbereich ist positioniert
+     und spaeter im DOM, er ueberdeckt eine untere Verlaengerung. */
   .tp-gewaehrleistung__ausloeser::after {
     content: "";
     position: absolute;
-    inset: -3px 0;
+    inset: -6px 0 0;
   }
 
   .tp-gewaehrleistung__inhalt {
