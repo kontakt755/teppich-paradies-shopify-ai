@@ -22,6 +22,7 @@ import { sekretaerDir } from './sekretaer.mjs';
 import { positionKey, STATUS_LABEL } from './auftragsstatus.mjs';
 import { fortschritt, wasFehlt } from './bestellliste.mjs';
 import { stammdatenFuer, anzeigeName } from './lieferanten.mjs';
+import { positionsLuecke } from './montage-check.mjs';
 
 export const auskunftPfad = privat => path.join(sekretaerDir(privat), 'auskunft.json');
 export const AUSKUNFT_TAGE = 120;
@@ -58,7 +59,7 @@ function schritt(eintrag) {
  * Kompakte Auskunft aus dem Bestellmodell des Dashboards. Nur echte, nicht stornierte Bestellungen der letzten
  * AUSKUNFT_TAGE Tage (Testbestellungen stehen ohnehin nicht in `auftraege`).
  */
-export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt = new Date(), datenStand = null }) {
+export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt = new Date(), datenStand = null, kundentermine = {} }) {
   const grenze = jetzt.getTime() - AUSKUNFT_TAGE * TAG;
   const auftraege = {};
   for (const a of modell?.auftraege || []) {
@@ -69,6 +70,8 @@ export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt
     auftraege[nr] = {
       name: a.name, datum: a.datum, storniert: !!a.storniert,
       bezahlt: ['PAID', 'PARTIALLY_REFUNDED'].includes(String(a.bezahlt)),
+      // Kundentermin (Feld „Termin“ je Auftrag) fuer den Montage-Check (montage-check.mjs).
+      termin: /^\d{4}-\d{2}-\d{2}$/.test(String(kundentermine?.[a.id]?.termin ?? '')) ? kundentermine[a.id].termin : null,
       stand: a.storniert ? 'Storniert' : f.text,
       fehlt: a.storniert ? [] : wasFehlt(a, null, f).filter(g => !/Telefon|Rückruf/.test(g)),
       positionen: (a.positionen || []).map(p => ({
@@ -76,6 +79,7 @@ export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt
         lieferant: p.eigenleistung ? null : lieferantName(p.lieferant, stammdaten),
         muster: !!p.istMuster, eigenleistung: !!p.eigenleistung,
         schritt: p.eigenleistung ? 'Eigenleistung' : schritt(statusAlle[positionKey(a.id, p.lineItemId)]),
+        luecke: positionsLuecke(statusAlle[positionKey(a.id, p.lineItemId)], { muster: !!p.istMuster, eigenleistung: !!p.eigenleistung }),
       })),
     };
   }

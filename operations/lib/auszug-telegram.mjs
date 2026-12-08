@@ -38,6 +38,8 @@ import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './ver
 import { antwortAuskunft } from './sekretaer-auskunft.mjs';
 import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
 import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
+import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
+import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
 async function ladeBestell(bestell) {
@@ -337,10 +339,24 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
+        const privatBefehl = erkennePrivat(text);
+        const wartenBefehl = erkenneWartenBefehl(text);
         if (hilfeBefehl) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
           await antworte(gehoert + antwortAufBefehl(hilfeBefehl));
+        } else if (privatBefehl) {
+          // Familien-Gedaechtnis, Anlaesse, Florist und „Blumen Freitag 17 Uhr“ (sekretaer-privat.mjs), ohne KI.
+          let r;
+          try { r = fuehrePrivatAus(privat, privatBefehl, { jetzt: jetzt() }); } catch (e) { r = { text: `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).` }; }
+          ergebnis.privat = (ergebnis.privat || 0) + 1;
+          await antworte(gehoert + r.text, r.knoepfe || null);
+        } else if (wartenBefehl) {
+          // „M3 warten“, „M3 angekommen“, „Warten“ (sekretaer-warten.mjs).
+          let antwort;
+          try { antwort = fuehreWartenAus(privat, wartenBefehl, { jetzt: jetzt() }); } catch (e) { antwort = `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`; }
+          ergebnis.warten = (ergebnis.warten || 0) + 1;
+          await antworte(gehoert + antwort);
         } else if (notiz) {
           let antwort;
           try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
@@ -431,6 +447,18 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     const n = await (neuTakt || neuerungenTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
     if (n.gemeldet) ergebnis.neuerungen = n.gemeldet;
   } catch (e) { ergebnis.neuerungenFehler = String(e?.message || e).slice(0, 120); }
+  // Warten auf Antworten (sekretaer-warten.mjs): Versand nachtragen, Antworten nur lesend erkennen, Ueberfaelliges melden.
+  try {
+    const w = await wartenTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }), zugangLesen: () => lesePostfach(postfachPfad(privat)) });
+    if (w.beantwortet || w.erinnert) ergebnis.wartenTakt = { beantwortet: w.beantwortet, erinnert: w.erinnert };
+    if (w.fehler) ergebnis.wartenFehler = w.fehler;
+  } catch (e) { ergebnis.wartenFehler = String(e?.message || e).slice(0, 120); }
+  // Anlaesse und Blumen (sekretaer-privat.mjs): einmal am Tag.
+  try {
+    const p = await privatTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
+    if (p.gemeldet) ergebnis.privatTakt = p.gemeldet;
+    if (p.fehler) ergebnis.privatFehler = p.fehler;
+  } catch (e) { ergebnis.privatFehler = String(e?.message || e).slice(0, 120); }
   // Notizbuch: faellige Erinnerungen sofort, morgens die eigene Liste. Ein Fehler hier stoppt den Abholer nicht.
   try {
     const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });

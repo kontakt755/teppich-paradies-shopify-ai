@@ -3544,7 +3544,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Stand der Shopify-Daten, nicht der Auskunft: ein haengender Abgleich darf nicht als frisch erscheinen.
       let datenStand = null;
       try { datenStand = fs.statSync(path.join(dir, 'bestelluebersicht', 'orders.json')).mtime; } catch { datenStand = null; }
-      const daten = baueAuskunft({ modell: k.modell, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now(), datenStand });
+      let kundentermine = {};
+      try { kundentermine = this._privatJson(path.join(dir, 'bestelluebersicht', 'kundentermine.json'), {}); } catch { /* ohne Termine kein Montage-Check */ }
+      const daten = baueAuskunft({ modell: k.modell, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now(), datenStand, kundentermine });
       schreibeAuskunft(dir, daten);
       return { geschrieben: true, auftraege: Object.keys(daten.auftraege).length };
     },

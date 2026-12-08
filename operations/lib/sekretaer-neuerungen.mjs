@@ -32,6 +32,9 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'bestellung-raus', datum: '2026-12-08', text: 'Meldet ein Versand „nicht sicher bestätigt“: im Postfach unter Gesendet nachsehen, dann „B3 raus“ – ich vermerke ihn als bestellt, ohne neu zu senden.' },
   { id: 'abhaken', datum: '2026-12-08', text: 'Abhaken im Control Center: „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“ oder „#1285 abhaken“ – auch frei („Ware von Müller ist da“). Ich melde, ob es geklappt hat.' },
   { id: 'mails-senden', datum: '2026-12-08', text: 'Mails: „Antworte Müller, dass die Ware Freitag kommt“ – ich zeige dir die Mail, „Senden“ oder „M3 ja“ schickt sie ab. Ohne dein Ja geht nichts raus.' },
+  { id: 'privat-blumen', datum: '2026-12-08', text: 'Privat: „Merk dir privat: …“, „Hochzeitstag 12.06.“, „Florist: Name name@…“. Ich erinnere 5 Tage vorher, „Blumen Freitag 17 Uhr“ bereitet die Vorbestellung vor. Bleibt nur bei mir.' },
+  { id: 'warten-auf', datum: '2026-12-08', text: 'Warten auf Antwort: Nach einer Mail „M3 warten“ – kommt in 3 Werktagen nichts, sage ich Bescheid. „Warten“ zeigt alles, „M3 angekommen“ beendet.' },
+  { id: 'montage-check', datum: '2026-12-08', text: 'Montage-Check: Steht heute oder in den nächsten 2 Werktagen ein Kundentermin an und fehlt noch Ware, steht das oben im Bericht um 8 Uhr. Sonst kommt nichts.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
@@ -44,6 +47,8 @@ Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“, nac
 Versand – „V3 GLS 12345678901“, „V3 abgeholt“
 Abhaken – „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“, „#1285 abhaken“
 Mails – „Antworte Müller, …“, „Schreib dem Kunden von #1285, …“; senden mit Knopf oder „M3 ja“, „M3 nein“
+Warten – „M3 warten“ (ich melde mich, wenn keine Antwort kommt), „Warten“, „M3 angekommen“
+Privat – „Merk dir privat: …“, „Privat“, „Ideen für …?“, „Hochzeitstag 12.06.“, „Florist: Name name@…“, „Blumenwunsch: …“, „Blumen Freitag 17 Uhr“
 Postfach – „Leg die AB von X ab“, „Posteingang aufräumen“, Filter: „F3 ja“, „Filter“
 Kontoauszug – Commerzbank-CSV schicken.
 
