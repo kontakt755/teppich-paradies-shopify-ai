@@ -3586,14 +3586,16 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const tage=pos.map(p=>abAuskunft(k.statusAlle[positionKey(auftrag.id,p.lineItemId)])?.tag).filter(Boolean).sort();
       const abholTag=abholort?(tage.at(-1)||null):null;
       const kommission=auftrag.name;
-      const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,
-        positionen:pos.map(p=>{
+      const liste=pos.map(p=>{
           const wert=v=>/^(UNGEKLAERT|–)?$/.test(String(v??'').trim())?null:v;
           // Gleiche Form wie in der Bestellmail (lieferanten.mjs), damit "ohne Raummass" und die Rollenbreite greifen.
           const bp={ausfuehrung:p.ausfuehrung||[],grosshandelsname:wert(p.einkauf?.lieferant_produktname),kollektion:wert(p.einkauf?.lieferant_kollektion),ausRolleCm:p.ausRolleCm??null};
           return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt:zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant))};
-        })});
-      const ab=abholort?abholerNachricht({kommission,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName}):null;
+        });
+      const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
+      // Fuer den Abholer nur die Namen, die auf der Ware stehen; fehlt einer, zaehlt die Nachricht nur die Stuecke.
+      const artikel=liste.every(x=>x.grosshandelsname)?liste.map(x=>x.grosshandelsname):[];
+      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName}):null;
       return {
         kettler:{name:kettlerName||'Kettler',text:ke.text,link:waLink(kettler.whatsapp,ke.text),fehlt:ke.fehlt,nummer:Boolean(kettler.whatsapp)},
         abholer:abholort?{name:abholerName||'Abholer',text:ab,link:ab?waLink(abholer.whatsapp,ab):null,nummer:Boolean(abholer.whatsapp),
