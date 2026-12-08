@@ -24,6 +24,9 @@
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { watchFile } from 'node:fs';
+import { bestellPfade } from '../operations/lib/bestell-assistent.mjs';
+import { befehlePfad as versandBefehlePfad } from '../operations/lib/versand-vorbereitung.mjs';
 import { join, extname, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -838,6 +841,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const versandLauf = () => api.versandVorbereitungNachziehen().catch(e => logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]));
       setInterval(versandLauf, 60_000).unref();
       setTimeout(versandLauf, 40_000).unref();
+      // Sofort-Anstoss (08.12.2026): schreibt der Telegram-Abholer eine Entscheidung („B3 ja“) oder einen Versandbefehl
+      // („V3 GLS …“), laeuft der passende Lauf gleich statt erst zur naechsten vollen Minute. Beide Laeufe sind gegen
+      // Doppelstart gesperrt (Laufsperre bzw. versandVorbereitungLauf); der Minutentakt bleibt als Netz.
+      const beiAenderung = (datei, lauf) => watchFile(datei, { interval: 2_000, persistent: false }, (neu, alt) => {
+        if (neu.mtimeMs !== alt.mtimeMs && neu.mtimeMs > 0) lauf();
+      });
+      beiAenderung(bestellPfade(privatDir()).entscheidungen, bestellSendeLauf);
+      beiAenderung(versandBefehlePfad(privatDir()), versandLauf);
       // Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): interne Mail an verkauf@ je Bestellung mit Restposten/Lagerrolle,
       // alle 5 Minuten. Ohne Schalter nur vorbereitet; ein Fehler stoppt den Dienst nie.
       const zuschnittLauf = () => api.zuschnittBitten().catch(e => logFehler('zuschnitt-bitte', String(e?.message || e).split('\n')[0]));

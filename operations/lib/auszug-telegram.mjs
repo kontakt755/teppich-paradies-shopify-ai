@@ -108,6 +108,18 @@ const nurKeineNummer = g => Array.isArray(g?.unklar) && g.unklar.length === 1 &&
 export const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
 export const MAX_BYTES = 2_000_000; // ein Jahr Umsaetze sind rund 1 MB
 export const offsetPfad = privat => path.join(sekretaerDir(privat), 'auszug-offset.json');
+/** Lebenszeichen des Abholers (Telegram erreichbar, Zyklus durchgelaufen); der externe Herzschlag liest es. */
+export const abholerHerzschlagPfad = privat => path.join(sekretaerDir(privat), 'abholer-herzschlag.json');
+/** Laengstes Warten auf neue Nachrichten (Long Polling, Sekunden): Telegram antwortet sofort, sobald etwas kommt. */
+export const LANG_WARTEN_SEK = 25;
+
+function schreibeHerzschlag(privat, jetzt) {
+  const datei = abholerHerzschlagPfad(privat);
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  const temp = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify({ zeit: jetzt.toISOString(), pid: process.pid })}\n`, { mode: 0o600 });
+  fs.renameSync(temp, datei);
+}
 
 const nurIban = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const deDatum = iso => iso.split('-').reverse().join('.');
@@ -175,16 +187,20 @@ export function ablegen(privat, bytes, { iban, dateiname, nachricht }) {
   return { datei: ziel, neu: true };
 }
 
-async function api(holen, token, methode, parameter) {
+async function api(holen, token, methode, parameter, zeitlimitMs = TELEGRAM_ZEITLIMIT_MS) {
   let antwort;
   try {
     antwort = await holen(`https://api.telegram.org/bot${token}/${methode}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parameter), signal: AbortSignal.timeout(TELEGRAM_ZEITLIMIT_MS),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(parameter), signal: AbortSignal.timeout(zeitlimitMs),
     });
   } catch (e) { throw new Error(`Telegram nicht erreichbar: ${ohneToken(e?.message, token)}`); }
   let j = null;
   try { j = await antwort.json(); } catch { j = null; }
-  if (!antwort.ok || j?.ok !== true) throw new Error(`Telegram ${methode} abgelehnt (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
+  if (!antwort.ok || j?.ok !== true) {
+    const f = new Error(`Telegram ${methode} abgelehnt (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
+    f.status = antwort.status; // 409 = ein zweiter Abholer fragt gerade ab
+    throw f;
+  }
   return j.result;
 }
 
@@ -203,12 +219,14 @@ async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
   let offset = leseOffset(privat);
-  const updates = await api(holen, token, 'getUpdates', { offset, timeout: 0, allowed_updates: ['message', 'callback_query'] });
+  // warten > 0 (Dauerbetrieb): Telegram haelt die Anfrage offen und antwortet, sobald eine Nachricht kommt.
+  const updates = await api(holen, token, 'getUpdates', { offset, timeout: warten, allowed_updates: ['message', 'callback_query'] }, TELEGRAM_ZEITLIMIT_MS + warten * 1000);
+  schreibeHerzschlag(privat, jetzt());
   const ergebnis = { schritt: 'abgeholt', angenommen: 0, abgelehnt: 0, uebergangen: 0, offset };
   let neueFragen = 0;
   for (const u of updates || []) {
@@ -350,6 +368,14 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   if (neueFragen && typeof fragenStarten === 'function') {
     try { fragenStarten({ privat }); ergebnis.fragenGestartet = true; } catch (e) { ergebnis.fragenStartFehler = String(e?.message || e).slice(0, 120); }
   }
+  // Ergebnisse des Bestell-Assistenten (im Dashboard-Dienst gesendet) einmal nachmelden - in jedem Zyklus, damit
+  // „bestellt“ kurz nach dem Versand ankommt.
+  try {
+    const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
+    if (n) ergebnis.bestellErgebnisse = n;
+  } catch (e) { ergebnis.bestellFehler = String(e?.message || e).slice(0, 120); }
+  // Nebentakte (Filter, Neuerungen, Notizbuch) im Dauerbetrieb hoechstens einmal je Minute (nebentakte: false dazwischen).
+  if (!nebentakte) return ergebnis;
   // Lernen: neue Filtervorschlaege melden, bestaetigte Filter anwenden (sekretaer-lernen.mjs).
   try {
     const f = await (lernTakt || filterTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }), zugangLesen: () => lesePostfach(postfachPfad(privat)) });
@@ -357,11 +383,6 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     if (f.verschoben) ergebnis.filterVerschoben = f.verschoben;
     if (f.gelernt) ergebnis.gelernt = f.gelernt;
   } catch (e) { ergebnis.filterFehler = String(e?.message || e).slice(0, 120); }
-  // Ergebnisse des Bestell-Assistenten (im Dashboard-Dienst gesendet) einmal nachmelden.
-  try {
-    const n = await meldeBestellErgebnisse(ba, privat, text => senden({ token, chatId, text }));
-    if (n) ergebnis.bestellErgebnisse = n;
-  } catch (e) { ergebnis.bestellFehler = String(e?.message || e).slice(0, 120); }
   // Neuerungen des Sekretaers einmal melden (sekretaer-neuerungen.mjs). Ein Fehler hier stoppt den Abholer nicht.
   try {
     const n = await (neuTakt || neuerungenTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
