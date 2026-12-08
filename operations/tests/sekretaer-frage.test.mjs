@@ -13,7 +13,7 @@ import { main as laufMain, argumente } from '../scripts/claude-lauf.mjs';
 import { schreib, listePfad, baueListe } from '../lib/posteingang-fragen.mjs';
 import {
   LAEUFE, claudeArgumente, arbeitsOrdner, auftragPfad, liesStatus, routineLaeuft, FRAGE_LESEN_FREIGABEN, FRAGE_ENTWUERFE_MAX,
-  GMAIL_SCHREIBEN, sperrAlterMs, sperreBesetzt, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, GMAIL_ENTWUERFE_LESEN, promptKopf, routinenStand, statusPfad,
+  GMAIL_SCHREIBEN, sperrAlterMs, sperreBesetzt, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN, GMAIL_ENTWUERFE_LESEN, promptKopf, routinenStand, statusPfad, bewerteLauf,
 } from '../lib/routinen.mjs';
 import { pruefeAufruf, wacheKontext, frageLesbar, merkeEntwurf, frageSpurPfad } from '../lib/routine-wache.mjs';
 
@@ -723,4 +723,39 @@ test('Lauf sekretaer-frage: abgelehnter Bash-Befehl nur harmlos, wenn er erlaubt
   assert.equal(h(`cat ${privat}/lexikon/produkte.json\rdd of=${privat}/lexikon/produkte.json`), false, 'Codex Runde 5');
   assert.equal(h(`head -n 20 ${privat}/lexikon/produkte.json`), true);
   assert.equal(frageBashHarmlos({ werkzeug: 'Read', pfad: `${privat}/x` }, { privat, arbeit }), false);
+});
+
+test('Lauf: Kontingent leer -> keine Absage, Frage geparkt mit einem Hinweis, danach 30 Minuten kein Claude-Start', async () => {
+  const { privat, env } = laufUmgebung();
+  const a = frageEinreihen(privat, { text: 'Hat Kunde X schon bezahlt?', nachricht: 1 });
+  const gesendet = [];
+  let starts = 0;
+  const limit = { exitCode: 1, signal: null, zeitlimit: false, stderr: '', stdout: JSON.stringify({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, usage: {}, permission_denials: [], result: "You've hit your limit · resets 4pm (Europe/Berlin)" }) };
+  const deps = grunddeps(env, { starte: async () => { starts += 1; return limit; }, senden: async m => { gesendet.push(m); } });
+  assert.equal(await laufMain(['sekretaer-frage'], deps), 1);
+  assert.equal(starts, 1, 'keine zweite Runde');
+  assert.equal(liesStatus(privat, 'sekretaer-frage').art, 'kontingent');
+  assert.equal(frageLesen(privat, a.id).status, 'offen');
+  assert.equal(frageLesen(privat, a.id).versuche, 0, 'kein Versuch verbraucht, also nie eine Absage');
+  assert.ok(frageLesen(privat, a.id).geparkt);
+  assert.equal(gesendet.length, 1);
+  assert.match(gesendet[0].text, /^Claude ist gerade am Nutzungslimit\. Deine Frage von \d\d:\d\d ist geparkt/);
+  assert.ok(!gesendet[0].text.includes('bezahlt'), 'kein Fragetext im Hinweis');
+  // Gleich danach: Pause, kein Start, kein zweiter Hinweis fuer dieselbe Frage; eine neue Frage bekommt ihren Hinweis.
+  assert.equal(await laufMain(['sekretaer-frage'], deps), 0);
+  assert.equal(starts, 1);
+  assert.equal(gesendet.length, 1);
+  frageEinreihen(privat, { text: 'Zweite Frage', nachricht: 2 });
+  assert.equal(await laufMain(['sekretaer-frage'], deps), 0);
+  assert.equal(starts, 1);
+  assert.equal(gesendet.length, 2);
+});
+
+test('bewerteLauf: Kontingent nur im Fehlerfall erkannt (Ergebnistext, 429, stderr ohne Ergebnis)', () => {
+  const ergebnis = (result, extra = {}) => ({ type: 'result', subtype: 'success', is_error: true, result, permission_denials: [], ...extra });
+  assert.equal(bewerteLauf({ exitCode: 1, ergebnis: ergebnis('Claude AI usage limit reached|1765000000') }).art, 'kontingent');
+  assert.equal(bewerteLauf({ exitCode: 1, ergebnis: ergebnis('irgendwas', { api_error_status: 429 }) }).art, 'kontingent');
+  assert.equal(bewerteLauf({ exitCode: 1, stdout: '', stderr: 'Error: rate_limit_error' }).art, 'kontingent');
+  assert.equal(bewerteLauf({ exitCode: 1, ergebnis: ergebnis('Werkzeug kaputt') }).art, 'fehler');
+  assert.equal(bewerteLauf({ exitCode: 0, ergebnis: { ...ergebnis('Sekretär-Fragen: 1 beantwortet (usage limit erklaert).'), is_error: false } }).ok, true, 'normale Antwort nie als Kontingent');
 });
