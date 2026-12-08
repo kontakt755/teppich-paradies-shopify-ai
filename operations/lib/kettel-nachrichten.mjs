@@ -54,23 +54,24 @@ const einfassung = (ausfuehrung = []) => {
 
 /**
  * Nachricht an den Abholer. null ohne Abholtag - ohne Tag aus der Auftragsbestaetigung gibt es nichts zu holen.
- * @param {{kommission:string, anzahl:number, abholTag:string|null, lieferant:string, abholort?:string|null, kettlerName?:string|null}} q
+ * Auf der Ware steht der Name des Lieferanten, nicht unser Shopname (Benutzer 08.12.2026): deshalb nur dieser.
+ * @param {{kommission:string, artikel?:string[], anzahl?:number, abholTag:string|null, lieferant:string, abholort?:string|null, kettlerName?:string|null}} q
  */
-export function abholerNachricht({ kommission, anzahl, abholTag, lieferant, abholort = null, kettlerName = null } = {}) {
+export function abholerNachricht({ kommission, artikel = [], anzahl = null, abholTag, lieferant, abholort = null, kettlerName = null } = {}) {
   if (!istTag(abholTag) || !kommission || !lieferant) return null;
   lieferant = kurzname(lieferant);
-  const n = Math.max(1, Number(anzahl) || 1);
+  const n = Math.max(1, Number(anzahl ?? artikel.length) || 1);
   const ort = abholort ? ` (${abholort})` : '';
   const zu = kettlerName || 'Kettler';
+  const namen = artikel.filter(Boolean);
   return [
-    `Abholen bei ${lieferant}${ort}`,
-    `ab ${abholTagDe(abholTag)}`,
-    `Kommission ${kommission} · ${n} ${n === 1 ? 'Teppich' : 'Teppiche'}`,
+    `Kommission ${kommission}`,
+    ...(namen.length ? namen : [`${n} ${n === 1 ? 'Teppich' : 'Teppiche'} / ${n} halı`]),
+    '',
+    `Abholen bei ${lieferant}${ort} ab ${abholTagDe(abholTag)}`,
     `Dann zu ${zu} bringen.`,
     '',
-    `${trVon(lieferant)} al${ort}`,
-    `${abholTagTr(abholTag)} itibaren`,
-    `Komisyon ${kommission} · ${n} halı`,
+    `${trVon(lieferant)} al${ort}, ${abholTagTr(abholTag)} itibaren.`,
     `Sonra ${trZu(zu)} götür.`,
   ].join('\n');
 }
@@ -88,9 +89,8 @@ export function kettlerNachricht({ kommission, positionen = [], lieferant = null
     const z0 = p.zuschnitt !== undefined ? p.zuschnitt : kettelZuschnitt(p.ausfuehrung || []);
     const z = z0 && !z0.fehler ? z0 : null;
     if (!z) fehlt.push(p.titel);
-    // Der Kettler hat die Ware des Lieferanten in der Hand: deren Name zuerst, unser Shopname darunter.
-    const shop = [p.titel, p.farbe].filter(Boolean).join(' · ');
-    const kopf = p.grosshandelsname ? `${lieferant ? `${kurzname(lieferant)} ` : ''}${p.grosshandelsname}\nShop: ${shop}` : shop;
+    // Auf der Ware steht der Name des Lieferanten (Benutzer 08.12.2026): nur dieser. Unser Shopname nur, wenn er fehlt.
+    const kopf = p.grosshandelsname ? `${lieferant ? `${kurzname(lieferant)} ` : ''}${p.grosshandelsname}` : [p.titel, p.farbe].filter(Boolean).join(' · ');
     const rand = einfassung(p.ausfuehrung);
     return [
       `${positionen.length > 1 ? `${i + 1}) ` : ''}${kopf}`,
@@ -98,7 +98,7 @@ export function kettlerNachricht({ kommission, positionen = [], lieferant = null
       `Zuschneiden und ketteln${rand && rand.toLowerCase() !== 'gekettelt' ? ` (${rand})` : ''}`,
     ].join('\n');
   });
-  const bringt = istTag(abholTag) ? `${abholerName || 'Wir bringen'}${abholerName ? ' bringt' : ''} die Ware ab ${abholTagDe(abholTag)}.` : null;
+  const bringt = istTag(abholTag) ? `${abholerName || 'Wir bringen'}${abholerName ? ' bringt' : ''} die Ware ab ${abholTagDe(abholTag)}` : null;
   const text = [
     `Hallo${kettlerName ? ` ${kettlerName}` : ''},`,
     `Kettelauftrag Kommission ${kommission} (Teppich Paradies):`,
