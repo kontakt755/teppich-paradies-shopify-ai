@@ -116,3 +116,15 @@ test('Schreibweisen der Datenblaetter: gr/m², "c.", Zusaetze in Klammern, PVC-/
   assert.equal(kennwerteVergleich({ ruecken: 'Latexvollbad', florhoehe: '5 mm' }, { ruecken: 'LV', florhoehe: '5 mm' }).passt, false);
   assert.equal(kennwerteVergleich({ ruecken: 'liftBac® recy.', florhoehe: '5 mm' }, { ruecken: 'liftBAC CR 20', florhoehe: '5 mm' }).passt, false);
 });
+
+test('Kokosgarn ist Kokos, Bitumen-Schwerbeschichtung ist Bitumen, Format mit Zusatztext', () => {
+  assert.deepEqual(material('100 % Kokosgarn').map(x => x.stoff), ['kokos']);
+  assert.equal(ruecken('Schwerbeschichtung (Bitumen)'), ruecken('Bitumen'));
+  assert.notEqual(ruecken('Schwerbeschichtung (bitumenfrei)'), 'bitumen');
+  assert.equal(format(['ca. 50 x 50 cm ohne Rand (mit Bitumen-Beschichtung)']), format('50 × 50 cm'));
+});
+
+test('Mischung mit Bindestrich: "60% PA6 - 40% PP" = Polyamid, Polypropylen', () => {
+  assert.deepEqual(material('60% PA6 - 40% PP').map(x => x.stoff), ['polyamid', 'polypropylen']);
+  assert.equal(kennwerteVergleich({ material: 'Polyamid, Polypropylen', florhoehe: '5 mm' }, { material: '60% PA6 - 40% PP', florhoehe: '5 mm' }).passt, true);
+});
