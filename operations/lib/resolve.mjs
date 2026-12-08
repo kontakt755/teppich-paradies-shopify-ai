@@ -479,12 +479,14 @@ export function ausVariantentitel(titel) {
  * Schmalste Rolle, in die die kuerzere Seite des Fertigmasses plus Kettelpuffer passt; passt keine,
  * die breiteste (dann meldet die Bestellmail "passt nicht"). null ohne Rollen oder Mass.
  */
-export function basisRolleWaehlen(rollen, masse) {
+export const ROLLEN_IDENTITAET = Object.freeze(['artikelnummer', 'farbnummer', 'lieferant_url', 'lieferant_produktname', 'procurement_id']);
+
+export function basisRolleWaehlen(rollen, masse, pufferCm = KETTEL_PUFFER_CM) {
   // Ohne Artikelnummer ist eine Rolle nicht bestellbar: nie waehlen (sonst Breite der einen, Artikel der anderen Rolle).
   const liste = (Array.isArray(rollen) ? rollen : []).filter(r => Number(r?.rolleCm) > 0 && r.einkauf?.artikelnummer);
   if (!liste.length || !(masse?.breiteCm > 0) || !(masse?.laengeCm > 0)) return null;
   const sortiert = [...liste].sort((a, b) => a.rolleCm - b.rolleCm);
-  const quer = Math.min(masse.breiteCm, masse.laengeCm) + KETTEL_PUFFER_CM;
+  const quer = Math.min(masse.breiteCm, masse.laengeCm) + pufferCm;
   return sortiert.find(r => quer <= r.rolleCm) ?? sortiert[sortiert.length - 1];
 }
 
@@ -588,11 +590,14 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
   // Teppich nach Mass ohne Rollenangabe: aus den Rollen des Teppichbodens die schmalste nehmen, in die
   // das Fertigmass samt Kettelpuffer quer passt - und deren Artikel bestellen (Amara #1284: 440 cm braucht 500 cm).
   const rolle = istMuster || eingaben.ausRolleCm || produkt.rollenbreite !== UNGEKLAERT ? null
-    : basisRolleWaehlen(variant?.product?.basisRollen, eingaben.masse);
+    // Puffer nur, wenn gekettelt wird: "ohne Einfassung" (Raummass) braucht die Rolle nur in Fertigbreite.
+    : basisRolleWaehlen(variant?.product?.basisRollen, eingaben.masse,
+      !leer(props.Einfassung) && !/gekettelt/i.test(String(props.Einfassung)) ? 0 : KETTEL_PUFFER_CM);
   if (rolle) {
     eingaben.ausRolleCm = rolle.rolleCm;
     if (rolle.einkauf.artikelnummer !== gh.id) {
-      Object.assign(einkauf, rolle.einkauf);
+      // Alle Felder der Rolle gemeinsam ersetzen - nie Artikel der einen und Link/Name der anderen Rolle.
+      for (const k of ROLLEN_IDENTITAET) einkauf[k] = rolle.einkauf[k] ?? UNGEKLAERT;
       gh.id = rolle.einkauf.artikelnummer;
       gh.quelle = `einfass_basis ${rolle.rolleCm} cm`;
     }

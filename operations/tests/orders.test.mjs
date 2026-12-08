@@ -458,3 +458,15 @@ test('ergaenzeBasisRollen: blaettert ueber mehr als 100 Varianten (Codex-Review 
   assert.equal(r.abgefragt, 2);
   assert.deepEqual(li.variant.product.basisRollen.map(x => x.einkauf.artikelnummer), ['G4', 'G5']);
 });
+
+test('ergaenzeBasisRollen: unvollstaendig gelesene Varianten haengen keine Rollen an (Codex-Review PR 2809, Runde 2)', async () => {
+  const { ergaenzeBasisRollen } = await import('../sync/orders.mjs');
+  const li = normalisiereLineItem({ id: 'li1', variant: { id: 'v1', title: 'Grau', product: { id: 'p1', metafields: { nodes: [] },
+    einfassBasis: { namespace: 'service', key: 'einfass_basis', type: 'product_reference', value: 'gid://shopify/Product/6' } } } });
+  let n = 0;
+  const proxy = { requestLog: [], execute: async () => ({ product: { variants: { pageInfo: { hasNextPage: true, endCursor: `c${++n}` },
+    nodes: [{ selectedOptions: [{ name: 'Farbe', value: 'Grau' }], rb: { value: '4' }, artikelnummer: { value: 'G4' } }] } } }) };
+  await ergaenzeBasisRollen(proxy, [{ lineItems: { nodes: [li] } }], { warten: async () => {} });
+  assert.equal(n, 25);
+  assert.equal(li.variant.product.basisRollen, undefined);
+});

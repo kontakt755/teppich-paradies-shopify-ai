@@ -204,16 +204,20 @@ export async function ergaenzeBasisRollen(proxy, orders, { warten } = {}) {
       // Alle Seiten: die passende breite Rolle kann hinter den ersten 100 Varianten liegen.
       const varianten = [];
       let after = null;
-      for (let seite = 0; seite < 10; seite += 1) {
+      let vollstaendig = false;
+      for (let seite = 0; seite < 25; seite += 1) {
         if (abgefragt > 0) await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
         const daten = await proxy.execute(BASIS_ROLLEN_QUERY, { id, after });
         if (daten === null) return { abgefragt, fehler: null }; // Sammelmodus ohne Zugang
         abgefragt += 1;
         const conn = daten?.product?.variants;
         varianten.push(...(conn?.nodes ?? []));
-        if (!conn?.pageInfo?.hasNextPage || !conn.pageInfo.endCursor) break;
+        if (!conn?.pageInfo?.hasNextPage) { vollstaendig = true; break; }
+        if (!conn.pageInfo.endCursor) break;
         after = conn.pageInfo.endCursor;
       }
+      // Unvollstaendig gelesen: keine Auswahl aus einem Teil der Rollen, es bleibt bei der verknuepften Rolle.
+      if (!vollstaendig) continue;
       for (const li of positionen) {
         const farbe = li.variant.title ?? null;
         const rollen = varianten

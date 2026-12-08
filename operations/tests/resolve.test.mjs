@@ -458,3 +458,19 @@ test('Teppich nach Mass: Rolle ohne Artikelnummer wird nie gewaehlt (Codex-Revie
   assert.equal(r.eingaben.ausRolleCm, 400);
   assert.equal(r.grosshaendlerId, 'A4');
 });
+
+test('Teppich nach Mass: Rollenwechsel ersetzt alle Einkaufsfelder, Puffer nur beim Ketteln (Codex-Review PR 2809, Runde 2)', () => {
+  const variant = {
+    id: 'v', title: 'Grau',
+    metafields: [mf('einkauf', 'artikelnummer', 'A4'), mf('einkauf', 'procurement_id', 'PID-400'), mf('einkauf', 'lieferant_produktname', 'Testboden 400 cm')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'A5' } }] },
+  };
+  const zeile = (masse, einfassung) => ({ quantity: 1, customAttributes: [{ key: 'Einfassung', value: einfassung }, { key: 'Maße', value: masse }] });
+  const r = resolveLineItem({ lineItem: zeile('440 × 440 cm', 'Gekettelt'), variant });
+  assert.equal(r.grosshaendlerId, 'A5');
+  assert.equal(r.einkauf.procurement_id, UNGEKLAERT);
+  assert.equal(r.einkauf.lieferant_produktname, UNGEKLAERT);
+  // 398 cm ohne Kettelung passt in 400 cm; gekettelt (398 + 3) nicht.
+  assert.equal(resolveLineItem({ lineItem: zeile('398 × 450 cm', 'ohne Einfassung'), variant }).eingaben.ausRolleCm, 400);
+  assert.equal(resolveLineItem({ lineItem: zeile('398 × 450 cm', 'Gekettelt'), variant }).eingaben.ausRolleCm, 500);
+});
