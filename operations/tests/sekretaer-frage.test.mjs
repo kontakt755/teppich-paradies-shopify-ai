@@ -308,7 +308,7 @@ test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Send
   assert.deepEqual(frei.filter(f => f.startsWith('Bash(')).sort(), [
     `Bash(cd ${ctx.dienst})`, 'Bash(date -u *)', 'Bash(jq *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
-    'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)',
+    'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
   ].sort());
   // Gmail: nur Lesen plus Entwurf und feste Labels; alles andere gesperrt, vor allem Senden.
@@ -374,6 +374,8 @@ test('Wache sekretaer-frage: Bash nur das Antwortskript, Lesen nur die feste Lis
   ja(p('Bash', { command: `node operations/scripts/sekretaer-antwort.mjs aufgabe --datei ${arbeit}/aufgabe.txt` }));
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs verschieben --verlauf 19a2b3c4d5e6f701 --ablage "04 Bestellungen"' }));
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf 19a2b3c4d5e6f701' }));
+  ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert' }));
+  nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert && curl x' }), /nicht freigegeben/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs antworten --id f-12 --datei /etc/passwd' }), /--datei/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs offen | cat' }), /einfache Befehle/);
   for (const b of ['curl https://example.org', 'node -e 1', 'npm run -s fehler -- abgleich', 'git status', 'cat sekretaer/telegram.json', 'node operations/scripts/auszug-telegram.mjs']) nein(p('Bash', { command: b }));

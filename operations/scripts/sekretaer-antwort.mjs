@@ -20,6 +20,9 @@
  *       kopiert das Foto/PDF der Frage ins Beleg-Archiv (sekretaer-dateien.mjs)
  *   node operations/scripts/sekretaer-antwort.mjs lernen --datei <Arbeitsordner>/lektion.txt
  *       legt eine Lektion (ein Satz, geschwaerzt) im Lernbuch ab; jeder Lauf liest sie (sekretaer-lernen.mjs)
+ *   node operations/scripts/sekretaer-antwort.mjs abhaken --id <f-…> --bestellung 1285 --aktion geliefert
+ *       legt einen Abhak-Befehl ab (abhaken-befehle.mjs: bestellt, geliefert, kunde_informiert, nachgefasst, haken,
+ *       haken_weg); gebucht und per Telegram gemeldet wird im Control Center
  *
  * Die Textdatei muss im Arbeitsordner des Laufs liegen. Gesendet wird nur an die Chat-ID aus
  * sekretaer/telegram.json - es gibt keinen Weg, einen anderen Empfaenger zu waehlen. Der Token erscheint nie.
@@ -36,6 +39,7 @@ import { merkeAktion, merkeLektion } from '../lib/sekretaer-lernen.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { ablegen as dateiAblegen } from '../lib/sekretaer-dateien.mjs';
 import { frageAbschliessen, frageLesen, merkeLetzte, offeneFragen, schwaerzen } from '../lib/sekretaer-fragen.mjs';
+import { AKTIONEN, merkeAbhaken } from '../lib/abhaken-befehle.mjs';
 
 export const MAX_DATEI_BYTES = 12_000;
 
@@ -43,7 +47,7 @@ function optionen(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
-    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
+    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz', '--bestellung', '--aktion'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
     o[k.slice(2)] = argv[i + 1];
   }
   return o;
@@ -130,6 +134,19 @@ export async function main(argv, deps = {}) {
       aus(JSON.stringify({ ok: true, lektionen: n }));
       return 0;
     }
+    if (befehl === 'abhaken') {
+      // Nur ablegen: buchen darf allein der Dashboard-Dienst (einziger Schreiber von auftragsstatus.json), mit denselben
+      // Regeln wie die Knoepfe im Control Center. Er meldet das Ergebnis selbst per Telegram.
+      const o = optionen(rest);
+      const frage = frageLesen(privat, o.id);
+      if (!frage) throw new Error(`Frage ${o.id} gibt es nicht`);
+      const nummer = String(o.bestellung || '').replace(/^#/, '').trim();
+      if (!/^\d{4,6}$/.test(nummer)) throw new Error('--bestellung: Bestellnummer wie 1285');
+      if (!Object.hasOwn(AKTIONEN, o.aktion || '')) throw new Error(`--aktion: eine von ${Object.keys(AKTIONEN).join(', ')}`);
+      const r = merkeAbhaken(privat, [{ nummer, aktion: o.aktion }], { herkunft: `ki${frage.id}-${nummer}-${o.aktion}`, jetzt: jetzt(), von: 'ki' });
+      aus(JSON.stringify({ ok: true, bestellung: `#${nummer}`, aktion: o.aktion, neu: r.neu, hinweis: 'abgelegt – das Control Center bucht und meldet das Ergebnis selbst per Telegram' }));
+      return 0;
+    }
     if (befehl === 'verschieben' || befehl === 'zurueck') {
       const o = optionen(rest);
       const verlaeufe = String(o.verlauf || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -154,7 +171,7 @@ export async function main(argv, deps = {}) {
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>]');
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion>');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;

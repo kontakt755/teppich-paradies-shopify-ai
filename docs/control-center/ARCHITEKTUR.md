@@ -4009,6 +4009,27 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
   Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit“). `formatiereVersandBericht` baut die Textzeilen für das Bündel.
 
 
+### Abhaken per Telegram (08.12.2026)
+
+Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintragen nur im Dashboard-Dienst.
+
+- **Eingang:** `operations/lib/abhaken-befehle.mjs`. Der Abholer erkennt feste Sätze ohne KI (`erkenneAbhaken`: „#1285
+  bestellt“, „ist da“/„angekommen“, „Kunde informiert“, „nachgefasst“, „abhaken“/„erledigt“, „Haken weg“; die ganze
+  Nachricht muss aus Befehlen bestehen, ein „?“ macht sie zur Frage). Freie Sätze löst der KI-Lauf `sekretaer-frage` auf
+  und ruft `sekretaer-antwort.mjs abhaken --id <Frage> --bestellung <Nr.> --aktion <Aktion>`. Beide schreiben nur
+  den Ordner `sekretaer/abhaken-befehle/`, je Befehl eine Datei (`merkeAbhaken`, Kennung aus Herkunft und Position,
+  exklusiv per `link()` angelegt): zwei Schreiber können sich nie überschreiben, dieselbe Nachricht zweimal ergibt keinen
+  zweiten Befehl.
+- **Eintragen:** `api.abhakenNachziehen()` – Zeitgeber jede Minute und `watchFile` auf den Eingang in
+  `scripts/serve-dashboard.mjs`. Schritte über `auftragsSchrittSetzen` (Akteur „Abhaken (Telegram)“, Notiz „per
+  Telegram“), der Haken über `bestellungAbhaken`; dieselben Regeln und Ablehnungen wie bei den Knöpfen. Journal
+  `sekretaer/abhaken-journal.json` (Schreiber: nur der Dienst) nach jedem Befehl, danach wird die Befehlsdatei entfernt;
+  jeder Befehl genau einmal, Fehler werden gemeldet, nie wiederholt. Rückmeldung per Telegram („Control Center: ✓ …/✗ …“)
+  getrennt von der Buchung: sie bleibt im Journal offen (`gemeldet: false`), bis Telegram sie angenommen hat.
+- **Nicht per Telegram:** „raus“, „Erledigt“ und die Muster-Ergebnisse („kein Interesse“, „Kunde hat bestellt“, „Kunde
+  hat Muster“) – sie buchen in Shopify.
+
+
 ### Lieferzeit angefragt (08.12.2026, #2803)
 
 Waren-Bestellungen tragen optional die Markierung „Lieferzeit angefragt“ mit Weg (`direkt`, `zu_uns`, `beide`),
