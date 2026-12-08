@@ -27,6 +27,7 @@ import { readFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { bestellPfade } from '../operations/lib/bestell-assistent.mjs';
 import { befehlePfad as versandBefehlePfad } from '../operations/lib/versand-vorbereitung.mjs';
+import { abhakenEingangPfad } from '../operations/lib/abhaken-befehle.mjs';
 import { join, extname, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -849,6 +850,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       });
       beiAenderung(bestellPfade(privatDir()).entscheidungen, bestellSendeLauf);
       beiAenderung(versandBefehlePfad(privatDir()), versandLauf);
+      // Abhaken per Telegram („#1285 bestellt / ist da / abhaken“): sofort bei Eingang, sonst jede Minute.
+      const abhakenLauf = () => api.abhakenNachziehen().catch(e => logFehler('abhaken', String(e?.message || e).split('\n')[0]));
+      setInterval(abhakenLauf, 60_000).unref();
+      beiAenderung(abhakenEingangPfad(privatDir()), abhakenLauf);
       // Sofort-Auskunft fuer den Telegram-Sekretaer (Bestellstand, Kundennummern ohne KI), alle 2 Minuten.
       const auskunftLauf = () => { try { api.auskunftSchreiben(); } catch (e) { logFehler('sekretaer-auskunft', String(e?.message || e).split('\n')[0]); } };
       setInterval(auskunftLauf, 2 * 60_000).unref();

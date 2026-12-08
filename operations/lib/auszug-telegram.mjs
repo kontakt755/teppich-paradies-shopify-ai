@@ -36,6 +36,7 @@ import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } f
 import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
 import { antwortAuskunft } from './sekretaer-auskunft.mjs';
+import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
 async function ladeBestell(bestell) {
@@ -315,6 +316,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const liste = lies(listePfad(privat), null);
         let bestellText = null;
         let auskunftText = null;
+        let abhaken = [];
         const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
@@ -334,6 +336,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           }
           ergebnis.versand = (ergebnis.versand || 0) + zeilen.length;
           await antworte(gehoert + zeilen.join('\n'));
+        } else if ((abhaken = erkenneAbhaken(text)).length) {
+          // „#1285 bestellt“, „#1285 ist da“, „#1285 abhaken“ (abhaken-befehle.mjs): nur ablegen, das Control Center traegt ein.
+          let antwort;
+          try { merkeAbhaken(privat, abhaken, { herkunft: `tg${m.message_id}`, jetzt: jetzt() }); antwort = abhakenQuittung(abhaken); } catch (e) { antwort = `Nicht angenommen (${String(e?.message || e).slice(0, 100)}). Bitte im Control Center eintragen.`; }
+          ergebnis.abhaken = (ergebnis.abhaken || 0) + abhaken.length;
+          await antworte(gehoert + antwort);
         } else if (erkenneFilterBefehl(text)) {
           // Gelernte Postfach-Filter: „F3 ja“, „F3 nein“, „F3 aus“, „Filter“ (sekretaer-lernen.mjs).
           let antwort;

@@ -124,6 +124,7 @@ import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFra
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
 import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
 import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
+import { verarbeiteAbhaken, abhakenRueckmeldung } from '../operations/lib/abhaken-befehle.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -344,6 +345,7 @@ function mitMusterlager(modell, dir) {
 
 /** Unter diesem Namen stehen per Telegram gemeldete Sendungen im Verlauf (operations/lib/versand-vorbereitung.mjs). */
 const VERSAND_BEFEHL_ACTOR = 'Versandbefehl (Telegram)';
+const ABHAKEN_ACTOR = 'Abhaken (Telegram)';
 
 export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
@@ -1353,6 +1355,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   let versandVorbereitungLauf = null; // Versand vorbereiten: ein Lauf zur Zeit (Befehle, Schnappschuss, Entwuerfe)
+  let abhakenLauf = null; // Abhaken per Telegram: ein Lauf zur Zeit
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
 
@@ -3446,6 +3449,31 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const k = this._lieferantenKontext();
       if (!k.modell || !k.exportGueltig) return { anzahl: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       return { anzahl: bestellVorschlaege({ privat: dir, jetzt: now(), kontext: k }).length };
+    },
+
+    /**
+     * Abhaken per Telegram (operations/lib/abhaken-befehle.mjs): „#1285 bestellt / ist da / abhaken“ ueber dieselben Wege
+     * wie die Knoepfe (auftragsSchrittSetzen, bestellungAbhaken), danach Ergebnis per Telegram. Ein Lauf zur Zeit.
+     */
+    abhakenNachziehen({ senden = sendeTelegram } = {}) {
+      if (abhakenLauf) return Promise.resolve({ uebersprungen: true });
+      const dir = privatDirPath || privatDir();
+      abhakenLauf = (async () => {
+        const k = this._lieferantenKontext();
+        if (!k.modell) return { uebersprungen: true };
+        const { ergebnisse } = await verarbeiteAbhaken({
+          privat: dir, jetzt: now(), auftraege: [...(k.modell.auftraege || []), ...(k.modell.testauftraege || [])],
+          setzeSchritt: ({ orderId, schritt, notiz }) => auftragsSchrittSetzen({ orderId, schritt, notiz }, null, ABHAKEN_ACTOR),
+          setzeHaken: ({ orderId, erledigt }) => this.bestellungAbhaken({ orderId, erledigt }, { benutzer: { name: ABHAKEN_ACTOR } }),
+        });
+        if (ergebnisse.length) {
+          audit({ actor: ABHAKEN_ACTOR, action: 'abhaken-befehle', anzahl: ergebnisse.length, ok: ergebnisse.filter(e => e.ok).length });
+          const tg = leseTelegram(dir);
+          if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: abhakenRueckmeldung(ergebnisse) }); } catch { /* Ergebnis steht im Journal */ } }
+        }
+        return { befehle: ergebnisse.length };
+      })().finally(() => { abhakenLauf = null; });
+      return abhakenLauf;
     },
 
     /**
