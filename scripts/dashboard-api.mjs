@@ -28,6 +28,7 @@ import { routinenStand } from '../operations/lib/routinen.mjs';
 import { personId as bestellPersonId } from '../docs/ai-dashboard/lib/beschaffung.mjs';
 import { istKundenLinkWert, kundenSchluesselZu } from '../docs/ai-dashboard/lib/kunden-linkwert.mjs';
 import { kalendertag } from '../docs/ai-dashboard/lib/kalendertage.mjs';
+import { herstellerVergleich } from '../docs/ai-dashboard/lib/herstellervergleich.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { normalizeTask, requirementsFor, labelChangesFor, mitBlockerAbschnitt, STATUS_BY_KEY, STATUS_LABELS } from '../docs/ai-dashboard/lib/model.mjs';
@@ -4668,10 +4669,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // (Mail, Portal, Telefon) an jeder Variante, die weder Direkt- noch Suchlink hat.
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const offeneBestellungen = offeneZuProdukt(offeneBestellungenMap(dir), produkt);
-      // Echter Hersteller hinter dem Lieferantenprodukt (Recherche, lokal in hersteller/zuordnung.json).
-      // Fehlt die Datei oder das Produkt, bleibt das Feld null - die Ansicht zeigt dann nichts.
-      const herstellerDaten = readJsonGecacht(path.join(dir, 'hersteller', 'zuordnung.json'));
-      const hersteller = herstellerDaten?.produkte?.[handle] ?? null;
+      // Gleiches Produkt beim Hersteller (Inhaber 08.12.2026): nur eindeutige Zuordnungen, bei denen
+      // jeder Kennwert zum Hersteller-Datenblatt passt (lib/herstellervergleich.mjs). Quelle ist die
+      // Recherche je Produkt in hersteller/vergleiche.json; die alte, grobe Linienzuordnung
+      // (zuordnung.json, "gemischt: …") wird nicht mehr gezeigt. Sonst bleibt das Feld null.
+      const vergleiche = readJsonGecacht(path.join(dir, 'hersteller', 'vergleiche.json'));
+      const hersteller = herstellerVergleich(produkt, vergleiche?.produkte?.[handle]);
       return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, hersteller, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
     },
 
