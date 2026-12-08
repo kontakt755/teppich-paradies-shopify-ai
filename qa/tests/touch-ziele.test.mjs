@@ -177,3 +177,9 @@ test('scroll-behavior:smooth der Seite: Scrollposition ist nach der Messung sofo
     assert.equal(scrollY, 150);
   } finally { await browser.close(); }
 });
+
+test('44x44-Ziel mit clip-path inset(5px 0) (44x34 treffbar) wird gemeldet', { skip }, async () => {
+  const r = await messen('<button class="p">x</button>', '.p{width:44px;height:44px;margin-left:40px;clip-path:inset(5px 0)}');
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [44, 34]);
+});

@@ -1,7 +1,7 @@
 /**
  * Sichtbare Touch-Ziele inklusive zugeordnetem Label und aktiver Trefferflaeche.
- * Gemessen wird nur, was der Browser selbst als Treffer liefert: Um jedes kleine Ziel
- * liegt ein Suchfenster (Rechteck plus 32 px Rand), ein 2-px-Raster fragt
+ * Gemessen wird nur, was der Browser selbst als Treffer liefert: Um jedes Ziel
+ * liegt ein Suchfenster (Rechteck plus Rand, 32 px bzw. 16 px bei Zielen ab 40 x 40), ein 2-px-Raster fragt
  * document.elementFromPoint ab, ein Punkt zaehlt, wenn er das Ziel, ein Nachfahre oder
  * das gekoppelte Label/Control trifft. Es wird nichts aus CSS nachgerechnet (Pseudoflaechen,
  * transform, overflow, clip-path ... erledigt der Browser). Fixe/sticky Overlays, die das
@@ -56,17 +56,11 @@ export function collectSmallTouchTargets() {
       const hit = document.elementFromPoint(x, y);
       return Boolean(hit && (hit === candidate || candidate.contains(hit) || hit === control));
     };
-    // Schnellweg nur mit Flaechenbeleg: 40x40-Fenster in der Mitte, groebes 8-px-Raster, ALLE Punkte treffbar.
-    // Fehlt einer (Ecken, X-Form, runde Kanten), gilt das volle Raster; bestanden wird nie ueber einzelne Punkte.
-    if (rect.width >= MIN && rect.height >= MIN) {
-      const left = rect.left + rect.width / 2 - MIN / 2, top = rect.top + rect.height / 2 - MIN / 2;
-      let all = true;
-      for (let row = 0; all && row < MIN / 8; row += 1) for (let column = 0; all && column < MIN / 8; column += 1) all = hits(left + (column + 0.5) * 8, top + (row + 0.5) * 8);
-      if (all) return { adequate: true, width: rect.width, height: rect.height };
-    }
+    // Suchfenster: kleine Ziele brauchen Platz fuer Verlaengerungen (32 px), Ziele ab 40 x 40 nur einen schmalen Rand.
+    const margin = rect.width >= MIN && rect.height >= MIN ? 16 : MARGIN;
     const box = {
-      left: Math.max(rect.left - MARGIN, 0), top: Math.max(rect.top - MARGIN, 0),
-      right: Math.min(rect.right + MARGIN, viewportWidth), bottom: Math.min(rect.bottom + MARGIN, viewportHeight),
+      left: Math.max(rect.left - margin, 0), top: Math.max(rect.top - margin, 0),
+      right: Math.min(rect.right + margin, viewportWidth), bottom: Math.min(rect.bottom + margin, viewportHeight),
     };
     if (!(box.right > box.left && box.bottom > box.top)) return null;
     let step = 2;
