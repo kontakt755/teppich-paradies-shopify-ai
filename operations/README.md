@@ -2030,3 +2030,22 @@ die wir selbst verschicken; Hintergrund und Regeln in `docs/control-center/ARCHI
   Quittung `befehlQuittung(befehl, neu)`. Die Rückmeldung nach dem Buchen sendet der Dienst selbst (`befehlRueckmeldung`).
 - Bericht: `versandFuerBericht(privat, jetzt)` und `formatiereVersandBericht(bericht)` für das Sekretär-Bündel.
 
+
+## Externer Herzschlag (Cloudflare Worker, ohne KI)
+
+Fallen Strom, Internet oder der Mac mini aus, merkt das unterwegs sonst niemand. Der Mac meldet sich deshalb alle
+5 Minuten bei einem Cloudflare Worker (`herzschlag-worker/`, Name `tp-herzschlag`, KV `HERZ`, Cron alle 5 Minuten);
+hört der Worker 15 Minuten nichts, schickt er dem Inhaber direkt eine Telegram-Nachricht. Tests: `tests/herzschlag.test.mjs`.
+
+- **Mac-Seite:** `scripts/herzschlag.mjs`, Dienst `net.teppich-paradies.herzschlag` (Vorlage `launchagents/…herzschlag.plist.vorlage`,
+  alle 300 s). Prüft den Telegram-Abholer (`$TP_PRIVAT_DIR/sekretaer/abholer-herzschlag.json`, `{ "zeit": ISO }`; fehlt = `fehlt`,
+  älter als 3 Minuten = `alt`) und das Control Center (`GET http://127.0.0.1:8001/login`, 5 s) und sendet beides mit.
+  Status `herzschlag` in `STATUS_DATEIEN` (30 Minuten ohne Erfolg = rot im Sekretär-Bericht).
+- **Einrichten (einmal, vom Inhaber):** vorher `npx wrangler@4 login`. Dann `node operations/scripts/herzschlag-worker-einrichten.mjs`
+  (`--trocken` zeigt nur die Schritte): legt den KV-Namespace an, setzt `PING_SECRET` (zufällig), `TELEGRAM_TOKEN` und `TELEGRAM_CHAT_ID`
+  (aus `sekretaer/telegram.json`) als Worker-Secrets, deployt und schreibt `{ url, secret }` nach `$TP_PRIVAT_DIR/sekretaer/herzschlag.json`
+  (600). Danach `bash operations/scripts/dienste-einrichten.sh --herzschlag`. Ohne `herzschlag.json` meldet der Dienst nur „nicht eingerichtet“.
+- **Was der Inhaber bekommt (Telegram):** „Mac antwortet seit HH:MM nicht …“ (einmal, Erinnerung höchstens alle 6 Stunden); bei laufendem
+  Mac, aber seit 15 Minuten stehendem Teil „Telegram-Abholer steht“ bzw. „Control Center antwortet nicht“; bei Rückkehr „Mac ist wieder da
+  (Ausfall HH:MM bis HH:MM)“. Zeiten in Europe/Berlin. Der Cron schreibt nur bei Zustandswechsel in KV (Gratis-Tarif: 1000 Schreibvorgänge/Tag,
+  die Pings allein sind 288). Secrets stehen nie im Repository und nie in Ausgaben.

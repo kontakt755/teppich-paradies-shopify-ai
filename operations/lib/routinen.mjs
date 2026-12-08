@@ -682,6 +682,8 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'sekretaer', datei: 'sekretaer/status.json', titel: 'Sekretär-Bericht', label: 'net.teppich-paradies.sekretaer', fenster: ARBEITSZEIT, stummNachMin: 180 },
   // Stuendlich zur Minute 40, rund um die Uhr: 180 Minuten ohne Erfolg = Ausfall (die Stand-Datei fuer alle KIs waere veraltet).
   { id: 'stand-datei', datei: 'stand-datei/status.json', titel: 'Stand-Datei für alle KIs', label: 'net.teppich-paradies.stand-datei', fenster: null, stummNachMin: 180 },
+  // Alle 5 Minuten, rund um die Uhr: 30 Minuten ohne Erfolg = Ping kommt nicht mehr an (der Worker alarmiert dann selbst).
+  { id: 'herzschlag', datei: 'herzschlag/status.json', titel: 'Externer Herzschlag (Worker)', label: 'net.teppich-paradies.herzschlag', fenster: null, stummNachMin: 30 },
   // Woechentlich sonntags 4:30: 8 Tage ohne Erfolg heisst, ein ganzer Lauf ist ausgefallen (Arbeitskopien wuerden sich wieder ansammeln).
   { id: 'worktrees-aufraeumen', datei: 'worktrees-aufraeumen/status.json', titel: 'Arbeitskopien aufräumen (sonntags)', label: 'net.teppich-paradies.worktrees-aufraeumen', fenster: null, stummNachMin: 11_520 },
 ]);
