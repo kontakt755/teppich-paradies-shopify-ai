@@ -148,7 +148,7 @@ import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormer
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
 import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
 import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, abAuskunft } from '../docs/ai-dashboard/lib/ab-termin.mjs';
-import { abholerNachricht, kettlerNachricht, waLink } from '../operations/lib/kettel-nachrichten.mjs';
+import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink } from '../operations/lib/kettel-nachrichten.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
@@ -3661,7 +3661,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Abholort nur aus den privaten Stammdaten (absender.kettelservice.ansprechpartner/whatsapp, absender.abholer).
      * Abholer nur, wenn der Lieferant fuer den Kettler zur Abholung bereitlegt und die AB einen Tag nennt.
      */
-    _kettelNachrichten(auftrag,k) {
+    _kettelNachrichten(auftrag,k,{mitVorlagen=false}={}) {
       const abs=k.stammdaten.absender||{}; const kettler=abs.kettelservice||{}; const abholer=abs.abholer||{};
       const kettlerName=kettler.ansprechpartner||null; const abholerName=abholer.name||null;
       const pos=auftrag.positionen.filter(p=>beimKettler(p,k.statusAlle[positionKey(auftrag.id,p.lineItemId)]));
@@ -3682,11 +3682,30 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Fuer den Abholer nur die Namen, die auf der Ware stehen; fehlt einer, zaehlt die Nachricht nur die Stuecke.
       const artikel=liste.every(x=>x.grosshandelsname)?liste.map(x=>x.grosshandelsname):[];
       const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
+      if(mitVorlagen) return {abholTag,
+        // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.
+        abholer:abholort?{nummer:abholer.whatsapp||null,vorlage:abholerVorlage({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName})}:null,
+        kettler:abholort?{nummer:kettler.whatsapp||null,vorlage:kettlerVorlage({kommission,lieferant,abholTag,kettlerName,abholerName,positionen:liste}),fehlt:ke.fehlt}:null};
       return {
         kettler:{name:kettlerName||'Kettler',text:ke.text,link:waLink(kettler.whatsapp,ke.text),fehlt:ke.fehlt,nummer:Boolean(kettler.whatsapp)},
         abholer:abholort?{name:abholerName||'Abholer',text:ab,link:ab?waLink(abholer.whatsapp,ab):null,nummer:Boolean(abholer.whatsapp),
           hinweis:ab?null:'Abholtag aus der Auftragsbestätigung fehlt noch.'}:null,
       };
+    },
+
+    /**
+     * Alle Auftraege mit Ware beim Kettler und Abholtag aus der AB - fuer den automatischen WhatsApp-Versand.
+     * Nur lesend; Namen und Nummern kommen aus den privaten Stammdaten, gesendet wird im Skript.
+     */
+    kettelWhatsappKandidaten() {
+      const k=this._lieferantenKontext();
+      if(!k.modell) return {kandidaten:[],hinweis:k.hinweis||'Bestelldaten fehlen.'};
+      const kandidaten=[];
+      for(const auftrag of k.modell.auftraege){
+        const d=this._kettelNachrichten(auftrag,k,{mitVorlagen:true});
+        if(d?.abholTag && (d.abholer || d.kettler)) kandidaten.push({orderId:auftrag.id,name:auftrag.name,...d});
+      }
+      return {kandidaten};
     },
 
     /** Packwerte aus Artikeldaten (Lexikon) und der Bestellposition - fuer "Versand vorbereiten". */

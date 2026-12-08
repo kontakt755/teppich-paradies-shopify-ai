@@ -18,6 +18,7 @@
 #   bash operations/scripts/dienste-einrichten.sh --bank-abruf
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
+#   bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer-frage
 #   bash operations/scripts/dienste-einrichten.sh --herzschlag
@@ -49,6 +50,10 @@
 # --google-antworten richtet net.teppich-paradies.google-antworten ein: Mo-Sa 9:10 und 15:10 neue
 # Google-Bewertungen beantworten (Vorpruefung ohne KI, Claude nur zum Formulieren; 1-2 Sterne und
 # Vorwuerfe als Entwurf). Ohne API-Zugang meldet er nur "wartet-zugang" im Control Center.
+# --kettel-whatsapp richtet net.teppich-paradies.kettel-whatsapp ein: Mo-Sa 7:30, 11:30, 15:30 bekommen Abholer und
+# Kettler die freigegebenen WhatsApp-Vorlagen, sobald die AB einen Abholtag nennt (operations/scripts/kettel-whatsapp.mjs).
+# Ohne KI. Zugang selbst anlegen: ~/teppich-paradies-analyse/whatsapp/zugang.json (chmod 600). Plist zeigt auf ~/tp-dashboard.
+#
 # --zugaenge richtet net.teppich-paradies.zugaenge ein: prueft taeglich 8 Uhr nur lesend, ob die
 # Anmeldungen noch gelten (operations/scripts/zugaenge-pruefen.mjs). Plist zeigt auf ~/tp-dashboard.
 #
@@ -107,14 +112,15 @@ AUSZUG_TELEGRAM_LABEL="net.teppich-paradies.auszug-telegram"
 SEKRETAER_FRAGE_LABEL="net.teppich-paradies.sekretaer-frage"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
+KETTEL_WHATSAPP_LABEL="net.teppich-paradies.kettel-whatsapp"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
 STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
 GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag]\n' >&2
   exit 1
 fi
 
@@ -404,6 +410,17 @@ mail_entwuerfe_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-mail-entwuerfe.log"
 }
 
+kettel_whatsapp_einrichten() {
+  schritt "Kettel-Nachrichten per WhatsApp, Mo-Sa 7:30, 11:30, 15:30 (${KETTEL_WHATSAPP_LABEL})"
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/whatsapp/zugang.json" ]]; then
+    fehlt "Zugang fehlt: ~/teppich-paradies-analyse/whatsapp/zugang.json (chmod 600) - der Dienst meldet bis dahin nur wartet-zugang."
+  fi
+  vorlage_einrichten "${KETTEL_WHATSAPP_LABEL}" || return 1
+  ok "Eingerichtet: Mo-Sa 7:30, 11:30, 15:30; ohne KI, je Auftrag und Abholtag einmal."
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/kettel-whatsapp.mjs (Trockenlauf)"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-kettel-whatsapp.log"
+}
+
 zugaenge_einrichten() {
   schritt "Zugangs-Waechter, taeglich 8:00 (${ZUGAENGE_LABEL})"
   vorlage_einrichten "${ZUGAENGE_LABEL}" || return 1
@@ -534,6 +551,10 @@ if [[ "${1:-}" == "--sekretaer" ]]; then
 fi
 if [[ "${1:-}" == "--stand-datei" ]]; then
   stand_datei_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--kettel-whatsapp" ]]; then
+  kettel_whatsapp_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--zugaenge" ]]; then

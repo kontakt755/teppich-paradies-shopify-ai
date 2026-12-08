@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abholerNachricht, kettlerNachricht, abholTagDe, abholTagTr, trVon, trZu, waLink, kurzname } from '../lib/kettel-nachrichten.mjs';
+import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, VORLAGE_ABHOLER, VORLAGE_KETTLER, abholTagDe, abholTagTr, trVon, trZu, waLink, kurzname } from '../lib/kettel-nachrichten.mjs';
 
 // Namen und Kommissionen sind erfunden.
 const POS = { titel: 'Teppich nach Maß Velours', farbe: 'Grau', grosshandelsname: 'Velours 090', ausfuehrung: ['Fertigmaß: 300 × 400 cm (Rechteck)', 'Einfassung: Gekettelt'] };
@@ -57,4 +57,19 @@ test('Kurzname aus Klammer', () => {
   assert.equal(kurzname('Kaya (KY)'), 'KY');
   assert.equal(kurzname('Kaya'), 'Kaya');
   assert.match(abholerNachricht({ kommission: '#1', anzahl: 1, abholTag: '2026-12-09', lieferant: 'Kaya Handel (KY)' }), /bei KY abholen[\s\S]*KY'dan al/);
+});
+
+test('Vorlagen fuer die API: gleiche Angaben wie der Text, einzeilig, Reihenfolge wie bei Meta', () => {
+  const ab = abholerVorlage({ kommission: '#1001', artikel: ['Velours 090', 'Velours 091'], abholTag: '2026-12-09', lieferant: 'Kaya Handel (KY)', kettlerName: 'Nils', abholerName: 'Kemal' });
+  assert.equal(ab.name, VORLAGE_ABHOLER);
+  assert.deepEqual(ab.params, ['Kemal', 'KY', 'Mi 09.12.', 'Nils', "09.12. Çarşamba'dan", "KY'dan", "Nils'e", '#1001', 'Velours 090 · Velours 091']);
+  assert.equal(abholerVorlage({ kommission: '#1001', abholTag: '2026-12-09', lieferant: 'KY', kettlerName: 'Nils' }), null, 'ohne Abholername kein Versand');
+
+  const ke = kettlerVorlage({ kommission: '#1001', positionen: [POS, POS], lieferant: 'Kaya', abholTag: '2026-12-09', kettlerName: 'Nils', abholerName: 'Kemal' });
+  assert.equal(ke.name, VORLAGE_KETTLER);
+  assert.equal(ke.params.length, 5);
+  assert.ok(ke.params.every(p => p && !/\n|\t| {4}/.test(p)), 'Meta lehnt Umbrueche in Platzhaltern ab');
+  assert.match(ke.params[2], /^1\) Kaya Velours 090 – Fertigmaß 300 × 400 cm, Rechteck – geliefert: 303 × 403 cm – Zuschneiden und ketteln · 2\) /);
+  assert.equal(ke.params[4], 'Kemal bringt die Ware ab Mi 09.12.');
+  assert.equal(kettlerVorlage({ kommission: '#1', positionen: [{ titel: 'Läufer', ausfuehrung: [] }], abholTag: '2026-12-09', kettlerName: 'Nils' }), null, 'fehlendes Mass klaert ein Mensch');
 });
