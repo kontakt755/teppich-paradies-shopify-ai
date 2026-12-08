@@ -1,6 +1,6 @@
 /**
  * Seit 08.12.2026 (Inhaber: "aktiv starten") oben die Tagesliste "Heute fragen" mit 2 bis 5 Kunden
- * (lib/muster-anrufe.mjs heuteFragen) - dieselben, die morgens per Mail an den Laden gehen -, darueber die
+ * (lib/muster-anrufe.mjs heuteFragen) - die Morgenmail dazu ist aus (Inhaber 08.12.2026: Mails werden nicht gelesen) -, darueber die
  * Suche nach Name oder Bestellnummer und je Kunde das Ergebnis mit einem Klick. Die volle Liste steht
  * eingeklappt darunter, die Nachfrage-Mails ganz unten.
  *
