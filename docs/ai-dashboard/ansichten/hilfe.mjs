@@ -16,7 +16,7 @@ function hilfeKarte(titel, inhalt) {
 export const MENUE_KURZ = [
   ['Heute', 'Die Shop-Übersicht: zuerst die Warenbestellungen, dann Packstation und Versand. Ein Knopf je Zeile führt direkt hin.'],
   ['Bestellungen', 'Alle Bestellungen der Kunden: was offen ist und was als Nächstes dran ist.'],
-  ['Kunden nach Produkt fragen', 'Jeden Werktag 2 bis 5 Kunden, die seit mindestens 5 Tagen Muster haben – dieselben kommen morgens per Mail an den Laden. Anrufen (oder Rückfrage-Mail), dann das Ergebnis mit einem Klick eintragen; „Anderes / Notiz …“ für alles Weitere. Oben sucht man nach Name oder Bestellnummer, zum Beispiel „Vanessa Schulze“ oder „1234“. Darunter eingeklappt alle, die dran wären, und welche Gründe bisher genannt wurden. Am Handy unter „Mehr“.'],
+  ['Kunden nach Produkt fragen', 'Jeden Werktag 2 bis 5 Kunden, die seit mindestens 5 Tagen Muster haben – hier im Dashboard (keine Mail). Anrufen (oder Rückfrage-Mail), dann das Ergebnis mit einem Klick eintragen; „Anderes / Notiz …“ für alles Weitere. Oben sucht man nach Name oder Bestellnummer, zum Beispiel „Vanessa Schulze“ oder „1234“. Darunter eingeklappt alle, die dran wären, und welche Gründe bisher genannt wurden. Am Handy unter „Mehr“.'],
   ['Packstation', 'Musterumschläge packen. Reiter „Bestellung packen“: je Bestelltag ein Umschlag, Bestellungen eines Kunden vom selben Tag zusammen. Reiter „Muster kommt an“: ein eingetroffenes Muster in den richtigen Umschlag.'],
   ['Musterlager', 'Muster, die wir selbst da haben: was noch liegt, was reserviert ist, einlagern und Aufkleber drucken. Am Handy unter „Mehr“.'],
   ['Lexikon', 'Alles zu einem Produkt: Preis, Farben, Eigenschaften, wo man es bestellt.'],
