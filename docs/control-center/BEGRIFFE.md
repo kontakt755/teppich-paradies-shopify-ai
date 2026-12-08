@@ -493,3 +493,4 @@ gebraeuchlich), Erfassen.
 ## Aufgeräumt: Packstation (06.12.2026)
 
 - **Umschlag filtern** (Packstation) = die Filterzeile „alle · noch vorbereiten · vorbereitet · Muster schon drin · bereits im Lager“, eingeklappt; sie geht von selbst auf, solange ein Filter aktiv ist. Die Ansichtswahl „Bestellung packen · Muster kommt an · Sammelliste“ ist eine Reiterleiste (aktiver Reiter fett, unterstrichen).
+- **Gleiches Produkt beim Hersteller** (Produktsuche, 08.12.2026) = Kasten im Produkt: dasselbe Produkt unter dem Namen des Herstellers. Erscheint nur, wenn die Zuordnung eindeutig ist und jeder Kennwert (Florhöhe, Gesamthöhe, Nutzschicht, Gewicht, Material, Rücken, Breiten, Format) zum Hersteller-Datenblatt passt; ersetzt den Kasten „Hersteller“ (04.12.).
