@@ -3609,7 +3609,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
       // Fuer den Abholer nur die Namen, die auf der Ware stehen; fehlt einer, zaehlt die Nachricht nur die Stuecke.
       const artikel=liste.every(x=>x.grosshandelsname)?liste.map(x=>x.grosshandelsname):[];
-      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName}):null;
+      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
       return {
         kettler:{name:kettlerName||'Kettler',text:ke.text,link:waLink(kettler.whatsapp,ke.text),fehlt:ke.fehlt,nummer:Boolean(kettler.whatsapp)},
         abholer:abholort?{name:abholerName||'Abholer',text:ab,link:ab?waLink(abholer.whatsapp,ab):null,nummer:Boolean(abholer.whatsapp),
