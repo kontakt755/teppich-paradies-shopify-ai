@@ -34,6 +34,11 @@ export function collectSmallTouchTargets() {
     return null;
   };
 
+  const fixedOverlay = hit => {
+    for (let node = hit; node; node = node.parentElement) if (getComputedStyle(node).position === 'fixed') return true;
+    return false;
+  };
+
   // Wie weit die Flaeche ab einer Kante nach aussen tatsaechlich dieses Ziel trifft (Hit-Test, 1-px-Schritte).
   const reachedExtension = (limit, point, owner, control) => {
     let reached = 0;
@@ -41,14 +46,17 @@ export function collectSmallTouchTargets() {
       const [x, y] = point(step - 0.5);
       if (x < 0 || y < 0 || x >= viewportWidth || y >= viewportHeight) break;
       const hit = document.elementFromPoint(x, y);
-      if (!(hit && (hit === owner || owner.contains(hit) || hit === control))) break;
+      // Ein fest stehendes Overlay (Cookie-Banner, Leiste) verdeckt nur zeitweise und verkleinert das Ziel nicht.
+      if (!(hit && (hit === owner || owner.contains(hit) || hit === control || fixedOverlay(hit)))) break;
       reached = Math.min(step, limit);
     }
     return reached;
   };
 
   const size = (candidate, control) => {
-    if (candidate.scrollIntoView) candidate.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    // Nur das Fenster scrollen (nicht scrollIntoView): Das wuerde auch overflow:hidden-Container verschieben und das Ziel dort verschieben.
+    const before = candidate.getBoundingClientRect();
+    if (typeof window !== 'undefined' && window.scrollBy) window.scrollBy({ top: before.top + before.height / 2 - viewportHeight / 2, behavior: 'instant' });
     const rect = candidate.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
@@ -58,8 +66,16 @@ export function collectSmallTouchTargets() {
     const center = document.elementFromPoint(cx, cy);
     // Mitte von etwas anderem verdeckt: nur das eigene Rechteck zaehlt.
     if (!(center && (center === candidate || candidate.contains(center) || center === control))) return plain;
+    // Real treffbarer Teil des Elements selbst: von der Mitte nach aussen, bis Ueberlauf (hidden/clip) oder Nachbarn es abschneiden.
+    const inner = {
+      up: reachedExtension(cy - rect.top, d => [cx, cy - d], candidate, control),
+      down: reachedExtension(rect.bottom - cy, d => [cx, cy + d], candidate, control),
+      left: reachedExtension(cx - rect.left, d => [cx - d, cy], candidate, control),
+      right: reachedExtension(rect.right - cx, d => [cx + d, cy], candidate, control),
+    };
+    const clipped = { width: inner.left + inner.right, height: inner.up + inner.down };
     const own = getComputedStyle(candidate);
-    if (own.position === 'static') return plain;
+    if (own.position === 'static') return clipped;
     const borderLeft = px(own.borderLeftWidth) || 0, borderTop = px(own.borderTopWidth) || 0;
     const paddingWidth = rect.width - borderLeft - (px(own.borderRightWidth) || 0);
     const paddingHeight = rect.height - borderTop - (px(own.borderBottomWidth) || 0);
@@ -72,12 +88,13 @@ export function collectSmallTouchTargets() {
       if (!horizontal || !vertical) continue;
       const left = rect.left + borderLeft + horizontal[0], right = rect.left + borderLeft + horizontal[1];
       const top = rect.top + borderTop + vertical[0], bottom = rect.top + borderTop + vertical[1];
-      extension.up = Math.max(extension.up, reachedExtension(rect.top - top, d => [cx, rect.top - d], candidate, control));
-      extension.down = Math.max(extension.down, reachedExtension(bottom - rect.bottom, d => [cx, rect.bottom + d], candidate, control));
-      extension.left = Math.max(extension.left, reachedExtension(rect.left - left, d => [rect.left - d, cy], candidate, control));
-      extension.right = Math.max(extension.right, reachedExtension(right - rect.right, d => [rect.right + d, cy], candidate, control));
+      // Verlaengerung zaehlt nur, wenn das Element bis zur Kante selbst treffbar ist.
+      extension.up = Math.max(extension.up, inner.up < cy - rect.top ? 0 : reachedExtension(rect.top - top, d => [cx, rect.top - d], candidate, control));
+      extension.down = Math.max(extension.down, inner.down < rect.bottom - cy ? 0 : reachedExtension(bottom - rect.bottom, d => [cx, rect.bottom + d], candidate, control));
+      extension.left = Math.max(extension.left, inner.left < cx - rect.left ? 0 : reachedExtension(rect.left - left, d => [rect.left - d, cy], candidate, control));
+      extension.right = Math.max(extension.right, inner.right < rect.right - cx ? 0 : reachedExtension(right - rect.right, d => [rect.right + d, cy], candidate, control));
     }
-    return { width: plain.width + extension.left + extension.right, height: plain.height + extension.up + extension.down };
+    return { width: clipped.width + extension.left + extension.right, height: clipped.height + extension.up + extension.down };
   };
 
   const targets = [...document.querySelectorAll('main button, main input, main select, main textarea, main a.button, main a[role="button"], main a[class*="button"], main summary')]

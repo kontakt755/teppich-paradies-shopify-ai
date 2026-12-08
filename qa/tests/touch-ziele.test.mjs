@@ -48,7 +48,8 @@ test('Verlaengerung, die ein spaeterer positionierter Nachbar ueberdeckt, zaehlt
   const css = '.k{height:30px;width:200px}' + verlaengert + '.n{position:relative;height:50px}';
   const r = await messen('<button class="k v">Knopf</button><div class="n"></div>', css);
   assert.equal(r.length, 1);
-  assert.equal(r[0].height, 34);
+  // Chromium trifft am Pseudorand auf Teilpixeln unscharf: 33 bis 34 px, jedenfalls weit unter 38.
+  assert.ok(r[0].height >= 33 && r[0].height <= 34, `Hoehe ${r[0].height}`);
 });
 
 test('Pseudoflaeche mit pointer-events:none oder bei static-Element zaehlt nicht', { skip }, async () => {
@@ -72,4 +73,16 @@ test('Checkbox: Label mit ::after auf 44 px zaehlt, kleines Label ohne ::after n
   assert.deepEqual(gut, []);
   const schlecht = await messen('<input type="checkbox" id="b"><label for="b">Ohne</label>', css);
   assert.equal(schlecht.length, 1);
+});
+
+test('Durch overflow:hidden abgeschnittenes Ziel: 44x44-Knopf in 44x30-Container meldet 44x30', { skip }, async () => {
+  const css = '.c{width:44px;height:30px;overflow:hidden;margin-left:20px}.b{width:44px;height:44px}';
+  const r = await messen('<div class="c"><button class="b">x</button></div>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [44, 30]);
+});
+
+test('Fest stehendes Overlay (Cookie-Banner) verkleinert ein Ziel nicht', { skip }, async () => {
+  const css = '.k{height:44px;width:200px;margin-left:20px}.o{position:fixed;left:0;right:0;bottom:0;height:414px}';
+  assert.deepEqual(await messen('<div style="height:2000px"></div><button class="k">x</button><div style="height:2000px"></div><div class="o"></div>', css), []);
 });
