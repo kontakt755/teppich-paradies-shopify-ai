@@ -172,7 +172,9 @@ test('Shop-Einstieg zeigt Musterstand einmal kompakt statt einer zweiten allgeme
   const arbeit = arbeitFuer([]);
   const html = bestellarbeitBlock({ arbeit, nurMuster: true,
     pack: { verfuegbar: true, zahlen: { packen: 1, klaeren: 2, warten: 3, gepackt: 4 } } });
-  assert.match(html, /Muster &amp; Packstation/);
+  // "Muster bestellen" ist seit 08.12.2026 nicht mehr auf Heute (Inhaber): der Block heisst nur noch Packstation.
+  assert.match(html, /<h2 id="heuteGeschaeft">Packstation<\/h2>/);
+  assert.doesNotMatch(html, /Muster bestellen|art=muster/);
   assert.match(html, /3 Umschläge warten auf Ware/);
   // Gepackt, nie eingetragen: rot wie in der Packstation (#1996), nicht mehr Bernstein.
   assert.match(html, /href="#\/kunden\?tab=muster&amp;mpbereich=gepackt"><span class="ampel ampel-rot"[^>]*><span class="ampel-zeichen" aria-hidden="true">×<\/span>4 Umschläge nicht eingetragen</);
@@ -208,17 +210,13 @@ test('Shop-Uebersicht: Packstand nur ueber 0, neutral, die Zahl zum Knopf ist re
   assert.match(zahlenIn(packen), /mpbereich=klaeren">1 Umschlag zu klären/);
 });
 
-test('Shop-Uebersicht: nur Klaerfaelle ergeben genau eine Zeile mit einem Link', () => {
-  const arbeit = arbeitFuer([gruppe('UNGEKLAERT', [position(1)])]);
-  const html = bestellarbeitBlock({ arbeit, nurMuster: true, pack: { verfuegbar: true, zahlen: {} } });
-  assert.match(html, /<p class="notice warn">1 Musterartikel: Angaben fehlen – <a href="[^"]+">prüfen →<\/a><\/p>/);
-  assert.doesNotMatch(html, /Muster bestellen ·|Vor dem Bestellen|braucht Klärung|Alle ansehen|Fehlende Angaben prüfen/);
-  assert.equal(links(html).filter(a => a.href.includes('art=muster')).length, 1);
-  // Gemischt: Bestellbares mit Kopfzeile, die Klaerfaelle als "davon" ohne zweiten Link zum selben Ziel.
-  const gemischt = bestellarbeitBlock({ arbeit: arbeitFuer([gruppe('A', [position(1), position(2, { grosshaendlerId: 'UNGEKLAERT' })])]), nurMuster: true });
-  assert.match(gemischt, /<h3>Muster bestellen · 2 Artikel<\/h3>/);
-  assert.match(gemischt, /davon 1 Musterartikel mit fehlenden Angaben/);
-  assert.equal(links(gemischt).filter(a => a.href.includes('art=muster')).length, 1, 'nur "Alle ansehen"');
+test('Shop-Uebersicht: kein "Muster bestellen" mehr, auch nicht bei Klaerfaellen oder Bestellbarem (Inhaber 08.12.2026)', () => {
+  // Klaerfaelle meldet der Block "Musterautomatik: Klärung nötig"; bestellt wird automatisch oder unter Bestellen.
+  for (const arbeit of [arbeitFuer([gruppe('UNGEKLAERT', [position(1)])]), arbeitFuer([gruppe('A', [position(1), position(2, { grosshaendlerId: 'UNGEKLAERT' })])])]) {
+    const html = bestellarbeitBlock({ arbeit, nurMuster: true, pack: { verfuegbar: true, zahlen: {} } });
+    assert.doesNotMatch(html, /Muster bestellen|Angaben fehlen|fehlenden Angaben/);
+    assert.equal(links(html).filter(a => a.href.includes('art=muster')).length, 0);
+  }
 });
 
 test('Shop-Uebersicht: Kunden nach Produkt fragen mit der Zahl des Menues, nur ueber 0', () => {

@@ -992,6 +992,18 @@ steht unter „Wir sind dran“ („Muster nachfassen“), nicht mehr zugleich u
 (`werWartet(…, { nachfassen })` in `lib/todos.mjs`, die orderIds kommen aus `musterNachfassen()`). Nach
 „Erledigt – nachgefasst“ wandert er zurück zum Kunden.
 
+**Kunden nach Produkt fragen – Tagesliste und Morgenmail** (seit 2026-12-08, Inhaber: „aktiv starten“): oben im Reiter
+die Suche (Parameter `aq`, Name in beliebiger Reihenfolge ohne Akzente oder Bestellnummer mit/ohne `#`,
+`sucheFragen()`), darunter **Heute fragen** mit 2 bis 5 Kunden (`heuteFragen()` in `lib/muster-anrufe.mjs`, ohne eigene
+Ablage: wer heute schon ein Ergebnis bekam, bleibt abgehakt stehen und belegt einen Platz, die übrigen füllen die
+nächsten Offenen – Rückrufwunsch, anrufbar, wieder fällig, frischeste Muster). Je Kunde sieben Ein-Klick-Ergebnisse
+(`SCHNELL_ERGEBNISSE`, Wiedervorlage aus dem Ergebnis) und „Anderes / Notiz …“ (bisheriger Dialog). Die volle Liste
+steht eingeklappt darunter, die automatischen Nachfrage-Mails ganz unten. Menüzahl = noch offene der Tagesliste.
+Morgenmail: `operations/lib/kunden-fragen-mail.mjs`, vom Dienst alle 15 Minuten angestoßen (`kundenFragenMail()` in
+`scripts/dashboard-api.mjs`, nicht in der Prüfkopie), Mo–Fr ab 8 Uhr höchstens einmal je Tag an `an` aus
+`sekretaer/kunden-fragen.json` bzw. `verkaufAn` der Rechnungsprüfung. Ohne `"aktiv": true` nur Vorschau im Journal
+`sekretaer/kunden-fragen-mails.json`; Reservierung vor SMTP, „unklar“ wird nie wiederholt.
+
 **Kunden nach Produkt fragen** (seit 2026-11-05, im Menü direkt unter Packstation, Route `#/kunden?tab=anrufe`): Ziel ist zu erfahren, warum aus Mustern selten
 Käufe werden. `lib/muster-anrufe.mjs` rechnet aus den Bestellzeilen, wer dran ist: Muster seit mindestens
 5 Tagen beim Kunden, je Kunde eine Zeile, nicht abgeschlossen, nicht auf der Stoppliste, nicht „Möchte keine
@@ -3995,6 +4007,49 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
 - **Bericht:** `versandFuerBericht(privat, jetzt)` liest nur den Schnappschuss des Dienstes (älter als 30 Minuten: leer,
   `veraltet`) und liefert `{ heute, wartet, gebucht }`; Zeilen ohne Namen und Adressen („V3 · #1271 · 2 Rollen 4 m ·
   Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit“). `formatiereVersandBericht` baut die Textzeilen für das Bündel.
+
+
+### Abhaken per Telegram (08.12.2026)
+
+Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintragen nur im Dashboard-Dienst.
+
+- **Eingang:** `operations/lib/abhaken-befehle.mjs`. Der Abholer erkennt feste Sätze ohne KI (`erkenneAbhaken`: „#1285
+  bestellt“, „ist da“/„angekommen“, „Kunde informiert“, „nachgefasst“, „abhaken“/„erledigt“, „Haken weg“; die ganze
+  Nachricht muss aus Befehlen bestehen, ein „?“ macht sie zur Frage). Freie Sätze löst der KI-Lauf `sekretaer-frage` auf
+  und ruft `sekretaer-antwort.mjs abhaken --id <Frage> --bestellung <Nr.> --aktion <Aktion>`. Beide schreiben nur
+  den Ordner `sekretaer/abhaken-befehle/`, je Befehl eine Datei (`merkeAbhaken`, Kennung aus Herkunft und Position,
+  exklusiv per `link()` angelegt): zwei Schreiber können sich nie überschreiben, dieselbe Nachricht zweimal ergibt keinen
+  zweiten Befehl.
+- **Eintragen:** `api.abhakenNachziehen()` – Zeitgeber jede Minute und `watchFile` auf den Eingang in
+  `scripts/serve-dashboard.mjs`. Schritte über `auftragsSchrittSetzen` (Akteur „Abhaken (Telegram)“, Notiz „per
+  Telegram“), der Haken über `bestellungAbhaken`; dieselben Regeln und Ablehnungen wie bei den Knöpfen. Journal
+  `sekretaer/abhaken-journal.json` (Schreiber: nur der Dienst) nach jedem Befehl, danach wird die Befehlsdatei entfernt;
+  jeder Befehl genau einmal, Fehler werden gemeldet, nie wiederholt. Rückmeldung per Telegram („Control Center: ✓ …/✗ …“)
+  getrennt von der Buchung: sie bleibt im Journal offen (`gemeldet: false`), bis Telegram sie angenommen hat.
+- **Nicht per Telegram:** „raus“, „Erledigt“ und die Muster-Ergebnisse („kein Interesse“, „Kunde hat bestellt“, „Kunde
+  hat Muster“) – sie buchen in Shopify.
+
+
+### Mails senden per Telegram (08.12.2026)
+
+Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster wie der Bestell-Assistent).
+
+- **Vorschlag:** `sekretaer-antwort.mjs mail --id <Frage> --datei <Text> (--antwort-auf <Gmail-ID> | --bestellung <Nr.>)`
+  (KI-Lauf `sekretaer-frage`, Wache-Freigabe). Den Empfänger bestimmt das Skript: Kopfzeilen der Mail per IMAP nur lesend
+  (`mitNurLesen` → `sucheId`; Antwort-an vor Absender, nie `@teppich-paradies.net`, nie automatische Absender) bzw. die
+  Kundenadresse aus `orders.json`. Textregeln `versandTextFehler` (`routine-wache.mjs`). Ablage
+  `sekretaer/mails/vorschlaege/M<n>.json`, exklusiv angelegt; Nummern nie wiederverwendet (`zaehler.json`). Telegram
+  zeigt die Vorschau geschwärzt mit Knöpfen `mail:<nr>:<id>:ja|nein` (die Kennung macht alte Knöpfe wirkungslos).
+- **Entscheidung:** Abholer erkennt „M3 ja/nein/nochmal/zeigen“ und die Knöpfe (`erkenneMailBefehl`, `leseMailKnopf`) und
+  legt je Entscheidung eine Datei in `sekretaer/mails/entscheidungen/` ab. „M3 kürzer“ ist kein Befehl, sondern eine
+  Frage an die KI: `vorschlag --nr M3` zeigt ihr den alten Text, `mail --ersetzt M3` legt die neue Fassung mit
+  Empfänger und Verlauf des alten an; ein neuerer Vorschlag zum selben Ziel ersetzt den alten.
+- **Senden:** nur `api.mailsNachziehen()` im Dashboard-Dienst (`watchFile` auf die Entscheidungen, sonst jede Minute):
+  `sendet` ins Journal `sekretaer/mails/journal.json`, dann SMTP (`smtp.mjs`, In-Reply-To/References), dann
+  `gesendet`. Ablehnung des Servers vor der Übergabe (`sicherNichtGesendet`) → `fehler`, „M3 ja“ versucht erneut;
+  sonst `unklar` (ebenso ein verwaistes `sendet` nach Absturz), nie automatisch erneut, nur „M3 nochmal“. `verworfen`
+  ist endgültig. Fehlertexte des Servers gehen nur geschwärzt nach Telegram. Vorschläge gelten 72 Stunden. Rückmeldung bleibt im Journal
+  offen, bis Telegram sie angenommen hat.
 
 
 ### Lieferzeit angefragt (08.12.2026, #2803)

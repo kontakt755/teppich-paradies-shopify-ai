@@ -98,7 +98,6 @@ function paletteItems(q) {
     ['Bestellungen', 'kunden', { tab: 'bestellungen', bart: 'ware', bsort: 'wichtigkeit' }],
     ['Packstation', 'kunden', { tab: 'muster' }],
     ['Kunden nach Produkt fragen', 'kunden', { tab: 'anrufe' }],
-    ['Muster bestellen', 'einkauf', { tab: 'lieferant', art: 'muster', af: 'offen' }],
     ['Musterlager', 'einkauf', { tab: 'musterlager' }],
     ['Lexikon', 'lexikon', {}],
     ['Musterwirkung und spätere Käufe', 'kunden', { tab: 'musterwirkung' }],

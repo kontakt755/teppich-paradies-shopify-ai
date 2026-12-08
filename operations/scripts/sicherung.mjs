@@ -54,6 +54,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
   // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
   'hersteller/zuordnung.json',
+  // Gleiches Produkt beim Hersteller mit Kennwerten aus dem Datenblatt (Recherche 08.12.2026).
+  'hersteller/vergleiche.json',
   'kettelversand.json',
   'auftragsverlauf.json',
   'musterherkunft.json',

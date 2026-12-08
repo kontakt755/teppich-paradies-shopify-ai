@@ -6,8 +6,7 @@ import { musterAutomatikBlock, musterAutomatikZeile } from '../bausteine/muster-
  *
  *   1. "Heute zu erledigen" - N ist genau die Zahl der Zeilen darunter. Jede Zeile: was, fuer
  *      wen, eine Zeile Kontext, genau ein Knopf. To-dos (lib/todos.mjs), Nachfragen, bei denen
- *      ein Mensch ran muss (lib/muster-nachfassen.mjs), neue Service-Anfragen, Lieferantenbelege
- *      (Storno, Lieferschein ohne Haken) und "In Shopify noch offen" (einkauf/shopify-abgleich.mjs).
+ *      ein Mensch ran muss (lib/muster-nachfassen.mjs), neue Service-Anfragen und "In Shopify noch offen" (einkauf/shopify-abgleich.mjs).
  *   2. "Im Hintergrund" - was ohne uns laeuft, je eine ruhige Zeile zum Aufklappen:
  *      "wartet auf Lieferant/Kunde" (die Spalte "Wir sind dran" ist die Liste oben selbst)
  *      und der Datenstand. Die automatischen Muster-Nachfragen (Karte aus heute/muster-nachfassen.mjs)
@@ -22,18 +21,15 @@ import { musterAutomatikBlock, musterAutomatikZeile } from '../bausteine/muster-
  * Shop-Übersicht (Standard ohne `sicht`, Seitentitel "Heute"): zuerst die Warenkennzahl
  * (heute/warenkennzahl.mjs, nur Inhaber), dann die Kacheln "Meine Aufgaben" (heute/meine-aufgaben.mjs,
  * nicht fuer "lesen") und die offenen Warenbestellungen. Wo eine Kachel die Zahl traegt, steht sie in
- * der Blockueberschrift darunter nicht noch einmal. Dann danach die roten To-dos als "Probleme"
- * (heute/probleme.mjs, w-206) - aus denselben Quellen wie die Gesamtübersicht, damit dort nichts
- * Rotes steht, was hier fehlt. Gelbes und Normales bleibt hinter "Weitere Bereiche".
+ * der Blockueberschrift darunter nicht noch einmal. Der Block "Probleme" (w-206) ist seit 08.12.2026
+ * entfernt (Inhaber); Rotes steht in der Gesamtübersicht, Gelbes und Normales hinter "Weitere Bereiche".
  *
  * To-dos werden nicht erfasst, sondern abgeleitet - diese Datei laedt und zeichnet nur.
  */
 import {
-  leiteTodosAb, werWartet, sichtFuer, sortiereTodos, alterText, SICHT_LABEL, rausgebenOhne,
+  leiteTodosAb, werWartet, sichtFuer, sortiereTodos, alterText, SICHT_LABEL,
 } from '../lib/todos.mjs';
 import { versandLaeuft, teileNachfassen, nachfassTodo } from '../lib/muster-nachfassen.mjs';
-import { belegTodos } from '../lib/lieferbelege.mjs';
-import { rechnungTodos } from '../lib/rechnungspruefung.mjs';
 import { state } from '../kern/zustand.mjs';
 import { esc, fmtDateTime, plural } from '../kern/helfer.mjs';
 import { darfAnsicht } from '../kern/router.mjs';
@@ -43,7 +39,6 @@ import { stoerungState } from '../bausteine/karten.mjs';
 import { ensureAktualisierung, aktualisierenButton, aktualisierungHealth } from '../bausteine/aktualisierung.mjs';
 import { einkauf, ensureEinkaufAuftragsstatus, ensureEinkaufKennzahlen, ensureEinkaufBestellungen, kundeUndOrt } from './einkauf/auftragsfluss.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
-import { belege, ensureBelege, laufStand } from './einkauf/belege.mjs';
 import { hinweisText } from './einkauf/bestellungen.mjs';
 import { kunden } from './kunden/gemeinsam.mjs';
 import { ensureMusterPacken } from './kunden/muster-packen.mjs';
@@ -74,10 +69,10 @@ import { kontrollGruende } from '../lib/shop-bestellarbeit.mjs';
 import { warenbestellungenBlock } from './heute/warenbestellungen.mjs';
 import { selbstAbschickenStand, selbstAbschickenBlock } from './heute/selbst-abschicken.mjs';
 import { shopNacharbeitBlock } from './heute/shop-nacharbeit.mjs';
-import { aufraeumenBlock, aufraeumenUnterProblem } from './heute/aufraeumen.mjs';
+import { aufraeumenBlock } from './heute/aufraeumen.mjs';
+// Belege bleiben geladen: "Nachfassen" laesst Posten mit AB/Lieferschein weg (lib/todos.mjs belegZu).
+import { belege, ensureBelege } from './einkauf/belege.mjs';
 import { inhaberZeile, nebenbereichZusatz } from './heute/inhaber-zeile.mjs';
-import { problemeBlock, problemOrderIds, rotMuster, nurProbleme } from './heute/probleme.mjs';
-import { rotstand, meldeRotstand, seitText } from './heute/rotstand.mjs';
 import { restrollenZeile } from './heute/restrollen.mjs';
 import { warenkennzahlBlock } from './heute/warenkennzahl.mjs';
 import { meineAufgabenBlock } from './heute/meine-aufgaben.mjs';
@@ -223,10 +218,10 @@ function viewShop() {
     statusAlle: einkauf.auftragsstatus, lieferanten: heuteDaten.lieferanten });
   // Was wir selbst zuschneiden, packen und verschicken (#1995) - direkt unter den Warenbestellungen.
   const selbst = selbstAbschickenStand({ daten: kunden.bestellungen, statusAlle: einkauf.auftragsstatus });
-  // Eine Bestellung steht einmal (#1996): was rot unter "Probleme" steht, fehlt in "Alte Bestellungen aufräumen".
-  const probleme = problemeShop(nf, selbst);
+  // Block "Probleme" entfernt (Inhaber 08.12.2026: wurde nicht genutzt, zu unruhig). Rotes steht weiter in der
+  // Gesamtuebersicht (#/heute?sicht=alles); alte Bestellungen stehen dafuer wieder vollstaendig unter "Aufräumen".
   // Nur bei Stoerung oder Klaerung; was geklappt hat, steht als Zeile "Musterautomatik" im Hintergrund (#1996).
-  const klaerung = musterAutomatikBlock(kunden.bestellungen, Date.now(), { rot: probleme.rotMuster });
+  const klaerung = musterAutomatikBlock(kunden.bestellungen, Date.now());
   const lesend = istNurLesend();
   // Die Kacheln tragen die Zahlen - die Ueberschriften darunter wiederholen sie dann nicht.
   const ohneZahl = !lesend;
@@ -236,17 +231,14 @@ function viewShop() {
     </header>
     ${warenkennzahl()}
     ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken })}
-    ${/* Am Handy liegen die Probleme weit unten; die Reihenfolge "Warenkunden zuerst" bleibt (CSS zeigt den Sprung nur schmal). */ ''}
-    ${probleme.html.includes('id="heuteProbleme"') ? '<button type="button" class="btn shop-probleme-sprung" data-springe="heuteProbleme">Rote Probleme ansehen ↓</button>' : ''}
     ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
-    ${probleme.html}
     ${mitarbeiterVorbereitet()}
     ${werkbankFragenZeile()}
     ${inhaberUeberblick()}
     ${bestellarbeitBlock({ arbeit, pack: kunden.musterPacken, anrufe: musterAnrufeOffen(), lesend, nurMuster: true, ohneZahl })}
-    ${aufraeumenBlock({ daten: kunden.bestellungen, lesend: istNurLesend(), ohne: probleme.orderIds })}
-    ${/* Abgespeckt (#2143): Nachfassen, Musterautomatik und Datenstand hinter einem Klick; Rotes steht oben unter "Probleme". */ ''}
+    ${aufraeumenBlock({ daten: kunden.bestellungen, lesend: istNurLesend() })}
+    ${/* Abgespeckt (#2143): Nachfassen, Musterautomatik und Datenstand hinter einem Klick; Rotes steht in der Gesamtuebersicht. */ ''}
     <details class="shop-nebenbereiche" data-collapsible="shop-weiteres"${weiteresOffen() ? ' open' : ''}><summary>Automatik und Datenstand: Musterautomatik, Nachfassen${klaerung ? ' · Musterautomatik: Klärung nötig' : ''}</summary>
     ${klaerung}
     ${shopNacharbeitBlock({ bestellungen: kunden.bestellungen, nachfassen: nf.alle, texte: heuteDaten.musterTexte })}
@@ -265,49 +257,6 @@ function viewShop() {
       </nav>
     </details>
   </div>`;
-}
-
-/**
- * Rote To-dos oben auf der Shop-Übersicht (w-206): dieselben Quellen wie die Gesamtübersicht,
- * sonst fehlte hier, was dort rot steht. Der Inhaber sieht alles Rote, egal bei wem es liegt
- * (wie seine Sicht in lib/todos.mjs fuerSicht); Mitarbeiter nur ihren Bereich - Website- und
- * Technik-Eintraege gehoeren nicht auf ihre Liste (Wunsch 2026-10-21). Ohne Rot kein Block.
- * Kundenfaelle und Team-Aufgaben werden hier nicht geladen: ihre To-dos gehoeren in den
- * Nebenbereich (probleme.mjs, NEBENBEREICH_ARTEN) und wuerden hier nur Abrufe kosten.
- * Liefert auch die Bestellungen der roten Eintraege: "Alte Bestellungen aufräumen" laesst sie weg, und ihr
- * Problem-Eintrag traegt dafuer "Abschließen…"/"Läuft noch" (aufraeumenUnterProblem, #1996).
- * @returns {{ html: string, orderIds: string[], rotMuster: { positionen: Set<string>, auftraege: Set<string> } }}
- */
-function problemeShop(nf, selbst = null) {
-  ensureKundenRueckrufe(); ensureShopifyAbgleich();
-  if (darfAnsicht('einkauf')) ensureBelege();
-  if (darfAnsicht('shopwache')) ensureShopwache();
-  if (darfAnsicht('ausschreibungen')) ensureAusschreibungen();
-  const q = quellen();
-  const sicht = istInhaber() ? 'alles' : gewaehlteSicht(q.aufgaben);
-  // "Ware ist da – rausgeben" ohne die Positionen, die schon im Block "Von uns abschicken" stehen -
-  // nicht ein zweites Mal rot. Bleibt nichts uebrig (nur Ware ueber uns), faellt das To-do weg.
-  const lesend = istNurLesend();
-  // Vortagesstand (#2241): was seit dem letzten Tag neu rot ist, traegt die Markierung "neu".
-  // Gebuendelte Stoerungen (w-506) sind neu, sobald eine ihrer Einzelmeldungen neu rot ist.
-  const ids = t => t.teilIds || [t.id];
-  const liste = todosDerSicht(sicht, q, nf).liste.map(t => rausgebenOhne(t, selbst?.schluessel)).filter(Boolean)
-    .map(t => (ids(t).some(id => rotstand.neu.has(id)) ? { ...t, neuSeit: seitText(rotstand.vortag) } : t));
-  if (!lesend) meldeRotstand(nurProbleme(liste).flatMap(ids).filter(Boolean));
-  // Jede Bestellung einmal: die Aufraeumzeile haengt nur am ersten roten Eintrag ihrer Bestellung.
-  const schonGezeigt = new Set();
-  const zeile = t => todoZeile(t, false, aufraeumenUnterProblem(t, { daten: kunden.bestellungen, lesend, schonGezeigt }));
-  return { html: problemeBlock(liste, { zeile, fehlen: problemQuellenFehlen() }), orderIds: problemOrderIds(liste), rotMuster: rotMuster(liste) };
-}
-
-/** Quellen der roten To-dos, deren Abruf gescheitert ist - gerade geladene zaehlen nicht. */
-function problemQuellenFehlen() {
-  const teile = [['Bestellungen', kunden.bestellungen], ['Einkaufsstand', einkauf.auftragsstatus],
-    ['Rückrufe', kunden.rueckrufe], ['Abgleich mit Shopify', shopifyAbgleich.daten]];
-  if (darfAnsicht('einkauf')) teile.push(['Lieferantenbelege', belege.daten], ['Einkaufsdaten', einkauf.bestellungen]);
-  if (darfAnsicht('shopwache')) teile.push(['Shop-Kontrolle', shopwache.daten]);
-  if (darfAnsicht('ausschreibungen')) teile.push(['Ausschreibungen', ausschreibungenQuelle()]);
-  return arbeitsquellenStand(teile).fehlt;
 }
 
 /** Auf/Zu merkt ereignisse.mjs je Abschnitt (data-collapsible); ohne Wahl zu. */
@@ -398,9 +347,7 @@ function todosDerSicht(sicht, q, nf, opt = todoOptionen(sicht)) {
     ...nfLaden.mensch.map(e => nachfassTodo(e, { ansehenHref: NACHFRAGE_MAILS_HREF })),
     ...(nfLaden.versandFehler ? [versandFehlerTodo(nfLaden.versandFehler)] : []),
     ...postfachAbgleichTodo(nfLaden),
-    ...(darfAnsicht('einkauf') ? belegTodos(belege.daten) : []),
-    // Rechnungspruefung (w-414): kommt mit /api/einkauf/belege, auch ohne Bestelldaten.
-    ...(darfAnsicht('einkauf') ? rechnungTodos(belege.daten?.rechnungen) : []),
+    // Lieferantenpost und "Rechnung weicht ab" stehen seit 08.12.2026 nicht mehr in der Liste (Inhaber).
     // Im Dashboard abgehakt, in Shopify offen (#1424) - je Bestellung eine Zeile mit "In Shopify nachbuchen".
     ...shopifyAbgleichTodos(Date.now(), { lieferantName }),
     // Veraltete Daten: ein To-do fuer den Inhaber, bis der Sync-Dienst wieder liefert (lib/datenstand.mjs).
@@ -475,7 +422,7 @@ function arbeitsstandHeute() {
     ['Service-Anfragen', kunden.serviceanfragen], ['Aufgaben', heuteDaten.aufgaben],
     ['Abgleich mit Shopify', shopifyAbgleich.daten],
   ];
-  if (darfAnsicht('einkauf')) teile.push(['Lieferantenbelege', belege.daten], ['Einkaufsdaten', einkauf.bestellungen]);
+  if (darfAnsicht('einkauf')) teile.push(['Einkaufsdaten', einkauf.bestellungen]);
   if (darfAnsicht('ausschreibungen')) teile.push(['Ausschreibungen', ausschreibungenQuelle()]);
   return arbeitsquellenStand(teile);
 }
@@ -515,11 +462,6 @@ function hintergrund(wartet, sicht) {
     zeilen.push(`<div class="heute-hg-zeile"><span class="heute-hg-name">Wartet auf andere</span><span class="heute-hg-text">${esc([lieferant ? `${lieferant} beim Lieferanten` : null, kunde ? `${kunde} beim Kunden` : null].filter(Boolean).join(' · '))}</span>${umschalten('ww', 'Ansehen')}</div>`);
   }
 
-  if (!OHNE_LADEN.includes(sicht) && darfAnsicht('einkauf') && belege.daten) {
-    // Ablage nicht lesbar: die Zeile bleibt da und sagt es - sonst verschwaende die Pruefung still.
-    const l = belege.daten.verfuegbar ? laufStand(belege.daten) : { text: `Lieferantenpost nicht lesbar: ${belege.daten.hinweis || 'unbekannter Fehler'}`, ton: 'warn' };
-    zeilen.push(`<div class="heute-hg-zeile${l.ton ? ` ${l.ton}` : ''}"><span class="heute-hg-name">Lieferantenpostfach</span><span class="heute-hg-text">${esc(l.text)}</span><a class="heute-hg-knopf" href="#/einkauf?tab=belege">Lieferantenpost</a></div>`);
-  }
 
   if (!OHNE_LADEN.includes(sicht) && darfAnsicht('sonderposten')) zeilen.push(restrollenZeile());
   zeilen.push(datenstandZeile(sicht));

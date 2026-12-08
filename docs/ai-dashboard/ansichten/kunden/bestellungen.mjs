@@ -12,7 +12,7 @@ import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit, kontrollGruende,
 import { zusatzGrund, zusatzGruende } from '../../lib/bestell-zusatzgruende.mjs';
 import { veralteteQuellen } from '../../lib/datenstand.mjs';
 import { darfAnsicht } from '../../kern/router.mjs';
-import { belege, ensureBelege, laufStand } from '../einkauf/belege.mjs';
+import { belege, ensureBelege } from '../einkauf/belege.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { esc, fmtDate, fmtDateTime, plural, toast, geldText } from '../../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
@@ -719,18 +719,14 @@ export function viewKundenBestellungen() {
 }
 
 /**
- * Warnzeile ueber der Liste (Benutzer 04.12.2026): Ist der Bestelldatenstand oder der Postfach-/Beleglauf
+ * Warnzeile ueber der Liste (Benutzer 04.12.2026): Ist der Bestelldatenstand
  * veraltet, fehlen Warnungen - "keine Warnung" soll dann nicht wie "alles gut" aussehen.
- * Grenzen: lib/datenstand.mjs (Bestellungen 30 Min.) und laufStand() der Belege (werktags 4 Stunden).
+ * Grenze: lib/datenstand.mjs (Bestellungen 30 Min.); den Beleglauf zeigt die Liste seit 08.12.2026 nicht mehr.
  */
 function datenWarnungHtml() {
   const teile = [];
   const alt = veralteteQuellen(einkauf.aktualisierung).find(q => q.teil === 'bestellungen');
   if (alt) teile.push(`Bestelldaten ${alt.seit} aktualisiert`);
-  if (darfAnsicht('einkauf') && belege.daten) {
-    if (!belege.daten.verfuegbar || belege.daten.fehler) teile.push('Lieferantenpost gerade nicht lesbar');
-    else { const l = laufStand(belege.daten); if (l.ton === 'warn') teile.push(l.text); }
-  }
   if (!teile.length) return '';
   return `<p class="notice warn" role="status"><strong>Stand nicht aktuell:</strong> ${esc(teile.join(' · '))}. Solange das so ist, können Warnungen fehlen (Liefertermin, Storno, Versand) – „keine Warnung“ heißt dann nicht „alles in Ordnung“.</p>`;
 }

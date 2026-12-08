@@ -30,6 +30,8 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'sofort-auskunft', datum: '2026-12-08', text: 'Sofort-Auskunft: „#1268?“ oder „Kundennummer bei …?“ beantworte ich jetzt sofort, ohne nachzudenken. Alles andere sehe ich wie bisher nach.' },
   { id: 'kontingent-parken', datum: '2026-12-08', text: 'Ausfallsicher: Ist Claude am Limit, parke ich deine Fragen und sage dir das. Bestellungen, Knöpfe und Sofort-Auskünfte laufen weiter. Steht der Mac, warne ich nach 15 Minuten.' },
   { id: 'bestellung-raus', datum: '2026-12-08', text: 'Meldet ein Versand „nicht sicher bestätigt“: im Postfach unter Gesendet nachsehen, dann „B3 raus“ – ich vermerke ihn als bestellt, ohne neu zu senden.' },
+  { id: 'abhaken', datum: '2026-12-08', text: 'Abhaken im Control Center: „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“ oder „#1285 abhaken“ – auch frei („Ware von Müller ist da“). Ich melde, ob es geklappt hat.' },
+  { id: 'mails-senden', datum: '2026-12-08', text: 'Mails: „Antworte Müller, dass die Ware Freitag kommt“ – ich zeige dir die Mail, „Senden“ oder „M3 ja“ schickt sie ab. Ohne dein Ja geht nichts raus.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
@@ -40,6 +42,8 @@ Fragen – „#1268?“ und „Kundennummer bei Lieferant X?“ sofort; sonst fr
 Notizen – „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Notizen“, „Laden: …“
 Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“, nach unklarem Versand „B3 raus“
 Versand – „V3 GLS 12345678901“, „V3 abgeholt“
+Abhaken – „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“, „#1285 abhaken“
+Mails – „Antworte Müller, …“, „Schreib dem Kunden von #1285, …“; senden mit Knopf oder „M3 ja“, „M3 nein“
 Postfach – „Leg die AB von X ab“, „Posteingang aufräumen“, Filter: „F3 ja“, „Filter“
 Kontoauszug – Commerzbank-CSV schicken.
 
