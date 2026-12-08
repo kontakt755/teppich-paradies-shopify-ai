@@ -28,6 +28,7 @@ import { watchFile } from 'node:fs';
 import { bestellPfade } from '../operations/lib/bestell-assistent.mjs';
 import { befehlePfad as versandBefehlePfad } from '../operations/lib/versand-vorbereitung.mjs';
 import { abhakenEingangPfad } from '../operations/lib/abhaken-befehle.mjs';
+import { entscheidungenDir as mailEntscheidungenDir } from '../operations/lib/sekretaer-mail.mjs';
 import { join, extname, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -854,6 +855,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const abhakenLauf = () => api.abhakenNachziehen().catch(e => logFehler('abhaken', String(e?.message || e).split('\n')[0]));
       setInterval(abhakenLauf, 60_000).unref();
       beiAenderung(abhakenEingangPfad(privatDir()), abhakenLauf);
+      // Mails des Sekretaers: „M3 ja“ sendet sofort, sonst jede Minute (auch fuer offene Rueckmeldungen).
+      const mailLauf = () => api.mailsNachziehen().catch(e => logFehler('mails', String(e?.message || e).split('\n')[0]));
+      setInterval(mailLauf, 60_000).unref();
+      beiAenderung(mailEntscheidungenDir(privatDir()), mailLauf);
       // Sofort-Auskunft fuer den Telegram-Sekretaer (Bestellstand, Kundennummern ohne KI), alle 2 Minuten.
       const auskunftLauf = () => { try { api.auskunftSchreiben(); } catch (e) { logFehler('sekretaer-auskunft', String(e?.message || e).split('\n')[0]); } };
       setInterval(auskunftLauf, 2 * 60_000).unref();

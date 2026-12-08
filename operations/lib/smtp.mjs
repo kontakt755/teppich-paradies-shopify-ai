@@ -73,7 +73,16 @@ function datumKopf(d) {
  * @param {{name: string, typ: string, inhalt: Buffer|string}[]} [p.anhaenge]
  * @returns {{ messageId: string, daten: string }}
  */
-export function baueNachricht({ von, an, cc = [], betreff, text, messageId = null, datum = new Date(), anhaenge = [] } = {}) {
+const NACHRICHTEN_ID = /^<[^<>\s]{3,250}>$/;
+function antwortKoepfe(inReplyTo, references) {
+  const alle = (Array.isArray(references) ? references : []).map(String);
+  const zurueck = inReplyTo && NACHRICHTEN_ID.test(String(inReplyTo)) ? String(inReplyTo) : null;
+  const ids = alle.filter(x => NACHRICHTEN_ID.test(x)).slice(-20);
+  if ((inReplyTo && !zurueck) || alle.some(x => !NACHRICHTEN_ID.test(x))) throw new SmtpFehler('Verweis auf die Ursprungsmail ungültig', { schritt: 'nachricht' });
+  return [...(zurueck ? [`In-Reply-To: ${zurueck}`] : []), ...(ids.length ? [`References: ${ids.join('\r\n ')}`] : [])];
+}
+
+export function baueNachricht({ von, an, cc = [], betreff, text, messageId = null, datum = new Date(), anhaenge = [], inReplyTo = null, references = [] } = {}) {
   const vonAdresse = typeof von === 'string' ? adresse(von) : adresse(von?.adresse);
   if (!vonAdresse) throw new SmtpFehler('Absenderadresse fehlt oder ist ungültig', { schritt: 'nachricht' });
   const empfaenger = (Array.isArray(an) ? an : [an]).map(adresse).filter(Boolean);
@@ -87,6 +96,8 @@ export function baueNachricht({ von, an, cc = [], betreff, text, messageId = nul
     ...(cc.length ? [`Cc: ${cc.map(adresse).filter(Boolean).join(', ')}`] : []),
     `Subject: ${kodiereKopf(betreff)}`,
     `Message-ID: ${id}`,
+    // Antwort im selben Verlauf (Sekretaer, sekretaer-mail.mjs): nur gueltige Kennungen, lange Ketten gefaltet.
+    ...antwortKoepfe(inReplyTo, references),
     'MIME-Version: 1.0',
   ];
   const textTeil = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'];

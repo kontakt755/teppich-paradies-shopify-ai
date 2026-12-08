@@ -127,6 +127,8 @@ import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-n
 import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
 import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
 import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereGemeldet } from '../operations/lib/abhaken-befehle.mjs';
+import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
+import { versandTextFehler } from '../operations/lib/routine-wache.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -1360,6 +1362,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   let versandVorbereitungLauf = null; // Versand vorbereiten: ein Lauf zur Zeit (Befehle, Schnappschuss, Entwuerfe)
   let abhakenLauf = null; // Abhaken per Telegram: ein Lauf zur Zeit
+  let mailLauf = null; // Mails des Sekretaers: ein Sender zur Zeit
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
 
@@ -3498,6 +3501,36 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         return { befehle: ergebnisse.length, gemeldet, offen: offen.length - gemeldet };
       })().finally(() => { abhakenLauf = null; });
       return abhakenLauf;
+    },
+
+    /**
+     * Mails des Sekretaers (operations/lib/sekretaer-mail.mjs): sendet einen Vorschlag erst nach „M3 ja“ des Inhabers, per
+     * SMTP aus dem Firmenpostfach. Einziger Sender; Journal vor SMTP, nie doppelt. Die Rueckmeldung per Telegram bleibt
+     * offen, bis Telegram sie angenommen hat.
+     */
+    mailsNachziehen({ senden = sendeTelegram, mailSenden = smtpSenden } = {}) {
+      if (mailLauf) return Promise.resolve({ uebersprungen: true });
+      const dir = privatDirPath || privatDir();
+      mailLauf = (async () => {
+        const { ergebnisse } = await verarbeiteMailEntscheidungen({
+          privat: dir, jetzt: now(), zugangLesen: () => lesePostfach(postfachPfad(dir)), mailSenden,
+          textFehler: v => versandTextFehler({ betreff: v.betreff, text: v.text }),
+        });
+        if (ergebnisse.length) audit({ actor: 'Sekretär (Mail)', action: 'mail-entscheidungen', anzahl: ergebnisse.length, ok: ergebnisse.filter(e => e.ok).length });
+        const offen = offeneMailRueckmeldungen(dir);
+        let gemeldet = 0;
+        if (offen.length) {
+          const tg = leseTelegram(dir);
+          if (tg.ok) {
+            try {
+              for (const text of telegramTeile(mailRueckmeldung(offen))) await senden({ token: tg.token, chatId: tg.chatId, text });
+              gemeldet = markiereMailGemeldet(dir, offen.map(e => e.id), now());
+            } catch { /* bleibt offen, naechster Lauf */ }
+          }
+        }
+        return { entscheidungen: ergebnisse.length, gemeldet, offen: offen.length - gemeldet };
+      })().finally(() => { mailLauf = null; });
+      return mailLauf;
     },
 
     /**
