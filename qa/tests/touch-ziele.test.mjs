@@ -52,11 +52,9 @@ test('Verlaengerung, die ein spaeterer positionierter Nachbar ueberdeckt, zaehlt
   assert.ok(r[0].height >= 33 && r[0].height <= 34, `Hoehe ${r[0].height}`);
 });
 
-test('Pseudoflaeche mit pointer-events:none oder bei static-Element zaehlt nicht', { skip }, async () => {
+test('Pseudoflaeche mit pointer-events:none zaehlt nicht', { skip }, async () => {
   const keinKlick = '.k{height:36px;width:200px;position:relative}.k::after{content:"";position:absolute;inset:-4px 0;pointer-events:none}';
   assert.equal((await messen('<button class="k">A</button>', keinKlick)).length, 1);
-  const statisch = '.k{height:36px;width:200px}.k::after{content:"";position:absolute;inset:-4px 0}';
-  assert.equal((await messen('<button class="k">B</button>', statisch)).length, 1);
 });
 
 test('versteckte summary-Aufklapper werden uebersprungen, ein kleines offenes summary nicht', { skip }, async () => {
@@ -130,4 +128,36 @@ test('Auf 44x20 abgeschnittener Knopf ueber einem fixen Banner meldet weiter 44x
   const r = await messen('<div style="height:2000px"></div><div class="c"><button class="b">x</button></div><div style="height:2000px"></div><div class="o"></div>', css);
   assert.equal(r.length, 1);
   assert.deepEqual([r[0].width, r[0].height], [44, 20]);
+});
+
+test('Per transform zentriertes 44x44-::after auf 16x16-Knopf zaehlt (Browser rechnet die Lage)', { skip }, async () => {
+  const css = '.t{position:relative;width:16px;height:16px;margin:40px 0 0 40px}.t::after{content:"";position:absolute;width:44px;height:44px;left:50%;top:50%;transform:translate(-50%,-50%)}';
+  assert.deepEqual(await messen('<button class="t">x</button>', css), []);
+});
+
+test('Eigenes overflow:hidden schneidet die Pseudoflaeche ab: 36x36 bleibt 36x36, auch mit fixem Overlay', { skip }, async () => {
+  const css = '.k{position:relative;overflow:hidden;width:36px;height:36px;margin-left:40px}.k::after{content:"";position:absolute;inset:-4px}.o{position:fixed;inset:0}';
+  const r = await messen('<button class="k">x</button><div class="o"></div>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [36, 36]);
+});
+
+test('clip-path schneidet die treffbare Flaeche: 44x44 mit abgeschnittenen 14 px unten meldet 44x30', { skip }, async () => {
+  const r = await messen('<button class="p">x</button>', '.p{width:44px;height:44px;margin-left:40px;clip-path:inset(0 0 14px 0)}');
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [44, 30]);
+});
+
+test('Ziel unter sticky/fixer Leiste wird frei gemessen, die Leiste ist danach unveraendert', { skip }, async () => {
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}main{display:block;padding:100px 0}button{display:block;padding:0;border:0}.k{width:44px;height:44px;margin-left:20px}.bar{position:fixed;left:0;right:0;top:0;height:2000px;background:#eee}.bar button{pointer-events:auto;width:50px;height:50px}</style><main><div style="height:300px"></div><button class="k">x</button><div style="height:2000px"></div></main><div class="bar" id="bar" style="color:red"><button id="inner">i</button></div>');
+    const before = await page.evaluate(() => [document.getElementById('bar').getAttribute('style'), document.getElementById('inner').getAttribute('style'), getComputedStyle(document.getElementById('bar')).pointerEvents, getComputedStyle(document.getElementById('inner')).pointerEvents]);
+    assert.deepEqual(await page.evaluate(collectSmallTouchTargets), []);
+    const after = await page.evaluate(() => [document.getElementById('bar').getAttribute('style'), document.getElementById('inner').getAttribute('style'), getComputedStyle(document.getElementById('bar')).pointerEvents, getComputedStyle(document.getElementById('inner')).pointerEvents]);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[data-tp-durchlaessig]').length), 0, 'kein Marker uebrig');
+    assert.equal(await page.evaluate(() => document.head.querySelectorAll('style').length), 1, 'temporaeres Stylesheet entfernt');
+    assert.deepEqual(after, before, 'pointer-events und style-Attribut exakt wie vorher');
+  } finally { await browser.close(); }
 });

@@ -88,18 +88,22 @@ test('Prüfer unterscheidet Modulwiederholung und echte Mehrfachausführung', ()
   assert.deepEqual(duplicateExecutableScripts([{ src, type: 'application/json' }, { src, type: 'application/json' }], 'https://shop.example'), []);
 });
 
-function element({ width = 16, height = 16, left = 100, top = 100, label, pseudo, clip, checkbox = false } = {}) {
-  const target = {
+// Mock-DOM: Der Browser liefert die Trefferflaeche; das Skript rechnet nichts mehr aus CSS nach.
+// `areas` = zusaetzliche Rechtecke, die der Browser dem Ziel zuordnet (z. B. eine ::after-Flaeche).
+function element({ width = 16, height = 16, left = 100, top = 100, label, areas = [], clip, checkbox = false } = {}) {
+  return {
     tagName: checkbox ? 'INPUT' : 'BUTTON', labels: label ? [label] : [], parentElement: clip,
     getBoundingClientRect: () => ({ width, height, left, top, right: left + width, bottom: top + height }), getAttribute: () => '', textContent: 'Testziel', contains: () => false,
-    matches: () => checkbox, style: { opacity: '1', position: pseudo ? 'relative' : 'static' }, pseudo,
+    matches: () => checkbox, style: { opacity: '1', position: 'static' }, areas, querySelectorAll: () => [],
   };
-  return target;
 }
-function smallTargets(elements, hitTest = () => elements[0]) {
+const inRect = (rect, x, y) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+function smallTargets(elements, hitTest) {
+  const all = elements.flatMap(target => [target, ...(target.labels || [])]);
+  const defaultHit = (x, y) => all.find(target => [target.getBoundingClientRect(), ...target.areas.map(a => ({ ...a, right: a.left + a.width, bottom: a.top + a.height }))].some(rect => inRect(rect, x, y))) || null;
   return JSON.parse(JSON.stringify(vm.runInNewContext(`(${collectSmallTouchTargets.toString()})()`, {
-    document: { querySelectorAll: () => elements, documentElement: { clientWidth: 390, clientHeight: 844 }, elementFromPoint: hitTest },
-    getComputedStyle: (target, pseudo) => pseudo ? target.pseudo || { content: 'none' } : { display: 'block', visibility: 'visible', opacity: '1', ...target.style },
+    document: { querySelectorAll: () => elements, documentElement: { clientWidth: 390, clientHeight: 844 }, elementFromPoint: hitTest || defaultHit },
+    getComputedStyle: target => ({ display: 'block', visibility: 'visible', opacity: '1', position: 'static', pointerEvents: 'auto', ...target.style }),
   })));
 }
 
@@ -114,27 +118,29 @@ test('Labelnamen funktionieren mit einer iterierbaren DOM-NodeList ohne Array.ma
   const target = element({ checkbox: true });
   target.labels = { length: 1, 0: label, *[Symbol.iterator]() { yield label; } };
   assert.equal(target.labels.map, undefined);
-  const result = smallTargets([target]);
+  const result = smallTargets([target], (x, y) => inRect(target.getBoundingClientRect(), x, y) ? target : null);
   assert.equal(result.length, 1);
   assert.equal(result[0].name, 'Zugeordnetes Label');
 });
 
-const pseudoBox = { content: '""', position: 'absolute', top: '-4px', right: '-4px', bottom: '-4px', left: '-4px', width: '44px', height: '44px', pointerEvents: 'auto' };
-const inside = (target, x, y) => { const r = target.getBoundingClientRect(); return x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height; };
-
-test('Pseudotrefferfläche (inset) auf 44 px zählt; dekorative, nicht positionierte oder zu kleine Fläche nicht', () => {
-  assert.deepEqual(smallTargets([element({ width: 36, height: 36, pseudo: pseudoBox })]), []);
-  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo: { ...pseudoBox, pointerEvents: 'none' } })]).length, 1);
-  const statisch = element({ width: 36, height: 36, pseudo: pseudoBox }); statisch.style.position = 'static';
-  assert.equal(smallTargets([statisch]).length, 1, 'ohne position am Element ist die Verlängerung nicht an das Element gebunden');
-  const klein = { ...pseudoBox, top: '-1px', bottom: '-1px' };
-  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo: klein })]).length, 1, '38 px reichen nicht');
+test('Vom Browser gelieferte 44x44-Trefferflaeche zaehlt, ohne sie bleibt 36x36 eine Meldung', () => {
+  assert.deepEqual(smallTargets([element({ width: 36, height: 36, areas: [{ left: 96, top: 96, width: 44, height: 44 }] })]), []);
+  const r = smallTargets([element({ width: 36, height: 36 })]);
+  assert.deepEqual([r.length, r[0].width, r[0].height], [1, 36, 36]);
 });
 
-test('Von einem anderen Element verdeckte Verlängerung zählt nicht, außerhalb des Fensters nichts gemeldet', () => {
-  const target = element({ width: 36, height: 36, pseudo: pseudoBox });
+test('Kreuzflaeche und schmale Streifen ergeben keine 40x40-Flaeche', () => {
+  const kreuz = element({ width: 100, height: 20, areas: [{ left: 145, top: 60, width: 10, height: 100 }] });
+  const r = smallTargets([kreuz]);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [100, 20]);
+});
+
+test('Verdeckte Haelfte oder ein anderes Element im Weg zaehlt nicht; ausserhalb des Fensters nichts gemeldet', () => {
+  const target = element({ width: 44, height: 44 });
   const other = element({ width: 400, height: 400 });
-  assert.equal(smallTargets([target], (x, y) => inside(target, x, y) ? target : other).length, 1, 'nur das eigene Rechteck trifft');
+  const r = smallTargets([target], (x, y) => inRect(target.getBoundingClientRect(), x, y) && y < 120 ? target : other);
+  assert.deepEqual([r.length, r[0].height], [1, 20]);
   assert.deepEqual(smallTargets([element({ width: 16, height: 16, top: 900 })]), [], 'nicht im Fenster: nicht antippbar, nicht messbar');
 });
 
