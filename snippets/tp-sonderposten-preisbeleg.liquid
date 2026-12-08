@@ -98,21 +98,23 @@
         endfor
       elsif tsb_art == 'paket'
         assign tsb_paket = tsb_u.metafields.custom.qm_pro_paket.value | times: 1.0
-        for tsb_uv in tsb_u.variants
-          unless tsb_uv.available
-            continue
-          endunless
-          assign tsb_titel = tsb_uv.title | downcase
-          if tsb_titel contains 'muster' or tsb_titel contains 'opc-'
-            continue
-          endif
-          assign tsb_qm = tsb_uv.price | divided_by: tsb_paket
-          if tsb_qm > 0
-            if tsb_min == 0 or tsb_qm < tsb_min
-              assign tsb_min = tsb_qm
+        if tsb_paket > 0
+          for tsb_uv in tsb_u.variants
+            unless tsb_uv.available
+              continue
+            endunless
+            assign tsb_titel = tsb_uv.title | downcase
+            if tsb_titel contains 'muster' or tsb_titel contains 'opc-'
+              continue
             endif
-          endif
-        endfor
+            assign tsb_qm = tsb_uv.price | divided_by: tsb_paket
+            if tsb_qm > 0
+              if tsb_min == 0 or tsb_qm < tsb_min
+                assign tsb_min = tsb_qm
+              endif
+            endif
+          endfor
+        endif
       endif
       assign tsb_meter_cent = tsb_meter | times: 100
       assign tsb_grenze = tsb_min | plus: 1

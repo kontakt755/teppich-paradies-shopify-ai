@@ -477,8 +477,17 @@
         return { valid: errors.length === 0, errors: errors };
       }
 
+      // Abgerechnet wird auf 0,01 m² aufgerundet; genau diese Fläche zeigt die Seite.
+      function areaUnitsFor(areaSqm) {
+        return Math.max(1, Math.ceil(areaSqm * 100 - FLOAT_EPSILON));
+      }
+
+      function abgerechneteFlaeche(areaSqm) {
+        return areaUnitsFor(areaSqm) / 100;
+      }
+
       function computeUnits(areaSqm) {
-        const areaUnits = Math.max(1, Math.ceil(areaSqm * 100 - FLOAT_EPSILON));
+        const areaUnits = areaUnitsFor(areaSqm);
         const surchargeUnits = surchargeCents > 0 && unitPriceCents > 0
           ? Math.ceil(surchargeCents / unitPriceCents)
           : 0;
@@ -519,7 +528,7 @@
         }
 
         if (minAreaSqm && areaSqm < minAreaSqm - FLOAT_EPSILON) {
-          areaDisplay.textContent = formatGermanNumber(areaSqm, 2) + ' m²';
+          areaDisplay.textContent = formatGermanNumber(abgerechneteFlaeche(areaSqm), 2) + ' m²';
           priceDisplay.textContent = '–';
           submitButton.disabled = true;
           feldMarkieren(widthInput, true);
@@ -530,7 +539,7 @@
         }
 
         if (!unitPriceCents) {
-          areaDisplay.textContent = formatGermanNumber(areaSqm, 2) + ' m²';
+          areaDisplay.textContent = formatGermanNumber(abgerechneteFlaeche(areaSqm), 2) + ' m²';
           priceDisplay.textContent = '–';
           submitButton.disabled = true;
           note.setAttribute('data-error', 'true');
@@ -541,7 +550,7 @@
         const units = computeUnits(areaSqm);
         const totalCents = units * unitPriceCents;
 
-        areaDisplay.textContent = formatGermanNumber(areaSqm, 2) + ' m²';
+        areaDisplay.textContent = formatGermanNumber(abgerechneteFlaeche(areaSqm), 2) + ' m²';
         priceDisplay.textContent = formatMoneyFromCents(totalCents);
 
         if (surchargeCents > 0 || (minPriceCents > 0 && totalCents <= minPriceCents + unitPriceCents)) {
@@ -593,7 +602,7 @@
 
         const properties = {
           Form: shapeLabel(),
-          'Fläche (berechnet)': formatGermanNumber(state.areaSqm, 2) + ' m²',
+          'Fläche (berechnet)': formatGermanNumber(abgerechneteFlaeche(state.areaSqm), 2) + ' m²',
         };
 
         if (shape === 'rund') {
