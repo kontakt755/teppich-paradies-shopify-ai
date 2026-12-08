@@ -66,3 +66,18 @@ test('Telegram-Abhaken: ein abgelehnter Schritt wird mit Grund gemeldet und nich
   await u.api.abhakenNachziehen({ senden: async m => { gesendet.push(m); } });
   assert.equal(gesendet.length, 1);
 });
+
+test('Telegram-Abhaken: faellt Telegram aus, kommt die Rueckmeldung im naechsten Lauf - eingetragen wird nur einmal (Codex-Review #2830)', async () => {
+  const u = umgebung();
+  merkeAbhaken(u.dir, erkenneAbhaken('#99601 bestellt'), { herkunft: 'tg3', jetzt: new Date() });
+  const r1 = await u.api.abhakenNachziehen({ senden: async () => { throw new Error('Telegram nicht erreichbar'); } });
+  assert.deepEqual([r1.befehle, r1.gemeldet, r1.offen], [1, 0, 1]);
+  assert.equal(leseAuftragsstatus(auftragsstatusPfad(u.dir))[positionKey(O, L)]?.status, 'bestellt');
+  const gesendet = [];
+  const r2 = await u.api.abhakenNachziehen({ senden: async m => { gesendet.push(m); } });
+  assert.deepEqual([r2.befehle, r2.gemeldet, r2.offen], [0, 1, 0]);
+  assert.match(gesendet[0].text, /✓ #99601: als bestellt vermerkt/);
+  await u.api.abhakenNachziehen({ senden: async m => { gesendet.push(m); } });
+  assert.equal(gesendet.length, 1);
+  assert.equal(u.shopify(), 0);
+});

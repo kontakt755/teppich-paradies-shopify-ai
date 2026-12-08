@@ -124,7 +124,7 @@ import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFra
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
 import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
 import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
-import { verarbeiteAbhaken, abhakenRueckmeldung } from '../operations/lib/abhaken-befehle.mjs';
+import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereGemeldet } from '../operations/lib/abhaken-befehle.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -153,7 +153,7 @@ import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
 import { versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
-import { leseTelegram, sendeTelegram } from '../operations/lib/sekretaer.mjs';
+import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
 import { privatDir, readJsonIfExists, leseFehler, readJsonGecacht } from './dashboard-api/json-lesen.mjs';
@@ -3466,12 +3466,21 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           setzeSchritt: ({ orderId, schritt, notiz }) => auftragsSchrittSetzen({ orderId, schritt, notiz }, null, ABHAKEN_ACTOR),
           setzeHaken: ({ orderId, erledigt }) => this.bestellungAbhaken({ orderId, erledigt }, { benutzer: { name: ABHAKEN_ACTOR } }),
         });
-        if (ergebnisse.length) {
-          audit({ actor: ABHAKEN_ACTOR, action: 'abhaken-befehle', anzahl: ergebnisse.length, ok: ergebnisse.filter(e => e.ok).length });
+        if (ergebnisse.length) audit({ actor: ABHAKEN_ACTOR, action: 'abhaken-befehle', anzahl: ergebnisse.length, ok: ergebnisse.filter(e => e.ok).length });
+        // Rueckmeldung getrennt von der Buchung: was Telegram nicht annimmt, bleibt offen und geht im naechsten Lauf raus
+        // (Codex-Review #2830). Eingetragen ist es schon - wiederholt wird nur die Nachricht, nie der Schritt.
+        const offen = offeneRueckmeldungen(dir);
+        let gemeldet = 0;
+        if (offen.length) {
           const tg = leseTelegram(dir);
-          if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: abhakenRueckmeldung(ergebnisse) }); } catch { /* Ergebnis steht im Journal */ } }
+          if (tg.ok) {
+            try {
+              for (const text of telegramTeile(abhakenRueckmeldung(offen))) await senden({ token: tg.token, chatId: tg.chatId, text });
+              gemeldet = markiereGemeldet(dir, offen.map(e => e.id), now());
+            } catch { /* bleibt offen, naechster Lauf */ }
+          }
         }
-        return { befehle: ergebnisse.length };
+        return { befehle: ergebnisse.length, gemeldet, offen: offen.length - gemeldet };
       })().finally(() => { abhakenLauf = null; });
       return abhakenLauf;
     },

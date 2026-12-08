@@ -4005,12 +4005,15 @@ Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintrage
   bestellt“, „ist da“/„angekommen“, „Kunde informiert“, „nachgefasst“, „abhaken“/„erledigt“, „Haken weg“; die ganze
   Nachricht muss aus Befehlen bestehen, ein „?“ macht sie zur Frage). Freie Sätze löst der KI-Lauf `sekretaer-frage` auf
   und ruft `sekretaer-antwort.mjs abhaken --id <Frage> --bestellung <Nr.> --aktion <Aktion>`. Beide schreiben nur
-  `sekretaer/abhaken-befehle.json` (`merkeAbhaken`, Kennung aus Herkunft und Position, kein Doppel).
+  den Ordner `sekretaer/abhaken-befehle/`, je Befehl eine Datei (`merkeAbhaken`, Kennung aus Herkunft und Position,
+  exklusiv per `link()` angelegt): zwei Schreiber können sich nie überschreiben, dieselbe Nachricht zweimal ergibt keinen
+  zweiten Befehl.
 - **Eintragen:** `api.abhakenNachziehen()` – Zeitgeber jede Minute und `watchFile` auf den Eingang in
   `scripts/serve-dashboard.mjs`. Schritte über `auftragsSchrittSetzen` (Akteur „Abhaken (Telegram)“, Notiz „per
   Telegram“), der Haken über `bestellungAbhaken`; dieselben Regeln und Ablehnungen wie bei den Knöpfen. Journal
-  `sekretaer/abhaken-journal.json` (Schreiber: nur der Dienst) nach jedem Befehl; jeder Befehl genau einmal, Fehler werden
-  gemeldet, nie wiederholt. Rückmeldung per Telegram („Control Center: ✓ …/✗ …“).
+  `sekretaer/abhaken-journal.json` (Schreiber: nur der Dienst) nach jedem Befehl, danach wird die Befehlsdatei entfernt;
+  jeder Befehl genau einmal, Fehler werden gemeldet, nie wiederholt. Rückmeldung per Telegram („Control Center: ✓ …/✗ …“)
+  getrennt von der Buchung: sie bleibt im Journal offen (`gemeldet: false`), bis Telegram sie angenommen hat.
 - **Nicht per Telegram:** „raus“, „Erledigt“ und die Muster-Ergebnisse („kein Interesse“, „Kunde hat bestellt“, „Kunde
   hat Muster“) – sie buchen in Shopify.
 

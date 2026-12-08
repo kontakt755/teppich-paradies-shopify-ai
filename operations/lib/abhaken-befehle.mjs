@@ -18,16 +18,19 @@
  * bestellt“ (setzen intern „erledigt“ und buchen damit in Shopify) und „Kunde hat Muster“ (setzt ggf. „raus“). Was die Regeln
  * im Control Center ablehnen (Lagerware, Restposten-Muster, offene Fehlmenge, falscher Bestelltyp), lehnt es hier genauso ab.
  *
- * Dateien ($TP_PRIVAT_DIR/sekretaer/, 600, atomar):
- *   abhaken-befehle.json   Eingang, Schreiber: Abholer bzw. Antwortskript
- *   abhaken-journal.json   verarbeitete Befehle, Schreiber: Dashboard-Dienst
+ * Ablage ($TP_PRIVAT_DIR/sekretaer/, 600):
+ *   abhaken-befehle/<id>.json  Eingang, je Befehl eine Datei (exklusiv angelegt): Abholer und Antwortskript schreiben nie
+ *                              in dieselbe Datei, nichts kann verloren gehen (Codex-Review #2830). Der Dienst entfernt sie
+ *                              nach dem Eintragen.
+ *   abhaken-journal.json       verarbeitete Befehle samt Rueckmeldung, Schreiber: nur der Dashboard-Dienst. Eine
+ *                              Rueckmeldung bleibt offen (gemeldet: false), bis Telegram sie angenommen hat.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { sekretaerDir } from './sekretaer.mjs';
 
-export const abhakenEingangPfad = privat => path.join(sekretaerDir(privat), 'abhaken-befehle.json');
+export const abhakenEingangPfad = privat => path.join(sekretaerDir(privat), 'abhaken-befehle');
 export const abhakenJournalPfad = privat => path.join(sekretaerDir(privat), 'abhaken-journal.json');
 
 /** Aktion -> Schritt im Auftragsfluss oder Haken in der Bestellliste, mit Klartext fuer die Rueckmeldung. */
@@ -85,25 +88,42 @@ function schreibeJson(datei, daten) {
 }
 
 /**
- * Legt Befehle im Eingang ab. Kennung aus Herkunft (Telegram-Nachricht bzw. KI-Frage) und Position: dieselbe Nachricht
- * zweimal verarbeitet (Abholer-Neustart) ergibt keinen zweiten Eintrag.
+ * Legt Befehle im Eingang ab, je Befehl eine Datei. Kennung aus Herkunft (Telegram-Nachricht bzw. KI-Frage) und Position:
+ * dieselbe Nachricht zweimal (Abholer-Neustart) ergibt keinen zweiten Eintrag - angelegt wird per link(), das bei einer
+ * vorhandenen Datei scheitert. Ist der Befehl schon eingetragen und die Datei weg, faengt das Journal ihn ab.
  * @returns {{neu: number}}
  */
-export function merkeAbhaken(privat, befehle, { herkunft, jetzt = new Date(), von = 'telegram', maxEintraege = 300 } = {}) {
-  if (!herkunft) throw new Error('Herkunft fehlt');
-  const datei = abhakenEingangPfad(privat);
-  const alle = leseJson(datei, () => []);
-  if (!Array.isArray(alle)) throw new Error('abhaken-befehle.json: Aufbau ungültig');
+export function merkeAbhaken(privat, befehle, { herkunft, jetzt = new Date(), von = 'telegram' } = {}) {
+  if (!herkunft || !/^[A-Za-z0-9_-]{1,80}$/.test(herkunft)) throw new Error('Herkunft fehlt oder ist ungültig');
+  for (const b of befehle) if (!AKTIONEN[b.aktion] || !Object.hasOwn(AKTIONEN, b.aktion) || !/^\d{4,6}$/.test(String(b.nummer))) throw new Error('Kein gültiger Abhak-Befehl');
+  const ordner = abhakenEingangPfad(privat);
+  fs.mkdirSync(ordner, { recursive: true, mode: 0o700 });
   let neu = 0;
-  befehle.forEach((b, i) => {
-    if (!AKTIONEN[b.aktion] || !/^\d{4,6}$/.test(String(b.nummer))) throw new Error('Kein gültiger Abhak-Befehl');
-    const id = `a-${herkunft}-${i}`;
-    if (alle.some(e => e.id === id)) return;
-    alle.push({ id, nummer: String(b.nummer), aktion: b.aktion, von, eingang: jetzt.toISOString() });
-    neu += 1;
+  befehle.forEach((b, pos) => {
+    const id = `a-${herkunft}-${pos}`;
+    const temp = path.join(ordner, `.${id}.${process.pid}.tmp`);
+    fs.writeFileSync(temp, `${JSON.stringify({ id, nummer: String(b.nummer), aktion: b.aktion, von, eingang: jetzt.toISOString(), pos }, null, 2)}\n`, { mode: 0o600 });
+    try { fs.linkSync(temp, path.join(ordner, `${id}.json`)); neu += 1; } catch (e) { if (e.code !== 'EEXIST') throw e; } finally { fs.rmSync(temp, { force: true }); }
   });
-  schreibeJson(datei, alle.slice(-maxEintraege));
   return { neu };
+}
+
+/** Eingang lesen, aelteste zuerst. Eine unlesbare Datei wird als Fehler zurueckgegeben, nie still uebergangen. */
+function leseEingang(privat) {
+  const ordner = abhakenEingangPfad(privat);
+  let namen;
+  try { namen = fs.readdirSync(ordner).filter(n => n.endsWith('.json') && !n.startsWith('.')); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+  return namen.map((n) => {
+    const datei = path.join(ordner, n);
+    try {
+      const b = JSON.parse(fs.readFileSync(datei, 'utf8'));
+      if (`${b?.id}.json` !== n) throw new Error('Kennung passt nicht');
+      return { ...b, datei };
+    } catch (e) {
+      if (e.code === 'ENOENT') return null; // gerade entfernt
+      return { id: n.slice(0, -5), datei, kaputt: true, eingang: '' };
+    }
+  }).filter(Boolean).sort((a, b) => String(a.eingang).localeCompare(String(b.eingang)) || String(a.id).localeCompare(String(b.id)) || (a.pos ?? 0) - (b.pos ?? 0));
 }
 
 /** Kurze Bestaetigung nach dem Ablegen (noch nicht gebucht). */
@@ -119,19 +139,19 @@ export const abhakenQuittung = befehle => `${befehle.map(b => `#${b.nummer} ${AK
  * @returns {Promise<{ergebnisse: {id, nummer, ok, text}[]}>}
  */
 export async function verarbeiteAbhaken({ privat, jetzt = new Date(), auftraege = [], setzeSchritt, setzeHaken }) {
-  const eingang = leseJson(abhakenEingangPfad(privat), () => []);
-  if (!Array.isArray(eingang)) throw new Error('abhaken-befehle.json: Aufbau ungültig');
+  const eingang = leseEingang(privat);
   const journal = leseJson(abhakenJournalPfad(privat), () => ({ version: 1, befehle: {} }));
   if (journal?.version !== 1 || typeof journal.befehle !== 'object') throw new Error('abhaken-journal.json: Aufbau ungültig');
   const ergebnisse = [];
   for (const b of eingang) {
-    if (journal.befehle[b.id]) continue;
-    const kopf = `#${b.nummer}`;
+    if (journal.befehle[b.id]) { fs.rmSync(b.datei, { force: true }); continue; }
+    const kopf = b.kaputt ? '#?' : `#${b.nummer}`;
     const auftrag = auftraege.find(a => String(a.name ?? '').replace(/^#/, '') === String(b.nummer));
-    const a = AKTIONEN[b.aktion];
+    const a = Object.hasOwn(AKTIONEN, String(b.aktion ?? '')) ? AKTIONEN[b.aktion] : null;
     let ok = false;
     let text;
-    if (!auftrag) text = `${kopf}: Bestellung nicht gefunden (nur Shop-Bestellungen der letzten Zeit) – nichts geändert.`;
+    if (b.kaputt) text = 'Ein Abhak-Befehl war nicht lesbar – nichts geändert. Bitte noch einmal schicken.';
+    else if (!auftrag) text = `${kopf}: Bestellung nicht gefunden (nur Shop-Bestellungen der letzten Zeit) – nichts geändert.`;
     else if (!a) text = `${kopf}: unbekannter Befehl – nichts geändert.`;
     else {
       try {
@@ -150,18 +170,36 @@ export async function verarbeiteAbhaken({ privat, jetzt = new Date(), auftraege 
         text = `${kopf}: nicht geändert – ${String(e?.message || e).split('\n')[0].slice(0, 180)}`;
       }
     }
-    journal.befehle[b.id] = { ok, am: jetzt.toISOString(), nummer: b.nummer, aktion: b.aktion, text };
-    // Nach jedem Befehl sichern: ein Abbruch spaeter fasst diesen nie ein zweites Mal an.
+    journal.befehle[b.id] = { ok, am: jetzt.toISOString(), nummer: b.nummer ?? null, aktion: b.aktion ?? null, text, gemeldet: false };
+    // Nach jedem Befehl sichern: ein Abbruch spaeter fasst diesen nie ein zweites Mal an. Erst danach die Datei entfernen.
     schreibeJson(abhakenJournalPfad(privat), journal);
+    fs.rmSync(b.datei, { force: true });
     ergebnisse.push({ id: b.id, nummer: b.nummer, ok, text });
   }
-  // Aufraeumen: verarbeitete Eintraege, die nicht mehr im Eingang stehen, nach 30 Tagen vergessen.
-  const ids = new Set(eingang.map(b => b.id));
+  // Aufraeumen: gemeldete Eintraege nach 30 Tagen vergessen (so lange faengt das Journal doppelte Zustellungen ab).
   const grenze = jetzt.getTime() - 30 * 86_400_000;
   let geaendert = false;
-  for (const [id, e] of Object.entries(journal.befehle)) if (!ids.has(id) && Date.parse(e.am) < grenze) { delete journal.befehle[id]; geaendert = true; }
+  for (const [id, e] of Object.entries(journal.befehle)) if (e.gemeldet !== false && Date.parse(e.am) < grenze) { delete journal.befehle[id]; geaendert = true; }
   if (geaendert) schreibeJson(abhakenJournalPfad(privat), journal);
   return { ergebnisse };
+}
+
+/** Noch nicht zugestellte Rueckmeldungen (auch aus frueheren Laeufen, etwa bei Telegram-Ausfall), aelteste zuerst. */
+export function offeneRueckmeldungen(privat) {
+  const journal = leseJson(abhakenJournalPfad(privat), () => ({ version: 1, befehle: {} }));
+  return Object.entries(journal?.befehle || {}).filter(([, e]) => e.gemeldet === false)
+    .map(([id, e]) => ({ id, ok: e.ok, text: e.text, am: e.am })).sort((a, b) => String(a.am).localeCompare(String(b.am)));
+}
+
+/** Nach erfolgreicher Zustellung: Rueckmeldungen als gemeldet vermerken (nur der Dashboard-Dienst). */
+export function markiereGemeldet(privat, ids, jetzt = new Date()) {
+  const datei = abhakenJournalPfad(privat);
+  const journal = leseJson(datei, () => ({ version: 1, befehle: {} }));
+  if (journal?.version !== 1 || typeof journal.befehle !== 'object') throw new Error('abhaken-journal.json: Aufbau ungültig');
+  let n = 0;
+  for (const id of ids) if (journal.befehle[id]?.gemeldet === false) { journal.befehle[id].gemeldet = jetzt.toISOString(); n += 1; }
+  if (n) schreibeJson(datei, journal);
+  return n;
 }
 
 /** Rueckmeldung an Telegram; leer, wenn nichts passiert ist. */
