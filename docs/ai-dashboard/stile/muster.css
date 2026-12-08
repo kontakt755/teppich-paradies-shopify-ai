@@ -340,3 +340,21 @@ details.ml-gruppe > summary::-webkit-details-marker { display: none; }
 /* Kunden nach Produkt fragen: Zeile "Automatische Nachfrage-Mails" ueber der Anrufliste (w-284). */
 .nachfrage-mails { margin: 0 0 14px; border-top: 1px solid var(--line); }
 .nachfrage-mails .heute-mn { margin-top: 10px; }
+
+/* Kunden nach Produkt fragen: Tagesliste mit Ein-Klick-Ergebnis (08.12.2026) */
+.fragen-suche input { width: 100%; }
+.fragen-titel { margin: 14px 0 4px; font-size: 1.05rem; }
+.fragen-titel .muted { font-weight: 400; font-size: .9rem; margin-left: 6px; }
+.fragen-liste { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.fragen-karte { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface); }
+.fragen-karte.erledigt { background: var(--surface-2); }
+.fragen-kopf { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; }
+.fragen-kopf > div { min-width: 0; overflow-wrap: anywhere; }
+.fragen-haken { font-weight: 700; color: var(--accent); }
+.fragen-weg { text-align: right; }
+.fragen-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-left: 30px; }
+@media (max-width: 600px) {
+  .fragen-kopf { grid-template-columns: 22px 1fr; }
+  .fragen-weg { grid-column: 2; text-align: left; }
+  .fragen-knoepfe { padding-left: 0; }
+}

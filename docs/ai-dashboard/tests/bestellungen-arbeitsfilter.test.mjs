@@ -236,13 +236,14 @@ test('Lieferzeit laut Auftragsbestaetigung steht an der Bestellung, mit Abgleich
   }
 });
 
-test('Warnzeile: veralteter Bestelldatenstand oder Postfach-Lauf steht ueber der Liste, sonst nichts', () => {
+test('Warnzeile: veralteter Bestelldatenstand steht ueber der Liste; der Postfach-Lauf seit 08.12.2026 nicht mehr', () => {
   assert.doesNotMatch(ansicht('tab=bestellungen', [zeile('A1')]).html, /Stand nicht aktuell/);
   const alt = new Date(Date.now() - 3 * 36e5).toISOString();
   const { html } = ansicht('tab=bestellungen', [zeile('A1')], {
     aktualisierung: { verfuegbar: true, teile: { bestellungen: { erfolg: true, zeitpunkt: alt } } },
     belege: { daten: { verfuegbar: true, letzterLauf: { alt: true } } } });
-  assert.match(html, /<p class="notice warn" role="status"><strong>Stand nicht aktuell:<\/strong> Bestelldaten seit 3 Stunden nicht aktualisiert · Postfach zuletzt gelesen vor 6 Stunden\./);
+  assert.match(html, /<p class="notice warn" role="status"><strong>Stand nicht aktuell:<\/strong> Bestelldaten seit 3 Stunden nicht aktualisiert\./);
+  assert.doesNotMatch(html, /Postfach/, 'Lieferantenpost steht nicht mehr im Dashboard (Inhaber 08.12.2026)');
   assert.match(html, /heißt dann nicht „alles in Ordnung“/);
 });
 
