@@ -47,11 +47,26 @@ export function collectSmallTouchTargets() {
     const before = candidate.getBoundingClientRect();
     if (typeof window !== 'undefined' && window.scrollBy) window.scrollBy({ top: before.top + before.height / 2 - viewportHeight / 2, behavior: 'instant' });
     const rect = candidate.getBoundingClientRect();
+    // Sichtbare Zielflaeche nach Eltern-Overflow; nur dort darf ein fixes Overlay als Treffer des Ziels gelten.
+    let visibleArea = null;
     const hits = (x, y) => {
       if (x < 0 || y < 0 || x >= viewportWidth || y >= viewportHeight) return false;
       const hit = document.elementFromPoint(x, y);
-      return Boolean(hit && (hit === candidate || candidate.contains(hit) || hit === control || fixedOverlay(hit)));
+      if (!hit) return false;
+      if (hit === candidate || candidate.contains(hit) || hit === control) return true;
+      return Boolean(visibleArea && x >= visibleArea.left && x < visibleArea.right && y >= visibleArea.top && y < visibleArea.bottom && fixedOverlay(hit));
     };
+    const clipAncestors = area => {
+      const result = { ...area };
+      for (let parent = candidate.parentElement; parent && parent.getBoundingClientRect; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        const parentRect = parent.getBoundingClientRect();
+        if (style.overflowX && style.overflowX !== 'visible') { result.left = Math.max(result.left, parentRect.left); result.right = Math.min(result.right, parentRect.right); }
+        if (style.overflowY && style.overflowY !== 'visible') { result.top = Math.max(result.top, parentRect.top); result.bottom = Math.min(result.bottom, parentRect.bottom); }
+      }
+      return result;
+    };
+    visibleArea = clipAncestors({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
     // Schnellweg: grosses Rechteck, Mitte und vier Ecken treffbar.
     if (rect.width >= MIN && rect.height >= MIN
       && [[0.5, 0.5], [0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98]].every(([fx, fy]) => hits(rect.left + rect.width * fx, rect.top + rect.height * fy))) {
@@ -75,6 +90,7 @@ export function collectSmallTouchTargets() {
         box.bottom = Math.max(box.bottom, rect.top + borderTop + vertical[1]);
       }
     }
+    visibleArea = clipAncestors(box);
     box.left = Math.max(box.left, 0); box.top = Math.max(box.top, 0);
     box.right = Math.min(box.right, viewportWidth); box.bottom = Math.min(box.bottom, viewportHeight);
     if (!(box.right > box.left && box.bottom > box.top)) return null;
@@ -84,11 +100,16 @@ export function collectSmallTouchTargets() {
     if (!columns || !rows) return null;
     const need = Math.ceil(MIN / step);
     const mask = [];
+    const first = { column: columns, row: rows }, last = { column: -1, row: -1 };
     let any = false;
     for (let row = 0; row < rows; row += 1) {
       const line = new Array(columns).fill(0);
       for (let column = 0; column < columns; column += 1) {
-        if (hits(box.left + (column + 0.5) * step, box.top + (row + 0.5) * step)) { line[column] = 1; any = true; }
+        if (hits(box.left + (column + 0.5) * step, box.top + (row + 0.5) * step)) {
+          line[column] = 1; any = true;
+          first.column = Math.min(first.column, column); last.column = Math.max(last.column, column);
+          first.row = Math.min(first.row, row); last.row = Math.max(last.row, row);
+        }
       }
       mask.push(line);
     }
@@ -117,8 +138,10 @@ export function collectSmallTouchTargets() {
     for (let row = 0; row < rows; row += 1) for (let column = 0; column < columns; column += 1) {
       sums[row + 1][column + 1] = mask[row][column] + sums[row][column + 1] + sums[row + 1][column] - sums[row][column];
     }
+    // Jede Achse braucht MIN (abzueglich 1 px Messunschaerfe) Ausdehnung: Die Toleranz faengt nur runde Ecken und Teilpixel ab, nie eine fehlende Achse.
+    const spanOk = (last.column - first.column + 1) * step >= MIN - 1 && (last.row - first.row + 1) * step >= MIN - 1;
     let adequate = false;
-    for (let row = 0; row + need <= rows && !adequate; row += 1) for (let column = 0; column + need <= columns; column += 1) {
+    for (let row = 0; spanOk && row + need <= rows && !adequate; row += 1) for (let column = 0; column + need <= columns; column += 1) {
       const filled = sums[row + need][column + need] - sums[row][column + need] - sums[row + need][column] + sums[row][column];
       if (filled >= 0.85 * need * need) { adequate = true; break; }
     }

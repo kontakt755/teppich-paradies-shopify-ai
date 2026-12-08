@@ -117,3 +117,17 @@ test('Runder 44-px-Knopf (Ecken nicht treffbar) besteht, ein runder 30-px-Knopf 
   assert.equal(r.length, 1);
   assert.ok(r[0].width <= 30 && r[0].height <= 30, `${r[0].width}x${r[0].height}`);
 });
+
+test('Auf 44x34 abgeschnittener Knopf (Hoehe < 40) meldet 44x34 trotz 85-%-Toleranz', { skip }, async () => {
+  const css = '.c{width:44px;height:34px;overflow:hidden;margin-left:20px}.b{width:44px;height:44px}';
+  const r = await messen('<div class="c"><button class="b">x</button></div>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [44, 34]);
+});
+
+test('Auf 44x20 abgeschnittener Knopf ueber einem fixen Banner meldet weiter 44x20', { skip }, async () => {
+  const css = '.c{width:44px;height:20px;overflow:hidden;margin-left:20px}.b{width:44px;height:44px}.o{position:fixed;left:0;right:0;bottom:0;height:424px}';
+  const r = await messen('<div style="height:2000px"></div><div class="c"><button class="b">x</button></div><div style="height:2000px"></div><div class="o"></div>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [44, 20]);
+});
