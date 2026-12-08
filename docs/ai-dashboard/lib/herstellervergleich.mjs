@@ -68,8 +68,8 @@ const STOFFE = [
   ['polyurethan', /\b(polyurethan|polyurethane|pur|pu)\b/],
   ['ziegenhaar', /(ziegenhaar|kaschmir|cashmere)/],
   ['wolle', /(schurwolle|wolle|wool)/],
-  ['sisal', /\bsisal\b/],
-  ['kokos', /\b(kokos|coir|coco)\b/],
+  ['sisal', /sisal/],
+  ['kokos', /(kokos|\bcoir|\bcoco)/],
   ['viskose', /\b(viskose|viscose)\b/],
   ['baumwolle', /\b(baumwolle|cotton)\b/],
   ['jute', /\bjute\b/],
@@ -89,7 +89,8 @@ export function material(wert) {
     // "PVC-frei" nennt ein fehlendes Material, kein vorhandenes.
     .replace(/pvc[\s-]*(frei|free)/g, '');
   if (!t) return null;
-  const teile = t.split(/\s*(?:,|;|\/|\+|&|\bund\b|\band\b)\s*/).filter(Boolean);
+  // "60% PA6 - 40% PP": Bindestrich mit Leerzeichen trennt Bestandteile, "PA6-6" nicht.
+  const teile = t.split(/\s+[-–]\s+|\s*(?:,|;|\/|\+|&|\bund\b|\band\b)\s*/).filter(Boolean);
   const bestand = [];
   for (const teil of teile) {
     for (const [stoff, muster] of STOFFE) {
@@ -136,11 +137,14 @@ const RUECKEN = [
 
 export function ruecken(wert) {
   // "Bitumenfrei" ist eine Eigenschaft, kein Bitumenruecken.
-  const t = text(wert).toLowerCase().replace(/[™®]/g, '').replace(/(pvc[\s-]*(&|und|and)?\s*)?bitumen[\s-]*(frei|free)/g, '').replace(/\([^)]*\)/g, '').trim();
+  const t = text(wert).toLowerCase().replace(/[™®]/g, '').replace(/(pvc[\s-]*(&|und|and)?\s*)?bitumen[\s-]*(frei|free)/g, '').trim();
+  // "Schwerbeschichtung (Bitumen)" ist ein Bitumenruecken; sonst sind Klammern nur Erlaeuterung.
+  if (/bitumen/.test(t) && !/[\/;+]|\bund\b/.test(t)) return 'bitumen';
+  const ohneKlammern = t.replace(/\([^)]*\)/g, '').trim();
   if (!t) return null;
   // Je Breite ein anderer Ruecken ("Textilruecken (500 cm) / Vliesruecken (400 cm)") ist kein
   // einzelner Wert: nicht vergleichbar.
-  const familien = new Set(t.split(/\s*(?:\/|;|\+|\bund\b)\s*/).filter(Boolean).map((teil) => {
+  const familien = new Set(ohneKlammern.split(/\s*(?:\/|;|\+|\bund\b)\s*/).filter(Boolean).map((teil) => {
     for (const [familie, muster] of RUECKEN) if (muster.test(teil)) return familie;
     return teil.replace(/\([^)]*\)/g, '').replace(/[^a-z0-9äöüß]+/g, ' ').trim();
   }).filter(Boolean));
@@ -178,7 +182,8 @@ export function breiten(wert) {
  * steht als Gesamthoehe ohnehin daneben.
  */
 export function format(wert) {
-  const t = text(wert).toLowerCase().replace(/^(ca\.?|c\.|circa)\s*/, '');
+  // Erstes Mass zaehlt; Zusaetze wie "ohne Rand (mit Bitumen-Beschichtung)" sind keine Masse.
+  const t = text(Array.isArray(wert) ? wert[0] : wert).toLowerCase().replace(/^(ca\.?|c\.|circa)\s*/, '').replace(/\s+(ohne|mit|inkl|zzgl)\b.*$|\s*\(.*$/, '');
   const m = t.match(/^([\d.,]+)\s*(cm|mm|m)?\s*[x×*]\s*([\d.,]+)\s*(cm|mm|m)?(?:\s*[x×*]\s*([\d.,]+)\s*(cm|mm|m)?)?$/);
   if (!m) return null;
   const einheit = m[6] || m[4] || m[2] || 'cm';

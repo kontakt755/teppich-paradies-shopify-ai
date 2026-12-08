@@ -35,6 +35,18 @@ for (const f of fs.readdirSync(ordner).filter(n => n.endsWith('.jsonl')).sort())
   }
 }
 
+/**
+ * Wie ein Browser fragen: Manche Hersteller (z. B. emco) sperren Abrufe ohne Browser-Kennung und
+ * Herkunftsseite mit 403, liefern die Seite im Browser des Mitarbeiters aber normal aus
+ * (Benutzer 08.12.2026: so zulassen). Herkunft ist die Startseite des Herstellers selbst.
+ */
+const BROWSER = (url) => ({
+  'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+  accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8',
+  'accept-language': 'de-DE,de;q=0.9,en;q=0.8',
+  referer: `${new URL(url).origin}/`,
+});
+
 /** Ein Link zaehlt nur, wenn er jetzt mit 200 antwortet (Weiterleitungen gefolgt). */
 const linkCache = new Map();
 async function erreichbar(url) {
@@ -42,7 +54,7 @@ async function erreichbar(url) {
     linkCache.set(url, (async () => {
       for (const methode of ['HEAD', 'GET']) {
         try {
-          const r = await fetch(url, { method: methode, redirect: 'follow', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Linkpruefung' } });
+          const r = await fetch(url, { method: methode, redirect: 'follow', signal: AbortSignal.timeout(20000), headers: BROWSER(url) });
           if (r.status === 200) return true;
         } catch { /* naechster Versuch */ }
       }
