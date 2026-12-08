@@ -14,6 +14,9 @@
  *
  * Takt (einmal taeglich, Mo-Sa 9-18 Uhr): 5 Tage und 1 Tag vor einem Anlass eine Nachricht mit den gemerkten Ideen;
  * ohne Anlass hoechstens alle 5-7 Wochen eine Anregung (Di-Do), nie in den 14 Tagen vor einem Anlass.
+ * Geburtstage (Inhaber 08.12.: „kurze Nachricht, wer Geburtstag hat, ein Tag vorher bringt nichts“): am Tag selbst
+ * eine Zeile, auch sonntags; 5 Tage vorher nur bei Partnerin/Partner und Kindern (Geschenk), nie am Vortag.
+ * Steht das Geburtsjahr in Klammern im Namen („Geburtstag Mama (1971)“), nennt die Zeile das neue Alter.
  *
  * Feuerwand (Regel aus den Gemini-Runden): Die Daten liegen nur in $TP_PRIVAT_DIR/sekretaer/privat/ (700/600). Nie in
  * Freigabe-Liste, Control Center, Werkbank, STAND.md, Auskunft oder an Mitarbeiter. Keine KI-Liebesgruesse: der Bot
@@ -36,6 +39,10 @@ const ADRESSE = /[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}/i;
 const BETRAG = /€|\beur\b|\beuro\b|\d\s*,-|\bpreis|\bkost/i;
 const PARTNER = 'frau ehefrau partnerin mann ehemann partner schatz';
 const BLUMEN_WOERTER = 'blumen strauss rosen tulpen pfingstrosen lilien orchideen geschenk';
+const GEBURTSTAG = /geburtstag/i;
+const PAAR = /hochzeitstag|jahrestag|kennenlerntag|valentinstag/i;
+/** Geburtstage mit Vorlauf (Geschenk noetig): Partnerin/Partner und Kinder. */
+const MIT_VORLAUF = new RegExp(`\\b(?:${PARTNER.split(' ').join('|')}|tochter|sohn|kind|kinder)\\b`, 'i');
 const WOCHENTAG = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const WOCHENTAG_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
@@ -198,7 +205,9 @@ export function fuehrePrivatAus(privat, b, { jetzt = new Date() } = {}) {
       if (alt) { alt.tag = b.tag; alt.monat = b.monat; }
       else d.anlaesse.push({ nr: naechsteNr(d.anlaesse), name, tag: b.tag, monat: b.monat });
       const n = naechstesVorkommen({ tag: b.tag, monat: b.monat }, jetzt);
-      return fertig(`Anlass gemerkt: ${name}, ${zwei(b.tag)}.${zwei(b.monat)}. (nächstes Mal in ${n.tage} Tag${n.tage === 1 ? '' : 'en'}). Ich melde mich ${VORLAUF_TAGE} Tage und einen Tag vorher.\nTipp: zusätzlich im Handy-Kalender eintragen – falls ich einmal ausfalle.`);
+      const wannMelden = !GEBURTSTAG.test(name) ? `${VORLAUF_TAGE} Tage und einen Tag vorher`
+        : MIT_VORLAUF.test(name) ? `${VORLAUF_TAGE} Tage vorher und am Tag selbst` : 'am Tag selbst';
+      return fertig(`Anlass gemerkt: ${name}, ${zwei(b.tag)}.${zwei(b.monat)}. (nächstes Mal in ${n.tage} Tag${n.tage === 1 ? '' : 'en'}). Ich melde mich ${wannMelden}.\nTipp: zusätzlich im Handy-Kalender eintragen – falls ich einmal ausfalle.`);
     }
     case 'anlass-loeschen': {
       const vorher = d.anlaesse.length;
@@ -242,6 +251,15 @@ export function fuehrePrivatAus(privat, b, { jetzt = new Date() } = {}) {
   }
 }
 
+/** Eine Zeile am Geburtstag: „Heute Geburtstag: Mama (wird 55).“ */
+export function geburtstagHeute(a, datum) {
+  const jahr = (a.name.match(/\((\d{4})\)/) || [])[1];
+  const wer = a.name.replace(/\s*\(\d{4}\)/, '').replace(/^geburtstag\s*(?:von\s+)?/i, '').trim();
+  const alter = jahr ? datum.getFullYear() - Number(jahr) : null;
+  const zusatz = alter > 0 && alter < 120 ? ` (wird ${alter})` : '';
+  return `Heute Geburtstag: ${wer || a.name}${zusatz}.`;
+}
+
 /** Naechste Anregung ohne Anlass: in SPONTAN_ABSTAND_TAGE, Tag zufaellig. */
 export function spontanTermin(jetzt = new Date(), zufall = Math.random) {
   const [min, max] = SPONTAN_ABSTAND_TAGE;
@@ -251,14 +269,16 @@ export function spontanTermin(jetzt = new Date(), zufall = Math.random) {
 }
 
 /**
- * Takt (Telegram-Abholer, Nebentakt): Anlaesse 5 Tage und 1 Tag vorher, gelegentlich Blumen ohne Anlass.
- * Einmal je Tag, Mo-Sa 9-18 Uhr; ein fehlgeschlagener Versand wird im naechsten Takt wiederholt.
+ * Takt (Telegram-Abholer, Nebentakt): Anlaesse 5 Tage und 1 Tag vorher, Geburtstage am Tag selbst (Kopf der Datei),
+ * gelegentlich Blumen ohne Anlass. Einmal je Tag, 9-18 Uhr, sonntags nur Geburtstage von heute; ein fehlgeschlagener
+ * Versand wird im naechsten Takt wiederholt.
  * @returns {Promise<{ gemeldet: number, fehler?: string }>}
  */
 export async function privatTakt({ privat, senden, jetzt = new Date(), zufall = Math.random }) {
   if (!fs.existsSync(privatPfad(privat))) return { gemeldet: 0 };
   const h = jetzt.getHours();
-  if (jetzt.getDay() === 0 || h < 9 || h >= 18) return { gemeldet: 0 };
+  if (h < 9 || h >= 18) return { gemeldet: 0 };
+  const sonntag = jetzt.getDay() === 0;
   const d = liesPrivat(privat);
   const heute = ortsTag(jetzt);
   if (d.taktAm === heute) return { gemeldet: 0 };
@@ -268,12 +288,27 @@ export async function privatTakt({ privat, senden, jetzt = new Date(), zufall = 
   for (const a of d.anlaesse) {
     const n = naechstesVorkommen(a, jetzt);
     if (n.tage <= 14) anlassBald = true;
+    if (GEBURTSTAG.test(a.name)) {
+      const fenster = n.tage === 0 ? 'heute' : n.tage <= VORLAUF_TAGE && n.tage > 1 && MIT_VORLAUF.test(a.name) && !sonntag ? 'vorher' : null;
+      if (!fenster) continue;
+      const key = `${a.nr}:${ortsTag(n.datum)}:${fenster}`;
+      if (d.gemeldet[key]) continue;
+      if (fenster === 'heute') nachrichten.push(geburtstagHeute(a, n.datum));
+      else {
+        const ideen = passend(d, `${a.name} ${BLUMEN_WOERTER}`).slice(0, 4);
+        nachrichten.push([`In ${n.tage} Tagen: ${a.name.replace(/\s*\(\d{4}\)/, '')} (${datumKurz(n.datum)}).`,
+          ...(ideen.length ? ['Gemerkt:', ...ideen.map(e => `· ${e.text}`)] : [])].join('\n'));
+      }
+      merke.push(key);
+      continue;
+    }
+    if (sonntag) continue;
     const fenster = n.tage <= 1 ? 'kurz' : n.tage <= VORLAUF_TAGE ? 'vorher' : null;
     if (!fenster) continue;
     const key = `${a.nr}:${ortsTag(n.datum)}:${fenster}`;
     if (d.gemeldet[key] || (fenster === 'vorher' && d.gemeldet[`${a.nr}:${ortsTag(n.datum)}:kurz`])) continue;
     // Paar-Anlaesse ohne Personennamen: Eintraege zur Partnerin/zum Partner und zu Blumen passen.
-    const paar = /hochzeitstag|jahrestag|kennenlerntag|valentinstag/i.test(a.name) ? ` ${PARTNER}` : '';
+    const paar = PAAR.test(a.name) ? ` ${PARTNER}` : '';
     const ideen = passend(d, `${a.name}${paar} ${BLUMEN_WOERTER}`).slice(0, 4);
     const wann = n.tage === 0 ? 'Heute' : n.tage === 1 ? 'Morgen' : `In ${n.tage} Tagen`;
     nachrichten.push([
@@ -284,7 +319,7 @@ export async function privatTakt({ privat, senden, jetzt = new Date(), zufall = 
     merke.push(key);
   }
   if (!d.naechsteSpontan) { d.naechsteSpontan = spontanTermin(jetzt, zufall); }
-  else if (d.spontan && !anlassBald && !nachrichten.length && [2, 3, 4].includes(jetzt.getDay()) && heute >= d.naechsteSpontan) {
+  else if (!sonntag && d.spontan && !anlassBald && !nachrichten.length && [2, 3, 4].includes(jetzt.getDay()) && heute >= d.naechsteSpontan) {
     nachrichten.push(`Lange keine Blumen mehr – heute mal einfach so?${d.florist?.adresse ? ' „Blumen heute 17 Uhr“ bereitet die Vorbestellung vor.' : ''}\n(Aus: „Blumen ohne Anlass aus“)`);
     d.naechsteSpontan = spontanTermin(jetzt, zufall);
   }

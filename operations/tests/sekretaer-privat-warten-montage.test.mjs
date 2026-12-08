@@ -129,6 +129,35 @@ test('Privat-Takt: 5 Tage und 1 Tag vorher je einmal, Sonntag still, Anregung oh
   assert.equal(r2.length, 1, 'abgeschaltet');
 });
 
+test('Geburtstage: am Tag selbst eine Zeile (auch sonntags, mit Alter), nie am Vortag; Vorlauf nur Partnerin und Kinder', async () => {
+  const p = ordner();
+  assert.match(fuehrePrivatAus(p, erkennePrivat('Geburtstag Mama (1971) 13.12.'), { jetzt: MO }).text, /Ich melde mich am Tag selbst\./);
+  assert.match(fuehrePrivatAus(p, erkennePrivat('Geburtstag Tochter 12.12.'), { jetzt: MO }).text, /5 Tage vorher und am Tag selbst/);
+  fuehrePrivatAus(p, erkennePrivat('Geburtstag Testfreund 10.12.'), { jetzt: MO });
+  fuehrePrivatAus(p, erkennePrivat('Privat: Tochter wünscht sich ein Laufrad'), { jetzt: MO });
+  const raus = [];
+  const senden = async t => { raus.push(t); };
+  await privatTakt({ privat: p, senden, jetzt: MO }); // Mo 07.12.
+  assert.equal(raus.length, 1);
+  assert.match(raus[0], /^In 5 Tagen: Geburtstag Tochter \(Sa 12\.12\.\)/);
+  assert.match(raus[0], /Laufrad/);
+  assert.doesNotMatch(raus[0], /Mama|Testfreund/, 'ohne Vorlauf');
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 9, 10) }); // Vortag Testfreund
+  assert.equal(raus.length, 1, 'kein Vortag');
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 10, 10) });
+  assert.equal(raus[1], 'Heute Geburtstag: Testfreund.');
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 11, 10) }); // Vortag Tochter
+  assert.equal(raus.length, 2, 'auch bei Kindern kein Vortag');
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 12, 10) });
+  assert.equal(raus[2], 'Heute Geburtstag: Tochter.');
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 13, 8) });
+  assert.equal(raus.length, 3, 'Sonntag vor 9 Uhr still');
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 13, 10) });
+  assert.equal(raus[3], 'Heute Geburtstag: Mama (wird 55).', 'Sonntag');
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 13, 12) });
+  assert.equal(raus.length, 4, 'einmal');
+});
+
 // ---------------------------------------------------------------------------------------------
 // Warten auf Antwort
 
