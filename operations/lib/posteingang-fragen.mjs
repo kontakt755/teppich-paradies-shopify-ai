@@ -298,7 +298,10 @@ export function merkeAntworten(privat, antworten, { jetzt = new Date(), nachrich
   schreib(datei, alle.slice(-500));
 }
 
-export const offeneAntworten = privat => lies(antwortenPfad(privat), []).filter(a => !a.erledigt);
+/** Nach so vielen Fehlversuchen versucht der Lauf einen Punkt nicht mehr (08.12.2026: sonst stuendlich dieselbe Meldung). */
+export const MAX_VERSUCHE = 3;
+
+export const offeneAntworten = privat => lies(antwortenPfad(privat), []).filter(a => !a.erledigt && !a.aufgegeben);
 
 /**
  * Ergebnisse der KI eintragen. @param ergebnisse [{ thread, ok: boolean, ergebnis: string }]
@@ -311,11 +314,18 @@ export function trageErledigtEin(privat, ergebnisse, { jetzt = new Date() } = {}
   let entwuerfe = 0;
   const probleme = [];
   for (const e of ergebnisse) {
-    const a = alle.find(x => x.thread === e.thread && !x.erledigt);
+    const a = alle.find(x => x.thread === e.thread && !x.erledigt && !x.aufgegeben);
     if (!a) continue;
     const ergebnis = bereinige(e.ergebnis, 80) || (e.ok ? 'erledigt' : 'nicht möglich');
     if (e.ok) { a.erledigt = jetzt.toISOString(); a.ergebnis = ergebnis; gut += 1; if (/entwurf/i.test(ergebnis)) entwuerfe += 1; }
-    else { a.fehler = ergebnis; probleme.push(`${a.nr} ✗ ${ergebnis}`); }
+    else {
+      // Ein Problem nur beim ersten Mal melden; nach MAX_VERSUCHE bleibt die Mail beim Inhaber.
+      const neu = !a.fehler;
+      a.fehler = ergebnis;
+      a.versuche = (a.versuche || 1) + (neu ? 0 : 1);
+      if (a.versuche >= MAX_VERSUCHE) a.aufgegeben = jetzt.toISOString();
+      if (neu) probleme.push(`${a.nr} ✗ ${ergebnis}`);
+    }
   }
   schreib(datei, alle);
   if (!gut && !probleme.length) return '';
