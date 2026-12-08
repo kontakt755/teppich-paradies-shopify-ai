@@ -35,6 +35,7 @@ import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_Z
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
 import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
+import { antwortAuskunft } from './sekretaer-auskunft.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
 async function ladeBestell(bestell) {
@@ -219,7 +220,7 @@ async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
@@ -314,6 +315,8 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         };
         const liste = lies(listePfad(privat), null);
         let bestellText = null;
+        let auskunftText = null;
+        const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
         if (hilfeBefehl) {
@@ -343,6 +346,11 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           // Bezug fuer die KI-Stufe: "mach es kuerzer" meint diese Vorschau.
           try { merkeLetzte(privat, { art: 'bestellung', text: bestellText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
           await antworte(gehoert + bestellText);
+        } else if ((auskunftText = sofortAuskunft(text)) !== null) {
+          // Standardfrage („#1268?“, „Kundennummer bei …?“) sofort aus der Auskunft des Control Centers, ohne KI.
+          ergebnis.auskunft = (ergebnis.auskunft || 0) + 1;
+          try { merkeLetzte(privat, { art: 'auskunft', text: auskunftText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
+          await antworte(gehoert + auskunftText);
         } else if (liste?.punkte?.length) {
           const gelesen = leseAntwort(text, liste);
           if (!gelesen.antworten.length && nurKeineNummer(gelesen) && !istFesterBefehl(text)) {

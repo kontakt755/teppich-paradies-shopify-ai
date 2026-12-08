@@ -123,6 +123,7 @@ import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
 import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
+import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -3445,6 +3446,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const k = this._lieferantenKontext();
       if (!k.modell || !k.exportGueltig) return { anzahl: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       return { anzahl: bestellVorschlaege({ privat: dir, jetzt: now(), kontext: k }).length };
+    },
+
+    /**
+     * Sofort-Auskunft des Telegram-Sekretaers (operations/lib/sekretaer-auskunft.mjs): kompakter Bestellstand und
+     * Lieferanten-Kundennummern fuer Antworten ohne KI. Nur lesen und die eigene Datei schreiben (Dienst, alle 2 Minuten).
+     */
+    auskunftSchreiben() {
+      const dir = privatDirPath || privatDir();
+      const k = this._lieferantenKontext();
+      if (!k.modell || !k.exportGueltig) return { geschrieben: false, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
+      const daten = baueAuskunft({ modell: k.modell, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now() });
+      schreibeAuskunft(dir, daten);
+      return { geschrieben: true, auftraege: Object.keys(daten.auftraege).length };
     },
 
     /**

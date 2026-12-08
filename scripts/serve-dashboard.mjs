@@ -849,6 +849,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       });
       beiAenderung(bestellPfade(privatDir()).entscheidungen, bestellSendeLauf);
       beiAenderung(versandBefehlePfad(privatDir()), versandLauf);
+      // Sofort-Auskunft fuer den Telegram-Sekretaer (Bestellstand, Kundennummern ohne KI), alle 2 Minuten.
+      const auskunftLauf = () => { try { api.auskunftSchreiben(); } catch (e) { logFehler('sekretaer-auskunft', String(e?.message || e).split('\n')[0]); } };
+      setInterval(auskunftLauf, 2 * 60_000).unref();
+      setTimeout(auskunftLauf, 25_000).unref();
       // Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): interne Mail an verkauf@ je Bestellung mit Restposten/Lagerrolle,
       // alle 5 Minuten. Ohne Schalter nur vorbereitet; ein Fehler stoppt den Dienst nie.
       const zuschnittLauf = () => api.zuschnittBitten().catch(e => logFehler('zuschnitt-bitte', String(e?.message || e).split('\n')[0]));

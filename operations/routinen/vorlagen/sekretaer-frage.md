@@ -25,6 +25,10 @@ Lexikon (`lexikon/produkte.json`), Lieferanten-Stammdaten (`lieferanten/stammdat
 (`bestelluebersicht/orders.json`), Auftragsstand (`auftragsstatus.json`, `auftragsverlauf.json`), Sekretär-Ablage
 (`sekretaer/*.json`, darin das Notizbuch) – alle unter dem privaten Ordner, dessen Pfad du aus den Freigaben kennst –
 und das Postfach über die lesenden Gmail-Werkzeuge (Suche, Verlauf lesen). Bestellnummern kommen mit und ohne `#` vor.
+Bei Fragen zu Bestellungen und Lieferanten ZUERST die kompakte Auskunft `sekretaer/auskunft.json` lesen (schreibt das
+Control Center jede Minute; je Bestellung Stand und Positionen, je Lieferant Name und Kundennummer), z. B.
+`jq '.auftraege["1268"]' <Datei>` oder `jq '.lieferanten' <Datei>`. Die große Bestellübersicht nur, wenn dort nichts steht
+(ältere Bestellung, Kundenname) – und dann nur mit einem engen `jq`-Filter.
 Befehle einfach halten: `jq` mit dem Filter in einfachen Anführungszeichen und genau einer Datei (z. B.
 `jq '.lieferanten.C' <Datei>`), kein grep, keine Pipes, keine Umleitungen – die Wache lehnt sonst ab.
 Nenne Lieferanten im Chat mit ihrem echten Namen, wie sie in den Stammdaten stehen.
