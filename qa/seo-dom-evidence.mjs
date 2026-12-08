@@ -39,62 +39,90 @@ export function collectSmallTouchTargets() {
     return false;
   };
 
-  // Wie weit die Flaeche ab einer Kante nach aussen tatsaechlich dieses Ziel trifft (Hit-Test, 1-px-Schritte).
-  const reachedExtension = (limit, point, owner, control) => {
-    let reached = 0;
-    for (let step = 1; step <= Math.ceil(limit); step += 1) {
-      const [x, y] = point(step - 0.5);
-      if (x < 0 || y < 0 || x >= viewportWidth || y >= viewportHeight) break;
-      const hit = document.elementFromPoint(x, y);
-      // Ein fest stehendes Overlay (Cookie-Banner, Leiste) verdeckt nur zeitweise und verkleinert das Ziel nicht.
-      if (!(hit && (hit === owner || owner.contains(hit) || hit === control || fixedOverlay(hit)))) break;
-      reached = Math.min(step, limit);
-    }
-    return reached;
-  };
-
+  // Zusammenhaengende, per Hit-Test belegte Flaeche: Raster ueber Elementrechteck plus gueltige Pseudoflaechen.
+  // Rueckgabe: { width, height } der groessten zusammenhaengenden Rechtecks-Flaeche, adequate = ein MIN x MIN-Quadrat ist treffbar.
+  // null = gar kein Punkt treffbar (nicht sichtbar/verdeckt): nicht messbar, nicht melden.
   const size = (candidate, control) => {
-    // Nur das Fenster scrollen (nicht scrollIntoView): Das wuerde auch overflow:hidden-Container verschieben und das Ziel dort verschieben.
+    // Nur das Fenster scrollen (nicht scrollIntoView): Das wuerde auch overflow:hidden-Container verschieben.
     const before = candidate.getBoundingClientRect();
     if (typeof window !== 'undefined' && window.scrollBy) window.scrollBy({ top: before.top + before.height / 2 - viewportHeight / 2, behavior: 'instant' });
     const rect = candidate.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    // Auch nach dem Scrollen ausserhalb des Fensters (z. B. in einem Karussell): nicht antippbar, nicht messbar.
-    if (cx < 0 || cy < 0 || cx >= viewportWidth || cy >= viewportHeight) return null;
-    const plain = { width: rect.width, height: rect.height };
-    const center = document.elementFromPoint(cx, cy);
-    // Mitte von etwas anderem verdeckt: nur das eigene Rechteck zaehlt.
-    if (!(center && (center === candidate || candidate.contains(center) || center === control))) return plain;
-    // Real treffbarer Teil des Elements selbst: von der Mitte nach aussen, bis Ueberlauf (hidden/clip) oder Nachbarn es abschneiden.
-    const inner = {
-      up: reachedExtension(cy - rect.top, d => [cx, cy - d], candidate, control),
-      down: reachedExtension(rect.bottom - cy, d => [cx, cy + d], candidate, control),
-      left: reachedExtension(cx - rect.left, d => [cx - d, cy], candidate, control),
-      right: reachedExtension(rect.right - cx, d => [cx + d, cy], candidate, control),
+    const hits = (x, y) => {
+      if (x < 0 || y < 0 || x >= viewportWidth || y >= viewportHeight) return false;
+      const hit = document.elementFromPoint(x, y);
+      return Boolean(hit && (hit === candidate || candidate.contains(hit) || hit === control || fixedOverlay(hit)));
     };
-    const clipped = { width: inner.left + inner.right, height: inner.up + inner.down };
-    const own = getComputedStyle(candidate);
-    if (own.position === 'static') return clipped;
-    const borderLeft = px(own.borderLeftWidth) || 0, borderTop = px(own.borderTopWidth) || 0;
-    const paddingWidth = rect.width - borderLeft - (px(own.borderRightWidth) || 0);
-    const paddingHeight = rect.height - borderTop - (px(own.borderBottomWidth) || 0);
-    const extension = { up: 0, down: 0, left: 0, right: 0 };
-    for (const pseudo of ['::before', '::after']) {
-      const style = getComputedStyle(candidate, pseudo);
-      if (!style.content || ['none', 'normal'].includes(style.content) || style.position !== 'absolute' || style.pointerEvents === 'none') continue;
-      const horizontal = axis(style.left, style.right, style.width, paddingWidth);
-      const vertical = axis(style.top, style.bottom, style.height, paddingHeight);
-      if (!horizontal || !vertical) continue;
-      const left = rect.left + borderLeft + horizontal[0], right = rect.left + borderLeft + horizontal[1];
-      const top = rect.top + borderTop + vertical[0], bottom = rect.top + borderTop + vertical[1];
-      // Verlaengerung zaehlt nur, wenn das Element bis zur Kante selbst treffbar ist.
-      extension.up = Math.max(extension.up, inner.up < cy - rect.top ? 0 : reachedExtension(rect.top - top, d => [cx, rect.top - d], candidate, control));
-      extension.down = Math.max(extension.down, inner.down < rect.bottom - cy ? 0 : reachedExtension(bottom - rect.bottom, d => [cx, rect.bottom + d], candidate, control));
-      extension.left = Math.max(extension.left, inner.left < cx - rect.left ? 0 : reachedExtension(rect.left - left, d => [rect.left - d, cy], candidate, control));
-      extension.right = Math.max(extension.right, inner.right < rect.right - cx ? 0 : reachedExtension(right - rect.right, d => [rect.right + d, cy], candidate, control));
+    // Schnellweg: grosses Rechteck, Mitte und vier Ecken treffbar.
+    if (rect.width >= MIN && rect.height >= MIN
+      && [[0.5, 0.5], [0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98]].every(([fx, fy]) => hits(rect.left + rect.width * fx, rect.top + rect.height * fy))) {
+      return { adequate: true, width: rect.width, height: rect.height };
     }
-    return { width: clipped.width + extension.left + extension.right, height: clipped.height + extension.up + extension.down };
+    const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+    const own = getComputedStyle(candidate);
+    if (own.position !== 'static') {
+      const borderLeft = px(own.borderLeftWidth) || 0, borderTop = px(own.borderTopWidth) || 0;
+      const paddingWidth = rect.width - borderLeft - (px(own.borderRightWidth) || 0);
+      const paddingHeight = rect.height - borderTop - (px(own.borderBottomWidth) || 0);
+      for (const pseudo of ['::before', '::after']) {
+        const style = getComputedStyle(candidate, pseudo);
+        if (!style.content || ['none', 'normal'].includes(style.content) || style.position !== 'absolute' || style.pointerEvents === 'none') continue;
+        const horizontal = axis(style.left, style.right, style.width, paddingWidth);
+        const vertical = axis(style.top, style.bottom, style.height, paddingHeight);
+        if (!horizontal || !vertical) continue;
+        box.left = Math.min(box.left, rect.left + borderLeft + horizontal[0]);
+        box.right = Math.max(box.right, rect.left + borderLeft + horizontal[1]);
+        box.top = Math.min(box.top, rect.top + borderTop + vertical[0]);
+        box.bottom = Math.max(box.bottom, rect.top + borderTop + vertical[1]);
+      }
+    }
+    box.left = Math.max(box.left, 0); box.top = Math.max(box.top, 0);
+    box.right = Math.min(box.right, viewportWidth); box.bottom = Math.min(box.bottom, viewportHeight);
+    if (!(box.right > box.left && box.bottom > box.top)) return null;
+    let step = 2;
+    while ((box.right - box.left) / step * ((box.bottom - box.top) / step) > 8000) step += 1;
+    const columns = Math.floor((box.right - box.left) / step), rows = Math.floor((box.bottom - box.top) / step);
+    if (!columns || !rows) return null;
+    const need = Math.ceil(MIN / step);
+    const mask = [];
+    let any = false;
+    for (let row = 0; row < rows; row += 1) {
+      const line = new Array(columns).fill(0);
+      for (let column = 0; column < columns; column += 1) {
+        if (hits(box.left + (column + 0.5) * step, box.top + (row + 0.5) * step)) { line[column] = 1; any = true; }
+      }
+      mask.push(line);
+    }
+    if (!any) return null;
+    // Groesstes zusammenhaengendes Rechteck (Histogramm je Zeile), nur fuer die gemeldete Groesse.
+    const heights = new Array(columns).fill(0);
+    let bestArea = 0, bestWidth = 0, bestHeight = 0;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) heights[column] = mask[row][column] ? heights[column] + 1 : 0;
+      const stack = [];
+      for (let column = 0; column <= columns; column += 1) {
+        const height = column === columns ? 0 : heights[column];
+        let start = column;
+        while (stack.length && stack[stack.length - 1].height >= height) {
+          const top = stack.pop();
+          const area = top.height * (column - top.start);
+          if (area > bestArea) { bestArea = area; bestWidth = column - top.start; bestHeight = top.height; }
+          start = top.start;
+        }
+        stack.push({ start, height });
+      }
+    }
+    // Ausreichend: ein MIN x MIN-Fenster, dessen Punkte zu mindestens 85 % treffbar sind (runde Knoepfe
+    // bestehen, eine Kreuzflaeche aus schmalen Streifen nicht). Summentabelle statt Einzelzaehlen.
+    const sums = Array.from({ length: rows + 1 }, () => new Array(columns + 1).fill(0));
+    for (let row = 0; row < rows; row += 1) for (let column = 0; column < columns; column += 1) {
+      sums[row + 1][column + 1] = mask[row][column] + sums[row][column + 1] + sums[row + 1][column] - sums[row][column];
+    }
+    let adequate = false;
+    for (let row = 0; row + need <= rows && !adequate; row += 1) for (let column = 0; column + need <= columns; column += 1) {
+      const filled = sums[row + need][column + need] - sums[row][column + need] - sums[row + need][column] + sums[row][column];
+      if (filled >= 0.85 * need * need) { adequate = true; break; }
+    }
+    return { adequate, width: bestWidth * step, height: bestHeight * step };
   };
 
   const targets = [...document.querySelectorAll('main button, main input, main select, main textarea, main a.button, main a[role="button"], main a[class*="button"], main summary')]
@@ -104,7 +132,7 @@ export function collectSmallTouchTargets() {
       if (element.matches('input[type="checkbox"], input[type="radio"]')) candidates.push(...(element.labels || []));
       const areas = candidates.filter(visible).map(candidate => size(candidate, element)).filter(Boolean);
       if (!areas.length) return null;
-      const adequate = areas.some(rect => rect.width >= MIN && rect.height >= MIN);
+      const adequate = areas.some(rect => rect.adequate);
       const largest = areas.sort((a, b) => b.width * b.height - a.width * a.height)[0];
       const name = [element.getAttribute('aria-label'), element.getAttribute('title'), ...Array.from(element.labels || [], label => label.textContent), element.innerText, element.textContent]
         .map(value => String(value || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '';

@@ -86,3 +86,34 @@ test('Fest stehendes Overlay (Cookie-Banner) verkleinert ein Ziel nicht', { skip
   const css = '.k{height:44px;width:200px;margin-left:20px}.o{position:fixed;left:0;right:0;bottom:0;height:414px}';
   assert.deepEqual(await messen('<div style="height:2000px"></div><button class="k">x</button><div style="height:2000px"></div><div class="o"></div>', css), []);
 });
+
+test('Auf 44x20 abgeschnittener 44x44-Knopf (Mitte ausserhalb) meldet 44x20', { skip }, async () => {
+  const css = '.c{width:44px;height:20px;overflow:hidden;margin-left:20px}.b{width:44px;height:44px;margin-top:-12px}';
+  const r = await messen('<div class="c"><button class="b">x</button></div>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [44, 20]);
+});
+
+test('Kreuzflaeche: 100x20-Knopf mit schmalem 10x100-Pseudoelement hat keine 40x40-Flaeche', { skip }, async () => {
+  const css = '.k{position:relative;width:100px;height:20px;margin-left:20px}.k::after{content:"";position:absolute;width:10px;height:100px;left:45px;top:-40px}';
+  const r = await messen('<button class="k">x</button>', css);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [100, 20], 'groesste zusammenhaengende Flaeche');
+});
+
+test('Schmale Pseudoflaeche (10 px breit) macht einen 100x20-Knopf nicht gross genug', { skip }, async () => {
+  const css = '.k{position:relative;width:100px;height:20px;margin-left:20px}.k::after{content:"";position:absolute;width:10px;height:100px;left:0;top:-40px}';
+  assert.equal((await messen('<button class="k">x</button>', css)).length, 1);
+});
+
+test('Zusammenhaengende 44x44-Flaeche aus Element plus breiter Pseudoflaeche zaehlt', { skip }, async () => {
+  const css = '.k{position:relative;width:100px;height:20px;margin-left:20px}.k::after{content:"";position:absolute;inset:-12px 0}';
+  assert.deepEqual(await messen('<button class="k">x</button>', css), []);
+});
+
+test('Runder 44-px-Knopf (Ecken nicht treffbar) besteht, ein runder 30-px-Knopf nicht', { skip }, async () => {
+  const css = '.r{width:44px;height:44px;border-radius:50%;margin-left:20px;background:#ccc}.s{width:30px;height:30px;border-radius:50%;margin:20px 0 0 20px;background:#ccc}';
+  const r = await messen('<button class="r">x</button><button class="s">y</button>', css);
+  assert.equal(r.length, 1);
+  assert.ok(r[0].width <= 30 && r[0].height <= 30, `${r[0].width}x${r[0].height}`);
+});
