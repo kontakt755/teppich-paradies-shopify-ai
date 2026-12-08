@@ -97,7 +97,7 @@ function deps(log) {
       hochladen: async p => { log.push(`upload ${p}`); },
     },
     erzeugePdf: async (d, ziel) => { fs.mkdirSync(path.dirname(ziel), { recursive: true }); fs.writeFileSync(ziel, `PDF ${d.nr} ${d.url}`); log.push(`pdf ${d.nr}`); },
-    senden: async m => { log.push(`mail ${m.betreff}`); },
+    senden: async m => { for (const a of m.anhaenge || []) assert.match(a.name, /^[A-Za-z0-9._-]{1,100}$/); log.push(`mail ${m.betreff}`); }, // Dateiname wie smtp.mjs verlangt
   };
 }
 

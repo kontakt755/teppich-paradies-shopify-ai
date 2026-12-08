@@ -352,7 +352,7 @@ export async function laufzettelLauf({ dir, jetzt = new Date(), trocken = false,
     try { await deps.dropbox.hochladen(`${ziel}/Laufzettel ${f.nr}.pdf`, fs.readFileSync(pdf)); } catch { e.kopieFehlt = true; }
     reg.auftraege[f.nr] = e; sichern(); // reserviert steht vor dem Senden auf der Platte: nie doppelt
     const mail = zettelMail(f);
-    try { await deps.senden({ betreff: mail.betreff, text: mail.text, anhaenge: [{ name: `Laufzettel ${f.nr}.pdf`, typ: 'application/pdf', inhalt: fs.readFileSync(pdf) }] }); e.status = 'gesendet'; e.gesendetAm = jetzt.toISOString(); bericht.neu.push(f.nr); } catch (err) {
+    try { await deps.senden({ betreff: mail.betreff, text: mail.text, anhaenge: [{ name: `Laufzettel-${f.nr}.pdf`, typ: 'application/pdf', inhalt: fs.readFileSync(pdf) }] }); e.status = 'gesendet'; e.gesendetAm = jetzt.toISOString(); bericht.neu.push(f.nr); } catch (err) {
       e.status = 'unklar'; e.fehler = String(err?.message || err).slice(0, 120); bericht.fehler.push(`${f.nr}: Mail unklar`);
     }
     sichern();
