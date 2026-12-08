@@ -76,7 +76,6 @@ class TpFarbeProperties extends HTMLElement {
   }
 
   disconnectedCallback() {
-    this.#abort = new AbortController(); // nach disconnect ist das alte Signal abgebrochen
     this.#abort.abort();
   }
 
@@ -100,7 +99,6 @@ class TpFarbeAnzeige extends HTMLElement {
   }
 
   disconnectedCallback() {
-    this.#abort = new AbortController(); // nach disconnect ist das alte Signal abgebrochen
     this.#abort.abort();
   }
 
