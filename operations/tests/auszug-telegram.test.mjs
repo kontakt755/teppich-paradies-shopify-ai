@@ -277,3 +277,16 @@ test('Telegram-Fehler 409 (zweiter Abholer) traegt den Status fuer den Dauerbetr
   const holen = async () => ({ ok: false, status: 409, json: async () => ({ ok: false, description: 'Conflict: terminated by other getUpdates request' }) });
   await assert.rejects(auszugAbholen({ privat, iban: EIGEN, holen, telegram: { ok: true, token: TOKEN, chatId: CHAT }, bestell: null }), e => e.status === 409 && !String(e.message).includes(TOKEN));
 });
+
+test('Lebenszeichen nur nach erfolgreicher Verarbeitung: haengt eine Nachricht (getFile-Fehler), bleibt es aus (Codex-Review #2817)', async () => {
+  const privat = privatOrdner();
+  const updates = [{ update_id: 7, message: { message_id: 70, chat: { id: Number(CHAT) }, voice: { file_id: 'v', file_size: 10 } } }];
+  const holen = async (url, opt = {}) => {
+    if (url.endsWith('/getUpdates')) return { ok: true, status: 200, json: async () => ({ ok: true, result: updates }) };
+    if (url.endsWith('/getFile')) return { ok: false, status: 500, json: async () => ({ ok: false, description: 'kaputt' }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
+  };
+  await assert.rejects(auszugAbholen({ privat, iban: EIGEN, holen, senden: async () => {}, telegram: { ok: true, token: TOKEN, chatId: CHAT }, bestell: null, warten: LANG_WARTEN_SEK, nebentakte: false }));
+  assert.equal(fs.existsSync(abholerHerzschlagPfad(privat)), false);
+  assert.equal(leseOffset(privat), 0, 'Offset bleibt stehen, die Nachricht wird erneut versucht');
+});

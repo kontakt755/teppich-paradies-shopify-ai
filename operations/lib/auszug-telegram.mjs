@@ -227,7 +227,6 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   let offset = leseOffset(privat);
   // warten > 0 (Dauerbetrieb): Telegram haelt die Anfrage offen und antwortet, sobald eine Nachricht kommt.
   const updates = await api(holen, token, 'getUpdates', { offset, timeout: warten, allowed_updates: ['message', 'callback_query'] }, TELEGRAM_ZEITLIMIT_MS + warten * 1000);
-  schreibeHerzschlag(privat, jetzt());
   const ergebnis = { schritt: 'abgeholt', angenommen: 0, abgelehnt: 0, uebergangen: 0, offset };
   let neueFragen = 0;
   for (const u of updates || []) {
@@ -374,6 +373,9 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     schreibeOffset(privat, offset);
   }
   ergebnis.offset = offset;
+  // Lebenszeichen erst nach erfolgreicher Verarbeitung: haengt der Abholer an einer Nachricht (wiederholter Fehler,
+  // Offset bleibt stehen), wird es alt und der externe Herzschlag meldet ihn (Codex-Review #2817).
+  schreibeHerzschlag(privat, jetzt());
   // Neue freie Fragen: den KI-Lauf abgeloest starten (er nimmt alle offenen mit; die Sperre haelt Doppelstarts ab).
   if (neueFragen && typeof fragenStarten === 'function') {
     try { fragenStarten({ privat }); ergebnis.fragenGestartet = true; } catch (e) { ergebnis.fragenStartFehler = String(e?.message || e).slice(0, 120); }

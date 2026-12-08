@@ -27,8 +27,10 @@ Lexikon (`lexikon/produkte.json`), Lieferanten-Stammdaten (`lieferanten/stammdat
 und das Postfach über die lesenden Gmail-Werkzeuge (Suche, Verlauf lesen). Bestellnummern kommen mit und ohne `#` vor.
 Bei Fragen zu Bestellungen und Lieferanten ZUERST die kompakte Auskunft `sekretaer/auskunft.json` lesen (schreibt das
 Control Center jede Minute; je Bestellung Stand und Positionen, je Lieferant Name und Kundennummer), z. B.
-`jq '.auftraege["1268"]' <Datei>` oder `jq '.lieferanten' <Datei>`. Die große Bestellübersicht nur, wenn dort nichts steht
-(ältere Bestellung, Kundenname) – und dann nur mit einem engen `jq`-Filter.
+`jq '{datenStand, auftrag: .auftraege["1268"]}' <Datei>` oder `jq '.lieferanten' <Datei>`. Die große Bestellübersicht nur,
+wenn dort nichts steht (ältere Bestellung, Kundenname) – und dann nur mit einem engen `jq`-Filter.
+`datenStand` ist die Zeit des letzten Shopify-Abgleichs. Nenne bei jeder Auskunft zum Bestellstand diesen Stand („Stand
+10:42“). Ist er älter als 60 Minuten, sag ausdrücklich dazu, dass der Abgleich hängt und der Stand veraltet sein kann.
 Befehle einfach halten: `jq` mit dem Filter in einfachen Anführungszeichen und genau einer Datei (z. B.
 `jq '.lieferanten.C' <Datei>`), kein grep, keine Pipes, keine Umleitungen – die Wache lehnt sonst ab.
 Nenne Lieferanten im Chat mit ihrem echten Namen, wie sie in den Stammdaten stehen.
