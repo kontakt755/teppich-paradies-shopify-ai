@@ -24,7 +24,10 @@
  *       legt einen Mail-Vorschlag an und zeigt ihn per Telegram mit „Senden“/„Verwerfen“ (sekretaer-mail.mjs). Gesendet
  *       wird erst nach „M3 ja“ des Inhabers, vom Dashboard-Dienst. Den Empfaenger bestimmt das Skript: Antwort-an bzw.
  *       Absender der Mail, sonst der Kunde der Bestellung. Datei: optional erste Zeile „Betreff: …“ (bei --bestellung Pflicht).
- *       Schliesst die Frage (die Vorschau ist die Antwort).
+ *       Schliesst die Frage (die Vorschau ist die Antwort). Mit --ersetzt M3 statt des Ziels: neue Fassung an dasselbe Ziel
+ *       (Empfaenger und Verlauf vom alten Vorschlag); sie ersetzt den alten.
+ *   node operations/scripts/sekretaer-antwort.mjs vorschlag --nr M3
+ *       zeigt einen Mail-Vorschlag (Empfaenger-Anzeige, Betreff, Text, Stand) - fuer Aenderungswuensche wie „M3 kuerzer“
  *   node operations/scripts/sekretaer-antwort.mjs abhaken --id <f-…> --bestellung 1285 --aktion geliefert
  *       legt einen Abhak-Befehl ab (abhaken-befehle.mjs: bestellt, geliefert, kunde_informiert, nachgefasst, haken,
  *       haken_weg); gebucht und per Telegram gemeldet wird im Control Center
@@ -45,7 +48,7 @@ import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { ablegen as dateiAblegen } from '../lib/sekretaer-dateien.mjs';
 import { frageAbschliessen, frageLesen, merkeLetzte, offeneFragen, schwaerzen } from '../lib/sekretaer-fragen.mjs';
 import { AKTIONEN, merkeAbhaken } from '../lib/abhaken-befehle.mjs';
-import { antwortZiel, empfaengerAnzeige, legeVorschlagAn, vorschauKnoepfe, vorschauText, zerlegeMailDatei } from '../lib/sekretaer-mail.mjs';
+import { antwortZiel, empfaengerAnzeige, legeVorschlagAn, leseVorschlag, mailJournalPfad, vorschauKnoepfe, vorschauText, zerlegeMailDatei } from '../lib/sekretaer-mail.mjs';
 import { versandTextFehler } from '../lib/routine-wache.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
 
@@ -55,7 +58,7 @@ function optionen(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
-    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz', '--bestellung', '--aktion', '--antwort-auf'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
+    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz', '--bestellung', '--aktion', '--antwort-auf', '--ersetzt', '--nr'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
     o[k.slice(2)] = argv[i + 1];
   }
   return o;
@@ -99,6 +102,16 @@ export function kundeAusBestellung(privat, nummer) {
   const email = String(b.email || b.customer?.email || '').trim().toLowerCase();
   if (!email) throw new Error(`Bestellung #${nummer} hat keine Mailadresse`);
   return { email, name: b.customer?.displayName || null };
+}
+
+/** „M3“ oder „3“ -> 3; sonst Fehler. */
+function mailNummer(wert, option) {
+  const m = /^m?(\d{1,5})$/i.exec(String(wert ?? '').trim());
+  if (!m) throw new Error(`${option}: Nummer des Mail-Vorschlags wie M3`);
+  return Number(m[1]);
+}
+function mailStand(privat, k) {
+  try { return JSON.parse(fs.readFileSync(mailJournalPfad(privat), 'utf8'))?.mails?.[k]?.status || 'offen'; } catch { return 'offen'; }
 }
 
 /**
@@ -164,12 +177,18 @@ export async function main(argv, deps = {}) {
       const o = optionen(rest);
       const frage = frageLesen(privat, o.id);
       if (!frage) throw new Error(`Frage ${o.id} gibt es nicht`);
-      if (Boolean(o['antwort-auf']) === Boolean(o.bestellung)) throw new Error('genau eins: --antwort-auf <Gmail-ID> oder --bestellung <Nr.>');
+      if ([o['antwort-auf'], o.bestellung, o.ersetzt].filter(Boolean).length !== 1) throw new Error('genau eins: --antwort-auf <Gmail-ID>, --bestellung <Nr.> oder --ersetzt <M-Nummer>');
       const { betreff: dateiBetreff, text } = zerlegeMailDatei(leseArbeitsdatei(privat, o.datei));
       const telegram = deps.telegram || leseTelegram(privat);
       if (!telegram.ok) throw new Error(`Telegram: ${telegram.grund}`);
       let ziel;
-      if (o['antwort-auf']) {
+      if (o.ersetzt) {
+        // Neue Fassung an dasselbe Ziel: Empfaenger und Verlauf kommen aus dem alten Vorschlag, nie aus der KI.
+        const alt = leseVorschlag(privat, mailNummer(o.ersetzt, '--ersetzt'));
+        if (!alt) throw new Error(`${o.ersetzt} gibt es nicht`);
+        if (['gesendet', 'sendet', 'unklar'].includes(mailStand(privat, alt.kennung))) throw new Error(`${alt.kennung} ist schon gesendet oder unterwegs – eine neue Mail bitte mit --antwort-auf bzw. --bestellung`);
+        ziel = { an: alt.an, anzeige: alt.anzeige, quelle: alt.quelle, ziel: alt.ziel, inReplyTo: alt.inReplyTo, references: alt.references, betreff: dateiBetreff || alt.betreff };
+      } else if (o['antwort-auf']) {
         const hex = String(o['antwort-auf']).trim();
         if (!/^[0-9a-f]{6,20}$/i.test(hex)) throw new Error('--antwort-auf: Gmail-Kennung der Mail (hexadezimal, wie search_threads sie liefert)');
         const zug = (deps.zugangLesen || (() => lesePostfach(postfachPfad(privat))))();
@@ -194,6 +213,13 @@ export async function main(argv, deps = {}) {
       if (frage.status === 'offen') frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
       merkeLetzte(privat, { art: 'antwort', text: vorschauText(v), jetzt: jetzt() });
       aus(JSON.stringify({ ok: true, kennung: v.kennung, an: v.anzeige, hinweis: 'Vorschlag gezeigt – gesendet wird erst nach „ja“ des Inhabers; keine weitere Antwort zu dieser Frage nötig' }));
+      return 0;
+    }
+    if (befehl === 'vorschlag') {
+      const o = optionen(rest);
+      const v = leseVorschlag(privat, mailNummer(o.nr, '--nr'));
+      if (!v) throw new Error(`${o.nr} gibt es nicht`);
+      aus(JSON.stringify({ kennung: v.kennung, an: v.anzeige, quelle: v.quelle, erstellt: v.erstellt, stand: mailStand(privat, v.kennung), betreff: v.betreff, text: v.text }, null, 2));
       return 0;
     }
     if (befehl === 'abhaken') {
@@ -233,7 +259,7 @@ export async function main(argv, deps = {}) {
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.>)');
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | vorschlag --nr <M-Nr.>');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;

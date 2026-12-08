@@ -292,3 +292,44 @@ test('KI-Weg: `mail` zeigt den Vorschlag mit Knoepfen, Empfaenger aus der Mail, 
   assert.equal(await antwortMain(['mail', '--id', frage.id, '--datei', '/etc/hosts', '--bestellung', '1285'], deps), 1);
   assert.equal(leseVorschlag(privat, 3), null);
 });
+
+test('Aenderungswunsch „M1 kuerzer“ nach einer anderen Antwort: alten Vorschlag lesen, ersetzen; altes Ja sendet nicht (Codex-Review #2838)', async () => {
+  const privat = privatOrdner();
+  const arbeit = path.join(privat, 'routinen', 'sekretaer-frage', 'arbeit');
+  fs.mkdirSync(arbeit, { recursive: true });
+  const datei = path.join(arbeit, 'mail.txt');
+  const aus = []; const fehler = []; const tg = [];
+  const deps = {
+    privat, jetzt: () => JETZT, aus: s => aus.push(s), fehler: s => fehler.push(s), telegram: { ok: true, token: TOKEN, chatId: CHAT },
+    senden: async m => { tg.push(m); }, zugangLesen: () => ZUGANG, kopfLesen: async () => KOPF,
+  };
+  const f1 = frageEinreihen(privat, { text: 'antworte dem Kunden', nachricht: 11, jetzt: JETZT });
+  fs.writeFileSync(datei, TEXT);
+  assert.equal(await antwortMain(['mail', '--id', f1.id, '--datei', datei, '--antwort-auf', '19a2b3c4d5e6f701'], deps), 0, fehler.join());
+  // Dazwischen eine ganz andere Frage samt Antwort: der Bezug ist danach nicht mehr die Vorschau.
+  const f2 = frageEinreihen(privat, { text: 'Was ist mit #1290?', nachricht: 12, jetzt: JETZT });
+  fs.writeFileSync(path.join(arbeit, 'antwort.txt'), '#1290 ist bestellt.');
+  assert.equal(await antwortMain(['antworten', '--id', f2.id, '--datei', path.join(arbeit, 'antwort.txt')], deps), 0, fehler.join());
+  const f3 = frageEinreihen(privat, { text: 'M1 kürzer', nachricht: 13, jetzt: JETZT });
+  assert.equal(await antwortMain(['vorschlag', '--nr', 'M1'], deps), 0);
+  const alt = JSON.parse(aus.at(-1));
+  assert.deepEqual([alt.kennung, alt.stand, alt.text], ['M1', 'offen', TEXT]);
+  assert.doesNotMatch(aus.at(-1), /max@kunde/, 'Vorschlag zeigt nur die Anzeige, nicht die Adresse');
+  const kurz = 'Guten Tag Herr Testkunde,\n\nIhre Ware ist da.\n\nMit freundlichen Grüßen\nTeppich Paradies';
+  fs.writeFileSync(datei, kurz);
+  assert.equal(await antwortMain(['mail', '--id', f3.id, '--datei', datei, '--ersetzt', 'M1'], deps), 0, fehler.join());
+  const neu = leseVorschlag(privat, 2);
+  const m1 = leseVorschlag(privat, 1);
+  assert.deepEqual([neu.an, neu.ziel, neu.inReplyTo, neu.betreff, neu.text], [m1.an, m1.ziel, m1.inReplyTo, m1.betreff, kurz]);
+  // Ein spaetes Ja zu M1 sendet nicht, M2 schon.
+  const s = senderAttrappe(privat);
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'x1', jetzt: JETZT });
+  merkeMailEntscheidung(privat, { nr: 2, aktion: 'ja', herkunft: 'x2', jetzt: JETZT });
+  const r = await lauf(privat, s);
+  assert.match(r.ergebnisse.find(e => /M1/.test(e.text)).text, /durch M2 ersetzt/);
+  assert.deepEqual(s.gesendet.map(m => m.text), [kurz]);
+  // Ist M2 gesendet, gibt es kein „ersetzt“ mehr darauf.
+  assert.equal(await antwortMain(['mail', '--id', f3.id, '--datei', datei, '--ersetzt', 'M2'], deps), 1);
+  assert.match(fehler.at(-1), /schon gesendet/);
+  assert.equal(await antwortMain(['mail', '--id', f3.id, '--datei', datei, '--ersetzt', 'M9'], deps), 1);
+});

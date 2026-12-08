@@ -4042,7 +4042,8 @@ Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster
   zeigt die Vorschau geschwärzt mit Knöpfen `mail:<nr>:<id>:ja|nein` (die Kennung macht alte Knöpfe wirkungslos).
 - **Entscheidung:** Abholer erkennt „M3 ja/nein/nochmal/zeigen“ und die Knöpfe (`erkenneMailBefehl`, `leseMailKnopf`) und
   legt je Entscheidung eine Datei in `sekretaer/mails/entscheidungen/` ab. „M3 kürzer“ ist kein Befehl, sondern eine
-  Frage an die KI (neuer Vorschlag zum selben Ziel ersetzt den alten).
+  Frage an die KI: `vorschlag --nr M3` zeigt ihr den alten Text, `mail --ersetzt M3` legt die neue Fassung mit
+  Empfänger und Verlauf des alten an; ein neuerer Vorschlag zum selben Ziel ersetzt den alten.
 - **Senden:** nur `api.mailsNachziehen()` im Dashboard-Dienst (`watchFile` auf die Entscheidungen, sonst jede Minute):
   `sendet` ins Journal `sekretaer/mails/journal.json`, dann SMTP (`smtp.mjs`, In-Reply-To/References), dann
   `gesendet`. Ablehnung des Servers vor der Übergabe (`sicherNichtGesendet`) → `fehler`, „M3 ja“ versucht erneut;

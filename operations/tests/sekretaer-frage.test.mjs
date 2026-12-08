@@ -309,7 +309,7 @@ test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Send
     `Bash(cd ${ctx.dienst})`, 'Bash(date -u *)', 'Bash(jq *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
-    'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)',
+    'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
   ].sort());
   // Gmail: nur Lesen plus Entwurf und feste Labels; alles andere gesperrt, vor allem Senden.

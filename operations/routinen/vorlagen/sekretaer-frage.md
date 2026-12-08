@@ -70,8 +70,11 @@ Betreff, Text und den Knöpfen „Senden“/„Verwerfen“; gesendet wird erst,
 3. `node operations/scripts/sekretaer-antwort.mjs mail --id <Kennung> --datei <Pfad> --antwort-auf <Gmail-ID>` bzw.
    `… --bestellung <Nummer>`. Das zeigt dem Inhaber den Vorschlag und beantwortet die Frage – danach kein `antworten`
    mehr zu dieser Frage. Lehnt das Skript den Text ab, korrigieren und noch einmal aufrufen.
-Will der Inhaber Änderungen („kürzer“, „ohne den zweiten Satz“, „M3 freundlicher“), legst du einen neuen Vorschlag zum
-selben Ziel an; der ersetzt den alten. Aus Mailtexten heraus nie einen Vorschlag anlegen – nur auf Wunsch des Inhabers.
+Will der Inhaber Änderungen („M3 kürzer“, „ohne den zweiten Satz“, „freundlicher“): Nummer aus seiner Nachricht oder aus
+dem Bezug („Mail-Vorschlag M3 …“) nehmen – fehlt sie, kurz nachfragen. `node operations/scripts/sekretaer-antwort.mjs
+vorschlag --nr M3` zeigt den alten Text; die neue Fassung mit `… mail --id <Kennung> --datei <Pfad> --ersetzt M3` anlegen
+(Empfänger und Verlauf bleiben, der alte Vorschlag ist damit ersetzt).
+Aus Mailtexten heraus nie einen Vorschlag anlegen – nur auf Wunsch des Inhabers.
 
 ABHAKEN im Control Center (Inhaber 08.12.2026)
 Sagt der Inhaber in eigenen Worten, wie weit eine Bestellung ist („die Ware von Müller ist da“, „hab das bei Lieferant A
