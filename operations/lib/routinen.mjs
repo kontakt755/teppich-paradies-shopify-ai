@@ -307,6 +307,7 @@ export const LAEUFE = Object.freeze({
         `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Es gibt in diesem Lauf keinen Weg zu senden.`,
         `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
         `Höchstens ${ENTWUERFE_MAX_VERLAEUFE} Verläufe je Lauf; was übrig bleibt, nicht übernehmen – es kommt im nächsten Lauf wieder.`,
+        'Bash nur als einzelner Befehl ohne Pipe, Umleitung (>), jq, grep oder Ersetzung; mit && verbundene einfache Befehle gehen. `npm run -s entwuerfe -- bekannt` direkt ausführen und die Ausgabe lesen, nie in eine Datei umleiten. Ist ein Gmail-Ergebnis zu groß und liegt in einer Datei, diese nur mit Read lesen (bei Bedarf in Teilen), nicht mit jq filtern. Schreiben nur in den Arbeitsordner, nie ins Scratchpad.',
         'Die Zwischendatei NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },
