@@ -155,7 +155,8 @@
     "social:einrichten": "bash social/scripts/dienste-einrichten.sh",
     "teppich:basis-daten": "node scripts/teppich-basis-daten.mjs",
     "aktion:plan": "node scripts/aktion-plan.mjs",
-    "aktion:guard": "node operations/scripts/aktion-guard.mjs"
+    "aktion:guard": "node operations/scripts/aktion-guard.mjs",
+    "laufzettel": "node operations/scripts/laufzettel.mjs"
   },
   "devDependencies": {
     "liquidjs": "^10.30.0",

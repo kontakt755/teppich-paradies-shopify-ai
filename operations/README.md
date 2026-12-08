@@ -1539,6 +1539,18 @@ Gelöschter Entwurf: der Fall bleibt stehen, fällt nach 30 Tagen aus der Suche 
 Die Shop-Sperre bleibt beim Schalter `TP_MUSTER_ABSAGEN_SPERREN`. Probe: `npm run muster:entwurf -- --trocken`
 (zeigt, was entstünde, legt nichts ab, bucht nichts). Abschalten: `TP_MUSTER_ENTWURF=aus`.
 
+**Laufzettel je Laden-Auftrag** (`lib/laufzettel.mjs`, `scripts/laufzettel.mjs`, Issue #2850, Benutzer 08.12.2026):
+derselbe Takt, ohne KI. Auslöser ist der Kalendertermin (geheime iCal-Adressen in `laufzettel/einstellungen.json`;
+ein Termin heißt angenommen, auch wenn Lexware „offen“ zeigt): sobald ein Einsatz mit AG-Nummer bis 6 Wochen vorher
+im Kalender steht (nie für heute oder Vergangenes, Büro-Erinnerungen zählen nicht), legt der Lauf in Dropbox
+`/Aufträge/<Jahr>/<AG Name>` mit Dateianfrage an, erzeugt das PDF (Vorlage `laufzettel_erzeugen.py` im privaten
+Ordner, QR = Dateianfrage), legt eine Kopie in den Ordner und mailt es an verkauf@. Lieferanten-ABs werden mitgelesen
+(AG-Nummer oder Kundenname im PDF, Shop-Bestellungen `#NNNN` und Muster raus) und lösen den Zettel sofort aus –
+tragen den Kunden in der Praxis aber selten. Je AG-Nummer genau ein Zettel (`laufzettel/register.json`; Mailfehler →
+`unklar`, kein zweiter Versand; Dropbox-Fehler → nächster Lauf erneut). Schalter `aktiv` in den Einstellungen; ohne
+Dropbox-Zugang läuft er nur trocken. Einrichten: `npm run -s laufzettel -- dropbox-start <AppKey>`, Link öffnen,
+`-- dropbox-code <Code>`. Probe: `npm run -s laufzettel -- lauf --trocken`, Stand: `-- status`.
+
 **Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den
