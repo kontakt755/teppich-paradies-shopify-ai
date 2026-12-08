@@ -731,7 +731,7 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
   const liste = alle.entscheidungen.filter(e => Date.parse(e.am) >= grenze && !(e.schluessel === v.schluessel && !journal.verarbeitet[e.id]));
   liste.push(eintrag);
   schreiben(bestellPfade(privat).entscheidungen, { version: 1, entscheidungen: liste.slice(-200) });
-  const text = bestellen ? `${v.kennung} · ${v.bestellnummer}: ${v.lieferantName} ${option.label} – ich bestelle jetzt (dauert bis zu 2 Minuten) und melde das Ergebnis.`
+  const text = bestellen ? `${v.kennung} · ${v.bestellnummer}: ${v.lieferantName} ${option.label} – ich bestelle jetzt und melde das Ergebnis gleich (meist unter einer Minute).`
     : befehl.aktion === 'selbst' ? `${v.kennung} · ${v.bestellnummer}: Verstanden, du bestellst selbst. Ich lasse es ruhen.`
       : `${v.kennung} · ${v.bestellnummer}: Verstanden, ich frage morgen noch einmal.`;
   return { ok: true, text, entscheidung: eintrag };

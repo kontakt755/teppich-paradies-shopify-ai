@@ -292,6 +292,8 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
       // Lange Antworten (z. B. mehrere Mail-Vorschauen) an Absatzgrenzen teilen, nie still abschneiden.
       const antworte = async text => { try { for (const teil of teile(String(text))) await senden({ token, chatId, text: teil }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); } };
+      // Sofort-Quittung: „schreibt …“ im Chat, solange abgeschrieben, gebucht oder nachgesehen wird (nur Anzeige).
+      try { await api(holen, token, 'sendChatAction', { chat_id: chatId, action: 'typing' }); } catch { /* nur Anzeige */ }
       let text = m.text;
       let gehoert = '';
       if (!text) {
