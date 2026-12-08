@@ -108,6 +108,14 @@ export function merkeAbhaken(privat, befehle, { herkunft, jetzt = new Date(), vo
   return { neu };
 }
 
+/**
+ * Reihenfolge: Eingangszeit, dann Herkunft (Nachricht), dann Position NUMERISCH - sonst liefe bei elf Befehlen in einer
+ * Nachricht Position 10 vor 2 („Haken weg“ vor „abhaken“; Codex-Review #2830 Runde 2).
+ */
+const herkunftVon = id => String(id).replace(/-\d+$/, '');
+const positionVon = b => (Number.isInteger(b.pos) ? b.pos : Number(String(b.id).match(/-(\d+)$/)?.[1] ?? 0));
+const reihenfolge = (a, b) => String(a.eingang).localeCompare(String(b.eingang)) || herkunftVon(a.id).localeCompare(herkunftVon(b.id)) || positionVon(a) - positionVon(b);
+
 /** Eingang lesen, aelteste zuerst. Eine unlesbare Datei wird als Fehler zurueckgegeben, nie still uebergangen. */
 function leseEingang(privat) {
   const ordner = abhakenEingangPfad(privat);
@@ -123,7 +131,7 @@ function leseEingang(privat) {
       if (e.code === 'ENOENT') return null; // gerade entfernt
       return { id: n.slice(0, -5), datei, kaputt: true, eingang: '' };
     }
-  }).filter(Boolean).sort((a, b) => String(a.eingang).localeCompare(String(b.eingang)) || String(a.id).localeCompare(String(b.id)) || (a.pos ?? 0) - (b.pos ?? 0));
+  }).filter(Boolean).sort(reihenfolge);
 }
 
 /** Kurze Bestaetigung nach dem Ablegen (noch nicht gebucht). */

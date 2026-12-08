@@ -81,6 +81,18 @@ test('Abhaken ablegen: Abholer und KI-Skript gleichzeitig - kein Befehl geht ver
   assert.equal(eingangListe(privat).length, 120);
 });
 
+test('Abhaken abarbeiten: zwoelf Befehle einer Nachricht laufen in ihrer Reihenfolge - Position 10 nach 2 (Codex-Review #2830)', async () => {
+  const privat = privatOrdner();
+  const befehle = [...Array.from({ length: 11 }, (_, i) => ({ nummer: String(2000 + i), aktion: 'haken' })), { nummer: '2001', aktion: 'haken_weg' }];
+  merkeAbhaken(privat, befehle, { herkunft: 'tg40', jetzt: JETZT });
+  const haken = [];
+  const auftraege = befehle.map(b => ({ id: `g${b.nummer}`, name: `#${b.nummer}` }));
+  const r = await verarbeiteAbhaken({ privat, jetzt: JETZT, auftraege, setzeSchritt: async () => ({}), setzeHaken: p => { haken.push(p); } });
+  assert.deepEqual(r.ergebnisse.map(e => e.id), befehle.map((_, i) => `a-tg40-${i}`));
+  // Der letzte Befehl („Haken weg“ fuer #2001) gilt zuletzt.
+  assert.deepEqual(haken.at(-1), { orderId: 'g2001', erledigt: false });
+});
+
 test('Abhaken abarbeiten: eine unlesbare Befehlsdatei wird gemeldet und entfernt, die anderen laufen weiter', async () => {
   const privat = privatOrdner();
   merkeAbhaken(privat, erkenneAbhaken('#1285 ist da'), { herkunft: 'tg30', jetzt: JETZT });
