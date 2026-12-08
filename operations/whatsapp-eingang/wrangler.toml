@@ -1,0 +1,15 @@
+# Cloudflare Worker "tp-whatsapp-eingang": Webhook-Eingang der WhatsApp Cloud API fuer den Dolmetscher.
+# Einrichten: operations/README.md, Abschnitt "WhatsApp-Dolmetscher". Geheimnisse nur per `wrangler secret put`.
+name = "tp-whatsapp-eingang"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+preview_urls = false
+
+# Keine Protokolle: die Webhooks enthalten Nachrichtentexte.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tp-whatsapp-eingang"
+database_id = "NOCH_ANLEGEN"

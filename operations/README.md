@@ -837,6 +837,44 @@ Lauf meldet es im Protokoll.
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp`, läuft aus `~/tp-dashboard`.
   Protokoll: `~/Library/Logs/teppich-paradies-kettel-whatsapp.log`.
 
+## WhatsApp-Dolmetscher für den Abholer (seit 08.12.2026)
+
+Die Verkäufer schreiben an die zweite Firmennummer eine WhatsApp, die mit dem Rufnamen des Abholers beginnt
+(„<Rufname>, hol morgen bei Lieferant A 2 Rollen für #1290“). Der Dienst kürzt den Auftrag auf einfache Sätze und
+schickt ihn dem Abholer auf Deutsch und Türkisch, mit „bitte“, „Danke“ und dem Namen des Verkäufers; der Verkäufer
+bekommt eine kurze Bestätigung. Die Antwort des Abholers (Türkisch, Bulgarisch oder einfaches Deutsch) geht ins
+Deutsche übersetzt an den Verkäufer zurück, das Original darunter. Sprachnachrichten und Fotos werden nicht übersetzt,
+der Verkäufer bekommt einen Hinweis. Alle anderen Nachrichten an die Nummer bleiben unangetastet (kein Lesebestätigen,
+keine Antwort); dort antwortet weiter ein Mensch in der WhatsApp-Business-App (Coexistence).
+
+- Empfang: Cloudflare Worker `tp-whatsapp-eingang` (`operations/whatsapp-eingang/`, workers.dev, keine DNS-Änderung,
+  kein offener Port am Mac). Er prüft die Meta-Signatur (`X-Hub-Signature-256`, App-Secret) und legt nur Nachrichten
+  von Nummern aus `ERLAUBT` (Verkäufer, Abholer) in eine D1-Tabelle. Der Mac holt sie alle 5 s ab, prüft die Signatur
+  selbst noch einmal und quittiert. Keine Protokolle im Worker.
+- Übersetzung: `claude -p` über das Abo (Sonnet, ohne Werkzeuge, 90 s), bei Fehler oder ungültigem Ergebnis Gemini
+  per `agy`. Geprüft wird, dass alle Zahlen und Auftragsnummern erhalten bleiben. Scheitern beide, geht nichts an den
+  Abholer und der Verkäufer bekommt einen Hinweis.
+- 24-Stunden-Fenster: Hat der Empfänger in den letzten 23,5 h geschrieben, geht freier Text; sonst (oder bei
+  Meta-Fehler 131047) die Utility-Vorlagen `laden_auftrag` bzw. `laden_antwort` (Texte in
+  `operations/lib/whatsapp-dolmetscher.mjs`, `VORLAGEN`; einreichen mit `--vorlagen-einreichen`, Stand mit
+  `--vorlagen-status`).
+- Zuordnung der Antwort: zitiert der Abholer eine Nachricht, gilt dieser Auftrag; sonst der jüngste der letzten 48 h.
+- Privat: `whatsapp/zugang.json` (zusätzlich `appSecret` und `eingang: {url, schluessel}`), Rollen in den
+  Lieferanten-Stammdaten (`absender.verkaeufer: [{name, whatsapp}]`, `absender.abholer`). Probebetrieb:
+  `absender.dolmetscherTest.abholer` lenkt Aufträge an einen Testempfänger; der echte Abholer bekommt erst
+  Nachrichten, wenn der Eintrag weg ist. Zustand `whatsapp/dolmetscher.json`, Protokoll
+  `whatsapp/dolmetscher-protokoll.jsonl` (mit Texten, nur privat).
+- Probe ohne Senden: `node operations/scripts/whatsapp-dolmetscher.mjs --probe "<Rufname>, …"`; ein Abruf: `--einmal`.
+- Dienst: `launchagents/net.teppich-paradies.whatsapp-dolmetscher.plist.vorlage` (dauernd), einrichten mit
+  `bash operations/scripts/dienste-einrichten.sh --whatsapp-dolmetscher`, läuft aus `~/tp-dashboard`.
+  Log: `~/Library/Logs/teppich-paradies-whatsapp-dolmetscher.log`.
+- Worker einrichten (einmal, im Ordner `operations/whatsapp-eingang/`): `npx wrangler@4 d1 create tp-whatsapp-eingang`,
+  ID in `wrangler.toml`, `npx wrangler@4 d1 execute tp-whatsapp-eingang --remote --file schema.sql`, Geheimnisse
+  `APP_SECRET`, `VERIFY_TOKEN`, `ABHOL_SCHLUESSEL`, `ERLAUBT` per `npx wrangler@4 secret put`, dann `npx wrangler@4 deploy`.
+  Bei Meta: Rückruf-URL `…/webhook` mit dem Verify-Token an der App, Feld `messages` abonnieren, das
+  WhatsApp-Konto per `POST /{waba-id}/subscribed_apps` an die App hängen. Kommt ein Verkäufer dazu: Stammdaten und
+  `ERLAUBT` ergänzen.
+
 ## Ausschreibungen: Vorbereitungspaket je neuem Treffer (ohne KI, seit 03.12.2026)
 
 `npm run -s ausschreibungen:pruefen` (Dienst `net.teppich-paradies.ausschreibungen`, montags) schreibt
