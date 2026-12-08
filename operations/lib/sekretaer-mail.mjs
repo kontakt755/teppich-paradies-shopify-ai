@@ -193,6 +193,7 @@ export function merkeMailEntscheidung(privat, { nr, aktion, id = null, herkunft,
   if (id && id !== v.id) return { ok: false, text: `Dieser Knopf gehört zu einem alten Vorschlag – nichts gesendet.` };
   const stand = leseJson(mailJournalPfad(privat), () => ({ mails: {} }))?.mails?.[v.kennung];
   if (aktion === 'zeigen') {
+    if (stand?.status === 'verworfen') return { ok: true, text: `${v.kennung} ist verworfen. Für eine neue Fassung einfach neu anfragen.` };
     if (stand?.status === 'gesendet') return { ok: true, text: `${v.kennung} ist schon gesendet (${new Date(stand.am).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' })}).` };
     return { ok: true, zeigen: true, vorschlag: v, text: vorschauText(v) };
   }
@@ -257,11 +258,16 @@ export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(),
     const stand = v ? journal.mails[k] : null;
     let ok = false;
     let text;
+    // „sendet“ zu Beginn eines Laufs heisst: ein frueherer Lauf ist mitten im Versand abgebrochen (es gibt nur einen
+    // Sender) - also unklar wie ein abgebrochener Versand (Codex-Review #2838).
+    const unklar = ['sendet', 'unklar'].includes(stand?.status);
     if (!v || v.id !== e.vorschlagId) text = `${k}: unbekannt – nichts gesendet.`;
     else if (stand?.status === 'gesendet') text = `${k}: ist schon gesendet – nichts erneut gesendet.`;
-    else if (stand?.status === 'sendet' || (stand?.status === 'unklar' && e.aktion !== 'nochmal')) text = `${k}: Versand war unklar – ich sende nicht erneut. Bitte unter „Gesendet“ nachsehen; fehlt sie dort: „${k} nochmal“.`;
+    // Verworfen ist endgueltig: ein spaeteres Ja oder ein alter Senden-Knopf sendet nie (Codex-Review #2838).
+    else if (stand?.status === 'verworfen') text = `${k}: ist verworfen – nichts gesendet. Für eine neue Fassung einfach neu anfragen.`;
+    else if (unklar && e.aktion !== 'nochmal') text = `${k}: Versand war unklar – ich sende nicht erneut. Bitte unter „Gesendet“ nachsehen; fehlt sie dort: „${k} nochmal“.`;
     else if (e.aktion === 'nein') { journal.mails[k] = { status: 'verworfen', am: jetzt.toISOString(), vorschlagId: v.id }; ok = true; text = `${k}: verworfen – nichts gesendet.`; }
-    else if (e.aktion === 'nochmal' && stand?.status !== 'unklar') text = `${k}: „nochmal“ gibt es nur nach einem unklaren Versand – nichts gesendet. Zum Senden: „${k} ja“.`;
+    else if (e.aktion === 'nochmal' && !unklar) text = `${k}: „nochmal“ gibt es nur nach einem unklaren Versand – nichts gesendet. Zum Senden: „${k} ja“.`;
     else if (jetzt.getTime() - Date.parse(v.erstellt) > GUELTIG_STUNDEN * 3_600_000) text = `${k}: älter als ${GUELTIG_STUNDEN / 24} Tage – nichts gesendet. Bitte neu anfragen.`;
     else {
       const neuer = ersetztDurch(privat, v);
@@ -285,8 +291,9 @@ export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(),
         } catch (err) {
           const sicher = sicherNichtGesendet(err);
           journal.mails[k] = { ...journal.mails[k], status: sicher ? 'fehler' : 'unklar', fehler: String(err?.message || err).slice(0, 200) };
+          // Die Meldung des Mailservers nennt oft die Empfaengeradresse - Telegram bekommt sie nur geschwaerzt (Codex-Review #2838).
           text = sicher
-            ? `${k}: nicht gesendet – ${String(err?.message || err).slice(0, 140)}. „${k} ja“ versucht es noch einmal.`
+            ? `${k}: nicht gesendet – ${schwaerzen(String(err?.message || err)).text.slice(0, 140)}. „${k} ja“ versucht es noch einmal.`
             : `${k}: Versand nicht sicher bestätigt. Bitte im Postfach unter „Gesendet“ nachsehen – ich sende nicht von selbst erneut. Fehlt sie dort: „${k} nochmal“.`;
         }
       }

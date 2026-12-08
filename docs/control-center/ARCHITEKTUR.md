@@ -4046,7 +4046,8 @@ Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster
 - **Senden:** nur `api.mailsNachziehen()` im Dashboard-Dienst (`watchFile` auf die Entscheidungen, sonst jede Minute):
   `sendet` ins Journal `sekretaer/mails/journal.json`, dann SMTP (`smtp.mjs`, In-Reply-To/References), dann
   `gesendet`. Ablehnung des Servers vor der Übergabe (`sicherNichtGesendet`) → `fehler`, „M3 ja“ versucht erneut;
-  sonst `unklar`, nie automatisch erneut, nur „M3 nochmal“. Vorschläge gelten 72 Stunden. Rückmeldung bleibt im Journal
+  sonst `unklar` (ebenso ein verwaistes `sendet` nach Absturz), nie automatisch erneut, nur „M3 nochmal“. `verworfen`
+  ist endgültig. Fehlertexte des Servers gehen nur geschwärzt nach Telegram. Vorschläge gelten 72 Stunden. Rückmeldung bleibt im Journal
   offen, bis Telegram sie angenommen hat.
 
 

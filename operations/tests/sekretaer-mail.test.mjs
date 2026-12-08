@@ -169,12 +169,48 @@ test('Senden: Ablehnung vor der Uebergabe = nichts raus, Ja versucht erneut; Abb
   assert.equal(s.gesendet.length, 1);
 });
 
-test('Senden: verworfen, abgelaufen, ersetzt, Textregel, ohne Postfach - jeweils nichts raus', async () => {
+test('Senden: verworfen ist endgueltig - spaeteres Ja oder alter Knopf sendet nie (Codex-Review #2838)', async () => {
+  const privat = privatOrdner();
+  const v = vorschlag(privat);
+  const s = senderAttrappe(privat);
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'nein', herkunft: 'a', jetzt: JETZT });
+  assert.match((await lauf(privat, s)).ergebnisse[0].text, /M1: verworfen/);
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'b', jetzt: JETZT });
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', id: v.id, herkunft: 'k1', jetzt: JETZT });
+  const r = await lauf(privat, s);
+  assert.deepEqual(r.ergebnisse.map(e => /ist verworfen/.test(e.text)), [true, true]);
+  assert.equal(s.gesendet.length, 0);
+  assert.match(merkeMailEntscheidung(privat, { nr: 1, aktion: 'zeigen' }).text, /M1 ist verworfen/);
+});
+
+test('Senden: nach einem Absturz mitten im Versand („sendet“) nur auf „nochmal“ (Codex-Review #2838)', async () => {
   const privat = privatOrdner();
   vorschlag(privat);
   const s = senderAttrappe(privat);
-  merkeMailEntscheidung(privat, { nr: 1, aktion: 'nein', herkunft: 'a', jetzt: JETZT });
-  assert.match((await lauf(privat, s)).ergebnisse[0].text, /verworfen/);
+  fs.mkdirSync(path.dirname(mailJournalPfad(privat)), { recursive: true });
+  fs.writeFileSync(mailJournalPfad(privat), JSON.stringify({ version: 1, mails: { M1: { status: 'sendet', am: JETZT.toISOString(), messageId: '<alt@teppich-paradies.net>' } }, entscheidungen: {} }));
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'a', jetzt: JETZT });
+  assert.match((await lauf(privat, s)).ergebnisse[0].text, /unklar – ich sende nicht erneut.*„M1 nochmal“/);
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'nochmal', herkunft: 'b', jetzt: JETZT });
+  assert.match((await lauf(privat, s)).ergebnisse[0].text, /M1: gesendet/);
+  assert.equal(s.gesendet.length, 1);
+});
+
+test('Senden: lehnt der Server den Empfaenger ab, erscheint die Adresse nicht in Telegram (Codex-Review #2838)', async () => {
+  const privat = privatOrdner();
+  vorschlag(privat);
+  const s = senderAttrappe(privat, [new SmtpFehler('Mailserver lehnt Empfänger max@kunde.example.invalid ab (550): 5.1.1 <max@kunde.example.invalid> unknown', { schritt: 'Empfänger max@kunde.example.invalid' })]);
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'a', jetzt: JETZT });
+  const t = (await lauf(privat, s)).ergebnisse[0].text;
+  assert.match(t, /M1: nicht gesendet – Mailserver lehnt Empfänger .* ab.*„M1 ja“ versucht es noch einmal/);
+  assert.doesNotMatch(t, /max@kunde/);
+  assert.doesNotMatch(offeneMailRueckmeldungen(privat)[0].text, /max@kunde/);
+});
+
+test('Senden: abgelaufen, ersetzt, Textregel, ohne Postfach, „nochmal“ ohne unklaren Versand - jeweils nichts raus', async () => {
+  const privat = privatOrdner();
+  vorschlag(privat);
+  const s = senderAttrappe(privat);
   merkeMailEntscheidung(privat, { nr: 1, aktion: 'nochmal', herkunft: 'b', jetzt: JETZT });
   assert.match((await lauf(privat, s)).ergebnisse[0].text, /nur nach einem unklaren Versand/);
   merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'c', jetzt: JETZT });
