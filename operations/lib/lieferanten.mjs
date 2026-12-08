@@ -309,6 +309,8 @@ function pruefeAbsender(roh, fehler) {
     mail: p.mail(roh.mail, 'mail'),
     lieferanschrift: anschrift(roh.lieferanschrift, p, 'lieferanschrift'),
     kettelservice: kettelservice(roh.kettelservice, p),
+    // Wer die Ware fuer den Kettler beim Lieferanten abholt (WhatsApp-Nachricht, operations/lib/kettel-nachrichten.mjs).
+    abholer: istObjekt(roh.abholer) ? { name: p.text(roh.abholer.name, 'abholer.name', 60), whatsapp: p.telefon(roh.abholer.whatsapp, 'abholer.whatsapp') } : null,
   };
 }
 
@@ -316,7 +318,10 @@ function pruefeAbsender(roh, fehler) {
 function kettelservice(roh, p) {
   const a = anschrift(roh, p, 'kettelservice');
   if (!a) return null;
-  return { ...a, telefon: p.telefon(istObjekt(roh) ? roh.telefon : null, 'kettelservice.telefon') };
+  return { ...a, telefon: p.telefon(istObjekt(roh) ? roh.telefon : null, 'kettelservice.telefon'),
+    // Ansprechpartner und Mobilnummer fuer den Kettelauftrag per WhatsApp (08.12.2026).
+    ansprechpartner: p.text(roh.ansprechpartner, 'kettelservice.ansprechpartner', 60),
+    whatsapp: p.telefon(roh.whatsapp, 'kettelservice.whatsapp') };
 }
 
 /**
@@ -793,7 +798,7 @@ export function bezugswegHinweis(positionen = [], adressen = new Map()) {
  * zugeschnitten wird, faellt es nicht still auf das Fertigmass zurueck.
  */
 /** Zuschnitt fuer den Kettler: ohne Raummass volle Rollenbreite, sonst Fertigmass + Kettelpuffer. */
-function zuschnittFuer(p, st) {
+export function zuschnittFuer(p, st) {
   if (!wirdGekettelt(p.ausfuehrung)) return null;
   if (ohneRaummass(p, st?.ware?.ohneRaummass)) return volleBreiteZuschnitt(p.ausfuehrung, rolleAusPosition(p), st.ware.ohneRaummassPufferCm);
   return kettelZuschnitt(p.ausfuehrung);
