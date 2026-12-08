@@ -351,7 +351,7 @@ test('Bündel enthält die Abschnitte aus den Modulen in fester Reihenfolge, Ste
 
 test('fehlende oder kaputte Module: Abschnitt fällt still weg, der Rest läuft', async () => {
   const leer = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, OHNE_MODULE);
-  assert.deepEqual(leer, { entscheiden: null, versand: null, zuschnitt: null, nachhaken: null, posteingang: null });
+  assert.deepEqual(leer, { entscheiden: null, versand: null, zuschnitt: null, nachhaken: null, montage: null, posteingang: null });
   const wirft = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module: { bestellAssistent: { vorschlaegeFuerBericht: () => { throw new Error('kaputt Erika'); } }, versand: {}, zuschnitt: FAKE.zuschnitt, kunden: null }, posteingang: () => { throw new Error('x'); } });
   assert.equal(wirft.entscheiden, null);
   assert.equal(wirft.versand, null, 'Modul ohne die erwartete Funktion');

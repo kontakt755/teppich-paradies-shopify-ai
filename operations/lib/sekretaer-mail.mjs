@@ -15,7 +15,7 @@
  * den aelteren.
  *
  * Ablage $TP_PRIVAT_DIR/sekretaer/mails/ (Ordner 700, Dateien 600):
- *   vorschlaege/M<n>.json     Schreiber: Antwortskript; exklusiv angelegt und nie geaendert
+ *   vorschlaege/M<n>.json     Schreiber: Antwortskript und Blumen-Vorbestellung (sekretaer-privat.mjs); exklusiv angelegt, nie geaendert
  *   zaehler.json              letzte vergebene Nummer (Nummern werden nie wiederverwendet), Schreiber: Antwortskript
  *   entscheidungen/<id>.json  „M3 ja/nein/nochmal“, Schreiber: Telegram-Abholer; je Entscheidung eine Datei
  *   journal.json              Versandstand je Vorschlag und Rueckmeldungen, Schreiber: nur der Dashboard-Dienst
@@ -292,7 +292,8 @@ export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(),
           });
           journal.mails[k] = { ...journal.mails[k], status: 'gesendet' };
           ok = true;
-          text = `${k}: gesendet an ${v.anzeige}.`;
+          // Auf eine Antwort warten (sekretaer-warten.mjs); Blumen-Vorbestellungen warten von selbst.
+          text = `${k}: gesendet an ${v.anzeige}.${v.quelle === 'blumen' ? ' Kommt bis morgen keine Bestätigung, sage ich Bescheid.' : ` Antwort erwarten? „${k} warten“.`}`;
         } catch (err) {
           const sicher = sicherNichtGesendet(err);
           journal.mails[k] = { ...journal.mails[k], status: sicher ? 'fehler' : 'unklar', fehler: String(err?.message || err).slice(0, 200) };
