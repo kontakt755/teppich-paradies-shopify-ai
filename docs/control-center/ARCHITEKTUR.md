@@ -3204,8 +3204,10 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    `node_modules` erst loescht). Dann `git merge --ff-only` auf den getesteten Commit,
    Neustart per `launchctl kickstart -k` nur fuer geladene, betroffene Dienste
    (`neustartNoetig`): Dashboard bei allem ausser Theme-Ordnern, `.claude/`, `.github/`,
-   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync bei `operations/`; Social bei
-   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401).
+   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync und Telegram-Abholer
+   (`auszug-telegram`, Dauerbetrieb seit 08.12.2026) bei `operations/`; Social bei
+   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401; Sync und Abholer:
+   dieselbe neue PID 10 Sekunden lang).
    Der Dashboard-Start baut zuerst `issues.json`; scheitert der GitHub-Abruf, startet er mit der
    bisherigen Datei (`--weiter-mit-alten-daten`), deshalb bis zu 4 Minuten Startzeit.
 7. Fehler nach dem Vorspulen: `git reset --keep` auf den Commit von vorher, alte Bibliotheken
