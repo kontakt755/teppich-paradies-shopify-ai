@@ -442,3 +442,19 @@ test('ergaenzeBasisRollen: haengt die Rollen der passenden Farbe an Teppiche nac
   assert.deepEqual(li.variant.product.basisRollen, [{ rolleCm: 400, einkauf: { artikelnummer: 'X4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'X5' } }]);
   assert.equal(ohne.variant.product.basisRollen, undefined);
 });
+
+test('ergaenzeBasisRollen: blaettert ueber mehr als 100 Varianten (Codex-Review PR 2809)', async () => {
+  const { ergaenzeBasisRollen } = await import('../sync/orders.mjs');
+  const li = normalisiereLineItem({ id: 'li1', variant: { id: 'v1', title: 'Grau', product: { id: 'p1', metafields: { nodes: [] },
+    einfassBasis: { namespace: 'service', key: 'einfass_basis', type: 'product_reference', value: 'gid://shopify/Product/5' } } } });
+  const seiten = [
+    { product: { variants: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [{ selectedOptions: [{ name: 'Farbe', value: 'Grau' }], rb: { value: '4' }, artikelnummer: { value: 'G4' } }] } } },
+    { product: { variants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ selectedOptions: [{ name: 'Farbe', value: 'Grau' }], rb: { value: '5' }, artikelnummer: { value: 'G5' } }] } } },
+  ];
+  const nach = [];
+  const proxy = { requestLog: [], execute: async (_q, v) => { nach.push(v.after); return seiten.shift(); } };
+  const r = await ergaenzeBasisRollen(proxy, [{ lineItems: { nodes: [li] } }], { warten: async () => {} });
+  assert.deepEqual(nach, [null, 'c1']);
+  assert.equal(r.abgefragt, 2);
+  assert.deepEqual(li.variant.product.basisRollen.map(x => x.einkauf.artikelnummer), ['G4', 'G5']);
+});

@@ -480,7 +480,8 @@ export function ausVariantentitel(titel) {
  * die breiteste (dann meldet die Bestellmail "passt nicht"). null ohne Rollen oder Mass.
  */
 export function basisRolleWaehlen(rollen, masse) {
-  const liste = (Array.isArray(rollen) ? rollen : []).filter(r => Number(r?.rolleCm) > 0 && r.einkauf);
+  // Ohne Artikelnummer ist eine Rolle nicht bestellbar: nie waehlen (sonst Breite der einen, Artikel der anderen Rolle).
+  const liste = (Array.isArray(rollen) ? rollen : []).filter(r => Number(r?.rolleCm) > 0 && r.einkauf?.artikelnummer);
   if (!liste.length || !(masse?.breiteCm > 0) || !(masse?.laengeCm > 0)) return null;
   const sortiert = [...liste].sort((a, b) => a.rolleCm - b.rolleCm);
   const quer = Math.min(masse.breiteCm, masse.laengeCm) + KETTEL_PUFFER_CM;
@@ -590,7 +591,7 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     : basisRolleWaehlen(variant?.product?.basisRollen, eingaben.masse);
   if (rolle) {
     eingaben.ausRolleCm = rolle.rolleCm;
-    if (rolle.einkauf.artikelnummer && rolle.einkauf.artikelnummer !== gh.id) {
+    if (rolle.einkauf.artikelnummer !== gh.id) {
       Object.assign(einkauf, rolle.einkauf);
       gh.id = rolle.einkauf.artikelnummer;
       gh.quelle = `einfass_basis ${rolle.rolleCm} cm`;

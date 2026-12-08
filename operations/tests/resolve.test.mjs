@@ -448,3 +448,13 @@ test('Teppich nach Mass: 440 × 440 cm nimmt die 500-cm-Rolle des Teppichbodens 
   // Zu breit fuer jede Rolle: breiteste Rolle, die Bestellmail meldet dann "passt nicht".
   assert.equal(resolveLineItem({ lineItem: zeile('600 × 600 cm'), variant }).eingaben.ausRolleCm, 500);
 });
+
+test('Teppich nach Mass: Rolle ohne Artikelnummer wird nie gewaehlt (Codex-Review PR 2809)', () => {
+  const variant = {
+    id: 'v', title: 'Grau', metafields: [mf('einkauf', 'artikelnummer', 'A4')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { procurement_id: 'X' } }] },
+  };
+  const r = resolveLineItem({ lineItem: { quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }] }, variant });
+  assert.equal(r.eingaben.ausRolleCm, 400);
+  assert.equal(r.grosshaendlerId, 'A4');
+});
