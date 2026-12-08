@@ -366,3 +366,19 @@ test('stream-json: init und Gruende der Wache werden gelesen, andere Werkzeugerg
 test('Auftragstexte liegen privat unter routinen/auftraege/', () => {
   assert.equal(auftragPfad('/p', 'lieferbelege-postfach'), path.join('/p', 'routinen', 'auftraege', 'lieferbelege-postfach.md'));
 });
+
+test('Sperre: wer eine verwaiste Sperre uebernimmt, haelt dafuer eine Uebernahme-Sperre (Issue 2776)', () => {
+  const datei = path.join(tmp(), 'lauf', 'sperre');
+  fs.mkdirSync(path.dirname(datei), { recursive: true });
+  fs.writeFileSync(datei, JSON.stringify({ pid: 999_999_99, seit: new Date().toISOString() }));
+  // Ein anderer Starter uebernimmt gerade: nicht dazwischenfunken, nichts loeschen.
+  fs.writeFileSync(`${datei}.uebernahme`, '');
+  assert.equal(nimmSperre(datei), null);
+  assert.equal(fs.existsSync(datei), true);
+  // Ist die Uebernahme-Sperre selbst verwaist (Absturz), wird sie geraeumt und die Sperre uebernommen.
+  const spaet = new Date(Date.now() + 5 * 60_000);
+  const s = nimmSperre(datei, { jetzt: spaet });
+  assert.ok(s);
+  assert.equal(fs.existsSync(`${datei}.uebernahme`), false);
+  s.freigeben();
+});

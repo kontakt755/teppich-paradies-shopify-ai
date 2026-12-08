@@ -41,7 +41,7 @@ export function leseMails(ordner) {
     const text = fs.readFileSync(path.join(ordner, f), 'utf8');
     const kopf = k => (text.match(new RegExp(`^${k}:\\s*(.+)$`, 'im')) || [])[1] || null;
     const an = (kopf('To') || '').match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
-    return { datei: f, text, an, am: kopf('Date') ? new Date(kopf('Date')).toISOString() : null };
+    return { datei: f, text, an, am: Number.isFinite(Date.parse(kopf('Date'))) ? new Date(kopf('Date')).toISOString() : null };
   });
 }
 
@@ -56,7 +56,9 @@ export function lauf({ dir, schreiben = false, mailsOrdner = null, jetzt = new D
   const statusAlle = leseAlle(statusFile);
   const journalFile = path.join(dir, 'muster-bestellung', 'versand.json');
   const journal = fs.existsSync(journalFile) ? JSON.parse(fs.readFileSync(journalFile, 'utf8')) : { sendungen: [] };
-  const stammdaten = (() => { try { return leseStammdaten(stammdatenPfad(dir)); } catch { return null; } })();
+  // Fehlt die Datei, kennt das Skript keine Musteradressen (Mails belegen dann nichts); ist sie unlesbar, bricht der Lauf ab.
+  const stammdaten = leseStammdaten(stammdatenPfad(dir));
+  if (stammdaten.fehler?.length) throw new Error(`Lieferanten-Stammdaten unlesbar (${stammdaten.quelle}): ${stammdaten.fehler[0]}`);
   const empfaengerVon = p => stammdaten?.lieferanten?.[p.lieferant]?.muster?.mail || null;
   const mails = mailsOrdner ? leseMails(mailsOrdner) : [];
   const plan = planeAbgleich({ positionen, statusAlle, journal, mails, empfaengerVon });

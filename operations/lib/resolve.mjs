@@ -595,9 +595,13 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
       !leer(props.Einfassung) && !/gekettelt/i.test(String(props.Einfassung)) ? 0 : KETTEL_PUFFER_CM);
   if (rolle) {
     eingaben.ausRolleCm = rolle.rolleCm;
+    // Rollenidentitaet immer uebernehmen, auch bei gleicher Artikelnummer (die breitere Rolle kann andere Link-/Namensfelder tragen).
+    // Alle Felder der Rolle gemeinsam ersetzen - nie Artikel der einen und Link/Name der anderen Rolle.
+    // Der Lieferant bleibt: kam er nur aus lieferant_X_artikelnummer, geht er mit der Quelle sonst verloren.
+    const ausQuelle = String(gh.quelle ?? '').match(/lieferant_([a-d])_artikelnummer/)?.[1];
+    if (ausQuelle && (leer(einkauf.lieferant) || einkauf.lieferant === UNGEKLAERT)) einkauf.lieferant = ausQuelle.toUpperCase();
+    for (const k of ROLLEN_IDENTITAET) einkauf[k] = rolle.einkauf[k] ?? UNGEKLAERT;
     if (rolle.einkauf.artikelnummer !== gh.id) {
-      // Alle Felder der Rolle gemeinsam ersetzen - nie Artikel der einen und Link/Name der anderen Rolle.
-      for (const k of ROLLEN_IDENTITAET) einkauf[k] = rolle.einkauf[k] ?? UNGEKLAERT;
       gh.id = rolle.einkauf.artikelnummer;
       gh.quelle = `einfass_basis ${rolle.rolleCm} cm`;
     }

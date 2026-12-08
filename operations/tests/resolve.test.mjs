@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLineItem, metafeldMap, propertiesMap, parseMasse, grosshaendlerId, masspruefung } from '../lib/resolve.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
+import { lieferantFuer } from '../lib/bestelluebersicht.mjs';
 
 const mf = (namespace, key, value) => ({ namespace, key, value });
 
@@ -473,4 +474,27 @@ test('Teppich nach Mass: Rollenwechsel ersetzt alle Einkaufsfelder, Puffer nur b
   // 398 cm ohne Kettelung passt in 400 cm; gekettelt (398 + 3) nicht.
   assert.equal(resolveLineItem({ lineItem: zeile('398 × 450 cm', 'ohne Einfassung'), variant }).eingaben.ausRolleCm, 400);
   assert.equal(resolveLineItem({ lineItem: zeile('398 × 450 cm', 'Gekettelt'), variant }).eingaben.ausRolleCm, 500);
+});
+
+test('Rollenwechsel: gleiche Artikelnummer uebernimmt trotzdem die Rollenidentitaet (Issue 2811, 1)', () => {
+  const variant = {
+    id: 'v', title: 'Grau',
+    metafields: [mf('einkauf', 'artikelnummer', 'A4'), mf('einkauf', 'procurement_id', 'PID-ALT'), mf('einkauf', 'lieferant_produktname', 'Alt 400 cm')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'A4', procurement_id: 'PID-500', lieferant_produktname: 'Neu 500 cm' } }] },
+  };
+  const r = resolveLineItem({ lineItem: { quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }] }, variant });
+  assert.equal(r.eingaben.ausRolleCm, 500);
+  assert.equal(r.einkauf.procurement_id, 'PID-500');
+  assert.equal(r.einkauf.lieferant_produktname, 'Neu 500 cm');
+});
+
+test('Rollenwechsel behaelt den Lieferanten, der nur aus lieferant_a_artikelnummer kam (Issue 2811, 2)', () => {
+  const variant = {
+    id: 'v', title: 'Grau',
+    metafields: [mf('lieferant', 'lieferant_a_artikelnummer', 'A4')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'A5' } }] },
+  };
+  const r = resolveLineItem({ lineItem: { quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }] }, variant });
+  assert.equal(r.grosshaendlerId, 'A5');
+  assert.equal(lieferantFuer({ einkauf: r.einkauf, grosshaendlerIdQuelle: r.grosshaendlerIdQuelle }, {}), 'A');
 });

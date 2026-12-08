@@ -106,3 +106,16 @@ test('Postfach: Startseite mit "mehrere Wohnungen" und Wunschzeitraum wird angel
   assert.equal(e.plz, '16515');
   assert.match(e.notiz, /^Anliegen: Mieterwechsel \/ mehrere Wohnungen\nWunschzeitraum: vor dem 15\. Dezember\nDrei Wohnungen\.$/);
 });
+
+test('Postfach: ungueltiges Mail-Datum bricht den Stapel nicht ab (Issue 2776)', async () => {
+  const { uebernehmen } = await import('../scripts/serviceanfragen.mjs');
+  const privatDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-postfach-'));
+  const text = (name, mail) => `Betreff:\nAnfrage von der Startseite\n\nName:\n${name}\n\nPlz:\n16515\n\nE-Mail:\n${mail}\n\nTelefon:\n\nAnliegen:\nMieterwechsel / mehrere Wohnungen\n\nText:\nHallo.`;
+  const mails = [
+    { id: 'w1', von: 'mailer@shopify.com', datum: 'kein Datum', betreff: 'Neue Kundennachricht', text: text('Vera Eins', 'eins@example.com') },
+    { id: 'w2', von: 'mailer@shopify.com', datum: '2026-10-26T09:00:00Z', betreff: 'Neue Kundennachricht', text: text('Willi Zwei', 'zwei@example.com') },
+  ];
+  const r = uebernehmen(mails, { privatDir, jetzt: new Date('2026-10-26T10:00:00Z') });
+  assert.equal(r.angelegt.length, 2);
+  assert.equal(leseAlle(serviceanfragenPfad(privatDir))[0].datum, '2026-10-26');
+});
