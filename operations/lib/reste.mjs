@@ -87,7 +87,8 @@ export function herstellerPasst(gesucht, vorhanden) {
 export function farbnummerNorm(wert) {
   const s = String(wert ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!/\d/.test(s)) return null;
-  const m = s.match(/^[A-Z]{0,3}(\d+)$/);
+  // Nur echte Vorsaetze fallen weg; "A80" und "B80" sind verschiedene Farben.
+  const m = s.match(/^(?:FB|NR|NO|COL|COLOR|COLOUR|FARBE)?(\d+)$/);
   return m ? String(Number(m[1])) : s;
 }
 

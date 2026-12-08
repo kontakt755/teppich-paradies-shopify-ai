@@ -96,7 +96,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const { mitteilen } = schreibStatus(privatDir(env), 'spiegel-waechter', { ok: !b.length, art: b.length ? art : undefined, meldung }, jetzt);
     if (mitteilen) {
       (deps.melde || mitteilung)(TITEL, meldung);
-      (deps.todo || todoAnlegen)(meldung, b.some(x => x.art.startsWith('sperre-weg')));
+      try {
+        (deps.todo || todoAnlegen)(meldung, b.some(x => x.art.startsWith('sperre-weg')));
+      } catch (e) {
+        // Ohne To-do darf der Befund nicht als gemeldet gelten: andere Art, dann versucht es der naechste Lauf erneut.
+        (deps.fehler || console.error)(`To-do nicht angelegt: ${e?.message || e}`);
+        schreibStatus(privatDir(env), 'spiegel-waechter', { ok: false, art: `${art},todo-fehlt`, meldung }, jetzt);
+      }
     }
   }
   return b.length ? 1 : 0;

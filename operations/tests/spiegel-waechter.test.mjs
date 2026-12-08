@@ -69,3 +69,18 @@ test('kandidatenHosts: Schreibweise ohne Bindestrich dabei, eigene Domain nie', 
   assert.ok(BEKANNT.every(b => h.includes(b)));
   assert.ok(!h.includes('teppich-paradies.net') && !h.includes('www.teppich-paradies.net'));
 });
+
+test('main: scheitert die To-do-Anlage, versucht der naechste Lauf sie erneut (Issue 2776)', async () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-spiegel-'));
+  const env = { TP_PRIVAT_DIR: privat };
+  let todos = 0; let kaputt = true;
+  const deps = { env, aus: () => {}, melde: () => {}, fehler: () => {},
+    todo: () => { todos += 1; if (kaputt) throw new Error('task.mjs kaputt'); },
+    abruf: async host => (host === BEKANNT[0] ? { host, gespiegelt: true, sperre: false } : null) };
+  assert.equal(await main([], deps), 1);
+  kaputt = false;
+  assert.equal(await main([], deps), 1);
+  assert.equal(todos, 2);
+  assert.equal(await main([], deps), 1);
+  assert.equal(todos, 2, 'danach nicht noch einmal');
+});

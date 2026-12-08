@@ -803,7 +803,7 @@ function liesHalter(datei) {
 /** Legt die Sperrdatei exklusiv an; eine verwaiste Sperre wird uebernommen. null = besetzt. */
 export function nimmSperre(datei, { pid = process.pid, jetzt = new Date(), maxAlterMs = Infinity } = {}) {
   fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-  for (let versuch = 0; versuch < 2; versuch += 1) {
+  for (let versuch = 0; versuch < 3; versuch += 1) {
     try {
       const fd = fs.openSync(datei, 'wx', 0o600);
       fs.writeSync(fd, JSON.stringify({ pid, seit: jetzt.toISOString() }));
@@ -816,7 +816,28 @@ export function nimmSperre(datei, { pid = process.pid, jetzt = new Date(), maxAl
       // Gerade angelegt, Inhalt noch nicht geschrieben: besetzt, nicht wegraeumen.
       if (!h.halter && jetzt.getTime() - h.mtimeMs < 60_000) return null;
       if (h.halter && halterLebt(h.halter, { jetzt, maxAlterMs, mtimeMs: h.mtimeMs })) return null;
-      fs.rmSync(datei, { force: true });
+      // Uebernahme einer verwaisten Sperre nur mit eigener Uebernahme-Sperre (wx) und erneutem Lesen:
+      // Sonst loescht B die frische Sperre, die A gerade an Stelle der verwaisten angelegt hat.
+      const guard = `${datei}.uebernahme`;
+      try {
+        fs.closeSync(fs.openSync(guard, 'wx', 0o600));
+      } catch (g) {
+        if (g.code !== 'EEXIST') throw g;
+        let alt = false;
+        try { alt = jetzt.getTime() - fs.statSync(guard).mtimeMs > 60_000; } catch { /* weg */ }
+        if (!alt) return null;
+        fs.rmSync(guard, { force: true });
+        continue;
+      }
+      try {
+        let h2;
+        try { h2 = liesHalter(datei); } catch { continue; }
+        if (!h2.halter && jetzt.getTime() - h2.mtimeMs < 60_000) return null;
+        if (h2.halter && halterLebt(h2.halter, { jetzt, maxAlterMs, mtimeMs: h2.mtimeMs })) return null;
+        fs.rmSync(datei, { force: true });
+      } finally {
+        fs.rmSync(guard, { force: true });
+      }
     }
   }
   return null;
