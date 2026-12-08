@@ -112,7 +112,7 @@ test('Schreibweisen der Datenblaetter: gr/m², "c.", Zusaetze in Klammern, PVC-/
   assert.equal(ruecken('Textilrücken (100% PES-Spinnvlies)'), ruecken('Textilrücken'));
   assert.equal(kennwerteVergleich({ ruecken: 'Beyond ECO', format: '50 × 50 cm' }, { ruecken: 'EG - Beyond ECO (PVC- & Bitumenfree)', format: '50 x 50 cm' }).passt, true);
   assert.deepEqual(material('Polyurethan (PUR), PVC-frei').map(x => x.stoff), ['polyurethan']);
-  // Abkuerzungen ohne Beleg bleiben ungleich: lieber weglassen als raten
+  // Eigenname des Rueckens reicht nicht, wenn sonst nur EIN Kennwert passt
   assert.equal(kennwerteVergleich({ ruecken: 'Latexvollbad', florhoehe: '5 mm' }, { ruecken: 'LV', florhoehe: '5 mm' }).passt, false);
   assert.equal(kennwerteVergleich({ ruecken: 'liftBac® recy.', florhoehe: '5 mm' }, { ruecken: 'liftBAC CR 20', florhoehe: '5 mm' }).passt, false);
 });
@@ -127,4 +127,17 @@ test('Kokosgarn ist Kokos, Bitumen-Schwerbeschichtung ist Bitumen, Format mit Zu
 test('Mischung mit Bindestrich: "60% PA6 - 40% PP" = Polyamid, Polypropylen', () => {
   assert.deepEqual(material('60% PA6 - 40% PP').map(x => x.stoff), ['polyamid', 'polypropylen']);
   assert.equal(kennwerteVergleich({ material: 'Polyamid, Polypropylen', florhoehe: '5 mm' }, { material: '60% PA6 - 40% PP', florhoehe: '5 mm' }).passt, true);
+});
+
+test('Rueckenname des Herstellers: gleich, wenn alle anderen Kennwerte passen (Inhaber 08.12.2026)', () => {
+  const unser = { florhoehe: '5,5 mm', gesamtstaerke: '8,5 mm', material: 'Polyamid', ruecken: 'Textilvlies' };
+  const v = kennwerteVergleich(unser, { florhoehe: '5,5 mm', gesamtstaerke: '8,5 mm', material: '100% PA6', ruecken: 'Twin back' });
+  assert.equal(v.passt, true);
+  assert.equal(v.geprueft.find(g => g.feld === 'ruecken').herstellerbezeichnung, true);
+  // ein weiterer abweichender Wert: weg
+  assert.equal(kennwerteVergleich(unser, { florhoehe: '5,0 mm', gesamtstaerke: '8,5 mm', material: 'PA6', ruecken: 'Twin back' }).passt, false);
+  // zwei bekannte, verschiedene Rueckenarten: weg
+  assert.equal(kennwerteVergleich({ ...unser, ruecken: 'Vinylrücken' }, { florhoehe: '5,5 mm', gesamtstaerke: '8,5 mm', material: 'PA', ruecken: 'open structure (without backing)' }).passt, false);
+  // unlesbarer Ruecken ("je Breite anders"): weg
+  assert.equal(kennwerteVergleich({ ...unser, ruecken: 'Textilrücken (500 cm) / Vliesrücken (400 cm)' }, { florhoehe: '5,5 mm', gesamtstaerke: '8,5 mm', material: 'PA', ruecken: 'FBB' }).passt, false);
 });

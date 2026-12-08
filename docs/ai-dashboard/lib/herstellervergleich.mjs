@@ -135,6 +135,9 @@ const RUECKEN = [
   ['textil', /(textil(?!vlies)|action\s*-?\s*back|actionbac|polypropylen-gewebe|woven)/],
 ];
 
+const RUECKEN_FAMILIEN = new Set(RUECKEN.map(([familie]) => familie));
+const ohneLeseWerte = ({ a, b, ...rest }) => rest;
+
 export function ruecken(wert) {
   // "Bitumenfrei" ist eine Eigenschaft, kein Bitumenruecken.
   const t = text(wert).toLowerCase().replace(/[™®]/g, '').replace(/(pvc[\s-]*(&|und|and)?\s*)?bitumen[\s-]*(frei|free)/g, '').trim();
@@ -244,10 +247,18 @@ export function kennwerteVergleich(unsere = {}, hersteller = {}) {
     if (!vorhanden(unsere[feld]) || !vorhanden(hersteller[feld])) continue;
     const a = lesen(feld, art, unsere[feld]); const b = lesen(feld, art, hersteller[feld]);
     const zeile = { feld, label, unser: anzeige(unsere[feld]), hersteller: anzeige(hersteller[feld]) };
-    if (a === null || b === null || !gleich(art, a, b)) abweichungen.push(zeile);
+    if (a === null || b === null || !gleich(art, a, b)) abweichungen.push({ ...zeile, a, b });
     else geprueft.push(zeile);
   }
-  return { passt: !abweichungen.length && geprueft.length >= MINDEST_GEPRUEFT, geprueft, abweichungen };
+  // Hersteller nennen ihren Ruecken oft beim Markennamen ("Twin back", "Ecoluxe back", "FusionBac").
+  // Stimmen alle anderen Kennwerte (mindestens zwei) und weicht nur der Ruecken ab, weil eine Seite
+  // so einen Eigennamen traegt, ist es derselbe Ruecken (Inhaber 08.12.2026). Zwei bekannte, aber
+  // verschiedene Rueckenarten (Vinyl gegen offene Struktur) bleiben eine Abweichung.
+  const nurName = abweichungen.length === 1 && abweichungen[0].feld === 'ruecken' && geprueft.length >= MINDEST_GEPRUEFT
+    && abweichungen[0].a !== null && abweichungen[0].b !== null
+    && (!RUECKEN_FAMILIEN.has(abweichungen[0].a) || !RUECKEN_FAMILIEN.has(abweichungen[0].b));
+  if (nurName) geprueft.push({ ...ohneLeseWerte(abweichungen.pop()), herstellerbezeichnung: true });
+  return { passt: !abweichungen.length && geprueft.length >= MINDEST_GEPRUEFT, geprueft, abweichungen: abweichungen.map(ohneLeseWerte) };
 }
 
 /** Nur echte Web-Adressen; alles andere wird kein Link. */
