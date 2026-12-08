@@ -10,8 +10,9 @@
  *
  * Der Telegram-Abholer beantwortet daraus sofort, was er sicher erkennt (`antwortAuskunft`):
  *   „#1268“, „Was ist mit 1268?“, „Stand Bestellung 1268“      -> Bestellstand
- *   „Kundennummer bei Knittel?“, „Kd-Nr. Lieferant X“          -> Kundennummer aus den Stammdaten
- * Alles andere (oder ohne Treffer, oder Daten aelter als AUSKUNFT_MAX_ALTER_MIN) gibt null zurueck und geht wie bisher an
+ *   „Kundennummer bei Lieferant X?“, „Kd-Nr. von Y“            -> Kundennummer aus den Stammdaten
+ * Alles andere (ohne Treffer, Auskunft aelter als AUSKUNFT_MAX_ALTER_MIN oder Bestelldaten aus Shopify aelter als
+ * DATEN_MAX_ALTER_MIN - `datenStand` = Zeit des Exports, nicht der Auskunft; Codex-Review #2817) gibt null zurueck und geht wie bisher an
  * die KI-Warteschlange. Lieber einmal zu oft an Claude als eine falsche Sofort-Antwort.
  */
 
@@ -25,6 +26,8 @@ import { stammdatenFuer, anzeigeName } from './lieferanten.mjs';
 export const auskunftPfad = privat => path.join(sekretaerDir(privat), 'auskunft.json');
 export const AUSKUNFT_TAGE = 120;
 export const AUSKUNFT_MAX_ALTER_MIN = 15;
+/** Der Shopify-Export (orders.json) kommt im Normalbetrieb alle paar Minuten; aelter heisst: Abgleich steht. */
+export const DATEN_MAX_ALTER_MIN = 60;
 const TAG = 86_400_000;
 const UNGEKLAERT = 'UNGEKLAERT';
 
@@ -55,7 +58,7 @@ function schritt(eintrag) {
  * Kompakte Auskunft aus dem Bestellmodell des Dashboards. Nur echte, nicht stornierte Bestellungen der letzten
  * AUSKUNFT_TAGE Tage (Testbestellungen stehen ohnehin nicht in `auftraege`).
  */
-export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt = new Date() }) {
+export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt = new Date(), datenStand = null }) {
   const grenze = jetzt.getTime() - AUSKUNFT_TAGE * TAG;
   const auftraege = {};
   for (const a of modell?.auftraege || []) {
@@ -81,7 +84,7 @@ export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt
     const name = l.anzeigename || l.name || anzeigeName(id);
     if (name) lieferanten[id] = { name, kundennummer: l.kundennummer || null };
   }
-  return { version: 1, stand: jetzt.toISOString(), auftraege, lieferanten };
+  return { version: 1, stand: jetzt.toISOString(), datenStand: datenStand ? new Date(datenStand).toISOString() : null, auftraege, lieferanten };
 }
 
 /** Atomar, Modus 600 (Betriebsdaten). */
@@ -138,8 +141,10 @@ export function antwortAuskunft(privat, text, { jetzt = new Date(), auskunft = l
   const frage = erkenneAuskunft(text);
   if (!frage || !auskunft) return null;
   if (!(jetzt.getTime() - Date.parse(auskunft.stand) <= AUSKUNFT_MAX_ALTER_MIN * 60_000)) return null;
-  const stand = berlin(auskunft.stand, true)?.split(', ').at(-1) || '?';
+  const stand = berlin(auskunft.datenStand, true)?.split(', ').at(-1) || '?';
   if (frage.art === 'auftrag') {
+    // Bestellstand nur mit frischem Shopify-Export (die Kundennummer haengt daran nicht).
+    if (!(jetzt.getTime() - Date.parse(auskunft.datenStand) <= DATEN_MAX_ALTER_MIN * 60_000)) return null;
     const a = auskunft.auftraege[frage.nummer];
     return a ? auftragText(a, stand) : null;
   }

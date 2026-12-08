@@ -3456,7 +3456,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const dir = privatDirPath || privatDir();
       const k = this._lieferantenKontext();
       if (!k.modell || !k.exportGueltig) return { geschrieben: false, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
-      const daten = baueAuskunft({ modell: k.modell, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now() });
+      // Stand der Shopify-Daten, nicht der Auskunft: ein haengender Abgleich darf nicht als frisch erscheinen.
+      let datenStand = null;
+      try { datenStand = fs.statSync(path.join(dir, 'bestelluebersicht', 'orders.json')).mtime; } catch { datenStand = null; }
+      const daten = baueAuskunft({ modell: k.modell, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now(), datenStand });
       schreibeAuskunft(dir, daten);
       return { geschrieben: true, auftraege: Object.keys(daten.auftraege).length };
     },

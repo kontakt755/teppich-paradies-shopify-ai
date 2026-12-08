@@ -207,7 +207,7 @@ test('fehlende Konfiguration: Exit 0 mit Hinweis, nichts gesendet', async () => 
 
 test('zu offene Zugangsdatei wird nicht benutzt', () => {
   const privat = privatOrdner();
-  const datei = path.join(privat, 'sekretaer', 'herzschlag.json');
+  const datei = path.join(privat, 'sekretaer', 'herzschlag-zugang.json');
   fs.writeFileSync(datei, JSON.stringify({ url: 'https://w.example', secret: 'x' }), { mode: 0o644 });
   fs.chmodSync(datei, 0o644);
   assert.equal(leseZugang(privat).ok, false);
@@ -217,7 +217,7 @@ test('zu offene Zugangsdatei wird nicht benutzt', () => {
 
 test('Ping: Adresse, Bearer, Teile; Status ok; Secret nie in Ausgaben', async () => {
   const privat = privatOrdner();
-  const datei = path.join(privat, 'sekretaer', 'herzschlag.json');
+  const datei = path.join(privat, 'sekretaer', 'herzschlag-zugang.json');
   fs.writeFileSync(datei, JSON.stringify({ url: 'https://w.example/', secret: 'TOP-SECRET' }), { mode: 0o600 });
   schreibeAbholer(privat, new Date(T0 - MIN).toISOString());
   const aufrufe = [];
@@ -239,7 +239,7 @@ test('Ping: Adresse, Bearer, Teile; Status ok; Secret nie in Ausgaben', async ()
 
 test('Ping scheitert: Exit 1, Status rot, kein Secret in Ausgaben', async () => {
   const privat = privatOrdner();
-  fs.writeFileSync(path.join(privat, 'sekretaer', 'herzschlag.json'), JSON.stringify({ url: 'https://w.example', secret: 'TOP-SECRET' }), { mode: 0o600 });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'herzschlag-zugang.json'), JSON.stringify({ url: 'https://w.example', secret: 'TOP-SECRET' }), { mode: 0o600 });
   const ausgabe = [];
   const holen = async (url) => { if (url.startsWith('http://127.0.0.1')) return { status: 200 }; throw new Error('fetch failed https://w.example Bearer TOP-SECRET'); };
   const code = await main([], { env: { TP_PRIVAT_DIR: privat }, jetzt: new Date(T0), holen, aus: z => ausgabe.push(z), fehler: z => ausgabe.push(z) });
@@ -257,4 +257,25 @@ test('Einrichtung: KV-ID finden und wrangler.toml fuellen', () => {
   assert.match(toml(vorlage, 'def456'), /id = "def456"/);
   assert.doesNotMatch(toml(vorlage, 'def456'), /HIER_DIE_KV_ID_EINTRAGEN/);
   assert.match(vorlage, /crons = \["\*\/5 \* \* \* \*"\]/);
+});
+
+test('Langer Ausfall (Codex-Review #2817): Ping ohne Ablaufzeit gespeichert, Erinnerung auch nach 8 Tagen', async () => {
+  const optionen = [];
+  const kv = { m: new Map(), get: async k => kv.m.get(k) ?? null, put: async (k, v, o) => { optionen.push(o); kv.m.set(k, v); } };
+  const env = { HERZ: kv, PING_SECRET: 'p', TELEGRAM_TOKEN: 't', TELEGRAM_CHAT_ID: '4711' };
+  await behandlePing(req('/ping', { auth: 'Bearer p', body: { teile: { abholer: 'ok', dashboard: 'ok' } } }), env, T0);
+  assert.equal(optionen[0], undefined, 'keine expirationTtl');
+  const gesendet = [];
+  const holen = async (_url, opt) => { gesendet.push(JSON.parse(opt.body).text); return { ok: true, status: 200 }; };
+  await lauf(env, T0 + 16 * MIN, holen);
+  for (let t = T0 + 16 * MIN; t <= T0 + 8 * 24 * 60 * MIN; t += ERINNERUNG_MS) await lauf(env, t + 1, holen);
+  assert.ok(gesendet.length >= 30, `Erinnerungen ueber 8 Tage: ${gesendet.length}`);
+  assert.match(gesendet.at(-1), /^Erinnerung: Mac antwortet weiterhin nicht/);
+});
+
+test('Zugangsdatei des Herzschlags ist fuer den KI-Lauf gesperrt (Codex-Review #2817)', async () => {
+  const { frageLesbar } = await import('../lib/routine-wache.mjs');
+  const privat = '/tmp/privat-test';
+  assert.equal(frageLesbar(`${privat}/sekretaer/herzschlag-zugang.json`, privat), false);
+  assert.equal(frageLesbar(`${privat}/sekretaer/auskunft.json`, privat), true, 'die Auskunft bleibt lesbar');
 });

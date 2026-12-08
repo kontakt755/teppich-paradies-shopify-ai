@@ -8,7 +8,7 @@
  * Schritte: KV-Namespace `tp-herzschlag` anlegen (falls nicht vorhanden), temporaere wrangler.toml mit
  * der echten KV-ID ausserhalb des Repos, zufaelliges PING_SECRET, Secrets PING_SECRET, TELEGRAM_TOKEN und
  * TELEGRAM_CHAT_ID per `wrangler secret put` ueber stdin, Deploy, danach { url, secret } nach
- * $TP_PRIVAT_DIR/sekretaer/herzschlag.json (Rechte 600). Telegram-Zugang aus
+ * $TP_PRIVAT_DIR/sekretaer/herzschlag-zugang.json (Rechte 600). Telegram-Zugang aus
  * $TP_PRIVAT_DIR/sekretaer/telegram.json. Gibt nie Secrets aus. Anmeldung bei Cloudflare:
  * `npx wrangler@4 login` vorher einmal selbst.
  */
@@ -52,7 +52,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const privat = privatDir(env);
   const tg = leseTelegram(privat);
   if (!tg.ok) { console.error(`Abbruch: ${tg.grund}`); return 1; }
-  const ziel = path.join(privat, 'sekretaer', 'herzschlag.json');
+  const ziel = path.join(privat, 'sekretaer', 'herzschlag-zugang.json');
 
   if (trocken) {
     console.log('Trocken: wuerde');

@@ -8,7 +8,7 @@
  *   node operations/scripts/herzschlag.mjs            # Ping senden
  *   node operations/scripts/herzschlag.mjs --trocken  # nur pruefen und anzeigen, nichts senden
  *
- * Zugang: $TP_PRIVAT_DIR/sekretaer/herzschlag.json ({ url, secret }, Rechte 600), angelegt von
+ * Zugang: $TP_PRIVAT_DIR/sekretaer/herzschlag-zugang.json ({ url, secret }, Rechte 600), angelegt von
  * operations/scripts/herzschlag-worker-einrichten.mjs. Das Secret steht nie in Ausgaben.
  * Exit 0 = gesendet oder nicht eingerichtet; 1 = Senden fehlgeschlagen; 2 = falscher Aufruf.
  */
@@ -20,7 +20,9 @@ import { privatDir, schreibStatus } from '../lib/routinen.mjs';
 export const ABHOLER_ALT_MS = 3 * 60_000;
 export const DASHBOARD_URL = 'http://127.0.0.1:8001/login';
 
-export function herzschlagPfad(privat) { return path.join(privat, 'sekretaer', 'herzschlag.json'); }
+// Der Name enthaelt „zugang“: so sperrt die Wache des KI-Laufs sekretaer-frage die Datei (frageLesbar), obwohl sonst
+// sekretaer/*.json lesbar ist (Codex-Review #2817).
+export function herzschlagPfad(privat) { return path.join(privat, 'sekretaer', 'herzschlag-zugang.json'); }
 export function abholerPfad(privat) { return path.join(privat, 'sekretaer', 'abholer-herzschlag.json'); }
 
 /** 'fehlt' (Datei fehlt oder unlesbar), 'alt' (aelter als 3 Minuten) oder 'ok'. */
@@ -66,7 +68,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
   const zugang = leseZugang(privat, deps.zugangDateien || {});
   if (!zugang.ok) {
-    aus(`Herzschlag: ${zugang.grund === 'nicht eingerichtet' ? 'nicht eingerichtet (herzschlag.json fehlt)' : zugang.grund}.`);
+    aus(`Herzschlag: ${zugang.grund === 'nicht eingerichtet' ? 'nicht eingerichtet (herzschlag-zugang.json fehlt)' : zugang.grund}.`);
     return 0;
   }
   const teile = {

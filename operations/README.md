@@ -2043,8 +2043,8 @@ hört der Worker 15 Minuten nichts, schickt er dem Inhaber direkt eine Telegram-
   Status `herzschlag` in `STATUS_DATEIEN` (30 Minuten ohne Erfolg = rot im Sekretär-Bericht).
 - **Einrichten (einmal, vom Inhaber):** vorher `npx wrangler@4 login`. Dann `node operations/scripts/herzschlag-worker-einrichten.mjs`
   (`--trocken` zeigt nur die Schritte): legt den KV-Namespace an, setzt `PING_SECRET` (zufällig), `TELEGRAM_TOKEN` und `TELEGRAM_CHAT_ID`
-  (aus `sekretaer/telegram.json`) als Worker-Secrets, deployt und schreibt `{ url, secret }` nach `$TP_PRIVAT_DIR/sekretaer/herzschlag.json`
-  (600). Danach `bash operations/scripts/dienste-einrichten.sh --herzschlag`. Ohne `herzschlag.json` meldet der Dienst nur „nicht eingerichtet“.
+  (aus `sekretaer/telegram.json`) als Worker-Secrets, deployt und schreibt `{ url, secret }` nach `$TP_PRIVAT_DIR/sekretaer/herzschlag-zugang.json`
+  (600). Danach `bash operations/scripts/dienste-einrichten.sh --herzschlag`. Ohne `herzschlag-zugang.json` meldet der Dienst nur „nicht eingerichtet“.
 - **Was der Inhaber bekommt (Telegram):** „Mac antwortet seit HH:MM nicht …“ (einmal, Erinnerung höchstens alle 6 Stunden); bei laufendem
   Mac, aber seit 15 Minuten stehendem Teil „Telegram-Abholer steht“ bzw. „Control Center antwortet nicht“; bei Rückkehr „Mac ist wieder da
   (Ausfall HH:MM bis HH:MM)“. Zeiten in Europe/Berlin. Der Cron schreibt nur bei Zustandswechsel in KV (Gratis-Tarif: 1000 Schreibvorgänge/Tag,

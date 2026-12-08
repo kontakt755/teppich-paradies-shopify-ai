@@ -35,15 +35,15 @@ test('erkenneAuskunft: Standardfragen eng erkannt, alles mit Zusatzwunsch geht a
     assert.deepEqual(erkenneAuskunft(t), { art: 'auftrag', nummer: '1268' }, t);
   }
   assert.deepEqual(erkenneAuskunft('Kundennummer bei Testgroßhandel?'), { art: 'kundennummer', lieferant: 'Testgroßhandel' });
-  assert.deepEqual(erkenneAuskunft('Welche Kundennummer haben wir bei Knittel?'), { art: 'kundennummer', lieferant: 'Knittel' });
+  assert.deepEqual(erkenneAuskunft('Welche Kundennummer haben wir bei Lieferant F?'), { art: 'kundennummer', lieferant: 'F' });
   assert.deepEqual(erkenneAuskunft('Kd-Nr. von Lieferant Musterwerk'), { art: 'kundennummer', lieferant: 'Musterwerk' });
-  for (const t of ['Was ist mit #1268? Schreib dem Kunden', '1268 ja', '12', 'Was haben wir noch bei JOKA bestellt?', 'B3 ja', '', 'Notiz: 1268 anrufen']) {
+  for (const t of ['Was ist mit #1268? Schreib dem Kunden', '1268 ja', '12', 'Was haben wir noch bei Lieferant A bestellt?', 'B3 ja', '', 'Notiz: 1268 anrufen']) {
     assert.equal(erkenneAuskunft(t), null, t);
   }
 });
 
 test('baueAuskunft: Stand je Bestellung ohne Kundennamen, alte Bestellungen weg, Lieferanten mit Kundennummer', () => {
-  const a = baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT });
+  const a = baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT, datenStand: JETZT });
   assert.deepEqual(Object.keys(a.auftraege).sort(), ['1268', '1270'], '#1001 ist aelter als 120 Tage');
   const b = a.auftraege['1268'];
   assert.equal(b.bezahlt, true);
@@ -59,7 +59,7 @@ test('baueAuskunft: Stand je Bestellung ohne Kundennamen, alte Bestellungen weg,
 
 test('antwortAuskunft: Bestellstand und Kundennummer sofort; unbekannt, mehrdeutig oder veraltet -> KI', () => {
   const privat = privatOrdner();
-  schreibeAuskunft(privat, baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT }));
+  schreibeAuskunft(privat, baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT, datenStand: JETZT }));
   assert.equal((fs.statSync(auskunftPfad(privat)).mode & 0o777).toString(8), '600');
   assert.ok(leseAuskunft(privat));
   const t = antwortAuskunft(privat, 'Was ist mit #1268?', { jetzt: JETZT });
@@ -72,13 +72,17 @@ test('antwortAuskunft: Bestellstand und Kundennummer sofort; unbekannt, mehrdeut
   assert.equal(antwortAuskunft(privat, 'Kundennummer bei Unbekannt?', { jetzt: JETZT }), null);
   assert.equal(antwortAuskunft(privat, '#4711', { jetzt: JETZT }), null, 'unbekannte Nummer: die KI sucht weiter');
   assert.equal(antwortAuskunft(privat, '#1268', { jetzt: new Date(JETZT.getTime() + 20 * 60_000) }), null, 'Auskunft zu alt');
+  // Shopify-Export alt (Abgleich steht): kein Bestellstand mehr sofort, die Kundennummer schon.
+  schreibeAuskunft(privat, baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT, datenStand: new Date(JETZT.getTime() - 2 * 3_600_000) }));
+  assert.equal(antwortAuskunft(privat, '#1268', { jetzt: JETZT }), null, 'Bestelldaten zu alt');
+  assert.equal(antwortAuskunft(privat, 'Kundennummer bei testgrosshandel?', { jetzt: JETZT }), 'Kundennummer bei Testgroßhandel: K-123');
   fs.writeFileSync(auskunftPfad(privat), '{kaputt');
   assert.equal(antwortAuskunft(privat, '#1268', { jetzt: JETZT }), null, 'kaputt: KI wie bisher');
 });
 
 test('Abholer: „#1268?“ wird sofort beantwortet, unbekannte Nummer geht in die KI-Warteschlange', async () => {
   const privat = privatOrdner();
-  schreibeAuskunft(privat, baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT }));
+  schreibeAuskunft(privat, baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT, datenStand: JETZT }));
   const updates = [
     { update_id: 1, message: { message_id: 10, chat: { id: 4711 }, text: 'Was ist mit #1268?' } },
     { update_id: 2, message: { message_id: 20, chat: { id: 4711 }, text: 'Was ist mit #4711?' } },

@@ -7,7 +7,7 @@
   <!-- Externer Herzschlag (operations/scripts/herzschlag.mjs): meldet alle 5 Minuten an den Cloudflare
        Worker tp-herzschlag, dass der Mac lebt (Telegram-Abholer, Control Center). Hoert der Worker
        15 Minuten nichts, schickt er dem Inhaber eine Telegram-Nachricht. Ohne KI, nur lesen und melden.
-       Zugang: $TP_PRIVAT_DIR/sekretaer/herzschlag.json (legt herzschlag-worker-einrichten.mjs an, chmod 600).
+       Zugang: $TP_PRIVAT_DIR/sekretaer/herzschlag-zugang.json (legt herzschlag-worker-einrichten.mjs an, chmod 600).
        Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
        Einrichten: bash operations/scripts/dienste-einrichten.sh -\-herzschlag -->
   <key>ProgramArguments</key>

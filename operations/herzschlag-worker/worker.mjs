@@ -140,7 +140,8 @@ export async function behandlePing(request, env, jetzt = Date.now()) {
   let koerper;
   try { koerper = await request.json(); } catch { return new Response(null, { status: 400 }); }
   const teile = normalisiereTeile(koerper?.teile);
-  await env.HERZ.put('ping', JSON.stringify({ zeit: jetzt, teile }), { expirationTtl: 7 * 86_400 });
+  // Ohne Ablaufzeit: sonst verfiele der letzte Ping nach Tagen und ein langer Ausfall wuerde nicht mehr erinnert (Codex-Review #2817).
+  await env.HERZ.put('ping', JSON.stringify({ zeit: jetzt, teile }));
   return new Response(null, { status: 204 });
 }
 

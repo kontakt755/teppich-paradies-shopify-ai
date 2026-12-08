@@ -494,8 +494,8 @@ herzschlag_einrichten() {
   if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/herzschlag.mjs" ]]; then
     fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
   fi
-  if [[ ! -f "${HOME}/teppich-paradies-analyse/sekretaer/herzschlag.json" ]]; then
-    fehlt "Worker noch nicht eingerichtet: node operations/scripts/herzschlag-worker-einrichten.mjs (legt herzschlag.json an). Bis dahin meldet der Dienst nur 'nicht eingerichtet'."
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/sekretaer/herzschlag-zugang.json" ]]; then
+    fehlt "Worker noch nicht eingerichtet: node operations/scripts/herzschlag-worker-einrichten.mjs (legt herzschlag-zugang.json an). Bis dahin meldet der Dienst nur 'nicht eingerichtet'."
   fi
   hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/herzschlag.mjs --trocken"
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-herzschlag.log"
