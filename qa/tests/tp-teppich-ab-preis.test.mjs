@@ -29,6 +29,8 @@ const engine = new Liquid({ templates: {
   'tp-aktion-aktiv': ohneDoc('snippets/tp-aktion-aktiv.liquid'),
   'tp-rabatt-sichtbar': ohneDoc('snippets/tp-rabatt-sichtbar.liquid'),
   'tp-aktion-laufend': ohneDoc('snippets/tp-aktion-laufend.liquid'),
+  'tp-aktion-service': ohneDoc('snippets/tp-aktion-service.liquid'),
+  'tp-aktion-service-satz': ohneDoc('snippets/tp-aktion-service-satz.liquid'),
   'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid'),
   'tp-restrolle-freigegeben': ohneDoc('snippets/tp-restrolle-freigegeben.liquid'),
   'tp-mass-lieferzeit': ohneDoc('snippets/tp-mass-lieferzeit.liquid'),

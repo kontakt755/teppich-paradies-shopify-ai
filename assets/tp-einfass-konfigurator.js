@@ -1083,13 +1083,20 @@
             });
             var kachelSumme = kr.gesperrt ? null : kr.summeCent;
             // Laeuft fuer das Zielprodukt eine Aktion, steht auch hier der Preis nach Abzug.
+            // Material nur mit k.aktion (Teppich in der Aktion, ohne eigenen Streichpreis); die
+            // Kettelung sinkt mit dem Servicesatz: Maximum aus zentralem Satz der Seite und Satz
+            // der Aktion dieses Teppichs, wie beim Endpreis.
             var ka = String(k.aktion || '').split('|');
-            if (kachelSumme !== null && parseInt(ka[2], 10) > 0) {
-              kachelSumme -= M.aktionAbzugCent({
-                menge: kr.menge, preisCent: preis, kanteEinheiten: separat ? kr.kanteEinheiten : 0,
-                kettelCent: separat ? kettelK : 0, pauschaleCent: 0,
-                promille: parseInt(ka[2], 10), service: ka[3] === 'ja'
-              });
+            var kachelServicePromille = Math.max(servicePromille, parseInt(k.aktion_service_promille, 10) || 0);
+            if (kachelSumme !== null) {
+              kachelSumme -= (parseInt(ka[2], 10) > 0
+                ? M.aktionAbzugCent({ menge: kr.menge, preisCent: preis, promille: parseInt(ka[2], 10), service: false })
+                : 0) + (separat
+                ? M.aktionAbzugCent({
+                  menge: 0, preisCent: 0, kanteEinheiten: kr.kanteEinheiten, kettelCent: kettelK, pauschaleCent: 0,
+                  promille: kachelServicePromille, service: true
+                })
+                : 0);
             }
             summe.textContent = kachelSumme === null ? 'Auf Anfrage' : euro(kachelSumme);
           }
