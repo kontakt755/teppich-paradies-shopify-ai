@@ -203,6 +203,13 @@ test('Abruf: Signatur ungueltig wird verworfen, jede Nachricht nur einmal, quitt
   assert.equal(prot.length, 1); assert.equal(prot[0].art, 'auftrag');
   assert.equal(JSON.parse(fs.readFileSync(zustandPfad(privat), 'utf8')).auftraege.length, 1);
   assert.doesNotMatch(fs.readFileSync(protokollPfad(privat), 'utf8'), /GEHEIMTOKEN/);
+  // Rueckstau: 20 Minuten spaeter abgeholt, geht nichts mehr raus.
+  const alt = JSON.stringify(webhook(LENA, 'Kadir, hol 3 Rollen'));
+  ereignisse.splice(0, ereignisse.length, { id: 4, roh: alt, signatur: sig(alt) });
+  const vorher = meta.gesendet.length;
+  assert.equal(await abrufen({ privat, zugang: { ...zugang, appSecret: SECRET, eingang: { url: 'https://e.example/', schluessel: 'k' } }, fetchFn, uebersetzen: uebersetzenAttrappe, log: x => log.push(x), jetzt: () => 1765180800000 + 20 * 60_000 }), 0);
+  assert.equal(meta.gesendet.length, vorher);
+  assert.match(log.join('\n'), /älter als 15 min/);
 });
 
 test('Worker: Pruefaufruf, Signatur, nur erlaubte Absender landen in der Tabelle, Abholen nur mit Schluessel', async () => {

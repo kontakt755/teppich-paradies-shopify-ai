@@ -34,6 +34,8 @@ export const privatDir = (env = process.env) => env.TP_PRIVAT_DIR || path.join(o
 export const zustandPfad = privat => path.join(privat, 'whatsapp', 'dolmetscher.json');
 export const protokollPfad = privat => path.join(privat, 'whatsapp', 'dolmetscher-protokoll.jsonl');
 const stammdatenPfad = privat => path.join(privat, 'lieferanten', 'stammdaten.json');
+/** Aeltere Nachrichten (Rueckstau nach Ausfall oder Neustart) gehen nie raus - ein alter Auftrag kann laengst erledigt sein. */
+export const HOECHSTALTER_MS = 15 * 60_000;
 
 /** Nur eine FEHLENDE Datei ist leer; kaputtes JSON bricht ab (sonst ginge Doppeltes raus). */
 export function leseZustand(file) {
@@ -124,6 +126,11 @@ export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = u
     let body; try { body = JSON.parse(ev.roh); } catch { continue; }
     for (const n of nachrichtenAus(body, zugang.phoneNumberId)) {
       if (zustand.verarbeitet[n.id]) continue;
+      if (n.zeit && jetzt() - n.zeit > HOECHSTALTER_MS) {
+        zustand.verarbeitet[n.id] = jetzt();
+        log(`Nachricht ${n.id.slice(-8)}: älter als ${HOECHSTALTER_MS / 60_000} min – nicht verarbeitet`);
+        continue;
+      }
       // Vor dem Senden merken: lieber eine Nachricht verlieren als dem Abholer doppelt schreiben.
       zustand.verarbeitet[n.id] = jetzt();
       schreibeZustand(file, zustand);
