@@ -35,6 +35,7 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'privat-blumen', datum: '2026-12-08', text: 'Privat: „Merk dir privat: …“, „Hochzeitstag 12.06.“, „Florist: Name name@…“. Ich erinnere 5 Tage vorher, „Blumen Freitag 17 Uhr“ bereitet die Vorbestellung vor. Bleibt nur bei mir.' },
   { id: 'warten-auf', datum: '2026-12-08', text: 'Warten auf Antwort: Nach einer Mail „M3 warten“ – kommt in 3 Werktagen nichts, sage ich Bescheid. „Warten“ zeigt alles, „M3 angekommen“ beendet.' },
   { id: 'montage-check', datum: '2026-12-08', text: 'Montage-Check: Steht heute oder in den nächsten 2 Werktagen ein Kundentermin an und fehlt noch Ware, steht das oben im Bericht um 8 Uhr. Sonst kommt nichts.' },
+  { id: 'wochenende', datum: '2026-12-08', text: 'Was Schönes planen: Donnerstags zwei Ideen fürs Wochenende passend zum Wetter, mit Text für deine Frau. „Wochenende“ jederzeit, „Diesmal Sofa“ setzt aus.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
@@ -49,6 +50,7 @@ Abhaken – „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert�
 Mails – „Antworte Müller, …“, „Schreib dem Kunden von #1285, …“; senden mit Knopf oder „M3 ja“, „M3 nein“
 Warten – „M3 warten“ (ich melde mich, wenn keine Antwort kommt), „Warten“, „M3 angekommen“
 Privat – „Merk dir privat: …“, „Privat“, „Ideen für …?“, „Hochzeitstag 12.06.“, „Florist: Name name@…“, „Blumenwunsch: …“, „Blumen Freitag 17 Uhr“
+Wochenende – „Wochenende“, „Andere Idee“, „Diesmal Sofa“, „Ausflugsidee: … (drinnen)“, „Ausflugsideen“
 Postfach – „Leg die AB von X ab“, „Posteingang aufräumen“, Filter: „F3 ja“, „Filter“
 Kontoauszug – Commerzbank-CSV schicken.
 
