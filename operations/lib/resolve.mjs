@@ -15,6 +15,7 @@
 import { createRequire } from 'node:module';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { istMusterPosition as musterRegel } from './muster.mjs';
+import { KETTEL_PUFFER_CM } from './kettelpuffer.mjs';
 
 // Rechenkern des Shops (Umfang, Formzuschlag) - dieselbe Datei wie im Theme.
 createRequire(import.meta.url)('../../assets/tp-masstepich-rechnung.js');
@@ -474,6 +475,18 @@ export function ausVariantentitel(titel) {
   };
 }
 
+/**
+ * Schmalste Rolle, in die die kuerzere Seite des Fertigmasses plus Kettelpuffer passt; passt keine,
+ * die breiteste (dann meldet die Bestellmail "passt nicht"). null ohne Rollen oder Mass.
+ */
+export function basisRolleWaehlen(rollen, masse) {
+  const liste = (Array.isArray(rollen) ? rollen : []).filter(r => Number(r?.rolleCm) > 0 && r.einkauf);
+  if (!liste.length || !(masse?.breiteCm > 0) || !(masse?.laengeCm > 0)) return null;
+  const sortiert = [...liste].sort((a, b) => a.rolleCm - b.rolleCm);
+  const quer = Math.min(masse.breiteCm, masse.laengeCm) + KETTEL_PUFFER_CM;
+  return sortiert.find(r => quer <= r.rolleCm) ?? sortiert[sortiert.length - 1];
+}
+
 export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm = null } = {}) {
   if (!lineItem) throw new Error('resolveLineItem: lineItem fehlt');
   const props = propertiesMap(lineItem.customAttributes ?? lineItem.properties);
@@ -568,6 +581,19 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
       pruefung = { ...pruefung, status: pruefung.status === 'unlesbar' ? 'unlesbar' : 'abweichung', hinweis: `Rollenbestand nicht voll abgebucht: noetig ${rb.bedarf} m², abgebucht ${rb.gebucht} – nicht zuschneiden, Bestand pruefen` };
     } else {
       pruefung = { ...pruefung, hinweis: `Rollenbestand: ${rb.gebucht} m² abgebucht (noetig ${rb.bedarf})` };
+    }
+  }
+
+  // Teppich nach Mass ohne Rollenangabe: aus den Rollen des Teppichbodens die schmalste nehmen, in die
+  // das Fertigmass samt Kettelpuffer quer passt - und deren Artikel bestellen (Amara #1284: 440 cm braucht 500 cm).
+  const rolle = istMuster || eingaben.ausRolleCm || produkt.rollenbreite !== UNGEKLAERT ? null
+    : basisRolleWaehlen(variant?.product?.basisRollen, eingaben.masse);
+  if (rolle) {
+    eingaben.ausRolleCm = rolle.rolleCm;
+    if (rolle.einkauf.artikelnummer && rolle.einkauf.artikelnummer !== gh.id) {
+      Object.assign(einkauf, rolle.einkauf);
+      gh.id = rolle.einkauf.artikelnummer;
+      gh.quelle = `einfass_basis ${rolle.rolleCm} cm`;
     }
   }
 

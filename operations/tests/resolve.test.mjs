@@ -424,3 +424,27 @@ test('Formzuschlag: bezahlt aus Netto nach Rabatt x 1,19 - korrekt bezahlte Betr
   // Echter Rabatt faellt auf.
   assert.equal(fz([fzTeppich({ rund_oval: { fest_cent: 4900 } }), fzZeile(4900, 'F1', 0.03)]).status, 'rabattiert');
 });
+
+test('Teppich nach Mass: 440 × 440 cm nimmt die 500-cm-Rolle des Teppichbodens samt Artikel (#1284)', () => {
+  const rollen = [
+    { rolleCm: 400, einkauf: { artikelnummer: 'TEPRIVAO4_095', procurement_id: 'TP-A-TEPRIVAO4-95-400' } },
+    { rolleCm: 500, einkauf: { artikelnummer: 'TEPRIVAO5_095', procurement_id: 'TP-A-TEPRIVAO5-95-500', lieferant_url: 'https://lieferant-a.example/500' } },
+  ];
+  const variant = {
+    id: 'gid://shopify/ProductVariant/9', title: 'Grau Hell',
+    metafields: [mf('einkauf', 'artikelnummer', 'TEPRIVAO4_095'), mf('einkauf', 'procurement_id', 'TP-A-TEPRIVAO4-95-400')],
+    product: { id: 'gid://shopify/Product/9', handle: 'x-teppich-nach-mass', metafields: [], basisRollen: rollen },
+  };
+  const zeile = masse => ({ quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: masse }] });
+  const gross = resolveLineItem({ lineItem: zeile('440 × 440 cm'), variant });
+  assert.equal(gross.eingaben.ausRolleCm, 500);
+  assert.equal(gross.grosshaendlerId, 'TEPRIVAO5_095');
+  assert.equal(gross.einkauf.procurement_id, 'TP-A-TEPRIVAO5-95-500');
+  assert.equal(gross.einkauf.lieferant_url, 'https://lieferant-a.example/500');
+  // Passt es in 400 cm (inkl. 3 cm Puffer), bleibt es bei der schmalen Rolle und ihrem Artikel.
+  const klein = resolveLineItem({ lineItem: zeile('300 × 600 cm'), variant: { ...variant, product: { ...variant.product, basisRollen: rollen } } });
+  assert.equal(klein.eingaben.ausRolleCm, 400);
+  assert.equal(klein.grosshaendlerId, 'TEPRIVAO4_095');
+  // Zu breit fuer jede Rolle: breiteste Rolle, die Bestellmail meldet dann "passt nicht".
+  assert.equal(resolveLineItem({ lineItem: zeile('600 × 600 cm'), variant }).eingaben.ausRolleCm, 500);
+});

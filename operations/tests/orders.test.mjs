@@ -424,3 +424,21 @@ test('mitArchiv: aeltere Bestellungen bleiben, geloeschte im Fenster fallen weg,
   assert.equal(archiviert, 1);
   assert.deepEqual(mitArchiv(neu, null, fensterAb).orders.map(o => o.id), ['C', 'D']);
 });
+
+test('ergaenzeBasisRollen: haengt die Rollen der passenden Farbe an Teppiche nach Mass', async () => {
+  const { ergaenzeBasisRollen } = await import('../sync/orders.mjs');
+  const li = normalisiereLineItem({ id: 'li1', variant: { id: 'v1', title: 'Grau Hell', product: { id: 'p1', metafields: { nodes: [] },
+    einfassBasis: { namespace: 'service', key: 'einfass_basis', type: 'product_reference', value: 'gid://shopify/Product/77' } } } });
+  const ohne = normalisiereLineItem({ id: 'li2', variant: { id: 'v2', title: 'Rot', product: { id: 'p2', metafields: { nodes: [] } } } });
+  const abfragen = [];
+  const proxy = { requestLog: [], execute: async (_q, v) => { abfragen.push(v.id); return { product: { id: v.id, variants: { nodes: [
+    { selectedOptions: [{ name: 'Farbe', value: 'Grau Hell' }, { name: 'Breite', value: '500 cm' }], rb: { value: '5.0' }, artikelnummer: { value: 'X5' } },
+    { selectedOptions: [{ name: 'Farbe', value: 'Grau Hell' }, { name: 'Breite', value: '400 cm' }], rb: { value: '4.0' }, artikelnummer: { value: 'X4' } },
+    { selectedOptions: [{ name: 'Farbe', value: 'Grau Dunkel' }], rb: { value: '5.0' }, artikelnummer: { value: 'Y5' } },
+  ] } } }; } };
+  const r = await ergaenzeBasisRollen(proxy, [{ lineItems: { nodes: [li, ohne] } }], { warten: async () => {} });
+  assert.deepEqual(r, { abgefragt: 1, fehler: null });
+  assert.deepEqual(abfragen, ['gid://shopify/Product/77']);
+  assert.deepEqual(li.variant.product.basisRollen, [{ rolleCm: 400, einkauf: { artikelnummer: 'X4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'X5' } }]);
+  assert.equal(ohne.variant.product.basisRollen, undefined);
+});
