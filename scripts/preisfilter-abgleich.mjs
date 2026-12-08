@@ -339,7 +339,7 @@ export async function leseAlle(frage) {
 
 // def: ohne Metaobjekt-Rechte (CLI-Token) kommt metaobjects leer zurueck statt mit Fehler -
 // die Definition existiert im Shop, fehlt sie in der Antwort, ist der Zugang blind.
-export const AKTIONEN_ABFRAGE = '{ def: metaobjectDefinitionByType(type: "tp_aktion") { id } metaobjects(type: "tp_aktion", first: 50) { nodes { fields { key value } } } }';
+export const AKTIONEN_ABFRAGE = 'query($after:String){ def: metaobjectDefinitionByType(type: "tp_aktion") { id } metaobjects(type: "tp_aktion", first: 50, after: $after) { nodes { fields { key value } } pageInfo { hasNextPage endCursor } } }';
 export const KOLLEKTION_ABFRAGE = 'query($id:ID!,$after:String){ collection(id:$id){ products(first:250, after:$after){ nodes{ id } pageInfo{ hasNextPage endCursor } } } }';
 
 /**
@@ -347,9 +347,17 @@ export const KOLLEKTION_ABFRAGE = 'query($id:ID!,$after:String){ collection(id:$
  * { rabatte: Map Produkt-ID -> Prozent, aktionen: [...] }. Wirft, wenn nicht lesbar.
  */
 export async function leseRabatte(frage, heute) {
-  const d = await frage(AKTIONEN_ABFRAGE, {});
-  if (!d?.def?.id || !d?.metaobjects?.nodes) throw new Error('Zentrale Aktionen (tp_aktion) nicht lesbar (Zugang ohne Metaobjekt-Rechte? Token aus .env.local nehmen) - Abbruch, sonst stuende Aktionsware nach Normalpreis');
-  const aktionen = d.metaobjects.nodes.map(aktionAusMetaobjekt);
+  const nodes = []; let cursor = null;
+  do {
+    // eslint-disable-next-line no-await-in-loop
+    const d = await frage(AKTIONEN_ABFRAGE, { after: cursor });
+    if (!d?.def?.id || !d?.metaobjects?.nodes) throw new Error('Zentrale Aktionen (tp_aktion) nicht lesbar (Zugang ohne Metaobjekt-Rechte? Token aus .env.local nehmen) - Abbruch, sonst stuende Aktionsware nach Normalpreis');
+    nodes.push(...d.metaobjects.nodes);
+    const pi = d.metaobjects.pageInfo;
+    if (pi?.hasNextPage && !pi.endCursor) throw new Error('Zentrale Aktionen (tp_aktion): weitere Seite ohne Cursor - Abbruch');
+    cursor = pi?.hasNextPage ? pi.endCursor : null;
+  } while (cursor);
+  const aktionen = nodes.map(aktionAusMetaobjekt);
   const laufend = laufendeAktionen(aktionen, heute);
   const mitglieder = new Map();
   for (const a of laufend) {

@@ -235,6 +235,20 @@ test('Aktionen lesen: Metaobjekte und Kollektion seitenweise, nicht lesbar -> Fe
   await assert.rejects(leseRabatte(async () => ({ def: null, metaobjects: { nodes: [] } }), '2026-11-06'), /Metaobjekt-Rechte/);
 });
 
+test('Aktionen lesen: ueber 50 Aktionen werden seitenweise vollstaendig gelesen (#2783)', async () => {
+  const alle = Array.from({ length: 120 }, (_, i) => AKTION({ ende: i === 119 ? '2026-11-30' : '2026-11-05', kollektion: `gid://shopify/Collection/${i}` }));
+  const frage = async (q, v) => {
+    if (!q.includes('metaobjects')) return { collection: { products: { nodes: [{ id: 'p' }], pageInfo: { hasNextPage: false, endCursor: null } } } };
+    const start = v?.after ? Number(v.after) : 0;
+    const nodes = alle.slice(start, start + 50);
+    const ende = start + 50;
+    return { def: { id: 'd' }, metaobjects: { nodes, pageInfo: { hasNextPage: ende < alle.length, endCursor: String(ende) } } };
+  };
+  const { aktionen } = await leseRabatte(frage, '2026-11-06');
+  assert.equal(aktionen.length, 1, 'die laufende Aktion steht erst auf Seite 3 und darf nicht fehlen');
+  assert.equal(aktionen[0].kollektion, 'gid://shopify/Collection/119');
+});
+
 /** Speicherbasierter Shopify-Zugang: liest aus produkte, Mutationen setzen Werte nur, wenn wirksam. */
 function mockZugang(produkte, { wirksam = true, aktionen = [], mitglieder = [] } = {}) {
   const frage = async (q, v) => {
