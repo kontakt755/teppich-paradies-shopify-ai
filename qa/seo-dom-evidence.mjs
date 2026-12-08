@@ -56,10 +56,13 @@ export function collectSmallTouchTargets() {
       const hit = document.elementFromPoint(x, y);
       return Boolean(hit && (hit === candidate || candidate.contains(hit) || hit === control));
     };
-    // Schnellweg: grosses Rechteck, Mitte und vier Ecken treffbar.
-    if (rect.width >= MIN && rect.height >= MIN
-      && [[0.5, 0.5], [0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98]].every(([fx, fy]) => hits(rect.left + rect.width * fx, rect.top + rect.height * fy))) {
-      return { adequate: true, width: rect.width, height: rect.height };
+    // Schnellweg nur mit Flaechenbeleg: 40x40-Fenster in der Mitte, groebes 8-px-Raster, ALLE Punkte treffbar.
+    // Fehlt einer (Ecken, X-Form, runde Kanten), gilt das volle Raster; bestanden wird nie ueber einzelne Punkte.
+    if (rect.width >= MIN && rect.height >= MIN) {
+      const left = rect.left + rect.width / 2 - MIN / 2, top = rect.top + rect.height / 2 - MIN / 2;
+      let all = true;
+      for (let row = 0; all && row < MIN / 8; row += 1) for (let column = 0; all && column < MIN / 8; column += 1) all = hits(left + (column + 0.5) * 8, top + (row + 0.5) * 8);
+      if (all) return { adequate: true, width: rect.width, height: rect.height };
     }
     const box = {
       left: Math.max(rect.left - MARGIN, 0), top: Math.max(rect.top - MARGIN, 0),
@@ -122,26 +125,33 @@ export function collectSmallTouchTargets() {
   try {
     const elements = [...document.querySelectorAll('main button, main input, main select, main textarea, main a.button, main a[role="button"], main a[class*="button"], main summary')]
       .filter(visible);
-    releaseOverlays(elements);
-    return elements
-      .map(element => {
-        const candidates = [element];
-        if (element.matches('input[type="checkbox"], input[type="radio"]')) candidates.push(...(element.labels || []));
-        const areas = candidates.filter(visible).map(candidate => size(candidate, candidate === element ? null : element)).filter(Boolean);
-        if (!areas.length) return null;
-        const adequate = areas.some(rect => rect.adequate);
-        const largest = areas.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-        const name = [element.getAttribute('aria-label'), element.getAttribute('title'), ...Array.from(element.labels || [], label => label.textContent), element.innerText, element.textContent]
-          .map(value => String(value || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '';
-        return { adequate, name: name.slice(0, 80), tag: element.tagName, width: Math.round(largest.width), height: Math.round(largest.height) };
-      })
+    const measure = element => {
+      const candidates = [element];
+      if (element.matches('input[type="checkbox"], input[type="radio"]')) candidates.push(...(element.labels || []));
+      const areas = candidates.filter(visible).map(candidate => size(candidate, candidate === element ? null : element)).filter(Boolean);
+      if (!areas.length) return null;
+      const adequate = areas.some(rect => rect.adequate);
+      const largest = areas.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      const name = [element.getAttribute('aria-label'), element.getAttribute('title'), ...Array.from(element.labels || [], label => label.textContent), element.innerText, element.textContent]
+        .map(value => String(value || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+      return { adequate, name: name.slice(0, 80), tag: element.tagName, width: Math.round(largest.width), height: Math.round(largest.height) };
+    };
+    // Erst ohne Eingriff messen; ein Overlay kann Treffer nur wegnehmen, "ausreichend" bleibt also gueltig.
+    // Nur fuer auffaellige oder nicht messbare Ziele werden Overlays durchlaessig gemacht (einmal, Scan der Seite) und neu gemessen.
+    const results = elements.map(measure);
+    const suspicious = result => !result || !result.adequate;
+    if (results.some(suspicious)) {
+      releaseOverlays(elements);
+      results.forEach((result, index) => { if (suspicious(result)) results[index] = measure(elements[index]); });
+    }
+    return results
       .filter(target => target && !target.adequate)
       .slice(0, 12)
       .map(({ adequate, ...target }) => target);
   } finally {
     for (const node of changed) node.removeAttribute(MARKER);
     if (temporaryStyle) temporaryStyle.remove();
-    if (scrollBefore) window.scrollTo(scrollBefore[0], scrollBefore[1]);
+    if (scrollBefore) window.scrollTo({ left: scrollBefore[0], top: scrollBefore[1], behavior: 'instant' });
   }
 }
 

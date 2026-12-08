@@ -161,3 +161,19 @@ test('Ziel unter sticky/fixer Leiste wird frei gemessen, die Leiste ist danach u
     assert.deepEqual(after, before, 'pointer-events und style-Attribut exakt wie vorher');
   } finally { await browser.close(); }
 });
+
+test('44x44-X-Flaeche (clip-path) wird gemeldet, obwohl Mitte und Ecken treffen', { skip }, async () => {
+  const css = '.x{width:44px;height:44px;margin-left:40px;clip-path:polygon(0 0,20% 0,50% 40%,80% 0,100% 0,100% 20%,60% 50%,100% 80%,100% 100%,80% 100%,50% 60%,20% 100%,0 100%,0 80%,40% 50%,0 20%)}';
+  const r = await messen('<button class="x">x</button>', css);
+  assert.equal(r.length, 1);
+});
+
+test('scroll-behavior:smooth der Seite: Scrollposition ist nach der Messung sofort wieder exakt', { skip }, async () => {
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.setContent('<!doctype html><style>html{scroll-behavior:smooth}body{margin:0}button{display:block;width:30px;height:30px;margin-left:20px}</style><main><div style="height:300px"></div><button>a</button><div style="height:3000px"></div></main>');
+    const [scrollY] = await page.evaluate(`(() => { scrollTo({ top: 150, behavior: 'instant' }); const result = (${collectSmallTouchTargets.toString()})(); return [window.scrollY, result.length]; })()`);
+    assert.equal(scrollY, 150);
+  } finally { await browser.close(); }
+});
