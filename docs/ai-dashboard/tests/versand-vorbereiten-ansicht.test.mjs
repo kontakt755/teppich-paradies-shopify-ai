@@ -94,3 +94,25 @@ test('Zwischenspeicher: wird beim Aktualisieren und nach Statusaenderungen verwo
   const ansicht = fs.readFileSync(new URL('../ansichten/einkauf/versand-vorbereiten.mjs', import.meta.url), 'utf8');
   assert.match(ansicht, /addEventListener\('tp-auftragsstand-geaendert', verwerfeVersandVorbereiten\)/);
 });
+
+test('Karte easyConnect: kein Kopierblock, "Label erstellt" ist nicht verschickt, Knopf erst mit Paketnummer aus Shopify', () => {
+  const gls = extra => kandidat({ weg: { weg: 'GLS', grund: 'Länge 152 cm passt in ein GLS-Paket.', geschaetzt: true, kosten: null }, portal: 'https://easyconnect.gls-pakete.de/report/dayclosing', unterlagen: { kopierBlock: null, spedition: null, auftragsmailDa: false }, ...extra });
+  const offen = versandKarteHtml(gls({ easyConnect: { stand: 'offen', nummern: [] } }));
+  assert.match(offen, /Kommt über easyConnect: Label noch nicht erstellt/);
+  assert.match(offen, /easyConnect öffnen/);
+  assert.doesNotMatch(offen, /Felder für das GLS-Portal/);
+  assert.doesNotMatch(offen, /type="hidden" name="nummer"/);
+  assert.match(offen, /Nummer kommt nicht an\? Von Hand eintragen/);
+  const label = versandKarteHtml(gls({ easyConnect: { stand: 'label', nummern: ['50012345678'] } }));
+  assert.match(label, /Label erstellt – noch nicht verschickt/);
+  assert.match(label, /GLS-Paketnummer …5678/);
+  assert.match(label, /type="hidden" name="nummer" value="50012345678"/);
+  assert.match(label, /Paket ist übergeben – als verschickt eintragen/);
+  assert.match(label, /nichts doppelt gebucht/);
+  assert.doesNotMatch(label, /Von Hand eintragen/);
+  assert.match(versandKarteHtml(gls({ easyConnect: { stand: 'unterwegs', nummern: ['50012345678'] } })), /GLS hat das Paket/);
+  // Nur lesend: Stand ja, Knoepfe nein.
+  const lesend = versandKarteHtml(gls({ easyConnect: { stand: 'label', nummern: ['50012345678'] } }), { lesend: true });
+  assert.match(lesend, /Label erstellt/);
+  assert.doesNotMatch(lesend, /<form/);
+});

@@ -158,7 +158,7 @@ import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { gelKandidat, gelLauf } from '../operations/lib/gel-portal.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
-import { versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
+import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
@@ -3775,9 +3775,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const weg = mitKosten ? c.weg : { ...c.weg, grund: c.weg.grundOhneKosten ?? c.weg.grund, kosten: null };
         const sped = ['GEL', 'Spedition'].includes(wegName) ? speditionsText({ auftrag, kandidat: c, jetzt: now(), ladenTelefon: konfig.ladenTelefon }) : null;
         return {
-          ...c, weg, portal: wegName ? konfig.portale[wegName] || null : null,
+          ...c, weg, portal: c.easyConnect ? EASYCONNECT_LINK : wegName ? konfig.portale[wegName] || null : null,
           unterlagen: c.bereit ? {
-            kopierBlock: kopierBlock({ auftrag, kandidat: c }),
+            // easyConnect hat Anschrift und Kontakt schon aus Shopify: kein Abtippen, kein Kopierblock.
+            kopierBlock: c.easyConnect ? null : kopierBlock({ auftrag, kandidat: c }),
             spedition: sped ? { betreff: sped.betreff, text: sped.text, fehlt: sped.fehlt } : null,
             auftragsmailDa: Boolean(konfig.auftragsmail[wegName] || konfig.auftragsmail.Spedition),
           } : null,

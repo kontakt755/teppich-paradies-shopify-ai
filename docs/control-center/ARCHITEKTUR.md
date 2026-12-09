@@ -3983,6 +3983,14 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
 `operations/lib/versand-vorbereitung.mjs` (Tests `operations/tests/versand-vorbereitung.test.mjs`), Anzeige im Reiter
 **Einkauf › Versand** (`ansichten/einkauf/versand-vorbereiten.mjs`).
 
+- **GLS über easyConnect (seit 09.12.2026, hinter Schalter):** Mit `glsEasyConnect: true` in der privaten
+  `versandkosten/portale.json` entfällt bei GLS der Kopierblock. easyConnect importiert die Bestellungen selbst aus
+  Shopify und schreibt die Paketnummer dorthin zurück; die Karte liest sie aus dem Bestellmodell (`auftrag.sendungen`)
+  und zeigt „Label erstellt“ getrennt von „verschickt“. Eingetragen wird erst bei der Übergabe an GLS. Es gibt nur
+  einen Schreiber der Shopify-Sendung: Hat easyConnect gebucht, findet der Schritt „raus“ nichts Offenes mehr
+  („bereits“) und schreibt nur den lokalen Stand. Der Schalter bleibt aus, bis der Labeltest belegt ist
+  (`docs/weiterentwicklung/versand-schnittstellen.md`, Abschnitt 7).
+
 - **Kandidaten:** Ware, die wir selbst verschicken (Lieferweg „über uns“ oder „aus Lager“) und die angekommen bzw.
   zugeschnitten ist (Schritt „geliefert“, noch nicht „raus“). Nicht dabei: Testbestellung, storniert, Abholung im Laden
   (`versandart`), reine Muster (Packstation), Hersteller-Direktlieferung und Kettler-Ware (eigener Dialog „Kettler &
