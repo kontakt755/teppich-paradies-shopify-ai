@@ -18,6 +18,7 @@ import { imLagerVon } from '../../lib/musterlager-bestand.mjs';
 import { lieferwegPlakette, musterwegPlakette } from '../../bausteine/lieferweg.mjs';
 import { musterwegVon } from '../../lib/musterweg.mjs';
 import { lieferwegVon, kettlerAbholort } from '../../lib/lieferweg.mjs';
+import { eingangsVorschlag } from '../../lib/beleg-bestellt.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { uebernahmeBlock } from './beschaffung.mjs';
 import { mitLieferantenstand } from './lieferantenstand.mjs';
@@ -189,10 +190,13 @@ function wareZeile(x, namen) {
   const lw = lieferwegVon(p, x.eintrag);
   const direkt = ['hersteller', 'baustelle'].includes(lw?.weg) || (p.istMuster && musterwegVon(p, x.eintrag)?.weg === 'hersteller_kunde');
   const daten = `data-af-set data-af-order="${esc(p.orderId)}" data-af-item="${esc(p.lineItemId)}" data-af-name="${esc(p.orderName)}" data-af-titel="${esc(p.titel)}" data-af-farbe="${esc(p.farbe)}"`;
+  // Lieferschein sicher zugeordnet und die Ware kommt zu uns: die Zeile fragt nach, der Dialog ist vorbelegt
+  // (lib/beleg-bestellt.mjs). Gebucht wird erst mit der Bestaetigung im Dialog.
+  const eingang = eingangsVorschlag(p, x.eintrag);
   // Lagerware (auch ein Altfall auf "bestellt") kommt nie vom Lieferanten: abgehakt wird auf Heute ("Zugeschnitten").
   const knopf = status === 'bestellt' && p.lineItemId && !istNurLesend() && lw?.weg !== 'lager'
     ? direkt ? `<button type="button" class="btn btn-sm lf-zeilenknopf" ${daten} data-af-status="raus" title="Der Hersteller liefert direkt – bei uns kommt nichts an">Ist beim Kunden…</button>`
-      : `<button type="button" class="btn btn-sm lf-zeilenknopf" ${daten} data-af-status="geliefert">${kettler ? 'Beim Kettler abgeholt' : 'Ist eingetroffen'}</button>` : '';
+      : `<button type="button" class="btn btn-sm lf-zeilenknopf" ${daten} data-af-status="geliefert">${kettler ? 'Beim Kettler abgeholt' : eingang ? 'Ja, eingetroffen…' : 'Ist eingetroffen'}</button>` : '';
   return `<li class="lf-posten${ampelRand(x.ampel?.stufe)}"><div class="lf-posten-text">
       <div class="t">${esc(titel)}</div>
       ${menge ? `<div class="lf-menge">${esc(menge)}</div>` : ''}
@@ -201,6 +205,7 @@ function wareZeile(x, namen) {
       ${lw ? `<div class="s">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` ${esc(p.lagerHinweis)}` : ''}</div>` : p.istMuster && musterwegPlakette(musterwegVon(p, x.eintrag)) ? `<div class="s">${musterwegPlakette(musterwegVon(p, x.eintrag))}</div>` : ''}
       ${kettler ? `<div class="s lf-kettler">${abholort ? `Abholung: ${esc(abholort)} – abholen und zum Kettler bringen, nach dem Ketteln dort abholen` : 'Geht zum Kettler – nach dem Ketteln dort abholen'}</div>` : ''}
       ${lieferantenZeile(p, x.eintrag)}
+      ${eingang && knopf ? `<div class="s lf-eingang">${esc(eingang.text)}</div>` : ''}
       ${block.length ? `<div class="lf-grund">${esc(block.join(' · '))}</div>` : ''}
     </div><div class="lf-posten-rechts">${warteChip(x)}${knopf}</div></li>`;
 }

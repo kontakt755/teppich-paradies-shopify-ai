@@ -105,7 +105,7 @@ import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } 
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
-import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf } from '../operations/lib/belegvermerke.mjs';
+import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
@@ -3204,9 +3204,18 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const marke = () => [lieferbelegePfad(dir), auftragsstatusPfad(dir), path.join(dir, 'bestelluebersicht', 'orders.json'), stammdatenPfad(dir), belegEinstellungenPfad(dir)]
         .map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } }).join('|');
       if (!immer && !modus && belegvermerkeMarke === marke()) return { modus: m, uebersprungen: true };
-      const kontext = this._belegKontext();
+      let kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
-      const r = vermerkeLauf({ privatDir: dir, kontext, modus: m, jetzt: now() });
+      // Zuerst "Bestellt laut AB" (eigener Schalter `abBestellt`): eine eindeutig zugeordnete AB bucht die offene
+      // Position als bestellt; danach traegt der Vermerklauf unten "AB da" an derselben Position ein.
+      // Der Probelauf von Hand (`modus`) bleibt auch hier trocken und schreibt keinen Stand.
+      const ab = abBestelltLauf({ privatDir: dir, kontext, modus: modus ? 'trocken' : null, jetzt: now(), merken: !modus });
+      if (ab.gebucht) {
+        audit({ actor: 'Belegdienst', action: 'bestellt-laut-ab', gebucht: ab.gebucht });
+        kontext = this._belegKontext();
+        if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis, abBestellt: ab };
+      }
+      const r = { ...vermerkeLauf({ privatDir: dir, kontext, modus: m, jetzt: now() }), abBestellt: ab };
       // Erst nach dem Schreiben merken: der eigene Schreibvorgang soll keinen zweiten Lauf ausloesen.
       if (!modus) belegvermerkeMarke = marke();
       if (r.gesetzt && m === 'scharf') audit({ actor: 'Belegdienst', action: 'belegvermerke', gesetzt: r.gesetzt, arten: r.arten });

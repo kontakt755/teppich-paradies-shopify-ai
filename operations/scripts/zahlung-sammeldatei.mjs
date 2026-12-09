@@ -80,7 +80,10 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
         if (!lieferanten[b.anbieterSchluessel]) {
           // Nicht eingetragene Absender ab PDF_AB mit Namen in die Pruefliste, nicht nur zaehlen (eine Paketdienst-Rechnung fehlte so am 20.11.2026).
           if (tag >= PDF_AB && b.art !== 'gutschrift' && !istEigen(`x@${b.anbieterSchluessel}`)) {
-            fremde.push({ schluessel: b.anbieterSchluessel, anbieter: b.anbieter || b.anbieterSchluessel, datei: b.datei, nummer: b.rechnungsnummer || null, brutto: b.brutto ?? null, datum: tag || null });
+            // PDF-Text nur fuer die Zahlungsart (wird eingezogen / verlangt Ueberweisung), erst beim Auswerten gelesen.
+            const fremdPfad = b.format === 'pdf' && b.datei ? path.join(ordner, b.datei) : null;
+            fremde.push({ schluessel: b.anbieterSchluessel, anbieter: b.anbieter || b.anbieterSchluessel, datei: b.datei, nummer: b.rechnungsnummer || null, brutto: b.brutto ?? null, datum: tag || null,
+              pdfText: () => { try { return fremdPfad && b.pdfLesbar && fs.existsSync(fremdPfad) ? String(pdf(fs.readFileSync(fremdPfad))?.text || '') : ''; } catch { return ''; } } });
           } else andere += 1;
           continue;
         }

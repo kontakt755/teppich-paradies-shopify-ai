@@ -441,6 +441,43 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
 }
 
 /**
+ * "Bestellt laut AB" (09.12.2026): bucht offene Positionen als bestellt, weil eine eindeutig zugeordnete
+ * Auftragsbestaetigung vorliegt (Regel: planeAbBestellt in docs/ai-dashboard/lib/beleg-bestellt.mjs). Der zweite
+ * und letzte Schreibweg des Belegdienstes in diese Datei, ebenso eng wie die Vermerke:
+ * - nur eine Position OHNE Schritt wird "bestellt" - nie ein anderer Schritt, nie eine schon bestellte Position;
+ * - nie waehrend eines automatischen Mailversands (Uebernahme des Bestell-Assistenten/der Musterautomatik), nie bei offener Fehlmenge;
+ * - kein Lieferweg-Vermerk (`ueber`), keine Lieferanten-Bestellnummer, keine gepruefte AB, keine Shopify-Buchung;
+ * - `bestelltQuelle { art: 'ab', belegId, datum }` und ein Eintrag im Verlauf nennen den Beleg;
+ * - Ruecknahme ist "Zurueck auf offen": danach bucht dieselbe AB nicht noch einmal (zurueckGesetztAm).
+ * @param {object[]} buchungen [{ orderId, lineItemId, belegId, datum, notiz? }]
+ * @returns {{gebucht: object[], abgelehnt: object[]}}
+ */
+export function bucheBestelltLautBeleg(file, buchungen = [], { jetzt = new Date(), trocken = false } = {}) {
+  const alle = leseAlle(file);
+  const zeit = jetzt.toISOString();
+  const gebucht = [];
+  const abgelehnt = [];
+  for (const b of Array.isArray(buchungen) ? buchungen : []) {
+    const nein = grund => abgelehnt.push({ orderId: b?.orderId ?? null, lineItemId: b?.lineItemId ?? null, belegId: b?.belegId ?? null, grund });
+    const key = positionKey(b?.orderId, b?.lineItemId);
+    const belegId = clip(b?.belegId, 120);
+    if (!key || !belegId || !Number.isFinite(Date.parse(b.datum))) { nein('ungültige Angabe'); continue; }
+    const bisher = alle[key];
+    if (bisher?.status) { nein('Position hat schon einen Schritt'); continue; }
+    if (['musterautomatik', 'bestellassistent'].includes(bisher?.uebernahme?.id)) { nein('automatischer Mailversand läuft'); continue; }
+    if (bisher?.zurueckGesetztAm && Date.parse(b.datum) <= Date.parse(bisher.zurueckGesetztAm)) { nein('nach dieser AB auf offen zurückgesetzt'); continue; }
+    let eintrag;
+    try { eintrag = bereiteStatusVor(alle, { orderId: b.orderId, lineItemId: b.lineItemId, status: 'bestellt', actor: BELEG_ACTOR, notiz: b.notiz || null, jetzt }); }
+    catch (e) { if (e instanceof AuftragsstatusFehler) { nein(e.message); continue; } throw e; }
+    eintrag.bestelltQuelle = { art: 'ab', belegId, datum: new Date(b.datum).toISOString() };
+    eintrag.verlauf = [...(Array.isArray(bisher?.verlauf) ? bisher.verlauf : []), { aktion: 'Bestellt laut AB', am: zeit, von: BELEG_ACTOR, belegId }].slice(-100);
+    gebucht.push({ orderId: String(b.orderId), lineItemId: String(b.lineItemId), belegId });
+  }
+  if (gebucht.length && !trocken) schreibeAlle(file, alle);
+  return { gebucht, abgelehnt };
+}
+
+/**
  * Nimmt einen Belegvermerk zurueck (falsch zugeordnet, gehoert zu einer anderen Bestellung). Der Vermerk
  * wandert mit Person und Grund in den Verlauf; der Beleg steht danach unter `zurueck`, damit ihn der
  * naechste Lauf nicht wieder eintraegt. Schritt und alles andere bleiben.
@@ -585,7 +622,7 @@ export function setzeZurueckAufOffen(file, { orderId, lineItemId, actor, notiz =
   // hier wandert nur der Vermerk in den Verlauf.
   // "Zugeschnitten"/"Gepackt" gehoeren ebenfalls zum alten Durchlauf und wandern mit in den Verlauf.
   // Belegvermerke (AB da, Rechnung da) gehoeren zur alten Bestellung - wie die gepruefte AB weiter unten.
-  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand', 'herstellerVersand', 'belegvermerke']) {
+  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand', 'herstellerVersand', 'belegvermerke', 'bestelltQuelle']) {
     if (rest[feld] !== undefined && rest[feld] !== null) vorher[feld] = rest[feld];
     delete rest[feld];
   }
