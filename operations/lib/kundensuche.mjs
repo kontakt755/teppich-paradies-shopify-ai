@@ -18,6 +18,7 @@
 import { kundenFortschritt, auftragFertig } from './bestellliste.mjs';
 import { positionKey, STATUS_LABEL } from './auftragsstatus.mjs';
 import { normalisieren, passtBegriff, suchbegriffe } from '../../docs/ai-dashboard/lib/lexikon-suche.mjs';
+import { woerterPassen } from '../../docs/ai-dashboard/lib/namenssuche.mjs';
 
 function leer(v) {
   return v === undefined || v === null || String(v).trim() === '' || v === '–';
@@ -175,6 +176,7 @@ export function sucheKunden(modell, suchtext, { statusAlle = {}, einkaufText = n
   const direkt = [];
   const ueberNummer = [];
   const ueberProdukt = [];
+  const aehnlich = [];
   for (const k of alle) {
     const felder = [
       k.kunde.name, k.kunde.email, k.kunde.telefon,
@@ -188,9 +190,12 @@ export function sucheKunden(modell, suchtext, { statusAlle = {}, einkaufText = n
     const n = nummerTreffer(k, q, statusAlle);
     if (n) { ueberNummer.push({ ...k, trefferNummer: n }); continue; }
     const t = produktTreffer(k, q, einkaufText);
-    if (t) ueberProdukt.push({ ...k, trefferProdukt: t });
+    if (t) { ueberProdukt.push({ ...k, trefferProdukt: t }); continue; }
+    // Zuletzt Name, E-Mail und Anschrift mit einem Tippfehler Spielraum ("Jana" fuer "Jaana", 09.12.2026).
+    const namensfelder = [k.kunde.name, k.kunde.email, k.lieferadresse?.name, k.lieferadresse?.strasse, k.lieferadresse?.ort, k.rechnungsadresse?.name, k.rechnungsadresse?.strasse, k.rechnungsadresse?.ort];
+    if (woerterPassen(namensfelder, q)) aehnlich.push(k);
   }
-  return [...direkt.sort(neuesteZuerst), ...ueberNummer.sort(neuesteZuerst), ...ueberProdukt.sort(neuesteZuerst)];
+  return [...direkt.sort(neuesteZuerst), ...ueberNummer.sort(neuesteZuerst), ...ueberProdukt.sort(neuesteZuerst), ...aehnlich.sort(neuesteZuerst)];
 }
 
 /**

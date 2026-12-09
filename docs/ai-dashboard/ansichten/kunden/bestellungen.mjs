@@ -4,6 +4,7 @@ import { musterAutomatikHtml } from '../../bausteine/muster-bestellanzeige.mjs';
  * nur uebersichtlicher. Eine Zeile je Bestellung, sortierbar, filterbar,
  * durchsuchbar; Klick auf die Zeile klappt die Detailansicht auf.
  */
+import { woerterPassen } from '../../lib/namenssuche.mjs';
 import {
   bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachAmpel,
 } from '../../lib/kunden-bestellgruppen.mjs';
@@ -72,7 +73,8 @@ const BQ_SORT_LABEL = { wichtigkeit: 'Dringlichkeit', datum: 'Datum', orderName:
 
 const KANAL_TEXT = { web: 'Onlineshop', pos: 'Ladengeschäft', shopify_draft_order: 'Angebot' };
 
-function bqFeldTreffer(felder, q) { return felder.some(f => typeof f === 'string' && f.toLowerCase().includes(q)); }
+// Jedes Wort irgendwo in der Bestellung, ein Tippfehler im Namen erlaubt ("Jana Hampel" findet "Jaana Hampel", 09.12.2026).
+function bqFeldTreffer(felder, q) { return woerterPassen(felder, q); }
 
 /** Anzeigename je Lieferant fuer den Teilstand - dieselbe Quelle wie "Je Auftrag" (einkauf.lieferanten). */
 const lieferantName = id => lieferantAnzeige(id, einkauf.lieferanten?.lieferanten || []);

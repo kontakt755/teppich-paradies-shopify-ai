@@ -52,3 +52,6 @@
 /* Filter Ware | Muster | Alle und die eine Zeile zur Packstation statt der Musterkarten. */
 .ab-art { margin: 0 0 6px; }
 .ab-packbereit { margin: 0 0 12px; }
+/* Suche: erledigte Auftraege als schlichte Zeilen unter den offenen Karten. */
+.ab-erledigt-titel { margin: 18px 0 8px; font-size: .9rem; color: var(--text-2); }
+.ab-erledigt-zeile { grid-template-columns: 1fr; color: var(--text); text-decoration: none; }
