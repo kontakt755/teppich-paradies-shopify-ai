@@ -34,11 +34,13 @@
  * fuer launchd (siehe operations/launchagents/) und fuer `kill`/Strg-C von Hand.
  */
 
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ladeEnvLocal, hatZugangsdaten, KEIN_ZUGANG } from '../sync/zugang.mjs';
 import { aktualisiere } from './aktualisieren.mjs';
 import { mitZeitstempel } from '../lib/zeitstempel.mjs';
+import { adresspruefungLauf } from './adresspruefung.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -98,7 +100,7 @@ export function leseBestandMinuten(env = process.env) {
  * lexikonMinuten bzw. bestandMinuten zurueckliegt - nach einem Fehlschlag also
  * gleich im naechsten Intervall.
  */
-export function erzeugeLauf({ lexikonMinuten = leseLexikonMinuten(), bestandMinuten = leseBestandMinuten(), aktualisiereFn = aktualisiere, jetzt = Date.now } = {}) {
+export function erzeugeLauf({ lexikonMinuten = leseLexikonMinuten(), bestandMinuten = leseBestandMinuten(), aktualisiereFn = aktualisiere, jetzt = Date.now, adressFn = null, protokoll = console } = {}) {
   const takt = { lexikon: lexikonMinuten, bestand: bestandMinuten };
   const erfolgAm = { lexikon: null, bestand: null };
   return async () => {
@@ -107,6 +109,14 @@ export function erzeugeLauf({ lexikonMinuten = leseLexikonMinuten(), bestandMinu
     // erst nach der Lexikon-Massenabfrage (rund zweieinhalb Minuten).
     const nur = [...SCHNELLE_TEILE, ...(faellig.includes('lexikon') ? ['lexikon'] : []), ...(faellig.includes('bestand') ? ['bestand'] : [])];
     const r = await aktualisiereFn({ nur });
+    // Adresspruefung beim Bestelleingang (operations/lib/adresspruefung.mjs): nach jedem Bestellungen-Abgleich, ohne KI.
+    // Ein Fehler hier haelt den Abgleich nicht auf.
+    if (adressFn && (r?.ergebnisse ?? []).some((e) => e.teil === 'bestellungen' && e.erfolg)) {
+      try {
+        const a = await adressFn();
+        if (a?.neu || a?.entwuerfe || a?.behoben || !a?.ok) protokoll.log?.(`[sync-dienst] adresspruefung: ${a.meldung}`);
+      } catch (err) { protokoll.error?.(`[sync-dienst] adresspruefung: ${err.message}`); }
+    }
     for (const teil of faellig) {
       if ((r?.ergebnisse ?? []).some((e) => e.teil === teil && e.erfolg)) erfolgAm[teil] = jetzt();
     }
@@ -196,7 +206,7 @@ async function main() {
   };
   process.once('SIGTERM', () => beenden('SIGTERM'));
   process.once('SIGINT', () => beenden('SIGINT'));
-  await starteDienst({ intervallMinuten, lauf: erzeugeLauf({ lexikonMinuten, bestandMinuten }), protokoll, signal: controller.signal });
+  await starteDienst({ intervallMinuten, lauf: erzeugeLauf({ lexikonMinuten, bestandMinuten, protokoll, adressFn: () => adresspruefungLauf({ privat: process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse') }) }), protokoll, signal: controller.signal });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
