@@ -54,6 +54,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
   // Was der Kettel-WhatsApp-Dienst schon gesendet hat - ohne sie gingen Nachrichten fuer kommende Abholtage doppelt raus.
   'whatsapp/gesendet.json',
+  // Dolmetscher: offene Auftraege an den Abholer - ohne sie geht seine Antwort an niemanden.
+  'whatsapp/dolmetscher.json',
   // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
   'hersteller/zuordnung.json',
   // Gleiches Produkt beim Hersteller mit Kennwerten aus dem Datenblatt (Recherche 08.12.2026).
@@ -213,6 +215,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
+  'whatsapp/dolmetscher-protokoll.jsonl': 'nur Beleg des Dolmetschers mit Nachrichtentexten - fuer den Betrieb nicht noetig',
   'whatsapp/zugang.json': 'Token des WhatsApp-Systemnutzers bei Meta - im Business-Manager neu erzeugen (Systemnutzer, Token generieren)',
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
   'google-antworten/zugang.json': 'Zugang zur Business Profile API - neu anmelden (npm run -s google-antworten -- --anmelden)',

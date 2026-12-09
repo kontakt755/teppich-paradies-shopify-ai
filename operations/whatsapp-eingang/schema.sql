@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS ereignisse (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  empfangen TEXT NOT NULL,
+  signatur TEXT NOT NULL,
+  roh TEXT NOT NULL
+);
