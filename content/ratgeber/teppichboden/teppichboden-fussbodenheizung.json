@@ -1,0 +1,80 @@
+{
+  "id": "RAT-TB-030",
+  "handle": "teppichboden-fussbodenheizung",
+  "title": "Teppichboden auf Fußbodenheizung: Was geht und worauf Sie achten",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Ist Teppichboden auf Fußbodenheizung möglich?",
+  "begriff": "teppichboden fußbodenheizung",
+  "nebenfragen": [
+    "Welchen Wärmedurchlasswiderstand darf Teppichboden haben?",
+    "Muss Teppichboden auf Fußbodenheizung verklebt werden?",
+    "Wann darf der Teppichboden nach dem Aufheizen verlegt werden?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppichboden-schlafzimmer",
+    "teppichboden-verlegen-lose-fixieren-oder-kleben",
+    "welcher-teppichboden-fuer-welchen-raum"
+  ],
+  "naechster_schritt": "teppichboden-verlegen-lose-fixieren-oder-kleben",
+  "lexikon": [
+    "fussbodenheizung",
+    "nutzungsklasse"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Zusatzeignungen von textilen Belägen (WDW höchstens 0,17 m²K/W bei 10 °C, EN 12667, Symbol)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/textile-bodenbelaege/zusatzeignungen-von-textilen-belaegen-151640"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Heizsparer: Der Bodenbelag bei der Fußbodenheizung (DIN EN 1264, Richtwert 0,15 m²K/W für den Gesamtaufbau, 29 °C)",
+      "url": "https://www.heizsparer.de/heizung/heizkorper/fussbodenheizung/passender-bodenbelag"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Energie-Experten: Aufheizprotokoll (Belegreife, Restfeuchte, Verlegetemperatur)",
+      "url": "https://www.energie-experten.org/heizung/heizungstechnik/fussbodenheizung/aufheizprotokoll"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten der Teppichboeden im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-09",
+    "grund": "Normwerte und Herstellerangaben koennen sich aendern"
+  },
+  "expert_input": [],
+  "excerpt": "Wärmedurchlasswiderstand, Symbol am Produkt, Verlegeart, Aufheizprotokoll und Temperatur: worauf es bei Teppichboden auf Fußbodenheizung ankommt.",
+  "seo": {
+    "title": "Teppichboden auf Fußbodenheizung: Worauf achten",
+    "description": "Teppichboden auf Fußbodenheizung: Wärmedurchlasswiderstand, Symbol am Produkt, Verlegeart, Aufheizprotokoll und Temperatur im Überblick."
+  },
+  "metafields": {
+    "kurzantwort": "Teppichboden ist auf Fußbodenheizung möglich, wenn der ganze Belagsaufbau die Wärme gut durchlässt. Als Richtwert gilt ein Wärmedurchlasswiderstand von höchstens 0,15 m²K/W nach DIN EN 1264. Achten Sie auf das Symbol am Produkt, eine freigegebene Verlegeart, meist vollflächig verklebt, und ein Aufheizprotokoll des Estrichs.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

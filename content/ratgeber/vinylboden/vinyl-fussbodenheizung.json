@@ -1,0 +1,83 @@
+{
+  "id": "RAT-VI-013",
+  "handle": "vinyl-fussbodenheizung",
+  "title": "Vinylboden auf Fußbodenheizung: Temperatur, Unterlage und Verlegeart",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "vinylboden/auswahl",
+  "parent": "ratgeber-vinylboden",
+  "intent": "kaufberatung",
+  "frage": "Kann man Vinylboden auf Fußbodenheizung verlegen?",
+  "begriff": "vinylboden fußbodenheizung",
+  "nebenfragen": [
+    "Welche Oberflächentemperatur verträgt Vinylboden?",
+    "Klickvinyl oder Klebevinyl auf Fußbodenheizung?",
+    "Welche Unterlage darf unter Vinyl auf Fußbodenheizung?",
+    "Vinyl auf elektrischer Fußbodenheizung?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "klickvinyl-oder-klebevinyl",
+    "klickvinyl-verlegen",
+    "klebevinyl-verlegen"
+  ],
+  "naechster_schritt": "klickvinyl-oder-klebevinyl",
+  "lexikon": [
+    "fussbodenheizung",
+    "klebevinyl",
+    "klickvinyl",
+    "trittschall"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "FEB Technische Information Nr. 7: Elastische Bodenbeläge auf temperierten Untergründen (R-Wert 0,15 m²K/W, Aufheizen, Fugen, elektrische Systeme)",
+      "url": "https://feb-ev.com/wissen/technische-publikationen/ti-nr-7-elastische-bodenbelage-auf-temperierten-untergrunden/"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "BVF Richtlinie 9 (2015): Einsatz von Bodenbelägen auf Flächenheizungen und Flächenkühlungen",
+      "url": "https://www.flaechenheizung.de/"
+    },
+    {
+      "art": "herstellerangabe",
+      "titel": "Herstellerangaben: Verlegeanleitung Klick-Vinyl (Oberfläche bei Fußbodenheizung max. 27 °C, Dehnfuge, Restfeuchte)",
+      "url": "https://heinze.de/m2/83/226183/etc/20/44653220.pdf"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten der Vinylböden im Shop",
+      "url": "/collections/vinylboden-1"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-09",
+    "grund": "Herstellerangaben und Normstand zur Fußbodenheizung ändern sich"
+  },
+  "expert_input": [],
+  "excerpt": "Höchsttemperatur laut Hersteller, R-Wert von Belag und Unterlage zusammen höchstens 0,15 m²K/W: worauf es bei Vinylboden auf Fußbodenheizung ankommt.",
+  "seo": {
+    "title": "Vinylboden auf Fußbodenheizung: worauf achten",
+    "description": "Vinylboden auf Fußbodenheizung: Klick oder Klebe, Oberflächentemperatur laut Hersteller, Unterlage, R-Wert, Aufheizen und Dehnfugen erklärt."
+  },
+  "metafields": {
+    "kurzantwort": "Ja, Vinylboden ist in der Regel für Fußbodenheizung geeignet, wenn der Hersteller ihn freigibt. Die Oberfläche darf nur bis zum Höchstwert des Herstellers warm werden, und der kann unter dem Normwert von 29 °C liegen. Belag samt Kleber und Unterlage dürfen zusammen höchstens 0,15 m²K/W Wärmedurchlasswiderstand haben. Verklebt ist die Wärmeabgabe besser, Klickvinyl geht nur, wenn die Anleitung es vorsieht.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-1",
+    "zubehoer_kollektion": "zubehoer-verlegeunterlagen",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

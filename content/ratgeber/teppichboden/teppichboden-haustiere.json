@@ -1,0 +1,81 @@
+{
+  "id": "RAT-TB-031",
+  "handle": "teppichboden-haustiere",
+  "title": "Teppichboden mit Hund und Katze: Machart, Material und Farbe",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Teppichboden eignet sich für Haushalte mit Hund und Katze?",
+  "begriff": "teppichboden haustiere",
+  "nebenfragen": [
+    "Velours oder Schlinge bei Katzen?",
+    "Was bedeutet spinndüsengefärbt?",
+    "Wie bekomme ich Urin aus dem Teppichboden?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "welcher-teppichboden-fuer-welchen-raum",
+    "teppichboden-pflegen-und-flecken-entfernen",
+    "wolle-oder-kunstfaser"
+  ],
+  "naechster_schritt": "teppichboden-pflegen-und-flecken-entfernen",
+  "lexikon": [
+    "velours",
+    "schlinge",
+    "nutzungsklasse"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Synthetische Fasern, Polyamid",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/_materialien-fasern/synthetische-fasern-polyamid-976837"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Herstellung Tufting (Schlingenpol, Schnittpol/Velours)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/_herstellung-arten/herstellung-tufting-151620"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Fressnapf Magazin: Katzenurin-Geruch entfernen (allgemeine Hausmittelhinweise, keine Herstellerfreigabe)",
+      "url": "https://www.fressnapf.de/magazin/katze/ausstattung/katzenurin-geruch-entfernen/"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Erfahrungswerte aus dem Fachhandel zu Krallen und Schlingenware",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-09",
+    "grund": "Sortiment und Macharten aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Velours statt grober Schlinge, strapazierfähiges Polyamid, melierte Farbe und die ersten Schritte bei Urin: worauf es bei Teppichboden mit Hund und Katze ankommt.",
+  "seo": {
+    "title": "Teppichboden mit Hund und Katze: Das passt",
+    "description": "Teppichboden mit Haustieren: Velours oder Schlinge bei Krallen, strapazierfähiges Polyamid, melierte Farben und was bei Urin zu tun ist."
+  },
+  "metafields": {
+    "kurzantwort": "Mit Hund oder Katze ist ein dichter Velours die sichere Wahl, weil sich Krallen darin nicht verhaken. Polyamid ist sehr strapazierfähig, eine melierte Farbe zeigt Haare und Schmutz weniger. Frische Flecken nehmen Sie sofort auf und tupfen sie, ohne zu reiben.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
