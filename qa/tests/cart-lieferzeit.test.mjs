@@ -48,7 +48,7 @@ test('Sonderposten: eigene Theme-Einstellung', async () => {
 });
 
 test('ohne Werktage oder bei Auslauf: Text ohne Datum', async () => {
-  const tage = await rendern(zeile({ suffix: 'wunschmass-fertig' }));
+  const tage = await rendern(zeile({ suffix: 'matte-nach-mass' }));
   assert.match(tage, /Lieferzeit: ca\. 14 Tage/);
   assert.ok(!tage.includes('data-tp-lieferdatum'));
   assert.ok(!(await rendern(zeile({ tags: ['auslauf'] }))).includes('data-tp-lieferdatum'));

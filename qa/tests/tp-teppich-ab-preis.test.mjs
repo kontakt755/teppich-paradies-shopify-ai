@@ -381,20 +381,20 @@ test('Kopf mit ab-Preis: Lieferzeit aus service.lieferzeit unter dem Preis, nur 
 });
 
 // Rundgang 06.11.2026 (NM-03): Wunschmass vom Hersteller ohne Metafeld zeigt im Kopf
-// denselben Wert wie Preiskasten und Vorlage ("ca. 14 Tage"). Andere Vorlagen ohne
+// denselben Wert wie Preiskasten und Vorlage ("10–14 Werktage", Inhaber 09.12.2026). Andere Vorlagen ohne
 // Metafeld bleiben ohne Lieferzeit, ein Metafeld geht vor.
-test('Kopf, Vorlage wunschmass-fertig ohne Metafeld: Lieferzeit ca. 14 Tage, einmal', async () => {
+test('Kopf, Vorlage wunschmass-fertig ohne Metafeld: Lieferzeit 10–14 Werktage, einmal', async () => {
   const pauschale = { 'wunschmass-pauschale': { selected_or_first_available_variant: { available: true, price: 1499 } } };
   const p = produkt({ einheitCent: 96, art: 'Fertig' });
   p.template_suffix = 'wunschmass-fertig';
   const html = await render(p, pauschale, { price: 96 }, true);
   assert.notEqual(abCent(html), null, 'ab-Preis bleibt');
-  assert.equal((html.match(/Lieferzeit ca\. 14 Tage/g) || []).length, 1, html);
+  assert.equal((html.match(/Lieferzeit 10–14 Werktage/g) || []).length, 1, html);
   assert.doesNotMatch(await render(p, pauschale), /Lieferzeit/, 'Karte ohne Lieferzeit');
   p.metafields.service.lieferzeit = { value: 'ca. 3 Wochen' };
   const metafeld = await render(p, pauschale, { price: 96 }, true);
   assert.match(metafeld, /Lieferzeit ca\. 3 Wochen/);
-  assert.doesNotMatch(metafeld, /14 Tage/);
+  assert.doesNotMatch(metafeld, /14 Werktage/);
   const andere = produkt({ einheitCent: 96, art: 'Fertig' });
   andere.template_suffix = 'matte-nach-mass';
   assert.doesNotMatch(await render(andere, pauschale, { price: 96 }, true), /Lieferzeit/);
