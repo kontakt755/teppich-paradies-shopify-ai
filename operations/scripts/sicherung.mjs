@@ -66,6 +66,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'ausschreibungen/bietermappe/eckdaten.json',
   // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
+  // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
+  'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).
@@ -207,6 +209,7 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
