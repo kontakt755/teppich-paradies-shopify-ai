@@ -484,7 +484,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     const kettel = kettelJeGruppe(zeilen);
     const kunde = order.shippingAddress?.name ?? order.customer?.displayName ?? null;
     const nachbestellt = nachbestellungen(order);
-    const positionen = zeilen.map(li => {
+    const positionen = zeilen.map((li, zeilenIndex) => {
       const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: zeilen, bestelltAm: order.createdAt });
       const vm = metafeldMap(li.variant?.metafields);
       const props = propertiesMap(li.customAttributes ?? li.properties);
@@ -518,6 +518,9 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         orderName: order.name,
         orderDatum: order.createdAt,
         lineItemId: li.id ?? null,
+        // Stabile Positionsnummer in der Shopify-Bestellung (Reihenfolge der lineItems, Bearbeitungen haengen hinten an):
+        // Teil der Etikett-Referenz "#1292-1" auf dem Kettler-Weg (Benutzer 09.12.2026).
+        positionNr: zeilenIndex + 1,
         // Erst per Bestellbearbeitung dazugekommen (z. B. Ersatzfarbe fuer ein gesperrtes Muster):
         // Zeitpunkt der Bearbeitung, sonst null. Die Packstation zeigt "Nachbestellung am …".
         nachbestelltAm: (li.id && nachbestellt.get(li.id)) || null,

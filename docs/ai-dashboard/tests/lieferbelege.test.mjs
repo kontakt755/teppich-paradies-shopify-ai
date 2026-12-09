@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  klassifiziere, referenzen, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
+  klassifiziere, referenzen, pdfNummern, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
   zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter,
 } from '../lib/lieferbelege.mjs';
 import { lieferbelegePfad, leseBelege, uebernehmen, entscheide, bekannt, LieferbelegFehler, preiseSetzen, pdfAngabenSetzen } from '../../../operations/lib/lieferbelege.mjs';
@@ -836,4 +836,14 @@ test('belegStillBuchen direkt: Hersteller-Rechnung mit Kunde als Lieferziel im P
   const ra = await createApi({ gh: async () => '', root: alt, privatDirPath: alt, env: {}, now: () => new Date('2026-11-01T10:00:00Z') }).belegStillBuchen();
   assert.deepEqual([ra.gebucht, ra.ohneMail], [1, 1]);
   assert.equal(leseAlle(auftragsstatusPfad(alt))[key].versandMail, false);
+});
+
+test('Etikett-Referenz mit Kettelmass (Benutzer 09.12.2026): nur die Bestellnummer zaehlt, nie die Masse', () => {
+  const ab = 'Auftragsbestaetigung\nIhre Referenz: 1292 Info Kettler 200x300\nPos 1 Sprint 027 203 x 303 cm\nReferenz #1292-1 Info Kettler 1000x400\nIhre Kommission: 1292-2';
+  assert.deepEqual(pdfNummern(ab), ['#1292']);
+  const r = referenzen({ betreff: 'Auftr.-Best. KD050/0217 #1292-1 Info Kettler 200x300', text: 'Kommission: #1292-1 Info Kettler 200x300', anhaenge: [] });
+  assert.deepEqual(r.betreffNummern, ['#1292']);
+  assert.deepEqual(r.textNummern, []);
+  // "Info" und "Kettler" sind keine Kundennamen.
+  assert.equal(r.woerter.includes('kettler') || r.woerter.includes('info'), false);
 });

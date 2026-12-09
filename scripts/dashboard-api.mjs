@@ -3701,12 +3701,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const wert=v=>/^(UNGEKLAERT|–)?$/.test(String(v??'').trim())?null:v;
           // Gleiche Form wie in der Bestellmail (lieferanten.mjs), damit "ohne Raummass" und die Rollenbreite greifen.
           const bp={ausfuehrung:p.ausfuehrung||[],grosshandelsname:wert(p.einkauf?.lieferant_produktname),kollektion:wert(p.einkauf?.lieferant_kollektion),ausRolleCm:p.ausRolleCm??null};
-          return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt:zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant))};
+          const zuschnitt=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
+          // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
+          const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
+          return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};
         });
       const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
       // Fuer den Abholer der Name, der auf der Ware steht, dazu Rollenmass und Kettelmass (Benutzer 09.12.2026: so kann er
       // vor Ort Bescheid geben, wenn etwas nicht passt).
-      const artikel=liste.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt}));
+      const artikel=liste.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
       const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
       if(mitVorlagen) return {abholTag,
         // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.
