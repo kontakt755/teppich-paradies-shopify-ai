@@ -158,3 +158,17 @@ test('unlesbare Argumente einer Loeschung: grob nach IDs gezaehlt', () => {
   // Unbalancierte Klammer im Argument: der Leser gibt auf, der Name bleibt.
   assert.ok(gesperrt('mutation { productDelete(input: {id: "gid://shopify/Product/1" ) { deletedProductId } }'));
 });
+
+test('Einmal-Ausnahme w-606: nur die gelisteten Varianten, nur bis zum Ablauf', () => {
+  const vorher = new Date('2026-12-09T12:00:00Z');
+  const nachher = new Date('2026-12-12T00:00:01Z');
+  const q = (v) => `mutation { productVariantsBulkDelete(productId: "gid://shopify/Product/16128110002510", variantsIds: [${v.map((x) => `"gid://shopify/ProductVariant/${x}"`).join(', ')}]) { userErrors { message } } }`;
+  const erlaubt = q(['61111866949966', '61111867081038']);
+  assert.equal(pruefe({ query: erlaubt }, { fallbackId: null, jetzt: vorher }), null);
+  // Abgelaufen: wieder gesperrt.
+  assert.ok(pruefe({ query: erlaubt }, { fallbackId: null, jetzt: nachher }));
+  // Eine fremde ID dazwischen: ganzer Aufruf gesperrt.
+  assert.ok(pruefe({ query: q(['61111866949966', '61111867081039']) }, { fallbackId: null, jetzt: vorher }));
+  // Andere Loeschmutation mit derselben Nummer: gesperrt.
+  assert.ok(pruefe({ query: 'mutation { productDelete(input: {id: "gid://shopify/Product/61111866949966"}) { deletedProductId } }' }, { fallbackId: null, jetzt: vorher }));
+});
