@@ -2306,6 +2306,7 @@ geprüfter Wareneingang und belegt nur vor. Regeln als reine Funktionen in `docs
   Mailversand von Bestell-Assistent oder Musterautomatik). Positionsweise: nennt die AB lesbare Zeilen, nur die
   Position, zu der genau eine Zeile in beide Richtungen passt (Herstellernummer = Ende unserer SKU); ohne lesbare
   Zeilen nur, wenn die Bestellung genau eine Warenposition dieses Lieferanten hat und nur eine AB (Vorgang) vorliegt.
+  Der Vermerklauf nutzt für „AB da“ denselben Abgleich (`eindeutigeZeile`), Rechnung und Versandmeldung nicht.
   Alles andere bleibt bei „Zuordnen…“ und dem Klick.
 - **Schreibweg:** `bucheBestelltLautBeleg` (`operations/lib/auftragsstatus.mjs`) – nur „kein Schritt → bestellt“, mit
   `bestelltVon: Belegdienst`, `bestelltQuelle { art: 'ab', belegId, datum }` und Verlaufseintrag „Bestellt laut AB“.

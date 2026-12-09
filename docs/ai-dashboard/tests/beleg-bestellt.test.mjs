@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planeAbBestellt, eingangsVorschlag } from '../lib/beleg-bestellt.mjs';
+import { planeVermerke } from '../lib/belegvermerke.mjs';
 
 // Alle Daten erfunden, Lieferanten nur als Kennung.
 const pos = (lineItemId, extra = {}) => ({ lineItemId, lieferant: 'D', istMuster: false, eigenleistung: false, sku: `X-${lineItemId}`, mengeBestellt: 1, eintrag: null, ...extra });
@@ -113,4 +114,30 @@ test('in Shopify schon erfuellte oder entfallene Position: nie als bestellt gepl
   assert.deepEqual(plane([ab('m1', ['1001'])], k()).buchen, []);
   // Mit lesbarer Zeile fuer die offene Position: nur die wird gebucht.
   assert.deepEqual(plane([ab('m1', ['1001'], { preise: { positionen: [{ artikel: '4000/100', menge: 1 }] } })], k()).buchen.map(b => b.lineItemId), ['l2']);
+});
+
+test('kombiniert: ueber die Herstellernummer gebucht -> der Vermerklauf setzt danach "AB da" mit Liefertermin', () => {
+  const beleg = ab('m1', ['1001'], { liefertermin: '2026-12-12', preise: { positionen: [{ artikel: '3792/297', menge: 1 }] } });
+  const offen = [auftrag('1001', [pos('l1', { sku: 'X-3792-297' }), pos('l2', { sku: 'X-4000-100' })])];
+  assert.deepEqual(plane([beleg], offen).buchen.map(b => b.lineItemId), ['l1']);
+  // Stand nach der Buchung: l1 bestellt (vom Belegdienst, nach der AB), l2 weiter offen.
+  const danach = [auftrag('1001', [pos('l1', { sku: 'X-3792-297', eintrag: { status: 'bestellt', bestelltAm: '2026-12-04T08:00:00.000Z' } }), pos('l2', { sku: 'X-4000-100' })])];
+  const v = planeVermerke({ belege: [beleg], kandidaten: danach, stammdaten: { lieferanten: {} } });
+  assert.deepEqual(v.setzen.map(x => [x.lineItemId, x.art, x.belegId, x.liefertermin]), [['l1', 'ab', 'm1', '2026-12-12']]);
+});
+
+test('Vermerk ueber die Herstellernummer nur bei der AB und nur eindeutig', () => {
+  const zeilen = { preise: { positionen: [{ artikel: '3792/297', menge: 1 }] } };
+  const bestellt = extra => pos('l1', { sku: 'X-3792-297', eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z' }, ...extra });
+  const lauf = (beleg, positionen) => planeVermerke({ belege: [beleg], kandidaten: [auftrag('1001', positionen)], stammdaten: { lieferanten: {} } });
+  // Rechnung und Lieferschein bleiben bei der vollen Artikelnummer (sie loesen Versandbuchungen aus).
+  for (const art of ['rechnung', 'lieferschein']) {
+    const r = lauf({ ...ab('m2', ['1001'], zeilen), art }, [bestellt()]);
+    assert.deepEqual(r.setzen, [], art);
+    assert.match(r.gestoppt[0].grund, /steht nicht auf dem Beleg/);
+  }
+  // Die Zeile passt zu zwei Waren dieses Lieferanten (auch einer noch offenen): kein Vermerk.
+  assert.deepEqual(lauf(ab('m1', ['1001'], zeilen), [bestellt(), pos('l2', { sku: 'Y-3792-297' })]).setzen, []);
+  // "3792/29" ist nicht "3792-297".
+  assert.deepEqual(lauf(ab('m1', ['1001'], { preise: { positionen: [{ artikel: '3792/29', menge: 1 }] } }), [bestellt()]).setzen, []);
 });
