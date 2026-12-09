@@ -4063,3 +4063,21 @@ Bestellung, beschädigte Datei wirft). `kundenBestellungen()` liefert je Zeile `
 nur per POST `/api/kunden/lieferzeit-anfrage` (in der `write`-Liste: Rolle „lesen“ 403). Ergänzen behält den
 ursprünglichen Zeitpunkt, damit die Tage seit der Anfrage weiterzählen. Reine Anzeige, ändert keine Ampel und
 nichts in Shopify.
+
+## Kennzahlen › „WhatsApp-Dolmetscher“ (09.12.2026)
+
+- **Frage:** Kommen die Aufträge der Verkäufer beim Abholer an, und kommen seine Antworten zurück? Die Karte
+  steht auf Kennzahlen (Insights, nur Inhaber) gleich unter dem Systemzustand, weil sie wie dieser nur bei
+  einer Störung Handeln verlangt.
+- **Quellen (nur lesend):** `launchctl list` für den Dienst `net.teppich-paradies.whatsapp-dolmetscher`;
+  `$TP_PRIVAT_DIR/whatsapp/dolmetscher-protokoll.jsonl` (nur die letzten 256 KB, neueste 10 Vorgänge,
+  unlesbare Zeilen werden gezählt und genannt); Vorlagenstatus (`laden_auftrag`, `laden_antwort`) bei Meta
+  über `vorlagenStatus()` mit dem Zugang aus `whatsapp/zugang.json`. Der Zugang bleibt im Server; die Antwort
+  enthält nur Klartext. Der Vorlagenstatus wird 10 Minuten gemerkt (nach einem Fehler 1 Minute) und fehlt bei
+  Fehlern einfach.
+- **Endpunkt:** `GET /api/dolmetscher/stand`, nur Inhaber (`NUR_INHABER`), nicht in der `write`-Liste. Aufbereitung
+  in `docs/ai-dashboard/lib/dolmetscher.mjs`, Darstellung in `ansichten/insights/dolmetscher.mjs`.
+- **Auffällig wird nur:** Dienst nicht geladen oder steht still (rote Zeile), abgelehnte oder abgeschaltete
+  Vorlage (rot), pausierte oder beanstandete Vorlage (bernstein), Vorgang mit Fehler (Grund in Klartext, rot).
+  Ohne Protokoll steht der Leerzustand; lässt sich `launchctl` nicht lesen, steht „nicht feststellbar“ (kein Alarm).
+- **Test:** `tests/dolmetscher-karte.test.mjs` (Aufbereitung, API mit Wegwerf-Ordner, Rollen, Darstellung).
