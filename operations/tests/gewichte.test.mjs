@@ -66,3 +66,7 @@ test('Schreiben: Produkt ohne Antwort beim Vorab-Lesen ergibt Exit 1 und nichts 
   assert.equal(code, 1);
   assert.equal(gesendet.filter(q => /mutation/.test(q)).length, 0);
 });
+
+test('Shop-Tabelle nur mit "Gewicht (kg)" je m² wird gelesen', () => {
+  assert.equal(leseGewicht('Gewicht (kg) 3,2 Stärke (mm) 2.5').gm2, 3200);
+});

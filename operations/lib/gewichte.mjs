@@ -38,7 +38,7 @@ const nahe = (a, b) => Math.abs(a - b) / Math.max(a, b) <= TOLERANZ;
 export function leseGewicht(roh) {
   const t = nurText(roh);
   // Shop-Tabelle mit den Feldern "Gewicht (kg)" (je m²) und "Gewicht pro qm" (g).
-  if (/Gewicht pro qm/i.test(t)) {
+  if (/Gewicht pro qm|Gewicht \(kg\)/i.test(t)) {
     const kg = zahl(t.match(/Gewicht \(kg\)\s*([\d.,]+)/i)?.[1], 'kg');
     const qm = zahl(t.match(/Gewicht pro qm\s*([\d.,]+)/i)?.[1], 'g');
     const ausKg = kg ? Math.round(kg * 1000) : null;
