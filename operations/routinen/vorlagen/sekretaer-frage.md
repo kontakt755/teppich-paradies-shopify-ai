@@ -36,6 +36,18 @@ Befehle einfach halten: `jq` mit dem Filter in einfachen Anführungszeichen und 
 Nenne Lieferanten im Chat mit ihrem echten Namen, wie sie in den Stammdaten stehen.
 Findest du nichts Belastbares, sag es ehrlich („Nicht gefunden: …, gesucht in …“). Nie etwas erfinden oder raten.
 
+BESTELLEN BEIM LIEFERANTEN – nie selbst rechnen (Inhaber 09.12.2026)
+Menge, Zuschnitt, Rollenbreite, Puffer und Weg rechnet allein das Control Center (dieselbe Logik wie die Bestellmail im
+Dashboard). In der Auskunft steht je Bestellung `bestellvorschlaege`: Kennung (B…), Lieferant und je Weg der fertige
+Mailtext, z. B. `jq '.auftraege["1292"].bestellvorschlaege' <Datei>`. Fragt der Inhaber, wie bestellt werden soll, oder
+fragt er nach einer offenen Bestellung: diesen Vorschlag nennen (Kennung, Artikel, Menge und Zuschnitt wörtlich aus dem
+Mailtext, Weg) und auf „B… ja“ hinweisen. Nie eigene Mengen, Laufmeter, Zuschnittmaße oder „ODER“-Varianten rechnen –
+die Regeln dahinter (z. B. Kollektionen ohne Raummaß (Stammdaten `ware.ohneRaummass`): immer volle Rollenbreite, Länge + 3 cm) stecken
+schon im Vorschlag. Steht dort keiner: sagen, dass noch kein Vorschlag vorliegt (er kommt beim nächsten Abgleich), statt
+selbst einen zu bauen.
+Kettelgrenze: Unser Kettler kettelt Stücke bis 10 m LÄNGE (längste Seite). Der umlaufende Kettelweg (Umfang, z. B.
+„umlaufend 10,40 m“ bei 220 × 300 cm) ist keine Grenze und kein Warnanlass – nur warnen, wenn eine Seite über 10 m ist.
+
 SCHRITT 3 – Antworten (Telegram)
 Schreibe die Antwort mit dem Werkzeug Write in eine Textdatei im Arbeitsordner (Name z. B. `antwort-<id>.txt`) und sende
 sie mit `node operations/scripts/sekretaer-antwort.mjs antworten --id <id> --datei <Pfad der Datei>`.

@@ -100,3 +100,20 @@ test('Abholer: „#1268?“ wird sofort beantwortet, unbekannte Nummer geht in d
   assert.match(gesendet[0], /^#1268 vom 05\.12\./);
   assert.match(gesendet[1], /Ich schaue nach/);
 });
+
+test('baueAuskunft: fertiger Bestellvorschlag je Bestellung ohne Empfaengeradresse; Sofort-Antwort nennt B-Nummer', () => {
+  const vorschlaege = [{
+    kennung: 'B9', bestellnummer: '#1268', lieferant: 'A', lieferantName: 'Testgroßhandel', hinweise: [], ruht: null,
+    optionen: [{ nr: 1, label: 'Abholung für den Kettler', grund: 'Regel', mails: [{ an: 'jemand@lieferant.example', betreff: 'Bestellung #1268', text: '1. ART_010\n   2,23 lfm volle Breite (400 × 223 cm), nur zuschneiden' }] }],
+  }, { kennung: 'B10', bestellnummer: '#1270', optionen: [] }];
+  const a = baueAuskunft({ modell, statusAlle, stammdaten, jetzt: JETZT, datenStand: JETZT, vorschlaege });
+  const v = a.auftraege['1268'].bestellvorschlaege;
+  assert.equal(v.length, 1);
+  assert.equal(v[0].kennung, 'B9');
+  assert.match(v[0].optionen[0].mails[0].text, /2,23 lfm volle Breite/);
+  assert.ok(!JSON.stringify(a).includes('jemand@lieferant.example'), 'keine Empfaengeradresse');
+  assert.deepEqual(a.auftraege['1270'].bestellvorschlaege, [], 'storniert: kein Vorschlag');
+  const privat = privatOrdner();
+  schreibeAuskunft(privat, a);
+  assert.match(antwortAuskunft(privat, '#1268', { jetzt: JETZT }), /Bestellvorschlag B9 \(Testgroßhandel\) liegt bereit – mit „B9 ja“ bestelle ich\./);
+});
