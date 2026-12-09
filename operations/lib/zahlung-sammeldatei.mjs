@@ -212,7 +212,10 @@ export function zahlungsartLesen(text) {
   const t = String(text ?? '').replace(/ue(?=berw)/gi, 'ü').replace(/\s+/g, ' ');
   // Bedingte Angebote ("bei Zahlung per Lastschrift …") sagen nichts ueber diese Rechnung.
   // Ebenso Verneinungen ("wird nicht abgebucht", "kein Lastschrifteinzug"): sie sagen keinen Einzug zu.
-  const ohneAngebot = t.replace(/\bbei\s+[^.]{0,60}?lastschrift[^.]*/gi, ' ').replace(/[^.]{0,90}\b(?:nicht|kein|keine|keinen)\b[^.]{0,40}(?:abgebucht|eingezogen|lastschrift|bankeinzug)[^.]*/gi, ' ');
+  const ohneAngebot = t.replace(/\bbei\s+[^.]{0,60}?lastschrift[^.]*/gi, ' ').replace(/[^.]{0,90}\b(?:nicht|kein|keine|keinen)\b[^.]{0,40}(?:abgebucht|eingezogen|lastschrift|bankeinzug)[^.]*/gi, ' ')
+    // Bedingte Hinweise ("sofern Sie uns ein Mandat erteilt haben, wird … eingezogen") sagen den Einzug nicht zu
+    // (Codex-Review #2889): die Rechnung bleibt dann unklar und wird von Hand geprueft.
+    .replace(/[^.]{0,120}\b(?:sofern|falls|wenn|soweit|sollten?|vorausgesetzt|vorbehaltlich|gegebenenfalls|ggf)\b[^.]{0,200}?(?:abgebucht|eingezogen|lastschrift|bankeinzug|buchen\s+wir|ziehen\s+wir)[^.]*/gi, ' ');
   const einzug = EINZUG.test(ohneAngebot), ueberweisen = UEBERWEISEN.test(t);
   return einzug === ueberweisen ? null : einzug ? 'lastschrift' : 'ueberweisung';
 }

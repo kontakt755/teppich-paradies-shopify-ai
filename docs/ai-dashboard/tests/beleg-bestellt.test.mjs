@@ -97,3 +97,18 @@ test('Lieferschein belegt nie vor: ohne Vermerk, gesperrt, Muster, Eigenleistung
   assert.equal(eingangsVorschlag(pos('l1'), null), null);
   assert.equal(eingangsVorschlag(pos('l1'), bestellt({ beschaffung: { wareneingang: { soll: 3, angekommen: 2, verwendbar: 2, einheit: 'stueck' } } })), null);
 });
+
+test('geaenderte AB gleicher Vorgangsnummer: eine in der neuen Fassung entfernte Position wird nicht aus der alten gebucht', () => {
+  const k = () => [auftrag('1001', [pos('l1', { sku: 'X-3792-297' }), pos('l2', { sku: 'X-4000-100' })])];
+  const alt = ab('m1', ['1001'], { refs: { belegnummer: 'KD050/0212' }, preise: { positionen: [{ artikel: '3792/297', menge: 1 }, { artikel: '4000/100', menge: 1 }] } });
+  const neu = ab('m2', ['1001'], { refs: { belegnummer: 'KD050_212' }, datum: '2026-12-04T10:00:00.000Z', preise: { positionen: [{ artikel: '3792/297', menge: 1 }] } });
+  const r = plane([alt, neu], k());
+  assert.deepEqual(r.buchen.map(b => [b.lineItemId, b.belegId]), [['l1', 'm2']]);
+});
+
+test('in Shopify schon erfuellte oder entfallene Position: nie als bestellt geplant', () => {
+  assert.deepEqual(plane([ab('m1', ['1001'])], [auftrag('1001', [pos('l1', { shopifyOffen: false })])]).buchen, []);
+  // Daneben eine noch offene: nur die wird gebucht (die erfuellte zaehlt nicht als zweite Warenposition).
+  const r = plane([ab('m1', ['1001'])], [auftrag('1001', [pos('l1', { shopifyOffen: false }), pos('l2', { shopifyOffen: true })])]);
+  assert.deepEqual(r.buchen.map(b => b.lineItemId), ['l2']);
+});

@@ -33,7 +33,7 @@ function zeilePasst(zeile, p) {
  * Welche offenen Positionen darf der Dienst laut AB als "bestellt" buchen?
  * Nur: AB sicher zugeordnet (Stufe sicher/bestaetigt) zu genau EINER Bestellung, Absender ist Lieferant dieser
  * Bestellung, AB nicht aelter als die Kundenbestellung, kein offener Storno. Position: Ware dieses Lieferanten ohne
- * Schritt, kein Muster, keine Eigenleistung, keine Lagerware, kein laufender automatischer Mailversand
+ * Schritt, kein Muster, keine Eigenleistung, keine Lagerware, in Shopify noch nicht erfuellt oder entfallen, kein laufender automatischer Mailversand
  * (Bestell-Assistent, Musterautomatik), nicht nach dieser AB auf "offen" zurueckgesetzt (das ist die Ruecknahme).
  * Welche Position: nennt die AB lesbare Zeilen, genau die Position, zu der eine Zeile in beide Richtungen eindeutig
  * passt; ohne lesbare Zeilen nur, wenn die Bestellung genau eine Warenposition dieses Lieferanten hat und nur EINE
@@ -62,6 +62,7 @@ export function planeAbBestellt({ belege = [], kandidaten = [] } = {}) {
     }
   }
   const schon = new Set();
+  const neuereFassung = new Set();
   // Neueste zuerst: eine geaenderte Fassung derselben AB gilt vor der alten.
   for (const b of fest.filter(x => x.art === 'ab').sort((x, y) => String(y.datum).localeCompare(String(x.datum)))) {
     const stopp = (orderId, lineItemId, grund) => gestoppt.push({ orderId, lineItemId, belegId: b.id, grund });
@@ -71,7 +72,13 @@ export function planeAbBestellt({ belege = [], kandidaten = [] } = {}) {
     const von = vonWem(b);
     if (!von) { stopp(k.orderId, null, 'Absender ist keinem Lieferanten zugeordnet'); continue; }
     if (!k.lieferanten.includes(von)) { stopp(k.orderId, null, 'Absender liefert für diese Bestellung nichts'); continue; }
-    const ware = (k.positionen || []).filter(p => p.lieferant === von && !p.istMuster && !p.eigenleistung && p.lagerware !== true);
+    // Je Vorgang zaehlt nur die neueste Fassung (Codex-Review #2889): steht eine Position in der geaenderten AB nicht
+    // mehr, darf sie nicht aus der alten Fassung gebucht werden.
+    const fassung = `${k.orderId}|${von}|${nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`}`;
+    if (neuereFassung.has(fassung)) continue;
+    neuereFassung.add(fassung);
+    // In Shopify schon erfuellt oder entfallen (shopifyOffen === false): nichts mehr zu bestellen (Codex-Review #2889).
+    const ware = (k.positionen || []).filter(p => p.lieferant === von && !p.istMuster && !p.eigenleistung && p.lagerware !== true && p.shopifyOffen !== false);
     const offen = ware.filter(p => !p.eintrag?.status && !schon.has(`${k.orderId}|${p.lineItemId}`));
     if (!offen.length) continue;
     const alle = grund => { for (const p of offen) stopp(k.orderId, p.lineItemId, grund); };
