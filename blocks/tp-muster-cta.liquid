@@ -77,6 +77,11 @@
     endcapture
     assign tp_mc_grenze = tp_mc_grenze | strip
   endunless
+  # Der Satz unter dem Knopf (tp-muster-satz) nennt Anzahl und Versandkosten schon: dann keine zweite Hinweiszeile
+  assign tp_mc_satz_folgt = false
+  if tp_mc_anfrage == false and tp_mc_grenze == blank
+    assign tp_mc_satz_folgt = true
+  endif
   # Geschenkgutschein: kein Muster (w-034)
   if product.gift_card?
     assign tp_mc_url = ''
@@ -96,7 +101,7 @@
       {%- else -%}
         {%- if tp_mc_grenze != blank -%}
           <small class="tp-muster-cta__hinweis-{{ tp_mc_id }}">Höchstens 2 Vinyl-Muster je Bestellung, versandkostenfrei</small>
-        {%- elsif block.settings.hinweis != blank -%}
+        {%- elsif block.settings.hinweis != blank and tp_mc_satz_folgt != true -%}
           <small class="tp-muster-cta__hinweis-{{ tp_mc_id }}">{{ block.settings.hinweis | escape }}</small>
         {%- endif -%}
         {%- if product.tags contains 'muster-klebevariante' -%}

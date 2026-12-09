@@ -151,7 +151,9 @@ test('Produktseite: bei 2 Vinyl-Mustern ist der Knopf deaktiviert und erklaert',
 
 test('Produktseite: Teppichboden unveraendert', async () => {
   const html = await cta('');
-  assert.match(html, /Bis zu 2 Farben, versandkostenfrei/);
+  // Der Satz darunter (tp-muster-satz) nennt Anzahl und "versandkostenfrei" schon - keine zweite, fast gleiche Hinweiszeile
+  assert.match(html, /Bis zu zwei Muster je Bestellung kostenlos, versandkostenfrei/);
+  assert.doesNotMatch(html, /Bis zu 2 Farben/);
   assert.doesNotMatch(html, /Vinyl-Muster|data-tp-m|<button|tp-muster-grenze\.js/);
 });
 
