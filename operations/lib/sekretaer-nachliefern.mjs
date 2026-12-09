@@ -58,9 +58,10 @@ const aktive = a => (a?.bestellvorschlaege || []).filter(v => !v.ruht && v.optio
  * @param {object} p
  * @param {(kennung: string) => ({ text: string, gezeigt: () => void, angebot: (start: Date) => void } | null)} [p.zeigen]
  *   Bestellmail-Vorschau zum Vorschlag (Abholer: bestell-assistent.mjs mailVorschau) oder null
+ * @param {() => Date} [p.uhr]  laufende Uhr fuer den Sendebeginn je Nachricht (Abholer: seine `jetzt`-Funktion)
  * @returns {Promise<{ gemeldet: number, abgesagt: number }>}
  */
-export async function nachliefernTakt({ privat, jetzt = new Date(), senden, auskunft = undefined, zeigen = null }) {
+export async function nachliefernTakt({ privat, jetzt = new Date(), senden, auskunft = undefined, zeigen = null, uhr = () => new Date(jetzt) }) {
   const ergebnis = { gemeldet: 0, abgesagt: 0 };
   const offen = lies(privat);
   if (!offen.length) return ergebnis;
@@ -90,7 +91,7 @@ export async function nachliefernTakt({ privat, jetzt = new Date(), senden, ausk
     if (!text) continue;
     // Eine Telegram-Nachricht fasst 4000 Zeichen; passt die Vorschau nicht ganz hinein, lieber nur die Kennung.
     if (vorschau && text.length > 3900) { vorschau = null; text = `Nachgeliefert: Bestellvorschlag ${vorschlaege[0].kennung} für #${e.nummer} liegt jetzt bereit – „${vorschlaege[0].kennung} mail“ zeigt die Mail.`; }
-    const start = new Date(jetzt);
+    const start = uhr(); // je Nachricht neu: frueher in diesem Takt Gesendetes zaehlt nicht zu dieser Vorschau
     await senden(text); // wirft bei Telegram-Fehler: Eintrag bleibt, naechster Takt
     schreibe(privat, lies(privat).filter(x => x.nummer !== e.nummer));
     if (vorschau) { try { vorschau.gezeigt(); vorschau.angebot(start); } catch { /* dann eben „B… ja“ tippen */ } }

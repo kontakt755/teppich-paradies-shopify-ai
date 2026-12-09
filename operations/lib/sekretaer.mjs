@@ -627,6 +627,19 @@ export function leseTelegram(privat, { stat = fs.statSync, lies = fs.readFileSyn
 
 /** Telegram Bot API sendMessage; wirft einen Fehler ohne Token. */
 export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { holen = globalThis.fetch } = {}) {
+  // Gespraechsverlauf und Kurzantwort-Vermerk (sekretaer-verlauf.mjs), fuer jeden Prozess gleich und VOR dem Senden:
+  // sobald Telegram die Nachricht haben koennte, gilt kein „ja“ mehr fuer eine aeltere Vorschau (Codex-Review #2874).
+  // Nur fuer den Chat des Inhabers aus telegram.json (leseTelegram hat den Ordner gemerkt); wirft nie.
+  const ziel = VERLAUF_ZIELE.get(`${token}|${chatId}`);
+  let verlauf = null;
+  if (ziel) { try { verlauf = await import('./sekretaer-verlauf.mjs'); verlauf.nachGesendet(ziel, { text }); } catch { verlauf = null; } }
+  try { return await sendeTelegramRoh({ token, chatId, text, knoepfe }, holen); } catch (e) {
+    if (verlauf) { try { verlauf.nachGesendet(ziel, { text: '[Senden fehlgeschlagen – die Nachricht davor kam vermutlich nicht an]' }); } catch { /* nur Protokoll */ } }
+    throw e;
+  }
+}
+
+async function sendeTelegramRoh({ token, chatId, text, knoepfe }, holen) {
   let antwort;
   try {
     antwort = await holen(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -643,10 +656,6 @@ export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { h
   if (!antwort.ok || j?.ok !== true) {
     throw new Error(`Telegram lehnte ab (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
   }
-  // Gespraechsverlauf und Kurzantwort-Vermerk (sekretaer-verlauf.mjs), fuer jeden Prozess gleich. Nur fuer den Chat des
-  // Inhabers aus telegram.json (leseTelegram hat den Ordner gemerkt); wirft nie.
-  const ziel = VERLAUF_ZIELE.get(`${token}|${chatId}`);
-  if (ziel) { try { (await import('./sekretaer-verlauf.mjs')).nachGesendet(ziel, { text }); } catch { /* nur Protokoll */ } }
 }
 
 /** Token+Chat -> privater Ordner, gefuellt von leseTelegram: sendeTelegram weiss so, wohin der Verlauf gehoert. */

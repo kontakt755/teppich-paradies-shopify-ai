@@ -17,9 +17,12 @@
  *   „Kundennummer bei Lieferant X?“, „Kd-Nr. von Y“            -> Kundennummer aus den Stammdaten
  *   „Was ist offen?“, „Offene Muster“                          -> offene Bestellungen (Ware bzw. Muster)
  *   „Was haben wir noch bestellt bei X?“, „Was kommt noch?“    -> bestellte, noch nicht gelieferte Positionen je Lieferant
+ *                                                                 („… zur Abholung“ geht an die KI: der Warenweg steht hier nicht)
  *   „Neue Bestellungen“, „Schau letzte Bestellungen“           -> die juengsten Bestellungen
  *   „Bestellvorschläge“, „Was kann ich bestellen?“             -> offene Vorschlaege (B…) des Bestell-Assistenten
  *   „Termine“, „Welche Termine stehen an?“                     -> Kundentermine ab heute
+ * Bewusst eng (Gemini-Review 09.12.): „Was steht heute an?“, „Was fehlt noch?“, „Was ist reingekommen?“ meinen oft
+ * Termine, Notizen oder Mails - sie bleiben bei der KI.
  * (Uebersichten seit 09.12.2026: der Inhaber fragte sie taeglich frei und wartete jedes Mal auf die KI.)
  * Alles andere (ohne Treffer, Auskunft aelter als AUSKUNFT_MAX_ALTER_MIN oder Bestelldaten aus Shopify aelter als
  * DATEN_MAX_ALTER_MIN - `datenStand` = Zeit des Exports, nicht der Auskunft; Codex-Review #2817) gibt null zurueck und geht wie bisher an
@@ -160,15 +163,15 @@ export function erkenneAuskunft(text) {
 }
 
 const BEI = String.raw`(?:\s+(?:bei|von|vom)\s+(?:lieferant\s+|dem\s+|der\s+)?(.{2,40}?))?`;
-const FUELL = String.raw`(?:\s+(?:denn|noch|alles|gerade|jetzt|heute))*`;
+const FUELL = String.raw`(?:\s+(?:denn|noch|alles|gerade))*`;
 const UEBERSICHTEN = Object.freeze([
-  ['offen', new RegExp(String.raw`^(?:was ist${FUELL} offen|offene (?:bestellungen|aufträge|auftraege)|was steht${FUELL} an|was liegt${FUELL} an|was muss ich${FUELL} (?:machen|tun|erledigen)|offen)${BEI}$`, 'i')],
+  ['offen', new RegExp(String.raw`^(?:was ist${FUELL} offen|offene (?:bestellungen|aufträge|auftraege)|was ist${FUELL} zu tun bei den bestellungen)${BEI}$`, 'i')],
   ['offenMuster', /^(?:offene muster(?:bestellungen)?|was ist bei (?:den )?mustern (?:noch )?offen|muster offen)$/i],
-  ['bestellt', new RegExp(String.raw`^(?:was (?:ist|haben wir|hab ich|habe ich)${FUELL} bestellt|was kommt${FUELL}(?: an)?|was ist${FUELL} unterwegs|worauf warten wir${FUELL}|was fehlt${FUELL}|bestellt)(?:\s+zu[rm]?\s+abholung)?${BEI}(?:\s+zu[rm]?\s+abholung)?$`, 'i')],
+  ['bestellt', new RegExp(String.raw`^(?:was (?:ist|haben wir|hab ich|habe ich)${FUELL} bestellt|was kommt${FUELL}(?: an)?|was ist${FUELL} unterwegs|worauf warten wir${FUELL})${BEI}$`, 'i')],
   ['bestellt', new RegExp(String.raw`^was (?:ist|haben wir|hab ich|habe ich)${FUELL} (?:bei|von|vom) (?:lieferant |dem |der )?(.{2,40}?)${FUELL} bestellt$`, 'i')],
-  ['neu', /^(?:(?:schau |zeig |zeig mir )?(?:die )?(?:neue[ns]?|letzte[ns]?|neueste[ns]?) bestellungen|gibt es neue bestellungen|was ist (?:neu )?reingekommen|neue aufträge|neue auftraege)$/i],
-  ['vorschlaege', /^(?:bestellvorschl(?:ä|ae)ge|was kann ich bestellen|was ist zu bestellen|was muss (?:noch )?bestellt werden|was soll ich bestellen|vorschl(?:ä|ae)ge)$/i],
-  ['termine', /^(?:termine|kundentermine|welche termine (?:stehen|haben wir)(?: an| diese woche| demnächst| demnaechst)*|was für termine (?:stehen|haben wir)(?: an)?|nächste termine|naechste termine)$/i],
+  ['neu', /^(?:(?:schau |zeig |zeig mir )?(?:die )?(?:neue[ns]?|letzte[ns]?|neueste[ns]?) bestellungen|gibt es neue bestellungen|neue aufträge|neue auftraege)$/i],
+  ['vorschlaege', /^(?:bestellvorschl(?:ä|ae)ge|was kann ich bestellen|was ist zu bestellen|was muss (?:noch )?bestellt werden|was soll ich bestellen)$/i],
+  ['termine', /^(?:termine|kundentermine|welche termine (?:stehen|haben wir)(?: an| demnächst| demnaechst)*|was für termine (?:stehen|haben wir)(?: an)?|nächste termine|naechste termine)$/i],
 ]);
 
 function erkenneUebersicht(t) {

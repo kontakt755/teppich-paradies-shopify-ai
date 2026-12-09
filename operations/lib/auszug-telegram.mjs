@@ -240,9 +240,8 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   // Alles, was rausgeht, steht im Gespraechsverlauf und loescht den Kurzantwort-Vermerk: sendeTelegram erledigt das
   // selbst (fuer alle Prozesse); ein im Test eingesetzter Sender bekommt es hier.
   const senden = async (p, ...rest) => {
-    const r = await sendenRoh(p, ...rest);
     if (sendenRoh !== sendeTelegram) nachGesendet(privat, { text: p?.text, art: 'abholer', jetzt: jetzt() });
-    return r;
+    return sendenRoh(p, ...rest);
   };
   let offset = leseOffset(privat);
   // warten > 0 (Dauerbetrieb): Telegram haelt die Anfrage offen und antwortet, sobald eine Nachricht kommt.
@@ -370,7 +369,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         if (kurz) {
           ergebnis.kurz = (ergebnis.kurz || 0) + 1;
           gehoert += `Verstanden als „${kurz.art === 'mail' ? `${kurz.kennung} ${kurz.aktion}` : kurz.befehl}“.\n`;
-          if (kurz.art === 'bestellung') text = kurz.befehl;
+          if (kurz.art === 'bestellung') {
+            // Nur wenn die Bestellmail JETZT noch genau die gezeigte Fassung ist (Codex-Review #2874: A -> B -> A).
+            let aktuell = null;
+            try { aktuell = ba?.mailVorschau?.(privat, { nr: kurz.nr, option: kurz.option }) || null; } catch { aktuell = null; }
+            if (aktuell?.ok && aktuell.stand && aktuell.stand === kurz.stand && aktuell.befehl === kurz.befehl) text = kurz.befehl;
+            else text = `B${kurz.nr} mail`; // geaendert: die aktuelle Fassung zeigen statt bestellen
+          }
         }
         // „Zeig mir B9“ / „Zeig den Entwurf für 1292“ -> „B9 mail“, ohne KI (sekretaer-auskunft.mjs zeigeBefehl).
         if (!kurz) {
@@ -452,7 +457,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           try { merkeLetzte(privat, { art: 'bestellung', text: bestellText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
           const start = jetzt();
           const gesendet = await antworte(gehoert + bestellText);
-          if (bestellGezeigt.length === 1 && bestellGezeigt[0].befehl && gesendet) merkeAngebot(privat, { art: 'bestellung', nr: bestellGezeigt[0].nr, befehl: bestellGezeigt[0].befehl, start, teile: teile(gehoert + bestellText).length }, jetzt());
+          if (bestellGezeigt.length === 1 && bestellGezeigt[0].befehl && gesendet) merkeAngebot(privat, { art: 'bestellung', nr: bestellGezeigt[0].nr, befehl: bestellGezeigt[0].befehl, stand: bestellGezeigt[0].stand, start, teile: teile(gehoert + bestellText).length }, jetzt());
         } else if ((auskunftText = sofortAuskunft(text)) !== null) {
           // Standardfrage („#1268?“, „Kundennummer bei …?“) sofort aus der Auskunft des Control Centers, ohne KI.
           ergebnis.auskunft = (ergebnis.auskunft || 0) + 1;
@@ -521,12 +526,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   // Nachliefern (sekretaer-nachliefern.mjs): vorgemerkte Bestellungen melden, sobald ihr Bestellvorschlag da ist.
   try {
     const n = await nachliefernTakt({
-      privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }),
+      privat, jetzt: jetzt(), uhr: jetzt, senden: text => senden({ token, chatId, text }),
       // Die Bestellmail gleich mitzeigen (wie „B… mail“): dann reicht danach ein kurzes „ja“.
       zeigen: typeof ba?.mailVorschau === 'function' ? (kennung) => {
         const nr = Number(String(kennung).slice(1));
         const vs = ba.mailVorschau(privat, { nr, option: 1 });
-        return vs.ok && vs.stand && vs.befehl ? { text: vs.text, gezeigt: () => { ba.vorschauGezeigt?.(privat, vs, jetzt()); }, angebot: start => merkeAngebot(privat, { art: 'bestellung', nr, befehl: vs.befehl, start, teile: 1 }, jetzt()) } : null;
+        return vs.ok && vs.stand && vs.befehl ? { text: vs.text, gezeigt: () => { ba.vorschauGezeigt?.(privat, vs, jetzt()); }, angebot: start => merkeAngebot(privat, { art: 'bestellung', nr, befehl: vs.befehl, stand: vs.stand, start, teile: 1 }, jetzt()) } : null;
       } : null,
     });
     if (n.gemeldet || n.abgesagt) ergebnis.nachliefern = n;

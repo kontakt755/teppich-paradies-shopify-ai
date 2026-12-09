@@ -113,7 +113,7 @@ export function kundeAusBestellung(privat, nummer) {
 /** sendeTelegram schreibt den Verlauf selbst; ein eingesetzter Sender (Tests) bekommt es hier. */
 function sender(privat, deps, jetzt) {
   if (!deps.senden) return sendeTelegram;
-  return async (p) => { await deps.senden(p); nachGesendet(privat, { text: p.text, art: 'ki', jetzt: jetzt() }); };
+  return async (p) => { nachGesendet(privat, { text: p.text, art: 'ki', jetzt: jetzt() }); await deps.senden(p); };
 }
 
 /** „M3“ oder „3“ -> 3; sonst Fehler. */

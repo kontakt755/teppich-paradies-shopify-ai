@@ -24,11 +24,29 @@
  *   Fassung lehnt sekretaer-mail.mjs ab. Bestellung: es laeuft der Befehl aus der Vorschau („B9 ja“ / „B9 2“) durch
  *   dieselben Pruefungen wie getippt (nur die gezeigte Fassung, bestell-assistent.mjs).
  * - Nein gibt es nur fuer Mails; bei Bestellungen bleibt es bei „B3 selbst“ / „B3 später“.
+ * - Bestellung: der Vermerk traegt den Fingerabdruck der gezeigten Fassung; der Abholer vergleicht ihn beim „ja“ mit
+ *   der aktuellen Bestellmail und zeigt bei Abweichung die neue Fassung, statt zu bestellen.
+ * - Nur solange der Dashboard-Dienst lebt (`dashboardLebt`), beim Zeigen und beim „ja“.
  * - Der Vermerk gilt einmal: Verbraucht wird er durch atomares Umbenennen - zwei Prozesse koennen ihn nie beide nutzen.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { leseAuskunft } from './sekretaer-auskunft.mjs';
+
+/**
+ * Lebt der Dashboard-Dienst? (Er schreibt die Auskunft alle zwei Minuten.) Nur dann gibt es Kurzantworten: Der externe
+ * Herzschlag-Waechter sendet mit demselben Bot, aber an diesem Verlauf vorbei - und nur, wenn hier etwas steht oder
+ * gerade stand (Codex-Review #2874). Steht das Dashboard beim Zeigen oder beim „ja“, gilt die Kurzantwort nicht.
+ */
+export const DASHBOARD_FRISCH_MIN = 4;
+export function dashboardLebt(privat, jetzt = new Date()) {
+  try {
+    const a = leseAuskunft(privat);
+    const alter = new Date(jetzt).getTime() - Date.parse(a?.stand);
+    return alter >= -60_000 && alter <= DASHBOARD_FRISCH_MIN * 60_000;
+  } catch { return false; }
+}
 
 export const KURZ_MAX_ALTER_MIN = 10;
 export const angebotPfad = privat => path.join(privat, 'sekretaer', 'kurz-angebot.json');
@@ -56,8 +74,9 @@ export function erkenneKurz(text) {
  * @param {object} a  { art: 'mail', nr, id } oder { art: 'bestellung', nr, befehl }, dazu
  *   `start` (Zeit unmittelbar VOR dem Senden des ersten Teils) und `teile` (Zahl der gesendeten Telegram-Nachrichten)
  */
-export function merkeAngebot(privat, a, jetzt = new Date()) {
+export function merkeAngebot(privat, a, jetzt = new Date(), { gesund = dashboardLebt(privat, jetzt) } = {}) {
   try {
+    if (!gesund) { loescheAngebot(privat); return false; }
     const nr = Number(a?.nr);
     const teile = Number(a?.teile ?? 1);
     const start = new Date(a?.start ?? jetzt).getTime();
@@ -65,7 +84,7 @@ export function merkeAngebot(privat, a, jetzt = new Date()) {
     if (!Number.isInteger(nr) || nr < 1 || !Number.isInteger(teile) || teile < 1 || teile > 5 || !(start <= fertig)) return false;
     let eintrag;
     if (a.art === 'mail' && /^[0-9a-f]{8}$/.test(String(a.id))) eintrag = { art: 'mail', nr, id: a.id };
-    else if (a.art === 'bestellung' && new RegExp(`^B${nr} (?:ja|[1-9])$`).test(String(a.befehl))) eintrag = { art: 'bestellung', nr, befehl: a.befehl };
+    else if (a.art === 'bestellung' && new RegExp(`^B${nr} (?:ja|[1-9])$`).test(String(a.befehl)) && typeof a.stand === 'string' && a.stand) eintrag = { art: 'bestellung', nr, befehl: a.befehl, stand: a.stand.slice(0, 200) };
     else return false;
     const datei = angebotPfad(privat);
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
@@ -96,9 +115,10 @@ function leseDatei(datei) {
  * @param {(seit: Date) => number} p.gesendetSeit  Zahl der seit `seit` gesendeten Nachrichten laut Gespraechsverlauf
  * @returns {{ art: 'mail', nr: number, id: string, aktion: 'ja'|'nein', kennung: string } | { art: 'bestellung', befehl: string, kennung: string } | null}
  */
-export function loeseKurz(privat, text, { jetzt = new Date(), geschrieben = jetzt, istAntwort = false, gesendetSeit } = {}) {
+export function loeseKurz(privat, text, { jetzt = new Date(), geschrieben = jetzt, istAntwort = false, gesendetSeit, gesund = undefined } = {}) {
   const kurz = erkenneKurz(text);
   if (!kurz || istAntwort || typeof gesendetSeit !== 'function') return null;
+  if (!(gesund === undefined ? dashboardLebt(privat, jetzt) : gesund)) return null;
   const a = leseDatei(angebotPfad(privat));
   if (!a) return null;
   const fertig = Date.parse(a.zeit);
@@ -116,7 +136,8 @@ export function loeseKurz(privat, text, { jetzt = new Date(), geschrieben = jetz
   try { fs.renameSync(angebotPfad(privat), genommen); } catch { return null; }
   const b = leseDatei(genommen);
   try { fs.rmSync(genommen, { force: true }); } catch { /* Rest */ }
-  if (!b || b.zeit !== a.zeit || b.start !== a.start || b.nr !== a.nr || b.art !== a.art || (b.id ?? null) !== (a.id ?? null) || (b.befehl ?? null) !== (a.befehl ?? null)) return null;
+  if (!b || b.zeit !== a.zeit || b.start !== a.start || b.nr !== a.nr || b.art !== a.art || (b.id ?? null) !== (a.id ?? null) || (b.befehl ?? null) !== (a.befehl ?? null) || (b.stand ?? null) !== (a.stand ?? null)) return null;
   if (a.art === 'mail') return { art: 'mail', nr: a.nr, id: a.id, aktion: kurz.antwort, kennung: `M${a.nr}` };
-  return { art: 'bestellung', befehl: a.befehl, kennung: `B${a.nr}` };
+  const wahl = a.befehl.split(' ')[1];
+  return { art: 'bestellung', nr: a.nr, befehl: a.befehl, option: wahl === 'ja' ? 1 : Number(wahl), stand: a.stand, kennung: `B${a.nr}` };
 }

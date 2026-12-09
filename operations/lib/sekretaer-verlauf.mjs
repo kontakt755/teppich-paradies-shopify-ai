@@ -37,7 +37,9 @@ export function merkeVerlauf(privat, { richtung, art = null, text, jetzt = new D
   try {
     // Geschwaerzt wie jede Telegram-Antwort (Anschrift, Telefon, Mail-Adresse, IBAN, Preise): das Protokoll liegt
     // 30 Tage und geht in Auszuegen an die KI - was dort nicht stehen muss, steht dort nicht (Codex-Review 09.12.).
-    const t = schwaerzen(String(text ?? '').trim()).text.slice(0, MAX_TEXT_ZEICHEN);
+    const roh = String(text ?? '').trim();
+    // Bleibt nach dem Schwaerzen nichts uebrig, zaehlt die Nachricht trotzdem (die Kurzantwort zaehlt Gesendetes).
+    const t = (schwaerzen(roh).text.trim() || (roh ? '[geschwärzt]' : '')).slice(0, MAX_TEXT_ZEICHEN);
     if (!privat || !t || !['ein', 'aus'].includes(richtung)) return false;
     const zeit = new Date(jetzt);
     fs.mkdirSync(verlaufDir(privat), { recursive: true, mode: 0o700 });

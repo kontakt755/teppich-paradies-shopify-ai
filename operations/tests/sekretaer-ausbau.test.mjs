@@ -8,7 +8,7 @@ import { erkenneKurz, merkeAngebot, loeseKurz, angebotPfad } from '../lib/sekret
 import { legeVorschlagAn, entscheidungenDir } from '../lib/sekretaer-mail.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 import { merkeNachliefern, nachliefernTakt, offeneNachlieferungen } from '../lib/sekretaer-nachliefern.mjs';
-import { erkenneAuskunft, antwortAuskunft, zeigeBefehl } from '../lib/sekretaer-auskunft.mjs';
+import { erkenneAuskunft, antwortAuskunft, zeigeBefehl, schreibeAuskunft } from '../lib/sekretaer-auskunft.mjs';
 import { auszugAbholen } from '../lib/auszug-telegram.mjs';
 import { main as antwortMain } from '../scripts/sekretaer-antwort.mjs';
 import { frageEinreihen } from '../lib/sekretaer-fragen.mjs';
@@ -27,6 +27,9 @@ test('Verlauf: schreiben, lesen, privat (600/700), nie ein Fehler', () => {
   assert.equal(merkeVerlauf(privat, { richtung: 'aus', art: 'ki', text: 'Antwort A', jetzt: vor(9) }), true);
   assert.equal(merkeVerlauf(privat, { richtung: 'quer', text: 'x', jetzt: JETZT }), false);
   assert.equal(merkeVerlauf(privat, { richtung: 'ein', text: '   ', jetzt: JETZT }), false);
+  const p2 = privatOrdner();
+  assert.equal(merkeVerlauf(p2, { richtung: 'aus', text: 'kunde@example.org', jetzt: JETZT }), true, 'ganz geschwärzt zählt trotzdem');
+  assert.equal(gesendetSeit(p2, vor(1), JETZT), 1);
   assert.equal(merkeVerlauf('/dev/null/geht-nicht', { richtung: 'ein', text: 'x', jetzt: JETZT }), false);
   const liste = leseVerlauf(privat, { seit: vor(60), bis: JETZT });
   assert.deepEqual(liste.map(e => [e.richtung, e.art, e.text]), [['ein', 'frage', 'Was ist mit 1292?'], ['aus', 'ki', 'Antwort A']]);
@@ -78,41 +81,45 @@ test('Kurzantwort: nur ganze kurze Nachricht, nie mit Zusatz oder Frage', () => 
 test('Kurzantwort: Bezug nur aus dem festen Vermerk – frisch, nach der Vorschau geschrieben, genau ihre Teile gesendet, einmal gültig', () => {
   const privat = privatOrdner();
   const seit = s => gesendetSeit(privat, s, JETZT);
-  const frag = (t, o = {}) => loeseKurz(privat, t, { jetzt: JETZT, gesendetSeit: seit, ...o });
+  const G = { gesund: true };
+  const frag = (t, o = {}) => loeseKurz(privat, t, { jetzt: JETZT, gesendetSeit: seit, gesund: true, ...o });
   // Vorschau M3: Senden begann vor 5 Minuten, eine Nachricht.
-  const zeige = (a = { art: 'mail', nr: 3, id: 'abcd1234' }, min = 5) => { nachGesendet(privat, { text: 'Vorschau', jetzt: vor(min) }); return merkeAngebot(privat, { ...a, start: vor(min), teile: 1 }, vor(min)); };
+  const zeige = (a = { art: 'mail', nr: 3, id: 'abcd1234' }, min = 5) => { nachGesendet(privat, { text: 'Vorschau', jetzt: vor(min) }); return merkeAngebot(privat, { ...a, start: vor(min), teile: 1 }, vor(min), G); };
   assert.equal(frag('ja'), null, 'ohne Vermerk');
-  assert.equal(merkeAngebot(privat, { art: 'mail', nr: 3, id: 'kaputt' }, vor(5)), false);
-  assert.equal(merkeAngebot(privat, { art: 'bestellung', nr: 9, befehl: 'B7 ja' }, vor(5)), false, 'Befehl muss zur Nummer passen');
+  assert.equal(merkeAngebot(privat, { art: 'mail', nr: 3, id: 'kaputt' }, vor(5), G), false);
+  assert.equal(merkeAngebot(privat, { art: 'mail', nr: 3, id: 'abcd1234' }, vor(5)), false, 'Dashboard steht (keine Auskunft): kein Vermerk');
+  assert.equal(merkeAngebot(privat, { art: 'bestellung', nr: 9, befehl: 'B9 ja' }, vor(5), G), false, 'Bestellung ohne Fassung');
+  assert.equal(merkeAngebot(privat, { art: 'bestellung', nr: 9, befehl: 'B7 ja', stand: 's' }, vor(5), G), false, 'Befehl muss zur Nummer passen');
   assert.equal(zeige(), true);
   assert.equal(fs.statSync(angebotPfad(privat)).mode & 0o777, 0o600);
   assert.equal(frag('bestell'), null, 'bestellen passt nicht zu einer Mail');
   assert.equal(frag('ja', { geschrieben: vor(6) }), null, 'vor der Vorschau geschrieben');
   assert.equal(frag('ja', { geschrieben: vor(5) }), null, 'in derselben Sekunde');
   assert.equal(frag('ja', { istAntwort: true }), null, 'Telegram-Antworten: nie');
-  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT }), null, 'ohne Zählung aus dem Verlauf: nie');
-  assert.equal(loeseKurz(privat, 'ja', { jetzt: new Date(JETZT.getTime() + 20 * 60_000), gesendetSeit: seit }), null, 'zu alt');
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT, gesund: true }), null, 'ohne Zählung aus dem Verlauf: nie');
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT, gesendetSeit: seit }), null, 'Dashboard steht: nie');
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: new Date(JETZT.getTime() + 20 * 60_000), gesendetSeit: seit, gesund: true }), null, 'zu alt');
   assert.deepEqual(frag('Sende du es'), { art: 'mail', nr: 3, id: 'abcd1234', aktion: 'ja', kennung: 'M3' });
   assert.equal(frag('ja'), null, 'der Vermerk gilt nur einmal');
   // Eine weitere gesendete Nachricht – auch wenn der Vermerk danach (wieder) gesetzt wird – macht ihn ungültig.
   const p2 = privatOrdner();
   nachGesendet(p2, { text: 'Vorschau', jetzt: vor(5) });
   nachGesendet(p2, { text: 'Bericht eines anderen Prozesses', jetzt: vor(5) });
-  merkeAngebot(p2, { art: 'mail', nr: 3, id: 'abcd1234', start: vor(5), teile: 1 }, vor(5));
-  assert.equal(loeseKurz(p2, 'ja', { jetzt: JETZT, gesendetSeit: s => gesendetSeit(p2, s, JETZT) }), null, 'fremde Nachricht zwischen Senden und Vermerken');
+  merkeAngebot(p2, { art: 'mail', nr: 3, id: 'abcd1234', start: vor(5), teile: 1 }, vor(5), G);
+  assert.equal(loeseKurz(p2, 'ja', { jetzt: JETZT, gesund: true, gesendetSeit: s => gesendetSeit(p2, s, JETZT) }), null, 'fremde Nachricht zwischen Senden und Vermerken');
   // Fehlt der Verlaufseintrag der Vorschau (Schreibfehler), gilt sie auch nicht.
   const p3 = privatOrdner();
-  merkeAngebot(p3, { art: 'mail', nr: 3, id: 'abcd1234', start: vor(5), teile: 1 }, vor(5));
-  assert.equal(loeseKurz(p3, 'ja', { jetzt: JETZT, gesendetSeit: s => gesendetSeit(p3, s, JETZT) }), null);
+  merkeAngebot(p3, { art: 'mail', nr: 3, id: 'abcd1234', start: vor(5), teile: 1 }, vor(5), G);
+  assert.equal(loeseKurz(p3, 'ja', { jetzt: JETZT, gesund: true, gesendetSeit: s => gesendetSeit(p3, s, JETZT) }), null);
   // Nein und Bestellung.
   const p4 = privatOrdner();
-  const f4 = (t) => loeseKurz(p4, t, { jetzt: JETZT, gesendetSeit: s => gesendetSeit(p4, s, JETZT) });
+  const f4 = (t) => loeseKurz(p4, t, { jetzt: JETZT, gesund: true, gesendetSeit: s => gesendetSeit(p4, s, JETZT) });
   nachGesendet(p4, { text: 'Vorschau Teil 1', jetzt: vor(3) });
   nachGesendet(p4, { text: 'Vorschau Teil 2', jetzt: vor(3) });
-  merkeAngebot(p4, { art: 'bestellung', nr: 9, befehl: 'B9 2', start: vor(3), teile: 2 }, vor(3));
+  merkeAngebot(p4, { art: 'bestellung', nr: 9, befehl: 'B9 2', stand: 'fp-1', start: vor(3), teile: 2 }, vor(3), G);
   assert.equal(f4('sende du es'), null, 'senden passt nicht zu einer Bestellung');
   assert.equal(f4('nein'), null, 'Nein gibt es nur für Mails');
-  assert.deepEqual(f4('bestell'), { art: 'bestellung', befehl: 'B9 2', kennung: 'B9' });
+  assert.deepEqual(f4('bestell'), { art: 'bestellung', nr: 9, befehl: 'B9 2', option: 2, stand: 'fp-1', kennung: 'B9' });
 });
 
 test('sendeTelegram: schreibt für jeden Prozess den Verlauf und löscht den Kurz-Vermerk – nur für den Chat aus telegram.json', async () => {
@@ -121,7 +128,7 @@ test('sendeTelegram: schreibt für jeden Prozess den Verlauf und löscht den Kur
   fs.writeFileSync(path.join(privat, 'sekretaer', 'telegram.json'), JSON.stringify({ token: 'tok-verlauf-test', chatId: 4711 }), { mode: 0o600 });
   const t = leseTelegram(privat);
   assert.equal(t.ok, true);
-  merkeAngebot(privat, { art: 'mail', nr: 3, id: 'abcd1234' }, new Date());
+  merkeAngebot(privat, { art: 'mail', nr: 3, id: 'abcd1234' }, new Date(), { gesund: true });
   const holen = async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) });
   await sendeTelegram({ token: t.token, chatId: 999, text: 'fremder Chat' }, { holen });
   assert.equal(fs.existsSync(angebotPfad(privat)), true, 'anderer Chat: nichts');
@@ -151,13 +158,14 @@ test('Sofort-Übersichten: erkannt werden nur ganze Standardfragen', () => {
   assert.deepEqual(erkenneAuskunft('Was ist offen?'), { art: 'offen' });
   assert.deepEqual(erkenneAuskunft('was ist noch offen bei Testgroßhandel'), { art: 'offen', lieferant: 'Testgroßhandel' });
   assert.deepEqual(erkenneAuskunft('Offene Muster'), { art: 'offenMuster' });
-  assert.deepEqual(erkenneAuskunft('Was haben wir noch bestellt zu Abholung bei Testgroßhandel'), { art: 'bestellt', lieferant: 'Testgroßhandel' });
+  assert.equal(erkenneAuskunft('Was haben wir noch bestellt zu Abholung bei Testgroßhandel'), null, 'Warenweg kennt nur die KI');
+  assert.deepEqual(erkenneAuskunft('Was haben wir noch bestellt bei Testgroßhandel'), { art: 'bestellt', lieferant: 'Testgroßhandel' });
   assert.deepEqual(erkenneAuskunft('Was haben wir noch bei Lieferant Testgroßhandel bestellt?'), { art: 'bestellt', lieferant: 'Testgroßhandel' });
   assert.deepEqual(erkenneAuskunft('Was kommt noch?'), { art: 'bestellt' });
   assert.deepEqual(erkenneAuskunft('Schau letzte Bestellungen'), { art: 'neu' });
   assert.deepEqual(erkenneAuskunft('Bestellvorschläge'), { art: 'vorschlaege' });
   assert.deepEqual(erkenneAuskunft('Welche Termine stehen an?'), { art: 'termine' });
-  for (const t of ['Räume auf und schau letzte Bestellungen', 'Was ist offen und was kostet das', 'Was ist mit dem offenen Angebot von Kunde Test passiert?']) assert.equal(erkenneAuskunft(t), null, t);
+  for (const t of ['Was steht heute an?', 'Was fehlt noch?', 'Was ist reingekommen?', 'Vorschläge', 'Was kommt heute an?', 'Welche Termine stehen diese Woche an?', 'Räume auf und schau letzte Bestellungen', 'Was ist offen und was kostet das', 'Was ist mit dem offenen Angebot von Kunde Test passiert?']) assert.equal(erkenneAuskunft(t), null, t);
 });
 
 test('Sofort-Übersichten: Inhalt aus der Auskunft, ohne Storniertes, Muster getrennt', () => {
@@ -261,6 +269,7 @@ test('Abholer: „Sende du es“ nach „M1“ (Vorschau) legt die Freigabe gena
   assert.equal(e.r.kurz, undefined);
   const privat = privatOrdner();
   const v = legeVorschlagAn(privat, { an: 'kunde@example.org', anzeige: 'Herr Test', quelle: 'bestellung', ziel: 'bestellung:1290', betreff: 'Ihre Bestellung', text: 'Guten Tag,\n\ndie Ware ist da.\n\nMit freundlichen Grüßen\nTeppich Paradies' }, { jetzt: vor(30) });
+  schreibeAuskunft(privat, auskunft(JETZT)); // Dashboard lebt
   // 1. Lauf: „M1“ zeigt die Vorschau (Sendezeit = JETZT). 2. Lauf: „Sende du es“, eine Minute später geschrieben.
   e = await abholer(privat, [v.kennung]);
   assert.match(e.gesendet[0], /^Mail-Vorschlag M1 an Herr Test/);
