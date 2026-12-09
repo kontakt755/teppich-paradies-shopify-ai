@@ -54,7 +54,13 @@
     <p style="margin:0 0 8px;">Für diese Sendung gibt es keine Online-Sendungsverfolgung. Bei Fragen zum Liefertermin rufen Sie uns an: 03301 573 37 20.</p>
   {%- endif -%}
 
-  {%- if tp_v_spedition -%}
+  {%- comment -%} GEL Express ruft vor der Zustellung an (Depot-Avis) - Wortlaut vom Inhaber freigegeben am 09.12.2026. {%- endcomment -%}
+  {%- if fulfillment.tracking_company == 'GEL' -%}
+    <div style="margin:12px 0 16px;padding:12px 14px;background:#f2f1ef;border-radius:6px;">
+      <p style="margin:0 0 6px;font-weight:bold;">Lieferung per Spedition</p>
+      <p style="margin:0;">Ihre Ware kommt mit der Spedition GEL Express. Sobald die Sendung im Zustelldepot in Ihrer Nähe ist, ruft GEL Sie an und stimmt den Liefertermin mit Ihnen ab – bitte achten Sie auf Anrufe unter der Telefonnummer aus Ihrer Bestellung. Über „Sendung verfolgen“ sehen Sie jederzeit, wo Ihre Sendung gerade ist. Die Lieferung erfolgt frei Bordsteinkante; bitte planen Sie eine zweite Person zum Tragen ein.</p>
+    </div>
+  {%- elsif tp_v_spedition -%}
     <div style="margin:12px 0 16px;padding:12px 14px;background:#f2f1ef;border-radius:6px;">
       <p style="margin:0 0 6px;font-weight:bold;">Lieferung per Spedition</p>
       <p style="margin:0;">Rollenware und Paletten kommen per Spedition. Die Spedition meldet sich telefonisch zur Terminabstimmung. Die Lieferung erfolgt frei Bordsteinkante; bitte planen Sie eine zweite Person zum Tragen ein.</p>
