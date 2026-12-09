@@ -774,6 +774,18 @@ function ausShopwache(quellen, jetzt) {
       knopf: { text: 'Prüfen', href: '#/shopwache' },
     }];
   }
+  // Bot-Pruefung: eine zuvor bestaetigte Stoerung gilt weiter, bis eine Nachpruefung gruen ist.
+  if (d.ampel === 'gesperrt') {
+    const offen = (d.befunde || []).filter(b => b.unbestaetigt && (b.art === 'kritisch' || b.art === 'warnung'));
+    if (!offen.length) return [];
+    const kritisch = offen.some(b => b.art === 'kritisch');
+    return [{
+      id: 'shopwache', art: 'shopwache', bereich: 'website', ton: kritisch ? 'crit' : 'warn', alterTage: tageSeit(d.stoerungStand || d.geprueftAm, jetzt),
+      titel: kritisch ? 'Shop-Kontrolle: Störung offen, Nachprüfung blockiert' : 'Shop-Kontrolle: Auffälligkeit offen, Nachprüfung blockiert',
+      kontext: [offen[0].titel, offen.length > 1 ? `+${offen.length - 1} weitere` : null, 'Bot-Prüfung von Shopify, später nochmal'].filter(Boolean).join(' · '),
+      knopf: { text: 'Prüfen', href: '#/shopwache' },
+    }];
+  }
   if (!['rot', 'gelb'].includes(d.ampel)) return [];
   const befunde = d.befunde || [];
   return [{

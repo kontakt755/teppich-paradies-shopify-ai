@@ -943,3 +943,22 @@ test('Chip Büro (w-234): Laden + Website + Büro = Alles, die Sicht zeigt nur B
   assert.equal(buero.length, z.buero, 'Chip-Zahl = Listenlaenge');
   assert.ok(buero.every(t => t.bereich === 'buero'));
 });
+
+test('Shop-Wache: rot -> gesperrt -> gruen - Stoerung bleibt Problem, blockierte Nachpruefung getrennt', () => {
+  const rot = { verfuegbar: true, ampel: 'rot', geprueftAm: vorTagen(0), befunde: [{ art: 'kritisch', titel: 'Warenkorb nicht erreichbar' }] };
+  const gesperrt = { verfuegbar: true, ampel: 'gesperrt', geprueftAm: vorTagen(0), nachpruefungBlockiert: true, befunde: [
+    { art: 'kritisch', titel: 'Warenkorb nicht erreichbar', unbestaetigt: true },
+    { art: 'gesperrt', titel: 'Startseite: Bot-Prüfung von Shopify, später nochmal' },
+  ] };
+  const finde = (sw) => leiteTodosAb({ shopwache: sw }, { sicht: 'website', jetzt: JETZT }).filter(t => t.art === 'shopwache');
+  assert.equal(finde(rot)[0].ton, 'crit');
+  const mitte = finde(gesperrt);
+  assert.equal(mitte.length, 1);
+  assert.equal(mitte[0].ton, 'crit');
+  assert.match(mitte[0].titel, /Nachprüfung blockiert/);
+  assert.match(mitte[0].kontext, /Warenkorb nicht erreichbar/);
+  assert.match(mitte[0].kontext, /Bot-Prüfung/);
+  // nur Bot-Pruefung ohne alte Stoerung: kein Problem
+  assert.equal(finde({ verfuegbar: true, ampel: 'gesperrt', geprueftAm: vorTagen(0), befunde: [{ art: 'gesperrt', titel: 'x' }] }).length, 0);
+  assert.equal(finde({ verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [] }).length, 0);
+});
