@@ -346,7 +346,11 @@ export function ordneZu(beleg, kandidaten = [], { abgelehnt = [] } = {}) {
   // Seit 04.12.2026 auch die Nummer im Text des Beleg-PDF (refs.pdfNummern, operations/scripts/lieferbelege.mjs):
   // der Lieferant druckt dort unsere Bestellnummer als Kommission. Dieselbe Strenge - jede Nummer muss eine
   // Bestellung mit Ware dieses hinterlegten Lieferanten sein, sonst bleibt es ein Vorschlag.
-  const feste = [...new Set([...(refs.betreffNummern || []), ...(refs.anhangNummern || []), ...(refs.archivNummern || []), ...(refs.pdfNummern || [])])];
+  const alleFesten = [...new Set([...(refs.betreffNummern || []), ...(refs.anhangNummern || []), ...(refs.archivNummern || []), ...(refs.pdfNummern || [])])];
+  // Lieferant A kuerzt den Anhangsnamen ("… #129.pdf" zur AB "#1292", 09.12.2026): eine Anhangsnummer, mit der eine
+  // andere feste Nummer beginnt, ist nur deren abgeschnittener Anfang und keine zweite Bestellung.
+  const anhang = new Set(refs.anhangNummern || []);
+  const feste = alleFesten.filter(n => !(anhang.has(n) && alleFesten.some(m => m !== n && m.startsWith(n))));
   const ort = refs.betreffNummern?.length ? 'im Betreff' : (refs.anhangNummern?.length ? 'im Anhangsnamen' : (refs.archivNummern?.length ? 'in der Rechnungsdatei' : 'im Beleg-PDF'));
   if (feste.length) {
     const treffer = nachNummer(feste);

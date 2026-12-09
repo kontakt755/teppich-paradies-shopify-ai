@@ -55,7 +55,7 @@
 # --sendungswaechter richtet net.teppich-paradies.sendungswaechter ein: Mo-Sa 9:15 und 15:15 prueft er ohne KI, ob verschickte
 # GLS-/GEL-Sendungen angekommen sind (operations/scripts/sendungswaechter.mjs). Kein Abruf bei GLS, bei GEL nur mit Schalter. Meldet erst mit dem
 # Schalter ~/teppich-paradies-analyse/versandkosten/sendungswaechter.json {"melden": true}. Plist zeigt auf ~/tp-dashboard.
-# --kettel-whatsapp richtet net.teppich-paradies.kettel-whatsapp ein: Mo-Sa 7:30, 11:30, 15:30 bekommen Abholer und
+# --kettel-whatsapp richtet net.teppich-paradies.kettel-whatsapp ein: Mo-Sa 7:45-17:45 alle 2 Std. (nach dem Postfach-Lauf) bekommen Abholer und
 # Kettler die freigegebenen WhatsApp-Vorlagen, sobald die AB einen Abholtag nennt (operations/scripts/kettel-whatsapp.mjs).
 # Ohne KI. Zugang selbst anlegen: ~/teppich-paradies-analyse/whatsapp/zugang.json (chmod 600). Plist zeigt auf ~/tp-dashboard.
 # --whatsapp-dolmetscher richtet net.teppich-paradies.whatsapp-dolmetscher ein: dauernd, holt alle 5 s die Webhooks beim
@@ -434,12 +434,12 @@ sendungswaechter_einrichten() {
 }
 
 kettel_whatsapp_einrichten() {
-  schritt "Kettel-Nachrichten per WhatsApp, Mo-Sa 7:30, 11:30, 15:30 (${KETTEL_WHATSAPP_LABEL})"
+  schritt "Kettel-Nachrichten per WhatsApp, Mo-Sa 7:45-17:45 alle 2 Std. (${KETTEL_WHATSAPP_LABEL})"
   if [[ ! -f "${HOME}/teppich-paradies-analyse/whatsapp/zugang.json" ]]; then
     fehlt "Zugang fehlt: ~/teppich-paradies-analyse/whatsapp/zugang.json (chmod 600) - der Dienst meldet bis dahin nur wartet-zugang."
   fi
   vorlage_einrichten "${KETTEL_WHATSAPP_LABEL}" || return 1
-  ok "Eingerichtet: Mo-Sa 7:30, 11:30, 15:30; ohne KI, je Auftrag und Abholtag einmal."
+  ok "Eingerichtet: Mo-Sa 7:45-17:45 alle 2 Std.; ohne KI, je Auftrag und Abholtag einmal."
   hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/kettel-whatsapp.mjs (Trockenlauf)"
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-kettel-whatsapp.log"
 }

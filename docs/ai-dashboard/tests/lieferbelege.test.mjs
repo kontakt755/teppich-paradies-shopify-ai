@@ -105,6 +105,17 @@ test('ordneZu: sicher nur mit Nummer im Betreff UND passendem Lieferanten', () =
   assert.equal(ordneZu(beleg('AB 4711', { text: 'zu Ihrer Bestellung #9001' }), KANDIDATEN).stufe, 'vorschlag', 'Nummer nur im Text');
 });
 
+test('ordneZu: gekuerzter Anhangsname (#900 statt #9001) macht die Nummer im Betreff nicht unsicher', () => {
+  // Lieferant A kuerzt den Dateinamen ("… #129.pdf" zur AB "#1292", Fall 09.12.2026).
+  const b = { ...beleg('AB TP050/0379 #9001'), refs: { ...referenzen({ betreff: 'AB TP050/0379 #9001' }), anhangNummern: ['#900'] } };
+  const z = ordneZu(b, KANDIDATEN);
+  assert.equal(z.stufe, 'sicher');
+  assert.deepEqual(z.orderIds, ['gid://shopify/Order/9001']);
+  // Eine echte zweite Nummer im Anhang (kein Anfang einer anderen) bleibt ein Widerspruch.
+  const fremd = { ...beleg('AB TP050/0379 #9001'), refs: { ...referenzen({ betreff: 'AB TP050/0379 #9001' }), anhangNummern: ['#9003'] } };
+  assert.equal(ordneZu(fremd, KANDIDATEN).stufe, 'vorschlag');
+});
+
 test('ordneZu: Name nur als Vorschlag, mehrdeutige Nachnamen nur mit Vorname, Zeitfenster', () => {
   const name = ordneZu(beleg('Auftragsbestätigung 4711 Kommission Beispiel'), KANDIDATEN);
   assert.equal(name.stufe, 'vorschlag');
