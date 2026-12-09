@@ -153,7 +153,7 @@ test('Ablauf: Auftrag an Kadir (Vorlage ohne Fenster), Bestaetigung an den Verka
   assert.equal(e1.ok, true); assert.equal(e1.weg, 'vorlage');
   assert.deepEqual(meta.gesendet.map(g => [g.an, g.typ, g.vorlage]), [[KADIR, 'template', 'laden_auftrag'], [PAUL, 'text', undefined]]);
   assert.equal(meta.gesendet[0].params[1], 'Paul');
-  assert.match(meta.gesendet[1].text, /An Kadir gesendet/);
+  assert.match(meta.gesendet[1].text, /An Kadir gesendet/); assert.match(meta.gesendet[1].text, /Danke![\s\S]*Merhaba Kadir[\s\S]*Teşekkürler!/);
   // Kadir antwortet: Fenster zu Paul ist offen (er hat gerade geschrieben) -> freier Text.
   const antwort = nachrichtenAus(webhook(KADIR, 'tamam yarin'))[0];
   const e2 = await verarbeite(antwort, { zugang, zustand, rollen, uebersetzen: uebersetzenAttrappe, fetchFn: meta.fetchFn, jetzt: jetzt + 60e3 });

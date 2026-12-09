@@ -87,7 +87,7 @@ export async function verarbeite(n, { zugang, zustand, rollen, uebersetzen = ueb
     const s = await sendeMitFenster({ zugang, zustand, an: rollen.abholer.nummer, text: textAnAbholer(daten), vorlage: VORLAGE_AUFTRAG, params: vorlageAuftragParams(daten), jetzt, fetchFn });
     if (s.ok) {
       zustand.auftraege.push({ nachricht: n.id, verkaeufer: e.verkaeufer.name, verkaeuferNummer: e.verkaeufer.nummer, abholer: rollen.abholer.nummer, gesendetId: s.id, zeit: jetzt });
-      await sendeText({ zugang, an: e.verkaeufer.nummer, text: `An ${abholerName} gesendet:\n${u.de}`, fetchFn });
+      await sendeText({ zugang, an: e.verkaeufer.nummer, text: `An ${abholerName} gesendet:\n\n${textAnAbholer(daten)}`, fetchFn });
     } else {
       await sendeText({ zugang, an: e.verkaeufer.nummer, text: `Nachricht an ${abholerName} ging NICHT raus (${s.fehler}). Bitte direkt schreiben.`, fetchFn });
     }
