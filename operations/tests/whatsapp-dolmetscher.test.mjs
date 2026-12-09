@@ -106,9 +106,10 @@ test('Texte: bitte und Danke in beiden Sprachen, Absender genannt; Vorlagenparam
   const t = textAnAbholer(d);
   assert.match(t, /Nachricht von Paul/); assert.match(t, /Danke!/); assert.match(t, /Paul'dan mesaj/); assert.match(t, /Teşekkürler!/);
   const p = vorlageAuftragParams({ ...d, de: 'a\nb' });
-  assert.equal(p.length, 5); assert.ok(p.every(x => !/\n/.test(x)));
-  assert.equal(VORLAGEN.laden_auftrag.beispiel.length, 5);
-  assert.equal(Math.max(...VORLAGEN.laden_auftrag.text.match(/\{\{(\d)\}\}/g).map(x => Number(x[2]))), 5);
+  assert.equal(p.length, 4); assert.ok(p.every(x => !/\n/.test(x)));
+  assert.equal(VORLAGEN.laden_auftrag.beispiel.length, 4);
+  assert.equal(Math.max(...VORLAGEN.laden_auftrag.text.match(/\{\{(\d)\}\}/g).map(x => Number(x[2]))), 4);
+  const ph = VORLAGEN.laden_auftrag.text.match(/\{\{\d\}\}/g); assert.equal(new Set(ph).size, ph.length);
   assert.match(textAnVerkaeufer({ abholerName: 'Kadir', de: 'Ok, um 9.', sprache: 'tr', original: 'tamam 9da' }), /aus dem Türkisch übersetzt[\s\S]*Original: tamam 9da/);
   assert.doesNotMatch(textAnVerkaeufer({ abholerName: 'Kadir', de: 'Ok', sprache: 'de', original: 'ok' }), /Original/);
 });

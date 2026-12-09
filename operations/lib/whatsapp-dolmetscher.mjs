@@ -261,7 +261,7 @@ export function textAnAbholer({ abholerName, verkaeufer, de, tr }) {
 
 /** Parameter der Vorlage laden_auftrag (Meta: keine Zeilenumbrueche in Platzhaltern). */
 export const vorlageAuftragParams = ({ abholerName, verkaeufer, de, tr }) =>
-  [abholerName, verkaeufer, einzeilig(de).replace(/\n/g, ' '), trVon(verkaeufer), einzeilig(tr).replace(/\n/g, ' ')];
+  [abholerName, verkaeufer, einzeilig(de).replace(/\n/g, ' '), einzeilig(tr).replace(/\n/g, ' ')];
 
 const SPRACHE = { tr: 'Türkisch', bg: 'Bulgarisch', de: 'Deutsch', andere: 'einer anderen Sprache' };
 
@@ -287,8 +287,9 @@ export function hinweisAnVerkaeufer(art, abholerName) {
 /** Texte der Utility-Vorlagen, wie sie bei Meta eingereicht werden (Reihenfolge = Parameter oben). */
 export const VORLAGEN = {
   [VORLAGE_AUFTRAG]: {
-    text: 'Hallo {{1}}, Nachricht von {{2}} (Teppich Paradies): {{3}} Danke!\n\nMerhaba {{1}}, {{4}} mesaj: {{5}} Teşekkürler!',
-    beispiel: ['Mert', 'Paul', 'Bitte morgen (Mi 09.12.) 2 Rollen Teppichboden beim Großhandel abholen, für #1290.', "Paul'dan", 'Lütfen yarın (Çarşamba 09.12.) toptancıdan 2 rulo halıfleks al, #1290 için.'],
+    // Jeder Platzhalter nur einmal und genug fester Text drumherum (erste Fassung: Meta INVALID_FORMAT).
+    text: 'Hallo {{1}}, neuer Auftrag von {{2}} aus dem Laden Teppich Paradies. Auftrag: {{3}} Vielen Dank!\n\nMerhaba, Teppich Paradies mağazasından yeni bir iş var. İş: {{4}} Çok teşekkürler!',
+    beispiel: ['Mert', 'Paul', 'Bitte morgen (Mi 09.12.) 2 Rollen Teppichboden beim Großhandel abholen, für #1290.', 'Lütfen yarın (Çarşamba 09.12.) toptancıdan 2 rulo halıfleks al, #1290 için.'],
   },
   [VORLAGE_ANTWORT]: {
     text: 'Antwort von {{1}} zu Ihrem Auftrag: {{2}} (übersetzt, Teppich Paradies)',
