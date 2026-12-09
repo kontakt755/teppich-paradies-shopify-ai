@@ -38,13 +38,13 @@ import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_Z
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
 import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
-import { antwortAuskunft } from './sekretaer-auskunft.mjs';
+import { antwortAuskunft, zeigeBefehl } from './sekretaer-auskunft.mjs';
 import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
 import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
 import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
 import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
 import { erkenneWochenende, fuehreWochenendeAus, wochenendTakt, holeWetter } from './sekretaer-wochenende.mjs';
-import { merkeVerlauf, alterVerlaufWeg, nachGesendet } from './sekretaer-verlauf.mjs';
+import { merkeVerlauf, alterVerlaufWeg, nachGesendet, gesendetSeit } from './sekretaer-verlauf.mjs';
 import { loeseKurz, merkeAngebot } from './sekretaer-kurzantwort.mjs';
 import { nachliefernTakt } from './sekretaer-nachliefern.mjs';
 
@@ -330,11 +330,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       // Getippt oder gesprochen: zuerst das private Notizbuch (notizbuch.mjs), sonst Antwort auf die
       // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
       // Lange Antworten (z. B. mehrere Mail-Vorschauen) an Absatzgrenzen teilen, nie still abschneiden.
+      // @returns true, wenn alle Teile gesendet sind (je Nachricht, nicht je Lauf - Gemini-Review 09.12.).
       const antworte = async (text, knoepfe = null) => {
         try {
           const stuecke = teile(String(text));
           for (const [i, teil] of stuecke.entries()) await senden({ token, chatId, text: teil, ...(knoepfe && i === stuecke.length - 1 ? { knoepfe } : {}) });
-        } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+          return true;
+        } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); return false; }
       };
       // Sofort-Quittung: „schreibt …“ im Chat, solange abgeschrieben, gebucht oder nachgesehen wird (nur Anzeige).
       try { await api(holen, token, 'sendChatAction', { chat_id: chatId, action: 'typing' }); } catch { /* nur Anzeige */ }
@@ -362,13 +364,19 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         try {
           kurz = loeseKurz(privat, text, {
             jetzt: jetzt(), geschrieben: Number.isFinite(m.date) ? new Date(m.date * 1000) : jetzt(),
-            antwortAuf: m.reply_to_message ? String(m.reply_to_message.text ?? '') : null,
+            istAntwort: Boolean(m.reply_to_message), gesendetSeit: seit => gesendetSeit(privat, seit, jetzt()),
           });
         } catch { kurz = null; }
         if (kurz) {
           ergebnis.kurz = (ergebnis.kurz || 0) + 1;
           gehoert += `Verstanden als „${kurz.art === 'mail' ? `${kurz.kennung} ${kurz.aktion}` : kurz.befehl}“.\n`;
           if (kurz.art === 'bestellung') text = kurz.befehl;
+        }
+        // „Zeig mir B9“ / „Zeig den Entwurf für 1292“ -> „B9 mail“, ohne KI (sekretaer-auskunft.mjs zeigeBefehl).
+        if (!kurz) {
+          let zeig = null;
+          try { zeig = zeigeBefehl(privat, text, { jetzt: jetzt() }); } catch { zeig = null; }
+          if (zeig) { ergebnis.zeigen = (ergebnis.zeigen || 0) + 1; text = zeig; }
         }
         const bestellGezeigt = [];
         const liste = lies(listePfad(privat), null);
@@ -415,9 +423,10 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           let r;
           try { r = merkeMailEntscheidung(privat, { ...mailBefehl, herkunft: `tg${m.message_id}`, jetzt: jetzt() }); } catch (e) { r = { ok: false, text: `Nicht angenommen (${String(e?.message || e).slice(0, 100)}).` }; }
           ergebnis.mails = (ergebnis.mails || 0) + 1;
-          await antworte(gehoert + r.text, r.zeigen ? vorschauKnoepfe(r.vorschlag) : null);
+          const start = jetzt();
+          const gesendet = await antworte(gehoert + r.text, r.zeigen ? vorschauKnoepfe(r.vorschlag) : null);
           // Vorschau gezeigt: ein kurzes „ja“ / „sende du es“ gilt jetzt fuer genau diese Fassung.
-          if (r.zeigen && r.vorschlag && !ergebnis.antwortFehler) merkeAngebot(privat, { art: 'mail', nr: r.vorschlag.nr, id: r.vorschlag.id, kopf: gehoert + r.text }, jetzt());
+          if (r.zeigen && r.vorschlag && gesendet) merkeAngebot(privat, { art: 'mail', nr: r.vorschlag.nr, id: r.vorschlag.id, start, teile: teile(gehoert + r.text).length }, jetzt());
         } else if (erkenneVersandBefehle(text).length) {
           const zeilen = [];
           for (const b of erkenneVersandBefehle(text)) {
@@ -441,8 +450,9 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           ergebnis.bestellung = (ergebnis.bestellung || 0) + 1;
           // Bezug fuer die KI-Stufe: "mach es kuerzer" meint diese Vorschau.
           try { merkeLetzte(privat, { art: 'bestellung', text: bestellText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
-          await antworte(gehoert + bestellText);
-          if (bestellGezeigt.length === 1 && bestellGezeigt[0].befehl && !ergebnis.antwortFehler) merkeAngebot(privat, { art: 'bestellung', nr: bestellGezeigt[0].nr, befehl: bestellGezeigt[0].befehl, kopf: gehoert + bestellText }, jetzt());
+          const start = jetzt();
+          const gesendet = await antworte(gehoert + bestellText);
+          if (bestellGezeigt.length === 1 && bestellGezeigt[0].befehl && gesendet) merkeAngebot(privat, { art: 'bestellung', nr: bestellGezeigt[0].nr, befehl: bestellGezeigt[0].befehl, start, teile: teile(gehoert + bestellText).length }, jetzt());
         } else if ((auskunftText = sofortAuskunft(text)) !== null) {
           // Standardfrage („#1268?“, „Kundennummer bei …?“) sofort aus der Auskunft des Control Centers, ohne KI.
           ergebnis.auskunft = (ergebnis.auskunft || 0) + 1;
@@ -516,7 +526,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       zeigen: typeof ba?.mailVorschau === 'function' ? (kennung) => {
         const nr = Number(String(kennung).slice(1));
         const vs = ba.mailVorschau(privat, { nr, option: 1 });
-        return vs.ok && vs.stand ? { text: vs.text, gezeigt: () => { ba.vorschauGezeigt?.(privat, vs, jetzt()); }, angebot: kopf => merkeAngebot(privat, { art: 'bestellung', nr, befehl: `B${nr} ja`, kopf }, jetzt()) } : null;
+        return vs.ok && vs.stand && vs.befehl ? { text: vs.text, gezeigt: () => { ba.vorschauGezeigt?.(privat, vs, jetzt()); }, angebot: start => merkeAngebot(privat, { art: 'bestellung', nr, befehl: vs.befehl, start, teile: 1 }, jetzt()) } : null;
       } : null,
     });
     if (n.gemeldet || n.abgesagt) ergebnis.nachliefern = n;

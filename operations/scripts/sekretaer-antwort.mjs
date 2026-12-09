@@ -221,11 +221,12 @@ export async function main(argv, deps = {}) {
       const v = legeVorschlagAn(privat, { ...ziel, text, frage: frage.id }, { jetzt: jetzt() });
       const senden = sender(privat, deps, jetzt);
       const stuecke = teile(vorschauText(v));
+      const start = jetzt();
       for (const [i, t] of stuecke.entries()) await senden({ token: telegram.token, chatId: telegram.chatId, text: t, ...(i === stuecke.length - 1 ? { knoepfe: vorschauKnoepfe(v) } : {}) });
       if (frage.status === 'offen') frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
       merkeLetzte(privat, { art: 'antwort', text: vorschauText(v), jetzt: jetzt() });
       // Vorschau gezeigt: ein kurzes „ja“ / „sende du es“ gilt jetzt fuer genau diese Fassung (sekretaer-kurzantwort.mjs).
-      merkeAngebot(privat, { art: 'mail', nr: v.nr, id: v.id, kopf: vorschauText(v) }, jetzt());
+      merkeAngebot(privat, { art: 'mail', nr: v.nr, id: v.id, start, teile: stuecke.length }, jetzt());
       aus(JSON.stringify({ ok: true, kennung: v.kennung, an: v.anzeige, hinweis: 'Vorschlag gezeigt – gesendet wird erst nach „ja“ des Inhabers; keine weitere Antwort zu dieser Frage nötig' }));
       return 0;
     }

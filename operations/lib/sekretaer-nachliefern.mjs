@@ -56,7 +56,7 @@ const aktive = a => (a?.bestellvorschlaege || []).filter(v => !v.ruht && v.optio
 
 /**
  * @param {object} p
- * @param {(kennung: string) => ({ text: string, gezeigt: () => void, angebot: (kopf: string) => void } | null)} [p.zeigen]
+ * @param {(kennung: string) => ({ text: string, gezeigt: () => void, angebot: (start: Date) => void } | null)} [p.zeigen]
  *   Bestellmail-Vorschau zum Vorschlag (Abholer: bestell-assistent.mjs mailVorschau) oder null
  * @returns {Promise<{ gemeldet: number, abgesagt: number }>}
  */
@@ -88,9 +88,12 @@ export async function nachliefernTakt({ privat, jetzt = new Date(), senden, ausk
       text = `Zu #${e.nummer} kann ich seit ${2 * NACHLIEFERN_MAX_STUNDEN} Stunden nicht nachsehen – der Abgleich des Control Centers steht. Ich warte nicht länger auf den Bestellvorschlag.`;
     }
     if (!text) continue;
+    // Eine Telegram-Nachricht fasst 4000 Zeichen; passt die Vorschau nicht ganz hinein, lieber nur die Kennung.
+    if (vorschau && text.length > 3900) { vorschau = null; text = `Nachgeliefert: Bestellvorschlag ${vorschlaege[0].kennung} für #${e.nummer} liegt jetzt bereit – „${vorschlaege[0].kennung} mail“ zeigt die Mail.`; }
+    const start = new Date(jetzt);
     await senden(text); // wirft bei Telegram-Fehler: Eintrag bleibt, naechster Takt
     schreibe(privat, lies(privat).filter(x => x.nummer !== e.nummer));
-    if (vorschau) { try { vorschau.gezeigt(); vorschau.angebot(text); } catch { /* dann eben „B… ja“ tippen */ } }
+    if (vorschau) { try { vorschau.gezeigt(); vorschau.angebot(start); } catch { /* dann eben „B… ja“ tippen */ } }
     ergebnis[art] += 1;
   }
   return ergebnis;

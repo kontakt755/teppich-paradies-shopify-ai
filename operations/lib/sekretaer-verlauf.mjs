@@ -91,6 +91,12 @@ export function nachGesendet(privat, { text, art = 'sekretaer', jetzt = new Date
   return merkeVerlauf(privat, { richtung: 'aus', art, text, jetzt });
 }
 
+/** Zahl der seit `seit` (einschliesslich) gesendeten Nachrichten - die Pruefgroesse der Kurzantwort (sekretaer-kurzantwort.mjs). */
+export function gesendetSeit(privat, seit, bis = new Date()) {
+  const ende = Math.max(new Date(bis).getTime(), new Date(seit).getTime());
+  return leseVerlauf(privat, { seit, bis: ende + 60_000 }).filter(e => e.richtung === 'aus').length;
+}
+
 /** Tagesdateien aelter als BEHALTEN_TAGE loeschen (sie tragen Kundenbezuege). Wirft nie. */
 export function alterVerlaufWeg(privat, jetzt = new Date(), tage = BEHALTEN_TAGE) {
   let weg = 0;

@@ -37,7 +37,8 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'montage-check', datum: '2026-12-08', text: 'Montage-Check: Steht heute oder in den nächsten 2 Werktagen ein Kundentermin an und fehlt noch Ware, steht das oben im Bericht um 8 Uhr. Sonst kommt nichts.' },
   { id: 'wochenende', datum: '2026-12-08', text: 'Was Schönes planen: Donnerstags zwei Ideen fürs Wochenende passend zum Wetter, mit Text für deine Frau. „Wochenende“ jederzeit, „Diesmal Sofa“ setzt aus.' },
   { id: 'gedaechtnis-kurz-ja', datum: '2026-12-09', text: 'Ich merke mir jetzt das Gespräch: „prüf nochmal“, „und?“ oder „zeig mir das jetzt“ verstehe ich ohne Nummer. Auf eine Vorschau reicht „ja“, „sende du es“ oder „bestell“.' },
-  { id: 'uebersichten-sofort', datum: '2026-12-09', text: 'Sofort ohne Warten: „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“, „Offene Muster“.' },
+  { id: 'uebersichten-sofort', datum: '2026-12-09', text: 'Sofort ohne Warten: „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“.' },
+  { id: 'entwurf-zeigen', datum: '2026-12-09', text: '„Zeig den Entwurf für 1292“ oder „Zeig mir B9“ zeigt die Bestellmail sofort; danach reicht „ja“ oder „bestell“.' },
   { id: 'nachliefern', datum: '2026-12-09', text: 'Fehlt zu einer Bestellung noch der Bestellvorschlag, vertröste ich nicht mehr: Ich melde mich von selbst, sobald er da ist.' },
 ]);
 

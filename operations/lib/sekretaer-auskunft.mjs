@@ -194,6 +194,25 @@ function auftragText(a, stand) {
   return [kopf, ...zeilen, ...offen, ...vorschlag, `(Stand ${stand}. Mehr wissen? Einfach nachfragen.)`].join('\n');
 }
 
+const ZEIGEN_RE = /^(?:zeig|zeige)(?: mir)?(?: (?:mal|bitte|jetzt|nochmal|noch mal))*(?: (?:den|die|das))?(?: (?:entwurf|bestellmail|bestellung|mail|vorschlag|bestellvorschlag|bestellentwurf))?(?: (?:für|fuer|zu|von))?(?: (?:die |den )?(?:bestellung|auftrag))? (?:(b) ?(\d{1,4})|#?(\d{4,6}))(?: (?:jetzt|bitte|nochmal|noch mal))*$/i;
+
+/**
+ * „Zeig mir B9“, „Zeig den Entwurf für 1292“, „zeig mir jetzt die Bestellung #1292“ -> der feste Befehl „B9 mail“
+ * (Bestellmail-Vorschau des Bestell-Assistenten, nur lesend). Bei einer Bestellnummer nur, wenn die frische Auskunft
+ * genau EINEN aktiven Vorschlag dazu kennt; sonst null (die KI nennt die Auswahl oder merkt zum Nachliefern vor).
+ */
+export function zeigeBefehl(privat, text, { jetzt = new Date(), auskunft = undefined } = {}) {
+  const t = String(text ?? '').trim();
+  if (!t || t.length > 80) return null;
+  const m = t.replace(/[?!.]+$/, '').replace(/\s+/g, ' ').match(ZEIGEN_RE);
+  if (!m) return null;
+  if (m[1]) return `B${Number(m[2])} mail`;
+  const a = auskunft === undefined ? leseAuskunft(privat) : auskunft;
+  if (!a || !(jetzt.getTime() - Date.parse(a.stand) <= AUSKUNFT_MAX_ALTER_MIN * 60_000) || !(jetzt.getTime() - Date.parse(a.datenStand) <= DATEN_MAX_ALTER_MIN * 60_000)) return null;
+  const v = aktiveVorschlaege(a.auftraege[m[3]] || {});
+  return v.length === 1 && /^B\d{1,4}$/.test(v[0].kennung) ? `${v[0].kennung} mail` : null;
+}
+
 const MAX_ZEILEN = 12;
 const nurMuster = a => a.positionen.length > 0 && a.positionen.every(p => p.muster);
 const istOffen = a => !a.storniert && (a.fehlt.length > 0 || a.positionen.some(p => !p.eigenleistung && /^noch nicht bestellt/.test(p.schritt)));
