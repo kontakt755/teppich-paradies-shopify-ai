@@ -683,6 +683,8 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'musterkunden', datei: 'musterkunden/status.json', titel: 'Musterkunden-Liste (montags)', label: 'net.teppich-paradies.datenstand', fenster: null, stummNachMin: 11_520, erstNachLauf: true },
   // Woechentlich (Mo und Di vormittags): 8 Tage ohne Erfolg heisst, ein ganzer Zyklus ist ausgefallen.
   { id: 'gel-diesel', datei: 'gel-diesel/status.json', titel: 'GEL-Dieselzuschlag', label: 'net.teppich-paradies.gel-diesel', fenster: null, stummNachMin: 11_520 },
+  // Freitags nach dem Belegarchiv (Sammeldatei); der Status wird rot, wenn GLS-Sendungen vom Planwert abweichen.
+  { id: 'versand-istkosten', datei: 'versand-istkosten/status.json', titel: 'GLS-Rechnungen gegen Planwerte', label: 'net.teppich-paradies.sammeldatei', fenster: null, stummNachMin: 14_400 },
   { id: 'spiegel-waechter', datei: 'spiegel-waechter/status.json', titel: 'Fremde Spiegelseiten des Shops', label: 'net.teppich-paradies.spiegel-waechter', fenster: null, stummNachMin: 2_880 },
   { id: 'codex-stand', datei: 'ki-stand/codex.json', titel: 'Codex-Kontingent', label: 'net.teppich-paradies.ki-stand', fenster: null, stummNachMin: 180 },
   { id: 'muster-versand', datei: 'ki-stand/muster.json', titel: 'Musterautomatik', label: 'net.teppich-paradies.ki-stand', fenster: null, stummNachMin: 180 },

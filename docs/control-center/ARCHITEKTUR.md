@@ -3706,6 +3706,10 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
   (`gemeldetAm`). Nie eine Mail an Lieferanten.
 
+### 36a. Versand-Istkosten GLS (09.12.2026, Werkbank w-559)
+
+`operations/lib/versand-istkosten.mjs` + `operations/scripts/versand-istkosten.mjs` (`npm run -s versand-istkosten -- --tage 60 [--schreiben]`, freitags nach dem Belegarchiv). Quelle: der Rechnungsanhang der GLS-Wochenrechnung (PDF `…q.a.ar…`): je Sendung Paketnummer, Referenz, Gewicht, Fracht, Zuschlagskennzeichen (N, L, G, I …); Energie und Diesel nur als Summe. Rechenprobe gegen den gedruckten Gesamtbetrag, sonst Fehler. Vergleich mit der privaten Gewichtstabelle (+ Privat, + gekennzeichnete Zuschläge zum Planwert); Abweichung ab 15 % und 3 € setzt den Status `versand-istkosten` auf rot. Zuordnung belegt nur über Sendungsnummer aus `auftragsstatus.json`, sonst „Referenz“ (nicht belegt). Der GLS-Dieselwert (Energie, Diesel Floater, Monat) wird aus der neuesten Rechnung in `tarife.json` übernommen (Grenzen 5–40 % und 0–20 %, Basis ≥ 20 €, Sendedaten in einem Monat, Sicherung `.bak-…-gls-diesel`). GEL-Rechnungen liegen nicht im Belegarchiv: kein GEL-Abgleich, GEL-Diesel kommt weiter von der Seite.
+
 ## 37. Ausschreibungen (26.11.2026, Issue #2371)
 
 Ansicht `#/ausschreibungen` (nur Inhaber; Server: `NUR_INHABER` `ausschreibungen/liste`). Ohne KI bei jedem
