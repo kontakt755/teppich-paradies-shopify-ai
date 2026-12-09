@@ -16,6 +16,7 @@ import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
 import { abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../lib/ab-termin.mjs';
 import { lieferzeitAbgleiche, gehtDirekt, terminNachricht } from '../lib/lieferzeit-abgleich.mjs';
+import { woerterPassen } from '../lib/namenssuche.mjs';
 
 // Echtes Ansichtsmodul mit denselben reinen Regeln; Browserzugriffe werden abgegrenzt.
 const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', import.meta.url), 'utf8')
@@ -27,7 +28,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString(), extra:(${extra})})`, { 
-    URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
+    URLSearchParams, woerterPassen, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
     bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,

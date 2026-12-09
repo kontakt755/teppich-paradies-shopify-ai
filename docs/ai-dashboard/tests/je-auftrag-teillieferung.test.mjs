@@ -109,3 +109,26 @@ test('Filter "Ware": rote Musterauftraege verschwinden nicht hinter dem Chip, ge
   assert.match(gepackt, /Gepackt, nicht eingetragen:/);
   assert.match(gepackt, /mpbereich=gepackt/);
 });
+
+// Suche (Inhaber 09.12.2026): erledigte Auftraege stehen mit "(erledigt)" unter den offenen, ein Tippfehler im Namen passt.
+test('Suche zeigt auch erledigte Auftraege mit Vermerk und findet den Namen trotz Tippfehler', () => {
+  const vorher = daten;
+  const html = (() => {
+    const v = { params: state.route.params, view: state.route.view, b: einkauf.bestellungen, s: einkauf.auftragsstatus, p: kunden.musterPacken };
+    try {
+      state.route.view = 'einkauf';
+      state.route.params = new URLSearchParams('abq=Testkundin');
+      const d = vorher();
+      d.auftraege.push({ id: 'o9', name: '#T9', offen: false, datum: '2026-10-01', positionen: [], details: { kunde: { name: 'Testkundinn' }, lieferadresse: { ort: 'Musterstadt' } } });
+      einkauf.bestellungen = d;
+      einkauf.auftragsstatus = { positionen: {} };
+      kunden.musterPacken = { verfuegbar: false };
+      return viewEinkaufAblauf();
+    } finally {
+      state.route.params = v.params; state.route.view = v.view; einkauf.bestellungen = v.b; einkauf.auftragsstatus = v.s; kunden.musterPacken = v.p;
+    }
+  })();
+  assert.match(html, /0 offene Aufträge gefunden<\/strong> · 1 erledigter darunter/);
+  assert.match(html, /href="#\/kunden\?kq=%23T9"><div class="t">#T9 · Testkundinn <span class="small muted">\(erledigt\)<\/span>/);
+  assert.doesNotMatch(html, /Kein Auftrag passt/);
+});
