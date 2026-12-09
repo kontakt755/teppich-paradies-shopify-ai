@@ -9,10 +9,18 @@
 {%- endcomment -%}
 {%- assign tel_raw = section.settings.telefon | remove: ' ' | remove: '/' -%}
 {%- capture tp_kon_formular -%}
-      <div class="tp-kon__card tp-kon__card--form" id="tp-anfrage" role="group" aria-label="Anfrage senden" tabindex="-1">
+      {%- comment -%}
+        Serviceseiten (formular_zuerst, w-609 Punkt 7, Inhaber 09.12.2026): das
+        Formular steht am Telefon gleich offen. Vorher brauchte es dort einen
+        zweiten Tipp auf "Anfrage schreiben" - 380 Besucher von Teppichboden
+        verlegen lassen, 0 Anfragen in 30 Tagen.
+      {%- endcomment -%}
+      <div class="tp-kon__card tp-kon__card--form{% if section.settings.formular_zuerst %} tp-kon__card--offen{% endif %}" id="tp-anfrage" role="group" aria-label="Anfrage senden" tabindex="-1">
         <h3 class="tp-s-h3">Anfrage senden</h3>
         <p>{{ section.settings.form_text | default: 'Für Aufmaß, Verlegung oder ein Angebot. Wir melden uns am nächsten Werktag.' | escape }}</p>
+        {%- unless section.settings.formular_zuerst -%}
         <button class="tp-s-btn tp-s-btn--primary tp-kon__toggle" type="button" aria-expanded="false" data-tp-kon-toggle>Anfrage schreiben</button>
+        {%- endunless -%}
         {%- form 'contact', id: 'tp-start-anfrage', class: 'tp-kon__form' -%}
           <input type="hidden" name="contact[Betreff]" value="{{ section.settings.betreff | default: 'Anfrage von der Startseite' | escape }}">
           <input type="hidden" name="contact[Herkunft]" value="" data-tp-herkunft>
@@ -127,15 +135,15 @@
 {% javascript %}
   /* Das Feld contact[Herkunft] fuellt snippets/tp-herkunft.liquid. */
   (function () {
-    var t = document.querySelector('[data-tp-kon-toggle]');
-    if (!t) return;
-    var card = t.closest('.tp-kon__card--form');
-    if (card && card.querySelector('.tp-kon__ok, .tp-kon__err')) card.classList.add('tp-kon__card--offen');
+    var card = document.querySelector('.tp-kon__card--form');
+    if (!card) return;
+    var t = card.querySelector('[data-tp-kon-toggle]');
+    if (card.querySelector('.tp-kon__ok, .tp-kon__err')) card.classList.add('tp-kon__card--offen');
     function oeffnen() {
       card.classList.add('tp-kon__card--offen');
-      t.setAttribute('aria-expanded', 'true');
+      if (t) t.setAttribute('aria-expanded', 'true');
     }
-    t.addEventListener('click', function () {
+    if (t) t.addEventListener('click', function () {
       oeffnen();
       var first = card.querySelector('input[type=text]');
       if (first) first.focus();
@@ -176,7 +184,7 @@
     { "type": "text", "id": "foto_hinweis", "label": "Foto-Hinweis unter dem Formular", "info": "Leer = Fotos oder Grundrisse ..." },
     { "type": "text", "id": "form_text", "label": "Text ueber dem Formular", "info": "Leer = Text der Startseite" },
     { "type": "text", "id": "nachricht_label", "label": "Beschriftung Nachricht", "info": "Leer = Nachricht (Raum, Fläche, Wunschboden)" },
-    { "type": "checkbox", "id": "formular_zuerst", "label": "Formular am Telefon zuerst", "info": "Für Serviceseiten: die Anfrage steht vor Anrufen und WhatsApp.", "default": false },
+    { "type": "checkbox", "id": "formular_zuerst", "label": "Formular am Telefon zuerst", "info": "Für Serviceseiten: die Anfrage steht vor Anrufen und WhatsApp und ist gleich aufgeklappt.", "default": false },
     { "type": "header", "content": "Fachgeschäft (links)" },
     { "type": "paragraph", "content": "Mit Ueberschrift wird die Section zweispaltig: links Foto, Text und Fakten, rechts Kontakt und Formular. Leer = drei Kontaktkarten wie bisher." },
     { "type": "image_picker", "id": "fh_bild", "label": "Echtes Foto (Laden, Team)" },

@@ -58,3 +58,14 @@ test('ohne Label nichts an Ads, nie ein eigenes GA4-purchase', () => {
   assert.ok(!dl.some((a) => a[0] === 'config' && a[1] === 'AW-10991759596'));
   assert.ok(!lauf(bestellung([zeile('Teppichboden', 'A')], 100)).some((a) => a[1] === 'purchase'));
 });
+
+// w-609 (09.12.2026): Formular geoeffnet und Preisklassen-Klick gehen an GA4.
+test('Pixel abonniert tp_lead_form_open und tp_preisklasse_klick', () => {
+  for (const name of ['tp_lead_form_open', 'tp_preisklasse_klick']) {
+    assert.match(quelle, new RegExp(`'${name}'`));
+  }
+  const theme = readFileSync(new URL('../../snippets/tp-lead-events.liquid', import.meta.url), 'utf8')
+    + readFileSync(new URL('../../snippets/tp-funnel-events.liquid', import.meta.url), 'utf8');
+  assert.match(theme, /publish\('tp_lead_form_open'/);
+  assert.match(theme, /publish\('tp_preisklasse_klick'/);
+});
