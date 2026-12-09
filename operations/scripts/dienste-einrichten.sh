@@ -19,6 +19,7 @@
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
 #   bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp
+#   bash operations/scripts/dienste-einrichten.sh --sendungswaechter
 #   bash operations/scripts/dienste-einrichten.sh --whatsapp-dolmetscher
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer-frage
@@ -51,6 +52,9 @@
 # --google-antworten richtet net.teppich-paradies.google-antworten ein: Mo-Sa 9:10 und 15:10 neue
 # Google-Bewertungen beantworten (Vorpruefung ohne KI, Claude nur zum Formulieren; 1-2 Sterne und
 # Vorwuerfe als Entwurf). Ohne API-Zugang meldet er nur "wartet-zugang" im Control Center.
+# --sendungswaechter richtet net.teppich-paradies.sendungswaechter ein: Mo-Sa 9:15 und 15:15 prueft er ohne KI, ob verschickte
+# GLS-/GEL-Sendungen angekommen sind (operations/scripts/sendungswaechter.mjs). Kein Abruf bei GLS, bei GEL nur mit Schalter. Meldet erst mit dem
+# Schalter ~/teppich-paradies-analyse/versandkosten/sendungswaechter.json {"melden": true}. Plist zeigt auf ~/tp-dashboard.
 # --kettel-whatsapp richtet net.teppich-paradies.kettel-whatsapp ein: Mo-Sa 7:30, 11:30, 15:30 bekommen Abholer und
 # Kettler die freigegebenen WhatsApp-Vorlagen, sobald die AB einen Abholtag nennt (operations/scripts/kettel-whatsapp.mjs).
 # Ohne KI. Zugang selbst anlegen: ~/teppich-paradies-analyse/whatsapp/zugang.json (chmod 600). Plist zeigt auf ~/tp-dashboard.
@@ -116,6 +120,7 @@ SEKRETAER_FRAGE_LABEL="net.teppich-paradies.sekretaer-frage"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
 KETTEL_WHATSAPP_LABEL="net.teppich-paradies.kettel-whatsapp"
+SENDUNGSWAECHTER_LABEL="net.teppich-paradies.sendungswaechter"
 WHATSAPP_DOLMETSCHER_LABEL="net.teppich-paradies.whatsapp-dolmetscher"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
 STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
@@ -123,8 +128,8 @@ GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag]\n' >&2
   exit 1
 fi
 
@@ -414,6 +419,20 @@ mail_entwuerfe_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-mail-entwuerfe.log"
 }
 
+sendungswaechter_einrichten() {
+  schritt "Sendungswaechter fuer GLS und GEL, Mo-Sa 9:15 und 15:15 (${SENDUNGSWAECHTER_LABEL})"
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/versandkosten/sendungswaechter.json" ]]; then
+    fehlt "Schalter fehlt: ~/teppich-paradies-analyse/versandkosten/sendungswaechter.json - bis dahin laeuft nur der Trockenlauf (nichts wird gemeldet)."
+  fi
+  vorlage_einrichten "${SENDUNGSWAECHTER_LABEL}" || return 1
+  ok "Eingerichtet: Mo-Sa 9:15 und 15:15; ohne KI, sendet keine Mails."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/sendungswaechter.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status); bis dahin schlaegt der Lauf fehl."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && npm run -s sendungswaechter -- --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sendungswaechter.log"
+}
+
 kettel_whatsapp_einrichten() {
   schritt "Kettel-Nachrichten per WhatsApp, Mo-Sa 7:30, 11:30, 15:30 (${KETTEL_WHATSAPP_LABEL})"
   if [[ ! -f "${HOME}/teppich-paradies-analyse/whatsapp/zugang.json" ]]; then
@@ -571,6 +590,10 @@ if [[ "${1:-}" == "--stand-datei" ]]; then
 fi
 if [[ "${1:-}" == "--whatsapp-dolmetscher" ]]; then
   whatsapp_dolmetscher_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--sendungswaechter" ]]; then
+  sendungswaechter_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--kettel-whatsapp" ]]; then

@@ -2105,6 +2105,46 @@ die wir selbst verschicken; Hintergrund und Regeln in `docs/control-center/ARCHI
 - Bericht: `versandFuerBericht(privat, jetzt)` und `formatiereVersandBericht(bericht)` für das Sekretär-Bündel.
 
 
+## Sendungswächter (Mac-Dienst, Mo–Sa 9:15 und 15:15, ohne KI, seit 09.12.2026)
+
+Auftrag des Inhabers: prüfen, ob verschickte Sendungen wirklich ankommen, und notfalls den Dienstleister ansprechen.
+`scripts/sendungswaechter.mjs`, Regeln in `lib/sendungswaechter.mjs` (Tests `tests/sendungswaechter.test.mjs`).
+Überwacht wird jede als „raus“ gebuchte Position mit Sendungsnummer und Dienst GLS oder GEL, je Bestellung und Nummer
+eine Sendung, höchstens 30 Tage. Der Lauf liest den Auftragsstatus und den Bestellexport des Sync-Dienstes.
+**Kein Abruf bei GLS** (die robots.txt sperrt die Abfrage mit Sendungsnummer; Beleg:
+`docs/weiterentwicklung/versand-schnittstellen.md`, Abschnitt 8).
+
+- **Statusquellen:** (1) `displayStatus`, `inTransitAt`, `deliveredAt` der Shopify-Sendung aus dem Export; für von Hand
+  gebuchte Nummern liefert Shopify nichts. (2) GEL: die öffentliche Seite `…/de/sendungsverfolgung/?snr=<Nummer>` zeigt
+  „Aktueller Status“ und „Status vom“ ohne Anmeldung (`gelStandAusSeite`). Abruf nur mit Schalter `gelAbruf`, nur für
+  offene Sendungen, höchstens zweimal am Tag je Sendung, ein Versuch; ein Probelauf ruft nie ab. Fehlt der Statusblock
+  (unbekannte Nummer, Seite umgebaut), gilt das als „kein Status“, nie als Alarm. Ohne Status gilt nur die Zeit (GLS
+  heute immer).
+- **Stufen:** „Laufzeit überschritten“ (GLS mehr als 2 Werktage, GEL mehr als 3 = 48 Stunden plus Avis), ohne Status
+  nach weiteren 2 Werktagen „weiter ohne Zustellung“. Mit Status zusätzlich „kein erster Scan“ (1 Werktag), „kein
+  Fortschritt“ (2 Werktage ohne neuen Status), „Zustellproblem“, „Avis nicht erreicht“ (2 Werktage in der Avisierung).
+  Werktage sind Mo–Fr ohne bundesweite Feiertage.
+- **Bei Befund**, je Sendung und Stufe einmal: Karte „Sendung prüfen“ in der Freigabe-Liste (Quelle `sendung`, Link in
+  den Einkauf, abhakbar) und eine Telegram-Zeile (Dienst, Sendungs- und Vorgangsnummer, Link; nie Namen oder Anschrift).
+  Der Haken heißt „zugestellt oder geklärt“ und nimmt die Sendung aus der Überwachung. Zugestellt laut Shopify oder
+  GEL: einmal per Telegram gemeldet, dann raus; an der Bestellung steht es in der Zeitleiste („Laut Sendungsverfolgung
+  zugestellt“, `zugestelltJeBestellung` → `zeitleistenFuerModell`). In Shopify wird nichts geschrieben.
+- **Schalter** `$TP_PRIVAT_DIR/versandkosten/sendungswaechter.json` (fehlt sie: nur Trockenlauf):
+  `{ "melden": true, "gelAbruf": true, "ab": "2026-12-09", "dienstleisterEntwuerfe": false, "kundenEntwuerfe": false,
+  "mail": { "GEL": "…", "GLS": "…" }, "schwellen": { "GLS": { "laufzeitWerktage": 2 } } }`.
+  `melden` (mit oder ohne `gelAbruf`) = „nur melden“. Mit `dienstleisterEntwuerfe` entsteht je Sendung höchstens ein Mail-Vorschlag an den
+  Dienst (Sendungsnummer, Tag der Übergabe, Empfänger-PLZ, was auffällt, Bitte um Status und Zustelltermin), mit
+  `kundenEntwuerfe` einer an den Kunden. Beide sind Vorschläge des Sekretärs (`M<n>`, `lib/sekretaer-mail.mjs`):
+  gesendet wird erst nach „M<n> ja“, allein vom Dashboard-Dienst. Die Adresse des Dienstes kommt nur aus `mail`, nie
+  geraten; fehlt sie, steht das im Protokoll und es entsteht kein Vorschlag.
+- **Aufrufe:** `npm run -s sendungswaechter` (nach Schalter), `-- --trocken` (zeigt nur), `-- --rueckblick` (Zahlen der
+  letzten 30 Tage). Journal: `$TP_PRIVAT_DIR/sekretaer/sendungswaechter.json` (Schreiber nur dieser Dienst).
+- **Dienst:** Vorlage `launchagents/net.teppich-paradies.sendungswaechter.plist.vorlage`, Einrichten mit
+  `bash operations/scripts/dienste-einrichten.sh --sendungswaechter`, läuft aus `~/tp-dashboard`. Protokoll:
+  `~/Library/Logs/teppich-paradies-sendungswaechter.log`. Status `routinen/sendungswaechter/status.json`
+  (`STATUS_DATEIEN`): ein Fehler oder drei Tage ohne Erfolg erscheinen als „Mac-Dienst gestört“.
+- **Nicht dabei:** Ware, die der Hersteller direkt schickt (keine Sendungsnummer bei uns), DHL, UPS und Post.
+
 ## Externer Herzschlag (Cloudflare Worker, ohne KI)
 
 Fallen Strom, Internet oder der Mac mini aus, merkt das unterwegs sonst niemand. Der Mac meldet sich deshalb alle

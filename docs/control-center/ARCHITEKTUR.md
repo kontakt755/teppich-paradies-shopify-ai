@@ -3952,6 +3952,10 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   Rückgabe, die Quelle „Einkauf“ steht auf `ok: false` mit dem Hinweis, und der Sekretär meldet einen Befund
   „Einkauf: Zahlstatus fehlt im Export …“ – kein stilles Leeren.
 
+- **Sendungswächter (09.12.2026):** Quelle `sendung` („Sendung prüfen“, auch für Mitarbeiter): verschickte GLS-/GEL-Sendungen
+  mit überschrittener Laufzeit oder Problem laut Dienst, aus dem Journal des Mac-Dienstes (`operations/lib/sendungswaechter.mjs`,
+  `operations/README.md` „Sendungswächter“). Nur Dienst, Sendungs- und Vorgangsnummer; abhakbar (= zugestellt oder geklärt,
+  nimmt die Sendung aus der Überwachung). Ohne Journal bleibt die Quelle still; ein Lauf älter als 72 Stunden gilt als zu alt.
 - **Bestell-Nachlauf und Nachträge (04.12.2026):** zwei weitere Quellen. „Bestell-Nachlauf“ (`quelle: nachlauf`, auch
   Mitarbeiter, nicht abhakbar) liest `sekretaer/nachlauf.json`; die schreibt nur der Dashboard-Dienst
   (`api.nachlaufSchreiben()`, Zeitgeber in `scripts/serve-dashboard.mjs`, alle 15 Minuten) aus `leiteTodosAb()` –
