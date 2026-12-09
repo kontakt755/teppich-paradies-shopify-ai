@@ -1,0 +1,71 @@
+{
+  "id": "RAT-VI-010",
+  "handle": "vinylboden-im-bad",
+  "title": "Vinylboden im Bad: Welcher ist geeignet und was ist zu beachten?",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Kaufberatung"
+  ],
+  "cluster": "vinylboden/raum",
+  "parent": "ratgeber-vinylboden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Vinylboden ist für das Badezimmer geeignet?",
+  "begriff": "vinylboden bad geeignet",
+  "nebenfragen": [
+    "Ist Klickvinyl im Bad geeignet?",
+    "Klebevinyl oder Vinyl von der Rolle im Bad?",
+    "Woran erkenne ich, ob ein Vinylboden feuchtraumgeeignet ist?",
+    "Wie wird Vinyl im Bad abgedichtet?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "klickvinyl-oder-klebevinyl",
+    "vinyl-auf-fliesen-verlegen",
+    "vinylboden-reinigen"
+  ],
+  "naechster_schritt": "vinyl-auf-fliesen-verlegen",
+  "lexikon": [
+    "klebevinyl",
+    "klickvinyl",
+    "nutzungsklasse"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kollektion Vinylboden fürs Bad: Produktdaten, Kennzeichnung feuchtraum, Arten Klebevinyl und Vinyl von der Rolle",
+      "url": "/collections/vinylboden-bad"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber Klickvinyl oder Klebevinyl und Vinyl auf Fliesen (Wasser unter schwimmenden Böden)",
+      "url": "/blogs/ratgeber-vinylboden/klickvinyl-oder-klebevinyl"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-09",
+    "grund": "Sortiment der Kollektion Vinylboden fürs Bad ändert sich"
+  },
+  "expert_input": [],
+  "excerpt": "Vinyl nimmt kein Wasser auf, trotzdem taugt nicht jeder Vinylboden fürs Bad. Worauf es bei Verlegeart, Feuchtraumangabe und Rändern ankommt und welche Böden wir dafür führen.",
+  "seo": {
+    "title": "Vinylboden im Bad: geeignet? Klebevinyl oder Rolle",
+    "description": "Welcher Vinylboden fürs Bad? Vinyl von der Rolle und Klebevinyl im Vergleich, woran Sie Feuchtraumeignung erkennen und worauf an Rändern und Anschlüssen zu achten ist."
+  },
+  "metafields": {
+    "kurzantwort": "Fürs Bad eignen sich Vinyl von der Rolle und Klebevinyl, deren Produktseite die Eignung für Feuchträume ausweist. Beide liegen vollflächig auf dem Untergrund, sodass kein Wasser darunterlaufen kann. Bei schwimmend verlegtem Klickvinyl kann Wasser durch Fugen und Ränder unter den Boden gelangen; hier entscheidet allein die Herstellerangabe am Produkt.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-bad",
+    "zubehoer_kollektion": "zubehoer-kleber-fixierung",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
