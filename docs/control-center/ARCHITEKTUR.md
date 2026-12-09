@@ -2040,8 +2040,9 @@ abgehakt, ist es mit Shopify synchron“. Neuer Reiter **Einkauf › Belege** (`
   abgeleitet, ohne die Ablage umzuschreiben.
 - **Ablage**: `$TP_PRIVAT_DIR/lieferbelege/belege.json` (`operations/lib/lieferbelege.mjs`), 0600, jede
   Änderung unter einer Sperrdatei (`mitSperre`), beschädigte Datei = Fehler statt leer. Gesichert von
-  `daten:sichern`. Den **Schritt** einer Position setzt weiter nur ein Mensch. Seit 04.12.2026 gibt es genau
-  einen engen Schreibweg in `auftragsstatus.json`: die Belegvermerke (Unterabschnitt „Beleg-gestütztes Abhaken“).
+  `daten:sichern`. Den **Schritt** einer Position setzt sonst nur ein Mensch. Der Belegdienst hat enge Schreibwege
+  in `auftragsstatus.json`: die Belegvermerke und das stille Abhaken (Unterabschnitt „Beleg-gestütztes Abhaken“) und
+  seit 09.12.2026 „Bestellt laut AB“ (Unterabschnitt darunter).
 - **API**: `GET /api/einkauf/belege` (alle Rollen) liefert Belege mit Lieferant und Zuordnung, den
   Abgleich je Auftrag × Lieferant (AB, Lieferschein, Stand bei uns, Shopify-Versandstatus, Hinweise
   `storno`, `lieferschein_offen`, `shopify_offen`, `shopify_weiter`) und die Abweichungen.
@@ -2091,7 +2092,7 @@ und jede Rechnung von Hand abhakt. Mit Codex und Gemini abgestimmt, in drei Stuf
   Dashboard-Dienst (minütlich geprüft, gerechnet nur nach einer Änderung an Belegen, Bestellungen, Auftragsfluss,
   Stammdaten oder Schalter). Der Postfach-Lauf selbst schreibt weiter nur `belege.json` – so bleibt der
   Dashboard-Dienst der einzige Schreiber der Statusdatei.
-- **Nie (Stufe 1 und 2; Stufe 3 siehe unten):** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
+- **Nie (Stufe 1 und 2; Stufe 3 und „Bestellt laut AB“ siehe unten):** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
   `beschaffung.liefertermin` füllen (bestätigt ist eine AB erst mit dem Klick „AB prüfen“; der Termin laut AB ist dort
   nur vorbelegt, das To-do „Auftragsbestätigung prüfen“ bleibt), einen Eintrag anlegen, `aktualisiertVon` ändern,
   `fulfillmentCreate` auslösen, eine Mail schicken.
@@ -2293,6 +2294,36 @@ Preis im Shop bleibt unberührt.
   Stammdaten. Ohne Eintrag gibt es den Text nur zum Kopieren, in der Sie-Form.
 - **Grenzen:** Gelesen wird bisher nur das Beleglayout von Lieferant C. Meterware (Lieferant rechnet in lfm oder m², seine
   Artikelnummer ist nicht unsere SKU) und Belege anderer Lieferanten lösen noch keine Warnung aus.
+
+### Bestellt laut AB und „Laut Lieferschein eingetroffen?“ (09.12.2026, #2877)
+
+Mit Codex und Gemini abgestimmt: eine eindeutig zugeordnete AB darf „bestellt“ buchen, ein Lieferschein ist **kein**
+geprüfter Wareneingang und belegt nur vor. Regeln als reine Funktionen in `docs/ai-dashboard/lib/beleg-bestellt.mjs`.
+
+- **AB bucht „bestellt“** (`planeAbBestellt`): AB mit Stufe sicher/bestätigt zu genau **einer** Bestellung, Absender ist
+  Lieferant dieser Bestellung, AB nicht älter als die Kundenbestellung, kein offener Storno. Gebucht wird nur Ware
+  dieses Lieferanten **ohne Schritt** (kein Muster, keine Eigenleistung, keine Lagerware, kein laufender automatischer
+  Mailversand von Bestell-Assistent oder Musterautomatik). Positionsweise: nennt die AB lesbare Zeilen, nur die
+  Position, zu der genau eine Zeile in beide Richtungen passt (Herstellernummer = Ende unserer SKU); ohne lesbare
+  Zeilen nur, wenn die Bestellung genau eine Warenposition dieses Lieferanten hat und nur eine AB (Vorgang) vorliegt.
+  Alles andere bleibt bei „Zuordnen…“ und dem Klick.
+- **Schreibweg:** `bucheBestelltLautBeleg` (`operations/lib/auftragsstatus.mjs`) – nur „kein Schritt → bestellt“, mit
+  `bestelltVon: Belegdienst`, `bestelltQuelle { art: 'ab', belegId, datum }` und Verlaufseintrag „Bestellt laut AB“.
+  Kein Lieferweg-Vermerk, keine Lieferanten-Bestellnummer, keine geprüfte AB (das To-do „Auftragsbestätigung prüfen“
+  bleibt), keine Shopify-Buchung, keine Mail. Läuft im Dashboard-Dienst vor dem Vermerklauf
+  (`belegvermerkeNachziehen` → `abBestelltLauf`); danach steht „AB da“ an derselben Position.
+- **Rückgängig:** „Zurück auf offen“. Die Quelle wandert in den Verlauf, und dieselbe AB bucht nicht noch einmal
+  (AB-Datum ≤ `zurueckGesetztAm`); eine neuere AB bucht wieder.
+- **Schalter:** `abBestellt` in `lieferbelege/einstellungen.json` (`npm run -s belege -- schalter ab-bestellt
+  [aus|trocken|scharf]`), ohne Eintrag **trocken**, nie schärfer als `vermerke`. Probelauf: `npm run -s belege --
+  ab-bestellt`. Zahlen (ohne Namen) in `vermerke-stand.json` unter `abBestellt`/`abBestelltJeTag`.
+- **Lieferschein belegt vor** (`eingangsVorschlag`): bestellte Ware mit nicht gesperrtem Belegvermerk `versand` und
+  beim Bestellen **vermerktem** Lieferziel „zu uns“ (Vermerk Laden). Die Zeile der Lieferantenkarte fragt „Laut
+  Lieferschein vom … eingetroffen?“, der Knopf heißt „Ja, eingetroffen…“ und öffnet den Dialog „Liefertermin /
+  Wareneingang“ mit beiden Mengen auf die bestellte Menge vorbelegt; gebucht wird erst mit „Angaben bestätigen“.
+  Nie automatisch „eingetroffen“. Die Stammroute allein reicht nicht (Rückblick 09.12.: 3 von 4 solchen Positionen
+  gingen in Wahrheit direkt zum Kunden); Ware zum Kunden oder Kettler, Muster und Lagerware bekommen keinen Hinweis.
+- **Tests:** `docs/ai-dashboard/tests/beleg-bestellt.test.mjs`, `operations/tests/bestellt-laut-beleg.test.mjs`.
 
 ## 26. Muster-Etiketten drucken (seit 2026-10-20, #1473)
 
@@ -3736,6 +3767,14 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   eingeklappt, die nicht prüfbaren der letzten 14 Tage mit „Gesehen“. Einkaufspreise und der Entwurf an den
   Lieferanten (Knopf „Text für den Lieferanten“ auf Heute, nur kopieren, nie senden) für alle – Benutzer 24.11.:
   Mitarbeiter dürfen hier EK sehen (anders als bei „Einkauf über Verkauf“).
+- **Zahlungsart in der Sammeldatei** (09.12.2026, #2877; Rechnungserfassung und Zahlungsfreigabe bleiben getrennt):
+  `zahlungsartLesen` (`operations/lib/zahlung-sammeldatei.mjs`) liest aus dem Rechnungstext, ob eingezogen wird
+  („wird abgebucht/eingezogen“, „Zahlung erfolgt per Lastschrift“) oder überwiesen werden soll (Zahlungsziel, „zahlbar
+  bis“, „bei Zahlung angeben“); beides oder keins = nicht lesbar, nie geraten. Sagt eine PDF-Rechnung eindeutig
+  „wird eingezogen“, steht sie in der Prüfliste als **Lastschrift** und kommt nie in die Datei – auch wenn der
+  Lieferant als Überweisung eingetragen ist. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart
+  im Hinweis. Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
+  `zahlungen/konfiguration.json` eingetragen und wurde nur unter „Nicht betrachtet: … anderer Lieferanten“ gezählt.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
   (`gemeldetAm`). Nie eine Mail an Lieferanten.

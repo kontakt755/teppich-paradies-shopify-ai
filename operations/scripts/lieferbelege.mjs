@@ -208,6 +208,12 @@ async function main(argv) {
     console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).vermerke, probelauf: r }));
     return 0;
   }
+  if (befehl === 'ab-bestellt') {
+    // Probelauf "Bestellt laut AB" und "Laut Lieferschein eingetroffen?": immer trocken, nur Zahlen.
+    const r = (await serverApi(privatDir)).belegvermerkeNachziehen({ modus: 'trocken' });
+    console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).abBestellt, probelauf: r.abBestellt || null }));
+    return 0;
+  }
   if (befehl === 'still') {
     // Probelauf zum stillen Abhaken (Stufe 3): immer trocken, bucht nichts. Scharf bucht nur der Dashboard-Dienst.
     const r = await (await serverApi(privatDir)).belegStillBuchen({ modus: 'trocken' });
@@ -225,19 +231,20 @@ async function main(argv) {
   }
   if (befehl === 'schalter') {
     // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
-    const feld = rest[0] === 'still' ? 'still' : 'vermerke';
-    const wert = feld === 'still' ? rest[1] : rest[0];
+    // `schalter ab-bestellt [wert]` = "Bestellt laut AB" (09.12.2026).
+    const feld = rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : 'vermerke';
+    const wert = feld === 'vermerke' ? rest[0] : rest[1];
     if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
     if (!MODI.includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
     const datei = einstellungenPfad(privatDir);
     let bisher = {};
     try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-    console.log(`${feld === 'still' ? 'Stilles Abhaken' : 'Belegvermerke'}: ${wert}`);
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
-  console.error('Befehle: vermerke | messung | lieferzeiten | schalter [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  console.error('Befehle: vermerke | ab-bestellt | messung | lieferzeiten | schalter [still|ab-bestellt] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 
