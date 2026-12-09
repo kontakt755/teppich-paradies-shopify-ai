@@ -35,7 +35,7 @@ test('Kettler: Fertigmass, Zuschnitt mit Puffer, Beschriften', () => {
   assert.match(text, /Kaya Velours 090\nFertigmaß/);
   assert.doesNotMatch(text, /Shop|Teppich nach Maß/);
   assert.match(text, /Fertigmaß 300 × 400 cm, Rechteck – geliefert: 303 × 403 cm/);
-  assert.match(text, /Zuschneiden und ketteln\n/);
+  assert.match(text, /Zuschneiden und ketteln, danach auf die kurze Seite rollen\n/);
   assert.match(text, /Bitte jedes Stück mit Kommission #1001 beschriften\.\nKemal bringt die Ware ab Mi 09\.12\.\nDanke!$/);
   assert.doesNotMatch(text, /1\) /);
 });
@@ -44,7 +44,7 @@ test('Kettler: unlesbares Mass wird gemeldet, mehrere Stuecke nummeriert', () =>
   const { text, fehlt } = kettlerNachricht({ kommission: '#1002', positionen: [POS, { titel: 'Läufer', ausfuehrung: ['Einfassung: Gekettelt, umlaufend 10,00 m'] }] });
   assert.deepEqual(fehlt, ['Läufer']);
   assert.match(text, /1\) Velours 090/);
-  assert.match(text, /2\) Läufer\nFertigmaß: bitte bei uns nachfragen\nZuschneiden und ketteln \(Gekettelt, umlaufend 10,00 m\)/);
+  assert.match(text, /2\) Läufer\nFertigmaß: bitte bei uns nachfragen\nZuschneiden und ketteln \(Gekettelt, umlaufend 10,00 m\), danach auf die kurze Seite rollen/);
   assert.doesNotMatch(text, /bringt die Ware/);
 });
 
@@ -69,7 +69,26 @@ test('Vorlagen fuer die API: gleiche Angaben wie der Text, einzeilig, Reihenfolg
   assert.equal(ke.name, VORLAGE_KETTLER);
   assert.equal(ke.params.length, 5);
   assert.ok(ke.params.every(p => p && !/\n|\t| {4}/.test(p)), 'Meta lehnt Umbrueche in Platzhaltern ab');
-  assert.match(ke.params[2], /^1\) Kaya Velours 090 – Fertigmaß 300 × 400 cm, Rechteck – geliefert: 303 × 403 cm – Zuschneiden und ketteln · 2\) /);
+  assert.match(ke.params[2], /^1\) Kaya Velours 090 – Fertigmaß 300 × 400 cm, Rechteck – geliefert: 303 × 403 cm – Zuschneiden und ketteln, danach auf die kurze Seite rollen · 2\) /);
   assert.equal(ke.params[4], 'Kemal bringt die Ware ab Mi 09.12.');
   assert.equal(kettlerVorlage({ kommission: '#1', positionen: [{ titel: 'Läufer', ausfuehrung: [] }], abholTag: '2026-12-09', kettlerName: 'Nils' }), null, 'fehlendes Mass klaert ein Mensch');
+});
+
+test('Abholer-Stueck: Rollenmass und Kettelmass, damit der Abholer vor Ort nachpruefen kann', async () => {
+  const { abholerStueck } = await import('../lib/kettel-nachrichten.mjs');
+  const { volleBreiteZuschnitt, kettelZuschnitt } = await import('../lib/kettelpuffer.mjs');
+  const aus = ['Fertigmaß: 220 × 300 cm (Rechteck)', 'Einfassung: Gekettelt'];
+  // Volle Rollenbreite (Fall #1292): Rolle 400 breit, 223 lang.
+  assert.equal(abholerStueck({ name: 'Tempra 400cm Sprint 027', zuschnitt: volleBreiteZuschnitt(aus, 400) }),
+    'Tempra 400cm Sprint 027 – Rolle/rulo 400 × 223 cm · Kettelmaß/son ölçü 220 × 300 cm');
+  // Mit Raummass: geliefert wird das Fertigmass plus Puffer.
+  assert.equal(abholerStueck({ name: null, zuschnitt: kettelZuschnitt(aus) }), 'Teppich/halı – Rolle/rulo 223 × 303 cm · Kettelmaß/son ölçü 220 × 300 cm');
+  assert.equal(abholerStueck({ name: 'Velours 090', zuschnitt: null }), 'Velours 090');
+});
+
+test('Kettler: nach dem Ketteln auf die kurze Seite rollen', () => {
+  const { text } = kettlerNachricht({ kommission: '#1001', positionen: [POS], lieferant: 'Kaya', abholTag: '2026-12-09', kettlerName: 'Nils', abholerName: 'Kemal' });
+  assert.match(text, /Zuschneiden und ketteln, danach auf die kurze Seite rollen\n/);
+  const ke = kettlerVorlage({ kommission: '#1001', positionen: [POS], lieferant: 'Kaya', abholTag: '2026-12-09', kettlerName: 'Nils', abholerName: 'Kemal' });
+  assert.match(ke.params[2], /Zuschneiden und ketteln, danach auf die kurze Seite rollen$/);
 });

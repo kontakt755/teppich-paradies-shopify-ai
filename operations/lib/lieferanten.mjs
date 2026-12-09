@@ -680,6 +680,8 @@ function fertigeMail({ st, art, an, betreff, zeilen, aufgenommen, fehlt, extra =
 // Inhaber 2026-11-13: beim Grosshandel steht sonst oft die UVP auf der Rechnung, solange der Aussendienst keine Preise hinterlegt hat.
 // Entfaellt bei reiner Rollenware/Teppichboden: dort sind die Preise beim Lieferanten hinterlegt (Inhaber 07.12.2026).
 const FAKTURASPERRE_TEXT = 'Bitte Fakturasperre setzen und an den Außendienst weiterleiten, damit er unsere Preise vor der Rechnung hinterlegt.';
+/** Inhaber 09.12.2026: gerollt wird immer auf die kurze Seite, das gibt die kuerzere Rolle. */
+export const KURZE_SEITE_TEXT = 'Bitte jedes Stück auf die kurze Seite rollen (z. B. 220 × 400 cm: Rolle 220 cm lang).';
 
 const ZIEL_JE_AUFTRAG = new Set([ROUTE.SUPPLIER_DIRECT, ROUTE.SUPPLIER_TO_SITE]);
 
@@ -939,6 +941,8 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   // Fakturasperre nur bei anderer Ware als Rollenware: bei Teppichboeden sind die Preise beim Lieferanten hinterlegt (Inhaber 07.12.2026).
   const fakturasperre = Boolean(st.ware.fakturasperre) && !(aufgenommen.length > 0 && aufgenommen.every(p => p.rollenware));
   if (fakturasperre) zeilen.push(FAKTURASPERRE_TEXT);
+  // Inhaber 09.12.2026: Rollenware immer auf die kurze Seite rollen - bei Lieferung an Kunden, an uns und zum Kettler.
+  if (aufgenommen.some(p => p.rollenware)) zeilen.push(KURZE_SEITE_TEXT);
   zeilen.push(bestaetigen, '', gruss);
   const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
   // Vorschlag fuer den Dialog: welche offenen Positionen sich fuer den Kettler anbieten.

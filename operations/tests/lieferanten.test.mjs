@@ -668,7 +668,7 @@ test('Massteppich: Fertigmass, Rolle, Ketteln und Kunde stehen in der Mail, kein
   const mail = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'laden', stammdaten: STAMM, jetzt: JETZT }).mails[0];
   assert.match(mail.text, /1 Stück nach Maß, Fertigmaß 250 × 310 cm \(Rechteck\)\n {3}Einfassung: Gekettelt, umlaufend 11,20 m, Garn Ton in Ton\n {3}Kommission #T4 · Testkunde 4/);
   assert.equal(mail.text.includes('Lieferantenraster'), false);
-  assert.equal(/Rolle|lfm/.test(mail.text), false, 'Rollenbreite entscheidet der Lieferant');
+  assert.equal(/Rolle|lfm/.test(mail.text.replace(/Bitte jedes Stück auf die kurze Seite rollen[^\n]*/, '')), false, 'Rollenbreite entscheidet der Lieferant (der Rollhinweis zaehlt nicht)');
   assert.equal(mail.text.includes('Kettelservice'), false, 'Kettelservice ist keine eigene Bestellposition');
   assert.equal(mail.zielWaehlbar, true);
 });
@@ -699,7 +699,7 @@ test('Massteppich: gültiger runder Teppich bleibt ein Stück mit unverändertem
   assert.equal(mail.positionen.length, 1);
   assert.equal(mail.fehlt.length, 0);
   assert.match(mail.text, /1 Stück nach Maß, Fertigmaß Ø 200 cm \(Rund\)/);
-  assert.equal(/Rolle|lfm/.test(mail.text), false);
+  assert.equal(/Rolle|lfm/.test(mail.text.replace(/Bitte jedes Stück auf die kurze Seite rollen[^\n]*/, '')), false);
 });
 
 test('Massteppich: Kettelung nur an der Kettelservice-Zeile wird trotzdem bestellt', () => {
@@ -1330,6 +1330,7 @@ test('Kurzmail Abholung: genau der Aufbau aus der Vorgabe des Inhabers, Du-Form,
     '1. TEPSOLI04_011, Farbe 11 – Teppichboden Testflor 400 cm Sprint 027',
     '   4,22 lfm volle Breite (400 × 422 cm), nur zuschneiden, nicht ketteln',
     '   Kommission #T4', '',
+    'Bitte jedes Stück auf die kurze Seite rollen (z. B. 220 × 400 cm: Rolle 220 cm lang).',
     'Bitte Kommission aufs Stück schreiben; Bestätigung mit Kommission und Tag, ab dem die Ware abholbereit ist.', '',
     'Viele Grüße', 'Erika Beispiel', 'Beispielhandel GmbH',
   ].join('\n'));
@@ -1409,4 +1410,13 @@ test('Fakturasperre entfaellt auch beim Massteppich ohne bekannte Rollenbreite',
   assert.ok(m.gruppen.flatMap(g => g.positionen).some(p => p.ausRolleCm === null && p.rollenware === true), 'ohne Rollenbreite trotzdem Rollenware');
   const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'laden', stammdaten: st, jetzt: JETZT }).mails[0];
   assert.equal(/Fakturasperre/.test(mail.text), false);
+});
+
+test('Rollenware: Bestellmail bittet immer, auf die kurze Seite zu rollen (Inhaber 09.12.2026), Pakete nicht', () => {
+  const stamm = pruefeStammdaten({ lieferanten: { A: { ware: {} } } });
+  const rolle = bestellmail({ modell: rollenModell(), lieferant: 'A', ziel: 'laden', stammdaten: stamm, jetzt: JETZT }).mails[0];
+  assert.match(rolle.text, /\nBitte jedes Stück auf die kurze Seite rollen \(z\. B\. 220 × 400 cm: Rolle 220 cm lang\)\.\n/);
+  assert.ok(rolle.text.indexOf('kurze Seite') < rolle.text.indexOf('Bitte mit Liefertermin'), 'vor der Bitte um Bestaetigung');
+  const paket = bestellmail({ modell: modell(), lieferant: 'A', gruppe: 'A|SUPPLIER_TO_TP|TP', ziel: 'laden', stammdaten: stamm, jetzt: JETZT }).mails[0];
+  assert.equal(/kurze Seite/.test(paket.text), false);
 });

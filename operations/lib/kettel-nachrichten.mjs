@@ -52,6 +52,24 @@ const einfassung = (ausfuehrung = []) => {
   return z ? z.slice('Einfassung:'.length).trim() : null;
 };
 
+/** Inhaber 09.12.2026: Teppich wird immer auf die kurze Seite gerollt - beim Kettler, beim Lieferanten, bei uns. */
+export const KURZE_SEITE_KETTLER = 'danach auf die kurze Seite rollen';
+
+const zahlCm = n => String(Math.round(Number(n) * 10) / 10).replace('.', ',');
+
+/**
+ * Eine Zeile je Stueck fuer den Abholer (Benutzer 09.12.2026): Rollenmass, wie es beim Lieferanten liegt, und das
+ * Kettelmass - so kann er vor Ort Bescheid geben, wenn etwas nicht passt. Deutsch und Tuerkisch, kurz.
+ * zuschnitt wie kettelZuschnitt/volleBreiteZuschnitt (kettelpuffer.mjs); ohne lesbares Mass nur der Name.
+ */
+export function abholerStueck({ name = null, zuschnitt = null } = {}) {
+  const kopf = name || 'Teppich/halı';
+  const z = zuschnitt && !zuschnitt.fehler ? zuschnitt : null;
+  if (!z) return kopf;
+  const rolle = z.volleBreite ? `${zahlCm(z.rolleCm)} × ${zahlCm(z.laengeCm)} cm` : z.zuschnitt;
+  return `${kopf} – Rolle/rulo ${rolle} · Kettelmaß/son ölçü ${z.fertig}`;
+}
+
 /**
  * Nachricht an den Abholer. null ohne Abholtag - ohne Tag aus der Auftragsbestaetigung gibt es nichts zu holen.
  * Auf der Ware steht der Name des Lieferanten, nicht unser Shopname (Benutzer 08.12.2026): deshalb nur dieser.
@@ -120,7 +138,8 @@ function kettlerZeilen(positionen, lieferant) {
     return [
       `${positionen.length > 1 ? `${i + 1}) ` : ''}${kopf}`,
       z ? `Fertigmaß ${z.fertig}${z.form ? `, ${z.form}` : ''} – geliefert: ${z.zuschnitt}` : 'Fertigmaß: bitte bei uns nachfragen',
-      `Zuschneiden und ketteln${rand && rand.toLowerCase() !== 'gekettelt' ? ` (${rand})` : ''}`,
+      // Inhaber 09.12.2026: gerollt wird immer auf die kurze Seite (kuerzere Rolle, leichter zu tragen und zu verladen).
+      `Zuschneiden und ketteln${rand && rand.toLowerCase() !== 'gekettelt' ? ` (${rand})` : ''}, ${KURZE_SEITE_KETTLER}`,
     ];
   });
   return { zeilen, fehlt };

@@ -152,7 +152,7 @@ import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormer
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
 import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
 import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, abAuskunft } from '../docs/ai-dashboard/lib/ab-termin.mjs';
-import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink } from '../operations/lib/kettel-nachrichten.mjs';
+import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink, abholerStueck } from '../operations/lib/kettel-nachrichten.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
@@ -3704,8 +3704,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt:zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant))};
         });
       const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
-      // Fuer den Abholer nur die Namen, die auf der Ware stehen; fehlt einer, zaehlt die Nachricht nur die Stuecke.
-      const artikel=liste.every(x=>x.grosshandelsname)?liste.map(x=>x.grosshandelsname):[];
+      // Fuer den Abholer der Name, der auf der Ware steht, dazu Rollenmass und Kettelmass (Benutzer 09.12.2026: so kann er
+      // vor Ort Bescheid geben, wenn etwas nicht passt).
+      const artikel=liste.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt}));
       const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
       if(mitVorlagen) return {abholTag,
         // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.
