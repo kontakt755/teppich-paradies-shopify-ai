@@ -10,11 +10,11 @@
  *
  * - `ein`: Nachricht des Inhabers (getippt, abgeschrieben, Knopf, Datei) mit dem Weg, den der Abholer genommen hat
  *   (`art`: frage, auskunft, bestellung, mails, notizbuch, posteingang, kurz …).
- * - `aus`: was der Abholer bzw. das Antwortskript der KI gesendet hat (schon geschwaerzt).
- * - Berichte und Meldungen des Dashboard-Dienstes laufen ueber eigene Prozesse und stehen hier (noch) nicht.
+ * - `aus`: alles, was an den Chat des Inhabers gesendet wurde - von jedem Prozess (Abholer, KI-Antwortskript, Bericht,
+ *   Dashboard-Dienst), weil `sendeTelegram` (sekretaer.mjs) nach jedem erfolgreichen Senden `nachGesendet` aufruft.
  *
  * Gelesen wird der Verlauf nur ueber `verlaufFuerFrage` (die KI bekommt die letzten Wechsel mit der Frage, nie die
- * Datei), ueber `letzteAusgehende` (Kurzantwort „ja“ ohne Nummer) und ueber die Auswertung
+ * Datei) und ueber die Auswertung
  * (operations/scripts/sekretaer-verlauf.mjs). Schreiben wirft nie: ein voller Datentraeger stoppt den Abholer nicht.
  * Nichts davon geht ins Repository; nach BEHALTEN_TAGE Tagen werden die Tagesdateien geloescht.
  */
@@ -22,9 +22,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sekretaerDir } from './sekretaer.mjs';
+import { schwaerzen } from './sekretaer-fragen.mjs';
+import { loescheAngebot } from './sekretaer-kurzantwort.mjs';
 
 export const verlaufDir = privat => path.join(sekretaerDir(privat), 'verlauf');
-export const BEHALTEN_TAGE = 60;
+export const BEHALTEN_TAGE = 30;
 export const MAX_TEXT_ZEICHEN = 2000;
 const TAG_MS = 86_400_000;
 const tagVon = d => new Date(d).toISOString().slice(0, 10);
@@ -33,7 +35,9 @@ const tagesDatei = (privat, tag) => path.join(verlaufDir(privat), `${tag}.jsonl`
 /** Haengt eine Zeile an. Wirft nie. @returns {boolean} geschrieben */
 export function merkeVerlauf(privat, { richtung, art = null, text, jetzt = new Date() }) {
   try {
-    const t = String(text ?? '').trim().slice(0, MAX_TEXT_ZEICHEN);
+    // Geschwaerzt wie jede Telegram-Antwort (Anschrift, Telefon, Mail-Adresse, IBAN, Preise): das Protokoll liegt
+    // 30 Tage und geht in Auszuegen an die KI - was dort nicht stehen muss, steht dort nicht (Codex-Review 09.12.).
+    const t = schwaerzen(String(text ?? '').trim()).text.slice(0, MAX_TEXT_ZEICHEN);
     if (!privat || !t || !['ein', 'aus'].includes(richtung)) return false;
     const zeit = new Date(jetzt);
     fs.mkdirSync(verlaufDir(privat), { recursive: true, mode: 0o700 });
@@ -78,11 +82,13 @@ export function verlaufFuerFrage(privat, frage, { anzahl = 8, stunden = 12, zeic
     .map(e => ({ zeit: e.zeit, von: e.richtung === 'ein' ? 'inhaber' : 'sekretaer', text: e.text.length > zeichen ? `${e.text.slice(0, zeichen - 1)}…` : e.text }));
 }
 
-/** Die juengste gesendete Nachricht, wenn sie hoechstens `maxAlterMin` alt ist; sonst null. */
-export function letzteAusgehende(privat, { jetzt = new Date(), maxAlterMin = 15 } = {}) {
-  const bis = new Date(jetzt).getTime();
-  const e = leseVerlauf(privat, { seit: bis - maxAlterMin * 60_000, bis }).filter(x => x.richtung === 'aus').at(-1);
-  return e || null;
+/**
+ * Nach JEDER gesendeten Telegram-Nachricht (sendeTelegram ruft das fuer alle Prozesse auf): in den Verlauf schreiben
+ * und den Vermerk fuer die Kurzantwort loeschen - ein „ja“ gilt nur fuer die allerletzte Nachricht. Wirft nie.
+ */
+export function nachGesendet(privat, { text, art = 'sekretaer', jetzt = new Date() }) {
+  loescheAngebot(privat);
+  return merkeVerlauf(privat, { richtung: 'aus', art, text, jetzt });
 }
 
 /** Tagesdateien aelter als BEHALTEN_TAGE loeschen (sie tragen Kundenbezuege). Wirft nie. */

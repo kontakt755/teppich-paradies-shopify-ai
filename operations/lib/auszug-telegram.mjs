@@ -44,8 +44,8 @@ import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepf
 import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
 import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
 import { erkenneWochenende, fuehreWochenendeAus, wochenendTakt, holeWetter } from './sekretaer-wochenende.mjs';
-import { merkeVerlauf, alterVerlaufWeg } from './sekretaer-verlauf.mjs';
-import { loeseKurz } from './sekretaer-kurzantwort.mjs';
+import { merkeVerlauf, alterVerlaufWeg, nachGesendet } from './sekretaer-verlauf.mjs';
+import { loeseKurz, merkeAngebot } from './sekretaer-kurzantwort.mjs';
 import { nachliefernTakt } from './sekretaer-nachliefern.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
@@ -56,7 +56,7 @@ async function ladeBestell(bestell) {
 export const bestellCursorPfad = privat => path.join(sekretaerDir(privat), 'bestell-rueckmeldung-cursor.json');
 
 /** Antwort auf „B3 ja“ & Co. oder null, wenn der Text kein Bestellbefehl ist. Schreibt nur bestell-entscheidungen.json. */
-export function bestellAntwort(ba, privat, text, jetzt) {
+export function bestellAntwort(ba, privat, text, jetzt, gezeigtAus = null) {
   if (typeof ba?.erkenneBefehl !== 'function') return null;
   let bekannt = null;
   try { bekannt = (ba.leseVorschlagsDatei(privat)?.vorschlaege || []).map(v => v.nr); } catch { bekannt = []; }
@@ -86,6 +86,8 @@ export function bestellAntwort(ba, privat, text, jetzt) {
   for (const u of r.unklar) zeilen.push(`${u.grund} Nichts bestellt.`);
   // Erst nach allen Befehlen: ein „ja“ in derselben Nachricht gilt nie fuer die eben gezeigte Fassung.
   if (typeof ba.vorschauGezeigt === 'function') for (const g of gezeigt) { try { ba.vorschauGezeigt(privat, g, jetzt); } catch { /* bleibt ungezeigt */ } }
+  // Fuer die Kurzantwort („ja“ ohne Nummer): nur wenn genau EINE Vorschau in dieser Antwort steht und sonst nichts.
+  if (gezeigtAus && gezeigt.length === 1 && zeilen.length === 1) gezeigtAus.push(gezeigt[0]);
   return zeilen.join('\n');
 }
 
@@ -235,10 +237,11 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
-  // Alles, was von hier rausgeht, steht im Gespraechsverlauf (nie der Token, nur der Text).
+  // Alles, was rausgeht, steht im Gespraechsverlauf und loescht den Kurzantwort-Vermerk: sendeTelegram erledigt das
+  // selbst (fuer alle Prozesse); ein im Test eingesetzter Sender bekommt es hier.
   const senden = async (p, ...rest) => {
     const r = await sendenRoh(p, ...rest);
-    merkeVerlauf(privat, { richtung: 'aus', art: 'abholer', text: p?.text, jetzt: jetzt() });
+    if (sendenRoh !== sendeTelegram) nachGesendet(privat, { text: p?.text, art: 'abholer', jetzt: jetzt() });
     return r;
   };
   let offset = leseOffset(privat);
@@ -255,7 +258,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     let eingang = null;
     if (cq && String(cq.message?.chat?.id) === String(chatId)) eingang = `[Knopf] ${String(cq.data ?? '').slice(0, 60)}`;
     else if (m && String(m.chat?.id) === String(chatId)) {
-      if (m.photo?.length || m.document) eingang = `[Datei${m.document?.file_name ? ` ${String(m.document.file_name).slice(0, 80)}` : ''}] ${String(m.caption || '').trim()}`.trim();
+      if (m.photo?.length || m.document) eingang = `[Datei] ${String(m.caption || '').trim()}`.trim(); // ohne Dateinamen: der kommt von Dritten
       else if (typeof m.text === 'string') eingang = m.text;
     }
     const mailKnopf = cq && String(cq.message?.chat?.id) === String(chatId) ? leseMailKnopf(cq.data) : null;
@@ -356,46 +359,53 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         // Kurzantwort ohne Nummer („ja“, „sende du es“, „bestell“): gilt fuer den einen Vorschlag der zuletzt gesendeten
         // Nachricht und laeuft dann als ausgeschriebener Befehl durch dieselben Pruefungen (sekretaer-kurzantwort.mjs).
         let kurz = null;
-        try { kurz = loeseKurz(privat, text, { jetzt: jetzt() }); } catch { kurz = null; }
+        try {
+          kurz = loeseKurz(privat, text, {
+            jetzt: jetzt(), geschrieben: Number.isFinite(m.date) ? new Date(m.date * 1000) : jetzt(),
+            antwortAuf: m.reply_to_message ? String(m.reply_to_message.text ?? '') : null,
+          });
+        } catch { kurz = null; }
         if (kurz) {
           ergebnis.kurz = (ergebnis.kurz || 0) + 1;
-          gehoert += `Verstanden als „${kurz.befehl}“.\n`;
-          text = kurz.befehl;
+          gehoert += `Verstanden als „${kurz.art === 'mail' ? `${kurz.kennung} ${kurz.aktion}` : kurz.befehl}“.\n`;
+          if (kurz.art === 'bestellung') text = kurz.befehl;
         }
+        const bestellGezeigt = [];
         const liste = lies(listePfad(privat), null);
         let bestellText = null;
         let auskunftText = null;
         let abhaken = [];
-        const mailBefehl = erkenneMailBefehl(text);
+        // Kurzantwort auf eine Mail-Vorschau: wie der Knopf, mit der Kennung genau dieser Fassung.
+        const mailBefehl = kurz?.art === 'mail' ? { nr: kurz.nr, aktion: kurz.aktion, id: kurz.id } : erkenneMailBefehl(text);
         const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
         const wochenendBefehl = erkenneWochenende(text);
         const privatBefehl = wochenendBefehl ? null : erkennePrivat(text);
         const wartenBefehl = erkenneWartenBefehl(text);
-        if (hilfeBefehl) {
+        if (hilfeBefehl && !kurz) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
           await antworte(gehoert + antwortAufBefehl(hilfeBefehl));
-        } else if (wochenendBefehl) {
+        } else if (wochenendBefehl && !kurz) {
           // „Wochenende“, „Andere Idee“, „Diesmal Sofa“, Ausflugsideen (sekretaer-wochenende.mjs), ohne KI.
           let antwort;
           try { antwort = await fuehreWochenendeAus(privat, wochenendBefehl, { jetzt: jetzt(), wetterHolen: () => holeWetter(holen) }); } catch (e) { antwort = `Nicht möglich (${String(e?.message || e).slice(0, 100)}).`; }
           ergebnis.wochenende = (ergebnis.wochenende || 0) + 1;
           await antworte(gehoert + antwort);
-        } else if (privatBefehl) {
+        } else if (privatBefehl && !kurz) {
           // Familien-Gedaechtnis, Anlaesse, Florist und „Blumen Freitag 17 Uhr“ (sekretaer-privat.mjs), ohne KI.
           let r;
           try { r = fuehrePrivatAus(privat, privatBefehl, { jetzt: jetzt() }); } catch (e) { r = { text: `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).` }; }
           ergebnis.privat = (ergebnis.privat || 0) + 1;
           await antworte(gehoert + r.text, r.knoepfe || null);
-        } else if (wartenBefehl) {
+        } else if (wartenBefehl && !kurz) {
           // „M3 warten“, „M3 angekommen“, „Warten“ (sekretaer-warten.mjs).
           let antwort;
           try { antwort = fuehreWartenAus(privat, wartenBefehl, { jetzt: jetzt() }); } catch (e) { antwort = `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`; }
           ergebnis.warten = (ergebnis.warten || 0) + 1;
           await antworte(gehoert + antwort);
-        } else if (notiz) {
+        } else if (notiz && !kurz) {
           let antwort;
           try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
           ergebnis.notizbuch = (ergebnis.notizbuch || 0) + 1;
@@ -406,6 +416,8 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           try { r = merkeMailEntscheidung(privat, { ...mailBefehl, herkunft: `tg${m.message_id}`, jetzt: jetzt() }); } catch (e) { r = { ok: false, text: `Nicht angenommen (${String(e?.message || e).slice(0, 100)}).` }; }
           ergebnis.mails = (ergebnis.mails || 0) + 1;
           await antworte(gehoert + r.text, r.zeigen ? vorschauKnoepfe(r.vorschlag) : null);
+          // Vorschau gezeigt: ein kurzes „ja“ / „sende du es“ gilt jetzt fuer genau diese Fassung.
+          if (r.zeigen && r.vorschlag && !ergebnis.antwortFehler) merkeAngebot(privat, { art: 'mail', nr: r.vorschlag.nr, id: r.vorschlag.id, kopf: gehoert + r.text }, jetzt());
         } else if (erkenneVersandBefehle(text).length) {
           const zeilen = [];
           for (const b of erkenneVersandBefehle(text)) {
@@ -425,11 +437,12 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           try { antwort = fuehreFilterBefehlAus(privat, erkenneFilterBefehl(text), jetzt()); } catch (e) { antwort = `Filter nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`; }
           ergebnis.filter = (ergebnis.filter || 0) + 1;
           await antworte(gehoert + antwort);
-        } else if ((bestellText = bestellAntwort(ba, privat, text, jetzt())) !== null) {
+        } else if ((bestellText = bestellAntwort(ba, privat, text, jetzt(), bestellGezeigt)) !== null) {
           ergebnis.bestellung = (ergebnis.bestellung || 0) + 1;
           // Bezug fuer die KI-Stufe: "mach es kuerzer" meint diese Vorschau.
           try { merkeLetzte(privat, { art: 'bestellung', text: bestellText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
           await antworte(gehoert + bestellText);
+          if (bestellGezeigt.length === 1 && bestellGezeigt[0].befehl && !ergebnis.antwortFehler) merkeAngebot(privat, { art: 'bestellung', nr: bestellGezeigt[0].nr, befehl: bestellGezeigt[0].befehl, kopf: gehoert + bestellText }, jetzt());
         } else if ((auskunftText = sofortAuskunft(text)) !== null) {
           // Standardfrage („#1268?“, „Kundennummer bei …?“) sofort aus der Auskunft des Control Centers, ohne KI.
           ergebnis.auskunft = (ergebnis.auskunft || 0) + 1;
@@ -497,7 +510,15 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   } catch (e) { ergebnis.wartenFehler = String(e?.message || e).slice(0, 120); }
   // Nachliefern (sekretaer-nachliefern.mjs): vorgemerkte Bestellungen melden, sobald ihr Bestellvorschlag da ist.
   try {
-    const n = await nachliefernTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
+    const n = await nachliefernTakt({
+      privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }),
+      // Die Bestellmail gleich mitzeigen (wie „B… mail“): dann reicht danach ein kurzes „ja“.
+      zeigen: typeof ba?.mailVorschau === 'function' ? (kennung) => {
+        const nr = Number(String(kennung).slice(1));
+        const vs = ba.mailVorschau(privat, { nr, option: 1 });
+        return vs.ok && vs.stand ? { text: vs.text, gezeigt: () => { ba.vorschauGezeigt?.(privat, vs, jetzt()); }, angebot: kopf => merkeAngebot(privat, { art: 'bestellung', nr, befehl: `B${nr} ja`, kopf }, jetzt()) } : null;
+      } : null,
+    });
     if (n.gemeldet || n.abgesagt) ergebnis.nachliefern = n;
   } catch (e) { ergebnis.nachliefernFehler = String(e?.message || e).slice(0, 120); }
   alterVerlaufWeg(privat, jetzt());

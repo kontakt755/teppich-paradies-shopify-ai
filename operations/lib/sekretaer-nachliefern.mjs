@@ -6,16 +6,19 @@
  *   $TP_PRIVAT_DIR/sekretaer/nachliefern.json   { version: 1, offen: [{ nummer, seit }] }
  *
  * - Vormerken: das Antwortskript der KI (`sekretaer-antwort.mjs nachliefern --bestellung 1292`).
- * - Takt (Telegram-Abholer, einmal je Minute): liest nur die Auskunft (sekretaer-auskunft.mjs). Liegt ein aktiver
- *   Vorschlag mit Mail vor, kommt eine Zeile mit der Kennung; nach NACHLIEFERN_MAX_STUNDEN ohne Vorschlag eine ehrliche
- *   Absage. Der Eintrag wird VOR dem Senden entfernt: lieber eine Meldung zu wenig als dieselbe zweimal.
- * - Bestellt wird hier nie; die Meldung nennt nur „B… mail“ / „B… ja“.
+ * - Takt (Telegram-Abholer, einmal je Minute): liest nur die Auskunft (sekretaer-auskunft.mjs), und nur wenn sie und
+ *   der Shopify-Abgleich frisch sind. Liegt ein aktiver Vorschlag mit Mail vor, kommt die Meldung - bei genau einem
+ *   Vorschlag gleich mit der Bestellmail (wie „B… mail“), damit ein kurzes „ja“ reicht. Nach NACHLIEFERN_MAX_STUNDEN
+ *   ohne Vorschlag eine ehrliche Absage; steht die Datenquelle, wird gewartet und nach der doppelten Zeit das gemeldet.
+ * - Der Eintrag wird erst NACH dem erfolgreichen Senden entfernt (Codex-Review 09.12.): Telegram-Fehler heisst naechster
+ *   Takt, nicht verlorene Zusage. Ein Absturz genau dazwischen kann eine Meldung doppeln - nie eine Bestellung.
+ * - Bestellt wird hier nie.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { sekretaerDir } from './sekretaer.mjs';
-import { leseAuskunft, AUSKUNFT_MAX_ALTER_MIN } from './sekretaer-auskunft.mjs';
+import { leseAuskunft, AUSKUNFT_MAX_ALTER_MIN, DATEN_MAX_ALTER_MIN } from './sekretaer-auskunft.mjs';
 
 export const nachliefernPfad = privat => path.join(sekretaerDir(privat), 'nachliefern.json');
 export const NACHLIEFERN_MAX_STUNDEN = 24;
@@ -51,31 +54,44 @@ export function merkeNachliefern(privat, { nummer, jetzt = new Date() }) {
 
 const aktive = a => (a?.bestellvorschlaege || []).filter(v => !v.ruht && v.optionen?.some(o => o.mails?.length));
 
-/** @returns {Promise<{ gemeldet: number, abgesagt: number }>} */
-export async function nachliefernTakt({ privat, jetzt = new Date(), senden, auskunft = undefined }) {
+/**
+ * @param {object} p
+ * @param {(kennung: string) => ({ text: string, gezeigt: () => void, angebot: (kopf: string) => void } | null)} [p.zeigen]
+ *   Bestellmail-Vorschau zum Vorschlag (Abholer: bestell-assistent.mjs mailVorschau) oder null
+ * @returns {Promise<{ gemeldet: number, abgesagt: number }>}
+ */
+export async function nachliefernTakt({ privat, jetzt = new Date(), senden, auskunft = undefined, zeigen = null }) {
   const ergebnis = { gemeldet: 0, abgesagt: 0 };
   const offen = lies(privat);
   if (!offen.length) return ergebnis;
   const a = auskunft === undefined ? leseAuskunft(privat) : auskunft;
-  const frisch = a && new Date(jetzt).getTime() - Date.parse(a.stand) <= AUSKUNFT_MAX_ALTER_MIN * 60_000;
+  const nun = new Date(jetzt).getTime();
+  const frisch = !!a && nun - Date.parse(a.stand) <= AUSKUNFT_MAX_ALTER_MIN * 60_000 && nun - Date.parse(a.datenStand) <= DATEN_MAX_ALTER_MIN * 60_000;
   for (const e of offen) {
     const auftrag = frisch ? a.auftraege?.[e.nummer] : null;
     const vorschlaege = aktive(auftrag);
-    const zuAlt = new Date(jetzt).getTime() - Date.parse(e.seit) > NACHLIEFERN_MAX_STUNDEN * 3_600_000;
+    const stunden = (nun - Date.parse(e.seit)) / 3_600_000;
     let text = null;
+    let vorschau = null;
+    let art = 'abgesagt';
     if (vorschlaege.length) {
-      text = vorschlaege.map(v => `Nachgeliefert: Bestellvorschlag ${v.kennung}${v.lieferant ? ` (${v.lieferant})` : ''} für #${e.nummer} liegt jetzt bereit – „${v.kennung} mail“ zeigt die Mail, „${v.kennung} ja“ bestellt.`).join('\n');
-      ergebnis.gemeldet += 1;
+      art = 'gemeldet';
+      if (vorschlaege.length === 1 && typeof zeigen === 'function') { try { vorschau = zeigen(vorschlaege[0].kennung); } catch { vorschau = null; } }
+      text = vorschau
+        ? `Nachgeliefert: Der Bestellvorschlag für #${e.nummer} ist da.\n\n${vorschau.text}`
+        : vorschlaege.map(v => `Nachgeliefert: Bestellvorschlag ${v.kennung}${v.lieferant ? ` (${v.lieferant})` : ''} für #${e.nummer} liegt jetzt bereit – „${v.kennung} mail“ zeigt die Mail, „${v.kennung} ja“ bestellt.`).join('\n');
     } else if (auftrag?.storniert) {
       text = `#${e.nummer} ist storniert – ich warte nicht länger auf einen Bestellvorschlag.`;
-      ergebnis.abgesagt += 1;
-    } else if (zuAlt) {
+    } else if (frisch && stunden > NACHLIEFERN_MAX_STUNDEN) {
       text = `Zu #${e.nummer} gibt es nach ${NACHLIEFERN_MAX_STUNDEN} Stunden noch keinen Bestellvorschlag. Bitte im Control Center nachsehen (fehlt vielleicht der Lieferant oder die Artikelnummer?).`;
-      ergebnis.abgesagt += 1;
+    } else if (!frisch && stunden > 2 * NACHLIEFERN_MAX_STUNDEN) {
+      text = `Zu #${e.nummer} kann ich seit ${2 * NACHLIEFERN_MAX_STUNDEN} Stunden nicht nachsehen – der Abgleich des Control Centers steht. Ich warte nicht länger auf den Bestellvorschlag.`;
     }
     if (!text) continue;
+    await senden(text); // wirft bei Telegram-Fehler: Eintrag bleibt, naechster Takt
     schreibe(privat, lies(privat).filter(x => x.nummer !== e.nummer));
-    await senden(text);
+    if (vorschau) { try { vorschau.gezeigt(); vorschau.angebot(text); } catch { /* dann eben „B… ja“ tippen */ } }
+    ergebnis[art] += 1;
   }
   return ergebnis;
 }

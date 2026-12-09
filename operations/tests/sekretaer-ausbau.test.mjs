@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { merkeVerlauf, leseVerlauf, verlaufFuerFrage, letzteAusgehende, alterVerlaufWeg, auswertung, verlaufDir } from '../lib/sekretaer-verlauf.mjs';
-import { erkenneKurz, angeboteneBefehle, loeseKurz } from '../lib/sekretaer-kurzantwort.mjs';
+import { merkeVerlauf, leseVerlauf, verlaufFuerFrage, nachGesendet, alterVerlaufWeg, auswertung, verlaufDir } from '../lib/sekretaer-verlauf.mjs';
+import { erkenneKurz, merkeAngebot, loeseKurz, angebotPfad } from '../lib/sekretaer-kurzantwort.mjs';
+import { legeVorschlagAn, entscheidungenDir } from '../lib/sekretaer-mail.mjs';
+import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 import { merkeNachliefern, nachliefernTakt, offeneNachlieferungen } from '../lib/sekretaer-nachliefern.mjs';
 import { erkenneAuskunft, antwortAuskunft } from '../lib/sekretaer-auskunft.mjs';
 import { auszugAbholen } from '../lib/auszug-telegram.mjs';
@@ -15,6 +17,7 @@ import { frageEinreihen } from '../lib/sekretaer-fragen.mjs';
 const JETZT = new Date('2026-12-09T10:00:00Z');
 const vor = min => new Date(JETZT.getTime() - min * 60_000);
 const privatOrdner = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ausbau-'));
+// eslint-disable-next-line no-unused-vars
 const MAIL_VORSCHAU = 'Mail-Vorschlag M3 an Herr Test\nBetreff: Re: Ware\n\nGuten Tag …\n\nSenden: Knopf oder „M3 ja“ · Ändern: einfach sagen, was anders soll · Verwerfen: „M3 nein“';
 const BESTELL_VORSCHAU = 'B9 · Option 1 – so würde die Mail aussehen (Kundendaten ausgeblendet, es wurde nichts gesendet):\n\nAn: x\n\nZum Bestellen: „B9 ja“.';
 
@@ -64,37 +67,55 @@ test('Verlauf: alte Tage weg, Auswertung zählt Wege, Wiederholungen und Nachfas
 });
 
 test('Kurzantwort: nur ganze kurze Nachricht, nie mit Zusatz oder Frage', () => {
-  for (const t of ['ja', 'Ja!', 'ok', 'passt', 'mach das']) assert.deepEqual(erkenneKurz(t), { antwort: 'ja', nur: null }, t);
-  for (const t of ['Sende du es', 'senden', 'ja senden', 'schick ab', 'Sende es bitte']) assert.deepEqual(erkenneKurz(t), { antwort: 'ja', nur: 'M' }, t);
-  for (const t of ['bestell', 'Bestellen', 'ja bestellen', 'bestell du es']) assert.deepEqual(erkenneKurz(t), { antwort: 'ja', nur: 'B' }, t);
-  for (const t of ['nein', 'verwerfen', 'nicht senden']) assert.deepEqual(erkenneKurz(t), { antwort: 'nein', nur: 'M' }, t);
-  for (const t of ['ja?', 'ja aber kürzer', 'sende Herrn Test die Nachricht', 'ja und schreib dem Kunden', 'nicht bestellen', '', 'vielleicht', 'ja '.repeat(30)]) assert.equal(erkenneKurz(t), null, t);
+  for (const t of ['ja', 'Ja!', 'ja bitte', 'jawohl']) assert.deepEqual(erkenneKurz(t), { antwort: 'ja', nur: null }, t);
+  for (const t of ['Sende du es', 'senden', 'ja senden', 'schick ab', 'Sende es bitte']) assert.deepEqual(erkenneKurz(t), { antwort: 'ja', nur: 'mail' }, t);
+  for (const t of ['bestell', 'Bestellen', 'ja bestellen', 'bestell du es']) assert.deepEqual(erkenneKurz(t), { antwort: 'ja', nur: 'bestellung' }, t);
+  for (const t of ['nein', 'verwerfen', 'nicht senden']) assert.deepEqual(erkenneKurz(t), { antwort: 'nein', nur: 'mail' }, t);
+  // „ok“ und „passt“ sind Quittungen, keine Freigabe.
+  for (const t of ['ok', 'passt', 'ja?', 'ja aber kürzer', 'sende Herrn Test die Nachricht', 'ja und schreib dem Kunden', 'nicht bestellen', '', 'vielleicht', 'ja '.repeat(30)]) assert.equal(erkenneKurz(t), null, t);
 });
 
-test('Kurzantwort: gilt nur für genau einen Vorschlag der letzten, frischen Nachricht', () => {
-  assert.deepEqual(angeboteneBefehle(MAIL_VORSCHAU), ['M3 ja']);
-  assert.deepEqual(angeboteneBefehle(BESTELL_VORSCHAU), ['B9 ja']);
-  assert.deepEqual(angeboteneBefehle('Hier die aktuelle Fassung – zum Bestellen noch einmal „B4 ja“ schicken.\n\nZum Bestellen: „B4 ja“.'), ['B4 ja']);
-  assert.deepEqual(angeboteneBefehle('Zum Bestellen: „B4 2“.'), ['B4 2']);
-  assert.deepEqual(angeboteneBefehle('Bestellvorschlag B9 (Test) liegt bereit – mit „B9 ja“ bestelle ich.'), ['B9 ja']);
-  assert.deepEqual(angeboteneBefehle('B3 ja oder B4 ja wären möglich'), []);
+test('Kurzantwort: Bezug nur aus dem festen Vermerk – frisch, nach der Vorschau geschrieben, einmal gültig', () => {
   const privat = privatOrdner();
-  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT }), null, 'ohne Verlauf');
-  merkeVerlauf(privat, { richtung: 'aus', art: 'ki-mail', text: MAIL_VORSCHAU, jetzt: vor(5) });
-  assert.deepEqual(loeseKurz(privat, 'Sende du es', { jetzt: JETZT }), { befehl: 'M3 ja' });
-  assert.deepEqual(loeseKurz(privat, 'ja', { jetzt: JETZT }), { befehl: 'M3 ja' });
-  assert.deepEqual(loeseKurz(privat, 'nein', { jetzt: JETZT }), { befehl: 'M3 nein' });
+  const mail = { art: 'mail', nr: 3, id: 'abcd1234', kopf: 'Mail-Vorschlag M3 an Herr Test' };
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT }), null, 'ohne Vermerk');
+  assert.equal(merkeAngebot(privat, { art: 'mail', nr: 3, id: 'kaputt' }, vor(5)), false);
+  assert.equal(merkeAngebot(privat, { art: 'bestellung', nr: 9, befehl: 'B7 ja' }, vor(5)), false, 'Befehl muss zur Nummer passen');
+  assert.equal(merkeAngebot(privat, mail, vor(5)), true);
+  assert.equal(fs.statSync(angebotPfad(privat)).mode & 0o777, 0o600);
   assert.equal(loeseKurz(privat, 'bestell', { jetzt: JETZT }), null, 'bestellen passt nicht zu einer Mail');
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT, geschrieben: vor(6) }), null, 'vor der Vorschau geschrieben');
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT, geschrieben: vor(5) }), null, 'in derselben Sekunde');
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT, antwortAuf: 'Bericht 8 Uhr …' }), null, 'antwortet auf eine andere Nachricht');
   assert.equal(loeseKurz(privat, 'ja', { jetzt: new Date(JETZT.getTime() + 20 * 60_000) }), null, 'zu alt');
-  // Eine spätere Nachricht ohne Vorschlag löst den Bezug.
-  merkeVerlauf(privat, { richtung: 'aus', art: 'abholer', text: 'Notiert.', jetzt: vor(2) });
+  assert.deepEqual(loeseKurz(privat, 'Sende du es', { jetzt: JETZT, antwortAuf: 'Mail-Vorschlag M3 an Herr Test\nBetreff: …' }), { art: 'mail', nr: 3, id: 'abcd1234', aktion: 'ja', kennung: 'M3' });
+  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT }), null, 'der Vermerk gilt nur einmal');
+  merkeAngebot(privat, mail, vor(5));
+  assert.equal(loeseKurz(privat, 'nein', { jetzt: JETZT }).aktion, 'nein');
+  // Jede andere gesendete Nachricht löscht den Vermerk.
+  merkeAngebot(privat, mail, vor(5));
+  nachGesendet(privat, { text: 'Notiert.', jetzt: vor(2) });
   assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT }), null);
-  merkeVerlauf(privat, { richtung: 'aus', art: 'abholer', text: BESTELL_VORSCHAU, jetzt: vor(1) });
-  assert.deepEqual(loeseKurz(privat, 'bestell', { jetzt: JETZT }), { befehl: 'B9 ja' });
+  merkeAngebot(privat, { art: 'bestellung', nr: 9, befehl: 'B9 ja', kopf: 'B9 · Option 1' }, vor(1));
   assert.equal(loeseKurz(privat, 'sende du es', { jetzt: JETZT }), null, 'senden passt nicht zu einer Bestellung');
   assert.equal(loeseKurz(privat, 'nein', { jetzt: JETZT }), null, 'Nein gibt es nur für Mails');
-  merkeVerlauf(privat, { richtung: 'aus', art: 'abholer', text: `${MAIL_VORSCHAU}\n\n${BESTELL_VORSCHAU}`, jetzt: JETZT });
-  assert.equal(loeseKurz(privat, 'ja', { jetzt: JETZT }), null, 'zwei Vorschläge: nicht eindeutig');
+  assert.deepEqual(loeseKurz(privat, 'bestell', { jetzt: JETZT }), { art: 'bestellung', befehl: 'B9 ja', kennung: 'B9' });
+});
+
+test('sendeTelegram: schreibt für jeden Prozess den Verlauf und löscht den Kurz-Vermerk – nur für den Chat aus telegram.json', async () => {
+  const privat = privatOrdner();
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'telegram.json'), JSON.stringify({ token: 'tok-verlauf-test', chatId: 4711 }), { mode: 0o600 });
+  const t = leseTelegram(privat);
+  assert.equal(t.ok, true);
+  merkeAngebot(privat, { art: 'mail', nr: 3, id: 'abcd1234', kopf: 'x' }, new Date());
+  const holen = async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  await sendeTelegram({ token: t.token, chatId: 999, text: 'fremder Chat' }, { holen });
+  assert.equal(fs.existsSync(angebotPfad(privat)), true, 'anderer Chat: nichts');
+  await sendeTelegram({ token: t.token, chatId: t.chatId, text: 'Bericht 8 Uhr, Musterstraße 12' }, { holen });
+  assert.equal(fs.existsSync(angebotPfad(privat)), false);
+  const v = leseVerlauf(privat, { seit: Date.now() - 60_000, bis: new Date() });
+  assert.deepEqual(v.map(e => [e.richtung, e.text]), [['aus', 'Bericht 8 Uhr, [Anschrift]']]);
 });
 
 const auskunft = (jetzt = JETZT) => ({
@@ -163,13 +184,24 @@ test('Nachliefern: vormerken, melden sobald der Vorschlag da ist, nach 24 Stunde
   assert.deepEqual(offeneNachlieferungen(privat).map(e => e.nummer), ['1290']);
   r = await nachliefernTakt({ privat, jetzt: JETZT, senden, auskunft: auskunft() });
   assert.deepEqual(r, { gemeldet: 0, abgesagt: 0 });
-  // Auskunft veraltet: nichts melden, aber nach 24 Stunden ehrlich absagen.
+  // Datenquelle steht: nach 25 Stunden noch warten, nie „es gibt keinen“ behaupten.
   const spaeter = new Date(JETZT.getTime() + 25 * 3_600_000);
   r = await nachliefernTakt({ privat, jetzt: spaeter, senden, auskunft: auskunft() });
+  assert.deepEqual(r, { gemeldet: 0, abgesagt: 0 });
+  // Telegram-Fehler: der Eintrag bleibt für den nächsten Takt.
+  await assert.rejects(nachliefernTakt({ privat, jetzt: spaeter, senden: async () => { throw new Error('Telegram nicht erreichbar'); }, auskunft: auskunft(spaeter) }));
+  assert.deepEqual(offeneNachlieferungen(privat).map(e => e.nummer), ['1290']);
+  r = await nachliefernTakt({ privat, jetzt: spaeter, senden, auskunft: auskunft(spaeter) });
   assert.deepEqual(r, { gemeldet: 0, abgesagt: 1 });
   assert.match(gesendet[1], /Zu #1290 gibt es nach 24 Stunden noch keinen Bestellvorschlag/);
   assert.deepEqual(offeneNachlieferungen(privat), []);
   assert.equal(gesendet.length, 2);
+  // Mit Vorschau: Mailtext gleich mitsenden, Fassung als gezeigt melden, Kurz-Vermerk setzen.
+  merkeNachliefern(privat, { nummer: '1292', jetzt: JETZT });
+  const spur = [];
+  r = await nachliefernTakt({ privat, jetzt: JETZT, senden, auskunft: auskunft(), zeigen: k => ({ text: `${k} · Option 1 – so würde die Mail aussehen`, gezeigt: () => spur.push('gezeigt'), angebot: kopf => spur.push(kopf.slice(0, 13)) }) });
+  assert.match(gesendet[2], /^Nachgeliefert: Der Bestellvorschlag für #1292 ist da\.\n\nB9 · Option 1/);
+  assert.deepEqual(spur, ['gezeigt', 'Nachgeliefert']);
 });
 
 // --- Abholer und Antwortskript -----------------------------------------------------------------------------
@@ -200,18 +232,28 @@ test('Abholer: schreibt beide Richtungen in den Verlauf, freie Frage als „frag
   assert.equal(neu.verlauf[0].text, 'Hat der Kunde von 1292 schon geantwortet?');
 });
 
-test('Abholer: „Sende du es“ nach einer Mail-Vorschau wird „M3 ja“ – ohne Vorschau geht es wie bisher an die KI', async () => {
+test('Abholer: „Sende du es“ nach „M1“ (Vorschau) legt die Freigabe genau dieser Fassung ab – ohne Vorschau geht es an die KI', async () => {
   let e = await abholer(privatOrdner(), ['Sende du es']);
   assert.equal(e.r.fragen, 1, 'ohne Bezug: freie Frage');
   assert.equal(e.r.kurz, undefined);
   const privat = privatOrdner();
-  merkeVerlauf(privat, { richtung: 'aus', art: 'ki-mail', text: MAIL_VORSCHAU, jetzt: vor(1) });
-  e = await abholer(privat, ['Sende du es']);
+  const v = legeVorschlagAn(privat, { an: 'kunde@example.org', anzeige: 'Herr Test', quelle: 'bestellung', ziel: 'bestellung:1290', betreff: 'Ihre Bestellung', text: 'Guten Tag,\n\ndie Ware ist da.\n\nMit freundlichen Grüßen\nTeppich Paradies' }, { jetzt: vor(30) });
+  // 1. Lauf: „M1“ zeigt die Vorschau (Sendezeit = JETZT). 2. Lauf: „Sende du es“, eine Minute später geschrieben.
+  e = await abholer(privat, [v.kennung]);
+  assert.match(e.gesendet[0], /^Mail-Vorschlag M1 an Herr Test/);
+  const spaeter = new Date(JETZT.getTime() + 60_000);
+  e = await abholer(privat, ['Sende du es'], { jetzt: () => spaeter });
   assert.equal(e.r.kurz, 1);
   assert.equal(e.r.mails, 1);
   assert.equal(e.r.fragen, undefined);
-  // M3 gibt es in diesem Test nicht als Datei: die feste Prüfung des Mail-Wegs greift wie bei getipptem „M3 ja“.
-  assert.match(e.gesendet[0], /^Verstanden als „M3 ja“\.\nM3 kenne ich nicht – nichts gesendet\./);
+  assert.match(e.gesendet[0], /^Verstanden als „M1 ja“\./);
+  const abgelegt = fs.readdirSync(entscheidungenDir(privat)).map(n => JSON.parse(fs.readFileSync(path.join(entscheidungenDir(privat), n), 'utf8')));
+  assert.equal(abgelegt.length, 1);
+  assert.equal(abgelegt[0].aktion, 'ja');
+  assert.equal(abgelegt[0].vorschlagId, v.id);
+  // Ein zweites „ja“ gilt nicht noch einmal.
+  e = await abholer(privat, ['ja'], { jetzt: () => new Date(spaeter.getTime() + 30_000) });
+  assert.equal(e.r.kurz, undefined);
 });
 
 test('Antwortskript: nachliefern merkt vor, prüft Frage und Nummer', async () => {

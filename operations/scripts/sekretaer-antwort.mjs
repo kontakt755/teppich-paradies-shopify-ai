@@ -54,7 +54,8 @@ import { AKTIONEN, merkeAbhaken } from '../lib/abhaken-befehle.mjs';
 import { antwortZiel, empfaengerAnzeige, legeVorschlagAn, leseVorschlag, mailJournalPfad, vorschauKnoepfe, vorschauText, zerlegeMailDatei } from '../lib/sekretaer-mail.mjs';
 import { versandTextFehler } from '../lib/routine-wache.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
-import { merkeVerlauf, verlaufFuerFrage } from '../lib/sekretaer-verlauf.mjs';
+import { nachGesendet, verlaufFuerFrage } from '../lib/sekretaer-verlauf.mjs';
+import { merkeAngebot } from '../lib/sekretaer-kurzantwort.mjs';
 import { merkeNachliefern } from '../lib/sekretaer-nachliefern.mjs';
 
 export const MAX_DATEI_BYTES = 12_000;
@@ -109,6 +110,12 @@ export function kundeAusBestellung(privat, nummer) {
   return { email, name: b.customer?.displayName || null };
 }
 
+/** sendeTelegram schreibt den Verlauf selbst; ein eingesetzter Sender (Tests) bekommt es hier. */
+function sender(privat, deps, jetzt) {
+  if (!deps.senden) return sendeTelegram;
+  return async (p) => { await deps.senden(p); nachGesendet(privat, { text: p.text, art: 'ki', jetzt: jetzt() }); };
+}
+
 /** „M3“ oder „3“ -> 3; sonst Fehler. */
 function mailNummer(wert, option) {
   const m = /^m?(\d{1,5})$/i.exec(String(wert ?? '').trim());
@@ -144,12 +151,11 @@ export async function main(argv, deps = {}) {
       const { text, ersetzt } = schwaerzen(leseArbeitsdatei(privat, o.datei));
       const telegram = deps.telegram || leseTelegram(privat);
       if (!telegram.ok) throw new Error(`Telegram: ${telegram.grund}`);
-      const senden = deps.senden || sendeTelegram;
+      const senden = sender(privat, deps, jetzt);
       const stuecke = teile(text);
       for (const t of stuecke) await senden({ token: telegram.token, chatId: telegram.chatId, text: t });
       frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
       merkeLetzte(privat, { art: 'antwort', text, jetzt: jetzt() });
-      merkeVerlauf(privat, { richtung: 'aus', art: 'ki', text, jetzt: jetzt() });
       aus(JSON.stringify({ ok: true, id: frage.id, nachrichten: stuecke.length, geschwaerzt: ersetzt }));
       return 0;
     }
@@ -213,12 +219,13 @@ export async function main(argv, deps = {}) {
       const regel = versandTextFehler({ betreff: ziel.betreff, text });
       if (regel) throw new Error(`Mail nicht angelegt – ${regel}`);
       const v = legeVorschlagAn(privat, { ...ziel, text, frage: frage.id }, { jetzt: jetzt() });
-      const senden = deps.senden || sendeTelegram;
+      const senden = sender(privat, deps, jetzt);
       const stuecke = teile(vorschauText(v));
       for (const [i, t] of stuecke.entries()) await senden({ token: telegram.token, chatId: telegram.chatId, text: t, ...(i === stuecke.length - 1 ? { knoepfe: vorschauKnoepfe(v) } : {}) });
       if (frage.status === 'offen') frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
       merkeLetzte(privat, { art: 'antwort', text: vorschauText(v), jetzt: jetzt() });
-      merkeVerlauf(privat, { richtung: 'aus', art: 'ki-mail', text: vorschauText(v), jetzt: jetzt() });
+      // Vorschau gezeigt: ein kurzes „ja“ / „sende du es“ gilt jetzt fuer genau diese Fassung (sekretaer-kurzantwort.mjs).
+      merkeAngebot(privat, { art: 'mail', nr: v.nr, id: v.id, kopf: vorschauText(v) }, jetzt());
       aus(JSON.stringify({ ok: true, kennung: v.kennung, an: v.anzeige, hinweis: 'Vorschlag gezeigt – gesendet wird erst nach „ja“ des Inhabers; keine weitere Antwort zu dieser Frage nötig' }));
       return 0;
     }

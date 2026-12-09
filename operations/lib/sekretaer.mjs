@@ -621,6 +621,7 @@ export function leseTelegram(privat, { stat = fs.statSync, lies = fs.readFileSyn
   const chatId = typeof j?.chatId === 'number' || typeof j?.chatId === 'string' ? String(j.chatId).trim() : '';
   if (!token || /\s/.test(token) || !chatId) return { ok: false, grund: 'Telegram-Datei unvollständig (token und chatId nötig)' };
   const link = typeof j.link === 'string' && /^https?:\/\/\S+$/.test(j.link.trim()) ? j.link.trim() : null;
+  VERLAUF_ZIELE.set(`${token}|${chatId}`, privat);
   return { ok: true, token, chatId, link };
 }
 
@@ -642,7 +643,14 @@ export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { h
   if (!antwort.ok || j?.ok !== true) {
     throw new Error(`Telegram lehnte ab (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
   }
+  // Gespraechsverlauf und Kurzantwort-Vermerk (sekretaer-verlauf.mjs), fuer jeden Prozess gleich. Nur fuer den Chat des
+  // Inhabers aus telegram.json (leseTelegram hat den Ordner gemerkt); wirft nie.
+  const ziel = VERLAUF_ZIELE.get(`${token}|${chatId}`);
+  if (ziel) { try { (await import('./sekretaer-verlauf.mjs')).nachGesendet(ziel, { text }); } catch { /* nur Protokoll */ } }
 }
+
+/** Token+Chat -> privater Ordner, gefuellt von leseTelegram: sendeTelegram weiss so, wohin der Verlauf gehoert. */
+const VERLAUF_ZIELE = new Map();
 
 /**
  * Nach erfolgreichem Senden: dem Bestell-Assistenten melden, welche Vorschlaege (genau diese Fassung) im Text standen.
