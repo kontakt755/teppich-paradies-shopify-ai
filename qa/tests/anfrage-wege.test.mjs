@@ -118,3 +118,7 @@ test('Manuelles Aufklappen behaelt den bewusst gewaehlten Eingabefokus ohne neue
   assert.ok(p.classes.has('tp-kon__card--offen'));assert.equal(p.toggle.getAttribute('aria-expanded'),'true');
   assert.equal(p.inputFocus,1);assert.equal(p.cardFocus,0);assert.equal(p.scrolls.length,0);
 });
+test('Serviceseiten (formular_zuerst): Formular steht offen, kein Aufklapp-Knopf (w-609)',()=>{
+  assert.match(contactSource,/tp-kon__card--form\{% if section\.settings\.formular_zuerst %\} tp-kon__card--offen\{% endif %\}/);
+  assert.match(contactSource,/\{%- unless section\.settings\.formular_zuerst -%\}\s*<button[^>]*data-tp-kon-toggle/);
+});

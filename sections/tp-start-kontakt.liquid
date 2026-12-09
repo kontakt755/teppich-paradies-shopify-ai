@@ -135,9 +135,10 @@
 {% javascript %}
   /* Das Feld contact[Herkunft] fuellt snippets/tp-herkunft.liquid. */
   (function () {
-    var card = document.querySelector('.tp-kon__card--form');
+    // Serviceseiten (formular_zuerst) haben keinen Aufklapp-Knopf mehr.
+    var t = document.querySelector('[data-tp-kon-toggle]');
+    var card = t ? t.closest('.tp-kon__card--form') : document.querySelector('.tp-kon__card--form');
     if (!card) return;
-    var t = card.querySelector('[data-tp-kon-toggle]');
     if (card.querySelector('.tp-kon__ok, .tp-kon__err')) card.classList.add('tp-kon__card--offen');
     function oeffnen() {
       card.classList.add('tp-kon__card--offen');
