@@ -14,7 +14,7 @@
      Ketteln. Belegt am 06.11.: alle 136 uebrigen aktiven Produkte mit Tag
      gekettelt tragen genau diesen Wert.
   3. Ohne Metafeld und Vorlage wunschmass-fertig (Wunschmass vom Hersteller):
-     "ca. 14 Tage", derselbe Wert wie die Produktvorlage unter dem Warenkorb-
+     "10–14 Werktage" (Inhaber 09.12.2026, w-618; vorher "ca. 14 Tage"), derselbe Wert wie die Produktvorlage unter dem Warenkorb-
      Knopf (templates/product.wunschmass-fertig.json, delivery_time) und das
      JSON-LD (snippets/tp-product-structured-data). Rundgang 06.11. (NM-03):
      28 dieser Produkte tragen kein Metafeld, Kopf und Preiskasten blieben leer.
@@ -34,7 +34,7 @@
     endif
   endif
   if tml_text == blank and product.template_suffix == 'wunschmass-fertig'
-    assign tml_text = 'ca. 14 Tage'
+    assign tml_text = '10–14 Werktage'
   endif
   echo tml_text
 -%}
