@@ -55,8 +55,9 @@ Inhabers. Eine neue Stufe ist nur ein neuer Wert der Option `Teppichpreis` mit
 „bis <Zahl>“ im Text – der Rechner braucht dafür keine Änderung.
 
 Echte Kettelkosten (Kettler und Lieferant A) gegen die 5,50 € gerechnet:
-`docs/analyse/fussleiste-echte-kosten-2026-10-19.md` (Vorschlag 2026-10-19,
-Freigabe offen).
+privat unter `$TP_PRIVAT_DIR/analyse-intern/fussleiste-echte-kosten-2026-10-19.md`
+(Vorschlag 2026-10-19, Freigabe offen; seit 09.12.2026 nicht mehr im öffentlichen
+Repository, Werkbank w-605).
 
 Vergleich vom 2026-10-15: ein großer Wettbewerber rechnet etwa 2 € + 19 % des
 m²-Preises je lfm, nur in 4-m-Schritten.
