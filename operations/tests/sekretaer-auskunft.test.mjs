@@ -37,7 +37,7 @@ test('erkenneAuskunft: Standardfragen eng erkannt, alles mit Zusatzwunsch geht a
   assert.deepEqual(erkenneAuskunft('Kundennummer bei Testgroßhandel?'), { art: 'kundennummer', lieferant: 'Testgroßhandel' });
   assert.deepEqual(erkenneAuskunft('Welche Kundennummer haben wir bei Lieferant F?'), { art: 'kundennummer', lieferant: 'F' });
   assert.deepEqual(erkenneAuskunft('Kd-Nr. von Lieferant Musterwerk'), { art: 'kundennummer', lieferant: 'Musterwerk' });
-  for (const t of ['Was ist mit #1268? Schreib dem Kunden', '1268 ja', '12', 'Was haben wir noch bei Lieferant A bestellt?', 'B3 ja', '', 'Notiz: 1268 anrufen']) {
+  for (const t of ['Was ist mit #1268? Schreib dem Kunden', '1268 ja', '12', 'Was haben wir bei Müller bestellt und was kostet das?', 'B3 ja', '', 'Notiz: 1268 anrufen']) {
     assert.equal(erkenneAuskunft(t), null, t);
   }
 });

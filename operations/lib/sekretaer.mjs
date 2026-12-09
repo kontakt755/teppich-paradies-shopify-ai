@@ -621,11 +621,30 @@ export function leseTelegram(privat, { stat = fs.statSync, lies = fs.readFileSyn
   const chatId = typeof j?.chatId === 'number' || typeof j?.chatId === 'string' ? String(j.chatId).trim() : '';
   if (!token || /\s/.test(token) || !chatId) return { ok: false, grund: 'Telegram-Datei unvollständig (token und chatId nötig)' };
   const link = typeof j.link === 'string' && /^https?:\/\/\S+$/.test(j.link.trim()) ? j.link.trim() : null;
+  VERLAUF_ZIELE.set(`${token}|${chatId}`, privat);
   return { ok: true, token, chatId, link };
 }
 
 /** Telegram Bot API sendMessage; wirft einen Fehler ohne Token. */
 export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { holen = globalThis.fetch } = {}) {
+  // Gespraechsverlauf und Kurzantwort-Vermerk (sekretaer-verlauf.mjs), fuer jeden Prozess gleich und VOR dem Senden:
+  // sobald Telegram die Nachricht haben koennte, gilt kein „ja“ mehr fuer eine aeltere Vorschau (Codex-Review #2874).
+  // Nur fuer den Chat des Inhabers aus telegram.json (leseTelegram hat den Ordner gemerkt); wirft nie.
+  const ziel = VERLAUF_ZIELE.get(`${token}|${chatId}`);
+  let verlauf = null;
+  let eintrag = null;
+  if (ziel) { try { verlauf = await import('./sekretaer-verlauf.mjs'); eintrag = verlauf.nachGesendet(ziel, { text }); } catch { verlauf = null; } }
+  try {
+    const r = await sendeTelegramRoh({ token, chatId, text, knoepfe }, holen);
+    if (verlauf && eintrag) verlauf.merkeZugestellt(ziel, eintrag);
+    return r;
+  } catch (e) {
+    if (verlauf) { try { verlauf.nachGesendet(ziel, { text: '[Senden fehlgeschlagen – die Nachricht davor kam vermutlich nicht an]' }); } catch { /* nur Protokoll */ } }
+    throw e;
+  }
+}
+
+async function sendeTelegramRoh({ token, chatId, text, knoepfe }, holen) {
   let antwort;
   try {
     antwort = await holen(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -643,6 +662,9 @@ export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { h
     throw new Error(`Telegram lehnte ab (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
   }
 }
+
+/** Token+Chat -> privater Ordner, gefuellt von leseTelegram: sendeTelegram weiss so, wohin der Verlauf gehoert. */
+const VERLAUF_ZIELE = new Map();
 
 /**
  * Nach erfolgreichem Senden: dem Bestell-Assistenten melden, welche Vorschlaege (genau diese Fassung) im Text standen.
