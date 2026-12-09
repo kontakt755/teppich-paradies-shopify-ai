@@ -89,3 +89,18 @@ Im Portal und in der Shopify-App nachgesehen, nichts geändert, kein Label erste
 - Ob ein erstelltes, nicht übergebenes Label etwas kostet.
 
 **Folge für das Control Center:** Importiert wird alles Bezahlte und Unerfüllte, auch Ware, die der Hersteller direkt schickt oder die als Rolle über die Spedition geht – ein Label entsteht aber nur von Hand im Portal. Niemals „alle auswählen → Label(s) erstellen“. Der Schalter `glsEasyConnect` (operations/README.md) bleibt aus, bis die drei Punkte oben belegt sind.
+
+## 8. Nachtrag 09.12.2026: Statusquellen für den Sendungswächter
+
+Geprüft für `operations/lib/sendungswaechter.mjs`. Nichts abgesendet, keine Sendungsnummer bei einem Dienst abgefragt.
+
+| Quelle | Ergebnis | Beleg |
+|---|---|---|
+| Shopify (Sendung der Bestellung) | Für unsere von Hand gebuchten GLS- und GEL-Nummern **kein Status**: `displayStatus` bleibt `FULFILLED`, `inTransitAt` und `deliveredAt` leer, keine Ereignisse. Bei UPS liefert Shopify von selbst `DELIVERED` mit Ereignissen. Mit easyConnect schreibt GLS „Ausgeliefert“ zurück (Abschnitt 7) | Admin API, drei eigene Sendungen (GLS 19.11. und 05.12., GEL 03.12.) und alle Sendungen seit 25.10. |
+| GLS, öffentliche Sendungsverfolgung | **Nicht erlaubt.** `robots.txt` von gls-pakete.de sperrt für alle Abrufer `…sendungsverfolgung?*trackingNumber=` und `…?*postCode=`; die Seiten mit den Nutzungsbedingungen antworten einem Skript mit 403 | `https://www.gls-pakete.de/robots.txt` (200) |
+| GLS, Tracking-Schnittstelle | Nur mit Vertragsschlüsseln, die der Inhaber beantragt (Abschnitt 5, Werkbank w-342). Das Entwicklerportal war ohne Anmeldung nicht lesbar | `dev-portal.gls-group.net` (leer ohne Skript), `developer.gls-group.eu` (nicht auflösbar) |
+| GEL, öffentliche Sendungsverfolgung | **Geht.** `…/de/sendungsverfolgung/?snr=<Nummer>` liefert ohne Anmeldung und ohne Bot-Schutz „Aktueller Status“ und „Status vom“ fest im Seitentext (geprüft mit einer eigenen Sendung: „Sendung zugestellt“, 08.12.2026 14:42). `robots.txt` sperrt die Seite nicht (nur KI-Trainings-Crawler sind ausgeschlossen), Impressum und Datenschutz nennen kein Verbot, die AGB-Seite gibt 404. Die Captcha-Klassen im Quelltext gehören zu den Kontaktformularen, nicht zur Abfrage. Weitere Details (Abstellgenehmigung) nur mit Empfänger-PLZ per Formular – wird nicht genutzt | `https://www.gel-express.de/robots.txt` (200), ein Abruf am 09.12.2026 |
+
+Folge: GEL läuft mit Status (Abruf höchstens zweimal am Tag je offener Sendung, Schalter `gelAbruf`), GLS zeitbasiert, bis
+easyConnect oder die Tracking-Schlüssel (w-342) Status liefern. Bei GEL bleibt die Frage offen, ob der automatische Abruf
+ausdrücklich in Ordnung ist und ob es eine Statusdatei gibt (Abschnitt 5, GEL Punkt 2); lehnt GEL ab, Schalter aus.

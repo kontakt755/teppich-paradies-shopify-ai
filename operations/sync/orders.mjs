@@ -69,7 +69,7 @@ query OpsOrders($first: Int!, $after: String, $query: String) {
       shippingAddress { name company address1 address2 zip city country countryCodeV2 phone }
       billingAddress { name company address1 address2 zip city country countryCodeV2 phone }
       fulfillments(first: 10) {
-        status displayStatus createdAt updatedAt
+        status displayStatus createdAt updatedAt inTransitAt deliveredAt estimatedDeliveryAt
         trackingInfo { number url company }
       }
       refunds(first: 10) {
