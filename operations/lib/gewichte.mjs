@@ -56,7 +56,7 @@ export function leseGewicht(roh) {
 
 /** Link auf ein technisches Datenblatt ("_TCT_" im Dateinamen), wenn die Seite selbst kein Gewicht nennt. */
 export function datenblattLink(html, basis) {
-  const m = String(html || '').match(/href="([^"]+_TCT[^"]*\.pdf)"/i);
+  const m = String(html || '').match(/href="([^"]+_T[A-Z]{2}(?:_[^"]*)?\.pdf)"/i);
   return m ? new URL(m[1], basis).href : null;
 }
 
