@@ -130,9 +130,26 @@ export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch
   // Das Portal erwartet Windows-1252/Latin-1 wie aus Excel; Umlaute sonst kaputt.
   daten.append('shipment_data_file_name', new Blob([Buffer.from(`${csv}\r\n`, 'latin1')], { type: 'text/csv' }), dateiname);
   const up = await fetchImpl(`${GEL_PORTAL.basis}${GEL_PORTAL.upload}`, { method: 'POST', body: daten, headers: { cookie: sitzung }, redirect: 'manual' });
-  const upText = up.status === 200 ? await up.text() : '';
-  if (up.status >= 400 || /fehler|error|ungültig|ungueltig/i.test(upText.replace(/<[^>]+>/g, ' ').slice(0, 4000))) throw new Error(`GEL-Import nicht angenommen (HTTP ${up.status})`);
-  return { ok: true, status: up.status };
+  if (up.status >= 400) throw new Error(`GEL-Import nicht angenommen (HTTP ${up.status})`);
+  // Der Upload liest nur ein und leitet auf die Vorschau (shipmentimport_display.jsp). Erst "SPEICHERN" erzeugt die
+  // Sendung (Status V, nicht freigegeben): je gueltige Zeile shipmentimport_ajax.jsp?a=store&id=<Zeile> (09.12.2026).
+  const ort = up.headers.get('location');
+  const vorschau = ort ? await fetchImpl(new URL(ort, `${GEL_PORTAL.basis}/gel/customer/`).href, { headers: { cookie: sitzung } }) : up;
+  const html = Buffer.from(await vorschau.arrayBuffer()).toString('latin1');
+  const zeilen = [...html.matchAll(/<td\s+id="(sts_\d+)"\s+class="[^"]*\bvalid\b[^"]*"/g)]
+    .map(m => html.match(new RegExp(`<td\\s+id="${m[1]}_idx"\\s*>\\s*(\\d+)\\s*<`))?.[1]).filter(Boolean);
+  const gesamt = html.match(/Anzahl Sendungsdaten:\s*(\d+)/)?.[1];
+  if (!zeilen.length) throw new Error(`GEL-Import: keine importierbare Zeile (eingelesen ${gesamt ?? '?'})`);
+  const sendungen = [];
+  for (const id of zeilen) {
+    // eslint-disable-next-line no-await-in-loop -- wie im Portal: Zeile fuer Zeile
+    const a = await fetchImpl(`${GEL_PORTAL.basis}/gel/customer/shipmentimport_ajax.jsp?a=store&id=${encodeURIComponent(id)}`, { headers: { cookie: sitzung } });
+    const xml = Buffer.from(await a.arrayBuffer()).toString('latin1');
+    const feld = n => xml.match(new RegExp(`<${n}>\\s*([^<]*?)\\s*</${n}>`))?.[1] ?? '';
+    if (feld('status') !== 'OK') throw new Error(`GEL-Import Zeile ${id} nicht gespeichert: ${feld('error') || `HTTP ${a.status}`}`);
+    sendungen.push(feld('snr'));
+  }
+  return { ok: true, sendungsnummern: sendungen };
 }
 
 function telefonMail({ kandidat }) {
@@ -195,8 +212,8 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     const e0 = journal.sendungen[k.orderId];
     try {
       // eslint-disable-next-line no-await-in-loop -- hoechstens drei, nacheinander
-      await hochladen({ csv: k.csv, dateiname: e0.datei, passwort });
-      journal.sendungen[k.orderId] = { ...e0, status: 'hochgeladen', hochgeladenAm: jetzt.toISOString() };
+      const r = await hochladen({ csv: k.csv, dateiname: e0.datei, passwort });
+      journal.sendungen[k.orderId] = { ...e0, status: 'hochgeladen', hochgeladenAm: jetzt.toISOString(), sendungsnummern: r?.sendungsnummern ?? [] };
       ergebnis.hochgeladen += 1;
     } catch (e) {
       const meldung = String(e.message).split('\n')[0];

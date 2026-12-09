@@ -96,9 +96,15 @@ test('Hochladen: Anmeldung mit Depot und Kundennummer, Upload mit Sitzungscookie
   const fetchImpl = async (url, opt) => {
     aufrufe.push({ url, opt });
     if (url.endsWith('/gel/dologinCustomer')) return new Response('', { status: 302, headers: { location: '/gel/customer/start.jsp', 'set-cookie': 'JSESSIONID=abc; Path=/gel' } });
-    return new Response('<html>Import ok</html>', { status: 200 });
+    if (url.endsWith('/SShipmentUpload')) return new Response('', { status: 302, headers: { location: 'shipmentimport_display.jsp' } });
+    if (url.endsWith('/gel/customer/shipmentimport_display.jsp')) return new Response('<tr><td id="sts_1_idx">1</td><td id="sts_1"   class="backgroundLightGreenDark valid">OK</td></tr>Anzahl Sendungsdaten: 1', { status: 200 });
+    if (url.includes('shipmentimport_ajax.jsp?a=store&id=1')) return new Response('<r><status>OK</status><snr>1775550999</snr><sid>9</sid></r>', { status: 200 });
+    return new Response('unerwartet', { status: 404 });
   };
-  await gelHochladen({ csv: 'a;b', dateiname: 'x.csv', passwort: 'geheim', fetchImpl });
+  const r = await gelHochladen({ csv: 'a;b', dateiname: 'x.csv', passwort: 'geheim', fetchImpl });
+  assert.deepEqual(r.sendungsnummern, ['1775550999']);
+  assert.ok(aufrufe.some(a => a.url.includes('a=store&id=1')), 'SPEICHERN muss aufgerufen werden');
+  assert.ok(!aufrufe.some(a => /freig|release/i.test(a.url)), 'nie freigeben');
   const login = new URLSearchParams(aufrufe[0].opt.body);
   assert.equal(login.get('depot'), '177');
   assert.equal(login.get('knr'), '22627');
@@ -107,4 +113,10 @@ test('Hochladen: Anmeldung mit Depot und Kundennummer, Upload mit Sitzungscookie
 
   const abgelehnt = async () => new Response('Login-Informationen inkorrekt', { status: 200, headers: { 'set-cookie': 'JSESSIONID=x' } });
   await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', passwort: 'p', fetchImpl: abgelehnt }), /Anmeldung abgelehnt/);
+
+  // Vorschau ohne gueltige Zeile: nicht als hochgeladen werten.
+  const ohneZeile = async (url) => (url.endsWith('/gel/dologinCustomer') ? new Response('', { status: 302, headers: { location: '/gel/customer/start.jsp', 'set-cookie': 'JSESSIONID=abc' } })
+    : url.endsWith('/SShipmentUpload') ? new Response('', { status: 302, headers: { location: 'shipmentimport_display.jsp' } })
+      : new Response('<td id="sts_1" class="backgroundRed invalid">Fehler</td>Anzahl Sendungsdaten: 1', { status: 200 }));
+  await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', passwort: 'p', fetchImpl: ohneZeile }), /keine importierbare Zeile/);
 });
