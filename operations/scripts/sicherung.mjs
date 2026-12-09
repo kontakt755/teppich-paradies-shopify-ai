@@ -93,6 +93,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Private App-/Projektadressen des Arbeitsplatzes.
   'prozesslinks.json',
   'lexikon',
+  // Interne Kostenanalysen, seit 09.12.2026 nicht mehr im oeffentlichen Repository (w-605).
+  'analyse-intern',
   'bestelluebersicht',
   'kennzahlen',
   'einkauf-dryrun',
