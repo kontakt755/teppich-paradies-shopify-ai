@@ -62,3 +62,30 @@ Vor jedem Mail-Versand an die Dienste zuerst Zweck, Empfänger und Text mit Ahme
 - Das GLS-Developer-Portal (`developer.gls-group.eu`) war am 11.11.2026 nicht erreichbar, die ShipIT-Doku hatte ein Zertifikatsproblem. Endpunkte, Rate-Limits und Pickup-Funktion stammen daher nur aus Suchtreffern, dem easyConnect-Handbuch und Dritt-Doku, nicht aus gelesener Entwicklerdokumentation.
 - Das Handbuch trägt kein Datum; die easyConnect-Shopify-Rezensionen sind Einzelstimmen.
 - GEL: nur öffentliche Seiten, keine Broschüren; robots.txt und Nutzungsbedingungen nicht gelesen.
+
+## 7. Nachtrag 09.12.2026: easyConnect ist verbunden (Werkbank w-579)
+
+Im Portal und in der Shopify-App nachgesehen, nichts geändert, kein Label erstellt.
+
+**Belegt (Seitentext und Bildschirmfotos der Sitzung):**
+- easyConnect-Konto: Absender ist die Ladenanschrift, ShipIT läuft über das technische Konto von GLS (eigene API-Schlüssel nicht nötig, Contact-ID hinterlegt).
+- Die Shopify-App ist installiert und meldet „Verbindung erfolgreich hergestellt“; im Portal steht der Shop unter Einstellungen → Integrationen → Details. Eine neue Zustimmung in Shopify war nicht nötig.
+- Bestellungen werden automatisch importiert: 132 Bestellungen stehen unter „Labels erstellen & mehr“ mit „Label kann erstellt werden“, die neueste vom selben Tag. Unter „Erstellte Labels“ steht nichts – über easyConnect ist noch nie ein Label entstanden.
+- Einstellungen der Integration (im Portal und in der App dieselben):
+
+| Einstellung | Stand | Auswahl |
+|---|---|---|
+| Wie werden Bestellungen importiert? | Wenn sich der Auftrag ändert | nur manuell · bei Erstellung · bei Änderung |
+| Import nur mit Status | Bezahlt + Unerfüllt | je Zahlungs- und Erfüllungsstatus ein Haken |
+| Archivierte Bestellungen ausschließen | an | |
+| Paketnummer / Track-ID zum Shop aktualisieren | an | an/aus – der einzige Schalter für das Zurückschreiben |
+| Sendungsstatus, wenn GLS das Paket hat | Status nicht ändern | Status nicht ändern · In Transit |
+| Sendungsstatus bei Zustellung | Ausgeliefert | Status nicht ändern · Ausgeliefert |
+| Bei Labelfehler Tag an die Bestellung | an | |
+
+**Nicht belegt – braucht ein echtes Label:**
+- Ob das Zurückschreiben der Paketnummer in Shopify eine Sendung anlegt und Shopify dabei die Versandmail schickt. Einen eigenen Schalter „Kunde benachrichtigen“ gibt es nicht; wenn die Mail beim Label kommt, bleibt nur „Paketnummer zurückschreiben“ aus (dann liest das Control Center nichts aus Shopify) oder die Shopify-Benachrichtigung selbst.
+- Zweite Sendung zur selben Bestellung (Teillieferung) und Storno eines Labels samt Rückweg in Shopify.
+- Ob ein erstelltes, nicht übergebenes Label etwas kostet.
+
+**Folge für das Control Center:** Importiert wird alles Bezahlte und Unerfüllte, auch Ware, die der Hersteller direkt schickt oder die als Rolle über die Spedition geht – ein Label entsteht aber nur von Hand im Portal. Niemals „alle auswählen → Label(s) erstellen“. Der Schalter `glsEasyConnect` (operations/README.md) bleibt aus, bis die drei Punkte oben belegt sind.

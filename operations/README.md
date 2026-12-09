@@ -2096,6 +2096,10 @@ die wir selbst verschicken; Hintergrund und Regeln in `docs/control-center/ARCHI
 - Private Konfiguration optional in `$TP_PRIVAT_DIR/versandkosten/portale.json`: Portal-Adressen `GLS`, `GEL`, `DHL`,
   `Spedition` (https) und `auftragsmail: { "GEL": "…", "Spedition": "…" }` für den Entwurf; `ladenTelefon` für den
   Auftragstext. Ohne `auftragsmail` gibt es nur den Text zum Kopieren.
+- GLS über easyConnect: `glsEasyConnect: true` in derselben Datei schaltet GLS-Kandidaten auf „kommt über easyConnect“
+  (Paketnummer aus Shopify gelesen, „Label erstellt“ getrennt von „verschickt“, kein Kopierblock). Standard aus; erst
+  setzen, wenn der Labeltest belegt ist (`docs/weiterentwicklung/versand-schnittstellen.md`, Abschnitt 7).
+  `glsGrenzen: { laengeCm, breiteCm, hoeheCm, kg, gurtCm }` überschreibt einzelne GLS-Höchstwerte.
 - Telegram-Anbindung (für den Abholer): `erkenneVersandBefehle(text)` → je Treffer `merkeVersandBefehl(privat, befehl)`,
   Quittung `befehlQuittung(befehl, neu)`. Die Rückmeldung nach dem Buchen sendet der Dienst selbst (`befehlRueckmeldung`).
 - Bericht: `versandFuerBericht(privat, jetzt)` und `formatiereVersandBericht(bericht)` für das Sekretär-Bündel.
