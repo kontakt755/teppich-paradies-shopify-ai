@@ -24,6 +24,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { trackingUrl } from './tracking-link.mjs';
 
 export const DIENSTE = Object.freeze(['GLS', 'GEL']);
 
@@ -207,7 +208,8 @@ export function sammleSendungen({ statusAlle = {}, orders = [], jetzt = new Date
     const t = (f?.trackingInfo || []).find(x => norm(x.number) === g.nummer);
     liste.push({
       ...g, bestellNr: bestellNr(o), plz: String(o?.shippingAddress?.zip ?? '').trim() || null,
-      land: o?.shippingAddress?.countryCodeV2 || null, url: /^https:\/\//.test(String(t?.url ?? '')) ? t.url : null,
+      land: o?.shippingAddress?.countryCodeV2 || null, // Eigener Link ohne PLZ zuerst: er geht auch nach Telegram, dort steht nie ein Teil der Anschrift.
+      url: trackingUrl(g.dienst, g.nummer) || (/^https:\/\//.test(String(t?.url ?? '')) ? t.url : null),
       kundeMail: ADRESSE.test(String(o?.email ?? '')) ? o.email : null, stand: standAusShopify(f),
     });
   }
