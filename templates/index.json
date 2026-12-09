@@ -1660,6 +1660,7 @@
         "a1": {
           "type": "tab",
           "settings": {
+            "collection": "angebote-teppichboden",
             "label": "Teppichboden",
             "section_id": "angebote_teppichboden"
           }
@@ -1667,6 +1668,7 @@
         "a2": {
           "type": "tab",
           "settings": {
+            "collection": "angebote-vinylboden",
             "label": "Vinylboden",
             "section_id": "angebote_vinyl"
           }
@@ -1674,6 +1676,7 @@
         "a3": {
           "type": "tab",
           "settings": {
+            "collection": "angebote-linoleum",
             "label": "Linoleum",
             "section_id": "angebote_linoleum"
           }
@@ -1681,6 +1684,7 @@
         "a4": {
           "type": "tab",
           "settings": {
+            "collection": "angebote-leisten-zubehoer",
             "label": "Leisten & Zubehör",
             "section_id": "angebote_leisten"
           }
@@ -1688,6 +1692,7 @@
         "a5": {
           "type": "tab",
           "settings": {
+            "collection": "angebote-teppichboden",
             "label": "Teppichfliesen",
             "section_id": "angebote_fliesen"
           }
