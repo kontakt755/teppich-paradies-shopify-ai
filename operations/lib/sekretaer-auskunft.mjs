@@ -7,6 +7,10 @@
  * offene Punkte und je Position Artikel, Lieferant und Schritt im Auftragsfluss; dazu je Lieferant Name und Kundennummer.
  * Kein Kundenname, keine Anschrift, keine Preise – die Datei ist auch die Lesequelle des KI-Laufs `sekretaer-frage`
  * (statt der 5 MB grossen Bestelluebersicht).
+ * Je Bestellung steht ausserdem der fertige Bestellvorschlag des Bestell-Assistenten (`bestellvorschlaege`: Kennung
+ * B<n>, Lieferant, je Weg der Mailtext ohne Empfaengeradresse). Grund (Inhaber 09.12.2026): Die KI hatte bei #1292 den
+ * Zuschnitt selbst gerechnet (Linie ohne Raummass nicht in voller Rollenbreite) und B9 nicht gekannt; Menge, Zuschnitt und Weg kommen nur aus
+ * der Logik des Dashboards (lieferanten.mjs/kettelpuffer.mjs), nie aus eigener Rechnung.
  *
  * Der Telegram-Abholer beantwortet daraus sofort, was er sicher erkennt (`antwortAuskunft`):
  *   „#1268“, „Was ist mit 1268?“, „Stand Bestellung 1268“      -> Bestellstand
@@ -31,6 +35,26 @@ export const AUSKUNFT_MAX_ALTER_MIN = 15;
 export const DATEN_MAX_ALTER_MIN = 60;
 const TAG = 86_400_000;
 const UNGEKLAERT = 'UNGEKLAERT';
+
+/** Bestellvorschlaege des Bestell-Assistenten je Bestellnummer (ohne „#“), kompakt und ohne Empfaengeradressen. */
+export function vorschlaegeJeAuftrag(vorschlaege, stammdaten = null) {
+  const je = {};
+  for (const v of Array.isArray(vorschlaege) ? vorschlaege : []) {
+    const nr = nummerVon(v?.bestellnummer);
+    if (!/^\d{3,6}$/.test(nr) || !v.kennung) continue;
+    (je[nr] ||= []).push({
+      kennung: String(v.kennung),
+      lieferant: v.lieferantName || lieferantName(v.lieferant, stammdaten),
+      ruht: !!v.ruht,
+      hinweise: (Array.isArray(v.hinweise) ? v.hinweise : []).concat(v.grundHinweis ? [v.grundHinweis] : []).map(h => kurz(typeof h === 'string' ? h : h?.text, 200)).filter(Boolean).slice(0, 5),
+      optionen: (Array.isArray(v.optionen) ? v.optionen : []).slice(0, 4).map(o => ({
+        nr: o.nr ?? null, label: kurz(o.label, 100), grund: o.grund ? kurz(o.grund, 160) : null,
+        mails: (Array.isArray(o.mails) ? o.mails : []).slice(0, 3).map(m => ({ betreff: kurz(m.betreff, 160), text: String(m.text ?? '').slice(0, 1500) })),
+      })),
+    });
+  }
+  return je;
+}
 
 const kurz = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const nummerVon = name => String(name ?? '').replace(/^#/, '').trim();
@@ -59,8 +83,9 @@ function schritt(eintrag) {
  * Kompakte Auskunft aus dem Bestellmodell des Dashboards. Nur echte, nicht stornierte Bestellungen der letzten
  * AUSKUNFT_TAGE Tage (Testbestellungen stehen ohnehin nicht in `auftraege`).
  */
-export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt = new Date(), datenStand = null, kundentermine = {} }) {
+export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt = new Date(), datenStand = null, kundentermine = {}, vorschlaege = [] }) {
   const grenze = jetzt.getTime() - AUSKUNFT_TAGE * TAG;
+  const vorschlagJe = vorschlaegeJeAuftrag(vorschlaege, stammdaten);
   const auftraege = {};
   for (const a of modell?.auftraege || []) {
     const nr = nummerVon(a.name);
@@ -81,6 +106,7 @@ export function baueAuskunft({ modell, statusAlle = {}, stammdaten = null, jetzt
         schritt: p.eigenleistung ? 'Eigenleistung' : schritt(statusAlle[positionKey(a.id, p.lineItemId)]),
         luecke: positionsLuecke(statusAlle[positionKey(a.id, p.lineItemId)], { muster: !!p.istMuster, eigenleistung: !!p.eigenleistung }),
       })),
+      bestellvorschlaege: a.storniert ? [] : (vorschlagJe[nr] || []),
     };
   }
   const lieferanten = {};
@@ -134,7 +160,9 @@ function auftragText(a, stand) {
   const zeilen = a.positionen.slice(0, 8).map(p => `– ${p.titel}${p.farbe ? `, ${p.farbe}` : ''}: ${p.schritt}${p.lieferant ? ` (${p.lieferant})` : ''}`);
   if (a.positionen.length > 8) zeilen.push(`– … und ${a.positionen.length - 8} weitere Positionen`);
   const offen = a.fehlt.length ? [`Offen: ${a.fehlt.join(' · ')}`] : [];
-  return [kopf, ...zeilen, ...offen, `(Stand ${stand}. Mehr wissen? Einfach nachfragen.)`].join('\n');
+  const vorschlag = (a.bestellvorschlaege || []).filter(v => !v.ruht && v.optionen?.some(o => o.mails?.length))
+    .map(v => `Bestellvorschlag ${v.kennung}${v.lieferant ? ` (${v.lieferant})` : ''} liegt bereit – mit „${v.kennung} ja“ bestelle ich.`);
+  return [kopf, ...zeilen, ...offen, ...vorschlag, `(Stand ${stand}. Mehr wissen? Einfach nachfragen.)`].join('\n');
 }
 
 /**
