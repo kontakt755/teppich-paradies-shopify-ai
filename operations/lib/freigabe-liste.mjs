@@ -78,6 +78,9 @@ export const ART_NACHTRAG = Object.freeze({
   aenderung: 'Ausschreibung geändert – prüfen',
   portal: 'Nachträge im Portal prüfen',
 });
+/** Fluffy (Inhaber 2026-12-09, w-605): Aktion mit Aussenwirkung wartet auf Bestaetigung. Haken "erledigt" = ausfuehren. */
+export const ART_FLUFFY = 'Fluffy-Aktion bestätigen';
+export const fluffyPfad = privat => path.join(privat, 'fluffy', 'bestaetigen.json');
 /** Notiz des Inhabers an den Laden (Telegram „gib das an den Laden“). */
 export const ART_LADEN = 'Notiz vom Inhaber an den Laden';
 /** Wie alt der letzte erfolgreiche Lauf hoechstens sein darf, bevor die Liste als unvollstaendig gilt. */
@@ -148,6 +151,7 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
   if (quelle === 'bestellung') return art === 'selbst'
     ? 'Diese bezahlte Bestellung kann der Sekretär nicht automatisch beim Lieferanten bestellen (zum Beispiel Portal, Telefon oder fehlende Angaben). Im Einkauf selbst bestellen.'
     : 'Der Sekretär hat einen Weg für diese bezahlte Bestellung vorgeschlagen. Per Telegram mit „B<Nummer> ja“ bestätigen, eine Alternative wählen oder „selbst“ antworten.';
+  if (quelle === 'fluffy') return 'Fluffy (ChatGPT) möchte etwas auslösen, das nach außen wirkt. Mit „Ausführen“ wird es einmal ausgeführt, mit „Ablehnen“ nicht.';
   if (quelle === 'laden') return `Notiz vom Inhaber an den Laden${am ? ` vom ${am}` : ''}. Erledigen und abhaken.`;
   if (quelle === 'nachtrag') return art === 'aenderung'
     ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
@@ -477,6 +481,43 @@ function ladenQuelle(privat, jetzt) {
   return { vorschlaege, zeit: jetzt.toISOString(), hinweis: null };
 }
 
+/** Felder, die nie auf der Karte stehen (personenbezogen); Werte, die wie Mail oder Telefon aussehen, ebenso. */
+const FLUFFY_GESPERRT = /mail|telefon|phone|tel$|adress|strasse|straße|plz|ort$|name|iban/i;
+const FLUFFY_WERT_GESPERRT = /@|^\+?[\d\s/()-]{8,}$/;
+function fluffyFelder(daten) {
+  if (!daten || typeof daten !== 'object' || Array.isArray(daten)) return '';
+  return Object.entries(daten)
+    .filter(([k, v]) => !FLUFFY_GESPERRT.test(k) && ['string', 'number', 'boolean'].includes(typeof v) && !FLUFFY_WERT_GESPERRT.test(String(v)))
+    .map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`).slice(0, 8).join(', ');
+}
+
+/**
+ * Quelle 8 (Inhaber 2026-12-09, w-605): Aktionen, die Fluffy (ChatGPT-Bot, Dienst tp-fluffy) mit Aussenwirkung
+ * ausloesen will, stehen in fluffy/bestaetigen.json (status "wartet"). Nur Inhaber. "Erledigt" = ausfuehren,
+ * "Nicht noetig" = ablehnen; ausgefuehrt wird im Dienst tp-fluffy, der den Abhak-Stand liest. Kein Herzschlag:
+ * die Datei entsteht nur, wenn etwas angehalten wird. Datum `seit` = Zeit des Anhaltens.
+ */
+function fluffyQuelle(privat, jetzt) {
+  let liste;
+  try { liste = liesJson(fluffyPfad(privat), []); } catch (e) {
+    if (e instanceof FreigabeFehler) throw new FreigabeFehler(`Fluffy-Aktionen: ${e.message}`);
+    throw e;
+  }
+  if (!Array.isArray(liste)) throw new FreigabeFehler('Fluffy-Aktionen: bestaetigen.json ist beschädigt (keine Liste) – bitte prüfen, nichts überschrieben.');
+  const vorschlaege = liste.filter(x => x && x.status === 'wartet' && text(x.id)).map(x => ({
+    nummer: freigabeNummer('fluffy', x.id),
+    quelle: 'fluffy',
+    art: ART_FLUFFY,
+    zusatz: [text(x.aktion), text(x.aussenwirkung) && `wirkt: ${text(x.aussenwirkung)}`, fluffyFelder(x.daten), text(x.begruendung) && `Grund: ${text(x.begruendung).slice(0, 160)}`].filter(Boolean).join(' · '),
+    klartext: klartextFuer('fluffy'),
+    seit: iso(x.angehalten) || iso(x.angelegt),
+    link: '',
+    intern: true,
+    abhakbar: true,
+  }));
+  return { vorschlaege, zeit: jetzt.toISOString(), hinweis: null };
+}
+
 const QUELLEN = [
   { quelle: 'entwurf', name: 'Antwort-Entwürfe', lade: entwurfQuelle },
   { quelle: 'ausschreibung', name: 'Ausschreibungen', lade: ausschreibungQuelle },
@@ -486,6 +527,7 @@ const QUELLEN = [
   { quelle: 'zahlung', name: 'Sammelüberweisung', lade: zahlungQuelle },
   { quelle: 'laden', name: 'Notizen an den Laden', lade: ladenQuelle, herzschlag: false },
   { quelle: 'bestellung', name: 'Bestell-Assistent', lade: bestellungQuelle },
+  { quelle: 'fluffy', name: 'Fluffy-Aktionen', lade: fluffyQuelle, herzschlag: false },
 ];
 
 /**
