@@ -20,9 +20,15 @@ test('Zahlungsart: Einzug und Ueberweisung werden nur aus eindeutigen Saetzen ge
 });
 
 test('Zahlungsart wird nicht geraten: beides, keins, Lieferbedingungen und Angebote sind nicht lesbar', () => {
-  for (const t of ['', 'Vielen Dank für Ihren Auftrag', 'Zahlbar bis 12.12. Bei erteiltem Mandat wird der Betrag eingezogen', 'Die Ware wird ab Werk geliefert', 'Lieferung wird am Montag abgeholt',
+  for (const t of ['', 'Vielen Dank für Ihren Auftrag', 'Die Ware wird ab Werk geliefert', 'Lieferung wird am Montag abgeholt',
     'Bei Zahlung per Lastschrift gewähren wir 2 % Skonto.', 'Das Paket wurde beim Absender abgeholt', 'Der Rechnungsbetrag wird nicht abgebucht.', 'Es erfolgt kein Lastschrifteinzug',
-    'Sofern Sie uns ein SEPA-Mandat erteilt haben, wird der Rechnungsbetrag eingezogen.', 'Falls ein Lastschriftmandat vorliegt, buchen wir den Betrag von Ihrem Konto ab.']) assert.equal(zahlungsartLesen(t), null, t);
+    'Sofern Sie uns ein SEPA-Mandat erteilt haben, wird der Rechnungsbetrag eingezogen.', 'Falls ein Lastschriftmandat vorliegt, buchen wir den Betrag von Ihrem Konto ab.',
+    'Der Rechnungsbetrag wird eingezogen, sofern Sie uns ein SEPA-Mandat erteilt haben.', 'Der Betrag wird abgebucht, wenn ein Mandat vorliegt']) assert.equal(zahlungsartLesen(t), null, t);
+});
+
+test('Zahlungsziel plus bedingter Einzug: gelesen wird nur das Zahlungsziel, die Rechnung selbst bleibt unklar', () => {
+  assert.equal(zahlungsartLesen('Zahlbar bis 12.12. Bei erteiltem Mandat wird der Betrag eingezogen'), 'ueberweisung');
+  assert.equal(zahlungsartLesen('Zahlbar bis 12.12. Der Betrag wird von Ihrem Konto eingezogen.'), null);
 });
 
 test('PDF-Rechnung eines eingetragenen Lieferanten: Ueberweisung kommt in die Datei, Einzug nie', () => {
@@ -33,6 +39,7 @@ test('PDF-Rechnung eines eingetragenen Lieferanten: Ueberweisung kommt in die Da
   // Widerspruechlich (Zahlungsziel UND Einzug) oder nur das Wort Mandat: weiter unklar, nie in die Datei.
   assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Zahlbar bis 28.11.2026. Bei erteiltem Mandat wird der Betrag eingezogen.') }, { iban: LIEFER }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Mandatsreferenz 123') }, { iban: LIEFER }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Der Rechnungsbetrag wird eingezogen, sofern Sie uns ein SEPA-Mandat erteilt haben.') }, { iban: LIEFER }).status, 'unklar');
   // Bedingter Hinweis: der Einzug ist nicht zugesagt - von Hand pruefen, weder Lastschrift noch in die Datei.
   assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Sofern Sie uns ein SEPA-Mandat erteilt haben, wird der Rechnungsbetrag eingezogen.') }, { iban: LIEFER }).status, 'unklar');
 });

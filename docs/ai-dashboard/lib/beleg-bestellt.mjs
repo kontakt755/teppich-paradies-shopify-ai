@@ -77,9 +77,10 @@ export function planeAbBestellt({ belege = [], kandidaten = [] } = {}) {
     const fassung = `${k.orderId}|${von}|${nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`}`;
     if (neuereFassung.has(fassung)) continue;
     neuereFassung.add(fassung);
-    // In Shopify schon erfuellt oder entfallen (shopifyOffen === false): nichts mehr zu bestellen (Codex-Review #2889).
-    const ware = (k.positionen || []).filter(p => p.lieferant === von && !p.istMuster && !p.eigenleistung && p.lagerware !== true && p.shopifyOffen !== false);
-    const offen = ware.filter(p => !p.eintrag?.status && !schon.has(`${k.orderId}|${p.lineItemId}`));
+    const ware = (k.positionen || []).filter(p => p.lieferant === von && !p.istMuster && !p.eigenleistung && p.lagerware !== true);
+    // In Shopify schon erfuellt oder entfallen (shopifyOffen === false): nichts mehr zu bestellen. Fuer die
+    // Eindeutigkeit zaehlt die Position weiter mit - die AB kann genau zu ihr gehoeren (Codex-Review #2889).
+    const offen = ware.filter(p => !p.eintrag?.status && p.shopifyOffen !== false && !schon.has(`${k.orderId}|${p.lineItemId}`));
     if (!offen.length) continue;
     const alle = grund => { for (const p of offen) stopp(k.orderId, p.lineItemId, grund); };
     if (storno.has(`${k.orderId}|${von}`) || storno.has(`${k.orderId}|*`)) { alle('Storno vom Lieferanten offen'); continue; }

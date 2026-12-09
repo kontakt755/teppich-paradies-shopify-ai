@@ -108,7 +108,9 @@ test('geaenderte AB gleicher Vorgangsnummer: eine in der neuen Fassung entfernte
 
 test('in Shopify schon erfuellte oder entfallene Position: nie als bestellt geplant', () => {
   assert.deepEqual(plane([ab('m1', ['1001'])], [auftrag('1001', [pos('l1', { shopifyOffen: false })])]).buchen, []);
-  // Daneben eine noch offene: nur die wird gebucht (die erfuellte zaehlt nicht als zweite Warenposition).
-  const r = plane([ab('m1', ['1001'])], [auftrag('1001', [pos('l1', { shopifyOffen: false }), pos('l2', { shopifyOffen: true })])]);
-  assert.deepEqual(r.buchen.map(b => b.lineItemId), ['l2']);
+  // Daneben eine noch offene, AB ohne Zeilen: die AB kann zur erfuellten gehoeren - nichts gebucht.
+  const k = () => [auftrag('1001', [pos('l1', { shopifyOffen: false, sku: 'X-3792-297' }), pos('l2', { shopifyOffen: true, sku: 'X-4000-100' })])];
+  assert.deepEqual(plane([ab('m1', ['1001'])], k()).buchen, []);
+  // Mit lesbarer Zeile fuer die offene Position: nur die wird gebucht.
+  assert.deepEqual(plane([ab('m1', ['1001'], { preise: { positionen: [{ artikel: '4000/100', menge: 1 }] } })], k()).buchen.map(b => b.lineItemId), ['l2']);
 });

@@ -201,6 +201,7 @@ export function monatsDatum(text, vor) {
 // Nur Saetze, die den Einzug DIESES Betrags zusagen - "wird ab Werk geliefert" oder ein Angebot ("bei Zahlung per
 // Lastschrift 2 % Skonto") zaehlen nicht.
 const EINZUG = /(?:betrag|rechnungsbetrag|gesamtbetrag|summe|forderung|rechnung)[^.\n]{0,90}?(?:abgebucht|eingezogen)|(?:buchen|ziehen)\s+wir[^.\n]{0,90}?(?:konto|betrag|lastschrift)[^.\n]{0,60}?\b(?:ab|ein)\b|(?:zahlung|einzug|begleichung|ausgleich)\s+(?:erfolgt\s+)?(?:per|mittels|durch|im)\s+(?:sepa[- ]?)?(?:basis[- ]?|firmen[- ]?)?(?:lastschrift(?:verfahren|einzug)?|bankeinzug)|zahlungs(?:art|weise|bedingung(?:en)?)\s*:?\s*(?:sepa[- ]?)?(?:lastschrift|bankeinzug)|nicht\s+(?:zu\s+)?überweisen|keine\s+überweisung/i;
+const BEDINGT = /\b(?:sofern|falls|wenn|soweit|sollten?|vorausgesetzt|vorbehaltlich|gegebenenfalls|ggf|nicht|kein|keine|keinen|keinem)\b(?!\s+(?:zu\s+)?überweisen)|\bbei\s+[^.]{0,60}?(?:lastschrift|mandat|bankeinzug)/i;
 const UEBERWEISEN = /zahlbar\s+(?:innerhalb|bis|sofort|ohne|netto|rein)|zahlungsziel|zahlungseingang\s+bis|bitte\s+(?:überweisen|zahlen)|überweisen\s+sie|bei\s+zahlung\s+(?:bitte\s+)?angeben|zahlungs(?:art|weise)\s*:?\s*überweisung|zu\s+zahlen\s+bis/i;
 
 /**
@@ -210,13 +211,11 @@ const UEBERWEISEN = /zahlbar\s+(?:innerhalb|bis|sofort|ohne|netto|rein)|zahlungs
  */
 export function zahlungsartLesen(text) {
   const t = String(text ?? '').replace(/ue(?=berw)/gi, 'ü').replace(/\s+/g, ' ');
-  // Bedingte Angebote ("bei Zahlung per Lastschrift …") sagen nichts ueber diese Rechnung.
-  // Ebenso Verneinungen ("wird nicht abgebucht", "kein Lastschrifteinzug"): sie sagen keinen Einzug zu.
-  const ohneAngebot = t.replace(/\bbei\s+[^.]{0,60}?lastschrift[^.]*/gi, ' ').replace(/[^.]{0,90}\b(?:nicht|kein|keine|keinen)\b[^.]{0,40}(?:abgebucht|eingezogen|lastschrift|bankeinzug)[^.]*/gi, ' ')
-    // Bedingte Hinweise ("sofern Sie uns ein Mandat erteilt haben, wird … eingezogen") sagen den Einzug nicht zu
-    // (Codex-Review #2889): die Rechnung bleibt dann unklar und wird von Hand geprueft.
-    .replace(/[^.]{0,120}\b(?:sofern|falls|wenn|soweit|sollten?|vorausgesetzt|vorbehaltlich|gegebenenfalls|ggf)\b[^.]{0,200}?(?:abgebucht|eingezogen|lastschrift|bankeinzug|buchen\s+wir|ziehen\s+wir)[^.]*/gi, ' ');
-  const einzug = EINZUG.test(ohneAngebot), ueberweisen = UEBERWEISEN.test(t);
+  // Satzweise: ein Satz mit Bedingung ("sofern/falls/wenn ... Mandat", egal ob vor- oder nachgestellt), ein Angebot
+  // ("bei Zahlung per Lastschrift ...") oder eine Verneinung ("wird nicht abgebucht") sagt den Einzug nicht zu
+  // (Codex-Review #2889). Solche Rechnungen bleiben unklar und werden von Hand geprueft.
+  const zugesagt = t.split(/(?<=[.!?;])\s+/).filter(satz => !BEDINGT.test(satz)).join(' ');
+  const einzug = EINZUG.test(zugesagt), ueberweisen = UEBERWEISEN.test(t);
   return einzug === ueberweisen ? null : einzug ? 'lastschrift' : 'ueberweisung';
 }
 
