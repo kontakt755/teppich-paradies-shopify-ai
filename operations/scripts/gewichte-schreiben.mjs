@@ -64,6 +64,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const r = await proxy.execute(LESEN, { ids });
     for (const n of r?.nodes || r?.data?.nodes || []) if (n?.id) vorher.set(n.id, n.metafield?.value ?? null);
   }
+  // Ohne Antwort beim Vorab-Lesen (Produkt geloescht, Zugriff verweigert) wird nichts geschrieben, aber gemeldet.
+  const ohneAntwort = plan.filter(z => !vorher.has(z.ownerId)).map(z => ({ handle: z.handle, ownerId: z.ownerId, grund: 'beim Vorab-Lesen keine Antwort' }));
   const zuSchreiben = plan.filter(z => vorher.has(z.ownerId) && vorher.get(z.ownerId) === null);
   const schonDa = plan.filter(z => vorher.get(z.ownerId) !== null && vorher.has(z.ownerId));
   ablegen('rollback.json', zuSchreiben.map(z => ({ ownerId: z.ownerId, namespace: NS, key: KEY, vorher: null, rueckweg: 'metafieldsDelete' })));
@@ -86,10 +88,10 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (ist.get(z.ownerId) === z.value) gleich += 1;
     else abweichend.push({ handle: z.handle, ist: ist.has(z.ownerId) ? ist.get(z.ownerId) : 'keine Antwort', soll: z.value });
   }
-  const log = { am: new Date().toISOString(), geplant: plan.length, geschrieben: zuSchreiben.length, schonDa: schonDa.length, gleich, abweichend: abweichend.length, beispiele: abweichend.slice(0, 5), fehler: fehler.slice(0, 10), offen: offen.length };
+  const log = { am: new Date().toISOString(), geplant: plan.length, geschrieben: zuSchreiben.length, schonDa: schonDa.length, gleich, abweichend: abweichend.length, beispiele: abweichend.slice(0, 5), fehler: fehler.slice(0, 10), offen: offen.length, ohneAntwort };
   ablegen('write-log.json', log);
-  aus(`Gewichte geschrieben: ${zuSchreiben.length}, Gegenprobe gleich ${gleich}, abweichend ${abweichend.length}, schon vorhanden ${schonDa.length}, offen ${offen.length}. (${dir})`);
-  return abweichend.length || fehler.length ? 1 : 0;
+  aus(`Gewichte geschrieben: ${zuSchreiben.length}, Gegenprobe gleich ${gleich}, abweichend ${abweichend.length}, schon vorhanden ${schonDa.length}, ohne Antwort ${ohneAntwort.length}, offen ${offen.length}. (${dir})`);
+  return abweichend.length || fehler.length || ohneAntwort.length ? 1 : 0;
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();

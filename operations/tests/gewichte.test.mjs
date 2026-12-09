@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leseGewicht, datenblattLink, zusammenfuehren, zahl } from '../lib/gewichte.mjs';
-import { baueplan } from '../scripts/gewichte-schreiben.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { baueplan, main as schreibenMain } from '../scripts/gewichte-schreiben.mjs';
 import { EIGENSCHAFTEN_FELDER } from '../lib/lexikon.mjs';
 
 test('Shop-Tabelle: kg-Feld und Wert pro qm passen -> kg-Feld in g', () => {
@@ -50,4 +53,16 @@ test('Zahlen: Tausenderpunkt nur bei Gramm, Dezimalpunkt bei kg, Konflikt einer 
   assert.equal(leseGewicht('Gesamtgewicht 0.5 kg/m²').gm2, 500);
   assert.equal(zusammenfuehren([{ gm2: null, grund: 'Angaben widersprechen sich' }, { gm2: 1400 }]).gm2, null);
   assert.equal(zusammenfuehren([{ gm2: null, grund: 'Abruf: HTTP 500' }, { gm2: 1400, url: 'u2' }]).url, 'u2');
+});
+
+test('Schreiben: Produkt ohne Antwort beim Vorab-Lesen ergibt Exit 1 und nichts geschrieben', async () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'gewichte-'));
+  fs.mkdirSync(path.join(privat, 'lexikon'));
+  fs.writeFileSync(path.join(privat, 'lexikon', 'produkte.json'), JSON.stringify({ produkte: [{ handle: 'a', adminUrl: 'https://admin.shopify.com/store/s/products/1' }] }));
+  fs.writeFileSync(path.join(privat, 'lexikon', 'gewichte.json'), JSON.stringify({ produkte: { a: { gm2: 1400, url: 'https://lieferant-a.invalid/x' } } }));
+  const gesendet = [];
+  const proxy = { execute: async (q, v) => { gesendet.push(q); return /mutation/.test(q) ? { metafieldsSet: { userErrors: [] } } : { nodes: v.ids.map(() => null) }; } };
+  const code = await schreibenMain(['--schreiben'], { env: { TP_PRIVAT_DIR: privat }, proxy, aus: () => {} });
+  assert.equal(code, 1);
+  assert.equal(gesendet.filter(q => /mutation/.test(q)).length, 0);
 });

@@ -57,7 +57,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const stand = leseGewichte(privat);
   stand.produkte ??= {};
   const ziele = lexikon.produkte
-    .filter(p => p.status === 'ACTIVE' && GRUPPEN.test(p.produktgruppe || '') && !p.eigenschaften?.gesamtgewicht)
+    .filter(p => p.status === 'ACTIVE' && GRUPPEN.test(p.produktgruppe || '') && (alle || !p.eigenschaften?.gesamtgewicht))
     .map(p => ({ handle: p.handle, urls: [...new Set((p.varianten || []).map(v => v.einkauf?.url).filter(Boolean))].slice(0, 2) }))
     .filter(z => z.urls.length && (alle || !stand.produkte[z.handle]?.gm2))
     .slice(0, max);
