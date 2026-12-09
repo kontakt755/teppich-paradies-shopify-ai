@@ -490,12 +490,15 @@
   Shopify erzeugt /collections/vendors?q= und /collections/types?q= selbst
   (Marke bzw. Produktart); intern nicht verlinkt, aber indexierbar mit
   eigenem Canonical. Ebenfalls noindex,follow (Theme-Audit 2026-12-07, B8).
+  /collections/all (Sammelseite "Produkte", beginnt mit Zubehoer): ebenfalls
+  noindex,follow; Search Console 28.08.-27.11.: 1.223 Einblendungen, 23 Klicks,
+  fast nur Markenanfragen (w-498, vorlaeufig). Rueckweg: Bedingung entfernen.
 {%- endcomment -%}
 {%- if request.page_type == 'collection' -%}
   {%- liquid
     assign tp_noindex_handles = 'angebote-teppichboden,angebote-vinylboden,angebote-linoleum,angebote-leisten-zubehoer' | split: ','
     assign tp_shopify_sammel = false
-    if collection.handle == 'vendors' or collection.handle == 'types' or request.path == '/collections/vendors' or request.path == '/collections/types'
+    if collection.handle == 'vendors' or collection.handle == 'types' or collection.handle == 'all' or request.path == '/collections/all' or request.path == '/collections/vendors' or request.path == '/collections/types'
       assign tp_shopify_sammel = true
     endif
   -%}
