@@ -48,43 +48,6 @@ export const LOESCHEN = {
 
 export const THEME_IMMER = new Set(['themeDelete']);
 
-// EINMAL-AUSNAHME w-606 (Benutzer 09.12.2026, Werkbank w-606 "B: Sperre einmal
-// freigeben"): genau diese 45 Varianten (24 ausgelaufene Varianten + 21
-// Mustervarianten, Sicherung lokal unter auslauf-2026-12-07/) duerfen per
-// productVariantsBulkDelete geloescht werden - nur wenn JEDE ID des Aufrufs in
-// der Liste steht und nur bis zum Ablaufdatum. Wird nach dem Lauf per eigenem
-// PR wieder entfernt.
-export const EINMAL_AUSNAHME = {
-  mutation: 'productVariantsBulkDelete',
-  bis: '2026-12-12T00:00:00Z',
-  ids: new Set([
-    '60708473930062', '60708474224974', '60708977377614', '60835794256206',
-    '61105177854286', '61105513201998', '61105513234766', '61105513267534',
-    '61105513300302', '61105513333070', '61105513365838', '61105513431374',
-    '61105513496910', '61105513529678', '61105513562446', '61105513693518',
-    '61105513726286', '61105513791822', '61105513857358', '61105513922894',
-    '61105513988430', '61111866949966', '61111867081038', '61111868326222',
-    '61111869505870', '61120987824462', '61120987857230', '61120987889998',
-    '61120987922766', '61120987955534', '61120987988302', '61120988053838',
-    '61120988119374', '61120988152142', '61120988184910', '61120988315982',
-    '61120988348750', '61120988414286', '61120988479822', '61120988545358',
-    '61120988610894', '61120990282062', '61120990413134', '61120991658318',
-    '61120992837966',
-  ]),
-};
-
-/** true, wenn der Aufruf vollstaendig unter die Einmal-Ausnahme faellt. */
-export function istEinmalAusnahme(name, args, jetzt = new Date()) {
-  const a = EINMAL_AUSNAHME;
-  if (!a || name !== a.mutation || !args || jetzt >= new Date(a.bis)) return false;
-  const liste = ids(args[LOESCHEN[name]]);
-  if (!liste.length) return false;
-  return liste.every((id) => {
-    const m = String(id).match(/^gid:\/\/shopify\/ProductVariant\/(\d+)$/);
-    return !!m && a.ids.has(m[1]);
-  });
-}
-
 // Ausnahme (Benutzer 24.11.2026): Wegwerf-Themes darf der Agent loeschen.
 // Belegt wird das nicht aus der Mutation (die traegt nur die ID), sondern aus
 // Shopify selbst: Name enthaelt "Wegwerf", Rolle unpublished/development, und
@@ -250,7 +213,7 @@ function grobeIdZahl(query, variablen) {
  * Entscheidung fuer eine Mutation. Gibt einen Grund (Text) zurueck, wenn sie
  * verweigert wird, sonst null.
  */
-export function pruefe({ query, variables } = {}, { fallbackId = fallbackThemeId(), wegwerf = istWegwerfTheme, jetzt = new Date() } = {}) {
+export function pruefe({ query, variables } = {}, { fallbackId = fallbackThemeId(), wegwerf = istWegwerfTheme } = {}) {
   if (typeof query !== 'string' || !query.trim()) return null;
   const variablen = variables && typeof variables === 'object' ? variables : {};
 
@@ -278,7 +241,6 @@ export function pruefe({ query, variables } = {}, { fallbackId = fallbackThemeId
       if (themeIds.length === 1 && wegwerf(themeIds[0])) continue;
       return `${name} loescht ein Theme unwiederbringlich und nimmt den Rueckfallpunkt eines Live-Gangs weg`;
     }
-    if (istEinmalAusnahme(name, args, jetzt)) continue;
     let anzahl;
     if (args === null) anzahl = grobeIdZahl(query, variablen);
     else if (LOESCHEN[name]) anzahl = ids(args[LOESCHEN[name]]).length;
