@@ -219,6 +219,9 @@ gebraeuchlich), Erfassen.
 - **Einkauf klären** = Art in „Vorbereitet – nur noch prüfen“: eine **bezahlte** Bestellung, bei der der Einkauf noch
   offen oder ungeklärt ist (nur die Nummer, z. B. #1234; ausstehend, teilweise bezahlt oder erstattet zählt nicht).
   Nur **Ansehen** und **Übernehmen**; die Zeile verschwindet von selbst, sobald der Einkauf geklärt ist.
+- **Sendung prüfen** = Art in „Vorbereitet – nur noch prüfen“ (seit 09.12.2026): ein Paket (GLS) oder eine
+  Speditionssendung (GEL) ist länger unterwegs als üblich, oder der Dienst meldet ein Problem. In der
+  Sendungsverfolgung nachsehen; **Erledigt** heißt hier „zugestellt oder geklärt“, dann fragt niemand mehr nach.
 - **Ich kümmere mich** / **<Name> kümmert sich** / **Abgeben** = wer sich um eine Karte in „Vorbereitet“ kümmert (früher
   Übernehmen / Ich bin dran / <Name> ist dran). **Ich kümmere mich** trägt nur deinen Namen ein, damit es kein Kollege
   doppelt macht (auch wenn schon jemand eingetragen ist – dann wechselt es zu dir); es wird nichts gesendet. **Abgeben**

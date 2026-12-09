@@ -70,6 +70,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
   // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
+  // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
+  'sekretaer/sendungswaechter.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).
@@ -165,6 +167,7 @@ export const SICHERUNGSPFADE = Object.freeze([
   'lieferantendaten/lieferant-a.env',
   'versandkosten/tarife.json',
   'versandkosten/portale.json',
+  'versandkosten/sendungswaechter.json',
   // Bildrechte: die von Hand gepflegten Spalten (Quelle, Lizenz, Freigabe) gibt es nur hier.
   'bildrechte/bildrechte.csv',
   // Neue Auftraege (Genossenschaften): Stand je Firma, Richtpreise, Referenzen.

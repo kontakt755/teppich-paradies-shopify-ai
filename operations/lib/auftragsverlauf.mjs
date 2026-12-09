@@ -256,13 +256,16 @@ function positionsStand(auftrag, statusAlle) {
 }
 
 /** Shopify-Sendungen des Auftrags, soweit sie als Beleg taugen. */
-function versandBeleg(auftrag) {
+function versandBeleg(auftrag, zugestelltLaut = null) {
   const sendungen = (auftrag?.sendungen ?? []).filter(s => !/CANCEL|FAIL|ERROR/i.test(String(s.status ?? '')));
   const versendet = String(auftrag?.erfuellt ?? '').toUpperCase() === 'FULFILLED';
   if (!versendet) return null;
   const am = sendungen.map(s => s.am).filter(Boolean).sort().pop() || null;
-  const zugestellt = sendungen.length > 0 && sendungen.every(s => String(s.status ?? '').toUpperCase() === 'DELIVERED');
-  const zugestelltAm = zugestellt ? (sendungen.map(s => s.aktualisiertAm || s.am).filter(Boolean).sort().pop() || null) : null;
+  // Shopify kennt die Zustellung nur bei Diensten, die sie zurueckmelden. Fuer GEL liest sie der Sendungswaechter
+  // von der Seite des Dienstes (`zugestelltLaut`: alle ueberwachten Sendungen des Auftrags sind zugestellt).
+  const laut = zugestelltLaut?.am ? zugestelltLaut : null;
+  const zugestellt = Boolean(laut) || (sendungen.length > 0 && sendungen.every(s => String(s.status ?? '').toUpperCase() === 'DELIVERED'));
+  const zugestelltAm = laut ? laut.am : (zugestellt ? (sendungen.map(s => s.aktualisiertAm || s.am).filter(Boolean).sort().pop() || null) : null);
   const tracking = sendungen.flatMap(s => s.tracking ?? []).find(t => t?.nummer) || null;
   return { am, zugestellt, zugestelltAm, tracking };
 }
@@ -288,7 +291,7 @@ function eigenerBestand(positionen) {
  * @param {Date} [opts.jetzt]
  * @returns {{ auftragsart, verlauf, verlaufNotizen, abgeschlossen, naechsterSchritt }}
  */
-export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, jetzt = new Date() } = {}) {
+export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, zugestelltLaut = null, jetzt = new Date() } = {}) {
   const art = auftragsart(auftrag);
   const label = SCHRITT_LABEL[art];
   // Gesperrte Muster, die noch nicht bei uns sind (dieselbe Regel wie die Ampel "Gesperrt" und das To-do
@@ -303,7 +306,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     ? { ...auftrag, positionen: ohneGesperrte } : auftrag;
   const pos = positionsStand(zaehlen, statusAlle);
   const { jeSchritt, notizen } = wirksameEreignisse(ereignisse);
-  const versand = versandBeleg(auftrag);
+  const versand = versandBeleg(auftrag, zugestelltLaut);
   const positionen = auftrag?.positionen ?? [];
 
   const ausPosition = (status, extra = {}, stand = pos) => {
@@ -703,7 +706,7 @@ export function folgeMerkmale(auftrag) {
  * @param {(auftrag:object)=>string[]|Set<string>|null} [opt.gesperrtFuer] lineItemIds gesperrter Muster je Auftrag
  *        (Mustersperre, im Server aus mustersperre.json - dieselbe Liste wie `gesperrteMuster` der Bestellungen)
  */
-export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, jetzt = new Date() } = {}) {
+export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, zugestelltLaut = {}, jetzt = new Date() } = {}) {
   const alle = [...(modell?.auftraege ?? []), ...(modell?.testauftraege ?? [])];
   // Folgebestellung ueber alle Erkennungsmerkmale: E-Mail/Telefon (kundenSchluessel) und
   // Name + PLZ der Lieferadresse. Grund (2026-11-22): Kundin bestellte Muster mit privater und
@@ -719,7 +722,7 @@ export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {
   const ergebnis = new Map();
   for (const a of alle) {
     const folge = auftragsart(a) === AUFTRAGSART.MUSTER && !a.testbestellung ? folgebestellung(a, kandidaten(a)) : null;
-    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), jetzt }));
+    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), zugestelltLaut: zugestelltLaut?.[a.id] || null, jetzt }));
   }
   return ergebnis;
 }
