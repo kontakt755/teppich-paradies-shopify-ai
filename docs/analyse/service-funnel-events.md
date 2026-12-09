@@ -26,6 +26,7 @@ Handlungsaufruf.
    | `tp_lead_whatsapp` | Klick auf wa.me / WhatsApp | `page`, `label` |
    | `tp_lead_mail` | Klick auf `mailto:` | `page`, `target`, `label` |
    | `tp_lead_contact_click` | Klick auf `/pages/kontakt` | `page`, `label` |
+   | `tp_lead_form_open` | erstes Feld eines Kontaktformulars angetippt (einmal je Formular und Aufruf, seit 09.12.2026) | `page`, `form`, `anliegen` |
    | `tp_lead_form_submit` | Kontaktformular abgeschickt | `page`, `form` |
 
    Die Ereignisse gehen über `Shopify.analytics.publish` an die Kundenereignisse
