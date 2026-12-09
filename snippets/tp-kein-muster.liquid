@@ -1,0 +1,49 @@
+{%- doc -%}
+  Hinweis an der Stelle des Musterknopfs, wenn ein Bodenbelag bewusst kein
+  Muster hat (Tag ohne-muster). Vorher stand dort nichts, waehrend Kopfzeile
+  und Musterseite "Bis zu zwei Muster kostenlos" versprechen
+  (Kundenwege 06.12.2026, Inhaber 09.12.2026, w-582).
+
+  Nur Bodenbelaege: Wohn- und Massteppiche ohne Muster bekommen den Satz
+  nicht ("Boden" passt dort nicht), Zubehoer und Gutscheine auch nicht.
+
+  @param {object} product - Produkt der Seite
+  @param {string} [klasse] - zusaetzliche CSS-Klasse
+{%- enddoc -%}
+{%- liquid
+  assign tpkm_typ = product.type | downcase | strip
+  assign tpkm_boeden = 'klickvinyl,klebevinyl,vinyl von der rolle,teppichboden,laminat,parkett,kork,linoleumboden,kautschukboden' | split: ','
+  assign tpkm_zeigen = false
+  if product.tags contains 'ohne-muster' and tpkm_boeden contains tpkm_typ
+    assign tpkm_zeigen = true
+  endif
+  if product.tags contains 'zubehoer' or product.gift_card?
+    assign tpkm_zeigen = false
+  endif
+  if tpkm_zeigen
+    assign tpkm_tel = settings.tp_vs_telefon | strip | default: '03301 573 37 20'
+    assign tpkm_tel_href = tpkm_tel | remove: ' ' | remove: '/' | remove: '-'
+    if tpkm_tel_href.first == '0'
+      assign tpkm_tel_href = tpkm_tel_href | slice: 1, 30 | prepend: '+49'
+    endif
+  endif
+-%}
+{%- if tpkm_zeigen -%}
+  <p class="tp-kein-muster {{ klasse }}">Für diesen Boden gibt es leider kein Muster – gern beraten wir Sie <a href="tel:{{ tpkm_tel_href }}">telefonisch</a>.</p>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-kein-muster {
+    margin: 10px 0 0;
+    font-size: var(--tp-fs-sm);
+    font-weight: 400;
+    line-height: 1.4;
+    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.78);
+  }
+
+  .tp-kein-muster a {
+    color: var(--tp-ink, currentColor);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+{% endstylesheet %}

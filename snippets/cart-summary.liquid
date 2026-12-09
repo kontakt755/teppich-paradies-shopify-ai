@@ -284,6 +284,10 @@
     Nur die Darstellung: der Betrag stammt unveraendert aus cart.total_price.
   {%- endcomment -%}
   {%- assign total_price = cart.total_price | money -%}
+  {%- comment -%} Nur kostenlose Muster im Warenkorb: "kostenlos" statt 0,00 EUR (Inhaber 09.12.2026, w-582) {%- endcomment -%}
+  {%- if cart.total_price == 0 and cart.item_count > 0 -%}
+    {%- assign total_price = 'kostenlos' -%}
+  {%- endif -%}
 
 <div class="cart-totals">
   {% # We need to keep this node in place to allow morphing to work properly # %}

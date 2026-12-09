@@ -20,7 +20,8 @@
     das), ohne Schrauben, ohne Sperrgut (100 cm liegt unter der Grenze).
 
   Rechnung wie assets/tp-laengen-zuschnitt.js (rechnen): Laenge x Anzahl x
-  Variantenpreis + Zusatz je Stueck. Einfass- und Pauschalprodukt sind dieselben
+  Variantenpreis + Zusatz je Stueck - bei laufender Aktion mit Servicerabatt
+  abzueglich des Abzugs auf die Pauschale (snippets/tp-aktion-service-satz, w-631). Einfass- und Pauschalprodukt sind dieselben
   Handles wie in der Vorlage (qa/tests prueft das).
 
   Fail closed - keine Ausgabe, wenn der Block diese Groesse nicht verkaufen
@@ -37,6 +38,7 @@
   assign tlbsp_laenge = 0
   assign tlbsp_anzahl = 0
   assign tlbsp_zusatz = 0
+  assign tlbsp_abzug = 0
   assign tlbsp_ok = false
   if product.metafields.custom.preis_pro_001_lfm.value == true and variant.price > 0
     assign tlbsp_ok = true
@@ -67,6 +69,17 @@
       assign tlbsp_ok = false
     endunless
     assign tlbsp_zusatz = tlbsp_ef_cent | plus: tlbsp_pv.price
+    # Laufende Aktion mit Servicerabatt: der Warenkorb zieht ihn von der Pauschale ab
+    # (Inhaber 09.12.2026, w-631). Die Einfassung liegt nicht in der Service-Kollektion
+    # der Aktion und bleibt voll - wie im Rechner (assets/tp-laengen-zuschnitt.js,
+    # pauschaleAbzug). Abzug je Laeufer auf den Cent abgerundet.
+    capture tlbsp_satz
+      render 'tp-aktion-service-satz'
+    endcapture
+    assign tlbsp_satz = tlbsp_satz | strip | plus: 0
+    if tlbsp_satz > 0
+      assign tlbsp_abzug = tlbsp_pv.price | times: tlbsp_satz | divided_by: 1000 | floor
+    endif
   elsif tlbsp_ok and product.template_suffix == 'treppenkante-nach-mass'
     assign tlbsp_laenge = 100
     assign tlbsp_anzahl = 3
@@ -100,8 +113,10 @@
     endif
     assign tlbsp_menge = tlbsp_laenge | times: tlbsp_anzahl
     assign tlbsp_obendrauf = tlbsp_zusatz | times: tlbsp_anzahl
-    assign tlbsp_cent = tlbsp_menge | times: variant.price | plus: tlbsp_obendrauf
+    assign tlbsp_abzug_ges = tlbsp_abzug | times: tlbsp_anzahl
+    assign tlbsp_cent = tlbsp_menge | times: variant.price | plus: tlbsp_obendrauf | minus: tlbsp_abzug_ges
     assign tlbsp_alt_cent = 0
+    # Streichpreis wie im Rechner: alles zum vollen Preis, auch Pauschale und Einfassung.
     if tlbsp_aktion == 'ja' and variant.compare_at_price > variant.price
       assign tlbsp_alt_cent = tlbsp_menge | times: variant.compare_at_price | plus: tlbsp_obendrauf
     endif
