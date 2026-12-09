@@ -992,6 +992,21 @@ const PRODUKTPRUEFUNG_REGELN = [
  * Produktdaten-Pruefung (stuendlich, quellen.shopwache.produktpruefung): nur Neues, als EIN To-do.
  * `seit` schreibt operations/lib/produktdaten-pruefung.mjs fort - bekannte Faelle melden sich so nicht stuendlich neu.
  */
+/**
+ * Adresspruefung beim Bestelleingang (operations/lib/adresspruefung.mjs): je Bestellung mit offenem Befund ein rotes
+ * To-do. Die Versandvorbereitung dieser Bestellung ruht, bis die Adresse stimmt; ein Mail-Entwurf an den Kunden
+ * liegt im Postfach (nie gesendet).
+ */
+function ausAdresspruefung(quellen, jetzt) {
+  return (quellen.shopwache?.adresspruefung?.faelle || []).map(f => ({
+    id: `adresspruefung:${f.orderId}`, orderIds: [f.orderId], art: 'adresspruefung', bereich: 'laden', ton: 'crit', alterBezug: 'kunde',
+    alterTage: tageSeit(f.am, jetzt),
+    titel: `Lieferadresse unvollständig: ${f.name || 'Bestellung'}${f.kunde ? ` ${f.kunde}` : ''}`,
+    kontext: [(f.befunde || []).map(b => b.titel).join(', '), f.entwurf ? 'Entwurf an den Kunden liegt in den Entwürfen (Vorschlag, Wortlaut prüft der Inhaber)' : 'Kunden anschreiben', 'Versandvorbereitung ruht, bis die Adresse stimmt'].filter(Boolean).join(' · '),
+    knopf: { text: 'Ansehen', href: vorgangsLink('einkauf', { auftrag: f.orderId }) },
+  }));
+}
+
 function ausProduktpruefung(quellen, jetzt) {
   const rang = b => PRODUKTPRUEFUNG_REGELN.findIndex(([r]) => r === b.regel);
   const neu = (quellen.shopwache?.produktpruefung?.befunde || [])
@@ -1287,6 +1302,7 @@ function alleTodos(quellen, opt) {
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
+    ...ausAdresspruefung(quellen, k.jetzt),
     ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),
