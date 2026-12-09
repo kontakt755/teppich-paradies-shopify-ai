@@ -156,6 +156,7 @@ import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
+import { gelKandidat, gelLauf } from '../operations/lib/gel-portal.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
 import { versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
@@ -3729,6 +3730,26 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       };
     },
 
+    /** GEL-Kandidaten aus allen frischen Auftraegen: Rohwerte je Position (Lexikon + Bestellposition), Rohbestellung fuer Anschrift und Telefon. */
+    _gelKandidaten(dir, k = this._lieferantenKontext()) {
+      if (!k.modell) return [];
+      let katalog = [];
+      try { katalog = this._lexikonProdukte(); } catch { /* ohne Artikeldaten fehlen Gewicht/Dicke */ }
+      const rohAuftraege = exportOrders(readJsonGecacht(path.join(dir, 'bestelluebersicht', 'orders.json'))) || [];
+      const positionenVon = a => (Array.isArray(a?.lineItems) ? a.lineItems : Array.isArray(a?.lineItems?.nodes) ? a.lineItems.nodes : []);
+      const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
+      const jetzt = now();
+      return k.modell.auftraege.map((auftrag) => {
+        const roh = rohAuftraege.find(a => a?.id === auftrag.id) || null;
+        const datenFuer = (p) => {
+          const r = positionenVon(roh).filter(x => x?.id === p.lineItemId);
+          const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
+          return packhilfeDaten({ position: p, rohPosition: r.length === 1 ? r[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
+        };
+        try { return gelKandidat({ auftrag, roh, datenFuer, statusAlle: k.statusAlle, tarif, jetzt }); } catch { return null; }
+      }).filter(Boolean);
+    },
+
     _versandVorbereitungKandidaten(dir, k = this._lieferantenKontext()) {
       if (!k.modell) return { modell: null, kandidaten: [], hinweis: k.hinweis || 'Bestelldaten fehlen.' };
       const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
@@ -3801,6 +3822,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         });
         ergebnis.entwuerfe = vorb.entwuerfe;
         ergebnis.fehler.push(...vorb.fehler);
+        // GEL sofort bei Bestelleingang im Portal vorbereiten (operations/lib/gel-portal.mjs): nur Import, nie freigeben.
+        try {
+          const gel = await gelLauf({
+            privat: dir, jetzt: now(), kandidaten: this._gelKandidaten(dir, k),
+            zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
+          });
+          ergebnis.gel = { neu: gel.neu, hochgeladen: gel.hochgeladen, entwuerfe: gel.entwuerfe };
+          ergebnis.fehler.push(...gel.fehler.map(f => `GEL: ${f}`));
+        } catch (e) { ergebnis.fehler.push(`GEL: ${String(e?.message || e).split('\n')[0]}`); }
         for (const f of ergebnis.fehler) logFehler('versand-vorbereitung', f);
         return ergebnis;
       })().catch((e) => { logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]); return { uebersprungen: true, fehler: [String(e?.message || e).split('\n')[0]] }; })

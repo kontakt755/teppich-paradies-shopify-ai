@@ -1,0 +1,212 @@
+/**
+ * GEL-Sendungen sofort bei Bestelleingang im Portal GISA vorbereiten (Benutzer 09.12.2026).
+ *
+ *   gelKandidat   Bestellung -> Colli (ineinander gerollt, ab 35 kg getrennt), GEL ja/nein, CSV-Zeile oder was fehlt
+ *   gelHochladen  Anmeldung + CSV-Import im Portal (nur Import, NIE "freigeben": Freigabe = Kosten + Abholung)
+ *   gelLauf       Dashboard-Dienst: je Bestellung genau einmal; CSV liegt immer unter $TP_PRIVAT_DIR/gel/,
+ *                 hochgeladen wird nur mit Schalter (sekretaer/gel-portal-konfig.json {"aktiv": true}) und
+ *                 Passwort im Schluesselbund (Dienst tp-gel-gisa, Konto "Teppich Paradies").
+ *
+ * Fehlt die Telefonnummer (Depot-Avis braucht sie), legt der Lauf einen Gmail-Entwurf an den Kunden an
+ * (nur Entwurf, nie senden) und die Sendung wartet.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { planeColli, gelCsvZeile, telefonFuerGel } from './gel-sendung.mjs';
+import { empfehleWeg, LADEN } from './versand-vorbereitung.mjs';
+import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { positionKey } from './auftragsstatus.mjs';
+import { baueNachricht } from './smtp.mjs';
+import { entwurfAblegen } from './mail-entwuerfe.mjs';
+
+export const GEL_PORTAL = Object.freeze({
+  basis: 'https://www.service.equicon.de',
+  login: '/gel/dologinCustomer',
+  upload: '/gel/customer/SShipmentUpload',
+  depot: '177',
+  kunde: '22627',
+  benutzer: 'Teppich Paradies',
+  schluesselbund: 'tp-gel-gisa',
+});
+/** Nur frische Bestellungen: Altbestand bleibt beim Menschen. */
+export const MAX_ALTER_TAGE = 7;
+export const UPLOADS_JE_LAUF = 3;
+
+const journalPfad = privat => path.join(privat, 'sekretaer', 'gel-portal.json');
+const konfigPfad = privat => path.join(privat, 'sekretaer', 'gel-portal-konfig.json');
+const csvOrdner = privat => path.join(privat, 'gel');
+const leer = v => v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '–';
+const text = v => (leer(v) ? '' : String(v).trim());
+const fingerabdruck = (...t) => createHash('sha1').update(JSON.stringify(t)).digest('hex').slice(0, 12);
+
+function leseJson(datei, leerWert) {
+  try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch (e) {
+    if (e.code === 'ENOENT') return leerWert;
+    throw new Error(`${path.basename(datei)} nicht lesbar: ${e.message}`);
+  }
+}
+function schreibeJson(datei, daten) {
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  const tmp = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(daten, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, datei);
+}
+export const leseGelKonfig = privat => ({ aktiv: leseJson(konfigPfad(privat), {})?.aktiv === true });
+export const leseGelJournal = privat => leseJson(journalPfad(privat), { version: 1, sendungen: {} });
+
+/** Passwort aus dem macOS-Schluesselbund; null, wenn nicht hinterlegt. Nie ausgeben. */
+export function gelPasswort({ ausfuehren = execFileSync } = {}) {
+  try {
+    const pw = String(ausfuehren('security', ['find-generic-password', '-s', GEL_PORTAL.schluesselbund, '-a', GEL_PORTAL.benutzer, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).replace(/\n$/, '');
+    return pw || null;
+  } catch { return null; }
+}
+
+const ABHOLUNG = /abhol|selbstabhol|pickup|saarlandstra/i;
+
+/**
+ * Prueft eine Bestellung. null: kein Fall fuer GEL (Test, Storno, Abholung, nichts ueber uns, anderer Weg).
+ * @param {object} p
+ * @param {object} p.auftrag      Auftrag aus dem Bestellmodell
+ * @param {object} [p.roh]        Rohbestellung aus orders.json (shippingAddress, phone, customer)
+ * @param {Function} p.datenFuer  (position, auftrag) -> {breiteCm, laengeCm, form, menge, gewichtGm2, dickeMm}
+ */
+export function gelKandidat({ auftrag: a, roh = null, datenFuer, statusAlle = {}, tarif = null, jetzt = new Date() }) {
+  if (!a?.id || a.testbestellung || a.storniert) return null;
+  if (a.datum && jetzt.getTime() - Date.parse(a.datum) > MAX_ALTER_TAGE * 86_400_000) return null;
+  if (ABHOLUNG.test(text(a.details?.versandart))) return null;
+  const ware = (a.positionen || []).filter(p => p?.lineItemId && !p.istMuster && !p.eigenleistung && (p.menge ?? 1) > 0);
+  if (!ware.length) return null;
+  // Nur wenn ALLE Ware ueber uns oder das Lager zum Kunden geht; Direktlieferung vom Hersteller ist kein GEL-Fall.
+  const wege = ware.map(p => lieferwegVon(p, statusAlle[positionKey(a.id, p.lineItemId)] || null)?.weg); // mit Standardweg-Vorschlag: es gibt noch keinen Schritt
+  if (!wege.every(w => w === 'uns' || w === 'lager')) return null;
+  const positionen = ware.map(p => { let d = null; try { d = datenFuer(p, a); } catch { d = null; } return { id: p.lineItemId, ...(d || {}) }; });
+  const plan = planeColli(positionen);
+  const adr = roh?.shippingAddress || {};
+  const l = a.details?.lieferadresse || {};
+  // Rechnungsbetrag der Ware (brutto, ohne Versand): netto nach Rabatt x 1,19.
+  const warenwert = ware.reduce((s, p) => s + (Number.isFinite(Number(p.nettoGesamt)) && p.nettoGesamt !== null ? Number(p.nettoGesamt) * 1.19 : (Number(p.preis?.betrag) || 0) * (Number(p.menge) || 1)), 0);
+  const packs = plan.colli.map(c => ({ laengeCm: c.l, breiteCm: c.b, hoeheCm: c.h, gewichtKg: c.kg, fehlt: [] }));
+  const basis = { orderId: a.id, bestellung: a.name, hinweise: plan.hinweise, empfehlung: plan.empfehlung, colli: plan.colli };
+  if (!packs.length || plan.fehlend?.length) {
+    // Ohne Gewicht/Dicke: Weg nach der Rollenlaenge (kurze Seite), wie die Versand-Vorbereitung bei unvollstaendigen Packstuecken.
+    const achse = Math.max(0, ...positionen.map(p => (p.breiteCm > 0 && p.laengeCm > 0 ? Math.min(p.breiteCm, p.laengeCm) : 0)));
+    if (!achse) return null;
+    const grob = empfehleWeg({ adresse: l, packs: [{ laengeCm: achse + 2, breiteCm: null, hoeheCm: null, gewichtKg: null, fehlt: ['Gewicht'] }], tarif, abholPlz: LADEN.plz, jetzt, warenwert });
+    if (grob.weg !== 'GEL') return null;
+    return { ...basis, gel: true, csv: null, fehlt: plan.fehlend?.length ? [...new Set(plan.fehlend.map(f => f.replace(/^Position \S+: /, '')))] : ['Maße/Gewicht'], stand: fingerabdruck(positionen) };
+  }
+  const weg = empfehleWeg({ adresse: l, packs, tarif, abholPlz: LADEN.plz, jetzt, warenwert });
+  if (weg.weg !== 'GEL') return null;
+  const telefon = [adr.phone, roh?.phone, roh?.customer?.phone, l.telefon].map(text).find(t => telefonFuerGel(t)) || null;
+  const land = text(adr.countryCodeV2) || 'DE';
+  const sendung = {
+    referenz: a.name, datum: jetzt,
+    empfaenger: { name1: text(adr.name) || text(l.name), name2: text(adr.company), strasse: [text(adr.address1), text(adr.address2)].filter(Boolean).join(' ') || text(l.strasse), land: land === 'DE' ? 'D' : land, plz: text(adr.zip) || text(l.plz), ort: text(adr.city) || text(l.ort) },
+    colli: plan.colli.map(c => ({ kg: c.kg, l: c.l, b: c.b, h: c.h })), telefon, warenwertEuro: Math.round(warenwert * 100) / 100,
+  };
+  let csv = null; let fehlt = [];
+  try { csv = gelCsvZeile(sendung); } catch (e) { fehlt = String(e.message).replace(/^GEL-CSV: es fehlt /, '').split(', '); }
+  return { ...basis, gel: true, csv, fehlt, telefonFehlt: !telefon, email: text(roh?.email) || text(roh?.customer?.email) || null, kunde: sendung.empfaenger.name1, stand: fingerabdruck(sendung.empfaenger, sendung.colli, telefon, sendung.warenwertEuro) };
+}
+
+const cookies = antwort => (antwort.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).join('; ');
+
+/**
+ * Anmelden und eine CSV-Datei in den Sendungsimport laden. Wirft bei jedem Zweifel.
+ * Erzeugt KEINE Sendung und gibt nichts frei: der Schritt "Sendungen erzeugen" bleibt beim Menschen.
+ */
+export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch }) {
+  if (!passwort) throw new Error('GEL-Passwort fehlt im Schlüsselbund (tp-gel-gisa)');
+  const form = new URLSearchParams({ depot: GEL_PORTAL.depot, knr: GEL_PORTAL.kunde, username: GEL_PORTAL.benutzer, password: passwort });
+  const login = await fetchImpl(`${GEL_PORTAL.basis}${GEL_PORTAL.login}`, { method: 'POST', body: form, redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const sitzung = cookies(login);
+  const ziel = login.headers.get('location') || '';
+  const loginText = login.status === 200 ? await login.text() : '';
+  if (!sitzung || /inkorrekt|customer_login\.jsp/i.test(ziel) || /inkorrekt/i.test(loginText)) throw new Error(`GEL-Anmeldung abgelehnt (HTTP ${login.status})`);
+  const daten = new FormData();
+  // Das Portal erwartet Windows-1252/Latin-1 wie aus Excel; Umlaute sonst kaputt.
+  daten.append('shipment_data_file_name', new Blob([Buffer.from(`${csv}\r\n`, 'latin1')], { type: 'text/csv' }), dateiname);
+  const up = await fetchImpl(`${GEL_PORTAL.basis}${GEL_PORTAL.upload}`, { method: 'POST', body: daten, headers: { cookie: sitzung }, redirect: 'manual' });
+  const upText = up.status === 200 ? await up.text() : '';
+  if (up.status >= 400 || /fehler|error|ungültig|ungueltig/i.test(upText.replace(/<[^>]+>/g, ' ').slice(0, 4000))) throw new Error(`GEL-Import nicht angenommen (HTTP ${up.status})`);
+  return { ok: true, status: up.status };
+}
+
+function telefonMail({ kandidat }) {
+  return {
+    betreff: `Ihre Bestellung ${kandidat.bestellung}: Telefonnummer für die Spedition`,
+    text: [`Guten Tag${kandidat.kunde ? ` ${kandidat.kunde}` : ''},`, '',
+      `vielen Dank für Ihre Bestellung ${kandidat.bestellung}. Ihr Teppich kommt per Spedition (GEL Express). Die Spedition ruft vor der Zustellung an, um den Termin abzustimmen.`,
+      'Dafür brauchen wir Ihre Telefonnummer. Bitte antworten Sie kurz auf diese Mail.', '',
+      'Mit freundlichen Grüßen', LADEN.name].join('\n'),
+  };
+}
+
+/**
+ * Minutentakt des Dashboard-Dienstes. Jede Bestellung genau einmal: hochgeladen wird nie ein zweites Mal,
+ * auch wenn sich die Bestellung spaeter aendert (dann Vermerk "geaendert", der Mensch prueft im Portal).
+ */
+export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort, hochladen = gelHochladen, zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
+  const ergebnis = { neu: 0, hochgeladen: 0, entwuerfe: 0, fehler: [] };
+  const journal = leseGelJournal(privat);
+  const konfig = leseGelKonfig(privat);
+  let passwort; let zugang;
+  let uploads = 0;
+  for (const k of kandidaten.filter(Boolean)) {
+    const alt = journal.sendungen[k.orderId];
+    if (alt?.status === 'hochgeladen') {
+      if (alt.stand !== k.stand && !alt.geaendert) { alt.geaendert = jetzt.toISOString(); ergebnis.neu += 1; }
+      continue;
+    }
+    if (alt?.status === 'import-fehler' && alt.stand === k.stand) continue;
+    const eintrag ={ bestellung: k.bestellung, stand: k.stand ?? null, am: jetzt.toISOString(), colli: (k.colli || []).length, empfehlung: k.empfehlung, hinweise: k.hinweise };
+    if (!k.csv) {
+      if (alt && alt.stand === k.stand && alt.status !== 'csv-bereit') continue;
+      if (k.telefonFehlt && k.email && zugangLesen && alt?.status !== 'telefon-angefragt') {
+        try {
+          zugang ??= zugangLesen();
+          const m = telefonMail({ kandidat: k });
+          const { daten } = baueNachricht({ von: { name: zugang.absenderName, adresse: zugang.absender }, an: [k.email], betreff: m.betreff, text: m.text, datum: jetzt });
+          // eslint-disable-next-line no-await-in-loop -- selten, nacheinander
+          await ablegen(zugang, daten);
+          journal.sendungen[k.orderId] = { ...eintrag, status: 'telefon-angefragt', fehlt: k.fehlt };
+          ergebnis.entwuerfe += 1; ergebnis.neu += 1;
+          continue;
+        } catch (e) { ergebnis.fehler.push(`${k.bestellung}: Entwurf ${String(e.message).split('\n')[0]}`); }
+      }
+      if (alt?.status !== 'telefon-angefragt') { journal.sendungen[k.orderId] = { ...eintrag, status: 'daten-fehlen', fehlt: k.fehlt }; ergebnis.neu += 1; }
+      continue;
+    }
+    if (!(alt?.status === 'csv-bereit' && alt.stand === k.stand)) {
+      const dateiname = `gel-${String(k.bestellung).replace(/[^\w-]/g, '')}-${jetzt.toISOString().slice(0, 10)}.csv`;
+      fs.mkdirSync(csvOrdner(privat), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(csvOrdner(privat), dateiname), `${k.csv}\r\n`, { mode: 0o600 });
+      journal.sendungen[k.orderId] = { ...eintrag, status: 'csv-bereit', datei: dateiname };
+      ergebnis.neu += 1;
+    }
+    // Eine abgelehnte Anmeldung wird nie wiederholt (Kontosperre); zuruecksetzen nur von Hand im Journal.
+    if (!konfig.aktiv || journal.anmeldungAbgelehnt || uploads >= UPLOADS_JE_LAUF) continue;
+    passwort ??= passwortLesen();
+    if (!passwort) { ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); break; }
+    uploads += 1;
+    const e0 = journal.sendungen[k.orderId];
+    try {
+      // eslint-disable-next-line no-await-in-loop -- hoechstens drei, nacheinander
+      await hochladen({ csv: k.csv, dateiname: e0.datei, passwort });
+      journal.sendungen[k.orderId] = { ...e0, status: 'hochgeladen', hochgeladenAm: jetzt.toISOString() };
+      ergebnis.hochgeladen += 1;
+    } catch (e) {
+      const meldung = String(e.message).split('\n')[0];
+      ergebnis.fehler.push(`${k.bestellung}: ${meldung}`);
+      if (/Anmeldung abgelehnt/.test(meldung)) { journal.anmeldungAbgelehnt = jetzt.toISOString(); ergebnis.neu += 1; break; }
+      // Ein abgelehnter Import wird nicht im Minutentakt wiederholt: der Mensch sieht die CSV.
+      journal.sendungen[k.orderId] = { ...e0, status: 'import-fehler', fehler: meldung };
+      ergebnis.neu += 1;
+    }
+  }
+  if (ergebnis.neu || ergebnis.hochgeladen) schreibeJson(journalPfad(privat), journal);
+  return ergebnis;
+}
