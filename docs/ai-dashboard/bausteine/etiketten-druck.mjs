@@ -35,12 +35,13 @@ function ladeSkript(name) {
 }
 
 const SCHRIFT = 'Arial, Helvetica, sans-serif';
-// Gewaehlte Etikettengroesse je Rechner merken (passt zur eingelegten Rolle); ohne Speicher 50 x 50.
+// Gewaehlte Etikettengroesse je Rechner merken (passt zur eingelegten Rolle); ohne Speicher 50 x 80 (Standardrolle seit 30.11.2026).
+const STANDARD_FORMAT = '50x80';
 const FORMAT_SCHLUESSEL = 'tp-etikett-format';
-function gemerktesFormat() { try { return ETIKETT_FORMATE[localStorage.getItem(FORMAT_SCHLUESSEL)]?.format || ETIKETT.format; } catch { return ETIKETT.format; } }
+function gemerktesFormat() { try { return ETIKETT_FORMATE[localStorage.getItem(FORMAT_SCHLUESSEL)]?.format || STANDARD_FORMAT; } catch { return STANDARD_FORMAT; } }
 // Eigene Aufkleber merken ihre Groesse getrennt: die schmale Rolle darf nie in den Musterdruck geraten.
 const FORMAT_FREI_SCHLUESSEL = 'tp-etikett-format-frei';
-function gemerktesFreiFormat() { try { const f = localStorage.getItem(FORMAT_FREI_SCHLUESSEL); return f === FORMAT_EIGEN ? f : FREIE_FORMATE[f]?.format || '50x20'; } catch { return '50x20'; } }
+function gemerktesFreiFormat() { try { const f = localStorage.getItem(FORMAT_FREI_SCHLUESSEL); return f === FORMAT_EIGEN ? f : FREIE_FORMATE[f]?.format || STANDARD_FORMAT; } catch { return STANDARD_FORMAT; } }
 function formatMerken(name, frei) { try { localStorage.setItem(frei ? FORMAT_FREI_SCHLUESSEL : FORMAT_SCHLUESSEL, name); } catch { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ } }
 // Die eigene Groesse in mm, ebenfalls nur fuer eigene Aufkleber. Gemerkt wird nur, was gueltig ist.
 const EIGEN_SCHLUESSEL = 'tp-etikett-eigene-groesse';
