@@ -44,7 +44,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const privat = privatDir(deps.env || process.env);
   const lexikon = JSON.parse(fs.readFileSync(path.join(privat, 'lexikon', 'produkte.json'), 'utf8'));
   const { plan, offen } = baueplan(leseGewichte(privat), lexikon);
-  const dir = path.join(privat, 'gewichte-lauf', new Date().toISOString().slice(0, 10));
+  // Ein eigener Ordner je Lauf: Rollback und Protokoll eines frueheren Laufs bleiben unveraendert.
+  const dir = path.join(privat, 'gewichte-lauf', new Date().toISOString().replace(/[:.]/g, '-'));
   fs.mkdirSync(dir, { recursive: true });
   const ablegen = (name, daten) => fs.writeFileSync(path.join(dir, name), `${JSON.stringify(daten, null, 2)}\n`);
   ablegen('plan.json', plan); ablegen('offen.json', offen);
@@ -75,12 +76,15 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   }
   // 3. Gegenprobe: jeder geplante Wert muss exakt dastehen.
   let gleich = 0; const abweichend = [];
+  const ist = new Map();
   for (const ids of pakete(zuSchreiben.map(z => z.ownerId), 100)) {
     const r = await proxy.execute(LESEN, { ids });
-    for (const n of r?.nodes || r?.data?.nodes || []) {
-      const soll = zuSchreiben.find(z => z.ownerId === n.id)?.value;
-      if (n.metafield?.value === soll) gleich += 1; else abweichend.push({ handle: n.handle, ist: n.metafield?.value ?? null, soll });
-    }
+    for (const n of r?.nodes || r?.data?.nodes || []) if (n?.id) ist.set(n.id, n.metafield?.value ?? null);
+  }
+  // Jede erwartete ID einzeln: eine fehlende Antwort ist eine Abweichung, kein Erfolg.
+  for (const z of zuSchreiben) {
+    if (ist.get(z.ownerId) === z.value) gleich += 1;
+    else abweichend.push({ handle: z.handle, ist: ist.has(z.ownerId) ? ist.get(z.ownerId) : 'keine Antwort', soll: z.value });
   }
   const log = { am: new Date().toISOString(), geplant: plan.length, geschrieben: zuSchreiben.length, schonDa: schonDa.length, gleich, abweichend: abweichend.length, beispiele: abweichend.slice(0, 5), fehler: fehler.slice(0, 10), offen: offen.length };
   ablegen('write-log.json', log);

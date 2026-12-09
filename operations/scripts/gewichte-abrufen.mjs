@@ -6,9 +6,9 @@
  *   npm run -s gewichte:abrufen -- --alle       alle neu
  *   npm run -s gewichte:abrufen -- --max 20     hoechstens 20 Produkte (Probe)
  *
- * Quelle je Produkt: einkauf.url der ersten zwei Varianten im Lexikon. Lesbar sind Jordan (Seite),
- * Creatuft, Tasibel, Schaer (Seite) und das Teppichwerk (technisches Datenblatt, PDF ueber pypdf).
- * JAB und Knittel nennen kein Gesamtgewicht: sie stehen unter "offen". Schreibt nur
+ * Quelle je Produkt: einkauf.url der ersten zwei Varianten im Lexikon. Gelesen wird das Gesamtgewicht auf der
+ * Seite oder im verlinkten technischen Datenblatt (PDF ueber pypdf); wer keines nennt, steht unter "offen".
+ * Schreibt nur
  * $TP_PRIVAT_DIR/lexikon/gewichte.json; Shopify bleibt unberuehrt. Nur lesende Abrufe, eine Anfrage je 0,6 s.
  */
 import fs from 'node:fs';
@@ -21,7 +21,6 @@ import { privatDir } from '../lib/routinen.mjs';
 import { leseGewicht, datenblattLink, zusammenfuehren, leseGewichte, gewichtePfad } from '../lib/gewichte.mjs';
 
 export const GRUPPEN = /^(Teppichboden|Vinyl von der Rolle|Teppich nach Maß|Läufer nach Maß|Sauberlauf|Kunstrasen|Wohnteppich|Teppich|Linoleumboden|Kautschukboden)$/;
-const OHNE_ANGABE = /(^|\.)(jab\.de|knittel-farben\.de)$/;
 const PYTHON = path.join(os.homedir(), '.venvs', 'analyse', 'bin', 'python');
 
 async function hole(url, { fetchImpl = fetch } = {}) {
@@ -40,16 +39,13 @@ function pdfText(buffer) {
 }
 
 export async function messe(url, deps = {}) {
-  const host = new URL(url).host;
-  if (OHNE_ANGABE.test(host)) return { gm2: null, grund: 'Lieferant nennt kein Gesamtgewicht' };
   const html = await (await hole(url, deps)).text();
-  if (/dasteppichwerk\.de/.test(host)) {
-    const link = datenblattLink(html, url);
-    if (!link) return { gm2: null, grund: 'kein Datenblatt auf der Seite' };
-    const pdf = Buffer.from(await (await hole(link, deps)).arrayBuffer());
-    return { ...leseGewicht((deps.pdfText || pdfText)(pdf), host), datenblatt: link };
-  }
-  return leseGewicht(html, host);
+  const seite = leseGewicht(html);
+  if (seite.gm2 || /widersprechen/.test(seite.grund || '')) return { ...seite, url };
+  const link = datenblattLink(html, url);
+  if (!link) return { ...seite, url };
+  const pdf = Buffer.from(await (await hole(link, deps)).arrayBuffer());
+  return { ...leseGewicht((deps.pdfText || pdfText)(pdf)), url, datenblatt: link };
 }
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
@@ -77,7 +73,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       messungen.push(cache.get(url));
     }
     const r = zusammenfuehren(messungen);
-    stand.produkte[z.handle] = { gm2: r.gm2, ...(r.gm2 ? { quelle: r.quelle } : { grund: r.grund }), url: z.urls[0], ...(messungen[0]?.datenblatt ? { datenblatt: messungen[0].datenblatt } : {}), am: new Date().toISOString().slice(0, 10) };
+    stand.produkte[z.handle] = r.gm2
+      ? { gm2: r.gm2, quelle: r.quelle, url: r.url || z.urls[0], ...(r.datenblatt ? { datenblatt: r.datenblatt } : {}), am: new Date().toISOString().slice(0, 10) }
+      : { gm2: null, grund: r.grund, url: z.urls[0], am: new Date().toISOString().slice(0, 10) };
     if (++n % 25 === 0) schreibe(privat, stand);
   }
   schreibe(privat, stand);
