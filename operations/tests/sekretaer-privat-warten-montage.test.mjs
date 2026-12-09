@@ -52,7 +52,7 @@ test('Privat ausfuehren: Merken, Ideen, Anlass, Betrag im Blumenwunsch abgelehnt
   const liste = fuehrePrivatAus(p, { befehl: 'liste' }, { jetzt: MO }).text;
   assert.match(liste, /1\. Frau mag keine Lilien/);
   assert.match(liste, /Hochzeitstag: 12\.12\./);
-  assert.match(liste, /Florist: noch keiner/);
+  assert.match(liste, /Blumen: kaufst du selbst vor Ort/);
   assert.equal((fs.statSync(privatPfad(p)).mode & 0o777).toString(8), '600');
   assert.equal((fs.statSync(path.dirname(privatPfad(p))).mode & 0o777).toString(8), '700');
   fuehrePrivatAus(p, erkennePrivat('Privat 1 löschen'), { jetzt: MO });
@@ -61,7 +61,7 @@ test('Privat ausfuehren: Merken, Ideen, Anlass, Betrag im Blumenwunsch abgelehnt
 
 test('Blumen: ohne Floristen Hinweis; mit Floristen Mail-Vorschlag (Textregeln ok), Warten 1 Werktag, gesendet erst nach Ja', async () => {
   const p = ordner();
-  assert.match(fuehrePrivatAus(p, erkennePrivat('Blumen'), { jetzt: MO }).text, /keinen Floristen/);
+  assert.match(fuehrePrivatAus(p, erkennePrivat('Blumen'), { jetzt: MO }).text, /kaufst du selbst vor Ort/);
   fuehrePrivatAus(p, erkennePrivat('Florist: Blumen Test info@florist.example.invalid'), { jetzt: MO });
   fuehrePrivatAus(p, erkennePrivat('Unterschrift privat: Max Muster'), { jetzt: MO });
   const r = fuehrePrivatAus(p, erkennePrivat('Blumen Freitag 17 Uhr'), { jetzt: MO });
@@ -156,6 +156,18 @@ test('Geburtstage: am Tag selbst eine Zeile (auch sonntags, mit Alter), nie am V
   assert.equal(raus[3], 'Heute Geburtstag: Mama (wird 55).', 'Sonntag');
   await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 13, 12) });
   assert.equal(raus.length, 4, 'einmal');
+});
+
+test('Ohne Florist: Anlass-Erinnerung sagt, wann Blumen besorgen', async () => {
+  const p = ordner();
+  fuehrePrivatAus(p, erkennePrivat('Hochzeitstag 12.12.'), { jetzt: MO });
+  const raus = [];
+  const senden = async t => { raus.push(t); };
+  await privatTakt({ privat: p, senden, jetzt: MO });
+  assert.match(raus[0], /Blumen besorgen: am Freitag oder früher\./);
+  assert.doesNotMatch(raus[0], /Florist/);
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 11, 10) });
+  assert.match(raus[1], /Blumen besorgen: heute\./);
 });
 
 test('Geburtstag Partnerin und Hochzeitstag: zusaetzlich 30 Tage vorher, je einmal; andere nicht', async () => {
