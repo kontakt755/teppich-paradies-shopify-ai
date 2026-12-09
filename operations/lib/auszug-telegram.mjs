@@ -44,8 +44,8 @@ import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepf
 import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
 import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
 import { erkenneWochenende, fuehreWochenendeAus, wochenendTakt, holeWetter } from './sekretaer-wochenende.mjs';
-import { merkeVerlauf, alterVerlaufWeg, nachGesendet, gesendetSeit } from './sekretaer-verlauf.mjs';
-import { loeseKurz, merkeAngebot } from './sekretaer-kurzantwort.mjs';
+import { merkeVerlauf, alterVerlaufWeg, nachGesendet, merkeZugestellt, gesendetSeit } from './sekretaer-verlauf.mjs';
+import { loeseKurz, merkeAngebot, merkeStoerung, dashboardLebt } from './sekretaer-kurzantwort.mjs';
 import { nachliefernTakt } from './sekretaer-nachliefern.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
@@ -126,6 +126,8 @@ export const offsetPfad = privat => path.join(sekretaerDir(privat), 'auszug-offs
 export const abholerHerzschlagPfad = privat => path.join(sekretaerDir(privat), 'abholer-herzschlag.json');
 /** Laengstes Warten auf neue Nachrichten (Long Polling, Sekunden): Telegram antwortet sofort, sobald etwas kommt. */
 export const LANG_WARTEN_SEK = 25;
+/** Mehr Abstand zwischen zwei Zyklen gilt als Stoerung (der Herzschlag-Waechter meldet ab 3 Minuten). */
+export const ABHOLER_LUECKE_SEK = 120;
 
 function schreibeHerzschlag(privat, jetzt) {
   const datei = abholerHerzschlagPfad(privat);
@@ -237,11 +239,20 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
+  // Stoerung vermerken (sperrt die Kurzantwort fuer 30 Minuten): eigener Zyklus hatte eine Luecke oder das Dashboard steht.
+  try {
+    const letzter = Date.parse(JSON.parse(fs.readFileSync(abholerHerzschlagPfad(privat), 'utf8')).zeit);
+    if (jetzt().getTime() - letzter > ABHOLER_LUECKE_SEK * 1000) merkeStoerung(privat, jetzt());
+  } catch { /* erster Lauf */ }
+  if (!dashboardLebt(privat, jetzt())) merkeStoerung(privat, jetzt());
   // Alles, was rausgeht, steht im Gespraechsverlauf und loescht den Kurzantwort-Vermerk: sendeTelegram erledigt das
   // selbst (fuer alle Prozesse); ein im Test eingesetzter Sender bekommt es hier.
   const senden = async (p, ...rest) => {
-    if (sendenRoh !== sendeTelegram) nachGesendet(privat, { text: p?.text, art: 'abholer', jetzt: jetzt() });
-    return sendenRoh(p, ...rest);
+    if (sendenRoh === sendeTelegram) return sendenRoh(p, ...rest);
+    const eintrag = nachGesendet(privat, { text: p?.text, art: 'abholer', jetzt: jetzt() });
+    const r = await sendenRoh(p, ...rest);
+    merkeZugestellt(privat, eintrag, jetzt());
+    return r;
   };
   let offset = leseOffset(privat);
   // warten > 0 (Dauerbetrieb): Telegram haelt die Anfrage offen und antwortet, sobald eine Nachricht kommt.
@@ -363,9 +374,17 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         try {
           kurz = loeseKurz(privat, text, {
             jetzt: jetzt(), geschrieben: Number.isFinite(m.date) ? new Date(m.date * 1000) : jetzt(),
-            istAntwort: Boolean(m.reply_to_message), gesendetSeit: seit => gesendetSeit(privat, seit, jetzt()),
+            istAntwort: Boolean(m.reply_to_message), gesendetSeit: (seit, o) => gesendetSeit(privat, seit, jetzt(), o),
           });
         } catch { kurz = null; }
+        let hinweisGesendet = false;
+        if (kurz?.art === 'hinweis') {
+          // Eben gezeigte Vorschau, aber die Kurzantwort gilt nicht: sofort sagen, wie es geht (keine KI, nichts ausgefuehrt).
+          ergebnis.kurzHinweis = (ergebnis.kurzHinweis || 0) + 1;
+          await antworte(gehoert + kurz.text);
+          hinweisGesendet = true;
+          kurz = null;
+        }
         if (kurz) {
           ergebnis.kurz = (ergebnis.kurz || 0) + 1;
           gehoert += `Verstanden als „${kurz.art === 'mail' ? `${kurz.kennung} ${kurz.aktion}` : kurz.befehl}“.\n`;
@@ -378,7 +397,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           }
         }
         // „Zeig mir B9“ / „Zeig den Entwurf für 1292“ -> „B9 mail“, ohne KI (sekretaer-auskunft.mjs zeigeBefehl).
-        if (!kurz) {
+        if (!kurz && !hinweisGesendet) {
           let zeig = null;
           try { zeig = zeigeBefehl(privat, text, { jetzt: jetzt() }); } catch { zeig = null; }
           if (zeig) { ergebnis.zeigen = (ergebnis.zeigen || 0) + 1; text = zeig; }
@@ -396,7 +415,9 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const wochenendBefehl = erkenneWochenende(text);
         const privatBefehl = wochenendBefehl ? null : erkennePrivat(text);
         const wartenBefehl = erkenneWartenBefehl(text);
-        if (hilfeBefehl && !kurz) {
+        if (hinweisGesendet) {
+          // schon beantwortet (Kurzantwort galt nicht)
+        } else if (hilfeBefehl && !kurz) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
           await antworte(gehoert + antwortAufBefehl(hilfeBefehl));

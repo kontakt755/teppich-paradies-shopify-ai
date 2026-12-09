@@ -54,7 +54,7 @@ import { AKTIONEN, merkeAbhaken } from '../lib/abhaken-befehle.mjs';
 import { antwortZiel, empfaengerAnzeige, legeVorschlagAn, leseVorschlag, mailJournalPfad, vorschauKnoepfe, vorschauText, zerlegeMailDatei } from '../lib/sekretaer-mail.mjs';
 import { versandTextFehler } from '../lib/routine-wache.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
-import { nachGesendet, verlaufFuerFrage } from '../lib/sekretaer-verlauf.mjs';
+import { nachGesendet, merkeZugestellt, verlaufFuerFrage } from '../lib/sekretaer-verlauf.mjs';
 import { merkeAngebot } from '../lib/sekretaer-kurzantwort.mjs';
 import { merkeNachliefern } from '../lib/sekretaer-nachliefern.mjs';
 
@@ -113,7 +113,7 @@ export function kundeAusBestellung(privat, nummer) {
 /** sendeTelegram schreibt den Verlauf selbst; ein eingesetzter Sender (Tests) bekommt es hier. */
 function sender(privat, deps, jetzt) {
   if (!deps.senden) return sendeTelegram;
-  return async (p) => { nachGesendet(privat, { text: p.text, art: 'ki', jetzt: jetzt() }); await deps.senden(p); };
+  return async (p) => { const e = nachGesendet(privat, { text: p.text, art: 'ki', jetzt: jetzt() }); await deps.senden(p); merkeZugestellt(privat, e, jetzt()); };
 }
 
 /** „M3“ oder „3“ -> 3; sonst Fehler. */

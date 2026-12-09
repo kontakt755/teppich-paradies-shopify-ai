@@ -20,10 +20,10 @@
  */
 
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { sekretaerDir } from './sekretaer.mjs';
 import { schwaerzen } from './sekretaer-fragen.mjs';
-import { loescheAngebot } from './sekretaer-kurzantwort.mjs';
 
 export const verlaufDir = privat => path.join(sekretaerDir(privat), 'verlauf');
 export const BEHALTEN_TAGE = 30;
@@ -33,7 +33,7 @@ const tagVon = d => new Date(d).toISOString().slice(0, 10);
 const tagesDatei = (privat, tag) => path.join(verlaufDir(privat), `${tag}.jsonl`);
 
 /** Haengt eine Zeile an. Wirft nie. @returns {boolean} geschrieben */
-export function merkeVerlauf(privat, { richtung, art = null, text, jetzt = new Date() }) {
+export function merkeVerlauf(privat, { richtung, art = null, text, jetzt = new Date(), id = null }) {
   try {
     // Geschwaerzt wie jede Telegram-Antwort (Anschrift, Telefon, Mail-Adresse, IBAN, Preise): das Protokoll liegt
     // 30 Tage und geht in Auszuegen an die KI - was dort nicht stehen muss, steht dort nicht (Codex-Review 09.12.).
@@ -43,7 +43,7 @@ export function merkeVerlauf(privat, { richtung, art = null, text, jetzt = new D
     if (!privat || !t || !['ein', 'aus'].includes(richtung)) return false;
     const zeit = new Date(jetzt);
     fs.mkdirSync(verlaufDir(privat), { recursive: true, mode: 0o700 });
-    fs.appendFileSync(tagesDatei(privat, tagVon(zeit)), `${JSON.stringify({ zeit: zeit.toISOString(), richtung, art: art ? String(art).slice(0, 40) : null, text: t })}\n`, { mode: 0o600 });
+    fs.appendFileSync(tagesDatei(privat, tagVon(zeit)), `${JSON.stringify({ zeit: zeit.toISOString(), richtung, art: art ? String(art).slice(0, 40) : null, text: t, ...(id ? { id } : {}) })}\n`, { mode: 0o600 });
     return true;
   } catch { return false; }
 }
@@ -52,6 +52,11 @@ export function merkeVerlauf(privat, { richtung, art = null, text, jetzt = new D
 export function leseVerlauf(privat, { seit, bis = new Date() } = {}) {
   const ende = new Date(bis).getTime();
   const start = seit ? new Date(seit).getTime() : ende - TAG_MS;
+  return leseRoh(privat, start, ende).filter(e => typeof e.text === 'string' && ['ein', 'aus'].includes(e.richtung));
+}
+
+/** Alle Zeilen (auch Zustell-Bestaetigungen) im Zeitraum, aelteste zuerst. */
+function leseRoh(privat, start, ende) {
   const liste = [];
   for (let t = Date.parse(`${tagVon(start)}T00:00:00Z`); t <= ende; t += TAG_MS) {
     let roh;
@@ -61,7 +66,7 @@ export function leseVerlauf(privat, { seit, bis = new Date() } = {}) {
       try {
         const e = JSON.parse(zeile);
         const z = Date.parse(e?.zeit);
-        if (z >= start && z <= ende && typeof e.text === 'string' && ['ein', 'aus'].includes(e.richtung)) liste.push(e);
+        if (z >= start && z <= ende && ['ein', 'aus', 'ok'].includes(e.richtung)) liste.push(e);
       } catch { /* kaputte Zeile */ }
     }
   }
@@ -85,18 +90,32 @@ export function verlaufFuerFrage(privat, frage, { anzahl = 8, stunden = 12, zeic
 }
 
 /**
- * Nach JEDER gesendeten Telegram-Nachricht (sendeTelegram ruft das fuer alle Prozesse auf): in den Verlauf schreiben
- * und den Vermerk fuer die Kurzantwort loeschen - ein „ja“ gilt nur fuer die allerletzte Nachricht. Wirft nie.
+ * Zu JEDER gesendeten Telegram-Nachricht (sendeTelegram ruft das fuer alle Prozesse auf, vor dem Senden): in den Verlauf
+ * schreiben. Die Kurzantwort zaehlt diese Eintraege - ein „ja“ gilt nur fuer die allerletzte Nachricht. Wirft nie.
  */
 export function nachGesendet(privat, { text, art = 'sekretaer', jetzt = new Date() }) {
-  loescheAngebot(privat);
-  return merkeVerlauf(privat, { richtung: 'aus', art, text, jetzt });
+  const id = randomBytes(6).toString('hex');
+  return merkeVerlauf(privat, { richtung: 'aus', art, text, jetzt, id }) ? id : null;
+}
+
+/** Telegram hat die Nachricht bestaetigt (Zeile ohne Text; `leseVerlauf` zeigt sie nicht). Wirft nie. */
+export function merkeZugestellt(privat, id, jetzt = new Date()) {
+  try {
+    if (!privat || !/^[0-9a-f]{12}$/.test(String(id))) return false;
+    const zeit = new Date(jetzt);
+    fs.appendFileSync(tagesDatei(privat, tagVon(zeit)), `${JSON.stringify({ zeit: zeit.toISOString(), richtung: 'ok', id })}\n`, { mode: 0o600 });
+    return true;
+  } catch { return false; }
 }
 
 /** Zahl der seit `seit` (einschliesslich) gesendeten Nachrichten - die Pruefgroesse der Kurzantwort (sekretaer-kurzantwort.mjs). */
-export function gesendetSeit(privat, seit, bis = new Date()) {
-  const ende = Math.max(new Date(bis).getTime(), new Date(seit).getTime());
-  return leseVerlauf(privat, { seit, bis: ende + 60_000 }).filter(e => e.richtung === 'aus').length;
+export function gesendetSeit(privat, seit, bis = new Date(), { vorlaufSek = 0 } = {}) {
+  const ab = new Date(seit).getTime();
+  const ende = Math.max(new Date(bis).getTime(), ab);
+  const alle = leseRoh(privat, ab - vorlaufSek * 1000, ende + 60_000);
+  // Vor `seit` bestaetigte Sendungen koennen die Vorschau nicht mehr ueberholen; alle anderen im Vorlauf zaehlen mit.
+  const frueh = new Set(alle.filter(e => e.richtung === 'ok' && Date.parse(e.zeit) < ab).map(e => e.id));
+  return alle.filter(e => e.richtung === 'aus' && (Date.parse(e.zeit) >= ab || !(e.id && frueh.has(e.id)))).length;
 }
 
 /** Tagesdateien aelter als BEHALTEN_TAGE loeschen (sie tragen Kundenbezuege). Wirft nie. */

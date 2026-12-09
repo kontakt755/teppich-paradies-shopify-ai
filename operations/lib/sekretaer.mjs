@@ -632,8 +632,13 @@ export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { h
   // Nur fuer den Chat des Inhabers aus telegram.json (leseTelegram hat den Ordner gemerkt); wirft nie.
   const ziel = VERLAUF_ZIELE.get(`${token}|${chatId}`);
   let verlauf = null;
-  if (ziel) { try { verlauf = await import('./sekretaer-verlauf.mjs'); verlauf.nachGesendet(ziel, { text }); } catch { verlauf = null; } }
-  try { return await sendeTelegramRoh({ token, chatId, text, knoepfe }, holen); } catch (e) {
+  let eintrag = null;
+  if (ziel) { try { verlauf = await import('./sekretaer-verlauf.mjs'); eintrag = verlauf.nachGesendet(ziel, { text }); } catch { verlauf = null; } }
+  try {
+    const r = await sendeTelegramRoh({ token, chatId, text, knoepfe }, holen);
+    if (verlauf && eintrag) verlauf.merkeZugestellt(ziel, eintrag);
+    return r;
+  } catch (e) {
     if (verlauf) { try { verlauf.nachGesendet(ziel, { text: '[Senden fehlgeschlagen – die Nachricht davor kam vermutlich nicht an]' }); } catch { /* nur Protokoll */ } }
     throw e;
   }

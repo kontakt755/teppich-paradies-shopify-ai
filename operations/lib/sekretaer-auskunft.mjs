@@ -176,6 +176,8 @@ const UEBERSICHTEN = Object.freeze([
 
 function erkenneUebersicht(t) {
   const s = t.replace(/[?!.]+$/, '').replace(/\s+/g, ' ').trim();
+  // Warenweg („zur Abholung“, „abholen“, „direkt zum Kunden“) steht nicht in der Auskunft: das beantwortet die KI.
+  if (/abhol|direkt|kettler|geliefert an/i.test(s)) return null;
   for (const [art, re] of UEBERSICHTEN) {
     const m = s.match(re);
     if (m) return { art, ...(m[1] ? { lieferant: m[1].trim() } : {}) };
