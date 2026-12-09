@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mitStorefrontSperre } from '../lib/bot-sperre.mjs';
 import { pruefe, stoerungSeit, verlaufEintrag } from '../lib/shopwache.mjs';
 import { speicherStand, speicherText, speicherMelden } from '../lib/speicher.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
@@ -133,7 +134,8 @@ async function main() {
   try { lexikon = JSON.parse(fs.readFileSync(path.join(dir, 'lexikon', 'produkte.json'), 'utf8')); } catch { lexikon = null; }
   const stichproben = stichprobenAus(lexikon, a.stichproben);
 
-  const ergebnis = await pruefe(holen, { basis: a.basis, stichproben });
+  // Nacheinander statt parallel: viele gleichzeitige Abrufe vom Mac loesen Shopifys Bot-Pruefung aus (w-614).
+  const ergebnis = await mitStorefrontSperre(() => pruefe(holen, { basis: a.basis, stichproben }), { melde: m => protokoll.log(`  ${m}`) });
   ergebnis.speicher = speicherStand(dir);
   const { gemeldet, wechsel } = meldenUndAblegen(ziel, ergebnis);
 
@@ -143,6 +145,7 @@ async function main() {
   if (!stichproben.length) protokoll.log('  (keine Preisstichprobe - Lexikon-Export fehlt)');
   if (wechsel?.art === 'ende') protokoll.log(`  Stoerung beendet nach ${wechsel.dauerMinuten ?? '?'} Minuten (seit ${wechsel.beginn})`);
   else if (wechsel) protokoll.log(`  Ampelwechsel ${wechsel.von || 'neu'} -> ${wechsel.nach} (Verlauf: shopwache/verlauf.jsonl)`);
+  if (ergebnis.ampel === 'gesperrt') protokoll.log('  Bot-Prüfung von Shopify, später nochmal (kein Shopfehler; Stand unverändert gewertet)');
   process.exitCode = ergebnis.kritisch ? 2 : 0;
 }
 

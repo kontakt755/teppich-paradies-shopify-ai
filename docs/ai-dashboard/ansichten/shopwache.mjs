@@ -45,6 +45,7 @@ export function viewShopwache() {
     return kopf + tailscale + routinen + sicherung + emptyState('Die Shop-Kontrolle ist noch nie gelaufen.', `Auf dem Mac starten: ${d?.befehl || 'npm run shop:wache'}`);
   }
   const zeile = (s) => {
+    if (s.botSperre) return `<tr><td>${esc(s.name)}</td><td><span class="badge gap">Bot-Prüfung, später nochmal</span></td><td class="muted">–</td><td class="small muted mono">${esc(s.pfad)}</td></tr>`;
     const ok = !s.fehler && s.status >= 200 && s.status < 400;
     const langsam = ok && s.dauerMs > 3000;
     return `<tr>

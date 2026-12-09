@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mitStorefrontSperre, antwortIstBotSperre, BOT_SPERRE_TEXT } from '../operations/lib/bot-sperre.mjs';
 import { EXTERNAL_BLOCKS, PREVIEW_HTTP_WAITS_MS, fetchWithServerErrorRetry, runWithExternalRetry } from './retry.mjs';
 
 export const OFFICIAL_BASE = 'main';
@@ -244,6 +245,7 @@ export const GATE_REMEDIATION = {
   PREVIEW_DIFF: { fix: 'Die Dateien auf dem Preview-Theme weichen von origin/main ab. Preview erneut pushen, statt den Unterschied zu ignorieren.' },
   PREVIEW_DRIFT: { fix: 'Das Preview-Theme wurde seit der Evidence veraendert - vermutlich durch einen Scratch- oder Handpush. Preview neu erzeugen.', command: 'npm run workflow:preview -- --theme-id <PREVIEW_ID> --p0 0 --p1 0 --approve-preview' },
   PREVIEW_EVIDENCE: { fix: 'Live verlangt eine bestandene Preview fuer exakt diesen origin/main-Commit. Erst Preview laufen lassen, dann Live. --local-runner umgeht das nicht.', command: 'npm run workflow:preview -- --theme-id <PREVIEW_ID> --p0 0 --p1 0 --approve-preview' },
+  PREVIEW_BOT_SPERRE: { fix: 'Shopify (Cloudflare) zeigt die Bot-Prüfung "Verifying your connection" statt der Preview. Das ist kein kaputter Shop und kein Fehler im Theme - zu viele gleichzeitige Abrufe vom Mac. Nicht sofort wiederholen: einige Minuten warten, andere Sitzungen mit Storefront-Abrufen beenden, dann denselben Befehl erneut starten. Die Preview ist erst nach einer echten 2xx-Antwort geprueft.' },
   PREVIEW_HTTP: { fix: `Die Preview-URL antwortet nicht mit 2xx. Ein 5xx wurde bereits nach ${PREVIEW_HTTP_WAITS_MS.map((ms, index) => `${index ? 'weiteren ' : ''}${ms / 1000} s`).join(' und nach ')} erneut geprueft (Kaltstart nach dem Push), ein 4xx bricht sofort ab - der Fehler ist also kein kurzer Aussetzer. Preview-URL im Browser bzw. das Theme im Admin oeffnen und pruefen, ob es fehlerfrei rendert.` },
   PREVIEW_OUTPUT: { fix: 'Die Push-Ausgabe von Shopify passt nicht zur angeforderten Theme-ID. Theme-ID gegen domains/shopify/live-theme.json pruefen.' },
   PREVIEW_ROLE: { fix: 'Das Ziel-Theme ist laut Shopify nicht (mehr) unpublished. Rollen per Admin-API pruefen und domains/shopify/live-theme.json aktualisieren - nie eine Theme-ID aus aelteren Notizen uebernehmen.' },
@@ -369,8 +371,13 @@ export function verifyPreviewPayload(payload, themeId) {
  * Kaltstart und wird mit Wartezeit erneut geprueft (PREVIEW_HTTP_WAITS_MS);
  * bleibt es bei 5xx oder kommt ein 4xx, bricht das Gate ab wie bisher.
  */
-export async function assertPreviewHttp(previewUrl, options = {}) {
-  const { response, attempts, statuses } = await fetchWithServerErrorRetry(previewUrl, options);
+export async function assertPreviewHttp(previewUrl, { mitSperre = mitStorefrontSperre, ...options } = {}) {
+  // Nacheinander mit anderen Storefront-Pruefungen dieses Macs (w-614); die Retry-Regel bleibt unveraendert.
+  const { response, attempts, statuses } = await mitSperre(() => fetchWithServerErrorRetry(previewUrl, options));
+  // Bot-Pruefung von Shopify: weder gruen noch "kaputt" - eigener Abbruch ohne Wiederholung, nie als bestanden.
+  if (await antwortIstBotSperre(response)) {
+    throw new WorkflowGateError(`Preview-URL: ${BOT_SPERRE_TEXT} (HTTP ${response.status}) - kein Shopfehler, Preview ist noch nicht geprueft`, 'PREVIEW_BOT_SPERRE');
+  }
   if (!response.ok) {
     const verlauf = attempts > 1 ? ` nach ${attempts} Versuchen: ${statuses.join(', ')}` : '';
     throw new WorkflowGateError(`Preview-URL antwortet mit HTTP ${response.status}${verlauf}`, 'PREVIEW_HTTP');
