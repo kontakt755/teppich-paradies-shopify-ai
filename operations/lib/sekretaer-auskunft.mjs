@@ -15,6 +15,12 @@
  * Der Telegram-Abholer beantwortet daraus sofort, was er sicher erkennt (`antwortAuskunft`):
  *   „#1268“, „Was ist mit 1268?“, „Stand Bestellung 1268“      -> Bestellstand
  *   „Kundennummer bei Lieferant X?“, „Kd-Nr. von Y“            -> Kundennummer aus den Stammdaten
+ *   „Was ist offen?“, „Offene Muster“                          -> offene Bestellungen (Ware bzw. Muster)
+ *   „Was haben wir noch bestellt bei X?“, „Was kommt noch?“    -> bestellte, noch nicht gelieferte Positionen je Lieferant
+ *   „Neue Bestellungen“, „Schau letzte Bestellungen“           -> die juengsten Bestellungen
+ *   „Bestellvorschläge“, „Was kann ich bestellen?“             -> offene Vorschlaege (B…) des Bestell-Assistenten
+ *   „Termine“, „Welche Termine stehen an?“                     -> Kundentermine ab heute
+ * (Uebersichten seit 09.12.2026: der Inhaber fragte sie taeglich frei und wartete jedes Mal auf die KI.)
  * Alles andere (ohne Treffer, Auskunft aelter als AUSKUNFT_MAX_ALTER_MIN oder Bestelldaten aus Shopify aelter als
  * DATEN_MAX_ALTER_MIN - `datenStand` = Zeit des Exports, nicht der Auskunft; Codex-Review #2817) gibt null zurueck und geht wie bisher an
  * die KI-Warteschlange. Lieber einmal zu oft an Claude als eine falsche Sofort-Antwort.
@@ -150,19 +156,105 @@ export function erkenneAuskunft(text) {
   if (a) return { art: 'auftrag', nummer: a[1] };
   const k = t.match(KDNR_RE);
   if (k) return { art: 'kundennummer', lieferant: k[1].replace(/^(?:lieferant|dem|der|den)\s+/i, '').trim() };
+  return erkenneUebersicht(t);
+}
+
+const BEI = String.raw`(?:\s+(?:bei|von|vom)\s+(?:lieferant\s+|dem\s+|der\s+)?(.{2,40}?))?`;
+const FUELL = String.raw`(?:\s+(?:denn|noch|alles|gerade|jetzt|heute))*`;
+const UEBERSICHTEN = Object.freeze([
+  ['offen', new RegExp(String.raw`^(?:was ist${FUELL} offen|offene (?:bestellungen|aufträge|auftraege)|was steht${FUELL} an|was liegt${FUELL} an|was muss ich${FUELL} (?:machen|tun|erledigen)|offen)${BEI}$`, 'i')],
+  ['offenMuster', /^(?:offene muster(?:bestellungen)?|was ist bei (?:den )?mustern (?:noch )?offen|muster offen)$/i],
+  ['bestellt', new RegExp(String.raw`^(?:was (?:ist|haben wir|hab ich|habe ich)${FUELL} bestellt|was kommt${FUELL}(?: an)?|was ist${FUELL} unterwegs|worauf warten wir${FUELL}|was fehlt${FUELL}|bestellt)(?:\s+zu[rm]?\s+abholung)?${BEI}(?:\s+zu[rm]?\s+abholung)?$`, 'i')],
+  ['bestellt', new RegExp(String.raw`^was (?:ist|haben wir|hab ich|habe ich)${FUELL} (?:bei|von|vom) (?:lieferant |dem |der )?(.{2,40}?)${FUELL} bestellt$`, 'i')],
+  ['neu', /^(?:(?:schau |zeig |zeig mir )?(?:die )?(?:neue[ns]?|letzte[ns]?|neueste[ns]?) bestellungen|gibt es neue bestellungen|was ist (?:neu )?reingekommen|neue aufträge|neue auftraege)$/i],
+  ['vorschlaege', /^(?:bestellvorschl(?:ä|ae)ge|was kann ich bestellen|was ist zu bestellen|was muss (?:noch )?bestellt werden|was soll ich bestellen|vorschl(?:ä|ae)ge)$/i],
+  ['termine', /^(?:termine|kundentermine|welche termine (?:stehen|haben wir)(?: an| diese woche| demnächst| demnaechst)*|was für termine (?:stehen|haben wir)(?: an)?|nächste termine|naechste termine)$/i],
+]);
+
+function erkenneUebersicht(t) {
+  const s = t.replace(/[?!.]+$/, '').replace(/\s+/g, ' ').trim();
+  for (const [art, re] of UEBERSICHTEN) {
+    const m = s.match(re);
+    if (m) return { art, ...(m[1] ? { lieferant: m[1].trim() } : {}) };
+  }
   return null;
 }
 
 const vereinfache = s => String(s ?? '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+const aktiveVorschlaege = a => (a.bestellvorschlaege || []).filter(v => !v.ruht && v.optionen?.some(o => o.mails?.length));
 
 function auftragText(a, stand) {
   const kopf = `${a.name} vom ${berlin(a.datum) || '?'} · ${a.storniert ? 'storniert' : a.bezahlt ? 'bezahlt' : 'noch nicht bezahlt'} · ${a.stand}`;
   const zeilen = a.positionen.slice(0, 8).map(p => `– ${p.titel}${p.farbe ? `, ${p.farbe}` : ''}: ${p.schritt}${p.lieferant ? ` (${p.lieferant})` : ''}`);
   if (a.positionen.length > 8) zeilen.push(`– … und ${a.positionen.length - 8} weitere Positionen`);
   const offen = a.fehlt.length ? [`Offen: ${a.fehlt.join(' · ')}`] : [];
-  const vorschlag = (a.bestellvorschlaege || []).filter(v => !v.ruht && v.optionen?.some(o => o.mails?.length))
+  const vorschlag = aktiveVorschlaege(a)
     .map(v => `Bestellvorschlag ${v.kennung}${v.lieferant ? ` (${v.lieferant})` : ''} liegt bereit – mit „${v.kennung} ja“ bestelle ich.`);
   return [kopf, ...zeilen, ...offen, ...vorschlag, `(Stand ${stand}. Mehr wissen? Einfach nachfragen.)`].join('\n');
+}
+
+const MAX_ZEILEN = 12;
+const nurMuster = a => a.positionen.length > 0 && a.positionen.every(p => p.muster);
+const istOffen = a => !a.storniert && (a.fehlt.length > 0 || a.positionen.some(p => !p.eigenleistung && /^noch nicht bestellt/.test(p.schritt)));
+const istBestellt = p => !p.eigenleistung && /^Bestellt\b/.test(p.schritt);
+const nachDatum = (a, b) => Date.parse(b.datum) - Date.parse(a.datum);
+const passtLieferant = (name, gesucht) => { const n = vereinfache(name); return !!n && (n.includes(gesucht) || gesucht.includes(n)); };
+const mehr = (n, wort) => (n > MAX_ZEILEN ? [`… und ${n - MAX_ZEILEN} weitere ${wort}`] : []);
+
+/** Uebersichten aus der Auskunft. null = lieber die KI (z. B. Lieferant nicht eindeutig). */
+function uebersichtText(frage, auskunft, stand, jetzt) {
+  const alle = Object.values(auskunft.auftraege).filter(a => !a.storniert).sort(nachDatum);
+  const fuss = `(Stand ${stand}. Einzelheiten: „#Nummer“.)`;
+  const gesucht = frage.lieferant ? vereinfache(frage.lieferant) : null;
+  if (gesucht !== null) {
+    if (gesucht.length < 2) return null;
+    // Nur wenn der Name zu genau einem Lieferanten passt; „bei Müller“ (ein Kunde) geht an die KI.
+    if (Object.values(auskunft.lieferanten).filter(l => passtLieferant(l.name, gesucht)).length !== 1) return null;
+  }
+  const hatLieferant = a => gesucht === null || a.positionen.some(p => passtLieferant(p.lieferant, gesucht));
+  if (frage.art === 'offen' || frage.art === 'offenMuster') {
+    const muster = frage.art === 'offenMuster';
+    const offen = alle.filter(istOffen).filter(hatLieferant);
+    const liste = offen.filter(a => nurMuster(a) === muster);
+    const andere = offen.length - liste.length;
+    if (!liste.length) return `Keine offenen ${muster ? 'Musterbestellungen' : 'Warenbestellungen'}${frage.lieferant ? ` bei ${frage.lieferant}` : ''}.${andere ? ` (${andere} ${muster ? 'Warenbestellungen' : 'Musterbestellungen'} offen.)` : ''}\n${fuss}`;
+    const zeilen = liste.slice(0, MAX_ZEILEN).map(a => `${a.name} (${berlin(a.datum)}) – ${a.stand}${a.fehlt.length ? ` · ${a.fehlt.slice(0, 2).join(' · ')}` : ''}${aktiveVorschlaege(a).length ? ` · ${aktiveVorschlaege(a).map(v => v.kennung).join(', ')} bereit` : ''}`);
+    const zusatz = !muster && andere ? [`Dazu ${andere} offene Musterbestellungen („offene Muster“).`] : [];
+    return [`${liste.length} offene ${muster ? 'Musterbestellungen' : 'Warenbestellungen'}${frage.lieferant ? ` mit ${frage.lieferant}` : ''}:`, ...zeilen, ...mehr(liste.length, 'Bestellungen'), ...zusatz, fuss].join('\n');
+  }
+  if (frage.art === 'bestellt') {
+    const je = new Map();
+    for (const a of alle) for (const p of a.positionen) {
+      if (!istBestellt(p) || p.muster || (gesucht !== null && !passtLieferant(p.lieferant, gesucht))) continue;
+      const name = p.lieferant || 'ohne Lieferant';
+      je.set(name, [...(je.get(name) || []), `${a.name} ${p.titel}${p.farbe ? `, ${p.farbe}` : ''} (${p.schritt.replace(/^Bestellt/, 'bestellt')})`]);
+    }
+    const n = [...je.values()].reduce((s, l) => s + l.length, 0);
+    if (!n) return `Nichts Bestelltes offen${frage.lieferant ? ` bei ${frage.lieferant}` : ''} – alles Bestellte ist schon da (Ware, ohne Muster).\n${fuss}`;
+    const zeilen = [];
+    for (const [name, liste] of je) { zeilen.push(`${name}:`); for (const z of liste) zeilen.push(`– ${z}`); }
+    const gekuerzt = zeilen.slice(0, MAX_ZEILEN * 2);
+    return [`Bestellt und noch nicht bei uns (${n} Positionen, ohne Muster):`, ...gekuerzt, ...(zeilen.length > gekuerzt.length ? ['… weitere im Control Center'] : []), fuss].join('\n');
+  }
+  if (frage.art === 'neu') {
+    const liste = alle.slice(0, 6);
+    if (!liste.length) return null;
+    return ['Die neuesten Bestellungen:', ...liste.map(a => `${a.name} (${berlin(a.datum)}) – ${a.bezahlt ? 'bezahlt' : 'noch nicht bezahlt'} · ${nurMuster(a) ? 'Muster · ' : ''}${a.stand}${aktiveVorschlaege(a).length ? ` · ${aktiveVorschlaege(a).map(v => v.kennung).join(', ')} bereit` : ''}`), fuss].join('\n');
+  }
+  if (frage.art === 'vorschlaege') {
+    const zeilen = [];
+    for (const a of alle) for (const v of aktiveVorschlaege(a)) zeilen.push(`${v.kennung} – ${a.name}${v.lieferant ? `, ${v.lieferant}` : ''}`);
+    if (!zeilen.length) return `Kein Bestellvorschlag offen.\n(Stand ${stand}.)`;
+    return [`${zeilen.length} Bestellvorschläge bereit:`, ...zeilen.slice(0, MAX_ZEILEN), ...mehr(zeilen.length, 'Vorschläge'), '„B… mail“ zeigt die Mail, „B… ja“ bestellt.', `(Stand ${stand}.)`].join('\n');
+  }
+  if (frage.art === 'termine') {
+    const heute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(jetzt);
+    const liste = alle.filter(a => a.termin && a.termin >= heute).sort((a, b) => a.termin.localeCompare(b.termin));
+    if (!liste.length) return `Kein Kundentermin ab heute eingetragen (Feld „Termin“ im Control Center; der Kalender der Auftrags-App ist hier nicht angebunden).\n(Stand ${stand}.)`;
+    return ['Kundentermine ab heute (Feld „Termin“ im Control Center):', ...liste.slice(0, MAX_ZEILEN).map(a => `${a.termin.split('-').reverse().join('.')} – ${a.name} · ${a.stand}`), ...mehr(liste.length, 'Termine'), fuss].join('\n');
+  }
+  return null;
 }
 
 /**
@@ -179,6 +271,10 @@ export function antwortAuskunft(privat, text, { jetzt = new Date(), auskunft = l
     if (!(jetzt.getTime() - Date.parse(auskunft.datenStand) <= DATEN_MAX_ALTER_MIN * 60_000)) return null;
     const a = auskunft.auftraege[frage.nummer];
     return a ? auftragText(a, stand) : null;
+  }
+  if (frage.art !== 'kundennummer') {
+    if (!(jetzt.getTime() - Date.parse(auskunft.datenStand) <= DATEN_MAX_ALTER_MIN * 60_000)) return null;
+    return uebersichtText(frage, auskunft, stand, jetzt);
   }
   const gesucht = vereinfache(frage.lieferant);
   if (gesucht.length < 2) return null;

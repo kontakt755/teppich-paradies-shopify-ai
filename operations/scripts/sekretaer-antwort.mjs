@@ -4,7 +4,10 @@
  * Unterbefehle auf; die Wache (operations/lib/routine-wache.mjs) erlaubt ihr dafuer genau diese Befehle:
  *
  *   node operations/scripts/sekretaer-antwort.mjs offen
- *       offene Fragen als JSON (id, zeit, text, bezug = zuletzt gesendete Nachricht des Sekretaers)
+ *       offene Fragen als JSON (id, zeit, text, bezug = zuletzt gesendete Nachricht des Sekretaers,
+ *       verlauf = die letzten Wechsel davor: was der Inhaber schrieb und was der Sekretaer antwortete)
+ *   node operations/scripts/sekretaer-antwort.mjs nachliefern --id f-123 --bestellung 1292
+ *       merkt die Bestellung vor: sobald ihr Bestellvorschlag da ist, meldet der Abholer ihn von selbst (sekretaer-nachliefern.mjs)
  *   node operations/scripts/sekretaer-antwort.mjs antworten --id f-123 --datei <Arbeitsordner>/antwort.txt
  *       schwaerzt (keine Anschrift, kein Telefon, keine Preise, keine Mail-Adressen, keine IBAN), teilt lange
  *       Texte, sendet per Telegram an den hinterlegten Chat und schliesst die Frage
@@ -51,6 +54,8 @@ import { AKTIONEN, merkeAbhaken } from '../lib/abhaken-befehle.mjs';
 import { antwortZiel, empfaengerAnzeige, legeVorschlagAn, leseVorschlag, mailJournalPfad, vorschauKnoepfe, vorschauText, zerlegeMailDatei } from '../lib/sekretaer-mail.mjs';
 import { versandTextFehler } from '../lib/routine-wache.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
+import { merkeVerlauf, verlaufFuerFrage } from '../lib/sekretaer-verlauf.mjs';
+import { merkeNachliefern } from '../lib/sekretaer-nachliefern.mjs';
 
 export const MAX_DATEI_BYTES = 12_000;
 
@@ -128,7 +133,7 @@ export async function main(argv, deps = {}) {
   try {
     if (befehl === 'offen') {
       if (rest.length) throw new Error('„offen“ nimmt keine Argumente');
-      aus(JSON.stringify(offeneFragen(privat).map(({ id, zeit, text, gehoert, versuche, bezug }) => ({ id, zeit, text, gehoert, versuche, bezug })), null, 2));
+      aus(JSON.stringify(offeneFragen(privat).map(({ id, zeit, text, gehoert, versuche, bezug }) => ({ id, zeit, text, gehoert, versuche, bezug, verlauf: verlaufFuerFrage(privat, { zeit, text }) })), null, 2));
       return 0;
     }
     if (befehl === 'antworten') {
@@ -144,6 +149,7 @@ export async function main(argv, deps = {}) {
       for (const t of stuecke) await senden({ token: telegram.token, chatId: telegram.chatId, text: t });
       frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
       merkeLetzte(privat, { art: 'antwort', text, jetzt: jetzt() });
+      merkeVerlauf(privat, { richtung: 'aus', art: 'ki', text, jetzt: jetzt() });
       aus(JSON.stringify({ ok: true, id: frage.id, nachrichten: stuecke.length, geschwaerzt: ersetzt }));
       return 0;
     }
@@ -212,6 +218,7 @@ export async function main(argv, deps = {}) {
       for (const [i, t] of stuecke.entries()) await senden({ token: telegram.token, chatId: telegram.chatId, text: t, ...(i === stuecke.length - 1 ? { knoepfe: vorschauKnoepfe(v) } : {}) });
       if (frage.status === 'offen') frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
       merkeLetzte(privat, { art: 'antwort', text: vorschauText(v), jetzt: jetzt() });
+      merkeVerlauf(privat, { richtung: 'aus', art: 'ki-mail', text: vorschauText(v), jetzt: jetzt() });
       aus(JSON.stringify({ ok: true, kennung: v.kennung, an: v.anzeige, hinweis: 'Vorschlag gezeigt – gesendet wird erst nach „ja“ des Inhabers; keine weitere Antwort zu dieser Frage nötig' }));
       return 0;
     }
@@ -233,6 +240,17 @@ export async function main(argv, deps = {}) {
       if (!Object.hasOwn(AKTIONEN, o.aktion || '')) throw new Error(`--aktion: eine von ${Object.keys(AKTIONEN).join(', ')}`);
       const r = merkeAbhaken(privat, [{ nummer, aktion: o.aktion }], { herkunft: `ki${frage.id}-${nummer}-${o.aktion}`, jetzt: jetzt(), von: 'ki' });
       aus(JSON.stringify({ ok: true, bestellung: `#${nummer}`, aktion: o.aktion, neu: r.neu, hinweis: 'abgelegt – das Control Center bucht und meldet das Ergebnis selbst per Telegram' }));
+      return 0;
+    }
+    if (befehl === 'nachliefern') {
+      // Nur vormerken: der Abholer meldet den Bestellvorschlag, sobald das Control Center ihn hat. Bestellt wird nie.
+      const o = optionen(rest);
+      const frage = frageLesen(privat, o.id);
+      if (!frage) throw new Error(`Frage ${o.id} gibt es nicht`);
+      const nummer = String(o.bestellung || '').replace(/^#/, '').trim();
+      if (!/^\d{4,6}$/.test(nummer)) throw new Error('--bestellung: Bestellnummer wie 1285');
+      const r = merkeNachliefern(privat, { nummer, jetzt: jetzt() });
+      aus(JSON.stringify({ ok: true, bestellung: `#${nummer}`, neu: r.neu, hinweis: 'vorgemerkt – der Sekretär meldet den Bestellvorschlag von selbst, sobald er da ist (sonst nach 24 Stunden eine Absage)' }));
       return 0;
     }
     if (befehl === 'verschieben' || befehl === 'zurueck') {
@@ -259,7 +277,7 @@ export async function main(argv, deps = {}) {
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | vorschlag --nr <M-Nr.>');
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | vorschlag --nr <M-Nr.> | nachliefern --id <f-…> --bestellung <Nr.>');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;

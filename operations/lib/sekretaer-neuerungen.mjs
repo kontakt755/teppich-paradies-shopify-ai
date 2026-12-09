@@ -36,6 +36,9 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'warten-auf', datum: '2026-12-08', text: 'Warten auf Antwort: Nach einer Mail „M3 warten“ – kommt in 3 Werktagen nichts, sage ich Bescheid. „Warten“ zeigt alles, „M3 angekommen“ beendet.' },
   { id: 'montage-check', datum: '2026-12-08', text: 'Montage-Check: Steht heute oder in den nächsten 2 Werktagen ein Kundentermin an und fehlt noch Ware, steht das oben im Bericht um 8 Uhr. Sonst kommt nichts.' },
   { id: 'wochenende', datum: '2026-12-08', text: 'Was Schönes planen: Donnerstags zwei Ideen fürs Wochenende passend zum Wetter, mit Text für deine Frau. „Wochenende“ jederzeit, „Diesmal Sofa“ setzt aus.' },
+  { id: 'gedaechtnis-kurz-ja', datum: '2026-12-09', text: 'Ich merke mir jetzt das Gespräch: „prüf nochmal“, „und?“ oder „zeig mir das jetzt“ verstehe ich ohne Nummer. Auf eine Vorschau reicht „ja“, „sende du es“ oder „bestell“.' },
+  { id: 'uebersichten-sofort', datum: '2026-12-09', text: 'Sofort ohne Warten: „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“, „Offene Muster“.' },
+  { id: 'nachliefern', datum: '2026-12-09', text: 'Fehlt zu einer Bestellung noch der Bestellvorschlag, vertröste ich nicht mehr: Ich melde mich von selbst, sobald er da ist.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
@@ -43,6 +46,8 @@ export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
 Posteingang – auf meine Liste: „1 ja, 2 nein, 3 später, 4 Spam“, „Ablegen passt, aber 14 behalten“, oder die Knöpfe.
 Fotos und PDFs – Beleg schicken, ich ordne zu und lege ab.
 Fragen – „#1268?“ und „Kundennummer bei Lieferant X?“ sofort; sonst frei, z. B. „Hat Kunde Müller bezahlt?“
+Übersicht sofort – „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“, „Offene Muster“
+Kurz – auf eine Vorschau reicht „ja“, „sende du es“ oder „bestell“; „nein“ verwirft eine Mail
 Notizen – „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Notizen“, „Laden: …“
 Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“, nach unklarem Versand „B3 raus“
 Versand – „V3 GLS 12345678901“, „V3 abgeholt“
