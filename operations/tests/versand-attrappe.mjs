@@ -46,14 +46,16 @@ function aktionen(f) {
  * @param {number} [o.buchenVerzoegerung]          ms nur fuer die Buchung (Zeitlimit; gebucht wird danach trotzdem)
  * @param {boolean} [o.mehrSeiten]                 Shopify meldet weitere Seiten Fulfillment Orders
  */
-export function versandAttrappe({ fos = [fo('1', [{ n: 1 }, { n: 2 }])], storniert = false, test = false, verweigert = null, antwortWeg = null, lesenScheitert = [], userErrors = null, gleichzeitigGebucht = false, verzoegerung = 0, buchenVerzoegerung = 0, mehrSeiten = false } = {}) {
-  const zustand = { fos: structuredClone(fos), fulfillments: [] };
+export function versandAttrappe({ plz = '12345', sendungen = [], fos = [fo('1', [{ n: 1 }, { n: 2 }])], storniert = false, test = false, verweigert = null, antwortWeg = null, lesenScheitert = [], userErrors = null, gleichzeitigGebucht = false, verzoegerung = 0, buchenVerzoegerung = 0, mehrSeiten = false } = {}) {
+  const zustand = { fos: structuredClone(fos), fulfillments: [], sendungen: structuredClone(sendungen) };
   const aufrufe = [];
   let lesungen = 0;
   const warte = () => (verzoegerung ? new Promise(r => setTimeout(r, verzoegerung)) : Promise.resolve());
 
   const order = () => ({
     id: BESTELLUNG, name: '#T5001', test, cancelledAt: storniert ? '2026-10-01T00:00:00Z' : null, displayFulfillmentStatus: 'UNFULFILLED',
+    shippingAddress: plz ? { zip: plz } : null,
+    fulfillments: zustand.sendungen.map(s => ({ id: s.id, status: s.status ?? 'SUCCESS', trackingInfo: structuredClone(s.trackingInfo ?? []) })),
     fulfillmentOrders: { pageInfo: { hasNextPage: mehrSeiten }, nodes: zustand.fos.map(f => ({
       id: f.id, status: f.status,
       assignedLocation: { location: { id: f.standort } },
@@ -113,6 +115,12 @@ export function versandAttrappe({ fos = [fo('1', [{ n: 1 }, { n: 2 }])], stornie
         if (antwortWeg === 'nach') throw new Error('Shopify Admin API: fetch failed (ECONNRESET)');
         const t = variables.fulfillment.trackingInfo;
         return { fulfillmentCreate: { fulfillment: { id: ergebnis, status: 'SUCCESS', trackingInfo: t ? [{ number: t.number, company: t.company ?? null, url: null }] : [] }, userErrors: [] } };
+      }
+      if (name === 'VersandLink') {
+        const s = zustand.sendungen.find(x => x.id === variables.fulfillmentId);
+        if (!s) return { fulfillmentTrackingInfoUpdate: { fulfillment: null, userErrors: [{ field: ['fulfillmentId'], message: 'Fulfillment not found' }] } };
+        s.trackingInfo = [{ ...variables.trackingInfoInput }];
+        return { fulfillmentTrackingInfoUpdate: { fulfillment: { id: s.id, trackingInfo: s.trackingInfo }, userErrors: [] } };
       }
       throw new Error(`Attrappe kennt ${name} nicht`);
     },
