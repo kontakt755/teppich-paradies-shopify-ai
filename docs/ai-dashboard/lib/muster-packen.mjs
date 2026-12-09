@@ -615,6 +615,14 @@ export function gepacktNichtVerschickt(kundenListe = []) {
     .sort((x, y) => text(x.seit).localeCompare(text(y.seit)) || text(x.gepackt?.zeit).localeCompare(text(y.gepackt?.zeit)));
 }
 
+/**
+ * Fertig eingelegt: jedes Muster abgehakt, nichts mehr zu klaeren - es fehlen nur Adressaufkleber, Marke und
+ * die Bestaetigung "verschickt". Nur diese Umschlaege duerfen gesammelt bestaetigt werden; Teilerstattung
+ * (Restumfang), Gesperrtes und Direktversand bleiben beim Einzelknopf mit eigener Rueckfrage.
+ */
+export const fertigEingelegt = k => !!k && k.bereich === 'packen' && !k.gepackt && !k.direktversand && !k.restumfangPruefen && !k.klaeren
+  && !(k.fehlt || []).length && Array.isArray(k.muster) && k.muster.length > 0 && k.muster.every(m => m.abgehakt && !m.gesperrt);
+
 /** Vor heute gepackt (Berlin): nur so ein Umschlag kann schon laengst bei der Post sein ("War schon frueher raus…"). */
 export const frueherGepackt = (k, jetzt = new Date()) => !!k?.gepackt?.zeit && kalendertag(k.gepackt.zeit) !== kalendertag(jetzt);
 
