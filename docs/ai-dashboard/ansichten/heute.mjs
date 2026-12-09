@@ -62,6 +62,7 @@ import { NACHFRAGE_MAILS_HREF } from '../lib/nachfrage-mails.mjs';
 import { shopifyAbgleich, ensureShopifyAbgleich, shopifyAbgleichTodos } from './einkauf/shopify-abgleich.mjs';
 import { veralteteQuellen, datenstandTodo } from '../lib/datenstand.mjs';
 import { buendleStoerungen, betriebTodos } from '../lib/stoerungen.mjs';
+import { meldeRotstand, markiereRotdauer, rotdauerText } from './heute/rotstand.mjs';
 import { startBestellarbeit } from '../lib/start-bestellarbeit.mjs';
 import { bestellarbeitBlock } from './heute/bestellarbeit.mjs';
 import { arbeitsquellenStand } from '../lib/arbeitsquellen.mjs';
@@ -303,7 +304,10 @@ function viewAlltag() {
   const nf = nachfassStand(sicht);
   // Immer laden: auch ohne faellige Nachfrage kann ein Hinweis aus dem Postfach-Abgleich anstehen.
   ensureHeuteMusterTexte();
-  const { liste } = todosDerSicht(sicht, q, nf, opt);
+  const roh = todosDerSicht(sicht, q, nf, opt).liste;
+  // Vortagesstand: "neu" und "seit N Tagen rot" an den roten Zeilen. Rolle "lesen" meldet nicht (Schreibweg).
+  if (!istNurLesend()) meldeRotstand(roh.filter(t => t.ton === 'crit').flatMap(t => t.teilIds || [t.id]).filter(Boolean));
+  const liste = markiereRotdauer(roh);
   // Chip-Zahlen zaehlen dasselbe wie die Liste: To-dos der Sicht plus Nachfragen und Belege (Laden).
   const chips = istInhaber() ? chipZahlen(q) : null;
   const wartet = werWartet(q, { ...opt, nachfassen: new Set(nf.alleOffen.map(e => e.orderId)) });
@@ -406,7 +410,7 @@ function todoZeile(t, erste, unten = '') {
       : `<a class="${klasse}" href="${esc(k.href)}">${esc(k.schritt || k.nachbuchen || k.abhaken ? 'Ansehen' : k.text)}</a>`;
   const alter = t.alterTage === null || t.alterTage === undefined ? '' : `<span class="heute-alter ${esc(t.ton)}">${esc(alterText(t.alterTage, t.alterBezug))}</span>`;
   return `<div class="heute-todo ${esc(t.ton)}" data-todo="${esc(t.art)}">
-    <div class="heute-todo-text"><div class="t">${t.neuSeit ? `<span class="heute-neu" title="${esc(`Neu rot ${t.neuSeit}`)}">neu</span> ` : ''}${esc(t.titel)}</div><div class="s">${esc(t.kontext)}</div></div>
+    <div class="heute-todo-text"><div class="t">${t.neuSeit ? `<span class="heute-neu" title="${esc(`Neu rot ${t.neuSeit}`)}">neu</span> ` : ''}${esc(t.titel)}</div><div class="s">${esc(t.kontext)}</div>${t.rotTage ? (d => `<div class="heute-rotdauer${d.lang ? ' lang' : ''}">${esc(d.text)}</div>`)(rotdauerText(t.rotTage)) : ''}</div>
     ${alter}${knopf}${unten}
   </div>`;
 }

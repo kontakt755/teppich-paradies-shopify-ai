@@ -16,8 +16,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { kalendertag } from '../../docs/ai-dashboard/lib/kalendertage.mjs';
 
-/** Eine Woche reicht: nach Wochenende und Feiertag vergleicht der Montag mit dem letzten Arbeitstag. */
-const TAGE_BEHALTEN = 8;
+/** Fuer "neu seit gestern" reicht eine Woche; die Rotdauer ("seit N Tagen rot") braucht mehr Verlauf, sonst bleibt sie bei 8 haengen. */
+const TAGE_BEHALTEN = 35;
 const MAX_IDS = 500;
 
 export class RotstandFehler extends Error {}
@@ -46,7 +46,10 @@ export function leseRotstand(datei) {
 
 /**
  * Meldet die jetzt roten IDs fuer heute und liefert, was davon seit dem Vortag neu ist.
- * @returns {{ vortag: string|null, neu: string[] }}
+ * `seit` nennt je rotem To-do, seit wie vielen Kalendertagen es ohne Luecke in der Ablage rot ist
+ * (Tage ohne jeden Eintrag, etwa Wochenende, ueberbrueckt die Zaehlung; 0 = erst heute rot). Reicht die
+ * Reihe bis zum aeltesten gespeicherten Tag, ist es ein Mindestwert.
+ * @returns {{ vortag: string|null, neu: string[], seit: Record<string, number> }}
  */
 export function merkeRot(datei, ids, { jetzt = new Date() } = {}) {
   if (!Array.isArray(ids)) throw new RotstandFehler('ids fehlt');
@@ -65,8 +68,15 @@ export function merkeRot(datei, ids, { jetzt = new Date() } = {}) {
     fs.writeFileSync(tmp, JSON.stringify({ aktualisiertAm: jetzt.toISOString(), tage }, null, 2));
     fs.renameSync(tmp, datei);
   }
+  const tageAb = Object.keys(stand.tage).filter(t => t <= heute).sort().reverse();
+  const seit = {};
+  for (const id of rot) {
+    let start = heute;
+    for (const t of tageAb) { if (!stand.tage[t].includes(id)) break; start = t; }
+    seit[id] = Math.round((Date.parse(`${heute}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 864e5);
+  }
   const vortag = Object.keys(stand.tage).filter(t => t < heute).sort().pop() || null;
-  if (!vortag) return { vortag: null, neu: [] };
+  if (!vortag) return { vortag: null, neu: [], seit };
   const gestern = new Set(stand.tage[vortag]);
-  return { vortag, neu: rot.filter(id => !gestern.has(id)) };
+  return { vortag, neu: rot.filter(id => !gestern.has(id)), seit };
 }
