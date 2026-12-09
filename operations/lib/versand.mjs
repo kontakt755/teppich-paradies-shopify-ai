@@ -22,11 +22,14 @@
  */
 
 import { positionKey } from './auftragsstatus.mjs';
+import { trackingUrl, trackingDienst, linkFehlt } from './tracking-link.mjs';
 
 export const STAND_QUERY = `
 query VersandStand($id: ID!) {
   order(id: $id) {
     id name test cancelledAt displayFulfillmentStatus
+    shippingAddress { zip }
+    fulfillments(first: 20) { id status trackingInfo(first: 5) { number company url } }
     fulfillmentOrders(first: 20) {
       pageInfo { hasNextPage }
       nodes {
@@ -44,6 +47,15 @@ export const BUCHEN_MUTATION = `
 mutation VersandBuchen($fulfillment: FulfillmentInput!) {
   fulfillmentCreate(fulfillment: $fulfillment) {
     fulfillment { id status trackingInfo { number company url } }
+    userErrors { field message }
+  }
+}`;
+
+/** Verfolgungslink an einer bestehenden Sendung nachtragen - nie mit Kundenmail. */
+export const LINK_MUTATION = `
+mutation VersandLink($fulfillmentId: ID!, $trackingInfoInput: FulfillmentTrackingInput!) {
+  fulfillmentTrackingInfoUpdate(fulfillmentId: $fulfillmentId, trackingInfoInput: $trackingInfoInput, notifyCustomer: false) {
+    fulfillment { id trackingInfo { number company url } }
     userErrors { field message }
   }
 }`;
@@ -179,7 +191,7 @@ export function offeneMengen(order, lineItemIds) {
  * mit ihrer offenen Menge - ohne fulfillmentOrderLineItems wuerde Shopify die ganze
  * Fulfillment Order buchen, also auch Positionen, die noch gar nicht raus sind.
  */
-export function buchungsEingaben(zuordnung, { benachrichtigen = true, sendungsnummer = null, versanddienst = null } = {}) {
+export function buchungsEingaben(zuordnung, { benachrichtigen = true, sendungsnummer = null, versanddienst = null, plz = null } = {}) {
   const jeStandort = new Map();
   for (const z of zuordnung.filter(x => x.klasse === 'buchbar')) {
     for (const { fo, zeile } of z.zeilen) {
@@ -200,6 +212,9 @@ export function buchungsEingaben(zuordnung, { benachrichtigen = true, sendungsnu
     };
     // "Spedition" ist kein Paketdienst mit Verfolgungslink - dann nur die Nummer.
     if (nummer) fulfillment.trackingInfo = dienst && dienst !== 'Spedition' ? { number: nummer, company: dienst } : { number: nummer };
+    // GLS und GEL: Link selbst mitgeben (tracking-link.mjs) - GEL kennt Shopify nicht, GLS baut es ohne PLZ.
+    const url = nummer ? trackingUrl(dienst, nummer, plz) : null;
+    if (url) fulfillment.trackingInfo.url = url;
     return { standort, fulfillment, lineItemIds: [...s.lineItemIds] };
   });
 }
@@ -263,6 +278,44 @@ async function hebeAuf(proxy, zuordnung, ms = ZEITLIMIT_MS) {
 }
 
 /**
+ * Sendungen der Bestellung, an denen der Verfolgungslink fehlt (GLS/GEL): bestehende Sendung mit
+ * genau einer Nummer, deren Dienst GLS oder GEL ist - oder die genau die uebergebene Nummer traegt
+ * (z. B. von GLS easyConnect zurueckgeschrieben). Rein, ohne Shopify.
+ */
+export function fehlendeLinks(order, { sendungsnummer = null, versanddienst = null } = {}) {
+  const plz = order?.shippingAddress?.zip ?? null;
+  const norm = v => String(v ?? '').replace(/[\s-]+/g, '').toUpperCase();
+  const out = [];
+  for (const f of Array.isArray(order?.fulfillments) ? order.fulfillments : knoten(order?.fulfillments)) {
+    const infos = Array.isArray(f?.trackingInfo) ? f.trackingInfo : [];
+    if (f?.status !== 'SUCCESS' || infos.length !== 1 || !infos[0]?.number) continue;
+    const t = infos[0];
+    const dienst = trackingDienst(t.company) || (sendungsnummer && norm(t.number) === norm(sendungsnummer) ? trackingDienst(versanddienst) : null);
+    const url = trackingUrl(dienst, t.number, plz);
+    if (linkFehlt(dienst, t.url, url)) out.push({ fulfillmentId: f.id, trackingInfoInput: { number: t.number, company: dienst, url } });
+  }
+  return out;
+}
+
+/**
+ * Traegt fehlende Verfolgungslinks nach (kein zweites Fulfillment, keine Kundenmail). Scheitert
+ * das, bleibt die Versandbuchung trotzdem gueltig - der Link ist Zugabe. Gibt die Zahl der
+ * von Shopify bestaetigten Nachtraege zurueck.
+ */
+export async function ergaenzeLinks(proxy, order, { sendungsnummer = null, versanddienst = null, zeitlimitMs = ZEITLIMIT_MS } = {}) {
+  let n = 0;
+  for (const variables of fehlendeLinks(order, { sendungsnummer, versanddienst })) {
+    try {
+      // eslint-disable-next-line no-await-in-loop -- praktisch immer hoechstens eine Sendung.
+      const r = await frage(proxy, LINK_MUTATION, variables, zeitlimitMs);
+      const u = r?.fulfillmentTrackingInfoUpdate;
+      if (!(u?.userErrors ?? []).length && u?.fulfillment?.trackingInfo?.[0]?.url === variables.trackingInfoInput.url) n += 1;
+    } catch { /* Link ist Zugabe - die Buchung steht. */ }
+  }
+  return n;
+}
+
+/**
  * Bucht den Versand der Positionen in Shopify. Wirft VersandFehler, wenn sicher nichts
  * gebucht wurde (oder der Ausgang unklar ist, grund "unklar"); sonst ein Ergebnis.
  *
@@ -320,7 +373,9 @@ export async function bucheVersand(proxy, { orderId, lineItemIds, benachrichtige
       const n = hauptgrund(nichtGebucht);
       throw new VersandFehler(n.fehlerGrund, `Versand nicht in Shopify gebucht: ${n.meldung}.`, { nichtGebucht, bereits });
     }
-    return { status: 'bereits', gebucht: [], bereits, nichtGebucht: [], fulfillmentIds: [], kundeBenachrichtigt: false, aufgehoben, antwortVerloren: false, gegenprobe: 'ok' };
+    // Schon gebucht (z. B. Nummer von GLS easyConnect zurueckgeschrieben): nur den Link ergaenzen.
+    const linksErgaenzt = await ergaenzeLinks(proxy, order, { sendungsnummer: nummer, versanddienst: dienst, zeitlimitMs });
+    return { status: 'bereits', gebucht: [], bereits, nichtGebucht: [], fulfillmentIds: [], kundeBenachrichtigt: false, aufgehoben, antwortVerloren: false, gegenprobe: 'ok', linksErgaenzt };
   }
 
   // 4. Buchen, eine Buchung je Standort (praktisch immer genau einer). Scheitert eine
@@ -334,7 +389,7 @@ export async function bucheVersand(proxy, { orderId, lineItemIds, benachrichtige
     if (!gebucht.length) throw new VersandFehler(grund, meldung, { bereits, nichtGebucht });
     for (const lineItemId of teil) nichtGebucht.push({ lineItemId, grund, meldung });
   };
-  for (const { fulfillment, lineItemIds: teil } of buchungsEingaben(zuordnung, { benachrichtigen, sendungsnummer: nummer, versanddienst: dienst })) {
+  for (const { fulfillment, lineItemIds: teil } of buchungsEingaben(zuordnung, { benachrichtigen, sendungsnummer: nummer, versanddienst: dienst, plz: order.shippingAddress?.zip ?? null })) {
     let antwort;
     try {
       // eslint-disable-next-line no-await-in-loop -- ein Standort im Normalfall; Reihenfolge ist egal.

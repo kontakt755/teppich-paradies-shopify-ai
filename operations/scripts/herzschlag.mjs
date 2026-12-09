@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privatDir, schreibStatus } from '../lib/routinen.mjs';
 
+import { merkePing, merkeStoerung, pingFrisch } from '../lib/sekretaer-kurzantwort.mjs';
 export const ABHOLER_ALT_MS = 3 * 60_000;
 export const DASHBOARD_URL = 'http://127.0.0.1:8001/login';
 
@@ -91,10 +92,16 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const meldung = /^Worker antwortet mit \d+$/.test(e?.message || '') ? e.message : 'Worker nicht erreichbar';
     fehler(`${jetzt.toISOString()} Herzschlag: ${meldung}.`);
     status({ ok: false, art: 'ping', meldung });
+    merkeStoerung(privat, jetzt); // der Waechter koennte gleich einen Ausfall melden: keine Kurzantwort (sekretaer-kurzantwort.mjs)
     return 1;
   }
   aus(`${jetzt.toISOString()} Herzschlag gesendet: ${JSON.stringify(teile)}`);
   status({ ok: true, meldung: 'Herzschlag gesendet.', teile });
+  // Fuer die Kurzantwort des Sekretaers: Ping angekommen; meldet ein Teil eine Stoerung, gilt sie als Stoerung.
+  // War der letzte angenommene Ping zu alt (oder fehlte), endet gerade ein Ausfall: der Waechter schickt gleich seine
+  // Entwarnung am Verlauf vorbei - also Stoerung vermerken, bevor der neue Ping zaehlt (Codex zu #2874).
+  if (!pingFrisch(privat, jetzt) || Object.values(teile).some(z => z !== 'ok')) merkeStoerung(privat, jetzt);
+  merkePing(privat, jetzt);
   return 0;
 }
 

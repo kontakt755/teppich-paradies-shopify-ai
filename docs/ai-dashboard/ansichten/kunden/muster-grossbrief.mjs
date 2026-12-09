@@ -1,8 +1,8 @@
-/** Zentral gespeicherte Messwerte; keine Porto- oder Versand-Anbindung. */
+/** Zentral gespeicherte Messwerte; nennt die passende Marke des Tages, kauft kein Porto und bucht keinen Versand. */
 import { $, esc, toast } from '../../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
-import { GROSSBRIEF, pruefeGrossbrief } from '../../lib/muster-grossbrief.mjs';
+import { euro, portoRegel, portoTarif, pruefeGrossbrief } from '../../lib/muster-grossbrief.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { ABSENDER } from '../../lib/adress-etiketten.mjs';
 
@@ -18,13 +18,14 @@ export async function oeffneGrossbriefVorbereitung(kunde) {
   kunde = aktuell;
   let stand = kunde.grossbrief;
   const lesend = istNurLesend();
+  const tarif = portoTarif();
   const felder = [['gramm', 'Gewicht (g)'], ['dickeMm', 'Dicke (mm)'], ['laengeMm', 'Länge (mm)'], ['breiteMm', 'Breite (mm)']];
   $('#dialogRoot').innerHTML = `<div class="dialog-backdrop" data-gb-hintergrund><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="gbTitel" data-dialog>
-    <h2 id="gbTitel">Großbrief vorbereiten</h2>
+    <h2 id="gbTitel">Umschlag wiegen und messen</h2>
     <p>${esc(kunde.bestellungen.map(b => b.orderName).join(' · '))}</p>
     <p class="small muted">${ABSENDER.map(esc).join('<br>')}</p>
     <p>${kunde.adressAufkleber.empfaenger.map(z => esc(z.text)).join('<br>')}</p>
-    <p><strong>Großbrief Inland · ${GROSSBRIEF.preis}</strong><br><span class="small">Bis 500 g, 20 mm dick, 353 × 250 mm. Preisstand bis 31.12.2026; vor dem Portokauf erneut prüfen.</span></p>
+    <p><strong>Marken im Inland:</strong> ${esc(portoRegel())}<br><span class="small">Höchstens 353 × 250 mm. Preise der Deutschen Post ${tarif.bis ? `bis ${esc(tarif.bis.split('-').reverse().join('.'))}` : `ab ${esc(tarif.ab.split('-').reverse().join('.'))}`}${tarif.vorbehalt ? ` (${esc(tarif.vorbehalt)})` : ''}.</span></p>
     <p>Den fertig gepackten Umschlag inklusive Verpackung wiegen und messen.</p>
     ${felder.map(([name, label]) => `<div class="field"><label for="gb-${name}">${label}</label><input id="gb-${name}" name="${name}" type="text" inputmode="decimal" autocomplete="off" maxlength="12" value="${esc(stand.messung[name])}"${lesend ? ' readonly' : ''}></div>`).join('')}
     <p class="small muted" data-gb-speicher role="status" aria-live="polite">${lesend ? 'Nur ansehen.' : stand.version ? 'Gespeicherte Messwerte geladen.' : 'Gewicht und Maße werden automatisch gespeichert.'}</p>
@@ -80,9 +81,14 @@ export async function oeffneGrossbriefVorbereitung(kunde) {
     if (!await speichern() || !form.isConnected) return;
     const fd = new FormData(form);
     const r = pruefeGrossbrief(kunde, { ...Object.fromEntries(fd), vorOrt: fd.get('vorOrt') === 'on' });
+    // Passt er nicht als Grossbrief, nennt dieselbe Messung die naechstgroessere Marke des Tages.
+    const p = r.porto.produkt;
+    const marke = !r.porto.gemessen ? '' : p
+      ? `<p class="notice"><strong>Marke für diesen Umschlag: ${esc(p.name)} ${esc(euro(p.cent))}.</strong>${p.hinweis ? ` ${esc(p.hinweis)}` : ''}</p>`
+      : '<p class="notice warn"><strong>Passt nicht als Brief.</strong> Zu schwer oder zu dick – als Päckchen verschicken.</p>';
     ausgabe.innerHTML = r.passt
-      ? '<p class="notice">Die Angaben passen als Großbrief. Porto ist noch nicht gekauft; der Umschlag ist noch nicht als versendet gebucht.</p>'
-      : `<ul class="missing">${r.fehlt.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
+      ? `${marke}<p class="small muted">Porto ist noch nicht gekauft; der Umschlag ist noch nicht als versendet gebucht.</p>`
+      : `<ul class="missing">${r.fehlt.map(f => `<li>${esc(f)}</li>`).join('')}</ul>${p?.id === 'grossbrief' ? '' : marke}`;
   });
   form.querySelector('input')?.focus();
 }

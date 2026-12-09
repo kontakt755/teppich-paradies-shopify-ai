@@ -672,7 +672,7 @@ export function mailVorschau(privat, { nr, option = 1 } = {}) {
   let text = `${kennung} · Option ${o.nr} – so würde die Mail aussehen (Kundendaten ausgeblendet, es wurde nichts gesendet):\n\n${teile.join('\n\n———\n\n')}\n\nZum Bestellen: „${antwort}“.`;
   const gekuerzt = text.length > VORSCHAU_MAX;
   if (gekuerzt) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${antwort}“.`;
-  return { ok: true, text, schluessel: v.schluessel, stand: gekuerzt ? null : o.stand };
+  return { ok: true, text, schluessel: v.schluessel, stand: gekuerzt ? null : o.stand, nr: v.nr, befehl: antwort };
 }
 
 /**

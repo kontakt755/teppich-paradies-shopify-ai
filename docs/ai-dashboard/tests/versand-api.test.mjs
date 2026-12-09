@@ -55,7 +55,7 @@ test('Dialog-Schritt "raus" mit Auswahl: nur die angekreuzte Position, in Shopif
   assert.ok(u.eintrag(2).shopifyVersand.fulfillmentId);
   const buchung = u.z.attrappe.buchungen()[0].variables.fulfillment;
   assert.deepEqual(buchung.lineItemsByFulfillmentOrder[0].fulfillmentOrderLineItems.map(x => x.id), ['gid://shopify/FulfillmentOrderLineItem/12']);
-  assert.deepEqual(buchung.trackingInfo, { number: 'ABC123', company: 'GLS' });
+  assert.deepEqual(buchung.trackingInfo, { number: 'ABC123', company: 'GLS', url: 'https://www.gls-pakete.de/sendungsverfolgung?trackingNumber=ABC123&postCode=12345' });
   const zeile = letzteEintraege(protokollPfad(), 5).find(e => e.aktion === 'Versand in Shopify gebucht');
   assert.match(zeile.objekt, /#T5001: 1 Artikel · Versandmail an Kunden · Sendung GLS ABC123/);
   assert.equal(r.versandNachholen, null);

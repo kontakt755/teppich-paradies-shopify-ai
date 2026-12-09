@@ -110,6 +110,7 @@
     "bodenwissen:guard": "node scripts/bodenwissen-guard.mjs",
     "ki:stand": "node operations/scripts/ki-stand.mjs",
     "sekretaer": "node operations/scripts/sekretaer.mjs",
+    "sekretaer:verlauf": "node operations/scripts/sekretaer-verlauf.mjs",
     "stand:schreiben": "node operations/scripts/stand-datei.mjs",
     "automationen:uebersicht": "node operations/scripts/automationen-uebersicht.mjs",
     "ki-lernen:vorpruefung": "node operations/scripts/ki-lernen-vorpruefung.mjs",

@@ -25,6 +25,10 @@ import { kundenFragenLauf } from '../operations/lib/kunden-fragen-mail.mjs';
 import { vorbereitungStand } from '../operations/lib/bestellvorbereitung.mjs';
 import { arbeitsstand } from '../operations/lib/arbeitsstand.mjs';
 import { routinenStand } from '../operations/lib/routinen.mjs';
+import { parseLaunchctl } from '../operations/lib/automationen-uebersicht.mjs';
+import { leseZugang as leseWhatsappZugang, vorlagenStatus as whatsappVorlagenStatus } from '../operations/lib/whatsapp-api.mjs';
+import { VORLAGE_AUFTRAG, VORLAGE_ANTWORT } from '../operations/lib/whatsapp-dolmetscher.mjs';
+import { vorgaengeAus, vorlageKlartext, dienstZustand } from '../docs/ai-dashboard/lib/dolmetscher.mjs';
 import { personId as bestellPersonId } from '../docs/ai-dashboard/lib/beschaffung.mjs';
 import { istKundenLinkWert, kundenSchluesselZu } from '../docs/ai-dashboard/lib/kunden-linkwert.mjs';
 import { kalendertag } from '../docs/ai-dashboard/lib/kalendertage.mjs';
@@ -355,7 +359,9 @@ function mitMusterlager(modell, dir) {
 const VERSAND_BEFEHL_ACTOR = 'Versandbefehl (Telegram)';
 const ABHAKEN_ACTOR = 'Abhaken (Telegram)';
 
-export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
+const DOLMETSCHER_LABEL = 'net.teppich-paradies.whatsapp-dolmetscher';
+
+export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, dolmetscherDienst = null, vorlagenStatusLesen = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
   let labelCache = { at: 0, names: [] };
@@ -373,6 +379,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   // Hintergrund neu (rund 10 s fuer eine Woche). Die Anfrage wartet nicht darauf,
   // und es laeuft hoechstens ein Lauf gleichzeitig.
   let verbrauchLauf = null;
+  let vorlagenZwischen = null;
   function verbrauchErneuern(dir) {
     if (verbrauchLauf) return true;
     const sammeln = verbrauchSammeln || (process.env.TP_VERBRAUCH_AUTO === '0' ? null
@@ -5455,6 +5462,59 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         return { verfuegbar: false, wirdErneuert, befehl: 'npm run verbrauch:sammeln', fehler: leseFehler(file) };
       }
       return { verfuegbar: true, wirdErneuert, ...daten };
+    },
+
+    /**
+     * Karte "WhatsApp-Dolmetscher" (Insights, nur Inhaber, nur lesend): laeuft der Dienst, die letzten Vorgaenge
+     * aus dem Protokoll und der Stand der beiden Meta-Vorlagen. Das Protokoll liest nur das Dateiende; der
+     * Vorlagenstatus wird 10 Minuten zwischengespeichert und fehlt bei Fehlern einfach (das Token bleibt im Server).
+     */
+    async dolmetscherStand() {
+      const dir = privatDirPath || privatDir();
+      const datei = path.join(dir, 'whatsapp', 'dolmetscher-protokoll.jsonl');
+      let dienst;
+      try {
+        const lesen = dolmetscherDienst || (() => parseLaunchctl(execFileSync('launchctl', ['list'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })).get(DOLMETSCHER_LABEL) || null);
+        dienst = dienstZustand(lesen(), true);
+      } catch { dienst = dienstZustand(null, false); }
+      let protokoll = { vorgaenge: [], unlesbar: 0, gesamt: 0 };
+      let vorhanden = false;
+      let fehler = null;
+      try {
+        const st = fs.statSync(datei);
+        vorhanden = true;
+        const ENDE = 256 * 1024;
+        const fd = fs.openSync(datei, 'r');
+        try {
+          const laenge = Math.min(st.size, ENDE);
+          const puffer = Buffer.alloc(laenge);
+          fs.readSync(fd, puffer, 0, laenge, st.size - laenge);
+          let text = puffer.toString('utf8');
+          if (st.size > ENDE) text = text.slice(text.indexOf('\n') + 1); // angeschnittene erste Zeile weg
+          protokoll = vorgaengeAus(text);
+        } finally { fs.closeSync(fd); }
+      } catch (e) {
+        if (e?.code !== 'ENOENT') { fehler = 'Das Protokoll ist nicht lesbar.'; logFehler('dolmetscher', `${datei}: ${String(e?.message || e).slice(0, 200)}`); }
+      }
+      let vorlagen = null;
+      try {
+        const jetzt = now().getTime();
+        if (!vorlagenZwischen || jetzt - vorlagenZwischen.zeit > vorlagenZwischen.dauer) {
+          let roh = null;
+          try {
+            if (vorlagenStatusLesen) roh = await vorlagenStatusLesen();
+            else { const zugang = leseWhatsappZugang(dir); if (zugang) roh = await whatsappVorlagenStatus({ zugang }); }
+          } catch (e) { logFehler('dolmetscher', `Vorlagenstatus: ${String(e?.message || e).slice(0, 200)}`); }
+          // Gelungene Abfragen 10 Minuten, Fehlschlaege 1 Minute merken - Meta nicht bei jedem Seitenaufruf fragen.
+          vorlagenZwischen = { zeit: jetzt, dauer: roh ? 10 * 60_000 : 60_000, roh };
+        }
+        const roh = vorlagenZwischen.roh;
+        if (roh) {
+          vorlagen = [[VORLAGE_AUFTRAG, 'Auftrag an den Abholer'], [VORLAGE_ANTWORT, 'Antwort an den Verkäufer']]
+            .map(([name, titel]) => ({ name, titel, ...vorlageKlartext(roh[name]) }));
+        }
+      } catch { vorlagen = null; }
+      return { verfuegbar: vorhanden && !fehler, dienst, ...protokoll, vorlagen, fehler };
     },
 
     /**

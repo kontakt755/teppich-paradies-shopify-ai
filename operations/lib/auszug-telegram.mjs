@@ -18,6 +18,9 @@
  *   Posteingang-Liste -, wird nicht mehr abgewiesen, sondern in die private Warteschlange sekretaer/fragen/ gelegt
  *   (sekretaer-fragen.mjs) und mit "Ich schaue nach ..." quittiert; danach startet der Abholer den Lauf
  *   `sekretaer-frage` (claude-lauf.mjs). Feste Befehle haben Vorrang; "B2 ja" & Co. laufen nie ueber die KI.
+ * - Verlauf (09.12.2026, sekretaer-verlauf.mjs): jede Nachricht des Inhabers und jede Antwort von hier steht mit ihrem
+ *   Weg im privaten Gespraechsverlauf - die KI-Stufe bekommt daraus die letzten Wechsel, und ein kurzes „ja“ / „sende du
+ *   es“ ohne Nummer gilt fuer den einen Vorschlag der zuletzt gesendeten Nachricht (sekretaer-kurzantwort.mjs).
  * - Nichts wird ueberschrieben; gleicher Inhalt gilt als schon vorhanden.
  * - Antworten nennen nur Zahlen und Daten, nie IBAN oder Namen. Der Token erscheint nie in Fehlern.
  */
@@ -35,12 +38,15 @@ import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_Z
 import { erkenne as erkenneNotiz, fuehreAus as fuehreNotizAus, notizbuchTakt } from './notizbuch.mjs';
 import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekretaer-fragen.mjs';
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
-import { antwortAuskunft } from './sekretaer-auskunft.mjs';
+import { antwortAuskunft, zeigeBefehl } from './sekretaer-auskunft.mjs';
 import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
 import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
 import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
 import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
 import { erkenneWochenende, fuehreWochenendeAus, wochenendTakt, holeWetter } from './sekretaer-wochenende.mjs';
+import { merkeVerlauf, alterVerlaufWeg, nachGesendet, merkeZugestellt, gesendetSeit } from './sekretaer-verlauf.mjs';
+import { loeseKurz, merkeAngebot, merkeStoerung, dashboardLebt } from './sekretaer-kurzantwort.mjs';
+import { nachliefernTakt } from './sekretaer-nachliefern.mjs';
 
 /** Bestell-Assistent (eigener PR): fehlt das Modul, bleiben „B3 …“-Antworten unbeantwortet wie bisher. */
 async function ladeBestell(bestell) {
@@ -50,7 +56,7 @@ async function ladeBestell(bestell) {
 export const bestellCursorPfad = privat => path.join(sekretaerDir(privat), 'bestell-rueckmeldung-cursor.json');
 
 /** Antwort auf „B3 ja“ & Co. oder null, wenn der Text kein Bestellbefehl ist. Schreibt nur bestell-entscheidungen.json. */
-export function bestellAntwort(ba, privat, text, jetzt) {
+export function bestellAntwort(ba, privat, text, jetzt, gezeigtAus = null) {
   if (typeof ba?.erkenneBefehl !== 'function') return null;
   let bekannt = null;
   try { bekannt = (ba.leseVorschlagsDatei(privat)?.vorschlaege || []).map(v => v.nr); } catch { bekannt = []; }
@@ -80,6 +86,8 @@ export function bestellAntwort(ba, privat, text, jetzt) {
   for (const u of r.unklar) zeilen.push(`${u.grund} Nichts bestellt.`);
   // Erst nach allen Befehlen: ein „ja“ in derselben Nachricht gilt nie fuer die eben gezeigte Fassung.
   if (typeof ba.vorschauGezeigt === 'function') for (const g of gezeigt) { try { ba.vorschauGezeigt(privat, g, jetzt); } catch { /* bleibt ungezeigt */ } }
+  // Fuer die Kurzantwort („ja“ ohne Nummer): nur wenn genau EINE Vorschau in dieser Antwort steht und sonst nichts.
+  if (gezeigtAus && gezeigt.length === 1 && zeilen.length === 1) gezeigtAus.push(gezeigt[0]);
   return zeilen.join('\n');
 }
 
@@ -118,6 +126,8 @@ export const offsetPfad = privat => path.join(sekretaerDir(privat), 'auszug-offs
 export const abholerHerzschlagPfad = privat => path.join(sekretaerDir(privat), 'abholer-herzschlag.json');
 /** Laengstes Warten auf neue Nachrichten (Long Polling, Sekunden): Telegram antwortet sofort, sobald etwas kommt. */
 export const LANG_WARTEN_SEK = 25;
+/** Mehr Abstand zwischen zwei Zyklen gilt als Stoerung (der Herzschlag-Waechter meldet ab 3 Minuten). */
+export const ABHOLER_LUECKE_SEK = 120;
 
 function schreibeHerzschlag(privat, jetzt) {
   const datei = abholerHerzschlagPfad(privat);
@@ -225,10 +235,25 @@ async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden: sendenRoh = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
+  // Stoerung vermerken (sperrt die Kurzantwort fuer 30 Minuten): eigener Zyklus hatte eine Luecke oder das Dashboard steht.
+  try {
+    const letzter = Date.parse(JSON.parse(fs.readFileSync(abholerHerzschlagPfad(privat), 'utf8')).zeit);
+    if (jetzt().getTime() - letzter > ABHOLER_LUECKE_SEK * 1000) merkeStoerung(privat, jetzt());
+  } catch { /* erster Lauf */ }
+  if (!dashboardLebt(privat, jetzt())) merkeStoerung(privat, jetzt());
+  // Alles, was rausgeht, steht im Gespraechsverlauf und loescht den Kurzantwort-Vermerk: sendeTelegram erledigt das
+  // selbst (fuer alle Prozesse); ein im Test eingesetzter Sender bekommt es hier.
+  const senden = async (p, ...rest) => {
+    if (sendenRoh === sendeTelegram) return sendenRoh(p, ...rest);
+    const eintrag = nachGesendet(privat, { text: p?.text, art: 'abholer', jetzt: jetzt() });
+    const r = await sendenRoh(p, ...rest);
+    merkeZugestellt(privat, eintrag, jetzt());
+    return r;
+  };
   let offset = leseOffset(privat);
   // warten > 0 (Dauerbetrieb): Telegram haelt die Anfrage offen und antwortet, sobald eine Nachricht kommt.
   const updates = await api(holen, token, 'getUpdates', { offset, timeout: warten, allowed_updates: ['message', 'callback_query'] }, TELEGRAM_ZEITLIMIT_MS + warten * 1000);
@@ -237,6 +262,15 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   for (const u of updates || []) {
     const m = u.message;
     const cq = u.callback_query;
+    // Fuer den Gespraechsverlauf: was der Inhaber geschickt hat und welchen Weg es nahm (der Zaehler, der sich aendert).
+    const vorher = { ...ergebnis };
+    const empfangen = jetzt();
+    let eingang = null;
+    if (cq && String(cq.message?.chat?.id) === String(chatId)) eingang = `[Knopf] ${String(cq.data ?? '').slice(0, 60)}`;
+    else if (m && String(m.chat?.id) === String(chatId)) {
+      if (m.photo?.length || m.document) eingang = `[Datei] ${String(m.caption || '').trim()}`.trim(); // ohne Dateinamen: der kommt von Dritten
+      else if (typeof m.text === 'string') eingang = m.text;
+    }
     const mailKnopf = cq && String(cq.message?.chat?.id) === String(chatId) ? leseMailKnopf(cq.data) : null;
     if (mailKnopf) {
       // Knopf „Senden“/„Verwerfen“ unter einem Mail-Vorschlag (sekretaer-mail.mjs): nur ablegen, der Dienst sendet.
@@ -306,11 +340,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       // Getippt oder gesprochen: zuerst das private Notizbuch (notizbuch.mjs), sonst Antwort auf die
       // Posteingang-Liste (posteingang-fragen.mjs), z. B. "1 ja 2 nein".
       // Lange Antworten (z. B. mehrere Mail-Vorschauen) an Absatzgrenzen teilen, nie still abschneiden.
+      // @returns true, wenn alle Teile gesendet sind (je Nachricht, nicht je Lauf - Gemini-Review 09.12.).
       const antworte = async (text, knoepfe = null) => {
         try {
           const stuecke = teile(String(text));
           for (const [i, teil] of stuecke.entries()) await senden({ token, chatId, text: teil, ...(knoepfe && i === stuecke.length - 1 ? { knoepfe } : {}) });
-        } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+          return true;
+        } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); return false; }
       };
       // Sofort-Quittung: „schreibt …“ im Chat, solange abgeschrieben, gebucht oder nachgesehen wird (nur Anzeige).
       try { await api(holen, token, 'sendChatAction', { chat_id: chatId, action: 'typing' }); } catch { /* nur Anzeige */ }
@@ -320,8 +356,8 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const ton = m.voice || m.audio;
         const geladen = ton.file_size > MAX_BYTES ? { zuGross: true } : await dateiLaden(holen, token, ton.file_id);
         const r = geladen.zuGross ? { ok: false, grund: 'Sprachnachricht zu lang' } : abschreiben(geladen.bytes);
-        if (r.ok) { text = r.text; gehoert = `Gehört: „${r.text.slice(0, 300)}“\n`; }
-        else await antworte(`Sprachnachricht nicht verstanden (${r.grund}). Bitte noch einmal oder tippen.`);
+        if (r.ok) { text = r.text; gehoert = `Gehört: „${r.text.slice(0, 300)}“\n`; eingang = `[Sprache] ${r.text}`; }
+        else { eingang = '[Sprache] (nicht verstanden)'; await antworte(`Sprachnachricht nicht verstanden (${r.grund}). Bitte noch einmal oder tippen.`); }
       }
       if (text) {
         // Freie Frage in die Warteschlange (nie ein fester Befehl, siehe oben). false = nicht moeglich, dann bleibt es beim alten Hinweis.
@@ -332,40 +368,78 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           neueFragen += 1;
           return true;
         };
+        // Kurzantwort ohne Nummer („ja“, „sende du es“, „bestell“): gilt fuer den einen Vorschlag der zuletzt gesendeten
+        // Nachricht und laeuft dann als ausgeschriebener Befehl durch dieselben Pruefungen (sekretaer-kurzantwort.mjs).
+        let kurz = null;
+        try {
+          kurz = loeseKurz(privat, text, {
+            jetzt: jetzt(), geschrieben: Number.isFinite(m.date) ? new Date(m.date * 1000) : jetzt(),
+            istAntwort: Boolean(m.reply_to_message), gesendetSeit: (seit, o) => gesendetSeit(privat, seit, jetzt(), o),
+          });
+        } catch { kurz = null; }
+        let hinweisGesendet = false;
+        if (kurz?.art === 'hinweis') {
+          // Eben gezeigte Vorschau, aber die Kurzantwort gilt nicht: sofort sagen, wie es geht (keine KI, nichts ausgefuehrt).
+          ergebnis.kurzHinweis = (ergebnis.kurzHinweis || 0) + 1;
+          await antworte(gehoert + kurz.text);
+          hinweisGesendet = true;
+          kurz = null;
+        }
+        if (kurz) {
+          ergebnis.kurz = (ergebnis.kurz || 0) + 1;
+          gehoert += `Verstanden als „${kurz.art === 'mail' ? `${kurz.kennung} ${kurz.aktion}` : kurz.befehl}“.\n`;
+          if (kurz.art === 'bestellung') {
+            // Nur wenn die Bestellmail JETZT noch genau die gezeigte Fassung ist (Codex-Review #2874: A -> B -> A).
+            let aktuell = null;
+            try { aktuell = ba?.mailVorschau?.(privat, { nr: kurz.nr, option: kurz.option }) || null; } catch { aktuell = null; }
+            if (aktuell?.ok && aktuell.stand && aktuell.stand === kurz.stand && aktuell.befehl === kurz.befehl) text = kurz.befehl;
+            else text = `B${kurz.nr} mail`; // geaendert: die aktuelle Fassung zeigen statt bestellen
+          }
+        }
+        // „Zeig mir B9“ / „Zeig den Entwurf für 1292“ -> „B9 mail“, ohne KI (sekretaer-auskunft.mjs zeigeBefehl).
+        if (!kurz && !hinweisGesendet) {
+          let zeig = null;
+          try { zeig = zeigeBefehl(privat, text, { jetzt: jetzt() }); } catch { zeig = null; }
+          if (zeig) { ergebnis.zeigen = (ergebnis.zeigen || 0) + 1; text = zeig; }
+        }
+        const bestellGezeigt = [];
         const liste = lies(listePfad(privat), null);
         let bestellText = null;
         let auskunftText = null;
         let abhaken = [];
-        const mailBefehl = erkenneMailBefehl(text);
+        // Kurzantwort auf eine Mail-Vorschau: wie der Knopf, mit der Kennung genau dieser Fassung.
+        const mailBefehl = kurz?.art === 'mail' ? { nr: kurz.nr, aktion: kurz.aktion, id: kurz.id } : erkenneMailBefehl(text);
         const sofortAuskunft = t => { try { return auskunft(privat, t, { jetzt: jetzt() }); } catch { return null; } };
         const hilfeBefehl = erkenneNeuBefehl(text);
         const notiz = erkenneNotiz(text, { jetzt: jetzt(), posteingangOffen: Boolean(liste?.punkte?.length) });
         const wochenendBefehl = erkenneWochenende(text);
         const privatBefehl = wochenendBefehl ? null : erkennePrivat(text);
         const wartenBefehl = erkenneWartenBefehl(text);
-        if (hilfeBefehl) {
+        if (hinweisGesendet) {
+          // schon beantwortet (Kurzantwort galt nicht)
+        } else if (hilfeBefehl && !kurz) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
           await antworte(gehoert + antwortAufBefehl(hilfeBefehl));
-        } else if (wochenendBefehl) {
+        } else if (wochenendBefehl && !kurz) {
           // „Wochenende“, „Andere Idee“, „Diesmal Sofa“, Ausflugsideen (sekretaer-wochenende.mjs), ohne KI.
           let antwort;
           try { antwort = await fuehreWochenendeAus(privat, wochenendBefehl, { jetzt: jetzt(), wetterHolen: () => holeWetter(holen) }); } catch (e) { antwort = `Nicht möglich (${String(e?.message || e).slice(0, 100)}).`; }
           ergebnis.wochenende = (ergebnis.wochenende || 0) + 1;
           await antworte(gehoert + antwort);
-        } else if (privatBefehl) {
+        } else if (privatBefehl && !kurz) {
           // Familien-Gedaechtnis, Anlaesse, Florist und „Blumen Freitag 17 Uhr“ (sekretaer-privat.mjs), ohne KI.
           let r;
           try { r = fuehrePrivatAus(privat, privatBefehl, { jetzt: jetzt() }); } catch (e) { r = { text: `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).` }; }
           ergebnis.privat = (ergebnis.privat || 0) + 1;
           await antworte(gehoert + r.text, r.knoepfe || null);
-        } else if (wartenBefehl) {
+        } else if (wartenBefehl && !kurz) {
           // „M3 warten“, „M3 angekommen“, „Warten“ (sekretaer-warten.mjs).
           let antwort;
           try { antwort = fuehreWartenAus(privat, wartenBefehl, { jetzt: jetzt() }); } catch (e) { antwort = `Nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`; }
           ergebnis.warten = (ergebnis.warten || 0) + 1;
           await antworte(gehoert + antwort);
-        } else if (notiz) {
+        } else if (notiz && !kurz) {
           let antwort;
           try { antwort = fuehreNotizAus(privat, notiz, { jetzt: jetzt() }); } catch (e) { antwort = `Notizbuch-Fehler: ${String(e?.message || e).slice(0, 120)}`; }
           ergebnis.notizbuch = (ergebnis.notizbuch || 0) + 1;
@@ -375,7 +449,10 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           let r;
           try { r = merkeMailEntscheidung(privat, { ...mailBefehl, herkunft: `tg${m.message_id}`, jetzt: jetzt() }); } catch (e) { r = { ok: false, text: `Nicht angenommen (${String(e?.message || e).slice(0, 100)}).` }; }
           ergebnis.mails = (ergebnis.mails || 0) + 1;
-          await antworte(gehoert + r.text, r.zeigen ? vorschauKnoepfe(r.vorschlag) : null);
+          const start = jetzt();
+          const gesendet = await antworte(gehoert + r.text, r.zeigen ? vorschauKnoepfe(r.vorschlag) : null);
+          // Vorschau gezeigt: ein kurzes „ja“ / „sende du es“ gilt jetzt fuer genau diese Fassung.
+          if (r.zeigen && r.vorschlag && gesendet) merkeAngebot(privat, { art: 'mail', nr: r.vorschlag.nr, id: r.vorschlag.id, start, teile: teile(gehoert + r.text).length }, jetzt());
         } else if (erkenneVersandBefehle(text).length) {
           const zeilen = [];
           for (const b of erkenneVersandBefehle(text)) {
@@ -395,11 +472,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           try { antwort = fuehreFilterBefehlAus(privat, erkenneFilterBefehl(text), jetzt()); } catch (e) { antwort = `Filter nicht gespeichert (${String(e?.message || e).slice(0, 100)}).`; }
           ergebnis.filter = (ergebnis.filter || 0) + 1;
           await antworte(gehoert + antwort);
-        } else if ((bestellText = bestellAntwort(ba, privat, text, jetzt())) !== null) {
+        } else if ((bestellText = bestellAntwort(ba, privat, text, jetzt(), bestellGezeigt)) !== null) {
           ergebnis.bestellung = (ergebnis.bestellung || 0) + 1;
           // Bezug fuer die KI-Stufe: "mach es kuerzer" meint diese Vorschau.
           try { merkeLetzte(privat, { art: 'bestellung', text: bestellText, jetzt: jetzt() }); } catch { /* nur ein Bezug */ }
-          await antworte(gehoert + bestellText);
+          const start = jetzt();
+          const gesendet = await antworte(gehoert + bestellText);
+          if (bestellGezeigt.length === 1 && bestellGezeigt[0].befehl && gesendet) merkeAngebot(privat, { art: 'bestellung', nr: bestellGezeigt[0].nr, befehl: bestellGezeigt[0].befehl, stand: bestellGezeigt[0].stand, start, teile: teile(gehoert + bestellText).length }, jetzt());
         } else if ((auskunftText = sofortAuskunft(text)) !== null) {
           // Standardfrage („#1268?“, „Kundennummer bei …?“) sofort aus der Auskunft des Control Centers, ohne KI.
           ergebnis.auskunft = (ergebnis.auskunft || 0) + 1;
@@ -423,6 +502,10 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         }
       }
     } else ergebnis.uebergangen += 1;
+    if (eingang) {
+      const weg = ['fragen', 'kurz', ...Object.keys(ergebnis)].find(k => typeof ergebnis[k] === 'number' && !['offset'].includes(k) && ergebnis[k] !== (vorher[k] ?? 0));
+      merkeVerlauf(privat, { richtung: 'ein', art: weg === 'fragen' ? 'frage' : (weg || 'sonstiges'), text: eingang, jetzt: empfangen });
+    }
     // Nach jeder Nachricht merken: ein Abbruch spaeter verarbeitet diese nicht ein zweites Mal.
     offset = u.update_id + 1;
     schreibeOffset(privat, offset);
@@ -461,6 +544,20 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
     if (w.beantwortet || w.erinnert) ergebnis.wartenTakt = { beantwortet: w.beantwortet, erinnert: w.erinnert };
     if (w.fehler) ergebnis.wartenFehler = w.fehler;
   } catch (e) { ergebnis.wartenFehler = String(e?.message || e).slice(0, 120); }
+  // Nachliefern (sekretaer-nachliefern.mjs): vorgemerkte Bestellungen melden, sobald ihr Bestellvorschlag da ist.
+  try {
+    const n = await nachliefernTakt({
+      privat, jetzt: jetzt(), uhr: jetzt, senden: text => senden({ token, chatId, text }),
+      // Die Bestellmail gleich mitzeigen (wie „B… mail“): dann reicht danach ein kurzes „ja“.
+      zeigen: typeof ba?.mailVorschau === 'function' ? (kennung) => {
+        const nr = Number(String(kennung).slice(1));
+        const vs = ba.mailVorschau(privat, { nr, option: 1 });
+        return vs.ok && vs.stand && vs.befehl ? { text: vs.text, gezeigt: () => { ba.vorschauGezeigt?.(privat, vs, jetzt()); }, angebot: start => merkeAngebot(privat, { art: 'bestellung', nr, befehl: vs.befehl, stand: vs.stand, start, teile: 1 }, jetzt()) } : null;
+      } : null,
+    });
+    if (n.gemeldet || n.abgesagt) ergebnis.nachliefern = n;
+  } catch (e) { ergebnis.nachliefernFehler = String(e?.message || e).slice(0, 120); }
+  alterVerlaufWeg(privat, jetzt());
   // Anlaesse und Blumen (sekretaer-privat.mjs): einmal am Tag.
   try {
     const p = await privatTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });

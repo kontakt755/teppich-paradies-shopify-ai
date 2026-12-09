@@ -77,7 +77,8 @@ gebraeuchlich), Erfassen.
   „AB 14.10.“ / „LS 16.10.“ (`ART_KURZ` in `lib/lieferbelege.mjs`), die
   Spaltenkoepfe sind ausgeschrieben.
 
-- **Großbrief vorbereiten:** Gewicht und Maße je Umschlag speichern und prüfen; kauft kein Porto und bucht keinen Versand.
+- **Wiegen und messen** (bis 09.12.2026 „Großbrief vorbereiten“): Gewicht und Maße je Umschlag speichern; nennt die passende Marke des Tages, kauft kein Porto und bucht keinen Versand.
+- **Fertig eingelegt:** Sammelleiste der Packstation – Umschläge, in denen jedes Muster liegt; gemeinsam Adressaufkleber drucken und mit einer Rückfrage als verschickt bestätigen.
 
 ## Bestellungen und Packstation (22.10.2026)
 
@@ -497,3 +498,8 @@ gebraeuchlich), Erfassen.
 
 - **Umschlag filtern** (Packstation) = die Filterzeile „alle · noch vorbereiten · vorbereitet · Muster schon drin · bereits im Lager“, eingeklappt; sie geht von selbst auf, solange ein Filter aktiv ist. Die Ansichtswahl „Bestellung packen · Muster kommt an · Sammelliste“ ist eine Reiterleiste (aktiver Reiter fett, unterstrichen).
 - **Gleiches Produkt beim Hersteller** (Produktsuche, 08.12.2026) = Kasten im Produkt: dasselbe Produkt unter dem Namen des Herstellers. Erscheint nur, wenn die Zuordnung eindeutig ist und jeder Kennwert (Florhöhe, Gesamthöhe, Nutzschicht, Gewicht, Material, Rücken, Breiten, Format) zum Hersteller-Datenblatt passt; ersetzt den Kasten „Hersteller“ (04.12.).
+
+## Neu: WhatsApp-Dolmetscher (09.12.2026)
+
+- **WhatsApp-Dolmetscher** (Kennzahlen) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
+- **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.
