@@ -357,3 +357,27 @@ test('Antwortskript: nachliefern merkt vor, prüft Frage und Nummer', async () =
   assert.equal(await antwortMain(['nachliefern', '--id', 'f-999', '--bestellung', '1292'], { privat, aus: s => aus.push(s), fehler: s => fehler.push(s) }), 1);
   assert.equal(await antwortMain(['nachliefern', '--id', 'f-901', '--bestellung', '12'], { privat, aus: s => aus.push(s), fehler: s => fehler.push(s) }), 1);
 });
+
+test('Herzschlag: angenommener Ping wird vermerkt; Fehlschlag, Teil-Störung und das Ende eines Ausfalls sperren die Kurzantwort', async () => {
+  const { main: herz } = await import('../scripts/herzschlag.mjs');
+  const privat = privatOrdner();
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'herzschlag-zugang.json'), JSON.stringify({ url: 'https://herz.example', secret: 'x'.repeat(40) }), { mode: 0o600 });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'abholer-herzschlag.json'), JSON.stringify({ zeit: JETZT.toISOString() }));
+  const lauf = (jetzt, { ping = 204, dashboard = 200 } = {}) => herz([], { env: { TP_PRIVAT_DIR: privat }, aus: () => {}, fehler: () => {}, jetzt,
+    holen: async () => { if (ping === 'fehler') throw new Error('netz'); return { status: ping }; }, dashboardHolen: async () => ({ status: dashboard }) });
+  // Erster Ping überhaupt: zählt wie das Ende eines Ausfalls (vorher gab es keinen frischen Ping).
+  assert.equal(await lauf(JETZT), 0);
+  assert.equal(pingFrisch(privat, JETZT), true);
+  assert.equal(ungestoert(privat, JETZT), false);
+  const t35 = new Date(JETZT.getTime() + 35 * 60_000);
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'abholer-herzschlag.json'), JSON.stringify({ zeit: t35.toISOString() }));
+  merkePing(privat, new Date(t35.getTime() - 5 * 60_000));
+  assert.equal(await lauf(t35), 0);
+  assert.equal(ungestoert(privat, t35), true, 'durchgehend gesund: keine neue Störung');
+  assert.equal(await lauf(t35, { dashboard: 500 }), 0);
+  assert.equal(ungestoert(privat, t35), false, 'Dashboard aus');
+  const t80 = new Date(t35.getTime() + 45 * 60_000);
+  assert.equal(await lauf(t80, { ping: 'fehler' }), 1);
+  assert.equal(ungestoert(privat, t80), false, 'Ping gescheitert');
+});

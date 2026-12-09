@@ -29,7 +29,7 @@
  *   der aktuellen Bestellmail und zeigt bei Abweichung die neue Fassung, statt zu bestellen.
  * - Nur solange der Dashboard-Dienst lebt und der Abholer in den letzten 30 Minuten keine Stoerung gesehen hat
  *   (`kurzGesund`), beim Zeigen und beim „ja“ - der externe Herzschlag-Waechter sendet am Verlauf vorbei.
- * - Mitgezaehlt wird jede Sendung der 15 Minuten VOR dem Sendebeginn, die Telegram bis dahin nicht bestaetigt hatte.
+ * - Mitgezaehlt wird jede Sendung der 60 Minuten VOR dem Sendebeginn, die Telegram bis dahin nicht bestaetigt hatte.
  * - Der Vermerk gilt einmal: Verbraucht wird er durch atomares Umbenennen - zwei Prozesse koennen ihn nie beide nutzen.
  */
 
@@ -50,7 +50,7 @@ export const STOERUNG_SPERRE_MIN = 30;
  * hatte: eine unklare Sendung (Zeitlimit) kann spaeter doch ankommen (Codex-Review #2874, Runde 3). Laenger als die
  * Gueltigkeit des Vermerks, also praktisch: solange etwas unklar ist, gibt es keine Kurzantwort.
  */
-export const VORLAUF_SEK = 900;
+export const VORLAUF_SEK = 3600;
 export const stoerungPfad = privat => path.join(privat, 'sekretaer', 'kurz-stoerung.json');
 
 /**
