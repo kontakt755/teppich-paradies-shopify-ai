@@ -101,6 +101,12 @@ test('Uebersetzen: Rueckfall auf die zweite KI bei Fehler oder ungueltigem Ergeb
   assert.equal(r2.ok, false); assert.equal(r2.fehler.length, 2);
 });
 
+test('Pruefung: Auftragsnummer mit oder ohne # gilt als erhalten, fehlende Zahl nicht', () => {
+  assert.deepEqual(pruefeAuftrag('hol 2 Rollen fuer Auftrag 1290', { de: 'Bitte 2 Rollen fuer #1290 holen.', tr: 'Luetfen #1290 icin 2 rulo al.' }).fehler, []);
+  assert.deepEqual(pruefeAuftrag('hol 2 Rollen fuer #1290', { de: 'Bitte 2 Rollen fuer 1290 holen.', tr: 'Luetfen 1290 icin 2 rulo al.' }).fehler, []);
+  assert.match(pruefeAuftrag('hol 2 Rollen fuer #1290', { de: 'Bitte 2 Rollen holen.', tr: 'Luetfen 2 rulo al.' }).fehler.join(), /1290/);
+});
+
 test('Texte: bitte und Danke in beiden Sprachen, Absender genannt; Vorlagenparameter einzeilig und passend zur Vorlage', () => {
   const d = { abholerName: 'Kadir', verkaeufer: 'Paul', de: 'Bitte 2 Rollen holen.', tr: 'Lütfen 2 rulo al.' };
   const t = textAnAbholer(d);

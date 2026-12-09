@@ -164,7 +164,9 @@ export function jsonAus(text) {
 
 /** Zahlen und Auftragsnummern aus dem Original muessen in der Uebersetzung stehen. */
 const zahlen = t => (String(t).match(/#?\d+(?:[.,]\d+)?/g) || []).map(z => z.replace(',', '.'));
-const fehlendeZahlen = (original, ziel) => { const z = new Set(zahlen(ziel)); return zahlen(original).filter(x => !z.has(x) && !z.has(x.replace(/^#/, ''))); };
+// Das # vor Auftragsnummern zaehlt nicht: "1290" und "#1290" sind dieselbe Zahl (in beide Richtungen).
+const ohneRaute = x => x.replace(/^#/, '');
+const fehlendeZahlen = (original, ziel) => { const z = new Set(zahlen(ziel).map(ohneRaute)); return zahlen(original).filter(x => !z.has(ohneRaute(x))); };
 const einzeilig = t => String(t ?? '').replace(/[ \t]+/g, ' ').trim();
 
 /** Prueft die Auftrags-Uebersetzung; liefert {ok, de, tr, fehler[]}. */
