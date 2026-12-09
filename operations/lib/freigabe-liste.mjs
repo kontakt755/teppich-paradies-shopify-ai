@@ -44,6 +44,7 @@ import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
 import { liesEntwurf } from './zahlung-freigabe.mjs';
 import { liesLaden } from './notizbuch.mjs';
 import { leseVorschlagsDatei } from './bestell-assistent.mjs';
+import { leseJournal as leseSendungsJournal } from './sendungswaechter.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -55,6 +56,7 @@ export const ART = Object.freeze({
   ausschreibung: 'Neue Ausschreibung ansehen',
   einkauf: 'Einkauf klären',
   bestellung: 'Bestellung entscheiden',
+  sendung: 'Sendung prüfen',
 });
 /** Bestell-Assistent (Inhaber 2026-12-06): Vorschlag nicht automatisch bestellbar, der Mensch bestellt selbst. */
 export const ART_BESTELLUNG_SELBST = 'Bestellung selbst erledigen';
@@ -94,7 +96,7 @@ export class FreigabeFehler extends Error {}
 export class FreigabeVerboten extends FreigabeFehler {}
 
 /** Quellen, die die Rolle "mitarbeiter" sieht (Inhaber 2026-12-03). Alle anderen Arten bleiben beim Inhaber. */
-export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden', 'bestellung']);
+export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden', 'bestellung', 'sendung']);
 
 /**
  * Welche Quellen darf ein Benutzer sehen und bearbeiten? `null` = alle (Inhaber und Notzugang ohne Benutzer),
@@ -152,6 +154,9 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
     ? 'Diese bezahlte Bestellung kann der Sekretär nicht automatisch beim Lieferanten bestellen (zum Beispiel Portal, Telefon oder fehlende Angaben). Im Einkauf selbst bestellen.'
     : 'Der Sekretär hat einen Weg für diese bezahlte Bestellung vorgeschlagen. Per Telegram mit „B<Nummer> ja“ bestätigen, eine Alternative wählen oder „selbst“ antworten.';
   if (quelle === 'fluffy') return 'Fluffy (ChatGPT) möchte etwas auslösen, das nach außen wirkt. Mit „Ausführen“ wird es einmal ausgeführt, mit „Ablehnen“ nicht.';
+  if (quelle === 'sendung') return art === 'zeit'
+    ? 'Diese Sendung ist länger unterwegs als üblich, und eine Zustellmeldung haben wir nicht. In der Sendungsverfolgung nachsehen. Ist sie zugestellt oder geklärt: abhaken.'
+    : 'Der Versanddienst meldet bei dieser Sendung ein Problem oder keinen Fortschritt. In der Sendungsverfolgung nachsehen und beim Dienst nachfragen. Ist sie zugestellt oder geklärt: abhaken.';
   if (quelle === 'laden') return `Notiz vom Inhaber an den Laden${am ? ` vom ${am}` : ''}. Erledigen und abhaken.`;
   if (quelle === 'nachtrag') return art === 'aenderung'
     ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
@@ -281,6 +286,33 @@ function bestellungQuelle(privat, jetzt) {
     abhakbar: false,
   }));
   const zeit = iso(daten.erzeugtAm);
+  return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit unbekannt' };
+}
+
+/**
+ * Quelle 9 (Inhaber 2026-12-09): Sendungswaechter - verschickte GLS-/GEL-Sendungen, deren Laufzeit um ist oder bei denen
+ * der Dienst ein Problem meldet (Journal des Mac-Dienstes, operations/lib/sendungswaechter.mjs). Nur Dienst, Sendungs- und
+ * Vorgangsnummer. Abhakbar: der Haken heisst „zugestellt oder geklaert“ und nimmt die Sendung aus der Ueberwachung.
+ * Ohne Journal (Dienst nie gelaufen) bleibt die Quelle still.
+ */
+function sendungQuelle(privat, jetzt) {
+  let j;
+  try { j = leseSendungsJournal(privat); } catch (e) {
+    throw new FreigabeFehler(`Sendungswächter nicht lesbar: ${e?.message || e}`);
+  }
+  if (!j) return { vorschlaege: [], zeit: jetzt.toISOString(), hinweis: null, ohneHerzschlag: true };
+  const vorschlaege = Object.entries(j.sendungen).filter(([, s]) => s.offen && !s.geklaertAm && !s.zugestelltAm).map(([schluessel, s]) => ({
+    nummer: freigabeNummer('sendung', schluessel),
+    quelle: 'sendung',
+    art: ART.sendung,
+    zusatz: `${s.dienst} ${s.nummer}${s.bestellNr ? ` · ${s.bestellNr}` : ''}: ${s.offen.text}`.slice(0, 300),
+    klartext: klartextFuer('sendung', s.offen.zeitbasiert ? 'zeit' : 'status'),
+    seit: iso(s.offen.seit),
+    link: s.bestellNr ? `#/einkauf?abq=${encodeURIComponent(s.bestellNr)}` : '',
+    intern: true,
+    abhakbar: true,
+  }));
+  const zeit = iso(j.erzeugtAm);
   return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit unbekannt' };
 }
 
@@ -454,6 +486,8 @@ const AKTUELL = {
   zahlung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 8 * 86_400_000,
   // Der Dashboard-Dienst rechnet alle 5 Minuten; eine Stunde ohne neuen Stand gilt als zu alt.
   bestellung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 3_600_000,
+  // Mo-Sa 9:15 und 15:15: von Samstagnachmittag bis Montagfrueh liegen 42 Stunden, mit Feiertag bis 66.
+  sendung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 72 * 3_600_000,
 };
 
 /**
@@ -528,6 +562,7 @@ const QUELLEN = [
   { quelle: 'laden', name: 'Notizen an den Laden', lade: ladenQuelle, herzschlag: false },
   { quelle: 'bestellung', name: 'Bestell-Assistent', lade: bestellungQuelle },
   { quelle: 'fluffy', name: 'Fluffy-Aktionen', lade: fluffyQuelle, herzschlag: false },
+  { quelle: 'sendung', name: 'Sendungswächter', lade: sendungQuelle },
 ];
 
 /**
