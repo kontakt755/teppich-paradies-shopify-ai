@@ -73,7 +73,7 @@ export async function verarbeite(n, { zugang, zustand, rollen, uebersetzen = ueb
   // Jede Nachricht der Positivliste oeffnet das Fenster fuer freie Texte an diese Nummer.
   zustand.fenster[n.von] = Math.max(zustand.fenster[n.von] || 0, n.zeit || jetzt);
   const e = einordnen(n, { rollen, auftraege: zustand.auftraege, jetzt });
-  if (e.art === 'ignorieren') return { art: 'ignoriert', grund: e.grund, nachricht: n.id };
+  if (e.art === 'ignorieren') return { art: 'ignoriert', grund: e.grund, typ: n.typ, endung: n.von.slice(-3), nachricht: n.id };
   const abholerName = rollen.rufname;
 
   if (e.art === 'auftrag') {
@@ -137,6 +137,8 @@ export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = u
       let eintrag;
       try { eintrag = await verarbeite(n, { zugang, zustand, rollen, uebersetzen, fetchFn, jetzt: jetzt() }); } catch (e) { eintrag = { art: 'fehler', ok: false, fehler: [String(e?.message || e).split(zugang.token).join('<token>')], nachricht: n.id }; }
       schreibeZustand(file, zustand);
+      // Uebersprungenes nur im Log (ohne Inhalt), damit ein ausbleibender Ablauf nachvollziehbar ist.
+      if (eintrag.art === 'ignoriert') log(`übersprungen: ${eintrag.grund} (${eintrag.typ}, Nummer …${eintrag.endung})`);
       if (eintrag.art !== 'ignoriert') {
         protokolliere(privat, eintrag);
         zahl += 1;
