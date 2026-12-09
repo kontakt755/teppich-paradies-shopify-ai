@@ -416,6 +416,54 @@ Rückenausstattung::ruecken
     if (!customElements.get('product-info-table-{{ ai_gen_id }}')) {
       customElements.define('product-info-table-{{ ai_gen_id }}', ProductInfoTable{{ ai_gen_id }});
     }
+
+    // Technische Daten standen doppelt: Tabelle im Produkttext (.pd-specs) und dieser Block.
+    // Zeilen des Produkttexts mit gleichem Merkmal und gleichem Wert entfallen, alle uebrigen
+    // (eigene Merkmale oder ausfuehrlicherer Wert) wandern in diese Tabelle - es geht nichts verloren.
+    var LABEL = {
+      'marke': 'marke', 'material': 'fasermaterial', 'rückenausstattung': 'rücken', 'rücken': 'rücken',
+      'florhöhe': 'florhöhe', 'gesamthöhe': 'gesamthöhe', 'nutzungsklasse': 'nutzungsklasse',
+      'brandverhalten': 'brandklasse', 'trittschallverbesserung': 'trittschallverbesserung',
+      'fußbodenheizung': 'fußbodenheizung', 'verfügbare breite': 'rollenbreite'
+    };
+    function wert(zelle) {
+      var k = zelle.cloneNode(true);
+      Array.prototype.forEach.call(k.querySelectorAll('details'), function(d) { d.remove(); });
+      return k.textContent.toLowerCase().replace(/\u00a0/g, ' ').replace(/\bklasse\b/g, '')
+        .replace(/\bund\b/g, ',').replace(/\bgeeignet\b/g, 'ja').replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ').trim();
+    }
+    function bereinigen() {
+      var tab = document.querySelector('product-info-table-{{ ai_gen_id }} table');
+      var specs = document.querySelectorAll('.pd-specs');
+      if (!tab || !specs.length) return;
+      var vorlage = tab.querySelector('tr');
+      var blockZeilen = Array.prototype.map.call(tab.querySelectorAll('tr'), function(tr) {
+        var th = tr.querySelector('th'), td = tr.querySelector('td');
+        return th && td ? { label: th.textContent.trim().toLowerCase(), wert: wert(td) } : null;
+      }).filter(Boolean);
+      Array.prototype.forEach.call(specs, function(sp) {
+        Array.prototype.forEach.call(sp.querySelectorAll('tr'), function(tr) {
+          var th = tr.querySelector('th'), td = tr.querySelector('td');
+          if (!th || !td) return;
+          var ziel = LABEL[th.textContent.trim().toLowerCase()];
+          var gleich = ziel && blockZeilen.some(function(z) { return z.label.indexOf(ziel) === 0 && z.wert === wert(td); });
+          if (!gleich && vorlage) {
+            var neu = vorlage.cloneNode(true);
+            neu.querySelector('th').textContent = th.textContent.trim();
+            neu.querySelector('td').textContent = td.textContent.trim();
+            tab.appendChild(neu);
+          }
+          tr.remove();
+        });
+        if (!sp.querySelector('tr')) {
+          var karte = sp.closest('.pd-card');
+          (sp.closest('.rte-table-wrapper') || sp).remove();
+          if (karte && karte.isConnected && !karte.textContent.trim()) karte.remove();
+        }
+      });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bereinigen);
+    else bereinigen();
   })();
 </script>
 
