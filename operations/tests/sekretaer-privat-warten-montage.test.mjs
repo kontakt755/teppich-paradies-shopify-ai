@@ -158,6 +158,24 @@ test('Geburtstage: am Tag selbst eine Zeile (auch sonntags, mit Alter), nie am V
   assert.equal(raus.length, 4, 'einmal');
 });
 
+test('Geburtstag Partnerin und Hochzeitstag: zusaetzlich 30 Tage vorher, je einmal; andere nicht', async () => {
+  const p = ordner();
+  assert.match(fuehrePrivatAus(p, erkennePrivat('Geburtstag Frau (1996) 06.01.'), { jetzt: MO }).text, /30 Tage, 5 Tage vorher und am Tag selbst/);
+  assert.match(fuehrePrivatAus(p, erkennePrivat('Hochzeitstag 05.01.'), { jetzt: MO }).text, /30 Tage, 5 Tage und einen Tag vorher/);
+  fuehrePrivatAus(p, erkennePrivat('Geburtstag Tochter 04.01.'), { jetzt: MO });
+  fuehrePrivatAus(p, erkennePrivat('Privat: Frau mag Therme'), { jetzt: MO });
+  const raus = [];
+  const senden = async t => { raus.push(t); };
+  await privatTakt({ privat: p, senden, jetzt: MO }); // Mo 07.12.: 30 und 29 Tage
+  assert.equal(raus.length, 1);
+  assert.match(raus[0], /In 30 Tagen: Geburtstag Frau \(Mi 06\.01\.\)\. Noch genug Zeit/);
+  assert.match(raus[0], /In 29 Tagen: Hochzeitstag/);
+  assert.match(raus[0], /Therme/);
+  assert.doesNotMatch(raus[0], /Tochter/);
+  await privatTakt({ privat: p, senden, jetzt: new Date(2026, 11, 8, 10) });
+  assert.equal(raus.length, 1, 'je einmal');
+});
+
 // ---------------------------------------------------------------------------------------------
 // Warten auf Antwort
 

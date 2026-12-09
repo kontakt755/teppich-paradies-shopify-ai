@@ -17,6 +17,7 @@
  * Geburtstage (Inhaber 08.12.: „kurze Nachricht, wer Geburtstag hat, ein Tag vorher bringt nichts“): am Tag selbst
  * eine Zeile, auch sonntags; 5 Tage vorher nur bei Partnerin/Partner und Kindern (Geschenk), nie am Vortag.
  * Steht das Geburtsjahr in Klammern im Namen („Geburtstag Mama (1971)“), nennt die Zeile das neue Alter.
+ * Geburtstag der Partnerin und Hochzeitstag (Inhaber 09.12.): zusaetzlich 30 Tage vorher, Zeit fuer etwas Besonderes.
  *
  * Feuerwand (Regel aus den Gemini-Runden): Die Daten liegen nur in $TP_PRIVAT_DIR/sekretaer/privat/ (700/600). Nie in
  * Freigabe-Liste, Control Center, Werkbank, STAND.md, Auskunft oder an Mitarbeiter. Keine KI-Liebesgruesse: der Bot
@@ -42,6 +43,10 @@ const BLUMEN_WOERTER = 'blumen strauss rosen tulpen pfingstrosen lilien orchidee
 const GEBURTSTAG = /geburtstag/i;
 const PAAR = /hochzeitstag|jahrestag|kennenlerntag|valentinstag/i;
 /** Geburtstage mit Vorlauf (Geschenk noetig): Partnerin/Partner und Kinder. */
+export const FRUEH_TAGE = 30;
+const PARTNER_WORT = new RegExp(`\\b(?:${PARTNER.split(' ').join('|')})\\b`, 'i');
+/** Anlaesse mit Vorlauf von FRUEH_TAGE: Hochzeitstag und Geburtstag der Partnerin/des Partners. */
+const fruehVorlauf = name => /hochzeitstag/i.test(name) || (GEBURTSTAG.test(name) && PARTNER_WORT.test(name));
 const MIT_VORLAUF = new RegExp(`\\b(?:${PARTNER.split(' ').join('|')}|tochter|sohn|kind|kinder)\\b`, 'i');
 const WOCHENTAG = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const WOCHENTAG_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -205,8 +210,9 @@ export function fuehrePrivatAus(privat, b, { jetzt = new Date() } = {}) {
       if (alt) { alt.tag = b.tag; alt.monat = b.monat; }
       else d.anlaesse.push({ nr: naechsteNr(d.anlaesse), name, tag: b.tag, monat: b.monat });
       const n = naechstesVorkommen({ tag: b.tag, monat: b.monat }, jetzt);
-      const wannMelden = !GEBURTSTAG.test(name) ? `${VORLAUF_TAGE} Tage und einen Tag vorher`
-        : MIT_VORLAUF.test(name) ? `${VORLAUF_TAGE} Tage vorher und am Tag selbst` : 'am Tag selbst';
+      const frueh = fruehVorlauf(name) ? `${FRUEH_TAGE} Tage, ` : '';
+      const wannMelden = !GEBURTSTAG.test(name) ? `${frueh}${VORLAUF_TAGE} Tage und einen Tag vorher`
+        : MIT_VORLAUF.test(name) ? `${frueh}${VORLAUF_TAGE} Tage vorher und am Tag selbst` : 'am Tag selbst';
       return fertig(`Anlass gemerkt: ${name}, ${zwei(b.tag)}.${zwei(b.monat)}. (nächstes Mal in ${n.tage} Tag${n.tage === 1 ? '' : 'en'}). Ich melde mich ${wannMelden}.\nTipp: zusätzlich im Handy-Kalender eintragen – falls ich einmal ausfalle.`);
     }
     case 'anlass-loeschen': {
@@ -288,6 +294,16 @@ export async function privatTakt({ privat, senden, jetzt = new Date(), zufall = 
   for (const a of d.anlaesse) {
     const n = naechstesVorkommen(a, jetzt);
     if (n.tage <= 14) anlassBald = true;
+    if (n.tage > VORLAUF_TAGE && n.tage <= FRUEH_TAGE && !sonntag && fruehVorlauf(a.name)) {
+      const key = `${a.nr}:${ortsTag(n.datum)}:frueh`;
+      if (d.gemeldet[key]) continue;
+      const paar = PAAR.test(a.name) ? ` ${PARTNER}` : '';
+      const ideen = passend(d, `${a.name}${paar} ${BLUMEN_WOERTER}`).slice(0, 4);
+      nachrichten.push([`In ${n.tage} Tagen: ${a.name.replace(/\s*\(\d{4}\)/, '')} (${datumKurz(n.datum)}). Noch genug Zeit für etwas Besonderes – Geschenk, Tisch oder Ausflug.`,
+        ...(ideen.length ? ['Gemerkt:', ...ideen.map(e => `· ${e.text}`)] : [])].join('\n'));
+      merke.push(key);
+      continue;
+    }
     if (GEBURTSTAG.test(a.name)) {
       const fenster = n.tage === 0 ? 'heute' : n.tage <= VORLAUF_TAGE && n.tage > 1 && MIT_VORLAUF.test(a.name) && !sonntag ? 'vorher' : null;
       if (!fenster) continue;
