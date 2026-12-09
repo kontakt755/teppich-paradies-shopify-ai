@@ -142,6 +142,7 @@ Aktionen und Streichpreise bei Teppichboden, Preisstufen der gekettelten Fußlei
 
 Claude führt und arbeitet standardmäßig allein; Codex prüft vor kritischen Merges oder setzt per `ki:frag -- umsetzen` in eigener Kopie um; höchstens drei Review-Runden je PR; bei erschöpftem Kontingent (Exit 3) Stand sichern. Vollständige Regeln (gelten auch für Codex): `.claude/skills/codex/SKILL.md`, Abschnitt „Zusammenarbeit Claude und Codex“.
 
+- **Codex als eigenständiger Arbeiter (Benutzer 2026-12-09):** Arbeitet der Benutzer direkt in Codex (App oder CLI), hat Codex dieselben Rechte wie Claude: Control Center abhaken und bestellen, Bestellmails vorbereiten, eigene PRs mergen und ausrollen – mit denselben Grenzen aus dieser Datei. Einrichtung: `~/.codex/config.toml` (`approval_policy = "never"`, `sandbox_mode = "danger-full-access"`) und `~/.codex/AGENTS.md`.
 - **Parallel nur getrennt:** parallele Agenten sind erlaubt, wenn jeder Teil eine eigene Arbeitskopie und keine gemeinsamen Dateien hat. Agent-Teams (Agenten, die sich während der Arbeit abstimmen) nur mit Freigabe des Benutzers.
 - **Ausgangsstand zuerst:** vor der ersten Änderung `git status` festhalten. Was dort schon geändert ist, stammt von anderen Sitzungen — erhalten, nicht überschreiben, nicht als eigene Arbeit ausgeben.
 - **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): Skill `completion-gate`.
