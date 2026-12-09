@@ -140,6 +140,23 @@ export function avisTerminNah(beleg) {
 }
 
 const gleich = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const nummernTeile = x => String(x ?? '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+
+/**
+ * Passt eine Belegzeile zur Position? Verglichen wird die ganze Herstellernummer mit dem Ende unserer SKU hinter
+ * einem Trenner, mindestens vier Zeichen ("3792/29" passt nicht zu "X-3792-297").
+ */
+export function zeilePasstZurSku(zeile, p) {
+  const a = nummernTeile(zeile?.artikel), sku = nummernTeile(p?.sku);
+  if (!a.length || a.join('').length < 4 || sku.length < a.length) return false;
+  return a.every((t, i) => t === sku[sku.length - a.length + i]);
+}
+
+/** Die eine Belegzeile zur Position - nur wenn genau eine passt und sie zu keiner anderen Ware passt; sonst null. */
+export function eindeutigeZeile(zeilen, p, ware) {
+  const treffer = (zeilen || []).filter(z => zeilePasstZurSku(z, p));
+  return treffer.length === 1 && (ware || []).filter(x => zeilePasstZurSku(treffer[0], x)).length === 1 ? treffer[0] : null;
+}
 const STUECK = /^(st|stk|stck|stueck|pce|pcs|ea)$/i;
 const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
 
@@ -248,7 +265,11 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       if (zeilen) {
         // Eine Belegzeile darf nicht fuer zwei Positionen derselben Artikelnummer herhalten (Codex-Review #2620).
         if (p.sku && positionen.filter(x => gleich(x.sku) === gleich(p.sku)).length > 1) { halt('mehrere Positionen tragen dieselbe Artikelnummer'); continue; }
-        const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) : null;
+        // AB: Hersteller schreiben ihre eigene Artikelnummer ("3792/297"), unsere SKU endet darauf ("X-3792-297").
+        // "Bestellt laut AB" (lib/beleg-bestellt.mjs) bucht ueber diesen Abgleich - dann muss auch "AB da" an der
+        // Position stehen (Luecke aus #2889). Nur wenn eindeutig in beide Richtungen, und nur fuer die AB:
+        // Rechnung und Versandmeldung loesen Versandbuchungen aus und bleiben bei der vollen Artikelnummer.
+        const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) || (art === 'ab' ? eindeutigeZeile(zeilen, p, k.positionen.filter(x => x.lieferant === von && !x.istMuster && !x.eigenleistung)) : null) : null;
         if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
         if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
         menge = Number.isFinite(z.menge) ? z.menge : null;

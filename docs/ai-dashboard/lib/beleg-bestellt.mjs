@@ -1,4 +1,4 @@
-import { teilHinweis, tagKurz } from './belegvermerke.mjs';
+import { teilHinweis, tagKurz, eindeutigeZeile } from './belegvermerke.mjs';
 import { nummernSchluessel } from './lieferbelege.mjs';
 import { lieferwegVon } from './lieferweg.mjs';
 /**
@@ -17,18 +17,6 @@ import { lieferwegVon } from './lieferweg.mjs';
 const FEST = ['sicher', 'bestaetigt'];
 const AUTOMATIK = ['musterautomatik', 'bestellassistent'];
 const vonWem = b => b.entscheidung?.lieferant || b.lieferant || null;
-const teile = x => String(x ?? '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
-
-/**
- * Passt eine Belegzeile zur Position? Hersteller schreiben ihre eigene Artikelnummer ("3792/297"), unsere SKU
- * enthaelt sie meist am Ende ("X-3792-297"). Verglichen wird die ganze Nummer hinter einem Trenner, mindestens vier Zeichen.
- */
-function zeilePasst(zeile, p) {
-  const a = teile(zeile?.artikel), s = teile(p?.sku);
-  if (!a.length || a.join('').length < 4 || s.length < a.length) return false;
-  return a.every((t, i) => t === s[s.length - a.length + i]);
-}
-
 /**
  * Welche offenen Positionen darf der Dienst laut AB als "bestellt" buchen?
  * Nur: AB sicher zugeordnet (Stufe sicher/bestaetigt) zu genau EINER Bestellung, Absender ist Lieferant dieser
@@ -99,9 +87,9 @@ export function planeAbBestellt({ belege = [], kandidaten = [] } = {}) {
       // "Zurueck auf offen" nach dieser AB ist die Ruecknahme (oder eine neue Runde): diese AB bucht nicht noch einmal.
       if (e?.zurueckGesetztAm && Date.parse(b.datum) <= Date.parse(e.zurueckGesetztAm)) { halt('nach dieser AB auf offen zurückgesetzt'); continue; }
       if (zeilen) {
-        const treffer = zeilen.filter(z => zeilePasst(z, p));
-        // Eindeutig in beide Richtungen: genau eine Zeile fuer die Position, und die Zeile passt zu keiner anderen Ware.
-        if (treffer.length !== 1 || ware.filter(x => zeilePasst(treffer[0], x)).length !== 1) { halt('Position steht nicht eindeutig auf der AB'); continue; }
+        // Eindeutig in beide Richtungen: genau eine Zeile fuer die Position, und die Zeile passt zu keiner anderen Ware
+        // (derselbe Abgleich wie beim Vermerk "AB da", lib/belegvermerke.mjs).
+        if (!eindeutigeZeile(zeilen, p, ware)) { halt('Position steht nicht eindeutig auf der AB'); continue; }
       }
       schon.add(`${k.orderId}|${p.lineItemId}`);
       buchen.push({ orderId: k.orderId, lineItemId: p.lineItemId, belegId: b.id, datum: b.datum,
