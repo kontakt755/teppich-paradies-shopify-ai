@@ -36,6 +36,8 @@ export const EIGENSCHAFTEN_FELDER = Object.freeze([
   { key: 'marke', label: 'marke', displayField: 'name' },
   // Hoehenkategorie (Kurz-/Mittel-/Hochflor), Klartext-Metafeld; die eBay-Titel lesen sie.
   { key: 'florklasse', label: 'florklasse', displayField: 'value' },
+  // Gesamtgewicht je m² (Text "1403 g/m²"), Quelle Lieferantenseite: Packhilfe und GEL-Vorbereitung lesen es.
+  { key: 'gesamtgewicht', label: 'gesamtgewicht', displayField: 'value' },
 ]);
 
 // einkauf.* Varianten-Metafelder -> Schluessel im Einkaufsblock der Variante.
