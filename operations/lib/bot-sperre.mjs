@@ -100,8 +100,20 @@ export async function mitStorefrontSperre(arbeit, {
       if (e.code !== 'EEXIST') throw e;
     }
     if (veraltet(datei, { veraltetMs, jetzt })) {
-      // Uebernahme: nur eine Sitzung gewinnt das Umbenennen/Loeschen, die anderen laufen in EEXIST.
-      try { fs.rmSync(datei, { force: true }); } catch { /* naechster Versuch */ }
+      // Uebernahme atomar: die verwaiste Datei auf einen eindeutigen Namen umbenennen. rename gelingt
+      // nur einem Prozess; ein zweiter findet die Datei nicht mehr (ENOENT) und loescht nie die frisch
+      // erworbene Sperre des ersten. Danach pruefen wir, ob wir wirklich die alte erwischt haben.
+      const beute = `${datei}.${process.pid}.${Math.random().toString(36).slice(2)}.alt`;
+      try {
+        fs.renameSync(datei, beute);
+        if (veraltet(beute, { veraltetMs, jetzt })) {
+          fs.rmSync(beute, { force: true });
+        } else {
+          // Zwischenzeitlich hatte ein anderer die Sperre neu erworben und wir haben sie erwischt: zurueck.
+          try { fs.linkSync(beute, datei); } catch { /* schon wieder neu vergeben */ }
+          fs.rmSync(beute, { force: true });
+        }
+      } catch { /* naechster Versuch */ }
       continue;
     }
     if (jetzt() - start >= zeitlimitMs) {

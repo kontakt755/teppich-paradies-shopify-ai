@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pruefe, seitenBefunde, preisBefunde, PFLICHTSEITEN, LANGSAM_MS, stoerungSeit, verlaufEintrag } from '../lib/shopwache.mjs';
+import { pruefe, seitenBefunde, preisBefunde, PFLICHTSEITEN, LANGSAM_MS, stoerungSeit, stoerungErhalten, verlaufEintrag } from '../lib/shopwache.mjs';
 import { ergebnisAblegen } from '../scripts/shopwache.mjs';
 import { mitZeitstempel } from '../lib/zeitstempel.mjs';
 
@@ -219,4 +219,38 @@ test('Bot-Pruefung beginnt keine Stoerung und beendet keine; echte Befunde bleib
   assert.equal(ende.art, 'ende');
   // gesperrt -> rot: Stoerung beginnt jetzt
   assert.equal(stoerungSeit(gesperrt, { ampel: 'rot', geprueftAm: 'T3' }), 'T3');
+});
+
+test('Bot-Antwort nach langsamem Abruf: kein zweiter Abruf, keine Nachmessung', async (t) => {
+  let uhr = 0;
+  t.mock.method(Date, 'now', () => uhr);
+  const urls = [];
+  const holen = async (url) => { urls.push(url); uhr += LANGSAM_MS + 2000; return { status: 403, headers: new Headers({ 'cf-mitigated': 'challenge' }), text: async () => BOT_HTML }; };
+  const r = await pruefe(holen, { basis: 'https://shop.example', jetzt: JETZT });
+  assert.equal(urls.length, 1);
+  assert.equal(r.ampel, 'gesperrt');
+  assert.ok(!r.befunde.some((b) => /laedt langsam/.test(b.titel)));
+});
+
+test('rot -> gesperrt: letzter bestaetigter Befund samt Schweregrad bleibt, Nachpruefung separat', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wache-'));
+  const ziel = path.join(dir, 'status.json');
+  const rot = { ampel: 'rot', geprueftAm: 'T1', kritisch: 1, warnungen: 0, gesperrt: 0, seiten: [], befunde: [{ art: 'kritisch', titel: 'Warenkorb nicht erreichbar', text: 'x' }] };
+  ergebnisAblegen(ziel, rot);
+  const sperre = () => ({ ampel: 'gesperrt', geprueftAm: 'T2', kritisch: 0, warnungen: 0, gesperrt: 1, seiten: [], befunde: [{ art: 'gesperrt', titel: 'Startseite: Bot-Prüfung von Shopify, später nochmal', text: 'y' }] });
+  ergebnisAblegen(ziel, sperre());
+  let stand = JSON.parse(fs.readFileSync(ziel, 'utf8'));
+  assert.equal(stand.nachpruefungBlockiert, true);
+  assert.equal(stand.stoerungSeit, 'T1');
+  assert.deepEqual(stand.befunde.map((b) => [b.art, !!b.unbestaetigt]), [['kritisch', true], ['gesperrt', false]]);
+  assert.equal(stand.befunde[0].bestaetigtAm, 'T1');
+  // zweite gesperrte Stunde: Befund bleibt, urspruenglicher Stand bleibt
+  ergebnisAblegen(ziel, { ...sperre(), geprueftAm: 'T3' });
+  stand = JSON.parse(fs.readFileSync(ziel, 'utf8'));
+  assert.equal(stand.befunde.filter((b) => b.art === 'kritisch').length, 1);
+  assert.equal(stand.befunde[0].bestaetigtAm, 'T1');
+  // gruen beendet die Stoerung
+  const wechsel = ergebnisAblegen(ziel, { ampel: 'gruen', geprueftAm: 'T4', kritisch: 0, warnungen: 0, gesperrt: 0, seiten: [], befunde: [] });
+  assert.equal(wechsel.art, 'ende');
+  assert.equal(stoerungErhalten(null, { ampel: 'gruen', befunde: [] }).befunde.length, 0);
 });

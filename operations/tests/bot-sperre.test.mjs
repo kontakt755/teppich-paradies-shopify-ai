@@ -70,3 +70,31 @@ test('Sperre: Fehler in der Arbeit geben die Sperre frei', async () => {
   await assert.rejects(mitStorefrontSperre(async () => { throw new Error('kaputt'); }, { datei }), /kaputt/);
   assert.equal(fs.existsSync(datei), false);
 });
+
+test('Sperre: mehrere Prozesse uebernehmen dieselbe verwaiste Sperre, nie laufen zwei gleichzeitig', async () => {
+  const dir = tmp();
+  const datei = path.join(dir, 'storefront.lock');
+  fs.writeFileSync(datei, JSON.stringify({ pid: 2 ** 22 + 12345, seit: Date.now() }));
+  const lib = new URL('../lib/bot-sperre.mjs', import.meta.url).href;
+  const kind = `
+    import fs from 'node:fs';
+    import { mitStorefrontSperre } from ${JSON.stringify(lib)};
+    const [datei, drin, doppelt] = process.argv.slice(1);
+    await mitStorefrontSperre(async () => {
+      if (fs.existsSync(drin)) fs.appendFileSync(doppelt, 'x');
+      fs.writeFileSync(drin, '1');
+      await new Promise(r => setTimeout(r, 40));
+      fs.rmSync(drin, { force: true });
+    }, { datei, takt: 2, zeitlimitMs: 20000 });
+  `;
+  const { spawn } = await import('node:child_process');
+  const drin = path.join(dir, 'drin');
+  const doppelt = path.join(dir, 'doppelt');
+  const lauf = () => new Promise((res, rej) => {
+    const p = spawn(process.execPath, ['--input-type=module', '-e', kind, datei, drin, doppelt], { stdio: 'inherit' });
+    p.on('exit', c => (c === 0 ? res() : rej(new Error(`Exit ${c}`))));
+  });
+  await Promise.all(Array.from({ length: 8 }, lauf));
+  assert.equal(fs.existsSync(doppelt), false);
+  assert.equal(fs.existsSync(datei), false);
+});

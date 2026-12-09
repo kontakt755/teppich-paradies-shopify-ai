@@ -102,12 +102,14 @@ export async function pruefe(holen, { basis, stichproben = [], jetzt = new Date(
 
   for (const vorgabe of PFLICHTSEITEN) {
     let seite = await holeSeite(holen, `${wurzel}${vorgabe.pfad}`);
+    // Bot-Antwort sofort werten: weder Nachmessung noch ein weiterer Abruf (mehr Anfragen verlaengern die Sperre).
     // Ein langsamer Abruf ist oft nur ein kalter Shopify-Cache (Messung 09.11.:
     // warm < 0,3 s, kalt bis 3,3 s). Erst ein zweiter langsamer Abruf zaehlt.
     // shortcut: zweite Messung statt Median ueber mehrere Laeufe, bei weiter haeufigen Gelb-Laeufen auf 3 Messungen erhoehen
-    if (!seite.fehler && seite.dauerMs > LANGSAM_MS) {
+    if (!seite.botSperre && !seite.fehler && seite.dauerMs > LANGSAM_MS) {
       const nochmal = await holeSeite(holen, `${wurzel}${vorgabe.pfad}`);
-      if (!nochmal.fehler && nochmal.dauerMs < seite.dauerMs) seite = nochmal;
+      if (nochmal.botSperre) seite = nochmal;
+      else if (!nochmal.fehler && nochmal.dauerMs < seite.dauerMs) seite = nochmal;
     }
     seiten.push({ name: vorgabe.name, pfad: vorgabe.pfad, status: seite.status, dauerMs: seite.dauerMs, fehler: seite.fehler, ...(seite.botSperre ? { botSperre: true } : {}) });
     befunde.push(...seitenBefunde(seite, vorgabe));
@@ -163,6 +165,25 @@ export async function pruefe(holen, { basis, stichproben = [], jetzt = new Date(
 /** Seiten, die im Lauf nicht antworteten (Fehler oder HTTP >= 400). */
 function gestoerteSeiten(ergebnis) {
   return (ergebnis?.seiten || []).filter(s => !s.botSperre && (s.fehler || !s.status || s.status >= 400)).map(s => s.name);
+}
+
+/**
+ * Bei 'gesperrt' bleibt der letzte bestaetigte Stoerungsbefund (kritisch/warnung) samt Schweregrad
+ * in `befunde` stehen, markiert als unbestaetigt; die blockierte Nachpruefung steht separat im
+ * Befund 'gesperrt' und in `nachpruefungBlockiert`. Aendert `ergebnis` und gibt es zurueck.
+ */
+export function stoerungErhalten(vorher, ergebnis) {
+  if (ergebnis?.ampel !== 'gesperrt') return ergebnis;
+  const alt = (vorher?.befunde || []).filter(b => b.art === 'kritisch' || b.art === 'warnung');
+  if (!alt.length) return ergebnis;
+  const stand = vorher.stoerungStand || vorher.geprueftAm || null;
+  ergebnis.nachpruefungBlockiert = true;
+  ergebnis.stoerungStand = stand;
+  ergebnis.befunde = [
+    ...alt.map(b => ({ ...b, unbestaetigt: true, bestaetigtAm: b.bestaetigtAm || stand })),
+    ...ergebnis.befunde,
+  ];
+  return ergebnis;
 }
 
 /** Beginn der laufenden Stoerung: vom Vorlauf uebernommen oder jetzt; bei gruen null. */

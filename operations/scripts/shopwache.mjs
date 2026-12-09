@@ -26,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mitStorefrontSperre } from '../lib/bot-sperre.mjs';
-import { pruefe, stoerungSeit, verlaufEintrag } from '../lib/shopwache.mjs';
+import { pruefe, stoerungSeit, stoerungErhalten, verlaufEintrag } from '../lib/shopwache.mjs';
 import { speicherStand, speicherText, speicherMelden } from '../lib/speicher.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
 import { mitZeitstempel } from '../lib/zeitstempel.mjs';
@@ -96,6 +96,7 @@ export function ergebnisAblegen(ziel, ergebnis) {
   let vorher = null;
   try { vorher = JSON.parse(fs.readFileSync(ziel, 'utf8')); } catch { vorher = null; }
   ergebnis.stoerungSeit = stoerungSeit(vorher, ergebnis);
+  stoerungErhalten(vorher, ergebnis);
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   // tmp + rename: bei voller Platte (ENOSPC) bleibt der alte Stand samt stoerungSeit stehen statt einer
   // leeren Datei, und das Control Center liest nie eine halb geschriebene.
