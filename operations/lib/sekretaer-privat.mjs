@@ -12,6 +12,7 @@
  *                                           Werktag auf die Bestaetigung (sekretaer-warten.mjs)
  *   „Blumen ohne Anlass aus|an“             die gelegentliche Anregung ohne Anlass
  *
+ * Ohne Florist (Inhaber 09.12.: „ich gehe vor Ort in Oranienburg Blumen kaufen“) erinnert der Bot nur ans Besorgen.
  * Takt (einmal taeglich, Mo-Sa 9-18 Uhr): 5 Tage und 1 Tag vor einem Anlass eine Nachricht mit den gemerkten Ideen;
  * ohne Anlass hoechstens alle 5-7 Wochen eine Anregung (Di-Do), nie in den 14 Tagen vor einem Anlass.
  * Geburtstage (Inhaber 08.12.: „kurze Nachricht, wer Geburtstag hat, ein Tag vorher bringt nichts“): am Tag selbst
@@ -126,7 +127,7 @@ function vortag(d) {
 const datumKurz = d => `${WOCHENTAG[d.getDay()]} ${zwei(d.getDate())}.${zwei(d.getMonth() + 1)}.`;
 
 function floristText(d) {
-  if (!d.florist?.adresse) return 'Florist: noch keiner hinterlegt („Florist: Name name@beispiel.de“).';
+  if (!d.florist?.adresse) return 'Blumen: kaufst du selbst vor Ort, ich erinnere rechtzeitig. (Florist per Mail: „Florist: Name name@…“)';
   return `Florist: ${d.florist.name || empfaengerAnzeige(null, d.florist.adresse)}${d.wunsch ? ` · Wunsch: ${d.wunsch}` : ''}`;
 }
 
@@ -239,7 +240,7 @@ export function fuehrePrivatAus(privat, b, { jetzt = new Date() } = {}) {
       return fertig(b.an ? 'Gut, ab und zu erinnere ich an Blumen ohne Anlass.' : 'Gut, keine Blumen-Anregung mehr ohne Anlass. Anlässe melde ich weiter.');
     }
     case 'blumen': {
-      if (!d.florist?.adresse) return { text: 'Ich kenne noch keinen Floristen. Einmal: „Florist: Name name@beispiel.de“ – dann bereite ich die Vorbestellung vor.' };
+      if (!d.florist?.adresse) return { text: 'Kein Florist hinterlegt – Blumen kaufst du selbst vor Ort. Ich erinnere dich vor jedem Anlass. (Vorbestellen per Mail geht mit „Florist: Name name@…“.)' };
       const wann = abholzeit(b.zeit, jetzt);
       if (!wann || wann <= jetzt) return { text: 'Die Abholzeit verstehe ich nicht. Z. B. „Blumen Freitag 17 Uhr“ oder „Blumen morgen 17:30“.' };
       const { betreff, text } = floristMail(d, wann);
@@ -330,7 +331,7 @@ export async function privatTakt({ privat, senden, jetzt = new Date(), zufall = 
     nachrichten.push([
       `${wann}: ${a.name} (${datumKurz(n.datum)}).`,
       ...(ideen.length ? ['Gemerkt:', ...ideen.map(e => `· ${e.text}`)] : []),
-      d.florist?.adresse ? `Blumen vorbestellen: „Blumen ${n.tage <= 1 ? 'heute 17 Uhr' : `${vortag(n.datum)} 17 Uhr`}“ – ich zeige dir die Mail vorher.` : 'Für eine Vorbestellung einmal den Floristen hinterlegen: „Florist: Name name@beispiel.de“.',
+      d.florist?.adresse ? `Blumen vorbestellen: „Blumen ${n.tage <= 1 ? 'heute 17 Uhr' : `${vortag(n.datum)} 17 Uhr`}“ – ich zeige dir die Mail vorher.` : `Blumen besorgen: ${n.tage <= 1 ? 'heute' : `am ${vortag(n.datum)} oder früher`}.`,
     ].join('\n'));
     merke.push(key);
   }
