@@ -1181,6 +1181,9 @@
       {%- comment -%} Geduld-Hinweis, voruebergehend und abschaltbar (TP Versand, snippets/tp-muster-hinweis); auf Rollenware ist tp-muster-cta abgeschaltet {%- endcomment -%}
       {%- render 'tp-muster-hinweis', kontext: 'produkt' -%}
     </div>
+  {%- else -%}
+    {%- comment -%} Bodenbelag bewusst ohne Muster (Tag ohne-muster): Satz an der Stelle des Knopfs (w-582); das Snippet entscheidet selbst {%- endcomment -%}
+    {%- render 'tp-kein-muster', product: product -%}
   {%- endif -%}
 
   {%- comment -%}

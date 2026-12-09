@@ -192,6 +192,9 @@
       color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.72);
     }
   </style>
+{%- else -%}
+  {%- comment -%} Bodenbelag bewusst ohne Muster: Satz an der Stelle des Knopfs (w-582) {%- endcomment -%}
+  {%- unless product.gift_card? -%}{%- render 'tp-kein-muster', product: product -%}{%- endunless -%}
 {%- endif -%}
 
 {% stylesheet %}

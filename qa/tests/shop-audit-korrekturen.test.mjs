@@ -20,6 +20,7 @@ const engine = new Liquid({ templates: {
   'tp-muster-satz': '',
   'tp-zahlung-abholung': '',
   'tp-kontakt-knoepfe': '',
+  'tp-kein-muster': liquidSource('snippets/tp-kein-muster.liquid'),
 } });
 engine.registerFilter('divided_by', (a, b) => Math.floor(Number(a) / Number(b)));
 const leisten = liquidSource('blocks/tp-leisten-paket-hinweis.liquid');
@@ -95,7 +96,11 @@ test('Bestehende andere Muster- und Anfragewege bleiben unveraendert oder gesper
     assert.equal(musterLink(html).searchParams.has('farbe'), false, type);
     assert.doesNotMatch(html, /data-tp-ek-muster=/);
   }
+  // ohne Muster: kein Musterweg; Teppich nach Mass ist kein Bodenbelag, also auch kein Hinweissatz (w-582)
   assert.doesNotMatch(await musterHtml({ tags: ['ohne-muster'] }), /<a /);
+  const kv = await musterHtml({ type: 'Klickvinyl', tags: ['ohne-muster'] });
+  assert.doesNotMatch(kv, /pages\/(muster|kontakt)/);
+  assert.match(kv, /Für diesen Boden gibt es leider kein Muster – gern beraten wir Sie <a href="tel:/);
   assert.doesNotMatch(await musterHtml({ gift_card: true, 'gift_card?': true }), /<a /);
 });
 
