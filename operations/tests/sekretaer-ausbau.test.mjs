@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { merkeVerlauf, leseVerlauf, verlaufFuerFrage, nachGesendet, merkeZugestellt, gesendetSeit, alterVerlaufWeg, auswertung, verlaufDir } from '../lib/sekretaer-verlauf.mjs';
-import { erkenneKurz, merkeAngebot, loeseKurz, angebotPfad, merkeStoerung, ungestoert, kurzGesund } from '../lib/sekretaer-kurzantwort.mjs';
+import { erkenneKurz, merkeAngebot, loeseKurz, angebotPfad, merkeStoerung, ungestoert, kurzGesund, merkePing, pingFrisch } from '../lib/sekretaer-kurzantwort.mjs';
 import { legeVorschlagAn, entscheidungenDir } from '../lib/sekretaer-mail.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 import { merkeNachliefern, nachliefernTakt, offeneNachlieferungen } from '../lib/sekretaer-nachliefern.mjs';
@@ -133,6 +133,22 @@ test('Kurzantwort: Störung sperrt 30 Minuten; eine kurz VOR der Vorschau gestar
   assert.equal(kurzGesund(privat, JETZT), false);
   assert.equal(merkeAngebot(privat, { art: 'mail', nr: 3, id: 'abcd1234' }, JETZT), false);
   assert.equal(ungestoert(privat, new Date(JETZT.getTime() + 21 * 60_000)), true);
+  // Herzschlag eingerichtet: ohne frischen Ping keine Kurzantwort.
+  const ph = privatOrdner();
+  schreibeAuskunft(ph, auskunft(JETZT));
+  fs.writeFileSync(path.join(ph, 'sekretaer', 'herzschlag-zugang.json'), '{}');
+  assert.equal(pingFrisch(ph, JETZT), false);
+  assert.equal(kurzGesund(ph, JETZT), false);
+  merkePing(ph, vor(6));
+  assert.equal(kurzGesund(ph, JETZT), true);
+  assert.equal(kurzGesund(ph, new Date(JETZT.getTime() + 10 * 60_000)), false, 'Ping 16 Minuten alt');
+  // Unklare Sendung (nie bestätigt) 5 Minuten vor der Vorschau: zählt weiter mit.
+  const pu = privatOrdner();
+  nachGesendet(pu, { text: 'unklar', jetzt: vor(10) });
+  const eig = nachGesendet(pu, { text: 'Vorschau', jetzt: vor(5) });
+  merkeZugestellt(pu, eig, vor(5));
+  merkeAngebot(pu, { art: 'mail', nr: 3, id: 'abcd1234', start: vor(5), teile: 1 }, vor(5), { gesund: true });
+  assert.equal(loeseKurz(pu, 'ja', { jetzt: JETZT, gesund: true, gesendetSeit: (s, o) => gesendetSeit(pu, s, JETZT, o) }).art, 'hinweis');
   // Sendung 10 Sekunden vor Beginn der Vorschau: könnte nach ihr angekommen sein -> Hinweis statt Freigabe.
   const p2 = privatOrdner();
   nachGesendet(p2, { text: 'Erinnerung', jetzt: new Date(vor(5).getTime() - 10_000) });

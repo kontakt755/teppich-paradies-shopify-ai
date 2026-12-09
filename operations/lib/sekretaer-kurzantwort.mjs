@@ -29,7 +29,7 @@
  *   der aktuellen Bestellmail und zeigt bei Abweichung die neue Fassung, statt zu bestellen.
  * - Nur solange der Dashboard-Dienst lebt und der Abholer in den letzten 30 Minuten keine Stoerung gesehen hat
  *   (`kurzGesund`), beim Zeigen und beim „ja“ - der externe Herzschlag-Waechter sendet am Verlauf vorbei.
- * - Gezaehlt wird ab 25 Sekunden VOR dem Sendebeginn: eine kurz davor gestartete Sendung kann spaeter ankommen.
+ * - Mitgezaehlt wird jede Sendung der 15 Minuten VOR dem Sendebeginn, die Telegram bis dahin nicht bestaetigt hatte.
  * - Der Vermerk gilt einmal: Verbraucht wird er durch atomares Umbenennen - zwei Prozesse koennen ihn nie beide nutzen.
  */
 
@@ -45,8 +45,12 @@ import { leseAuskunft } from './sekretaer-auskunft.mjs';
 export const DASHBOARD_FRISCH_MIN = 4;
 /** Nach einer Stoerung (Abholer stand, Dashboard stand) gibt es so lange keine Kurzantwort. */
 export const STOERUNG_SPERRE_MIN = 30;
-/** Vor dem Sendebeginn einer Vorschau zaehlt so viel mit: eine kurz davor gestartete Sendung kann noch danach ankommen. */
-export const VORLAUF_SEK = 25;
+/**
+ * Vor dem Sendebeginn einer Vorschau zaehlt so viel mit - aber nur Sendungen, die Telegram bis dahin NICHT bestaetigt
+ * hatte: eine unklare Sendung (Zeitlimit) kann spaeter doch ankommen (Codex-Review #2874, Runde 3). Laenger als die
+ * Gueltigkeit des Vermerks, also praktisch: solange etwas unklar ist, gibt es keine Kurzantwort.
+ */
+export const VORLAUF_SEK = 900;
 export const stoerungPfad = privat => path.join(privat, 'sekretaer', 'kurz-stoerung.json');
 
 /**
@@ -74,8 +78,32 @@ export function ungestoert(privat, jetzt = new Date()) {
   } catch { return false; }
 }
 
-/** Alles in Ordnung fuer eine Kurzantwort: Dashboard lebt und zuletzt keine Stoerung. */
-export const kurzGesund = (privat, jetzt = new Date()) => dashboardLebt(privat, jetzt) && ungestoert(privat, jetzt);
+export const pingPfad = privat => path.join(privat, 'sekretaer', 'kurz-ping.json');
+export const PING_FRISCH_MIN = 12;
+/** Der lokale Herzschlag (operations/scripts/herzschlag.mjs, alle 5 Minuten) vermerkt jeden angenommenen Ping. */
+export function merkePing(privat, jetzt = new Date()) {
+  try {
+    const datei = pingPfad(privat);
+    fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+    const temp = `${datei}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, `${JSON.stringify({ zeit: new Date(jetzt).toISOString() })}\n`, { mode: 0o600 });
+    fs.renameSync(temp, datei);
+  } catch { /* dann gilt der Ping als alt */ }
+}
+/**
+ * Ist der Herzschlag eingerichtet (herzschlag-zugang.json), muss der letzte angenommene Ping frisch sein: Bleiben nur
+ * die Pings aus, meldet der Waechter einen Ausfall, obwohl hier alles laeuft (Codex-Review #2874, Runde 3).
+ */
+export function pingFrisch(privat, jetzt = new Date()) {
+  if (!fs.existsSync(path.join(privat, 'sekretaer', 'herzschlag-zugang.json'))) return true;
+  try {
+    const alter = new Date(jetzt).getTime() - Date.parse(JSON.parse(fs.readFileSync(pingPfad(privat), 'utf8')).zeit);
+    return alter >= -60_000 && alter <= PING_FRISCH_MIN * 60_000;
+  } catch { return false; }
+}
+
+/** Alles in Ordnung fuer eine Kurzantwort: Dashboard lebt, Herzschlag kommt an, zuletzt keine Stoerung. */
+export const kurzGesund = (privat, jetzt = new Date()) => dashboardLebt(privat, jetzt) && pingFrisch(privat, jetzt) && ungestoert(privat, jetzt);
 export function dashboardLebt(privat, jetzt = new Date()) {
   try {
     const a = leseAuskunft(privat);
