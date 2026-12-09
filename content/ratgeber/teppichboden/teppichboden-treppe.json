@@ -1,0 +1,82 @@
+{
+  "id": "RAT-TB-032",
+  "handle": "teppichboden-treppe",
+  "title": "Teppichboden auf der Treppe: Machart, Treppeneignung und Kantenprofile",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Teppichboden eignet sich für die Treppe?",
+  "begriff": "teppichboden treppe",
+  "nebenfragen": [
+    "Velours oder Schlinge auf der Treppe?",
+    "Welches Stufenkantenprofil brauche ich?",
+    "Wie viel Teppichboden brauche ich je Stufe?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "laeufer-nach-mass-flur-treppe",
+    "teppichboden-verlegen-lose-fixieren-oder-kleben",
+    "teppichboden-verlegen-kosten-pro-m2"
+  ],
+  "naechster_schritt": "teppichboden-verlegen-lose-fixieren-oder-kleben",
+  "lexikon": [
+    "nutzungsklasse",
+    "velours",
+    "schlinge",
+    "fixierung"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Treppeneignung (Tretradtest EN 1963, Zuschnitt auf der Treppe)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/glossar-a-z/treppeneignung-49855"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Zubehör von textilen Belägen (Treppenkantenprofile)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/textile-bodenbelaege/zubehoer-von-textilen-belaegen-960963"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Zusatzeignungen von textilen Belägen (Treppeneignung)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/textile-bodenbelaege/zusatzeignungen-von-textilen-belaegen-151640"
+    },
+    {
+      "art": "herstellerangabe",
+      "titel": "Verlegeanleitung des Herstellers (Klebstoff, Untergrund, Verlegeart)",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-09",
+    "grund": "Normen und Sortiment aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Treppengeeigneter Teppichboden, Velours oder Schlinge, Stufenkantenprofile und grobe Mengenrechnung je Stufe im Überblick.",
+  "seo": {
+    "title": "Teppichboden auf der Treppe: Wahl und Profile",
+    "description": "Teppichboden auf der Treppe: welche Machart und Treppeneignung passt, welche Stufenkantenprofile es gibt und wie Sie den Bedarf je Stufe grob rechnen."
+  },
+  "metafields": {
+    "kurzantwort": "Für die Treppe eignet sich ein dichter Teppichboden, der laut Datenblatt als treppengeeignet gekennzeichnet ist, am besten Velours statt grober Schlinge. Die Eignung prüft der Tretradtest nach EN 1963. Die Stufenkante schützt ein Profil: einschenklig bei Belag nur auf dem Tritt, doppelschenklig bei Tritt und Setzstufe.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-kleber-fixierung",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
