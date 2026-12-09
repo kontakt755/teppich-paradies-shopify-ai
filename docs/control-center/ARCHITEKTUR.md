@@ -2697,9 +2697,30 @@ verwirft das vorige Prüfergebnis sofort.
 Seitenmaße, vollständige Inlandsadresse, vorhandene Zuordnungen und bewusste Bestätigung des
 lokalen Bestands inklusive Direktversand-Prüfung. Ohne gemeinsamen Gepackt-Status bleibt die
 Prüfung offen. Kein Schätzen aus der Musteranzahl, kein automatischer Wechsel auf Maxibrief.
-Der geprüfte Preis-/Formatstand gilt bis 31.12.2026; danach fordert die Vorschau eine neue
-Prüfung statt eine veraltete Eignung zu bestätigen. Eine passende Vorschau bedeutet weder
-Portokauf noch Versandfreigabe oder tatsächliche Einlieferung.
+Eine passende Vorschau bedeutet weder Portokauf noch Versandfreigabe oder tatsächliche Einlieferung.
+
+**Marke nach Datum (09.12.2026, #2876).** Die Tarife stehen als Konfiguration `PORTO_TARIFE` in
+`lib/muster-grossbrief.mjs` (Browser und Server; `operations/lib/muster-grossbrief.mjs` reicht sie weiter), je
+Zeitraum mit Quelle und Prüfdatum, Produkte vom günstigsten zum teuersten:
+
+| Zeitraum | Marke | bis | Preis |
+|---|---|---|---|
+| bis 31.12.2026 | Großbrief | 2 cm, 500 g | 1,80 € |
+| bis 31.12.2026 | Maxibrief | 5 cm, 1 kg | 2,90 € |
+| ab 01.01.2027 | Großbrief | 3 cm, 1 kg | 2,35 € |
+| ab 01.01.2027 | Warensendung | 5 cm, 1 kg | 3,10 € |
+| ab 01.01.2027 | Maxibrief (38,1 × 30,5 cm) | 3 cm, 2 kg | 5,00 € |
+
+Quelle: deutschepost.de/de/a/aenderungen2027.html, gelesen 09.12.2026; die Werte ab 2027 stehen dort unter
+Vorbehalt der Genehmigung durch die Bundesnetzagentur – ändert die Post sie, wird nur der Eintrag angepasst.
+Warensendung (deutschepost.de/de/w/buecherundwarensendung.html): Warenproben und Muster sind ausdrücklich
+zugelassen, Briefmarken ebenso; über der Adresse steht „Warensendung“, keine briefliche Mitteilung (Rechnung
+oder Lieferschein sind erlaubt), keine Sendungsverfolgung, Regellaufzeit 4 Werktage. `portoWahl(messung,
+{ heute })` nimmt die günstigste Marke, in die der **gemessene** Umschlag passt; ohne vollständige Messung gibt
+es keine Aussage, die Packstation zeigt dann die Faustregel des Tages (`portoRegel`). Nie aus der Musteranzahl
+geschätzt, kein Portokauf (Internetmarke bleibt aus, Inhaber 04.11.2026). Der Dialog heißt „Umschlag wiegen und
+messen“ und ist erreichbar, sobald alle Muster abgehakt sind (Schritt 3) – nicht erst nach „Gepackt“, das seit
+Abschnitt 32 sofort verschickt.
 
 ## Bestellungen und Packstation priorisieren (#1604, 22.10.2026)
 
@@ -3397,6 +3418,19 @@ Hinweis oben in der Packstation, für alle Geräte, bis „Verstanden“ (`aktio
 derselbe Umschlag sauber verschickt wird. Die frühere Ablage `eingeworfen` wird beim Lesen übernommen: ein
 Vermerk mit Problem bleibt, einer ohne Problem wurde nie gebucht und erscheint als „Als eingeworfen vermerkt,
 aber nie eingetragen“. Beim nächsten Schreiben verschwindet der alte Schlüssel.
+
+**Sammelleiste „Fertig eingelegt“ (09.12.2026, #2876).** Bisher brauchte jeder Umschlag drei Handgriffe am
+Gerät (Haken, Druck, „verschickt“). In „Alle offenen“ und „Packbereit“ steht jetzt über der Liste, was fertig
+eingelegt ist (`fertigEingelegt`: jedes Muster abgehakt, nichts zu klären, keine Teilerstattung, kein gesperrtes
+Muster, kein Direktversand), je Umschlag mit Kästchen (Standard: gewählt) und der Marke. „Adressaufkleber
+drucken (n)“ druckt die Adressen der Auswahl in einem Durchgang (`nurOffen`, Muster sind schon beklebt) und
+vermerkt „vorbereitet“. „Diese n Umschläge sind verschickt…“ stellt **eine** Rückfrage mit allen Namen; erst das
+Ja bucht. Haken und Druck beweisen keinen Versand, deshalb bleibt die Bestätigung ein bewusster Klick (mit Codex
+und Gemini abgestimmt). Gebucht wird nacheinander je Umschlag über denselben Aufruf wie der Einzelknopf
+(`gepackt: true, verschicken: true`) – kein neuer Endpunkt, Prüfungen, Shopify-Versand und Versandmail je
+Bestellung unverändert. Eine sichere Ablehnung (4xx, „Nicht …“) betrifft nur diesen Umschlag; bei unklarem
+Ergebnis (Netz, 5xx) hält der Lauf an und nennt, was zu prüfen ist. Einzelknöpfe, Teilversand, Restumfang,
+Packstation-Postnummer und Restposten-Regeln bleiben, wie sie sind. Rolle „lesen“ sieht die Leiste nicht.
 
 **Reiter „Gepackt“** (`gepacktNichtVerschickt`): nur Umschläge, die gepackt und nie eingetragen wurden, älteste
 Bestellung zuerst, keine Sammelaktion. Je Umschlag im Kopf „Verschickt – Kunde informieren…“ (dieselbe

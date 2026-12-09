@@ -77,7 +77,8 @@ gebraeuchlich), Erfassen.
   „AB 14.10.“ / „LS 16.10.“ (`ART_KURZ` in `lib/lieferbelege.mjs`), die
   Spaltenkoepfe sind ausgeschrieben.
 
-- **Großbrief vorbereiten:** Gewicht und Maße je Umschlag speichern und prüfen; kauft kein Porto und bucht keinen Versand.
+- **Wiegen und messen** (bis 09.12.2026 „Großbrief vorbereiten“): Gewicht und Maße je Umschlag speichern; nennt die passende Marke des Tages, kauft kein Porto und bucht keinen Versand.
+- **Fertig eingelegt:** Sammelleiste der Packstation – Umschläge, in denen jedes Muster liegt; gemeinsam Adressaufkleber drucken und mit einer Rückfrage als verschickt bestätigen.
 
 ## Bestellungen und Packstation (22.10.2026)
 
