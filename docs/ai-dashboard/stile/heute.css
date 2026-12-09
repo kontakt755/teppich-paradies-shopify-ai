@@ -301,3 +301,6 @@ a.heute-hg-knopf { display: inline-flex; align-items: center; text-decoration: n
 .zuschnitt > .empty, .zuschnitt > .notice { margin-bottom: 18px; }
 .heute-bestellzeile .zuschnitt-weg { margin-top: 4px; color: var(--text); }
 .heute-bestellzeile .zuschnitt-weg.warn strong { color: var(--warn); }
+/* Rotdauer (09.12.2026): "seit N Tagen rot"; ab 5 Tagen als gefuellte Marke, damit Altes nicht zur Tapete wird. */
+.heute-rotdauer { margin-top: 2px; font-size: .78rem; font-weight: 650; color: var(--crit); }
+.heute-rotdauer.lang { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--crit); color: var(--surface); }

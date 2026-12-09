@@ -3025,7 +3025,7 @@ Tag neu rot ist, die Marke „neu“; solche Einträge stehen zuerst, der Titel 
 gestern“, nach Pausen „seit Freitag“). Damit fallen auch alte Aufträge auf, die erst jetzt rot wurden (offen seit
 #561). Der Browser meldet die IDs der roten To-dos per `POST /api/heute/rotstand` (write-Liste, Rolle „lesen“ 403,
 nur wenn sich die Menge ändert); `operations/lib/rotstand.mjs` vereinigt sie je Kalendertag (Berlin) in
-`$TP_PRIVAT_DIR/heute-rotstand.json` (8 Tage) und vergleicht mit dem letzten früheren Tag. Am ersten Tag ist nichts
+`$TP_PRIVAT_DIR/heute-rotstand.json` (35 Tage; die Antwort nennt je ID auch `seit` = Tage ohne Lücke rot, die Gesamtübersicht zeigt „seit N Tagen rot“, ab 5 Tagen hervorgehoben, 09.12.2026) und vergleicht mit dem letzten früheren Tag. Am ersten Tag ist nichts
 neu. Nur eine fehlende Datei gilt als leer; kaputtes JSON ist ein 500 und wird nicht überschrieben. Scheitert der
 Abruf, fehlt nur die Marke.
 

@@ -279,7 +279,7 @@ test('Server: Rolle "lesen" darf die Uebersicht sehen, aber nichts schreiben (40
     // Vortagesstand der Probleme (#2241): Schreibweg, erster Tag ohne Vergleich, Datei im Privatordner.
     const rot = await post(mona, '/api/heute/rotstand', { ids: ['test:1'] });
     assert.equal(rot.status, 200);
-    assert.deepEqual(await rot.json(), { vortag: null, neu: [] });
+    assert.deepEqual(await rot.json(), { vortag: null, neu: [], seit: { 'test:1': 0 } });
     assert.ok(fs.existsSync(path.join(dir, 'heute-rotstand.json')));
     assert.equal((await post(mona, '/api/heute/rotstand', { ids: 'kein-array' })).status, 400);
   });
