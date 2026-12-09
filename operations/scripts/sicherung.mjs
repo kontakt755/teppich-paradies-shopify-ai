@@ -72,6 +72,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
   'sekretaer/sendungswaechter.json',
+  // Angehaltene Fluffy-Auftraege mit Aussenwirkung (w-605): ohne sie gingen wartende Bestaetigungen verloren.
+  'fluffy/bestaetigen.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).

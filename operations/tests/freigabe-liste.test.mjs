@@ -565,3 +565,60 @@ test('Vertretung: übernommen und 2 Werktage ohne Haken = liegt; Sonntag zählt 
   uebernimm(privat, { nummer: n.einkauf, aktion: 'nehmen', von: 'test-inhaber', jetzt: new Date('2026-12-05T09:00:00Z') });
   assert.equal(karte(new Date('2026-12-05T10:00:00Z')).zustaendig.liegt, false);
 });
+
+// --- Fluffy-Aktionen bestaetigen (Inhaber 2026-12-09, w-605) ---
+function schreibeFluffy(privat, liste) {
+  fs.mkdirSync(path.join(privat, 'fluffy'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'fluffy', 'bestaetigen.json'), typeof liste === 'string' ? liste : JSON.stringify(liste));
+}
+const fluffyEintrag = (id, extra = {}) => ({
+  id, aktion: 'kundenmail-senden', aussenwirkung: 'Mail an Kunden', daten: { vorgang: '#1067', text: 'Ihre Ware ist da', email: 'erika@example.net', telefon: '+49 3301 123456', kontakt: 'erika@example.net' },
+  begruendung: 'Kunde fragt nach Lieferstand', angelegt: vorTagen(1), angehalten: vorTagen(1), status: 'wartet', ...extra,
+});
+
+test('Fluffy: Karte je wartendem Eintrag, ohne Mail/Telefon; Nummer stabil (Vektor gilt auch in tp-fluffy)', () => {
+  const privat = tmp();
+  schreibeFluffy(privat, [fluffyEintrag('f-1'), fluffyEintrag('f-2', { status: 'ausgefuehrt' }), fluffyEintrag('f-3', { status: 'abgelehnt' })]);
+  const { offen, fehler } = offeneFreigaben(privat, JETZT);
+  assert.deepEqual(fehler, []);
+  assert.equal(offen.length, 1);
+  const k = offen[0];
+  assert.equal(k.quelle, 'fluffy');
+  assert.equal(k.art, 'Fluffy-Aktion bestätigen');
+  assert.equal(k.nummer, freigabeNummer('fluffy', 'f-1'));
+    assert.equal(k.nummer, 'F-3a6789', 'Vektor: sha256("fluffy:f-1"), gleich in tp-fluffy');
+  assert.match(k.zusatz, /kundenmail-senden/);
+  assert.match(k.zusatz, /Mail an Kunden/);
+  assert.match(k.zusatz, /vorgang: #1067/);
+  assert.match(k.zusatz, /Grund: Kunde fragt/);
+  assert.ok(!/@|\+49|123456/.test(JSON.stringify(k)), 'keine Mail, kein Telefon auf der Karte');
+});
+
+test('Fluffy: nur Inhaber (nicht in QUELLEN_MITARBEITER); fehlende Datei leer, beschädigte ein Fehler', () => {
+  assert.ok(!QUELLEN_MITARBEITER.includes('fluffy'));
+  const privat = tmp();
+  assert.deepEqual(offeneFreigaben(privat, JETZT).offen, []);
+  assert.deepEqual(offeneFreigaben(privat, JETZT).fehler, []);
+  schreibeFluffy(privat, [fluffyEintrag('f-1')]);
+  assert.equal(offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER }).offen.length, 0, 'Mitarbeiter sieht nichts');
+  assert.throws(() => hakeAb(privat, { nummer: freigabeNummer('fluffy', 'f-1'), status: 'erledigt', quellen: QUELLEN_MITARBEITER }), FreigabeFehler, 'Mitarbeiter darf nicht abhaken');
+  schreibeFluffy(privat, '{kaputt');
+  const r = offeneFreigaben(privat, JETZT);
+  assert.equal(r.offen.length, 0);
+  assert.match(r.fehler[0], /Fluffy-Aktionen.*beschädigt/);
+  assert.equal(fs.readFileSync(path.join(privat, 'fluffy', 'bestaetigen.json'), 'utf8'), '{kaputt', 'nichts überschrieben');
+});
+
+test('Fluffy: Haken "erledigt" = ausführen, "nicht nötig" = ablehnen; beides schreibt nur den Abhak-Stand', () => {
+  const privat = tmp();
+  schreibeFluffy(privat, [fluffyEintrag('f-1'), fluffyEintrag('f-2')]);
+  const n1 = freigabeNummer('fluffy', 'f-1');
+  const n2 = freigabeNummer('fluffy', 'f-2');
+  hakeAb(privat, { nummer: n1, status: 'erledigt', von: 'Inhaber', jetzt: JETZT });
+  hakeAb(privat, { nummer: n2, status: 'nicht-noetig', von: 'Inhaber', jetzt: JETZT });
+  const stand = liesAbgehakt(privat);
+  assert.equal(stand[n1].status, 'erledigt');
+  assert.equal(stand[n2].status, 'nicht-noetig');
+  assert.equal(stand[n1].quelle, 'fluffy');
+  assert.equal(offeneFreigaben(privat, JETZT).offen.length, 0);
+});
