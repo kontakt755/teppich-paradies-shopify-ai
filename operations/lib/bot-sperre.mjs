@@ -12,6 +12,10 @@
  * 2. `mitStorefrontSperre()` - Datei-Sperre: gleichzeitig gestartete Pruefungen warten
  *    aufeinander. Mit Zeitlimit; verwaiste Sperren (Prozess tot oder zu alt) werden
  *    uebernommen. Wer das Zeitlimit reisst, laeuft ohne Sperre weiter statt zu haengen.
+ *
+ * Die Sperre ist bestmoeglich: Sie soll Haeufungen vermeiden, keine Ausschluss-Garantie geben.
+ * Ein seltenes Ueberlappen zweier Pruefungen (z. B. bei der Uebernahme einer verwaisten Sperre
+ * durch mehrere Prozesse gleichzeitig) schadet nicht - es sind nur Lesezugriffe.
  */
 
 import fs from 'node:fs';
@@ -86,6 +90,7 @@ export async function mitStorefrontSperre(arbeit, {
   jetzt = Date.now,
   schlaf = warte,
   melde = () => {},
+  dateiOp = { rename: fs.renameSync, rm: (d) => fs.rmSync(d, { force: true }) },
 } = {}) {
   fs.mkdirSync(path.dirname(datei), { recursive: true });
   const start = jetzt();
@@ -100,20 +105,15 @@ export async function mitStorefrontSperre(arbeit, {
       if (e.code !== 'EEXIST') throw e;
     }
     if (veraltet(datei, { veraltetMs, jetzt })) {
-      // Uebernahme atomar: die verwaiste Datei auf einen eindeutigen Namen umbenennen. rename gelingt
-      // nur einem Prozess; ein zweiter findet die Datei nicht mehr (ENOENT) und loescht nie die frisch
-      // erworbene Sperre des ersten. Danach pruefen wir, ob wir wirklich die alte erwischt haben.
+      // Uebernahme ohne Freigabefenster: die Datei per rename auf einen eindeutigen Namen verschieben und
+      // wegwerfen, egal was drinsteht. Es gibt keine Rücklege-Logik. Hat der rename eine inzwischen frisch
+      // erworbene Sperre erwischt, laeuft deren Halter ohne Datei weiter (seltenes Ueberlappen, harmlos);
+      // wir selbst versuchen es im naechsten Durchlauf erneut mit wx.
       const beute = `${datei}.${process.pid}.${Math.random().toString(36).slice(2)}.alt`;
       try {
-        fs.renameSync(datei, beute);
-        if (veraltet(beute, { veraltetMs, jetzt })) {
-          fs.rmSync(beute, { force: true });
-        } else {
-          // Zwischenzeitlich hatte ein anderer die Sperre neu erworben und wir haben sie erwischt: zurueck.
-          try { fs.linkSync(beute, datei); } catch { /* schon wieder neu vergeben */ }
-          fs.rmSync(beute, { force: true });
-        }
-      } catch { /* naechster Versuch */ }
+        dateiOp.rename(datei, beute);
+        dateiOp.rm(beute);
+      } catch { /* ein anderer war schneller */ }
       continue;
     }
     if (jetzt() - start >= zeitlimitMs) {

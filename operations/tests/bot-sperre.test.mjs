@@ -98,3 +98,30 @@ test('Sperre: mehrere Prozesse uebernehmen dieselbe verwaiste Sperre, nie laufen
   assert.equal(fs.existsSync(doppelt), false);
   assert.equal(fs.existsSync(datei), false);
 });
+
+test('Sperre: Drei-Prozess-Reihenfolge ohne Freigabefenster (deterministisch, kein Zurueckleger)', async () => {
+  const datei = path.join(tmp(), 'storefront.lock');
+  fs.writeFileSync(datei, JSON.stringify({ pid: 2 ** 22 + 12345, seit: Date.now() }));
+  const ops = [];
+  // Wir sind "B": haben die Sperre als verwaist erkannt. Bevor unser rename laeuft, hat A sie uebernommen
+  // und C die freie Sperre frisch erworben.
+  const dateiOp = {
+    rename: (von, nach) => {
+      ops.push('rename');
+      fs.rmSync(von, { force: true }); // A
+      fs.writeFileSync(von, JSON.stringify({ pid: process.ppid, seit: Date.now() }), { flag: 'wx' }); // C
+      fs.renameSync(von, nach); // B trifft C's Sperre
+    },
+    rm: (d) => { ops.push('rm'); fs.rmSync(d, { force: true }); },
+  };
+  let lief = false;
+  await mitStorefrontSperre(async () => {
+    lief = true;
+    // Nichts wurde zurueckgelegt; unsere eigene Sperre liegt jetzt dort.
+    assert.equal(JSON.parse(fs.readFileSync(datei, 'utf8')).pid, process.pid);
+  }, { datei, takt: 1, dateiOp });
+  assert.equal(lief, true);
+  assert.deepEqual(ops, ['rename', 'rm']);
+  assert.equal(fs.existsSync(datei), false);
+  assert.deepEqual(fs.readdirSync(path.dirname(datei)).filter(f => f.endsWith('.alt')), []);
+});
