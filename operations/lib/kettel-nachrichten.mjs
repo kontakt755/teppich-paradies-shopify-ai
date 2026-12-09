@@ -62,8 +62,9 @@ const zahlCm = n => String(Math.round(Number(n) * 10) / 10).replace('.', ',');
  * Kettelmass - so kann er vor Ort Bescheid geben, wenn etwas nicht passt. Deutsch und Tuerkisch, kurz.
  * zuschnitt wie kettelZuschnitt/volleBreiteZuschnitt (kettelpuffer.mjs); ohne lesbares Mass nur der Name.
  */
-export function abholerStueck({ name = null, zuschnitt = null } = {}) {
-  const kopf = name || 'Teppich/halı';
+export function abholerStueck({ name = null, zuschnitt = null, etikett = null } = {}) {
+  // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026): so findet er das Stueck beim Lieferanten.
+  const kopf = [etikett, name || 'Teppich/halı'].filter(Boolean).join(' ');
   const z = zuschnitt && !zuschnitt.fehler ? zuschnitt : null;
   if (!z) return kopf;
   const rolle = z.volleBreite ? `${zahlCm(z.rolleCm)} × ${zahlCm(z.laengeCm)} cm` : z.zuschnitt;
@@ -133,7 +134,9 @@ function kettlerZeilen(positionen, lieferant) {
     const z = z0 && !z0.fehler ? z0 : null;
     if (!z) fehlt.push(p.titel);
     // Auf der Ware steht der Name des Lieferanten (Benutzer 08.12.2026): nur dieser. Unser Shopname nur, wenn er fehlt.
-    const kopf = p.grosshandelsname ? `${lieferant ? `${kurzname(lieferant)} ` : ''}${p.grosshandelsname}` : [p.titel, p.farbe].filter(Boolean).join(' · ');
+    const name = p.grosshandelsname ? `${lieferant ? `${kurzname(lieferant)} ` : ''}${p.grosshandelsname}` : [p.titel, p.farbe].filter(Boolean).join(' · ');
+    // Etikett-Nummer wie in der Bestellmail (Benutzer 09.12.2026), damit Etikett und Kettelauftrag zusammenpassen.
+    const kopf = p.etikett ? `${name} · Etikett ${p.etikett}` : name;
     const rand = einfassung(p.ausfuehrung);
     return [
       `${positionen.length > 1 ? `${i + 1}) ` : ''}${kopf}`,

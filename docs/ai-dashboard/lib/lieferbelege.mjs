@@ -39,7 +39,8 @@ export const FREEMAIL = Object.freeze([
 ]);
 
 /** Woerter unserer eigenen Firma - sie stehen in fast jedem Beleg und sind keine Kommission. */
-const EIGENE_WOERTER = ['teppich', 'paradies', 'oranienburg', 'gmbh', 'saarlandstrasse', 'saarlandstr', 'kontakt'];
+// "info kettler" steht seit 09.12.2026 in unserer Etikett-Referenz auf dem Kettler-Weg - kein Kundenname.
+const EIGENE_WOERTER = ['teppich', 'paradies', 'oranienburg', 'gmbh', 'saarlandstrasse', 'saarlandstr', 'kontakt', 'info', 'kettler'];
 /** Haeufige Nachnamen, die zugleich Farben oder Allerweltswoerter sind - kein Namenstreffer. */
 const MEHRDEUTIG = new Set(['schwarz', 'weiss', 'braun', 'grau', 'roth', 'rot', 'gruen', 'blau', 'beige', 'sand', 'creme',
   'gold', 'silber', 'natur', 'eiche', 'engel', 'volk', 'kaiser', 'koenig', 'winter', 'sommer', 'stein', 'berg', 'wald',

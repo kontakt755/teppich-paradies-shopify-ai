@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, VORLAGE_ABHOLER, VORLAGE_KETTLER, abholTagDe, abholTagTr, trVon, trZu, waLink, kurzname } from '../lib/kettel-nachrichten.mjs';
+import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, VORLAGE_ABHOLER, VORLAGE_KETTLER, abholTagDe, abholTagTr, trVon, trZu, waLink, kurzname, abholerStueck } from '../lib/kettel-nachrichten.mjs';
+import { kettelZuschnitt } from '../lib/kettelpuffer.mjs';
 
 // Namen und Kommissionen sind erfunden.
 const POS = { titel: 'Teppich nach Maß Velours', farbe: 'Grau', grosshandelsname: 'Velours 090', ausfuehrung: ['Fertigmaß: 300 × 400 cm (Rechteck)', 'Einfassung: Gekettelt'] };
@@ -91,4 +92,12 @@ test('Kettler: nach dem Ketteln auf die kurze Seite rollen', () => {
   assert.match(text, /Zuschneiden und ketteln, danach auf die kurze Seite rollen\n/);
   const ke = kettlerVorlage({ kommission: '#1001', positionen: [POS], lieferant: 'Kaya', abholTag: '2026-12-09', kettlerName: 'Nils', abholerName: 'Kemal' });
   assert.match(ke.params[2], /Zuschneiden und ketteln, danach auf die kurze Seite rollen$/);
+});
+
+test('Etikett-Nummer wie in der Bestellmail (Benutzer 09.12.2026): Kettler und Abholer sehen #1292-1', () => {
+  const zuschnitt = kettelZuschnitt(['Fertigmaß: 200 × 300 cm (Rechteck)', 'Einfassung: Gekettelt']);
+  const { text } = kettlerNachricht({ kommission: '#1292', positionen: [{ titel: 'T', grosshandelsname: 'Sprint 027', ausfuehrung: [], zuschnitt, etikett: '#1292-1' }], lieferant: 'JOKA' });
+  assert.match(text, /Sprint 027 · Etikett #1292-1\n/);
+  assert.match(abholerStueck({ name: 'Sprint 027', zuschnitt, etikett: '#1292-1' }), /^#1292-1 Sprint 027 – Rolle\/rulo 203 × 303 cm · Kettelmaß\/son ölçü 200 × 300 cm$/);
+  assert.doesNotMatch(abholerStueck({ name: 'Sprint 027', zuschnitt }), /#/);
 });
