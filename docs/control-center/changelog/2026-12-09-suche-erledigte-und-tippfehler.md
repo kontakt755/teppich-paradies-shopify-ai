@@ -1,0 +1,6 @@
+## 2026-12-09 · Suche findet erledigte Aufträge und Namen mit Tippfehler
+
+- **Geaendert:** Die Suche auf „Bestellen“ zeigt unter den offenen Aufträgen jetzt auch erledigte (eine Zeile je Auftrag mit „(erledigt)“ bzw. „(storniert)“, Klick öffnet die Kundenakte) – vorher hieß es „Kein offener Auftrag passt“. Kundensuche, Befehlspalette, „Bestellen“ und die Bestellungen-Suche verzeihen einen Tippfehler je Wort ab vier Buchstaben („Jana“ findet „Jaana“, „Meier“ auch „Mayer“), Ziffern bleiben exakt. Die Bestellungen-Suche prüft jedes Wort einzeln über alle Felder („Nachname Vorname“ geht). In der Befehlspalette tragen fertige Kunden „(erledigt)“. Gemeinsame Regel: `docs/ai-dashboard/lib/namenssuche.mjs` (Inhaber 09.12.: abgehakte Kunden müssen über jede Suchleiste auffindbar sein).
+- **Getestet:** `node --test docs/ai-dashboard/tests/namenssuche.test.mjs` (neu), `npm run dashboard:test`, `npm run dashboard:pruefen`; Kundensuche gegen die echten Daten (nur lesend): Suche mit falsch geschriebenem Vornamen vorher 0, jetzt 1 Treffer; Stichproben häufiger Nachnamen unverändert, „Meier“ 1 → 4.
+- **Risiken/Annahmen:** Ähnlich geschriebene Namen stehen in der Kundensuche hinter den genauen Treffern; Wörter unter vier Buchstaben ohne Spielraum.
+- **Nächste Stufe:** keine geplant.

@@ -30,6 +30,7 @@ import { lieferwegPlakette, lieferwegeAuftrag } from '../../bausteine/lieferweg.
 import { kunden } from '../kunden/gemeinsam.mjs';
 import { ensureMusterPacken } from '../kunden/muster-packen.mjs';
 import { suchwert } from '../../lib/suchverweis.mjs';
+import { woerterPassen } from '../../lib/namenssuche.mjs';
 
 function lieferantName(id) {
   return lieferantAnzeige(id, einkauf.lieferanten?.lieferanten || []);
@@ -288,6 +289,14 @@ function gruppe(key, titel, unter, liste) {
   </section>`;
 }
 
+/** Erledigter Auftrag als Suchtreffer: Nummer, Kunde, Ort, Datum - Klick oeffnet die Kundenakte ueber die Bestellnummer. */
+function erledigtZeile(a) {
+  const k = kundeUndOrt(a.id);
+  const stand = a.storniert ? 'storniert' : 'erledigt';
+  return `<a class="row ab-erledigt-zeile" href="#/kunden?${new URLSearchParams({ kq: a.name })}"><div class="t">${esc(a.name)} · ${esc(k.name || 'ohne Namen')} <span class="small muted">(${stand})</span></div>
+    <div class="small muted">${[k.ort, a.datum ? fmtDate(a.datum) : ''].filter(Boolean).map(esc).join(' · ')}</div></a>`;
+}
+
 export function viewEinkaufAblauf() {
   ensureEinkaufBestellungen();
   ensureEinkaufAuftragsstatus();
@@ -307,11 +316,17 @@ export function viewEinkaufAblauf() {
   // zaehlen dann nicht. Der Begriff steht nur als Verweis in der Adresse (Kundennamen, w-266).
   const roh = suchwert(state.route.params, 'abq');
   const suche = `<div class="toolbar ab-suche"><input type="search" autocomplete="off" placeholder="#Nummer oder Kundenname" value="${esc(roh)}" data-param="abq" aria-label="Aufträge nach Nummer oder Kunde durchsuchen"></div>`;
-  const worte = roh.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (worte.length) {
-    const treffer = liste.filter(x => { const k = kundeUndOrt(x.a.id); const t = `${x.a.name} ${k.name} ${k.ort}`.toLowerCase(); return worte.every(w => t.includes(w)); });
-    return `${suche}<p class="sub ab-einleitung"><strong>${plural(treffer.length, 'offener Auftrag', 'offene Aufträge')} gefunden</strong> · <a href="#/einkauf">Suche aufheben</a></p>
-      ${treffer.length ? `<div class="ab-raster">${treffer.map(auftragKarte).join('')}</div>` : '<p class="small muted">Kein offener Auftrag passt. Erledigte Aufträge findest du unter <a href="#/kunden">Kunden</a>.</p>'}`;
+  if (roh.trim()) {
+    const passt = a => { const k = kundeUndOrt(a.id); return woerterPassen([a.name, k.name, k.ort], roh); };
+    const treffer = liste.filter(x => passt(x.a));
+    // Erledigte Auftraege gehoeren mit in die Suche (Inhaber 09.12.2026): sonst hiess es "nichts gefunden",
+    // obwohl der Kunde da ist - er war nur schon abgehakt. Eine Zeile je Auftrag, Klick oeffnet die Kundenakte.
+    const offenIds = new Set(liste.map(x => x.a.id));
+    const erledigt = (d.auftraege || []).filter(a => !offenIds.has(a.id) && !a.testbestellung && passt(a))
+      .sort((x, y) => String(y.datum).localeCompare(String(x.datum)));
+    return `${suche}<p class="sub ab-einleitung"><strong>${plural(treffer.length, 'offener Auftrag', 'offene Aufträge')} gefunden</strong>${erledigt.length ? ` · ${plural(erledigt.length, 'erledigter', 'erledigte')} darunter` : ''} · <a href="#/einkauf">Suche aufheben</a></p>
+      ${treffer.length ? `<div class="ab-raster">${treffer.map(auftragKarte).join('')}</div>` : erledigt.length ? '' : '<p class="small muted">Kein Auftrag passt – auch kein erledigter.</p>'}
+      ${erledigt.length ? `<h3 class="ab-erledigt-titel">Erledigt</h3><div class="rows">${erledigt.map(erledigtZeile).join('')}</div>` : ''}`;
   }
   const f = FILTER[state.route.params.get('ab')];
   if (f) {
