@@ -404,6 +404,10 @@ async function main(args) {
       const { rechnungenPruefen } = await import('./rechnungen-pruefen.mjs');
       console.log(JSON.stringify({ rechnungspruefung: await rechnungenPruefen({ privatDir: privat, monat, schreiben: true }) }));
     } catch (f) { console.error(`Rechnungsprüfung: ${String(f?.message || f)}`); }
+    try {
+      const { lauf: istkosten } = await import('./versand-istkosten.mjs');
+      console.log(JSON.stringify({ versandIstkosten: istkosten({ privat, tage: 60, schreiben: true }) }));
+    } catch (f) { console.error(`Versand-Istkosten: ${String(f?.message || f)}`); }
   }
 }
 
