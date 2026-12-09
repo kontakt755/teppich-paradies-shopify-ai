@@ -201,7 +201,7 @@ export function monatsDatum(text, vor) {
 // Nur Saetze, die den Einzug DIESES Betrags zusagen - "wird ab Werk geliefert" oder ein Angebot ("bei Zahlung per
 // Lastschrift 2 % Skonto") zaehlen nicht.
 const EINZUG = /(?:betrag|rechnungsbetrag|gesamtbetrag|summe|forderung|rechnung)[^.\n]{0,90}?(?:abgebucht|eingezogen)|(?:buchen|ziehen)\s+wir[^.\n]{0,90}?(?:konto|betrag|lastschrift)[^.\n]{0,60}?\b(?:ab|ein)\b|(?:zahlung|einzug|begleichung|ausgleich)\s+(?:erfolgt\s+)?(?:per|mittels|durch|im)\s+(?:sepa[- ]?)?(?:basis[- ]?|firmen[- ]?)?(?:lastschrift(?:verfahren|einzug)?|bankeinzug)|zahlungs(?:art|weise|bedingung(?:en)?)\s*:?\s*(?:sepa[- ]?)?(?:lastschrift|bankeinzug)|nicht\s+(?:zu\s+)?überweisen|keine\s+überweisung/i;
-const BEDINGT = /\b(?:sofern|falls|wenn|soweit|sollten?|vorausgesetzt|vorbehaltlich|gegebenenfalls|ggf|nicht|kein|keine|keinen|keinem)\b(?!\s+(?:zu\s+)?überweisen)|\bbei\s+[^.]{0,60}?(?:lastschrift|mandat|bankeinzug)/i;
+const BEDINGT = /\b(?:sofern|falls|wenn|soweit|sollten?|vorausgesetzt|vorbehaltlich|gegebenenfalls|ggf|oder|bzw|wahlweise|alternativ|möglich|können|kann|nicht|kein|keine|keinen|keinem)\b(?!\s+(?:zu\s+)?überweisen)|\bbei\s+[^.]{0,60}?(?:lastschrift|mandat|bankeinzug)/i;
 const UEBERWEISEN = /zahlbar\s+(?:innerhalb|bis|sofort|ohne|netto|rein)|zahlungsziel|zahlungseingang\s+bis|bitte\s+(?:überweisen|zahlen)|überweisen\s+sie|bei\s+zahlung\s+(?:bitte\s+)?angeben|zahlungs(?:art|weise)\s*:?\s*überweisung|zu\s+zahlen\s+bis/i;
 
 /**
@@ -251,10 +251,11 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
   if (!/^[A-Za-z0-9][A-Za-z0-9/._-]{2,29}$/.test(nummer || '') || !nurZeichen(t).includes(nurZeichen(nummer))) return unklar('Rechnungsnummer nicht sicher im PDF');
   if (typeof brutto !== 'number' || !(brutto > 0) || !betragImText(t, brutto)) return unklar('Rechnungsbetrag nicht sicher im PDF');
   if (/gutschrift|storno|korrekturrechnung/i.test(t)) return unklar('PDF nennt Gutschrift oder Storno');
-  // Zahlungsart laut Rechnung: sagt sie eindeutig, dass eingezogen wird, ist das keine unklare Rechnung, sondern
-  // eine, die wir nie ueberweisen (auch wenn der Lieferant noch als Ueberweisung eingetragen ist - z. B. nach
-  // einem neuen Lastschriftmandat). Widerspruechliches bleibt unten "unklar".
-  if (zahlungsartLesen(t) === 'lastschrift') return { ...kopf, status: 'lastschrift', grund: 'wird eingezogen (laut Rechnung): nicht überweisen' };
+  // Zahlungsart laut Rechnung: sagt sie eindeutig, dass eingezogen wird, ueberweisen wir nie (auch wenn der
+  // Lieferant noch als Ueberweisung eingetragen ist - z. B. nach einem neuen Lastschriftmandat).
+  // Sie bleibt aber in der Liste "von Hand pruefen" (Status unklar): ein falsch gelesener Satz darf nie dazu fuehren,
+  // dass eine Rechnung still aus der Pruefung faellt (Codex-Review #2889, drei Runden mit immer neuen Formulierungen).
+  if (zahlungsartLesen(t) === 'lastschrift') return unklar('wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen');
   // Skonto nur mit genau einer lesbaren Stufe (Tage + Satz) und Rechnungsdatum, gerechnet auf den Rechnungsbetrag
   // (so zahlt der Inhaber, z. B. 105,11 -> 100,91 am 09.11.2026). Sonst von Hand.
   if (/skonto/i.test(t)) {
@@ -421,11 +422,11 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchung
     if (schon.length && (f.brutto === null || schon.some(b => cent(b) === cent(f.brutto)))) continue;
     if (k) fremdGesehen.set(k, [...schon, f.brutto]);
     fremdeLieferanten[f.schluessel] = { name: f.anbieter, iban: '' };
-    // Zahlungsart aus der Rechnung lesen, nie raten: wird eingezogen -> nichts zu tun; verlangt sie eine Ueberweisung,
+    // Zahlungsart aus der Rechnung lesen, nie raten: wird eingezogen -> Hinweis "nicht ueberweisen"; verlangt sie eine Ueberweisung,
     // steht das dabei (so eine Paketdienst-Rechnung fiel am 20.11.2026 aus der Datei); sonst wie bisher.
     const art = typeof f.pdfText === 'function' ? zahlungsartLesen(pdfTextGlaetten(f.pdfText())) : null;
     geprueft.push({ schluessel: f.schluessel, lieferant: f.anbieter, beleg: f.datei, nummer: f.nummer, datum: f.datum, brutto: f.brutto, skonto: null, nettoFaellig: null, zahlbetrag: null,
-      ...(art === 'lastschrift' ? { status: 'lastschrift', grund: 'wird eingezogen (laut Rechnung): nicht überweisen' }
+      ...(art === 'lastschrift' ? { status: 'unklar', grund: 'Lieferant nicht eingetragen; wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen' }
         : { status: 'unklar', grund: art === 'ueberweisung' ? 'Lieferant nicht eingetragen, Rechnung verlangt Überweisung: von Hand zahlen oder IBAN eintragen lassen' : 'Lieferant nicht eingetragen, Zahlungsart nicht lesbar: von Hand prüfen oder IBAN eintragen lassen' }) });
   }
   for (const z of geprueft) if (erledigt[z.beleg]) Object.assign(z, { status: 'erledigt', grund: String(erledigt[z.beleg]) });

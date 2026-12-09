@@ -23,7 +23,8 @@ test('Zahlungsart wird nicht geraten: beides, keins, Lieferbedingungen und Angeb
   for (const t of ['', 'Vielen Dank für Ihren Auftrag', 'Die Ware wird ab Werk geliefert', 'Lieferung wird am Montag abgeholt',
     'Bei Zahlung per Lastschrift gewähren wir 2 % Skonto.', 'Das Paket wurde beim Absender abgeholt', 'Der Rechnungsbetrag wird nicht abgebucht.', 'Es erfolgt kein Lastschrifteinzug',
     'Sofern Sie uns ein SEPA-Mandat erteilt haben, wird der Rechnungsbetrag eingezogen.', 'Falls ein Lastschriftmandat vorliegt, buchen wir den Betrag von Ihrem Konto ab.',
-    'Der Rechnungsbetrag wird eingezogen, sofern Sie uns ein SEPA-Mandat erteilt haben.', 'Der Betrag wird abgebucht, wenn ein Mandat vorliegt']) assert.equal(zahlungsartLesen(t), null, t);
+    'Der Rechnungsbetrag wird eingezogen, sofern Sie uns ein SEPA-Mandat erteilt haben.', 'Der Betrag wird abgebucht, wenn ein Mandat vorliegt',
+    'Zahlungsweise: Lastschrift oder Überweisung', 'Zahlung per Lastschrift ist möglich.']) assert.equal(zahlungsartLesen(t), null, t);
 });
 
 test('Zahlungsziel plus bedingter Einzug: gelesen wird nur das Zahlungsziel, die Rechnung selbst bleibt unklar', () => {
@@ -33,9 +34,10 @@ test('Zahlungsziel plus bedingter Einzug: gelesen wird nur das Zahlungsziel, die
 
 test('PDF-Rechnung eines eingetragenen Lieferanten: Ueberweisung kommt in die Datei, Einzug nie', () => {
   assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Zahlungsziel: Zahlbar innerhalb von 10 Tagen') }, { iban: LIEFER }).status, 'ok');
+  // Einzug laut Rechnung: nie in die Datei, bleibt aber mit klarem Hinweis in der Liste "von Hand pruefen".
   const einzug = pdfRechnungPruefen({ ...r, text: RECHNUNG('Der Rechnungsbetrag wird per SEPA-Lastschrift von Ihrem Konto eingezogen.') }, { iban: LIEFER });
-  assert.equal(einzug.status, 'lastschrift');
-  assert.match(einzug.grund, /wird eingezogen/);
+  assert.equal(einzug.status, 'unklar');
+  assert.match(einzug.grund, /wird laut Rechnung eingezogen: nicht überweisen/);
   // Widerspruechlich (Zahlungsziel UND Einzug) oder nur das Wort Mandat: weiter unklar, nie in die Datei.
   assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Zahlbar bis 28.11.2026. Bei erteiltem Mandat wird der Betrag eingezogen.') }, { iban: LIEFER }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Mandatsreferenz 123') }, { iban: LIEFER }).status, 'unklar');
@@ -44,19 +46,20 @@ test('PDF-Rechnung eines eingetragenen Lieferanten: Ueberweisung kommt in die Da
   assert.equal(pdfRechnungPruefen({ ...r, text: RECHNUNG('Sofern Sie uns ein SEPA-Mandat erteilt haben, wird der Rechnungsbetrag eingezogen.') }, { iban: LIEFER }).status, 'unklar');
 });
 
-test('Auswahl: eingetragener Lieferant mit Einzug laut Rechnung steht als Lastschrift, nicht in der Datei', () => {
+test('Auswahl: eingetragener Lieferant mit Einzug laut Rechnung kommt nie in die Datei und bleibt sichtbar', () => {
   const konfig = { lieferanten: { 'paket.example': { name: 'Paketdienst Beispiel GmbH', iban: LIEFER, zweck: '' } } };
   const beleg = zahlung => [{ schluessel: 'paket.example', datei: 'r.pdf', xml: null, pdf: { ...r, text: RECHNUNG(zahlung) } }];
   const mit = zahlung => auswaehlen({ belege: beleg(zahlung), konfig, buchungen: [], heute: '2026-11-20' }).zeilen[0];
   assert.deepEqual([mit('Zahlungsziel: Zahlbar innerhalb von 10 Tagen').status, mit('Zahlungsziel: Zahlbar innerhalb von 10 Tagen').zahlbetrag], ['zahlen', 45.43]);
-  assert.equal(mit('Betrag wird abgebucht').status, 'lastschrift');
+  assert.deepEqual([mit('Betrag wird abgebucht').status, mit('Betrag wird abgebucht').zahlbetrag], ['unklar', null]);
+  assert.match(mit('Betrag wird abgebucht').grund, /nicht überweisen/);
 });
 
 test('Nicht eingetragener Absender (so fiel am 20.11.2026 eine Paketdienst-Rechnung heraus): Zahlungsart steht in der Pruefliste', () => {
   const fremd = text => ({ schluessel: 'paket.example', anbieter: 'Paketdienst Beispiel', datei: 'p.pdf', nummer: '3110000042', brutto: 45.43, datum: '2026-11-18', ...(text === undefined ? {} : { pdfText: () => text }) });
   const zeile = text => auswaehlen({ belege: [], fremde: [fremd(text)], konfig: { lieferanten: {} }, buchungen: [], heute: '2026-11-20' }).zeilen[0];
   assert.deepEqual([zeile('Zahlbar innerhalb von 10 Tagen').status, /verlangt Überweisung/.test(zeile('Zahlbar innerhalb von 10 Tagen').grund)], ['unklar', true]);
-  assert.deepEqual([zeile('Der Betrag wird von Ihrem Konto abgebucht.').status, /wird eingezogen/.test(zeile('Der Betrag wird von Ihrem Konto abgebucht.').grund)], ['lastschrift', true]);
+  assert.deepEqual([zeile('Der Betrag wird von Ihrem Konto abgebucht.').status, /wird laut Rechnung eingezogen: nicht überweisen/.test(zeile('Der Betrag wird von Ihrem Konto abgebucht.').grund)], ['unklar', true]);
   assert.match(zeile('Vielen Dank').grund, /Zahlungsart nicht lesbar/);
   assert.match(zeile(undefined).grund, /Zahlungsart nicht lesbar/);
 });

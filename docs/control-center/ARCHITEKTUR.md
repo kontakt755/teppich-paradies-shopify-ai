@@ -3771,9 +3771,11 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   `zahlungsartLesen` (`operations/lib/zahlung-sammeldatei.mjs`) liest aus dem Rechnungstext, ob eingezogen wird
   („wird abgebucht/eingezogen“, „Zahlung erfolgt per Lastschrift“) oder überwiesen werden soll (Zahlungsziel, „zahlbar
   bis“, „bei Zahlung angeben“); beides oder keins = nicht lesbar, nie geraten. Sagt eine PDF-Rechnung eindeutig
-  „wird eingezogen“, steht sie in der Prüfliste als **Lastschrift** und kommt nie in die Datei – auch wenn der
-  Lieferant als Überweisung eingetragen ist. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart
-  im Hinweis. Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
+  „wird eingezogen“, kommt sie nie in die Datei – auch wenn der Lieferant als Überweisung eingetragen ist – und
+  steht mit dem Hinweis „wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen“ weiter unter „von
+  Hand prüfen“ (Status unklar): ein falsch gelesener Satz darf keine Rechnung still aus der Prüfung nehmen. Bedingte
+  Sätze („sofern ein Mandat …“), Alternativen („Lastschrift oder Überweisung“) und Verneinungen zählen nicht als
+  Einzug. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart im Hinweis. Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
   `zahlungen/konfiguration.json` eingetragen und wurde nur unter „Nicht betrachtet: … anderer Lieferanten“ gezählt.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
