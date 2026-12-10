@@ -287,7 +287,7 @@
 
         {%- if section.settings.show_subcategories and collection != blank -%}
           {%- capture tp_hs_subcats -%}
-            {%- if section.settings.kompakt -%}{%- render 'tp-unterkategorien-leiste', collection_resource: collection, label: 'Unterkategorien' -%}{%- else -%}{%- render 'tp-unterkategorien-leiste', collection_resource: collection, label: 'Unterkategorien', balance: true -%}{%- endif -%}
+            {%- render 'tp-unterkategorien-leiste', collection_resource: collection, label: 'Unterkategorien' -%}
           {%- endcapture -%}
           {%- if tp_hs_subcats != blank -%}
             <div class="hero-feature-split__subcats-{{ hero_id }}">{{ tp_hs_subcats }}</div>
