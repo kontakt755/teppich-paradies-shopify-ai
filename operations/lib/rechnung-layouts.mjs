@@ -54,7 +54,7 @@ function abJeFlaeche(zeilen) {
     if (!flaeche || !p.wert || !nah(flaeche / p.je * p.preis, p.wert)) return false;
     const betrag = mitProzenten(p.wert, p.prozente);
     if (betrag === null) return false;
-    positionen.push(position({ menge: flaeche, preis: r4(p.preis / p.je), betrag, text: p.text }, [p.code]));
+    positionen.push(position({ menge: flaeche, preis: r4(p.preis / p.je), betrag, text: p.text, ...(p.prozente.length ? { eingerechnet: p.prozente } : {}) }, [p.code]));
     p = null;
     return true;
   };
@@ -97,7 +97,7 @@ function rechnungJeFlaeche(zeilen) {
     const flaeche = r4(p.flaechen.reduce((s, f) => s + f, 0));
     const basis = r2(p.betrag - p.prozente.reduce((s, x) => s + x.betrag, 0));
     if (!flaeche || !nah(flaeche * p.preis, basis) || mitProzenten(basis, p.prozente) === null) return false;
-    positionen.push(position({ menge: flaeche, preis: p.preis, betrag: p.betrag, text: p.text }, [p.code]));
+    positionen.push(position({ menge: flaeche, preis: p.preis, betrag: p.betrag, text: p.text, ...(p.prozente.length ? { eingerechnet: p.prozente } : {}) }, [p.code]));
     p = null;
     return true;
   };
@@ -186,7 +186,7 @@ function verklebteSpalten(zeilen, { zuschlagArt }) {
     const gerechnet = nah(menge * preis, num(b.betrag)) ? menge
       : b.einheit === 'Stk' && flaeche && nah(menge * flaeche * preis, num(b.betrag)) ? r4(menge * flaeche) : null;
     if (gerechnet === null) return unlesbar('Menge × Preis geht in einer Position nicht auf');
-    positionen.push(position({ menge: gerechnet, preis, betrag, text: glatt(b.name ?? kopf?.name ?? b.artikel) },
+    positionen.push(position({ menge: gerechnet, preis, betrag, text: glatt(b.name ?? kopf?.name ?? b.artikel), ...(b.prozente.length ? { eingerechnet: b.prozente } : {}) },
       [`${b.artikel}/${b.nr}${kopf ? `|${kopf.artikel}` : ''}`]));
   }
   return gelesen(positionen, total);
@@ -216,7 +216,7 @@ function abJeStueck(zeilen, { zuschlagArt }) {
   for (const s of stuecke) {
     const betrag = mitProzenten(s.preis, s.prozente);
     if (betrag === null) return unlesbar('Zuschlag passt nicht zum Prozentsatz');
-    positionen[s.stelle] = position({ menge: 1, preis: s.preis, betrag, text: s.text, nurStueck: true }, [s.code]);
+    positionen[s.stelle] = position({ menge: 1, preis: s.preis, betrag, text: s.text, nurStueck: true, ...(s.prozente.length ? { eingerechnet: s.prozente } : {}) }, [s.code]);
   }
   return gelesen(positionen, total);
 }
