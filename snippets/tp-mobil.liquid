@@ -206,41 +206,78 @@
 
   /* cookie-hinweis-anfang */
   /* Shopify-Cookie-Hinweis (#shopify-pc__banner, kommt per Skript von Shopify)
-     nahm am Telefon 320 px = 38 % der Hoehe (390 x 844): 32 px Rand, drei
-     Knoepfe untereinander. Nur Layout, Texte und Funktion bleiben - Akzeptieren
-     und Ablehnen sind gleich gross und gleich gestaltet. Die Reihenfolge der
-     Knoepfe (Akzeptieren, Ablehnen, dann Einstellungen) setzt Shopify selbst.
-     Die Regeln beginnen mit der ID, damit sie die Shopify-Stile schlagen, egal
-     wann diese eingefuegt werden. Desktop bleibt unberuehrt. */
+     am Telefon als schmale Leiste (Inhaber 09.12.2026, w-613; vorher 177 px,
+     davor 320 px = 38 % der Hoehe bei 390 x 844, jetzt rund 123 px): Titel
+     und Text in einem Absatz, Akzeptieren, Ablehnen und "Einstellungen
+     verwalten" in einer Zeile. Shopify bietet in den Einstellungen nur die
+     Position (unten, Mitte, Ecken), keine kompakte Form. Nur Layout, Texte und
+     Funktion bleiben - Akzeptieren und Ablehnen sind gleich gross und gleich
+     gestaltet. Die Regeln beginnen mit der ID, damit sie die Shopify-Stile
+     schlagen, egal wann diese eingefuegt werden. Desktop bleibt unberuehrt.
+     Solange das Banner steht, haelt scroll-padding per Tab angesprungene
+     Ziele ueber der Leiste (Audit 07.12., B14). */
   @media screen and (max-width: 480px) {
-    #shopify-pc__banner.shopify-pc__banner__dialog {
-      padding: 14px 16px;
+    html:has(#shopify-pc__banner[style*="block"]) {
+      scroll-padding-bottom: 136px;
     }
 
-    #shopify-pc__banner h2 {
-      margin: 0 0 4px;
-      font-size: 100%;
+    #shopify-pc__banner.shopify-pc__banner__dialog {
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+
+    #shopify-pc__banner .shopify-pc__banner__wrapper {
+      display: block;
     }
 
     #shopify-pc__banner .shopify-pc__banner__body {
-      margin-bottom: 6px;
+      margin: 0 0 6px;
+      font-size: var(--tp-fs-xs);
+      line-height: 1.35;
+    }
+
+    #shopify-pc__banner h2 {
+      display: inline;
+      margin: 0 4px 0 0;
+      font-size: var(--tp-fs-xs);
+      line-height: 1.35;
+    }
+
+    #shopify-pc__banner .shopify-pc__banner__body p {
+      display: inline;
+      margin: 0;
     }
 
     #shopify-pc__banner .shopify-pc__banner__btns {
+      display: flex;
       flex-direction: row;
-      flex-wrap: wrap;
-      gap: 8px;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
     }
 
     #shopify-pc__banner button {
       margin: 0;
-      padding: 8px 10px;
-      flex: 1 1 40%;
+      padding: 6px 8px;
+      min-height: 36px;
+      font-size: var(--tp-fs-xs);
+      line-height: 1.2;
+    }
+
+    #shopify-pc__banner button.shopify-pc__banner__btn-accept,
+    #shopify-pc__banner button.shopify-pc__banner__btn-decline {
+      flex: 1 1 0;
+      min-width: 0;
     }
 
     #shopify-pc__banner button.shopify-pc__banner__btn-manage-prefs {
-      flex: 1 1 100%;
+      flex: 0 1 auto;
+      max-width: 32%;
+      order: 3;
       padding: 6px 2px;
+      font-size: var(--tp-fs-xs);
+      white-space: normal;
+      text-align: center;
     }
   }
   /* cookie-hinweis-ende */

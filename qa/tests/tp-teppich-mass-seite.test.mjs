@@ -66,7 +66,7 @@ test('Ueberblick: abweichende Formen behalten die Spalte', async () => {
 
 test('Ueberblick: Lieferzeit wie auf der Produktseite, auch ohne Metafeld', async () => {
   const html = await ueberblick([teppich('Allora', { suffix: 'wunschmass-fertig', art: 'Fertig' })]);
-  assert.match(html, /ca\. 14 Tage/);
+  assert.match(html, /10–14 Werktage/);
   assert.doesNotMatch(html, /siehe Produkt/);
 });
 

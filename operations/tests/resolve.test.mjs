@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLineItem, metafeldMap, propertiesMap, parseMasse, grosshaendlerId, masspruefung } from '../lib/resolve.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
+import { lieferantFuer } from '../lib/bestelluebersicht.mjs';
 
 const mf = (namespace, key, value) => ({ namespace, key, value });
 
@@ -423,4 +424,77 @@ test('Formzuschlag: bezahlt aus Netto nach Rabatt x 1,19 - korrekt bezahlte Betr
   for (const b of [6900, 98765]) assert.equal(fz([fzTeppich({ rund_oval: { fest_cent: b } }), fzZeile(b)]).bezahltCent >= b - 1, true);
   // Echter Rabatt faellt auf.
   assert.equal(fz([fzTeppich({ rund_oval: { fest_cent: 4900 } }), fzZeile(4900, 'F1', 0.03)]).status, 'rabattiert');
+});
+
+test('Teppich nach Mass: 440 × 440 cm nimmt die 500-cm-Rolle des Teppichbodens samt Artikel (#1284)', () => {
+  const rollen = [
+    { rolleCm: 400, einkauf: { artikelnummer: 'TEPRIVAO4_095', procurement_id: 'TP-A-TEPRIVAO4-95-400' } },
+    { rolleCm: 500, einkauf: { artikelnummer: 'TEPRIVAO5_095', procurement_id: 'TP-A-TEPRIVAO5-95-500', lieferant_url: 'https://lieferant-a.example/500' } },
+  ];
+  const variant = {
+    id: 'gid://shopify/ProductVariant/9', title: 'Grau Hell',
+    metafields: [mf('einkauf', 'artikelnummer', 'TEPRIVAO4_095'), mf('einkauf', 'procurement_id', 'TP-A-TEPRIVAO4-95-400')],
+    product: { id: 'gid://shopify/Product/9', handle: 'x-teppich-nach-mass', metafields: [], basisRollen: rollen },
+  };
+  const zeile = masse => ({ quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: masse }] });
+  const gross = resolveLineItem({ lineItem: zeile('440 × 440 cm'), variant });
+  assert.equal(gross.eingaben.ausRolleCm, 500);
+  assert.equal(gross.grosshaendlerId, 'TEPRIVAO5_095');
+  assert.equal(gross.einkauf.procurement_id, 'TP-A-TEPRIVAO5-95-500');
+  assert.equal(gross.einkauf.lieferant_url, 'https://lieferant-a.example/500');
+  // Passt es in 400 cm (inkl. 3 cm Puffer), bleibt es bei der schmalen Rolle und ihrem Artikel.
+  const klein = resolveLineItem({ lineItem: zeile('300 × 600 cm'), variant: { ...variant, product: { ...variant.product, basisRollen: rollen } } });
+  assert.equal(klein.eingaben.ausRolleCm, 400);
+  assert.equal(klein.grosshaendlerId, 'TEPRIVAO4_095');
+  // Zu breit fuer jede Rolle: breiteste Rolle, die Bestellmail meldet dann "passt nicht".
+  assert.equal(resolveLineItem({ lineItem: zeile('600 × 600 cm'), variant }).eingaben.ausRolleCm, 500);
+});
+
+test('Teppich nach Mass: Rolle ohne Artikelnummer wird nie gewaehlt (Codex-Review PR 2809)', () => {
+  const variant = {
+    id: 'v', title: 'Grau', metafields: [mf('einkauf', 'artikelnummer', 'A4')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { procurement_id: 'X' } }] },
+  };
+  const r = resolveLineItem({ lineItem: { quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }] }, variant });
+  assert.equal(r.eingaben.ausRolleCm, 400);
+  assert.equal(r.grosshaendlerId, 'A4');
+});
+
+test('Teppich nach Mass: Rollenwechsel ersetzt alle Einkaufsfelder, Puffer nur beim Ketteln (Codex-Review PR 2809, Runde 2)', () => {
+  const variant = {
+    id: 'v', title: 'Grau',
+    metafields: [mf('einkauf', 'artikelnummer', 'A4'), mf('einkauf', 'procurement_id', 'PID-400'), mf('einkauf', 'lieferant_produktname', 'Testboden 400 cm')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'A5' } }] },
+  };
+  const zeile = (masse, einfassung) => ({ quantity: 1, customAttributes: [{ key: 'Einfassung', value: einfassung }, { key: 'Maße', value: masse }] });
+  const r = resolveLineItem({ lineItem: zeile('440 × 440 cm', 'Gekettelt'), variant });
+  assert.equal(r.grosshaendlerId, 'A5');
+  assert.equal(r.einkauf.procurement_id, UNGEKLAERT);
+  assert.equal(r.einkauf.lieferant_produktname, UNGEKLAERT);
+  // 398 cm ohne Kettelung passt in 400 cm; gekettelt (398 + 3) nicht.
+  assert.equal(resolveLineItem({ lineItem: zeile('398 × 450 cm', 'ohne Einfassung'), variant }).eingaben.ausRolleCm, 400);
+  assert.equal(resolveLineItem({ lineItem: zeile('398 × 450 cm', 'Gekettelt'), variant }).eingaben.ausRolleCm, 500);
+});
+
+test('Rollenwechsel: gleiche Artikelnummer uebernimmt trotzdem die Rollenidentitaet (Issue 2811, 1)', () => {
+  const variant = {
+    id: 'v', title: 'Grau',
+    metafields: [mf('einkauf', 'artikelnummer', 'A4'), mf('einkauf', 'procurement_id', 'PID-ALT'), mf('einkauf', 'lieferant_produktname', 'Alt 400 cm')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'A4', procurement_id: 'PID-500', lieferant_produktname: 'Neu 500 cm' } }] },
+  };
+  const r = resolveLineItem({ lineItem: { quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }] }, variant });
+  assert.equal(r.eingaben.ausRolleCm, 500);
+  assert.equal(r.einkauf.procurement_id, 'PID-500');
+  assert.equal(r.einkauf.lieferant_produktname, 'Neu 500 cm');
+});
+
+test('Rollenwechsel behaelt den Lieferanten, der nur aus lieferant_a_artikelnummer kam (Issue 2811, 2)', () => {
+  const variant = {
+    id: 'v', title: 'Grau',
+    metafields: [mf('lieferant', 'lieferant_a_artikelnummer', 'A4')],
+    product: { id: 'p', handle: 'h', metafields: [], basisRollen: [{ rolleCm: 400, einkauf: { artikelnummer: 'A4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'A5' } }] },
+  };
+  const r = resolveLineItem({ lineItem: { quantity: 1, customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }] }, variant });
+  assert.equal(r.grosshaendlerId, 'A5');
+  assert.equal(lieferantFuer({ einkauf: r.einkauf, grosshaendlerIdQuelle: r.grosshaendlerIdQuelle }, {}), 'A');
 });

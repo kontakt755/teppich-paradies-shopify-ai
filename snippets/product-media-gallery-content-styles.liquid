@@ -157,9 +157,12 @@
       --slideshow-gap: 8px;
     }
 
+    /* Hauptbild in voller Spaltenbreite (Shop-Pruefung 09.12.2026): mit 86 % stand es links
+       buendig und war schmaler als auf Teppich-nach-Mass-Seiten. Die Vorschauleiste darunter
+       zeigt weiterhin alle Bilder. */
     media-gallery.tp-galerie-leiste slideshow-slide.product-media-container:not(:only-child) {
-      width: 86%;
-      flex: 0 0 86%;
+      width: 100%;
+      flex: 0 0 100%;
     }
 
     media-gallery.tp-galerie-leiste .product-media-gallery__arrows {

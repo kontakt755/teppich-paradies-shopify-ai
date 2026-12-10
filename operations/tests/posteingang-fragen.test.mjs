@@ -111,6 +111,17 @@ test('Bestaetigung: eine Zeile; bis 5 Punkte einzeln, darüber gezählt; Erledig
   assert.equal(trageErledigtEin(privat2, [{ thread: 'unbekannt', ok: true, ergebnis: 'x' }]), '', 'nichts Eintragbares: keine Nachricht');
 });
 
+test('Problem nur einmal melden, nach MAX_VERSUCHE aufgeben', () => {
+  const privat = temp();
+  merkeAntworten(privat, [{ nr: 3, thread: 't3', aktion: 'ja' }]);
+  const fehl = { thread: 't3', ok: false, ergebnis: 'Konnektor sperrt Thread' };
+  assert.equal(trageErledigtEin(privat, [fehl]), 'Posteingang: 0 erledigt, 1 Problem:\n3 ✗ Konnektor sperrt Thread');
+  assert.equal(trageErledigtEin(privat, [fehl]), '', 'zweiter Fehlversuch: still');
+  assert.equal(offeneAntworten(privat).length, 1);
+  assert.equal(trageErledigtEin(privat, [fehl]), '');
+  assert.equal(offeneAntworten(privat).length, 0, 'nach drei Versuchen nicht mehr offen');
+});
+
 test('Antworten merken, ersetzen, erledigt eintragen', () => {
   const privat = temp();
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'ja' }]);
@@ -190,4 +201,34 @@ test('Gruppen: erst Bearbeiten, dann Ablegen; "Ablegen passt" und Nummernlisten'
   const k = t => leseAntwort(t, l).antworten.map(a => `${a.nr}${a.aktion}`).join(' ');
   assert.equal(k('Ablegen passt. 1 ja, 4 behalten'), '1ja 3ja 4spaeter');
   assert.equal(k('Ablegen passt, aber 3 behalten. Bei 1., 2. würde ich es auch ablegen.'), '1nein 2nein 3spaeter 4ja');
+});
+
+test('Knoepfe: Liste traegt Knoepfe, Tippen legt Antworten ab und entfernt die Knoepfe', async () => {
+  const { listenKnoepfe, leseKnopf } = await import('../lib/posteingang-fragen.mjs');
+  const l = baueListe([
+    { thread: 'thread01', kurz: 'A', thema: 'x', vorschlag: 'ablegen' },
+    { thread: 'thread02', kurz: 'B', thema: 'y', art: 'antwort', vorschlag: 'Entwurf: kommt Montag' },
+  ], { jetzt: new Date(2026, 11, 7, 8) });
+  const k = listenKnoepfe(l);
+  assert.deepEqual(k.flat().map(x => x.text), ['✓ Ablegen passt', '✓ Alle Vorschläge', 'Später']);
+  assert.ok(k.flat().every(x => Buffer.byteLength(x.callback_data) <= 64));
+  assert.deepEqual(leseKnopf(k[0][0].callback_data, l).antworten.map(a => `${a.nr}${a.aktion}`), ['2ja']);
+  assert.deepEqual(leseKnopf(k[0][1].callback_data, l).antworten.map(a => `${a.nr}${a.aktion}`), ['1ja', '2ja']);
+  assert.deepEqual(leseKnopf('pe:alt:alle', l), { veraltet: true });
+
+  const privat = temp();
+  schreib(listePfad(privat), l);
+  const aufrufe = [];
+  const gesendet = [];
+  const holen = async (url, opt) => {
+    const methode = url.split('/').pop();
+    aufrufe.push(methode);
+    const result = methode === 'getUpdates' ? [{ update_id: 3, callback_query: { id: 'q1', data: k[0][0].callback_data, message: { message_id: 9, chat: { id: 42 } } } }] : true;
+    return { ok: true, status: 200, json: async () => ({ ok: true, result }) };
+  };
+  const r = await auszugAbholen({ privat, iban: 'DE00', holen, senden: async x => gesendet.push(x.text), telegram: { ok: true, token: 't', chatId: '42' }, lernTakt: async () => ({}), bestell: null });
+  assert.equal(r.posteingang, 1);
+  assert.match(gesendet[0], /Verstanden: 2 ja/);
+  assert.ok(aufrufe.includes('answerCallbackQuery') && aufrufe.includes('editMessageReplyMarkup'));
+  assert.equal(offeneAntworten(privat).length, 1);
 });

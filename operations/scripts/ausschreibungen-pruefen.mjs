@@ -2,7 +2,7 @@
 /**
  * Ausschreibungen Bodenbelag bis 50 km um Oranienburg (woechentlich, Vorschlag: montags 4:30):
  *
- *   npm run ausschreibungen:pruefen                 # TED + letzte 7 Tagesexporte + RSS bund.de/Berlin + Liste dtvp.de
+ *   npm run ausschreibungen:pruefen                 # TED + letzte 7 Tagesexporte + bund.de (HTML-Suche)/Berlin-RSS + Liste dtvp.de
  *   npm run ausschreibungen:pruefen -- --tage 14    # weiter zurueck
  *
  * Nur lesende Abrufe ohne Konto. Schreibt $TP_PRIVAT_DIR/ausschreibungen/status.json;
@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { tedAbfrage, ausTed, ausOcds, ausRss, ausDtvp, bereinigen, neuSeit } from '../lib/ausschreibungen.mjs';
+import { tedAbfrage, ausTed, ausOcds, ausRss, ausBundHtml, ausDtvp, bereinigen, neuSeit, behalteVorherige } from '../lib/ausschreibungen.mjs';
 import { fileURLToPath } from 'node:url';
 import { merkeNachtraege } from '../lib/ausschreibung-nachtraege.mjs';
 import { paketNachSuchlauf } from '../lib/ausschreibung-paket.mjs';
@@ -29,8 +29,10 @@ import { pruefeAlle as eignungAlle } from '../lib/ausschreibung-eignung.mjs';
 
 const TED = 'https://api.ted.europa.eu/v3/notices/search';
 const EXPORT = 'https://oeffentlichevergabe.de/api/notice-exports';
-// Die Suche von service.bund.de kennt nur ganze Woerter: je Suchwort ein Feed (alle offenen, neueste 100).
-const BUND = wort => `https://www.service.bund.de/Content/DE/Ausschreibungen/Suche/Formular.html?nn=4641482&resultsPerPage=100&templateQueryString=${encodeURIComponent(wort)}&sortOrder=dateOfIssue_dt+desc&jobsrss=true`;
+// Die Suche von service.bund.de kennt nur ganze Woerter: je Suchwort ein Abruf, neueste zuerst, 10 je Seite.
+// Ortsfilter der Seite liefert fuer Oranienburg 0 Treffer, deshalb ohne Ort abfragen und selbst nach PLZ filtern.
+const BUND = (wort, seite) => `https://service.bund.de/ausschreibungen?tx_solr%5Bq%5D=${encodeURIComponent(wort)}&tx_solr%5Bsort%5D=created+desc&tx_solr%5Bpage%5D=${seite}`;
+const BUND_SEITEN = 3;
 const BUND_WOERTER = ['Bodenbelagsarbeiten', 'Bodenbelagarbeiten', 'Bodenbelag', 'Bodenbeläge', 'Bodenlegerarbeiten', 'Teppichboden', 'Linoleum', 'Parkett'];
 // berlin.de verlangt von Robotern eine eindeutige Kennung; service.bund.de setzt Crawl-delay 30.
 const KENNUNG = 'ausschreibungssuche-bodenbelag/1.0';
@@ -69,6 +71,20 @@ function holeRss(url, quelle) {
   return ausRss(xml, quelle);
 }
 
+/** service.bund.de je Suchwort bis BUND_SEITEN Seiten, mit Crawl-Pause (30 s) zwischen allen Abrufen. */
+function holeBund(wort, erster) {
+  const treffer = [];
+  for (let seite = 1; seite <= BUND_SEITEN; seite++) {
+    if (!erster || seite > 1) warte(30000);
+    const html = execFileSync('curl', ['-s', '-f', '-L', '-m', '20', '--retry', '1', '-A', KENNUNG, BUND(wort, seite)], { encoding: 'utf8', maxBuffer: 20e6 });
+    if (!html.includes('results-list') && seite === 1) throw new Error('keine Trefferliste in der Antwort');
+    const teil = ausBundHtml(html);
+    treffer.push(...teil.treffer);
+    if (teil.anzahl < 10) break;
+  }
+  return treffer;
+}
+
 /** dtvp.de seitenweise bis `abTag` zurueck (rund 3 Seiten je Woche), mit Pause zwischen den Abrufen. */
 function holeDtvp(abTag) {
   const treffer = [];
@@ -90,6 +106,8 @@ function holeTag(pubDay, tmp) {
   const zip = path.join(tmp, `${pubDay}.zip`);
   const code = execFileSync('curl', ['-s', '-m', '120', '-o', zip, '-w', '%{http_code}',
     `${EXPORT}?pubDay=${pubDay}&format=ocds.zip`], { encoding: 'utf8' });
+  // Stoerung des Servers ist ein Ausfall (behalteVorherige), kein leerer Tag wie am Wochenende.
+  if (/^5/.test(code)) throw new Error(`HTTP ${code}`);
   if (code !== '200' || !fs.existsSync(zip) || fs.statSync(zip).size < 100) return [];
   const ordner = path.join(tmp, pubDay);
   fs.mkdirSync(ordner, { recursive: true });
@@ -123,8 +141,7 @@ export async function main(argv = process.argv.slice(2)) {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   for (const [i, w] of BUND_WOERTER.entries()) {
-    if (i) warte(30000);
-    try { treffer.push(...holeRss(BUND(w), 'service.bund.de')); } catch (e) { ausfaelle.push({ quelle: `service.bund.de ${w}`, grund: e.message.slice(0, 200) }); }
+    try { treffer.push(...holeBund(w, i === 0)); } catch (e) { ausfaelle.push({ quelle: `service.bund.de ${w}`, grund: e.message.slice(0, 200) }); }
   }
   try { treffer.push(...holeRss(BERLIN, 'berlin.de')); } catch (e) { ausfaelle.push({ quelle: 'berlin.de', grund: e.message.slice(0, 200) }); }
   // Nach den anderen Quellen: ein Doppel ergaenzt dort nur, was fehlt (die Exporte nennen keine Frist, dtvp.de schon).
@@ -132,9 +149,8 @@ export async function main(argv = process.argv.slice(2)) {
   const ziel = a.ziel || path.join(privatDir(), 'ausschreibungen', 'status.json');
   let vorher = null;
   try { vorher = JSON.parse(fs.readFileSync(ziel, 'utf8')).treffer; } catch { /* erster Lauf */ }
-  // Der Berliner Feed zeigt nur die neuesten 50 (rund 5 Tage), dtvp.de wird nur --tage zurueck gelesen:
-  // Treffer vom letzten Lauf bleiben bis zur Frist stehen.
-  treffer.push(...(vorher || []).filter(t => ['berlin.de', 'dtvp.de'].includes(t.quelle) && t.frist));
+  // Treffer vom letzten Lauf, die stehen bleiben (berlin.de/dtvp.de bis zur Frist, ausgefallene Quellen ganz).
+  treffer.push(...behalteVorherige(vorher, ausfaelle));
   treffer = bereinigen(treffer, heute);
   const stand = { geprueftAm: jetzt.toISOString(), tage: a.tage, treffer, neu: neuSeit(treffer, vorher), ausfaelle };
   // Nachtraege: was sich an schon bekannten Bekanntmachungen geaendert hat (Frist, Titel, Umfang ...), vor dem
@@ -146,7 +162,10 @@ export async function main(argv = process.argv.slice(2)) {
     } catch (e) { console.error(`Nachtraege nicht geschrieben: ${String(e?.message || e).split('\n')[0]}`); }
   }
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, `${JSON.stringify(stand, null, 2)}\n`);
+  // tmp + rename: das Control Center liest status.json jederzeit, eine halbe Datei waere dort "unlesbar".
+  const tmpZiel = `${ziel}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpZiel, `${JSON.stringify(stand, null, 2)}\n`);
+  fs.renameSync(tmpZiel, ziel);
   for (const t of treffer) {
     const klein = [t.verfahren, t.wert ? `ca. ${Math.round(t.wert).toLocaleString('de-DE')} EUR` : '', t.umfang].filter(Boolean).join(' · ');
     console.log(`${t.frist || '?'}  ${t.titel} - ${t.auftraggeber} (${t.ort}) [${t.quelle}]${klein ? `\n            ${klein}` : ''}`);

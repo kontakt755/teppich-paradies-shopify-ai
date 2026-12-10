@@ -8,7 +8,7 @@
 /* ---------- Meine Aufgaben (26.11.2026): grosse Kacheln mit Zahl und Verb, 0 tritt grau zurueck ---------- */
 .meine-aufgaben { margin: 0 0 18px; }
 .meine-aufgaben > h2 { margin: 0 0 8px; font-size: 1.15rem; }
-.aufgaben-raster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.aufgaben-raster { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .aufgabe-kachel { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 14px 16px; text-align: left; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-left: 4px solid var(--warn); border-radius: 12px; overflow-wrap: anywhere; }
 a.aufgabe-kachel, button.aufgabe-kachel { cursor: pointer; }
 a.aufgabe-kachel:hover, button.aufgabe-kachel:hover { border-color: var(--accent); }
@@ -301,3 +301,6 @@ a.heute-hg-knopf { display: inline-flex; align-items: center; text-decoration: n
 .zuschnitt > .empty, .zuschnitt > .notice { margin-bottom: 18px; }
 .heute-bestellzeile .zuschnitt-weg { margin-top: 4px; color: var(--text); }
 .heute-bestellzeile .zuschnitt-weg.warn strong { color: var(--warn); }
+/* Rotdauer (09.12.2026): "seit N Tagen rot"; ab 5 Tagen als gefuellte Marke, damit Altes nicht zur Tapete wird. */
+.heute-rotdauer { margin-top: 2px; font-size: .78rem; font-weight: 650; color: var(--crit); }
+.heute-rotdauer.lang { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--crit); color: var(--surface); }

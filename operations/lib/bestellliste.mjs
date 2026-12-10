@@ -87,11 +87,23 @@ export function wasFehlt(auftrag, rueckrufStatus, fortschritt = null) {
  * Kundenansicht ("wo steht dieser Kunde" auf einen Blick). Testbestellungen
  * zaehlen nicht mit.
  */
+/**
+ * Ist diese Bestellung fuer die Kundenliste fertig? Erledigt immer; "raus" nur bei reiner Ware
+ * ohne gebuchte Verlegung (Inhaber 07.12.2026: "Nur Ware") - bei Mustern wird danach noch
+ * nachgefasst, bei Verlegung kommt der Termin noch. Nicht nachverfolgbare Bestellungen nie.
+ */
+export function auftragFertig(auftrag, statusAlle = {}, f = fortschritt(auftrag, statusAlle)) {
+  if (f.unklar) return false;
+  if (!f.gesamt || f.stufe === 'erledigt') return true;
+  return f.stufe === 'raus'
+    && !(auftrag?.positionen ?? []).some(p => p.istMuster)
+    && auftrag?.checks?.verlegung !== 'Ja';
+}
+
 export function kundenFortschritt(auftraege, statusAlle = {}) {
   const echte = (auftraege || []).filter(a => !a.testbestellung);
   if (!echte.length) return { text: 'Keine Bestellungen', fertig: true, offene: 0, gesamt: 0 };
-  const einzeln = echte.map(a => fortschritt(a, statusAlle));
-  const offene = einzeln.filter(f => f.unklar || (f.stufe !== 'erledigt' && f.gesamt > 0)).length;
+  const offene = echte.filter(a => !auftragFertig(a, statusAlle)).length;
   const fertig = offene === 0;
   return {
     text: fertig ? 'Alle Bestellungen erledigt' : `${offene} von ${echte.length} Bestellung${echte.length === 1 ? '' : 'en'} offen`,

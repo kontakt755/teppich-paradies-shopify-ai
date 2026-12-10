@@ -33,7 +33,10 @@
         assign tp_lq_text = '2–5 Werktage'
       when 'teppich'
         assign tp_lq_text = '3–5 Werktage'
-      when 'matte-nach-mass', 'wunschmass-fertig'
+      when 'wunschmass-fertig'
+        # Inhaber 09.12.2026 (w-618): Werktage, damit Google die Versandangabe bekommt
+        assign tp_lq_text = '10–14 Werktage'
+      when 'matte-nach-mass'
         assign tp_lq_text = 'ca. 14 Tage'
     endcase
   endif

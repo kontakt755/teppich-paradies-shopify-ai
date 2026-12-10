@@ -3,7 +3,7 @@
  * Kachel mit Zahl und Verb, ein Klick fuehrt in die passende Liste. Jede Zahl ist genau die Menge am Ziel:
  *   Bestellungen bearbeiten  wie die Zahl am Menuepunkt "Bestellungen" (shopBestellarbeit.offen)
  *   Ware verschicken         die Zeilen im Block "Von uns abschicken" auf derselben Seite
- *   Muster bestellen         startBestellarbeit: Muster, Schritt "Noch zu bestellen"
+ *   (Muster bestellen: seit 08.12.2026 entfernt, Inhaber - die Musterautomatik bestellt selbst)
  *   Muster packen            wie die Zahl am Menuepunkt "Packstation" (offene Umschlaege)
  * Solange geladen wird, steht "…", bei einem Fehler "–" - nie eine erfundene 0. Die Rolle "lesen"
  * bekommt keine Kacheln (heute.mjs): sie darf keine dieser Arbeiten ausfuehren.
@@ -12,20 +12,18 @@ import { esc } from '../../kern/helfer.mjs';
 import { shopBestellarbeit } from '../../lib/shop-bestellarbeit.mjs';
 
 const BESTELLUNGEN = '#/kunden?tab=bestellungen&amp;bart=ware&amp;bsort=wichtigkeit';
-const MUSTER = '#/einkauf?tab=lieferant&amp;art=muster&amp;af=offen';
 const PACKSTATION = '#/kunden?tab=muster';
 
 /** Zahl, 'laedt' oder 'fehlt'. */
 const stand = (zahl, laedt) => (Number.isFinite(zahl) ? zahl : laedt ? 'laedt' : 'fehlt');
 
-/** Die vier Zahlen aus den Zwischenspeichern, die auch Menue und Bloecke darunter benutzen. */
-export function meineAufgabenStand({ bestellungen, selbst, arbeit, pack } = {}) {
+/** Die drei Zahlen aus den Zwischenspeichern, die auch Menue und Bloecke darunter benutzen. */
+export function meineAufgabenStand({ bestellungen, selbst, pack } = {}) {
   const ware = shopBestellarbeit(bestellungen);
   return {
     bestellungen: stand(ware.offen, ware.laedt),
     // Beschaedigte Lagerregeln: die Liste ist dann unvollstaendig - keine Zahl behaupten.
     verschicken: stand(selbst?.verfuegbar && !selbst.fehler ? selbst.zeilen.length : null, !bestellungen),
-    bestellen: stand(arbeit?.verfuegbar ? arbeit.gesamt.muster.positionen : null, !arbeit || arbeit.laedt),
     packen: stand(pack?.verfuegbar ? pack.offen ?? 0 : null, !pack),
   };
 }
@@ -48,7 +46,6 @@ export function meineAufgabenBlock(quellen) {
     <div class="aufgaben-raster">
       ${kachel({ schluessel: 'bestellungen', wert: s.bestellungen, verb: 'Bestellungen bearbeiten', einheit: 'offene Warenbestellungen', href: BESTELLUNGEN })}
       ${kachel({ schluessel: 'verschicken', wert: s.verschicken, verb: 'Ware verschicken', einheit: 'Artikel zum Zuschneiden oder Packen', springe: 'heuteSelbstAbschicken' })}
-      ${kachel({ schluessel: 'bestellen', wert: s.bestellen, verb: 'Muster bestellen', einheit: 'Muster beim Lieferanten', href: MUSTER })}
       ${kachel({ schluessel: 'packen', wert: s.packen, verb: 'Muster packen', einheit: 'offene Umschläge', href: PACKSTATION })}
     </div></section>`;
 }

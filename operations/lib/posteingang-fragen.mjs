@@ -298,7 +298,10 @@ export function merkeAntworten(privat, antworten, { jetzt = new Date(), nachrich
   schreib(datei, alle.slice(-500));
 }
 
-export const offeneAntworten = privat => lies(antwortenPfad(privat), []).filter(a => !a.erledigt);
+/** Nach so vielen Fehlversuchen versucht der Lauf einen Punkt nicht mehr (08.12.2026: sonst stuendlich dieselbe Meldung). */
+export const MAX_VERSUCHE = 3;
+
+export const offeneAntworten = privat => lies(antwortenPfad(privat), []).filter(a => !a.erledigt && !a.aufgegeben);
 
 /**
  * Ergebnisse der KI eintragen. @param ergebnisse [{ thread, ok: boolean, ergebnis: string }]
@@ -311,15 +314,47 @@ export function trageErledigtEin(privat, ergebnisse, { jetzt = new Date() } = {}
   let entwuerfe = 0;
   const probleme = [];
   for (const e of ergebnisse) {
-    const a = alle.find(x => x.thread === e.thread && !x.erledigt);
+    const a = alle.find(x => x.thread === e.thread && !x.erledigt && !x.aufgegeben);
     if (!a) continue;
     const ergebnis = bereinige(e.ergebnis, 80) || (e.ok ? 'erledigt' : 'nicht möglich');
     if (e.ok) { a.erledigt = jetzt.toISOString(); a.ergebnis = ergebnis; gut += 1; if (/entwurf/i.test(ergebnis)) entwuerfe += 1; }
-    else { a.fehler = ergebnis; probleme.push(`${a.nr} ✗ ${ergebnis}`); }
+    else {
+      // Ein Problem nur beim ersten Mal melden; nach MAX_VERSUCHE bleibt die Mail beim Inhaber.
+      const neu = !a.fehler;
+      a.fehler = ergebnis;
+      a.versuche = (a.versuche || 1) + (neu ? 0 : 1);
+      if (a.versuche >= MAX_VERSUCHE) a.aufgegeben = jetzt.toISOString();
+      if (neu) probleme.push(`${a.nr} ✗ ${ergebnis}`);
+    }
   }
   schreib(datei, alle);
   if (!gut && !probleme.length) return '';
   // Eine Zusammenfassung statt einer Zeile je Punkt (06.12.2026): Einzelheiten nur bei Problemen.
   const kopf = `Posteingang: ${gut} erledigt${entwuerfe ? ` (${entwuerfe} Entwürfe liegen bereit)` : ''}, ${probleme.length} Problem${probleme.length === 1 ? '' : 'e'}`;
   return probleme.length ? `${kopf}:\n${probleme.join('\n')}` : kopf;
+}
+
+/**
+ * Knoepfe unter der Liste (Inhaber 07.12.2026): ein Tippen statt Diktat. callback_data traegt die
+ * Kennung der Liste, damit ein alter Knopf nie auf eine neuere Liste wirkt (Telegram: hoechstens 64 Byte).
+ */
+export const KNOPF_TEXT = { ablage: 'Ablegen passt', alle: 'alle ja', spaeter: 'alle später' };
+export const listenKennung = liste => Number(new Date(liste?.erstellt || 0)).toString(36);
+
+export function listenKnoepfe(liste) {
+  const punkte = liste?.punkte || [];
+  if (!punkte.length) return null;
+  const id = listenKennung(liste);
+  const reihe = [];
+  if (punkte.some(p => p.ablage)) reihe.push({ text: '✓ Ablegen passt', callback_data: `pe:${id}:ablage` });
+  reihe.push({ text: '✓ Alle Vorschläge', callback_data: `pe:${id}:alle` });
+  return [reihe, [{ text: 'Später', callback_data: `pe:${id}:spaeter` }]];
+}
+
+/** Knopfdruck lesen. @returns {{ antworten, unklar } | { veraltet: true } | null} */
+export function leseKnopf(daten, liste) {
+  const m = /^pe:([0-9a-z]+):(ablage|alle|spaeter)$/.exec(String(daten || ''));
+  if (!m) return null;
+  if (!liste?.punkte?.length || m[1] !== listenKennung(liste)) return { veraltet: true };
+  return leseAntwort(KNOPF_TEXT[m[2]], liste);
 }

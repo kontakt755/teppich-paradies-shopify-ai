@@ -1083,13 +1083,20 @@
             });
             var kachelSumme = kr.gesperrt ? null : kr.summeCent;
             // Laeuft fuer das Zielprodukt eine Aktion, steht auch hier der Preis nach Abzug.
+            // Material nur mit k.aktion (Teppich in der Aktion, ohne eigenen Streichpreis); die
+            // Kettelung sinkt mit dem Servicesatz: Maximum aus zentralem Satz der Seite und Satz
+            // der Aktion dieses Teppichs, wie beim Endpreis.
             var ka = String(k.aktion || '').split('|');
-            if (kachelSumme !== null && parseInt(ka[2], 10) > 0) {
-              kachelSumme -= M.aktionAbzugCent({
-                menge: kr.menge, preisCent: preis, kanteEinheiten: separat ? kr.kanteEinheiten : 0,
-                kettelCent: separat ? kettelK : 0, pauschaleCent: 0,
-                promille: parseInt(ka[2], 10), service: ka[3] === 'ja'
-              });
+            var kachelServicePromille = Math.max(servicePromille, parseInt(k.aktion_service_promille, 10) || 0);
+            if (kachelSumme !== null) {
+              kachelSumme -= (parseInt(ka[2], 10) > 0
+                ? M.aktionAbzugCent({ menge: kr.menge, preisCent: preis, promille: parseInt(ka[2], 10), service: false })
+                : 0) + (separat
+                ? M.aktionAbzugCent({
+                  menge: 0, preisCent: 0, kanteEinheiten: kr.kanteEinheiten, kettelCent: kettelK, pauschaleCent: 0,
+                  promille: kachelServicePromille, service: true
+                })
+                : 0);
             }
             summe.textContent = kachelSumme === null ? 'Auf Anfrage' : euro(kachelSumme);
           }
@@ -1442,6 +1449,8 @@
       // bekommt den Abzug nur, wenn der Teppich in der Aktion ist und keinen eigenen
       // Streichpreis traegt. Die Servicezeilen bekommen ihn, sobald der Rabatt sie
       // trifft - auch bei eigenem Streichpreis und bei Teppichen ausserhalb der Aktion.
+      // Laufen zwei Aktionen zugleich, gilt fuer den Service der hoehere Satz - wie
+      // preisFuer in assets/tp-teppich-rechner.js.
       var materialPromille = (aktionPromille > 0 && !(parseInt(target.compare_at_price, 10) > preis)) ? aktionPromille : 0;
       var kettelEinzel = kettel ? parseInt(kettel.price, 10) : 0;
       var aktionAbzug = (materialPromille > 0
@@ -1453,7 +1462,7 @@
         })
         : 0) + M.aktionAbzugCent({
           menge: 0, preisCent: 0, kanteEinheiten: kantenEinheiten, kettelCent: kettelEinzel, pauschaleCent: pauschaleCent,
-          promille: aktionService ? aktionPromille : servicePromille, service: true
+          promille: Math.max(servicePromille, aktionService ? aktionPromille : 0), service: true
         });
       q('[data-summe]').textContent = euro(summe - aktionAbzug);
       var rz = q('[data-rechenzeile]');
@@ -1470,6 +1479,7 @@
       // gibt es keinen Streichpreis - die Rundung ergaebe sonst einen Cent-"Rabatt".
       // Der Formzuschlag ist in beiden Summen derselbe: der Rabatt gilt nicht fuer ihn.
       var summeAlt = q('[data-summe-alt]');
+      var streichpreisSichtbar = false;
       if (summeAlt) {
         var preisAlt = parseInt(target.compare_at_price, 10);
         var zeigen = false;
@@ -1487,6 +1497,7 @@
           }
         }
         summeAlt.hidden = !zeigen;
+        streichpreisSichtbar = zeigen;
       }
       // Kettelteppich aus Restrolle: Ersparnis der Ware gegenueber der UVP der Rolle,
       // nur fuer die echte Flaeche (ohne Mindestpreis, Kettelkante, Zuschlag), auch
@@ -1501,7 +1512,11 @@
           ? M.aktionAbzugCent({ menge: uvpEinheiten, preisCent: preis, promille: materialPromille, service: false })
           : 0);
         var uvpSparCent = Math.round(uvpEinheiten * uvpM2Cent / 100 - uvpWareCent);
-        var uvpZeigen = uvpM2Cent > 0 && uvpSparCent > 0;
+        // Nur ohne Streichpreis daneben und wenn UVP x Flaeche ueber dem Endpreis liegt
+        // (Inhaber 2026-12-08, w-581): zwei Vergleichsbasen nebeneinander und eine UVP-Summe
+        // unter dem Endpreis waeren fuer Kunden nicht nachvollziehbar.
+        var uvpSummeCent = Math.round(uvpEinheiten * uvpM2Cent / 100);
+        var uvpZeigen = uvpM2Cent > 0 && uvpSparCent > 0 && !streichpreisSichtbar && uvpSummeCent > summe - aktionAbzug;
         uvpZeile.hidden = !uvpZeigen;
         uvpZeile.textContent = uvpZeigen
           ? 'statt UVP ' + euro(uvpM2Cent) + '/m² · bei ' + fmt(uvpEinheiten / 100) + '\u00a0m² sparen Sie ' + euro(uvpSparCent)

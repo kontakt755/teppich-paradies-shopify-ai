@@ -15,7 +15,9 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const lies = (datei) => readFileSync(path.join(root, datei), 'utf8');
 const ohneDoc = (datei) => lies(datei).replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/g, '');
 const L = globalThis.TPLaengenZuschnitt;
-const engine = new Liquid({ templates: { 'tp-rabatt-sichtbar': 'nein' } });
+const engine = new Liquid({ templates: { 'tp-rabatt-sichtbar': 'nein', 'tp-aktion-service-satz': '0' } });
+// Laufende Aktion mit Servicerabatt (Winterdeals 2026: 191 Promille)
+const engineAktion = new Liquid({ templates: { 'tp-rabatt-sichtbar': 'nein', 'tp-aktion-service-satz': '191' } });
 const source = ohneDoc('snippets/tp-laengen-beispiel.liquid');
 
 const EINFASS = [
@@ -49,6 +51,32 @@ test('Laeufer: Streichpreis nur bei sichtbarer Aktion, Einfassung und Pauschale 
   const v = { price: 25, compare_at_price: 30, options: ['Natur', '65 cm'] };
   assert.equal(await beispiel(laeufer(), v, { aktion: 'ja' }), '200|1|7552|8552|200');
   assert.equal(await beispiel(laeufer(), v), '200|1|7552|0|200');
+});
+
+test('Laeufer in der Aktion: Abzug auf die Pauschale wie Rechner und Warenkorb, Einfassung voll (w-631)', async () => {
+  const v = { price: 25, compare_at_price: null, options: ['Natur', '65 cm'] };
+  const abzug = L.aktionAbzugJe(1499, 191);
+  assert.equal(abzug, 286, 'Pauschale 14,99 EUR -> 12,13 EUR wie im Warenkorb (cart.js 05.12.)');
+  const erg = L.rechnen({ laenge: '200', anzahl: '1', preisCent: 25, zusatzCent: 1053 + 1499, zusatzAbzugCent: abzug, minCm: 50, maxCm: 1000, maxStueck: 20, art: 'zuschnitt' });
+  assert.equal(erg.summeCent, 7552 - 286);
+  const roh = (await engineAktion.parseAndRender(source, { product: laeufer(), variant: v, aktion: 'nein', all_products: shop() })).trim();
+  assert.equal(roh.split('|').slice(0, 5).join('|'), `200|1|${erg.summeCent}|0|200`);
+  // Streichpreis mit Aktion: alles zum vollen Preis, wie altSummeCent im Rechenkern
+  const v2 = { ...v, compare_at_price: 30 };
+  const erg2 = L.rechnen({ laenge: '200', anzahl: '1', preisCent: 25, vergleichCent: 30, zusatzCent: 1053 + 1499, zusatzAbzugCent: abzug, minCm: 50, maxCm: 1000, maxStueck: 20, art: 'zuschnitt' });
+  const roh2 = (await engineAktion.parseAndRender(source, { product: laeufer(), variant: v2, aktion: 'ja', all_products: shop() })).trim();
+  assert.equal(roh2.split('|').slice(0, 4).join('|'), `200|1|${erg2.summeCent}|${erg2.altSummeCent}`);
+  // Treppenkante hat keine Pauschale: kein Abzug
+  const k = (await engineAktion.parseAndRender(source, { product: kante(), variant: { price: 18, options: ['Alu natur'], metafields: { service: { stange_cm: { value: 250 } } } }, aktion: 'nein', all_products: shop() })).trim();
+  assert.equal(k.split('|')[2], '5400');
+});
+
+test('Feed in der Aktion: Rechnerpreis mit Pauschalen-Abzug', () => {
+  const lz = { min_cm: 50, max_cm: 1000, max_stueck: 20, modus: 'laeufer', pauschale_promille: 191,
+    pauschale: { id: 9, price: 1499 }, einfassungen: [{ id: 5, price: 1053, breite: '65 cm', art: 'Baumwollband' }],
+    varianten: [{ id: 11, price: 25, compare_at_price: null, available: true, breite: '65 cm' }] };
+  assert.equal(rechnerPreis(lz, 11, 200, 1).summe, 7552 - 286);
+  assert.equal(rechnerPreis({ ...lz, pauschale_promille: 0 }, 11, 200, 1).summe, 7552);
 });
 
 test('Laeufer fail closed: keine Einfassung zur Breite, Pauschale nicht kaufbar, Laenge ausserhalb', async () => {

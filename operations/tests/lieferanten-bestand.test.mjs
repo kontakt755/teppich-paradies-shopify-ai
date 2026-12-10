@@ -45,3 +45,34 @@ test('bauePakete: 250er-Pakete mit changeFromQuantity', () => {
   assert.deepEqual(pakete[0].quantities[0], { inventoryItemId: 'i0', locationId: 'L1', quantity: 0, changeFromQuantity: 1 });
   assert.equal(pakete[0].name, 'available');
 });
+
+test('leseBestandCsv + planeAbgleich: leere/unlesbare Menge und abweichende Dublette werden nie 0 (#2774)', () => {
+  const b = leseBestandCsv(csv('A1;A1;111;X;X;5;0;5;0', 'A1;A1;111;X;X;0;0;0;0', 'B2;B2;222;X;X;2;0;;0', 'D4;D4;444;X;X;4', 'E5;E5;555;X;X;1;0;n/a;0', 'F6;F6;666;X;X;3;0;3;0'));
+  assert.deepEqual([...b.unbekannt].sort(), ['A1', 'B2', 'D4', 'E5']);
+  assert.equal(b.nachSku.get('F6').verfuegbar, 3);
+  const varianten = ['A1', 'B2', 'D4', 'E5', 'F6'].map((sku, i) => ({ sku, barcode: '', inventoryItemId: `gid://${i}`, verfuegbar: 7 }));
+  const plan = planeAbgleich(b, varianten, { minZeilen: 1 });
+  assert.deepEqual(plan.aenderungen.map((x) => x.sku), ['F6']);
+  assert.deepEqual(plan.unbekannt.sort(), ['A1', 'B2', 'D4', 'E5']);
+  assert.equal(plan.aufNull, 0);
+});
+
+test('verlaufFortschreiben: Einzelfehler halten den Auslauf-Verlauf nicht an (#2774)', async () => {
+  const { verlaufFortschreiben } = await import('../lib/lieferanten-bestand.mjs');
+  assert.equal(verlaufFortschreiben({ schreiben: true, datei: null }), true);
+  assert.equal(verlaufFortschreiben({ schreiben: true, datei: 'x.csv' }), false);
+  assert.equal(verlaufFortschreiben({ schreiben: false, datei: null }), false);
+});
+
+test('planeAbgleich: viele unbekannte Mengen sperren das Schreiben (#2774, Review)', () => {
+  const zeilen = Array.from({ length: 20 }, (_, i) => `S${i};S${i};${i};X;X;1;0;${i < 5 ? '' : '1'};0`);
+  const b = leseBestandCsv(csv(...zeilen));
+  const varianten = Array.from({ length: 20 }, (_, i) => ({ sku: `S${i}`, barcode: '', inventoryItemId: `i${i}`, verfuegbar: 1 }));
+  assert.match(planeAbgleich(b, varianten, { minZeilen: 1 }).sperre || '', /Menge unbekannt/);
+});
+
+test('leseBestandCsv: abweichende Dublette macht auch den alten EAN-Eintrag unbekannt (Review)', () => {
+  const b = leseBestandCsv(csv('X1;X1;111;X;X;5;0;5;0', 'X1;X1;222;X;X;0;0;0;0'));
+  assert.equal(b.nachEan.get('111').verfuegbar, null);
+  assert.equal(b.nachEan.get('222').verfuegbar, null);
+});

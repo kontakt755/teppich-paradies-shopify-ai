@@ -3,13 +3,13 @@
   "live": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-07T08:19:10Z",
-    "verifiedBy": "workflow:live nach main 533e3184 (PR #2727 Karten einheitlich, Teppich nach Mass als ein Raster); Admin API role MAIN, oeffentlicher Shop geprueft."
+    "verifiedAt": "2026-12-10T13:31:52Z",
+    "verifiedBy": "Shopify Admin API role MAIN nach workflow:live (PR #2947), oeffentlicher Shop geprueft."
   },
   "preview": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-07T08:19:10Z",
+    "verifiedAt": "2026-12-10T13:31:52Z",
     "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
   },
   "fallback": {

@@ -45,6 +45,7 @@ export function viewShopwache() {
     return kopf + tailscale + routinen + sicherung + emptyState('Die Shop-Kontrolle ist noch nie gelaufen.', `Auf dem Mac starten: ${d?.befehl || 'npm run shop:wache'}`);
   }
   const zeile = (s) => {
+    if (s.botSperre) return `<tr><td>${esc(s.name)}</td><td><span class="badge gap">Bot-Prüfung, später nochmal</span></td><td class="muted">–</td><td class="small muted mono">${esc(s.pfad)}</td></tr>`;
     const ok = !s.fehler && s.status >= 200 && s.status < 400;
     const langsam = ok && s.dauerMs > 3000;
     return `<tr>
@@ -65,7 +66,7 @@ export function viewShopwache() {
     ${d.ampel === 'gruen'
       ? `<p class="notice ok">Alles in Ordnung: jede Pflichtseite antwortet, keine Preisabweichung.</p>`
       : `<section class="card ${d.ampel === 'rot' ? 'problem-card' : ''}" style="margin-bottom:14px"><div class="card-head"><h2>${d.befunde.length} ${d.befunde.length === 1 ? 'Befund' : 'Befunde'}</h2></div>
-          <ul style="margin:0;padding-left:20px;line-height:1.9">${d.befunde.map(b => `<li><span class="badge ${b.art === 'kritisch' ? 'crit' : 'gap'}">${esc(b.art)}</span> <b>${esc(b.titel)}</b> – ${esc(b.text)}</li>`).join('')}</ul>
+          <ul style="margin:0;padding-left:20px;line-height:1.9">${d.befunde.map(b => `<li><span class="badge ${b.art === 'kritisch' ? 'crit' : 'gap'}">${esc(b.art)}${b.unbestaetigt ? ' · unbestätigt' : ''}</span> <b>${esc(b.titel)}</b> – ${esc(b.text)}</li>`).join('')}</ul>
         </section>`}
     <section class="card" style="margin-bottom:14px"><div class="card-head"><h2>Seiten</h2></div>
       <div class="table-scroll"><table class="tasks"><thead><tr><th>Seite</th><th>Zustand</th><th>Ladezeit</th><th>Adresse</th></tr></thead>

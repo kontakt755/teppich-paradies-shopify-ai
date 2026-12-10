@@ -15,7 +15,7 @@ Prüfbericht zu Werkbank w-342, Stand 11.11.2026. Reine Recherche: nichts gebaut
 | Offizielle Schnittstelle | **Ja.** ShipIT-Farm-API (REST und SOAP) für Sendung anlegen, Label, Stornieren; REST-Tracking nach Sendungsnummer. Auth über GLS-Developer-Portal (Authentication API v2). Quellen: [ShipIT REST Shipment](https://shipit.gls-group.eu/webservices/3_2_9/doxygen/WS-REST-API/rest_shipment_processing.html), [REST Tracking](https://gls-shipit.gls-group.eu:443/webservices/3_2_9/doxygen/WS-REST-API/rest_tracking.html), [easyConnect-Handbuch S. 4–5](https://www.gls-pakete.de/downloads/easyConnect_Handbuch_de.pdf) | **Nicht belegt.** Die Website nennt nur „Datenschnittstellen für marktgängige Systeme, alternativ Tailor-Made-Lösungen“ ([Leistungsübersicht](https://www.gel-express.de/de/produktuebersicht/)) und Rückspiel von Statusdaten ([B2B](https://www.gel-express.de/de/b2b/)). Keine Entwicklerseite, kein Protokollname. Nur Kontaktformular. |
 | Etikett / Sendung anlegen | Ja, per API (ShipIT) oder fertig über easyConnect (Portal) | Nur manuell im Webportal GISA (Depotnummer, Kundennummer, Benutzer, Passwort; [Anleitung 12/2022](https://www.gel-express.de/wp-content/uploads/2022/12/Anleitung-GISA.pdf)). Per API: offen |
 | Abholauftrag | Über easyConnect „Abholliste“ (Fahrer unterschreibt, [Handbuch S. 14](https://www.gls-pakete.de/downloads/easyConnect_Handbuch_de.pdf)). Eigener Pickup-Endpunkt: **offen** (nur über Dritt-Connector als Funktion genannt, [PlentyONE](https://whatsnew.plentyone.com/en/product-updates/gls-core-integration-ready-for-your-orders)) | GISA kennt „Versand“ und „Beschaffung“ (Abholung bei Dritten, z. B. Kettler). Über API: offen |
-| Sendungsverfolgung | REST-Tracking per TrackID/Paketnummer/Referenz (siehe oben). Rate-Limits, Basis-URL Deutschland: offen | Öffentliche Seite mit Feld „Sendungsnummer“ ([gel-express.de](https://www.gel-express.de/de/sendungsverfolgung/)); **kein** belegtes URL-Schema, kein maschinenlesbarer Abruf, Nutzungsbedingungen zur Automatisierung nicht geprüft. Tracking-Aggregatoren (AfterShip, TrackingMore) führen GEL, die Qualität ist ungeprüft ([AfterShip](https://carriers.aftership.com/gel-express)) |
+| Sendungsverfolgung | REST-Tracking per TrackID/Paketnummer/Referenz (siehe oben). Rate-Limits, Basis-URL Deutschland: offen | Öffentliche Seite mit Feld „Sendungsnummer“ ([gel-express.de](https://www.gel-express.de/de/sendungsverfolgung/)); Direktlink `?snr=<Sendungsnummer>` zeigt Status, Versanddatum und Packstücke ohne Anmeldung (am 09.12.2026 an zwei zugestellten Sendungen geprüft; PLZ erst im zweiten Schritt für Details und Abstellgenehmigung). GLS: `gls-pakete.de/sendungsverfolgung?trackingNumber=<Nr>&postCode=<PLZ>` öffnet den Verlauf direkt. Beide Links baut `operations/lib/tracking-link.mjs`. Kein maschinenlesbarer Abruf, Nutzungsbedingungen zur Automatisierung nicht geprüft. Tracking-Aggregatoren (AfterShip, TrackingMore) führen GEL, die Qualität ist ungeprüft ([AfterShip](https://carriers.aftership.com/gel-express)) |
 | Preise / Abrechnung je Sendung | Per API **nicht belegt**. Bleibt: Rechnungsdatei/Portal von GLS | Nicht belegt. Keine Rechnungsdaten als CSV/EDI genannt |
 | Voraussetzungen | Vertrag mit Kundennummer und Contact-ID; Konto im GLS-Onboarding- oder Developer-Portal, App anlegen (Authentication API v2 + ShipIT-Farm API v1), dann **Freigabe durch den GLS-Ansprechpartner**, danach Public Key und Secret Key. ShipIT ist laut GLS für „Versender mit regelmäßig über 30 Paketen am Tag“ gedacht ([GLS AT](https://api.gls-group.eu/AT/en/sending-parcel/shiping-information/dispatch-system/)); ob das für uns gilt, ist offen | Bestehende Kundennummer (hat Ahmet, Tarif V1.0 09/2026) |
 | Kosten der Schnittstelle | Für easyConnect „kostenlos“ ([Handbuch S. 2](https://www.gls-pakete.de/downloads/easyConnect_Handbuch_de.pdf)); ShipIT-Farm-Entgelt für Direktanbindung: offen | Offen |
@@ -62,3 +62,45 @@ Vor jedem Mail-Versand an die Dienste zuerst Zweck, Empfänger und Text mit Ahme
 - Das GLS-Developer-Portal (`developer.gls-group.eu`) war am 11.11.2026 nicht erreichbar, die ShipIT-Doku hatte ein Zertifikatsproblem. Endpunkte, Rate-Limits und Pickup-Funktion stammen daher nur aus Suchtreffern, dem easyConnect-Handbuch und Dritt-Doku, nicht aus gelesener Entwicklerdokumentation.
 - Das Handbuch trägt kein Datum; die easyConnect-Shopify-Rezensionen sind Einzelstimmen.
 - GEL: nur öffentliche Seiten, keine Broschüren; robots.txt und Nutzungsbedingungen nicht gelesen.
+
+## 7. Nachtrag 09.12.2026: easyConnect ist verbunden (Werkbank w-579)
+
+Im Portal und in der Shopify-App nachgesehen, nichts geändert, kein Label erstellt.
+
+**Belegt (Seitentext und Bildschirmfotos der Sitzung):**
+- easyConnect-Konto: Absender ist die Ladenanschrift, ShipIT läuft über das technische Konto von GLS (eigene API-Schlüssel nicht nötig, Contact-ID hinterlegt).
+- Die Shopify-App ist installiert und meldet „Verbindung erfolgreich hergestellt“; im Portal steht der Shop unter Einstellungen → Integrationen → Details. Eine neue Zustimmung in Shopify war nicht nötig.
+- Bestellungen werden automatisch importiert: 132 Bestellungen stehen unter „Labels erstellen & mehr“ mit „Label kann erstellt werden“, die neueste vom selben Tag. Unter „Erstellte Labels“ steht nichts – über easyConnect ist noch nie ein Label entstanden.
+- Einstellungen der Integration (im Portal und in der App dieselben):
+
+| Einstellung | Stand | Auswahl |
+|---|---|---|
+| Wie werden Bestellungen importiert? | Wenn sich der Auftrag ändert | nur manuell · bei Erstellung · bei Änderung |
+| Import nur mit Status | Bezahlt + Unerfüllt | je Zahlungs- und Erfüllungsstatus ein Haken |
+| Archivierte Bestellungen ausschließen | an | |
+| Paketnummer / Track-ID zum Shop aktualisieren | an | an/aus – der einzige Schalter für das Zurückschreiben |
+| Sendungsstatus, wenn GLS das Paket hat | Status nicht ändern | Status nicht ändern · In Transit |
+| Sendungsstatus bei Zustellung | Ausgeliefert | Status nicht ändern · Ausgeliefert |
+| Bei Labelfehler Tag an die Bestellung | an | |
+
+**Nicht belegt – braucht ein echtes Label:**
+- Ob das Zurückschreiben der Paketnummer in Shopify eine Sendung anlegt und Shopify dabei die Versandmail schickt. Einen eigenen Schalter „Kunde benachrichtigen“ gibt es nicht; wenn die Mail beim Label kommt, bleibt nur „Paketnummer zurückschreiben“ aus (dann liest das Control Center nichts aus Shopify) oder die Shopify-Benachrichtigung selbst.
+- Zweite Sendung zur selben Bestellung (Teillieferung) und Storno eines Labels samt Rückweg in Shopify.
+- Ob ein erstelltes, nicht übergebenes Label etwas kostet.
+
+**Folge für das Control Center:** Importiert wird alles Bezahlte und Unerfüllte, auch Ware, die der Hersteller direkt schickt oder die als Rolle über die Spedition geht – ein Label entsteht aber nur von Hand im Portal. Niemals „alle auswählen → Label(s) erstellen“. Der Schalter `glsEasyConnect` (operations/README.md) bleibt aus, bis die drei Punkte oben belegt sind.
+
+## 8. Nachtrag 09.12.2026: Statusquellen für den Sendungswächter
+
+Geprüft für `operations/lib/sendungswaechter.mjs`. Nichts abgesendet, keine Sendungsnummer bei einem Dienst abgefragt.
+
+| Quelle | Ergebnis | Beleg |
+|---|---|---|
+| Shopify (Sendung der Bestellung) | Für unsere von Hand gebuchten GLS- und GEL-Nummern **kein Status**: `displayStatus` bleibt `FULFILLED`, `inTransitAt` und `deliveredAt` leer, keine Ereignisse. Bei UPS liefert Shopify von selbst `DELIVERED` mit Ereignissen. Mit easyConnect schreibt GLS „Ausgeliefert“ zurück (Abschnitt 7) | Admin API, drei eigene Sendungen (GLS 19.11. und 05.12., GEL 03.12.) und alle Sendungen seit 25.10. |
+| GLS, öffentliche Sendungsverfolgung | **Nicht erlaubt.** `robots.txt` von gls-pakete.de sperrt für alle Abrufer `…sendungsverfolgung?*trackingNumber=` und `…?*postCode=`; die Seiten mit den Nutzungsbedingungen antworten einem Skript mit 403 | `https://www.gls-pakete.de/robots.txt` (200) |
+| GLS, Tracking-Schnittstelle | Nur mit Vertragsschlüsseln, die der Inhaber beantragt (Abschnitt 5, Werkbank w-342). Das Entwicklerportal war ohne Anmeldung nicht lesbar | `dev-portal.gls-group.net` (leer ohne Skript), `developer.gls-group.eu` (nicht auflösbar) |
+| GEL, öffentliche Sendungsverfolgung | **Geht.** `…/de/sendungsverfolgung/?snr=<Nummer>` liefert ohne Anmeldung und ohne Bot-Schutz „Aktueller Status“ und „Status vom“ fest im Seitentext (geprüft mit einer eigenen Sendung: „Sendung zugestellt“, 08.12.2026 14:42). `robots.txt` sperrt die Seite nicht (nur KI-Trainings-Crawler sind ausgeschlossen), Impressum und Datenschutz nennen kein Verbot, die AGB-Seite gibt 404. Die Captcha-Klassen im Quelltext gehören zu den Kontaktformularen, nicht zur Abfrage. Weitere Details (Abstellgenehmigung) nur mit Empfänger-PLZ per Formular – wird nicht genutzt | `https://www.gel-express.de/robots.txt` (200), ein Abruf am 09.12.2026 |
+
+Folge: GEL läuft mit Status (Abruf höchstens zweimal am Tag je offener Sendung, Schalter `gelAbruf`), GLS zeitbasiert, bis
+easyConnect oder die Tracking-Schlüssel (w-342) Status liefern. Bei GEL bleibt die Frage offen, ob der automatische Abruf
+ausdrücklich in Ordnung ist und ob es eine Statusdatei gibt (Abschnitt 5, GEL Punkt 2); lehnt GEL ab, Schalter aus.

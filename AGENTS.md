@@ -142,6 +142,7 @@ Aktionen und Streichpreise bei Teppichboden, Preisstufen der gekettelten Fußlei
 
 Claude führt und arbeitet standardmäßig allein; Codex prüft vor kritischen Merges oder setzt per `ki:frag -- umsetzen` in eigener Kopie um; höchstens drei Review-Runden je PR; bei erschöpftem Kontingent (Exit 3) Stand sichern. Vollständige Regeln (gelten auch für Codex): `.claude/skills/codex/SKILL.md`, Abschnitt „Zusammenarbeit Claude und Codex“.
 
+- **Codex als eigenständiger Arbeiter (Benutzer 2026-12-09):** Arbeitet der Benutzer direkt in Codex (App oder CLI), hat Codex dieselben Rechte wie Claude: Control Center abhaken und bestellen, Bestellmails vorbereiten, eigene PRs mergen und ausrollen – mit denselben Grenzen aus dieser Datei. Einrichtung: `~/.codex/config.toml` (`approval_policy = "never"`, `sandbox_mode = "danger-full-access"`) und `~/.codex/AGENTS.md`.
 - **Parallel nur getrennt:** parallele Agenten sind erlaubt, wenn jeder Teil eine eigene Arbeitskopie und keine gemeinsamen Dateien hat. Agent-Teams (Agenten, die sich während der Arbeit abstimmen) nur mit Freigabe des Benutzers.
 - **Ausgangsstand zuerst:** vor der ersten Änderung `git status` festhalten. Was dort schon geändert ist, stammt von anderen Sitzungen — erhalten, nicht überschreiben, nicht als eigene Arbeit ausgeben.
 - **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): Skill `completion-gate`.
@@ -184,6 +185,8 @@ Ohne Frage erledigen und danach in einer Zeile berichten:
 - Werkbank-Einträge anlegen und verknüpfen
 - **warten statt enden:** Läuft noch etwas (CI, Deploy-Fenster, Hintergrundbefehl, andere Sitzung), wartet ein Hintergrundbefehl oder Monitor darauf, und die Arbeit geht danach im selben Zug weiter. Nie mit „ich melde mich“ enden und nie um ein Stichwort („weiter“, „ist durch“) bitten – außer für den einen Handgriff, den nur der Benutzer kann (Abschnitt „Anmeldungen und Freigaben“).
 - **ein Auftrag, eine Sitzung, bis fertig:** Mehrere Schritte desselben Auftrags bleiben in dieser Sitzung. Eine eigene Sitzung bekommt nur Arbeit, die nicht zum Auftrag gehört.
+
+Sicherungen, Betriebsdaten, Tests und fremde Arbeit gelten nicht als temporär: Geht ein Ziel nur, wenn sie gelöscht, überschrieben, übersprungen oder abgeschwächt werden, bleibt dieser Schritt aus und wird am Ende genannt.
 
 Weiter fragen, aber gebündelt in **einer** Frage am Ende, nicht mittendrin:
 
@@ -238,7 +241,6 @@ Abschlussberichte kompakt halten:
 Nicht automatisch bearbeiten, aber bei zukünftigen Aufgaben berücksichtigen:
 
 - Hochflor-/Mittelflor-Zuordnung fachlich verbessern (Mittelflor ist seit 07.10. eigene Kategorie, die Zuordnung je Produkt bleibt offen)
-- ecoVella-/Wolle-Zuordnung sauber prüfen
 - Horizon 4.1.3 später separat migrieren (aufgeschobene Kernpunkte: `docs/weiterentwicklung/horizon-migration.md`)
 - Produktbilder langfristig verbessern
 - Reste & Sonderposten später als eigenen starken Shopbereich aufbauen (Reste-Seite seit 03.11. live mit Sofortkauf, Ausbau zu einem starken Shopbereich offen)

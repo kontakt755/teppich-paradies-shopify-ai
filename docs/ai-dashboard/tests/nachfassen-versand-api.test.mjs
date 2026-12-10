@@ -10,6 +10,7 @@ import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { postfachPfad, stopplistePfad, versandPfad, hinweisePfad, leseVersand, schreibeVersand, leseStoppliste } from '../../../operations/lib/nachfass-versand.mjs';
 import { starteSmtpAttrappe, kopfzeile, rumpfText, betreffText } from '../../../operations/tests/smtp-attrappe.mjs';
 import { bericht } from '../../../scripts/muster-nachfassen-senden.mjs';
+import { sendeMail } from '../../../operations/lib/smtp.mjs';
 
 // Nur erfundene Daten: Testkunden unter example.invalid, Produktnamen erfunden, Platzhalter statt Passwort.
 const muster = (id, farbe) => ({
@@ -386,6 +387,63 @@ test('Jetzt senden: Postfach lehnt ab -> 502, Protokoll "fehler", Zeitleiste off
     assert.equal(r.ok, true);
     assert.equal(heil.nachrichten.length, 1);
   } finally { await heil.schliessen(); }
+});
+
+// #2651: Der Mailserver hat die Nachricht schon, nur seine Antwort bleibt aus. Ein zweiter Versuch waere die zweite Mail.
+const unklarSenden = (z, m) => sendeMail(z, m, { zeitLimitMs: 150 });
+
+test('Jetzt senden: Antwort des Mailservers bleibt aus -> 502 "unklar", Protokoll bleibt "sendet", kein zweiter Versand per Klick oder Lauf', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  const anna = { name: 'Anna', rolle: 'mitarbeiter' };
+  const stumm = await starteSmtpAttrappe({ stummNachDaten: true });
+  try {
+    u.postfach(stumm.port);
+    await assert.rejects(u.api.kundenNachfassenEinzeln({ orderId: ORDER(1) }, anna, { senden: unklarSenden }),
+      e => e.status === 502 && /^Unklar, ob die E-Mail rausging/.test(e.message) && /nicht noch einmal/.test(e.message));
+    assert.equal(stumm.nachrichten.length, 1, 'die Nachricht liegt beim Mailserver');
+    const [eintrag] = leseVersand(versandPfad(u.dir)).sendungen;
+    assert.equal(eintrag.status, 'sendet');
+    assert.equal(eintrag.unklar, true);
+    assert.equal(u.nachgefasst(ORDER(1)).zustand, 'offen');
+    // Zweiter Klick: abgelehnt, ohne den Mailserver zu fragen.
+    await assert.rejects(u.api.kundenNachfassenEinzeln({ orderId: ORDER(1) }, anna, { senden: unklarSenden }),
+      e => e.status === 409 && /blieb unklar, ob diese E-Mail rausging/.test(e.message));
+    assert.equal(stumm.nachrichten.length, 1);
+  } finally { await stumm.schliessen(); }
+  // Der Lauf sendet an diese Bestellung nichts mehr, traegt aber die Zeitleiste mit Hinweis nach.
+  const an = [];
+  const r = await u.api.kundenNachfassenSenden({ senden: async (_z, m) => { an.push(...m.an); return { messageId: '<lauf@example.invalid>' }; } });
+  assert.ok(!an.includes('testkunde1@example.invalid'), 'keine zweite Mail an Kunde 1');
+  assert.equal(an.length, 2);
+  assert.deepEqual(r.nachgetragen.map(x => x.orderName), ['#T1']);
+  assert.equal(u.nachgefasst(ORDER(1)).zustand, 'erledigt');
+  assert.match(u.nachgefasst(ORDER(1)).notiz, /Zustellung unklar, bitte im Postfach nachsehen$/);
+});
+
+test('Lauf: Antwort des Mailservers bleibt aus -> Fehler "unklar", Eintraege bleiben "sendet", der naechste Lauf sendet nicht noch einmal', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  const stumm = await starteSmtpAttrappe({ stummNachDaten: true });
+  let r;
+  try {
+    u.postfach(stumm.port);
+    r = await u.api.kundenNachfassenSenden({ senden: unklarSenden });
+  } finally { await stumm.schliessen(); }
+  assert.equal(stumm.nachrichten.length, 3);
+  assert.deepEqual(r.verschickt, []);
+  assert.equal(r.fehler.length, 3);
+  for (const f of r.fehler) assert.match(f.fehler, /^Unklar, ob die E-Mail rausging .* wird nicht noch einmal gesendet/);
+  const protokoll = leseVersand(versandPfad(u.dir)).sendungen;
+  assert.deepEqual(protokoll.map(x => [x.status, x.unklar]), [['sendet', true], ['sendet', true], ['sendet', true]]);
+  for (const n of [1, 2, 4]) assert.equal(u.nachgefasst(ORDER(n)).zustand, 'offen');
+
+  const mails = [];
+  const r2 = await u.api.kundenNachfassenSenden({ senden: async (_z, m) => { mails.push(m); return { messageId: '<neu@example.invalid>' }; } });
+  assert.equal(mails.length, 0, 'keine zweite Mail');
+  assert.equal(r2.nachgetragen.length, 3);
+  assert.deepEqual(r2.fehler, []);
+  for (const n of [1, 2, 4]) assert.equal(u.nachgefasst(ORDER(n)).zustand, 'erledigt');
 });
 
 test('"kopie": false im Postfach: keine Blindkopie, weder per Knopf noch im Lauf, Karte nennt keine Kopie', async () => {

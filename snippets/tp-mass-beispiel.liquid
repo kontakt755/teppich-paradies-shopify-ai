@@ -38,7 +38,8 @@
   @param {string} [groessen] - eigene Kandidaten ("160x230,200x300", kuerzere Seite zuerst),
     Standard siehe oben. Feed, JSON-LD und og:price bleiben beim Standard.
   @param {boolean} [zentral] - zentrale Aktion (snippets/tp-aktion-laufend) einrechnen: Cent nach
-    Abzug, Streich-Cent = voller Preis. Nur fuer sichtbare Preislisten; Feed, JSON-LD und
+    Abzug, Streich-Cent = voller Preis. Kettelservice und Pauschale sinken mit dem Satz aus
+    snippets/tp-aktion-service-satz (auch ausserhalb der Aktion), Abzug je Einheit abgerundet. Nur fuer sichtbare Preislisten; Feed, JSON-LD und
     og:price bleiben beim vollen Preis (der Rabatt laeuft dort als Angebot im Merchant Center).
   @param {boolean} [alle] - alle passenden Groessen statt nur der ersten, durch ";" getrennt
     (snippets/tp-mass-preisliste, sichtbare Preisbeispiele)
@@ -139,7 +140,8 @@
       endif
     endif
     assign tmbsp_pauschale_cent = 0
-    if tmbsp_art == 'fertig'
+    # Pauschale nur, wo der Konfigurator sie berechnet: Vorlage einfassung hat kein pauschale_produkt (Premium-Teppiche, Issue 2929)
+    if tmbsp_art == 'fertig' and product.template_suffix != 'einfassung'
       assign tmbsp_pauschale_v = all_products['wunschmass-pauschale'].selected_or_first_available_variant
       if tmbsp_pauschale_v.available and tmbsp_pauschale_v.price > 0
         assign tmbsp_pauschale_cent = tmbsp_pauschale_v.price
@@ -171,16 +173,24 @@
 
   assign tmbsp_ergebnis = ''
   assign tmbsp_promille = 0
-  assign tmbsp_service = ''
+  assign tmbsp_service_satz = 0
   if zentral
-    capture tmbsp_zentral
+    capture tmbsp_zentral_roh
       render 'tp-aktion-laufend', product: product
     endcapture
-    assign tmbsp_zentral = tmbsp_zentral | strip | split: '|'
+    assign tmbsp_zentral_roh = tmbsp_zentral_roh | strip
+    assign tmbsp_zentral = tmbsp_zentral_roh | split: '|'
     assign tmbsp_promille = tmbsp_zentral[2] | plus: 0
-    assign tmbsp_service = tmbsp_zentral[3]
     if tmbsp_promille >= 1000
       assign tmbsp_promille = 0
+    endif
+    # Servicezeilen (Kettelservice, Pauschale): Satz = Maximum aus zentralem Servicesatz
+    # und Satz der Teppich-Aktion, auch ausserhalb der Aktion (snippets/tp-aktion-service-satz).
+    if tmbsp_kettel_cent > 0 or tmbsp_pauschale_cent > 0
+      capture tmbsp_service_satz
+        render 'tp-aktion-service-satz', zentral: tmbsp_zentral_roh
+      endcapture
+      assign tmbsp_service_satz = tmbsp_service_satz | strip | plus: 0
     endif
   endif
   if tmbsp_ok
@@ -248,6 +258,9 @@
       endif
       # Zentrale Aktion (nur mit zentral: true, sichtbare Preislisten): Preis nach Abzug,
       # voller Preis als Streichpreis - wie snippets/tp-teppich-ab-preis und der Konfigurator.
+      # Material nur ohne eigenen Streichpreis; die Servicezeilen sinken auch dann und auch
+      # bei Teppichen ausserhalb der Aktion. Abzug je Einheit auf den Cent abgerundet.
+      assign tmbsp_abzug = 0
       if tmbsp_promille > 0 and tmbsp_alt_cent == 0
         # Kostet der Rollenzuschnitt eine Einheit, steht sie ausserhalb der Aktion.
         assign tmbsp_einheiten_rabatt = tmbsp_einheiten
@@ -255,16 +268,18 @@
           assign tmbsp_einheiten_rabatt = tmbsp_einheiten | minus: 1
         endif
         assign tmbsp_abzug = tmbsp_preis | times: tmbsp_promille | divided_by: 1000 | floor | times: tmbsp_einheiten_rabatt
-        if tmbsp_service == 'ja'
-          assign tmbsp_abzug_kante = tmbsp_kettel_cent | times: tmbsp_promille | divided_by: 1000 | floor
-          assign tmbsp_abzug_kante = tmbsp_w | plus: tmbsp_l | times: 2 | times: tmbsp_abzug_kante
-          assign tmbsp_abzug_pauschale = tmbsp_pauschale_cent | times: tmbsp_promille | divided_by: 1000 | floor
-          assign tmbsp_abzug = tmbsp_abzug | plus: tmbsp_abzug_kante | plus: tmbsp_abzug_pauschale
-        endif
-        if tmbsp_abzug > 0
+      endif
+      if tmbsp_service_satz > 0
+        assign tmbsp_abzug_kante = tmbsp_kettel_cent | times: tmbsp_service_satz | divided_by: 1000 | floor
+        assign tmbsp_abzug_kante = tmbsp_w | plus: tmbsp_l | times: 2 | times: tmbsp_abzug_kante
+        assign tmbsp_abzug_pauschale = tmbsp_pauschale_cent | times: tmbsp_service_satz | divided_by: 1000 | floor
+        assign tmbsp_abzug = tmbsp_abzug | plus: tmbsp_abzug_kante | plus: tmbsp_abzug_pauschale
+      endif
+      if tmbsp_abzug > 0
+        if tmbsp_alt_cent == 0
           assign tmbsp_alt_cent = tmbsp_cent
-          assign tmbsp_cent = tmbsp_cent | minus: tmbsp_abzug
         endif
+        assign tmbsp_cent = tmbsp_cent | minus: tmbsp_abzug
       endif
       assign tmbsp_zeile = tmbsp_w | append: '|' | append: tmbsp_l | append: '|' | append: tmbsp_cent | append: '|' | append: tmbsp_alt_cent | append: '|' | append: tmbsp_einheiten
       if alle

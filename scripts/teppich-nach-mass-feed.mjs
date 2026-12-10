@@ -300,6 +300,10 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
   if (!produkt.onlineStoreUrl) { melde(null, 'nicht im Onlineshop veroeffentlicht'); return { zeilen, fehler }; }
   if (!seite?.gruppe) { melde(null, 'kein Product-JSON-LD auf der Seite'); return { zeilen, fehler }; }
   if (!seite?.ek) { melde(null, 'kein Konfigurator auf der Seite'); return { zeilen, fehler }; }
+  // Nur runde/ovale Formen (Premium-Teppiche mit Rundmotiv): kein Rechteck-Beispielpreis moeglich.
+  // Das Produkt gehoert dann bewusst nicht in den Feed und zaehlt nicht als Fehler (#2929).
+  const formen = Array.isArray(seite.ek.formen) ? seite.ek.formen.filter(Boolean) : [];
+  if (formen.length && !formen.includes('rechteck')) return { zeilen, fehler, ohneRechteck: true };
   const angebote = beispielAngebote(seite.gruppe);
   const farben = new Set(produkt.variants.map(farbeVon).filter(Boolean)).size;
 
@@ -429,6 +433,7 @@ export async function feedErzeugen(produkte, { theme, laden = seiteLaden, jetzt,
 
   const zeilen = [];
   const fehler = [];
+  const ohneRechteck = [];
   let naechster = 0;
   let abbruch = null;
   const rateLimit = (r) => ({ status: 429, retryAfter: r.retryAfter ?? null,
@@ -447,22 +452,25 @@ export async function feedErzeugen(produkte, { theme, laden = seiteLaden, jetzt,
       const r = zeilenFuerProdukt(p, await laden(p.handle, keks, theme, { vorAbruf }));
       zeilen.push(...r.zeilen);
       fehler.push(...r.fehler);
+      if (r.ohneRechteck) ohneRechteck.push({ handle: p.handle, varianten: p.variants.length });
     } catch (e) {
       fehler.push({ handle: p.handle, variante: null, farbe: null, grund: `Seite: ${e.message}` });
       if (e.status === 429) abbruch = rateLimit(e);
     }
   }
   zeilen.sort((a, b) => a.handle.localeCompare(b.handle) || a.metaId.localeCompare(b.metaId));
+  const erwartet = varianten - ohneRechteck.reduce((n, o) => n + o.varianten, 0);
   const groessen = {};
   for (const z of zeilen) groessen[z.groesse] = (groessen[z.groesse] || 0) + 1;
   return { zeilen, pruefung: {
     format: 'tp-tnm-endpreis-v1',
-    ok: fehler.length === 0 && zeilen.length === varianten,
+    ok: fehler.length === 0 && zeilen.length === erwartet,
     erstellt: new Date().toISOString(),
     theme: theme ?? 'live',
     produkte: produkte.length,
-    varianten,
+    varianten: erwartet,
     zeilen: zeilen.length,
+    ohneRechteck,
     groessen,
     ausgelassen: fehler,
     ...(abbruch ? { abbruch: { ...abbruch, ungepruefteProdukte: produkte.length - naechster } } : {}),

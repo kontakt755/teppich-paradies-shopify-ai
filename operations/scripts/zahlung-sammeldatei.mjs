@@ -80,7 +80,10 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
         if (!lieferanten[b.anbieterSchluessel]) {
           // Nicht eingetragene Absender ab PDF_AB mit Namen in die Pruefliste, nicht nur zaehlen (eine Paketdienst-Rechnung fehlte so am 20.11.2026).
           if (tag >= PDF_AB && b.art !== 'gutschrift' && !istEigen(`x@${b.anbieterSchluessel}`)) {
-            fremde.push({ schluessel: b.anbieterSchluessel, anbieter: b.anbieter || b.anbieterSchluessel, datei: b.datei, nummer: b.rechnungsnummer || null, brutto: b.brutto ?? null, datum: tag || null });
+            // PDF-Text nur fuer die Zahlungsart (wird eingezogen / verlangt Ueberweisung), erst beim Auswerten gelesen.
+            const fremdPfad = b.format === 'pdf' && b.datei ? path.join(ordner, b.datei) : null;
+            fremde.push({ schluessel: b.anbieterSchluessel, anbieter: b.anbieter || b.anbieterSchluessel, datei: b.datei, nummer: b.rechnungsnummer || null, brutto: b.brutto ?? null, datum: tag || null,
+              pdfText: () => { try { return fremdPfad && b.pdfLesbar && fs.existsSync(fremdPfad) ? String(pdf(fs.readFileSync(fremdPfad))?.text || '') : ''; } catch { return ''; } } });
           } else andere += 1;
           continue;
         }
@@ -214,12 +217,20 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
 
   fs.mkdirSync(ordner, { recursive: true, mode: 0o700 });
   if (pain) {
-    // Erst vormerken, dann die Datei: bricht es dazwischen ab, fehlt hoechstens die Datei, nie die Vormerkung.
-    const neu = [...vorgemerkt, ...zahlen.map(z => ({ schluessel: z.schluessel, nummer: z.nummer, betrag: z.zahlbetrag, datei, am: heute }))];
+    // Reihenfolge (#2773): XML unter Temp-Namen, dann vormerken, zuletzt die XML per rename freigeben.
+    // Scheitert etwas, bleibt weder eine Vormerkung ohne Datei (Skonto verfiele) noch eine fertige Datei ohne
+    // Vormerkung (der naechste Lauf baute sonst eine zweite Datei fuer dieselben Rechnungen).
+    const dateiPfad = path.join(ordner, datei);
+    if (fs.existsSync(dateiPfad)) throw new Error(`Sammeldatei ${datei} gibt es schon`);
+    const xmlTemp = `${dateiPfad}.${process.pid}.tmp`;
     const temp = `${vorgemerktPfad}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, `${JSON.stringify(neu, null, 1)}\n`, { mode: 0o600 });
-    fs.renameSync(temp, vorgemerktPfad);
-    fs.writeFileSync(path.join(ordner, datei), pain.xml, { mode: 0o600, flag: 'wx' });
+    fs.writeFileSync(xmlTemp, pain.xml, { mode: 0o600, flag: 'wx' });
+    try {
+      const neu = [...vorgemerkt, ...zahlen.map(z => ({ schluessel: z.schluessel, nummer: z.nummer, betrag: z.zahlbetrag, datei, am: heute }))];
+      fs.writeFileSync(temp, `${JSON.stringify(neu, null, 1)}\n`, { mode: 0o600 });
+      fs.renameSync(temp, vorgemerktPfad);
+    } catch (e) { fs.rmSync(xmlTemp, { force: true }); fs.rmSync(temp, { force: true }); throw e; }
+    fs.renameSync(xmlTemp, dateiPfad);
   }
   if (listeSchreiben || schreiben) fs.writeFileSync(path.join(ordner, liste), pruefliste({ auswahl, abgleich, datei, andere, vorStart, pdfAb: PDF_AB, summeCent, fazit: lastschriftFazit({ buchungen: abgleich.liste, konfig, heute }) }), { mode: 0o600 });
 
@@ -288,6 +299,9 @@ export function drucklisteSchreiben(privat, ergebnis, { weasyprint = process.env
 export const ERINNERUNG_AB_STUNDE = 9;
 export const ERINNERUNG_BIS_STUNDE = 19;
 
+/** Nur die Art des Mailfehlers fuer Telegram, nie die rohe Meldung (Adressen, Server); Einzelheiten stehen im Entwurf. */
+const mailFehlerArt = mail => /^keine Mail/.test(String(mail || '')) ? 'kein Postfach oder keine Empfängeradresse' : 'Fehler beim Senden oder bei der Druckliste';
+
 async function telegram(privat, text, senden) {
   const t = leseTelegram(privat);
   if (!t.ok) return `kein Telegram: ${t.grund}`;
@@ -303,7 +317,7 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   const { tag: heute, wochentag, stunde } = berlin(jetzt);
   const alt = liesEntwurf(privat);
   const aktuell = alt && alt.woche === woche ? alt : null;
-  if (aktuell && ['versendet', 'verworfen'].includes(aktuell.stand)) return { schritt: 'nichts', stand: aktuell.stand };
+  if (aktuell && ['versendet', 'verworfen', 'mail-fehlt'].includes(aktuell.stand)) return { schritt: 'nichts', stand: aktuell.stand };
   // Vor dem ersten Freitag 10 Uhr dieser Lauf-Woche nichts Neues; laufWoche springt erst dann um.
   const faellig = wochentag !== 5 || stunde >= 10;
   if (!aktuell && !faellig) return { schritt: 'nichts', grund: 'noch nicht faellig' };
@@ -314,11 +328,19 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
     if (haken?.status === 'erledigt') {
       const ergebnis = lauf({ privat, schreiben: true, jetzt, downloads, nurWenn: aktuell.schluessel });
       if (!ergebnis.abweichung && ergebnis.datei) {
-        ergebnis.druckliste = druck(privat, ergebnis);
-        try { ergebnis.mail = await mailen({ privat, ergebnis }); } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; }
-        schreibeEntwurf(privat, { ...aktuell, stand: 'versendet', am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail });
-        ergebnis.telegram = await telegram(privat, `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`, telegramSenden);
-        return { schritt: 'versendet', ...ergebnis };
+        try {
+          ergebnis.druckliste = druck(privat, ergebnis);
+          ergebnis.mail = await mailen({ privat, ergebnis });
+        } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; }
+        // Nur eine wirklich gesendete Mail gilt als versendet (#2773). Sonst eigener Stand: die Datei liegt schon
+        // und ist vorgemerkt, also kein zweiter Schreiblauf - ein Mensch schickt sie und bekommt den Hinweis.
+        const gesendet = /^gesendet/.test(String(ergebnis.mail || ''));
+        const stand = gesendet ? 'versendet' : 'mail-fehlt';
+        schreibeEntwurf(privat, { ...aktuell, stand, am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail });
+        ergebnis.telegram = await telegram(privat, gesendet
+          ? `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`
+          : `Sammelüberweisung freigegeben, aber NICHT gemailt (${mailFehlerArt(ergebnis.mail)}). Die Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) liegt im Zahlungsordner – bitte selbst ins Banking laden.`, telegramSenden);
+        return { schritt: stand, ...ergebnis };
       }
       // Seit dem Entwurf hat sich etwas geaendert (neue Rechnung, Zahlung im Auszug): neuer Entwurf, neue Freigabe.
     } else {
@@ -355,7 +377,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (args.includes('--auto')) {
       const r = await autoLauf({ privat, downloads: path.join(os.homedir(), 'Downloads') });
       console.log(JSON.stringify(r, null, 1));
-      if (/FEHLER/.test(String(r.mail || ''))) process.exitCode = 1;
+      if (r.schritt === 'mail-fehlt') process.exitCode = 1;
     } else {
       const ergebnis = sammelLauf({ privat, schreiben: args.includes('--schreiben'), downloads: path.join(os.homedir(), 'Downloads') });
       // Die Mail ist Zugabe: scheitert sie, bleibt der Lauf gueltig, aber der Exit-Code meldet es.

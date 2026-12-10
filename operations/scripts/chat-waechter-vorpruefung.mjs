@@ -94,11 +94,17 @@ function offenePrs() {
   return JSON.parse(roh);
 }
 
+/** Fehlende Datei = leerer Stand; unlesbare Datei = kaputt (dann nicht zurueckschreiben). */
+export function liesStand(datei) {
+  let roh;
+  try { roh = fs.readFileSync(datei, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { stand: {}, kaputt: false }; return { stand: {}, kaputt: true }; }
+  try { return { stand: JSON.parse(roh), kaputt: false }; } catch { return { stand: {}, kaputt: true }; }
+}
+
 function main() {
   const trocken = process.argv.includes('--trocken');
   const jetzt = new Date();
-  let stand = {};
-  try { stand = JSON.parse(fs.readFileSync(STAND, 'utf8')); } catch { /* leer anfangen */ }
+  const { stand, kaputt } = liesStand(STAND);
   let ergebnis; let merkmal;
   try {
     const letzter = Date.parse(stand.letzterLauf || '') || 0;
@@ -108,7 +114,9 @@ function main() {
   } catch (e) {
     ergebnis = { starten: true, grund: `Vorpruefung nicht moeglich (${String(e.message).split('\n')[0]})` };
   }
-  if (!trocken) {
+  // Kaputt gelesener Stand: nie mit dem geschrumpften Inhalt ueberschreiben, sondern den Lauf starten.
+  if (kaputt) ergebnis = { starten: true, grund: 'stand.json unlesbar, nicht ueberschrieben' };
+  if (!trocken && !kaputt) {
     const zeit = jetzt.toISOString().replace(/\.\d{3}Z$/, 'Z');
     const vp = { ...(stand.vorpruefung || {}), letzteVorpruefung: zeit, grund: ergebnis.grund };
     if (merkmal !== undefined) vp.prMerkmal = merkmal;

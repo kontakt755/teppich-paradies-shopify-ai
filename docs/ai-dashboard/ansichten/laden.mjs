@@ -165,17 +165,16 @@ export function viewLaden() {
   const zuLange = liegtZuLange(d.mails.eintraege, d.todos);
   const mailsLeer = !d.mails.eingerichtet ? 'Das Postfach für den Laden ist noch nicht eingerichtet. Sobald es steht, erscheinen hier die Mails.'
     : d.mails.stand || d.mails.fehler ? 'Keine Mail offen.' : 'Die Mails werden abgerufen …';
-  // Lieferanten-Info (Avis, Lieferscheine, Auftragsbestaetigungen) eingeklappt unter den Mails: niemand muss darauf antworten.
+  // Lieferantenpost (Avis, Lieferscheine, AB) wird seit 08.12.2026 nicht mehr gezeigt (Inhaber): niemand muss antworten.
   const info = d.mails.eintraege.filter(e => e.nurInfo && e.art === 'Lieferant');
   const mailZeilen = d.mails.eintraege.filter(e => !info.includes(e));
-  const infoTeil = info.length ? `<details class="laden-kuemmert" data-laden="lieferant"${laden.offen.lieferant ? ' open' : ''}><summary>Lieferanten-Post, nur Info (${info.length})</summary><ul class="laden-liste">${info.map(e => zeile(e, { lesen })).join('')}</ul></details>` : '';
   const mailsFehler = d.mails.fehler ? `<div class="notice warn" role="status">${esc(d.mails.fehler)}</div>` : '';
   return `${kopf}
     ${zuLange ? `<div class="notice crit laden-rot" role="status">${esc(zuLange)}</div>` : ''}
     ${d.personen ? '' : `<div class="notice warn">Die Namen für „Übernehmen“ fehlen noch. Der Inhaber muss die Namen der Kolleginnen und Kollegen im Laden einmal hinterlegen (Claude im Chat Bescheid geben: „Laden-Namen eintragen“).</div>`}
     ${d.bestelldatenFehlen ? '<div class="notice warn">Die Bestelldaten fehlen. Rückrufe und wartende Kunden erscheinen erst, wenn sie wieder da sind.</div>' : ''}
     <div class="laden-spalten">
-      ${spalte(mailZeilen, { id: 'mails', titel: 'Mails', satz: 'Wer übernimmt, antwortet.', leer: mailsLeer, vorspann: mailsFehler, nachspann: infoTeil }, lesen)}
+      ${spalte(mailZeilen, { id: 'mails', titel: 'Mails', satz: 'Wer übernimmt, antwortet.', leer: mailsLeer, vorspann: mailsFehler }, lesen)}
       ${spalte(d.todos, {
     id: 'zutun', titel: 'Zu tun', satz: 'Rückrufe, Zuschnitt, Packen, Rechnungen und eigene Aufgaben.', leer: 'Nichts offen.',
     kopf: lesen || laden.formOffen ? '' : '<button type="button" class="btn laden-knopf" data-laden-neu>Aufgabe dazu</button>',
@@ -186,18 +185,28 @@ export function viewLaden() {
     ${rechnungAbschnitt(d.rechnungen, lesen)}`;
 }
 
-/** rumpf darf eine Liste sein (zusammengelegte Mails): nacheinander, beim ersten Fehler Schluss. */
+/** rumpf darf eine Liste sein (zusammengelegte Mails): nacheinander, beim ersten Fehler Schluss.
+ * Solange dieselbe Anfrage samt Neuladen laeuft, zaehlt sie nicht noch einmal: Enter plus Klick
+ * auf "Speichern" legte sonst dieselbe Aufgabe zweimal an. Andere Zeilen bleiben klickbar. */
+const laufendeSchreiben = new Set();
 async function schreiben(pfad, rumpf, erfolg) {
+  const schluessel = `${pfad} ${JSON.stringify(rumpf)}`;
+  if (laufendeSchreiben.has(schluessel)) return;
+  laufendeSchreiben.add(schluessel);
   try {
-    for (const r of [rumpf].flat()) await orgSchreiben(pfad, r);
-  } catch (err) {
-    // Auswahl und Eingabe bleiben stehen, damit nichts neu getippt werden muss.
-    toast(`Fehler: ${err.message}`, 'crit');
-    return;
+    try {
+      for (const r of [rumpf].flat()) await orgSchreiben(pfad, r);
+    } catch (err) {
+      // Auswahl und Eingabe bleiben stehen, damit nichts neu getippt werden muss.
+      toast(`Fehler: ${err.message}`, 'crit');
+      return;
+    }
+    if (erfolg) toast(erfolg);
+    Object.assign(laden, { wer: null, formOffen: false });
+    await holen();
+  } finally {
+    laufendeSchreiben.delete(schluessel);
   }
-  if (erfolg) toast(erfolg);
-  Object.assign(laden, { wer: null, formOffen: false });
-  await holen();
 }
 
 export function ladenKlick(e) {

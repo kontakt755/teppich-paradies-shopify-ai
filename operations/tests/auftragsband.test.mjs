@@ -128,3 +128,12 @@ test('bestellwert: aktueller Stand nach Bestellaenderung, Storno behaelt den urs
   assert.equal(auftragskarte({ ...b, currentTotalPriceSet: aktuell }).bestellwert.betrag, 100);
   assert.equal(auftragskarte({ ...b, currentTotalPriceSet: aktuell, cancelledAt: '2026-01-06T10:00:00Z' }).bestellwert.betrag, 499);
 });
+
+test('suche meldet Bestellungen, deren Karte sich nicht aufbereiten laesst, statt sie still zu uebergehen (Issue 2776)', () => {
+  const d = daten();
+  const kaputt = { name: '#KAPUTT', lineItems: { nodes: [null] } };
+  const r = suche({ ...d, orders: [...d.orders, kaputt] }, '#T1');
+  assert.deepEqual(r.map(t => t.name), ['#T1']);
+  assert.deepEqual(r.nichtLesbar, ['#KAPUTT']);
+  assert.deepEqual(suche(d, '#T1').nichtLesbar, []);
+});

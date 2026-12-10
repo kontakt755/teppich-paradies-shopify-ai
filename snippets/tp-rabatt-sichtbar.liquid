@@ -83,7 +83,7 @@
     else
       continue
     endif
-    if trs_v.compare_at_price <= trs_v.price
+    if trs_v.compare_at_price == blank or trs_v.compare_at_price <= trs_v.price
       assign trs_alle_reduziert = false
     endif
   endfor

@@ -61,6 +61,17 @@ test('Versandbestaetigung: Tracking-Button, Spedition bei Meterware, Inhalt', as
   assert.doesNotMatch(ohne, /Lieferung per Spedition|Default Title/);
 });
 
+test('Versandbestaetigung GEL: Anruf vor der Zustellung statt allgemeinem Speditionshinweis, Link als Knopf', async () => {
+  const ctx = { name: '#1010', order_status_url: 'https://shop/status', shipping_address: { first_name: 'Anna', last_name: 'Muster' }, shipping_method: { title: 'Standard' },
+    fulfillment: { tracking_company: 'GEL', tracking_numbers: ['1775000001'], tracking_urls: ['https://gel.example/?snr=1775000001'], fulfillment_line_items: [{ quantity: 1, line_item: { title: 'Piumera Teppichboden', variant_title: 'Sand Hell', properties: P({ Art: 'Meterware' }) } }] } };
+  const html = await eng.parseAndRender(versand, ctx);
+  assert.match(html, /Versand mit GEL/);
+  assert.match(html, /<a href="https:\/\/gel\.example\/\?snr=1775000001"[^>]*>Sendung verfolgen<\/a>/);
+  assert.match(html, /ruft GEL Sie an und stimmt den Liefertermin mit Ihnen ab/);
+  assert.equal(html.match(/Lieferung per Spedition/g).length, 1, 'nur ein Kasten');
+  assert.doesNotMatch(html, /Rollenware und Paletten kommen per Spedition/);
+});
+
 // ---- #25 Bestellbestaetigung: Abholung, keine Sendungsverfolgung, Herstellermuster, Lieferzeit
 const mitLz = (l, lz) => ({ ...l, product: { metafields: { service: { lieferzeit: lz } } } });
 

@@ -1,6 +1,8 @@
 name: Pages (Control Center)
 
-# Veroeffentlicht docs/ auf GitHub Pages - nur, wenn sich dort etwas geaendert hat.
+# Veroeffentlicht NUR docs/ai-dashboard auf GitHub Pages (unter /ai-dashboard/, Adresse bleibt) -
+# nur, wenn sich dort etwas geaendert hat. Bis 2026-12-09 ging der ganze Ordner docs/ raus, samt
+# Analysen mit internen Konditionen (Sicherheitspruefung 07.12., Werkbank w-605, Inhaber 09.12.).
 # Bis 2026-11-07 baute GitHub die Seite selbst nach jedem Push auf main (27 Laeufe
 # in 22 h, 15 davon abgebrochen, 22 Maschinenminuten), auch bei reinen Theme-
 # oder Skript-Commits. Quelle in den Repository-Einstellungen: "GitHub Actions"
@@ -10,7 +12,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'docs/**'
+      - 'docs/ai-dashboard/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -45,10 +48,17 @@ jobs:
         uses: actions/checkout@v7
       - if: steps.quelle.outputs.build_type == 'workflow'
         uses: actions/configure-pages@v5
+      # Nur das Dashboard bereitstellen; seine Tests bleiben draussen.
+      - if: steps.quelle.outputs.build_type == 'workflow'
+        run: |
+          mkdir -p _site
+          cp -R docs/ai-dashboard _site/ai-dashboard
+          rm -rf _site/ai-dashboard/tests
+          touch _site/.nojekyll
       - if: steps.quelle.outputs.build_type == 'workflow'
         uses: actions/upload-pages-artifact@v4
         with:
-          path: docs
+          path: _site
       - if: steps.quelle.outputs.build_type == 'workflow'
         id: deployment
         uses: actions/deploy-pages@v4

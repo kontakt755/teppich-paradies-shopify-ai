@@ -46,7 +46,7 @@ Der Shop selbst ist online.
    ```
 4. Weiter nach `operations/README.md` „Wiederherstellen nach einem Ausfall“, Schritte 2–7
    (Code klonen, Daten und Social-Datenbank zurückspielen, Repositorys aus den Bundles, Zugänge neu, Dienste laden, Tailscale).
-5. **Auftrags-App:** hat kein Remote. Aus dem Bundle klonen und sofort ein privates Remote anlegen (Lücke schließen).
+5. **Auftrags-App:** privates GitHub-Repository `tobiaski737-coder/tp-auftrags-app` (seit 09.12.2026, Werkbank w-598) klonen; ist das Bundle neuer, aus dem Bundle klonen und den Stand dorthin pushen.
 6. **Schlüssel wieder in den Schlüsselbund:** `--schluessel-anlegen` legt einen neuen an; er gilt nur für künftige Kopien.
    Alte Kopien bleiben mit dem alten Schlüssel lesbar, ihn also im Tresor behalten.
 
@@ -157,7 +157,7 @@ Wiederholen: vierteljährlich und nach jedem Wechsel von Schlüssel, Mac oder Cl
 
 ## Bekannte Lücken (Stand 06.12.2026)
 
-1. Auftrags-App-Quelltext hat kein GitHub-Remote; einzige Außer-Haus-Kopie ist die verschlüsselte Kopie (≤ 24 h alt).
+1. Auftrags-App-Quelltext: privates GitHub-Repository seit 09.12.2026 (w-598), wird aber nicht automatisch gepusht; aktuellste Kopie bleibt die verschlüsselte Tagessicherung (≤ 24 h alt).
 2. Ein einziger Rechner; es gibt keinen zweiten Mac, der Dienste übernehmen kann.
 3. Wiederherstellung auf einem fremden Mac mit anderem Benutzernamen nicht geprobt (Pfade in Plists).
 4. Zugangs-Wächter prüft Bank, Lexware, Google und Messenger nicht.

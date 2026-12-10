@@ -17,6 +17,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { darfWeiter, beschaffungsStand } from '../../docs/ai-dashboard/lib/beschaffung.mjs';
 import { saubereAngaben, angabenGleich } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
+import { sauberesBestellmass, saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 
 export const STATUS_ORDER = Object.freeze(['bestellt', 'geliefert', 'raus', 'erledigt']);
 
@@ -201,7 +202,7 @@ function clip(text, max) {
  *                                     Wird mit jedem gesetzten Vermerk neu geschrieben - ohne Angabe gilt "Lieferung an den Kettler".
  * @param {Date}   [p.jetzt]
  */
-function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, ueberQuelle = null, abholort = null, jetzt = new Date() } = {}) {
+function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, ueberQuelle = null, abholort = null, bestellmass = null, jetzt = new Date() } = {}) {
   const key = positionKey(orderId, lineItemId);
   if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
   if (!STATUS_ORDER.includes(status)) throw new AuftragsstatusFehler(`Unbekannter Status "${status}"`);
@@ -234,6 +235,11 @@ function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmen
     }
     // Beim Lieferanten Bestelltes kommt nie "aus Lager" - der Vermerk gehoert zu "Zugeschnitten".
     if (eintrag.ueber === 'lager') eintrag.ueber = null;
+    // Kettler-Weg (Issue #2927): Bestellmass und Etikett-Referenz so, wie sie in der Bestellmail standen - Grundlage der
+    // Pruefung von AB und Lieferschein. Nur Zahlen; ohne Kettler-Weg gilt ein altes Bestellmass nicht mehr.
+    const bm = eintrag.ueber === 'kettler' ? sauberesBestellmass(bestellmass) : null;
+    if (bm) eintrag.bestellmass = { ...bm, am: zeit };
+    else if (eintrag.ueber !== 'kettler') delete eintrag.bestellmass;
   }
   if (notiz) eintrag[`${status}Notiz`] = clip(notiz, 2000);
   if (status === 'raus') {
@@ -410,8 +416,12 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     if (angaben) neu.angaben = angaben;
     if (v.art === 'versand' && typeof v.sendung?.nummer === 'string' && v.sendung.nummer) neu.sendung = { nummer: clip(v.sendung.nummer, 40), dienst: clip(v.sendung.dienst, 40) || null };
     if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
+    // Seitenmasse aus AB/Lieferschein (Kettler-Weg, Issue #2927): nur Zahlen und Referenz.
+    const masse = ['ab', 'versand'].includes(v.art) ? saubereMasse(v.masse) : [];
+    if (masse.length) neu.masse = masse;
     const alt = bv[v.art];
-    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null) && angabenGleich(alt.angaben, neu.angaben);
+    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null) && angabenGleich(alt.angaben, neu.angaben)
+      && JSON.stringify(alt.masse ?? null) === JSON.stringify(neu.masse ?? null);
     if (gleich && !alt.gesperrt) { unveraendert += 1; continue; }
     // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
     if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;
@@ -438,6 +448,43 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
   }
   if ((gesetzt.length || gesperrt.length) && !trocken) schreibeAlle(file, alle);
   return { gesetzt, unveraendert, abgelehnt, gesperrt };
+}
+
+/**
+ * "Bestellt laut AB" (09.12.2026): bucht offene Positionen als bestellt, weil eine eindeutig zugeordnete
+ * Auftragsbestaetigung vorliegt (Regel: planeAbBestellt in docs/ai-dashboard/lib/beleg-bestellt.mjs). Der zweite
+ * und letzte Schreibweg des Belegdienstes in diese Datei, ebenso eng wie die Vermerke:
+ * - nur eine Position OHNE Schritt wird "bestellt" - nie ein anderer Schritt, nie eine schon bestellte Position;
+ * - nie waehrend eines automatischen Mailversands (Uebernahme des Bestell-Assistenten/der Musterautomatik), nie bei offener Fehlmenge;
+ * - kein Lieferweg-Vermerk (`ueber`), keine Lieferanten-Bestellnummer, keine gepruefte AB, keine Shopify-Buchung;
+ * - `bestelltQuelle { art: 'ab', belegId, datum }` und ein Eintrag im Verlauf nennen den Beleg;
+ * - Ruecknahme ist "Zurueck auf offen": danach bucht dieselbe AB nicht noch einmal (zurueckGesetztAm).
+ * @param {object[]} buchungen [{ orderId, lineItemId, belegId, datum, notiz? }]
+ * @returns {{gebucht: object[], abgelehnt: object[]}}
+ */
+export function bucheBestelltLautBeleg(file, buchungen = [], { jetzt = new Date(), trocken = false } = {}) {
+  const alle = leseAlle(file);
+  const zeit = jetzt.toISOString();
+  const gebucht = [];
+  const abgelehnt = [];
+  for (const b of Array.isArray(buchungen) ? buchungen : []) {
+    const nein = grund => abgelehnt.push({ orderId: b?.orderId ?? null, lineItemId: b?.lineItemId ?? null, belegId: b?.belegId ?? null, grund });
+    const key = positionKey(b?.orderId, b?.lineItemId);
+    const belegId = clip(b?.belegId, 120);
+    if (!key || !belegId || !Number.isFinite(Date.parse(b.datum))) { nein('ungültige Angabe'); continue; }
+    const bisher = alle[key];
+    if (bisher?.status) { nein('Position hat schon einen Schritt'); continue; }
+    if (['musterautomatik', 'bestellassistent'].includes(bisher?.uebernahme?.id)) { nein('automatischer Mailversand läuft'); continue; }
+    if (bisher?.zurueckGesetztAm && Date.parse(b.datum) <= Date.parse(bisher.zurueckGesetztAm)) { nein('nach dieser AB auf offen zurückgesetzt'); continue; }
+    let eintrag;
+    try { eintrag = bereiteStatusVor(alle, { orderId: b.orderId, lineItemId: b.lineItemId, status: 'bestellt', actor: BELEG_ACTOR, notiz: b.notiz || null, jetzt }); }
+    catch (e) { if (e instanceof AuftragsstatusFehler) { nein(e.message); continue; } throw e; }
+    eintrag.bestelltQuelle = { art: 'ab', belegId, datum: new Date(b.datum).toISOString() };
+    eintrag.verlauf = [...(Array.isArray(bisher?.verlauf) ? bisher.verlauf : []), { aktion: 'Bestellt laut AB', am: zeit, von: BELEG_ACTOR, belegId }].slice(-100);
+    gebucht.push({ orderId: String(b.orderId), lineItemId: String(b.lineItemId), belegId });
+  }
+  if (gebucht.length && !trocken) schreibeAlle(file, alle);
+  return { gebucht, abgelehnt };
 }
 
 /**
@@ -585,7 +632,7 @@ export function setzeZurueckAufOffen(file, { orderId, lineItemId, actor, notiz =
   // hier wandert nur der Vermerk in den Verlauf.
   // "Zugeschnitten"/"Gepackt" gehoeren ebenfalls zum alten Durchlauf und wandern mit in den Verlauf.
   // Belegvermerke (AB da, Rechnung da) gehoeren zur alten Bestellung - wie die gepruefte AB weiter unten.
-  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand', 'herstellerVersand', 'belegvermerke']) {
+  for (const feld of ['sendungsnummer', 'versanddienst', 'versandMail', 'shopifyVersand', 'selbstversand', 'herstellerVersand', 'belegvermerke', 'bestelltQuelle']) {
     if (rest[feld] !== undefined && rest[feld] !== null) vorher[feld] = rest[feld];
     delete rest[feld];
   }

@@ -1,0 +1,53 @@
+{% doc %}
+  Anfangszustand der Art-Karten im Rollenrechner (CLS, 2026-12-07): gibt
+  "hidden" aus, ausser die Startvariante zu ihrer Farbe eine bestellbare
+  "Wunschmaß"-Variante mit Preis hat, die der Lieferant nicht ausschliesst -
+  dieselbe Pruefung wie syncArtUi()/ART.wunschOk in den Skripten. Nur
+  Anzeige: das Skript entscheidet danach wie bisher selbst. Restrolle und
+  Anfrage (ohne Breiten-Option) bleiben beim Skript.
+
+  @param {product} product - die Rollenware
+  @param {boolean} ohne_raum - Tag "ohne-raummass" gesetzt
+{% enddoc %}
+{%- liquid
+  assign trs_w_idx = -1
+  assign trs_gefunden = false
+  for trs_v in product.variants
+    if ohne_raum
+      break
+    endif
+    for trs_o in trs_v.options
+      assign trs_dc = trs_o | downcase
+      if trs_dc == 'wunschmaß' or trs_dc == 'wunschmass'
+        assign trs_w_idx = forloop.index0
+      endif
+    endfor
+  endfor
+  assign trs_start = product.selected_or_first_available_variant
+  for trs_v in product.variants
+    if trs_w_idx < 0
+      break
+    endif
+    assign trs_dc = trs_v.options[trs_w_idx] | downcase
+    unless trs_dc == 'wunschmaß' or trs_dc == 'wunschmass'
+      continue
+    endunless
+    assign trs_titel = trs_v.title | downcase
+    if trs_v.available != true or trs_v.price <= 0 or trs_titel contains 'opc-' or trs_v.metafields.lieferant.wunschmass.value == false
+      continue
+    endif
+    assign trs_passt = true
+    for trs_o in trs_v.options
+      if forloop.index0 != trs_w_idx and trs_o != trs_start.options[forloop.index0]
+        assign trs_passt = false
+      endif
+    endfor
+    if trs_passt
+      assign trs_gefunden = true
+      break
+    endif
+  endfor
+  unless trs_gefunden
+    echo 'hidden'
+  endunless
+-%}

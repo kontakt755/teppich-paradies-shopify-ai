@@ -186,6 +186,20 @@
         assign tp_seo_titel = page_title | replace: 'TeppichParadies', 'Teppich Paradies'
       endif
 
+      # Theme-Audit 2026-12-07 (B4): 38 % der gepflegten Titel lagen ueber 60
+      # Zeichen, Google schnitt am Ende die Marke ab. Der redaktionelle Teil
+      # bleibt unangetastet; nur der Anhang " | Teppich Paradies" faellt weg,
+      # wenn der Titel mit ihm laenger als 60 Zeichen ist.
+      if tp_seo_titel.size > 60
+        assign tp_seo_anhang = ' | ' | append: tp_marke
+        assign tp_seo_anhang_start = 0 | minus: tp_seo_anhang.size
+        assign tp_seo_ende = tp_seo_titel | slice: tp_seo_anhang_start, tp_seo_anhang.size
+        if tp_seo_ende == tp_seo_anhang
+          assign tp_seo_basis_laenge = tp_seo_titel.size | minus: tp_seo_anhang.size
+          assign tp_seo_titel = tp_seo_titel | slice: 0, tp_seo_basis_laenge | strip
+        endif
+      endif
+
       if tp_seo_titel != blank
         assign optimized_page_title = tp_seo_titel
       else
@@ -363,7 +377,12 @@
   content="{{ og_description | escape_once }}"
 >
 
-<title>
+{%- comment -%}
+  Titel erst sammeln, dann in einer Zeile ausgeben: live stand bei Kollektionen
+  ein Zeilenumbruch vor dem Marken-Anhang (SEO-Bericht 2026-12-07).
+  Ausgabe ohne Umbrueche und ohne doppelte Leerzeichen.
+{%- endcomment -%}
+{%- capture tp_seitentitel -%}
   {%- if request.page_type == 'product' -%}
     {%- comment -%} page_title kommt schon maskiert: escape machte aus "&" ein sichtbares "&amp;" (2026-11-12) {%- endcomment -%}
     {{ optimized_page_title | escape_once }}
@@ -439,7 +458,7 @@
     {%- comment -%}
       Marke nur anhaengen, wenn sie nicht schon im Titel steht (sonst
       "… | Teppich Paradies – TeppichParadies") und wenn der Titel dadurch
-      nicht ueber 65 Zeichen waechst. Google schneidet laengere Titel ab, und
+      nicht ueber 60 Zeichen waechst (bis 2026-12-10: 65). Google schneidet laengere Titel ab, und
       abgeschnitten wird immer das Ende - also genau die Marke. Ohne sie bleibt
       der aussagekraeftige Teil vollstaendig sichtbar. Am 2026-09-14 gemessen:
       sechs Seitentypen lagen zwischen 67 und 76 Zeichen.
@@ -447,9 +466,10 @@
     {%- liquid
       assign tp_title_gesamt = page_title.size | plus: tp_marke.size | plus: 3
     -%}
-    {%- unless page_title contains tp_marke or page_title contains shop.name or tp_title_gesamt > 65 %} &ndash; {{ tp_marke }}{% endunless -%}
+    {%- unless page_title contains tp_marke or page_title contains shop.name or tp_title_gesamt > 60 %} &ndash; {{ tp_marke }}{% endunless -%}
   {%- endif -%}
-</title>
+{%- endcapture -%}
+<title>{{ tp_seitentitel | strip_newlines | replace: '  ', ' ' | replace: '  ', ' ' | strip }}</title>
 
 <link
   rel="canonical"
@@ -481,12 +501,22 @@
   herausnehmen.
   Tag-gefilterte Unterseiten (/collections/x/tag) zeigen nur einen Ausschnitt
   ihrer Kategorie und werden ebenfalls verfolgt, aber nicht indexiert (w-497).
+  Shopify erzeugt /collections/vendors?q= und /collections/types?q= selbst
+  (Marke bzw. Produktart); intern nicht verlinkt, aber indexierbar mit
+  eigenem Canonical. Ebenfalls noindex,follow (Theme-Audit 2026-12-07, B8).
+  /collections/all (Sammelseite "Produkte", beginnt mit Zubehoer): ebenfalls
+  noindex,follow; Search Console 28.08.-27.11.: 1.223 Einblendungen, 23 Klicks,
+  fast nur Markenanfragen (w-498, vorlaeufig). Rueckweg: Bedingung entfernen.
 {%- endcomment -%}
 {%- if request.page_type == 'collection' -%}
   {%- liquid
     assign tp_noindex_handles = 'angebote-teppichboden,angebote-vinylboden,angebote-linoleum,angebote-leisten-zubehoer' | split: ','
+    assign tp_shopify_sammel = false
+    if collection.handle == 'vendors' or collection.handle == 'types' or collection.handle == 'all' or request.path == '/collections/all' or request.path == '/collections/vendors' or request.path == '/collections/types'
+      assign tp_shopify_sammel = true
+    endif
   -%}
-  {%- if tp_noindex_handles contains collection.handle or current_tags != blank -%}
+  {%- if tp_shopify_sammel or tp_noindex_handles contains collection.handle or current_tags != blank -%}
     <meta
       name="robots"
       content="noindex,follow"

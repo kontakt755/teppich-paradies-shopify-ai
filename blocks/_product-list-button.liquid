@@ -7,6 +7,22 @@
   {% render 'button', link: button_url %}
 {% endif %}
 
+{% comment %}
+  Link-Stil: sichtbar 36 px, Trefferflaeche 44 px ueber ::after (nur Tippflaeche,
+  Layout unveraendert).
+{% endcomment %}
+{% style %}
+  a[class~='link--{{ block.id }}'] {
+    position: relative;
+  }
+
+  a[class~='link--{{ block.id }}']::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+{% endstyle %}
+
 {% schema %}
 {
   "name": "t:names.product_list_button",

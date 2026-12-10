@@ -247,6 +247,14 @@ Produkttyp). Inhalte, Druck und Zuordnung: `../ratgeber-pdf/README.md`.
   w-275: brachte 0 Sitzungen):** Kasten samt Markierungen ist in
   `versandbestaetigung-block.liquid` gelöscht, im Admin am 06.12.2026 ebenfalls gelöscht (Hash-Abgleich: Block gleich Repo-Stand, Rest der Vorlage unverändert). Wieder
   einsetzen: Block aus Commit 4748c9c0 (Zeilen zwischen den Markierungen).
+- **GEL-Hinweis in der Versandbestätigung (seit 2026-12-09, Freigabe Inhaber, w-642):**
+  Ist der Versanddienst der Sendung `GEL`, steht im Kasten „Lieferung per
+  Spedition“ der Satz zum Anruf vor der Zustellung (Depot-Avis) und der Verweis
+  auf „Sendung verfolgen“; der allgemeine Speditionshinweis entfällt dann. Den
+  Link gibt die Versandbuchung mit (`operations/lib/tracking-link.mjs`).
+  **Im Admin eingesetzt am 09.12.2026:** vorher stand dort der alte Block, nach
+  Speichern und Neuladen stimmt er per SHA-256 mit dieser Datei überein; der
+  Rest der Vorlage ist unverändert, die Vorschau rendert ohne Fehler.
 - **Mustergebühr verworfen (30.11.2026):** Muster bleiben kostenlos. Der
   Gutschein-Kasten (`TP-MUSTERGEBUEHR`, vom 19.11. bis zum Rückbau in beiden
   Blöcken) ist hier entfernt, der Gutschein ist deaktiviert. Das Shop-Metafeld

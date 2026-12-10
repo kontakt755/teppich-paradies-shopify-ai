@@ -26,6 +26,7 @@ function shopTeil(shop, jetzt) {
   const stunden = shop.geprueftAm ? (jetzt.getTime() - Date.parse(shop.geprueftAm)) / 3_600_000 : null;
   // Rot steht schon unter "Probleme" (To-do shopwache bzw. "Technik: N Störungen") - nicht zweimal (w-506).
   if (shop.ampel === 'rot') return null;
+  if (shop.ampel === 'gesperrt') return { text: 'Shop-Kontrolle: Bot-Prüfung von Shopify, später nochmal', ton: '', href: '#/shopwache' };
   if (shop.ampel === 'gelb') return { text: 'Shop: Auffälligkeiten', ton: 'warn', href: '#/shopwache' };
   if (stunden === null || stunden > STUMM_STUNDEN) return { text: 'Shop-Kontrolle meldet sich nicht', ton: 'warn', href: '#/shopwache' };
   return { text: 'Shop in Ordnung', ton: '', href: '#/shopwache' };

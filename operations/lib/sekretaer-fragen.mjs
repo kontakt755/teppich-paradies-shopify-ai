@@ -24,6 +24,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sekretaerDir } from './sekretaer.mjs';
+import { erkenneBefehl as erkenneNeuBefehl } from './sekretaer-neuerungen.mjs';
 
 export const fragenDir = privat => path.join(sekretaerDir(privat), 'fragen');
 export const fragePfad = (privat, id) => path.join(fragenDir(privat), `${id}.json`);
@@ -53,6 +54,7 @@ function schreibAtomar(datei, daten) {
 
 /** Klare Befehle gehoeren nie in die KI-Warteschlange: „B2 ja“, „B3 mail“, „V3 GLS 1234…“. */
 export function istFesterBefehl(text) {
+  if (erkenneNeuBefehl(text)) return true;
   return /^\s*[BVF]\s?\d{1,4}\b/i.test(String(text ?? '')) || /^\s*filter\s*$/i.test(String(text ?? ''));
 }
 
@@ -83,7 +85,7 @@ export function leseLetzte(privat, jetzt = new Date()) {
  * Legt eine Frage ab. Gleiche Telegram-Nachricht zweimal = dieselbe Frage (kein Doppel).
  * @returns {{ id: string, neu: boolean }}
  */
-export function frageEinreihen(privat, { text, nachricht = null, jetzt = new Date(), gehoert = false }) {
+export function frageEinreihen(privat, { text, nachricht = null, jetzt = new Date(), gehoert = false, datei: anhang = null }) {
   const t = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_FRAGE_ZEICHEN);
   if (!t) throw new Error('Leere Frage');
   const id = nachricht != null && /^[0-9]{1,15}$/.test(String(nachricht)) ? `f-${nachricht}` : `f-${new Date(jetzt).getTime()}`;
@@ -92,6 +94,7 @@ export function frageEinreihen(privat, { text, nachricht = null, jetzt = new Dat
   const bezug = leseLetzte(privat, jetzt);
   schreibAtomar(datei, {
     schema: 1, id, zeit: jetztIso(jetzt), text: t, gehoert: Boolean(gehoert), status: 'offen', versuche: 0,
+    ...(anhang ? { datei: String(anhang) } : {}),
     bezug: bezug ? { art: bezug.art, zeit: bezug.zeit, nummern: bezug.nummern, text: bezug.text } : null,
   });
   return { id, neu: true };

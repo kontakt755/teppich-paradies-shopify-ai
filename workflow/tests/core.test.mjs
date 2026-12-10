@@ -360,6 +360,23 @@ test('PREVIEW_HTTP: Kaltstart-500 wird nachgeprueft, 4xx und dauerhafte 5xx brec
   assert.match(remediationFor('PREVIEW_HTTP').fix, /nach 20 s und nach weiteren 40 s/);
 });
 
+test('PREVIEW_BOT_SPERRE: Cloudflare-Pruefung (403 oder 200) bricht ohne Wiederholung mit eigenem Code ab', async () => {
+  const url = 'https://www.teppich-paradies.net/?preview_theme_id=1';
+  const direkt = fn => fn();
+  let aufrufe = 0;
+  const bot403 = async () => { aufrufe += 1; return new Response('<title>Verifying your connection</title>', { status: 403, headers: { 'content-type': 'text/html', 'cf-mitigated': 'challenge' } }); };
+  await assert.rejects(
+    assertPreviewHttp(url, { fetchImpl: bot403, sleep: async () => {}, mitSperre: direkt }),
+    error => error instanceof WorkflowGateError && error.code === 'PREVIEW_BOT_SPERRE' && /Bot-Prüfung von Shopify, später nochmal/.test(error.message),
+  );
+  assert.equal(aufrufe, 1, 'keine Wiederholung');
+  const bot200 = async () => new Response('<html><title>Verifying your connection</title>', { status: 200, headers: { 'content-type': 'text/html' } });
+  await assert.rejects(assertPreviewHttp(url, { fetchImpl: bot200, mitSperre: direkt }), error => error.code === 'PREVIEW_BOT_SPERRE');
+  const normal = async () => new Response('<title>Teppich Paradies</title>', { status: 200, headers: { 'content-type': 'text/html' } });
+  assert.equal((await assertPreviewHttp(url, { fetchImpl: normal, mitSperre: direkt })).status, 200);
+  assert.match(remediationFor('PREVIEW_BOT_SPERRE').fix, /Bot-Prüfung/);
+});
+
 test('Preview-Lauf prueft die URL ueber assertPreviewHttp, nicht per rohem fetch', () => {
   // Ein Merge-Konflikt, der die alte Zeile zurueckbringt, liesse alle anderen
   // Tests gruen - und den naechsten Kaltstart wieder sofort abbrechen.

@@ -8,7 +8,7 @@ import { positionKey } from '../lib/auftragsstatus.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
 import {
   pruefeStammdaten, leseStammdaten, stammdatenPfad, stammdatenFuer, lieferantenUebersicht, lieferantDetail,
-  bestellmail, mailtoLink, wartetage, warnstufe, LieferantenFehler,
+  bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
   kettelZuschnitt, KETTEL_PUFFER_CM,
@@ -668,7 +668,7 @@ test('Massteppich: Fertigmass, Rolle, Ketteln und Kunde stehen in der Mail, kein
   const mail = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'laden', stammdaten: STAMM, jetzt: JETZT }).mails[0];
   assert.match(mail.text, /1 Stück nach Maß, Fertigmaß 250 × 310 cm \(Rechteck\)\n {3}Einfassung: Gekettelt, umlaufend 11,20 m, Garn Ton in Ton\n {3}Kommission #T4 · Testkunde 4/);
   assert.equal(mail.text.includes('Lieferantenraster'), false);
-  assert.equal(/Rolle|lfm/.test(mail.text), false, 'Rollenbreite entscheidet der Lieferant');
+  assert.equal(/Rolle|lfm/.test(mail.text.replace(/Bitte jedes Stück auf die kurze Seite rollen[^\n]*/, '')), false, 'Rollenbreite entscheidet der Lieferant (der Rollhinweis zaehlt nicht)');
   assert.equal(mail.text.includes('Kettelservice'), false, 'Kettelservice ist keine eigene Bestellposition');
   assert.equal(mail.zielWaehlbar, true);
 });
@@ -699,7 +699,7 @@ test('Massteppich: gültiger runder Teppich bleibt ein Stück mit unverändertem
   assert.equal(mail.positionen.length, 1);
   assert.equal(mail.fehlt.length, 0);
   assert.match(mail.text, /1 Stück nach Maß, Fertigmaß Ø 200 cm \(Rund\)/);
-  assert.equal(/Rolle|lfm/.test(mail.text), false);
+  assert.equal(/Rolle|lfm/.test(mail.text.replace(/Bitte jedes Stück auf die kurze Seite rollen[^\n]*/, '')), false);
 });
 
 test('Massteppich: Kettelung nur an der Kettelservice-Zeile wird trotzdem bestellt', () => {
@@ -780,7 +780,7 @@ test('Kettler: Massteppich geht im Fertigmass, aber ungekettelt an die Kettler-A
   assert.equal(mail.positionen.length, 1);
   assert.match(mail.text, /bitte an unseren Kettelservice liefern/);
   // Zuschnittmass bestellen (Fertigmass + 3 cm je Laenge und Breite, #1684), nur ohne Ketteln.
-  assert.match(mail.text, /1 Stück nach Maß, Zuschnittmaß 253 × 313 cm \(Rechteck\), nur zuschneiden, nicht ketteln\n {3}Kommission #T4\n/);
+  assert.match(mail.text, /Bestellmaß: 1 Stück 253 × 313 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln\n {3}Referenz aufs Etikett: #T4-1 Info Kettler 250x310\n/);
   assert.equal(mail.text.includes('250 × 310'), false, 'der Lieferant sieht nur das Zuschnittmass');
   assert.deepEqual(mail.kettelPuffer.map(v => [v.orderName, v.fertigmass, v.zuschnittmass]), [['#T4', '250 × 310 cm', '253 × 313 cm']]);
   assert.equal(/Einfassung: Gekettelt|lfm von der/.test(mail.text), false, 'weder ketteln noch Meterware');
@@ -799,15 +799,15 @@ test('Kettler-Weg mit Abholung: die Mail bittet um Bereitstellung am Abholort st
   assert.equal(mail.lieferziel, 'kettler', 'der Weg bleibt der Kettler-Weg');
   assert.equal(mail.abholort, 'Niederlassung Musterstadt', 'eine Zeile, ohne Umbruch');
   assert.match(mail.betreff, /^Bestellung – Kd\.-Nr\. K-000001 – Abholung Niederlassung Musterstadt – #T4$/);
-  assert.match(mail.text, /^Guten Tag Frau Muster,\n\nbitte zur Abholung bereitlegen \(Niederlassung Musterstadt\), nicht liefern\. Kd\.-Nr\. K-000001\.\n\n1\. /);
+  assert.match(mail.text, /^Guten Tag Frau Muster,\n\nbitte zur Abholung bereitlegen \(Niederlassung Musterstadt\), nicht liefern\. Kd\.-Nr\. K-000001\.\n\nHinweis: „Info Kettler“ in der Referenz ist das Fertigmaß für unseren Kettler, nur zur Kennzeichnung – bitte nicht ketteln\. Geschnitten und berechnet wird nur das Bestellmaß\. Alle Maße in cm\.\n\n1\. /);
   // Keine Anschrift des Kettlers - sonst liefert der Lieferant doch dorthin.
   assert.equal(/Beispiel-Kettelei|Kettelweg 5|00001 Musterstadt|Kettelservice liefern|an unseren Kettelservice:/.test(mail.text), false);
   // Der Zuschnitt bleibt wie auf dem Kettler-Weg: Zuschnittmass, nicht ketteln, kein Kundenname.
-  assert.match(mail.text, /Zuschnittmaß 253 × 313 cm \(Rechteck\), nur zuschneiden, nicht ketteln/);
+  assert.match(mail.text, /Bestellmaß: 1 Stück 253 × 313 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln/);
   assert.equal(mail.text.includes('Testkunde 4'), false);
   assert.deepEqual(mail.kettelPuffer.map(v => [v.orderName, v.zuschnittmass]), [['#T4', '253 × 313 cm']]);
   // Gefragt ist der Tag, ab dem die Ware bereitliegt - nicht ein Liefertermin.
-  assert.match(mail.text, /Bitte Kommission aufs Stück schreiben; Bestätigung mit Kommission und Tag, ab dem die Ware abholbereit ist\.\n\nViele Grüße|Bitte Kommission aufs Stück schreiben; Bestätigung mit Kommission und Tag, ab dem die Ware abholbereit ist\.\n\nMit freundlichen Grüßen/);
+  assert.match(mail.text, /Bitte die Referenz je Stück vollständig aufs Etikett schreiben; Bestätigung mit Referenz und Tag, ab dem die Ware abholbereit ist\.\n\nViele Grüße|Bitte die Referenz je Stück vollständig aufs Etikett schreiben; Bestätigung mit Referenz und Tag, ab dem die Ware abholbereit ist\.\n\nMit freundlichen Grüßen/);
   assert.equal(/Liefertermin/.test(mail.text), false);
   assert.ok(mail.mailto.includes(encodeURIComponent('Abholung Niederlassung Musterstadt')));
 });
@@ -821,7 +821,7 @@ test('Kettler-Weg mit Abholung: Du-Form, Regel-Abtrennung und die anderen Ziele'
   assert.equal(kettler.kettlerAutomatisch, true);
   assert.equal(kettler.abholort, 'Niederlassung Musterstadt');
   assert.match(kettler.text, /bitte zur Abholung bereitlegen \(Niederlassung Musterstadt\), nicht liefern\./);
-  assert.match(kettler.text, /Bestätigung mit Kommission und Tag, ab dem die Ware abholbereit ist\./);
+  assert.match(kettler.text, /Bestätigung mit Referenz und Tag, ab dem die Ware abholbereit ist\./);
   assert.equal(/\bSie\b/.test(kettler.text), false);
   assert.equal(/Fakturasperre/.test(kettler.text), false, 'Massteppich aus der Rolle: keine Fakturasperre');
   assert.equal(rest.abholort, null);
@@ -861,7 +861,7 @@ test('Kettler-Regel: gekettelter Massteppich kommt ohne Auswahl in eine eigene K
   assert.equal(kettler.lieferziel, 'kettler');
   assert.equal(kettler.kettlerAutomatisch, true);
   assert.deepEqual(kettler.positionen.map(p => p.orderName), ['#T4']);
-  assert.match(kettler.text, /Zuschnittmaß 153 × 233 cm \(Rechteck\), nur zuschneiden, nicht ketteln/);
+  assert.match(kettler.text, /Bestellmaß: 1 Stück 153 × 233 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln/);
   assert.equal(rest.lieferziel, 'kunde');
   assert.deepEqual(rest.kettelPuffer, [], 'ohne Kettler kein Puffer');
   assert.equal(rest.positionen.some(p => p.orderName === '#T4'), false);
@@ -879,7 +879,7 @@ test('Kettler-Regel: gekettelter Massteppich kommt ohne Auswahl in eine eigene K
   const gross = bestellmail({ modell: massteppichModell({ masse: '390 × 500 cm' }), lieferant: 'A', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
   assert.equal(gross.lieferziel, 'kettler');
   assert.equal(gross.kettlerAutomatisch, true);
-  assert.match(gross.text, /Zuschnittmaß 393 × 503 cm \(Rechteck\), nur zuschneiden, nicht ketteln/);
+  assert.match(gross.text, /Bestellmaß: 1 Stück 393 × 503 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln/);
 });
 
 test('Kettler-Regel auch bei Direktversand des Lieferanten: Kettler-Mail statt Lieferung an den Kunden', () => {
@@ -888,7 +888,7 @@ test('Kettler-Regel auch bei Direktversand des Lieferanten: Kettler-Mail statt L
   assert.equal(kettler.lieferziel, 'kettler');
   assert.equal(kettler.kettlerAutomatisch, true);
   assert.equal(kettler.positionen.length, 1);
-  assert.match(kettler.text, /Zuschnittmaß 153 × 233 cm \(Rechteck\), nur zuschneiden, nicht ketteln/);
+  assert.match(kettler.text, /Bestellmaß: 1 Stück 153 × 233 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln/);
   assert.match(kettler.text, /an unseren Kettelservice:\nBeispiel-Kettelei/);
   assert.equal(/direkt an unseren Kunden|Testkunde 4/.test(kettler.text), false, 'nicht an den Kunden');
   assert.equal(kettler.zielWaehlbar, false, 'Umschalten wuerde in den Direktversand zurueckfallen');
@@ -927,7 +927,7 @@ test('Kettelpuffer: 180 × 250 wird beim Kettler-Weg als 183 × 253 bestellt, Qu
   const m = massteppichModell({ masse: '180 × 250 cm' });
   const erst = bestellmail({ modell: m, lieferant: 'A', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
   assert.equal(erst.lieferziel, 'kettler');
-  assert.match(erst.text, /1 Stück nach Maß, Zuschnittmaß 183 × 253 cm \(Rechteck\), nur zuschneiden, nicht ketteln/);
+  assert.match(erst.text, /Bestellmaß: 1 Stück 183 × 253 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln/);
   assert.deepEqual(erst.kettelPuffer.map(v => [v.fertigmass, v.zuschnittmass]), [['180 × 250 cm', '183 × 253 cm']]);
   // Fertigmass bleibt in den Daten (Kettler, Kundenansicht, Packhilfe) - getrennt vom Zuschnittmass.
   assert.deepEqual(erst.positionen[0].ausfuehrung.filter(z => z.startsWith('Fertigmaß:')), ['Fertigmaß: 180 × 250 cm (Rechteck)']);
@@ -937,7 +937,7 @@ test('Kettelpuffer: 180 × 250 wird beim Kettler-Weg als 183 × 253 bestellt, Qu
   assert.equal(/186|256/.test(erst.text), false);
   // Von Hand "Kettler" gewaehlt: dieselbe Regel.
   const hand = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
-  assert.match(hand.text, /Zuschnittmaß 183 × 253 cm \(Rechteck\)/);
+  assert.match(hand.text, /Bestellmaß: 1 Stück 183 × 253 cm \(Rechteck\)/);
 });
 
 test('Kettelpuffer: kettelt der Lieferant selbst, bleibt das Fertigmass mit Einfassung', () => {
@@ -961,7 +961,7 @@ test('Kettelpuffer: Ware ohne Ketteln bekommt auch beim Kettler-Weg keinen Puffe
 test('Kettelpuffer: runder Teppich wird mit Durchmesser + 3 cm bestellt', () => {
   const mail = bestellmail({ modell: massteppichModell({ masse: 'Ø 200 cm', form: 'Rund', quantity: 400 }), lieferant: 'A', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
   assert.equal(mail.lieferziel, 'kettler');
-  assert.match(mail.text, /1 Stück nach Maß, Zuschnittmaß Ø 203 cm \(Rund\)/);
+  assert.match(mail.text, /Bestellmaß: 1 Stück Ø 203 cm \(Rund\)[^\n]*\n {3}Referenz aufs Etikett: #T\d+-\d+ Info Kettler 200 rund\n/);
 });
 
 test('Kettelpuffer: passt das Zuschnittmass nicht mehr in die Rolle, wird geklaert statt still gekuerzt', () => {
@@ -974,7 +974,7 @@ test('Kettelpuffer: passt das Zuschnittmass nicht mehr in die Rolle, wird geklae
   // Gedreht passt es: die kuerzere Seite zaehlt (397 + 3 = 400).
   const passt = bestellmail({ modell: massteppichModell({ masse: '500 × 397 cm' }), lieferant: 'A', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
   assert.equal(passt.fehlt.length, 0);
-  assert.match(passt.text, /Zuschnittmaß 503 × 400 cm/);
+  assert.match(passt.text, /Bestellmaß: 1 Stück 503 × 400 cm/);
   // Kettelt der Lieferant selbst, gilt die Pruefung nicht.
   const lieferant = bestellmail({ modell: massteppichModell({ masse: '400 × 500 cm' }), lieferant: 'A', ziel: 'laden', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
   assert.equal(lieferant.fehlt.length, 0);
@@ -986,7 +986,7 @@ test('Kettelpuffer: nur echtes Ketteln - Raummass, Matte, Band und Herstellerein
     m.gruppen[0].positionen[0].ausfuehrung = ['Fertigmaß: 180 × 250 cm (Rechteck)', `Einfassung: ${einfassung}`];
     const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
     assert.equal(mail.fehlt.length, 0, einfassung);
-    assert.match(mail.text, /Fertigmaß 180 × 250 cm \(Rechteck\), nur zuschneiden, nicht ketteln/, einfassung);
+    assert.match(mail.text, /Bestellmaß: 1 Stück 180 × 250 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln/, einfassung);
     assert.equal(/Zuschnittmaß|183/.test(mail.text), false, einfassung);
     assert.deepEqual(mail.kettelPuffer, [], einfassung);
     assert.equal(kopierText(m.gruppen[0]).includes('Zuschnitt'), false, einfassung);
@@ -1099,7 +1099,7 @@ test('Kettelweg: unser Kettler - Zuschnittmass an den Kettler, wie gewaehlt verm
   assert.equal(mail.lieferziel, 'kettler');
   assert.equal(mail.kettelwegGewaehlt, true);
   assert.equal(mail.kettelnBeimLieferanten, false);
-  assert.match(mail.text, /Zuschnittmaß 253 × 223 cm \(Rechteck\), nur zuschneiden, nicht ketteln/);
+  assert.match(mail.text, /Bestellmaß: 1 Stück 253 × 223 cm \(Rechteck\) – bitte so zuschneiden und berechnen, nicht ketteln/);
   assert.equal(/Testkunde 4|Bitte fertig gekettelt/.test(mail.text), false);
 });
 
@@ -1237,7 +1237,7 @@ test('Kettelpuffer: zwei gleiche Stuecke - jedes einzeln 183 × 253, nie aufaddi
   const mail = bestellmail({ modell: m, lieferant: 'A', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
   assert.equal(mail.lieferziel, 'kettler');
   assert.deepEqual(mail.kettelPuffer.map(v => [v.fertigmass, v.zuschnittmass]), [['180 × 250 cm', '183 × 253 cm'], ['180 × 250 cm', '183 × 253 cm']]);
-  assert.equal(mail.text.match(/1 Stück nach Maß, Zuschnittmaß 183 × 253 cm/g)?.length, 2);
+  assert.equal(mail.text.match(/Bestellmaß: 1 Stück 183 × 253 cm/g)?.length, 2);
   assert.equal(/186|256|363|366|503|506/.test(mail.text), false, 'keine Doppelzugabe, nichts zusammengezaehlt');
   // Wiederholt erzeugt: gleiches Ergebnis, Fertigmass in den Quelldaten unveraendert.
   assert.equal(bestellmail({ modell: m, lieferant: 'A', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0].text, mail.text);
@@ -1251,7 +1251,7 @@ test('Kettelpuffer: gemischte Kettelwege - nur das Stueck fuer unseren Kettler b
   const kettler = r.mails.find(x => x.lieferziel === 'kettler');
   const direkt = r.mails.find(x => x.lieferziel !== 'kettler');
   assert.deepEqual(kettler.kettelPuffer.map(v => [v.lineItemId, v.zuschnittmass]), [[a, '183 × 253 cm']]);
-  assert.equal(kettler.text.match(/Zuschnittmaß 183 × 253 cm/g)?.length, 1);
+  assert.equal(kettler.text.match(/Bestellmaß: 1 Stück 183 × 253 cm/g)?.length, 1);
   assert.deepEqual(direkt.kettelPuffer, []);
   assert.match(direkt.text, /1 Stück nach Maß, Fertigmaß 180 × 250 cm \(Rechteck\)\n {3}Einfassung: Gekettelt/);
   assert.equal(/Zuschnittmaß|183 × 253/.test(direkt.text), false);
@@ -1280,13 +1280,13 @@ test('Grosshandelsname steht in jeder Warenposition, ohne ihn bleibt die Mail wi
 test('Kollektion ohne Raummass: volle Rollenbreite + 3 cm Puffer auf der Laenge, in Laufmetern', () => {
   const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: SPRINT });
   const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
-  assert.match(mail.text, /4,22 lfm volle Breite \(400 × 422 cm\), nur zuschneiden, nicht ketteln\n {3}Kommission #T4\n/);
+  assert.match(mail.text, /Bestellmaß: 1 Stück, 4,22 lfm volle Rollenbreite \(400 × 422 cm\) – bitte so zuschneiden und berechnen, nicht ketteln\n {3}Referenz aufs Etikett: #T4-1 Info Kettler 306x419\n/);
   assert.equal(/309 × 422 cm \(Rechteck\)|Fertigmaß: 306/.test(mail.text), false, 'kein Raummass-Zuschnitt, kein Fertigmass beim Lieferanten');
   assert.deepEqual(mail.kettelPuffer.map(v => v.zuschnittmass), ['volle Rollenbreite 400 cm × 422 cm Länge']);
   assert.deepEqual(mail.fehlt, []);
   // Andere Kollektion beim selben Lieferanten: Raummass wie bisher (Fertigmass + 3 cm).
   const normal = bestellmail({ modell: massteppichModell({ masse: '306 × 419 cm' }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
-  assert.match(normal.text, /Zuschnittmaß 309 × 422 cm \(Rechteck\)/);
+  assert.match(normal.text, /Bestellmaß: 1 Stück 309 × 422 cm \(Rechteck\)/);
 });
 
 test('Kollektion ohne Raummass: passt das Fertigmass nicht in die Rolle, wird nicht bestellt', () => {
@@ -1327,10 +1327,13 @@ test('Kurzmail Abholung: genau der Aufbau aus der Vorgabe des Inhabers, Du-Form,
   assert.equal(mail.text, [
     'Hallo Nele,', '',
     'bitte zur Abholung bereitlegen (Charlottenburg), nicht liefern. Kd.-Nr. TP050.', '',
+    // Benutzer 09.12.2026: Bestellmass eindeutig, Referenz mit Kettelmass ausdruecklich als Info fuer unseren Kettler.
+    'Hinweis: „Info Kettler“ in der Referenz ist das Fertigmaß für unseren Kettler, nur zur Kennzeichnung – bitte nicht ketteln. Geschnitten und berechnet wird nur das Bestellmaß. Alle Maße in cm.', '',
     '1. TEPSOLI04_011, Farbe 11 – Teppichboden Testflor 400 cm Sprint 027',
-    '   4,22 lfm volle Breite (400 × 422 cm), nur zuschneiden, nicht ketteln',
-    '   Kommission #T4', '',
-    'Bitte Kommission aufs Stück schreiben; Bestätigung mit Kommission und Tag, ab dem die Ware abholbereit ist.', '',
+    '   Bestellmaß: 1 Stück, 4,22 lfm volle Rollenbreite (400 × 422 cm) – bitte so zuschneiden und berechnen, nicht ketteln',
+    '   Referenz aufs Etikett: #T4-1 Info Kettler 306x419', '',
+    'Bitte jedes Stück auf die kurze Seite rollen (z. B. 220 × 400 cm: Rolle 220 cm lang).',
+    'Bitte die Referenz je Stück vollständig aufs Etikett schreiben; Bestätigung mit Referenz und Tag, ab dem die Ware abholbereit ist.', '',
     'Viele Grüße', 'Erika Beispiel', 'Beispielhandel GmbH',
   ].join('\n'));
 });
@@ -1349,10 +1352,12 @@ test('Kurzmail je Ziel: Einleitungszeile mit Ziel und Kundennummer, Position in 
     assert.match(mail.text, anschrift, ziel);
     assert.equal(ALTE_SAETZE.test(mail.text), false, `${ziel}: ${mail.text}`);
     // Position: Kopf, Menge/Zuschnitt, Ausfuehrung, Kommission.
-    assert.match(mail.text, /\n1\. A-TNM, Farbe 036\n {3}1 Stück nach Maß, (Fertig|Zuschnitt)maß [^\n]+\n(?: {3}Einfassung[^\n]*\n)? {3}Kommission #T4/, ziel);
-    // Schlusssatz: Bestaetigung mit Kommission (die AB-Zuordnung braucht sie).
-    assert.match(zeilen[zeilen.length - 5], /^Bitte .*Kommission/, ziel);
-    assert.ok(mail.text.split('\n\n').length <= 7, `${ziel}: kurze Mail`);
+    // Kettler-Weg: Bestellmass-Zeile und Referenz mit Kettelmass statt Kommission (Benutzer 09.12.2026).
+    if (ziel === 'kettler') assert.match(mail.text, /\n1\. A-TNM, Farbe 036\n {3}Bestellmaß: 1 Stück [^\n]+\n {3}Referenz aufs Etikett: #T4-1 Info Kettler 250x310\n/, ziel);
+    else assert.match(mail.text, /\n1\. A-TNM, Farbe 036\n {3}1 Stück nach Maß, (Fertig|Zuschnitt)maß [^\n]+\n(?: {3}Einfassung[^\n]*\n)? {3}Kommission #T4/, ziel);
+    // Schlusssatz: Bestaetigung mit Kommission bzw. Referenz (die AB-Zuordnung braucht sie).
+    assert.match(zeilen[zeilen.length - 5], ziel === 'kettler' ? /^Bitte .*Referenz/ : /^Bitte .*Kommission/, ziel);
+    assert.ok(mail.text.split('\n\n').length <= (ziel === 'kettler' ? 8 : 7), `${ziel}: kurze Mail`);
   }
   // Sie und Du bekommen denselben Aufbau, ohne Anrede-Formen im Text.
   const sie = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'kunde', stammdaten: STAMM, jetzt: JETZT }).mails[0].text;
@@ -1409,4 +1414,27 @@ test('Fakturasperre entfaellt auch beim Massteppich ohne bekannte Rollenbreite',
   assert.ok(m.gruppen.flatMap(g => g.positionen).some(p => p.ausRolleCm === null && p.rollenware === true), 'ohne Rollenbreite trotzdem Rollenware');
   const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'laden', stammdaten: st, jetzt: JETZT }).mails[0];
   assert.equal(/Fakturasperre/.test(mail.text), false);
+});
+
+test('Rollenware: Bestellmail bittet immer, auf die kurze Seite zu rollen (Inhaber 09.12.2026), Pakete nicht', () => {
+  const stamm = pruefeStammdaten({ lieferanten: { A: { ware: {} } } });
+  const rolle = bestellmail({ modell: rollenModell(), lieferant: 'A', ziel: 'laden', stammdaten: stamm, jetzt: JETZT }).mails[0];
+  assert.match(rolle.text, /\nBitte jedes Stück auf die kurze Seite rollen \(z\. B\. 220 × 400 cm: Rolle 220 cm lang\)\.\n/);
+  assert.ok(rolle.text.indexOf('kurze Seite') < rolle.text.indexOf('Bitte mit Liefertermin'), 'vor der Bitte um Bestaetigung');
+  const paket = bestellmail({ modell: modell(), lieferant: 'A', gruppe: 'A|SUPPLIER_TO_TP|TP', ziel: 'laden', stammdaten: stamm, jetzt: JETZT }).mails[0];
+  assert.equal(/kurze Seite/.test(paket.text), false);
+});
+
+test('Etikett-Referenz (Benutzer 09.12.2026): Nummer und Position getrennt vom Kettelmass, Form, ohne Ketteln nur die Nummer', () => {
+  const z = t => kettelZuschnitt([`Fertigmaß: ${t}`]);
+  assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 1 }, z('200 × 300 cm (Rechteck)')), '#1292-1 Info Kettler 200x300');
+  assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 2 }, z('200 × 300 cm (Oval)')), '#1292-2 Info Kettler 200x300 oval');
+  assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 3 }, z('Ø 200 cm (Rund)')), '#1292-3 Info Kettler 200 rund');
+  assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 4 }, null), '#1292-4');
+  assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 5 }, { fehler: 'passt nicht' }), '#1292-5');
+  // Ohne Positionsnummer (alte Daten) nur die Kommission; das Kettelmass kommt nie aus dem Zuschnitt.
+  assert.equal(etikettReferenz({ orderName: '#1292' }, z('180 × 250,5 cm')), '#1292 Info Kettler 180x250,5');
+  // Volle Rollenbreite: Kettelmass bleibt das Fertigmass, nicht 400 × 203.
+  const vb = volleBreiteZuschnitt(['Fertigmaß: 200 × 300 cm'], 400);
+  assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 1 }, vb), '#1292-1 Info Kettler 200x300');
 });

@@ -299,12 +299,23 @@ if (typeof document !== 'undefined') {
         }
       }
 
+      // Fehler am Feld: aria-invalid setzen, Fokus auf das erste fehlerhafte Feld.
+      function felderMarkieren(breiteFalsch, laengeFalsch) {
+        [[breiteInput, breiteFalsch], [laengeInput, laengeFalsch]].forEach(function (paar) {
+          if (paar[1]) paar[0].setAttribute('aria-invalid', 'true');
+          else paar[0].removeAttribute('aria-invalid');
+        });
+        if (breiteFalsch) breiteInput.focus();
+        else if (laengeFalsch) laengeInput.focus();
+      }
+
       function berechnen() {
         var breite = parseCm(breiteInput);
         var laenge = parseCm(laengeInput);
 
         if (!isFinite(breite) || !isFinite(laenge)) {
           zeigeFehler('Bitte Raumbreite und Raumlänge eingeben.');
+          felderMarkieren(!isFinite(breite), !isFinite(laenge));
           return;
         }
 
@@ -315,9 +326,11 @@ if (typeof document !== 'undefined') {
             zugabe: gewaehlteZugabe(),
             rollenbreiten: config.rollenbreiten
           });
+          felderMarkieren(false, false);
           render(ergebnis);
         } catch (err) {
           zeigeFehler(err && err.message ? err.message : 'Bitte Maße prüfen.');
+          felderMarkieren(true, true);
         }
       }
 

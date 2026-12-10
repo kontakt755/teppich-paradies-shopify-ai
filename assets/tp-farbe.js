@@ -69,6 +69,7 @@ class TpFarbeProperties extends HTMLElement {
   #abort = new AbortController();
 
   connectedCallback() {
+    this.#abort = new AbortController(); // nach disconnect ist das alte Signal abgebrochen
     this.map = readMap(this);
     eventTarget(this).addEventListener(VARIANT_UPDATE, this.#onVariantUpdate, { signal: this.#abort.signal });
     document.addEventListener(FARBE_WECHSEL, this.#onVariantUpdate, { signal: this.#abort.signal });
@@ -91,6 +92,7 @@ class TpFarbeAnzeige extends HTMLElement {
   #abort = new AbortController();
 
   connectedCallback() {
+    this.#abort = new AbortController(); // nach disconnect ist das alte Signal abgebrochen
     this.map = readMap(this);
     eventTarget(this).addEventListener(VARIANT_UPDATE, this.#onVariantUpdate, { signal: this.#abort.signal });
     document.addEventListener(FARBE_WECHSEL, this.#onVariantUpdate, { signal: this.#abort.signal });

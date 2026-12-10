@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  DIENST_ALIAS, LADEN, bereiteVor, befehlRueckmeldung, befehlePfad, bewerteAuftrag, empfehleWeg, erkenneVersandBefehl, erkenneVersandBefehle,
+  DIENST_ALIAS, GLS_MAX, LADEN, glsGrund, glsStandAusShopify, lesePortale, bereiteVor, befehlRueckmeldung, befehlePfad, bewerteAuftrag, empfehleWeg, erkenneVersandBefehl, erkenneVersandBefehle,
   formatiereVersandBericht, kopierBlock, laengeAusPosition, legeSpeditionsEntwurfAn, leseZustand, markiereVorbereitet, merkeVersandBefehl,
   naechsterWerktag, packstuecke, speditionsText, verarbeiteBefehle, versandFuerBericht, versandKandidaten, versandZeile, vorbereitungPfad,
 } from '../lib/versand-vorbereitung.mjs';
@@ -123,7 +123,13 @@ test('Wegwahl ohne Tarif: Laenge und Gewicht entscheiden, Packstation geht an DH
   const adr = { plz: '10115', strasse: 'Beispielweg 1' };
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(190)] }).weg, 'GLS');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(400)] }).weg, 'GEL');
-  assert.match(empfehleWeg({ adresse: adr, packs: [pack(400)] }).grund, /200 cm/);
+  assert.match(empfehleWeg({ adresse: adr, packs: [pack(400)] }).grund, /205 cm/);
+  // Regel des Inhabers 10.12.2026: kurze Seite ab 205 cm GEL, darunter GLS (Packstueck = kurze Seite + 2 cm).
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(206)] }).weg, 'GLS');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(207)] }).weg, 'GEL');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(260)], kurzeSeiteCm: 204 }).weg, 'GEL', 'GLS-Hoechstlaenge greift trotzdem');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150)], kurzeSeiteCm: 205 }).weg, 'GEL');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(206, 12, { breiteCm: 15, hoeheCm: 15 })] }).weg, 'GLS');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 45)] }).weg, 'GEL');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(700)] }).weg, 'Spedition');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 120)] }).weg, 'Spedition');
@@ -150,6 +156,8 @@ test('Wegwahl mit Tarif: Vergleich GLS gegen GEL aus dem vorhandenen Rechner, Be
   const alt = { ...t, saetze: { ...t.saetze, 'GLS gültig bis': '2020-01-02', 'GEL gültig bis': '2020-01-02' } };
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(180, 12)], tarif: alt, jetzt: JETZT, warenwert: 250 }).weg, 'GLS');
   // Nichts zulaessig (zu lang und zu schwer): Spedition mit Grund.
+  // Tarif schliesst GEL aus (Breite): die Regel waehlt nur unter Zulaessigem, also Spedition statt GEL.
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(250, 12, { breiteCm: 130, hoeheCm: 130 })], tarif: t, jetzt: JETZT, warenwert: 250 }).weg, 'Spedition');
   const nichts = empfehleWeg({ adresse: adr, packs: [pack(700, 300)], tarif: t, jetzt: JETZT, warenwert: 250 });
   assert.equal(nichts.weg, 'Spedition');
   // Unvollstaendige Maße: keine Tarifrechnung, Heuristik und "geschaetzt".
@@ -531,4 +539,64 @@ test('Mehrmengen: zehn Pakete sind zehn Packstuecke, die Anzahl bleibt zur Besta
   assert.equal(r.packstuecke[0].anzahlOffen, false);
   // Eine einzelne Position mit Menge 1 bleibt unauffaellig.
   assert.equal(kandidaten(privat, auftrag(), status([11]))[0].packstuecke[0].anzahlOffen, false);
+});
+
+test('naechsterWerktag ueberspringt Feiertage in Brandenburg (#2775)', () => {
+  assert.equal(naechsterWerktag(new Date('2026-12-24T10:00:00Z')), '2026-12-28');
+  assert.equal(naechsterWerktag(new Date('2026-12-31T10:00:00Z')), '2027-01-04');
+  assert.equal(naechsterWerktag(new Date('2027-03-25T10:00:00Z')), '2027-03-30'); // Karfreitag 26.03., Ostermontag 29.03.
+  assert.equal(naechsterWerktag(new Date('2027-05-05T10:00:00Z')), '2027-05-07'); // Himmelfahrt 06.05.
+  assert.equal(naechsterWerktag(new Date('2027-10-29T10:00:00Z')), '2027-11-01'); // 31.10. Sonntag
+});
+
+test('GLS-Grenzen: Laenge, Gewicht, Seiten und Gurtmass; in portale.json ueberschreibbar; fehlende Masse sind kein Grund', (t) => {
+  assert.equal(glsGrund(pack(190)), null);
+  assert.equal(glsGrund(pack(206)), null);
+  assert.match(glsGrund(pack(207)), /Länge 207 cm/);
+  assert.match(glsGrund(pack(100, 41)), /40 kg/);
+  assert.match(glsGrund(pack(100, 12, { breiteCm: 85, hoeheCm: 20 })), /206 × 80 × 60/);
+  assert.match(glsGrund(pack(180, 12, { breiteCm: 35, hoeheCm: 35 })), /Gurtmaß 320 cm/);
+  assert.equal(glsGrund({ laengeCm: 180, breiteCm: null, hoeheCm: null, gewichtKg: null }), null);
+  // Eine dicke Rolle sprengt das Gurtmass, obwohl sie kurz genug ist: nicht mehr GLS.
+  assert.equal(empfehleWeg({ adresse: { plz: '10115', strasse: 'Beispielweg 1' }, packs: [pack(180, 12, { breiteCm: 35, hoeheCm: 35 })] }).weg, 'GEL');
+  const privat = tmp(t);
+  assert.deepEqual(lesePortale(privat).glsMax, GLS_MAX);
+  assert.equal(lesePortale(privat).easyConnect, false);
+  fs.mkdirSync(path.join(privat, 'versandkosten'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'versandkosten', 'portale.json'), JSON.stringify({ glsEasyConnect: 'ja', glsGrenzen: { kg: 31.5, laengeCm: 'lang' } }));
+  const k = lesePortale(privat);
+  assert.equal(k.easyConnect, false, 'nur ein echtes true schaltet um');
+  assert.equal(k.glsMax.kg, 31.5);
+  assert.equal(k.glsMax.laengeCm, 206);
+});
+
+test('easyConnect: Stand aus Shopify - Label erstellt ist nicht verschickt, schon gebuchte Nummern zaehlen nicht', () => {
+  const s = (status, nummer, traeger = 'GLS') => ({ status, tracking: [{ nummer, traeger }] });
+  assert.deepEqual(glsStandAusShopify([]), { stand: 'offen', nummern: [] });
+  assert.deepEqual(glsStandAusShopify([s('FULFILLED', '123 456')]), { stand: 'label', nummern: ['123456'] });
+  assert.equal(glsStandAusShopify([s('LABEL_PRINTED', '1')]).stand, 'label');
+  assert.equal(glsStandAusShopify([s('IN_TRANSIT', '1')]).stand, 'unterwegs');
+  assert.equal(glsStandAusShopify([s('DELIVERED', '1'), s('FULFILLED', '2')]).stand, 'unterwegs');
+  assert.equal(glsStandAusShopify([s('DELIVERED', '1')]).stand, 'zugestellt');
+  // Stornierte Sendung, fremder Dienst und die Nummer der ersten Teillieferung zaehlen nicht.
+  assert.equal(glsStandAusShopify([s('CANCELLED', '1'), s('FULFILLED', '9', 'DHL')]).stand, 'offen');
+  assert.deepEqual(glsStandAusShopify([s('DELIVERED', '1'), s('FULFILLED', '2')], { ohne: ['1'] }), { stand: 'label', nummern: ['2'] });
+});
+
+test('easyConnect-Schalter: ohne Schalter bleibt alles wie bisher, mit Schalter traegt nur der GLS-Kandidat den Stand', (t) => {
+  const privat = tmp(t);
+  const a = auftrag({ positionen: [position(11, { kundenmenge: '150 × 200 cm', ausfuehrung: ['Fertigmaß: 150 × 200 cm'] })], sendungen: [{ status: 'FULFILLED', tracking: [{ nummer: '50012345678', traeger: 'GLS' }] }] });
+  assert.equal(kandidaten(privat, a)[0].easyConnect, undefined);
+  fs.mkdirSync(path.join(privat, 'versandkosten'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'versandkosten', 'portale.json'), JSON.stringify({ glsEasyConnect: true }));
+  const [k] = kandidaten(privat, a);
+  assert.equal(k.weg.weg, 'GLS');
+  assert.deepEqual(k.easyConnect, { stand: 'label', nummern: ['50012345678'] });
+  assert.match(versandZeile({ ...k, weg: 'GLS', wegKurz: '', easyConnect: 'label' }), /Label erstellt, noch nicht übergeben/);
+  // Die Nummer ist an dieser Bestellung schon gebucht (erste Teillieferung): fuer das naechste Paket zaehlt sie nicht.
+  const st = { ...status([11]), [`${ORDER}::${LI(99)}`]: { orderId: ORDER, lineItemId: LI(99), status: 'raus', sendungsnummer: '50012345678' } };
+  assert.deepEqual(kandidaten(privat, a, st)[0].easyConnect, { stand: 'offen', nummern: [] });
+  // Lange Rolle geht an GEL: kein easyConnect.
+  const lang = auftrag({ positionen: [position(11, { kundenmenge: '400 × 500 cm', ausfuehrung: ['Fertigmaß: 400 × 500 cm'] })] });
+  assert.equal(kandidaten(privat, lang)[0].easyConnect, undefined);
 });

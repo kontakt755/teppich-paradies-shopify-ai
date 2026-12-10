@@ -30,6 +30,10 @@
     cursor: pointer;
   }
 
+  /* Sichtbar 32 px hoch, Tippflaeche mindestens 44 x 44 px ueber ::after. */
+  .tp-mk-mehr { position: relative; }
+  .tp-mk-mehr::after { content: ""; position: absolute; inset: -6px -6px; }
+
   .tp-mk-mehr:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 3px;

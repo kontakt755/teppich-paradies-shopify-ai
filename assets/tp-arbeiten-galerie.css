@@ -63,8 +63,8 @@
     .tp-lb__bild { max-height: 58vh; }
   }
   @media (max-width: 767px) {
-    .tp-arb__filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; margin-inline: calc(var(--tp-pad) * -1); padding-inline: var(--tp-pad); }
-    .tp-arb__filter::-webkit-scrollbar { display: none; }
+    /* Filter umbrechen statt wischen (2026-12-10). */
+    .tp-arb__filter { flex-wrap: wrap; }
     .tp-arb__grid { grid-template-columns: 1fr; gap: 14px; }
     .tp-arb__karte { aspect-ratio: 4 / 3; border-radius: var(--tp-r); }
     .tp-arb__titel { font-size: var(--tp-fs-lg); }

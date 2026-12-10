@@ -15,9 +15,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { auftragsstatusPfad, leseAlle, setzeBelegvermerke } from './auftragsstatus.mjs';
+import { auftragsstatusPfad, leseAlle, setzeBelegvermerke, bucheBestelltLautBeleg } from './auftragsstatus.mjs';
 import { planeVermerke, versandVorschlag, messungAus } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { planeAbBestellt, eingangsVorschlag } from '../../docs/ai-dashboard/lib/beleg-bestellt.mjs';
 
 export const MODI = Object.freeze(['aus', 'trocken', 'scharf']);
 const TAGE_MAX = 30;
@@ -32,15 +33,18 @@ export function leseBelegEinstellungen(privatDir) {
   let roh;
   try { roh = fs.readFileSync(einstellungenPfad(privatDir), 'utf8'); } catch (e) {
     const m = e?.code === 'ENOENT' ? 'trocken' : 'aus';
-    return { vermerke: m, still: m, stillStreng: false };
+    return { vermerke: m, still: m, abBestellt: m, stillStreng: false };
   }
   try {
     const d = JSON.parse(roh);
     const vermerke = MODI.includes(d?.vermerke) ? d.vermerke : 'aus';
     // Stilles Abhaken (Stufe 3): eigener Schalter `still`; fehlt er, laeuft es trocken mit. Nie schaerfer als die Vermerke.
     const still = d?.still === undefined ? 'trocken' : MODI.includes(d.still) ? d.still : 'aus';
-    return { vermerke, still: vermerke === 'aus' ? 'aus' : still === 'scharf' && vermerke !== 'scharf' ? 'trocken' : still, stillStreng: d?.stillStreng === true };
-  } catch { return { vermerke: 'aus', still: 'aus', stillStreng: false }; }
+    // "Bestellt laut AB" (09.12.2026): eigener Schalter `abBestellt`, gleiche Regel - fehlt er: trocken, nie schaerfer als die Vermerke.
+    const ab = d?.abBestellt === undefined ? 'trocken' : MODI.includes(d.abBestellt) ? d.abBestellt : 'aus';
+    const hoechstens = x => (vermerke === 'aus' ? 'aus' : x === 'scharf' && vermerke !== 'scharf' ? 'trocken' : x);
+    return { vermerke, still: hoechstens(still), abBestellt: hoechstens(ab), stillStreng: d?.stillStreng === true };
+  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', stillStreng: false }; }
 }
 
 /** Letzter Stand des Laufs oder null (fehlt/kaputt: der Bericht laesst die Zeile dann weg). */
@@ -112,6 +116,7 @@ export function vermerkeLauf({ privatDir, kontext, modus = null, jetzt = new Dat
     am: jetzt.toISOString(), modus: m, letzterLauf: { gesetzt: ergebnis.gesetzt, unveraendert: ergebnis.unveraendert, gestoppt: ergebnis.gestoppt, gesperrt: ergebnis.gesperrt, arten: ergebnis.arten, gruende: ergebnis.gruende },
     vorschlaege: ergebnis.vorschlaege,
     ...(alt.still ? { still: alt.still } : {}), ...(alt.stillJeTag ? { stillJeTag: alt.stillJeTag } : {}),
+    ...(alt.abBestellt ? { abBestellt: alt.abBestellt } : {}), ...(alt.abBestelltJeTag ? { abBestelltJeTag: alt.abBestelltJeTag } : {}),
     gesetztJeTag: Object.fromEntries(Object.entries(jeTag).sort().slice(-TAGE_MAX)),
   });
   return ergebnis;
@@ -149,4 +154,29 @@ export function merkeStillLauf(privatDir, ergebnis, jetzt = new Date()) {
   const jeTag = { ...(alt.stillJeTag || {}) };
   if (ergebnis.gebucht) jeTag[heute] = (jeTag[heute] || 0) + ergebnis.gebucht;
   schreibeStand(privatDir, { ...alt, still: { am: jetzt.toISOString(), ...ergebnis }, stillJeTag: Object.fromEntries(Object.entries(jeTag).sort().slice(-TAGE_MAX)) });
+}
+
+/**
+ * "Bestellt laut AB" (09.12.2026): offene Positionen mit eindeutig zugeordneter Auftragsbestaetigung als bestellt
+ * buchen (Regel: planeAbBestellt, Schreibweg: bucheBestelltLautBeleg). Schalter `abBestellt` in
+ * lieferbelege/einstellungen.json; ohne Eintrag trocken. Nur der Dienstlauf (`merken`) schreibt den Stand.
+ * @returns Zahlen ohne Namen: { modus, geplant, gebucht, gestoppt, gruende, eingangVorbelegt }
+ */
+export function abBestelltLauf({ privatDir, kontext, modus = null, jetzt = new Date(), merken = true } = {}) {
+  const m = MODI.includes(modus) ? modus : leseBelegEinstellungen(privatDir).abBestellt;
+  if (m === 'aus') return { modus: 'aus', geplant: 0, gebucht: 0, gestoppt: 0, gruende: {}, eingangVorbelegt: 0 };
+  const plan = planeAbBestellt(kontext);
+  const r = bucheBestelltLautBeleg(auftragsstatusPfad(privatDir), plan.buchen, { jetzt, trocken: m !== 'scharf' });
+  const gestoppt = [...plan.gestoppt, ...r.abgelehnt];
+  // Wie viele Zeilen gerade "Laut Lieferschein eingetroffen?" zeigen (nur Zaehlung, gebucht wird dort nie).
+  const eingangVorbelegt = (kontext.kandidaten || []).reduce((n, k) => n + k.positionen.filter(p => eingangsVorschlag(p, p.eintrag)).length, 0);
+  const ergebnis = { modus: m, geplant: plan.buchen.length, gebucht: m === 'scharf' ? r.gebucht.length : 0, gestoppt: gestoppt.length, gruende: zaehle(gestoppt, g => g.grund), eingangVorbelegt };
+  if (merken) {
+    const alt = leseVermerkStand(privatDir) || {};
+    const heute = BERLIN.format(jetzt);
+    const jeTag = { ...(alt.abBestelltJeTag || {}) };
+    if (ergebnis.gebucht) jeTag[heute] = (jeTag[heute] || 0) + ergebnis.gebucht;
+    schreibeStand(privatDir, { ...alt, abBestellt: { am: jetzt.toISOString(), ...ergebnis }, abBestelltJeTag: Object.fromEntries(Object.entries(jeTag).sort().slice(-TAGE_MAX)) });
+  }
+  return ergebnis;
 }

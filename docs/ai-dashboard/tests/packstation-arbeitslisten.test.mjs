@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viewKundenMusterPacken, erledigteBestellungen, ERLEDIGT_TAGE, versandFrageHtml } from '../ansichten/kunden/muster-packen.mjs';
+import { viewKundenMusterPacken, erledigteBestellungen, ERLEDIGT_TAGE, versandFrageHtml, markeText } from '../ansichten/kunden/muster-packen.mjs';
 import { state } from '../kern/zustand.mjs';
 import { kunden } from '../ansichten/kunden/gemeinsam.mjs';
 import { oeffneKundeInformieren } from '../ansichten/kunden/muster-gesperrt.mjs';
@@ -171,7 +171,7 @@ test('Arbeitsfilter zeigt nur gewaehlten Bereich; Umschlagdirektlink oeffnet auc
   const direkt = ansicht('tab=muster&umschlag=order3', liste);
   assert.match(direkt, /data-mp-kunde="order3"[^>]* open/);
   assert.doesNotMatch(direkt, /data-mp-kunde="order1"/);
-  assert.match(direkt, /Großbrief vorbereiten/);
+  assert.match(direkt, /Wiegen und messen…/);
 });
 
 test('Suche findet Umschlaege ueber alle Arbeitslisten und erklaert den Umfang', () => {
@@ -326,7 +326,7 @@ test('Zu klaeren und Gepackt: ein Hauptknopf fuer das Naechstliegende, Rest unte
   const gepackt = ansicht('tab=muster&umschlag=order2', [kunde(2, 'gepackt')]);
   assert.match(gepackt, /data-mp-versand-frage="order2" data-mp-art="verschickt">Verschickt – Kunde informieren…</);
   assert.doesNotMatch(gepackt, /Eingeworfen|eingeworfen/);
-  assert.match(gepackt, /data-mp-grossbrief="order2">Großbrief vorbereiten/);
+  assert.match(gepackt, /data-mp-grossbrief="order2">Wiegen und messen…/);
   assert.match(gepackt, /class="mp-mehr"[\s\S]*data-mp-wert="0">Zurücknehmen</);
 });
 
@@ -759,6 +759,21 @@ test('Reiner Direktversand steht im Reiter "Vom Hersteller", nicht unter "Zu kl�
   assert.deepEqual(reihe(ansicht('tab=muster&umschlag=order1', liste)), ['order1']);
 });
 
+test('Vom Hersteller: Direktmuster seit mehr als 7 Tagen ohne Versandmeldung zeigt gelb "beim Hersteller nachfragen" (07.12.2026)', () => {
+  const direkt = (nr, tage, extra = {}) => {
+    const k = { ...kunde(nr, 'klaeren'), direktversand: true, nurDirekt: true };
+    k.muster = [{ ...k.muster[0], direkt: true, weg: 'hersteller_kunde', lieferant: 'Lieferant C', bestelltAm: new Date(STICHTAG.getTime() - tage * 864e5).toISOString(), ...extra }];
+    return mitAmpel(k);
+  };
+  const h = ansicht('tab=muster&mpbereich=direkt', [direkt(1, 10), direkt(2, 3), direkt(3, 12, { herstellerVersand: 'verschickt' })]);
+  const karte = nr => h.split('data-mp-kunde=').find(t => t.startsWith(`"order${nr}"`)) || '';
+  assert.match(karte(1), /ampel-gelb[^>]*>.*Seit 10 Tagen ohne Versandmeldung/);
+  assert.match(karte(1), /Beim Hersteller nachfragen: Test Sand – Lieferant C/);
+  assert.doesNotMatch(karte(2), /Versandmeldung|nachfragen/, '3 Tage: noch nichts');
+  assert.doesNotMatch(karte(3), /ohne Versandmeldung/, 'Haken gesetzt: kein Hinweis');
+  assert.doesNotMatch(h, /ampel-rot/, 'nie rot');
+});
+
 test('Ueberfaelliger Umschlag traegt je Lieferant den Knopf "nachhaken" (27.11.)', () => {
   const k = kunde(1, 'warten');
   const rot = { ...k.muster[0], lieferantId: 'A', lieferant: 'Lieferant A', ampel: { stufe: 'rot', grund: 'ueberfaellig', wort: 'Überfällig', titel: '' } };
@@ -773,4 +788,25 @@ test('Umschlag-Chips sind eingeklappt und gehen nur bei aktivem Filter auf (06.1
   assert.match(ansicht('tab=muster', liste), /<details class="mp-umschlagwahl"><summary>Umschlag filtern<\/summary><nav class="chips chips-zeile mp-umschlagfilter"/);
   assert.match(ansicht('tab=muster&mpumschlag=vorbereiten', liste), /<details class="mp-umschlagwahl" open><summary>Umschlag filtern · noch vorbereiten<\/summary>/);
   assert.match(ansicht('tab=muster', liste), /<nav class="chips-zeile mp-modus no-print"[\s\S]*class="mp-reiter mp-reiter-aktiv"[^>]*>Bestellung packen</, 'Reiter statt Knoepfe');
+});
+
+test('Sammelleiste: fertig eingelegte Umschlaege gemeinsam waehlen, drucken und mit einer Rueckfrage bestaetigen (09.12.2026)', () => {
+  const fertig = nr => { const k = kunde(nr, 'packen'); k.muster = k.muster.map(m => ({ ...m, abgehakt: true, stand: 'da' })); k.gedruckt = { zeit: '2026-12-09T08:00:00Z' }; return k; };
+  const offen = kunde(3, 'packen');
+  const teil = { ...fertig(4), restumfangPruefen: true };
+  const direkt = { ...fertig(5), direktversand: true };
+  const html = ansicht('tab=muster', [fertig(1), fertig(2), offen, teil, direkt, kunde(6, 'warten')]);
+  assert.match(html, /Fertig eingelegt · 2 Umschläge/);
+  assert.deepEqual([...html.matchAll(/data-mp-sammel-wahl="(order\d)" checked/g)].map(m => m[1]), ['order1', 'order2'], 'nur vollstaendig eingelegte, ohne Restumfang und Direktversand');
+  assert.match(html, /data-mp-sammel-druck>Adressaufkleber drucken \(2\)</);
+  assert.match(html, /data-mp-sammel-frage>Diese 2 Umschläge sind verschickt…</);
+  assert.doesNotMatch(html, /data-mp-sammel-ja/, 'gebucht wird erst nach der Rueckfrage');
+  assert.match(html, /Marke: bis \d cm und/, 'ohne Messung die Faustregel des Tages, nie geschaetzt');
+  assert.match(html, /Umschlag gepackt – verschicken…/, 'der Einzelknopf bleibt');
+  assert.doesNotMatch(ansicht('tab=muster', [offen, kunde(6, 'warten')]), /mp-sammel"/, 'ohne fertigen Umschlag keine Leiste');
+  assert.doesNotMatch(ansicht('tab=muster&mpbereich=klaeren', [fertig(1)]), /mp-sammel"/, 'nur in Alle offenen und Packbereit');
+  const gemessen = fertig(7);
+  gemessen.grossbrief = { kontext: 'x', version: 1, messung: { gramm: '200', dickeMm: '15', laengeMm: '320', breiteMm: '230' } };
+  assert.match(markeText(gemessen), /^Marke: Großbrief \d,\d\d €$/);
+  assert.match(ansicht('tab=muster', [gemessen]), /Marke: Großbrief[^<]*<\/span><\/li>[\s\S]*data-mp-grossbrief="order7">Wiegen und messen…/);
 });

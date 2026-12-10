@@ -108,14 +108,16 @@
       var an = hat(knopf.getAttribute('data-tp-merken'));
       if (knopf.getAttribute('aria-pressed') !== String(an)) knopf.setAttribute('aria-pressed', String(an));
       var text = knopf.querySelector('[data-tp-merken-text]');
-      if (text) text.textContent = an ? 'Gemerkt' : 'Merken';
+      var neuText = an ? 'Gemerkt' : 'Merken';
+      if (text && text.textContent !== neuText) text.textContent = neuText; // nur bei Aenderung, sonst loest der Observer sich selbst aus
     }
     var kopf = document.querySelectorAll('a[data-tp-merk-kopf]');
     for (var j = 0; j < kopf.length; j++) {
       var n = speicher.p.length;
       kopf[j].hidden = n === 0;
       var zahl = kopf[j].querySelector('[data-tp-merk-zahl]');
-      if (zahl) zahl.textContent = n > 0 ? String(n) : '';
+      var neuZahl = n > 0 ? String(n) : '';
+      if (zahl && zahl.textContent !== neuZahl) zahl.textContent = neuZahl;
       kopf[j].setAttribute('aria-label', 'Merkliste, ' + n + (n === 1 ? ' Produkt' : ' Produkte'));
     }
   }

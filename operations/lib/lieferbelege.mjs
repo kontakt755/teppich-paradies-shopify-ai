@@ -44,6 +44,7 @@ import os from 'node:os';
 import { klassifiziere, referenzen, domainVon, aktuellerTeil, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
+import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 
 export const LAEUFE_MAX = 60;
 export const GEPRUEFT_MAX = 5000;
@@ -465,7 +466,9 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
         ...(typeof a.anKunde === 'boolean' ? { anKunde: a.anKunde } : {}), ...(sendung ? { sendung } : {}),
         // Postleitzahlen des Anschriftfelds: die Direktbuchung vergleicht sie mit der Lieferadresse der Bestellung.
         ...(Array.isArray(a.lieferPlz) && a.lieferPlz.length ? { lieferPlz: a.lieferPlz.filter(x => /^\d{5}$/.test(String(x))).slice(0, 4) } : {}),
-        ...(ausMail ? { mail: ausMail } : {}) };
+        ...(ausMail ? { mail: ausMail } : {}),
+        // Seitenmasse aus AB/Lieferschein fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen und Referenz.
+        ...(saubereMasse(a.masse).length ? { masse: saubereMasse(a.masse) } : {}) };
       delete b.pdfFehlt;
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }

@@ -21,6 +21,20 @@ test('Testfall 5: Preis stimmt - erfüllt; Preis weicht ab - nicht erfüllt', as
   assert.match(falsch.begruendung, /19\.95/);
 });
 
+test('shop-text ohne erwarteten Text ist "weiß nicht" und erledigt nie eine Aufgabe', async () => {
+  for (const erwartet of ['', '   ', undefined]) {
+    const aufgabe = { typ: 'TASK', pruefTyp: 'AUTO', pruefung: { art: 'shop-text', pfad: '/pages/x', erwartet } };
+    const r = await pruefeAufgabe(aufgabe, { holen: holerMit({ '/pages/x': { text: '<html>irgendein Text</html>' } }) });
+    assert.equal(r.erfuellt, null, `erwartet=${JSON.stringify(erwartet)}`);
+  }
+});
+
+test('shop-preis: Variante ohne lesbaren Preis ist "weiß nicht", nicht "nicht erfüllt"', async () => {
+  const aufgabe = { typ: 'TASK', pruefTyp: 'AUTO', pruefung: { art: 'shop-preis', handle: 'nevada', soll: '23,95' } };
+  const r = await pruefeAufgabe(aufgabe, { holen: holerMit({ '/products/nevada.js': { text: JSON.stringify({ variants: [{ id: 1 }] }) } }) });
+  assert.equal(r.erfuellt, null);
+});
+
 test('Testfall 6: unlesbare Seite ergibt "weiß nicht", nicht "nicht erfüllt"', async () => {
   const aufgabe = { typ: 'TASK', pruefTyp: 'AUTO', pruefung: { art: 'shop-preis', handle: 'weg', soll: '10' } };
   const r = await pruefeAufgabe(aufgabe, { holen: holerMit({ '/products/weg.js': { status: 404 } }) });

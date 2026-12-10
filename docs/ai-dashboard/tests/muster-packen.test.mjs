@@ -395,7 +395,7 @@ test('Anmerkung: Bestelldatum und Musterautomatik aus dem Auftragsfluss, Direktv
   assert.deepEqual([alt.kunden[0].muster[0].bestelltAm, alt.kunden[0].muster[0].automatisch], [null, false]);
 });
 
-test('Direktversand (ueber kunde, #1049): kein rotes Ueberfaellig, nur der Hinweis am Umschlag', () => {
+test('Direktversand (ueber kunde, #1049): kein rotes Ueberfaellig; ohne Versandmeldung nach 7 Tagen gelb nachfragen (07.12.2026)', () => {
   const eintrag = { status: 'bestellt', bestelltAm: '2026-10-01T07:00:00.000Z', bestelltVon: 'Inhaber' };
   const liste = ueber => musterPackliste({ produkte, schluesselVon, jetzt, eintragVon: () => ({ ...eintrag, ueber }),
     auftraege: [auftrag(5, '2026-09-30T08:00:00Z', 'Eva Test', [pos(51, '101')])] }).kunden[0];
@@ -403,8 +403,9 @@ test('Direktversand (ueber kunde, #1049): kein rotes Ueberfaellig, nur der Hinwe
   assert.equal(ohne.muster[0].ampel.grund, 'ueberfaellig', '20 Tage beim Lieferanten ohne Vermerk: rot');
   const mit = liste('kunde');
   assert.equal(mit.muster[0].direkt, true);
-  assert.equal(mit.muster[0].ampel.stufe, null);
-  assert.deepEqual([mit.ampel.stufe, mit.ampel.grund], ['gelb', 'pruefen']);
+  assert.deepEqual([mit.muster[0].ampel.stufe, mit.muster[0].ampel.grund], ['gelb', 'versandmeldung'], 'nie rot, nur nachfragen');
+  assert.deepEqual([mit.ampel.stufe, mit.ampel.grund], ['gelb', 'versandmeldung']);
+  assert.match(mit.ampel.wort, /^Seit \d+ Tagen ohne Versandmeldung$/);
 });
 
 test('packSuche: Herstellerangaben vom Muster finden den Umschlag, das beste Muster wird markiert, Unbekanntes stoert nicht', () => {

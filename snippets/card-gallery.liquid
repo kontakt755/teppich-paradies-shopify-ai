@@ -233,6 +233,12 @@
         assign show_arrows = true
       endif
 
+      # Standardvariante -> saubere Produktadresse, andere Farbe -> ?variant= (Audit 2026-12-07, B2)
+      capture tp_kartenlink
+        render 'tp-kartenlink', product: product, variant: tp_card_variant
+      endcapture
+      assign tp_kartenlink = tp_kartenlink | strip
+
       # Don't overfetch media if we don't need to
       assign max_visible_slide_count = 1
       if settings.product_card_carousel
@@ -328,7 +334,7 @@
     <a
       class="contents"
       ref="cardGalleryLink"
-      href="{{ tp_card_variant.url }}"
+      href="{{ tp_kartenlink }}"
       aria-label="{{- product.title -}}"
     >
       {% render 'slideshow',

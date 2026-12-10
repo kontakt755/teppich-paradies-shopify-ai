@@ -25,6 +25,7 @@ import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
 import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
 import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
+import { kettelmassBefund } from './kettel-masspruefung.mjs';
 
 const TAG_MS = 86400000;
 const UNGEKLAERT = 'UNGEKLAERT';
@@ -398,6 +399,18 @@ function ausBestellungen(quellen, k) {
   for (const b of laufendeBestellungen(quellen.bestellzeilen, k.statusAlle)) {
     const { z, a, offen } = b;
     const seitBestellung = tageSeit(z.datum, k.jetzt);
+    // Kettler-Weg (Issue #2927): AB oder Lieferschein nennen das Kettelmass oder ein anderes Mass als bestellt -
+    // vor dem Zuschnitt beim Lieferanten anrufen. Steht unabhaengig vom uebrigen Stand der Bestellung.
+    for (const p of z.auftrag?.positionen || []) {
+      const befund = kettelmassBefund(standVon(k.statusAlle, z.orderId, p.lineItemId));
+      if (!befund || !['kettelmass', 'abweichung'].includes(befund.ergebnis)) continue;
+      todos.push({
+        id: `kettelmass:${z.orderId}:${p.lineItemId}`, orderIds: [z.orderId], art: 'kettelmass', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
+        titel: `${befund.ergebnis === 'kettelmass' ? 'Kettelmaß statt Bestellmaß' : 'Maß weicht ab'}: ${z.orderName}`,
+        kontext: [kundeVon(z), p.titel, befund.text].filter(Boolean).join(' · '),
+        knopf: { text: 'Ansehen', href: vorgangsLink('kunden', { auftrag: z.orderId }) },
+      });
+    }
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
@@ -774,6 +787,18 @@ function ausShopwache(quellen, jetzt) {
       knopf: { text: 'Prüfen', href: '#/shopwache' },
     }];
   }
+  // Bot-Pruefung: eine zuvor bestaetigte Stoerung gilt weiter, bis eine Nachpruefung gruen ist.
+  if (d.ampel === 'gesperrt') {
+    const offen = (d.befunde || []).filter(b => b.unbestaetigt && (b.art === 'kritisch' || b.art === 'warnung'));
+    if (!offen.length) return [];
+    const kritisch = offen.some(b => b.art === 'kritisch');
+    return [{
+      id: 'shopwache', art: 'shopwache', bereich: 'website', ton: kritisch ? 'crit' : 'warn', alterTage: tageSeit(d.stoerungStand || d.geprueftAm, jetzt),
+      titel: kritisch ? 'Shop-Kontrolle: Störung offen, Nachprüfung blockiert' : 'Shop-Kontrolle: Auffälligkeit offen, Nachprüfung blockiert',
+      kontext: [offen[0].titel, offen.length > 1 ? `+${offen.length - 1} weitere` : null, 'Bot-Prüfung von Shopify, später nochmal'].filter(Boolean).join(' · '),
+      knopf: { text: 'Prüfen', href: '#/shopwache' },
+    }];
+  }
   if (!['rot', 'gelb'].includes(d.ampel)) return [];
   const befunde = d.befunde || [];
   return [{
@@ -992,6 +1017,21 @@ const PRODUKTPRUEFUNG_REGELN = [
  * Produktdaten-Pruefung (stuendlich, quellen.shopwache.produktpruefung): nur Neues, als EIN To-do.
  * `seit` schreibt operations/lib/produktdaten-pruefung.mjs fort - bekannte Faelle melden sich so nicht stuendlich neu.
  */
+/**
+ * Adresspruefung beim Bestelleingang (operations/lib/adresspruefung.mjs): je Bestellung mit offenem Befund ein rotes
+ * To-do. Die Versandvorbereitung dieser Bestellung ruht, bis die Adresse stimmt; ein Mail-Entwurf an den Kunden
+ * liegt im Postfach (nie gesendet).
+ */
+function ausAdresspruefung(quellen, jetzt) {
+  return (quellen.shopwache?.adresspruefung?.faelle || []).map(f => ({
+    id: `adresspruefung:${f.orderId}`, orderIds: [f.orderId], art: 'adresspruefung', bereich: 'laden', ton: 'crit', alterBezug: 'kunde',
+    alterTage: tageSeit(f.am, jetzt),
+    titel: `Lieferadresse unvollständig: ${f.name || 'Bestellung'}${f.kunde ? ` ${f.kunde}` : ''}`,
+    kontext: [(f.befunde || []).map(b => b.titel).join(', '), f.entwurf ? 'Entwurf an den Kunden liegt in den Entwürfen (Vorschlag, Wortlaut prüft der Inhaber)' : 'Kunden anschreiben', 'Versandvorbereitung ruht, bis die Adresse stimmt'].filter(Boolean).join(' · '),
+    knopf: { text: 'Ansehen', href: vorgangsLink('einkauf', { auftrag: f.orderId }) },
+  }));
+}
+
 function ausProduktpruefung(quellen, jetzt) {
   const rang = b => PRODUKTPRUEFUNG_REGELN.findIndex(([r]) => r === b.regel);
   const neu = (quellen.shopwache?.produktpruefung?.befunde || [])
@@ -1287,6 +1327,7 @@ function alleTodos(quellen, opt) {
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
+    ...ausAdresspruefung(quellen, k.jetzt),
     ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),

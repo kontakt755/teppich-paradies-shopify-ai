@@ -453,6 +453,15 @@ test('PDF: Lieferziel aus Versandanschrift/Lieferanschrift - Kunde nur mit fremd
   assert.equal(pdfLieferziel('Versandadresse\nTeppich Paradies Oranienburg GmbH   Erika Beispiel\nSaarlandstr. 73-81   Am Berg 1\n16515 Oranienburg   74196 Neuenstadt'), 'kunde');
   assert.equal(pdfLieferziel('Versandadresse\nTeppich Paradies Oranienburg GmbH\nSaarlandstr. 73-81\n16515 Oranienburg\nKundennummer'), 'uns');
   assert.equal(pdfLieferziel('Rechnung 1\nTeppich Paradies Oranienburg GmbH\n16515 Oranienburg'), null, 'ohne Anschriftfeld ist nichts belegt');
+  // Kopf mit "Lieferanschrift" als Referenztext unserer Bestellmail (unsere PLZ), die echte Versandanschrift erst weiter
+  // unten (Befund 07.12.2026: Direktversand galt als Lieferung an uns). Anonymisierter Beispieltext.
+  const { pdfLieferPlz } = await import('../lib/belegvermerke.mjs');
+  const kopfMitReferenz = ['Ihre Bestellung vom 20.11.2026', 'Lieferanschrift', 'Teppich Paradies Oranienburg GmbH', 'Saarlandstr. 73-81',
+    '16515 Oranienburg', 'Kundennummer 1000', 'Rechnung 4711', 'Datum 21.11.2026', 'Seite 1', 'Pos. Artikel Menge', '1 Muster Beispiel 1',
+    'Versandanschrift', 'Erika Beispiel', 'Am Berg 1', '74196 Neuenstadt'].join('\n');
+  assert.deepEqual(pdfLieferPlz(kopfMitReferenz), ['74196'], 'Versandanschrift geht vor dem ersten "Lieferanschrift"');
+  assert.equal(pdfLieferziel(kopfMitReferenz), 'kunde');
+  assert.deepEqual(pdfLieferPlz('Lieferanschrift:\nErika Beispiel\nAm Berg 1\n74196 Neuenstadt'), ['74196'], 'ohne Versandanschrift wie bisher');
   assert.deepEqual(pdfSendung('UPS Standard\nTrack.No 1Z7129576876383170\nPaket 6469-01'), { nummer: '1Z7129576876383170', dienst: 'UPS' });
   assert.equal(pdfSendung('Paket 3153-01\nBrut: 57,5 KG'), null);
 });

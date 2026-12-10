@@ -243,25 +243,19 @@
         enable_infinite_scroll: section.settings.enable_infinite_scroll
       %}
       {%- comment -%}
-        Reste & Sonderposten: ItemList der gezeigten Karten (nur Position, Name, URL;
-        keine Preise - Bestand und Preis wechseln, siehe Audit 2026-11-11 Befund 6).
-        Dieselben Karten wie oben: Kettelteppiche mit sichtbarer Rolle entfallen.
+        ItemList der gezeigten Karten (nur Position, Name, URL; keine Preise -
+        Audit 2026-11-11 Befund 6, 2026-12-07 Befund 9). Position laeuft ueber die
+        Seiten fort. Auf Reste & Sonderposten entfallen wie oben die Kettelteppiche
+        mit sichtbarer Rolle.
       {%- endcomment -%}
-      {%- if collection.handle == 'reste-sonderposten' and collection.products.size > 0 -%}
-        {%- assign tp_il_pos = 0 -%}
-        <script type="application/ld+json">
-          {"@context":"https://schema.org","@type":"ItemList","name":{{ collection.title | json }},"itemListElement":[
-          {%- for product in collection.products -%}
-            {%- if tp_rest_rollen != blank and product.tags contains 'gekettelt' and product.metafields.service.einfass_basis.value.id -%}
-              {%- assign tp_il_marke = '|' | append: product.metafields.service.einfass_basis.value.id | append: '|' -%}
-              {%- if tp_rest_rollen contains tp_il_marke -%}{%- continue -%}{%- endif -%}
-            {%- endif -%}
-            {%- assign tp_il_pos = tp_il_pos | plus: 1 -%}
-            {%- if tp_il_pos > 1 -%},{%- endif -%}
-            {"@type":"ListItem","position":{{ tp_il_pos }},"name":{{ product.title | json }},"url":{{ request.origin | append: product.url | json }}}
-          {%- endfor -%}
-          ]}
-        </script>
+      {%- if collection.products.size > 0 -%}
+        {%- assign tp_il_offset = paginate.current_page | minus: 1 | times: products_per_page -%}
+        {% render 'tp-itemlist-kategorie',
+          products: collection.products,
+          titel: collection.title,
+          offset: tp_il_offset,
+          rollen: tp_rest_rollen
+        %}
       {%- endif -%}
     {% endpaginate %}
   </div>

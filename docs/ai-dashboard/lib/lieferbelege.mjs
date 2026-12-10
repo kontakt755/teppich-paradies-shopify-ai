@@ -39,7 +39,8 @@ export const FREEMAIL = Object.freeze([
 ]);
 
 /** Woerter unserer eigenen Firma - sie stehen in fast jedem Beleg und sind keine Kommission. */
-const EIGENE_WOERTER = ['teppich', 'paradies', 'oranienburg', 'gmbh', 'saarlandstrasse', 'saarlandstr', 'kontakt'];
+// "info kettler" steht seit 09.12.2026 in unserer Etikett-Referenz auf dem Kettler-Weg - kein Kundenname.
+const EIGENE_WOERTER = ['teppich', 'paradies', 'oranienburg', 'gmbh', 'saarlandstrasse', 'saarlandstr', 'kontakt', 'info', 'kettler'];
 /** Haeufige Nachnamen, die zugleich Farben oder Allerweltswoerter sind - kein Namenstreffer. */
 const MEHRDEUTIG = new Set(['schwarz', 'weiss', 'braun', 'grau', 'roth', 'rot', 'gruen', 'blau', 'beige', 'sand', 'creme',
   'gold', 'silber', 'natur', 'eiche', 'engel', 'volk', 'kaiser', 'koenig', 'winter', 'sommer', 'stein', 'berg', 'wald',
@@ -349,7 +350,11 @@ export function ordneZu(beleg, kandidaten = [], { abgelehnt = [] } = {}) {
   // Seit 04.12.2026 auch die Nummer im Text des Beleg-PDF (refs.pdfNummern, operations/scripts/lieferbelege.mjs):
   // der Lieferant druckt dort unsere Bestellnummer als Kommission. Dieselbe Strenge - jede Nummer muss eine
   // Bestellung mit Ware dieses hinterlegten Lieferanten sein, sonst bleibt es ein Vorschlag.
-  const feste = [...new Set([...(refs.betreffNummern || []), ...(refs.anhangNummern || []), ...(refs.archivNummern || []), ...(refs.pdfNummern || [])])];
+  const alleFesten = [...new Set([...(refs.betreffNummern || []), ...(refs.anhangNummern || []), ...(refs.archivNummern || []), ...(refs.pdfNummern || [])])];
+  // Lieferant A kuerzt den Anhangsnamen ("… #129.pdf" zur AB "#1292", 09.12.2026): eine Anhangsnummer, mit der eine
+  // andere feste Nummer beginnt, ist nur deren abgeschnittener Anfang und keine zweite Bestellung.
+  const anhang = new Set(refs.anhangNummern || []);
+  const feste = alleFesten.filter(n => !(anhang.has(n) && alleFesten.some(m => m !== n && m.startsWith(n))));
   const ort = refs.betreffNummern?.length ? 'im Betreff' : (refs.anhangNummern?.length ? 'im Anhangsnamen' : (refs.archivNummern?.length ? 'in der Rechnungsdatei' : 'im Beleg-PDF'));
   if (feste.length) {
     const treffer = nachNummer(feste);

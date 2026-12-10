@@ -1,7 +1,7 @@
 // Versand in Shopify buchen (operations/lib/versand.mjs) - nur gegen die Attrappe.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bucheVersand, ordneZu, buchungsEingaben, offeneMengen, versandNachzuholen, versandGebucht, VersandFehler, VERSANDDIENSTE, RECHT_FEHLT_VERSAND } from '../lib/versand.mjs';
+import { bucheVersand, fehlendeLinks, ordneZu, buchungsEingaben, offeneMengen, versandNachzuholen, versandGebucht, VersandFehler, VERSANDDIENSTE, RECHT_FEHLT_VERSAND } from '../lib/versand.mjs';
 import { VERSANDDIENSTE as DIENSTE_BROWSER } from '../../docs/ai-dashboard/lib/versand.mjs';
 import { versandAttrappe, fo, li, BESTELLUNG } from './versand-attrappe.mjs';
 
@@ -25,7 +25,7 @@ test('bucht genau die angegebenen Positionen mit Versandmail und Sendungsnummer,
   const [b] = a.buchungen();
   assert.equal(a.buchungen().length, 1, 'eine Buchung, eine Versandmail');
   assert.equal(b.variables.fulfillment.notifyCustomer, true);
-  assert.deepEqual(b.variables.fulfillment.trackingInfo, { number: '12345678', company: 'GLS' });
+  assert.deepEqual(b.variables.fulfillment.trackingInfo, { number: '12345678', company: 'GLS', url: 'https://www.gls-pakete.de/sendungsverfolgung?trackingNumber=12345678&postCode=12345' });
   assert.deepEqual(b.variables.fulfillment.lineItemsByFulfillmentOrder[0].fulfillmentOrderLineItems.map(z => z.quantity), [1, 1]);
 });
 
@@ -220,4 +220,42 @@ test('Recht fehlt nennt das Recht, das Shopify meldet', async () => {
   const c = versandAttrappe({ verweigert: 'lesen' });
   const e = await wirft(() => bucheVersand(c.proxy, { orderId: BESTELLUNG, lineItemIds: [li(1)] }), 'recht-fehlt');
   assert.match(e.message, /read_merchant_managed_fulfillment_orders/);
+});
+
+test('GEL: Dienst, Nummer und Direktlink gehen mit der Buchung mit; DHL bleibt ohne eigenen Link', async () => {
+  const a = versandAttrappe();
+  await bucheVersand(a.proxy, { orderId: BESTELLUNG, lineItemIds: [li(1)], sendungsnummer: '1775000001', versanddienst: 'GEL' });
+  assert.deepEqual(a.buchungen()[0].variables.fulfillment.trackingInfo, { number: '1775000001', company: 'GEL', url: 'https://www.gel-express.de/de/sendungsverfolgung/?snr=1775000001' });
+  await bucheVersand(a.proxy, { orderId: BESTELLUNG, lineItemIds: [li(2)], sendungsnummer: '00340000000001', versanddienst: 'DHL' });
+  assert.deepEqual(a.buchungen()[1].variables.fulfillment.trackingInfo, { number: '00340000000001', company: 'DHL' });
+});
+
+test('schon gebucht mit zurueckgeschriebener GLS-Nummer: nur der Link wird ergaenzt, keine zweite Buchung, keine Mail', async () => {
+  const sendungen = [{ id: 'gid://shopify/Fulfillment/77', trackingInfo: [{ number: '401193000001', company: 'GLS', url: 'https://www.gls-pakete.de/sendungsverfolgung?trackingNumber=401193000001' }] }];
+  const a = versandAttrappe({ sendungen, fos: [fo('1', [{ n: 1 }], { status: 'CLOSED' })].map(f => ({ ...f, zeilen: f.zeilen.map(z => ({ ...z, offen: 0 })) })) });
+  const r = await bucheVersand(a.proxy, { orderId: BESTELLUNG, lineItemIds: [li(1)], sendungsnummer: '401193000001', versanddienst: 'GLS' });
+  assert.equal(r.status, 'bereits');
+  assert.equal(r.linksErgaenzt, 1);
+  assert.equal(a.buchungen().length, 0);
+  assert.deepEqual(a.schreibend().map(x => x.name), ['VersandLink']);
+  assert.equal(a.zustand.sendungen[0].trackingInfo[0].url, 'https://www.gls-pakete.de/sendungsverfolgung?trackingNumber=401193000001&postCode=12345');
+  // Zweiter Lauf: Link steht, nichts wird mehr geschrieben.
+  const r2 = await bucheVersand(a.proxy, { orderId: BESTELLUNG, lineItemIds: [li(1)] });
+  assert.equal(r2.linksErgaenzt, 0);
+  assert.equal(a.schreibend().length, 1);
+});
+
+test('fehlendeLinks: fremder Link, mehrere Nummern, andere Dienste und stornierte Sendungen bleiben unberuehrt', () => {
+  const order = { shippingAddress: { zip: '12345' }, fulfillments: [
+    { id: 'a', status: 'SUCCESS', trackingInfo: [{ number: '1775000001', company: 'GEL', url: null }] },
+    { id: 'b', status: 'SUCCESS', trackingInfo: [{ number: '1775000002', company: 'Other', url: 'https://beispiel.example/1' }] },
+    { id: 'c', status: 'SUCCESS', trackingInfo: [{ number: '1', company: 'GLS', url: null }, { number: '2', company: 'GLS', url: null }] },
+    { id: 'd', status: 'SUCCESS', trackingInfo: [{ number: '00340000000001', company: 'DHL', url: null }] },
+    { id: 'e', status: 'CANCELLED', trackingInfo: [{ number: '1775000003', company: 'GEL', url: null }] },
+    { id: 'f', status: 'SUCCESS', trackingInfo: [{ number: '1775 000 004', company: null, url: null }] },
+  ] };
+  assert.deepEqual(fehlendeLinks(order).map(x => x.fulfillmentId), ['a']);
+  const mitNummer = fehlendeLinks(order, { sendungsnummer: '1775000004', versanddienst: 'GEL' });
+  assert.deepEqual(mitNummer.map(x => x.fulfillmentId), ['a', 'f']);
+  assert.deepEqual(mitNummer[1].trackingInfoInput, { number: '1775 000 004', company: 'GEL', url: 'https://www.gel-express.de/de/sendungsverfolgung/?snr=1775000004' });
 });
