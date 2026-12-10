@@ -36,7 +36,6 @@ export const GEL_PORTAL = Object.freeze({
  */
 export const MAX_ALTER_TAGE = 90;
 export const UPLOAD_VERSUCHE = 3;
-const MELDUNGEN_MAX = 40;
 const ZEITLIMIT_MS = 30_000;
 /** Wege, auf denen die Ware am Ende von uns zum Kunden geht (Kettelware kommt vom Kettler zu uns zurueck). */
 const UNSERE_WEGE = new Set(['uns', 'lager', 'kettler']);
@@ -64,6 +63,17 @@ function schreibeJson(datei, daten) {
 }
 export const leseGelKonfig = privat => ({ aktiv: leseJson(konfigPfad(privat), {})?.aktiv === true });
 export const leseGelJournal = privat => leseJson(journalPfad(privat), { version: 1, sendungen: {} });
+/** Die aeltesten offenen Meldungen, die zusammen in eine Telegram-Nachricht passen (mindestens eine). */
+export function gelMeldungenPortion(meldungen = [], maxZeichen = 3500) {
+  const teil = [];
+  let n = 0;
+  for (const t of meldungen) {
+    const kurz = String(t).slice(0, maxZeichen);
+    if (teil.length && n + kurz.length + 1 > maxZeichen) break;
+    teil.push(t); n += kurz.length + 1;
+  }
+  return teil;
+}
 /** Nach erfolgreicher Zustellung: genau die zugestellten Meldungen aus dem Journal nehmen (neue bleiben). */
 export function gelMeldungenQuittieren(privat, zugestellt = []) {
   const journal = leseGelJournal(privat);
@@ -231,7 +241,7 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
   const journal = leseGelJournal(privat);
   // Meldungen stehen im Journal, bis der Aufrufer sie quittiert (gelMeldungenQuittieren): faellt Telegram aus, kommen sie wieder.
   journal.meldungenOffen = Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : [];
-  const melde = (t) => { journal.meldungenOffen.push(t); if (journal.meldungenOffen.length > MELDUNGEN_MAX) journal.meldungenOffen.splice(0, journal.meldungenOffen.length - MELDUNGEN_MAX); };
+  const melde = (t) => { journal.meldungenOffen.push(t); };
   const konfig = leseGelKonfig(privat);
   const sichern = () => schreibeJson(journalPfad(privat), journal);
   // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).

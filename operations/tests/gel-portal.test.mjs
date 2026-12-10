@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren } from '../lib/gel-portal.mjs';
+import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion } from '../lib/gel-portal.mjs';
 
 const jetzt = new Date('2026-12-09T10:00:00Z');
 const privat = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gel-portal-'));
@@ -262,4 +262,13 @@ test('Hochladen: 5xx vor dem Speichern ist wiederholbar, Abbruch beim Speichern 
   const beimSpeichern = await lauf('speichern');
   assert.equal(beimSpeichern.wiederholbar, false);
   assert.equal(beimSpeichern.unklar, true);
+});
+
+test('Meldungen: Portion passt in eine Nachricht, nichts geht verloren', () => {
+  const viele = Array.from({ length: 60 }, (_, i) => `#${9000 + i}: ${'x'.repeat(90)}`);
+  const teil = gelMeldungenPortion(viele);
+  assert.ok(teil.length > 1 && teil.length < 60);
+  assert.ok(teil.join('\n').length <= 3500);
+  assert.deepEqual(teil, viele.slice(0, teil.length));
+  assert.equal(gelMeldungenPortion(['y'.repeat(9000)]).length, 1);
 });
