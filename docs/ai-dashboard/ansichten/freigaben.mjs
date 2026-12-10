@@ -113,23 +113,45 @@ export function ensureWerkbankFragen() {
   });
 }
 
-/** Zahl am Menuepunkt "Entscheidungen" und auf "Heute". */
-export function werkbankFragenOffen() { return fragen?.offen?.length || 0; }
+/** Zahl am Menuepunkt "Entscheidungen": offene Fragen von Claude plus Fehlermeldungen, die auf die Werkbank warten. */
+export function werkbankFragenOffen() { return (fragen?.offen?.length || 0) + fehlerWartendListe().length; }
 
-/** Eine Zeile auf "Heute", nur wenn Claude wartet. */
+/** Fehlermeldungen, die noch nicht in der Werkbank stehen (nur der Inhaber bekommt sie vom Server). */
+function fehlerWartendListe() { return Array.isArray(fragen?.fehlerWartend) ? fragen.fehlerWartend : []; }
+
+/**
+ * Zeilen auf "Heute": Claude wartet auf eine Antwort, und/oder Fehlermeldungen warten auf die Uebernahme
+ * in die Werkbank (der Mac-Dienst darf dort nicht schreiben, Issue 2950). Dringende Meldungen rot.
+ */
 export function werkbankFragenZeile() {
   ensureWerkbankFragen();
-  const n = werkbankFragenOffen();
-  if (!n) return '';
-  return `<p class="notice warn werkbank-fragen-zeile"><a href="#/freigaben"><b>${esc(plural(n, 'Frage', 'Fragen'))} von Claude</b> – Claude kommt bei einer Werkbank-Aufgabe ohne deine Antwort nicht weiter. Beantworten →</a></p>`;
+  const n = fragen?.offen?.length || 0;
+  const fehler = fehlerWartendListe();
+  const dringend = fehler.filter(f => f.dringend).length;
+  const frageZeile = n ? `<p class="notice warn werkbank-fragen-zeile"><a href="#/freigaben"><b>${esc(plural(n, 'Frage', 'Fragen'))} von Claude</b> – Claude kommt bei einer Werkbank-Aufgabe ohne deine Antwort nicht weiter. Beantworten →</a></p>` : '';
+  const fehlerZeile = fehler.length
+    ? `<p class="notice ${dringend ? 'crit' : 'warn'} fehler-wartet-zeile"><a href="#/freigaben"><b>${esc(plural(fehler.length, 'Fehlermeldung wartet', 'Fehlermeldungen warten'))} auf Übernahme</b>${dringend ? ` (${dringend} dringend)` : ''} – noch nicht in der Werkbank. Ansehen →</a></p>`
+    : '';
+  return frageZeile + fehlerZeile;
+}
+
+/** Karte "Fehlermeldung wartet auf Übernahme": bis die Werkbank sie hat, bleibt sie sichtbar; dringende rot. */
+function fehlerWartendBlock() {
+  const fehler = fehlerWartendListe();
+  if (!fehler.length) return '';
+  return `<section class="card fehler-wartet"><div class="card-head"><h2>Fehlermeldungen warten auf Übernahme (${fehler.length})</h2><span class="more muted">noch nicht in der Werkbank</span></div>
+    <p class="small muted">Ein Lauf mit Freigabe trägt sie in die Werkbank ein (stündlich, Mo–Sa 8–19 Uhr). Der Melder sieht bis dahin „Gemeldet“.</p>
+    <div class="rows">${fehler.map(f => `<div class="row"><div><div class="t">${f.dringend ? '<span class="badge p0">dringend</span> ' : ''}${esc(f.id)} · ${esc(f.text)}</div><div class="m"><span class="${f.dringend ? 'warnc' : ''}">Fehlermeldung wartet auf Übernahme</span><span>${esc(f.von)}${f.ort ? `, Seite „${esc(f.ort)}“` : ''}</span><span>gemeldet ${since(f.erstelltAm)}</span></div></div></div>`).join('')}</div>
+  </section>`;
 }
 
 function fragenBlock() {
   if (!fragen) return darfAnsicht('freigaben') ? '<section class="card"><p class="small muted">Fragen von Claude werden geladen …</p></section>' : '';
   if (!fragen.verfuegbar) return `<section class="card"><p class="notice warn">Fragen von Claude konnten nicht geladen werden: ${esc(fragen.hinweis || 'unbekannter Fehler')}</p></section>`;
   const { offen = [], beantwortet = [] } = fragen;
-  if (!offen.length && !beantwortet.length) return '';
-  return `<section class="card werkbank-fragen"><div class="card-head"><h2>Fragen von Claude (${offen.length})</h2><span class="more muted">zu Werkbank-Aufgaben</span></div>
+  const wartend = fehlerWartendBlock();
+  if (!offen.length && !beantwortet.length) return wartend;
+  return wartend + `<section class="card werkbank-fragen"><div class="card-head"><h2>Fragen von Claude (${offen.length})</h2><span class="more muted">zu Werkbank-Aufgaben</span></div>
     ${offen.length ? `<div class="grid grid-2">${offen.map(frageKarte).join('')}</div>` : '<p class="small muted">Keine offene Frage – Claude arbeitet weiter.</p>'}
     ${beantwortet.length ? `<details class="werkbank-beantwortet"><summary>Beantwortet (${beantwortet.length}) – Claude macht beim nächsten Lauf weiter</summary>
       <div class="rows">${beantwortet.map(f => `<div class="row"><div><div class="t">${esc(f.werkbankId)} · ${esc(f.frage)}</div><div class="m"><span>Antwort: <b>${esc(f.antwort.label || '')}</b>${f.antwort.freitext ? ` – ${esc(f.antwort.freitext)}` : ''}</span><span>${esc(f.antwort.von || '')}, ${fmtDate(f.antwort.am)}</span><span>${f.uebernommen ? 'von Claude übernommen' : 'wartet auf den nächsten Lauf'}</span></div></div></div>`).join('')}</div>

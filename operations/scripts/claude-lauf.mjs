@@ -48,6 +48,8 @@ import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
 import { bekannt as serviceBekannt } from './serviceanfragen.mjs';
 import { sperreVerwaist } from './betrieb-nachziehen.mjs';
+import { meldungenPfad, abgleichPfad } from '../lib/fehlermeldungen.mjs';
+import { einreihen, warteschlangePfad } from '../lib/fehler-warteschlange.mjs';
 import { absagenZustellen, absageVormerken, alteFragenWeg, frageAendern, fragenAus, fragenAusPfad, offeneAbsagen, offeneFragen, MAX_VERSUCHE } from '../lib/sekretaer-fragen.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 
@@ -672,6 +674,20 @@ async function fehlermeldungenLauf(a, o, deps) {
     }
     return 1;
   }
+  // Neue Meldungen: ohne KI in die Warteschlange (Issue #2950). In die Werkbank schreibt ein Lauf mit
+  // Freigabe (App-Aufgabe werkbank-claude-auftraege) bzw. eine Sitzung mit Mensch - hier nie.
+  let warten = vorher.wartetAufUebernahme?.length || 0;
+  if (!a.trocken) {
+    try {
+      const r = (deps.einreihen || (() => einreihen(meldungenPfad(privat), abgleichPfad(privat), warteschlangePfad(privat), { jetzt })))();
+      warten = r.offen;
+      if (r.neu.length) {
+        aus(`${jetzt.toISOString()} fehlermeldungen: in die Warteschlange gelegt ${r.neu.join(', ')}`);
+        melde(teil.titel, `${r.neu.length === 1 ? 'Neue Fehlermeldung' : `${r.neu.length} neue Fehlermeldungen`} ${r.neu.join(', ')}${r.dringend.length ? ' (dringend)' : ''} wartet auf Übernahme in die Werkbank.`);
+      }
+    } catch (e) { aus(`${jetzt.toISOString()} fehlermeldungen: Warteschlange FEHLER ${e.message}`); }
+  }
+  const wartenHinweis = warten ? `${warten} Fehlermeldung(en) warten auf Übernahme in die Werkbank` : null;
   let status = {};
   try { status = liesStatus(privat, teil.id); } catch { status = {}; }
   const ent = a.erzwingen ? { starten: true, grund: 'erzwungen' } : vorpruefung(vorher, status, jetzt);
@@ -686,22 +702,14 @@ async function fehlermeldungenLauf(a, o, deps) {
     // in der Pause nach einem Fehlschlag bleibt der Fehler sichtbar.
     const leer = ent.grund === 'nichts zu tun';
     schreibStatus(privat, teil.id, leer
-      ? { ok: true, art: null, meldung: 'nichts zu tun', vorpruefung: ent.grund, hinweis: null }
-      : { ...(status.ok !== false ? { ok: true } : {}), vorpruefung: ent.grund, hinweis: null }, jetzt);
+      ? { ok: true, art: null, meldung: 'nichts zu tun', vorpruefung: ent.grund, hinweis: wartenHinweis }
+      : { ...(status.ok !== false ? { ok: true } : {}), vorpruefung: ent.grund, hinweis: wartenHinweis }, jetzt);
     return 0;
   }
   let r;
   try { r = await teilAusfuehren('fehlermeldungen', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: jetzt.toISOString() }; }
-  // Gegenprobe ohne KI: was vorher neu war, muss jetzt uebernommen sein.
-  if (r.ok && vorher.neu?.length) {
-    try {
-      const nachher = abgleichen();
-      const offen = vorher.neu.map(m => m.id).filter(id => nachher.neu?.some(m => m.id === id));
-      if (offen.length) r = { ...r, ok: false, art: 'nicht-uebernommen', meldung: `Nach dem Lauf noch neu: ${offen.join(', ')} · ${r.meldung}` };
-    } catch { /* die naechste Vorpruefung sieht es */ }
-  }
   const { mitteilen } = schreibStatus(privat, teil.id, {
-    ok: r.ok, art: r.art, meldung: r.meldung, vorpruefung: ent.grund, hinweis: null,
+    ok: r.ok, art: r.art, meldung: r.meldung, vorpruefung: ent.grund, hinweis: wartenHinweis,
     letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok, tokens: r.tokens ?? null,
   }, new Date());
   if (mitteilen) melde(teil.titel, r.meldung);

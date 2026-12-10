@@ -170,22 +170,22 @@ test('Lauf bewerten: ok nur ohne Fehler und ohne abgelehnte Werkzeuge', () => {
   assert.equal(bewerteLauf(ergebnis({ result: 'Skript noch nicht im Dienst (PR #1 noch nicht nachgezogen)' })).art, 'skript-fehlt');
 });
 
-test('Vorpruefung: Claude nur bei neuen Meldungen oder alle zwei Stunden fuer laufende', () => {
+test('Vorpruefung: Claude nie fuer neue Meldungen (Warteschlange), nur alle zwei Stunden fuer laufende', () => {
   const jetzt = new Date('2026-10-26T10:00:00Z');
   const vor = min => new Date(jetzt.getTime() - min * 60_000).toISOString();
   const leer = { neu: [], laufend: [], kuerzlichErledigt: [] };
   assert.deepEqual(vorpruefung(leer, {}, jetzt), { starten: false, grund: 'nichts zu tun' });
-  assert.equal(vorpruefung({ ...leer, neu: [{ id: 'F-001' }] }, { letzterClaudeLauf: vor(5) }, jetzt).starten, true);
+  assert.deepEqual(vorpruefung({ ...leer, neu: [{ id: 'F-001' }] }, { letzterClaudeLauf: vor(5) }, jetzt), { starten: false, grund: 'nichts zu tun' }, 'neue Meldungen starten keinen Lauf (Issue #2950)');
   const laufend = { ...leer, laufend: [{ id: 'F-002', werkbankId: 'F-002' }] };
   assert.equal(vorpruefung(laufend, {}, jetzt).starten, true, 'noch nie gelaufen');
   assert.equal(vorpruefung(laufend, { letzterClaudeLauf: vor(119) }, jetzt).starten, false);
   assert.equal(vorpruefung(laufend, { letzterClaudeLauf: vor(121) }, jetzt).starten, true);
   assert.equal(vorpruefung({ ...leer, kuerzlichErledigt: [{ id: 'F-3' }] }, { letzterClaudeLauf: vor(130) }, jetzt).starten, true);
-  // Nach einem Fehlschlag eine Stunde Pause - auch fuer neue Meldungen.
-  const pause = vorpruefung({ ...leer, neu: [{ id: 'F-004' }] }, { letzterClaudeLauf: vor(20), letzterClaudeOk: false }, jetzt);
+  // Nach einem Fehlschlag eine Stunde Pause.
+  const pause = vorpruefung({ ...leer, laufend: [{ id: 'F-004', werkbankId: 'F-004' }] }, { letzterClaudeLauf: vor(20), letzterClaudeOk: false }, jetzt);
   assert.equal(pause.starten, false);
   assert.match(pause.grund, /Pause, nächster Versuch in 40 Min/);
-  assert.equal(vorpruefung({ ...leer, neu: [{ id: 'F-004' }] }, { letzterClaudeLauf: vor(61), letzterClaudeOk: false }, jetzt).starten, true);
+  assert.equal(vorpruefung({ ...leer, laufend: [{ id: 'F-004', werkbankId: 'F-004' }] }, { letzterClaudeLauf: vor(130), letzterClaudeOk: false }, jetzt).starten, true);
 });
 
 test('Status: seit bleibt, solange ok gleich bleibt; Mitteilung nur bei neuem Fehler', () => {
@@ -386,8 +386,8 @@ test('Sperre: wer eine verwaiste Sperre uebernimmt, haelt dafuer eine Uebernahme
 test('Vorpruefung: nach abgelehntem Werkzeug 24 h Pause statt stuendlich neu (Ablehnung braucht einen Menschen)', () => {
   const jetzt = new Date('2026-12-10T12:00:00Z');
   const vor = (min) => new Date(jetzt.getTime() - min * 60_000).toISOString();
-  const neu = { neu: [{ id: 'F-005' }], laufend: [], kuerzlichErledigt: [] };
+  const neu = { neu: [], laufend: [{ id: 'F-005', werkbankId: 'F-005' }], kuerzlichErledigt: [] };
   assert.equal(vorpruefung(neu, { letzterClaudeOk: false, art: 'abgelehnt', letzterClaudeLauf: vor(90) }, jetzt).starten, false);
   assert.equal(vorpruefung(neu, { letzterClaudeOk: false, art: 'abgelehnt', letzterClaudeLauf: vor(24 * 60 + 1) }, jetzt).starten, true);
-  assert.equal(vorpruefung(neu, { letzterClaudeOk: false, art: 'zeitlimit', letzterClaudeLauf: vor(61) }, jetzt).starten, true, 'andere Fehler weiter nach 1 h');
+  assert.equal(vorpruefung(neu, { letzterClaudeOk: false, art: 'zeitlimit', letzterClaudeLauf: vor(130) }, jetzt).starten, true, 'andere Fehler weiter nach 1 h');
 });

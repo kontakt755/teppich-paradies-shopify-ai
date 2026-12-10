@@ -134,6 +134,7 @@ import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereG
 import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
 import { versandTextFehler } from '../operations/lib/routine-wache.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
+import { wartendeFuerAnzeige, warteschlangePfad } from '../operations/lib/fehler-warteschlange.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
 import { logFehler } from './dashboard-log.mjs';
@@ -5879,10 +5880,21 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
     },
 
-    /** Fragen von Claude zu Werkbank-Aufgaben: alle offenen und die zuletzt beantworteten. */
-    werkbankFragen() {
-      try { return { verfuegbar: true, ...fragenUebersicht(leseFragen(fragenPfad(privatDirPath || privatDir()))) }; } catch (e) {
-        if (e instanceof WerkbankFrageFehler) throw new ApiError(500, e.message);
+    /**
+     * Fragen von Claude zu Werkbank-Aufgaben: alle offenen und die zuletzt beantworteten. Dazu
+     * (nur Inhaber) die Fehlermeldungen, die noch auf die Uebernahme in die Werkbank warten
+     * (operations/lib/fehler-warteschlange.mjs, Issue #2950): der Dienst darf dort nicht schreiben.
+     */
+    werkbankFragen({ benutzer = null } = {}) {
+      const dir = privatDirPath || privatDir();
+      try {
+        const antwort = { verfuegbar: true, ...fragenUebersicht(leseFragen(fragenPfad(dir))), fehlerWartend: [] };
+        if (!benutzer || benutzer.rolle === 'inhaber') {
+          antwort.fehlerWartend = wartendeFuerAnzeige(meldungenPfad(dir), abgleichPfad(dir), warteschlangePfad(dir));
+        }
+        return antwort;
+      } catch (e) {
+        if (e instanceof WerkbankFrageFehler || e instanceof FehlermeldungFehler) throw new ApiError(500, e.message);
         throw e;
       }
     },
