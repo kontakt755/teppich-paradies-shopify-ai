@@ -360,6 +360,9 @@ function treffer(r, a) {
   return s;
 }
 
+/** Allgemeiner Zuschlagshinweis im AB-Text (nicht je Position). */
+const ZUSCHLAG_HINWEIS = /zuschlag|aufschlag|teuerungs/i;
+
 const einzelpreis = p => (p.menge ? p.betrag / p.menge : null);
 
 /**
@@ -389,7 +392,12 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     // Die AB nennt nur einen Preis je Stueck: eine andere Menge kann auch m2 sein - nicht vergleichen.
     if (a.nurStueck && !nah(a.menge, r.menge)) { andereEinheit.push(r); continue; }
     const pa = einzelpreis(a);
-    const diffPreis = r2((pr - pa) * r.menge);
+    // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, aber als allgemeinen Hinweis
+    // ("temporaerer Zuschlag auf alle Rechnungen") ankuendigt, zaehlt der Preis ohne Zuschlag (Probebetrieb 10.12.2026).
+    const zu = (r.eingerechnet || []).reduce((s, x) => s + x.betrag, 0);
+    const angekuendigt = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && ZUSCHLAG_HINWEIS.test(abText)
+      && nah((r.betrag - zu) / r.menge, pa, 0.005);
+    const diffPreis = r2(((angekuendigt ? (r.betrag - zu) / r.menge : pr) - pa) * r.menge);
     if (diffPreis > TOLERANZ_EUR) {
       abweichungen.push({ position: r.text, art: 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
     }

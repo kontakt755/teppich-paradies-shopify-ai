@@ -251,3 +251,16 @@ test('Allgemeine Leseweise: Zufuhr als Versandart deckt die Lieferpauschale weit
   const e = pruefe(re, `Auftragsbestätigung 77001234\nVersandart:   Zufuhr\n${zeile}\nSumme Positionen   100,00`);
   assert.equal(e.ergebnis, 'passt', e.grund || JSON.stringify(e.abweichungen));
 });
+
+test('Layout 1: Zuschlag steckt nur auf der Rechnung - als allgemeiner AB-Hinweis angekuendigt keine Preisabweichung (Probebetrieb 10.12.)', () => {
+  // AB ohne Zuschlagszeile je Position (Preis 12,00 und 5,00 netto), dafuer der Hinweis auf einen befristeten Zuschlag.
+  const abOhne = AB1.replace(/^\s+Test-Zuschlag.*\n/gm, '').replace('483,84', '483,84').replace(/815,19/g, '783,84')
+    .replace(/(Endbetrag\s+)815,19/, '$1783,84') + '\nWichtiger Hinweis: ab 1. Mai gilt ein temporärer Zuschlag auf alle Rechnungen.';
+  assert.equal(positionenAusText(abOhne).probe, true, positionenAusText(abOhne).grund);
+  // Zeile 2 mit 60,30 m2 geliefert (Mehrmenge wird separat gemeldet), Preis netto 5,00 + 4 % Zuschlag.
+  const e = pruefe(re1(), abOhne);
+  assert.deepEqual(e.abweichungen.filter(a => a.art === 'preis'), [], 'Zuschlag ist angekuendigt');
+  // Ohne den Hinweis bleibt es eine Abweichung.
+  const o = pruefe(re1(), abOhne.replace(/\nWichtiger Hinweis.*$/, ''));
+  assert.ok(o.abweichungen.some(a => a.art === 'preis'), 'ohne Hinweis weiter gemeldet');
+});

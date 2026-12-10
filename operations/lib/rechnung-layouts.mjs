@@ -97,7 +97,7 @@ function rechnungJeFlaeche(zeilen) {
     const flaeche = r4(p.flaechen.reduce((s, f) => s + f, 0));
     const basis = r2(p.betrag - p.prozente.reduce((s, x) => s + x.betrag, 0));
     if (!flaeche || !nah(flaeche * p.preis, basis) || mitProzenten(basis, p.prozente) === null) return false;
-    positionen.push(position({ menge: flaeche, preis: p.preis, betrag: p.betrag, text: p.text }, [p.code]));
+    positionen.push(position({ menge: flaeche, preis: p.preis, betrag: p.betrag, text: p.text, ...(p.prozente.length ? { eingerechnet: p.prozente } : {}) }, [p.code]));
     p = null;
     return true;
   };
