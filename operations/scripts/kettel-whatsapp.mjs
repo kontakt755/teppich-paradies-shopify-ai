@@ -7,7 +7,7 @@
  *   - der Kettler die Vorlage kettel_auftrag (Kommission, Artikel, Masse, beschriften),
  * jeweils einmal je Auftrag und Abholtag. Verschiebt eine neue AB den Tag, geht die Nachricht neu raus.
  * Am Abholtag selbst bekommt der Abholer morgens eine Erinnerung (dieselbe Vorlage), wenn die erste Nachricht
- * an einem frueheren Tag ging.
+ * an einem frueheren Tag ging. Der Abholer bekommt Nachrichten ab 6 Uhr, der Kettler erst ab 8 Uhr (AB_UHRZEIT).
  *
  * Vergangene Abholtage werden nie nachgeschickt. Fehlt etwas (Fertigmass, Name, Nummer), bleibt es beim Knopf
  * im Control Center; der Lauf meldet es nur.
@@ -39,18 +39,26 @@ function schreibeGesendet(file, daten) {
 
 /** Heute als JJJJ-MM-TT in Berlin. */
 export const heuteBerlin = (jetzt = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(jetzt);
+/** Uhrzeit als HH:MM in Berlin. */
+export const uhrzeitBerlin = (jetzt = new Date()) => new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(jetzt);
+/**
+ * Ab wann jede Rolle Nachrichten bekommt (Benutzer 10.12.2026): der Abholer ab 6 Uhr, der Kettler erst ab 8 Uhr.
+ * Vorher bleibt die Nachricht liegen und geht beim naechsten Lauf im Fenster raus.
+ */
+export const AB_UHRZEIT = { abholer: '06:00', kettler: '08:00' };
 
 /**
  * Was jetzt zu senden ist. Rein, ohne Netz und Dateien.
  * @returns {{senden:Array<{schluessel, orderId, name, an, rolle, vorlage}>, offen:string[]}}
  */
-export function planeVersand(kandidaten, gesendet, heute) {
+export function planeVersand(kandidaten, gesendet, heute, uhrzeit = null) {
   const senden = [], offen = [];
+  const imFenster = rolle => !uhrzeit || uhrzeit >= AB_UHRZEIT[rolle];
   for (const k of kandidaten) {
     if (!k.abholTag || k.abholTag < heute) continue;
     for (const rolle of ['abholer', 'kettler']) {
       const e = k[rolle];
-      if (!e) continue;
+      if (!e || !imFenster(rolle)) continue;
       const schluessel = `${k.orderId}|${k.abholTag}|${rolle}`;
       if (gesendet[schluessel]) {
         // Erinnerung nur fuer den Abholer, nur am Abholtag, nur wenn die erste Nachricht frueher ging.
@@ -77,7 +85,7 @@ export async function kettelWhatsappLauf({ privat, senden: wirklich = false, jet
   const file = gesendetPfad(privat);
   const gesendet = leseGesendet(file);
   const heute = heuteBerlin(jetzt);
-  const plan = planeVersand(kandidaten, gesendet, heute);
+  const plan = planeVersand(kandidaten, gesendet, heute, uhrzeitBerlin(jetzt));
   for (const o of plan.offen) log(`offen: ${o}`);
   if (!plan.senden.length) { log(`${heute}: nichts zu senden (${kandidaten.length} Aufträge mit Abholtag geprüft)`); return 0; }
   let fehler = 0;

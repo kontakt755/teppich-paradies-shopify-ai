@@ -833,7 +833,8 @@ Lauf meldet es im Protokoll.
   `whatsapp/gesendet.json` (was raus ist). Namen und Nummern in den Lieferanten-Stammdaten
   (`absender.kettelservice`, `absender.abholer`).
 - Ändert sich ein Vorlagentext bei Meta, muss die Reihenfolge der Parameter in `kettel-nachrichten.mjs` mit.
-- Dienst: Vorlage `launchagents/net.teppich-paradies.kettel-whatsapp.plist.vorlage` (Mo–Sa 7:30, 11:30, 15:30),
+- Dienst: Vorlage `launchagents/net.teppich-paradies.kettel-whatsapp.plist.vorlage` (Mo–Sa 6:00, 7:45, 8:00, 9:45–17:45 alle 2 Std.;
+  der Abholer bekommt Nachrichten ab 6 Uhr, der Kettler erst ab 8 Uhr),
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp`, läuft aus `~/tp-dashboard`.
   Protokoll: `~/Library/Logs/teppich-paradies-kettel-whatsapp.log`.
 
