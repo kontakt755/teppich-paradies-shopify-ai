@@ -5,6 +5,9 @@
  *   „Notiz: …“                    -> Notiz
  *   „Aufgabe: …“                  -> Aufgabe
  *   „Erinnere mich <Zeit>: …“     -> Erinnerung, kommt zur Zeit sofort per Telegram
+ *   „Erinnere mich jeden Montag um 9: …“ -> wiederkehrende Erinnerung (auch „täglich“, „werktags“, „montags“,
+ *                                    „jede Woche“, „alle 2 Wochen Freitag“, „jeden Monat am 1.“); kommt immer
+ *                                    wieder, bis „Notiz 3 erledigt“ sie beendet (Inhaber 10.12.2026)
  *   „Notiz 3 erledigt“            -> abhaken (auch „Aufgabe 3 …“, „Erinnerung 3 …“; nackt „3 erledigt“ nur,
  *                                    wenn gerade keine Posteingang-Liste offen ist - dort heisst „3 erledigt“ etwas anderes)
  *   „Notizen“ / „Liste“           -> offene Eintraege schicken
@@ -82,6 +85,26 @@ const TAGESZEIT = { früh: 8, frueh: 8, morgens: 8, vormittag: 10, vormittags: 1
 const zahl = w => (/^\d+$/.test(w) ? Number(w) : ZAHL[String(w).toLowerCase()]);
 const ZAHLWORT = `\\d{1,3}|${Object.keys(ZAHL).sort((a, b) => b.length - a.length).join('|')}`;
 
+/** Liest „um 9“, „9:30“, „neun Uhr“, „abends“ … ueber `nimm`; stunde null = keine Uhrzeit genannt. */
+function nimmUhrzeit(nimm) {
+  let m; let stunde = null; let minute = 0;
+  if ((m = nimm(/^\s*(?:um\s+)?(\d{1,2})[:.](\d{2})\s*(?:uhr)?\b/i))) {
+    stunde = Number(m[1]); minute = Number(m[2]);
+  } else if ((m = nimm(new RegExp(`^\\s*(?:um\\s+)?(${ZAHLWORT})\\s*uhr(?:\\s+(${ZAHLWORT}))?\\b`, 'i')))) {
+    stunde = zahl(m[1]); minute = m[2] ? zahl(m[2]) : 0;
+  } else if ((m = nimm(new RegExp(`^\\s*um\\s+(${ZAHLWORT})\\b`, 'i')))) {
+    stunde = zahl(m[1]);
+  }
+  // Tageszeit allein oder als Zusatz („morgen früh“, „heute Abend“, „9 Uhr abends“)
+  const tz = nimm(/^\s*(?:am\s+|in der\s+)?(früh|frueh|morgens|vormittags?|mittags?|nachmittags?|abends?)\b/i);
+  if (tz) {
+    const w = tz[1].toLowerCase();
+    if (stunde === null) stunde = TAGESZEIT[w];
+    else if (['nachmittag', 'nachmittags', 'abend', 'abends'].includes(w) && stunde < 12) stunde += 12;
+  }
+  return { stunde, minute };
+}
+
 /**
  * Liest eine Zeitangabe am Anfang von `s` („morgen um 9“, „Montag 8 Uhr“, „am 12.12. 10:30“, „in 2 Stunden“,
  * „um 15 Uhr“, „heute Abend“). Rest = was danach kommt.
@@ -126,21 +149,7 @@ export function leseZeit(s, jetzt = new Date()) {
     tagGenannt = true;
   }
 
-  let stunde = null; let minute = 0;
-  if ((m = nimm(/^\s*(?:um\s+)?(\d{1,2})[:.](\d{2})\s*(?:uhr)?\b/i))) {
-    stunde = Number(m[1]); minute = Number(m[2]);
-  } else if ((m = nimm(new RegExp(`^\\s*(?:um\\s+)?(${ZAHLWORT})\\s*uhr(?:\\s+(${ZAHLWORT}))?\\b`, 'i')))) {
-    stunde = zahl(m[1]); minute = m[2] ? zahl(m[2]) : 0;
-  } else if ((m = nimm(new RegExp(`^\\s*um\\s+(${ZAHLWORT})\\b`, 'i')))) {
-    stunde = zahl(m[1]);
-  }
-  // Tageszeit allein oder als Zusatz („morgen früh“, „heute Abend“, „9 Uhr abends“)
-  const tz = nimm(/^\s*(?:am\s+|in der\s+)?(früh|frueh|morgens|vormittags?|mittags?|nachmittags?|abends?)\b/i);
-  if (tz) {
-    const w = tz[1].toLowerCase();
-    if (stunde === null) stunde = TAGESZEIT[w];
-    else if (['nachmittag', 'nachmittags', 'abend', 'abends'].includes(w) && stunde < 12) stunde += 12;
-  }
+  let { stunde, minute } = nimmUhrzeit(nimm);
 
   if (stunde === null && !tagGenannt) return null;
   if (stunde === null) stunde = 8; // nur ein Tag genannt: morgens
@@ -156,6 +165,106 @@ export function leseZeit(s, jetzt = new Date()) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Wiederkehrende Erinnerungen
+
+const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const WT_WORT = '(sonntag|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend)';
+
+/**
+ * Liest eine Wiederholung am Anfang von `s`: „jeden Montag um 9“, „montags 9 Uhr“, „täglich um 8“, „jeden Tag“,
+ * „werktags um 7“ (Mo-Fr), „jede Woche“, „wöchentlich am Freitag“, „alle 2 Wochen Freitag“, „alle 3 Tage“,
+ * „jeden Monat am 1.“, „monatlich am 15. um 10“. Ohne Uhrzeit: 8 Uhr.
+ * @returns {{ regel: object, faellig: Date, rest: string } | null}
+ */
+export function leseWiederholung(s, jetzt = new Date()) {
+  let rest = ` ${String(s || '').replace(/\s+/g, ' ').trim()} `;
+  const nimm = re => { const m = rest.match(re); if (!m) return null; rest = ` ${rest.slice(m.index + m[0].length).trim()} `; return m; };
+  const wtNr = w => WOCHENTAGE[w.toLowerCase()];
+  let regel = null; let m;
+
+  if ((m = nimm(/^\s*(?:jeden\s+tag|täglich|taeglich|tagtäglich)\b/i))) regel = { art: 'tag', alle: 1 };
+  else if ((m = nimm(/^\s*(?:werktags|werktäglich|werktaeglich|jeden\s+werktag|an\s+werktagen|montags\s+bis\s+freitags)\b/i))) regel = { art: 'werktag', alle: 1 };
+  else if ((m = nimm(new RegExp(`^\\s*(?:jeden|immer)\\s+(?:am\\s+)?${WT_WORT}s?\\b`, 'i'))) || (m = nimm(new RegExp(`^\\s*(?:immer\\s+)?${WT_WORT}s\\b`, 'i')))) {
+    regel = { art: 'woche', alle: 1, wochentag: wtNr(m[1]) };
+  } else if ((m = nimm(/^\s*(?:jede\s+woche|wöchentlich|woechentlich|einmal\s+(?:pro|die|in\s+der)\s+woche)\b/i))) {
+    regel = { art: 'woche', alle: 1, wochentag: null };
+  } else if ((m = nimm(/^\s*(?:jeden\s+monat|monatlich|einmal\s+(?:pro|im)\s+monat)\b/i))) {
+    regel = { art: 'monat', alle: 1, monatstag: null };
+  } else if ((m = nimm(new RegExp(`^\\s*(?:alle|jede|jeden|jedes)\\s+(${ZAHLWORT}|zweite[n]?|dritte[n]?|vierte[n]?)\\s*(tage?|wochen?|monate?)\\b`, 'i')))) {
+    const w = m[1].toLowerCase();
+    const n = w.startsWith('zweite') ? 2 : w.startsWith('dritte') ? 3 : w.startsWith('vierte') ? 4 : zahl(w);
+    if (!Number.isInteger(n) || n < 1 || n > 52) return null;
+    const e = m[2].toLowerCase();
+    regel = e.startsWith('tag') ? { art: 'tag', alle: n } : e.startsWith('woche') ? { art: 'woche', alle: n, wochentag: null } : { art: 'monat', alle: n, monatstag: null };
+  }
+  if (!regel) return null;
+
+  if (regel.art === 'woche' && regel.wochentag == null) {
+    const w = nimm(new RegExp(`^\\s*(?:am\\s+|immer\\s+)?${WT_WORT}s?\\b`, 'i'));
+    regel.wochentag = w ? wtNr(w[1]) : jetzt.getDay();
+  }
+  if (regel.art === 'monat') {
+    const t = nimm(/^\s*(?:am\s+|immer\s+am\s+)?(\d{1,2})\.(?!\d)/i);
+    regel.monatstag = t ? Number(t[1]) : jetzt.getDate();
+    if (regel.monatstag < 1 || regel.monatstag > 31) return null;
+  }
+  const uhr = nimmUhrzeit(nimm);
+  regel.stunde = uhr.stunde ?? 8;
+  regel.minute = uhr.minute ?? 0;
+  if (!Number.isInteger(regel.stunde) || regel.stunde > 23 || !Number.isInteger(regel.minute) || regel.minute > 59) return null;
+  return { regel, faellig: naechsteFaelligkeit(regel, jetzt), rest: rest.trim() };
+}
+
+const amTag = (d, regel) => { const x = new Date(d); x.setHours(regel.stunde, regel.minute, 0, 0); return x; };
+const plusTag = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+function imMonat(jahr, monat, regel) {
+  const letzter = new Date(jahr, monat + 1, 0).getDate();
+  return amTag(new Date(jahr, monat, Math.min(regel.monatstag, letzter)), regel);
+}
+
+/**
+ * Naechster Termin einer Regel nach `nach`. Mit `basis` (bisheriger Termin) zaehlt der Abstand („alle 2 Wochen“)
+ * von dort weiter; verpasste Termine (Mac schlief) werden uebersprungen, nicht nachgeholt.
+ * Rechnet in Ortszeit, die Uhrzeit bleibt auch ueber die Zeitumstellung gleich.
+ */
+export function naechsteFaelligkeit(regel, nach, basis = null) {
+  const grenze = nach.getTime();
+  const n = Math.max(1, regel.alle || 1);
+  if (regel.art === 'werktag') {
+    let d = amTag(nach, regel);
+    while (d.getTime() <= grenze || d.getDay() === 0 || d.getDay() === 6) d = amTag(plusTag(d, 1), regel);
+    return d;
+  }
+  if (regel.art === 'monat') {
+    let j; let mo;
+    if (basis) { const b = new Date(basis); j = b.getFullYear(); mo = b.getMonth() + n; } else { j = nach.getFullYear(); mo = nach.getMonth(); }
+    let d = imMonat(j, mo, regel);
+    while (d.getTime() <= grenze) { mo += n; d = imMonat(j, mo, regel); }
+    return d;
+  }
+  const schritt = regel.art === 'woche' ? 7 * n : n;
+  let d;
+  if (basis) d = amTag(plusTag(new Date(basis), schritt), regel);
+  else {
+    d = amTag(nach, regel);
+    if (regel.art === 'woche') d = amTag(plusTag(d, (regel.wochentag - d.getDay() + 7) % 7), regel);
+    if (d.getTime() <= grenze) d = amTag(plusTag(d, regel.art === 'woche' ? 7 : 1), regel);
+  }
+  while (d.getTime() <= grenze) d = amTag(plusTag(d, schritt), regel);
+  return d;
+}
+
+/** „jeden Montag 09:00“, „täglich 08:00“, „alle 2 Wochen Freitag 10:30“, „jeden Monat am 1. 09:00“. */
+export function regelText(regel) {
+  const uhr = `${zwei(regel.stunde)}:${zwei(regel.minute)}`;
+  const n = regel.alle || 1;
+  if (regel.art === 'werktag') return `werktags ${uhr}`;
+  if (regel.art === 'tag') return n === 1 ? `täglich ${uhr}` : `alle ${n} Tage ${uhr}`;
+  if (regel.art === 'woche') return n === 1 ? `jeden ${WT_LANG[regel.wochentag]} ${uhr}` : `alle ${n} Wochen ${WT_LANG[regel.wochentag]} ${uhr}`;
+  return n === 1 ? `jeden Monat am ${regel.monatstag}. ${uhr}` : `alle ${n} Monate am ${regel.monatstag}. ${uhr}`;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Nachricht erkennen
 
 const LADEN_SATZ = /[\s,.;:-]*\b(?:bitte\s+)?(?:gib|gebe|gibt|schick|schicke)\s+(?:das|es|dies|den zettel)\s+(?:bitte\s+)?(?:an|in)\s+den\s+laden\b[\s,.!]*/i;
@@ -166,7 +275,7 @@ const ersterGross = t => (t ? t[0].toUpperCase() + t.slice(1) : t);
 /**
  * Was will der Inhaber? null = keine Notizbuch-Nachricht (dann zaehlt sie fuer den Posteingang).
  * @param {{ posteingangOffen?: boolean }} kontext  nackte „3 erledigt“ nur ohne offene Posteingang-Liste
- * @returns {null | {befehl:'neu', art, text, faellig?} | {befehl:'erledigt', nrn:number[]} | {befehl:'liste'}
+ * @returns {null | {befehl:'neu', art, text, faellig?, wiederholung?} | {befehl:'erledigt', nrn:number[]} | {befehl:'liste'}
  *   | {befehl:'laden', text} | {befehl:'zeit-unklar'} | {befehl:'leer', art}}
  */
 export function erkenne(nachricht, { jetzt = new Date(), posteingangOffen = false } = {}) {
@@ -203,10 +312,12 @@ export function erkenne(nachricht, { jetzt = new Date(), posteingangOffen = fals
     return text ? { befehl: 'neu', art: 'aufgabe', text } : { befehl: 'leer', art: 'aufgabe' };
   }
   if ((m = s.match(/^(?:erinnere|erinner|erinnert)\s+mich\b\s*[:,-]?\s*(.*)$/i) || s.match(/^erinnerung\b\s*[:,-]?\s*(.*)$/i))) {
-    const z = leseZeit(m[1], jetzt);
+    const w = leseWiederholung(m[1], jetzt);
+    const z = w || leseZeit(m[1], jetzt);
     if (!z) return { befehl: 'zeit-unklar' };
     const text = ersterGross(ohneFuellwort(z.rest));
-    return text ? { befehl: 'neu', art: 'erinnerung', text, faellig: z.faellig } : { befehl: 'leer', art: 'erinnerung' };
+    if (!text) return { befehl: 'leer', art: 'erinnerung' };
+    return w ? { befehl: 'neu', art: 'erinnerung', text, faellig: w.faellig, wiederholung: w.regel } : { befehl: 'neu', art: 'erinnerung', text, faellig: z.faellig };
   }
   return null;
 }
@@ -241,7 +352,7 @@ export function zeitText(d, jetzt = new Date()) {
  */
 export function fuehreAus(privat, befehl, { jetzt = new Date() } = {}) {
   if (befehl.befehl === 'liste') return formatiereListe(liesNotizbuch(privat), { jetzt, leer: 'Dein Notizbuch ist leer.' });
-  if (befehl.befehl === 'zeit-unklar') return 'Zeit nicht verstanden. Beispiel: „Erinnere mich morgen um 9: Herrn K. anrufen“ oder „Erinnere mich in 2 Stunden: Ofen aus“.';
+  if (befehl.befehl === 'zeit-unklar') return 'Zeit nicht verstanden. Beispiel: „Erinnere mich morgen um 9: Herrn K. anrufen“, „Erinnere mich in 2 Stunden: Ofen aus“ oder „Erinnere mich jeden Montag um 9: Semi fragen“.';
   if (befehl.befehl === 'leer') return 'Da fehlt der Text. Beispiel: „Notiz: Folie für Treppe bestellen“.';
 
   if (befehl.befehl === 'laden') {
@@ -257,8 +368,10 @@ export function fuehreAus(privat, befehl, { jetzt = new Date() } = {}) {
     const nr = freieNummer(daten);
     const e = { nr, id: crypto.randomUUID().slice(0, 8), art: befehl.art, text: befehl.text.slice(0, MAX_TEXT), angelegt: jetzt.toISOString() };
     if (befehl.faellig) e.faellig = befehl.faellig.toISOString();
+    if (befehl.wiederholung) e.wiederholung = befehl.wiederholung;
     daten.eintraege.push(e);
     schreibNotizbuch(privat, aufraeumen(daten, jetzt));
+    if (e.wiederholung) return `Erinnerung ${nr} ${regelText(e.wiederholung)}, zuerst ${zeitText(e.faellig, jetzt)}: ${e.text}\nKommt immer wieder, bis du „Notiz ${nr} erledigt“ schreibst.`;
     if (e.art === 'erinnerung') return `Erinnerung ${nr} für ${zeitText(e.faellig, jetzt)}: ${e.text}`;
     return `${ARTEN[e.art]} ${nr} gespeichert.`;
   }
@@ -294,7 +407,7 @@ export function formatiereListe(daten, { jetzt = new Date(), titel = 'Dein Notiz
   block('Aufgaben', o.filter(e => e.art === 'aufgabe'), e => `${e.nr} ${e.text}`);
   block('Notizen', o.filter(e => e.art === 'notiz'), e => `${e.nr} ${e.text}`);
   block('Erinnerungen', o.filter(e => e.art === 'erinnerung').sort((a, b) => Date.parse(a.faellig) - Date.parse(b.faellig)),
-    e => `${e.nr} ${e.erinnertAm ? 'gemeldet' : zeitText(e.faellig, jetzt)}: ${e.text}`);
+    e => `${e.nr} ${e.wiederholung ? `${regelText(e.wiederholung)}, nächste ${zeitText(e.faellig, jetzt)}` : e.erinnertAm ? 'gemeldet' : zeitText(e.faellig, jetzt)}: ${e.text}`);
   zeilen.push('', 'Abhaken: „Notiz 1 erledigt“');
   return zeilen.join('\n').slice(0, 4000);
 }
@@ -304,6 +417,7 @@ const istWerktag = d => d.getDay() !== 0;
 /**
  * Ein Takt (alle 5 Minuten aus dem Telegram-Abholer): faellige Erinnerungen senden, morgens die Liste.
  * Ein fehlgeschlagener Versand bleibt offen und wird beim naechsten Takt wiederholt.
+ * Wiederkehrende Erinnerungen bekommen nach dem Senden ihren naechsten Termin und bleiben offen.
  * @returns {{ erinnert: number, morgen: boolean, fehler?: string }}
  */
 export async function notizbuchTakt({ privat, jetzt = new Date(), senden }) {
@@ -313,8 +427,15 @@ export async function notizbuchTakt({ privat, jetzt = new Date(), senden }) {
   for (const e of offen(daten)) {
     if (e.art !== 'erinnerung' || e.erinnertAm || !e.faellig || Date.parse(e.faellig) > jetzt.getTime()) continue;
     try {
-      await senden(`Erinnerung ${e.nr}: ${e.text}\nErledigt? „Notiz ${e.nr} erledigt“`);
-      e.erinnertAm = jetzt.toISOString();
+      if (e.wiederholung) {
+        const naechste = naechsteFaelligkeit(e.wiederholung, jetzt, e.faellig);
+        await senden(`Erinnerung ${e.nr}: ${e.text}\nNächste: ${zeitText(naechste, jetzt)}. Beenden: „Notiz ${e.nr} erledigt“`);
+        e.zuletztErinnert = jetzt.toISOString();
+        e.faellig = naechste.toISOString();
+      } else {
+        await senden(`Erinnerung ${e.nr}: ${e.text}\nErledigt? „Notiz ${e.nr} erledigt“`);
+        e.erinnertAm = jetzt.toISOString();
+      }
       ergebnis.erinnert += 1;
       geaendert = true;
     } catch (f) { ergebnis.fehler = String(f?.message || f).slice(0, 120); break; }
