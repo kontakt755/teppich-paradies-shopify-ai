@@ -186,6 +186,20 @@
         assign tp_seo_titel = page_title | replace: 'TeppichParadies', 'Teppich Paradies'
       endif
 
+      # Theme-Audit 2026-12-07 (B4): 38 % der gepflegten Titel lagen ueber 60
+      # Zeichen, Google schnitt am Ende die Marke ab. Der redaktionelle Teil
+      # bleibt unangetastet; nur der Anhang " | Teppich Paradies" faellt weg,
+      # wenn der Titel mit ihm laenger als 60 Zeichen ist.
+      if tp_seo_titel.size > 60
+        assign tp_seo_anhang = ' | ' | append: tp_marke
+        assign tp_seo_anhang_start = 0 | minus: tp_seo_anhang.size
+        assign tp_seo_ende = tp_seo_titel | slice: tp_seo_anhang_start, tp_seo_anhang.size
+        if tp_seo_ende == tp_seo_anhang
+          assign tp_seo_basis_laenge = tp_seo_titel.size | minus: tp_seo_anhang.size
+          assign tp_seo_titel = tp_seo_titel | slice: 0, tp_seo_basis_laenge | strip
+        endif
+      endif
+
       if tp_seo_titel != blank
         assign optimized_page_title = tp_seo_titel
       else
@@ -444,7 +458,7 @@
     {%- comment -%}
       Marke nur anhaengen, wenn sie nicht schon im Titel steht (sonst
       "… | Teppich Paradies – TeppichParadies") und wenn der Titel dadurch
-      nicht ueber 65 Zeichen waechst. Google schneidet laengere Titel ab, und
+      nicht ueber 60 Zeichen waechst (bis 2026-12-10: 65). Google schneidet laengere Titel ab, und
       abgeschnitten wird immer das Ende - also genau die Marke. Ohne sie bleibt
       der aussagekraeftige Teil vollstaendig sichtbar. Am 2026-09-14 gemessen:
       sechs Seitentypen lagen zwischen 67 und 76 Zeichen.
@@ -452,7 +466,7 @@
     {%- liquid
       assign tp_title_gesamt = page_title.size | plus: tp_marke.size | plus: 3
     -%}
-    {%- unless page_title contains tp_marke or page_title contains shop.name or tp_title_gesamt > 65 %} &ndash; {{ tp_marke }}{% endunless -%}
+    {%- unless page_title contains tp_marke or page_title contains shop.name or tp_title_gesamt > 60 %} &ndash; {{ tp_marke }}{% endunless -%}
   {%- endif -%}
 {%- endcapture -%}
 <title>{{ tp_seitentitel | strip_newlines | replace: '  ', ' ' | replace: '  ', ' ' | strip }}</title>
