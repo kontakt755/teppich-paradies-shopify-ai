@@ -161,10 +161,19 @@ export function eindeutigeZeile(zeilen, p, ware) {
 const STUECK = /^(st|stk|stck|stueck|pce|pcs|ea)$/i;
 // Meterware (m2, lfm, m): Rundung und Zuschnitt erlauben eine kleine Abweichung nach unten, alles darunter ist eine Teilmenge.
 const MENGEN_TOLERANZ = 0.02;
-/** Sicher gelesene Belegmenge, die deutlich unter der bestellten liegt. Ohne lesbare Menge: false (die Aufrufer entscheiden). */
+const FLAECHE = /^(m2|m²|qm|mtk)$/i;
+const LAENGE = /^(m|lm|lfm|lfdm|lmt|mtr)$/i;
+/**
+ * Sicher gelesene Belegmenge, die deutlich unter der bestellten liegt. Verglichen wird nur in derselben Einheit:
+ * `mengeBestellt` ist die Shopify-Stueckzahl (bei Raummass 0,01-m2-Schritte, bei Paketware Pakete) und taugt nur gegen
+ * Stueck; m2 und lfm brauchen `p.soll` (kandidatenAus). Ohne lesbare oder vergleichbare Menge: false.
+ */
 function zuWenig(z, p) {
-  if (!Number.isFinite(z?.menge) || !Number.isFinite(p?.mengeBestellt)) return false;
-  return STUECK.test(String(z.einheit || '')) ? z.menge < p.mengeBestellt : z.menge < p.mengeBestellt * (1 - MENGEN_TOLERANZ);
+  const einheit = String(z?.einheit || '');
+  const stueck = STUECK.test(einheit);
+  const soll = stueck ? p?.mengeBestellt : FLAECHE.test(einheit) ? p?.soll?.m2 : LAENGE.test(einheit) ? p?.soll?.lfm : null;
+  if (!Number.isFinite(z?.menge) || !Number.isFinite(soll)) return false;
+  return z.menge < (stueck ? soll : soll * (1 - MENGEN_TOLERANZ));
 }
 const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
 

@@ -101,7 +101,7 @@ const MUSTER = {
   rechnungsWort: /rechnung|faktura|invoice|factuur/,
   // Gutschrift im Kopf, auch mit Bezug auf eine Rechnung ("Gutschrift zur Rechnung 4711"); echte Doppelkoepfe nicht.
   gutschriftStark: /gutschrift|kreditnote|credit ?note|creditnota|rechnungskorrektur|stornorechnung/,
-  doppelkopf: /rechnung\s*[\/+&]\s*(gutschrift|kreditnote)|(gutschrift|kreditnote)\s*[\/+&]\s*rechnung|rechnung[^\n]{0,30}\s(und|mit)\s+(gutschrift|kreditnote)/,
+  doppelkopf: /rechnung\s*[\/+&]\s*(gutschrift|kreditnote)|(gutschrift|kreditnote)\s*[\/+&]\s*rechnung|(?<!\bzur? (?:der |ihrer |unserer )?)(?<![a-z])rechnung(?![a-z])[^\n]{0,30}\s(und|mit)\s+(gutschrift|kreditnote)/,
   ab: /auftragsbest|auftr\.?\s*-?\s*best|order ?confirmation|orderbevestiging|bestellbest|bestaetigung|\bab\b|\bauftrag[_ ]?\d|confirmation de commande/,
   angebot: /\bangebot|offerte|quotation/,
 };
@@ -247,6 +247,17 @@ export function lieferantZurDomain(domain, { stammdaten = null, absender = {} } 
 }
 
 /**
+ * Bestellte Menge in den Einheiten der Belege (Teilmengen-Pruefung in belegvermerke.mjs): m2 aus der Massrechnung,
+ * lfm aus der Einkaufsmenge der Rollenware. null = nicht belegt, dann wird nicht verglichen.
+ */
+function sollMengen(p) {
+  const n = typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null;
+  const e = p.masspruefung?.einheit;
+  const lfm = p.bestellmenge?.einheit === 'lfm' && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : null;
+  return { m2: n === null ? null : e === '× 0,01 m²' ? n / 100 : e === 'm²' ? n : null, lfm };
+}
+
+/**
  * Bestellungen in der Form, die die Zuordnung braucht - aus den Zeilen von /api/kunden/bestellungen
  * (bzw. bestellliste() im Server) und dem Auftragsfluss. Testbestellungen und Stornierte zaehlen nicht.
  */
@@ -256,6 +267,7 @@ export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
       lineItemId: p.lineItemId, lieferant: p.lieferant || null, istMuster: !!p.istMuster, titel: p.titel || null,
       // Fuer den Preisvergleich mit AB und Rechnung (einkauf-ueber-verkauf.mjs): netto nach Rabatten, ganze Zeile.
       sku: p.sku || null, nettoGesamt: typeof p.nettoGesamt === 'number' ? p.nettoGesamt : null, mengeBestellt: typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null,
+      soll: sollMengen(p),
       // Eigenleistung (Kettelservice, Fertigungspauschale): nichts beim Lieferanten zu bestellen.
       eigenleistung: !!p.eigenleistung,
       // Fuer den Lieferweg (lib/lieferweg.mjs): geht die Ware zum Kunden, zum Kettler oder zu uns? (lib/belegvermerke.mjs)

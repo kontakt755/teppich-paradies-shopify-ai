@@ -601,21 +601,38 @@ test('Direktbuchung ueber die Avisierung an den Kunden: ohne vermerktes Lieferzi
 test('Direktbuchung und Vermerk: Meterware mit deutlich weniger als bestellt ist Teilmenge, auch in der lockeren Fassung', async () => {
   const { planeDirektBuchungen } = await import('../lib/belegvermerke.mjs');
   const r = extra => beleg('r9', 'rechnung', ['1001'], { datum: '2026-12-03T10:00:00.000Z', pdf: { am: 'x', v: 2, anKunde: true, lieferPlz: ['16515', '45772'] }, ...extra });
-  const offen = (id, extra = {}) => pos(id, { eintrag: null, route: 'SUPPLIER_TO_TP', ...extra });
-  const k = positionen => [auftrag('1001', positionen, { datum: '2026-11-22T10:00:00Z', plz: '45772' })];
-  const zeile = (menge, einheit) => ({ preise: { positionen: [{ artikel: 'SKU-l1', menge, einheit }] } });
-  const direkt = (belege, kand) => planeDirektBuchungen({ belege, kandidaten: kand, stammdaten: STAMM, plan: planeVermerke({ belege, kandidaten: kand, stammdaten: STAMM }) });
-  const kand = () => k([offen('l1', { mengeBestellt: 20 })]);
-  for (const einheit of ['m2', 'm\u00b2', 'lfm', 'm']) {
-    assert.deepEqual(direkt([r(zeile(10, einheit))], kand()), [], `10 von 20 ${einheit} = Teilmenge`);
-    const v = planeVermerke({ belege: [r(zeile(10, einheit))], kandidaten: kand(), stammdaten: STAMM });
-    assert.deepEqual(v.setzen, [], `Vermerk: 10 von 20 ${einheit} = Teilmenge`);
+  const k = (extra, eintrag = null) => [auftrag('1001', [pos('l1', { eintrag, route: 'SUPPLIER_TO_TP', ...extra })], { datum: '2026-11-22T10:00:00Z', plz: '45772' })];
+  const zeile = (menge, einheit) => [r({ preise: { positionen: [{ artikel: 'SKU-l1', menge, einheit }] } })];
+  const direkt = (belege, kand, opt = {}) => planeDirektBuchungen({ belege, kandidaten: kand, stammdaten: STAMM, plan: planeVermerke({ belege, kandidaten: kand, stammdaten: STAMM }), ...opt });
+  const vermerk = (belege, kand) => planeVermerke({ belege, kandidaten: kand, stammdaten: STAMM });
+  // Raummass: Shopify-Menge 2000 = 20 m2 (0,01-m2-Schritte); Rollenware: 5 lfm.
+  const flaeche = { mengeBestellt: 2000, soll: { m2: 20, lfm: 5 } };
+  for (const [einheit, soll] of [['m2', 20], ['m\u00b2', 20], ['QM', 20], ['LMT', 5], ['lfm', 5], ['m', 5]]) {
+    assert.deepEqual(direkt(zeile(soll / 2, einheit), k(flaeche)), [], `halbe Menge ${einheit} = Teilmenge`);
+    const gestellt = k(flaeche, { status: 'bestellt', bestelltAm: '2026-12-01T08:00:00Z' });
+    assert.deepEqual(vermerk(zeile(soll / 2, einheit), gestellt).setzen, [], `Vermerk: halbe Menge ${einheit}`);
+    assert.equal(vermerk(zeile(soll / 2, einheit), gestellt).gestoppt[0].grund, 'Teilmenge: weniger als bestellt');
+    // Volle Menge und kleine Abweichung (Rundung, Zuschnitt) buchen weiter - nie gegen die Shopify-Menge 2000.
+    assert.equal(direkt(zeile(soll, einheit), k(flaeche)).length, 1, `volle Menge ${einheit}`);
+    assert.equal(direkt(zeile(soll * 0.99, einheit), k(flaeche)).length, 1, `1 % weniger ${einheit}`);
+    assert.equal(vermerk(zeile(soll, einheit), gestellt).setzen.length, 1);
   }
-  // Kleine Abweichung (Rundung, Zuschnitt) und volle Menge buchen weiter; ohne lesbare Menge bleibt die lockere Fassung locker.
-  assert.equal(direkt([r(zeile(19.8, 'm2'))], kand()).length, 1);
-  assert.equal(direkt([r(zeile(20, 'm2'))], kand()).length, 1);
-  assert.equal(direkt([r(zeile(null, 'm2'))], kand()).length, 1);
+  // Nicht lesbar oder nicht vergleichbar (keine Sollmenge in dieser Einheit, unbekannte Einheit): lockere Fassung wie bisher.
+  assert.equal(direkt(zeile(null, 'm2'), k(flaeche)).length, 1);
+  assert.equal(direkt(zeile(1, 'ROL'), k(flaeche)).length, 1);
+  assert.equal(direkt(zeile(1, 'LMT'), k({ mengeBestellt: 2000, soll: { m2: 20, lfm: null } })).length, 1);
+  assert.equal(direkt(zeile(0.8, 'm2'), k({ mengeBestellt: 1, soll: { m2: null, lfm: null } })).length, 1);
   // Stueck bleibt exakt, streng bleibt streng.
-  assert.deepEqual(direkt([r(zeile(19, 'STK'))], k([offen('l1', { mengeBestellt: 20 })])), []);
-  assert.deepEqual(planeDirektBuchungen({ belege: [r(zeile(19.8, 'm2'))], kandidaten: kand(), stammdaten: STAMM, plan: null, streng: true }), []);
+  assert.deepEqual(direkt(zeile(19, 'STK'), k({ mengeBestellt: 20 })), []);
+  assert.deepEqual(direkt(zeile(19.8, 'm2'), k({ mengeBestellt: 20, soll: { m2: 20, lfm: null } }), { plan: null, streng: true }), []);
+});
+
+test('kandidatenAus: Sollmenge in m2 und lfm statt Shopify-Stueckzahl', async () => {
+  const { kandidatenAus } = await import('../lib/lieferbelege.mjs');
+  const [k] = kandidatenAus([{ orderId: 'o', orderName: '#1', auftrag: { positionen: [
+    { lineItemId: 'a', mengeBestellt: 2000, masspruefung: { einheit: '\u00d7 0,01 m\u00b2' }, bestellmenge: { menge: 5, einheit: 'lfm' } },
+    { lineItemId: 'b', mengeBestellt: 6, masspruefung: { einheit: 'm\u00b2' }, bestellmenge: { menge: 1, einheit: 'stueck' } },
+    { lineItemId: 'c', mengeBestellt: 8, bestellmenge: { menge: 8, einheit: 'paket' } },
+  ] } }]);
+  assert.deepEqual(k.positionen.map(p => p.soll), [{ m2: 20, lfm: 5 }, { m2: 6, lfm: null }, { m2: null, lfm: null }]);
 });

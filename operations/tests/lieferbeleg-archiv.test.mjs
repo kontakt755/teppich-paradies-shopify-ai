@@ -109,5 +109,9 @@ test('Gutschrift mit Bezug auf eine Rechnung ist keine Rechnung; echter Doppelko
   assert.equal(m('Rechnung/Gutschrift 88'), 'rechnung');
   assert.equal(m('Gutschrift / Rechnung 88'), 'rechnung');
   assert.equal(m('Rechnung R1 mit Gutschrift'), 'rechnung');
+  assert.equal(m('Rechnungskorrektur mit Gutschrift 5'), 'beleg');
+  assert.equal(m('Stornorechnung mit Gutschrift'), 'beleg');
+  assert.equal(m('Gutschrift zur Rechnung 4711 mit Gutschriftbetrag'), 'beleg');
+  assert.equal(m('Verkaufsgutschrift GS1'), 'beleg');
   assert.equal(m('Rechnung 4711'), 'rechnung');
 });
