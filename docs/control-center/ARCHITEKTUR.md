@@ -4128,6 +4128,10 @@ Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintrage
 
 Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster wie der Bestell-Assistent).
 
+- **Weiterleiten an den Laden (w-661, 10.12.2026):** `sekretaer-antwort.mjs weiterleiten --id <Frage> --mail <Gmail-ID>`
+  legt einen Vorschlag mit `quelle: "weiterleitung"` an (`operations/lib/sekretaer-weiterleiten.mjs`). Empfänger ist nur
+  `verkaufAn` aus `rechnungspruefung/einstellungen.json` (eigene Domain), beim Anlegen und vor dem Senden neu gelesen;
+  die Originalmail hängt unverändert an; `weitergeleitet` im Mail-Journal sperrt jede Mail nach dem ersten Versand.
 - **Vorschlag:** `sekretaer-antwort.mjs mail --id <Frage> --datei <Text> (--antwort-auf <Gmail-ID> | --bestellung <Nr.>)`
   (KI-Lauf `sekretaer-frage`, Wache-Freigabe). Den Empfänger bestimmt das Skript: Kopfzeilen der Mail per IMAP nur lesend
   (`mitNurLesen` → `sucheId`; Antwort-an vor Absender, nie `@teppich-paradies.net`, nie automatische Absender) bzw. die

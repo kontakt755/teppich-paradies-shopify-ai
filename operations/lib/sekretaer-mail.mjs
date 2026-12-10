@@ -8,7 +8,8 @@
  *   2. Gesendet wird erst nach „M3 ja“ (oder Knopf) zu genau diesem Vorschlag - allein vom Dashboard-Dienst, per SMTP aus
  *      dem Firmenpostfach. Gmail legt die Mail unter „Gesendet“ ab, als Antwort im selben Verlauf.
  *   3. Den Empfaenger bestimmt nie die KI: Er kommt aus der Mail, auf die geantwortet wird (Antwort-an, sonst Absender),
- *      oder aus der Shopify-Bestellung.
+ *      oder aus der Shopify-Bestellung. Eine Weiterleitung (quelle „weiterleitung“, sekretaer-weiterleiten.mjs) geht
+ *      nur an die eine feste Verkaufsadresse aus der privaten Einstellung, jede Mail hoechstens einmal.
  * Journal vor SMTP, jeder Vorschlag hoechstens einmal gesendet. Lehnt der Mailserver vor der Uebergabe ab, ist sicher nichts
  * raus („M3 ja“ versucht es erneut); bricht es danach ab, ist der Versand „unklar“ und wird nie von selbst wiederholt -
  * nur „M3 nochmal“ des Inhabers sendet dann erneut. Vorschlaege gelten 72 Stunden; ein neuerer an dasselbe Ziel ersetzt
@@ -27,6 +28,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { sekretaerDir } from './sekretaer.mjs';
 import { schwaerzen } from './sekretaer-fragen.mjs';
 import { absenderAusFrom, dekodiereKopf, kopfzeilen } from './laden-mails.mjs';
+// Weiterleiten an den Laden (w-661): gegenseitiger Import, beide Seiten nutzen einander nur in Funktionen.
+import { pruefsumme, rohAnhang, weiterleitungAn, weiterleitungVorschau } from './sekretaer-weiterleiten.mjs';
 
 export const mailsDir = privat => path.join(sekretaerDir(privat), 'mails');
 export const vorschlaegeDir = privat => path.join(mailsDir(privat), 'vorschlaege');
@@ -121,7 +124,13 @@ function hoechsteNummer(privat) {
  * @returns {object} der Vorschlag mit nr, kennung, id
  */
 export function legeVorschlagAn(privat, v, { jetzt = new Date() } = {}) {
-  if (!ADRESSE.test(String(v?.an ?? '')) || EIGEN.test(v.an) || AUTOMATISCH.test(v.an)) throw new Error('Empfänger ungültig');
+  // Weiterleitung: nur an die feste Verkaufsadresse (frisch aus der privaten Einstellung) und nur mit Gmail-Kennung.
+  const weiter = v?.quelle === 'weiterleitung';
+  if (weiter) {
+    const fest = weiterleitungAn(privat);
+    if (!fest || String(v.an ?? '').toLowerCase() !== fest) throw new Error('Empfänger ungültig – eine Weiterleitung geht nur an die feste Verkaufsadresse');
+    if (!/^[0-9a-f]{6,20}$/.test(String(v.gmailId ?? '')) || v.ziel !== `weiterleitung:${v.gmailId}` || !/^[0-9a-f]{64}$/.test(String(v.sha256 ?? ''))) throw new Error('Weiterleitung: Kennung der Mail fehlt');
+  } else if (!ADRESSE.test(String(v?.an ?? '')) || EIGEN.test(v.an) || AUTOMATISCH.test(v.an)) throw new Error('Empfänger ungültig');
   const betreff = String(v.betreff ?? '').replace(/[\r\n]+/g, ' ').trim();
   const text = String(v.text ?? '').trim();
   if (!betreff || betreff.length > 200) throw new Error('Betreff fehlt oder ist zu lang');
@@ -135,6 +144,7 @@ export function legeVorschlagAn(privat, v, { jetzt = new Date() } = {}) {
       nr, kennung: kennung(nr), id: randomBytes(4).toString('hex'), erstellt: jetzt.toISOString(),
       an: v.an.toLowerCase(), anzeige: String(v.anzeige || empfaengerAnzeige(null, v.an)).slice(0, 80), quelle: v.quelle, ziel: String(v.ziel),
       betreff, text, inReplyTo: v.inReplyTo || null, references: v.references || [], frage: v.frage || null,
+      ...(weiter ? { gmailId: v.gmailId, sha256: v.sha256, vorschau: v.vorschau || {} } : {}),
     };
     if (legeExklusivAn(path.join(vorschlaegeDir(privat), `${eintrag.kennung}.json`), eintrag)) {
       schreibeJson(zaehlerPfad(privat), { nr });
@@ -152,12 +162,13 @@ export function leseVorschlag(privat, nr) {
 
 /** Text fuer Telegram: Empfaenger ohne Adresse, Inhalt geschwaerzt (Telegram bekommt nie Adressen, Telefon, Preise). */
 export function vorschauText(v) {
+  if (v.quelle === 'weiterleitung') return weiterleitungVorschau(v);
   return `Mail-Vorschlag ${v.kennung} an ${v.anzeige}${v.quelle === 'antwort' ? ' (Antwort im selben Verlauf)' : ''}\n`
     + `Betreff: ${schwaerzen(v.betreff).text}\n\n${schwaerzen(v.text).text}\n\n`
     + `Senden: Knopf oder „${v.kennung} ja“ · Ändern: einfach sagen, was anders soll · Verwerfen: „${v.kennung} nein“`;
 }
 export const vorschauKnoepfe = v => [[
-  { text: '✓ Senden', callback_data: `mail:${v.nr}:${v.id}:ja` },
+  { text: v.quelle === 'weiterleitung' ? '✓ Weiterleiten' : '✓ Senden', callback_data: `mail:${v.nr}:${v.id}:ja` },
   { text: 'Verwerfen', callback_data: `mail:${v.nr}:${v.id}:nein` },
 ]];
 
@@ -248,8 +259,10 @@ function ersetztDurch(privat, v, journal) {
  * @param {() => {zugang?: object, hinweis?: string}} p.zugangLesen  Firmenpostfach (nachfass-versand.mjs lesePostfach)
  * @param {Function} p.mailSenden  smtp.mjs sendeMail(zugang, mail)
  * @param {(v: object) => string|null} [p.textFehler]  Textregeln (routine-wache.mjs versandTextFehler), unmittelbar vor SMTP
+ * @param {(zugang: object, gmailId: string) => Promise<Buffer|null>} [p.rohLesen]  Originalmail einer Weiterleitung
+ *   (sekretaer-weiterleiten.mjs rohPerImap); fehlt sie, wird keine Weiterleitung gesendet
  */
-export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(), zugangLesen, mailSenden, textFehler = () => null }) {
+export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(), zugangLesen, mailSenden, textFehler = () => null, rohLesen = null }) {
   const eingang = leseEntscheidungen(privat);
   const datei = mailJournalPfad(privat);
   const journal = leseJson(datei, () => ({ version: 1, mails: {}, entscheidungen: {} }));
@@ -275,28 +288,52 @@ export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(),
     else if (e.aktion === 'nochmal' && !unklar) text = `${k}: „nochmal“ gibt es nur nach einem unklaren Versand – nichts gesendet. Zum Senden: „${k} ja“.`;
     else if (jetzt.getTime() - Date.parse(v.erstellt) > GUELTIG_STUNDEN * 3_600_000) text = `${k}: älter als ${GUELTIG_STUNDEN / 24} Tage – nichts gesendet. Bitte neu anfragen.`;
     else {
+      // Weiterleitung (w-661): Empfaenger frisch aus der privaten Einstellung, jede Mail hoechstens einmal, genau die
+      // gezeigte Mail. Die Textregeln fuer Kundenmails gelten fuer den festen Begleittext nicht.
+      const weiter = v.quelle === 'weiterleitung';
+      const fest = weiter ? weiterleitungAn(privat) : null;
+      const schon = weiter ? journal.weitergeleitet?.[v.ziel] : null;
       const neuer = ersetztDurch(privat, v, journal);
-      const regel = neuer ? null : textFehler(v);
-      const zug = neuer || regel ? null : zugangLesen();
-      if (neuer) text = `${k}: durch ${kennung(neuer)} ersetzt – nichts gesendet. „${kennung(neuer)} ja“ sendet die neue Fassung.`;
+      let sperre = null;
+      if (neuer) sperre = `${k}: durch ${kennung(neuer)} ersetzt – nichts gesendet. „${kennung(neuer)} ja“ sendet die neue Fassung.`;
+      else if (schon && schon.kennung !== k) {
+        sperre = schon.status === 'gesendet'
+          ? `${k}: schon weitergeleitet (${schon.kennung}) – nichts erneut gesendet.`
+          : `${k}: Versand von ${schon.kennung} ist unklar – nichts gesendet. Bitte unter „Gesendet“ nachsehen; fehlt sie dort: „${schon.kennung} nochmal“.`;
+      } else if (weiter && (!fest || v.an !== fest)) sperre = `${k}: nicht gesendet – Empfänger ist nicht die feste Verkaufsadresse.`;
+      const regel = sperre || weiter ? null : textFehler(v);
+      const zug = sperre || regel ? null : zugangLesen();
+      let roh = null;
+      if (sperre) text = sperre;
       else if (regel) text = `${k}: nicht gesendet – ${regel}.`;
       else if (!zug?.zugang) text = `${k}: nicht gesendet – kein Zugang zum Firmenpostfach (${String(zug?.hinweis || 'postfach.json').slice(0, 120)}).`;
-      else {
+      else if (weiter) {
+        // Die Fehlermeldung des Postfachs kann Adressen nennen - Telegram bekommt nur den festen Satz.
+        try { roh = rohLesen ? await rohLesen(zug.zugang, v.gmailId) : null; } catch { roh = false; }
+        if (roh === false) text = `${k}: nicht gesendet – Mail nicht lesbar (Postfach nicht erreichbar). „${k} ja“ versucht es noch einmal.`;
+        else if (!roh?.length) text = `${k}: nicht gesendet – die Mail ist im Postfach nicht mehr zu finden.`;
+        else if (pruefsumme(roh) !== v.sha256) text = `${k}: nicht gesendet – die Mail ist nicht mehr die gezeigte. Bitte neu anfragen.`;
+      }
+      if (text === undefined) {
         const messageId = `<${randomUUID()}@${zug.zugang.absender.split('@')[1]}>`;
         journal.mails[k] = { status: 'sendet', am: jetzt.toISOString(), vorschlagId: v.id, messageId };
+        if (weiter) journal.weitergeleitet = { ...(journal.weitergeleitet || {}), [v.ziel]: { kennung: k, status: 'sendet', am: jetzt.toISOString() } };
         sichern(); // vor SMTP: ein Absturz waehrend des Sendens laesst „sendet“ stehen, nie ein zweiter Versand
         try {
           await mailSenden(zug.zugang, {
-            von: { name: zug.zugang.absenderName, adresse: zug.zugang.absender }, an: [v.an], betreff: v.betreff, text: v.text,
-            messageId, datum: jetzt, inReplyTo: v.inReplyTo, references: v.references,
+            von: { name: zug.zugang.absenderName, adresse: zug.zugang.absender }, an: [weiter ? fest : v.an], betreff: v.betreff, text: v.text,
+            messageId, datum: jetzt, ...(weiter ? { anhaenge: [rohAnhang(roh)] } : { inReplyTo: v.inReplyTo, references: v.references }),
           });
           journal.mails[k] = { ...journal.mails[k], status: 'gesendet' };
+          if (weiter) journal.weitergeleitet[v.ziel].status = 'gesendet';
           ok = true;
           // Auf eine Antwort warten (sekretaer-warten.mjs); Blumen-Vorbestellungen warten von selbst.
-          text = `${k}: gesendet an ${v.anzeige}.${v.quelle === 'blumen' ? ' Kommt bis morgen keine Bestätigung, sage ich Bescheid.' : ` Antwort erwarten? „${k} warten“.`}`;
+          text = weiter ? `${k}: weitergeleitet an den Laden.` : `${k}: gesendet an ${v.anzeige}.${v.quelle === 'blumen' ? ' Kommt bis morgen keine Bestätigung, sage ich Bescheid.' : ` Antwort erwarten? „${k} warten“.`}`;
         } catch (err) {
           const sicher = sicherNichtGesendet(err);
           journal.mails[k] = { ...journal.mails[k], status: sicher ? 'fehler' : 'unklar', fehler: String(err?.message || err).slice(0, 200) };
+          // Sicher nichts raus: die Mail ist wieder frei. Unklar: bleibt gesperrt, nur „nochmal“ zu diesem Vorschlag sendet.
+          if (weiter) { if (sicher) delete journal.weitergeleitet[v.ziel]; else journal.weitergeleitet[v.ziel].status = 'unklar'; }
           // Die Meldung des Mailservers nennt oft die Empfaengeradresse - Telegram bekommt sie nur geschwaerzt (Codex-Review #2838).
           text = sicher
             ? `${k}: nicht gesendet – ${schwaerzen(String(err?.message || err)).text.slice(0, 140)}. „${k} ja“ versucht es noch einmal.`

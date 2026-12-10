@@ -1671,6 +1671,16 @@ Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die War
 - *Fehlerfall:* Eine unbeantwortete Frage ist eine Störung (`nicht-beantwortet`, Mitteilung); nach dem zweiten Versuch wird die Frage
   geschlossen und eine kurze Absage (geschwärzt) vorgemerkt (`absageOffen`); sie wird bei jedem Start ohne KI zugestellt, auch wenn Telegram
   zuerst nicht erreichbar war. Die Sperre des Laufs gilt für alle Durchgänge samt Werkzeugproben (`sperrAlterMs`: 46 Min.). Erledigte Fragen verfallen nach 14 Tagen.
+- *Weiterleiten an den Laden (w-661, Benutzer 10.12.2026):* „Leite die Mail von … an den Laden weiter“ → die KI sucht die
+  Mail und ruft `sekretaer-antwort.mjs weiterleiten --id <Frage> --mail <Gmail-ID>` auf (`lib/sekretaer-weiterleiten.mjs`).
+  Telegram zeigt Absender (ohne Adresse), Betreff, Datum und Anhänge mit „Weiterleiten“/„Verwerfen“; gesendet wird erst
+  nach „M3 ja“ oder Knopf, vom Dashboard-Dienst wie jede Sekretär-Mail (`M<n>`, Journal vor SMTP). **Empfänger ist nie ein
+  Parameter:** nur `verkaufAn` aus `$TP_PRIVAT_DIR/rechnungspruefung/einstellungen.json`, nur die eigene Domain, beim
+  Anlegen und unmittelbar vor dem Senden neu gelesen. Die Originalmail geht unverändert als Anhang mit (alle Anhänge
+  bleiben erhalten; höchstens 18 MB); gesendet wird nur die gezeigte Mail (Prüfsumme). Jede Mail höchstens einmal:
+  `weitergeleitet` in `sekretaer/mails/journal.json` (Schlüssel Gmail-Kennung, bleibt dauerhaft); nach einem unklaren
+  Versand sendet nur „M3 nochmal“. Nach dem Merge die Vorlage in den privaten Auftragstext übernehmen und den
+  Dashboard-Dienst neu starten.
 - *Proben:* `node operations/scripts/claude-lauf.mjs sekretaer-frage --trocken` (Befehl, Werkzeuge, Freigaben, Sperren,
   Warteschlange; startet nichts) und `… --werkzeugprobe`. Abschalten: Datei `sekretaer/fragen/aus` anlegen (gilt für Abholer und Lauf, auch `--erzwingen`): der Abholer reiht dann nichts mehr ein und antwortet wie früher „Nicht zugeordnet“, der Lauf startet nicht. Löschen schaltet wieder ein. Den Ersatzdienst allein zu entladen schaltet nichts ab.
 

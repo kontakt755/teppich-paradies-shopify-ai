@@ -132,6 +132,7 @@ import { vorschlaege as bestellVorschlaege, leseVorschlagsDatei, bestellLauf as 
 import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
 import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereGemeldet } from '../operations/lib/abhaken-befehle.mjs';
 import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
+import { rohPerImap } from '../operations/lib/sekretaer-weiterleiten.mjs';
 import { versandTextFehler } from '../operations/lib/routine-wache.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
@@ -3546,12 +3547,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * SMTP aus dem Firmenpostfach. Einziger Sender; Journal vor SMTP, nie doppelt. Die Rueckmeldung per Telegram bleibt
      * offen, bis Telegram sie angenommen hat.
      */
-    mailsNachziehen({ senden = sendeTelegram, mailSenden = smtpSenden } = {}) {
+    mailsNachziehen({ senden = sendeTelegram, mailSenden = smtpSenden, rohLesen = rohPerImap } = {}) {
       if (mailLauf) return Promise.resolve({ uebersprungen: true });
       const dir = privatDirPath || privatDir();
       mailLauf = (async () => {
         const { ergebnisse } = await verarbeiteMailEntscheidungen({
-          privat: dir, jetzt: now(), zugangLesen: () => lesePostfach(postfachPfad(dir)), mailSenden,
+          // rohLesen: Originalmail einer Weiterleitung an den Laden (w-661), nur lesend per IMAP.
+          privat: dir, jetzt: now(), zugangLesen: () => lesePostfach(postfachPfad(dir)), mailSenden, rohLesen,
           textFehler: v => versandTextFehler({ betreff: v.betreff, text: v.text }),
         });
         if (ergebnisse.length) audit({ actor: 'Sekretär (Mail)', action: 'mail-entscheidungen', anzahl: ergebnisse.length, ok: ergebnisse.filter(e => e.ok).length });

@@ -70,7 +70,7 @@ function datumKopf(d) {
  * @param {string} p.text
  * @param {string} [p.messageId]
  * @param {Date|string} [p.datum]
- * @param {{name: string, typ: string, inhalt: Buffer|string}[]} [p.anhaenge]
+ * @param {{name: string, typ: string, inhalt: Buffer|string, kodierung?: '7bit'}[]} [p.anhaenge]  `kodierung: '7bit'` haengt den Inhalt unveraendert an (weitergeleitete Mail)
  * @returns {{ messageId: string, daten: string }}
  */
 const NACHRICHTEN_ID = /^<[^<>\s]{3,250}>$/;
@@ -108,6 +108,15 @@ export function baueNachricht({ von, an, cc = [], betreff, text, messageId = nul
     const name = String(a?.name ?? '');
     if (!/^[A-Za-z0-9._-]{1,100}$/.test(name)) throw new SmtpFehler('Anhang: Dateiname ungültig', { schritt: 'nachricht' });
     if (!/^[a-z]+\/[a-z0-9.+-]+$/i.test(String(a?.typ ?? ''))) throw new SmtpFehler('Anhang: Dateityp ungültig', { schritt: 'nachricht' });
+    if (a.kodierung === '7bit') {
+      // Eine weitergeleitete Mail unveraendert (message/rfc822 darf nicht base64 sein): nur reines ASCII mit CRLF und kurzen Zeilen.
+      const roh = Buffer.from(a.inhalt ?? '').toString('latin1');
+      // eslint-disable-next-line no-control-regex -- genau die Frage: nur 7 Bit?
+      if (!roh || /[^\x01-\x7e]/.test(roh) || /\r(?!\n)|(?<!\r)\n/.test(roh) || roh.split('\r\n').some(z => z.length > 998)) throw new SmtpFehler('Anhang: nicht 7bit-fähig', { schritt: 'nachricht' });
+      teile.push(`Content-Type: ${a.typ}; name="${name}"\r\nContent-Disposition: attachment; filename="${name}"\r\nContent-Transfer-Encoding: 7bit\r\n\r\n${roh}`);
+      continue;
+    }
+    if (a.kodierung) throw new SmtpFehler('Anhang: Kodierung unbekannt', { schritt: 'nachricht' });
     const b64 = Buffer.from(a.inhalt ?? '').toString('base64').match(/.{1,76}/g) || [];
     teile.push(`Content-Type: ${a.typ}; name="${name}"\r\nContent-Disposition: attachment; filename="${name}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64.join('\r\n')}`);
   }
