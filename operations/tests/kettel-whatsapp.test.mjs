@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { planeVersand, kettelWhatsappLauf, gesendetPfad, heuteBerlin } from '../scripts/kettel-whatsapp.mjs';
+import { planeVersand, kettelWhatsappLauf, gesendetPfad, heuteBerlin, uhrzeitBerlin } from '../scripts/kettel-whatsapp.mjs';
 import { e164, sendeVorlage, leseZugang } from '../lib/whatsapp-api.mjs';
 
 const V = name => ({ name, params: ['a', 'b'] });
@@ -30,6 +30,22 @@ test('Plan: Erinnerung am Abholtag nur an den Abholer und nur einmal', () => {
   assert.equal(planeVersand([kandidat('2026-12-10')], { ...schon, 'gid://1|2026-12-10|abholer|erinnerung': 'x' }, '2026-12-10').senden.length, 0);
   // Erst am Abholtag gesendet: keine zweite Nachricht am selben Tag.
   assert.equal(planeVersand([kandidat('2026-12-10')], { 'gid://1|2026-12-10|abholer': '2026-12-10T07:30:00Z', 'gid://1|2026-12-10|kettler': 'x' }, '2026-12-10').senden.length, 0);
+});
+
+test('Plan: Abholer ab 6 Uhr, Kettler erst ab 8 Uhr (Benutzer 10.12.2026)', () => {
+  const rollen = uhr => planeVersand([kandidat('2026-12-10')], {}, '2026-12-08', uhr).senden.map(s => s.rolle);
+  assert.deepEqual(rollen('05:59'), []);
+  assert.deepEqual(rollen('06:00'), ['abholer']);
+  assert.deepEqual(rollen('07:45'), ['abholer']);
+  assert.deepEqual(rollen('08:00'), ['abholer', 'kettler']);
+  // Abholer schon um 6 bedient: um 8 geht nur noch der Kettler raus.
+  const p = planeVersand([kandidat('2026-12-10')], { 'gid://1|2026-12-10|abholer': '2026-12-08T05:00:00Z' }, '2026-12-08', '08:00');
+  assert.deepEqual(p.senden.map(s => s.rolle), ['kettler']);
+  // Erinnerung am Abholtag schon ab 6 Uhr.
+  const schon = { 'gid://1|2026-12-10|abholer': '2026-12-08T08:00:00Z', 'gid://1|2026-12-10|kettler': '2026-12-08T08:00:00Z' };
+  assert.deepEqual(planeVersand([kandidat('2026-12-10')], schon, '2026-12-10', '06:00').senden.map(s => s.rolle), ['abholer (Erinnerung)']);
+  assert.equal(uhrzeitBerlin(new Date('2026-12-10T05:00:00Z')), '06:00');
+  assert.equal(uhrzeitBerlin(new Date('2026-07-10T06:00:00Z')), '08:00');
 });
 
 test('Plan: fehlendes Mass oder Nummer bleibt beim Knopf und wird gemeldet', () => {
