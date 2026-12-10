@@ -1,7 +1,7 @@
 {
   "blog": "ratgeber-vinylboden",
   "parent": "ratgeber-vinylboden",
-  "status": "entwurf",
+  "status": "weiterleiten",
   "expert_input": [],
   "autor": "Teppich Paradies",
   "id": "RAT-VI-005",
@@ -70,5 +70,6 @@
     "zubehoer_kollektion": "zubehoer-verlegeunterlagen",
     "geprueft_von": "",
     "stand": ""
-  }
+  },
+  "umgeleitet_auf": "/blogs/ratgeber-vinylboden/vinylboden-verlegen"
 }
