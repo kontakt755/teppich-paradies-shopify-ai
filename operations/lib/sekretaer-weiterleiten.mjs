@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { einstellungenPfad, leseEinstellungen } from './rechnungspruefung.mjs';
+import { EIGENE_DOMAINS } from './belege.mjs';
 import { absenderAusFrom, dekodiereKopf, kopfzeilen } from './laden-mails.mjs';
 import { mitNurLesen } from './imap-lesen.mjs';
 import { schwaerzen } from './sekretaer-fragen.mjs';
@@ -23,17 +24,17 @@ import { empfaengerAnzeige, legeVorschlagAn, mailJournalPfad } from './sekretaer
 
 export const MAX_ROH_BYTES = 18_000_000;
 export const ANHANG_NAME = 'weitergeleitete-mail.eml';
-const EIGENE_ADRESSE = /^[^\s@<>"]+@teppich-paradies\.net$/;
+const ADRESSE = /^[^\s@<>"]+@[^\s@<>"]+$/;
 const GMAIL_ID = /^[0-9a-f]{6,20}$/;
 
 export const pruefsumme = roh => createHash('sha256').update(roh).digest('hex');
 
-/** Die eine feste Empfaengeradresse - oder null. Nur aus der privaten Einstellung, nur die eigene Domain. */
+/** Die eine feste Empfaengeradresse - oder null. Nur aus der privaten Einstellung, nur eine eigene Domain (belege.mjs). */
 export function weiterleitungAn(privat) {
   let wert;
   try { wert = leseEinstellungen(einstellungenPfad(privat)).verkaufAn; } catch { return null; }
   const a = String(wert ?? '').trim().toLowerCase();
-  return EIGENE_ADRESSE.test(a) ? a : null;
+  return ADRESSE.test(a) && EIGENE_DOMAINS.includes(a.split('@')[1]) ? a : null;
 }
 
 function berlin(iso) {
@@ -152,7 +153,7 @@ export function weiterleitungVorschau(v) {
   const x = v.vorschau || {};
   const anhaenge = (x.anhaenge || []).map(n => schwaerzen(n).text);
   return `Weiterleitung ${v.kennung} an den Laden (Verkauf)\n`
-    + `Von: ${x.von || 'unbekannt'}\n`
+    + `Von: ${schwaerzen(x.von || 'unbekannt').text}\n`
     + `Betreff: ${schwaerzen(x.betreff || '').text}\n`
     + `Datum: ${berlin(x.datum)}\n`
     + `Anhänge: ${anhaenge.length ? `${anhaenge.length} (${anhaenge.join(', ')})` : 'keine'}\n\n`

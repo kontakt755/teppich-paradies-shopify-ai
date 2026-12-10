@@ -1675,7 +1675,7 @@ Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die War
   Mail und ruft `sekretaer-antwort.mjs weiterleiten --id <Frage> --mail <Gmail-ID>` auf (`lib/sekretaer-weiterleiten.mjs`).
   Telegram zeigt Absender (ohne Adresse), Betreff, Datum und Anhänge mit „Weiterleiten“/„Verwerfen“; gesendet wird erst
   nach „M3 ja“ oder Knopf, vom Dashboard-Dienst wie jede Sekretär-Mail (`M<n>`, Journal vor SMTP). **Empfänger ist nie ein
-  Parameter:** nur `verkaufAn` aus `$TP_PRIVAT_DIR/rechnungspruefung/einstellungen.json`, nur die eigene Domain, beim
+  Parameter:** nur `verkaufAn` aus `$TP_PRIVAT_DIR/rechnungspruefung/einstellungen.json`, nur eine eigene Domain, beim
   Anlegen und unmittelbar vor dem Senden neu gelesen. Die Originalmail geht unverändert als Anhang mit (alle Anhänge
   bleiben erhalten; höchstens 18 MB); gesendet wird nur die gezeigte Mail (Prüfsumme). Jede Mail höchstens einmal:
   `weitergeleitet` in `sekretaer/mails/journal.json` (Schlüssel Gmail-Kennung, bleibt dauerhaft); nach einem unklaren

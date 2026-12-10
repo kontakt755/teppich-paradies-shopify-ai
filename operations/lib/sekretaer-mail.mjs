@@ -286,7 +286,9 @@ export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(),
     else if (unklar && e.aktion !== 'nochmal') text = `${k}: Versand war unklar – ich sende nicht erneut. Bitte unter „Gesendet“ nachsehen; fehlt sie dort: „${k} nochmal“.`;
     else if (e.aktion === 'nein') { journal.mails[k] = { status: 'verworfen', am: jetzt.toISOString(), vorschlagId: v.id }; ok = true; text = `${k}: verworfen – nichts gesendet.`; }
     else if (e.aktion === 'nochmal' && !unklar) text = `${k}: „nochmal“ gibt es nur nach einem unklaren Versand – nichts gesendet. Zum Senden: „${k} ja“.`;
-    else if (jetzt.getTime() - Date.parse(v.erstellt) > GUELTIG_STUNDEN * 3_600_000) text = `${k}: älter als ${GUELTIG_STUNDEN / 24} Tage – nichts gesendet. Bitte neu anfragen.`;
+    // Weiterleitung nach unklarem Versand: „nochmal“ des Inhabers gilt auch nach Ablauf - sonst bliebe die Mail gesperrt,
+    // ohne dass ein neuer Vorschlag moeglich waere (Codex-Review #2958).
+    else if (jetzt.getTime() - Date.parse(v.erstellt) > GUELTIG_STUNDEN * 3_600_000 && !(v.quelle === 'weiterleitung' && unklar && e.aktion === 'nochmal')) text = `${k}: älter als ${GUELTIG_STUNDEN / 24} Tage – nichts gesendet. Bitte neu anfragen.`;
     else {
       // Weiterleitung (w-661): Empfaenger frisch aus der privaten Einstellung, jede Mail hoechstens einmal, genau die
       // gezeigte Mail. Die Textregeln fuer Kundenmails gelten fuer den festen Begleittext nicht.
@@ -351,6 +353,9 @@ export async function verarbeiteMailEntscheidungen({ privat, jetzt = new Date(),
   let geaendert = false;
   for (const [id, x] of Object.entries(journal.entscheidungen)) if (x.gemeldet !== false && Date.parse(x.am) < grenze) { delete journal.entscheidungen[id]; geaendert = true; }
   for (const [k, x] of Object.entries(journal.mails)) if (x.status !== 'sendet' && Date.parse(x.am) < grenze) { delete journal.mails[k]; geaendert = true; }
+  // Eine unklare Weiterleitung, deren Vorschlag aufgeraeumt ist, gibt die Mail wieder frei (ein neuer Vorschlag braucht wieder ein Ja);
+  // „gesendet“ bleibt dauerhaft gesperrt.
+  for (const [ziel, x] of Object.entries(journal.weitergeleitet || {})) if (x.status !== 'gesendet' && !journal.mails[x.kennung]) { delete journal.weitergeleitet[ziel]; geaendert = true; }
   if (geaendert) sichern();
   try {
     for (const n of fs.readdirSync(vorschlaegeDir(privat))) {

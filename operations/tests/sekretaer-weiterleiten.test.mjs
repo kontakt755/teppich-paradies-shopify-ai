@@ -76,6 +76,7 @@ const ja = (privat, nr, herkunft, aktion = 'ja') => merkeMailEntscheidung(privat
 test('Feste Adresse: nur aus der privaten Einstellung, nur die eigene Domain', () => {
   assert.equal(weiterleitungAn(privatOrdner()), LADEN);
   assert.equal(weiterleitungAn(privatOrdner({ verkaufAn: ' Verkauf@Teppich-Paradies.net ' })), LADEN);
+  assert.equal(weiterleitungAn(privatOrdner({ verkaufAn: 'verkauf@tp-oranienburg.de' })), 'verkauf@tp-oranienburg.de', 'zweite eigene Domain');
   assert.equal(weiterleitungAn(privatOrdner({ verkaufAn: null })), null);
   assert.equal(weiterleitungAn(privatOrdner({ verkaufAn: 'boese@fremd.example.invalid' })), null, 'fremde Domain gilt nie');
   assert.equal(weiterleitungAn(privatOrdner({ verkaufAn: 'x@teppich-paradies.net.fremd.example.invalid' })), null);
@@ -293,4 +294,37 @@ test('SMTP: Originalmail unveraendert als message/rfc822 (7bit); nicht 7bit-faeh
   assert.equal(rohAnhang(Buffer.from('From: a@b.example.invalid\n\nnur LF')).typ, 'application/octet-stream');
   assert.equal(rohAnhang(Buffer.from(`Subject: x\r\n\r\n${'a'.repeat(1200)}\r\n`)).typ, 'application/octet-stream');
   assert.throws(() => baueNachricht({ von: 'kontakt@teppich-paradies.net', an: LADEN, betreff: 'x', text: 'x', anhaenge: [{ name: 'a.eml', typ: 'message/rfc822', kodierung: '7bit', inhalt: acht }] }), /7bit/);
+});
+
+test('Codex-Review #2958: Absender-Anzeige geschwaerzt; „nochmal“ nach unklarem Versand auch nach 72 Stunden; aufgeraeumt = wieder frei', async () => {
+  const privat = privatOrdner();
+  const firma = Buffer.from('From: "Firma GmbH Tel 03012345678" <info@firma.example.invalid>\r\nSubject: x\r\n\r\nText\r\n');
+  const text = vorschauText(anlegen(privat, { roh: firma }));
+  assert.match(text, /\nVon: Firma GmbH/);
+  assert.doesNotMatch(text, /03012345678/);
+  const s = attrappe();
+  s.roh = firma;
+  s.mailSenden = async () => { throw Object.assign(new Error('abgebrochen'), { schritt: 'Übergabe' }); };
+  ja(privat, 1, 'tg1');
+  await lauf(privat, s);
+  const spaeter = new Date(JETZT.getTime() + 100 * 3_600_000);
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'ja', herkunft: 'tg2', jetzt: spaeter });
+  assert.match((await lauf(privat, s, spaeter)).ergebnisse[0].text, /sende nicht erneut/);
+  s.mailSenden = async (_z, mail) => { s.gesendet.push(mail); };
+  merkeMailEntscheidung(privat, { nr: 1, aktion: 'nochmal', herkunft: 'tg3', jetzt: spaeter });
+  assert.match((await lauf(privat, s, spaeter)).ergebnisse[0].text, /weitergeleitet an den Laden/);
+  assert.equal(s.gesendet.length, 1);
+  // Unklar und nach 30 Tagen aufgeraeumt: die Mail ist wieder frei; gesendet bleibt gesperrt.
+  const p2 = privatOrdner();
+  anlegen(p2);
+  const s2 = attrappe();
+  s2.mailSenden = async () => { throw Object.assign(new Error('abgebrochen'), { schritt: 'Übergabe' }); };
+  ja(p2, 1, 'tg1');
+  await lauf(p2, s2);
+  assert.throws(() => anlegen(p2), /unklar/);
+  const monat = new Date(JETZT.getTime() + 31 * 86_400_000);
+  await lauf(p2, s2, monat);
+  assert.equal(anlegen(p2).kennung, 'M2');
+  await lauf(privat, s, new Date(spaeter.getTime() + 31 * 86_400_000));
+  assert.throws(() => anlegen(privat, { roh: firma }), /schon weitergeleitet/);
 });
