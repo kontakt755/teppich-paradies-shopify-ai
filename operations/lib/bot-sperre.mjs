@@ -18,7 +18,9 @@
  * Sperre immer noch verwaist ist, raeumt sie dann weg und gibt die Uebernahme-Datei sofort wieder
  * frei. So kann niemand eine frisch erworbene Sperre eines anderen wegwerfen. Bleibt die
  * Uebernahme-Datei nach einem Absturz liegen, gilt sie nach `uebernahmeMs` als verwaist und wird
- * entfernt (die Haltedauer betraegt sonst Millisekunden). Ohne Zeitlimit-Fall (siehe oben, dort
+ * entfernt (die Haltedauer betraegt sonst Millisekunden). Dieses Aufraeumen einer liegengebliebenen
+ * Uebernahme-Datei hat bewusst ein Restrennen (pruefen, dann loeschen): es tritt nur nach einem
+ * Absturz auf, Folge hoechstens ein Ueberlappen zweier Lesezugriffe. Ohne Zeitlimit-Fall (siehe oben, dort
  * laeuft eine Pruefung bewusst ohne Sperre) gilt: es laufen nie zwei Pruefungen gleichzeitig.
  */
 
@@ -71,14 +73,26 @@ function lebt(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-function veraltet(datei, { veraltetMs, jetzt }) {
+/** Stand der Sperre in einem Zug lesen; `null`, wenn die Datei fehlt. */
+function lies(datei) {
   try {
-    const stand = JSON.parse(fs.readFileSync(datei, 'utf8'));
-    if (!lebt(stand.pid)) return true;
-    return jetzt() - Number(stand.seit || 0) > veraltetMs;
+    const roh = fs.readFileSync(datei, 'utf8');
+    return { roh, mtimeMs: fs.statSync(datei).mtimeMs };
+  } catch (e) {
+    return e.code === 'ENOENT' ? null : { roh: null, mtimeMs: (() => { try { return fs.statSync(datei).mtimeMs; } catch { return 0; } })() };
+  }
+}
+
+/** Ist der gelesene Stand verwaist? (`null` = Datei fehlt: nichts zu uebernehmen, also nicht veraltet) */
+function veraltet(stand, { veraltetMs, jetzt }) {
+  if (!stand) return false;
+  try {
+    const d = JSON.parse(stand.roh);
+    if (!lebt(d.pid)) return true;
+    return jetzt() - Number(d.seit || 0) > veraltetMs;
   } catch {
     // Unlesbar: nur uebernehmen, wenn sie auch nach der Frist nicht mehr angefasst wurde.
-    try { return jetzt() - fs.statSync(datei).mtimeMs > veraltetMs; } catch { return true; }
+    return jetzt() - stand.mtimeMs > veraltetMs;
   }
 }
 
@@ -108,6 +122,7 @@ export async function mitStorefrontSperre(arbeit, {
   jetzt = Date.now,
   schlaf = warte,
   melde = () => {},
+  haken = {},                 // nur fuer Tests: Eingriffe mitten in der Uebernahme
   uebernahmeMs = 5_000,       // so lange darf die kurze Uebernahme-Datei hoechstens liegen
 } = {}) {
   fs.mkdirSync(path.dirname(datei), { recursive: true });
@@ -123,16 +138,29 @@ export async function mitStorefrontSperre(arbeit, {
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
     }
-    if (veraltet(datei, { veraltetMs, jetzt })) {
-      // Uebernahme serialisiert ueber eine zweite wx-Datei, mit erneuter Pruefung darin.
+    if (veraltet(lies(datei), { veraltetMs, jetzt })) {
+      // Uebernahme serialisiert ueber eine zweite wx-Datei. Darin wird der Stand genau einmal gelesen,
+      // bewertet und nur geloescht, wenn er unveraendert derselbe ist. Fehlt die Datei, wird nichts
+      // geloescht (jemand anderes hat sie schon geraeumt), wir versuchen gleich wieder wx.
       if (uebernahmeBeginnen(uebernahme, { uebernahmeMs, jetzt })) {
+        let geraeumt = false;
         try {
-          if (veraltet(datei, { veraltetMs, jetzt })) fs.rmSync(datei, { force: true });
+          haken.vorLesen?.();
+          const stand = lies(datei);
+          haken.nachLesen?.();
+          if (veraltet(stand, { veraltetMs, jetzt })) {
+            const nochmal = lies(datei);
+            if (nochmal && nochmal.roh === stand.roh && nochmal.mtimeMs === stand.mtimeMs) {
+              fs.rmSync(datei, { force: true });
+              geraeumt = true;
+            }
+          }
         } finally {
           fs.rmSync(uebernahme, { force: true });
         }
+        if (geraeumt) continue;
       }
-      continue;
+      // Uebernahme belegt oder Stand hat sich geaendert: weiter mit Zeitlimit und Takt (kein Dauerlauf).
     }
     if (jetzt() - start >= zeitlimitMs) {
       melde('Storefront-Sperre: Zeitlimit erreicht, laeuft ohne Sperre weiter');

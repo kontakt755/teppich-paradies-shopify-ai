@@ -118,3 +118,31 @@ test('Sperre: frische Sperre eines lebenden Prozesses wird bei der Uebernahme-Pr
   assert.equal(fs.readFileSync(datei, 'utf8'), fremd);
   assert.equal(fs.existsSync(`${datei}.uebernahme`), false);
 });
+
+test('Sperre: Stand aendert sich waehrend der Uebernahme (C erwirbt frisch) - wird nicht weggeraeumt', async () => {
+  const datei = path.join(tmp(), 'storefront.lock');
+  fs.writeFileSync(datei, JSON.stringify({ pid: 2 ** 22 + 12345, seit: Date.now() }));
+  const fremd = JSON.stringify({ pid: process.ppid, seit: Date.now() });
+  const haken = { nachLesen: () => { fs.rmSync(datei, { force: true }); fs.writeFileSync(datei, fremd, { flag: 'wx' }); } };
+  await mitStorefrontSperre(async () => 'x', { datei, takt: 2, zeitlimitMs: 40, haken });
+  assert.equal(fs.readFileSync(datei, 'utf8'), fremd);
+  assert.equal(fs.existsSync(`${datei}.uebernahme`), false);
+});
+
+test('Sperre: Datei verschwindet vor der Uebernahme-Pruefung - nichts geloescht, danach normal erworben', async () => {
+  const datei = path.join(tmp(), 'storefront.lock');
+  fs.writeFileSync(datei, JSON.stringify({ pid: 2 ** 22 + 12345, seit: Date.now() }));
+  const haken = { vorLesen: () => fs.rmSync(datei, { force: true }) };
+  assert.equal(await mitStorefrontSperre(async () => 'ok', { datei, takt: 2, haken }), 'ok');
+});
+
+test('Sperre: belegte Uebernahme-Datei haelt Zeitlimit und Takt ein (keine synchrone Dauerschleife)', async () => {
+  const datei = path.join(tmp(), 'storefront.lock');
+  fs.writeFileSync(datei, JSON.stringify({ pid: 2 ** 22 + 12345, seit: Date.now() }));
+  fs.writeFileSync(`${datei}.uebernahme`, '1');
+  const meldungen = [];
+  const t0 = Date.now();
+  await mitStorefrontSperre(async () => 'x', { datei, takt: 5, zeitlimitMs: 60, uebernahmeMs: 10_000, melde: m => meldungen.push(m) });
+  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(meldungen.some(m => /Zeitlimit/.test(m)));
+});
