@@ -64,23 +64,47 @@ test('Fehlermeldungen: leere Listen -> Claude startet nicht, Status "nichts zu t
   assert.equal(s.meldung, 'nichts zu tun');
 });
 
-test('Fehlermeldungen: neue Meldung -> genau ein claude-Lauf; bleibt sie neu, ist das ein Fehler mit Mitteilung', async () => {
+test('Fehlermeldungen: neue Meldung -> kein claude-Lauf, nur Warteschlange und Mitteilung (Issue #2950)', async () => {
   const { env } = umgebung();
   const starts = [];
   const mitteilungen = [];
-  let abgleiche = 0;
+  const eingereiht = [];
   const deps = {
     env, jetzt: IM_FENSTER, aus: () => {}, melde: (t, m) => mitteilungen.push([t, m]),
-    abgleich: () => { abgleiche += 1; return { ...leer, neu: [{ id: 'F-007' }] }; },
+    abgleich: () => ({ ...leer, wartetAufUebernahme: ['F-007'] }),
+    einreihen: () => { eingereiht.push('F-007'); return { neu: ['F-007'], dringend: ['F-007'], offen: 1 }; },
+    starte: async (...a) => { starts.push(a); return antwort('x'); },
+  };
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
+  assert.equal(starts.length, 0, 'kein Claude-Lauf fuer neue Meldungen');
+  assert.equal(eingereiht.length, 1);
+  assert.equal(mitteilungen.length, 1);
+  assert.match(mitteilungen[0][1], /F-007 \(dringend\) wartet auf Übernahme/);
+  const s = liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen');
+  assert.equal(s.ok, true);
+  assert.match(s.hinweis, /1 Fehlermeldung\(en\) warten auf Übernahme/);
+  // Ohne neue Einreihung (schon in der Schlange): keine zweite Mitteilung.
+  deps.einreihen = () => ({ neu: [], dringend: [], offen: 1 });
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
+  assert.equal(mitteilungen.length, 1);
+  assert.equal(starts.length, 0);
+});
+
+test('Fehlermeldungen: Stand laufender Meldungen -> genau ein claude-Lauf nur zum Zuruecklesen', async () => {
+  const { env } = umgebung();
+  const starts = [];
+  const deps = {
+    env, jetzt: IM_FENSTER, aus: () => {}, melde: () => {},
+    abgleich: () => ({ ...leer, laufend: [{ id: 'F-007', werkbankId: 'F-007' }] }),
+    einreihen: () => ({ neu: [], dringend: [], offen: 0 }),
     starte: async (bin, args, o) => {
       starts.push({ bin, args, o });
       fs.writeFileSync(path.join(arbeitsOrdner(env.TP_PRIVAT_DIR, 'fehlermeldungen'), 'zwischen.json'), '[]');
-      return antwort('übernommen F-007');
+      return antwort('Stand geändert F-007 (behoben)');
     },
   };
-  assert.equal(await main(['fehlermeldungen'], deps), 1);
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
   assert.equal(starts.length, 1);
-  assert.equal(abgleiche, 2, 'Vorpruefung und Gegenprobe');
   assert.equal(starts[0].o.cwd, env.TP_DIENST_DIR);
   const prompt = starts[0].args.at(-1);
   assert.match(prompt, /^LAUFUMGEBUNG/);
@@ -88,11 +112,9 @@ test('Fehlermeldungen: neue Meldung -> genau ein claude-Lauf; bleibt sie neu, is
   assert.doesNotMatch(prompt, /^---/m, 'YAML-Kopf abgeschnitten');
   assert.deepEqual(fs.readdirSync(arbeitsOrdner(env.TP_PRIVAT_DIR, 'fehlermeldungen')), [], 'Arbeitsordner nach dem Lauf leer');
   const s = liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen');
-  assert.equal(s.ok, false);
-  assert.equal(s.art, 'nicht-uebernommen');
-  assert.equal(s.letzterClaudeOk, false);
-  assert.equal(mitteilungen.length, 1);
-  // Gleich danach: Pause statt neuem Lauf.
+  assert.equal(s.ok, true);
+  assert.equal(s.letzterClaudeOk, true);
+  // Gleich danach: nichts Neues, kein zweiter Lauf.
   assert.equal(await main(['fehlermeldungen'], { ...deps, jetzt: new Date(IM_FENSTER.getTime() + 15 * 60_000) }), 0);
   assert.equal(starts.length, 1);
   const protokolle = fs.readdirSync(path.join(env.TP_PRIVAT_DIR, 'routinen', 'fehlermeldungen', 'laeufe'));

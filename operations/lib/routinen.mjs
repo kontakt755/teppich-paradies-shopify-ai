@@ -644,24 +644,24 @@ export const FEHLER_PAUSE_MIN = 60;
 export const ABGELEHNT_PAUSE_MIN = 24 * 60;
 
 /**
- * Startet Claude nur bei echter Arbeit: neue Meldungen sofort; laufende oder kuerzlich
- * erledigte nur, wenn der letzte Claude-Lauf mehr als zwei Stunden her ist (der Stand in der
- * Werkbank aendert sich selten schneller). Nach einem Fehlschlag eine Stunde Pause, damit ein
+ * Startet Claude nur bei echter Arbeit: laufende oder kuerzlich erledigte Meldungen nur, wenn
+ * der letzte Claude-Lauf mehr als zwei Stunden her ist (der Stand in der Werkbank aendert sich
+ * selten schneller). Neue Meldungen starten KEINEN Lauf mehr (Issue #2950): in die Werkbank
+ * schreiben darf nur ein Lauf mit Freigabe, der Dienst legt sie in die Warteschlange
+ * (operations/lib/fehler-warteschlange.mjs); `neu` zaehlt hier nicht. Nach einem Fehlschlag eine Stunde Pause, damit ein
  * dauerhaftes Problem nicht alle 15 Minuten einen Lauf kostet; nach einem abgelehnten Werkzeug
  * 24 Stunden (09./10.12.2026: 15 Laeufe a ~117k Tokens fuer dieselbe Ablehnung).
  */
 export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {}) {
   const abstand = opt.laufendAbstandMin ?? LAUFEND_ABSTAND_MIN;
   const pause = status?.art === 'abgelehnt' ? (opt.abgelehntPauseMin ?? ABGELEHNT_PAUSE_MIN) : (opt.fehlerPauseMin ?? FEHLER_PAUSE_MIN);
-  const neu = abgleich?.neu?.length || 0;
   const offen = (abgleich?.laufend?.length || 0) + (abgleich?.kuerzlichErledigt?.length || 0);
   const letzter = status?.letzterClaudeLauf ? Date.parse(status.letzterClaudeLauf) : NaN;
   const minuten = Number.isFinite(letzter) ? (jetzt.getTime() - letzter) / 60_000 : Infinity;
-  if (!neu && !offen) return { starten: false, grund: 'nichts zu tun' };
+  if (!offen) return { starten: false, grund: 'nichts zu tun' };
   if (status?.letzterClaudeOk === false && minuten < pause) {
     return { starten: false, grund: `letzter Claude-Lauf fehlgeschlagen – Pause, nächster Versuch in ${Math.ceil(pause - minuten)} Min.` };
   }
-  if (neu) return { starten: true, grund: `${neu} neue Meldung(en)` };
   if (minuten >= abstand) {
     return { starten: true, grund: `Stand zurückmelden (${abgleich.laufend?.length || 0} laufend, ${abgleich.kuerzlichErledigt?.length || 0} kürzlich erledigt)` };
   }

@@ -118,7 +118,7 @@ test('Sichtbarkeit: Mitarbeiter nur eigene, Inhaber und Notzugang alle; keine Te
   assert.equal(eine.technik, undefined);
 });
 
-test('Skript: abgleich liefert neue (aelteste zuerst) und laufende; Statuswechsel per Befehl', () => {
+test('Skript: abgleich liefert keine neuen (nur Nummern der Wartenden) und laufende; Statuswechsel per Befehl', () => {
   const { dir, md, ad } = ordner();
   const vorher = process.env.TP_PRIVAT_DIR;
   process.env.TP_PRIVAT_DIR = dir;
@@ -130,17 +130,14 @@ test('Skript: abgleich liefert neue (aelteste zuerst) und laufende; Statuswechse
 
     assert.equal(main(['abgleich'], io), 0);
     let d = JSON.parse(ausgabe.pop());
-    assert.deepEqual(d.neu.map(m => m.id), ['F-001', 'F-002']);
-    assert.equal(d.neu[0].von, 'Mona Mitarbeiter');
-    assert.equal(d.neu[0].ort, 'Heute');
+    assert.deepEqual(d.neu, [], 'der Dienst-Lauf darf neue Meldungen nicht in die Werkbank tragen');
+    assert.deepEqual(d.wartetAufUebernahme, ['F-001', 'F-002']);
     assert.deepEqual(d.laufend, []);
 
     assert.equal(main(['uebernommen', 'F-001', '--werkbank', 'F-001'], io), 0);
-    assert.equal(main(['uebernommen', 'F-002'], io), 1, 'ohne --werkbank abgelehnt');
-    assert.match(ausgabe.pop(), /FEHLER Werkbank-Eintrag fehlt/);
     main(['abgleich'], io);
     d = JSON.parse(ausgabe.pop());
-    assert.deepEqual(d.neu.map(m => m.id), ['F-002']);
+    assert.deepEqual(d.wartetAufUebernahme, ['F-002']);
     assert.deepEqual(d.laufend, [{ id: 'F-001', werkbankId: 'F-001' }]);
 
     assert.equal(main(['behoben', 'F-001', '--ergebnis', 'Geht wieder'], io), 0);

@@ -587,7 +587,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       return;
     }
     else if (simple === 'fehler/liste') result = api.fehlerListe({ benutzer });
-    else if (simple === 'werkbank/fragen') result = api.werkbankFragen();
+    else if (simple === 'werkbank/fragen') result = api.werkbankFragen({ benutzer });
     else if (simple === 'freigaben/liste') result = api.freigabenListe({ benutzer });
     else if (simple === 'freigaben/abhaken') result = api.freigabenAbhaken(await readJson(req), { benutzer });
     else if (simple === 'freigaben/uebernehmen') result = api.freigabenUebernehmen(await readJson(req), { benutzer });

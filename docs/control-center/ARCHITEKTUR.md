@@ -1318,9 +1318,12 @@ Claude-Lauf.
 ```
 Knopf „Fehler melden“ ──POST /api/fehler/melden──> $TP_PRIVAT_DIR/fehlermeldungen.json      (nur der Server schreibt)
                                                           │
-geplanter Lauf „fehlermeldungen-werkbank“ (Mo–Sa, halbstündlich, ~/tp-dashboard)
-   npm run -s fehler -- abgleich  ──>  ArtifactData: items/F-001 anlegen (art "fehler", prio 1, phase heute)
-   npm run -s fehler -- uebernommen F-001 --werkbank F-001
+Mac-Dienst fehler-vorpruefung (alle 15 Min., ohne KI): einreihen ──> $TP_PRIVAT_DIR/fehlermeldungen-warteschlange.json
+   (jede Meldung genau einmal; Schreiben in die Werkbank darf der Dienst NICHT, Issue 2950)
+Lauf MIT Freigabe (App-Aufgabe werkbank-claude-auftraege) oder Sitzung mit Mensch:
+   npm run -s fehler -- offen  ──>  fertige Eintraege  ──>  ArtifactData: items/F-001 anlegen (art "fehler", prio 1, phase heute)
+   npm run -s fehler -- uebernommen F-001           (hakt ab, Melder sieht „Bei der Technik“)
+Rueckmeldung (unveraendert, nur Lesen, laeuft im Dienst-Lauf):
    ArtifactData query (art == fehler, out_dir) ──> npm run -s fehler -- werkbank-stand --ordner …
                                                           │
                                    $TP_PRIVAT_DIR/fehlermeldungen-abgleich.json              (nur der Abgleich schreibt)
@@ -1335,6 +1338,15 @@ GET /api/fehler/liste ──> Dialog zeigt „Gemeldet“ / „Bei der Technik�
   (Hash), Browser, Fensterbreite und die letzten drei Störungen im Browser (JS-Fehler und gescheiterte
   API-Aufrufe; `kern/api.mjs` meldet sie als Ereignis `tp-api-fehler`). Die Technik-Angaben bleiben auf
   dem Server; `npm run -s fehler -- zeige F-001` zeigt sie.
+- **Warteschlange statt Schreiben im Dienst (Issue 2950, 10.12.2026):** Das Artifact-Datenwerkzeug verlangt für
+  jeden Schreibzugriff einen Menschen; im nicht-interaktiven Dienst (`dontAsk`) wird daraus eine Ablehnung, und
+  keine Freigabe-Schreibweise ändert das. Darum legt der Dienst neue Meldungen ohne KI in
+  `fehlermeldungen-warteschlange.json` (`operations/lib/fehler-warteschlange.mjs`) und startet für sie keinen
+  Claude-Lauf mehr; `npm run -s fehler -- abgleich` liefert `neu` immer leer, die Nummern stehen in
+  `wartetAufUebernahme`. Offen ist, was nicht abgehakt ist und dessen Meldung noch auf „neu“ steht. Bis zur
+  Übernahme zeigt das Control Center „Fehlermeldung wartet auf Übernahme“ (Heute und Entscheidungen, dringende
+  rot, nur Inhaber; `GET /api/werkbank/fragen` → `fehlerWartend`). Der Melder sieht unverändert „Gemeldet“.
+  Der Dienst-Lauf liest weiterhin nur zurück (`werkbank-stand`), Lesen geht ohne Mensch.
 - **Zwei Dateien, je ein Schreiber:** Server und Abgleich überschreiben sich so nie gegenseitig. Eine
   kaputte Datei wird nicht als „leer“ gelesen, sondern als Fehler gemeldet – sonst ginge beim nächsten
   Schreiben alles verloren. Beide Dateien sind in `npm run daten:sichern`.

@@ -10,7 +10,8 @@ const FRAGE = { id: 'q-w-901-1', werkbankId: 'w-901', titel: 'Beispielaufgabe', 
 const abrufe = [];
 globalThis.fetch = async (url) => { if (String(url).startsWith('/api/freigaben/')) return { ok: true, json: async () => ({ offen: [], erledigtHeute: 0, fehler: [] }) }; // Freigabe-Liste: eigener Test
   abrufe.push(String(url)); return { ok: true, json: async () => ({ verfuegbar: true, offen: [FRAGE],
-  beantwortet: [{ ...FRAGE, id: 'q-w-902-1', werkbankId: 'w-902', antwort: { label: 'Braun', freitext: null, von: 'Ina', am: '2026-11-17T10:00:00Z' } }] }) }; };
+  beantwortet: [{ ...FRAGE, id: 'q-w-902-1', werkbankId: 'w-902', antwort: { label: 'Braun', freitext: null, von: 'Ina', am: '2026-11-17T10:00:00Z' } }],
+  fehlerWartend: [{ id: 'F-005', erstelltAm: '2026-12-09T10:00:00Z', von: 'Mona', ort: 'Einkauf', dringend: true, text: 'Knopf tut nichts' }, { id: 'F-006', erstelltAm: '2026-12-10T10:00:00Z', von: 'Lena', ort: '', dringend: false, text: 'Bild fehlt' }] }) }; };
 
 test('Entscheidungen: Fragen von Claude als Karte, Empfehlung zuerst und vorgewaehlt; Zahl fuer Menue und Heute', async () => {
   const { viewFreigaben, werkbankFragenOffen, werkbankFragenZeile } = await import('../ansichten/freigaben.mjs');
@@ -27,7 +28,12 @@ test('Entscheidungen: Fragen von Claude als Karte, Empfehlung zuerst und vorgewa
   assert.match(html, /<textarea name="freitext"/);
   assert.equal((html.match(/btn-primary" type="submit">Antwort senden/g) || []).length, 1, 'eine Hauptaktion je Karte');
   assert.match(html, /Beantwortet \(1\) – Claude macht beim nächsten Lauf weiter/);
-  assert.equal(werkbankFragenOffen(), 1);
+  assert.equal(werkbankFragenOffen(), 3, 'eine Frage plus zwei Fehlermeldungen');
   assert.match(werkbankFragenZeile(), /1 Frage von Claude/);
+  // Fehlermeldungen, die auf die Uebernahme warten: eigene Zeile, mit dringenden rot, und Karte unter Entscheidungen.
+  assert.match(werkbankFragenZeile(), /class="notice crit fehler-wartet-zeile">.*2 Fehlermeldungen warten auf Übernahme<\/b>.*\(1 dringend\)/s);
+  assert.match(html, /<h2>Fehlermeldungen warten auf Übernahme \(2\)<\/h2>/);
+  assert.match(html, /badge p0">dringend<\/span> F-005 · Knopf tut nichts/);
+  assert.match(html, /F-006 · Bild fehlt/);
   assert.equal(abrufe.length, 1, 'kein zweiter Abruf');
 });
