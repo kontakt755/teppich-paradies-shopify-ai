@@ -275,11 +275,6 @@
               },
               "block_order": []
             },
-            "ai_gen_block_72e444a_tkq6gk": {
-              "type": "tp-teppich-groessenvorschau",
-              "settings": {},
-              "blocks": {}
-            },
             "ai_gen_block_b888d9b_CJbJ8X": {
               "type": "tp-produktinfo-tabelle",
               "settings": {
@@ -397,8 +392,6 @@
           "block_order": [
             "tp_bildnachweis_mobil",
             "group_icgrde",
-            "tp_bewertungsbeleg_standard",
-            "tp_vorteile_night1",
             "tp_aktion_hinweis",
             "divider_VJhene",
             "tp_farb_dropdown",
@@ -411,7 +404,8 @@
             "tp_merken_produkt",
             "tp_aktion_hinweis_unten",
             "tp_muster_cta_1",
-            "ai_gen_block_72e444a_tkq6gk",
+            "tp_vorteile_night1",
+            "tp_bewertungsbeleg_standard",
             "tp_verkaufstext_night2",
             "ai_gen_block_b888d9b_CJbJ8X",
             "text_aEtTtq",
@@ -571,7 +565,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",

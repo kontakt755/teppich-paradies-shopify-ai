@@ -11,9 +11,10 @@ import { ensureAktualisierung } from '../bausteine/aktualisierung.mjs';
 import { systemHealth, healthRow } from '../bausteine/systemzustand.mjs';
 import { shopwache, ensureShopwache } from './shopwache.mjs';
 import { verbrauchKarte, ensureVerbrauch } from './insights/verbrauch.mjs';
+import { dolmetscherKarte, ensureDolmetscher } from './insights/dolmetscher.mjs';
 
 export function viewInsights() {
-  if (state.capabilities.mode === 'local') { ensureAktualisierung(); ensureShopwache(); ensureVerbrauch(); }
+  if (state.capabilities.mode === 'local') { ensureAktualisierung(); ensureShopwache(); ensureVerbrauch(); ensureDolmetscher(); }
   const open = state.tasks.filter(t => t.open);
   const byStatus = STATUSES.filter(s => s.open).map(s => [s.label, open.filter(t => t.status === s.key).length]).filter(x => x[1]);
   const byPrio = Object.values(PRIORITIES).map(p => [p.label, open.filter(t => t.priority === p.key).length]);
@@ -30,6 +31,7 @@ export function viewInsights() {
     <div class="page-head"><div><h1>Kennzahlen</h1><p class="sub">Hier stehen Systemzustand und Verteilung der Arbeit – jede Zahl mit Quelle und Datenstand.</p></div></div>
     <div class="grid grid-2">
       <section class="card span-2"><div class="card-head"><h2>Systemzustand</h2><span class="more muted">Stand ${fmtDateTime(new Date().toISOString())}</span></div><div class="health">${systemHealth({ tailscale: shopwache.daten?.tailscale }).map(healthRow).join('')}</div></section>
+      ${state.capabilities.mode === 'local' ? dolmetscherKarte() : ''}
       <section class="card"><div class="card-head"><h2>Warnungen</h2><span class="more muted">aus Aufgabenzustand abgeleitet</span></div>
         ${warnings.length ? `<div class="rows">${warnings.map(w => `<div class="row" data-open="${w.t.number}" tabindex="0" role="button"><div><div class="t">${prioBadge(w.t)} ${esc(w.t.title)}</div><div class="m"><span class="warnc" style="color:var(--crit)">${esc(w.text)}</span></div></div></div>`).join('')}</div>` : emptyState('Keine Warnungen.', 'Keine lange blockierten P0/P1, keine überfälligen Aufgaben.')}
       </section>

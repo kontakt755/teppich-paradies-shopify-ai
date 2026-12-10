@@ -133,19 +133,26 @@ async function holen(konfig, fetchFn, zeitlimitMs) {
   ziel.searchParams.set('ansicht', 'zahlen');
   ziel.searchParams.set('s', konfig.schluessel);
   let r;
+  // Eigener Timer statt AbortSignal.timeout: dessen Timer ist unref'd, ein sonst leerer
+  // Event-Loop beendet den Prozess still, bevor das Zeitlimit feuert (Linux-Cloud, #2784).
+  const abbruch = new AbortController();
+  const uhr = setTimeout(() => abbruch.abort(new DOMException('Zeitlimit', 'TimeoutError')), zeitlimitMs);
   try {
     // Apps Script leitet /exec auf script.googleusercontent.com weiter - folgen.
-    r = await fetchFn(ziel, { redirect: 'follow', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(zeitlimitMs) });
+    r = await fetchFn(ziel, { redirect: 'follow', headers: { accept: 'application/json' }, signal: abbruch.signal });
   } catch (e) {
+    clearTimeout(uhr);
     return { erreichbar: false, grund: e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'zeitlimit' : 'netz' };
   }
-  if (!r.ok) return { erreichbar: false, grund: 'http' };
+  if (!r.ok) { clearTimeout(uhr); return { erreichbar: false, grund: 'http' }; }
   let j;
   try {
     const text = await r.text();
+    clearTimeout(uhr);
     if (text.length > MAX_ANTWORT) return { erreichbar: false, grund: 'antwort' };
     j = JSON.parse(text);
   } catch (e) {
+    clearTimeout(uhr);
     return { erreichbar: false, grund: e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'zeitlimit' : 'antwort' };
   }
   if (j && j.fehler === 'kein Zugriff') return { erreichbar: false, grund: 'kein-zugriff' };

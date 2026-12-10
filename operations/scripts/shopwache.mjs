@@ -25,7 +25,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pruefe, stoerungSeit, verlaufEintrag } from '../lib/shopwache.mjs';
+import { mitStorefrontSperre } from '../lib/bot-sperre.mjs';
+import { pruefe, stoerungSeit, stoerungErhalten, verlaufEintrag } from '../lib/shopwache.mjs';
 import { speicherStand, speicherText, speicherMelden } from '../lib/speicher.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
 import { mitZeitstempel } from '../lib/zeitstempel.mjs';
@@ -95,8 +96,18 @@ export function ergebnisAblegen(ziel, ergebnis) {
   let vorher = null;
   try { vorher = JSON.parse(fs.readFileSync(ziel, 'utf8')); } catch { vorher = null; }
   ergebnis.stoerungSeit = stoerungSeit(vorher, ergebnis);
+  stoerungErhalten(vorher, ergebnis);
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, JSON.stringify(ergebnis, null, 2));
+  // tmp + rename: bei voller Platte (ENOSPC) bleibt der alte Stand samt stoerungSeit stehen statt einer
+  // leeren Datei, und das Control Center liest nie eine halb geschriebene.
+  const tmp = `${ziel}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(ergebnis, null, 2));
+    fs.renameSync(tmp, ziel);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
   const eintrag = verlaufEintrag(vorher, ergebnis);
   if (eintrag) fs.appendFileSync(path.join(path.dirname(ziel), 'verlauf.jsonl'), `${JSON.stringify(eintrag)}\n`);
   return eintrag;
@@ -124,7 +135,8 @@ async function main() {
   try { lexikon = JSON.parse(fs.readFileSync(path.join(dir, 'lexikon', 'produkte.json'), 'utf8')); } catch { lexikon = null; }
   const stichproben = stichprobenAus(lexikon, a.stichproben);
 
-  const ergebnis = await pruefe(holen, { basis: a.basis, stichproben });
+  // Nacheinander statt parallel: viele gleichzeitige Abrufe vom Mac loesen Shopifys Bot-Pruefung aus (w-614).
+  const ergebnis = await mitStorefrontSperre(() => pruefe(holen, { basis: a.basis, stichproben }), { melde: m => protokoll.log(`  ${m}`) });
   ergebnis.speicher = speicherStand(dir);
   const { gemeldet, wechsel } = meldenUndAblegen(ziel, ergebnis);
 
@@ -134,6 +146,7 @@ async function main() {
   if (!stichproben.length) protokoll.log('  (keine Preisstichprobe - Lexikon-Export fehlt)');
   if (wechsel?.art === 'ende') protokoll.log(`  Stoerung beendet nach ${wechsel.dauerMinuten ?? '?'} Minuten (seit ${wechsel.beginn})`);
   else if (wechsel) protokoll.log(`  Ampelwechsel ${wechsel.von || 'neu'} -> ${wechsel.nach} (Verlauf: shopwache/verlauf.jsonl)`);
+  if (ergebnis.ampel === 'gesperrt') protokoll.log('  Bot-Prüfung von Shopify, später nochmal (kein Shopfehler; Stand unverändert gewertet)');
   process.exitCode = ergebnis.kritisch ? 2 : 0;
 }
 

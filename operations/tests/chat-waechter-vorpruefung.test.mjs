@@ -60,3 +60,11 @@ test('liesSitzungen: nur geaenderte Dateien, fehlender Ordner wirft', () => {
   assert.throws(() => liesSitzungen(path.join(dir, 'fehlt'), 0));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('liesStand: kaputte stand.json gilt als kaputt, fehlende als leer (#2776)', async () => {
+  const { liesStand } = await import('../scripts/chat-waechter-vorpruefung.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-stand-'));
+  assert.deepEqual(liesStand(path.join(dir, 'fehlt.json')), { stand: {}, kaputt: false });
+  fs.writeFileSync(path.join(dir, 'k.json'), '{"letzterLauf": "2026');
+  assert.equal(liesStand(path.join(dir, 'k.json')).kaputt, true);
+});

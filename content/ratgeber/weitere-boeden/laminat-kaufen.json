@@ -1,0 +1,91 @@
+{
+  "id": "RAT-WB-011",
+  "handle": "laminat-kaufen",
+  "title": "Laminat kaufen: Nutzungsklasse, Abriebklasse, Stärke und Unterlage",
+  "blog": "ratgeber-weitere-boeden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "laminat/auswahl",
+  "parent": "ratgeber-weitere-boeden",
+  "intent": "kaufberatung",
+  "frage": "Worauf muss ich beim Laminat kaufen achten?",
+  "begriff": "laminat kaufen",
+  "nebenfragen": [
+    "Welche Nutzungsklasse braucht Laminat im Wohnbereich?",
+    "Was bedeutet die Abriebklasse AC?",
+    "Laminat auf Fußbodenheizung?",
+    "Ist Laminat für Küche und Bad geeignet?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "laminat-verlegen",
+    "parkett-oder-vinyl"
+  ],
+  "naechster_schritt": "laminat-verlegen",
+  "lexikon": [
+    "nutzungsklasse",
+    "fussbodenheizung",
+    "trittschall"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Wikipedia: Laminatboden (Aufbau, Nutzungsklassen nach EN 13329)",
+      "url": "https://de.wikipedia.org/wiki/Laminatboden"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "diybook: Laminat-Nutzungsklassen im Überblick (Tabelle nach DIN EN 13329)",
+      "url": "https://diybook.de/bauen-renovieren/bodenlegerarbeiten-fliesenlegerarbeiten/holzboden-verlegen/laminat-nutzungsklassen-ueberblick"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "bau-welt.de: Laminat (Abriebklassen, Aufbau, Feuchtraum-Laminat)",
+      "url": "https://www.bau-welt.de/innenausbau/bodenbelaege/laminat.html"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "renovieren.net: Laminat, Trittschall-Unterlage und Fußbodenheizung",
+      "url": "https://renovieren.net/allgemein/fussboden/laminat/laminat-nutzungsklassen-trittschall-und-verlegung-auf-fussbodenheizung/"
+    },
+    {
+      "art": "herstellerangabe",
+      "titel": "Herstellerangaben zu Feuchtraum- und Fußbodenheizungs-Eignung im Datenblatt des jeweiligen Laminats",
+      "url": "/collections/laminat"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Im Shop veröffentlichter Ratgeber Laminat verlegen",
+      "url": "/blogs/ratgeber-weitere-boeden/laminat-verlegen"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-09",
+    "grund": "Normen, Richtwerte und Sortiment aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Nutzungsklasse 21 bis 34, Abriebklasse AC, Stärke, Fasen, Unterlage und Fußbodenheizung: worauf es beim Laminat kaufen ankommt.",
+  "seo": {
+    "title": "Laminat kaufen: Nutzungsklasse, AC und Unterlage",
+    "description": "Laminat kaufen: Was Nutzungsklasse 21 bis 34 und Abriebklasse AC bedeuten, wie dick es sein sollte, welche Unterlage passt und wann Fußbodenheizung geht."
+  },
+  "metafields": {
+    "kurzantwort": "Beim Laminat kaufen zählen Nutzungsklasse und Abriebklasse, die Stärke, Unterlage und Dampfbremse auf Estrich. Für Wohnräume genügt meist Klasse 22 oder 23, für Flure Klasse 23. Feuchtraum und Fußbodenheizung gelten nur, wenn der Hersteller das ausdrücklich freigibt.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "laminat",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

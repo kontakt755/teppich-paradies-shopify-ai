@@ -49,7 +49,7 @@
 {%- if tk_anzahl > 1 -%}
   <div class="tp-ek__schritt tp-ek__kanten-schritt" data-schritt="kante" id="tp-ek-kanten">
     {% render 'tp-step-heading', number: tk_nummer, label: 'Kante' %}
-    <div class="tp-ek__kanten" role="list">
+    <div class="tp-ek__kanten">
       {%- assign tk_index = 0 -%}
       {%- for tk_art in tk_arten -%}
         {%- for tk_p in tk_gruppe -%}
@@ -153,7 +153,6 @@
           -%}
           <a
             class="tp-ek__kante{% if tk_aktiv %} is-aktiv{% endif %}"
-            role="listitem"
             href="{{ tk_p.url }}{% if tk_v %}?variant={{ tk_v.id }}{% endif %}#tp-ek-kanten"
             data-kante="{{ tk_index }}"
             data-kante-art="{{ tk_art }}"
@@ -262,9 +261,17 @@
                 {%- comment -%}
                   Aktionsabzug in der Kachel nur, wenn er eindeutig ist: keine eigene sichtbare
                   Einzelaktion (kein Doppelabzug) und kein Rollenzuschnitt (dessen Einheit steht
-                  ausserhalb der Aktion). Sonst zeigt die Kachel den vollen Preis.
+                  ausserhalb der Aktion). Sonst zeigt die Kachel den vollen Preis fuer das Material.
+                  Die Servicezeilen (Kettelung) sinken unabhaengig davon, sobald der Rabatt sie trifft:
+                  "aktion_service_promille" ist der Satz der Aktion dieses Teppichs, wenn sie die
+                  Servicezeilen trifft (sonst 0); der Konfigurator nimmt das Maximum mit dem
+                  zentralen Servicesatz der Seite, wie beim Endpreis.
                 {%- endcomment -%}
                 {%- liquid
+                  capture tk_laufend
+                    render 'tp-aktion-laufend', product: tk_p
+                  endcapture
+                  assign tk_laufend = tk_laufend | strip
                   assign tk_aktion = ''
                   if tk_p.metafields.custom.zuschnitt_von_rolle.value == blank
                     capture tk_eigen
@@ -272,13 +279,19 @@
                     endcapture
                     assign tk_eigen = tk_eigen | strip
                     if tk_eigen != 'ja'
-                      capture tk_aktion
-                        render 'tp-aktion-laufend', product: tk_p
-                      endcapture
-                      assign tk_aktion = tk_aktion | strip
+                      assign tk_aktion = tk_laufend
+                    endif
+                  endif
+                  assign tk_laufend_teile = tk_laufend | split: '|'
+                  assign tk_service_promille = 0
+                  if tk_laufend_teile[3] == 'ja'
+                    assign tk_service_promille = tk_laufend_teile[2] | plus: 0
+                    if tk_service_promille >= 1000
+                      assign tk_service_promille = 0
                     endif
                   endif
                 -%}
+                "aktion_service_promille": {{ tk_service_promille }},
                 "aktion": {{ tk_aktion | json }},
                 "max_l": {{ tk_ml | json }},
                 "zuschlag": {{ tk_p.metafields.service.formzuschlag.value | json }},

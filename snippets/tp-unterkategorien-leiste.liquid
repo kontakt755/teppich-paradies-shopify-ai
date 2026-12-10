@@ -1,5 +1,11 @@
 {%- doc -%}
-  Unterkategorien der aktuellen Kategorie als kompakte Leiste.
+  Unterkategorien der aktuellen Kategorie als aufklappbare Auswahl (Dropdown).
+
+  Seit 2026-12-10 (Benutzer): auf Handy, Tablet und PC dieselbe Auswahl zum
+  Aufklappen statt einer waagerecht wischbaren Leiste. Am PC liess sich die
+  Leiste bis 1024 px Fensterbreite nur per Wischen bewegen - mit der Maus ging
+  das nicht. <details>/<summary> funktioniert ohne JavaScript; das Skript
+  schliesst nur bei Klick daneben und mit Escape.
 
   Quelle ist das Hauptmenue (einzige Stelle, an der das Sortiment gegliedert
   wird): gesucht wird der Hauptpunkt, dessen Link oder einer seiner Unterlinks
@@ -10,13 +16,18 @@
   Findet sich kein passender Menuepunkt oder hat er keine Unterpunkte, wird
   nichts ausgegeben - keine leere Flaeche.
 
+  Zweite Ebene (Inhaber 2026-12-07, Teppiche > Teppich nach Mass > Vorwerk ...):
+  Zeigt ein Unterpunkt mit eigenen Unterpunkten auf die Kollektion, oder einer
+  dieser Unterpunkte, stehen dessen Unterpunkte in der Leiste - davor "Alle"
+  zurueck auf den Unterpunkt selbst. So hat Teppich nach Mass die Auswahl
+  Alle, Vorwerk, JAB Anstoetz, ... statt der Geschwister unter Teppiche.
+
   Genutzt von blocks/tp-unterkategorien.liquid und sections/hero_split.liquid.
 
   @param {object} collection_resource - Die aktuelle Kollektion
   @param {string} [menu] - Handle des Menues, Standard main-menu
   @param {string} [label] - Bezeichnung fuer Screenreader
   @param {string} [attributes] - Zusaetzliche Attribute fuer das nav-Element (Theme-Editor)
-  @param {boolean} [balance] - Am Desktop so viele Spalten waehlen, dass keine einzelne Kachel allein in der letzten Zeile steht (nur fuer die schmale Spalte im Kopfbereich)
 {%- enddoc -%}
 
 {%- liquid
@@ -38,6 +49,33 @@
     for tp_uk_link in tp_uk_menu.links
       if tp_uk_link.links.size > 0 and tp_uk_link.url == collection_resource.url
         assign tp_uk_parent = tp_uk_link
+        break
+      endif
+    endfor
+  endif
+  assign tp_uk_zweite = false
+  if tp_uk_parent == null and collection_resource != blank
+    for tp_uk_oben in tp_uk_menu.links
+      for tp_uk_mitte in tp_uk_oben.links
+        if tp_uk_mitte.links.size == 0 or tp_uk_mitte.url == '#'
+          continue
+        endif
+        if tp_uk_mitte.url == collection_resource.url
+          assign tp_uk_parent = tp_uk_mitte
+        else
+          for tp_uk_enkel in tp_uk_mitte.links
+            if tp_uk_enkel.url == collection_resource.url
+              assign tp_uk_parent = tp_uk_mitte
+              break
+            endif
+          endfor
+        endif
+        if tp_uk_parent
+          assign tp_uk_zweite = true
+          break
+        endif
+      endfor
+      if tp_uk_parent
         break
       endif
     endfor
@@ -94,12 +132,22 @@
 
 {%- if tp_uk_parent and tp_uk_parent.links.size > 0 -%}
   <nav
-    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten{% unless balance %} tp-uk--schmal{% endunless %}{% endif %}"
+    class="tp-uk{% if tp_uk_bildkarten %} tp-uk--bildkarten tp-uk--schmal{% endif %}"
     aria-label="{{ label | default: 'Unterkategorien' | escape }}"
     data-tp-uk
     {{ attributes }}
   >
+    {%- assign tp_uk_aktiv_titel = '' -%}
     {%- capture tp_uk_items -%}
+      {%- if tp_uk_zweite -%}
+        {%- assign tp_uk_alle_aktiv = false -%}
+        {%- if tp_uk_parent.url == collection_resource.url -%}{%- assign tp_uk_alle_aktiv = true -%}{%- assign tp_uk_aktiv_titel = 'Alle' -%}{%- endif -%}
+        <li>
+          <a class="tp-uk__pill{% if tp_uk_alle_aktiv %} tp-uk__pill--aktiv{% endif %}" href="{{ tp_uk_parent.url }}"{% if tp_uk_alle_aktiv %} aria-current="page"{% endif %}>
+            <span>Alle</span>
+          </a>
+        </li>
+      {%- endif -%}
       {%- for tp_uk_child in tp_uk_parent.links -%}
         {%- comment -%} Gruppen des Mega-Menues (Farbe, Raum, Rollenbreite - Link "#") sind keine Kategorie {%- endcomment -%}
         {%- if tp_uk_child.url == '#' -%}{%- continue -%}{%- endif -%}
@@ -109,6 +157,7 @@
         {%- assign tp_uk_current = false -%}
         {%- if tp_uk_child.url == collection_resource.url -%}
           {%- assign tp_uk_current = true -%}
+          {%- assign tp_uk_aktiv_titel = tp_uk_child.title -%}
         {%- endif -%}
         <li>
           <a
@@ -158,11 +207,7 @@
               {%- if tp_uk_image != blank -%}
                 <span class="tp-uk__media" aria-hidden="true">
                   {%- comment -%} Schmale Pille: Bild immer 32 px rund (CSS unten), 64 px reichen bis 2x Pixeldichte (Paket F) {%- endcomment -%}
-                  {%- if balance -%}
-                  {{ tp_uk_image | image_url: width: 288 | image_tag: widths: '96, 144, 216, 288', sizes: '(max-width: 1024px) 72px, 88px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
-                  {%- else -%}
-                  {{ tp_uk_image | image_url: width: 96 | image_tag: widths: '64, 96', sizes: '32px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
-                  {%- endif -%}
+                                    {{ tp_uk_image | image_url: width: 96 | image_tag: widths: '64, 96', sizes: '32px', loading: 'lazy', alt: '', class: 'tp-uk__image' }}
                 </span>
               {%- endif -%}
             {%- endif -%}
@@ -178,78 +223,126 @@
         </li>
       {%- endif -%}
     {%- endcapture -%}
-    {%- liquid
-      comment
-        Ein einzelnes Kind in der letzten Zeile (z. B. 9 Kacheln als 4+4+1) wirkt
-        verloren: dann 3 oder 5 Spalten waehlen, wenn das aufgeht.
-      endcomment
-      assign tp_uk_spalten = 0
-      if balance
-        assign tp_uk_n = tp_uk_items | split: '<li>' | size | minus: 1
-        assign tp_uk_spalten = 4
-        assign tp_uk_rest4 = tp_uk_n | modulo: 4
-        if tp_uk_rest4 == 1 and tp_uk_n > 4
-          assign tp_uk_rest3 = tp_uk_n | modulo: 3
-          assign tp_uk_rest5 = tp_uk_n | modulo: 5
-          if tp_uk_rest3 != 1
-            assign tp_uk_spalten = 3
-          elsif tp_uk_rest5 != 1
-            assign tp_uk_spalten = 5
-          endif
-        endif
-      endif
-    -%}
-    <ul class="tp-uk__list" role="list"{% if tp_uk_spalten > 0 %} style="--tp-uk-spalten: {{ tp_uk_spalten }}"{% endif %}>
-      {{- tp_uk_items -}}
-    </ul>
     {%- comment -%}
-      Pfeil als Wisch-Hinweis. Steht ausserhalb der scrollenden Liste, sonst
-      wuerde er mitwandern.
-
-      Er war zuerst als reine Deko gebaut - aria-hidden und tabindex="-1", mit
-      der Begruendung, die Links dahinter wuerden ohnehin vorgelesen. Der
-      SEO-/A11y-Check hat das zu Recht als BUTTON_NAME_MISSING gemeldet, auf
-      zehn Kategorieseiten: ein sichtbares, anklickbares Bedienelement ohne
-      zugaenglichen Namen. Wer per Sprachsteuerung oder Screenreader arbeitet,
-      sieht den Pfeil und kann ihn nicht ansprechen. Jetzt ein normaler Knopf
-      mit Namen; nur das Icon darin bleibt ausgeblendet.
+      Aufklappbare Auswahl. Geschlossen zeigt der Knopf die aktuelle
+      Unterkategorie; offen stehen alle als umbrechende Liste untereinander
+      bzw. nebeneinander - nie seitlich wischen.
     {%- endcomment -%}
-    <button type="button" class="tp-uk__weiter" data-tp-uk-weiter aria-label="Weitere Unterkategorien anzeigen">
-      <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-        <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </button>
+    <details class="tp-uk__dd" data-tp-uk-dd>
+      <summary class="tp-uk__knopf">
+        <span class="tp-uk__knopf-text">
+          <span class="tp-uk__knopf-label">{{ label | default: 'Unterkategorien' | escape }}:</span>
+          <span class="tp-uk__knopf-wert">{% if tp_uk_aktiv_titel != blank %}{{ tp_uk_aktiv_titel | escape }}{% else %}Bitte wählen{% endif %}</span>
+        </span>
+        <svg class="tp-uk__pfeil" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </summary>
+      <ul class="tp-uk__list" role="list">
+        {{- tp_uk_items -}}
+      </ul>
+    </details>
   </nav>
   <script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
 {%- endif -%}
 
 {% stylesheet %}
-  /* min-width: 0 und max-width: 100% - die nicht umbrechende Leiste darf
-     ihren Container (Raster- oder Flex-Spalte) nie breiter machen als den
-     Bildschirm. Ohne das zog sie die Spalte auf ihre volle Laenge und
-     schnitt den Text daneben ab. */
+  /* min-width: 0 und max-width: 100% - die Auswahl darf ihren Container
+     (Raster- oder Flex-Spalte) nie breiter machen als den Bildschirm. */
   .tp-uk {
     width: 100%;
     min-width: 0;
     max-width: 100%;
   }
 
+  /* Aufklappbare Auswahl (Benutzer 2026-12-10): auf allen Breiten gleich.
+     Geschlossen ein Knopf mit der aktuellen Unterkategorie, offen alle
+     Eintraege umbrechend - nichts muss seitlich gewischt werden. */
+  .tp-uk__dd {
+    max-width: 100%;
+  }
+
+  .tp-uk__knopf {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    max-width: 100%;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 0 14px 0 16px;
+    border: 1px solid var(--tp-line, #e6e0d8);
+    border-radius: 999px;
+    background: var(--tp-bg-2, #f6f2ec);
+    color: var(--tp-ink, #1d1a17);
+    font-size: var(--tp-fs-md);
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition: border-color 0.15s;
+  }
+
+  .tp-uk__knopf::-webkit-details-marker {
+    display: none;
+  }
+
+  .tp-uk__knopf::marker {
+    content: '';
+  }
+
+  .tp-uk__knopf:hover,
+  .tp-uk__dd[open] .tp-uk__knopf {
+    border-color: var(--tp-ink, #1d1a17);
+  }
+
+  .tp-uk__knopf:focus-visible {
+    outline: 2px solid var(--tp-ink, #1d1a17);
+    outline-offset: 2px;
+  }
+
+  .tp-uk__knopf-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tp-uk__knopf-label {
+    color: var(--tp-muted, #595959);
+    font-weight: 400;
+  }
+
+  .tp-uk__knopf-wert {
+    font-weight: 600;
+  }
+
+  .tp-uk__pfeil {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    transition: transform 0.15s;
+  }
+
+  .tp-uk__dd[open] .tp-uk__pfeil {
+    transform: rotate(180deg);
+  }
+
+  /* Offene Liste im Fluss (kein schwebendes Feld): sie schiebt den Inhalt
+     darunter nach unten und wird so nie von einem Elternteil mit
+     overflow: hidden abgeschnitten. */
   .tp-uk__list {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin: 0;
-    padding: 0;
+    margin: 10px 0 0;
+    padding: 12px;
     list-style: none;
     max-width: 100%;
-  }
-
-  /* Desktop im Kopfbereich: Breite auf die gewaehlte Spaltenzahl begrenzen
-     (Kachel 112 px + 8 px Abstand), damit die Zeilen gleichmaessig fuellen. */
-  @media screen and (min-width: 1025px) {
-    .tp-uk__list[style*='--tp-uk-spalten'] {
-      max-width: calc(var(--tp-uk-spalten) * 112px + (var(--tp-uk-spalten) - 1) * 8px);
-    }
+    border: 1px solid var(--tp-line, #e6e0d8);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
   }
 
   .tp-uk__pill {
@@ -261,7 +354,7 @@
     border-radius: 999px;
     background: var(--tp-bg-2, #f6f2ec);
     color: var(--tp-ink, #1d1a17);
-    font-size: var(--tp-fs-md);
+    font-size: var(--tp-fs-sm);
     font-weight: 500;
     line-height: 1.2;
     text-decoration: none;
@@ -284,130 +377,52 @@
     color: #fff;
   }
 
-  /* Der Wisch-Hinweis haengt am nav, nicht an der Liste: er soll beim Scrollen
-     stehen bleiben. position: relative traegt Verlauf und Pfeil. */
-  .tp-uk[data-tp-uk] {
-    position: relative;
-  }
+  /* Handy: eine Zeile je Eintrag, volle Breite - leicht zu treffen. */
+  @media screen and (max-width: 749px) {
+    .tp-uk__knopf {
+      display: flex;
+      width: 100%;
+      font-size: var(--tp-fs-sm);
+    }
 
-  .tp-uk__weiter {
-    display: none;
-  }
-
-  /* Bis einschliesslich Tablet eine waagerecht wischbare Zeile statt mehrerer
-     Zeilen. Die Grenze lag bei 749 px - auf dem Tablet brach die Leiste
-     deshalb um und sah aus wie abgeschnitten, ohne Hinweis, dass es weitergeht.
-     Sie bleibt innerhalb des Inhaltsrands, der erste Eintrag steht buendig
-     mit der Ueberschrift. */
-  @media screen and (max-width: 1024px) {
     .tp-uk__list {
+      flex-direction: column;
       flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
-      scroll-snap-type: x proximity;
-      padding-bottom: 2px;
-      /* -webkit-overflow-scrolling fuer aelteres iPad-Safari. */
-      -webkit-overflow-scrolling: touch;
-    }
-
-    .tp-uk__list::-webkit-scrollbar {
-      display: none;
-    }
-
-    .tp-uk__list > li {
-      flex: none;
-      scroll-snap-align: start;
-    }
-
-    /* Weicher Randverlauf statt harter Kante. Als Maske statt Farbverlauf,
-       weil die Leiste auf verschiedenen Hintergruenden sitzt (Kategorieseite
-       hell, hero_split abgesetzt) - eine Farbe waere dort jeweils falsch.
-       Die Maske liegt nur an, solange wirklich etwas ausserhalb steht;
-       data-* setzt tp-unterkategorien-leiste.js. */
-    .tp-uk[data-mehr-rechts='true'] .tp-uk__list {
-      mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent 100%);
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent 100%);
-    }
-
-    .tp-uk[data-mehr-links='true'][data-mehr-rechts='true'] .tp-uk__list {
-      mask-image: linear-gradient(to right, transparent 0, #000 40px, #000 calc(100% - 48px), transparent 100%);
-      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 40px, #000 calc(100% - 48px), transparent 100%);
-    }
-
-    .tp-uk[data-mehr-links='true']:not([data-mehr-rechts='true']) .tp-uk__list {
-      mask-image: linear-gradient(to right, transparent 0, #000 40px);
-      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 40px);
-    }
-
-    .tp-uk[data-mehr-rechts='true'] .tp-uk__weiter {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      position: absolute;
-      right: -2px;
-      top: 50%;
-      transform: translateY(-50%);
-      /* 44 px, nicht 32: der Pfeil ist ein echtes Bedienelement und wurde in
-         der Pruefung vom 2026-09-15 auf zehn Kategorieseiten als zu kleines
-         Trefferziel gemeldet. Apple und Material nennen 44 px, WCAG 2.5.8
-         mindestens 24. Er sitzt als Kreis ueber der Pillenzeile, die 36 px
-         hoch ist - die vier Pixel Ueberstand fallen nicht auf. */
-      width: 44px;
-      height: 44px;
-      padding: 0;
-      border: 1px solid var(--tp-line, #e6e0d8);
-      border-radius: 999px;
-      background: #fff;
-      color: var(--tp-ink, #1d1a17);
-      box-shadow: 0 1px 6px rgb(0 0 0 / 0.14);
-      cursor: pointer;
-    }
-
-    .tp-uk__weiter svg {
-      width: 18px;
-      height: 18px;
+      gap: 6px;
+      padding: 8px;
     }
 
     .tp-uk__pill {
-      min-height: var(--tp-knopf-h-klein, 44px);
-      padding: 0 14px;
-      font-size: var(--tp-fs-sm);
+      display: flex;
+      width: 100%;
+      white-space: normal;
     }
   }
 
-  /* Auf dem Telefon sind die Pillen kleiner - der Pfeil ebenso. */
-  /* Am Telefon war der Pfeil zuvor auf 28 px verkleinert - dort ist ein
-     ausreichendes Trefferziel am wichtigsten, nicht am unwichtigsten. Die
-     Verkleinerung ist deshalb ersatzlos entfallen; es bleibt bei 44 px. */
-
-  .tp-uk--bildkarten .tp-uk__pill {
-    display: flex;
-    flex-direction: column;
+  /* Typ-Kacheln bei Teppichboden: Pille mit rundem Bild links. */
+  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__pill {
+    flex-direction: row;
+    align-items: center;
     justify-content: flex-start;
-    gap: 7px;
-    width: 112px;
-    height: 100%;
-    min-height: 112px;
-    padding: 10px;
-    border-radius: 10px;
-    /* Stufe xs: die Kachel ist 112 px schmal, in 14 px brachen "Alle
-       Teppichboeden" und "Auch als Teppichfliesen" mitten im Wort um. */
-    font-size: var(--tp-fs-xs);
-    line-height: 1.3;
-    text-align: center;
-    white-space: normal;
-    /* Silbentrennung statt Bruch mitten im Wort ("Teppichbö|den"); lang="de" ist gesetzt */
-    hyphens: auto;
-    overflow-wrap: break-word;
+    gap: 6px;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 3px 12px 3px 3px;
+    border-radius: var(--tp-r-pille, 999px);
+    font-size: var(--tp-fs-sm);
+    line-height: 1.2;
+    text-align: left;
   }
 
   .tp-uk__media {
     display: block;
     flex: none;
-    width: 88px;
-    height: 66px;
     overflow: hidden;
-    border-radius: 7px;
+  }
+
+  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__media {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--tp-r-pille, 999px);
   }
 
   .tp-uk__image {
@@ -417,54 +432,7 @@
     object-fit: cover;
   }
 
-  @media screen and (max-width: 1024px) {
-    /* 108 px und kleiner Innenabstand: "Teppichboeden" und "Teppichfliesen" passen
-       in eine Zeile, Trennung nur noch von Hand (Designrichtung: kein "Teppichbö-den"). */
-    .tp-uk--bildkarten .tp-uk__pill {
-      width: 108px;
-      min-height: 108px;
-      padding: 10px 6px;
-      hyphens: manual;
-    }
-
-    .tp-uk--bildkarten .tp-uk__media {
-      width: 72px;
-      height: 54px;
-    }
-  }
-
-  /* Paket 4 (Shop Next Level), Runde 2: Typ-Kacheln der Kategorie auf allen Breiten als
-     schmale Pille mit rundem Bild links statt 108 bis 112 px hoher Kacheln (Handy: eine
-     Zeile statt 116 px Hoehe, Desktop: eine Reihe auch bei 1192 px Inhaltsbreite). Nicht
-     im Kopfbereich mit Spaltenzahl (balance), dort bleiben die Kacheln. */
-  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__pill {
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 6px;
-    width: auto;
-    height: auto;
-    min-height: var(--tp-knopf-h-klein, 44px);
-    padding: 3px 12px 3px 3px;
-    border-radius: var(--tp-r-pille, 999px);
-    font-size: var(--tp-fs-sm);
-    line-height: 1.2;
-    text-align: left;
-    white-space: nowrap;
-    hyphens: manual;
-  }
-
-  .tp-uk--bildkarten.tp-uk--schmal .tp-uk__media {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--tp-r-pille, 999px);
-  }
-
-  @media screen and (min-width: 750px) {
-    .tp-uk--bildkarten.tp-uk--schmal .tp-uk__list { gap: 6px; }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .tp-uk__list { scroll-behavior: auto; }
+    .tp-uk__pfeil { transition: none; }
   }
 {% endstylesheet %}

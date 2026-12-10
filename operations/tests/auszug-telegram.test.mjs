@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auszugAbholen, pruefeAuszug, leseOffset, BANK_EXPORT, MAX_BYTES } from '../lib/auszug-telegram.mjs';
+import { auszugAbholen, pruefeAuszug, leseOffset, BANK_EXPORT, MAX_BYTES, abholerHerzschlagPfad, LANG_WARTEN_SEK } from '../lib/auszug-telegram.mjs';
 import { sammelLauf } from '../scripts/zahlung-sammeldatei.mjs';
 
 // Alle Daten erfunden.
@@ -39,7 +39,7 @@ function fakeTelegram(updates, dateien) {
   };
   const gesendet = [];
   const senden = async m => { gesendet.push(m); };
-  return { holen, senden, aufrufe, gesendet, telegram: { ok: true, token: TOKEN, chatId: CHAT } };
+  return { holen, senden, aufrufe, gesendet, telegram: { ok: true, token: TOKEN, chatId: CHAT }, jetzt: () => new Date('2026-12-09T10:00:00Z') };
 }
 
 const dokument = (update_id, file_id, file_name, chat = CHAT) => ({ update_id, message: { message_id: update_id * 10, chat: { id: Number(chat) }, document: { file_id, file_name, file_size: 100 } } });
@@ -79,20 +79,22 @@ test('Auszug per Telegram: der Sammellauf nutzt den abgelegten Auszug', async ()
   assert.equal(e.auszugAktuell, true);
 });
 
-test('Auszug per Telegram: fremder Chat, Text und Foto werden uebergangen; eigener Freitext bekommt nur einen Hinweis', async () => {
+test('Auszug per Telegram: fremder Chat und Foto werden uebergangen; eigener Freitext wird als Frage eingereiht (Stufe P2)', async () => {
   const privat = privatOrdner();
   const f = fakeTelegram([
     dokument(1, 'a', 'Umsaetze.csv', '999'),
     { update_id: 2, message: { message_id: 20, chat: { id: Number(CHAT) }, text: 'hallo' } },
-    { update_id: 3, message: { message_id: 30, chat: { id: Number(CHAT) }, photo: [{ file_id: 'p' }] } },
+    // Fotos aus dem eigenen Chat nimmt seit 07.12.2026 sekretaer-dateien.mjs an (eigener Test); aus fremden Chats nie.
+    { update_id: 3, message: { message_id: 30, chat: { id: 999 }, photo: [{ file_id: 'p' }] } },
     { update_id: 4, edited_message: {} },
   ], { a: csv() });
   const r = await auszugAbholen({ privat, iban: EIGEN, ...f });
-  assert.deepEqual([r.angenommen, r.abgelehnt, r.uebergangen], [0, 0, 4]);
-  // Notizbuch (06.12.2026): eigener, nicht zuordenbarer Text bekommt einen Hinweis statt Stille; fremde Chats nie.
+  assert.deepEqual([r.angenommen, r.abgelehnt, r.uebergangen], [0, 0, 3]);
+  // Stufe P2 (07.12.2026): eigener, nicht zuordenbarer Text wird als Frage eingereiht und quittiert; fremde Chats nie.
   assert.equal(f.gesendet.length, 1);
   assert.equal(f.gesendet[0].chatId, CHAT);
-  assert.match(f.gesendet[0].text, /^Nicht zugeordnet\. Möglich: „Notiz: …“/);
+  assert.equal(f.gesendet[0].text, 'Ich schaue nach …');
+  assert.equal(r.fragen, 1);
   assert.ok(!f.aufrufe.some(u => /getFile|documents/.test(u)), 'fremde Datei nie geladen');
   assert.equal(fs.existsSync(path.join(privat, ...BANK_EXPORT)), false);
   assert.equal(leseOffset(privat), 5);
@@ -101,13 +103,13 @@ test('Auszug per Telegram: fremder Chat, Text und Foto werden uebergangen; eigen
 test('Auszug per Telegram: Ablehnungen mit Grund, ohne IBAN', async () => {
   const privat = privatOrdner();
   const f = fakeTelegram([
-    dokument(1, 'a', 'auszug.pdf'),
+    // PDFs und Fotos gehen seit 07.12.2026 an den Sekretaer (sekretaer-dateien.mjs), nicht mehr in die Ablehnung.
     dokument(2, 'b', 'anderes-konto.csv'),
     dokument(3, 'c', 'kaputt.csv'),
-  ], { a: csv(), b: csv(FREMD), c: Buffer.from('irgendwas;ohne;kopf\n1;2;3\n') });
+  ], { b: csv(FREMD), c: Buffer.from('irgendwas;ohne;kopf\n1;2;3\n') });
   const r = await auszugAbholen({ privat, iban: EIGEN, ...f });
-  assert.equal(r.abgelehnt, 3);
-  assert.deepEqual(f.gesendet.map(m => m.text.split(':')[1].split('.')[0].trim()), ['keine CSV-Datei', 'nicht das Geschäftskonto', 'nicht als Commerzbank-Export lesbar']);
+  assert.equal(r.abgelehnt, 2);
+  assert.deepEqual(f.gesendet.map(m => m.text.split(':')[1].split('.')[0].trim()), ['nicht das Geschäftskonto', 'nicht als Commerzbank-Export lesbar']);
   assert.ok(f.gesendet.every(m => !m.text.includes(FREMD) && !m.text.includes(EIGEN)));
   assert.equal(fs.existsSync(path.join(privat, ...BANK_EXPORT)), false);
 });
@@ -233,4 +235,58 @@ test('Telegram: zwei lange Vorschauen werden an Absatzgrenzen geteilt, nichts ge
     assert.match(alles, new RegExp(`Zum Bestellen: „B${nr} ja“\\.`), `Hinweis zu B${nr} fehlt`);
     assert.match(alles, new RegExp(`Absatz 39 zu B${nr} `), `Ende von B${nr} fehlt`);
   }
+});
+
+test('Dauerbetrieb: Long Polling mit Wartezeit, Lebenszeichen nach jedem Abruf, Nebentakte nur auf Wunsch', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([], {});
+  const koerper = [];
+  const holen = async (url, opt = {}) => { if (url.endsWith('/getUpdates')) koerper.push(JSON.parse(opt.body)); return f.holen(url, opt); };
+  let lern = 0;
+  let neu = 0;
+  const takte = { lernTakt: async () => { lern += 1; return {}; }, neuTakt: async () => { neu += 1; return {}; } };
+  const jetzt = () => new Date('2026-12-08T10:00:00Z');
+  await auszugAbholen({ privat, iban: EIGEN, ...f, holen, jetzt, warten: LANG_WARTEN_SEK, nebentakte: false, bestell: null, ...takte });
+  assert.equal(koerper[0].timeout, LANG_WARTEN_SEK, 'Telegram haelt die Anfrage offen');
+  assert.equal(JSON.parse(fs.readFileSync(abholerHerzschlagPfad(privat), 'utf8')).zeit, '2026-12-08T10:00:00.000Z');
+  assert.equal((fs.statSync(abholerHerzschlagPfad(privat)).mode & 0o777).toString(8), '600');
+  assert.equal(lern + neu, 0, 'ohne Nebentakt keine Filter/Neuerungen');
+  await auszugAbholen({ privat, iban: EIGEN, ...f, holen, jetzt, warten: LANG_WARTEN_SEK, nebentakte: true, bestell: null, ...takte });
+  assert.equal(lern, 1);
+  assert.equal(neu, 1);
+  // Einzelaufruf wie bisher: kein Warten.
+  await auszugAbholen({ privat, iban: EIGEN, ...f, holen, bestell: null, ...takte });
+  assert.equal(koerper.at(-1).timeout, 0);
+});
+
+test('Dauerbetrieb: Bestell-Ergebnisse kommen auch ohne Nebentakt sofort', async () => {
+  const privat = privatOrdner();
+  const f = fakeTelegram([], {});
+  let n = 0;
+  const ba = { rueckmeldungen: () => { n += 1; return [{ am: '2026-12-08T10:00:00Z', art: 'bestellt', text: 'B3 bestellt' }]; } };
+  fs.mkdirSync(path.join(privat, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'bestell-rueckmeldung-cursor.json'), JSON.stringify({ bis: '2026-12-08T09:00:00Z' }));
+  const r = await auszugAbholen({ privat, iban: EIGEN, ...f, bestell: ba, warten: LANG_WARTEN_SEK, nebentakte: false });
+  assert.equal(n, 1);
+  assert.equal(r.bestellErgebnisse, 1);
+  assert.match(f.gesendet[0].text, /B3 bestellt/);
+});
+
+test('Telegram-Fehler 409 (zweiter Abholer) traegt den Status fuer den Dauerbetrieb', async () => {
+  const privat = privatOrdner();
+  const holen = async () => ({ ok: false, status: 409, json: async () => ({ ok: false, description: 'Conflict: terminated by other getUpdates request' }) });
+  await assert.rejects(auszugAbholen({ privat, iban: EIGEN, holen, telegram: { ok: true, token: TOKEN, chatId: CHAT }, bestell: null }), e => e.status === 409 && !String(e.message).includes(TOKEN));
+});
+
+test('Lebenszeichen nur nach erfolgreicher Verarbeitung: haengt eine Nachricht (getFile-Fehler), bleibt es aus (Codex-Review #2817)', async () => {
+  const privat = privatOrdner();
+  const updates = [{ update_id: 7, message: { message_id: 70, chat: { id: Number(CHAT) }, voice: { file_id: 'v', file_size: 10 } } }];
+  const holen = async (url, opt = {}) => {
+    if (url.endsWith('/getUpdates')) return { ok: true, status: 200, json: async () => ({ ok: true, result: updates }) };
+    if (url.endsWith('/getFile')) return { ok: false, status: 500, json: async () => ({ ok: false, description: 'kaputt' }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
+  };
+  await assert.rejects(auszugAbholen({ privat, iban: EIGEN, holen, senden: async () => {}, telegram: { ok: true, token: TOKEN, chatId: CHAT }, bestell: null, warten: LANG_WARTEN_SEK, nebentakte: false }));
+  assert.equal(fs.existsSync(abholerHerzschlagPfad(privat)), false);
+  assert.equal(leseOffset(privat), 0, 'Offset bleibt stehen, die Nachricht wird erneut versucht');
 });

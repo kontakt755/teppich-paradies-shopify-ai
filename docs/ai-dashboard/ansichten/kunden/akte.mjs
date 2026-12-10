@@ -16,6 +16,8 @@ import { ensureKundenFaelle, fallKarte } from './faelle.mjs';
 import { ORG_STATUS_LABEL } from '../organisation/gemeinsam.mjs';
 import { zeitleisteBlock, kontaktKnoepfe } from './zeitleiste.mjs';
 import { suchwert } from '../../lib/suchverweis.mjs';
+import { eindeutigerBestellKunde } from '../../lib/bestellnummer-direkt.mjs';
+import { kundenLinkWert } from '../../lib/kunden-linkwert.mjs';
 
 // Voreinstellung "in Arbeit" (Inhabervorgabe) - die Liste ist beim Oeffnen
 // sofort da, ohne Suchtext getippt zu haben.
@@ -54,37 +56,86 @@ function kundenFortschrittBadge(f) {
   return ` <span class="badge ${klasse}">${f.fertig ? 'Fertig' : esc(f.text)}</span>`;
 }
 
-function kundenTrefferZeile(k) {
+// So viele Bestellnummern stehen direkt an der Zeile; der Rest als "+N" (die Akte zeigt alle).
+const NUMMERN_SICHTBAR = 5;
+const nurZiffern = v => String(v || '').replace(/\D/g, '');
+
+/** Bestellnummern des Kunden: offene normal, erledigte mit Haken; eine zur Suche passende hervorgehoben. */
+function bestellnummernZeile(k, q) {
+  const liste = k.bestellungen || [];
+  if (!liste.length) return '';
+  const such = nurZiffern(q);
+  const passt = b => such.length >= 3 && nurZiffern(b.name) === such;
+  // Der Treffer rutscht nach vorn, damit er nie hinter "+N" verschwindet.
+  const sortiert = [...liste.filter(passt), ...liste.filter(b => !passt(b))];
+  const sichtbar = sortiert.slice(0, NUMMERN_SICHTBAR);
+  const rest = sortiert.length - sichtbar.length;
+  return `<div class="kunden-nummern">${sichtbar.map(b => `<span class="kunden-nr${b.offen ? '' : ' erledigt'}${passt(b) ? ' treffer' : ''}" title="${b.offen ? 'offen' : 'erledigt'}">${esc(b.name)}${b.offen ? '' : ' ✓'}</span>`).join('')}${rest > 0 ? `<span class="small muted">+${rest} weitere</span>` : ''}</div>`;
+}
+
+/** Der dringendste naechste Schritt (vom Server, ueber alle Bestellungen) - nur bei Kunden in Arbeit. */
+function naechsterSchrittZeile(k) {
+  const n = k.naechsterSchritt;
+  if (!n?.text || k.fortschritt?.fertig) return '';
+  const dringend = n.stufe === 'problem' || n.stufe === 'nachhaken';
+  return `<div class="small${dringend ? ' kunden-schritt-dringend' : ''}">Als Nächstes: ${esc(n.text)}${n.orderName && (k.bestellungen || []).length > 1 ? ` <span class="muted">(${esc(n.orderName)})</span>` : ''}</div>`;
+}
+
+function kundenTrefferZeile(k, q = '') {
   const fertig = k.fortschritt?.fertig;
   return `<div class="row kunden-zeile${fertig ? ' fertig' : ''}" data-kunden-open="${esc(k.key)}" tabindex="0" role="button" aria-label="${esc(k.name)}">
     <div>
       <div class="t">${esc(k.name)}${k.ort ? ` <span class="small muted">· ${esc(k.ort)}</span>` : ''}${k.nurTestbestellungen ? ' <span class="badge plain">nur Testbestellungen</span>' : ''}${k.nurStammdaten ? ' <span class="badge plain">aus Shopify, keine Bestellung hier</span>' : kundenFortschrittBadge(k.fortschritt)}</div>
       <div class="m">${k.email && k.email !== '–' ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : '<span class="small muted">keine E-Mail</span>'} · ${telLink(k.telefon)}${k.telefonQuelle === 'lieferadresse' ? ' <span class="small muted">(aus der Lieferadresse)</span>' : ''}</div>
+      ${bestellnummernZeile(k, q)}
+      ${naechsterSchrittZeile(k)}
       ${k.trefferNummer ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(k.trefferNummer.art)} ${esc(k.trefferNummer.nummer)} (${esc(k.trefferNummer.bestellung)})</div>` : ''}
       ${k.trefferProdukt ? `<div class="small muted">bestellt: ${esc(k.trefferProdukt.titel)}${k.trefferProdukt.farbe ? ` · ${esc(k.trefferProdukt.farbe)}` : ''}${k.trefferProdukt.bestellung ? ` (${esc(k.trefferProdukt.bestellung)})` : ''}</div>` : ''}
     </div>
     <div class="r">
       <div class="small">${plural(k.anzahlBestellungen, 'Bestellung', 'Bestellungen')} · ${geldText({ betrag: k.gesamtumsatz, waehrung: k.waehrung })}</div>
-      <div class="small muted">${k.nurStammdaten && !k.letzteBestellung ? 'noch keine Bestellung' : `letzte: ${k.letzteBestellungName ? `${esc(k.letzteBestellungName)} · ` : ''}${fmtDate(k.letzteBestellung)}`}</div>
+      <div class="small muted">${k.nurStammdaten && !k.letzteBestellung ? 'noch keine Bestellung' : `letzte am ${fmtDate(k.letzteBestellung)}`}</div>
     </div>
   </div>`;
+}
+
+/**
+ * Eindeutige Bestellnummer gesucht ("1120") -> gleich die Akte oeffnen. Je Suchwort nur einmal:
+ * wer mit "Zurueck" zur Liste kommt, bleibt dort. Nur auf die Antwort zu genau diesem Suchwort.
+ */
+function direktOeffnen(q, filter, d) {
+  const such = q.trim();
+  if (kunden.loadingSuche || kunden.sucheKey !== `${such}::${filter}` || kunden.direktGeoeffnet === such) return;
+  const key = eindeutigerBestellKunde(such, d.treffer);
+  if (!key) return;
+  kunden.direktGeoeffnet = such;
+  const p = new URLSearchParams({ kunde: kundenLinkWert(key), kq: such });
+  setTimeout(() => { if (state.route.view === 'kunden') location.hash = `#/kunden?${p}`; }, 0);
 }
 
 export function viewKundenSuche() {
   const q = suchwert(state.route.params, 'kq');
   const filterRaw = state.route.params.get('kf') || '';
-  const filter = Object.hasOwn(KUNDEN_FILTER_LABEL, filterRaw) ? filterRaw : KUNDEN_FILTER_STANDARD;
+  // Wer etwas eintippt (Name, Bestellnummer …), sucht in ALLEN Kunden - auch fertigen (Inhaber 07.12.2026:
+  // "#1120 findet nichts"). Die Voreinstellung "In Arbeit" gilt nur fuer die Liste ohne Suchtext;
+  // ein ausdruecklich gewaehlter Filter bleibt.
+  const sucht = q.trim().length >= 2;
+  const standard = sucht ? 'alle' : KUNDEN_FILTER_STANDARD;
+  const filter = Object.hasOwn(KUNDEN_FILTER_LABEL, filterRaw) ? filterRaw : standard;
   ensureKundenSuche(q, filter);
   const toolbar = `<div class="toolbar search-hero"><input type="search" placeholder="Name, E-Mail, Telefon, Bestellnummer, Produkt, Straße/Ort oder PLZ … (Liste filtert waehrend des Tippens)" value="${esc(q)}" data-param="kq" aria-label="Kunden durchsuchen" autofocus></div>`;
-  const chips = `<div class="chips" style="margin:8px 0">
-    ${Object.entries(KUNDEN_FILTER_LABEL).map(([k, l]) => `<button type="button" class="chip" data-param="kf" data-value="${k === KUNDEN_FILTER_STANDARD ? '' : k}" aria-pressed="${filter === k}">${esc(l)}</button>`).join('')}
-  </div>`;
   const d = kunden.suche;
+  // Zahlen nur zur Antwort fuer genau dieses Suchwort - sonst stuenden waehrend des Tippens alte Zahlen da.
+  const zahlen = d?.zahlen && !kunden.loadingSuche && kunden.sucheKey?.startsWith(`${q.trim()}::`) ? d.zahlen : null;
+  const chips = `<div class="chips" style="margin:8px 0">
+    ${Object.entries(KUNDEN_FILTER_LABEL).map(([k, l]) => `<button type="button" class="chip" data-param="kf" data-value="${k === standard ? '' : k}" aria-pressed="${filter === k}">${esc(l)}${zahlen && Number.isFinite(zahlen[k]) ? ` <span class="chip-zahl">${zahlen[k]}</span>` : ''}</button>`).join('')}
+  </div>`;
   if (!d && kunden.loadingSuche) return toolbar + chips + `<div class="empty">Lade Kunden …</div>`;
   if (!d || !d.verfuegbar) return toolbar + chips + emptyState('Keine Kundendaten verfügbar.', d?.hinweis || 'Bestellübersicht noch nicht exportiert.');
+  direktOeffnen(q, filter, d);
   return toolbar + chips + `
-    <p class="small muted" style="margin:-4px 0 10px">${d.treffer.length} Kunde${d.treffer.length === 1 ? '' : 'n'}</p>
-    <div class="rows">${d.treffer.length ? d.treffer.map(kundenTrefferZeile).join('') : emptyState('Keine Treffer.', 'Begriff oder Filter anpassen.')}</div>`;
+    <p class="small muted" style="margin:-4px 0 10px">${d.treffer.length} Kunde${d.treffer.length === 1 ? '' : 'n'}${sucht && filter === 'alle' ? ' · Suche in allen Kunden, fertige sind blass mit „Fertig“ markiert' : ''}</p>
+    <div class="rows">${d.treffer.length ? d.treffer.map(k => kundenTrefferZeile(k, q)).join('') : emptyState('Keine Treffer.', 'Begriff oder Filter anpassen.')}</div>`;
 }
 
 function adresseHtml(a, titel) {

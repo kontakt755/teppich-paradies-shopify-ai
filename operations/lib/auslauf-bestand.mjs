@@ -49,6 +49,7 @@ export function beobachteProdukte(bestand, varianten = []) {
     const treffer = trefferFuer(bestand, v);
     p.varianten++;
     if (!treffer) p.fehlend.push(v.sku);
+    else if (treffer.verfuegbar === null) p.unbekannt = true; // Menge unbekannt (#2774): Zaehler anhalten, nicht zuruecksetzen
     else if (treffer.verfuegbar > 0) p.verfuegbar = true;
     produkte.set(v.handle, p);
   }
@@ -68,7 +69,8 @@ export function fortschreibeVerlauf(vorher, beobachtung = [], jetzt = new Date()
     const a = alt?.produkte?.[p.handle];
     produkte[p.handle] = {
       varianten: p.varianten,
-      seit: p.verfuegbar ? null : (a?.seit || zeit),
+      // Unbekannte Menge (leere Zelle beim Lieferanten): weder starten noch zuruecksetzen.
+      seit: p.verfuegbar ? null : p.unbekannt ? (a?.seit || null) : (a?.seit || zeit),
       fehlend: Object.fromEntries([...p.fehlend].sort().map((sku) => [sku, a?.fehlend?.[sku] || zeit])),
     };
   }

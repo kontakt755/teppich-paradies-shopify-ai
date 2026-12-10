@@ -755,8 +755,10 @@ export function einkaufKlickStatus(e) {
     const ds = afBtn.dataset;
     const pos = { orderId: ds.afOrder, lineItemId: ds.afItem, orderName: ds.afName || '', titel: anzeigeWert(ds.afTitel || ''), farbe: ds.afFarbe || '' };
     const status = afBtn.dataset.afStatus;
-    if (status === 'bestellt') openAuftragsstatusDialog(pos, status);
-    else setzeAuftragsstatus(pos, status);
+    if (status === 'bestellt') { openAuftragsstatusDialog(pos, status); return true; }
+    if (afBtn.disabled) return true;
+    afBtn.disabled = true;   // gegen den Doppelklick ("Erledigt" bucht in Shopify) - danach wird ohnehin neu gezeichnet
+    setzeAuftragsstatus(pos, status).then(ok => { if (!ok) afBtn.disabled = false; });
     return true;
   }
   return false;

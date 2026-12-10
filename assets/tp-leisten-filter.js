@@ -75,6 +75,23 @@
     return true;
   }
 
+  // Fokus ueber das Neuzeichnen retten: Lag er im ersetzten Bereich, dasselbe
+  // Ziel (id, Link oder Feld) im neuen Bereich fokussieren statt an den Seitenanfang.
+  function fokusSchluessel(alt) {
+    var a = document.activeElement;
+    if (!a || !alt.contains(a) || !window.CSS || !CSS.escape) return null;
+    if (a.id) return '#' + CSS.escape(a.id);
+    var href = a.getAttribute('href');
+    if (href) return 'a[href="' + CSS.escape(href) + '"]';
+    if (a.name) return '[name="' + CSS.escape(a.name) + '"]' + (a.value ? '[value="' + CSS.escape(a.value) + '"]' : '');
+    return null;
+  }
+  function fokusWieder(neu, schluessel) {
+    if (!schluessel) return;
+    var z = neu.querySelector(schluessel);
+    if (z) z.focus({ preventScroll: true });
+  }
+
   async function refresh() {
     if (migrateHash() || normalizeLegacyHeight()) return;
     var element = root();
@@ -92,7 +109,9 @@
       if (current !== version) return;
       var replacement = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-tp-leisten]');
       if (!replacement) throw new Error('Leistenauswahl fehlt in der Serverantwort');
+      var fokus = fokusSchluessel(element);
       element.replaceWith(replacement);
+      fokusWieder(replacement, fokus);
       normalizeLegacyHeight();
     } catch (error) {
       if (error.name === 'AbortError') return;

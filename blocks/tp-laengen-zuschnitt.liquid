@@ -163,7 +163,7 @@
         <label class="tp-ek__mass" data-laenge-feld>
           <span class="tp-ek__mass-label">{{ block.settings.label_laenge | escape }}</span>
           <span class="tp-ek__eingabe">
-            <input type="number" inputmode="numeric" min="{{ tp_lz_min }}" max="{{ tp_lz_max }}" step="1" placeholder="100" data-laenge>
+            <input type="number" inputmode="numeric" min="{{ tp_lz_min }}" max="{{ tp_lz_max }}" step="1" placeholder="100" aria-describedby="tp-lz-fehler-{{ tp_lz_id }}" data-laenge>
             <span>cm</span>
           </span>
         </label>
@@ -171,13 +171,13 @@
         <label class="tp-ek__mass">
           <span class="tp-ek__mass-label">Anzahl</span>
           <span class="tp-ek__eingabe">
-            <input type="number" inputmode="numeric" min="1" max="{{ tp_lz_max_stueck }}" step="1" value="1" data-anzahl>
+            <input type="number" inputmode="numeric" min="1" max="{{ tp_lz_max_stueck }}" step="1" value="1" aria-describedby="tp-lz-fehler-{{ tp_lz_id }}" data-anzahl>
             <span>Stück</span>
           </span>
         </label>
       </div>
       {%- comment -%} Die Meldung steht direkt unter den Feldern, vor den Grenzen (wie im Einfass-Konfigurator). {%- endcomment -%}
-      <p class="tp-ek__fehler" role="alert" data-fehler hidden></p>
+      <p class="tp-ek__fehler" id="tp-lz-fehler-{{ tp_lz_id }}" role="alert" data-fehler hidden></p>
       <p class="tp-ek__grenzen" data-grenzen data-messhilfe="{{ block.settings.messhilfe | escape }}">Zentimetergenau von {{ tp_lz_min }} bis {{ tp_lz_max }} cm je {% if tp_lz_laeufer %}Läufer{% else %}Stück{% endif %}.{% if block.settings.messhilfe != blank %} {{ block.settings.messhilfe | escape }}{% endif %}</p>
     </div>
 

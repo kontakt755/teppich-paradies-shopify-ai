@@ -1,0 +1,24 @@
+{% doc %}
+  Ziel-URL einer Produktkarte (Kartenflaeche, Bild, Titel).
+
+  Zeigt die Karte die Variante, die auch die Produktseite ohne Parameter
+  vorwaehlt (erste verfuegbare, sonst erste), ist das Ziel die saubere
+  Produktadresse - sonst crawlt Google tausende ?variant=-Adressen
+  (Theme-Audit 2026-12-07, B2). Zeigt die Karte bewusst eine andere Farbe
+  (Suchfarbe, Farbfilter, Raumfarbe, Kettelbild, geklickter Farbpunkt),
+  bleibt der Varianten-Link, damit die Produktseite dieselbe Farbe oeffnet.
+
+  @param {product} product - Produkt der Karte
+  @param {variant} [variant] - Variante, die die Karte zeigt
+{% enddoc %}
+{%- liquid
+  assign tp_kl_standard = product.first_available_variant
+  if tp_kl_standard == blank
+    assign tp_kl_standard = product.variants.first
+  endif
+  if variant == blank or variant.id == tp_kl_standard.id
+    echo product.url
+  else
+    echo variant.url
+  endif
+-%}

@@ -58,12 +58,17 @@ export function erkenneFaelligkeit(text, jetzt = new Date()) {
   const t = nurText(text);
   const tag = (versatz) => alsTag(new Date(jetzt.getTime() + versatz * 86400000));
 
-  const datum = t.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{2,4})?\b/);
+  // "12.12." ohne Jahr: nach dem Schlusspunkt steht keine Wortgrenze, deshalb (?!\d) statt \b.
+  const datum = t.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?!\d)/);
   if (datum) {
     const [, d, m, j] = datum;
     const jahr = j ? (j.length === 2 ? 2000 + Number(j) : Number(j)) : jetzt.getFullYear();
-    const iso = `${jahr}-${String(Number(m)).padStart(2, '0')}-${String(Number(d)).padStart(2, '0')}`;
-    return { faellig: iso, grund: 'Datum im Text' };
+    const x = new Date(jahr, Number(m) - 1, Number(d));
+    // 31.02. ist kein Tag; ohne Jahr meint ein schon vergangener Tag das naechste Jahr (wie notizbuch.mjs).
+    if (x.getMonth() === Number(m) - 1 && x.getDate() === Number(d)) {
+      if (!j && alsTag(x) < tag(0)) x.setFullYear(jahr + 1);
+      return { faellig: alsTag(x), grund: 'Datum im Text' };
+    }
   }
   if (/\b(heute|sofort|jetzt)\b/.test(t)) return { faellig: tag(0), grund: '„heute"' };
   if (/\bmorgen\b/.test(t)) return { faellig: tag(1), grund: '„morgen"' };

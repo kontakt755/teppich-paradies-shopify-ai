@@ -288,8 +288,8 @@
     return sp.toString();
   }
 
-  // Weitere Mass-Kollektionen (JAB, Vorwerk; Inhaber 2026-12-06: "ganz wichtig"): sie stehen
-  // wegen des Renderlimits nicht in teppich-nach-mass, gehoeren aber in dieselbe Liste.
+  // Weitere Datenquellen: seit 2026-12-07 die Seiten 2 ff. derselben Kollektion (JAB und
+  // Vorwerk stehen jetzt in teppich-nach-mass, zusammen mehr als 250 Teppiche).
   // data-tp-rechner-zusatz traegt ihre Datenadressen (dieselbe Ansicht teppiche-rechner),
   // durch Komma getrennt. Faellt eine aus, rechnet die Liste ohne sie weiter.
   function zusatzQuellen(datenEl) {
@@ -314,7 +314,8 @@
       if (!text) return;
       var z;
       try { z = datenLesen(text); } catch (e) { return; }
-      gesamt += Number(z.gesamt) || 0;
+      // Seiten derselben Kollektion tragen dieselbe Gesamtzahl: nicht addieren.
+      gesamt = Math.max(gesamt, Number(z.gesamt) || 0);
       z.teppiche.forEach(function (t) {
         if (!t || ids[t.id]) return;
         ids[t.id] = true;
@@ -379,6 +380,24 @@
     function fehlerZeigen(text) {
       fehler.textContent = text || '';
       fehler.hidden = !text;
+    }
+
+    // Fehler am Feld: das Massepaar mit dem Fehler markieren, auf die Fehlerzeile
+    // verweisen und den Fokus dorthin setzen (Vorlage Einfass-Konfigurator).
+    var markiert = [];
+    function felderMarkieren(felder) {
+      markiert.forEach(function (f) {
+        f.removeAttribute('aria-invalid');
+        if (f.getAttribute('aria-describedby') === fehler.id) f.removeAttribute('aria-describedby');
+      });
+      markiert = (felder || []).filter(Boolean);
+      if (!markiert.length) return;
+      if (!fehler.id) fehler.id = 'tp-rechner-fehler-' + Math.random().toString(36).slice(2, 8);
+      markiert.forEach(function (f) {
+        f.setAttribute('aria-invalid', 'true');
+        if (!f.getAttribute('aria-describedby')) f.setAttribute('aria-describedby', fehler.id);
+      });
+      markiert[0].focus();
     }
 
     function ergebnisVerbergen() {
@@ -486,7 +505,7 @@
     // Alle Masse lesen: erstes Mass wie bisher, weitere nur, wenn eine Seite ausgefuellt ist.
     function masseLesen() {
       var erstes = massPruefen(inW, inL);
-      if (erstes.fehler) return { fehler: erstes.fehler };
+      if (erstes.fehler) return { fehler: erstes.fehler, felder: [inW, inL] };
       var masse = [{ w: erstes.w, l: erstes.l }];
       var hinweise = erstes.hinweis ? [erstes.hinweis] : [];
       var dezimal = erstes.dezimal;
@@ -496,7 +515,7 @@
         var zl = zeilen[i].querySelector('[data-tp-zusatz-laenge]');
         if (!String(zb.value || '').trim() && !String(zl.value || '').trim()) continue;
         var m = massPruefen(zb, zl);
-        if (m.fehler) return { fehler: 'Maß ' + (i + 2) + ': ' + m.fehler };
+        if (m.fehler) return { fehler: 'Maß ' + (i + 2) + ': ' + m.fehler, felder: [zb, zl] };
         if (m.dezimal) { zb.value = String(m.w); zl.value = String(m.l); }
         if (m.hinweis) hinweise.push(m.hinweis);
         masse.push({ w: m.w, l: m.l });
@@ -627,11 +646,11 @@
 
     // Mit Filter (Leiste oder Farbrichtung) kommen die Daten gefiltert von Shopify
     // (dieselbe Ansicht mit ?filter.…), sonst gilt der schon geladene Bestand.
-    // Zusatzquellen (JAB, Vorwerk) nur mit der Farbe der Schnellauswahl: die Filter der
-    // Leiste gehoeren zu dieser Kollektion und gaelten dort nicht sicher.
+    // Zusatzquellen sind seit 2026-12-07 weitere Seiten derselben Kollektion, die
+    // Filter gelten dort also genauso.
     function holen(filter) {
       if (!cache[filter]) {
-        var zusatz = hatSeitenFilter(window.location.search) ? [] : zusatzQuellen(datenEl);
+        var zusatz = zusatzQuellen(datenEl);
         cache[filter] = Promise.all([textHolen(mitFilter(quelle, filter)), zusatzHolen(zusatz, filter)])
           .then(function (texte) { return zusammenfuehren(datenLesen(texte[0]), texte[1]).teppiche.filter(Boolean); })
           .catch(function (e) { delete cache[filter]; throw e; });
@@ -665,6 +684,7 @@
       e.preventDefault();
       var gelesen = masseLesen();
       fehlerZeigen(gelesen.fehler);
+      felderMarkieren(gelesen.fehler ? gelesen.felder : null);
       if (gelesen.fehler) {
         // Das alte Ergebnis nicht neben der Fehlermeldung stehen lassen: es nannte
         // weiter das vorige Mass (Rundgang 2026-10-26). Das Raster kommt zurueck.
@@ -784,11 +804,10 @@
     var wartet = !!abgeschickt;
     function frueh(e) { e.preventDefault(); wartet = true; }
     if (form) form.addEventListener('submit', frueh);
-    var seite = new URL(window.location.href).searchParams.get('page');
-    if (seite) quelle += (quelle.indexOf('?') < 0 ? '?' : '&') + 'page=' + encodeURIComponent(seite);
-    // Zusatzquellen nur ohne Filter der Leiste (siehe holen in init) und ohne ?page=
-    // (sonst greift der Ruecksprung alter ?page=2-Links in init nicht mehr).
-    var zusatz = (seite || hatSeitenFilter(window.location.search)) ? [] : zusatzQuellen(datenEl);
+    // Seit 2026-12-07 zeigt die Seite ein normales Raster mit 24 Teppichen je Seite
+    // (?page=2 ist dort eine echte Seite). Die Rechnerdaten lesen deshalb immer ab
+    // Seite 1 ihrer eigenen 250er-Bloecke; die weiteren Bloecke sind die Zusatzquellen.
+    var zusatz = zusatzQuellen(datenEl);
     Promise.all([textHolen(quelle), zusatzHolen(zusatz, '')])
       .then(function (texte) {
         var text = texte[0];

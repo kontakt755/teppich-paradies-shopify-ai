@@ -1,0 +1,41 @@
+/* Handy-Dropdown (Benutzer 2026-12-10): Am Handy klappt eine Auswahl zu einem
+   Knopf zusammen, damit die Seite kurz bleibt; am PC bleibt sie offen sichtbar.
+   Zugeklappt wird nur, wenn das Skript laeuft (Klasse tp-mdd--js) - ohne
+   JavaScript bleibt die Liste offen und bedienbar. Skript:
+   assets/tp-unterkategorien-leiste.js. */
+.tp-mdd__knopf { display: none; }
+
+@media screen and (max-width: 749px) {
+  .tp-mdd__knopf {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    padding: 0 14px 0 16px;
+    border: 1px solid var(--tp-line, #e6e0d8);
+    border-radius: var(--tp-r-pille, 999px);
+    background: var(--tp-bg-2, #f6f2ec);
+    color: var(--tp-ink, #1d1a17);
+    font: inherit;
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tp-mdd__knopf:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+  .tp-mdd.is-offen .tp-mdd__knopf { border-color: var(--tp-ink, #1d1a17); }
+  .tp-mdd__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tp-mdd__label { color: var(--tp-muted, #595959); font-weight: 400; }
+  .tp-mdd__wert { font-weight: 600; }
+  .tp-mdd__pfeil { flex: none; width: 18px; height: 18px; transition: transform 0.15s; }
+  .tp-mdd.is-offen .tp-mdd__pfeil { transform: rotate(180deg); }
+  .tp-mdd--js:not(.is-offen) .tp-mdd__inhalt { display: none; }
+  .tp-mdd--js.is-offen .tp-mdd__inhalt { margin-top: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-mdd__pfeil { transition: none; }
+}

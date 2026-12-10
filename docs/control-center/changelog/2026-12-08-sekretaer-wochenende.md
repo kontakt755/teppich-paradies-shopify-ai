@@ -1,0 +1,6 @@
+## 2026-12-08 · Telegram-Sekretär: Was Schönes planen
+
+- **Geändert:** Neuer Baustein `operations/lib/sekretaer-wochenende.mjs` (ohne KI). Donnerstags zwischen 12 und 18 Uhr schlägt der Bot einmal je Woche für Samstag und Sonntag je eine Unternehmung vor: draußen bei trockenem Wetter, sonst drinnen. Die Wetterdaten kommen von Open-Meteo (frei, ohne Zugang, nur die Koordinaten von Oranienburg). Dazu ein fertiger Text zum Weiterleiten an die Frau per WhatsApp. Befehle: „Wochenende“ / „Andere Idee“, „Diesmal Sofa“, „Wochenendplan aus|an“, „Ausflugsidee: … (drinnen)“, „Ausflugsideen“, „Ausflugsidee 3 löschen“. Die Startliste nennt allgemein bekannte Ziele in und um Oranienburg; zuletzt Gezeigtes kommt nicht gleich wieder. Die Ablage liegt nur in `sekretaer/privat/wochenende.json`.
+- **Getestet:** `operations/tests/sekretaer-wochenende.test.mjs` (Erkennung, Tage, Wetterauswahl, ohne Wetter, Takt nur Do 12–18 Uhr einmal je Woche, Sofa/aus, Abholer ohne KI); `npm run -s pruefen`.
+- **Risiken/Annahmen:** Kein Blick in den Kalender: Ob das Wochenende frei ist, entscheidet der Inhaber („Diesmal Sofa“). Keine Buchung und keine Nachricht an Dritte; den Text schickt der Inhaber selbst.
+- **Nächste Stufe:** Nach ein paar Wochen nachsehen, welche Ideen gewählt oder gelöscht werden, und die Startliste anpassen.

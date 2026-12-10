@@ -1,0 +1,83 @@
+{
+  "id": "RAT-VI-004",
+  "handle": "vinyl-auf-fliesen-verlegen",
+  "title": "Vinyl auf Fliesen verlegen: Fugen, Aufbauhöhe und Verlegeart",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Verlegung & Anleitung"
+  ],
+  "cluster": "vinylboden/verlegen",
+  "parent": "ratgeber-vinylboden",
+  "intent": "anleitung",
+  "frage": "Kann ich Vinyl auf Fliesen verlegen?",
+  "begriff": "vinyl auf fliesen verlegen",
+  "nebenfragen": [
+    "klickvinyl auf fliesen",
+    "klebevinyl auf fliesen",
+    "vinyl auf fliesen bad",
+    "fliesenfugen spachteln vinyl"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "vinylboden-verlegen",
+    "klickvinyl-oder-klebevinyl",
+    "untergrund-pruefen-und-vorbereiten",
+    "teppichboden-auf-fliesen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "klickvinyl",
+    "klebevinyl",
+    "fussbodenheizung"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Vinylboden verlegen (FAQ Vinyl auf Fliesen, Ebenheit 2–3 mm auf 2 m)",
+      "url": "/blogs/ratgeber-vinylboden/vinylboden-verlegen"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Teppichboden auf Fliesen (Prüfschritte, Schichtaufbau, Grafik)",
+      "url": "/blogs/ratgeber-teppichboden/teppichboden-auf-fliesen"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Stärken Klickvinyl 4,5–10 mm, Klebevinyl 2–2,5 mm (Produktdaten)",
+      "url": "/collections/vinylboden-1"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Klickvinyl auf Fliesen mit Unterlage im Schnitt",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 18,
+    "naechste": "2028-06-03",
+    "grund": "Herstellerangaben zu Fugen und Unterlagen ändern sich"
+  },
+  "expert_input": [],
+  "excerpt": "Alte Fliesen können oft liegen bleiben. Welche Fugen gespachtelt werden, was Klickvinyl und Klebevinyl verlangen und wie viel höher der Boden wird.",
+  "seo": {
+    "title": "Vinyl auf Fliesen verlegen: so geht's",
+    "description": "Vinyl auf Fliesen verlegen ohne Abriss: Fliesen prüfen, Fugen spachteln, Klickvinyl oder Klebevinyl wählen und Aufbauhöhe an Türen einplanen."
+  },
+  "metafields": {
+    "kurzantwort": "Vinyl kann auf Fliesen verlegt werden, wenn sie fest, eben und trocken sind. Bei Klebevinyl und Vinyl von der Rolle werden die Fliesen grundiert und gespachtelt, damit sich keine Fugen abzeichnen. Klickvinyl liegt schwimmend; wie breit die Fugen sein dürfen, steht in der Verlegeanleitung.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-1",
+    "zubehoer_kollektion": "zubehoer-verlegeunterlagen",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

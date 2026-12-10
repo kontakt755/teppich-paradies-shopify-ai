@@ -79,6 +79,12 @@
     endif
   endif
 
+  # Standardvariante -> saubere Produktadresse, andere Farbe -> ?variant= (Audit 2026-12-07, B2)
+  capture tp_kartenlink
+    render 'tp-kartenlink', product: product, variant: variant_to_link
+  endcapture
+  assign tp_kartenlink = tp_kartenlink | strip
+
   if settings.transition_to_main_product
     assign featured_image = variant_to_link.featured_image
     if tp_raumteile.size == 2 and product.selected_variant == blank
@@ -126,7 +132,7 @@
   <a
     id="{{ product_card_id | md5 }}"
     {% unless onboarding %}
-      href="{{ variant_to_link.url }}"
+      href="{{ tp_kartenlink }}"
     {% endunless %}
     class="product-card__link"
     ref="productCardLink"

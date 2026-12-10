@@ -68,7 +68,7 @@ test('Telegram-Befehl bucht ueber den Dialog-Weg: Sendungsnummer, Dienst, Kunden
   assert.equal(r.befehle, 1);
   assert.equal(u.attrappe.buchungen().length, 1);
   const buchung = u.attrappe.buchungen()[0].variables.fulfillment;
-  assert.deepEqual(buchung.trackingInfo, { number: '12345678901', company: 'GLS' });
+  assert.deepEqual(buchung.trackingInfo, { number: '12345678901', company: 'GLS', url: 'https://www.gls-pakete.de/sendungsverfolgung?trackingNumber=12345678901&postCode=12345' });
   assert.equal(buchung.notifyCustomer, true);
   const status = u.api.einkaufAuftragsstatus().positionen;
   assert.equal(status[`${BESTELLUNG}::${li(1)}`].status, 'raus');

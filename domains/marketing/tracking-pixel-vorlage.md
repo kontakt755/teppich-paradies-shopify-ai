@@ -83,6 +83,11 @@ bei `checkout_completed`, nur wenn mindestens ein Artikel kein Muster ist
 Versand kosten. Ohne Label sendet der Code nichts an Ads. Entscheidung Inhaber 26.11.:
 diese Aktion primär, „Google Shopping App Purchase“ sekundär.
 
+**Seit 10.12.2026 (w-602):** zweite Ads-Conversion **„Musterbestellung“**
+(`AW-10991759596/dESMCJnqysgdEOzho_ko`, sekundär, eine je Klick, fest 1 €). Sie
+kommt direkt aus diesem Pixel (kein GA4-Import), nur bei reinen Musterbestellungen;
+Mischkörbe zählen allein als „Kauf Ware“. Freigabe Inhaber 10.12.
+
 Folgeschritte nach dem Verbinden:
 - GA4: `sample_order` als Schlüsselereignis markieren; in Google Ads als
   sekundäre Conversion „Musterbestellung“ importieren.

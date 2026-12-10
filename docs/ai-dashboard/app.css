@@ -280,6 +280,10 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 .badge.status.freigabe { background: var(--warn-soft); color: var(--warn); }
 .badge.status.in-arbeit, .badge.status.korrektur { background: var(--info-soft); color: var(--info); }
 .badge.status.review { background: var(--accent-soft); color: var(--accent); }
+/* Lieferzeit angefragt: neutral, ohne Antwort ab Tag 3 Bernstein (nachhaken). Darf umbrechen (390 px). */
+.badge.bq-lz { background: var(--surface-2); color: var(--text-2); border-color: var(--line); white-space: normal; border-radius: 8px; }
+.badge.bq-lz.nachhaken { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.bq-lz-box { margin: 8px 0; align-items: center; }
 
 /* Ampel (lib/ampel.mjs, bausteine/ampel.mjs): Rot haelt eine Bestellung oder einen Kunden auf,
    Gelb ist zu tun. Ruhig bleibt ohne Farbe. Darstellung nur als linker Rand plus Plakette mit
@@ -688,6 +692,12 @@ table.tasks tr.in-group td:first-child { padding-left: 28px; }
 .bq-fortschritt.erledigt { color: var(--text-2); font-weight: 400; }
 .bq-fehlt { color: var(--crit); font-size: .8rem; }
 .kunden-zeile.fertig { opacity: .68; }
+/* Bestellnummern direkt an der Kundenzeile: offene kraeftig, erledigte mit Haken leiser. */
+.kunden-nummern { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 4px; }
+.kunden-nr { padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--tp-fs-sm); font-variant-numeric: tabular-nums; font-weight: 600; }
+.kunden-nr.erledigt { color: var(--text-2); font-weight: 400; background: var(--surface-2); }
+.kunden-nr.treffer { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.kunden-schritt-dringend { color: var(--warn); }
 
 /* Weitere Angaben in der aufgeklappten Bestellzeile - vorher eigene Spalten,
    die die Tabelle auf fuenfzehn Spalten trieben. */
@@ -860,6 +870,12 @@ body:has(#dialogRoot .dialog-backdrop, #sheetRoot .sheet-backdrop, #paletteRoot 
 /* Der klebende Tabellenkopf klebte nicht: der Rahmen war selbst der
    Scroll-Container, hatte aber keine Hoehe. */
 .table-wrap, .table-scroll { max-height: calc(100vh - 200px); max-height: calc(100dvh - 200px); overflow: auto; }
+/* Handy: kein zweiter, senkrechter Scroller in der Tabelle - die Seite scrollt, nur breite Tabellen
+   scrollen noch seitlich (overflow-x). Die Tabellenkoepfe kleben dann nicht mehr, das ist am Handy ohnehin zu hoch. */
+@media (max-width: 860px) {
+  .table-wrap, .table-scroll { max-height: none; overflow-y: visible; }
+  table.tasks th { position: static; }
+}
 
 /* Filterchips: die vier wichtigsten stehen offen, der Rest klappt auf.
    Am Handy fuellten elf Chips sonst den halben Bildschirm. */

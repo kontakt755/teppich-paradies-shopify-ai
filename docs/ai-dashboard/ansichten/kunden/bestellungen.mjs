@@ -4,6 +4,7 @@ import { musterAutomatikHtml } from '../../bausteine/muster-bestellanzeige.mjs';
  * nur uebersichtlicher. Eine Zeile je Bestellung, sortierbar, filterbar,
  * durchsuchbar; Klick auf die Zeile klappt die Detailansicht auf.
  */
+import { woerterPassen } from '../../lib/namenssuche.mjs';
 import {
   bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachAmpel,
 } from '../../lib/kunden-bestellgruppen.mjs';
@@ -12,7 +13,7 @@ import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit, kontrollGruende,
 import { zusatzGrund, zusatzGruende } from '../../lib/bestell-zusatzgruende.mjs';
 import { veralteteQuellen } from '../../lib/datenstand.mjs';
 import { darfAnsicht } from '../../kern/router.mjs';
-import { belege, ensureBelege, laufStand } from '../einkauf/belege.mjs';
+import { belege, ensureBelege } from '../einkauf/belege.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { esc, fmtDate, fmtDateTime, plural, toast, geldText } from '../../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
@@ -27,6 +28,7 @@ import { zeitleisteBlock, auftragAusZeile, zeitleisteKlick, setzeSchritt, ladeNe
 import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { bestellinhalt, wareZeilen } from '../../lib/bestellinhalt.mjs';
 import { abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../../lib/ab-termin.mjs';
+import { kettelmassBefund } from '../../lib/kettel-masspruefung.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
 import { lieferzeitAbgleiche, gehtDirekt, terminNachricht } from '../../lib/lieferzeit-abgleich.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
@@ -72,7 +74,8 @@ const BQ_SORT_LABEL = { wichtigkeit: 'Dringlichkeit', datum: 'Datum', orderName:
 
 const KANAL_TEXT = { web: 'Onlineshop', pos: 'Ladengeschäft', shopify_draft_order: 'Angebot' };
 
-function bqFeldTreffer(felder, q) { return felder.some(f => typeof f === 'string' && f.toLowerCase().includes(q)); }
+// Jedes Wort irgendwo in der Bestellung, ein Tippfehler im Namen erlaubt ("Jana Hampel" findet "Jaana Hampel", 09.12.2026).
+function bqFeldTreffer(felder, q) { return woerterPassen(felder, q); }
 
 /** Anzeigename je Lieferant fuer den Teilstand - dieselbe Quelle wie "Je Auftrag" (einkauf.lieferanten). */
 const lieferantName = id => lieferantAnzeige(id, einkauf.lieferanten?.lieferanten || []);
@@ -227,7 +230,7 @@ function bestellzeileAktionen(z) {
     ratgeberKnopf(z.auftrag, z.orderId),
     z.beratungOffen || z.rueckrufThema ? `<a class="btn btn-sm" href="#/kunden?tab=rueckrufe">Zur Rückrufliste →</a>` : '',
   ].join('');
-  return `${sichtbar.trim() ? `<div class="btn-row bq-aktionen">${sichtbar}</div>` : ''}${vonHand}`;
+  return `${lieferzeitFormular(z)}${sichtbar.trim() ? `<div class="btn-row bq-aktionen">${sichtbar}</div>` : ''}${vonHand}`;
 }
 
 /** "Kunde fertig": alle Positionen einer Bestellung auf Erledigt - mit Rueckfrage,
@@ -318,7 +321,11 @@ const heuteBerlin = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/B
 function abInfoHtml(z, { kurz = false } = {}) {
   if (z.storniert) return '';
   const liste = abAuskuenfte(z.auftrag?.positionen, p => z.positionsstatus?.[p.lineItemId] || null, { direktVon: p => gehtDirekt(p, z.positionsstatus?.[p.lineItemId]) });
-  if (!liste.length) return '';
+  // Kettler-Weg (Issue #2927): hat der Lieferant laut AB/Lieferschein das Kettelmass statt des Bestellmasses genommen?
+  const masse = (z.auftrag?.positionen || []).map(p => ({ p, b: kettelmassBefund(z.positionsstatus?.[p.lineItemId] || null) }))
+    .filter(x => x.b && (x.b.ergebnis === 'kettelmass' || x.b.ergebnis === 'abweichung' || (!kurz && x.b.ergebnis === 'passt')));
+  const massHtml = masse.map(({ p, b }) => `<div class="bq-ab" title="${esc(b.text)}"><span class="${b.ergebnis === 'passt' ? 'bq-ab-termin' : 'bq-ab-vorbei'}">${esc(p.titel && masse.length > 1 ? `${p.titel}: ` : '')}${esc(b.kurz)}</span></div>`).join('');
+  if (!liste.length) return massHtml;
   const abgleich = new Map(lieferzeitAbgleiche(z).map(a => [a.lineItemId, a]));
   // Liegt der Termin der AB schon hinter uns und die Ware ist noch nicht da: sagen, bevor ihn jemand am Telefon nennt.
   // "Versand ab Werk" zaehlt mit Laufzeit (abErwartetBis) - wie die Ampel, die bis dahin "Im Plan" sagt.
@@ -329,7 +336,7 @@ function abInfoHtml(z, { kurz = false } = {}) {
     const bis = a.tag ? abErwartetBis(a.tag, a.angaben) || a.tag : null;
     const vorbei = bis && bis < heute ? ' <span class="bq-ab-vorbei">Termin vorbei</span>' : '';
     return `<div class="bq-ab" title="${esc(a.text)}"><span class="bq-ab-termin">${esc(artikel)}${esc(a.kurz)}</span>${vorbei}${g && !(kurz && g.stand === 'passt') ? ` <span class="bq-ab-shop ${esc(g.stand)}" title="${esc(g.text)}">${esc(g.kurz)}</span>` : ''}</div>`;
-  }).join('');
+  }).join('') + massHtml;
 }
 
 /** Letzter Vermerk "Kunde ueber Liefertermin informiert" - steht als Notiz im Verlauf der Bestellung. */
@@ -461,6 +468,74 @@ async function hakenSetzen(orderId, erledigt) {
   render();
 }
 
+/*
+ * "Lieferzeit angefragt" (Inhaber 08.12.2026): beim Lieferanten nachgefragt, wie lange die Ware braucht - direkt
+ * gekettelt zum Kunden, als Zuschnitt zu uns/zum Kettler oder beides. Rein lokal (operations/lib/lieferzeitanfragen.mjs).
+ * Die Tage seit der Anfrage stehen dabei; ohne Antwort ab dem dritten Tag bernsteinfarben, damit Nachhaken auffaellt.
+ */
+const LZ_WEG = { direkt: 'direkt zum Kunden', zu_uns: 'zu uns/Kettler', beide: 'beide Wege' };
+const LZ_NACHHAKEN_TAGE = 3;
+const berlinTag = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
+export function lieferzeitTage(anfrage, jetzt = new Date()) {
+  const t = new Date(anfrage?.zeit || '');
+  if (Number.isNaN(t.getTime())) return null;
+  return Math.max(0, Math.round((Date.parse(berlinTag(jetzt)) - Date.parse(berlinTag(t))) / 86400000));
+}
+export function lieferzeitChip(z, jetzt = new Date()) {
+  const a = z?.lieferzeitAnfrage;
+  if (!a) return '';
+  const tage = lieferzeitTage(a, jetzt);
+  const seit = tage === null ? '' : tage === 0 ? 'heute' : tage === 1 ? 'seit 1 Tag' : `seit ${tage} Tagen`;
+  const nachhaken = !a.antwort && tage !== null && tage >= LZ_NACHHAKEN_TAGE;
+  const teile = ['Lieferzeit angefragt', LZ_WEG[a.weg] || '', seit, a.antwort || ''].filter(Boolean);
+  const titel = `Angefragt am ${fmtDate(a.zeit)}${a.von ? ` von ${a.von}` : ''}${nachhaken ? ' – noch keine Antwort, nachhaken' : ''}`;
+  return `<span class="badge bq-lz${nachhaken ? ' nachhaken' : ''}" title="${esc(titel)}">${esc(teile.join(' · '))}</span>`;
+}
+function lieferzeitFormular(z) {
+  if (istNurLesend() || z.storniert || !bestellinhalt(z.auftrag?.positionen).ware.anzahl) return '';
+  const a = z.lieferzeitAnfrage;
+  const knopf = `<button type="button" class="btn btn-sm${a ? ' btn-ghost' : ''}" data-bq-lz="${esc(z.orderId)}">${a ? 'Ändern …' : 'Lieferzeit angefragt …'}</button>`;
+  return `<div class="btn-row bq-lz-box">${a ? lieferzeitChip(z) : '<span class="small muted">Beim Lieferanten nach der Lieferzeit gefragt?</span>'}${knopf}</div>`;
+}
+/*
+ * Eingabe im Dialog (#dialogRoot), nicht in der Liste: die Liste wird still neu gezeichnet (Abgleich, Meldungen),
+ * ein Textfeld darin verloere dabei das Getippte.
+ */
+function oeffneLieferzeitDialog(orderId) {
+  const z = (kunden.bestellungen?.zeilen || []).find(x => x.orderId === orderId);
+  if (!z) return;
+  const a = z.lieferzeitAnfrage;
+  const root = document.querySelector('#dialogRoot');
+  root.innerHTML = `<div class="dialog-backdrop" data-close-dialog><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lzTitel" data-dialog>
+    <h2 id="lzTitel">Lieferzeit angefragt · ${esc(z.orderName)}</h2>
+    <p class="small muted">${a ? `Angefragt am ${esc(fmtDate(a.zeit))}${a.von ? ` von ${esc(a.von)}` : ''}. Ändern lässt die Tage weiterzählen.` : 'Vermerkt nur hier im Control Center – es wird nichts gesendet und nichts in Shopify geändert.'}</p>
+    <p><label class="small" for="lzWeg">Für welchen Weg?</label><br><select id="lzWeg">${Object.entries(LZ_WEG).map(([k, t]) => `<option value="${k}"${(a?.weg || 'beide') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></p>
+    <p><label class="small" for="lzAntwort">Antwort des Lieferanten (optional)</label><br><input id="lzAntwort" type="text" maxlength="200" style="width:100%" value="${esc(a?.antwort || '')}" placeholder="z. B. Rückmeldung: 2 Wochen"></p>
+    <div class="actions"><button type="button" class="btn" data-close-dialog>Abbrechen</button>
+      ${a ? '<button type="button" class="btn" data-lz-weg-damit>Zurücknehmen</button>' : ''}
+      <button type="button" class="btn btn-primary" data-lz-speichern>${a ? 'Speichern' : 'Lieferzeit angefragt'}</button></div>
+  </div></div>`;
+  const schliessen = () => { root.innerHTML = ''; };
+  const senden = async (knopf, angefragt) => {
+    knopf.disabled = true;
+    try {
+      const j = await orgSchreiben('/api/kunden/lieferzeit-anfrage', { orderId, angefragt, weg: root.querySelector('#lzWeg')?.value || 'beide', antwort: root.querySelector('#lzAntwort')?.value || '' });
+      z.lieferzeitAnfrage = j.lieferzeitAnfrage;
+      toast(angefragt ? `${z.orderName}: Lieferzeit angefragt` : `${z.orderName}: Lieferzeit-Anfrage zurückgenommen`);
+      schliessen();
+      render();
+    } catch (e) {
+      toast(`Nicht gespeichert: ${e.message}`, 'crit');
+      knopf.disabled = false;
+    }
+  };
+  const speichern = root.querySelector('[data-lz-speichern]');
+  speichern.addEventListener('click', () => senden(speichern, true));
+  const wegDamit = root.querySelector('[data-lz-weg-damit]');
+  wegDamit?.addEventListener('click', () => senden(wegDamit, false));
+  root.querySelector('#lzWeg')?.focus();
+}
+
 // Von Hand gemeldet (Zeitleiste "Falsch geliefert – Kunde anrufen"): rot, bis der Rueckruf erledigt ist.
 const RUECKRUF_STAND = { offen: 'Kunde anrufen', nicht_erreicht: 'Kunde nicht erreicht – nochmal anrufen', angerufen: 'Kunde angerufen' };
 function rueckrufMarke(z) {
@@ -482,7 +557,7 @@ function bestellzeileHtml(z, { kompakt = false } = {}) {
   return `<tr class="bq-row${kompakt ? ' bq-kompakt' : ''}${offenKlasse}${inhalt ? ' mit-inhalt' : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${kunden.erweitert.has(z.orderId)}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname)} auf- oder zuklappen">
       <td data-l="Bestellnr.">${ampelPunkt(z)}${hakenKnopf(z)}<a href="${esc(z.adminUrl)}" target="_blank" rel="noopener">${esc(z.orderName)}</a>${neuBadge(z)}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''}</td>
       <td data-l="Kunde">${z.kundenSchluessel ? `<a href="#" data-kunden-open="${esc(z.kundenSchluessel)}">${wertText(z.kundenname)}</a>` : wertText(z.kundenname)}${kompakt && !offen ? ` <span class="small muted">· ${fmtDate(z.datum)}</span>` : `<div class="small muted">${fmtDateTime(z.datum)} · ${betragText(z)}</div>`}${rueckrufMarke(z)}${grund}</td>
-      <td data-l="Stand">${ampelGrund(z)}<span class="bq-fortschritt ${pk}">${esc(ampelVon(z).wort && !ampelVon(z).stufe ? ampelVon(z).wort : arbeitsstand(z).stand)}</span>${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}${abInfoHtml(z, { kurz: kompakt && !offen })}</td>
+      <td data-l="Stand">${ampelGrund(z)}${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}<span class="bq-fortschritt ${pk}">${esc(ampelVon(z).wort && !ampelVon(z).stufe ? ampelVon(z).wort : arbeitsstand(z).stand)}</span>${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}${abInfoHtml(z, { kurz: kompakt && !offen })}</td>
       <td data-l="Nächster Schritt">${handgriffHtml(z)}</td>
     </tr>
     ${inhalt ? `<tr class="bq-inhalt${offenKlasse}" data-bq-toggle="${esc(z.orderId)}"><td colspan="4">${inhalt}</td></tr>` : ''}
@@ -497,7 +572,7 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
   // Einzeiler: Nummer, Kunde und worauf gewartet wird - Details erst nach dem Antippen.
   if (kompakt && !offen) return `<div class="row bq-karte bq-kompakt" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="false" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} aufklappen">
     <div><div class="t">${ampelPunkt(z)}${esc(z.orderName)} · ${wertText(z.kundenname)}</div>
-      <div class="m">${esc(a.wort || arbeitsstand(z).stand)} · ${esc(klartext(arbeitsstand(z).naechstes))}</div>${abInfoHtml(z, { kurz: true })}</div>
+      <div class="m">${esc(a.wort || arbeitsstand(z).stand)} · ${esc(klartext(arbeitsstand(z).naechstes))}</div>${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}${abInfoHtml(z, { kurz: true })}</div>
     <div class="r"><span class="small muted">▼</span></div>
   </div>`;
   // Eine abgegrenzte Karte je Bestellung (Inhaber 04.12.2026): oben eine Zeile - Punkt, Nummer, Kunde,
@@ -511,7 +586,7 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
         <div class="t bq-id">${ampelPunkt(z)}${hakenKnopf(z)}${esc(z.orderName)}${neuBadge(z)}${gruppiert ? '' : ` · ${wertText(z.kundenname)}`}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''} <span class="bq-meta">${fmtDate(z.datum)} · ${betragText(z)}${zahlung}</span></div>
         <div class="bq-schritt">${handgriffHtml(z, { fett: true })}</div>
       </div>
-      <div class="bq-plaketten">${ampelPlaketten(z)}<span class="bq-fortschritt bq-stand ${pk}">${esc(arbeitsstand(z).stand)}</span></div>
+      <div class="bq-plaketten">${ampelPlaketten(z)}${lieferzeitChip(z)}<span class="bq-fortschritt bq-stand ${pk}">${esc(arbeitsstand(z).stand)}</span></div>
       ${abInfoHtml(z)}
       ${rueckrufMarke(z)}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
     </div>
@@ -585,7 +660,10 @@ export function viewKundenBestellungen() {
   const gruppenkopf = g => `<tr class="bq-gruppenkopf"><th colspan="4" scope="rowgroup"><span>${esc(g.name)}</span><span class="small muted">${plural(g.zeilen.length, 'Bestellung', 'Bestellungen')}</span></th></tr>`;
   // Ein Kunde, eine Bestellung (der Normalfall): keine eigene Kopfzeile - der Name stand sonst zweimal untereinander.
   const allein = g => g.zeilen.length === 1;
-  const leer = geteilt && wartet.length ? emptyState('Gerade ist bei uns nichts zu tun.', 'Alle offenen Bestellungen warten – siehe unten.') : emptyState('Keine Treffer.', '');
+  // Mit Suchtext stehen erledigte Treffer (z. B. versandte #1120) gleich darunter aufgeklappt - vorher hiess es
+  // oben "Keine Treffer", der Treffer lag zugeklappt im Erledigt-Bereich (Inhaber 07.12.2026).
+  const leer = params.get('bq') && erledigt.length ? emptyState('Keine offene Bestellung dazu.', `${plural(erledigt.length, 'erledigter Treffer', 'erledigte Treffer')} direkt darunter.`)
+    : geteilt && wartet.length ? emptyState('Gerade ist bei uns nichts zu tun.', 'Alle offenen Bestellungen warten – siehe unten.') : emptyState('Keine Treffer.', '');
   const tabelle = dran.length ? gruppen
     ? gruppen.map(g => `<tbody class="bq-tbody-desktop bq-kundengruppe">${allein(g) ? bestellzeileHtml(g.zeilen[0]) : gruppenkopf(g) + g.zeilen.map(z => bestellzeileHtml(z)).join('')}</tbody>`).join('')
     : `<tbody class="bq-tbody-desktop">${sichtbar.map(z => bestellzeileHtml(z)).join('')}</tbody>`
@@ -640,7 +718,7 @@ export function viewKundenBestellungen() {
     <div class="rows bq-karten">${karten}</div>
     ${blaettern}
     ${wartetBlock}
-    ${erledigt.length || erledigtAelter ? `<details class="bq-erledigt"${filter === 'fertig' ? ' open' : ''}><summary>Abgehakt / versandt · ${plural(erledigt.length, 'Bestellung', 'Bestellungen')}${erledigtAelter ? ` <span class="small muted">· letzte ${ERLEDIGT_TAGE} Tage, ${erledigtAelter} ältere über die Suche</span>` : ''}</summary>
+    ${erledigt.length || erledigtAelter ? `<details class="bq-erledigt"${filter === 'fertig' || params.get('bq') ? ' open' : ''}><summary>Abgehakt / versandt · ${plural(erledigt.length, 'Bestellung', 'Bestellungen')}${erledigtAelter ? ` <span class="small muted">· letzte ${ERLEDIGT_TAGE} Tage, ${erledigtAelter} ältere über die Suche</span>` : ''}</summary>
       <div class="table-wrap kunden-table bq-table"><table><thead>${kopf}</thead><tbody class="bq-tbody-desktop">${erledigt.map(bestellzeileHtml).join('')}</tbody></table></div>
       <div class="rows bq-karten">${erledigt.map(z => bestellzeileKarte(z)).join('')}</div>
     </details>` : ''}
@@ -648,18 +726,14 @@ export function viewKundenBestellungen() {
 }
 
 /**
- * Warnzeile ueber der Liste (Benutzer 04.12.2026): Ist der Bestelldatenstand oder der Postfach-/Beleglauf
+ * Warnzeile ueber der Liste (Benutzer 04.12.2026): Ist der Bestelldatenstand
  * veraltet, fehlen Warnungen - "keine Warnung" soll dann nicht wie "alles gut" aussehen.
- * Grenzen: lib/datenstand.mjs (Bestellungen 30 Min.) und laufStand() der Belege (werktags 4 Stunden).
+ * Grenze: lib/datenstand.mjs (Bestellungen 30 Min.); den Beleglauf zeigt die Liste seit 08.12.2026 nicht mehr.
  */
 function datenWarnungHtml() {
   const teile = [];
   const alt = veralteteQuellen(einkauf.aktualisierung).find(q => q.teil === 'bestellungen');
   if (alt) teile.push(`Bestelldaten ${alt.seit} aktualisiert`);
-  if (darfAnsicht('einkauf') && belege.daten) {
-    if (!belege.daten.verfuegbar || belege.daten.fehler) teile.push('Lieferantenpost gerade nicht lesbar');
-    else { const l = laufStand(belege.daten); if (l.ton === 'warn') teile.push(l.text); }
-  }
   if (!teile.length) return '';
   return `<p class="notice warn" role="status"><strong>Stand nicht aktuell:</strong> ${esc(teile.join(' · '))}. Solange das so ist, können Warnungen fehlen (Liefertermin, Storno, Versand) – „keine Warnung“ heißt dann nicht „alles in Ordnung“.</p>`;
 }
@@ -760,6 +834,8 @@ export function kundenKlickBestellungen(e) {
     if (zeile) void zusatzGrund(bqGrund.dataset.bqGrund)?.klick?.(zeile, { neuLaden, toast, aktion: bqGrund.dataset.bqAktion || '' });
     return true;
   }
+  const bqLz = e.target.closest('[data-bq-lz]');
+  if (bqLz) { e.preventDefault(); e.stopPropagation(); oeffneLieferzeitDialog(bqLz.dataset.bqLz); return true; }
   const bqHaken = e.target.closest('[data-bq-haken]');
   if (bqHaken) { e.preventDefault(); e.stopPropagation(); void hakenSetzen(bqHaken.dataset.bqHaken, bqHaken.dataset.bqHakenWert === '1'); return true; }
   const bqFertig = e.target.closest('[data-bq-fertig]');

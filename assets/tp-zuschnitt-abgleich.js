@@ -121,11 +121,20 @@
       var knopf = e.target && e.target.closest && e.target.closest('[data-tp-zuschnitt-abgleich]');
       if (!knopf) return;
       e.preventDefault();
+      var hatteFokus = document.activeElement === knopf;
       knopf.disabled = true;
       abgleichen()
         .then(function (e) { neuZeichnen(e.cart); })
         .catch(function () { fehlerZeigen(); })
-        .then(function () { knopf.disabled = false; });
+        .then(function () {
+          knopf.disabled = false;
+          // Fokus nicht an den Seitenanfang verlieren: derselbe Knopf oder sein
+          // neu gezeichneter Nachfolger.
+          var aktiv = document.activeElement;
+          if (!hatteFokus || (aktiv && aktiv !== document.body)) return;
+          var ziel = knopf.isConnected ? knopf : document.querySelector('[data-tp-zuschnitt-abgleich]');
+          if (ziel) ziel.focus();
+        });
     });
 
     // Beim Laden einmal: faengt Aenderungen ab, die ohne Ereignis passierten

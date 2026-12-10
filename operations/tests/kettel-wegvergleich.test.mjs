@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { vergleiche } from '../scripts/kettel-wegvergleich.mjs';
+import { vergleiche, eingabenPfad } from '../scripts/kettel-wegvergleich.mjs';
 
 // Kleine Beispielwerte, Erwartungen von Hand gerechnet.
 const v = wert => ({ wert, quelle: 'Test' });
@@ -40,8 +40,9 @@ test('fehlender GEL-Preis: keine Summe, Grund steht in offen', () => {
   assert.ok(r.offen.some(t => t.includes('GEL')));
 });
 
-test('echte Eingabedatei: jeder Wert hat eine Quelle', () => {
-  const echt = JSON.parse(fs.readFileSync(new URL('../../docs/analyse/kettel-wegvergleich-eingaben.json', import.meta.url), 'utf8'));
+// Die echte Datei liegt privat (w-605); im CI fehlt sie, dann entfaellt diese Pruefung.
+test('echte Eingabedatei: jeder Wert hat eine Quelle', { skip: !fs.existsSync(eingabenPfad()) && 'private Eingabedatei fehlt' }, () => {
+  const echt = JSON.parse(fs.readFileSync(eingabenPfad(), 'utf8'));
   for (const [k, e] of [...Object.entries(echt.werte), ...Object.entries(echt.gel)]) assert.ok(e.quelle?.trim(), k);
   assert.equal(vergleiche(echt).length, 3);
 });

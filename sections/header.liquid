@@ -1304,7 +1304,30 @@
     import { hydrate } from '@theme/section-hydration';
     const url = new URL(window.location.href);
     url.searchParams.delete('page');
-    hydrate('{{ section.id }}', url);
+    // Die Hydration holt vor allem die volle Handy-Schublade (~232 KB roh / 23 KB gzip).
+    // Am Desktop (>= 1100 px, kein Touch) ist sie unsichtbar: dort erst bei Absicht auf den
+    // Menueknopf oder wenn das Fenster unter 1100 px geht. Handy/Tablet/Touch wie bisher.
+    // Grenze und Touch-Regel wie layout/theme.liquid (setHeaderMenuStyle) und der 1100px-CSS oben.
+    const breit = matchMedia('(min-width: 1100px)');
+    const braucht = () => !breit.matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+    let gestartet = false;
+    const los = () => {
+      if (gestartet) return;
+      gestartet = true;
+      hydrate('{{ section.id }}', url);
+    };
+    if (braucht()) {
+      los();
+    } else {
+      breit.addEventListener('change', () => braucht() && los());
+      ['pointerdown', 'touchstart', 'mouseover', 'focusin'].forEach((typ) =>
+        document.addEventListener(
+          typ,
+          (e) => e.target instanceof Element && e.target.closest('.header__icon--menu, #Details-menu-drawer-container') && los(),
+          { passive: true, capture: true }
+        )
+      );
+    }
   </script>
 {% endunless %}
 

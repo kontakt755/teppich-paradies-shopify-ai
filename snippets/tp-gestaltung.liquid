@@ -367,7 +367,7 @@
      ueber einer leeren Karte. Ohne JavaScript bleibt das Badge sichtbar. */
   .product-media-container { background: #f3f0eb; }
   .tp-rabatt-badge--karte { transition: opacity 0.2s ease; }
-  html.tp-bild-warten :is(product-card, product-card-component, li):not([data-tp-bild-da]):not(:has([data-tp-bild-da])) .tp-rabatt-badge--karte { opacity: 0; }
+  html.tp-bild-warten :is(product-card, product-card-component, li):has(.product-media__image):not([data-tp-bild-da]):not(:has([data-tp-bild-da])) .tp-rabatt-badge--karte { opacity: 0; }
   /* 2026-09-28: ohne :not(:has(...)) blieb das Badge im Kollektionsraster
      immer unsichtbar - das Raster-li wird nie markiert, nur die Karte darin. */
 

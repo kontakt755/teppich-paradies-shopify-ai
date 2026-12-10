@@ -90,7 +90,7 @@
         <label class="tp-teppich-wm__field-{{ tp_wm_id }}">
           <span>Durchmesser</span>
           <span class="tp-teppich-wm__input-row-{{ tp_wm_id }}">
-            <input type="number" inputmode="decimal" step="1" data-input="width" placeholder="z. B. 200">
+            <input type="number" inputmode="decimal" step="1" data-input="width" aria-describedby="tp-wm-hint-{{ tp_wm_id }} tp-wm-note-{{ tp_wm_id }}" placeholder="z. B. 200">
             <span>cm</span>
           </span>
         </label>
@@ -98,7 +98,7 @@
         <label class="tp-teppich-wm__field-{{ tp_wm_id }}">
           <span>Seitenlänge</span>
           <span class="tp-teppich-wm__input-row-{{ tp_wm_id }}">
-            <input type="number" inputmode="decimal" step="1" data-input="width" placeholder="z. B. 200">
+            <input type="number" inputmode="decimal" step="1" data-input="width" aria-describedby="tp-wm-hint-{{ tp_wm_id }} tp-wm-note-{{ tp_wm_id }}" placeholder="z. B. 200">
             <span>cm</span>
           </span>
         </label>
@@ -106,21 +106,21 @@
         <label class="tp-teppich-wm__field-{{ tp_wm_id }}">
           <span>Breite</span>
           <span class="tp-teppich-wm__input-row-{{ tp_wm_id }}">
-            <input type="number" inputmode="decimal" step="1" data-input="width" placeholder="z. B. 200">
+            <input type="number" inputmode="decimal" step="1" data-input="width" aria-describedby="tp-wm-hint-{{ tp_wm_id }} tp-wm-note-{{ tp_wm_id }}" placeholder="z. B. 200">
             <span>cm</span>
           </span>
         </label>
         <label class="tp-teppich-wm__field-{{ tp_wm_id }}">
           <span>Länge</span>
           <span class="tp-teppich-wm__input-row-{{ tp_wm_id }}">
-            <input type="number" inputmode="decimal" step="1" data-input="length" placeholder="z. B. 300">
+            <input type="number" inputmode="decimal" step="1" data-input="length" aria-describedby="tp-wm-hint-{{ tp_wm_id }} tp-wm-note-{{ tp_wm_id }}" placeholder="z. B. 300">
             <span>cm</span>
           </span>
         </label>
       {%- endif -%}
     </div>
 
-    <p class="tp-teppich-wm__range-hint-{{ tp_wm_id }}" data-range-hint></p>
+    <p class="tp-teppich-wm__range-hint-{{ tp_wm_id }}" id="tp-wm-hint-{{ tp_wm_id }}" data-range-hint></p>
 
     <div class="tp-teppich-wm__results-{{ tp_wm_id }}">
       <div class="tp-teppich-wm__results-row-{{ tp_wm_id }}">
@@ -133,7 +133,9 @@
       </div>
     </div>
 
-    <p class="tp-teppich-wm__note-{{ tp_wm_id }}" data-note></p>
+    <p class="tp-teppich-wm__note-{{ tp_wm_id }}" id="tp-wm-note-{{ tp_wm_id }}" data-note></p>
+    {%- comment -%} Ansage fuer Screenreader erst nach Verlassen des Feldes (change), nicht bei jeder Ziffer {%- endcomment -%}
+    <p class="visually-hidden" role="status" data-ansage></p>
 
     {%- comment -%}
       Widerrufs-Hinweis auf Wunsch des Inhabers (2026-10-02) standardmaessig
@@ -143,11 +145,11 @@
     {%- if block.settings.widerruf_hinweis -%}
       {% render 'tp-widerruf-massanfertigung', art: 'teppich' %}
     {%- endif -%}
-    <button type="button" class="tp-teppich-wm__submit-{{ tp_wm_id }}" data-add-to-cart disabled>
+    <button type="button" class="tp-teppich-wm__submit-{{ tp_wm_id }}" data-add-to-cart aria-describedby="tp-wm-note-{{ tp_wm_id }}" disabled>
       In den Warenkorb
     </button>
 
-    <div class="tp-teppich-wm__message-{{ tp_wm_id }}" data-cart-message></div>
+    <div class="tp-teppich-wm__message-{{ tp_wm_id }}" role="alert" data-cart-message></div>
   </teppich-wunschmass-{{ tp_wm_id }}>
 
   <style>
@@ -358,6 +360,14 @@
       const note = component.querySelector('[data-note]');
       const submitButton = component.querySelector('[data-add-to-cart]');
       const cartMessage = component.querySelector('[data-cart-message]');
+      const ansage = component.querySelector('[data-ansage]');
+
+      // Fehler am Feld: aria-invalid an der Seite, die ausserhalb der Grenzen liegt.
+      function feldMarkieren(feld, falsch) {
+        if (!feld) return;
+        if (falsch) feld.setAttribute('aria-invalid', 'true');
+        else feld.removeAttribute('aria-invalid');
+      }
 
       const FLOAT_EPSILON = 1e-9;
 
@@ -467,8 +477,17 @@
         return { valid: errors.length === 0, errors: errors };
       }
 
+      // Abgerechnet wird auf 0,01 m² aufgerundet; genau diese Fläche zeigt die Seite.
+      function areaUnitsFor(areaSqm) {
+        return Math.max(1, Math.ceil(areaSqm * 100 - FLOAT_EPSILON));
+      }
+
+      function abgerechneteFlaeche(areaSqm) {
+        return areaUnitsFor(areaSqm) / 100;
+      }
+
       function computeUnits(areaSqm) {
-        const areaUnits = Math.max(1, Math.ceil(areaSqm * 100 - FLOAT_EPSILON));
+        const areaUnits = areaUnitsFor(areaSqm);
         const surchargeUnits = surchargeCents > 0 && unitPriceCents > 0
           ? Math.ceil(surchargeCents / unitPriceCents)
           : 0;
@@ -492,6 +511,9 @@
 
         note.removeAttribute('data-error');
         note.textContent = '';
+        const istLang = shape === 'rechteck' || shape === 'oval';
+        feldMarkieren(widthInput, dims.width > 0 && ((minWidthCm && dims.width < minWidthCm) || (maxWidthCm && dims.width > maxWidthCm)));
+        feldMarkieren(lengthInput, istLang && dims.length > 0 && ((minLengthCm && dims.length < minLengthCm) || (maxLengthCm && dims.length > maxLengthCm)));
 
         if (!areaSqm || !result.valid) {
           areaDisplay.textContent = '–';
@@ -506,16 +528,18 @@
         }
 
         if (minAreaSqm && areaSqm < minAreaSqm - FLOAT_EPSILON) {
-          areaDisplay.textContent = formatGermanNumber(areaSqm, 2) + ' m²';
+          areaDisplay.textContent = formatGermanNumber(abgerechneteFlaeche(areaSqm), 2) + ' m²';
           priceDisplay.textContent = '–';
           submitButton.disabled = true;
+          feldMarkieren(widthInput, true);
+          feldMarkieren(lengthInput, true);
           note.setAttribute('data-error', 'true');
           note.textContent = 'Mindestfläche ' + formatGermanNumber(minAreaSqm, 2) + ' m².';
           return { ok: false };
         }
 
         if (!unitPriceCents) {
-          areaDisplay.textContent = formatGermanNumber(areaSqm, 2) + ' m²';
+          areaDisplay.textContent = formatGermanNumber(abgerechneteFlaeche(areaSqm), 2) + ' m²';
           priceDisplay.textContent = '–';
           submitButton.disabled = true;
           note.setAttribute('data-error', 'true');
@@ -526,7 +550,7 @@
         const units = computeUnits(areaSqm);
         const totalCents = units * unitPriceCents;
 
-        areaDisplay.textContent = formatGermanNumber(areaSqm, 2) + ' m²';
+        areaDisplay.textContent = formatGermanNumber(abgerechneteFlaeche(areaSqm), 2) + ' m²';
         priceDisplay.textContent = formatMoneyFromCents(totalCents);
 
         if (surchargeCents > 0 || (minPriceCents > 0 && totalCents <= minPriceCents + unitPriceCents)) {
@@ -571,12 +595,14 @@
           return;
         }
 
+        // Der gesperrte Knopf verliert den Fokus; bei einem Fehler dorthin zurueck.
+        const hatteFokus = document.activeElement === submitButton;
         submitButton.disabled = true;
         submitButton.textContent = 'Wird hinzugefügt...';
 
         const properties = {
           Form: shapeLabel(),
-          'Fläche (berechnet)': formatGermanNumber(state.areaSqm, 2) + ' m²',
+          'Fläche (berechnet)': formatGermanNumber(abgerechneteFlaeche(state.areaSqm), 2) + ' m²',
         };
 
         if (shape === 'rund') {
@@ -621,12 +647,20 @@
           setMessage(error.message, true);
           submitButton.disabled = false;
           submitButton.textContent = 'In den Warenkorb';
+          if (hatteFokus && (!document.activeElement || document.activeElement === document.body)) submitButton.focus();
         }
       }
 
       [widthInput, lengthInput].forEach(function (input) {
         if (!input) return;
         input.addEventListener('input', render);
+        // Ansage beim Verlassen des Feldes: Fehler oder Flaeche und Preis, mit den sichtbaren Bezeichnungen.
+        input.addEventListener('change', function () {
+          if (!ansage) return;
+          if (note.getAttribute('data-error') === 'true') ansage.textContent = note.textContent;
+          else if (priceDisplay.textContent.trim() !== '–') ansage.textContent = 'Fläche ' + areaDisplay.textContent.trim() + ', Preis ' + priceDisplay.textContent.trim();
+          else ansage.textContent = '';
+        });
       });
 
       document.addEventListener('change', function (event) {

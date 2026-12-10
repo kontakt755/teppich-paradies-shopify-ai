@@ -213,7 +213,8 @@ export function erzeugeHandler({ daten, quelle, rolle = process.env.OPS_ROLLE ||
     if (einfach === 'suche') {
       if (!darf(rolle, 'suche')) { verboten(res, 'suche'); return; }
       const q = url.searchParams.get('q') || '';
-      sende(res, 200, { begriff: q, treffer: suche(daten, q).map(t => ({ name: t.name, treffer: t.treffer })) });
+      const gefunden = suche(daten, q);
+      sende(res, 200, { begriff: q, treffer: gefunden.map(t => ({ name: t.name, treffer: t.treffer })), ...(gefunden.nichtLesbar.length ? { nichtLesbar: gefunden.nichtLesbar } : {}) });
       return;
     }
 

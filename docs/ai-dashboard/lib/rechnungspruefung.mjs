@@ -18,13 +18,15 @@ export const ANSEHEN_TAGE = 14;
 const eur = n => `${Number(n).toFixed(2).replace('.', ',')} €`;
 const zahl = n => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
 const mehrzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
-const summe = e => Math.round((e.abweichungen || []).reduce((s, a) => s + (Number(a.differenz) || 0), 0) * 100) / 100;
+// Zuschlag laut AB-Hinweis ist keine bestaetigte Ueberberechnung und zaehlt nicht mit.
+const summe = e => Math.round((e.abweichungen || []).filter(a => a.art !== 'zuschlag-hinweis').reduce((s, a) => s + (Number(a.differenz) || 0), 0) * 100) / 100;
 
 /** Eine Abweichung in einem Satz; ohne Betraege nur, was abweicht. */
 export function abweichungText(a, { mitBetraegen = false } = {}) {
   const p = `„${a.position}“`;
   const plus = mitBetraegen && a.differenz > 0 ? ` – ${eur(a.differenz)} mehr` : '';
   if (a.art === 'preis') return mitBetraegen ? `${p}: ${eur(a.ab)} laut AB, ${eur(a.rechnung)} auf der Rechnung (je Einheit)${plus}` : `${p}: Preis höher als in der AB`;
+  if (a.art === 'zuschlag-hinweis') return mitBetraegen ? `${p}: Zuschlag laut AB-Hinweis, bitte ansehen (${eur(a.ab)} laut AB, ${eur(a.rechnung)} mit Zuschlag auf der Rechnung)` : `${p}: Zuschlag laut AB-Hinweis, bitte ansehen`;
   if (a.art === 'menge') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} berechnet, ${zahl(a.ab)} bestätigt${plus}` : `${p}: mehr berechnet als in der AB bestätigt`;
   if (a.art === 'zuschlag') return mitBetraegen ? `${p} steht nicht in der AB${plus}` : `${p} steht nicht in der AB`;
   if (a.art === 'prozent') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} % statt ${zahl(a.ab)} % laut AB${plus}` : `${p}: anderer Prozentsatz als in der AB`;
@@ -133,6 +135,7 @@ export function rechnungMail(e) {
 /** Entwurf an den Lieferanten bzw. Vertreter zum Kopieren - gesendet wird von Hand, nie automatisch. */
 export function lieferantEntwurf(e) {
   const s = summe(e);
+  const nurHinweis = (e.abweichungen || []).length > 0 && e.abweichungen.every(a => a.art === 'zuschlag-hinweis');
   return {
     an: null,
     betreff: `Ihre Rechnung${e.nummer ? ` ${e.nummer}` : ''}: Abweichung zur Auftragsbestätigung`,
@@ -140,7 +143,8 @@ export function lieferantEntwurf(e) {
       'Guten Tag,', '',
       `in Ihrer Rechnung${e.nummer ? ` ${e.nummer}` : ''} weichen folgende Positionen von Ihrer Auftragsbestätigung ab:`, '',
       ...e.abweichungen.map(a => `- ${abweichungText(a, { mitBetraegen: true })}`), '',
-      `Können Sie das bitte prüfen und uns eine korrigierte Rechnung oder eine Gutschrift${s > 0 ? ` über ${eur(s)} netto` : ''} schicken?`, '',
+      nurHinweis ? 'Können Sie uns bitte bestätigen, in welcher Höhe der Zuschlag gilt und wo er in der Auftragsbestätigung steht?'
+        : `Können Sie das bitte prüfen und uns eine korrigierte Rechnung oder eine Gutschrift${s > 0 ? ` über ${eur(s)} netto` : ''} schicken?`, '',
       'Vielen Dank und freundliche Grüße',
       'Teppich Paradies Oranienburg',
     ].join('\n'),

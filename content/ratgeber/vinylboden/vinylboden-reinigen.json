@@ -1,0 +1,64 @@
+{
+  "blog": "ratgeber-vinylboden",
+  "parent": "ratgeber-vinylboden",
+  "status": "entwurf",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-VI-007",
+  "handle": "vinylboden-reinigen",
+  "title": "Vinylboden reinigen und pflegen: was hilft, was schadet",
+  "tags": [
+    "Pflege"
+  ],
+  "cluster": "vinylboden/pflege",
+  "intent": "anleitung",
+  "frage": "Wie reinige und pflege ich Vinylboden?",
+  "begriff": "vinylboden reinigen",
+  "verwandte": [
+    "vinylboden-verlegen",
+    "klickvinyl-oder-klebevinyl",
+    "sauberlauf-richtig-auslegen-und-pflegen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "stuhlrolleneignung"
+  ],
+  "quellen": [
+    {
+      "art": "hersteller",
+      "titel": "GWF Stuttgart: Pflegeanleitung Vinyl-/Designböden, Stand 09/2025",
+      "url": "https://www.gwf-stuttgart.de/wp-content/uploads/Pflegeanleitung-Vinyl.pdf"
+    },
+    {
+      "art": "hersteller",
+      "titel": "Tarkett: Pflegeanleitung Vinylböden, 22.08.2023",
+      "url": "https://www.fries24.de/out/media/pflegeanleitung_tarkett_vinylboeden_iconik.pdf"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Kärcher: elastische Bodenbeläge reinigen (pH-neutral)",
+      "url": "https://www.karcher.com/de/de/professional/know-how/elastische-bodenbelaege-effizient-reinigen.html"
+    }
+  ],
+  "excerpt": "Saugen, nebelfeucht wischen, mildes Mittel: Mehr braucht Vinylboden im Alltag nicht. Was ihm schadet, vom Dampfreiniger bis zur Gummimatte.",
+  "seo": {
+    "title": "Vinylboden reinigen und pflegen: Tipps",
+    "description": "Vinylboden richtig reinigen: Alltagspflege, geeignete Reiniger, was Sie vermeiden (Dampfreiniger, Scheuermittel, Gummi) und wie Sie Flecken vorbeugen."
+  },
+  "metafields": {
+    "kurzantwort": "Vinylboden reinigen Sie im Alltag mit Saugen oder Kehren und feuchtem Wischen mit mildem, pH-neutralem Reiniger. Das Tuch wird fest ausgewrungen, der Boden darf nicht nass werden. Vermeiden Sie Scheuermittel, Lösungsmittel, Dampfreiniger und Gummi, das sich einfärbt.",
+    "art": "Pflege",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "zubehoer",
+      "muster"
+    ],
+    "kollektion": "vinylboden-1",
+    "zubehoer_kollektion": "zubehoer-reinigungsmittel",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

@@ -21,12 +21,18 @@ import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { musterAutomatikLauf, musterAutomatikAnzeige } from '../operations/lib/muster-bestellautomatik.mjs';
 import { zuschnittBittenLauf } from '../operations/lib/zuschnitt-bitte.mjs';
+import { kundenFragenLauf } from '../operations/lib/kunden-fragen-mail.mjs';
 import { vorbereitungStand } from '../operations/lib/bestellvorbereitung.mjs';
 import { arbeitsstand } from '../operations/lib/arbeitsstand.mjs';
 import { routinenStand } from '../operations/lib/routinen.mjs';
+import { parseLaunchctl } from '../operations/lib/automationen-uebersicht.mjs';
+import { leseZugang as leseWhatsappZugang, vorlagenStatus as whatsappVorlagenStatus } from '../operations/lib/whatsapp-api.mjs';
+import { VORLAGE_AUFTRAG, VORLAGE_ANTWORT } from '../operations/lib/whatsapp-dolmetscher.mjs';
+import { vorgaengeAus, vorlageKlartext, dienstZustand } from '../docs/ai-dashboard/lib/dolmetscher.mjs';
 import { personId as bestellPersonId } from '../docs/ai-dashboard/lib/beschaffung.mjs';
 import { istKundenLinkWert, kundenSchluesselZu } from '../docs/ai-dashboard/lib/kunden-linkwert.mjs';
 import { kalendertag } from '../docs/ai-dashboard/lib/kalendertage.mjs';
+import { herstellerVergleich } from '../docs/ai-dashboard/lib/herstellervergleich.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { normalizeTask, requirementsFor, labelChangesFor, mitBlockerAbschnitt, STATUS_BY_KEY, STATUS_LABELS } from '../docs/ai-dashboard/lib/model.mjs';
@@ -50,7 +56,7 @@ import { lagerwarePfad, leseLagerware, markiereLagerware, LagerwareFehler } from
 import { lieferwegVon, istLagerware } from '../docs/ai-dashboard/lib/lieferweg.mjs';
 import { erledigtMitMailMoeglich } from '../docs/ai-dashboard/lib/versand.mjs';
 import { ohneGesperrteKlaerung } from '../docs/ai-dashboard/lib/einkauf-uebersicht.mjs';
-import { bucheVersand, versandNachzuholen, andereBestellungenMitSendung, VersandFehler, VERSANDDIENSTE } from '../operations/lib/versand.mjs';
+import { bucheVersand, trageSendungNach, versandNachzuholen, andereBestellungenMitSendung, VersandFehler, VERSANDDIENSTE } from '../operations/lib/versand.mjs';
 import { uebernimmAusShopify, abweichungen as shopifyAbweichungen, entfernteBestellt, ABGLEICH_VON } from '../operations/lib/shopify-abgleich.mjs';
 import { abgleichen as musterSofortAbgleichen, leseStand as musterSofortStand, standPfad as musterSofortPfad } from '../operations/lib/muster-sofort.mjs';
 import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, markiereRestpostenMuster, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
@@ -63,6 +69,7 @@ import { norm as sperrSku, mustersperrePfad, leseSperren, haengeAn as sperreAnha
 import { sucheKunden, kontaktPasst, kundenListenEintrag, findeKunde, alleKunden, kundenIndex, offeneBestellungenJeProdukt, kundenSchluessel } from '../operations/lib/kundensuche.mjs';
 import { faelle as kundenFaelle, istTestkontakt } from '../operations/lib/kundenfaelle.mjs';
 import { bestellmarkenPfad, leseAlle as leseBestellmarken, setzeHaken as setzeBestellhaken } from '../operations/lib/bestellmarken.mjs';
+import { lieferzeitanfragenPfad, leseAlle as leseLieferzeitanfragen, setzeAnfrage as setzeLieferzeitanfrage } from '../operations/lib/lieferzeitanfragen.mjs';
 import { fallmarkenPfad, leseAlle as leseFallmarken, setzeMarke as setzeFallmarke, teileAuf as teileFaelleAuf, juengsterPunkt, FALL_GRUND } from '../operations/lib/fallmarken.mjs';
 import {
   sortiere as orgSortiere, passtZuAnsicht, darfSehen, darfAendern, findeDoppelgaenger,
@@ -82,7 +89,7 @@ import {
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
-import { leseStammdaten, stammdatenPfad, stammdatenFuer, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -98,7 +105,7 @@ import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } 
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
-import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf } from '../operations/lib/belegvermerke.mjs';
+import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
@@ -121,7 +128,11 @@ import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korri
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
-import { vorschlaege as bestellVorschlaege, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
+import { vorschlaege as bestellVorschlaege, leseVorschlagsDatei, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
+import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
+import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereGemeldet } from '../operations/lib/abhaken-befehle.mjs';
+import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
+import { versandTextFehler } from '../operations/lib/routine-wache.mjs';
 import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -140,7 +151,8 @@ import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksF
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
 import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
-import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../docs/ai-dashboard/lib/ab-termin.mjs';
+import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, abAuskunft } from '../docs/ai-dashboard/lib/ab-termin.mjs';
+import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink, abholerStueck } from '../operations/lib/kettel-nachrichten.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
 import { musteretikettenFuerAuftrag } from '../docs/ai-dashboard/lib/bestellungs-musteretiketten.mjs';
@@ -148,11 +160,15 @@ import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
+import { gelKandidat, gelLauf, leseGelJournal, leseGelKonfig, gelMeldungenQuittieren, gelMeldungenPortion } from '../operations/lib/gel-portal.mjs';
+import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
-import { versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
-import { leseTelegram, sendeTelegram } from '../operations/lib/sekretaer.mjs';
+import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
+import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
+import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
 import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
+import { ablagePfad as adresspruefungPfad, leseAblage as leseAdresspruefung, gesperrteBestellungen as adresspruefungGesperrt, offeneFaelle as adresspruefungOffen, ARTEN as ADRESS_ARTEN } from '../operations/lib/adresspruefung.mjs';
 import { privatDir, readJsonIfExists, leseFehler, readJsonGecacht } from './dashboard-api/json-lesen.mjs';
 import { auslaufOffen, leseBildrechte, lexikonAmpeln, ampelKurz, linksAusLexikon, rollenbreiteInMetern, lexikonSuchHinweis, lexikonListenEintrag } from './dashboard-api/lexikon-hilfen.mjs';
 import { passtZuKundenFilter, stammOhneBestellung, musterSkusDerFarbe, exportOrders, stammKontakte } from './dashboard-api/daten-hilfen.mjs';
@@ -204,6 +220,9 @@ function mitEingabepruefung(fn) {
     throw e;
   }
 }
+
+/** Filterknoepfe der Kundenliste ('' = alle) - Zahlen dazu liefert kundenSuche() mit. */
+const KUNDEN_FILTER = Object.freeze(['', 'in_arbeit', 'fertig', 'rueckruf_offen', 'muster', 'test']);
 
 /** Laedt und bereitet orders.json auf (dieselbe Logik wie einkaufBestellungen()); null wenn nicht vorhanden/kaputt. */
 function ladeBestellModell(dir) {
@@ -269,6 +288,19 @@ const UEBER_QUELLEN = ['bestellnachricht', 'dialog', 'sammelaktion'];
 function kettlerAbholortFuer(dir, p) {
   if (!p?.lieferant) return null;
   try { return stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant).ware?.kettlerAbholort || null; } catch { return null; }
+}
+
+/**
+ * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927) - wie in der Bestellmail.
+ * `geschwister`: Positionen derselben Bestellung (fuer "einzige Kettel-Position beim Lieferanten").
+ */
+function kettlerBestellmassFuer(dir, p, geschwister = []) {
+  if (!p?.lieferant) return null;
+  try {
+    const st = stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant);
+    const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && kettlerBestellmass(x, st));
+    return kettlerBestellmass(p, st, { einzige: kettel.length === 1 });
+  } catch { return null; }
 }
 
 const DIREKT_NICHT_PACKEN = 'Nicht gepackt, nichts verschickt: Diese Muster schickt der Hersteller direkt an den Kunden. Stimmt das nicht, am Muster „Kommt zu uns…“ wählen.';
@@ -339,8 +371,12 @@ function mitMusterlager(modell, dir) {
 
 /** Unter diesem Namen stehen per Telegram gemeldete Sendungen im Verlauf (operations/lib/versand-vorbereitung.mjs). */
 const VERSAND_BEFEHL_ACTOR = 'Versandbefehl (Telegram)';
+const GEL_ABHOLUNG_ACTOR = 'GEL-Abholung (automatisch)';
+const ABHAKEN_ACTOR = 'Abhaken (Telegram)';
 
-export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
+const DOLMETSCHER_LABEL = 'net.teppich-paradies.whatsapp-dolmetscher';
+
+export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, dolmetscherDienst = null, vorlagenStatusLesen = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
   let labelCache = { at: 0, names: [] };
@@ -358,6 +394,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   // Hintergrund neu (rund 10 s fuer eine Woche). Die Anfrage wartet nicht darauf,
   // und es laeuft hoechstens ein Lauf gleichzeitig.
   let verbrauchLauf = null;
+  let vorlagenZwischen = null;
   function verbrauchErneuern(dir) {
     if (verbrauchLauf) return true;
     const sammeln = verbrauchSammeln || (process.env.TP_VERBRAUCH_AUTO === '0' ? null
@@ -935,7 +972,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     let sperren = new Map();
     try { sperren = sperrStand(leseSperren(mustersperrePfad(dir))); } catch { /* siehe Musterlager */ }
     const gesperrtFuer = a => (sperren.size ? (a.positionen || []).filter(p => p.istMuster && p.sku && p.lineItemId && sperren.has(sperrSku(p.sku))).map(p => p.lineItemId) : null);
-    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, jetzt: now() });
+    // Zustellung laut Sendungswaechter (GEL meldet sie Shopify nicht). Kaputtes Journal: der Dienst meldet es selbst.
+    let zugestelltLaut = {};
+    try { zugestelltLaut = zugestelltJeBestellung(leseSendungsJournal(dir)); } catch { /* siehe oben */ }
+    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut, jetzt: now() });
   }
 
   /**
@@ -1063,7 +1103,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const blockiert = positionen.map(p => alle[positionKey(orderId, p.lineItemId)]).find(e => !darfWeiter(e, status));
       if (blockiert) throw new ApiError(409, blockiert.beschaffung?.klaerung || 'Die bestätigte Fehlmenge ist noch offen. Zuerst den Wareneingang vervollständigen.');
       setzeStatusPositionen(statusDatei, betroffen.map(p => ({ orderId, lineItemId: p.lineItemId, status, actor, bestellmenge: p.bestellSoll || p.bestellmenge || null, lieferantBestellnummer, notiz: text, jetzt: now(),
-        ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId], abholort: kettelwege[p.lineItemId] === 'kettler' ? kettlerAbholortFuer(dir, p) : null } : {}),
+        ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId], abholort: kettelwege[p.lineItemId] === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
+          bestellmass: kettelwege[p.lineItemId] === 'kettler' ? kettlerBestellmassFuer(dir, p, positionen) : null } : {}),
         ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail } : {}),
         // Nur der ausdrueckliche Schritt "Erledigt" kennt die Rueckfrage mit Kundenmail - Ergebnisse von Musterauftraegen nicht.
         ...(status === 'erledigt' && schritt === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, alle[positionKey(orderId, p.lineItemId)]) } : {}) })));
@@ -1346,8 +1387,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
   let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
+  let kundenFragenLaeuft = null; // Tagesmail "Kunden nach Produkt fragen": nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
   let versandVorbereitungLauf = null; // Versand vorbereiten: ein Lauf zur Zeit (Befehle, Schnappschuss, Entwuerfe)
+  let abhakenLauf = null; // Abhaken per Telegram: ein Lauf zur Zeit
+  let mailLauf = null; // Mails des Sekretaers: ein Sender zur Zeit
   /** Nach einer Lageraenderung: Shop-Hinweis nachziehen, ohne die Antwort aufzuhalten. */
   const musterSofortNachziehen = api => { api.musterSofortAbgleich().catch(e => console.error(`[muster-sofort] ${String(e?.message || e).split('\n')[0]}`)); };
 
@@ -1651,9 +1695,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Kundenliste (Inhabervorgabe) - gefiltert/sortiert wie alleKunden().
       // Ab zwei Zeichen bleibt es Freitextsuche, mit demselben Filter drauf.
       const q2 = String(q ?? '').trim();
-      const roh = q2.length >= 2
-        ? sucheKunden(modell, q2, { statusAlle, einkaufText: this._positionSuchtext() }).map(k => kundenListenEintrag(k, { statusAlle })).filter(passtZuKundenFilter(filter))
-        : alleKunden(modell, { statusAlle, filter });
+      // Ungefiltert: Grundlage fuer die Liste (Suche) und fuer die Zahlen auf den Filterknoepfen.
+      const ungefiltert = q2.length >= 2
+        ? sucheKunden(modell, q2, { statusAlle, einkaufText: this._positionSuchtext() }).map(k => kundenListenEintrag(k, { statusAlle }))
+        : kundenIndex(modell, { statusAlle }).map(k => kundenListenEintrag(k, { statusAlle }));
+      const roh = q2.length >= 2 ? ungefiltert.filter(passtZuKundenFilter(filter)) : alleKunden(modell, { statusAlle, filter });
       const stamm = stammKontakte(dir);
       // Additiv: der dringendste naechste Schritt je Kunde (Zeitleiste) - fuer Listen und die Heute-Seite.
       const zl = zeitleisten(dir, modell, statusAlle);
@@ -1671,7 +1717,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         .filter(passtZuKundenFilter(filter))
         .filter(t => q2.length < 2 || kontaktPasst([t.name, t.email, t.telefon, t.ort], q2));
       const treffer = [...ausBestellungen, ...nurStamm];
-      return { verfuegbar: true, treffer, gesamt: treffer.length };
+      // Zahlen je Filterknopf (Inhaber 07.12.2026) - dieselbe Filterlogik wie die Liste, zur aktuellen Suche.
+      const stammAlle = stammOhneBestellung(dir, new Set(kundenIndex(modell, { statusAlle }).map(k => k.key)))
+        .filter(t => q2.length < 2 || kontaktPasst([t.name, t.email, t.telefon, t.ort], q2));
+      const zahlen = Object.fromEntries(KUNDEN_FILTER.map(f => [f || 'alle',
+        ungefiltert.filter(passtZuKundenFilter(f)).length + stammAlle.filter(passtZuKundenFilter(f)).length]));
+      return { verfuegbar: true, treffer, gesamt: treffer.length, zahlen };
     },
 
     /** Kunden-Detailansicht: Kontakt, Anschriften, alle Bestellungen mit Positionen. */
@@ -1732,6 +1783,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let katalog = [];
       try { katalog = this._lexikonProdukte(); } catch { /* Optionale Kaufquelle unlesbar: keine Links, Bestellliste bleibt nutzbar. */ }
       const haken = leseBestellmarken(bestellmarkenPfad(dir));
+      const lieferzeitAnfragen = leseLieferzeitanfragen(lieferzeitanfragenPfad(dir));
       const musterAutomatik = musterAutomatikAnzeige(dir, { modell, statusAlle, stammdaten: leseStammdaten(stammdatenPfad(dir)) }, katalog, now());
       // Packstation als Beleg fuers Aufraeumen (#1698); ist ihre Ablage kaputt, fehlt nur dieser Beleg.
       let packen = null;
@@ -1740,7 +1792,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Gesperrte Muster je Bestellung fuers To-do "Kunde informieren"; ist die Ablage kaputt, meldet das das Musterlager.
       const sperre = sperrBereinigung(dir, statusAlle);
       const gesperrteMuster = z => sperre.ids(z.auftrag);
-      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
+      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, lieferzeitAnfrage: lieferzeitAnfragen[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
       // Liefertermin mit dem Kunden (Speditionsware): Stand fuer die Ampel der Zeile (termin_offen).
       // Lieferzeit laut Produktseite je Warenposition (Lexikon): die Bestellliste gleicht sie mit dem Termin der
       // Auftragsbestaetigung ab (lib/lieferzeit-abgleich.mjs). Fehlt das Lexikon, fehlt nur dieser Abgleich.
@@ -1780,6 +1832,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (typeof orderId !== 'string' || !orderId.trim() || orderId.length > 200) throw new ApiError(400, 'Bestellkennung fehlt.');
       const ergebnis = setzeBestellhaken(bestellmarkenPfad(dir), orderId, { erledigt: Boolean(erledigt), von: benutzer?.name || benutzer?.kuerzel || 'Inhaber' });
       merke(benutzer, null, 'Bestellung abgehakt', `${orderId}: ${erledigt ? 'erledigt' : 'zurückgenommen'}`);
+      return { ok: true, ...ergebnis };
+    },
+
+    /** "Lieferzeit angefragt" setzen, ergaenzen oder zuruecknehmen - rein lokal, ohne Shopify (Inhaber 08.12.2026). */
+    bestellungLieferzeitAnfrage({ orderId, angefragt, weg = 'beide', antwort = '' } = {}, { benutzer = null } = {}) {
+      const dir = privatDirPath || privatDir();
+      if (typeof orderId !== 'string' || !orderId.trim() || orderId.length > 200) throw new ApiError(400, 'Bestellkennung fehlt.');
+      if (typeof weg !== 'string' || (antwort !== null && typeof antwort !== 'string')) throw new ApiError(400, 'Weg oder Antwort ungültig.');
+      let ergebnis;
+      try {
+        ergebnis = setzeLieferzeitanfrage(lieferzeitanfragenPfad(dir), orderId, { angefragt: Boolean(angefragt), weg, antwort: antwort || '', von: benutzer?.name || benutzer?.kuerzel || 'Inhaber' });
+      } catch (e) {
+        // Eingabefehler sind 400; eine beschaedigte Ablage bleibt ein Serverfehler mit Hinweis auf die Sicherung.
+        if (/Unbekannter Weg|zu lang|Keine Bestellung/.test(e.message)) throw new ApiError(400, e.message);
+        throw e;
+      }
+      merke(benutzer, null, 'Lieferzeit angefragt', `${orderId}: ${angefragt ? weg : 'zurückgenommen'}`);
       return { ok: true, ...ergebnis };
     },
 
@@ -2530,8 +2599,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       ergebnis.kopie = kopieAn;
       // Probe ohne Postfach: dieselbe Unterschrift wie der echte Lauf ohne eigene Angabe.
       const unterschrift = pf.zugang?.unterschrift || UNTERSCHRIFT_STANDARD;
-      const schrittSetzen = (e, betreff) => auftragsSchrittSetzen(
-        { orderId: e.orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} automatisch per E-Mail: „${betreff}“` },
+      const schrittSetzen = (e, betreff, zusatz = '') => auftragsSchrittSetzen(
+        { orderId: e.orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} automatisch per E-Mail: „${betreff}“${zusatz}` },
         { name: AUTOMATISCH, rolle: 'system' }, AUTOMATISCH,
       );
       const sichern = () => { if (!probe) schreibeVersand(versandPfad(dir), versand); };
@@ -2549,7 +2618,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           // Mail ging schon raus, nur der Zeitleisten-Schritt fehlt (Abbruch im letzten Lauf): nachtragen, nicht neu senden.
           if (probe) { ergebnis.nachgetragen.push({ ...kurz, am: vorher.am }); continue; }
           try {
-            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe]);
+            // Blieb beim Versand die Antwort des Mailservers aus, steht das auch in der Zeitleiste (#2651).
+            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '');
             vorher.status = 'vermerkt';
             ergebnis.nachgetragen.push({ ...kurz, am: vorher.am });
           } catch (err) {
@@ -2590,10 +2660,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           for (const { eintrag } of posten) { eintrag.status = 'gesendet'; eintrag.messageId = r?.messageId || null; }
           if (!versand.ersterVersandAm) versand.ersterVersandAm = jetzt.toISOString();
         } catch (err) {
-          const fehler = String(err?.message || err).slice(0, 300);
+          // Nachricht schon uebergeben, Antwort blieb aus (err.unklar): sie kann angekommen sein. Die Eintraege bleiben
+          // "sendet" - der naechste Lauf sendet nicht noch einmal, er traegt nur die Zeitleiste nach (#2651).
+          const unklar = err?.unklar === true;
+          const grund = String(err?.message || err).slice(0, 300);
+          const fehler = unklar ? `Unklar, ob die E-Mail rausging (${grund}) – wird nicht noch einmal gesendet, bitte im Postfach nachsehen.` : grund;
           for (const { e, eintrag } of posten) {
-            eintrag.status = 'fehler';
-            eintrag.fehler = fehler;
+            if (unklar) eintrag.unklar = true;
+            else eintrag.status = 'fehler';
+            eintrag.fehler = grund;
             ergebnis.fehler.push({ ...kurzVon(e), fehler });
           }
           sichern();
@@ -2661,7 +2736,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (payload?.stufe && payload.stufe !== e.stufe) throw new ApiError(409, 'Der Stand hat sich inzwischen geändert – Seite neu laden.');
       if (e.kontakt.weg !== 'email') throw new ApiError(409, 'Für diesen Kunden ist keine E-Mail-Adresse hinterlegt.');
       const vorher = schonVerschickt(versand, orderId, e.stufe);
-      if (vorher) throw new ApiError(409, `Diese E-Mail ist schon am ${new Date(vorher.am).toLocaleDateString('de-DE')} rausgegangen – nichts doppelt verschickt.`);
+      if (vorher) {
+        const am = new Date(vorher.am).toLocaleDateString('de-DE');
+        throw new ApiError(409, vorher.unklar
+          ? `Am ${am} blieb unklar, ob diese E-Mail rausging – nichts doppelt verschickt. Bitte im Postfach (Gesendet) nachsehen.`
+          : `Diese E-Mail ist schon am ${am} rausgegangen – nichts doppelt verschickt.`);
+      }
 
       // Text aus dem Feld der Karte; ohne Angabe die Vorlage, unterschrieben vom Absender.
       let mail;
@@ -2689,11 +2769,17 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         eintrag.messageId = r?.messageId || null;
         if (!versand.ersterVersandAm) versand.ersterVersandAm = jetzt.toISOString();
       } catch (err) {
-        eintrag.status = 'fehler';
         eintrag.fehler = String(err?.message || err).slice(0, 300);
+        // Wie bei der Terminmail: Nachricht schon uebergeben, Antwort blieb aus - sie kann angekommen sein. Der Eintrag
+        // bleibt "sendet" und sperrt diese Stufe; nur eine eindeutige Ablehnung gibt sie fuer den naechsten Klick frei (#2651).
+        const unklar = err?.unklar === true;
+        if (unklar) eintrag.unklar = true;
+        else eintrag.status = 'fehler';
         sichern();
-        audit({ actor, action: 'nachfassen-einzeln', orderId, stufe: e.stufe, status: 'fehler' });
-        throw new ApiError(502, `E-Mail nicht verschickt: ${eintrag.fehler}`);
+        audit({ actor, action: 'nachfassen-einzeln', orderId, stufe: e.stufe, status: unklar ? 'unklar' : 'fehler' });
+        throw new ApiError(502, unklar
+          ? `Unklar, ob die E-Mail rausging: ${eintrag.fehler}. Per Klick geht diese Nachfrage nicht noch einmal raus – bitte im Postfach (Gesendet) nachsehen.`
+          : `E-Mail nicht verschickt: ${eintrag.fehler}`);
       }
       sichern();
       let zeitleisteFehler = null;
@@ -3134,9 +3220,18 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const marke = () => [lieferbelegePfad(dir), auftragsstatusPfad(dir), path.join(dir, 'bestelluebersicht', 'orders.json'), stammdatenPfad(dir), belegEinstellungenPfad(dir)]
         .map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } }).join('|');
       if (!immer && !modus && belegvermerkeMarke === marke()) return { modus: m, uebersprungen: true };
-      const kontext = this._belegKontext();
+      let kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
-      const r = vermerkeLauf({ privatDir: dir, kontext, modus: m, jetzt: now() });
+      // Zuerst "Bestellt laut AB" (eigener Schalter `abBestellt`): eine eindeutig zugeordnete AB bucht die offene
+      // Position als bestellt; danach traegt der Vermerklauf unten "AB da" an derselben Position ein.
+      // Der Probelauf von Hand (`modus`) bleibt auch hier trocken und schreibt keinen Stand.
+      const ab = abBestelltLauf({ privatDir: dir, kontext, modus: modus ? 'trocken' : null, jetzt: now(), merken: !modus });
+      if (ab.gebucht) {
+        audit({ actor: 'Belegdienst', action: 'bestellt-laut-ab', gebucht: ab.gebucht });
+        kontext = this._belegKontext();
+        if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis, abBestellt: ab };
+      }
+      const r = { ...vermerkeLauf({ privatDir: dir, kontext, modus: m, jetzt: now() }), abBestellt: ab };
       // Erst nach dem Schreiben merken: der eigene Schreibvorgang soll keinen zweiten Lauf ausloesen.
       if (!modus) belegvermerkeMarke = marke();
       if (r.gesetzt && m === 'scharf') audit({ actor: 'Belegdienst', action: 'belegvermerke', gesetzt: r.gesetzt, arten: r.arten });
@@ -3385,6 +3480,17 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       return zuschnittBitteLauf;
     },
 
+    /**
+     * Kunden nach Produkt fragen (operations/lib/kunden-fragen-mail.mjs): werktags einmal die Tagesliste (2 bis 5 Kunden)
+     * als interne Mail an das Laden-Postfach. Ohne Schalter (sekretaer/kunden-fragen.json) nur vorbereitet.
+     */
+    kundenFragenMail({ senden = smtpSenden } = {}) {
+      if (kundenFragenLaeuft) return Promise.resolve({ status: 'laeuft' });
+      kundenFragenLaeuft = kundenFragenLauf({ dir: privatDirPath || privatDir(), jetzt: now(), senden, holeListe: () => this.kundenMusterAnrufe() })
+        .finally(() => { kundenFragenLaeuft = null; });
+      return kundenFragenLaeuft;
+    },
+
     async musterBestellungenAutomatisch({ probe = false, senden = smtpSenden } = {}) {
       const dir = privatDirPath || privatDir();
       return musterAutomatikLauf({ dir, kontext: () => this._lieferantenKontext(), katalog: () => this._lexikonProdukte(), jetzt: now(), probe, senden });
@@ -3399,6 +3505,91 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const k = this._lieferantenKontext();
       if (!k.modell || !k.exportGueltig) return { anzahl: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       return { anzahl: bestellVorschlaege({ privat: dir, jetzt: now(), kontext: k }).length };
+    },
+
+    /**
+     * Abhaken per Telegram (operations/lib/abhaken-befehle.mjs): „#1285 bestellt / ist da / abhaken“ ueber dieselben Wege
+     * wie die Knoepfe (auftragsSchrittSetzen, bestellungAbhaken), danach Ergebnis per Telegram. Ein Lauf zur Zeit.
+     */
+    abhakenNachziehen({ senden = sendeTelegram } = {}) {
+      if (abhakenLauf) return Promise.resolve({ uebersprungen: true });
+      const dir = privatDirPath || privatDir();
+      abhakenLauf = (async () => {
+        const k = this._lieferantenKontext();
+        if (!k.modell) return { uebersprungen: true };
+        const { ergebnisse } = await verarbeiteAbhaken({
+          privat: dir, jetzt: now(), auftraege: [...(k.modell.auftraege || []), ...(k.modell.testauftraege || [])],
+          setzeSchritt: ({ orderId, schritt, notiz }) => auftragsSchrittSetzen({ orderId, schritt, notiz }, null, ABHAKEN_ACTOR),
+          setzeHaken: ({ orderId, erledigt }) => this.bestellungAbhaken({ orderId, erledigt }, { benutzer: { name: ABHAKEN_ACTOR } }),
+        });
+        if (ergebnisse.length) audit({ actor: ABHAKEN_ACTOR, action: 'abhaken-befehle', anzahl: ergebnisse.length, ok: ergebnisse.filter(e => e.ok).length });
+        // Rueckmeldung getrennt von der Buchung: was Telegram nicht annimmt, bleibt offen und geht im naechsten Lauf raus
+        // (Codex-Review #2830). Eingetragen ist es schon - wiederholt wird nur die Nachricht, nie der Schritt.
+        const offen = offeneRueckmeldungen(dir);
+        let gemeldet = 0;
+        if (offen.length) {
+          const tg = leseTelegram(dir);
+          if (tg.ok) {
+            try {
+              for (const text of telegramTeile(abhakenRueckmeldung(offen))) await senden({ token: tg.token, chatId: tg.chatId, text });
+              gemeldet = markiereGemeldet(dir, offen.map(e => e.id), now());
+            } catch { /* bleibt offen, naechster Lauf */ }
+          }
+        }
+        return { befehle: ergebnisse.length, gemeldet, offen: offen.length - gemeldet };
+      })().finally(() => { abhakenLauf = null; });
+      return abhakenLauf;
+    },
+
+    /**
+     * Mails des Sekretaers (operations/lib/sekretaer-mail.mjs): sendet einen Vorschlag erst nach „M3 ja“ des Inhabers, per
+     * SMTP aus dem Firmenpostfach. Einziger Sender; Journal vor SMTP, nie doppelt. Die Rueckmeldung per Telegram bleibt
+     * offen, bis Telegram sie angenommen hat.
+     */
+    mailsNachziehen({ senden = sendeTelegram, mailSenden = smtpSenden } = {}) {
+      if (mailLauf) return Promise.resolve({ uebersprungen: true });
+      const dir = privatDirPath || privatDir();
+      mailLauf = (async () => {
+        const { ergebnisse } = await verarbeiteMailEntscheidungen({
+          privat: dir, jetzt: now(), zugangLesen: () => lesePostfach(postfachPfad(dir)), mailSenden,
+          textFehler: v => versandTextFehler({ betreff: v.betreff, text: v.text }),
+        });
+        if (ergebnisse.length) audit({ actor: 'Sekretär (Mail)', action: 'mail-entscheidungen', anzahl: ergebnisse.length, ok: ergebnisse.filter(e => e.ok).length });
+        const offen = offeneMailRueckmeldungen(dir);
+        let gemeldet = 0;
+        if (offen.length) {
+          const tg = leseTelegram(dir);
+          if (tg.ok) {
+            try {
+              for (const text of telegramTeile(mailRueckmeldung(offen))) await senden({ token: tg.token, chatId: tg.chatId, text });
+              gemeldet = markiereMailGemeldet(dir, offen.map(e => e.id), now());
+            } catch { /* bleibt offen, naechster Lauf */ }
+          }
+        }
+        return { entscheidungen: ergebnisse.length, gemeldet, offen: offen.length - gemeldet };
+      })().finally(() => { mailLauf = null; });
+      return mailLauf;
+    },
+
+    /**
+     * Sofort-Auskunft des Telegram-Sekretaers (operations/lib/sekretaer-auskunft.mjs): kompakter Bestellstand und
+     * Lieferanten-Kundennummern fuer Antworten ohne KI. Nur lesen und die eigene Datei schreiben (Dienst, alle 2 Minuten).
+     */
+    auskunftSchreiben() {
+      const dir = privatDirPath || privatDir();
+      const k = this._lieferantenKontext();
+      if (!k.modell || !k.exportGueltig) return { geschrieben: false, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
+      // Stand der Shopify-Daten, nicht der Auskunft: ein haengender Abgleich darf nicht als frisch erscheinen.
+      let datenStand = null;
+      try { datenStand = fs.statSync(path.join(dir, 'bestelluebersicht', 'orders.json')).mtime; } catch { datenStand = null; }
+      let kundentermine = {};
+      try { kundentermine = this._privatJson(path.join(dir, 'bestelluebersicht', 'kundentermine.json'), {}); } catch { /* ohne Termine kein Montage-Check */ }
+      // Fertige Bestellvorschlaege (B<n>) mitgeben: die KI nennt sie, statt Zuschnitt und Menge selbst zu rechnen.
+      let vorschlaege = [];
+      try { vorschlaege = leseVorschlagsDatei(dir)?.vorschlaege || []; } catch { vorschlaege = []; }
+      const daten = baueAuskunft({ modell: k.modell, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now(), datenStand, kundentermine, vorschlaege });
+      schreibeAuskunft(dir, daten);
+      return { geschrieben: true, auftraege: Object.keys(daten.auftraege).length };
     },
 
     /**
@@ -3502,7 +3693,64 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           return {id:p.lineItemId,titel:p.titel,farbe:p.farbe,ausfuehrung:p.ausfuehrung,stand:stand.positionen[p.lineItemId] || {},
             packhilfe:packhilfeDaten({position:p,rohPosition:roh.length === 1 ? roh[0] : null,produkt:produkte.length === 1 ? produkte[0] : null})};
         }),
-        pakete:stand.pakete.map(p=>({...p,vergleich:packVergleich(p,tarif,{zielPlz:auftrag.details?.lieferadresse?.plz,abholPlz})})),portale};
+        pakete:stand.pakete.map(p=>({...p,vergleich:packVergleich(p,tarif,{zielPlz:auftrag.details?.lieferadresse?.plz,abholPlz})})),portale,
+        nachrichten:this._kettelNachrichten(auftrag,k)};
+    },
+
+    /**
+     * WhatsApp-Texte fuer Abholer und Kettler (Benutzer 08.12.2026, operations/lib/kettel-nachrichten.mjs). Namen, Nummern und
+     * Abholort nur aus den privaten Stammdaten (absender.kettelservice.ansprechpartner/whatsapp, absender.abholer).
+     * Abholer nur, wenn der Lieferant fuer den Kettler zur Abholung bereitlegt und die AB einen Tag nennt.
+     */
+    _kettelNachrichten(auftrag,k,{mitVorlagen=false}={}) {
+      const abs=k.stammdaten.absender||{}; const kettler=abs.kettelservice||{}; const abholer=abs.abholer||{};
+      const kettlerName=kettler.ansprechpartner||null; const abholerName=abholer.name||null;
+      const pos=auftrag.positionen.filter(p=>beimKettler(p,k.statusAlle[positionKey(auftrag.id,p.lineItemId)]));
+      if(!pos.length) return null;
+      const st=stammdatenFuer(k.stammdaten,pos[0].lieferant);
+      const lieferant=st.anzeigename||st.name||null;
+      const abholort=st.ware?.kettlerAbholort||null;
+      const tage=pos.map(p=>abAuskunft(k.statusAlle[positionKey(auftrag.id,p.lineItemId)])?.tag).filter(Boolean).sort();
+      const abholTag=abholort?(tage.at(-1)||null):null;
+      const kommission=auftrag.name;
+      const liste=pos.map(p=>{
+          const wert=v=>/^(UNGEKLAERT|–)?$/.test(String(v??'').trim())?null:v;
+          // Gleiche Form wie in der Bestellmail (lieferanten.mjs), damit "ohne Raummass" und die Rollenbreite greifen.
+          const bp={ausfuehrung:p.ausfuehrung||[],grosshandelsname:wert(p.einkauf?.lieferant_produktname),kollektion:wert(p.einkauf?.lieferant_kollektion),ausRolleCm:p.ausRolleCm??null};
+          const zuschnitt=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
+          // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
+          const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
+          return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};
+        });
+      const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
+      // Fuer den Abholer der Name, der auf der Ware steht, dazu Rollenmass und Kettelmass (Benutzer 09.12.2026: so kann er
+      // vor Ort Bescheid geben, wenn etwas nicht passt).
+      const artikel=liste.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
+      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
+      if(mitVorlagen) return {abholTag,
+        // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.
+        abholer:abholort?{nummer:abholer.whatsapp||null,vorlage:abholerVorlage({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName})}:null,
+        kettler:abholort?{nummer:kettler.whatsapp||null,vorlage:kettlerVorlage({kommission,lieferant,abholTag,kettlerName,abholerName,positionen:liste}),fehlt:ke.fehlt}:null};
+      return {
+        kettler:{name:kettlerName||'Kettler',text:ke.text,link:waLink(kettler.whatsapp,ke.text),fehlt:ke.fehlt,nummer:Boolean(kettler.whatsapp)},
+        abholer:abholort?{name:abholerName||'Abholer',text:ab,link:ab?waLink(abholer.whatsapp,ab):null,nummer:Boolean(abholer.whatsapp),
+          hinweis:ab?null:'Abholtag aus der Auftragsbestätigung fehlt noch.'}:null,
+      };
+    },
+
+    /**
+     * Alle Auftraege mit Ware beim Kettler und Abholtag aus der AB - fuer den automatischen WhatsApp-Versand.
+     * Nur lesend; Namen und Nummern kommen aus den privaten Stammdaten, gesendet wird im Skript.
+     */
+    kettelWhatsappKandidaten() {
+      const k=this._lieferantenKontext();
+      if(!k.modell) return {kandidaten:[],hinweis:k.hinweis||'Bestelldaten fehlen.'};
+      const kandidaten=[];
+      for(const auftrag of k.modell.auftraege){
+        const d=this._kettelNachrichten(auftrag,k,{mitVorlagen:true});
+        if(d?.abholTag && (d.abholer || d.kettler)) kandidaten.push({orderId:auftrag.id,name:auftrag.name,...d});
+      }
+      return {kandidaten};
     },
 
     /** Packwerte aus Artikeldaten (Lexikon) und der Bestellposition - fuer "Versand vorbereiten". */
@@ -3523,10 +3771,34 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       };
     },
 
+    /** GEL-Kandidaten aus allen frischen Auftraegen: Rohwerte je Position (Lexikon + Bestellposition), Rohbestellung fuer Anschrift und Telefon. */
+    _gelKandidaten(dir, k = this._lieferantenKontext()) {
+      if (!k.modell) return [];
+      let katalog = [];
+      try { katalog = this._lexikonProdukte(); } catch { /* ohne Artikeldaten fehlen Gewicht/Dicke */ }
+      const rohAuftraege = exportOrders(readJsonGecacht(path.join(dir, 'bestelluebersicht', 'orders.json'))) || [];
+      const positionenVon = a => (Array.isArray(a?.lineItems) ? a.lineItems : Array.isArray(a?.lineItems?.nodes) ? a.lineItems.nodes : []);
+      const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
+      const jetzt = now();
+      let glsMax; try { glsMax = leseVersandPortale(dir).glsMax; } catch { glsMax = undefined; }
+      return k.modell.auftraege.map((auftrag) => {
+        const roh = rohAuftraege.find(a => a?.id === auftrag.id) || null;
+        const datenFuer = (p) => {
+          const r = positionenVon(roh).filter(x => x?.id === p.lineItemId);
+          const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
+          return packhilfeDaten({ position: p, rohPosition: r.length === 1 ? r[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
+        };
+        try { return gelKandidat({ auftrag, roh, datenFuer, statusAlle: k.statusAlle, tarif, jetzt, glsMax }); } catch (e) { logFehler('versand-vorbereitung', `GEL ${auftrag?.name || ''}: ${String(e?.message || e).split('\n')[0]}`); return null; }
+      }).filter(Boolean);
+    },
+
     _versandVorbereitungKandidaten(dir, k = this._lieferantenKontext()) {
       if (!k.modell) return { modell: null, kandidaten: [], hinweis: k.hinweis || 'Bestelldaten fehlen.' };
       const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
-      const kandidaten = versandKandidaten({ privat: dir, jetzt: now(), auftraege: k.modell.auftraege, statusAlle: k.statusAlle, packFuer: this._versandPackFuer(dir), tarif, abholPlz: VERSAND_LADEN.plz });
+      // Adresspruefung: nur die Bestellungen mit offenem Befund ruhen, alle anderen laufen weiter.
+      let ruhen = new Set();
+      try { ruhen = adresspruefungGesperrt(leseAdresspruefung(adresspruefungPfad(dir))); } catch { /* ohne Ablage keine Sperre */ }
+      const kandidaten = versandKandidaten({ privat: dir, jetzt: now(), auftraege: k.modell.auftraege.filter(a => !ruhen.has(a.id)), statusAlle: k.statusAlle, packFuer: this._versandPackFuer(dir), tarif, abholPlz: VERSAND_LADEN.plz });
       return { modell: k.modell, kandidaten, tarif: Boolean(tarif) };
     },
 
@@ -3548,9 +3820,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const weg = mitKosten ? c.weg : { ...c.weg, grund: c.weg.grundOhneKosten ?? c.weg.grund, kosten: null };
         const sped = ['GEL', 'Spedition'].includes(wegName) ? speditionsText({ auftrag, kandidat: c, jetzt: now(), ladenTelefon: konfig.ladenTelefon }) : null;
         return {
-          ...c, weg, portal: wegName ? konfig.portale[wegName] || null : null,
+          ...c, weg, portal: c.easyConnect ? EASYCONNECT_LINK : wegName ? konfig.portale[wegName] || null : null,
           unterlagen: c.bereit ? {
-            kopierBlock: kopierBlock({ auftrag, kandidat: c }),
+            // easyConnect hat Anschrift und Kontakt schon aus Shopify: kein Abtippen, kein Kopierblock.
+            kopierBlock: c.easyConnect ? null : kopierBlock({ auftrag, kandidat: c }),
             spedition: sped ? { betreff: sped.betreff, text: sped.text, fehlt: sped.fehlt } : null,
             auftragsmailDa: Boolean(konfig.auftragsmail[wegName] || konfig.auftragsmail.Spedition),
           } : null,
@@ -3591,10 +3864,63 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.kandidaten = stand.kandidaten.length;
         const vorb = await versandBereiteVor({
           privat: dir, kandidaten: stand.kandidaten, auftraege: stand.modell?.auftraege || [], jetzt: now(),
+          // Schon im Portal oder gleich in diesem Takt dran (der GEL-Lauf folgt unten): kein zweiter Auftrag per Mail-Entwurf.
+          gelImPortal: (() => { try {
+            const aktiv = leseGelKonfig(dir).aktiv;
+            const imJournal = Object.entries(leseGelJournal(dir).sendungen || {}).filter(([, e]) => ['hochgeladen', 'hochladen', ...(aktiv ? ['csv-bereit'] : [])].includes(e?.status)).map(([id]) => id);
+            return new Set([...imJournal, ...(aktiv ? this._gelKandidaten(dir, k).filter(c => c.csv).map(c => c.orderId) : [])]);
+          } catch { return new Set(); } })(),
           zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
         });
         ergebnis.entwuerfe = vorb.entwuerfe;
         ergebnis.fehler.push(...vorb.fehler);
+        // GEL sofort bei Bestelleingang im Portal vorbereiten (operations/lib/gel-portal.mjs): nur Import, nie freigeben.
+        try {
+          const gel = await gelLauf({
+            privat: dir, jetzt: now(), kandidaten: this._gelKandidaten(dir, k),
+            zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
+          });
+          ergebnis.gel = { neu: gel.neu, hochgeladen: gel.hochgeladen, entwuerfe: gel.entwuerfe };
+          ergebnis.fehler.push(...gel.fehler.map(f => `GEL: ${f}`));
+          // Angelegt, Daten fehlen, geaendert: je Stand genau einmal per Telegram - sonst sieht es niemand (10.12.2026).
+          if (gel.meldungen?.length) {
+            const tg = leseTelegram(dir);
+            // Je Takt eine Nachricht, die sicher unter der Telegram-Grenze bleibt; der Rest kommt im naechsten Takt.
+            const teil = gelMeldungenPortion(gel.meldungen);
+            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Vorbereitung:', ...teil].join('\n') }); gelMeldungenQuittieren(dir, teil); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+          }
+        } catch (e) { ergebnis.fehler.push(`GEL: ${String(e?.message || e).split('\n')[0]}`); }
+        // Im Portal auf Abholauftrag gesetzt = verschickt (Benutzer 10.12.2026, operations/lib/gel-abholung.mjs):
+        // "raus" mit GEL-Nummer, Shopify bucht mit Verfolgungslink und Versandmail; ohne Nummer nur nachtragen.
+        try {
+          k = this._lieferantenKontext();
+          const ab = await gelAbholungLauf({
+            privat: dir, jetzt: now(), auftraege: k.modell?.auftraege || [], statusAlle: k.statusAlle || {},
+            buchen: async ({ orderId, lineItemIds, snr }) => {
+              const r = await auftragsSchrittSetzen({ orderId, schritt: 'raus', lineItemIds, notiz: `GEL-Abholauftrag im Portal (${snr})`,
+                versand: { sendungsnummer: snr, versanddienst: 'GEL', benachrichtigen: true } }, null, GEL_ABHOLUNG_ACTOR);
+              const s = r?.shopify?.status || 'unklar';
+              return { status: s, text: `GEL ${snr} als verschickt eingetragen · ${r?.shopify?.meldung || s}` };
+            },
+            nachtragen: async ({ orderId, lineItemIds, snr }) => {
+              await auftragsSchrittSetzen({ orderId, schritt: 'raus', lineItemIds, notiz: `GEL-Nummer nachgetragen (${snr})`,
+                versand: { sendungsnummer: snr, versanddienst: 'GEL', benachrichtigen: false } }, null, GEL_ABHOLUNG_ACTOR);
+              const zugang = await shopify();
+              if (zugang?.art === 'sammeln') return { status: 'fehler', text: `GEL ${snr} lokal eingetragen, Shopify ohne Zugang` };
+              const t = await trageSendungNach(zugang.proxy, { orderId, sendungsnummer: snr, versanddienst: 'GEL' });
+              const text = { nachgetragen: 'Nummer und Link in Shopify nachgetragen', 'schon-da': 'stand in Shopify schon',
+                mehrdeutig: 'mehrere Sendungen ohne Nummer in Shopify - bitte von Hand', 'keine-sendung': 'in Shopify keine Sendung ohne Nummer' }[t.status] || t.meldung || t.status;
+              if (t.status === 'nachgetragen' || t.status === 'schon-da') audit({ actor: GEL_ABHOLUNG_ACTOR, action: 'gel-nummer-nachgetragen', orderId, status: t.status });
+              return { status: t.status === 'schon-da' ? 'nachgetragen' : t.status, text: `GEL ${snr}: ${text}` };
+            },
+          });
+          ergebnis.gelAbholung = { abgerufen: ab.abgerufen, gebucht: ab.gebucht, nachgetragen: ab.nachgetragen };
+          ergebnis.fehler.push(...ab.fehler.map(f => `GEL-Abholung: ${f}`));
+          if (ab.zeilen.length) {
+            const tg = leseTelegram(dir);
+            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Abholauftrag erkannt:', ...ab.zeilen].join('\n') }); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+          }
+        } catch (e) { ergebnis.fehler.push(`GEL-Abholung: ${String(e?.message || e).split('\n')[0]}`); }
         for (const f of ergebnis.fehler) logFehler('versand-vorbereitung', f);
         return ergebnis;
       })().catch((e) => { logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]); return { uebersprungen: true, fehler: [String(e?.message || e).split('\n')[0]] }; })
@@ -3873,7 +4199,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let eintrag;
       try {
         eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined,
-          abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null, jetzt: now(),
+          abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
+          bestellmass: status === 'bestellt' && ueber === 'kettler' ? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || []) : null, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {
@@ -4557,10 +4884,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // (Mail, Portal, Telefon) an jeder Variante, die weder Direkt- noch Suchlink hat.
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const offeneBestellungen = offeneZuProdukt(offeneBestellungenMap(dir), produkt);
-      // Echter Hersteller hinter dem Lieferantenprodukt (Recherche, lokal in hersteller/zuordnung.json).
-      // Fehlt die Datei oder das Produkt, bleibt das Feld null - die Ansicht zeigt dann nichts.
-      const herstellerDaten = readJsonGecacht(path.join(dir, 'hersteller', 'zuordnung.json'));
-      const hersteller = herstellerDaten?.produkte?.[handle] ?? null;
+      // Gleiches Produkt beim Hersteller (Inhaber 08.12.2026): nur eindeutige Zuordnungen, bei denen
+      // jeder Kennwert zum Hersteller-Datenblatt passt (lib/herstellervergleich.mjs). Quelle ist die
+      // Recherche je Produkt in hersteller/vergleiche.json; die alte, grobe Linienzuordnung
+      // (zuordnung.json, "gemischt: …") wird nicht mehr gezeigt. Sonst bleibt das Feld null.
+      const vergleiche = readJsonGecacht(path.join(dir, 'hersteller', 'vergleiche.json'));
+      const hersteller = herstellerVergleich(produkt, vergleiche?.produkte?.[handle]);
       return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, hersteller, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
     },
 
@@ -4831,15 +5160,21 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       return /^https?:\/\/[^\s<>]+$/.test(basis) ? basis.replace(/\/+$/, '') : '';
     },
     _uploadLinksDatei() { return path.join(this._socialDir(), 'upload-links.json'); },
+    // Nur eine FEHLENDE Datei ist leer: kaputtes JSON als [] liess den naechsten neuen Link
+    // die Datei mit genau einem Eintrag ueberschreiben - alle gemerkten Links waren weg.
     _uploadLinks() {
-      try { return JSON.parse(fs.readFileSync(this._uploadLinksDatei(), 'utf8')).links ?? []; } catch { return []; }
+      const d = this._privatJson(this._uploadLinksDatei(), { links: [] });
+      return Array.isArray(d?.links) ? d.links : [];
     },
 
     socialZugaenge() {
       const dir = this._socialDir();
       const liste = liesZugaenge(path.join(dir, 'upload-zugaenge.json'));
       const basis = this._uploadBasis();
-      const gemerkt = this._uploadLinks();
+      // Ist die Ablage beschaedigt, bleiben die Zugaenge sichtbar, nur ohne Link zum Kopieren
+      // (Schreiben bricht dann ab, siehe _uploadLinks).
+      let gemerkt = [];
+      try { gemerkt = this._uploadLinks(); } catch { /* nur Anzeige */ }
       // Gueltig = aktiv und nicht abgelaufen (Links gelten 180 Tage, social/lib/eingang.mjs).
       const jetzt = now();
       const gueltig = liste.filter(z => zugangGueltig(z, jetzt));
@@ -4883,10 +5218,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const sauber = String(name || '').trim();
       if (!sauber) throw new ApiError(400, 'Welcher Zugang? Der Name fehlt.');
       const dir = this._socialDir();
+      // Vor dem Sperren lesen: ist die Ablage beschaedigt, aendert sich gar nichts.
+      const links = this._uploadLinks();
       const n = zugangSperren(sauber, { datei: path.join(dir, 'upload-zugaenge.json') });
       if (!n) throw new ApiError(404, `Kein aktiver Zugang „${sauber}“.`);
       // Den gemerkten Klartext gleich mit entfernen - ein gesperrter Link soll nirgends mehr liegen.
-      const links = this._uploadLinks();
       const rest = links.filter(l => l.name.toLowerCase() !== sauber.toLowerCase());
       if (rest.length !== links.length) {
         fs.writeFileSync(this._uploadLinksDatei(), JSON.stringify({ links: rest }, null, 2), { mode: 0o600 });
@@ -5204,6 +5540,59 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
+     * Karte "WhatsApp-Dolmetscher" (Insights, nur Inhaber, nur lesend): laeuft der Dienst, die letzten Vorgaenge
+     * aus dem Protokoll und der Stand der beiden Meta-Vorlagen. Das Protokoll liest nur das Dateiende; der
+     * Vorlagenstatus wird 10 Minuten zwischengespeichert und fehlt bei Fehlern einfach (das Token bleibt im Server).
+     */
+    async dolmetscherStand() {
+      const dir = privatDirPath || privatDir();
+      const datei = path.join(dir, 'whatsapp', 'dolmetscher-protokoll.jsonl');
+      let dienst;
+      try {
+        const lesen = dolmetscherDienst || (() => parseLaunchctl(execFileSync('launchctl', ['list'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })).get(DOLMETSCHER_LABEL) || null);
+        dienst = dienstZustand(lesen(), true);
+      } catch { dienst = dienstZustand(null, false); }
+      let protokoll = { vorgaenge: [], unlesbar: 0, gesamt: 0 };
+      let vorhanden = false;
+      let fehler = null;
+      try {
+        const st = fs.statSync(datei);
+        vorhanden = true;
+        const ENDE = 256 * 1024;
+        const fd = fs.openSync(datei, 'r');
+        try {
+          const laenge = Math.min(st.size, ENDE);
+          const puffer = Buffer.alloc(laenge);
+          fs.readSync(fd, puffer, 0, laenge, st.size - laenge);
+          let text = puffer.toString('utf8');
+          if (st.size > ENDE) text = text.slice(text.indexOf('\n') + 1); // angeschnittene erste Zeile weg
+          protokoll = vorgaengeAus(text);
+        } finally { fs.closeSync(fd); }
+      } catch (e) {
+        if (e?.code !== 'ENOENT') { fehler = 'Das Protokoll ist nicht lesbar.'; logFehler('dolmetscher', `${datei}: ${String(e?.message || e).slice(0, 200)}`); }
+      }
+      let vorlagen = null;
+      try {
+        const jetzt = now().getTime();
+        if (!vorlagenZwischen || jetzt - vorlagenZwischen.zeit > vorlagenZwischen.dauer) {
+          let roh = null;
+          try {
+            if (vorlagenStatusLesen) roh = await vorlagenStatusLesen();
+            else { const zugang = leseWhatsappZugang(dir); if (zugang) roh = await whatsappVorlagenStatus({ zugang }); }
+          } catch (e) { logFehler('dolmetscher', `Vorlagenstatus: ${String(e?.message || e).slice(0, 200)}`); }
+          // Gelungene Abfragen 10 Minuten, Fehlschlaege 1 Minute merken - Meta nicht bei jedem Seitenaufruf fragen.
+          vorlagenZwischen = { zeit: jetzt, dauer: roh ? 10 * 60_000 : 60_000, roh };
+        }
+        const roh = vorlagenZwischen.roh;
+        if (roh) {
+          vorlagen = [[VORLAGE_AUFTRAG, 'Auftrag an den Abholer'], [VORLAGE_ANTWORT, 'Antwort an den Verkäufer']]
+            .map(([name, titel]) => ({ name, titel, ...vorlageKlartext(roh[name]) }));
+        }
+      } catch { vorlagen = null; }
+      return { verfuegbar: vorhanden && !fehler, dienst, ...protokoll, vorlagen, fehler };
+    },
+
+    /**
      * Ergebnis der Shop-Wache (operations/scripts/shopwache.mjs). Zeigt, ob
      * der oeffentliche Shop laeuft - das sieht man den Admin-Daten nicht an.
      */
@@ -5217,6 +5606,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Produktdaten-Pruefung (stuendlich im Datenstand-Dienst), dieselbe To-do-Quelle.
       const pp = readJsonIfExists(path.join(dir, 'produktpruefung', 'status.json'));
       const produktpruefung = pp?.geprueftAm ? { geprueftAm: pp.geprueftAm, befunde: pp.befunde || [] } : null;
+      // Adresspruefung beim Bestelleingang (operations/lib/adresspruefung.mjs): offene Faelle als rote To-dos.
+      let adresspruefung = { faelle: [] };
+      try { adresspruefung = { faelle: adresspruefungOffen(leseAdresspruefung(adresspruefungPfad(dir))).map(f => ({ ...f, befunde: (f.befunde || []).map(b => ({ ...b, titel: ADRESS_ARTEN[b.art] || b.art })) })) }; } catch { /* beschaedigte Ablage: der Takt meldet sie */ }
       // Woechentliche Auslauf-Pruefung (operations/scripts/auslauf-pruefen.mjs) faehrt mit:
       // dieselbe Frage "stimmt, was der Shop zeigt?", dieselbe To-do-Quelle auf "Heute".
       const aus = readJsonIfExists(path.join(dir, 'auslauf', 'status.json'));
@@ -5250,9 +5642,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const sicherung = sicherungsstand(path.join(dir, 'sicherungsstand.json'), now());
       const sicherungAusserHaus = ausserHausStand(path.join(dir, 'sicherung-ausser-haus.json'), now());
       if (!daten || !daten.geprueftAm) {
-        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', tailscale: ts, auslauf, produktpruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
       }
-      return { verfuegbar: true, quelle: file, ...daten, tailscale: ts, auslauf, produktpruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+      return { verfuegbar: true, quelle: file, ...daten, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
     },
 
     /**

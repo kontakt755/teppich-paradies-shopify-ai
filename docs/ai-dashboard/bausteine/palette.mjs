@@ -98,7 +98,6 @@ function paletteItems(q) {
     ['Bestellungen', 'kunden', { tab: 'bestellungen', bart: 'ware', bsort: 'wichtigkeit' }],
     ['Packstation', 'kunden', { tab: 'muster' }],
     ['Kunden nach Produkt fragen', 'kunden', { tab: 'anrufe' }],
-    ['Muster bestellen', 'einkauf', { tab: 'lieferant', art: 'muster', af: 'offen' }],
     ['Musterlager', 'einkauf', { tab: 'musterlager' }],
     ['Lexikon', 'lexikon', {}],
     ['Musterwirkung und spätere Käufe', 'kunden', { tab: 'musterwirkung' }],
@@ -112,7 +111,7 @@ function paletteItems(q) {
     // Ueber Produktname oder Belegnummer gefunden: sagen, worueber - sonst wirkt der Treffer zufaellig.
     const n = k.trefferNummer, nummer = n ? `${n.art} ${n.nummer} (${n.bestellung})` : null;
     const bestellt = k.trefferProdukt ? `bestellt: ${[k.trefferProdukt.titel, k.trefferProdukt.farbe].filter(Boolean).join(' · ')}` : null;
-    items.push({ kind: 'Kunde', label: k.name || 'ohne Namen', sub: [nummer, bestellt, k.ort, k.telefon].filter(x => x && x !== '–').join(' · ') || undefined, treffer: true, run: () => navigate('kunden', { kunde: kundenLinkWert(k.key) }) });
+    items.push({ kind: 'Kunde', label: `${k.name || 'ohne Namen'}${k.fortschritt?.fertig && k.fortschritt?.gesamt ? ' (erledigt)' : ''}`, sub: [nummer, bestellt, k.ort, k.telefon].filter(x => x && x !== '–').join(' · ') || undefined, treffer: true, run: () => navigate('kunden', { kunde: kundenLinkWert(k.key) }) });
   }
   items.push(...musterZeilen(q));
   for (const p of paletteFern.produkte) {

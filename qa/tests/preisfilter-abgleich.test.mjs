@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   BEREICHE, LABELS, JE_AUFRUF, bereichFuer, meterpreisCent, sollWert, planeAbgleich, rueckwegFuer,
   bauePakete, setzenAufruf, fehlerAus, argumente, ladeExport, definitionMutation, KEY, NAMESPACE,
-  laufOrdner, erwartung, vergleiche, main, nachAbzug, rabatteFuer, leseRabatte,
+  laufOrdner, erwartung, vergleiche, main, nachAbzug, rabatteFuer, leseRabatte, zugangsUmgebung,
 } from '../../scripts/preisfilter-abgleich.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -235,6 +235,20 @@ test('Aktionen lesen: Metaobjekte und Kollektion seitenweise, nicht lesbar -> Fe
   await assert.rejects(leseRabatte(async () => ({ def: null, metaobjects: { nodes: [] } }), '2026-11-06'), /Metaobjekt-Rechte/);
 });
 
+test('Aktionen lesen: ueber 50 Aktionen werden seitenweise vollstaendig gelesen (#2783)', async () => {
+  const alle = Array.from({ length: 120 }, (_, i) => AKTION({ ende: i === 119 ? '2026-11-30' : '2026-11-05', kollektion: `gid://shopify/Collection/${i}` }));
+  const frage = async (q, v) => {
+    if (!q.includes('metaobjects')) return { collection: { products: { nodes: [{ id: 'p' }], pageInfo: { hasNextPage: false, endCursor: null } } } };
+    const start = v?.after ? Number(v.after) : 0;
+    const nodes = alle.slice(start, start + 50);
+    const ende = start + 50;
+    return { def: { id: 'd' }, metaobjects: { nodes, pageInfo: { hasNextPage: ende < alle.length, endCursor: String(ende) } } };
+  };
+  const { aktionen } = await leseRabatte(frage, '2026-11-06');
+  assert.equal(aktionen.length, 1, 'die laufende Aktion steht erst auf Seite 3 und darf nicht fehlen');
+  assert.equal(aktionen[0].kollektion, 'gid://shopify/Collection/119');
+});
+
 /** Speicherbasierter Shopify-Zugang: liest aus produkte, Mutationen setzen Werte nur, wenn wirksam. */
 function mockZugang(produkte, { wirksam = true, aktionen = [], mitglieder = [] } = {}) {
   const frage = async (q, v) => {
@@ -291,4 +305,18 @@ test('Schreiblauf mit laufender Aktion: Mitglied nach Aktionspreis, Gegenprobe m
   const kaputt = { ...z, frage: async (q, v) => (q.includes('metaobjects') ? { def: null, metaobjects: { nodes: [] } } : z.frage(q, v)) };
   await assert.rejects(main([], { zugang: kaputt, env, aus: () => {}, jetzt }), /nicht lesbar/);
   fs.rmSync(basis, { recursive: true, force: true });
+});
+
+test('Zugang: ohne eigene Zugangsdaten die .env.local des Dienst-Checkouts, TP_ENV_LOCAL bleibt fest', () => {
+  const dateien = { '/dienst/.env.local': { SHOPIFY_CLIENT_ID: 'id', SHOPIFY_CLIENT_SECRET: 'geheim' } };
+  const hat = (e) => Boolean(e.SHOPIFY_ADMIN_TOKEN || (e.SHOPIFY_CLIENT_ID && e.SHOPIFY_CLIENT_SECRET));
+  const werkzeug = (eigene) => ({ ladeEnvLocal: (d) => (d ? dateien[d] || {} : eigene), hatZugangsdaten: hat });
+  // Worktree ohne Zugang -> Dienst-Checkout
+  const u = zugangsUmgebung({ TP_DIENST_DIR: '/dienst' }, werkzeug({ GEMINI_API_KEY: 'x' }));
+  assert.equal(u.SHOPIFY_CLIENT_ID, 'id');
+  assert.equal(u.GEMINI_API_KEY, 'x');
+  // eigener Zugang gewinnt
+  assert.equal(zugangsUmgebung({ TP_DIENST_DIR: '/dienst' }, werkzeug({ SHOPIFY_ADMIN_TOKEN: 't' })).SHOPIFY_CLIENT_ID, undefined);
+  // Tests (TP_ENV_LOCAL) greifen nie auf den echten Zugang zu
+  assert.equal(hat(zugangsUmgebung({ TP_ENV_LOCAL: '/leer', TP_DIENST_DIR: '/dienst' }, werkzeug({}))), false);
 });

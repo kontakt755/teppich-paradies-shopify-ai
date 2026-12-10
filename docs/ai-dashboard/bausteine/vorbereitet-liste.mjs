@@ -110,7 +110,9 @@ function freigabeZeile(v) {
     <div class="r">
       ${zustaendigkeit(v)}
       ${l ? `<a class="btn btn-sm" href="${esc(l.href)}"${l.extern ? ' target="_blank" rel="noopener"' : ''}>${esc(l.text)}</a>` : ''}
-      ${abhakbar && !nachGrund ? `<button class="btn btn-sm" type="button" data-freigabe-haken="erledigt" data-nummer="${esc(v.nummer)}">Erledigt</button>
+      ${abhakbar && v.quelle === 'fluffy' ? `<button class="btn btn-sm" type="button" data-freigabe-haken="erledigt" data-fluffy="1" data-nummer="${esc(v.nummer)}" title="Fluffys Aktion wird einmal ausgeführt.">Ausführen</button>
+      <button class="btn btn-sm" type="button" data-freigabe-haken="nicht-noetig" data-fluffy="1" data-nummer="${esc(v.nummer)}">Ablehnen</button>` : ''}
+      ${abhakbar && v.quelle !== 'fluffy' && !nachGrund ? `<button class="btn btn-sm" type="button" data-freigabe-haken="erledigt" data-nummer="${esc(v.nummer)}">Erledigt</button>
       <button class="btn btn-sm" type="button" data-freigabe-grund-auf data-nummer="${esc(v.nummer)}">Nicht nötig</button>` : ''}
     </div>
     ${nachGrund ? `<div class="r vorbereitet-gruende" role="group" aria-label="Warum nicht nötig?"><span class="small muted">Warum nicht nötig?</span>
@@ -171,6 +173,7 @@ export function vorbereitetBlock({ kompakt = false } = {}) {
 }
 
 const HAKEN_TEXT = { erledigt: 'erledigt', 'nicht-noetig': 'nicht nötig' };
+const HAKEN_TEXT_FLUFFY = { erledigt: 'zum Ausführen freigegeben', 'nicht-noetig': 'abgelehnt' };
 
 /** Klicks der Liste (aus ereignisse.mjs, click): "Erledigt", "Nicht nötig" mit Grund, "Zurück", "Ich kümmere mich", "Abgeben". */
 export function freigabenKlick(e) {
@@ -181,7 +184,7 @@ export function freigabenKlick(e) {
     const status = knopf.dataset.freigabeHaken;
     knopf.disabled = true;
     orgSchreiben('/api/freigaben/abhaken', { nummer, status, ...(grund ? { grund } : {}) })
-      .then(() => { grundFuer = null; toast(`${nummer} als ${HAKEN_TEXT[status] || status} abgehakt.`, 'ok'); return ladeFreigabenListe(); })
+      .then(() => { grundFuer = null; toast(knopf.dataset.fluffy ? `${nummer} ${HAKEN_TEXT_FLUFFY[status] || status}.` : `${nummer} als ${HAKEN_TEXT[status] || status} abgehakt.`, 'ok'); return ladeFreigabenListe(); })
       .catch(err => { knopf.disabled = false; toast(`Nicht abgehakt: ${err.message}`, 'crit'); });
     return true;
   }

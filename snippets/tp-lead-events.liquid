@@ -10,7 +10,11 @@
   sie in window.dataLayer, falls ein Tag Manager laeuft.
 
   Ereignisse: tp_lead_call, tp_lead_whatsapp, tp_lead_mail,
-  tp_lead_contact_click, tp_lead_form_submit.
+  tp_lead_contact_click, tp_lead_form_open, tp_lead_form_submit.
+  tp_lead_form_open (w-609 Punkt 8, 09.12.2026): erstes Feld eines
+  Kontaktformulars angetippt, einmal je Formular und Seitenaufruf. Gegen
+  tp_lead_form_submit gelesen zeigt es, wer anfaengt und nicht absendet.
+  Nutzdaten: form (ID), anliegen (vorbelegte Auswahl), keine Eingaben.
   Nutzdaten: page (Pfad), label (Linktext), target (Nummer/Adresse), form.
   tp_lead_form_submit traegt seit w-111 (2026-10-28) zusaetzlich herkunft
   (Kampagnenfeld aus w-030, z. B. "Google-Anzeige · Kampagne ...") und
@@ -63,6 +67,19 @@
       } else if (/\/pages\/kontakt(\?|$)/.test(href)) {
         publish('tp_lead_contact_click', { label: label(link) });
       }
+    }, true);
+
+    var geoeffnet = {};
+    document.addEventListener('focusin', function (event) {
+      var field = event.target;
+      if (!field || typeof field.closest !== 'function') return;
+      var form = field.closest('form[action*="/contact"]');
+      if (!form || form.querySelector('[data-tp-lead-success]')) return;
+      var key = form.id || 'ohne-id';
+      if (geoeffnet[key]) return;
+      geoeffnet[key] = true;
+      var request = form.querySelector('select[name="contact[Anliegen]"]');
+      publish('tp_lead_form_open', { form: form.id || '', anliegen: request ? String(request.value || '').slice(0, 60) : '' });
     }, true);
 
     function publishSuccessfulForms() {

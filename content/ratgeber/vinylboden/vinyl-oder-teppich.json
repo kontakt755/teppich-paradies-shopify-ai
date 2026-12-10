@@ -1,0 +1,83 @@
+{
+  "id": "RAT-VI-009",
+  "handle": "vinyl-oder-teppich",
+  "title": "Vinyl oder Teppich: Welcher Boden passt zu welchem Raum?",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "vinylboden/auswahl",
+  "parent": "ratgeber-vinylboden",
+  "intent": "kaufberatung",
+  "frage": "Was ist der bessere Boden für mich: Vinyl oder Teppich?",
+  "begriff": "vinyl oder teppich",
+  "nebenfragen": [
+    "teppich oder vinyl",
+    "vinyl oder teppichboden schlafzimmer",
+    "vinyl oder teppichboden kinderzimmer",
+    "was ist leiser vinyl oder teppich"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "vinyl-oder-laminat",
+    "teppichboden-trittschall",
+    "welcher-teppichboden-fuer-welchen-raum"
+  ],
+  "naechster_schritt": "vinyl-oder-laminat",
+  "lexikon": [
+    "nutzungsklasse",
+    "trittschall"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Schall minimieren durch textile Bodenbelaege (Trittschallverbesserungsmass), abgerufen 2026-12-04",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/bauphysik/schall-minimieren-durch-textile-bodenbelaege-151654"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veroeffentlichte Ratgeber Vinyl oder Laminat, Vinylboden reinigen, Teppichboden pflegen, Trittschall (Aussagen zu Feuchte, Pflege, Verlegung)",
+      "url": "/blogs/ratgeber-vinylboden/vinyl-oder-laminat"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten Vinyl- und Teppichboeden im Shop (Nutzungsklasse, Nutzschicht, Fussbodenheizung)",
+      "url": "/collections/vinylboden-1"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Wohnung im Grundriss: Vinyl in Bad, Kueche, Flur, Teppichboden in Schlaf- und Kinderzimmer",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-08",
+    "grund": "Richtwerte der Fachquelle und Sortimentsangaben koennen sich aendern"
+  },
+  "expert_input": [
+    "Empfiehlt das Verlegeteam Teppichboden in der Kueche grundsaetzlich nicht, oder gibt es geeignete Ware (z. B. Nadelfilz)?"
+  ],
+  "excerpt": "Vinyl ist glatt und wischbar, Teppichboden weich und leise. Welcher Boden in Bad, Küche, Flur, Wohn-, Schlaf- und Kinderzimmer passt, im Vergleich.",
+  "seo": {
+    "title": "Vinyl oder Teppich? Der Vergleich je Raum",
+    "description": "Vinyl oder Teppichboden: Was passt in Bad, Küche, Schlaf- und Kinderzimmer? Unterschiede bei Lärm, Reinigung, Robustheit und Verlegung im Vergleich."
+  },
+  "metafields": {
+    "kurzantwort": "Vinyl ist glatt, nimmt kein Wasser auf und wird feucht gewischt. Es passt in Bad, Küche und Flur. Teppichboden ist weich, schluckt Schall und mindert Trittschall deutlich stärker. Er passt in Schlaf-, Kinder- und Wohnzimmer. Viele kombinieren beide Böden in einer Wohnung.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-1",
+    "zubehoer_kollektion": "zubehoer-profile",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

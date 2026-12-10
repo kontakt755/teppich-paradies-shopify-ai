@@ -52,8 +52,14 @@ export const STANDARD_AUFBEWAHRUNG_TAGE = 30;
 /** Relative Pfade unter $TP_PRIVAT_DIR, die die Sicherung umfasst. */
 export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
+  // Was der Kettel-WhatsApp-Dienst schon gesendet hat - ohne sie gingen Nachrichten fuer kommende Abholtage doppelt raus.
+  'whatsapp/gesendet.json',
+  // Dolmetscher: offene Auftraege an den Abholer - ohne sie geht seine Antwort an niemanden.
+  'whatsapp/dolmetscher.json',
   // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
   'hersteller/zuordnung.json',
+  // Gleiches Produkt beim Hersteller mit Kennwerten aus dem Datenblatt (Recherche 08.12.2026).
+  'hersteller/vergleiche.json',
   'kettelversand.json',
   // Dachmarke: Liste echter Fremdmarken und EAN-Sicherungen (Rueckweg beim Entfernen).
   'marke',
@@ -64,6 +70,12 @@ export const SICHERUNGSPFADE = Object.freeze([
   'ausschreibungen/bietermappe/eckdaten.json',
   // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
+  // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
+  'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
+  // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
+  'sekretaer/sendungswaechter.json',
+  // Angehaltene Fluffy-Auftraege mit Aussenwirkung (w-605): ohne sie gingen wartende Bestaetigungen verloren.
+  'fluffy/bestaetigen.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).
@@ -71,6 +83,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // WhatsApp-Nummer auf dem Begleitblatt (domains/shopify/muster-begleitblatt): nur hier, nie im Repository.
   'muster-begleitblatt/einstellungen.json',
   'bestellmarken.json',
+  // "Lieferzeit angefragt" an Waren-Bestellungen (operations/lib/lieferzeitanfragen.mjs).
+  'lieferzeitanfragen.json',
   // Musterlager: welche Muster wir selbst da haben (operations/lib/musterlager.mjs).
   'musterlager.json',
   // Gemeinsam vorgemerkte Musteretiketten samt Druckauftraegen.
@@ -79,11 +93,14 @@ export const SICHERUNGSPFADE = Object.freeze([
   'mustersperre.json',
   // Muster-Absagen: welche Lieferanten-Mails schon ausgewertet sind (operations/lib/muster-absagen.mjs).
   'muster-absagen.json',
+  'adresspruefung.json',
   // Muster-Absage, Entwurf gesendet: was der Dashboard-Dienst in der Packstation gebucht hat (operations/lib/muster-entwurf.mjs).
   'muster-entwurf-packstation.json',
   // Private App-/Projektadressen des Arbeitsplatzes.
   'prozesslinks.json',
   'lexikon',
+  // Interne Kostenanalysen, seit 09.12.2026 nicht mehr im oeffentlichen Repository (w-605).
+  'analyse-intern',
   'bestelluebersicht',
   'kennzahlen',
   'einkauf-dryrun',
@@ -156,6 +173,7 @@ export const SICHERUNGSPFADE = Object.freeze([
   'lieferantendaten/lieferant-a.env',
   'versandkosten/tarife.json',
   'versandkosten/portale.json',
+  'versandkosten/sendungswaechter.json',
   // Bildrechte: die von Hand gepflegten Spalten (Quelle, Lizenz, Freigabe) gibt es nur hier.
   'bildrechte/bildrechte.csv',
   // Neue Auftraege (Genossenschaften): Stand je Firma, Richtpreise, Referenzen.
@@ -203,11 +221,15 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
+  'whatsapp/dolmetscher-protokoll.jsonl': 'nur Beleg des Dolmetschers mit Nachrichtentexten - fuer den Betrieb nicht noetig',
+  'whatsapp/zugang.json': 'Token des WhatsApp-Systemnutzers bei Meta - im Business-Manager neu erzeugen (Systemnutzer, Token generieren)',
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
   'google-antworten/zugang.json': 'Zugang zur Business Profile API - neu anmelden (npm run -s google-antworten -- --anmelden)',
+  'sperren/storefront.lock': 'Sperre gegen gleichzeitige Storefront-Abrufe (bot-sperre.mjs) - fluechtig, entsteht je Lauf neu',
   'google-antworten/lauf.lock': 'Sperre gegen Doppelstart - entsteht je Lauf neu',
   sekretaer: 'Telegram-Zugang des Sekretaer-Berichts (neu anlegen, Bot bei BotFather) sowie Zustand und Ersatzberichte - entstehen mit dem naechsten Lauf neu',
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',

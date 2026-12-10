@@ -150,7 +150,7 @@ html.tp-bf-offen { overflow: hidden; }
 .tp-bf-feld { display: grid; gap: 6px; margin: 0; min-width: 0; }
 .tp-bf-feld > span:first-child, .tp-bf-feld legend { font-weight: 600; font-size: var(--font-size--sm); }
 .tp-bf-feld em { font-style: normal; font-weight: 400; color: var(--tp-muted, #595959); }
-.tp-bf-eingabe { display: flex; align-items: stretch; border: 1.5px solid var(--tp-line-2, #d5cec4); border-radius: 10px; background: #fff; overflow: hidden; }
+.tp-bf-eingabe { display: flex; align-items: stretch; border: 1.5px solid var(--tp-linie-eingabe, #857d74); border-radius: 10px; background: #fff; overflow: hidden; }
 .tp-bf-eingabe:focus-within { border-color: var(--tp-ink, #1d1a17); box-shadow: inset 0 0 0 1px var(--tp-ink, #1d1a17); }
 .tp-bf-eingabe input { flex: 1; min-width: 0; min-height: 50px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--font-size--lg); outline: none; }
 .tp-bf-eingabe > span { display: flex; align-items: center; min-width: 52px; justify-content: center; padding: 0 12px; background: var(--tp-bg-2, #f6f2ec); color: var(--tp-ink-2, #4a443f); font-weight: 600; }
@@ -227,7 +227,7 @@ html.tp-bf-offen { overflow: hidden; }
 .tp-bf-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin-top: 8px; }
 .tp-bf-feld--voll { grid-column: 1 / -1; }
 .tp-bf-form input[type='text'], .tp-bf-form input[type='email'], .tp-bf-form input[type='tel'], .tp-bf-form textarea {
-  width: 100%; min-height: 50px; padding: 12px 14px; border: 1.5px solid var(--tp-line-2, #d5cec4); border-radius: 10px;
+  width: 100%; min-height: 50px; padding: 12px 14px; border: 1.5px solid var(--tp-linie-eingabe, #857d74); border-radius: 10px;
   background: #fff; font: inherit; font-size: var(--font-size--md); color: inherit;
 }
 .tp-bf-form textarea { min-height: 96px; resize: vertical; }

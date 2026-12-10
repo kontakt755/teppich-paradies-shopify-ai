@@ -26,9 +26,9 @@
   body:has([data-tp-standardteppiche]) .product-grid-container [data-tp-bild-da] .card-gallery .product-media-container,
   html:not(.tp-bild-warten) body:has([data-tp-standardteppiche]) .product-grid-container .card-gallery .product-media-container { background: #fff; }
   body:has([data-tp-standardteppiche]) .product-grid-container .product-card__content { min-height: 0; }
-  @media screen and (max-width: 749px) {
-    body:has([data-tp-standardteppiche]) .product-grid-container .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
+  /* Frueher am Handy zwei Spalten erzwungen. Seit 2026-12-07 wie ueberall eine
+     Karte je Zeile (Inhaber: "im ganzen Shop einheitlich wie bei Teppichboden");
+     es gilt die Abschnittseinstellung mobile_product_card_size. */
 
   /* Runde 2 (Shop Next Level): der Bildnachweis stand als erste Textzeile ueber dem Kachelnamen
      ("(c) ASTRA-Kollektion ..." las sich wie ein Fehler). Er steht jetzt klein und grau ganz
@@ -48,9 +48,15 @@
     .tp-st__card { padding: 8px; gap: 3px; }
     .tp-st__media { width: 80px; height: 52px; }
     .tp-st__description { display: none; }
-    .tp-st__materials { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-top: 4px; gap: 6px; padding-bottom: 2px; }
-    .tp-st__materials::-webkit-scrollbar { display: none; }
+    /* Umbrechen statt wischen (2026-12-10). */
+    .tp-st__materials { flex-wrap: wrap; margin-top: 4px; gap: 6px; padding-bottom: 2px; }
     .tp-st__materials > * { flex: none; }
     .tp-st__material { min-height: 40px; padding: 4px 12px; white-space: nowrap; }
     .tp-st__format { margin: 0; }
   }
+
+/* Mit Maus (PC) als Raster statt Wischreihe - eine Wischreihe laesst sich mit
+   der Maus nicht bewegen. Am Handy bleibt das Wischen (Benutzer 2026-12-10). */
+@media (hover: hover) and (pointer: fine) {
+  .tp-st__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); overflow: visible; }
+}

@@ -162,6 +162,9 @@ export function domainKarte(stammdaten) {
   return { domains, adressen, abgedeckt };
 }
 
+/** Eigene Absender-Domains (nur Mails von hier gelten als "gesendet"); Tests nutzen die .example-Domain. */
+export const EIGENE_DOMAINS = ['teppich-paradies.net', 'teppich-paradies.example'];
+
 const lieferantenFuer = (karte, adresse) => {
   const gefunden = new Set(karte.adressen.get(adresse) || []);
   const domain = adresse.slice(adresse.lastIndexOf('@') + 1);
@@ -174,12 +177,16 @@ const lieferantenFuer = (karte, adresse) => {
  * Empfaenger = "gesendet") - oder null (kein Lieferant beteiligt, Betreff passt nicht, oder eine Mail des
  * Bestell-Assistenten selbst).
  */
-export function ordneMailZu(kopf, { nummer, karte, eigeneIds = new Set() }) {
+export function ordneMailZu(kopf, { nummer, karte, eigeneIds = new Set(), eigeneDomains = EIGENE_DOMAINS }) {
   if (!betreffNenntNummer(kopf.subject, nummer)) return null;
   if (kopf.messageId && eigeneIds.has(kopf.messageId)) return null;
   const ergebnis = new Map();
-  for (const a of adressenAus(kopf.from)) for (const l of lieferantenFuer(karte, a)) ergebnis.set(l, 'ab');
-  for (const a of adressenAus(`${kopf.to}, ${kopf.cc}`)) for (const l of lieferantenFuer(karte, a)) if (!ergebnis.has(l)) ergebnis.set(l, 'gesendet');
+  const von = adressenAus(kopf.from);
+  for (const a of von) for (const l of lieferantenFuer(karte, a)) ergebnis.set(l, 'ab');
+  // "gesendet" nur, wenn WIR der Absender sind (eigene Domain) - eine fremde Mail (Kunde, anderer Lieferant)
+  // mit dem Lieferanten im To/Cc ist nie unsere Bestellung (Codex Runde 4).
+  const vonUns = von.some(a => eigeneDomains.some(d => a.endsWith(`@${d}`)));
+  if (vonUns) for (const a of adressenAus(`${kopf.to}, ${kopf.cc}`)) for (const l of lieferantenFuer(karte, a)) if (!ergebnis.has(l)) ergebnis.set(l, 'gesendet');
   return ergebnis.size ? [...ergebnis].map(([lieferant, art]) => ({ art, lieferant })) : null;
 }
 
@@ -226,7 +233,10 @@ export async function pruefePostfach({ privat, nummern, stammdaten, eigeneIds = 
             if (!z) continue;
             const t = Date.parse(kopf.date);
             const am = new Date(Number.isFinite(t) ? t : jetzt).toISOString();
-            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null });
+            // Gmail-ID und Message-ID nur fuer das spaetere Label (kein Betreff, keine Namen); Attrappen ohne daten() liefern keine.
+            let id = null;
+            if (typeof s.daten === 'function') { try { id = (await s.daten([uid]))[0]?.id ?? null; } catch { id = null; } }
+            for (const x of z) gefunden.push({ art: x.art, am, lieferant: x.lieferant ?? null, ...(id ? { id } : {}), ...(kopf.messageId ? { mid: kopf.messageId } : {}) });
           }
         }
         if (gefunden.length && !unvollstaendig.has(nummer)) treffer[nummer] = gefunden;

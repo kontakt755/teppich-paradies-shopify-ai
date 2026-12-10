@@ -44,6 +44,7 @@ import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
 import { liesEntwurf } from './zahlung-freigabe.mjs';
 import { liesLaden } from './notizbuch.mjs';
 import { leseVorschlagsDatei } from './bestell-assistent.mjs';
+import { leseJournal as leseSendungsJournal } from './sendungswaechter.mjs';
 
 /** So alt darf ein Antwort-Entwurf hoechstens sein, um noch in der Liste zu stehen. */
 export const ENTWURF_TAGE = 14;
@@ -55,6 +56,7 @@ export const ART = Object.freeze({
   ausschreibung: 'Neue Ausschreibung ansehen',
   einkauf: 'Einkauf klären',
   bestellung: 'Bestellung entscheiden',
+  sendung: 'Sendung prüfen',
 });
 /** Bestell-Assistent (Inhaber 2026-12-06): Vorschlag nicht automatisch bestellbar, der Mensch bestellt selbst. */
 export const ART_BESTELLUNG_SELBST = 'Bestellung selbst erledigen';
@@ -62,6 +64,7 @@ export const ART_BESTELLUNG_SELBST = 'Bestellung selbst erledigen';
 export const ART_ZAHLUNG = Object.freeze({
   freigabe: 'Sammelüberweisung freigeben',
   auszug: 'Kontoauszug fehlt – Commerzbank-CSV in Downloads legen',
+  mailFehlt: 'Sammelüberweisung nicht gemailt – Datei selbst ins Banking laden',
 });
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({
@@ -77,6 +80,9 @@ export const ART_NACHTRAG = Object.freeze({
   aenderung: 'Ausschreibung geändert – prüfen',
   portal: 'Nachträge im Portal prüfen',
 });
+/** Fluffy (Inhaber 2026-12-09, w-605): Aktion mit Aussenwirkung wartet auf Bestaetigung. Haken "erledigt" = ausfuehren. */
+export const ART_FLUFFY = 'Fluffy-Aktion bestätigen';
+export const fluffyPfad = privat => path.join(privat, 'fluffy', 'bestaetigen.json');
 /** Notiz des Inhabers an den Laden (Telegram „gib das an den Laden“). */
 export const ART_LADEN = 'Notiz vom Inhaber an den Laden';
 /** Wie alt der letzte erfolgreiche Lauf hoechstens sein darf, bevor die Liste als unvollstaendig gilt. */
@@ -90,7 +96,7 @@ export class FreigabeFehler extends Error {}
 export class FreigabeVerboten extends FreigabeFehler {}
 
 /** Quellen, die die Rolle "mitarbeiter" sieht (Inhaber 2026-12-03). Alle anderen Arten bleiben beim Inhaber. */
-export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden', 'bestellung']);
+export const QUELLEN_MITARBEITER = Object.freeze(['entwurf', 'einkauf', 'nachlauf', 'laden', 'bestellung', 'sendung']);
 
 /**
  * Welche Quellen darf ein Benutzer sehen und bearbeiten? `null` = alle (Inhaber und Notzugang ohne Benutzer),
@@ -147,6 +153,10 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
   if (quelle === 'bestellung') return art === 'selbst'
     ? 'Diese bezahlte Bestellung kann der Sekretär nicht automatisch beim Lieferanten bestellen (zum Beispiel Portal, Telefon oder fehlende Angaben). Im Einkauf selbst bestellen.'
     : 'Der Sekretär hat einen Weg für diese bezahlte Bestellung vorgeschlagen. Per Telegram mit „B<Nummer> ja“ bestätigen, eine Alternative wählen oder „selbst“ antworten.';
+  if (quelle === 'fluffy') return 'Fluffy (ChatGPT) möchte etwas auslösen, das nach außen wirkt. Mit „Ausführen“ wird es einmal ausgeführt, mit „Ablehnen“ nicht.';
+  if (quelle === 'sendung') return art === 'zeit'
+    ? 'Diese Sendung ist länger unterwegs als üblich, und eine Zustellmeldung haben wir nicht. In der Sendungsverfolgung nachsehen. Ist sie zugestellt oder geklärt: abhaken.'
+    : 'Der Versanddienst meldet bei dieser Sendung ein Problem oder keinen Fortschritt. In der Sendungsverfolgung nachsehen und beim Dienst nachfragen. Ist sie zugestellt oder geklärt: abhaken.';
   if (quelle === 'laden') return `Notiz vom Inhaber an den Laden${am ? ` vom ${am}` : ''}. Erledigen und abhaken.`;
   if (quelle === 'nachtrag') return art === 'aenderung'
     ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
@@ -280,6 +290,33 @@ function bestellungQuelle(privat, jetzt) {
 }
 
 /**
+ * Quelle 9 (Inhaber 2026-12-09): Sendungswaechter - verschickte GLS-/GEL-Sendungen, deren Laufzeit um ist oder bei denen
+ * der Dienst ein Problem meldet (Journal des Mac-Dienstes, operations/lib/sendungswaechter.mjs). Nur Dienst, Sendungs- und
+ * Vorgangsnummer. Abhakbar: der Haken heisst „zugestellt oder geklaert“ und nimmt die Sendung aus der Ueberwachung.
+ * Ohne Journal (Dienst nie gelaufen) bleibt die Quelle still.
+ */
+function sendungQuelle(privat, jetzt) {
+  let j;
+  try { j = leseSendungsJournal(privat); } catch (e) {
+    throw new FreigabeFehler(`Sendungswächter nicht lesbar: ${e?.message || e}`);
+  }
+  if (!j) return { vorschlaege: [], zeit: jetzt.toISOString(), hinweis: null, ohneHerzschlag: true };
+  const vorschlaege = Object.entries(j.sendungen).filter(([, s]) => s.offen && !s.geklaertAm && !s.zugestelltAm).map(([schluessel, s]) => ({
+    nummer: freigabeNummer('sendung', schluessel),
+    quelle: 'sendung',
+    art: ART.sendung,
+    zusatz: `${s.dienst} ${s.nummer}${s.bestellNr ? ` · ${s.bestellNr}` : ''}: ${s.offen.text}`.slice(0, 300),
+    klartext: klartextFuer('sendung', s.offen.zeitbasiert ? 'zeit' : 'status'),
+    seit: iso(s.offen.seit),
+    link: s.bestellNr ? `#/einkauf?abq=${encodeURIComponent(s.bestellNr)}` : '',
+    intern: true,
+    abhakbar: true,
+  }));
+  const zeit = iso(j.erzeugtAm);
+  return { vorschlaege, zeit, hinweis: zeit ? null : 'Zeit unbekannt' };
+}
+
+/**
  * Quelle 4 (Inhaber 2026-12-04): Bestell-Nachlauf - bestellt, aber Auftragsbestaetigung fehlt oder weicht ab,
  * Liefertermin ueberschritten, Lieferung ueberfaellig. Die Regeln bleiben in der To-do-Ableitung des Control
  * Centers; der Dashboard-Dienst legt das Ergebnis ab (bestell-nachlauf.mjs). Nur die Vorgangsnummer. Nicht
@@ -324,6 +361,9 @@ function zahlungQuelle(privat) {
   } else if (e.stand === 'wartet-freigabe' && e.zahlungen > 0) {
     const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
     vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
+  } else if (e.stand === 'mail-fehlt') {
+    // Freigegeben, Datei liegt, Mail kam nicht an (#2773): abhaken, sobald die Datei im Banking ist.
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:mail`), quelle: 'zahlung', art: ART_ZAHLUNG.mailFehlt, zusatz: `${e.datei || 'Datei'} im Zahlungsordner, ${e.zahlungen} Zahlungen`, seit: e.am || e.erstelltAm, link: '', intern: true, abhakbar: true });
   }
   return { vorschlaege, zeit: e.geprueftAm || e.erstelltAm || null, hinweis: null };
 }
@@ -446,6 +486,8 @@ const AKTUELL = {
   zahlung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 8 * 86_400_000,
   // Der Dashboard-Dienst rechnet alle 5 Minuten; eine Stunde ohne neuen Stand gilt als zu alt.
   bestellung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 3_600_000,
+  // Mo-Sa 9:15 und 15:15: von Samstagnachmittag bis Montagfrueh liegen 42 Stunden, mit Feiertag bis 66.
+  sendung: (zeit, jetzt) => jetzt.getTime() - Date.parse(zeit) <= 72 * 3_600_000,
 };
 
 /**
@@ -473,6 +515,43 @@ function ladenQuelle(privat, jetzt) {
   return { vorschlaege, zeit: jetzt.toISOString(), hinweis: null };
 }
 
+/** Felder, die nie auf der Karte stehen (personenbezogen); Werte, die wie Mail oder Telefon aussehen, ebenso. */
+const FLUFFY_GESPERRT = /mail|telefon|phone|tel$|adress|strasse|straße|plz|ort$|name|iban/i;
+const FLUFFY_WERT_GESPERRT = /@|^\+?[\d\s/()-]{8,}$/;
+function fluffyFelder(daten) {
+  if (!daten || typeof daten !== 'object' || Array.isArray(daten)) return '';
+  return Object.entries(daten)
+    .filter(([k, v]) => !FLUFFY_GESPERRT.test(k) && ['string', 'number', 'boolean'].includes(typeof v) && !FLUFFY_WERT_GESPERRT.test(String(v)))
+    .map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`).slice(0, 8).join(', ');
+}
+
+/**
+ * Quelle 8 (Inhaber 2026-12-09, w-605): Aktionen, die Fluffy (ChatGPT-Bot, Dienst tp-fluffy) mit Aussenwirkung
+ * ausloesen will, stehen in fluffy/bestaetigen.json (status "wartet"). Nur Inhaber. "Erledigt" = ausfuehren,
+ * "Nicht noetig" = ablehnen; ausgefuehrt wird im Dienst tp-fluffy, der den Abhak-Stand liest. Kein Herzschlag:
+ * die Datei entsteht nur, wenn etwas angehalten wird. Datum `seit` = Zeit des Anhaltens.
+ */
+function fluffyQuelle(privat, jetzt) {
+  let liste;
+  try { liste = liesJson(fluffyPfad(privat), []); } catch (e) {
+    if (e instanceof FreigabeFehler) throw new FreigabeFehler(`Fluffy-Aktionen: ${e.message}`);
+    throw e;
+  }
+  if (!Array.isArray(liste)) throw new FreigabeFehler('Fluffy-Aktionen: bestaetigen.json ist beschädigt (keine Liste) – bitte prüfen, nichts überschrieben.');
+  const vorschlaege = liste.filter(x => x && x.status === 'wartet' && text(x.id)).map(x => ({
+    nummer: freigabeNummer('fluffy', x.id),
+    quelle: 'fluffy',
+    art: ART_FLUFFY,
+    zusatz: [text(x.aktion), text(x.aussenwirkung) && `wirkt: ${text(x.aussenwirkung)}`, fluffyFelder(x.daten), text(x.begruendung) && `Grund: ${text(x.begruendung).slice(0, 160)}`].filter(Boolean).join(' · '),
+    klartext: klartextFuer('fluffy'),
+    seit: iso(x.angehalten) || iso(x.angelegt),
+    link: '',
+    intern: true,
+    abhakbar: true,
+  }));
+  return { vorschlaege, zeit: jetzt.toISOString(), hinweis: null };
+}
+
 const QUELLEN = [
   { quelle: 'entwurf', name: 'Antwort-Entwürfe', lade: entwurfQuelle },
   { quelle: 'ausschreibung', name: 'Ausschreibungen', lade: ausschreibungQuelle },
@@ -482,6 +561,8 @@ const QUELLEN = [
   { quelle: 'zahlung', name: 'Sammelüberweisung', lade: zahlungQuelle },
   { quelle: 'laden', name: 'Notizen an den Laden', lade: ladenQuelle, herzschlag: false },
   { quelle: 'bestellung', name: 'Bestell-Assistent', lade: bestellungQuelle },
+  { quelle: 'fluffy', name: 'Fluffy-Aktionen', lade: fluffyQuelle, herzschlag: false },
+  { quelle: 'sendung', name: 'Sendungswächter', lade: sendungQuelle },
 ];
 
 /**

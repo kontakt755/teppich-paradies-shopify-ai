@@ -591,6 +591,10 @@
                     assign price = item.final_line_price | money
                     assign unit_price = item.unit_price | money
                   endif
+                  # Kostenloses Muster: "kostenlos" statt 0,00 EUR (Inhaber 09.12.2026, w-582)
+                  if tp_cart_muster contains 'ja' and item.final_line_price == 0
+                    assign price = 'kostenlos'
+                  endif
                 -%}
                 <td
                   class="cart-items__price cart-secondary-typography"

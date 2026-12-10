@@ -188,8 +188,8 @@ test('ladenMails: ohne Zugang nicht eingerichtet; mit Zugang genau ein Abruf, fr
 
   richteEin(dir);
   let aufrufe = 0;
-  let fertig;
-  const abruf = (d, o) => { aufrufe += 1; return new Promise((r) => { fertig = () => r(abrufenUndSpeichern(d, { ...o, verbinden: falscherServer().verbinden })); }); };
+  let fertig, lauf;
+  const abruf = (d, o) => { aufrufe += 1; lauf = new Promise((r) => { fertig = () => r(abrufenUndSpeichern(d, { ...o, verbinden: falscherServer().verbinden })); }); return lauf; };
   const erst = ladenMails(dir, { jetzt: JETZT, abruf });
   assert.deepEqual([erst.eingerichtet, erst.eintraege.length, erst.stand], [true, 0, null]);
   await new Promise(r => setImmediate(r));
@@ -198,7 +198,10 @@ test('ladenMails: ohne Zugang nicht eingerichtet; mit Zugang genau ein Abruf, fr
   await new Promise(r => setImmediate(r));
   assert.equal(aufrufe, 1, 'kein zweiter Start, solange einer laeuft');
   fertig();
-  await new Promise(r => setTimeout(r, 50));
+  // Auf den Abruf selbst warten statt fester 50 ms: unter Last (volle Suite parallel) dauerte er
+  // laenger, der Speicher war noch leer und die Probe des Nachzieh-Dienstes rot (2026-12-07).
+  await lauf;
+  await new Promise(r => setImmediate(r));   // .finally() im Modul gibt die Sperre frei
   const danach = ladenMails(dir, { jetzt: new Date(JETZT.getTime() + 1000), abruf });
   assert.equal(danach.eintraege.length, 2);
   assert.equal(danach.fehler, null);

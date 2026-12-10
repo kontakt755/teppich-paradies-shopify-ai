@@ -68,9 +68,11 @@ function karte(f, d, faellig, restZahl) {
   const st = f.status || 'neu';
   const a = aufgabe(f, faellig);
   const meta = [f.ort, typText(f.typ), f.wohnungen ? `${f.wohnungen} Wohnungen` : ''].filter(Boolean).map(esc).join(' · ');
+  // Die Website kommt aus recherchierten Listen: nur http(s) wird ein Link (esc() schuetzt nicht vor javascript:).
+  const web = sichereUrl(f.website);
   const kontakt = k.email || k.telefon
-    ? `<div class="akq-kontakt">${k.email ? `<span>${esc(k.email)}</span>` : ''}${k.telefon ? `<span>${esc(k.telefon)}</span>` : ''}${f.website ? `<a href="${esc(f.website)}" target="_blank" rel="noopener">${esc(webKurz(f.website))}</a>` : ''}</div>`
-    : `<p class="akq-fehlt">Kontakt fehlt – ${f.website ? `<a href="${esc(f.website)}" target="_blank" rel="noopener">Website ansehen</a> und dort E-Mail oder Telefon suchen.` : 'bitte im Internet nach der Firma suchen.'}</p>`;
+    ? `<div class="akq-kontakt">${k.email ? `<span>${esc(k.email)}</span>` : ''}${k.telefon ? `<span>${esc(k.telefon)}</span>` : ''}${web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(webKurz(f.website))}</a>` : ''}</div>`
+    : `<p class="akq-fehlt">Kontakt fehlt – ${web ? `<a href="${esc(web)}" target="_blank" rel="noopener">Website ansehen</a> und dort E-Mail oder Telefon suchen.` : 'bitte im Internet nach der Firma suchen.'}</p>`;
   const kontaktKnoepfe = [
     k.email && d.vorlage && ['neu', 'angeschrieben'].includes(st) ? `<a class="btn btn-lg" data-akq-mail="${esc(f.id)}" href="${esc(mailtoLink(k.email, nachricht))}">E-Mail öffnen</a>` : '',
     d.vorlage && ['neu', 'angeschrieben'].includes(st) ? `<button type="button" class="btn btn-lg" data-akq-kopieren="${esc(f.id)}">Text kopieren</button>` : '',

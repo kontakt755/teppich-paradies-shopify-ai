@@ -41,6 +41,24 @@ import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { leseTreffer, postfachBefund, grundAusTreffern, pruefePostfach } from './bestell-postfachabgleich.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
+import { verlaufVerschieben, MAX_VERLAEUFE_JE_AUFRUF } from './imap-label.mjs';
+
+/**
+ * Inhaber 07.12.2026 („Mail in den passenden Ordner verschieben“): der ganze Verlauf der gesendeten Bestellmail
+ * bekommt die Ablage und verlaesst den Posteingang (umkehrbar). Liefert { gesetzt } wie frueher labelSetzen.
+ */
+export async function bestellVerlaufAblegen(zugang, ids, label, { verschieben = verlaufVerschieben } = {}) {
+  // Je Nachricht ein Aufruf: ein Fehler bei einer haelt die anderen nicht auf und verwirft keinen Teilerfolg (Codex #2726).
+  const gesetzt = [];
+  for (const id of ids.slice(0, MAX_VERLAEUFE_JE_AUFRUF)) {
+    try {
+      const r = await verschieben(zugang, { nachrichten: [id] }, label);
+      if (r.verschoben.length) gesetzt.push(id);
+    } catch { /* beim naechsten Abgleich erneut */ }
+  }
+  return { gesetzt };
+}
+import { mitNurLesen } from './imap-lesen.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { GEGENPRUEFEN, leseLexikon, gegenstueck, gegenstueckText } from './gegenstueck.mjs';
 
@@ -201,6 +219,8 @@ function bauOption(nr, ziel, mails, lieferant, orderId, grund) {
       an: m.an, betreff: m.betreff, text: m.text, lieferziel: m.lieferziel, abholort: m.abholort ?? null, weg: mailWeg(m),
       stand: vorbereitungStand({ mails: [m] }, { lieferant, art: 'ware', ziel: ziel || '', auftrag: String(orderId) }),
       positionen: m.positionen.map(slimMail),
+      // Kettler-Weg: Bestellmass je Position fuer den Vermerk nach dem Versand (Issue #2927).
+      ...(m.bestellmasse && Object.keys(m.bestellmasse).length ? { bestellmasse: m.bestellmasse } : {}),
     })),
   };
 }
@@ -311,7 +331,122 @@ export async function postfachAbgleich({ privat, kontext, jetzt = new Date(), ..
   const konfig = leseKonfig(privat);
   const nummern = (k.modell.auftraege || []).filter(a => kommtInFrage(a, jetzt, konfig)).map(a => String(a.name));
   const eigeneIds = leseJournal(privat).sendungen.map(s => s.messageId).filter(Boolean);
-  return pruefePostfach({ privat, nummern, stammdaten: k.stammdaten, eigeneIds, jetzt, ...optionen });
+  const { etikett, idSuchen, ...rest } = optionen;
+  const r = await pruefePostfach({ privat, nummern, stammdaten: k.stammdaten, eigeneIds, jetzt, ...rest });
+  // Inhaber 07.12.: Wer „B3 selbst“ sagt, dessen Bestellung hakt der Dienst ab, sobald die Mail im Postfach steht.
+  const selbst = await selbstBestelltAbhaken({ privat, jetzt, etikett, idSuchen, zugangLesen: rest.zugangLesen });
+  return { ...r, selbstAbgehakt: selbst.abgehakt };
+}
+
+/** Gmail-Label (wie in list_labels) fuer die von uns gesendete Bestellmail. Eingehende Mails werden nie gelabelt. */
+export const LABEL_BESTELLUNG = '04 Bestellungen';
+
+/**
+ * „selbst“-Vorschlaege (ruhen) weiter beobachten: steht im frischen Postfach-Ergebnis eine von uns GESENDETE Bestellmail
+ * an den Lieferanten zur Nummer, werden die noch ohne Status gebliebenen Positionen als „bestellt“ vermerkt
+ * (genau einmal je Vorschlag, `abgehaktAm` im Journal) und die gesendete Mail bekommt das Label „04 Bestellungen“
+ * (eingehende Mails des Lieferanten haken nie ab und werden nie gelabelt, nur ein Hinweis)
+ * (nur Label setzen, nie verschieben oder loeschen; Gmail-Label-Weg wie bei den Muster-Absagen). Schlaegt das
+ * Label fehl, bleibt es als `etikettOffen` im Journal und wird beim naechsten Abgleich erneut versucht.
+ * Nur im Dashboard-Dienst (einziger Schreiber von auftragsstatus.json).
+ */
+export async function selbstBestelltAbhaken({ privat, jetzt = new Date(), etikett = bestellVerlaufAblegen, idSuchen = gmailIdsSuchen, zugangLesen = () => lesePostfach(postfachPfad(privat)) } = {}) {
+  const pf = bestellPfade(privat);
+  const ergebnis = await mitSperre(pf.lauf, async () => {
+    const journal = leseJournal(privat);
+    const statusFile = auftragsstatusPfad(privat);
+    const daten = leseTreffer(privat);
+    const liste = leseVorschlagsDatei(privat)?.vorschlaege ?? [];
+    let abgehakt = 0;
+    for (const v of liste) {
+      const r = journal.ruht[v.schluessel];
+      if (r?.art !== 'selbst' || r.abgehaktAm || r.positionenStand !== positionenStand(v.positionen || [])) continue;
+      const befund = postfachBefund(daten, v.bestellnummer, v.lieferant, jetzt);
+      if (!befund.geprueft || !befund.treffer.length) continue;
+      // Nur eine von UNS gesendete Bestellmail an den Lieferanten hakt ab. Eingehende Mails des Lieferanten (AB, Absage,
+      // Rueckfrage - die Texterkennung ist nie sicher genug) erzeugen nur einen Hinweis (einmal), nichts wird abgehakt.
+      const gueltig = befund.treffer.filter(t => t.art === 'gesendet');
+      if (!gueltig.length) {
+        if (!r.hinweisAm) {
+          fuegeRueckmeldung(privat, { nr: v.nr ?? null, bestellnummer: v.bestellnummer ?? null, art: 'selbst-hinweis',
+            text: `${v.kennung} ${v.bestellnummer} selbst: Mail vom Lieferanten gefunden – bitte prüfen und im Control Center abhaken` }, jetzt);
+          r.hinweisAm = jetzt.toISOString();
+          schreiben(pf.journal, journal);
+        }
+        continue;
+      }
+      const alle = leseAlle(statusFile);
+      const frei = (v.positionen || []).filter(p => !alle[positionKey(v.orderId, p.lineItemId)]?.status);
+      const erste = [...gueltig].sort((a, b) => Date.parse(a.am) - Date.parse(b.am))[0];
+      if (frei.length) {
+        const tag = new Date(erste.am).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });
+        setzeStatusPositionen(statusFile, frei.map(p => ({
+          orderId: v.orderId, lineItemId: p.lineItemId, status: 'bestellt', actor: ACTOR, jetzt, ueber: null, abholort: null,
+          notiz: `Selbst bestellt, im Postfach gefunden (Mail vom ${tag}) – ${v.kennung}`,
+        })));
+        fuegeRueckmeldung(privat, { nr: v.nr ?? null, bestellnummer: v.bestellnummer ?? null, art: 'selbst-abgehakt',
+          text: `${v.kennung} ${v.bestellnummer} selbst bestellt – im Postfach gefunden, abgehakt` }, jetzt);
+        abgehakt += 1;
+      }
+      r.abgehaktAm = jetzt.toISOString();
+      // Auch ohne Gmail-ID vormerken (ID-Abruf kann einmal scheitern): dann ueber die Message-ID nachholen.
+      r.etikettOffen = gueltig.filter(t => t.id || t.mid).map(t => ({ id: t.id ?? null, mid: t.mid ?? null, label: LABEL_BESTELLUNG }));
+      schreiben(pf.journal, journal);
+    }
+    return { abgehakt };
+  });
+  if (ergebnis.status === 'laeuft') return { abgehakt: 0 };
+  await etikettenNachholen({ privat, etikett, idSuchen, zugangLesen });
+  return ergebnis;
+}
+
+/** Gmail-IDs zu Message-IDs (nur lesend): { <message-id>: <gmail-id> }. */
+async function gmailIdsSuchen(zugang, mids) {
+  const aus = {};
+  await mitNurLesen(zugang, async s => {
+    for (const mid of mids) {
+      const uids = await s.suche(`rfc822msgid:${String(mid).replace(/^<|>$/g, '')}`);
+      if (uids.length === 1) { const d = await s.daten(uids); if (d[0]?.id) aus[mid] = d[0].id; }
+    }
+  });
+  return aus;
+}
+
+/**
+ * Offene Labels (Journal `etikettOffen`) setzen. Fehlt die Gmail-ID, wird sie ueber die Message-ID nachgeholt.
+ * Nur wirklich gesetzte Labels verlassen die Warteschlange; alles andere wird beim naechsten Abgleich erneut versucht.
+ */
+async function etikettenNachholen({ privat, etikett, idSuchen, zugangLesen }) {
+  const pf = bestellPfade(privat);
+  const j0 = leseJournal(privat);
+  const offen = [
+    ...Object.values(j0.ruht).flatMap(r => r?.etikettOffen || []),
+    // Vom Assistenten selbst gesendete Bestellmails: Verlauf ablegen (die Bcc-Kopie landet sonst im Posteingang).
+    ...j0.sendungen.filter(x => x.ablageOffen && x.messageId).map(x => ({ id: null, mid: x.messageId, label: LABEL_BESTELLUNG })),
+  ];
+  if (!offen.length) return;
+  const zug = zugangLesen();
+  if (!zug?.zugang) return;
+  const schluessel = e => e.mid || e.id;
+  const idVon = {};
+  const ohneId = [...new Set(offen.filter(e => !e.id && e.mid).map(e => e.mid))];
+  if (ohneId.length) { try { Object.assign(idVon, await idSuchen(zug.zugang, ohneId)); } catch { /* spaeter erneut */ } }
+  const erledigt = new Set();
+  for (const label of new Set(offen.map(e => e.label))) {
+    const gruppe = offen.filter(e => e.label === label).map(e => ({ k: schluessel(e), id: e.id || idVon[e.mid] })).filter(x => x.id);
+    if (!gruppe.length) continue;
+    // Nur was wirklich gesetzt wurde, verlaesst die Warteschlange; `fehlt` (nicht gefunden) wird erneut versucht.
+    try { const r = await etikett(zug.zugang, [...new Set(gruppe.map(x => x.id))], label); const ok = new Set(r?.gesetzt || []); for (const x of gruppe) if (ok.has(x.id)) erledigt.add(`${label}|${x.k}`); } catch { /* spaeter erneut */ }
+  }
+  await mitSperre(pf.lauf, async () => {
+    const journal = leseJournal(privat);
+    for (const x of journal.sendungen) if (x.ablageOffen && erledigt.has(`${LABEL_BESTELLUNG}|${x.messageId}`)) delete x.ablageOffen;
+    for (const r of Object.values(journal.ruht)) {
+      if (!r?.etikettOffen) continue;
+      r.etikettOffen = r.etikettOffen.filter(e => !erledigt.has(`${e.label}|${schluessel(e)}`)).map(e => (!e.id && idVon[e.mid] ? { ...e, id: idVon[e.mid] } : e));
+    }
+    schreiben(pf.journal, journal);
+  });
 }
 
 /** Alle Vorschlaege der aktuellen Bestelldaten (ohne Kurznummer). Nur bezahlte, offene, echte Warenbestellungen. */
@@ -415,6 +550,8 @@ const TOKEN_RE = new RegExp(`(?:^|\\s)(?:b|be|bee)\\s*(\\d{1,3}|${WOERTER_RE})(?
 const JA = new Set(['ja', 'jo', 'jawohl', 'ok', 'okay', 'passt', 'bestellen', 'gerne', 'gern', 'einverstanden', 'freigeben', 'freigabe', 'klar', 'yes', 'genau', 'mach', 'machs', 'los']);
 const NEIN = new Set(['nein', 'selbst', 'nicht', 'abbrechen', 'stopp', 'stop']);
 const SPAETER = new Set(['spaeter', 'morgen', 'warte', 'warten', 'nachher']);
+/** „B3 raus“ (08.12.2026): der Inhaber hat im Postfach gesehen, dass eine unklare Bestellmail doch rausging. Nie ein Senden. */
+const RAUS = new Set(['raus', 'rausgegangen', 'gesendet', 'verschickt']);
 /** Woerter, die eine Frage, Bedingung oder Unsicherheit anzeigen: dann nie bestellen (Codex-Review #2690). */
 const UNSICHER = new Set(['vielleicht', 'eventuell', 'evtl', 'kann', 'kannst', 'koennen', 'koennte', 'koenntest', 'soll', 'sollen', 'sollte', 'wenn', 'falls', 'ob', 'oder', 'wie', 'was', 'warum', 'wieso', 'wann', 'welche', 'welcher', 'welches', 'moeglich', 'unsicher', 'mal', 'erst']);
 /** Fuellwoerter, die in einem Befehl stehen duerfen. Jedes andere Wort macht den Befehl unklar (Whitelist, Codex-Review #2690). */
@@ -431,7 +568,7 @@ const normalisiere = t => String(t ?? '').toLowerCase().replace(/ä/g, 'ae').rep
  * @param {string} text
  * @param {{bekannt?: Iterable<number>|null}} [opt] bekannte Kurznummern; eine unbekannte Nummer mit Antwort wird `unklar`,
  *   eine unbekannte Nummer ohne erkennbare Antwort wird ignoriert (war vermutlich kein Befehl)
- * @returns {{erkannt: boolean, befehle: {nr:number, kennung:string, aktion:'ja'|'option'|'weg'|'selbst'|'spaeter'|'mail', option?:number, weg?:string, text:string}[],
+ * @returns {{erkannt: boolean, befehle: {nr:number, kennung:string, aktion:'ja'|'option'|'weg'|'selbst'|'spaeter'|'raus'|'mail', option?:number, weg?:string, text:string}[],
  *   unklar: {nr:number, kennung:string, text:string, grund:string}[]}}
  */
 export function erkenneBefehl(text, { bekannt = null } = {}) {
@@ -453,6 +590,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
       if (MAIL.has(w)) continue;
       if (NEIN.has(w)) setze('selbst', { aktion: 'selbst' });
       else if (SPAETER.has(w)) setze('spaeter', { aktion: 'spaeter' });
+      else if (RAUS.has(w)) setze('raus', { aktion: 'raus' });
       else if (WEGE[w]) setze(`weg:${WEGE[w]}`, { aktion: 'weg', weg: WEGE[w] });
       else if (/^\d{1,2}$/.test(w)) setze(`option:${Number(w)}`, Number(w) === 1 ? { aktion: 'ja' } : { aktion: 'option', option: Number(w) });
       else if (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9) setze(`option:${ZAHLWOERTER[w]}`, ZAHLWOERTER[w] === 1 ? { aktion: 'ja' } : { aktion: 'option', option: ZAHLWOERTER[w] });
@@ -464,7 +602,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     const eindeutig = new Map([...deutungen].map(([k, v]) => [v.aktion === 'ja' ? 'ja' : k, v]));
     const bekanntOk = !kenne || kenne.has(m.nr);
     // Frage oder Unsicherheit: nie als Freigabe werten, auch nicht „selbst“/„später“.
-    const erlaubt = w => MAIL.has(w) || JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
+    const erlaubt = w => MAIL.has(w) || JA.has(w) || NEIN.has(w) || SPAETER.has(w) || RAUS.has(w) || WEGE[w] || FUELL.has(w) || /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9);
     if (bekanntOk && (vorspannUnklar || /\?/.test(roh) || woerter.some(w => UNSICHER.has(w) || !erlaubt(w)))) {
       unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} klingt das nach einer Frage oder Bedingung – ich bestelle nur auf ein klares „${kennung} ja“.` });
       return;
@@ -472,7 +610,7 @@ export function erkenneBefehl(text, { bekannt = null } = {}) {
     // Mail-Vorschau: nur Ziffern daneben erlaubt; jede Freigabe-/Weg-/Ruhe-Antwort in derselben Zeile macht es unklar.
     if (bekanntOk && woerter.some(w => MAIL.has(w))) {
       const zahlen = [...new Set(woerter.filter(w => /^\d{1,2}$/.test(w) || (ZAHLWOERTER[w] && ZAHLWOERTER[w] <= 9)).map(w => (ZAHLWOERTER[w] || Number(w))))];
-      const fremd = woerter.some(w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || WEGE[w]);
+      const fremd = woerter.some(w => JA.has(w) || NEIN.has(w) || SPAETER.has(w) || RAUS.has(w) || WEGE[w]);
       if (fremd || zahlen.length > 1) { unklar.push({ nr: m.nr, kennung, text: segment, grund: `Zu ${kennung} widersprechen sich die Wörter („${segment}“) – „${kennung} mail“ zeigt nur die Mail, bestellt wird nichts.` }); return; }
       befehle.push({ nr: m.nr, kennung, aktion: 'mail', option: zahlen[0] || 1, text: segment });
       return;
@@ -505,7 +643,7 @@ export function schwaerzeMailText(text) {
       continue;
     }
     if (/\bTel\./i.test(z)) continue;
-    z = z.replace(/^(\s*Kommission:\s*#?\w+)\b.*$/, '$1');
+    z = z.replace(/^(\s*Kommission:?\s*#?\w+)\b.*$/, '$1');
     aus.push(z);
   }
   return aus.join('\n');
@@ -534,8 +672,24 @@ export function mailVorschau(privat, { nr, option = 1 } = {}) {
     `An: ${m.an ?? ''}`, `Betreff: ${schwaerzeMailText(m.betreff)}`, '', schwaerzeMailText(m.text),
   ].filter(x => x !== null).join('\n'));
   let text = `${kennung} · Option ${o.nr} – so würde die Mail aussehen (Kundendaten ausgeblendet, es wurde nichts gesendet):\n\n${teile.join('\n\n———\n\n')}\n\nZum Bestellen: „${antwort}“.`;
-  if (text.length > VORSCHAU_MAX) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${antwort}“.`;
-  return { ok: true, text };
+  const gekuerzt = text.length > VORSCHAU_MAX;
+  if (gekuerzt) text = `${text.slice(0, VORSCHAU_MAX - 60).trimEnd()}\n[… gekürzt]\n\nZum Bestellen: „${antwort}“.`;
+  return { ok: true, text, schluessel: v.schluessel, stand: gekuerzt ? null : o.stand, nr: v.nr, befehl: antwort };
+}
+
+/**
+ * Die per „B2 mail“ gezeigte Fassung zaehlt als gemeldet (07.12.2026: das Ja auf die Vorschau wurde abgelehnt, weil
+ * nur das Buendel als Meldung galt). Nur genau diese Option, nur wenn die Vorschau ungekuerzt war; bestehende
+ * Staende bleiben. Der Abholer ruft das erst NACH allen Befehlen einer Nachricht auf - ein „ja“ in derselben
+ * Nachricht gilt nie fuer die eben erst gezeigte Fassung.
+ */
+export function vorschauGezeigt(privat, { schluessel, stand }, jetzt = new Date()) {
+  if (!schluessel || !stand) return;
+  const d = leseGemeldetDatei(privat);
+  const alt = d.gemeldet[schluessel];
+  const staende = typeof alt === 'string' || !alt ? [] : (alt.staende || []);
+  d.gemeldet[schluessel] = { am: jetzt.toISOString(), staende: [...new Set([...staende, stand])] };
+  schreiben(bestellPfade(privat).gemeldet, { version: 1, gemeldet: d.gemeldet });
 }
 
 // ---------------------------------------------------------------- Entscheidung merken (Telegram-Prozess)
@@ -557,6 +711,9 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
   const alter = jetzt.getTime() - Date.parse(datei.erzeugtAm);
   if (!(alter <= VORSCHLAG_MAX_MIN * MIN)) return { ok: false, text: `Mein Bestellstand ist zu alt (${Math.round(alter / MIN)} Minuten). ${kennung} bitte in ein paar Minuten noch einmal.` };
   const bestellen = ['ja', 'option', 'weg'].includes(befehl.aktion);
+  if (befehl.aktion === 'raus' && !leseJournal(privat).sendungen.some(s => s.schluessel === v.schluessel && s.status === 'unklar')) {
+    return { ok: false, text: `${kennung}: Zu dieser Bestellung ist kein unklarer Mailversand offen. „raus“ brauche ich nur, wenn ich „nicht sicher bestätigt“ gemeldet habe.` };
+  }
   let option = null;
   if (bestellen) {
     if (v.nurHinweis) return { ok: false, text: `${kennung} kann ich nicht automatisch bestellen: ${kurz(v.grundHinweis, 200)} Bitte selbst bestellen („${kennung} selbst“, dann lasse ich es ruhen).` };
@@ -566,7 +723,7 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
     if (!option) return { ok: false, text: `${kennung}: ${befehl.aktion === 'option' ? `Alternative ${befehl.option} gibt es nicht` : `Den Weg „${befehl.weg}“ gibt es hier nicht`}. Möglich: ${v.optionen.map(o => `${o.nr}) ${o.label}`).join(' ')}` };
     const gezeigt = leseGemeldetDatei(privat).gemeldet[v.schluessel];
     if (!gezeigt || typeof gezeigt === 'string' || !gezeigt.staende?.includes(option.stand)) {
-      return { ok: false, text: `${kennung}: Der Vorschlag hat sich seit meiner Nachricht geändert (oder ich habe ihn noch nicht gezeigt). Nichts bestellt – die neue Fassung kommt mit der nächsten Meldung.` };
+      return { ok: false, ungezeigt: true, option: option.nr, text: `${kennung}: Der Vorschlag hat sich seit meiner Nachricht geändert (oder ich habe ihn noch nicht gezeigt). Nichts bestellt – die neue Fassung kommt mit der nächsten Meldung.` };
     }
     const konfig = leseKonfig(privat);
     if (!konfig.aktiv) return { ok: false, text: `Automatisches Bestellen ist noch ausgeschaltet${konfig.fehler ? ` (${konfig.fehler})` : ''}. ${kennung} bitte selbst bestellen.` };
@@ -582,7 +739,8 @@ export function merkeEntscheidung(privat, befehl, { jetzt = new Date(), von = 't
   const liste = alle.entscheidungen.filter(e => Date.parse(e.am) >= grenze && !(e.schluessel === v.schluessel && !journal.verarbeitet[e.id]));
   liste.push(eintrag);
   schreiben(bestellPfade(privat).entscheidungen, { version: 1, entscheidungen: liste.slice(-200) });
-  const text = bestellen ? `${v.kennung} · ${v.bestellnummer}: ${v.lieferantName} ${option.label} – ich bestelle jetzt (dauert bis zu 2 Minuten) und melde das Ergebnis.`
+  const text = bestellen ? `${v.kennung} · ${v.bestellnummer}: ${v.lieferantName} ${option.label} – ich bestelle jetzt und melde das Ergebnis gleich (meist unter einer Minute).`
+    : befehl.aktion === 'raus' ? `${v.kennung} · ${v.bestellnummer}: Verstanden, die Mail ist raus. Ich vermerke sie als bestellt (nichts wird neu gesendet).`
     : befehl.aktion === 'selbst' ? `${v.kennung} · ${v.bestellnummer}: Verstanden, du bestellst selbst. Ich lasse es ruhen.`
       : `${v.kennung} · ${v.bestellnummer}: Verstanden, ich frage morgen noch einmal.`;
   return { ok: true, text, entscheidung: eintrag };
@@ -712,7 +870,7 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
       const frei = s.positionen.filter(p => !alle[positionKey(s.orderId, p.lineItemId)]?.status);
       setzeStatusPositionen(statusFile, frei.map(p => ({
         orderId: s.orderId, lineItemId: p.lineItemId, status: 'bestellt', actor: ACTOR, jetzt: new Date(s.am), ueber: UEBER[s.lieferziel] ?? null,
-        abholort: s.lieferziel === 'kettler' ? s.abholort : null, notiz: `Automatisch per E-Mail bestellt (Bestell-Assistent, ${s.kennung}) an ${s.an}. Nachricht ${s.messageId}`,
+        abholort: s.lieferziel === 'kettler' ? s.abholort : null, bestellmass: s.lieferziel === 'kettler' ? p.bestellmass ?? null : null, notiz: `Automatisch per E-Mail bestellt (Bestell-Assistent, ${s.kennung}) an ${s.an}. Nachricht ${s.messageId}`,
       })));
       const frisch = leseAlle(statusFile);
       for (const p of s.positionen) { const e = frisch[positionKey(s.orderId, p.lineItemId)]; if (e?.uebernahme?.id === UEBERNAHME) e.uebernahme = null; }
@@ -742,6 +900,14 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
           : { art: 'spaeter', seit: jetzt.toISOString(), bis: new Date(jetzt.getTime() + 24 * STUNDE).toISOString(), nr: e.nr };
         meldung(e, e.aktion, e.aktion === 'selbst' ? `${e.kennung} · ${e.bestellnummer}: du bestellst selbst, ich lasse es ruhen.` : `${e.kennung} · ${e.bestellnummer}: wird morgen noch einmal gefragt.`);
         fertig(e, e.aktion);
+      } else if (e.aktion === 'raus') {
+        // Bestaetigung des Inhabers fuer einen unklaren Versand: nur vermerken, nie senden.
+        const unklare = journal.sendungen.filter(s => s.schluessel === e.schluessel && s.status === 'unklar');
+        for (const s of unklare) { s.status = 'gesendet'; s.bestaetigt = { von: 'inhaber', am: jetzt.toISOString() }; sichern(); vermerken(s); }
+        meldung(e, unklare.length ? 'bestellt' : 'abgelehnt', unklare.length
+          ? `${e.kennung} · ${e.bestellnummer}: als bestellt vermerkt (Mail laut dir gesendet).`
+          : `${e.kennung} · ${e.bestellnummer}: kein unklarer Versand mehr offen, nichts geändert.`);
+        fertig(e, unklare.length ? 'raus' : 'raus-nichts');
       } else if (e.aktion === 'ja') {
         if (konfig0.aktiv) jas.push(e);
         else { meldung(e, 'abgelehnt', `${e.kennung} · ${e.bestellnummer}: Automatisches Bestellen ist ausgeschaltet, nichts gesendet. Bitte selbst bestellen.`); fertig(e, 'inaktiv'); }
@@ -801,7 +967,9 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         const s = {
           id: randomUUID(), schluessel: v.schluessel, nr: v.nr, kennung: v.kennung, orderId: v.orderId, orderName: v.bestellnummer, lieferant: v.lieferant,
           an: m.an, lieferziel: m.lieferziel, abholort: m.abholort, am: jetzt.toISOString(), status: 'sendet', mailStand: m.stand,
-          positionen: m.positionen.map(p => ({ lineItemId: p.lineItemId, titel: p.titel, farbe: p.farbe, menge: p.menge, einheit: p.einheit, artikelnummer: p.artikelnummer })),
+          positionen: m.positionen.map(p => ({ lineItemId: p.lineItemId, titel: p.titel, farbe: p.farbe, menge: p.menge, einheit: p.einheit, artikelnummer: p.artikelnummer,
+            // Kettler-Weg: Bestellmass so, wie es in der gesendeten Mail stand (Issue #2927).
+            ...(m.bestellmasse?.[p.lineItemId] ? { bestellmass: m.bestellmasse[p.lineItemId] } : {}) })),
           messageId: `<${randomUUID()}@${zugang.absender.split('@')[1]}>`,
         };
         journal.sendungen.push(s); sichern();
@@ -814,7 +982,8 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         } catch {
           s.status = 'unklar'; sichern(); ergebnisse.push('unklar'); continue;
         }
-        s.status = 'gesendet'; sichern();
+        // Die Kopie (Bcc) soll nicht im Posteingang liegen bleiben: Verlauf nach „04 Bestellungen“ (Inhaber 07.12.).
+        s.status = 'gesendet'; s.ablageOffen = true; sichern();
         verschickt += 1;
         try { vermerken(s); } catch { /* der naechste Lauf holt den Vermerk nach, gesendet wird nie erneut */ }
         ergebnisse.push('gesendet');
@@ -822,7 +991,7 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
       const ok = ergebnisse.filter(x => x === 'gesendet').length;
       const kopf = `${e.kennung} · ${e.bestellnummer}`;
       if (ok === o.mails.length) meldung(e, 'bestellt', `${kopf}: bestellt bei ${v.lieferantName} (${o.label}), Auftragsbestätigung angefragt.`);
-      else if (ergebnisse.includes('unklar')) meldung(e, ok ? 'teilweise' : 'unklar', `${kopf}: Mailversand nicht sicher bestätigt${ok ? ` (${ok} von ${o.mails.length} Mails gesendet)` : ''}. Bitte im Postfach prüfen – ich sende nicht erneut.`);
+      else if (ergebnisse.includes('unklar')) meldung(e, ok ? 'teilweise' : 'unklar', `${kopf}: Mailversand nicht sicher bestätigt${ok ? ` (${ok} von ${o.mails.length} Mails gesendet)` : ''}. Bitte im Postfach unter „Gesendet“ nachsehen – ich sende nicht erneut. Ist sie raus: „${e.kennung} raus“, dann vermerke ich sie als bestellt. Fehlt sie: „${e.kennung} selbst“ und selbst bestellen.`);
       else meldung(e, ok ? 'teilweise' : 'abgelehnt', `${kopf}: ${ok ? `${ok} von ${o.mails.length} Mails gesendet, der Rest` : 'nichts gesendet,'} übersprungen (${[...new Set(ergebnisse.filter(x => x !== 'gesendet'))].map(x => GRUND[x] || x).join(', ')}). Bitte im Einkauf prüfen.`);
       fertig(e, ergebnisse.join(','));
     }

@@ -13,8 +13,28 @@ test('neue Claude-Version: gelbes To-do, kein Ausfall; ohne Hinweis keins', () =
   assert.equal(t.find(x => x.id === 'routinen'), undefined);
 });
 
-test('Codex am Limit erscheint als gestoerte Routine', () => {
-  const t = mit([{ id: 'codex-stand', titel: 'Codex-Kontingent', ok: false, meldung: 'Codex am Limit', seit: '2026-11-03T11:00:00Z' }]);
-  assert.equal(t.find(x => x.id === 'routinen').ton, 'crit');
-  assert.match(t.find(x => x.id === 'routinen').kontext, /Codex am Limit/);
+test('Codex-Kontingent (Limit, 80 %, nicht lesbar) ist kein gestoerter Mac-Dienst, sondern ein gelber Hinweis', () => {
+  for (const art of ['limit', 'woche-80', 'nicht-lesbar']) {
+    const r = { id: 'codex-stand', titel: 'Codex-Kontingent', ok: false, art, meldung: `Codex ${art}, Reset 09.11.`, seit: '2026-11-03T11:00:00Z' };
+    const t = mit([r]);
+    assert.equal(t.find(x => x.id === 'routinen'), undefined, `${art}: kein rotes To-do`);
+    const h = t.find(x => x.id === 'codex-kontingent');
+    assert.equal(h?.ton, 'warn', `${art}: gelber Hinweis`);
+    assert.match(h.kontext, /Reset 09\.11\./);
+    assert.match(h.titel, /Codex/);
+  }
+  assert.equal(mit([{ id: 'codex-stand', titel: 'Codex-Kontingent', ok: true }]).find(x => x.id === 'codex-kontingent'), undefined);
+});
+
+test('echter Ausfall bleibt rot: andere Routine und unlesbare Codex-Statusdatei', () => {
+  const t = mit([
+    { id: 'codex-stand', titel: 'Codex-Kontingent', ok: false, art: 'limit', meldung: 'Codex am Limit', seit: '2026-11-03T11:00:00Z' },
+    { id: 'postfach', titel: 'Postfach', ok: false, art: 'fehler', meldung: 'claude endete mit Fehler', seit: '2026-11-03T10:00:00Z' },
+  ]);
+  const rot = t.find(x => x.id === 'routinen');
+  assert.equal(rot.ton, 'crit');
+  assert.equal(rot.titel, 'Mac-Dienst gestört: Postfach');
+  assert.doesNotMatch(rot.kontext, /Codex/);
+  const kaputt = mit([{ id: 'codex-stand', titel: 'Codex-Kontingent', ok: false, art: 'unlesbar', meldung: 'Statusdatei unlesbar' }]);
+  assert.equal(kaputt.find(x => x.id === 'routinen').ton, 'crit');
 });

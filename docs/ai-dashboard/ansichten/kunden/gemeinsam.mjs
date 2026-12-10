@@ -5,7 +5,7 @@
 import { esc, fmtDate, geldText, NICHT_HINTERLEGT } from '../../kern/helfer.mjs';
 
 export const kunden = {
-  suche: null, loadingSuche: false, sucheKey: null,
+  suche: null, loadingSuche: false, sucheKey: null, direktGeoeffnet: null,
   detail: null, loadingDetail: false, detailKey: null,
   rueckrufe: null, loadingRueckrufe: false,
   musterAnrufe: null, loadingMusterAnrufe: false,

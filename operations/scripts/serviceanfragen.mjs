@@ -32,7 +32,9 @@ const ABSENDER = /mailer@shopify\.com/i;
 
 /** Kalendertag in Berlin - eine Mail um 0:30 Uhr gehoert zum neuen Tag. */
 export function berlinerTag(iso) {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(iso));
+  const d = new Date(iso);
+  // Ungueltiges Datum (kaputter Mail-Kopf): null statt RangeError, der Aufrufer nimmt dann den Abrufzeitpunkt.
+  return Number.isNaN(d.getTime()) ? null : new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
 }
 
 export function bekannt({ privatDir } = {}) {
@@ -75,7 +77,7 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date() } = {}) {
     }
     const pruefung = automatischUebernehmbar(gelesen);
     if (!pruefung.ok) { merke(pruefung.grund); continue; }
-    const felder = { ...gelesen.felder, datum: gelesen.felder.datum || berlinerTag(m.datum || jetzt), mailId, status: 'neu' };
+    const felder = { ...gelesen.felder, datum: gelesen.felder.datum || (berlinerTag(m.datum || jetzt) || berlinerTag(jetzt)), mailId, status: 'neu' };
     const schon = aehnlicheAnfrage(leseAlle(datei), felder);
     if (schon) { merke(`schon erfasst als ${schon.id}`); continue; }
     try {

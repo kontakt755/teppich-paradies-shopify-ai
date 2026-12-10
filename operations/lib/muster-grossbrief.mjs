@@ -1,4 +1,9 @@
-/** Lokale Messwerte je konkretem Umschlag; keine Porto- oder Versand-Anbindung. */
+/**
+ * Lokale Messwerte je konkretem Umschlag; keine Porto- oder Versand-Anbindung.
+ * Welche Marke aus den Messwerten folgt (Tarife 2026 und ab 01.01.2027, mit Quelle), steht in der gemeinsamen
+ * Bibliothek von Browser und Server und wird hier nur weitergereicht.
+ */
+export { PORTO_TARIFE, portoTarif, portoWahl, portoRegel } from '../../docs/ai-dashboard/lib/muster-grossbrief.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';

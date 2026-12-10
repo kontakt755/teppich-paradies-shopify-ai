@@ -46,6 +46,7 @@ export async function pruefeAufgabe(aufgabe, { holen, basis = 'https://www.teppi
         : (daten.variants ?? [])[0];
       if (!variante) return { erfuellt: null, methode: PRUEFARTEN[v.art], begruendung: 'Variante nicht gefunden.' };
       const ist = Number(variante.price) / 100;
+      if (variante.price == null || !Number.isFinite(ist)) return { erfuellt: null, methode: PRUEFARTEN[v.art], begruendung: 'Kein Preis an der Variante lesbar.' };
       const soll = zahl(v.soll);
       return {
         erfuellt: soll !== null && Math.abs(ist - soll) < 0.005,
@@ -67,6 +68,10 @@ export async function pruefeAufgabe(aufgabe, { holen, basis = 'https://www.teppi
           soll: '200', ist: String(status),
           begruendung: `Seite ${pfad} antwortet mit ${status}.`,
         };
+      }
+      // Leerer Suchtext steht auf jeder Seite - das waere "erledigt", ohne dass etwas gemessen wurde.
+      if (typeof v.erwartet !== 'string' || !v.erwartet.trim()) {
+        return { erfuellt: null, methode: PRUEFARTEN[v.art], begruendung: 'Vorschrift unvollständig (erwarteter Text fehlt).' };
       }
       if (status >= 400) return { erfuellt: null, methode: PRUEFARTEN[v.art], begruendung: `Seite nicht lesbar (HTTP ${status}).` };
       const text = await antwort.text();

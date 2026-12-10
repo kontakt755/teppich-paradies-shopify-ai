@@ -25,6 +25,7 @@ import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
 import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
 import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
+import { kettelmassBefund } from './kettel-masspruefung.mjs';
 
 const TAG_MS = 86400000;
 const UNGEKLAERT = 'UNGEKLAERT';
@@ -398,6 +399,18 @@ function ausBestellungen(quellen, k) {
   for (const b of laufendeBestellungen(quellen.bestellzeilen, k.statusAlle)) {
     const { z, a, offen } = b;
     const seitBestellung = tageSeit(z.datum, k.jetzt);
+    // Kettler-Weg (Issue #2927): AB oder Lieferschein nennen das Kettelmass oder ein anderes Mass als bestellt -
+    // vor dem Zuschnitt beim Lieferanten anrufen. Steht unabhaengig vom uebrigen Stand der Bestellung.
+    for (const p of z.auftrag?.positionen || []) {
+      const befund = kettelmassBefund(standVon(k.statusAlle, z.orderId, p.lineItemId));
+      if (!befund || !['kettelmass', 'abweichung'].includes(befund.ergebnis)) continue;
+      todos.push({
+        id: `kettelmass:${z.orderId}:${p.lineItemId}`, orderIds: [z.orderId], art: 'kettelmass', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
+        titel: `${befund.ergebnis === 'kettelmass' ? 'Kettelmaß statt Bestellmaß' : 'Maß weicht ab'}: ${z.orderName}`,
+        kontext: [kundeVon(z), p.titel, befund.text].filter(Boolean).join(' · '),
+        knopf: { text: 'Ansehen', href: vorgangsLink('kunden', { auftrag: z.orderId }) },
+      });
+    }
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
@@ -774,6 +787,18 @@ function ausShopwache(quellen, jetzt) {
       knopf: { text: 'Prüfen', href: '#/shopwache' },
     }];
   }
+  // Bot-Pruefung: eine zuvor bestaetigte Stoerung gilt weiter, bis eine Nachpruefung gruen ist.
+  if (d.ampel === 'gesperrt') {
+    const offen = (d.befunde || []).filter(b => b.unbestaetigt && (b.art === 'kritisch' || b.art === 'warnung'));
+    if (!offen.length) return [];
+    const kritisch = offen.some(b => b.art === 'kritisch');
+    return [{
+      id: 'shopwache', art: 'shopwache', bereich: 'website', ton: kritisch ? 'crit' : 'warn', alterTage: tageSeit(d.stoerungStand || d.geprueftAm, jetzt),
+      titel: kritisch ? 'Shop-Kontrolle: Störung offen, Nachprüfung blockiert' : 'Shop-Kontrolle: Auffälligkeit offen, Nachprüfung blockiert',
+      kontext: [offen[0].titel, offen.length > 1 ? `+${offen.length - 1} weitere` : null, 'Bot-Prüfung von Shopify, später nochmal'].filter(Boolean).join(' · '),
+      knopf: { text: 'Prüfen', href: '#/shopwache' },
+    }];
+  }
   if (!['rot', 'gelb'].includes(d.ampel)) return [];
   const befunde = d.befunde || [];
   return [{
@@ -992,6 +1017,21 @@ const PRODUKTPRUEFUNG_REGELN = [
  * Produktdaten-Pruefung (stuendlich, quellen.shopwache.produktpruefung): nur Neues, als EIN To-do.
  * `seit` schreibt operations/lib/produktdaten-pruefung.mjs fort - bekannte Faelle melden sich so nicht stuendlich neu.
  */
+/**
+ * Adresspruefung beim Bestelleingang (operations/lib/adresspruefung.mjs): je Bestellung mit offenem Befund ein rotes
+ * To-do. Die Versandvorbereitung dieser Bestellung ruht, bis die Adresse stimmt; ein Mail-Entwurf an den Kunden
+ * liegt im Postfach (nie gesendet).
+ */
+function ausAdresspruefung(quellen, jetzt) {
+  return (quellen.shopwache?.adresspruefung?.faelle || []).map(f => ({
+    id: `adresspruefung:${f.orderId}`, orderIds: [f.orderId], art: 'adresspruefung', bereich: 'laden', ton: 'crit', alterBezug: 'kunde',
+    alterTage: tageSeit(f.am, jetzt),
+    titel: `Lieferadresse unvollständig: ${f.name || 'Bestellung'}${f.kunde ? ` ${f.kunde}` : ''}`,
+    kontext: [(f.befunde || []).map(b => b.titel).join(', '), f.entwurf ? 'Entwurf an den Kunden liegt in den Entwürfen (Vorschlag, Wortlaut prüft der Inhaber)' : 'Kunden anschreiben', 'Versandvorbereitung ruht, bis die Adresse stimmt'].filter(Boolean).join(' · '),
+    knopf: { text: 'Ansehen', href: vorgangsLink('einkauf', { auftrag: f.orderId }) },
+  }));
+}
+
 function ausProduktpruefung(quellen, jetzt) {
   const rang = b => PRODUKTPRUEFUNG_REGELN.findIndex(([r]) => r === b.regel);
   const neu = (quellen.shopwache?.produktpruefung?.befunde || [])
@@ -1095,8 +1135,17 @@ function ausAusschreibungen(quellen, k) {
  * Gestoerte Routinen mit Text und Seit-Zeitpunkt - eine Liste fuer To-do und Shop-Kontrolle, damit
  * beide dieselben Routinen nennen (Rundgang 29.10., A5: das To-do nannte nur die erste und "+3").
  */
+/**
+ * Codex am Limit, ueber 80 % oder ohne lesbaren Stand ist ein Kontingentstand, kein Ausfall am Mac:
+ * bis 12/2026 stand das fast taeglich als rotes "Mac-Dienst gestört" beim Inhaber. Daraus wird der gelbe
+ * Hinweis `codex-kontingent`; eine unlesbare Statusdatei (art 'unlesbar') bleibt ein echter Ausfall.
+ */
+const CODEX_KONTINGENT_ARTEN = new Set(['limit', 'woche-80', 'nicht-lesbar']);
+const istCodexKontingent = r => r?.id === 'codex-stand' && r.ok === false && CODEX_KONTINGENT_ARTEN.has(r.art);
+
 export function gestoerteRoutinen(liste = []) {
   return (liste || []).map((r) => {
+    if (istCodexKontingent(r)) return null;
     if (r.ok === false) return { ...r, text: r.meldung || 'Fehler' };
     if (r.stumm) return { ...r, seit: r.stummSeit || r.seit, text: r.stummText || 'zu lange kein erfolgreicher Lauf' };
     return null;
@@ -1119,10 +1168,18 @@ function ausRoutinen(quellen, jetzt) {
 
 /** Neue Claude-Version oder Monatsvorschlaege (operations/lib/ki-stand.mjs): gelb, kein Ausfall. */
 function ausKiStand(quellen) {
-  const r = (quellen.shopwache?.routinen || []).find(x => x.id === 'claude-stand' && x.ok !== false && x.hinweis);
-  if (!r) return [];
-  return [{ id: 'ki-stand', art: 'routinen', bereich: 'website', ton: 'warn', alterTage: null, titel: 'Claude Code: Neuerungen ansehen',
-    kontext: `${r.hinweis} · Claude Bescheid geben: „Claude-Stand“` }];
+  const routinen = quellen.shopwache?.routinen || [];
+  const aus = [];
+  const r = routinen.find(x => x.id === 'claude-stand' && x.ok !== false && x.hinweis);
+  if (r) aus.push({ id: 'ki-stand', art: 'routinen', bereich: 'website', ton: 'warn', alterTage: null, titel: 'Claude Code: Neuerungen ansehen',
+    kontext: `${r.hinweis} · Claude Bescheid geben: „Claude-Stand“` });
+  const c = routinen.find(istCodexKontingent);
+  if (c) aus.push({ id: 'codex-kontingent', art: 'routinen', bereich: 'website', ton: 'warn', alterTage: null,
+    titel: c.art === 'nicht-lesbar' ? 'Codex-Kontingent nicht lesbar' : c.art === 'limit' ? 'Codex am Limit' : 'Codex-Kontingent fast verbraucht',
+    kontext: `${c.meldung || 'Codex-Kontingent'} · Kein Ausfall am Mac${c.art === 'nicht-lesbar'
+      ? ': Codex lief zuletzt nicht oder schreibt sein Protokoll anders. Claude-Routinen laufen weiter.'
+      : ': Codex-Automationen laufen bis zum Reset leer, Claude-Routinen laufen weiter.'}` });
+  return aus;
 }
 
 const SICHERUNG_ZEIT = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -1270,6 +1327,7 @@ function alleTodos(quellen, opt) {
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
+    ...ausAdresspruefung(quellen, k.jetzt),
     ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),

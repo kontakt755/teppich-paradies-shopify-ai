@@ -18,21 +18,30 @@ const LESE_BYTES = 512 * 1024;
 function rolloutDateien(codexDir, jetzt) {
   const dateien = [];
   for (const tage of [0, 1, 2]) {
-    const t = new Date(jetzt.getTime() - tage * 86_400_000);
-    const ordner = path.join(codexDir, 'sessions', String(t.getUTCFullYear()), String(t.getUTCMonth() + 1).padStart(2, '0'), String(t.getUTCDate()).padStart(2, '0'));
+    // Codex legt sessions/JJJJ/MM/TT nach Ortszeit an (gemessen 07.12.2026): mit UTC fehlte kurz nach
+    // Mitternacht der neue Tag, ein frisches Limit fiel erst ein bis zwei Stunden spaeter auf.
+    const t = new Date(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate() - tage, 12);
+    const ordner = path.join(codexDir, 'sessions', String(t.getFullYear()), String(t.getMonth() + 1).padStart(2, '0'), String(t.getDate()).padStart(2, '0'));
     let namen = [];
     try { namen = fs.readdirSync(ordner); } catch { continue; }
     for (const n of namen) if (n.endsWith('.jsonl')) dateien.push(path.join(ordner, n));
   }
   return dateien
     .map((d) => { try { return { d, m: fs.statSync(d).mtimeMs }; } catch { return null; } })
-    .filter(Boolean).sort((a, b) => b.m - a.m).map(x => x.d);
+    .filter(Boolean).sort((a, b) => b.m - a.m);
 }
 
-/** Letzter Kontingent-Stand aus den Codex-Protokollen; liest nur das Feld rate_limits, keine Chatinhalte. */
+/**
+ * Letzter Kontingent-Stand aus den Codex-Protokollen; liest nur das Feld rate_limits, keine Chatinhalte.
+ * Alle Protokolle der letzten drei Tage, neueste zuerst: Bis 12/2026 waren es nur die 8 neuesten, und
+ * Schuebe von Automationssitzungen ohne rate_limits verdraengten den lesbaren Stand (Fehlalarm "nicht lesbar").
+ */
+export const CODEX_MAX_DATEIEN = 400;
 export function letzteCodexLimits(codexDir, jetzt = new Date()) {
   let neuester = null;
-  for (const datei of rolloutDateien(codexDir, jetzt).slice(0, 8)) {
+  for (const { d: datei, m } of rolloutDateien(codexDir, jetzt).slice(0, CODEX_MAX_DATEIEN)) {
+    // Eine Datei, die vor dem besten Stand zuletzt geschrieben wurde, kann keinen neueren enthalten.
+    if (neuester && m < Date.parse(neuester.zeit)) break;
     const treffer = letzterStandInDatei(datei);
     // Die Dateizeit reicht nicht: spaetere Aktivitaet einer Sitzung kann einen alten Stand nach vorn holen.
     if (treffer && (!neuester || Date.parse(treffer.zeit) > Date.parse(neuester.zeit))) neuester = treffer;

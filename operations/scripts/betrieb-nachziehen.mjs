@@ -51,9 +51,11 @@ export const DIENSTE = Object.freeze({
   sync: { label: 'net.teppich-paradies.sync' },
   // Social antwortet ohne Anmeldung 401, ohne gesetzten Zugang 200: jede Antwort heisst "laeuft".
   social: { label: 'net.teppich-paradies.social', url: 'http://127.0.0.1:8020/api/status', ok: s => s < 500 },
+  // Telegram-Abholer (Dauerbetrieb): beendet sich bei SIGTERM sauber binnen 15 s; gesund = neue PID bleibt stehen.
+  telegram: { label: 'net.teppich-paradies.auszug-telegram' },
 });
 
-const NAMEN = { dashboard: 'das Dashboard', sync: 'der Datenabgleich', social: 'der Social-Dienst' };
+const NAMEN = { dashboard: 'das Dashboard', sync: 'der Datenabgleich', social: 'der Social-Dienst', telegram: 'der Telegram-Abholer' };
 const warte = ms => new Promise(r => setTimeout(r, ms));
 const kurz = sha => String(sha || '').slice(0, 8);
 
