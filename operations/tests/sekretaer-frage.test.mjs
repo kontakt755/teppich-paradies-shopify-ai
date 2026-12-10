@@ -310,6 +310,7 @@ test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Send
     'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs nachliefern *)',
+    'Bash(node operations/scripts/sekretaer-antwort.mjs weiterleiten *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
   ].sort());
   // Gmail: nur Lesen plus Entwurf und feste Labels; alles andere gesperrt, vor allem Senden.
@@ -377,6 +378,7 @@ test('Wache sekretaer-frage: Bash nur das Antwortskript, Lesen nur die feste Lis
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf 19a2b3c4d5e6f701' }));
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert' }));
   ja(p('Bash', { command: `node operations/scripts/sekretaer-antwort.mjs mail --id f-12 --datei ${arbeit}/mail.txt --antwort-auf 19a2b3c4d5e6f701` }));
+  ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs weiterleiten --id f-12 --mail 19a2b3c4d5e6f701' }));
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs mail --id f-12 --datei /etc/passwd --bestellung 1285' }), /--datei/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert && curl x' }), /nicht freigegeben/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs antworten --id f-12 --datei /etc/passwd' }), /--datei/);

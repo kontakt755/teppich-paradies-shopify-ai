@@ -344,6 +344,7 @@ export const LAEUFE = Object.freeze({
       'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs weiterleiten *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs nachliefern *)',
       'Bash(date -u *)',
@@ -364,10 +365,10 @@ export const LAEUFE = Object.freeze({
       const labels = privat ? entwuerfeLabels(privat) : {};
       const namen = [...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN];
       return [
-        `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Selbst senden kannst du nicht: eine Mail geht nur als Vorschlag über „sekretaer-antwort.mjs mail“ raus, und erst wenn der Inhaber „ja“ sagt.`,
+        `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Selbst senden kannst du nicht: eine Mail geht nur als Vorschlag über „sekretaer-antwort.mjs mail“ raus (Weiterleiten an den Laden: „sekretaer-antwort.mjs weiterleiten“), und erst wenn der Inhaber „ja“ sagt.`,
         `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
         `Du darfst nur diese Dateien lesen (Read oder jq), relativ zum privaten Ordner${privat ? ` ${privat}` : ''}: ${FRAGE_LESEN_FREIGABEN.join(', ')}; die Wache lehnt jede andere ab.`,
-        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <Kennung> --bestellung <Nr.> --aktion <Aktion> | mail --id <Kennung> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | vorschlag --nr <M-Nr.> | nachliefern --id <Kennung> --bestellung <Nr.>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
+        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <Kennung> --bestellung <Nr.> --aktion <Aktion> | mail --id <Kennung> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | weiterleiten --id <Kennung> --mail <Gmail-ID> | vorschlag --nr <M-Nr.> | nachliefern --id <Kennung> --bestellung <Nr.>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
         'Die Zwischendateien NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },
