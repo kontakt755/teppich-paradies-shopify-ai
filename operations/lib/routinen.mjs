@@ -640,16 +640,19 @@ export function bewerteLauf({ exitCode, signal, stdout, stderr = '', ergebnis, a
 
 export const LAUFEND_ABSTAND_MIN = 120;
 export const FEHLER_PAUSE_MIN = 60;
+/** Abgelehntes Werkzeug braucht einen Menschen (Freigabe/Regel); ein neuer Versuch je Stunde kostet nur Tokens. */
+export const ABGELEHNT_PAUSE_MIN = 24 * 60;
 
 /**
  * Startet Claude nur bei echter Arbeit: neue Meldungen sofort; laufende oder kuerzlich
  * erledigte nur, wenn der letzte Claude-Lauf mehr als zwei Stunden her ist (der Stand in der
  * Werkbank aendert sich selten schneller). Nach einem Fehlschlag eine Stunde Pause, damit ein
- * dauerhaftes Problem nicht alle 15 Minuten einen Lauf kostet.
+ * dauerhaftes Problem nicht alle 15 Minuten einen Lauf kostet; nach einem abgelehnten Werkzeug
+ * 24 Stunden (09./10.12.2026: 15 Laeufe a ~117k Tokens fuer dieselbe Ablehnung).
  */
 export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {}) {
   const abstand = opt.laufendAbstandMin ?? LAUFEND_ABSTAND_MIN;
-  const pause = opt.fehlerPauseMin ?? FEHLER_PAUSE_MIN;
+  const pause = status?.art === 'abgelehnt' ? (opt.abgelehntPauseMin ?? ABGELEHNT_PAUSE_MIN) : (opt.fehlerPauseMin ?? FEHLER_PAUSE_MIN);
   const neu = abgleich?.neu?.length || 0;
   const offen = (abgleich?.laufend?.length || 0) + (abgleich?.kuerzlichErledigt?.length || 0);
   const letzter = status?.letzterClaudeLauf ? Date.parse(status.letzterClaudeLauf) : NaN;

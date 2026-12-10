@@ -382,3 +382,12 @@ test('Sperre: wer eine verwaiste Sperre uebernimmt, haelt dafuer eine Uebernahme
   assert.equal(fs.existsSync(`${datei}.uebernahme`), false);
   s.freigeben();
 });
+
+test('Vorpruefung: nach abgelehntem Werkzeug 24 h Pause statt stuendlich neu (Ablehnung braucht einen Menschen)', () => {
+  const jetzt = new Date('2026-12-10T12:00:00Z');
+  const vor = (min) => new Date(jetzt.getTime() - min * 60_000).toISOString();
+  const neu = { neu: [{ id: 'F-005' }], laufend: [], kuerzlichErledigt: [] };
+  assert.equal(vorpruefung(neu, { letzterClaudeOk: false, art: 'abgelehnt', letzterClaudeLauf: vor(90) }, jetzt).starten, false);
+  assert.equal(vorpruefung(neu, { letzterClaudeOk: false, art: 'abgelehnt', letzterClaudeLauf: vor(24 * 60 + 1) }, jetzt).starten, true);
+  assert.equal(vorpruefung(neu, { letzterClaudeOk: false, art: 'zeitlimit', letzterClaudeLauf: vor(61) }, jetzt).starten, true, 'andere Fehler weiter nach 1 h');
+});
