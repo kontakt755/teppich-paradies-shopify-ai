@@ -248,7 +248,7 @@ function fakeTelegram(updates) {
     if (methode === 'getUpdates') { const { offset } = JSON.parse(opt.body); return { ok: true, status: 200, json: async () => ({ ok: true, result: updates.filter(u => u.update_id >= offset) }) }; }
     return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
   };
-  return { holen, senden: async m => { gesendet.push(m); }, gesendet, aufrufe, telegram: { ok: true, token: TOKEN, chatId: CHAT } };
+  return { holen, senden: async m => { gesendet.push(m); }, gesendet, aufrufe, telegram: { ok: true, token: TOKEN, chatId: CHAT }, jetzt: () => new Date('2026-12-09T10:00:00Z') };
 }
 const textNachricht = (update_id, text) => ({ update_id, message: { message_id: update_id * 10, chat: { id: Number(CHAT) }, text } });
 const knopf = (update_id, data) => ({ update_id, callback_query: { id: `cq${update_id}`, data, message: { message_id: 77, chat: { id: Number(CHAT) } } } });

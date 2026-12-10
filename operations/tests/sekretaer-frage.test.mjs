@@ -35,7 +35,7 @@ function fakeTelegram(updates) {
     throw new Error(`unerwartet: ${url}`);
   };
   const gesendet = [];
-  return { holen, senden: async m => { gesendet.push(m); }, gesendet, telegram: { ok: true, token: TOKEN, chatId: CHAT } };
+  return { holen, senden: async m => { gesendet.push(m); }, gesendet, telegram: { ok: true, token: TOKEN, chatId: CHAT }, jetzt: () => new Date('2026-12-09T10:00:00Z') };
 }
 
 function fakeBestell() {
