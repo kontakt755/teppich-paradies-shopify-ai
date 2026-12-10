@@ -9,7 +9,7 @@ const QUELLEN = [
   ['Musterautomatik', 'muster-bestellung/konfiguration.json'],
   ['Kettler und Packstücke', 'kettelversand.json'],
   ['Auftragsstand', 'auftragsstatus.json'], ['Packstation', 'muster-packen.json'],
-  ['Bestellmarken', 'bestellmarken.json'], ['Musterherkunft', 'musterherkunft.json'],
+  ['Bestellmarken', 'bestellmarken.json'], ['Lieferzeitanfragen', 'lieferzeitanfragen.json'], ['Musterherkunft', 'musterherkunft.json'],
   ['Musterlager', 'musterlager.json'], ['Lieferantenbelege', 'lieferbelege/belege.json'],
   ['Auftragsverlauf', 'auftragsverlauf.json'], ['Kundentermine', 'bestelluebersicht/kundentermine.json'],
   ['Lieferantenangaben', 'lieferanten/stammdaten.json'],

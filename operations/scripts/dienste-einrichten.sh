@@ -18,8 +18,12 @@
 #   bash operations/scripts/dienste-einrichten.sh --bank-abruf
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
+#   bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp
+#   bash operations/scripts/dienste-einrichten.sh --sendungswaechter
+#   bash operations/scripts/dienste-einrichten.sh --whatsapp-dolmetscher
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer-frage
+#   bash operations/scripts/dienste-einrichten.sh --herzschlag
 #   bash operations/scripts/dienste-einrichten.sh --stand-datei
 #   bash operations/scripts/dienste-einrichten.sh --google-antworten
 #   bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen
@@ -48,6 +52,15 @@
 # --google-antworten richtet net.teppich-paradies.google-antworten ein: Mo-Sa 9:10 und 15:10 neue
 # Google-Bewertungen beantworten (Vorpruefung ohne KI, Claude nur zum Formulieren; 1-2 Sterne und
 # Vorwuerfe als Entwurf). Ohne API-Zugang meldet er nur "wartet-zugang" im Control Center.
+# --sendungswaechter richtet net.teppich-paradies.sendungswaechter ein: Mo-Sa 9:15 und 15:15 prueft er ohne KI, ob verschickte
+# GLS-/GEL-Sendungen angekommen sind (operations/scripts/sendungswaechter.mjs). Kein Abruf bei GLS, bei GEL nur mit Schalter. Meldet erst mit dem
+# Schalter ~/teppich-paradies-analyse/versandkosten/sendungswaechter.json {"melden": true}. Plist zeigt auf ~/tp-dashboard.
+# --kettel-whatsapp richtet net.teppich-paradies.kettel-whatsapp ein: Mo-Sa 6:00, 7:45, 8:00, 9:45-17:45 alle 2 Std. bekommen Abholer (ab 6 Uhr) und
+# Kettler die freigegebenen WhatsApp-Vorlagen, sobald die AB einen Abholtag nennt (operations/scripts/kettel-whatsapp.mjs).
+# Ohne KI. Zugang selbst anlegen: ~/teppich-paradies-analyse/whatsapp/zugang.json (chmod 600). Plist zeigt auf ~/tp-dashboard.
+# --whatsapp-dolmetscher richtet net.teppich-paradies.whatsapp-dolmetscher ein: dauernd, holt alle 5 s die Webhooks beim
+# Worker tp-whatsapp-eingang und uebersetzt Auftraege an den Abholer und seine Antworten (operations/scripts/whatsapp-dolmetscher.mjs).
+#
 # --zugaenge richtet net.teppich-paradies.zugaenge ein: prueft taeglich 8 Uhr nur lesend, ob die
 # Anmeldungen noch gelten (operations/scripts/zugaenge-pruefen.mjs). Plist zeigt auf ~/tp-dashboard.
 #
@@ -106,13 +119,17 @@ AUSZUG_TELEGRAM_LABEL="net.teppich-paradies.auszug-telegram"
 SEKRETAER_FRAGE_LABEL="net.teppich-paradies.sekretaer-frage"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
+KETTEL_WHATSAPP_LABEL="net.teppich-paradies.kettel-whatsapp"
+SENDUNGSWAECHTER_LABEL="net.teppich-paradies.sendungswaechter"
+WHATSAPP_DOLMETSCHER_LABEL="net.teppich-paradies.whatsapp-dolmetscher"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
 STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
 GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
+HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag]\n' >&2
   exit 1
 fi
 
@@ -348,13 +365,13 @@ sammeldatei_einrichten() {
   hinweis "Vorher den Umsatz-Export der Bank nach ~/teppich-paradies-analyse/laden-entlastung-2026-11/bank-export/ legen."
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sammeldatei.log"
   # Kontoauszug per Telegram (Benutzer 04.12.2026): gehoert zur Sammeldatei, braucht den Sekretaer-Zugang.
-  schritt "Kontoauszug per Telegram, alle 5 Minuten (${AUSZUG_TELEGRAM_LABEL})"
+  schritt "Telegram-Abholer des Sekretaers, Dauerbetrieb mit Long Polling (${AUSZUG_TELEGRAM_LABEL})"
   if [[ ! -f "${HOME}/teppich-paradies-analyse/sekretaer/telegram.json" ]]; then
     fehlt "Telegram-Zugang fehlt (~/teppich-paradies-analyse/sekretaer/telegram.json): Abholer nicht eingerichtet."
     return 0
   fi
   vorlage_einrichten "${AUSZUG_TELEGRAM_LABEL}" || return 1
-  ok "Eingerichtet: eine CSV im Telegram-Chat landet nach Pruefung im Bank-Ordner."
+  ok "Eingerichtet: Knoepfe und Antworten im Bot wirken in Sekunden; eine CSV im Telegram-Chat landet nach Pruefung im Bank-Ordner."
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-auszug-telegram.log"
 }
 
@@ -400,6 +417,43 @@ mail_entwuerfe_einrichten() {
     fehlt "Einrichtungsschritt: Dropbox-Ordner 'TP Mail-Entwuerfe' im Finder per Rechtsklick auf 'Offline verfuegbar' stellen."
   fi
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-mail-entwuerfe.log"
+}
+
+sendungswaechter_einrichten() {
+  schritt "Sendungswaechter fuer GLS und GEL, Mo-Sa 9:15 und 15:15 (${SENDUNGSWAECHTER_LABEL})"
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/versandkosten/sendungswaechter.json" ]]; then
+    fehlt "Schalter fehlt: ~/teppich-paradies-analyse/versandkosten/sendungswaechter.json - bis dahin laeuft nur der Trockenlauf (nichts wird gemeldet)."
+  fi
+  vorlage_einrichten "${SENDUNGSWAECHTER_LABEL}" || return 1
+  ok "Eingerichtet: Mo-Sa 9:15 und 15:15; ohne KI, sendet keine Mails."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/sendungswaechter.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status); bis dahin schlaegt der Lauf fehl."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && npm run -s sendungswaechter -- --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-sendungswaechter.log"
+}
+
+kettel_whatsapp_einrichten() {
+  schritt "Kettel-Nachrichten per WhatsApp, Mo-Sa 6:00, 7:45, 8:00, 9:45-17:45 alle 2 Std. (${KETTEL_WHATSAPP_LABEL})"
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/whatsapp/zugang.json" ]]; then
+    fehlt "Zugang fehlt: ~/teppich-paradies-analyse/whatsapp/zugang.json (chmod 600) - der Dienst meldet bis dahin nur wartet-zugang."
+  fi
+  vorlage_einrichten "${KETTEL_WHATSAPP_LABEL}" || return 1
+  ok "Eingerichtet: Mo-Sa 6:00, 7:45, 8:00, 9:45-17:45 alle 2 Std.; Abholer ab 6, Kettler ab 8 Uhr; ohne KI, je Auftrag und Abholtag einmal."
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/kettel-whatsapp.mjs (Trockenlauf)"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-kettel-whatsapp.log"
+}
+
+whatsapp_dolmetscher_einrichten() {
+  schritt "WhatsApp-Dolmetscher, dauernd (${WHATSAPP_DOLMETSCHER_LABEL})"
+  local zugang="${HOME}/teppich-paradies-analyse/whatsapp/zugang.json"
+  if [[ ! -f "${zugang}" ]] || ! /usr/bin/grep -q '"appSecret"' "${zugang}" || ! /usr/bin/grep -q '"eingang"' "${zugang}"; then
+    fehlt "Zugang unvollstaendig: appSecret und eingang {url, schluessel} in ${zugang} - der Dienst wartet bis dahin."
+  fi
+  vorlage_einrichten "${WHATSAPP_DOLMETSCHER_LABEL}" || return 1
+  ok "Eingerichtet: laeuft dauernd, Abruf alle 5 s; Claude ueber das Abo, Rueckfall Gemini (agy)."
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/whatsapp-dolmetscher.mjs --probe '<Rufname>, hol morgen 2 Rollen'"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-whatsapp-dolmetscher.log"
 }
 
 zugaenge_einrichten() {
@@ -485,6 +539,20 @@ google_antworten_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-google-antworten.log"
 }
 
+herzschlag_einrichten() {
+  schritt "Externer Herzschlag, alle 5 Minuten (${HERZSCHLAG_LABEL})"
+  vorlage_einrichten "${HERZSCHLAG_LABEL}" || return 1
+  ok "Eingerichtet: meldet alle 5 Minuten an den Cloudflare Worker tp-herzschlag. Ohne KI, nur lesen und melden."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/herzschlag.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  if [[ ! -f "${HOME}/teppich-paradies-analyse/sekretaer/herzschlag-zugang.json" ]]; then
+    fehlt "Worker noch nicht eingerichtet: node operations/scripts/herzschlag-worker-einrichten.mjs (legt herzschlag-zugang.json an). Bis dahin meldet der Dienst nur 'nicht eingerichtet'."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/herzschlag.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-herzschlag.log"
+}
+
 worktrees_aufraeumen_einrichten() {
   schritt "Arbeitskopien woechentlich aufraeumen, sonntags 4:30 (${WORKTREES_LABEL})"
   vorlage_einrichten "${WORKTREES_LABEL}" || return 1
@@ -496,6 +564,10 @@ worktrees_aufraeumen_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-worktrees-aufraeumen.log"
 }
 
+if [[ "${1:-}" == "--herzschlag" ]]; then
+  herzschlag_einrichten
+  exit 0
+fi
 if [[ "${1:-}" == "--worktrees-aufraeumen" ]]; then
   worktrees_aufraeumen_einrichten
   exit 0
@@ -514,6 +586,18 @@ if [[ "${1:-}" == "--sekretaer" ]]; then
 fi
 if [[ "${1:-}" == "--stand-datei" ]]; then
   stand_datei_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--whatsapp-dolmetscher" ]]; then
+  whatsapp_dolmetscher_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--sendungswaechter" ]]; then
+  sendungswaechter_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--kettel-whatsapp" ]]; then
+  kettel_whatsapp_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--zugaenge" ]]; then

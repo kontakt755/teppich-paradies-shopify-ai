@@ -84,15 +84,18 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const ziel = ziele(env, home);
   const bericht = [];
   let gitProblem = null;
+  let erreicht = 0; // Ziele, die tatsaechlich beschrieben oder als aktuell befunden wurden
+  let ziellos = false; // mindestens ein Zielordner fehlt
 
   // Ziel A: Vault. Nur die Datei schreiben, den Rest erledigt der vorhandene Sync.
   if (!ziel.vault) bericht.push('Vault: abgeschaltet');
-  else if (!fs.existsSync(path.dirname(ziel.vault))) bericht.push('Vault: Ordner fehlt, übersprungen');
+  else if (!fs.existsSync(path.dirname(ziel.vault))) { bericht.push('Vault: Ordner fehlt, übersprungen'); ziellos = true; }
   else {
     const wahl = waehleVaultDatei(ziel.vault);
     if (!wahl.pfad) bericht.push(`Vault: ${wahl.hinweis}`);
     else {
       schreibeDatei(wahl.pfad, datei);
+      erreicht += 1;
       bericht.push(`Vault: ${path.basename(wahl.pfad)} geschrieben${wahl.hinweis ? ` (${wahl.hinweis})` : ''}`);
     }
   }
@@ -102,9 +105,10 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   else {
     const ordner = path.dirname(ziel.werkbank);
     const vorhanden = fs.existsSync(ordner) ? lies(ziel.werkbank) : undefined;
-    if (vorhanden === undefined) bericht.push('Werkbank: Ordner fehlt, übersprungen');
+    if (vorhanden === undefined) { bericht.push('Werkbank: Ordner fehlt, übersprungen'); ziellos = true; }
     else if (vorhanden !== null && !istEigeneDatei(vorhanden)) bericht.push(`Werkbank: ${path.basename(ziel.werkbank)} existiert schon (fremd), nichts geschrieben`);
     else {
+      erreicht += 1;
       const unveraendert = vorhanden !== null && inhaltsHash(inhaltAusDatei(vorhanden)) === hash;
       if (unveraendert && !alt.gitOffen) bericht.push('Werkbank: unverändert');
       else {
@@ -157,6 +161,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   schreibeVersion(privat, { version: neu.version, hash, gitOffen: Boolean(gitProblem) });
   if (ausgelassen) bericht.push(`${ausgelassen} Ausschreibungstitel ausgelassen (Schutz)`);
   aus(`${jetzt.toISOString()} Stand-Datei: Version ${neu.version}; ${bericht.join('; ')}.`);
+  // Kein Ziel erreicht und ein Ordner fehlt: nichts geschrieben, das ist kein Erfolg (sonst greift die Stumm-Pruefung nie).
+  if (!gitProblem && erreicht === 0 && ziellos) {
+    const m = 'kein Ziel beschrieben: Vault-/Werkbank-Ordner fehlt';
+    fehler(`${jetzt.toISOString()} Stand-Datei: ${m}`);
+    status({ ok: false, art: 'ziel', meldung: m });
+    return 1;
+  }
   if (gitProblem) {
     fehler(`${jetzt.toISOString()} Stand-Datei: ${gitProblem}`);
     status({ ok: false, art: 'git', meldung: gitProblem.slice(0, 300) });

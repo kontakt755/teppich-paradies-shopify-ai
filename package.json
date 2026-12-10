@@ -86,6 +86,7 @@
     "operations:verbindung": "node operations/scripts/verbindung-pruefen.mjs",
     "ops:bestelluebersicht": "node operations/scripts/bestelluebersicht.mjs",
     "kennzahlen:export": "node operations/scripts/kennzahlen-export.mjs",
+    "hersteller:vergleiche": "node scripts/hersteller-vergleiche.mjs",
     "lexikon:export": "node operations/scripts/lexikon-export.mjs",
     "daten:aktualisieren": "node operations/scripts/aktualisieren.mjs",
     "daten:sync-dienst": "node operations/scripts/sync-dienst.mjs",
@@ -109,6 +110,7 @@
     "bodenwissen:guard": "node scripts/bodenwissen-guard.mjs",
     "ki:stand": "node operations/scripts/ki-stand.mjs",
     "sekretaer": "node operations/scripts/sekretaer.mjs",
+    "sekretaer:verlauf": "node operations/scripts/sekretaer-verlauf.mjs",
     "stand:schreiben": "node operations/scripts/stand-datei.mjs",
     "automationen:uebersicht": "node operations/scripts/automationen-uebersicht.mjs",
     "ki-lernen:vorpruefung": "node operations/scripts/ki-lernen-vorpruefung.mjs",
@@ -125,7 +127,11 @@
     "auslauf:pruefen": "node operations/scripts/auslauf-pruefen.mjs",
     "linkpruefung": "node operations/scripts/linkpruefung.mjs",
     "spiegel:waechter": "node operations/scripts/spiegel-waechter.mjs",
+    "gewichte:abrufen": "node operations/scripts/gewichte-abrufen.mjs",
+    "gewichte:schreiben": "node operations/scripts/gewichte-schreiben.mjs",
     "gel-diesel:nachtragen": "node operations/scripts/gel-diesel-nachtragen.mjs",
+    "sendungswaechter": "node operations/scripts/sendungswaechter.mjs",
+    "versand-istkosten": "node operations/scripts/versand-istkosten.mjs",
     "mail-entwuerfe": "node operations/scripts/mail-entwuerfe.mjs",
     "verlegefotos:abgleich": "node operations/scripts/verlegefotos-abgleich.mjs",
     "bestand:abgleich": "node operations/scripts/bestand-abgleich.mjs",
@@ -154,7 +160,8 @@
     "social:einrichten": "bash social/scripts/dienste-einrichten.sh",
     "teppich:basis-daten": "node scripts/teppich-basis-daten.mjs",
     "aktion:plan": "node scripts/aktion-plan.mjs",
-    "aktion:guard": "node operations/scripts/aktion-guard.mjs"
+    "aktion:guard": "node operations/scripts/aktion-guard.mjs",
+    "laufzettel": "node operations/scripts/laufzettel.mjs"
   },
   "devDependencies": {
     "liquidjs": "^10.30.0",

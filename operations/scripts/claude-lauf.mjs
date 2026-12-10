@@ -42,6 +42,7 @@ import { entwurfNurTextAbgelehnt, frageBashHarmlos, gescheitertSeit, liesSpuren,
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
 import { musterAbsagenLauf } from './muster-absagen.mjs';
 import { musterEntwurfLauf } from './muster-entwurf.mjs';
+import { laufzettelAusPostfach } from './laufzettel.mjs';
 import { bekannt as entwuerfeBekannt, zeilenSeit as messungSeit } from '../lib/postfach-entwuerfe.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
@@ -350,6 +351,12 @@ async function postfachLauf(a, o, deps) {
       aus(`${jetzt.toISOString()} muster-entwurf: ${r.meldung}`);
       if (r.angelegt || r.erledigt || r.vonHand?.length) melde('Muster-Absagen', r.meldung);
     } catch (e) { aus(`${jetzt.toISOString()} muster-entwurf: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
+    // Laufzettel je Laden-Auftrag ohne KI (operations/lib/laufzettel.mjs): AB oder Kalendertermin -> PDF an verkauf@.
+    try {
+      const r = await (deps.laufzettel || laufzettelAusPostfach)({ privat, jetzt });
+      aus(`${jetzt.toISOString()} laufzettel: ${r.meldung}`);
+      if ((r.aktiv && r.neu?.length) || r.fehler?.length) melde('Laufzettel', r.meldung);
+    } catch (e) { aus(`${jetzt.toISOString()} laufzettel: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
   }
   if (a.trocken) {
     aus('Muster-Absagen: vor den Teilen per IMAP Lieferanten-Mails mit „Muster“ lesen, Absagen als „vom Lieferanten gemeldet“ eintragen, Label setzen (npm run muster:absagen -- --trocken zeigt sie)');
@@ -538,6 +545,24 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
 /** So viele Durchgaenge hoechstens je Start: ein laufender Lauf nimmt neu eingereihte Fragen mit. */
 export const FRAGE_DURCHGAENGE = 3;
+/** Nach einem Kontingent-Fehler startet Claude fuer Fragen so lange nicht erneut (kein Dauerversuch bis zum Reset). */
+export const KONTINGENT_PAUSE_MS = 30 * 60_000;
+
+/**
+ * Kontingent leer (08.12.2026): Fragen nicht absagen, sondern parken und dem Inhaber EINMAL je Frage sagen, dass sie
+ * nach dem Reset beantwortet wird. Gibt die Zahl neu geparkter Fragen zurueck. Ohne Fragetext (Schwaerzung).
+ */
+async function fragenParken(privat, fragen, { senden, jetzt }) {
+  const neu = fragen.filter(f => !f.geparkt);
+  if (!neu.length) return 0;
+  const tg = leseTelegram(privat);
+  if (!tg.ok) return 0;
+  const zeiten = neu.map(f => { const z = berlinZeit(new Date(f.zeit)); return `${String(z.stunde).padStart(2, '0')}:${String(z.minute).padStart(2, '0')}`; });
+  const text = `Claude ist gerade am Nutzungslimit. ${neu.length === 1 ? `Deine Frage von ${zeiten[0]} ist` : `Deine ${neu.length} Fragen (${zeiten.join(', ')}) sind`} geparkt und ${neu.length === 1 ? 'wird' : 'werden'} beantwortet, sobald es wieder geht.\nOhne KI läuft weiter: Bestellungen („B3 ja“), Knöpfe, Notizen und Sofort-Auskünfte („#1268?“, „Kundennummer bei …?“).`;
+  try { await senden({ token: tg.token, chatId: tg.chatId, text }); } catch { return 0; }
+  for (const f of neu) { try { frageAendern(privat, f.id, { geparkt: jetzt.toISOString() }); } catch { /* hoechstens ein zweiter Hinweis */ } }
+  return neu.length;
+}
 
 /**
  * Sekretaer-Fragen (Stufe P2): freie Telegram-Fragen, die der Abholer nicht als festen Befehl erkannte
@@ -565,6 +590,16 @@ async function sekretaerFrageLauf(a, o, deps) {
     try { await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { aus(`${teil.id}: FEHLER ${e.message}`); return 1; }
     return 0;
   }
+  const senden = deps.senden || sendeTelegram;
+  // Kontingent-Pause: kurz nach einem Limit-Fehler kein neuer Claude-Start; neue Fragen nur parken (ein Hinweis).
+  let vorher = {};
+  try { vorher = liesStatus(privat, teil.id); } catch { vorher = {}; }
+  if (vorher.art === 'kontingent' && Date.now() - Date.parse(vorher.zeit) < KONTINGENT_PAUSE_MS) {
+    let geparkt = 0;
+    try { geparkt = await fragenParken(privat, offen(), { senden, jetzt }); } catch { /* naechster Takt */ }
+    aus(`${jetzt.toISOString()} ${teil.id}: Kontingent-Pause (seit ${vorher.zeit}) – Claude startet nicht${geparkt ? `, ${geparkt} Frage(n) geparkt` : ''}.`);
+    return 0;
+  }
   let letzter = null;
   for (let durchgang = 1; durchgang <= FRAGE_DURCHGAENGE; durchgang += 1) {
     let fragen;
@@ -589,6 +624,17 @@ async function sekretaerFrageLauf(a, o, deps) {
     try { r = await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: new Date().toISOString() }; aus(`${teil.id}: FEHLER ${e.message}`); }
     // Ein abgelehnter Entwurfstext oder Scratchpad-Zugriff ist keine Stoerung, wenn die Fragen trotzdem beantwortet sind.
     const rest = offen().filter(f => fragen.some(x => x.id === f.id));
+    if (r.art === 'kontingent') {
+      // Kein Versuch verbraucht (keine Absage), Fragen parken, Status setzen, keine zweite Runde.
+      for (const f of rest) { try { frageAendern(privat, f.id, { versuche: Math.max(0, (Number(f.versuche) || 0) - 1) }); } catch { /* bleibt */ } }
+      let geparkt = 0;
+      try { geparkt = await fragenParken(privat, rest, { senden, jetzt }); } catch { /* naechster Takt */ }
+      const { mitteilen } = schreibStatus(privat, teil.id, { ok: false, art: 'kontingent', meldung: r.meldung, letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: false, tokens: r.tokens ?? null, hinweis: null }, new Date());
+      if (mitteilen) melde(teil.titel, r.meldung);
+      aus(`${new Date().toISOString()} ${teil.id}: Kontingent leer – ${rest.length} Frage(n) geparkt${geparkt ? ' (Hinweis gesendet)' : ''}, kein weiterer Durchgang.`);
+      letzter = r;
+      break;
+    }
     // Ein von der Wache abgelehnter Bash-Befehl ist nicht gelaufen: bei beantworteten Fragen keine Stoerung (Test 07.12.: jq/grep).
     if (r.art === 'abgelehnt') r = harmloseAblehnung(r, rest.length === 0, a => entwurfNurTextAbgelehnt(a) || frageBashHarmlos(a, { privat, arbeit: arbeitsOrdner(privat, 'sekretaer-frage') }));
     if (r.ok && rest.length) r = { ...r, ok: false, art: 'nicht-beantwortet', meldung: `${rest.length} von ${fragen.length} Frage(n) nicht beantwortet · ${r.meldung}` };

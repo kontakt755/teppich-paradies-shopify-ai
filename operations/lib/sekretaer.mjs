@@ -248,6 +248,8 @@ async function ladeModul(name, deps) {
     if (name === 'bestellAssistent') return await import('./bestell-assistent.mjs');
     if (name === 'versand') return await import('./versand-vorbereitung.mjs');
     if (name === 'zuschnitt') return await import('./zuschnitt-bitte.mjs');
+    if (name === 'kunden') return await import('./kunden-nachhaken.mjs');
+    if (name === 'montage') return await import('./montage-check.mjs');
   } catch { /* Modul noch nicht in main */ }
   return null;
 }
@@ -362,11 +364,13 @@ export function posteingangZeile(privat, jetzt = new Date()) {
  *   { zeilen: [{ zeile, sofort }], ...Zaehler }
  */
 export async function sammleAbschnitte({ privat, jetzt = new Date() }, deps = {}) {
-  const [ba, ve, zu] = await Promise.all([ladeModul('bestellAssistent', deps), ladeModul('versand', deps), ladeModul('zuschnitt', deps)]);
-  const [b, v, z] = await Promise.all([
+  const [ba, ve, zu, ku, mo] = await Promise.all([ladeModul('bestellAssistent', deps), ladeModul('versand', deps), ladeModul('zuschnitt', deps), ladeModul('kunden', deps), ladeModul('montage', deps)]);
+  const [b, v, z, k, m] = await Promise.all([
     rufe(ba, 'vorschlaegeFuerBericht', privat, jetzt),
     rufe(ve, 'versandFuerBericht', privat, jetzt),
     rufe(zu, 'zuschnittFuerBericht', privat, jetzt),
+    rufe(ku, 'nachhakenFuerBericht', privat, jetzt),
+    rufe(mo, 'montageFuerBericht', privat, jetzt),
   ]);
   let aktivBestellen = null;
   try { aktivBestellen = typeof ba?.leseKonfig === 'function' ? ba.leseKonfig(privat).aktiv === true : null; } catch { aktivBestellen = null; }
@@ -376,16 +380,25 @@ export async function sammleAbschnitte({ privat, jetzt = new Date() }, deps = {}
     entscheiden: b && !b.veraltet ? entscheidenAbschnitt(b, aktivBestellen) : null,
     versand: v ? versandAbschnitt(v) : null,
     zuschnitt: z ? zuschnittAbschnitt(z) : null,
+    // Nur im Tagesbericht (8 Uhr), siehe baueBericht - Kunden mit Stufe nachhaken/problem.
+    nachhaken: k?.zeilen?.length ? { zeilen: zeilenAus(k.zeilen) } : null,
+    // Montage-Check (montage-check.mjs): nur Luecken vor Kundenterminen, ebenfalls nur im Tagesbericht.
+    montage: m?.zeilen?.length ? { zeilen: zeilenAus(m.zeilen) } : null,
     posteingang,
   };
 }
 
 const ABSCHNITTE = [
+  ['montage', 'Termin bald – fehlt noch'],
   ['entscheiden', 'Zu entscheiden'],
   ['versand', 'Heute versenden'],
   ['zuschnitt', 'Zuschnitt'],
+  ['nachhaken', 'Kunden nachhaken'],
 ];
 const alleZeilen = abschnitte => ABSCHNITTE.flatMap(([k]) => abschnitte?.[k]?.zeilen || []);
+// Die Morgenliste (nachhaken) steht nur im Tagesbericht und ist nie selbst ein Grund, zwischendurch zu senden.
+const NUR_TAGESBERICHT = new Set(['nachhaken', 'montage']);
+const sendeZeilen = abschnitte => ABSCHNITTE.filter(([k]) => !NUR_TAGESBERICHT.has(k)).flatMap(([k]) => abschnitte?.[k]?.zeilen || []);
 
 // --- Entscheiden und Formatieren ----------------------------------------------
 
@@ -415,7 +428,7 @@ export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], a
   const bekannt = bekanntMap(zuletzt);
   const neueBefunde = befunde.filter(b => !bekannt.has(b.key));
   // Hilfezeilen („Antwort: B3 ja …“) sind nie selbst ein Grund zu senden.
-  const neueZeilen = alleZeilen(abschnitte).filter(x => !x.hilfe && zeileNeu(x, zuletzt));
+  const neueZeilen = sendeZeilen(abschnitte).filter(x => !x.hilfe && zeileNeu(x, zuletzt));
   const eskalation = neueBefunde.some(b => b.sofort === true) || neueZeilen.some(x => x.sofort);
   const erledigt = zuletzt?.slots?.datum === z.datum ? zuletzt.slots.stunden || [] : [];
   const faellig = WERKTAGE.includes(z.wochentag) && !RUHE_STUNDEN.includes(z.stunde);
@@ -452,6 +465,8 @@ export function baueBericht({ befunde = [], neueBestellungen = [], belegZeile = 
   let punkte = 0;
 
   for (const [k, titel] of ABSCHNITTE) {
+    // Morgenliste: einmal am Tag im Tagesbericht, nie in Zwischenberichten oder SOFORT.
+    if (NUR_TAGESBERICHT.has(k) && art !== 'tag') continue;
     const alle = abschnitte?.[k]?.zeilen || [];
     let zeilen = alle.filter(x => !x.hilfe);
     if (art === 'sofort') zeilen = zeilen.filter(x => x.sofort && zeileNeu(x, zuletzt));
@@ -606,17 +621,36 @@ export function leseTelegram(privat, { stat = fs.statSync, lies = fs.readFileSyn
   const chatId = typeof j?.chatId === 'number' || typeof j?.chatId === 'string' ? String(j.chatId).trim() : '';
   if (!token || /\s/.test(token) || !chatId) return { ok: false, grund: 'Telegram-Datei unvollständig (token und chatId nötig)' };
   const link = typeof j.link === 'string' && /^https?:\/\/\S+$/.test(j.link.trim()) ? j.link.trim() : null;
+  VERLAUF_ZIELE.set(`${token}|${chatId}`, privat);
   return { ok: true, token, chatId, link };
 }
 
 /** Telegram Bot API sendMessage; wirft einen Fehler ohne Token. */
-export async function sendeTelegram({ token, chatId, text }, { holen = globalThis.fetch } = {}) {
+export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { holen = globalThis.fetch } = {}) {
+  // Gespraechsverlauf und Kurzantwort-Vermerk (sekretaer-verlauf.mjs), fuer jeden Prozess gleich und VOR dem Senden:
+  // sobald Telegram die Nachricht haben koennte, gilt kein „ja“ mehr fuer eine aeltere Vorschau (Codex-Review #2874).
+  // Nur fuer den Chat des Inhabers aus telegram.json (leseTelegram hat den Ordner gemerkt); wirft nie.
+  const ziel = VERLAUF_ZIELE.get(`${token}|${chatId}`);
+  let verlauf = null;
+  let eintrag = null;
+  if (ziel) { try { verlauf = await import('./sekretaer-verlauf.mjs'); eintrag = verlauf.nachGesendet(ziel, { text }); } catch { verlauf = null; } }
+  try {
+    const r = await sendeTelegramRoh({ token, chatId, text, knoepfe }, holen);
+    if (verlauf && eintrag) verlauf.merkeZugestellt(ziel, eintrag);
+    return r;
+  } catch (e) {
+    if (verlauf) { try { verlauf.nachGesendet(ziel, { text: '[Senden fehlgeschlagen – die Nachricht davor kam vermutlich nicht an]' }); } catch { /* nur Protokoll */ } }
+    throw e;
+  }
+}
+
+async function sendeTelegramRoh({ token, chatId, text, knoepfe }, holen) {
   let antwort;
   try {
     antwort = await holen(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, TELEGRAM_MAX_ZEICHEN), disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, TELEGRAM_MAX_ZEICHEN), disable_web_page_preview: true, ...(knoepfe ? { reply_markup: { inline_keyboard: knoepfe } } : {}) }),
       signal: AbortSignal.timeout(TELEGRAM_ZEITLIMIT_MS),
     });
   } catch (e) {
@@ -628,6 +662,9 @@ export async function sendeTelegram({ token, chatId, text }, { holen = globalThi
     throw new Error(`Telegram lehnte ab (HTTP ${antwort.status}${j?.description ? `: ${ohneToken(j.description, token).slice(0, 100)}` : ''})`);
   }
 }
+
+/** Token+Chat -> privater Ordner, gefuellt von leseTelegram: sendeTelegram weiss so, wohin der Verlauf gehoert. */
+const VERLAUF_ZIELE = new Map();
 
 /**
  * Nach erfolgreichem Senden: dem Bestell-Assistenten melden, welche Vorschlaege (genau diese Fassung) im Text standen.

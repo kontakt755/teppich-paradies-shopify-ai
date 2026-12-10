@@ -15,7 +15,9 @@ import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mj
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
 import { abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../lib/ab-termin.mjs';
+import { kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
 import { lieferzeitAbgleiche, gehtDirekt, terminNachricht } from '../lib/lieferzeit-abgleich.mjs';
+import { woerterPassen } from '../lib/namenssuche.mjs';
 
 // Echtes Ansichtsmodul mit denselben reinen Regeln; Browserzugriffe werden abgegrenzt.
 const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', import.meta.url), 'utf8')
@@ -27,11 +29,11 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString(), extra:(${extra})})`, { 
-    URLSearchParams, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
+    URLSearchParams, woerterPassen, state, kunden: { bestellungen: { verfuegbar: true, zeilen }, erweitert: new Set() },
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
     bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,
-    abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, lieferzeitAbgleiche, gehtDirekt, terminNachricht, textDialog: () => {}, setzeSchritt: async () => true, orgSchreiben: async () => ({}), ladeNeu: async () => {},
+    abAuskuenfte, abErwartetBis, kettelmassBefund, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, lieferzeitAbgleiche, gehtDirekt, terminNachricht, textDialog: () => {}, setzeSchritt: async () => true, orgSchreiben: async () => ({}), ladeNeu: async () => {},
     belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
@@ -236,13 +238,14 @@ test('Lieferzeit laut Auftragsbestaetigung steht an der Bestellung, mit Abgleich
   }
 });
 
-test('Warnzeile: veralteter Bestelldatenstand oder Postfach-Lauf steht ueber der Liste, sonst nichts', () => {
+test('Warnzeile: veralteter Bestelldatenstand steht ueber der Liste; der Postfach-Lauf seit 08.12.2026 nicht mehr', () => {
   assert.doesNotMatch(ansicht('tab=bestellungen', [zeile('A1')]).html, /Stand nicht aktuell/);
   const alt = new Date(Date.now() - 3 * 36e5).toISOString();
   const { html } = ansicht('tab=bestellungen', [zeile('A1')], {
     aktualisierung: { verfuegbar: true, teile: { bestellungen: { erfolg: true, zeitpunkt: alt } } },
     belege: { daten: { verfuegbar: true, letzterLauf: { alt: true } } } });
-  assert.match(html, /<p class="notice warn" role="status"><strong>Stand nicht aktuell:<\/strong> Bestelldaten seit 3 Stunden nicht aktualisiert · Postfach zuletzt gelesen vor 6 Stunden\./);
+  assert.match(html, /<p class="notice warn" role="status"><strong>Stand nicht aktuell:<\/strong> Bestelldaten seit 3 Stunden nicht aktualisiert\./);
+  assert.doesNotMatch(html, /Postfach/, 'Lieferantenpost steht nicht mehr im Dashboard (Inhaber 08.12.2026)');
   assert.match(html, /heißt dann nicht „alles in Ordnung“/);
 });
 

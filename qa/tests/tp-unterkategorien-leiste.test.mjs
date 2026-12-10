@@ -53,3 +53,17 @@ test('Restposten: leere Angebotsseite erscheint nicht als Chip, die Auslauf-Seit
   assert.deepEqual(await leiste('restposten'), ['/collections/restposten', '/collections/auslauf']);
   assert.deepEqual(await leiste('auslauf'), ['/collections/restposten', '/collections/auslauf']);
 });
+
+// Benutzer 2026-12-10: am PC liess sich die wischbare Leiste nicht bewegen.
+// Jetzt auf allen Breiten eine aufklappbare Auswahl, die nie seitlich scrollt.
+test('Auswahl ist ein Dropdown mit der aktuellen Unterkategorie im Knopf', async () => {
+  const html = await engine.parseAndRender(quelle, { linklists: { 'main-menu': menu }, images: {}, collections: { angebote: { products: [] } }, collection_resource: { handle: 'teppichboden-hochflor', url: '/collections/teppichboden-hochflor' } });
+  assert.match(html, /<details class="tp-uk__dd"/);
+  assert.match(html, /class="tp-uk__knopf-wert">Hochflor</);
+  assert.doesNotMatch(html, /tp-uk__weiter/);
+});
+
+test('Kein seitliches Scrollen mehr in der Leiste', () => {
+  const css = fs.readFileSync(path.join(root, 'snippets/tp-unterkategorien-leiste.liquid'), 'utf8');
+  assert.doesNotMatch(css, /overflow-x:\s*(auto|scroll)/);
+});

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  klassifiziere, referenzen, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
+  klassifiziere, referenzen, pdfNummern, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
   zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter,
 } from '../lib/lieferbelege.mjs';
 import { lieferbelegePfad, leseBelege, uebernehmen, entscheide, bekannt, LieferbelegFehler, preiseSetzen, pdfAngabenSetzen } from '../../../operations/lib/lieferbelege.mjs';
@@ -103,6 +103,17 @@ test('ordneZu: sicher nur mit Nummer im Betreff UND passendem Lieferanten', () =
   assert.match(falscherLieferant.grund, /passt nicht/);
   assert.equal(ordneZu(beleg('AB 4711 #9001', { lieferant: null }), KANDIDATEN).stufe, 'vorschlag', 'unbekannter Absender');
   assert.equal(ordneZu(beleg('AB 4711', { text: 'zu Ihrer Bestellung #9001' }), KANDIDATEN).stufe, 'vorschlag', 'Nummer nur im Text');
+});
+
+test('ordneZu: gekuerzter Anhangsname (#900 statt #9001) macht die Nummer im Betreff nicht unsicher', () => {
+  // Lieferant A kuerzt den Dateinamen ("… #129.pdf" zur AB "#1292", Fall 09.12.2026).
+  const b = { ...beleg('AB TP050/0379 #9001'), refs: { ...referenzen({ betreff: 'AB TP050/0379 #9001' }), anhangNummern: ['#900'] } };
+  const z = ordneZu(b, KANDIDATEN);
+  assert.equal(z.stufe, 'sicher');
+  assert.deepEqual(z.orderIds, ['gid://shopify/Order/9001']);
+  // Eine echte zweite Nummer im Anhang (kein Anfang einer anderen) bleibt ein Widerspruch.
+  const fremd = { ...beleg('AB TP050/0379 #9001'), refs: { ...referenzen({ betreff: 'AB TP050/0379 #9001' }), anhangNummern: ['#9003'] } };
+  assert.equal(ordneZu(fremd, KANDIDATEN).stufe, 'vorschlag');
 });
 
 test('ordneZu: Name nur als Vorschlag, mehrdeutige Nachnamen nur mit Vorname, Zeitfenster', () => {
@@ -825,4 +836,14 @@ test('belegStillBuchen direkt: Hersteller-Rechnung mit Kunde als Lieferziel im P
   const ra = await createApi({ gh: async () => '', root: alt, privatDirPath: alt, env: {}, now: () => new Date('2026-11-01T10:00:00Z') }).belegStillBuchen();
   assert.deepEqual([ra.gebucht, ra.ohneMail], [1, 1]);
   assert.equal(leseAlle(auftragsstatusPfad(alt))[key].versandMail, false);
+});
+
+test('Etikett-Referenz mit Kettelmass (Benutzer 09.12.2026): nur die Bestellnummer zaehlt, nie die Masse', () => {
+  const ab = 'Auftragsbestaetigung\nIhre Referenz: 1292 Info Kettler 200x300\nPos 1 Sprint 027 203 x 303 cm\nReferenz #1292-1 Info Kettler 1000x400\nIhre Kommission: 1292-2';
+  assert.deepEqual(pdfNummern(ab), ['#1292']);
+  const r = referenzen({ betreff: 'Auftr.-Best. KD050/0217 #1292-1 Info Kettler 200x300', text: 'Kommission: #1292-1 Info Kettler 200x300', anhaenge: [] });
+  assert.deepEqual(r.betreffNummern, ['#1292']);
+  assert.deepEqual(r.textNummern, []);
+  // "Info" und "Kettler" sind keine Kundennamen.
+  assert.equal(r.woerter.includes('kettler') || r.woerter.includes('info'), false);
 });

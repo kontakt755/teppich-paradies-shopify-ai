@@ -992,6 +992,18 @@ steht unter „Wir sind dran“ („Muster nachfassen“), nicht mehr zugleich u
 (`werWartet(…, { nachfassen })` in `lib/todos.mjs`, die orderIds kommen aus `musterNachfassen()`). Nach
 „Erledigt – nachgefasst“ wandert er zurück zum Kunden.
 
+**Kunden nach Produkt fragen – Tagesliste und Morgenmail** (seit 2026-12-08, Inhaber: „aktiv starten“): oben im Reiter
+die Suche (Parameter `aq`, Name in beliebiger Reihenfolge ohne Akzente oder Bestellnummer mit/ohne `#`,
+`sucheFragen()`), darunter **Heute fragen** mit 2 bis 5 Kunden (`heuteFragen()` in `lib/muster-anrufe.mjs`, ohne eigene
+Ablage: wer heute schon ein Ergebnis bekam, bleibt abgehakt stehen und belegt einen Platz, die übrigen füllen die
+nächsten Offenen – Rückrufwunsch, anrufbar, wieder fällig, frischeste Muster). Je Kunde sieben Ein-Klick-Ergebnisse
+(`SCHNELL_ERGEBNISSE`, Wiedervorlage aus dem Ergebnis) und „Anderes / Notiz …“ (bisheriger Dialog). Die volle Liste
+steht eingeklappt darunter, die automatischen Nachfrage-Mails ganz unten. Menüzahl = noch offene der Tagesliste.
+Morgenmail: `operations/lib/kunden-fragen-mail.mjs`, vom Dienst alle 15 Minuten angestoßen (`kundenFragenMail()` in
+`scripts/dashboard-api.mjs`, nicht in der Prüfkopie), Mo–Fr ab 8 Uhr höchstens einmal je Tag an `an` aus
+`sekretaer/kunden-fragen.json` bzw. `verkaufAn` der Rechnungsprüfung. Ohne `"aktiv": true` nur Vorschau im Journal
+`sekretaer/kunden-fragen-mails.json`; Reservierung vor SMTP, „unklar“ wird nie wiederholt.
+
 **Kunden nach Produkt fragen** (seit 2026-11-05, im Menü direkt unter Packstation, Route `#/kunden?tab=anrufe`): Ziel ist zu erfahren, warum aus Mustern selten
 Käufe werden. `lib/muster-anrufe.mjs` rechnet aus den Bestellzeilen, wer dran ist: Muster seit mindestens
 5 Tagen beim Kunden, je Kunde eine Zeile, nicht abgeschlossen, nicht auf der Stoppliste, nicht „Möchte keine
@@ -2028,8 +2040,9 @@ abgehakt, ist es mit Shopify synchron“. Neuer Reiter **Einkauf › Belege** (`
   abgeleitet, ohne die Ablage umzuschreiben.
 - **Ablage**: `$TP_PRIVAT_DIR/lieferbelege/belege.json` (`operations/lib/lieferbelege.mjs`), 0600, jede
   Änderung unter einer Sperrdatei (`mitSperre`), beschädigte Datei = Fehler statt leer. Gesichert von
-  `daten:sichern`. Den **Schritt** einer Position setzt weiter nur ein Mensch. Seit 04.12.2026 gibt es genau
-  einen engen Schreibweg in `auftragsstatus.json`: die Belegvermerke (Unterabschnitt „Beleg-gestütztes Abhaken“).
+  `daten:sichern`. Den **Schritt** einer Position setzt sonst nur ein Mensch. Der Belegdienst hat enge Schreibwege
+  in `auftragsstatus.json`: die Belegvermerke und das stille Abhaken (Unterabschnitt „Beleg-gestütztes Abhaken“) und
+  seit 09.12.2026 „Bestellt laut AB“ (Unterabschnitt darunter).
 - **API**: `GET /api/einkauf/belege` (alle Rollen) liefert Belege mit Lieferant und Zuordnung, den
   Abgleich je Auftrag × Lieferant (AB, Lieferschein, Stand bei uns, Shopify-Versandstatus, Hinweise
   `storno`, `lieferschein_offen`, `shopify_offen`, `shopify_weiter`) und die Abweichungen.
@@ -2079,7 +2092,7 @@ und jede Rechnung von Hand abhakt. Mit Codex und Gemini abgestimmt, in drei Stuf
   Dashboard-Dienst (minütlich geprüft, gerechnet nur nach einer Änderung an Belegen, Bestellungen, Auftragsfluss,
   Stammdaten oder Schalter). Der Postfach-Lauf selbst schreibt weiter nur `belege.json` – so bleibt der
   Dashboard-Dienst der einzige Schreiber der Statusdatei.
-- **Nie (Stufe 1 und 2; Stufe 3 siehe unten):** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
+- **Nie (Stufe 1 und 2; Stufe 3 und „Bestellt laut AB“ siehe unten):** einen Schritt setzen oder überspringen (`bestellt`/`geliefert`/`raus`/`erledigt`), `beschaffung.ab` oder
   `beschaffung.liefertermin` füllen (bestätigt ist eine AB erst mit dem Klick „AB prüfen“; der Termin laut AB ist dort
   nur vorbelegt, das To-do „Auftragsbestätigung prüfen“ bleibt), einen Eintrag anlegen, `aktualisiertVon` ändern,
   `fulfillmentCreate` auslösen, eine Mail schicken.
@@ -2281,6 +2294,37 @@ Preis im Shop bleibt unberührt.
   Stammdaten. Ohne Eintrag gibt es den Text nur zum Kopieren, in der Sie-Form.
 - **Grenzen:** Gelesen wird bisher nur das Beleglayout von Lieferant C. Meterware (Lieferant rechnet in lfm oder m², seine
   Artikelnummer ist nicht unsere SKU) und Belege anderer Lieferanten lösen noch keine Warnung aus.
+
+### Bestellt laut AB und „Laut Lieferschein eingetroffen?“ (09.12.2026, #2877)
+
+Mit Codex und Gemini abgestimmt: eine eindeutig zugeordnete AB darf „bestellt“ buchen, ein Lieferschein ist **kein**
+geprüfter Wareneingang und belegt nur vor. Regeln als reine Funktionen in `docs/ai-dashboard/lib/beleg-bestellt.mjs`.
+
+- **AB bucht „bestellt“** (`planeAbBestellt`): AB mit Stufe sicher/bestätigt zu genau **einer** Bestellung, Absender ist
+  Lieferant dieser Bestellung, AB nicht älter als die Kundenbestellung, kein offener Storno. Gebucht wird nur Ware
+  dieses Lieferanten **ohne Schritt** (kein Muster, keine Eigenleistung, keine Lagerware, kein laufender automatischer
+  Mailversand von Bestell-Assistent oder Musterautomatik). Positionsweise: nennt die AB lesbare Zeilen, nur die
+  Position, zu der genau eine Zeile in beide Richtungen passt (Herstellernummer = Ende unserer SKU); ohne lesbare
+  Zeilen nur, wenn die Bestellung genau eine Warenposition dieses Lieferanten hat und nur eine AB (Vorgang) vorliegt.
+  Der Vermerklauf nutzt für „AB da“ denselben Abgleich (`eindeutigeZeile`), Rechnung und Versandmeldung nicht.
+  Alles andere bleibt bei „Zuordnen…“ und dem Klick.
+- **Schreibweg:** `bucheBestelltLautBeleg` (`operations/lib/auftragsstatus.mjs`) – nur „kein Schritt → bestellt“, mit
+  `bestelltVon: Belegdienst`, `bestelltQuelle { art: 'ab', belegId, datum }` und Verlaufseintrag „Bestellt laut AB“.
+  Kein Lieferweg-Vermerk, keine Lieferanten-Bestellnummer, keine geprüfte AB (das To-do „Auftragsbestätigung prüfen“
+  bleibt), keine Shopify-Buchung, keine Mail. Läuft im Dashboard-Dienst vor dem Vermerklauf
+  (`belegvermerkeNachziehen` → `abBestelltLauf`); danach steht „AB da“ an derselben Position.
+- **Rückgängig:** „Zurück auf offen“. Die Quelle wandert in den Verlauf, und dieselbe AB bucht nicht noch einmal
+  (AB-Datum ≤ `zurueckGesetztAm`); eine neuere AB bucht wieder.
+- **Schalter:** `abBestellt` in `lieferbelege/einstellungen.json` (`npm run -s belege -- schalter ab-bestellt
+  [aus|trocken|scharf]`), ohne Eintrag **trocken**, nie schärfer als `vermerke`. Probelauf: `npm run -s belege --
+  ab-bestellt`. Zahlen (ohne Namen) in `vermerke-stand.json` unter `abBestellt`/`abBestelltJeTag`.
+- **Lieferschein belegt vor** (`eingangsVorschlag`): bestellte Ware mit nicht gesperrtem Belegvermerk `versand` und
+  beim Bestellen **vermerktem** Lieferziel „zu uns“ (Vermerk Laden). Die Zeile der Lieferantenkarte fragt „Laut
+  Lieferschein vom … eingetroffen?“, der Knopf heißt „Ja, eingetroffen…“ und öffnet den Dialog „Liefertermin /
+  Wareneingang“ mit beiden Mengen auf die bestellte Menge vorbelegt; gebucht wird erst mit „Angaben bestätigen“.
+  Nie automatisch „eingetroffen“. Die Stammroute allein reicht nicht (Rückblick 09.12.: 3 von 4 solchen Positionen
+  gingen in Wahrheit direkt zum Kunden); Ware zum Kunden oder Kettler, Muster und Lagerware bekommen keinen Hinweis.
+- **Tests:** `docs/ai-dashboard/tests/beleg-bestellt.test.mjs`, `operations/tests/bestellt-laut-beleg.test.mjs`.
 
 ## 26. Muster-Etiketten drucken (seit 2026-10-20, #1473)
 
@@ -2685,9 +2729,30 @@ verwirft das vorige Prüfergebnis sofort.
 Seitenmaße, vollständige Inlandsadresse, vorhandene Zuordnungen und bewusste Bestätigung des
 lokalen Bestands inklusive Direktversand-Prüfung. Ohne gemeinsamen Gepackt-Status bleibt die
 Prüfung offen. Kein Schätzen aus der Musteranzahl, kein automatischer Wechsel auf Maxibrief.
-Der geprüfte Preis-/Formatstand gilt bis 31.12.2026; danach fordert die Vorschau eine neue
-Prüfung statt eine veraltete Eignung zu bestätigen. Eine passende Vorschau bedeutet weder
-Portokauf noch Versandfreigabe oder tatsächliche Einlieferung.
+Eine passende Vorschau bedeutet weder Portokauf noch Versandfreigabe oder tatsächliche Einlieferung.
+
+**Marke nach Datum (09.12.2026, #2876).** Die Tarife stehen als Konfiguration `PORTO_TARIFE` in
+`lib/muster-grossbrief.mjs` (Browser und Server; `operations/lib/muster-grossbrief.mjs` reicht sie weiter), je
+Zeitraum mit Quelle und Prüfdatum, Produkte vom günstigsten zum teuersten:
+
+| Zeitraum | Marke | bis | Preis |
+|---|---|---|---|
+| bis 31.12.2026 | Großbrief | 2 cm, 500 g | 1,80 € |
+| bis 31.12.2026 | Maxibrief | 5 cm, 1 kg | 2,90 € |
+| ab 01.01.2027 | Großbrief | 3 cm, 1 kg | 2,35 € |
+| ab 01.01.2027 | Warensendung | 5 cm, 1 kg | 3,10 € |
+| ab 01.01.2027 | Maxibrief (38,1 × 30,5 cm) | 3 cm, 2 kg | 5,00 € |
+
+Quelle: deutschepost.de/de/a/aenderungen2027.html, gelesen 09.12.2026; die Werte ab 2027 stehen dort unter
+Vorbehalt der Genehmigung durch die Bundesnetzagentur – ändert die Post sie, wird nur der Eintrag angepasst.
+Warensendung (deutschepost.de/de/w/buecherundwarensendung.html): Warenproben und Muster sind ausdrücklich
+zugelassen, Briefmarken ebenso; über der Adresse steht „Warensendung“, keine briefliche Mitteilung (Rechnung
+oder Lieferschein sind erlaubt), keine Sendungsverfolgung, Regellaufzeit 4 Werktage. `portoWahl(messung,
+{ heute })` nimmt die günstigste Marke, in die der **gemessene** Umschlag passt; ohne vollständige Messung gibt
+es keine Aussage, die Packstation zeigt dann die Faustregel des Tages (`portoRegel`). Nie aus der Musteranzahl
+geschätzt, kein Portokauf (Internetmarke bleibt aus, Inhaber 04.11.2026). Der Dialog heißt „Umschlag wiegen und
+messen“ und ist erreichbar, sobald alle Muster abgehakt sind (Schritt 3) – nicht erst nach „Gepackt“, das seit
+Abschnitt 32 sofort verschickt.
 
 ## Bestellungen und Packstation priorisieren (#1604, 22.10.2026)
 
@@ -2843,7 +2908,7 @@ Die Packhilfe im bestehenden Dialog ergaenzt pro Position belegte Fertigmasse, F
 
 Fuer gemeinsames Rollen liegen die kurzen Achsen parallel: laengste kurze Seite als Rollenachse, maximal ueberlappender Querschnitt als Summe aus langer Seite mal Gesamtdicke mal Stueckzahl. Der theoretische Durchmesser ist die Wurzel aus Kernquadrat plus vierfacher Querschnittsflaeche geteilt durch Pi. Kern (Vorgabe 0 cm) und gesamte Verpackungszugabe je Aussenmass (Vorgabe 2 cm) bleiben aenderbar. Aussenmasse werden auf volle cm aufgerundet und fuer den bestehenden Tarifrechner absteigend sortiert. Die benoetigte Dicke wird niemals geraten. Vorschlaege aktualisieren eigene automatische Felder; manuelle Korrekturen bleiben erhalten, ausser bei ausdruecklicher Uebernahme. Eine neue Teppichauswahl leert alte Packwerte und den Warenwert. Jede Aenderung an Rechen-/Packangaben hebt die Mess- und gemeinsame Rollbestaetigung auf. Die Hilfe schreibt nichts; erst die bestehende, physisch bestaetigte Speicheraktion legt ein Packstueck an. Sind alle Teppiche fertig, ist der Kettler-Verlauf platzsparend aufklappbar.
 
-`GET /api/einkauf/kettelversand?orderId=...` liest den Stand. `POST /api/einkauf/auftragsstatus` mit `aktion: kettelversand` und `kettelAktion: angekommen|fertig|paket|paketEntfernen|schein` schreibt ausschliesslich diese private Ablage. Leserollen sind gesperrt; Revision und Dateisperre schuetzen gegen konkurrierende Schreiber. Die Datei wird mit den Betriebsdaten gesichert und fuer Browserproben kopiert.
+Die Antwort traegt dazu `nachrichten` (Abholer und Kettler, je Text und `wa.me`-Link, `operations/lib/kettel-nachrichten.mjs`, 08.12.2026); der Dialog zeigt sie als Karte „Nachrichten“, solange nicht alle Stuecke fertig sind. Namen und Mobilnummern nur aus den privaten Stammdaten (`absender.kettelservice.ansprechpartner/whatsapp`, `absender.abholer`). `GET /api/einkauf/kettelversand?orderId=...` liest den Stand. `POST /api/einkauf/auftragsstatus` mit `aktion: kettelversand` und `kettelAktion: angekommen|fertig|paket|paketEntfernen|schein` schreibt ausschliesslich diese private Ablage. Leserollen sind gesperrt; Revision und Dateisperre schuetzen gegen konkurrierende Schreiber. Die Datei wird mit den Betriebsdaten gesichert und fuer Browserproben kopiert.
 
 Optionale HTTPS-Portaladressen stehen privat unter `versandkosten/portale.json` als Objekt mit den Schluesseln `GLS` und `GEL`. Ein Portalaufruf ist keine API-Buchung und erzeugt allein keinen Schein. Erst die Sendungsnummer des tatsaechlich erstellten Scheins wird mit Dienst und Zeitpunkt erfasst. Packstuecke mit Schein sind gegen Aenderung und doppeltes Hinterlegen gesperrt; ohne Schein ist Neuplanung moeglich. Der neue Dialog bucht weder Shopify-Fulfillment noch Kundenmail, Abholung oder Zustellung. Bei tatsaechlicher Uebergabe bleibt der vorhandene Dialog **An Kunden raus** zustaendig; GEL ist dort jetzt ebenfalls waehlbar. Eine direkte GLS/GEL-Label-API ist nicht angebunden. Dieselben Portaladressen liefert `GET /api/einkauf/versandtarife` als `portale` mit; der Versandkostenvergleich zeigt damit je Dienst den Knopf „Schein im Portal erstellen“, sobald ein Preis berechnet ist.
 
@@ -2960,7 +3025,7 @@ Tag neu rot ist, die Marke „neu“; solche Einträge stehen zuerst, der Titel 
 gestern“, nach Pausen „seit Freitag“). Damit fallen auch alte Aufträge auf, die erst jetzt rot wurden (offen seit
 #561). Der Browser meldet die IDs der roten To-dos per `POST /api/heute/rotstand` (write-Liste, Rolle „lesen“ 403,
 nur wenn sich die Menge ändert); `operations/lib/rotstand.mjs` vereinigt sie je Kalendertag (Berlin) in
-`$TP_PRIVAT_DIR/heute-rotstand.json` (8 Tage) und vergleicht mit dem letzten früheren Tag. Am ersten Tag ist nichts
+`$TP_PRIVAT_DIR/heute-rotstand.json` (35 Tage; die Antwort nennt je ID auch `seit` = Tage ohne Lücke rot, die Gesamtübersicht zeigt „seit N Tagen rot“, ab 5 Tagen hervorgehoben, 09.12.2026) und vergleicht mit dem letzten früheren Tag. Am ersten Tag ist nichts
 neu. Nur eine fehlende Datei gilt als leer; kaputtes JSON ist ein 500 und wird nicht überschrieben. Scheitert der
 Abruf, fehlt nur die Marke.
 
@@ -3192,8 +3257,10 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    `node_modules` erst loescht). Dann `git merge --ff-only` auf den getesteten Commit,
    Neustart per `launchctl kickstart -k` nur fuer geladene, betroffene Dienste
    (`neustartNoetig`): Dashboard bei allem ausser Theme-Ordnern, `.claude/`, `.github/`,
-   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync bei `operations/`; Social bei
-   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401).
+   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync und Telegram-Abholer
+   (`auszug-telegram`, Dauerbetrieb seit 08.12.2026) bei `operations/`; Social bei
+   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401; Sync und Abholer:
+   dieselbe neue PID 10 Sekunden lang).
    Der Dashboard-Start baut zuerst `issues.json`; scheitert der GitHub-Abruf, startet er mit der
    bisherigen Datei (`--weiter-mit-alten-daten`), deshalb bis zu 4 Minuten Startzeit.
 7. Fehler nach dem Vorspulen: `git reset --keep` auf den Commit von vorher, alte Bibliotheken
@@ -3383,6 +3450,19 @@ Hinweis oben in der Packstation, für alle Geräte, bis „Verstanden“ (`aktio
 derselbe Umschlag sauber verschickt wird. Die frühere Ablage `eingeworfen` wird beim Lesen übernommen: ein
 Vermerk mit Problem bleibt, einer ohne Problem wurde nie gebucht und erscheint als „Als eingeworfen vermerkt,
 aber nie eingetragen“. Beim nächsten Schreiben verschwindet der alte Schlüssel.
+
+**Sammelleiste „Fertig eingelegt“ (09.12.2026, #2876).** Bisher brauchte jeder Umschlag drei Handgriffe am
+Gerät (Haken, Druck, „verschickt“). In „Alle offenen“ und „Packbereit“ steht jetzt über der Liste, was fertig
+eingelegt ist (`fertigEingelegt`: jedes Muster abgehakt, nichts zu klären, keine Teilerstattung, kein gesperrtes
+Muster, kein Direktversand), je Umschlag mit Kästchen (Standard: gewählt) und der Marke. „Adressaufkleber
+drucken (n)“ druckt die Adressen der Auswahl in einem Durchgang (`nurOffen`, Muster sind schon beklebt) und
+vermerkt „vorbereitet“. „Diese n Umschläge sind verschickt…“ stellt **eine** Rückfrage mit allen Namen; erst das
+Ja bucht. Haken und Druck beweisen keinen Versand, deshalb bleibt die Bestätigung ein bewusster Klick (mit Codex
+und Gemini abgestimmt). Gebucht wird nacheinander je Umschlag über denselben Aufruf wie der Einzelknopf
+(`gepackt: true, verschicken: true`) – kein neuer Endpunkt, Prüfungen, Shopify-Versand und Versandmail je
+Bestellung unverändert. Eine sichere Ablehnung (4xx, „Nicht …“) betrifft nur diesen Umschlag; bei unklarem
+Ergebnis (Netz, 5xx) hält der Lauf an und nennt, was zu prüfen ist. Einzelknöpfe, Teilversand, Restumfang,
+Packstation-Postnummer und Restposten-Regeln bleiben, wie sie sind. Rolle „lesen“ sieht die Leiste nicht.
 
 **Reiter „Gepackt“** (`gepacktNichtVerschickt`): nur Umschläge, die gepackt und nie eingetragen wurden, älteste
 Bestellung zuerst, keine Sammelaktion. Je Umschlag im Kopf „Verschickt – Kunde informieren…“ (dieselbe
@@ -3688,9 +3768,23 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   eingeklappt, die nicht prüfbaren der letzten 14 Tage mit „Gesehen“. Einkaufspreise und der Entwurf an den
   Lieferanten (Knopf „Text für den Lieferanten“ auf Heute, nur kopieren, nie senden) für alle – Benutzer 24.11.:
   Mitarbeiter dürfen hier EK sehen (anders als bei „Einkauf über Verkauf“).
+- **Zahlungsart in der Sammeldatei** (09.12.2026, #2877; Rechnungserfassung und Zahlungsfreigabe bleiben getrennt):
+  `zahlungsartLesen` (`operations/lib/zahlung-sammeldatei.mjs`) liest aus dem Rechnungstext, ob eingezogen wird
+  („wird abgebucht/eingezogen“, „Zahlung erfolgt per Lastschrift“) oder überwiesen werden soll (Zahlungsziel, „zahlbar
+  bis“, „bei Zahlung angeben“); beides oder keins = nicht lesbar, nie geraten. Sagt eine PDF-Rechnung eindeutig
+  „wird eingezogen“, kommt sie nie in die Datei – auch wenn der Lieferant als Überweisung eingetragen ist – und
+  steht mit dem Hinweis „wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen“ weiter unter „von
+  Hand prüfen“ (Status unklar): ein falsch gelesener Satz darf keine Rechnung still aus der Prüfung nehmen. Bedingte
+  Sätze („sofern ein Mandat …“), Alternativen („Lastschrift oder Überweisung“) und Verneinungen zählen nicht als
+  Einzug. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart im Hinweis. Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
+  `zahlungen/konfiguration.json` eingetragen und wurde nur unter „Nicht betrachtet: … anderer Lieferanten“ gezählt.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
   (`gemeldetAm`). Nie eine Mail an Lieferanten.
+
+### 36a. Versand-Istkosten GLS (09.12.2026, Werkbank w-559)
+
+`operations/lib/versand-istkosten.mjs` + `operations/scripts/versand-istkosten.mjs` (`npm run -s versand-istkosten -- --tage 60 [--schreiben]`, freitags nach dem Belegarchiv). Quelle: der Rechnungsanhang der GLS-Wochenrechnung (PDF `…q.a.ar…`): je Sendung Paketnummer, Referenz, Gewicht, Fracht, Zuschlagskennzeichen (N, L, G, I …); Energie und Diesel nur als Summe. Rechenprobe gegen den gedruckten Gesamtbetrag, sonst Fehler. Vergleich mit der privaten Gewichtstabelle (+ Privat, + gekennzeichnete Zuschläge zum Planwert); Abweichung ab 15 % und 3 € setzt den Status `versand-istkosten` auf rot. Zuordnung belegt nur über Sendungsnummer aus `auftragsstatus.json`, sonst „Referenz“ (nicht belegt). Der GLS-Dieselwert (Energie, Diesel Floater, Monat) wird aus der neuesten Rechnung in `tarife.json` übernommen (Grenzen 5–40 % und 0–20 %, Basis ≥ 20 €, Sendedaten in einem Monat, Sicherung `.bak-…-gls-diesel`). GEL-Rechnungen liegen nicht im Belegarchiv: kein GEL-Abgleich, GEL-Diesel kommt weiter von der Seite.
 
 ## 37. Ausschreibungen (26.11.2026, Issue #2371)
 
@@ -3796,6 +3890,12 @@ dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Be
   menschliche Bestätigung „Hersteller hat verschickt…“ (`aktion: 'herstellerVersand'`, nur bei `bestellt` + `kunde`).
   Sie ändert weder Schritt noch Bestelldatum und löst nie „raus“, eine Shopify-Buchung oder eine Kundenmail aus.
   Zurücknehmbar; ein Wechsel auf „kommt zu uns“ oder „Zurück auf offen“ räumt sie weg (der Verlauf behält sie).
+- **Erinnerung ohne Versandmeldung (07.12.2026):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
+  „bestellt“ und fehlt der Haken „Hersteller hat verschickt“, wird es in der Packstation gelb: Plakette „Seit N Tagen
+  ohne Versandmeldung“ (`packMusterAmpel`, Grund `versandmeldung`; im Umschlagkopf vor „Direktversand prüfen“), im
+  Kopf die Zeile „Beim Hersteller nachfragen: <Muster> – <Lieferant>“. Nie rot, nur Anzeige: keine Buchung, keine Mail. Anlass: neun Direktmuster standen bis zu
+  16 Tage unbemerkt auf „bestellt“. Das Lieferziel im Rechnungs-PDF (`pdfLieferPlz`) liest dafür zuerst den Block
+  „Versandanschrift“, erst ohne ihn „Lieferanschrift“ (Lieferant C nennt im Kopf eine Lieferanschrift als Referenz).
 - **Korrektur:** Packstation „Kommt direkt zum Kunden…“ / „Kommt zu uns…“ (`aktion: 'direktversand'`, `ueber`),
   gilt für bestellte Muster, ändert nur den Vermerk. Der Umschlag steht bis dahin unter „Zu klären“ mit dem
   Hinweis „Versandweg ungeklärt“ (gelbe Ampel, rot bleibt rot bei Überfälligkeit); „Alle angekommen“ und „Ist an
@@ -3928,6 +4028,10 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   Rückgabe, die Quelle „Einkauf“ steht auf `ok: false` mit dem Hinweis, und der Sekretär meldet einen Befund
   „Einkauf: Zahlstatus fehlt im Export …“ – kein stilles Leeren.
 
+- **Sendungswächter (09.12.2026):** Quelle `sendung` („Sendung prüfen“, auch für Mitarbeiter): verschickte GLS-/GEL-Sendungen
+  mit überschrittener Laufzeit oder Problem laut Dienst, aus dem Journal des Mac-Dienstes (`operations/lib/sendungswaechter.mjs`,
+  `operations/README.md` „Sendungswächter“). Nur Dienst, Sendungs- und Vorgangsnummer; abhakbar (= zugestellt oder geklärt,
+  nimmt die Sendung aus der Überwachung). Ohne Journal bleibt die Quelle still; ein Lauf älter als 72 Stunden gilt als zu alt.
 - **Bestell-Nachlauf und Nachträge (04.12.2026):** zwei weitere Quellen. „Bestell-Nachlauf“ (`quelle: nachlauf`, auch
   Mitarbeiter, nicht abhakbar) liest `sekretaer/nachlauf.json`; die schreibt nur der Dashboard-Dienst
   (`api.nachlaufSchreiben()`, Zeitgeber in `scripts/serve-dashboard.mjs`, alle 15 Minuten) aus `leiteTodosAb()` –
@@ -3963,6 +4067,14 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
 `operations/lib/versand-vorbereitung.mjs` (Tests `operations/tests/versand-vorbereitung.test.mjs`), Anzeige im Reiter
 **Einkauf › Versand** (`ansichten/einkauf/versand-vorbereiten.mjs`).
 
+- **GLS über easyConnect (seit 09.12.2026, hinter Schalter):** Mit `glsEasyConnect: true` in der privaten
+  `versandkosten/portale.json` entfällt bei GLS der Kopierblock. easyConnect importiert die Bestellungen selbst aus
+  Shopify und schreibt die Paketnummer dorthin zurück; die Karte liest sie aus dem Bestellmodell (`auftrag.sendungen`)
+  und zeigt „Label erstellt“ getrennt von „verschickt“. Eingetragen wird erst bei der Übergabe an GLS. Es gibt nur
+  einen Schreiber der Shopify-Sendung: Hat easyConnect gebucht, findet der Schritt „raus“ nichts Offenes mehr
+  („bereits“) und schreibt nur den lokalen Stand. Der Schalter bleibt aus, bis der Labeltest belegt ist
+  (`docs/weiterentwicklung/versand-schnittstellen.md`, Abschnitt 7).
+
 - **Kandidaten:** Ware, die wir selbst verschicken (Lieferweg „über uns“ oder „aus Lager“) und die angekommen bzw.
   zugeschnitten ist (Schritt „geliefert“, noch nicht „raus“). Nicht dabei: Testbestellung, storniert, Abholung im Laden
   (`versandart`), reine Muster (Packstation), Hersteller-Direktlieferung und Kettler-Ware (eigener Dialog „Kettler &
@@ -3990,3 +4102,74 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
   `veraltet`) und liefert `{ heute, wartet, gebucht }`; Zeilen ohne Namen und Adressen („V3 · #1271 · 2 Rollen 4 m ·
   Vorschlag GEL (Länge 400 cm) · Entwurf liegt bereit“). `formatiereVersandBericht` baut die Textzeilen für das Bündel.
 
+
+### Abhaken per Telegram (08.12.2026)
+
+Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintragen nur im Dashboard-Dienst.
+
+- **Eingang:** `operations/lib/abhaken-befehle.mjs`. Der Abholer erkennt feste Sätze ohne KI (`erkenneAbhaken`: „#1285
+  bestellt“, „ist da“/„angekommen“, „Kunde informiert“, „nachgefasst“, „abhaken“/„erledigt“, „Haken weg“; die ganze
+  Nachricht muss aus Befehlen bestehen, ein „?“ macht sie zur Frage). Freie Sätze löst der KI-Lauf `sekretaer-frage` auf
+  und ruft `sekretaer-antwort.mjs abhaken --id <Frage> --bestellung <Nr.> --aktion <Aktion>`. Beide schreiben nur
+  den Ordner `sekretaer/abhaken-befehle/`, je Befehl eine Datei (`merkeAbhaken`, Kennung aus Herkunft und Position,
+  exklusiv per `link()` angelegt): zwei Schreiber können sich nie überschreiben, dieselbe Nachricht zweimal ergibt keinen
+  zweiten Befehl.
+- **Eintragen:** `api.abhakenNachziehen()` – Zeitgeber jede Minute und `watchFile` auf den Eingang in
+  `scripts/serve-dashboard.mjs`. Schritte über `auftragsSchrittSetzen` (Akteur „Abhaken (Telegram)“, Notiz „per
+  Telegram“), der Haken über `bestellungAbhaken`; dieselben Regeln und Ablehnungen wie bei den Knöpfen. Journal
+  `sekretaer/abhaken-journal.json` (Schreiber: nur der Dienst) nach jedem Befehl, danach wird die Befehlsdatei entfernt;
+  jeder Befehl genau einmal, Fehler werden gemeldet, nie wiederholt. Rückmeldung per Telegram („Control Center: ✓ …/✗ …“)
+  getrennt von der Buchung: sie bleibt im Journal offen (`gemeldet: false`), bis Telegram sie angenommen hat.
+- **Nicht per Telegram:** „raus“, „Erledigt“ und die Muster-Ergebnisse („kein Interesse“, „Kunde hat bestellt“, „Kunde
+  hat Muster“) – sie buchen in Shopify.
+
+
+### Mails senden per Telegram (08.12.2026)
+
+Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster wie der Bestell-Assistent).
+
+- **Vorschlag:** `sekretaer-antwort.mjs mail --id <Frage> --datei <Text> (--antwort-auf <Gmail-ID> | --bestellung <Nr.>)`
+  (KI-Lauf `sekretaer-frage`, Wache-Freigabe). Den Empfänger bestimmt das Skript: Kopfzeilen der Mail per IMAP nur lesend
+  (`mitNurLesen` → `sucheId`; Antwort-an vor Absender, nie `@teppich-paradies.net`, nie automatische Absender) bzw. die
+  Kundenadresse aus `orders.json`. Textregeln `versandTextFehler` (`routine-wache.mjs`). Ablage
+  `sekretaer/mails/vorschlaege/M<n>.json`, exklusiv angelegt; Nummern nie wiederverwendet (`zaehler.json`). Telegram
+  zeigt die Vorschau geschwärzt mit Knöpfen `mail:<nr>:<id>:ja|nein` (die Kennung macht alte Knöpfe wirkungslos).
+- **Entscheidung:** Abholer erkennt „M3 ja/nein/nochmal/zeigen“ und die Knöpfe (`erkenneMailBefehl`, `leseMailKnopf`) und
+  legt je Entscheidung eine Datei in `sekretaer/mails/entscheidungen/` ab. „M3 kürzer“ ist kein Befehl, sondern eine
+  Frage an die KI: `vorschlag --nr M3` zeigt ihr den alten Text, `mail --ersetzt M3` legt die neue Fassung mit
+  Empfänger und Verlauf des alten an; ein neuerer Vorschlag zum selben Ziel ersetzt den alten.
+- **Senden:** nur `api.mailsNachziehen()` im Dashboard-Dienst (`watchFile` auf die Entscheidungen, sonst jede Minute):
+  `sendet` ins Journal `sekretaer/mails/journal.json`, dann SMTP (`smtp.mjs`, In-Reply-To/References), dann
+  `gesendet`. Ablehnung des Servers vor der Übergabe (`sicherNichtGesendet`) → `fehler`, „M3 ja“ versucht erneut;
+  sonst `unklar` (ebenso ein verwaistes `sendet` nach Absturz), nie automatisch erneut, nur „M3 nochmal“. `verworfen`
+  ist endgültig. Fehlertexte des Servers gehen nur geschwärzt nach Telegram. Vorschläge gelten 72 Stunden. Rückmeldung bleibt im Journal
+  offen, bis Telegram sie angenommen hat.
+
+
+### Lieferzeit angefragt (08.12.2026, #2803)
+
+Waren-Bestellungen tragen optional die Markierung „Lieferzeit angefragt“ mit Weg (`direkt`, `zu_uns`, `beide`),
+optionaler Antwort (höchstens 200 Zeichen), Zeitpunkt und Setzer. Ablage nur lokal in
+`$TP_PRIVAT_DIR/lieferzeitanfragen.json` (`operations/lib/lieferzeitanfragen.mjs`: atomar, „last write wins“ je
+Bestellung, beschädigte Datei wirft). `kundenBestellungen()` liefert je Zeile `lieferzeitAnfrage`; geschrieben wird
+nur per POST `/api/kunden/lieferzeit-anfrage` (in der `write`-Liste: Rolle „lesen“ 403). Ergänzen behält den
+ursprünglichen Zeitpunkt, damit die Tage seit der Anfrage weiterzählen. Reine Anzeige, ändert keine Ampel und
+nichts in Shopify.
+
+## Kennzahlen › „WhatsApp-Dolmetscher“ (09.12.2026)
+
+- **Frage:** Kommen die Aufträge der Verkäufer beim Abholer an, und kommen seine Antworten zurück? Die Karte
+  steht auf Kennzahlen (Insights, nur Inhaber) gleich unter dem Systemzustand, weil sie wie dieser nur bei
+  einer Störung Handeln verlangt.
+- **Quellen (nur lesend):** `launchctl list` für den Dienst `net.teppich-paradies.whatsapp-dolmetscher`;
+  `$TP_PRIVAT_DIR/whatsapp/dolmetscher-protokoll.jsonl` (nur die letzten 256 KB, neueste 10 Vorgänge,
+  unlesbare Zeilen werden gezählt und genannt); Vorlagenstatus (`laden_auftrag`, `laden_antwort`) bei Meta
+  über `vorlagenStatus()` mit dem Zugang aus `whatsapp/zugang.json`. Der Zugang bleibt im Server; die Antwort
+  enthält nur Klartext. Der Vorlagenstatus wird 10 Minuten gemerkt (nach einem Fehler 1 Minute) und fehlt bei
+  Fehlern einfach.
+- **Endpunkt:** `GET /api/dolmetscher/stand`, nur Inhaber (`NUR_INHABER`), nicht in der `write`-Liste. Aufbereitung
+  in `docs/ai-dashboard/lib/dolmetscher.mjs`, Darstellung in `ansichten/insights/dolmetscher.mjs`.
+- **Auffällig wird nur:** Dienst nicht geladen oder steht still (rote Zeile), abgelehnte oder abgeschaltete
+  Vorlage (rot), pausierte oder beanstandete Vorlage (bernstein), Vorgang mit Fehler (Grund in Klartext, rot).
+  Ohne Protokoll steht der Leerzustand; lässt sich `launchctl` nicht lesen, steht „nicht feststellbar“ (kein Alarm).
+- **Test:** `tests/dolmetscher-karte.test.mjs` (Aufbereitung, API mit Wegwerf-Ordner, Rollen, Darstellung).

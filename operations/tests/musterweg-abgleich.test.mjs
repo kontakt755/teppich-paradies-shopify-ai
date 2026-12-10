@@ -149,3 +149,19 @@ test('Argumente: unbekannte Angaben brechen ab', () => {
   assert.deepEqual(argumente(['--schreiben', '--mails', 'x']), { schreiben: true, mails: 'x', hilfe: false });
   assert.throws(() => argumente(['--alle']), /Unbekannte Angabe/);
 });
+
+test('Lauf: unlesbare Stammdaten brechen ab statt still "kein Beleg" zu melden (Issue 2776)', t => {
+  const dir = privat(t);
+  fs.mkdirSync(path.join(dir, 'lieferanten'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'lieferanten', 'stammdaten.json'), '{kaputt');
+  assert.throws(() => lauf({ dir }), /Lieferanten-Stammdaten/);
+});
+
+test('leseMails: ein unlesbarer Date-Kopf wirft nicht, das Datum fehlt dann (Issue 2776)', t => {
+  const dir = privat(t);
+  const mails = path.join(dir, 'mails');
+  fs.mkdirSync(mails);
+  fs.writeFileSync(path.join(mails, 'a.txt'), 'To: x@lieferant-a.example\nDate: gestern abend\n\nText');
+  const g = leseMails(mails);
+  assert.deepEqual([g.length, g[0].am], [1, null]);
+});

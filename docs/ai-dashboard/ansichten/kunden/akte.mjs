@@ -124,10 +124,12 @@ export function viewKundenSuche() {
   const filter = Object.hasOwn(KUNDEN_FILTER_LABEL, filterRaw) ? filterRaw : standard;
   ensureKundenSuche(q, filter);
   const toolbar = `<div class="toolbar search-hero"><input type="search" placeholder="Name, E-Mail, Telefon, Bestellnummer, Produkt, Straße/Ort oder PLZ … (Liste filtert waehrend des Tippens)" value="${esc(q)}" data-param="kq" aria-label="Kunden durchsuchen" autofocus></div>`;
-  const chips = `<div class="chips" style="margin:8px 0">
-    ${Object.entries(KUNDEN_FILTER_LABEL).map(([k, l]) => `<button type="button" class="chip" data-param="kf" data-value="${k === standard ? '' : k}" aria-pressed="${filter === k}">${esc(l)}</button>`).join('')}
-  </div>`;
   const d = kunden.suche;
+  // Zahlen nur zur Antwort fuer genau dieses Suchwort - sonst stuenden waehrend des Tippens alte Zahlen da.
+  const zahlen = d?.zahlen && !kunden.loadingSuche && kunden.sucheKey?.startsWith(`${q.trim()}::`) ? d.zahlen : null;
+  const chips = `<div class="chips" style="margin:8px 0">
+    ${Object.entries(KUNDEN_FILTER_LABEL).map(([k, l]) => `<button type="button" class="chip" data-param="kf" data-value="${k === standard ? '' : k}" aria-pressed="${filter === k}">${esc(l)}${zahlen && Number.isFinite(zahlen[k]) ? ` <span class="chip-zahl">${zahlen[k]}</span>` : ''}</button>`).join('')}
+  </div>`;
   if (!d && kunden.loadingSuche) return toolbar + chips + `<div class="empty">Lade Kunden …</div>`;
   if (!d || !d.verfuegbar) return toolbar + chips + emptyState('Keine Kundendaten verfügbar.', d?.hinweis || 'Bestellübersicht noch nicht exportiert.');
   direktOeffnen(q, filter, d);

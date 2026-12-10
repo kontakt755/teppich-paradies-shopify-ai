@@ -68,6 +68,9 @@
     .tp-bf--mobil-kompakt .tp-bf__h { font-size: var(--tp-fs-md); }
     .tp-bf--mobil-kompakt .tp-bf__start { min-height: 44px; }
     .tp-bf--mobil-kompakt .tp-bf__bequem-link { min-height: 32px; padding: 0; }
+    /* Tippflaeche 44 px ueber ::after, Optik unveraendert */
+    .tp-bf--mobil-kompakt .tp-bf__bequem-link { position: relative; }
+    .tp-bf--mobil-kompakt .tp-bf__bequem-link::after { content: ""; position: absolute; inset: -6px 0; }
     /* Runde 2 (Shop Next Level): am Handy eine Zeile - Knopf und Link nebeneinander,
        die Frage bleibt nur fuer Screenreader (aria-labelledby am Abschnitt). */
     .tp-bf--mobil-kompakt { padding-block: 0 4px; }

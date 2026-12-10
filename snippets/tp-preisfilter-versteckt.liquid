@@ -26,13 +26,15 @@
   - Reste & Sonderposten (09.11.2026): Restrollen je m2 neben Kettelteppichen
     je 0,01 m2 - der Filter bot 0 bis 41,95 EUR; Ersatz ist "Preis je m2".
 
+  - Premium-Teppiche samt Unterkollektionen (10.12.2026): Variantenpreis je
+    0,01 m2, der Filter bot "hoechster Preis 21,50 EUR".
   Der Preisfilter in Search & Discovery bleibt angelegt; ausgeblendet wird nur
   seine Darstellung. Auf der Suchseite entscheidet blocks/filters.liquid selbst.
 
   @param {object} collection - die Kollektion (collection.handle, collection.title)
 {%- enddoc -%}
 {%- liquid
-  assign tp_pv_aus = 'vinylboden-1,vinylboden-klickvinyl,vinylboden-klebevinyl,vinylboden-fischgraet,angebote-vinylboden,auslauf-vinylboden,jab-anstoetz-designboden,laminat,parkett,korkboden,korkboden-klick,korkboden-kleben,kautschukboden,teppichfliesen,teppichfliesen-50x50,teppichfliesen-nadelfilz,teppichplanken,auslauf-teppichfliesen,teppichboden-buero-gewerbe,angebote-teppichboden,angebote,teppich-nach-mass,reste-sonderposten,marken-teppiche-nach-mass,vorwerk-teppiche-nach-mass,jab-anstoetz-teppiche-nach-mass,all' | split: ','
+  assign tp_pv_aus = 'vinylboden-1,vinylboden-klickvinyl,vinylboden-klebevinyl,vinylboden-fischgraet,angebote-vinylboden,auslauf-vinylboden,jab-anstoetz-designboden,laminat,parkett,korkboden,korkboden-klick,korkboden-kleben,kautschukboden,teppichfliesen,teppichfliesen-50x50,teppichfliesen-nadelfilz,teppichplanken,auslauf-teppichfliesen,teppichboden-buero-gewerbe,angebote-teppichboden,angebote,teppich-nach-mass,reste-sonderposten,marken-teppiche-nach-mass,vorwerk-teppiche-nach-mass,jab-anstoetz-teppiche-nach-mass,premium-teppiche,jab-icons-teppiche,jab-urban-jungle-teppiche,jab-light-and-shade-teppiche,jab-felt-couture-teppiche,jab-handgewebte-teppiche,all' | split: ','
   assign tp_pv_handle = collection.handle | default: ''
   assign tp_pv_titel = collection.title | default: ''
   assign tp_pv_versteckt = false

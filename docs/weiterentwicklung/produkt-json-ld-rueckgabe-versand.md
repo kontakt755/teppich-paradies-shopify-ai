@@ -33,7 +33,7 @@ Checkout nicht gibt.
 | Produktart (Erkennung im Snippet) | Rückgabe im Markup | Ausnahme laut Widerrufsbelehrung | Versandkosten DE im Markup | Lieferzeit im Markup | Quelle |
 |---|---|---|---|---|---|
 | Teppich nach Maß, gekettelt (Vorlage `einfassung`, `custom.preis_pro_001_qm`) | `MerchantReturnNotPermitted` | „individuell gekettelte Teppiche“, Sondermaße | 0 € (Mindestpreis 99 € ≥ 50 €); ohne Mindestpreis: 50 × 50 cm × m²-Preis | 5–8 Werktage (Metafeld „ca. 5–8 Werktage inkl. Ketteln“) | Widerruf, Profil, Konfigurator, Metafeld |
-| Design-Teppich nach Maß (Vorlage `wunschmass-fertig`, `preis_pro_001_qm`) | `MerchantReturnNotPermitted` | Sonderanfertigung nach Kundenmaß | **kein `shippingDetails`** | – („ca. 14 Tage“ sind Kalendertage, keine Werktage) | Widerruf, Vorlage |
+| Design-Teppich nach Maß (Vorlage `wunschmass-fertig`, `preis_pro_001_qm`) | `MerchantReturnNotPermitted` | Sonderanfertigung nach Kundenmaß | Versand wie Teppich nach Maß | 10–14 Werktage (Inhaber 09.12.2026, w-618; vorher „ca. 14 Tage“ ohne `shippingDetails`) | Widerruf, Inhaber, Vorlage |
 | Kokosmatte nach Maß (Vorlage `matte-nach-mass`, `preis_pro_001_qm`) | `MerchantReturnNotPermitted` | Sondermaß nach Kundenwunsch | **kein `shippingDetails`** | – („ca. 14 Tage“) | Widerruf, Vorlage |
 | Längenware nach Maß (`custom.preis_pro_001_lfm`; derzeit kein aktives Produkt gefunden) | `MerchantReturnNotPermitted` | Sondermaß nach Kundenwunsch | 4,99 € (kleinste Einheit 0,01 lfm, keine Mindestlänge belegt) | je Vorlage, `treppenkante-nach-mass`: 2–5 Werktage | Widerruf, Vorlage |
 | Rollenware: Teppichboden, Vinyl von der Rolle, Linoleum, Kunstrasen, Kokos-Sauberlauf von der Rolle (Vorlage `rolle`, Variante mit `custom.rollenbreite`) | `MerchantReturnNotPermitted` | Zuschnitt von der Rolle auf Kundenmaß (Teppichboden und PVC/Vinyl ausdrücklich genannt) | Rollenbreite × 1 m (bzw. Mindestlänge) × m²-Preis ≥ 50 € → 0 €, sonst 4,99 € (z. B. Vinyl 2 m × 19,50 € = 39 € → 4,99 €) | 2–5 Werktage (Vorlage `rolle`), Direktversand-Ware laut Metafeld z. B. 5–7 | Widerruf, Profil, Rechner, Vorlage |
@@ -91,7 +91,7 @@ Angebots: `price` plus die neuen Felder.
 **Design-Teppich nach Maß (Vorlage wunschmass-fertig)**
 
 ```json
-{"price":119,"hasMerchantReturnPolicy":{"@type":"MerchantReturnPolicy","applicableCountry":"DE","returnPolicyCategory":"https://schema.org/MerchantReturnNotPermitted"}}
+{"price":119,"hasMerchantReturnPolicy":{"@type":"MerchantReturnPolicy","applicableCountry":"DE","returnPolicyCategory":"https://schema.org/MerchantReturnNotPermitted"},"shippingDetails":{… "deliveryTime":{"@type":"ShippingDeliveryTime","transitTime":{"@type":"QuantitativeValue","minValue":10,"maxValue":14,"unitCode":"DAY"}}}}
 ```
 
 **Teppichboden von der Rolle, 4 m breit, 29,95 €/m² (Vorlage rolle)**
@@ -147,7 +147,7 @@ Angebots: `price` plus die neuen Felder.
    (z. B. „1–2 Werktage“), sobald der Inhaber die Zeit bis zum Versand
    bestätigt; das Merchant Center führt ebenfalls nur die Gesamtzeit
    („5–7 Werktage“, manuell).
-5. **„ca. 14 Tage“** (Design-Teppich nach Maß, Kokosmatte nach Maß) sind
+5. **„ca. 14 Tage“** (Kokosmatte nach Maß; Design-Teppich nach Maß seit 09.12.2026 „10–14 Werktage“) sind
    Kalendertage. Ohne Werktage-Angabe gibt es dort kein `shippingDetails`.
    Wird die Angabe in Werktagen gepflegt, greift das Markup automatisch.
 6. **Merchant Center:** Google bevorzugt Rückgabe- und Versandeinstellungen

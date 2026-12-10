@@ -86,6 +86,10 @@
         assign tp_n1 = option.name | slice: 0 | upcase
         assign tp_n2 = option.name | slice: 1, 80
         assign status = tp_n1 | append: tp_n2
+        # Shopify nennt die manuelle Sortierung "Ausgewaehlt" - im Shop heisst sie "Empfohlen" (Inhaber 09.12.2026, w-582)
+        if option.value == 'manual'
+          assign status = 'Empfohlen'
+        endif
       endif
     endfor
   %}
@@ -111,6 +115,9 @@
             assign tp_n1 = option.name | slice: 0 | upcase
             assign tp_n2 = option.name | slice: 1, 80
             assign tp_name = tp_n1 | append: tp_n2
+            if option.value == 'manual'
+              assign tp_name = 'Empfohlen'
+            endif
           -%}
           <option
             value="{{ option.value }}"
@@ -180,6 +187,9 @@
               assign tp_n1 = option.name | slice: 0 | upcase
               assign tp_n2 = option.name | slice: 1, 80
               assign tp_name = tp_n1 | append: tp_n2
+              if option.value == 'manual'
+                assign tp_name = 'Empfohlen'
+              endif
             -%}
             <label
               for="sort-option-{{ option.value }}-{{ section_id }}-{{ suffix }}"

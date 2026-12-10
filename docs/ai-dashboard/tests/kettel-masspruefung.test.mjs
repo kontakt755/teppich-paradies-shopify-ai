@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { masseAusText, saubereMasse, bestellmassAusZuschnitt, sauberesBestellmass, befundBeleg, kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
+import { kettelZuschnitt, volleBreiteZuschnitt } from '../../../operations/lib/kettelpuffer.mjs';
+import { kettlerBestellmass, bestellmail } from '../../../operations/lib/lieferanten.mjs';
+import { auftragsstatusPfad, leseAlle, setzeStatus, setzeBelegvermerke } from '../../../operations/lib/auftragsstatus.mjs';
+import { leiteTodosAb } from '../lib/todos.mjs';
+
+const zu = t => kettelZuschnitt([`Fertigmaß: ${t}`]);
+const BM = bestellmassAusZuschnitt(zu('200 × 300 cm (Rechteck)'), { referenz: '#1292-1 Info Kettler 200x300' });
+
+test('Masse aus dem PDF: Etikett-Referenz zaehlt nie, Meter nur mit Einheit, Preise und Mengen sind kein Mass', () => {
+  const text = [
+    'Ihre Referenz: #1292-1 Info Kettler 200x300',
+    'Pos 1  Sprint 027  203 x 303 cm  1 Stk  6,15 m²',
+    '2 x 15,90 EUR', 'Zuschnitt 2,03 x 3,03 m',
+    'Pos 2 #1292-2 Info Kettler 150x230  Zuschnitt 153 × 233 cm',
+    'Ø 203 cm rund', 'Lieferung 10.12.2026 x 4',
+  ].join('\n');
+  assert.deepEqual(masseAusText(text), [
+    { b: 203, l: 303 }, { b: 153, l: 233, ref: '#1292-2' }, { b: 203, l: 203 },
+  ]);
+  assert.deepEqual(masseAusText('Rolle 4,00 x 4,22 m'), [{ b: 400, l: 422 }]);
+  assert.deepEqual(masseAusText('Zuschnitt 2.03 x 3.03 m'), [{ b: 203, l: 303 }]);
+  assert.deepEqual(masseAusText('Zuschnitt 203.5 x 303 cm'), [{ b: 203.5, l: 303 }]);
+  assert.deepEqual(masseAusText('Zuschnitt 2.000 x 3.000 m'), [{ b: 200, l: 300 }]);
+  assert.deepEqual(masseAusText('nur Info Kettler 200 x 300 cm oval'), []);
+  assert.deepEqual(saubereMasse([{ b: 5, l: 300 }, { b: 203, l: 303, ref: 'x' }, { b: 203, l: 303, ref: '#1292-1' }]), [{ b: 203, l: 303 }, { b: 203, l: 303, ref: '#1292-1' }]);
+});
+
+test('Bestellmass: Raummass, volle Rollenbreite, rund - nur Zahlen', () => {
+  assert.deepEqual({ ...BM, text: undefined }, { v: 1, referenz: '#1292-1 Info Kettler 200x300', stueck: 1, bestellt: { b: 203, l: 303 }, kettel: { b: 200, l: 300 }, text: undefined });
+  const vb = bestellmassAusZuschnitt(volleBreiteZuschnitt(['Fertigmaß: 200 × 300 cm'], 400), { referenz: '#1292-1 Info Kettler 200x300', stueck: 2 });
+  assert.deepEqual([vb.bestellt, vb.kettel, vb.volleBreite, vb.stueck], [{ b: 400, l: 203 }, { b: 200, l: 300 }, true, 2]);
+  assert.deepEqual(bestellmassAusZuschnitt(zu('Ø 200 cm (Rund)')).kettel, { b: 200, l: 200 });
+  assert.equal(bestellmassAusZuschnitt(null), null);
+  assert.equal(sauberesBestellmass({ bestellt: { b: 'x' }, kettel: { b: 1, l: 2 } }), null);
+});
+
+test('Befund je Beleg: passt, Kettelmass, Abweichung nur eindeutig, sonst ungeprueft', () => {
+  assert.equal(befundBeleg({ ...BM, einzige: true }, [{ b: 303, l: 203 }]).ergebnis, 'passt');
+  assert.equal(befundBeleg(BM, [{ b: 203, l: 303, ref: '#1292-1' }]).ergebnis, 'passt');
+  // Ohne eindeutige Zuordnung kein "passt" (Codex-Review #2935).
+  assert.equal(befundBeleg(BM, [{ b: 303, l: 203 }]).ergebnis, 'ungeprueft');
+  // Widerspruch: passendes Mass ueberdeckt das Kettelmass nie.
+  assert.equal(befundBeleg({ ...BM, einzige: true }, [{ b: 203, l: 303 }, { b: 200, l: 300 }]).ergebnis, 'abweichung');
+  assert.equal(befundBeleg(BM, [{ b: 203, l: 303, ref: '#1292-1' }, { b: 200, l: 300, ref: '#1292-1' }]).ergebnis, 'abweichung');
+  assert.equal(befundBeleg(BM, [{ b: 203, l: 303, ref: '#1292-1' }, { b: 180, l: 250, ref: '#1292-1' }]).ergebnis, 'abweichung');
+  assert.equal(befundBeleg({ ...BM, einzige: true }, [{ b: 203, l: 303 }, { b: 180, l: 250 }]).ergebnis, 'abweichung');
+  const km = befundBeleg(BM, [{ b: 200, l: 300 }]);
+  assert.equal(km.ergebnis, 'kettelmass');
+  assert.match(km.grund, /200 × 300 cm = Kettelmaß, bestellt war 203 × 303 cm/);
+  // Fremde Position derselben Bestellung (andere Referenz) zaehlt nicht.
+  assert.equal(befundBeleg(BM, [{ b: 200, l: 300, ref: '#1292-2' }]).ergebnis, 'ungeprueft');
+  // Eigene Referenz: eindeutig, also Abweichung.
+  assert.equal(befundBeleg(BM, [{ b: 180, l: 250, ref: '#1292-1' }]).ergebnis, 'abweichung');
+  // Ohne Referenz nur eindeutig, wenn es die einzige Kettel-Position der Bestellung ist.
+  assert.equal(befundBeleg(BM, [{ b: 180, l: 250 }]).ergebnis, 'ungeprueft');
+  assert.equal(befundBeleg({ ...BM, einzige: true }, [{ b: 180, l: 250 }]).ergebnis, 'abweichung');
+  assert.equal(befundBeleg(BM, []).ergebnis, 'ungeprueft');
+});
+
+test('Befund der Position: nur Kettler-Weg mit gespeichertem Bestellmass, schlimmster Beleg zaehlt', () => {
+  assert.equal(kettelmassBefund({ ueber: 'kettler' }), null, 'alte Bestellung ohne Bestellmass');
+  assert.equal(kettelmassBefund({ ueber: 'kunde', bestellmass: BM }), null);
+  assert.equal(kettelmassBefund({ ueber: 'kettler', bestellmass: BM }).ergebnis, 'ungeprueft');
+  const e = { ueber: 'kettler', bestellmass: { ...BM, einzige: true }, belegvermerke: { ab: { belegId: 'ab1', masse: [{ b: 203, l: 303 }] }, versand: { belegId: 'ls1', masse: [{ b: 200, l: 300 }] } } };
+  const b = kettelmassBefund(e);
+  assert.equal(b.ergebnis, 'kettelmass');
+  assert.match(b.text, /^Achtung Lieferschein: Lieferant hat das Kettelmaß statt des Bestellmaßes übernommen/);
+  assert.equal(kettelmassBefund({ ...e, belegvermerke: { ab: e.belegvermerke.ab } }).kurz, 'Maß passt');
+  // Gesperrter Vermerk (Storno, geloeste Zuordnung) traegt nichts bei.
+  assert.equal(kettelmassBefund({ ...e, belegvermerke: { ...e.belegvermerke, versand: { ...e.belegvermerke.versand, gesperrt: { am: 'x' } } } }).ergebnis, 'passt');
+});
+
+test('Speichern: Bestellmass nur auf dem Kettler-Weg, Masse am Belegvermerk', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kettelmass-'));
+  const file = auftragsstatusPfad(dir);
+  const o = 'gid://shopify/Order/1'; const li = 'gid://shopify/LineItem/1';
+  let e = setzeStatus(file, { orderId: o, lineItemId: li, status: 'bestellt', actor: 't', ueber: 'kettler', bestellmass: { ...BM, fremd: 'x' } });
+  assert.deepEqual(e.bestellmass.bestellt, { b: 203, l: 303 });
+  assert.equal(e.bestellmass.fremd, undefined);
+  e = setzeStatus(file, { orderId: o, lineItemId: li, status: 'bestellt', actor: 't', ueber: 'kunde' });
+  assert.equal(e.bestellmass, undefined, 'anderer Weg: altes Bestellmass gilt nicht mehr');
+  setzeStatus(file, { orderId: o, lineItemId: li, status: 'bestellt', actor: 't', ueber: 'kettler', bestellmass: { ...BM, einzige: true } });
+  const r = setzeBelegvermerke(file, [{ orderId: o, lineItemId: li, art: 'ab', belegId: 'ab1', datum: '2026-12-10T08:00:00Z', masse: [{ b: 200, l: 300 }, { b: 1, l: 2 }] }]);
+  assert.equal(r.gesetzt.length, 1);
+  const alle = leseAlle(file);
+  const eintrag = Object.values(alle)[0];
+  assert.deepEqual(eintrag.belegvermerke.ab.masse, [{ b: 200, l: 300 }]);
+  assert.equal(kettelmassBefund(eintrag).ergebnis, 'kettelmass');
+  // Gleicher Beleg, neue Masse (PDF spaeter gelesen): Vermerk wird aktualisiert.
+  assert.equal(setzeBelegvermerke(file, [{ orderId: o, lineItemId: li, art: 'ab', belegId: 'ab1', datum: '2026-12-10T08:00:00Z', masse: [{ b: 203, l: 303 }] }]).gesetzt.length, 1);
+  assert.equal(kettelmassBefund(Object.values(leseAlle(file))[0]).ergebnis, 'passt');
+});
+
+test('Bestellmail: Bestellmass je Kettel-Position fuer den Vermerk, einzige Position markiert', () => {
+  const st = { ware: { ohneRaummass: [] } };
+  const p = { orderName: '#1292', positionNr: 1, ausfuehrung: ['Fertigmaß: 200 × 300 cm (Rechteck)', 'Einfassung: Gekettelt'], menge: 1 };
+  const bm = kettlerBestellmass(p, st, { einzige: true });
+  assert.deepEqual([bm.referenz, bm.bestellt, bm.kettel, bm.einzige], ['#1292-1 Info Kettler 200x300', { b: 203, l: 303 }, { b: 200, l: 300 }, true]);
+  assert.equal(kettlerBestellmass({ ...p, ausfuehrung: ['Fertigmaß: 200 × 300 cm'] }, st), null, 'nicht gekettelt');
+  assert.equal(typeof bestellmail, 'function');
+});
+
+test('To-do: Kettelmass statt Bestellmass steht rot im Laden', () => {
+  const id = 'gid://shopify/Order/77';
+  const z = { orderId: id, orderName: '#1292', datum: '2026-12-08T10:00:00Z', kundenname: 'Testkunde', kundenSchluessel: 'email:t@example.invalid', zahlungsstatus: 'PAID', offen: true,
+    auftrag: { id, name: '#1292', ampel: 'gruen', hinweise: [], positionen: [{ lineItemId: 'li-1', menge: 1, titel: 'Sprint 027', lieferant: 'A', istMuster: false }] } };
+  const statusAlle = { [`${id}::li-1`]: { status: 'bestellt', ueber: 'kettler', bestellmass: BM, belegvermerke: { ab: { belegId: 'ab1', masse: [{ b: 200, l: 300 }] } } } };
+  const todos = leiteTodosAb({ bestellzeilen: [z], statusAlle }, { sicht: 'alles', jetzt: new Date('2026-12-10T10:00:00Z') });
+  const t = todos.find(x => x.art === 'kettelmass');
+  assert.ok(t, JSON.stringify(todos.map(x => x.art)));
+  assert.equal(t.ton, 'crit');
+  assert.match(t.titel, /^Kettelmaß statt Bestellmaß: #1292$/);
+});

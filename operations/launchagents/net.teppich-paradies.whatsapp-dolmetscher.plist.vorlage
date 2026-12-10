@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.whatsapp-dolmetscher</string>
+
+  <!-- WhatsApp-Dolmetscher (operations/scripts/whatsapp-dolmetscher.mjs): laeuft dauernd und holt alle 5 Sekunden
+       die Webhooks beim Worker tp-whatsapp-eingang ab. Auftraege der Verkaeufer ("<Rufname>, ...") gehen gekuerzt auf
+       Deutsch und Tuerkisch an den Abholer, seine Antwort uebersetzt zurueck. Claude ueber das Abo, Rueckfall Gemini (agy).
+       Zugang nur privat in $TP_PRIVAT_DIR/whatsapp/zugang.json. Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-whatsapp-dolmetscher -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/whatsapp-dolmetscher.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-whatsapp-dolmetscher.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-whatsapp-dolmetscher.log</string>
+</dict>
+</plist>

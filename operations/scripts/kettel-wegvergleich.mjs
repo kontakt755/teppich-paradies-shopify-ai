@@ -3,11 +3,17 @@
  * Wegvergleich grosser Kettelteppich (#2225), nur Rechnung, schreibt nichts.
  *   Weg A: Rohware im Fertigmass + Zugabe, eigener Kettler, Versand per Spedition (GEL)
  *   Weg B: beim Lieferanten fertig gekettelt, Direktversand
- * Eingaben mit Quelle: docs/analyse/kettel-wegvergleich-eingaben.json
+ * Eingaben mit Quelle: $TP_PRIVAT_DIR/analyse-intern/kettel-wegvergleich-eingaben.json
+ *   (interne Konditionen, seit 09.12.2026 nicht mehr im oeffentlichen Repository, Werkbank w-605)
  *   node operations/scripts/kettel-wegvergleich.mjs [--eigens]
  */
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** Interne Eingaben liegen im Privatordner, nicht im Repository. */
+export const eingabenPfad = (env = process.env) => path.join(env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse'), 'analyse-intern', 'kettel-wegvergleich-eingaben.json');
 
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
 const STANDARD = [[2, 3], [3, 4], [4, 5]];
@@ -55,7 +61,7 @@ export function vergleiche(eingaben, { groessen = STANDARD, fahrt = 'gebuendelt'
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const eingaben = JSON.parse(fs.readFileSync(new URL('../../docs/analyse/kettel-wegvergleich-eingaben.json', import.meta.url), 'utf8'));
+  const eingaben = JSON.parse(fs.readFileSync(eingabenPfad(), 'utf8'));
   const fahrt = process.argv.includes('--eigens') ? 'eigens' : 'gebuendelt';
   const e = x => x === null ? '–' : `${Math.round(x)} €`;
   console.log(`Fahrt zum Kettler: ${fahrt}\n`);

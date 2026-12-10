@@ -96,15 +96,18 @@ export function rechnerPreis(d, variantId, laenge, anzahl) {
   if (!t) return { fehler: 'Variante im Rechner nicht angeboten' };
   const laeufer = d.modus === 'laeufer';
   let zusatz = 0;
+  let zusatzAbzug = 0;
   if (laeufer) {
     // Der Link waehlt die erste Einfassung zur Breite vor (assets/tp-laengen-zuschnitt.js, ausLink).
     const ef = L.einfassungenFuer((d.einfassungen ?? []).filter(Boolean), t.breite)[0];
     if (!ef || !(d.pauschale?.price > 0)) return { fehler: 'Einfassung zur Breite oder Pauschale fehlt' };
     zusatz = ef.price + d.pauschale.price;
+    // Laufende Aktion mit Servicerabatt: Abzug auf die Pauschale wie im Warenkorb (w-631).
+    zusatzAbzug = L.aktionAbzugJe(d.pauschale.price, d.pauschale_promille);
   }
   const lg = L.laengeFuer('zuschnitt', String(laenge), !laeufer && d.stangen ? t.stange_cm : 0, d.max_cm);
   const erg = L.rechnen({
-    laenge: lg.laenge, anzahl: String(anzahl), preisCent: t.price, vergleichCent: t.compare_at_price, zusatzCent: zusatz,
+    laenge: lg.laenge, anzahl: String(anzahl), preisCent: t.price, vergleichCent: t.compare_at_price, zusatzCent: zusatz, zusatzAbzugCent: zusatzAbzug,
     sperrgut: !laeufer && d.sperrgut ? { preisCent: d.sperrgut.price, abCm: d.sperrgut.ab_cm, schonDa: false } : null,
     minCm: d.min_cm, maxCm: lg.maxCm, maxStueck: d.max_stueck, art: 'zuschnitt', minGesamtCm: laeufer ? 0 : d.min_gesamt_cm,
   });

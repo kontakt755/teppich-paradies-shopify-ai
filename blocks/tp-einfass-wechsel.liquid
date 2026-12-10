@@ -35,7 +35,7 @@
     endcapture
     assign tp_ew_freigabe = tp_ew_freigabe | strip
     assign tp_ew_v = product.variants.first
-    if tp_ew_freigabe == 'ja' and product.metafields.custom.preis_pro_001_qm.value == true and product.available
+    if tp_ew_freigabe == 'ja' and tp_ew_basis != blank and product.metafields.custom.preis_pro_001_qm.value == true and product.available
       if tp_ew_v.metafields.service.einfassen.value == 'Verfügbar' and tp_ew_v.available and tp_ew_v.price > 0
         if tp_ew_v.metafields.service.basisvariante.value.id == tp_ew_basis.variants.first.id
           assign tp_ew_rollenmodus = true

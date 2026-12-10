@@ -23,6 +23,7 @@
       ref="recentlyViewedWrapper"
     >
       <h4
+        aria-level="3"
         class="predictive-search-results__title"
         ref="recentlyViewedTitle[]"
       >
@@ -81,7 +82,7 @@
       </ul>
     </div>
   {% else %}
-    <h4 class="predictive-search-results__title">
+    <h4 class="predictive-search-results__title" aria-level="3">
       {{ title }}
     </h4>
     <ul

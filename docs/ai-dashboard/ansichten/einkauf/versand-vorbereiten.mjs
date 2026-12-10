@@ -8,6 +8,10 @@
  * den Versand ueber denselben Weg wie "An Kunden raus" (Shopify schickt die Kundenmail). Alternativ meldet er sie
  * per Telegram ("V3 GLS 12345678901"). Der Dialog "An Kunden raus" bleibt unveraendert.
  *
+ * GLS ueber easyConnect (`k.easyConnect`, nur mit Schalter): kein Kopierblock und kein Abtippen - das Label entsteht in
+ * easyConnect, die Paketnummer liest der Dienst aus Shopify. "Label erstellt" ist nicht "verschickt": eingetragen wird
+ * erst bei der Uebergabe, und in Shopify bucht dann nur easyConnect (unser Schritt findet dort nichts Offenes mehr).
+ *
  * Regeln und Daten: operations/lib/versand-vorbereitung.mjs, GET /api/einkauf/versand-vorbereitung. Hier nur Anzeige.
  */
 import { esc, plural, toast } from '../../kern/helfer.mjs';
@@ -54,6 +58,29 @@ function packText(p) {
   return `${p.art}: ${mass} cm · ${p.gewichtKg ? `${String(p.gewichtKg).replace('.', ',')} kg` : 'Gewicht fehlt'}${p.fehlt.length ? ` – bitte messen: ${p.fehlt.join(', ')}` : ''}`;
 }
 
+const endeNr = n => (n && n.length > 4 ? `…${n.slice(-4)}` : n || '');
+const EC_STAND = {
+  offen: ['Label noch nicht erstellt', 'Die Bestellung steht schon in easyConnect. Dort Gewicht und Maße eintragen und das Label erstellen – die Paketnummer kommt von selbst hierher.'],
+  label: ['Label erstellt – noch nicht verschickt', 'Die Paketnummer steht schon in Shopify. Erst eintragen, wenn das Paket an GLS übergeben ist.'],
+  unterwegs: ['GLS hat das Paket', 'GLS meldet das Paket als unterwegs. Jetzt als verschickt eintragen.'],
+  zugestellt: ['Laut GLS zugestellt', 'Jetzt als verschickt eintragen.'],
+};
+
+/** GLS ueber easyConnect: Stand aus Shopify, Knopf erst mit Paketnummer; die Handeingabe bleibt als Ausweg eingeklappt. */
+function easyConnectHtml(k, { lesend, portal, handForm }) {
+  const ec = k.easyConnect;
+  const [titel, text] = EC_STAND[ec.stand] || EC_STAND.offen;
+  const nummern = ec.nummern || [];
+  const zeile = nummern.length ? `<p class="small">GLS-Paketnummer ${esc(nummern.map(endeNr).join(', '))} (aus Shopify gelesen).</p>` : '';
+  const eintragen = lesend || !nummern.length ? '' : `<form class="vv-buchen" data-vv-buchen="${esc(k.orderId)}" data-vv-ids="${esc(JSON.stringify(k.lineItemIds || []))}">`
+    + `<input type="hidden" name="nummer" value="${esc(nummern[0])}"><input type="hidden" name="dienst" value="GLS">`
+    + `<p class="small muted">Trägt nur hier „verschickt“ ein. In Shopify hat easyConnect die Sendung schon gebucht – es wird nichts doppelt gebucht.</p>`
+    + `<p><button type="submit" class="btn${ec.stand === 'label' ? '' : ' btn-primary'}">${ec.stand === 'label' ? 'Paket ist übergeben – als verschickt eintragen' : 'Als verschickt eintragen'}</button></p></form>`;
+  const hand = lesend || !handForm ? '' : `<details class="vv-block"><summary>Nummer kommt nicht an? Von Hand eintragen</summary>${handForm}</details>`;
+  return `<div class="vv-block"><p class="vv-weg"><strong>Kommt über easyConnect: ${esc(titel)}</strong></p><p class="small">${esc(text)}</p>${zeile}`
+    + `${portal ? `<p>${portal}</p>` : ''}${eintragen}</div>${nummern.length ? '' : hand}`;
+}
+
 /** Die Karte einer Bestellung. Reine Funktion (testbar ohne DOM). */
 export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {}) {
   const wegName = k.weg?.weg || null;
@@ -83,13 +110,14 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
         + `${k.entwurf ? `<a class="btn btn-sm" href="${esc(entwuerfeLink)}" target="_blank" rel="noopener noreferrer" data-vv-entwurf-offen="${esc(k.orderId)}">Entwurf öffnen</a>`
           : u.auftragsmailDa ? `<button type="button" class="btn btn-sm" data-vv-entwurf="${esc(k.orderId)}">${k.aelterEntwurf ? 'Neuen Entwurf anlegen' : 'Entwurf anlegen'}</button>${k.aelterEntwurf ? ' <span class="small muted">Der ältere Entwurf im Postfach passt nicht mehr (Ware oder Abholtag geändert) – bitte löschen.</span>' : ''}` : '<span class="small muted">Adresse der Spedition noch nicht hinterlegt – Text kopieren.</span>'}</p>`}</details>`
     : '';
-  const portal = k.portal ? `<a class="btn btn-sm" href="${esc(k.portal)}" target="_blank" rel="noopener noreferrer">${esc(wegName)}-Portal öffnen</a>` : '';
+  const portal = k.portal ? `<a class="btn btn-sm" href="${esc(k.portal)}" target="_blank" rel="noopener noreferrer">${k.easyConnect ? 'easyConnect öffnen' : `${esc(wegName)}-Portal öffnen`}</a>` : '';
   const dienste = VERSANDDIENSTE.map(d => `<option${d === wegName ? ' selected' : ''}>${esc(d)}</option>`).join('');
   const buchen = lesend ? '' : `<form class="vv-buchen" data-vv-buchen="${esc(k.orderId)}" data-vv-ids="${esc(JSON.stringify(k.lineItemIds || []))}">`
     + `<div class="vs-sendung"><div class="field"><label for="vvN-${esc(k.nr)}">Sendungsnummer</label><input id="vvN-${esc(k.nr)}" name="nummer" autocomplete="off" maxlength="60" required placeholder="aus dem Portal"></div>`
     + `<div class="field"><label for="vvD-${esc(k.nr)}">Versanddienst</label><select id="vvD-${esc(k.nr)}" name="dienst">${dienste}</select></div></div>`
     + `<p class="small muted">Bucht in Shopify als versendet – der Kunde bekommt die Versandmail von Shopify. Per Telegram: „${esc(k.nr)} ${esc(wegName === 'Spedition' ? 'Spedition' : wegName || 'GLS')} Nummer“.</p>`
-    + `<p><button type="submit" class="btn btn-primary">Als versendet buchen</button> ${portal}</p></form>`;
+    + `<p><button type="submit" class="btn btn-primary">Als versendet buchen</button> ${k.easyConnect ? '' : portal}</p></form>`;
+  if (k.easyConnect) return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${teil}${packs}${easyConnectHtml(k, { lesend, portal, handForm: buchen })}</article>`;
   return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${teil}${packs}${kopier}${sped}${buchen}</article>`;
 }
 

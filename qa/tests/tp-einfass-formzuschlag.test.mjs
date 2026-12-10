@@ -320,7 +320,7 @@ function kachel(ziel, mass, { fzProduktOk = true } = {}) {
     URL, String, Number, parseInt,
     kd: { eigen: { 11: 'b1' }, kettel_cent: 19 },
     kantenListe: [{ art: 'ketteln', url: '/products/kettel', aktiv: false, inkl: false, formen: ['rechteck', 'rund', 'abgerundete-ecken'], mindest_cent: 0, max_l: 1000, v: { b1: [22, 79, null] }, ...ziel }],
-    target: { id: 11, max_breite_cm: 400 }, art: 'paspelband', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null, fzProduktOk,
+    target: { id: 11, max_breite_cm: 400 }, art: 'paspelband', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null, servicePromille: 0, fzProduktOk,
     fmt: (n) => String(n), euro: (c) => c + ' Cent', q: () => null,
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [k] : []), querySelector: () => null },
     window: { location: { href: 'https://shop.example/products/paspel?variant=11' } },
@@ -363,4 +363,31 @@ test('Kantendaten: Regel je Zielprodukt, Variante nur [id, Preis]', async () => 
   assert.deepEqual(kanten.map((k) => k.zuschlag), [{ rund_oval: { fest_cent: 4900 } }, null]);
   // Kein Vergleichspreis mehr (Review PR 2419): der Zuschlag rechnet aus dem Preis.
   assert.deepEqual(kanten[0].v['501'], [1, 71]);
+});
+
+// w-581 Befund 1 (Entscheidung Inhaber 08.12.2026, Variante A): Die UVP-Ersparnis
+// steht nur da, wenn kein Streichpreis daneben steht und UVP x Flaeche ueber dem
+// Endpreis liegt. Sonst gilt allein der Streichpreis bzw. der Endpreis.
+const uvpDaten = (d) => { d.varianten[0].price = 33; d.uvp_m2_cent = 4995; };
+
+test('UVP-Zeile: ohne Streichpreis und UVP x Flaeche ueber dem Endpreis wird sie gezeigt', async () => {
+  const r = await lauf({ form: 'rechteck', breite: 80, laenge: 150, kanteInkl: true, datenAendern: uvpDaten });
+  assert.equal(r.q('[data-summe-alt]').hidden, true);
+  assert.equal(r.q('[data-uvp-ersparnis]').hidden, false);
+  assert.match(r.q('[data-uvp-ersparnis]').textContent, /sparen Sie 20,34/);
+});
+
+test('UVP-Zeile: neben einem sichtbaren Streichpreis entfaellt sie', async () => {
+  const r = await lauf({ form: 'rechteck', breite: 200, laenge: 300, kanteInkl: true, datenAendern: (d) => { uvpDaten(d); d.varianten[0].compare_at_price = 40; } });
+  assert.equal(r.q('[data-summe-alt]').hidden, false);
+  assert.equal(r.q('[data-uvp-ersparnis]').hidden, true);
+  assert.equal(r.q('[data-uvp-ersparnis]').textContent, '');
+});
+
+test('UVP-Zeile: liegt UVP x Flaeche unter dem Endpreis (Kettelung), entfaellt sie', async () => {
+  // 200 x 300 cm: 6 m2 x 49,95 = 299,70 EUR; Ware 198 EUR + Kettelung ueber der UVP.
+  const r = await lauf({ form: 'rechteck', breite: 200, laenge: 300, datenAendern: uvpDaten });
+  const endpreis = Number(r.q('[data-summe]').textContent.replace(/[^\d,]/g, '').replace(',', '.'));
+  assert.ok(endpreis > 299.7, `Endpreis ${endpreis} muss ueber der UVP-Summe liegen`);
+  assert.equal(r.q('[data-uvp-ersparnis]').hidden, true);
 });

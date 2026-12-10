@@ -230,3 +230,13 @@ test('rechnungenPruefen: Warenrechnung aus dem Archiv, AB aus der Lieferbeleg-Ab
   const danach = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden });
   assert.equal(danach.gemeldet, 0, 'nur einmal je Rechnung');
 });
+
+test('Zuschlag laut AB-Hinweis zaehlt nicht als Ueberberechnung: keine Summe, Entwurf ohne Gutschrift (Review Runde 4)', () => {
+  const e = { nummer: 'R1', anbieter: 'Test', abweichungen: [{ position: 'Ware', art: 'zuschlag-hinweis', ab: 100, rechnung: 104, differenz: 8, menge: 2 }] };
+  assert.ok(!/zu viel/.test(rechnungMail(e).text), rechnungMail(e).text);
+  const d = lieferantEntwurf(e).text;
+  assert.ok(!/Gutschrift|8,00/.test(d), d);
+  assert.ok(/Zuschlag/.test(d));
+  const mit = { ...e, abweichungen: [...e.abweichungen, { position: 'Teuer', art: 'preis', ab: 1, rechnung: 2, differenz: 3, menge: 3 }] };
+  assert.ok(/Zusammen 3,00 .* zu viel/.test(rechnungMail(mit).text));
+});

@@ -212,6 +212,22 @@
     </dialog>
   </dialog-component>
 </tp-farbauswahl>
+{%- comment -%}
+  Layoutsprung (Modena, 2026-12-07): Die Zeile erschien erst, wenn das
+  defer-Skript lief, und schob Rechner und Kaufbereich um rund 76 px nach
+  unten. Hat der Wirt sein Raster schon vorab verborgen (data-tp-fa-vorab,
+  blocks/color-swatch-picker), ist JS an: dann die Zeile sofort zeigen.
+  Name und Platz stehen im HTML, das Farbbild fuellt tp-farbauswahl.js in
+  die feste 48-px-Flaeche nach. Meldet sich das Skript nicht, blendet die
+  Sicherung im Wirt die Zeile nach 4 s wieder aus.
+{%- endcomment -%}
+<script>
+  (function () {
+    var fa = document.currentScript.previousElementSibling;
+    var wirt = fa && fa.dataset.host ? document.querySelector(fa.dataset.host) : null;
+    if (wirt && wirt.hasAttribute('data-tp-fa-vorab')) fa.hidden = false;
+  })();
+</script>
 
 {% stylesheet %}
   .tp-fa {

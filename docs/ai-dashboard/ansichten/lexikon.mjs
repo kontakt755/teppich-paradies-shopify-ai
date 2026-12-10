@@ -20,6 +20,7 @@ import { drucklisteVormerken, musterDrucklisteKlick, viewMusterDruckliste } from
 import { viewMusterEtikettenStatus, musterEtikettenStatusKlick } from './muster-etiketten-status.mjs';
 import { musterlagerBlock, musterlagerEingabe } from './lexikon-musterlager.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
+import { datenblattLabel } from '../lib/herstellervergleich.mjs';
 import { ZEICHEN } from '../lib/ampel.mjs';
 import { ampelPlakette, ampelRand, ausgelaufenPlakette } from '../bausteine/ampel.mjs';
 
@@ -932,23 +933,22 @@ export function lexikonKlick(e) {
   return false;
 }
 
-const HERSTELLER_SICHERHEIT = { sicher: 'belegt', wahrscheinlich: 'wahrscheinlich', offen: 'nicht belegt' };
-
 /**
- * Echter Hersteller hinter dem Lieferantenprodukt (Inhaber 04.12.2026): fuer Rueckfragen
- * und Datenblaetter direkt beim Hersteller. Nur intern sichtbar, nie im Shop.
+ * Gleiches Produkt beim Hersteller (Inhaber 08.12.2026). Der Server liefert nur eindeutige
+ * Zuordnungen, bei denen jeder vorhandene Kennwert zum Hersteller-Datenblatt passt
+ * (lib/herstellervergleich.mjs); alles andere kommt als null und zeigt nichts. Die geprueften
+ * Werte stehen dabei, damit niemand fuer die Gegenprobe erst das Datenblatt laden muss.
  */
 export function herstellerBlock(h) {
-  if (!h || !h.hersteller) return '';
-  const sicherheit = HERSTELLER_SICHERHEIT[h.sicherheit] || h.sicherheit || '';
-  const links = [
-    h.herstellerUrl ? `<a class="btn btn-sm" href="${esc(h.herstellerUrl)}" target="_blank" rel="noopener">Hersteller ↗</a>` : '',
-    h.datenblattUrl ? `<a class="btn btn-sm" href="${esc(h.datenblattUrl)}" target="_blank" rel="noopener">Datenblatt ↗</a>` : '',
-  ].filter(Boolean).join(' ');
-  return `<section class="card" aria-label="Hersteller">
-    <h3 style="margin:0 0 6px">Hersteller</h3>
-    <p style="margin:0"><strong>${esc(h.hersteller)}</strong>${h.herstellerprodukt ? ` · ${esc(h.herstellerprodukt)}` : ''}${sicherheit ? ` <span class="small ${h.sicherheit === 'sicher' ? 'muted' : 'warn'}">(${esc(sicherheit)})</span>` : ''}</p>
-    ${h.beleg ? `<p class="small muted" style="margin:4px 0 0;overflow-wrap:anywhere">${esc(h.beleg)}</p>` : ''}
+  if (!h || !h.hersteller || !h.herstellerprodukt) return '';
+  const link = (url, label) => (url ? `<a class="btn btn-sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>` : '');
+  const links = [link(h.herstellerUrl, 'Produktseite des Herstellers'), link(h.datenblattUrl, datenblattLabel(h.datenblattUrl))].filter(Boolean).join(' ');
+  const werte = (h.geprueft || []).map(g => `<li>${esc(g.label)}: <b>${esc(g.unser)}</b>${g.hersteller !== g.unser ? ` <span class="muted">(Hersteller: ${esc(g.hersteller)})</span>` : ''}</li>`).join('');
+  return `<section class="card" aria-label="Gleiches Produkt beim Hersteller">
+    <h3 style="margin:0 0 6px">Gleiches Produkt beim Hersteller</h3>
+    <p style="margin:0"><strong>${esc(h.hersteller)}</strong> · ${esc(h.herstellerprodukt)}</p>
+    ${werte ? `<p class="small muted" style="margin:6px 0 2px">Alle Kennwerte stimmen mit dem Hersteller überein:</p><ul class="small" style="margin:0;padding-left:18px">${werte}</ul>` : ''}
+    ${h.quelle ? `<p class="small muted" style="margin:4px 0 0;overflow-wrap:anywhere">Quelle: ${esc(h.quelle)}</p>` : ''}
     ${links ? `<p style="margin:8px 0 0">${links}</p>` : ''}
   </section>`;
 }

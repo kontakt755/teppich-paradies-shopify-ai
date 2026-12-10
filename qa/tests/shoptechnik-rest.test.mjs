@@ -88,18 +88,22 @@ test('Prüfer unterscheidet Modulwiederholung und echte Mehrfachausführung', ()
   assert.deepEqual(duplicateExecutableScripts([{ src, type: 'application/json' }, { src, type: 'application/json' }], 'https://shop.example'), []);
 });
 
-function element({ width = 16, height = 16, left = 100, top = 100, label, pseudo, clip, checkbox = false } = {}) {
-  const target = {
+// Mock-DOM: Der Browser liefert die Trefferflaeche; das Skript rechnet nichts mehr aus CSS nach.
+// `areas` = zusaetzliche Rechtecke, die der Browser dem Ziel zuordnet (z. B. eine ::after-Flaeche).
+function element({ width = 16, height = 16, left = 100, top = 100, label, areas = [], clip, checkbox = false } = {}) {
+  return {
     tagName: checkbox ? 'INPUT' : 'BUTTON', labels: label ? [label] : [], parentElement: clip,
-    getBoundingClientRect: () => ({ width, height, left, top }), getAttribute: () => '', textContent: 'Testziel', contains: () => false,
-    matches: () => checkbox, style: { opacity: '1' }, pseudo,
+    getBoundingClientRect: () => ({ width, height, left, top, right: left + width, bottom: top + height }), getAttribute: () => '', textContent: 'Testziel', contains: () => false,
+    matches: () => checkbox, style: { opacity: '1', position: 'static' }, areas, querySelectorAll: () => [],
   };
-  return target;
 }
-function smallTargets(elements, hitTest = () => elements[0]) {
+const inRect = (rect, x, y) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+function smallTargets(elements, hitTest) {
+  const all = elements.flatMap(target => [target, ...(target.labels || [])]);
+  const defaultHit = (x, y) => all.find(target => [target.getBoundingClientRect(), ...target.areas.map(a => ({ ...a, right: a.left + a.width, bottom: a.top + a.height }))].some(rect => inRect(rect, x, y))) || null;
   return JSON.parse(JSON.stringify(vm.runInNewContext(`(${collectSmallTouchTargets.toString()})()`, {
-    document: { querySelectorAll: () => elements, documentElement: { clientWidth: 390, clientHeight: 844 }, elementFromPoint: hitTest },
-    getComputedStyle: (target, pseudo) => pseudo ? target.pseudo || { content: 'none' } : { display: 'block', visibility: 'visible', opacity: '1', ...target.style },
+    document: { querySelectorAll: () => elements, documentElement: { clientWidth: 390, clientHeight: 844 }, elementFromPoint: hitTest || defaultHit },
+    getComputedStyle: target => ({ display: 'block', visibility: 'visible', opacity: '1', position: 'static', pointerEvents: 'auto', ...target.style }),
   })));
 }
 
@@ -114,24 +118,39 @@ test('Labelnamen funktionieren mit einer iterierbaren DOM-NodeList ohne Array.ma
   const target = element({ checkbox: true });
   target.labels = { length: 1, 0: label, *[Symbol.iterator]() { yield label; } };
   assert.equal(target.labels.map, undefined);
-  const result = smallTargets([target]);
+  const result = smallTargets([target], (x, y) => inRect(target.getBoundingClientRect(), x, y) ? target : null);
   assert.equal(result.length, 1);
   assert.equal(result[0].name, 'Zugeordnetes Label');
 });
 
-test('44-px-Pseudotrefferfläche zählt; dekorative oder abgeschnittene Fläche zählt nicht', () => {
-  const pseudo = { content: '""', position: 'absolute', width: '44px', height: '44px', pointerEvents: 'auto' };
-  assert.deepEqual(smallTargets([element({ width: 36, height: 36, pseudo })]), []);
-  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo: { ...pseudo, pointerEvents: 'none' } })]).length, 1);
-  const clip = element({ width: 36, height: 36 }); clip.style.overflowX = 'hidden';
-  assert.equal(smallTargets([element({ width: 36, height: 36, pseudo, clip })]).length, 1);
-  assert.equal(smallTargets([element({ width: 100, height: 20, pseudo: { ...pseudo, width: '10px', height: '100px' } })]).length, 1);
+test('Vom Browser gelieferte 44x44-Trefferflaeche zaehlt, ohne sie bleibt 36x36 eine Meldung', () => {
+  assert.deepEqual(smallTargets([element({ width: 36, height: 36, areas: [{ left: 96, top: 96, width: 44, height: 44 }] })]), []);
+  const r = smallTargets([element({ width: 36, height: 36 })]);
+  assert.deepEqual([r.length, r[0].width, r[0].height], [1, 36, 36]);
 });
 
-test('Verschobenes oder verdecktes 44-px-Pseudoelement wird nicht als bedienbare Fläche ausgegeben', () => {
-  const pseudo = { content: '""', position: 'absolute', width: '44px', height: '44px', pointerEvents: 'auto' };
-  const target = element({ width: 36, height: 36, pseudo });
-  assert.equal(smallTargets([target], (x, y) => x >= 100 && x < 136 && y >= 100 && y < 136 ? target : null).length, 1, 'verschobene Erweiterung trifft nicht rund um den Knopf');
-  assert.equal(smallTargets([target], () => element({ width: 44, height: 44 })).length, 1, 'anderes Element verdeckt die Trefferfläche');
-  assert.equal(smallTargets([element({ width: 36, height: 36, top: 900, pseudo })]).length, 1, 'außerhalb Viewport ist die Erweiterung nicht belegt');
+test('Kreuzflaeche und schmale Streifen ergeben keine 40x40-Flaeche', () => {
+  const kreuz = element({ width: 100, height: 20, areas: [{ left: 145, top: 60, width: 10, height: 100 }] });
+  const r = smallTargets([kreuz]);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].width, r[0].height], [100, 20]);
+});
+
+test('Verdeckte Haelfte oder ein anderes Element im Weg zaehlt nicht; nicht treffbar wird als 0x0 gemeldet', () => {
+  const target = element({ width: 44, height: 44 });
+  const other = element({ width: 400, height: 400 });
+  const r = smallTargets([target], (x, y) => inRect(target.getBoundingClientRect(), x, y) && y < 120 ? target : other);
+  assert.deepEqual([r.length, r[0].height], [1, 20]);
+  const draussen = smallTargets([element({ width: 16, height: 16, top: 900 })]);
+  assert.deepEqual([draussen.length, draussen[0].width, draussen[0].height], [1, 0, 0], 'nicht treffbar: als 0x0 gemeldet, nie still uebersprungen');
+});
+
+test('Unsichtbare Ziele (Größe 0, display none, geschlossenes details) werden übersprungen', () => {
+  assert.deepEqual(smallTargets([element({ width: 100, height: 0 })]), []);
+  const weg = element({ width: 16, height: 16 }); weg.style.display = 'none';
+  assert.deepEqual(smallTargets([weg]), []);
+  const inhalt = element({ width: 100, height: 20 }); inhalt.parentElement = { tagName: 'DETAILS', open: false, parentElement: null };
+  assert.deepEqual(smallTargets([inhalt]), []);
+  const summary = element({ width: 100, height: 20 }); summary.tagName = 'SUMMARY'; summary.parentElement = { tagName: 'DETAILS', open: false, parentElement: null };
+  assert.equal(smallTargets([summary]).length, 1, 'das eigene summary eines geschlossenen details bleibt bedienbar und wird gemessen');
 });

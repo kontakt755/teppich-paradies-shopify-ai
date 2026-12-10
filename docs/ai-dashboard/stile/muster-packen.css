@@ -230,3 +230,11 @@
 /* "Trotzdem zeigen" als Knopf: als kleiner grauer Link wurde der Weg zu fertigen Bestellungen uebersehen (26.11.). */
 p.mp-fertig { font-size: 1rem; color: var(--text); }
 #main p.mp-fertig a { display: table; margin: 8px 0 0; padding: 9px 16px; border: 1px solid var(--accent); border-radius: 10px; font-weight: 600; color: var(--accent); text-decoration: none; }
+/* Sammelleiste (09.12.2026): fertig eingelegte Umschlaege gemeinsam drucken und als verschickt bestaetigen. */
+.mp-sammel { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+.mp-sammel .mp-titel { margin: 0 0 4px; }
+.mp-sammel > p { margin: 0 0 8px; }
+.mp-sammelliste { list-style: none; margin: 0 0 10px; padding: 0; }
+.mp-sammelliste li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.mp-sammelliste label { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600; }
+.mp-marke { display: block; overflow-wrap: anywhere; }

@@ -298,7 +298,9 @@ test('Ansicht: ein Kunde ohne Nummer bringt die zweite Spalte zurueck; Spaeter u
   assert.match(html, /<div class="anruf-spalten">/);
   assert.match(html, /Keine Telefonnummer: per E-Mail <span class="muted small">1<\/span>/);
   assert.doesNotMatch(html, /anruf-raster/, 'zwei Spalten nebeneinander, kein Raster in der Spalte');
-  assert.ok(html.indexOf('Warum gekauft wird oder nicht') < html.indexOf('Später nochmal'));
+  // Seit 08.12.2026: Tagesliste oben, Spaeter/Abgeschlossen darunter, die Auswertung danach.
+  assert.ok(html.indexOf('fragen-tag') < html.indexOf('Später nochmal'));
+  assert.ok(html.indexOf('Später nochmal') < html.indexOf('Warum gekauft wird oder nicht'));
   // Nur Kunden ohne Nummer: die E-Mail-Spalte steht allein und volle Breite, keine leere Telefonspalte.
   const nurOhne = anrufAnsicht({ ...musterAnrufliste([ohne], {}, { jetzt: JETZT, nurMitWunsch: false }), verfuegbar: true, gruende: [] });
   assert.doesNotMatch(nurOhne, /Telefonnummer vorhanden/);
@@ -320,16 +322,16 @@ test('Ansicht: nur Kunden ohne Freigabe (Anruf nur mit Rueckrufwunsch) - der Tit
   assert.match(anrufAnsicht(mitWunsch), /Telefonnummer vorhanden: anrufen <span class="muted small">2<\/span>/);
 });
 
-test('w-284: Nachfrage-Mails stehen ganz oben im Reiter, die Karte nur mit mn=1 und eingebettet', () => {
+test('w-284: Nachfrage-Mails stehen seit 08.12.2026 ganz unten im Reiter, die Karte nur mit mn=1 und eingebettet', () => {
   const m = { ...musterAnrufliste([zeile(1)], {}, { jetzt: JETZT, nurMitWunsch: false }), verfuegbar: true, gruende: [] };
   const zu = anrufAnsicht(m);
   assert.match(zu, /data-auf="false">Automatische Nachfrage-Mails/);
   assert.doesNotMatch(zu, /nm-karte/);
-  assert.ok(zu.indexOf('nm-zeile') < zu.indexOf('anruf-regel'), 'vor der Anrufliste');
+  assert.ok(zu.indexOf('nm-zeile') > zu.indexOf('Warum gekauft wird oder nicht'), 'nach der Tagesliste und der Auswertung');
   const auf = anrufAnsicht(m, 'tab=anrufe&mn=1');
   assert.match(auf, /data-auf="true"/);
   assert.match(auf, /<section class="nm-karte" data-eingebettet="true">/);
-  assert.ok(auf.indexOf('nm-karte') < auf.indexOf('anruf-zeile'));
+  assert.ok(auf.indexOf('nm-karte') > auf.indexOf('fragen-tag'));
   // Auch wenn die Anrufliste fehlt oder laedt, bleibt der Stand der Mails sichtbar.
   assert.match(anrufAnsicht({ verfuegbar: false, hinweis: 'Test' }), /Automatische Nachfrage-Mails/);
 });

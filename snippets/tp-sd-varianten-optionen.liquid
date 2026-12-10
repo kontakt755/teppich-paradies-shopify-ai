@@ -1,0 +1,81 @@
+{% doc %}
+  JSON-Teile fuer die Variantenoptionen im Produkt-JSON-LD
+  (snippets/tp-product-structured-data). Ausgelagert, damit das Hauptsnippet
+  unter der Liquid-Komplexitaetsgrenze bleibt.
+
+  Optionen auf schema.org (Theme-Audit 2026-12-07, B5): Farbe bzw. Dekor ->
+  color; Masse und Gebinde -> size; alles andere (Ruecken, Qualitaet,
+  Einfassband ...) hat kein Google-Gegenstueck und steht als
+  additionalProperty an der Variante. "Title" ist Shopifys Einzelvariante.
+
+  Ohne variant: '"variesBy": [...],' fuer den ProductGroup-Knoten (oder nichts).
+  Mit variant: ',"color": …,"size": …,"additionalProperty": [...]' (oder nichts).
+
+  @param {product} product - Produkt
+  @param {variant} [variant] - Variante; leer = variesBy ausgeben
+{% enddoc %}
+{%- liquid
+  assign tp_vo_color = -1
+  assign tp_vo_size = ''
+  assign tp_vo_extra = ''
+  for tp_vo_option in product.options
+    case tp_vo_option
+      when 'Farbe'
+        assign tp_vo_color = forloop.index0
+      when 'Dekor'
+        if tp_vo_color < 0
+          assign tp_vo_color = forloop.index0
+        endif
+      when 'Größe', 'Breite', 'Länge', 'Ausführung', 'Gebinde', 'Stärke', 'Stangendurchmesser'
+        assign tp_vo_size = tp_vo_size | append: forloop.index0 | append: ','
+      when 'Title'
+        continue
+      else
+        assign tp_vo_extra = tp_vo_extra | append: forloop.index0 | append: ','
+    endcase
+  endfor
+  assign tp_vo_size = tp_vo_size | split: ','
+  assign tp_vo_extra = tp_vo_extra | split: ','
+
+  if variant == blank
+    if tp_vo_color >= 0 and tp_vo_size.size > 0
+      echo '"variesBy": ["https://schema.org/color", "https://schema.org/size"],'
+    elsif tp_vo_color >= 0
+      echo '"variesBy": ["https://schema.org/color"],'
+    elsif tp_vo_size.size > 0
+      echo '"variesBy": ["https://schema.org/size"],'
+    endif
+  else
+    if tp_vo_color >= 0
+      echo ',"color": '
+      echo variant.options[tp_vo_color] | json
+    endif
+    if tp_vo_size.size > 0
+      assign tp_vo_wert = ''
+      for tp_vo_i in tp_vo_size
+        assign tp_vo_n = tp_vo_i | plus: 0
+        if tp_vo_wert != ''
+          assign tp_vo_wert = tp_vo_wert | append: ', '
+        endif
+        assign tp_vo_wert = tp_vo_wert | append: variant.options[tp_vo_n]
+      endfor
+      echo ',"size": '
+      echo tp_vo_wert | json
+    endif
+    if tp_vo_extra.size > 0
+      echo ',"additionalProperty": ['
+      for tp_vo_i in tp_vo_extra
+        assign tp_vo_n = tp_vo_i | plus: 0
+        echo '{"@type": "PropertyValue", "name": '
+        echo product.options[tp_vo_n] | json
+        echo ', "value": '
+        echo variant.options[tp_vo_n] | json
+        echo '}'
+        unless forloop.last
+          echo ','
+        endunless
+      endfor
+      echo ']'
+    endif
+  endif
+-%}

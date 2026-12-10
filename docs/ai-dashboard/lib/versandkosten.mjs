@@ -1,4 +1,13 @@
 /** Interner Kostenvergleich. Vertragssaetze kommen ausschliesslich aus privater Konfiguration. */
+/**
+ * Regel des Inhabers (10.12.2026): ab 205 cm kuerzester Seite (= Rollenlaenge, gerollt wird immer auf die kurze Seite)
+ * geht die Ware mit GEL, alles darunter mit GLS. Ein Packstueck ist die kurze Seite plus ROLLEN_ZUGABE_CM Verpackung;
+ * GLS_LAENGE_MAX_CM ist damit die laengste Rolle, die noch mit GLS geht. Eine Quelle fuer Tarifrechner, Versand-
+ * Vorbereitung, GEL-Vorbereitung und Kettler-Dialog.
+ */
+export const GEL_AB_KURZE_SEITE_CM = 205;
+export const ROLLEN_ZUGABE_CM = 2;
+export const GLS_LAENGE_MAX_CM = GEL_AB_KURZE_SEITE_CM + ROLLEN_ZUGABE_CM - 1;
 export const BETRAGSZEILEN = {
   22: 'Grundfracht', 23: 'Nicht sorterfähig', 24: 'Überlänge', 25: 'Großpaket', 26: 'XXL',
   27: 'Privatadresse', 28: 'Avis', 29: 'Maut', 30: 'Gebietszuschlag', 31: 'Metropole', 32: 'Insel',
@@ -133,7 +142,7 @@ export function berechneVersand(eingabe, tarif, anpassung = {}) {
     g[50]=ja(41)?sum(Object.entries(g).filter(([k])=>Number(k)>=22&&Number(k)<=43).map(([,v])=>v)):0;
     g[51]=n(43);e[51]=n(44);
     const problem=(liste,cond,text)=>{if(cond)liste.push(text);};
-    problem(gr,l>200||w>80||h>60||l+2*w+2*h>300||kg>40,'GLS-Maß-/Gewichtsgrenze überschritten.');
+    problem(gr,l>GLS_LAENGE_MAX_CM||w>80||h>60||l+2*w+2*h>300||kg>40,'GLS-Maß-/Gewichtsgrenze überschritten.');
     problem(gr,palette,'Palette: kein GLS-Pakettarif.');problem(gr,wert/anz>5000,'Warenwert über 5.000 € je Paket.');
     problem(gr,datum<r('GLS gültig von')||datum>r('GLS gültig bis'),'GLS-Dieselwert passt nicht zum Versanddatum.');
     problem(gr,gebiet==='Sonstige Insel'&&!Number.isFinite(n(50)),'Bestätigter GLS-Inselpreis fehlt.');

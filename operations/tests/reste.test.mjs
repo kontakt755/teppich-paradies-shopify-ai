@@ -49,6 +49,8 @@ test('kennwoerter, farbnummerNorm, herstellerPasst', () => {
   assert.equal(farbnummerNorm('033'), '33');
   assert.equal(farbnummerNorm('FB 31'), '31');
   assert.equal(farbnummerNorm('2F84'), '2F84');
+  assert.notEqual(farbnummerNorm('A80'), farbnummerNorm('B80'), 'Buchstabe vor der Zahl gehoert zur Farbe (Issue 2776)');
+  assert.equal(farbnummerNorm('Nr. 31'), '31');
   assert.equal(farbnummerNorm('–'), null);
   assert.equal(herstellerPasst('Xantos Yarns', 'Xantos Yarns Europe NV (B-Testdorf)'), true);
   assert.equal(herstellerPasst('XY', 'Xantos Yarns Europe NV (B-Testdorf)'), true, 'Kuerzel = Anfangsbuchstaben');

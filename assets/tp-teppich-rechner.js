@@ -382,6 +382,24 @@
       fehler.hidden = !text;
     }
 
+    // Fehler am Feld: das Massepaar mit dem Fehler markieren, auf die Fehlerzeile
+    // verweisen und den Fokus dorthin setzen (Vorlage Einfass-Konfigurator).
+    var markiert = [];
+    function felderMarkieren(felder) {
+      markiert.forEach(function (f) {
+        f.removeAttribute('aria-invalid');
+        if (f.getAttribute('aria-describedby') === fehler.id) f.removeAttribute('aria-describedby');
+      });
+      markiert = (felder || []).filter(Boolean);
+      if (!markiert.length) return;
+      if (!fehler.id) fehler.id = 'tp-rechner-fehler-' + Math.random().toString(36).slice(2, 8);
+      markiert.forEach(function (f) {
+        f.setAttribute('aria-invalid', 'true');
+        if (!f.getAttribute('aria-describedby')) f.setAttribute('aria-describedby', fehler.id);
+      });
+      markiert[0].focus();
+    }
+
     function ergebnisVerbergen() {
       lauf++;
       aktuell = null;
@@ -487,7 +505,7 @@
     // Alle Masse lesen: erstes Mass wie bisher, weitere nur, wenn eine Seite ausgefuellt ist.
     function masseLesen() {
       var erstes = massPruefen(inW, inL);
-      if (erstes.fehler) return { fehler: erstes.fehler };
+      if (erstes.fehler) return { fehler: erstes.fehler, felder: [inW, inL] };
       var masse = [{ w: erstes.w, l: erstes.l }];
       var hinweise = erstes.hinweis ? [erstes.hinweis] : [];
       var dezimal = erstes.dezimal;
@@ -497,7 +515,7 @@
         var zl = zeilen[i].querySelector('[data-tp-zusatz-laenge]');
         if (!String(zb.value || '').trim() && !String(zl.value || '').trim()) continue;
         var m = massPruefen(zb, zl);
-        if (m.fehler) return { fehler: 'Maß ' + (i + 2) + ': ' + m.fehler };
+        if (m.fehler) return { fehler: 'Maß ' + (i + 2) + ': ' + m.fehler, felder: [zb, zl] };
         if (m.dezimal) { zb.value = String(m.w); zl.value = String(m.l); }
         if (m.hinweis) hinweise.push(m.hinweis);
         masse.push({ w: m.w, l: m.l });
@@ -666,6 +684,7 @@
       e.preventDefault();
       var gelesen = masseLesen();
       fehlerZeigen(gelesen.fehler);
+      felderMarkieren(gelesen.fehler ? gelesen.felder : null);
       if (gelesen.fehler) {
         // Das alte Ergebnis nicht neben der Fehlermeldung stehen lassen: es nannte
         // weiter das vorige Mass (Rundgang 2026-10-26). Das Raster kommt zurueck.

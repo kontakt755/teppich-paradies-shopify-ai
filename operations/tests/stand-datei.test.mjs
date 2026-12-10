@@ -450,9 +450,14 @@ test('Vault: fremde STAND.md bleibt, STAND_BETRIEB.md entsteht; fehlende Ziele w
 
   const v = umgebung({ TP_STAND_VAULT_DATEI: '/nicht/vorhanden/STAND.md', TP_STAND_WERKBANK_DATEI: 'aus' });
   const r2 = await lauf(v);
-  assert.equal(r2.code, 0);
+  // Kein Ziel erreicht und ein Ordner fehlt: kein stilles "ok" (Issue 2776).
+  assert.equal(r2.code, 1);
   assert.match(r2.ausgabe.join('\n'), /Vault: Ordner fehlt, übersprungen; Werkbank: abgeschaltet/);
+  assert.equal(liesStatus(v.privat, 'stand-datei').ok, false);
   assert.deepEqual(r2.gitAufrufe, []);
+  // Ein erreichtes Ziel genuegt: Vault da, Werkbank abgeschaltet.
+  const w = umgebung({ TP_STAND_WERKBANK_DATEI: 'aus' });
+  assert.equal((await lauf(w)).code, 0);
 });
 
 test('Werkbank: fremde STAND.md wird nicht ueberschrieben und nicht committet', async () => {

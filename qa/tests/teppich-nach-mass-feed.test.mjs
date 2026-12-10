@@ -331,3 +331,18 @@ test('Google-Zeile des Teppichfeeds haengt zwei Spalten an; leer ohne Wochenanga
 test('Katalogabfrage liest das Lieferzeitfeld und gibt es an jede Zeile weiter', async () => {
   assert.match(PRODUKTE_QUERY, /lieferzeit: metafield\(namespace: "service", key: "lieferzeit"\) \{ value \}/);
 });
+
+test('nur runde Formen: Produkt bleibt bewusst draussen, kein Fehler, zaehlt nicht als erwartete Variante (#2929)', async () => {
+  const rund = seiteAuswerten(html(jsonLd([]), { ...ek(), formen: ['rund'] }));
+  const r = await feedErzeugen([produkt()], { laden: async () => rund });
+  assert.equal(r.zeilen.length, 0);
+  assert.equal(r.pruefung.ausgelassen.length, 0);
+  assert.equal(r.pruefung.varianten, 0);
+  assert.equal(r.pruefung.ok, true);
+  assert.deepEqual(r.pruefung.ohneRechteck, [{ handle: 'rivena-teppich-nach-mass', varianten: 2 }]);
+  // Rechteck dabei (auch nicht an erster Stelle): weiter strenge Pruefung
+  const gemischt = seiteAuswerten(html(jsonLd([]), { ...ek(), formen: ['rund', 'rechteck'] }));
+  const r2 = await feedErzeugen([produkt()], { laden: async () => gemischt });
+  assert.equal(r2.pruefung.ok, false);
+  assert.ok(r2.pruefung.ausgelassen.length > 0);
+});

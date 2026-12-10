@@ -25,6 +25,20 @@ test('haengeWahlAn: nur anhaengen, wer/wann, unbekannte Werte abgelehnt', () => 
   assert.deepEqual(leseEreignisse(path.join(tmp(), 'fehlt.json')), []);
 });
 
+test('haengeWahlAn: kaputte Datei wird nicht still ueberschrieben, unbekannte Eintraege bleiben erhalten', () => {
+  const file = musterherkunftPfad(tmp());
+  const kaputt = '{"version":1,"ereignisse":[{"orderId":"O1","herkunft":"eigen_vorbei"';
+  fs.writeFileSync(file, kaputt);
+  assert.throws(() => haengeWahlAn(file, { orderId: 'O2', herkunft: 'lieferant', actor: 'Mitarbeiter 1' }), MusterherkunftFehler);
+  assert.equal(fs.readFileSync(file, 'utf8'), kaputt, 'die bisherigen Wahlen bleiben fuer die Reparatur stehen');
+
+  // Ein Wert, den erst eine neuere Version kennt, geht beim Anhaengen nicht verloren.
+  const file2 = musterherkunftPfad(tmp());
+  fs.writeFileSync(file2, JSON.stringify({ version: 1, ereignisse: [{ orderId: 'O1', herkunft: 'kuenftiger_wert', am: '2026-01-01T00:00:00Z' }] }));
+  haengeWahlAn(file2, { orderId: 'O2', herkunft: 'lieferant', actor: 'Mitarbeiter 1' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file2, 'utf8')).ereignisse.map(e => e.herkunft), ['kuenftiger_wert', 'lieferant']);
+});
+
 test('wirksameWahl: Position ueberstimmt Bestellung, spaetere Bestellungs-Wahl ueberstimmt alles davor', () => {
   const w1 = wirksameWahl([
     { orderId: 'O1', lineItemId: null, herkunft: 'eigen_vorbei', am: '2026-01-01' },

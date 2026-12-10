@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const src = readFileSync(path.join(root, 'snippets', 'meta-tags.liquid'), 'utf8');
 
 const markeZeile = src.match(/assign tp_marke = [^\n]+/)[0];
-const titelBlock = src.match(/^<title>[\s\S]*?^<\/title>/m)[0];
+const titelBlock = src.match(/^{%- capture tp_seitentitel -%}[\s\S]*?<\/title>/m)[0];
 const beschreibungBlock = src.match(/{% if tp_beschreibung != blank %}[\s\S]*{% endif %}/)[0];
 // Aufbau von tp_beschreibung (Theme-Audit 2026-11-09): eigener Text statt
 // Shopifys zusammengeklebter 320-Zeichen-Vorgabe, Kuerzung an der Wortgrenze.
@@ -85,6 +85,34 @@ test('Ungefilterte Kollektion bleibt indexierbar, Angebotskollektion bleibt noin
     assert.deepEqual(await robots({ request, collection: { handle: 'parkett' }, current_tags }), []);
   }
   assert.deepEqual(await robots({ request, collection: { handle: 'angebote-teppichboden' } }), ['noindex,follow']);
+});
+
+// Theme-Audit 2026-12-07, B8: /collections/vendors?q= und /collections/types?q=
+// erzeugt Shopify selbst; sie waren indexierbar.
+test('Shopify-Sammelseiten vendors/types: noindex,follow, normale Kollektion nicht', async () => {
+  const request = (p) => ({ page_type: 'collection', path: p });
+  for (const handle of ['vendors', 'types']) {
+    assert.deepEqual(await robots({ request: request(`/collections/${handle}`), collection: { handle } }), ['noindex,follow']);
+    // Handle nicht gesetzt: der Pfad allein reicht
+    assert.deepEqual(await robots({ request: request(`/collections/${handle}`), collection: {} }), ['noindex,follow']);
+  }
+  assert.deepEqual(await robots({ request: request('/collections/vendors'), collection: { handle: 'vendors' }, current_tags: ['x'] }), ['noindex,follow']);
+  assert.deepEqual(await robots({ request: request('/collections/teppichboden'), collection: { handle: 'teppichboden' } }), []);
+  assert.deepEqual(await robots({ request: request('/collections/vendors-teppich'), collection: { handle: 'vendors-teppich' } }), []);
+});
+
+// SEO-Bericht 2026-12-07: live stand "… von der Rolle⏎ – Teppich Paradies".
+test('<title> in einer Zeile, ohne Umbruch und doppelte Leerzeichen', async () => {
+  const roh = (page_title) => engine.parseAndRender(
+    `{%- liquid\n  ${markeZeile}\n-%}${titelBlock}`,
+    { shop, current_page: 1, request: { page_type: 'collection' }, page_title },
+  );
+  assert.equal((await roh('Linoleumboden kaufen – von der Rolle\n')).trim(),
+    '<title>Linoleumboden kaufen – von der Rolle &ndash; Teppich Paradies</title>');
+  // Seit 2026-12-10 (Theme-Audit B4): mit Marke ueber 60 Zeichen -> ohne Marke.
+  assert.equal((await roh('Linoleumboden kaufen – Linoleum von der Rolle\n')).trim(),
+    '<title>Linoleumboden kaufen – Linoleum von der Rolle</title>');
+  assert.equal((await roh('Kork  Boden')).trim(), '<title>Kork Boden &ndash; Teppich Paradies</title>');
 });
 
 test('Erste Seite bleibt unveraendert', async () => {

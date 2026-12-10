@@ -24,6 +24,8 @@ const engine = new Liquid({
     'tp-aktion-aktiv': ohneDoc('snippets/tp-aktion-aktiv.liquid'),
     'tp-rabatt-sichtbar': ohneDoc('snippets/tp-rabatt-sichtbar.liquid'),
     'tp-aktion-laufend': ohneDoc('snippets/tp-aktion-laufend.liquid'),
+    'tp-aktion-service': ohneDoc('snippets/tp-aktion-service.liquid'),
+    'tp-aktion-service-satz': ohneDoc('snippets/tp-aktion-service-satz.liquid'),
     'tp-teppich-ab-preis': ohneDoc('snippets/tp-teppich-ab-preis.liquid'),
     'tp-teppich-qualitaet': ohneDoc('snippets/tp-teppich-qualitaet.liquid'),
     'tp-teppich-max-breite': ohneDoc('snippets/tp-teppich-max-breite.liquid'),

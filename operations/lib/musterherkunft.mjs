@@ -84,7 +84,16 @@ export function haengeWahlAn(file, { orderId, lineItemId = null, herkunft, actor
   const ereignis = { orderId: id, lineItemId: lineItemId ? String(lineItemId) : null, herkunft, am: jetzt.toISOString(), von: String(actor) };
   if (notiz && clip(notiz, 500)) ereignis.notiz = clip(notiz, 500);
   if (lagerId && clip(lagerId, 60)) ereignis.lagerId = clip(lagerId, 60);
-  const alle = leseEreignisse(file);
+  // Roh lesen, nicht ueber leseEreignisse: das filtert unbekannte Werte und macht aus einer kaputten Datei
+  // eine leere - beides waere beim Zurueckschreiben still verloren.
+  let alle = [];
+  try {
+    const roh = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(roh?.ereignisse)) throw new Error('ohne Ereignisliste');
+    alle = roh.ereignisse;
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw new MusterherkunftFehler(`Musterherkunft-Datei unlesbar (${String(e?.message || e).slice(0, 80)}) – nichts geändert, Datei bitte prüfen.`);
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ version: 1, ereignisse: [...alle, ereignis] }, null, 2));

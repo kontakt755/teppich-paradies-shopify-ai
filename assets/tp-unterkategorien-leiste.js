@@ -1,98 +1,105 @@
 /**
- * Wisch-Hinweis fuer die Unterkategorien-Leiste.
+ * Aufklappbare Auswahlen (Benutzer 2026-12-10: nichts darf nur per Wischen
+ * gehen, Seiten kurz und uebersichtlich halten).
  *
- * Setzt data-mehr-links / data-mehr-rechts am nav, sobald links oder rechts
- * noch Pillen ausserhalb des sichtbaren Bereichs stehen. CSS haengt daran den
- * Randverlauf und den Pfeil. Steht alles nebeneinander - der Normalfall auf
- * dem Desktop und bei zwei, drei Unterkategorien -, bleibt beides weg: ein
- * Pfeil, der nirgendwohin fuehrt, ist schlechter als keiner.
- *
- * Bewusst ohne ResizeObserver-Polyfill und ohne Abhaengigkeit: die Leiste
- * liegt im ersten Bildschirm, das Skript laeuft per defer.
+ * 1. [data-tp-uk-dd] - <details>-Auswahl auf allen Breiten (Unterkategorien,
+ *    Kategorien im Kopf). Klappt ohne JavaScript; hier nur: Klick daneben und
+ *    Escape schliessen, Escape gibt den Fokus an den Knopf zurueck.
+ * 2. [data-tp-mdd] - Handy-Dropdown (Preisklassen, Filter "Unsere Arbeit"):
+ *    am Handy zugeklappt hinter einem Knopf, am PC offen (CSS in
+ *    assets/tp-dropdown.css). Ohne JavaScript bleibt die Liste offen.
+ *    Der Knopf zeigt die aktuelle Wahl (aria-current / aria-pressed).
  */
 (function () {
   'use strict';
 
-  // Toleranz gegen halbe Pixel: Ein Zoomfaktor oder eine krumme
-  // Geraetepixeldichte laesst scrollWidth und clientWidth um Bruchteile
-  // auseinanderliegen, obwohl nichts zu scrollen ist. Ohne die Toleranz
-  // stuende der Pfeil dauerhaft an einer vollstaendig sichtbaren Leiste.
-  var RAND = 2;
+  if (window.tpUkDropdown) return;
+  window.tpUkDropdown = true;
 
-  function zustand(nav) {
-    var liste = nav.querySelector('.tp-uk__list');
-    if (!liste) return;
-
-    var maxScroll = liste.scrollWidth - liste.clientWidth;
-    var scrollbar = maxScroll > RAND;
-    var links = scrollbar && liste.scrollLeft > RAND;
-    var rechts = scrollbar && liste.scrollLeft < maxScroll - RAND;
-
-    nav.setAttribute('data-mehr-links', links ? 'true' : 'false');
-    nav.setAttribute('data-mehr-rechts', rechts ? 'true' : 'false');
+  function name(el) {
+    var n = el.querySelector('[data-tp-mdd-name]');
+    if (n) return n.textContent.trim();
+    for (var i = 0; i < el.childNodes.length; i++) {
+      var k = el.childNodes[i];
+      if (k.nodeType === 3 && k.nodeValue.trim()) return k.nodeValue.trim();
+    }
+    // Kachel ohne eigenen Text (Preisklassen): erstes Kind ist der Name.
+    return el.firstElementChild ? el.firstElementChild.textContent.trim() : el.textContent.trim();
   }
 
-  function init(nav) {
-    if (nav.hasAttribute('data-tp-uk-bereit')) return;
-    nav.setAttribute('data-tp-uk-bereit', '1');
+  function wertSetzen(mdd) {
+    var feld = mdd.querySelector('[data-tp-mdd-wert]');
+    if (!feld) return;
+    var aktiv = mdd.querySelector('.tp-mdd__inhalt [aria-current="true"], .tp-mdd__inhalt [aria-current="page"], .tp-mdd__inhalt [aria-pressed="true"]');
+    feld.textContent = aktiv ? name(aktiv) : feld.getAttribute('data-tp-mdd-wert');
+  }
 
-    var liste = nav.querySelector('.tp-uk__list');
-    if (!liste) return;
+  function setzeOffen(mdd, offen) {
+    mdd.classList.toggle('is-offen', offen);
+    var knopf = mdd.querySelector('[data-tp-mdd-knopf]');
+    if (knopf) knopf.setAttribute('aria-expanded', offen ? 'true' : 'false');
+  }
 
-    zustand(nav);
-    liste.addEventListener('scroll', function () { zustand(nav); }, { passive: true });
+  function knopfSichtbar(mdd) {
+    var knopf = mdd.querySelector('[data-tp-mdd-knopf]');
+    return !!(knopf && knopf.offsetParent !== null);
+  }
 
-    if (typeof ResizeObserver === 'function') {
-      // Beobachtet wird die Liste selbst, nicht window: die Leiste steckt in
-      // hero_split auch in einer Spalte, die sich ohne Fensterwechsel aendert.
-      new ResizeObserver(function () { zustand(nav); }).observe(liste);
-    } else {
-      window.addEventListener('resize', function () { zustand(nav); });
-    }
-
-    var weiter = nav.querySelector('[data-tp-uk-weiter]');
-    if (weiter) {
-      weiter.addEventListener('click', function () {
-        // Knapp eine Bildschirmbreite weiter, damit die angeschnittene Pille
-        // am Rand nicht uebersprungen wird.
-        var schritt = Math.max(liste.clientWidth - 64, 120);
-
-        // Auf das verbleibende Stueck begrenzen - ein Ziel hinter dem Ende
-        // braucht niemand.
-        var maxScroll = liste.scrollWidth - liste.clientWidth;
-        var ziel = Math.min(liste.scrollLeft + schritt, maxScroll);
-
-        // Bewusst ohne behavior: 'smooth'. Auf diesem Container (scroll-snap-type
-        // x mit scroll-snap-align: start je Pille) macht Chromium jede
-        // programmatische sanfte Bewegung rueckgaengig: die Snap-Neuausrichtung
-        // zieht den Container waehrend der Animation auf den Ausgangspunkt
-        // zurueck. Am 2026-09-15 auf dem Tablet-Viewport gemessen - scrollTo und
-        // scrollBy mit 'smooth' landeten beide wieder bei 0, mit 'auto' sauber
-        // am Ziel. Ein Pfeil, der nichts tut, ist schlechter als einer, der
-        // hart springt; durch das Snapping landet der Sprung ohnehin genau auf
-        // einer Pillenkante und sieht dadurch gewollt aus.
-        liste.scrollTo({ left: ziel, behavior: 'auto' });
-
-        // Zustand sofort selbst nachziehen, statt auf das scroll-Ereignis zu
-        // warten. Beim Wischen liefert es der Browser, nach einem
-        // programmatischen Sprung aber nicht verlaesslich - in der Messung vom
-        // 2026-09-15 kam es gar nicht an, und Pfeil und Randverlauf blieben
-        // stehen, obwohl die Leiste schon am Ende war.
-        zustand(nav);
-      });
-    }
+  function initMdd(mdd) {
+    if (mdd.hasAttribute('data-tp-mdd-bereit')) return;
+    mdd.setAttribute('data-tp-mdd-bereit', '1');
+    mdd.classList.add('tp-mdd--js');
+    wertSetzen(mdd);
   }
 
   function alle() {
-    document.querySelectorAll('[data-tp-uk]').forEach(init);
+    document.querySelectorAll('[data-tp-mdd]').forEach(initMdd);
   }
+
+  document.addEventListener('click', function (e) {
+    // Handy-Dropdown: Knopf auf und zu
+    var knopf = e.target.closest && e.target.closest('[data-tp-mdd-knopf]');
+    if (knopf) {
+      var mdd = knopf.closest('[data-tp-mdd]');
+      setzeOffen(mdd, !mdd.classList.contains('is-offen'));
+      return;
+    }
+    // Auswahl in einem Handy-Dropdown: Wert nachziehen und schliessen
+    var wahl = e.target.closest && e.target.closest('[data-tp-mdd] .tp-mdd__inhalt a, [data-tp-mdd] .tp-mdd__inhalt button');
+    if (wahl) {
+      var box = wahl.closest('[data-tp-mdd]');
+      // Erst nach dem Klick-Handler der Seite lesen (der setzt aria-pressed).
+      setTimeout(function () {
+        wertSetzen(box);
+        if (knopfSichtbar(box)) setzeOffen(box, false);
+      }, 0);
+    }
+    document.querySelectorAll('[data-tp-uk-dd][open]').forEach(function (dd) {
+      if (!dd.contains(e.target)) dd.removeAttribute('open');
+    });
+    document.querySelectorAll('[data-tp-mdd].is-offen').forEach(function (mdd) {
+      if (!mdd.contains(e.target)) setzeOffen(mdd, false);
+    });
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('[data-tp-uk-dd][open]').forEach(function (dd) {
+      dd.removeAttribute('open');
+      var knopf = dd.querySelector('summary');
+      if (knopf && dd.contains(document.activeElement)) knopf.focus();
+    });
+    document.querySelectorAll('[data-tp-mdd].is-offen').forEach(function (mdd) {
+      setzeOffen(mdd, false);
+      var knopf = mdd.querySelector('[data-tp-mdd-knopf]');
+      if (knopf && mdd.contains(document.activeElement)) knopf.focus();
+    });
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', alle);
   } else {
     alle();
   }
-
-  // Der Theme-Editor baut Sections neu auf, ohne die Seite zu laden.
   document.addEventListener('shopify:section:load', alle);
 })();

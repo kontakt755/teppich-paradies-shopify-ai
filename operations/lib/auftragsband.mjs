@@ -243,10 +243,13 @@ export function suche(daten, begriff) {
   const orders = Array.isArray(daten) ? daten : (daten?.orders ?? []);
   const quellvarianten = Array.isArray(daten) ? [] : (daten?.quellvarianten ?? []);
   const ergebnis = [];
+  // Bestellungen, deren Karte nicht aufbereitet werden konnte: nicht still weglassen, sondern am Ergebnis nennen.
+  const nichtLesbar = [];
+  Object.defineProperty(ergebnis, 'nichtLesbar', { value: nichtLesbar, enumerable: false });
 
   for (const order of orders) {
     let karte;
-    try { karte = auftragskarte(order, { quellvarianten }); } catch { continue; }
+    try { karte = auftragskarte(order, { quellvarianten }); } catch { nichtLesbar.push(String(order?.name ?? order?.id ?? '?')); continue; }
     const treffer = [];
     const pruefe = (feldname, wert) => {
       if (leer(wert) || wert === UNGEKLAERT) return;

@@ -7,6 +7,20 @@
   Jeder Reiter nennt die Section-ID aus templates/index.json (z. B. product_list_fa6P9H).
 {%- endcomment -%}
 
+{%- comment -%}
+  Serverseitige Absicherung: Nennt jeder Reiter eine Kollektion und sind alle leer,
+  fehlt dem Abschnitt die Ware. Dann steht er schon im HTML ausgeblendet da (ohne
+  Skript, ohne Aufblitzen). Reiter ohne Kollektion oder der Theme-Editor lassen ihn stehen.
+{%- endcomment -%}
+{%- assign tp_tabs_alle_leer = true -%}
+{%- for block in section.blocks -%}
+  {%- assign tp_tabs_koll = block.settings.collection -%}
+  {%- if tp_tabs_koll == blank or tp_tabs_koll.products_count > 0 -%}{%- assign tp_tabs_alle_leer = false -%}{%- endif -%}
+{%- endfor -%}
+{%- if tp_tabs_alle_leer and section.blocks.size > 0 and request.design_mode == false -%}
+  <style>#shopify-section-{{ section.id }} { display: none; }</style>
+{%- endif -%}
+
 <div class="tp-tabs" id="tp-tabs-{{ section.id }}" data-tp-tabs>
   <div class="tp-s-wrap">
     <div class="tp-s-sec-head tp-tabs__head">
@@ -147,7 +161,8 @@
       "limit": 5,
       "settings": [
         { "type": "text", "id": "label", "label": "Beschriftung", "default": "Teppichboden" },
-        { "type": "text", "id": "section_id", "label": "Section-ID der Produktliste", "info": "Schluessel aus templates/index.json, z. B. product_list_fa6P9H" }
+        { "type": "text", "id": "section_id", "label": "Section-ID der Produktliste", "info": "Schluessel aus templates/index.json, z. B. product_list_fa6P9H" },
+        { "type": "collection", "id": "collection", "label": "Kollektion der Liste (optional)", "info": "Sind alle Reiter-Kollektionen leer, blendet das Theme den ganzen Abschnitt aus." }
       ]
     }
   ],

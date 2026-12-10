@@ -26,6 +26,8 @@ export const EIGENSCHAFTEN_FELDER = Object.freeze([
   { key: 'zimmer', label: 'zimmer', displayField: 'zimmer' },
   { key: 'aufbau', label: 'aufbau', displayField: 'name' },
   { key: 'gesamtstarke', label: 'gesamtstaerke', displayField: 'name' },
+  // Gesamtgewicht (Klartext "1403 g/m²"): Packhilfe und GEL-Vorbereitung rechnen damit das Rollengewicht.
+  { key: 'gesamtgewicht', label: 'gesamtgewicht', displayField: 'value' },
   // Nutzschicht und Format: fuer die Muster-Etiketten (Paketware), Klartext-Metafelder.
   { key: 'nutzschicht', label: 'nutzschicht', displayField: 'value' },
   { key: 'format_cm', label: 'format', displayField: 'value' },
@@ -36,6 +38,8 @@ export const EIGENSCHAFTEN_FELDER = Object.freeze([
   { key: 'marke', label: 'marke', displayField: 'name' },
   // Hoehenkategorie (Kurz-/Mittel-/Hochflor), Klartext-Metafeld; die eBay-Titel lesen sie.
   { key: 'florklasse', label: 'florklasse', displayField: 'value' },
+  // Gesamtgewicht je m² (Text "1403 g/m²"), Quelle Lieferantenseite: Packhilfe und GEL-Vorbereitung lesen es.
+  { key: 'gesamtgewicht', label: 'gesamtgewicht', displayField: 'value' },
 ]);
 
 // einkauf.* Varianten-Metafelder -> Schluessel im Einkaufsblock der Variante.
