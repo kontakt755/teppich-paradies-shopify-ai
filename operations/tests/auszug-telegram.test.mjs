@@ -39,7 +39,7 @@ function fakeTelegram(updates, dateien) {
   };
   const gesendet = [];
   const senden = async m => { gesendet.push(m); };
-  return { holen, senden, aufrufe, gesendet, telegram: { ok: true, token: TOKEN, chatId: CHAT } };
+  return { holen, senden, aufrufe, gesendet, telegram: { ok: true, token: TOKEN, chatId: CHAT }, jetzt: () => new Date('2026-12-09T10:00:00Z') };
 }
 
 const dokument = (update_id, file_id, file_name, chat = CHAT) => ({ update_id, message: { message_id: update_id * 10, chat: { id: Number(chat) }, document: { file_id, file_name, file_size: 100 } } });
