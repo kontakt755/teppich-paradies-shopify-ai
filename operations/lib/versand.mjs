@@ -316,6 +316,33 @@ export async function ergaenzeLinks(proxy, order, { sendungsnummer = null, versa
 }
 
 /**
+ * Sendungsnummer samt Verfolgungslink an einer schon gebuchten Sendung OHNE Nummer nachtragen
+ * (GEL-Abholung, operations/lib/gel-abholung.mjs). Nur wenn genau eine erfolgreiche Sendung der
+ * Bestellung keine Nummer traegt - sonst ist unklar, welche gemeint ist. Nie mit Kundenmail.
+ * @returns {Promise<{status: 'nachgetragen'|'schon-da'|'mehrdeutig'|'keine-sendung'|'fehler', meldung?: string}>}
+ */
+export async function trageSendungNach(proxy, { orderId, sendungsnummer, versanddienst, zeitlimitMs = ZEITLIMIT_MS } = {}) {
+  const norm = v => String(v ?? '').replace(/[\s-]+/g, '').toUpperCase();
+  const order = await lese(proxy, orderId, zeitlimitMs);
+  const liste = o => (Array.isArray(o?.fulfillments) ? o.fulfillments : knoten(o?.fulfillments));
+  const sendungen = liste(order).filter(f => f?.status === 'SUCCESS');
+  if (sendungen.some(f => (f.trackingInfo || []).some(t => norm(t.number) === norm(sendungsnummer)))) return { status: 'schon-da' };
+  const ohne = sendungen.filter(f => !(f.trackingInfo || []).some(t => t?.number));
+  if (!ohne.length) return { status: 'keine-sendung' };
+  if (ohne.length > 1) return { status: 'mehrdeutig' };
+  const url = trackingUrl(versanddienst, sendungsnummer, order.shippingAddress?.zip ?? null);
+  const trackingInfoInput = { number: sendungsnummer, company: versanddienst, ...(url ? { url } : {}) };
+  const r = await frage(proxy, LINK_MUTATION, { fulfillmentId: ohne[0].id, trackingInfoInput }, zeitlimitMs);
+  const u = r?.fulfillmentTrackingInfoUpdate;
+  const fehler = (u?.userErrors ?? []).map(e => e.message).join('; ');
+  if (fehler) return { status: 'fehler', meldung: fehler.slice(0, 200) };
+  // Gegenprobe: erneut lesen, userErrors: [] allein ist kein Beleg.
+  const danach = await lese(proxy, orderId, zeitlimitMs);
+  const da = liste(danach).some(f => f.id === ohne[0].id && (f.trackingInfo || []).some(t => norm(t.number) === norm(sendungsnummer)));
+  return da ? { status: 'nachgetragen' } : { status: 'fehler', meldung: 'Gegenprobe: Nummer steht nicht an der Sendung' };
+}
+
+/**
  * Bucht den Versand der Positionen in Shopify. Wirft VersandFehler, wenn sicher nichts
  * gebucht wurde (oder der Ausgang unklar ist, grund "unklar"); sonst ein Ergebnis.
  *
