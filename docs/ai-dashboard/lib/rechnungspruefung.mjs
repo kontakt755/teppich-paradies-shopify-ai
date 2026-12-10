@@ -25,6 +25,7 @@ export function abweichungText(a, { mitBetraegen = false } = {}) {
   const p = `„${a.position}“`;
   const plus = mitBetraegen && a.differenz > 0 ? ` – ${eur(a.differenz)} mehr` : '';
   if (a.art === 'preis') return mitBetraegen ? `${p}: ${eur(a.ab)} laut AB, ${eur(a.rechnung)} auf der Rechnung (je Einheit)${plus}` : `${p}: Preis höher als in der AB`;
+  if (a.art === 'zuschlag-hinweis') return mitBetraegen ? `${p}: Zuschlag laut AB-Hinweis, bitte ansehen (${eur(a.ab)} laut AB, ${eur(a.rechnung)} mit Zuschlag auf der Rechnung)${plus}` : `${p}: Zuschlag laut AB-Hinweis, bitte ansehen`;
   if (a.art === 'menge') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} berechnet, ${zahl(a.ab)} bestätigt${plus}` : `${p}: mehr berechnet als in der AB bestätigt`;
   if (a.art === 'zuschlag') return mitBetraegen ? `${p} steht nicht in der AB${plus}` : `${p} steht nicht in der AB`;
   if (a.art === 'prozent') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} % statt ${zahl(a.ab)} % laut AB${plus}` : `${p}: anderer Prozentsatz als in der AB`;

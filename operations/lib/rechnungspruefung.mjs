@@ -360,21 +360,8 @@ function treffer(r, a) {
   return s;
 }
 
-/**
- * Allgemeiner Zuschlagshinweis im AB-Text (nicht je Position). Nennt der Hinweis Prozentsaetze, muessen alle
- * eingerechneten Zuschlaege der Rechnung einen davon haben; nennt er keinen, genuegt der Hinweis.
- */
+/** Allgemeiner Zuschlagshinweis irgendwo im AB-Text (nicht je Position): deckt nie automatisch, nur ein eigener Hinweis. */
 const ZUSCHLAG_HINWEIS = /zuschlag|aufschlag|teuerungs/i;
-function hinweisDeckt(abText, eingerechnet) {
-  const alle = String(abText).split(/\r?\n/);
-  // Positionszeilen (Betrag am Zeilenende, z. B. "Zuschlag 4,00 % 19,35") sind kein allgemeiner Hinweis.
-  const hinweis = i => ZUSCHLAG_HINWEIS.test(alle[i]) && !/\d,\d{2}\s*(?:EUR)?\s*$/.test(alle[i]);
-  const stellen = alle.map((_, i) => i).filter(hinweis);
-  if (!stellen.length) return false;
-  // Ein Hinweis kann ueber Zeilen laufen: Zeile samt zwei Folgezeilen auswerten.
-  const genannt = stellen.flatMap(i => [...alle.slice(i, i + 3).join(' ').matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => Number(m[1].replace(',', '.'))));
-  return !genannt.length || eingerechnet.every(e => genannt.some(g => nah(g, e.prozent, 0.01)));
-}
 
 const einzelpreis = p => (p.menge ? p.betrag / p.menge : null);
 
@@ -405,14 +392,15 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     // Die AB nennt nur einen Preis je Stueck: eine andere Menge kann auch m2 sein - nicht vergleichen.
     if (a.nurStueck && !nah(a.menge, r.menge)) { andereEinheit.push(r); continue; }
     const pa = einzelpreis(a);
-    // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, aber als allgemeinen Hinweis
-    // ("temporaerer Zuschlag auf alle Rechnungen") ankuendigt, zaehlt der Preis ohne Zuschlag (Probebetrieb 10.12.2026).
-    const zu = (r.eingerechnet || []).reduce((s, x) => s + x.betrag, 0);
-    const angekuendigt = zu > 0 && !abPositionen.some(x => x.eingerechnet?.length) && a.prozent === undefined && hinweisDeckt(abText, r.eingerechnet)
-      && nah((r.betrag - zu) / r.menge, pa, 0.005);
-    const diffPreis = r2(((angekuendigt ? (r.betrag - zu) / r.menge : pr) - pa) * r.menge);
+    const diffPreis = r2((pr - pa) * r.menge);
     if (diffPreis > TOLERANZ_EUR) {
-      abweichungen.push({ position: r.text, art: 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
+      // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, die AB aber irgendwo einen
+      // Zuschlag erwaehnt und der Preis ohne Zuschlag stimmt: eigener Hinweis statt "Preis hoeher" - nie "passt"
+      // (Probebetrieb 10.12.2026; ein Hinweis im Fliesstext laesst sich keiner Position und keinem Satz sicher zuordnen).
+      const zu = (r.eingerechnet || []).reduce((x, e) => x + e.betrag, 0);
+      const hinweis = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && ZUSCHLAG_HINWEIS.test(abText)
+        && nah((r.betrag - zu) / r.menge, pa, 0.005);
+      abweichungen.push({ position: r.text, art: hinweis ? 'zuschlag-hinweis' : 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
     }
     // Weniger als bestaetigt ist eine Teillieferung; mehr kostet Geld. Zuschnitt-Rundung: 0,5 %.
     if (r.menge > a.menge * 1.005 + 0.01) {

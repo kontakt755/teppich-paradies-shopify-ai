@@ -252,19 +252,6 @@ test('Allgemeine Leseweise: Zufuhr als Versandart deckt die Lieferpauschale weit
   assert.equal(e.ergebnis, 'passt', e.grund || JSON.stringify(e.abweichungen));
 });
 
-test('Layout 1: Zuschlag steckt nur auf der Rechnung - als allgemeiner AB-Hinweis angekuendigt keine Preisabweichung (Probebetrieb 10.12.)', () => {
-  // AB ohne Zuschlagszeile je Position (Preis 12,00 und 5,00 netto), dafuer der Hinweis auf einen befristeten Zuschlag.
-  const abOhne = AB1.replace(/^\s+Test-Zuschlag.*\n/gm, '').replace('483,84', '483,84').replace(/815,19/g, '783,84')
-    .replace(/(Endbetrag\s+)815,19/, '$1783,84') + '\nWichtiger Hinweis: ab 1. Mai gilt ein temporärer Zuschlag auf alle Rechnungen.';
-  assert.equal(positionenAusText(abOhne).probe, true, positionenAusText(abOhne).grund);
-  // Zeile 2 mit 60,30 m2 geliefert (Mehrmenge wird separat gemeldet), Preis netto 5,00 + 4 % Zuschlag.
-  const e = pruefe(re1(), abOhne);
-  assert.deepEqual(e.abweichungen.filter(a => a.art === 'preis'), [], 'Zuschlag ist angekuendigt');
-  // Ohne den Hinweis bleibt es eine Abweichung.
-  const o = pruefe(re1(), abOhne.replace(/\nWichtiger Hinweis.*$/, ''));
-  assert.ok(o.abweichungen.some(a => a.art === 'preis'), 'ohne Hinweis weiter gemeldet');
-});
-
 test('Layout 1: Zuschlag auf beiden Seiten - hoeherer Basispreis bleibt eine Abweichung (Review P2)', () => {
   // AB 5,00 + 4 %, Rechnung 5,20 + 4 % (Betraege wie im Test "hoeherer m2-Preis"): AB-Zuschlag muss mitgelesen werden.
   const ab = positionenAusText(AB1);
@@ -273,22 +260,33 @@ test('Layout 1: Zuschlag auf beiden Seiten - hoeherer Basispreis bleibt eine Abw
   assert.equal(e.ergebnis, 'abweichung', e.grund);
 });
 
-test('Layout 1: AB-Hinweis nennt 2 % - berechnete 4 % bleiben eine Abweichung (Review P2)', () => {
-  const basis = AB1.replace(/^\s+Test-Zuschlag.*\n/gm, '').replace(/815,19/g, '783,84').replace(/(Endbetrag\s+)815,19/, '$1783,84');
-  const mit = pct => `${basis}\nWichtiger Hinweis: ab 1. Mai gilt ein temporärer Zuschlag ${pct}auf alle Rechnungen.`;
-  assert.deepEqual(pruefe(re1(), mit('von 4 % ')).abweichungen.filter(a => a.art === 'preis'), [], 'genannte 4 % passen');
-  assert.ok(pruefe(re1(), mit('von 2 % ')).abweichungen.some(a => a.art === 'preis'), 'genannte 2 % decken 4 % nicht');
+// Hinweise im Fliesstext deckt der Pruefer nie automatisch: eigener Hinweis, nie "passt" (Review Runden 2 und 3).
+const abOhneZuschlag = AB1.replace(/^\s+Test-Zuschlag.*\n/gm, '').replace(/815,19/g, '783,84').replace(/(Endbetrag\s+)815,19/, '$1783,84');
+const hinweise = e => e.abweichungen.map(a => a.art);
+
+test('Layout 1: Zuschlag nur auf der Rechnung, AB erwaehnt einen Zuschlag - Hinweis "bitte ansehen", nie passt', () => {
+  const mit = t => `${abOhneZuschlag}\n${t}`;
+  const e = pruefe(re1(), mit('Wichtiger Hinweis: temporärer Zuschlag auf alle Rechnungen.'));
+  assert.equal(e.ergebnis, 'abweichung');
+  assert.ok(hinweise(e).includes('zuschlag-hinweis') && !hinweise(e).includes('preis'));
+  // Ohne Hinweis in der AB bleibt es eine Preisabweichung.
+  assert.ok(hinweise(pruefe(re1(), abOhneZuschlag)).includes('preis'));
 });
 
-test('Layout 1: Zuschlag nur bei einer AB-Position deckt keine weitere ab; Hinweis ueber zwei Zeilen (Review Runde 2)', () => {
-  // AB: Zuschlag nur bei Position 1, dazu ein allgemeiner Hinweis - Position 2 hat auf der Rechnung 4 % mehr.
+test('Layout 1: Gegenbeispiele aus dem Review ergeben nie passt', () => {
+  const mit = t => `${abOhneZuschlag}\n${t}`;
+  // 2 % genannt, 4 % berechnet; Hinweis ueber zwei Zeilen; fremder Prozentsatz (Skonto) in der Folgezeile.
+  for (const t of ['Zuschlag von 2 % auf alle Rechnungen.', 'Wichtiger Hinweis: befristeter Zuschlag\nvon 2 % auf alle Rechnungen.',
+    'Zuschlag von 2 %\n4 % Skonto bei Zahlung in 10 Tagen']) {
+    assert.notEqual(pruefe(re1(), mit(t)).ergebnis, 'passt', t);
+  }
+  // Zuschlag nur bei Position 1 der AB und allgemeiner Hinweis: Position 2 (4 % mehr) darf nicht durchgehen.
   const nurEins = AB1.replace(/^\s+Test-Zuschlag.*4,000    %             12,00\n/m, '')
     .replace(/815,19/g, '803,19').replace(/(Endbetrag\s+)815,19/, '$1803,19') + '\nWichtiger Hinweis: temporärer Zuschlag auf alle Rechnungen.';
   assert.equal(positionenAusText(nurEins).probe, true, positionenAusText(nurEins).grund);
-  assert.ok(pruefe(re1(), nurEins).abweichungen.some(a => a.art === 'preis'), 'Zuschlag bei Position 2 nicht abgedeckt');
-  // Hinweis auf zwei Zeilen: "Zuschlag" in der einen, "von 2 %" in der naechsten.
-  const basis = AB1.replace(/^\s+Test-Zuschlag.*\n/gm, '').replace(/815,19/g, '783,84').replace(/(Endbetrag\s+)815,19/, '$1783,84');
-  const zwei = pct => `${basis}\nWichtiger Hinweis: befristeter Zuschlag\n${pct} auf alle Rechnungen.`;
-  assert.ok(pruefe(re1(), zwei('von 2 %')).abweichungen.some(a => a.art === 'preis'), '2 % deckt 4 % nicht');
-  assert.deepEqual(pruefe(re1(), zwei('von 4 %')).abweichungen.filter(a => a.art === 'preis'), [], '4 % passt');
+  assert.notEqual(pruefe(re1(), nurEins).ergebnis, 'passt');
+  // Sammelrechnung: AB 1 nennt 4 %, AB 2 (die Ware) nennt 2 % - nie passt.
+  const zwei = [{ id: 'ab1', datum: '2026-11-01T08:00:00Z', nummern: ['x'], texte: ['Zuschlag von 4 %'] },
+    { id: 'ab2', datum: '2026-11-01T08:00:00Z', nummern: ['77001234'], texte: [`${abOhneZuschlag}\nZuschlag von 2 %`] }];
+  assert.notEqual(pruefeRechnung({ text: re1() }, zwei).ergebnis, 'passt');
 });
