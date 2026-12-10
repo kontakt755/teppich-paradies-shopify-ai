@@ -366,9 +366,13 @@ function treffer(r, a) {
  */
 const ZUSCHLAG_HINWEIS = /zuschlag|aufschlag|teuerungs/i;
 function hinweisDeckt(abText, eingerechnet) {
-  const zeilen = String(abText).split(/\r?\n/).filter(l => ZUSCHLAG_HINWEIS.test(l));
-  if (!zeilen.length) return false;
-  const genannt = zeilen.flatMap(l => [...l.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => Number(m[1].replace(',', '.'))));
+  const alle = String(abText).split(/\r?\n/);
+  // Positionszeilen (Betrag am Zeilenende, z. B. "Zuschlag 4,00 % 19,35") sind kein allgemeiner Hinweis.
+  const hinweis = i => ZUSCHLAG_HINWEIS.test(alle[i]) && !/\d,\d{2}\s*(?:EUR)?\s*$/.test(alle[i]);
+  const stellen = alle.map((_, i) => i).filter(hinweis);
+  if (!stellen.length) return false;
+  // Ein Hinweis kann ueber Zeilen laufen: Zeile samt zwei Folgezeilen auswerten.
+  const genannt = stellen.flatMap(i => [...alle.slice(i, i + 3).join(' ').matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => Number(m[1].replace(',', '.'))));
   return !genannt.length || eingerechnet.every(e => genannt.some(g => nah(g, e.prozent, 0.01)));
 }
 
@@ -404,7 +408,7 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, aber als allgemeinen Hinweis
     // ("temporaerer Zuschlag auf alle Rechnungen") ankuendigt, zaehlt der Preis ohne Zuschlag (Probebetrieb 10.12.2026).
     const zu = (r.eingerechnet || []).reduce((s, x) => s + x.betrag, 0);
-    const angekuendigt = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && hinweisDeckt(abText, r.eingerechnet)
+    const angekuendigt = zu > 0 && !abPositionen.some(x => x.eingerechnet?.length) && a.prozent === undefined && hinweisDeckt(abText, r.eingerechnet)
       && nah((r.betrag - zu) / r.menge, pa, 0.005);
     const diffPreis = r2(((angekuendigt ? (r.betrag - zu) / r.menge : pr) - pa) * r.menge);
     if (diffPreis > TOLERANZ_EUR) {

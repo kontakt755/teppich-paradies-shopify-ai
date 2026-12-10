@@ -279,3 +279,16 @@ test('Layout 1: AB-Hinweis nennt 2 % - berechnete 4 % bleiben eine Abweichung (R
   assert.deepEqual(pruefe(re1(), mit('von 4 % ')).abweichungen.filter(a => a.art === 'preis'), [], 'genannte 4 % passen');
   assert.ok(pruefe(re1(), mit('von 2 % ')).abweichungen.some(a => a.art === 'preis'), 'genannte 2 % decken 4 % nicht');
 });
+
+test('Layout 1: Zuschlag nur bei einer AB-Position deckt keine weitere ab; Hinweis ueber zwei Zeilen (Review Runde 2)', () => {
+  // AB: Zuschlag nur bei Position 1, dazu ein allgemeiner Hinweis - Position 2 hat auf der Rechnung 4 % mehr.
+  const nurEins = AB1.replace(/^\s+Test-Zuschlag.*4,000    %             12,00\n/m, '')
+    .replace(/815,19/g, '803,19').replace(/(Endbetrag\s+)815,19/, '$1803,19') + '\nWichtiger Hinweis: temporärer Zuschlag auf alle Rechnungen.';
+  assert.equal(positionenAusText(nurEins).probe, true, positionenAusText(nurEins).grund);
+  assert.ok(pruefe(re1(), nurEins).abweichungen.some(a => a.art === 'preis'), 'Zuschlag bei Position 2 nicht abgedeckt');
+  // Hinweis auf zwei Zeilen: "Zuschlag" in der einen, "von 2 %" in der naechsten.
+  const basis = AB1.replace(/^\s+Test-Zuschlag.*\n/gm, '').replace(/815,19/g, '783,84').replace(/(Endbetrag\s+)815,19/, '$1783,84');
+  const zwei = pct => `${basis}\nWichtiger Hinweis: befristeter Zuschlag\n${pct} auf alle Rechnungen.`;
+  assert.ok(pruefe(re1(), zwei('von 2 %')).abweichungen.some(a => a.art === 'preis'), '2 % deckt 4 % nicht');
+  assert.deepEqual(pruefe(re1(), zwei('von 4 %')).abweichungen.filter(a => a.art === 'preis'), [], '4 % passt');
+});
