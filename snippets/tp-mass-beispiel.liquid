@@ -27,10 +27,22 @@
   und wunschmass-pauschale, wie snippets/tp-teppich-ab-preis; qa/tests prueft das).
   Streichpreis nur bei sichtbarer Aktion (snippets/tp-rabatt-sichtbar), sonst 0.
 
+  Rein runde Modelle (erste Form in service.formen ist Rund, mit Preis): Beispiel
+  rund, Durchmesser der erste aus 100, 120, 160, 200 cm, der passt. Abgerechnet wird
+  wie im Konfigurator das umschliessende Quadrat (abrechnungsflaecheM2: Ø 100 cm =
+  100 x 100 cm = 1,00 m2), deshalb laeuft der Durchmesser unten als Breite UND
+  Laenge durch dieselbe Rechnung. Ausgabe mit drei Feldern mehr:
+  "D|D|Cent|Streich-Cent|Einheiten|MTK|&breite=D&form=rund|rund Ø D cm" (Einheit,
+  Link-Zusatz, Namenszusatz - snippets/tp-product-structured-data nimmt sie wie bei
+  snippets/tp-laengen-beispiel). Nur im Standardaufruf (Feed, JSON-LD, og:price);
+  sichtbare Preislisten mit eigenen groessen bleiben beim Rechteck. Kein rundes
+  Beispiel bei service.formzuschlag (rechnet nur der Rechenkern) und bei Kettelung
+  je lfm (Kreisumfang) - das Produkt bleibt dann wie bisher ohne Beispielgroesse.
+
   Fail closed - keine Ausgabe, wenn der Konfigurator diese Farbe nicht verkaufen
   wuerde: Variante nicht freigegeben (service.einfassen) oder ohne Preis, Kettelservice
   bzw. Pauschale nicht kaufbar, Rollenrest nicht ausreichend, erste Form im
-  Konfigurator nicht Rechteck, kein Mass passt.
+  Konfigurator weder Rechteck noch Rund, kein Mass passt.
 
   @param {object} product - der Teppich nach Mass
   @param {object} variant - die Farbe
@@ -123,7 +135,12 @@
       render 'tp-mass-formen', product: product
     endcapture
     assign tmbsp_form = tmbsp_formen | strip | split: ',' | first
-    if tmbsp_form != blank and tmbsp_form != 'rechteck'
+    # Rund vorgewaehlt (nicht "rund:anfrage"): rundes Beispiel, nur im Standardaufruf
+    # und nur ohne Formzuschlag - sonst wie jede andere Sonderform kein Beispiel.
+    assign tmbsp_rund = false
+    if tmbsp_form == 'rund' and groessen == blank and product.metafields.service.formzuschlag.value == blank
+      assign tmbsp_rund = true
+    elsif tmbsp_form != blank and tmbsp_form != 'rechteck'
       assign tmbsp_ok = false
     endif
     assign tmbsp_kg_qm = product.metafields.service.kg_pro_qm.value | default: 0 | times: 1
@@ -138,6 +155,10 @@
       else
         assign tmbsp_ok = false
       endif
+    endif
+    # Kettelung je lfm folgt beim Kreis dem Umfang (pi x d) - das rechnet nur der Rechenkern.
+    if tmbsp_rund and tmbsp_kettel_cent > 0
+      assign tmbsp_ok = false
     endif
     assign tmbsp_pauschale_cent = 0
     # Pauschale nur, wo der Konfigurator sie berechnet: Vorlage einfassung hat kein pauschale_produkt (Premium-Teppiche, Issue 2929)
@@ -199,6 +220,10 @@
     assign tmbsp_wort = product.metafields.service.produktwort.value | default: '' | strip | downcase
     if tmbsp_wort == 'matte'
       assign tmbsp_standard = '60x90,80x150,120x170,160x230,200x300'
+    endif
+    if tmbsp_rund
+      # Durchmesser als Quadrat: Grenzen, Rollenrest, Gewicht und Flaeche wie boxCm('rund').
+      assign tmbsp_standard = '100x100,120x120,160x160,200x200'
     endif
     assign tmbsp_groessen = groessen | default: tmbsp_standard | split: ','
     for tmbsp_g in tmbsp_groessen
@@ -282,6 +307,9 @@
         assign tmbsp_cent = tmbsp_cent | minus: tmbsp_abzug
       endif
       assign tmbsp_zeile = tmbsp_w | append: '|' | append: tmbsp_l | append: '|' | append: tmbsp_cent | append: '|' | append: tmbsp_alt_cent | append: '|' | append: tmbsp_einheiten
+      if tmbsp_rund
+        assign tmbsp_zeile = tmbsp_zeile | append: '|MTK|&breite=' | append: tmbsp_w | append: '&form=rund|rund Ø ' | append: tmbsp_w | append: ' cm'
+      endif
       if alle
         if tmbsp_ergebnis != blank
           assign tmbsp_ergebnis = tmbsp_ergebnis | append: ';'

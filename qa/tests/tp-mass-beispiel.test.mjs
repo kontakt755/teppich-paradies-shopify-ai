@@ -290,3 +290,50 @@ test('zentral: true rechnet die laufende Aktion ein, ohne Parameter bleibt der v
   assert.equal(await lauf(true, [aktion({ service_rabattiert: { value: true } })]), `80|150|${voll - abzugMit}|${voll}|120`);
   assert.equal(await lauf(true, []), `80|150|${voll}|0|120`);
 });
+
+/* ─── Rein runde Modelle (Vorwahl Rund): Beispiel rund, Preis nach dem umschliessenden Quadrat ─── */
+
+const rundProdukt = (o = {}) => {
+  const p = produkt({ art: 'Fertig', mindest: o.mindest, minSeite: o.minSeite ?? 100, formen: o.formen ?? ['Rund'], maxB: o.maxB ?? 400 });
+  p.template_suffix = 'einfassung';
+  if (o.formzuschlag) p.metafields.service.formzuschlag = { value: o.formzuschlag };
+  return p;
+};
+const rundErwartet = (d, preis, mindest) => {
+  const r = M.rechnung({ form: 'rund', w: d, l: d, preisCent: preis, mindestCent: mindest, kettelCent: 0, pauschaleCent: 0 });
+  assert.equal(r.menge, M.mengeHundertstelM2(M.abrechnungsflaecheM2('rund', d, d)), 'Mindestpreis hebt die Menge nicht an');
+  return `${d}|${d}|${r.summeCent}|0|${r.menge}|MTK|&breite=${d}&form=rund|rund Ø ${d} cm`;
+};
+
+test('Aurora Sphere (nur rund, 8,81 je 0,01 m2, Mindestpreis 881): Ø 100 cm = 881,00 EUR wie der Rechenkern', async () => {
+  const out = await beispiel(rundProdukt({ mindest: 881 }), variante({ preis: 881 }), { aktion: 'nein' });
+  assert.equal(out, '100|100|88100|0|100|MTK|&breite=100&form=rund|rund Ø 100 cm');
+  assert.equal(out, rundErwartet(100, 881, 88100));
+});
+
+test('Multiple Rainbow (nur rund, 21,50 je 0,01 m2, Mindestpreis 2150): Ø 100 cm = 2.150,00 EUR wie der Rechenkern', async () => {
+  const out = await beispiel(rundProdukt({ mindest: 2150 }), variante({ preis: 2150 }), { aktion: 'nein' });
+  assert.equal(out, '100|100|215000|0|100|MTK|&breite=100&form=rund|rund Ø 100 cm');
+  assert.equal(out, rundErwartet(100, 2150, 215000));
+});
+
+test('rund: naechster Durchmesser bei groesserer Mindestseite oder Mindestpreis, sonst nichts (fail closed)', async () => {
+  const v = variante({ preis: 881 });
+  // Mindestseite 110 cm: Ø 100 faellt weg, Ø 120 = 144 Einheiten.
+  assert.equal(await beispiel(rundProdukt({ mindest: 881, minSeite: 110 }), v, { aktion: 'nein' }), rundErwartet(120, 881, 88100));
+  // Mindestpreis 1.000 EUR hebt bei Ø 100 die Menge an -> Ø 120.
+  assert.equal(await beispiel(rundProdukt({ mindest: 1000 }), v, { aktion: 'nein' }), rundErwartet(120, 881, 100000));
+  // Rolle zu schmal fuer jeden Kandidaten.
+  assert.equal(await beispiel(rundProdukt({ mindest: 881, maxB: 90 }), v, { aktion: 'nein' }), '');
+  // Rund nur auf Anfrage, Formzuschlag (rechnet nur der Rechenkern) oder Kettelservice je lfm (Kreisumfang): kein Beispiel.
+  assert.equal(await beispiel(rundProdukt({ mindest: 881, formen: ['Rund:Anfrage'] }), v, { aktion: 'nein' }), '');
+  assert.equal(await beispiel(rundProdukt({ mindest: 881, formzuschlag: { rund_oval: { fest_cent: 2500 } } }), v, { aktion: 'nein' }), '');
+  const kettel = rundProdukt({ mindest: 881 });
+  kettel.metafields.service.einfassung = { value: 'Ketteln' };
+  assert.equal(await beispiel(kettel, v, { aktion: 'nein' }), '');
+  // Sichtbare Preislisten (eigene groessen) bleiben beim Rechteck: fuer rein runde Modelle keine Zeile.
+  const ctx = { product: rundProdukt({ mindest: 881 }), variant: v, all_products: shopProdukte(), aktion: 'nein', groessen: '80x150' };
+  assert.equal((await engine.parseAndRender(source, ctx)).trim(), '');
+  // Andere Sonderform vorgewaehlt: weiter kein Beispiel.
+  assert.equal(await beispiel(rundProdukt({ mindest: 881, formen: ['Oval', 'Rund'] }), v, { aktion: 'nein' }), '');
+});
