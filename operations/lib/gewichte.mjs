@@ -4,8 +4,8 @@
  * nach Shopify (gewichte:schreiben); das Lexikon liest es als eigenschaften.gesamtgewicht.
  *
  * Belegt heisst: aus der Seite oder dem Datenblatt des Lieferanten gelesen, nie geschaetzt. Widersprechen
- * sich zwei Angaben (Feld "Gewicht (kg)" gegen "Gewicht pro qm" oder zwei Farben eines Produkts um mehr als
- * TOLERANZ), wird kein Wert gesetzt; das Produkt steht unter "offen" mit Grund.
+ * sich "Gewicht (kg)" und "Gewicht pro qm" auf einer Seite, gilt der hoehere Wert (Inhaber 10.12.2026). Widersprechen
+ * sich zwei Farben eines Produkts um mehr als TOLERANZ, wird kein Wert gesetzt; das Produkt steht unter "offen" mit Grund.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +42,8 @@ export function leseGewicht(roh) {
     const kg = zahl(t.match(/Gewicht \(kg\)\s*([\d.,]+)/i)?.[1], 'kg');
     const qm = zahl(t.match(/Gewicht pro qm\s*([\d.,]+)/i)?.[1], 'g');
     const ausKg = kg ? Math.round(kg * 1000) : null;
-    if (ausKg && qm) return nahe(ausKg, qm) ? { gm2: ausKg, quelle: 'Gewicht (kg) je m²' } : { gm2: null, grund: `Angaben widersprechen sich: ${kg} kg gegen ${qm} g pro qm` };
+    // Widerspruch: hoeherer Wert (Inhaber 10.12.2026), fuer Versand sicherer.
+    if (ausKg && qm) return nahe(ausKg, qm) ? { gm2: ausKg, quelle: 'Gewicht (kg) je m²' } : { gm2: Math.max(ausKg, qm), quelle: `höherer Wert bei Widerspruch: ${kg} kg gegen ${qm} g pro qm` };
     if (qm) return { gm2: qm, quelle: 'Gewicht pro qm' };
     if (ausKg) return { gm2: ausKg, quelle: 'Gewicht (kg) je m²' };
     return { gm2: null, grund: 'kein Gewicht auf der Seite' };

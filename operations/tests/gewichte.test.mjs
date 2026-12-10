@@ -13,10 +13,11 @@ test('Shop-Tabelle: kg-Feld und Wert pro qm passen -> kg-Feld in g', () => {
   assert.equal(leseGewicht('Gewicht (kg) 1,975 Gewicht pro qm 2.000').gm2, 1975);
 });
 
-test('Shop-Tabelle: Widerspruch wird nicht geraten', () => {
-  const r = leseGewicht('Gewicht (kg) 1,8 Gewicht pro qm 1.000');
-  assert.equal(r.gm2, null);
-  assert.match(r.grund, /widersprechen/);
+test('Shop-Tabelle: bei Widerspruch gilt der hoehere Wert', () => {
+  assert.equal(leseGewicht('Gewicht (kg) 1,8 Gewicht pro qm 1.000').gm2, 1800);
+  const r = leseGewicht('Gewicht (kg) 1,48 Gewicht pro qm 1.700');
+  assert.equal(r.gm2, 1700);
+  assert.match(r.quelle, /Widerspruch/);
 });
 
 test('Seiten und Datenblatt: Gesamtgewicht in g/m² oder kg/m²', () => {
