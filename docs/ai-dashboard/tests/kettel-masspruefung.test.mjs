@@ -26,6 +26,7 @@ test('Masse aus dem PDF: Etikett-Referenz zaehlt nie, Meter nur mit Einheit, Pre
   assert.deepEqual(masseAusText('Rolle 4,00 x 4,22 m'), [{ b: 400, l: 422 }]);
   assert.deepEqual(masseAusText('Zuschnitt 2.03 x 3.03 m'), [{ b: 203, l: 303 }]);
   assert.deepEqual(masseAusText('Zuschnitt 203.5 x 303 cm'), [{ b: 203.5, l: 303 }]);
+  assert.deepEqual(masseAusText('Zuschnitt 2.000 x 3.000 m'), [{ b: 200, l: 300 }]);
   assert.deepEqual(masseAusText('nur Info Kettler 200 x 300 cm oval'), []);
   assert.deepEqual(saubereMasse([{ b: 5, l: 300 }, { b: 203, l: 303, ref: 'x' }, { b: 203, l: 303, ref: '#1292-1' }]), [{ b: 203, l: 303 }, { b: 203, l: 303, ref: '#1292-1' }]);
 });
@@ -47,6 +48,8 @@ test('Befund je Beleg: passt, Kettelmass, Abweichung nur eindeutig, sonst ungepr
   // Widerspruch: passendes Mass ueberdeckt das Kettelmass nie.
   assert.equal(befundBeleg({ ...BM, einzige: true }, [{ b: 203, l: 303 }, { b: 200, l: 300 }]).ergebnis, 'abweichung');
   assert.equal(befundBeleg(BM, [{ b: 203, l: 303, ref: '#1292-1' }, { b: 200, l: 300, ref: '#1292-1' }]).ergebnis, 'abweichung');
+  assert.equal(befundBeleg(BM, [{ b: 203, l: 303, ref: '#1292-1' }, { b: 180, l: 250, ref: '#1292-1' }]).ergebnis, 'abweichung');
+  assert.equal(befundBeleg({ ...BM, einzige: true }, [{ b: 203, l: 303 }, { b: 180, l: 250 }]).ergebnis, 'abweichung');
   const km = befundBeleg(BM, [{ b: 200, l: 300 }]);
   assert.equal(km.ergebnis, 'kettelmass');
   assert.match(km.grund, /200 × 300 cm = Kettelmaß, bestellt war 203 × 303 cm/);

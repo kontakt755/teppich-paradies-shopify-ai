@@ -22,10 +22,11 @@ const MAX_CM = 3000;
 const MASSE_MAX = 40;
 
 // "2,03" und "2.03" sind Dezimalzahlen; ein Punkt vor genau drei Ziffern ohne Komma ist ein Tausenderpunkt ("1.234").
-const zahl = (t) => {
+// Mit Metereinheit ist auch "2.000" eine Dezimalzahl (2 m), nie 2000 m.
+const zahl = (t, meter = false) => {
   const s = String(t);
   if (s.includes(',')) return Number(s.replace(/\./g, '').replace(',', '.'));
-  return /^\d+\.\d{3}$/.test(s) ? Number(s.replace('.', '')) : Number(s);
+  return !meter && /^\d+\.\d{3}$/.test(s) ? Number(s.replace('.', '')) : Number(s);
 };
 const cm1 = n => Math.round(n * 10) / 10;
 
@@ -62,12 +63,13 @@ export function masseAusText(text) {
       // Einheit gilt fuer beide Zahlen, wenn sie nur hinten steht ("2,03 x 3,03 m").
       const e2 = m[4] || m[2];
       const e1 = m[2] || m[4];
-      const b = inCm(zahl(m[1]), e1, m[1]);
-      const l = inCm(zahl(m[3]), e2, m[3]);
+      const istM = e => String(e || '').toLowerCase() === 'm';
+      const b = inCm(zahl(m[1], istM(e1)), e1, m[1]);
+      const l = inCm(zahl(m[3], istM(e2)), e2, m[3]);
       if (b && l) aus.push({ b, l, ...(ref ? { ref } : {}) });
     }
     for (const m of zeile.matchAll(RUND_RE)) {
-      const d = inCm(zahl(m[1]), m[2], m[1]);
+      const d = inCm(zahl(m[1], String(m[2] || '').toLowerCase() === 'm'), m[2], m[1]);
       if (d) aus.push({ b: d, l: d, ...(ref ? { ref } : {}) });
     }
     if (aus.length >= MASSE_MAX) break;
@@ -160,7 +162,11 @@ export function befundBeleg(bm, masse) {
     return { ergebnis: 'abweichung', grund: `Beleg nennt Bestellmaß ${fmt(bm.bestellt)} und Kettelmaß ${fmt(bm.kettel)} – bitte prüfen` };
   }
   if (hatKettel) return { ergebnis: 'kettelmass', grund: `Beleg nennt ${fmt(bm.kettel)} = Kettelmaß, bestellt war ${fmt(bm.bestellt)}` };
-  // "passt" nur bei eindeutiger Zuordnung - sonst koennte das Mass einer anderen Position gemeint sein.
+  // "passt" nur bei eindeutiger Zuordnung und ohne weiteres Mass fuer diese Position (Codex-Review #2935, Runde 2).
+  const andere = kandidaten.filter(m => !gleich(m, bm.bestellt));
+  if (hatBestellt && eindeutig && andere.length) {
+    return { ergebnis: 'abweichung', grund: `Beleg nennt neben dem Bestellmaß ${fmt(bm.bestellt)} auch ${andere.slice(0, 3).map(fmt).join(', ')} – bitte prüfen` };
+  }
   if (hatBestellt && eindeutig) return { ergebnis: 'passt', grund: `Bestellmaß ${fmt(bm.bestellt)} bestätigt` };
   if (hatBestellt) return { ergebnis: 'ungeprueft', grund: `Bestellmaß ${fmt(bm.bestellt)} im Beleg, Zuordnung zur Position nicht eindeutig` };
   if (eindeutig && kandidaten.length) {
