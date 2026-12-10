@@ -17,6 +17,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { darfWeiter, beschaffungsStand } from '../../docs/ai-dashboard/lib/beschaffung.mjs';
 import { saubereAngaben, angabenGleich } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
+import { sauberesBestellmass, saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 
 export const STATUS_ORDER = Object.freeze(['bestellt', 'geliefert', 'raus', 'erledigt']);
 
@@ -201,7 +202,7 @@ function clip(text, max) {
  *                                     Wird mit jedem gesetzten Vermerk neu geschrieben - ohne Angabe gilt "Lieferung an den Kettler".
  * @param {Date}   [p.jetzt]
  */
-function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, ueberQuelle = null, abholort = null, jetzt = new Date() } = {}) {
+function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmenge, lieferantBestellnummer = null, notiz = null, sendungsnummer = null, versanddienst = null, versandMail = null, ueber, ueberQuelle = null, abholort = null, bestellmass = null, jetzt = new Date() } = {}) {
   const key = positionKey(orderId, lineItemId);
   if (!key) throw new AuftragsstatusFehler('orderId und lineItemId sind Pflicht');
   if (!STATUS_ORDER.includes(status)) throw new AuftragsstatusFehler(`Unbekannter Status "${status}"`);
@@ -234,6 +235,11 @@ function bereiteStatusVor(alle, { orderId, lineItemId, status, actor, bestellmen
     }
     // Beim Lieferanten Bestelltes kommt nie "aus Lager" - der Vermerk gehoert zu "Zugeschnitten".
     if (eintrag.ueber === 'lager') eintrag.ueber = null;
+    // Kettler-Weg (Issue #2927): Bestellmass und Etikett-Referenz so, wie sie in der Bestellmail standen - Grundlage der
+    // Pruefung von AB und Lieferschein. Nur Zahlen; ohne Kettler-Weg gilt ein altes Bestellmass nicht mehr.
+    const bm = eintrag.ueber === 'kettler' ? sauberesBestellmass(bestellmass) : null;
+    if (bm) eintrag.bestellmass = { ...bm, am: zeit };
+    else if (eintrag.ueber !== 'kettler') delete eintrag.bestellmass;
   }
   if (notiz) eintrag[`${status}Notiz`] = clip(notiz, 2000);
   if (status === 'raus') {
@@ -410,8 +416,12 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     if (angaben) neu.angaben = angaben;
     if (v.art === 'versand' && typeof v.sendung?.nummer === 'string' && v.sendung.nummer) neu.sendung = { nummer: clip(v.sendung.nummer, 40), dienst: clip(v.sendung.dienst, 40) || null };
     if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
+    // Seitenmasse aus AB/Lieferschein (Kettler-Weg, Issue #2927): nur Zahlen und Referenz.
+    const masse = ['ab', 'versand'].includes(v.art) ? saubereMasse(v.masse) : [];
+    if (masse.length) neu.masse = masse;
     const alt = bv[v.art];
-    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null) && angabenGleich(alt.angaben, neu.angaben);
+    const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null) && angabenGleich(alt.angaben, neu.angaben)
+      && JSON.stringify(alt.masse ?? null) === JSON.stringify(neu.masse ?? null);
     if (gleich && !alt.gesperrt) { unveraendert += 1; continue; }
     // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
     if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;

@@ -28,6 +28,7 @@ import { zeitleisteBlock, auftragAusZeile, zeitleisteKlick, setzeSchritt, ladeNe
 import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { bestellinhalt, wareZeilen } from '../../lib/bestellinhalt.mjs';
 import { abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../../lib/ab-termin.mjs';
+import { kettelmassBefund } from '../../lib/kettel-masspruefung.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
 import { lieferzeitAbgleiche, gehtDirekt, terminNachricht } from '../../lib/lieferzeit-abgleich.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
@@ -320,7 +321,11 @@ const heuteBerlin = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/B
 function abInfoHtml(z, { kurz = false } = {}) {
   if (z.storniert) return '';
   const liste = abAuskuenfte(z.auftrag?.positionen, p => z.positionsstatus?.[p.lineItemId] || null, { direktVon: p => gehtDirekt(p, z.positionsstatus?.[p.lineItemId]) });
-  if (!liste.length) return '';
+  // Kettler-Weg (Issue #2927): hat der Lieferant laut AB/Lieferschein das Kettelmass statt des Bestellmasses genommen?
+  const masse = (z.auftrag?.positionen || []).map(p => ({ p, b: kettelmassBefund(z.positionsstatus?.[p.lineItemId] || null) }))
+    .filter(x => x.b && (x.b.ergebnis === 'kettelmass' || x.b.ergebnis === 'abweichung' || (!kurz && x.b.ergebnis === 'passt')));
+  const massHtml = masse.map(({ p, b }) => `<div class="bq-ab" title="${esc(b.text)}"><span class="${b.ergebnis === 'passt' ? 'bq-ab-termin' : 'bq-ab-vorbei'}">${esc(p.titel && masse.length > 1 ? `${p.titel}: ` : '')}${esc(b.kurz)}</span></div>`).join('');
+  if (!liste.length) return massHtml;
   const abgleich = new Map(lieferzeitAbgleiche(z).map(a => [a.lineItemId, a]));
   // Liegt der Termin der AB schon hinter uns und die Ware ist noch nicht da: sagen, bevor ihn jemand am Telefon nennt.
   // "Versand ab Werk" zaehlt mit Laufzeit (abErwartetBis) - wie die Ampel, die bis dahin "Im Plan" sagt.
@@ -331,7 +336,7 @@ function abInfoHtml(z, { kurz = false } = {}) {
     const bis = a.tag ? abErwartetBis(a.tag, a.angaben) || a.tag : null;
     const vorbei = bis && bis < heute ? ' <span class="bq-ab-vorbei">Termin vorbei</span>' : '';
     return `<div class="bq-ab" title="${esc(a.text)}"><span class="bq-ab-termin">${esc(artikel)}${esc(a.kurz)}</span>${vorbei}${g && !(kurz && g.stand === 'passt') ? ` <span class="bq-ab-shop ${esc(g.stand)}" title="${esc(g.text)}">${esc(g.kurz)}</span>` : ''}</div>`;
-  }).join('');
+  }).join('') + massHtml;
 }
 
 /** Letzter Vermerk "Kunde ueber Liefertermin informiert" - steht als Notiz im Verlauf der Bestellung. */

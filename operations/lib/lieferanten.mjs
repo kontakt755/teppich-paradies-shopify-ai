@@ -31,6 +31,7 @@ import { positionKey, filterGruppe } from './auftragsstatus.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
 import { KETTEL_PUFFER_CM, kettelZuschnitt, wirdGekettelt, volleBreiteZuschnitt, ohneRaummass, rolleAusPosition, OHNE_RAUMMASS_PUFFER_CM } from './kettelpuffer.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
+import { bestellmassAusZuschnitt } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 
 export { KETTEL_PUFFER_CM, kettelZuschnitt };
 
@@ -881,6 +882,27 @@ export function etikettReferenz(p, z) {
   return `${nummer} Info Kettler ${ohneCm(z.fertig)}${zusatz}`;
 }
 
+/**
+ * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927): dieselbe Rechnung wie die Bestellmail
+ * (zuschnittFuer, etikettReferenz). Nimmt die schlanke Position der Mail oder die Position aus dem Bestellmodell.
+ * null, wenn nicht gekettelt oder kein lesbares Mass - dann bleibt die Pruefung "ungeprueft".
+ * @param {object} p
+ * @param {object} st   Stammdaten des Lieferanten (stammdatenFuer)
+ * @param {{einzige?: boolean}} [o]  einzige Kettel-Position dieser Bestellung beim Lieferanten (Masse ohne Referenz eindeutig)
+ */
+export function kettlerBestellmass(p, st, { einzige = false } = {}) {
+  const wert = v => (geklaert(v) === null ? null : v);
+  const q = {
+    ...p,
+    kollektion: p?.kollektion ?? wert(p?.einkauf?.lieferant_kollektion),
+    grosshandelsname: p?.grosshandelsname ?? wert(p?.einkauf?.lieferant_produktname),
+  };
+  const z = zuschnittFuer(q, st);
+  const stueck = Number(q.menge ?? q.bestellmenge?.menge) || 1;
+  const bm = bestellmassAusZuschnitt(z, { referenz: etikettReferenz(q, z), stueck });
+  return bm ? { ...bm, ...(einzige ? { einzige: true } : {}) } : null;
+}
+
 /** Der Lieferant kettelt selbst: das steht ausdruecklich in der Mail, damit nichts ungekettelt kommt. */
 function fuerLieferantKettelt(p, wege) {
   if (wege[p.lineItemId] !== 'lieferant' || !wirdGekettelt(p.ausfuehrung)) return p;
@@ -1006,6 +1028,11 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       kettelwegGewaehlt,
       kettelnBeimLieferanten: !anKettler && aufgenommen.some(p => kettelwege[p.lineItemId] === 'lieferant' && wirdGekettelt(p.ausfuehrung)),
       kettelPuffer,
+      // Bestellmass je Position fuer den Vermerk "bestellt" (Pruefung von AB und Lieferschein, Issue #2927).
+      bestellmasse: anKettler ? (() => {
+        const kettel = aufgenommen.filter(p => wirdGekettelt(p.ausfuehrung));
+        return Object.fromEntries(kettel.map(p => [p.lineItemId, kettlerBestellmass(p, st, { einzige: kettel.filter(x => x.orderId === p.orderId).length === 1 })]).filter(([id, bm]) => id && bm));
+      })() : {},
       // Kettler-Weg mit Abholung: Ort, an dem wir die Ware beim Lieferanten holen (sonst null = er liefert zum Kettler).
       abholort,
       // Nur wenn die Bitte in dieser Mail steht (bei reiner Rollenware entfaellt sie).

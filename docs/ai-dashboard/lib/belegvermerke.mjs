@@ -1,6 +1,7 @@
 import { nummernSchluessel, normalisiere } from './lieferbelege.mjs';
 import { lieferwegVon, kettlerAbholort } from './lieferweg.mjs';
 import { abTerminAusText, saubereAngaben, DIENSTE } from './ab-termin.mjs';
+import { saubereMasse } from './kettel-masspruefung.mjs';
 /**
  * Beleg-gestuetztes Abhaken (Benutzer 04.12.2026, mit Codex und Gemini abgestimmt).
  *
@@ -286,6 +287,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       if (pdfUngeprueft(b)) v.pdfOffen = true;
       if (mengeGeprueft) v.mengeGeprueft = true;
       if (art === 'versand' && b.sendung?.nummer) v.sendung = { nummer: String(b.sendung.nummer).slice(0, 40), dienst: b.sendung.dienst || null };
+      // Seitenmasse aus dem PDF (AB, Lieferschein) fuer die Pruefung auf dem Kettler-Weg (Issue #2927).
+      if (['ab', 'versand'].includes(art) && b.pdf?.masse?.length) v.masse = saubereMasse(b.pdf.masse);
       setzen.push(v);
     }
   }

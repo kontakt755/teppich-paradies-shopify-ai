@@ -89,7 +89,7 @@ import {
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
-import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -288,6 +288,19 @@ const UEBER_QUELLEN = ['bestellnachricht', 'dialog', 'sammelaktion'];
 function kettlerAbholortFuer(dir, p) {
   if (!p?.lieferant) return null;
   try { return stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant).ware?.kettlerAbholort || null; } catch { return null; }
+}
+
+/**
+ * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927) - wie in der Bestellmail.
+ * `geschwister`: Positionen derselben Bestellung (fuer "einzige Kettel-Position beim Lieferanten").
+ */
+function kettlerBestellmassFuer(dir, p, geschwister = []) {
+  if (!p?.lieferant) return null;
+  try {
+    const st = stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant);
+    const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && kettlerBestellmass(x, st));
+    return kettlerBestellmass(p, st, { einzige: kettel.length === 1 });
+  } catch { return null; }
 }
 
 const DIREKT_NICHT_PACKEN = 'Nicht gepackt, nichts verschickt: Diese Muster schickt der Hersteller direkt an den Kunden. Stimmt das nicht, am Muster „Kommt zu uns…“ wählen.';
@@ -1090,7 +1103,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const blockiert = positionen.map(p => alle[positionKey(orderId, p.lineItemId)]).find(e => !darfWeiter(e, status));
       if (blockiert) throw new ApiError(409, blockiert.beschaffung?.klaerung || 'Die bestätigte Fehlmenge ist noch offen. Zuerst den Wareneingang vervollständigen.');
       setzeStatusPositionen(statusDatei, betroffen.map(p => ({ orderId, lineItemId: p.lineItemId, status, actor, bestellmenge: p.bestellSoll || p.bestellmenge || null, lieferantBestellnummer, notiz: text, jetzt: now(),
-        ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId], abholort: kettelwege[p.lineItemId] === 'kettler' ? kettlerAbholortFuer(dir, p) : null } : {}),
+        ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId], abholort: kettelwege[p.lineItemId] === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
+          bestellmass: kettelwege[p.lineItemId] === 'kettler' ? kettlerBestellmassFuer(dir, p, positionen) : null } : {}),
         ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail } : {}),
         // Nur der ausdrueckliche Schritt "Erledigt" kennt die Rueckfrage mit Kundenmail - Ergebnisse von Musterauftraegen nicht.
         ...(status === 'erledigt' && schritt === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, alle[positionKey(orderId, p.lineItemId)]) } : {}) })));
@@ -4171,7 +4185,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let eintrag;
       try {
         eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined,
-          abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null, jetzt: now(),
+          abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
+          bestellmass: status === 'bestellt' && ueber === 'kettler' ? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || []) : null, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {

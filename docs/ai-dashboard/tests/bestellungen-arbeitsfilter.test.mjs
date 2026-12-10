@@ -15,6 +15,7 @@ import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mj
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
 import { abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei } from '../lib/ab-termin.mjs';
+import { kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
 import { lieferzeitAbgleiche, gehtDirekt, terminNachricht } from '../lib/lieferzeit-abgleich.mjs';
 import { woerterPassen } from '../lib/namenssuche.mjs';
 
@@ -32,7 +33,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
     bestellArbeitsstand, bestellungAusgeblendet, bestellPruefgruende, kontrollGruende,
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
     bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,
-    abAuskuenfte, abErwartetBis, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, lieferzeitAbgleiche, gehtDirekt, terminNachricht, textDialog: () => {}, setzeSchritt: async () => true, orgSchreiben: async () => ({}), ladeNeu: async () => {},
+    abAuskuenfte, abErwartetBis, kettelmassBefund, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, lieferzeitAbgleiche, gehtDirekt, terminNachricht, textDialog: () => {}, setzeSchritt: async () => true, orgSchreiben: async () => ({}), ladeNeu: async () => {},
     belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,

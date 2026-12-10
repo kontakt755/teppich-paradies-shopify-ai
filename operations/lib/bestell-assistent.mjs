@@ -219,6 +219,8 @@ function bauOption(nr, ziel, mails, lieferant, orderId, grund) {
       an: m.an, betreff: m.betreff, text: m.text, lieferziel: m.lieferziel, abholort: m.abholort ?? null, weg: mailWeg(m),
       stand: vorbereitungStand({ mails: [m] }, { lieferant, art: 'ware', ziel: ziel || '', auftrag: String(orderId) }),
       positionen: m.positionen.map(slimMail),
+      // Kettler-Weg: Bestellmass je Position fuer den Vermerk nach dem Versand (Issue #2927).
+      ...(m.bestellmasse && Object.keys(m.bestellmasse).length ? { bestellmasse: m.bestellmasse } : {}),
     })),
   };
 }
@@ -868,7 +870,7 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
       const frei = s.positionen.filter(p => !alle[positionKey(s.orderId, p.lineItemId)]?.status);
       setzeStatusPositionen(statusFile, frei.map(p => ({
         orderId: s.orderId, lineItemId: p.lineItemId, status: 'bestellt', actor: ACTOR, jetzt: new Date(s.am), ueber: UEBER[s.lieferziel] ?? null,
-        abholort: s.lieferziel === 'kettler' ? s.abholort : null, notiz: `Automatisch per E-Mail bestellt (Bestell-Assistent, ${s.kennung}) an ${s.an}. Nachricht ${s.messageId}`,
+        abholort: s.lieferziel === 'kettler' ? s.abholort : null, bestellmass: s.lieferziel === 'kettler' ? p.bestellmass ?? null : null, notiz: `Automatisch per E-Mail bestellt (Bestell-Assistent, ${s.kennung}) an ${s.an}. Nachricht ${s.messageId}`,
       })));
       const frisch = leseAlle(statusFile);
       for (const p of s.positionen) { const e = frisch[positionKey(s.orderId, p.lineItemId)]; if (e?.uebernahme?.id === UEBERNAHME) e.uebernahme = null; }
@@ -965,7 +967,9 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
         const s = {
           id: randomUUID(), schluessel: v.schluessel, nr: v.nr, kennung: v.kennung, orderId: v.orderId, orderName: v.bestellnummer, lieferant: v.lieferant,
           an: m.an, lieferziel: m.lieferziel, abholort: m.abholort, am: jetzt.toISOString(), status: 'sendet', mailStand: m.stand,
-          positionen: m.positionen.map(p => ({ lineItemId: p.lineItemId, titel: p.titel, farbe: p.farbe, menge: p.menge, einheit: p.einheit, artikelnummer: p.artikelnummer })),
+          positionen: m.positionen.map(p => ({ lineItemId: p.lineItemId, titel: p.titel, farbe: p.farbe, menge: p.menge, einheit: p.einheit, artikelnummer: p.artikelnummer,
+            // Kettler-Weg: Bestellmass so, wie es in der gesendeten Mail stand (Issue #2927).
+            ...(m.bestellmasse?.[p.lineItemId] ? { bestellmass: m.bestellmasse[p.lineItemId] } : {}) })),
           messageId: `<${randomUUID()}@${zugang.absender.split('@')[1]}>`,
         };
         journal.sendungen.push(s); sichern();

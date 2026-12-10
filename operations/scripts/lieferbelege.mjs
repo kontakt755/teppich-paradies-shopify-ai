@@ -40,6 +40,7 @@ import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { domainVon, FREEMAIL, pdfNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { masseAusText } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abAngabenAusText } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
 
@@ -147,7 +148,9 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
     const b = offen.find(x => x.id === id);
     const lieferung = b?.art === 'ab' ? abAngabenAusText(text, b.datum) : null;
     return [id, { nummern: pdfNummern(text), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
-      ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text) }];
+      ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text),
+      // Seitenmasse fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen, nie Text.
+      ...(['ab', 'lieferschein', 'avis'].includes(b?.art) ? { masse: masseAusText(text) } : {}) }];
   }));
   for (const b of offen) if (!Object.hasOwn(angaben, b.id)) angaben[b.id] = { nichtGefunden: true };
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
