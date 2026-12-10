@@ -56,7 +56,7 @@ import { lagerwarePfad, leseLagerware, markiereLagerware, LagerwareFehler } from
 import { lieferwegVon, istLagerware } from '../docs/ai-dashboard/lib/lieferweg.mjs';
 import { erledigtMitMailMoeglich } from '../docs/ai-dashboard/lib/versand.mjs';
 import { ohneGesperrteKlaerung } from '../docs/ai-dashboard/lib/einkauf-uebersicht.mjs';
-import { bucheVersand, versandNachzuholen, andereBestellungenMitSendung, VersandFehler, VERSANDDIENSTE } from '../operations/lib/versand.mjs';
+import { bucheVersand, trageSendungNach, versandNachzuholen, andereBestellungenMitSendung, VersandFehler, VERSANDDIENSTE } from '../operations/lib/versand.mjs';
 import { uebernimmAusShopify, abweichungen as shopifyAbweichungen, entfernteBestellt, ABGLEICH_VON } from '../operations/lib/shopify-abgleich.mjs';
 import { abgleichen as musterSofortAbgleichen, leseStand as musterSofortStand, standPfad as musterSofortPfad } from '../operations/lib/muster-sofort.mjs';
 import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, markiereRestpostenMuster, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
@@ -161,6 +161,7 @@ import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, 
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { gelKandidat, gelLauf } from '../operations/lib/gel-portal.mjs';
+import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
 import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
@@ -357,6 +358,7 @@ function mitMusterlager(modell, dir) {
 
 /** Unter diesem Namen stehen per Telegram gemeldete Sendungen im Verlauf (operations/lib/versand-vorbereitung.mjs). */
 const VERSAND_BEFEHL_ACTOR = 'Versandbefehl (Telegram)';
+const GEL_ABHOLUNG_ACTOR = 'GEL-Abholung (automatisch)';
 const ABHAKEN_ACTOR = 'Abhaken (Telegram)';
 
 const DOLMETSCHER_LABEL = 'net.teppich-paradies.whatsapp-dolmetscher';
@@ -3860,6 +3862,37 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           ergebnis.gel = { neu: gel.neu, hochgeladen: gel.hochgeladen, entwuerfe: gel.entwuerfe };
           ergebnis.fehler.push(...gel.fehler.map(f => `GEL: ${f}`));
         } catch (e) { ergebnis.fehler.push(`GEL: ${String(e?.message || e).split('\n')[0]}`); }
+        // Im Portal auf Abholauftrag gesetzt = verschickt (Benutzer 10.12.2026, operations/lib/gel-abholung.mjs):
+        // "raus" mit GEL-Nummer, Shopify bucht mit Verfolgungslink und Versandmail; ohne Nummer nur nachtragen.
+        try {
+          k = this._lieferantenKontext();
+          const ab = await gelAbholungLauf({
+            privat: dir, jetzt: now(), auftraege: k.modell?.auftraege || [], statusAlle: k.statusAlle || {},
+            buchen: async ({ orderId, lineItemIds, snr }) => {
+              const r = await auftragsSchrittSetzen({ orderId, schritt: 'raus', lineItemIds, notiz: `GEL-Abholauftrag im Portal (${snr})`,
+                versand: { sendungsnummer: snr, versanddienst: 'GEL', benachrichtigen: true } }, null, GEL_ABHOLUNG_ACTOR);
+              const s = r?.shopify?.status || 'unklar';
+              return { status: s, text: `GEL ${snr} als verschickt eingetragen · ${r?.shopify?.meldung || s}` };
+            },
+            nachtragen: async ({ orderId, lineItemIds, snr }) => {
+              await auftragsSchrittSetzen({ orderId, schritt: 'raus', lineItemIds, notiz: `GEL-Nummer nachgetragen (${snr})`,
+                versand: { sendungsnummer: snr, versanddienst: 'GEL', benachrichtigen: false } }, null, GEL_ABHOLUNG_ACTOR);
+              const zugang = await shopify();
+              if (zugang?.art === 'sammeln') return { status: 'fehler', text: `GEL ${snr} lokal eingetragen, Shopify ohne Zugang` };
+              const t = await trageSendungNach(zugang.proxy, { orderId, sendungsnummer: snr, versanddienst: 'GEL' });
+              const text = { nachgetragen: 'Nummer und Link in Shopify nachgetragen', 'schon-da': 'stand in Shopify schon',
+                mehrdeutig: 'mehrere Sendungen ohne Nummer in Shopify - bitte von Hand', 'keine-sendung': 'in Shopify keine Sendung ohne Nummer' }[t.status] || t.meldung || t.status;
+              if (t.status === 'nachgetragen' || t.status === 'schon-da') audit({ actor: GEL_ABHOLUNG_ACTOR, action: 'gel-nummer-nachgetragen', orderId, status: t.status });
+              return { status: t.status === 'schon-da' ? 'nachgetragen' : t.status, text: `GEL ${snr}: ${text}` };
+            },
+          });
+          ergebnis.gelAbholung = { abgerufen: ab.abgerufen, gebucht: ab.gebucht, nachgetragen: ab.nachgetragen };
+          ergebnis.fehler.push(...ab.fehler.map(f => `GEL-Abholung: ${f}`));
+          if (ab.zeilen.length) {
+            const tg = leseTelegram(dir);
+            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Abholauftrag erkannt:', ...ab.zeilen].join('\n') }); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+          }
+        } catch (e) { ergebnis.fehler.push(`GEL-Abholung: ${String(e?.message || e).split('\n')[0]}`); }
         for (const f of ergebnis.fehler) logFehler('versand-vorbereitung', f);
         return ergebnis;
       })().catch((e) => { logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]); return { uebersprungen: true, fehler: [String(e?.message || e).split('\n')[0]] }; })

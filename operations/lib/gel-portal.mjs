@@ -118,7 +118,8 @@ const cookies = antwort => (antwort.headers.getSetCookie?.() || []).map(c => c.s
  * Anmelden und eine CSV-Datei in den Sendungsimport laden. Wirft bei jedem Zweifel.
  * Erzeugt KEINE Sendung und gibt nichts frei: der Schritt "Sendungen erzeugen" bleibt beim Menschen.
  */
-export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch }) {
+/** Anmelden; gibt den Cookie-Kopf der Sitzung zurueck. Wirft "GEL-Anmeldung abgelehnt" (nie wiederholen: Kontosperre). */
+export async function gelAnmelden({ passwort, fetchImpl = fetch }) {
   if (!passwort) throw new Error('GEL-Passwort fehlt im Schlüsselbund (tp-gel-gisa)');
   const form = new URLSearchParams({ depot: GEL_PORTAL.depot, knr: GEL_PORTAL.kunde, username: GEL_PORTAL.benutzer, password: passwort });
   const login = await fetchImpl(`${GEL_PORTAL.basis}${GEL_PORTAL.login}`, { method: 'POST', body: form, redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
@@ -126,6 +127,11 @@ export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch
   const ziel = login.headers.get('location') || '';
   const loginText = login.status === 200 ? await login.text() : '';
   if (!sitzung || /inkorrekt|customer_login\.jsp/i.test(ziel) || /inkorrekt/i.test(loginText)) throw new Error(`GEL-Anmeldung abgelehnt (HTTP ${login.status})`);
+  return sitzung;
+}
+
+export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch }) {
+  const sitzung = await gelAnmelden({ passwort, fetchImpl });
   const daten = new FormData();
   // Das Portal erwartet Windows-1252/Latin-1 wie aus Excel; Umlaute sonst kaputt.
   daten.append('shipment_data_file_name', new Blob([Buffer.from(`${csv}\r\n`, 'latin1')], { type: 'text/csv' }), dateiname);
