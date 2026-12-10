@@ -5,8 +5,8 @@
   Dropdown mit Vorschlaegen, Produkten und Kategorien (Shopify Predictive
   Search, Markup aus snippets/tp-suche-ergebnisse.liquid); bei leerem Feld die
   beliebten Bereiche und Suchbegriffe aus den Einstellungen.
-  Telefon: Suchfeld in voller Breite, darunter eine scrollbare Kategorie-Leiste,
-  damit das Sortiment ohne Oeffnen des Menues sichtbar ist. Die Leiste scrollt
+  Telefon: Suchfeld in voller Breite, darunter die Kategorien als aufklappbare
+  Auswahl (seit 2026-12-10, vorher Wischzeile). Die Auswahl scrollt
   mit dem Inhalt weg, der klebende Header bleibt schlank. Das Feld oeffnet dort
   das Horizon-Suchfenster (dieselben Ergebnisse, dieselbe Optik).
 
@@ -120,11 +120,25 @@
     {%- endif -%}
   {%- endif -%}
   {%- if section.blocks.size > 0 and tp_hs_ohne_leiste == false -%}
-    <nav class="tp-hs__chips" aria-label="Kategorien">
-      {%- for block in section.blocks -%}
-        <a href="{{ block.settings.link }}" class="tp-hs__chip{% if block.settings.hervorheben %} tp-hs__chip--rot{% endif %}" {{ block.shopify_attributes }}>{{ block.settings.label | escape }}</a>
-      {%- endfor -%}
-    </nav>
+    {%- comment -%}
+      Seit 2026-12-10 (Benutzer): aufklappbare Auswahl statt Wischzeile - im
+      schmalen PC-Fenster liess sich die Zeile mit der Maus nicht bewegen.
+      <details> funktioniert ohne JavaScript; Klick daneben und Escape
+      schliessen (assets/tp-unterkategorien-leiste.js gilt fuer alle
+      [data-tp-uk-dd]).
+    {%- endcomment -%}
+    <details class="tp-hs__dd" data-tp-uk-dd>
+      <summary class="tp-hs__dd-knopf">
+        <span>Kategorien</span>
+        <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </summary>
+      <nav class="tp-hs__chips" aria-label="Kategorien">
+        {%- for block in section.blocks -%}
+          <a href="{{ block.settings.link }}" class="tp-hs__chip{% if block.settings.hervorheben %} tp-hs__chip--rot{% endif %}" {{ block.shopify_attributes }}>{{ block.settings.label | escape }}</a>
+        {%- endfor -%}
+      </nav>
+    </details>
+    <script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
   {%- endif -%}
 </div>
 
@@ -187,7 +201,7 @@
   .tp-hs__leer .tp-se__liste:last-child { margin-bottom: 0; }
   .tp-hs__hinweis { margin: 0; font-size: 14px; color: var(--tp-muted, #655e57); }
 
-  .tp-hs__chips { display: none; }
+  .tp-hs__dd { display: none; }
   @media (max-width: 767px) {
     /* Kompakter Kopfbereich am Telefon: Feld 44 px, Leiste 36 px hoch
        (vorher 50 + 40 px, zusammen 219 px bis zum Inhalt). Eingabe bleibt
@@ -199,9 +213,17 @@
     .tp-hs__panel { display: none; }
     /* Produktseite, Warenkorb: nur die Lupe im Kopf */
     .tp-hs--lupe { display: none; }
-    .tp-hs__chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px var(--tp-pad, 16px) 4px; scroll-padding-inline: var(--tp-pad, 16px); scrollbar-width: none; scroll-snap-type: x proximity; }
-    .tp-hs__chips::-webkit-scrollbar { display: none; }
-    .tp-hs__chip { flex: none; scroll-snap-align: start; min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--tp-bg-2, #f6f2ec); border: 1px solid var(--tp-line, #e6e0d8); font-weight: 500; font-size: 14.5px; color: var(--tp-ink, #1d1a17); text-decoration: none; }
+    .tp-hs__dd { display: block; padding: 2px var(--tp-pad, 16px) 4px; }
+    .tp-hs--lupe .tp-hs__dd { display: none; }
+    .tp-hs__dd-knopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0 14px 0 16px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 999px; background: var(--tp-bg-2, #f6f2ec); color: var(--tp-ink, #1d1a17); font-weight: 600; font-size: var(--tp-fs-sm); cursor: pointer; list-style: none; }
+    .tp-hs__dd-knopf::-webkit-details-marker { display: none; }
+    .tp-hs__dd-knopf::marker { content: ''; }
+    .tp-hs__dd-knopf svg { width: 18px; height: 18px; flex: none; transition: transform 0.15s; }
+    .tp-hs__dd[open] .tp-hs__dd-knopf { border-color: var(--tp-ink, #1d1a17); }
+    .tp-hs__dd[open] .tp-hs__dd-knopf svg { transform: rotate(180deg); }
+    .tp-hs__dd-knopf:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+    .tp-hs__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 12px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.08); }
+    .tp-hs__chip { flex: none; min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--tp-bg-2, #f6f2ec); border: 1px solid var(--tp-line, #e6e0d8); font-weight: 500; font-size: 14.5px; color: var(--tp-ink, #1d1a17); text-decoration: none; }
     .tp-hs__chip--rot { background: var(--tp-bg-2, #f6f2ec); color: var(--tp-ink, #1d1a17); border-color: transparent; font-weight: 600; }
   }
 {% endstylesheet %}

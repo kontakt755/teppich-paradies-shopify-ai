@@ -48,9 +48,15 @@
     .tp-st__card { padding: 8px; gap: 3px; }
     .tp-st__media { width: 80px; height: 52px; }
     .tp-st__description { display: none; }
-    .tp-st__materials { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-top: 4px; gap: 6px; padding-bottom: 2px; }
-    .tp-st__materials::-webkit-scrollbar { display: none; }
+    /* Umbrechen statt wischen (2026-12-10). */
+    .tp-st__materials { flex-wrap: wrap; margin-top: 4px; gap: 6px; padding-bottom: 2px; }
     .tp-st__materials > * { flex: none; }
     .tp-st__material { min-height: 40px; padding: 4px 12px; white-space: nowrap; }
     .tp-st__format { margin: 0; }
   }
+
+/* Mit Maus (PC) als Raster statt Wischreihe - eine Wischreihe laesst sich mit
+   der Maus nicht bewegen. Am Handy bleibt das Wischen (Benutzer 2026-12-10). */
+@media (hover: hover) and (pointer: fine) {
+  .tp-st__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); overflow: visible; }
+}

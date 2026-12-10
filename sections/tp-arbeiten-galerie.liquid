@@ -1,4 +1,6 @@
 {{ 'tp-arbeiten-galerie.css' | asset_url | stylesheet_tag }}
+{{ 'tp-dropdown.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
 {%- comment -%}
   Referenzgalerie "Unsere Arbeit". Quelle sind die Metaobjekte tp_projekt -
   gepflegt im Shopify-Admin unter Inhalt > Metaobjekte, nicht im Code.
@@ -61,6 +63,13 @@
         # Kategorien in fester Reihenfolge, aber nur die mit mindestens einem Projekt.
         assign reihenfolge = 'Treppen,Teppichboden,Vinyl & Designbelag,Linoleum & PVC,Laminat & Parkett,Gewerbe & Objekt,Renovierung,Leisten & Details' | split: ','
       -%}
+      {%- comment -%} Handy: Dropdown statt sechs Zeilen Filter (2026-12-10), PC: offen {%- endcomment -%}
+      <div class="tp-mdd" data-tp-mdd>
+      <button type="button" class="tp-mdd__knopf" data-tp-mdd-knopf aria-expanded="false">
+        <span class="tp-mdd__text"><span class="tp-mdd__label">Kategorie:</span> <span class="tp-mdd__wert" data-tp-mdd-wert="Alle Arbeiten">Alle Arbeiten</span></span>
+        <svg class="tp-mdd__pfeil" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="tp-mdd__inhalt">
       <div class="tp-arb__filter" data-tp-filterleiste role="group" aria-label="Arbeiten nach Kategorie filtern">
         <button type="button" class="tp-arb__chip is-aktiv" data-tp-chip="alle" aria-pressed="true">
           Alle Arbeiten <span class="tp-arb__zahl">{{ alle.size }}</span>
@@ -81,6 +90,9 @@
           {%- endif -%}
         {%- endfor -%}
       </div>
+      </div>
+      </div>
+      <script>document.currentScript.previousElementSibling.classList.add('tp-mdd--js')</script>
     {%- endunless -%}
 
     {%- assign lfd = 0 -%}

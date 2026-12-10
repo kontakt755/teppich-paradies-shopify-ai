@@ -127,6 +127,13 @@
     .tp-kat__dots i.on { background: #1d1a17; width: 18px; border-radius: 3px; }
   }
   @media (max-width: 389px) { .tp-kat__card { flex-basis: 76%; } }
+  /* Schmales Fenster am PC: mit der Maus laesst sich die Wischreihe nicht
+     bewegen - dort als Raster mit zwei Spalten, Punkte weg (2026-12-10). */
+  @media (max-width: 767px) and (hover: hover) and (pointer: fine) {
+    .tp-kat__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
+    .tp-kat__card { aspect-ratio: 4 / 3.4; }
+    .tp-kat__dots { display: none; }
+  }
   /* w-484: lazy-Bilder warten am Telefon, bis die Seite geladen ist oder bedient wird
      (Skript in sections/tp-start-kategorien.liquid). Karten, Slider und Produktkarten
      halten ihre Hoehe ueber das Seitenverhaeltnis. */
