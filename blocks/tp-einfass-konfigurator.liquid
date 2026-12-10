@@ -467,7 +467,7 @@
         <p class="tp-ek__uvp-ersparnis" data-uvp-ersparnis hidden></p>
         {%- comment -%} Formzuschlag: nur wenn faellig, Text aus dem Skript (Endpreis enthaelt ihn) {%- endcomment -%}
         <p class="tp-ek__preishinweis" data-zuschlag-hinweis hidden></p>
-        <p class="tp-ek__inklusive">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}Vom Hersteller nach Ihrem Maß {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Inklusive Zuschnitt und Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %}</p>
+        <p class="tp-ek__inklusive">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}{% render 'tp-dachmarke-wort', product: product, teil: 'satz' %} {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Inklusive Zuschnitt und Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %}</p>
         <p class="tp-ek__preishinweis tp-ek__mwst">Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.</p>
         {%- if tp_ek_lieferzeit != blank -%}<p class="tp-ek__preishinweis tp-ek__lieferzeit">Lieferzeit: {{ tp_ek_lieferzeit | escape }}.</p>{%- endif -%}
         {%- comment -%}
@@ -645,6 +645,7 @@
         "wort": {{ tp_ek_wort | json }},
         "mindestpreis_cent": {{ tp_ek_mindest_cent | json }},
         "uvp_m2_cent": {{ tp_ek_uvp_m2_cent | json }},
+        {%- render 'tp-dachmarke-wort', product: product, teil: 'json' %}
         "erster_schritt": {% if product.has_only_default_variant %}1{% else %}2{% endif %},
         {%- comment -%} Preis je 0,01 lfm Kante, Rollenbreiten in cm {%- endcomment -%}
         "kettel": {% if tp_ek_kettel_v %}{ "id": {{ tp_ek_kettel_v.id | json }}, "price": {{ tp_ek_kettel_v.price | json }} }{% else %}null{% endif %},

@@ -296,6 +296,10 @@ Rückenausstattung::ruecken
       {% assign row_label = row_parts[0] | strip %}
       {% assign metafield_key = row_parts[1] | strip %}
       {% assign display_field = row_parts[2] | strip %}
+      {% comment %} Brandklasse ist eine Leistungsangabe des Herstellers: unter eigener Dachmarke nicht zeigen. {% endcomment %}
+      {% if metafield_key == 'brandverhalten' and product.metafields.custom.dachmarke.value != blank %}
+        {% continue %}
+      {% endif %}
       {% comment %}
         Bei Leisten ist gesamtstarke die Materialstaerke (16 bei 16x58 mm), nicht
         die Belagsdicke aus dem Lexikon - daher "Staerke" und ohne Lexikontext.

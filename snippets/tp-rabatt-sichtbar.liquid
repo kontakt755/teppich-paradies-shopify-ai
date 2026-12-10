@@ -24,6 +24,8 @@
   roten Preis - ein UVP-Vergleich ist keine Preisermaessigung des Shops.
   Nie beim Produkttyp Sonderposten (dort ist der Vergleichspreis Meterpreis x Flaeche);
   Restrollen haben den Typ Teppichboden und nennen den Abstand zur UVP (tp-uvp-zeile).
+  Nie unter eigener Dachmarke (custom.dachmarke): dort sind wir der Hersteller, eine
+  "UVP des Herstellers" waere irrefuehrend. Ohne das Feld aendert sich nichts.
   Eine Aktion geht vor. Endet sie, muss compare_at_price wieder die UVP sein
   (Liste: ~/teppich-paradies-analyse/uvp-wiederherstellen-2026-10-10/schutz/),
   sonst stuende der alte Aktionspreis als "UVP" da.
@@ -96,7 +98,7 @@
     else
       echo 'ja'
     endif
-  elsif trs_sp != 'ja' and product.metafields.preis.vergleich_ist_uvp.value == true
+  elsif trs_sp != 'ja' and product.metafields.preis.vergleich_ist_uvp.value == true and product.metafields.custom.dachmarke.value == blank
     echo 'uvp'
   endif
 -%}

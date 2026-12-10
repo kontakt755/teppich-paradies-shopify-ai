@@ -148,6 +148,10 @@ Einsatzbereich::indoor_outdoor::value
       {% assign row_label = row_parts[0] | strip %}
       {% assign metafield_key = row_parts[1] | strip %}
       {% assign display_field = row_parts[2] | strip %}
+      {% comment %} Brandklasse ist eine Leistungsangabe des Herstellers: unter eigener Dachmarke nicht zeigen. {% endcomment %}
+      {% if metafield_key == 'brandverhalten' and product.metafields.custom.dachmarke.value != blank %}
+        {% continue %}
+      {% endif %}
       {% assign metafield = product.metafields.custom[metafield_key] %}
       {% assign metafield_value = metafield.value %}
 

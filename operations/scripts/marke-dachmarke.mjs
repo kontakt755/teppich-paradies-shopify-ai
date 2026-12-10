@@ -22,12 +22,16 @@
  *        Leistungserklaerung auf uns (Art. 15 BauPVO) - ohne sie nicht mitnehmen.
  *   node operations/scripts/marke-dachmarke.mjs --entfernen                  # Rueckweg: loescht das Feld
  *   node operations/scripts/marke-dachmarke.mjs --ean [--typen "Wohnteppich,Teppich nach Maß"]
- *        # Hersteller-EAN an Eigennamen-Produkten zaehlen und lokal sichern (nur lesen)
+ *        # Hersteller-EAN an Eigennamen-Produkten zaehlen und lokal sichern (nur lesen):
+ *        # Tagessicherung plus dauerhafte interne Ablage marke/ean-intern.json, die der
+ *        # Bestandsabgleich liest, sobald das Shopify-Feld leer ist (operations/lib/ean-intern.mjs)
  *   node operations/scripts/marke-dachmarke.mjs --ean-entfernen --typen "..."
  *        # sichert zuerst, loescht dann die EAN dieser Typen (nur nach Freigabe des Inhabers)
  *        Option --nur <n>: nur die ersten n Produkte (Probe vor dem ganzen Lauf)
  *   node operations/scripts/marke-dachmarke.mjs --ean-zurueck --datei <ean-sicherung-....json> [--schreiben]
  *        # Rueckweg: setzt die gesicherten EAN wieder, nur wo die Variante heute leer ist
+ *   node operations/scripts/marke-dachmarke.mjs --ean-uebernehmen --datei <ean-sicherung-....json>
+ *        # ohne Shopify: eine Tagessicherung in die interne Ablage mischen
  *   Option: --liste (jede Zeile ausgeben)
  * Die EAN gehoert dem Hersteller: Google fuehrt Angebote mit gleicher EAN zusammen
  * (Preisvergleich, Herkunft). Unter eigener Marke wird sie entfernt; Rueckweg ist
@@ -38,6 +42,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { eanInternDatei, ladeEanIntern, mischeEanIntern, schreibeEanIntern, nichtGesichert } from '../lib/ean-intern.mjs';
 
 export const NAMESPACE = 'custom';
 export const KEY = 'dachmarke';
@@ -91,13 +96,13 @@ const SETZEN = `mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields:
 const LOESCHEN = `mutation($m: [MetafieldIdentifierInput!]!) { metafieldsDelete(metafields: $m) { userErrors { field message } } }`;
 
 const VARIANTEN = `query($id: ID!, $nach: String) { product(id: $id) {
-  variants(first: 250, after: $nach) { pageInfo { hasNextPage endCursor } nodes { id barcode } } } }`;
+  variants(first: 250, after: $nach) { pageInfo { hasNextPage endCursor } nodes { id sku barcode } } } }`;
 const EAN_LEEREN = `mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) {
   productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { field message } } }`;
 
 export function eanZeilen(produkt, varianten) {
   return varianten.filter((v) => String(v.barcode || '').trim())
-    .map((v) => ({ produktId: produkt.id, titel: produkt.title, typ: produkt.productType, varianteId: v.id, ean: v.barcode.trim() }));
+    .map((v) => ({ produktId: produkt.id, titel: produkt.title, typ: produkt.productType, varianteId: v.id, sku: v.sku || '', ean: v.barcode.trim() }));
 }
 
 export const sicherungsPfad = (tag = new Date().toISOString().slice(0, 10)) =>
@@ -115,6 +120,17 @@ export function zurueckPlan(sicherung, aktuell) {
     else if (jetzt.get(z.varianteId) !== z.ean) abweichend.push(z);
   }
   return { setzen, abweichend, fehlt };
+}
+
+/** Ohne Shopify: eine vorhandene Tagessicherung in die interne Ablage uebernehmen. */
+export function eanUebernehmen(sicherungDatei, internDatei = eanInternDatei()) {
+  if (!sicherungDatei || !fs.existsSync(sicherungDatei)) throw new Error('--ean-uebernehmen braucht --datei <Sicherung>');
+  const zeilen = JSON.parse(fs.readFileSync(sicherungDatei, 'utf8'));
+  const vorher = fs.existsSync(internDatei) ? JSON.parse(fs.readFileSync(internDatei, 'utf8')) : null;
+  const gemischt = mischeEanIntern(vorher, zeilen);
+  schreibeEanIntern(gemischt.ablage, internDatei);
+  const offen = nichtGesichert(zeilen, ladeEanIntern(internDatei)).length;
+  return { ...gemischt, zeilen: zeilen.length, offen, internDatei };
 }
 
 async function eanZurueck(proxy, argv) {
@@ -172,8 +188,16 @@ async function eanLauf(proxy, produkte, argv) {
   const bekannt = new Set(alt.map((z) => z.varianteId));
   fs.writeFileSync(datei, JSON.stringify([...alt, ...zeilen.filter((z) => !bekannt.has(z.varianteId))], null, 1));
   console.log(`Sicherung: ${datei}`);
+  // Dauerhafte interne Ablage je Variante: der Bestandsabgleich liest sie, sobald das Shopify-Feld leer ist.
+  const internDatei = eanInternDatei();
+  const vorher = fs.existsSync(internDatei) ? JSON.parse(fs.readFileSync(internDatei, 'utf8')) : null;
+  const gemischt = mischeEanIntern(vorher, zeilen);
+  schreibeEanIntern(gemischt.ablage, internDatei);
+  console.log(`Interne Ablage: ${internDatei} (${gemischt.gesamt} Varianten, ${gemischt.neu} neu, ${gemischt.geaendert} geaendert)`);
   if (!argv.includes('--ean-entfernen')) return;
   if (!typen) throw new Error('--ean-entfernen nur mit --typen');
+  const offen = nichtGesichert(zeilen, ladeEanIntern(internDatei));
+  if (offen.length) throw new Error(`${offen.length} EAN stehen nicht in der internen Ablage - nichts entfernt.`);
   const jeProdukt = {};
   for (const z of zeilen) (jeProdukt[z.produktId] ||= []).push({ id: z.varianteId, barcode: '' });
   for (const [pid, v] of Object.entries(jeProdukt)) {
@@ -209,6 +233,12 @@ async function main(argv) {
   const marke = argv.includes('--marke') ? argv[argv.indexOf('--marke') + 1] : '';
   const schreiben = argv.includes('--schreiben');
   const entfernen = argv.includes('--entfernen');
+  if (argv.includes('--ean-uebernehmen')) {
+    const r = eanUebernehmen(argv.includes('--datei') ? argv[argv.indexOf('--datei') + 1] : '');
+    console.log(`Interne Ablage: ${r.internDatei} (${r.gesamt} Varianten, ${r.neu} neu, ${r.geaendert} geaendert; Sicherung ${r.zeilen} Zeilen, nicht uebernommen: ${r.offen})`);
+    process.exitCode = r.offen ? 1 : 0;
+    return;
+  }
   const { erzeugeProxy } = await import('../sync/zugang.mjs');
   const { proxy } = await erzeugeProxy();
   if (!proxy.live) throw new Error("kein Shopify-Zugang (.env.local)");

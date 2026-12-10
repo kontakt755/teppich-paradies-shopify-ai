@@ -9,7 +9,8 @@
 {% enddoc %}
 {%- liquid
   assign tuvb_cent = 0
-  if product.tags contains 'sonderposten'
+  # Unter eigener Dachmarke keine UVP des Herstellers, auch nicht ueber die Rolle
+  if product.tags contains 'sonderposten' and product.metafields.custom.dachmarke.value == blank
     assign tuvb_basis = product.metafields.service.einfass_basis.value
     if tuvb_basis
       capture tuvb_aktion
