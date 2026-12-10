@@ -195,3 +195,11 @@ test('Fehllauf meldet sich in einem Issue: eigener Job, nur bei failure, offenes
   assert.match(alarm, /gh issue list --state open/);
   assert.ok(alarm.indexOf('gh issue comment') < alarm.indexOf('gh issue create'), 'erst wiederverwenden, dann anlegen');
 });
+
+test('Entnahme: Produkt nur mit Rundformen darf aus dem Feed fallen, andere aktive weiter nicht (#2929)', async () => {
+  const ids = ['gid://shopify/ProductVariant/12'];
+  const antwort = { execute: async () => ({ nodes: [{ id: ids[0], product: { id: 'gid://shopify/Product/7', status: 'ACTIVE', productType: 'Teppich nach Maß', handle: 'rundmotiv-teppich-nach-mass' } }] }) };
+  const r = await verifizierteEntnahmen(antwort, ids, { ohneRechteck: [{ handle: 'rundmotiv-teppich-nach-mass', varianten: 1 }] });
+  assert.deepEqual(r.map((x) => x.status), ['OHNE_RECHTECK']);
+  await assert.rejects(verifizierteEntnahmen(antwort, ids, { ohneRechteck: [{ handle: 'anderer', varianten: 1 }] }), /aktiver Teppich nach Mass fehlt/);
+});

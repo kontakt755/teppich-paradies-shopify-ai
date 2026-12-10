@@ -139,7 +139,8 @@ const ENTNAHMEN_QUERY = `query TnmEntnahmen($ids: [ID!]!) {
 }`;
 
 /** Sortimentsentnahmen zulassen, aber nie einen unvollstaendigen Aktivkatalog. */
-export async function verifizierteEntnahmen(proxy, ids) {
+export async function verifizierteEntnahmen(proxy, ids, { ohneRechteck = [] } = {}) {
+  const rund = new Set(ohneRechteck.map((o) => o.handle));
   const alle = [...new Set(ids)];
   const result = [];
   for (let i = 0; i < alle.length; i += 100) {
@@ -154,6 +155,9 @@ export async function verifizierteEntnahmen(proxy, ids) {
         result.push({ variantId: n.id, productId: p.id, status: p.status === 'ACTIVE' ? 'NOT_TNM' : p.status });
       } else if (istRestvorlage(p)) {
         result.push({ variantId: n.id, productId: p.id, status: 'RESTVORLAGE' });
+      } else if (rund.has(p.handle)) {
+        // Seite bietet nur runde Formen: kein Rechteck-Beispielpreis, bewusst nicht im Feed (#2929)
+        result.push({ variantId: n.id, productId: p.id, status: 'OHNE_RECHTECK' });
       } else throw new Error(`${n.id}: aktiver Teppich nach Mass fehlt im neuen Feed.`);
     }
   }
@@ -172,7 +176,7 @@ export async function vorbereiten({ proxy, vorher, metaVorher, erzeugen = feedEr
   }
   const google = zeilen.map(tnmZeile);
   const meta = metaZeilen(zeilen);
-  const entnahmen = await verifizierteEntnahmen(proxy, [...fehlendeVarianten(google, vorher), ...fehlendeVarianten(meta, metaVorher)]);
+  const entnahmen = await verifizierteEntnahmen(proxy, [...fehlendeVarianten(google, vorher), ...fehlendeVarianten(meta, metaVorher)], { ohneRechteck: pruefung.ohneRechteck ?? [] });
   pruefeUmfang(google, vorher, entnahmen);
   pruefeUmfang(meta, metaVorher, entnahmen);
   // Aenderungen waehrend des Seitenabrufs duerfen nicht als aktueller Snapshot erscheinen.

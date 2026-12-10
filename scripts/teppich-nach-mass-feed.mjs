@@ -300,7 +300,7 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
   if (!produkt.onlineStoreUrl) { melde(null, 'nicht im Onlineshop veroeffentlicht'); return { zeilen, fehler }; }
   if (!seite?.gruppe) { melde(null, 'kein Product-JSON-LD auf der Seite'); return { zeilen, fehler }; }
   if (!seite?.ek) { melde(null, 'kein Konfigurator auf der Seite'); return { zeilen, fehler }; }
-  // Nur runde/ovale Formen (z. B. JAB Aurora Sphere): kein Rechteck-Beispielpreis moeglich.
+  // Nur runde/ovale Formen (Premium-Teppiche mit Rundmotiv): kein Rechteck-Beispielpreis moeglich.
   // Das Produkt gehoert dann bewusst nicht in den Feed und zaehlt nicht als Fehler (#2929).
   const formen = Array.isArray(seite.ek.formen) ? seite.ek.formen.filter(Boolean) : [];
   if (formen.length && !formen.includes('rechteck')) return { zeilen, fehler, ohneRechteck: true };
