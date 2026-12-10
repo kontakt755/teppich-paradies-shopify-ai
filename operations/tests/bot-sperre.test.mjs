@@ -99,29 +99,22 @@ test('Sperre: mehrere Prozesse uebernehmen dieselbe verwaiste Sperre, nie laufen
   assert.equal(fs.existsSync(datei), false);
 });
 
-test('Sperre: Drei-Prozess-Reihenfolge ohne Freigabefenster (deterministisch, kein Zurueckleger)', async () => {
+test('Sperre: liegengebliebene Uebernahme-Datei (Absturz) wird nach Frist entfernt, danach Uebernahme', async () => {
   const datei = path.join(tmp(), 'storefront.lock');
   fs.writeFileSync(datei, JSON.stringify({ pid: 2 ** 22 + 12345, seit: Date.now() }));
-  const ops = [];
-  // Wir sind "B": haben die Sperre als verwaist erkannt. Bevor unser rename laeuft, hat A sie uebernommen
-  // und C die freie Sperre frisch erworben.
-  const dateiOp = {
-    rename: (von, nach) => {
-      ops.push('rename');
-      fs.rmSync(von, { force: true }); // A
-      fs.writeFileSync(von, JSON.stringify({ pid: process.ppid, seit: Date.now() }), { flag: 'wx' }); // C
-      fs.renameSync(von, nach); // B trifft C's Sperre
-    },
-    rm: (d) => { ops.push('rm'); fs.rmSync(d, { force: true }); },
-  };
-  let lief = false;
-  await mitStorefrontSperre(async () => {
-    lief = true;
-    // Nichts wurde zurueckgelegt; unsere eigene Sperre liegt jetzt dort.
-    assert.equal(JSON.parse(fs.readFileSync(datei, 'utf8')).pid, process.pid);
-  }, { datei, takt: 1, dateiOp });
-  assert.equal(lief, true);
-  assert.deepEqual(ops, ['rename', 'rm']);
+  fs.writeFileSync(`${datei}.uebernahme`, '1');
+  const alt = new Date(Date.now() - 60_000);
+  fs.utimesSync(`${datei}.uebernahme`, alt, alt);
+  assert.equal(await mitStorefrontSperre(async () => 'ok', { datei, takt: 2, uebernahmeMs: 1000 }), 'ok');
   assert.equal(fs.existsSync(datei), false);
-  assert.deepEqual(fs.readdirSync(path.dirname(datei)).filter(f => f.endsWith('.alt')), []);
+  assert.equal(fs.existsSync(`${datei}.uebernahme`), false);
+});
+
+test('Sperre: frische Sperre eines lebenden Prozesses wird bei der Uebernahme-Pruefung nicht weggeraeumt', async () => {
+  const datei = path.join(tmp(), 'storefront.lock');
+  const fremd = JSON.stringify({ pid: process.pid, seit: Date.now() });
+  fs.writeFileSync(datei, fremd);
+  await mitStorefrontSperre(async () => 'x', { datei, takt: 2, zeitlimitMs: 20 });
+  assert.equal(fs.readFileSync(datei, 'utf8'), fremd);
+  assert.equal(fs.existsSync(`${datei}.uebernahme`), false);
 });

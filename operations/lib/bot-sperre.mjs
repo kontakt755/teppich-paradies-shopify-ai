@@ -13,9 +13,13 @@
  *    aufeinander. Mit Zeitlimit; verwaiste Sperren (Prozess tot oder zu alt) werden
  *    uebernommen. Wer das Zeitlimit reisst, laeuft ohne Sperre weiter statt zu haengen.
  *
- * Die Sperre ist bestmoeglich: Sie soll Haeufungen vermeiden, keine Ausschluss-Garantie geben.
- * Ein seltenes Ueberlappen zweier Pruefungen (z. B. bei der Uebernahme einer verwaisten Sperre
- * durch mehrere Prozesse gleichzeitig) schadet nicht - es sind nur Lesezugriffe.
+ * Die Uebernahme einer verwaisten Sperre ist strikt (Issue #2949): Wer sie wegraeumen will, legt
+ * zuerst per `wx` eine zweite Datei (`<sperre>.uebernahme`) an, prueft darin noch einmal, ob die
+ * Sperre immer noch verwaist ist, raeumt sie dann weg und gibt die Uebernahme-Datei sofort wieder
+ * frei. So kann niemand eine frisch erworbene Sperre eines anderen wegwerfen. Bleibt die
+ * Uebernahme-Datei nach einem Absturz liegen, gilt sie nach `uebernahmeMs` als verwaist und wird
+ * entfernt (die Haltedauer betraegt sonst Millisekunden). Ohne Zeitlimit-Fall (siehe oben, dort
+ * laeuft eine Pruefung bewusst ohne Sperre) gilt: es laufen nie zwei Pruefungen gleichzeitig.
  */
 
 import fs from 'node:fs';
@@ -78,6 +82,20 @@ function veraltet(datei, { veraltetMs, jetzt }) {
   }
 }
 
+/** Uebernahme-Datei per wx anlegen; eine liegengebliebene (Absturz) nach `uebernahmeMs` entfernen. */
+function uebernahmeBeginnen(datei, { uebernahmeMs, jetzt }) {
+  try {
+    fs.writeFileSync(datei, String(process.pid), { flag: 'wx' });
+    return true;
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+  }
+  try {
+    if (jetzt() - fs.statSync(datei).mtimeMs > uebernahmeMs) fs.rmSync(datei, { force: true });
+  } catch { /* schon weg */ }
+  return false;
+}
+
 /**
  * Fuehrt `arbeit` aus, sobald keine andere Storefront-Pruefung auf diesem Mac laeuft.
  * @returns {Promise<*>} Ergebnis von arbeit
@@ -90,9 +108,10 @@ export async function mitStorefrontSperre(arbeit, {
   jetzt = Date.now,
   schlaf = warte,
   melde = () => {},
-  dateiOp = { rename: fs.renameSync, rm: (d) => fs.rmSync(d, { force: true }) },
+  uebernahmeMs = 5_000,       // so lange darf die kurze Uebernahme-Datei hoechstens liegen
 } = {}) {
   fs.mkdirSync(path.dirname(datei), { recursive: true });
+  const uebernahme = `${datei}.uebernahme`;
   const start = jetzt();
   let halte = false;
   let gemeldet = false;
@@ -105,15 +124,14 @@ export async function mitStorefrontSperre(arbeit, {
       if (e.code !== 'EEXIST') throw e;
     }
     if (veraltet(datei, { veraltetMs, jetzt })) {
-      // Uebernahme ohne Freigabefenster: die Datei per rename auf einen eindeutigen Namen verschieben und
-      // wegwerfen, egal was drinsteht. Es gibt keine Rücklege-Logik. Hat der rename eine inzwischen frisch
-      // erworbene Sperre erwischt, laeuft deren Halter ohne Datei weiter (seltenes Ueberlappen, harmlos);
-      // wir selbst versuchen es im naechsten Durchlauf erneut mit wx.
-      const beute = `${datei}.${process.pid}.${Math.random().toString(36).slice(2)}.alt`;
-      try {
-        dateiOp.rename(datei, beute);
-        dateiOp.rm(beute);
-      } catch { /* ein anderer war schneller */ }
+      // Uebernahme serialisiert ueber eine zweite wx-Datei, mit erneuter Pruefung darin.
+      if (uebernahmeBeginnen(uebernahme, { uebernahmeMs, jetzt })) {
+        try {
+          if (veraltet(datei, { veraltetMs, jetzt })) fs.rmSync(datei, { force: true });
+        } finally {
+          fs.rmSync(uebernahme, { force: true });
+        }
+      }
       continue;
     }
     if (jetzt() - start >= zeitlimitMs) {
