@@ -36,6 +36,7 @@ export const GEL_PORTAL = Object.freeze({
  */
 export const MAX_ALTER_TAGE = 90;
 export const UPLOAD_VERSUCHE = 3;
+const MELDUNG_MAX_ZEICHEN = 3000;
 const ZEITLIMIT_MS = 30_000;
 /** Wege, auf denen die Ware am Ende von uns zum Kunden geht (Kettelware kommt vom Kettler zu uns zurueck). */
 const UNSERE_WEGE = new Set(['uns', 'lager', 'kettler']);
@@ -241,7 +242,8 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
   const journal = leseGelJournal(privat);
   // Meldungen stehen im Journal, bis der Aufrufer sie quittiert (gelMeldungenQuittieren): faellt Telegram aus, kommen sie wieder.
   journal.meldungenOffen = Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : [];
-  const melde = (t) => { journal.meldungenOffen.push(t); };
+  // Jede Meldung passt sicher in eine Telegram-Nachricht: gespeichert wird genau das, was zugestellt wird.
+  const melde = (t) => { journal.meldungenOffen.push(String(t).slice(0, MELDUNG_MAX_ZEICHEN)); };
   const konfig = leseGelKonfig(privat);
   const sichern = () => schreibeJson(journalPfad(privat), journal);
   // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).

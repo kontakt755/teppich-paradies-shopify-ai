@@ -3864,7 +3864,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.kandidaten = stand.kandidaten.length;
         const vorb = await versandBereiteVor({
           privat: dir, kandidaten: stand.kandidaten, auftraege: stand.modell?.auftraege || [], jetzt: now(),
-          gelImPortal: (() => { try { return new Set(Object.entries(leseGelJournal(dir).sendungen || {}).filter(([, e]) => ['hochgeladen', 'hochladen', ...(leseGelKonfig(dir).aktiv ? ['csv-bereit'] : [])].includes(e?.status)).map(([id]) => id)); } catch { return new Set(); } })(),
+          // Schon im Portal oder gleich in diesem Takt dran (der GEL-Lauf folgt unten): kein zweiter Auftrag per Mail-Entwurf.
+          gelImPortal: (() => { try {
+            const aktiv = leseGelKonfig(dir).aktiv;
+            const imJournal = Object.entries(leseGelJournal(dir).sendungen || {}).filter(([, e]) => ['hochgeladen', 'hochladen', ...(aktiv ? ['csv-bereit'] : [])].includes(e?.status)).map(([id]) => id);
+            return new Set([...imJournal, ...(aktiv ? this._gelKandidaten(dir, k).filter(c => c.csv).map(c => c.orderId) : [])]);
+          } catch { return new Set(); } })(),
           zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
         });
         ergebnis.entwuerfe = vorb.entwuerfe;
@@ -3882,7 +3887,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
             const tg = leseTelegram(dir);
             // Je Takt eine Nachricht, die sicher unter der Telegram-Grenze bleibt; der Rest kommt im naechsten Takt.
             const teil = gelMeldungenPortion(gel.meldungen);
-            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Vorbereitung:', ...teil.map(t => String(t).slice(0, 3500))].join('\n') }); gelMeldungenQuittieren(dir, teil); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Vorbereitung:', ...teil].join('\n') }); gelMeldungenQuittieren(dir, teil); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
           }
         } catch (e) { ergebnis.fehler.push(`GEL: ${String(e?.message || e).split('\n')[0]}`); }
         // Im Portal auf Abholauftrag gesetzt = verschickt (Benutzer 10.12.2026, operations/lib/gel-abholung.mjs):
