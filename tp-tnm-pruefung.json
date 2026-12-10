@@ -1,7 +1,7 @@
 {
   "format": "tp-tnm-endpreis-v1",
   "ok": true,
-  "erstellt": "2026-12-10T14:01:57.422Z",
+  "erstellt": "2026-12-10T19:55:17.305Z",
   "theme": "live",
   "produkte": 542,
   "varianten": 4999,
@@ -8267,6 +8267,6 @@
   "hinweis": "Das Manifest veroeffentlicht keine Produkte. Freigabe erst nach verarbeiteter Endpreisquelle.",
   "katalogHash": "08ac6ec669bda37dc4f923e3a5ea188160d17efd5a6cf2665a332ef1cc29f760",
   "entnahmen": [],
-  "vorherGoogle": 4826,
-  "vorherMeta": 4826
+  "vorherGoogle": 4999,
+  "vorherMeta": 4999
 }
