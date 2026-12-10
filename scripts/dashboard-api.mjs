@@ -160,7 +160,7 @@ import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
-import { gelKandidat, gelLauf, leseGelJournal } from '../operations/lib/gel-portal.mjs';
+import { gelKandidat, gelLauf, leseGelJournal, gelMeldungenQuittieren } from '../operations/lib/gel-portal.mjs';
 import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
 import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
@@ -3864,7 +3864,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.kandidaten = stand.kandidaten.length;
         const vorb = await versandBereiteVor({
           privat: dir, kandidaten: stand.kandidaten, auftraege: stand.modell?.auftraege || [], jetzt: now(),
-          gelImPortal: (() => { try { return new Set(Object.entries(leseGelJournal(dir).sendungen || {}).filter(([, e]) => ['hochgeladen', 'hochladen'].includes(e?.status)).map(([id]) => id)); } catch { return new Set(); } })(),
+          gelImPortal: (() => { try { return new Set(Object.entries(leseGelJournal(dir).sendungen || {}).filter(([, e]) => ['hochgeladen', 'hochladen', 'csv-bereit'].includes(e?.status)).map(([id]) => id)); } catch { return new Set(); } })(),
           zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
         });
         ergebnis.entwuerfe = vorb.entwuerfe;
@@ -3880,7 +3880,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           // Angelegt, Daten fehlen, geaendert: je Stand genau einmal per Telegram - sonst sieht es niemand (10.12.2026).
           if (gel.meldungen?.length) {
             const tg = leseTelegram(dir);
-            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Vorbereitung:', ...gel.meldungen].join('\n') }); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Vorbereitung:', ...gel.meldungen].join('\n') }); gelMeldungenQuittieren(dir, gel.meldungen); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
           }
         } catch (e) { ergebnis.fehler.push(`GEL: ${String(e?.message || e).split('\n')[0]}`); }
         // Im Portal auf Abholauftrag gesetzt = verschickt (Benutzer 10.12.2026, operations/lib/gel-abholung.mjs):

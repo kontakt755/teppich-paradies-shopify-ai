@@ -1,9 +1,8 @@
 /** Kettlerfortschritt und gemessene Packstuecke, getrennt vom Kundenversand. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { berechneVersand } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { ROUTE } from './route.mjs';
-import { GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM } from './versand-vorbereitung.mjs';
 export const kettelPosition = p => !p.istMuster && !p.eigenleistung && p.ausfuehrung?.some(x => /gekettelt/i.test(x));
 /** Nur der Vermerk "kunde" schliesst den Kettler aus. Ohne Vermerk ist der Weg nicht belegt, die Ware kann dort liegen. */
 export const beimKettler = (p, eintrag) => kettelPosition(p) && eintrag?.ueber !== 'kunde';

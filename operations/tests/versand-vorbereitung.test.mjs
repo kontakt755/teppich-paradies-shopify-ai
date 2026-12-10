@@ -129,6 +129,7 @@ test('Wegwahl ohne Tarif: Laenge und Gewicht entscheiden, Packstation geht an DH
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(207)] }).weg, 'GEL');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(260)], kurzeSeiteCm: 204 }).weg, 'GEL', 'GLS-Hoechstlaenge greift trotzdem');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150)], kurzeSeiteCm: 205 }).weg, 'GEL');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(206, 12, { breiteCm: 15, hoeheCm: 15 })] }).weg, 'GLS');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 45)] }).weg, 'GEL');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(700)] }).weg, 'Spedition');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 120)] }).weg, 'Spedition');
@@ -155,6 +156,8 @@ test('Wegwahl mit Tarif: Vergleich GLS gegen GEL aus dem vorhandenen Rechner, Be
   const alt = { ...t, saetze: { ...t.saetze, 'GLS gültig bis': '2020-01-02', 'GEL gültig bis': '2020-01-02' } };
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(180, 12)], tarif: alt, jetzt: JETZT, warenwert: 250 }).weg, 'GLS');
   // Nichts zulaessig (zu lang und zu schwer): Spedition mit Grund.
+  // Tarif schliesst GEL aus (Breite): die Regel waehlt nur unter Zulaessigem, also Spedition statt GEL.
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(250, 12, { breiteCm: 130, hoeheCm: 130 })], tarif: t, jetzt: JETZT, warenwert: 250 }).weg, 'Spedition');
   const nichts = empfehleWeg({ adresse: adr, packs: [pack(700, 300)], tarif: t, jetzt: JETZT, warenwert: 250 });
   assert.equal(nichts.weg, 'Spedition');
   // Unvollstaendige Maße: keine Tarifrechnung, Heuristik und "geschaetzt".

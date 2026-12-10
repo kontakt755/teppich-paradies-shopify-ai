@@ -36,6 +36,7 @@ export const GEL_PORTAL = Object.freeze({
  */
 export const MAX_ALTER_TAGE = 90;
 export const UPLOAD_VERSUCHE = 3;
+const MELDUNGEN_MAX = 40;
 const ZEITLIMIT_MS = 30_000;
 /** Wege, auf denen die Ware am Ende von uns zum Kunden geht (Kettelware kommt vom Kettler zu uns zurueck). */
 const UNSERE_WEGE = new Set(['uns', 'lager', 'kettler']);
@@ -63,6 +64,14 @@ function schreibeJson(datei, daten) {
 }
 export const leseGelKonfig = privat => ({ aktiv: leseJson(konfigPfad(privat), {})?.aktiv === true });
 export const leseGelJournal = privat => leseJson(journalPfad(privat), { version: 1, sendungen: {} });
+/** Nach erfolgreicher Zustellung: genau die zugestellten Meldungen aus dem Journal nehmen (neue bleiben). */
+export function gelMeldungenQuittieren(privat, zugestellt = []) {
+  const journal = leseGelJournal(privat);
+  const offen = Array.isArray(journal.meldungenOffen) ? [...journal.meldungenOffen] : [];
+  for (const t of zugestellt) { const i = offen.indexOf(t); if (i >= 0) offen.splice(i, 1); }
+  journal.meldungenOffen = offen;
+  schreibeJson(journalPfad(privat), journal);
+}
 
 /** Passwort aus dem macOS-Schluesselbund; null, wenn nicht hinterlegt. Nie ausgeben. */
 export function gelPasswort({ ausfuehren = execFileSync } = {}) {
@@ -112,8 +121,10 @@ export function gelKandidat({ auftrag: a, roh = null, datenFuer, statusAlle = {}
   const l = a.details?.lieferadresse || {};
   // Versicherungswert = Rechnungsbetrag der Ware (brutto, ohne Versand): netto nach Rabatt x 1,19, samt Kettelservice
   // und Formzuschlag (Eigenleistung am Teppich), ohne Versandzeilen.
-  const wertPositionen = [...ware, ...offen.filter(p => p.eigenleistung && !/versand/i.test(`${text(p.titel)} ${text(p.handle)}`))];
-  const warenwert = wertPositionen.reduce((s, p) => s + (Number.isFinite(Number(p.nettoGesamt)) && p.nettoGesamt !== null ? Number(p.nettoGesamt) * 1.19 : (Number(p.preis?.betrag) || 0) * (Number(p.menge) || 1)), 0);
+  // Eigenleistung nur, wenn alle offene Ware in dieser Sendung liegt - sonst ist nicht belegt, zu welchem Stueck sie gehoert.
+  const alleWare = offen.filter(p => !p.eigenleistung).length === ware.length;
+  const wertPositionen = [...ware, ...(alleWare ? offen.filter(p => p.eigenleistung && !/versand|fracht|spedition|liefer/i.test(`${text(p.titel)} ${text(p.handle)}`)) : [])];
+  const warenwert = wertPositionen.reduce((s, p) => s + (!leer(p.nettoGesamt) && Number.isFinite(Number(p.nettoGesamt)) ? Number(p.nettoGesamt) * 1.19 : (Number(p.preis?.betrag) || 0) * (Number(p.menge) || 1)), 0);
   const packs = plan.colli.length
     ? plan.colli.map(c => ({ laengeCm: c.l, breiteCm: c.b, hoeheCm: c.h, gewichtKg: c.kg, fehlt: c.b ? [] : ['Durchmesser'] }))
     : [{ laengeCm: achse + ROLLEN_ZUGABE_CM, breiteCm: null, hoeheCm: null, gewichtKg: null, fehlt: ['Gewicht'] }];
@@ -161,6 +172,8 @@ export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch
   let gespeichert = false;
   try { return await hochladen({ csv, dateiname, passwort, fetchImpl, speichertJetzt: () => { gespeichert = true; } }); } catch (e) {
     const m = String(e?.message || e);
+    // `unklar`: beim Speichern abgebrochen - die Sendung kann schon im Portal stehen, nie von selbst wiederholen.
+    e.unklar = gespeichert;
     e.wiederholbar = !gespeichert && !/Anmeldung abgelehnt|keine importierbare Zeile|Passwort fehlt/.test(m) && (/HTTP 5\d\d/.test(m) || e.name === 'TimeoutError' || e.name === 'AbortError' || e.name === 'TypeError');
     throw e;
   }
@@ -177,6 +190,7 @@ async function hochladen({ csv, dateiname, passwort, fetchImpl, speichertJetzt }
   // Sendung (Status V, nicht freigegeben): je gueltige Zeile shipmentimport_ajax.jsp?a=store&id=<Zeile> (09.12.2026).
   const ort = up.headers.get('location');
   const vorschau = ort ? await fetchImpl(new URL(ort, `${GEL_PORTAL.basis}/gel/customer/`).href, { headers: { cookie: sitzung }, signal: AbortSignal.timeout(ZEITLIMIT_MS) }) : up;
+  if (vorschau.status >= 400) throw new Error(`GEL-Import: Vorschau nicht lesbar (HTTP ${vorschau.status})`);
   const html = Buffer.from(await vorschau.arrayBuffer()).toString('latin1');
   const zeilen = [...html.matchAll(/<td\s+id="(sts_\d+)"\s+class="[^"]*\bvalid\b[^"]*"/g)]
     .map(m => html.match(new RegExp(`<td\\s+id="${m[1]}_idx"\\s*>\\s*(\\d+)\\s*<`))?.[1]).filter(Boolean);
@@ -215,6 +229,9 @@ function telefonMail({ kandidat }) {
 export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort, hochladen = gelHochladen, zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
   const ergebnis = { neu: 0, hochgeladen: 0, entwuerfe: 0, fehler: [], meldungen: [] };
   const journal = leseGelJournal(privat);
+  // Meldungen stehen im Journal, bis der Aufrufer sie quittiert (gelMeldungenQuittieren): faellt Telegram aus, kommen sie wieder.
+  journal.meldungenOffen = Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : [];
+  const melde = (t) => { journal.meldungenOffen.push(t); if (journal.meldungenOffen.length > MELDUNGEN_MAX) journal.meldungenOffen.splice(0, journal.meldungenOffen.length - MELDUNGEN_MAX); };
   const konfig = leseGelKonfig(privat);
   const sichern = () => schreibeJson(journalPfad(privat), journal);
   // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).
@@ -226,12 +243,12 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     if (alt?.status === 'hochgeladen') {
       if (alt.stand !== k.stand && !alt.geaendert) {
         alt.geaendert = jetzt.toISOString(); ergebnis.neu += 1;
-        ergebnis.meldungen.push(`${k.bestellung}: Bestellung nach dem Anlegen geändert – Sendung im GEL-Portal prüfen.`);
+        melde(`${k.bestellung}: Bestellung nach dem Anlegen geändert – Sendung im GEL-Portal prüfen.`);
       }
       continue;
     }
     if (alt?.status === 'hochladen') {
-      if (!alt.gemeldet) { alt.gemeldet = jetzt.toISOString(); ergebnis.neu += 1; ergebnis.meldungen.push(`${k.bestellung}: Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.`); }
+      if (!alt.gemeldet) { alt.gemeldet = jetzt.toISOString(); ergebnis.neu += 1; melde(`${k.bestellung}: Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.`); }
       continue;
     }
     if (alt?.status === 'import-fehler' && alt.stand === k.stand) continue;
@@ -247,13 +264,13 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
           await ablegen(zugang, daten);
           journal.sendungen[k.orderId] = { ...eintrag, status: 'telefon-angefragt', fehlt: k.fehlt };
           ergebnis.entwuerfe += 1; ergebnis.neu += 1;
-          ergebnis.meldungen.push(`${k.bestellung}: Telefonnummer fehlt – Mail-Entwurf an den Kunden liegt im Postfach, bitte senden.`);
+          melde(`${k.bestellung}: Telefonnummer fehlt – Mail-Entwurf an den Kunden liegt im Postfach, bitte senden.`);
           continue;
         } catch (e) { ergebnis.fehler.push(`${k.bestellung}: Entwurf ${String(e.message).split('\n')[0]}`); }
       }
       if (alt?.status !== 'telefon-angefragt') {
         journal.sendungen[k.orderId] = { ...eintrag, status: 'daten-fehlen', fehlt: k.fehlt }; ergebnis.neu += 1;
-        ergebnis.meldungen.push(`${k.bestellung}: GEL-Sendung noch nicht angelegt, es fehlt: ${(k.fehlt || []).join(', ') || 'Angaben'}.`);
+        melde(`${k.bestellung}: GEL-Sendung noch nicht angelegt, es fehlt: ${(k.fehlt || []).join(', ') || 'Angaben'}.`);
       }
       continue;
     }
@@ -265,6 +282,10 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
       ergebnis.neu += 1;
     }
     // Eine abgelehnte Anmeldung wird nie wiederholt (Kontosperre); zuruecksetzen nur von Hand im Journal.
+    if (konfig.aktiv && gesperrt() && !journal.sperreGemeldet) {
+      journal.sperreGemeldet = jetzt.toISOString(); ergebnis.neu += 1;
+      melde('GEL-Anmeldung wurde abgelehnt – es wird nichts mehr hochgeladen, bis der Zugang geprüft und die Sperre von Hand gelöst ist.');
+    }
     if (!konfig.aktiv || gesperrt() || uploads >= UPLOADS_JE_LAUF) continue;
     passwort ??= passwortLesen();
     if (!passwort) { ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); break; }
@@ -278,30 +299,37 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
       const nummern = r?.sendungsnummern ?? [];
       journal.sendungen[k.orderId] = { ...e0, status: 'hochgeladen', hochgeladenAm: jetzt.toISOString(), sendungsnummern: nummern };
       ergebnis.hochgeladen += 1;
-      ergebnis.meldungen.push(`${k.bestellung}: im GEL-Portal angelegt${nummern.filter(Boolean).length ? ` (${nummern.filter(Boolean).join(', ')})` : ''}, noch nicht freigegeben.${(k.hinweise || []).length ? ` ${k.hinweise.join(' ')}` : ''}`);
+      melde(`${k.bestellung}: im GEL-Portal angelegt${nummern.filter(Boolean).length ? ` (${nummern.filter(Boolean).join(', ')})` : ''}, noch nicht freigegeben.${(k.hinweise || []).length ? ` ${k.hinweise.join(' ')}` : ''}`);
     } catch (e) {
       const meldung = String(e.message).split('\n')[0];
       const versuche = (e0.versuche || 0) + 1;
       if (/Anmeldung abgelehnt/.test(meldung)) {
         journal.sendungen[k.orderId] = e0; journal.anmeldungAbgelehnt = jetzt.toISOString(); ergebnis.neu += 1;
         ergebnis.fehler.push(`${k.bestellung}: ${meldung}`);
-        ergebnis.meldungen.push('GEL-Anmeldung abgelehnt – es wird nichts mehr hochgeladen, bis der Zugang geprüft ist.');
+        journal.sperreGemeldet = jetzt.toISOString();
+        melde('GEL-Anmeldung abgelehnt – es wird nichts mehr hochgeladen, bis der Zugang geprüft ist.');
         sichern();
         break;
       }
-      if (e.wiederholbar && versuche < UPLOAD_VERSUCHE) {
+      if (e.unklar) {
+        // Beim Speichern abgebrochen: bleibt "hochladen" und damit fuer immer gesperrt, bis ein Mensch im Portal nachgesehen hat.
+        journal.sendungen[k.orderId] = { ...e0, status: 'hochladen', versuche, fehler: meldung, gemeldet: jetzt.toISOString() };
+        ergebnis.fehler.push(`${k.bestellung}: ${meldung}`);
+        melde(`${k.bestellung}: Upload beim Speichern abgebrochen (${meldung}) – im GEL-Portal nachsehen, ob die Sendung angelegt ist. Es wird nichts von selbst wiederholt.`);
+      } else if (e.wiederholbar && versuche < UPLOAD_VERSUCHE) {
         // Netz oder Portal kurz weg, nichts gespeichert: beim naechsten Takt noch einmal.
         journal.sendungen[k.orderId] = { ...e0, versuche };
       } else {
         // Ein abgelehnter Import wird nicht im Minutentakt wiederholt: der Mensch sieht die CSV.
         journal.sendungen[k.orderId] = { ...e0, status: 'import-fehler', fehler: meldung, versuche };
         ergebnis.fehler.push(`${k.bestellung}: ${meldung}`);
-        ergebnis.meldungen.push(`${k.bestellung}: GEL-Import fehlgeschlagen (${meldung}) – bitte von Hand anlegen, die Datei liegt unter gel/${e0.datei}.`);
+        melde(`${k.bestellung}: GEL-Import fehlgeschlagen (${meldung}) – bitte von Hand anlegen, die Datei liegt unter gel/${e0.datei}.`);
       }
       ergebnis.neu += 1;
     }
     sichern();
   }
   if (ergebnis.neu || ergebnis.hochgeladen) sichern();
+  ergebnis.meldungen = [...journal.meldungenOffen];
   return ergebnis;
 }

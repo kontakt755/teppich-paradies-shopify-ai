@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
-import { berechneVersand, dieselFortschreiben } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, dieselFortschreiben, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM, GLS_LAENGE_MAX_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { baueNachricht } from './smtp.mjs';
 import { entwurfAblegen } from './mail-entwuerfe.mjs';
 import { positionKey } from './auftragsstatus.mjs';
@@ -51,13 +51,8 @@ export const ENTWUERFE_JE_LAUF = 3;
  * Seite in cm, Gewicht in kg, Gurtmass = Laenge + 2 x Breite + 2 x Hoehe. Ueberschreibbar in portale.json (`glsGrenzen`).
  * Der Zuschlag "nicht sortierfaehig" fuer Rollen (Werkbank w-559) ist hier bewusst nicht eingerechnet - er ist nicht belegt.
  */
-/**
- * Regel des Inhabers (10.12.2026): ab 205 cm kuerzester Seite (= Rollenlaenge, gerollt wird immer auf die kurze Seite)
- * geht die Ware mit GEL, alles darunter mit GLS. Ein Packstueck ist die kurze Seite plus ROLLEN_ZUGABE_CM Verpackung.
- */
-export const GEL_AB_KURZE_SEITE_CM = 205;
-export const ROLLEN_ZUGABE_CM = 2;
-export const GLS_MAX = Object.freeze({ laengeCm: GEL_AB_KURZE_SEITE_CM + ROLLEN_ZUGABE_CM - 1, breiteCm: 80, hoeheCm: 60, kg: 40, gurtCm: 300 });
+export { GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM };
+export const GLS_MAX = Object.freeze({ laengeCm: GLS_LAENGE_MAX_CM, breiteCm: 80, hoeheCm: 60, kg: 40, gurtCm: 300 });
 /** easyConnect: Liste der importierten Bestellungen, fuer die ein Label erstellt werden kann. */
 export const EASYCONNECT_LINK = 'https://easyconnect.gls-pakete.de/report/dayclosing';
 /** GEL nimmt privat bis 610 cm und 100 kg je Colli; darueber bleibt nur eine Spedition mit Absprache. */
@@ -303,14 +298,18 @@ export function empfehleWeg({ adresse = {}, packs = [], tarif = null, abholPlz =
     }
     if (!fehler) kosten = { GLS: summe.GLS, GEL: summe.GEL };
   }
+  // Was der Tarif ausschliesst (Masse, Gebiet, Warenwert), bleibt ausgeschlossen: die Regel waehlt nur unter Zulaessigem.
+  const geht = d => !kosten || (kosten[d] !== null && kosten[d] !== undefined);
   const betrag = d => (kosten && kosten[d] !== null && kosten[d] !== undefined ? ` (${d} ${euro(kosten[d])} netto)` : '');
   const mass = `${kurzMass}${summeKg ? `, ${de(summeKg)} kg` : ''}`;
   const ergebnis = (weg, warum) => ({ weg, grund: `${warum}${betrag(weg)}.`, grundOhneKosten: `${warum}.`, kurz: kurzMass, geschaetzt: true, kosten });
   if (sprengtGel) return ergebnis('Spedition', `Über dem GEL-Höchstmaß von ${GEL_MAX.laengeCm} cm oder ${GEL_MAX.kg} kg je Rolle (${mass}) – Spedition anfragen, Maße vorher prüfen`);
-  if (kurz >= GEL_AB_KURZE_SEITE_CM) return ergebnis('GEL', `Ab ${GEL_AB_KURZE_SEITE_CM} cm kurzer Seite geht die Rolle mit GEL (${mass})`);
+  if (!geht('GLS') && !geht('GEL')) return ergebnis('Spedition', `GLS und GEL gehen laut Tarif nicht (${mass}) – Spedition anfragen`);
+  if (kurz >= GEL_AB_KURZE_SEITE_CM) return geht('GEL') ? ergebnis('GEL', `Ab ${GEL_AB_KURZE_SEITE_CM} cm kurzer Seite geht die Rolle mit GEL (${mass})`)
+    : ergebnis('Spedition', `Ab ${GEL_AB_KURZE_SEITE_CM} cm kurzer Seite wäre es GEL, GEL nimmt die Rolle laut Tarif aber nicht (${mass}) – Spedition anfragen`);
   // Unter der Grenze GLS - ausser GLS nimmt das Packstueck nicht (Gewicht, Gurtmass, Hoechstlaenge aus portale.json).
   const warum = packs.map(p => glsGrund(p, glsMax)).find(Boolean) || null;
-  if (warum) return ergebnis('GEL', `${warum} – deshalb GEL`);
+  if (warum || !geht('GLS')) return geht('GEL') ? ergebnis('GEL', `${warum || 'GLS nimmt die Rolle laut Tarif nicht'} – deshalb GEL`) : ergebnis('Spedition', `${warum || 'GLS nimmt die Rolle laut Tarif nicht'}, GEL auch nicht – Spedition anfragen`);
   return ergebnis('GLS', `Unter ${GEL_AB_KURZE_SEITE_CM} cm kurzer Seite geht die Rolle mit GLS (${mass})`);
 }
 

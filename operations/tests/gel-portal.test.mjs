@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { gelKandidat, gelLauf, gelHochladen, leseGelJournal } from '../lib/gel-portal.mjs';
+import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren } from '../lib/gel-portal.mjs';
 
 const jetzt = new Date('2026-12-09T10:00:00Z');
 const privat = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gel-portal-'));
@@ -176,6 +176,9 @@ test('Lauf: fehlende Daten und Anlegen werden genau einmal gemeldet', async () =
   const ohne = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), gewichtGm2: null }), jetzt });
   const r1 = await gelLauf({ privat: dir, kandidaten: [ohne], passwortLesen: () => 'x', hochladen: async () => { throw new Error('darf nicht'); }, jetzt });
   assert.match(r1.meldungen.join(), /#9001: GEL-Sendung noch nicht angelegt, es fehlt: Gesamtgewicht/);
+  // Nicht zugestellt (Telegram weg): die Meldung kommt wieder, bis sie quittiert ist - aber nie doppelt.
+  assert.deepEqual((await gelLauf({ privat: dir, kandidaten: [ohne], passwortLesen: () => 'x', jetzt })).meldungen, r1.meldungen);
+  gelMeldungenQuittieren(dir, r1.meldungen);
   assert.equal((await gelLauf({ privat: dir, kandidaten: [ohne], passwortLesen: () => 'x', jetzt })).meldungen.length, 0);
   // Gewicht nachgetragen: derselbe Lauf zieht von selbst nach.
   const mit = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
@@ -209,6 +212,7 @@ test('Lauf: Netzfehler vor dem Speichern wird wiederholt (hoechstens drei Mal), 
   const r = await gelLauf({ privat: dir2, kandidaten: [k], passwortLesen: () => 'x', hochladen: async () => { hoch += 1; }, jetzt });
   assert.equal(hoch, 0);
   assert.match(r.meldungen.join(), /unterbrochen/);
+  gelMeldungenQuittieren(dir2, r.meldungen);
   assert.equal((await gelLauf({ privat: dir2, kandidaten: [k], passwortLesen: () => 'x', hochladen: async () => { hoch += 1; }, jetzt })).meldungen.length, 0);
 });
 
@@ -221,4 +225,41 @@ test('Lauf: abgelehnte Anmeldung der Abholung sperrt auch den Upload', async () 
   const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
   await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', hochladen: async () => { hoch += 1; }, jetzt });
   assert.equal(hoch, 0);
+});
+
+test('Lauf: beim Speichern abgebrochen bleibt fuer immer gesperrt, auch nach geaenderter Bestellung', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  let n = 0;
+  const r = await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', jetzt, hochladen: async () => { n += 1; throw Object.assign(new Error('Zeitlimit'), { unklar: true }); } });
+  assert.equal(leseGelJournal(dir).sendungen[k.orderId].status, 'hochladen');
+  assert.match(r.meldungen.join(), /beim Speichern abgebrochen/);
+  const anders = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), laengeCm: 500 }), jetzt });
+  assert.notEqual(anders.stand, k.stand);
+  await gelLauf({ privat: dir, kandidaten: [anders], passwortLesen: () => 'x', jetzt, hochladen: async () => { n += 1; } });
+  assert.equal(n, 1);
+});
+
+test('Hochladen: 5xx vor dem Speichern ist wiederholbar, Abbruch beim Speichern ist unklar', async () => {
+  const kopf = (extra = {}) => ({ get: k => extra[k] ?? null, getSetCookie: () => ['JSESSIONID=a; Path=/'] });
+  const antwort = (status, text = '', extra = {}) => ({ status, headers: kopf(extra), text: async () => text, arrayBuffer: async () => Buffer.from(text, 'latin1') });
+  const vorschau = '<td id="sts_1" class="x valid"></td><td id="sts_1_idx">1<</td> Anzahl Sendungsdaten: 1';
+  const lauf = async (bei) => {
+    let i = 0;
+    const fetchImpl = async (url) => {
+      i += 1;
+      if (/dologin/.test(url)) return antwort(302, '', { location: 'customer_main.jsp' });
+      if (/SShipmentUpload/.test(url)) return bei === 'upload' ? antwort(503) : antwort(302, '', { location: 'shipmentimport_display.jsp' });
+      if (/display/.test(url)) return bei === 'vorschau' ? antwort(502) : antwort(200, vorschau);
+      throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    };
+    try { await gelHochladen({ csv: 'x', dateiname: 'x.csv', passwort: 'p', fetchImpl }); return null; } catch (e) { return e; }
+  };
+  assert.equal((await lauf('upload')).wiederholbar, true);
+  assert.equal((await lauf('vorschau')).wiederholbar, true);
+  const beimSpeichern = await lauf('speichern');
+  assert.equal(beimSpeichern.wiederholbar, false);
+  assert.equal(beimSpeichern.unklar, true);
 });
