@@ -167,6 +167,51 @@ test('Schritt bestellt: Kettelweg je Artikel wird vermerkt, ohne Angabe bleibt d
   assert.equal(stand(ohne.api).ueber, undefined, 'nur der Schritt bestellt setzt den Vermerk');
 });
 
+test('bestellt ueber den Kettler: der Abholort kommt aus den Stammdaten des Lieferanten, nie aus dem Browser', async () => {
+  const ORT = 'Niederlassung Musterstadt';
+  const item = 'gid://shopify/LineItem/3';
+  const person = { name: 'Mitarbeiter 1', rolle: 'mitarbeiter' };
+  const stand = u => u.api.einkaufAuftragsstatus().positionen[`${WARE}::${item}`];
+  // Vorlage der Stammdaten (Pseudonyme); der Abholort steht dort nicht - er wird je Fall gesetzt.
+  const mitStammdaten = (abholort) => {
+    const u = umgebung();
+    const s = JSON.parse(fs.readFileSync(new URL('../../../operations/lib/lieferanten.beispiel.json', import.meta.url), 'utf8'));
+    if (abholort !== undefined) s.lieferanten.A.ware = { ...s.lieferanten.A.ware, kettlerAbholort: abholort };
+    fs.mkdirSync(path.join(u.dir, 'lieferanten'), { recursive: true });
+    fs.writeFileSync(path.join(u.dir, 'lieferanten', 'stammdaten.json'), JSON.stringify(s));
+    return u;
+  };
+  const einzeln = (u, extra) => u.api.einkaufAuftragsstatusSetzen({ orderId: WARE, lineItemId: item, status: 'bestellt', ueberQuelle: 'bestellnachricht', ...extra }, person);
+
+  // "Als bestellt markieren" im Bestellmail-Dialog: was der Browser als Abholort schickt, zaehlt nicht.
+  const dialog = mitStammdaten(ORT);
+  await einzeln(dialog, { ueber: 'kettler', abholort: 'vom Browser' });
+  assert.equal(stand(dialog).ueber, 'kettler');
+  assert.equal(stand(dialog).abholort, ORT);
+  // Schritt "Ware ist bestellt" mit der Wahl "unser Kettler".
+  const akte = mitStammdaten(ORT);
+  await akte.schritt(WARE, 'bestellt', { kettelwege: { [item]: 'kettler' } });
+  assert.equal(stand(akte).ueber, 'kettler');
+  assert.equal(stand(akte).abholort, ORT);
+  // Anderer Weg: kein Abholort, auch wenn der Lieferant einen hat.
+  const laden = mitStammdaten(ORT);
+  await einzeln(laden, { ueber: 'laden', abholort: ORT });
+  assert.equal('abholort' in stand(laden), false);
+  const kunde = mitStammdaten(ORT);
+  await kunde.schritt(WARE, 'bestellt', { kettelwege: { [item]: 'kunde' } });
+  assert.equal('abholort' in stand(kunde), false);
+  // Lieferant ohne Abholort bzw. gar keine Stammdaten: Lieferung an den Kettler wie bisher.
+  for (const u of [mitStammdaten(), mitStammdaten(''), umgebung()]) {
+    await einzeln(u, { ueber: 'kettler', abholort: ORT });
+    assert.equal(stand(u).ueber, 'kettler');
+    assert.equal('abholort' in stand(u), false);
+  }
+  // Wird der Weg spaeter auf "kommt zu uns" korrigiert, geht der Abholort mit.
+  await einzeln(dialog, { ueber: 'laden' });
+  assert.equal(stand(dialog).ueber, 'laden');
+  assert.equal('abholort' in stand(dialog), false);
+});
+
 test('aktion direktversand: bestelltes Muster nachtraeglich als Direktversand, Ware und offene Muster abgelehnt (#1049)', async () => {
   const { api, schritt } = umgebung();
   const ich = { name: 'Mitarbeiter 1', rolle: 'mitarbeiter' };

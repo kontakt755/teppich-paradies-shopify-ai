@@ -1,0 +1,67 @@
+{
+  "blog": "ratgeber-weitere-boeden",
+  "parent": "ratgeber-weitere-boeden",
+  "status": "veroeffentlicht",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-WB-009",
+  "handle": "laminat-verlegen",
+  "title": "Laminat verlegen: Anleitung Schritt für Schritt mit Untergrund und Fugen",
+  "tags": [
+    "Verlegen"
+  ],
+  "cluster": "laminat/verlegen",
+  "intent": "anleitung",
+  "frage": "Wie verlege ich Laminat?",
+  "begriff": "laminat verlegen",
+  "verwandte": [
+    "laminat-kaufen",
+    "untergrund-pruefen-und-vorbereiten",
+    "vinylboden-verlegen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "fussbodenheizung",
+    "trittschall"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Im Shop veröffentlichter Ratgeber Laminat verlegen (Quelltext aus dem Shop übernommen, Herstellerquellen dort nicht hinterlegt)",
+      "url": "/blogs/ratgeber-weitere-boeden/laminat-verlegen"
+    }
+  ],
+  "excerpt": "<p>Klick-Laminat schwimmend verlegen: Untergrund prüfen, Dampfbremse und Unterlage, Verlegerichtung, Dehnungsfuge, Türzargen, Rohre und letzte Reihe – Schritt für Schritt mit Werkzeugliste.</p>",
+  "seo": {
+    "title": "Laminat verlegen: Schritt-für-Schritt-Anleitung mit FAQ",
+    "description": "Laminat verlegen leicht gemacht: Untergrund prüfen, Unterlage und Dampfbremse, Verlegerichtung, Dehnungsfuge, Türzargen und letzte Reihe. Mit Werkzeugliste."
+  },
+  "metafields": {
+    "kurzantwort": "Laminat wird schwimmend verlegt: Auf einen festen, ebenen, trockenen Untergrund kommen Dampfbremse und Unterlage, dann werden die Dielen Reihe für Reihe eingeklickt, mit versetzten Stirnfugen und einer Dehnungsfuge rundum. Leisten werden an der Wand befestigt, nicht am Boden.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [
+      "Zollstock oder Maßband",
+      "Stichsäge oder Kappsäge",
+      "Abstandskeile",
+      "Schlagklotz, Zugeisen und Gummihammer",
+      "Verlegeunterlage passend zum Untergrund",
+      "Dampfbremsfolie und Klebeband",
+      "Bodenleisten und Übergangsprofile"
+    ],
+    "cta": [
+      "verlegeservice",
+      "zubehoer"
+    ],
+    "kollektion": "laminat",
+    "zubehoer_kollektion": "zubehoer-verlegeunterlagen",
+    "geprueft_von": "",
+    "stand": ""
+  },
+  "titelbild": {
+    "url": "https://cdn.shopify.com/s/files/1/0875/4852/6926/articles/ratgeber-laminat-verlegen-titel.jpg?v=1796223547",
+    "alt": "Beispielbild: Laminatdielen werden in einem hellen Raum verlegt"
+  }
+}

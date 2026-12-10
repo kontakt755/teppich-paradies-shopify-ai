@@ -191,7 +191,8 @@
             "tp_aktion_hinweis": {
               "type": "tp-aktion-hinweis",
               "settings": {},
-              "blocks": {}
+              "blocks": {},
+              "disabled": true
             },
             "divider_VJhene": {
               "type": "_divider",
@@ -433,23 +434,42 @@
             "tp_farbseiten_links": {
               "type": "tp-farbseiten-links",
               "settings": {}
+            },
+            "tp_perfect_mix_1": {
+              "type": "tp-perfect-mix",
+              "name": "TP Perfect Mix",
+              "settings": {
+                "vendor": "JAB Anstoetz",
+                "titel": "Auch als Perfect Mix",
+                "aufpreis_kante": 102,
+                "aufpreis_cover": 55
+              },
+              "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
             "tp_bildnachweis_mobil",
             "group_icgrde",
             "tp_aktion_hinweis",
-            "tp_bewertungsbeleg_night1",
             "divider_VJhene",
             "tp_step_farbe_sales1",
             "color_swatch_picker_f7EyBF",
-            "tp_muster_cta_1",
             "tp_farbanzeige_tp1",
             "tp_teppich_struktur_1",
-            "tp_mass_preisbeispiele_1",
             "tp_einfass_konfigurator_1",
-            "tp_einfass_wechsel_1",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
+            "tp_muster_cta_1",
+            "tp_mass_preisbeispiele_1",
+            "tp_einfass_wechsel_1",
+            "tp_bewertungsbeleg_night1",
+            "tp_perfect_mix_1",
             "tp_vertrauen_sales1",
             "tp_vorteile_sales1",
             "tp_service_links_sales1",
@@ -614,7 +634,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",

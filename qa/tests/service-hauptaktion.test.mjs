@@ -18,7 +18,7 @@ const SEITEN = {
   'vinylboden-verlegen': 'sections/vinylboden-verlegen.liquid',
   treppenverlegung: 'sections/treppenverlegun.liquid',
   verlegeservice: 'sections/tp-verlegeservice.liquid',
-  'maler-oranienburg': 'sections/tp-maler-service.liquid',
+  'boden-und-wand-oranienburg': 'sections/tp-maler-service.liquid',
 };
 
 test('jede Serviceseite zeigt die Hauptaktion im Einstieg', () => {
@@ -192,4 +192,35 @@ test('Ziel: ein kaputter Zwischeneintrag erfindet keine Anfrage', () => {
   u.bestaetigen();
   u.laden();
   assert.deepEqual(u.gemeldet, []);
+});
+
+test('w-480: Seite boden-und-wand-oranienburg meldet tp_lead_form_submit genau einmal und nur nach Erfolg', () => {
+  const t = template('page.boden-und-wand-oranienburg');
+  const kontakt = Object.values(t.sections).find((s) => s.type === 'tp-start-kontakt');
+  assert.ok(kontakt, 'Formular fehlt auf der Seite');
+  assert.equal(kontakt.settings.anliegen, 'Wände und Decken');
+  assert.match(read('sections/tp-start-kontakt.liquid'), /data-tp-lead-success/);
+  const adresse = '/pages/boden-und-wand-oranienburg';
+
+  // Fehlversuch: Formular abgeschickt, Seite kommt mit Fehler zurueck (keine Bestaetigung).
+  const fehler = umgebung({ adresse });
+  fehler.laden();
+  fehler.anliegen.value = 'Wände und Decken';
+  fehler.absenden();
+  const nachFehler = umgebung({ adresse, speicher: fehler.speicher });
+  nachFehler.laden();
+  assert.deepEqual(nachFehler.gemeldet, [], 'ohne Bestaetigung kein Ereignis');
+
+  // Erfolg: genau ein Ereignis, danach auch beim Neuladen keines mehr.
+  const nachher = umgebung({ adresse, speicher: fehler.speicher });
+  nachher.bestaetigen();
+  nachher.laden();
+  assert.equal(nachher.gemeldet.length, 1);
+  assert.equal(nachher.gemeldet[0].name, 'tp_lead_form_submit');
+  assert.equal(nachher.gemeldet[0].page, adresse);
+  assert.equal(nachher.gemeldet[0].anliegen, 'Wände und Decken');
+  const neu = umgebung({ adresse, speicher: nachher.speicher });
+  neu.bestaetigen();
+  neu.laden();
+  assert.deepEqual(neu.gemeldet, []);
 });

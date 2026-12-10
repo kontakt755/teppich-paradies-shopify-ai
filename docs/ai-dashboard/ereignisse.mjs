@@ -25,6 +25,7 @@ import { openFehlerMelden } from './bausteine/fehler-melden.mjs';
 import { einkaufKlickStatus, einkaufKlickDialoge } from './ansichten/einkauf/auftragsfluss.mjs';
 import { versandkostenKlick, versandkostenEingabe, verwerfeVersandkosten } from './ansichten/einkauf/versandkosten.mjs';
 import { versandKlick } from './ansichten/einkauf/versand.mjs';
+import { versandVorbereitenKlick, versandVorbereitenAbsenden } from './ansichten/einkauf/versand-vorbereiten.mjs';
 import { beschaffungKlick } from './ansichten/einkauf/beschaffung.mjs';
 import { lieferantenstandKlick } from './ansichten/einkauf/lieferantenstand.mjs';
 import { einkaufKlickLieferanten } from './ansichten/einkauf/lieferanten.mjs';
@@ -46,7 +47,7 @@ import { openMeinPasswort, teamKlick, teamAenderung } from './ansichten/team.mjs
 import { fotosEreignisseBinden, fotosAenderung } from './ansichten/fotos.mjs';
 import { socialEingabe, socialAbsenden, socialKlick } from './ansichten/social.mjs';
 import { arbeitKlick } from './ansichten/arbeit.mjs';
-import { freigabenAbsenden } from './ansichten/freigaben.mjs';
+import { freigabenAbsenden, freigabenKlick } from './ansichten/freigaben.mjs';
 import { akquiseKlick, akquiseAenderung } from './ansichten/akquise.mjs';
 import { hausverwaltungenKlick } from './ansichten/hausverwaltungen.mjs';
 import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
@@ -62,13 +63,15 @@ export function bindEvents() {
     try { localStorage.setItem(`tp-heute-${d.dataset.collapsible}`, d.open ? '1' : '0'); } catch {}
   }, true);
   fotosEreignisseBinden();
-  document.addEventListener('submit', e => { if (freigabenAbsenden(e)) return; if (musterlagerAbsenden(e)) return; if (prozesseAbsenden(e)) return; if (ladenAbsenden(e)) return; socialAbsenden(e); });
+  document.addEventListener('submit', e => { if (versandVorbereitenAbsenden(e)) return; if (freigabenAbsenden(e)) return; if (musterlagerAbsenden(e)) return; if (prozesseAbsenden(e)) return; if (ladenAbsenden(e)) return; socialAbsenden(e); });
   window.addEventListener('pagehide', verwerfeProzessKontext);
   window.addEventListener('tp-sitzung-beendet', verwerfeProzessKontext);
   document.addEventListener('click', e => {
     if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); logout(); return; }
     if (versandkostenKlick(e)) return;
+    if (versandVorbereitenKlick(e)) return;
     if (prozesseKlick(e)) return;
+    if (freigabenKlick(e)) return;
     if (ladenKlick(e)) return;
     if (e.target.closest('[data-fehler-melden]')) { e.preventDefault(); openFehlerMelden(); return; }
     // Sprung zu einem Block derselben Seite - Hash-Routen haben keine Anker.

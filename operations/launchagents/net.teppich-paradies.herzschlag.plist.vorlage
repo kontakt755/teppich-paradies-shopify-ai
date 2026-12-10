@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.herzschlag</string>
+
+  <!-- Externer Herzschlag (operations/scripts/herzschlag.mjs): meldet alle 5 Minuten an den Cloudflare
+       Worker tp-herzschlag, dass der Mac lebt (Telegram-Abholer, Control Center). Hoert der Worker
+       15 Minuten nichts, schickt er dem Inhaber eine Telegram-Nachricht. Ohne KI, nur lesen und melden.
+       Zugang: $TP_PRIVAT_DIR/sekretaer/herzschlag-zugang.json (legt herzschlag-worker-einrichten.mjs an, chmod 600).
+       Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-herzschlag -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/herzschlag.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+    <key>HOME</key><string>__HOME__</string>
+  </dict>
+  <key>StartInterval</key><integer>300</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-herzschlag.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-herzschlag.log</string>
+</dict>
+</plist>

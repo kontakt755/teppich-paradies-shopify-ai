@@ -45,8 +45,10 @@ test('Warenkorb: Sammelmuster findet das Quellprodukt, Muster ohne Property uebe
 });
 
 test('Warenkorb: ohne Tag, als Sonderposten oder auf Lager bleibt es beim bisherigen Weg', async () => {
-  assert.match(await zeile(), /beim Lieferanten – Versand meist nach 3–8 Werktagen/);
-  assert.match(await zeile({ quelle: { tags: [TAG, 'sonderposten'] } }), /beim Lieferanten/);
+  // Wortlaut seit Shop Next Level, Paket 8 ohne "beim Lieferanten"
+  assert.match(await zeile(), /^Wir besorgen Ihr Muster – Versand meist nach 3–8 Werktagen\.$/);
+  assert.match(await zeile({ quelle: { tags: [TAG, 'sonderposten'] } }), /^Wir besorgen Ihr Muster/);
+  assert.doesNotMatch(await zeile(), /Lieferant/);
   assert.match(await zeile({ quelle: { tags: [TAG] }, lager: ['TEST-1'] }), /Muster auf Lager/);
 });
 
@@ -68,4 +70,7 @@ test('Kasten "So geht es weiter" nennt beide Absender', () => {
   const ablauf = read('snippets/tp-muster-ablauf.liquid');
   assert.match(ablauf, /<li>Ihre Muster kommen von uns oder direkt vom Hersteller\.<\/li>/);
   assert.doesNotMatch(ablauf, /Wir packen Ihre Muster/);
+  // w-527: Direktversand vom Hersteller schickt keine sichere Versandmail
+  assert.match(ablauf, /<li>Für Muster, die wir selbst verschicken, bekommen Sie eine Versandmail\.<\/li>/);
+  assert.doesNotMatch(ablauf, /Sobald die Muster unterwegs sind/);
 });

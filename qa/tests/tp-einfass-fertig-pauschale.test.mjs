@@ -146,6 +146,8 @@ async function runCase(o = {}) {
     ctaHidden: q('[data-cta]').hidden,
     ctaDisabled: q('[data-cta]').disabled,
     error: q('[data-fehler]').hidden ? null : q('[data-fehler]').textContent,
+    // Liefer- und Servicemeldungen stehen getrennt vom Massfehler beim Kaufknopf.
+    service: q('[data-service-hinweis]').hidden ? null : q('[data-service-hinweis]').textContent,
     breite: q('[data-breite]').value, laenge: q('[data-laenge]').value,
   };
 }
@@ -168,7 +170,7 @@ test('Fertig: Teppich und Pauschale als zwei Zeilen mit derselben Gruppe', async
 });
 
 test('Fertig: Preishinweis nennt nur die belegte Produktlieferzeit', async () => {
-  const hinweis = slice(block, '<p class="tp-ek__preishinweis">{% if', '\n        {%- comment -%}');
+  const hinweis = slice(block, '<p class="tp-ek__inklusive">{% if', '\n        {%- comment -%}');
   const source = slice(block, '{%- liquid', '\n  <div class="tp-ek') + hinweis + '\n{%- endif -%}';
   const mit = await engine.parseAndRender(source, fixture({ lieferzeit: 'ca. 3 Wochen' }));
   assert.match(mit, /Lieferzeit: ca\. 3 Wochen\./);
@@ -179,11 +181,11 @@ test('Fertig: Preishinweis nennt nur die belegte Produktlieferzeit', async () =>
   // Rundgang 06.11. (NM-03): Vorlage wunschmass-fertig ohne Metafeld - derselbe Wert wie
   // unter dem Warenkorb-Knopf und im JSON-LD, genau einmal; das Metafeld geht vor.
   const vorlage = await engine.parseAndRender(source, fixture({ vorlage: 'wunschmass-fertig' }));
-  assert.match(vorlage, /Lieferzeit: ca\. 14 Tage\./);
+  assert.match(vorlage, /Lieferzeit: 10–14 Werktage\./);
   assert.equal((vorlage.match(/Lieferzeit/g) || []).length, 1);
   const vorrang = await engine.parseAndRender(source, fixture({ vorlage: 'wunschmass-fertig', lieferzeit: 'ca. 3 Wochen' }));
   assert.match(vorrang, /Lieferzeit: ca\. 3 Wochen\./);
-  assert.doesNotMatch(vorrang, /14 Tage/);
+  assert.doesNotMatch(vorrang, /14 Werktage/);
   const escaped = await engine.parseAndRender(source, fixture({ lieferzeit: '3 Wochen < 4 Wochen' }));
   assert.match(escaped, /3 Wochen &lt; 4 Wochen/);
 });
@@ -213,7 +215,7 @@ test('Fertig: nicht kaufbare Pauschale sperrt den Kauf', async () => {
   assert.equal(r.data.pauschale_failed, true);
   assert.equal(r.requests.length, 0);
   assert.equal(r.ctaHidden, true);
-  assert.match(r.error, /nicht bestellbar/);
+  assert.match(r.service, /nicht bestellbar/);
 });
 
 test('Fertig: ohne konfigurierte Pauschale nur die Teppichzeile', async () => {

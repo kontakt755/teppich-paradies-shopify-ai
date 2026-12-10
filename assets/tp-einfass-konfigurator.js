@@ -94,10 +94,38 @@
   };
   var BAND_CM = { einfassband: 3, paspelband: 1 };
   var BEISPIEL = { w: 200, l: 300 };
+  // Kaufweg (Inhaber 2026-12-04): Das Einstiegsmass steht schon in den Feldern,
+  // damit Preis, Lieferzeit und Kaufknopf sofort da sind. Es ist dasselbe Mass,
+  // fuer das der ab-Preis im Seitenkopf gilt (snippets/tp-teppich-ab-preis):
+  // Teppich 80 x 150 cm, Matte 60 x 90 cm.
+  var VORBELEGUNG = { teppich: { w: 80, l: 150 }, matte: { w: 60, l: 90 } };
+  // Meter statt Zentimeter eingegeben ("2,5") oder das Komma vom Feld verschluckt.
+  var METER_HINWEIS = 'Bitte in Zentimetern ohne Komma eingeben, zum Beispiel 250 für 2,50 m.';
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var zaehler = 0;
 
   // Shopify nennt bei 422 den Grund (Menge, Bestand); sonst bleibt es bei "erneut versuchen".
+  // Nur Fokus: Schliesst der Kunde das Warenkorb-Fenster (Escape, Knopf), geht der Fokus
+  // zurueck auf den Kaufknopf; sonst landet er auf dem Seitenanfang. Ist der Knopf noch
+  // gesperrt (Bestaetigung laeuft), wartet das Skript bis er wieder frei ist.
+  function fokusNachWarenkorb(fenster, knopf) {
+    if (!fenster || !knopf || typeof fenster.addEventListener !== 'function') return;
+    function zurueck() {
+      var aktiv = document.activeElement;
+      // Noch im geschlossenen Fenster zaehlt als verloren; hat der Kunde schon woanders hin gewechselt, bleibt es dort.
+      if (aktiv && aktiv !== document.body && aktiv !== document.documentElement && !fenster.contains(aktiv)) return true;
+      if (knopf.disabled) return false;
+      knopf.focus();
+      return true;
+    }
+    fenster.addEventListener('dialog:close', function () {
+      if (zurueck() || typeof MutationObserver !== 'function') return;
+      var beobachter = new MutationObserver(function () { if (zurueck()) { beobachter.disconnect(); clearTimeout(frist); } });
+      var frist = setTimeout(function () { beobachter.disconnect(); }, 8000);
+      beobachter.observe(knopf, { attributes: true, attributeFilter: ['disabled'] });
+    }, { once: true });
+  }
+
   function ablehnung(r) {
     return r.json().catch(function () { return {}; }).then(function (d) {
       var err = new Error('add');
@@ -258,6 +286,15 @@
     // Zentral gesteuerte Aktion (automatischer Rabatt im Warenkorb) - fuer den Hinweis,
     // dass der Aktionsrabatt nicht fuer den Zuschlag gilt.
     var aktionLaeuft = d.aktion_laufend === true;
+    // Abrechnungssatz der Aktion: der Preis steht schon nach Abzug da, der volle
+    // Preis als Streichpreis (Inhaber 2026-12-04). Gerechnet wie im Warenkorb.
+    var aktionPromille = aktionLaeuft ? (parseInt(d.aktion_promille, 10) || 0) : 0;
+    var aktionService = d.aktion_service === true;
+    // Teppich selbst nicht in der Aktion, der Rabatt trifft aber die Servicezeilen
+    // (Kettelservice, Pauschale) - Shopify rechnet je Warenkorbzeile. Satz aus
+    // snippets/tp-aktion-service; ohne das zeigte die Seite mehr, als der
+    // Warenkorb berechnet (Velory 90 x 140: 151,66 gegen 137,86 EUR, 05.12.2026).
+    var servicePromille = parseInt(d.aktion_service_promille, 10) || 0;
     // Formen, die dieses Produkt nur auf Anfrage anbietet - dazu jede Form, deren
     // Zuschlagsregel ungueltig ist oder deren Zuschlag ohne Serviceprodukt fiele.
     var anfrageFormen = (d.anfrage_formen || []).filter(Boolean);
@@ -298,6 +335,9 @@
     var labelBreite = q('[data-label-breite]');
     var groessen = q('[data-groessen]');
     var groessenWrap = q('[data-groessen-wrap]');
+    var groessenLabel = q('[data-groessen-label]');
+    var groessenLabelText = groessenLabel ? groessenLabel.textContent : '';
+    var plusMass = q('[data-plus-mass]');
     var grenzen = q('[data-grenzen]');
     var fehler = q('[data-fehler]');
     var vorschau = q('[data-vorschau]');
@@ -313,6 +353,12 @@
     var legende = q('[data-legende]');
     var rechnung = q('[data-rechnung]');
     var cta = q('[data-cta]');
+    // Nur Anzeige: sichtbarer Platzhalter fuer den verborgenen Kaufknopf und die
+    // Meldungen zu Lieferbarkeit und Service beim Kaufknopf (siehe rechnen()).
+    var ctaHinweis = q('[data-cta-hinweis]');
+    var serviceHinweis = q('[data-service-hinweis]');
+    // Komma oder Punkt getippt: Zahlenfelder verwerfen das Zeichen je nach Browser.
+    var kommaGetippt = { breite: false, laenge: false };
     var resetTimer;
     grundFeld(cta);
     var warenkorb = q('[data-warenkorb]');
@@ -321,11 +367,14 @@
     var massUrlZuletzt = window.location.href;
     var target = null;
     var stand = null;
+    var vorbelegt = false;
+    var vorMass = null;
     // Waehrend der Warenkorb-Aufruf laeuft, darf rechnen() den Knopf nicht
     // wieder freigeben - sonst legt ein zweiter Klick eine zweite Zeile an.
     var inFlight = false;
     var gewaehlt = null;
     var groessenForm = null;
+    var eigeneMasse = [];
     // Raumansicht: Liste aus dem Block, Massstab aus den Einstellungen.
     var raeume = (d.raeume || []).filter(Boolean);
     var raum = raeume.length ? raeume[0].key : null;
@@ -354,6 +403,78 @@
         var label = input.closest('label');
         if (label) label.style.display = 'none';
         input.disabled = true;
+      });
+    }
+
+    // ---- Mehrere Masse (Inhaber 2026-12-06) ----
+    // Aus dem Mass-Rechner kommen alle Masse als ?masse=350x350,250x280 (erstes = breite/laenge).
+    // "+ Weiteres Maß" merkt das eingetragene Mass und leert die Felder fuer das naechste.
+    // Jedes Mass geht einzeln in den Warenkorb (dieselbe Warenkorblogik wie bisher);
+    // danach traegt der Konfigurator das naechste offene Mass ein.
+    function eigeneMasseLesen() {
+      var roh = new URLSearchParams(window.location.search).get('masse') || '';
+      var liste = [];
+      roh.split(',').forEach(function (teil) {
+        var m = /^(\d{2,4})x(\d{2,4})$/.exec(teil.trim());
+        if (!m || liste.length >= 5) return;
+        var w = Number(m[1]), l = Number(m[2]);
+        if (w < minCm || l < minCm || w > 2000 || l > 2000) return;
+        if (!liste.some(function (x) { return x.w === w && x.l === l; })) liste.push({ w: w, l: l, fertig: false });
+      });
+      return liste.length > 1 ? liste : [];
+    }
+    function eigeneMasseUrl() {
+      if (!window.history || typeof window.history.replaceState !== 'function') return;
+      var url = new URL(window.location.href);
+      if (eigeneMasse.length > 1) url.searchParams.set('masse', eigeneMasse.map(function (m) { return m.w + 'x' + m.l; }).join(','));
+      else url.searchParams.delete('masse');
+      try { window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash); } catch (e) {}
+    }
+    function eigeneMasseNeu() {
+      groessenForm = null;
+      eigeneMasseUrl();
+    }
+    function eingetragenesMass() {
+      var w = lesen(inBreite).wert;
+      var l = inLaenge ? lesen(inLaenge).wert : 0;
+      return w > 0 && l > 0 ? { w: w, l: l } : null;
+    }
+    function eigenesMassMerken(m, fertig) {
+      var da = eigeneMasse.filter(function (x) { return x.w === m.w && x.l === m.l; })[0];
+      if (da) { if (fertig) da.fertig = true; return; }
+      if (eigeneMasse.length >= 5) return;
+      eigeneMasse.push({ w: m.w, l: m.l, fertig: !!fertig });
+    }
+    // Nach dem Warenkorb: aktuelles Mass abhaken, naechstes offenes eintragen.
+    function naechstesMass() {
+      if (M.eingabe(form()) !== 'seiten' || !eigeneMasse.length) return false;
+      var jetzt = eingetragenesMass();
+      if (jetzt) eigenesMassMerken(jetzt, true);
+      var offen = eigeneMasse.filter(function (x) { return !x.fertig; })[0];
+      eigeneMasseNeu();
+      if (!offen) return false;
+      vorbelegungEnde(false);
+      inBreite.value = String(offen.w);
+      if (inLaenge) inLaenge.value = String(offen.l);
+      return true;
+    }
+    if (plusMass && typeof plusMass.addEventListener === 'function') {
+      plusMass.addEventListener('click', function () {
+        var m = eingetragenesMass();
+        if (!m) {
+          fehler.textContent = 'Bitte zuerst Breite und Länge eintragen, dann das nächste Maß hinzufügen.';
+          fehler.hidden = false;
+          inBreite.focus();
+          return;
+        }
+        eigenesMassMerken(m, false);
+        if (eigeneMasse.length >= 5) plusMass.hidden = true;
+        vorbelegungEnde(false);
+        inBreite.value = '';
+        if (inLaenge) inLaenge.value = '';
+        eigeneMasseNeu();
+        rechnen();
+        inBreite.focus();
       });
     }
 
@@ -403,16 +524,24 @@
       liste = liste.map(function (x) { return [x, x]; });
       // Radius und Halbrund bekommen keine Vorschlaege.
       if (f === 'eckig') liste = eckigVorschlaege.filter(function (p) { return passt('rechteck', p[0], p[1]); });
-      if (groessenWrap) groessenWrap.hidden = liste.length === 0;
+      // Eigene Masse (mehrere Raeume) ersetzen beim Rechteck die Vorschlaege.
+      var eigene = f === 'eckig' && eigeneMasse.length > 0;
+      if (eigene) liste = eigeneMasse.map(function (m) { return [m.w, m.l, m.fertig]; });
+      if (groessenLabel) groessenLabel.textContent = eigene ? 'Ihre Maße – nacheinander in den Warenkorb' : groessenLabelText;
+      if (plusMass) plusMass.hidden = f !== 'eckig';
+      if (groessenLabel) groessenLabel.hidden = liste.length === 0;
+      if (groessenWrap) groessenWrap.hidden = liste.length === 0 && f !== 'eckig';
       liste.forEach(function (p) {
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = 'tp-ek__groesse';
-        b.textContent = f === 'eckig' ? p[0] + ' × ' + p[1] : 'Ø ' + p[0];
+        b.className = 'tp-ek__groesse' + (p[2] ? ' is-fertig' : '');
+        b.textContent = (p[2] ? '✓ ' : '') + (f === 'eckig' ? p[0] + ' × ' + p[1] : 'Ø ' + p[0]);
+        if (p[2]) b.setAttribute('aria-label', p[0] + ' × ' + p[1] + ' cm, schon im Warenkorb');
         b.setAttribute('data-w', p[0]);
         b.setAttribute('data-l', p[1]);
         b.setAttribute('aria-pressed', 'false');
         b.addEventListener('click', function () {
+          vorbelegungEnde(false);
           inBreite.value = p[0];
           if (inLaenge) inLaenge.value = p[1];
           rechnen();
@@ -472,6 +601,37 @@
       }
     }
 
+    // Nur Anzeige - an Pruefung, Preis und Sperre aendern die drei Helfer nichts.
+    // Meter statt Zentimeter: ein zu kleiner Wert mit Nachkommastelle ("2,5") oder
+    // ein getipptes Komma, solange kein brauchbares Mass im Feld steht.
+    function meterVerdacht(input, schluessel, min) {
+      if (!input) return false;
+      var roh = parseFloat(input.value);
+      var leer = String(input.value || '') === '' && !(input.validity && input.validity.badInput);
+      if (roh >= min || leer) { kommaGetippt[schluessel] = false; return false; }
+      if (roh > 0 && roh !== Math.floor(roh)) return true;
+      return kommaGetippt[schluessel] === true;
+    }
+
+    // Kein gueltiges Mass: die Preisbox bleibt stehen und zeigt einen Strich statt
+    // eines alten Preises; Rechenzeile, Streichpreis und Hinweise zum alten Mass weg.
+    function preisLeeren() {
+      var summeFeld = q('[data-summe]');
+      if (summeFeld) summeFeld.textContent = '–';
+      ['[data-summe-alt]', '[data-rechenzeile]', '[data-uvp-ersparnis]', '[data-zuschlag-hinweis]', '[data-rund-hinweis]', '[data-mindest-hinweis]'].forEach(function (sel) {
+        var el = q(sel);
+        if (el) el.hidden = true;
+      });
+      rechnung.hidden = false;
+    }
+
+    // Platzhalter an der Stelle des verborgenen Kaufknopfs: sagt, was fehlt.
+    function hinweisKnopf(text) {
+      if (!ctaHinweis) return;
+      if (text) ctaHinweis.textContent = text;
+      ctaHinweis.hidden = !text;
+    }
+
     /*
       Eine Kachel, nie mehrere. patternUnits userSpaceOnUse wiederholt die Kachel,
       sobald die gefuellte Flaeche groesser ist als width/height - genau so entstand
@@ -525,12 +685,12 @@
         svgEl('line', { x1: x1 - 3.5, y1: y1, x2: x1 + 3.5, y2: y1, stroke: ink, 'stroke-width': 0.9 }, g);
         svgEl('line', { x1: x1 - 3.5, y1: y2, x2: x1 + 3.5, y2: y2, stroke: ink, 'stroke-width': 0.9 }, g);
         var ym = (y1 + y2) / 2;
-        var t = svgEl('text', { x: x1 - 9, y: ym, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink, transform: 'rotate(-90 ' + (x1 - 9) + ' ' + ym + ')' }, g);
+        var t = svgEl('text', { x: x1 - 9, y: ym, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink, transform: 'rotate(-90 ' + (x1 - 9) + ' ' + ym + ')' }, g);
         t.textContent = text;
       } else {
         svgEl('line', { x1: x1, y1: y1 - 3.5, x2: x1, y2: y1 + 3.5, stroke: ink, 'stroke-width': 0.9 }, g);
         svgEl('line', { x1: x2, y1: y1 - 3.5, x2: x2, y2: y1 + 3.5, stroke: ink, 'stroke-width': 0.9 }, g);
-        var t2 = svgEl('text', { x: (x1 + x2) / 2, y: y1 - 7, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink }, g);
+        var t2 = svgEl('text', { x: (x1 + x2) / 2, y: y1 - 7, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 500, 'letter-spacing': 0.2, fill: ink }, g);
         t2.textContent = text;
       }
     }
@@ -802,7 +962,7 @@
       var tw = beispiel ? 104 : 88, tx = x + pw / 2 - tw / 2, ty = y + 8;
       if (f === 'dreieck' || f === 'viertelkreis') { tx = x + 8; ty = y + ph - 29; }
       svgEl('rect', { x: tx, y: ty, width: tw, height: 21, rx: 10.5, fill: 'rgba(255,255,255,.90)' }, svg);
-      var tb = svgEl('text', { x: tx + tw / 2, y: ty + 14.5, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 600, fill: beispiel ? '#3b3733' : '#244d31' }, svg);
+      var tb = svgEl('text', { x: tx + tw / 2, y: ty + 14.5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: beispiel ? '#3b3733' : '#244d31' }, svg);
       tb.textContent = beispiel ? 'Beispielmaß' : 'Ihr Maß';
       if (!beispiel && art !== 'raummass') lupe(defs);
 
@@ -851,7 +1011,7 @@
       wie unten). Passt das Mass nicht (Cover ist 10 cm schmaler als die Rolle),
       sagt die Kachel das, statt einen Preis zu zeigen.
     */
-    function kantenAktualisieren(mass) {
+    function kantenAktualisieren(mass, nurPreise) {
       if (!kd || !kantenListe.length) return;
       var basisId = target ? kd.eigen[String(target.id)] : null;
       var rolleCm = target && Number(target.max_breite_cm) > 0
@@ -879,7 +1039,9 @@
           url.searchParams.delete('laenge');
           url.searchParams.delete('form');
           url.searchParams.delete('radius');
-          if (mass) {
+          // Ein nur vorbelegtes Mass wandert nicht in die Kantenlinks: dort gaelte es
+          // als vom Kunden gesetzt (Codex-Review PR 2602). Die Kachelpreise rechnen damit.
+          if (mass && !nurPreise) {
             url.searchParams.set('breite', String(mass.w));
             if (M.eingabe(mass.f) === 'seiten') url.searchParams.set('laenge', String(mass.l));
             url.searchParams.set('form', mass.f);
@@ -914,11 +1076,28 @@
             summe.textContent = 'Auf Anfrage';
           } else if (!separat || kettelK > 0) {
             // Endpreis inklusive Formzuschlag (aus dem berechneten Preis).
-            var kachelSumme = M.summeCent({
+            var kr = M.rechnung({
               form: mass.f, w: mass.w, l: mass.l, radius: mass.r, preisCent: preis,
               mindestCent: parseInt(k.mindest_cent, 10) || 0, kettelCent: separat ? kettelK : 0,
               formzuschlag: k.zuschlag == null ? null : k.zuschlag
             });
+            var kachelSumme = kr.gesperrt ? null : kr.summeCent;
+            // Laeuft fuer das Zielprodukt eine Aktion, steht auch hier der Preis nach Abzug.
+            // Material nur mit k.aktion (Teppich in der Aktion, ohne eigenen Streichpreis); die
+            // Kettelung sinkt mit dem Servicesatz: Maximum aus zentralem Satz der Seite und Satz
+            // der Aktion dieses Teppichs, wie beim Endpreis.
+            var ka = String(k.aktion || '').split('|');
+            var kachelServicePromille = Math.max(servicePromille, parseInt(k.aktion_service_promille, 10) || 0);
+            if (kachelSumme !== null) {
+              kachelSumme -= (parseInt(ka[2], 10) > 0
+                ? M.aktionAbzugCent({ menge: kr.menge, preisCent: preis, promille: parseInt(ka[2], 10), service: false })
+                : 0) + (separat
+                ? M.aktionAbzugCent({
+                  menge: 0, preisCent: 0, kanteEinheiten: kr.kanteEinheiten, kettelCent: kettelK, pauschaleCent: 0,
+                  promille: kachelServicePromille, service: true
+                })
+                : 0);
+            }
             summe.textContent = kachelSumme === null ? 'Auf Anfrage' : euro(kachelSumme);
           }
         }
@@ -939,6 +1118,33 @@
 
     // Gueltiges Mass an den Befestigungs-Tipp melden (assets/tp-unterlage-vorschlag.js);
     // null, sobald kein bestellbares Mass vorliegt.
+    // Vorbelegtes Mass: gilt, bis der Kunde selbst ein Mass eingibt, einen
+    // Vorschlag anklickt oder die Form wechselt. Solange meldet der Konfigurator
+    // kein Mass (Adresse, Unterlagen-Vorschlag) und der ab-Preis im Kopf bleibt
+    // stehen; die Kaufleiste fuehrt weiter zum Massfeld (data-tp-ek-vorbelegt,
+    // assets/sticky-add-to-cart.js) und legt nichts ungesehen in den Warenkorb.
+    function vorbelegen() {
+      if (vorbelegt || art === 'raummass' || !inBreite || !inLaenge || inBreite.value || inLaenge.value) return;
+      if (form() !== 'rechteck' || konfig.hidden) return;
+      var v = d.wort === 'matte' ? VORBELEGUNG.matte : VORBELEGUNG.teppich;
+      if (M.pruefeMasse({ form: 'rechteck', w: v.w, l: v.l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
+      inBreite.value = String(v.w);
+      inLaenge.value = String(v.l);
+      vorMass = v;
+      vorbelegt = true;
+      root.setAttribute('data-tp-ek-vorbelegt', '');
+    }
+
+    function vorbelegungEnde(felderLeeren) {
+      if (!vorbelegt) return;
+      vorbelegt = false;
+      root.removeAttribute('data-tp-ek-vorbelegt');
+      if (felderLeeren) {
+        if (inBreite) inBreite.value = '';
+        if (inLaenge) inLaenge.value = '';
+      }
+    }
+
     function massMelden(mass) {
       massUrlAktualisieren(mass);
       if (typeof root.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
@@ -1019,6 +1225,8 @@
     function rechnen() {
       target = aktuelleVariante();
       musterFarbeAktualisieren(d.produkt_id, target);
+      // Stehen andere Werte in den Feldern (Adresse, Zurueck-Navigation), ist es kein vorbelegtes Mass mehr.
+      if (vorbelegt && (inBreite.value !== String(vorMass.w) || inLaenge.value !== String(vorMass.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
       var f = form();
       // Fail closed: fremde oder nicht freigegebene Variante - weder Angebot noch Anfrage.
@@ -1092,6 +1300,9 @@
         }
         massFehler = fehlerListe.length > 0;
       }
+      // Bis hierher stehen nur Massfehler in der Liste; was folgt, sind Liefer- und
+      // Servicemeldungen (getrennte Anzeige weiter unten).
+      var massAnzahl = fehlerListe.length;
       if (!target.available)fehlerListe.push('Diese Farbe ist derzeit nicht lieferbar.');
       // TP-005: unabhaengig von Mass-/Farbzustand sichtbar - ein ausgefallener
       // konfigurierter Service ist kein Eingabefehler des Kunden.
@@ -1111,18 +1322,46 @@
           fehlerListe.push(zsMaxCm > 0
             ? 'Für dieses Maß reicht die Rolle nicht mehr: noch ' + fmt(zsMaxCm / 100) + ' m Rollenlänge (' + fmt(zsRolle / 100) + ' m breit) verfügbar.'
             : 'Diese Rolle ist ausverkauft.');
+          // "Reicht nicht mehr" haengt am Mass und steht deshalb am Feld.
+          if (zsMaxCm > 0) massAnzahl = fehlerListe.length;
         }
       }
-      fehler.textContent = fehlerListe.join(' ');
-      // Vor der ersten Eingabe keine Meldung - ausser die Eingabe selbst ist
-      // das Problem (Komma, 0, negativ) oder der Kettelservice ist ausgefallen.
-      fehler.hidden = !fehlerListe.length || (!eingegeben && !eingabeFehler && !!target && target.available && !kettelServiceFailed && !pauschaleFailed && !zuschnittFailed && !zsPreisFalsch);
+      // Anzeige getrennt: Massfehler direkt am Feld, je Meldung eine Zeile; Liefer-
+      // und Servicemeldungen beim Kaufknopf. fehlerListe bleibt, wie sie ist - an ihr
+      // haengt unten die Sperre.
+      var massZeilen = fehlerListe.slice(0, massAnzahl);
+      var serviceZeilen = fehlerListe.slice(massAnzahl);
+      var meterHinweis = meterVerdacht(inBreite, 'breite', feld.min) || (!einMass && meterVerdacht(inLaenge, 'laenge', minCm));
+      // Steht ein gueltiges Mass da, braucht es den Hinweis nicht mehr.
+      if (meterHinweis && eingegeben && !massZeilen.length) meterHinweis = false;
+      if (meterHinweis) massZeilen = [METER_HINWEIS];
+      fehler.textContent = massZeilen.join('\n');
+      // Vor der ersten Eingabe keine Meldung: Massfehler gibt es erst, wenn etwas
+      // eingegeben ist oder die Eingabe selbst das Problem ist (Komma, 0, negativ).
+      fehler.hidden = !massZeilen.length;
+      if (serviceHinweis) {
+        serviceHinweis.textContent = serviceZeilen.join('\n');
+        serviceHinweis.hidden = !serviceZeilen.length;
+      }
       // Screenreader: das Feld selbst meldet ein ungueltiges Mass, die Meldung
       // haengt per aria-describedby am Feld (Liquid). Nur Massfehler, nicht
       // Liefer- oder Servicefehler.
-      [inBreite, inLaenge].forEach(function (i) {
-        if (i) i.setAttribute('aria-invalid', massFehler && !fehler.hidden ? 'true' : 'false');
-      });
+      // Paket C: nur das Feld markieren, das den Fehler traegt. Jede Seite wird
+      // fuer sich gegen die Grenzen gehalten (die andere auf dem Mindestmass);
+      // passt jede fuer sich und nur die Kombination nicht (beide Seiten zu
+      // lang, Gewicht, Eckradius), gilt der Fehler beiden Feldern. Reine
+      // Anzeige fuer Vorleseprogramme - an fehlerListe aendert das nichts.
+      var seiteFalsch = function (x, w, l) {
+        if (x.komma || x.ungueltig) return true;
+        if (!(x.wert > 0)) return false;
+        return M.pruefeMasse({ form: f, w: w, l: l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length > 0;
+      };
+      var breiteFalsch = seiteFalsch(b, b.wert, einMass ? l.wert : minCm) || (b.wert > 0 && b.wert < feld.min);
+      var laengeFalsch = !einMass && seiteFalsch(l, minCm, l.wert);
+      var beideFalsch = !breiteFalsch && !laengeFalsch;
+      var zeigtMassFehler = (massFehler || meterHinweis) && !fehler.hidden;
+      if (inBreite) inBreite.setAttribute('aria-invalid', zeigtMassFehler && (breiteFalsch || beideFalsch) ? 'true' : 'false');
+      if (inLaenge) inLaenge.setAttribute('aria-invalid', zeigtMassFehler && (laengeFalsch || beideFalsch) ? 'true' : 'false');
 
       // TP-005: ein ausgefallener konfigurierter Kettelservice macht die
       // Konfiguration ungueltig - stand bleibt null (unten), rechnung/cta
@@ -1132,20 +1371,24 @@
         (!zuschnitt || !!(zs && zs.ausreichend));
       var startpreis = document.querySelector('[data-tp-mass-startpreis]');
       // Der ab-Preis weicht dem Endpreis; ein Preis je m2 (Kante inklusive) bleibt stehen.
-      if (startpreis) startpreis.hidden = gueltig && !startpreis.querySelector('[data-tp-ab-m2-cent]');
+      if (startpreis) startpreis.hidden = gueltig && !vorbelegt && !startpreis.querySelector('[data-tp-ab-m2-cent]');
       zeichnen(f, gueltig ? b.wert : BEISPIEL.w, gueltig ? l.wert : (einMass ? M.boxCm(f, BEISPIEL.w).l : BEISPIEL.l), !gueltig);
       // Die Kacheln rechnen mit jedem eingegebenen Mass, auch wenn es nur fuer diese
       // Kante nicht passt - dann zeigen sie, welche Kante es kann.
-      kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert, r: f === 'abgerundete-ecken' ? Number(eckradius()) || 0 : 0 } : null);
-      massMelden(gueltig ? { f: f, w: b.wert, l: l.wert } : null);
+      kantenAktualisieren(eingegeben && !eingabeFehler ? { f: f, w: b.wert, l: l.wert, r: f === 'abgerundete-ecken' ? Number(eckradius()) || 0 : 0 } : null, vorbelegt);
+      massMelden(gueltig && !vorbelegt ? { f: f, w: b.wert, l: l.wert } : null);
 
       var bandFehlt = bandWahl && !band;
       if (!gueltig) {
         stand = null;
-        rechnung.hidden = true;
+        // Der Kaufknopf bleibt verborgen und gesperrt (Sicherung). Sichtbar sind die
+        // Preisbox mit Strich und der Platzhalter, der sagt, was fehlt - ausser eine
+        // Liefer- oder Servicemeldung erklaert es schon.
+        preisLeeren();
         cta.hidden = true;
         grundZeigen(cta, '');
         cta.disabled = true;
+        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : !eingegeben ? 'Bitte Maße eingeben' : '');
         return;
       }
 
@@ -1175,9 +1418,10 @@
       // Regel oder Zuschlag ohne Serviceprodukt - kein Preis, kein Kauf.
       if (rg.gesperrt || (zuschlagCent > 0 && !fzProduktOk)) {
         stand = null;
-        rechnung.hidden = true;
+        preisLeeren();
         cta.hidden = true;
         cta.disabled = true;
+        hinweisKnopf('');
         return;
       }
       var summe = rg.summeCent;
@@ -1201,10 +1445,30 @@
             : 'Mindestpreis ' + euro(mindestCent) + ' für kleine ' + W.plural + '.';
         }
       }
-      q('[data-summe]').textContent = euro(summe);
+      // Material- und Serviceabzug getrennt (Codex-Review 05.12.2026): Die Flaeche
+      // bekommt den Abzug nur, wenn der Teppich in der Aktion ist und keinen eigenen
+      // Streichpreis traegt. Die Servicezeilen bekommen ihn, sobald der Rabatt sie
+      // trifft - auch bei eigenem Streichpreis und bei Teppichen ausserhalb der Aktion.
+      // Laufen zwei Aktionen zugleich, gilt fuer den Service der hoehere Satz - wie
+      // preisFuer in assets/tp-teppich-rechner.js.
+      var materialPromille = (aktionPromille > 0 && !(parseInt(target.compare_at_price, 10) > preis)) ? aktionPromille : 0;
+      var kettelEinzel = kettel ? parseInt(kettel.price, 10) : 0;
+      var aktionAbzug = (materialPromille > 0
+        ? M.aktionAbzugCent({
+          // Kostet der Rollenzuschnitt eine Einheit, steht sie in der Zuschnittzeile
+          // (nicht in der Aktion) - die Hauptzeile hat dann eine Einheit weniger.
+          menge: Math.max(0, menge - (zuschnitt && zsPreisCent > 0 ? 1 : 0)), preisCent: preis,
+          promille: materialPromille, service: false
+        })
+        : 0) + M.aktionAbzugCent({
+          menge: 0, preisCent: 0, kanteEinheiten: kantenEinheiten, kettelCent: kettelEinzel, pauschaleCent: pauschaleCent,
+          promille: Math.max(servicePromille, aktionService ? aktionPromille : 0), service: true
+        });
+      q('[data-summe]').textContent = euro(summe - aktionAbzug);
       var rz = q('[data-rechenzeile]');
       if (rz) {
-        var zeile = !kettel && !pauschale && !zuschlagCent && (!mindest || minFlaeche > 0);
+        // Mit Aktionsabzug passt "m² × €/m²" nicht mehr zum Endpreis - dann nur der Preis.
+        var zeile = !aktionAbzug && !kettel && !pauschale && !zuschlagCent && (!mindest || minFlaeche > 0);
         rz.hidden = !zeile;
         rz.textContent = !zeile ? ''
           : mindest ? fmt(minFlaeche) + ' m² × ' + fmt(preis, 0) + ' €/m² (Mindestfläche)'
@@ -1215,10 +1479,15 @@
       // gibt es keinen Streichpreis - die Rundung ergaebe sonst einen Cent-"Rabatt".
       // Der Formzuschlag ist in beiden Summen derselbe: der Rabatt gilt nicht fuer ihn.
       var summeAlt = q('[data-summe-alt]');
+      var streichpreisSichtbar = false;
       if (summeAlt) {
         var preisAlt = parseInt(target.compare_at_price, 10);
         var zeigen = false;
-        if (preisAlt > preis) {
+        if (aktionAbzug > 0) {
+          summeAlt.textContent = euro(summe);
+          summeAlt.setAttribute('aria-label', 'statt ' + euro(summe));
+          zeigen = true;
+        } else if (preisAlt > preis) {
           var mengeAlt = M.mengeMitMindestpreis(flaeche, preisAlt, Math.max(0, mindestCent - kettelCent));
           var altSumme = mengeAlt * preisAlt + kettelCent + pauschaleCent + zuschlagCent;
           if (mengeAlt === M.mengeHundertstelM2(flaeche) && altSumme > summe) {
@@ -1228,6 +1497,30 @@
           }
         }
         summeAlt.hidden = !zeigen;
+        streichpreisSichtbar = zeigen;
+      }
+      // Kettelteppich aus Restrolle: Ersparnis der Ware gegenueber der UVP der Rolle,
+      // nur fuer die echte Flaeche (ohne Mindestpreis, Kettelkante, Zuschlag), auch
+      // waehrend einer Aktion (Benutzer 2026-12-06: UVP soll sichtbar sein).
+      var uvpZeile = q('[data-uvp-ersparnis]');
+      if (uvpZeile) {
+        var uvpM2Cent = parseInt(d.uvp_m2_cent, 10) || 0;
+        var uvpEinheiten = M.mengeHundertstelM2(flaeche);
+        // Gegen den Warenpreis, den der Kunde zahlt: laeuft eine Aktion auf den Teppich,
+        // nach ihrem Abzug (gerechnet wie im Warenkorb).
+        var uvpWareCent = uvpEinheiten * preis - (materialPromille > 0
+          ? M.aktionAbzugCent({ menge: uvpEinheiten, preisCent: preis, promille: materialPromille, service: false })
+          : 0);
+        var uvpSparCent = Math.round(uvpEinheiten * uvpM2Cent / 100 - uvpWareCent);
+        // Nur ohne Streichpreis daneben und wenn UVP x Flaeche ueber dem Endpreis liegt
+        // (Inhaber 2026-12-08, w-581): zwei Vergleichsbasen nebeneinander und eine UVP-Summe
+        // unter dem Endpreis waeren fuer Kunden nicht nachvollziehbar.
+        var uvpSummeCent = Math.round(uvpEinheiten * uvpM2Cent / 100);
+        var uvpZeigen = uvpM2Cent > 0 && uvpSparCent > 0 && !streichpreisSichtbar && uvpSummeCent > summe - aktionAbzug;
+        uvpZeile.hidden = !uvpZeigen;
+        uvpZeile.textContent = uvpZeigen
+          ? 'statt UVP ' + euro(uvpM2Cent) + '/m² · bei ' + fmt(uvpEinheiten / 100) + '\u00a0m² sparen Sie ' + euro(uvpSparCent)
+          : '';
       }
       // Der Endpreis enthaelt den Zuschlag; der Hinweis nennt ihn, nur wenn er faellig ist.
       var zh = q('[data-zuschlag-hinweis]');
@@ -1247,6 +1540,7 @@
         zuschlagCent: zuschlagCent
       };
       cta.hidden = false;
+      hinweisKnopf('');
       cta.disabled = inFlight || bandFehlt;
       // Der Preis steht direkt darueber unter "Ihr Preis" - im Knopf waere er doppelt (Inhaber 2026-09-20).
       if (!inFlight) cta.textContent = bandFehlt ? 'Bitte Bandfarbe wählen' : 'In den Warenkorb';
@@ -1443,10 +1737,25 @@
             detail: { resource: item, sourceId: root.id, data: { itemCount: gesamtMenge, source: 'product-form-component', sections: erg.sections || undefined } }
           }));
           var drawer = document.querySelector('cart-drawer-component');
-          if (drawer && typeof drawer.open === 'function') drawer.open();
+          if (drawer && typeof drawer.open === 'function') {
+            fokusNachWarenkorb(drawer, cta);
+            // Nur Fokus: Der Kaufknopf bleibt nach dem Kauf 3 s gesperrt ("Im Warenkorb"). Schliesst der
+            // Kunde das Fenster schon vorher (Escape am Desktop), kann der gesperrte Knopf den Fokus
+            // nicht annehmen und er laege bis zu 3 s auf BODY. Darum die Bestaetigung beim Schliessen beenden.
+            if (erg.ok) {
+              drawer.addEventListener('dialog:close', function () {
+                if (!cta.classList.contains('is-done')) return;
+                clearTimeout(resetTimer);
+                cta.classList.remove('is-done', 'is-error');
+                naechstesMass();
+                rechnen();
+              }, { once: true });
+            }
+            drawer.open();
+          }
           // Neu rechnen statt alten Text zurueck: Eingaben koennen sich
           // inzwischen geaendert haben. Die Fehlermeldung bleibt laenger stehen.
-          resetTimer = setTimeout(function () { cta.classList.remove('is-done', 'is-error'); rechnen(); }, erg.ok ? 3000 : 8000);
+          resetTimer = setTimeout(function () { cta.classList.remove('is-done', 'is-error'); if (erg.ok) naechstesMass(); rechnen(); }, erg.ok ? 3000 : 8000);
         })
         .catch(function (err) {
           inFlight = false;
@@ -1459,16 +1768,21 @@
         });
     }
 
+    eigeneMasse = eigeneMasseLesen();
     massAusUrl();
     raeumeAufbauen();
     ansichtSetzen(ansicht);
     baenderAufbauen();
     root.addEventListener('change', function (e) {
-      if (e.target && e.target.name && /^tp-ek-(form|radius)-/.test(e.target.name)) rechnen();
+      if (e.target && e.target.name && /^tp-ek-(form|radius)-/.test(e.target.name)) {
+        // Das vorbelegte Mass gilt nur fuer das Rechteck: andere Formen haben andere Felder.
+        if (/^tp-ek-form-/.test(e.target.name)) vorbelegungEnde(true);
+        rechnen();
+      }
     });
     [inBreite, inLaenge].forEach(function (i) {
       if (!i) return;
-      i.addEventListener('input', rechnen);
+      i.addEventListener('input', function () { vorbelegungEnde(false); rechnen(); });
       i.addEventListener('blur', function () {
         massFeldAbschliessen(i);
         // Zu kurzes Einzelmass: Meldung jetzt, wo das Feld den Fokus verliert (rechnen oben)
@@ -1477,6 +1791,38 @@
       });
     });
     cta.addEventListener('click', hinzufuegen);
+    // Platzhalter-Knopf: fuehrt zum ersten leeren oder beanstandeten Massfeld.
+    if (ctaHinweis) {
+      ctaHinweis.addEventListener('click', function () {
+        var ziel = [inBreite, inLaenge].filter(function (i) {
+          return i && !i.closest('[hidden]') && (i.value === '' || i.getAttribute('aria-invalid') === 'true');
+        })[0] || inBreite;
+        if (!ziel) return;
+        ziel.focus();
+        if (typeof ziel.scrollIntoView === 'function') ziel.scrollIntoView({ block: 'center' });
+      });
+    }
+    // Komma oder Punkt im Massfeld merken (Anzeige des Zentimeter-Hinweises). Das Feld
+    // verwirft das Zeichen je nach Browser ohne input-Ereignis, deshalb neu anzeigen.
+    [[inBreite, 'breite'], [inLaenge, 'laenge']].forEach(function (paar) {
+      var feldEl = paar[0];
+      if (!feldEl) return;
+      var merken = function () { kommaGetippt[paar[1]] = true; setTimeout(rechnen, 0); };
+      feldEl.addEventListener('keydown', function (e) { if (e.key === ',' || e.key === '.') merken(); });
+      feldEl.addEventListener('beforeinput', function (e) { if (typeof e.data === 'string' && /[.,]/.test(e.data)) merken(); });
+    });
+    // "Weitere Formen": zeigt alle Formkacheln (ab Tablet-Breite sind sonst nur die
+    // fuenf Hauptformen zu sehen). Der Knopf entfaellt danach.
+    var formenBox = q('[data-formen]');
+    var formenMehr = q('[data-formen-mehr]');
+    if (formenBox && formenMehr) {
+      formenMehr.addEventListener('click', function () {
+        formenBox.classList.add('is-offen');
+        var erste = formenBox.querySelector('.tp-ek__form--weitere input');
+        formenMehr.remove();
+        if (erste) erste.focus();
+      });
+    }
     document.addEventListener('tp:farbe-wechsel', function (e) {
       gewaehlt = e.detail && e.detail.variantId ? String(e.detail.variantId) : null;
       rechnen();
@@ -1505,6 +1851,9 @@
       if (r) r.checked = true;
     }
     rechnen();
+    // Erst nach dem ersten Lauf: Variante, Grenzen und Anfrage-Formen stehen dann fest.
+    vorbelegen();
+    if (vorbelegt) rechnen();
 
     // Nach dem Wechsel per Kantenkachel (#tp-ek-kanten) dort weitermachen, wo der
     // Kunde war - das Theme springt beim Laden sonst an den Seitenanfang.

@@ -41,12 +41,13 @@ import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { oeffneEtikettenDruck } from '../../bausteine/etiketten-druck.mjs';
 import { musterwegText } from '../../lib/musterweg.mjs';
-import { STAND_TEXT, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
+import { STAND_TEXT, fertigEingelegt, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
 import { parseRoute } from '../../kern/router.mjs';
 import { suchVerweis, suchwert } from '../../lib/suchverweis.mjs';
 import { versandRueckmeldung } from '../../lib/versand.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
 import { oeffneGrossbriefVorbereitung } from './muster-grossbrief.mjs';
+import { euro, portoRegel, portoWahl } from '../../lib/muster-grossbrief.mjs';
 import { GESPERRT_GRUND, GESPERRT_KURZ, gesperrteNamen, oeffneKundeInformieren, versandErstattungHtml } from './muster-gesperrt.mjs';
 import { packRotZaehlung } from '../../lib/ampel.mjs';
 import { ampelPlakette, ampelRand, ausgelaufenPlakette, lagerPlakette } from '../../bausteine/ampel.mjs';
@@ -58,12 +59,20 @@ let packFehler = null;
 let packFehlerStand = null;
 let blattMeldung = null;
 let packSpeichert = false;
+// Ergebnis von "Mehrere Muster auf einmal" (04.12.2026): { posten, umschlaege } vom Server, bis zur naechsten Eingabe.
+let zuordnung = null;
 /**
  * Offene Rueckfrage vor dem Verschicken, je Umschlag: { pk, art }. art = alle (alle offenen Muster abhaken),
  * gepackt (alles schon abgehakt), restumfang (teilweise erstattet) oder verschickt (Altfall unter "Gepackt").
  * In der Karte statt window.confirm: der haeufigste Klick des Tages, am Handy, Esc bricht ab.
  */
 let versandFrage = null;
+/**
+ * Sammelbestaetigung (09.12.2026): fertig eingelegte Umschlaege gehen gemeinsam zur Post. Abgewaehlte
+ * Umschlaege merkt sich die Seite (Standard: alle gewaehlt); die Rueckfrage steht in der Sammelleiste.
+ */
+const sammelAbwahl = new Set();
+let sammelFrage = false;
 let letztesPackZiel = null;
 let letzterPackModus = null;
 let packGebunden = false;
@@ -80,8 +89,9 @@ function bindePackOffen() {
   }, true);
   // Esc bricht die Rueckfrage ab; ein offener Dialog (Grossbrief, Aufkleber) gehoert die Taste selbst.
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !versandFrage || document.querySelector('#dialogRoot')?.children.length) return;
+    if (e.key !== 'Escape' || !(versandFrage || sammelFrage) || document.querySelector('#dialogRoot')?.children.length) return;
     versandFrage = null;
+    sammelFrage = false;
     render();
   });
   packGebunden = true;
@@ -90,7 +100,8 @@ function bindePackOffen() {
 const ENDPOINT = '/api/kunden/muster-packen';
 
 // Info fuer den Packer (Inhaber 26.10.2026): Herstelleretiketten kommen ab, nur Vorwerk und JAB behalten ihres.
-const PACKER_INFO = '<p class="notice mp-packer-info"><strong>Wichtig beim Packen:</strong> Herstelleretiketten von den Mustern entfernen – außer bei Vorwerk und JAB. Dort bleibt das Herstelleretikett dran.</p>';
+// Leise Zeile statt blauem Kasten (06.12.2026): bleibt sichtbar, faellt aber nicht vor den Karten auf.
+const PACKER_INFO = '<p class="mp-packer-info small"><strong>Wichtig beim Packen:</strong> Herstelleretiketten von den Mustern entfernen – außer bei Vorwerk und JAB. Dort bleibt das Herstelleretikett dran.</p>';
 
 // "Gedruckt" (Umschlag vorbereitet) steht seit 26.10. gemeinsam auf dem Server (#1718). Vorher merkte
 // es sich nur der Browser des druckenden Geraets - diese Vermerke werden beim ersten Laden uebernommen.
@@ -297,7 +308,9 @@ function fehltHtml(k) {
     const text = [...je].map(([lieferant, namen]) => `${namen.join(' · ')}${lieferant ? ` – ${lieferant}` : ''}`).join('; ');
     return `<span class="small mp-fehlt-liste">${esc(`${wort}: ${text}${rest}`)}</span>`;
   };
-  return zeile(k.direktversand ? 'Versand noch nicht bestätigt' : 'Fehlt', offen.filter(m => !unterwegs(m)))
+  // Seit mehr als 7 Tagen ohne Versandmeldung (Ampel 'versandmeldung', 07.12.2026): die Zeile sagt, was zu tun ist.
+  const nachfragen = k.direktversand && offen.some(m => m.ampel?.grund === 'versandmeldung');
+  return zeile(k.direktversand ? (nachfragen ? 'Beim Hersteller nachfragen' : 'Versand noch nicht bestätigt') : 'Fehlt', offen.filter(m => !unterwegs(m)))
     + zeile('Vom Hersteller verschickt', offen.filter(unterwegs));
 }
 
@@ -309,7 +322,7 @@ function nachhakKnoepfe(k, lesend) {
 }
 
 /** Plaketten-Gruende, deren Wort schon eine Tageszahl traegt ("Überfällig · 17 Tage beim Lieferanten", "Hängt · 3 Werktage"). */
-const PLAKETTE_MIT_TAGEN = new Set(['ueberfaellig', 'nachhaken', 'haengt', 'liegt']);
+const PLAKETTE_MIT_TAGEN = new Set(['ueberfaellig', 'nachhaken', 'haengt', 'liegt', 'versandmeldung']);
 const tagKurz = iso => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Berlin' });
 
 /**
@@ -415,7 +428,7 @@ function stempelHtml(k) {
     schnitt.length ? `<span class="mp-stempel mp-stempel-rolle">${esc(`✂ ${schnitt.length < n || n > 1 ? `${schnitt.length} von ${n} Mustern` : 'Muster'} von der Rolle schneiden${rollen ? ` · ${rollen}` : ''}`)}</span>` : '',
     lagerStempel(k),
     k.gedruckt ? `<span class="mp-stempel">Umschlag vorbereitet · ${esc(datumKurz(k.gedruckt.zeit))}</span>` : '',
-    drin ? `<span class="mp-stempel mp-stempel-drin">${drin < n ? `${drin} von ${n} Mustern schon im Umschlag` : n === 1 ? 'Muster liegt im Umschlag' : `Alle ${n} Muster im Umschlag`}</span>` : '',
+    drin ? `<span class="mp-stempel mp-stempel-drin${drin < n ? ' mp-stempel-teil' : ''}">${drin < n ? `${drin} von ${n} Mustern schon im Umschlag` : n === 1 ? 'Muster liegt im Umschlag' : `Alle ${n} Muster im Umschlag`}</span>` : '',
   ].filter(Boolean);
   return teile.length ? `<div class="mp-stempelzeile">${teile.join('')}</div>` : '';
 }
@@ -504,7 +517,7 @@ function blattKnopf(k, klasse = 'btn btn-sm') {
 
 function blaetterKnopf(liste) {
   const nummern = blattNummern(liste);
-  return nummern ? `<button type="button" class="btn" data-mp-blatt="${esc(nummern)}">Begleitblätter drucken (${nummern.split(',').length})</button>` : '';
+  return nummern ? `<button type="button" class="btn btn-sm" data-mp-blatt="${esc(nummern)}">Begleitblätter drucken (${nummern.split(',').length})</button>` : '';
 }
 
 /**
@@ -547,6 +560,48 @@ export function versandFrageHtml(k, art) {
   </div>`;
 }
 
+/**
+ * Welche Marke auf den Umschlag gehoert: aus Gewicht und Massen des fertigen Umschlags (Dialog "Wiegen und
+ * messen"), sonst die Faustregel des Tages. Nie aus der Musteranzahl geschaetzt. Tarife: lib/muster-grossbrief.mjs.
+ */
+export function markeText(k) {
+  const w = portoWahl(k.grossbrief?.messung);
+  if (!w.gemessen) return `Marke: ${portoRegel()}`;
+  if (!w.produkt) return 'Passt nicht als Brief – als Päckchen verschicken';
+  return `Marke: ${w.produkt.name} ${euro(w.produkt.cent)}${w.produkt.id === 'warensendung' ? ' – „Warensendung“ über die Adresse schreiben' : ''}`;
+}
+
+/**
+ * Sammelleiste ueber der Liste: alle fertig eingelegten Umschlaege waehlen, Adressaufkleber in einem Durchgang
+ * drucken und danach mit EINER Rueckfrage als verschickt bestaetigen. Haken und Druck beweisen keinen Versand -
+ * gebucht wird erst mit dem Ja, je Umschlag ueber denselben Serverweg wie der Einzelknopf (Abschnitt 32).
+ */
+export function sammelHtml(liste) {
+  const fertig = liste.filter(fertigEingelegt);
+  for (const pk of sammelAbwahl) if (!fertig.some(k => k.packSchluessel === pk)) sammelAbwahl.delete(pk);
+  if (!fertig.length) { sammelFrage = false; return ''; }
+  if (istNurLesend()) return '';
+  const wahl = fertig.filter(k => !sammelAbwahl.has(k.packSchluessel));
+  const n = wahl.length;
+  const umschlaege = z => (z === 1 ? '1 Umschlag' : `${z} Umschläge`);
+  const ohneAufkleber = wahl.filter(k => !istGedruckt(k)).length;
+  const zeilen = fertig.map(k => `<li><label><input type="checkbox" data-mp-sammel-wahl="${esc(k.packSchluessel)}"${sammelAbwahl.has(k.packSchluessel) ? '' : ' checked'}${sammelFrage ? ' disabled' : ''}> <span class="mp-pos">${esc(umschlagKennung(k))}</span>${esc(k.name)}</label><span class="small muted">${plural(k.muster.length, 'Muster', 'Muster')} · ${esc(markeText(k))}</span></li>`).join('');
+  const mails = wahl.filter(k => !k.muster.every(m => m.persoenlich)).length;
+  const unten = sammelFrage && n
+    ? `<div class="notice warn mp-versandfrage" role="group" aria-label="Sammelversand bestätigen">
+        <p><strong>${n === 1 ? 'Dieser Umschlag ist' : `Diese ${n} Umschläge sind`} bei der Post?</strong> Je Bestellung wird „An Kunden raus“ eingetragen und in Shopify versendet – ${mails === 1 ? '1 Kunde bekommt' : `${mails} Kunden bekommen`} sofort die Versandmail. Zurücknehmen geht danach nicht mehr.</p>
+        <p>${wahl.map(k => `${esc(umschlagKennung(k))} ${esc(k.name)}`).join(' · ')}</p>
+        <div class="mp-aktionen"><button type="button" class="btn btn-sm" data-mp-sammel-weg>Abbrechen</button><button type="button" class="btn btn-sm btn-primary" id="mpVersandJa" data-focus-erhalten data-mp-sammel-ja>Ja, ${umschlaege(n)} verschickt – Kunden informieren</button></div>
+      </div>`
+    : `<div class="mp-aktionen"><button type="button" class="btn btn-sm" data-mp-sammel-druck${n ? '' : ' disabled'}>Adressaufkleber drucken (${n})</button><button type="button" class="btn btn-sm btn-primary" data-mp-sammel-frage${n ? '' : ' disabled'}>${n === 1 ? 'Dieser Umschlag ist' : `Diese ${n} Umschläge sind`} verschickt…</button></div>`;
+  return `<section class="mp-sammel" aria-labelledby="mpSammelTitel">
+    <h2 class="mp-titel" id="mpSammelTitel">Fertig eingelegt · ${umschlaege(fertig.length)}</h2>
+    <p class="small muted">Alle Muster liegen drin. Adressaufkleber in einem Durchgang drucken, zukleben, Marke drauf. Erst wenn die Umschläge zur Post gehen, gemeinsam als verschickt bestätigen.${ohneAufkleber ? ` Noch ohne Adressaufkleber: ${ohneAufkleber}.` : ''}</p>
+    <ul class="mp-sammelliste">${zeilen}</ul>
+    ${unten}
+  </section>`;
+}
+
 function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptknopf = false } = {}) {
   const lesend = istNurLesend();
   const mehrere = k.bestellungen.length > 1;
@@ -577,7 +632,7 @@ function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptkno
   if (k.bereich === 'gepackt') {
     // Seit 06.11. ist "gepackt" sofort verschickt; hier steht nur, was nie eingetragen wurde (Altfall oder
     // gescheiterter Eintrag). Eingetragen wird mit "Verschickt – Kunde informieren…" im Kopf (gepacktKopfHtml).
-    unten = `<button type="button" class="btn btn-sm" data-mp-grossbrief="${pk}">Großbrief vorbereiten</button><span class="small muted">Gepackt ${esc(fmtDateTime(k.gepackt.zeit))}${k.gepackt.von ? ` · ${esc(k.gepackt.von)}` : ''}</span>`;
+    unten = `<button type="button" class="btn btn-sm" data-mp-grossbrief="${pk}">Wiegen und messen…</button><span class="small muted">Gepackt ${esc(fmtDateTime(k.gepackt.zeit))}${k.gepackt.von ? ` · ${esc(k.gepackt.von)}` : ''}</span>`;
     mehr = [erneutDrucken, lesend ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-mp-aktion="gepackt" data-mp-k="${pk}" data-mp-wert="0">Zurücknehmen</button>`,
       ...k.bestellungen.map(b => `<a class="btn btn-sm" href="#/einkauf?auftrag=${encodeURIComponent(b.orderId)}">${esc(b.orderName)} – Versand prüfen…</a>`)];
   } else if (k.bereich === 'klaeren') {
@@ -612,13 +667,13 @@ function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptkno
         ? `<span class="mp-schritt-tun"><button type="button" class="btn btn-primary" data-mp-drucken="${pk}"${druckbar ? '' : ' disabled'}>Aufkleber und Adresse drucken (${aufkleberFuer(k, { nurOffen: true }).length})</button>${lesend ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-mp-gedruckt="${pk}">Schon gedruckt – weiter</button>`}</span>`
         : `<span class="small muted">${k.gedruckt ? esc(gedrucktText(k.gedruckt)) : 'erledigt'}</span>`}</li>
       <li class="${zustand(2)}"><span class="mp-schritt-titel">2 · Was ist da?</span><span class="mp-bilanz"><strong>Da: ${da} von ${k.muster.length}</strong>${zuSchneiden.length ? ` · Noch schneiden: ${esc(schnittNamen(zuSchneiden))}` : ''}${fehlen.length ? ` · Fehlt: ${esc(namen(fehlen))}` : ''}</span>${schritt === 2 ? '<span class="small muted">Häkchen bei jedem Muster, das überklebt im Umschlag liegt.</span>' : ''}</li>
-      <li class="${zustand(3)}"><span class="mp-schritt-titel">3 · Zukleben und verschicken</span>${schritt === 3 ? '<span class="small muted">Alles da – Begleitblatt einlegen, Umschlag zukleben. „Gepackt“ trägt ihn als verschickt ein, der Kunde bekommt sofort die Versandmail.</span>' : ''}</li>
+      <li class="${zustand(3)}"><span class="mp-schritt-titel">3 · Zukleben und verschicken</span>${schritt === 3 ? '<span class="small muted">Alles da – Begleitblatt einlegen, Umschlag zukleben. „Gepackt“ trägt ihn als verschickt ein, der Kunde bekommt sofort die Versandmail.</span>' : ''}${schritt === 3 ? `<span class="small mp-marke">${esc(markeText(k))}</span>` : ''}</li>
     </ol>`;
     unten = lesend ? '' : schritt === 2
       ? `<button type="button" class="btn btn-sm" data-mp-aktion="klaeren" data-mp-k="${pk}" data-mp-wert="1">Fehlt noch – zurücklegen (${offen})</button>
          <button type="button" class="btn btn-sm" data-mp-alle-eingelegt="${pk}">Alle ${k.muster.length} da – gepackt, verschicken…</button>`
       // Einzeln ueber "Muster kommt an" gefuellt: dann fehlt noch der Adressaufkleber (nurOffen = nur Adresse).
-      : schritt === 3 ? `${!istGedruckt(k) && druckbar ? `<button type="button" class="btn btn-sm" data-mp-drucken="${pk}">Adressaufkleber drucken</button>` : ''}<button type="button" class="btn btn-sm btn-primary" data-mp-aktion="gepackt" data-mp-k="${pk}" data-mp-wert="1">Umschlag gepackt – verschicken…</button>` : '';
+      : schritt === 3 ? `${k.grossbrief ? `<button type="button" class="btn btn-sm" data-mp-grossbrief="${pk}">Wiegen und messen…</button>` : ''}${!istGedruckt(k) && druckbar ? `<button type="button" class="btn btn-sm" data-mp-drucken="${pk}">Adressaufkleber drucken</button>` : ''}<button type="button" class="btn btn-sm btn-primary" data-mp-aktion="gepackt" data-mp-k="${pk}" data-mp-wert="1">Umschlag gepackt – verschicken…</button>` : '';
     mehr = [schritt > 1 ? erneutDrucken : '', druckvermerk,
       !lesend && offen ? `<input type="text" class="mp-notiz" data-mp-notiz="${pk}" maxlength="300" placeholder="Notiz zu „Fehlt noch“ (optional)" aria-label="Notiz zu fehlenden Mustern">` : '',
       !lesend && schritt === 1 && offen ? `<button type="button" class="btn btn-sm" data-mp-alle-eingelegt="${pk}">Alle ${k.muster.length} da – gepackt, verschicken…</button>` : ''];
@@ -687,12 +742,13 @@ export function viewKundenMusterPacken() {
     p.set('tab', 'muster'); if (m !== 'kunde') p.set('mp', m);
     return `#/kunden?${p}`;
   };
-  const umschalter = `<nav class="mp-modus no-print" aria-label="Ansicht">
-      <a class="btn btn-sm${modus === 'kunde' ? ' btn-primary' : ''}" href="${esc(modusLink('kunde'))}"${modus === 'kunde' ? ' aria-current="page"' : ''}>Bestellung packen</a>
-      <a class="btn btn-sm${modus === 'laden' ? ' btn-primary' : ''}" href="${esc(modusLink('laden'))}"${modus === 'laden' ? ' aria-current="page"' : ''}>Muster kommt an</a>
-      <a class="btn btn-sm${modus === 'sammel' ? ' btn-primary' : ''}" href="${esc(modusLink('sammel'))}"${modus === 'sammel' ? ' aria-current="page"' : ''}>Sammelliste</a>
+  const umschalter = `<nav class="chips-zeile mp-modus no-print" aria-label="Ansicht">
+      <a class="mp-reiter${modus === 'kunde' ? ' mp-reiter-aktiv' : ''}" href="${esc(modusLink('kunde'))}"${modus === 'kunde' ? ' aria-current="page"' : ''}>Bestellung packen</a>
+      <a class="mp-reiter${modus === 'laden' ? ' mp-reiter-aktiv' : ''}" href="${esc(modusLink('laden'))}"${modus === 'laden' ? ' aria-current="page"' : ''}>Muster kommt an</a>
+      <a class="mp-reiter${modus === 'sammel' ? ' mp-reiter-aktiv' : ''}" href="${esc(modusLink('sammel'))}"${modus === 'sammel' ? ' aria-current="page"' : ''}>Sammelliste</a>
     </nav>`;
-  const suchfeld = (knopf = '') => `<div class="toolbar mp-suche"><input type="search" data-param="mpq" value="${esc(suchwert(state.route.params, 'mpq'))}" placeholder="Muster oder Kunde" aria-label="Packstation durchsuchen, auch nach Hersteller, Produkt und Farbnummer">${knopf}</div>`;
+  // Suche und Werkzeuge (Aufkleber, Druck) teilen eine umbrechende Zeile (06.12.2026).
+  const suchfeld = (knopf = '', druck = '') => `<div class="toolbar mp-suche"><input type="search" data-param="mpq" value="${esc(suchwert(state.route.params, 'mpq'))}" placeholder="Muster oder Kunde" aria-label="Packstation durchsuchen, auch nach Hersteller, Produkt und Farbnummer">${knopf}${druck}</div>`;
   const fehlerHinweis = packFehlerHtml(d);
   if (modus === 'laden') return umschalter + fehlerHinweis + PACKER_INFO + viewMusterKommtAn(d);
   if (modus === 'sammel') return umschalter + fehlerHinweis + viewSammelliste(d);
@@ -713,7 +769,7 @@ export function viewKundenMusterPacken() {
   };
   // "Von der Rolle" und "Vom Hersteller" erscheinen nur, wenn dort etwas steht.
   const reiter = bereiche.filter(([b]) => !['direkt', 'schneiden'].includes(b) || aktiv === b || d.kunden.some(k => reiterVon(k) === b));
-  const filter = `<nav class="mp-arbeitsfilter" aria-label="Packstation Arbeitsliste">${reiter.map(([b, label]) => {
+  const filter = `<nav class="chips-zeile mp-arbeitsfilter" aria-label="Packstation Arbeitsliste">${reiter.map(([b, label]) => {
     const n = b === 'erledigt' ? erledigt.length : d.kunden.filter(k => (b === 'offen' ? k.bereich !== 'gepackt' : reiterVon(k) === b)).length;
     // 0 tritt zurueck (grau), damit die Listen mit Arbeit hervorstechen.
     return `<a class="btn${aktiv === b ? ' btn-primary' : n ? '' : ' mp-null'}" href="${esc(linkFuer(b))}"${aktiv === b ? ' aria-current="page"' : ''}>${label} <span class="mp-filterzahl">${n}</span>${rotImReiter(d.kunden, b)}</a>`;
@@ -749,8 +805,9 @@ export function viewKundenMusterPacken() {
   // Ausnahme "noch vorbereiten": nur dieser Chip fuehrt zum Sammelknopf "Diese n Umschlaege vorbereiten".
   const umschlagUnterscheidet = umschlag || imReiter.some(UMSCHLAG_PASST.vorbereiten)
     || UMSCHLAG.some(([w]) => w && ![0, imReiter.length].includes(imReiter.filter(UMSCHLAG_PASST[w]).length));
-  const umschlagFilter = umschlagGilt && umschlagUnterscheidet ? `<nav class="chips chips-zeile mp-umschlagfilter" aria-label="Nach Umschlag filtern"><span class="small muted">Umschlag:</span>${UMSCHLAG.map(([w, label]) =>
-    `<a class="chip" href="${esc(umschlagLink(w))}"${umschlag === w ? ' aria-current="page"' : ''}>${label}<span class="c">${w ? imReiter.filter(UMSCHLAG_PASST[w]).length : imReiter.length}</span></a>`).join('')}</nav>` : '';
+  // Eingeklappt (06.12.2026): die Chips kosten sonst eine Zeile vor der ersten Karte; ein aktiver Filter klappt sie auf.
+  const umschlagFilter = umschlagGilt && umschlagUnterscheidet ? `<details class="mp-umschlagwahl"${umschlag ? ' open' : ''}><summary>Umschlag filtern${umschlag ? ` · ${esc(UMSCHLAG.find(([w]) => w === umschlag)[1])}` : ''}</summary><nav class="chips chips-zeile mp-umschlagfilter" aria-label="Nach Umschlag filtern">${UMSCHLAG.map(([w, label]) =>
+    `<a class="chip" href="${esc(umschlagLink(w))}"${umschlag === w ? ' aria-current="page"' : ''}>${label}<span class="c">${w ? imReiter.filter(UMSCHLAG_PASST[w]).length : imReiter.length}</span></a>`).join('')}</nav></details>` : '';
   // Wenige Treffer gleich aufklappen und das passende Muster markieren.
   const aufklappen = gefunden && sichtbar.length <= 3;
   const packen = d.kunden.filter(k => k.bereich === 'packen');
@@ -763,10 +820,10 @@ export function viewKundenMusterPacken() {
   const ohneZuordnung = umschlag === 'vorbereiten' ? sichtbar.length - vorbereiten.length : 0;
   // Kein Hauptknopf: in der Liste leuchtet erst der Schritt im geoeffneten Umschlag.
   const druckTeile = vorbereitenAufkleber || ohneZuordnung
-    ? `${vorbereitenAufkleber ? `<button type="button" class="btn" data-mp-vorbereiten="${esc(vorbereiten.map(k => k.packSchluessel).join(' '))}">${vorbereiten.length === 1 ? 'Diesen Umschlag' : `Diese ${vorbereiten.length} Umschläge`} vorbereiten (${plural(vorbereitenAufkleber, 'Aufkleber', 'Aufkleber')})</button>` : ''}${ohneZuordnung ? `<span class="small muted">${plural(ohneZuordnung, 'Umschlag', 'Umschläge')} ohne vollständige Musterzuordnung – erst im Lexikon klären.</span>` : ''}`
-    : !umschlag && ['packen', 'offen'].includes(aktiv) && aufkleber ? `<button type="button" class="btn" data-mp-alle>Alle Packbereiten drucken (${plural(aufkleber, 'Aufkleber', 'Aufkleber')})</button>` : '';
+    ? `${vorbereitenAufkleber ? `<button type="button" class="btn btn-sm" data-mp-vorbereiten="${esc(vorbereiten.map(k => k.packSchluessel).join(' '))}">${vorbereiten.length === 1 ? 'Diesen Umschlag' : `Diese ${vorbereiten.length} Umschläge`} vorbereiten (${plural(vorbereitenAufkleber, 'Aufkleber', 'Aufkleber')})</button>` : ''}${ohneZuordnung ? `<span class="small muted">${plural(ohneZuordnung, 'Umschlag', 'Umschläge')} ohne vollständige Musterzuordnung – erst im Lexikon klären.</span>` : ''}`
+    : !umschlag && ['packen', 'offen'].includes(aktiv) && aufkleber ? `<button type="button" class="btn btn-sm" data-mp-alle>Alle Packbereiten drucken (${plural(aufkleber, 'Aufkleber', 'Aufkleber')})</button>` : '';
   // Auch fuer Umschlaege, die noch auf Ware warten: das Blatt liegt dann schon bereit, wenn die Muster kommen.
-  // Beide Druckknoepfe teilen eine Zeile: am Handy rueckt die erste Bestellung nach oben.
+  // Die Druckknoepfe sitzen in der Zeile der Suche (display: contents): am Handy rueckt die erste Bestellung nach oben.
   const blaetter = blaetterKnopf(sichtbar.filter(k => !k.gepackt));
   const druck = druckTeile || blaetter ? `<div class="mp-summe mp-drucken">${druckTeile}${blaetter}</div>` : '';
   const leerText = suche ? (gefunden.ausserhalb.length ? 'Kein offener Umschlag passt – siehe unten.' : gefunden.fertig ? 'Kein offener Umschlag passt – nur schon gepackte oder versandte Bestellungen.' : 'Nichts gefunden – weder in der Packliste noch in anderen Musterbestellungen. Weniger Wörter versuchen, z. B. nur die Farbnummer.') : imReiter.length && umschlag ? UMSCHLAG_LEER[umschlag] : aktiv === 'offen' ? 'Gerade keine offene Musterbestellung.' : aktiv === 'packen' ? 'Gerade kein Umschlag packbereit.' : aktiv === 'klaeren' ? 'Keine offenen Klärungen.' : aktiv === 'warten' ? 'Kein Umschlag wartet auf Ware.' : aktiv === 'direkt' ? 'Gerade kommt nichts direkt vom Hersteller.' : aktiv === 'schneiden' ? 'Gerade ist nichts von den Rollen zu schneiden.' : 'Nichts offen: jeder gepackte Umschlag ist als verschickt eingetragen.';
@@ -779,9 +836,10 @@ export function viewKundenMusterPacken() {
   const lagerHinweis = lagerDaneben ? `<p class="notice"><a href="${esc(`${linkFuer('offen')}&mpumschlag=lager`)}">${lagerDaneben === 1 ? '1 weiterer Umschlag hat Muster bereits im Lager' : `${lagerDaneben} weitere Umschläge haben Muster bereits im Lager`}</a></p>` : '';
   if (aktiv === 'erledigt') return `${umschalter}${kopf}${filter}${ausschlussHinweis}${suchfeld()}${erledigtHtml(erledigt)}`;
   return `${umschalter}${kopf}${filter}${umschlagFilter}${ausschlussHinweis}
-    ${suchfeld(`<button type="button" class="btn btn-sm btn-ghost" data-mp-eigene>Eigene Aufkleber…</button>`)}
+    ${suchfeld(`<button type="button" class="btn btn-sm btn-ghost" data-mp-eigene>Eigene Aufkleber…</button>`, druck)}
     ${suche ? `<p class="small muted">Die Suche berücksichtigt alle offenen Umschläge und auch Musterbestellungen außerhalb der Packliste – auch Hersteller, Herstellerprodukt, Kollektion, Farb- und Artikelnummer. Alle Kunden und Produkte findest du über die Suche oben.${(sichtbar.length || gefunden.ausserhalb.length) && gefunden.fehlen.length ? ` Nicht gefunden: ${gefunden.fehlen.map(w => `„${esc(w)}“`).join(', ')} – gezeigt ${!sichtbar.length ? 'sind die Bestellungen, die' : sichtbar.length === 1 ? 'ist der Umschlag, der' : 'sind die Umschläge, die'} zu den übrigen Wörtern am besten ${sichtbar.length === 1 ? 'passt' : 'passen'}.` : ''} <button type="button" class="btn btn-sm btn-ghost" data-param="mpq" data-value="">Suche aufheben</button></p>${fertigHinweis(gefunden.fertig, mitFertigen, suche, gefunden.fertigGenauer)}` : ''}
-    ${druck}<section class="mp-arbeitsliste" aria-label="${esc(titel)}">${aktiv === 'gepackt' && !gefunden ? gepacktBereich(sichtbar, leer) : `<h2 class="mp-titel">${esc(titel)}</h2>${lagerHinweis}
+    ${!suche && !umschlag && ['offen', 'packen'].includes(aktiv) ? sammelHtml(d.kunden) : ''}
+    <section class="mp-arbeitsliste" aria-label="${esc(titel)}">${aktiv === 'gepackt' && !gefunden ? gepacktBereich(sichtbar, leer) : `<h2 class="mp-titel">${esc(titel)}</h2>${lagerHinweis}
     ${sichtbar.length ? `<div class="mp-kunden">${sichtbar.map((k, i) => kundeHtml(k, i + 1, { offenBeiSuche: aufklappen, treffer: treffer.get(k.packSchluessel) })).join('')}</div>` : leer}`}</section>
     ${gefunden?.ausserhalb.length ? ausserhalbHtml(d.ausserhalb || [], gefunden.ausserhalb) : ''}
     <p class="small muted">Fehlt eine Bestellung? <a href="#/kunden?tab=bestellungen&amp;bfilter=muster">Bestellungen – Muster →</a>.</p>`;
@@ -880,7 +938,7 @@ function viewMusterKommtAn(d) {
       <p id="mpHandHilfe" class="small muted">Hersteller, Produkt oder Farbnummer eintippen – oder Kunde, Bestellnummer.</p>
     </div>`;
   const meldung = handMeldungHtml(d);
-  if (!q) return feld + meldung + viewNachLaden(d);
+  if (!q) return feld + zuordnenHtml(d, lesend) + meldung + viewNachLaden(d);
   const mitFertigen = suchwert(state.route.params, 'mpfertig') === q;
   const t = handTreffer(d.kunden, q, d.ausserhalb || [], { mitFertigen });
   const karten = t.karten.length ? `<h2 class="mp-titel mp-ohne-pfeil">${t.karten.length === 1 ? (t.karten[0].muster.direkt ? 'Kommt direkt vom Hersteller' : 'Gehört in') : `${t.karten.length} offene Muster passen – ältere Bestellung zuerst`}</h2>
@@ -892,6 +950,53 @@ function viewMusterKommtAn(d) {
   const nichts = !t.karten.length && !t.eingelegt.length && !t.ausserhalb.length
     ? `<div class="mp-arbeitsleer"><p>${t.fertig ? 'Kein offener Umschlag braucht dieses Muster – es passt nur zu schon gepackten oder versandten Bestellungen.' : 'Nichts gefunden. Weniger Wörter versuchen, z. B. nur die Farbnummer.'}</p></div>` : '';
   return `${feld}${meldung}${fehlen}${fertigHinweis(t.fertig, mitFertigen, q, t.fertigGenauer)}${karten}${mehr}${schon}${t.ausserhalb.length ? ausserhalbHtml(d.ausserhalb || [], t.ausserhalb) : ''}${nichts}`;
+}
+
+const ZUORDNEN_STATUS = { treffer: 'abgehakt', mehrdeutig: 'mehrdeutig – bitte einzeln zuordnen', eingelegt: 'liegt schon im Umschlag', 'ohne-umschlag': 'kein offener Umschlag – ins Musterlager legen', unklar: '' };
+
+/**
+ * Mehrere Muster auf einmal (04.12.2026): ein Feld fuer ein ganzes Lieferantenpaket ("Princessa 3S57, 3S58,
+ * Astro 764"). Der Server hakt nur eindeutige Treffer ab; je Umschlag steht danach "vollstaendig" oder was
+ * fehlt. Gedruckt wird mit einem Klick fuer alle vollstaendigen Umschlaege; "Gepackt" bleibt der eigene Klick.
+ */
+function zuordnenHtml(d, lesend) {
+  if (lesend) return '';
+  const feld = `<div class="mp-hand mp-zuordnen">
+      <label class="mp-hand-label" for="mpZuordnenFeld">Ganzes Paket auf einmal</label>
+      <textarea id="mpZuordnenFeld" class="mp-hand-feld" rows="2" placeholder="z. B. Princessa 3S57, 3S58, Astro 764, Damos 83" aria-describedby="mpZuordnenHilfe"></textarea>
+      <p id="mpZuordnenHilfe" class="small muted">Produktname und Farbnummer, mit Komma getrennt – auch diktiert. Eindeutige Muster werden abgehakt, nichts wird verschickt.</p>
+      <button type="button" class="btn btn-primary" data-mp-zuordnen="1">Zuordnen und abhaken</button>
+    </div>`;
+  if (!zuordnung) return feld;
+  const je = new Map(d.kunden.map(k => [k.packSchluessel, k]));
+  const posten = `<ul class="mp-aussenliste">${zuordnung.posten.map(p => `<li class="mp-aussen"><div><strong>${esc(p.text || [p.name, p.nummer].filter(Boolean).join(' '))}</strong>${p.umschlag ? ` → ${esc(p.umschlag)} · ${esc(p.kunde)}` : ''}</div>
+      <div class="small${p.status === 'treffer' ? '' : ' mp-fehlt'}">${esc(p.status === 'unklar' ? `unklar: ${p.grund}` : ZUORDNEN_STATUS[p.status])}${p.kandidaten ? `: ${p.kandidaten.map(c => `${esc(c.umschlag)} ${esc(c.kunde)}`).join(', ')}` : ''}</div></li>`).join('')}</ul>`;
+  const umschlaege = zuordnung.umschlaege.map(u => `<li class="mp-aussen"><div><strong>${esc(u.umschlag)}</strong> · ${esc(u.kunde)} – ${u.vollstaendig ? '<strong>vollständig</strong>' : 'noch nicht vollständig'}</div>
+      ${u.fehlt.length ? `<div class="small muted">Fehlt noch: ${u.fehlt.map(f => esc([f.name, f.farbnummer].filter(Boolean).join(' '))).join(', ')}</div>` : ''}</li>`).join('');
+  const fertig = zuordnung.umschlaege.filter(u => u.vollstaendig && je.get(u.packSchluessel)?.bereich !== 'gepackt' && !je.get(u.packSchluessel)?.fehlt?.length).map(u => u.packSchluessel);
+  const druck = fertig.length ? `<p><button type="button" class="btn btn-primary" data-mp-zuordnen-druck="${esc(fertig.join(' '))}">Alles drucken: Aufkleber, Adresse, Begleitblatt (${plural(fertig.length, 'Umschlag', 'Umschläge')})</button></p>
+      <p class="small muted">Danach zukleben und im Umschlag „Gepackt“ klicken – erst das verschickt und informiert den Kunden.</p>` : '';
+  return `${feld}<section class="mp-arbeitsliste" aria-label="Ergebnis der Zuordnung" role="status"><h2 class="mp-titel mp-ohne-pfeil">Ergebnis</h2>${posten}
+    ${umschlaege ? `<h2 class="mp-titel mp-ohne-pfeil">Umschläge</h2><ul class="mp-aussenliste">${umschlaege}</ul>` : ''}${druck}
+    <button type="button" class="btn btn-sm btn-ghost" data-mp-zuordnen-weg="1">Ergebnis ausblenden</button></section>`;
+}
+
+async function zuordnenSenden(knopf) {
+  const text = document.getElementById('mpZuordnenFeld')?.value.trim() || '';
+  if (!text) { toast('Bitte eintippen, welche Muster im Paket sind.', 'warn'); return; }
+  if (packSpeichert) { toast('Bitte warten, der vorige Packstand wird noch gespeichert.', 'warn'); return; }
+  packSpeichert = true;
+  knopf.disabled = true;
+  try {
+    zuordnung = await orgSchreiben(ENDPOINT, { aktion: 'zuordnen', text });
+    const n = zuordnung.posten.filter(p => p.status === 'treffer').length;
+    toast(`${plural(n, 'Muster', 'Muster')} abgehakt`);
+  } catch (err) {
+    toast(`Nicht zugeordnet: ${err.message}`, 'crit');
+  } finally {
+    packSpeichert = false;
+  }
+  await packlisteErneutLaden();
 }
 
 /** Eine grosse Karte je passendem Muster: was draufsteht, wohin es gehoert, zwei Knoepfe. */
@@ -1227,6 +1332,49 @@ async function versandSchreiben(k, daten, knopf, wort, vorsatz) {
   render();
 }
 
+/**
+ * Sammelbestaetigung: nacheinander je Umschlag derselbe Aufruf wie "Umschlag gepackt – verschicken" (Server
+ * prueft jeden einzeln, Shopify und Versandmail je Bestellung). Eine sichere Ablehnung (4xx, "Nicht …") betrifft
+ * nur diesen Umschlag, die uebrigen laufen weiter; bei unklarem Ergebnis (Netz, 5xx) wird angehalten, damit
+ * nichts doppelt oder blind gebucht wird.
+ */
+async function sammelVerschicken(auswahl, knopf) {
+  packSpeichert = true;
+  knopf.disabled = true;
+  const sauber = [], unsauber = [], abgelehnt = [];
+  let unklar = null;
+  for (const [i, k] of auswahl.entries()) {
+    knopf.textContent = `Wird eingetragen … ${i + 1} von ${auswahl.length}`;
+    try {
+      const r = await orgSchreiben(ENDPOINT, { packSchluessel: k.packSchluessel, aktion: 'gepackt', gepackt: true, verschicken: true });
+      const versand = Array.isArray(r?.versand) ? r.versand : [];
+      (versand.some(v => !['gebucht', 'bereits'].includes(v.status)) ? unsauber : sauber).push(k);
+    } catch (err) {
+      if (/^Nicht /.test(err.message) || (err.status >= 400 && err.status < 500)) abgelehnt.push({ k, grund: err.message });
+      else { unklar = { k, grund: err.message, rest: auswahl.length - i - 1 }; break; }
+    }
+  }
+  sammelFrage = false;
+  try {
+    const neu = await fetchEinkauf(ENDPOINT);
+    if (neu?.verfuegbar && !neu.fehler) kunden.musterPacken = neu;
+  } catch { /* der naechste Abruf holt es nach */ }
+  packSpeichert = false;
+  const wer = k => `${umschlagKennung(k)} ${k.name}`;
+  const teile = [
+    ...abgelehnt.map(({ k, grund }) => `${wer(k)} nicht verschickt: ${grund}`),
+    unklar ? `Bei ${wer(unklar.k)} ist das Ergebnis unklar (${unklar.grund}) – bitte ${unklar.k.bestellungen.map(b => b.orderName).join(', ')} unter Bestellen prüfen.${unklar.rest ? ` ${plural(unklar.rest, 'weiterer Umschlag wurde', 'weitere Umschläge wurden')} deshalb nicht mehr eingetragen.` : ''}` : '',
+    unsauber.length ? `${unsauber.map(wer).join(', ')}: nicht sauber eingetragen, Hinweis oben in der Packstation.` : '',
+  ].filter(Boolean);
+  const erfolg = sauber.length ? `${plural(sauber.length, 'Umschlag', 'Umschläge')} als verschickt eingetragen · die Kunden bekommen die Versandmail` : '';
+  if (teile.length) {
+    packFehler = `${erfolg ? `${erfolg}. ` : ''}${teile.join(' ')}`;
+    packFehlerStand = kunden.musterPacken;
+    toast(packFehler, 'crit', { dauer: 9000 });
+  } else if (erfolg) toast(erfolg);
+  render();
+}
+
 /** Rueckfrage bestaetigt: was der Klick vorher gefragt hat, mit dem Stand, den die Seite jetzt zeigt. */
 function versandBestaetigt(k, art, knopf) {
   if (art === 'verschickt') return versandSchreiben(k, { packSchluessel: k.packSchluessel, aktion: 'verschickt' }, knopf, 'Verschickt', 'Nicht verschickt');
@@ -1305,11 +1453,60 @@ async function blattOeffnen(nummern, knopf = null) {
   render();
 }
 
+/** Begleitblatt direkt am Mac drucken (lp); faellt der Drucker aus, oeffnet es wie bisher als PDF. */
+async function blattDrucken(nummern) {
+  if (!nummern) return;
+  try {
+    const r = await orgSchreiben('/api/kunden/muster-begleitblatt-druck', { nummern });
+    toast(r.ausgelassen?.length ? `Begleitblatt gedruckt – ohne Blatt: ${r.ausgelassen.map(a => a.nummer).join(', ')}` : 'Begleitblatt wird gedruckt');
+  } catch (err) {
+    blattMeldung = `Begleitblatt nicht gedruckt: ${err.message} Bitte über „Begleitblatt“ am Umschlag als PDF öffnen.`;
+    render();
+  }
+}
+
 export function musterPackenKlick(e) {
+  const zu = e.target.closest('[data-mp-zuordnen]');
+  if (zu) { e.preventDefault(); void zuordnenSenden(zu); return true; }
+  if (e.target.closest('[data-mp-zuordnen-weg]')) { e.preventDefault(); zuordnung = null; render(); return true; }
+  const zuDruck = e.target.closest('[data-mp-zuordnen-druck]');
+  if (zuDruck) {
+    e.preventDefault();
+    const alle = kunden.musterPacken?.kunden || [];
+    const auswahl = zuDruck.dataset.mpZuordnenDruck.split(' ').map(pk => alle.find(k => k.packSchluessel === pk)).filter(Boolean);
+    // Alle Muster sind abgehakt: ihre Aufkleber trotzdem drucken (nicht nurOffen), dazu die Adresse. Das
+    // Begleitblatt kommt ohne Tab und Dialog direkt aus dem Drucker am Mac (04.12.2026).
+    if (auswahl.length) {
+      drucken(auswahl, `Aufkleber · ${plural(auswahl.length, 'Umschlag', 'Umschläge')} aus dem Paket`);
+      void blattDrucken(blattNummern(auswahl));
+    }
+    return true;
+  }
   if (e.target.closest('[data-mp-neuladen]')) { e.preventDefault(); void packlisteErneutLaden(); return true; }
   const versandOk = e.target.closest('[data-mp-versand-ok]');
   if (versandOk) { e.preventDefault(); if (!packSpeichert) void versandVerstanden(versandOk.dataset.mpVersandOk.split(' '), versandOk); return true; }
   if (e.target.closest('[data-mp-frage-weg]')) { e.preventDefault(); versandFrage = null; render(); return true; }
+  const sammelWahl = e.target.closest('[data-mp-sammel-wahl]');
+  if (sammelWahl) {
+    // Kein preventDefault: das Kaestchen schaltet selbst um, die Seite merkt sich nur die Abwahl.
+    const pk = sammelWahl.dataset.mpSammelWahl;
+    if (sammelAbwahl.has(pk)) sammelAbwahl.delete(pk); else sammelAbwahl.add(pk);
+    render();
+    return true;
+  }
+  if (e.target.closest('[data-mp-sammel-weg]')) { e.preventDefault(); sammelFrage = false; render(); return true; }
+  const sammelKnopf = e.target.closest('[data-mp-sammel-druck], [data-mp-sammel-frage], [data-mp-sammel-ja]');
+  if (sammelKnopf) {
+    e.preventDefault();
+    if (packSpeichert || sammelKnopf.disabled) return true;
+    // Immer der Stand, den die Seite jetzt zeigt: was inzwischen nicht mehr fertig eingelegt ist, faellt heraus.
+    const auswahl = (kunden.musterPacken?.kunden || []).filter(k => fertigEingelegt(k) && !sammelAbwahl.has(k.packSchluessel));
+    if (!auswahl.length) { sammelFrage = false; render(); return true; }
+    if ('mpSammelDruck' in sammelKnopf.dataset) drucken(auswahl, `Adressaufkleber · ${plural(auswahl.length, 'Umschlag', 'Umschläge')}`, { nurOffen: true });
+    else if ('mpSammelFrage' in sammelKnopf.dataset) { sammelFrage = true; versandFrage = null; render(); document.getElementById?.('mpVersandJa')?.focus(); }
+    else void sammelVerschicken(auswahl, sammelKnopf);
+    return true;
+  }
   const h = e.target.closest('[data-mp-haken]');
   if (h) {
     const k = kundeMitMuster(h.dataset.mpHaken);
@@ -1420,7 +1617,7 @@ export function musterPackenKlick(e) {
   if (grossbrief) {
     e.preventDefault();
     const k = liste.find(x => x.packSchluessel === grossbrief.dataset.mpGrossbrief);
-    if (k?.gepackt) oeffneGrossbriefVorbereitung(k);
+    if (k && (k.gepackt || k.muster.every(m => m.abgehakt))) oeffneGrossbriefVorbereitung(k);
     return true;
   }
   const weiter = e.target.closest('[data-mp-gedruckt]');

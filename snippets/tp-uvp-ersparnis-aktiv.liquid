@@ -1,0 +1,10 @@
+{% doc %}
+  Gibt 1 aus, wenn der Rechner die Ersparnis gegenueber der UVP zeigen darf, sonst 0:
+  Restrolle (Tag sonderposten), Vergleichspreis ist die UVP (tp-rabatt-sichtbar
+  meldet "uvp") und keine zentrale Aktion laeuft (Inhaber 2026-12-06).
+
+  @param {object} product - das Produkt
+  @param {string} rabatt - Ergebnis von tp-rabatt-sichtbar
+  @param {number} aktion_prozent - laufende zentrale Aktion in Prozent
+{% enddoc %}
+{%- if rabatt == 'uvp' and aktion_prozent == 0 and product.tags contains 'sonderposten' -%}1{%- else -%}0{%- endif -%}

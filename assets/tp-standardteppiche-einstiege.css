@@ -5,7 +5,7 @@
   .tp-st__intro { margin: 8px 0 16px; line-height: 1.45; }
   .tp-st__cards { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0; padding: 4px 3px 8px; list-style: none; }
   .tp-st__cards > li { flex: 0 0 144px; scroll-snap-align: start; }
-  .tp-st__card { display: flex; flex-direction: column; height: 100%; padding: 10px; gap: 5px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 12px; color: var(--tp-ink, #1d1a17); background: var(--tp-bg-2, #f6f2ec); text-decoration: none; }
+  .tp-st__card { display: flex; flex-direction: column; height: 100%; padding: 10px; gap: 5px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 10px; color: var(--tp-ink, #1d1a17); background: var(--tp-bg-2, #f6f2ec); text-decoration: none; }
   .tp-st__card--active { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
   .tp-st__card:focus-visible, .tp-st__material:focus-visible, .tp-st__reset:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   .tp-st__media { display: block; width: 96px; height: 64px; align-self: center; }
@@ -26,6 +26,37 @@
   body:has([data-tp-standardteppiche]) .product-grid-container [data-tp-bild-da] .card-gallery .product-media-container,
   html:not(.tp-bild-warten) body:has([data-tp-standardteppiche]) .product-grid-container .card-gallery .product-media-container { background: #fff; }
   body:has([data-tp-standardteppiche]) .product-grid-container .product-card__content { min-height: 0; }
+  /* Frueher am Handy zwei Spalten erzwungen. Seit 2026-12-07 wie ueberall eine
+     Karte je Zeile (Inhaber: "im ganzen Shop einheitlich wie bei Teppichboden");
+     es gilt die Abschnittseinstellung mobile_product_card_size. */
+
+  /* Runde 2 (Shop Next Level): der Bildnachweis stand als erste Textzeile ueber dem Kachelnamen
+     ("(c) ASTRA-Kollektion ..." las sich wie ein Fehler). Er steht jetzt klein und grau ganz
+     unten in der Kachel; Reihenfolge nur per CSS, der Nachweis bleibt sichtbar und im Text. */
+  .tp-st__media { order: 0; }
+  .tp-st__card strong { order: 1; }
+  .tp-st__count { order: 2; }
+  .tp-st__description { order: 3; }
+  .tp-st__selected { order: 4; }
+  .tp-st__credit { order: 5; margin-top: auto; padding-top: 4px; color: var(--tp-muted, #595959); }
+  /* Handy: kompakter Kopf, damit die erste Produktkarte frueher steht (1214 px vorher). */
   @media screen and (max-width: 749px) {
-    body:has([data-tp-standardteppiche]) .product-grid-container .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tp-standardteppiche { padding-block: 0 8px; }
+    .tp-standardteppiche h2 { font-size: var(--tp-fs-lg); }
+    .tp-st__intro { margin: 4px 0 8px; font-size: var(--tp-fs-sm); line-height: 1.4; }
+    .tp-st__cards > li { flex-basis: 132px; }
+    .tp-st__card { padding: 8px; gap: 3px; }
+    .tp-st__media { width: 80px; height: 52px; }
+    .tp-st__description { display: none; }
+    /* Umbrechen statt wischen (2026-12-10). */
+    .tp-st__materials { flex-wrap: wrap; margin-top: 4px; gap: 6px; padding-bottom: 2px; }
+    .tp-st__materials > * { flex: none; }
+    .tp-st__material { min-height: 40px; padding: 4px 12px; white-space: nowrap; }
+    .tp-st__format { margin: 0; }
   }
+
+/* Mit Maus (PC) als Raster statt Wischreihe - eine Wischreihe laesst sich mit
+   der Maus nicht bewegen. Am Handy bleibt das Wischen (Benutzer 2026-12-10). */
+@media (hover: hover) and (pointer: fine) {
+  .tp-st__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); overflow: visible; }
+}

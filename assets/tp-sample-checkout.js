@@ -64,6 +64,15 @@
     noneEl.hidden = false;
   }
 
+  // Der Absendeknopf wird waehrend des Absendens gesperrt und verliert dabei
+  // den Fokus. Scheitert es, Fokus zurueck auf den Knopf, sonst auf die Meldung.
+  function fokusRetten() {
+    var aktiv = document.activeElement;
+    if (aktiv && aktiv !== document.body) return;
+    if (!submitEl.disabled) { if (typeof submitEl.focus === 'function') submitEl.focus(); return; }
+    if (!errorEl.hidden && typeof errorEl.focus === 'function') { errorEl.setAttribute('tabindex', '-1'); errorEl.focus(); }
+  }
+
   function hideError() {
     errorEl.hidden = true;
     errorEl.textContent = '';
@@ -312,6 +321,7 @@
           showError(ueber
             ? 'Im Warenkorb liegen inzwischen weitere Muster. Je Bestellung sind höchstens ' + limit.max + ' ' + limit.word + ' möglich – bitte wählen Sie erneut.'
             : 'Ein ausgewähltes Muster liegt inzwischen schon im Warenkorb. Bitte prüfen Sie Ihre Auswahl.');
+          fokusRetten();
           return;
         }
       }
@@ -339,11 +349,17 @@
     }).then(function (response) {
       if (!response.ok) throw new Error('add-failed');
       cartLinkEl.hidden = false;
+      // assets/cart-icon.js merkt sich die letzte Artikelzahl 10 Sekunden lang
+      // und ueberschreibt damit die Zahl vom Server. Dieser Weg meldet kein
+      // cart:update - ohne Loeschen zeigte der Kopf nach Rolle + Muster "1",
+      // die Ueberschrift "2" (Durchsicht 2026-12-03).
+      try { window.sessionStorage.removeItem('cart-count'); } catch (e) { /* gesperrter Speicher */ }
       window.location.href = window.TP_SAMPLE_CART_URL || '/cart';
     }).catch(function () {
       submitting = false;
       updateCount();
       showError('Das Hinzufügen hat nicht funktioniert. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
+      fokusRetten();
     });
   }
 

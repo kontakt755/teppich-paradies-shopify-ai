@@ -7,13 +7,15 @@
  *   await s.schliessen();
  *
  * Optionen: { authFehlschlag: true } lehnt jede Anmeldung ab (535), { rcptAblehnen: adresse }
- * lehnt genau diesen Empfaenger ab (550).
+ * lehnt genau diesen Empfaenger ab (550), { stummNachDaten: true } nimmt die Nachricht an und
+ * antwortet danach nicht mehr (Zeitlimit beim Absender, Mail liegt trotzdem beim Server).
  */
 import net from 'node:net';
 
-export async function starteSmtpAttrappe({ authFehlschlag = false, rcptAblehnen = null } = {}) {
+export async function starteSmtpAttrappe({ authFehlschlag = false, rcptAblehnen = null, stummNachDaten = false } = {}) {
   const nachrichten = [];
   const anmeldungen = [];
+  const offen = new Set();
   const server = net.createServer((socket) => {
     let puffer = '';
     let inDaten = false;
@@ -33,6 +35,7 @@ export async function starteSmtpAttrappe({ authFehlschlag = false, rcptAblehnen 
           inDaten = false;
           nachrichten.push({ ...umschlag, daten: daten.split('\r\n').map(z => (z.startsWith('..') ? z.slice(1) : z)).join('\r\n') });
           umschlag = { von: null, an: [] };
+          if (stummNachDaten) return;
           s('250 2.0.0 OK angenommen');
           continue;
         }
@@ -70,13 +73,15 @@ export async function starteSmtpAttrappe({ authFehlschlag = false, rcptAblehnen 
       }
     });
     socket.on('error', () => {});
+    offen.add(socket);
+    socket.on('close', () => offen.delete(socket));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   return {
     port: server.address().port,
     nachrichten,
     anmeldungen,
-    schliessen: () => new Promise(r => server.close(() => r())),
+    schliessen: () => new Promise((r) => { for (const so of offen) so.destroy(); server.close(() => r()); }),
   };
 }
 

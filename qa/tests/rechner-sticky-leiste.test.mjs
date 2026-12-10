@@ -14,7 +14,7 @@ import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lies = (...p) => readFileSync(join(root, ...p), 'utf8');
-const rechner = lies('blocks', 'tp-rollware-rechner.liquid');
+const rechner = (lies('blocks', 'tp-rollware-rechner.liquid') + '\n' + lies('assets', 'tp-rollware-rechner.js'));
 const section = lies('sections', 'product-information.liquid');
 const sticky = lies('assets', 'sticky-add-to-cart.js');
 
@@ -78,7 +78,7 @@ test('der Rollenrechner meldet Breite und Laenge am Kaufweg', () => {
   assert.match(rechner, /class="tp-rwc-\{\{ tp_rc_id \}\} tp-kaufweg"[^>]*data-tp-breite=""[^>]*data-tp-laenge=""/);
   assert.match(rechner, /root\.setAttribute\('data-tp-breite', w > 0 && !wErr \? String\(w\) : ''\);/);
   assert.match(rechner, /root\.setAttribute\('data-tp-laenge', valid && w > 0 \? String\(len\) : ''\);/);
-  assert.match(sticky, /attributeFilter: \['data-tp-breite', 'data-tp-laenge'\]/);
+  assert.match(sticky, /attributeFilter: \['data-tp-breite', 'data-tp-laenge', 'data-tp-ek-vorbelegt'\]/);
 });
 
 // Fuehrt die echte Methode #syncRechnerVariantLine in einem VM-DOM-Adapter aus.
@@ -132,18 +132,22 @@ test('Einfass-Konfigurator meldet kein Stueck: Zeile nur mit Farbe, sonst unvera
   assert.equal(variantenzeile({ attrs: { 'data-tp-ek': '' }, farbe: 'Anthrazit' }).text, 'Anthrazit');
 });
 
-// Handy-Kaufweg 12.11.2026: Farbe, Mass, Kauf- und Musterknopf lagen bei 390 px
-// erst ab dem zweiten Bildschirm. Fehlt ein Mass, steht die Leiste ("Muster",
-// "Masse eingeben") deshalb schon, bevor der Kaufweg erreicht ist - nur auf dem
-// Handy, nur unterhalb des Viewports und nie kaufbereit (kein ungesehener Kauf).
-test('fruehe Leiste nur auf dem Handy, unterhalb und mit fehlendem Mass', () => {
+// Eine Regel auf allen Breiten (Shop Next Level, Runde 2): Leiste zeigen, sobald
+// der Hauptkaufknopf nicht im Bild ist - oberhalb wie unterhalb -, verbergen,
+// solange er sichtbar ist. Unterhalb erst nach dem ersten Scrollen, damit sie
+// bei Position 0 (auch mit vorbelegtem Mass) nicht ueber "1. Farbe" liegt.
+test('Leiste: eine Regel - Knopf nicht im Bild, unterhalb erst nach dem Scrollen', () => {
   const regel = sticky.match(/#leisteZeigen\(rect\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-  assert.match(regel, /rect\.bottom < 0 \|\| rect\.top < 0/);
-  assert.match(regel, /rect\.top >= window\.innerHeight/);
-  assert.match(regel, /matchMedia\('\(max-width: 749px\)'\)/);
-  assert.match(regel, /this\.#targetIncomplete\(this\.#targetAddToCartButton\)/);
-  // alle drei Einblend-Stellen nutzen dieselbe Regel
-  assert.equal((sticky.match(/this\.#leisteZeigen\(rect\)/g) || []).length, 3);
+  assert.match(regel, /this\.#targetAddToCartButton\?\.getBoundingClientRect\(\)/);
+  assert.match(regel, /if \(ref\.bottom < 0\) return true;/);
+  assert.match(regel, /if \(ref\.top < vh\) return false;/);
+  assert.match(regel, /return window\.scrollY > 120;/);
+  // keine Handy-Sonderregel mehr
+  assert.doesNotMatch(regel, /matchMedia/);
+  // Scroll und Observer fuehren dieselbe Entscheidung nach
+  assert.match(sticky, /#leisteNachfuehren\(\) \{/);
+  assert.match(sticky, /window\.addEventListener\('scroll', this\.#handleScroll/);
+  assert.equal((sticky.match(/this\.#leisteZeigen\(/g) || []).length, 3);
 });
 
 // w-376: Der Einfass-Konfigurator verbirgt seinen Knopf ohne gueltige Masse.
@@ -156,8 +160,8 @@ test('Konfigurator: Leiste kennt das fehlende Massfeld', () => {
     value, getAttribute: (a) => (a === 'aria-invalid' ? String(invalid) : null),
     closest: (s) => (s === '[hidden]' && versteckt ? {} : null),
   });
-  const knopf = (felder, { hidden = true, konfigHidden = false } = {}) => {
-    const ek = { querySelector: () => ({ hidden: konfigHidden }), querySelectorAll: () => felder };
+  const knopf = (felder, { hidden = true, konfigHidden = false, vorbelegt = false } = {}) => {
+    const ek = { querySelector: () => ({ hidden: konfigHidden }), querySelectorAll: () => felder, hasAttribute: (n) => n === 'data-tp-ek-vorbelegt' && vorbelegt };
     return { hidden, closest: (s) => (s === '[data-tp-ek]' ? ek : null) };
   };
   const b = feld(''), l = feld('');
@@ -168,6 +172,11 @@ test('Konfigurator: Leiste kennt das fehlende Massfeld', () => {
   assert.equal(ekMassFeld(knopf([feld('200'), feld('', { versteckt: true })])), null);
   assert.equal(ekMassFeld(knopf([b, l], { hidden: false })), null);
   assert.equal(ekMassFeld(knopf([b, l], { konfigHidden: true })), null);
+  // Vorbelegtes Einstiegsmass (Kaufweg 2026-12-04): Knopf sichtbar, Felder gefuellt -
+  // die Leiste fuehrt trotzdem zum ersten Massfeld; nie bei verborgenem Konfigurator.
+  const v = feld('80');
+  assert.equal(ekMassFeld(knopf([v, feld('150')], { hidden: false, vorbelegt: true })), v);
+  assert.equal(ekMassFeld(knopf([v, feld('150')], { hidden: false, vorbelegt: true, konfigHidden: true })), null);
   assert.equal(ekMassFeld({ hidden: true, closest: () => null }), null);
   assert.equal(ekMassFeld(null), null);
   // Klick geht nie an den verborgenen Knopf

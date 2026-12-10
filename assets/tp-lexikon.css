@@ -10,7 +10,7 @@
   .tp-lex-nav__gruppe { margin: 14px 0 6px; font-size: var(--tp-fs-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tp-muted, #655e57); }
   .tp-lex-nav__gruppe:first-child { margin-top: 0; }
   .tp-lex-nav__liste { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; }
-  .tp-lex-nav__link { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--tp-line, #e6e0d8); color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-sm); text-decoration: none; }
+  .tp-lex-nav__link { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--tp-line, #e6e0d8); color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-sm); text-decoration: none; }
   .tp-lex-nav__link:hover { border-color: var(--tp-line-2, #d5cec4); background: var(--tp-bg-3, #ede7de); }
   .tp-lex-nav__link:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
 

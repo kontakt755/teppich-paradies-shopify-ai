@@ -6,7 +6,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
-const rechner = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+const rechner = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
 const start = rechner.indexOf('  function haftZuschnitt(');
 const ende = rechner.indexOf('\n  // Zusaetze nur fuer freigegebene', start);
 assert.ok(start >= 0 && ende > start, 'haftZuschnitt nicht gefunden');
@@ -43,4 +43,13 @@ test('ohne Masse oder Varianten wird nichts berechnet', () => {
   assert.equal(rechne([schmal], 0, 350), null);
   assert.equal(rechne([schmal], 400, 0), null);
   assert.equal(rechne([], 400, 350), null);
+});
+
+// Inhaber 2026-12-03 (w-446): Antirutsch nur fuer lose Stuecke bis 12 m2.
+test('Haftunterlage nur bis 12 m2 Flaeche', () => {
+  assert.equal(context.haftGroesseOk(300, 400), true);
+  assert.equal(context.haftGroesseOk(200, 300), true);
+  assert.equal(context.haftGroesseOk(400, 301), false);
+  assert.equal(context.haftGroesseOk(400, 450), false);
+  assert.equal(context.haftGroesseOk(400, 0), true);
 });

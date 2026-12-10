@@ -5,6 +5,7 @@
   ignoriert.
 
   @param {product} product_resource - Das Produkt der Karte
+  @param {boolean} [ohne_art] - Artzeile weglassen, wenn die Karte sie schon zeigt
 {% enddoc %}
 
 {%- liquid
@@ -87,6 +88,7 @@
   endif
 
   assign tp_rw_sorted_entries = tp_rw_entries | split: ',' | sort
+  assign tp_rw_typ = product_resource.type | downcase
 
   # Optionale, bereits strukturierte Produktart fuer die visuelle Card-Hierarchie.
   # Erste Quelle ist custom.konstruktion (Velours, Schlinge, Nadelvlies); dahinter
@@ -158,8 +160,11 @@
 -%}
 
 {%- if tp_rw_count > 0 -%}
-  {%- if tp_rw_kind_text != blank -%}
+  {%- if tp_rw_kind_text != blank and ohne_art != true -%}
     <p class="tp-card-product-kind">{{ tp_rw_kind_text }}</p>
+  {%- elsif ohne_art != true and tp_rw_typ contains 'teppichboden' -%}
+    {%- comment -%} Restrollen ohne Konstruktion: Leerzeile, damit der Preis mit den Nachbarkarten in einer Linie steht (Audit 2026-12-06). {%- endcomment -%}
+    <p class="tp-card-product-kind" aria-hidden="true">&nbsp;</p>
   {%- endif -%}
   <p class="tp-card-roll-widths" data-tp-roll-width-count="{{ tp_rw_count }}">
     <span class="tp-card-roll-widths__label">Rollenbreite</span>
@@ -184,9 +189,9 @@
     min-width: 0;
     margin: 0;
     overflow: hidden;
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.58);
+    color: var(--tp-muted, #595959);
     font-family: var(--font-body--family);
-    font-size: var(--tp-fs-xs);
+    font-size: var(--tp-fs-sm);
     font-weight: 400;
     line-height: 1.3;
     text-overflow: ellipsis;
@@ -197,10 +202,11 @@
     width: 100%;
     min-width: 0;
     margin: 0;
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.72);
+    color: var(--tp-muted, #595959);
     font-family: var(--font-body--family);
-    font-size: var(--tp-fs-xs);
+    font-size: var(--tp-fs-sm);
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
     line-height: 1.35;
     letter-spacing: -0.003em;
   }
@@ -213,7 +219,7 @@
   }
 
   .tp-card-roll-widths__label {
-    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.82);
+    color: var(--tp-ink, #1d1a17);
     font-weight: 600;
   }
 
@@ -245,10 +251,6 @@
   }
 
   @media screen and (max-width: 749px) {
-    .tp-card-product-kind {
-      font-size: var(--tp-fs-xs);
-    }
-
     .tp-card-roll-widths {
       letter-spacing: -0.008em;
     }

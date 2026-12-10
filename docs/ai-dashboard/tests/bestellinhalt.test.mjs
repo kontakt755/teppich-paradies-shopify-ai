@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bestellinhalt, musterText, musterHerkunftText, wareText, musterTitel } from '../lib/bestellinhalt.mjs';
+import { bestellinhalt, musterText, musterHerkunftText, wareText, wareZeilen, musterTitel } from '../lib/bestellinhalt.mjs';
 
 // Nur erfundene Daten.
 const m = (titel, farbe, extra = {}) => ({ istMuster: true, titel, farbe, ...extra });
@@ -49,4 +49,12 @@ test('wareText: Shop-Stueckelung (Hundertstel) faellt weg, Flaeche bzw. Laenge u
   assert.equal(w('1050 × 0,01 m² = 10,50 m² · 300 × 350 cm'), 'Testteppich (Taupe, 10,50 m² · 300 × 350 cm)');
   assert.equal(w('800 × 0,01 lfm = 8,00 lfm'), 'Testteppich (Taupe, 8,00 lfm)');
   assert.equal(w('6 lfm'), 'Testteppich (Taupe, 6 lfm)');
+});
+
+test('wareZeilen und wareText: "Default Title" ist keine Farbe, die Karte zeigt hoechstens zwei Zeilen und zaehlt den Rest', () => {
+  const w = (titel, farbe, kundenmenge) => ({ istMuster: false, titel, farbe, kundenmenge });
+  const positionen = [w('Testteppich', 'Default Title', '3 Stk.'), w('Testbahn', 'Taupe', null), w('Testleiste', null, null)];
+  assert.deepEqual(wareZeilen(positionen, { max: 2 }), { zeilen: ['Testteppich (3 Stk.)', 'Testbahn (Taupe)'], mehr: 1 });
+  assert.equal(wareText(positionen), 'Testteppich (3 Stk.) · Testbahn (Taupe) · Testleiste');
+  assert.doesNotMatch(wareText(positionen), /Default Title/);
 });

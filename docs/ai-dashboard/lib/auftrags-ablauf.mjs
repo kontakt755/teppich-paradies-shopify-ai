@@ -172,9 +172,9 @@ function zaehleEingang(liste, istDa) {
  * davor ist der Lieferant im Plan, danach ist es sofort rot.
  * Rueckgabe: die Ampel ({ stufe, grund, tage, termin }) - oder null, wenn nichts zu tun ist.
  */
-export function verzugAmpel(eintrag, jetzt = new Date()) {
+export function verzugAmpel(eintrag, jetzt = new Date(), { lieferzeitWerktage = null } = {}) {
   if (eintrag?.status !== 'bestellt' || !eintrag.bestelltAm) return null;
-  const a = warteAmpel(eintrag, { jetzt });
+  const a = warteAmpel(eintrag, { jetzt, lieferzeitWerktage });
   return a.stufe ? a : null;
 }
 
@@ -197,13 +197,15 @@ export function kundeInformiertAus(ereignisse = []) {
  *   beiKunde   - Kunde informiert bzw. schon raus: Termin/Abschluss (eingeklappt)
  * @param ab  Ergebnis von auftragsAblauf()
  * @param informiert  { am, von } oder null
+ * @param opt.lieferzeitFuer  Lieferantenkennung -> uebliche Lieferzeit in Werktagen (Stammdaten) oder null
  * @param opt.umschlag  Bereich des Umschlags in der Packstation ('packen', 'warten', 'klaeren', 'gepackt') -
  *                      ohne Angabe gilt nur die Regel je Auftrag
  * @returns { gruppe, gruende, verzug, wareDa, teillieferung }  teillieferung: { da, gesamt, fehlt } oder null
  */
-export function einordnung(ab, informiert = null, jetzt = new Date(), { umschlag = null } = {}) {
+export function einordnung(ab, informiert = null, jetzt = new Date(), { umschlag = null, lieferzeitFuer = null } = {}) {
   const gruende = [];
-  const verzug = ab.unterwegs.filter(x => !x.eigen && !x.gesperrt).map(x => ({ ...x, ampel: verzugAmpel(x.eintrag, jetzt) })).filter(x => x.ampel).map(x => ({ ...x, tage: x.ampel.tage }));
+  // lieferzeitFuer: Lieferantenkennung -> uebliche Lieferzeit in Werktagen oder null (dann 7/14, lib/ampel.mjs).
+  const verzug = ab.unterwegs.filter(x => !x.eigen && !x.gesperrt).map(x => ({ ...x, ampel: verzugAmpel(x.eintrag, jetzt, { lieferzeitWerktage: lieferzeitFuer?.(x.lieferant) ?? null }) })).filter(x => x.ampel).map(x => ({ ...x, tage: x.ampel.tage }));
   if (ab.jetzt === 'vorbereiten') gruende.push(ab.lieferanten.length ? 'bestellen' : null, ab.ungeklaert.length ? 'ungeklaert' : null);
   // Lagerware geht als Paket von uns raus - dafuer gibt es keinen Termin abzustimmen.
   const wareDa = ab.beiUns.filter(x => x.art === 'ware' && x.weg !== 'lager');
@@ -279,7 +281,7 @@ export function teilstandText(ab, e, { lieferantName = () => '' } = {}) {
  * der Stand je Position kommt aus z.positionsstatus. Sonst zeigten die Ansichten wieder zwei Staende.
  * @returns {{ ab: object, e: object }}  ab = auftragsAblauf(), e = einordnung()
  */
-export function zeilenAblauf(z, jetzt = new Date()) {
+export function zeilenAblauf(z, jetzt = new Date(), { lieferzeitFuer = null } = {}) {
   const je = { ware: new Map(), muster: new Map() };
   for (const p of z?.auftrag?.positionen || []) {
     // Rollenware unter "Zuschnitt von der Rolle" ist ein Bestandsabgang ohne eigenen Einkauf - die
@@ -293,7 +295,7 @@ export function zeilenAblauf(z, jetzt = new Date()) {
   const ab = auftragsAblauf({ id: z?.orderId },
     { gruppen: [...je.ware.values()], musterGruppen: [...je.muster.values()], gesperrteMuster: z?.gesperrteMuster || [] },
     p => z?.positionsstatus?.[p.lineItemId] || null);
-  return { ab, e: einordnung(ab, null, jetzt) };
+  return { ab, e: einordnung(ab, null, jetzt, { lieferzeitFuer }) };
 }
 
 /**

@@ -956,6 +956,24 @@ test('kundenSuche zeigt auch Shopify-Kunden ohne Bestellung in dieser Datei', ()
   assert.ok(api.kundenSuche({ q: 'erika', filter: 'alle' }).treffer.some(t => t.name === 'Erika Musterfrau'));
 });
 
+test('kundenSuche: Zahlen je Filterknopf passen zur Laenge der jeweiligen Liste', () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  fs.mkdirSync(path.join(dir, 'kunden'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'kunden', 'kunden.json'), JSON.stringify({
+    erstellt: '2026-09-24T10:00:00Z', anzahl: 1,
+    kunden: [{ name: 'Erika Musterfrau', email: 'erika@example.test', telefon: '+4930111222', anschrift: { ort: 'Oranienburg' } }],
+  }));
+  const api = createApi({ gh: async () => '', root, privatDirPath: dir });
+  const { zahlen } = api.kundenSuche({ filter: '' });
+  for (const f of ['alle', 'in_arbeit', 'fertig', 'rueckruf_offen', 'muster', 'test']) {
+    assert.equal(zahlen[f], api.kundenSuche({ filter: f === 'alle' ? '' : f }).treffer.length, `Filter ${f}`);
+  }
+  assert.ok(zahlen.alle >= 1);
+  const gesucht = api.kundenSuche({ q: 'erika', filter: '' });
+  assert.equal(gesucht.zahlen.alle, 1, 'Zahlen gelten fuer die aktuelle Suche');
+});
+
 test('kundenDetail zeigt auch einen Kunden ohne Bestellung in dieser Datei', () => {
   const root = tmpRoot();
   const dir = privatFixture(root);
@@ -1017,6 +1035,22 @@ test('shopwacheStatus: Stand des Monatslaufs Google-Bewertung faehrt mit, ohne D
   }));
   assert.deepEqual((await api.shopwacheStatus()).googleBewertung, {
     geprueftAm: '2026-11-01T05:40:00Z', ampel: 'rot', meldung: 'Quelle antwortet mit HTTP 400', letzterErfolg: '2026-10-01T05:40:00Z',
+  });
+});
+
+test('shopwacheStatus: Stand des Antwort-Dienstes Google-Bewertungen faehrt mit, ohne Datei null', async () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  const api = createApi({ gh: async () => '', root, privatDirPath: dir });
+  assert.equal((await api.shopwacheStatus()).googleAntworten, null);
+  fs.mkdirSync(path.join(dir, 'google-antworten'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'google-antworten', 'status.json'), JSON.stringify({
+    geprueftAm: '2026-12-03T08:40:00Z', zustand: 'ok', ampel: 'gelb', meldung: '0 gepostet, 1 neue Entwürfe', letzterErfolg: '2026-12-03T08:40:00Z',
+    entwuerfe: [{ id: 'r1', sterne: 1, auszug: 'x', entwurf: 'Guten Tag, …', grund: '1 Stern', autor: 'nicht weitergeben' }],
+  }));
+  assert.deepEqual((await api.shopwacheStatus()).googleAntworten, {
+    geprueftAm: '2026-12-03T08:40:00Z', zustand: 'ok', meldung: '0 gepostet, 1 neue Entwürfe', letzterErfolg: '2026-12-03T08:40:00Z',
+    entwuerfe: [{ id: 'r1', sterne: 1, auszug: 'x', entwurf: 'Guten Tag, …', grund: '1 Stern' }],
   });
 });
 

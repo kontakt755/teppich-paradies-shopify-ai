@@ -195,9 +195,49 @@
         endif
       endif
 
+      # Kettelteppiche zeigen einen gekettelten Teppich statt Meterware
+      # (Inhaber 2026-12-06, snippets/tp-kettel-kartenbild). Liegt das Bild
+      # in einer anderen Farbe, folgt der Bildlink dieser Farbe; haben Suche
+      # oder Filter die Farbe gewaehlt, gilt nur ein Kettelbild dieser Farbe.
+      capture tp_kettelbild
+        render 'tp-kettel-kartenbild', product: product, variant: tp_card_variant, aktuell: media_list_to_show.first
+      endcapture
+      assign tp_kettelteile = tp_kettelbild | strip | split: '|'
+      if tp_kettelteile.size == 2 and tp_suchvariante != nil
+        assign tp_kettelteile = ''
+      endif
+      if tp_kettelteile.size > 0
+        assign tp_kettel_pos = tp_kettelteile | first | plus: 0
+        assign tp_kettel_bild = product.media[tp_kettel_pos]
+        assign other_media = product.media | reject: 'src', tp_kettel_bild.src
+        assign media_list_to_show = tp_kettel_bild | concat: other_media
+        if tp_kettelteile.size == 2
+          assign tp_kettelfarbe = tp_kettelteile | last
+          for tp_option in product.options_with_values
+            assign tp_optionsname = tp_option.name | downcase
+            if tp_optionsname == 'farbe' or tp_optionsname == 'color' or tp_optionsname == 'dekor'
+              assign tp_farbindex = tp_option.position | minus: 1
+              for tp_variant in product.variants
+                if tp_variant.options[tp_farbindex] == tp_kettelfarbe and tp_variant.available
+                  assign tp_card_variant = tp_variant
+                  break
+                endif
+              endfor
+              break
+            endif
+          endfor
+        endif
+      endif
+
       if product.media.size > 2 and generic_media_size > 0
         assign show_arrows = true
       endif
+
+      # Standardvariante -> saubere Produktadresse, andere Farbe -> ?variant= (Audit 2026-12-07, B2)
+      capture tp_kartenlink
+        render 'tp-kartenlink', product: product, variant: tp_card_variant
+      endcapture
+      assign tp_kartenlink = tp_kartenlink | strip
 
       # Don't overfetch media if we don't need to
       assign max_visible_slide_count = 1
@@ -294,7 +334,7 @@
     <a
       class="contents"
       ref="cardGalleryLink"
-      href="{{ tp_card_variant.url }}"
+      href="{{ tp_kartenlink }}"
       aria-label="{{- product.title -}}"
     >
       {% render 'slideshow',

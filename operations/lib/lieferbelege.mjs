@@ -8,12 +8,29 @@
  * verlorenen Aenderungen zwischen zwei Prozessen - deshalb laeuft jedes Lesen-Aendern-Schreiben
  * unter einer Sperrdatei (mitSperre).
  *
- * In auftragsstatus.json wird hier nie geschrieben: ein Beleg ist ein Hinweis, der Stand einer
- * Position aendert sich nur ueber die vorhandenen, geprueften Wege (Einkauf, Versand-Dialog).
+ * Diese Ablage selbst schreibt nie in auftragsstatus.json. Seit 04.12.2026 gibt es dafuer genau einen
+ * engen Weg (operations/lib/belegvermerke.mjs -> setzeBelegvermerke in auftragsstatus.mjs):
+ *   DARF  bei SICHERER Zuordnung an der Position vermerken: "AB da" (Datum, Liefertermin laut AB als
+ *         Vorschlag) und "Rechnung da" (Datum) - mit Quelle "beleg", Verweis auf den Beleg, Protokoll und
+ *         Ruecknahme. Daraus entsteht bei einzeln geprueften Lieferanten der Hinweis "vermutlich versendet".
+ *   NIE   (Stufe 1 und 2) einen Schritt setzen oder ueberspringen, eine AB als geprueft oder einen Liefertermin
+ *         als bestaetigt eintragen, eine Mail schicken, einen Eintrag anlegen.
+ *   STILL (Stufe 3, Benutzer 04.12.2026, eigener Schalter `still`): nur bestellte Ware mit VERMERKTEM Lieferziel
+ *         Kunde und sicherer Versandmeldung oder Rechnung am Versandtag bucht der Dashboard-Dienst als "raus" -
+ *         ueber den Weg des Versand-Dialogs, also mit Shopify-Versand und Kundenmail (stillBuchung).
+ *   STOPP bei Vorschlag statt sicherer Zuordnung, Sammelbeleg, Storno, Teilmenge oder Widerspruch - dann
+ *         bleibt es beim To-do und beim Klick wie bisher.
+ * Versandmeldungen (Lieferschein/Avis) bekommen den Vermerk "Versandmeldung da", mit Sendungsnummer, wenn lesbar.
  *
  * Aufbau:
  *   belege   { <mailId>: { id, threadId, datum, von, domain, betreff, auszug, anhaenge, quelle,
- *              art, artGrund, refs, viewUrl, aufgenommenAm, entscheidung, erledigt, quittiert, lieferort, preise } }
+ *              art, artGrund, refs, viewUrl, aufgenommenAm, entscheidung, erledigt, quittiert, lieferort, preise,
+ *              liefertermin, lieferangaben, sendung, pdf, pdfFehlt } }
+ *            liefertermin "JJJJ-MM-TT" - nur AB: Termin aus Mailtext oder PDF, ein Vorschlag (nie bestaetigt)
+ *            lieferangaben { kw?, ungefaehr?, art?, wortlaut?, versandart?, hinweise?, offen? } - nur AB: was der Beleg sonst
+ *              zur Lieferung sagt (Woche, Versand ab Werk oder Ankunft, Versandart) - Form: saubereAngaben in lib/ab-termin.mjs
+ *            pdfFehlt  Zahl der Versuche, bei denen die Mail im Postfach nicht zu finden war (nach PDF_VERSUCHE ist Schluss)
+ *            sendung { nummer, dienst } - nur Lieferschein/Avis: Sendungsnummer aus der Versandmeldung
  *            preise { positionen: [{ artikel, menge, einheit, netto }], am } - Einkaufspreise aus dem PDF (AB, Rechnung)
  *            quittiert { <orderId>: { am, von } } - erledigt nur fuer diese Bestellung (Sammelbeleg)
  *   absender { <domain>: { art: 'kein_shop'|'lieferant', lieferant?, von, am } }
@@ -25,6 +42,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { klassifiziere, referenzen, domainVon, aktuellerTeil, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
+import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 
 export const LAEUFE_MAX = 60;
 export const GEPRUEFT_MAX = 5000;
@@ -201,6 +221,14 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
         viewUrl: /^https:\/\/mail\.google\.com\//.test(String(m.viewUrl || '')) ? String(m.viewUrl).slice(0, 500) : null,
         aufgenommenAm: jetzt.toISOString(), entscheidung: null, erledigt: null,
       };
+      // Nur der neue Teil der Mail, nie ein zitierter Verlauf. Beides sind Hinweise (lib/belegvermerke.mjs):
+      // der Liefertermin laut AB wird im Dialog "AB pruefen" vorgeschlagen, die Sendungsnummer vorerst nur gezaehlt.
+      const neuerText = aktuellerTeil(m.text);
+      const lieferung = art === 'ab' ? abAngabenAusText(neuerText, datum) : null;
+      if (lieferung?.liefertermin) d.belege[id].liefertermin = lieferung.liefertermin;
+      if (lieferung?.angaben) d.belege[id].lieferangaben = lieferung.angaben;
+      const sendung = ['lieferschein', 'avis'].includes(art) ? sendungAusText(`${kurz(m.betreff, 300)}\n${neuerText}`) : null;
+      if (sendung) d.belege[id].sendung = sendung;
       if (domain) bekannteDomains.add(domain);
       ergebnis.neu.push({ mailId: id, art });
     }
@@ -373,6 +401,90 @@ export function preiseSetzen(preise, { privatDir, jetzt = new Date() } = {}) {
       if (!d.belege[id] || !Array.isArray(positionen)) continue;
       d.belege[id].preise = positionen.length ? { positionen, am: jetzt.toISOString() } : null;
       n += 1;
+    }
+    return n;
+  });
+}
+
+// ---------------------------------------------------------------- Bestellnummer und Liefertermin aus dem Beleg-PDF
+
+/**
+ * Stand des PDF-Auslesens: 2 = auch Lieferziel, Sendungsnummer und Herstellerfelder fuer unsere Nummer (04.12.2026);
+ * 3 = Kalenderwoche, Versand ab Werk oder Ankunft, Versandart und "Komm.: 1159" (05.12.2026).
+ * Aeltere Eintraege werden im Zeitfenster einmal neu gelesen.
+ */
+export const PDF_VERSION = 3;
+/**
+ * So lange zurueck wird das PDF einer Auftragsbestaetigung noch gelesen. Laenger als bei Rechnung und Lieferschein
+ * (PREISE_TAGE): die AB nennt den Termin fuer Ware, die oft erst Wochen spaeter kommt - eine AB, die beim ersten
+ * Anlauf nicht gelesen wurde (Dienst stand, Postfach nicht erreichbar), darf nicht fuer immer ohne Termin bleiben
+ * (05.12.2026: so blieb eine Bestellung 16 Tage ohne Liefertermin).
+ */
+export const AB_PDF_TAGE = 30;
+/** Nach so vielen Versuchen ohne Fund im Postfach wird eine Mail nicht mehr geholt (geloescht, verschoben). */
+export const PDF_VERSUCHE = 3;
+
+/**
+ * AB, Rechnungen, Lieferscheine und Avis mit PDF, deren PDF noch nicht (oder nach altem Stand) gelesen ist - neueste zuerst.
+ * @param {{tage?: number}} [opt]  tage: weiteres Fenster fuer Auftragsbestaetigungen (Nachhol-Lauf von Hand) statt
+ *   AB_PDF_TAGE; alle anderen Arten bleiben bei PREISE_TAGE
+ */
+export function pdfAngabenOffen({ privatDir, jetzt = new Date(), tage = null } = {}) {
+  const abTage = Number.isFinite(tage) && tage > 0 ? tage : AB_PDF_TAGE;
+  const fenster = art => jetzt.getTime() - (art === 'ab' ? abTage : PREISE_TAGE) * 86400000;
+  return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
+    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION)
+      && (b.pdfFehlt || 0) < PDF_VERSUCHE && Date.parse(b.datum) >= fenster(b.art) && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
+    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
+    .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
+}
+
+/**
+ * Gelesene Angaben ablegen: { <mailId>: { nummern: ['#1041'], liefertermin: 'JJJJ-MM-TT'|null, angaben: {…}|null } }.
+ * Gespeichert werden nur die Bestellnummern (refs.pdfNummern), bei einer AB Termin und Lieferangaben und der Vermerk
+ * "gelesen" (pdf.am) - nie der PDF-Text. Jede Mail wird so nur einmal geholt.
+ * Der Termin aus dem Mailtext geht vor; ein Termin, der schon aus dem PDF kam (pdf.termin), wird beim erneuten Lesen ersetzt.
+ * `{ nichtGefunden: true }` zaehlt nur den Fehlversuch (pdfFehlt) - die Mail bleibt bis PDF_VERSUCHE offen.
+ */
+export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}) {
+  return mitSperre(lieferbelegePfad(privatDir), (d) => {
+    const n = { gelesen: 0, mitNummer: 0, mitTermin: 0 };
+    for (const [id, a] of Object.entries(angaben || {})) {
+      const b = d.belege[id];
+      if (!b || !a || typeof a !== 'object') continue;
+      if (a.nichtGefunden === true) { b.pdfFehlt = (b.pdfFehlt || 0) + 1; n.nichtGefunden = (n.nichtGefunden || 0) + 1; continue; }
+      const nummern = (Array.isArray(a.nummern) ? a.nummern : []).filter(x => /^#\d{4,6}$/.test(String(x))).slice(0, 20);
+      // teil: das PDF nennt eine Teilrechnung/Teillieferung - stoppt die Automatik (lib/belegvermerke.mjs, teilHinweis).
+      // unlesbar: kein Text im PDF (Scan, Lesefehler) - "keine Teilmenge" ist dann nicht belegt, das stille Abhaken wartet.
+      // anKunde: Lieferziel laut Versand-/Lieferanschrift im PDF (true = Kunde, false = wir; fehlt = nicht erkennbar).
+      const sendung = typeof a.sendung?.nummer === 'string' && /^[A-Z0-9]{10,30}$/i.test(a.sendung.nummer) ? { nummer: a.sendung.nummer, dienst: typeof a.sendung.dienst === 'string' ? a.sendung.dienst.slice(0, 20) : null } : null;
+      const terminWarAusPdf = b.pdf?.termin === true;
+      // Was der Mailtext selbst zur Lieferung sagte, bleibt erhalten und wird fuer ein spaeteres Neulesen gemerkt;
+      // Angaben aus einem frueheren PDF-Lesen (ab Version 3) gelten dagegen nicht weiter.
+      const ausMail = b.art === 'ab' ? saubereAngaben((b.pdf?.v || 0) >= 3 ? b.pdf.mail : b.lieferangaben) : null;
+      b.pdf = { am: jetzt.toISOString(), v: PDF_VERSION, ...(a.teil === true ? { teil: true } : {}), ...(a.unlesbar === true ? { unlesbar: true } : {}),
+        ...(typeof a.anKunde === 'boolean' ? { anKunde: a.anKunde } : {}), ...(sendung ? { sendung } : {}),
+        // Postleitzahlen des Anschriftfelds: die Direktbuchung vergleicht sie mit der Lieferadresse der Bestellung.
+        ...(Array.isArray(a.lieferPlz) && a.lieferPlz.length ? { lieferPlz: a.lieferPlz.filter(x => /^\d{5}$/.test(String(x))).slice(0, 4) } : {}),
+        ...(ausMail ? { mail: ausMail } : {}),
+        // Seitenmasse aus AB/Lieferschein fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen und Referenz.
+        ...(saubereMasse(a.masse).length ? { masse: saubereMasse(a.masse) } : {}) };
+      delete b.pdfFehlt;
+      n.gelesen += 1;
+      if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
+      if (b.pdf.anKunde === true) n.anKunde = (n.anKunde || 0) + 1;
+      if (b.art !== 'ab') continue;
+      const tag = /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || '')) ? a.liefertermin : null;
+      if (terminWarAusPdf && !tag) delete b.liefertermin;
+      if (tag && (!b.liefertermin || terminWarAusPdf)) { b.liefertermin = tag; b.pdf.termin = true; n.mitTermin += 1; }
+      // Woche, Art und Wortlaut gehoeren zu dem Tag, zu dem sie gelesen wurden; nennt die Mail einen anderen, bleibt nur der Rest.
+      const roh = saubereAngaben(a.angaben);
+      const vomPdf = roh && !(tag && b.liefertermin === tag) ? saubereAngaben({ versandart: roh.versandart, hinweise: roh.hinweise, offen: roh.offen }) : roh;
+      // Wessen Termin gilt, dessen Angaben gehen vor; die andere Quelle ergaenzt nur, was dort fehlt.
+      const [vorn, hinten] = b.pdf.termin === true ? [vomPdf, ausMail] : [ausMail, vomPdf];
+      const zusammen = saubereAngaben({ ...hinten, ...vorn, hinweise: [...(vorn?.hinweise || []), ...(hinten?.hinweise || [])] });
+      if (zusammen) b.lieferangaben = zusammen;
+      else delete b.lieferangaben;
     }
     return n;
   });

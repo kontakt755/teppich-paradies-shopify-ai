@@ -30,7 +30,7 @@
         {%- for tp_mu_kand in tp_mu_p.variants -%}
           {%- if tp_mu_kand.available and tp_mu_kand.price > 0 and tp_mu_kand.metafields.service.einfassen.value == 'Verfügbar' -%}
             {%- if tp_mu_v == nil or tp_mu_kand.price < tp_mu_v.price -%}
-              {%- capture tp_mu_erg -%}{%- render 'tp-mass-beispiel', product: tp_mu_p, variant: tp_mu_kand, groessen: '80x150' -%}{%- endcapture -%}
+              {%- capture tp_mu_erg -%}{%- render 'tp-mass-beispiel', product: tp_mu_p, variant: tp_mu_kand, groessen: '80x150', zentral: true -%}{%- endcapture -%}
               {%- assign tp_mu_erg = tp_mu_erg | strip -%}
               {%- if tp_mu_erg != blank -%}
                 {%- assign tp_mu_preis = tp_mu_erg -%}

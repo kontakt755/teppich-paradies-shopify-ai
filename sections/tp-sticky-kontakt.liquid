@@ -48,10 +48,13 @@
 {%- endif -%}
 
 {% stylesheet %}
-  .tp-sticky { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #fff; border-top: 1px solid #e6e0d8; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: none; grid-template-columns: 1fr 1fr 1.2fr; gap: 8px; transform: translateY(110%); transition: transform 0.25s; }
-  .tp-sticky--show { transform: none; }
-  .tp-sticky .tp-s-btn { min-height: 46px; font-size: var(--tp-fs-sm); padding: 0 10px; }
-  @media (max-width: 767px) { .tp-sticky { display: grid; } body { padding-bottom: 70px; } }
+  .tp-sticky { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #fff; border-top: 1px solid #e6e0d8; padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; transform: translateY(110%); visibility: hidden; transition: transform 0.25s, visibility 0s 0.25s; }
+  .tp-sticky--show { transform: none; visibility: visible; transition: transform 0.25s; }
+  .tp-sticky .tp-s-btn { min-height: 44px; font-size: var(--tp-fs-sm); padding: 0 6px; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; border-radius: var(--tp-r-knopf, 6px); }
+  .tp-sticky .tp-s-btn svg { width: 18px; height: 18px; }
+  .tp-sticky .tp-s-btn svg { flex: none; }
+  @media (max-width: 359px) { .tp-sticky .tp-s-btn svg { display: none; } .tp-sticky .tp-s-btn { justify-content: center; } }
+  @media (max-width: 767px) { .tp-sticky { display: grid; } body { padding-bottom: 56px; } html:has(.tp-sticky--show) { scroll-padding-bottom: 64px; } }
   @media (prefers-reduced-motion: reduce) { .tp-sticky { transition: none; } }
 
   /* Solange Menue, Warenkorb oder ein anderes Fenster offen ist (scroll-lock am

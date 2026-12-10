@@ -4,13 +4,15 @@
      Template gerendert, ihr stylesheet landet aber im gebuendelten Theme-CSS - der Kopf
      erbte dadurch fremde Abstaende. Die gemessenen Werte stehen jetzt hier, damit das
      Aussehen unveraendert bleibt und nicht an einer fremden Datei haengt. */
+  /* Seitenrand kommt von section--page-width; zusaetzlicher Innenabstand liess den
+     Kopf 20 px (Handy 16 px) weiter eingerueckt stehen als die Nachbarsektionen. */
   .tp-lhero {
-    padding: 8px 20px 40px;
+    padding: 8px 0 40px;
   }
 
   @media screen and (max-width: 749px) {
     .tp-lhero {
-      padding: 4px 16px 28px;
+      padding: 4px 0 28px;
     }
   }
 
@@ -196,12 +198,17 @@
     height: 100%;
     padding: 11%;
     object-fit: contain;
-    transition: transform var(--animation-speed, 0.25s) var(--animation-easing, ease);
   }
 
-  .tp-lhero__tile:hover img,
-  .tp-lhero__tile:focus-within img {
-    transform: scale(1.04);
+  /* Bewegung nur mit Maus und nur, wenn der Besucher sie nicht abgewaehlt hat */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .tp-lhero__tile img {
+      transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease);
+    }
+
+    .tp-lhero__tile:hover img {
+      transform: scale(1.03);
+    }
   }
 
   @media screen and (max-width: 989px) {

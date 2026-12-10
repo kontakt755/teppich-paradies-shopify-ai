@@ -39,7 +39,7 @@
         {%- for tp_fs_kand in tp_fs_p.variants -%}
           {%- if tp_fs_kand.available and tp_fs_kand.price > 0 and tp_fs_kand.metafields.service.einfassen.value == 'Verfügbar' -%}
             {%- if tp_fs_v == nil or tp_fs_kand.price < tp_fs_v.price -%}
-              {%- capture tp_fs_erg -%}{%- render 'tp-mass-beispiel', product: tp_fs_p, variant: tp_fs_kand, groessen: tp_fs_groesse -%}{%- endcapture -%}
+              {%- capture tp_fs_erg -%}{%- render 'tp-mass-beispiel', product: tp_fs_p, variant: tp_fs_kand, groessen: tp_fs_groesse, zentral: true -%}{%- endcapture -%}
               {%- assign tp_fs_erg = tp_fs_erg | strip -%}
               {%- if tp_fs_erg != blank -%}
                 {%- assign tp_fs_preis = tp_fs_erg -%}

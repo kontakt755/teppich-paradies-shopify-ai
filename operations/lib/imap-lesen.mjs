@@ -380,6 +380,11 @@ export async function mitNurLesen(zugang, arbeit, { host = 'imap.gmail.com', por
     };
     return await arbeit({
       suche: async q => suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-RAW ${imapText(q)}`), 'SEARCH').zeilen),
+      // Eine Mail ueber ihre Gmail-Kennung (hexadezimal, wie sie die Gmail-Werkzeuge liefern).
+      sucheId: async (hex) => {
+        if (!/^[0-9a-f]{6,20}$/i.test(String(hex))) throw new ImapFehler('Gmail-Kennung ungültig');
+        return suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-MSGID ${BigInt(`0x${hex}`).toString(10)}`), 'SEARCH').zeilen);
+      },
       daten: uids => jeGruppe(uids, 'X-GM-MSGID X-GM-THRID X-GM-LABELS INTERNALDATE', a => nachrichtenDaten(a.zeilen)),
       absender: uids => jeGruppe(uids, 'X-GM-MSGID BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO)]', a => absenderAus(a.eintraege)),
       kopf: uid => holeBytes(uid, 'HEADER'),

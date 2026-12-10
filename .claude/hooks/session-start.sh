@@ -3,7 +3,13 @@
 # den Projektzustand, statt ihn jede Sitzung neu herleiten zu lassen.
 set -euo pipefail
 
-cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}"
+# Immer das Repository, aus dem dieses Skript stammt: $CLAUDE_PROJECT_DIR zeigt
+# bei Sitzungen, die ausserhalb starten, auf einen fremden Ordner (w-517).
+# Der Arbeitsordner der Sitzung wird vorher gemerkt: der Auftragsstand unten
+# gehoert zur Arbeitskopie der Sitzung, nicht zum Ordner dieses Skripts.
+SITZUNGSORDNER="${CLAUDE_PROJECT_DIR:-$PWD}"
+cd "$(dirname "$0")/../.."
+WURZEL="$PWD"
 
 # Hauptcheckout (losgeloest, sauber) still auf origin/main nachziehen; in
 # Worktrees, auf Branches und ohne Netz passiert nichts. Details im Skript.
@@ -43,6 +49,13 @@ node scripts/dashboard-brief.mjs 2>/dev/null | sed 's/^/  /' || true
 # einer lag so vier Tage offen. Ohne offene Uebergabe bleibt die Zeile weg.
 node scripts/uebergaben.mjs --an claude --kurz 2>/dev/null | sed 's/^/  /' || true
 
+# Laeuft IMMER, auch nach einer Kompaktierung (SessionStart hat keinen Matcher):
+# der Auftragsstand dieser Sitzung bzw. dieser Arbeitskopie - Ziel, Erledigtes,
+# naechster Schritt, schon erteilte Freigaben. Ohne laufenden Auftrag bleibt es
+# still. Bis 2026-12-03 kam nach einer Kompaktierung nur der Kurzbrief oben
+# zurueck, und 45 % der Sitzungen endeten mit "Offen: ..." (Audit, Nr. 4).
+(cd "$SITZUNGSORDNER" 2>/dev/null && node "$WURZEL/scripts/auftragsstand.mjs" zeigen --kurz 2>/dev/null | sed 's/^/  /') || true
+
 # Lokal laeuft die Umgebung ohnehin; der Rest des Hooks ist fuer Claude Code on the web.
 if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
   exit 0
@@ -54,8 +67,11 @@ if [ ! -d node_modules ]; then
   npm install --no-audit --no-fund
 fi
 
-# godmode-Plugin (Arbeitsmodus, AGENTS.md) fuer diesen Container installieren.
-bash .claude/hooks/godmode-installieren.sh || true
+# godmode-Plugin nur installieren, solange es in settings.json eingeschaltet ist
+# (seit 2026-12-03 fuer den Versuch aus, AGENTS.md "Arbeitsmodus").
+if grep -q '"godmode@godmode": true' .claude/settings.json 2>/dev/null; then
+  bash .claude/hooks/godmode-installieren.sh || true
+fi
 
 echo ""
 echo "── Projektzustand ──────────────────────────────────────────"

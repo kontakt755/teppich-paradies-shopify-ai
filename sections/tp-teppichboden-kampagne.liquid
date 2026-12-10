@@ -2,7 +2,7 @@
 
 {%- capture tp_mk -%}{%- render 'tp-mobil-kompakt' -%}{%- endcapture -%}
 {%- if tp_mk contains 'ja' -%}
-  {%- render 'tp-teppichboden-kampagne-kasten', variante: 'nur-desktop' -%}
+  {%- comment -%} Steht dort im Produktraster (Handy nach Karte 4, Desktop nach Karte 6), Optik 03.12.2026 {%- endcomment -%}
 {%- else -%}
   {%- render 'tp-teppichboden-kampagne-kasten' -%}
 {%- endif -%}

@@ -1,0 +1,62 @@
+{
+  "id": "RAT-TB-025",
+  "handle": "teppich-kuerzen-und-zuschneiden",
+  "title": "Teppich kürzen oder zuschneiden: Was ist möglich?",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Abschluss & Leisten"
+  ],
+  "cluster": "teppichboden/planen-messen",
+  "parent": "ratgeber-teppichboden",
+  "intent": "problem",
+  "frage": "Kann man einen Teppich kürzen oder zuschneiden?",
+  "begriff": "teppich kürzen",
+  "nebenfragen": [
+    "Teppich kürzen lassen",
+    "Teppich auf Maß zuschneiden",
+    "Wie verhindere ich, dass die Kante ausfranst?",
+    "Kann ich einen gekettelten Teppich kürzen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppich-ketteln-ablauf",
+    "teppich-ketteln-kosten",
+    "teppich-nach-mass-bestellen-richtig-messen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Teppich ketteln lassen: Kettelservice auch für mitgebrachte Ware (Stand Dezember 2026)",
+      "url": "/pages/kettelteppich-nach-mass"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 6,
+    "naechste": "2027-06-02",
+    "grund": "Messung der Suchanfragen am 16.12. und 24.12.2026; Sortiment und Rollenbreiten können sich ändern"
+  },
+  "expert_input": [],
+  "excerpt": "Ob und wie sich ein Teppich kürzen lässt, hängt von Material und Kante ab. Was Sie vorab prüfen, warum die neue Schnittkante eingefasst werden sollte und wie Sie uns den Teppich schicken.",
+  "seo": {
+    "title": "Teppich kürzen und zuschneiden: Was geht, was nicht",
+    "description": "Teppich kürzen oder auf Maß zuschneiden: was vom Material abhängt, warum die Kante danach gekettelt werden sollte und wie Sie einen Teppich bei uns kürzen lassen."
+  },
+  "metafields": {
+    "kurzantwort": "Ob sich ein Teppich kürzen lässt, hängt vom Material und von der Kante ab. Die neue Schnittkante sollte danach eingefasst werden, sonst kann sie ausfransen. Für mitgebrachte Ware bieten wir den Kettelservice an: Schicken Sie uns über die Kontaktseite Material, Wunschmaß und ein Foto, wir melden uns mit einem Angebot.",
+    "art": "Problem",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster"
+    ],
+    "kollektion": "teppich-nach-mass",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

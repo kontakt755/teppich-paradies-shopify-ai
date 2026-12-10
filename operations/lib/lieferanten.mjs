@@ -29,8 +29,9 @@ import { ROUTE } from './route.mjs';
 import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { positionKey, filterGruppe } from './auftragsstatus.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
-import { KETTEL_PUFFER_CM, kettelZuschnitt, wirdGekettelt } from './kettelpuffer.mjs';
+import { KETTEL_PUFFER_CM, kettelZuschnitt, wirdGekettelt, volleBreiteZuschnitt, ohneRaummass, rolleAusPosition, OHNE_RAUMMASS_PUFFER_CM } from './kettelpuffer.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
+import { bestellmassAusZuschnitt } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 
 export { KETTEL_PUFFER_CM, kettelZuschnitt };
 
@@ -133,6 +134,10 @@ function pruefer(fehler, ort) {
       }
       return [...new Set(ok)];
     },
+    jaNein(roh, feld) {
+      if (roh === undefined || roh === null || roh === '') return null;
+      return roh === true || roh === false ? roh : melde(feld, 'muss true, false oder leer sein');
+    },
     objekt(roh, feld) {
       if (roh === undefined || roh === null) return {};
       if (!istObjekt(roh)) { melde(feld, 'muss ein Objekt sein'); return {}; }
@@ -152,6 +157,9 @@ function anschrift(roh, p, feld) {
   };
   return o.strasse && o.plz && o.ort ? o : null;
 }
+
+/** Text fuer eine Zeile der Mail und den Betreff: Zeilenumbrueche und Mehrfach-Leerzeichen werden ein Leerzeichen. */
+const einzeilig = s => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() || NICHT_HINTERLEGT : s);
 
 function pruefeLieferant(id, roh, fehler) {
   const p = pruefer(fehler, `lieferanten.${id}`);
@@ -176,6 +184,18 @@ function pruefeLieferant(id, roh, fehler) {
       kettelnMoeglich: w.kettelnMoeglich === true,
       // Grosshaendler mit oft utopischer UVP: die Warenmail bittet um Fakturasperre, bis der Aussendienst unsere Preise hinterlegt hat.
       fakturasperre: w.fakturasperre === true,
+      // Kettler-Weg mit Abholung (Inhaber 05.12.2026): Hat der Lieferant ein Lager in unserer Naehe, liefert er die
+      // Ware fuer unseren Kettler nicht mehr dorthin. Er stellt sie hier bereit, wir holen selbst ab und bringen
+      // sie zum Kettler - das spart Fracht und Mindermenge. Der Text steht so in der Bestellmail und im Betreff
+      // ("Niederlassung Musterstadt"). Leer: wie bisher Lieferung an die Anschrift des Kettlers.
+      kettlerAbholort: einzeilig(p.text(w.kettlerAbholort, 'ware.kettlerAbholort', 80)),
+      // Kollektionen ohne Raummass (Inhaber 06.12.2026): Teilstrings von Kollektion bzw. Grosshandelsname. Fuer den
+      // Kettler wird dort die volle Rollenbreite bestellt, die Laenge mit ohneRaummassPufferCm (Standard 3 cm;
+      // leer/null heisst Standard, nie 0).
+      ohneRaummass: Array.isArray(w.ohneRaummass) ? w.ohneRaummass.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 60)).slice(0, 30) : [],
+      ohneRaummassPufferCm: (typeof w.ohneRaummassPufferCm === 'number' || (typeof w.ohneRaummassPufferCm === 'string' && w.ohneRaummassPufferCm.trim() !== ''))
+        && Number.isFinite(Number(w.ohneRaummassPufferCm)) && Number(w.ohneRaummassPufferCm) >= 0 && Number(w.ohneRaummassPufferCm) <= 30
+        ? Number(w.ohneRaummassPufferCm) : OHNE_RAUMMASS_PUFFER_CM,
     },
     muster: {
       weg: p.auswahl(m.weg, 'muster.weg', BESTELLWEGE),
@@ -192,6 +212,14 @@ function pruefeLieferant(id, roh, fehler) {
     // die Bestellungen hingehen (Lieferantenbelege, docs/ai-dashboard/lib/lieferbelege.mjs).
     postfachDomains: p.domains(roh.postfachDomains, 'postfachDomains'),
     lieferzeitWerktage: p.werktage(roh.lieferzeitWerktage, 'lieferzeitWerktage'),
+    // Schickt der Lieferant seine Rechnung am Versandtag? true: eine sicher zugeordnete Rechnung zeigt an der
+    // Position "vermutlich versendet" (docs/ai-dashboard/lib/belegvermerke.mjs); false (Grosshaendler): die
+    // Rechnung ist reine Buchhaltung; leer: nicht geprueft, kein Hinweis. Je Lieferant einzeln vom Team
+    // bestaetigt (04.12.2026) - Erfahrung, kein Beleg; `npm run -s belege -- messung` misst nach.
+    rechnungAmVersandtag: p.jaNein(roh.rechnungAmVersandtag, 'rechnungAmVersandtag'),
+    // Zaehlt die Avisierung an den Kunden ("wird Ihnen angeliefert") als Versand? Nur true schaltet das stille
+    // Abhaken darueber ein (Benutzer 04.12.2026); leer oder false: Avisierung ist nur eine Ankuendigung.
+    avisIstVersand: p.jaNein(roh.avisIstVersand, 'avisIstVersand'),
     mindestmenge: p.text(roh.mindestmenge, 'mindestmenge', 500),
     hinweise: p.text(roh.hinweise, 'hinweise', 2000),
     mail: {
@@ -203,6 +231,11 @@ function pruefeLieferant(id, roh, fehler) {
     // (docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs). Freiwillig - ohne ihn gibt es den Text nur zum Kopieren.
     vertreter: { name: p.text(v.name, 'vertreter.name', 120), mail: p.mail(v.mail, 'vertreter.mail'), duzen: v.duzen === true },
   };
+  // Die Kostenrechnung nimmt mit kosten.abholungZumKettler schon Abholung an (operations/lib/bestellwarnung.mjs).
+  // Ohne Abholort bittet die Bestellmail aber weiter um Lieferung an den Kettler - das faellt hier auf.
+  if (istObjekt(roh.kosten) && roh.kosten.abholungZumKettler === true && !l.ware.kettlerAbholort) {
+    fehler.push(`lieferanten.${id}.ware.kettlerAbholort: fehlt, obwohl kosten.abholungZumKettler gesetzt ist – die Bestellmail bittet deshalb weiter um Lieferung an den Kettler`);
+  }
   l.fehlend = fehlendeAngaben(l);
   l.hinterlegt = istHinterlegt(l);
   l.name = l.anzeigename ?? anzeigeName(id);
@@ -277,6 +310,8 @@ function pruefeAbsender(roh, fehler) {
     mail: p.mail(roh.mail, 'mail'),
     lieferanschrift: anschrift(roh.lieferanschrift, p, 'lieferanschrift'),
     kettelservice: kettelservice(roh.kettelservice, p),
+    // Wer die Ware fuer den Kettler beim Lieferanten abholt (WhatsApp-Nachricht, operations/lib/kettel-nachrichten.mjs).
+    abholer: istObjekt(roh.abholer) ? { name: p.text(roh.abholer.name, 'abholer.name', 60), whatsapp: p.telefon(roh.abholer.whatsapp, 'abholer.whatsapp') } : null,
   };
 }
 
@@ -284,7 +319,10 @@ function pruefeAbsender(roh, fehler) {
 function kettelservice(roh, p) {
   const a = anschrift(roh, p, 'kettelservice');
   if (!a) return null;
-  return { ...a, telefon: p.telefon(istObjekt(roh) ? roh.telefon : null, 'kettelservice.telefon') };
+  return { ...a, telefon: p.telefon(istObjekt(roh) ? roh.telefon : null, 'kettelservice.telefon'),
+    // Ansprechpartner und Mobilnummer fuer den Kettelauftrag per WhatsApp (08.12.2026).
+    ansprechpartner: p.text(roh.ansprechpartner, 'kettelservice.ansprechpartner', 60),
+    whatsapp: p.telefon(roh.whatsapp, 'kettelservice.whatsapp') };
 }
 
 /**
@@ -347,15 +385,21 @@ function schlankePosition(pos, statusAlle, jetzt) {
     orderName: pos.orderName ?? null,
     orderDatum: pos.orderDatum ?? null,
     lineItemId: pos.lineItemId ?? null,
+    positionNr: Number.isInteger(pos.positionNr) && pos.positionNr > 0 ? pos.positionNr : null,
     titel: pos.titel ?? null,
     farbe: geklaert(pos.farbe),
     kunde: geklaert(pos.kunde),
     ausfuehrung: Array.isArray(pos.ausfuehrung) ? pos.ausfuehrung : [],
     ausRolleCm: pos.ausRolleCm ?? null,
+    // Rollenware/Teppichboden (Warengruppe rolle): Preise sind beim Lieferanten hinterlegt, keine Fakturasperre noetig.
+    rollenware: pos.rollenware === true,
     sku: geklaert(pos.sku),
     artikelnummer: geklaert(pos.grosshaendlerId),
     farbnummer,
     bezeichnung: geklaert(pos.istMuster ? pos.musterQuelle?.bezeichnung : pos.einkauf?.farbname),
+    // Name des Artikels beim Grosshaendler (einkauf.lieferant_produktname) - steht in jeder Warenbestellung (Inhaber 06.12.2026).
+    grosshandelsname: pos.istMuster ? null : geklaert(pos.einkauf?.lieferant_produktname),
+    kollektion: pos.istMuster ? null : geklaert(pos.einkauf?.lieferant_kollektion),
     menge: geklaert(pos.bestellmenge?.menge),
     einheit: geklaert(pos.bestellmenge?.einheit),
     mengeText: geklaert(pos.bestellmenge?.text),
@@ -545,8 +589,48 @@ function positionsZeilen(p, nr, { mitKunde = true, nachBezeichnung = false } = {
   // Massanfertigung: "1 Stueck nach Mass", Fertig- bzw. Zuschnittmass steht in der Zeile darunter.
   const massStueck = ausfuehrung.some(z => z.startsWith('Fertigmaß:') || z.startsWith('Zuschnittmaß:')) && p.einheit === 'stueck';
   const menge = massStueck ? `${p.menge} Stück nach Maß` : mailMenge(p.mengeText ?? `${p.menge} ${p.einheit}`);
-  const zeilen = [`${nr}. ${artikelKopf(p, { nachBezeichnung })}`, `   Menge: ${menge}`, ...ausfuehrung.map(z => `   ${z}`)];
+  const kopf = artikelKopf(p, { nachBezeichnung });
+  // Grosshandelsname immer dazu (Inhaber 06.12.2026), ausser er steht schon im Kopf.
+  const name = p.grosshandelsname && !kopf.includes(p.grosshandelsname) ? [`   Bezeichnung: ${p.grosshandelsname}`] : [];
+  const zeilen = [`${nr}. ${kopf}`, ...name, `   Menge: ${menge}`, ...ausfuehrung.map(z => `   ${z}`)];
   if (p.orderName) zeilen.push(`   Kommission: ${[p.orderName, mitKunde ? p.kunde : null].filter(Boolean).join(' · ')}`);
+  return zeilen;
+}
+
+/**
+ * Kopfzeile einer Warenposition: "Art.-Nr., Farbe N – Grosshandelsname" (Inhaber 07.12.2026: Mail kurz halten).
+ * Hersteller mit ware.nachBezeichnung: deren Bezeichnung statt der Artikelnummer. Farbnummer nie doppelt.
+ */
+function warenKopf(p, { nachBezeichnung = false } = {}) {
+  const mitBezeichnung = nachBezeichnung && !!p.bezeichnung;
+  const basis = mitBezeichnung ? p.bezeichnung : p.artikelnummer;
+  const schonDrin = mitBezeichnung ? p.bezeichnung.split(/[\s/]+/).includes(p.farbnummer) : p.farbnummer === p.artikelnummer;
+  const kopf = p.farbnummer && !schonDrin ? `${basis}, Farbe ${p.farbnummer}` : String(basis);
+  return p.grosshandelsname && !kopf.includes(p.grosshandelsname) ? `${kopf} – ${p.grosshandelsname}` : kopf;
+}
+
+const MASS_ZEILE = /^(Fertigmaß|Zuschnittmaß):/;
+
+/**
+ * Warenposition in vier Zeilen: Kopf, Menge (bei Massware mit Fertig-/Zuschnittmass und
+ * "nur zuschneiden, nicht ketteln"), Ausfuehrung (Einfassung ...), Kommission.
+ */
+function warenPositionsZeilen(p, nr, { mitKunde = true, nachBezeichnung = false, referenz = null } = {}) {
+  const ausfuehrung = p.ausfuehrung ?? [];
+  const massZeile = p.einheit === 'stueck' ? ausfuehrung.find(z => MASS_ZEILE.test(z)) : null;
+  let menge;
+  if (referenz) {
+    // Kettler-Weg (Benutzer 09.12.2026): Das Bestellmass steht als eigene, eindeutige Zeile vor der Referenz, damit der
+    // Lieferant nie im Kettelmass aus der Referenz schneidet oder meint, er solle ketteln.
+    const mass = massZeile ? `${p.menge} Stück ${massZeile.replace(/^[^:]+:\s*/, '')}` : mailMenge(p.mengeText ?? `${p.menge} ${p.einheit}`);
+    menge = `Bestellmaß: ${mass} – bitte so zuschneiden und berechnen${p.nurZuschneiden ? ', nicht ketteln' : ''}`;
+  } else {
+    menge = massZeile ? `${p.menge} Stück nach Maß, ${massZeile.replace(':', '')}` : mailMenge(p.mengeText ?? `${p.menge} ${p.einheit}`);
+    if (p.nurZuschneiden) menge += ', nur zuschneiden, nicht ketteln';
+  }
+  const zeilen = [`${nr}. ${warenKopf(p, { nachBezeichnung })}`, `   ${menge}`, ...ausfuehrung.filter(z => z !== massZeile).map(z => `   ${z}`)];
+  if (referenz) zeilen.push(`   Referenz aufs Etikett: ${referenz}`);
+  else if (p.orderName) zeilen.push(`   Kommission ${[p.orderName, mitKunde ? p.kunde : null].filter(Boolean).join(' · ')}`);
   return zeilen;
 }
 
@@ -605,10 +689,10 @@ function fertigeMail({ st, art, an, betreff, zeilen, aufgenommen, fehlt, extra =
 }
 
 // Inhaber 2026-11-13: beim Grosshandel steht sonst oft die UVP auf der Rechnung, solange der Aussendienst keine Preise hinterlegt hat.
-const FAKTURASPERRE_TEXT = Object.freeze({
-  sie: 'Bitte setzen Sie für diese Bestellung eine Fakturasperre und leiten Sie sie an Ihren Außendienstmitarbeiter weiter, damit er unsere Preise hinterlegt, bevor die Rechnung erstellt wird.',
-  du: 'Bitte setz für diese Bestellung eine Fakturasperre und leite sie an euren Außendienstmitarbeiter weiter, damit er unsere Preise hinterlegt, bevor die Rechnung erstellt wird.',
-});
+// Entfaellt bei reiner Rollenware/Teppichboden: dort sind die Preise beim Lieferanten hinterlegt (Inhaber 07.12.2026).
+const FAKTURASPERRE_TEXT = 'Bitte Fakturasperre setzen und an den Außendienst weiterleiten, damit er unsere Preise vor der Rechnung hinterlegt.';
+/** Inhaber 09.12.2026: gerollt wird immer auf die kurze Seite, das gibt die kuerzere Rolle. */
+export const KURZE_SEITE_TEXT = 'Bitte jedes Stück auf die kurze Seite rollen (z. B. 220 × 400 cm: Rolle 220 cm lang).';
 
 const ZIEL_JE_AUFTRAG = new Set([ROUTE.SUPPLIER_DIRECT, ROUTE.SUPPLIER_TO_SITE]);
 
@@ -726,8 +810,20 @@ export function bezugswegHinweis(positionen = [], adressen = new Map()) {
  * es kein Zuschnittmass, und passt das Zuschnittmass nicht mehr in die Rolle, aus der
  * zugeschnitten wird, faellt es nicht still auf das Fertigmass zurueck.
  */
-function kettelPufferGruende(p) {
+/** Zuschnitt fuer den Kettler: ohne Raummass volle Rollenbreite, sonst Fertigmass + Kettelpuffer. */
+export function zuschnittFuer(p, st) {
+  if (!wirdGekettelt(p.ausfuehrung)) return null;
+  if (ohneRaummass(p, st?.ware?.ohneRaummass)) return volleBreiteZuschnitt(p.ausfuehrung, rolleAusPosition(p), st.ware.ohneRaummassPufferCm);
+  return kettelZuschnitt(p.ausfuehrung);
+}
+
+function kettelPufferGruende(p, st = null) {
   if (!wirdGekettelt(p.ausfuehrung)) return [];
+  if (ohneRaummass(p, st?.ware?.ohneRaummass)) {
+    const v = zuschnittFuer(p, st);
+    if (!v) return ['Kein lesbares Fertigmaß (Breite × Länge in cm) – Zuschnitt in voller Rollenbreite von Hand klären'];
+    return v.fehler ? [`Kollektion ohne Raummaß: ${v.fehler} – vor der Bestellung klären`] : [];
+  }
   const z = kettelZuschnitt(p.ausfuehrung);
   if (!z) return [`Kein lesbares Fertigmaß (Breite × Länge in cm) – Zuschnitt mit +${KETTEL_PUFFER_CM} cm Kettelpuffer von Hand klären`];
   const rolle = Number(p.ausRolleCm);
@@ -744,15 +840,67 @@ function kettelPufferGruende(p) {
  * mehr Flaeche als noetig (Inhaber 2026-10-20). Der Lieferant sieht nur das Zuschnittmass, damit
  * er nicht versehentlich im Fertigmass schneidet. Ketteln macht der Kettler - auf das Fertigmass.
  */
-function fuerKettler(p) {
+function fuerKettler(p, st = null) {
   const ausfuehrung = p.ausfuehrung ?? [];
   if (!ausfuehrung.some(istEinfassung)) return p;
   const ohne = ausfuehrung.filter(x => !istEinfassung(x));
-  const z = wirdGekettelt(ausfuehrung) ? kettelZuschnitt(ausfuehrung) : null;
+  const z = zuschnittFuer(p, st);
+  if (z?.volleBreite) {
+    // Kein Raummass: der Lieferant schneidet nur ein Stueck in voller Breite ab - bestellt wird in Laufmetern.
+    const zeilen = ohne.filter(x => !x.startsWith('Fertigmaß:'));
+    return {
+      ...p, einheit: 'lfm', menge: z.lfm,
+      mengeText: `${Math.max(1, Number(p.menge) || 1)} Stück, ${formatDe(z.lfm)} lfm volle Rollenbreite (${z.rolleCm} × ${z.laengeCm} cm)${Number(p.menge) > 1 ? ' je Stück' : ''}`,
+      ausfuehrung: zeilen, nurZuschneiden: true,
+    };
+  }
   // Nicht gekettelt (Raummass, Matte, Band ...): wie bisher im Fertigmass, ohne Puffer.
-  if (!z) return { ...p, ausfuehrung: [...ohne, 'Ohne Einfassung – bitte im Fertigmaß zuschneiden, nicht ketteln (Ketteln macht unser Kettelservice)'] };
+  if (!z) return { ...p, ausfuehrung: ohne, nurZuschneiden: true };
   const zeilen = ohne.map(x => (x.startsWith('Fertigmaß:') ? `Zuschnittmaß: ${z.zuschnitt}${z.form ? ` (${z.form})` : ''}` : x));
-  return { ...p, ausfuehrung: [...zeilen, 'Ohne Einfassung – bitte genau im Zuschnittmaß zuschneiden, nicht ketteln (Ketteln macht unser Kettelservice)'] };
+  return { ...p, ausfuehrung: zeilen, nurZuschneiden: true };
+}
+
+/** Hinweis ueber den Positionen, sobald eine Referenz ein Kettelmass traegt (Benutzer 09.12.2026). */
+export const INFO_KETTLER_HINWEIS = 'Hinweis: „Info Kettler“ in der Referenz ist das Fertigmaß für unseren Kettler, nur zur Kennzeichnung – bitte nicht ketteln. '
+  + 'Geschnitten und berechnet wird nur das Bestellmaß. Alle Maße in cm.';
+
+const ohneCm = t => String(t).replace(/\s*cm$/u, '').replace(/^Ø\s*/u, '').replace(/\s*×\s*/u, 'x');
+
+/**
+ * Referenz fuer das Etikett auf dem Kettler-Weg (Benutzer 09.12.2026): Kommission und Positionsnummer der
+ * Shopify-Bestellung ("#1292-1"), getrennt davon das Kettelmass fuer unseren Kettler ("Info Kettler 200x300").
+ * Das Kettelmass ist immer das Fertigmass aus zuschnittFuer() - nie das Zuschnitt-/Bestellmass.
+ * Rund: "Info Kettler 200 rund", Oval: "Info Kettler 200x300 oval". Ohne lesbares Fertigmass nur die Nummer.
+ */
+export function etikettReferenz(p, z) {
+  if (!p?.orderName) return null;
+  const nummer = p.positionNr ? `${p.orderName}-${p.positionNr}` : p.orderName;
+  if (!z || z.fehler || !z.fertig) return nummer;
+  const rund = String(z.fertig).startsWith('Ø');
+  const form = String(z.form ?? '').toLowerCase();
+  const zusatz = rund ? ' rund' : form && form !== 'rechteck' ? ` ${form}` : '';
+  return `${nummer} Info Kettler ${ohneCm(z.fertig)}${zusatz}`;
+}
+
+/**
+ * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927): dieselbe Rechnung wie die Bestellmail
+ * (zuschnittFuer, etikettReferenz). Nimmt die schlanke Position der Mail oder die Position aus dem Bestellmodell.
+ * null, wenn nicht gekettelt oder kein lesbares Mass - dann bleibt die Pruefung "ungeprueft".
+ * @param {object} p
+ * @param {object} st   Stammdaten des Lieferanten (stammdatenFuer)
+ * @param {{einzige?: boolean}} [o]  einzige Kettel-Position dieser Bestellung beim Lieferanten (Masse ohne Referenz eindeutig)
+ */
+export function kettlerBestellmass(p, st, { einzige = false } = {}) {
+  const wert = v => (geklaert(v) === null ? null : v);
+  const q = {
+    ...p,
+    kollektion: p?.kollektion ?? wert(p?.einkauf?.lieferant_kollektion),
+    grosshandelsname: p?.grosshandelsname ?? wert(p?.einkauf?.lieferant_produktname),
+  };
+  const z = zuschnittFuer(q, st);
+  const stueck = Number(q.menge ?? q.bestellmenge?.menge) || 1;
+  const bm = bestellmassAusZuschnitt(z, { referenz: etikettReferenz(q, z), stueck });
+  return bm ? { ...bm, ...(einzige ? { einzige: true } : {}) } : null;
 }
 
 /** Der Lieferant kettelt selbst: das steht ausdruecklich in der Mail, damit nichts ungekettelt kommt. */
@@ -777,6 +925,9 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   const lieferung = WARE_LIEFERUNG.includes(ziel) ? ziel : (st.ware.lieferung ?? 'kunde');
   const anKunden = !direkt && lieferung === 'kunde';
   const anKettler = !direkt && lieferung === 'kettler';
+  // Kettler-Weg mit Abholung (ware.kettlerAbholort): Der Lieferant liefert nicht zum Kettler, er stellt die Ware
+  // bei sich bereit. Wir holen ab und bringen sie selbst hin - alles Weitere am Kettler-Weg bleibt.
+  const abholort = anKettler ? st.ware.kettlerAbholort ?? null : null;
   const zielAdresse = direkt ? adressen.get(gruppe.positionen?.[0]?.orderId) : anKettler ? kettler : absender?.lieferanschrift;
   const aufgenommen = [];
   const fehlt = [];
@@ -788,25 +939,32 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     if (direkt && !adresseOk(zielAdresse)) gruende.push('Lieferanschrift des Kunden fehlt');
     if (anKunden && !adresseOk(adressen.get(p.orderId))) gruende.push('Lieferanschrift des Kunden fehlt');
     if (anKettler && !adresseOk(kettler)) gruende.push('Anschrift unseres Kettelservice fehlt (Stammdaten absender.kettelservice)');
-    if (anKettler) gruende.push(...kettelPufferGruende(p));
+    if (anKettler) gruende.push(...kettelPufferGruende(p, st));
     if (gruende.length) fehlt.push(fehltEintrag(p, gruende)); else aufgenommen.push(p);
   }
   // Fuer den Dialog: Fertig- und Zuschnittmass je Teppich nebeneinander, direkt vor dem Senden.
   const kettelPuffer = anKettler
-    ? aufgenommen.map(p => ({ p, z: wirdGekettelt(p.ausfuehrung) ? kettelZuschnitt(p.ausfuehrung) : null })).filter(x => x.z)
+    ? aufgenommen.map(p => ({ p, z: zuschnittFuer(p, st) })).filter(x => x.z && !x.z.fehler)
       .map(({ p, z }) => ({ orderName: p.orderName, lineItemId: p.lineItemId, titel: p.titel, fertigmass: z.fertig, zuschnittmass: z.zuschnitt,
+        volleBreite: !!z.volleBreite, pufferCm: z.volleBreite ? z.pufferCm : KETTEL_PUFFER_CM,
         // Ohne bekannte Rollenbreite kann der Server nicht pruefen, ob das Zuschnittmass passt.
-        rolleUnbekannt: !(Number(p.ausRolleCm) > 0) }))
+        rolleUnbekannt: !z.volleBreite && !(Number(p.ausRolleCm) > 0) }))
     : [];
   const { anrede, gruss } = rahmen({ st, absender, anredeStandard: 'Sehr geehrte Damen und Herren,' });
-  const du = st.mail.duzen;
-  // Die Kommission (#Shop-Bestellnummer) in der AB macht die automatische Zuordnung moeglich (lib/lieferbelege.mjs).
-  const bestaetigen = du ? 'Bitte bestätige uns den Auftrag mit dem voraussichtlichen Liefertermin und gib dabei unsere Kommission an.' : 'Bitte bestätigen Sie uns den Auftrag mit dem voraussichtlichen Liefertermin und geben Sie dabei unsere Kommission an.';
-  const einleitung = anKunden ? 'wir bestellen folgende Ware – bitte direkt an unsere Kunden liefern:'
-    : anKettler ? 'wir bestellen folgende Ware – bitte an unseren Kettelservice liefern (Anschrift unten):'
-      : 'wir bestellen folgende Ware:';
-  const zeilen = [anrede, '', einleitung, ''];
-  if (st.kundennummer) zeilen.push(`Unsere Kundennummer: ${st.kundennummer}`, '');
+  // Kurzfassung (Inhaber 07.12.2026): Einleitungszeile mit Ziel und Kundennummer, je Position vier Zeilen, ein Schlusssatz.
+  // Infinitiv statt Sie/Du-Form, damit der Text fuer beide Anreden gilt. Die Kommission in der AB macht die automatische
+  // Zuordnung moeglich (lib/lieferbelege.mjs) und steht deshalb immer im Schlusssatz; bei Abholung zaehlt statt des
+  // Liefertags, ab wann die Ware bereitliegt ("abholbereit" liest die Belegablage).
+  const kundennr = st.kundennummer ? ` Kd.-Nr. ${st.kundennummer}.` : '';
+  const einleitung = direkt ? `bitte direkt ${gruppe.route === ROUTE.SUPPLIER_TO_SITE ? 'an die Baustelle' : 'an unseren Kunden'} liefern (Anschrift unten).`
+    : anKunden ? 'bitte direkt an unsere Kunden liefern (Anschrift je Kommission unten).'
+      : abholort ? `bitte zur Abholung bereitlegen (${abholort}), nicht liefern.`
+        : anKettler ? 'bitte an unseren Kettelservice liefern (Anschrift unten).'
+          : adresseOk(zielAdresse) ? 'bitte an unsere Lieferanschrift (unten) liefern.' : 'bitte an unsere bekannte Geschäftsadresse liefern.';
+  const bestaetigen = abholort ? 'Bitte die Referenz je Stück vollständig aufs Etikett schreiben; Bestätigung mit Referenz und Tag, ab dem die Ware abholbereit ist.'
+    : anKettler ? 'Bitte die Referenz je Stück vollständig aufs Etikett schreiben; Bestätigung mit Liefertermin und Referenz.'
+      : 'Bitte mit Liefertermin und unserer Kommission bestätigen.';
+  const zeilen = [anrede, '', `${einleitung}${kundennr}`, ''];
   const nachBezeichnung = st.ware.nachBezeichnung;
   if (anKunden) {
     // Je Kommission ein Block: Anschrift (mit Telefon fuer die Spedition), darunter die Positionen.
@@ -815,32 +973,37 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     let nr = 0;
     for (const [orderId, liste] of jeAuftrag) {
       zeilen.push(`Kommission ${liste[0].orderName} – Lieferanschrift:`, ...adressZeilen(adressen.get(orderId), { telefon: true }).map(z => `   ${z}`), '');
-      for (const p of liste) { nr += 1; zeilen.push(...positionsZeilen(fuerLieferantKettelt(p, kettelwege), nr, { mitKunde: false, nachBezeichnung }), ''); }
+      for (const p of liste) { nr += 1; zeilen.push(...warenPositionsZeilen(fuerLieferantKettelt(p, kettelwege), nr, { mitKunde: false, nachBezeichnung }), ''); }
     }
   } else if (anKettler) {
     // Ketteln macht der Kettelservice - der Lieferant schneidet nur zu. Kundennamen gehen
     // nicht mit: der Kettler ordnet ueber die Kommission zu.
-    aufgenommen.forEach((p, i) => zeilen.push(...positionsZeilen(fuerKettler(p), i + 1, { mitKunde: false, nachBezeichnung }), ''));
+    // Referenz je Position mit Kettelmass fuer den Kettler (Benutzer 09.12.2026); vorher aus der Originalposition rechnen,
+    // fuerKettler() ersetzt das Fertigmass durch das Zuschnittmass.
+    const refs = aufgenommen.map(p => etikettReferenz(p, zuschnittFuer(p, st)));
+    if (refs.some(r => r?.includes('Info Kettler'))) zeilen.push(INFO_KETTLER_HINWEIS, '');
+    aufgenommen.forEach((p, i) => zeilen.push(...warenPositionsZeilen(fuerKettler(p, st), i + 1, { mitKunde: false, nachBezeichnung, referenz: refs[i] }), ''));
   } else {
-    aufgenommen.forEach((p, i) => zeilen.push(...positionsZeilen(fuerLieferantKettelt(p, kettelwege), i + 1, { nachBezeichnung }), ''));
+    aufgenommen.forEach((p, i) => zeilen.push(...warenPositionsZeilen(fuerLieferantKettelt(p, kettelwege), i + 1, { nachBezeichnung }), ''));
   }
+  // Anschrift bleibt vollstaendig (Spedition braucht sie samt Telefon); abholort steht schon in der Einleitung -
+  // keine Anschrift des Kettlers, sonst liefert der Lieferant doch dorthin und berechnet Fracht.
   if (direkt) {
-    zeilen.push(gruppe.route === ROUTE.SUPPLIER_TO_SITE ? (du ? 'Bitte liefere direkt an die Baustelle:' : 'Bitte liefern Sie direkt an die Baustelle:') : (du ? 'Bitte liefere direkt an unseren Kunden:' : 'Bitte liefern Sie direkt an unseren Kunden:'));
-    if (adresseOk(zielAdresse)) zeilen.push(...adressZeilen(zielAdresse, { telefon: true }));
+    if (adresseOk(zielAdresse)) zeilen.push(gruppe.route === ROUTE.SUPPLIER_TO_SITE ? 'Lieferung direkt an die Baustelle:' : 'Lieferung direkt an unseren Kunden:', ...adressZeilen(zielAdresse, { telefon: true }), '');
   } else if (anKunden) {
-    zeilen.push('Bitte vor der Anlieferung beim Kunden telefonisch avisieren.');
-  } else if (anKettler) {
-    zeilen.push(du ? 'Bitte liefere an unseren Kettelservice:' : 'Bitte liefern Sie an unseren Kettelservice:');
-    if (adresseOk(kettler)) zeilen.push(...adressZeilen(kettler, { telefon: true }));
-    zeilen.push('', 'Bitte die Kommission gut lesbar auf jedem Stück vermerken.');
-  } else if (adresseOk(zielAdresse)) {
-    zeilen.push('Lieferanschrift:', ...adressZeilen(zielAdresse));
-  } else {
-    zeilen.push('Lieferung bitte an unsere bekannte Geschäftsadresse.');
+    zeilen.push('Bitte vor der Anlieferung telefonisch avisieren.', '');
+  } else if (anKettler && !abholort) {
+    if (adresseOk(kettler)) zeilen.push('Lieferung an unseren Kettelservice:', ...adressZeilen(kettler, { telefon: true }), '');
+  } else if (!abholort && adresseOk(zielAdresse)) {
+    zeilen.push('Lieferanschrift:', ...adressZeilen(zielAdresse), '');
   }
-  if (st.ware.fakturasperre) zeilen.push('', FAKTURASPERRE_TEXT[du ? 'du' : 'sie']);
-  zeilen.push('', bestaetigen, '', gruss);
-  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
+  // Fakturasperre nur bei anderer Ware als Rollenware: bei Teppichboeden sind die Preise beim Lieferanten hinterlegt (Inhaber 07.12.2026).
+  const fakturasperre = Boolean(st.ware.fakturasperre) && !(aufgenommen.length > 0 && aufgenommen.every(p => p.rollenware));
+  if (fakturasperre) zeilen.push(FAKTURASPERRE_TEXT);
+  // Inhaber 09.12.2026: Rollenware immer auf die kurze Seite rollen - bei Lieferung an Kunden, an uns und zum Kettler.
+  if (aufgenommen.some(p => p.rollenware)) zeilen.push(KURZE_SEITE_TEXT);
+  zeilen.push(bestaetigen, '', gruss);
+  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
   // Vorschlag fuer den Dialog: welche offenen Positionen sich fuer den Kettler anbieten.
   const kettlerVorschlag = !ZIEL_JE_AUFTRAG.has(gruppe.route) && adresseOk(kettler)
     ? offen.map(p => ({ p, grund: kettlerGrund(p, adressen.get(p.orderId)) })).filter(x => x.grund)
@@ -865,7 +1028,15 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       kettelwegGewaehlt,
       kettelnBeimLieferanten: !anKettler && aufgenommen.some(p => kettelwege[p.lineItemId] === 'lieferant' && wirdGekettelt(p.ausfuehrung)),
       kettelPuffer,
-      fakturasperre: st.ware.fakturasperre,
+      // Bestellmass je Position fuer den Vermerk "bestellt" (Pruefung von AB und Lieferschein, Issue #2927).
+      bestellmasse: anKettler ? (() => {
+        const kettel = aufgenommen.filter(p => wirdGekettelt(p.ausfuehrung));
+        return Object.fromEntries(kettel.map(p => [p.lineItemId, kettlerBestellmass(p, st, { einzige: kettel.filter(x => x.orderId === p.orderId).length === 1 })]).filter(([id, bm]) => id && bm));
+      })() : {},
+      // Kettler-Weg mit Abholung: Ort, an dem wir die Ware beim Lieferanten holen (sonst null = er liefert zum Kettler).
+      abholort,
+      // Nur wenn die Bitte in dieser Mail steht (bei reiner Rollenware entfaellt sie).
+      fakturasperre,
       // Zum Kettler oder auf die Baustelle ist der Weg schon entschieden.
       bezugsweg: anKettler || gruppe.route === ROUTE.SUPPLIER_TO_SITE ? { nah: [], weit: [] } : bezugswegHinweis(offen, adressen),
       bereitsBestellt: alle.length - offen.length - ausLager.length,

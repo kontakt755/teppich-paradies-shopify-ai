@@ -11,6 +11,9 @@
   WebP umgewandelt (700 und 1400 px breit, weisser Hintergrund).
   Aufruf: {% render 'tp-gewaehrleistung' %}
   Optional: kompakt: true (Footer, ohne Rahmen).
+  Darstellung (Shop Next Level, Paket 7): zugeklappt eine ruhige Linkzeile
+  ohne Kasten, aufgeklappt mit Rahmen um die Mitteilung. Wortlaut, Grafik und
+  Linkziel sind unveraendert.
 {%- endcomment -%}
 <details class="tp-gewaehrleistung{% if kompakt %} tp-gewaehrleistung--kompakt{% endif %}">
   <summary class="tp-gewaehrleistung__ausloeser">Ihre gesetzlichen Gewährleistungsrechte</summary>
@@ -35,11 +38,14 @@
 
 {% stylesheet %}
   .tp-gewaehrleistung {
-    margin-block: 16px 0;
-    border: 1px solid rgb(var(--color-foreground-rgb, 0 0 0) / 0.15);
-    border-radius: 8px;
-    padding: 12px 16px;
+    margin-block: 8px 0;
     font-size: var(--tp-fs-sm);
+  }
+
+  .tp-gewaehrleistung[open]:not(.tp-gewaehrleistung--kompakt) {
+    border: 1px solid var(--tp-linie-2, #d5cec4);
+    border-radius: var(--tp-r-karte, 10px);
+    padding: 4px 16px 12px;
   }
 
   .tp-gewaehrleistung--kompakt {
@@ -50,11 +56,22 @@
   }
 
   .tp-gewaehrleistung__ausloeser {
+    position: relative;
     cursor: pointer;
-    font-weight: 500;
+    padding-block: 8px;
+    font-weight: 400;
     color: var(--tp-ink, currentColor);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  /* Sichtbar 38 px, Trefferflaeche 44 px (nur Tippflaeche, Layout unveraendert).
+     Nur nach oben verlaengert: Der folgende Block im Kaufbereich ist positioniert
+     und spaeter im DOM, er ueberdeckt eine untere Verlaengerung. */
+  .tp-gewaehrleistung__ausloeser::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0 0;
   }
 
   .tp-gewaehrleistung__inhalt {

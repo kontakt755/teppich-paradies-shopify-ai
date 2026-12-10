@@ -66,7 +66,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -92,22 +93,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -116,9 +111,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
@@ -133,7 +127,7 @@
         "layout_type": "grid",
         "carousel_on_mobile": false,
         "columns": 4,
-        "mobile_columns": "2",
+        "mobile_columns": "1",
         "mobile_card_size": "44cqw",
         "section_width": "page-width",
         "color_scheme": "scheme-1",
@@ -200,7 +194,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -226,22 +221,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -250,9 +239,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
@@ -268,14 +256,15 @@
         "layout_type": "grid",
         "carousel_on_mobile": false,
         "columns": 4,
-        "mobile_columns": "2",
+        "mobile_columns": "1",
         "mobile_card_size": "44cqw",
         "section_width": "page-width",
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_weich": {
       "type": "tp-zubehoer-produkte",
@@ -333,7 +322,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -359,22 +349,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -383,9 +367,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
@@ -401,14 +384,15 @@
         "layout_type": "grid",
         "carousel_on_mobile": false,
         "columns": 4,
-        "mobile_columns": "2",
+        "mobile_columns": "1",
         "mobile_card_size": "44cqw",
         "section_width": "page-width",
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_robust": {
       "type": "tp-zubehoer-produkte",
@@ -466,7 +450,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -492,22 +477,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -516,9 +495,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
@@ -534,14 +512,15 @@
         "layout_type": "grid",
         "carousel_on_mobile": false,
         "columns": 4,
-        "mobile_columns": "2",
+        "mobile_columns": "1",
         "mobile_card_size": "44cqw",
         "section_width": "page-width",
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_natur": {
       "type": "tp-zubehoer-produkte",
@@ -599,7 +578,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -625,22 +605,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -649,9 +623,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
@@ -667,14 +640,15 @@
         "layout_type": "grid",
         "carousel_on_mobile": false,
         "columns": 4,
-        "mobile_columns": "2",
+        "mobile_columns": "1",
         "mobile_card_size": "44cqw",
         "section_width": "page-width",
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_design": {
       "type": "tp-zubehoer-produkte",
@@ -732,7 +706,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -758,22 +733,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -782,9 +751,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
@@ -800,14 +768,15 @@
         "layout_type": "grid",
         "carousel_on_mobile": false,
         "columns": 4,
-        "mobile_columns": "2",
+        "mobile_columns": "1",
         "mobile_card_size": "44cqw",
         "section_width": "page-width",
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     },
     "tp_gruppe_rest": {
       "type": "tp-zubehoer-produkte",
@@ -865,7 +834,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -891,22 +861,16 @@
               },
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -915,9 +879,8 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
@@ -933,14 +896,15 @@
         "layout_type": "grid",
         "carousel_on_mobile": false,
         "columns": 4,
-        "mobile_columns": "2",
+        "mobile_columns": "1",
         "mobile_card_size": "44cqw",
         "section_width": "page-width",
         "color_scheme": "scheme-1",
         "padding-block-start": 24,
         "padding-block-end": 24,
         "karten_sofort": 0
-      }
+      },
+      "disabled": true
     }
   },
   "order": [

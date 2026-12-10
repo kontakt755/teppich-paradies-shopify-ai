@@ -690,3 +690,13 @@ test('Gutschrift, die eine spaetere Zahlung im Zweck nennt, ist verrechnet (auch
   const { zeilen } = auswaehlen({ belege, konfig, buchungen, heute: '2026-11-20' });
   assert.deepEqual(zeilen.map(z => [z.nummer, z.status]), [['105190', 'erledigt'], ['208860', 'erledigt'], ['300001', 'gutschrift'], ['300002', 'gutschrift']]);
 });
+
+test('Freigabe: weicht die Auswahl vom Entwurf ab, entsteht keine Datei und nichts wird vorgemerkt', () => {
+  const privat = privatOrdner();
+  const e = sammelLauf({ privat, schreiben: true, jetzt: HEUTE, nurWenn: ['anderer|1|100'] });
+  assert.equal(e.abweichung, true);
+  assert.equal(e.datei, null);
+  assert.equal(fs.existsSync(path.join(privat, 'zahlungen', 'vorgemerkt.json')), false);
+  assert.equal(e.zeilen.filter(z => z.status === 'zahlen').length, 3, 'Zeilen fuer Entwurf und Druckliste');
+  assert.equal(JSON.stringify(e).includes('Muster'), false, 'Ausgabe ohne Namen');
+});

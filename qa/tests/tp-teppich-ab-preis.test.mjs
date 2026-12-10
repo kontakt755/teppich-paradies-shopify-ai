@@ -29,6 +29,8 @@ const engine = new Liquid({ templates: {
   'tp-aktion-aktiv': ohneDoc('snippets/tp-aktion-aktiv.liquid'),
   'tp-rabatt-sichtbar': ohneDoc('snippets/tp-rabatt-sichtbar.liquid'),
   'tp-aktion-laufend': ohneDoc('snippets/tp-aktion-laufend.liquid'),
+  'tp-aktion-service': ohneDoc('snippets/tp-aktion-service.liquid'),
+  'tp-aktion-service-satz': ohneDoc('snippets/tp-aktion-service-satz.liquid'),
   'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid'),
   'tp-restrolle-freigegeben': ohneDoc('snippets/tp-restrolle-freigegeben.liquid'),
   'tp-mass-lieferzeit': ohneDoc('snippets/tp-mass-lieferzeit.liquid'),
@@ -357,7 +359,7 @@ test('Kopf der Produktseite: Preis je m2 der gewaehlten Farbe, Hinweis auf den K
   p.metafields.service.lieferzeit = { value: 'ca. 2–3 Wochen (Fertigung beim Hersteller)' };
   const html = await render(p, kettelOk, { price: 271 }, true);
   assert.equal(m2Cent(html), 27100);
-  assert.match(html, /inkl\. Einfassung rundum · Endpreis nach Ihrem Maß im Konfigurator/);
+  assert.match(html, /inkl\. Einfassung rundum<\/span> · Endpreis nach Ihrem Maß im Konfigurator/);
   assert.match(html, /Lieferzeit ca\. 2–3 Wochen \(Fertigung beim Hersteller\)/);
   assert.doesNotMatch(html, /tp-ab-preis__qualitaet/);
 });
@@ -379,20 +381,20 @@ test('Kopf mit ab-Preis: Lieferzeit aus service.lieferzeit unter dem Preis, nur 
 });
 
 // Rundgang 06.11.2026 (NM-03): Wunschmass vom Hersteller ohne Metafeld zeigt im Kopf
-// denselben Wert wie Preiskasten und Vorlage ("ca. 14 Tage"). Andere Vorlagen ohne
+// denselben Wert wie Preiskasten und Vorlage ("10–14 Werktage", Inhaber 09.12.2026). Andere Vorlagen ohne
 // Metafeld bleiben ohne Lieferzeit, ein Metafeld geht vor.
-test('Kopf, Vorlage wunschmass-fertig ohne Metafeld: Lieferzeit ca. 14 Tage, einmal', async () => {
+test('Kopf, Vorlage wunschmass-fertig ohne Metafeld: Lieferzeit 10–14 Werktage, einmal', async () => {
   const pauschale = { 'wunschmass-pauschale': { selected_or_first_available_variant: { available: true, price: 1499 } } };
   const p = produkt({ einheitCent: 96, art: 'Fertig' });
   p.template_suffix = 'wunschmass-fertig';
   const html = await render(p, pauschale, { price: 96 }, true);
   assert.notEqual(abCent(html), null, 'ab-Preis bleibt');
-  assert.equal((html.match(/Lieferzeit ca\. 14 Tage/g) || []).length, 1, html);
+  assert.equal((html.match(/Lieferzeit 10–14 Werktage/g) || []).length, 1, html);
   assert.doesNotMatch(await render(p, pauschale), /Lieferzeit/, 'Karte ohne Lieferzeit');
   p.metafields.service.lieferzeit = { value: 'ca. 3 Wochen' };
   const metafeld = await render(p, pauschale, { price: 96 }, true);
   assert.match(metafeld, /Lieferzeit ca\. 3 Wochen/);
-  assert.doesNotMatch(metafeld, /14 Tage/);
+  assert.doesNotMatch(metafeld, /14 Werktage/);
   const andere = produkt({ einheitCent: 96, art: 'Fertig' });
   andere.template_suffix = 'matte-nach-mass';
   assert.doesNotMatch(await render(andere, pauschale, { price: 96 }, true), /Lieferzeit/);
@@ -422,4 +424,59 @@ test('Wunschmass vom Hersteller (Art Fertig) bleibt beim ab-Preis', async () => 
   const pauschale = { 'wunschmass-pauschale': { selected_or_first_available_variant: { available: true, price: 1499 } } };
   const html = await render(produkt({ einheitCent: 92, art: 'Fertig' }), pauschale);
   assert.equal(m2Cent(html), null);
+});
+
+// Zentrale Aktion (Inhaber 2026-12-04): Preis schon nach Abzug, voller Preis als Streichpreis -
+// derselbe Abzug wie TPMass.aktionAbzugCent (= Shopify im Warenkorb).
+test('Zentrale Aktion: ab-Preis nach Abzug, voller Preis gestrichen', async () => {
+  const kollektion = { id: 7 };
+  const aktion = (felder = {}) => ({
+    aktiv: { value: true }, start: { value: '2000-01-01' }, ende: { value: '2999-12-14' },
+    prozent: { value: 15 }, kollektion: { value: kollektion }, abrechnung_promille: { value: 191 }, ...felder,
+  });
+  const html = async (p, aktionen, alle = kettelOk) => engine.parseAndRender(source, { product: p, all_products: alle, variant: null, kopf: false },
+    { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } });
+  const cent = (h, attr) => Number((h.match(new RegExp(attr + '="(\\d+)"')) || [])[1]);
+  const p = { ...produkt({ einheitCent: 50 }), collections: [kollektion] };
+  const r = M.rechnung({ form: 'rechteck', w: W, l: L, preisCent: 50, mindestCent: 9900, kettelCent: 19 });
+  assert.equal(r.summeCent, 14740);
+
+  const ohne = await html(p, [aktion()]);
+  const abzug = M.aktionAbzugCent({ menge: r.menge, preisCent: 50, kanteEinheiten: r.kanteEinheiten, kettelCent: 19, promille: 191 });
+  assert.equal(cent(ohne, 'data-tp-ab-cent'), 14740 - abzug);
+  assert.equal(cent(ohne, 'data-tp-ab-alt-cent'), 14740);
+
+  const mit = await html(p, [aktion({ service_rabattiert: { value: true } })]);
+  const abzugMit = M.aktionAbzugCent({ menge: r.menge, preisCent: 50, kanteEinheiten: r.kanteEinheiten, kettelCent: 19, promille: 191, service: true });
+  assert.equal(cent(mit, 'data-tp-ab-cent'), 14740 - abzugMit);
+  assert.ok(abzugMit / 14740 >= 0.15, 'mit Service kommen mindestens 15 % auf den ganzen Teppich an');
+
+  // Ohne Abrechnungssatz zaehlt der beworbene Satz; ausserhalb der Aktion bleibt alles wie bisher.
+  const nur15 = await html(p, [aktion({ abrechnung_promille: { value: null } })]);
+  assert.equal(cent(nur15, 'data-tp-ab-cent'), 14740 - r.menge * 7);
+  // Stehen gebliebener Vergleichspreis ohne sichtbare Einzelaktion (z. B. UVP): der
+  // Aktionsabzug gilt trotzdem - wie im Konfigurator (Codex-Review PR 2590).
+  const mitUvp = produkt({ einheitCent: 50 });
+  mitUvp.variants[0].compare_at_price = 60;
+  const uvp = await html({ ...mitUvp, collections: [kollektion], tags: [] }, [aktion()]);
+  assert.equal(cent(uvp, 'data-tp-ab-cent'), 14740 - abzug);
+  assert.equal(cent(uvp, 'data-tp-ab-alt-cent'), 14740);
+  const draussen = await html({ ...p, collections: [] }, [aktion()]);
+  assert.equal(cent(draussen, 'data-tp-ab-cent'), 14740);
+  assert.doesNotMatch(draussen, /data-tp-ab-alt-cent/);
+});
+
+// Codex-Review PR 2590, Runde 2: Kostet der Rollenzuschnitt eine Einheit, steht sie in der
+// Zuschnittzeile ausserhalb der Aktion - der Abzug gilt fuer eine Einheit weniger.
+test('Zentrale Aktion mit kostenpflichtigem Rollenzuschnitt: eine Einheit weniger rabattiert', async () => {
+  const kollektion = { id: 7 };
+  const aktionen = [{ aktiv: { value: true }, start: { value: '2000-01-01' }, ende: { value: '2999-12-14' },
+    prozent: { value: 15 }, kollektion: { value: kollektion }, abrechnung_promille: { value: 191 } }];
+  const p = { ...produkt({ einheitCent: 57 }), collections: [kollektion] };
+  p.metafields.custom.zuschnitt_von_rolle = { value: { variants: [{ price: 57 }] } };
+  const h = await engine.parseAndRender(source, { product: p, all_products: kettelOk, variant: null, kopf: false },
+    { globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } });
+  const voll = 120 * 57 + 460 * 19;
+  assert.match(h, new RegExp(`data-tp-ab-cent="${voll - 119 * 10}"`));
+  assert.match(h, new RegExp(`data-tp-ab-alt-cent="${voll}"`));
 });

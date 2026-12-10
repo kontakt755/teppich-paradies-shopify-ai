@@ -47,6 +47,15 @@
     text-underline-offset: 4px;
   }
 
+  /* Kategorie-Karussell: "... ansehen" als umrandete Schaltflaeche ueber die
+     ganze Kartenbreite, immer einzeilig (Audit 06.12.2026). */
+  .tp-category-copy + .button-secondary {
+    margin-block-start: 13px;
+    min-height: var(--tp-knopf-h-klein, 44px);
+    white-space: nowrap;
+    justify-items: center;
+  }
+
   @media screen and (min-width: 750px) {
     .tp-category-copy {
       min-height: 6.25rem;
@@ -65,6 +74,36 @@
 
     .tp-category-copy__detail {
       font-size: var(--tp-fs-sm);
+    }
+
+    .tp-category-copy + .button-secondary {
+      font-size: var(--tp-fs-sm);
+      padding-inline: 8px;
+    }
+
+    /* Vinylboden-Uebersicht am Handy: Produkte sollen nach hoechstens zwei
+       Bildschirmen beginnen (Audit 06.12.2026). Einleitung auf drei Zeilen
+       (der volle Text bleibt im Quelltext und unter dem Raster), Karussell mit
+       flacheren Bildern, ohne Kurzbeschreibung und mit kleinerer Ueberschrift. */
+    main[data-template='collection.vinylboden'] [class*='tp-kategorie-text'] {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      overflow: hidden;
+    }
+
+    main[data-template='collection.vinylboden'] .tp-category-copy__detail {
+      display: none;
+    }
+
+    main[data-template='collection.vinylboden'] .tp-category-image__image {
+      aspect-ratio: 16 / 9;
+    }
+
+    main[data-template='collection.vinylboden'] [id$='__carousel_N8CAmj'] .text-block.h3,
+    main[data-template='collection.vinylboden'] [id$='__carousel_N8CAmj'] .text-block.h3 :is(p, strong) {
+      font-size: var(--tp-fs-lg);
+      line-height: 1.25;
     }
   }
 {% endstylesheet %}

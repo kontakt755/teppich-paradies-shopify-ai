@@ -73,7 +73,16 @@ function datumKopf(d) {
  * @param {{name: string, typ: string, inhalt: Buffer|string}[]} [p.anhaenge]
  * @returns {{ messageId: string, daten: string }}
  */
-export function baueNachricht({ von, an, cc = [], betreff, text, messageId = null, datum = new Date(), anhaenge = [] } = {}) {
+const NACHRICHTEN_ID = /^<[^<>\s]{3,250}>$/;
+function antwortKoepfe(inReplyTo, references) {
+  const alle = (Array.isArray(references) ? references : []).map(String);
+  const zurueck = inReplyTo && NACHRICHTEN_ID.test(String(inReplyTo)) ? String(inReplyTo) : null;
+  const ids = alle.filter(x => NACHRICHTEN_ID.test(x)).slice(-20);
+  if ((inReplyTo && !zurueck) || alle.some(x => !NACHRICHTEN_ID.test(x))) throw new SmtpFehler('Verweis auf die Ursprungsmail ungültig', { schritt: 'nachricht' });
+  return [...(zurueck ? [`In-Reply-To: ${zurueck}`] : []), ...(ids.length ? [`References: ${ids.join('\r\n ')}`] : [])];
+}
+
+export function baueNachricht({ von, an, cc = [], betreff, text, messageId = null, datum = new Date(), anhaenge = [], inReplyTo = null, references = [] } = {}) {
   const vonAdresse = typeof von === 'string' ? adresse(von) : adresse(von?.adresse);
   if (!vonAdresse) throw new SmtpFehler('Absenderadresse fehlt oder ist ungültig', { schritt: 'nachricht' });
   const empfaenger = (Array.isArray(an) ? an : [an]).map(adresse).filter(Boolean);
@@ -87,6 +96,8 @@ export function baueNachricht({ von, an, cc = [], betreff, text, messageId = nul
     ...(cc.length ? [`Cc: ${cc.map(adresse).filter(Boolean).join(', ')}`] : []),
     `Subject: ${kodiereKopf(betreff)}`,
     `Message-ID: ${id}`,
+    // Antwort im selben Verlauf (Sekretaer, sekretaer-mail.mjs): nur gueltige Kennungen, lange Ketten gefaltet.
+    ...antwortKoepfe(inReplyTo, references),
     'MIME-Version: 1.0',
   ];
   const textTeil = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'];
@@ -166,6 +177,7 @@ function netVerbindung(host, port) {
 /**
  * Verschickt genau eine Mail. Gibt { messageId, antwort } zurueck (die 250-Antwort auf DATA),
  * wirft SmtpFehler mit Schritt und Server-Code. Das Passwort erscheint in keiner Meldung.
+ * Fehler mit `unklar: true`: die Nachricht war schon uebergeben, nur die Antwort fehlt - sie kann angekommen sein.
  *
  * @param {{host: string, port: number, sicherheit?: 'tls'|'starttls'|'keine', benutzer?: string, passwort?: string}} zugang
  * @param {{von: string|{name?: string, adresse: string}, an: string[], bcc?: string[], betreff: string, text: string, messageId?: string, datum?: Date}} mail
@@ -217,7 +229,13 @@ export async function sendeMail(zugang, mail, { zeitLimitMs = 30_000, eigenerNam
     await erwarte('Absender', `MAIL FROM:<${vonAdresse}>`, [250]);
     for (const e of empfaenger) await erwarte(`Empfänger ${e}`, `RCPT TO:<${e}>`, [250, 251]);
     await erwarte('DATA', 'DATA', [354]);
-    const antwort = await erwarte('Übergabe', `${punktSchutz(nachricht.daten)}.\r\n`, [250]);
+    let antwort;
+    try { antwort = await erwarte('Übergabe', `${punktSchutz(nachricht.daten)}.\r\n`, [250]); } catch (e) {
+      // Die Nachricht ist uebergeben, die Antwort blieb aus (Zeitlimit, Abbruch): der Mailserver kann sie trotzdem
+      // zustellen. Nur eine Ablehnung mit Code ist eindeutig - alles andere meldet `unklar`, damit niemand doppelt sendet.
+      if (!(e instanceof SmtpFehler) || !e.code) { try { e.unklar = true; } catch { /* eingefrorener Fehler */ } }
+      throw e;
+    }
     try { await erwarte('QUIT', 'QUIT', [221]); } catch { /* Die Mail ist angenommen - ein knurriges QUIT aendert nichts. */ }
     return { messageId: nachricht.messageId, antwort: antwort.text.split('\r\n').pop().slice(0, 200), empfaenger };
   } finally {

@@ -1,4 +1,6 @@
 {{ 'tp-preisklassen.css' | asset_url | stylesheet_tag }}
+{{ 'tp-dropdown.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
 {%- comment -%}
   Preisklassen fuer Teppichboden (Inhaber 2026-11-04): fuenf Kacheln direkt
   unter dem Kopf der Kategorie, damit Kunden zuerst ihr Budget waehlen und
@@ -42,10 +44,12 @@
     endif
     if f.type == 'price_range'
       if f.min_value.value != nil
-        assign pk_rest = pk_rest | append: '&' | append: f.min_value.param_name | append: '=' | append: f.min_value.value
+        assign pk_wert = f.min_value.value | divided_by: 100.0
+        assign pk_rest = pk_rest | append: '&' | append: f.min_value.param_name | append: '=' | append: pk_wert
       endif
       if f.max_value.value != nil
-        assign pk_rest = pk_rest | append: '&' | append: f.max_value.param_name | append: '=' | append: f.max_value.value
+        assign pk_wert = f.max_value.value | divided_by: 100.0
+        assign pk_rest = pk_rest | append: '&' | append: f.max_value.param_name | append: '=' | append: pk_wert
       endif
     else
       for av in f.active_values
@@ -131,6 +135,13 @@
           <p class="tp-pk__lead">{{ s.text | escape }}</p>
         {%- endif -%}
       </div>
+      {%- comment -%} Handy: Dropdown statt drei Reihen Kacheln (2026-12-10), PC: offen {%- endcomment -%}
+      <div class="tp-mdd" data-tp-mdd>
+      <button type="button" class="tp-mdd__knopf" data-tp-mdd-knopf aria-expanded="false">
+        <span class="tp-mdd__text"><span class="tp-mdd__label">Preisklasse:</span> <span class="tp-mdd__wert" data-tp-mdd-wert="Alle Preise">Alle Preise</span></span>
+        <svg class="tp-mdd__pfeil" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="tp-mdd__inhalt">
       <ul class="tp-pk__liste" role="list">
         {%- for z in pk_zeilen -%}
           {%- assign zt = z | split: '|' -%}
@@ -147,6 +158,9 @@
           </li>
         {%- endfor -%}
       </ul>
+      </div>
+      </div>
+      <script>document.currentScript.previousElementSibling.classList.add('tp-mdd--js')</script>
     </nav>
   </div>
 {%- endif -%}

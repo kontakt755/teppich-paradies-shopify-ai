@@ -47,6 +47,11 @@ export function suchenLieferbelege({ domains = [], letzterLauf = null } = {}) {
   const s = [`${LABEL_AB} newer_than:${z}`, `${LABEL_SPEDITION} newer_than:${z}`];
   for (let i = 0; i < domains.length; i += 20) s.push(`from:(${domains.slice(i, i + 20).join(' OR ')}) newer_than:${z} -${LABEL_AB}`);
   s.push(`in:inbox (storniert OR stornierung OR storno OR "nicht lieferbar" OR "nicht mehr lieferbar" OR ausverkauft) newer_than:${z} -${LABEL_AB}`);
+  // Muster-Absagen (03.12.2026): "Muster nicht (mehr) verfuegbar", "gibt es ... nicht (mehr) als Muster",
+  // "Musterbestellung nicht moeglich". Nur ASCII (imapText): Gmail findet "verfügbar" auch ohne Umlaut nicht
+  // sicher, deshalb zusaetzlich "Muster" mit "verfuegbar"/"vorraetig". Erkannt und eingetragen werden sie
+  // ohne KI (operations/lib/muster-absagen.mjs); hier geht es nur darum, dass der Belege-Lauf sie sieht.
+  s.push(`in:inbox Muster ("nicht als Muster" OR "nicht mehr als Muster" OR "kein Muster" OR "nicht moeglich" OR verfuegbar OR "nicht verfugbar" OR "nicht mehr verfugbar" OR vorraetig OR vorratig) newer_than:${z} -${LABEL_AB}`);
   return s.map(q => `${q} -in:sent -from:${EIGENE_DOMAIN}`);
 }
 

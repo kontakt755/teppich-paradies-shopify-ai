@@ -20,7 +20,7 @@ const M = globalThis.TPMass;
 
 const engine = new Liquid({ templates: Object.fromEntries([
   'tp-mass-faq', 'tp-mass-preisliste', 'tp-mass-beispiel', 'tp-mass-kante-wort', 'tp-musteroption',
-  'tp-teppich-max-breite', 'tp-aktion-aktiv', 'tp-aktion-laufend', 'tp-rabatt-sichtbar', 'tp-ist-sonderposten',
+  'tp-teppich-max-breite', 'tp-aktion-aktiv', 'tp-aktion-laufend', 'tp-aktion-service', 'tp-aktion-service-satz', 'tp-rabatt-sichtbar', 'tp-ist-sonderposten',
   'tp-sonderposten-preisbeleg', 'tp-restrolle-freigegeben', 'tp-faq-beschreibung-structured-data', 'tp-mass-formen',
 ].map((n) => [n, ohneDoc(`snippets/${n}.liquid`)])) });
 const geld = (c) => {
@@ -176,7 +176,7 @@ test('Sichtbarer Text und JSON-LD sind Wort fuer Wort gleich', async () => {
   const json = await fragen(p);
   const html = await render('tp-mass-faq', { product: p, variant: variante() });
   for (const q of json) {
-    assert.ok(roh(html).includes(`>${q.name}</h3>`), q.name);
+    assert.ok(roh(html).includes(`>${q.name}</summary>`), q.name);
     assert.ok(roh(html).includes(`>${q.acceptedAnswer.text}</p>`), q.acceptedAnswer.text);
   }
 });
@@ -282,14 +282,15 @@ test('Knoten: Antwort ohne unsere Bloecke aendert nichts, Section ohne Knoten en
 
 const vorlage = (name) => JSON.parse(readFileSync(path.join(root, `templates/${name}.json`), 'utf8').replace(/^\s*\/\*[\s\S]*?\*\/\s*/, ''));
 
-test('Beide Vorlagen: Preisbeispiele vor dem Konfigurator, Kauffragen vor dem Produkttext, Kaufknopf unveraendert danach', () => {
+// Inhaber 2026-12-04 (Kaufweg): die Preisbeispiele stehen hinter dem Kaufknopf, nicht mehr vor dem Konfigurator.
+test('Beide Vorlagen: Preisbeispiele hinter dem Kaufknopf, Kauffragen vor dem Produkttext', () => {
   for (const name of ['product.einfassung', 'product.wunschmass-fertig']) {
     const det = vorlage(name).sections.main.blocks['product-details'];
     const typ = det.block_order.map((id) => det.blocks[id].type);
     const i = (t) => typ.indexOf(t);
     assert.equal(typ.filter((t) => t === 'tp-mass-preisbeispiele').length, 1, name);
     assert.equal(typ.filter((t) => t === 'tp-mass-faq').length, 1, name);
-    assert.equal(i('tp-mass-preisbeispiele') + 1, i('tp-einfass-konfigurator'), name);
+    assert.ok(i('tp-mass-preisbeispiele') > i('buy-buttons'), name);
     assert.ok(i('tp-einfass-konfigurator') < i('buy-buttons'), name);
     assert.ok(i('tp-mass-faq') > i('buy-buttons'), name);
     assert.equal(typ[i('tp-mass-faq') + 1], 'text', name);

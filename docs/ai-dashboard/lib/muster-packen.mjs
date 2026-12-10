@@ -615,6 +615,14 @@ export function gepacktNichtVerschickt(kundenListe = []) {
     .sort((x, y) => text(x.seit).localeCompare(text(y.seit)) || text(x.gepackt?.zeit).localeCompare(text(y.gepackt?.zeit)));
 }
 
+/**
+ * Fertig eingelegt: jedes Muster abgehakt, nichts mehr zu klaeren - es fehlen nur Adressaufkleber, Marke und
+ * die Bestaetigung "verschickt". Nur diese Umschlaege duerfen gesammelt bestaetigt werden; Teilerstattung
+ * (Restumfang), Gesperrtes und Direktversand bleiben beim Einzelknopf mit eigener Rueckfrage.
+ */
+export const fertigEingelegt = k => !!k && k.bereich === 'packen' && !k.gepackt && !k.direktversand && !k.restumfangPruefen && !k.klaeren
+  && !(k.fehlt || []).length && Array.isArray(k.muster) && k.muster.length > 0 && k.muster.every(m => m.abgehakt && !m.gesperrt);
+
 /** Vor heute gepackt (Berlin): nur so ein Umschlag kann schon laengst bei der Post sein ("War schon frueher raus…"). */
 export const frueherGepackt = (k, jetzt = new Date()) => !!k?.gepackt?.zeit && kalendertag(k.gepackt.zeit) !== kalendertag(jetzt);
 
@@ -722,4 +730,73 @@ export function nachhakEntwurf(kundenListe = [], lieferantId, kontakt = {}) {
     betreff: `Nachfrage Musterbestellung – ${offen.length} Muster offen${nummer}`,
     text: `Guten Tag,\n\nfolgende Muster haben wir bestellt und noch nicht erhalten:\n\n${offen.map(zeile).join('\n')}\n\nBitte nennen Sie uns kurz den voraussichtlichen Liefertermin.\n\nVielen Dank und freundliche Grüße\nTeppich Paradies Oranienburg`,
   };
+}
+
+// -- Mehrere Muster auf einmal zuordnen (Packstation, 04.12.2026) ------------------------------
+// Ein Paket vom Lieferanten: der Mitarbeiter diktiert, was darin liegt ("Princessa 3S57, 3S58, Astro 764").
+// Jede Farbnummer ist ein Muster; steht vor einer Nummer kein Name, gilt der vorige. Zugeordnet wird nur,
+// was genau EIN offenes Muster trifft - Name (Lieferanten- oder Shopname) und Farbnummer ohne fuehrende Nullen.
+// Mehrdeutiges wird nur angezeigt, nie geraten.
+const nrKern = v => kompakt(norm(v)).replace(/^0+(?=.)/, '');
+
+/** Diktat in Posten zerlegen: [{ text, name, nummer }]; nummer null = keine Farbnummer genannt. */
+export function zuordnenPosten(eingabe = '') {
+  const posten = [];
+  let name = '';
+  for (const teil of text(eingabe).split(/[,;\n]+|\s+und\s+/i).map(s => s.trim()).filter(Boolean)) {
+    const woerter = teil.split(/\s+/).filter(Boolean);
+    const namensWoerter = woerter.filter(w => !/\d/.test(w));
+    const nummern = woerter.filter(w => /\d/.test(w));
+    if (namensWoerter.length) name = namensWoerter.join(' ');
+    if (!nummern.length) { posten.push({ text: teil, name: name || null, nummer: null }); continue; }
+    for (const n of nummern) posten.push({ text: `${name} ${n}`.trim(), name: name || null, nummer: n });
+  }
+  return posten;
+}
+
+function musterPasst(m, name, nummer) {
+  const v = m.vorher || {}, e = m.etikett || {};
+  const n = kompakt(norm(name));
+  if (!n || ![v.produktname, v.kollektion, e.serie, m.bestellt?.titel].some(f => kompakt(norm(f)).includes(n))) return false;
+  const ziel = nrKern(nummer);
+  const nummern = [v.farbnummer, e.farbe, ...[e.farbe, m.bestellt?.farbe].flatMap(f => text(f).split(/\s+/).filter(w => /\d/.test(w)))];
+  return !!ziel && nummern.some(x => text(x) && nrKern(x) === ziel);
+}
+
+/**
+ * @returns {{ posten: object[], haken: Map<string, string[]> }} je Posten `status`:
+ *   treffer (packSchluessel, lineItemId) · mehrdeutig (kandidaten) · eingelegt (schon im Umschlag) ·
+ *   ohne-umschlag (kein offener Umschlag braucht es: ins Musterlager) · unklar (Name oder Nummer fehlt).
+ *   `haken`: je Umschlag die lineItemIds der eindeutigen Treffer.
+ */
+export function musterZuordnen(kundenListe = [], eingabe = '') {
+  const offen = kundenListe.filter(k => k.bereich !== 'gepackt' && !k.direktversand);
+  const alle = offen.flatMap(k => k.muster.filter(m => !m.direkt).map(m => ({ k, m })));
+  const vergeben = new Set();
+  const haken = new Map();
+  const posten = zuordnenPosten(eingabe).map(p => {
+    if (!p.name || !p.nummer) return { ...p, status: 'unklar', grund: p.name ? 'Farbnummer fehlt' : 'Produktname fehlt' };
+    const passend = alle.filter(x => musterPasst(x.m, p.name, p.nummer));
+    const frei = passend.filter(x => !x.m.abgehakt && !vergeben.has(x.m.lineItemId));
+    // Dasselbe Muster mehrfach im selben Umschlag ist kein Raten: welches Stueck den Haken bekommt, ist gleich.
+    const gleich = frei.length > 1 && frei.every(x => x.k === frei[0].k && x.m.etikett?.sku === frei[0].m.etikett?.sku && nrKern(x.m.vorher?.farbnummer) === nrKern(frei[0].m.vorher?.farbnummer));
+    if (gleich) frei.splice(1);
+    if (frei.length > 1) return { ...p, status: 'mehrdeutig', kandidaten: frei.map(x => ({ packSchluessel: x.k.packSchluessel, umschlag: umschlagKennung(x.k), kunde: x.k.name, lineItemId: x.m.lineItemId })) };
+    if (frei.length === 1) {
+      const { k, m } = frei[0];
+      vergeben.add(m.lineItemId);
+      haken.set(k.packSchluessel, [...(haken.get(k.packSchluessel) || []), m.lineItemId]);
+      return { ...p, status: 'treffer', packSchluessel: k.packSchluessel, umschlag: umschlagKennung(k), kunde: k.name, lineItemId: m.lineItemId };
+    }
+    if (passend.length) return { ...p, status: 'eingelegt', umschlag: umschlagKennung(passend[0].k), kunde: passend[0].k.name };
+    return { ...p, status: 'ohne-umschlag' };
+  });
+  return { posten, haken };
+}
+
+/** Stand je Umschlag nach dem Zuordnen: vollstaendig oder was noch fehlt (gesperrte kommen nicht). */
+export function umschlagStand(k) {
+  const fehlt = k.muster.filter(m => !m.abgehakt && !m.gesperrt && !m.direkt);
+  return { packSchluessel: k.packSchluessel, umschlag: umschlagKennung(k), kunde: k.name, vollstaendig: !fehlt.length, gedruckt: !!k.gedruckt,
+    fehlt: fehlt.map(m => ({ name: text(m.vorher?.produktname || m.etikett?.serie || m.bestellt?.titel), farbnummer: text(m.vorher?.farbnummer || m.etikett?.farbe) })) };
 }

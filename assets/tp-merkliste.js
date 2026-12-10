@@ -1,0 +1,188 @@
+/**
+ * Merkliste ohne Kundenkonto (Werkbank w-583).
+ *
+ * Speicher: nur der Browser (localStorage "tp-merkliste"), kein Server, kein
+ * Tracking. Inhalt: {"p":[Produkt-IDs],"m":[Produkt-IDs bestellter Muster]}.
+ * Ohne localStorage (privates Fenster) bleibt die Liste bis zum Neuladen im
+ * Speicher dieser Seite - nichts geht kaputt.
+ *
+ * Dieses Skript laeuft auf jeder Seite und tut vier Dinge:
+ *  1. Herz-Knoepfe (button[data-tp-merken]) schalten und zeigen den Stand.
+ *  2. Den dezenten Zugang im Kopf (a[data-tp-merk-kopf]) erst zeigen, wenn
+ *     etwas gemerkt ist.
+ *  3. Muster erkennen: Der Musterkonfigurator legt per fetch('/cart/add.js')
+ *     Positionen mit _Quellprodukt_ID ab; das Skript liest nur mit (Aufruf
+ *     wird unveraendert durchgereicht) und merkt das Ursprungsprodukt.
+ *  4. Fuer die Seite /pages/merkliste (assets/tp-merkliste-seite.js) stellt es
+ *     window.TPMerkliste bereit.
+ */
+(function () {
+  'use strict';
+
+  var KEY = 'tp-merkliste';
+  var MAX = 40;
+  var speicher = { p: [], m: [] };
+
+  function sauber(liste) {
+    var aus = [];
+    (Array.isArray(liste) ? liste : []).forEach(function (wert) {
+      var id = String(wert);
+      if (/^\d{4,20}$/.test(id) && aus.indexOf(id) === -1 && aus.length < MAX) aus.push(id);
+    });
+    return aus;
+  }
+
+  function laden() {
+    try {
+      var roh = JSON.parse(window.localStorage.getItem(KEY) || '{}');
+      speicher = { p: sauber(roh.p), m: sauber(roh.m) };
+    } catch (e) {
+      /* gesperrt oder kaputt: leere Liste im Speicher */
+    }
+  }
+
+  function sichern() {
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(speicher));
+    } catch (e) {
+      /* gesperrt: bleibt im Speicher der Seite */
+    }
+  }
+
+  function melden() {
+    abgleichen();
+    document.dispatchEvent(new CustomEvent('tp-merkliste:change', { detail: { p: speicher.p.slice(), m: speicher.m.slice() } }));
+  }
+
+  function hat(id) {
+    return speicher.p.indexOf(String(id)) !== -1;
+  }
+
+  function umschalten(id) {
+    id = String(id);
+    var pos = speicher.p.indexOf(id);
+    if (pos === -1) {
+      speicher.p.unshift(id);
+      speicher.p = speicher.p.slice(0, MAX);
+    } else {
+      speicher.p.splice(pos, 1);
+    }
+    sichern();
+    melden();
+    return pos === -1;
+  }
+
+  function entfernen(id, art) {
+    var liste = art === 'm' ? speicher.m : speicher.p;
+    var pos = liste.indexOf(String(id));
+    if (pos !== -1) liste.splice(pos, 1);
+    sichern();
+    melden();
+  }
+
+  function hinzufuegen(ids) {
+    sauber(ids).forEach(function (id) {
+      if (speicher.p.indexOf(id) === -1) speicher.p.push(id);
+    });
+    speicher.p = speicher.p.slice(0, MAX);
+    sichern();
+    melden();
+  }
+
+  function musterMerken(id) {
+    id = String(id);
+    if (!/^\d{4,20}$/.test(id)) return;
+    var pos = speicher.m.indexOf(id);
+    if (pos !== -1) speicher.m.splice(pos, 1);
+    speicher.m.unshift(id);
+    speicher.m = speicher.m.slice(0, MAX);
+    sichern();
+    melden();
+  }
+
+  /** Alle Knoepfe und den Kopf-Zugang auf den Stand bringen. */
+  function abgleichen() {
+    var knoepfe = document.querySelectorAll('button[data-tp-merken]');
+    for (var i = 0; i < knoepfe.length; i++) {
+      var knopf = knoepfe[i];
+      var an = hat(knopf.getAttribute('data-tp-merken'));
+      if (knopf.getAttribute('aria-pressed') !== String(an)) knopf.setAttribute('aria-pressed', String(an));
+      var text = knopf.querySelector('[data-tp-merken-text]');
+      var neuText = an ? 'Gemerkt' : 'Merken';
+      if (text && text.textContent !== neuText) text.textContent = neuText; // nur bei Aenderung, sonst loest der Observer sich selbst aus
+    }
+    var kopf = document.querySelectorAll('a[data-tp-merk-kopf]');
+    for (var j = 0; j < kopf.length; j++) {
+      var n = speicher.p.length;
+      kopf[j].hidden = n === 0;
+      var zahl = kopf[j].querySelector('[data-tp-merk-zahl]');
+      var neuZahl = n > 0 ? String(n) : '';
+      if (zahl && zahl.textContent !== neuZahl) zahl.textContent = neuZahl;
+      kopf[j].setAttribute('aria-label', 'Merkliste, ' + n + (n === 1 ? ' Produkt' : ' Produkte'));
+    }
+  }
+
+  document.addEventListener('click', function (ereignis) {
+    var knopf = ereignis.target && ereignis.target.closest ? ereignis.target.closest('button[data-tp-merken]') : null;
+    if (!knopf) return;
+    // Der Knopf liegt auf der Karte: nicht dem Kartenlink folgen.
+    ereignis.preventDefault();
+    ereignis.stopPropagation();
+    var an = umschalten(knopf.getAttribute('data-tp-merken'));
+    var live = document.getElementById('tp-merken-live');
+    if (live) live.textContent = an ? 'Zur Merkliste hinzugefügt' : 'Von der Merkliste entfernt';
+  });
+
+  // Karten, die per Filter oder "mehr laden" nachkommen.
+  var wartet = false;
+  new MutationObserver(function () {
+    if (wartet) return;
+    wartet = true;
+    window.setTimeout(function () {
+      wartet = false;
+      abgleichen();
+    }, 120);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  window.addEventListener('storage', function (ereignis) {
+    if (ereignis.key === KEY) {
+      laden();
+      melden();
+    }
+  });
+
+  // Muster: nur mitlesen, Aufruf unveraendert weitergeben.
+  if (window.fetch) {
+    var original = window.fetch;
+    window.fetch = function (ziel, optionen) {
+      try {
+        var url = typeof ziel === 'string' ? ziel : ziel && ziel.url;
+        if (url && /\/cart\/add/.test(url) && optionen && typeof optionen.body === 'string') {
+          var daten = JSON.parse(optionen.body);
+          (daten.items || []).forEach(function (position) {
+            var id = position && position.properties && position.properties._Quellprodukt_ID;
+            if (id) musterMerken(id);
+          });
+        }
+      } catch (e) {
+        /* nie den Warenkorb stoeren */
+      }
+      return original.apply(this, arguments);
+    };
+  }
+
+  laden();
+  window.TPMerkliste = {
+    liste: function () { return speicher.p.slice(); },
+    muster: function () { return speicher.m.slice(); },
+    hat: hat,
+    umschalten: umschalten,
+    entfernen: entfernen,
+    hinzufuegen: hinzufuegen,
+    musterMerken: musterMerken,
+    abgleichen: abgleichen,
+    maximum: MAX,
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', abgleichen);
+  else abgleichen();
+})();

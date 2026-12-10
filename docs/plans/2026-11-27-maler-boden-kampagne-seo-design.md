@@ -100,4 +100,4 @@ Fassade, Shop-Produkte für Wandfarbe, Preisänderungen, Hauptmenü, bestehende 
 - Kein Rabatt und kein Preis auf Seite und in Anzeigen; leere Zeile `kombi_vorteil` in der Section.
 - Leistungen: Wände, Decken, tapezieren innen. Keine Fassade.
 - Berlin ganz im Zielgebiet, Gebote nach Nähe angepasst; Budget 8 €/Tag und Zielpreis bis 50 € je Anfrage sind Annahmen.
-- Umsetzung: `templates/page.maler-oranienburg.json`, `sections/tp-maler-service.liquid`, Formular-Thema `maler`, Control-Center-Leistung `maler`, Entwürfe unter `docs/google/maler-boden-search-entwurf-2026-11-27.md`, `docs/seo/gbp-malerarbeiten-2026-11-27.md`, Livegang in `domains/shopify/maler-oranienburg-livegang.md`.
+- Umsetzung: `templates/page.maler-oranienburg.json`, `sections/tp-maler-service.liquid`, Formular-Thema `maler`, Control-Center-Leistung `maler`, Entwürfe unter `docs/google/maler-boden-search-entwurf-2026-11-27.md`, `docs/seo/gbp-malerarbeiten-2026-11-27.md`, Livegang in `domains/shopify/raumausstattung-oranienburg-livegang.md`.

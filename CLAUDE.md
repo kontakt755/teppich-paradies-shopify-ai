@@ -1,6 +1,6 @@
 # TeppichParadies — Claude Code
 
-**Modellwahl:** so guenstig wie moeglich, so stark wie noetig, je Aufgabe und Subagent nach `godmode:model-routing`.
+**Modellwahl:** so guenstig wie moeglich, so stark wie noetig, je Aufgabe und Subagent nach Skill `model-routing`.
 
 @AGENTS.md
 

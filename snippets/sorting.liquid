@@ -12,6 +12,12 @@
 
 {%- liquid
   assign tp_price_sort_blocked = false
+  # Suche mischt alle Preiseinheiten: Teppich nach Mass kostet je Variante den
+  # Preis fuer 0,01 m2 (z. B. 0,21 EUR), die Karte zeigt "ab 112,60 EUR" -
+  # "Preis aufsteigend" stellte Masteppiche vor jeden Teppichboden (w-501).
+  if request.page_type == 'search'
+    assign tp_price_sort_blocked = true
+  endif
   if request.page_type == 'collection'
     if collection.all_types contains 'Laminat' or collection.all_types contains 'Parkett' or collection.all_types contains 'Kork' or collection.all_types contains 'Kautschukboden' or collection.all_types contains 'Klickvinyl' or collection.all_types contains 'Klebevinyl'
       assign tp_price_sort_blocked = true
@@ -71,12 +77,19 @@
     data-tp-default-sort-by="{{ results.default_sort_by }}"
     data-tp-sort-fallback="{{ default_sort_by }}"
   {% endif %}
-  {% if tp_invalid_price_sort %}hidden{% endif %}
+  {% comment %} Nur noch eine Option (Suche: Relevanz) = keine Wahl, Menue weg {% endcomment %}
+  {% if tp_invalid_price_sort or tp_sort_options.size < 2 %}hidden{% endif %}
 >
   {% liquid
     for option in tp_sort_options
       if option.value == sort_by
-        assign status = option.name
+        assign tp_n1 = option.name | slice: 0 | upcase
+        assign tp_n2 = option.name | slice: 1, 80
+        assign status = tp_n1 | append: tp_n2
+        # Shopify nennt die manuelle Sortierung "Ausgewaehlt" - im Shop heisst sie "Empfohlen" (Inhaber 09.12.2026, w-582)
+        if option.value == 'manual'
+          assign status = 'Empfohlen'
+        endif
       endif
     endfor
   %}
@@ -98,13 +111,21 @@
         {% endif %}
       >
         {% for option in tp_sort_options %}
+          {%- liquid
+            assign tp_n1 = option.name | slice: 0 | upcase
+            assign tp_n2 = option.name | slice: 1, 80
+            assign tp_name = tp_n1 | append: tp_n2
+            if option.value == 'manual'
+              assign tp_name = 'Empfohlen'
+            endif
+          -%}
           <option
             value="{{ option.value }}"
             {% if option.value == sort_by %}
               selected
             {% endif %}
           >
-            {{ option.name }}
+            {{ tp_name }}
           </option>
         {% endfor %}
       </select>
@@ -142,6 +163,7 @@
           id="sort-label-{{ section_id }}-{{ suffix }}"
         >
           {{- 'actions.sort' | t -}}
+          {%- if status != blank -%}<span class="tp-sort-aktuell">: {{ status }}</span>{%- endif -%}
         </span>
         <span
           class="facets__status h6 desktop:hidden"
@@ -161,6 +183,14 @@
       >
         <div class="sorting-filter__options-inner">
           {% for option in tp_sort_options %}
+            {%- liquid
+              assign tp_n1 = option.name | slice: 0 | upcase
+              assign tp_n2 = option.name | slice: 1, 80
+              assign tp_name = tp_n1 | append: tp_n2
+              if option.value == 'manual'
+                assign tp_name = 'Empfohlen'
+              endif
+            -%}
             <label
               for="sort-option-{{ option.value }}-{{ section_id }}-{{ suffix }}"
             >
@@ -179,7 +209,7 @@
                   {% endif %}
                   value="{{ option.value }}"
                   class="sorting-filter__input"
-                  data-option-name="{{ option.name }}"
+                  data-option-name="{{ tp_name }}"
                   {% if option.value == sort_by %}
                     checked
                   {% endif %}
@@ -188,7 +218,7 @@
                 <span class="svg-wrapper icon-checkmark sorting-filter__checkmark">
                   {{- 'icon-checkmark.svg' | inline_asset_content -}}
                 </span>
-                <span class="sorting-filter__label">{{ option.name }}</span>
+                <span class="sorting-filter__label">{{ tp_name }}</span>
               </div>
             </label>
           {% endfor %}
@@ -210,6 +240,18 @@
 </sorting-filter-component>
 
 {% stylesheet %}
+  /* Paket 4: am Desktop steht die gewaehlte Sortierung in der Zeile ("Sortieren: Empfohlen");
+     am Handy zeigt sie weiter das Statusfeld. */
+  .tp-sort-aktuell {
+    font-weight: 500;
+  }
+
+  @media screen and (max-width: 749px) {
+    .tp-sort-aktuell {
+      display: none;
+    }
+  }
+
   .sorting-filter__container {
     display: flex;
     align-items: center;

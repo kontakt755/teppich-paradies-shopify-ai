@@ -329,8 +329,11 @@ test('Kontaktdaten kommen aus dem Shop, nicht erfunden', () => {
   assert.equal(standard('tp_vs_telefon').replace(/\D/g, ''), '033015733720');
   assert.equal(standard('tp_vs_whatsapp'), '491792612211');
   assert.equal(standard('tp_vs_email'), 'kontakt@teppich-paradies.net');
-  assert.match(lesen('blocks', 'tp-service-links.liquid'), /tel:\+4933015733720/);
-  assert.match(lesen('blocks', 'tp-service-links.liquid'), /wa\.me\/491792612211/);
+  // Seit 2026-12-06 kommen die Knoepfe aus snippets/tp-kontakt-knoepfe (Einstellung, Rueckfall dieselben Nummern).
+  assert.match(lesen('blocks', 'tp-service-links.liquid'), /render 'tp-kontakt-knoepfe'/);
+  const knoepfe = lesen('snippets', 'tp-kontakt-knoepfe.liquid');
+  assert.match(knoepfe, /settings\.tp_vs_telefon \| strip \| default: '03301 573 37 20'/);
+  assert.match(knoepfe, /settings\.tp_vs_whatsapp \| strip \| default: '491792612211'/);
 });
 
 test('der Link "Verlegeservice" fuehrt je nach Produktart auf die passende Seite', () => {
@@ -411,4 +414,14 @@ test('Service-Einstieg bietet die bestehende schriftliche Anfrage vor dem Sortim
   const settings = vorlage('page.verlegeservice').sections.tp_verlegeservice.settings;
   assert.equal(settings.anfrage_link, '/pages/liefer-verlegeservice#tp-anfrage');
   assert.equal(settings.anfrage_knopf, 'Aufmaß & Verlegung anfragen');
+});
+
+test('w-528: ueber der ersten Zone kostet Fixierung ab der Schwelle nie mehr als darunter', () => {
+  // Inhaber 03.12.2026: weiter als die erste Zone gilt auch ab der Schwelle der
+  // Komplettpreis (basis), nicht lose Verlegung plus Aufpreis.
+  const code = lesen('sections', 'tp-verlegeservice.liquid');
+  for (const art of ['band', 'fluessig', 'kleber']) {
+    const zelle = new RegExp(`bis \\{\\{ vs_nah \\}\\}&nbsp;km</span><span class="tp-vs-zonen__wert">\\{%- render 'tp-vs-preis', wert: settings\\.tp_vs_${art}_premium -%\\}[\\s\\S]*?<li><span>darüber</span><span class="tp-vs-zonen__wert">\\{%- render 'tp-vs-preis', wert: settings\\.tp_vs_${art}_basis -%\\}`);
+    assert.match(code, zelle, `${art}: Zone darueber ohne Komplettpreis`);
+  }
 });

@@ -20,10 +20,12 @@
   @param {object} product - der Teppich nach Mass dieser Seite
   @param {object} bilder - block.settings des Konfigurators (Bilder je Art)
   @param {number} kettel_cent - Kettelservice je 0,01 lfm in Cent (0 = keiner)
+  @param {number} [nummer] - Schrittnummer der Ueberschrift, ohne Angabe 3
 {%- enddoc -%}
 
 {%- liquid
   assign tk_arten = 'ketteln,paspelband,einfassband,cover' | split: ','
+  assign tk_nummer = nummer | default: 3
   # Zwei Markenplaetze mit eigenen Herstellerfotos (marke_*, marke2_*)
   assign tk_marken_slots = 'marke,marke2' | split: ','
   assign tk_eigen = product.metafields.service.einfassung.value | strip | downcase
@@ -46,8 +48,8 @@
 
 {%- if tk_anzahl > 1 -%}
   <div class="tp-ek__schritt tp-ek__kanten-schritt" data-schritt="kante" id="tp-ek-kanten">
-    {% render 'tp-step-heading', number: 3, label: 'Kante' %}
-    <div class="tp-ek__kanten" role="list">
+    {% render 'tp-step-heading', number: tk_nummer, label: 'Kante' %}
+    <div class="tp-ek__kanten">
       {%- assign tk_index = 0 -%}
       {%- for tk_art in tk_arten -%}
         {%- for tk_p in tk_gruppe -%}
@@ -151,7 +153,6 @@
           -%}
           <a
             class="tp-ek__kante{% if tk_aktiv %} is-aktiv{% endif %}"
-            role="listitem"
             href="{{ tk_p.url }}{% if tk_v %}?variant={{ tk_v.id }}{% endif %}#tp-ek-kanten"
             data-kante="{{ tk_index }}"
             data-kante-art="{{ tk_art }}"
@@ -166,13 +167,14 @@
             >
               {%- if tk_bild -%}
                 {{ tk_bild | image_url: width: 480 | image_tag: loading: 'lazy', widths: '240, 360, 480', sizes: '(min-width: 750px) 180px, 45vw', alt: '' }}
+                {%- comment -%} Das Foto zeigt die Kantenart, nicht Farbe und Qualitaet dieses Teppichs. {%- endcomment -%}
+                <span class="tp-ek__kante-foto">Beispielfoto</span>
               {%- else -%}
                 <span class="tp-ek__kante-ecke"></span>
               {%- endif -%}
             </span>
             <span class="tp-ek__kante-kopf">
               <span class="tp-ek__kante-name">{{ tk_label | escape }}</span>
-              {%- if tk_aktiv -%}<span class="tp-ek__kante-haken">Gewählt</span>{%- endif -%}
             </span>
             <span class="tp-ek__kante-text">{{ tk_text }}</span>
             <span class="tp-ek__kante-preis">
@@ -256,6 +258,41 @@
                 "aktiv": {% if tk_p.id == product.id %}true{% else %}false{% endif %},
                 "inkl": {% if tk_art == 'ketteln' and tk_ki != 'true' %}false{% else %}true{% endif %},
                 "mindest_cent": {{ tk_mindest | json }},
+                {%- comment -%}
+                  Aktionsabzug in der Kachel nur, wenn er eindeutig ist: keine eigene sichtbare
+                  Einzelaktion (kein Doppelabzug) und kein Rollenzuschnitt (dessen Einheit steht
+                  ausserhalb der Aktion). Sonst zeigt die Kachel den vollen Preis fuer das Material.
+                  Die Servicezeilen (Kettelung) sinken unabhaengig davon, sobald der Rabatt sie trifft:
+                  "aktion_service_promille" ist der Satz der Aktion dieses Teppichs, wenn sie die
+                  Servicezeilen trifft (sonst 0); der Konfigurator nimmt das Maximum mit dem
+                  zentralen Servicesatz der Seite, wie beim Endpreis.
+                {%- endcomment -%}
+                {%- liquid
+                  capture tk_laufend
+                    render 'tp-aktion-laufend', product: tk_p
+                  endcapture
+                  assign tk_laufend = tk_laufend | strip
+                  assign tk_aktion = ''
+                  if tk_p.metafields.custom.zuschnitt_von_rolle.value == blank
+                    capture tk_eigen
+                      render 'tp-rabatt-sichtbar', product: tk_p
+                    endcapture
+                    assign tk_eigen = tk_eigen | strip
+                    if tk_eigen != 'ja'
+                      assign tk_aktion = tk_laufend
+                    endif
+                  endif
+                  assign tk_laufend_teile = tk_laufend | split: '|'
+                  assign tk_service_promille = 0
+                  if tk_laufend_teile[3] == 'ja'
+                    assign tk_service_promille = tk_laufend_teile[2] | plus: 0
+                    if tk_service_promille >= 1000
+                      assign tk_service_promille = 0
+                    endif
+                  endif
+                -%}
+                "aktion_service_promille": {{ tk_service_promille }},
+                "aktion": {{ tk_aktion | json }},
                 "max_l": {{ tk_ml | json }},
                 "zuschlag": {{ tk_p.metafields.service.formzuschlag.value | json }},
                 "v": {

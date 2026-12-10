@@ -9,7 +9,7 @@
   .tp-pk__liste { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
   .tp-pk__kachel {
     display: flex; flex-direction: column; gap: 2px; height: 100%;
-    padding: 14px 16px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 12px;
+    padding: 14px 16px; border: 1px solid var(--tp-line, #e6e0d8); border-radius: 10px;
     background: var(--tp-bg-2, #f6f2ec); color: var(--tp-ink, #1d1a17); text-decoration: none;
     transition: border-color 0.15s, background 0.15s;
   }
@@ -20,28 +20,31 @@
   .tp-pk__bereich { font-size: var(--tp-fs-md); font-weight: 500; line-height: 1.3; }
   .tp-pk__anzahl { font-size: var(--tp-fs-sm); color: #595959; line-height: 1.3; }
   .tp-pk__kachel--aktiv .tp-pk__anzahl { color: rgb(255 255 255 / 0.8); }
-  /* Bis Tablet eine waagerecht wischbare Zeile, wie die Unterkategorien:
-     fuenf Kacheln in eine Telefonbreite zu zwaengen wuerde die Preise umbrechen. */
+  /* Bis Tablet ein Raster, das in die naechste Zeile umbricht (Tablet: alle
+     fuenf in einer Reihe, Telefon: zwei je Reihe). */
   @media screen and (max-width: 1024px) {
-    .tp-pk__liste {
-      display: flex; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
-      padding-bottom: 2px; -webkit-overflow-scrolling: touch;
-    }
-    .tp-pk__liste::-webkit-scrollbar { display: none; }
-    .tp-pk__liste > li { flex: none; width: 152px; scroll-snap-align: start; }
-    .tp-pk__kachel { padding: 12px 14px; }
+    /* Umbrechen statt seitlich wischen (Benutzer 2026-12-10): am PC mit
+       kleinem Fenster liess sich die Wischzeile mit der Maus nicht bewegen. */
+    .tp-pk__liste { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+    .tp-pk__liste > li { min-width: 0; }
+    .tp-pk__kachel { padding: 10px 12px; }
+    .tp-pk__bereich { font-size: var(--tp-fs-sm); white-space: nowrap; }
   }
   /* Handy-Kompaktansicht (w-375, nur Testkategorien): Preisklassen als schmale
      Chips in einer Zeile. Die Trefferzahl bleibt fuer Screenreader im Text. */
   @media screen and (max-width: 749px) {
     .tp-pk--kompakt .tp-pk__lead { display: none; }
-    .tp-pk--kompakt .tp-pk__kopf { margin-block-end: 8px; }
+    /* Runde 2: Ueberschrift nur noch fuer Screenreader, die Chips tragen den Preis selbst. */
+    .tp-pk--kompakt .tp-pk__kopf {
+      position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
     .tp-pk--kompakt .tp-pk__titel { font-size: var(--tp-fs-md); }
     .tp-pk--kompakt .tp-pk__liste { gap: 8px; }
-    .tp-pk--kompakt .tp-pk__liste > li { width: auto; }
+    .tp-pk--kompakt .tp-pk__liste { display: flex; flex-wrap: wrap; }
+    .tp-pk--kompakt .tp-pk__liste > li { flex: 0 0 auto; width: auto; }
     .tp-pk--kompakt .tp-pk__kachel {
       position: relative; /* haelt die versteckte Trefferzahl (absolut) im wischbaren Streifen, sonst waechst die Seite seitwaerts */
-      flex-direction: row; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 999px; white-space: nowrap;
+      flex-direction: row; align-items: center; gap: 6px; padding: 8px 14px; min-height: var(--tp-knopf-h-klein, 44px); border-radius: 999px; white-space: nowrap;
     }
     .tp-pk--kompakt .tp-pk__name,
     .tp-pk--kompakt .tp-pk__bereich { font-size: var(--tp-fs-sm); }
@@ -49,3 +52,29 @@
       position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
     }
   }
+
+  /* Paket 4 (Shop Next Level): am Desktop eine schmale Zeile. Name und Preisbereich
+     stehen auf einer Zeile, die Trefferzahl klein darunter; die Kacheln sind rund
+     ein Drittel niedriger, die erste Produktreihe rueckt hoch. Die Grenzen der
+     Klassen bleiben unveraendert (snippets/tp-preisklassen-def.liquid). */
+  @media screen and (min-width: 1025px) {
+    .tp-pk__kopf { margin-block-end: var(--tp-abstand-2, 8px); }
+    .tp-pk__titel { font-size: var(--tp-fs-md); }
+    .tp-pk__liste { gap: var(--tp-abstand-2, 8px); }
+    .tp-pk__kachel {
+      flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--tp-abstand-2, 8px);
+      padding: 8px 18px; border-radius: var(--tp-r-pille, 999px);
+    }
+    .tp-pk__bereich { font-size: var(--tp-fs-sm); }
+    .tp-pk__anzahl { flex: 0 0 100%; font-size: var(--tp-fs-xs); }
+  }
+
+/* Handy-Dropdown (2026-12-10): der Knopf "Preisklasse: ..." traegt die
+   Ueberschrift; der Hinweistext entfaellt dort, "Alle Preise zeigen" bleibt. */
+@media screen and (max-width: 749px) {
+  .tp-pk .tp-pk__titel,
+  .tp-pk .tp-pk__lead {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .tp-pk .tp-pk__kopf:not(:has(.tp-pk__alle)) { margin: 0; }
+}

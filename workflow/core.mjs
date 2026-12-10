@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mitStorefrontSperre, antwortIstBotSperre, BOT_SPERRE_TEXT } from '../operations/lib/bot-sperre.mjs';
 import { EXTERNAL_BLOCKS, PREVIEW_HTTP_WAITS_MS, fetchWithServerErrorRetry, runWithExternalRetry } from './retry.mjs';
 
 export const OFFICIAL_BASE = 'main';
@@ -231,7 +232,7 @@ export const GATE_REMEDIATION = {
   FINDINGS_BLOCK: { fix: 'P0 und P1 muessen ausdruecklich als 0 uebergeben werden - ein Default gibt es bewusst nicht.', command: '--p0 0 --p1 0' },
   LIVE_APPROVAL: { fix: 'Live verlangt drei getrennte Bestaetigungen in einem Aufruf.', command: `--approve-live --approval-text "${APPROVAL_TEXT}" --execute` },
   LIVE_DRY_RUN_BLOCK: { fix: 'Live-Publish ist im Dry-Run grundsaetzlich gesperrt. --dry-run weglassen, wenn wirklich veroeffentlicht werden soll.' },
-  LIVE_SOURCE: { fix: 'Auf main wechseln und exakt auf origin/main bringen; Live wird nie aus einer Feature-Branch veroeffentlicht.', command: 'git checkout main && git fetch origin main && git reset --hard origin/main' },
+  LIVE_SOURCE: { fix: 'Auf main wechseln und exakt auf origin/main bringen; Live wird nie aus einer Feature-Branch veroeffentlicht.', command: 'git checkout main && git pull --ff-only origin main' },
   LIVE_THEME_AMBIGUOUS: { fix: 'Shopify meldet nicht genau ein Theme mit role MAIN. Theme-Rollen im Admin pruefen und domains/shopify/live-theme.json angleichen.' },
   LIVE_THEME_BLOCK: { fix: 'Das gewaehlte Ziel ist das aktuelle Live-Theme. Eine unpublished Theme-ID als Ziel verwenden.' },
   LIVE_VERIFY: { fix: 'Shopify bestaetigt das Theme nach dem Publish nicht als live. Rolle im Admin pruefen, bevor erneut publiziert wird.' },
@@ -244,6 +245,7 @@ export const GATE_REMEDIATION = {
   PREVIEW_DIFF: { fix: 'Die Dateien auf dem Preview-Theme weichen von origin/main ab. Preview erneut pushen, statt den Unterschied zu ignorieren.' },
   PREVIEW_DRIFT: { fix: 'Das Preview-Theme wurde seit der Evidence veraendert - vermutlich durch einen Scratch- oder Handpush. Preview neu erzeugen.', command: 'npm run workflow:preview -- --theme-id <PREVIEW_ID> --p0 0 --p1 0 --approve-preview' },
   PREVIEW_EVIDENCE: { fix: 'Live verlangt eine bestandene Preview fuer exakt diesen origin/main-Commit. Erst Preview laufen lassen, dann Live. --local-runner umgeht das nicht.', command: 'npm run workflow:preview -- --theme-id <PREVIEW_ID> --p0 0 --p1 0 --approve-preview' },
+  PREVIEW_BOT_SPERRE: { fix: 'Shopify (Cloudflare) zeigt die Bot-Prüfung "Verifying your connection" statt der Preview. Das ist kein kaputter Shop und kein Fehler im Theme - zu viele gleichzeitige Abrufe vom Mac. Nicht sofort wiederholen: einige Minuten warten, andere Sitzungen mit Storefront-Abrufen beenden, dann denselben Befehl erneut starten. Die Preview ist erst nach einer echten 2xx-Antwort geprueft.' },
   PREVIEW_HTTP: { fix: `Die Preview-URL antwortet nicht mit 2xx. Ein 5xx wurde bereits nach ${PREVIEW_HTTP_WAITS_MS.map((ms, index) => `${index ? 'weiteren ' : ''}${ms / 1000} s`).join(' und nach ')} erneut geprueft (Kaltstart nach dem Push), ein 4xx bricht sofort ab - der Fehler ist also kein kurzer Aussetzer. Preview-URL im Browser bzw. das Theme im Admin oeffnen und pruefen, ob es fehlerfrei rendert.` },
   PREVIEW_OUTPUT: { fix: 'Die Push-Ausgabe von Shopify passt nicht zur angeforderten Theme-ID. Theme-ID gegen domains/shopify/live-theme.json pruefen.' },
   PREVIEW_ROLE: { fix: 'Das Ziel-Theme ist laut Shopify nicht (mehr) unpublished. Rollen per Admin-API pruefen und domains/shopify/live-theme.json aktualisieren - nie eine Theme-ID aus aelteren Notizen uebernehmen.' },
@@ -369,8 +371,13 @@ export function verifyPreviewPayload(payload, themeId) {
  * Kaltstart und wird mit Wartezeit erneut geprueft (PREVIEW_HTTP_WAITS_MS);
  * bleibt es bei 5xx oder kommt ein 4xx, bricht das Gate ab wie bisher.
  */
-export async function assertPreviewHttp(previewUrl, options = {}) {
-  const { response, attempts, statuses } = await fetchWithServerErrorRetry(previewUrl, options);
+export async function assertPreviewHttp(previewUrl, { mitSperre = mitStorefrontSperre, ...options } = {}) {
+  // Nacheinander mit anderen Storefront-Pruefungen dieses Macs (w-614); die Retry-Regel bleibt unveraendert.
+  const { response, attempts, statuses } = await mitSperre(() => fetchWithServerErrorRetry(previewUrl, options));
+  // Bot-Pruefung von Shopify: weder gruen noch "kaputt" - eigener Abbruch ohne Wiederholung, nie als bestanden.
+  if (await antwortIstBotSperre(response)) {
+    throw new WorkflowGateError(`Preview-URL: ${BOT_SPERRE_TEXT} (HTTP ${response.status}) - kein Shopfehler, Preview ist noch nicht geprueft`, 'PREVIEW_BOT_SPERRE');
+  }
   if (!response.ok) {
     const verlauf = attempts > 1 ? ` nach ${attempts} Versuchen: ${statuses.join(', ')}` : '';
     throw new WorkflowGateError(`Preview-URL antwortet mit HTTP ${response.status}${verlauf}`, 'PREVIEW_HTTP');
@@ -454,9 +461,9 @@ export function deriveWorkflowState({ branch, head, originMain, clean, latest })
   const base = { branch, head, originMain, clean, evidenceCurrent, readyForLive: false, humanApprovalStored: false };
   if (!clean || !head || !branch) return { ...base, status: 'STOP_REVIEW', nextAction: 'STOP/REVIEW: Repository-Zustand ist unklar oder nicht sauber.' };
   if (!evidenceCurrent) return { ...base, status: 'STOP_REVIEW', nextAction: 'STOP/REVIEW: Validierung für den aktuellen Branch und Commit fehlt oder ist veraltet.' };
-  if (branch !== OFFICIAL_BASE) return { ...base, status: 'VALIDATED_BRANCH', nextAction: 'Draft-PR gegen main vorbereiten; Human Approval vor Merge erforderlich.' };
+  if (branch !== OFFICIAL_BASE) return { ...base, status: 'VALIDATED_BRANCH', nextAction: 'PR gegen main oeffnen. Eigener unkritischer PR: nach gruener CI selbst mergen (AGENTS.md "Eigenen PR selbst mergen", Skill tp-ship). Kritischer PR: Freigabe des Benutzers vor dem Merge.' };
   if (head !== originMain) return { ...base, status: 'STOP_REVIEW', nextAction: 'STOP/REVIEW: Lokales main entspricht nicht origin/main.' };
-  return { ...base, status: 'VALIDATED_MAIN', nextAction: 'Preview separat vorbereiten; Human Approval vor Preview und erneut vor Live erforderlich.' };
+  return { ...base, status: 'VALIDATED_MAIN', nextAction: 'Umfasst der Auftrag den Deploy: Preview und Live nach Skill deploy selbst ausfuehren (AGENTS.md "Deploy"); die Freigabe-Flags sind Teil des Befehls. Sonst hier enden.' };
 }
 
 // Theme-Einstellungen (config/settings_data.json) zweier Themes vergleichen.

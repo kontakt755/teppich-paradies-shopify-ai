@@ -750,6 +750,7 @@
     ziel.textContent = '';
     ziel.removeAttribute('aria-busy');
     var p = el('p', 'tp-bf-ladefehler', 'Das hat gerade nicht geklappt. ');
+    p.setAttribute('role', 'alert');
     var knopf = el('button', 'tp-bf-egal', 'Erneut versuchen');
     knopf.type = 'button';
     knopf.addEventListener('click', nochmal);
@@ -1201,9 +1202,17 @@
           neu.focus({ preventScroll: true });
           neu.scrollIntoView({ block: 'nearest', inline: 'start' });
         }
+        if (!neu && ziel.lastElementChild) {
+          // Keine neue Karte: der Knopf wird gleich versteckt, Fokus auf die letzte Karte.
+          var letzte = ziel.lastElementChild;
+          letzte.setAttribute('tabindex', '-1');
+          letzte.focus({ preventScroll: true });
+        }
         self.mehrAnbieten(eintraege, weitere.naechster, proSeite, url);
       }, function () {
         mehr.disabled = false;
+        var af = document.activeElement;
+        if (!af || af === document.body) mehr.focus({ preventScroll: true });
       });
     };
   };

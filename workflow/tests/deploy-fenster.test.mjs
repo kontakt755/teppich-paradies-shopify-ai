@@ -78,7 +78,7 @@ test('Guard-Hook verweigert gh pr merge und Push nach main waehrend eines Deploy
   git('init', '-q', '-b', 'main');
   git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'x');
   const lauf = (command) => {
-    const r = spawnSync(process.execPath, [hook], { input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: repo } });
+    const r = spawnSync(process.execPath, [hook], { input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8', env: { ...process.env, TP_GUARD_REPO: repo } });
     return r.stdout.includes('"deny"') ? 'BLOCK' : 'DURCH';
   };
   assert.equal(lauf('gh pr merge 980 --merge'), 'DURCH');

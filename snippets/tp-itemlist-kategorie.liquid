@@ -1,0 +1,34 @@
+{%- doc -%}
+  ItemList (schema.org) der Produktkarten einer Kategorieseite: nur Position,
+  absolute URL und Name, bewusst keine Preise oder Offers (Preis und Bestand
+  wechseln, die Preisdaten stehen am Produkt). Audit 2026-12-07 Befund 9.
+  Nur die Produkte der aktuellen Seite, die ohnehin geladen sind; die Position
+  laeuft ueber die Seiten fort (offset = Karten auf den Seiten davor).
+  Bei leerer Liste kommt nichts aus.
+
+  @param {object} products - Produkte der aktuellen Seite
+  @param {string} titel - Name der Liste (Kollektionstitel)
+  @param {number} offset - Anzahl Karten auf frueheren Seiten
+  @param {string} [rollen] - Marker-Liste |id| der Restrollen; deren Kettelteppiche entfallen wie in der Kartenliste
+{%- enddoc -%}
+{%- liquid
+  assign tp_il_pos = offset | default: 0
+  assign tp_il_erste = true
+-%}
+{%- capture tp_il_items -%}
+  {%- for product in products -%}
+    {%- if rollen != blank and product.tags contains 'gekettelt' and product.metafields.service.einfass_basis.value.id -%}
+      {%- assign tp_il_marke = '|' | append: product.metafields.service.einfass_basis.value.id | append: '|' -%}
+      {%- if rollen contains tp_il_marke -%}{%- continue -%}{%- endif -%}
+    {%- endif -%}
+    {%- assign tp_il_pos = tp_il_pos | plus: 1 -%}
+    {%- unless tp_il_erste -%},{%- endunless -%}
+    {%- assign tp_il_erste = false -%}
+    {"@type":"ListItem","position":{{ tp_il_pos }},"name":{{ product.title | json }},"url":{{ request.origin | append: '/products/' | append: product.handle | json }}}
+  {%- endfor -%}
+{%- endcapture -%}
+{%- if tp_il_items != blank -%}
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"ItemList","name":{{ titel | json }},"itemListElement":[{{ tp_il_items }}]}
+  </script>
+{%- endif -%}

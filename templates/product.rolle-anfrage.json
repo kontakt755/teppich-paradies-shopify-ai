@@ -219,9 +219,9 @@
           "block_order": [
             "tp_bildnachweis_mobil",
             "group_icgrde",
-            "tp_bewertungsbeleg_night1",
             "divider_VJhene",
             "tp_anfrage_formular",
+            "tp_bewertungsbeleg_night1",
             "tp_bildnachweis_desktop"
           ]
         }
@@ -378,7 +378,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",
@@ -429,7 +429,7 @@
               "type": "_accordion-row",
               "settings": {
                 "heading": "Beschreibung",
-                "open_by_default": false
+                "open_by_default": true
               },
               "blocks": {
                 "text_aEtTtq": {

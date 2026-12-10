@@ -16,7 +16,7 @@ import { vorgangsLink } from './vorgangslink.mjs';
 import { lieferterminFaellig, beschaffungText, uebernahmeText, lieferantenStand, werktageSeit, NACHFASSEN_WERKTAGE } from './beschaffung.mjs';
 import { LEISTUNG_LABEL, QUELLE_LABEL, STATUS_LABEL, serviceOffen, serviceLink } from './serviceanfragen.mjs';
 import { verzugAmpel, kundenErinnerung } from './auftrags-ablauf.mjs';
-import { WARTESCHWELLEN, tageMitBezug } from './ampel.mjs';
+import { WARTESCHWELLEN, tageMitBezug, warteAmpel } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
 import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
@@ -24,6 +24,8 @@ import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-l
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
 import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
+import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
+import { kettelmassBefund } from './kettel-masspruefung.mjs';
 
 const TAG_MS = 86400000;
 const UNGEKLAERT = 'UNGEKLAERT';
@@ -230,6 +232,8 @@ function haengtBeiAutomatik(z, lineItemId, jetzt) {
 
 export function rueckrufFaellig(r, heute) {
   if (!r || r.testbestellung || r.status === 'erledigt') return false;
+  // Liefertermin ausmachen: taeglich, bis Tag und Meldung stehen (die Karte verschwindet dann vom Server).
+  if (r.quelle === 'liefertermin') return !r.wiedervorlage || r.wiedervorlage <= heute;
   if (r.status === 'angerufen') return Boolean(r.wiedervorlage && r.wiedervorlage <= heute);
   return !r.wiedervorlage || r.wiedervorlage <= heute;
 }
@@ -287,11 +291,17 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
       const termin = bestellt.map(x => x.eintrag.beschaffung.liefertermin).sort().at(-1);
       return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} kommt bis ${termin.split('-').reverse().join('.')}`, termin, alterTage: null, positionen: bestellt };
     }
-    const tage = maxTage(ohneTermin, 'bestelltAm');
     // Verzug: ab 7 Tagen ohne Wareneingang nachhaken (lib/ampel.mjs, wie im Einkauf "Je Auftrag").
-    return ohneTermin.some(x => verzugAmpel(x.eintrag, jetzt) !== null)
-      ? { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: tage, positionen: bestellt }
-      : { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} bestellt`, alterTage: tage, positionen: bestellt };
+    if (ohneTermin.some(x => verzugAmpel(x.eintrag, jetzt) !== null)) return { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: maxTage(ohneTermin, 'bestelltAm'), positionen: bestellt };
+    // Nennt die Auftragsbestaetigung einen Termin, ist die Position im Plan (warteAmpel 'imPlan'): sie zaehlt nicht
+    // zum Alter - sonst stuende eine ruhige Bestellung mit "20 Tage" rot oben in "Wartet auf andere".
+    const plan = x => { const a = warteAmpel(x.eintrag, { jetzt }); return a.grund === 'imPlan' ? a.abBis || a.termin : null; };
+    const wartend = ohneTermin.filter(x => !plan(x));
+    if (!wartend.length) {
+      const termin = bestellt.map(x => x.eintrag?.beschaffung?.liefertermin || plan(x)).filter(Boolean).sort().at(-1);
+      return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} laut AB bis ${termin.split('-').reverse().join('.')} erwartet`, termin, alterTage: null, positionen: bestellt };
+    }
+    return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} bestellt`, alterTage: maxTage(wartend, 'bestelltAm'), positionen: bestellt };
   }
   const geliefert = mit('geliefert');
   if (geliefert.length) return { spalte: 'wir', art: 'rausgeben', schritt: 'An Kunden rausgeben', alterTage: maxTage(geliefert, 'geliefertAm'), positionen: geliefert };
@@ -389,6 +399,18 @@ function ausBestellungen(quellen, k) {
   for (const b of laufendeBestellungen(quellen.bestellzeilen, k.statusAlle)) {
     const { z, a, offen } = b;
     const seitBestellung = tageSeit(z.datum, k.jetzt);
+    // Kettler-Weg (Issue #2927): AB oder Lieferschein nennen das Kettelmass oder ein anderes Mass als bestellt -
+    // vor dem Zuschnitt beim Lieferanten anrufen. Steht unabhaengig vom uebrigen Stand der Bestellung.
+    for (const p of z.auftrag?.positionen || []) {
+      const befund = kettelmassBefund(standVon(k.statusAlle, z.orderId, p.lineItemId));
+      if (!befund || !['kettelmass', 'abweichung'].includes(befund.ergebnis)) continue;
+      todos.push({
+        id: `kettelmass:${z.orderId}:${p.lineItemId}`, orderIds: [z.orderId], art: 'kettelmass', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
+        titel: `${befund.ergebnis === 'kettelmass' ? 'Kettelmaß statt Bestellmaß' : 'Maß weicht ab'}: ${z.orderName}`,
+        kontext: [kundeVon(z), p.titel, befund.text].filter(Boolean).join(' · '),
+        knopf: { text: 'Ansehen', href: vorgangsLink('kunden', { auftrag: z.orderId }) },
+      });
+    }
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
@@ -644,6 +666,23 @@ function ausFaellen(quellen) {
  * Bestellungen sieht sie nie. Gleiche Faelligkeit und Fristen wie ein Rueckruf an einer
  * Bestellung; das Alter zaehlt ab dem Mail-Eingang.
  */
+function ausTerminKarten(quellen, k) {
+  return (quellen.rueckrufe || [])
+    .filter(r => r.quelle === 'liefertermin' && rueckrufFaellig(r, k.heute))
+    .map(r => {
+      const a = r.absprache || {};
+      return {
+        id: `rueckruf:${r.orderId}`, orderIds: [r.bestellId], art: 'rueckruf', bereich: 'laden',
+        ton: a.rot ? 'crit' : 'warn', alterTage: a.alterTage ?? null,
+        titel: r.thema || 'Liefertermin ausmachen',
+        kontext: [r.kundenname && r.kundenname !== '–' ? r.kundenname : null,
+          a.termin ? 'Termin steht, dem Lieferanten melden' : 'Liefertag mit Kunde ausmachen',
+          r.telefon ? null : 'keine Telefonnummer'].filter(Boolean).join(' · '),
+        knopf: { text: 'Termin ausmachen', href: vorgangsLink('kunden', { auftrag: r.orderId, tab: 'rueckrufe' }) },
+      };
+    });
+}
+
 function ausMailRueckrufen(quellen, k) {
   return (quellen.rueckrufe || [])
     .filter(r => r.quelle === 'mail' && rueckrufFaellig(r, k.heute))
@@ -748,6 +787,18 @@ function ausShopwache(quellen, jetzt) {
       knopf: { text: 'Prüfen', href: '#/shopwache' },
     }];
   }
+  // Bot-Pruefung: eine zuvor bestaetigte Stoerung gilt weiter, bis eine Nachpruefung gruen ist.
+  if (d.ampel === 'gesperrt') {
+    const offen = (d.befunde || []).filter(b => b.unbestaetigt && (b.art === 'kritisch' || b.art === 'warnung'));
+    if (!offen.length) return [];
+    const kritisch = offen.some(b => b.art === 'kritisch');
+    return [{
+      id: 'shopwache', art: 'shopwache', bereich: 'website', ton: kritisch ? 'crit' : 'warn', alterTage: tageSeit(d.stoerungStand || d.geprueftAm, jetzt),
+      titel: kritisch ? 'Shop-Kontrolle: Störung offen, Nachprüfung blockiert' : 'Shop-Kontrolle: Auffälligkeit offen, Nachprüfung blockiert',
+      kontext: [offen[0].titel, offen.length > 1 ? `+${offen.length - 1} weitere` : null, 'Bot-Prüfung von Shopify, später nochmal'].filter(Boolean).join(' · '),
+      knopf: { text: 'Prüfen', href: '#/shopwache' },
+    }];
+  }
   if (!['rot', 'gelb'].includes(d.ampel)) return [];
   const befunde = d.befunde || [];
   return [{
@@ -846,6 +897,37 @@ function ausGoogleBewertung(quellen, jetzt) {
   return [];
 }
 
+/** Der Dienst laeuft Mo-Sa zweimal am Tag; ab 3 Tagen ohne Lauf ist er ausgefallen. */
+export const GOOGLE_ANTWORTEN_STUMM_TAGE = 3;
+
+/**
+ * Google-Bewertungen beantworten (operations/scripts/google-antworten.mjs, w-461). Kommt mit der
+ * Shop-Wache (quellen.shopwache.googleAntworten). Jeder Entwurf (1-2 Sterne, Vorwurf, Regelbruch)
+ * ist ein rotes To-do: die Antwort soll binnen weniger Tage stehen. Fehlt der API-Zugang, steht der
+ * Handgriff des Inhabers rot da; ein gescheiterter Lauf wird erst nach 3 Tagen rot.
+ */
+function ausGoogleAntworten(quellen, jetzt) {
+  const d = quellen.shopwache?.googleAntworten;
+  if (!d?.geprueftAm) return [];
+  const basis = { art: 'google-antworten', bereich: 'website' };
+  const tage = tageSeit(d.geprueftAm, jetzt);
+  const seitErfolg = tageSeit(d.letzterErfolg || d.geprueftAm, jetzt);
+  const out = (d.entwuerfe || []).map(e => ({
+    ...basis, id: `google-antwort-${e.id}`, ton: 'crit', alterTage: tage,
+    titel: `Google-Bewertung (${e.sterne} ★): Antwort prüfen`,
+    kontext: `„${e.auszug}“ · Grund: ${e.grund} · Entwurf: ${e.entwurf} · Freigeben: Claude „Entwurf ${e.id} senden“ sagen (npm run -s google-antworten -- --senden ${e.id}).`,
+    knopf: { text: 'Bei Google ansehen', href: GOOGLE_PROFIL },
+  }));
+  if (d.zustand === 'wartet-zugang') {
+    out.push({ ...basis, id: 'google-antworten-zugang', ton: 'crit', alterTage: tage, titel: 'Google-Bewertungen: Zugang für automatische Antworten fehlt', kontext: d.meldung });
+  } else if (d.zustand === 'fehler') {
+    out.push({ ...basis, id: 'google-antworten', ton: seitErfolg !== null && seitErfolg >= GOOGLE_ANTWORTEN_STUMM_TAGE ? 'crit' : 'warn', alterTage: tage, titel: 'Google-Bewertungen: Antwort-Lauf gescheitert', kontext: `${d.meldung} · Der Lauf versucht es selbst wieder; bleibt es, Claude Bescheid geben.` });
+  } else if (tage !== null && tage >= GOOGLE_ANTWORTEN_STUMM_TAGE) {
+    out.push({ ...basis, id: 'google-antworten', ton: 'warn', alterTage: tage, titel: 'Google-Bewertungen: Antwort-Lauf meldet sich nicht', kontext: `letzter Lauf vor ${tage} Tagen – er läuft sonst Mo–Sa zweimal täglich. Claude Bescheid geben.` });
+  }
+  return out;
+}
+
 /** Die Auslauf-Pruefung laeuft montags; ab 9 Tagen ohne neuen Stand ist sie ausgefallen. */
 export const AUSLAUF_STUMM_TAGE = 9;
 
@@ -935,6 +1017,21 @@ const PRODUKTPRUEFUNG_REGELN = [
  * Produktdaten-Pruefung (stuendlich, quellen.shopwache.produktpruefung): nur Neues, als EIN To-do.
  * `seit` schreibt operations/lib/produktdaten-pruefung.mjs fort - bekannte Faelle melden sich so nicht stuendlich neu.
  */
+/**
+ * Adresspruefung beim Bestelleingang (operations/lib/adresspruefung.mjs): je Bestellung mit offenem Befund ein rotes
+ * To-do. Die Versandvorbereitung dieser Bestellung ruht, bis die Adresse stimmt; ein Mail-Entwurf an den Kunden
+ * liegt im Postfach (nie gesendet).
+ */
+function ausAdresspruefung(quellen, jetzt) {
+  return (quellen.shopwache?.adresspruefung?.faelle || []).map(f => ({
+    id: `adresspruefung:${f.orderId}`, orderIds: [f.orderId], art: 'adresspruefung', bereich: 'laden', ton: 'crit', alterBezug: 'kunde',
+    alterTage: tageSeit(f.am, jetzt),
+    titel: `Lieferadresse unvollständig: ${f.name || 'Bestellung'}${f.kunde ? ` ${f.kunde}` : ''}`,
+    kontext: [(f.befunde || []).map(b => b.titel).join(', '), f.entwurf ? 'Entwurf an den Kunden liegt in den Entwürfen (Vorschlag, Wortlaut prüft der Inhaber)' : 'Kunden anschreiben', 'Versandvorbereitung ruht, bis die Adresse stimmt'].filter(Boolean).join(' · '),
+    knopf: { text: 'Ansehen', href: vorgangsLink('einkauf', { auftrag: f.orderId }) },
+  }));
+}
+
 function ausProduktpruefung(quellen, jetzt) {
   const rang = b => PRODUKTPRUEFUNG_REGELN.findIndex(([r]) => r === b.regel);
   const neu = (quellen.shopwache?.produktpruefung?.befunde || [])
@@ -1038,8 +1135,17 @@ function ausAusschreibungen(quellen, k) {
  * Gestoerte Routinen mit Text und Seit-Zeitpunkt - eine Liste fuer To-do und Shop-Kontrolle, damit
  * beide dieselben Routinen nennen (Rundgang 29.10., A5: das To-do nannte nur die erste und "+3").
  */
+/**
+ * Codex am Limit, ueber 80 % oder ohne lesbaren Stand ist ein Kontingentstand, kein Ausfall am Mac:
+ * bis 12/2026 stand das fast taeglich als rotes "Mac-Dienst gestört" beim Inhaber. Daraus wird der gelbe
+ * Hinweis `codex-kontingent`; eine unlesbare Statusdatei (art 'unlesbar') bleibt ein echter Ausfall.
+ */
+const CODEX_KONTINGENT_ARTEN = new Set(['limit', 'woche-80', 'nicht-lesbar']);
+const istCodexKontingent = r => r?.id === 'codex-stand' && r.ok === false && CODEX_KONTINGENT_ARTEN.has(r.art);
+
 export function gestoerteRoutinen(liste = []) {
   return (liste || []).map((r) => {
+    if (istCodexKontingent(r)) return null;
     if (r.ok === false) return { ...r, text: r.meldung || 'Fehler' };
     if (r.stumm) return { ...r, seit: r.stummSeit || r.seit, text: r.stummText || 'zu lange kein erfolgreicher Lauf' };
     return null;
@@ -1062,10 +1168,18 @@ function ausRoutinen(quellen, jetzt) {
 
 /** Neue Claude-Version oder Monatsvorschlaege (operations/lib/ki-stand.mjs): gelb, kein Ausfall. */
 function ausKiStand(quellen) {
-  const r = (quellen.shopwache?.routinen || []).find(x => x.id === 'claude-stand' && x.ok !== false && x.hinweis);
-  if (!r) return [];
-  return [{ id: 'ki-stand', art: 'routinen', bereich: 'website', ton: 'warn', alterTage: null, titel: 'Claude Code: Neuerungen ansehen',
-    kontext: `${r.hinweis} · Claude Bescheid geben: „Claude-Stand“` }];
+  const routinen = quellen.shopwache?.routinen || [];
+  const aus = [];
+  const r = routinen.find(x => x.id === 'claude-stand' && x.ok !== false && x.hinweis);
+  if (r) aus.push({ id: 'ki-stand', art: 'routinen', bereich: 'website', ton: 'warn', alterTage: null, titel: 'Claude Code: Neuerungen ansehen',
+    kontext: `${r.hinweis} · Claude Bescheid geben: „Claude-Stand“` });
+  const c = routinen.find(istCodexKontingent);
+  if (c) aus.push({ id: 'codex-kontingent', art: 'routinen', bereich: 'website', ton: 'warn', alterTage: null,
+    titel: c.art === 'nicht-lesbar' ? 'Codex-Kontingent nicht lesbar' : c.art === 'limit' ? 'Codex am Limit' : 'Codex-Kontingent fast verbraucht',
+    kontext: `${c.meldung || 'Codex-Kontingent'} · Kein Ausfall am Mac${c.art === 'nicht-lesbar'
+      ? ': Codex lief zuletzt nicht oder schreibt sein Protokoll anders. Claude-Routinen laufen weiter.'
+      : ': Codex-Automationen laufen bis zum Reset leer, Claude-Routinen laufen weiter.'}` });
+  return aus;
 }
 
 const SICHERUNG_ZEIT = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -1179,6 +1293,26 @@ function ausKundenterminen(quellen, k) {
   }));
 }
 
+/**
+ * Lieferzeit im Shop pruefen (Inhaber 05.12.2026): eine frische Auftragsbestaetigung nennt einen Termin, der
+ * laenger braucht als die Lieferzeit auf der Produktseite (lib/lieferzeit-abgleich.mjs). EIN To-do fuer alle
+ * Produkte. Es meldet sich nur in den ersten Tagen nach Eingang der AB (BEFUND_NEU_TAGE) und verschwindet
+ * vorher, sobald der Shop-Text passt oder die Ware da ist - es mahnt also nicht wochenlang dieselbe Bestellung.
+ */
+function ausLieferzeitShop(quellen, k) {
+  const befunde = lieferzeitBefunde(quellen.bestellzeilen || [], { jetzt: k.jetzt });
+  if (!befunde.length) return [];
+  const name = b => b.titel || b.handle;
+  const zeile = b => `${name(b)}: im Shop ${b.shop.spanne}, laut AB ${b.faelle[0].dauer} (${b.faelle.slice(0, 3).map(f => f.orderName).join(', ')})`;
+  return [{
+    id: 'lieferzeit-shop', art: 'lieferzeit_shop', bereich: 'website', ton: 'warn', alterTage: null,
+    titel: befunde.length === 1 ? `Lieferzeit im Shop prüfen: ${name(befunde[0])}` : `Lieferzeit im Shop prüfen: ${befunde.length} Produkte`,
+    // Semikolon zwischen den Produkten: Produkttitel enthalten selbst Kommas.
+    kontext: [befunde.slice(0, 2).map(zeile).join('; '), befunde.length > 2 ? `+${befunde.length - 2} weitere` : null].filter(Boolean).join('; '),
+    knopf: { text: 'Im Lexikon', href: `#/lexikon?${new URLSearchParams({ handle: befunde[0].handle })}` },
+  }];
+}
+
 /** Alle ableitbaren To-dos, unsortiert und ohne Blick auf die Rolle. */
 function alleTodos(quellen, opt) {
   const k = kontext(quellen, opt);
@@ -1186,13 +1320,17 @@ function alleTodos(quellen, opt) {
     ...ausBestellungen(quellen, k),
     ...ausFaellen(quellen),
     ...ausMailRueckrufen(quellen, k),
+    ...ausTerminKarten(quellen, k),
     ...ausServiceanfragen(quellen, k.jetzt),
     ...ausAufgaben(quellen, { ich: opt.ich, jetzt: k.jetzt }),
     ...ausFreigaben(quellen, k.jetzt),
     ...ausShopwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
+    ...ausAdresspruefung(quellen, k.jetzt),
+    ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
+    ...ausGoogleAntworten(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
     ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),

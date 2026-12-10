@@ -19,8 +19,10 @@ import { shopwache } from '../ansichten/shopwache.mjs';
 import { verwirfMusterwirkung } from '../ansichten/kunden/musterwirkung.mjs';
 import { verwirfHeuteDaten } from '../ansichten/heute/daten.mjs';
 import { verwirfVersandtarif } from '../ansichten/einkauf/versandkosten.mjs';
+import { verwerfeVersandVorbereiten } from '../ansichten/einkauf/versand-vorbereiten.mjs';
 import { belege } from '../ansichten/einkauf/belege.mjs';
 import { shopifyAbgleich } from '../ansichten/einkauf/shopify-abgleich.mjs';
+import { NACHZIEHEN_ART } from '../lib/stoerungen.mjs';
 
 // Ohne Eintrag stuende hier der interne Schluessel ('warenkoerbe') - die vier
 // Teile kamen spaeter dazu und fehlten in dieser Liste.
@@ -78,16 +80,7 @@ export function aktualisierungHealth() {
     // nur im Status des Automaten, hier der Klartext je Art.
     if (quelle === 'nachziehen') {
       if (s.status === 'unbekannt') return null;
-      // Klartext je Art eines haengenden Updates (operations/scripts/betrieb-nachziehen.mjs).
-      const NACHZIEHEN_ART = {
-        konflikt: 'die neue Version passt nicht zum laufenden Stand',
-        probe: 'die Prüfung der neuen Version ist fehlgeschlagen',
-        neustart: 'nach dem Update startete ein Dienst nicht, der bisherige Stand läuft wieder',
-        ausfall: 'nach dem Update startete ein Dienst nicht, auch der bisherige Stand antwortet nicht',
-        arbeitskopie: 'im Dienst-Ordner liegen eigene Änderungen',
-        zweig: 'der Dienst-Ordner steht auf dem falschen Stand',
-        fehler: 'unerwarteter Fehler',
-      };
+      // Klartext je Art: lib/stoerungen.mjs, damit Insights und das To-do auf Heute dasselbe sagen (w-506).
       const melden = 'Das Dashboard läuft auf dem bisherigen Stand weiter, es geht nichts verloren. Bitte Claude im Chat Bescheid geben: „Dashboard-Update hängt“.';
       if (s.status === 'fehler') return { level: 'warn', title: `Dashboard-Update hängt: ${NACHZIEHEN_ART[s.art] || NACHZIEHEN_ART.fehler}`, detail: melden };
       if (s.status === 'alt') return { level: 'warn', title: `Automatische Dashboard-Updates laufen nicht${s.zuletztGeprueft ? ` · zuletzt geprüft ${fmtDateTime(s.zuletztGeprueft)}` : ''}`, detail: melden };
@@ -115,7 +108,9 @@ export function aktualisierungHealth() {
     return { level: s.status === 'ok' ? 'ok' : s.status === 'unbekannt' ? 'info' : 'warn',
       title: `${titel}: ${s.letzterErfolg ? `letzter Erfolg ${fmtDateTime(s.letzterErfolg)}` : s.status === 'fehler' ? 'Stand nicht lesbar' : 'Erfolg noch nicht erfasst'}${s.status === 'alt' ? ' – seit über 48 Stunden keine neue Rückmeldung' : ''}`,
       detail: s.status === 'unbekannt' ? 'Noch keine verlässliche Zeitangabe. Beim nächsten erfolgreichen Lauf wird der Stand erfasst.' : s.status === 'ok' ? '' : 'Bitte den Inhaber informieren; die bisherigen Betriebsdaten bleiben erhalten.' };
-  }).filter(Boolean);
+  // betrieb: true - kein Shop-Datenstand; Heute zeigt diese Zeilen als To-do (lib/stoerungen.mjs, w-506)
+  // und zaehlt sie nicht als "Datenquelle veraltet".
+  }).filter(Boolean).map(h => ({ ...h, betrieb: true }));
   const aktualisierungHinweis = a.manuellVerfuegbar
     ? 'Bitte „Jetzt aktualisieren“ verwenden.'
     : `${OHNE_ZUGANG_GRUND} ${ZUGANG_EINRICHTEN}`;
@@ -210,6 +205,7 @@ export async function aktualisierenNow() {
  */
 export function verwirfDatenspeicher() {
   verwirfVersandtarif();
+  verwerfeVersandVorbereiten();
   Object.assign(einkauf, {
     bestellungen: null, produktstatus: null, produktstatusKey: null,
     auftragsstatus: null, kennzahlen: null, lieferanten: null,

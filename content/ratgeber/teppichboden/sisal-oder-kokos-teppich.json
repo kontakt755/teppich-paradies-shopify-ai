@@ -1,0 +1,63 @@
+{
+  "id": "RAT-TB-023",
+  "handle": "sisal-oder-kokos-teppich",
+  "title": "Sisal oder Kokos: Teppich und Läufer im Vergleich",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Sisal oder Kokos: Was passt zu mir?",
+  "begriff": "sisal teppich kokos",
+  "nebenfragen": [
+    "Was ist der Unterschied zwischen Sisal und Kokos?",
+    "Sisalteppich oder Kokosteppich pflegen?",
+    "Gibt es Sisal als Teppich nach Maß?",
+    "Sisal auf der Treppe?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppichboden-pflegen-und-flecken-entfernen",
+    "teppich-nach-mass-bestellen-richtig-messen",
+    "laeufer-nach-mass-flur-treppe"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Sortiment Sisal & Kokos nach Maß (Stand Dezember 2026)",
+      "url": "/collections/sisal-kokos-teppiche-nach-mass"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 6,
+    "naechste": "2027-06-02",
+    "grund": "Messung der Suchanfragen am 16.12. und 24.12.2026; Sortiment und Rollenbreiten können sich ändern"
+  },
+  "expert_input": [],
+  "excerpt": "Sisal und Kokos sind Naturfasern mit eigener Optik und eigenem Gefühl unter dem Fuß. Wie sich beide unterscheiden, wofür sie sich eignen und worauf Sie bei Pflege und Maß achten.",
+  "seo": {
+    "title": "Sisal oder Kokos Teppich: Unterschiede, Pflege, Einsatz",
+    "description": "Sisal oder Kokos als Teppich, Läufer oder Teppichboden? Unterschiede, Pflegehinweise und Einsatz in Flur, Wohnraum und auf der Treppe – mit Maßangaben."
+  },
+  "metafields": {
+    "kurzantwort": "Sisal und Kokos sind pflanzliche Naturfasern. Sisal wird aus Agavenblättern gewonnen, Kokos aus den Fasern der Kokosnuss. Sisal gibt es bei uns als Teppich nach Maß, als Läufer und als Teppichboden, Kokos als Läufer nach Maß. Gemeinsam ist beiden, dass sie auf Nässe empfindlich reagieren und deshalb nur trocken oder nebelfeucht gepflegt werden sollten. Die genaue Pflege steht in den Herstellerangaben des Produkts.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "rechner"
+    ],
+    "kollektion": "sisal-kokos-teppiche-nach-mass",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

@@ -1,36 +1,13 @@
-/* TP Startseite Konzept C - gemeinsame Tokens, Buttons und Raster.
-   Wird von den tp-start-* Sections eingebunden. Rot = Logo-Rot (gemessen),
-   warme Neutraltoene, eine Schriftfamilie aus dem Theme (var(--font-body--family)). */
-:root {
-  --tp-red: #b0303f;
-  --tp-red-dark: #96262f;
-  --tp-red-soft: #fbeeef;
-  --tp-ink: #1d1a17;
-  --tp-ink-2: #4a443f;
-  /* V9 (Design-Runde 3): kein Grau heller als #595959 (vorher #655e57) */
-  --tp-muted: #595959;
-  --tp-line: #e6e0d8;
-  --tp-line-2: #d5cec4;
-  --tp-bg-2: #f6f2ec;
-  --tp-bg-3: #ede7de;
-  --tp-sand: #e9c8a1;
-  --tp-green: #2f7a4c;
-  --tp-green-soft: #e7f3ea;
-  --tp-star: #e5a51c;
-  --tp-r: 10px;
-  --tp-r-lg: 16px;
-  --tp-shadow: 0 10px 30px rgba(29, 26, 23, 0.1);
-  --tp-container: 1240px;
-  --tp-pad: 24px;
-  --tp-sec: 88px;
-}
-@media (min-width: 1600px) { :root { --tp-container: 1360px; } }
-@media (max-width: 1023px) { :root { --tp-sec: 64px; } }
-@media (max-width: 767px) { :root { --tp-pad: 16px; --tp-sec: 44px; } }
+/* TP gemeinsame Bausteine: Raster, Ueberschriften, Knoepfe. Wird auf jeder
+   Seite im Kopf geladen (layout/theme.liquid).
+   Die Tokens (Farbe, Radius, Schatten, Abstand, Raster) stehen seit Shop Next
+   Level, Paket 1 (2026-12-05) in snippets/tp-gestaltung.liquid - dort aendern,
+   nicht hier. Die alten Namen (--tp-red, --tp-line, --tp-bg-2, --tp-r ...)
+   bleiben dort als Verweise erhalten. */
 
 .tp-s-wrap { max-width: var(--tp-container); margin: 0 auto; padding: 0 var(--tp-pad); }
 .tp-s-sec { padding: var(--tp-sec) 0; }
-.tp-s-sec--tight { padding: 56px 0; }
+.tp-s-sec--tight { padding: var(--tp-sec-kompakt, 32px) 0; }
 .tp-s-sec--band { background: var(--tp-bg-2); }
 .tp-s-h2 { font-size: var(--tp-fs-xl); font-weight: 700; line-height: 1.12; margin: 0; letter-spacing: -0.01em; color: var(--tp-ink); text-wrap: balance; }
 .tp-s-h3 { font-size: var(--tp-fs-lg); font-weight: 600; line-height: 1.2; margin: 0; color: var(--tp-ink); }
@@ -38,14 +15,18 @@
 .tp-s-eyebrow { display: block; font-size: var(--tp-fs-xs); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tp-ink-2); margin-bottom: 10px; }
 .tp-s-sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .tp-s-sec-head p { color: var(--tp-muted); margin: 6px 0 0; max-width: 60ch; }
-.tp-s-link { font-weight: 600; color: var(--tp-ink); border-bottom: 2px solid var(--tp-line-2); padding-bottom: 2px; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
-.tp-s-link:hover { border-color: var(--tp-ink); }
-.tp-s-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 22px; border-radius: var(--tp-r); font-weight: 600; font-size: var(--tp-fs-md); text-decoration: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; transition: background 0.15s; }
+.tp-s-link { font-weight: 600; color: var(--tp-ink); white-space: nowrap; text-decoration: underline; text-decoration-color: var(--tp-line-2); text-decoration-thickness: 2px; text-underline-offset: 5px; display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
+.tp-s-link:hover { text-decoration-color: var(--tp-ink); }
+.tp-s-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: var(--tp-knopf-h-klein, 44px); max-width: 100%; box-sizing: border-box; padding: 0 22px; border-radius: var(--tp-r-knopf, 6px); font-weight: 600; font-size: var(--tp-fs-md); text-decoration: none; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; }
+/* Zwei Hoehen: 48 nur fuer die Hauptaktion (--primary), alles andere 44. Auf ganz schmalen Schirmen darf lange Beschriftung umbrechen (1-px-Ueberlauf bei 320 px). */
+.tp-s-btn--primary { min-height: var(--tp-knopf-h, 48px); }
+@media (max-width: 359px) { .tp-s-btn { white-space: normal; padding-left: 16px; padding-right: 16px; text-align: center; } }
+@media (prefers-reduced-motion: no-preference) { .tp-s-btn { transition: background var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out), transform var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); } .tp-s-btn:active { transform: scale(0.98); } }
 .tp-s-btn svg { width: 18px; height: 18px; flex: none; }
 .tp-s-btn--primary { background: var(--tp-ink); color: #fff; }
-.tp-s-btn--primary:hover { background: #000; color: #fff; }
+.tp-s-btn--primary:hover { background: var(--tp-ink-2, #4a443f); color: #fff; }
 .tp-s-btn--dark { background: var(--tp-ink); color: #fff; }
-.tp-s-btn--dark:hover { background: #000; color: #fff; }
+.tp-s-btn--dark:hover { background: var(--tp-ink-2, #4a443f); color: #fff; }
 .tp-s-btn--ghost { background: #fff; color: var(--tp-ink); border: 1.5px solid var(--tp-ink); }
 .tp-s-btn--ghost:hover { border-color: var(--tp-ink); }
 .tp-s-btn--light { background: rgba(255, 255, 255, 0.14); color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.55); }
@@ -55,7 +36,7 @@
 .tp-s-btn--wa { background: #fff; color: var(--tp-ink); border: 1.5px solid var(--tp-ink); }
 .tp-s-btn--wa svg { color: #1a8d4a; }
 .tp-s-btn--wa:hover { background: #f5f5f5; color: var(--tp-ink); }
-.tp-s-btn--sm { min-height: 42px; padding: 0 16px; font-size: var(--tp-fs-md); }
+.tp-s-btn--sm { min-height: var(--tp-knopf-h-klein, 44px); padding: 0 16px; font-size: var(--tp-fs-md); }
 /* Das Attribut hidden blendet sonst nicht aus: display aus .tp-s-btn gewinnt gegen
    das display:none des Browsers. Ohne diese Regel bleibt z. B. der Nachladeknopf
    der Referenzgalerie als "Weitere 0 Arbeiten anzeigen" sichtbar und anklickbar. */
@@ -65,4 +46,32 @@
 @media (max-width: 767px) {
   .tp-s-sec-head { flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 20px; }
   .tp-s-btn { font-size: var(--tp-fs-md); }
+}
+
+/* Knopf-Familie (Shop Next Level, Paket 1): vier Varianten, zwei Hoehen.
+   .tp-knopf--kauf    rot, gefuellt   - genau einer je Ansicht ("In den Warenkorb", "Zur Kasse")
+   .tp-knopf--weiter  Tinte, gefuellt - Navigation und Beratung
+   .tp-knopf--zweit   Rahmen 1,5 px   - Zweitaktion ("Kostenloses Muster")
+   .tp-knopf--text    unterstrichen   - alles Dritte
+   Hoehe 48 px, mit .tp-knopf--klein 44 px. Ecken 6 px, kein Schatten, kein
+   Hebe-Effekt, kein Pfeil. Ein Knopf, der noch nicht geht (disabled oder
+   aria-disabled="true"), bleibt sichtbar: Sand-Flaeche, Tinte-Text, und sein
+   Text sagt, was fehlt. Die Sperre selbst bleibt Sache des Bausteins. */
+.tp-knopf { display: inline-flex; align-items: center; justify-content: center; gap: var(--tp-abstand-2, 8px); box-sizing: border-box; min-height: var(--tp-knopf-h, 48px); padding: 0 var(--tp-abstand-5, 24px); border: 1.5px solid transparent; border-radius: var(--tp-r-knopf, 6px); background: none; color: var(--tp-ink, #1d1a17); font-family: inherit; font-size: var(--tp-fs-md); font-weight: 600; line-height: var(--tp-zh-bedien, 1.35); text-align: center; text-decoration: none; hyphens: manual; cursor: pointer; box-shadow: none; -webkit-appearance: none; appearance: none; }
+.tp-knopf svg { width: 20px; height: 20px; flex: none; }
+.tp-knopf[hidden] { display: none; }
+.tp-knopf--klein { min-height: var(--tp-knopf-h-klein, 44px); padding: 0 var(--tp-abstand-4, 16px); }
+.tp-knopf--breit { display: flex; width: 100%; }
+.tp-knopf--kauf { background: var(--tp-kauf, #b0303f); border-color: var(--tp-kauf, #b0303f); color: #fff; }
+.tp-knopf--kauf:hover { background: var(--tp-kauf-hover, #962836); border-color: var(--tp-kauf-hover, #962836); color: #fff; }
+.tp-knopf--weiter { background: var(--tp-ink, #1d1a17); border-color: var(--tp-ink, #1d1a17); color: #fff; }
+.tp-knopf--weiter:hover { background: var(--tp-ink-2, #4a443f); border-color: var(--tp-ink-2, #4a443f); color: #fff; }
+.tp-knopf--zweit { background: #fff; border-color: var(--tp-ink, #1d1a17); color: var(--tp-ink, #1d1a17); }
+.tp-knopf--zweit:hover { background: var(--tp-flaeche-2, #f6f2ec); color: var(--tp-ink, #1d1a17); }
+.tp-knopf--text { min-height: var(--tp-knopf-h-klein, 44px); padding: 0; border: 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.tp-knopf--text:hover { text-decoration-thickness: 2px; }
+.tp-knopf:is(.tp-knopf--kauf, .tp-knopf--weiter, .tp-knopf--zweit):is(:disabled, [aria-disabled='true']) { background: var(--tp-flaeche-2, #f6f2ec); border-color: var(--tp-linie-2, #d5cec4); color: var(--tp-ink, #1d1a17); cursor: not-allowed; }
+@media (prefers-reduced-motion: no-preference) {
+  .tp-knopf { transition: background-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out), border-color var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out), transform var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); }
+  .tp-knopf:not(:disabled, [aria-disabled='true']):active { transform: scale(0.98); }
 }

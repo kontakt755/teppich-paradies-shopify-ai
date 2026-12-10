@@ -18,6 +18,7 @@ npm run -s ki:frag -- codex "FRAGE"                  # neues Gespraech
 npm run -s ki:frag -- weiter codex "RUECKFRAGE"      # dasselbe Gespraech fortsetzen
 git diff origin/main...HEAD | npm run -s ki:frag -- codex --faden pr-1234 "Reviewe diesen Diff auf Fehler."
 npm run -s ki:frag -- faeden                          # gemerkte Gespraeche
+npm run -s ki:frag -- gemini "FRAGE"                  # Gemini (lokale CLI agy), nur lesend; auch: weiter gemini
 ```
 
 - Codex laeuft **nur lesend** (`--sandbox read-only`, auch beim Fortsetzen) in

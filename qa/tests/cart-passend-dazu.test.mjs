@@ -14,7 +14,7 @@ const section = lies('sections/product-list.liquid');
 const start = section.indexOf('{%- liquid\n  assign tp_wk_modus');
 const ende = section.indexOf('-%}', start) + 3;
 assert.ok(start > 0 && ende > start, 'Auswahlblock nicht gefunden');
-const auswahl = section.slice(start, ende) + '{{ tp_wk_modus }}|{{ tp_wk_unterlagen }}';
+const auswahl = section.slice(start, ende) + '{{ tp_wk_modus }}|{{ tp_wk_liste }}';
 
 const engine = new Liquid({ templates: { 'tp-muster-position': ohneDoc(lies('snippets/tp-muster-position.liquid')) } });
 const zeile = (type, sku = 'X-1') => ({ sku, properties: {}, product: { type } });
@@ -23,6 +23,9 @@ const all_products = {
   'antirutsch-unterlage-fuer-teppiche-rollenware': alle,
   'teppichbremse-fuer-teppiche-rollenware': alle,
   'teppichbremse-fuer-teppiche-abgepasst': { available: false },
+  'verlegeband-fuer-textil-und-elastische-belaege': alle,
+  'm-plus-nadelvlies-und-textilkleber-14-kg': alle,
+  'schoenox-multifix-spezial-fixierung-14-kg': { available: false },
 };
 const modus = async (items, an = true) => (await engine.parseAndRender(auswahl, {
   section: { settings: { tp_warenkorb_inhalt: an } },
@@ -36,21 +39,35 @@ test('nur Muster: keine Liste', async () => {
 
 test('Teppich nach Mass ohne Bodenbelag: lieferbare Unterlagen statt Leisten', async () => {
   const out = await modus([zeile('Teppich nach Maß'), zeile('Service'), zeile('Musterservice')]);
-  assert.equal(out, 'unterlagen|antirutsch-unterlage-fuer-teppiche-rollenware,teppichbremse-fuer-teppiche-rollenware,');
-  assert.match(await modus([zeile('Wohnteppich')]), /^unterlagen\|/);
-  assert.match(await modus([zeile('Läufer nach Maß')]), /^unterlagen\|/);
+  assert.equal(out, 'liste|antirutsch-unterlage-fuer-teppiche-rollenware,teppichbremse-fuer-teppiche-rollenware,');
+  assert.match(await modus([zeile('Wohnteppich')]), /^liste\|antirutsch/);
+  assert.match(await modus([zeile('Läufer nach Maß')]), /^liste\|antirutsch/);
 });
 
-test('Teppichboden, Vinyl oder gemischter Warenkorb: Kollektion wie bisher', async () => {
-  assert.equal(await modus([zeile('Teppichboden')]), '|');
+// Werkbank w-450 (2026-12-03): Zu Teppichboden wurden seit Oktober nie
+// Sockelleisten gekauft - dort lieferbares Verlegeband und Textilkleber.
+test('Teppichboden ohne Hartboden: lieferbares Verlegeband und Kleber statt Leisten', async () => {
+  const tb = 'liste|verlegeband-fuer-textil-und-elastische-belaege,m-plus-nadelvlies-und-textilkleber-14-kg,';
+  assert.equal(await modus([zeile('Teppichboden')]), tb);
+  assert.equal(await modus([zeile('Teppich nach Maß'), zeile('Teppichboden')]), tb);
+});
+
+test('Vinyl, gemischter Hartboden oder nur Zubehoer: Kollektion wie bisher', async () => {
   assert.equal(await modus([zeile('Klickvinyl')]), '|');
-  assert.equal(await modus([zeile('Teppich nach Maß'), zeile('Teppichboden')]), '|');
+  assert.equal(await modus([zeile('Teppichboden'), zeile('Klebevinyl')]), '|');
   assert.equal(await modus([zeile('Kleber & Fixierung')]), '|');
 });
 
-test('ohne Einstellung oder bei leerem Warenkorb aendert sich nichts', async () => {
+test('leerer Warenkorb: keine Liste; ohne Einstellung aendert sich nichts', async () => {
+  assert.equal(await modus([]), 'aus|');
   assert.equal(await modus([zeile('Musterservice')], false), '|');
-  assert.equal(await modus([]), '|');
+  assert.equal(await modus([], false), '|');
+});
+
+test('leerer Warenkorb zeigt stattdessen Zuletzt angesehen', () => {
+  const zuletzt = lies('sections/tp-zuletzt-angesehen.liquid');
+  assert.match(zuletzt, /tp_za_seite == 'cart' and cart\.item_count == 0/);
+  assert.match(zuletzt, /\{%- if tp_za_huelle -%\}/);
 });
 
 test('der Warenkorb schaltet die Auswahl ein', () => {
@@ -58,9 +75,9 @@ test('der Warenkorb schaltet die Auswahl ein', () => {
   assert.match(cart, /"tp_warenkorb_inhalt": true/);
 });
 
-test('bei Unterlagen fuehrt kein "Alle ansehen" zu den Leisten', () => {
-  assert.match(section, /{% if tp_wk_modus == 'unterlagen' %}tp-wk-unterlagen{% endif %}/);
-  assert.match(section, /\.section-resource-list\.tp-wk-unterlagen \.section-resource-list__header a \{ display: none; \}/);
+test('bei fester Liste fuehrt kein "Alle ansehen" zu den Leisten', () => {
+  assert.match(section, /{% if tp_wk_modus == 'liste' %}tp-wk-liste{% endif %}/);
+  assert.match(section, /\.section-resource-list\.tp-wk-liste \.section-resource-list__header a \{ display: none; \}/);
 });
 
 // Codex-Review #1729: component-cart-items.js rendert nur die Warenkorb-Sections

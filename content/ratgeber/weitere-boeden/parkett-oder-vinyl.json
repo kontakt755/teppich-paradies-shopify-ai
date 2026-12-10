@@ -1,0 +1,65 @@
+{
+  "blog": "ratgeber-weitere-boeden",
+  "parent": "ratgeber-weitere-boeden",
+  "status": "entwurf",
+  "expert_input": [],
+  "autor": "Teppich Paradies",
+  "id": "RAT-WB-008",
+  "handle": "parkett-oder-vinyl",
+  "title": "Parkett oder Vinyl: Unterschiede und Entscheidungshilfe",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "parkett/auswahl",
+  "intent": "kaufberatung",
+  "frage": "Soll ich Parkett oder Vinyl nehmen?",
+  "begriff": "parkett oder vinyl",
+  "verwandte": [
+    "vinyl-oder-laminat",
+    "parkett-pflegen",
+    "vinylboden-verlegen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "fussbodenheizung",
+    "trittschall"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Hausjournal: Vinylboden oder Parkett (06.11.2024)",
+      "url": "https://www.hausjournal.net/vinylboden-oder-parkett"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Holzforschung Austria: Merkblatt Parkett über Fußbodenheizung, 2018",
+      "url": "https://holzforschung.at/fileadmin/user_upload/Downloads/Broschueren/gratisdownloads/Merkblatt/HFA-Merkblatt-Fussbodenheizung-2018.pdf"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Klickvinyl oder Klebevinyl (27 °C, Stärken)",
+      "url": "/blogs/ratgeber-vinylboden/klickvinyl-oder-klebevinyl"
+    }
+  ],
+  "excerpt": "Holz oder Kunststoff in Holzoptik? Wie sich Parkett und Vinyl bei Wasser, Fußbodenheizung, Pflege und Erneuerung unterscheiden.",
+  "seo": {
+    "title": "Parkett oder Vinyl? Unterschiede im Vergleich",
+    "description": "Parkett oder Vinyl: Unterschiede bei Feuchte, Bad und Küche, Fußbodenheizung, Pflege und Abschleifen. Mit Entscheidungshilfe für Ihren Raum."
+  },
+  "metafields": {
+    "kurzantwort": "Parkett ist Echtholz, feuchteempfindlicher und lässt sich abschleifen. Vinyl ist Kunststoff, nimmt selbst kein Wasser auf und wird bei Verschleiß getauscht. Für Bad und Küche ist Vinyl die sicherere Wahl, in Wohnräumen passen beide.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "parkett",
+    "zubehoer_kollektion": "zubehoer-profile",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

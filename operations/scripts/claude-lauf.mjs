@@ -6,6 +6,7 @@
  *   node operations/scripts/claude-lauf.mjs fehlermeldungen --erzwingen   # Claude auch ohne Arbeit/ausserhalb der Zeit
  *   node operations/scripts/claude-lauf.mjs postfach                      # Lieferbelege, danach Service-Anfragen
  *   node operations/scripts/claude-lauf.mjs postfach-entwuerfe            # Mails einordnen, Antwort-Entwuerfe anlegen, nie senden
+ *   node operations/scripts/claude-lauf.mjs sekretaer-frage               # freie Telegram-Fragen beantworten (Stufe P2), jederzeit, nie senden
  *   node operations/scripts/claude-lauf.mjs <lauf> --trocken              # Befehl, Werkzeuglisten, Prompt-Kopf; startet nichts
  *   node operations/scripts/claude-lauf.mjs <lauf> --werkzeugprobe        # startet claude -p nur bis zum init-Ereignis
  *
@@ -28,7 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { mitteilung, stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
@@ -37,13 +38,18 @@ import {
   nimmSperre, sperrPfad, sperrAlterMs, neuerSammler, sammle, abschliessen, pruefeWerkzeuge,
   mcpSperren, harmloseAblehnung, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
 } from '../lib/routinen.mjs';
-import { entwurfNurTextAbgelehnt, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
+import { entwurfNurTextAbgelehnt, frageBashHarmlos, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
+import { musterAbsagenLauf } from './muster-absagen.mjs';
+import { musterEntwurfLauf } from './muster-entwurf.mjs';
+import { laufzettelAusPostfach } from './laufzettel.mjs';
 import { bekannt as entwuerfeBekannt, zeilenSeit as messungSeit } from '../lib/postfach-entwuerfe.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
 import { bekannt as serviceBekannt } from './serviceanfragen.mjs';
 import { sperreVerwaist } from './betrieb-nachziehen.mjs';
+import { absagenZustellen, absageVormerken, alteFragenWeg, frageAendern, fragenAus, fragenAusPfad, offeneAbsagen, offeneFragen, MAX_VERSUCHE } from '../lib/sekretaer-fragen.mjs';
+import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 
 const PROTOKOLL_TAGE = 14;
 /** So lange wartet ein Lauf auf ein laufendes Nachziehen (#1715), bevor er diesen Takt auslaesst. */
@@ -332,7 +338,29 @@ async function postfachLauf(a, o, deps) {
   if (!a.trocken && !a.erzwingen && !abgeschaltet) {
     try { vp = await (deps.postfachAbfragen || postfachAbfragen)({ privat }); } catch (e) { vp = { fehler: String(e?.message || e).slice(0, 160) }; }
   }
+  // Muster-Absagen der Lieferanten ohne KI (operations/lib/muster-absagen.mjs): vor den Teilen, ein Fehler haelt sie nicht auf.
+  if (!a.trocken) {
+    try {
+      const r = await (deps.musterAbsagen || musterAbsagenLauf)({ privat, jetzt, env });
+      aus(`${jetzt.toISOString()} muster-absagen: ${r.meldung}`);
+      if (r.neu || r.vonHand?.length) melde('Muster-Absagen', r.meldung);
+    } catch (e) { aus(`${jetzt.toISOString()} muster-absagen: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
+    // Danach: Entwurf an den Kunden anlegen bzw. gesendeten Entwurf in der Packstation vermerken (operations/lib/muster-entwurf.mjs).
+    try {
+      const r = await (deps.musterEntwurf || musterEntwurfLauf)({ privat, jetzt, env });
+      aus(`${jetzt.toISOString()} muster-entwurf: ${r.meldung}`);
+      if (r.angelegt || r.erledigt || r.vonHand?.length) melde('Muster-Absagen', r.meldung);
+    } catch (e) { aus(`${jetzt.toISOString()} muster-entwurf: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
+    // Laufzettel je Laden-Auftrag ohne KI (operations/lib/laufzettel.mjs): AB oder Kalendertermin -> PDF an verkauf@.
+    try {
+      const r = await (deps.laufzettel || laufzettelAusPostfach)({ privat, jetzt });
+      aus(`${jetzt.toISOString()} laufzettel: ${r.meldung}`);
+      if ((r.aktiv && r.neu?.length) || r.fehler?.length) melde('Laufzettel', r.meldung);
+    } catch (e) { aus(`${jetzt.toISOString()} laufzettel: FEHLER ${String(e?.message || e).slice(0, 160)}`); }
+  }
   if (a.trocken) {
+    aus('Muster-Absagen: vor den Teilen per IMAP Lieferanten-Mails mit „Muster“ lesen, Absagen als „vom Lieferanten gemeldet“ eintragen, Label setzen (npm run muster:absagen -- --trocken zeigt sie)');
+    aus('Muster-Entwurf: danach je sichere Absage einen Gmail-Entwurf an den Kunden (nie senden); im Ordner „Gesendet“ nur die eigene Message-ID suchen, gesendet packt die Packstation ohne das Muster weiter (npm run muster:entwurf -- --trocken zeigt es)');
     aus(`Vorprüfung: ${abgeschaltet ? 'abgeschaltet (TP_POSTFACH_VORPRUEFUNG=aus)' : 'vor dem Start per IMAP nur die Mail-Kennungen der Auftragssuchen (nur im echten Lauf); Claude startet nur bei Neuem, nach einem Fehlschlag und einmal am Tag'}`);
     aus(`MCP: nur ${def.nurMcp.join(', ')} – alle anderen Server sperrt der echte Lauf nach einer Werkzeugprobe (--disallowedTools mcp__<server>)`);
   }
@@ -459,7 +487,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
   const aus = deps.aus || console.log;
   const jetzt = deps.jetzt || new Date();
-  const melde = deps.melde || mitteilung;
+  // Hier meldet melde nur Stoerungen der Routinen - seit 03.12. still (lib/mac-mitteilung.mjs, w-506).
+  const melde = deps.melde || stoerungMitteilung;
   let a;
   try { a = argumente(argv); } catch (e) { (deps.fehler || console.error)(e.message); return 2; }
   const def = LAEUFE[a.lauf];
@@ -476,7 +505,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     for (const teil of def.teile) ok = (await teilAusfuehren(a.lauf, teil, { ...o, probe: true, mcpGesperrt })).ok && ok;
     return ok ? 0 : 1;
   }
-  if (!a.erzwingen && !a.trocken && !imFenster(jetzt, def.fenster)) {
+  if (def.fenster && !a.erzwingen && !a.trocken && !imFenster(jetzt, def.fenster)) {
     aus(`${jetzt.toISOString()} ${a.lauf}: ausserhalb der Zeit (${z.datum} ${String(z.stunde).padStart(2, '0')}:${String(z.minute).padStart(2, '0')}, Mo–Sa ${def.fenster.von}–${def.fenster.bis} Uhr) – nichts zu tun.`);
     return 0;
   }
@@ -486,7 +515,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (!a.trocken) schreibStatus(privat, a.lauf, { ok: true, art: null, meldung: 'Bremse aktiv – Lauf übersprungen', hinweis: 'Bremse aktiv' }, jetzt);
     return 0;
   }
-  if (a.trocken) aus(`Zeitfenster: ${imFenster(jetzt, def.fenster) ? 'innerhalb' : 'ausserhalb'} (Mo–Sa ${def.fenster.von}–${def.fenster.bis} Uhr, jetzt ${z.datum} ${z.stunde}:${String(z.minute).padStart(2, '0')})`);
+  if (a.trocken) aus(def.fenster ? `Zeitfenster: ${imFenster(jetzt, def.fenster) ? 'innerhalb' : 'ausserhalb'} (Mo–Sa ${def.fenster.von}–${def.fenster.bis} Uhr, jetzt ${z.datum} ${z.stunde}:${String(z.minute).padStart(2, '0')})` : 'Zeitfenster: keines, der Lauf darf jederzeit starten');
 
   // Uebersprungen ist kein Fehler: nur ein Lebenszeichen mit Grund. Bleibt der Erfolg zu lange
   // aus, meldet das die Stumm-Pruefung im Control Center (routinenStand).
@@ -507,10 +536,126 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   try {
     if (a.lauf === 'fehlermeldungen') return await fehlermeldungenLauf(a, o, deps);
     if (a.lauf === 'postfach-entwuerfe') return await entwuerfeLauf(a, o, deps);
+    if (a.lauf === 'sekretaer-frage') return await sekretaerFrageLauf(a, o, deps);
     return await postfachLauf(a, o, deps);
   } finally {
     sperre.freigeben();
   }
+}
+
+/** So viele Durchgaenge hoechstens je Start: ein laufender Lauf nimmt neu eingereihte Fragen mit. */
+export const FRAGE_DURCHGAENGE = 3;
+/** Nach einem Kontingent-Fehler startet Claude fuer Fragen so lange nicht erneut (kein Dauerversuch bis zum Reset). */
+export const KONTINGENT_PAUSE_MS = 30 * 60_000;
+
+/**
+ * Kontingent leer (08.12.2026): Fragen nicht absagen, sondern parken und dem Inhaber EINMAL je Frage sagen, dass sie
+ * nach dem Reset beantwortet wird. Gibt die Zahl neu geparkter Fragen zurueck. Ohne Fragetext (Schwaerzung).
+ */
+async function fragenParken(privat, fragen, { senden, jetzt }) {
+  const neu = fragen.filter(f => !f.geparkt);
+  if (!neu.length) return 0;
+  const tg = leseTelegram(privat);
+  if (!tg.ok) return 0;
+  const zeiten = neu.map(f => { const z = berlinZeit(new Date(f.zeit)); return `${String(z.stunde).padStart(2, '0')}:${String(z.minute).padStart(2, '0')}`; });
+  const text = `Claude ist gerade am Nutzungslimit. ${neu.length === 1 ? `Deine Frage von ${zeiten[0]} ist` : `Deine ${neu.length} Fragen (${zeiten.join(', ')}) sind`} geparkt und ${neu.length === 1 ? 'wird' : 'werden'} beantwortet, sobald es wieder geht.\nOhne KI läuft weiter: Bestellungen („B3 ja“), Knöpfe, Notizen und Sofort-Auskünfte („#1268?“, „Kundennummer bei …?“).`;
+  try { await senden({ token: tg.token, chatId: tg.chatId, text }); } catch { return 0; }
+  for (const f of neu) { try { frageAendern(privat, f.id, { geparkt: jetzt.toISOString() }); } catch { /* hoechstens ein zweiter Hinweis */ } }
+  return neu.length;
+}
+
+/**
+ * Sekretaer-Fragen (Stufe P2): freie Telegram-Fragen, die der Abholer nicht als festen Befehl erkannte
+ * (operations/lib/sekretaer-fragen.mjs). Vorpruefung ohne KI: keine offene Frage = kein Claude. Je Durchgang ein
+ * `claude -p`-Aufruf fuer alle offenen Fragen; danach noch einmal nachsehen (die Sperre haelt den Doppelstart ab,
+ * deshalb nimmt dieser Lauf Fragen mit, die waehrenddessen eingereiht wurden). Eine Frage, die nach
+ * MAX_VERSUCHE Durchgaengen offen ist, bekommt eine kurze Absage per Telegram statt Stille.
+ * Gegenprobe ohne KI: Beantwortet ist nur, was sekretaer-antwort.mjs gesendet und geschlossen hat.
+ */
+async function sekretaerFrageLauf(a, o, deps) {
+  const { privat, aus, melde, jetzt } = o;
+  const teil = LAEUFE['sekretaer-frage'].teile[0];
+  const offen = () => offeneFragen(privat);
+  // Abschaltsperre (gilt auch fuer --erzwingen): gewollt, keine Stoerung.
+  if (fragenAus(privat)) {
+    aus(`${jetzt.toISOString()} ${teil.id}: Abschaltsperre aktiv (${fragenAusPfad(privat)}) – übersprungen.`);
+    if (!a.trocken) schreibStatus(privat, teil.id, { ok: true, art: null, meldung: 'Abschaltsperre aktiv – Lauf übersprungen', hinweis: 'Abschaltsperre aktiv' }, jetzt);
+    return 0;
+  }
+  const zustellen = () => absagenZustellen(privat, { telegram: leseTelegram(privat), senden: deps.senden || sendeTelegram, jetzt });
+  if (!a.trocken) { try { await zustellen(); } catch { /* naechster Takt */ } }
+  if (a.trocken) {
+    aus(`Warteschlange: ${offen().length} offene Frage(n), ${offeneAbsagen(privat).length} Absage(n) noch nicht zugestellt (sekretaer/fragen/); Claude startet nur bei offenen Fragen, höchstens ${FRAGE_DURCHGAENGE} Durchgänge je Start`);
+    aus(`MCP: nur ${LAEUFE['sekretaer-frage'].nurMcp.join(', ')} – alle anderen Server sperrt der echte Lauf nach einer Werkzeugprobe`);
+    try { await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { aus(`${teil.id}: FEHLER ${e.message}`); return 1; }
+    return 0;
+  }
+  const senden = deps.senden || sendeTelegram;
+  // Kontingent-Pause: kurz nach einem Limit-Fehler kein neuer Claude-Start; neue Fragen nur parken (ein Hinweis).
+  let vorher = {};
+  try { vorher = liesStatus(privat, teil.id); } catch { vorher = {}; }
+  if (vorher.art === 'kontingent' && Date.now() - Date.parse(vorher.zeit) < KONTINGENT_PAUSE_MS) {
+    let geparkt = 0;
+    try { geparkt = await fragenParken(privat, offen(), { senden, jetzt }); } catch { /* naechster Takt */ }
+    aus(`${jetzt.toISOString()} ${teil.id}: Kontingent-Pause (seit ${vorher.zeit}) – Claude startet nicht${geparkt ? `, ${geparkt} Frage(n) geparkt` : ''}.`);
+    return 0;
+  }
+  let letzter = null;
+  for (let durchgang = 1; durchgang <= FRAGE_DURCHGAENGE; durchgang += 1) {
+    let fragen;
+    try { fragen = offen(); } catch (e) {
+      const meldung = `Warteschlange nicht lesbar: ${String(e?.message || e).slice(0, 120)}`;
+      aus(`${jetzt.toISOString()} ${teil.id}: FEHLER ${meldung}`);
+      const { mitteilen } = schreibStatus(privat, teil.id, { ok: false, art: 'ablage-kaputt', meldung, hinweis: null }, new Date());
+      if (mitteilen) melde(teil.titel, meldung);
+      return 1;
+    }
+    if (!fragen.length) {
+      if (!letzter) {
+        aus(`${jetzt.toISOString()} ${teil.id}: keine offene Frage – Claude startet nicht.`);
+        schreibStatus(privat, teil.id, { ok: true, art: null, meldung: 'keine offene Frage', hinweis: null }, new Date());
+      }
+      break;
+    }
+    for (const f of fragen) { try { frageAendern(privat, f.id, { versuche: (Number(f.versuche) || 0) + 1 }); } catch { /* naechster Durchgang */ } }
+    try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('sekretaer-frage', { privat, dienst: o.dienst, env: o.env }); } catch { o.mcpGesperrt = []; }
+    aus(`${new Date().toISOString()} ${teil.id}: Durchgang ${durchgang} – ${fragen.length} offene Frage(n), Claude startet${o.mcpGesperrt?.length ? ` · ${o.mcpGesperrt.length} MCP-Server gesperrt` : ''}`);
+    let r;
+    try { r = await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: new Date().toISOString() }; aus(`${teil.id}: FEHLER ${e.message}`); }
+    // Ein abgelehnter Entwurfstext oder Scratchpad-Zugriff ist keine Stoerung, wenn die Fragen trotzdem beantwortet sind.
+    const rest = offen().filter(f => fragen.some(x => x.id === f.id));
+    if (r.art === 'kontingent') {
+      // Kein Versuch verbraucht (keine Absage), Fragen parken, Status setzen, keine zweite Runde.
+      for (const f of rest) { try { frageAendern(privat, f.id, { versuche: Math.max(0, (Number(f.versuche) || 0) - 1) }); } catch { /* bleibt */ } }
+      let geparkt = 0;
+      try { geparkt = await fragenParken(privat, rest, { senden, jetzt }); } catch { /* naechster Takt */ }
+      const { mitteilen } = schreibStatus(privat, teil.id, { ok: false, art: 'kontingent', meldung: r.meldung, letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: false, tokens: r.tokens ?? null, hinweis: null }, new Date());
+      if (mitteilen) melde(teil.titel, r.meldung);
+      aus(`${new Date().toISOString()} ${teil.id}: Kontingent leer – ${rest.length} Frage(n) geparkt${geparkt ? ' (Hinweis gesendet)' : ''}, kein weiterer Durchgang.`);
+      letzter = r;
+      break;
+    }
+    // Ein von der Wache abgelehnter Bash-Befehl ist nicht gelaufen: bei beantworteten Fragen keine Stoerung (Test 07.12.: jq/grep).
+    if (r.art === 'abgelehnt') r = harmloseAblehnung(r, rest.length === 0, a => entwurfNurTextAbgelehnt(a) || frageBashHarmlos(a, { privat, arbeit: arbeitsOrdner(privat, 'sekretaer-frage') }));
+    if (r.ok && rest.length) r = { ...r, ok: false, art: 'nicht-beantwortet', meldung: `${rest.length} von ${fragen.length} Frage(n) nicht beantwortet · ${r.meldung}` };
+    letzter = r;
+    // Nach zu vielen Versuchen: kurze Absage statt Stille, Frage schliessen (nie endlos wiederholen).
+    const aufgegeben = rest.filter(f => (Number(f.versuche) || 0) >= MAX_VERSUCHE);
+    // Ohne Fragetext: nichts, was die Schwaerzung umgehen koennte.
+    for (const f of aufgegeben) {
+      const z = berlinZeit(new Date(f.zeit));
+      absageVormerken(privat, f.id, `Zu deiner Frage von ${String(z.stunde).padStart(2, '0')}:${String(z.minute).padStart(2, '0')} konnte ich gerade nichts Belastbares finden. Bitte anders fragen oder später noch einmal.`, jetzt);
+    }
+    if (aufgegeben.length) { try { await zustellen(); } catch { /* bleibt vorgemerkt */ } }
+    const { mitteilen } = schreibStatus(privat, teil.id, {
+      ok: r.ok, art: r.art, meldung: r.meldung, letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok,
+      tokens: r.tokens ?? null, hinweis: r.hinweis || null,
+    }, new Date());
+    if (mitteilen) melde(teil.titel, r.meldung);
+    if (!r.ok && !aufgegeben.length) break; // Fehler: nicht sofort noch einmal, der Ersatzdienst versucht es spaeter
+  }
+  try { alteFragenWeg(privat, new Date()); } catch { /* aufraeumen ist nicht kritisch */ }
+  return letzter && !letzter.ok ? 1 : 0;
 }
 
 async function fehlermeldungenLauf(a, o, deps) {

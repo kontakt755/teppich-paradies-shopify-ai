@@ -67,11 +67,8 @@ export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQ
  * - "n Kunden nach Produkt fragen →": die taegliche Anrufliste, sonst nur im Menue.
  */
 function shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, packBereich, packText, packHref, packFehler, anrufe, ohneZahl }) {
-  const bestellen = !bereit ? liste
-    : offen === 0 ? `<p class="muted">Keine neuen Muster beim Lieferanten zu bestellen. <a href="${MUSTER}">Musterbestellungen ansehen →</a></p>`
-      : !laeden.length ? `<p class="notice warn">${ohneZahl ? 'Muster' : `${plural(klaerung, 'Musterartikel', 'Musterartikel')}:`} Angaben fehlen – <a href="${MUSTER}">prüfen →</a></p>`
-        : `<div class="heute-arbeitskopf"><h3>Muster bestellen${ohneZahl ? '' : ` · ${offen} Artikel`}</h3><a href="${MUSTER}">Alle ansehen →</a></div>${liste}
-          ${klaerung ? `<p class="small">davon ${plural(klaerung, 'Musterartikel', 'Musterartikel')} mit fehlenden Angaben</p>` : ''}`;
+  // "Muster bestellen" entfernt (Inhaber 08.12.2026): die Musterautomatik bestellt selbst; Klaerfaelle meldet
+  // der Block "Musterautomatik" unter "Automatik und Datenstand". Hier bleibt nur die Packstation.
   // Ziel je Packbereich; "packen" oeffnet die Packstation ohne Parameter (dort ist Packbereit die Vorgabe).
   const zahl = (bereich, text) => (bereich === packBereich
     ? `<span class="shop-packzahl">${text}</span>`
@@ -85,8 +82,7 @@ function shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, pa
       : `<a class="shop-packzahl-rot" href="#/kunden?tab=muster&amp;mpbereich=gepackt">${ampelPlakette('rot', `${plural(p.gepackt, 'Umschlag', 'Umschläge')} nicht eingetragen`, { titel: GEPACKT_TITEL })}</a>`) : '',
   ].filter(Boolean) : [];
   return `<section class="heute-geschaeft shop-musterarbeit" aria-labelledby="heuteGeschaeft">
-    <div class="heute-geschaeft-kopf"><h2 id="heuteGeschaeft">Muster &amp; Packstation</h2></div>
-    ${bestellen}
+    <div class="heute-geschaeft-kopf"><h2 id="heuteGeschaeft">Packstation</h2></div>
     ${bereit && arbeit.eigen.muster.positionen ? `<p class="small muted">${plural(arbeit.eigen.muster.positionen, 'Musterartikel kommt', 'Musterartikel kommen')} aus eigenem Bestand.</p>` : ''}
     ${p ? (zahlen.length ? `<nav class="shop-packschritte" aria-label="Muster-Arbeitsstand">${zahlen.join('')}</nav>` : '')
       : `<p class="${packFehler ? 'notice warn' : 'muted'}" role="status">${packFehler ? 'Packstand nicht verfügbar. Bitte die Packstation erneut öffnen.' : 'Packstand wird geladen …'}</p>`}

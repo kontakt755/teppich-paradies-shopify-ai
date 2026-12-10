@@ -66,12 +66,12 @@
     font-weight: {{ block.settings.key_font_weight }};
     color: {{ block.settings.key_text_color }};
     width: {{ block.settings.key_column_width }}%;
-    font-size: {{ block.settings.key_font_size }}px;
+    font-size: var(--tp-fs-sm);
   }
 
   .ai-product-info-table__value-{{ ai_gen_id }} {
     color: {{ block.settings.value_text_color }};
-    font-size: {{ block.settings.value_font_size }}px;
+    font-size: var(--tp-fs-sm);
   }
 
   @media screen and (max-width: 749px) {
@@ -96,12 +96,20 @@
   }
 
   .tp-pit-lexikon-{{ ai_gen_id }} summary {
+    position: relative;
     cursor: pointer;
     font-size: var(--tp-fs-xs);
     font-weight: 500;
     color: {{ block.settings.key_text_color }};
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  /* Sichtbar 39 px, Trefferflaeche mind. 44 px (nur Tippflaeche, Layout unveraendert). */
+  .tp-pit-lexikon-{{ ai_gen_id }} summary::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
   }
 
   .tp-pit-lexikon-{{ ai_gen_id }} summary::marker {
@@ -117,6 +125,43 @@
     margin-top: 4px;
     font-size: var(--tp-fs-sm);
     font-weight: 400;
+  }
+
+  /* Shop Next Level, Paket 7: dichte Tabelle. Die Zeilen waren 55 bis 100 px
+     hoch und der Wert stand ueber die volle Seitenbreite weit vom Namen. Die
+     Tabelle endet jetzt nach 760 px, die Zeilen sind flacher; die Spaltenbreite
+     aus den Block-Einstellungen bleibt. */
+  .ai-product-info-table-{{ ai_gen_id }} {
+    max-width: min(100%, 760px);
+  }
+
+  .ai-product-info-table__key-{{ ai_gen_id }},
+  .ai-product-info-table__value-{{ ai_gen_id }} {
+    padding-block: 10px;
+    line-height: 1.4;
+  }
+
+  .tp-pit-lexikon-{{ ai_gen_id }} {
+    margin-top: 2px;
+  }
+
+  @media screen and (max-width: 749px) {
+    .ai-product-info-table__key-{{ ai_gen_id }} {
+      padding-bottom: 2px;
+    }
+
+    .ai-product-info-table__value-{{ ai_gen_id }} {
+      padding-top: 0;
+      text-align: left;
+      overflow-wrap: break-word;
+    }
+
+    /* Handy: Bezeichnung und Wert stehen untereinander, die Bezeichnung als
+       kleine graue Zeile, damit lange Werte nicht dreizeilig neben ihr brechen. */
+    .ai-product-info-table__key-{{ ai_gen_id }} {
+      color: var(--tp-muted, #595959);
+      font-weight: 500;
+    }
   }
 {% endstyle %}
 
@@ -297,7 +342,7 @@ Rückenausstattung::ruecken
 
       {% if metafield_value != blank %}
         <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
-          <td class="ai-product-info-table__key-{{ ai_gen_id }}">{{ row_label }}</td>
+          <th scope="row" class="ai-product-info-table__key-{{ ai_gen_id }}">{{ row_label }}</th>
 
           <td class="ai-product-info-table__value-{{ ai_gen_id }}">
             {% if metafield_key == 'zimmer' %}
@@ -343,9 +388,9 @@ Rückenausstattung::ruecken
       {% endif %}
     {% endfor %}
 
-    {% if tp_pit_rw_count > 0 %}
+    {% if tp_pit_rw_count > 0 and block.settings.hide_rollenbreite != true %}
       <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
-        <td class="ai-product-info-table__key-{{ ai_gen_id }}">Rollenbreite</td>
+        <th scope="row" class="ai-product-info-table__key-{{ ai_gen_id }}">Rollenbreite</th>
         <td class="ai-product-info-table__value-{{ ai_gen_id }}">
           {%- for tp_pit_rw_entry in tp_pit_rw_sorted -%}
             {%- assign tp_pit_rw_value = tp_pit_rw_entry | split: ':' | last -%}
@@ -357,7 +402,7 @@ Rückenausstattung::ruecken
 
     {% if tp_pit_paket_qm != blank %}
       <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
-        <td class="ai-product-info-table__key-{{ ai_gen_id }}">m² pro Paket</td>
+        <th scope="row" class="ai-product-info-table__key-{{ ai_gen_id }}">m² pro Paket</th>
         <td class="ai-product-info-table__value-{{ ai_gen_id }}">{{ tp_pit_paket_qm | replace: '.', ',' }} m²</td>
       </tr>
     {% endif %}
@@ -371,6 +416,54 @@ Rückenausstattung::ruecken
     if (!customElements.get('product-info-table-{{ ai_gen_id }}')) {
       customElements.define('product-info-table-{{ ai_gen_id }}', ProductInfoTable{{ ai_gen_id }});
     }
+
+    // Technische Daten standen doppelt: Tabelle im Produkttext (.pd-specs) und dieser Block.
+    // Zeilen des Produkttexts mit gleichem Merkmal und gleichem Wert entfallen, alle uebrigen
+    // (eigene Merkmale oder ausfuehrlicherer Wert) wandern in diese Tabelle - es geht nichts verloren.
+    var LABEL = {
+      'marke': 'marke', 'material': 'fasermaterial', 'rückenausstattung': 'rücken', 'rücken': 'rücken',
+      'florhöhe': 'florhöhe', 'gesamthöhe': 'gesamthöhe', 'nutzungsklasse': 'nutzungsklasse',
+      'brandverhalten': 'brandklasse', 'trittschallverbesserung': 'trittschallverbesserung',
+      'fußbodenheizung': 'fußbodenheizung', 'verfügbare breite': 'rollenbreite'
+    };
+    function wert(zelle) {
+      var k = zelle.cloneNode(true);
+      Array.prototype.forEach.call(k.querySelectorAll('details'), function(d) { d.remove(); });
+      return k.textContent.toLowerCase().replace(/\u00a0/g, ' ').replace(/\bklasse\b/g, '')
+        .replace(/\bund\b/g, ',').replace(/\bgeeignet\b/g, 'ja').replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ').trim();
+    }
+    function bereinigen() {
+      var tab = document.querySelector('product-info-table-{{ ai_gen_id }} table');
+      var specs = document.querySelectorAll('.pd-specs');
+      if (!tab || !specs.length) return;
+      var vorlage = tab.querySelector('tr');
+      var blockZeilen = Array.prototype.map.call(tab.querySelectorAll('tr'), function(tr) {
+        var th = tr.querySelector('th'), td = tr.querySelector('td');
+        return th && td ? { label: th.textContent.trim().toLowerCase(), wert: wert(td) } : null;
+      }).filter(Boolean);
+      Array.prototype.forEach.call(specs, function(sp) {
+        Array.prototype.forEach.call(sp.querySelectorAll('tr'), function(tr) {
+          var th = tr.querySelector('th'), td = tr.querySelector('td');
+          if (!th || !td) return;
+          var ziel = LABEL[th.textContent.trim().toLowerCase()];
+          var gleich = ziel && blockZeilen.some(function(z) { return z.label.indexOf(ziel) === 0 && z.wert === wert(td); });
+          if (!gleich && vorlage) {
+            var neu = vorlage.cloneNode(true);
+            neu.querySelector('th').textContent = th.textContent.trim();
+            neu.querySelector('td').textContent = td.textContent.trim();
+            tab.appendChild(neu);
+          }
+          tr.remove();
+        });
+        if (!sp.querySelector('tr')) {
+          var karte = sp.closest('.pd-card');
+          (sp.closest('.rte-table-wrapper') || sp).remove();
+          if (karte && karte.isConnected && !karte.textContent.trim()) karte.remove();
+        }
+      });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bereinigen);
+    else bereinigen();
   })();
 </script>
 
@@ -462,13 +555,20 @@ Rückenausstattung::ruecken
       "default": "#000000"
     },
     {
+      "type": "checkbox",
+      "id": "hide_rollenbreite",
+      "label": "Zeile Rollenbreite ausblenden",
+      "info": "Sinnvoll, wenn die Breite direkt darüber im Variantenwähler steht (Läufer).",
+      "default": false
+    },
+    {
       "type": "header",
       "content": "Typografie"
     },
     {
       "type": "range",
       "id": "key_font_size",
-      "label": "Schriftgröße Bezeichnung",
+      "label": "Schriftgröße Bezeichnung (ohne Wirkung, Skala --tp-fs-sm)",
       "min": 12,
       "max": 20,
       "step": 1,
@@ -490,7 +590,7 @@ Rückenausstattung::ruecken
     {
       "type": "range",
       "id": "value_font_size",
-      "label": "Schriftgröße Wert",
+      "label": "Schriftgröße Wert (ohne Wirkung, Skala --tp-fs-sm)",
       "min": 12,
       "max": 20,
       "step": 1,

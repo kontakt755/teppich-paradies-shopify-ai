@@ -298,12 +298,12 @@ function kacheln(ziel, mass, radius) {
     URL, String, Number, parseInt,
     kd: { eigen: { 11: 'b1' }, kettel_cent: 0 },
     kantenListe: [{ art: 'paspelband', url: '/products/paspel', aktiv: false, inkl: true, mindest_cent: 0, max_l: 1000, v: { b1: [22, 100] }, ...ziel }],
-    target: { id: 11, max_breite_cm: 400 }, art: 'ketteln', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null, fzProduktOk: true,
+    target: { id: 11, max_breite_cm: 400 }, art: 'ketteln', minCm: 50, rollenRichtung: '', M: globalThis.TPMass, kantenHinweis: null, servicePromille: 0, fzProduktOk: true,
     fmt: (n) => String(n), euro: (c) => c + ' Cent', q: () => null,
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [kachel] : []), querySelector: () => (radius ? { value: radius } : null) },
     window: { location: { href: 'https://shop.example/products/kettel?variant=11&radius=20' } },
   });
-  vm.runInContext(slice(js, '    function kantenAktualisieren(mass) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
+  vm.runInContext(slice(js, '    function kantenAktualisieren(mass, nurPreise) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
   context.kantenAktualisieren(mass);
   return { url: new URL(attribute.get('href')), summe: summe.textContent };
 }

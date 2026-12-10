@@ -83,7 +83,7 @@ test('Raummass im Rollenrechner: derselbe Hinweis', () => {
   assert.equal(A.tauschHinweis(500, 40, 50, 400, 100, 1000), '');
   assert.equal(A.tauschHinweis(300, 500, 50, 400, 100, 1000), '');
   assert.equal(A.tauschHinweis(500, 0, 50, 400, 100, 1000), '');
-  assert.match(lies('blocks/tp-rollware-rechner.liquid'), /ART\.tauschHinweis\(/);
+  assert.match((lies('blocks/tp-rollware-rechner.liquid') + '\n' + lies('assets/tp-rollware-rechner.js')), /ART\.tauschHinweis\(/);
 });
 
 // --- Punkt 4: nur eine Ueberschrift "Haeufige Fragen" ------------------------
@@ -103,6 +103,6 @@ test('Kategorien mit FAQ im Kategorietext setzen keine zweite FAQ-Ueberschrift',
       assert.equal(s.settings.faq_heading, '', `${name}: zweite Ueberschrift "Häufige Fragen"`);
     }
   }
-  assert.deepEqual(betroffen.sort(), ['collection.laminat.json', 'collection.linoleumboden.json', 'collection.parkett.json']);
+  assert.deepEqual(betroffen.sort(), ['collection.kork.json', 'collection.laminat.json', 'collection.linoleumboden.json', 'collection.parkett.json', 'collection.vinylboden-fischgraet.json']);
   assert.match(lies('sections/tp-boden-kategorie-ratgeber.liquid'), /{%- if section\.settings\.faq_heading != blank -%}\s*<h3>/);
 });

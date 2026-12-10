@@ -70,7 +70,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -102,11 +103,9 @@
               "settings": {},
               "blocks": {}
             },
-            "tp_card_actions_pricegLWgA6": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
+            "tp_merken": {
+              "type": "tp-merken",
+              "settings": {}
             }
           },
           "block_order": [
@@ -114,7 +113,7 @@
             "product_title_M7MJkb",
             "price_gLWgA6",
             "tp_card_specs_pricegLWgA6",
-            "tp_card_actions_pricegLWgA6"
+            "tp_merken"
           ]
         }
       },

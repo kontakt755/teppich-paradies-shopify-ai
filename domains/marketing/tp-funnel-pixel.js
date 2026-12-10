@@ -1,11 +1,13 @@
 // Teppich Paradies - Funnel und Musterbestellung
 // GA4-purchase und App-Kauf sendet nur die Google-&-YouTube-App. Meta-Kauf nur ueber die Facebook-App.
 // Ads-Conversion "Kauf Ware" kommt von hier: nur Bestellungen mit mindestens einem Artikel, der kein Muster ist.
+// Ads-Conversion "Musterbestellung" (sekundaer, w-602): nur reine Musterbestellungen, fester Wert 1 EUR.
 // Quelle fuer Shopify-Admin -> Kundenereignisse -> "TP Funnel und Musterbestellung" (1:1 einfuegen).
 const GA4 = 'G-3KKWHJHS0D';
 const META_PIXEL = '1401914534871545';
 const ADS = 'AW-10991759596';
 const ADS_KAUF_WARE_LABEL = 'Jyz2COmE4b8dEOzho_ko'; // Label der Ads-Aktion "Kauf Ware" (legt der Inhaber an); leer = nichts senden
+const ADS_MUSTER_LABEL = 'dESMCJnqysgdEOzho_ko'; // Label der Ads-Aktion "Musterbestellung"; leer = nichts senden
 
 const s = document.createElement('script');
 s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA4;
@@ -22,7 +24,7 @@ gtag('consent', 'default', {
 });
 gtag('js', new Date());
 gtag('config', GA4, { send_page_view: false, page_location: init.context.document.location.href });
-if (ADS_KAUF_WARE_LABEL) gtag('config', ADS, { send_page_view: false });
+if (ADS_KAUF_WARE_LABEL || ADS_MUSTER_LABEL) gtag('config', ADS, { send_page_view: false });
 
 !function (f, b, e, v, n, t, sc) {
   if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
@@ -42,7 +44,7 @@ function istMuster(li) {
 const themeEvents = ['tp_farbe_gewaehlt', 'tp_masse_eingegeben', 'tp_muster_cta_klick', 'tp_muster_im_warenkorb',
   'tp_in_den_warenkorb_konfiguriert', 'tp_lead_call', 'tp_lead_whatsapp', 'tp_lead_mail', 'tp_lead_form_submit',
   'tp_beratung_ja', 'tp_beratung_nein', 'tp_masspruefung_ja', 'tp_verlegung_angefragt', 'tp_newsletter_anmeldung_erfolg',
-  'tp_ratgeber_cta_klick'];
+  'tp_ratgeber_cta_klick', 'tp_lead_form_open', 'tp_preisklasse_klick'];
 themeEvents.forEach(function (name) {
   analytics.subscribe(name, function (e) { gtag('event', name, Object.assign({}, e.customData || {}, { page_location: e.context.document.location.href })); });
 });
@@ -59,6 +61,10 @@ analytics.subscribe('checkout_completed', function (e) {
   // Ab 01.12.2026 kosten Musterbestellungen 4,99 EUR Versand: entscheidend ist der Artikel, nicht der Wert.
   if (ware.length && ADS_KAUF_WARE_LABEL) {
     gtag('event', 'conversion', { send_to: ADS + '/' + ADS_KAUF_WARE_LABEL, value: wert, currency: co.currencyCode || 'EUR', transaction_id: String(tid) });
+  }
+  // Mischkorb zaehlt nur als Kauf Ware, damit eine Bestellung nicht doppelt erscheint.
+  if (muster.length && !ware.length && ADS_MUSTER_LABEL) {
+    gtag('event', 'conversion', { send_to: ADS + '/' + ADS_MUSTER_LABEL, value: 1, currency: 'EUR', transaction_id: String(tid) });
   }
   if (typ === 'muster' || wert === 0) {
     gtag('event', 'sample_order', { muster_anzahl: muster.length, transaction_id: tid, value: 0, currency: 'EUR', page_location: e.context.document.location.href });

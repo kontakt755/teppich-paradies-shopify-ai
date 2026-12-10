@@ -40,7 +40,7 @@
         "heading": "Vinylboden von der Rolle – PVC-Meterware",
         "subheading": "Große Flächen. Weniger Fugen.",
         "body": "<p>Vinyl von der Rolle ist komfortable, pflegeleichte Bahnenware für große Flächen mit wenigen Nähten. Verschiedene Qualitäten ermöglichen eine passende Auswahl je nach Raum und Beanspruchung.</p>",
-        "content_width": 1440,
+        "content_width": 1240,
         "column_gap": 48,
         "image_radius": 14,
         "heading_size_desktop": 36,
@@ -135,7 +135,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -167,22 +168,16 @@
               "settings": {},
               "blocks": {}
             },
-            "tp_card_actions_v1": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -191,17 +186,16 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
             "tp_card_specs_v1",
-            "tp_card_actions_v1"
+            "tp_merken"
           ]
         }
       },
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "small",
+        "mobile_product_card_size": "large",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",

@@ -77,7 +77,8 @@ const rendern = (p, o = {}) => eng.parseAndRender(tpl, {
   cart: { currency: { iso_code: o.waehrung ?? 'EUR' } },
   shop: { name: 'TeppichParadies' },
   settings: o.settings ?? EINSTELLUNGEN,
-});
+  // settings ist in Shopify global: auch gerenderte Snippets (tp-lieferzeit-quelle) lesen es
+}, { globals: { settings: o.settings ?? EINSTELLUNGEN } });
 
 /** Alle JSON-LD-Skripte der Ausgabe - jedes muss gueltiges JSON sein. */
 const knoten = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
@@ -198,6 +199,8 @@ test('Lieferzeit: Metafeld vor Sonderposten-Einstellung vor Vorlage', async () =
   assert.deepEqual(await zeit(produkt({ suffix: 'rolle', lieferzeit: '5–7 Werktage' })), [5, 7]);
   assert.deepEqual(await zeit(produkt({ suffix: 'rolle' })), [2, 5]);
   assert.deepEqual(await zeit(produkt({ suffix: 'teppich' })), [3, 5]);
+  // Wunschmass vom Hersteller (Inhaber 09.12.2026, w-618): 10–14 Werktage, damit Google die Versandangabe bekommt.
+  assert.deepEqual(await zeit(produkt({ per001: true, suffix: 'wunschmass-fertig' })), [10, 14]);
   assert.deepEqual(await zeit(produkt({ suffix: '' })), [5, 7]);
   assert.deepEqual(await zeit(produkt({ suffix: 'sonderposten', tags: ['sonderposten'] })), [5, 7]);
   // Gekettelter Sonderposten nach Mass ohne Metafeld: wie der Mass-Konfigurator
@@ -233,13 +236,12 @@ test('Bearbeitungszeit: handlingTime nur mit Einstellung, Summe bleibt die Liefe
 
 test('Bearbeitungszeit allein erzeugt kein shippingDetails', async () => {
   const settings = { ...EINSTELLUNGEN, tp_versand_bearbeitungszeit: '1 Werktag' };
-  const [offer] = await offers(produkt({ per001: true, suffix: 'wunschmass-fertig' }), { settings });
+  const [offer] = await offers(produkt({ per001: true, suffix: 'matte-nach-mass' }), { settings });
   assert.ok(!('shippingDetails' in offer));
 });
 
 test('Ohne Werktage-Spanne kein shippingDetails, Rueckgabe bleibt', async () => {
   for (const p of [
-    produkt({ per001: true, suffix: 'wunschmass-fertig' }), // "ca. 14 Tage" sind Kalendertage
     produkt({ per001: true, suffix: 'matte-nach-mass' }),
     produkt({ suffix: 'wohnteppich' }), // Vorlage zeigt keine Lieferzeit
     produkt({ suffix: 'zubehoer', lieferzeit: '2–3 Wochen, Muster in 2 Werktagen' }),

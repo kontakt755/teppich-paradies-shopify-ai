@@ -1,7 +1,8 @@
 {{ 'tp-start-abschnitte.css' | asset_url | stylesheet_tag }}
 {%- comment -%}
   TP SEO-Absatz mit internen Links: links zwei Absaetze, rechts bis zu vier Linklisten
-  aus Menues (Ratgeber, Service in der Region). Keine Ortslisten, kein Keyword-Stuffing.
+  aus Menues (Ratgeber, Service in der Region) als Link-Chips. Keine Ortslisten,
+  kein Keyword-Stuffing.
 {%- endcomment -%}
 
 <section class="tp-s-sec tp-s-sec--band tp-seo" id="tp-ratgeber" aria-labelledby="tp-seo-h2">
@@ -12,8 +13,8 @@
     </div>
     <div class="tp-seo__cols">
       {%- for block in section.blocks -%}
-        <details class="tp-seo__acc" open {{ block.shopify_attributes }}>
-          <summary class="tp-seo__sum"><h3 class="tp-seo__h4">{{ block.settings.titel | default: block.settings.menu.title | escape }}</h3></summary>
+        <div class="tp-seo__liste" {{ block.shopify_attributes }}>
+          <h3 class="tp-seo__h4">{{ block.settings.titel | default: block.settings.menu.title | escape }}</h3>
           <ul>
             {%- if block.settings.menu != blank -%}
               {%- for link in block.settings.menu.links -%}{%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: link -%}{%- endcapture -%}{%- if tp_mls contains 'nein' -%}{%- continue -%}{%- endif -%}<li><a href="{{ link.url }}">{{ link.title | escape }}</a></li>{%- endfor -%}
@@ -25,19 +26,12 @@
               {%- endfor -%}
             {%- endif -%}
           </ul>
-        </details>
+        </div>
       {%- endfor -%}
     </div>
   </div>
 </section>
 
-<script>
-  /* Handy: Linklisten starten eingeklappt (Optik-Runde 2026-12-01), ohne Script offen. */
-  (function () {
-    if (!window.matchMedia || !window.matchMedia('(max-width: 749px)').matches) return;
-    document.querySelectorAll('.tp-seo__acc').forEach(function (d) { d.removeAttribute('open'); });
-  })();
-</script>
 
 {% schema %}
 {

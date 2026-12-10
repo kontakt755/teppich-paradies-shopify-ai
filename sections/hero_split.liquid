@@ -175,6 +175,22 @@
     background: rgba(0, 0, 0, 0.04);
   }
 
+  {%- comment -%}
+    Kompakter Kopf (Teppichboden-UX 06.12.2026): Unterkategorien als Pillenzeile
+    statt 3x3-Kacheln (die fuellten den ersten Bildschirm), Bild niedriger,
+    Merkmalszeilen enger. Nur wirksam, wenn die Vorlage "kompakt" einschaltet.
+  {%- endcomment -%}
+  {% if section.settings.kompakt %}
+    .hero-feature-split__features-{{ hero_id }} { margin-top: 16px; gap: 8px; }
+    .hero-feature-split__subcats-{{ hero_id }} { margin-top: 16px; }
+
+    @media screen and (min-width: 450px) {
+      .hero-feature-split__grid-{{ hero_id }} { align-items: start; }
+      .hero-feature-split__image-wrap-{{ hero_id }} { border-radius: var(--tp-r-karte, 10px); }
+      .hero-feature-split__image-{{ hero_id }} { max-height: 340px; object-fit: cover; }
+    }
+  {% endif %}
+
   @media screen and (min-width: 450px) {
     .hero-feature-split__inner-{{ hero_id }} {
       padding: 0 24px;
@@ -318,6 +334,12 @@
       "step": 20,
       "unit": "px",
       "default": 1440
+    },
+    {
+      "type": "checkbox",
+      "id": "kompakt",
+      "label": "Kompakter Kopf (Unterkategorien als Pillenzeile, niedrigeres Bild)",
+      "default": false
     },
     {
       "type": "range",

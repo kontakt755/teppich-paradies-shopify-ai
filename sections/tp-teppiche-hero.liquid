@@ -13,6 +13,7 @@
   snippets/tp-teppich-rechner-daten, nachgeladen ueber templates/collection.teppiche-rechner). Knopf 1 wird dann zum Textlink.
 {%- endcomment -%}
 {{ 'tp-teppiche.css' | asset_url | stylesheet_tag }}
+{%- if section.settings.rechner -%}{{ 'tp-mass-finder.css' | asset_url | stylesheet_tag }}{%- endif -%}
 {%- liquid
   assign s = section.settings
   assign tp_th_bild = s.image
@@ -33,6 +34,38 @@
 -%}
 {%- assign tp_th_rechner = false -%}
 {%- if s.rechner and collection != blank -%}{%- assign tp_th_rechner = true -%}{%- endif -%}
+{%- liquid
+  # Seit 2026-12-07 (Inhaber: alle Massteppiche in einer Kategorie) stehen JAB und Vorwerk in
+  # teppich-nach-mass selbst. Die Rechnerdaten lesen je Abruf hoechstens 250 Teppiche
+  # (paginate); weitere Seiten derselben Ansicht kommen als Zusatzquellen dazu, das Skript
+  # fuehrt sie je Produkt einmal zusammen. Die Handles bleiben fuer tp-mass-querverweise,
+  # damit dort keine Links auf Kategorien stehen, deren Teppiche schon in der Liste sind.
+  assign tp_th_zusatz = ''
+  assign tp_th_zusatz_handles = 'jab-anstoetz-teppiche-nach-mass,vorwerk-teppiche-nach-mass'
+  if tp_th_rechner
+    assign tp_th_seiten = collection.products_count | plus: 249 | divided_by: 250
+    if tp_th_seiten > 1
+      for tp_th_seite in (2..tp_th_seiten)
+        if tp_th_zusatz != ''
+          assign tp_th_zusatz = tp_th_zusatz | append: ','
+        endif
+        assign tp_th_zusatz = tp_th_zusatz | append: collection.url | append: '?view=teppiche-rechner&page=' | append: tp_th_seite
+      endfor
+    endif
+  endif
+-%}
+{%- if tp_th_rechner -%}
+  {%- comment -%}
+    Filterleiste (main-collection, Inhaber 2026-12-06): mit aktivem Filter zeigt die Seite das
+    gefilterte Raster statt der Gruppenreihen. Klasse vor dem ersten Zeichnen setzen, sonst
+    springt die Seite; Aenderungen ohne Neuladen setzt assets/tp-teppich-rechner.js.
+  {%- endcomment -%}
+  {%- assign tp_th_gefiltert = false -%}
+  {%- for tp_th_f in collection.filters -%}
+    {%- if tp_th_f.active_values.size > 0 or tp_th_f.min_value.value != blank or tp_th_f.max_value.value != blank -%}{%- assign tp_th_gefiltert = true -%}{%- endif -%}
+  {%- endfor -%}
+  {%- if tp_th_gefiltert -%}<script>document.documentElement.classList.add('tp-filter-aktiv');</script>{%- endif -%}
+{%- endif -%}
 <section class="tp-tep tp-tep-hero" aria-labelledby="tp-th-{{ section.id }}"{% if tp_th_rechner %} data-tp-rechner-root{% endif %}>
   <div class="tp-tep-wrap tp-tep-hero__grid">
     <div class="tp-tep-hero__text">
@@ -52,8 +85,76 @@
               <span>Länge</span>
               <input type="text" inputmode="numeric" autocomplete="off" name="laenge" placeholder="z. B. 240" data-tp-rechner-laenge>
             </label>
-            <button type="submit" class="tp-tep-btn tp-tep-btn--primary tp-tep-rechner__los">Preise für mein Maß</button>
+            <span class="tp-tep-rechner__platz" aria-hidden="true"></span>
           </div>
+          {%- comment -%} Weitere Masse fuer mehrere Raeume (assets/tp-teppich-rechner.js legt die Zeilen an) {%- endcomment -%}
+          <div class="tp-tep-rechner__mehr" data-tp-rechner-mehr></div>
+          <button type="button" class="tp-tep-rechner__plus" data-tp-rechner-plus>
+            <span class="tp-tep-rechner__plus-zeichen" aria-hidden="true">+</span>Weiteres Maß
+          </button>
+          {%- comment -%}
+            Schnellauswahl (Inhaber 2026-12-06). Farbe = Shopify-Farbfilter (Taxonomie-
+            Werte wie in der Filterleiste: 1 Schwarz, 2 Blau, 3 Weiss, 5 Silber, 6 Beige, 7 Braun,
+            8 Grau, 9 Gruen, 10 Orange, 11 Rosa, 12 Violett, 13 Rot, 14 Gelb). Jede Farbe einzeln
+            in ruhigen Tupfen statt "Farbig" als Sammelknopf (Inhaber 2026-12-06).
+            Art = Gruppe aus snippets/tp-teppich-gruppe, dieselbe wie im Wegweiser darunter;
+            "kurzflor" ist keine Gruppe, sondern Flor bis 5 mm (Florklasse des Inhabers,
+            07.10.2026) - das Skript liest die Florhoehe aus der Qualitaetszeile. Knoepfe ohne
+            Treffer blendet das Skript aus.
+          {%- endcomment -%}
+          <fieldset class="tp-tep-rechner__wahl">
+            <legend class="tp-tep-sr">Farbe</legend>
+            <div class="tp-tep-rechner__wahl-zeile">
+            <span class="tp-tep-rechner__wahl-titel" aria-hidden="true">Farbe</span>
+            <div class="tp-tep-rechner__chips">
+              {%- assign tr_farben = 'alle:Alle:,beige:Beige/Weiß:3|6,grau:Grau:8|5,schwarz:Schwarz:1,braun:Braun:7,blau:Blau:2,gruen:Grün:9,rot:Rot:13,gelb:Gelb:14,orange:Orange:10,rosa:Rosa:11,lila:Lila:12' | split: ',' -%}
+              {%- for tr_f in tr_farben -%}
+                {%- assign tr_t = tr_f | split: ':' -%}
+                <label class="tp-tep-chip">
+                  <input type="radio" name="tp-farbe-{{ section.id }}" value="{% unless tr_t[0] == 'alle' %}{{ tr_t[0] }}{% endunless %}" data-tp-rechner-wahl="farbe" data-tp-farben="{{ tr_t[2] | replace: '|', ',' }}"{% if forloop.first %} checked{% endif %}>
+                  <span>{%- unless tr_t[0] == 'alle' -%}<i class="tp-tep-chip__farbe tp-tep-chip__farbe--{{ tr_t[0] }}" aria-hidden="true"></i>{%- endunless -%}{{ tr_t[1] }}</span>
+                </label>
+              {%- endfor -%}
+            </div>
+            </div>
+          </fieldset>
+          <fieldset class="tp-tep-rechner__wahl">
+            <legend class="tp-tep-sr">Art</legend>
+            <div class="tp-tep-rechner__wahl-zeile">
+            <span class="tp-tep-rechner__wahl-titel" aria-hidden="true">Art</span>
+            <div class="tp-tep-rechner__chips">
+              {%- assign tr_arten = 'alle:Alle,kurzflor:Kurzflor,flauschig:Hochflor,weich:Velours,robust:Schlinge,natur:Natur,design:Gemustert' | split: ',' -%}
+              {%- for tr_a in tr_arten -%}
+                {%- assign tr_t = tr_a | split: ':' -%}
+                <label class="tp-tep-chip">
+                  <input type="radio" name="tp-art-{{ section.id }}" value="{% unless tr_t[0] == 'alle' %}{{ tr_t[0] }}{% endunless %}" data-tp-rechner-wahl="art"{% if forloop.first %} checked{% endif %}>
+                  <span>{{ tr_t[1] }}</span>
+                </label>
+              {%- endfor -%}
+            </div>
+            </div>
+          </fieldset>
+          {%- comment -%}
+            Raum (Inhaber 2026-12-06) = Shopify-Filter "Zimmer" (Metafeld custom.zimmer, Metaobjekt-IDs
+            wie in der Filterleiste). Arbeitszimmer ist dort nur eine Gruppe ohne Treffer und fehlt hier.
+          {%- endcomment -%}
+          <fieldset class="tp-tep-rechner__wahl">
+            <legend class="tp-tep-sr">Raum</legend>
+            <div class="tp-tep-rechner__wahl-zeile">
+            <span class="tp-tep-rechner__wahl-titel" aria-hidden="true">Raum</span>
+            <div class="tp-tep-rechner__chips">
+              {%- assign tr_raeume = 'alle:Alle:,wohnzimmer:Wohnzimmer:1720806834510,schlafzimmer:Schlafzimmer:1720807031118,kinderzimmer:Kinderzimmer:1720806998350,flur:Flur:1720807293262,buero:Büro:1749145616718' | split: ',' -%}
+              {%- for tr_r in tr_raeume -%}
+                {%- assign tr_t = tr_r | split: ':' -%}
+                <label class="tp-tep-chip">
+                  <input type="radio" name="tp-raum-{{ section.id }}" value="{% unless tr_t[0] == 'alle' %}{{ tr_t[0] }}{% endunless %}" data-tp-rechner-wahl="raum" data-tp-raeume="{{ tr_t[2] }}"{% if forloop.first %} checked{% endif %}>
+                  <span>{{ tr_t[1] }}</span>
+                </label>
+              {%- endfor -%}
+            </div>
+            </div>
+          </fieldset>
+          <button type="submit" class="tp-tep-btn tp-tep-btn--primary tp-tep-rechner__los">Preise für mein Maß</button>
           <p class="tp-tep-rechner__fehler" data-tp-rechner-fehler role="alert" hidden></p>
           <p class="tp-tep-rechner__hinweis">Preis fürs Rechteck, ab 50 × 50 cm. Andere Formen wählen Sie am Produkt.</p>
         </form>
@@ -81,7 +182,15 @@
     {%- if tp_th_bild != blank -%}
       <div class="tp-tep-hero__media">
         {%- comment -%} preload: Bild in Link-Header/Early Hints; ohne ihn fand der Browser das LCP-Bild erst nach 1,1-1,8 s HTML (Lighthouse 2026-11-25). {%- endcomment -%}
-        {{ tp_th_bild | image_url: width: 1400 | image_tag: loading: 'eager', fetchpriority: 'high', preload: true, widths: '600, 700, 900, 1200, 1400', sizes: '(min-width: 900px) 46vw, calc(100vw - 32px)', alt: tp_th_bild.alt }}
+        {%- comment -%} Unter 900px zeigt das CSS 12:5; ein zugeschnittenes Breitbild spart dort rund drei Viertel der Bytes (Lighthouse 2026-12-02). Je Breite ein eigener Preload mit media, sonst laedt das Handy beide. {%- endcomment -%}
+        {%- capture tp_th_srcset_m -%}{%- for w in (1..3) -%}{%- assign bw = w | times: 400 -%}{%- assign bh = bw | times: 5 | divided_by: 12 -%}{{ tp_th_bild | image_url: width: bw, height: bh, crop: 'center' }} {{ bw }}w{%- unless forloop.last -%}, {% endunless -%}{%- endfor -%}{%- endcapture -%}
+        {%- capture tp_th_srcset_d -%}{%- for bw in (6..14) -%}{%- if bw == 6 or bw == 7 or bw == 9 or bw == 12 or bw == 14 -%}{%- assign bx = bw | times: 100 -%}{{ tp_th_bild | image_url: width: bx }} {{ bx }}w{%- unless bw == 14 -%}, {% endunless -%}{%- endif -%}{%- endfor -%}{%- endcapture -%}
+        {{ tp_th_bild | image_url: width: 800, height: 333, crop: 'center' | preload_tag: as: 'image', media: '(max-width: 899px)', imagesrcset: tp_th_srcset_m, imagesizes: 'calc(100vw - 32px)', fetchpriority: 'high' }}
+        {{ tp_th_bild | image_url: width: 1400 | preload_tag: as: 'image', media: '(min-width: 900px)', imagesrcset: tp_th_srcset_d, imagesizes: '46vw', fetchpriority: 'high' }}
+        <picture>
+          <source media="(max-width: 899px)" srcset="{{ tp_th_srcset_m }}" sizes="calc(100vw - 32px)">
+          {{ tp_th_bild | image_url: width: 1400 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '600, 700, 900, 1200, 1400', sizes: '(min-width: 900px) 46vw, calc(100vw - 32px)', alt: tp_th_bild.alt }}
+        </picture>
         {%- if s.card_title != blank -%}
           <div class="tp-tep-hero__card" aria-hidden="true">
             <strong>{{ s.card_title | escape }}</strong>
@@ -100,15 +209,19 @@
         <button type="button" class="tp-tep-rechner__loeschen" data-tp-rechner-loeschen>Maß löschen</button>
       </div>
       {%- comment -%}
-        Marken und Sisal mit Borduere stehen in eigenen Kollektionen; der Rechner haengt das Mass
-        an die Links. Direkt unter der Zusammenfassung ("165 von 165 Qualitaeten"), nicht erst
-        hinter der ganzen Liste, sonst sieht ihn am Handy niemand.
+        Sisal mit Borduere steht in einer eigenen Kollektion; der Rechner haengt das Mass an den
+        Link. JAB und Vorwerk stehen seit 2026-12-07 in der Kollektion selbst und fallen hier
+        deshalb weg. Direkt unter der Zusammenfassung, nicht erst hinter
+        der ganzen Liste, sonst sieht ihn am Handy niemand.
       {%- endcomment -%}
-      {%- render 'tp-mass-querverweise' -%}
+      {%- render 'tp-mass-querverweise', ohne: tp_th_zusatz_handles -%}
       <ul class="tp-tep-rechner__liste" role="list" data-tp-rechner-liste></ul>
     </div>
-    {%- comment -%} Daten kommen nach dem Laden aus templates/collection.teppiche-rechner (Renderzeit) {%- endcomment -%}
-    <script type="application/json" data-tp-rechner-daten data-tp-rechner-quelle="{{ collection.url }}?view=teppiche-rechner"></script>
+    {%- comment -%}
+      Daten kommen nach dem Laden aus templates/collection.teppiche-rechner (Renderzeit).
+      Zusatz: die Seiten 2 ff. derselben Ansicht, sobald die Kollektion mehr als 250 Teppiche hat.
+    {%- endcomment -%}
+    <script type="application/json" data-tp-rechner-daten data-tp-rechner-quelle="{{ collection.url }}?view=teppiche-rechner"{% if tp_th_zusatz != '' %} data-tp-rechner-zusatz="{{ tp_th_zusatz }}"{% endif %}></script>
     <script src="{{ 'tp-masstepich-rechnung.js' | asset_url }}" defer></script>
     <script src="{{ 'tp-teppich-rechner.js' | asset_url }}" defer></script>
   {%- endif -%}

@@ -36,13 +36,29 @@ test('Pakettypen und gemischtes Vinyl entfernen nur beide Preisoptionen aus Sele
   }
 });
 
-test('Rollenware, Teppicharten und Suche behalten beide nativen Preisoptionen', async () => {
-  for (const [types, page] of [[['Vinylboden'], 'collection'], [['Teppichboden'], 'collection'], [['Wohnteppich', 'Dekofell'], 'collection'], [['Klickvinyl'], 'search']]) {
+test('Rollenware und Teppicharten behalten beide nativen Preisoptionen', async () => {
+  for (const [types, page] of [[['Vinylboden'], 'collection'], [['Teppichboden'], 'collection'], [['Wohnteppich', 'Dekofell'], 'collection']]) {
     const html = await render(types, 'price-ascending', page);
     assert.doesNotMatch(html, /data-tp-price-sort-blocked/);
     assert.match(html, /value="price-ascending"\s+selected/);
     assert.match(html, /value="price-descending"/);
   }
+});
+
+test('Suche bietet keine Preissortierung an: Masteppiche kosten je 0,01 m2 (w-501)', async () => {
+  const html = await render([], 'relevance', 'search', 'relevance');
+  assert.match(html, /data-tp-price-sort-blocked="true"/);
+  assert.doesNotMatch(html, /value="price-(ascending|descending)"/);
+  assert.match(html, /data-tp-default-sort-by="relevance"/);
+  // Mit Relevanz als einziger Option bleibt keine Wahl: Menue ausgeblendet.
+  const nur = engine.parseAndRender(source, {
+    request: { page_type: 'search' }, collection: {},
+    results: { sort_options: ['relevance', 'price-ascending', 'price-descending'].map((value) => ({ value, name: value })), default_sort_by: 'relevance' },
+    sort_by: 'relevance', section_id: 'search', suffix: 'overflow', should_use_select_on_mobile: true,
+  });
+  assert.match(await nur, /<sorting-filter-component[^>]*\bhidden\b/);
+  const alt = await render([], 'price-ascending', 'search', 'relevance');
+  assert.match(alt, /<sorting-filter-component[^>]*\bhidden\b/);
 });
 
 test('Alte Preislinks zeigen bis zur echten Standardsortierung keine falsche Auswahl', async () => {

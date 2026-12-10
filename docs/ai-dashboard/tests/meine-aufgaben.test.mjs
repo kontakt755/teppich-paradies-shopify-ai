@@ -11,29 +11,29 @@ const zahl = (html, name) => kachel(html, name).match(/class="aufgabe-zahl">([^<
 
 test('Laden zeigt "…", nie 0; ein Fehler zeigt "–"', () => {
   const laedt = meineAufgabenBlock({});
-  for (const name of ['bestellungen', 'verschicken', 'bestellen', 'packen']) assert.equal(zahl(laedt, name), '…', name);
+  for (const name of ['bestellungen', 'verschicken', 'packen']) assert.equal(zahl(laedt, name), '…', name);
   assert.doesNotMatch(laedt, /aufgabe-kachel null/);
   const fehler = { verfuegbar: false, hinweis: 'Testfehler' };
   const kaputt = meineAufgabenBlock({ bestellungen: fehler, selbst: { verfuegbar: false, zeilen: [] },
     arbeit: { verfuegbar: false, laedt: false }, pack: fehler });
-  for (const name of ['bestellungen', 'verschicken', 'bestellen', 'packen']) assert.equal(zahl(kaputt, name), '–', name);
+  for (const name of ['bestellungen', 'verschicken', 'packen']) assert.equal(zahl(kaputt, name), '–', name);
 });
 
-test('Zahlen wie am Ziel: Menue-Zahl, Zeilen des Blocks, Musterpositionen, offene Umschlaege', () => {
+test('Zahlen wie am Ziel: Menue-Zahl, Zeilen des Blocks, offene Umschlaege; keine Kachel Muster bestellen (08.12.2026)', () => {
   const bestellungen = { verfuegbar: true, zeilen: [{ orderId: 'gid://test/Order/1', offen: true, auftrag: { positionen: [{ lineItemId: 'w1' }] } }] };
   const quellen = { bestellungen, selbst: { verfuegbar: true, zeilen: [{}, {}] },
     arbeit: { verfuegbar: true, gesamt: { muster: { positionen: 3 } } }, pack: { verfuegbar: true, offen: 4 } };
-  assert.deepEqual(meineAufgabenStand(quellen), { bestellungen: shopBestellarbeit(bestellungen).offen, verschicken: 2, bestellen: 3, packen: 4 });
+  assert.deepEqual(meineAufgabenStand(quellen), { bestellungen: shopBestellarbeit(bestellungen).offen, verschicken: 2, packen: 4 });
   const html = meineAufgabenBlock(quellen);
   assert.match(kachel(html, 'packen'), /href="#\/kunden\?tab=muster"/);
-  assert.match(kachel(html, 'bestellen'), /href="#\/einkauf\?tab=lieferant&amp;art=muster&amp;af=offen"/);
+  assert.doesNotMatch(html, /data-aufgabe="bestellen"|Muster bestellen/);
   assert.match(kachel(html, 'verschicken'), /data-springe="heuteSelbstAbschicken"/);
 });
 
 test('0 tritt zurueck; ohne Ware zum Verschicken kein toter Knopf; beschaedigte Lagerregeln ergeben keine Zahl', () => {
   const html = meineAufgabenBlock({ bestellungen: { verfuegbar: true, zeilen: [] }, selbst: { verfuegbar: true, zeilen: [] },
     arbeit: { verfuegbar: true, gesamt: { muster: { positionen: 0 } } }, pack: { verfuegbar: true, offen: 0 } });
-  assert.equal((html.match(/aufgabe-kachel null/g) || []).length, 4);
+  assert.equal((html.match(/aufgabe-kachel null/g) || []).length, 3);
   assert.doesNotMatch(kachel(html, 'verschicken'), /data-springe|<button/);
   assert.equal(meineAufgabenStand({ selbst: { verfuegbar: true, zeilen: [{}], fehler: 'defekt' }, bestellungen: {} }).verschicken, 'fehlt');
 });
@@ -42,7 +42,10 @@ const WURZEL = new URL('../', import.meta.url);
 test('Mitarbeiter: Nebenpunkte ruecken in "Weitere Bereiche", Inhaber-Menue bleibt', () => {
   const html = fs.readFileSync(new URL('index.html', WURZEL), 'utf8');
   const verschoben = [...html.matchAll(/<a href="([^"]+)"[^>]*data-mitarbeiter-weitere/g)].map(m => m[1].replaceAll('&amp;', '&'));
-  assert.deepEqual(verschoben, ['#/kunden?tab=anrufe', '#/einkauf?tab=musterlager', '#/lexikon']);
+  // Musterlager bleibt seit 06.12.2026 direkt im Menue (taeglich genutzt), "Kunden nach Produkt fragen" seit 08.12.2026
+  // (Inhaber: aktiv starten, der Laden arbeitet die Tagesliste ab) - nur noch die eigenen Aufkleber ruecken nach unten.
+  assert.deepEqual(verschoben, ['#/lexikon']);
+  assert.doesNotMatch(html.match(/<a href="#\/einkauf\?tab=musterlager"[^>]*>/)[0], /data-mitarbeiter-weitere/, 'Musterlager bleibt oben');
   assert.doesNotMatch(html.slice(html.indexOf('id="tabbar"')), /data-mitarbeiter-weitere/, 'Handyleiste unveraendert');
   assert.doesNotMatch(html.match(/<a href="#\/zuschnitt"[^>]*>/)[0], /data-mitarbeiter-weitere/, 'Noch zu schneiden bleibt oben');
   const text = fs.readFileSync(new URL('kern/navigation.mjs', WURZEL), 'utf8').replace(/^import.*;\n/gm, '').replace(/^export /gm, '');

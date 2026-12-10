@@ -21,9 +21,11 @@
 .tp-bk-hero__inner,
 .tp-bk-guide__inner {
   box-sizing: border-box;
-  max-width: 1440px;
+  /* Seitenspalte des Themes (snippets/tp-gestaltung --tp-container): Text und
+     Bild beginnen so auf derselben Linie wie Brotkrumen, Menue und Produktraster. */
+  max-width: var(--tp-container, 1240px);
   margin-inline: auto;
-  padding-inline: 24px;
+  padding-inline: var(--tp-pad, 24px);
 }
 
 .tp-bk-hero__inner {
@@ -195,7 +197,7 @@
   .tp-bk-hero__detail-label { display: none; }
 }
 .tp-ba { scroll-margin-top: var(--header-height, 0px); color: #292521; border-bottom: 1px solid #e9e4db; background: #fff; }
-.tp-ba__inner { box-sizing: border-box; max-width: 1440px; margin-inline: auto; padding: 28px 24px; }
+.tp-ba__inner { box-sizing: border-box; max-width: var(--tp-container, 1240px); margin-inline: auto; padding: 28px var(--tp-pad, 24px); }
 .tp-ba__header h2 { margin: 0 0 6px; font-size: var(--tp-fs-xl); line-height: 1.15; }
 .tp-ba__header p { margin: 0; color: #58524b; font-size: var(--tp-fs-md); line-height: 1.45; }
 .tp-ba__group { margin-top: 18px; }
@@ -230,11 +232,23 @@
   .tp-bk-hero h1 { margin-bottom: 10px; font-size: var(--tp-fs-2xl); line-height: 1.08; }
   .tp-bk-hero__lead { font-size: var(--tp-fs-md); line-height: 1.45; }
   .tp-bk-hero__actions { margin-top: 14px; }
-  .tp-bk-hero__visual { height: 112px; aspect-ratio: auto; }
-  .tp-bk-hero__visual figcaption { max-width: calc(100% - 18px); }
-  .tp-ba__inner { padding: 22px 16px; }
-  .tp-ba__header h2 { font-size: var(--tp-fs-xl); }
-  .tp-ba__header p { font-size: var(--tp-fs-sm); }
+  /* Handy: Produkte sollen frueh beginnen (Audit 06.12.2026: erst nach 2,5 bis
+     3 Bildschirmen). Raumbild und Einleitung der Auswahl entfallen, der Lead
+     bleibt auf drei Zeilen, die Chips stehen einzeilig und wischbar. */
+  .tp-bk-hero__visual { display: none; }
+  .tp-bk-hero__inner { padding-block: 16px; }
+  .tp-bk-hero__lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .tp-bk-hero__actions { margin-top: 12px; }
+  .tp-ba__inner { padding: 16px; }
+  .tp-ba__header h2 { font-size: var(--tp-fs-lg); }
+  .tp-ba__header p { display: none; }
+  .tp-bk-hero .tp-bk-eyebrow { display: none; }
+  .tp-ba__group { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .tp-ba__group h3 { flex: none; margin: 0; }
+  .tp-ba__chips { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-inline: contain; }
+  .tp-ba__chips::-webkit-scrollbar { display: none; }
+  .tp-ba__chips > li { flex: none; scroll-snap-align: start; }
+  .tp-ba__chip { min-height: 44px; padding: 8px 14px; }
   .tp-ba__qualities { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 220px; gap: 10px; margin-top: 16px; padding: 8px 8px 12px; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; scroll-padding-inline: 8px; scrollbar-width: thin; }
   .tp-ba__qualities > li { scroll-snap-align: start; }
   .tp-ba__quality { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: start; min-height: 140px; gap: 8px 10px; padding: 10px; }

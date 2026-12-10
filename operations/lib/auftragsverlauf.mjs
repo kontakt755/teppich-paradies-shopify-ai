@@ -36,6 +36,7 @@
 import fs from 'node:fs';
 import { musterNachfassen, ERSTE_NACH_TAGEN, ERINNERUNG_NACH_TAGEN } from '../../docs/ai-dashboard/lib/muster-nachfassen.mjs';
 import { beschaffungText, restmenge, beschaffungsStand } from '../../docs/ai-dashboard/lib/beschaffung.mjs';
+import { abAuskuenfte } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { positionKey, STATUS_ORDER } from './auftragsstatus.mjs';
@@ -44,7 +45,7 @@ import { kundenSchluessel } from './kundensuche.mjs';
 import { ROUTE } from './route.mjs';
 import { wirdGekettelt } from './kettelpuffer.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
-import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { lieferwegVon, kettlerAbholort } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { warteAmpel, dringendereAmpel } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../../docs/ai-dashboard/lib/nachfrage-mails.mjs';
 
@@ -255,13 +256,16 @@ function positionsStand(auftrag, statusAlle) {
 }
 
 /** Shopify-Sendungen des Auftrags, soweit sie als Beleg taugen. */
-function versandBeleg(auftrag) {
+function versandBeleg(auftrag, zugestelltLaut = null) {
   const sendungen = (auftrag?.sendungen ?? []).filter(s => !/CANCEL|FAIL|ERROR/i.test(String(s.status ?? '')));
   const versendet = String(auftrag?.erfuellt ?? '').toUpperCase() === 'FULFILLED';
   if (!versendet) return null;
   const am = sendungen.map(s => s.am).filter(Boolean).sort().pop() || null;
-  const zugestellt = sendungen.length > 0 && sendungen.every(s => String(s.status ?? '').toUpperCase() === 'DELIVERED');
-  const zugestelltAm = zugestellt ? (sendungen.map(s => s.aktualisiertAm || s.am).filter(Boolean).sort().pop() || null) : null;
+  // Shopify kennt die Zustellung nur bei Diensten, die sie zurueckmelden. Fuer GEL liest sie der Sendungswaechter
+  // von der Seite des Dienstes (`zugestelltLaut`: alle ueberwachten Sendungen des Auftrags sind zugestellt).
+  const laut = zugestelltLaut?.am ? zugestelltLaut : null;
+  const zugestellt = Boolean(laut) || (sendungen.length > 0 && sendungen.every(s => String(s.status ?? '').toUpperCase() === 'DELIVERED'));
+  const zugestelltAm = laut ? laut.am : (zugestellt ? (sendungen.map(s => s.aktualisiertAm || s.am).filter(Boolean).sort().pop() || null) : null);
   const tracking = sendungen.flatMap(s => s.tracking ?? []).find(t => t?.nummer) || null;
   return { am, zugestellt, zugestelltAm, tracking };
 }
@@ -287,7 +291,7 @@ function eigenerBestand(positionen) {
  * @param {Date} [opts.jetzt]
  * @returns {{ auftragsart, verlauf, verlaufNotizen, abgeschlossen, naechsterSchritt }}
  */
-export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, jetzt = new Date() } = {}) {
+export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, zugestelltLaut = null, jetzt = new Date() } = {}) {
   const art = auftragsart(auftrag);
   const label = SCHRITT_LABEL[art];
   // Gesperrte Muster, die noch nicht bei uns sind (dieselbe Regel wie die Ampel "Gesperrt" und das To-do
@@ -302,7 +306,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     ? { ...auftrag, positionen: ohneGesperrte } : auftrag;
   const pos = positionsStand(zaehlen, statusAlle);
   const { jeSchritt, notizen } = wirksameEreignisse(ereignisse);
-  const versand = versandBeleg(auftrag);
+  const versand = versandBeleg(auftrag, zugestelltLaut);
   const positionen = auftrag?.positionen ?? [];
 
   const ausPosition = (status, extra = {}, stand = pos) => {
@@ -322,6 +326,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
   let direkt = false;
   let eigen = null;
   let wege = null;
+  let abholung = null;
   if (art === AUFTRAGSART.MUSTER) {
     eigen = eigenerBestand(positionen);
     // Mit Lieferziel "Kunden" bestellt (ueber: 'kunde'): der Hersteller verschickt die Muster
@@ -376,6 +381,11 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     // die Positionen, die ihn ueberhaupt gehen - sonst stuende "Lieferant liefert die Ware an uns"
     // fuer Ware, die nie zu uns kommt. Ebenso, wenn ein Teil schon bei uns liegt und raus soll
     // (#1104), waehrend der Rest noch unterwegs ist. Sonst rechnen Auftraege wie bisher ueber alle Positionen.
+    // Ueber den Kettler mit Abholort bestellt (Inhaber 05.12.2026): der Lieferant liefert nicht, er stellt die Ware
+    // bereit - wir holen sie ab und bringen sie zum Kettler. Das sagt der naechste Schritt, solange sie bestellt ist.
+    const nochBeimLieferanten = vomLieferanten.filter(p => stufe(p) === 1);
+    const abzuholen = nochBeimLieferanten.filter(p => kettlerAbholort(eintragVon(p)));
+    if (abzuholen.length) abholung = { ort: kettlerAbholort(eintragVon(abzuholen[0])), alle: abzuholen.length === nochBeimLieferanten.length };
     const gemischt = lager.length > 0 || (!direkt && vomLieferanten.length < ware.length);
     const teilweise = vomLieferanten.some(p => stufe(p) === 2) && vomLieferanten.some(p => stufe(p) < 2);
     const jeWeg = gemischt || teilweise;
@@ -398,6 +408,13 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     }
   }
 
+  // Was die Auftragsbestaetigung zur Lieferung sagt, steht am Schritt "bestellt" (Inhaber 05.12.2026): wer am
+  // Telefon nach der Ware gefragt wird, liest es dort ab. Nur solange die Ware noch beim Lieferanten ist
+  // (lib/ab-termin.mjs abAuskunft) - ein Hinweis, kein Schritt und keine Zusage.
+  const abAuskunft = abAuskuenfte(positionen, p => statusAlle[positionKey(auftrag?.id, p.lineItemId)] || null);
+  const bestelltSchritt = abAuskunft.length ? schritte.find(s => s.schritt === 'bestellt') : null;
+  if (bestelltSchritt) bestelltSchritt.hinweis = abAuskunft.map(a => (abAuskunft.length > 1 && a.titel ? `${a.titel}: ${a.text}` : a.text)).join(' · ');
+
   // Der weiteste getane Schritt bestimmt den Stand; Luecken davor sind "uebersprungen"
   // (z. B. Versand von Shopify erkannt, aber nie "bestellt" geklickt).
   const letzterGetan = schritte.reduce((m, s, i) => (s.getan ? i : m), 0);
@@ -413,6 +430,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
   const ergebnis = { auftragsart: art, verlauf, verlaufNotizen: notizen, abgeschlossen, direktversand: direkt, eigenerBestand: eigen,
     // Nur bei gemischten Wegen oder Lagerware (#1995): wie viele Positionen wo stehen - fuer den naechsten Schritt.
     ...(wege ? { wege } : {}),
+    ...(abholung ? { abholung } : {}),
     // Gepackt ist noch nicht versandt (#1709): nur als Angabe fuer den naechsten Schritt, kein eigener Zeitleistenschritt.
     ...(art === AUFTRAGSART.MUSTER && gepacktAm ? { gepacktAm } : {}) };
   const bestelltePos = ohneGesperrte.filter(p => p.lineItemId);
@@ -426,7 +444,10 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     .map(p => warteAmpel(statusAlle[positionKey(auftrag.id, p.lineItemId)], { jetzt }));
   // Termin vorbei geht vor; sonst das laengste Warten. Nur Termine im Plan: keine Ampel (Regel wie bisher).
   const lieferantAmpel = ampeln.filter(a => a.grund === 'termin').reduce((m, a) => dringendereAmpel(m, a), null)
-    || ampeln.filter(a => a.grund === 'wartet').sort((x, y) => y.tage - x.tage)[0] || null;
+    || ampeln.filter(a => a.grund === 'wartet').sort((x, y) => y.tage - x.tage)[0]
+    // Alles im Plan (bestaetigter Termin oder Termin laut AB liegt vor uns): das geht mit, damit der naechste
+    // Schritt nicht nach Tagen seit dem letzten Klick "nachhaken" ruft.
+    || (ampeln.length && ampeln.every(a => a.grund === 'imPlan') ? ampeln.slice().sort((x, y) => String(y.termin || y.abBis).localeCompare(String(x.termin || x.abBis)))[0] : null);
   const muster = positionen.filter(p => p?.istMuster && (p.menge ?? 1) > 0 && p.lineItemId);
   const kommtNicht = muster.filter(kommtNichtP).length;
   // "Alle": jedes noch nicht eingetroffene Muster ist gesperrt - nur dann ersetzt "Muster kommt nicht" den Schritt.
@@ -492,6 +513,10 @@ function naechsterSchrittOhneSperre(stand, { auftrag = null, versand = null, bes
       return rot(schritt('wir', `Bestätigter Liefertermin überschritten – nachhaken${teil}`, null, aktion, knopf, 'nachhaken', a.tage ?? 0, tage));
     }
     const lt = a?.grund === 'wartet' && Number.isInteger(a.tage) ? a.tage : tage;
+    if (a?.grund === 'imPlan') {
+      const bis = String(a.termin || a.abBis).slice(0, 10).split('-').reverse().join('.');
+      return schritt('lieferant', text + teil, a.termin ? `Im Plan – Liefertermin bestätigt: ${bis}.` : `Im Plan – laut Auftragsbestätigung bis ${bis} erwartet.`, aktion, knopf, 'warten', null, lt);
+    }
     const ws = a?.grund === 'wartet' ? (a.stufe === 'rot' ? 'problem' : a.stufe === 'gelb' ? 'nachhaken' : null) : warnstufe(tage);
     const kopf = ws === 'problem' ? `Problem: ${sache} seit ${tageText(lt)} bestellt und nicht da`
       : ws === 'nachhaken' ? `Beim Lieferanten nachhaken: ${sache} seit ${tageText(lt)} bestellt`
@@ -583,7 +608,8 @@ function naechsterSchrittOhneSperre(stand, { auftrag = null, versand = null, bes
       }
       // Ware vom Lieferanten ist unterwegs zu uns; daneben steht, was wir selbst schon tun koennen
       // ("Von uns abschicken" auf Heute) - #1104: die Unterlage liegt da, der Teppich kommt noch.
-      const r = beimLieferanten('Lieferant liefert die Ware an uns', 'geliefert', 'Ware ist angekommen');
+      const ab = stand.abholung;
+      const r = beimLieferanten(ab ? `Lieferant stellt ${ab.alle ? 'die Ware' : 'einen Teil der Ware'} zur Abholung bereit (${ab.ort}) – abholen und zum Kettler bringen` : 'Lieferant liefert die Ware an uns', 'geliefert', 'Ware ist angekommen');
       const dazu = [w?.zuschneiden ? `${vonUns(w.zuschneiden)} zuschneiden` : null, w?.vonUnsRaus ? `${vonUns(w.vonUnsRaus)} verschicken` : null].filter(Boolean);
       return dazu.length ? { ...r, text: [r.text, ...dazu].join(' · ') } : r;
     }
@@ -680,7 +706,7 @@ export function folgeMerkmale(auftrag) {
  * @param {(auftrag:object)=>string[]|Set<string>|null} [opt.gesperrtFuer] lineItemIds gesperrter Muster je Auftrag
  *        (Mustersperre, im Server aus mustersperre.json - dieselbe Liste wie `gesperrteMuster` der Bestellungen)
  */
-export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, jetzt = new Date() } = {}) {
+export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, zugestelltLaut = {}, jetzt = new Date() } = {}) {
   const alle = [...(modell?.auftraege ?? []), ...(modell?.testauftraege ?? [])];
   // Folgebestellung ueber alle Erkennungsmerkmale: E-Mail/Telefon (kundenSchluessel) und
   // Name + PLZ der Lieferadresse. Grund (2026-11-22): Kundin bestellte Muster mit privater und
@@ -696,7 +722,7 @@ export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {
   const ergebnis = new Map();
   for (const a of alle) {
     const folge = auftragsart(a) === AUFTRAGSART.MUSTER && !a.testbestellung ? folgebestellung(a, kandidaten(a)) : null;
-    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), jetzt }));
+    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), zugestelltLaut: zugestelltLaut?.[a.id] || null, jetzt }));
   }
   return ergebnis;
 }

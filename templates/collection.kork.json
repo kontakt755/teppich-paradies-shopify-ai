@@ -127,7 +127,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -159,22 +160,16 @@
               "settings": {},
               "blocks": {}
             },
-            "tp_card_actions_priceEzJzMm": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -183,17 +178,16 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
             "tp_card_specs_priceEzJzMm",
-            "tp_card_actions_priceEzJzMm"
+            "tp_merken"
           ]
         }
       },
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "small",
+        "mobile_product_card_size": "large",
         "enable_infinite_scroll": false,
         "products_per_page": 16,
         "product_grid_width": "centered",
@@ -213,7 +207,7 @@
         "eyebrow": "Gut zu wissen",
         "heading": "Fragen zu Korkboden",
         "intro": "<p>Verlegeart, Paketinhalt und technische Eigenschaften finden Sie direkt am jeweiligen Korkboden.</p>",
-        "faq_heading": "Häufige Fragen",
+        "faq_heading": "",
         "contact_text": "Auswahl oder Produktdaten noch unklar?",
         "contact_label": "Persönlich beraten lassen",
         "contact_link": "/pages/kontakt"
@@ -254,12 +248,55 @@
         "heading": "Welche Verlegeart passt?",
         "intro": "Suberra zum Klicken und Quercina zum Kleben in eigenen Kategorien entdecken."
       }
+    },
+    "tp_kategorie_beschreibung": {
+      "type": "section",
+      "blocks": {
+        "tp_kategorie_text": {
+          "type": "tp-kategorie-text",
+          "settings": {
+            "teil": "alles"
+          }
+        }
+      },
+      "block_order": [
+        "tp_kategorie_text"
+      ],
+      "name": "Kategoriebeschreibung",
+      "settings": {
+        "content_direction": "column",
+        "vertical_on_mobile": true,
+        "horizontal_alignment": "flex-start",
+        "vertical_alignment": "center",
+        "align_baseline": false,
+        "horizontal_alignment_flex_direction_column": "flex-start",
+        "vertical_alignment_flex_direction_column": "center",
+        "gap": 12,
+        "section_width": "page-width",
+        "section_height": "",
+        "section_height_custom": 50,
+        "color_scheme": "scheme-1",
+        "background_media": "none",
+        "video_position": "cover",
+        "background_image_position": "cover",
+        "border": "none",
+        "border_width": 1,
+        "border_opacity": 100,
+        "border_radius": 0,
+        "toggle_overlay": false,
+        "overlay_color": "#00000026",
+        "overlay_style": "solid",
+        "gradient_direction": "to top",
+        "padding-block-start": 32,
+        "padding-block-end": 32
+      }
     }
   },
   "order": [
     "hero",
     "auswahl",
     "main",
+    "tp_kategorie_beschreibung",
     "guide"
   ]
 }

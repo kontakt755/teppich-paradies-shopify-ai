@@ -58,7 +58,7 @@
   assign tfi_bild = tfi_v.featured_media
 
   capture tfi_bsp
-    render 'tp-mass-beispiel', product: tfi_p, variant: tfi_v, groessen: '80x150'
+    render 'tp-mass-beispiel', product: tfi_p, variant: tfi_v, groessen: '80x150', zentral: true
   endcapture
   assign tfi_bsp = tfi_bsp | strip | split: '|'
   assign tfi_param = ''
@@ -97,6 +97,9 @@
     <p class="tp-farbseite__kicker">Teppich nach Maß · Farbe {{ tfi_farbname | escape }}</p>
     <h1 class="tp-farbseite__titel">{{ ueberschrift | escape }}</h1>
     <p class="tp-farbseite__lead">{{ tfi_lead | escape }}</p>
+    <p class="tp-farbseite__aktion tp-farbseite__aktion--oben">
+      <a class="button" href="{{ tfi_ziel | replace: '&', '&amp;' }}">Maß eingeben und Preis berechnen</a>
+    </p>
   </header>
 
   <div class="tp-farbseite__bilder">
@@ -151,7 +154,12 @@
     {%- for tfi_e in metaobjects.tp_teppichfarbe.values -%}
       {%- comment -%} Eintrag mit geloeschter Variante ergaebe einen Link ohne Text {%- endcomment -%}
       {%- if tfi_e.produkt.value.id == tfi_p.id and tfi_e.system.handle != eigene and tfi_e.variante.value != blank -%}
-        <li><a href="{{ tfi_e.system.url }}">{{ tfi_e.variante.value.option1 | escape }}</a></li>
+        {%- comment -%} Farbpunkt = vergroesserter Ausschnitt der Teppichflaeche (oben links) aus dem echten Variantenfoto, kein erfundener Farbwert {%- endcomment -%}
+        {%- assign tfi_ev_bild = tfi_e.variante.value.featured_media -%}
+        <li><a href="{{ tfi_e.system.url }}">
+          {%- if tfi_ev_bild != blank -%}<span class="tp-farbseite__farbpunkt" aria-hidden="true" style="background-image: url({{ tfi_ev_bild | image_url: width: 160 }})"></span>{%- endif -%}
+          {{- tfi_e.variante.value.option1 | escape -}}
+        </a></li>
       {%- endif -%}
     {%- endfor -%}
   {%- endcapture -%}
@@ -191,22 +199,27 @@
   .tp-farbseite .tp-farbseite__h2 { margin: 28px 0 8px; font-size: var(--tp-fs-lg); font-weight: 600; }
   .tp-farbseite__hinweis { margin: 4px 0 0; font-size: var(--tp-fs-xs); color: #595959; }
   .tp-farbseite__liste { display: grid; gap: 0; margin: 0; max-width: 760px; }
-  .tp-farbseite__liste > div { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.12); font-size: var(--tp-fs-sm); }
+  .tp-farbseite__liste > div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.12); font-size: var(--tp-fs-sm); }
   .tp-farbseite__liste dt { font-weight: 500; color: #595959; }
   .tp-farbseite__liste dd { margin: 0; overflow-wrap: anywhere; }
   .tp-farbseite__preiszeile { margin: 0; font-size: var(--tp-fs-lg); }
   .tp-farbseite__preiszeile strong { font-weight: 600; }
   .tp-farbseite__aktion { margin: 24px 0 8px; }
+  .tp-farbseite__aktion--oben { margin: 0 0 20px; }
   .tp-farbseite__muster { margin: 8px 0 0; font-size: var(--tp-fs-sm); }
   .tp-farbseite__farbliste { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--tp-fs-sm); }
   .tp-farbseite__farbliste { gap: 8px; }
-  .tp-farbseite__farbliste a { display: inline-block; padding: 8px 14px; min-height: 40px; box-sizing: border-box; border: 1px solid #d8d2c8; border-radius: 999px; background: #f6f3ee; text-decoration: none; }
+  .tp-farbseite__farbliste a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 8px; min-height: 40px; box-sizing: border-box; border: 1px solid #d8d2c8; border-radius: 999px; background: #f6f3ee; text-decoration: none; }
   .tp-farbseite .tp-farbseite__farbliste a:not(.button) { text-decoration: none; }
+  .tp-farbseite__farbpunkt { display: block; flex: none; width: 24px; height: 24px; border-radius: 50%; background-repeat: no-repeat; background-size: 400% auto; background-position: 15% 10%; border: 1px solid rgb(0 0 0 / 0.12); box-sizing: border-box; }
   .tp-farbseite__farbliste a:hover { border-color: var(--tp-ink, #1d1a17); }
   .tp-farbseite__zurueck { margin: 28px 0 0; font-size: var(--tp-fs-sm); }
   .tp-farbseite a:not(.button) { color: var(--tp-ink, currentColor); text-decoration: underline; text-underline-offset: 2px; }
   @media (min-width: 750px) {
     .tp-farbseite { padding-block: 24px 64px; }
     .tp-farbseite__bilder { grid-template-columns: 1fr 1fr; }
+    .tp-farbseite__liste > div { grid-template-columns: minmax(120px, 200px) 1fr; }
+    /* Nahaufnahme und Raumbild gleich hoch, keine leere Flaeche unter dem Raumbild */
+    .tp-farbseite__bild img { aspect-ratio: 4 / 3; object-fit: cover; }
   }
 {% endstylesheet %}

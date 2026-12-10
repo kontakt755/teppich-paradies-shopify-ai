@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.worktrees-aufraeumen</string>
+
+  <!-- Arbeitskopien aufraeumen (operations/scripts/worktrees-aufraeumen-dienst.mjs): fuehrt woechentlich
+       sonntags 4:30 genau `scripts/worktrees-aufraeumen.mjs -\-entfernen` aus. Entfernt wird nur, was
+       gemergt, sauber, seit 24 Stunden ruhig und ohne laufenden Prozess ist; Branches bleiben.
+       Schreibt Anzahl entfernt, uebrig und uebersprungen (mit Grund) in das Protokoll unten und in
+       $TP_PRIVAT_DIR/routinen/worktrees-aufraeumen/status.json. Ohne KI-Kontingent.
+       Laeuft aus dem Dienst-Checkout ~/tp-dashboard (wird selbst nie entfernt: ein LaunchAgent verweist hinein).
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-worktrees-aufraeumen -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/worktrees-aufraeumen-dienst.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+  </dict>
+  <!-- Wochentag 0 ist Sonntag. Verpasste Zeiten im Ruhezustand holt launchd beim Aufwachen nach. -->
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>4</integer><key>Minute</key><integer>30</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-worktrees-aufraeumen.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-worktrees-aufraeumen.log</string>
+</dict>
+</plist>

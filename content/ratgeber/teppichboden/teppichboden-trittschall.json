@@ -1,0 +1,78 @@
+{
+  "id": "RAT-TB-027",
+  "handle": "teppichboden-trittschall",
+  "title": "Trittschall: Wie viel leiser wird es mit Teppichboden?",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Macht Teppichboden die Wohnung leiser?",
+  "begriff": "teppichboden trittschall",
+  "nebenfragen": [
+    "Braucht Teppichboden eine Trittschalldämmung darunter?",
+    "Wie viel Dezibel Trittschall mindert Teppichboden?",
+    "Ist Teppichboden leiser als Laminat oder Vinyl?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "welcher-teppichboden-fuer-welchen-raum",
+    "teppichboden-verlegen-lose-fixieren-oder-kleben",
+    "teppichboden-schlafzimmer"
+  ],
+  "naechster_schritt": "welcher-teppichboden-fuer-welchen-raum",
+  "lexikon": [
+    "trittschall",
+    "velours",
+    "schlinge"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Schall minimieren durch textile Bodenbeläge (Trittschallverbesserungsmass, Schallabsorption), abgerufen 2026-12-04",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/bauphysik/schall-minimieren-durch-textile-bodenbelaege-151654"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Glossar: Trittschallverbesserungsmass",
+      "url": "https://www.baunetzwissen.de/glossar/t/trittschallverbesserungsmass-49763"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten der Teppichboeden im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-04",
+    "grund": "Richtwerte der Fachquelle und Datenlage je Produkt koennen sich aendern"
+  },
+  "expert_input": [
+    "Ob und wo Trittschallwerte im Shop je Produkt gepflegt werden - kein passendes Metafeld gefunden.",
+    "Empfiehlt das Verlegeteam bei bestimmten Teppichboeden eine zusaetzliche Unterlage, und welche?"
+  ],
+  "excerpt": "Teppichboden mindert Trittschall deutlich stärker als glatte Beläge. Richtwerte in Dezibel, was im eigenen Raum passiert und ob eine Dämmung darunter nötig ist.",
+  "seo": {
+    "title": "Teppichboden und Trittschall: Wie viel leiser?",
+    "description": "Teppichboden mindert Trittschall deutlich stärker als Laminat oder Parkett. Richtwerte in dB, Wirkung im Raum und ob eine Dämmung darunter nötig ist."
+  },
+  "metafields": {
+    "kurzantwort": "Ja, Teppichboden macht es deutlich leiser. Laut Baunetz Wissen mindert handelsübliche Ware den Trittschall um 25 bis 30 dB, glatte Beläge wie Laminat oder Parkett schaffen üblicherweise 5 bis 15 dB. Eine zusätzliche Dämmung darunter ist meist nicht nötig. Den genauen Wert nennt das Datenblatt des Herstellers.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

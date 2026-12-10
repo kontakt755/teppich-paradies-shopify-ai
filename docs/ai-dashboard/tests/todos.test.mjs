@@ -399,6 +399,21 @@ test('Google-Bewertung: auffaellig, gescheitert und stumm werden ein To-do, Norm
   assert.equal(mit({ geprueftAm: vorTagen(34), ampel: 'gruen', meldung: '4,9 aus 246', letzterErfolg: vorTagen(34) }).length, 0);
 });
 
+test('Google-Antworten: Entwurf und fehlender Zugang rot, gescheiterter Lauf erst nach 3 Tagen rot, Normalfall still', () => {
+  const mit = (googleAntworten, sicht = 'website') => leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [], googleAntworten } }, { sicht, jetzt: JETZT });
+  assert.equal(mit(null).length, 0);
+  assert.equal(mit({ geprueftAm: vorTagen(0), zustand: 'ok', meldung: 'nichts Neues', letzterErfolg: vorTagen(0), entwuerfe: [] }).length, 0);
+  const entwurf = mit({ geprueftAm: vorTagen(0), zustand: 'ok', letzterErfolg: vorTagen(0), entwuerfe: [{ id: 'r9', sterne: 2, auszug: 'Muster kam nicht', entwurf: 'Guten Tag, …', grund: '2 Sterne' }] }, 'inhaber');
+  assert.equal(entwurf[0].id, 'google-antwort-r9');
+  assert.equal(entwurf[0].ton, 'crit');
+  assert.match(entwurf[0].kontext, /--senden r9/);
+  const zugang = mit({ geprueftAm: vorTagen(0), zustand: 'wartet-zugang', meldung: 'Zugang fehlt', entwuerfe: [] }, 'inhaber');
+  assert.equal(zugang[0].id, 'google-antworten-zugang');
+  assert.equal(mit({ geprueftAm: vorTagen(0), zustand: 'fehler', meldung: 'HTTP 500', letzterErfolg: vorTagen(1), entwuerfe: [] })[0].ton, 'warn');
+  assert.equal(mit({ geprueftAm: vorTagen(0), zustand: 'fehler', meldung: 'HTTP 500', letzterErfolg: vorTagen(3), entwuerfe: [] })[0].ton, 'crit');
+  assert.match(mit({ geprueftAm: vorTagen(3), zustand: 'ok', letzterErfolg: vorTagen(3), entwuerfe: [] })[0].titel, /meldet sich nicht/);
+});
+
 test('Auslauf-Pruefung: Befunde, gestoerter Lieferant und stumme Pruefung werden ein Website-To-do', () => {
   const mit = auslauf => leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [], auslauf } }, { sicht: 'website', jetzt: JETZT });
   const weg = mit({ geprueftAm: vorTagen(1), befunde: [
@@ -622,6 +637,26 @@ test('Liefertermin bestaetigt: vorher Lieferant dran (kein Nachhaken), danach wi
   assert.deepEqual(w.wir.map(z => z.name), ['Termin vorbei']);
   assert.equal(w.wir[0].schritt, 'Liefertermin überschritten');
   assert.deepEqual(w.lieferant.map(z => [z.name, z.schritt]), [['Termin Zukunft', 'Ware kommt bis 25.10.2026']]);
+});
+
+test('Termin laut Auftragsbestaetigung: "Wartet auf andere" zeigt kein rotes Alter, solange die Ware im Plan ist', () => {
+  const ab = (liefertermin, angaben = { art: 'ankunft' }) => ({ belegvermerke: { ab: { belegId: 'b1', datum: vorTagen(18), liefertermin, angaben } } });
+  const imPlan = zeile({ name: 'AB im Plan', tage: 21 });
+  const gemischt = zeile({ name: 'AB und frisch', tage: 21, positionen: [{}, {}] });
+  const abgelaufen = zeile({ name: 'AB vorbei', tage: 21 });
+  const statusAlle = {
+    ...stand(imPlan, 0, { status: 'bestellt', bestelltAm: vorTagen(20), ...ab('2026-10-11') }),
+    ...stand(gemischt, 0, { status: 'bestellt', bestelltAm: vorTagen(20), ...ab('2026-10-11') }),
+    ...stand(gemischt, 1, { status: 'bestellt', bestelltAm: vorTagen(3) }),
+    ...stand(abgelaufen, 0, { status: 'bestellt', bestelltAm: vorTagen(20), ...ab('2026-09-28') }),
+  };
+  const w = werWartet({ bestellzeilen: [imPlan, gemischt, abgelaufen], statusAlle }, { jetzt: JETZT });
+  assert.deepEqual(w.lieferant.map(z => [z.name, z.schritt, z.alterTage, z.ton, z.liefertermin]), [
+    ['AB und frisch', 'Ware bestellt', 3, '', null],
+    ['AB im Plan', 'Ware laut AB bis 11.10.2026 erwartet', null, '', '2026-10-11'],
+  ], 'gezaehlt wird nur, was ohne Termin wartet');
+  // Termin der AB verstrichen: wieder die uebliche Wartezeit - nach 20 Tagen sind wir dran.
+  assert.deepEqual(w.wir.map(z => [z.name, z.schritt, z.alterTage]), [['AB vorbei', 'Nachhaken', 20]]);
 });
 
 test('Routinen als Mac-Dienst: gestoerte oder stumme Routinen werden ein rotes Website-To-do, sonst nichts', () => {
@@ -874,6 +909,31 @@ test('Produktdaten-Pruefung: nur neue Befunde werden EIN Website-To-do mit Link 
   assert.deepEqual(mit([]), []);
 });
 
+test('Lieferzeit im Shop pruefen: frische AB braucht laenger als die Produktseite sagt - EIN Website-To-do, das von selbst endet', () => {
+  const ab = (liefertermin, tageAlt = 1) => ({ status: 'bestellt', ueber: 'kunde', bestelltAm: vorTagen(12), belegvermerke: { ab: { belegId: 'b1', datum: vorTagen(tageAlt), quelle: 'beleg', liefertermin, angaben: { art: 'ankunft' } } } });
+  const zeile = (nr, handle, eintrag, shop = 'ca. 2–3 Wochen (Fertigung beim Hersteller)') => ({ orderId: `gid://o/${nr}`, orderName: `#${nr}`, datum: vorTagen(14), zahlungsstatus: 'PAID', offen: true, tags: { beratung: [], typ: [], sonstige: [] },
+    auftrag: { id: `gid://o/${nr}`, name: `#${nr}`, positionen: [{ lineItemId: 'l1', titel: `Teppich ${handle}`, handle, route: 'DROPSHIP', lieferant: 'D' }] }, positionsstatus: { l1: eintrag }, shopLieferzeit: { l1: shop } });
+  const mit = zeilen => leiteTodosAb({ bestellzeilen: zeilen }, { sicht: 'website', jetzt: JETZT }).filter(t => t.art === 'lieferzeit_shop');
+  // Bestellt vor 14 Tagen (17.09.), Shop 2–3 Wochen -> spätestens 08.10.; AB nennt den 30.10.
+  const r = mit([zeile(1001, 'cover', ab('2026-10-30'))]);
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].id, r[0].bereich, r[0].ton], ['lieferzeit-shop', 'website', 'warn']);
+  assert.equal(r[0].titel, 'Lieferzeit im Shop prüfen: Teppich cover');
+  assert.equal(r[0].kontext, 'Teppich cover: im Shop 2–3 Wochen, laut AB rund 6 Wochen (#1001)');
+  assert.equal(r[0].knopf.href, '#/lexikon?handle=cover');
+  assert.equal(r[0].orderIds, undefined, 'kein Problem der Bestellung: die Bestellliste bleibt davon unberührt');
+  const zwei = mit([zeile(1001, 'cover', ab('2026-10-30')), zeile(1002, 'cover', ab('2026-11-13')), zeile(1003, 'earth', ab('2026-10-30'))]);
+  assert.equal(zwei.length, 1);
+  assert.equal(zwei[0].titel, 'Lieferzeit im Shop prüfen: 2 Produkte');
+  assert.match(zwei[0].kontext, /^Teppich cover: im Shop 2–3 Wochen, laut AB rund 8 Wochen \(#1002, #1001\); Teppich earth: /);
+  // Passt die AB, ist die AB alt, steht im Shop schon die längere Zeit oder ist die Ware da: kein To-do.
+  assert.deepEqual(mit([zeile(1001, 'cover', ab('2026-10-06'))]), []);
+  assert.deepEqual(mit([zeile(1001, 'cover', ab('2026-10-30', 20))]), []);
+  assert.deepEqual(mit([zeile(1001, 'cover', ab('2026-10-30'), 'ca. 5–7 Wochen')]), []);
+  assert.deepEqual(mit([zeile(1001, 'cover', { ...ab('2026-10-30'), status: 'geliefert' })]), []);
+  assert.deepEqual(mit([]), []);
+});
+
 test('Chip Büro (w-234): Laden + Website + Büro = Alles, die Sicht zeigt nur Büro-Themen', () => {
   const quellen = { bestellzeilen: [zeile({})], aufgaben: AUFGABEN, freigaben: FREIGABEN };
   const z = zaehleTodos(quellen, { ich: 'chef', jetzt: JETZT });
@@ -882,4 +942,23 @@ test('Chip Büro (w-234): Laden + Website + Büro = Alles, die Sicht zeigt nur B
   const buero = leiteTodosAb(quellen, { sicht: 'buero', ich: 'chef', alle: true, jetzt: JETZT });
   assert.equal(buero.length, z.buero, 'Chip-Zahl = Listenlaenge');
   assert.ok(buero.every(t => t.bereich === 'buero'));
+});
+
+test('Shop-Wache: rot -> gesperrt -> gruen - Stoerung bleibt Problem, blockierte Nachpruefung getrennt', () => {
+  const rot = { verfuegbar: true, ampel: 'rot', geprueftAm: vorTagen(0), befunde: [{ art: 'kritisch', titel: 'Warenkorb nicht erreichbar' }] };
+  const gesperrt = { verfuegbar: true, ampel: 'gesperrt', geprueftAm: vorTagen(0), nachpruefungBlockiert: true, befunde: [
+    { art: 'kritisch', titel: 'Warenkorb nicht erreichbar', unbestaetigt: true },
+    { art: 'gesperrt', titel: 'Startseite: Bot-Prüfung von Shopify, später nochmal' },
+  ] };
+  const finde = (sw) => leiteTodosAb({ shopwache: sw }, { sicht: 'website', jetzt: JETZT }).filter(t => t.art === 'shopwache');
+  assert.equal(finde(rot)[0].ton, 'crit');
+  const mitte = finde(gesperrt);
+  assert.equal(mitte.length, 1);
+  assert.equal(mitte[0].ton, 'crit');
+  assert.match(mitte[0].titel, /Nachprüfung blockiert/);
+  assert.match(mitte[0].kontext, /Warenkorb nicht erreichbar/);
+  assert.match(mitte[0].kontext, /Bot-Prüfung/);
+  // nur Bot-Pruefung ohne alte Stoerung: kein Problem
+  assert.equal(finde({ verfuegbar: true, ampel: 'gesperrt', geprueftAm: vorTagen(0), befunde: [{ art: 'gesperrt', titel: 'x' }] }).length, 0);
+  assert.equal(finde({ verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [] }).length, 0);
 });

@@ -51,7 +51,7 @@ test('fail closed: falsche Ebene oder abweichende Ueberschrift gibt nichts aus',
 // Kategorietexte (2026-11-24): blocks/tp-kategorie-text teilt die Beschreibung an der ersten h2.
 const block = new Liquid();
 const teil = (html, t) => block.parseAndRender(
-  ohneDoc('blocks/tp-kategorie-text.liquid').replace(/{%\s*schema\s*%}[\s\S]*$/, ''),
+  ohneDoc('blocks/tp-kategorie-text.liquid').replace(/{%\s*schema\s*%}[\s\S]*$/, '').replace(/{%\s*stylesheet\s*%}[\s\S]*?{%\s*endstylesheet\s*%}/, ''),
   { collection: { description: html }, block: { settings: { teil: t }, shopify_attributes: '' } },
 ).then((s) => s.replace(/<[^>]*class="spacing-style[^>]*>|<\/div>/g, '').trim());
 

@@ -1,0 +1,128 @@
+/*
+ * Mass-Finder auf Teppich nach Mass (sections/tp-teppiche-hero.liquid,
+ * assets/tp-teppich-rechner.js), Ausbau Inhaber 2026-12-06:
+ *   - "+ Weiteres Mass": weitere Zeilen Breite x Laenge mit Entfernen-Knopf
+ *   - Schnellauswahl Farbe und Art als Chips (Radiogruppen)
+ *   - Filterleiste der Seite (main-collection): ohne Filter nur die Leiste ueber den
+ *     Gruppenreihen, mit Filter das gefilterte Raster statt der Reihen
+ * Nur geladen, wenn der Einstieg den Rechner zeigt. Ergaenzt assets/tp-teppiche.css.
+ */
+
+/* ---------- Masszeilen ---------- */
+.tp-tep .tp-tep-rechner__zeile { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.tp-tep .tp-tep-rechner__platz { display: none; }
+.tp-tep .tp-tep-rechner--mehrere .tp-tep-rechner__zeile { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 40px; }
+.tp-tep .tp-tep-rechner--mehrere .tp-tep-rechner__platz { display: block; }
+.tp-tep .tp-tep-rechner__los { grid-column: auto; margin-top: 4px; }
+
+.tp-tep-rechner__mehr { display: grid; gap: 8px; }
+.tp-tep-rechner__mehr:empty { display: none; }
+.tp-tep .tp-tep-rechner__zeile--mehr { align-items: center; animation: tp-mf-rein var(--tp-dauer-2, 200ms) var(--tp-kurve, ease-out); }
+.tp-tep .tp-tep-rechner__zeile--mehr .tp-tep-rechner__mal { padding-bottom: 0; }
+
+.tp-tep .tp-tep-rechner__weg {
+  display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+  border: 1px solid var(--tp-tep-line-2); border-radius: 50%; background: #fff;
+  font: inherit; font-size: var(--tp-fs-lg); line-height: 1; color: var(--tp-tep-ink-2); cursor: pointer;
+}
+.tp-tep .tp-tep-rechner__weg:hover { border-color: var(--tp-tep-ink); color: var(--tp-tep-ink); }
+.tp-tep .tp-tep-rechner__weg:focus-visible { outline: 2px solid var(--tp-tep-ink); outline-offset: 2px; }
+
+.tp-tep .tp-tep-rechner__plus {
+  justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0;
+  border: 0; background: none; font: inherit; font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-tep-ink); cursor: pointer;
+}
+.tp-tep .tp-tep-rechner__plus[hidden] { display: none; }
+.tp-tep-rechner__plus-zeichen {
+  display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--tp-tep-line-2); border-radius: 50%;
+  font-size: var(--tp-fs-md); line-height: 1; font-weight: 500;
+}
+.tp-tep .tp-tep-rechner__plus:hover .tp-tep-rechner__plus-zeichen { border-color: var(--tp-tep-ink); }
+.tp-tep .tp-tep-rechner__plus:focus-visible { outline: 2px solid var(--tp-tep-ink); outline-offset: 2px; border-radius: var(--tp-r-knopf, 6px); }
+
+/* ---------- Schnellauswahl Farbe / Art ---------- */
+.tp-tep-rechner__wahl { min-width: 0; margin: 0; padding: 0; border: 0; }
+.tp-tep-rechner__wahl-zeile { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 4px; }
+.tp-tep-rechner__wahl-titel { font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-tep-ink-2); }
+.tp-tep-rechner__chips {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px;
+  margin: -2px; overscroll-behavior-x: contain;
+}
+.tp-tep-rechner__chips::-webkit-scrollbar { display: none; }
+.tp-tep-chip { position: relative; flex: 0 0 auto; }
+.tp-tep-chip[hidden] { display: none; }
+.tp-tep-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tp-tep-chip span {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--tp-tep-line-2); border-radius: var(--tp-r-pille, 999px); background: #fff;
+  font-size: var(--tp-fs-sm); font-weight: 500; white-space: nowrap; color: var(--tp-tep-ink);
+  transition: background-color var(--tp-dauer-1, 120ms) ease, border-color var(--tp-dauer-1, 120ms) ease, color var(--tp-dauer-1, 120ms) ease;
+}
+.tp-tep-chip:hover span { border-color: var(--tp-tep-ink); }
+.tp-tep-chip input:checked + span { background: var(--tp-tep-ink); border-color: var(--tp-tep-ink); color: #fff; }
+.tp-tep-chip input:focus-visible + span { outline: 2px solid var(--tp-tep-ink); outline-offset: 2px; }
+.tp-tep-chip__farbe { display: block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); }
+/* Ruhige, leicht entsaettigte Tupfen je Farbe (Inhaber 2026-12-06: "nicht bunt, sondern ruhig") */
+.tp-tep-chip__farbe--beige { background: var(--tp-mf-beige, #e8dcc6); }
+.tp-tep-chip__farbe--grau { background: var(--tp-mf-grau, #9a9894); }
+.tp-tep-chip__farbe--schwarz { background: var(--tp-mf-schwarz, #2e2b29); }
+.tp-tep-chip__farbe--braun { background: var(--tp-mf-braun, #7a5a43); }
+.tp-tep-chip__farbe--blau { background: var(--tp-mf-blau, #5b7690); }
+.tp-tep-chip__farbe--gruen { background: var(--tp-mf-gruen, #6f8466); }
+.tp-tep-chip__farbe--rot { background: var(--tp-mf-rot, #a2534a); }
+.tp-tep-chip__farbe--gelb { background: var(--tp-mf-gelb, #d6b664); }
+.tp-tep-chip__farbe--orange { background: var(--tp-mf-orange, #c7834f); }
+.tp-tep-chip__farbe--rosa { background: var(--tp-mf-rosa, #d3a4a1); }
+.tp-tep-chip__farbe--lila { background: var(--tp-mf-lila, #806a8c); }
+.tp-tep-chip input:checked + span .tp-tep-chip__farbe { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7); }
+
+/* ---------- Ergebnis unter der Filterleiste ---------- */
+.tp-tep-rechner__ablage { padding-bottom: clamp(24px, 4vw, 44px); }
+.tp-tep-rechner__ablage .tp-tep-rechner__ergebnis { margin-top: 0; padding-top: 8px; }
+.tp-tep-rechner__karte { animation: tp-mf-rein var(--tp-dauer-2, 200ms) var(--tp-kurve, ease-out); }
+.tp-tep-rechner__karte:has(.tp-tep-rechner__teile) .tp-tep-rechner__link { height: auto; }
+.tp-tep .tp-tep-rechner__teile { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.tp-tep .tp-tep-rechner__teil {
+  display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px;
+  border: 1px solid var(--tp-tep-line); border-radius: var(--tp-r-knopf, 6px); text-decoration: none;
+  font-size: var(--tp-fs-sm); color: var(--tp-tep-ink-2); font-variant-numeric: tabular-nums;
+}
+.tp-tep .tp-tep-rechner__teil:hover { border-color: var(--tp-tep-ink); color: var(--tp-tep-ink); }
+.tp-tep-rechner__teil-preis { font-weight: 600; color: var(--tp-tep-ink); }
+
+/* ---------- Filterleiste der Seite (main-collection) ---------- */
+/* Seit 2026-12-07 (Inhaber: wie Teppichboden) steht das Raster mit allen Massteppichen
+   immer da; die Gruppenreihen sind abgeschaltet. Nur ein eingegebenes Mass ersetzt es
+   durch die sortierte Rechnerliste. */
+.tp-rechner-aktiv body:has([data-tp-rechner-root]) .product-grid-container .tp-raster-preisangabe { display: none !important; }
+body:has([data-tp-rechner-root]) .product-grid-container { --padding-block-start: 8px !important; }
+.tp-rechner-aktiv body:has([data-tp-rechner-root]) .product-grid-container { --padding-block-end: 0px !important; }
+/* Rechner springt zur Leiste: Platz fuer den festen Kopf lassen */
+body:has([data-tp-rechner-root]) .shopify-section:has(> results-list) { scroll-margin-top: 110px; }
+/* Handy: Filterknopf als sichtbarer Knopf statt Textzeile */
+body:has([data-tp-rechner-root]) .facets-toggle__button {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--tp-tep-line-2); border-radius: var(--tp-r-pille, 999px); background: #fff;
+}
+/* Mit Filter: das gefilterte Raster ersetzt Wegweiser und Gruppenreihen. */
+.tp-filter-aktiv .tp-tep-gruppen,
+.tp-filter-aktiv .tp-zubehoer-produkte--teppich-gruppe { display: none !important; }
+
+/* Raster am Handy wie die Gruppenreihen: eine Karte je Zeile (Inhaber 04.12.). Bild
+   quadratisch wie die Fotos: 4:3 schnitt Teppichecken und Kanten ab (Benutzer 06.12.). */
+@media screen and (max-width: 749px) {
+  body:has([data-tp-rechner-root]) .product-grid-container .card-gallery > * { --gallery-aspect-ratio: 1; }
+  body:has([data-tp-rechner-root]) .product-grid-container .tp-card-title__link [role='heading'] { min-height: 0; }
+}
+
+@media (max-width: 699px) {
+  .tp-tep .tp-tep-rechner__teile { margin-left: 100px; }
+}
+
+@keyframes tp-mf-rein {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-tep .tp-tep-rechner__zeile--mehr, .tp-tep-rechner__karte { animation: none; }
+  .tp-tep-chip span { transition: none; }
+}

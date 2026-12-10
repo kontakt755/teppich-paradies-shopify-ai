@@ -353,6 +353,8 @@ function vollstaendigeDetails(order, positionen) {
       kundennummer: numerischeId(order.customer?.id),
       name: order.customer?.displayName ?? order.shippingAddress?.name ?? '–',
       email: order.customer?.email ?? order.email ?? '–',
+      // Kontaktadresse genau dieser Bestellung (nicht das Kundenprofil): an sie geht der Entwurf bei einer Muster-Absage.
+      bestellEmail: order.email || null,
       telefon: order.customer?.phone ?? order.phone ?? '–',
     },
     kanal: leer(order.sourceName) ? null : order.sourceName,
@@ -482,7 +484,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     const kettel = kettelJeGruppe(zeilen);
     const kunde = order.shippingAddress?.name ?? order.customer?.displayName ?? null;
     const nachbestellt = nachbestellungen(order);
-    const positionen = zeilen.map(li => {
+    const positionen = zeilen.map((li, zeilenIndex) => {
       const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: zeilen, bestelltAm: order.createdAt });
       const vm = metafeldMap(li.variant?.metafields);
       const props = propertiesMap(li.customAttributes ?? li.properties);
@@ -516,6 +518,9 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         orderName: order.name,
         orderDatum: order.createdAt,
         lineItemId: li.id ?? null,
+        // Stabile Positionsnummer in der Shopify-Bestellung (Reihenfolge der lineItems, Bearbeitungen haengen hinten an):
+        // Teil der Etikett-Referenz "#1292-1" auf dem Kettler-Weg (Benutzer 09.12.2026).
+        positionNr: zeilenIndex + 1,
         // Erst per Bestellbearbeitung dazugekommen (z. B. Ersatzfarbe fuer ein gesperrtes Muster):
         // Zeitpunkt der Bearbeitung, sonst null. Die Packstation zeigt "Nachbestellung am …".
         nachbestelltAm: (li.id && nachbestellt.get(li.id)) || null,
@@ -532,6 +537,12 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         // unseren Kettler die Meterware ohne Masszuschnitt berechnet (lieferanten.mjs).
         // Seit 14.10. schreibt der Konfigurator "_Zuschnitt aus Rolle" nicht mehr - dann gilt die
         // Rollenbreite am Produkt (custom.rollenbreite in m), damit der Kettelpuffer pruefbar bleibt.
+        // Warengruppe Rollenware/Teppichboden: bei reiner Rollenware entfaellt die Fakturasperre in der Warenmail.
+        // Massteppich aus der Rolle (Kettelteppich nach Mass) ist Teppichboden vom Meter - Preise beim Lieferanten hinterlegt.
+        rollenware: !istM && !eigen && (procurementReadyGruppe(item) === GRUPPE.ROLLE
+          // Rollenbreite fehlt oft (Konfigurator schreibt sie seit 14.10. nicht mehr, Produktfeld nicht ueberall gepflegt):
+          // jede Massanfertigung mit Einfassung wird aus Teppichboden geschnitten. Die Fakturasperre ist ohnehin je Lieferant.
+          || massanfertigung),
         ausRolleCm: massanfertigung ? (item.eingaben?.ausRolleCm ?? produktRollenbreiteCm(item.produkt)) : null,
         // Wunschmass-Rechner: Mass nur in diesen Properties, rund und oval nach echter Flaeche (resolve.mjs).
         wunschmassRechner: !istM && leer(props['Maße']) && leer(props['Gewünschte Länge']) && ['Durchmesser', 'Seitenlänge', 'Breite'].some(k => !leer(props[k])),

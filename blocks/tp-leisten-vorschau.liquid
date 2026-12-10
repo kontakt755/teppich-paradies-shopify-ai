@@ -42,7 +42,8 @@
   endfor
 -%}
 
-{%- if tp_lv_position > 0 and tp_lv_values.size > 0 -%}
+{%- comment -%} Bei nur einer Farbe gibt es nichts zu waehlen und zu vergleichen: keine Vorschau. {%- endcomment -%}
+{%- if tp_lv_position > 0 and tp_lv_values.size > 1 -%}
   {%- liquid
     assign tp_lv_index = tp_lv_position | minus: 1
     assign tp_lv_id = block.id | replace: '_', '' | downcase

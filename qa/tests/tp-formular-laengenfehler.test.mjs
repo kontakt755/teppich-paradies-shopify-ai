@@ -201,7 +201,7 @@ test('Mindestlänge bleibt nach change und Verlassen sichtbar, Gegenprobe weicht
 });
 
 test('Rechner haelt seine Mindestlaengen-Entscheidung fuer die Formular-Ebene fest', () => {
-  const rechner = readFileSync(fileURLToPath(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url)), 'utf8');
+  const rechner = (readFileSync(fileURLToPath(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url)), 'utf8') + '\n' + readFileSync(fileURLToPath(new URL('../../assets/tp-rollware-rechner.js', import.meta.url)), 'utf8'));
   assert.match(rechner, /errMin\.hidden = badInput[^\n]*\n(\s*\/\/[^\n]*\n)*\s*errMin\.dataset\.tpRechner = errMin\.hidden \? "0" : "1";/);
   assert.match(rechner, /\.tp-rwc-input\[aria-invalid="true"\],/);
 });

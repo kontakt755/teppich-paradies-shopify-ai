@@ -21,7 +21,19 @@
     assign tp_mb_ist_muster = true
   endif
 -%}
-{%- if tp_mb_ist_muster and line_item.properties._Bild != blank -%}
+{%- liquid
+  assign tp_mb_url_ok = false
+  assign tp_mb_pruef = line_item.properties._Bild | downcase
+  if tp_mb_pruef contains '://' or tp_mb_pruef contains '//'
+    assign tp_mb_start = tp_mb_pruef | slice: 0, 8
+    assign tp_mb_start2 = tp_mb_pruef | slice: 0, 7
+    assign tp_mb_start3 = tp_mb_pruef | slice: 0, 2
+  endif
+  if tp_mb_start == 'https://' or tp_mb_start2 == 'http://' or tp_mb_start3 == '//'
+    assign tp_mb_url_ok = true
+  endif
+-%}
+{%- if tp_mb_ist_muster and tp_mb_url_ok -%}
   {%- liquid
     assign tp_mb_bild = line_item.properties._Bild
     assign tp_mb_trenner = '?width=160'
@@ -32,7 +44,7 @@
     assign tp_mb_titel = line_item.properties.Produkt | default: line_item.product.title
   -%}
   <img
-    src="{{ tp_mb_src }}"
+    src="{{ tp_mb_src | escape }}"
     width="80"
     height="80"
     loading="lazy"
@@ -45,12 +57,14 @@
 {% stylesheet %}
   .tp-cart-muster-bild {
     display: block;
-    width: 2.25rem;
-    height: 2.25rem;
+    /* Etwas groesser als bisher (36 px), bleibt aber sichtbar kleiner als ein Warenbild */
+    width: 3.5rem;
     max-width: 100%;
+    height: auto;
+    aspect-ratio: 1;
     object-fit: cover;
     object-position: center center;
-    border-radius: var(--style-border-radius-inputs, 4px);
-    border: 1px solid var(--color-border);
+    border-radius: var(--tp-r-knopf, 6px);
+    border: 1px solid var(--tp-linie-2, #d5cec4);
   }
 {% endstylesheet %}

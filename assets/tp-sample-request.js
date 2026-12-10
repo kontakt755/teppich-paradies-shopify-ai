@@ -93,7 +93,7 @@
 
       var imgEl = root.querySelector('[data-tp-product-image]');
       if (imgEl && product.featured_image) {
-        imgEl.src = product.featured_image + '&width=160';
+        imgEl.src = product.featured_image + (String(product.featured_image).indexOf('?') > -1 ? '&' : '?') + 'width=160';
         imgEl.alt = product.title;
         imgEl.hidden = false;
         imgEl.style.display = 'block';

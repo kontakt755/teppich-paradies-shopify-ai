@@ -12,7 +12,10 @@
   Ereignisse: tp_farbe_gewaehlt, tp_masse_eingegeben, tp_muster_cta_klick,
   tp_muster_im_warenkorb, tp_in_den_warenkorb_konfiguriert,
   tp_rabattcode_eingegeben, tp_newsletter_anmeldung_abgeschickt,
-  tp_newsletter_anmeldung_erfolg, tp_ratgeber_cta_klick.
+  tp_newsletter_anmeldung_erfolg, tp_ratgeber_cta_klick, tp_preisklasse_klick.
+  tp_preisklasse_klick (w-609 Punkt 3, 09.12.2026): Tipp auf eine Kachel der
+  Preisklassen (sections/tp-preisklassen.liquid) oder "Alle Preise zeigen";
+  klasse = Name der Kachel bzw. "alle", abwahl = Kachel war schon gewaehlt.
 
   Keine personenbezogenen Daten: keine Formularinhalte, keine E-Mail, keine
   Freitext-Eingabewerte, kein Rabattcode-Wert. Nur Seite, Produkt-Handle,
@@ -140,6 +143,14 @@
           // data-muster-link: Muster im Rollenware-Rechner, absolute Adresse - bis 10/2026 nicht gezaehlt
           if (href.indexOf('/pages/muster') === 0 || href.indexOf('thema=muster') !== -1 || link.hasAttribute('data-muster-link') || link.closest('[class*="tp-muster-cta"]')) {
             publish('tp_muster_cta_klick', { product_handle: handle(), ort: link.getAttribute('data-tp-klick-ort') || 'seite' });
+          }
+          var kachel = link.closest('.tp-pk__kachel, .tp-pk__alle');
+          if (kachel) {
+            var kName = kachel.querySelector('.tp-pk__name');
+            publish('tp_preisklasse_klick', {
+              klasse: kName ? (kName.textContent || '').trim().slice(0, 40) : 'alle',
+              abwahl: kachel.classList.contains('tp-pk__kachel--aktiv')
+            });
           }
           var modul = link.closest('[data-tp-rg-cta]');
           if (modul) {

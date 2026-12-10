@@ -8,6 +8,7 @@ import { warenArbeitsstand } from '../lib/shop-bestellarbeit.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
 import { warteWort, warteTitel } from '../lib/ampel.mjs';
 import { ampelPlakette } from '../bausteine/ampel.mjs';
+import { bestellAmpelKontext } from './_bestellansicht-kontext.mjs';
 
 // Ansichtsmodul mit kleinen Browser-Stubs laden; getestet werden die echten Handler.
 function ladeAnsicht(datei, kontext, ausgabe) {
@@ -17,14 +18,15 @@ function ladeAnsicht(datei, kontext, ausgabe) {
   return vm.runInNewContext(`${quelltext}\n${ausgabe}`, { URLSearchParams, ...kontext });
 }
 
-test('Neueste zuerst entfernt alte aufsteigende Richtung und Blaetterseite, erhaelt Suche', () => {
+// Seit 04.12.2026 ist "Dringendes zuerst" die Voreinstellung - "Neueste zuerst" steht deshalb in der Adresse.
+test('Neueste zuerst setzt die Datumssortierung, entfernt alte Richtung und Blaetterseite, erhaelt Suche', () => {
   const location = { hash: '' };
   const state = { route: { view: 'kunden', params: new URLSearchParams('tab=bestellungen&bsort=orderName&bdir=asc&bseite=3&bq=blau') } };
   const klick = ladeAnsicht('bestellungen.mjs', { state, location, musteretikettenKlick: () => false, zeitleisteKlick: () => false }, 'kundenKlickBestellungen');
   let verhindert = false;
-  assert.equal(klick({ target: { closest: selector => selector === '[data-bq-neueste]' ? {} : null }, preventDefault() { verhindert = true; } }), true);
+  assert.equal(klick({ target: { closest: selector => selector.includes('[data-bq-neueste]') ? { matches: s => s === '[data-bq-neueste]' } : null }, preventDefault() { verhindert = true; } }), true);
   assert.equal(verhindert, true);
-  assert.equal(location.hash, '#/kunden?tab=bestellungen&bq=blau');
+  assert.equal(location.hash, '#/kunden?tab=bestellungen&bsort=datum&bq=blau');
 });
 
 test('neues Umschlagziel ersetzt Handwahl, stilles Neuzeichnen erhaelt sie', () => {
@@ -59,7 +61,7 @@ function bestellTestAnsicht(filter, zeilen) {
     bestellungAusgeblendet: z => !!(z.abgehakt || z.fertig || z.fulfillmentstatus === 'FULFILLED'),
     kontrollGruende: z => z.abgehakt && !z.fertig && z.fulfillmentstatus !== 'FULFILLED' ? ['Versand offen'] : [],
     bestellArbeitsstand: () => ({ stand: 'Offen', naechstes: 'Prüfen' }),
-    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: {}, ensureEinkaufLieferanten: () => {},
+    warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, ...bestellAmpelKontext, einkauf: {}, ensureEinkaufLieferanten: () => {},
     istNurLesend: () => true, esc: v => String(v ?? ''),
     fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {},
@@ -258,4 +260,61 @@ test('Aufkleber und Adresse drucken oeffnet das Begleitblatt mit; Nachdruck und 
   druecke({ mpDrucken: '1114', mpAlleAufkleber: '1' });
   druecke({ mpDrucken: '1200' });
   assert.deepEqual(blaetter, ['1114'], 'Nachdruck und Direktversand ohne Blatt');
+});
+
+// Sammelbestaetigung (09.12.2026): erst die Rueckfrage, dann je Umschlag derselbe Aufruf wie der Einzelknopf.
+test('Sammelbestaetigung: Frage bucht nichts, Ja schickt je gewaehltem Umschlag gepackt+verschicken, Ablehnung haelt die uebrigen nicht auf', async () => {
+  const { fertigEingelegt } = await import('../lib/muster-packen.mjs');
+  const umschlag = (pk, extra = {}) => ({ packSchluessel: pk, name: `Kunde ${pk}`, bereich: 'packen', fehlt: [], bestellungen: [{ orderId: pk, orderName: `#${pk}` }], muster: [{ lineItemId: `L${pk}`, abgehakt: { zeit: 'x' } }], ...extra });
+  const liste = [umschlag('A'), umschlag('B'), umschlag('C'), umschlag('D', { muster: [{ lineItemId: 'LD', abgehakt: null }] }), umschlag('E', { restumfangPruefen: true })];
+  const geschrieben = [], toasts = [];
+  const api = ladeAnsicht('muster-packen.mjs', {
+    kunden: { musterPacken: { verfuegbar: true, kunden: liste } }, fertigEingelegt,
+    orgSchreiben: async (_, d) => { geschrieben.push(JSON.parse(JSON.stringify(d))); if (d.packSchluessel === 'A') throw Object.assign(new Error('Nicht gepackt, nichts verschickt – Bestellung geändert.'), { status: 409 }); return { ok: true, versand: [{ status: 'gebucht', kundeBenachrichtigt: true }] }; },
+    fetchEinkauf: async () => ({ verfuegbar: true, kunden: [] }),
+    render: () => {}, toast: (t, ton) => { toasts.push([t, ton || '']); },
+    plural: (n, a, b) => `${n} ${n === 1 ? a : b}`, umschlagKennung: k => k.packSchluessel,
+    document: { getElementById: () => null },
+  }, '({ musterPackenKlick, frage: () => sammelFrage })');
+  const SAMMEL = '[data-mp-sammel-druck], [data-mp-sammel-frage], [data-mp-sammel-ja]';
+  const klick = (selektor, knopf) => api.musterPackenKlick({ target: { closest: s => (s === selektor ? knopf : null) }, preventDefault() {} });
+  // C abwaehlen: bleibt liegen
+  klick('[data-mp-sammel-wahl]', { dataset: { mpSammelWahl: 'C' } });
+  klick(SAMMEL, { dataset: { mpSammelFrage: '' }, disabled: false });
+  assert.equal(api.frage(), true);
+  assert.equal(geschrieben.length, 0, 'die Frage allein bucht nichts');
+  klick('[data-mp-sammel-weg]', {});
+  assert.equal(api.frage(), false);
+  klick(SAMMEL, { dataset: { mpSammelFrage: '' }, disabled: false });
+  const ja = { dataset: { mpSammelJa: '' }, disabled: false, textContent: '' };
+  klick(SAMMEL, ja);
+  assert.equal(ja.disabled, true, 'kein zweiter Klick waehrend der Buchung');
+  klick(SAMMEL, { dataset: { mpSammelJa: '' }, disabled: false });
+  for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r));
+  assert.deepEqual(geschrieben, [
+    { packSchluessel: 'A', aktion: 'gepackt', gepackt: true, verschicken: true },
+    { packSchluessel: 'B', aktion: 'gepackt', gepackt: true, verschicken: true },
+  ], 'nur gewaehlte, fertig eingelegte Umschlaege; kein Restumfang, kein offenes Muster, kein Doppelklick');
+  assert.equal(api.frage(), false);
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0][0], /1 Umschlag als verschickt eingetragen.*A Kunde A nicht verschickt: Nicht gepackt, nichts verschickt/);
+  assert.equal(toasts[0][1], 'crit');
+});
+
+test('Sammelbestaetigung haelt bei unklarem Ergebnis an und bucht den Rest nicht blind', async () => {
+  const { fertigEingelegt } = await import('../lib/muster-packen.mjs');
+  const umschlag = pk => ({ packSchluessel: pk, name: `Kunde ${pk}`, bereich: 'packen', fehlt: [], bestellungen: [{ orderId: pk, orderName: `#${pk}` }], muster: [{ lineItemId: `L${pk}`, abgehakt: { zeit: 'x' } }] });
+  const geschrieben = [], toasts = [];
+  const api = ladeAnsicht('muster-packen.mjs', {
+    kunden: { musterPacken: { verfuegbar: true, kunden: [umschlag('A'), umschlag('B'), umschlag('C')] } }, fertigEingelegt,
+    orgSchreiben: async (_, d) => { geschrieben.push(d.packSchluessel); if (d.packSchluessel === 'B') throw new Error('Failed to fetch'); return { ok: true, versand: [{ status: 'gebucht' }] }; },
+    fetchEinkauf: async () => ({ verfuegbar: true, kunden: [] }),
+    render: () => {}, toast: (t, ton) => { toasts.push([t, ton || '']); },
+    plural: (n, a, b) => `${n} ${n === 1 ? a : b}`, umschlagKennung: k => k.packSchluessel,
+    document: { getElementById: () => null },
+  }, '({ musterPackenKlick })');
+  api.musterPackenKlick({ target: { closest: s => (s.includes('data-mp-sammel-ja') ? { dataset: { mpSammelJa: '' }, disabled: false } : null) }, preventDefault() {} });
+  for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r));
+  assert.deepEqual(geschrieben, ['A', 'B']);
+  assert.match(toasts[0][0], /Bei B Kunde B ist das Ergebnis unklar \(Failed to fetch\) – bitte #B unter Bestellen prüfen\. 1 weiterer Umschlag wurde deshalb nicht mehr eingetragen\./);
 });

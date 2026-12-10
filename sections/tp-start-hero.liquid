@@ -56,7 +56,7 @@
       {%- endif -%}
       <div class="tp-hero__ctas">
         {%- if section.settings.cta1_label != blank -%}
-          <a class="tp-s-btn tp-s-btn--primary" href="{{ section.settings.cta1_link | default: '/collections/all' }}">{{ section.settings.cta1_label | escape }}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="tp-s-btn tp-s-btn--primary" href="{{ section.settings.cta1_link | default: '/collections/all' }}">{{ section.settings.cta1_label | escape }}</a>
         {%- endif -%}
         {%- if section.settings.cta2_label != blank -%}
           <a class="tp-hero__textlink" href="{{ section.settings.cta2_link | default: '/pages/teppichboden-verlegen-lassen' }}">{{ section.settings.cta2_label | escape }}</a>

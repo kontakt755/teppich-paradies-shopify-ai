@@ -408,3 +408,65 @@ test('Nachbestellungen: nur offene, nachtraeglich geaenderte Bestellungen bekomm
   assert.equal(f.fehler, 'Throttled');
   assert.equal(kaputt[0].agreements, undefined);
 });
+
+test('mitArchiv: aeltere Bestellungen bleiben, geloeschte im Fenster fallen weg, frischer Abruf gewinnt', async () => {
+  const { mitArchiv } = await import('../sync/orders.mjs');
+  const fensterAb = '2026-09-08T00:00:00Z';
+  const alt = [
+    { id: 'A', name: '#T1', createdAt: '2026-03-01T10:00:00Z', stand: 'alt' },   // vor dem Fenster -> Archiv
+    { id: 'B', name: '#T2', createdAt: '2026-10-01T10:00:00Z', stand: 'alt' },   // im Fenster, nicht mehr geliefert -> geloescht
+    { id: 'C', name: '#T3', createdAt: '2026-02-01T10:00:00Z', stand: 'alt' },   // wieder im frischen Abruf
+  ];
+  const neu = [{ id: 'C', name: '#T3', createdAt: '2026-02-01T10:00:00Z', stand: 'neu' }, { id: 'D', name: '#T4', createdAt: '2026-12-01T10:00:00Z' }];
+  const { orders, archiviert } = mitArchiv(neu, alt, fensterAb);
+  assert.deepEqual(orders.map(o => o.id), ['C', 'D', 'A']);
+  assert.equal(orders.find(o => o.id === 'C').stand, 'neu');
+  assert.equal(archiviert, 1);
+  assert.deepEqual(mitArchiv(neu, null, fensterAb).orders.map(o => o.id), ['C', 'D']);
+});
+
+test('ergaenzeBasisRollen: haengt die Rollen der passenden Farbe an Teppiche nach Mass', async () => {
+  const { ergaenzeBasisRollen } = await import('../sync/orders.mjs');
+  const li = normalisiereLineItem({ id: 'li1', variant: { id: 'v1', title: 'Grau Hell', product: { id: 'p1', metafields: { nodes: [] },
+    einfassBasis: { namespace: 'service', key: 'einfass_basis', type: 'product_reference', value: 'gid://shopify/Product/77' } } } });
+  const ohne = normalisiereLineItem({ id: 'li2', variant: { id: 'v2', title: 'Rot', product: { id: 'p2', metafields: { nodes: [] } } } });
+  const abfragen = [];
+  const proxy = { requestLog: [], execute: async (_q, v) => { abfragen.push(v.id); return { product: { id: v.id, variants: { nodes: [
+    { selectedOptions: [{ name: 'Farbe', value: 'Grau Hell' }, { name: 'Breite', value: '500 cm' }], rb: { value: '5.0' }, artikelnummer: { value: 'X5' } },
+    { selectedOptions: [{ name: 'Farbe', value: 'Grau Hell' }, { name: 'Breite', value: '400 cm' }], rb: { value: '4.0' }, artikelnummer: { value: 'X4' } },
+    { selectedOptions: [{ name: 'Farbe', value: 'Grau Dunkel' }], rb: { value: '5.0' }, artikelnummer: { value: 'Y5' } },
+  ] } } }; } };
+  const r = await ergaenzeBasisRollen(proxy, [{ lineItems: { nodes: [li, ohne] } }], { warten: async () => {} });
+  assert.deepEqual(r, { abgefragt: 1, fehler: null });
+  assert.deepEqual(abfragen, ['gid://shopify/Product/77']);
+  assert.deepEqual(li.variant.product.basisRollen, [{ rolleCm: 400, einkauf: { artikelnummer: 'X4' } }, { rolleCm: 500, einkauf: { artikelnummer: 'X5' } }]);
+  assert.equal(ohne.variant.product.basisRollen, undefined);
+});
+
+test('ergaenzeBasisRollen: blaettert ueber mehr als 100 Varianten (Codex-Review PR 2809)', async () => {
+  const { ergaenzeBasisRollen } = await import('../sync/orders.mjs');
+  const li = normalisiereLineItem({ id: 'li1', variant: { id: 'v1', title: 'Grau', product: { id: 'p1', metafields: { nodes: [] },
+    einfassBasis: { namespace: 'service', key: 'einfass_basis', type: 'product_reference', value: 'gid://shopify/Product/5' } } } });
+  const seiten = [
+    { product: { variants: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [{ selectedOptions: [{ name: 'Farbe', value: 'Grau' }], rb: { value: '4' }, artikelnummer: { value: 'G4' } }] } } },
+    { product: { variants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ selectedOptions: [{ name: 'Farbe', value: 'Grau' }], rb: { value: '5' }, artikelnummer: { value: 'G5' } }] } } },
+  ];
+  const nach = [];
+  const proxy = { requestLog: [], execute: async (_q, v) => { nach.push(v.after); return seiten.shift(); } };
+  const r = await ergaenzeBasisRollen(proxy, [{ lineItems: { nodes: [li] } }], { warten: async () => {} });
+  assert.deepEqual(nach, [null, 'c1']);
+  assert.equal(r.abgefragt, 2);
+  assert.deepEqual(li.variant.product.basisRollen.map(x => x.einkauf.artikelnummer), ['G4', 'G5']);
+});
+
+test('ergaenzeBasisRollen: unvollstaendig gelesene Varianten haengen keine Rollen an (Codex-Review PR 2809, Runde 2)', async () => {
+  const { ergaenzeBasisRollen } = await import('../sync/orders.mjs');
+  const li = normalisiereLineItem({ id: 'li1', variant: { id: 'v1', title: 'Grau', product: { id: 'p1', metafields: { nodes: [] },
+    einfassBasis: { namespace: 'service', key: 'einfass_basis', type: 'product_reference', value: 'gid://shopify/Product/6' } } } });
+  let n = 0;
+  const proxy = { requestLog: [], execute: async () => ({ product: { variants: { pageInfo: { hasNextPage: true, endCursor: `c${++n}` },
+    nodes: [{ selectedOptions: [{ name: 'Farbe', value: 'Grau' }], rb: { value: '4' }, artikelnummer: { value: 'G4' } }] } } }) };
+  await ergaenzeBasisRollen(proxy, [{ lineItems: { nodes: [li] } }], { warten: async () => {} });
+  assert.equal(n, 25);
+  assert.equal(li.variant.product.basisRollen, undefined);
+});

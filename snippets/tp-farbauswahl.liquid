@@ -212,6 +212,22 @@
     </dialog>
   </dialog-component>
 </tp-farbauswahl>
+{%- comment -%}
+  Layoutsprung (Modena, 2026-12-07): Die Zeile erschien erst, wenn das
+  defer-Skript lief, und schob Rechner und Kaufbereich um rund 76 px nach
+  unten. Hat der Wirt sein Raster schon vorab verborgen (data-tp-fa-vorab,
+  blocks/color-swatch-picker), ist JS an: dann die Zeile sofort zeigen.
+  Name und Platz stehen im HTML, das Farbbild fuellt tp-farbauswahl.js in
+  die feste 48-px-Flaeche nach. Meldet sich das Skript nicht, blendet die
+  Sicherung im Wirt die Zeile nach 4 s wieder aus.
+{%- endcomment -%}
+<script>
+  (function () {
+    var fa = document.currentScript.previousElementSibling;
+    var wirt = fa && fa.dataset.host ? document.querySelector(fa.dataset.host) : null;
+    if (wirt && wirt.hasAttribute('data-tp-fa-vorab')) fa.hidden = false;
+  })();
+</script>
 
 {% stylesheet %}
   .tp-fa {
@@ -481,15 +497,15 @@
       max-height: 82dvh;
       margin: 0;
       padding: 0;
-      border-radius: 16px 16px 0 0;
+      border-radius: 10px 10px 0 0;
     }
 
     dialog.tp-fa__sheet.dialog-modal[open] {
-      animation: tp-fa-hoch var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-hoch var(--tp-dauer-3, 320ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
 
     dialog.tp-fa__sheet.dialog-modal.dialog-closing {
-      animation: tp-fa-runter var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-runter var(--tp-dauer-2, 200ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
   }
 
@@ -503,11 +519,11 @@
     /* Die Theme-Animation elementSlideInTop haelt margin-top per forwards auf 0
        und klebt den Dialog damit an den oberen Rand - eigene Ein-/Ausblendung. */
     dialog.tp-fa__sheet.dialog-modal[open] {
-      animation: tp-fa-ein var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-ein var(--tp-dauer-2, 200ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
 
     dialog.tp-fa__sheet.dialog-modal.dialog-closing {
-      animation: tp-fa-aus var(--animation-speed, 0.25s) var(--animation-easing, ease) forwards;
+      animation: tp-fa-aus var(--tp-dauer-1, 120ms) var(--ease-out-quad, cubic-bezier(0.32, 0.72, 0, 1)) forwards;
     }
 
     .tp-fa__sheet {

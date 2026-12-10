@@ -1,0 +1,44 @@
+{%- doc -%}
+  Lieferzeit-Text eines Produkts ausserhalb der Produktseite (strukturierte
+  Daten, Warenkorb). Gibt nur den Text aus, leer = keine belegte Lieferzeit.
+
+  Reihenfolge wie snippets/tp-lieferzeit:
+  1. Produkt-Metafeld service.lieferzeit
+  2. Teppich nach Mass ohne Metafeld: snippets/tp-mass-lieferzeit (derselbe
+     Wert wie im Mass-Konfigurator)
+  3. Tag sonderposten: Theme-Einstellung tp_lieferzeit_sonderposten
+  4. der Wert der Produktvorlage. Er steht dort als Block-Einstellung, die
+     ausserhalb der Produktseite nicht lesbar ist - deshalb hier je
+     template_suffix; qa/tests/produkt-jsonld-rueckgabe-versand vergleicht
+     die Werte mit templates/product*.json.
+
+  @param {object} product - Produkt
+{%- enddoc -%}
+{%- liquid
+  assign tp_lq_text = product.metafields.service.lieferzeit.value | strip
+  if tp_lq_text == blank
+    capture tp_lq_mass
+      render 'tp-mass-lieferzeit', product: product
+    endcapture
+    assign tp_lq_text = tp_lq_mass | strip
+  endif
+  if tp_lq_text == blank and product.tags contains 'sonderposten'
+    assign tp_lq_text = settings.tp_lieferzeit_sonderposten | strip
+  elsif tp_lq_text == blank
+    assign tp_lq_vorlage = product.template_suffix | default: ''
+    case tp_lq_vorlage
+      when '', 'dekofell'
+        assign tp_lq_text = '5–7 Werktage'
+      when 'fixpreis', 'fliese', 'planken', 'rolle', 'treppenkante-nach-mass', 'zubehoer'
+        assign tp_lq_text = '2–5 Werktage'
+      when 'teppich'
+        assign tp_lq_text = '3–5 Werktage'
+      when 'wunschmass-fertig'
+        # Inhaber 09.12.2026 (w-618): Werktage, damit Google die Versandangabe bekommt
+        assign tp_lq_text = '10–14 Werktage'
+      when 'matte-nach-mass'
+        assign tp_lq_text = 'ca. 14 Tage'
+    endcase
+  endif
+  echo tp_lq_text
+-%}

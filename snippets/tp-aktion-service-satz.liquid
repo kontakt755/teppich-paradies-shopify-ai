@@ -1,0 +1,52 @@
+{%- doc -%}
+  Abrechnungssatz in Promille, mit dem die zentrale Aktion die Servicezeilen eines
+  Teppichs nach Mass reduziert (Kettelservice je 0,01 lfm, Wunschmass-Pauschale je
+  Teppich). Gibt eine ganze Zahl aus, 0 = kein Abzug. Einzige Quelle der Regel fuer
+  die Anzeige; sie spiegelt den Konfigurator (assets/tp-einfass-konfigurator.js) und
+  den Masslistenrechner (assets/tp-teppich-rechner.js, preisFuer):
+
+    Satz = Maximum aus
+      a) Servicesatz: hoechster Satz aller laufenden Aktionen mit "service_rabattiert",
+         unabhaengig vom Produkt (snippets/tp-aktion-service)
+      b) Satz der Aktion, in der der Teppich selbst liegt (snippets/tp-aktion-laufend),
+         aber nur, wenn deren Rabatt die Servicezeilen trifft (Feld 4 = "ja")
+
+  Der Abzug je Einheit wird beim Aufrufer auf den Cent abgerundet, wie
+  M.aktionAbzugCent in assets/tp-masstepich-rechnung.js:
+  floor(Einzelpreis x Satz / 1000) - in Liquid: times, divided_by (ganzzahlig).
+  Beispiel: Pauschale 1499 ct bei 191 Promille -> 1499 x 191 / 1000 = 286 ct.
+
+  Renderlimit: Wer die Satzfrage mehrfach auf einer Seite stellt (Kategorieseiten,
+  eine Karte je Teppich), spart den Lauf ueber alle Aktionen, wenn er den Servicesatz
+  einmal oben ermittelt und hier als "service_promille" uebergibt. Ohne Angabe
+  fragt das Snippet snippets/tp-aktion-service selbst. Aufrufer rufen es nur, wenn
+  der Teppich ueberhaupt Servicezeilen hat.
+
+  @param {string} [zentral] - Ausgabe von snippets/tp-aktion-laufend fuer den Teppich
+    ("prozent|ende|promille|service") oder leer
+  @param {number} [service_promille] - bereits ermittelter Servicesatz (0 = keiner);
+    ohne Angabe wird er hier gelesen
+{%- enddoc -%}
+{%- liquid
+  assign tasa_satz = 0
+  if service_promille == nil
+    capture tasa_service
+      render 'tp-aktion-service'
+    endcapture
+    assign tasa_satz = tasa_service | strip | plus: 0
+  else
+    assign tasa_satz = service_promille | plus: 0
+  endif
+  assign tasa_teile = zentral | default: '' | strip | split: '|'
+  if tasa_teile[3] == 'ja'
+    assign tasa_eigen = tasa_teile[2] | plus: 0
+    if tasa_eigen > tasa_satz
+      assign tasa_satz = tasa_eigen
+    endif
+  endif
+  if tasa_satz < 1000
+    echo tasa_satz
+  else
+    echo 0
+  endif
+-%}

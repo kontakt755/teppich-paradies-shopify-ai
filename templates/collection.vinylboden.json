@@ -157,13 +157,13 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Klickvinyl entdecken",
+                    "label": "Klickvinyl ansehen",
                     "link": "shopify://collections/vinylboden-klickvinyl",
                     "open_in_new_tab": false,
-                    "style_class": "link",
-                    "width": "fit-content",
+                    "style_class": "button-secondary",
+                    "width": "fill",
                     "custom_width": 100,
-                    "width_mobile": "fit-content",
+                    "width_mobile": "fill",
                     "custom_width_mobile": 100
                   },
                   "blocks": {}
@@ -228,13 +228,13 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Klebevinyl entdecken",
+                    "label": "Klebevinyl ansehen",
                     "link": "shopify://collections/vinylboden-klebevinyl",
                     "open_in_new_tab": false,
-                    "style_class": "link",
-                    "width": "fit-content",
+                    "style_class": "button-secondary",
+                    "width": "fill",
                     "custom_width": 100,
-                    "width_mobile": "fit-content",
+                    "width_mobile": "fill",
                     "custom_width_mobile": 100
                   },
                   "blocks": {}
@@ -299,13 +299,13 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Vinyl von der Rolle entdecken",
+                    "label": "Rollenvinyl ansehen",
                     "link": "shopify://collections/vinylboden-vinyl-von-der-rolle",
                     "open_in_new_tab": false,
-                    "style_class": "link",
-                    "width": "fit-content",
+                    "style_class": "button-secondary",
+                    "width": "fill",
                     "custom_width": 100,
-                    "width_mobile": "fit-content",
+                    "width_mobile": "fill",
                     "custom_width_mobile": 100
                   },
                   "blocks": {}
@@ -568,7 +568,8 @@
                 "padding-block-start": 4,
                 "padding-block-end": 0,
                 "padding-inline-start": 0,
-                "padding-inline-end": 0
+                "padding-inline-end": 0,
+                "masstepich_linie": false
               },
               "blocks": {}
             },
@@ -600,22 +601,16 @@
               "settings": {},
               "blocks": {}
             },
-            "tp_card_actions_v1": {
-              "type": "tp-card-actions",
-              "name": "TP Card-Aktionen",
-              "settings": {},
-              "blocks": {}
-            },
             "tp_card_color_thumbs": {
               "type": "tp-card-color-thumbs",
               "settings": {}
             },
-            "tp_card_aktion": {
-              "type": "tp-card-aktion",
-              "settings": {}
-            },
             "tp_card_sterne": {
               "type": "tp-card-sterne",
+              "settings": {}
+            },
+            "tp_merken": {
+              "type": "tp-merken",
               "settings": {}
             }
           },
@@ -624,17 +619,16 @@
             "product_title_4nY4eT",
             "tp_card_sterne",
             "price_EzJzMm",
-            "tp_card_aktion",
             "tp_card_color_thumbs",
             "tp_card_specs_v1",
-            "tp_card_actions_v1"
+            "tp_merken"
           ]
         }
       },
       "settings": {
         "layout_type": "grid",
         "product_card_size": "medium",
-        "mobile_product_card_size": "small",
+        "mobile_product_card_size": "large",
         "enable_infinite_scroll": true,
         "products_per_page": 24,
         "product_grid_width": "centered",

@@ -41,12 +41,12 @@ function kacheln(formenZiel, mass) {
   const context = vm.createContext({
     URL, String, Number, parseInt,
     kd: { eigen: { 11: 'b1' }, kettel_cent: 0 }, kantenListe: [ziel], target: { id: 11, max_breite_cm: 400 },
-    art: 'ketteln', minCm: 50, rollenRichtung: false, M: globalThis.TPMass, kantenHinweis: null, fzProduktOk: true,
+    art: 'ketteln', minCm: 50, rollenRichtung: false, M: globalThis.TPMass, kantenHinweis: null, servicePromille: 0, fzProduktOk: true,
     fmt: (n) => String(n), euro: (c) => c + ' Cent', q: () => null,
     root: { querySelectorAll: (s) => (s === '[data-kante]' ? [kachel] : []) },
     window: { location: { href: 'https://shop.example/products/kettel?variant=11' } },
   });
-  vm.runInContext(slice(js, '    function kantenAktualisieren(mass) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
+  vm.runInContext(slice(js, '    function kantenAktualisieren(mass, nurPreise) {', '    // Gueltiges Mass an den Befestigungs-Tipp'), context);
   context.kantenAktualisieren(mass);
   return { url: new URL(attribute.get('href')), summe: summe.textContent, gesperrt: klassen.has('is-zu-gross') };
 }

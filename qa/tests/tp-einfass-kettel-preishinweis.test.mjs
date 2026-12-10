@@ -35,7 +35,7 @@ const engine = new Liquid({
 });
 engine.registerFilter('json', (value) => JSON.stringify(value ?? null));
 
-const hinweis = slice(block, '<p class="tp-ek__preishinweis">{% if', '\n        {%- comment -%}');
+const hinweis = slice(block, '<p class="tp-ek__inklusive">{% if', '\n        {%- comment -%}');
 const quelle = slice(block, '{%- liquid', '\n  <div class="tp-ek') + hinweis + '\n{%- endif -%}';
 
 const val = (value) => ({ value });
@@ -77,7 +77,7 @@ test('Rueckfall nur fuer Sonderposten mit Art Ketteln, eigenes Metafeld hat Vorr
   // Andere Kanten leihen sich den Kettelwert nicht (Raummass: tp-einfass-rollenzuschnitt).
   for (const art of ['Einfassband', 'Paspelband', 'Cover', 'Fertig']) {
     const html = await rendern({ art, tags: ['sonderposten'] });
-    assert.match(html, /class="tp-ek__preishinweis"/, `${art}: Block rendert`);
+    assert.match(html, /class="tp-ek__inklusive"/, `${art}: Block rendert`);
     assert.equal(lieferzeit(html), null, art);
   }
   // Serena-Rueckfall unveraendert.
@@ -86,7 +86,7 @@ test('Rueckfall nur fuer Sonderposten mit Art Ketteln, eigenes Metafeld hat Vorr
 
 test('Preishinweis: Kettelung bei Ketteln, Einfassung nur bei den Bandarten', async () => {
   const kettel = await rendern({ lieferzeit: KETTEL });
-  assert.match(kettel, /Inklusive Zuschnitt und Kettelung rundum\. Inkl\. MwSt\./);
+  assert.match(kettel, /Inklusive Zuschnitt und Kettelung rundum\.<\/p>\s*<p class="tp-ek__preishinweis tp-ek__mwst">Inkl\. MwSt\./);
   assert.doesNotMatch(kettel, /Einfassung/);
   const inklusive = await rendern({ kanteInklusive: true });
   assert.match(inklusive, /Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten\./);

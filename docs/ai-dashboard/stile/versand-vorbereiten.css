@@ -1,0 +1,23 @@
+/* Einkauf > Versand (ansichten/einkauf/versand-vorbereiten.mjs). Nur Tokens, auch am Handy ohne seitliches Scrollen. */
+.vv-karte { margin-top:16px; }
+.vv-kopf h3 { margin:0; }
+.vv-nr { display:inline-block;margin-right:6px;padding:1px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:.85rem;font-weight:600; }
+.vv-weg { margin:10px 0 2px; }
+.vv-geschaetzt { color:var(--warn);font-size:.85rem;font-weight:400; }
+.vv-packs { margin:6px 0;padding-left:20px; }
+.vv-block { margin-top:12px; }
+.vv-block summary { cursor:pointer;font-weight:600; }
+.vv-felder { width:100%;border-collapse:collapse; }
+.vv-felder th { width:34%;text-align:left;font-weight:500;color:var(--text-2);padding:6px 8px 6px 0;vertical-align:top; }
+.vv-felder td { padding:6px 8px 6px 0;overflow-wrap:anywhere;vertical-align:top; }
+.vv-felder td:last-child { width:1%;white-space:nowrap; }
+.vv-fehlt { color:var(--crit);font-weight:600; }
+.vv-text { display:block;width:100%;min-width:0;margin:10px 0;font:inherit;font-size:.9rem;line-height:1.45;resize:vertical; }
+.vv-aktionen { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+.vv-buchen { margin-top:14px;padding-top:12px;border-top:1px solid var(--line); }
+.vv-buchen .vs-sendung { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
+.vv-buchen .field { min-width:0; }
+.vv-buchen input,.vv-buchen select { width:100%;min-width:0; }
+.vv-bald { margin-top:20px; }
+.vv-bald summary { cursor:pointer;color:var(--text-2); }
+@media(max-width:480px){.vv-buchen .vs-sendung{grid-template-columns:minmax(0,1fr);}.vv-felder th{width:40%;}}

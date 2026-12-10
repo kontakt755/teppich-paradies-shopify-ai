@@ -144,6 +144,63 @@ test('teilBestellungen: laedt vollstaendig ueber mehrere Seiten und mehrere Quel
   }
 });
 
+/** Shopify-Antworten fuer einen Bestell-Lauf mit einer Seite, ohne Quellvarianten. */
+function shopifyMit(orders) {
+  return async (url, init) => {
+    const { query } = JSON.parse(init.body);
+    if (query.includes('OpsOrders')) return ok({ orders: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: orders } });
+    if (query.includes('OpsQuellvarianten')) return ok({ nodes: [] });
+    if (query.includes('OpsLieferanten')) return ok({ metaobjects: { nodes: [] } });
+    throw new Error(`unerwartete Query: ${query.slice(0, 30)}`);
+  };
+}
+
+async function mitShopify(fetchFn, fn) {
+  const alterToken = process.env.SHOPIFY_ADMIN_TOKEN;
+  const altesFetch = globalThis.fetch;
+  process.env.SHOPIFY_ADMIN_TOKEN = 'shpat_test';
+  globalThis.fetch = fetchFn;
+  try { return await fn(); } finally {
+    globalThis.fetch = altesFetch;
+    if (alterToken === undefined) delete process.env.SHOPIFY_ADMIN_TOKEN; else process.env.SHOPIFY_ADMIN_TOKEN = alterToken;
+  }
+}
+
+test('teilBestellungen: eine unlesbare orders.json wird beiseitegelegt, statt das Archiv still zu verlieren', async () => {
+  const dir = tmpDir();
+  const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
+  fs.mkdirSync(path.dirname(ziel), { recursive: true });
+  const kaputt = '{"exportiertAm":"2026-09-01T00:00:00Z","orders":[{"id":"gid://shopify/Order/1","createdAt":"2025-01-01T00:00:00Z"},{"id":"gid://sho';
+  fs.writeFileSync(ziel, kaputt);
+  const r = await mitShopify(shopifyMit([bestellungMitMuster(7, 'c1', null)]), () => TEIL_FN.bestellungen(dir));
+  const kopien = fs.readdirSync(path.dirname(ziel)).filter((n) => n.startsWith('orders.unlesbar-'));
+  assert.equal(kopien.length, 1, 'die unlesbare Datei liegt daneben');
+  assert.equal(fs.readFileSync(path.join(path.dirname(ziel), kopien[0]), 'utf8'), kaputt);
+  assert.match(r.hinweis, /unlesbar/);
+  assert.equal(JSON.parse(fs.readFileSync(ziel, 'utf8')).orders.length, 1);
+});
+
+test('teilBestellungen: bricht das Schreiben ab (Platte voll), bleibt die alte orders.json samt Archiv stehen', async () => {
+  const dir = tmpDir();
+  const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
+  fs.mkdirSync(path.dirname(ziel), { recursive: true });
+  const alt = JSON.stringify({ exportiertAm: '2026-09-01T00:00:00Z', orders: [{ id: 'gid://shopify/Order/1', createdAt: '2025-01-01T00:00:00Z' }] });
+  fs.writeFileSync(ziel, alt);
+  const original = fs.writeFileSync;
+  // Wie ENOSPC: die Datei ist schon geoeffnet (und damit geleert), dann bricht das Schreiben ab.
+  fs.writeFileSync = (p, ...rest) => {
+    if (String(p).includes('orders.json')) { original(p, ''); throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); }
+    return original(p, ...rest);
+  };
+  try {
+    await assert.rejects(() => mitShopify(shopifyMit([bestellungMitMuster(7, 'c1', null)]), () => TEIL_FN.bestellungen(dir)), /ENOSPC/);
+  } finally {
+    fs.writeFileSync = original;
+  }
+  assert.equal(fs.readFileSync(ziel, 'utf8'), alt);
+  assert.deepEqual(fs.readdirSync(path.dirname(ziel)).filter((n) => n.endsWith('.tmp')), []);
+});
+
 test('teilBestellungen bricht sauber ab, wenn kein Zugang eingerichtet ist', async () => {
   const dir = tmpDir();
   const alterToken = process.env.SHOPIFY_ADMIN_TOKEN;

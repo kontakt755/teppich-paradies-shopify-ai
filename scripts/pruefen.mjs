@@ -18,8 +18,15 @@
 // nicht voneinander ab. Vorher liefen sie nacheinander, und die CI wartete nach
 // den Tests (69 s) noch auf Theme Check (20 s) und Python (9 s). Der Bericht
 // bleibt in der Reihenfolge von SCHRITTE.
+//
+// Seit 2026-11-30 laeuft je Rechner nur ein Lauf mit Tests oder Theme Check
+// gleichzeitig, weitere warten: drei parallele Laeufe aus verschiedenen
+// Arbeitskopien brachten den Mac auf Last 53 bei 10 Kernen. Die Sperre ist ein
+// belegter Port auf 127.0.0.1 - endet der Prozess (auch abgeschossen), ist er
+// sofort frei, es bleibt keine Sperrdatei liegen.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,12 +35,13 @@ const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Reihenfolge = Ausgabe. `npm` ist ein Skript aus package.json, `befehl` ein direkter Aufruf. */
 export const SCHRITTE = [
   { name: 'tests', npm: 'test' },
-  { name: 'python', befehl: ['python3', '-m', 'unittest', 'tests/test_bild_qualitaetstest.py', 'tests/test_ebay_einstellen.py', 'tests/test_lernlauf.py', 'tests/test_pdf_formular.py', 'tests/test_zahlung_zwischenpruefer.py'] },
+  { name: 'python', befehl: ['python3', '-m', 'unittest', 'tests/test_bild_qualitaetstest.py', 'tests/test_ebay_einstellen.py', 'tests/test_lernlauf.py', 'tests/test_pdf_formular.py', 'tests/test_zahlung_zwischenpruefer.py', 'tests/test_bank_fints_abruf.py'] },
   { name: 'liquid', npm: 'liquid:guard' },
   { name: 'schema', npm: 'schema:guard' },
   { name: 'template', npm: 'template:guard' },
   { name: 'theme', npm: 'theme:guard' },
   { name: 'schrift', npm: 'schrift:guard' },
+  { name: 'gestaltung', npm: 'gestaltung:guard' },
   { name: 'changelog', npm: 'changelog:guard' },
   { name: 'bewertung', npm: 'bewertung:guard' },
   { name: 'themecheck', npm: 'themecheck:guard' },
@@ -107,6 +115,61 @@ export function bericht(ergebnisse, { zeilen = 30 } = {}) {
   return { text: z.join('\n'), exitCode: fehler ? 1 : 0 };
 }
 
+const SPERR_PORT = 47631;
+const KENNUNG = 'tp-pruefen';
+const SCHWER = ['tests', 'themecheck'];
+
+export const brauchtWarteschlange = (schritte) => schritte.some((s) => !s.ausgelassen && SCHWER.includes(s.name));
+
+/** Belegt den Port und nennt Wartenden den Inhaber; null, wenn er schon belegt ist. */
+function belege(port, inhaber) {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer((v) => { v.on('error', () => {}); v.end(`${KENNUNG} ${inhaber}\n`); });
+    server.once('error', (e) => (e.code === 'EADDRINUSE' ? resolve(null) : reject(e)));
+    server.listen({ port, host: '127.0.0.1', exclusive: true }, () => { server.unref(); resolve(server); });
+  });
+}
+
+/** Antwort des Port-Inhabers; leer, wenn er gerade nicht antwortet. */
+function frageInhaber(port) {
+  return new Promise((resolve) => {
+    let text = '';
+    const v = net.connect({ port, host: '127.0.0.1' });
+    const ende = (antwort) => { v.destroy(); resolve(antwort); };
+    v.setTimeout(2000, () => ende(''));
+    v.on('data', (d) => { text += d; });
+    v.on('end', () => ende(text.trim()));
+    v.on('error', () => ende(''));
+  });
+}
+
+/**
+ * Wartet, bis dieser Lauf an der Reihe ist, und liefert die Freigabe-Funktion.
+ * Die Warteschlange haelt nie eine Pruefung dauerhaft auf: bei fremdem Port,
+ * verbotenem Netzwerk (Sandbox) oder nach maxWarteMs laeuft sie sofort.
+ */
+export async function anstellen({ port = SPERR_PORT, inhaber = `PID ${process.pid} in ${WURZEL}`, pauseMs = 3000, maxWarteMs = 15 * 60_000, melde = console.error } = {}) {
+  const start = Date.now();
+  let gemeldet = false;
+  const ohne = (grund) => { melde(`Warteschlange: ${grund}`); return () => {}; };
+  for (;;) {
+    let server;
+    try { server = await belege(port, inhaber); } catch (e) { return ohne(`nicht moeglich (${e.code}), die Pruefung laeuft sofort.`); }
+    if (server) {
+      if (gemeldet) melde(`Warteschlange: an der Reihe nach ${Math.round((Date.now() - start) / 1000)} s.`);
+      return () => server.close();
+    }
+    const antwort = await frageInhaber(port);
+    if (antwort && !antwort.startsWith(KENNUNG)) return ohne(`Port ${port} gehoert einem anderen Programm, die Pruefung laeuft sofort.`);
+    if (Date.now() - start >= maxWarteMs) return ohne('Hoechstwartezeit erreicht, die Pruefung laeuft trotzdem.');
+    if (antwort && !gemeldet) {
+      melde(`WARTET: ein anderer Prueflauf ist dran (${antwort.slice(KENNUNG.length + 1)}). Es geht von selbst weiter; bei knappem Zeitlimit im Hintergrund starten.`);
+      gemeldet = true;
+    }
+    await new Promise((r) => setTimeout(r, pauseMs));
+  }
+}
+
 /** Startet einen Schritt und loest mit seinem Ergebnis auf (stdout und stderr in Reihenfolge des Eintreffens). */
 export function starte(schritt, { cwd = WURZEL } = {}) {
   const { bin, args } = aufruf(schritt);
@@ -131,7 +194,11 @@ export function starte(schritt, { cwd = WURZEL } = {}) {
 async function main() {
   let schritte;
   try { schritte = auswahl(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
+  // TP_PRUEFEN_DRAN: ein Aufruf aus einem laufenden Lauf wuerde auf sich selbst warten.
+  const frei = brauchtWarteschlange(schritte) && !process.env.TP_PRUEFEN_DRAN ? await anstellen() : () => {};
+  process.env.TP_PRUEFEN_DRAN = '1';
   const ergebnisse = await Promise.all(schritte.map((s) => (s.ausgelassen ? s : starte(s))));
+  frei();
   const { text, exitCode } = bericht(ergebnisse);
   console.log(text);
   process.exit(exitCode);

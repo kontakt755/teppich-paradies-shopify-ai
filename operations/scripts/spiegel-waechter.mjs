@@ -55,10 +55,16 @@ export function befunde(zeilen) {
   return r;
 }
 
-async function holen(host) {
-  try { await dns.resolve4(host); } catch { return null; } // keine DNS-Adresse = nichts zu spiegeln
+/** DNS-Antworten, die sicher sagen: diesen Namen gibt es nicht (bzw. ohne Adresse) - nichts zu spiegeln. */
+const KEIN_EINTRAG = new Set(['ENOTFOUND', 'ENODATA']);
+
+export async function holen(host, { aufloesen = dns.resolve4, abrufen = fetch } = {}) {
+  try { await aufloesen(host); } catch (e) {
+    // Alles andere (ECONNREFUSED, ETIMEOUT, ESERVFAIL ...) heisst: DNS nicht erreichbar, nicht "kein Spiegel".
+    return KEIN_EINTRAG.has(e?.code) ? null : { host, gespiegelt: false, sperre: false, fehler: true, dns: true };
+  }
   try {
-    const res = await fetch(`https://${host}/`, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (tp-spiegel-waechter)' } });
+    const res = await abrufen(`https://${host}/`, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0 (tp-spiegel-waechter)' } });
     return { host, ...bewerte({ header: res.headers.get('powered-by'), html: await res.text() }) };
   } catch { return { host, gespiegelt: false, sperre: false, fehler: true }; }
 }
@@ -70,7 +76,18 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const abruf = deps.abruf || holen;
   const unbekannt = argv.filter(a => a !== '--trocken');
   if (unbekannt.length) { (deps.fehler || console.error)(`Unbekanntes Argument: ${unbekannt.join(' ')}`); return 2; }
-  const zeilen = (await Promise.all(kandidatenHosts().map(abruf))).filter(Boolean);
+  const roh = await Promise.all(kandidatenHosts().map(h => abruf(h)));
+  // Kein einziger Host bekam eine DNS-Antwort (Mac offline, Resolver weg): nichts geprueft, also nicht "ruhig".
+  if (roh.length && roh.every(z => z?.dns)) {
+    const meldung = `nicht prüfbar: DNS für keinen der ${roh.length} Namen erreichbar (Netz?)`;
+    aus(`${jetzt.toISOString()} Spiegel-Waechter: FEHLER – ${meldung}`);
+    if (!argv.includes('--trocken')) {
+      const { mitteilen } = schreibStatus(privatDir(env), 'spiegel-waechter', { ok: false, art: 'nicht-pruefbar', meldung }, jetzt);
+      if (mitteilen) (deps.melde || mitteilung)(TITEL, meldung);
+    }
+    return 1;
+  }
+  const zeilen = roh.filter(Boolean);
   const b = befunde(zeilen);
   const art = b.map(x => x.art).sort().join(',') || 'ruhig';
   const meldung = b.length ? b.map(x => x.text).join('; ') : `ruhig (${zeilen.filter(z => z.gespiegelt).length} bekannte Spiegelseite(n) mit Sperre)`;
@@ -79,7 +96,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const { mitteilen } = schreibStatus(privatDir(env), 'spiegel-waechter', { ok: !b.length, art: b.length ? art : undefined, meldung }, jetzt);
     if (mitteilen) {
       (deps.melde || mitteilung)(TITEL, meldung);
-      (deps.todo || todoAnlegen)(meldung, b.some(x => x.art.startsWith('sperre-weg')));
+      try {
+        (deps.todo || todoAnlegen)(meldung, b.some(x => x.art.startsWith('sperre-weg')));
+      } catch (e) {
+        // Ohne To-do darf der Befund nicht als gemeldet gelten: andere Art, dann versucht es der naechste Lauf erneut.
+        (deps.fehler || console.error)(`To-do nicht angelegt: ${e?.message || e}`);
+        schreibStatus(privatDir(env), 'spiegel-waechter', { ok: false, art: `${art},todo-fehlt`, meldung }, jetzt);
+      }
     }
   }
   return b.length ? 1 : 0;

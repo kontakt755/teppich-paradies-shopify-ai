@@ -65,6 +65,14 @@
     {% if section.settings.enable_infinite_scroll == false %}
       {% assign products_per_page = section.settings.products_per_page %}
     {% endif %}
+    {%- comment -%}
+      Reste & Sonderposten: alle Produkte auf eine Seite (bis 50 = 25 Rollen mit
+      Kettelteppich), sonst greift das Ausblenden der Kettel-Karten unten nicht.
+      Bei 18 Rollen (36 Produkten) standen am 03.12. je Rolle zwei Karten (w-448).
+    {%- endcomment -%}
+    {%- if collection.handle == 'reste-sonderposten' -%}
+      {%- assign products_per_page = 50 -%}
+    {%- endif -%}
 
     {%- liquid
       assign tp_gruppe_aktiv = false
@@ -102,9 +110,9 @@
       # Reste & Sonderposten: der Kettelteppich einer Restrolle (service.einfass_basis
       # zeigt auf die Rolle) bekommt keine eigene Karte, solange seine Rolle in der
       # Liste steht - die Rollenkarte verlinkt ihn (blocks/tp-card-aktion).
-      # shortcut: nur bis eine Seite voll ist (products_per_page), darueber bleiben
-      # alle Karten, damit die Paginierung nicht verrutscht; bei mehr Rollen auf eine
-      # Vorlauf-Zaehlung wie bei den Gruppen oben umstellen.
+      # shortcut: nur bis eine Seite voll ist (products_per_page, hier 50), darueber
+      # bleiben alle Karten, damit die Paginierung nicht verrutscht; ab 26 Rollen auf
+      # eine Vorlauf-Zaehlung wie bei den Gruppen oben umstellen.
       assign tp_rest_rollen = ''
       if collection.handle == 'reste-sonderposten' and collection.products_count <= products_per_page
         for tp_rest_p in collection.products
@@ -206,6 +214,13 @@
                 {%- render 'tp-teppichboden-kampagne-kasten', variante: 'einschub' -%}
               </li>
             {%- endif -%}
+            {%- comment -%} Desktop (Optik 03.12.2026): Musterkasten nach der zweiten Reihe statt vor dem Raster {%- endcomment -%}
+            {%- if forloop.index == 6 or forloop.last and forloop.index < 6 -%}
+              <li class="tp-raster-einschub-breit" id="tp-raster-einschub-breit-{{ section.id }}">
+                {{ 'tp-teppichboden-kampagne.css' | asset_url | stylesheet_tag }}
+                {%- render 'tp-teppichboden-kampagne-kasten', variante: 'einschub-breit' -%}
+              </li>
+            {%- endif -%}
           {%- endif -%}
         {% endfor %}
       {% endcapture %}
@@ -228,25 +243,19 @@
         enable_infinite_scroll: section.settings.enable_infinite_scroll
       %}
       {%- comment -%}
-        Reste & Sonderposten: ItemList der gezeigten Karten (nur Position, Name, URL;
-        keine Preise - Bestand und Preis wechseln, siehe Audit 2026-11-11 Befund 6).
-        Dieselben Karten wie oben: Kettelteppiche mit sichtbarer Rolle entfallen.
+        ItemList der gezeigten Karten (nur Position, Name, URL; keine Preise -
+        Audit 2026-11-11 Befund 6, 2026-12-07 Befund 9). Position laeuft ueber die
+        Seiten fort. Auf Reste & Sonderposten entfallen wie oben die Kettelteppiche
+        mit sichtbarer Rolle.
       {%- endcomment -%}
-      {%- if collection.handle == 'reste-sonderposten' and collection.products.size > 0 -%}
-        {%- assign tp_il_pos = 0 -%}
-        <script type="application/ld+json">
-          {"@context":"https://schema.org","@type":"ItemList","name":{{ collection.title | json }},"itemListElement":[
-          {%- for product in collection.products -%}
-            {%- if tp_rest_rollen != blank and product.tags contains 'gekettelt' and product.metafields.service.einfass_basis.value.id -%}
-              {%- assign tp_il_marke = '|' | append: product.metafields.service.einfass_basis.value.id | append: '|' -%}
-              {%- if tp_rest_rollen contains tp_il_marke -%}{%- continue -%}{%- endif -%}
-            {%- endif -%}
-            {%- assign tp_il_pos = tp_il_pos | plus: 1 -%}
-            {%- if tp_il_pos > 1 -%},{%- endif -%}
-            {"@type":"ListItem","position":{{ tp_il_pos }},"name":{{ product.title | json }},"url":{{ request.origin | append: product.url | json }}}
-          {%- endfor -%}
-          ]}
-        </script>
+      {%- if collection.products.size > 0 -%}
+        {%- assign tp_il_offset = paginate.current_page | minus: 1 | times: products_per_page -%}
+        {% render 'tp-itemlist-kategorie',
+          products: collection.products,
+          titel: collection.title,
+          offset: tp_il_offset,
+          rollen: tp_rest_rollen
+        %}
       {%- endif -%}
     {% endpaginate %}
   </div>
@@ -271,6 +280,37 @@
     .tp-raster-einschub {
       display: block;
       grid-column: 1 / -1;
+    }
+  }
+
+  /* Einschub ab 750 px (Optik 03.12.2026): Musterkasten nach der zweiten Produktreihe. */
+  .tp-raster-einschub-breit {
+    grid-column: 1 / -1;
+  }
+  @media screen and (max-width: 749px) {
+    .tp-raster-einschub-breit {
+      display: none;
+    }
+  }
+
+  /* Runde 2 (Shop Next Level): ein Raster. Kopf, Typ-Pillen, Preisklassen, Beschreibung
+     und Karussells der Kategorien standen auf Horizon-Seitenbreite (x=40 bis 1400), der
+     Boden-Finder und das Kartenraster auf dem Container der Startseite (x=124 bis 1316).
+     Jetzt gilt --tp-container und --tp-pad fuer alle Abschnitte der Kollektionsseite. */
+  main[data-template^='collection'] .section--page-width {
+    --page-margin: var(--tp-pad, 24px);
+    --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+    --page-width: var(--tp-container, 1240px);
+  }
+
+  /* Musterkasten im Raster: neben der Filterspalte (bis 1100 px) ist die Zeile zu schmal
+     fuer Text und Knopf nebeneinander - die Ueberschrift brach bei 768 px in sechs Zeilen. */
+  @media screen and (max-width: 1100px) {
+    .tp-raster-einschub-breit .tp-tbk--einschub-breit .tp-tbk__inner {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tp-raster-einschub-breit .tp-tbk--einschub-breit .tp-tbk__button {
+      justify-self: start;
     }
   }
 

@@ -190,7 +190,7 @@ export function positionenAusText(text, { brutto = null } = {}) {
       t.netto = t.betrag;
       festSeitWare = 0;
     }
-    if (t?.aufWare !== undefined) ware.netto = r2(ware.netto + t.aufWare);
+    if (t?.aufWare !== undefined) { ware.netto = r2(ware.netto + t.aufWare); (ware.eingerechnet ??= []).push({ prozent: t.prozent, betrag: t.aufWare }); }
     treffer.push(t);
   }
   const idx = treffer.map((t, i) => (t ? i : -1)).filter(i => i >= 0);
@@ -360,6 +360,9 @@ function treffer(r, a) {
   return s;
 }
 
+/** Allgemeiner Zuschlagshinweis irgendwo im AB-Text (nicht je Position): deckt nie automatisch, nur ein eigener Hinweis. */
+const ZUSCHLAG_HINWEIS = /zuschlag|aufschlag|teuerungs/i;
+
 const einzelpreis = p => (p.menge ? p.betrag / p.menge : null);
 
 /**
@@ -391,7 +394,13 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     const pa = einzelpreis(a);
     const diffPreis = r2((pr - pa) * r.menge);
     if (diffPreis > TOLERANZ_EUR) {
-      abweichungen.push({ position: r.text, art: 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
+      // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, die AB aber irgendwo einen
+      // Zuschlag erwaehnt und der Preis ohne Zuschlag stimmt: eigener Hinweis statt "Preis hoeher" - nie "passt"
+      // (Probebetrieb 10.12.2026; ein Hinweis im Fliesstext laesst sich keiner Position und keinem Satz sicher zuordnen).
+      const zu = (r.eingerechnet || []).reduce((x, e) => x + e.betrag, 0);
+      const hinweis = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && ZUSCHLAG_HINWEIS.test(abText)
+        && nah((r.betrag - zu) / r.menge, pa, 0.005);
+      abweichungen.push({ position: r.text, art: hinweis ? 'zuschlag-hinweis' : 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
     }
     // Weniger als bestaetigt ist eine Teillieferung; mehr kostet Geld. Zuschnitt-Rundung: 0,5 %.
     if (r.menge > a.menge * 1.005 + 0.01) {

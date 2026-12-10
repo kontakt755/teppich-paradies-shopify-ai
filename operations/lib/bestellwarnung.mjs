@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { berechneVersand } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { positionKey, UEBER_WERTE } from './auftragsstatus.mjs';
-import { wirdGekettelt, kettelZuschnitt, KETTEL_PUFFER_CM } from './kettelpuffer.mjs';
+import { wirdGekettelt, kettelZuschnitt, KETTEL_PUFFER_CM, ohneRaummass } from './kettelpuffer.mjs';
 import { mussEingefasstWerden } from './lieferanten.mjs';
 
 /** Ab hier faellt eine Bestellung auf. Betriebliche Annahmen, keine Vorgaben des Inhabers. */
@@ -88,13 +88,21 @@ export function leseLieferkosten(stammdatenDatei) {
   try { roh = JSON.parse(fs.readFileSync(stammdatenDatei, 'utf8')); } catch { return { lieferanten: {}, kettler: null }; }
   const lieferanten = {};
   for (const [id, l] of Object.entries(roh?.lieferanten ?? {})) {
-    const k = l?.kosten;
-    if (!k || typeof k !== 'object') continue;
+    // Abholung beim Lieferanten fuer den Kettler-Weg: der Schalter in kosten oder der Abholort der Bestellmail
+    // (ware.kettlerAbholort). Der Abholort zaehlt auch ohne Kostensaetze - er ersetzt die Fracht ja gerade.
+    const abholort = typeof l?.ware?.kettlerAbholort === 'string' && l.ware.kettlerAbholort.trim() !== '';
+    const hatKosten = Boolean(l?.kosten) && typeof l.kosten === 'object';
+    // Kollektionen ohne Raummass (ware.ohneRaummass): dort wird immer die volle Rollenbreite bestellt.
+    const ohneRaummass = Array.isArray(l?.ware?.ohneRaummass) ? l.ware.ohneRaummass.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : [];
+    if (!hatKosten && !abholort && !ohneRaummass.length) continue;
+    const k = hatKosten ? l.kosten : {};
     lieferanten[id] = {
       paket: betrag(k.paket), paketBisCm: betrag(k.paketBisCm), paketBisKg: betrag(k.paketBisKg),
       fracht: betrag(k.fracht), mindermenge: betrag(k.mindermenge), mindermengeUnterEk: betrag(k.mindermengeUnterEk),
-      ekAufschlag: betrag(k.ekAufschlag) ?? 0, anKundenNurImLiefergebiet: k.anKundenNurImLiefergebiet === true,
-      kettelnJeLfm: betrag(k.kettelnJeLfm), abholungZumKettler: k.abholungZumKettler === true,
+      // Ohne Kostensaetze ist nicht bekannt, ob der Lieferant ueberall direkt liefert: null, nicht false.
+      ekAufschlag: betrag(k.ekAufschlag) ?? 0, anKundenNurImLiefergebiet: hatKosten ? k.anKundenNurImLiefergebiet === true : null,
+      kettelnJeLfm: betrag(k.kettelnJeLfm), abholungZumKettler: k.abholungZumKettler === true || abholort,
+      ohneRaummass,
     };
   }
   const k = roh?.absender?.kettelservice?.kosten;
@@ -243,7 +251,7 @@ function volleBreiteM2({ breiteCm, laengeCm }, rolle) {
 }
 
 /** Was vom Lieferanten kommt und was das je Fall kostet. */
-function mengeUndEinkauf(p, ek, { ziel, ekAufschlag = 0 }) {
+function mengeUndEinkauf(p, ek, { ziel, ekAufschlag = 0, ohneRaummassListe = [] }) {
   const zeile = ekZeile(p, ek);
   const fertig = fertigpreis(zeile);
   // Paketware wird in Paketen verkauft und bezahlt, auch wenn der Preis je m² gilt.
@@ -254,10 +262,18 @@ function mengeUndEinkauf(p, ek, { ziel, ekAufschlag = 0 }) {
   const stueck = zuschnitt ?? (masse && !masse.unlesbar ? { breiteCm: masse.breite, laengeCm: masse.laenge } : null);
   let flaeche = verkauft;
   let vollerollenbreite = null;
+  let volleBreiteFest = false;
   if (stueck) {
     flaeche = stueck.breiteCm * stueck.laengeCm / 1e4;
     // Fertiger Teppich: der Hersteller berechnet die Flaeche (mindestens die genannte), keinen Verschnitt.
     vollerollenbreite = fertig ? null : volleBreiteM2(stueck, rolle);
+    // Kollektion ohne Raummass: der Lieferant schneidet nur in voller Breite - das IST die Bestellung, kein
+    // moeglicher Verschnitt (Inhaber 08.12.2026). Eingekauft wird die volle Breite.
+    if (vollerollenbreite !== null && ohneRaummass({ kollektion: p.einkauf?.lieferant_kollektion, grosshandelsname: p.einkauf?.lieferant_produktname }, ohneRaummassListe)) {
+      flaeche = vollerollenbreite;
+      vollerollenbreite = null;
+      volleBreiteFest = true;
+    }
   } else if (verkauft !== null && p.bestellmenge?.einheit === 'lfm' && rolle) {
     flaeche = Number(p.bestellmenge.menge) * rolle / 100;
   }
@@ -269,7 +285,7 @@ function mengeUndEinkauf(p, ek, { ziel, ekAufschlag = 0 }) {
   }
   // Mindestflaeche des Herstellers (z. B. unter 3 m² werden 3 m² berechnet) gilt nur fuer den Einkauf.
   if (fertig?.minM2 && je !== null && flaeche !== null && flaeche < fertig.minM2) ekSumme = je * fertig.minM2;
-  return { zeile, verkauft, flaeche, rolle, vollerollenbreite, ekJeM2: je, ekSumme, stueck, fertig };
+  return { zeile, verkauft, flaeche, rolle, vollerollenbreite, volleBreiteFest, ekJeM2: je, ekSumme, stueck, fertig };
 }
 
 // ------------------------------------------------------------------ Packstueck und Versand
@@ -314,6 +330,9 @@ function sendung(eintraege) {
 }
 
 /** GLS/GEL ueber den vorhandenen Rechner; der guenstigere moegliche Dienst zaehlt. */
+// Versanddatum als Berliner Kalendertag: der Dieselzuschlag wechselt montags nach Ortszeit.
+export const versandTagBerlin = jetzt => new Date(jetzt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+
 function versand(s, { zielPlz, abholPlz, warenwert, tarif, jetzt }) {
   if (!tarif) return { netto: null, grund: 'Versandtarife fehlen' };
   let packung;
@@ -329,7 +348,7 @@ function versand(s, { zielPlz, abholPlz, warenwert, tarif, jetzt }) {
       ? { l: s.stangeCm + VERPACKUNG_CM, w: 15, h: 15, kg: Math.max(1, Math.ceil(s.kg)), anzahl: 1, art: 'Rolle' }
       : { l: SACK.laenge, w: SACK.breite, h: SACK.hoehe, kg: Math.max(1, Math.ceil(s.kg / anzahl)), anzahl, art: 'Sortierfähig' };
   }
-  const heute = new Date(jetzt).toISOString().slice(0, 10);
+  const heute = versandTagBerlin(jetzt);
   const eingabe = Object.fromEntries(tarif.felder.map(f => [f.zeile, f.wert ?? '']));
   Object.assign(eingabe, { 5: packung.l, 6: packung.w, 7: packung.h, 8: packung.kg, 9: packung.anzahl, 10: zielPlz, 11: abholPlz || eingabe[11], 12: 'Ja', 14: Math.max(1, Math.round(warenwert)), 15: packung.art, 17: heute });
   // Beide GEL-Rechnungen bisher (02.11. und 09.11.2026) berechnen das Depot-Avis, nicht das technische.
@@ -472,7 +491,7 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
   const eintraege = ware.map(p => {
     const { ziel, vermerkt, wegBelegt } = lieferweg({ mailZiel: zielVon.get(p.lineItemId)?.ziel, stand: stand(p), standard: standardziel(p) });
     const k = kosten.lieferanten[p.lieferant] ?? null;
-    const m = mengeUndEinkauf(p, ek, { ziel, ekAufschlag: k?.ekAufschlag ?? 0 });
+    const m = mengeUndEinkauf(p, ek, { ziel, ekAufschlag: k?.ekAufschlag ?? 0, ohneRaummassListe: k?.ohneRaummass ?? [] });
     return { p, ziel: ziel === 'baustelle' ? 'kunde' : ziel, vermerkt, wegBelegt, kettelpreis: k?.kettelnJeLfm ?? null, teiler: zielVon.get(p.lineItemId)?.teiler ?? 1, fertig: m.fertig, m };
   });
 
@@ -540,7 +559,9 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     }
   }
   for (const [id, ziele] of zieleJeLieferant) {
-    if (ziele.size > 1 && kosten.lieferanten[id]?.fracht > 0) hinweise.push({ art: 'teillieferung', text: `Zwei Lieferungen: ${lieferantName(id)} liefert diese Bestellung an ${ziele.size} verschiedene Ziele. Der Frachtzuschlag fällt je Lieferung an.` });
+    // Was wir beim Lieferanten abholen, ist keine Lieferung und kostet keine Fracht.
+    const geliefert = [...ziele].filter(z => !(z === 'kettler' && kosten.lieferanten[id]?.abholungZumKettler));
+    if (geliefert.length > 1 && kosten.lieferanten[id]?.fracht > 0) hinweise.push({ art: 'teillieferung', text: `Zwei Lieferungen: ${lieferantName(id)} liefert diese Bestellung an ${geliefert.length} verschiedene Ziele. Der Frachtzuschlag fällt je Lieferung an.` });
   }
 
   const weg = summe(posten.filter(x => x.art === 'weg').map(x => x.betrag));
@@ -559,7 +580,7 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     if (!zielVon.has(e.p.lineItemId)) continue;
     const { verkauft, flaeche, vollerollenbreite, ekJeM2 } = e.m;
     if (verkauft === null) continue;
-    if (flaeche !== null && !e.m.stueck && flaeche - verkauft >= 0.1) {
+    if (flaeche !== null && !e.m.stueck && !e.m.volleBreiteFest && flaeche - verkauft >= 0.1) {
       const mehr = flaeche - verkauft;
       const euroMehr = ekJeM2 ? mehr * ekJeM2 : null;
       if (euroMehr === null ? mehr >= SCHWELLEN.mengeM2 : euroMehr >= SCHWELLEN.mengeEuro) {
@@ -579,9 +600,11 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     if (verschnitt.euro !== null) mehrkosten = verschnitt.euro;
     const eins = verschnitt.stuecke.length === 1;
     const breite = [...new Set(verschnitt.stuecke.map(e => e.m.rolle))].join(' und ');
-    const satz = `Verschnitt möglich: ${eins ? (verschnitt.stuecke[0].p.titel ?? 'Artikel') : `${verschnitt.stuecke.length} Stücke`}, verkauft ${m2(verschnitt.verkauft)}. Berechnet der Lieferant die volle Rollenbreite (${breite} cm), sind es ${eins ? '' : 'bis zu '}${m2(verschnitt.voll)}`;
-    const schluss = 'Beim Bestellen klären: nur die tatsächliche Fläche.';
-    hinweise.push({ art: 'menge', text: `${satz}${verschnitt.euro !== null ? `, etwa ${euro(verschnitt.euro)} mehr Einkauf` : ''}. ${schluss}`, textOhnePreis: `${satz}. ${schluss}` });
+    // Mit Raummass gibt es zwei Wege: Raummass (nur die Flaeche, aber mit Raummassaufschlag) oder ein Stueck in
+    // voller Rollenbreite ohne Aufschlag. Was guenstiger ist, haengt am Aufschlag - nah an 400/500 cm meist die volle Breite.
+    const satz = `Raummaß oder volle Rollenbreite: ${eins ? (verschnitt.stuecke[0].p.titel ?? 'Artikel') : `${verschnitt.stuecke.length} Stücke`}, verkauft ${m2(verschnitt.verkauft)}. In voller Rollenbreite (${breite} cm) sind es ${eins ? '' : 'bis zu '}${m2(verschnitt.voll)}`;
+    const schluss = 'Dafür entfällt der Raummaßaufschlag. Beim Bestellen den günstigeren Weg wählen.';
+    hinweise.push({ art: 'menge', text: `${satz}${verschnitt.euro !== null ? `, etwa ${euro(verschnitt.euro)} mehr Fläche im Einkauf` : ''}. ${schluss}`, textOhnePreis: `${satz}. ${schluss}` });
   }
   // Formzuschlag (resolve.mjs, formzuschlagPruefung): erwartet aus service.formzuschlag, Form, Massen
   // und Originalpreisen - fehlt die Zuschlagzeile, ist sie zu klein oder rabattiert, vor dem Bestellen klaeren.
@@ -614,7 +637,7 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
   else if (ekSumme > 0) rechnung.push({ text: 'Einkauf, soweit bekannt', betrag: -ekSumme });
   for (const x of posten) rechnung.push({ text: x.text, betrag: -x.betrag });
   if (rohertrag !== null) rechnung.push({ text: 'Bleibt (Schätzung)', betrag: rohertrag, ergebnis: true });
-  if (rohertragVerschnitt !== null) rechnung.push({ text: 'Bleibt bei voller Rollenbreite', betrag: rohertragVerschnitt, ergebnis: true });
+  if (rohertragVerschnitt !== null) rechnung.push({ text: 'Bleibt bei voller Rollenbreite (ohne Raummaßaufschlag)', betrag: rohertragVerschnitt, ergebnis: true });
 
   let stufe = null;
   let kopf = null;
@@ -742,7 +765,7 @@ export function kettelwegVergleich({ auftrag, lineItemIds = [], kosten, ek, tari
   const faelltOhnehinAn = ware.some(p => p.lieferant === lieferant && !ids.has(p.lineItemId));
   const netto = summe(teppiche.map(p => p.nettoGesamt).filter(istZahl));
   const kostenVon = ziel => {
-    const es = teppiche.map(p => { const m = mengeUndEinkauf(p, ek, { ziel, ekAufschlag: k.ekAufschlag ?? 0 }); return { p, ziel, vermerkt: false, wegBelegt: true, kettelpreis: k.kettelnJeLfm, fertig: m.fertig, m }; });
+    const es = teppiche.map(p => { const m = mengeUndEinkauf(p, ek, { ziel, ekAufschlag: k.ekAufschlag ?? 0, ohneRaummassListe: k.ohneRaummass ?? [] }); return { p, ziel, vermerkt: false, wegBelegt: true, kettelpreis: k.kettelnJeLfm, fertig: m.fertig, m }; });
     if (es.flatMap(unsicherheiten).length) return null;
     const gruppe = { lieferant, ziel, kosten, adresse, nah, kettlerAdresse: absender.kettelservice, ladenPlz, netto, tarif, jetzt, teiler: 1 };
     const r = wegEinerGruppe({ ...gruppe, eintraege: es, lieferungen: [{ neu: true, eintraege: es }] });
@@ -788,7 +811,7 @@ function wegeHinweise({ eintraege, kosten, nah, lieferantName }) {
   const ueberUns = eintraege.filter(e => e.ziel === 'laden' && !wirdGekettelt(e.p.ausfuehrung));
   for (const id of new Set(ueberUns.map(e => e.p.lieferant))) {
     const k = kosten.lieferanten[id];
-    if (k && !k.anKundenNurImLiefergebiet && !nah) wege.push(`${lieferantName(id)} kann direkt an den Kunden liefern: Der Weiterversand von uns entfällt.`);
+    if (k && k.anKundenNurImLiefergebiet === false && !nah) wege.push(`${lieferantName(id)} kann direkt an den Kunden liefern: Der Weiterversand von uns entfällt.`);
   }
   const zumKettler = eintraege.filter(e => e.ziel === 'kettler');
   if (zumKettler.some(e => e.m.stueck && Math.min(e.m.stueck.breiteCm, e.m.stueck.laengeCm) > 200) && !nah) {

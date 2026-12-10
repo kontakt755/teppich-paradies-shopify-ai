@@ -105,7 +105,7 @@ test('Handy-Suchfenster: Treffer melden sich, "Meinten Sie" kommt aus demselben 
   assert.match(fenster, /import \{[^}]*requestIdleCallback[^}]*\} from '@theme\/utilities'/);
 });
 
-test('Filterfenster der Suche beginnt zugeklappt, Kollektionen bleiben wie sie sind', async () => {
+test('Filterfenster am Handy beginnt zugeklappt (Suche und seit Paket 4 Kollektionen), die Leiste am Desktop bleibt offen', async () => {
   const code = lies('snippets/list-filter.liquid');
   const stelle = code.match(/assign tp_lf_offen = is_vertical[\s\S]*?endif\n/)[0];
   const offen = async (in_drawer, page_type, aktiv) =>
@@ -114,6 +114,8 @@ test('Filterfenster der Suche beginnt zugeklappt, Kollektionen bleiben wie sie s
     })).trim();
   assert.equal(await offen(true, 'search', 0), 'false');
   assert.equal(await offen(true, 'search', 1), 'true', 'Gruppe mit aktivem Wert bleibt offen');
-  assert.equal(await offen(true, 'collection', 0), 'true');
+  assert.equal(await offen(true, 'collection', 0), 'false');
+  assert.equal(await offen(true, 'collection', 1), 'true', 'Gruppe mit aktivem Wert bleibt offen');
+  assert.equal(await offen(false, 'collection', 0), 'true');
   assert.equal(await offen(false, 'search', 0), 'true');
 });

@@ -14,11 +14,10 @@
     --tp-mega-menu-line: rgb(var(--color-foreground-rgb) / 0.14);
     --tp-mega-menu-soft: rgb(var(--color-foreground-rgb) / 0.035);
     --tp-mega-menu-hover: rgb(var(--color-foreground-rgb) / 0.075);
-    --tp-mm-radius: 14px;
+    --tp-mm-radius: var(--tp-r-karte, 10px);
     --tp-mm-border: rgb(var(--color-foreground-rgb) / 0.09);
     --tp-mm-border-hover: rgb(var(--color-foreground-rgb) / 0.22);
-    --tp-mm-shadow: 0 10px 28px rgb(var(--color-foreground-rgb) / 0.1);
-    --tp-mm-ease: 220ms ease;
+    --tp-mm-ease: var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
 
     align-items: start;
     row-gap: clamp(1rem, 2vw, 1.75rem);
@@ -172,26 +171,38 @@
     border: 1px solid var(--tp-mm-border);
     border-radius: var(--tp-mm-radius);
     background: rgb(var(--color-background-rgb));
-    transition: box-shadow var(--tp-mm-ease), border-color var(--tp-mm-ease), transform var(--tp-mm-ease);
+    transition: border-color var(--tp-mm-ease);
   }
 
   .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover,
   .mega-menu__grid .mega-menu__list .tp-mm-card--media:focus-within {
     border-color: var(--tp-mm-border-hover);
-    box-shadow: var(--tp-mm-shadow);
-    transform: translateY(-2px);
   }
 
+  /* Gleich hohe Karten (Audit 2026-12-06): jede Karte fuellt die Rasterzeile,
+     auch wenn eine Nachbarkarte Unterpunkte hat. Die Unterpunkte sollen im
+     Menuebaum langfristig wegfallen (docs/weiterentwicklung/menue-aufraeumen-2026-12-06.md). */
+  .mega-menu__grid .mega-menu__list .tp-mm-card--media {
+    align-self: stretch;
+  }
+
+  /* Raster statt absolutem Pfeil: Bild ueber beide Spalten, Text links, Pfeil
+     rechts auf Hoehe der ersten Titelzeile - auch ohne Kurztext (Audit 2026-12-06). */
   .mega-menu__grid .mega-menu__list .tp-mm-card--media > .tp-mm-card__link {
     position: relative;
-    display: flex;
+    display: grid;
     flex: 1 1 auto;
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    align-items: start;
     width: 100%;
     padding: 0;
     text-decoration: none;
     color: var(--menu-parent-font-color);
+  }
+
+  .mega-menu__grid .mega-menu__list .tp-mm-card--media > .tp-mm-card__link > .tp-mm-card__media {
+    grid-column: 1 / -1;
   }
 
   .mega-menu__grid .mega-menu__list .tp-mm-card--media > .tp-mm-card__link:hover,
@@ -216,7 +227,7 @@
     display: block;
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
+    aspect-ratio: 2 / 1;
     overflow: hidden;
     background: rgb(var(--color-foreground-rgb) / 0.05);
   }
@@ -229,39 +240,40 @@
     aspect-ratio: auto;
     object-fit: cover;
     border-radius: 0;
-    transition: transform 380ms ease;
   }
 
-  .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__media > img,
-  .mega-menu__grid .mega-menu__list .tp-mm-card--media:focus-within .tp-mm-card__media > img {
-    transform: scale(1.045);
+  /* Bewegung nur mit Maus und nur, wenn der Besucher sie nicht abgewaehlt hat */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .mega-menu__grid .mega-menu__list .tp-mm-card__media > img.mega-menu__link-image {
+      transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease);
+    }
+
+    .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__media > img {
+      transform: scale(1.03);
+    }
   }
 
-  /* Ersatz, wenn keine Quelle ein Bild liefert: Farbverlauf in der
-     Primaerfarbe mit Initiale - erkennbar gestaltet, nicht grau und leer. */
+  /* Ersatz, wenn keine Quelle ein Bild liefert: ruhige Sandflaeche mit
+     Initiale, kein Verlauf. */
   .mega-menu__grid .mega-menu__list .tp-mm-card__placeholder {
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
     height: 100%;
-    background: linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--color-primary, currentColor) 26%, rgb(var(--color-background-rgb))),
-      color-mix(in srgb, var(--color-primary, currentColor) 8%, rgb(var(--color-background-rgb)))
-    );
+    background: var(--tp-bg-2, #f6f2ec);
     font-family: var(--menu-parent-font-family);
     font-size: 2.4rem;
     font-weight: 700;
     letter-spacing: -0.02em;
-    color: color-mix(in srgb, var(--color-primary, currentColor) 70%, rgb(var(--color-foreground-rgb)));
+    color: var(--tp-muted, #655e57);
   }
 
   .mega-menu__grid .mega-menu__list .tp-mm-card__body {
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
-    padding: 0.75rem 2.4rem 0.85rem 0.9rem;
+    padding: 0.75rem 0.5rem 0.85rem 0.9rem;
   }
 
   .mega-menu__grid .mega-menu__list .tp-mm-card__title {
@@ -273,18 +285,48 @@
     font-weight: 650;
     line-height: 1.3;
     text-transform: var(--menu-parent-font-case);
+    /* keine Silbentrennung ("Teppichboeden" brach in vier Zeilen) */
+    hyphens: none;
+    overflow-wrap: normal;
+    text-wrap: balance;
   }
 
   .mega-menu__grid .mega-menu__list .tp-mm-card__sub {
     display: block;
     font-family: var(--menu-child-font-family);
-    font-size: 0.8125rem;
+    font-size: var(--tp-fs-sm);
     font-weight: 400;
     line-height: 1.35;
-    color: rgb(var(--color-foreground-rgb) / 0.62);
+    color: rgb(var(--color-foreground-rgb) / 0.72);
+    hyphens: none;
+    text-wrap: pretty;
+    overflow-wrap: normal;
   }
 
-  /* Pfeil als gezeichneter Chevron auf Hoehe der Titelzeile */
+  /* Schmale Karten (Teppichboden: fuenf Karten je Reihe): kein Pfeil, kleinere
+     Titelschrift - "Teppichboeden" bricht sonst ohne Silbentrennung nicht um
+     und wurde mit Trennstrichen auf vier Zeilen verteilt (Audit 2026-12-06). */
+  .mega-menu__grid .mega-menu__list .tp-mm-card--media {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 160px) {
+    .tp-mm-card__arrow {
+      display: none;
+    }
+
+    .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media .tp-mm-card__body {
+      padding-inline: 0.55rem;
+    }
+
+    .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card--media .tp-mm-card__title {
+      font-size: var(--tp-fs-sm);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+  }
+
+  /* Pfeil als gezeichneter Chevron, in der zweiten Rasterspalte der Karte */
   .mega-menu__grid .mega-menu__list .tp-mm-card__arrow {
     position: absolute;
     top: calc(var(--tp-mm-arrow-top, 0) + 0.75rem + 0.45em);
@@ -299,12 +341,11 @@
   }
 
   .mega-menu__grid .mega-menu__list .tp-mm-card--media > .tp-mm-card__link > .tp-mm-card__arrow {
-    top: auto;
-    bottom: calc(0.85rem + 0.55em);
-  }
-
-  .mega-menu__grid .mega-menu__list .tp-mm-card--media:has(.tp-mm-card__sub) > .tp-mm-card__link > .tp-mm-card__arrow {
-    bottom: calc(0.85rem + 1.35em + 0.2rem + 0.4em);
+    position: static;
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    margin: calc(0.75rem + 0.5em) 1rem 0 0;
   }
 
   .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__arrow,
@@ -388,10 +429,6 @@
       transition: none;
     }
 
-    .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover {
-      transform: none;
-    }
-
     .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__media > img {
       transform: none;
     }
@@ -452,9 +489,11 @@
   overflow: hidden;
   border: 1px solid rgb(var(--color-foreground-rgb) / 0.09);
   border-inline-start-width: 1px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: rgb(var(--color-background-rgb));
-  transition: box-shadow 220ms ease, border-color 220ms ease, transform 220ms ease;
+  transition:
+    box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+    border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
 }
 
 .tp-lnav__all--media:hover,
@@ -462,7 +501,6 @@
   background: rgb(var(--color-background-rgb));
   border-color: rgb(var(--color-foreground-rgb) / 0.22);
   box-shadow: 0 10px 28px rgb(var(--color-foreground-rgb) / 0.1);
-  transform: translateY(-2px);
 }
 
 .tp-lnav__all-media {
@@ -477,12 +515,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 380ms ease;
-}
-
-.tp-lnav__all--media:hover .tp-lnav__all-image,
-.tp-lnav__all--media:focus-visible .tp-lnav__all-image {
-  transform: scale(1.045);
 }
 
 .tp-lnav__all--media .tp-lnav__all-title {
@@ -516,14 +548,6 @@
   .tp-lnav__all,
   .tp-lnav__all-media > .tp-lnav__all-image {
     transition: none;
-  }
-
-  .tp-lnav__all--media:hover {
-    transform: none;
-  }
-
-  .tp-lnav__all--media:hover .tp-lnav__all-image {
-    transform: none;
   }
 }
 
@@ -639,9 +663,29 @@
   height: auto;
   max-height: 70%;
   fill: currentColor;
-  transition: transform 380ms ease;
 }
 
-.mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__icon svg {
-  transform: scale(1.06);
+/* Bewegung nur mit Maus und nur, wenn der Besucher sie nicht abgewaehlt hat
+   (gleiche Werte wie die Bildkarten oben: 1,03 mit --tp-dauer-3 / --tp-kurve) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tp-lnav__all--media {
+    transition:
+      box-shadow var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      border-color var(--tp-dauer-2, 200ms) var(--tp-kurve, ease),
+      transform var(--tp-dauer-2, 200ms) var(--tp-kurve, ease);
+  }
+
+  .tp-lnav__all--media:hover {
+    transform: translateY(-2px);
+  }
+
+  .tp-lnav__all-media > .tp-lnav__all-image,
+  .mega-menu__grid .mega-menu__list .tp-mm-card__icon svg {
+    transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease);
+  }
+
+  .tp-lnav__all--media:hover .tp-lnav__all-image,
+  .mega-menu__grid .mega-menu__list .tp-mm-card--media:hover .tp-mm-card__icon svg {
+    transform: scale(1.03);
+  }
 }

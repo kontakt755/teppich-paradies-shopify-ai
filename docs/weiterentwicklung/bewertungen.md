@@ -1,5 +1,14 @@
 # Produktbewertungen mit Sternen
 
+> **Ablauf seit 2026-12-04 (Benutzer):** Jedem Warenpaket liegt die Bewertungskarte bei (A6 quer,
+> QR-Code auf `teppich-paradies.net/bewerten` → Google-Bewertung; Control Center → Kunden → Bestellungen →
+> „Ratgeber zum Ausdrucken“ → „Bewertungskarte A6“ bzw. „4× auf A4“ zum Schneiden; erzeugt mit
+> `node scripts/bewertungskarte-pdf.mjs`). Beim Terminanruf bitten wir mündlich um eine Bewertung.
+> Die automatischen Judge.me-Anfragen bleiben aus, bis Einwilligungen vorliegen (Bitte per Mail oder
+> WhatsApp ist Werbung nach § 7 UWG); die Einstellungen in Judge.me werden dafür nicht geändert.
+> Einen QR-Code für Shop-Bewertungen hat die Karte nicht: Es gibt keine eigene Bewertungsseite im Shop,
+> bewertet wird je Produkt.
+
 > **Entscheidung 2026-11-24 (Benutzer, SEO-Strategie):** Bewertungs-App Judge.me „Forever Free“ ist
 > installiert. Einstellungen in der App: automatische Bewertungsanfragen (Inland, international, Kasse)
 > **aus** – Bitten nur an Kunden mit Einwilligung, sonst per QR-Karte im Paket; eigene Rich Snippets

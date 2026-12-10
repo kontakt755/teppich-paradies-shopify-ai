@@ -61,8 +61,8 @@
     {%- assign g_t = g.title | downcase -%}
     {%- if g_t contains 'farb' -%}{%- assign g_farbe = true -%}{%- endif -%}
     <div class="tp-ms-gruppe{% if g_farbe %} tp-ms-gruppe--farbe{% endif %}">
-      <p class="tp-nav-group" id="tp-ms-{{ variant | default: 'mm' }}-{{ forloop.index }}">{{ g.title | escape }}</p>
-      <ul class="{% if variant == 'drawer' %}tp-nav-chips tp-nav-chips--wisch{% else %}tp-nav-links{% endif %} list-unstyled" role="list" aria-labelledby="tp-ms-{{ variant | default: 'mm' }}-{{ forloop.index }}">
+      <p class="tp-nav-group" id="tp-ms-{{ variant | default: 'mm' }}-{{ parent_link.handle | default: 'x' }}-{{ forloop.index }}">{{ g.title | escape }}</p>
+      <ul class="{% if variant == 'drawer' %}tp-nav-chips tp-nav-chips--wisch{% else %}tp-nav-links{% endif %} list-unstyled" role="list" aria-labelledby="tp-ms-{{ variant | default: 'mm' }}-{{ parent_link.handle | default: 'x' }}-{{ forloop.index }}">
         {%- for l in g.links -%}
           {%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: l -%}{%- endcapture -%}
           {%- if tp_mls contains 'nein' -%}{%- continue -%}{%- endif -%}

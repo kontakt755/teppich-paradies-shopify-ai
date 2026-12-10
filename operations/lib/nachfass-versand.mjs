@@ -7,6 +7,7 @@
  *   stoppliste.json  Kunden, die mit "Abmelden" geantwortet haben - werden nie wieder angeschrieben
  *   versand.json     was wann an wen rausging (Stufe, Betreff, Kopie), letzter Lauf, erster Versand
  *   hinweise.json    Antworten mit mehr als "Abmelden" (Auszug fuers Control Center), letzter Postfach-Abgleich
+ *   liefertermin-versand.json  Terminmails per Klick (kundenLieferterminSenden): welcher Termin wann an wen ging
  *
  * Wer dran ist, rechnet weiterhin docs/ai-dashboard/lib/muster-nachfassen.mjs aus den
  * Bestellzeilen; der Lauf selbst steht in scripts/dashboard-api.mjs (kundenNachfassenSenden)
@@ -27,6 +28,7 @@ export const POSTFACH_DATEI = 'postfach.json';
 export const STOPPLISTE_DATEI = 'stoppliste.json';
 export const VERSAND_DATEI = 'versand.json';
 export const HINWEISE_DATEI = 'hinweise.json';
+export const LIEFERTERMIN_VERSAND_DATEI = 'liefertermin-versand.json';
 
 /** In der ersten Woche nach dem ersten echten Versand geht jede Mail als Blindkopie ans Buero. */
 export const MITLESEN_TAGE = 7;
@@ -57,6 +59,8 @@ export function postfachPfad(privatDir) { return path.join(nachfassOrdner(privat
 export function stopplistePfad(privatDir) { return path.join(nachfassOrdner(privatDir), STOPPLISTE_DATEI); }
 export function versandPfad(privatDir) { return path.join(nachfassOrdner(privatDir), VERSAND_DATEI); }
 export function hinweisePfad(privatDir) { return path.join(nachfassOrdner(privatDir), HINWEISE_DATEI); }
+/** Eigenes Protokoll der Terminmails - gleiche Form wie versand.json, aber getrennt vom Lauf des Muster-Nachfassens. */
+export function lieferterminVersandPfad(privatDir) { return path.join(nachfassOrdner(privatDir), LIEFERTERMIN_VERSAND_DATEI); }
 
 function schreibeAtomar(file, daten) {
   fs.mkdirSync(path.dirname(file), { recursive: true });

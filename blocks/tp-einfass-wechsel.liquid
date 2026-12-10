@@ -35,7 +35,7 @@
     endcapture
     assign tp_ew_freigabe = tp_ew_freigabe | strip
     assign tp_ew_v = product.variants.first
-    if tp_ew_freigabe == 'ja' and product.metafields.custom.preis_pro_001_qm.value == true and product.available
+    if tp_ew_freigabe == 'ja' and tp_ew_basis != blank and product.metafields.custom.preis_pro_001_qm.value == true and product.available
       if tp_ew_v.metafields.service.einfassen.value == 'Verfügbar' and tp_ew_v.available and tp_ew_v.price > 0
         if tp_ew_v.metafields.service.basisvariante.value.id == tp_ew_basis.variants.first.id
           assign tp_ew_rollenmodus = true
@@ -246,10 +246,15 @@
   .tp-ew__chip {
     display: inline-flex; align-items: center; padding: 8px 14px;
     border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.16); border-radius: 999px;
-    font-size: var(--tp-fs-sm); font-weight: 600; color: var(--color-foreground, #15171a); text-decoration: none;
+    font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-ink); text-decoration: none;
   }
   .tp-ew__chip:hover { border-color: var(--color-foreground, #15171a); }
-  .tp-ew__chip.is-aktiv { border-color: #1d6b47; background: #1d6b47; color: #fff; }
+  /* Ein einziger Gewaehlt-Zustand: 2 px Tinte, Sand, Haken (statt gruen gefuellt). */
+  .tp-ew__chip.is-aktiv { border-color: var(--tp-ink); box-shadow: inset 0 0 0 1px var(--tp-ink); background: var(--tp-flaeche-2); color: var(--tp-ink); gap: 8px; }
+  .tp-ew__chip.is-aktiv::before {
+    content: ""; flex: none; width: 10px; height: 6px; margin-top: -3px;
+    border-left: 2px solid var(--tp-ink); border-bottom: 2px solid var(--tp-ink); transform: rotate(-45deg);
+  }
   .tp-ew__basis { margin: 0; font-size: var(--tp-fs-sm); line-height: 1.45; color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.78); }
   .tp-ew__basis a { color: var(--color-foreground, #15171a); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 {% endstylesheet %}

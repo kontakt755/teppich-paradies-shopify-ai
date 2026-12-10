@@ -27,3 +27,96 @@
   /* Ohne die Begrenzung dehnt die Wischzeile die ganze Leiste ueber den Rand. */
   .bq-wahl .chips { min-width: 0; max-width: 100%; }
 }
+
+/* Bestell-Ampel (04.12.2026): Punkt vorn, daneben immer Plakette und Handgriff. Ruhig = leerer Ring, keine Farbe. */
+.bq-punkt { display: inline-block; width: .72rem; height: .72rem; margin-right: 7px; border: 1.5px solid var(--line); border-radius: 50%; vertical-align: -1px; flex: none; }
+.bq-punkt.rot { background: var(--crit); border-color: var(--crit); }
+.bq-punkt.gelb { background: var(--warn); border-color: var(--warn); }
+.bq-handgriff { font-weight: 650; }
+/* Zusatzgrund, der an der Ampel nicht gewonnen hat (z. B. "vermutlich versendet"), mit seinen Knoepfen */
+.bq-neben { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.bq-table td .ampel { white-space: normal; border-radius: 10px; }
+/* Was die Auftragsbestaetigung zur Lieferung sagt (05.12.2026): Auskunft fuers Telefon unter dem Stand,
+   dahinter klein der Abgleich mit der Lieferzeit im Shop - nur "laenger" faellt auf. */
+.bq-ab { margin-top: 3px; font-size: .84rem; line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
+.bq-ab-termin { font-weight: 600; }
+.bq-ab-shop { font-size: .78rem; color: var(--text-3); }
+.bq-ab-shop::before { content: "· "; }
+.bq-ab-shop.laenger { color: var(--warn); font-weight: 600; }
+.bq-ab-vorbei { font-size: .78rem; color: var(--warn); font-weight: 600; }
+.bq-ab-vorbei::before { content: "· "; }
+.bq-abschnitt { margin: 18px 0 6px; font-size: 1rem; }
+.bq-listenkopf + .bq-abschnitt { margin-top: 4px; }
+.bq-wartet > p { margin: 0 0 8px; }
+/* Einzeiler: was nur wartet, braucht keine Karte. */
+.bq-kompakt td { padding-top: 6px; padding-bottom: 6px; color: var(--text-2); }
+.bq-karte.bq-kompakt { padding-top: 8px; padding-bottom: 8px; }
+.bq-karte.bq-kompakt .t { font-weight: 500; }
+
+/* Bestellkarte (Inhaber 04.12.2026): je Bestellung ein abgegrenzter Kasten, alles darin gehoert zusammen.
+   Oben eine Zeile (Punkt, Nummer, Kunde, Datum, Betrag), rechts der naechste Schritt fett; darunter die
+   Plaketten in einer Zeile, dann hoechstens zwei Artikelzeilen. Rot/Gelb nur als linker Rand (.ampel-karte). */
+.bq-karte:not(.bq-kompakt) { padding: 12px 14px; }
+.bq-karte-inhalt { min-width: 0; display: grid; gap: 6px; }
+.bq-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.bq-id { min-width: 0; overflow-wrap: anywhere; }
+.bq-meta { margin-left: 6px; font-weight: 400; font-size: .85rem; color: var(--text-2); white-space: nowrap; }
+.bq-schritt { margin-left: auto; text-align: right; font-size: .9rem; }
+.bq-schritt .btn { margin-left: 6px; }
+/* Plaketten, Zusatzgruende und Stand in einer umbrechenden Zeile; der Stand ist nur noch Beiwerk. */
+.bq-plaketten { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.bq-plaketten .bq-neben { margin-top: 0; }
+.bq-fortschritt.bq-stand { font-size: .78rem; font-weight: 400; color: var(--text-3); }
+.bq-fortschritt.bq-stand.offen { color: var(--text-3); }
+.bq-karte .bq-inhalt-mobil { margin: 0; }
+.bq-karte .bq-art-ware { margin-top: 1px; }
+/* Artikel: eine Zeile je Artikel, zu lang wird abgeschnitten (der volle Text steht im Titel und in den Details). */
+.bq-artikelliste { display: grid; min-width: 0; flex: 1 1 0; }
+.bq-artikelliste .bq-was { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Handy: bis zu zwei Zeilen (Produkt und Farbe), statt am Rand abzuschneiden. */
+@media (max-width: 760px) {
+  .bq-artikelliste .bq-was { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+}
+.bq-artikelzeile { display: flex; gap: 6px; min-width: 0; }
+.bq-artikelzeile .bq-was { flex: 0 1 auto; }
+.bq-mehr { flex: none; color: var(--text-2); font-size: .85rem; }
+.bq-artikel { flex-wrap: nowrap; align-items: flex-start; }
+.bq-karte > .r { align-self: end; }
+@media (max-width: 760px) {
+  .bq-karte:not(.bq-kompakt) { padding: 10px 12px; }
+  .bq-schritt { flex-basis: 100%; margin-left: 0; text-align: left; }
+  .bq-schritt .btn { margin: 4px 6px 0 0; }
+  /* Das Details-Wort braucht am Handy keine eigene Spalte. */
+  .bq-karte:not(.bq-kompakt) > .r { grid-column: 1 / -1; justify-self: end; margin-top: -2px; }
+}
+
+/* Karte und aufgeklappte Details sind eine Einheit (06.12.2026): gleicher Rahmen, gleicher Ampelrand, kein loser Block darunter. */
+.bq-einheit { min-width: 0; }
+.bq-einheit.offen > .bq-karte { border-bottom-width: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.bq-einheit > .bq-detail-mobil { margin: 0; padding: 12px 14px 14px; border: 1px solid var(--line); border-top: 1px dashed var(--line); border-radius: 0 0 12px 12px; background: var(--surface); }
+.bq-einheit.rot > .bq-detail-mobil { border-left: 3px solid var(--crit); }
+.bq-einheit.gelb > .bq-detail-mobil { border-left: 3px solid var(--warn); }
+.bq-detail-mobil .zl-kopf .zl-art, .bq-detail td .zl-kopf .zl-art { font-weight: 600; }
+.bq-aktionen { margin-top: 12px; }
+/* Statusknoepfe von Hand: klein und leise unter dem Detailbereich - der eine naechste Schritt steht oben in der Zeitleiste. */
+.bq-vonhand { margin-top: 12px; font-size: .88rem; color: var(--text-2); }
+.bq-vonhand > summary { cursor: pointer; padding: 2px 0; }
+.bq-vonhand > p { margin: 6px 0; }
+.bq-wartet-rest { margin-top: 8px; }
+.bq-wartet-rest > summary { cursor: pointer; padding: 6px 0; font-size: .88rem; color: var(--text-2); }
+.bq-wartet-rest[open] > summary { margin-bottom: 6px; }
+.bq-info { cursor: help; }
+
+/* Art der Bestellung als Segmentschalter: gemeinsamer Rahmen, aktives Segment als Flaeche - kein Terrakotta,
+   damit er sich von der Arbeitsliste (Chips, Akzent fuer aktiv) unterscheidet. */
+.bq-seg { align-self: flex-start; max-width: 100%; }
+.bq-seg button { color: var(--text-2); white-space: nowrap; }
+.bq-seg button + button { border-left: 1px solid var(--line); }
+.bq-seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); font-weight: 700; }
+@media (max-width: 760px) {
+  .bq-seg { display: flex; width: 100%; }
+  .bq-seg button { flex: 1 1 0; min-width: 0; padding: 6px 6px; white-space: normal; }
+}
+/* Kontrolle nötig: die Zahl steht am Filter, Bernstein nur wenn etwas zu pruefen ist. */
+.chip .bq-pruef-zahl { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.chip[aria-pressed="true"] .bq-pruef-zahl { background: rgba(255,255,255,.22); color: inherit; }

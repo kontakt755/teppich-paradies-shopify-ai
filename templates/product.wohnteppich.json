@@ -282,15 +282,22 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
             "teppich_header_group",
-            "tp_bewertungsbeleg_teppich",
             "tp_teppich_vorteile_main",
             "divider_teppich_main",
             "variant_picker_teppich_main",
             "buy_buttons_teppich_main",
+            "tp_merken_produkt",
+            "tp_bewertungsbeleg_teppich",
             "tp_teppich_auf_einen_blick_main",
             "tp_teppich_description_style",
             "text_description_teppich_main"
@@ -477,7 +484,7 @@
         "product": "{{ closest.product }}",
         "recommendation_type": "related",
         "layout_type": "grid",
-        "carousel_on_mobile": false,
+        "carousel_on_mobile": true,
         "max_products": 4,
         "columns": 4,
         "mobile_columns": "2",

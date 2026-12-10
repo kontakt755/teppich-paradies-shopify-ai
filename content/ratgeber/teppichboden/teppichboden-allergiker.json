@@ -1,0 +1,85 @@
+{
+  "id": "RAT-TB-033",
+  "handle": "teppichboden-allergiker",
+  "title": "Teppichboden für Allergiker: Was Sie wissen sollten",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Ist Teppichboden für Allergiker geeignet?",
+  "begriff": "teppichboden allergiker",
+  "nebenfragen": [
+    "Welcher Flor ist bei Hausstauballergie besser?",
+    "Welche Siegel gibt es für schadstoffarmen Teppichboden?",
+    "Wie oft sollten Sie Teppichboden saugen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppichboden-kinderzimmer",
+    "teppichboden-pflegen-und-flecken-entfernen",
+    "teppichboden-schlafzimmer"
+  ],
+  "naechster_schritt": "teppichboden-pflegen-und-flecken-entfernen",
+  "lexikon": [
+    "florhoehe",
+    "nutzungsklasse"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Umweltbundesamt: Hausstaubmilbe (Teppichboden, Staubsauger mit Filterklasse 13 bis 14, Allergietest)",
+      "url": "https://www.umweltbundesamt.de/hausstaubmilbe"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Blauer Engel: Textile Bodenbeläge (DE-UZ 128)",
+      "url": "https://www.blauer-engel.de/de/produktwelt/bodenbelaege-textil"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Themenportal Bauen (FNR): GUT-Label der Gemeinschaft umweltfreundlicher Teppichboden",
+      "url": "https://baustoffe.fnr.de/service/guetezeichen/finder/guetezeichendetails/gut-label-der-gemeinschaft-umweltfreundlicher-teppichboden"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: EMICODE",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/qualitaetssicherung/emicode-965503"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten der Teppichboeden im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-09",
+    "grund": "Empfehlungen von Behoerden und Siegelkriterien aendern sich"
+  },
+  "expert_input": [],
+  "excerpt": "Kurzer Flor, geprüfte Siegel, regelmäßiges Saugen mit Feinstaubfilter: was bei Teppichboden und Allergie gilt und wo der Arzt gefragt ist.",
+  "seo": {
+    "title": "Teppichboden für Allergiker: Flor, Siegel, Pflege",
+    "description": "Teppichboden bei Allergie: Was das Umweltbundesamt rät, warum kurzer Flor besser ist, was GUT, Blauer Engel und EMICODE bedeuten und wie Sie richtig saugen."
+  },
+  "metafields": {
+    "kurzantwort": "Das Umweltbundesamt rät bei Hausstauballergie, Teppichboden möglichst durch glatte Beläge zu ersetzen. Wer ihn dennoch möchte, wählt kurzen, dichten Flor, achtet auf Siegel wie GUT oder Blauer Engel und saugt mehrmals pro Woche mit Feinstaubfilter. Ob das für Sie passt, klärt Ihr Arzt.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "teppichboden-kurzflor",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

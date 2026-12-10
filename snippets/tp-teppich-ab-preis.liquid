@@ -55,6 +55,10 @@
     assign tp_ab_laenge_cm = 90
     assign tp_ab_inkl_fertig = 'Zuschnitt und Pauschale'
   endif
+  # Vorlage einfassung berechnet keine Pauschale (siehe unten) - dann auch nicht nennen
+  if product.template_suffix == 'einfassung'
+    assign tp_ab_inkl_fertig = tp_ab_inkl_fertig | remove: ' und Pauschale'
+  endif
   # Guenstigste KAUFBARE Farbe: verfuegbar, bepreist und fuers Einfassen freigegeben -
   # dieselbe Auswahl wie im Konfigurator. product.price_min zaehlte auch gesperrte Farben
   # mit und konnte einen Preis bewerben, den niemand kaufen kann (Codex-Review 2026-09-20).
@@ -128,7 +132,8 @@
       endif
     endif
     assign tp_ab_pauschale_cent = 0
-    if tp_ab_art == 'fertig'
+    # Pauschale nur, wo der Konfigurator sie berechnet: Vorlage einfassung hat kein pauschale_produkt (Premium-Teppiche, Issue 2929)
+    if tp_ab_art == 'fertig' and product.template_suffix != 'einfassung'
       assign tp_ab_pauschale_v = all_products['wunschmass-pauschale'].selected_or_first_available_variant
       if tp_ab_pauschale_v.available and tp_ab_pauschale_v.price > 0
         assign tp_ab_pauschale_cent = tp_ab_pauschale_v.price
@@ -152,6 +157,68 @@
       assign tp_ab_material_cent = tp_ab_menge | times: tp_ab_einheit_cent
     endif
     assign tp_ab_cent = tp_ab_material_cent | plus: tp_ab_kante_cent | plus: tp_ab_pauschale_cent
+
+    # Zentrale Aktion (snippets/tp-aktion-laufend, Inhaber 2026-12-04): der Preis steht
+    # schon nach Abzug da, der volle Preis wird zum Streichpreis. Gerechnet wie Shopify
+    # im Warenkorb (assets/tp-masstepich-rechnung.js, aktionAbzugCent): Abzug je Einheit
+    # auf den Cent abgerundet, mit dem Abrechnungssatz.
+    # Material: nur wenn der Teppich in der Aktion liegt, nicht bei eigenem Vergleichspreis
+    # (kein Doppelrabatt). Servicezeilen (Kettelservice, Pauschale): der Rabatt trifft sie
+    # unabhaengig davon, ob der Teppich in der Aktion liegt und auch bei eigenem Streichpreis;
+    # Satz = Maximum aus zentralem Servicesatz und Satz der Teppich-Aktion
+    # (snippets/tp-aktion-service-satz, wie Konfigurator und Masslistenrechner).
+    assign tp_ab_abzug_einheit = 0
+    assign tp_ab_zentral_cent = 0
+    assign tp_ab_service_cent = 0
+    # Eigener Streichpreis nur, wenn er auch gezeigt wird (snippets/tp-rabatt-sichtbar) -
+    # ein stehen gebliebener Vergleichspreis (UVP) sperrt den Aktionsabzug nicht; so
+    # rechnet auch der Konfigurator (compare_at_price nur bei sichtbarer Aktion).
+    assign tp_ab_eigen = false
+    if tp_ab_alt_einheit_cent > tp_ab_einheit_cent
+      capture tp_ab_eigen_raw
+        render 'tp-rabatt-sichtbar', product: product
+      endcapture
+      assign tp_ab_eigen_raw = tp_ab_eigen_raw | strip
+      if tp_ab_eigen_raw == 'ja'
+        assign tp_ab_eigen = true
+      endif
+    endif
+    assign tp_ab_hat_service = false
+    if tp_ab_kante_cent > 0 or tp_ab_pauschale_cent > 0
+      assign tp_ab_hat_service = true
+    endif
+    if tp_ab_eigen == false or tp_ab_hat_service
+      capture tp_ab_zentral
+        render 'tp-aktion-laufend', product: product
+      endcapture
+      assign tp_ab_zentral = tp_ab_zentral | strip
+      assign tp_ab_zentral_teile = tp_ab_zentral | split: '|'
+      assign tp_ab_promille = tp_ab_zentral_teile[2] | plus: 0
+      if tp_ab_eigen == false and tp_ab_promille > 0 and tp_ab_promille < 1000
+        assign tp_ab_abzug_einheit = tp_ab_einheit_cent | times: tp_ab_promille | divided_by: 1000
+        # Kostet der Rollenzuschnitt eine Einheit (Zuschnitt-Bundle mit Preis), steht sie
+        # in der Zuschnittzeile ausserhalb der Aktion - eine Einheit weniger rabattiert.
+        assign tp_ab_menge_rabatt = tp_ab_menge
+        if product.metafields.custom.zuschnitt_von_rolle.value.variants.first.price > 0
+          assign tp_ab_menge_rabatt = tp_ab_menge | minus: 1
+        endif
+        assign tp_ab_zentral_cent = tp_ab_menge_rabatt | times: tp_ab_abzug_einheit
+      endif
+      if tp_ab_hat_service
+        capture tp_ab_service_satz
+          render 'tp-aktion-service-satz', zentral: tp_ab_zentral
+        endcapture
+        assign tp_ab_service_satz = tp_ab_service_satz | strip | plus: 0
+        if tp_ab_service_satz > 0
+          if tp_ab_kante_cent > 0
+            assign tp_ab_abzug_kante = tp_ab_kettel_v.price | times: tp_ab_service_satz | divided_by: 1000 | times: tp_ab_kante_einheiten
+            assign tp_ab_service_cent = tp_ab_service_cent | plus: tp_ab_abzug_kante
+          endif
+          assign tp_ab_abzug_pauschale = tp_ab_pauschale_cent | times: tp_ab_service_satz | divided_by: 1000
+          assign tp_ab_service_cent = tp_ab_service_cent | plus: tp_ab_abzug_pauschale
+        endif
+      endif
+    endif
 
     # Streichpreis (S-30): derselbe Teppich zum alten Variantenpreis, dieselbe Formel - die
     # Kettelung ist nicht rabattiert und steckt in beiden Summen. Nur bei aktiver Aktion
@@ -177,6 +244,14 @@
           endif
         endif
       endif
+    endif
+    assign tp_ab_abzug_gesamt = tp_ab_zentral_cent | plus: tp_ab_service_cent
+    if tp_ab_eigen == false and tp_ab_abzug_gesamt > 0
+      assign tp_ab_alt_cent = tp_ab_cent
+      assign tp_ab_cent = tp_ab_cent | minus: tp_ab_abzug_gesamt
+    elsif tp_ab_service_cent > 0
+      # Eigener sichtbarer Streichpreis bleibt stehen; nur die Servicezeilen sinken.
+      assign tp_ab_cent = tp_ab_cent | minus: tp_ab_service_cent
     endif
   endif
 -%}
@@ -238,6 +313,11 @@
         assign tp_ab_m2_alt_cent = tp_ab_alt_einheit_cent | times: 100
       endif
     endif
+    # Zentrale Aktion: Preis je m2 nach Abzug, der volle Preis als Streichpreis.
+    if tp_ab_abzug_einheit > 0
+      assign tp_ab_m2_alt_cent = tp_ab_m2_cent
+      assign tp_ab_m2_cent = tp_ab_einheit_cent | minus: tp_ab_abzug_einheit | times: 100
+    endif
     case tp_ab_art
       when 'ketteln'
         assign tp_ab_kante_wort = 'Kettelung'
@@ -264,7 +344,7 @@
         <s class="tp-ab-preis__alt"><span class="visually-hidden">statt </span>{{ tp_ab_m2_alt_cent | money_without_currency | remove: ',00' }}&nbsp;€/m²</s>
       {%- endif -%}
     </span>
-    <span class="tp-ab-preis__grund">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}{% if kopf %} · Endpreis nach Ihrem Maß im Konfigurator{% endif %}</span>
+    <span class="tp-ab-preis__grund"><span class="tp-ab-preis__inkl">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}</span>{% if kopf %} · Endpreis nach Ihrem Maß im Konfigurator{% endif %}</span>
     {{- tp_ab_lieferzeit_zeile -}}
   </span>
 {%- elsif tp_ab_belegt and tp_ab_cent > 0 -%}
@@ -283,7 +363,7 @@
         <s class="tp-ab-preis__alt" data-tp-ab-alt-cent="{{ tp_ab_alt_cent }}"><span class="visually-hidden">statt </span>{{ tp_ab_alt_cent | money_without_trailing_zeros }}</s>
       {%- endif -%}
     </span>
-    <span class="tp-ab-preis__grund">z.&nbsp;B. {{ tp_ab_breite_cm }}&nbsp;×&nbsp;{{ tp_ab_laenge_cm }}&nbsp;cm, inkl. {% if tp_ab_art == 'ketteln' %}Kettelung{% elsif tp_ab_art == 'fertig' %}{{ tp_ab_inkl_fertig }}{% elsif tp_ab_raummass %}Zuschnitt, ohne Kettelung{% else %}Einfassung{% endif %}</span>
+    <span class="tp-ab-preis__grund">z.&nbsp;B. {{ tp_ab_breite_cm }}&nbsp;×&nbsp;{{ tp_ab_laenge_cm }}&nbsp;cm, <span class="tp-ab-preis__inkl">inkl. {% if tp_ab_art == 'ketteln' %}Kettelung{% elsif tp_ab_art == 'fertig' %}{{ tp_ab_inkl_fertig }}{% elsif tp_ab_raummass %}Zuschnitt, ohne Kettelung{% else %}Einfassung{% endif %}</span></span>
     {{- tp_ab_lieferzeit_zeile -}}
   </span>
 {%- else -%}

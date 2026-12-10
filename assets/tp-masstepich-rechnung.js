@@ -339,6 +339,24 @@
     };
   }
 
+  // Abzug einer zentral gesteuerten Aktion in Cent - so, wie Shopify den
+  // automatischen Rabatt im Warenkorb rechnet: je Einheit der Zeile auf den Cent
+  // abgerundet (0,88 EUR x 19,1 % = 16,8 -> 16 Cent je 0,01 m2). Die Menge ist die
+  // der Rechnung zum vollen Preis (Mindestpreis schon enthalten). Servicezeilen
+  // (Kettelservice je 0,01 lfm, Pauschale je Teppich) nur, wenn der Rabatt sie
+  // trifft; der Formzuschlag (1 Cent je Einheit) bekommt nie einen Abzug.
+  // o: { menge, preisCent, kanteEinheiten, kettelCent, pauschaleCent, promille, service }
+  function aktionAbzugCent(o) {
+    var p = Number(o && o.promille) || 0;
+    if (!(p > 0) || p >= 1000) return 0;
+    function je(cent) { return Math.floor(((Number(cent) || 0) * p) / 1000 + 1e-9); }
+    var abzug = (Number(o.menge) || 0) * je(o.preisCent);
+    if (o.service === true) {
+      abzug += (Number(o.kanteEinheiten) || 0) * je(o.kettelCent) + je(o.pauschaleCent);
+    }
+    return abzug;
+  }
+
   // Nur der Endpreis; null, wenn die Form wegen ungueltiger Zuschlagsregel
   // nicht kaufbar ist.
   function summeCent(o) {
@@ -383,6 +401,7 @@
   root.TPMass = {
     summeCent: summeCent,
     rechnung: rechnung,
+    aktionAbzugCent: aktionAbzugCent,
     zuschlagGruppe: zuschlagGruppe,
     zuschlagRegel: zuschlagRegel,
     zuschlagKaufbar: zuschlagKaufbar,

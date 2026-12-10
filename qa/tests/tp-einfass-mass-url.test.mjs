@@ -172,7 +172,7 @@ test('Alte unlesbare Masse, Laengenware und andere Produkte behalten ihren bishe
 });
 
 test('Die bestehende Gueltigkeitspruefung entscheidet weiterhin ueber URL und Massmeldung', () => {
-  assert.match(source, /massMelden\(gueltig \? \{ f: f, w: b\.wert, l: l\.wert \} : null\)/);
+  assert.match(source, /massMelden\(gueltig && !vorbelegt \? \{ f: f, w: b\.wert, l: l\.wert \} : null\)/);
   assert.match(source, /function massMelden\(mass\) \{\s*massUrlAktualisieren\(mass\)/);
   assert.match(source, /massAusUrl\(\);\s*raeumeAufbauen\(\);/);
   assert.match(read('blocks/tp-einfass-konfigurator.liquid'), /"produkt_url": \{\{ product\.url \| json \}\}/);

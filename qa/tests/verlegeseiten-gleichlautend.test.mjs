@@ -17,7 +17,6 @@ const SEITEN = {
   verlegeservice: false,
   wohnungsunternehmen: true,
   'boden-malerarbeiten': true,
-  'maler-oranienburg': true,
 };
 
 test('Jede Verlegeseite zeigt den Baustein Termine und Angebot, Malerarbeiten nur wo vorgesehen', () => {

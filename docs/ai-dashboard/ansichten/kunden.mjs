@@ -7,6 +7,7 @@ import { state } from '../kern/zustand.mjs';
 import { emptyState } from '../bausteine/karten.mjs';
 import { kunden } from './kunden/gemeinsam.mjs';
 import { ensureKundenRueckrufe, openRueckrufDialog, viewKundenRueckrufe } from './kunden/rueckrufe.mjs';
+import { terminKarteKlick } from './kunden/terminkarte.mjs';
 import { ensureMusterAnrufe, musterAnrufeKlick, musterAnrufeOffen, viewMusterAnrufe } from './kunden/muster-anrufe.mjs';
 import { viewKundenSuche, viewKundenDetail } from './kunden/akte.mjs';
 import { viewKundenBestellungen, ensureKundenBestellungen } from './kunden/bestellungen.mjs';
@@ -50,7 +51,7 @@ export function viewKunden() {
   ensureMusterAnrufe();
   ensureLexwareAngebote();
   const titel = tab === 'anrufe' ? 'Kunden nach Produkt fragen' : tab === 'musterwirkung' ? 'Musterwirkung' : tab === 'muster' ? 'Packstation' : tab === 'bestellungen' ? 'Bestellungen' : 'Kunden';
-  const beschreibung = tab === 'anrufe' ? 'Hier fragst du nach, wie die Muster angekommen sind, und hältst fest, warum gekauft wird oder nicht. Oben steht, was die automatischen Nachfrage-Mails gerade tun.' : tab === 'musterwirkung' ? 'Hier vergleichst du Musteraufwand und beobachtete Warenkäufe – mit klarer Datenabdeckung.' : tab === 'muster' ? 'Hier findest du packbereite Umschläge, fehlende Muster und den gemeinsamen Packstand.' : tab === 'bestellungen' ? 'Hier bearbeitest du Kundenbestellungen und siehst den nächsten Schritt.' : 'Hier findest du Kunden am Telefon schnell, ihre Bestellungen und wer zurückgerufen werden möchte.';
+  const beschreibung = tab === 'anrufe' ? 'Hier fragst du nach, wie die Muster angekommen sind, und hältst fest, warum gekauft wird oder nicht. Oben stehen die Kunden für heute; die automatischen Nachfrage-Mails ganz unten.' : tab === 'musterwirkung' ? 'Hier vergleichst du Musteraufwand und beobachtete Warenkäufe – mit klarer Datenabdeckung.' : tab === 'muster' ? 'Hier findest du packbereite Umschläge, fehlende Muster und den gemeinsamen Packstand.' : tab === 'bestellungen' ? 'Hier bearbeitest du Kundenbestellungen und siehst den nächsten Schritt.' : 'Hier findest du Kunden am Telefon schnell, ihre Bestellungen und wer zurückgerufen werden möchte.';
   const head = `<div class="page-head"><div><h1>${titel}</h1><p class="sub">${beschreibung}</p></div></div>
     <div class="tabs no-print" role="tablist">
       <button type="button" class="tab" role="tab" aria-selected="${tab === 'zutun'}" data-param="tab" data-value="">Zu tun${f_badge()}</button>
@@ -128,6 +129,7 @@ export function kundenKlickAkte(e) {
   if (musterPackenKlick(e)) return true;
   if (musterAnrufeKlick(e)) return true;
   if (lexwareKlick(e)) return true;
+  if (terminKarteKlick(e)) return true;
   const rueckrufBtn = e.target.closest('[data-rueckruf-open]');
   if (rueckrufBtn) { e.preventDefault(); openRueckrufDialog(rueckrufBtn.dataset.rueckrufOpen, rueckrufBtn.dataset.rueckrufStatus); return true; }
   return false;

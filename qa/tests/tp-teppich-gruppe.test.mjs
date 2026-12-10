@@ -86,7 +86,9 @@ test('Sonderposten stehen als erste Reihe, unabhaengig von der Gruppe', () => {
   const j = JSON.parse(readFileSync(path.join(root, 'templates/collection.teppiche.json'), 'utf8').replace(/^\s*\/\*[\s\S]*?\*\//, ''));
   const reihe = j.sections.tp_gruppe_sonderposten;
   assert.equal(reihe.settings.teppich_gruppe, 'sonderposten');
-  assert.equal(j.order.indexOf('tp_teppiche_gruppen') + 1, j.order.indexOf('tp_gruppe_sonderposten'));
+  // Seit 2026-12-06 steht die Filterleiste (main) zwischen Wegweiser und erster Reihe.
+  const nachWegweiser = j.order.slice(j.order.indexOf('tp_teppiche_gruppen') + 1).filter((k) => k !== 'main');
+  assert.equal(nachWegweiser[0], 'tp_gruppe_sonderposten');
   assert.deepEqual(reihe.blocks, j.sections.tp_gruppe_flauschig.blocks);
   const liquid = readFileSync(path.join(root, 'sections/tp-zubehoer-produkte.liquid'), 'utf8');
   assert.match(liquid, /item\.tags contains 'sonderposten'/);

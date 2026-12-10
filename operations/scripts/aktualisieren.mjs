@@ -63,6 +63,43 @@ const EIGENES_SKRIPT = {
   kennzahlen: 'npm run kennzahlen:export -- --input <datei>',
 };
 
+/**
+ * JSON atomar schreiben (tmp + rename): bricht ein Lauf ab oder ist die Platte voll, bleibt der alte
+ * Stand stehen statt einer halben Datei. orders.json traegt das Bestellarchiv ueber 90 Tage (mitArchiv),
+ * das sonst beim naechsten Lauf still verloren waere; das Control Center liest nie eine halbe Datei.
+ */
+function schreibeJson(ziel, daten) {
+  fs.mkdirSync(path.dirname(ziel), { recursive: true });
+  const tmp = `${ziel}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(daten, null, 2));
+    fs.renameSync(tmp, ziel);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+/**
+ * Bisheriger Stand fuer das Bestellarchiv. Fehlt die Datei: leer. Ist sie unlesbar, liegt sie danach als
+ * orders.unlesbar-<Zeit>.json daneben: die Bestellungen vor dem 90-Tage-Fenster stehen nur dort und
+ * waeren mit dem naechsten Schreiben still weg.
+ */
+function bisherigeBestellungen(ziel, jetzt = new Date()) {
+  let roh;
+  try { roh = fs.readFileSync(ziel, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return { orders: [] };
+    throw e;
+  }
+  try {
+    const orders = JSON.parse(roh)?.orders;
+    if (Array.isArray(orders)) return { orders };
+  } catch { /* unten beiseitelegen */ }
+  const kopie = `orders.unlesbar-${jetzt.toISOString().replace(/[:.]/g, '-')}.json`;
+  fs.copyFileSync(ziel, path.join(path.dirname(ziel), kopie));
+  return { orders: [], unlesbar: kopie };
+}
+
 export function argumente(argv) {
   const a = { nur: null, privatDir: null, eingaben: {}, hilfe: false };
   for (let i = 0; i < argv.length; i++) {
@@ -140,7 +177,7 @@ async function teilLexikon(dir) {
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   // Geloeschte Farben und Produkte bleiben auffindbar (lexikon-verlauf.mjs).
   const modell = mitVerlauf(aufbereiten(daten, { lieferantSuchen: ladeLieferantSuchen() }), ziel);
-  fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
+  schreibeJson(ziel, modell);
   return { anzahl: modell.anzahl };
 }
 
@@ -163,7 +200,7 @@ async function teilKennzahlen(dir) {
   const schnapp = schnappschuss(daten);
   const ziel = path.join(dir, 'kennzahlen', 'shop-snapshot.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, JSON.stringify(schnapp, null, 2));
+  schreibeJson(ziel, schnapp);
   return { anzahl: daten.orders.length };
 }
 
@@ -228,7 +265,7 @@ function inGruppen(liste, groesse) {
 
 async function teilBestellungen(dir) {
   const { erzeugeProxy } = await import('../sync/zugang.mjs');
-  const { fetchOrdersRelevant, wartenBeiThrottle } = await import('../sync/orders.mjs');
+  const { fetchOrdersRelevant, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
   const { proxy, art } = await erzeugeProxy();
   if (art === 'sammeln') throw new Error(KEIN_ZUGANG);
 
@@ -237,8 +274,13 @@ async function teilBestellungen(dir) {
   // siehe baueRelevantQuery in sync/orders.mjs. Vollstaendig paginiert, kein
   // festes Limit mehr (vorher: letzte 50 Bestellungen, seit 2026-09 zu wenig
   // fuer den taeglichen Betrieb).
-  const { orders, seiten, gesammelt, agreements } = await fetchOrdersRelevant(proxy);
+  const fensterAb = new Date(Date.now() - STANDARD_TAGE_FENSTER * 24 * 60 * 60 * 1000).toISOString();
+  const { orders: frisch, seiten, gesammelt, agreements } = await fetchOrdersRelevant(proxy);
   if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Bestellungen konnten nicht geladen werden');
+  // Archiv: aeltere, abgeschlossene Bestellungen aus dem bisherigen Stand behalten (mitArchiv).
+  const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const { orders: bisher, unlesbar } = bisherigeBestellungen(ziel);
+  const { orders, archiviert } = mitArchiv(frisch, bisher, fensterAb);
 
   // Quellvarianten der Muster ohne festes Limit: die Admin API nimmt bis zu
   // 250 IDs je nodes()-Aufruf, bei mehr wird in Gruppen nachgeladen.
@@ -262,10 +304,9 @@ async function teilBestellungen(dir) {
       .filter(l => l.id && l.kuerzel);
   } catch { /* Rueckfall: feste Liste */ }
 
-  const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   const exportiertAm = new Date().toISOString();
-  fs.writeFileSync(ziel, JSON.stringify({ exportiertAm, orders, quellvarianten, lieferanten }, null, 2));
+  schreibeJson(ziel, { exportiertAm, orders, quellvarianten, lieferanten });
 
   // Erfuellungen/Rueckerstattungen stecken schon in denselben Bestelldaten
   // (fulfillments/refunds in ORDERS_QUERY) - kein zweiter Abruf noetig.
@@ -273,11 +314,11 @@ async function teilBestellungen(dir) {
   const erfuellung = erfuellungAufbereiten({ orders });
   const erfuellungZiel = path.join(dir, 'erfuellung', 'erfuellung.json');
   fs.mkdirSync(path.dirname(erfuellungZiel), { recursive: true });
-  fs.writeFileSync(erfuellungZiel, JSON.stringify(erfuellung, null, 2));
+  schreibeJson(erfuellungZiel, erfuellung);
 
   return {
     anzahl: orders.length,
-    hinweis: `${seiten} Seite(n) · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}`,
+    hinweis: `${seiten} Seite(n) · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}${unlesbar ? ` · orders.json war unlesbar, alter Stand samt Archiv liegt in ${unlesbar}` : ''}`,
   };
 }
 
@@ -298,7 +339,7 @@ async function teilKunden(dir, eingabe = null) {
   const modell = aufbereiten(daten);
   const ziel = path.join(dir, 'kunden', 'kunden.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
+  schreibeJson(ziel, modell);
   return { anzahl: modell.anzahl, hinweis };
 }
 
@@ -319,7 +360,7 @@ async function teilAngebote(dir, eingabe = null) {
   const modell = aufbereiten(daten);
   const ziel = path.join(dir, 'angebote', 'angebote.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
+  schreibeJson(ziel, modell);
   return { anzahl: modell.anzahl, hinweis: `${quelle} · ${modell.offen} offen` };
 }
 
@@ -340,7 +381,7 @@ async function teilWarenkoerbe(dir, eingabe = null) {
   const modell = aufbereiten(daten);
   const ziel = path.join(dir, 'warenkoerbe', 'warenkoerbe.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
+  schreibeJson(ziel, modell);
   return { anzahl: modell.anzahl, hinweis: `${quelle} · ${modell.offenWert} € offener Wert` };
 }
 
@@ -359,7 +400,7 @@ async function teilBestand(dir, eingabe = null) {
   const modell = aufbereiten(daten);
   const ziel = path.join(dir, 'bestand', 'bestand.json');
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
-  fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
+  schreibeJson(ziel, modell);
   const lage = modell.gefuehrt ? `${modell.standorte.length} Standort(e)` : modell.hinweis;
   return { anzahl: modell.anzahl, hinweis: eingabe ? `${ausDatei(eingabe)} · ${lage}` : lage };
 }
@@ -441,7 +482,7 @@ export async function aktualisiere({ nur = null, dir = privatDir(), teilFn = TEI
   }
   const status = { aktualisiertAm: new Date().toISOString(), teile: teileStatus };
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(statusDatei, JSON.stringify(status, null, 2));
+  schreibeJson(statusDatei, status);
   return { statusDatei, status, ergebnisse };
 }
 

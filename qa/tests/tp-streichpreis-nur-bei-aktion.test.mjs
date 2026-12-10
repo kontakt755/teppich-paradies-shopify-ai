@@ -182,7 +182,7 @@ test('Restrollen: UVP-Kopfzeile mit Abstand, im Rechner nur bei Meterware', () =
   const block = readFileSync(new URL('../../blocks/price_custom.liquid', import.meta.url), 'utf8');
   assert.match(block, /tp_pc_aktion == 'uvp' and tp_pc_zentral == 0 and product_resource\.tags contains 'sonderposten'/);
   assert.match(block, /data-tp-uvp-kopf data-variante="\{\{ selected_variant\.id \}\}"/);
-  const rechner = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
+  const rechner = (readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8'));
   assert.match(rechner, /uvp\.hidden = String\(v\.id\) !== uvp\.dataset\.variante/);
   const zeile = readFileSync(new URL('../../snippets/tp-uvp-zeile.liquid', import.meta.url), 'utf8');
   // Rote Pille, aber immer mit Bezug auf die UVP (Inhaber 2026-11-06)
@@ -199,6 +199,28 @@ test('Restrollen: Karte zeigt "-x % ggü. UVP" im Bild und heisst "Restrolle"', 
   // Auf Karten nicht doppelt: price.liquid nennt den Abstand nur auf der Produktseite
   const preis = readFileSync(path.join(root, 'snippets/price.liquid'), 'utf8');
   assert.match(preis, /contains 'sonderposten' and product\.handle == product_resource\.handle/);
+});
+
+test('Restrollen: Ersparnis in Euro gegenueber der UVP auf Karte, Produktseite und im Rechner', async () => {
+  const zeile = (params) => engine.parseAndRender(`{% render 'tp-uvp-zeile', ${params} %}`);
+  const karte = await zeile("betrag: '49,95', einheit: '€/m²', ersparnis: '20,00', karte: true");
+  assert.match(karte, /statt UVP/);
+  assert.match(karte, /Sie sparen <strong>20,00&nbsp;€\/m²<\/strong>/);
+  const seite = await zeile("betrag: '59,95', einheit: '€/m²', prozent: 41, ersparnis: '25,00'");
+  assert.match(seite, />UVP<\/span>/);
+  assert.match(seite, /ggü\. UVP/);
+  assert.match(seite, /Sie sparen <strong>25,00&nbsp;€\/m²<\/strong>/);
+  assert.doesNotMatch(await zeile("betrag: '59,95', einheit: '€/m²'"), /Sie sparen/, 'ohne Restrolle keine Ersparnis');
+  assert.doesNotMatch(karte + seite, /Rabatt|reduziert|Aktion/);
+
+  const lesen = (datei) => readFileSync(path.join(root, datei), 'utf8');
+  assert.match(lesen('snippets/price.liquid'), /ersparnis: tp_pr_uvp_ersparnis, karte: is_product_card/);
+  assert.match(lesen('blocks/price_custom.liquid'), /ersparnis: tp_pc_uvp_ersparnis/);
+  const rechner = (lesen('blocks/tp-rollware-rechner.liquid') + '\n' + lesen('assets/tp-rollware-rechner.js'));
+  assert.match(rechner, /data-uvp-ersparnis hidden/);
+  assert.match(rechner, /uvpZeigen = !raum && !target\.rest_raum/, 'bei Raummass blendet sich die Ersparnis aus');
+  assert.match(rechner, /sparen Sie ' \+ fmt\(uvpSpar\) \+ '\\u00a0€ gegenüber UVP/);
+  assert.match(rechner, /"uvp_cent": \{\{ variant\.compare_at_price[^\n]*times: tp_rc_uvp_spar/);
 });
 
 test('Restrollen: Band auf der Startseite, Restmenge auf Karten, Herstellerhinweis', () => {

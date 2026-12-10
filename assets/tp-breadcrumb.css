@@ -62,6 +62,15 @@
   padding: 0 40px;
 }
 
+/* Ab 1100 px im Raster von Kopf, Menue und Startseite (Container minus Rand,
+   x=124 bei 1440 px). Das Kollektionsraster selbst richtet Paket 4 aus. */
+@media screen and (min-width: 1100px) {
+  .tp-bc--raster {
+    max-width: var(--tp-container, 1240px);
+    padding: 0 var(--tp-pad, 24px);
+  }
+}
+
 /* Am Handy einzeilig: ein Umbruch liess die letzte Stufe mit verwaistem Trenner in
    eine zweite Zeile rutschen. Die Eltern-Stufen bleiben ganz, die aktuelle Seite wird
    bei Platzmangel mit Auslassungspunkten gekuerzt (der volle Titel steht als H1 darunter). */
@@ -88,8 +97,13 @@
     overflow: hidden;
   }
 
+  /* display: block nimmt dem Link die senkrechte Zentrierung des inline-flex:
+     der Text stand oben in der 44-px-Flaeche, Trenner und aktuelle Seite mittig.
+     Die Zeilenhoehe traegt die Klickflaeche und zentriert zugleich. */
   .tp-bc__stufe:not(.tp-bc__stufe--aktuell) > .tp-bc__link {
     display: block;
+    min-height: 0;
+    line-height: 44px;
     overflow: hidden;
     text-overflow: ellipsis;
   }

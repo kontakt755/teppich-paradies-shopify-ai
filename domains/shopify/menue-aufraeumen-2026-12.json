@@ -1,0 +1,19 @@
+{
+  "_zweck": "Menue aufraeumen (Audit 2026-12-06, Benutzer im Chat: \"Aufraeumen\"): Unterpunkte von Bodenleisten entfernen - \"Alle Bodenleisten\" zeigt auf dieselbe Kollektion wie die Karte, \"Kleber & Fixierung\" steht als eigene Karte daneben. Alle anderen Punkte bleiben. Anwenden mit scripts/menue-umbau.mjs --plan <diese Datei>.",
+  "menu": "gid://shopify/Menu/268032508238",
+  "oben": [
+    {"id":"gid://shopify/MenuItem/730052297038","_titel":"Teppichboden"},
+    {"id":"gid://shopify/MenuItem/871684145486","_titel":"Teppiche"},
+    {"id":"gid://shopify/MenuItem/734281072974","_titel":"Verlegung & Service"},
+    {"id":"gid://shopify/MenuItem/871137182030","_titel":"Teppichfliesen"},
+    {"id":"gid://shopify/MenuItem/859123319118","_titel":"Vinylboden"},
+    {"id":"gid://shopify/MenuItem/890032816462","_titel":"Laminat & Parkett"},
+    {"id":"gid://shopify/MenuItem/890032849230","_titel":"Linoleum & Kautschuk"},
+    {"id":"gid://shopify/MenuItem/868583539022","_titel":"Zubehör & Leisten"},
+    {"id":"gid://shopify/MenuItem/887189668174","_titel":"Angebote & Reste"}
+  ],
+  "entfernen": [
+    {"id":"gid://shopify/MenuItem/859123122510","_titel":"Bodenleisten > Alle Bodenleisten"},
+    {"id":"gid://shopify/MenuItem/859123286350","_titel":"Bodenleisten > Kleber & Fixierung"}
+  ]
+}

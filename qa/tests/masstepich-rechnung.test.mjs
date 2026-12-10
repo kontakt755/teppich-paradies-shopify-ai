@@ -205,3 +205,16 @@ test('Gerichtete Restrolle: feste Quer-/Längsmaße und breitenabhängiges m²-R
   assert.notDeepEqual(M.pruefeMasse({ form: 'rechteck', w: 500, l: 300, maxW: 400, maxL: 1000, richtung: 'laengs' }), []);
   assert.notDeepEqual(M.pruefeMasse({ form: 'rund', w: 200, maxW: 400, maxL: 150, richtung: 'laengs' }), []);
 });
+
+// Zentrale Aktion: Abzug wie Shopify im Warenkorb - je Einheit auf den Cent abgerundet.
+test('Aktionsabzug: je Einheit abgerundet, Service nur wenn der Rabatt ihn trifft', () => {
+  // Gemessen am Live-Warenkorb 03.12.2026: 368 x 0,88 EUR bei 19,1 % = 58,88 EUR Abzug.
+  assert.equal(M.aktionAbzugCent({ menge: 368, preisCent: 88, promille: 191 }), 5888);
+  // 0,26 EUR x 15 % = 3,9 -> 3 Cent je Einheit (deshalb rechnet Shopify mit 19,1 %).
+  assert.equal(M.aktionAbzugCent({ menge: 600, preisCent: 26, promille: 150 }), 1800);
+  assert.equal(M.aktionAbzugCent({ menge: 600, preisCent: 26, promille: 191 }), 2400);
+  const o = { menge: 120, preisCent: 50, kanteEinheiten: 460, kettelCent: 19, pauschaleCent: 4900, promille: 191 };
+  assert.equal(M.aktionAbzugCent(o), 120 * 9);
+  assert.equal(M.aktionAbzugCent({ ...o, service: true }), 120 * 9 + 460 * 3 + 935);
+  for (const promille of [0, -5, 1000, undefined, 'x']) assert.equal(M.aktionAbzugCent({ ...o, promille }), 0);
+});

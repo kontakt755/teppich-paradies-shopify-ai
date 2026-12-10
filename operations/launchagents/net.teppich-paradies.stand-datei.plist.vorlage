@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.stand-datei</string>
+
+  <!-- Stand-Datei (operations/scripts/stand-datei.mjs, Inhaber 2026-12-03): erzeugt stuendlich ohne KI
+       STAND.md, den gemeinsamen Betriebsstand fuer alle KIs. Ziele: Gedaechtnis-Vault (nur Datei, der
+       vorhandene Sync committet sie) und Werkbank-Repository (bei Aenderung add, commit, pull mit Rebase,
+       push). Nur lesen aus $TP_PRIVAT_DIR; vor dem Schreiben prueft ein Schutz gegen E-Mail-Adressen,
+       IBAN, Telefonnummern, Betraege und Tokens. Zusammenfassung, keine Regelquelle.
+       Ziele aendern oder abschalten: TP_STAND_VAULT_DATEI und TP_STAND_WERKBANK_DATEI (aus = abgeschaltet).
+       Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-stand-datei -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/stand-datei.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+    <key>HOME</key><string>__HOME__</string>
+  </dict>
+  <!-- Stuendlich zur Minute 40; verpasste Zeiten im Ruhezustand holt launchd beim Aufwachen nach. -->
+  <key>StartCalendarInterval</key>
+  <dict><key>Minute</key><integer>40</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-stand-datei.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-stand-datei.log</string>
+</dict>
+</plist>

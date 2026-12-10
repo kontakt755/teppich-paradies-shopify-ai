@@ -26,6 +26,8 @@ export const EIGENSCHAFTEN_FELDER = Object.freeze([
   { key: 'zimmer', label: 'zimmer', displayField: 'zimmer' },
   { key: 'aufbau', label: 'aufbau', displayField: 'name' },
   { key: 'gesamtstarke', label: 'gesamtstaerke', displayField: 'name' },
+  // Gesamtgewicht (Klartext "1403 g/m²"): Packhilfe und GEL-Vorbereitung rechnen damit das Rollengewicht.
+  { key: 'gesamtgewicht', label: 'gesamtgewicht', displayField: 'value' },
   // Nutzschicht und Format: fuer die Muster-Etiketten (Paketware), Klartext-Metafelder.
   { key: 'nutzschicht', label: 'nutzschicht', displayField: 'value' },
   { key: 'format_cm', label: 'format', displayField: 'value' },
@@ -34,6 +36,10 @@ export const EIGENSCHAFTEN_FELDER = Object.freeze([
   { key: 'komfortklasse', label: 'komfortklasse', displayField: 'name' },
   { key: 'trittschallverbesserung', label: 'trittschallverbesserung', displayField: 'name' },
   { key: 'marke', label: 'marke', displayField: 'name' },
+  // Hoehenkategorie (Kurz-/Mittel-/Hochflor), Klartext-Metafeld; die eBay-Titel lesen sie.
+  { key: 'florklasse', label: 'florklasse', displayField: 'value' },
+  // Gesamtgewicht je m² (Text "1403 g/m²"), Quelle Lieferantenseite: Packhilfe und GEL-Vorbereitung lesen es.
+  { key: 'gesamtgewicht', label: 'gesamtgewicht', displayField: 'value' },
 ]);
 
 // einkauf.* Varianten-Metafelder -> Schluessel im Einkaufsblock der Variante.
@@ -357,6 +363,9 @@ function baueModell(exportDaten, opt, mitArchiv) {
         ...(Array.isArray(v.selectedOptions) ? { optionen: v.selectedOptions.map(o => ({ name: text(o.name), wert: text(o.value) })) } : {}),
         preis,
         waehrung: preis === null ? null : waehrung,
+        // Vergleichspreis der Variante (compareAtPrice); gilt nur als UVP, wenn das Produkt
+        // vergleichIstUvp traegt (preis.vergleich_ist_uvp). Fehlt er, fehlt der Schluessel.
+        ...(zahl(v.compareAtPrice) > 0 ? { vergleichspreis: zahl(v.compareAtPrice) } : {}),
         preisJeEinheit: preisJeEinheit(preis, customMap?.qm_pro_paket, einkauf.bestelleinheit, customMap?.preis_pro_001_qm),
         verfuegbar: typeof v.availableForSale === 'boolean' ? v.availableForSale : null,
         // Wunschmass (Zuschnitt nach Mass): SKU/Artikelnummer/Farbnummer sind
@@ -392,6 +401,8 @@ function baueModell(exportDaten, opt, mitArchiv) {
       // Lieferzeit laut Produktseite (service.lieferzeit), z. B. fuer die Muster-Nachfrage bei
       // Teppich nach Mass. Fehlt das Feld, fehlt der Schluessel - nie raten.
       ...(text(p.lieferzeit?.value) ? { lieferzeit: text(p.lieferzeit.value) } : {}),
+      // preis.vergleich_ist_uvp: Vergleichspreis ist die UVP des Herstellers (nie raten).
+      ...(jaWert(p.uvpFlag?.value) ? { vergleichIstUvp: true } : {}),
       bild: bildUrl(p),
       ...(bilderListe(p).length ? { bilder: bilderListe(p) } : {}),
       eigenschaften: eigenschaften(customMap),

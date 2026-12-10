@@ -707,3 +707,106 @@ test('Produktvorlagen: Treppenkante mit 3 m Mindestgesamtlaenge, Laeufer ohne', 
   assert.equal(einstellung('templates/product.treppenkante-nach-mass.json').min_gesamt_cm, 300);
   assert.equal(einstellung('templates/product.laeufer-nach-mass.json').min_gesamt_cm, undefined);
 });
+
+// Laeufer, Pauschale bei laufender zentraler Aktion (Benutzer 2026-12-05, nur Anzeige):
+// Der automatische Rabatt haengt im Warenkorb an jeder Zeile einzeln. Die Pauschale liegt
+// in der internen Service-Kollektion des Rabatts (Feld service_rabattiert am Metaobjekt
+// tp_aktion) und wird deshalb auch dann reduziert, wenn der Laeufer selbst nicht in der
+// Aktion ist; Laeufer und Einfassung bleiben voll. Massstab ist cart.js:
+// 90 cm x 320 cm, Baumwollband: 137,60 + 14,58 + 12,13 = 164,31 EUR (nicht 167,17).
+require('../../assets/tp-masstepich-rechnung.js');
+const TPM = globalThis.TPMass;
+const aktionFeld = (felder = {}) => ({
+  aktiv: val(true), start: val('2000-01-01'), ende: val('2999-12-14'), prozent: val(15),
+  kollektion: val({ id: 7001, handle: 'aktion' }), abrechnung_promille: val(191), service_rabattiert: val(true), ...felder,
+});
+const mitAktionen = (aktionen) => ({ globals: { shop: { metaobjects: { tp_aktion: { values: aktionen } } } } });
+const laeuferMitAktion = (aktionen) => engine.parseAndRender(blockOhneSchema, {
+  product: laeufer(),
+  block: { id: 'abc_1', shopify_attributes: '', settings: {
+    max_stueck: 20, messhilfe: '', preishinweis: 'Pauschale je Läufer.', modus: 'laeufer',
+    einfass_produkt: einfassProdukt(), pauschale_produkt: pauschaleProdukt(),
+  } },
+  settings: { tp_versand_frei_ab: 150 }, pages: {}, routes: { cart_url: '/cart' },
+}, mitAktionen(aktionen));
+
+test('Laeufer-Pauschale: Abzug je Stueck auf den Cent abgerundet, wie der Warenkorb', () => {
+  assert.equal(L.aktionAbzugJe(1499, 191), 286, '1499 x 19,1 % = 286,3 -> 286');
+  assert.equal(1499 - L.aktionAbzugJe(1499, 191), 1213);
+  assert.equal(L.aktionAbzugJe(1499, 0), 0);
+  assert.equal(L.aktionAbzugJe(1499, null), 0);
+  assert.equal(L.aktionAbzugJe(1499, 1000), 0, 'unbrauchbarer Satz: kein Abzug');
+  assert.equal(L.aktionAbzugJe(1499, -5), 0);
+  // dieselbe Formel wie der Rechenkern der Massteppiche
+  for (const [cent, promille] of [[1499, 191], [1499, 150], [1000, 191], [999, 333], [1, 191]]) {
+    assert.equal(L.aktionAbzugJe(cent, promille), TPM.aktionAbzugCent({ menge: 0, pauschaleCent: cent, promille, service: true }), `${cent}/${promille}`);
+  }
+});
+
+test('Laeufer-Pauschale: Summe wie cart.js, Laeufer und Einfassung bleiben voll', () => {
+  const basis = { laenge: '320', anzahl: '1', preisCent: 43, zusatzCent: 1458 + 1499, minCm: 50, maxCm: 2500, maxStueck: 20 };
+  const voll = L.rechnen(basis);
+  assert.equal(voll.summeCent, 16717, 'ohne Aktion wie bisher: 137,60 + 14,58 + 14,99');
+  assert.equal(voll.zusatzAbzugCent, 0);
+  const mit = L.rechnen({ ...basis, zusatzAbzugCent: L.aktionAbzugJe(1499, 191) });
+  assert.equal(mit.materialCent, 13760, 'Laeufer nicht reduziert');
+  assert.equal(mit.zusatzCent, 1458 + 1213);
+  assert.equal(mit.zusatzAbzugCent, 286);
+  assert.equal(mit.summeCent, 16431, 'cart.js: 164,31 EUR');
+  assert.equal(mit.altSummeCent, 0, 'kein Streichpreis am Gesamtpreis: der Laeufer ist nicht reduziert');
+  // mehrere Laeufer: je Stueck abgerundet mal Anzahl (2 x 286, nicht 2998 x 19,1 % = 572,6)
+  const zwei = L.rechnen({ ...basis, anzahl: '3', zusatzAbzugCent: L.aktionAbzugJe(1499, 191) });
+  assert.equal(zwei.zusatzAbzugCent, 3 * 286);
+  assert.equal(zwei.summeCent, 3 * (13760 + 1458 + 1213));
+  // ohne Einfassung
+  assert.equal(L.rechnen({ ...basis, zusatzCent: 1499, zusatzAbzugCent: 286 }).summeCent, 13760 + 1213);
+  // eigener Streichpreis am Laeufer: die alte Summe rechnet alles zum vollen Preis
+  const eigen = L.rechnen({ ...basis, vergleichCent: 50, zusatzAbzugCent: 286 });
+  assert.equal(eigen.altSummeCent, 50 * 320 + 1458 + 1499);
+  // ein Abzug ueber dem Zusatz wird nie negativ
+  assert.equal(L.rechnen({ ...basis, zusatzCent: 100, zusatzAbzugCent: 500 }).zusatzCent, 0);
+});
+
+test('Laeufer-Pauschale: Zeile mit dezentem Streichpreis nur bei Abzug, sonst wie bisher', () => {
+  assert.equal(L.pauschaleZeile(1, 1499, 0), 'Pauschale je Läufer: 1 × 14,99 € = 14,99 €');
+  assert.equal(L.pauschaleZeile(2, 1499, 0), 'Pauschale je Läufer: 2 × 14,99 € = 29,98 €');
+  assert.deepEqual(L.pauschaleZeile(1, 1499, 286), { vor: 'Pauschale je Läufer: 1 × ', alt: '14,99 €', nach: ' 12,13 € = 12,13 €' });
+  assert.deepEqual(L.pauschaleZeile(2, 1499, 286), { vor: 'Pauschale je Läufer: 2 × ', alt: '14,99 €', nach: ' 12,13 € = 24,26 €' });
+  // Text der Zeile fuer Vorleser und Tests: ohne Abzug unveraendert
+  assert.equal(L.zeilenText(['a', L.pauschaleZeile(1, 1499, 0)]), 'a\nPauschale je Läufer: 1 × 14,99 € = 14,99 €');
+  assert.equal(L.zeilenText(['a', L.pauschaleZeile(1, 1499, 286)]), 'a\nPauschale je Läufer: 1 × 14,99 € 12,13 € = 12,13 €');
+});
+
+test('Laeufer-Pauschale: Block gibt den Abrechnungssatz nur bei laufender Aktion mit Service-Rabatt aus', async () => {
+  const promille = async (aktionen) => daten(await laeuferMitAktion(aktionen)).pauschale_promille;
+  assert.equal(daten(await laeuferRendern(laeufer())).pauschale_promille, 0, 'ohne Metaobjekt');
+  assert.equal(await promille([]), 0, 'keine Aktion');
+  assert.equal(await promille([aktionFeld()]), 191, 'laufend, Service rabattiert: Abrechnungssatz');
+  // Der Laeufer liegt nicht in der Aktionskollektion (laeufer() hat keine collections) - der
+  // Abzug der Pauschale haengt nicht am Hauptprodukt.
+  assert.equal(await promille([aktionFeld({ service_rabattiert: val(null) })]), 0, 'Rabatt trifft keine Servicezeilen');
+  assert.equal(await promille([aktionFeld({ service_rabattiert: val(false) })]), 0);
+  assert.equal(await promille([aktionFeld({ aktiv: val(false) })]), 0, 'ausgeschaltet');
+  assert.equal(await promille([aktionFeld({ ende: val('2000-01-02') })]), 0, 'abgelaufen');
+  assert.equal(await promille([aktionFeld({ start: val('2999-01-01') })]), 0, 'noch nicht gestartet');
+  assert.equal(await promille([aktionFeld({ kollektion: val(null) })]), 0, 'ohne Kollektion zaehlt die Aktion nirgends');
+  assert.equal(await promille([aktionFeld({ abrechnung_promille: val(null) })]), 150, 'ohne Abrechnungssatz der beworbene Satz');
+  assert.equal(await promille([aktionFeld({ abrechnung_promille: val(1000) })]), 0, 'unbrauchbarer Satz');
+  assert.equal(await promille([aktionFeld({ abrechnung_promille: val(120), prozent: val(10) }), aktionFeld()]), 191, 'mehrere: der hoechste Satz, wie Shopify');
+  assert.equal(await promille([aktionFeld({ service_rabattiert: val(false), prozent: val(30), abrechnung_promille: val(300) }), aktionFeld()]), 191, 'nur Aktionen mit Service-Rabatt zaehlen');
+  // Die Warenkorbdaten der Pauschale bleiben unveraendert.
+  assert.deepEqual(daten(await laeuferMitAktion([aktionFeld()])).pauschale, { id: 901, price: 1499 });
+});
+
+test('Laeufer-Pauschale: Profile bekommen keinen Abrechnungssatz, die Bedienung rechnet mit dem Feld', async () => {
+  const profil = await engine.parseAndRender(blockOhneSchema, {
+    product: produkt(), block: { id: 'abc_1', settings: { max_stueck: 50, messhilfe: '', preishinweis: 'x' }, shopify_attributes: '' },
+    settings: { tp_versand_frei_ab: 150 }, pages: {}, routes: { cart_url: '/cart' },
+  }, mitAktionen([aktionFeld()]));
+  assert.equal(daten(profil).pauschale_promille, undefined);
+  const js = lies('assets/tp-laengen-zuschnitt.js');
+  assert.match(js, /aktionAbzugJe\(pauschale\.price, d\.pauschale_promille\)/);
+  assert.match(js, /zusatzAbzugCent: /);
+  // Warenkorbzeilen: die Pauschale geht unveraendert mit ihrer Variante in den Warenkorb.
+  assert.match(js, /zeilen\.push\(\{ id: a\.pauschale\.id, quantity: a\.erg\.anzahl,/);
+});

@@ -228,6 +228,20 @@ test('Packstation je Muster: im Haus ruhig, beim Lieferanten 7/14 Tage wie ueber
   assert.deepEqual(kurz(a({ gesperrt: { imShop: true }, fehlt: ['Farbe'] })), ['rot', 'kommtNicht', 'Kommt nicht']);
 });
 
+test('Packstation: Direktmuster ohne Versandmeldung ab dem 8. Tag gelb "beim Hersteller nachfragen" (Befund 07.12.2026)', () => {
+  const a = m => packMusterAmpel({ fehlt: [], stand: 'bestellt', direkt: true, weg: 'hersteller_kunde', ...m }, { jetzt: JETZT });
+  assert.equal(a({ bestelltAm: vor(7) }).stufe, null, '7 Tage: noch ruhig');
+  const g = a({ bestelltAm: vor(9) });
+  assert.deepEqual([g.stufe, g.grund, g.wort, g.tage], ['gelb', 'versandmeldung', 'Seit 9 Tagen ohne Versandmeldung', 9]);
+  assert.match(g.titel, /^Beim Hersteller nachfragen/);
+  assert.equal(a({ bestelltAm: vor(30), herstellerVersand: 'verschickt' }).stufe, null, 'Haken "Hersteller hat verschickt": ruhig');
+  assert.equal(a({ bestelltAm: vor(30), liefertermin: '2026-11-04' }).stufe, 'gelb', 'nie rot und nie "ueberfaellig" - bei uns kommt nichts an');
+  assert.equal(a({ bestelltAm: null }).stufe, null, 'ohne Bestelldatum keine Wartezeit');
+  // Im Kopf des Umschlags geht der Hinweis vor dem immer gelben "Direktversand pruefen".
+  const k = packUmschlagAmpel({ bereich: 'klaeren', direktversand: true, nurDirekt: true, hinweise: ['x'], adressFehlt: [], muster: [{ ampel: g }] });
+  assert.deepEqual([k.stufe, k.wort], ['gelb', 'Seit 9 Tagen ohne Versandmeldung']);
+});
+
 test('Packstation: nie bestellt wird rot wie das To-do "Muster bei … bestellen" auf Heute, auch ohne Musterautomatik', () => {
   assert.deepEqual(FRISTEN.bestellen, [3, 7], 'dieselbe Frist wie Heute');
   const rotAb = FRISTEN.bestellen[1];
@@ -286,4 +300,27 @@ test('Packstation Reiter: Zahl roter Umschlaege mit einem Wort', () => {
   assert.deepEqual(packRotZaehlung([k('nichtEingetragen'), k('versand')]), { n: 2, wort: 'nicht eingetragen' });
   assert.deepEqual(packRotZaehlung([k('kommtNicht'), k('ueberfaellig')]), { n: 2, wort: 'dringend' }, 'gemischt');
   assert.deepEqual(packRotZaehlung([k('nachhaken', 'gelb')]), { n: 0, wort: 'dringend' });
+});
+
+test('warteAmpel: Termin laut Auftragsbestaetigung haelt die Ampel ruhig, bis die Ware da sein sollte', () => {
+  const w = eintrag => warteAmpel(eintrag, { jetzt: JETZT });
+  const ab = (liefertermin, angaben = null, extra = {}) => ({ status: 'bestellt', bestelltAm: vor(20), belegvermerke: { ab: { belegId: 'b1', datum: vor(18), liefertermin, angaben, ...extra } } });
+  // Termin liegt vor uns: ruhig, obwohl seit 20 Tagen bestellt.
+  const ruhig = w(ab('2026-11-20', { art: 'ankunft' }));
+  assert.deepEqual([ruhig.stufe, ruhig.grund, ruhig.tage, ruhig.termin, ruhig.abTermin, ruhig.abBis], [null, 'imPlan', null, null, '2026-11-20', '2026-11-20']);
+  // Versand ab Werk: die Laufzeit zaehlt dazu (Paket 3 Tage) - am 06.11. ist die Ware vom 04.11. noch unterwegs.
+  const unterwegs = w(ab('2026-11-04', { art: 'versand', versandart: { text: 'UPS Standard', weg: 'paket', dienst: 'UPS' } }));
+  assert.deepEqual([unterwegs.stufe, unterwegs.grund, unterwegs.abBis], [null, 'imPlan', '2026-11-07']);
+  // Tag vorbei: wieder die uebliche Wartezeit ab "bestellt" - der Tooltip sagt, warum.
+  const vorbei = w(ab('2026-11-02', { art: 'ankunft' }));
+  assert.deepEqual([vorbei.stufe, vorbei.grund, vorbei.tage, vorbei.abVorbei], ['rot', 'wartet', 20, true]);
+  assert.match(warteTitel(vorbei), /laut Auftragsbestätigung sollte die Ware seit 02\.11\. da sein/);
+  assert.equal(warteWort(vorbei), 'Überfällig · 20 Tage beim Lieferanten');
+  // Gesperrter Vermerk und AB ohne Termin zaehlen nicht; der bestaetigte Termin geht vor.
+  assert.equal(w(ab('2026-11-20', null, { gesperrt: { am: 'x', grund: 'Storno' } })).stufe, 'rot');
+  assert.equal(w(ab(undefined, { offen: true })).stufe, 'rot');
+  const bestaetigt = w({ ...ab('2026-11-20'), beschaffung: { liefertermin: '2026-11-04' } });
+  assert.deepEqual([bestaetigt.stufe, bestaetigt.grund, bestaetigt.abTermin], ['rot', 'termin', undefined]);
+  // Ware schon bei uns: der Termin der AB spielt keine Rolle mehr.
+  assert.equal(w({ status: 'geliefert', geliefertAm: vor(8), belegvermerke: { ab: { liefertermin: '2026-11-20' } } }).stufe, 'gelb');
 });

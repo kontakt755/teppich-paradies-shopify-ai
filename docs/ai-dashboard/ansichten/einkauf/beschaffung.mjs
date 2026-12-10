@@ -1,10 +1,12 @@
 /** Manuelle Einkaufsangaben und sichtbare Arbeitsuebernahme im vorhandenen Dialoggeruest. */
 import { state } from '../../kern/zustand.mjs';
 import { $, esc, toast } from '../../kern/helfer.mjs';
-import { fetchEinkauf } from '../../kern/api.mjs';
+import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
+import { brauchtTermin } from '../../lib/liefertermin-absprache.mjs';
 import { render } from '../../kern/render.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { personId, uebernahmeText, einheitText, beschaffungsStand, beschaffungText, restmenge } from '../../lib/beschaffung.mjs';
+import { eingangsVorschlag } from '../../lib/beleg-bestellt.mjs';
 import { alleAuftraege, afEintragFuer, ladeStandNeu, einkauf, setzeAuftragsstatus } from './auftragsfluss.mjs';
 
 const istMusterPosition = (orderId, lineItemId) => Boolean(alleAuftraege().find(a => a.id === orderId)?.positionen?.find(p => p.lineItemId === lineItemId)?.istMuster);
@@ -45,11 +47,23 @@ function openBeschaffung(orderId, lineItemId, eingang) {
   const einheit = einheitText(rohEinheit);
   const belegt = Number.isFinite(Number(soll)) && Number(soll) > 0 && ['paket', 'stueck', 'muster', 'lfm', 'm2'].includes(rohEinheit);
   const einheitGeaendert = w && w.einheit !== rohEinheit;
+  // Lieferschein sicher zugeordnet (lib/beleg-bestellt.mjs): beide Mengen mit der bestellten Menge vorbelegen.
+  // Der Lieferschein ist kein gepruefter Wareneingang - gebucht wird erst mit "Angaben bestätigen".
+  const laut = eingang && belegt && !w ? eingangsVorschlag(p, afEintragFuer(p)) : null;
   $('#dialogRoot').innerHTML = `<div class="dialog-backdrop" data-close-dialog><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="bTitel" data-dialog>
     <h2 id="bTitel">Liefertermin / Wareneingang · ${esc(p.orderName)}</h2><p class="small">${esc(p.titel)} · ${esc(p.farbe || '')}</p>
     <div class="field"><label for="bTermin">Bestätigter Liefertermin (optional)</label><input id="bTermin" name="liefertermin" type="date" value="${esc(b.liefertermin || '')}"></div>
     ${b.klaerung ? `<p class="notice warn">${esc(b.klaerung)}${w ? ` Erfasst: ${esc(w.angekommen)} angekommen / ${esc(w.verwendbar)} verwendbar (${esc(einheitText(w.einheit))}).` : ''}</p>` : ''}
-    ${belegt && !einheitGeaendert ? `<p class="small">Bestellt: <b>${esc(Number(soll).toLocaleString('de-DE'))} ${esc(einheit)}</b>. Mengen sind der bisherige Gesamtstand, keine zusätzliche Lieferung.</p>${rest > 0 ? `<p class="notice warn">Noch offen: ${esc(Number(rest).toLocaleString('de-DE'))} ${esc(einheit)}. Ist der Rest jetzt da, bei „Bisher angekommen“ die neue Gesamtmenge eintragen – sonst bleibt die Position offen.</p>` : ''}${[['angekommen', 'Bisher angekommen'], ['verwendbar', 'Davon verwendbar']].map(([n, t]) => `<div class="field"><label for="b-${n}">${t} (${esc(einheit)})</label><input id="b-${n}" name="${n}" type="number" min="0" max="${esc(soll)}" step="any" ${eingang ? 'required' : ''} value="${esc(w?.[n] ?? '')}"></div>`).join('')}` : '<p class="notice warn">Wareneingang zuerst klären. Nur Termin und Hinweis können gespeichert werden.</p>'}
+    ${belegt && !einheitGeaendert ? `<p class="small">Bestellt: <b>${esc(Number(soll).toLocaleString('de-DE'))} ${esc(einheit)}</b>. Mengen sind der bisherige Gesamtstand, keine zusätzliche Lieferung.</p>${rest > 0 ? `<p class="notice warn">Noch offen: ${esc(Number(rest).toLocaleString('de-DE'))} ${esc(einheit)}. Ist der Rest jetzt da, bei „Bisher angekommen“ die neue Gesamtmenge eintragen – sonst bleibt die Position offen.</p>` : ''}${[['angekommen', 'Bisher angekommen'], ['verwendbar', 'Davon verwendbar']].map(([n, t]) => `<div class="field"><label for="b-${n}">${t} (${esc(einheit)})</label><input id="b-${n}" name="${n}" type="number" min="0" max="${esc(soll)}" step="any" ${eingang ? 'required' : ''} value="${esc(w?.[n] ?? (laut ? soll : ''))}"></div>`).join('')}${laut ? `<p class="small">${esc(laut.text.replace(' eingetroffen?', ''))}: Mengen sind mit der bestellten Menge vorbelegt. Bitte mit der Ware vergleichen und bei Abweichung ändern.</p>` : ''}` : '<p class="notice warn">Wareneingang zuerst klären. Nur Termin und Hinweis können gespeichert werden.</p>'}
+    ${p.istMuster || p.eigenleistung ? '' : (() => {
+      // Liefertermin mit dem Kunden abstimmen (Speditionsware): abgeleitet, hier von Hand ueberstimmbar - gilt fuer die ganze Bestellung.
+      const abst = einkauf.bestellungen?.kundentermine?.[orderId]?.abstimmen ?? null;
+      const abgeleitet = brauchtTermin(p, afEintragFuer(p), null);
+      return `<div class="field"><label for="bAbst">Liefertermin mit dem Kunden abstimmen</label><select id="bAbst" name="abstimmen" data-vorher="${abst === null ? '' : abst}">
+        <option value="" ${abst === null ? 'selected' : ''}>automatisch (${abgeleitet.noetig ? 'ja' : 'nein'}: ${esc(abgeleitet.grund)})</option>
+        <option value="true" ${abst === true ? 'selected' : ''}>ja, Spedition – Termin ausmachen</option>
+        <option value="false" ${abst === false ? 'selected' : ''}>nein</option></select></div>`;
+    })()}
     <div class="field"><label for="bGrund">Hinweis / Grund für nicht verwendbare Menge</label><textarea id="bGrund" name="grund" rows="2" maxlength="1000">${esc(b.grund || '')}</textarea></div>
     <p class="small muted">Sie bestätigen den tatsächlichen Stand. Eine Fehlmenge bleibt offen. Keine Shopify-Änderung oder Nachricht.</p><p data-b-fehler class="notice crit" role="alert" tabindex="-1" hidden></p>
     <div class="actions"><button type="button" class="btn" data-close-dialog>Abbrechen</button><button type="submit" class="btn btn-primary">Angaben bestätigen</button></div></form></div>`;
@@ -59,6 +73,14 @@ function openBeschaffung(orderId, lineItemId, eingang) {
     const felder = { liefertermin: fd.get('liefertermin') || null, grund: fd.get('grund') || null };
     if (belegt && !einheitGeaendert && (fd.get('angekommen') !== '' || fd.get('verwendbar') !== '')) Object.assign(felder, { angekommen: fd.get('angekommen'), verwendbar: fd.get('verwendbar') });
     try {
+      const abstFeld = form.querySelector('#bAbst');
+      if (abstFeld && abstFeld.value !== abstFeld.dataset.vorher) {
+        const abstimmen = abstFeld.value === '' ? null : abstFeld.value === 'true';
+        await orgSchreiben('/api/einkauf/liefertermin-absprache', { orderId, felder: { abstimmen } });
+        const alle = { ...(einkauf.bestellungen?.kundentermine || {}) };
+        alle[orderId] = { ...(alle[orderId] || {}), abstimmen };
+        if (einkauf.bestellungen) einkauf.bestellungen.kundentermine = alle;
+      }
       const j = await schreiben({ aktion: 'beschaffung', orderId, lineItemId, felder }); $('#dialogRoot').innerHTML = '';
       // Teil-Wareneingang: sagen, dass die Position offen bleibt. Am 19.10. wurde "2 von 3" dreimal
       // bestaetigt, weil die Rueckmeldung nach Abschluss klang.

@@ -67,7 +67,7 @@
     <ul class="tp-vs-kurz" role="list">
       <li>
         <span>Fixierung &amp; Verklebung <small class="tp-vs-zusatz">Zusatzleistung</small></span>
-        <span class="tp-vs-kurz__wert"><span>vergünstigt ab {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium %}</span></span>
+        <span class="tp-vs-kurz__wert"><span>vergünstigt ab {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium %}</span><small>bis {{ vss_nah }}&nbsp;km, darüber Komplettpreis</small></span>
       </li>
       <li>
         <span>Weiter als {{ vss_nah }}&nbsp;km</span>
@@ -137,7 +137,7 @@
     gap: 14px;
     padding: clamp(24px, 3vw, 34px);
     border: 1px solid var(--tp-vs-linie);
-    border-radius: 16px;
+    border-radius: 10px;
     background: var(--color-background, #fff);
   }
 
@@ -251,7 +251,7 @@
     align-items: flex-start;
     gap: 12px;
     padding: 14px 16px;
-    border-radius: 12px;
+    border-radius: 10px;
     background: #eef1ea;
   }
 
@@ -326,6 +326,29 @@
   /* "ab" gehoert zum Preis: in der Spalte stuende es sonst allein darueber. */
   .tp-vs-kurz__wert > span {
     white-space: nowrap;
+  }
+
+  /* Handy (Service-Audit 06.12., Befund 4B): Name und Wert stehen untereinander
+     auf einer linken Kante, die Marke "Zusatzleistung" haengt unter dem Namen
+     statt allein auf einer Zeile, der Wert nicht einzeln rechts. */
+  @media screen and (max-width: 749px) {
+    .tp-vs-kurz li {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
+    .tp-vs-kurz__wert {
+      align-items: flex-start;
+      margin-left: 0;
+      text-align: left;
+    }
+
+    .tp-vs-kurz .tp-vs-zusatz {
+      display: block;
+      width: fit-content;
+      margin: 4px 0 0;
+    }
   }
 
   .tp-vs-preis {

@@ -13,7 +13,7 @@ import vm from 'node:vm';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const rollFile = 'blocks/tp-rollware-rechner.liquid';
-const rollSource = readFileSync(path.join(root, rollFile), 'utf8');
+const rollSource = (readFileSync(path.join(root, rollFile), 'utf8') + '\n' + readFileSync(path.join(root, 'assets/tp-rollware-rechner.js'), 'utf8'));
 const artSource = readFileSync(path.join(root, 'assets/tp-rollware-art.js'), 'utf8');
 
 const markStart = rollSource.indexOf('  function markInvalid(el, on) {');
@@ -302,7 +302,8 @@ test('cm-genaue Preise (je 0,01 m²): Stufe nach dem m²-Preis', async () => {
 test('Vorschlag ohne Haken: Umfang in ganzen Streifen mit Preis', async () => {
   const result = await rollCase('', false, null, { w: 400, len: 450 }, { leiste: STUFEN_LEISTE, preis: 2990, hoehe: '6 cm' });
   assert.equal(result.umfangText, 'Umfang 17 m · 20 m × 7,45 €');
-  assert.equal(result.preisText, '149,00 €');
+  // Paket C: ohne Haken als Aufpreis ("+"), der Betrag selbst bleibt gleich.
+  assert.equal(result.preisText, '+ 149,00 €');
 });
 
 test('TP-003: angehakte Fußleiste ohne Länge blockiert den gesamten Request', async () => {

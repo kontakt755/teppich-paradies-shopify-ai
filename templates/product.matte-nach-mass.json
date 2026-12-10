@@ -328,19 +328,26 @@
                 "review_link": ""
               },
               "blocks": {}
+            },
+            "tp_merken_produkt": {
+              "type": "tp-merken",
+              "settings": {
+                "stil": "text"
+              }
             }
           },
           "block_order": [
             "tp_bildnachweis_mobil",
             "group_icgrde",
             "tp_aktion_hinweis",
-            "tp_bewertungsbeleg_dekofell",
             "tp_produktmerkmale",
             "divider_VJhene",
             "tp_farb_kreise",
             "tp_staerke_picker",
             "tp_einfass_konfigurator_1",
             "buy_buttons_eYQEYi",
+            "tp_merken_produkt",
+            "tp_bewertungsbeleg_dekofell",
             "tp_service_links_sales1",
             "tp_zubehoer_empfehlung",
             "text_aEtTtq",

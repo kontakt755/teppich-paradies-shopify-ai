@@ -97,7 +97,7 @@
   .tp-br__button:hover { background: var(--tp-br-accent); }
   .tp-br__button:focus-visible { outline: 2px solid var(--tp-br-ink); outline-offset: 3px; }
 
-  .tp-br__fehler { margin: 0; padding: 10px 14px; border-radius: 8px; background: rgb(166 32 32 / 0.08); color: #a62020; font-size: var(--tp-fs-sm); line-height: 1.45; }
+  .tp-br__fehler { margin: 0; padding: 10px 14px; border-radius: 8px; background: rgb(166 32 32 / 0.08); color: var(--tp-fehler, #b3261e); font-size: var(--tp-fs-sm); line-height: 1.45; }
   .tp-br__noscript { margin: 0; padding: 12px 14px; border: 1px solid var(--tp-br-line); border-radius: 8px; background: var(--tp-br-material); font-size: var(--tp-fs-sm); line-height: 1.5; }
 
   .tp-br__ergebnis-region { margin-top: 22px; }
@@ -113,7 +113,7 @@
   .tp-br-karte {
     padding: 16px;
     border: 1px solid var(--tp-br-line);
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--tp-br-surface);
   }
   .tp-br-karte__kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

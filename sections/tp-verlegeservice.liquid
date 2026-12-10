@@ -103,7 +103,7 @@
             blocks/tp-verlegeservice-hinweis.liquid. Steht immer da, nicht nur waehrend einer Aktion:
             die Seite erklaert die Bedingungen, und die gelten auch fuer kuenftige Aktionen.
           {%- endcomment -%}
-          <p class="tp-vs__angebot-zusatz"><span class="tp-vs__zusatz-marke">Aktionspreise</span> Kostenlose Lieferung bis Bordsteinkante inklusive. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis.</p>
+          <p class="tp-vs__angebot-zusatz"><span class="tp-vs__zusatz-marke">Aktionspreise</span> Lieferung frei Bordsteinkante wie immer ab {{ settings.tp_versand_frei_ab }}&nbsp;€ Bestellwert versandkostenfrei. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis.</p>
         </div>
       </div>
 
@@ -309,8 +309,10 @@
             <span class="tp-vs-klein">inkl. Verlegung</span>
           </td>
           <td role="cell" data-label="Ab {{ vs_schwelle }} €" class="tp-vs-tabelle__plus">
-            {%- render 'tp-vs-preis', wert: settings.tp_vs_band_premium -%}
-            <span class="tp-vs-klein">Aufpreis zur losen Verlegung</span>
+            <ul class="tp-vs-zonen" role="list">
+              <li><span>bis {{ vs_nah }}&nbsp;km</span><span class="tp-vs-zonen__wert">{%- render 'tp-vs-preis', wert: settings.tp_vs_band_premium -%}<span class="tp-vs-klein">Aufpreis zur losen Verlegung</span></span></li>
+              <li><span>darüber</span><span class="tp-vs-zonen__wert">{%- render 'tp-vs-preis', wert: settings.tp_vs_band_basis -%}<span class="tp-vs-klein">inkl. Verlegung</span></span></li>
+            </ul>
           </td>
         </tr>
         <tr role="row">
@@ -328,8 +330,10 @@
             <span class="tp-vs-klein">inkl. Verlegung</span>
           </td>
           <td role="cell" data-label="Ab {{ vs_schwelle }} €" class="tp-vs-tabelle__plus">
-            {%- render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium -%}
-            <span class="tp-vs-klein">Aufpreis zur losen Verlegung</span>
+            <ul class="tp-vs-zonen" role="list">
+              <li><span>bis {{ vs_nah }}&nbsp;km</span><span class="tp-vs-zonen__wert">{%- render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium -%}<span class="tp-vs-klein">Aufpreis zur losen Verlegung</span></span></li>
+              <li><span>darüber</span><span class="tp-vs-zonen__wert">{%- render 'tp-vs-preis', wert: settings.tp_vs_fluessig_basis -%}<span class="tp-vs-klein">inkl. Verlegung</span></span></li>
+            </ul>
           </td>
         </tr>
         <tr role="row">
@@ -347,8 +351,10 @@
             <span class="tp-vs-klein">inkl. Verlegung</span>
           </td>
           <td role="cell" data-label="Ab {{ vs_schwelle }} €" class="tp-vs-tabelle__plus">
-            {%- render 'tp-vs-preis', wert: settings.tp_vs_kleber_premium -%}
-            <span class="tp-vs-klein">Aufpreis zur losen Verlegung</span>
+            <ul class="tp-vs-zonen" role="list">
+              <li><span>bis {{ vs_nah }}&nbsp;km</span><span class="tp-vs-zonen__wert">{%- render 'tp-vs-preis', wert: settings.tp_vs_kleber_premium -%}<span class="tp-vs-klein">Aufpreis zur losen Verlegung</span></span></li>
+              <li><span>darüber</span><span class="tp-vs-zonen__wert">{%- render 'tp-vs-preis', wert: settings.tp_vs_kleber_basis -%}<span class="tp-vs-klein">inkl. Verlegung</span></span></li>
+            </ul>
           </td>
         </tr>
       </tbody>
@@ -361,17 +367,19 @@
       sich abgehackt. Jetzt zuerst die Ausgangslage, dann je ein Satz pro Fall
       - dieselben Werte, nur in der Reihenfolge, in der ein Kunde fragt.
     {%- endcomment -%}
-    <div class="tp-vs-tabelle__beispiel">
+    <details class="tp-vs-tabelle__beispiel tp-vs-aufklapp">
+      <summary>Ein Beispiel mit Flüssigfixierung</summary>
       <p class="tp-vs-tabelle__beispiel-kopf">Ein Beispiel: Sie wohnen im Umkreis von {{ vs_nah }}&nbsp;km und möchten Ihren Boden mit Flüssigfixierung verlegen lassen.</p>
       <ul class="tp-vs-tabelle__beispiel-faelle" role="list">
         <li><strong>Unter {{ vs_schwelle }}&nbsp;€ Warenwert:</strong> Die Verlegung kostet {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_basis %} inklusive Fixierung, dazu kommt die Lieferung mit {% render 'tp-vs-preis', wert: settings.tp_vs_anfahrt_nah %}.</li>
         <li><strong>Ab {{ vs_schwelle }}&nbsp;€ Warenwert:</strong> Lieferung und lose Verlegung sind im Umkreis von {{ vs_nah }}&nbsp;km kostenlos. Es bleibt der Aufpreis für die Fixierung – {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium %}.</li>
       </ul>
-    </div>
+    </details>
   </div>
 
-  <div class="tp-vs__teil tp-vs__wissen">
-    <h2 class="tp-vs__h2">Gut zu wissen</h2>
+  {%- comment -%} Aufklappbar (Service-Audit 06.12., Befund 4A): die 649-€/15-km-Regel steht oben schon dreimal; der Wortlaut bleibt unveraendert, nur eingeklappt. {%- endcomment -%}
+  <details class="tp-vs__teil tp-vs__wissen tp-vs-aufklapp">
+    <summary><h2 class="tp-vs__h2">Gut zu wissen</h2></summary>
     <ul class="tp-vs__wissen-liste" role="list">
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}
@@ -383,7 +391,7 @@
       </li>
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}
-        <span><strong>Lose Verlegung beinhaltet keine Fixierung</strong> und keine vollflächige Verklebung – beides buchen Sie auf Wunsch dazu.</span>
+        <span><strong>Lose Verlegung beinhaltet keine Fixierung</strong> und keine vollflächige Verklebung – beides buchen Sie auf Wunsch dazu. Weiter als {{ vs_nah }}&nbsp;km zahlen Sie dafür auch ab {{ vs_schwelle }}&nbsp;€ Warenwert denselben Komplettpreis wie darunter – nie mehr.</span>
       </li>
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}
@@ -405,7 +413,7 @@
       </li>
     </ul>
     <p class="tp-vs__wissen-schluss">Alle Kosten nennen wir Ihnen vor der Ausführung – zusätzliche Arbeiten besprechen wir transparent mit Ihnen.</p>
-  </div>
+  </details>
 </div>
 
 

@@ -9,6 +9,7 @@
  *
  * Fuehrende Quelle bleibt das GitHub-Issue (siehe docs/control-center/ARCHITEKTUR.md).
  */
+import { kalendertag } from './kalendertage.mjs';
 
 // ---------------------------------------------------------------------------
 // Status
@@ -363,7 +364,8 @@ export function normalizeTask(raw, { now = new Date() } = {}) {
   const created = raw.created_at || raw.createdAt || null;
   const isDecision = type === 'entscheidung' || Boolean(fields.question);
   const due = fields.due;
-  const daysToDue = due ? daysBetween(now.toISOString().slice(0, 10), due) : null;
+  // "Heute" ist der Kalendertag in Berlin: das UTC-Datum hinkt nach Mitternacht einen Tag hinterher.
+  const daysToDue = due ? daysBetween(kalendertag(now), due) : null;
 
   const task = {
     id: `#${raw.number}`,

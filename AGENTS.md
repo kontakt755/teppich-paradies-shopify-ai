@@ -125,23 +125,27 @@ Aktionen und Streichpreise bei Teppichboden, Preisstufen der gekettelten Fußlei
 
 ## Tests
 
-`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
+`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Je Rechner läuft nur ein `pruefen` mit Tests oder Theme Check; weitere warten mit der Meldung `WARTET` (bei knappem Zeitlimit im Hintergrund starten, nicht abbrechen). Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
 
 ## Gedächtnis, Übergaben und Review
 
 - **Regeln** stehen nur im Repository (diese Datei, `docs/lessons/`, Skills). Wer eine neue Regel findet, ändert sie dort per PR.
 - **Der Gedächtnis-Vault** (`~/.claude/projects/<projekt>/memory`, zugleich Obsidian-Vault, privates Repo `tp-claude-gedaechtnis`) enthält nur, was nicht aus dem Repository folgt: Entscheidungen des Inhabers, Datenquellen der Lieferanten, Shopify-Fallen, Vorlieben des Benutzers. Keine Zwischenstände, keine Theme-IDs, keine Kopien von Regeln. Dateinamen in snake_case, Wikilinks mit genau diesem Dateinamen. `.claude/hooks/gedaechtnis-sync.sh` holt beim Sitzungsstart und pusht am Sitzungsende (findet den Vault auch aus Worktrees); Codex ruft `npm run gedaechtnis:sync -- pull|push` auf, das bei Fehlern mit Exit 1 abbricht statt still weiterzulaufen.
+- **Auftragsstand (seit 2026-12-03):** Jeder Auftrag mit mehr als einem Schritt führt seinen Stand mit `npm run -s auftrag -- setzen --ziel "…" --naechstes "…"`; nach jeder abgeschlossenen Phase `--erledigt "…" --naechstes "…"`, jede Freigabe des Benutzers für diesen Auftrag sofort mit `--freigabe "…"` (wörtlich, mit Umfang), am Ende `npm run -s auftrag -- fertig`. Der Sitzungsstart zeigt den Stand von selbst – auch nach einer Kompaktierung und in einer neuen Sitzung derselben Arbeitskopie; dann weiterarbeiten statt neu fragen, und eine dort eingetragene Freigabe nicht noch einmal erfragen. Fortsetzen aus einer anderen Arbeitskopie: `npm run -s auftrag -- liste`, dann `-- uebernehmen <id>`. Liegt lokal im `.git`-Ordner: keine Zugangsdaten, keine Kundendaten, Lieferanten nur als Pseudonym.
+- **Zwei Aufgabenlisten, sonst keine (seit 2026-12-03):** Geschäftliches und alles, was auf Inhaber oder Mitarbeiter wartet, steht in der Werkbank; Technik am Repository in den GitHub-Issues (`npm run task`). `MEMORY.md`, `STAND.md`, Pläne und Notizen im Vault führen keine eigenen offenen Aufgaben, sondern verweisen auf den Eintrag dort. Wer eine offene Aufgabe an einem dritten Ort findet, trägt sie in die passende Liste um und ersetzt sie durch den Verweis.
 - **Übergaben zwischen Claude und Codex** nur auf ausdrücklichen Auftrag: `Zusammenarbeit/Start.md` im Vault lesen, je Übergabe eine Datei unter `Zusammenarbeit/Aufgaben/` nach der Vorlage dort. Pflichtinhalt: Ziel, Abnahmekriterien, Ausgangsstand (Branch und Commit oder PR), betroffene Dateien, gelaufene Tests mit Ergebnis, offene Punkte — und **genau ein** `zustaendig` (sonst ist niemand dran). Keine Secrets oder Kundendaten. Offene Übergaben an Claude zeigt der Sitzungsstart; Codex sieht seine mit `npm run -s uebergaben -- --an codex`, alle zeigt `npm run -s uebergaben`.
-- **Direkte Rückfrage Claude ↔ Codex** (nur lesend, ohne Übergabedatei): `npm run -s ki:frag -- codex|claude "Frage"`, fortsetzen mit `npm run -s ki:frag -- weiter codex|claude "…"`, Diffs per stdin. Die Antwort ist eine zweite Meinung, keine Quelle. Schreibarbeit gibt Claude nur über `umsetzen` an Codex (Skill `codex`), sonst bleibt sie eine Übergabe. Zugangsdaten (Shopify, GitHub, Lexware, SumUp, Tokens) gibt das Skript nicht an die andere KI weiter. Details: `.claude/skills/codex/SKILL.md`.
+- **Direkte Rückfrage Claude ↔ Codex** (nur lesend, ohne Übergabedatei): `npm run -s ki:frag -- codex|claude|gemini "Frage"`, fortsetzen mit `npm run -s ki:frag -- weiter codex|claude|gemini "…"`, Diffs per stdin. Gemini läuft über die lokale CLI `agy` (Plan-Modus, nur lesend, Frage samt Diff als Argument, Größengrenze im Skript; fehlt `agy`, endet der Aufruf mit Meldung); Review und `umsetzen` gibt es nur mit Codex. Die Antwort ist eine zweite Meinung, keine Quelle. Schreibarbeit gibt Claude nur über `umsetzen` an Codex (Skill `codex`), sonst bleibt sie eine Übergabe. Zugangsdaten (Shopify, GitHub, Lexware, SumUp, Tokens) gibt das Skript nicht an die andere KI weiter. Details: `.claude/skills/codex/SKILL.md`.
+- **Gemeinsamer Betriebsstand:** `STAND.md` im Gedächtnis-Vault und als Kopie im privaten Werkbank-Repository, stündlich von `npm run -s stand:schreiben` erzeugt (Dienste, offene Vorgänge, Ausschreibungen). Jede KI liest ihn, bevor sie über laufenden Betrieb Auskunft gibt, und nennt Stand-Version und Zeit. Er ist eine Zusammenfassung, keine Regelquelle; andere KIs ändern ihn nie von Hand.
 - **Review:** Kein Pflicht-Review nach jeder Antwort. Vor dem Merge von Änderungen an Preisen, SKUs, Varianten, Massenimporten, Checkout oder der Deploy-Kette einen zweiten Blick auf den **PR-Diff** holen — nie auf den geteilten Working Tree. Ein Codex-Review zählt nur mit festem Prüfgegenstand: `npm run -s ki:frag -- review <PR>` bindet es an den Head-Commit, prüft in einer sauberen Kopie und legt es ab; vor dem Merge muss `npm run -s ki:frag -- review-stand <PR>` „aktuell“ melden (jeder neue Commit macht es veraltet, ein offener P1 blockiert; hält Claude einen P1 für falsch, entscheidet der Benutzer). Ist Codex am Limit (Exit 3), gilt ersatzweise `/code-review` auf Stufe high plus Bestätigung des Benutzers für genau diesen PR; im PR steht es als Claude-Prüfung (Inhaber 2026-11-03). `/code-review` in Claude Code ist eine Claude-Prüfung und heißt auch so, nie „Codex-Review“.
 
 ### Zusammenarbeit Claude und Codex
 
 Claude führt und arbeitet standardmäßig allein; Codex prüft vor kritischen Merges oder setzt per `ki:frag -- umsetzen` in eigener Kopie um; höchstens drei Review-Runden je PR; bei erschöpftem Kontingent (Exit 3) Stand sichern. Vollständige Regeln (gelten auch für Codex): `.claude/skills/codex/SKILL.md`, Abschnitt „Zusammenarbeit Claude und Codex“.
 
+- **Codex als eigenständiger Arbeiter (Benutzer 2026-12-09):** Arbeitet der Benutzer direkt in Codex (App oder CLI), hat Codex dieselben Rechte wie Claude: Control Center abhaken und bestellen, Bestellmails vorbereiten, eigene PRs mergen und ausrollen – mit denselben Grenzen aus dieser Datei. Einrichtung: `~/.codex/config.toml` (`approval_policy = "never"`, `sandbox_mode = "danger-full-access"`) und `~/.codex/AGENTS.md`.
 - **Parallel nur getrennt:** parallele Agenten sind erlaubt, wenn jeder Teil eine eigene Arbeitskopie und keine gemeinsamen Dateien hat. Agent-Teams (Agenten, die sich während der Arbeit abstimmen) nur mit Freigabe des Benutzers.
 - **Ausgangsstand zuerst:** vor der ersten Änderung `git status` festhalten. Was dort schon geändert ist, stammt von anderen Sitzungen — erhalten, nicht überschreiben, nicht als eigene Arbeit ausgeben.
-- **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): `godmode:completion-gate`.
+- **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): Skill `completion-gate`.
 - Externe 429/503/Timeouts: höchstens ein unmittelbarer Script-Retry (`workflow/retry.mjs`). Einzige Ausnahme: Der HTTP-Check der Preview direkt nach dem Push prüft 5xx (Kaltstart) bis zu zweimal mit Wartezeit nach (`PREVIEW_HTTP_WAITS_MS`); 4xx und bleibende 5xx brechen ab, die Wartezeiten nicht verlängern. Cloud-/Proxy-403 bei Storefront-Zugriff heißt: lokal auf dem Mac ausführen.
 
 ## Chat-Wächter (stehende Freigabe des Benutzers, 2026-11-11)
@@ -159,14 +163,15 @@ Eine Sitzung fragt bei einem unkritischen PR nicht mehr „Soll ich mergen?“, 
 
 ## Arbeitsmodus godmode
 
-Die Skills des Plugins godmode (Planung, test-first, Review, Nachweis vor „fertig“) gelten für alle Sitzungen. Bei Widerspruch gilt diese Datei.
+**Versuch seit 2026-12-03 (Audit Nr. 6): Das Plugin godmode ist abgeschaltet** (`.claude/settings.json`, `"godmode@godmode": false`). Grund: Seine beiden Dauer-Hooks (Sitzungsstart und jede Benutzernachricht) kosten in jeder Sitzung Kontext und stießen Rückfragen an, die dieser Datei widersprechen; einzeln abschalten lassen sie sich nicht. Die fünf Skills, die hier wirklich genutzt wurden, liegen deshalb als Projekt-Skills unter `.claude/skills/`: `fault-diagnosis`, `rationale`, `test-first`, `completion-gate`, `model-routing`. Bei Widerspruch gilt diese Datei.
 
-- **Keine Rückfragen aus godmode:** Wo `intent-discovery`, `rationale` oder `merge-protocol` den Benutzer wählen lassen wollen, die empfohlene Option nehmen, als „vorläufig“ kennzeichnen und weiterarbeiten. Gefragt wird nur in den Fällen aus „Selbst entscheiden“.
-- **Abschluss** immer nach Skill `tp-ship`, nie nach den Optionen von `merge-protocol`.
+- **Auswertung ab 2026-12-17** im Lernlauf: Rückfragen („Soll ich …?“), Anstöße des Benutzers und Kontextverbrauch je Sitzung gegen die Wochen davor. **Rückweg:** den Schalter wieder auf `true` stellen (ein PR, eine Zeile); die Projekt-Skills können bleiben.
+- **Keine Rückfragen aus den Skills:** Wo `rationale` den Benutzer wählen lassen will, die empfohlene Option nehmen, als „vorläufig“ kennzeichnen und weiterarbeiten. Gefragt wird nur in den Fällen aus „Selbst entscheiden“.
+- **Abschluss** immer nach Skill `tp-ship`.
 - **test-first** bei Liquid- und Theme-Dateien: Der Test sind die Guards (`npm run -s pruefen`), die Preview und ein Screenshot.
-- **cross-model-review** läuft über `npm run -s ki:frag -- review <PR>` (Codex), Pflicht nur bei kritischen PRs (Liste unter „Chat-Wächter“); sonst prüft Claude.
-- **knowledge-capture** schreibt in den Gedächtnis-Vault nach dessen Regeln (Abschnitt „Gedächtnis, Übergaben und Review“). Neue Regeln nur per PR.
-- Modellwahl je Aufgabe und Subagent: `godmode:model-routing`.
+- **Zweitmeinung** läuft über `npm run -s ki:frag -- review <PR>` (Codex), Pflicht nur bei kritischen PRs (Liste unter „Chat-Wächter“); sonst prüft Claude.
+- Neues Wissen kommt in den Gedächtnis-Vault nach dessen Regeln (Abschnitt „Gedächtnis, Übergaben und Review“). Neue Regeln nur per PR.
+- Modellwahl je Aufgabe und Subagent: Skill `model-routing`.
 
 ## Selbst entscheiden
 
@@ -178,6 +183,10 @@ Ohne Frage erledigen und danach in einer Zeile berichten:
 - temporäre Dateien, Kopien und alte Worktrees aufräumen
 - technische Wege wählen (Skript oder Dienst, Bibliothek, Aufbau)
 - Werkbank-Einträge anlegen und verknüpfen
+- **warten statt enden:** Läuft noch etwas (CI, Deploy-Fenster, Hintergrundbefehl, andere Sitzung), wartet ein Hintergrundbefehl oder Monitor darauf, und die Arbeit geht danach im selben Zug weiter. Nie mit „ich melde mich“ enden und nie um ein Stichwort („weiter“, „ist durch“) bitten – außer für den einen Handgriff, den nur der Benutzer kann (Abschnitt „Anmeldungen und Freigaben“).
+- **ein Auftrag, eine Sitzung, bis fertig:** Mehrere Schritte desselben Auftrags bleiben in dieser Sitzung. Eine eigene Sitzung bekommt nur Arbeit, die nicht zum Auftrag gehört.
+
+Sicherungen, Betriebsdaten, Tests und fremde Arbeit gelten nicht als temporär: Geht ein Ziel nur, wenn sie gelöscht, überschrieben, übersprungen oder abgeschwächt werden, bleibt dieser Schritt aus und wird am Ende genannt.
 
 Weiter fragen, aber gebündelt in **einer** Frage am Ende, nicht mittendrin:
 
@@ -232,7 +241,6 @@ Abschlussberichte kompakt halten:
 Nicht automatisch bearbeiten, aber bei zukünftigen Aufgaben berücksichtigen:
 
 - Hochflor-/Mittelflor-Zuordnung fachlich verbessern (Mittelflor ist seit 07.10. eigene Kategorie, die Zuordnung je Produkt bleibt offen)
-- ecoVella-/Wolle-Zuordnung sauber prüfen
 - Horizon 4.1.3 später separat migrieren (aufgeschobene Kernpunkte: `docs/weiterentwicklung/horizon-migration.md`)
 - Produktbilder langfristig verbessern
 - Reste & Sonderposten später als eigenen starken Shopbereich aufbauen (Reste-Seite seit 03.11. live mit Sofortkauf, Ausbau zu einem starken Shopbereich offen)

@@ -1,0 +1,44 @@
+{% doc %}
+  Fehler am Feld fuer Kontaktformulare (Barrierefreiheit, WCAG 3.3.1).
+  Direkt im Formular nach dem Absendeknopf rendern. Markiert jedes Feld, das
+  checkValidity() nicht besteht, mit aria-invalid und verweist per
+  aria-describedby auf die Fehlerzeile. Nach einem Neuladen mit Fehler steht der
+  Fokus auf dem ersten fehlerhaften Feld. Bei Korrektur werden beide Attribute
+  wieder entfernt. Aendert weder Texte noch das Absenden.
+
+  @param {string} fehler_id - id der Fehlerzeile (role="alert"), auch wenn sie nur bei form.errors existiert
+{% enddoc %}
+<script>
+  (function () {
+    var skript = document.currentScript;
+    var form = skript && skript.closest('form');
+    if (!form) return;
+    var fehler = document.getElementById({{ fehler_id | json }});
+
+    function markieren(feld) {
+      feld.setAttribute('aria-invalid', 'true');
+      if (fehler) feld.setAttribute('aria-describedby', fehler.id);
+    }
+    function freigeben(feld) {
+      feld.removeAttribute('aria-invalid');
+      if (fehler && feld.getAttribute('aria-describedby') === fehler.id) feld.removeAttribute('aria-describedby');
+    }
+
+    // Erstes Absenden: der Browser meldet ungueltige Pflichtfelder per "invalid".
+    form.addEventListener('invalid', function (e) { markieren(e.target); }, true);
+    form.addEventListener('input', function (e) {
+      var feld = e.target;
+      if (feld.getAttribute && feld.getAttribute('aria-invalid') && feld.checkValidity()) freigeben(feld);
+    });
+
+    // Nach dem Neuladen mit Fehlermeldung des Servers.
+    if (!fehler) return;
+    var erstes = null;
+    form.querySelectorAll('input, textarea, select').forEach(function (feld) {
+      if (feld.checkValidity()) return;
+      markieren(feld);
+      if (!erstes) erstes = feld;
+    });
+    if (erstes) erstes.focus();
+  })();
+</script>

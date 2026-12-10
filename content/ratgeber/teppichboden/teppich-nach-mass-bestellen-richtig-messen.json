@@ -1,0 +1,68 @@
+{
+  "id": "RAT-TB-024",
+  "handle": "teppich-nach-mass-bestellen-richtig-messen",
+  "title": "Teppich nach Maß bestellen: So messen Sie richtig",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Planen & Messen"
+  ],
+  "cluster": "teppichboden/planen-messen",
+  "parent": "ratgeber-teppichboden",
+  "intent": "planung",
+  "frage": "Wie bestelle ich einen Teppich nach Maß und wie messe ich richtig?",
+  "begriff": "teppich nach maß bestellen",
+  "nebenfragen": [
+    "Was bedeutet Teppich nach Maß?",
+    "Wie messe ich für einen Teppich?",
+    "Wie groß darf ein Teppich nach Maß sein?",
+    "Was ist bei der Kante zu beachten?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppich-ketteln-kosten",
+    "teppich-ketteln-ablauf",
+    "teppichboden-richtig-ausmessen"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Teppich ketteln lassen: Einfassungsarten und Maße (Stand Dezember 2026)",
+      "url": "/pages/kettelteppich-nach-mass"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Sortiment Teppich nach Maß (Stand Dezember 2026)",
+      "url": "/collections/teppich-nach-mass"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 6,
+    "naechste": "2027-06-02",
+    "grund": "Messung der Suchanfragen am 16.12. und 24.12.2026; Sortiment und Rollenbreiten können sich ändern"
+  },
+  "expert_input": [],
+  "excerpt": "So bestellen Sie einen Teppich in Ihrem Wunschmaß: Maße nehmen, Qualität und Kante wählen, Preis im Rechner prüfen, Muster anfordern.",
+  "seo": {
+    "title": "Teppich nach Maß bestellen: Messen, Kante, Rechner",
+    "description": "Teppich nach Maß online bestellen: so messen Sie richtig, welche Kanten es gibt und wie der Rechner den Preis für Ihr Wunschmaß zeigt. Mit Muster vorab."
+  },
+  "metafields": {
+    "kurzantwort": "Messen Sie die gewünschte Breite und Länge des Teppichs in Zentimetern, wählen Sie Qualität, Farbe und Kante und geben Sie das Maß im Rechner auf der Produktseite ein. Der Preis erscheint sofort. Das mögliche Höchstmaß steht je Qualität am Produkt, bei vielen Qualitäten liegt es bei 500 × 600 cm. Vorab können Sie bis zu zwei Muster kostenlos bestellen.",
+    "art": "Planung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "rechner",
+      "muster"
+    ],
+    "kollektion": "teppich-nach-mass",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

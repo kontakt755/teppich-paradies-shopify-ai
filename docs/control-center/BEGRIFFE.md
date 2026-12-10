@@ -32,8 +32,10 @@ Leute im Laden genauso wie fuer alte Hasen).
 | Einkauf | **Bestellen** | Menue und Seitentitel; gemeint ist immer: wir bestellen beim Lieferanten. Die Bestellungen der Kunden heissen weiter „Bestellungen“ |
 | – (neu 26.11.) | **Lieferanten** | eigener Menüpunkt: eine Karte je Lieferant mit „Portal öffnen“, Telefon, E-Mail, Kundennummer und offenen Zahlen |
 | Lexikon | **Lexikon** (bleibt, Inhaber/Mitarbeiter 21.10.) | Menue, Seite, Handy-Leiste |
-| Belege (Reiter) | **Lieferantenpost** | Reiter unter „Bestellen“; ein einzelnes Stueck ist ein „Schreiben“ |
+| Belege (Reiter) | **Lieferantenpost** | seit 08.12.2026 nicht mehr im Dashboard (Inhaber); die Belege laufen im Hintergrund weiter |
 | AB | **Auftragsbestätigung** | ausgeschrieben in Ueberschriften und Feldern |
+| – (neu 04.12.) | **vermutlich versendet** / **vermutlich unterwegs zu uns** | gelber Hinweis in der Bestellliste: der Lieferant hat die Rechnung geschickt (bei einzeln geprüften Herstellern am Versandtag). Knöpfe „Versand buchen“ (öffnet den Versand-Dialog) und „stimmt nicht“. Im Positionstext: „AB da (…, laut Beleg, noch nicht geprüft)“, „Rechnung da (…)“ – Vermerke des Dienstes, keine Bestätigung |
+| – (neu 04.12.) | **still abgehakt** / **Versandmeldung da** | der Dienst hat eine Position selbst als „raus“ gebucht, weil Versandmeldung oder Rechnung am Versandtag sicher zugeordnet ist und das Lieferziel Kunde vermerkt war (mit Shopify-Versand und Kundenmail); „Versandmeldung da“ ist der Belegvermerk dazu |
 | – (neu 13.11.) | **Einkauf über Verkauf** | rote Zeile in Lieferantenpost, an der Auftragskarte und auf „Heute“: der Lieferant berechnet mehr, als der Kunde netto bezahlt hat. Knopf „Nachricht an Vertreter“ (fertiger Text, nichts wird gesendet) |
 | Wiedervorlage | **wieder melden (am)** | Spalten, Kacheln, Leerzustaende |
 | Arbeitsplatz | **Vorbereiten** | E-Mail, Angebot, Recherche vorbereiten |
@@ -52,7 +54,7 @@ Leute im Laden genauso wie fuer alte Hasen).
 | GitHub synchronisieren | **Aufgaben neu laden** | |
 | Packliste (lokale Datei) | **Packstation** (Arbeitsgang: „Muster packen“) | Reiter unter Kunden (#1572); „Umschlag gepackt“ ist der gemeinsame Stand, das Abhaken je Muster nur eine Packhilfe am Gerät |
 | Einkauf & Wareneingang (Menuepunkt) | **Bestellen** | Menuepunkt unter „Kunden & Einkauf“, wie der Seitentitel (Rundgang 26.10.2026) |
-| Abtelefonieren verschickter Muster | **Kunden nach Produkt fragen** | Menüpunkt direkt unter Packstation; Ergebnis anklicken, Notiz eintippen, „Rückfrage-Mail öffnen“ für alle, die nicht angerufen werden |
+| Abtelefonieren verschickter Muster | **Kunden nach Produkt fragen** | Menüpunkt; seit 08.12.2026 **Heute fragen** (2 bis 5 Kunden je Werktag, nur im Dashboard – die Morgenmail ist aus, Inhaber 08.12.2026), Suche nach Name oder Bestellnummer, Ergebnis mit einem Klick; „Anderes / Notiz …“ für alles Weitere |
 | A4-Blatt im Musterumschlag | **Begleitblatt** | Packstation, Knopf „Begleitblatt drucken“ |
 | Partnerladen | **Lieferant** | Packstation, Reiter „Muster kommt an“ („Lieferant nicht hinterlegt“) |
 | Wareneingang nach Partnerladen | **Muster kommt an** | Reiter der Packstation; auch in Leerzustaenden und Rueckweg-Knoepfen |
@@ -75,7 +77,8 @@ gebraeuchlich), Erfassen.
   „AB 14.10.“ / „LS 16.10.“ (`ART_KURZ` in `lib/lieferbelege.mjs`), die
   Spaltenkoepfe sind ausgeschrieben.
 
-- **Großbrief vorbereiten:** Gewicht und Maße je Umschlag speichern und prüfen; kauft kein Porto und bucht keinen Versand.
+- **Wiegen und messen** (bis 09.12.2026 „Großbrief vorbereiten“): Gewicht und Maße je Umschlag speichern; nennt die passende Marke des Tages, kauft kein Porto und bucht keinen Versand.
+- **Fertig eingelegt:** Sammelleiste der Packstation – Umschläge, in denen jedes Muster liegt; gemeinsam Adressaufkleber drucken und mit einer Rückfrage als verschickt bestätigen.
 
 ## Bestellungen und Packstation (22.10.2026)
 
@@ -111,6 +114,7 @@ gebraeuchlich), Erfassen.
   ersetzt „x von n abgehakt“, solche Umschläge stehen in ihrer Gruppe oben (#1720, 26.10.2026).
 - **Gepackt** = gemeinsamer Packstand; keine Versandbuchung.
 - **Abgehakt / versandt** = aus der Bestell-Arbeitsliste genommen; die Zeile unterscheidet manuelles Abhaken, Versand und Abschluss.
+- **Wir sind dran** / **Wartet auf Lieferant** = die zwei Abschnitte der offenen Bestellliste (seit 04.12.2026): oben, wo ein Handgriff von uns fehlt (roter oder gelber Punkt), unten, was nur wartet (leerer Ring).
 - Umschlaege tragen die Bestellnummer(n), keine wechselnden Listennummern.
 - **Ein Umschlag je Bestelltag** (Rückmeldung 29.10.2026) = Bestellungen desselben Empfängers vom
   selben Tag kommen in einen Umschlag; eine Bestellung von einem anderen Tag ist ein eigener Umschlag mit eigener
@@ -120,15 +124,16 @@ gebraeuchlich), Erfassen.
 - **Weiterer Umschlag für diesen Empfänger: #… (bestellt am …, Stand)** = Kopfzeile jedes Umschlags, wenn derselbe
   Empfänger noch einen anderen offenen oder gepackten Umschlag hat; der Link öffnet ihn.
 - **Alle Bestellungen** = alle echten Bestellungen im aktuellen Export, einschliesslich Storno und Archiv; Testbestellungen bleiben gesondert.
+- **Lieferzeit angefragt** = beim Lieferanten nachgefragt, wie lange die Ware braucht (Weg: direkt zum Kunden, zu uns/Kettler oder beide Wege); der Chip zählt die Tage seit der Anfrage und wird ohne Antwort ab Tag 3 bernsteinfarben (08.12.2026).
 - **Kontrolle nötig** = unklare Artikel, offene Versandbuchung oder von Hand abgehakt ohne nachgewiesenen Versand.
 
 
 ## Vier Arbeitswege (#1614)
 
-- **Muster bestellen** = offene Muster je Lieferant vorbereiten; vorhandener Dialog,
-  Bestellstand erst nach bewusster Bestaetigung. Allgemeiner Einkauf bleibt unter „Kunden & Einkauf“.
+- **Muster bestellen** = offene Muster je Lieferant vorbereiten; seit 08.12.2026 kein Menüpunkt und kein Block auf
+  „Heute“ mehr (Inhaber), nur noch der Knopf in Bestellen › Je Lieferant. Die Musterautomatik bestellt selbst.
 - **Weitere Aufgaben heute** = uebrige Tagesaufgaben unter der priorisierten Bestellarbeit.
-- **Probleme** (Shop-Übersicht, seit 29.10., w-206) = nur die roten To-dos, ganz oben; „Rot heißt: das muss
+- **Probleme** (Shop-Übersicht, 29.10. bis 08.12.2026 – entfernt, Inhaber) = nur die roten To-dos, ganz oben; „Rot heißt: das muss
   heute jemand lösen.“ Gelbes und Normales sowie Laden-Anfragen, Angebote und Team-Aufgaben bleiben
   unter „Weitere Bereiche“.
 - **Arbeitsliste** in der Packstation = Alle offenen (Standard) oder jeweils Packbereit / Wartet auf Ware /
@@ -206,6 +211,33 @@ gebraeuchlich), Erfassen.
 - **Inhaberzeile** = eine Zeile unter den Warenbestellungen, nur Inhaber: „Shop in Ordnung · Weitere
   Kennzahlen · N Entscheidungen offen · nächste Frist TT.MM.“.
 - **Ideen & Fragen öffnen ↗** = Link unter „Entscheidungen“; die Werkbank-Fragen bleiben dort.
+- **Vorbereitet – nur noch prüfen** = Abschnitt ganz oben unter „Entscheidungen“ (Inhaber) bzw. auf „Heute“ (Mitarbeiter,
+  nur wenn etwas ansteht; Mitarbeiter sehen nur **Einkauf klären** und **Antwort-Entwurf prüfen**): was der Sekretär (die Automatik)
+  vorbereitet hat, z. B. **Antwort-Entwurf prüfen** (der Entwurf liegt im Postfach, **In Gmail öffnen ↗**) und
+  **Neue Ausschreibung ansehen** (**Ansehen**). **Erledigt** / **Nicht nötig** merken sich nur den Haken; es wird
+  nichts gesendet. **F-…** = die feste Vorschlagsnummer.
+- **Einkauf klären** = Art in „Vorbereitet – nur noch prüfen“: eine **bezahlte** Bestellung, bei der der Einkauf noch
+  offen oder ungeklärt ist (nur die Nummer, z. B. #1234; ausstehend, teilweise bezahlt oder erstattet zählt nicht).
+  Nur **Ansehen** und **Übernehmen**; die Zeile verschwindet von selbst, sobald der Einkauf geklärt ist.
+- **Sendung prüfen** = Art in „Vorbereitet – nur noch prüfen“ (seit 09.12.2026): ein Paket (GLS) oder eine
+  Speditionssendung (GEL) ist länger unterwegs als üblich, oder der Dienst meldet ein Problem. In der
+  Sendungsverfolgung nachsehen; **Erledigt** heißt hier „zugestellt oder geklärt“, dann fragt niemand mehr nach.
+- **Ich kümmere mich** / **<Name> kümmert sich** / **Abgeben** = wer sich um eine Karte in „Vorbereitet“ kümmert (früher
+  Übernehmen / Ich bin dran / <Name> ist dran). **Ich kümmere mich** trägt nur deinen Namen ein, damit es kein Kollege
+  doppelt macht (auch wenn schon jemand eingetragen ist – dann wechselt es zu dir); es wird nichts gesendet. **Abgeben**
+  nimmt nur deine eigene Eintragung weg. Es ist kein Haken: die Karte bleibt offen, bis sie erledigt ist. Der
+  Hinweistext steht am Knopf.
+- **Lieferant hat geliefert – Bestellung abschließen** = Karte im Bestell-Nachlauf: zu einer Bestellung, die sonst als
+  „Lieferung überfällig“ oder „Liefertermin überschritten“ gemeldet würde, liegt ein Lieferschein oder eine Rechnung des
+  Lieferanten (nicht älter als die Bestellung). Die Ware ist also raus; nur im Auftrag wurde sie noch nicht abgehakt.
+  Knopf **Auftrag öffnen**. Der Satz unter dem Titel („Klartext“) erklärt jede Karte in einem Satz.
+- **Stand: …** = ruhige Zeile unter der Liste „Vorbereitet“: wann Antwort-Entwürfe, Ausschreibungen und Einkauf zuletzt
+  vollständig geprüft wurden. **… nicht aktualisiert – die Liste kann unvollständig sein** = Warnung, wenn eine
+  Quelle zu lange nicht gelaufen ist.
+- **Warum nicht nötig?** = die vier Gründe nach einem Klick auf „Nicht nötig“: **schon erledigt**, **Entwurf
+  unbrauchbar**, **nicht relevant**, **doppelt**. Sie fließen nur als Zahlen in die Auswertung ein.
+- **Bündel** = die Telegram-Meldung des Sekretärs: Tagesbericht ab 8 Uhr, zweites Bündel ab 14 Uhr (nur bei Neuem);
+  dazwischen nur **dringende** neue Befunde.
 - **nicht eingelegt · laut Bestand da – im Regal suchen** = Packstation: als fehlend gemeldet, laut
   Auftragsfluss aber angekommen (vorher „fehlt · angekommen“).
 - **Shopify ist nicht verbunden** = Sonderposten ohne Shop-Zugang, mit „Fehler melden“.
@@ -216,6 +248,9 @@ gebraeuchlich), Erfassen.
 
 ## Musterberatung und Sonderposten (06.11.2026)
 
+- **Liefertermin ausmachen** = Karte in Kunden › **Rückrufe & Beratungen** für Speditionsware direkt
+  zum Kunden: Lieferant fragen (**frühestens lieferbar ab**), Kunden anrufen (**Liefertag**), **Termin dem
+  Lieferanten gemeldet**. Knöpfe **Terminvorschlag per WhatsApp** und **Vorlage kopieren**.
 - **Musterberatung aus dem Warenkorb** = Rückrufwunsch über „Lieber erst beraten lassen?“ im
   Muster-Warenkorb. Steht unter Kunden › **Rückrufe & Beratungen** mit **noch keine Bestellung**,
   den angefragten Mustern, dem Text des Kunden und „eingegangen TT.MM., HH:MM“ – nicht unter
@@ -316,7 +351,7 @@ gebraeuchlich), Erfassen.
   aber Angaben fehlen (vorher Überschrift, Leersatz und Hinweis mit derselben Zahl).
 - **× n Umschläge nicht eingetragen** = rote Plakette in „Muster & Packstation“: gepackt, aber nie als verschickt
   eingetragen, der Kunde hat keine Versandmail (vorher Bernstein „gepackt, nicht verschickt“).
-- **n Kunden nach Produkt fragen →** = Zeile in „Muster & Packstation“ mit derselben Zahl wie am Menüpunkt.
+- **n Kunden nach Produkt fragen →** = Zeile in „Packstation“ (Heute) mit derselben Zahl wie am Menüpunkt: wer aus der Tagesliste noch nicht gefragt ist.
 
 ## Heute: jede Bestellung einmal (06.11.2026, #1996)
 
@@ -374,6 +409,11 @@ gebraeuchlich), Erfassen.
   rechts **Zu tun**. Oben die offenen Einträge, darunter eingeklappt **Jemand kümmert sich**.
 - **Ware unterwegs / Gesehen (11.11.)** = Abschnitt in der Ansicht Laden: von diesem Lieferanten ist in den letzten
   7 Tagen eine Rechnung gekommen, die Ware ist dann meist schon verladen. „Gesehen“ blendet die Zeile aus.
+- **Abholung <Ort>, dann zum Kettler (05.12.)** = Kettler-Weg, bei dem der Lieferant nicht liefert, sondern die Ware an
+  seinem Abholort bereitstellt (Stammdaten `ware.kettlerAbholort`): wir holen ab und bringen sie zum Kettler. Steht im
+  Bestellmail-Dialog, am Stand der Position („Bestellt · Abholung …“), im Band „Ware beim Lieferanten abholen (für
+  Kettler)“ und im nächsten Schritt („Lieferant stellt die Ware zur Abholung bereit …“). „Beim Kettler abgeholt“ bleibt
+  der Schritt danach.
 - **Ware beim Kunden / beim Kettler angekommen · beim Lieferanten abgeholt · Lieferschein unklar (12.11.)** = Zeilen im
   selben Abschnitt aus den digitalen Lieferscheinen von Lieferant A. Lieferungen in den Laden stehen dort nicht.
 - **Rechnung prüfen / Rechnungen (24.11.)** = rote Zeile unter „Zu tun“ in der Ansicht Laden: die automatische
@@ -402,5 +442,64 @@ gebraeuchlich), Erfassen.
 - **Prüfen: Ist die Ware da und verschickt?** (alt: „Manueller Haken: Waren- und Versandstand
   prüfen“) = nächster Schritt, wenn eine Bestellung von Hand abgehakt wurde, aber kein Versand eingetragen ist.
 - **Lieferanten-Artikelnummer** statt „Großhändler-ID“ in der Bestellliste.
-- **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Muster bestellen, Packstation, Lieferanten,
-  Lexikon; „Kunden nach Produkt fragen“, „Musterlager“ und „Eigene Aufkleber drucken“ unter **Weitere Bereiche**.
+- **Menü für Mitarbeiter** = Noch zu schneiden, Heute, Bestellungen, Packstation, Lieferanten,
+  Musterlager, Lexikon, Kunden nach Produkt fragen (seit 08.12.2026 direkt); „Eigene Aufkleber drucken“ unter **Weitere Bereiche**
+  (Musterlager seit 06.12.2026 wieder direkt, weil täglich genutzt).
+
+## Lieferzeit laut Auftragsbestätigung (05.12.2026)
+
+- **Laut AB: …** = was die Auftragsbestätigung des Lieferanten zur Lieferung sagt, an der Bestellung, solange die
+  Ware beim Lieferanten ist. Gelesen, nicht bestätigt. **AB geprüft: …** = der Termin wurde unter „AB prüfen“ bestätigt.
+  **Termin bestätigt: …** = ein Termin ohne geprüfte AB, z. B. im Wareneingang für den Rest einer Teillieferung.
+- **Versand ab Werk** = der Tag, an dem die Ware beim Hersteller rausgeht – nicht der Tag beim Kunden.
+  **Anlieferung bei uns / beim Kunden** = der Tag, an dem sie dort ankommt. **abholbereit** = liegt beim Großhändler
+  zur Abholung.
+- **Ende KW 51 (bis 18.12.)** = die AB nennt eine Kalenderwoche; der Tag in Klammern ordnet sie ein (Freitag der Woche).
+- **Shop: 4–6 Wochen – passt / länger / schneller** = Abgleich mit der Lieferzeit auf der Produktseite, gerechnet ab
+  der Kundenbestellung bis zur geschätzten Ankunft. „Länger“ steht gelb da.
+- **Im Plan laut AB** = die AB nennt einen Termin, der noch vor uns liegt: kein „Nachhaken“ und kein „Überfällig“,
+  bis die Ware danach da sein sollte (Versand ab Werk plus Laufzeit: Paket 3, Spedition 6 Tage). Ist der Tag vorbei
+  und die Ware fehlt, zählt wieder die übliche Wartezeit ab „bestellt“.
+- **Lieferzeit im Shop prüfen** = To-do (Website): eine frische AB braucht länger, als die Produktseite sagt.
+- **Liefertermin an Kunden…** = Knopf an der aufgeklappten Bestellung: fertiger Text aus der AB, im Dialog anpassbar.
+  **Jetzt per E-Mail senden** schickt genau diesen Text vom Firmenpostfach an die Adresse der Bestellung (mit
+  Rückfrage; derselbe Termin geht nie zweimal raus, ein abgelaufener gar nicht) und vermerkt es im Verlauf. Gesendet
+  wird nichts automatisch; „Als mitgeteilt vermerken“ hält im Verlauf fest, wer es wann mitgeteilt hat (dann steht ein
+  ✓ am Knopf – nur solange der Kunde jeden Termin von heute kennt; nennt eine neue AB einen anderen, verschwindet der
+  Haken; kommt nur ein Teil der Ware an, bleibt er).
+- **Versand** (Reiter in „Bestellen“, 06.12.2026) = Pakete und Speditionsaufträge für Ware, die wir selbst verschicken, fertig vorbereitet: **Vorschlag** (GLS, DHL, GEL oder Spedition mit Begründung), **bitte messen** (Maß oder Gewicht ist nicht belegt), **Felder für das Portal** (Kopierblock), **Auftragstext** (für GEL und Speditionen, als Entwurf im Postfach), **V3** (Kurznummer der Bestellung für Telegram: „V3 GLS 12345678901“). Kauft nichts und sendet nichts.
+
+## Aufgeräumt: Startseite und Menü (06.12.2026)
+
+- **Automatik und Datenstand** = eingeklappter Bereich auf „Heute“ (vorher „Weiteres: Musterautomatik, Nachfassen und
+  Datenstand“): Musterautomatik, Nachfassen, „Im Hintergrund“. Nicht zu verwechseln mit **Weitere Bereiche** (Laden,
+  Aufgaben, Technik).
+- **bezahlt** steht in den Warenbestellungen auf „Heute“ nicht mehr in jeder Zeile; nur eine Abweichung erscheint in
+  Bernstein (**teilweise bezahlt**, **Zahlung autorisiert**, **Zahlung prüfen**).
+- Knöpfe, die eine Seite öffnen, sehen aus wie alle anderen Knöpfe (nicht mehr blau beschriftet); Textlinks bleiben blau.
+
+## Aufgeräumt: Bestellungen (06.12.2026)
+
+- **Stand von Hand setzen …** = eingeklappter Bereich unter den Bestelldetails mit den Statusknöpfen (Bestellt, Geliefert an uns, An Kunden raus…, Kunde fertig…); der eine nächste Schritt steht oben in der Zeitleiste.
+- **Weitere n wartende Bestellungen** = Rest der Liste „Wartet auf Lieferant“ nach den ersten 8.
+
+## Aufgeräumt: Musterlager (06.12.2026)
+
+- **Wird gebraucht** (Musterlager, Filter) = Einträge, aus denen gerade offene Musterbestellungen bedient werden.
+- **Weitere Aktionen** (Musterlager) = Menü hinter „Muster einlagern…“ und „Aufkleber drucken…“: Muster sperren…, Rest prüfen…, Eigene Aufkleber….
+- **Bestand ändern…** / **Einlagern…** (Lexikon, Block „Im Musterlager“) = öffnen erst die Eingabefelder; vorher steht nur, was liegt.
+
+## Aufgeräumt: Lexikon (06.12.2026)
+
+- **Für alle Farben** (Lexikon › Zum Bestellen) = eine Zeile über der Bestelltabelle mit allem, was in jeder Zeile gleich ist (Lieferant, Bestelleinheit, Preis, Lieferweg, verfügbar, „alle 400 cm“). In der Tabelle stehen nur noch die Spalten, in denen sich die Farben unterscheiden.
+- **Aufkleber: Druckliste · Prüfen · Eigene Aufkleber…** (Lexikon, unter der Suche) = die drei Wege zum Aufkleberdruck in einer leisen Zeile.
+
+## Aufgeräumt: Packstation (06.12.2026)
+
+- **Umschlag filtern** (Packstation) = die Filterzeile „alle · noch vorbereiten · vorbereitet · Muster schon drin · bereits im Lager“, eingeklappt; sie geht von selbst auf, solange ein Filter aktiv ist. Die Ansichtswahl „Bestellung packen · Muster kommt an · Sammelliste“ ist eine Reiterleiste (aktiver Reiter fett, unterstrichen).
+- **Gleiches Produkt beim Hersteller** (Produktsuche, 08.12.2026) = Kasten im Produkt: dasselbe Produkt unter dem Namen des Herstellers. Erscheint nur, wenn die Zuordnung eindeutig ist und jeder Kennwert (Florhöhe, Gesamthöhe, Nutzschicht, Gewicht, Material, Rücken, Breiten, Format) zum Hersteller-Datenblatt passt; ersetzt den Kasten „Hersteller“ (04.12.).
+
+## Neu: WhatsApp-Dolmetscher (09.12.2026)
+
+- **WhatsApp-Dolmetscher** (Kennzahlen) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
+- **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.

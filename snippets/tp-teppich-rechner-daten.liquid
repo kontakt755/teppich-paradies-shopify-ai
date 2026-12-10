@@ -15,7 +15,22 @@
   Ausnahme: "kante_inkl" = true (service.kante_inklusive) - die Kettelung steckt im
   m2-Preis, der Rechner zaehlt keine Kante dazu und braucht "kettel" nicht.
 
+  Zentrale Aktion (snippets/tp-aktion-laufend): laeuft fuer den Teppich eine, kommen zwei
+  Felder dazu - "aktion" (prozent|JJJJ-MM-TT|promille|service, unveraendert aus dem Snippet)
+  und "zs" (true, wenn der Rollenzuschnitt eine Einheit kostet: sie steht ausserhalb der
+  Aktion, wie in snippets/tp-teppich-ab-preis). Trifft die laufende Aktion die Servicezeilen
+  (snippets/tp-aktion-service), steht ihr Satz einmal oben als "service_promille": Shopify
+  reduziert Kettelservice und Pauschale dann auch bei Teppichen ausserhalb der Aktion.
+  Damit zeigt die Liste den Preis, den der Warenkorb berechnet. Ohne laufende Aktion fehlen
+  alle drei Felder, die Ausgabe ist dann dieselbe wie vorher.
+
   Rechnet nichts selbst; die Formel steht allein in assets/tp-masstepich-rechnung.js.
+
+  Schnellauswahl und Filter (Inhaber 2026-12-06): "g" ist die Kundengruppe des Teppichs
+  (snippets/tp-teppich-gruppe: flauschig, weich, robust, natur, design oder leer), danach
+  waehlt der Rechner die Art. Mit Shopify-Filtern (?filter.…) kommt dieselbe Ausgabe nur fuer
+  die getroffenen Teppiche; der Farbfilter wirkt dabei je Produkt (Metafeld
+  shopify.color-pattern), nicht je Farbe - die Karte nennt weiter die guenstigste Farbe.
 
   @param {object} collection - Kollektion, deren Teppiche (bis 250) ausgegeben werden
 {%- enddoc -%}
@@ -31,8 +46,12 @@
   if tpr_pauschale_v.available and tpr_pauschale_v.price > 0
     assign tpr_pauschale = tpr_pauschale_v.price
   endif
+  capture tpr_service_promille
+    render 'tp-aktion-service'
+  endcapture
+  assign tpr_service_promille = tpr_service_promille | strip | plus: 0
 -%}
-{"kettel": {{ tpr_kettel }}, "pauschale": {{ tpr_pauschale }}, "gesamt": {{ collection.products_count | json }}, "teppiche": [
+{"kettel": {{ tpr_kettel }}, "pauschale": {{ tpr_pauschale }},{% if tpr_service_promille > 0 %} "service_promille": {{ tpr_service_promille | json }},{% endif %} "gesamt": {{ collection.products_count | json }}, "teppiche": [
 {%- paginate collection.products by 250 -%}
 {%- for tpr_p in collection.products -%}
   {%- liquid
@@ -60,12 +79,33 @@
     capture tpr_qualitaet
       render 'tp-teppich-qualitaet', product: tpr_p
     endcapture
+    # Schnellweg wie in sections/tp-zubehoer-produkte (gespeicherte Basisdaten)
+    assign tpr_bd = tpr_p.metafields.custom.teppich_basis_daten.value
+    if tpr_bd.v == 1
+      assign tpr_gruppe = tpr_bd.gruppe | default: ''
+    else
+      capture tpr_gruppe
+        render 'tp-teppich-gruppe', product: tpr_p
+      endcapture
+      assign tpr_gruppe = tpr_gruppe | strip
+    endif
+    assign tpr_zentral = ''
+    assign tpr_zs = false
+    if tpr_ok
+      capture tpr_zentral
+        render 'tp-aktion-laufend', product: tpr_p
+      endcapture
+      assign tpr_zentral = tpr_zentral | strip
+      if tpr_p.metafields.custom.zuschnitt_von_rolle.value.variants.first.price > 0
+        assign tpr_zs = true
+      endif
+    endif
   -%}
   {%- if tpr_ok -%}
   {"id": {{ tpr_p.id | json }}, "titel": {{ tpr_p.title | json }}, "url": {{ tpr_p.url | json }},
    "bild": {% if tpr_p.featured_image %}{{ tpr_p.featured_image | image_url: width: 600 | json }}{% else %}null{% endif %},
-   "qualitaet": {{ tpr_qualitaet | strip | json }}, "art": {{ tpr_art | json }}, "kante_inkl": {{ tpr_kante_inkl | json }},
-   "max_l": {{ tpr_max_l | json }}, "mindest": {{ tpr_mindest | json }},
+   "qualitaet": {{ tpr_qualitaet | strip | json }}, "g": {{ tpr_gruppe | json }}, "art": {{ tpr_art | json }}, "kante_inkl": {{ tpr_kante_inkl | json }},
+   "max_l": {{ tpr_max_l | json }}, "mindest": {{ tpr_mindest | json }},{% if tpr_zentral != blank %} "aktion": {{ tpr_zentral | json }}, "zs": {{ tpr_zs | json }},{% endif %}
    "kg_qm": {{ tpr_p.metafields.service.kg_pro_qm.value | default: 0 | json }}, "max_kg": {{ tpr_p.metafields.service.max_gewicht_kg.value | default: 0 | json }},
    "farben": [
     {%- for tpr_v in tpr_p.variants -%}
