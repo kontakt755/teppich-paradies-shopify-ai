@@ -55,6 +55,10 @@
     assign tp_ab_laenge_cm = 90
     assign tp_ab_inkl_fertig = 'Zuschnitt und Pauschale'
   endif
+  # Vorlage einfassung berechnet keine Pauschale (siehe unten) - dann auch nicht nennen
+  if product.template_suffix == 'einfassung'
+    assign tp_ab_inkl_fertig = tp_ab_inkl_fertig | remove: ' und Pauschale'
+  endif
   # Guenstigste KAUFBARE Farbe: verfuegbar, bepreist und fuers Einfassen freigegeben -
   # dieselbe Auswahl wie im Konfigurator. product.price_min zaehlte auch gesperrte Farben
   # mit und konnte einen Preis bewerben, den niemand kaufen kann (Codex-Review 2026-09-20).
@@ -128,7 +132,8 @@
       endif
     endif
     assign tp_ab_pauschale_cent = 0
-    if tp_ab_art == 'fertig'
+    # Pauschale nur, wo der Konfigurator sie berechnet: Vorlage einfassung hat kein pauschale_produkt (Premium-Teppiche, Issue 2929)
+    if tp_ab_art == 'fertig' and product.template_suffix != 'einfassung'
       assign tp_ab_pauschale_v = all_products['wunschmass-pauschale'].selected_or_first_available_variant
       if tp_ab_pauschale_v.available and tp_ab_pauschale_v.price > 0
         assign tp_ab_pauschale_cent = tp_ab_pauschale_v.price
