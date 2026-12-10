@@ -28,6 +28,7 @@ const NUR_INHABER_ERWARTET = [
   'protokoll',
   'org/pruefen',
   'verbrauch/claude',
+  'dolmetscher/stand',
   'angebote/lexware',
   'ausschreibungen/liste',
 ];
@@ -91,6 +92,7 @@ const MITARBEITER_ERLAUBT = [
   'kunden/liefertermin-senden',
   'kunden/bestellung-fertig',
   'kunden/bestellung-abhaken',
+  'kunden/lieferzeit-anfrage',
   'kunden/faelle',
   'kunden/fall-marke',
   'org/liste',
