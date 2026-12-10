@@ -498,7 +498,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           await antworte(`${gehoert}${SCHAUE_NACH}`);
         } else {
           ergebnis.uebergangen += 1;
-          await antworte(`${gehoert}Nicht zugeordnet. Möglich: „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Laden: …“, „Notizen“.`);
+          await antworte(`${gehoert}Nicht zugeordnet. Möglich: „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Erinnere mich jeden Montag um 9: …“, „Laden: …“, „Notizen“.`);
         }
       }
     } else ergebnis.uebergangen += 1;
