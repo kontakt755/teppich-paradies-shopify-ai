@@ -25,6 +25,7 @@ import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
 import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
 import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
+import { kettelmassBefund } from './kettel-masspruefung.mjs';
 
 const TAG_MS = 86400000;
 const UNGEKLAERT = 'UNGEKLAERT';
@@ -398,6 +399,18 @@ function ausBestellungen(quellen, k) {
   for (const b of laufendeBestellungen(quellen.bestellzeilen, k.statusAlle)) {
     const { z, a, offen } = b;
     const seitBestellung = tageSeit(z.datum, k.jetzt);
+    // Kettler-Weg (Issue #2927): AB oder Lieferschein nennen das Kettelmass oder ein anderes Mass als bestellt -
+    // vor dem Zuschnitt beim Lieferanten anrufen. Steht unabhaengig vom uebrigen Stand der Bestellung.
+    for (const p of z.auftrag?.positionen || []) {
+      const befund = kettelmassBefund(standVon(k.statusAlle, z.orderId, p.lineItemId));
+      if (!befund || !['kettelmass', 'abweichung'].includes(befund.ergebnis)) continue;
+      todos.push({
+        id: `kettelmass:${z.orderId}:${p.lineItemId}`, orderIds: [z.orderId], art: 'kettelmass', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
+        titel: `${befund.ergebnis === 'kettelmass' ? 'Kettelmaß statt Bestellmaß' : 'Maß weicht ab'}: ${z.orderName}`,
+        kontext: [kundeVon(z), p.titel, befund.text].filter(Boolean).join(' · '),
+        knopf: { text: 'Ansehen', href: vorgangsLink('kunden', { auftrag: z.orderId }) },
+      });
+    }
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
