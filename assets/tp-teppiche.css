@@ -290,8 +290,8 @@ a.tp-tep-trust__item:hover { border-color: var(--tp-tep-ink); }
   .tp-tep-hero .tp-format-links { margin: 0; }
   /* Kopf kuerzen (Handy): Einleitung auf zwei Zeilen, Formate in einer Wischzeile statt vier Zeilen */
   .tp-tep-hero .tp-tep-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .tp-tep-hero .tp-format-links { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
-  .tp-tep-hero .tp-format-links::-webkit-scrollbar { display: none; }
+  /* Formate umbrechen statt wischen - mit Maus und Finger bedienbar (2026-12-10). */
+  .tp-tep-hero .tp-format-links { flex-wrap: wrap; padding-block: 2px; }
   .tp-zubehoer-produkte--teppich .tp-zubehoer-produkte__intro { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .tp-tep-hero .tp-tep-actions { align-items: center; justify-content: space-between; gap: 4px 12px; }
   .tp-tep-hero .tp-tep-actions .tp-tep-btn { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 16px; font-size: var(--tp-fs-sm); }
