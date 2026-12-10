@@ -159,14 +159,14 @@ test('Kandidat: Kettelservice und Formzuschlag gehoeren zum Versicherungswert, V
   assert.equal(gelKandidat({ auftrag: a, roh, datenFuer: daten, jetzt }).csv.split(';')[28], '59500');
 });
 
-test('Kandidat: Sonderform als Rechteck (Obergrenze) mit Hinweis; ohne Dicke Laenge und Gewicht ohne Durchmesser', () => {
+test('Kandidat: Sonderform als Rechteck (Obergrenze) mit Hinweis; ohne Dicke keine CSV', () => {
   const oval = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), breiteCm: 250, laengeCm: 350, form: 'andere' }), jetzt });
   assert.ok(oval.csv);
   assert.match(oval.hinweise.join(' '), /Sonderform/);
+  // Ohne Dicke kein Durchmesser, und ohne Durchmesser haengt der Import im Portal (10.12.2026): melden statt hochladen.
   const ohneDicke = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), dickeMm: null }), jetzt });
-  assert.ok(ohneDicke.csv);
-  assert.match(ohneDicke.csv.split(';')[36], /^\|\d+\|302\|\|$/);
-  assert.match(ohneDicke.hinweise.join(' '), /Durchmesser/);
+  assert.equal(ohneDicke.csv, null);
+  assert.match(ohneDicke.fehlt.join(), /Dicke in mm fehlt/);
 });
 
 test('Lauf: fehlende Daten und Anlegen werden genau einmal gemeldet', async () => {

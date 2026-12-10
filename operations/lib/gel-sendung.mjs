@@ -29,10 +29,11 @@ function rolle(positionen, regeln) {
   const ohneVerpackung = berechnePackhilfe(positionen, { kernCm: regeln.kernCm, zugabeCm: regeln.zugabeCm, verpackungKg: 0 });
   const vKg = verpackungKg(ohneVerpackung.rollenachseCm, regeln);
   const p = berechnePackhilfe(positionen, { kernCm: regeln.kernCm, zugabeCm: regeln.zugabeCm, verpackungKg: vKg ?? 0 });
-  // Ohne Dicke gibt es keinen Durchmesser: Laenge und Gewicht reichen zum Anlegen, der Mensch traegt ihn nach.
-  const dickeFehlt = p.fehlend.some(f => /Dicke in mm/.test(f));
-  const fehlend = p.fehlend.filter(f => !/Dicke in mm/.test(f));
-  const ok = istZahl(p.bruttogewichtKg) && istZahl(p.laengeCm) && (dickeFehlt || istZahl(p.breiteCm));
+  // Ohne Dicke gibt es keinen Durchmesser - und ohne Durchmesser nimmt das Portal den Import nicht an: am 10.12.2026
+  // lief eine Zeile "|14|252||" dreimal ins Zeitlimit, mit Durchmesser ging sie sofort durch. Also: Dicke ist Pflicht.
+  const dickeFehlt = false;
+  const fehlend = p.fehlend;
+  const ok = istZahl(p.bruttogewichtKg) && istZahl(p.laengeCm) && istZahl(p.breiteCm);
   const mitDurchmesser = ok && istZahl(p.breiteCm);
   return {
     ids: positionen.map(x => x.id),
