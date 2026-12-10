@@ -16,6 +16,7 @@ export const GEL_REGELN = Object.freeze({
   spalten: 42,
 });
 
+const DICKE_HINWEIS = 'Durchmesser nicht berechnet (Dicke der Ware nicht hinterlegt) – im Portal vor der Freigabe nachtragen.';
 const istZahl = n => typeof n === 'number' && Number.isFinite(n);
 
 /** Verpackung je Rolle: Kern und Folie haengen an der Rollenlaenge. */
@@ -28,14 +29,19 @@ function rolle(positionen, regeln) {
   const ohneVerpackung = berechnePackhilfe(positionen, { kernCm: regeln.kernCm, zugabeCm: regeln.zugabeCm, verpackungKg: 0 });
   const vKg = verpackungKg(ohneVerpackung.rollenachseCm, regeln);
   const p = berechnePackhilfe(positionen, { kernCm: regeln.kernCm, zugabeCm: regeln.zugabeCm, verpackungKg: vKg ?? 0 });
-  const ok = istZahl(p.bruttogewichtKg) && istZahl(p.laengeCm) && istZahl(p.breiteCm);
+  // Ohne Dicke gibt es keinen Durchmesser: Laenge und Gewicht reichen zum Anlegen, der Mensch traegt ihn nach.
+  const dickeFehlt = p.fehlend.some(f => /Dicke in mm/.test(f));
+  const fehlend = p.fehlend.filter(f => !/Dicke in mm/.test(f));
+  const ok = istZahl(p.bruttogewichtKg) && istZahl(p.laengeCm) && (dickeFehlt || istZahl(p.breiteCm));
+  const mitDurchmesser = ok && istZahl(p.breiteCm);
   return {
     ids: positionen.map(x => x.id),
     kg: ok ? Math.max(1, Math.ceil(p.bruttogewichtKg)) : null,
     l: ok ? p.laengeCm : null,
-    b: ok ? p.breiteCm : null,
-    h: ok ? p.hoeheCm : null,
-    fehlend: p.fehlend,
+    b: mitDurchmesser ? p.breiteCm : null,
+    h: mitDurchmesser ? p.hoeheCm : null,
+    fehlend,
+    dickeFehlt: ok && dickeFehlt,
   };
 }
 
@@ -54,9 +60,11 @@ export function planeColli(positionen, regeln = GEL_REGELN) {
     const einzeln = stuecke.map(s => rolle([s], regeln));
     const fehlend = einzeln.flatMap(r => r.fehlend);
     hinweise.push(`Gemeinsame Rolle wöge ${gemeinsam.kg} kg (über ${regeln.rolleMaxKg} kg): getrennt rollen empfohlen, ${einzeln.length} Colli.`);
+    if (einzeln.some(r => r.dickeFehlt)) hinweise.push(DICKE_HINWEIS);
     return { colli: einzeln.filter(r => r.kg !== null), empfehlung: 'getrennt', gemeinsam, hinweise, fehlend };
   }
   if (stuecke.length > 1) hinweise.push(`${stuecke.length} Stücke ineinander gerollt, eine Rolle mit ${gemeinsam.kg} kg.`);
+  if (gemeinsam.dickeFehlt) hinweise.push(DICKE_HINWEIS);
   return { colli: [gemeinsam], empfehlung: stuecke.length > 1 ? 'gemeinsam' : 'einzeln', hinweise, fehlend: gemeinsam.fehlend };
 }
 

@@ -46,6 +46,7 @@ test('Gemessene Packmaße und Gewicht wählen GLS/GEL über den vorhandenen Rech
  const {b,t}=basis();for(const f of t.felder)f.wert=b[f.zeile];
  const opts={zielPlz:'16515',abholPlz:'16515'};
  const klein=packVergleich(paket,t,opts);assert.equal(klein.empfehlung,'GLS');
+ const grenze=packVergleich({...paket,laenge:206,breite:15,hoehe:15},t,opts);assert.equal(grenze.empfehlung,'GLS','206 cm Rolle = 204 cm kurze Seite: GLS');assert.equal(packVergleich({...paket,laenge:207,breite:15,hoehe:15},t,opts).empfehlung,'GEL');
  const gross=packVergleich({...paket,laenge:250},t,opts);assert.equal(gross.gls.netto,null);assert.equal(gross.empfehlung,'GEL');
  const schwer=packVergleich({...paket,gewicht:41},t,opts);assert.equal(schwer.gls.netto,null);assert.equal(schwer.empfehlung,'GEL');
  const alt=packVergleich(paket,{...t,saetze:{...t.saetze,'GLS gültig bis':'2020-01-01','GEL gültig bis':'2020-01-01'}},opts);assert.equal(alt.empfehlung,null);

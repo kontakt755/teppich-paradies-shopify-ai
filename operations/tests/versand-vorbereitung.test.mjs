@@ -123,7 +123,13 @@ test('Wegwahl ohne Tarif: Laenge und Gewicht entscheiden, Packstation geht an DH
   const adr = { plz: '10115', strasse: 'Beispielweg 1' };
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(190)] }).weg, 'GLS');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(400)] }).weg, 'GEL');
-  assert.match(empfehleWeg({ adresse: adr, packs: [pack(400)] }).grund, /200 cm/);
+  assert.match(empfehleWeg({ adresse: adr, packs: [pack(400)] }).grund, /205 cm/);
+  // Regel des Inhabers 10.12.2026: kurze Seite ab 205 cm GEL, darunter GLS (Packstueck = kurze Seite + 2 cm).
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(206)] }).weg, 'GLS');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(207)] }).weg, 'GEL');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(260)], kurzeSeiteCm: 204 }).weg, 'GEL', 'GLS-Hoechstlaenge greift trotzdem');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150)], kurzeSeiteCm: 205 }).weg, 'GEL');
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(206, 12, { breiteCm: 15, hoeheCm: 15 })] }).weg, 'GLS');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 45)] }).weg, 'GEL');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(700)] }).weg, 'Spedition');
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(150, 120)] }).weg, 'Spedition');
@@ -150,6 +156,8 @@ test('Wegwahl mit Tarif: Vergleich GLS gegen GEL aus dem vorhandenen Rechner, Be
   const alt = { ...t, saetze: { ...t.saetze, 'GLS gültig bis': '2020-01-02', 'GEL gültig bis': '2020-01-02' } };
   assert.equal(empfehleWeg({ adresse: adr, packs: [pack(180, 12)], tarif: alt, jetzt: JETZT, warenwert: 250 }).weg, 'GLS');
   // Nichts zulaessig (zu lang und zu schwer): Spedition mit Grund.
+  // Tarif schliesst GEL aus (Breite): die Regel waehlt nur unter Zulaessigem, also Spedition statt GEL.
+  assert.equal(empfehleWeg({ adresse: adr, packs: [pack(250, 12, { breiteCm: 130, hoeheCm: 130 })], tarif: t, jetzt: JETZT, warenwert: 250 }).weg, 'Spedition');
   const nichts = empfehleWeg({ adresse: adr, packs: [pack(700, 300)], tarif: t, jetzt: JETZT, warenwert: 250 });
   assert.equal(nichts.weg, 'Spedition');
   // Unvollstaendige Maße: keine Tarifrechnung, Heuristik und "geschaetzt".
@@ -543,9 +551,10 @@ test('naechsterWerktag ueberspringt Feiertage in Brandenburg (#2775)', () => {
 
 test('GLS-Grenzen: Laenge, Gewicht, Seiten und Gurtmass; in portale.json ueberschreibbar; fehlende Masse sind kein Grund', (t) => {
   assert.equal(glsGrund(pack(190)), null);
-  assert.match(glsGrund(pack(201)), /Länge 201 cm/);
+  assert.equal(glsGrund(pack(206)), null);
+  assert.match(glsGrund(pack(207)), /Länge 207 cm/);
   assert.match(glsGrund(pack(100, 41)), /40 kg/);
-  assert.match(glsGrund(pack(100, 12, { breiteCm: 85, hoeheCm: 20 })), /200 × 80 × 60/);
+  assert.match(glsGrund(pack(100, 12, { breiteCm: 85, hoeheCm: 20 })), /206 × 80 × 60/);
   assert.match(glsGrund(pack(180, 12, { breiteCm: 35, hoeheCm: 35 })), /Gurtmaß 320 cm/);
   assert.equal(glsGrund({ laengeCm: 180, breiteCm: null, hoeheCm: null, gewichtKg: null }), null);
   // Eine dicke Rolle sprengt das Gurtmass, obwohl sie kurz genug ist: nicht mehr GLS.
@@ -558,7 +567,7 @@ test('GLS-Grenzen: Laenge, Gewicht, Seiten und Gurtmass; in portale.json uebersc
   const k = lesePortale(privat);
   assert.equal(k.easyConnect, false, 'nur ein echtes true schaltet um');
   assert.equal(k.glsMax.kg, 31.5);
-  assert.equal(k.glsMax.laengeCm, 200);
+  assert.equal(k.glsMax.laengeCm, 206);
 });
 
 test('easyConnect: Stand aus Shopify - Label erstellt ist nicht verschickt, schon gebuchte Nummern zaehlen nicht', () => {

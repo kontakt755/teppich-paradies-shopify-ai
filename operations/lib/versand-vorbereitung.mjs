@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
-import { berechneVersand, dieselFortschreiben } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, dieselFortschreiben, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM, GLS_LAENGE_MAX_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { baueNachricht } from './smtp.mjs';
 import { entwurfAblegen } from './mail-entwuerfe.mjs';
 import { positionKey } from './auftragsstatus.mjs';
@@ -51,7 +51,8 @@ export const ENTWUERFE_JE_LAUF = 3;
  * Seite in cm, Gewicht in kg, Gurtmass = Laenge + 2 x Breite + 2 x Hoehe. Ueberschreibbar in portale.json (`glsGrenzen`).
  * Der Zuschlag "nicht sortierfaehig" fuer Rollen (Werkbank w-559) ist hier bewusst nicht eingerechnet - er ist nicht belegt.
  */
-export const GLS_MAX = Object.freeze({ laengeCm: 200, breiteCm: 80, hoeheCm: 60, kg: 40, gurtCm: 300 });
+export { GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM };
+export const GLS_MAX = Object.freeze({ laengeCm: GLS_LAENGE_MAX_CM, breiteCm: 80, hoeheCm: 60, kg: 40, gurtCm: 300 });
 /** easyConnect: Liste der importierten Bestellungen, fuer die ein Label erstellt werden kann. */
 export const EASYCONNECT_LINK = 'https://easyconnect.gls-pakete.de/report/dayclosing';
 /** GEL nimmt privat bis 610 cm und 100 kg je Colli; darueber bleibt nur eine Spedition mit Absprache. */
@@ -260,13 +261,14 @@ function vergleiche(pack, tarif, { zielPlz, abholPlz, datum, warenwert }) {
 /**
  * Welcher Weg passt? Reihenfolge:
  *   1. Packstation/Postfiliale: nur DHL liefert dorthin.
- *   2. Alle Packstuecke vollstaendig und Tarif da: guenstigster zulaessiger Dienst aus dem Vergleich
- *      (GLS gegen GEL, netto, Summe ueber die Packstuecke). Nichts zulaessig: Spedition.
- *   3. Sonst nach Laenge und Gewicht: ueber 200 cm oder 40 kg nimmt GLS nicht (-> GEL, darueber Spedition), sonst GLS.
- *   4. Keine Laenge bekannt: kein Vorschlag, "bitte messen".
+ *   2. Keine Laenge bekannt: kein Vorschlag, "bitte messen".
+ *   3. Regel des Inhabers: kurze Seite ab GEL_AB_KURZE_SEITE_CM -> GEL, darunter GLS. Die kurze Seite ist `kurzeSeiteCm`
+ *      oder die laengste Rollenlaenge minus ROLLEN_ZUGABE_CM. Nimmt GLS das Packstueck trotzdem nicht (Gewicht,
+ *      Gurtmass) -> GEL; sprengt es auch GEL -> Spedition.
+ *   4. Der Tarifvergleich (GLS gegen GEL, netto) entscheidet nicht mehr, er steht nur noch als Betrag dabei.
  * `geschaetzt` heisst: aus unvollstaendigen oder abgeleiteten Maßen - vor dem Buchen im Portal gegenpruefen.
  */
-export function empfehleWeg({ adresse = {}, packs = [], tarif = null, abholPlz = LADEN.plz, jetzt = new Date(), warenwert = 0, glsMax = GLS_MAX } = {}) {
+export function empfehleWeg({ adresse = {}, packs = [], tarif = null, abholPlz = LADEN.plz, jetzt = new Date(), warenwert = 0, glsMax = GLS_MAX, kurzeSeiteCm = null } = {}) {
   const laengeMax = packs.reduce((m, p) => Math.max(m, p.laengeCm || 0), 0) || null;
   const summeKg = packs.every(p => p.gewichtKg) && packs.length ? packs.reduce((s, p) => s + p.gewichtKg, 0) : null;
   const kurzMass = laengeMax ? `Länge ${de(laengeMax, 0)} cm` : summeKg ? `Gewicht ${de(summeKg)} kg` : '';
@@ -276,41 +278,39 @@ export function empfehleWeg({ adresse = {}, packs = [], tarif = null, abholPlz =
   if (!packs.length || !laengeMax) {
     return { weg: null, grund: 'Maße fehlen – Rolle bitte messen und wiegen, dann kommt der Vorschlag.', kurz: 'Maße fehlen', geschaetzt: true, kosten: null };
   }
+  const kurz = zahl(kurzeSeiteCm) ?? Math.max(0, laengeMax - ROLLEN_ZUGABE_CM);
+  const schwerstes = packs.reduce((m, p) => Math.max(m, p.gewichtKg || 0), 0);
+  const sprengtGel = laengeMax > GEL_MAX.laengeCm || schwerstes > GEL_MAX.kg;
+  // Betraege nur zur Anzeige: der Weg kommt aus der Regel.
+  let kosten = null;
   const zielPlz = text(adresse.plz);
   if (tarif && packs.every(vollstaendig) && /^\d{5}$/.test(zielPlz)) {
     const datum = berlinTag(jetzt);
     const summe = { GLS: 0, GEL: 0 };
-    const gruende = { GLS: [], GEL: [] };
-    let fehler = null;
+    let fehler = false;
     for (const pack of packs) {
       const r = vergleiche(pack, tarif, { zielPlz, abholPlz, datum, warenwert: warenwert / packs.length });
-      if (r.fehler) { fehler = r.fehler; break; }
+      if (r.fehler) { fehler = true; break; }
       for (const d of ['GLS', 'GEL']) {
         const v = r[d.toLowerCase()];
-        if (Number.isFinite(v?.netto) && summe[d] !== null) summe[d] += v.netto; else { summe[d] = null; gruende[d].push(...(v?.gruende || [])); }
+        if (Number.isFinite(v?.netto) && summe[d] !== null) summe[d] += v.netto; else summe[d] = null;
       }
     }
-    if (!fehler) {
-      const frei = ['GLS', 'GEL'].filter(d => summe[d] !== null).sort((a, b) => summe[a] - summe[b]);
-      const kosten = { GLS: summe.GLS, GEL: summe.GEL };
-      if (!frei.length) {
-        return { weg: 'Spedition', grund: `GLS und GEL gehen nicht (${[...new Set([...gruende.GLS, ...gruende.GEL])].slice(0, 2).join('; ') || 'Grenzen überschritten'}) – Spedition anfragen.`, kurz: kurzMass, geschaetzt: true, kosten };
-      }
-      const vergleich = ['GLS', 'GEL'].map(d => `${d} ${summe[d] === null ? 'geht nicht' : `${euro(summe[d])} netto`}`).join(', ');
-      const warum = `${frei[0]} ${frei.length > 1 ? 'ist günstiger' : 'ist der einzige zulässige Dienst'} (${kurzMass}${summeKg ? `, ${de(summeKg)} kg` : ''})`;
-      // grundOhneKosten: dieselbe Begruendung ohne Betraege, fuer Rollen ohne Einblick in die Versandkosten.
-      return { weg: frei[0], grund: `${vergleich} – ${warum}.`, grundOhneKosten: `${warum}.`, kurz: kurzMass, geschaetzt: true, kosten };
-    }
+    if (!fehler) kosten = { GLS: summe.GLS, GEL: summe.GEL };
   }
-  // Ohne belegten Tarifvergleich: nur die harten Grenzen der Dienste.
+  // Was der Tarif ausschliesst (Masse, Gebiet, Warenwert), bleibt ausgeschlossen: die Regel waehlt nur unter Zulaessigem.
+  const geht = d => !kosten || (kosten[d] !== null && kosten[d] !== undefined);
+  const betrag = d => (kosten && kosten[d] !== null && kosten[d] !== undefined ? ` (${d} ${euro(kosten[d])} netto)` : '');
+  const mass = `${kurzMass}${summeKg ? `, ${de(summeKg)} kg` : ''}`;
+  const ergebnis = (weg, warum) => ({ weg, grund: `${warum}${betrag(weg)}.`, grundOhneKosten: `${warum}.`, kurz: kurzMass, geschaetzt: true, kosten });
+  if (sprengtGel) return ergebnis('Spedition', `Über dem GEL-Höchstmaß von ${GEL_MAX.laengeCm} cm oder ${GEL_MAX.kg} kg je Rolle (${mass}) – Spedition anfragen, Maße vorher prüfen`);
+  if (!geht('GLS') && !geht('GEL')) return ergebnis('Spedition', `GLS und GEL gehen laut Tarif nicht (${mass}) – Spedition anfragen`);
+  if (kurz >= GEL_AB_KURZE_SEITE_CM) return geht('GEL') ? ergebnis('GEL', `Ab ${GEL_AB_KURZE_SEITE_CM} cm kurzer Seite geht die Rolle mit GEL (${mass})`)
+    : ergebnis('Spedition', `Ab ${GEL_AB_KURZE_SEITE_CM} cm kurzer Seite wäre es GEL, GEL nimmt die Rolle laut Tarif aber nicht (${mass}) – Spedition anfragen`);
+  // Unter der Grenze GLS - ausser GLS nimmt das Packstueck nicht (Gewicht, Gurtmass, Hoechstlaenge aus portale.json).
   const warum = packs.map(p => glsGrund(p, glsMax)).find(Boolean) || null;
-  if (warum) {
-    const sprengt = laengeMax > GEL_MAX.laengeCm || (summeKg !== null && Math.max(...packs.map(p => p.gewichtKg)) > GEL_MAX.kg);
-    return sprengt
-      ? { weg: 'Spedition', grund: `${warum}, auch GEL nimmt das nicht – Spedition anfragen (Maße vorher prüfen).`, kurz: kurzMass, geschaetzt: true, kosten: null }
-      : { weg: 'GEL', grund: `${warum} – GEL (Maße vor dem Buchen messen, Kosten noch nicht berechnet).`, kurz: kurzMass, geschaetzt: true, kosten: null };
-  }
-  return { weg: 'GLS', grund: `Länge ${de(laengeMax, 0)} cm passt in ein GLS-Paket (bis ${glsMax.laengeCm} cm) – Maße und Gewicht noch messen, dann Kosten prüfen.`, kurz: kurzMass, geschaetzt: true, kosten: null };
+  if (warum || !geht('GLS')) return geht('GEL') ? ergebnis('GEL', `${warum || 'GLS nimmt die Rolle laut Tarif nicht'} – deshalb GEL`) : ergebnis('Spedition', `${warum || 'GLS nimmt die Rolle laut Tarif nicht'}, GEL auch nicht – Spedition anfragen`);
+  return ergebnis('GLS', `Unter ${GEL_AB_KURZE_SEITE_CM} cm kurzer Seite geht die Rolle mit GLS (${mass})`);
 }
 
 // ----- Kandidaten ----------------------------------------------------------------------------------------------------
@@ -528,10 +528,11 @@ export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Dat
  * Auftragsmail - die Entwuerfe anlegen (hoechstens ENTWUERFE_JE_LAUF). Ein Fehler beim Entwurf bricht nichts ab.
  * @returns {Promise<{kandidaten: number, entwuerfe: number, fehler: string[]}>}
  */
-export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
+/** `gelImPortal`: Bestell-IDs, die schon im GEL-Portal angelegt sind - fuer sie entsteht kein zweiter Auftrag per Mail-Entwurf. */
+export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date(), gelImPortal = new Set() }) {
   const ergebnis = { kandidaten: kandidaten.length, entwuerfe: 0, fehler: [] };
   const k = lesePortale(privat);
-  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
+  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && !(c.weg.weg === 'GEL' && gelImPortal.has(c.orderId)) && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
   let zugang = null;
   if (brauchtEntwurf.length && zugangLesen) { try { zugang = zugangLesen(); } catch (e) { ergebnis.fehler.push(`Postfach: ${String(e.message).split('\n')[0]}`); } }
   for (const c of brauchtEntwurf.slice(0, ENTWUERFE_JE_LAUF)) {
