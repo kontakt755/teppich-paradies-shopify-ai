@@ -115,4 +115,11 @@ test('Gutschrift mit Bezug auf eine Rechnung ist keine Rechnung; echter Doppelko
   assert.equal(m('Gutschrift zur Rechnung 4711 mit Gutschriftbetrag'), 'beleg');
   assert.equal(m('Verkaufsgutschrift GS1'), 'beleg');
   assert.equal(m('Rechnung 4711'), 'rechnung');
+  // Zwei Anhaenge: Rechnung und Gutschrift bleibt Rechnung; nennt der Betreff die Gutschrift, nicht.
+  const zwei = (betreff, anhaenge) => klassifiziere({ von: 'x@lieferant-a.example', betreff, text: '', anhaenge }).art;
+  assert.equal(zwei('Rechnung 4711', ['Rechnung_4711.pdf', 'Gutschrift_4712.pdf']), 'rechnung');
+  assert.equal(zwei('Ihre Belege', ['Gutschrift_4712.pdf', 'Rechnung_4711.pdf']), 'rechnung');
+  assert.equal(zwei('Gutschrift zur Rechnung 4711', ['Rechnung_4711.pdf']), 'beleg');
+  assert.equal(zwei('Ihre Belege', ['Gutschrift_zur_Rechnung_4711.pdf']), 'beleg');
+  assert.equal(zwei('Rechnung 4711', ['Gutschrift_4712.pdf']), 'beleg');
 });

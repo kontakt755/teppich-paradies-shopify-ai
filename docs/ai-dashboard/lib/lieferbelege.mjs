@@ -107,6 +107,16 @@ const MUSTER = {
 };
 
 /**
+ * Gutschrift laut Kopf? Betreff und Anhaenge werden einzeln gelesen: nennt der Betreff die Gutschrift, ist es eine.
+ * Steht sie nur an einem Anhang, bleibt die Mail eine Rechnung, wenn ein anderer Anhang eine reine Rechnung ist.
+ */
+function istGutschrift(betreff, anhaenge) {
+  const gut = t => MUSTER.gutschriftStark.test(t) && !MUSTER.doppelkopf.test(t);
+  if (gut(betreff)) return true;
+  return anhaenge.some(gut) && !anhaenge.some(a => MUSTER.rechnungsWort.test(a) && !MUSTER.gutschriftStark.test(a));
+}
+
+/**
  * Welche Art Beleg ist die Mail?
  * @param {{von?: string, betreff?: string, text?: string, anhaenge?: string[]}} mail
  * @param {{eigeneDomain?: string}} [opt]
@@ -123,7 +133,7 @@ export function klassifiziere(mail, { eigeneDomain = 'teppich-paradies.net' } = 
   if (MUSTER.storno.test(kopf) || MUSTER.storno.test(text)) return { art: 'storno', grund: 'Storno oder nicht lieferbar' };
   if (MUSTER.lieferschein.test(kopf)) return { art: 'lieferschein', grund: 'Lieferschein im Betreff/Anhang' };
   if (MUSTER.avis.test(kopf)) return { art: 'avis', grund: 'Liefertermin angekündigt' };
-  if (MUSTER.gutschriftStark.test(kopf) && !MUSTER.doppelkopf.test(kopf)) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
+  if (istGutschrift(betreff, (mail?.anhaenge || []).map(a => normalisiere(a)))) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
   if (MUSTER.rechnung.test(kopf)) return { art: 'rechnung', grund: 'Rechnung' };
   if (MUSTER.ab.test(kopf)) return { art: 'ab', grund: 'Auftragsbestätigung' };
   if (MUSTER.angebot.test(kopf)) return { art: 'ignorieren', grund: 'Angebot, kein Beleg' };
