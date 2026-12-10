@@ -107,6 +107,7 @@ test('Gutschrift mit Bezug auf eine Rechnung ist keine Rechnung; echter Doppelko
   assert.equal(m('Rechnungskorrektur zu Rechnung 5'), 'beleg');
   assert.equal(m('Stornorechnung 9'), 'beleg');
   assert.equal(m('Rechnung/Gutschrift 88'), 'rechnung');
+  for (const kopf of ['Faktura/Kreditnote 7', 'Invoice / Credit note 7', 'Factuur / creditnota 7', 'Rechnung/Kreditnote 7', 'Kreditnote/Faktura 7']) assert.equal(m(kopf), 'rechnung', kopf);
   assert.equal(m('Gutschrift / Rechnung 88'), 'rechnung');
   assert.equal(m('Rechnung R1 mit Gutschrift'), 'rechnung');
   assert.equal(m('Rechnungskorrektur mit Gutschrift 5'), 'beleg');

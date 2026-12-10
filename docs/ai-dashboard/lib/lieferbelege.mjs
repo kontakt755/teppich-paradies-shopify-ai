@@ -101,7 +101,7 @@ const MUSTER = {
   rechnungsWort: /rechnung|faktura|invoice|factuur/,
   // Gutschrift im Kopf, auch mit Bezug auf eine Rechnung ("Gutschrift zur Rechnung 4711"); echte Doppelkoepfe nicht.
   gutschriftStark: /gutschrift|kreditnote|credit ?note|creditnota|rechnungskorrektur|stornorechnung/,
-  doppelkopf: /rechnung\s*[\/+&]\s*(gutschrift|kreditnote)|(gutschrift|kreditnote)\s*[\/+&]\s*rechnung|(?<!\bzur? (?:der |ihrer |unserer )?)(?<![a-z])rechnung(?![a-z])[^\n]{0,30}\s(und|mit)\s+(gutschrift|kreditnote)/,
+  doppelkopf: /(rechnung|faktura|invoice|factuur)\s*[\/+&]\s*(gutschrift|kreditnote|credit ?note|creditnota)|(gutschrift|kreditnote|credit ?note|creditnota)\s*[\/+&]\s*(rechnung|faktura|invoice|factuur)|(?<!\bzur? (?:der |ihrer |unserer )?)(?<![a-z])(rechnung|faktura)(?![a-z])[^\n]{0,30}\s(und|mit)\s+(gutschrift|kreditnote)/,
   ab: /auftragsbest|auftr\.?\s*-?\s*best|order ?confirmation|orderbevestiging|bestellbest|bestaetigung|\bab\b|\bauftrag[_ ]?\d|confirmation de commande/,
   angebot: /\bangebot|offerte|quotation/,
 };
