@@ -40,6 +40,7 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'uebersichten-sofort', datum: '2026-12-09', text: 'Sofort ohne Warten: „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“.' },
   { id: 'entwurf-zeigen', datum: '2026-12-09', text: '„Zeig den Entwurf für 1292“ oder „Zeig mir B9“ zeigt die Bestellmail sofort; danach reicht „ja“ oder „bestell“.' },
   { id: 'nachliefern', datum: '2026-12-09', text: 'Fehlt zu einer Bestellung noch der Bestellvorschlag, vertröste ich nicht mehr: Ich melde mich von selbst, sobald er da ist.' },
+  { id: 'weiterleiten-laden', datum: '2026-12-10', text: 'Weiterleiten: „Leite die Anfrage von Müller an den Laden weiter“ – ich zeige Absender, Betreff und Anhänge; „M3 ja“ schickt sie den Kollegen. Nur dorthin, jede Mail nur einmal.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
@@ -54,6 +55,7 @@ Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“, nac
 Versand – „V3 GLS 12345678901“, „V3 abgeholt“
 Abhaken – „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“, „#1285 abhaken“
 Mails – „Antworte Müller, …“, „Schreib dem Kunden von #1285, …“; senden mit Knopf oder „M3 ja“, „M3 nein“
+Weiterleiten – „Leite die Mail von Müller an den Laden weiter“; senden mit Knopf oder „M3 ja“ (nur an den Laden)
 Warten – „M3 warten“ (ich melde mich, wenn keine Antwort kommt), „Warten“, „M3 angekommen“
 Privat – „Merk dir privat: …“, „Privat“, „Ideen für …?“, „Hochzeitstag 12.06.“, „Florist: Name name@…“, „Blumenwunsch: …“, „Blumen Freitag 17 Uhr“
 Wochenende – „Wochenende“, „Andere Idee“, „Diesmal Sofa“, „Ausflugsidee: … (drinnen)“, „Ausflugsideen“
