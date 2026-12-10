@@ -21,7 +21,12 @@ const MIN_CM = 20;
 const MAX_CM = 3000;
 const MASSE_MAX = 40;
 
-const zahl = t => Number(String(t).replace(/\./g, '').replace(',', '.'));
+// "2,03" und "2.03" sind Dezimalzahlen; ein Punkt vor genau drei Ziffern ohne Komma ist ein Tausenderpunkt ("1.234").
+const zahl = (t) => {
+  const s = String(t);
+  if (s.includes(',')) return Number(s.replace(/\./g, '').replace(',', '.'));
+  return /^\d+\.\d{3}$/.test(s) ? Number(s.replace('.', '')) : Number(s);
+};
 const cm1 = n => Math.round(n * 10) / 10;
 
 /** Referenzen im Text ("#1292-1", auch "1292-1" hinter Referenz/Kommission) - nur fuer die Zuordnung je Zeile. */
@@ -148,10 +153,16 @@ export function befundBeleg(bm, masse) {
   const ohneRef = masse.filter(m => !m.ref);
   const kandidaten = eigene.length ? eigene : ohneRef;
   const eindeutig = eigene.length > 0 || bm.einzige === true;
-  if (kandidaten.some(m => gleich(m, bm.bestellt))) return { ergebnis: 'passt', grund: `Bestellmaß ${fmt(bm.bestellt)} bestätigt` };
-  if (kandidaten.some(m => gleich(m, bm.kettel))) {
-    return { ergebnis: 'kettelmass', grund: `Beleg nennt ${fmt(bm.kettel)} = Kettelmaß, bestellt war ${fmt(bm.bestellt)}` };
+  const hatBestellt = kandidaten.some(m => gleich(m, bm.bestellt));
+  const hatKettel = kandidaten.some(m => gleich(m, bm.kettel));
+  // Widerspruch (Codex-Review #2935): ein passendes Mass darf die Kettelmass-Warnung nie ueberdecken.
+  if (hatBestellt && hatKettel) {
+    return { ergebnis: 'abweichung', grund: `Beleg nennt Bestellmaß ${fmt(bm.bestellt)} und Kettelmaß ${fmt(bm.kettel)} – bitte prüfen` };
   }
+  if (hatKettel) return { ergebnis: 'kettelmass', grund: `Beleg nennt ${fmt(bm.kettel)} = Kettelmaß, bestellt war ${fmt(bm.bestellt)}` };
+  // "passt" nur bei eindeutiger Zuordnung - sonst koennte das Mass einer anderen Position gemeint sein.
+  if (hatBestellt && eindeutig) return { ergebnis: 'passt', grund: `Bestellmaß ${fmt(bm.bestellt)} bestätigt` };
+  if (hatBestellt) return { ergebnis: 'ungeprueft', grund: `Bestellmaß ${fmt(bm.bestellt)} im Beleg, Zuordnung zur Position nicht eindeutig` };
   if (eindeutig && kandidaten.length) {
     return { ergebnis: 'abweichung', grund: `Beleg nennt ${kandidaten.slice(0, 3).map(fmt).join(', ')}, bestellt war ${fmt(bm.bestellt)}` };
   }
