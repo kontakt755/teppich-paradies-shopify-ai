@@ -190,7 +190,7 @@ export function positionenAusText(text, { brutto = null } = {}) {
       t.netto = t.betrag;
       festSeitWare = 0;
     }
-    if (t?.aufWare !== undefined) ware.netto = r2(ware.netto + t.aufWare);
+    if (t?.aufWare !== undefined) { ware.netto = r2(ware.netto + t.aufWare); (ware.eingerechnet ??= []).push({ prozent: t.prozent, betrag: t.aufWare }); }
     treffer.push(t);
   }
   const idx = treffer.map((t, i) => (t ? i : -1)).filter(i => i >= 0);
@@ -360,8 +360,17 @@ function treffer(r, a) {
   return s;
 }
 
-/** Allgemeiner Zuschlagshinweis im AB-Text (nicht je Position). */
+/**
+ * Allgemeiner Zuschlagshinweis im AB-Text (nicht je Position). Nennt der Hinweis Prozentsaetze, muessen alle
+ * eingerechneten Zuschlaege der Rechnung einen davon haben; nennt er keinen, genuegt der Hinweis.
+ */
 const ZUSCHLAG_HINWEIS = /zuschlag|aufschlag|teuerungs/i;
+function hinweisDeckt(abText, eingerechnet) {
+  const zeilen = String(abText).split(/\r?\n/).filter(l => ZUSCHLAG_HINWEIS.test(l));
+  if (!zeilen.length) return false;
+  const genannt = zeilen.flatMap(l => [...l.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => Number(m[1].replace(',', '.'))));
+  return !genannt.length || eingerechnet.every(e => genannt.some(g => nah(g, e.prozent, 0.01)));
+}
 
 const einzelpreis = p => (p.menge ? p.betrag / p.menge : null);
 
@@ -395,7 +404,7 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, aber als allgemeinen Hinweis
     // ("temporaerer Zuschlag auf alle Rechnungen") ankuendigt, zaehlt der Preis ohne Zuschlag (Probebetrieb 10.12.2026).
     const zu = (r.eingerechnet || []).reduce((s, x) => s + x.betrag, 0);
-    const angekuendigt = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && ZUSCHLAG_HINWEIS.test(abText)
+    const angekuendigt = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && hinweisDeckt(abText, r.eingerechnet)
       && nah((r.betrag - zu) / r.menge, pa, 0.005);
     const diffPreis = r2(((angekuendigt ? (r.betrag - zu) / r.menge : pr) - pa) * r.menge);
     if (diffPreis > TOLERANZ_EUR) {

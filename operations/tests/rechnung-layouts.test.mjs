@@ -264,3 +264,18 @@ test('Layout 1: Zuschlag steckt nur auf der Rechnung - als allgemeiner AB-Hinwei
   const o = pruefe(re1(), abOhne.replace(/\nWichtiger Hinweis.*$/, ''));
   assert.ok(o.abweichungen.some(a => a.art === 'preis'), 'ohne Hinweis weiter gemeldet');
 });
+
+test('Layout 1: Zuschlag auf beiden Seiten - hoeherer Basispreis bleibt eine Abweichung (Review P2)', () => {
+  // AB 5,00 + 4 %, Rechnung 5,20 + 4 % (Betraege wie im Test "hoeherer m2-Preis"): AB-Zuschlag muss mitgelesen werden.
+  const ab = positionenAusText(AB1);
+  assert.ok(ab.positionen.filter(p => !p.art).every(p => p.eingerechnet?.length), 'AB-Zuschlag als eingerechnet gemerkt');
+  const e = pruefe(re1({ preis: '5,20', zeile: '326,10', zuschlag: '12,54', summe: '829,29' }), AB1);
+  assert.equal(e.ergebnis, 'abweichung', e.grund);
+});
+
+test('Layout 1: AB-Hinweis nennt 2 % - berechnete 4 % bleiben eine Abweichung (Review P2)', () => {
+  const basis = AB1.replace(/^\s+Test-Zuschlag.*\n/gm, '').replace(/815,19/g, '783,84').replace(/(Endbetrag\s+)815,19/, '$1783,84');
+  const mit = pct => `${basis}\nWichtiger Hinweis: ab 1. Mai gilt ein temporärer Zuschlag ${pct}auf alle Rechnungen.`;
+  assert.deepEqual(pruefe(re1(), mit('von 4 % ')).abweichungen.filter(a => a.art === 'preis'), [], 'genannte 4 % passen');
+  assert.ok(pruefe(re1(), mit('von 2 % ')).abweichungen.some(a => a.art === 'preis'), 'genannte 2 % decken 4 % nicht');
+});
