@@ -25,7 +25,7 @@ ein neues Produkt. Es gibt dann keinen deaktivierten Knopf und keinen Hinweis �
 | `service.einfassen` | Variante | Diese Farbe darf eingefasst werden. Schaltet Chips, Kettelleisten, Haftunterlage und die Varianten des Einfassprodukts frei. |
 | `service.raummass` | Variante „Wunschmaß“ | Diese Raummaß-Variante ist freigegeben. |
 | `service.einfassung` | Einfassprodukt | `Cover`, `Ketteln`, `Einfassband` oder `Paspelband` |
-| `service.max_breite_cm` / `service.max_laenge_cm` | Einfassprodukt | Grenzen. Beim Cover gilt Rollenbreite − 10 cm (die Kante wird umgeschlagen); die Länge beträgt höchstens 700 cm (Herstellerempfehlung: längere lose Teppiche werden wellig; Stand 2026-12-02, Live-Produkte stehen auf 600). |
+| `service.max_breite_cm` / `service.max_laenge_cm` | Einfassprodukt | Grenzen. Beim Cover gilt Rollenbreite − 10 cm (die Kante wird umgeschlagen); die Länge beträgt höchstens 1000 cm. Die gesetzte Länge richtet sich nach dem Fertigungsweg, siehe „Längengrenze je Fertigungsweg“. |
 | `service.formen` | Einfassprodukt | Liste aus den Formen unter „Formen“, je optional mit `:Anfrage`. Ohne Angabe gibt es nur Rechteck; der erste Eintrag ist vorgewählt. |
 | `service.mindestpreis` | Einfassprodukt | EUR, optional |
 | `service.formzuschlag` | Einfassprodukt | JSON, optional – siehe „Formzuschlag“. Fehlt es, kein Zuschlag; ungültig = Form nur auf Anfrage. |
@@ -35,6 +35,18 @@ ein neues Produkt. Es gibt dann keinen deaktivierten Knopf und keinen Hinweis �
 | `service.einfass_gruppe` | Meterware und Einfassprodukte | die vier Einfassprodukte |
 | `service.einfass_basis` | Einfassprodukt | die Meterware, aus der zugeschnitten wird |
 | `service.basisvariante` | Variante des Einfassprodukts | die Meterware-Variante derselben Farbe. Die Farbe wird nie über Namen zugeordnet. |
+
+**Längengrenze je Fertigungsweg** (`service.max_laenge_cm`, Stand 2026-12-06). Eine längere Grenze gilt nur
+mit Beleg für genau diesen Weg; nie alle Maßteppiche gemeinsam umstellen.
+
+| Weg | cm | Beleg |
+|---|---|---|
+| Eigene Marken, Ware von Lieferant A, gekettelt von unserem Kettler | 1000 | Inhaber 2026-12-06 |
+| Lieferant D | 700 | schriftliche Angabe vom 2026-12-02 |
+| Weiterer Markenhersteller | 600 | Anfrage offen |
+| Übrige Maßprodukte mit ungeklärtem Weg | 600 | offen |
+
+Restrollen sind davon unabhängig (700 bzw. Restlänge). Offene Punkte: Werkbank w-550.
 
 Lieferantenbezug steht nie in `service.*` und nie im Theme. `npm run masstepich:guard` prüft das gegen eine
 Namensliste, die nur intern liegt: in der Konfiguration außerhalb des Repositorys oder in `TP_LIEFERANTEN_NAMEN`.
