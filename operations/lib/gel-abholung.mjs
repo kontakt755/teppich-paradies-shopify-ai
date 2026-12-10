@@ -18,7 +18,8 @@ import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 /** Hoechstens alle 30 Minuten, nur tagsueber (Berlin 7-20 Uhr): eine Anmeldung und eine Seite je Lauf. */
 export const ABSTAND_MIN = 30;
 export const STUNDEN = Object.freeze({ von: 7, bis: 20 });
-export const RUECKBLICK_TAGE = 14;
+/** Kettelware liegt Wochen im Portal, bevor sie freigegeben wird (10.12.2026: vorher 14 Tage, dann fiel sie still heraus). */
+export const RUECKBLICK_TAGE = 45;
 
 const zustandPfad = privat => path.join(privat, 'sekretaer', 'gel-abholung.json');
 export function leseAbholZustand(privat) {
@@ -50,7 +51,7 @@ export function leseGelListe(html) {
 }
 
 /** Freigegeben = alles ausser "In Bearbeitung" (gerade angelegt, Status V). Geloeschte laedt die Liste nicht. */
-export const istFreigegeben = z => Boolean(z?.status) && !/in bearbeitung/i.test(z.status);
+export const istFreigegeben = z => Boolean(z?.status) && !/in bearbeitung|storn|gel(ö|oe)scht|abgelehnt|fehler/i.test(z.status);
 
 const ttmmjjjj = d => new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
 export function listenUrl(jetzt = new Date()) {
@@ -59,10 +60,10 @@ export function listenUrl(jetzt = new Date()) {
   return `${GEL_PORTAL.basis}/gel/customer/shipment_list.jsp?${q}`;
 }
 
-/** Anmelden und die Sendungen der letzten zwei Wochen lesen. Wirft bei jedem Zweifel. */
+/** Anmelden und die Sendungen der letzten RUECKBLICK_TAGE lesen. Wirft bei jedem Zweifel. */
 export async function gelListeHolen({ passwort, fetchImpl = fetch, jetzt = new Date() }) {
   const sitzung = await gelAnmelden({ passwort, fetchImpl });
-  const r = await fetchImpl(listenUrl(jetzt), { headers: { cookie: sitzung }, redirect: 'manual' });
+  const r = await fetchImpl(listenUrl(jetzt), { headers: { cookie: sitzung }, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
   if (r.status !== 200) throw new Error(`GEL-Sendungsliste nicht lesbar (HTTP ${r.status})`);
   const html = Buffer.from(await r.arrayBuffer()).toString('latin1');
   if (!/Sendungsstatus|Summe:/.test(html)) throw new Error('GEL-Sendungsliste: Aufbau unbekannt');

@@ -31,7 +31,7 @@ test('Kandidat: lange Rolle geht per GEL, CSV mit Depot-Avis und Warenwert brutt
 test('Kandidat: Muster, Abholung, Direktlieferung und Altbestand sind kein Fall', () => {
   assert.equal(gelKandidat({ auftrag: auftrag({ details: { versandart: 'Abholung im Laden' } }), roh, datenFuer: daten, jetzt }), null);
   assert.equal(gelKandidat({ auftrag: auftrag({ positionen: [{ lineItemId: 'L1', menge: 1, wegVorschlag: 'hersteller' }] }), roh, datenFuer: daten, jetzt }), null);
-  assert.equal(gelKandidat({ auftrag: auftrag({ datum: '2026-11-01T08:00:00Z' }), roh, datenFuer: daten, jetzt }), null);
+  assert.equal(gelKandidat({ auftrag: auftrag({ datum: '2026-08-01T08:00:00Z' }), roh, datenFuer: daten, jetzt }), null);
   assert.equal(gelKandidat({ auftrag: auftrag({ positionen: [{ lineItemId: 'L1', istMuster: true }] }), roh, datenFuer: daten, jetzt }), null);
 });
 
@@ -119,4 +119,106 @@ test('Hochladen: Anmeldung mit Depot und Kundennummer, Upload mit Sitzungscookie
     : url.endsWith('/SShipmentUpload') ? new Response('', { status: 302, headers: { location: 'shipmentimport_display.jsp' } })
       : new Response('<td id="sts_1" class="backgroundRed invalid">Fehler</td>Anzahl Sendungsdaten: 1', { status: 200 }));
   await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', passwort: 'p', fetchImpl: ohneZeile }), /keine importierbare Zeile/);
+});
+
+// ----- Luecken vom 10.12.2026: Weg ueber Kettler, Alter, Sonderform, Regel 205 cm ---------------------------------
+
+const pos = (id, extra = {}) => ({ lineItemId: id, titel: 'Teppich', menge: 1, nettoGesamt: 400, wegVorschlag: 'uns', ...extra });
+const status = (id, s) => ({ [`gid://shopify/Order/1::${id}`]: s });
+
+test('Kandidat: Weg ueber Kettler zaehlt, auch drei Wochen nach der Bestellung', () => {
+  const a = auftrag({ datum: '2026-11-18T08:00:00Z', positionen: [pos('L1', { wegVorschlag: 'kettler' })] });
+  assert.ok(gelKandidat({ auftrag: a, roh, datenFuer: daten, jetzt })?.csv);
+  const mitVermerk = gelKandidat({ auftrag: a, roh, datenFuer: daten, jetzt, statusAlle: status('L1', { status: 'bestellt', ueber: 'kettler' }) });
+  assert.ok(mitVermerk?.csv);
+});
+
+test('Kandidat: Regel 205 cm - kurze Seite entscheidet, darunter kein GEL-Fall', () => {
+  const mit = kurz => gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), breiteCm: kurz, laengeCm: 260, dickeMm: 4 }), jetzt });
+  assert.equal(mit(204), null);
+  assert.equal(mit(200), null);
+  assert.ok(mit(205)?.csv);
+  // Unter 205 cm, aber zu dick fuer das GLS-Gurtmass: trotzdem GEL.
+  assert.ok(gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), breiteCm: 204, laengeCm: 400 }), jetzt })?.csv);
+  // Zwei Stuecke: das groessere bestimmt die Rolle.
+  const zwei = auftrag({ positionen: [pos('L1'), pos('L2')] });
+  const k = gelKandidat({ auftrag: zwei, roh, jetzt, datenFuer: p => ({ ...daten(), breiteCm: p.lineItemId === 'L1' ? 150 : 245, laengeCm: 350 }) });
+  assert.ok(k?.csv);
+});
+
+test('Kandidat: Direktlieferung und schon Verschicktes sperren den Rest nicht, zaehlen aber nicht mit', () => {
+  const a = auftrag({ positionen: [pos('L1'), pos('L2', { wegVorschlag: 'hersteller', nettoGesamt: 900 }), pos('L3', { nettoGesamt: 700 })] });
+  const k = gelKandidat({ auftrag: a, roh, datenFuer: daten, jetzt, statusAlle: status('L3', { status: 'raus', ueber: 'laden' }) });
+  assert.ok(k?.csv);
+  assert.equal(k.csv.split(';')[28], '47600', 'nur die eine Position ueber uns');
+  assert.equal(gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt, statusAlle: status('L1', { status: 'raus', ueber: 'laden' }) }), null);
+});
+
+test('Kandidat: Kettelservice und Formzuschlag gehoeren zum Versicherungswert, Versandzeilen nicht', () => {
+  const a = auftrag({ positionen: [pos('L1'), { lineItemId: 'E1', titel: 'Kettelservice', eigenleistung: true, menge: 985, nettoGesamt: 100 }, { lineItemId: 'E2', titel: 'Sperrgut-Versand', eigenleistung: true, menge: 1, nettoGesamt: 50 }] });
+  assert.equal(gelKandidat({ auftrag: a, roh, datenFuer: daten, jetzt }).csv.split(';')[28], '59500');
+});
+
+test('Kandidat: Sonderform als Rechteck (Obergrenze) mit Hinweis; ohne Dicke Laenge und Gewicht ohne Durchmesser', () => {
+  const oval = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), breiteCm: 250, laengeCm: 350, form: 'andere' }), jetzt });
+  assert.ok(oval.csv);
+  assert.match(oval.hinweise.join(' '), /Sonderform/);
+  const ohneDicke = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), dickeMm: null }), jetzt });
+  assert.ok(ohneDicke.csv);
+  assert.match(ohneDicke.csv.split(';')[36], /^\|\d+\|302\|\|$/);
+  assert.match(ohneDicke.hinweise.join(' '), /Durchmesser/);
+});
+
+test('Lauf: fehlende Daten und Anlegen werden genau einmal gemeldet', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  const ohne = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), gewichtGm2: null }), jetzt });
+  const r1 = await gelLauf({ privat: dir, kandidaten: [ohne], passwortLesen: () => 'x', hochladen: async () => { throw new Error('darf nicht'); }, jetzt });
+  assert.match(r1.meldungen.join(), /#9001: GEL-Sendung noch nicht angelegt, es fehlt: Gesamtgewicht/);
+  assert.equal((await gelLauf({ privat: dir, kandidaten: [ohne], passwortLesen: () => 'x', jetzt })).meldungen.length, 0);
+  // Gewicht nachgetragen: derselbe Lauf zieht von selbst nach.
+  const mit = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  const r2 = await gelLauf({ privat: dir, kandidaten: [mit], passwortLesen: () => 'x', hochladen: async () => ({ sendungsnummern: ['123'] }), jetzt });
+  assert.equal(r2.hochgeladen, 1);
+  assert.match(r2.meldungen.join(), /im GEL-Portal angelegt \(123\), noch nicht freigegeben/);
+});
+
+test('Lauf: Netzfehler vor dem Speichern wird wiederholt (hoechstens drei Mal), unterbrochener Upload nie', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  let n = 0;
+  const netz = async () => { n += 1; throw Object.assign(new Error('fetch failed'), { wiederholbar: true }); };
+  await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', hochladen: netz, jetzt });
+  assert.equal(leseGelJournal(dir).sendungen[k.orderId].status, 'csv-bereit');
+  await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', hochladen: netz, jetzt });
+  const r3 = await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', hochladen: netz, jetzt });
+  assert.equal(n, 3);
+  assert.equal(leseGelJournal(dir).sendungen[k.orderId].status, 'import-fehler');
+  assert.match(r3.meldungen.join(), /von Hand anlegen/);
+  await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', hochladen: netz, jetzt });
+  assert.equal(n, 3);
+  // Dienst stirbt mitten im Upload: "hochladen" bleibt stehen, kein zweiter Versuch, eine Meldung.
+  const dir2 = privat();
+  fs.mkdirSync(path.join(dir2, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal.json'), JSON.stringify({ version: 1, sendungen: { [k.orderId]: { bestellung: '#9001', stand: k.stand, status: 'hochladen', datei: 'x.csv' } } }));
+  let hoch = 0;
+  const r = await gelLauf({ privat: dir2, kandidaten: [k], passwortLesen: () => 'x', hochladen: async () => { hoch += 1; }, jetzt });
+  assert.equal(hoch, 0);
+  assert.match(r.meldungen.join(), /unterbrochen/);
+  assert.equal((await gelLauf({ privat: dir2, kandidaten: [k], passwortLesen: () => 'x', hochladen: async () => { hoch += 1; }, jetzt })).meldungen.length, 0);
+});
+
+test('Lauf: abgelehnte Anmeldung der Abholung sperrt auch den Upload', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-abholung.json'), JSON.stringify({ version: 1, sendungen: {}, anmeldungAbgelehnt: '2026-12-09T09:00:00Z' }));
+  let hoch = 0;
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', hochladen: async () => { hoch += 1; }, jetzt });
+  assert.equal(hoch, 0);
 });

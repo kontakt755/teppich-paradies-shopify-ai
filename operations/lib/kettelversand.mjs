@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { berechneVersand } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { ROUTE } from './route.mjs';
+import { GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM } from './versand-vorbereitung.mjs';
 export const kettelPosition = p => !p.istMuster && !p.eigenleistung && p.ausfuehrung?.some(x => /gekettelt/i.test(x));
 /** Nur der Vermerk "kunde" schliesst den Kettler aus. Ohne Vermerk ist der Weg nicht belegt, die Ware kann dort liegen. */
 export const beimKettler = (p, eintrag) => kettelPosition(p) && eintrag?.ueber !== 'kunde';
@@ -24,7 +25,10 @@ export function packVergleich(pack, tarif, { zielPlz, abholPlz } = {}) {
   Object.assign(eingabe, {5:pack.laenge,6:pack.breite,7:pack.hoehe,8:pack.gewicht,9:1,10:zielPlz,11:abholPlz,12:'Ja',14:pack.warenwert,15:'Rolle',17:pack.datum});
   const r = berechneVersand(eingabe, tarif);
   const erlaubt = ['GLS','GEL'].filter(x => Number.isFinite(r[x.toLowerCase()]?.netto));
-  const empfehlung = erlaubt.sort((a,b) => r[a.toLowerCase()].netto-r[b.toLowerCase()].netto)[0] || null;
+  // Regel des Inhabers (10.12.2026): unter 205 cm kurzer Seite GLS, ab da GEL - nicht mehr der billigere Dienst.
+  // Die gemessene Rolle ist die kurze Seite plus Verpackung; nimmt GLS sie nicht (Tarifgrenzen), bleibt GEL.
+  const lang = Number(pack.laenge) >= GEL_AB_KURZE_SEITE_CM + ROLLEN_ZUGABE_CM;
+  const empfehlung = (lang ? ['GEL', 'GLS'] : ['GLS', 'GEL']).find(x => erlaubt.includes(x)) || null;
   return {...r, empfehlung};
 }
 const text = (x,n=500) => String(x||'').trim().slice(0,n);

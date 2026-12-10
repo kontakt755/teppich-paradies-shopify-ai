@@ -21,9 +21,9 @@ test('liest Sendungsnummer, Referenz und Status je Zeile; Kopf- und Summenzeilen
   assert.deepEqual(z.map(x => [x.snr, x.referenz, istFreigegeben(x)]), [['1000000001', '#5001', true], ['1000000002', '#5002', false], ['1000000003', '', true]]);
 });
 
-test('Listenadresse: letzte zwei Wochen, alle Status, ohne geloeschte', () => {
+test('Listenadresse: letzte 45 Tage, alle Status, ohne geloeschte', () => {
   const u = new URL(listenUrl(new Date('2026-12-10T10:00:00Z')));
-  assert.equal(u.searchParams.get('p_date_from'), '26.11.2026');
+  assert.equal(u.searchParams.get('p_date_from'), '26.10.2026');
   assert.equal(u.searchParams.get('p_date_to'), '10.12.2026');
   assert.equal(u.searchParams.get('p_status_type'), '0');
 });
