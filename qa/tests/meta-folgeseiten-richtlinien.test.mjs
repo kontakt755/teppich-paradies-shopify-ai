@@ -107,8 +107,11 @@ test('<title> in einer Zeile, ohne Umbruch und doppelte Leerzeichen', async () =
     `{%- liquid\n  ${markeZeile}\n-%}${titelBlock}`,
     { shop, current_page: 1, request: { page_type: 'collection' }, page_title },
   );
+  assert.equal((await roh('Linoleumboden kaufen – von der Rolle\n')).trim(),
+    '<title>Linoleumboden kaufen – von der Rolle &ndash; Teppich Paradies</title>');
+  // Seit 2026-12-10 (Theme-Audit B4): mit Marke ueber 60 Zeichen -> ohne Marke.
   assert.equal((await roh('Linoleumboden kaufen – Linoleum von der Rolle\n')).trim(),
-    '<title>Linoleumboden kaufen – Linoleum von der Rolle &ndash; Teppich Paradies</title>');
+    '<title>Linoleumboden kaufen – Linoleum von der Rolle</title>');
   assert.equal((await roh('Kork  Boden')).trim(), '<title>Kork Boden &ndash; Teppich Paradies</title>');
 });
 
