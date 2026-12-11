@@ -134,6 +134,7 @@ export function berechne(daten, anfrage, heute) {
     masse,
     preisCent: preis,
     vergleichCent: abzug > 0 ? r.summeCent : 0,
+    lieferzeit: (mf(q, 'service.lieferzeit') || '').trim(),
     teile: { menge: r.menge, kanteEinheiten: r.kanteEinheiten, materialCent: r.materialCent, kettelCent: r.kettelCent, abzugCent: abzug }
   };
 }
@@ -192,7 +193,9 @@ export async function festpreis(admin, anfrage, opt) {
     properties: {
       'Maße': b.masse, 'Einfassung': 'Gekettelt', 'Form': 'Rechteck', 'Garn': 'Ton in Ton',
       '_Quellprodukt': b.quelle.handle, '_Quellvariante': String(anfrage.variante),
-      '_Flaeche': String(b.teile.menge), '_Kante': String(b.teile.kanteEinheiten)
+      '_Flaeche': String(b.teile.menge), '_Kante': String(b.teile.kanteEinheiten),
+      // Bestellbestaetigung: Lieferzeit des Quellprodukts (nur das belegte Metafeld).
+      ...(b.lieferzeit ? { '_Lieferzeit': b.lieferzeit } : {})
     }
   };
 }

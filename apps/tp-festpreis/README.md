@@ -58,3 +58,22 @@ das Zuschnitt-Attribut fuer den Lieferschein wird weiter gesetzt, die Kasse ist 
 Noch offen aus diesem Lauf: "Zum Produkt" im Warenkorb zeigt auf das Festpreis-Produkt statt auf
 das Quellprodukt; die Lieferzeit kommt nicht mehr aus `service.lieferzeit` des Quellprodukts;
 kein Streichpreis in Warenkorb und Kasse; Bestellmail/Control Center/Flow lesen die sichtbaren Namen.
+
+### Bestellabwicklung (2026-12-11)
+
+- Control Center, Einkauf, Bestellmail an den Lieferanten, Versand: `operations/lib/festpreis-zeile.mjs` stellt die
+  Zeile am Eingang des Bestell-Syncs (`ergaenzeFestpreisQuellen` in `operations/sync/orders.mjs`) als Zeile des
+  Quellprodukts dar - Quellvariante nachgeladen, Angaben unter den sichtbaren Namen. Mass, Form und Einfassung kommen
+  aus der Artikelnummer (`FP-<Quellvariante>-R-<B>x<L>-K`), nie aus den Angaben der Zeile; die echte Zeile steht unter
+  `festpreis`. Masspruefung: `ok` (Menge = Stueck), `unlesbar`, wenn die Quellvariante fehlt.
+- Interne Bestellmail: eigene Anzeige "Festpreis-Zeile" (kein Mengenalarm, ID am Quellprodukt).
+- Bestellbestaetigung: Lieferzeit aus `_Lieferzeit` (der Server gibt `service.lieferzeit` des Quellprodukts mit).
+  Versandbestaetigung und Mengenspalte brauchen nichts: Menge 1, Mass steht im Variantentitel.
+- Flow "Zuschnitt-Bestellungen automatisch stornieren": greift nur bei der Gruppe "Zuschnitt von der Rolle". Stufe 1
+  lehnt Produkte mit `custom.zuschnitt_von_rolle` ab (Rueckfall auf die alten Zeilen), eine Festpreis-Zeile traegt die
+  Gruppe also nie. Vor Stufe 4 (Restrolle als Bundle) muss das Festpreis-Produkt die Tags `teppich-nach-mass` und
+  `sonderposten` tragen und der Flow im Editor mit einer echten Bestellung geprueft werden.
+- Die Mail-Vorlagen muessen im Admin eingesetzt werden (README in `domains/shopify/benachrichtigungen`), bevor das
+  Metafeld `tp_kasse.festpreis_url` im Live-Theme wirkt.
+- Offen: Ratgeber-Link der Bestellbestaetigung (liest die Produktart, das Festpreis-Produkt hat keine) und die
+  Rohertrag-Auswertung `onlineshop-gewinn.mjs` (rechnet die Festpreis-Zeile je Stueck, nicht je m2).

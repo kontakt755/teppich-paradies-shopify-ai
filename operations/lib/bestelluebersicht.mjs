@@ -280,7 +280,8 @@ function procurementReadyGruppe(item) {
 
 function kundenmengeText(item, menge, variantenTitel = null) {
   const teile = [];
-  if (item.produkt?.preis_pro_001_qm) teile.push(`${menge} × 0,01 m² = ${formatDe(menge / 100)} m²`);
+  if (item.produkt?.festpreis) teile.push(`${menge} Stk.`);
+  else if (item.produkt?.preis_pro_001_qm) teile.push(`${menge} × 0,01 m² = ${formatDe(menge / 100)} m²`);
   // Kettelservice wird "je 0,01 laufender Meter" verkauft: 800 sind 8 m Kante, nicht 800 Stueck.
   // Profile nach Mass (custom.preis_pro_001_lfm) ebenso: die Menge sind Zentimeter.
   else if (item.produkt?.preis_pro_001_lfm || /je\s*0,01\s*lauf/i.test(String(variantenTitel ?? ''))) teile.push(`${menge} × 0,01 lfm = ${formatDe(menge / 100)} lfm`);

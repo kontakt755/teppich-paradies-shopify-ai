@@ -223,6 +223,16 @@
         {%- assign sku_rest = line.sku | remove_first: 'M-' -%}
         {%- unless sku_rest contains '-' -%}{%- assign muster_id = sku_rest -%}{%- endunless -%}
       {%- endif -%}
+      {%- comment -%}
+        Festpreis-Zeile (apps/tp-festpreis): Kettelteppich nach Mass als EINE Zeile
+        eines versteckten Festpreis-Produkts (Handle fp-..., SKU FP-<Quellvariante>-R-<B>x<L>-K),
+        Menge = Stueckzahl, Mass und Preis stehen fest am Artikel. Erkannt an SKU und
+        Handle, nie an Properties. Grosshaendler-ID steht am Quellprodukt.
+      {%- endcomment -%}
+      {%- assign tp_fp = false -%}
+      {%- assign tp_fp_sku = line.sku | slice: 0, 3 -%}
+      {%- assign tp_fp_handle = line.product.handle | slice: 0, 3 -%}
+      {%- if tp_fp_sku == 'FP-' and tp_fp_handle == 'fp-' -%}{%- assign tp_fp = true -%}{%- endif -%}
       {%- assign gh_id = line.variant.metafields.lieferant.lieferant_a_artikelnummer -%}
       {%- if gh_id == blank -%}{%- assign gh_id = line.variant.metafields.lieferant.lieferant_b_artikelnummer -%}{%- endif -%}
       {%- if gh_id == blank -%}{%- assign gh_id = line.product.metafields.grosshandel.sku -%}{%- endif -%}
@@ -753,6 +763,9 @@
           endif
         endif
 
+        if tp_fp and tp_mp_status == ''
+          assign tp_mp_status = 'festpreis'
+        endif
         assign tp_mp_rot = false
         if tp_mp_fz_fehlt
           assign tp_mp_rot = true
@@ -775,6 +788,7 @@
         <td style="padding:6px;border:1px solid #d8d6d2;">{% if line.sku != blank %}{{ line.sku | escape }}{% else %}–{% endif %}</td>
         <td style="padding:6px;border:1px solid #d8d6d2;">
           {% if gh_id != blank %}{{ gh_id | escape }}
+          {% elsif tp_fp and quelle != '' %}<strong>Festpreis-Zeile</strong><br><span style="color:#6b6b6b;font-size:12px;">ID am Quellprodukt nachsehen:</span><br>{{ quelle | escape }}
           {% elsif quelle != '' %}<strong style="color:#8a6a12;">Muster – keine eigene ID</strong><br><span style="color:#6b6b6b;font-size:12px;">ID am Quellprodukt nachsehen:</span><br>{{ quelle | escape }}
           {% else %}<strong style="color:#a62020;">Großhändler-ID fehlt</strong>{% endif %}
         </td>
@@ -787,6 +801,7 @@
             {% when 'unlesbar' %}<strong style="color:#a62020;">Maß fehlt oder nicht lesbar</strong><br><span style="font-size:12px;">von Hand nachrechnen</span>
             {% when 'waise' %}<strong style="color:#a62020;">Service ohne Teppich</strong><br><span style="font-size:12px;">zugehörige Zeile fehlt</span>
             {% when 'bestand' %}<strong>Bestandsabgang zum Maßteppich</strong><br><span style="font-size:12px;">nicht separat zuschneiden</span>
+            {% when 'festpreis' %}<span style="color:#1d6b35;">Festpreis-Zeile</span><br><span style="color:#6b6b6b;font-size:12px;">Maß und Preis stehen fest am Artikel, Menge = Stück</span>
             {% when 'formzuschlag' %}<strong>Formzuschlag</strong><br><span style="font-size:12px;">keine Ware, nichts zuzuschneiden</span>
             {% else %}–
           {% endcase %}
