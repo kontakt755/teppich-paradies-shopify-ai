@@ -224,9 +224,12 @@ class Zwischenpruefer(unittest.TestCase):
         f, h = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[b], buchungen=[], andere={}, heute="2026-12-18", entschieden=ent)
         self.assertEqual(f, [])
         self.assertTrue(any("vom Inhaber entschieden" in x for x in h))
+        # Betrag fehlt im Archiv: genau ein beschrifteter Gesamtbetrag im PDF
+        f, _ = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[{**beleg("264999", None, text.replace("Gesamt 156,37", "Gesamtbetrag 156,37"), xml=False), "brutto": None}], buchungen=[], andere={}, heute="2026-12-18", entschieden=ent)
+        self.assertEqual(f, [])
         # Andere IBAN im PDF, Frist vorbei, anderer Betrag: weiter Fehler
         umbruch = "\n".join(FREMD[i:i + 4] for i in range(0, len(FREMD), 4))
-        for text2, heute, e2 in ((text + f" IBAN {FREMD}", "2026-12-18", ent), (text + f" Konto\n{umbruch}", "2026-12-18", ent), (text, "2026-12-24", ent),
+        for text2, heute, e2 in ((text + f" IBAN {FREMD}", "2026-12-18", ent), (text + f" Konto\n{umbruch}", "2026-12-18", ent), (text + f" DE811219201\nBank {FREMD}", "2026-12-18", ent), (text, "2026-12-24", ent),
                                  (text, "2026-12-18", {"264999.pdf": {**ent["264999.pdf"], "brutto": 156.0}})):
             f, _ = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[beleg("264999", 156.37, text2, xml=False)], buchungen=[], andere={}, heute=heute, entschieden=e2)
             self.assertNotEqual(f, [], (text2, heute))

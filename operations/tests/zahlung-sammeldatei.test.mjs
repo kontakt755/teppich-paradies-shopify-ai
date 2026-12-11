@@ -839,7 +839,7 @@ test('entschieden.json ersetzt nur Skonto und fehlende PDF-IBAN: Waehrung, fremd
   const ok = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
   assert.deepEqual([ok.status, ok.zahlbetrag], ['zahlen', 153.24]);
   assert.match(ok.grund, /vom Inhaber entschieden/);
-  for (const [zusatz, grund] of [[`Bankverbindung ${FREMD.replace(/(.{4})/g, '$1 ')}`, /andere IBAN/], [`Bankverbindung\n${FREMD.replace(/(.{4})/g, '$1\n')}`, /andere IBAN/], ['Bitte auf unsere IBAN überweisen', /andere IBAN/],
+  for (const [zusatz, grund] of [[`Bankverbindung ${FREMD.replace(/(.{4})/g, '$1 ')}`, /andere IBAN/], [`Bankverbindung\n${FREMD.replace(/(.{4})/g, '$1\n')}`, /andere IBAN/], [`DE811219201\nBank ${FREMD}`, /andere IBAN/], ['Bitte auf unsere IBAN überweisen', /andere IBAN/],
     ['Der Betrag wird per Lastschrift eingezogen.', /eingezogen|Einzug/], ['Gutschrift', /Gutschrift/], ['Betrag dankend erhalten', /schon bezahlt|Vorkasse/]]) {
     const z = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg + zusatz) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
     assert.equal(z.status, 'unklar', zusatz);

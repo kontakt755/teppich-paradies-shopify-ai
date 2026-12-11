@@ -260,8 +260,9 @@ def andere_iban(text):
     """Nennt der Text ein Konto, das wir nicht bestaetigen koennen? Schon das Wort IBAN zaehlt (wie der Erzeuger)."""
     if re.search(r"\bIBAN\b", text, re.I):
         return True
-    for m in re.finditer(r"(?<![A-Z0-9])[A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8}", text.upper()):
-        k = nur_zeichen(m.group(0))
+    # Ueberlappend: jeder Kontoanfang zaehlt, auch direkt hinter einer USt-ID (Codex-Review #3037).
+    for m in re.finditer(r"(?<![A-Z0-9])(?=([A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8}))", text.upper()):
+        k = nur_zeichen(m.group(1))
         if any(iban_gueltig(k[:n]) for n in range(15, len(k) + 1)):
             return True
     return False
@@ -313,6 +314,13 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
             gesamt_xml = {float(x) for x in re.findall(r"<(?:ram:)?GrandTotalAmount[^>]*>\s*([0-9]+(?:\.[0-9]{1,2})?)\s*<", text)}
             if len(gesamt_xml) == 1:
                 b = {**b, "brutto": gesamt_xml.pop()}
+        # Reine PDF: genau ein beschrifteter Gesamtbetrag (wie der Erzeuger), auch aus der Texterkennung.
+        if e and b["brutto"] is None and not b.get("xml"):
+            if b.get("pfad"):
+                text += " " + ocr_text(b["pfad"])
+            gesamt_pdf = {x for x in re.findall(r"(?:Rechnungsbetrag|Gesamtbetrag|Zahlbetrag|zu zahlen|Endbetrag|Gesamtsumme)[ \t]*:?[ \t]*(?:EUR|€)?[ \t]*(\d{1,3}(?:\.\d{3})*,\d{2})", text, re.I)}
+            if len(gesamt_pdf) == 1:
+                b = {**b, "brutto": cent(gesamt_pdf.pop().replace(".", "").replace(",", ".")) / 100}
         e = e if isinstance(e, dict) and b["brutto"] is not None and nur_zeichen(str(e.get("nummer") or "")) == nur_zeichen(nummer) \
             and isinstance(e.get("brutto"), (int, float)) and cent(e["brutto"]) == cent(b["brutto"]) else None
         # Bankverbindung nur als Bild im PDF: lokale Texterkennung (macOS Vision) nachlegen.

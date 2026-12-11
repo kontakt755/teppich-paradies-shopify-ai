@@ -369,8 +369,9 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
   if (!nurZeichen(t).includes(iban)) {
     // Mit Entscheidung des Inhabers darf die IBAN fehlen (Abholbeleg), aber nie eine andere gueltige IBAN dastehen.
     // Gesperrt wird auch schon das Wort IBAN: dann nennt das PDF ein Konto, das wir nicht bestaetigen koennen.
-    const andere = /\bIBAN\b/i.test(t) || [...t.toUpperCase().matchAll(/(?<![A-Z0-9])[A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8}/g)]
-      .some(m => { const k = nurZeichen(m[0]); return [...Array(Math.max(0, k.length - 14))].some((_, i) => ibanGueltig(k.slice(0, 15 + i))); });
+    // Ueberlappend: jeder Kontoanfang zaehlt, auch direkt hinter einer USt-ID (Codex-Review #3037).
+    const andere = /\bIBAN\b/i.test(t) || [...t.toUpperCase().matchAll(/(?<![A-Z0-9])(?=([A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8}))/g)]
+      .some(m => { const k = nurZeichen(m[1]); return [...Array(Math.max(0, k.length - 14))].some((_, i) => ibanGueltig(k.slice(0, 15 + i))); });
     if (!ent || andere) return unklar(ent ? `${NICHT_ANGEWENDET}eine andere IBAN steht im PDF` : 'IBAN aus der Konfiguration steht nicht im PDF');
   }
   return { ...kopf, status: 'ok', entschieden: Boolean(ent) };
