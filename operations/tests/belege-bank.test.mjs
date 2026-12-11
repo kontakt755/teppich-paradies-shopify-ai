@@ -248,6 +248,14 @@ test('CSV der Commerzbank: „IBAN Kontoinhaber“ ist unser Konto, nicht der Em
   const r = csvLesen(`${kopf}\n25.09.2026;25.09.2026;Überweisung;Muster GmbH Rechnung 900001KD1;-461,2;EUR;DE00;;;Muster GmbH;RE 900001\nEndsaldo;;;;1.234,56;EUR;;;;;\n`);
   assert.equal(r.unlesbareBuchungen, 0); // Saldozeile zaehlt nicht als ungelesene Buchung
   assert.equal(csvLesen(`${kopf}\nkaputt;;Überweisung;Muster GmbH;-10,00;EUR;;;;Muster GmbH;RE 1\n`).unlesbareBuchungen, 1);
+  // Vorgemerkte Kartenzahlung (noch ohne Buchungstag, Benutzer 11.12.2026): kein Bezahlt-Beleg, sperrt nicht.
+  const vorgemerkt = csvLesen(`${kopf}\n;;Lastschrift;Tankstelle Berlin DE autorisiert am 11.12.2026, 10:45 Uhr;-85,04;EUR;DE00;;;Tankstelle;\n`);
+  assert.equal(vorgemerkt.unlesbareBuchungen, 0);
+  assert.equal(vorgemerkt.buchungen.length, 0);
+  assert.equal(vorgemerkt.vorgemerkt, 1);
+  // Ohne Betrag oder als Ueberweisung bleibt sie unlesbar.
+  assert.equal(csvLesen(`${kopf}\n;;Lastschrift;Tankstelle autorisiert am 11.12.2026;;EUR;DE00;;;Tankstelle;\n`).unlesbareBuchungen, 1);
+  assert.equal(csvLesen(`${kopf}\n;;Überweisung;Muster GmbH autorisiert am 11.12.2026;-10,00;EUR;DE00;;;Muster GmbH;RE 1\n`).unlesbareBuchungen, 1);
   assert.equal(r.buchungen.length, 1);
   assert.equal(r.buchungen[0].betrag, -461.2);
   assert.equal(r.buchungen[0].iban, '');
