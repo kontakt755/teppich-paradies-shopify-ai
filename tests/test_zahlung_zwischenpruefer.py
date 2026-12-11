@@ -225,7 +225,8 @@ class Zwischenpruefer(unittest.TestCase):
         self.assertEqual(f, [])
         self.assertTrue(any("vom Inhaber entschieden" in x for x in h))
         # Andere IBAN im PDF, Frist vorbei, anderer Betrag: weiter Fehler
-        for text2, heute, e2 in ((text + f" IBAN {FREMD}", "2026-12-18", ent), (text, "2026-12-24", ent),
+        umbruch = "\n".join(FREMD[i:i + 4] for i in range(0, len(FREMD), 4))
+        for text2, heute, e2 in ((text + f" IBAN {FREMD}", "2026-12-18", ent), (text + f" Konto\n{umbruch}", "2026-12-18", ent), (text, "2026-12-24", ent),
                                  (text, "2026-12-18", {"264999.pdf": {**ent["264999.pdf"], "brutto": 156.0}})):
             f, _ = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[beleg("264999", 156.37, text2, xml=False)], buchungen=[], andere={}, heute=heute, entschieden=e2)
             self.assertNotEqual(f, [], (text2, heute))
@@ -240,6 +241,11 @@ class Zwischenpruefer(unittest.TestCase):
                                entschieden={"700005.pdf": {"nummer": "700005", "brutto": 80, "zahlbetrag": 78.4, "bis": "2026-11-13"}})
         self.assertEqual(f, [])
         self.assertTrue(any("Skonto 1,60 EUR vom Inhaber entschieden" in x for x in h))
+        # Betrag fehlt im Archiv: aus der XML (genau ein Gesamtbetrag)
+        b2 = {**beleg("700005", None, f"<ram:GrandTotalAmount>80.00</ram:GrandTotalAmount> Zahlbar nach Vereinbarung, 2 % Skonto möglich IBAN {LIEF}"), "brutto": None}
+        f, _ = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[b2], buchungen=[], andere={}, heute="2026-11-12",
+                               entschieden={"700005.pdf": {"nummer": "700005", "brutto": 80, "zahlbetrag": 78.4, "bis": "2026-11-13"}})
+        self.assertEqual(f, [])
         # Fremde IBAN in der Datei: Entscheidung hilft nicht
         f, _ = z.datei_pruefen("neu.xml", pain(("700005", 78.4, FREMD, "RE 700005 abzgl Skonto 1,60 EUR")), lieferanten=LIEFERANTEN, belege=[b], buchungen=[], andere={}, heute="2026-11-12",
                                entschieden={"700005.pdf": {"nummer": "700005", "brutto": 80, "zahlbetrag": 78.4, "bis": "2026-11-13"}})
