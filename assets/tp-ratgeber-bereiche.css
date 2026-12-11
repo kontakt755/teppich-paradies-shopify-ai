@@ -27,6 +27,16 @@
   .tp-rg-bereich--bald .tp-rg-bereich__img { opacity: 0.55; filter: grayscale(1); }
   .tp-rg-bereich--bald .tp-rg-bereich__titel { color: var(--tp-ink-2, #4a443f); }
 
+  /* Telefon: Bild links, Text rechts. Mit Bild ueber dem Text war jede Karte rund
+     400 px hoch und "Haeufig gesucht" lag vier Bildschirme tiefer (Rundgang 2026-12-11). */
+  @media (max-width: 639px) {
+    .tp-rg-bereiche { gap: 12px; }
+    .tp-rg-bereich { flex-direction: row; align-items: stretch; }
+    .tp-rg-bereich__bild { position: relative; flex: 0 0 112px; aspect-ratio: auto; min-height: 112px; }
+    .tp-rg-bereich__img { position: absolute; inset: 0; }
+    .tp-rg-bereich__text { flex: 1 1 auto; min-width: 0; gap: 4px; padding: 14px 16px; }
+    .tp-rg-bereich__absatz { font-size: var(--tp-fs-sm); line-height: 1.45; }
+  }
   @media (min-width: 640px) {
     .tp-rg-bereiche { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }

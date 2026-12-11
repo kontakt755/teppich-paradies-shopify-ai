@@ -94,6 +94,31 @@
     color: var(--tp-ink);
   }
 
+  /* Trennpunkt nur zwischen zwei Teilen in derselben Zeile: bricht die Zeile
+     um, faellt er in den abgeschnittenen linken Rand statt am Zeilenende zu
+     haengen (Rundgang 2026-12-11). */
+  .tp-card-aktion--rest {
+    column-gap: 0;
+    width: calc(100% + 14px);
+    transform: translateX(-14px);
+    clip-path: inset(0 0 0 14px);
+  }
+
+  .tp-card-aktion--rest .tp-card-aktion__trenner {
+    display: none;
+  }
+
+  .tp-card-aktion--rest .tp-card-aktion__teil {
+    position: relative;
+    padding-inline-start: 14px;
+  }
+
+  .tp-card-aktion--rest .tp-card-aktion__teil:last-child::before {
+    content: '·';
+    position: absolute;
+    inset-inline-start: 4px;
+  }
+
   .tp-card-aktion__kettel {
     position: relative;
     z-index: 1;
