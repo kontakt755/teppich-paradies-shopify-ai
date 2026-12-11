@@ -538,6 +538,24 @@
   </script>
 {%- endif -%}
 
+{%- comment -%} Erklaergrafiken am Handy: Antippen wechselt zwischen Ueberblick und Lesebreite (CSS in tp-ratgeber-beitrag.css). {%- endcomment -%}
+<script>
+  (function () {
+    var bilder = document.querySelectorAll('.tp-rg-body figure img[src*="/files/ratgeber-"]');
+    for (var i = 0; i < bilder.length; i++) {
+      var grafik = bilder[i].closest('figure');
+      if (grafik) grafik.classList.add('tp-rg-grafik');
+    }
+    if (window.tpRgGrafikBereit) return;
+    window.tpRgGrafikBereit = true;
+    document.addEventListener('click', function (ereignis) {
+      var ziel = ereignis.target.closest('.tp-rg-grafik');
+      if (!ziel || ereignis.target.closest('a') || !window.matchMedia('(max-width: 639px)').matches) return;
+      ziel.classList.toggle('tp-rg-grafik--gross');
+    });
+  })();
+</script>
+
 {{ 'tp-ratgeber-beitrag.css' | asset_url | stylesheet_tag }}
 {% comment %} CSS ausgelagert nach assets/tp-ratgeber-beitrag.css (Shop 2.0 M10, Performance): nicht mehr im globalen Section-Bundle. {% endcomment %}
 

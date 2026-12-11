@@ -20,14 +20,14 @@
   lesbar in dunklem Grau, die Euro-Zahl fett, kein Rot (Rot bleibt der Pille).
   Wortlaut immer mit Bezug auf die UVP, nie "Rabatt" oder "reduziert".
 {% enddoc %}
-<div class="tp-uvp{% if ersparnis != blank %} tp-uvp--ersparnis{% endif %}">
+<div class="tp-uvp{% if ersparnis != blank %} tp-uvp--ersparnis{% endif %}{% if karte %} tp-uvp--karte{% endif %}">
   <span aria-hidden="true">{% if karte %}statt UVP{% else %}UVP{% endif %}</span>
   <s><span class="visually-hidden">Unverbindliche Preisempfehlung des Herstellers: </span>{{ betrag }}{% if einheit != blank %}&nbsp;{{ einheit }}{% endif %}</s>
   {%- if prozent != blank and prozent > 0 -%}
     <span class="tp-uvp__abstand"><span aria-hidden="true">−{{ prozent }}&nbsp;% ggü. UVP</span><span class="visually-hidden">{{ prozent }}&nbsp;% unter der unverbindlichen Preisempfehlung</span></span>
   {%- endif -%}
   {%- if ersparnis != blank -%}
-    <span class="tp-uvp__spar"><span aria-hidden="true">{% if karte %}&nbsp;·{% endif %} Sie sparen <strong>{{ ersparnis }}{% if einheit != blank %}&nbsp;{{ einheit }}{% endif %}</strong></span><span class="visually-hidden">Sie sparen {{ ersparnis }}{% if einheit != blank %} {{ einheit }}{% endif %} gegenüber der unverbindlichen Preisempfehlung</span></span>
+    <span class="tp-uvp__spar"><span aria-hidden="true">Sie sparen <strong>{{ ersparnis }}{% if einheit != blank %}&nbsp;{{ einheit }}{% endif %}</strong></span><span class="visually-hidden">Sie sparen {{ ersparnis }}{% if einheit != blank %} {{ einheit }}{% endif %} gegenüber der unverbindlichen Preisempfehlung</span></span>
   {%- endif -%}
 </div>
 
@@ -52,6 +52,12 @@
 
   .tp-uvp__spar {
     white-space: nowrap;
+  }
+
+  /* Auf Karten eigene Zeile: in schmalen Spalten hing sonst der Trennpunkt
+     am Zeilenanfang und "statt UVP" stand allein (Rundgang 2026-12-11). */
+  .tp-uvp--karte .tp-uvp__spar {
+    display: block;
   }
 
   .tp-uvp__spar strong {
