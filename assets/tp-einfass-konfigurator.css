@@ -64,9 +64,10 @@
 /* Keine automatische Silbentrennung ("gera-den"); ein ueberlanges Wort darf notfalls umbrechen. */
 .tp-ek__formen--viele .tp-ek__form-karte { hyphens: manual; overflow-wrap: break-word; }
 
-/* Fuenf Hauptformen sichtbar, der Rest hinter "Weitere Formen" (ab 750 px; am Handy
-   bleibt die wischbare Zeile). Ist eine der weiteren Formen gewaehlt (Adresse,
-   Zurueck-Navigation), stehen alle da - auch ohne Klick. */
+/* Fuenf Hauptformen sichtbar, der Rest hinter "Weitere Formen" - auf allen Breiten
+   (Rundgang 2026-12-11: am Handy keine seitlich wischbare Zeile mehr, zwei Reihen
+   im Dreier-Raster halten die Massfelder weiter oben). Ist eine der weiteren Formen
+   gewaehlt (Adresse, Zurueck-Navigation), stehen alle da - auch ohne Klick. */
 .tp-ek__formen-mehr {
   display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   min-height: 84px; padding: 10px 4px; border: 1px dashed var(--tp-ek-line-eingabe); border-radius: var(--tp-ek-r-karte);
@@ -79,11 +80,9 @@
 .tp-ek__formen-plus::after { width: 1.5px; height: 14px; margin: -7px 0 0 -0.75px; }
 .tp-ek__formen-mehr:hover { border-style: solid; border-color: var(--tp-ek-ink); }
 .tp-ek__formen-mehr:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
-@media (min-width: 750px) {
-  .tp-ek__formen--kurz:not(.is-offen):not(:has(.tp-ek__form--weitere input:checked)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tp-ek__formen--kurz:not(.is-offen):not(:has(.tp-ek__form--weitere input:checked)) .tp-ek__form--weitere { display: none; }
-  .tp-ek__formen--kurz:not(.is-offen):not(:has(.tp-ek__form--weitere input:checked)) .tp-ek__formen-mehr { display: flex; }
-}
+.tp-ek__formen--kurz:not(.is-offen):not(:has(.tp-ek__form--weitere input:checked)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tp-ek__formen--kurz:not(.is-offen):not(:has(.tp-ek__form--weitere input:checked)) .tp-ek__form--weitere { display: none; }
+.tp-ek__formen--kurz:not(.is-offen):not(:has(.tp-ek__form--weitere input:checked)) .tp-ek__formen-mehr { display: flex; }
 
 /* Eckradius bei abgerundeten Ecken */
 .tp-ek__radius { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
@@ -404,21 +403,10 @@
 @media screen and (max-width: 749px) {
   .tp-ek__formen { grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; }
   .tp-ek__form-karte { min-height: 66px; font-size: var(--tp-fs-xs); }
-  /* Kaufweg (Inhaber 2026-12-04): viele Formen am Handy als eine wischbare Zeile
-     statt fuenf Reihen - die Massfelder ruecken rund 300 px nach oben. Die
-     angeschnittene vierte Kachel zeigt, dass es weitergeht. */
-  .tp-ek__formen.tp-ek__formen--viele {
-    display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
-    padding: 2px 2px 8px; scrollbar-width: thin;
-    /* Die Zeile darf ihre Eltern nicht aufweiten (sonst wird die ganze Seite breiter). */
-    width: 0; min-width: 100%; box-sizing: border-box;
-  }
-  /* position: das unsichtbare Radiofeld (absolut) bleibt in seiner Kachel und damit in der Zeile.
-     96 px breit, damit "Abgerundete" ohne Trennung in eine Zeile passt. */
-  .tp-ek__formen--viele .tp-ek__form { flex: 0 0 100px; scroll-snap-align: start; position: relative; }
-  .tp-ek__formen--viele .tp-ek__form:last-child .tp-ek__form-karte { flex-direction: column; min-height: 66px; gap: 6px; }
-  .tp-ek__formen.tp-ek__formen--viele { align-items: stretch; }
+  /* Viele Formen am Handy: umbrechendes Dreier-Raster, nichts zum seitlichen Wischen.
+     Zugeklappt sind es zwei Reihen (fuenf Hauptformen + "Weitere Formen"). */
+  .tp-ek__formen.tp-ek__formen--viele { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .tp-ek__formen-mehr { min-height: 66px; }
   .tp-ek__formen--viele .tp-ek__form-karte { height: 100%; box-sizing: border-box; hyphens: none; -webkit-hyphens: none; overflow-wrap: normal; word-break: normal; text-wrap: balance; text-align: center; }
   .tp-ek__masse:has(> .tp-ek__mal[hidden]) { max-width: none; }
   .tp-ek__formular-reihe { grid-template-columns: 1fr; }
