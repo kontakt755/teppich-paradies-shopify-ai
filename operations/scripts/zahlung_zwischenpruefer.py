@@ -256,8 +256,21 @@ def archiv_lesen(privat):
     return belege
 
 
-def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=None):
-    """@returns (fehler, hinweise) als Listen von Saetzen."""
+def andere_iban(text):
+    """Nennt der Text ein Konto, das wir nicht bestaetigen koennen? Schon das Wort IBAN zaehlt (wie der Erzeuger)."""
+    if re.search(r"\bIBAN\b", text, re.I):
+        return True
+    # Ueberlappend: jeder Kontoanfang zaehlt, auch direkt hinter einer USt-ID (Codex-Review #3037).
+    for m in re.finditer(r"(?<![A-Z0-9])(?=([A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8}))", text.upper()):
+        k = nur_zeichen(m.group(1))
+        if any(iban_gueltig(k[:n]) for n in range(15, len(k) + 1)):
+            return True
+    return False
+
+
+def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=None, entschieden=None):
+    """@returns (fehler, hinweise) als Listen von Saetzen.
+    entschieden: zahlungen/entschieden.json (Inhaber 11.12.2026) ersetzt nur Skonto und eine im PDF fehlende IBAN."""
     fehler, hinweise = [], []
     heute = heute or date.today().isoformat()
     kopf, zahlungen = sepa_lesen(xml)
@@ -295,13 +308,31 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
         if b["art"] == "gutschrift":
             fehler.append(f"{wer}: Beleg ist eine Gutschrift")
         text = glaetten(b["text"]())
+        e = (entschieden or {}).get(b.get("datei"))
+        # Fehlt der Betrag im Archiv, liest der Erzeuger ihn aus der XML: hier ebenso, nur bei genau einem Gesamtbetrag.
+        if e and b["brutto"] is None and b.get("xml"):
+            gesamt_xml = {float(x) for x in re.findall(r"<(?:ram:)?GrandTotalAmount[^>]*>\s*([0-9]+(?:\.[0-9]{1,2})?)\s*<", text)}
+            if len(gesamt_xml) == 1:
+                b = {**b, "brutto": gesamt_xml.pop()}
+        # Reine PDF: genau ein beschrifteter Gesamtbetrag (wie der Erzeuger), auch aus der Texterkennung.
+        if e and b["brutto"] is None and not b.get("xml"):
+            if b.get("pfad"):
+                text += " " + ocr_text(b["pfad"])
+            gesamt_pdf = {x for x in re.findall(r"(?:Rechnungsbetrag|Gesamtbetrag|Zahlbetrag|zu zahlen|Endbetrag|Gesamtsumme)[ \t]*:?[ \t]*(?:EUR|€)?[ \t]*(\d{1,3}(?:\.\d{3})*,\d{2})", text, re.I)}
+            if len(gesamt_pdf) == 1:
+                b = {**b, "brutto": cent(gesamt_pdf.pop().replace(".", "").replace(",", ".")) / 100}
+        e = e if isinstance(e, dict) and b["brutto"] is not None and nur_zeichen(str(e.get("nummer") or "")) == nur_zeichen(nummer) \
+            and isinstance(e.get("brutto"), (int, float)) and cent(e["brutto"]) == cent(b["brutto"]) else None
         # Bankverbindung nur als Bild im PDF: lokale Texterkennung (macOS Vision) nachlegen.
         if (nur_zeichen(z["iban"]) not in nur_zeichen(text) or b["brutto"] is None) and b.get("pfad"):
             text += " " + ocr_text(b["pfad"])
         if re.search(r"lastschrift|eingezogen|abgebucht|abbuchen|bankeinzug|mandat|<(?:ram:)?TypeCode>\s*59\s*</", text, re.I):
             fehler.append(f"{wer}: Rechnung nennt Lastschrift oder Einzug")
         if nur_zeichen(z["iban"]) not in nur_zeichen(text):
-            fehler.append(f"{wer}: IBAN steht nicht auf der Rechnung")
+            if e and not b.get("xml") and not andere_iban(text):
+                hinweise.append(f"{wer}: IBAN steht nicht auf der Rechnung, vom Inhaber entschieden (entschieden.json)")
+            else:
+                fehler.append(f"{wer}: IBAN steht nicht auf der Rechnung")
         vorlage = (lieferanten.get(b["schluessel"]) or {}).get("vorlage") or {}
         # Rechenprobe nur fuer Lieferanten mit bestaetigter Vorlage (wie der Erzeuger).
         brutto = b["brutto"] if b["brutto"] is not None else (brutto_aus_summen(text) if vorlage.get("rechenprobe") is True else None)
@@ -320,6 +351,13 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
                 fehler.append(f"{wer}: zahlt mehr als den Rechnungswert ({b['brutto']:.2f})")
             elif abzug == 0 and re.search(r"skonto", re.sub(r"#SKONTO#TAGE=\d+#PROZENT=0+(?:[.,]0+)?#", "", text), re.I):
                 hinweise.append(f"{wer}: Rechnung nennt Skonto, die Datei zahlt den vollen Betrag")
+            elif abzug > 0 and e:
+                genannt = f"{abzug // 100},{abzug % 100:02d}"
+                zahl = e.get("zahlbetrag", e["brutto"])
+                if not isinstance(zahl, (int, float)) or cent(zahl) != z["cent"] or str(e.get("bis") or "") < heute or abzug > cent(b["brutto"]) * SKONTO_MAX or genannt not in z["zweck"]:
+                    fehler.append(f"{wer}: Abzug {genannt} EUR passt nicht zur Entscheidung in entschieden.json")
+                else:
+                    hinweise.append(f"{wer}: Skonto {genannt} EUR vom Inhaber entschieden, Frist {e['bis']} – bis dahin freigeben")
             elif abzug > 0:
                 genannt = f"{abzug // 100},{abzug % 100:02d}"
                 # Reine PDF ohne XML: Skonto nur mit Vorlage, deren Bedingungen wortgleich drinstehen; ausserhalb davon
@@ -363,6 +401,7 @@ def main(argv):
     konfig = json.loads((ordner / "konfiguration.json").read_text("utf-8"))
     # Aktiv ist, was in vorgemerkt.json steht: eine verworfene Datei verliert dort ihre Eintraege.
     vorgemerkt = json.loads((ordner / "vorgemerkt.json").read_text("utf-8")) if (ordner / "vorgemerkt.json").exists() else []
+    entschieden = json.loads((ordner / "entschieden.json").read_text("utf-8")) if (ordner / "entschieden.json").exists() else {}
     aktive = {ordner / v["datei"] for v in vorgemerkt if v.get("datei") and (ordner / v["datei"]).exists()}
     dateien = [Path(a) for a in argv] or sorted(aktive)
     andere = {p.name: {(nur_zeichen(z["iban"]), nur_zeichen(re.sub(r"^RE-", "", z["ende"]))) for z in sepa_lesen(p.read_text("utf-8"))[1]} for p in aktive | set(dateien)}
@@ -374,7 +413,7 @@ def main(argv):
     for p in dateien:
         if p.suffix != ".xml":
             continue
-        fehler, hinweise = datei_pruefen(p.name, p.read_text("utf-8"), lieferanten=konfig.get("lieferanten", {}), belege=belege, buchungen=buchungen, andere=andere)
+        fehler, hinweise = datei_pruefen(p.name, p.read_text("utf-8"), lieferanten=konfig.get("lieferanten", {}), belege=belege, buchungen=buchungen, andere=andere, entschieden=entschieden)
         _, zahlungen = sepa_lesen(p.read_text("utf-8"))
         summe = sum(z["cent"] or 0 for z in zahlungen)
         print(f"\n{'NICHT HOCHLADEN' if fehler else 'FREI'}: {p.name} – {len(zahlungen)} Zahlung(en), {summe // 100},{summe % 100:02d} EUR")
