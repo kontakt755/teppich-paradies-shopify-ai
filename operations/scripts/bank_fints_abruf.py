@@ -72,6 +72,18 @@ def antwort_pruefen(antwort, abfrage_aktiv):
                 raise Bankfehler(f"Die Bank lehnt den Umsatzabruf ab ({r.code}): {r.text}. Nichts geschrieben, Exporte unverändert.")
 
 
+def antwort_pruefen_vor_bibliothek(client, abfrage):
+    """Bankmeldungen pruefen, BEVOR python-fints sie verarbeitet: die Bibliothek wirft bei 9010 im Dialogaufbau
+    sofort einen allgemeinen Fehler ("could not fetch BPD"), und der eigentliche Grund (z. B. 9952 im HIRMS) ginge
+    verloren."""
+    original = client.process_response_message
+
+    def verarbeiten(dialog_, antwort, **kw):
+        antwort_pruefen(antwort, abfrage["aktiv"])
+        return original(dialog_, antwort, **kw)
+    client.process_response_message = verarbeiten
+
+
 def segmente_pruefen(segmente):
     """Wirft, sobald ein Segment kein reines Abfragesegment ist."""
     for s in segmente:
@@ -352,9 +364,7 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
 
     def gesperrt(self, *segmente, **kw):
         segmente_pruefen(segmente)
-        antwort = original(self, *segmente, **kw)
-        antwort_pruefen(antwort, abfrage["aktiv"])
-        return antwort
+        return original(self, *segmente, **kw)
     dialog.FinTSDialog.send = gesperrt
 
     zustand = zustand_pfad.read_bytes() if zustand_pfad.exists() else None
@@ -365,6 +375,7 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
         produkt = "TPKontoabruf"
         print("Hinweis: keine Produkt-Registrierungsnummer im Schlüsselbund, versuche es unregistriert.", file=sys.stderr)
     client = FinTS3PinTanClient(BLZ, geheim("anmeldename"), geheim("pin"), SERVER, product_id=produkt, from_data=zustand)
+    antwort_pruefen_vor_bibliothek(client, abfrage)
     try:
         tan_verfahren_waehlen(client, produkt)
         with client:

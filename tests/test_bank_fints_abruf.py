@@ -168,6 +168,17 @@ class Bankfehler(unittest.TestCase):
         with self.assertRaises(f.Zugang):
             f.antwort_pruefen(self.antwort("9952"), False)
 
+    def test_meldung_der_bank_vor_der_bibliothek(self):
+        # python-fints wirft bei 9010 im Dialogaufbau einen allgemeinen Fehler; der Grund (9952) muss vorher raus.
+        gerufen = []
+        client = SimpleNamespace(process_response_message=lambda *a, **kw: gerufen.append(a))
+        f.antwort_pruefen_vor_bibliothek(client, {"aktiv": False})
+        with self.assertRaises(f.Zugang):
+            client.process_response_message(None, self.antwort("9952"), internal_send=True)
+        self.assertEqual(gerufen, [])
+        client.process_response_message("d", self.antwort("0020"))
+        self.assertEqual(len(gerufen), 1)
+
 
 MT940 = """:20:STARTUMS
 :25:10040000/0532013000
