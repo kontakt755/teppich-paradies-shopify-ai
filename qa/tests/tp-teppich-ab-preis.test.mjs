@@ -347,6 +347,14 @@ test('Karte, Kante im m2-Preis: Beispielpreis 80 x 150 cm wie alle Karten', asyn
   assert.doesNotMatch(html, /Lieferzeit/, 'Lieferzeit nur im Kopf');
 });
 
+test('Karte, Mindestseite ueber 80 cm: kein Beispielpreis 80 x 150, Rueckfall auf den Preis je m2', async () => {
+  const p = mitKanteInklusive(produkt({ einheitCent: 129, mindest: null }), true);
+  p.metafields.service.min_seite_cm = { value: 100 };
+  const html = await render(p);
+  assert.equal(abCent(html), null);
+  assert.match(html, /\/m²/);
+});
+
 test('Karte, Farben verschieden teuer: "ab" vor dem Beispielpreis der guenstigsten Farbe', async () => {
   const html = await render(produkt({ art: 'Paspelband', mindest: null, varianten: [v(106), v(120)] }));
   assert.equal(m2Cent(html), null);

@@ -115,6 +115,12 @@
     if tp_ab_max_b < tp_ab_breite_cm or tp_ab_max_l < tp_ab_laenge_cm
       assign tp_ab_belegt = false
     endif
+    # Kleinste Seite wie im Konfigurator (min_seite_cm, Standard 50): passt das
+    # Einstiegsmass nicht, gibt es keinen ab-Preis (Codex-Review PR #2971).
+    assign tp_ab_min = product.metafields.service.min_seite_cm.value | default: 50 | times: 1 | at_least: 10
+    if tp_ab_min > tp_ab_breite_cm
+      assign tp_ab_belegt = false
+    endif
     assign tp_ab_kante_einheiten = tp_ab_breite_cm | plus: tp_ab_laenge_cm | times: 2
     assign tp_ab_kante_cent = 0
     # Kante inklusive: Kettelung steckt im m2-Preis, keine Kantenkosten.
@@ -264,7 +270,7 @@
   # Karten: siehe unten (seit 2026-12-11 einheitlich der Beispielpreis).
   # Seit 2026-12-11 (Codex-Analyse 10.12., Auftrag Benutzer): Karten zeigen einheitlich
   # den Beispielpreis 80 x 150 cm, auch bei Kante im m2-Preis - im Raster standen sonst
-  # "74 EUR/m2" (JAB) und "ab 120 EUR z. B. 80 x 150 cm" nebeneinander und wirkten
+  # "74 EUR/m2" (Kante inklusive) und "ab 120 EUR z. B. 80 x 150 cm" nebeneinander und wirkten
   # vergleichbar. Der Preis je m2 vorn bleibt nur im Kopf der Produktseite; Raummass
   # (Restrolle ohne Kettelung) bleibt ueberall beim Preis je m2. Faellt der ab-Preis
   # weg (tp_ab_belegt false), zeigt die Karte wie bisher den Preis je m2.
