@@ -1,0 +1,12 @@
+# Testbetrieb gegen den Testshop. Der echte Shop bekommt einen eigenen Abschnitt [env.live]
+# erst nach Freigabe (docs/weiterentwicklung/kasse-festpreis-zeile.md).
+name = "tp-festpreis-test"
+main = "src/worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+SHOP = "tp-kasse-test-plus.myshopify.com"
+API_VERSION = "2026-10"
+PUBLIKATION = "gid://shopify/Publication/379103248725"
+ERLAUBTE_HERKUNFT = "https://tp-kasse-test-plus.myshopify.com"

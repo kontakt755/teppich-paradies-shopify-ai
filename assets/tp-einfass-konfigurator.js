@@ -1537,7 +1537,9 @@
         form: f, w: b.wert, l: l.wert, flaeche: abgerechnet, menge: menge,
         kante: kante, kantenEinheiten: kantenEinheiten, masse: masse, mindest: mindest,
         zuschnitt: zs, radius: f === 'abgerundete-ecken' ? eckradius() : '',
-        zuschlagCent: zuschlagCent
+        zuschlagCent: zuschlagCent,
+        // Angezeigter Endpreis in Cent - die Festpreis-Zeile muss genau ihn treffen.
+        endCent: summe - aktionAbzug
       };
       cta.hidden = false;
       hinweisKnopf('');
@@ -1558,6 +1560,42 @@
     function zuschnittAbgleichen() {
       if (window.TPZuschnitt) return window.TPZuschnitt.abgleichen();
       return Promise.reject(new Error('Abgleich-Skript fehlt'));
+    }
+
+    // Festpreis-Zeile (docs/weiterentwicklung/kasse-festpreis-zeile.md): Statt
+    // Teppich (Menge in 0,01 m2) plus Kettelservice (Menge in 0,01 lfm) kommt ein
+    // Artikel mit dem fertigen Preis und Menge 1 in den Warenkorb - die Kasse
+    // zeigt dann eine Zeile. Den Artikel legt der Server an (apps/tp-festpreis),
+    // er rechnet aus Shopify-Daten selbst nach. Rueckfall auf die bisherigen
+    // Zeilen (Ergebnis null), wenn die Adresse fehlt, die Konfiguration nicht zu
+    // Stufe 1 gehoert, der Server nicht in 4 s antwortet oder sein Preis nicht
+    // genau der angezeigte ist. Der Kauf bleibt immer moeglich.
+    function festpreisZeile(zeilen, p) {
+      var nichts = Promise.resolve(null);
+      if (!d.festpreis_url || !d.handle || !stand || !target) return nichts;
+      if (d.art !== 'ketteln' || stand.form !== 'rechteck' || stand.zuschnitt || stand.zuschlagCent > 0) return nichts;
+      // Nur Teppich allein oder Teppich + Kettelservice; jede weitere Zeile heisst Rueckfall.
+      if (zeilen.length > 2 || (zeilen.length === 2 && !(d.kettel && zeilen[1].id === d.kettel.id))) return nichts;
+      if (typeof window.fetch !== 'function' || typeof window.AbortController !== 'function') return nichts;
+      var soll = stand.endCent;
+      var abbruch = new AbortController();
+      var uhr = setTimeout(function () { abbruch.abort(); }, 4000);
+      return fetch(d.festpreis_url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ produkt: d.handle, variante: String(target.id), form: 'rechteck', w: stand.w, l: stand.l }),
+        signal: abbruch.signal
+      })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (r) {
+          clearTimeout(uhr);
+          if (!r || r.ok !== true || !(r.variante > 0) || r.preisCent !== soll) return null;
+          var props = {};
+          Object.keys(p).forEach(function (k) { props[k] = p[k]; });
+          Object.keys(r.properties || {}).forEach(function (k) { if (k.charAt(0) === '_') props[k] = String(r.properties[k]); });
+          return { id: r.variante, quantity: 1, properties: props };
+        })
+        .catch(function () { clearTimeout(uhr); return null; });
     }
 
     function zuschnittText(p) {
@@ -1699,11 +1737,15 @@
       cta.textContent = 'Wird hinzugefügt …';
       warenkorb.hidden = true;
 
-      fetch('/cart/add.js', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(koerper)
-      })
+      festpreisZeile(zeilen, p)
+        .then(function (fp) {
+          if (fp) { koerper = fp; gesamtMenge = 1; }
+          return fetch('/cart/add.js', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(koerper)
+          });
+        })
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (item) {
           // Erst wenn das Zuschnitt-Attribut nachweislich steht, geht der

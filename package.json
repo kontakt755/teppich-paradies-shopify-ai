@@ -2,7 +2,7 @@
   "name": "teppich-paradies-shopify-ai",
   "private": true,
   "scripts": {
-    "test": "node scripts/abhaengigkeiten.mjs && node scripts/test-temp.mjs --test qa/tests/*.test.mjs docs/ai-dashboard/tests/*.test.mjs operations/tests/*.test.mjs automation/tests/*.test.mjs workflow/tests/*.test.mjs .claude/hooks/*.test.mjs social/tests/*.test.mjs domains/lexware/angebotsassistent/test/*.test.mjs apps/tp-kasse/tests/*.test.mjs",
+    "test": "node scripts/abhaengigkeiten.mjs && node scripts/test-temp.mjs --test qa/tests/*.test.mjs docs/ai-dashboard/tests/*.test.mjs operations/tests/*.test.mjs automation/tests/*.test.mjs workflow/tests/*.test.mjs .claude/hooks/*.test.mjs social/tests/*.test.mjs domains/lexware/angebotsassistent/test/*.test.mjs apps/tp-kasse/tests/*.test.mjs apps/tp-festpreis/tests/*.test.mjs",
     "pruefen": "node scripts/pruefen.mjs",
     "restrolle:plan": "node operations/restrolle-neu.mjs",
     "qa": "node qa/run-qa.mjs",
