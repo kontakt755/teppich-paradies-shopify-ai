@@ -3795,6 +3795,13 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   `lastschrift`. Die Rechnungen holt `belegeAbruf` einmal je Lauf-Woche ab Freitag 10 Uhr, auch nachgeholt, wenn
   der Mac um 10 Uhr aus war (Stand `zahlungen/belege-abruf.json`). Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
   `zahlungen/konfiguration.json` eingetragen und wurde nur unter „Nicht betrachtet: … anderer Lieferanten“ gezählt.
+- **Vom Inhaber entschiedene Rechnungen** (11.12.2026): Eine Rechnung unter „von Hand prüfen“, die der Inhaber
+  geprüft hat und mit der nächsten Sammeldatei zahlen will, steht privat in `zahlungen/entschieden.json`
+  (`{ "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } }`). Sie kommt nur in die Datei, wenn der
+  Lieferant mit IBAN eingetragen ist und Nummer und Betrag genau zur Rechnung passen; ein Zahlbetrag unter dem
+  Rechnungsbetrag (Skonto) braucht `bis`, danach gilt der volle Betrag. Danach läuft sie wie jede lesbare Rechnung
+  durch Vormerkliste und Bankabgleich. Passt etwas nicht, bleibt sie unklar mit dem Hinweis „Entscheidung in
+  entschieden.json nicht angewendet: …“.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
   (`gemeldetAm`). Nie eine Mail an Lieferanten.

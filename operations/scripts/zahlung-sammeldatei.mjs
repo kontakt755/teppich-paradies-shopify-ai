@@ -20,6 +20,8 @@
  * zahlungen/vorgemerkt.json: Rechnungen, die schon in einer Sammeldatei stehen. Wurde eine Datei
  * nicht freigegeben, die Eintraege mit ihrem Dateinamen dort von Hand loeschen.
  * zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege ohne Zahlung (Anschreiben, eigene Rechnung).
+ * zahlungen/entschieden.json: { "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } } fuer unklare Rechnungen,
+ *   die der Inhaber geprueft hat: sie kommen in die naechste Datei (nur eingetragener Lieferant, Nummer und Betrag genau).
  * Kontoauszug: der Commerzbank-CSV-Export des eigenen Kontos wird aus ~/Downloads geholt oder kommt per
  * Telegram (operations/lib/auszug-telegram.mjs, seit 04.12.2026); mehrere
  * Exporte werden zusammengefuehrt, eine Luecke oder unlesbare Buchung sperrt die Datei. Ein neuer Export
@@ -202,7 +204,10 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
   const abgleich = bankLesen(privat, pdf, heute, { iban: konfig.auftraggeber.iban, downloads });
   // zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege, die keine Zahlung brauchen (Anschreiben, Anhang, eigene Rechnung).
   const erledigt = jsonLesen(path.join(ordner, 'erledigt.json'), {});
-  const auswahl = auswaehlen({ belege, fremde, erledigt, konfig, buchungen: abgleich.liste, auszugGesperrt: !abgleich.moeglich || Boolean(abgleich.luecke) || abgleich.fehler > 0 || abgleich.zeilenNichtLesbar > 0, vorgemerkt, heute });
+  // zahlungen/entschieden.json: { "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } } fuer unklare Rechnungen,
+  // die der Inhaber geprueft hat und mit der naechsten Datei zahlen will (Inhaber 11.12.2026).
+  const entschieden = jsonLesen(path.join(ordner, 'entschieden.json'), {});
+  const auswahl = auswaehlen({ belege, fremde, erledigt, entschieden, konfig, buchungen: abgleich.liste, auszugGesperrt: !abgleich.moeglich || Boolean(abgleich.luecke) || abgleich.fehler > 0 || abgleich.zeilenNichtLesbar > 0, vorgemerkt, heute });
 
   // Uhrzeit im Namen: zwei Laeufe am selben Tag ueberschreiben sich nicht und haben eigene Kennungen.
   const stempel = `${heute}-${jetzt.toISOString().slice(11, 19).replace(/:/g, '')}`;

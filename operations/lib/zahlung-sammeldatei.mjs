@@ -458,8 +458,9 @@ export function umsatzPdfLesen(text) {
  *   Ein nur veralteter Auszug sperrt nicht (Benutzer 20.11.2026: kein woechentlicher Export); was danach
  *   bezahlt wurde, kennt nur die Vormerkliste, deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
  * @param vorgemerkt [{ schluessel, nummer, datei }] aus frueheren Sammeldateien
+ * @param entschieden { "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } } vom Inhaber gepruefte unklare Rechnungen
  */
-export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchungen, auszugGesperrt = false, vorgemerkt = [], heute }) {
+export function auswaehlen({ belege, fremde = [], erledigt = {}, entschieden = {}, konfig, buchungen, auszugGesperrt = false, vorgemerkt = [], heute }) {
   const naechster = naechsterLauf(heute);
   const geprueft = belege.map((b) => {
     const lieferant = konfig.lieferanten[b.schluessel];
@@ -493,6 +494,24 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchung
         : { status: 'unklar', grund: art === 'ueberweisung' ? 'Lieferant nicht eingetragen, Rechnung verlangt Überweisung: von Hand zahlen oder IBAN eintragen lassen' : 'Lieferant nicht eingetragen, Zahlungsart nicht lesbar: von Hand prüfen oder IBAN eintragen lassen' }) });
   }
   for (const z of geprueft) if (erledigt[z.beleg]) Object.assign(z, { status: 'erledigt', grund: String(erledigt[z.beleg]) });
+  // entschieden.json (Inhaber 11.12.2026): eine unklare Rechnung, die der Inhaber geprueft hat, kommt in die Datei,
+  // aber nur bei eingetragenem Lieferanten mit IBAN und nur, wenn Nummer und Betrag genau passen. Danach laeuft sie
+  // wie jede lesbare Rechnung durch Vormerkliste und Bankabgleich (nie zweimal, nie schon Bezahltes).
+  for (const z of geprueft) {
+    const e = entschieden[z.beleg];
+    if (!e || z.status !== 'unklar') continue;
+    const l = konfig.lieferanten[z.schluessel];
+    const zahl = e?.zahlbetrag ?? e?.brutto;
+    const fehler = typeof e !== 'object' ? 'Eintrag ist kein Objekt'
+      : !l || l.lastschrift || l.anders || !l.iban ? 'Lieferant ohne IBAN in der Konfiguration'
+        : !z.nummer || String(e.nummer) !== String(z.nummer) ? 'Rechnungsnummer passt nicht'
+          : z.brutto == null || typeof e.brutto !== 'number' || cent(e.brutto) !== cent(z.brutto) ? 'Betrag passt nicht'
+            : typeof zahl !== 'number' || !(zahl > 0) || cent(zahl) > cent(z.brutto) ? 'Zahlbetrag ungültig'
+              : cent(zahl) < cent(z.brutto) && !echterIsoTag(e.bis) ? 'Zahlbetrag unter dem Rechnungsbetrag braucht bis (JJJJ-MM-TT)' : '';
+    if (fehler) { z.grund = `${z.grund}; Entscheidung in entschieden.json nicht angewendet: ${fehler}`; continue; }
+    Object.assign(z, { status: 'ok', entschieden: true, grund: '',
+      skonto: cent(zahl) < cent(z.brutto) ? { bis: e.bis, betrag: (cent(z.brutto) - cent(zahl)) / 100, zahlbetrag: zahl } : null });
+  }
   // Dieselbe Nummer zweimal im Archiv (Kopie, erneut gesendet): nur die erste zaehlt; weicht der
   // Betrag ab, keine. Vor dem Bankabgleich, weil eine Buchung nur eine Rechnung deckt.
   const erste = new Map();
@@ -561,10 +580,11 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchung
     const r = z;
     // Benutzer 19.11.2026: jede offene Rechnung im Freitagslauf ihrer Woche zahlen, nicht auf Fristen warten.
     if (!buchungen || auszugGesperrt) return { ...z, status: 'unklar', grund: 'ohne lesbaren, lückenlosen Kontoauszug nicht in die Datei' };
+    const vonInhaber = z.entschieden ? 'vom Inhaber entschieden, ' : '';
     if (r.skonto && r.skonto.bis >= heute) {
-      return { ...z, status: 'zahlen', zahlbetrag: r.skonto.zahlbetrag, mitSkonto: true, grund: r.skonto.bis === heute ? 'Skontofrist endet heute: heute freigeben' : 'mit Skonto' };
+      return { ...z, status: 'zahlen', zahlbetrag: r.skonto.zahlbetrag, mitSkonto: true, grund: vonInhaber + (r.skonto.bis === heute ? 'Skontofrist endet heute: heute freigeben' : 'mit Skonto') };
     }
-    return { ...z, status: 'zahlen', zahlbetrag: r.brutto, mitSkonto: false, grund: r.pdf ? 'PDF-Rechnung: voller Betrag' : r.skonto ? 'Skonto verfallen, voller Betrag' : 'voller Betrag' };
+    return { ...z, status: 'zahlen', zahlbetrag: r.brutto, mitSkonto: false, grund: vonInhaber + (r.skonto ? 'Skonto verfallen, voller Betrag' : r.pdf ? 'PDF-Rechnung: voller Betrag' : 'voller Betrag') };
   });
   return { heute, naechster, zeilen };
 }

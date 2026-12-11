@@ -777,3 +777,44 @@ test('Belege-Abruf einmal je Lauf-Woche, auch nachgeholt; Fehler setzt keinen St
   assert.equal(belegeAbruf({ privat, jetzt: new Date('2027-01-01T10:30:00Z'), ausfuehren: ok }).abruf, 'geholt');
   assert.deepEqual(aufrufe, ['2026-12', '2026-12', '2027-01']);
 });
+
+test('entschieden.json: vom Inhaber gepruefte unklare Rechnung kommt in die Datei, nur bei passender Nummer und Betrag', () => {
+  const privat = privatOrdner();
+  const datei = path.join(privat, 'zahlungen', 'entschieden.json');
+  // 700005 ist unklar (Skonto unlesbar), 80,00 EUR. Inhaber: mit Skonto 78,40 bis 13.11.
+  fs.writeFileSync(datei, JSON.stringify({
+    'unlesbar.pdf': { nummer: '700005', brutto: 80, zahlbetrag: 78.4, bis: '2026-11-13', grund: 'Inhaber 10.11.: mit Skonto zahlen' },
+    'einzug.pdf': { nummer: 'x', brutto: 1 },
+  }));
+  const e = sammelLauf({ privat, schreiben: true, jetzt: HEUTE });
+  const liste = listeLesen(privat, e);
+  assert.equal(statusVon(liste, '700005'), 'IN DATEI');
+  assert.match(liste, /IN DATEI;[^\r]*700005;[^\r]*vom Inhaber entschieden/);
+  assert.match(fs.readFileSync(path.join(privat, 'zahlungen', e.datei), 'utf8'), /<InstdAmt Ccy="EUR">78\.40<\/InstdAmt>[\s\S]*?<Ustrd>RE 700005 Kd 4711 abzgl Skonto 1,60 EUR<\/Ustrd>/);
+  // Naechster Lauf: schon in der Datei, nie zweimal
+  const zweiter = sammelLauf({ privat, jetzt: HEUTE });
+  assert.equal(statusVon(listeLesen(privat, zweiter), '700005'), 'schon in Datei');
+
+  const pruefe = (eintrag, jetzt = HEUTE) => {
+    const p = privatOrdner();
+    fs.writeFileSync(path.join(p, 'zahlungen', 'entschieden.json'), JSON.stringify({ 'unlesbar.pdf': eintrag }));
+    return listeLesen(p, sammelLauf({ privat: p, jetzt }));
+  };
+  // Anderer Betrag oder andere Nummer: bleibt unklar, mit Hinweis
+  for (const falsch of [{ nummer: '700005', brutto: 81 }, { nummer: '700009', brutto: 80 }, { nummer: '700005', brutto: 80, zahlbetrag: 90 },
+    { nummer: '700005', brutto: 80, zahlbetrag: 78.4 }, { nummer: '700005', brutto: 80, zahlbetrag: 78.4, bis: '13.11.2026' }, 'ja']) {
+    const l = pruefe(falsch);
+    assert.equal(statusVon(l, '700005'), 'UNKLAR', JSON.stringify(falsch));
+    assert.match(l, /UNKLAR;[^\r]*700005;[^\r]*entschieden\.json nicht angewendet/, JSON.stringify(falsch));
+  }
+  // Ohne zahlbetrag: voller Betrag; Skontofrist vorbei: voller Betrag
+  assert.match(pruefe({ nummer: '700005', brutto: 80 }), /IN DATEI;[^\r]*700005;[^\r]*;80,00;[^\r]*vom Inhaber entschieden/);
+  assert.match(pruefe({ nummer: '700005', brutto: 80, zahlbetrag: 78.4, bis: '2026-11-09' }), /IN DATEI;[^\r]*700005;[^\r]*;80,00;[^\r]*vom Inhaber entschieden/);
+  // Nicht eingetragener Absender (ohne IBAN) und Lastschrift-Lieferant: nie in die Datei
+  const zeilen = auswaehlen({
+    belege: [], fremde: [{ schluessel: 'fremd.example', anbieter: 'Fremd GmbH', datei: 'f.pdf', nummer: '900001', datum: '2026-11-02', brutto: 50 }],
+    entschieden: { 'f.pdf': { nummer: '900001', brutto: 50 } }, konfig: { lieferanten: {} }, buchungen: [], heute: '2026-11-10',
+  }).zeilen;
+  assert.equal(zeilen[0].status, 'unklar');
+  assert.match(zeilen[0].grund, /nicht angewendet: Lieferant ohne IBAN/);
+});
