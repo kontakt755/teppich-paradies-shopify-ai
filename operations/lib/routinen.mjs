@@ -683,6 +683,7 @@ export const DIENST_HUELLEN = Object.freeze([
   ['angebote', 'Angebote-Abgleich (täglich)', 3_000],
   ['auslauf', 'Auslauf-Prüfung (montags)', 11_520],
   ['ausschreibungen', 'Ausschreibungen suchen (montags)', 11_520],
+  ['belege-eingang', 'Belege-Eingang (Dropbox, halbstündlich)', 180],
   ['bestand-lieferant-i', 'Bestand Lieferant I', 2_880],
   ['google-antworten', 'Google-Bewertungen beantworten', 4_320],
   ['google-bewertung', 'Google-Bewertung im Shop (monatlich)', 46_080],

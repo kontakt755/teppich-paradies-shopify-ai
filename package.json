@@ -75,6 +75,7 @@
     "belege:monat": "node operations/scripts/belege-monat.mjs",
     "rechnungen:pruefen": "node operations/scripts/rechnungen-pruefen.mjs",
     "belege:hand": "node operations/scripts/belege-hand.mjs",
+    "belege:eingang": "node operations/scripts/belege-eingang.mjs",
     "belege:bank": "node operations/scripts/belege-bank.mjs",
     "zahlung:sammeldatei": "node operations/scripts/zahlung-sammeldatei.mjs",
     "zahlung:freigeben": "node operations/scripts/zahlung-freigeben.mjs",
