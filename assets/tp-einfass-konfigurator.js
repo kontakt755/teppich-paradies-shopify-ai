@@ -1591,7 +1591,11 @@
           clearTimeout(uhr);
           if (!r || r.ok !== true || !(r.variante > 0) || r.preisCent !== soll) return null;
           var props = {};
-          Object.keys(p).forEach(function (k) { props[k] = p[k]; });
+          // Alle Angaben versteckt (Unterstrich): Name, Farbe und Mass stehen schon im
+          // Artikel ("Sand Hell · 200 × 300 cm, gekettelt"). Warenkorb und Kasse zeigen
+          // dann nur diese eine Zeile (Benutzer 2026-12-11); Bestellmail und Control
+          // Center lesen die versteckten Angaben.
+          Object.keys(p).forEach(function (k) { props[k.charAt(0) === '_' ? k : '_' + k] = p[k]; });
           Object.keys(r.properties || {}).forEach(function (k) { if (k.charAt(0) === '_') props[k] = String(r.properties[k]); });
           return { id: r.variante, quantity: 1, properties: props };
         })

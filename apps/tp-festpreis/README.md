@@ -46,3 +46,15 @@ vorhanden) bis 0,8 s (neue Variante).
   Kante, Farbnummer, Garn) unter der Zeile; der Streichpreis erscheint weder im Warenkorb
   noch in der Kasse. Erster Lauf fiel korrekt auf die alten Zeilen zurueck, weil der Server
   die Service-Aktion nicht kannte (730 statt 700) - behoben, Test dazu.
+
+### Angaben versteckt (Benutzer 2026-12-11)
+
+Die Festpreis-Zeile traegt alle Angaben nur noch versteckt (`_Maße`, `_Einfassung`, `_Form`,
+`_Fläche (abgerechnet)`, `_Kante umlaufend`, `_Farbnummer`, `_Garn`, dazu `_Gruppe`, `_Zuschnitt`,
+`_Quellprodukt`, `_Quellvariante`, `_Flaeche`, `_Kante`). Im Arbeitstheme belegt (1280 und 375 px):
+Warenkorb und Kasse zeigen nur Name, "Sand Hell · 200 × 300 cm, gekettelt", Menge 1, 700,00 EUR;
+das Zuschnitt-Attribut fuer den Lieferschein wird weiter gesetzt, die Kasse ist nicht gesperrt.
+
+Noch offen aus diesem Lauf: "Zum Produkt" im Warenkorb zeigt auf das Festpreis-Produkt statt auf
+das Quellprodukt; die Lieferzeit kommt nicht mehr aus `service.lieferzeit` des Quellprodukts;
+kein Streichpreis in Warenkorb und Kasse; Bestellmail/Control Center/Flow lesen die sichtbaren Namen.
