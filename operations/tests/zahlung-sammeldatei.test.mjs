@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auswaehlen, konfigPruefen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
-import { sammelLauf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr } from '../scripts/zahlung-sammeldatei.mjs';
+import { auswaehlen, konfigPruefen, schonBezahltLesen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
+import { sammelLauf, belegeAbruf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr } from '../scripts/zahlung-sammeldatei.mjs';
 
 // Alle Daten erfunden. IBANs aus Fantasie-Kontonummern mit gerechneter Pruefziffer.
 function erfundeneIban(konto) {
@@ -744,4 +744,36 @@ test('Anders bezahlt (Karte, PayPal, keine Zahlung): nie in Datei oder Unklarlis
   const zeilen = a.zeilen ?? a;
   assert.deepEqual(zeilen.map(z => z.status), ['anders', 'anders']);
   assert.equal(zeilen.some(z => z.status === 'unklar' || z.status === 'zahlen'), false);
+});
+
+test('Nicht eingetragene Absender: schon bezahlt oder Lastschrift laut Rechnung kommt nicht in die Unklarliste', () => {
+  assert.equal(schonBezahltLesen('Gesamtbetrag 638,00 Die Rechnung wurde bereits bezahlt'), true);
+  assert.equal(schonBezahltLesen('Rechnung #1 Bezahlt am 15. Nov 2026 Gesamt 33,00'), true);
+  assert.equal(schonBezahltLesen('Zahlungsmethode Bezahlt PayPal-Konto'), true);
+  assert.equal(schonBezahltLesen('Sofern Sie diese Rechnung noch nicht beglichen haben, zahlen Sie per Paycode'), false);
+  assert.equal(schonBezahltLesen('Bereits bezahlt: 50,00 Offener Betrag 20,00'), false);
+  assert.equal(schonBezahltLesen('Amount due $9.33'), false);
+  const konfig = { lieferanten: {} };
+  const fremd = (datei, text) => ({ schluessel: `${datei}.example`, anbieter: datei, datei: `${datei}.pdf`, nummer: datei, brutto: 10, datum: '2026-12-01', pdfText: () => text });
+  const a = auswaehlen({ belege: [], fremde: [fremd('a', 'Die Rechnung wurde bereits bezahlt'), fremd('b', 'Der Betrag wird von Ihrem Konto abgebucht.'), fremd('c', 'Bitte überweisen Sie bis 20.12.2026')], konfig, buchungen: [], heute: '2026-12-11' });
+  const zeilen = a.zeilen ?? a;
+  assert.deepEqual(Object.fromEntries(zeilen.map(z => [z.nummer, z.status])), { a: 'anders', b: 'lastschrift', c: 'unklar' });
+});
+
+test('Belege-Abruf einmal je Lauf-Woche, auch nachgeholt; Fehler setzt keinen Stand', () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'abruf-'));
+  fs.mkdirSync(path.join(privat, 'zahlungen'));
+  const aufrufe = [];
+  const ok = args => { aufrufe.push(args[1]); return { status: 0 }; };
+  // Freitag 9 Uhr: Woche davor, erster Lauf holt nach (kein Stand vorhanden)
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2026-12-18T08:00:00Z'), ausfuehren: ok }).woche, '2026-12-11');
+  // Freitag 10 Uhr war der Mac aus, Montag 8 Uhr: neue Woche, wird nachgeholt
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2026-12-21T07:00:00Z'), ausfuehren: ok }).abruf, 'geholt');
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2026-12-21T08:00:00Z'), ausfuehren: ok }).abruf, 'schon');
+  assert.deepEqual(aufrufe, ['2026-12', '2026-12']);
+  // Erste Monatswoche: auch der Vormonat; ein Fehler setzt keinen Stand
+  aufrufe.length = 0;
+  assert.throws(() => belegeAbruf({ privat, jetzt: new Date('2027-01-01T09:30:00Z'), ausfuehren: args => { aufrufe.push(args[1]); return { status: 1 }; } }), /fehlgeschlagen/);
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2027-01-01T10:30:00Z'), ausfuehren: ok }).abruf, 'geholt');
+  assert.deepEqual(aufrufe, ['2026-12', '2026-12', '2027-01']);
 });

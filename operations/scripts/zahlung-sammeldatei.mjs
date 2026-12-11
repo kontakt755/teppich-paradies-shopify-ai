@@ -309,6 +309,27 @@ async function telegram(privat, text, senden) {
 }
 
 /**
+ * Rechnungen ins Archiv holen (belege-monat), genau einmal je Lauf-Woche (11.12.2026). Vorher nur, wenn der
+ * Dienst freitags in der Stunde 10 lief: war der Mac da aus oder im Ruhezustand, fehlten die Rechnungen eine
+ * ganze Woche (Skonto weg). Jetzt holt der erste Lauf ab Freitag 10 Uhr nach, auch Samstag oder Montag.
+ * In der ersten Monatswoche auch den Vormonat. Scheitert ein Abruf, kein Stand: der naechste Lauf versucht es neu.
+ */
+export function belegeAbruf({ privat, jetzt = new Date(), ausfuehren = args => spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'belege-monat.mjs'), ...args], { stdio: 'inherit', env: { ...process.env, TP_PRIVAT_DIR: privat }, timeout: 3_600_000 }) }) {
+  const standPfad = path.join(privat, 'zahlungen', 'belege-abruf.json');
+  const woche = laufWoche(jetzt);
+  if (jsonLesen(standPfad, {}).woche === woche) return { abruf: 'schon', woche };
+  const { tag } = berlin(jetzt);
+  const monat = tag.slice(0, 7);
+  const monate = Number(tag.slice(8, 10)) <= 7 ? [tagPlus(`${monat}-01`, -1).slice(0, 7), monat] : [monat];
+  for (const m of monate) {
+    const r = ausfuehren(['--monat', m, '--schreiben']);
+    if (r?.status !== 0) throw new Error(`Belege-Abruf ${m} fehlgeschlagen (Exit ${r?.status ?? r?.error?.message ?? 'unbekannt'}), naechster Lauf versucht es neu`);
+  }
+  fs.writeFileSync(standPfad, `${JSON.stringify({ woche, am: jetzt.toISOString(), monate })}\n`, { mode: 0o600 });
+  return { abruf: 'geholt', woche, monate };
+}
+
+/**
  * Stuendlicher Lauf mit Freigabe (Benutzer 04.12.2026), Ablauf im Kopf von operations/lib/zahlung-freigabe.mjs.
  * Telegram nennt nur Zahlen.
  */
@@ -378,6 +399,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (fremd.length) throw new Error(`Unbekanntes Argument: ${fremd.join(' ')} (erlaubt: --schreiben, --mail, --auto)`);
     const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
     if (args.includes('--auto')) {
+      // Erst die Rechnungen der Woche ins Archiv; scheitert das, kein Entwurf auf altem Stand (Exit 1).
+      belegeAbruf({ privat });
       const r = await autoLauf({ privat, downloads: path.join(os.homedir(), 'Downloads') });
       console.log(JSON.stringify(r, null, 1));
       if (r.schritt === 'mail-fehlt') process.exitCode = 1;
