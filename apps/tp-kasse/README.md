@@ -13,19 +13,24 @@ Preise rechnet sie nicht; Shopify summiert die Bestandteile.
 - `extensions/kasse-zeile/src/zusammenfuehren.mjs` - Regeln (fail safe: im Zweifel unveraendert)
 - `tests/zusammenfuehren.test.mjs` - laeuft in `npm test`
 
-## Vor dem Einsatz zu belegen (nur in einem Testshop moeglich)
+## Probe im Testshop (2026-12-11)
 
-1. Laesst Shopify die Bundle-Zeile "Zuschnitt von der Rolle" (festes Bundle,
-   bucht den Rollenbestand ab) als Bestandteil einer Zusammenfuehrung zu, und
-   bleibt die Abbuchung erhalten? Wenn nein: Zuschnitt aus `cartLines` nehmen
-   oder auf `lineExpand` umbauen (Ziel aus `docs/weiterentwicklung/rollenbestand.md`).
-2. Welche Menge zeigt die zusammengefuehrte Zeile bei ungleichen Mengen (599/1000/1)?
-3. Der Shop-Warenkorb sieht danach ebenfalls nur die zusammengefuehrte Zeile.
-   `snippets/tp-cart-gruppe.liquid`, `tp-cart-mass-kompakt` und die Kassensperre
-   ("Zuschnitt fehlt") muessen damit umgehen, bevor die Funktion im Live-Shop laeuft.
-4. Aktionsrabatt (automatischer Rabatt) auf der zusammengefuehrten Zeile.
-5. Bestellung: `lineItemGroup` in interner Bestellmail, Control Center und im
-   Flow "Zuschnitt-Bestellungen automatisch stornieren".
+Test-App `tp-kasse-test`, Testshops `tp-kasse-test` (Basic) und `tp-kasse-test-plus` (Plus),
+beide in der eigenen Organisation, ohne Bestellung.
+
+| Frage | Ergebnis |
+|---|---|
+| Laeuft die Funktion aus einer eigenen (Custom-)App im Basic-Tarif? | Nein: `cartTransformCreate` meldet "Shop must be on a Shopify Plus plan to activate functions from a custom app". |
+| Teppich + Kettelservice zusammenfuehren (Plus-Testshop) | Ja: eine Zeile, Menge 1, Titel mit Mass, Summe stimmt (600 x 0,36 + 1000 x 0,19 = 406,00). |
+| Anzeige in der Kasse | Unter der Zeile steht aufgeklappt "1.600 Elemente ausblenden" mit "600 x Teppich" und "1000 x Kettelservice" samt deren Angaben. Die App kann das nicht einklappen oder ausblenden. |
+| Bundle-Zeile "Zuschnitt von der Rolle" als Bestandteil | Nein: Ist sie in `cartLines`, verwirft Shopify die ganze Zusammenfuehrung stillschweigend (Kasse unveraendert, Funktion meldet Erfolg). |
+| Shop-Warenkorb (`/cart.js`) | Bleibt bei den einzelnen Zeilen; die Zusammenfuehrung wirkt erst in der Kasse. Das Theme muesste nicht angepasst werden. |
+| Aktionsrabatt, Bestellung (`lineItemGroup`), Flow | nicht geprobt |
+
+Folge: `linesMerge` erreicht "eine Zeile, ein Preis", aber die Mengen 600/1000 bleiben
+als Unterpunkte sichtbar, und der Zuschnitt bleibt eine zweite Zeile. Eine wirklich
+einzelne Zeile ohne Unterpunkte braucht `lineUpdate` (nur Plus) oder eine eigens
+angelegte Variante mit dem fertigen Preis (Server noetig). Entscheidung offen.
 
 ## Grenzen
 
