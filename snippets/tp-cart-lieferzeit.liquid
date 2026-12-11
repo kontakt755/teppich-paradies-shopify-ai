@@ -24,9 +24,19 @@
   endif
 -%}
 {%- if tp_cl_zeigen -%}
-  {%- capture tp_cl_text -%}{%- render 'tp-lieferzeit-quelle', product: line_item.product -%}{%- endcapture -%}
+  {%- liquid
+    # Festpreis-Zeile (apps/tp-festpreis): Lieferzeit steht am Quellprodukt.
+    assign tp_cl_produkt = line_item.product
+    if line_item.properties._Quellprodukt != blank and line_item.product.tags contains 'tp-festpreis'
+      assign tp_cl_quelle = all_products[line_item.properties._Quellprodukt]
+      if tp_cl_quelle.id != blank
+        assign tp_cl_produkt = tp_cl_quelle
+      endif
+    endif
+  -%}
+  {%- capture tp_cl_text -%}{%- render 'tp-lieferzeit-quelle', product: tp_cl_produkt -%}{%- endcapture -%}
   {%- assign tp_cl_text = tp_cl_text | strip -%}
   {%- if tp_cl_text != blank -%}
-    {%- render 'tp-lieferzeit', text: tp_cl_text, product: line_item.product, kontext: 'warenkorb' -%}
+    {%- render 'tp-lieferzeit', text: tp_cl_text, product: tp_cl_produkt, kontext: 'warenkorb' -%}
   {%- endif -%}
 {%- endif -%}
