@@ -3,7 +3,7 @@
 // gemeinsamen Vault (Zusammenarbeit/Aufgaben/*.md), je Empfaenger.
 //
 //   npm run -s uebergaben                 alles Offene und Wartende mit Hinweisen
-//   npm run -s uebergaben -- --an claude  nur, was bei Claude liegt (codex | mensch)
+//   npm run -s uebergaben -- --an claude  nur, was bei Claude liegt (codex | gemini | mensch)
 //   npm run -s uebergaben -- --kurz       hoechstens fuenf Zeilen; ohne Treffer still
 //
 // Warum: Eine Uebergabedatei startet keine Sitzung. Bis 2026-10-24 lag ein
@@ -36,12 +36,13 @@ export function frontmatter(text) {
   return f;
 }
 
-/** Empfaenger: claude, codex, mensch - mehrere moeglich. Ein gesetztes zustaendig entscheidet allein. */
+/** Empfaenger: claude, codex, gemini, mensch - mehrere moeglich. Ein gesetztes zustaendig entscheidet allein. */
 export function empfaenger(f) {
   const erkenne = (text) => {
     const e = [];
     if (/claude/i.test(text)) e.push('claude');
     if (/codex|chatgpt|leitstelle/i.test(text)) e.push('codex');
+    if (/gemini|antigravity|\bagy\b/i.test(text)) e.push('gemini');
     if (/inhaber|ahmet|tobias|betrieb|laden|mensch|benutzer/i.test(text)) e.push('mensch');
     return e;
   };
@@ -97,15 +98,15 @@ export function bericht(eintraege, { heute, an = null, kurz = false } = {}) {
   const z = [];
   for (const [name, liste] of [['Offen / in Arbeit', offen], ['Wartet', wartet]]) {
     z.push(`${name}: ${liste.length}`);
-    for (const wer of ['claude', 'codex', 'geteilt', 'mensch', 'unklar']) {
+    for (const wer of ['claude', 'codex', 'gemini', 'geteilt', 'mensch', 'unklar']) {
       const teil = liste.filter((e) => gruppe(e) === wer);
       if (!teil.length) continue;
-      z.push(` an ${wer === 'geteilt' ? 'Claude und Codex' : wer} (${teil.length}):`);
+      z.push(` an ${wer === 'geteilt' ? 'mehrere KIs' : wer} (${teil.length}):`);
       for (const e of teil.sort((x, y) => x.aktualisiert.localeCompare(y.aktualisiert))) z.push(zeile(e));
     }
   }
   const unklar = aktiv.filter((e) => hinweise(e, heute).some((h) => /Empfaenger/.test(h))).length;
-  if (unklar) z.push('', `${unklar} Uebergaben ohne eindeutige Zustaendigkeit: Feld zustaendig auf genau claude, codex oder mensch setzen.`);
+  if (unklar) z.push('', `${unklar} Uebergaben ohne eindeutige Zustaendigkeit: Feld zustaendig auf genau claude, codex, gemini oder mensch setzen.`);
   return z.join('\n');
 }
 
@@ -131,7 +132,7 @@ export function laden(ordner) {
 function main() {
   const argv = process.argv.slice(2);
   const an = argv.includes('--an') ? argv[argv.indexOf('--an') + 1] : null;
-  if (an && !['claude', 'codex', 'mensch'].includes(an)) { console.error('--an claude | codex | mensch'); process.exit(2); }
+  if (an && !['claude', 'codex', 'gemini', 'mensch'].includes(an)) { console.error('--an claude | codex | gemini | mensch'); process.exit(2); }
   const kurz = argv.includes('--kurz');
   const ordner = vaultOrdner();
   let eintraege;
