@@ -286,12 +286,14 @@
                         # Kompakter Massteppich: Rechengroessen und Standardwerte nicht ausfuehren.
                         # Die Masse stehen fett in der Mengenspalte (Paket 8), hier also nicht noch einmal.
                         assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer|Maße' | split: '|'
+                        # Bezug und Erklaerung (letztere gilt der Kasse, assets/tp-einfass-konfigurator.js) nicht im Warenkorb.
+                        assign tp_cart_bezug_weg = 'Zu Teppichboden|Zu Teppich|Erklärung' | split: '|'
                         assign has_visible_properties = false
                         for property in item.properties
                           assign property_first_char = property.first | slice: 0
                           assign tp_cart_duplicate = false
                           if item.properties._Gruppe != blank
-                            if property.first == 'Zu Teppichboden' or property.first == 'Zu Teppich'
+                            if tp_cart_bezug_weg contains property.first
                               assign tp_cart_duplicate = true
                             endif
                           endif
@@ -322,7 +324,7 @@
                             {%- assign property_first_char = property.first | slice: 0 -%}
                             {%- assign tp_cart_duplicate = false -%}
                             {%- if item.properties._Gruppe != blank -%}
-                              {%- if property.first == 'Zu Teppichboden' or property.first == 'Zu Teppich' -%}
+                              {%- if tp_cart_bezug_weg contains property.first -%}
                                 {%- assign tp_cart_duplicate = true -%}
                               {%- endif -%}
                             {%- endif -%}

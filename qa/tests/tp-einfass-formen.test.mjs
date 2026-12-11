@@ -192,9 +192,12 @@ test('Rechteck bleibt: Warenkorbzeilen und kein Form-Hinweis', async () => {
   assert.deepEqual(p, {
     Einfassung: 'Gekettelt', Form: 'Rechteck', 'Maße': '200 × 300 cm', 'Fläche (abgerechnet)': '6,00 m²',
     'Kante umlaufend': '10,00 m', Garn: 'Ton in Ton',
+    'Erklärung': 'Anzahl 600 = 6,00 m² – ein Teppich',
   });
   assert.equal(r.teppich.quantity, 600);
   assert.equal(r.kante.quantity, 1000);
+  // Kasse zeigt die Rechenmenge: die Kettelzeile erklaert sie selbst.
+  assert.equal(r.kante.properties['Erklärung'], 'Anzahl 1000 = 10,00 m Kante – gehört zum Teppich darüber');
   assert.equal(r.q('[data-rund-hinweis]').hidden, true);
 });
 
