@@ -1621,6 +1621,13 @@
         p['_Einheit im Zuschnitt'] = String(zsEinheit);
       }
 
+      // Erklaerung fuer die Kasse (Codex-Analyse 10.12.): Shopify zeigt dort die
+      // Rechenmenge ("599", "1000") und den Bundle-Bestandteil ("15 x ... Restposten").
+      // Sichtbare Eigenschaften stehen in der Kasse unter der Position; im Warenkorb
+      // blendet snippets/cart-products sie aus (dort stehen eigene Hinweise).
+      p['Erklärung'] = 'Anzahl ' + menge + ' = ' + fmt(menge / 100) + ' m²'
+        + (zsEinheit ? ' (dazu 0,01 m² in der Zuschnittzeile)' : '') + ' – ein Teppich';
+
       // Keine Rollenbreite an der Bestellung: bestellt wird das Fertigmass, ob aus
       // Rollenbreite oder Raummass geschnitten wird, entscheidet der Lieferant
       // (Inhaber 2026-10-14).
@@ -1641,6 +1648,7 @@
             'Zu Teppich': d.produkt,
             'Farbe': target.farbe || '',
             'Kante umlaufend': kanteText,
+            'Erklärung': 'Anzahl ' + stand.kantenEinheiten + ' = ' + kanteText + ' Kante – gehört zum Teppich darüber',
             '_Gruppe': gruppe
           }
         });
@@ -1663,7 +1671,11 @@
         zeilen.push({
           id: fzProdukt.id,
           quantity: stand.zuschlagCent,
-          properties: { 'Zu Teppich': d.produkt, 'Farbe': target.farbe || '', 'Form': FORM[stand.form], '_Gruppe': gruppe }
+          properties: {
+            'Zu Teppich': d.produkt, 'Farbe': target.farbe || '', 'Form': FORM[stand.form],
+            'Erklärung': 'Anzahl ' + stand.zuschlagCent + ' = ' + euro(stand.zuschlagCent) + ' Formzuschlag – gehört zum Teppich darüber',
+            '_Gruppe': gruppe
+          }
         });
         gesamtMenge += stand.zuschlagCent;
       }
@@ -1681,6 +1693,7 @@
           properties: {
             'Zu Teppich': d.produkt,
             'Rollenzuschnitt': zsStand.variante.cm + ' cm',
+            'Erklärung': 'nur die Abbuchung von unserer Rolle (' + zsStand.variante.cm + ' cm) – kein weiterer Teppich',
             '_Gruppe': gruppe
           }
         });
