@@ -900,6 +900,16 @@
     grid-template-columns: repeat(var(--columns), 1fr);
   }
 
+  /* TP: Ab Tablet richtet sich die Spaltenzahl nach der Breite der Filterleiste.
+     Gemessen 2026-12-11: bei 768 und 1024 px ist die Leiste rund 200 px breit,
+     zwei Spalten zu je 93-96 px brachen Schwarz, Orange und Violett mitten im
+     Wort um. Unter 232 px steht jetzt eine Farbe je Zeile, darueber zwei. */
+  @media screen and (min-width: 750px) {
+    .facets__inputs-wrapper .facets__inputs-list--swatches-grid {
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    }
+  }
+
   .facets__inputs-wrapper .facets__inputs-list--swatches-grid .variant-option--swatches {
     cursor: pointer;
     overflow: visible;
