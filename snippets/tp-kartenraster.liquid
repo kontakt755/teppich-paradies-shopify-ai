@@ -322,5 +322,77 @@
     .tp-kartenraster.product-grid-mobile--large .tp-card-title__link [role='heading'] {
       min-height: 0;
     }
+
+    /* Flache Karte am Handy (Benutzer 2026-12-11, Audit Kaufverhalten: 580 px
+       je Karte, ein Produkt je Bildschirm, Seite 27 Bildschirme lang). Es
+       bleibt bei einer Karte je Zeile; das Bild steht quadratisch links, alle
+       Angaben rechts daneben - gut drei Produkte je Bildschirm. Die Galerie
+       ueberspannt alle 16 Spuren, die Angaben behalten ihre Spur (oben) in der
+       zweiten Spalte; ohne Subgrid reiht der Browser sie dort von selbst. Das
+       Herz ist absolut gesetzt und bekommt deshalb keine Spalte. "> *:not" statt
+       "> :not": qa/tests/tp-kartenraster-spuren zaehlt die drei Spurlisten oben. */
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content {
+      --tp-karte-bild: 132px;
+      display: grid;
+      grid-template-columns: var(--tp-karte-bild) minmax(0, 1fr);
+      column-gap: 12px;
+      row-gap: 0;
+      align-content: start;
+      padding: 12px var(--tp-karte-innen) 12px 0;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > :is(.card-gallery, .tp-card-leisten-bild) {
+      grid-column: 1;
+      grid-row: 1 / span 16;
+      align-self: start;
+      width: var(--tp-karte-bild);
+      margin: -12px 0;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > *:not(.card-gallery, .tp-card-leisten-bild, .tp-merken-karte),
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > a.contents > * {
+      grid-column: 2;
+      min-width: 0;
+    }
+
+    /* Platz fuer das Herz rechts oben (44 px), sonst laeuft ein langer Titel darunter. */
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) > :is(.tp-card-title__linie, a.contents) {
+      padding-inline-end: 40px;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) > a.contents > * {
+      padding-inline-end: 40px;
+    }
+
+    /* Plaketten im schmalen Bild: das Rabattschild steht oben links (das Herz
+       liegt nicht mehr auf dem Bild), die Plakette unten als Band ueber die
+       ganze Bildbreite - "Unsere Empfehlung" ist breiter als 132 px minus Rand. */
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content .card-gallery .product-badges--top-right {
+      top: 6px;
+      right: auto;
+      left: 4px;
+    }
+
+    /* "-40 % ggue. UVP" ist als Pille knapp breiter als das Bild: enger setzen. */
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-rabatt-badge--karte {
+      padding-inline: 6px;
+      letter-spacing: 0;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-rabatt-badge__zusatz {
+      margin-inline-start: 3px;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-auslauf-plakette-ort {
+      inset: auto 0 0;
+    }
+
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-auslauf-plakette {
+      display: flex;
+      justify-content: center;
+      padding-inline: 4px;
+      border-width: 1px 0 0;
+      border-radius: 0;
+    }
   }
 {% endstylesheet %}
