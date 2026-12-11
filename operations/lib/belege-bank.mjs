@@ -129,6 +129,7 @@ export function csvLesen(text) {
   const buchungen = [];
   let nichtLesbar = 0;
   let unlesbareBuchungen = 0; // alles ausser erkannten Saldo-/Summenzeilen
+  let vorgemerkt = 0;
   const wert = (f, i) => (i >= 0 ? f[i] ?? '' : '');
   for (const zeile of zeilen.slice(start)) {
     if (!zeile.trim()) continue;
@@ -143,6 +144,13 @@ export function csvLesen(text) {
       else if (haben !== null) betrag = Math.abs(haben);
     }
     if (betrag !== null && spalten.sollHaben >= 0 && /^s/i.test(wert(f, spalten.sollHaben))) betrag = -Math.abs(betrag);
+    // Vorgemerkte Kartenzahlung: Commerzbank listet sie ohne Buchungstag mit „autorisiert am …“ (11.12.2026).
+    // Sie belegt keine Rechnung, darf den Abgleich aber nicht sperren. Ueberweisungen sperren weiter.
+    // Nur leerer Buchungstag (kein beschaedigter), Umsatzart Lastschrift/Karte, keine Art von Ueberweisung.
+    const zeileText = f.join(' ');
+    if (!wert(f, spalten.datum).trim() && betrag !== null && /autorisiert am \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} uhr/i.test(zeileText)
+      && /^\s*(lastschrift|kartenzahlung)\s*$/i.test(wert(f, spalten.art))
+      && !/(ü|ue)berweisung|dauerauftrag|echtzeit|credit transfer|gutschrift/i.test(zeileText)) { vorgemerkt += 1; continue; }
     if (!datum || betrag === null) {
       if (f.some(Boolean)) { nichtLesbar += 1; if (!/^\s*(end|anfangs|schluss)?saldo|kontostand|summe/i.test(wert(f, spalten.datum))) unlesbareBuchungen += 1; }
       continue;
@@ -156,7 +164,7 @@ export function csvLesen(text) {
       art: artErkennen({ text: wert(f, spalten.art) || zweck, mandat, glaeubiger }),
     });
   }
-  return { format: 'csv', buchungen, nichtLesbar, unlesbareBuchungen };
+  return { format: 'csv', buchungen, nichtLesbar, unlesbareBuchungen, vorgemerkt };
 }
 
 const AUSZUG_BETRAG = String.raw`(\d{1,3}(?:\.\d{3})*,\d{2}-?)\s*$`;
