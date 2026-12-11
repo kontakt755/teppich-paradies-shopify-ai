@@ -35,7 +35,7 @@ test('Hauptaktion: Anfrage auf derselben Seite, Anrufen und WhatsApp aus den The
   const s = read('snippets/tp-service-hauptaktion.liquid');
   assert.match(s, /render 'tp-anfrage-ziel'/);
   assert.match(s, /settings\.tp_vs_telefon \| default: '03301 573 37 20'/);
-  assert.match(s, /settings\.tp_vs_whatsapp \| default: '491792612211'/);
+  assert.match(s, /settings\.tp_vs_whatsapp \| default: '4917657931322'/);
   assert.match(s, /href="tel:\{\{ sha_tel \}\}"/);
   assert.match(s, /href="https:\/\/wa\.me\/\{\{ sha_wa \}\}"/);
   // Rot bleibt Preis und Warenkorb vorbehalten (Skill theme-regeln).

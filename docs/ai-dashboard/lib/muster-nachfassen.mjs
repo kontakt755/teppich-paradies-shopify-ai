@@ -54,7 +54,7 @@ export const NACHFASS_KAMPAGNE = 'muster-nachfass';
 export const NICHT_NOETIG = 'Nachfrage nicht nötig';
 
 /** WhatsApp des Ladens (dieselbe Nummer wie im Shop, z. B. sections/footer-group.json). */
-export const WHATSAPP = Object.freeze({ anzeige: '0179 261 22 11', link: 'https://wa.me/491792612211' });
+export const WHATSAPP = Object.freeze({ anzeige: '0176 579 31322', link: 'https://wa.me/4917657931322' });
 
 /**
  * Kennung fuer Links in der Muster-Nachfrage: ohne sie kann niemand sehen, ob ein Kauf aus dieser Mail
