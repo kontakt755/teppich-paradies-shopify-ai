@@ -99,9 +99,22 @@ const MUSTER = {
   // Reine Gutschrift/Kreditnote: kein Lieferbeleg. Steht daneben "Rechnung" oder "Faktura" ("Rechnung/Kreditnote"), ist es der Rechnungskopf.
   gutschrift: /gutschrift|kreditnote|credit ?note|creditnota/,
   rechnungsWort: /rechnung|faktura|invoice|factuur/,
+  // Gutschrift im Kopf, auch mit Bezug auf eine Rechnung ("Gutschrift zur Rechnung 4711"); echte Doppelkoepfe nicht.
+  gutschriftStark: /gutschrift|kreditnote|credit ?note|creditnota|rechnungskorrektur|stornorechnung/,
+  doppelkopf: /(rechnung|faktura|invoice|factuur)\s*[\/+&]\s*(gutschrift|kreditnote|credit ?note|creditnota)|(gutschrift|kreditnote|credit ?note|creditnota)\s*[\/+&]\s*(rechnung|faktura|invoice|factuur)|(?<!\bzur? (?:der |ihrer |unserer )?)(?<![a-z])(rechnung|faktura)(?![a-z])[^\n]{0,30}\s(und|mit)\s+(gutschrift|kreditnote)/,
   ab: /auftragsbest|auftr\.?\s*-?\s*best|order ?confirmation|orderbevestiging|bestellbest|bestaetigung|\bab\b|\bauftrag[_ ]?\d|confirmation de commande/,
   angebot: /\bangebot|offerte|quotation/,
 };
+
+/**
+ * Gutschrift laut Kopf? Betreff und Anhaenge werden einzeln gelesen: nennt der Betreff die Gutschrift, ist es eine.
+ * Steht sie nur an einem Anhang, bleibt die Mail eine Rechnung, wenn ein anderer Anhang eine reine Rechnung ist.
+ */
+function istGutschrift(betreff, anhaenge) {
+  const gut = t => MUSTER.gutschriftStark.test(t) && !MUSTER.doppelkopf.test(t);
+  if (gut(betreff)) return true;
+  return anhaenge.some(gut) && !anhaenge.some(a => MUSTER.rechnungsWort.test(a) && !MUSTER.gutschriftStark.test(a));
+}
 
 /**
  * Welche Art Beleg ist die Mail?
@@ -120,7 +133,7 @@ export function klassifiziere(mail, { eigeneDomain = 'teppich-paradies.net' } = 
   if (MUSTER.storno.test(kopf) || MUSTER.storno.test(text)) return { art: 'storno', grund: 'Storno oder nicht lieferbar' };
   if (MUSTER.lieferschein.test(kopf)) return { art: 'lieferschein', grund: 'Lieferschein im Betreff/Anhang' };
   if (MUSTER.avis.test(kopf)) return { art: 'avis', grund: 'Liefertermin angekündigt' };
-  if (MUSTER.gutschrift.test(kopf) && !MUSTER.rechnungsWort.test(kopf)) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
+  if (istGutschrift(betreff, (mail?.anhaenge || []).map(a => normalisiere(a)))) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
   if (MUSTER.rechnung.test(kopf)) return { art: 'rechnung', grund: 'Rechnung' };
   if (MUSTER.ab.test(kopf)) return { art: 'ab', grund: 'Auftragsbestätigung' };
   if (MUSTER.angebot.test(kopf)) return { art: 'ignorieren', grund: 'Angebot, kein Beleg' };
@@ -244,6 +257,17 @@ export function lieferantZurDomain(domain, { stammdaten = null, absender = {} } 
 }
 
 /**
+ * Bestellte Menge in den Einheiten der Belege (Teilmengen-Pruefung in belegvermerke.mjs): m2 aus der Massrechnung,
+ * lfm aus der Einkaufsmenge der Rollenware. null = nicht belegt, dann wird nicht verglichen.
+ */
+function sollMengen(p) {
+  const n = typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null;
+  const e = p.masspruefung?.einheit;
+  const lfm = p.bestellmenge?.einheit === 'lfm' && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : null;
+  return { m2: n === null ? null : e === '× 0,01 m²' ? n / 100 : e === 'm²' ? n : null, lfm };
+}
+
+/**
  * Bestellungen in der Form, die die Zuordnung braucht - aus den Zeilen von /api/kunden/bestellungen
  * (bzw. bestellliste() im Server) und dem Auftragsfluss. Testbestellungen und Stornierte zaehlen nicht.
  */
@@ -253,6 +277,7 @@ export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
       lineItemId: p.lineItemId, lieferant: p.lieferant || null, istMuster: !!p.istMuster, titel: p.titel || null,
       // Fuer den Preisvergleich mit AB und Rechnung (einkauf-ueber-verkauf.mjs): netto nach Rabatten, ganze Zeile.
       sku: p.sku || null, nettoGesamt: typeof p.nettoGesamt === 'number' ? p.nettoGesamt : null, mengeBestellt: typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null,
+      soll: sollMengen(p),
       // Eigenleistung (Kettelservice, Fertigungspauschale): nichts beim Lieferanten zu bestellen.
       eigenleistung: !!p.eigenleistung,
       // Fuer den Lieferweg (lib/lieferweg.mjs): geht die Ware zum Kunden, zum Kettler oder zu uns? (lib/belegvermerke.mjs)

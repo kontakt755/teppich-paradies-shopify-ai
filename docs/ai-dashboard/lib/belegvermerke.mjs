@@ -159,6 +159,22 @@ export function eindeutigeZeile(zeilen, p, ware) {
   return treffer.length === 1 && (ware || []).filter(x => zeilePasstZurSku(treffer[0], x)).length === 1 ? treffer[0] : null;
 }
 const STUECK = /^(st|stk|stck|stueck|pce|pcs|ea)$/i;
+// Meterware (m2, lfm, m): Rundung und Zuschnitt erlauben eine kleine Abweichung nach unten, alles darunter ist eine Teilmenge.
+const MENGEN_TOLERANZ = 0.02;
+const FLAECHE = /^(m2|m²|qm|mtk)$/i;
+const LAENGE = /^(m|lm|lfm|lfdm|lmt|mtr)$/i;
+/**
+ * Sicher gelesene Belegmenge, die deutlich unter der bestellten liegt. Verglichen wird nur in derselben Einheit:
+ * `mengeBestellt` ist die Shopify-Stueckzahl (bei Raummass 0,01-m2-Schritte, bei Paketware Pakete) und taugt nur gegen
+ * Stueck; m2 und lfm brauchen `p.soll` (kandidatenAus). Ohne lesbare oder vergleichbare Menge: false.
+ */
+function zuWenig(z, p) {
+  const einheit = String(z?.einheit || '');
+  const stueck = STUECK.test(einheit);
+  const soll = stueck ? p?.mengeBestellt : FLAECHE.test(einheit) ? p?.soll?.m2 : LAENGE.test(einheit) ? p?.soll?.lfm : null;
+  if (!Number.isFinite(z?.menge) || !Number.isFinite(soll)) return false;
+  return z.menge < (stueck ? soll : soll * (1 - MENGEN_TOLERANZ));
+}
 const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
 
 /**
@@ -272,7 +288,7 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
         // Rechnung und Versandmeldung loesen Versandbuchungen aus und bleiben bei der vollen Artikelnummer.
         const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) || (art === 'ab' ? eindeutigeZeile(zeilen, p, k.positionen.filter(x => x.lieferant === von && !x.istMuster && !x.eigenleistung)) : null) : null;
         if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
-        if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
+        if (zuWenig(z, p)) { halt('Teilmenge: weniger als bestellt'); continue; }
         menge = Number.isFinite(z.menge) ? z.menge : null;
         // Nur eine Belegzeile mit mindestens der bestellten Menge belegt "alles da" - Voraussetzung fuers stille Abhaken.
         mengeGeprueft = menge !== null && Number.isFinite(p.mengeBestellt) && menge >= p.mengeBestellt;
@@ -471,7 +487,8 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
       // Der Beleg nennt Zeilen, aber keine zu dieser Position: nicht buchen (Codex-Review #2640).
       if (!z) return false;
       if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
-      return STUECK.test(String(z.einheit || '')) || streng ? z.menge >= p.mengeBestellt : true;
+      if (zuWenig(z, p)) return false;
+      return streng ? z.menge >= p.mengeBestellt : true;
     };
     if (!ware.every(mengeOk)) continue;
     const dazu = (k.positionen || []).filter(p => offen(p) && p.eigenleistung);
