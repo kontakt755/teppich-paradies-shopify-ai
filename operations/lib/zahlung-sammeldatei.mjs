@@ -231,9 +231,13 @@ export function zeilenDatum(text, vor) {
   if (!vor) return null;
   const ort = vor.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   const t = String(text ?? '');
-  // Jede andere beschriftete Datumsangabe ausser der Faelligkeit (Rechnungs-, Beleg-, Ausstellungsdatum ...) sperrt.
-  const beschriftet = [...t.matchAll(/(?<![\p{L}\p{N}])(\p{L}*(?:datum|date)\b[\p{L} ]{0,12}?)[ \t]*:/giu)].map(m => m[1].trim().toLowerCase());
-  if (beschriftet.filter(b => b === vor.toLowerCase()).length !== 1 || beschriftet.some(b => b !== vor.toLowerCase() && !/^f(?:ä|ae)lligkeitsdatum$/.test(b))) return null;
+  // Positivliste (Codex-Review #2990, nach drei Runden Sperrliste): jedes Wort mit „datum“/„date“ ist die Beschriftung
+  // selbst, die Faelligkeit oder das Versand-/Lieferdatum; jedes andere (Rechnungs-, Beleg-, Ausstellungsdatum, mit oder
+  // ohne Doppelpunkt) sperrt. Die Beschriftung steht genau einmal mit Doppelpunkt und nur dort vor einer Zahl.
+  const erlaubt = new Set([vor.toLowerCase(), 'fälligkeitsdatum', 'faelligkeitsdatum', 'versanddatum', 'lieferdatum']);
+  if ([...t.matchAll(/\p{L}*(?:datum|date)\p{L}*/giu)].some(m => !erlaubt.has(m[0].toLowerCase()))) return null;
+  if ((t.match(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:`, 'gu')) || []).length !== 1) return null;
+  if ((t.match(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:?[ \\t]*\\d`, 'gu')) || []).length !== 1) return null;
   const d = new Set([...t.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:[ \\t]*(\\d{2})-(\\d{2})-(\\d{4})(?![0-9])`, 'gu'))].map(m => `${m[3]}-${m[2]}-${m[1]}`));
   return d.size === 1 && echterIsoTag([...d][0]) ? [...d][0] : null;
 }
@@ -298,9 +302,14 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
       ? /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i
       : /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i;
     // Auch mit frachtImGesamt sperrt jeder ausdrueckliche Ausschluss der Fracht („Frachtkosten ohne Abzug“, Codex-Review #2990).
-    // Satzweise (ohne die bestaetigten Bedingungen): Fracht/Versand/Porto und ein Ausschlusswort im selben Satz sperren.
-    const frachtAusgenommen = Boolean(vorlage?.frachtImGesamt) && t.replace(/\s+/g, ' ').split(vorlage.bedingungen || '\u0000').join(' ')
-      .split(/(?<=[.!?;])\s+/).some(satz => /fracht|versand|porto/i.test(satz) && /ohne|kein|nicht|abzug|abz(?:ü|ue)g|netto|exkl|ausgen|zzgl|zuz(?:ü|ue)gl/i.test(satz));
+    // Positivliste: Fracht darf nur als Rechnungsposition („Frachtkosten“ direkt vor Menge/Betrag) und als
+    // „Versanddatum“ vorkommen; jede andere Erwaehnung (Satz ueber Fracht, Versandkosten, Porto) sperrt.
+    // Zusaetzlich sperrt ein Ausschlusswort im selben Satz wie die Fracht.
+    const flachT = t.replace(/\s+/g, ' ');
+    const frachtAusgenommen = Boolean(vorlage?.frachtImGesamt) && (
+      [...flachT.matchAll(/\p{L}*(?:fracht|versand|porto)\p{L}*/giu)].some(m => !(/^versanddatum$/i.test(m[0]) || (/^frachtkosten$/i.test(m[0]) && /^ \d/.test(flachT.slice(m.index + m[0].length)))))
+      || flachT.split(vorlage.bedingungen || '\u0000').join(' ').split(/(?<=[.!?;])\s+/)
+        .some(satz => /fracht|versand|porto/i.test(satz) && /ohne|kein|nicht|abzug|abz(?:ü|ue)g|netto|exkl|ausgen|zzgl|zuz(?:ü|ue)gl|voll|unverk(?:ü|ue)rzt|ungek(?:ü|ue)rzt/i.test(satz)));
     const eingeschraenkt = (!nurNettoziel && !stufeInVorlage) || teilbasis.test(t) || frachtAusgenommen;
     // Nur mit Vorlage und nur, wenn die Rechnung genau deren Stufe nennt (sonst ist etwas anders: von Hand).
     // Positivliste: die bestaetigten Bedingungen stehen wortgleich (Leerraum egal) in der Rechnung, und ausserhalb
