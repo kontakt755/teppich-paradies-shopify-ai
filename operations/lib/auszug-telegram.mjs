@@ -40,6 +40,7 @@ import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekre
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
 import { antwortAuskunft, zeigeBefehl } from './sekretaer-auskunft.mjs';
 import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
+import { erkenneZahlungFreigabe, zahlungFreigeben, liesEntwurf } from './zahlung-freigabe.mjs';
 import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
 import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
 import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
@@ -235,7 +236,7 @@ async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden: sendenRoh = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden: sendenRoh = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft, freigeben = zahlungFreigeben }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
@@ -415,8 +416,17 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const wochenendBefehl = erkenneWochenende(text);
         const privatBefehl = wochenendBefehl ? null : erkennePrivat(text);
         const wartenBefehl = erkenneWartenBefehl(text);
+        // „freigeben“ / „Sammelüberweisung freigeben“ (Benutzer 11.12.2026): wie der Haken im Control Center. Ein blosses
+        // „freigeben“ nur, wenn gerade eine Sammelueberweisung wartet - sonst geht der Text den normalen Weg.
+        const zahlungWort = kurz ? null : erkenneZahlungFreigabe(text);
+        const zahlungWartet = () => { try { return liesEntwurf(privat)?.stand === 'wartet-freigabe'; } catch { return false; } };
         if (hinweisGesendet) {
           // schon beantwortet (Kurzantwort galt nicht)
+        } else if (zahlungWort && (zahlungWort.ausdruecklich || zahlungWartet())) {
+          let antwort;
+          try { antwort = freigeben(privat, { von: 'telegram', herkunft: `tg${m.message_id}`, jetzt: jetzt() }).text; } catch (e) { antwort = `Nicht freigegeben (${String(e?.message || e).slice(0, 100)}). Bitte im Control Center → Freigaben abhaken.`; }
+          ergebnis.zahlungFreigabe = (ergebnis.zahlungFreigabe || 0) + 1;
+          await antworte(gehoert + antwort);
         } else if (hilfeBefehl && !kurz) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;

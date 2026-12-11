@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { laufWoche, auszugZuAlt, drucklisteHtml, liesEntwurf, auswahlSchluessel } from '../lib/zahlung-freigabe.mjs';
+import { laufWoche, auszugZuAlt, drucklisteHtml, liesEntwurf, auswahlSchluessel, erkenneZahlungFreigabe, zahlungFreigeben, schreibeEntwurf } from '../lib/zahlung-freigabe.mjs';
 import { offeneFreigaben, hakeAb, ART_ZAHLUNG } from '../lib/freigabe-liste.mjs';
 import { autoLauf } from '../scripts/zahlung-sammeldatei.mjs';
 
@@ -219,4 +219,96 @@ test('Telegram bei Mailfehler nennt keine rohe Fehlermeldung (Review)', async ()
   await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen: async () => { throw new Error('550 geheim@example.com rejected'); }, druck: () => 'd.pdf', telegramSenden: async m => { texte.push(m.text); } });
   assert.equal(texte.length, 1);
   assert.ok(!texte[0].includes('geheim@'), texte[0]);
+});
+
+test('Freigabe per Wort (Telegram, KI): erkennt nur eindeutige Sätze', () => {
+  for (const t of ['freigeben', 'Freigeben!', 'ja freigeben', 'Sammelüberweisung freigeben', 'Sammelueberweisung freigeben bitte', 'gib die Sammelüberweisung frei', 'Zahlungen freigeben', 'Überweisungen freigegeben']) assert.ok(erkenneZahlungFreigabe(t), t);
+  assert.equal(erkenneZahlungFreigabe('freigeben').ausdruecklich, false);
+  assert.equal(erkenneZahlungFreigabe('Sammelüberweisung freigeben').ausdruecklich, true);
+  for (const t of ['nicht freigeben', 'freigeben?', 'soll ich freigeben', 'M3 freigeben', '#1285 freigeben', 'Freigaben', 'was ist freizugeben', 'Fluffy freigeben']) assert.equal(erkenneZahlungFreigabe(t), null, t);
+});
+
+test('Freigabe per Wort: gleicher Weg wie der Haken, nur für den wartenden Entwurf', async () => {
+  const privat = privatOrdner();
+  const { lauf, aufrufe } = fakeLauf();
+  const mails = [];
+  const mailen = async ({ ergebnis }) => { mails.push(ergebnis); return 'gesendet'; };
+  const druck = () => 'druckliste.pdf';
+  const angestossen = [];
+  const anstossen = () => angestossen.push(1);
+  // Kein Entwurf: nichts freizugeben
+  assert.equal(zahlungFreigeben(privat, { von: 'test', anstossen }).ok, false);
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, mailen, druck, telegramSenden: ohneTelegram });
+  const e = liesEntwurf(privat);
+  // Falsche Kennung (anderer Entwurf als gezeigt): abgelehnt
+  assert.equal(zahlungFreigeben(privat, { von: 'test', id: 'alt-123', anstossen }).ok, false);
+  const r = zahlungFreigeben(privat, { von: 'telegram', herkunft: 'tg42', jetzt: FREITAG_10, anstossen });
+  assert.equal(r.ok, true);
+  assert.equal(r.id, e.id);
+  assert.match(r.text, /2 Zahlungen, 363,29 €/);
+  assert.doesNotMatch(r.text, /Muster/, 'Telegram nennt nur Zahlen');
+  assert.equal(angestossen.length, 1, 'Dienst sofort angestossen');
+  // zweites Mal: schon freigegeben, kein Fehler
+  const r2 = zahlungFreigeben(privat, { von: 'claude', jetzt: FREITAG_10, anstossen });
+  assert.equal(r2.ok, true);
+  assert.match(r2.text, /schon freigegeben/);
+  const r3 = await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, mailen, druck, telegramSenden: ohneTelegram });
+  assert.equal(r3.schritt, 'versendet');
+  assert.equal(aufrufe.at(-1).schreiben, true);
+  assert.equal(mails.length, 1);
+  // Nach dem Versand gibt es nichts mehr freizugeben
+  assert.equal(zahlungFreigeben(privat, { von: 'test', anstossen }).ok, false);
+});
+
+test('Freigabe per Wort gilt nicht bei fehlendem Kontoauszug', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf({ auszugBis: '2026-11-20' });
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: async () => 'ok' });
+  const r = zahlungFreigeben(privat, { von: 'test', anstossen: () => {} });
+  assert.equal(r.ok, false);
+  assert.match(r.text, /Kontoauszug/);
+});
+
+test('Freigabe gehört zu genau einem Entwurf: neuer Entwurf braucht neue Freigabe', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf();
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
+  const e = liesEntwurf(privat);
+  zahlungFreigeben(privat, { von: 'test', anstossen: () => {} });
+  schreibeEntwurf(privat, { ...e, id: `${e.woche}-anders00` });
+  const r = await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, telegramSenden: ohneTelegram });
+  assert.equal(r.schritt, 'wartet');
+});
+
+test('Telegram: „freigeben“ gibt den wartenden Entwurf frei; ohne Entwurf geht ein blosses „freigeben“ den normalen Weg', async () => {
+  const { auszugAbholen } = await import('../lib/auszug-telegram.mjs');
+  const CHAT = '4242';
+  const nachricht = (update_id, text) => ({ update_id, message: { message_id: update_id * 10, chat: { id: Number(CHAT) }, text } });
+  const fake = updates => {
+    const gesendet = [];
+    const holen = async (url, opt = {}) => {
+      if (url.endsWith('/getUpdates')) { const { offset } = JSON.parse(opt.body); return { ok: true, status: 200, json: async () => ({ ok: true, result: updates.filter(u => u.update_id >= offset) }) }; }
+      return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
+    };
+    return { holen, senden: async m => { gesendet.push(m); }, gesendet, telegram: { ok: true, token: '1:t', chatId: CHAT }, jetzt: () => FREITAG_10 };
+  };
+  const aufrufe = [];
+  const freigeben = (privat, opt) => { aufrufe.push(opt); return zahlungFreigeben(privat, { ...opt, anstossen: () => {} }); };
+
+  // ohne Entwurf: blosses „freigeben“ ist kein Freigabebefehl, „Sammelüberweisung freigeben“ bekommt eine klare Antwort
+  const leer = privatOrdner();
+  const f1 = fake([nachricht(1, 'freigeben'), nachricht(2, 'Sammelüberweisung freigeben')]);
+  const r1 = await auszugAbholen({ privat: leer, iban: 'DE00', ...f1, bestell: null, auskunft: () => null, nebentakte: false, freigeben });
+  assert.equal(r1.zahlungFreigabe, 1);
+  assert.match(f1.gesendet.at(-1).text, /Keine Sammelüberweisung wartet/);
+
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf();
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
+  const f2 = fake([nachricht(3, 'Freigeben')]);
+  const r2 = await auszugAbholen({ privat, iban: 'DE00', ...f2, bestell: null, auskunft: () => null, nebentakte: false, freigeben });
+  assert.equal(r2.zahlungFreigabe, 1);
+  assert.equal(aufrufe.at(-1).von, 'telegram');
+  assert.match(f2.gesendet.at(-1).text, /Sammelüberweisung freigegeben: 2 Zahlungen, 363,29 €/);
+  assert.ok(fs.existsSync(path.join(privat, 'zahlungen', `freigabe-${liesEntwurf(privat).id}.json`)));
 });

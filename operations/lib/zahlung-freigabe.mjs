@@ -12,12 +12,17 @@
  *   4. Haken "erledigt" = Freigabe: erst dann entstehen Datei, Vormerkung, Druckliste und die Mail an verkauf@.
  *      Weicht die Auswahl inzwischen vom Entwurf ab, entsteht ein neuer Entwurf statt einer Datei.
  *      Haken "nicht noetig" = diese Woche keine Datei.
+ *   5. Freigabe per Wort (Benutzer 11.12.2026): Schreibt der Inhaber „freigeben“ (Telegram-Bot) oder sagt er es einer KI
+ *      (`npm run -s zahlung:freigeben -- --von <name>`), gilt das wie der Haken "erledigt" - aber nur fuer den Entwurf,
+ *      der gerade auf Freigabe wartet. Abgelegt als zahlungen/freigabe-<id>.json (exklusiv angelegt, freigaben.json
+ *      bleibt beim Control Center); danach wird der Dienst sofort angestossen.
  * Telegram nennt nur Zahlen (Sekretaer-Regel 02.12.2026), die Namen stehen nur im Control Center und in der Mail.
  */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 /** Aelter als so viele Tage: erst nach einem neuen Kontoauszug fragen (Benutzer 04.12.2026). */
 export const AUSZUG_ANFRAGE_TAGE = 3;
@@ -132,4 +137,74 @@ ${vonHand.map(zeileHand).join('\n') || '<tr><td></td><td colspan="5">keine</td><
 <p class="fuss">Hochgeladen am: ____________ &nbsp;&nbsp; Freigegeben von: ____________________</p>
 </body></html>
 `;
+}
+
+/** Ablage der Freigabe per Wort, je Entwurf eine Datei. */
+export const wortFreigabePfad = (privat, id) => path.join(privat, 'zahlungen', `freigabe-${String(id).replace(/[^\w-]/g, '_')}.json`);
+
+/** Liegt fuer diesen Entwurf eine Freigabe per Wort vor? */
+export function wortFreigabe(privat, id) {
+  try { return JSON.parse(fs.readFileSync(wortFreigabePfad(privat, id), 'utf8')); } catch { return null; }
+}
+
+const WORT_ZAHLUNG = '(?:die |der )?(?:sammel(?:ue|ü)berweisung(?:en)?|sammeldatei|zahlung(?:en)?|(?:ue|ü)berweisung(?:en)?)';
+const FREIGABE_SAETZE = [
+  new RegExp(`^(?:ja,? )?(?:bitte )?(${WORT_ZAHLUNG} )?(?:freigeben|freigegeben)(?: bitte)?$`),
+  new RegExp(`^(?:ja,? )?(?:bitte )?gib (${WORT_ZAHLUNG}) frei(?: bitte)?$`),
+];
+
+/**
+ * „freigeben“, „Sammelüberweisung freigeben“, „gib die Sammelüberweisung frei“ … Eine Frage oder ein Satz mit anderem
+ * Gegenstand (M3, #1285, Fluffy) ist nie eine Freigabe. `ausdruecklich`: der Satz nennt die Zahlung selbst - nur dann
+ * antwortet der Bot auch, wenn gerade nichts wartet; ein blosses „freigeben“ gilt nur bei wartendem Entwurf.
+ * @returns {{ausdruecklich: boolean} | null}
+ */
+export function erkenneZahlungFreigabe(text) {
+  const t = String(text || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!]+$/, '');
+  if (!t || t.length > 60 || t.includes('?')) return null;
+  for (const re of FREIGABE_SAETZE) {
+    const m = t.match(re);
+    if (m) return { ausdruecklich: Boolean(m[1]) };
+  }
+  return null;
+}
+
+/** Dienst sofort laufen lassen statt bis zur naechsten vollen Stunde zu warten (nur macOS, Fehler egal). */
+export function dienstAnstossen() {
+  try {
+    const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+    if (uid === null) return false;
+    const r = spawnSync('launchctl', ['kickstart', `gui/${uid}/net.teppich-paradies.sammeldatei`], { timeout: 10_000 });
+    return r.status === 0;
+  } catch { return false; }
+}
+
+/**
+ * Freigabe per Wort fuer den wartenden Entwurf. `id`: nur diesen Entwurf (KI hat ihn dem Inhaber gezeigt).
+ * Antworttext nennt nur Zahlen (Telegram-Regel). Schreibt nie freigaben.json und nie den Entwurf.
+ * @returns {{ok: boolean, text: string, id?: string, neu?: boolean}}
+ */
+export function zahlungFreigeben(privat, { von = 'unbekannt', herkunft = null, id = null, jetzt = new Date(), anstossen = dienstAnstossen } = {}) {
+  const e = liesEntwurf(privat);
+  if (!e || ['versendet', 'verworfen', 'mail-fehlt'].includes(e.stand)) return { ok: false, text: 'Keine Sammelüberweisung wartet auf Freigabe.' };
+  if (e.stand === 'auszug-fehlt') return { ok: false, text: `Noch nicht freigebbar: Kontoauszug fehlt (letzte Buchung ${e.auszugBis || 'unbekannt'}). Bitte Commerzbank-Umsätze als CSV senden.` };
+  if (e.stand !== 'wartet-freigabe' || !(e.zahlungen > 0)) return { ok: false, text: 'Keine Sammelüberweisung wartet auf Freigabe.' };
+  if (id && id !== e.id) return { ok: false, text: 'Der Entwurf hat sich inzwischen geändert – bitte den aktuellen ansehen und erneut freigeben.' };
+  const zahlen = `${e.zahlungen} Zahlungen, ${euro(e.summe)}`;
+  const datei = wortFreigabePfad(privat, e.id);
+  let neu = true;
+  try {
+    fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(datei, `${JSON.stringify({ id: e.id, von: String(von).slice(0, 80), herkunft, am: jetzt.toISOString() }, null, 1)}\n`, { flag: 'wx', mode: 0o600 });
+  } catch (err) {
+    if (err?.code !== 'EEXIST') throw err;
+    neu = false;
+  }
+  anstossen();
+  return {
+    ok: true, id: e.id, neu,
+    text: neu
+      ? `Sammelüberweisung freigegeben: ${zahlen}. Datei und Druckliste gehen in wenigen Minuten an verkauf@.`
+      : `Sammelüberweisung ist schon freigegeben (${zahlen}). Datei und Druckliste kommen an verkauf@.`,
+  };
 }

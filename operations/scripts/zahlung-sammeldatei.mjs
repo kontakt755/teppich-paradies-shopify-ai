@@ -40,7 +40,7 @@ import { auszugLesen } from '../lib/belege-bank.mjs';
 import { konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
-import { auswahlSchluessel, drucklisteHtml, liesEntwurf, schreibeEntwurf, laufWoche, berlin, auszugZuAlt, entwurfAus, euro } from '../lib/zahlung-freigabe.mjs';
+import { auswahlSchluessel, drucklisteHtml, liesEntwurf, schreibeEntwurf, laufWoche, berlin, auszugZuAlt, entwurfAus, euro, wortFreigabe } from '../lib/zahlung-freigabe.mjs';
 import { freigabeNummer, liesAbgehakt } from '../lib/freigabe-liste.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
 
@@ -323,7 +323,8 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   if (!aktuell && !faellig) return { schritt: 'nichts', grund: 'noch nicht faellig' };
 
   if (aktuell?.stand === 'wartet-freigabe') {
-    const haken = liesAbgehakt(privat)[freigabeNummer('zahlung', aktuell.id)];
+    // Haken im Control Center oder Freigabe per Wort (Telegram/KI, Benutzer 11.12.2026) fuer genau diesen Entwurf.
+    const haken = liesAbgehakt(privat)[freigabeNummer('zahlung', aktuell.id)] || (wortFreigabe(privat, aktuell.id) ? { status: 'erledigt' } : null);
     if (haken?.status === 'nicht-noetig') { schreibeEntwurf(privat, { ...aktuell, stand: 'verworfen', am: jetzt.toISOString() }); return { schritt: 'verworfen' }; }
     if (haken?.status === 'erledigt') {
       const ergebnis = lauf({ privat, schreiben: true, jetzt, downloads, nurWenn: aktuell.schluessel });
@@ -364,7 +365,7 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt
     ? `Sammelüberweisung: Kontoauszug fehlt – ${auszugBitte}`
-    : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Control Center → Freigaben.`;
+    : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Antworte „freigeben“ oder Control Center → Freigaben.`;
   return { schritt: neu.stand, id: neu.id, zahlungen: neu.zahlungen, summe: neu.summe, telegram: await telegram(privat, text, telegramSenden) };
 }
 
