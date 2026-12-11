@@ -180,3 +180,22 @@ Einen Trichter je Warengruppe ab Produktansicht gibt Shopify nicht her (kein Pro
 ## Sichtprüfung am Live-Shop
 
 Geplant waren 390 und 1440 px für jede Auffälligkeit. Durchgeführt wurde nur die Produktseite eines Maßteppichs (Ergebnis in Befund 2). Danach sperrte die Storefront die Abrufe mit HTTP 429 (Bot-Schutz; zeitgleich liefen mehrere Rundgänge). Warenkorb, Kategorien, Verlege-Seiten, Hartboden-Produkte und Konsolenfehler der Startseite sind **nicht** geprüft; für drei Produkte, vier Kategorien und drei Verlege-Seiten ist nur der Status 200 belegt. Die Vermutungen in den Befunden 1, 4, 5 und 6 sind deshalb als offen gekennzeichnet.
+
+## Nachtrag: Sichtprüfung nachgeholt (11.12.2026, abends)
+
+Playwright, 390 × 844 und 1440 × 900, je Seite ein Abruf. Einzelheiten stehen als Kommentar in den Aufgaben.
+
+- **Befund 1 (Warenkorb):** kein sichtbarer Grund. „Zur Kasse“ steht auf dem Handy in einer festen
+  Leiste am unteren Rand (Drawer und `/cart`), nichts verdeckt den Knopf; der Kettelteppich erscheint
+  als eine Zeile mit Maß. Nicht geprüft: Muster-Warenkorb, Versandkosten, Checkout. Die Lücke lässt
+  sich nur noch per Messung eingrenzen.
+- **Befund 2 (Menge 1):** Im Warenkorb gibt es für den Kettelteppich kein sichtbares Mengenfeld.
+  Der Weg zu Menge 1 bleibt offen.
+- **Befund 4 (Kategorie Handy):** sichtbarer Unterschied belegt. Die erste Produktkarte beginnt bei
+  Y 611 von 844, im ersten Bildschirm steht kein Preis; die Karten sind einspaltig und 580 px hoch,
+  58 Karten ergeben 22.623 px (rund 27 Bildschirme). Desktop: 11.774 px mit Filterleiste.
+- **Befund 5 (Verlege-Seiten):** Vermutung widerlegt. „Verlegung anfragen“ und „Anrufen“ stehen auf
+  allen drei Seiten im ersten Handy-Bildschirm. Offen bleibt allein die Messung der Anfragen.
+- **Befund 6 (Hartboden):** Eine Klickvinyl-Seite zeigt Preis je m² und Paketpreis im ersten
+  Bildschirm, nichts Kaputtes. Der Checkout bis zur Versandauswahl ist weiter ungeprüft.
+- Keine JavaScript-Fehler auf den geprüften Seiten.
