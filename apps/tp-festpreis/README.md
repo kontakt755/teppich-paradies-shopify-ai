@@ -33,3 +33,16 @@ vorhanden) bis 0,8 s (neue Variante).
 - Shop-Warenkorb mit der neuen Zeile im Arbeitstheme pruefen (Mengenanzeige, Sperre).
 - Bestellmail, Lieferschein, Control Center, Flow auf die neue Zeile umstellen.
 - Festpreis-Produkte aus Suche, Kollektionen, Sitemap und Feeds halten.
+
+## Test am echten Shop (seit 2026-12-11)
+
+- App `tp-festpreis` (Produkte, Publikationen, Metaobjekte lesen) im echten Shop installiert.
+- Worker `tp-festpreis` (`[env.live]`), Shop-Metafeld `tp_kasse.festpreis_url` ist gesetzt.
+- Anbindung liegt nur im Arbeitstheme (`--only`, fremder Zwischenstand der Block-Datei dort erhalten).
+- **Vor Merge und Deploy dieses PR das Metafeld leeren**, sonst ist die Festpreis-Zeile sofort live.
+- Belegt im Arbeitstheme: Piumera Sand Hell 200 x 300 cm -> eine Zeile, Menge 1, 700,00 EUR
+  (wie angezeigt, Kettelservice-Aktion eingerechnet), Kasse zeigt eine Position.
+- Befund: Die Kasse listet weiter alle sichtbaren Angaben (Einfassung, Form, Masse, Flaeche,
+  Kante, Farbnummer, Garn) unter der Zeile; der Streichpreis erscheint weder im Warenkorb
+  noch in der Kasse. Erster Lauf fiel korrekt auf die alten Zeilen zurueck, weil der Server
+  die Service-Aktion nicht kannte (730 statt 700) - behoben, Test dazu.

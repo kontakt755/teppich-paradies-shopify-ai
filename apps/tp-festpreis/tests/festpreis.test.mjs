@@ -64,6 +64,15 @@ test('Aktion: ohne Service-Rabatt nur Material; eigener Streichpreis der Farbe =
   assert.equal(berechne(daten({ streich: '0.50', aktionen: [akt({})] }), anfrage(), HEUTE).teile.abzugCent, 0);
 });
 
+test('Service-Aktion trifft den Kettelservice auch, wenn der Teppich nicht in der Aktion liegt (Piumera 11.12.: 730 -> 700)', () => {
+  const d = daten({ aktionen: [akt({ kollektion: 'gid://shopify/Collection/fremd', abrechnung_promille: '191', service_rabattiert: 'true' })] });
+  d.quelle.variants.nodes[0].price = '0.90';
+  const b = berechne(d, anfrage(), HEUTE);
+  assert.deepEqual([b.preisCent, b.vergleichCent, b.teile.abzugCent], [70000, 73000, 3000]);
+  // ohne service_rabattiert kein Abzug
+  assert.equal(berechne(daten({ aktionen: [akt({ kollektion: 'gid://shopify/Collection/fremd' })] }), anfrage(), HEUTE).teile.abzugCent, 0);
+});
+
 test('aktion(): abgelaufen, inaktiv, fremde Kollektion zaehlen nicht; hoechster Satz gewinnt', () => {
   assert.equal(aktion([akt({ ende: '2026-12-10' })], [KOLL], HEUTE), null);
   assert.equal(aktion([akt({ aktiv: 'false' })], [KOLL], HEUTE), null);
@@ -91,7 +100,7 @@ function adminMock(d, vorhanden = {}) {
     rufe.push({ q, v });
     if (q.includes('query Daten')) return d;
     if (q.includes('productVariants(first: 1')) return { productVariants: { nodes: vorhanden.variante ? [vorhanden.variante] : [] } };
-    if (q.includes('productByHandle(handle: $h)')) return { productByHandle: vorhanden.produkt ?? null };
+    if (q.includes('fp: productByIdentifier')) return { fp: vorhanden.produkt ?? null };
     if (q.includes('productSet')) return { productSet: { product: { id: 'gid://shopify/Product/9', variants: { nodes: [{ id: 'gid://shopify/ProductVariant/90' }] } }, userErrors: [] } };
     if (q.includes('publishablePublish')) return { publishablePublish: { userErrors: [] } };
     if (q.includes('productVariantsBulkCreate')) return { productVariantsBulkCreate: { productVariants: [{ id: 'gid://shopify/ProductVariant/91' }], userErrors: [] } };
@@ -108,6 +117,7 @@ test('festpreis(): neues Festpreis-Produkt, vom Rabatt ausgenommen, veroeffentli
   assert.deepEqual([r.ok, r.variante, r.preisCent], [true, 90, 40600]);
   const set = rufe.find((x) => x.q.includes('productSet')).v.i;
   assert.deepEqual(set.tags, [TAG, 'ohne-rabatt']);
+  assert.equal(set.status, 'UNLISTED', 'nicht in Suche und Kollektionen');
   assert.equal(set.variants[0].price, '406.00');
   assert.equal(set.variants[0].inventoryItem.sku, 'FP-7-R-200x300-K');
   assert.equal(r.properties._Flaeche, '600');

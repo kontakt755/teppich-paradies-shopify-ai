@@ -2,6 +2,7 @@
 // Rechnet den Preis einer Konfiguration aus Shopify-Daten nach und legt dafuer
 // eine Variante mit genau diesem Preis an (Menge 1 in Warenkorb und Kasse).
 //
+// Festpreis-Produkte sind UNLISTED (kaufbar, aber nicht in Suche und Kollektionen - wie der Kettelservice).
 // Stufe 1: nur Art "ketteln", Form Rechteck, ohne gemeinsamen Rollenbestand.
 // Alles andere antwortet { ok: false, grund } - das Theme legt dann die
 // bisherigen Zeilen an (Rueckfall). Zahlen aus dem Browser werden nie
@@ -20,7 +21,7 @@ const nein = (grund) => ({ ok: false, grund });
 const mf = (knoten, key) => knoten?.metafields?.nodes?.find((m) => `${m.namespace}.${m.key}` === key)?.value ?? null;
 
 export const DATEN = `query Daten($handle: String!, $kettel: String!) {
-  quelle: productByHandle(handle: $handle) {
+  quelle: productByIdentifier(identifier: { handle: $handle }) {
     id title handle status tags
     metafields(first: 40) { nodes { namespace key value } }
     collections(first: 50) { nodes { id } }
@@ -28,7 +29,7 @@ export const DATEN = `query Daten($handle: String!, $kettel: String!) {
       metafield(namespace: "service", key: "einfassen") { value } } }
     featuredMedia { preview { image { url } } }
   }
-  kettel: productByHandle(handle: $kettel) { variants(first: 1) { nodes { price availableForSale } } }
+  kettel: productByIdentifier(identifier: { handle: $kettel }) { variants(first: 1) { nodes { price availableForSale } } }
   aktionen: metaobjects(type: "tp_aktion", first: 50) { nodes { fields { key value } } }
 }`;
 
@@ -45,6 +46,26 @@ export function aktion(aktionen, kollektionIds, heute) {
     if (prozent <= (best?.prozent ?? 0)) continue;
     const promille = Number(f.abrechnung_promille) > 0 ? Number(f.abrechnung_promille) : prozent * 10;
     best = { prozent, promille, service: f.service_rabattiert === 'true' };
+  }
+  return best;
+}
+
+/**
+ * Abrechnungssatz fuer die Servicezeilen wie snippets/tp-aktion-service: Der Rabatt
+ * trifft den Kettelservice ueber eine eigene interne Kollektion - unabhaengig davon,
+ * ob der Teppich selbst in der Aktion liegt. Hoechster Satz gewinnt.
+ */
+export function servicePromille(aktionen, heute) {
+  let best = 0;
+  for (const a of aktionen ?? []) {
+    const f = Object.fromEntries(a.fields.map((x) => [x.key, x.value]));
+    const von = (f.start || '').slice(0, 10);
+    const bis = (f.ende || '').slice(0, 10);
+    if (f.aktiv !== 'true' || f.service_rabattiert !== 'true' || !von || !bis || heute < von || heute > bis || !f.kollektion) continue;
+    const prozent = Number(f.prozent) || 0;
+    if (prozent <= 0) continue;
+    const p = Number(f.abrechnung_promille) > 0 ? Number(f.abrechnung_promille) : prozent * 10;
+    if (p < 1000 && p > best) best = p;
   }
   return best;
 }
@@ -97,10 +118,9 @@ export function berechne(daten, anfrage, heute) {
   // Aktion wie im Konfigurator: Material nur ohne eigenen Streichpreis der Farbe.
   const a = aktion(daten.aktionen?.nodes, q.collections.nodes.map((c) => c.id), heute);
   const eigenerStreich = cent(v.compareAtPrice || 0) > preisCent;
-  const abzug = a
-    ? (eigenerStreich ? 0 : M.aktionAbzugCent({ menge: r.menge, preisCent, promille: a.promille, service: false }))
-      + (a.service ? M.aktionAbzugCent({ menge: 0, preisCent: 0, kanteEinheiten: r.kanteEinheiten, kettelCent, pauschaleCent: 0, promille: a.promille, service: true }) : 0)
-    : 0;
+  const sp = Math.max(servicePromille(daten.aktionen?.nodes, heute), a?.service ? a.promille : 0);
+  const abzug = (a && !eigenerStreich ? M.aktionAbzugCent({ menge: r.menge, preisCent, promille: a.promille, service: false }) : 0)
+    + (sp > 0 ? M.aktionAbzugCent({ menge: 0, preisCent: 0, kanteEinheiten: r.kanteEinheiten, kettelCent, pauschaleCent: 0, promille: sp, service: true }) : 0);
   const preis = r.summeCent - abzug;
   if (!(preis > 0)) return nein('preis-ungueltig');
 
@@ -143,7 +163,7 @@ export async function festpreis(admin, anfrage, opt) {
     }
   } else {
     const variante = { optionValues: [{ optionName: 'Ausführung', name: b.ausfuehrung }], ...preise, inventoryPolicy: 'CONTINUE', inventoryItem: { sku: b.schluessel, tracked: false } };
-    const fp = (await admin('query($h: String!) { productByHandle(handle: $h) { id tags } }', { h: FP_HANDLE(b.quelle.handle) })).productByHandle;
+    const fp = (await admin('query($h: String!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags } }', { h: FP_HANDLE(b.quelle.handle) })).fp;
     if (fp && !fp.tags.includes(TAG)) return nein('shopify-fehler');
     if (fp) {
       const c = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkCreate(productId: $p, variants: $v) { productVariants { id } userErrors { message } } }', { p: fp.id, v: [variante] })).productVariantsBulkCreate;
@@ -151,7 +171,7 @@ export async function festpreis(admin, anfrage, opt) {
       id = c.productVariants[0].id;
     } else {
       const input = {
-        title: b.quelle.title, handle: FP_HANDLE(b.quelle.handle), status: 'ACTIVE', tags: [TAG, 'ohne-rabatt'],
+        title: b.quelle.title, handle: FP_HANDLE(b.quelle.handle), status: 'UNLISTED', tags: [TAG, 'ohne-rabatt'],
         productOptions: [{ name: 'Ausführung', values: [{ name: b.ausfuehrung }] }], variants: [variante],
         metafields: [{ namespace: 'festpreis', key: 'quelle', type: 'single_line_text_field', value: b.quelle.handle }]
       };
