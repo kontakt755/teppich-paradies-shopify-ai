@@ -33,6 +33,21 @@ Muster **nicht** als Umsatz werten, kein doppeltes `purchase`, UTMs erhalten.
 | installation_request | `tp_verlegung_angefragt` |
 | phone_click / whatsapp_click | `tp_lead_call` / `tp_lead_whatsapp` |
 
+## Nachtrag 11.12.2026: GA4-`purchase` kommt von der Shopify-Einbindung, auch für Muster
+
+Seit Anfang Dezember überträgt eine neue Shopify-Einbindung (Banner in GA4) jede
+Bestellung als GA4-`purchase`, Gratis-Muster mit Wert 0 und Quelle
+„(unassigned imported)“. Die Ads-Aktion **„Kauf Ware (GA4, ohne Muster)“** ist der
+ungefilterte GA4-`purchase`-Import (Typ `GOOGLE_ANALYTICS_4_PURCHASE`) – der Name
+stimmt nicht, sie zählte vom 05. bis 10.12. nur Muster (#1270, #1276, #1278, #1300).
+
+Behoben am 11.12.: GA4 → Datenstream → Benutzerdefinierte Ereignisse erstellen:
+**`kauf_ware`** = `event_name` ist gleich `purchase` UND `value` ist größer als `0`,
+Parameter kopiert, als Schlüsselereignis markiert (ohne Standardwert, Wert aus dem
+Kauf). Offen: sobald `kauf_ware` in Ads importierbar ist (erster Warenkauf danach),
+als sekundäre Aktion importieren und „Kauf Ware (GA4, ohne Muster)“ ausschließen
+(Werkbank w-669). Primär bleibt das Pixel-Ziel „Kauf Ware“.
+
 ## Fertiger Code (2026-10-02, Audit Quick Win 3; ergänzt 2026-10-12) – so im Admin aktiv
 
 **Nachtrag 2026-10-12:** Die Annahme oben („purchase … über die App gemappt“) stimmt nicht.
