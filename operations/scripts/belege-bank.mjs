@@ -37,13 +37,29 @@ export function belegeZuMonaten(monate, privat) {
   return { belege, gelesen };
 }
 
+/**
+ * Feste Zuordnungen von Hand: belege-archiv/bank/feste-zuordnungen.json,
+ * [{ "datum": "2026-11-24", "betrag": 1000, "name": "Google", "datei": "<Archivdatei>", "grund": "…" }].
+ * Fuer Faelle, die keine Regel trifft (eine Rechnung in zwei Abbuchungen, Sammelzahlung).
+ */
+export function festeZuordnungen(privat) {
+  try {
+    const liste = JSON.parse(fs.readFileSync(path.join(belegeOrdner(privat), 'bank', 'feste-zuordnungen.json'), 'utf8'));
+    if (!Array.isArray(liste)) throw new Error('feste-zuordnungen.json: Liste erwartet');
+    return liste;
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  }
+}
+
 /** @returns zahlen fuer die Ausgabe (keine Namen, keine IBAN) */
 export function bankLauf({ datei, privat, jetzt = new Date(), pdf = pdfAnalyse }) {
   const inhalt = fs.readFileSync(datei);
   const auszug = istPdf(inhalt) ? kontoauszugPdfLesen(pdf(inhalt).text) : auszugLesen(inhalt);
   const monate = [...new Set(auszug.buchungen.map(b => b.datum.slice(0, 7)))].sort();
   const { belege, gelesen } = belegeZuMonaten(monate, privat);
-  const { buchungen, ohneBuchung } = zuordnen(auszug.buchungen, belege);
+  const { buchungen, ohneBuchung } = zuordnen(auszug.buchungen, belege, { feste: festeZuordnungen(privat) });
   const empfaenger = jeEmpfaenger(buchungen);
   const ausgaben = buchungen.filter(b => b.betrag < 0);
   const arten = {};

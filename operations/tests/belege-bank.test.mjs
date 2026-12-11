@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen } from '../lib/belege-bank.mjs';
+import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen, haendlerImZweck } from '../lib/belege-bank.mjs';
 import { bankLauf } from '../scripts/belege-bank.mjs';
 
 // Alle Daten erfunden.
@@ -265,4 +265,30 @@ test('CSV der Commerzbank: „IBAN Kontoinhaber“ ist unser Konto, nicht der Em
   assert.equal(r.buchungen.length, 1);
   assert.equal(r.buchungen[0].betrag, -461.2);
   assert.equal(r.buchungen[0].iban, '');
+});
+
+test('Zuordnung: PayPal-Lastschrift trifft die Haendlerrechnung ueber „Ihr Einkauf bei“', () => {
+  const ionos = BELEG({ datei: 'ionos', anbieter: 'IONOS', anbieterSchluessel: 'ionos.de', brutto: 1.5 });
+  const pp = { betrag: -1.5, name: 'PayPal Europe S.a.r.l. et Cie S.C.A', zweck: '1054666422315/PP.2527.PP/. IONOS SE, Ihr Einkauf bei IONOS SE' };
+  assert.equal(guete(pp, [ionos]), 'betrag-und-haendler');
+  assert.equal(guete({ ...pp, betrag: -2 }, [ionos]), null, 'anderer Betrag');
+  assert.equal(guete({ ...pp, zweck: 'Ihr Einkauf bei OpenAI Ireland Limited' }, [ionos]), 'nur-betrag', 'anderer Haendler: hoechstens Hinweis');
+  assert.equal(haendlerImZweck({ name: 'Muster GmbH', zweck: 'Ihr Einkauf bei IONOS SE' }), null, 'nur bei PayPal');
+});
+
+test('Zuordnung: feste Zuordnung deckt zwei Teilabbuchungen mit einem Beleg', () => {
+  const google = BELEG({ datei: 'google-nov', anbieter: 'Google', anbieterSchluessel: 'google.com', brutto: 1961.32 });
+  const feste = [
+    { datum: '2026-11-24', betrag: 1000, name: 'Google', datei: 'google-nov' },
+    { datum: '2026-12-04', betrag: 961.32, name: 'Google', datei: 'google-nov' },
+    { datum: '2026-11-24', betrag: 5, name: 'Google', datei: 'gibt-es-nicht' },
+  ];
+  const r = zuordnen([
+    { datum: '2026-11-24', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-12-04', betrag: -961.32, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-11-25', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-11-24', betrag: -1000, name: 'Anderer', zweck: '' },
+  ], [google], { feste });
+  assert.deepEqual(r.buchungen.map(x => x.beleg?.guete ?? null), ['fest', 'fest', null, null]);
+  assert.deepEqual(r.ohneBuchung, []);
 });
