@@ -59,3 +59,14 @@ test('Warenkorb blendet nur die Anzeige der Kettel-Variante aus', () => {
   // Die Preiseinheit haengt weiter am unveraenderten Variantentitel.
   assert.match(ohneBlock('tp-cart-einzelpreis-einheit'), /variant\.title contains '0,01 laufender Meter'/);
 });
+
+test('Zuschnitt von der Restrolle: Kasse zeigt die Lagerbuchung, der Warenkorb erklaert sie', async () => {
+  const bundle = { quantity: 1, properties: { Rollenzuschnitt: '300 cm' }, item_components: [{ quantity: 15, title: 'Linguria 174 silbergrau – Restposten, 500 cm' }], variant: { title: '300 cm' }, product: { metafields: { custom: {} } } };
+  const satz = await render(zeile(600, qm), bundle);
+  assert.match(satz, /zusätzlich „15 × … Restposten“\. Das ist nur die Abbuchung von unserer Rolle \(300 cm\), kein weiterer Teppich\./);
+  assert.equal(satz.match(/data-tp-checkout-rolle/g).length, 1);
+  // Ohne Rollenzuschnitt kein Satz, auch nicht bei anderen Bundles.
+  assert.ok(!(await render(zeile(600, qm))).includes('Restrolle'));
+  const anderes = { ...bundle, properties: {} };
+  assert.ok(!(await render(anderes)).includes('Restrolle'));
+});

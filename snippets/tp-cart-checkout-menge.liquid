@@ -8,6 +8,11 @@
   Wortlaut ohne Fachbegriff "Hundertstel" (Shop Next Level, Paket 8): der Kunde
   liest "368 für 3,68 m²". Hoechstens zwei Beispiele. Der Satz steht am Ende der
   Hinweise (snippets/cart-summary, teil hinweise), nicht mehr in der festen Leiste.
+
+  Zweiter Satz fuer Teppiche von der Restrolle: Die Bundle-Zeile "Zuschnitt von
+  der Rolle" (Property "Rollenzuschnitt") zeigt in der Kasse ihren Bestandteil
+  als "15 × ... Restposten" (Lagerbuchung je Rollenabschnitt). Der Warenkorb
+  blendet das aus (snippets/tp-cart-bundle-teile), die Kasse nicht (Codex-Analyse 10.12.).
 {%- enddoc -%}
 {%- liquid
   assign tp_cm_paare = ''
@@ -56,10 +61,27 @@
     assign tp_cm_paare = tp_cm_paare | append: tp_cm_paar
     assign tp_cm_anzahl = tp_cm_anzahl | plus: 1
   endfor
+
+  # Erste Zuschnitt-Zeile von der Restrolle: Abschnitte und Rollenverbrauch in cm.
+  assign tp_cm_rolle_stueck = 0
+  assign tp_cm_rolle_cm = 0
+  for tp_cm_item in cart.items
+    if tp_cm_item.properties['Rollenzuschnitt'] == blank or tp_cm_item.item_components.size == 0
+      continue
+    endif
+    assign tp_cm_rolle_stueck = tp_cm_item.item_components.first.quantity
+    assign tp_cm_rolle_cm = tp_cm_item.properties['Rollenzuschnitt'] | remove: 'cm' | strip | times: tp_cm_item.quantity
+    break
+  endfor
 -%}
 {%- if tp_cm_anzahl > 0 -%}
   <p class="tp-cart-kasse-menge" data-tp-checkout-menge>
     In der Kasse steht die Menge ohne Komma: {{ tp_cm_paare | escape }}{% if tp_cm_mehr %} usw{% endif %}. Der Preis bleibt gleich.
+  </p>
+{%- endif -%}
+{%- if tp_cm_rolle_stueck > 0 -%}
+  <p class="tp-cart-kasse-menge" data-tp-checkout-rolle>
+    Bei Teppichen von der Restrolle steht in der Kasse zusätzlich „{{ tp_cm_rolle_stueck }} × … Restposten“. Das ist nur die Abbuchung von unserer Rolle ({{ tp_cm_rolle_cm }} cm), kein weiterer Teppich.
   </p>
 {%- endif -%}
 
