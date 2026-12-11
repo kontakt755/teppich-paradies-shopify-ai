@@ -116,7 +116,7 @@
       assign tp_ab_belegt = false
     endif
     # Kleinste Seite wie im Konfigurator (min_seite_cm, Standard 50): passt das
-    # Einstiegsmass nicht, gibt es keinen ab-Preis (Codex-Review PR #2971).
+    # Einstiegsmass nicht, gibt es keinen ab-Preis (Codex-Review PR 2971).
     assign tp_ab_min = product.metafields.service.min_seite_cm.value | default: 50 | times: 1 | at_least: 10
     if tp_ab_min > tp_ab_breite_cm
       assign tp_ab_belegt = false
