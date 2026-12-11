@@ -818,3 +818,33 @@ test('entschieden.json: vom Inhaber gepruefte unklare Rechnung kommt in die Date
   assert.equal(zeilen[0].status, 'unklar');
   assert.match(zeilen[0].grund, /nicht angewendet: Lieferant ohne IBAN/);
 });
+
+test('entschieden.json ersetzt nur Skonto und fehlende PDF-IBAN: Waehrung, fremde IBAN, Einzug sperren weiter (Codex-Review #3037)', () => {
+  const konfig = { lieferanten: { 'lieferant-a.example': { name: 'Muster & Söhne GmbH', iban: LIEFER } } };
+  const lauf = (beleg, e) => auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...beleg }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-11-10' }).zeilen[0];
+  // XML in USD und XML mit fremder Empfaenger-IBAN: nie in die Datei
+  const usd = rechnungXml({ nummer: '700010', brutto: '80.00', bedingungen: 'Zahlbar nach Vereinbarung, 2 % Skonto möglich' }).replace('<ram:InvoiceCurrencyCode>EUR', '<ram:InvoiceCurrencyCode>USD');
+  assert.equal(lauf({ xml: usd }, { nummer: '700010', brutto: 80 }).status, 'unklar');
+  const fremd = rechnungXml({ nummer: '700011', brutto: '80.00', iban: FREMD, bedingungen: 'Zahlbar nach Vereinbarung, 2 % Skonto möglich' });
+  assert.equal(lauf({ xml: fremd }, { nummer: '700011', brutto: 80 }).status, 'unklar');
+  const eigen = rechnungXml({ nummer: '700012', brutto: '80.00', bedingungen: 'Zahlbar nach Vereinbarung, 2 % Skonto möglich' });
+  assert.equal(lauf({ xml: eigen }, { nummer: '700012', brutto: 80, zahlbetrag: 78.4, bis: '2026-11-13' }).status, 'zahlen');
+  assert.equal(lauf({ xml: eigen }, { nummer: '700012', brutto: 80, zahlbetrag: 70, bis: '2026-11-13' }).status, 'unklar'); // ueber 5 %
+
+  // Abholbeleg ohne IBAN (Skonto in anderem Satzbau, USt-IdNr. sieht aus wie ein Kontoanfang)
+  const beleg = `RECHNUNG NR:264999 DATUM: 9.12.26\nUSt-IdNr: DE811219201\nGesamt 156,37 EUR\nZahlung bis 23.12.26 2,00 % Skonto 3,13 EUR Zahlung 153,24 EUR\n`;
+  const pdf = text => ({ pdf: { text, nummer: '264999', brutto: 156.37, waehrung: 'EUR', datum: '2026-12-09' } });
+  const e = { nummer: '264999', brutto: 156.37, zahlbetrag: 153.24, bis: '2026-12-23' };
+  assert.equal(lauf(pdf(beleg), undefined).status, 'unklar');
+  const ok = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
+  assert.deepEqual([ok.status, ok.zahlbetrag], ['zahlen', 153.24]);
+  assert.match(ok.grund, /vom Inhaber entschieden/);
+  for (const [zusatz, grund] of [[`Bankverbindung ${FREMD.replace(/(.{4})/g, '$1 ')}`, /andere IBAN/], ['Bitte auf unsere IBAN überweisen', /andere IBAN/],
+    ['Der Betrag wird per Lastschrift eingezogen.', /eingezogen|Einzug/], ['Gutschrift', /Gutschrift/], ['Betrag dankend erhalten', /schon bezahlt|Vorkasse/]]) {
+    const z = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg + zusatz) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
+    assert.equal(z.status, 'unklar', zusatz);
+    assert.match(z.grund, grund, zusatz);
+  }
+  // PDF in anderer Waehrung bleibt gesperrt
+  assert.equal(lauf({ pdf: { ...pdf(beleg).pdf, waehrung: 'CHF' } }, e).status, 'unklar');
+});

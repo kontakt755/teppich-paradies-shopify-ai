@@ -3797,11 +3797,13 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   `zahlungen/konfiguration.json` eingetragen und wurde nur unter „Nicht betrachtet: … anderer Lieferanten“ gezählt.
 - **Vom Inhaber entschiedene Rechnungen** (11.12.2026): Eine Rechnung unter „von Hand prüfen“, die der Inhaber
   geprüft hat und mit der nächsten Sammeldatei zahlen will, steht privat in `zahlungen/entschieden.json`
-  (`{ "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } }`). Sie kommt nur in die Datei, wenn der
-  Lieferant mit IBAN eingetragen ist und Nummer und Betrag genau zur Rechnung passen; ein Zahlbetrag unter dem
-  Rechnungsbetrag (Skonto) braucht `bis`, danach gilt der volle Betrag. Danach läuft sie wie jede lesbare Rechnung
-  durch Vormerkliste und Bankabgleich. Passt etwas nicht, bleibt sie unklar mit dem Hinweis „Entscheidung in
-  entschieden.json nicht angewendet: …“.
+  (`{ "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } }`). Die Entscheidung ersetzt nur das Skonto
+  (Zahlbetrag höchstens 5 % unter dem Rechnungsbetrag, nur mit `bis`, danach voller Betrag) und bei PDF-Rechnungen
+  eine fehlende IBAN – nie eine andere: steht eine andere gültige IBAN oder auch nur das Wort IBAN im PDF, bleibt sie
+  unklar. Alle übrigen Sperren gelten weiter (eingetragener Lieferant mit IBAN, Nummer und Betrag genau, EUR, keine
+  Gutschrift, kein Einzug, keine Vorkasse), danach Vormerkliste und Bankabgleich wie jede lesbare Rechnung. Der
+  Zwischenprüfer liest dieselbe Datei und prüft Zahlbetrag, Frist und fehlende IBAN ebenso (Codex-Review #3037).
+  Passt etwas nicht, bleibt sie unklar mit „Entscheidung in entschieden.json nicht angewendet: …“.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
   (`gemeldetAm`). Nie eine Mail an Lieferanten.
