@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { aktion, berechne, festpreis, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
+import { erlaubt, GRENZE } from '../src/worker.mjs';
+
+const M = globalThis.TPMass;
+const KOLL = 'gid://shopify/Collection/1';
+function daten(x = {}) {
+  return {
+    quelle: {
+      id: 'gid://shopify/Product/1', title: 'Linguria 174 silbergrau Kettelteppich nach Maß', handle: 'linguria-174', status: 'ACTIVE', tags: ['teppich-nach-mass'],
+      metafields: { nodes: [
+        { namespace: 'custom', key: 'preis_pro_001_qm', value: 'true' },
+        { namespace: 'service', key: 'einfassung', value: 'Ketteln' },
+        { namespace: 'service', key: 'max_laenge_cm', value: '1000' },
+        { namespace: 'service', key: 'max_breite_cm', value: x.maxBreite ?? '400' },
+        { namespace: 'service', key: 'mindestpreis', value: x.mindest ?? '99' },
+        ...(x.mehr ?? [])
+      ] },
+      collections: { nodes: [{ id: KOLL }] },
+      variants: { nodes: [{ id: 'gid://shopify/ProductVariant/7', title: 'silbergrau', price: '0.36', compareAtPrice: x.streich ?? null, availableForSale: true, image: null, metafield: { value: 'Verfügbar' } }] },
+      featuredMedia: null, ...(x.quelle ?? {})
+    },
+    kettel: { variants: { nodes: [{ price: '0.19', availableForSale: x.kettelDa ?? true }] } },
+    aktionen: { nodes: x.aktionen ?? [] }
+  };
+}
+const akt = (f) => ({ fields: Object.entries({ aktiv: 'true', start: '2026-12-01', ende: '2026-12-31', kollektion: KOLL, prozent: '15', ...f }).map(([key, value]) => ({ key, value })) });
+const anfrage = (x = {}) => ({ produkt: 'linguria-174', variante: '7', form: 'rechteck', w: 200, l: 300, ...x });
+const HEUTE = '2026-12-11';
+
+test('200 x 300 gekettelt ohne Aktion: 600 x 0,36 + 1000 x 0,19 = 406,00', () => {
+  const b = berechne(daten(), anfrage(), HEUTE);
+  assert.equal(b.ok, true);
+  assert.equal(b.preisCent, 40600);
+  assert.equal(b.vergleichCent, 0);
+  assert.equal(b.ausfuehrung, 'silbergrau · 200 × 300 cm, gekettelt');
+  assert.equal(b.schluessel, 'FP-7-R-200x300-K');
+  assert.deepEqual([b.teile.menge, b.teile.kanteEinheiten], [600, 1000]);
+});
+
+test('Festpreis ist immer genau die Rechnung des Shops (viele Masse)', () => {
+  for (let w = 50; w <= 400; w += 35) {
+    for (let l = 50; l <= 1000; l += 95) {
+      const b = berechne(daten(), anfrage({ w, l }), HEUTE);
+      assert.equal(b.preisCent, M.summeCent({ form: 'rechteck', w, l, preisCent: 36, mindestCent: 9900, kettelCent: 19, pauschaleCent: 0 }), `${w}x${l}`);
+    }
+  }
+});
+
+test('Mindestpreis hebt kleine Teppiche an', () => {
+  const b = berechne(daten(), anfrage({ w: 50, l: 50 }), HEUTE);
+  assert.ok(b.preisCent >= 9900);
+});
+
+test('Aktion: Abzug je Einheit abgerundet wie der Shopify-Rabatt, Vergleichspreis = voller Preis', () => {
+  const b = berechne(daten({ aktionen: [akt({ abrechnung_promille: '191', service_rabattiert: 'true' })] }), anfrage(), HEUTE);
+  // 36 Cent x 19,1 % = 6,876 -> 6 Cent je Einheit; 19 Cent x 19,1 % = 3,6 -> 3 Cent
+  assert.equal(b.teile.abzugCent, 600 * 6 + 1000 * 3);
+  assert.equal(b.preisCent, 40600 - 6600);
+  assert.equal(b.vergleichCent, 40600);
+});
+
+test('Aktion: ohne Service-Rabatt nur Material; eigener Streichpreis der Farbe = kein Materialabzug', () => {
+  assert.equal(berechne(daten({ aktionen: [akt({})] }), anfrage(), HEUTE).teile.abzugCent, 600 * 5);
+  assert.equal(berechne(daten({ streich: '0.50', aktionen: [akt({})] }), anfrage(), HEUTE).teile.abzugCent, 0);
+});
+
+test('Service-Aktion trifft den Kettelservice auch, wenn der Teppich nicht in der Aktion liegt (Piumera 11.12.: 730 -> 700)', () => {
+  const d = daten({ aktionen: [akt({ kollektion: 'gid://shopify/Collection/fremd', abrechnung_promille: '191', service_rabattiert: 'true' })] });
+  d.quelle.variants.nodes[0].price = '0.90';
+  const b = berechne(d, anfrage(), HEUTE);
+  assert.deepEqual([b.preisCent, b.vergleichCent, b.teile.abzugCent], [70000, 73000, 3000]);
+  // ohne service_rabattiert kein Abzug
+  assert.equal(berechne(daten({ aktionen: [akt({ kollektion: 'gid://shopify/Collection/fremd' })] }), anfrage(), HEUTE).teile.abzugCent, 0);
+});
+
+test('aktion(): abgelaufen, inaktiv, fremde Kollektion zaehlen nicht; hoechster Satz gewinnt', () => {
+  assert.equal(aktion([akt({ ende: '2026-12-10' })], [KOLL], HEUTE), null);
+  assert.equal(aktion([akt({ aktiv: 'false' })], [KOLL], HEUTE), null);
+  assert.equal(aktion([akt({ kollektion: 'x' })], [KOLL], HEUTE), null);
+  assert.equal(aktion([akt({}), akt({ prozent: '20' })], [KOLL], HEUTE).promille, 200);
+});
+
+test('Rueckfall statt Festpreis: alles ausserhalb von Stufe 1', () => {
+  const g = (d, a) => berechne(d, a ?? anfrage(), HEUTE).grund;
+  assert.equal(g(daten(), anfrage({ form: 'rund' })), 'form-nicht-unterstuetzt');
+  assert.equal(g(daten({ mehr: [{ namespace: 'custom', key: 'zuschnitt_von_rolle', value: 'gid://x' }] })), 'rollenbestand-nicht-unterstuetzt');
+  assert.equal(g(daten({ quelle: { status: 'DRAFT' } })), 'produkt-unbekannt');
+  assert.equal(g(daten({ quelle: { tags: [TAG] } })), 'produkt-unbekannt', 'kein Festpreis vom Festpreis');
+  assert.equal(g(daten(), anfrage({ variante: '8' })), 'variante-unbekannt');
+  assert.equal(g(daten({ kettelDa: false })), 'kettelservice-fehlt');
+  assert.equal(g(daten(), anfrage({ w: 20 })), 'masse-ungueltig');
+  assert.equal(g(daten(), anfrage({ l: 1200 })), 'masse-ungueltig');
+  assert.equal(g(daten(), anfrage({ w: 200.5 })), 'masse-ungueltig');
+  assert.equal(g(daten(), anfrage({ w: '200', l: -1 })), 'masse-ungueltig');
+});
+
+function adminMock(d, vorhanden = {}) {
+  const rufe = [];
+  const admin = async (q, v) => {
+    rufe.push({ q, v });
+    if (q.includes('query Daten')) return d;
+    if (q.includes('productVariants(first: 1')) return { productVariants: { nodes: vorhanden.variante ? [vorhanden.variante] : [] } };
+    if (q.includes('fp: productByIdentifier')) return { fp: vorhanden.produkt ?? null };
+    if (q.includes('productSet')) return { productSet: { product: { id: 'gid://shopify/Product/9', variants: { nodes: [{ id: 'gid://shopify/ProductVariant/90' }] } }, userErrors: [] } };
+    if (q.includes('publishablePublish')) return { publishablePublish: { userErrors: [] } };
+    if (q.includes('productVariantsBulkCreate')) return { productVariantsBulkCreate: { productVariants: [{ id: 'gid://shopify/ProductVariant/91' }], userErrors: [] } };
+    if (q.includes('productVariantsBulkUpdate')) return { productVariantsBulkUpdate: { userErrors: [] } };
+    throw new Error(q);
+  };
+  return { admin, rufe };
+}
+const OPT = { heute: HEUTE, publikation: 'gid://shopify/Publication/1' };
+
+test('festpreis(): neues Festpreis-Produkt, vom Rabatt ausgenommen, veroeffentlicht', async () => {
+  const { admin, rufe } = adminMock(daten());
+  const r = await festpreis(admin, anfrage(), OPT);
+  assert.deepEqual([r.ok, r.variante, r.preisCent], [true, 90, 40600]);
+  const set = rufe.find((x) => x.q.includes('productSet')).v.i;
+  assert.deepEqual(set.tags, [TAG, 'ohne-rabatt']);
+  assert.equal(set.status, 'UNLISTED', 'nicht in Suche und Kollektionen');
+  assert.equal(set.variants[0].price, '406.00');
+  assert.equal(set.variants[0].inventoryItem.sku, 'FP-7-R-200x300-K');
+  assert.equal(r.properties._Flaeche, '600');
+  assert.ok(rufe.some((x) => x.q.includes('publishablePublish')));
+});
+
+test('festpreis(): vorhandenes Produkt bekommt nur eine Variante; gleiche Konfiguration wird wiederverwendet', async () => {
+  let m = adminMock(daten(), { produkt: { id: 'gid://shopify/Product/9', tags: [TAG] } });
+  assert.equal((await festpreis(m.admin, anfrage(), OPT)).variante, 91);
+  assert.ok(!m.rufe.some((x) => x.q.includes('productSet')));
+
+  const v = { id: 'gid://shopify/ProductVariant/55', price: '406.00', compareAtPrice: null, product: { id: 'gid://shopify/Product/9', tags: [TAG] } };
+  m = adminMock(daten(), { variante: v });
+  assert.equal((await festpreis(m.admin, anfrage(), OPT)).variante, 55);
+  assert.equal(m.rufe.length, 2, 'nur Daten und Suche, kein Schreiben');
+
+  m = adminMock(daten(), { variante: { ...v, price: '300.00' } });
+  await festpreis(m.admin, anfrage(), OPT);
+  assert.equal(m.rufe.find((x) => x.q.includes('BulkUpdate')).v.v[0].price, '406.00', 'veralteter Preis wird korrigiert');
+});
+
+test('festpreis(): kaputte Anfrage und fremdes Produkt unter dem Festpreis-Handle schreiben nichts', async () => {
+  let m = adminMock(daten());
+  assert.equal((await festpreis(m.admin, { produkt: 'x"; drop', variante: '7' }, OPT)).grund, 'anfrage-ungueltig');
+  assert.equal(m.rufe.length, 0);
+  m = adminMock(daten(), { produkt: { id: 'gid://shopify/Product/3', tags: [] } });
+  assert.equal((await festpreis(m.admin, anfrage(), OPT)).grund, 'shopify-fehler');
+  assert.ok(!m.rufe.some((x) => x.q.includes('mutation')));
+});
+
+test('neuSetzen(): nach Aktionsende zurueck auf den vollen Preis, nichts loeschen, Unrechenbares nur melden', async () => {
+  const aufrufe = [];
+  const admin = (mitAktion) => async (q, v) => {
+    aufrufe.push([q, v]);
+    if (q.includes('tag:tp-festpreis')) return { products: { pageInfo: { hasNextPage: false }, nodes: [
+      { id: 'gid://shopify/Product/90', handle: 'fp-linguria-174', tags: [TAG, 'ohne-rabatt'], quelle: { value: 'linguria-174' } },
+      { id: 'gid://shopify/Product/91', handle: 'fremd', tags: ['anderes'], quelle: { value: 'linguria-174' } },
+    ] } };
+    if (q.includes('query Daten')) return daten(mitAktion ? { aktionen: [akt({ service_rabattiert: 'true' })] } : {});
+    if (q.includes('variants(first: 100')) return { product: { variants: { pageInfo: { hasNextPage: false }, nodes: [
+      { id: 'gid://shopify/ProductVariant/901', sku: 'FP-7-R-200x300-K', price: '345.10', compareAtPrice: '406.00' },
+      { id: 'gid://shopify/ProductVariant/902', sku: 'FP-7-R-100x100-K', price: '99.00', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/903', sku: 'FP-8-R-200x300-K', price: '1.00', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/904', sku: 'irgendwas', price: '1.00', compareAtPrice: null },
+    ] } } };
+    if (q.includes('productVariantsBulkUpdate')) return { productVariantsBulkUpdate: { userErrors: [] } };
+    throw new Error('unerwartet: ' + q.slice(0, 40));
+  };
+  const soll100 = (berechne(daten(), anfrage({ w: 100, l: 100 }), HEUTE).preisCent / 100).toFixed(2);
+  const zeigen = await neuSetzen(admin(false), { heute: HEUTE });
+  assert.equal(zeigen.produkte, 1);
+  assert.equal(zeigen.varianten, 3);
+  assert.deepEqual(zeigen.geaendert.find((g) => g.sku === 'FP-7-R-200x300-K'), { sku: 'FP-7-R-200x300-K', alt: '345.10', neu: '406.00' });
+  assert.deepEqual(zeigen.nichtRechenbar, [{ sku: 'FP-8-R-200x300-K', grund: 'variante-unbekannt' }]);
+  assert.equal(aufrufe.some(([q]) => q.includes('mutation')), false, 'ohne schreiben keine Mutation');
+  aufrufe.length = 0;
+  const gesetzt = await neuSetzen(admin(false), { heute: HEUTE, schreiben: true });
+  const mut = aufrufe.filter(([q]) => q.includes('mutation'));
+  assert.equal(mut.length, 1);
+  assert.equal(mut[0][1].p, 'gid://shopify/Product/90');
+  assert.deepEqual(mut[0][1].v.find((x) => x.id === 'gid://shopify/ProductVariant/901'), { id: 'gid://shopify/ProductVariant/901', price: '406.00', compareAtPrice: null });
+  assert.equal(mut[0][1].v.some((x) => x.id === 'gid://shopify/ProductVariant/903'), false);
+  assert.equal(gesetzt.geaendert.some((g) => g.sku === 'FP-7-R-100x100-K') , soll100 !== '99.00');
+  assert.equal(aufrufe.some(([q]) => /Delete|delete/.test(q)), false);
+});
+
+test('Aufrufgrenze: je Besucher und Minute, andere Besucher und die naechste Minute zaehlen neu', () => {
+  const speicher = new Map();
+  const t = 1_800_000_000_000 - (1_800_000_000_000 % 60000);
+  for (let i = 0; i < GRENZE; i += 1) assert.equal(erlaubt('a', t + i, speicher), true);
+  assert.equal(erlaubt('a', t + 500, speicher), false);
+  assert.equal(erlaubt('b', t + 500, speicher), true);
+  assert.equal(erlaubt('a', t + 60000, speicher), true);
+});
+
+test('Breitengrenze des Produkts gilt auch am Server (Codex-Review #2983): 450 x 450 bei 400 cm abgelehnt, ohne Grenze kein Festpreis', () => {
+  assert.equal(berechne(daten(), anfrage({ w: 450, l: 450 }), HEUTE).grund, 'masse-ungueltig');
+  assert.equal(berechne(daten(), anfrage({ w: 400, l: 450 }), HEUTE).ok, true);
+  assert.equal(berechne(daten({ maxBreite: '' }), anfrage(), HEUTE).grund, 'masse-ungueltig');
+});
+
+test('festpreis(): fehlende Veroeffentlichung wird bei Wiederverwendung nachgeholt (Codex-Review #2983)', async () => {
+  const v = { id: 'gid://shopify/ProductVariant/55', price: '406.00', compareAtPrice: null, product: { id: 'gid://shopify/Product/9', tags: [TAG], publiziert: false } };
+  let m = adminMock(daten(), { variante: v });
+  assert.equal((await festpreis(m.admin, anfrage(), OPT)).variante, 55);
+  assert.equal(m.rufe.find((x) => x.q.includes('publishablePublish')).v.id, 'gid://shopify/Product/9');
+  m = adminMock(daten(), { variante: { ...v, product: { ...v.product, publiziert: true } } });
+  await festpreis(m.admin, anfrage(), OPT);
+  assert.ok(!m.rufe.some((x) => x.q.includes('publishablePublish')));
+  m = adminMock(daten(), { produkt: { id: 'gid://shopify/Product/9', tags: [TAG], publiziert: false } });
+  await festpreis(m.admin, anfrage(), OPT);
+  assert.ok(m.rufe.some((x) => x.q.includes('publishablePublish')));
+});
+
+test('Breitengrenze je Farbe wie snippets/tp-teppich-max-breite (Codex-Review #2983, Runde 2)', () => {
+  const rolle = (farbe, m, da = true) => ({ availableForSale: da, selectedOptions: [{ value: farbe }], rb: { value: String(m) } });
+  const mit = (nodes, mehr = false, maxBreite = '500') => daten({ maxBreite, quelle: { basis: { reference: { variants: { pageInfo: { hasNextPage: mehr }, nodes } } } } });
+  // Produkt bis 500 cm, diese Farbe nur als 400er Rolle: 450 x 450 gibt es nicht.
+  const d = mit([rolle('silbergrau', 4), rolle('anthrazit', 5)]);
+  assert.equal(maxBreiteCm(d.quelle, 'silbergrau'), 400);
+  assert.equal(berechne(d, anfrage({ w: 450, l: 450 }), HEUTE).grund, 'masse-ungueltig');
+  assert.equal(berechne(d, anfrage({ w: 400, l: 450 }), HEUTE).ok, true);
+  // Verfuegbare Rollen gehen vor; ohne verfuegbare zaehlen alle Rollen der Farbe.
+  assert.equal(maxBreiteCm(mit([rolle('silbergrau', 4), rolle('silbergrau', 5, false)]).quelle, 'silbergrau'), 400);
+  assert.equal(maxBreiteCm(mit([rolle('silbergrau', 5, false)]).quelle, 'silbergrau'), 500);
+  // Keine Rolle dieser Farbe: Grenze des Produkts. Rollen unvollstaendig gelesen: kein Festpreis.
+  assert.equal(maxBreiteCm(mit([rolle('anthrazit', 4)]).quelle, 'silbergrau'), 500);
+  assert.equal(berechne(mit([rolle('silbergrau', 5)], true), anfrage(), HEUTE).grund, 'masse-ungueltig');
+});

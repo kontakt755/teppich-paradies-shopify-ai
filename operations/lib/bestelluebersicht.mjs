@@ -235,7 +235,9 @@ export function einkaufsmenge(item, menge, { massanfertigung = false } = {}) {
     if (!Number.isFinite(breiteCm) || !Number.isFinite(laengeCm) || breiteCm <= 0 || laengeCm <= 0) {
       return ungeklaert('Fertigmaß unlesbar oder nicht positiv – Breite und Länge prüfen');
     }
-    return { menge: 1, einheit: EINHEIT.STUECK, text: `1 Stück nach Maß · ${breiteCm} × ${laengeCm} cm`, grund: null };
+    // Festpreis-Zeile: die Shopify-Menge ist die Stueckzahl (zwei gleiche Teppiche = Menge 2).
+    const stueck = item.produkt?.festpreis && menge > 0 ? menge : 1;
+    return { menge: stueck, einheit: EINHEIT.STUECK, text: `${stueck} Stück nach Maß · ${breiteCm} × ${laengeCm} cm`, grund: null };
   }
   try {
     if (e.bestelleinheit === EINHEIT.PAKET || gruppe === GRUPPE.PAKET) {
@@ -280,7 +282,8 @@ function procurementReadyGruppe(item) {
 
 function kundenmengeText(item, menge, variantenTitel = null) {
   const teile = [];
-  if (item.produkt?.preis_pro_001_qm) teile.push(`${menge} × 0,01 m² = ${formatDe(menge / 100)} m²`);
+  if (item.produkt?.festpreis) teile.push(`${menge} Stk.`);
+  else if (item.produkt?.preis_pro_001_qm) teile.push(`${menge} × 0,01 m² = ${formatDe(menge / 100)} m²`);
   // Kettelservice wird "je 0,01 laufender Meter" verkauft: 800 sind 8 m Kante, nicht 800 Stueck.
   // Profile nach Mass (custom.preis_pro_001_lfm) ebenso: die Menge sind Zentimeter.
   else if (item.produkt?.preis_pro_001_lfm || /je\s*0,01\s*lauf/i.test(String(variantenTitel ?? ''))) teile.push(`${menge} × 0,01 lfm = ${formatDe(menge / 100)} lfm`);

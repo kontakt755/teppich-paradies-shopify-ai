@@ -1,0 +1,25 @@
+# Testbetrieb gegen den Testshop. Der echte Shop bekommt einen eigenen Abschnitt [env.live]
+# erst nach Freigabe (docs/weiterentwicklung/kasse-festpreis-zeile.md).
+name = "tp-festpreis-test"
+main = "src/worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+SHOP = "tp-kasse-test-plus.myshopify.com"
+API_VERSION = "2026-10"
+PUBLIKATION = "gid://shopify/Publication/379103248725"
+ERLAUBTE_HERKUNFT = "https://tp-kasse-test-plus.myshopify.com"
+
+# Echter Shop: nur fuer den Test im Arbeitstheme (Benutzer 2026-12-11). Der Live-Shop fragt
+# den Dienst erst, wenn das Shop-Metafeld tp_kasse.festpreis_url gesetzt UND das Theme mit
+# der Anbindung veroeffentlicht ist.
+[env.live]
+name = "tp-festpreis"
+workers_dev = true
+
+[env.live.vars]
+SHOP = "sjjyq1-6w.myshopify.com"
+API_VERSION = "2026-10"
+PUBLIKATION = "gid://shopify/Publication/239013396814"
+ERLAUBTE_HERKUNFT = "https://www.teppich-paradies.net"

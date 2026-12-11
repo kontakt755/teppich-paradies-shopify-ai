@@ -47,7 +47,23 @@
       assign tp_mu_ok = true
     endif
   endif
-  if tp_mu_ok and line_item.product.url != blank and line_item.variant.id != blank
+  # Festpreis-Zeile (apps/tp-festpreis): der Artikel ist ein verstecktes Hilfsprodukt.
+  # Zurueck geht es zum Quellprodukt mit Farbe und Mass (Stufe 1: nur Rechteck).
+  assign tp_mu_fest = false
+  if line_item.properties._Quellprodukt != blank and line_item.product.tags contains 'tp-festpreis'
+    assign tp_mu_fest = true
+    assign tp_mu_url = '/products/' | append: line_item.properties._Quellprodukt
+    assign tp_mu_fp = line_item.properties['_Maße'] | remove: ' cm' | split: ' × '
+    assign tp_mu_fp_w = tp_mu_fp | first | plus: 0
+    assign tp_mu_fp_l = tp_mu_fp | last | plus: 0
+    if line_item.properties._Quellvariante != blank
+      assign tp_mu_url = tp_mu_url | append: '?variant=' | append: line_item.properties._Quellvariante
+      if tp_mu_fp.size == 2 and tp_mu_fp_w > 0 and tp_mu_fp_l > 0
+        assign tp_mu_url = tp_mu_url | append: '&breite=' | append: tp_mu_fp_w | append: '&laenge=' | append: tp_mu_fp_l | append: '&form=rechteck'
+      endif
+    endif
+  endif
+  if tp_mu_fest == false and tp_mu_ok and line_item.product.url != blank and line_item.variant.id != blank
     assign tp_mu_url = line_item.product.url | append: '?variant=' | append: line_item.variant.id | append: '&breite=' | append: tp_mu_w
     if tp_mu_ein_mass == false
       assign tp_mu_url = tp_mu_url | append: '&laenge=' | append: tp_mu_l

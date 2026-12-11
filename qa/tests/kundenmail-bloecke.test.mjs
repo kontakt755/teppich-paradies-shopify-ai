@@ -131,6 +131,16 @@ test('#25 Lieferzeit je Warenposition aus service.lieferzeit, nur wenn gepflegt'
   assert.doesNotMatch(boese, /<b>x<\/b>/);
 });
 
+test('Festpreis-Zeile: Lieferzeit aus _Lieferzeit der Zeile, nur bei SKU FP-, escaped', async () => {
+  const fp = (lz) => line('Testvelours Teppich nach Maß', 'FP-777-R-200x300-K', { '_Maße': '200 × 300 cm', _Lieferzeit: lz }, 'Sand · 200 × 300 cm, gekettelt');
+  const html = await eng.parseAndRender(bestell, { ...base, attributes: {}, line_items: [fp('ca. 5–8 Werktage inkl. Ketteln')] });
+  assert.match(html, /<li>Testvelours Teppich nach Maß – Sand · 200 × 300 cm, gekettelt: ca\. 5–8 Werktage inkl\. Ketteln<\/li>/);
+  const fremd = await eng.parseAndRender(bestell, { ...base, attributes: {}, line_items: [line('Testleiste', 'TEST_1', { _Lieferzeit: 'morgen' })] });
+  assert.doesNotMatch(fremd, /Lieferzeit|morgen/);
+  const boese = await eng.parseAndRender(bestell, { ...base, attributes: {}, line_items: [fp('<b>x</b>')] });
+  assert.doesNotMatch(boese, /<b>x<\/b>/);
+});
+
 // ---- #26 Masszeilen statt "775 x Teppich"
 const pos1035 = [
   { quantity: 775, line_item: { title: 'Testvelours Teppich nach Maß', variant_title: 'Sandbeige (036)', properties: P({ Einfassung: 'Gekettelt', 'Maße': '250 × 310 cm', 'Fläche (abgerechnet)': '7,75 m²', 'Kante umlaufend': '11,20 m', _Gruppe: 'K1' }) } },
