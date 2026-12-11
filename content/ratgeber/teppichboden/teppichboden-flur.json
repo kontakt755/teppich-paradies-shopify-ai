@@ -1,0 +1,82 @@
+{
+  "id": "RAT-TB-034",
+  "handle": "teppichboden-flur",
+  "title": "Teppichboden im Flur: Machart, Nutzungsklasse und Planung",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Teppichboden eignet sich für den Flur?",
+  "begriff": "teppichboden flur",
+  "nebenfragen": [
+    "Welche Nutzungsklasse braucht der Flur?",
+    "Wie plane ich Bahnen in einem schmalen Flur?",
+    "Teppichboden oder Läufer im Flur?",
+    "Braucht der Flur eine Sauberlaufzone?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "laeufer-nach-mass-flur-treppe",
+    "teppichboden-treppe",
+    "rollenbreite-und-bahnen-planen"
+  ],
+  "naechster_schritt": "teppichboden-richtig-ausmessen",
+  "lexikon": [
+    "nutzungsklasse",
+    "velours",
+    "schlinge"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Einsatzbereiche textiler Beläge (EN 1307, Klassen Wohn-/Objektbereich)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/textile-bodenbelaege/einsatzbereiche-von-textilen-belaegen-959259"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen, Glossar Sauberlaufzonen: Schuhe trocknen, kratzende Partikel entfernen, Breite mindestens wie der Eingang",
+      "url": "https://www.baunetzwissen.de/glossar/s/sauberlaufzonen-50673"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Ratinger Standard der Gebäudereinigung (Stadt Ratingen, Stand 9/2019), Abschnitt 2 Eingangsbereiche: Schmutzeintrag überwiegend über die Füße, Sauberlaufzone mit drei bis vier Schrittlängen",
+      "url": "https://www.stadt-ratingen.de/fileadmin/user_upload/Bilder/25/25.2/Ratinger_Standard_der_Gebaeudereinigung.pdf"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Rollenbreiten, Raummaß-Option und technische Daten der Teppichböden im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-11",
+    "grund": "Sortiment, Rollenbreiten und Raummaß-Angebot aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Dichte Machart, Nutzungsklasse 23, Sauberlaufzone an der Tür und Bahnen ohne Naht im Laufweg: worauf es bei Teppichboden im Flur ankommt.",
+  "seo": {
+    "title": "Teppichboden im Flur: Machart, Klasse, Planung",
+    "description": "Teppichboden im Flur: welche Machart und Nutzungsklasse passt, warum eine Sauberlaufzone an die Tür gehört und wie Sie Bahnen im schmalen Flur planen."
+  },
+  "metafields": {
+    "kurzantwort": "Für den Flur eignet sich ein dichter Teppichboden mit niedrigem bis mittlerem Flor, etwa Kurzflor, feine Schlinge oder dichter Velours. Weil hier am meisten gelaufen wird, empfiehlt sich für den Eingangsflur Nutzungsklasse 23. Eine Sauberlaufzone hinter der Haustür hält Schmutz aus dem Flor. Im schmalen Flur legen Sie die Rolle quer oder wählen Raummaß, so liegt keine Naht im Laufweg.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "rechner"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-sauberlauf",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
