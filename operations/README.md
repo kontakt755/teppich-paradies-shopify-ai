@@ -1801,6 +1801,17 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
   11.12.2026 wurden sie als „nicht mehr gefunden“ markiert und fielen aus Druck und Bankabgleich).
   `--anbieter` so waehlen, wie der Empfaenger im Kontoauszug beginnt.
 
+- **Belege-Eingang (Dropbox, halbstuendlich):** Wer eine Rechnung ohne Mail hat (Amazon, andere
+  Portale), legt sie von irgendeinem Rechner in `~/Dropbox/Buchhaltung/Belege-Eingang/`, bei
+  unbekanntem Anbieter in einen Unterordner mit dessen Namen (`Belege-Eingang/Amazon/` geht auch).
+  `npm run -s belege:eingang [-- --probe]` legt sie wie `belege:hand` im Monat des Rechnungsdatums ab,
+  verschiebt sie nach `Belege-Eingang/abgelegt/JJJJ-MM/` und gleicht danach mit dem neuesten Bank-Export
+  aus `laden-entlastung-2026-11/bank-export/` ab. Unbekanntes und Dateien, die Dropbox noch
+  synchronisiert, bleiben liegen. Kein Zugriff auf Amazon oder Mails. Dienst
+  `net.teppich-paradies.belege-eingang` (mit Erfolgsmeldung), einrichten mit
+  `bash operations/scripts/dienste-einrichten.sh --erfolgsmeldung`; der Dropbox-Ordner muss
+  „Offline verfuegbar“ sein.
+
 - **Postfach nur lesend:** `lib/imap-lesen.mjs` oeffnet mit `EXAMINE`, holt nur per `BODY.PEEK` und
   bricht ab, wenn der Server nicht `[READ-ONLY]` meldet. Zugang: `nachfassen/postfach.json`.
 - **Ablage:** `$TP_PRIVAT_DIR/belege-archiv/JJJJ/MM/`: Originale (schreibgeschuetzt, sha256 im Manifest,

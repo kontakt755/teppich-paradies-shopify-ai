@@ -1,0 +1,147 @@
+#!/usr/bin/env node
+/**
+ * Belege-Eingang (Benutzer 11.12.2026): Rechnungen, die niemand per Mail bekommt (Amazon und andere
+ * Portal-Downloads), legt ein Mensch von irgendeinem Rechner in den Dropbox-Ordner
+ * `Buchhaltung/Belege-Eingang`. Dieser Lauf uebernimmt sie ins Rechnungs-Archiv (wie `belege:hand`)
+ * und ordnet sie danach dem neuesten Bank-Export zu (wie `belege:bank`).
+ *
+ *   npm run -s belege:eingang              # uebernehmen und abgleichen
+ *   npm run -s belege:eingang -- --probe   # nur zeigen, nichts schreiben oder verschieben
+ *
+ * Anbieter: Unterordner-Name (`Belege-Eingang/Amazon/…`), sonst erkannt an Dateiname oder PDF-Text
+ * (bekannte Anbieter unten). Unbekanntes bleibt liegen und steht in der Ausgabe.
+ * Monat: Rechnungsdatum aus dem Beleg, sonst Aenderungsdatum der Datei.
+ * Uebernommene Dateien wandern nach `abgelegt/JJJJ-MM/` im Eingang (nichts wird geloescht).
+ * Kein Zugriff auf Amazon oder andere Portale, keine Mails.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { privatDir } from '../lib/routinen.mjs';
+import { istPdf, istRechnungsXml, belegFelder, berlinTag } from '../lib/belege.mjs';
+import { pdfAnalyse } from './belege-monat.mjs';
+import { handAblegen } from './belege-hand.mjs';
+import { bankLauf } from './belege-bank.mjs';
+
+export const STANDARD_EINGANG = path.join(os.homedir(), 'Dropbox', 'Buchhaltung', 'Belege-Eingang');
+const ABGELEGT = 'abgelegt';
+/** Bank-Export (FinTS-Abruf, Telegram-Abholer) wie in zahlung-sammeldatei.mjs. */
+const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
+/** Dateien, die juenger sind, synchronisiert Dropbox womoeglich noch. */
+const RUHE_MS = 60_000;
+
+/** [Muster, Anbieter wie im Kontoauszug, Schluessel] */
+export const BEKANNTE_ANBIETER = Object.freeze([
+  [/amazon/i, 'Amazon', 'amazon.de'],
+]);
+
+export function anbieterErkennen(text) {
+  for (const [muster, anbieter, schluessel] of BEKANNTE_ANBIETER) if (muster.test(text)) return { anbieter, schluessel };
+  return null;
+}
+
+/** Kandidaten: Dateien direkt im Eingang und in seinen Unterordnern (eine Ebene), ohne `abgelegt/`. */
+export function eingangDateien(eingang) {
+  const liste = [];
+  const sichtbar = n => !n.startsWith('.') && !n.startsWith('~');
+  let eintraege;
+  try { eintraege = fs.readdirSync(eingang, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  for (const e of eintraege) {
+    if (!sichtbar(e.name)) continue;
+    const voll = path.join(eingang, e.name);
+    if (e.isFile()) liste.push({ datei: voll, ordnerAnbieter: null });
+    else if (e.isDirectory() && e.name !== ABGELEGT) {
+      for (const u of fs.readdirSync(voll, { withFileTypes: true })) {
+        if (u.isFile() && sichtbar(u.name)) liste.push({ datei: path.join(voll, u.name), ordnerAnbieter: e.name });
+      }
+    }
+  }
+  return liste.sort((a, b) => a.datei.localeCompare(b.datei));
+}
+
+/** Neuester Bank-Export (CSV) im Ordner, sonst null. */
+export function neuesterExport(ordner) {
+  let namen;
+  try { namen = fs.readdirSync(ordner).filter(n => /\.csv$/i.test(n)); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  if (!namen.length) return null;
+  return namen.map(n => path.join(ordner, n)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+}
+
+function verschieben(datei, ziel) {
+  fs.mkdirSync(ziel, { recursive: true });
+  const ext = path.extname(datei);
+  const stamm = path.basename(datei, ext);
+  let pfad = path.join(ziel, path.basename(datei));
+  for (let i = 2; fs.existsSync(pfad); i += 1) pfad = path.join(ziel, `${stamm}-${i}${ext}`);
+  fs.renameSync(datei, pfad);
+  return pfad;
+}
+
+/**
+ * @returns {{ fehlt?: true, uebernommen: object[], schonDa: object[], offen: object[], abgleich: object|null }}
+ */
+export function eingangLauf({ eingang = STANDARD_EINGANG, privat, bankOrdner, probe = false, analyse = pdfAnalyse, bank = bankLauf, jetzt = new Date() }) {
+  const kandidaten = eingangDateien(eingang);
+  if (!kandidaten) return { fehlt: true, uebernommen: [], schonDa: [], offen: [], abgleich: null };
+  const cache = new Map();
+  const analyseEinmal = inhalt => {
+    const k = inhalt.length + ':' + inhalt.subarray(0, 64).toString('hex');
+    if (!cache.has(k)) cache.set(k, analyse(inhalt));
+    return cache.get(k);
+  };
+  const uebernommen = [];
+  const schonDa = [];
+  const offen = [];
+  for (const { datei, ordnerAnbieter } of kandidaten) {
+    const name = path.basename(datei);
+    const stat = fs.statSync(datei);
+    if (jetzt.getTime() - stat.mtimeMs < RUHE_MS) { offen.push({ name, grund: 'wird noch synchronisiert' }); continue; }
+    let inhalt;
+    try { inhalt = fs.readFileSync(datei); } catch (e) { offen.push({ name, grund: `nicht lesbar (${e.code || e.message})` }); continue; }
+    const pdf = istPdf(inhalt);
+    const xml = pdf ? null : inhalt.toString('utf8');
+    if (!pdf && !istRechnungsXml(xml)) { offen.push({ name, grund: 'weder PDF noch E-Rechnung (XML)' }); continue; }
+    const info = pdf ? analyseEinmal(inhalt) : null;
+    const felder = belegFelder({ xml, text: info?.text || '', pdfLesbar: pdf ? info?.lesbar !== false : true, name });
+    const erkannt = ordnerAnbieter
+      ? (anbieterErkennen(ordnerAnbieter) || { anbieter: ordnerAnbieter, schluessel: undefined })
+      : (anbieterErkennen(name) || anbieterErkennen(info?.text || xml || ''));
+    if (!erkannt) { offen.push({ name, grund: 'Anbieter unklar: in einen Unterordner mit dem Anbieternamen legen' }); continue; }
+    const monat = /^\d{4}-\d{2}-\d{2}$/.test(felder.datum || '') ? felder.datum.slice(0, 7) : berlinTag(new Date(stat.mtimeMs).toISOString()).slice(0, 7);
+    const r = handAblegen({ monat, anbieter: erkannt.anbieter, schluessel: erkannt.schluessel, dateien: [datei], privat, schreiben: !probe, analyse: analyseEinmal, jetzt });
+    const eintrag = { name, monat, anbieter: erkannt.anbieter };
+    if (r.abgelegt.length) {
+      const b = r.abgelegt[0];
+      uebernommen.push({ ...eintrag, nummer: b.rechnungsnummer, brutto: b.brutto, pruefen: b.pruefen });
+    } else if (r.uebersprungen[0]?.grund === 'schon im Archiv') schonDa.push(eintrag);
+    else { offen.push({ name, grund: r.uebersprungen[0]?.grund || 'nicht abgelegt' }); continue; }
+    if (!probe) verschieben(datei, path.join(eingang, ABGELEGT, monat));
+  }
+  let abgleich = null;
+  if (uebernommen.length && !probe) {
+    const exportDatei = neuesterExport(bankOrdner);
+    abgleich = exportDatei ? { datei: path.basename(exportDatei), ...bank({ datei: exportDatei, privat, jetzt }) } : { fehlt: true };
+  }
+  return { uebernommen, schonDa, offen, abgleich };
+}
+
+export function main(argv = process.argv.slice(2), deps = {}) {
+  const unbekannt = argv.filter(a => a !== '--probe');
+  if (unbekannt.length) { console.error(`Unbekanntes Argument: ${unbekannt[0]}\nAufruf: npm run -s belege:eingang [-- --probe]`); return 2; }
+  const privat = deps.privat || privatDir();
+  const eingang = deps.eingang || process.env.TP_BELEGE_EINGANG || STANDARD_EINGANG;
+  const bankOrdner = deps.bankOrdner || path.join(privat, ...BANK_EXPORT);
+  const r = eingangLauf({ eingang, privat, bankOrdner, probe: argv.includes('--probe'), analyse: deps.analyse || pdfAnalyse, bank: deps.bank || bankLauf });
+  if (r.fehlt) { console.error(`Eingangsordner fehlt: ${eingang}`); return 1; }
+  const wort = argv.includes('--probe') ? 'würde übernehmen' : 'übernommen';
+  for (const u of r.uebernommen) console.log(`${wort}: ${u.name} → ${u.monat} · ${u.anbieter} · Nr. ${u.nummer || '–'} · ${u.brutto ?? '–'} EUR${u.pruefen?.length ? ` · prüfen: ${u.pruefen.join('; ')}` : ''}`);
+  for (const s of r.schonDa) console.log(`schon im Archiv: ${s.name} (${s.monat})`);
+  for (const o of r.offen) console.log(`bleibt liegen: ${o.name} (${o.grund})`);
+  if (r.abgleich?.fehlt) console.log('Abgleich: kein Bank-Export gefunden.');
+  else if (r.abgleich) console.log(`Abgleich mit ${r.abgleich.datei}: ${Object.values(r.abgleich.zugeordnet || {}).reduce((s, n) => s + n, 0)} von ${r.abgleich.ausgaben} Ausgaben mit Beleg.`);
+  if (!r.uebernommen.length && !r.schonDa.length && !r.offen.length) console.log('Eingang leer.');
+  return 0;
+}
+
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
