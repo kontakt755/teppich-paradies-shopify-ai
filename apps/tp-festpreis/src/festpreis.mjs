@@ -199,3 +199,65 @@ export async function festpreis(admin, anfrage, opt) {
     }
   };
 }
+
+const FP_PRODUKTE = `query($after: String) { products(first: 20, after: $after, query: "tag:tp-festpreis") {
+  pageInfo { hasNextPage endCursor }
+  nodes { id handle tags quelle: metafield(namespace: "festpreis", key: "quelle") { value } }
+} }`;
+const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { variants(first: 100, after: $after) {
+  pageInfo { hasNextPage endCursor }
+  nodes { id sku price compareAtPrice }
+} } }`;
+const SKU = /^FP-(\d{1,20})-R-(\d{1,4})x(\d{1,4})-K$/;
+
+/**
+ * Aktionsende und Preisaenderungen: Eine Festpreis-Variante behaelt ihren Preis, bis sie neu
+ * abgerufen wird - ein Teppich, der schon im Warenkorb liegt, wuerde sonst nach Aktionsende
+ * weiter zum Aktionspreis verkauft (und vor Aktionsbeginn ohne Rabatt). Dieser Lauf rechnet
+ * jede vorhandene Variante mit derselben Rechnung neu und setzt abweichende Preise.
+ * Er loescht nichts. Varianten, deren Quelle nicht mehr rechenbar ist (Produkt oder Farbe weg,
+ * Mass ausserhalb der Grenzen), bleiben unveraendert und werden gezaehlt.
+ * @param {(query: string, variables?: object) => Promise<object>} admin
+ * @param {{heute: string, schreiben?: boolean}} opt  ohne `schreiben` nur zaehlen
+ * @returns {Promise<{produkte:number, varianten:number, geaendert:Array, nichtRechenbar:Array, fehler:Array}>}
+ */
+export async function neuSetzen(admin, opt) {
+  const bericht = { produkte: 0, varianten: 0, geaendert: [], nichtRechenbar: [], fehler: [] };
+  let after = null;
+  for (let seite = 0; seite < 200; seite += 1) {
+    const p = (await admin(FP_PRODUKTE, { after })).products;
+    for (const fp of p.nodes) {
+      if (!fp.tags.includes(TAG) || !/^[a-z0-9-]{1,200}$/.test(fp.quelle?.value || '')) continue;
+      bericht.produkte += 1;
+      const daten = await admin(DATEN, { handle: fp.quelle.value, kettel: KETTEL_HANDLE });
+      const aenderungen = [];
+      let va = null;
+      for (let vs = 0; vs < 30; vs += 1) {
+        const v = (await admin(FP_VARIANTEN, { id: fp.id, after: va })).product.variants;
+        for (const x of v.nodes) {
+          const m = String(x.sku || '').match(SKU);
+          if (!m) continue;
+          bericht.varianten += 1;
+          const b = berechne(daten, { produkt: fp.quelle.value, variante: m[1], form: 'rechteck', w: Number(m[2]), l: Number(m[3]) }, opt.heute);
+          if (!b.ok) { bericht.nichtRechenbar.push({ sku: x.sku, grund: b.grund }); continue; }
+          const soll = { price: euro(b.preisCent), compareAtPrice: b.vergleichCent > 0 ? euro(b.vergleichCent) : null };
+          if (x.price !== soll.price || (x.compareAtPrice ?? null) !== soll.compareAtPrice) {
+            aenderungen.push({ id: x.id, ...soll });
+            bericht.geaendert.push({ sku: x.sku, alt: x.price, neu: soll.price });
+          }
+        }
+        if (!v.pageInfo.hasNextPage) break;
+        va = v.pageInfo.endCursor;
+      }
+      if (opt.schreiben) {
+        for (let i = 0; i < aenderungen.length; i += 50) {
+          const u = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { message } } }', { p: fp.id, v: aenderungen.slice(i, i + 50) })).productVariantsBulkUpdate;
+          if (u.userErrors.length) bericht.fehler.push({ produkt: fp.handle, meldung: u.userErrors.map((e) => e.message).join('; ') });
+        }
+      }
+    }
+    if (!p.pageInfo.hasNextPage) break;
+    after = p.pageInfo.endCursor;
+  }
+  return bericht;
+}

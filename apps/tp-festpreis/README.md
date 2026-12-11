@@ -77,3 +77,18 @@ kein Streichpreis in Warenkorb und Kasse; Bestellmail/Control Center/Flow lesen 
   Metafeld `tp_kasse.festpreis_url` im Live-Theme wirkt.
 - Offen: Ratgeber-Link der Bestellbestaetigung (liest die Produktart, das Festpreis-Produkt hat keine) und die
   Rohertrag-Auswertung `onlineshop-gewinn.mjs` (rechnet die Festpreis-Zeile je Stueck, nicht je m2).
+
+### Aktionsende und Aufrufgrenze (2026-12-11)
+
+- `npm run -s festpreis:neusetzen` (`-- --schreiben`): rechnet jede vorhandene Festpreis-Variante mit derselben
+  Rechnung neu und setzt abweichende Preise (Aktionsbeginn, Aktionsende, neuer m2-Preis). Sonst behielte ein Teppich,
+  der schon im Warenkorb liegt, den alten Preis. Loescht nichts; nicht mehr rechenbare Varianten werden nur gemeldet.
+  Gehoert vor dem Livegang als taeglicher Lauf kurz nach Mitternacht in die Routinen (Mac-Dienst) und nach jedem
+  Preislauf an Kettelteppichen von Hand. Belegt am echten Shop (nur lesend): 1 Produkt, 1 Variante, 0 abweichend.
+- Aufrufgrenze: 20 Anfragen je Minute und Besucher (IP), gezaehlt im Speicher der Worker-Instanz (`erlaubt` in
+  `src/worker.mjs`). Darueber 429 `zu-viele-anfragen`, das Theme legt die bisherigen Zeilen an. **Nur eine schwache
+  Bremse:** Cloudflare verteilt die Anfragen auf viele Instanzen (gemessen 11.12.2026: acht Anfragen in Folge, Zaehler
+  1/2/1/1/1/3/1/1), jede zaehlt fuer sich. Aus demselben Grund liess die Rate-Limiting-Bindung (`[[ratelimits]]`,
+  20 je 60 s) ueber 200 Anfragen einer IP durch und ist nicht eingebaut. Eine harte Grenze (auch je Tag) braucht
+  einen gemeinsamen Zaehler (Durable Object) - **offen, vor Stufe 3 bauen.**
+- Aufraeumen ungenutzter Varianten ist nicht gebaut: Loeschen braucht die eigene Freigabe des Inhabers.

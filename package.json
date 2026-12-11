@@ -105,6 +105,7 @@
     "muster:absagen": "node operations/scripts/muster-absagen.mjs",
     "muster:entwurf": "node operations/scripts/muster-entwurf.mjs",
     "muster:weg-abgleich": "node operations/scripts/musterweg-abgleich.mjs",
+    "festpreis:neusetzen": "node operations/scripts/festpreis-neusetzen.mjs",
     "feed:titel": "node operations/scripts/feed-titel.mjs",
     "feed:teppich-nach-mass": "node scripts/teppich-nach-mass-feed.mjs",
     "farbseiten:anlegen": "node scripts/farbseiten-anlegen.mjs",

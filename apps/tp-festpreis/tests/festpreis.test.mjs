@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aktion, berechne, festpreis, TAG } from '../src/festpreis.mjs';
+import { aktion, berechne, festpreis, neuSetzen, TAG } from '../src/festpreis.mjs';
+import { erlaubt, GRENZE } from '../src/worker.mjs';
 
 const M = globalThis.TPMass;
 const KOLL = 'gid://shopify/Collection/1';
@@ -146,4 +147,49 @@ test('festpreis(): kaputte Anfrage und fremdes Produkt unter dem Festpreis-Handl
   m = adminMock(daten(), { produkt: { id: 'gid://shopify/Product/3', tags: [] } });
   assert.equal((await festpreis(m.admin, anfrage(), OPT)).grund, 'shopify-fehler');
   assert.ok(!m.rufe.some((x) => x.q.includes('mutation')));
+});
+
+test('neuSetzen(): nach Aktionsende zurueck auf den vollen Preis, nichts loeschen, Unrechenbares nur melden', async () => {
+  const aufrufe = [];
+  const admin = (mitAktion) => async (q, v) => {
+    aufrufe.push([q, v]);
+    if (q.includes('tag:tp-festpreis')) return { products: { pageInfo: { hasNextPage: false }, nodes: [
+      { id: 'gid://shopify/Product/90', handle: 'fp-linguria-174', tags: [TAG, 'ohne-rabatt'], quelle: { value: 'linguria-174' } },
+      { id: 'gid://shopify/Product/91', handle: 'fremd', tags: ['anderes'], quelle: { value: 'linguria-174' } },
+    ] } };
+    if (q.includes('query Daten')) return daten(mitAktion ? { aktionen: [akt({ service_rabattiert: 'true' })] } : {});
+    if (q.includes('variants(first: 100')) return { product: { variants: { pageInfo: { hasNextPage: false }, nodes: [
+      { id: 'gid://shopify/ProductVariant/901', sku: 'FP-7-R-200x300-K', price: '345.10', compareAtPrice: '406.00' },
+      { id: 'gid://shopify/ProductVariant/902', sku: 'FP-7-R-100x100-K', price: '99.00', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/903', sku: 'FP-8-R-200x300-K', price: '1.00', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/904', sku: 'irgendwas', price: '1.00', compareAtPrice: null },
+    ] } } };
+    if (q.includes('productVariantsBulkUpdate')) return { productVariantsBulkUpdate: { userErrors: [] } };
+    throw new Error('unerwartet: ' + q.slice(0, 40));
+  };
+  const soll100 = (berechne(daten(), anfrage({ w: 100, l: 100 }), HEUTE).preisCent / 100).toFixed(2);
+  const zeigen = await neuSetzen(admin(false), { heute: HEUTE });
+  assert.equal(zeigen.produkte, 1);
+  assert.equal(zeigen.varianten, 3);
+  assert.deepEqual(zeigen.geaendert.find((g) => g.sku === 'FP-7-R-200x300-K'), { sku: 'FP-7-R-200x300-K', alt: '345.10', neu: '406.00' });
+  assert.deepEqual(zeigen.nichtRechenbar, [{ sku: 'FP-8-R-200x300-K', grund: 'variante-unbekannt' }]);
+  assert.equal(aufrufe.some(([q]) => q.includes('mutation')), false, 'ohne schreiben keine Mutation');
+  aufrufe.length = 0;
+  const gesetzt = await neuSetzen(admin(false), { heute: HEUTE, schreiben: true });
+  const mut = aufrufe.filter(([q]) => q.includes('mutation'));
+  assert.equal(mut.length, 1);
+  assert.equal(mut[0][1].p, 'gid://shopify/Product/90');
+  assert.deepEqual(mut[0][1].v.find((x) => x.id === 'gid://shopify/ProductVariant/901'), { id: 'gid://shopify/ProductVariant/901', price: '406.00', compareAtPrice: null });
+  assert.equal(mut[0][1].v.some((x) => x.id === 'gid://shopify/ProductVariant/903'), false);
+  assert.equal(gesetzt.geaendert.some((g) => g.sku === 'FP-7-R-100x100-K') , soll100 !== '99.00');
+  assert.equal(aufrufe.some(([q]) => /Delete|delete/.test(q)), false);
+});
+
+test('Aufrufgrenze: je Besucher und Minute, andere Besucher und die naechste Minute zaehlen neu', () => {
+  const speicher = new Map();
+  const t = 1_800_000_000_000 - (1_800_000_000_000 % 60000);
+  for (let i = 0; i < GRENZE; i += 1) assert.equal(erlaubt('a', t + i, speicher), true);
+  assert.equal(erlaubt('a', t + 500, speicher), false);
+  assert.equal(erlaubt('b', t + 500, speicher), true);
+  assert.equal(erlaubt('a', t + 60000, speicher), true);
 });

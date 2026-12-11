@@ -33,6 +33,21 @@ function adminFuer(env) {
   };
 }
 
+// Aufrufgrenze je Besucher: hoechstens GRENZE Anfragen je Minute und IP, gezaehlt im Speicher der
+// Worker-Instanz. Nur eine schwache Bremse: Cloudflare verteilt Anfragen auf viele Instanzen, jede
+// zaehlt fuer sich (README, Messung 11.12.2026). Eine harte Grenze braucht einen gemeinsamen Zaehler.
+export const GRENZE = 20;
+const zaehler = new Map(); // ip -> { minute, anzahl }
+
+export function erlaubt(ip, jetztMs, speicher = zaehler) {
+  const minute = Math.floor(jetztMs / 60000);
+  if (speicher.size > 5000) for (const [k, v] of speicher) if (v.minute !== minute) speicher.delete(k);
+  const z = speicher.get(ip);
+  if (!z || z.minute !== minute) { speicher.set(ip, { minute, anzahl: 1 }); return true; }
+  z.anzahl += 1;
+  return z.anzahl <= GRENZE;
+}
+
 function kopf(env, herkunft) {
   const erlaubt = String(env.ERLAUBTE_HERKUNFT || '').split(',').map((s) => s.trim()).filter(Boolean);
   const h = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Origin' };
@@ -50,6 +65,7 @@ export default {
     const antwort = (status, koerper) => new Response(JSON.stringify(koerper), { status, headers: h });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/festpreis') return antwort(404, { ok: false, grund: 'unbekannt' });
+    if (!erlaubt(request.headers.get('CF-Connecting-IP') || 'unbekannt', Date.now())) return antwort(429, { ok: false, grund: 'zu-viele-anfragen' });
     let anfrage;
     try {
       const text = await request.text();
