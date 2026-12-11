@@ -10,7 +10,8 @@
  * `mailId: null` und `herkunft` ins Manifest ein; `belege:monat` behaelt solche Eintraege, `belege:bank`
  * ordnet sie zu. Nummer, Datum und Betrag kommen wie bei Mails aus dem PDF-Text (`belegFelder`).
  * `--rolle beilage` fuer Berichte ohne Rechnungscharakter (z. B. SumUp-Auszahlungsbericht): im Druck, nicht in der Summe.
- * Eine Datei, deren sha256 schon im Monat liegt, wird uebersprungen. Nur PDF.
+ * Eine Datei, deren sha256 schon im Monat liegt, wird uebersprungen. PDF oder E-Rechnung als XML (ZUGFeRD/XRechnung,
+ * z. B. der Download aus Lexware); Nummer und Betrag kommen dann aus der XML.
  * `--anbieter` sollte wie der Empfaenger im Kontoauszug beginnen (z. B. „Google“, „SumUp“), damit der
  * Abgleich ueber Betrag und Name greift.
  */
@@ -18,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
-import { sha256, belegeOrdner, istPdf, ablegenUnveraenderlich, archivName, belegFelder, berlinTag } from '../lib/belege.mjs';
+import { sha256, belegeOrdner, istPdf, istRechnungsXml, ablegenUnveraenderlich, archivName, belegFelder, berlinTag } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 
 export function leseArgumente(argv) {
@@ -53,12 +54,14 @@ export function handAblegen({ monat, anbieter, schluessel, herkunft = 'portal', 
   const uebersprungen = [];
   for (const datei of dateien) {
     const inhalt = fs.readFileSync(datei);
-    if (!istPdf(inhalt)) { uebersprungen.push({ datei, grund: 'kein PDF' }); continue; }
+    const pdf = istPdf(inhalt);
+    const xmlText = pdf ? null : inhalt.toString('utf8');
+    if (!pdf && !istRechnungsXml(xmlText)) { uebersprungen.push({ datei, grund: 'weder PDF noch E-Rechnung (XML)' }); continue; }
     const hash = sha256(inhalt);
     if (vorhanden.has(hash)) { uebersprungen.push({ datei, grund: 'schon im Archiv' }); continue; }
-    const info = analyse(inhalt);
+    const info = pdf ? analyse(inhalt) : null;
     const name = path.basename(datei);
-    const felder = belegFelder({ text: info?.text || '', pdfLesbar: info?.lesbar !== false, name });
+    const felder = belegFelder({ xml: xmlText, text: info?.text || '', pdfLesbar: pdf ? info?.lesbar !== false : true, name });
     // Tag: Rechnungsdatum aus dem PDF, wenn es im Monat liegt, sonst der Monatsletzte.
     const letzter = new Date(Date.UTC(Number(j), Number(m), 0)).toISOString().slice(0, 10);
     const tag = felder.datum && felder.datum.startsWith(monat) ? felder.datum : letzter;
@@ -67,7 +70,7 @@ export function handAblegen({ monat, anbieter, schluessel, herkunft = 'portal', 
       sha256: hash, groesse: inhalt.length, originalName: name, mailId: null, threadId: null,
       absender: null, anbieter, anbieterSchluessel: schluessel || anbieter.toLowerCase(), datum: `${tag}T12:00:00.000Z`, tag,
       betreff: `${herkunft === 'papier' ? 'Papierbeleg' : 'Portal-Download'} ${anbieter}, abgelegt ${berlinTag(jetzt.toISOString())}`,
-      rolle, format: 'pdf', seiten: info?.seiten ?? null, pdfLesbar: info?.lesbar !== false, zugferd: false, xrechnung: false,
+      rolle, format: pdf ? 'pdf' : 'xml', seiten: info?.seiten ?? null, pdfLesbar: pdf ? info?.lesbar !== false : null, zugferd: false, xrechnung: !pdf,
       rechnungsnummer: felder.nummer, rechnungsdatum: felder.datum, netto: felder.netto, steuer: felder.steuer, brutto: felder.brutto,
       waehrung: felder.waehrung, art: felder.art, quelle: felder.quelle, pruefen: felder.pruefen, herkunft,
     };
@@ -86,7 +89,7 @@ export function handAblegen({ monat, anbieter, schluessel, herkunft = 'portal', 
 
 export function main(argv = process.argv.slice(2), deps = {}) {
   const a = leseArgumente(argv);
-  if (a.fehler) { console.error(`${a.fehler}\nAufruf: npm run -s belege:hand -- --monat JJJJ-MM --anbieter Name [--schluessel domain] [--herkunft portal|papier] [--rolle rechnung|beilage] <datei.pdf …> [--schreiben]`); return 2; }
+  if (a.fehler) { console.error(`${a.fehler}\nAufruf: npm run -s belege:hand -- --monat JJJJ-MM --anbieter Name [--schluessel domain] [--herkunft portal|papier] [--rolle rechnung|beilage] <datei.pdf|datei.xml …> [--schreiben]`); return 2; }
   const r = handAblegen({ ...a, privat: deps.privat || privatDir(), analyse: deps.analyse || pdfAnalyse });
   for (const b of r.abgelegt) console.log(`${a.schreiben ? 'abgelegt' : 'würde ablegen'}: ${b.datei} · Nr. ${b.rechnungsnummer || '–'} · ${b.brutto ?? '–'} ${b.waehrung || ''}${b.pruefen.length ? ` · prüfen: ${b.pruefen.join('; ')}` : ''}`);
   for (const u of r.uebersprungen) console.log(`übersprungen: ${path.basename(u.datei)} (${u.grund})`);
