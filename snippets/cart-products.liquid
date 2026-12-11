@@ -676,6 +676,18 @@
     display: none;
   }
 
+  /* Musterzeile: Papierkorb und "Je Farbe ein Muster." in einer Zeile statt untereinander
+     (Rundgang 11.12.: spart am Handy rund 30 px je Muster) */
+  .cart-items .cart-items__quantity:has(> .tp-cart-mengenhinweis--muster) {
+    align-items: center;
+    column-gap: 4px;
+  }
+
+  .cart-items .cart-items__quantity > .tp-cart-mengenhinweis--muster {
+    flex: 1 1 8.5em;
+    margin: 0;
+  }
+
   /* Sperrkasten: Knopf in der gemeinsamen Knopfhoehe */
   .cart-items .tp-cart-sperre__knopf {
     min-height: var(--tp-knopf-h-klein, 44px);

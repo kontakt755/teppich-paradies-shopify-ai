@@ -150,6 +150,14 @@
     }
   }
 
+  /* Tablet (750-989 px): Summenspalte schmaler, sonst bleibt den Artikeln bei 768 px
+     nur 269 px und Titel brechen mitten im Wort um (Rundgang 11.12.) */
+  @media screen and (min-width: 750px) and (max-width: 989px) {
+    .cart-page {
+      --sidebar-width: 19rem;
+    }
+  }
+
   @media screen and (min-width: 1400px) {
     .cart-page {
       grid-template-columns: 1fr var(--sidebar-width);
