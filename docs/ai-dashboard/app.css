@@ -1328,3 +1328,11 @@ table.tasks td { padding-top: 12px; padding-bottom: 12px; }
 .lex-etiketten-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .lex-kopflinks .more, .lex-kopflinks .btn-link { font-size: .82rem; }
 .lex-etiketten .lex-etiketten-auswahl { margin-top: 10px; }
+
+/* "NICHT bestellen - wir warten auf Antwort" (bausteine/bestell-warten.mjs): gross und rot, auf jeder Seite oben. */
+#bestellWarten{display:grid;gap:8px;padding:12px 16px 0}
+#bestellWarten[hidden]{display:none}
+.bw-karte{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border:3px solid var(--crit);border-radius:10px;padding:12px 16px;background:var(--surface);overflow-wrap:anywhere}
+.bw-karte strong{color:var(--crit);font-size:1.35rem;line-height:1.25}
+.bw-karte p{margin:4px 0 0}
+.bw-knoepfe{display:flex;flex-wrap:wrap;gap:8px}

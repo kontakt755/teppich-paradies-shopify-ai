@@ -89,6 +89,7 @@ import {
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
+import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
@@ -307,13 +308,14 @@ function kettlerBestellmassFuer(dir, p, geschwister = []) {
 
 const DIREKT_NICHT_PACKEN = 'Nicht gepackt, nichts verschickt: Diese Muster schickt der Hersteller direkt an den Kunden. Stimmt das nicht, am Muster „Kommt zu uns…“ wählen.';
 const RESTPOSTEN_NICHT_BESTELLEN = 'Restposten liegen bei uns im Laden – das Muster wird selbst zugeschnitten und von uns verschickt, nicht beim Hersteller bestellt.';
+const nichtBestellenText = grund => `Noch nicht bestellen – wir warten auf Antwort: ${grund}`;
 const LAGERWARE_NICHT_BESTELLEN = 'Aus eigenem Lager – nicht bestellen, als zugeschnitten markieren';
 const LAGERWARE_KOMMT_NICHT_AN = 'Diese Ware kommt nicht vom Lieferanten zu uns: Lagerware als zugeschnitten markieren, Direktware des Herstellers über „Ist beim Kunden…“ abschließen.';
 
 function bereiteBestellModell(daten, dir, jetzt) {
   const exportDaten = ladeExport(JSON.stringify(daten));
   // Nach der Lagerware: die bekommt keinen Vorschlag.
-  const modell = markiereWegVorschlag(mitLagerware(mitMusterherkunft(aufbereiten(exportDaten, { jetzt }), dir), dir), leseStammdaten(stammdatenPfad(dir)));
+  const modell = markiereWartende(markiereWegVorschlag(mitLagerware(mitMusterherkunft(aufbereiten(exportDaten, { jetzt }), dir), dir), leseStammdaten(stammdatenPfad(dir))), leseWartende(dir));
   // Kurz-Ratgeber zum Beilegen (domains/shopify/ratgeber-pdf): dieselbe Zuordnung wie in der
   // Bestellbestaetigung, Muster zaehlen nicht. Leer = kein Knopf "Ratgeber drucken".
   const roh = new Map(exportDaten.orders.map(o => [o?.id, o]));
@@ -1093,6 +1095,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       };
       const restposten = p => status === 'bestellt' && p.istMuster && p.restposten === true;
       const auslassen = p => (status === 'bestellt' && (lagerGedeckt(p) || lagerware(p))) || restposten(p) || kommtNichtAn(p);
+      const wartend = status === 'bestellt' && positionen.find(p => p.wartetAufAntwort);
+      if (wartend) throw new ApiError(409, nichtBestellenText(wartend.wartetAufAntwort));
       if (status === 'bestellt' && positionen.some(p => !p.istMuster)) pruefeLagerwareLesbar(modell);
       const dahinter = positionen.filter(p => stufe(p) < ziel && !auslassen(p));
       if (status === 'bestellt' && !dahinter.length && positionen.some(lagerGedeckt)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
@@ -3638,15 +3642,64 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /** Fertige Bestellung (Ware je Gruppe bzw. offene Muster) als Mailtext + mailto:-Link. Sendet nichts. */
+    /** "Angefragt - noch nicht bestellen": die offenen Faelle fuer den grossen Hinweis auf jeder Seite. */
+    einkaufBestellWarten() {
+      const dir = privatDirPath || privatDir();
+      let alle;
+      try { alle = leseWartende(dir); } catch (e) { return { verfuegbar: false, hinweis: e.message, faelle: [] }; }
+      if (!Object.keys(alle).length) return { verfuegbar: true, faelle: [] };
+      const modell = ladeBestellModell(dir);
+      const statusAlle = leseAuftragsstatus(auftragsstatusPfad(dir));
+      const auftraege = new Map([...(modell?.auftraege || []), ...(modell?.testauftraege || [])].map(a => [a.id, a]));
+      // Erledigt von selbst: Bestellung storniert/abgeschlossen oder jede Warenposition hat schon einen Schritt.
+      const faelle = Object.values(alle).filter(e => {
+        const a = auftraege.get(e.orderId);
+        if (!a) return true;
+        if (a.storniert || a.offen === false) return false;
+        return (a.positionen || []).some(p => p.wartetAufAntwort && !statusAlle[positionKey(e.orderId, p.lineItemId)]?.status);
+      }).sort((a, b) => String(a.seit).localeCompare(String(b.seit)));
+      return { verfuegbar: true, faelle };
+    },
+
+    async einkaufBestellWartenSetzen(payload = {}, benutzer = null) {
+      if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Rolle „lesen“ darf keine Änderungen vornehmen.');
+      const actor = benutzer?.name || await currentUser();
+      if (!actor) throw new ApiError(403, 'gh ist nicht angemeldet – keine Schreibaktion möglich');
+      const dir = privatDirPath || privatDir();
+      const { aktion, orderId, text } = payload || {};
+      try {
+        if (aktion === 'aufheben') {
+          if (!hebeWartendAuf(dir, orderId)) throw new ApiError(404, 'Für diese Bestellung ist nichts vermerkt.');
+        } else if (aktion === 'setzen') {
+          const modell = ladeBestellModell(dir);
+          const a = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(x => x.id === orderId);
+          if (!a) throw new ApiError(404, 'Bestellung nicht gefunden – Bestelldaten evtl. inzwischen aktualisiert.');
+          setzeWartend(dir, { orderId, orderName: a.name, text, actor, jetzt: now() });
+        } else throw new ApiError(400, 'aktion muss „setzen“ oder „aufheben“ sein');
+      } catch (e) {
+        if (e instanceof BestellWartenFehler) throw new ApiError(e.status, e.message);
+        throw e;
+      }
+      audit({ actor, action: 'bestell-warten', schritt: aktion, orderId });
+      return { ok: true };
+    },
+
     einkaufBestellmail({ lieferant = '', art = 'ware', gruppe = '', ziel = '', auftrag = '', kettelwege = '' } = {}) {
       const k = this._lieferantenKontext();
       if (!k.modell) return { verfuegbar: false, hinweis: k.hinweis, stammdatenDatei: k.stammdatenDatei, mails: [] };
       if (art !== 'muster') pruefeLagerwareLesbar(k.modell);
+      let modellBestellbar = k.modell;
+      if (art !== 'muster') {
+        const wartet = auftrag && [...(k.modell.auftraege || []), ...(k.modell.testauftraege || [])].find(a => a.id === auftrag)?.wartetAufAntwort;
+        if (wartet) throw new ApiError(409, nichtBestellenText(wartet));
+        // Sammelbestellung: wartende Positionen fehlen in der Nachricht.
+        modellBestellbar = { ...k.modell, gruppen: (k.modell.gruppen || []).map(g => ({ ...g, positionen: (g.positionen || []).filter(p => !p.wartetAufAntwort) })).filter(g => g.positionen.length || gruppe === g.schluessel) };
+      }
       try {
         return {
           verfuegbar: true,
           stammdatenDatei: k.stammdatenDatei,
-          ...bestellmail({ modell: filtereAuftrag(k.modell, auftrag), lieferant, art, gruppe: gruppe || null, ziel: ziel || null, kettelwege, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now() }),
+          ...bestellmail({ modell: filtereAuftrag(modellBestellbar, auftrag), lieferant, art, gruppe: gruppe || null, ziel: ziel || null, kettelwege, statusAlle: k.statusAlle, stammdaten: k.stammdaten, jetzt: now() }),
         };
       } catch (e) {
         if (e instanceof LieferantenFehler) throw new ApiError(400, e.message);
@@ -4133,6 +4186,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const unterlage = Boolean(p && !p.istMuster && (p.lagerware || p.ohneRolle));
         if (!p?.istMuster && !unterlage) throw new ApiError(400, 'Nur Muster und Unterlagen aus der Rolle können hier vermerkt werden.');
         const ueber = payload.ueber === 'laden' && (unterlage || p.istMuster) ? 'laden' : 'kunde';
+        if (unterlage && p.wartetAufAntwort) throw new ApiError(409, nichtBestellenText(p.wartetAufAntwort));
         if (p.istMuster && p.restposten === true) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
         if (ueber === 'laden' && p.lagerware) throw new ApiError(409, 'Von dieser Unterlage liegt eine Rolle im Laden – sie wird geschnitten, nicht zu uns bestellt.');
         let eintrag;
@@ -4193,6 +4247,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (status === 'raus') pruefeSendungFrei({ dir, orderId, angaben, roh: payload?.versand, modell, benutzer, actor });
       const p = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].flatMap(a => a.positionen || []).find(p => p.orderId === orderId && p.lineItemId === lineItemId);
       const vorher = leseAktuellenStatus(file, modell)[positionKey(orderId, lineItemId)];
+      if (status === 'bestellt' && p?.wartetAufAntwort) throw new ApiError(409, nichtBestellenText(p.wartetAufAntwort));
       if (status === 'bestellt' && lagerGedeckt(p)) throw new ApiError(409, LAGER_NICHT_BESTELLEN);
       if (status === 'bestellt' && p?.istMuster && p.restposten === true) throw new ApiError(409, RESTPOSTEN_NICHT_BESTELLEN);
       if (status === 'bestellt' && (istLagerware(p, vorher) || ueber === 'lager')) throw new ApiError(409, LAGERWARE_NICHT_BESTELLEN);

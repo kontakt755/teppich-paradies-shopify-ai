@@ -50,6 +50,7 @@ const MITARBEITER_ERLAUBT = [
   'einkauf/produktstatus',
   'einkauf/klaerung',
   'einkauf/auftragsstatus',
+  'einkauf/bestell-warten',
   'einkauf/shopify-abgleich',
   'einkauf/lieferanten',
   'einkauf/lieferant',

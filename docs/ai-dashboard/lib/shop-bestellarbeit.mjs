@@ -139,6 +139,12 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
   } else if (manuellOffen) arbeit = { ...arbeit, naechstes: 'Prüfen: Ist die Ware da und verschickt?' };
   else if (warenKlaerung.length) arbeit = { ...arbeit, naechstes: warenKlaerung.join(' · ') };
   else if (zahlungOffen && (raus || z.fulfillmentstatus === 'FULFILLED')) arbeit = { ...arbeit, naechstes: 'Zahlungseingang prüfen' };
+  // "Angefragt - noch nicht bestellen" geht jedem anderen Schritt vor.
+  const angefragt = z.auftrag?.wartetAufAntwort;
+  if (angefragt && !abgeschlossen && !archiviert && waren.some(p => !z.positionsstatus?.[p.lineItemId]?.status)) {
+    arbeit = { ...arbeit, naechstes: `NICHT bestellen – wartet auf Antwort: ${angefragt}` };
+    wartet = 'antwort';
+  }
   const zahlung = z.zahlungsstatus;
   const zahlungsRang = bezahlt ? 0 : zahlung === 'PARTIALLY_PAID' ? 1 : zahlung === 'AUTHORIZED' ? 2 : 3;
   const tage = kalendertage(z.datum, Number(jetzt));
@@ -250,7 +256,9 @@ export function bestellAmpel(z = {}, { jetzt = Date.now(), lieferantName, liefer
     const ungeklaert = (ab.ungeklaert || []).filter(zaehlt);
     if (ungeklaert.some(x => !massOffen(x))) dazu('rot', 'blockiert', 'Einkauf ungeklärt', 'Bestellangaben klären', { wann: 'heute', titel: warteTitel({ grund: 'blockiert' }) });
     else if (ungeklaert.length) dazu('gelb', 'mass', 'Maß prüfen', 'Maß prüfen, dann bestellen');
-    if (ab.lieferanten.some(zaehlt)) {
+    if (z.auftrag?.wartetAufAntwort && ab.lieferanten.some(x => x.art === 'ware')) {
+      dazu('rot', 'angefragt', 'NICHT bestellen', 'Antwort abwarten', { titel: z.auftrag.wartetAufAntwort });
+    } else if (ab.lieferanten.some(zaehlt)) {
       const nurMuster = ab.positionen.every(x => x.art === 'muster');
       const tage = kalendertage(z.datum, jetztMs);
       // Muster bestellt die Automatik; erst wenn sie es nach 3 Tagen nicht getan hat, ist jemand dran.
