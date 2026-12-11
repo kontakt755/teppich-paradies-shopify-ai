@@ -79,6 +79,14 @@
   assign pk_zeilen = ''
   assign pk_anzahl_klassen = 0
   assign pk_eine_aktiv = false
+  # Einzeln gewaehlte Bereiche (Filterleiste), fuer den Handy-Knopf.
+  assign pk_gewaehlt = ''
+  for v in pk_filter.values
+    if v.active
+      assign pk_gewaehlt = pk_gewaehlt | append: ', ' | append: v.label
+    endif
+  endfor
+  assign pk_gewaehlt = pk_gewaehlt | remove_first: ', '
   for k in pk_klassen
     assign k_s = k | strip
     if k_s == blank
@@ -88,11 +96,15 @@
     assign k_werte = kt[2] | split: ','
     assign k_summe = 0
     assign k_aktiv = false
+    assign k_teil = false
     assign k_params = ''
     for v in pk_filter.values
       if k_werte contains v.value
         if v.active
           assign k_aktiv = true
+          assign pk_eine_aktiv = true
+        elsif v.count > 0
+          assign k_teil = true
         endif
         if v.count > 0 or v.active
           assign k_summe = k_summe | plus: v.count
@@ -101,10 +113,15 @@
         endif
       endif
     endfor
+    # Gewaehlt ist eine Klasse nur, wenn alle ihre Bereiche gesetzt sind. Ist nur
+    # ein Teil gesetzt (z. B. "ab 150" ueber die Filterleiste), bleibt die Kachel
+    # ungewaehlt und fuehrt zur ganzen Klasse - Zahl und Ziel stimmen dann (#3023).
+    if k_aktiv and k_teil
+      assign k_aktiv = false
+    endif
     if k_summe > 0 or k_aktiv
       assign pk_anzahl_klassen = pk_anzahl_klassen | plus: 1
       if k_aktiv
-        assign pk_eine_aktiv = true
         assign k_query = pk_rest
       else
         assign k_query = k_params | append: pk_rest
@@ -138,7 +155,7 @@
       {%- comment -%} Handy: Dropdown statt drei Reihen Kacheln (2026-12-10), PC: offen {%- endcomment -%}
       <div class="tp-mdd" data-tp-mdd>
       <button type="button" class="tp-mdd__knopf" data-tp-mdd-knopf aria-expanded="false">
-        <span class="tp-mdd__text"><span class="tp-mdd__label">Preisklasse:</span> <span class="tp-mdd__wert" data-tp-mdd-wert="Alle Preise">Alle Preise</span></span>
+        <span class="tp-mdd__text"><span class="tp-mdd__label">Preisklasse:</span> <span class="tp-mdd__wert" data-tp-mdd-wert="{{ pk_gewaehlt | default: 'Alle Preise' | escape }}">{{ pk_gewaehlt | default: 'Alle Preise' | escape }}</span></span>
         <svg class="tp-mdd__pfeil" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div class="tp-mdd__inhalt">
