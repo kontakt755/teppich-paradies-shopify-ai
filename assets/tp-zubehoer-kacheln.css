@@ -257,6 +257,14 @@
     border-color: var(--color-primary-button-background);
   }
 
+  /* Handy: aufgeklappt brechen die Eintraege um, kein seitliches Wischen (Aufgabe 3026) */
+  @media screen and (max-width: 749px) {
+    .tp-zubehoer__chips {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
+  }
+
   @media screen and (max-width: 749px) {
     .tp-zubehoer__head {
       margin-block-end: 18px;

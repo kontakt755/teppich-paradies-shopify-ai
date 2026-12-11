@@ -46,6 +46,19 @@
   {%- if section.blocks.size == 0 -%}
     {%- comment -%} Nur Ueberschrift, z. B. als Zwischentitel vor dem Produktraster {%- endcomment -%}
   {%- elsif layout == 'chips' -%}
+    {%- comment -%}
+      Handy: Auswahl hinter einem Knopf statt seitlichem Wischen (Aufgabe 3026,
+      Benutzer 2026-12-10: nichts darf nur per Wischen gehen), PC: offen.
+      Muster und Skript wie bei den Preisklassen (assets/tp-dropdown.css).
+    {%- endcomment -%}
+    {{ 'tp-dropdown.css' | asset_url | stylesheet_tag }}
+    <script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
+    <div class="tp-mdd" data-tp-mdd>
+    <button type="button" class="tp-mdd__knopf" data-tp-mdd-knopf aria-expanded="false">
+      <span class="tp-mdd__text"><span class="tp-mdd__label">Zubehör:</span> <span class="tp-mdd__wert" data-tp-mdd-wert="Kategorie wählen">Kategorie wählen</span></span>
+      <svg class="tp-mdd__pfeil" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="tp-mdd__inhalt">
     <nav class="tp-zubehoer__chips" aria-label="Zubehör-Kategorien">
       {%- for block in section.blocks -%}
         {%- liquid
@@ -69,6 +82,9 @@
         </a>
       {%- endfor -%}
     </nav>
+    </div>
+    </div>
+    <script>document.currentScript.previousElementSibling.classList.add('tp-mdd--js')</script>
   {%- else -%}
     <ul class="tp-zubehoer__grid" role="list">
       {%- for block in section.blocks -%}
