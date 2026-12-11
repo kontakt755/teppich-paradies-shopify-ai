@@ -331,6 +331,8 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
   return { ...kopf, status: 'ok' };
 }
 
+const ANDERS = { karte: 'wird per Karte bezahlt', paypal: 'wird per PayPal bezahlt', keine: 'keine Zahlung (Abrechnung oder Hinweis)' };
+
 /** Private Konfiguration pruefen. Fehler hier brechen den Lauf ab: ohne sichere Konten keine Datei. */
 export function konfigPruefen(k) {
   const iban = s => String(s ?? '').replace(/\s+/g, '').toUpperCase();
@@ -339,12 +341,16 @@ export function konfigPruefen(k) {
   const lieferanten = {};
   for (const [schluessel, l] of Object.entries(k.lieferanten || {})) {
     const lastschrift = l.zahlart === 'lastschrift';
-    if (!lastschrift && (!String(l.name || '').trim() || !ibanGueltig(l.iban))) throw new Error(`Konfiguration: Lieferant ${schluessel} braucht name und gültige iban`);
+    // Anders bezahlt (Benutzer 11.12.2026): Karte, PayPal oder gar keine Zahlung (Abrechnung). Solche Absender gehoeren
+    // nie in die Unklarliste; dort stehen nur echte Fragen.
+    const anders = ANDERS[l.zahlart] ?? null;
+    if (l.zahlart !== undefined && l.zahlart !== 'ueberweisung' && !lastschrift && !anders) throw new Error(`Konfiguration: Lieferant ${schluessel} hat eine unbekannte zahlart`);
+    if (!lastschrift && !anders && (!String(l.name || '').trim() || !ibanGueltig(l.iban))) throw new Error(`Konfiguration: Lieferant ${schluessel} braucht name und gültige iban`);
     // Vorlage (vom Inhaber bestaetigte Zahlungsbedingungen, Benutzer 24.11.2026): nur damit wird Skonto aus einer
     // reinen PDF-Rechnung automatisch gerechnet, und nur der Betrag dieses Lieferanten darf aus der Rechenprobe kommen.
     const v = l.vorlage;
     if (v !== undefined && !(Number.isInteger(v?.skontoTage) && v.skontoTage > 0 && v.skontoTage <= 60 && v.skontoProzent > 0 && v.skontoProzent <= 5)) throw new Error(`Konfiguration: Lieferant ${schluessel} hat eine ungültige vorlage`);
-    lieferanten[schluessel] = { name: String(l.name || schluessel).trim(), iban: iban(l.iban), zweck: String(l.verwendungszweck || '').trim(), lastschrift, sepaAnfrage: String(l.sepaAnfrage || '').trim(), vorlage: v ? { skontoTage: v.skontoTage, skontoProzent: Number(v.skontoProzent), rechenprobe: v.rechenprobe === true, datumVor: String(v.datumVor || '').trim() || null, datumZeile: String(v.datumZeile || '').trim() || null, frachtImGesamt: v.frachtImGesamt === true, bedingungen: String(v.bedingungen || '').replace(/\s+/g, ' ').trim() || null } : null };
+    lieferanten[schluessel] = { name: String(l.name || schluessel).trim(), iban: iban(l.iban), zweck: String(l.verwendungszweck || '').trim(), lastschrift, anders, sepaAnfrage: String(l.sepaAnfrage || '').trim(), vorlage: v ? { skontoTage: v.skontoTage, skontoProzent: Number(v.skontoProzent), rechenprobe: v.rechenprobe === true, datumVor: String(v.datumVor || '').trim() || null, datumZeile: String(v.datumZeile || '').trim() || null, frachtImGesamt: v.frachtImGesamt === true, bedingungen: String(v.bedingungen || '').replace(/\s+/g, ' ').trim() || null } : null };
   }
   // Optional: an wen Pruefliste und Datei nach dem Lauf gehen (Benutzer 20.11.2026: Laden-Postfach).
   const mailAn = k.mailAn === undefined ? null : String(k.mailAn).trim().toLowerCase();
@@ -447,6 +453,7 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchung
     const lieferant = konfig.lieferanten[b.schluessel];
     const basis = { schluessel: b.schluessel, lieferant: lieferant.name, beleg: b.datei, nummer: null, datum: null, brutto: null, skonto: null, nettoFaellig: null, zahlbetrag: null };
     if (lieferant.lastschrift) return { ...basis, status: 'lastschrift', grund: 'Lieferant zieht per Lastschrift ein' };
+    if (lieferant.anders) return { ...basis, status: 'anders', grund: lieferant.anders };
     if (!b.xml && !b.pdf) return { ...basis, status: 'unklar', grund: 'keine XML-Rechnung im Archiv' };
     const r = b.xml ? rechnungPruefen(b.xml, lieferant, b.pdfText) : pdfRechnungPruefen(b.pdf, lieferant);
     return { ...basis, nummer: r.nummer || b.nummer || b.pdf?.nummer || null, datum: r.datum, brutto: r.brutto, skonto: r.skonto, nettoFaellig: r.nettoFaellig, pdf: Boolean(r.pdf), anhang: Boolean(r.anhang), status: r.status, grund: r.grund || '' };
@@ -558,7 +565,7 @@ export function lastschriftFazit({ buchungen, konfig, heute, tage = 90 }) {
   const gruppen = new Map();
   for (const b of buchungen || []) {
     if (b.art !== 'ueberweisung' || !(b.betrag < 0) || b.datum < ab || !String(b.name || '').trim() || nurZeichen(b.name) === eigen) continue;
-    const l = Object.entries(konfig.lieferanten).find(([k, x]) => !x.lastschrift && namePasst(b.name, { anbieter: x.name, anbieterSchluessel: k }))?.[1];
+    const l = Object.entries(konfig.lieferanten).find(([k, x]) => !x.lastschrift && !x.anders && namePasst(b.name, { anbieter: x.name, anbieterSchluessel: k }))?.[1];
     // Ohne Eintrag: Name ohne Umlaute und Satzzeichen („Timzo … Teppichböden“ = „… Teppichboeden“).
     const k = l ? `L:${l.name}` : nurZeichen(String(b.name).replace(/[äöüÄÖÜß]/g, c => UMLAUT[c]));
     const g = gruppen.get(k) || { name: l?.name || String(b.name).trim(), anzahl: 0, cent: 0, letzte: '', stand: l?.sepaAnfrage || '' };
@@ -669,8 +676,8 @@ export function mailInhalt(prueflisteText, { lauf, datei, zahlungen, summe }) {
   return { betreff, text: text.join('\n') };
 }
 
-const STATUS_TEXT = { zahlen: 'IN DATEI', spaeter: 'später', bezahlt: 'bezahlt', vorgemerkt: 'schon in Datei', gutschrift: 'Gutschrift', lastschrift: 'Lastschrift', unklar: 'UNKLAR', erledigt: 'erledigt' };
-const REIHENFOLGE = ['zahlen', 'unklar', 'gutschrift', 'lastschrift', 'spaeter', 'vorgemerkt', 'bezahlt', 'erledigt'];
+const STATUS_TEXT = { zahlen: 'IN DATEI', spaeter: 'später', bezahlt: 'bezahlt', vorgemerkt: 'schon in Datei', gutschrift: 'Gutschrift', lastschrift: 'Lastschrift', anders: 'anders bezahlt', unklar: 'UNKLAR', erledigt: 'erledigt' };
+const REIHENFOLGE = ['zahlen', 'unklar', 'gutschrift', 'lastschrift', 'anders', 'spaeter', 'vorgemerkt', 'bezahlt', 'erledigt'];
 
 /** Pruefliste fuer den Inhaber (Semikolon, Excel-tauglich). */
 export function pruefliste({ auswahl, abgleich, datei, andere, vorStart = 0, pdfAb = '', summeCent, fazit = [] }) {

@@ -290,6 +290,8 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
         b = treffer[0]
         if any(l.get("zahlart") == "lastschrift" for k, l in lieferanten.items() if k == b["schluessel"]):
             fehler.append(f"{wer}: Lieferant zieht per Lastschrift ein")
+        if any(l.get("zahlart") in ("karte", "paypal", "keine") for k, l in lieferanten.items() if k == b["schluessel"]):
+            fehler.append(f"{wer}: Lieferant wird anders bezahlt (Karte, PayPal oder keine Zahlung)")
         if b["art"] == "gutschrift":
             fehler.append(f"{wer}: Beleg ist eine Gutschrift")
         text = glaetten(b["text"]())
