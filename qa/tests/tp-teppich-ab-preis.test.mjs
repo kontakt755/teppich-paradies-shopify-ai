@@ -347,13 +347,19 @@ test('Karte, Kante im m2-Preis: Beispielpreis 80 x 150 cm wie alle Karten', asyn
   assert.doesNotMatch(html, /Lieferzeit/, 'Lieferzeit nur im Kopf');
 });
 
-test('Karte, Mindestseite ueber 80 cm: kein Beispielpreis 80 x 150, Rueckfall auf den Preis je m2', async () => {
+test('Karte, Mindestseite ueber 80 cm: Beispielmass auf die Mindestseite angehoben', async () => {
   const p = mitKanteInklusive(produkt({ einheitCent: 129, mindest: null }), true);
   p.metafields.service.min_seite_cm = { value: 100 };
   const html = await render(p);
-  assert.equal(abCent(html), null);
-  assert.equal(m2Cent(html), 12900, 'bisheriger m2-Pfad mit Kante rundum');
-  assert.match(html, /inkl\. Kettelung rundum</);
+  assert.equal(m2Cent(html), null);
+  assert.equal(abCent(html), 150 * 129);
+  assert.match(html, /z\.&nbsp;B\. 100&nbsp;×&nbsp;150&nbsp;cm/);
+});
+
+test('Karte, Mindestseite ueber 80 cm, Ketteln je lfm: Kante zum angehobenen Mass', async () => {
+  const p = produkt({ einheitCent: 92, mindest: null });
+  p.metafields.service.min_seite_cm = { value: 100 };
+  assert.equal(abCent(await render(p)), 150 * 92 + 500 * 19);
 });
 
 test('Karte, Farben verschieden teuer: "ab" vor dem Beispielpreis der guenstigsten Farbe', async () => {
@@ -491,11 +497,11 @@ test('Zentrale Aktion mit kostenpflichtigem Rollenzuschnitt: eine Einheit wenige
   assert.match(h, new RegExp(`data-tp-ab-alt-cent="${voll}"`));
 });
 
-test('Karte, Mindestseite ueber 80 cm mit Aktion: Rueckfall behaelt Aktionspreis je m2 und Streichpreis', async () => {
+test('Karte, Mindestseite ueber 80 cm mit Aktion: Beispielpreis mit Streichpreis', async () => {
   const p = mitKanteInklusive(mitAktion(rabattiert(), { start: { value: heuteIso } }), true);
   p.metafields.service.min_seite_cm = { value: 100 };
   const html = await render(p);
-  assert.equal(abCent(html), null);
-  assert.equal(m2Cent(html), 7800);
-  assert.match(html, /<s class="tp-ab-preis__alt">.*92&nbsp;€\/m²<\/s>/);
+  assert.equal(m2Cent(html), null);
+  assert.ok(abCent(html) > 0);
+  assert.ok(altCent(html) > abCent(html));
 });
