@@ -326,12 +326,30 @@ const dateiNummerImZweck = (x, b) => !gelesen(b) && nummernAusDateiname(b.origin
  * - 'nummer-ohne-betrag': Beleg ohne lesbaren Betrag, Nummer aus dem Dateinamen und Name passen.
  * - 'betrag-und-name', 'nur-betrag' (genau ein Beleg mit diesem Betrag, nur ein Hinweis).
  */
-export function zuordnen(buchungen, belege) {
+/** PayPal-Lastschrift: „Ihr Einkauf bei IONOS SE“ nennt den Haendler, dessen Rechnung dazugehoert. */
+export function haendlerImZweck(x) {
+  if (!/paypal/i.test(String(x?.name || ''))) return null;
+  const m = String(x?.zweck || '').match(/Ihr Einkauf bei\s+(.+?)\s*(?:$|,|;|\s{2})/i);
+  return m ? m[1].trim() : null;
+}
+
+export function zuordnen(buchungen, belege, { feste = [] } = {}) {
   const frei = belege.filter(b => b.rolle === 'rechnung' && !b.dublette);
   const mitUnklaren = [...frei, ...belege.filter(b => b.rolle === 'unklar' && !b.dublette)];
   const vergeben = new Set();
   const nimm = (b, guete) => { vergeben.add(b); return { datei: b.datei, anbieter: b.anbieter, tag: b.tag, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, guete }; };
   const raus = buchungen.map(x => ({ ...x, beleg: null }));
+  // Feste Zuordnungen von Hand (z. B. eine Google-Rechnung, abgebucht in zwei Teilen): ein Beleg darf
+  // hier mehrere Buchungen decken. Treffer nur bei gleichem Tag, gleichem Betrag und Namensteil.
+  for (const f of feste) {
+    const beleg = belege.find(b => b.datei === f.datei);
+    if (!beleg) continue;
+    for (const x of raus) {
+      if (x.beleg || x.betrag >= 0 || x.datum !== f.datum || Math.round(Math.abs(x.betrag) * 100) !== Math.round(Math.abs(Number(f.betrag)) * 100)) continue;
+      if (f.name && !klein(x.name).includes(klein(f.name))) continue;
+      x.beleg = nimm(beleg, 'fest');
+    }
+  }
   const schwacheNummer = (x, b) => nummerImZweck(x, b) || dateiNummerImZweck(x, b);
   const stufen = [
     ['nummer', frei, nummerImZweck],
@@ -339,6 +357,7 @@ export function zuordnen(buchungen, belege) {
     ['nummer-skonto', mitUnklaren, (x, b) => mitSkonto(x, b) && schwacheNummer(x, b)],
     ['nummer-ohne-betrag', frei, (x, b) => !hatBetrag(b) && dateiNummerImZweck(x, b) && namePasst(x.name, b)],
     ['betrag-und-name', frei, (x, b) => betragGleich(x, b) && namePasst(x.name, b)],
+    ['betrag-und-haendler', frei, (x, b) => betragGleich(x, b) && Boolean(haendlerImZweck(x)) && namePasst(haendlerImZweck(x), b)],
   ];
   for (const [guete, aus, passt] of stufen) {
     for (const x of raus) {
