@@ -1,24 +1,16 @@
 {
   "format": "tp-tnm-endpreis-v1",
   "ok": true,
-  "erstellt": "2026-12-10T19:55:17.305Z",
+  "erstellt": "2026-12-11T10:36:10.408Z",
   "theme": "live",
   "produkte": 542,
-  "varianten": 4999,
-  "zeilen": 4999,
-  "ohneRechteck": [
-    {
-      "handle": "jab-anstoetz-icons-aurora-sphere-teppich-nach-mass",
-      "varianten": 13
-    },
-    {
-      "handle": "jab-anstoetz-icons-multiple-rainbow-teppich-nach-mass",
-      "varianten": 4
-    }
-  ],
+  "varianten": 5016,
+  "zeilen": 5016,
+  "ohneRechteck": [],
   "groessen": {
     "80 x 150 cm": 2844,
     "120 x 170 cm": 249,
+    "rund Ø 100 cm": 17,
     "160 x 230 cm": 1906
   },
   "ausgelassen": [],
@@ -140,7 +132,7 @@
     },
     {
       "id": "gid://shopify/Product/16074916462926",
-      "updatedAt": "2026-12-09T10:10:03Z",
+      "updatedAt": "2026-12-11T03:12:27Z",
       "variantIds": [
         "60835614425422",
         "60835614458190",
@@ -168,7 +160,7 @@
     },
     {
       "id": "gid://shopify/Product/16074920558926",
-      "updatedAt": "2026-12-09T10:10:04Z",
+      "updatedAt": "2026-12-11T03:10:40Z",
       "variantIds": [
         "60835634741582",
         "60835634774350",
@@ -2118,7 +2110,7 @@
     },
     {
       "id": "gid://shopify/Product/16136016167246",
-      "updatedAt": "2026-12-03T11:34:50Z",
+      "updatedAt": "2026-12-11T03:09:15Z",
       "variantIds": [
         "61154736701774",
         "61154736734542",
@@ -2150,7 +2142,7 @@
     },
     {
       "id": "gid://shopify/Product/16136016396622",
-      "updatedAt": "2026-12-09T18:40:06Z",
+      "updatedAt": "2026-12-11T03:09:46Z",
       "variantIds": [
         "61154737914190",
         "61154737946958",
@@ -2178,7 +2170,7 @@
     },
     {
       "id": "gid://shopify/Product/16136016691534",
-      "updatedAt": "2026-12-03T11:34:51Z",
+      "updatedAt": "2026-12-11T03:11:16Z",
       "variantIds": [
         "61154739224910",
         "61154739257678",
@@ -2222,7 +2214,7 @@
     },
     {
       "id": "gid://shopify/Product/16136017084750",
-      "updatedAt": "2026-12-09T18:40:06Z",
+      "updatedAt": "2026-12-11T03:10:14Z",
       "variantIds": [
         "61154741223758",
         "61154741256526",
@@ -2292,7 +2284,7 @@
     },
     {
       "id": "gid://shopify/Product/16136018133326",
-      "updatedAt": "2026-12-09T18:40:07Z",
+      "updatedAt": "2026-12-11T03:10:42Z",
       "variantIds": [
         "61154746401102",
         "61154746433870",
@@ -2367,7 +2359,7 @@
     },
     {
       "id": "gid://shopify/Product/16136019018062",
-      "updatedAt": "2026-12-03T11:35:46Z",
+      "updatedAt": "2026-12-11T03:10:26Z",
       "variantIds": [
         "61154750923086",
         "61154750955854",
@@ -2647,7 +2639,7 @@
     },
     {
       "id": "gid://shopify/Product/16136022491470",
-      "updatedAt": "2026-12-09T18:40:06Z",
+      "updatedAt": "2026-12-11T03:09:05Z",
       "variantIds": [
         "61154766881102",
         "61154766913870",
@@ -2671,7 +2663,7 @@
     },
     {
       "id": "gid://shopify/Product/16136022851918",
-      "updatedAt": "2026-12-09T18:40:07Z",
+      "updatedAt": "2026-12-11T03:10:34Z",
       "variantIds": [
         "61154767831374",
         "61154767864142",
@@ -2714,7 +2706,7 @@
     },
     {
       "id": "gid://shopify/Product/16136023507278",
-      "updatedAt": "2026-12-09T18:40:06Z",
+      "updatedAt": "2026-12-11T03:09:38Z",
       "variantIds": [
         "61154771894606",
         "61154771927374",
@@ -3170,7 +3162,7 @@
     },
     {
       "id": "gid://shopify/Product/16136027275598",
-      "updatedAt": "2026-12-10T13:04:55Z",
+      "updatedAt": "2026-12-11T09:41:02Z",
       "variantIds": [
         "61154798502222",
         "61154798534990",
@@ -7617,7 +7609,7 @@
     },
     {
       "id": "gid://shopify/Product/16328223064398",
-      "updatedAt": "2026-12-10T13:07:49Z",
+      "updatedAt": "2026-12-11T03:10:36Z",
       "variantIds": [
         "61980361195854",
         "61980361228622",
@@ -7737,6 +7729,25 @@
       "updatedAt": "2026-12-09T11:58:52Z",
       "variantIds": [
         "62008440848718"
+      ]
+    },
+    {
+      "id": "gid://shopify/Product/16337423696206",
+      "updatedAt": "2026-12-09T23:25:26Z",
+      "variantIds": [
+        "62008442421582",
+        "62008442454350",
+        "62008442487118",
+        "62008442519886",
+        "62008442552654",
+        "62008442585422",
+        "62008442618190",
+        "62008442650958",
+        "62008442683726",
+        "62008442716494",
+        "62008442749262",
+        "62008442782030",
+        "62008442814798"
       ]
     },
     {
@@ -8117,6 +8128,16 @@
       ]
     },
     {
+      "id": "gid://shopify/Product/16337464262990",
+      "updatedAt": "2026-12-09T23:47:07Z",
+      "variantIds": [
+        "62008526864718",
+        "62008526897486",
+        "62008526930254",
+        "62008526963022"
+      ]
+    },
+    {
       "id": "gid://shopify/Product/16337465508174",
       "updatedAt": "2026-12-09T11:59:27Z",
       "variantIds": [
@@ -8265,7 +8286,7 @@
   ],
   "kanalFreigabe": false,
   "hinweis": "Das Manifest veroeffentlicht keine Produkte. Freigabe erst nach verarbeiteter Endpreisquelle.",
-  "katalogHash": "08ac6ec669bda37dc4f923e3a5ea188160d17efd5a6cf2665a332ef1cc29f760",
+  "katalogHash": "e133fa020fb923edcf88e606270b31402fb00105a548e3b998827fcc8a56e060",
   "entnahmen": [],
   "vorherGoogle": 4999,
   "vorherMeta": 4999
