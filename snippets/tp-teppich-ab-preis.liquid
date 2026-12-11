@@ -107,18 +107,22 @@
     endif
     # Ohne belegte Grenzen faellt der Konfigurator ganz aus - dann auch kein ab-Preis.
     # Breite aus derselben Quelle wie Karte und Konfigurator.
+    # Kleinste Seite wie im Konfigurator (min_seite_cm, Standard 50): liegt sie ueber dem
+    # Einstiegsmass, wird das Beispielmass auf sie angehoben (Mindestseite 100 cm:
+    # "z. B. 100 x 150 cm") - 80 x 150 waere dort nicht bestellbar (Codex-Review PR 2971).
+    assign tp_ab_min = product.metafields.service.min_seite_cm.value | default: 50 | times: 1 | at_least: 10
+    if tp_ab_min > tp_ab_breite_cm
+      assign tp_ab_breite_cm = tp_ab_min
+    endif
+    if tp_ab_min > tp_ab_laenge_cm
+      assign tp_ab_laenge_cm = tp_ab_min
+    endif
     capture tp_ab_max_b
       render 'tp-teppich-max-breite', product: product
     endcapture
     assign tp_ab_max_b = tp_ab_max_b | strip | times: 1
     assign tp_ab_max_l = product.metafields.service.max_laenge_cm.value | times: 1
     if tp_ab_max_b < tp_ab_breite_cm or tp_ab_max_l < tp_ab_laenge_cm
-      assign tp_ab_belegt = false
-    endif
-    # Kleinste Seite wie im Konfigurator (min_seite_cm, Standard 50): passt das
-    # Einstiegsmass nicht, gibt es keinen ab-Preis (Codex-Review PR 2971).
-    assign tp_ab_min = product.metafields.service.min_seite_cm.value | default: 50 | times: 1 | at_least: 10
-    if tp_ab_min > tp_ab_breite_cm
       assign tp_ab_belegt = false
     endif
     assign tp_ab_kante_einheiten = tp_ab_breite_cm | plus: tp_ab_laenge_cm | times: 2
