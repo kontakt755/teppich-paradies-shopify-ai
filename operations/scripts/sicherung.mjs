@@ -81,6 +81,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // WhatsApp-Nummer auf dem Begleitblatt (domains/shopify/muster-begleitblatt): nur hier, nie im Repository.
   'muster-begleitblatt/einstellungen.json',
   'bestellmarken.json',
+  // "Angefragt - noch nicht bestellen" je Bestellung (operations/lib/bestell-warten.mjs).
+  'bestell-warten.json',
   // "Lieferzeit angefragt" an Waren-Bestellungen (operations/lib/lieferzeitanfragen.mjs).
   'lieferzeitanfragen.json',
   // Musterlager: welche Muster wir selbst da haben (operations/lib/musterlager.mjs).

@@ -58,6 +58,7 @@ import { viewZuschnitt, zuschnittOffen } from './ansichten/zuschnitt.mjs';
 import { bindEvents } from './ereignisse.mjs';
 import { pruefeAntworten } from './bausteine/fehler-melden.mjs';
 import { starteDatenstand, zeichneDatenstand } from './bausteine/datenstand.mjs';
+import { zeichneBestellWarten, bestellWartenKlick } from './bausteine/bestell-warten.mjs';
 import { starteDienstversion } from './bausteine/dienstversion.mjs';
 import { starteNachOben } from './bausteine/nach-oben.mjs';
 import { kundenMenueZahl } from './lib/serviceanfragen.mjs';
@@ -67,7 +68,8 @@ const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden,pro
 
 async function init() {
   registriereAnsichten(VIEWS);
-  registriereNachZeichnen(zeichneDatenstand);
+  registriereNachZeichnen(() => { zeichneDatenstand(); zeichneBestellWarten(); });
+  document.addEventListener('click', bestellWartenKlick);
   // Zaehler in der Navigation: nur, was ohnehin geladen ist - kein eigener Abruf dafuer.
   // Kunden: sofort faellige Faelle plus alle noch offenen Service-Anfragen - leer, bis beide geladen sind.
   registriereNavZaehler({ freigaben: werkbankFragenOffen, zuschnitt: zuschnittOffen, bestellungen: () => bestellungenOffen({ art: 'ware' }),packen: musterPackenOffen, fragen: musterAnrufeOffen, kunden: () => kundenMenueZahl(faelleFuerMenue(), kunden.serviceanfragen) });

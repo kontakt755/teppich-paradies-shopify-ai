@@ -238,7 +238,7 @@ const GRUND_WV = Object.freeze({
 function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig, postfach = null }) {
   const statusAlle = k.statusAlle || {};
   const gruppen = (k.modell.gruppen || [])
-    .map(g => ({ ...g, positionen: (g.positionen || []).filter(p => String(p.orderId) === String(a.id) && p.restposten !== true && !p.istMuster && !p.eigenleistung) }))
+    .map(g => ({ ...g, positionen: (g.positionen || []).filter(p => String(p.orderId) === String(a.id) && p.restposten !== true && !p.istMuster && !p.eigenleistung && !p.wartetAufAntwort) }))
     .filter(g => g.positionen.length);
   if (!gruppen.length) return [];
   const eingeschraenkt = { ...k.modell, auftraege: [a], testauftraege: [], gruppen, musterGruppen: [] };
