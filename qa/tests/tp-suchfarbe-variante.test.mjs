@@ -114,6 +114,7 @@ test('Farbgruppen: bestehende Grau-Gruppe und Beige nur fuer den aktiven Filter'
   assert.deepEqual(daten.split('\n').map((z) => z.trim()).filter(Boolean), [
     'grau: grau, silber, stein*, anthrazit, greige, taupe',
     'beige-filter: beige, sand, creme, natur, ecru, elfenbein, champagner, greige, taupe, leinen',
+    'blau: blau#',
   ]);
 });
 
@@ -220,6 +221,21 @@ test('Neue Beige-Filtergruppe erweitert keine unfiltrierte Suche und laesst Grau
   assert.equal(await wahl(p, suche('naturstein optik')), null);
   assert.equal((await wahl(p, suche('taupe teppichboden'))).option1, 'Taupe');
   assert.equal((await wahl(p, farbfilter(['Grau']))).option1, 'Greige');
+});
+
+// Auftrag 2026-12-11: "teppich blau" zeigte graue Farben, es gab keine Blau-Gruppe.
+test('Suche "teppich blau": blaue Farbe am Wortende, Blaugrau und Petrol nicht', async () => {
+  assert.equal((await wahl(blauware(), suche('teppich blau'))).title, 'Taubenblau (081) / 400cm');
+  const p = produkt([variante('Blaugrau (90)', '400cm'), variante('Anthrazit', '400cm'), variante('Jeansblau Hell (3H93)', '400cm')]);
+  for (const begriff of ['teppich blau', 'Blau', 'blauer teppich', 'teppich-blau']) {
+    assert.equal((await wahl(p, suche(begriff))).option1, 'Jeansblau Hell (3H93)', begriff);
+  }
+  assert.equal((await wahl(produkt([variante('Blau Tief', '400cm')]), suche('teppich blau'))).option1, 'Blau Tief');
+  assert.equal(await wahl(produkt([variante('Blaugrau (90)', '400cm'), variante('Petrol', '400cm')]), suche('teppich blau')), null);
+});
+
+test('Suche "blaugrau" bleibt eine Grau-Suche', async () => {
+  assert.equal((await wahl(rollenware(), suche('blaugrau'))).title, 'Blaugrau (078) / 400 cm');
 });
 
 test('Farbfilter Blau: erste blaue Farbe mit eigenem Bild, Petrol zaehlt nicht', async () => {
