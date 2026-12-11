@@ -367,7 +367,7 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt
     ? `Sammelüberweisung: Kontoauszug fehlt – ${auszugBitte}`
-    : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Antworte „freigeben“ oder Control Center → Freigaben.`;
+    : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Antworte „freigeben“ oder Control Center → Freigaben. [Z-${neu.id.slice(-8)}]`;
   return { schritt: neu.stand, id: neu.id, zahlungen: neu.zahlungen, summe: neu.summe, telegram: await telegram(privat, text, telegramSenden) };
 }
 

@@ -324,6 +324,8 @@ test('Codex #2979: alte Nachricht, Antwort auf alte Ankündigung, Weiterleitung 
   // Antwort auf eine Ankuendigung mit anderen Zahlen
   assert.equal(zahlungFreigeben(privat, { von: 't', bezug: 'Sammelüberweisung wartet auf Freigabe: 5 Zahlungen, 1.000,00 €, 0 von Hand.', anstossen: nix }).ok, false);
   assert.equal(liesEntwurf(privat).stand, 'wartet-freigabe');
+  // Gleiche Zahl und Summe, aber andere Kennung (andere Rechnungen): gilt nicht
+  assert.equal(zahlungFreigeben(privat, { von: 't', bezug: 'Sammelüberweisung wartet auf Freigabe: 2 Zahlungen, 363,29 €, 1 von Hand. Antworte „freigeben“. [Z-00000000]', anstossen: nix }).ok, false);
   // Weitergeleitetes „freigeben“ geht nicht den Freigabeweg
   const { auszugAbholen } = await import('../lib/auszug-telegram.mjs');
   const aufrufe = [];
@@ -335,7 +337,7 @@ test('Codex #2979: alte Nachricht, Antwort auf alte Ankündigung, Weiterleitung 
   assert.equal(r.zahlungFreigabe, undefined);
   assert.equal(aufrufe.length, 0);
   // Passende Antwort gilt; ein Dashboard-Eintrag nur mit Zustaendigkeit verdraengt sie nicht
-  assert.equal(zahlungFreigeben(privat, { von: 't', bezug: 'Sammelüberweisung wartet auf Freigabe: 2 Zahlungen, 363,29 €, 1 von Hand.', nachrichtAm: new Date(Date.parse(e.erstelltAm) + 1000), anstossen: nix }).ok, true);
+  assert.equal(zahlungFreigeben(privat, { von: 't', bezug: `Sammelüberweisung wartet auf Freigabe: 2 Zahlungen, 363,29 €, 1 von Hand. [Z-${e.id.slice(-8)}]`, nachrichtAm: new Date(Date.parse(e.erstelltAm) + 1000), anstossen: nix }).ok, true);
   const { freigabeNummer } = await import('../lib/freigabe-liste.mjs');
   fs.writeFileSync(path.join(privat, 'sekretaer', 'freigaben.json'), JSON.stringify({ [freigabeNummer('zahlung', e.id)]: { zustaendig: { wer: 'tobias', seit: FREITAG_10.toISOString() } } }));
   const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, mailen: async () => 'gesendet', druck: () => 'd.pdf', telegramSenden: ohneTelegram });
