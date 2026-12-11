@@ -285,6 +285,12 @@
   endif
   if kopf and tp_ab_m2_kante
     assign tp_ab_m2_kopf = true
+  elsif tp_ab_m2_kante and tp_ab_belegt == false
+    # Karte ohne belegbares Beispielmass (z. B. Mindestseite ueber 80 cm): bisheriger
+    # Preis je m2 samt Aktionspreis statt des nackten Rueckfalls (Codex-Review PR 2971).
+    if variant == blank or karte
+      assign tp_ab_m2_kopf = true
+    endif
   endif
   if kopf or variant == blank or karte
     if tp_ab_einheit_cent > 0 and product.metafields.custom.preis_pro_001_qm.value == true and tp_ab_raummass

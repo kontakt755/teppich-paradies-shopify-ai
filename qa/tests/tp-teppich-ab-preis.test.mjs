@@ -352,7 +352,8 @@ test('Karte, Mindestseite ueber 80 cm: kein Beispielpreis 80 x 150, Rueckfall au
   p.metafields.service.min_seite_cm = { value: 100 };
   const html = await render(p);
   assert.equal(abCent(html), null);
-  assert.match(html, /\/m²/);
+  assert.equal(m2Cent(html), 12900, 'bisheriger m2-Pfad mit Kante rundum');
+  assert.match(html, /inkl\. Kettelung rundum</);
 });
 
 test('Karte, Farben verschieden teuer: "ab" vor dem Beispielpreis der guenstigsten Farbe', async () => {
@@ -488,4 +489,13 @@ test('Zentrale Aktion mit kostenpflichtigem Rollenzuschnitt: eine Einheit wenige
   const voll = 120 * 57 + 460 * 19;
   assert.match(h, new RegExp(`data-tp-ab-cent="${voll - 119 * 10}"`));
   assert.match(h, new RegExp(`data-tp-ab-alt-cent="${voll}"`));
+});
+
+test('Karte, Mindestseite ueber 80 cm mit Aktion: Rueckfall behaelt Aktionspreis je m2 und Streichpreis', async () => {
+  const p = mitKanteInklusive(mitAktion(rabattiert(), { start: { value: heuteIso } }), true);
+  p.metafields.service.min_seite_cm = { value: 100 };
+  const html = await render(p);
+  assert.equal(abCent(html), null);
+  assert.equal(m2Cent(html), 7800);
+  assert.match(html, /<s class="tp-ab-preis__alt">.*92&nbsp;€\/m²<\/s>/);
 });
