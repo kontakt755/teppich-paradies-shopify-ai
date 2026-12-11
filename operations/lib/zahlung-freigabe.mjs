@@ -184,12 +184,17 @@ export function dienstAnstossen() {
  * Antworttext nennt nur Zahlen (Telegram-Regel). Schreibt nie freigaben.json und nie den Entwurf.
  * @returns {{ok: boolean, text: string, id?: string, neu?: boolean}}
  */
-export function zahlungFreigeben(privat, { von = 'unbekannt', herkunft = null, id = null, jetzt = new Date(), anstossen = dienstAnstossen } = {}) {
+export function zahlungFreigeben(privat, { von = 'unbekannt', herkunft = null, id = null, jetzt = new Date(), anstossen = dienstAnstossen, nachrichtAm = null, bezug = null } = {}) {
   const e = liesEntwurf(privat);
   if (!e || ['versendet', 'verworfen', 'mail-fehlt'].includes(e.stand)) return { ok: false, text: 'Keine Sammelüberweisung wartet auf Freigabe.' };
   if (e.stand === 'auszug-fehlt') return { ok: false, text: `Noch nicht freigebbar: Kontoauszug fehlt (letzte Buchung ${e.auszugBis || 'unbekannt'}). Bitte Commerzbank-Umsätze als CSV senden.` };
   if (e.stand !== 'wartet-freigabe' || !(e.zahlungen > 0)) return { ok: false, text: 'Keine Sammelüberweisung wartet auf Freigabe.' };
-  if (id && id !== e.id) return { ok: false, text: 'Der Entwurf hat sich inzwischen geändert – bitte den aktuellen ansehen und erneut freigeben.' };
+  const geaendert = { ok: false, text: 'Der Entwurf hat sich inzwischen geändert – bitte den aktuellen ansehen und erneut freigeben.' };
+  if (id && id !== e.id) return geaendert;
+  // Telegram (Codex #2979): eine Nachricht von vor dem Entwurf oder die Antwort auf eine alte Ankuendigung gilt nicht.
+  if (nachrichtAm && Date.parse(e.erstelltAm) > nachrichtAm.getTime()) return geaendert;
+  const alt = String(bezug || '').match(/wartet auf Freigabe: (\d+) Zahlungen, ([\d.,]+ €)/);
+  if (alt && (Number(alt[1]) !== e.zahlungen || alt[2] !== euro(e.summe))) return geaendert;
   const zahlen = `${e.zahlungen} Zahlungen, ${euro(e.summe)}`;
   const datei = wortFreigabePfad(privat, e.id);
   let neu = true;

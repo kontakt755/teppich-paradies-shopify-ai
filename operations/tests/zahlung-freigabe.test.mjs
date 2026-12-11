@@ -312,3 +312,32 @@ test('Telegram: „freigeben“ gibt den wartenden Entwurf frei; ohne Entwurf ge
   assert.match(f2.gesendet.at(-1).text, /Sammelüberweisung freigegeben: 2 Zahlungen, 363,29 €/);
   assert.ok(fs.existsSync(path.join(privat, 'zahlungen', `freigabe-${liesEntwurf(privat).id}.json`)));
 });
+
+test('Codex #2979: alte Nachricht, Antwort auf alte Ankündigung, Weiterleitung und blosse Zuständigkeit', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf();
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
+  const e = liesEntwurf(privat);
+  const nix = () => {};
+  // Nachricht vor dem Entwurf geschrieben
+  assert.equal(zahlungFreigeben(privat, { von: 't', nachrichtAm: new Date(Date.parse(e.erstelltAm) - 60_000), anstossen: nix }).ok, false);
+  // Antwort auf eine Ankuendigung mit anderen Zahlen
+  assert.equal(zahlungFreigeben(privat, { von: 't', bezug: 'Sammelüberweisung wartet auf Freigabe: 5 Zahlungen, 1.000,00 €, 0 von Hand.', anstossen: nix }).ok, false);
+  assert.equal(liesEntwurf(privat).stand, 'wartet-freigabe');
+  // Weitergeleitetes „freigeben“ geht nicht den Freigabeweg
+  const { auszugAbholen } = await import('../lib/auszug-telegram.mjs');
+  const aufrufe = [];
+  const holen = async (url, opt = {}) => {
+    if (url.endsWith('/getUpdates')) { const { offset } = JSON.parse(opt.body); return { ok: true, status: 200, json: async () => ({ ok: true, result: [{ update_id: 9, message: { message_id: 90, chat: { id: 4242 }, text: 'freigeben', forward_date: 1765450000 } }].filter(u => u.update_id >= offset) }) }; }
+    return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
+  };
+  const r = await auszugAbholen({ privat, iban: 'DE00', holen, senden: async () => {}, telegram: { ok: true, token: '1:t', chatId: '4242' }, jetzt: () => FREITAG_10, bestell: null, auskunft: () => null, nebentakte: false, freigeben: (...a) => { aufrufe.push(a); return { ok: true, text: '' }; } });
+  assert.equal(r.zahlungFreigabe, undefined);
+  assert.equal(aufrufe.length, 0);
+  // Passende Antwort gilt; ein Dashboard-Eintrag nur mit Zustaendigkeit verdraengt sie nicht
+  assert.equal(zahlungFreigeben(privat, { von: 't', bezug: 'Sammelüberweisung wartet auf Freigabe: 2 Zahlungen, 363,29 €, 1 von Hand.', nachrichtAm: new Date(Date.parse(e.erstelltAm) + 1000), anstossen: nix }).ok, true);
+  const { freigabeNummer } = await import('../lib/freigabe-liste.mjs');
+  fs.writeFileSync(path.join(privat, 'sekretaer', 'freigaben.json'), JSON.stringify({ [freigabeNummer('zahlung', e.id)]: { zustaendig: { wer: 'tobias', seit: FREITAG_10.toISOString() } } }));
+  const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, mailen: async () => 'gesendet', druck: () => 'd.pdf', telegramSenden: ohneTelegram });
+  assert.equal(r2.schritt, 'versendet');
+});

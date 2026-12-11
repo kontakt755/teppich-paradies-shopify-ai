@@ -418,13 +418,15 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const wartenBefehl = erkenneWartenBefehl(text);
         // „freigeben“ / „Sammelüberweisung freigeben“ (Benutzer 11.12.2026): wie der Haken im Control Center. Ein blosses
         // „freigeben“ nur, wenn gerade eine Sammelueberweisung wartet - sonst geht der Text den normalen Weg.
-        const zahlungWort = kurz ? null : erkenneZahlungFreigabe(text);
+        // Weitergeleitet ist nie das Wort des Inhabers (Codex #2979).
+        const weitergeleitet = Boolean(m.forward_origin || m.forward_from || m.forward_sender_name || m.forward_date);
+        const zahlungWort = kurz || weitergeleitet ? null : erkenneZahlungFreigabe(text);
         const zahlungWartet = () => { try { return liesEntwurf(privat)?.stand === 'wartet-freigabe'; } catch { return false; } };
         if (hinweisGesendet) {
           // schon beantwortet (Kurzantwort galt nicht)
         } else if (zahlungWort && (zahlungWort.ausdruecklich || zahlungWartet())) {
           let antwort;
-          try { antwort = freigeben(privat, { von: 'telegram', herkunft: `tg${m.message_id}`, jetzt: jetzt() }).text; } catch (e) { antwort = `Nicht freigegeben (${String(e?.message || e).slice(0, 100)}). Bitte im Control Center → Freigaben abhaken.`; }
+          try { antwort = freigeben(privat, { von: 'telegram', herkunft: `tg${m.message_id}`, jetzt: jetzt(), nachrichtAm: m.date ? new Date(m.date * 1000) : null, bezug: m.reply_to_message?.text || null }).text; } catch (e) { antwort = `Nicht freigegeben (${String(e?.message || e).slice(0, 100)}). Bitte im Control Center → Freigaben abhaken.`; }
           ergebnis.zahlungFreigabe = (ergebnis.zahlungFreigabe || 0) + 1;
           await antworte(gehoert + antwort);
         } else if (hilfeBefehl && !kurz) {

@@ -324,7 +324,9 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
 
   if (aktuell?.stand === 'wartet-freigabe') {
     // Haken im Control Center oder Freigabe per Wort (Telegram/KI, Benutzer 11.12.2026) fuer genau diesen Entwurf.
-    const haken = liesAbgehakt(privat)[freigabeNummer('zahlung', aktuell.id)] || (wortFreigabe(privat, aktuell.id) ? { status: 'erledigt' } : null);
+    // Nur ein echter Status zaehlt (ein Eintrag mit blosser Zustaendigkeit verdraengt die Wortfreigabe nicht, Codex #2979).
+    const eintrag = liesAbgehakt(privat)[freigabeNummer('zahlung', aktuell.id)];
+    const haken = ['erledigt', 'nicht-noetig'].includes(eintrag?.status) ? eintrag : (wortFreigabe(privat, aktuell.id) ? { status: 'erledigt' } : null);
     if (haken?.status === 'nicht-noetig') { schreibeEntwurf(privat, { ...aktuell, stand: 'verworfen', am: jetzt.toISOString() }); return { schritt: 'verworfen' }; }
     if (haken?.status === 'erledigt') {
       const ergebnis = lauf({ privat, schreiben: true, jetzt, downloads, nurWenn: aktuell.schluessel });
