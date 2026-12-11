@@ -235,6 +235,22 @@ test('Teppich nach Mass: Angebot je Farbe als Beispielgroesse mit Endpreis und M
   assert.equal(gruppe.url, 'https://www.teppich-paradies.net/products/rivena-teppich-nach-mass');
 });
 
+test('nur Rund (#2929): Angebot als Durchmesser, Link mit form=rund, Name mit Ø', async () => {
+  const p = kaufbar();
+  p.metafields.service.formen = { value: ['Rund'] };
+  p.metafields.service.min_seite_cm = { value: 100 };
+  const [gruppe] = knoten(await rendernMass(p));
+  const [sand] = gruppe.hasVariant;
+  // Ø 160 cm: Quadrat 256 Einheiten x 0,85 + Kreisumfang 503 cm x 0,19 = 217,60 + 95,57
+  assert.equal(sand.offers.price, 313.17);
+  assert.equal(sand.url, 'https://www.teppich-paradies.net/products/rivena-teppich-nach-mass?variant=1&breite=160&form=rund');
+  assert.equal(sand.offers.url, sand.url);
+  assert.equal(sand.name, 'Rivena Teppich nach Maß - Greige (026), Ø 160 cm');
+  const [grund] = sand.offers.priceSpecification;
+  assert.equal(grund.referenceQuantity.value, 2.56);
+  assert.equal(grund.referenceQuantity.unitCode, 'MTK');
+});
+
 test('Teppich nach Mass mit Aktion: StrikethroughPrice zum alten Variantenpreis', async () => {
   const [gruppe] = knoten(await rendernMass(kaufbar({ preisanker: true, alt: 149 })));
   const graphit = gruppe.hasVariant[1];

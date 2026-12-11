@@ -15,7 +15,9 @@
  * Farbe Titel, Preis und Link mit einer Beispielgroesse: "… Teppich nach Maß Sand,
  * 80 x 150 cm" zum Endpreis genau dieses Masses, Link mit ?variant=&breite=&laenge=
  * (der Konfigurator belegt die Felder vor und zeigt denselben Endpreis). Shopify-Preise
- * und Varianten bleiben unveraendert.
+ * und Varianten bleiben unveraendert. Produkte nur mit Rundform (#2929): Beispiel als
+ * Durchmesser ("…, Ø 160 cm", Link ?variant=&breite=160&form=rund), gerechnet mit
+ * Abrechnungsflaeche und Umfang der Form rund wie im Konfigurator.
  *
  * ─── Woher die Werte kommen ───────────────────────────────────────────
  * - Admin API (lokal CLI/MCP-Export, Tagesjob vorhandener GraphQLProxy/OAuth): alle aktiven Produkte der
@@ -207,30 +209,40 @@ export function seiteAuswerten(html) {
 
 const cent = (euro) => Math.round(Number(euro) * 100);
 
-/** Beispielangebote aus dem JSON-LD: Varianten-ID -> { w, l, cent, altCent, pfad }. */
+/**
+ * Beispielangebote aus dem JSON-LD: Varianten-ID -> { form, w, l, cent, altCent, pfad }.
+ * Rechteck: ?breite=&laenge= ohne form. Rund (#2929): ?breite=D&form=rund ohne laenge, l = D
+ * (umschliessendes Quadrat wie TPMass.boxCm). Andere Formen zaehlen nicht als Beispiel.
+ */
 export function beispielAngebote(gruppe) {
   const je = new Map();
   for (const v of gruppe?.hasVariant ?? []) {
     let url;
     try { url = new URL(v?.offers?.url ?? v?.url); } catch { continue; }
     const id = url.searchParams.get('variant');
+    const form = url.searchParams.get('form') ?? 'rechteck';
     const w = Number(url.searchParams.get('breite'));
-    const l = Number(url.searchParams.get('laenge'));
+    const lRoh = url.searchParams.get('laenge');
+    if (form !== 'rechteck' && form !== 'rund') continue;
+    if (form === 'rund' && lRoh !== null) continue;
+    const l = form === 'rund' ? w : Number(lRoh);
     if (!id || !(w > 0) || !(l > 0)) continue;
     const specs = [].concat(v.offers.priceSpecification ?? []);
     const streich = specs.find((s) => s?.priceType === 'https://schema.org/StrikethroughPrice');
     if (je.has(id)) throw new Error(`Doppelte Beispiel-Variante im JSON-LD: ${id}`);
-    je.set(id, { w, l, cent: cent(v.offers.price), altCent: streich ? cent(streich.price) : 0, currency: v.offers.priceCurrency, availability: v.offers.availability, pfad: `${url.pathname}${url.search}` });
+    je.set(id, { form, w, l, cent: cent(v.offers.price), altCent: streich ? cent(streich.price) : 0, currency: v.offers.priceCurrency, availability: v.offers.availability, pfad: `${url.pathname}${url.search}` });
   }
   return je;
 }
 
 /**
- * Endpreis wie im Konfigurator (assets/tp-einfass-konfigurator.js, rechnen()), Rechteck.
+ * Endpreis wie im Konfigurator (assets/tp-einfass-konfigurator.js, rechnen()), Form
+ * rechteck (Standard) oder rund (w = Durchmesser, #2929).
  * Liefert { summe, alt, einheiten, mindest, preis, fehler[] }.
  */
-export function konfiguratorPreis(ek, variantId, w, l) {
+export function konfiguratorPreis(ek, variantId, w, l, form = 'rechteck') {
   const fehler = [];
+  if (form !== 'rechteck' && form !== 'rund') return { fehler: [`Form ${form} wird nicht nachgerechnet`] };
   const t = (ek?.varianten ?? []).filter(Boolean).find((v) => String(v.id) === String(variantId));
   if (!t) return { fehler: ['Farbe im Konfigurator nicht angeboten'] };
   if (!(ek.max_breite_cm > 0) || !(ek.max_laenge_cm > 0)) fehler.push('Konfigurator ohne Massgrenzen');
@@ -246,13 +258,18 @@ export function konfiguratorPreis(ek, variantId, w, l) {
     if (ek.zuschnitt.failed || !varianten.length || rollen.length !== 1 || !(preis >= 0) ||
       varianten.some((v) => parseInt(v.price, 10) !== preis) || (preis > 0 && preis !== parseInt(t.price, 10))) {
       fehler.push('Rollenzuschnitt nicht kaufbar oder uneinheitlich bepreist');
-    } else if (!M.rollenZuschnitt('rechteck', w, l, rollen[0], varianten, ek.rollenrichtung || '')?.ausreichend) {
+    } else if (!M.rollenZuschnitt(form, w, l, rollen[0], varianten, ek.rollenrichtung || '')?.ausreichend) {
       fehler.push('Rollenrest reicht fuer die Beispielgroesse nicht');
     }
   }
-  const ersteForm = Array.isArray(ek.formen) ? ek.formen.find(Boolean) : null;
-  if (ersteForm && ersteForm !== 'rechteck') fehler.push(`Konfigurator waehlt zuerst ${ersteForm}, nicht Rechteck`);
-  if (Array.isArray(ek.anfrage_formen) && ek.anfrage_formen.includes('rechteck')) fehler.push('Rechteck gibt es im Konfigurator nur auf Anfrage');
+  const ersteForm = (Array.isArray(ek.formen) ? ek.formen.find(Boolean) : null) ?? 'rechteck';
+  const wort = form === 'rund' ? 'Rund' : 'Rechteck';
+  if (ersteForm !== form) fehler.push(`Konfigurator waehlt zuerst ${ersteForm}, nicht ${wort}`);
+  if (Array.isArray(ek.anfrage_formen) && ek.anfrage_formen.includes(form)) fehler.push(`${wort} gibt es im Konfigurator nur auf Anfrage`);
+  // Formzuschlag: das Beispiel rechnet keinen (snippets/tp-mass-beispiel nimmt Rund nur ohne
+  // service.formzuschlag) - eine Regel fuer die Form laesst die Zeile aus, nie ohne Zuschlag.
+  const zuschlag = M.zuschlagRegel(ek.formzuschlag ?? null, form);
+  if (!zuschlag.ok || zuschlag.regel) fehler.push('Formzuschlag nicht im Beispielpreis');
   const minCm = Number(ek.min_seite_cm) > 0 ? Math.round(Number(ek.min_seite_cm)) : 50;
   if (typeof t.available !== 'boolean') fehler.push('Verfuegbarkeit fehlt im Konfigurator');
   const preis = parseInt(t.price, 10);
@@ -260,12 +277,12 @@ export function konfiguratorPreis(ek, variantId, w, l) {
   const maxW = Number(t.max_breite_cm) > 0 ? Number(t.max_breite_cm) : ek.max_breite_cm;
   const kgProQm = Number(ek.kg_pro_qm) > 0 ? Number(ek.kg_pro_qm) : 0;
   const maxKg = Number(ek.max_gewicht_kg) > 0 ? Number(ek.max_gewicht_kg) : 0;
-  fehler.push(...M.pruefeMasse({ form: 'rechteck', w, l, maxW, maxL: ek.max_laenge_cm, minW: minCm, minL: minCm, maxKg, kgProQm, richtung: ek.rollenrichtung || '' }));
+  fehler.push(...M.pruefeMasse({ form, w, l, maxW, maxL: ek.max_laenge_cm, minW: minCm, minL: minCm, maxKg, kgProQm, richtung: ek.rollenrichtung || '' }));
 
   const mindestCent = parseInt(ek.mindestpreis_cent, 10) || 0;
-  const flaeche = M.abrechnungsflaecheM2('rechteck', w, l);
+  const flaeche = M.abrechnungsflaecheM2(form, w, l);
   const einheiten = M.mengeHundertstelM2(flaeche);
-  const kantenEinheiten = kettel ? M.kanteEinheiten(M.umfangM('rechteck', w, l)) : 0;
+  const kantenEinheiten = kettel ? M.kanteEinheiten(M.umfangM(form, w, l)) : 0;
   const kettelCent = kantenEinheiten * (kettel ? parseInt(kettel.price, 10) : 0);
   const pauschaleCent = pauschale ? parseInt(pauschale.price, 10) : 0;
   const rest = Math.max(0, mindestCent - kettelCent);
@@ -300,10 +317,13 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
   if (!produkt.onlineStoreUrl) { melde(null, 'nicht im Onlineshop veroeffentlicht'); return { zeilen, fehler }; }
   if (!seite?.gruppe) { melde(null, 'kein Product-JSON-LD auf der Seite'); return { zeilen, fehler }; }
   if (!seite?.ek) { melde(null, 'kein Konfigurator auf der Seite'); return { zeilen, fehler }; }
-  // Nur runde/ovale Formen (Premium-Teppiche mit Rundmotiv): kein Rechteck-Beispielpreis moeglich.
-  // Das Produkt gehoert dann bewusst nicht in den Feed und zaehlt nicht als Fehler (#2929).
+  // Ohne Rechteck (Premium-Teppiche mit Rundmotiv, #2929): Rund an erster Stelle bekommt ein
+  // rundes Beispiel (Ø, snippets/tp-mass-beispiel). Andere Formen (z. B. nur Oval) haben keinen
+  // Beispielpreis - das Produkt bleibt bewusst draussen und zaehlt nicht als Fehler.
   const formen = Array.isArray(seite.ek.formen) ? seite.ek.formen.filter(Boolean) : [];
-  if (formen.length && !formen.includes('rechteck')) return { zeilen, fehler, ohneRechteck: true };
+  const nurRund = formen.length > 0 && !formen.includes('rechteck') && formen[0] === 'rund';
+  if (formen.length && !formen.includes('rechteck') && !nurRund) return { zeilen, fehler, ohneRechteck: true };
+  const form = nurRund ? 'rund' : 'rechteck';
   const angebote = beispielAngebote(seite.gruppe);
   const farben = new Set(produkt.variants.map(farbeVon).filter(Boolean)).size;
 
@@ -312,9 +332,11 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
     const a = angebote.get(vid);
     if (!a) { melde(v, 'keine Beispielgroesse im JSON-LD (Theme ohne #1283 oder Farbe nicht bestellbar)'); continue; }
     if (a.currency !== 'EUR') { melde(v, 'JSON-LD-Waehrung fehlt oder ist nicht EUR'); continue; }
-    const k = konfiguratorPreis(seite.ek, vid, a.w, a.l);
+    if (a.form !== form) { melde(v, `Beispielform im JSON-LD ${a.form}, Konfigurator ${form}`); continue; }
+    const k = konfiguratorPreis(seite.ek, vid, a.w, a.l, form);
     if (k.fehler.length) { melde(v, `Konfigurator: ${k.fehler.join(' ')}`); continue; }
-    if (k.mindest) { melde(v, `Mindestpreis greift bei ${a.w} x ${a.l} cm`); continue; }
+    const groesse = form === 'rund' ? `Ø ${a.w} cm` : `${a.w} x ${a.l} cm`;
+    if (k.mindest) { melde(v, `Mindestpreis greift bei ${groesse}`); continue; }
     if (k.summe !== a.cent) { melde(v, `JSON-LD ${geld(a.cent)} != Konfigurator ${geld(k.summe)}`); continue; }
     if (k.alt !== a.altCent) { melde(v, `Streichpreis JSON-LD ${geld(a.altCent)} != Konfigurator ${geld(k.alt)}`); continue; }
     if (cent(v.price) !== k.preis) { melde(v, `Variantenpreis Admin ${v.price} != Seite ${(k.preis / 100).toFixed(2)} (Seiten-Cache?)`); continue; }
@@ -334,7 +356,9 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
     }
     const bild = v.image?.url ?? produkt.featuredMedia?.preview?.image?.url ?? produkt.bild;
     if (!bild || !/^https:\/\//.test(bild)) { melde(v, 'Meta-Vollkatalog: gueltiges Bild fehlt'); continue; }
-    const pfad = `/products/${produkt.handle}?variant=${vid}&breite=${a.w}&laenge=${a.l}`;
+    const pfad = form === 'rund'
+      ? `/products/${produkt.handle}?variant=${vid}&breite=${a.w}&form=rund`
+      : `/products/${produkt.handle}?variant=${vid}&breite=${a.w}&laenge=${a.l}`;
     if (a.pfad !== pfad) { melde(v, `Link im JSON-LD weicht ab: ${a.pfad}`); continue; }
     zeilen.push({
       googleId: `shopify_ZZ_${pid}_${vid}`,
@@ -342,15 +366,15 @@ export function zeilenFuerProdukt(produkt, seite, { shop = SHOP } = {}) {
       itemGroupId: pid,
       handle: produkt.handle,
       farbe: farbeVon(v),
-      groesse: `${a.w} x ${a.l} cm`,
-      title: `${feedTitel(produkt.title, v, farben)}, ${a.w} x ${a.l} cm`,
+      groesse,
+      title: `${feedTitel(produkt.title, v, farben)}, ${groesse}`,
       price: geld(k.alt || k.summe),
       salePrice: k.alt ? geld(k.summe) : '',
       link: `${shop}${pfad}`,
       flaeche: `${zahl(k.einheiten / 100)} sqm`,
       endpreisCent: k.summe,
       availability: verfuegbar ? 'in_stock' : 'out_of_stock',
-      description: `${String(produkt.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 4850) || produkt.title} Beispielgroesse ${a.w} x ${a.l} cm; Preis fuer den vollstaendig eingefassten Teppich.`,
+      description: `${String(produkt.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 4850) || produkt.title} Beispielgroesse ${groesse}; Preis fuer den vollstaendig eingefassten Teppich.`,
       imageLink: bild,
       brand: produkt.vendor || 'Teppich Paradies',
       bearbeitung: bearbeitungstage(produkt.lieferzeit?.value),

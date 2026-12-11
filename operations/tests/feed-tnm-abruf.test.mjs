@@ -203,3 +203,16 @@ test('Entnahme: Produkt nur mit Rundformen darf aus dem Feed fallen, andere akti
   assert.deepEqual(r.map((x) => x.status), ['OHNE_RECHTECK']);
   await assert.rejects(verifizierteEntnahmen(antwort, ids, { ohneRechteck: [{ handle: 'anderer', varianten: 1 }] }), /aktiver Teppich nach Mass fehlt/);
 });
+
+test('Rund-Beispiel (#2929): Tagesjob uebernimmt Ø-Titel und Link mit form=rund in Google und Meta', async () => {
+  const rund = { ...angebot(), title: 'P1 Orange, Ø 160 cm', description: 'Weich. Beispielgroesse Ø 160 cm.', price: '2255.36 EUR',
+    link: 'https://www.teppich-paradies.net/products/p1?variant=11&breite=160&form=rund', flaeche: '2.56 sqm', endpreisCent: 225536 };
+  const r = await vorbereiten({ proxy: { execute: async () => seite([produkt()]) }, vorher, metaVorher, erzeugen: async () => erzeugt([rund]) });
+  const g = r.google.split('\n')[1].split('\t');
+  assert.equal(g[1], 'P1 Orange, Ø 160 cm');
+  assert.equal(g[2], '2255.36 EUR');
+  assert.equal(g[4], 'https://www.teppich-paradies.net/products/p1?variant=11&breite=160&form=rund');
+  assert.equal(g[5], '2.56 sqm');
+  assert.match(r.meta, /variant=11&breite=160&form=rund/);
+  assert.match(r.meta, /Ø 160 cm/);
+});

@@ -165,6 +165,60 @@ test('Erste Form im Konfigurator nicht Rechteck: kein Beispiel (Link oeffnete so
   assert.equal(await beispiel(produkt({ mindest: 99, formen: ['unbekannt', 'Rechteck'] }), v, { aktion: 'nein' }), '80|150|18940|0|120');
 });
 
+test('nur Rund (#2929): Durchmesser-Beispiel, Preis wie der Rechenkern fuer Form rund, Link mit form=rund', async () => {
+  const rund = (o = {}) => {
+    const p = produkt({ formen: ['Rund'], ...o });
+    p.template_suffix = 'einfassung';
+    return p;
+  };
+  const ref = (d, o) => {
+    const r = M.rechnung({ form: 'rund', w: d, l: d, preisCent: o.preis, mindestCent: (o.mindest ?? 0) * 100, kettelCent: o.kettel ?? 0, pauschaleCent: 0, formzuschlag: null });
+    assert.equal(r.menge, M.mengeHundertstelM2(M.abrechnungsflaecheM2('rund', d, d)), 'kein Mindestpreis im Beispiel');
+    return `${d}|${d}|${r.summeCent}|0|${r.menge}|MTK|&breite=${d}&form=rund|Ø ${d} cm`;
+  };
+  // Aurora Sphere: Fertig, 8,81 EUR/m2, Mindestpreis 881 EUR (1 m2), Ø 100-400 cm, Vorlage einfassung ohne Pauschale.
+  const aurora = await beispiel(rund({ art: 'Fertig', mindest: 881, minSeite: 100 }), variante({ preis: 881 }), { aktion: 'nein' });
+  assert.equal(aurora, '160|160|225536|0|256|MTK|&breite=160&form=rund|Ø 160 cm');
+  assert.equal(aurora, ref(160, { preis: 881, mindest: 881 }));
+  assert.equal(await beispiel(rund({ art: 'Fertig', mindest: 2150, minSeite: 100 }), variante({ preis: 2150 }), { aktion: 'nein' }),
+    '160|160|550400|0|256|MTK|&breite=160&form=rund|Ø 160 cm');
+  // Raster: Kettelung (Kante = Pi x D), Grenzen und Mindestpreis waehlen denselben Durchmesser.
+  for (const preis of [57, 85, 881]) {
+    for (const [minSeite, maxB, d] of [[50, 400, 160], [170, 400, 200], [100, 199, 160], [210, 400, 240]]) {
+      const o = { mindest: 99, minSeite, maxB };
+      assert.equal(await beispiel(rund(o), variante({ preis }), { aktion: 'nein' }), ref(d, { preis, mindest: 99, kettel: 19 }), `Ketteln ${preis} ${minSeite}-${maxB}`);
+      assert.equal(await beispiel(rund({ ...o, inkl: true }), variante({ preis }), { aktion: 'nein' }), ref(d, { preis, mindest: 99 }), `inklusive ${preis} ${minSeite}-${maxB}`);
+    }
+  }
+  // Mindestpreis hebt Ø 160 an (3 m2): naechster Durchmesser.
+  assert.equal(await beispiel(rund({ art: 'Fertig', mindest: 300 * 1 }), variante({ preis: 100 }), { aktion: 'nein' }), ref(200, { preis: 100 }));
+  // Fail closed wie bisher.
+  const v = variante({ preis: 881 });
+  const leer = async (p, opt = {}) => assert.equal(await beispiel(p, v, { aktion: 'nein', ...opt }), '');
+  await leer(rund({ maxB: 150 }));
+  await leer(produkt({ formen: ['Rund:Anfrage'] }));
+  await leer(produkt({ formen: ['Rund', 'Rechteck:Anfrage'] }));
+  await leer(produkt({ formen: ['Rund', 'Rechteck'] }));
+  await leer(produkt({ formen: ['Oval'] }));
+  await leer(produkt({ formen: ['Oval', 'Rund'] }));
+  const zuschlag = rund();
+  zuschlag.metafields.service.formzuschlag = { value: { rund_oval: { prozent: 10 } } };
+  await leer(zuschlag);
+  // Eigene Groessenliste (Preislisten, Farbseiten) bleibt beim Rechteck: kein Rund-Beispiel.
+  assert.equal(await engine.parseAndRender(source, { product: rund(), variant: v, aktion: 'nein', groessen: '80x150', all_products: shopProdukte() }).then((x) => x.trim()), '');
+});
+
+test('nur Rund: JSON-LD nennt Ø im Namen und den Link mit form=rund (Felder 6 bis 8 wie Laengenware)', () => {
+  const sd = readFileSync(path.join(root, 'snippets/tp-product-structured-data.liquid'), 'utf8');
+  assert.match(sd, /tp_sd_bsp_einheit = tp_sd_bsp_teile\[5\] \| default: 'MTK'/);
+  assert.match(sd, /tp_sd_bsp_link = tp_sd_bsp_teile\[6\] \| default: tp_sd_bsp_link/);
+  assert.match(sd, /tp_sd_bsp_name = tp_sd_bsp_teile\[7\] \| default: tp_sd_bsp_name/);
+  // Der Konfigurator liest ?form= und ?breite= und waehlt die Form nur, wenn das Produkt sie anbietet.
+  const js = readFileSync(path.join(root, 'assets/tp-einfass-konfigurator.js'), 'utf8');
+  assert.match(js, /var ausForm = sp\.get\('form'\);/);
+  assert.match(js, /var uw = cm\('breite'\);/);
+});
+
 test('Streichpreis nur bei sichtbarer Aktion', async () => {
   const p = produkt({ mindest: 99, preisanker: true });
   assert.equal(await beispiel(p, variante({ preis: 85, alt: 100 }), { aktion: 'ja' }), '80|150|18940|20740|120');

@@ -156,7 +156,7 @@ export async function verifizierteEntnahmen(proxy, ids, { ohneRechteck = [] } = 
       } else if (istRestvorlage(p)) {
         result.push({ variantId: n.id, productId: p.id, status: 'RESTVORLAGE' });
       } else if (rund.has(p.handle)) {
-        // Seite bietet nur runde Formen: kein Rechteck-Beispielpreis, bewusst nicht im Feed (#2929)
+        // Seite ohne Rechteck und ohne Rund-Beispiel (z. B. nur Oval): kein Beispielpreis, bewusst nicht im Feed (#2929)
         result.push({ variantId: n.id, productId: p.id, status: 'OHNE_RECHTECK' });
       } else throw new Error(`${n.id}: aktiver Teppich nach Mass fehlt im neuen Feed.`);
     }

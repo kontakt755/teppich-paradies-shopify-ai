@@ -1,6 +1,8 @@
 {%- doc -%}
   Beispielgroesse eines Teppichs nach Mass fuer Suchmaschinen und Kanaele (#1283).
-  Gibt "Breite|Laenge|Cent|Streich-Cent|Einheiten" aus oder nichts.
+  Gibt "Breite|Laenge|Cent|Streich-Cent|Einheiten" aus oder nichts. Runde
+  Beispielgroesse (siehe unten): "D|D|Cent|Streich-Cent|Einheiten|MTK|&breite=D&form=rund|Ø D cm"
+  - die Felder 6 bis 8 wie snippets/tp-laengen-beispiel (Einheit, Link-Zusatz, Namenszusatz).
 
   Warum: Der Variantenpreis gilt je 0,01 m2 (custom.preis_pro_001_qm). Google und
   Meta zeigen aber einen Preis je Artikel. Der Zusatzfeed nennt deshalb je Farbe den
@@ -19,6 +21,15 @@
   des ab-Preises, snippets/tp-teppich-ab-preis; Marken mit Mindestflaeche bekommen
   die naechste passende Groesse).
 
+  Nur Rundformen (Issue 2929, Premium-Teppiche mit Rundmotiv): Bietet der Konfigurator kein
+  Rechteck an und steht Rund (ohne Anfrage) an erster Stelle, ist das Beispiel ein
+  Durchmesser: der erste aus Ø 160, 200, 240 cm mit denselben Grenzen (Durchmesser ab
+  service.min_seite_cm, bis zur Breite der Farbe und bis service.max_laenge_cm). Abgerechnet
+  wird wie im Konfigurator das umschliessende Quadrat (TPMass.abrechnungsflaecheM2), die
+  Kante ist der Kreisumfang (TPMass.umfangM: Pi x D, auf 0,01 lfm gerundet). Der Link oeffnet
+  den Konfigurator mit &breite=D&form=rund. Nur ohne Formzuschlag (service.formzuschlag leer)
+  und nur ohne eigene Groessenliste (groessen) - sonst fail closed wie bisher.
+
   Rechnung wie assets/tp-masstepich-rechnung.js (summeCent) und der Konfigurator
   (blocks/tp-einfass-konfigurator.liquid): Flaeche in 0,01-m2-Einheiten aufgerundet
   mal Variantenpreis, Kettelung je 0,01 lfm (Kettelservice, nur Ketteln ohne
@@ -30,7 +41,7 @@
   Fail closed - keine Ausgabe, wenn der Konfigurator diese Farbe nicht verkaufen
   wuerde: Variante nicht freigegeben (service.einfassen) oder ohne Preis, Kettelservice
   bzw. Pauschale nicht kaufbar, Rollenrest nicht ausreichend, erste Form im
-  Konfigurator nicht Rechteck, kein Mass passt.
+  Konfigurator nicht Rechteck (Ausnahme nur Rundformen, siehe oben), kein Mass passt.
 
   @param {object} product - der Teppich nach Mass
   @param {object} variant - die Farbe
@@ -122,9 +133,24 @@
     capture tmbsp_formen
       render 'tp-mass-formen', product: product
     endcapture
-    assign tmbsp_form = tmbsp_formen | strip | split: ',' | first
+    assign tmbsp_form_liste = tmbsp_formen | strip | split: ','
+    assign tmbsp_form = tmbsp_form_liste | first
+    assign tmbsp_rund = false
     if tmbsp_form != blank and tmbsp_form != 'rechteck'
-      assign tmbsp_ok = false
+      # Nur Rundformen (Issue 2929): Rund kaufbar an erster Stelle, kein Rechteck (auch nicht
+      # auf Anfrage), kein Formzuschlag, Standardgroessen. Alles andere bleibt fail closed.
+      if tmbsp_form == 'rund' and groessen == blank and product.metafields.service.formzuschlag.value == blank
+        assign tmbsp_rund = true
+      endif
+      for tmbsp_f in tmbsp_form_liste
+        assign tmbsp_f_name = tmbsp_f | split: ':' | first
+        if tmbsp_f_name == 'rechteck'
+          assign tmbsp_rund = false
+        endif
+      endfor
+      unless tmbsp_rund
+        assign tmbsp_ok = false
+      endunless
     endif
     assign tmbsp_kg_qm = product.metafields.service.kg_pro_qm.value | default: 0 | times: 1
     assign tmbsp_max_kg = product.metafields.service.max_gewicht_kg.value | default: 0 | times: 1
@@ -200,6 +226,10 @@
     if tmbsp_wort == 'matte'
       assign tmbsp_standard = '60x90,80x150,120x170,160x230,200x300'
     endif
+    # Nur Rundformen: Durchmesser als Quadrat D x D (umschliessendes Rechteck).
+    if tmbsp_rund
+      assign tmbsp_standard = '160x160,200x200,240x240'
+    endif
     assign tmbsp_groessen = groessen | default: tmbsp_standard | split: ','
     for tmbsp_g in tmbsp_groessen
       assign tmbsp_teile = tmbsp_g | split: 'x'
@@ -244,7 +274,12 @@
       endif
       # Flaeche in 0,01-m2-Einheiten, aufgerundet (mengeHundertstelM2).
       assign tmbsp_einheiten = tmbsp_w | times: tmbsp_l | times: 1.0 | divided_by: 100 | ceil
-      assign tmbsp_kante_cent = tmbsp_w | plus: tmbsp_l | times: 2 | times: tmbsp_kettel_cent
+      # Kante in 0,01 lfm (TPMass.kanteEinheiten(umfangM)): Rechteck 2 x (B + L), Rund Pi x D gerundet.
+      assign tmbsp_kante_einh = tmbsp_w | plus: tmbsp_l | times: 2
+      if tmbsp_rund
+        assign tmbsp_kante_einh = tmbsp_w | times: 3.141592653589793 | round
+      endif
+      assign tmbsp_kante_cent = tmbsp_kante_einh | times: tmbsp_kettel_cent
       assign tmbsp_material_cent = tmbsp_einheiten | times: tmbsp_preis
       assign tmbsp_rest_cent = tmbsp_mindest_cent | minus: tmbsp_kante_cent
       # Hebt der Mindestpreis die Menge an, gehoert der Preis nicht zu diesem Mass.
@@ -271,7 +306,7 @@
       endif
       if tmbsp_service_satz > 0
         assign tmbsp_abzug_kante = tmbsp_kettel_cent | times: tmbsp_service_satz | divided_by: 1000 | floor
-        assign tmbsp_abzug_kante = tmbsp_w | plus: tmbsp_l | times: 2 | times: tmbsp_abzug_kante
+        assign tmbsp_abzug_kante = tmbsp_kante_einh | times: tmbsp_abzug_kante
         assign tmbsp_abzug_pauschale = tmbsp_pauschale_cent | times: tmbsp_service_satz | divided_by: 1000 | floor
         assign tmbsp_abzug = tmbsp_abzug | plus: tmbsp_abzug_kante | plus: tmbsp_abzug_pauschale
       endif
@@ -282,6 +317,9 @@
         assign tmbsp_cent = tmbsp_cent | minus: tmbsp_abzug
       endif
       assign tmbsp_zeile = tmbsp_w | append: '|' | append: tmbsp_l | append: '|' | append: tmbsp_cent | append: '|' | append: tmbsp_alt_cent | append: '|' | append: tmbsp_einheiten
+      if tmbsp_rund
+        assign tmbsp_zeile = tmbsp_zeile | append: '|MTK|&breite=' | append: tmbsp_w | append: '&form=rund|Ø ' | append: tmbsp_w | append: ' cm'
+      endif
       if alle
         if tmbsp_ergebnis != blank
           assign tmbsp_ergebnis = tmbsp_ergebnis | append: ';'
