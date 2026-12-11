@@ -287,7 +287,8 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-card {
     position: relative;
     display: flex;
-    align-items: center;
+    /* oben buendig: bricht der Zusatz einer Karte um, standen die Titel sonst versetzt (Rundgang 11.12.2026) */
+    align-items: flex-start;
     gap: 10px;
     padding: 8px 30px 8px 10px;
     border: 1px solid var(--tp-rwc-line);
