@@ -3788,7 +3788,12 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   steht mit dem Hinweis „wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen“ weiter unter „von
   Hand prüfen“ (Status unklar): ein falsch gelesener Satz darf keine Rechnung still aus der Prüfung nehmen. Bedingte
   Sätze („sofern ein Mandat …“), Alternativen („Lastschrift oder Überweisung“) und Verneinungen zählen nicht als
-  Einzug. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart im Hinweis. Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
+  Einzug. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart im Hinweis; seit 11.12.2026
+  (Benutzer: „alles, was mit Karte oder Lastschrift bezahlt wurde, kommt hier nicht rein“) stehen sie bei gelesener
+  Lastschrift unter „Lastschrift“ und bei „bereits bezahlt“ (`schonBezahltLesen`) unter „anders bezahlt“, nicht mehr
+  unter „von Hand prüfen“. Feste Absender bekommen in der Konfiguration `zahlart` `karte`, `paypal`, `keine` oder
+  `lastschrift`. Die Rechnungen holt `belegeAbruf` einmal je Lauf-Woche ab Freitag 10 Uhr, auch nachgeholt, wenn
+  der Mac um 10 Uhr aus war (Stand `zahlungen/belege-abruf.json`). Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
   `zahlungen/konfiguration.json` eingetragen und wurde nur unter „Nicht betrachtet: … anderer Lieferanten“ gezählt.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage

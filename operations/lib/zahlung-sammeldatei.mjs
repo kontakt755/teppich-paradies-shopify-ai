@@ -219,6 +219,18 @@ export function zahlungsartLesen(text) {
   return einzug === ueberweisen ? null : einzug ? 'lastschrift' : 'ueberweisung';
 }
 
+/**
+ * Rechnung meldet, dass sie schon bezahlt ist („Die Rechnung wurde bereits bezahlt“, „Bezahlt am 15. Nov 2026“,
+ * „Zahlungsmethode Bezahlt PayPal“). Ein Satz wie „Sofern Sie diese Rechnung noch nicht beglichen haben“ oder
+ * ein offener Betrag sperrt. Nur fuer nicht eingetragene Absender (11.12.2026): sie gehoeren dann nicht in die Unklarliste.
+ */
+export function schonBezahltLesen(text) {
+  const t = String(text ?? '').replace(/\s+/g, ' ');
+  const bezahlt = /bereits (?:bezahlt|beglichen)|wurde (?:bereits )?bezahlt|rechnung bezahlt|bezahlt am \d|zahlungsmethode:? bezahlt|betrag (?:wurde )?(?:bereits )?(?:bezahlt|beglichen)|paid on \w|amount paid/i.test(t);
+  const offen = /noch nicht (?:bezahlt|beglichen)|sofern|falls|zahlbar|bitte (?:überweisen|ueberweisen|zahlen)|offener betrag|amount due [^0]|zahlungsziel|mahnung/i.test(t);
+  return bezahlt && !offen;
+}
+
 /** ISO-Tag, den es gibt (kein 31.11.); ungueltige Daten sperren statt den Lauf abzubrechen. */
 const echterIsoTag = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) && new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso;
 
@@ -471,9 +483,13 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchung
     fremdeLieferanten[f.schluessel] = { name: f.anbieter, iban: '' };
     // Zahlungsart aus der Rechnung lesen, nie raten: wird eingezogen -> Hinweis "nicht ueberweisen"; verlangt sie eine Ueberweisung,
     // steht das dabei (so eine Paketdienst-Rechnung fiel am 20.11.2026 aus der Datei); sonst wie bisher.
-    const art = typeof f.pdfText === 'function' ? zahlungsartLesen(pdfTextGlaetten(f.pdfText())) : null;
+    const text = typeof f.pdfText === 'function' ? pdfTextGlaetten(f.pdfText()) : '';
+    const art = text ? zahlungsartLesen(text) : null;
+    // Benutzer 11.12.2026: die Unklarliste zeigt nur echte Fragen. Eingezogen oder schon bezahlt (Karte, PayPal)
+    // steht sichtbar unter „Lastschrift“ bzw. „anders bezahlt“, nie in der Datei.
     geprueft.push({ schluessel: f.schluessel, lieferant: f.anbieter, beleg: f.datei, nummer: f.nummer, datum: f.datum, brutto: f.brutto, skonto: null, nettoFaellig: null, zahlbetrag: null,
-      ...(art === 'lastschrift' ? { status: 'unklar', grund: 'Lieferant nicht eingetragen; wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen' }
+      ...(art === 'lastschrift' ? { status: 'lastschrift', grund: 'Absender nicht eingetragen; laut Rechnung Lastschrift: nur Abbuchung prüfen' }
+        : schonBezahltLesen(text) ? { status: 'anders', grund: 'Absender nicht eingetragen; laut Rechnung schon bezahlt' }
         : { status: 'unklar', grund: art === 'ueberweisung' ? 'Lieferant nicht eingetragen, Rechnung verlangt Überweisung: von Hand zahlen oder IBAN eintragen lassen' : 'Lieferant nicht eingetragen, Zahlungsart nicht lesbar: von Hand prüfen oder IBAN eintragen lassen' }) });
   }
   for (const z of geprueft) if (erledigt[z.beleg]) Object.assign(z, { status: 'erledigt', grund: String(erledigt[z.beleg]) });
