@@ -726,6 +726,8 @@ test('Lieferant mit Skonto vor der Frist („2% Skonto innerhalb 8 Tagen“), Fr
   // Weiteres, unlesbares Rechnungsdatum oder zweite Beschriftung: nicht raten
   assert.equal(pdfRechnungPruefen({ ...beleg, text: `Rechnungsdatum: 03/11/2026\n${text}` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nDatum : 9.12.26` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `Belegdatum: 03/11/2026\n${text}` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nFrachtkosten sind auch bei Zahlung innerhalb der vereinbarten Zahlungsfrist ohne Abzug zu zahlen.` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   // Ohne Vorlage nie automatisch
   assert.equal(pdfRechnungPruefen(beleg, { iban: LIEFER }).status, 'unklar');
 });

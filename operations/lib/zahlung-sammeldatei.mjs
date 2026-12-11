@@ -231,8 +231,9 @@ export function zeilenDatum(text, vor) {
   if (!vor) return null;
   const ort = vor.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   const t = String(text ?? '');
-  if (/rechnungsdatum|invoice\s*date|factuurdatum/i.test(t)) return null;
-  if ((t.match(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:`, 'gu')) || []).length !== 1) return null;
+  // Jede andere beschriftete Datumsangabe ausser der Faelligkeit (Rechnungs-, Beleg-, Ausstellungsdatum ...) sperrt.
+  const beschriftet = [...t.matchAll(/(?<![\p{L}\p{N}])(\p{L}*(?:datum|date)\b[\p{L} ]{0,12}?)[ \t]*:/giu)].map(m => m[1].trim().toLowerCase());
+  if (beschriftet.filter(b => b === vor.toLowerCase()).length !== 1 || beschriftet.some(b => b !== vor.toLowerCase() && !/^f(?:ä|ae)lligkeitsdatum$/.test(b))) return null;
   const d = new Set([...t.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:[ \\t]*(\\d{2})-(\\d{2})-(\\d{4})(?![0-9])`, 'gu'))].map(m => `${m[3]}-${m[2]}-${m[1]}`));
   return d.size === 1 && echterIsoTag([...d][0]) ? [...d][0] : null;
 }
@@ -297,7 +298,9 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
       ? /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i
       : /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i;
     // Auch mit frachtImGesamt sperrt jeder ausdrueckliche Ausschluss der Fracht („Frachtkosten ohne Abzug“, Codex-Review #2990).
-    const frachtAusgenommen = Boolean(vorlage?.frachtImGesamt) && /(?:fracht|versand|porto)[^]{0,40}?(?:ohne|kein|nicht|abzug|skonto|netto|exkl|ausgen)|(?:ohne|kein|nicht|exkl|zzgl|zuz(?:ü|ue)gl)[^]{0,40}?(?:fracht|versand|porto)/i.test(t.replace(/\s+/g, ' '));
+    // Satzweise (ohne die bestaetigten Bedingungen): Fracht/Versand/Porto und ein Ausschlusswort im selben Satz sperren.
+    const frachtAusgenommen = Boolean(vorlage?.frachtImGesamt) && t.replace(/\s+/g, ' ').split(vorlage.bedingungen || '\u0000').join(' ')
+      .split(/(?<=[.!?;])\s+/).some(satz => /fracht|versand|porto/i.test(satz) && /ohne|kein|nicht|abzug|abz(?:ü|ue)g|netto|exkl|ausgen|zzgl|zuz(?:ü|ue)gl/i.test(satz));
     const eingeschraenkt = (!nurNettoziel && !stufeInVorlage) || teilbasis.test(t) || frachtAusgenommen;
     // Nur mit Vorlage und nur, wenn die Rechnung genau deren Stufe nennt (sonst ist etwas anders: von Hand).
     // Positivliste: die bestaetigten Bedingungen stehen wortgleich (Leerraum egal) in der Rechnung, und ausserhalb
