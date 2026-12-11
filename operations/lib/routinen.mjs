@@ -678,6 +678,23 @@ export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {})
  * ohne erfolgreichen Lauf gelten als Ausfall - auch fuer einen eingerichteten Dienst, der nie
  * gestartet ist, und fuer einen, der sich meldet, aber jedes Mal uebersprungen wird.
  */
+/** [Dienstname, Titel, stummNachMin] der Dienste, deren Plist ueber dienst-status.mjs startet. */
+export const DIENST_HUELLEN = Object.freeze([
+  ['angebote', 'Angebote-Abgleich (täglich)', 3_000],
+  ['auslauf', 'Auslauf-Prüfung (montags)', 11_520],
+  ['ausschreibungen', 'Ausschreibungen suchen (montags)', 11_520],
+  ['bestand-lieferant-i', 'Bestand Lieferant I', 2_880],
+  ['google-antworten', 'Google-Bewertungen beantworten', 4_320],
+  ['google-bewertung', 'Google-Bewertung im Shop (monatlich)', 46_080],
+  ['kettel-whatsapp', 'Kettel-WhatsApp an Abholer und Kettler', 4_320],
+  ['nachfassen', 'Muster-Nachfassen (Mails)', 4_320],
+  ['nachziehen', 'Dienst-Checkout nachziehen', 60],
+  ['preisfilter', 'Preisfilter Teppichboden', 180],
+  ['sicherung', 'Datensicherung (täglich)', 3_000],
+  ['sicherung-ausser-haus', 'Sicherung außer Haus (täglich)', 3_000],
+  ['zugaenge', 'Zugänge prüfen (täglich)', 3_000],
+]);
+
 export const STATUS_DATEIEN = Object.freeze([
   { id: 'fehlermeldungen', datei: 'fehlermeldungen/status.json', titel: 'Fehlermeldungen → Werkbank', label: LAEUFE.fehlermeldungen.label, fenster: ARBEITSZEIT, stummNachMin: 120 },
   { id: 'lieferbelege', datei: 'postfach/status-lieferbelege.json', titel: 'Lieferbelege aus dem Postfach', label: LAEUFE.postfach.label, fenster: ARBEITSZEIT, stummNachMin: 300 },
@@ -708,6 +725,11 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'herzschlag', datei: 'herzschlag/status.json', titel: 'Externer Herzschlag (Worker)', label: 'net.teppich-paradies.herzschlag', fenster: null, stummNachMin: 30 },
   // Woechentlich sonntags 4:30: 8 Tage ohne Erfolg heisst, ein ganzer Lauf ist ausgefallen (Arbeitskopien wuerden sich wieder ansammeln).
   { id: 'worktrees-aufraeumen', datei: 'worktrees-aufraeumen/status.json', titel: 'Arbeitskopien aufräumen (sonntags)', label: 'net.teppich-paradies.worktrees-aufraeumen', fenster: null, stummNachMin: 11_520 },
+  // Getaktete Dienste ohne eigenen Routinen-Status: die Huelle operations/scripts/dienst-status.mjs schreibt nach
+  // jedem Lauf, ob er sauber endete. Stumm nach gut zwei Takten (Wochenende bei Mo-Sa-Diensten eingerechnet).
+  ...DIENST_HUELLEN.map(([name, titel, stummNachMin]) => ({
+    id: `dienst-${name}`, datei: `dienste/${name}.json`, titel, label: `net.teppich-paradies.${name}`, fenster: null, stummNachMin,
+  })),
 ]);
 
 export function statusPfad(privat, id) {

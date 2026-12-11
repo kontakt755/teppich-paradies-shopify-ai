@@ -2558,8 +2558,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Postfach-Abgleich VOR dem Versand. Ohne Postfach (nur in der Probe moeglich) gibt es nichts zu suchen.
       if (pf.zugang) {
         let abgleich;
+        const suchen = () => postfachAbgleich({ zugang: pf.zugang, sendungen: versand.sendungen, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
         try {
-          abgleich = await postfachAbgleich({ zugang: pf.zugang, sendungen: versand.sendungen, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
+          try {
+            abgleich = await suchen();
+          } catch (e) {
+            // Zeitlimit oder Verbindungsabbruch: genau ein unmittelbarer zweiter Versuch (AGENTS.md); alles andere bricht sofort ab.
+            if (!/Zeitlimit|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE|timed? ?out|Verbindung (?:getrennt|abgebrochen)/i.test(String(e?.message || e))) throw e;
+            abgleich = await suchen();
+          }
         } catch (e) {
           const grund = String(e?.message || e).slice(0, 160);
           if (!probe) { try { merkeAbgleich(hinweisePfad(dir), { fehler: grund, jetzt }); } catch { /* der Abbruch unten zaehlt */ } }

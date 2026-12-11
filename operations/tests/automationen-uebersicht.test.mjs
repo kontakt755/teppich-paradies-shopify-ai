@@ -142,15 +142,15 @@ test('sammleUebersicht und Ausgabe: echte Statusdatei, Auffaellig-Zeile, Tabelle
   const privat = tmp();
   const agents = tmp();
   fs.writeFileSync(path.join(agents, `${L('stand-datei')}.plist`), '<plist/>');
-  fs.writeFileSync(path.join(agents, `${L('zugaenge')}.plist`), '<plist/>');
+  fs.writeFileSync(path.join(agents, `${L('shopwache')}.plist`), '<plist/>');
   schreibStatus(privat, 'stand-datei', { ok: true, meldung: 'Version 3' }, new Date(JETZT.getTime() - 3_600_000));
   const tasks = tmp();
   fs.mkdirSync(path.join(tasks, 'alt-2026-11-01'));
   fs.writeFileSync(path.join(tasks, 'alt-2026-11-01', 'SKILL.md'), '---\nname: alt\ndescription: Einmalig am 01.11.\n---\n');
-  const plists = { [`${L('stand-datei')}`]: { StartCalendarInterval: { Minute: 40 } }, [`${L('zugaenge')}`]: { StartCalendarInterval: { Hour: 8, Minute: 0 } } };
+  const plists = { [`${L('stand-datei')}`]: { StartCalendarInterval: { Minute: 40 } }, [`${L('shopwache')}`]: { StartCalendarInterval: { Hour: 8, Minute: 0 } } };
   const quellen = {
     agentsDir: agents,
-    dienste: () => leseDienste({ agentsDir: agents, plutil: d => plists[path.basename(d, '.plist')], launchctl: () => `-\t0\t${L('stand-datei')}\n-\t1\t${L('zugaenge')}\n` }),
+    dienste: () => leseDienste({ agentsDir: agents, plutil: d => plists[path.basename(d, '.plist')], launchctl: () => `-\t0\t${L('stand-datei')}\n-\t1\t${L('shopwache')}\n` }),
     aufgaben: () => leseAufgaben(tasks, JETZT),
   };
   const u = sammleUebersicht({ jetzt: JETZT, env: { TP_PRIVAT_DIR: privat }, home: tmp() }, quellen);
@@ -158,14 +158,14 @@ test('sammleUebersicht und Ausgabe: echte Statusdatei, Auffaellig-Zeile, Tabelle
   assert.equal(sd.statusQuelle, true);
   assert.equal(sd.letzterErfolg, '2026-12-03 12:00', 'Europe/Berlin: eine Stunde vor 13:00');
   assert.deepEqual(sd.gruende, []);
-  assert.deepEqual(u.dienste.find(d => d.name === 'zugaenge').gruende, ['Exit 1']);
-  assert.equal(u.auffaellig.zeile, 'Auffällig: zugaenge (Exit 1); abgelaufene Einmal-Aufgaben, Archivkandidaten: alt-2026-11-01');
+  assert.deepEqual(u.dienste.find(d => d.name === 'shopwache').gruende, ['Exit 1']);
+  assert.equal(u.auffaellig.zeile, 'Auffällig: shopwache (Exit 1); abgelaufene Einmal-Aufgaben, Archivkandidaten: alt-2026-11-01');
   const text = rendere(u);
   assert.match(text, /launchd-Dienste \(2\)/);
   assert.match(text, /Geplante App-Aufgaben \(1; Zeitplan steht nicht in SKILL\.md\)/);
   assert.match(text, /Cloud-Aufgaben: von hier nicht lesbar\./);
   assert.match(text, /alt-2026-11-01 .*einmalig, 2026-11-01 vorbei: Archivkandidat/);
-  assert.match(text, /zugaenge .*keine Statusdatei/);
+  assert.match(text, /shopwache .*keine Statusdatei/);
 
   const ausgaben = [];
   assert.equal(main(['--json'], { aus: t => ausgaben.push(t), env: { TP_PRIVAT_DIR: privat }, jetzt: JETZT, quellen }), 0);

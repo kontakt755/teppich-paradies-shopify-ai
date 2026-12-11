@@ -27,6 +27,12 @@
 #   bash operations/scripts/dienste-einrichten.sh --stand-datei
 #   bash operations/scripts/dienste-einrichten.sh --google-antworten
 #   bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen
+#   bash operations/scripts/dienste-einrichten.sh --erfolgsmeldung
+#
+# --erfolgsmeldung laedt die getakteten Dienste neu, deren Plist ueber operations/scripts/dienst-status.mjs startet
+# (Liste DIENST_HUELLEN in operations/lib/routinen.mjs): nach jedem Lauf steht dann unter
+# ~/teppich-paradies-analyse/routinen/dienste/<name>.json, ob er sauber endete. Erst main nach ~/tp-dashboard
+# nachziehen, sonst fehlt die Huelle. Sicherung und Sicherung ausser Haus laufen beim Laden einmal (RunAtLoad).
 #
 # --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
@@ -128,8 +134,8 @@ GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
   exit 1
 fi
 
@@ -564,6 +570,27 @@ worktrees_aufraeumen_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-worktrees-aufraeumen.log"
 }
 
+erfolgsmeldung_einrichten() {
+  schritt "Erfolgsmeldung der getakteten Dienste (dienst-status.mjs)"
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/dienst-status.mjs" ]]; then
+    fehler "Die Huelle fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen)."
+    return 1
+  fi
+  local namen
+  namen="$("${NODE_PFAD}" --input-type=module -e "import { DIENST_HUELLEN } from '${REPO}/operations/lib/routinen.mjs'; console.log(DIENST_HUELLEN.map(d => d[0]).join(' '))")" || return 1
+  local name
+  for name in ${namen}; do
+    hinweis "net.teppich-paradies.${name}"
+    vorlage_einrichten "net.teppich-paradies.${name}" || return 1
+  done
+  ok "Eingerichtet; Status je Dienst unter ${HOME}/teppich-paradies-analyse/routinen/dienste/."
+  hinweis "Pruefen: npm run -s automationen:uebersicht"
+}
+
+if [[ "${1:-}" == "--erfolgsmeldung" ]]; then
+  erfolgsmeldung_einrichten
+  exit $?
+fi
 if [[ "${1:-}" == "--herzschlag" ]]; then
   herzschlag_einrichten
   exit 0

@@ -604,6 +604,40 @@ test('Abgleich: was waehrend der Suche geschrieben wurde, geht nicht verloren', 
   } finally { await s.schliessen(); }
 });
 
+test('Abgleich: ein voruebergehender Postfach-Fehler (Zeitlimit) wird genau einmal wiederholt, dann geht der Versand weiter', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  const s = await starteSmtpAttrappe();
+  try {
+    u.postfach(s.port);
+    u.postfachLesen.fehler = new Error('IMAP: Zeitlimit (120 s)');
+    u.postfachLesen.waehrend = null;
+    const echt = u.postfachLesen;
+    // Erster Aufruf scheitert, der zweite gelingt.
+    Object.defineProperty(echt, 'fehler', { get() { return echt.aufrufe <= 1 ? new Error('IMAP: Zeitlimit (120 s)') : null; }, configurable: true });
+    const r = await u.api.kundenNachfassenSenden();
+    assert.equal(r.status, 'ok');
+    assert.equal(echt.aufrufe, 2);
+    assert.ok(r.verschickt.length > 0, 'nach der Wiederholung wird verschickt');
+  } finally { await s.schliessen(); }
+});
+
+test('Abgleich: ein dauerhafter Postfach-Fehler wird nur einmal wiederholt, ein Anmeldefehler gar nicht', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  const s = await starteSmtpAttrappe();
+  try {
+    u.postfach(s.port);
+    u.postfachLesen.fehler = new Error('IMAP: Zeitlimit (120 s)');
+    let r = await u.api.kundenNachfassenSenden();
+    assert.deepEqual([r.status, u.postfachLesen.aufrufe, s.nachrichten.length], ['stoerung', 2, 0]);
+    u.postfachLesen.aufrufe = 0;
+    u.postfachLesen.fehler = new Error('IMAP: Anmeldung abgelehnt');
+    r = await u.api.kundenNachfassenSenden();
+    assert.deepEqual([r.status, u.postfachLesen.aufrufe], ['stoerung', 1]);
+  } finally { await s.schliessen(); }
+});
+
 test('Abgleich: scheitert die Suche, geht nichts raus und die Karte sagt es; kaputte Stoppliste und Hinweisdatei stoppen ebenso', async () => {
   const u = umgebung();
   await musterUnterwegs(u);
