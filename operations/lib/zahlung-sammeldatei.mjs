@@ -222,11 +222,22 @@ export function zahlungsartLesen(text) {
 /** ISO-Tag, den es gibt (kein 31.11.); ungueltige Daten sperren statt den Lauf abzubrechen. */
 const echterIsoTag = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) && new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso;
 
+/**
+ * Genau ein Datum „<Beschriftung> : TT-MM-JJJJ“ (niederlaendischer Lieferant, zweispaltig gedruckt), sonst null. Die Beschriftung muss
+ * ein eigenes Wort sein: „Fälligkeitsdatum“ oder „Lieferdatum“ zaehlen nicht als „Datum“.
+ */
+export function zeilenDatum(text, vor) {
+  if (!vor) return null;
+  const ort = vor.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const d = new Set([...String(text ?? '').matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:[ \\t]*(\\d{2})-(\\d{2})-(\\d{4})(?![0-9])`, 'gu'))].map(m => `${m[3]}-${m[2]}-${m[1]}`));
+  return d.size === 1 && echterIsoTag([...d][0]) ? [...d][0] : null;
+}
+
 export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rechnungsdatum }, { iban, vorlage = null }) {
   const t = pdfTextGlaetten(text);
   // Skontofrist nur ab einem belegten Rechnungsdatum (Archiv oder Text), nie ab dem Eingangstag der Mail.
   // Aus dem Text nur das beschriftete Datum oder ein ausgeschriebenes direkt hinter dem Ort der Vorlage („Berlin 23. November 2026“).
-  const rdatum = rechnungsdatum ?? (rechnungsdatum === undefined ? datum : null) ?? pdfTextLesen(t).datum ?? (vorlage?.datumVor ? monatsDatum(t, vorlage.datumVor) : null);
+  const rdatum = rechnungsdatum ?? (rechnungsdatum === undefined ? datum : null) ?? pdfTextLesen(t).datum ?? (vorlage?.datumVor ? monatsDatum(t, vorlage.datumVor) : null) ?? (vorlage?.datumZeile ? zeilenDatum(t, vorlage.datumZeile) : null);
   // Fehlen Nummer oder Betrag im Archiv: derselbe Leser wie belege:monat, auf dem geglaetteten Text
   // (er schliesst Netto-Zeilen aus und gibt bei mehreren verschiedenen Betraegen nichts zurueck).
   if (!nummer || brutto === null || brutto === undefined || !waehrung) {
@@ -259,7 +270,11 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
   // Skonto nur mit genau einer lesbaren Stufe (Tage + Satz) und Rechnungsdatum, gerechnet auf den Rechnungsbetrag
   // (so zahlt der Inhaber, z. B. 105,11 -> 100,91 am 09.11.2026). Sonst von Hand.
   if (/skonto/i.test(t)) {
-    const stufen = [...t.matchAll(/(?:innerhalb\s+(?:von\s+)?)?(\d{1,3})\s+Tag(?:e|en)\s+(?:mit\s+|abz(?:ü|ue)glich\s+)?-?\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto/gi)];
+    // Auch umgekehrt: „2% Skonto innerhalb 8 Tagen“ (niederlaendischer Lieferant). Je Treffer [ganzer Text, Tage, Satz].
+    const stufen = [
+      ...[...t.matchAll(/(?:innerhalb\s+(?:von\s+)?)?(\d{1,3})\s+Tag(?:e|en)\s+(?:mit\s+|abz(?:ü|ue)glich\s+)?-?\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto/gi)],
+      ...[...t.matchAll(/(?<![0-9,])(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto\s+innerhalb\s+(?:von\s+)?(\d{1,3})\s+Tag(?:e|en)/gi)].map(m => Object.assign([m[0], m[2], m[1]], { index: m.index })),
+    ].sort((a, b) => a.index - b.index);
     // PDF-Text plus Texterkennung nennen dieselbe Stufe zweimal: gleiche Stufen zaehlen einmal,
     // aber jedes Wort Skonto muss zu einer gelesenen Stufe gehoeren.
     const verschieden = new Set(stufen.map(m => `${Number(m[1])}|${m[2]}`));
@@ -270,7 +285,14 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
     const danach = stufen.length ? t.slice(ende, ende + 60) : 'keine Stufe';
     const nurNettoziel = /^[\s,.;:]*(?:$|\n|(?:innerhalb\s+(?:von\s+)?)?\d{1,3}\s+Tag(?:e|en)[\s,]*(?:netto|ohne\s+abzug|rein\s+netto)\b)/i.test(danach);
     // Jeder Hinweis auf eine Teilbasis irgendwo in der Rechnung sperrt (auch ueber Zeilenumbrueche hinweg).
-    const eingeschraenkt = !nurNettoziel || /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i.test(t);
+    // Steht die Stufe in den vom Inhaber bestaetigten Bedingungen der Vorlage, ist auch der Satz danach bestaetigt.
+    const stufeInVorlage = Boolean(vorlage?.bedingungen && stufen.length) && vorlage.bedingungen.includes(stufen[0][0].replace(/\s+/g, ' '));
+    // frachtImGesamt (Vorlage): Fracht steht als Rechnungsposition und gehoert zur Skontobasis (niederlaendischer Lieferant, so zahlt der
+    // Inhaber: 616,66 inkl. 100,00 Fracht -> 604,33 am 07.10.2026). Jede andere Einschraenkung sperrt weiter.
+    const teilbasis = vorlage?.frachtImGesamt
+      ? /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i
+      : /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i;
+    const eingeschraenkt = (!nurNettoziel && !stufeInVorlage) || teilbasis.test(t);
     // Nur mit Vorlage und nur, wenn die Rechnung genau deren Stufe nennt (sonst ist etwas anders: von Hand).
     // Positivliste: die bestaetigten Bedingungen stehen wortgleich (Leerraum egal) in der Rechnung, und ausserhalb
     // davon nennt sie weder Skonto noch Netto/Basis noch eine Teilbasis.
@@ -304,7 +326,7 @@ export function konfigPruefen(k) {
     // reinen PDF-Rechnung automatisch gerechnet, und nur der Betrag dieses Lieferanten darf aus der Rechenprobe kommen.
     const v = l.vorlage;
     if (v !== undefined && !(Number.isInteger(v?.skontoTage) && v.skontoTage > 0 && v.skontoTage <= 60 && v.skontoProzent > 0 && v.skontoProzent <= 5)) throw new Error(`Konfiguration: Lieferant ${schluessel} hat eine ungültige vorlage`);
-    lieferanten[schluessel] = { name: String(l.name || schluessel).trim(), iban: iban(l.iban), zweck: String(l.verwendungszweck || '').trim(), lastschrift, sepaAnfrage: String(l.sepaAnfrage || '').trim(), vorlage: v ? { skontoTage: v.skontoTage, skontoProzent: Number(v.skontoProzent), rechenprobe: v.rechenprobe === true, datumVor: String(v.datumVor || '').trim() || null, bedingungen: String(v.bedingungen || '').replace(/\s+/g, ' ').trim() || null } : null };
+    lieferanten[schluessel] = { name: String(l.name || schluessel).trim(), iban: iban(l.iban), zweck: String(l.verwendungszweck || '').trim(), lastschrift, sepaAnfrage: String(l.sepaAnfrage || '').trim(), vorlage: v ? { skontoTage: v.skontoTage, skontoProzent: Number(v.skontoProzent), rechenprobe: v.rechenprobe === true, datumVor: String(v.datumVor || '').trim() || null, datumZeile: String(v.datumZeile || '').trim() || null, frachtImGesamt: v.frachtImGesamt === true, bedingungen: String(v.bedingungen || '').replace(/\s+/g, ' ').trim() || null } : null };
   }
   // Optional: an wen Pruefliste und Datei nach dem Lauf gehen (Benutzer 20.11.2026: Laden-Postfach).
   const mailAn = k.mailAn === undefined ? null : String(k.mailAn).trim().toLowerCase();
