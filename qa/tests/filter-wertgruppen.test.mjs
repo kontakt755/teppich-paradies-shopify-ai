@@ -139,9 +139,10 @@ test('Preisfilter ist auf allen Teppich- und Laeufer-nach-Mass-Kollektionen ausg
     ['teppich-nach-mass', 'Teppich nach Maß'],
   ];
   for (const [handle, title] of mass) assert.equal(await versteckt(handle, title), 'true', handle);
-  for (const [handle, title] of [['teppiche-standardgroessen', 'Teppiche in Standardgrößen'], ['teppiche', 'Teppiche']]) {
-    assert.equal(await versteckt(handle, title), 'false', handle);
-  }
+  assert.equal(await versteckt('teppiche-standardgroessen', 'Teppiche in Standardgrößen'), 'false');
+  // Sammelkategorie Teppiche (Aufgabe 3025): seit die Massteppiche dort mit im Raster
+  // stehen, mischt sie Stueckpreise mit Variantenpreisen je 0,01 m2.
+  assert.equal(await versteckt('teppiche', 'Teppiche'), 'true');
   // w-189: Teppichboden filtert ueber "Preis je m2" (Search & Discovery), nicht ueber den Variantenpreis
   assert.equal(await versteckt('teppichboden', 'Teppichboden'), 'true');
   assert.equal(await versteckt('laminat', 'Laminat'), 'true');
