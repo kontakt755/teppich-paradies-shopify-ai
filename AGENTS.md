@@ -201,9 +201,12 @@ Keine Schlussfragen der Art „Soll ich …?“: Gehört der nächste Schritt zu
 
 Eine Anmeldung oder Freigabe hält nur den betroffenen Schritt an, nie den Auftrag (Inhaber 2026-11-28).
 
-**Grenzen, auch mit Erlaubnis:** kein Anmelden mit Passwort (auch nicht Browser-Autofill plus Klick), keine gespeicherten Passwörter auslesen, kein CAPTCHA lösen, keine Einmalcodes beschaffen, keine Freigabedialoge bestätigen, keine eigenen Sperren lockern, kein Skript, das eines davon übernimmt. Anmeldecodes nie über den Chat.
+**Anmelden über 1Password (Inhaber 2026-12-08):** Claude darf sich selbst anmelden, wenn 1Password den Zugang einfüllt (`request_credentials` + `autofill_credential`, Freigabe des Eintrags in 1Password durch den Inhaber). Fehlt der Zugang in 1Password, meldet sich der Inhaber einmal an und lässt 1Password speichern; ab dann übernimmt Claude.
+
+**Grenzen, auch mit Erlaubnis:** kein Passwort tippen, kein Abschicken von Chrome-Vorausfüllungen, keine gespeicherten Passwörter auslesen, kein CAPTCHA lösen, keine Einmalcodes beschaffen, keine Freigabedialoge bestätigen, keine eigenen Sperren lockern, kein Skript, das eines davon übernimmt. Anmeldecodes nie über den Chat.
 
 1. Zuerst einen Weg ohne Anmeldung nehmen: Connector, API, öffentliche Seite, bestehende Sitzung.
+   Danach: Anmeldung über 1Password (siehe oben). Erst wenn der Zugang dort fehlt oder abgelehnt wird, weiter mit 2.
 2. Sonst das Fenster in Claude in Chrome öffnen und alles vorbereiten. Für den Benutzer bleiben nur Passwort, Code, Zustimmung und Absende-Klick. Bei Terminal-Anmeldungen den einen Befehl nennen.
 3. `PushNotification`: Dienst, der eine Handgriff, wo.
 4. Werkbank-Eintrag (Gedächtnis `werkbank_shop_technik`): `status: wartet-inhaber`, `verantwortlich: inhaber`, `frage` = Handgriff, `naechsterSchritt` = wie es weitergeht. Ein offener Eintrag je Zugang, keine Geheimnisse.
