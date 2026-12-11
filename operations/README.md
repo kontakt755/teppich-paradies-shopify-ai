@@ -1811,6 +1811,9 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
   `net.teppich-paradies.belege-eingang` (mit Erfolgsmeldung), einrichten mit
   `bash operations/scripts/dienste-einrichten.sh --erfolgsmeldung`; der Dropbox-Ordner muss
   „Offline verfuegbar“ sein.
+  Zusaetzlich liest er `~/Downloads/Amazon-Rechnungen/`: dorthin laedt die lokale Chrome-Erweiterung
+  `operations/chrome-amazon-rechnungen` (nur amazon.de, nur auf Klick, nichts an Dritte) die
+  Rechnungs-PDFs der angezeigten Bestellungen. Installation und Monatsablauf: `LIESMICH.md` dort.
 
 - **Postfach nur lesend:** `lib/imap-lesen.mjs` oeffnet mit `EXAMINE`, holt nur per `BODY.PEEK` und
   bricht ab, wenn der Server nicht `[READ-ONLY]` meldet. Zugang: `nachfassen/postfach.json`.

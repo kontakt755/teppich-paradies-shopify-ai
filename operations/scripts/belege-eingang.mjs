@@ -12,6 +12,8 @@
  * (bekannte Anbieter unten). Unbekanntes bleibt liegen und steht in der Ausgabe.
  * Monat: Rechnungsdatum aus dem Beleg, sonst Aenderungsdatum der Datei.
  * Uebernommene Dateien wandern nach `abgelegt/JJJJ-MM/` im Eingang (nichts wird geloescht).
+ * Ausserdem: `~/Downloads/Amazon-Rechnungen/` (Chrome-Erweiterung `operations/chrome-amazon-rechnungen`,
+ * vom Menschen auf amazon.de geklickt) mit festem Anbieter Amazon.
  * Kein Zugriff auf Amazon oder andere Portale, keine Mails.
  */
 import fs from 'node:fs';
@@ -25,6 +27,8 @@ import { handAblegen } from './belege-hand.mjs';
 import { bankLauf } from './belege-bank.mjs';
 
 export const STANDARD_EINGANG = path.join(os.homedir(), 'Dropbox', 'Buchhaltung', 'Belege-Eingang');
+/** Weitere Quellen mit festem Anbieter: die Chrome-Erweiterung operations/chrome-amazon-rechnungen laedt nach Downloads/. */
+export const STANDARD_ZUSATZ = Object.freeze([{ ordner: path.join(os.homedir(), 'Downloads', 'Amazon-Rechnungen'), anbieter: 'Amazon' }]);
 const ABGELEGT = 'abgelegt';
 /** Bank-Export (FinTS-Abruf, Telegram-Abholer) wie in zahlung-sammeldatei.mjs. */
 const BANK_EXPORT = ['laden-entlastung-2026-11', 'bank-export'];
@@ -81,8 +85,15 @@ function verschieben(datei, ziel) {
 /**
  * @returns {{ fehlt?: true, uebernommen: object[], schonDa: object[], offen: object[], abgleich: object|null }}
  */
-export function eingangLauf({ eingang = STANDARD_EINGANG, privat, bankOrdner, probe = false, analyse = pdfAnalyse, bank = bankLauf, jetzt = new Date() }) {
+export function eingangLauf({ eingang = STANDARD_EINGANG, zusatz = [], privat, bankOrdner, probe = false, analyse = pdfAnalyse, bank = bankLauf, jetzt = new Date() }) {
   const kandidaten = eingangDateien(eingang);
+  if (kandidaten) {
+    for (const z of zusatz) {
+      let namen = [];
+      try { namen = fs.readdirSync(z.ordner, { withFileTypes: true }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      for (const n of namen) if (n.isFile() && !n.name.startsWith('.') && !n.name.startsWith('~')) kandidaten.push({ datei: path.join(z.ordner, n.name), ordnerAnbieter: z.anbieter });
+    }
+  }
   if (!kandidaten) return { fehlt: true, uebernommen: [], schonDa: [], offen: [], abgleich: null };
   const cache = new Map();
   const analyseEinmal = inhalt => {
@@ -132,7 +143,8 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const privat = deps.privat || privatDir();
   const eingang = deps.eingang || process.env.TP_BELEGE_EINGANG || STANDARD_EINGANG;
   const bankOrdner = deps.bankOrdner || path.join(privat, ...BANK_EXPORT);
-  const r = eingangLauf({ eingang, privat, bankOrdner, probe: argv.includes('--probe'), analyse: deps.analyse || pdfAnalyse, bank: deps.bank || bankLauf });
+  const zusatz = deps.zusatz || STANDARD_ZUSATZ;
+  const r = eingangLauf({ eingang, zusatz, privat, bankOrdner, probe: argv.includes('--probe'), analyse: deps.analyse || pdfAnalyse, bank: deps.bank || bankLauf });
   if (r.fehlt) { console.error(`Eingangsordner fehlt: ${eingang}`); return 1; }
   const wort = argv.includes('--probe') ? 'würde übernehmen' : 'übernommen';
   for (const u of r.uebernommen) console.log(`${wort}: ${u.name} → ${u.monat} · ${u.anbieter} · Nr. ${u.nummer || '–'} · ${u.brutto ?? '–'} EUR${u.pruefen?.length ? ` · prüfen: ${u.pruefen.join('; ')}` : ''}`);

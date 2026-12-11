@@ -90,3 +90,17 @@ test('fehlender Eingang wird gemeldet, neuester Export ohne Ordner ist null', ()
   assert.equal(eingangLauf({ eingang: '/gibt/es/nicht', privat: os.tmpdir(), bankOrdner: '/x' }).fehlt, true);
   assert.equal(neuesterExport('/gibt/es/nicht'), null);
 });
+
+test('Zusatzquelle Downloads/Amazon-Rechnungen: fester Anbieter, landet nach dem Ablegen im Eingang unter abgelegt/', () => {
+  const u = umgebung();
+  const downloads = path.join(u.privat, 'Downloads', 'Amazon-Rechnungen');
+  fs.mkdirSync(downloads, { recursive: true });
+  const p = path.join(downloads, '302-1234567-1234567-1.pdf');
+  fs.writeFileSync(p, pdf('Rechnung\nRechnungsdatum: 19.11.2026\nGesamtbetrag: 159,52 EUR'));
+  fs.utimesSync(p, alt, alt);
+  const r = eingangLauf({ eingang: u.eingang, zusatz: [{ ordner: downloads, anbieter: 'Amazon' }, { ordner: '/gibt/es/nicht', anbieter: 'X' }], privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank: u.bank, jetzt });
+  assert.deepEqual([r.uebernommen[0].anbieter, r.uebernommen[0].monat], ['Amazon', '2026-11']);
+  assert.equal(u.manifest('2026', '11').belege[0].anbieterSchluessel, 'amazon.de');
+  assert.equal(fs.existsSync(p), false);
+  assert.equal(fs.existsSync(path.join(u.eingang, 'abgelegt', '2026-11', '302-1234567-1234567-1.pdf')), true);
+});
