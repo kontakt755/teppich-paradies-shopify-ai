@@ -12,7 +12,7 @@ import { anzeigename, BlattFehler, bewertungText, blaetterHtml, istNah, musterZi
 // Ausschliesslich synthetische Kunden und Artikel. Chromium und qrencode laufen hier nicht -
 // der Test reicht Ersatz herein; die echte Erzeugung prueft der Klicktest aus dem Changelog.
 const qr = url => `data:qr,${encodeURIComponent(url)}`;
-const WHATSAPP = { anzeige: '0179 2612211', wa: '491792612211' };
+const WHATSAPP = { anzeige: '0176 579 31322', wa: '4917657931322' };
 const zeile = (name, farbe = 'Sand (1)', url = 'https://www.teppich-paradies.net/products/x?variant=1&utm_source=musterblatt') => ({ name, farbe, typ: 'Klickvinyl', url });
 const umschlag = (muster, extra = {}) => ({ nummern: ['#T1'], name: 'Sabine Beispiel', tag: '01.11.2026', nah: false, muster, ...extra });
 const blaetterZahl = html => html.match(/class="blatt"/g)?.length || 0;
@@ -26,7 +26,7 @@ test('Namen: Anrede weg, reine Klein- oder Grossschreibung gross, Gemischtes ble
 
 test('WhatsApp: Eintrag gilt, ohne Eintrag die Firmennummer, Unsinn bricht ab', () => {
   assert.deepEqual(whatsappNummer('0151 2345678'), { anzeige: '0151 2345678', wa: '491512345678' });
-  assert.equal(whatsappNummer(undefined).wa, '491792612211');
+  assert.equal(whatsappNummer(undefined).wa, '4917657931322');
   assert.throws(() => whatsappNummer('kein Anschluss'), BlattFehler);
 });
 
@@ -120,7 +120,7 @@ test('Vorlage: Note nur zusammen mit dem Pflichtsatz, WhatsApp-Code nennt die er
   assert.ok(mit.indexOf('246 Google-Bewertungen') < mit.indexOf('Wir prüfen nicht, ob die Verfasser bei uns gekauft haben.'));
   const ohne = blaetterHtml([umschlag([zeile('T')])], { whatsapp: WHATSAPP, qr });
   assert.doesNotMatch(ohne, /Google-Bewertungen|Wir prüfen nicht/);
-  assert.match(ohne, new RegExp(encodeURIComponent('https://wa.me/491792612211?text=')));
+  assert.match(ohne, new RegExp(encodeURIComponent('https://wa.me/4917657931322?text=')));
   assert.match(ohne, /Musterbestellung%2520%2523T1/);
 });
 
@@ -177,7 +177,7 @@ test('API: Sammeldruck laesst einen Umschlag ohne Kaufseite aus und meldet ihn, 
   assert.equal(r.name, 'Begleitblaetter.pdf');
   assert.deepEqual(r.ausgelassen, [{ nummer: '#803', grund: 'Muster Ausgelaufen (Rot (3)) ist im Shop nicht verfügbar.' }]);
   assert.equal(blaetterZahl(gedruckt[0]), 2);
-  assert.match(gedruckt[0], /0179 2612211/);
+  assert.match(gedruckt[0], /0176 579 31322/);
   assert.doesNotMatch(gedruckt[0], /Google-Bewertungen/);
 });
 

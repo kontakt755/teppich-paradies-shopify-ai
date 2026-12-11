@@ -10,7 +10,7 @@
 {%- enddoc -%}
 {%- liquid
   assign tp_kk_tel = settings.tp_vs_telefon | strip | default: '03301 573 37 20'
-  assign tp_kk_wa = settings.tp_vs_whatsapp | strip | default: '491792612211'
+  assign tp_kk_wa = settings.tp_vs_whatsapp | strip | default: '4917657931322'
   assign tp_kk_tel_href = tp_kk_tel | remove: ' ' | remove: '/' | remove: '-'
   if tp_kk_tel_href.first == '0'
     assign tp_kk_tel_href = tp_kk_tel_href | slice: 1, 30 | prepend: '+49'
