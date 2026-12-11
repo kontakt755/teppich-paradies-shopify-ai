@@ -3,7 +3,8 @@
  * Belege-Eingang (Benutzer 11.12.2026): Rechnungen, die niemand per Mail bekommt (Amazon und andere
  * Portal-Downloads), legt ein Mensch von irgendeinem Rechner in den Dropbox-Ordner
  * `Buchhaltung/Belege-Eingang`. Dieser Lauf uebernimmt sie ins Rechnungs-Archiv (wie `belege:hand`)
- * und ordnet sie danach dem neuesten Bank-Export zu (wie `belege:bank`).
+ * und ordnet sie danach dem neuesten Bank-Export zu (wie `belege:bank`). Kommt ein neuer Bank-Export
+ * (FinTS-Abruf), gleicht er auch ohne neue Belege einmal neu ab.
  *
  *   npm run -s belege:eingang              # uebernehmen und abgleichen
  *   npm run -s belege:eingang -- --probe   # nur zeigen, nichts schreiben oder verschieben
@@ -72,6 +73,18 @@ export function neuesterExport(ordner) {
   return namen.map(n => path.join(ordner, n)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 }
 
+/** Liegt ein Bank-Export vor, der juenger ist als die letzte Liste von belege:bank? (FinTS-Abruf morgens) */
+export function exportNeuerAlsListe(bankOrdner, privat) {
+  const exportDatei = neuesterExport(bankOrdner);
+  if (!exportDatei) return false;
+  const listenOrdner = path.join(privat, 'belege-archiv', 'bank');
+  let juengste = 0;
+  try {
+    for (const n of fs.readdirSync(listenOrdner)) if (/^liste-.*\.json$/.test(n)) juengste = Math.max(juengste, fs.statSync(path.join(listenOrdner, n)).mtimeMs);
+  } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return fs.statSync(exportDatei).mtimeMs > juengste;
+}
+
 function verschieben(datei, ziel) {
   fs.mkdirSync(ziel, { recursive: true });
   const ext = path.extname(datei);
@@ -130,7 +143,7 @@ export function eingangLauf({ eingang = STANDARD_EINGANG, zusatz = [], privat, b
     if (!probe) verschieben(datei, path.join(eingang, ABGELEGT, monat));
   }
   let abgleich = null;
-  if (uebernommen.length && !probe) {
+  if ((uebernommen.length || exportNeuerAlsListe(bankOrdner, privat)) && !probe) {
     const exportDatei = neuesterExport(bankOrdner);
     abgleich = exportDatei ? { datei: path.basename(exportDatei), ...bank({ datei: exportDatei, privat, jetzt }) } : { fehlt: true };
   }
