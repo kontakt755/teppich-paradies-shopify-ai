@@ -15,7 +15,7 @@
  * zahlungen/konfiguration.json (privat, nie im Repository):
  *   { "auftraggeber": { "name": "...", "iban": "...", "bic": "..." },
  *     "lieferanten": { "<absender-domain wie im Manifest>": { "name": "...", "iban": "...", "verwendungszweck": "Kd ..." },
- *                      "<domain>": { "zahlart": "lastschrift" } } }
+ *                      "<domain>": { "zahlart": "lastschrift" | "karte" | "paypal" | "keine" } } }
  *
  * zahlungen/vorgemerkt.json: Rechnungen, die schon in einer Sammeldatei stehen. Wurde eine Datei
  * nicht freigegeben, die Eintraege mit ihrem Dateinamen dort von Hand loeschen.
@@ -90,7 +90,7 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
         const xmlDatei = b.xmlDatei || (b.format === 'xml' ? b.datei : null);
         const pfad = xmlDatei && path.join(ordner, xmlDatei);
         const xml = pfad && fs.existsSync(pfad) ? fs.readFileSync(pfad, 'utf8') : null;
-        if (!xml && !lieferanten[b.anbieterSchluessel].lastschrift && b.format === 'pdf') {
+        if (!xml && !lieferanten[b.anbieterSchluessel].lastschrift && !lieferanten[b.anbieterSchluessel].anders && b.format === 'pdf') {
           if (tag < PDF_AB) { vorStart += 1; continue; }
           const pdfPfad = path.join(ordner, b.datei);
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';

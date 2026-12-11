@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auswaehlen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
+import { auswaehlen, konfigPruefen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
 import { sammelLauf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr } from '../scripts/zahlung-sammeldatei.mjs';
 
 // Alle Daten erfunden. IBANs aus Fantasie-Kontonummern mit gerechneter Pruefziffer.
@@ -733,4 +733,15 @@ test('Lieferant mit Skonto vor der Frist („2% Skonto innerhalb 8 Tagen“), Fr
   assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nFrachtkosten sind auch bei Zahlung innerhalb der vereinbarten Zahlungsfrist ohne Abzug zu zahlen.` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   // Ohne Vorlage nie automatisch
   assert.equal(pdfRechnungPruefen(beleg, { iban: LIEFER }).status, 'unklar');
+});
+
+test('Anders bezahlt (Karte, PayPal, keine Zahlung): nie in Datei oder Unklarliste, ohne IBAN; unbekannte zahlart bricht ab', () => {
+  const auftraggeber = { name: 'Muster GmbH', iban: LIEFER, bic: 'COBADEFFXXX' };
+  const konfig = konfigPruefen({ auftraggeber, lieferanten: { 'karte.example': { name: 'Software', zahlart: 'karte' }, 'abrechnung.example': { zahlart: 'keine' } } });
+  assert.equal(konfig.lieferanten['karte.example'].anders, 'wird per Karte bezahlt');
+  assert.throws(() => konfigPruefen({ auftraggeber, lieferanten: { 'x.example': { name: 'X', zahlart: 'kreditkarte' } } }), /unbekannte zahlart/);
+  const a = auswaehlen({ belege: [{ schluessel: 'karte.example', datei: 'r1.pdf', xml: null, pdf: { text: 'Rechnung 1 Gesamt 9,33' } }, { schluessel: 'abrechnung.example', datei: 'r2.pdf', xml: null, pdf: null }], konfig, buchungen: [], heute: '2026-12-11' });
+  const zeilen = a.zeilen ?? a;
+  assert.deepEqual(zeilen.map(z => z.status), ['anders', 'anders']);
+  assert.equal(zeilen.some(z => z.status === 'unklar' || z.status === 'zahlen'), false);
 });
