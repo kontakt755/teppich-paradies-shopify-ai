@@ -12,6 +12,10 @@
   <key>ProgramArguments</key>
   <array>
     <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/dienst-status.mjs</string>
+    <string>dienst-zugaenge</string>
+    <string>--</string>
+    <string>__NODE_PFAD__</string>
     <string>__HOME__/tp-dashboard/operations/scripts/zugaenge-pruefen.mjs</string>
   </array>
   <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
