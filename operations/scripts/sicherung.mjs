@@ -61,6 +61,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Gleiches Produkt beim Hersteller mit Kennwerten aus dem Datenblatt (Recherche 08.12.2026).
   'hersteller/vergleiche.json',
   'kettelversand.json',
+  // Dachmarke: Liste echter Fremdmarken und EAN-Sicherungen (Rueckweg beim Entfernen).
+  'marke',
   'auftragsverlauf.json',
   'musterherkunft.json',
   // Erkannte Aenderungen an Bekanntmachungen (Suchlauf): Verlauf, nicht wiederherstellbar.

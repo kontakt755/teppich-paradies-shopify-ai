@@ -244,11 +244,12 @@
     // Matten (service.produktwort = Matte) bekommen eigene Woerter und Fussmatten-Groessen.
     // Matten werden nur zugeschnitten: kein "eingefasst" in Anzeige, Warenkorb und
     // Bestellung, keine umlaufende Kante (die Lieferantenuebersicht liest beides).
+    // Eigene Dachmarke (d.eigenmarke, nur mit custom.dachmarke): wir sind der Hersteller, kein "vom Hersteller".
     var W = art === 'raummass'
       ? { dieser: 'Dieser Zuschnitt', plural: 'Zuschnitte', eckig: GROESSEN.eckig, art: 'Raummaß', kante: 'ohne Einfassung', rundum: '' }
       : d.wort === 'matte'
       ? { dieser: 'Diese Matte', plural: 'Matten', eckig: GROESSEN.matte, art: 'Zugeschnitten', kante: 'ohne Einfassung', rundum: '' }
-      : { dieser: 'Dieser Teppich', plural: 'Teppiche', eckig: GROESSEN.eckig, art: ART[art], kante: KANTE[art], rundum: ' rundum' };
+      : { dieser: 'Dieser Teppich', plural: 'Teppiche', eckig: GROESSEN.eckig, art: ART[art], kante: (art === 'fertig' && d.eigenmarke) ? 'nach Maß eingefasst' : KANTE[art], rundum: ' rundum' };
     var eckigVorschlaege = W.eckig;
     var mindestCent = parseInt(d.mindestpreis_cent, 10) || 0;
     // Preis je 0,01 laufendem Meter Kante. Ohne Service-Produkt wird die Kante

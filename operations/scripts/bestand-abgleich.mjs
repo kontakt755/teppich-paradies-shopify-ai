@@ -17,6 +17,8 @@
  * auf 0 -> Abbruch ohne Schreiben (Exit 2). Geschrieben wird mit
  * changeFromQuantity; hat sich ein Wert seit dem Lesen geaendert (Bestellung),
  * lehnt Shopify ab und der naechste Lauf gleicht nach.
+ * Ist der Barcode einer Variante leer (eigene Dachmarke), gilt die EAN aus der internen Ablage
+ * ~/teppich-paradies-analyse/marke/ean-intern.json (operations/lib/ean-intern.mjs).
  * Status: ~/teppich-paradies-analyse/lieferant-i/bestand-status.json
  * Nach einem fehlerfreien Schreiblauf ohne Sperre wird zusaetzlich der Verlauf fuer die
  * Auslauf-Pruefung fortgeschrieben (lieferant-i/auslauf-verlauf.json); ein Fehler dabei
@@ -33,6 +35,7 @@ import { ladeEnvLocal, hatZugangsdaten, KEIN_ZUGANG, erzeugeProxy } from '../syn
 import { wartenBeiThrottle } from '../sync/orders.mjs';
 import { leseBestandCsv, planeAbgleich, bauePakete, verlaufFortschreiben } from '../lib/lieferanten-bestand.mjs';
 import { beobachteProdukte, fortschreibeVerlauf, verlaufDatei } from '../lib/auslauf-bestand.mjs';
+import { ladeEanIntern, mitInternerEan } from '../lib/ean-intern.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const STATUS_DATEI = path.join(os.homedir(), 'teppich-paradies-analyse', 'lieferant-i', 'bestand-status.json');
@@ -40,7 +43,7 @@ export const STATUS_DATEI = path.join(os.homedir(), 'teppich-paradies-analyse', 
 const VARIANTEN_QUERY = `query($q: String!, $after: String) {
   productVariants(first: 250, after: $after, query: $q) {
     pageInfo { hasNextPage endCursor }
-    nodes { sku barcode product { handle status } inventoryItem { id tracked inventoryLevels(first: 3) { nodes { location { id } quantities(names: ["available"]) { quantity } } } } }
+    nodes { id sku barcode product { handle status } inventoryItem { id tracked inventoryLevels(first: 3) { nodes { location { id } quantities(names: ["available"]) { quantity } } } } }
   }
 }`;
 
@@ -70,7 +73,7 @@ async function ladeVarianten(proxy, vendor, locationId) {
     for (const n of conn.nodes) {
       if (!n.sku || !n.inventoryItem?.tracked) continue;
       const level = n.inventoryItem.inventoryLevels.nodes.find((l) => l.location.id === locationId);
-      varianten.push({ sku: n.sku, barcode: n.barcode || '', handle: n.product?.handle || null, status: n.product?.status || null, inventoryItemId: n.inventoryItem.id, verfuegbar: level?.quantities?.[0]?.quantity ?? 0 });
+      varianten.push({ id: n.id, sku: n.sku, barcode: n.barcode || '', handle: n.product?.handle || null, status: n.product?.status || null, inventoryItemId: n.inventoryItem.id, verfuegbar: level?.quantities?.[0]?.quantity ?? 0 });
     }
     if (!conn.pageInfo.hasNextPage) break;
     after = conn.pageInfo.endCursor;
@@ -123,13 +126,16 @@ async function main() {
 
   const { proxy } = await erzeugeProxy({ env });
   const standort = (await proxy.execute(STANDORT_QUERY)).locations.nodes.find((l) => l.isActive);
-  const varianten = await ladeVarianten(proxy, vendor, standort.id);
+  // Unter eigener Dachmarke ist das Shopify-Feld "Barcode" leer: die Hersteller-EAN kommt dann
+  // aus der internen Ablage (operations/lib/ean-intern.mjs). Unlesbare Ablage = Abbruch ohne Schreiben.
+  const { varianten, ergaenzt } = mitInternerEan(await ladeVarianten(proxy, vendor, standort.id), ladeEanIntern());
+  if (ergaenzt) console.log(`EAN aus interner Ablage bei ${ergaenzt} Varianten (Shopify-Feld leer)`);
   const plan = planeAbgleich(bestand, varianten);
 
   const status = {
     zeit: new Date().toISOString(), modus: a.schreiben ? 'schreiben' : 'planen',
     dateiArtikel: bestand.zeilen, varianten: plan.varianten, aenderungen: plan.aenderungen.length,
-    ausverkauft: plan.aufNull, fehlendInDatei: plan.fehlend.length, unbekannt: plan.unbekannt.slice(0, 50), unbekanntAnzahl: plan.unbekannt.length, sperre: plan.sperre, fehler: [],
+    eanIntern: ergaenzt, ausverkauft: plan.aufNull, fehlendInDatei: plan.fehlend.length, unbekannt: plan.unbekannt.slice(0, 50), unbekanntAnzahl: plan.unbekannt.length, sperre: plan.sperre, fehler: [],
   };
   console.log(`Datei ${bestand.zeilen} Artikel, Shop ${plan.varianten} Varianten, ${plan.aenderungen.length} Aenderungen, ${plan.aufNull} ausverkauft, ${plan.fehlend.length} nicht in der Datei, ${plan.unbekannt.length} Menge unbekannt (nicht geschrieben)`);
   if (plan.sperre) {

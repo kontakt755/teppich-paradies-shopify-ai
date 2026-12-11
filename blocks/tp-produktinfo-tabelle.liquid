@@ -296,6 +296,10 @@ Rückenausstattung::ruecken
       {% assign row_label = row_parts[0] | strip %}
       {% assign metafield_key = row_parts[1] | strip %}
       {% assign display_field = row_parts[2] | strip %}
+      {% comment %} Brandklasse ist eine Leistungsangabe des Herstellers: unter eigener Dachmarke nicht zeigen. {% endcomment %}
+      {% if metafield_key == 'brandverhalten' and product.metafields.custom.dachmarke.value != blank %}
+        {% continue %}
+      {% endif %}
       {% comment %}
         Bei Leisten ist gesamtstarke die Materialstaerke (16 bei 16x58 mm), nicht
         die Belagsdicke aus dem Lexikon - daher "Staerke" und ohne Lexikontext.
@@ -396,6 +400,19 @@ Rückenausstattung::ruecken
             {%- assign tp_pit_rw_value = tp_pit_rw_entry | split: ':' | last -%}
             {{- tp_pit_rw_value }}&nbsp;cm{%- unless forloop.last -%}, {% endunless -%}
           {%- endfor -%}
+        </td>
+      </tr>
+    {% endif %}
+
+    {%- comment -%}
+      Herstellerangabe nach GPSR Art. 19 fuer Produkte unter eigener Dachmarke
+      (custom.dachmarke): unter eigener Marke ist der Haendler Hersteller.
+    {%- endcomment -%}
+    {% if product.metafields.custom.dachmarke.value != blank %}
+      <tr class="ai-product-info-table__row-{{ ai_gen_id }}">
+        <td class="ai-product-info-table__key-{{ ai_gen_id }}">Hersteller</td>
+        <td class="ai-product-info-table__value-{{ ai_gen_id }}">
+          Teppich Paradies Oranienburg GmbH, {{ shop.address.address1 }}, {{ shop.address.zip }} {{ shop.address.city }}, {{ shop.email }}
         </td>
       </tr>
     {% endif %}
