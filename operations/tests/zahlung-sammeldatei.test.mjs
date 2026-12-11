@@ -721,6 +721,11 @@ test('Lieferant mit Skonto vor der Frist („2% Skonto innerhalb 8 Tagen“), Fr
   assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('2% Skonto innerhalb 8', '3% Skonto innerhalb 8') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nSkonto nicht auf Frachtkosten` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('35,00FrachtkostenAddTransport', '35,00Frachtkosten (ohne Skonto)') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('35,00FrachtkostenAddTransport', '35,00Frachtkosten ohne Abzug') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nzzgl. Fracht` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  // Weiteres, unlesbares Rechnungsdatum oder zweite Beschriftung: nicht raten
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `Rechnungsdatum: 03/11/2026\n${text}` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nDatum : 9.12.26` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   // Ohne Vorlage nie automatisch
   assert.equal(pdfRechnungPruefen(beleg, { iban: LIEFER }).status, 'unklar');
 });

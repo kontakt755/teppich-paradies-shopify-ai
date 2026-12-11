@@ -224,12 +224,16 @@ const echterIsoTag = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') && !Number.isN
 
 /**
  * Genau ein Datum „<Beschriftung> : TT-MM-JJJJ“ (niederlaendischer Lieferant, zweispaltig gedruckt), sonst null. Die Beschriftung muss
- * ein eigenes Wort sein: „Fälligkeitsdatum“ oder „Lieferdatum“ zaehlen nicht als „Datum“.
+ * ein eigenes Wort sein: „Fälligkeitsdatum“ oder „Lieferdatum“ zaehlen nicht als „Datum“. Steht die Beschriftung
+ * mehrfach oder gibt es ein weiteres Rechnungsdatum (auch unlesbar), wird nicht geraten (Codex-Review #2990).
  */
 export function zeilenDatum(text, vor) {
   if (!vor) return null;
   const ort = vor.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  const d = new Set([...String(text ?? '').matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:[ \\t]*(\\d{2})-(\\d{2})-(\\d{4})(?![0-9])`, 'gu'))].map(m => `${m[3]}-${m[2]}-${m[1]}`));
+  const t = String(text ?? '');
+  if (/rechnungsdatum|invoice\s*date|factuurdatum/i.test(t)) return null;
+  if ((t.match(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:`, 'gu')) || []).length !== 1) return null;
+  const d = new Set([...t.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:[ \\t]*(\\d{2})-(\\d{2})-(\\d{4})(?![0-9])`, 'gu'))].map(m => `${m[3]}-${m[2]}-${m[1]}`));
   return d.size === 1 && echterIsoTag([...d][0]) ? [...d][0] : null;
 }
 
@@ -292,7 +296,9 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
     const teilbasis = vorlage?.frachtImGesamt
       ? /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i
       : /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i;
-    const eingeschraenkt = (!nurNettoziel && !stufeInVorlage) || teilbasis.test(t);
+    // Auch mit frachtImGesamt sperrt jeder ausdrueckliche Ausschluss der Fracht („Frachtkosten ohne Abzug“, Codex-Review #2990).
+    const frachtAusgenommen = Boolean(vorlage?.frachtImGesamt) && /(?:fracht|versand|porto)[^]{0,40}?(?:ohne|kein|nicht|abzug|skonto|netto|exkl|ausgen)|(?:ohne|kein|nicht|exkl|zzgl|zuz(?:ü|ue)gl)[^]{0,40}?(?:fracht|versand|porto)/i.test(t.replace(/\s+/g, ' '));
+    const eingeschraenkt = (!nurNettoziel && !stufeInVorlage) || teilbasis.test(t) || frachtAusgenommen;
     // Nur mit Vorlage und nur, wenn die Rechnung genau deren Stufe nennt (sonst ist etwas anders: von Hand).
     // Positivliste: die bestaetigten Bedingungen stehen wortgleich (Leerraum egal) in der Rechnung, und ausserhalb
     // davon nennt sie weder Skonto noch Netto/Basis noch eine Teilbasis.
