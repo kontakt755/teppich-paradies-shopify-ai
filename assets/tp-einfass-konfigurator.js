@@ -1824,7 +1824,7 @@
       feldEl.addEventListener('keydown', function (e) { if (e.key === ',' || e.key === '.') merken(); });
       feldEl.addEventListener('beforeinput', function (e) { if (typeof e.data === 'string' && /[.,]/.test(e.data)) merken(); });
     });
-    // "Weitere Formen": zeigt alle Formkacheln (ab Tablet-Breite sind sonst nur die
+    // "Weitere Formen": zeigt alle Formkacheln (sonst sind nur die
     // fuenf Hauptformen zu sehen). Der Knopf entfaellt danach.
     var formenBox = q('[data-formen]');
     var formenMehr = q('[data-formen-mehr]');
