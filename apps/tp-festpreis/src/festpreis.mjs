@@ -28,6 +28,9 @@ export const DATEN = `query Daten($handle: String!, $kettel: String!) {
     variants(first: 100) { nodes { id title price compareAtPrice availableForSale image { url }
       metafield(namespace: "service", key: "einfassen") { value } } }
     featuredMedia { preview { image { url } } }
+    basis: metafield(namespace: "service", key: "einfass_basis") { reference { ... on Product { variants(first: 250) {
+      pageInfo { hasNextPage }
+      nodes { availableForSale selectedOptions { value } rb: metafield(namespace: "custom", key: "rollenbreite") { value } } } } } }
   }
   kettel: productByIdentifier(identifier: { handle: $kettel }) { variants(first: 1) { nodes { price availableForSale } } }
   aktionen: metaobjects(type: "tp_aktion", first: 50) { nodes { fields { key value } } }
@@ -71,6 +74,21 @@ export function servicePromille(aktionen, heute) {
 }
 
 /**
+ * Groesste bestellbare Breite einer Farbe in cm - dieselbe Regel wie snippets/tp-teppich-max-breite
+ * (live): groesste Rollenbreite der verfuegbaren Rollen dieser Farbe am Teppichboden, ohne verfuegbare
+ * Rolle die groesste der Farbe, ohne Rollen der Farbe service.max_breite_cm. 0 = nicht bestimmbar
+ * (auch wenn die Rollen nicht vollstaendig gelesen wurden) - dann gibt es keinen Festpreis.
+ */
+export function maxBreiteCm(q, farbe) {
+  const v = q.basis?.reference?.variants;
+  if (v?.pageInfo?.hasNextPage) return 0;
+  const rollen = (v?.nodes ?? []).filter((x) => x.selectedOptions?.[0]?.value === farbe)
+    .map((x) => ({ da: x.availableForSale, cm: Math.round(Number(x.rb?.value) * 100) || 0 }));
+  const groesste = (liste) => liste.reduce((m, x) => Math.max(m, x.cm), 0);
+  return groesste(rollen.filter((x) => x.da)) || groesste(rollen) || Number(mf(q, 'service.max_breite_cm')) || 0;
+}
+
+/**
  * Reine Rechnung. daten = Ergebnis der Abfrage DATEN.
  * @returns {{ok: true, ...}|{ok: false, grund: string}}
  */
@@ -94,9 +112,8 @@ export function berechne(daten, anfrage, heute) {
   if (!Number.isInteger(w) || !Number.isInteger(l)) return nein('masse-ungueltig');
   const minCm = Math.max(10, Number(mf(q, 'service.min_seite_cm')) || 50);
   const maxL = Number(mf(q, 'service.max_laenge_cm')) || 0;
-  // Breitengrenze des Produkts (service.max_breite_cm, wie im Rechner). Eine engere Grenze einzelner
-  // Farben (snippets/tp-teppich-max-breite) prueft nur der Rechner im Shop.
-  const maxW = Number(mf(q, 'service.max_breite_cm')) || 0;
+  // Breitengrenze dieser Farbe wie im Rechner (Codex-Review #2983, Runde 2).
+  const maxW = maxBreiteCm(q, v.title);
   if (!(maxL > 0) || !(maxW > 0) || M.pruefeMasse({ form: 'rechteck', w, l, minW: minCm, minL: minCm, maxW, maxL }).length) return nein('masse-ungueltig');
 
   const kanteInklusive = (mf(q, 'service.kante_inklusive') || '').trim().toLowerCase() === 'true';

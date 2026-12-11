@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aktion, berechne, festpreis, neuSetzen, TAG } from '../src/festpreis.mjs';
+import { aktion, berechne, festpreis, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
 import { erlaubt, GRENZE } from '../src/worker.mjs';
 
 const M = globalThis.TPMass;
@@ -212,4 +212,20 @@ test('festpreis(): fehlende Veroeffentlichung wird bei Wiederverwendung nachgeho
   m = adminMock(daten(), { produkt: { id: 'gid://shopify/Product/9', tags: [TAG], publiziert: false } });
   await festpreis(m.admin, anfrage(), OPT);
   assert.ok(m.rufe.some((x) => x.q.includes('publishablePublish')));
+});
+
+test('Breitengrenze je Farbe wie snippets/tp-teppich-max-breite (Codex-Review #2983, Runde 2)', () => {
+  const rolle = (farbe, m, da = true) => ({ availableForSale: da, selectedOptions: [{ value: farbe }], rb: { value: String(m) } });
+  const mit = (nodes, mehr = false, maxBreite = '500') => daten({ maxBreite, quelle: { basis: { reference: { variants: { pageInfo: { hasNextPage: mehr }, nodes } } } } });
+  // Produkt bis 500 cm, diese Farbe nur als 400er Rolle: 450 x 450 gibt es nicht.
+  const d = mit([rolle('silbergrau', 4), rolle('anthrazit', 5)]);
+  assert.equal(maxBreiteCm(d.quelle, 'silbergrau'), 400);
+  assert.equal(berechne(d, anfrage({ w: 450, l: 450 }), HEUTE).grund, 'masse-ungueltig');
+  assert.equal(berechne(d, anfrage({ w: 400, l: 450 }), HEUTE).ok, true);
+  // Verfuegbare Rollen gehen vor; ohne verfuegbare zaehlen alle Rollen der Farbe.
+  assert.equal(maxBreiteCm(mit([rolle('silbergrau', 4), rolle('silbergrau', 5, false)]).quelle, 'silbergrau'), 400);
+  assert.equal(maxBreiteCm(mit([rolle('silbergrau', 5, false)]).quelle, 'silbergrau'), 500);
+  // Keine Rolle dieser Farbe: Grenze des Produkts. Rollen unvollstaendig gelesen: kein Festpreis.
+  assert.equal(maxBreiteCm(mit([rolle('anthrazit', 4)]).quelle, 'silbergrau'), 500);
+  assert.equal(berechne(mit([rolle('silbergrau', 5)], true), anfrage(), HEUTE).grund, 'masse-ungueltig');
 });
