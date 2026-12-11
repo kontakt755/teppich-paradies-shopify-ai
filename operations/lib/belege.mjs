@@ -528,11 +528,19 @@ export function pruefKandidaten(summen, dauerSchluessel, { maxAnzahl = 2, maxSum
   return summen.filter(s => dauer.has(s.schluessel) && s.anzahl <= maxAnzahl && !s.ohneBetrag && s.summe > 0 && s.summe <= maxSumme);
 }
 
-/** Bisheriges Manifest; Eintraege, die dieser Lauf nicht mehr findet, bleiben erhalten. */
+/**
+ * Bisheriges Manifest; Eintraege, die dieser Lauf nicht mehr findet, bleiben erhalten. Handbelege ohne Mail
+ * (Portal-Download, Papierfoto; `mailId` leer) sucht der Lauf nie im Postfach: sie bleiben aktiv.
+ */
 export function manifestZusammenfuehren(alt, neu) {
   const schluessel = b => `${b.mailId}|${b.sha256}`;
   const neuSet = new Set(neu.map(schluessel));
-  return [...(alt || []).filter(b => !neuSet.has(schluessel(b))).map(b => ({ ...b, nichtMehrGefunden: true })), ...neu];
+  const bleibt = b => {
+    if (b.mailId) return { ...b, nichtMehrGefunden: true };
+    const { nichtMehrGefunden, ...rest } = b;
+    return rest;
+  };
+  return [...(alt || []).filter(b => !neuSet.has(schluessel(b))).map(bleibt), ...neu];
 }
 
 export const eur = n => (n === null || n === undefined ? '' : new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n));

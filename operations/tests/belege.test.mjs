@@ -152,6 +152,11 @@ test('Manifest: was ein spaeterer Lauf nicht mehr findet, bleibt erhalten und wi
   assert.deepEqual(z, [{ mailId: '1', sha256: 'a', nichtMehrGefunden: true }, { mailId: '2', sha256: 'b', neu: true }]);
 });
 
+test('Manifest: Handbelege ohne Mail (Portal, Papierfoto) bleiben aktiv, auch wenn ein frueherer Lauf sie gekennzeichnet hat', () => {
+  const z = manifestZusammenfuehren([{ mailId: null, sha256: 'h', herkunft: 'portal' }, { mailId: null, sha256: 'p', nichtMehrGefunden: true }], []);
+  assert.deepEqual(z, [{ mailId: null, sha256: 'h', herkunft: 'portal' }, { mailId: null, sha256: 'p' }]);
+});
+
 function mailRoh({ betreff = 'Rechnung 123', von = 'Muster GmbH <rechnung@muster.example>', datum = 'Thu, 15 Oct 2026 10:00:00 +0200', teile = [] } = {}) {
   return Buffer.from([`From: ${von}`, `Subject: ${betreff}`, `Date: ${datum}`, 'Content-Type: multipart/mixed; boundary=g', '', 'Text',
     ...teile.flatMap(t => ['--g', `Content-Type: ${t.typ}; name="${t.name}"`, 'Content-Transfer-Encoding: base64', '', Buffer.from(t.inhalt).toString('base64')]),

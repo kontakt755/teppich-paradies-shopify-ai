@@ -1793,6 +1793,14 @@ npm run -s belege:monat -- --monat 2026-10 --schreiben  # legt ab und baut das D
 npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste je Empfaenger, grobe Zuordnung
 ```
 
+- **Handbelege** (Portal-Download wie Google Ads, SumUp, eBay, Amazon; Scan eines Papierbelegs):
+  `npm run -s belege:hand -- --monat 2026-11 --anbieter Google --schluessel google.com <datei.pdf …> [--schreiben]`
+  legt sie unveraenderlich im Monatsordner ab und traegt sie mit `mailId: null` und `herkunft`
+  (`portal`/`papier`) ins Manifest; `--rolle beilage` fuer Berichte ohne Rechnungscharakter
+  (SumUp-Auszahlungsbericht). Ein spaeterer `belege:monat`-Lauf behaelt solche Eintraege aktiv (bis
+  11.12.2026 wurden sie als „nicht mehr gefunden“ markiert und fielen aus Druck und Bankabgleich).
+  `--anbieter` so waehlen, wie der Empfaenger im Kontoauszug beginnt.
+
 - **Postfach nur lesend:** `lib/imap-lesen.mjs` oeffnet mit `EXAMINE`, holt nur per `BODY.PEEK` und
   bricht ab, wenn der Server nicht `[READ-ONLY]` meldet. Zugang: `nachfassen/postfach.json`.
 - **Ablage:** `$TP_PRIVAT_DIR/belege-archiv/JJJJ/MM/`: Originale (schreibgeschuetzt, sha256 im Manifest,

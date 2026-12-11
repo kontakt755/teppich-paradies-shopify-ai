@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+/**
+ * Handbelege ins Rechnungs-Archiv legen: Rechnungen, die nicht per Mail kommen (Portal-Download wie
+ * Google Ads, SumUp, eBay, Amazon), oder Fotos/Scans von Papierbelegen als PDF.
+ *
+ *   npm run -s belege:hand -- --monat 2026-11 --anbieter "Google" <datei.pdf> [weitere.pdf …]            # Probe
+ *   npm run -s belege:hand -- --monat 2026-11 --anbieter "Google" --schluessel google.com <datei.pdf> --schreiben
+ *
+ * Legt die Datei unveraenderlich unter $TP_PRIVAT_DIR/belege-archiv/JJJJ/MM/ ab und traegt sie mit
+ * `mailId: null` und `herkunft` ins Manifest ein; `belege:monat` behaelt solche Eintraege, `belege:bank`
+ * ordnet sie zu. Nummer, Datum und Betrag kommen wie bei Mails aus dem PDF-Text (`belegFelder`).
+ * `--rolle beilage` fuer Berichte ohne Rechnungscharakter (z. B. SumUp-Auszahlungsbericht): im Druck, nicht in der Summe.
+ * Eine Datei, deren sha256 schon im Monat liegt, wird uebersprungen. Nur PDF.
+ * `--anbieter` sollte wie der Empfaenger im Kontoauszug beginnen (z. B. „Google“, „SumUp“), damit der
+ * Abgleich ueber Betrag und Name greift.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { privatDir } from '../lib/routinen.mjs';
+import { sha256, belegeOrdner, istPdf, ablegenUnveraenderlich, archivName, belegFelder, berlinTag } from '../lib/belege.mjs';
+import { pdfAnalyse } from './belege-monat.mjs';
+
+export function leseArgumente(argv) {
+  const a = { dateien: [], schreiben: false, herkunft: 'portal', rolle: 'rechnung' };
+  for (let i = 0; i < argv.length; i += 1) {
+    const x = argv[i];
+    if (x === '--schreiben') a.schreiben = true;
+    else if (['--monat', '--anbieter', '--schluessel', '--herkunft', '--rolle'].includes(x)) {
+      if (argv[i + 1] === undefined) return { fehler: `${x} braucht einen Wert` };
+      a[x.slice(2)] = argv[(i += 1)];
+    } else if (x.startsWith('--')) return { fehler: `Unbekanntes Argument: ${x}` };
+    else a.dateien.push(x);
+  }
+  if (!/^\d{4}-\d{2}$/.test(a.monat || '')) return { fehler: '--monat JJJJ-MM fehlt' };
+  if (!a.anbieter) return { fehler: '--anbieter fehlt' };
+  if (!['portal', 'papier'].includes(a.herkunft)) return { fehler: '--herkunft portal|papier' };
+  if (!['rechnung', 'beilage'].includes(a.rolle)) return { fehler: '--rolle rechnung|beilage' };
+  if (!a.dateien.length) return { fehler: 'keine Datei angegeben' };
+  return a;
+}
+
+/** @returns {{ abgelegt: object[], uebersprungen: object[] }} */
+export function handAblegen({ monat, anbieter, schluessel, herkunft = 'portal', rolle = 'rechnung', dateien, privat, schreiben = false, analyse = pdfAnalyse, jetzt = new Date() }) {
+  const [j, m] = monat.split('-');
+  const ordner = path.join(belegeOrdner(privat), j, m);
+  const manifestPfad = path.join(ordner, 'manifest.json');
+  let manifest = {};
+  try { manifest = JSON.parse(fs.readFileSync(manifestPfad, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const belege = manifest.belege || [];
+  const vorhanden = new Set(belege.map(b => b.sha256));
+  const abgelegt = [];
+  const uebersprungen = [];
+  for (const datei of dateien) {
+    const inhalt = fs.readFileSync(datei);
+    if (!istPdf(inhalt)) { uebersprungen.push({ datei, grund: 'kein PDF' }); continue; }
+    const hash = sha256(inhalt);
+    if (vorhanden.has(hash)) { uebersprungen.push({ datei, grund: 'schon im Archiv' }); continue; }
+    const info = analyse(inhalt);
+    const name = path.basename(datei);
+    const felder = belegFelder({ text: info?.text || '', pdfLesbar: info?.lesbar !== false, name });
+    // Tag: Rechnungsdatum aus dem PDF, wenn es im Monat liegt, sonst der Monatsletzte.
+    const letzter = new Date(Date.UTC(Number(j), Number(m), 0)).toISOString().slice(0, 10);
+    const tag = felder.datum && felder.datum.startsWith(monat) ? felder.datum : letzter;
+    const meta = {
+      datei: archivName({ tag, anbieter, hash, name }),
+      sha256: hash, groesse: inhalt.length, originalName: name, mailId: null, threadId: null,
+      absender: null, anbieter, anbieterSchluessel: schluessel || anbieter.toLowerCase(), datum: `${tag}T12:00:00.000Z`, tag,
+      betreff: `${herkunft === 'papier' ? 'Papierbeleg' : 'Portal-Download'} ${anbieter}, abgelegt ${berlinTag(jetzt.toISOString())}`,
+      rolle, format: 'pdf', seiten: info?.seiten ?? null, pdfLesbar: info?.lesbar !== false, zugferd: false, xrechnung: false,
+      rechnungsnummer: felder.nummer, rechnungsdatum: felder.datum, netto: felder.netto, steuer: felder.steuer, brutto: felder.brutto,
+      waehrung: felder.waehrung, art: felder.art, quelle: felder.quelle, pruefen: felder.pruefen, herkunft,
+    };
+    if (schreiben) ablegenUnveraenderlich(path.join(ordner, meta.datei), inhalt);
+    belege.push(meta);
+    vorhanden.add(hash);
+    abgelegt.push(meta);
+  }
+  if (schreiben && abgelegt.length) {
+    const tmp = `${manifestPfad}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify({ ...manifest, belege }, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(tmp, manifestPfad);
+  }
+  return { abgelegt, uebersprungen };
+}
+
+export function main(argv = process.argv.slice(2), deps = {}) {
+  const a = leseArgumente(argv);
+  if (a.fehler) { console.error(`${a.fehler}\nAufruf: npm run -s belege:hand -- --monat JJJJ-MM --anbieter Name [--schluessel domain] [--herkunft portal|papier] [--rolle rechnung|beilage] <datei.pdf …> [--schreiben]`); return 2; }
+  const r = handAblegen({ ...a, privat: deps.privat || privatDir(), analyse: deps.analyse || pdfAnalyse });
+  for (const b of r.abgelegt) console.log(`${a.schreiben ? 'abgelegt' : 'würde ablegen'}: ${b.datei} · Nr. ${b.rechnungsnummer || '–'} · ${b.brutto ?? '–'} ${b.waehrung || ''}${b.pruefen.length ? ` · prüfen: ${b.pruefen.join('; ')}` : ''}`);
+  for (const u of r.uebersprungen) console.log(`übersprungen: ${path.basename(u.datei)} (${u.grund})`);
+  if (!a.schreiben && r.abgelegt.length) console.log('Probe – nichts geschrieben. Mit --schreiben ablegen.');
+  return 0;
+}
+
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
