@@ -1795,7 +1795,7 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
 
 - **Handbelege** (Portal-Download wie Google Ads, SumUp, eBay, Amazon; Scan eines Papierbelegs):
   `npm run -s belege:hand -- --monat 2026-11 --anbieter Google --schluessel google.com <datei.pdf …> [--schreiben]`
-  legt sie unveraenderlich im Monatsordner ab und traegt sie mit `mailId: null` und `herkunft`
+  (PDF oder E-Rechnung als XML) legt sie unveraenderlich im Monatsordner ab und traegt sie mit `mailId: null` und `herkunft`
   (`portal`/`papier`) ins Manifest; `--rolle beilage` fuer Berichte ohne Rechnungscharakter
   (SumUp-Auszahlungsbericht). Ein spaeterer `belege:monat`-Lauf behaelt solche Eintraege aktiv (bis
   11.12.2026 wurden sie als „nicht mehr gefunden“ markiert und fielen aus Druck und Bankabgleich).
