@@ -115,6 +115,12 @@
     if tp_ab_max_b < tp_ab_breite_cm or tp_ab_max_l < tp_ab_laenge_cm
       assign tp_ab_belegt = false
     endif
+    # Kleinste Seite wie im Konfigurator (min_seite_cm, Standard 50): passt das
+    # Einstiegsmass nicht, gibt es keinen ab-Preis (Codex-Review PR 2971).
+    assign tp_ab_min = product.metafields.service.min_seite_cm.value | default: 50 | times: 1 | at_least: 10
+    if tp_ab_min > tp_ab_breite_cm
+      assign tp_ab_belegt = false
+    endif
     assign tp_ab_kante_einheiten = tp_ab_breite_cm | plus: tp_ab_laenge_cm | times: 2
     assign tp_ab_kante_cent = 0
     # Kante inklusive: Kettelung steckt im m2-Preis, keine Kantenkosten.
@@ -261,19 +267,34 @@
   # Preis - dann steht er vorn, wie im Fachhandel ueblich (Inhaber 2026-10-12, Vorlage
   # Konkurrenzshop). Eigene Kettelung je lfm und Wunschmass mit Pauschale behalten den
   # ab-Preis, dort waere der m2-Preis nur ein Teil.
-  # Dasselbe auf Karten (ohne Variante): Karte und Produktseite zeigen denselben
-  # Preis je m2, "ab" nur, wenn die Farben unterschiedlich kosten. Karten mit
-  # Suchfarbe (karte: true) ebenso, dort gilt der Preis genau dieser Farbe - ohne "ab".
+  # Karten: siehe unten (seit 2026-12-11 einheitlich der Beispielpreis).
+  # Seit 2026-12-11 (Codex-Analyse 10.12., Auftrag Benutzer): Karten zeigen einheitlich
+  # den Beispielpreis 80 x 150 cm, auch bei Kante im m2-Preis - im Raster standen sonst
+  # "74 EUR/m2" (Kante inklusive) und "ab 120 EUR z. B. 80 x 150 cm" nebeneinander und wirkten
+  # vergleichbar. Der Preis je m2 vorn bleibt nur im Kopf der Produktseite; Raummass
+  # (Restrolle ohne Kettelung) bleibt ueberall beim Preis je m2. Faellt der ab-Preis
+  # weg (tp_ab_belegt false), zeigt die Karte wie bisher den Preis je m2.
   assign tp_ab_m2_kopf = false
+  assign tp_ab_m2_kante = false
+  if tp_ab_einheit_cent > 0 and product.metafields.custom.preis_pro_001_qm.value == true
+    if tp_ab_art == 'paspelband' or tp_ab_art == 'einfassband' or tp_ab_art == 'cover'
+      assign tp_ab_m2_kante = true
+    elsif tp_ab_art == 'ketteln' and tp_ab_kante_inkl
+      assign tp_ab_m2_kante = true
+    endif
+  endif
+  if kopf and tp_ab_m2_kante
+    assign tp_ab_m2_kopf = true
+  elsif tp_ab_m2_kante and tp_ab_belegt == false
+    # Karte ohne belegbares Beispielmass (z. B. Mindestseite ueber 80 cm): bisheriger
+    # Preis je m2 samt Aktionspreis statt des nackten Rueckfalls (Codex-Review PR 2971).
+    if variant == blank or karte
+      assign tp_ab_m2_kopf = true
+    endif
+  endif
   if kopf or variant == blank or karte
-    if tp_ab_einheit_cent > 0 and product.metafields.custom.preis_pro_001_qm.value == true
-      if tp_ab_art == 'paspelband' or tp_ab_art == 'einfassband' or tp_ab_art == 'cover'
-        assign tp_ab_m2_kopf = true
-      elsif tp_ab_art == 'ketteln' and tp_ab_kante_inkl
-        assign tp_ab_m2_kopf = true
-      elsif tp_ab_raummass
-        assign tp_ab_m2_kopf = true
-      endif
+    if tp_ab_einheit_cent > 0 and product.metafields.custom.preis_pro_001_qm.value == true and tp_ab_raummass
+      assign tp_ab_m2_kopf = true
     endif
   endif
 -%}

@@ -174,7 +174,8 @@ test('fehlende Grenzen (leer oder 0): kein ab-Preis - der Konfigurator faellt da
 test('Text nennt Kettelung nur bei Ketteln, sonst Einfassung', async () => {
   assert.match(await render(produkt({ einheitCent: 92 })), /inkl\. Kettelung/);
   const band = await render(produkt({ einheitCent: 129, art: 'Einfassband', mindest: null }));
-  assert.match(band, /inkl\. Einfassband rundum/);
+  // Karte (seit 2026-12-11): Beispielpreis 80 x 150 cm auch bei Kante im m2-Preis.
+  assert.match(band, /inkl\. Einfassung</);
   assert.doesNotMatch(band, /Kettelung/);
 });
 
@@ -333,25 +334,34 @@ test('kante_inklusive bei anderer Einfassart: keine Wirkung', async () => {
 });
 
 // Seit 2026-10-12: Steckt die Kante im m2-Preis (Paspel, Band, Cover, Ketteln mit
-// kante_inklusive), zeigen Karte und Kopf der Produktseite den Preis je m2 - wie im
-// Fachhandel und in der Herstellerliste. Eigene Kettelung je lfm behaelt den ab-Preis.
+// kante_inklusive), zeigt der Kopf der Produktseite den Preis je m2. Karten zeigen seit
+// 2026-12-11 einheitlich den Beispielpreis 80 x 150 cm (vorher standen im Raster
+// "74 EUR/m2" und "ab 120 EUR z. B. 80 x 150 cm" nebeneinander).
 const m2Cent = (html) => { const m = html.match(/data-tp-ab-m2-cent="(\d+)"/); return m ? Number(m[1]) : null; };
 
-test('Karte, Kante im m2-Preis: Preis je m2 statt ab-Preis, ohne "ab" bei einem Preis', async () => {
-  const html = await render(mitKanteInklusive(produkt({ einheitCent: 79 }), true));
-  assert.equal(abCent(html), null);
-  assert.equal(m2Cent(html), 7900);
-  assert.match(html, /79&nbsp;€<span class="tp-ab-preis__einheit">\/m²<\/span>/);
-  assert.match(html, /inkl\. Kettelung rundum</);
-  assert.doesNotMatch(html, /tp-ab-preis__ab/);
+test('Karte, Kante im m2-Preis: Beispielpreis 80 x 150 cm wie alle Karten', async () => {
+  const html = await render(mitKanteInklusive(produkt({ einheitCent: 79, mindest: null }), true));
+  assert.equal(m2Cent(html), null);
+  assert.equal(abCent(html), 120 * 79);
+  assert.match(html, /z\.&nbsp;B\. 80&nbsp;×&nbsp;150&nbsp;cm, <span class="tp-ab-preis__inkl">inkl\. Kettelung</);
   assert.doesNotMatch(html, /Lieferzeit/, 'Lieferzeit nur im Kopf');
 });
 
-test('Karte, Farben verschieden teuer: "ab" vor dem guenstigsten Preis je m2', async () => {
-  const html = await render(produkt({ art: 'Paspelband', varianten: [v(106), v(120)] }));
-  assert.equal(m2Cent(html), 10600);
+test('Karte, Mindestseite ueber 80 cm: kein Beispielpreis 80 x 150, Rueckfall auf den Preis je m2', async () => {
+  const p = mitKanteInklusive(produkt({ einheitCent: 129, mindest: null }), true);
+  p.metafields.service.min_seite_cm = { value: 100 };
+  const html = await render(p);
+  assert.equal(abCent(html), null);
+  assert.equal(m2Cent(html), 12900, 'bisheriger m2-Pfad mit Kante rundum');
+  assert.match(html, /inkl\. Kettelung rundum</);
+});
+
+test('Karte, Farben verschieden teuer: "ab" vor dem Beispielpreis der guenstigsten Farbe', async () => {
+  const html = await render(produkt({ art: 'Paspelband', mindest: null, varianten: [v(106), v(120)] }));
+  assert.equal(m2Cent(html), null);
+  assert.equal(abCent(html), 120 * 106);
   assert.match(html, /tp-ab-preis__ab">ab</);
-  assert.match(html, /inkl\. Paspel rundum/);
+  assert.match(html, /inkl\. Einfassung</);
 });
 
 test('Kopf der Produktseite: Preis je m2 der gewaehlten Farbe, Hinweis auf den Konfigurator, Lieferzeit', async () => {
@@ -479,4 +489,13 @@ test('Zentrale Aktion mit kostenpflichtigem Rollenzuschnitt: eine Einheit wenige
   const voll = 120 * 57 + 460 * 19;
   assert.match(h, new RegExp(`data-tp-ab-cent="${voll - 119 * 10}"`));
   assert.match(h, new RegExp(`data-tp-ab-alt-cent="${voll}"`));
+});
+
+test('Karte, Mindestseite ueber 80 cm mit Aktion: Rueckfall behaelt Aktionspreis je m2 und Streichpreis', async () => {
+  const p = mitKanteInklusive(mitAktion(rabattiert(), { start: { value: heuteIso } }), true);
+  p.metafields.service.min_seite_cm = { value: 100 };
+  const html = await render(p);
+  assert.equal(abCent(html), null);
+  assert.equal(m2Cent(html), 7800);
+  assert.match(html, /<s class="tp-ab-preis__alt">.*92&nbsp;€\/m²<\/s>/);
 });

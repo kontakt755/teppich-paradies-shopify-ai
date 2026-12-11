@@ -638,7 +638,7 @@ test('Teppich nach Mass auf der Karte: Preis der gewaehlten Farbe, Kartenoptik b
   assert.match(grau, /tp-ab-preis__ab/);
 });
 
-test('Teppich nach Mass mit Kante im m2-Preis: Suchkarte zeigt den Preis je m2 der gewaehlten Farbe', async () => {
+test('Teppich nach Mass mit Kante im m2-Preis: Suchkarte zeigt den Beispielpreis der gewaehlten Farbe', async () => {
   const einfassen = { service: { einfassen: { value: 'Verfügbar' } } };
   const p = produkt(
     [variante('Beige', 'Standard', { price: 89, metafields: einfassen }), variante('Grau', 'Standard', { price: 99, metafields: einfassen })],
@@ -647,13 +647,11 @@ test('Teppich nach Mass mit Kante im m2-Preis: Suchkarte zeigt den Preis je m2 d
   const render = (globals) => engine.parseAndRender(preisSnippet, { product_resource: p, template: { name: 'search' }, settings: {} }, { globals });
   const ohne = await render(suche('teppich'));
   const grau = await render(suche('grauer teppich'));
-  const m2 = (html) => Number(html.match(/data-tp-ab-m2-cent="(\d+)"/)[1]);
-  assert.equal(m2(ohne), 8900, 'ohne Farbwort: guenstigste Farbe, wie auf jeder Karte');
-  assert.equal(m2(grau), 9900, 'Suchfarbe: Preis je m2 genau dieser Farbe');
-  assert.match(ohne, /tp-ab-preis__ab/, 'Farben kosten unterschiedlich: "ab" ohne Suchfarbe');
-  assert.doesNotMatch(grau, /tp-ab-preis__ab/, 'feste Farbe: kein "ab"');
-  assert.doesNotMatch(grau, /data-tp-ab-cent=/, 'kein Einstiegspreis 80 x 150 statt des Preises je m2');
-  assert.match(grau, /inkl\. Paspel rundum</, 'Kartenzeile wie ohne Suchfarbe, ohne Konfigurator-Hinweis des Kopfes');
+  const ab = (html) => Number(html.match(/data-tp-ab-cent="(\d+)"/)[1]);
+  assert.equal(ab(ohne), 120 * 89, 'ohne Farbwort: guenstigste Farbe, wie auf jeder Karte');
+  assert.equal(ab(grau), 120 * 99, 'Suchfarbe: Beispielpreis genau dieser Farbe');
+  assert.doesNotMatch(grau, /data-tp-ab-m2-cent=/, 'seit 2026-12-11 kein Preis je m2 auf Karten');
+  assert.match(grau, /z\.&nbsp;B\. 80&nbsp;×&nbsp;150&nbsp;cm/);
 });
 
 test('Kartenaktionen: Konfigurator- und Musterlink fuehren zur gewaehlten Farbe', async () => {
