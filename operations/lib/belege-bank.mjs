@@ -146,8 +146,11 @@ export function csvLesen(text) {
     if (betrag !== null && spalten.sollHaben >= 0 && /^s/i.test(wert(f, spalten.sollHaben))) betrag = -Math.abs(betrag);
     // Vorgemerkte Kartenzahlung: Commerzbank listet sie ohne Buchungstag mit „autorisiert am …“ (11.12.2026).
     // Sie belegt keine Rechnung, darf den Abgleich aber nicht sperren. Ueberweisungen sperren weiter.
-    if (!datum && betrag !== null && /autorisiert am \d{2}\.\d{2}\.\d{4}/i.test(f.join(' '))
-      && !/(ü|ue)berweisung|gutschrift/i.test(f.join(' '))) { vorgemerkt += 1; continue; }
+    // Nur leerer Buchungstag (kein beschaedigter), Umsatzart Lastschrift/Karte, keine Art von Ueberweisung.
+    const zeileText = f.join(' ');
+    if (!wert(f, spalten.datum).trim() && betrag !== null && /autorisiert am \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} uhr/i.test(zeileText)
+      && /^\s*(lastschrift|kartenzahlung)\s*$/i.test(wert(f, spalten.art))
+      && !/(ü|ue)berweisung|dauerauftrag|echtzeit|credit transfer|gutschrift/i.test(zeileText)) { vorgemerkt += 1; continue; }
     if (!datum || betrag === null) {
       if (f.some(Boolean)) { nichtLesbar += 1; if (!/^\s*(end|anfangs|schluss)?saldo|kontostand|summe/i.test(wert(f, spalten.datum))) unlesbareBuchungen += 1; }
       continue;

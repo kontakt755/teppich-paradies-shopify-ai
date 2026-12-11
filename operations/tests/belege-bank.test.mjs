@@ -256,6 +256,12 @@ test('CSV der Commerzbank: „IBAN Kontoinhaber“ ist unser Konto, nicht der Em
   // Ohne Betrag oder als Ueberweisung bleibt sie unlesbar.
   assert.equal(csvLesen(`${kopf}\n;;Lastschrift;Tankstelle autorisiert am 11.12.2026;;EUR;DE00;;;Tankstelle;\n`).unlesbareBuchungen, 1);
   assert.equal(csvLesen(`${kopf}\n;;Überweisung;Muster GmbH autorisiert am 11.12.2026;-10,00;EUR;DE00;;;Muster GmbH;RE 1\n`).unlesbareBuchungen, 1);
+  for (const zeile of [
+    'kaputt;;Lastschrift;Tankstelle autorisiert am 11.12.2026, 10:45 Uhr;-85,04;EUR;DE00;;;Tankstelle;', // beschaedigter Buchungstag
+    ';;Dauerauftrag;Muster GmbH autorisiert am 11.12.2026, 10:45 Uhr;-10,00;EUR;DE00;;;Muster GmbH;RE 1',
+    ';;Echtzeit-Überweisung;Muster GmbH autorisiert am 11.12.2026, 10:45 Uhr;-10,00;EUR;DE00;;;Muster GmbH;RE 1',
+    ';;Lastschrift;Echtzeit Muster GmbH autorisiert am 11.12.2026, 10:45 Uhr;-10,00;EUR;DE00;;;Muster GmbH;RE 1',
+  ]) assert.equal(csvLesen(`${kopf}\n${zeile}\n`).unlesbareBuchungen, 1, zeile);
   assert.equal(r.buchungen.length, 1);
   assert.equal(r.buchungen[0].betrag, -461.2);
   assert.equal(r.buchungen[0].iban, '');
