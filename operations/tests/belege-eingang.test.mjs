@@ -104,3 +104,22 @@ test('Zusatzquelle Downloads/Amazon-Rechnungen: fester Anbieter, landet nach dem
   assert.equal(fs.existsSync(p), false);
   assert.equal(fs.existsSync(path.join(u.eingang, 'abgelegt', '2026-11', '302-1234567-1234567-1.pdf')), true);
 });
+
+test('neuer Bank-Export ohne neue Belege: einmal abgleichen, danach nicht mehr', () => {
+  const u = umgebung();
+  fs.mkdirSync(u.bankOrdner);
+  fs.writeFileSync(path.join(u.bankOrdner, 'neu.csv'), 'x');
+  const bank = ({ datei: d, privat }) => {
+    u.bankAufrufe.push(path.basename(d));
+    const o = path.join(privat, 'belege-archiv', 'bank');
+    fs.mkdirSync(o, { recursive: true });
+    fs.writeFileSync(path.join(o, 'liste-2026-11_2026-11.json'), '{}');
+    return { ausgaben: 1, zugeordnet: {} };
+  };
+  const erst = eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank, jetzt });
+  assert.equal(erst.abgleich.datei, 'neu.csv');
+  const zweit = eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank, jetzt });
+  assert.equal(zweit.abgleich, null);
+  assert.deepEqual(u.bankAufrufe, ['neu.csv']);
+  assert.equal(eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank, jetzt, probe: true }).abgleich, null);
+});
