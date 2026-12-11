@@ -193,11 +193,12 @@ export function zahlungFreigeben(privat, { von = 'unbekannt', herkunft = null, i
   if (id && id !== e.id) return geaendert;
   // Telegram (Codex #2979): eine Nachricht von vor dem Entwurf oder die Antwort auf eine alte Ankuendigung gilt nicht.
   if (nachrichtAm && Date.parse(e.erstelltAm) > nachrichtAm.getTime()) return geaendert;
-  // Ankuendigung traegt die Entwurfskennung [Z-xxxxxxxx]: Antwort gilt nur fuer genau diesen Entwurf.
-  const kennung = String(bezug || '').match(/\[Z-([0-9a-f]{8})\]/);
-  if (kennung && kennung[1] !== String(e.id).slice(-8)) return geaendert;
-  const alt = String(bezug || '').match(/wartet auf Freigabe: (\d+) Zahlungen, ([\d.,]+ €)/);
-  if (alt && (Number(alt[1]) !== e.zahlungen || alt[2] !== euro(e.summe))) return geaendert;
+  // Antwort auf eine Ankuendigung: gilt nur mit der vollen Kennung [Z-<Entwurfs-ID>] genau dieses Entwurfs.
+  // Ankuendigungen ohne Kennung (vor dem 11.12.2026) gelten nie - dann ein frisches „freigeben“ ohne Antwortbezug.
+  if (/wartet auf Freigabe/.test(String(bezug || ''))) {
+    const kennung = String(bezug).match(/\[Z-([\w-]+)\]/);
+    if (!kennung || kennung[1] !== String(e.id)) return geaendert;
+  }
   const zahlen = `${e.zahlungen} Zahlungen, ${euro(e.summe)}`;
   const datei = wortFreigabePfad(privat, e.id);
   let neu = true;
