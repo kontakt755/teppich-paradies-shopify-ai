@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { festpreisSku, istFestpreisZeile, alsQuellzeile } from '../lib/festpreis-zeile.mjs';
 import { ergaenzeFestpreisQuellen, normalisiereLineItem, FESTPREIS_QUELLEN_QUERY } from '../sync/orders.mjs';
 import { resolveLineItem, propertiesMap } from '../lib/resolve.mjs';
-import { ausfuehrungFuer } from '../lib/bestelluebersicht.mjs';
+import { ausfuehrungFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
 
 const mf = (namespace, key, value) => ({ namespace, key, type: 'single_line_text_field', value });
 
@@ -100,4 +100,17 @@ test('Quellvariante nicht lesbar: Zeile bleibt mit Mass stehen und die Masspruef
 test('Bestellung ohne Festpreis-Zeile: kein Abruf', async () => {
   const proxy = { execute: async () => { throw new Error('darf nicht laufen'); } };
   assert.deepEqual(await ergaenzeFestpreisQuellen(proxy, [{ lineItems: { nodes: [{ sku: 'KT-SAND', variant: { product: { handle: 'x' } } }] } }]), { zeilen: 0, fehler: null });
+});
+
+test('Zwei gleiche Festpreis-Teppiche: der Einkauf bestellt zwei Stueck (Codex-Review #2983)', async () => {
+  const orders = [{ id: 'gid://shopify/Order/1', lineItems: { nodes: [festpreisZeile({ quantity: 2 })] } }];
+  await ergaenzeFestpreisQuellen({ execute: async () => ({ nodes: [quelleRoh()] }) }, orders);
+  const li = orders[0].lineItems.nodes[0];
+  const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: [li] });
+  assert.equal(item.masspruefung.status, 'ok');
+  const e = einkaufsmenge(item, 2, { massanfertigung: true });
+  assert.deepEqual([e.menge, e.text], [2, '2 Stück nach Maß · 200 × 300 cm']);
+  assert.equal(einkaufsmenge(item, 1, { massanfertigung: true }).menge, 1);
+  // Klassische Zeile: Menge ist Flaeche in 0,01 m2, bestellt wird ein Stueck.
+  assert.equal(einkaufsmenge({ ...item, produkt: { ...item.produkt, festpreis: false } }, 600, { massanfertigung: true }).menge, 1);
 });

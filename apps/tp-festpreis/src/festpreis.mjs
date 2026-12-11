@@ -94,8 +94,10 @@ export function berechne(daten, anfrage, heute) {
   if (!Number.isInteger(w) || !Number.isInteger(l)) return nein('masse-ungueltig');
   const minCm = Math.max(10, Number(mf(q, 'service.min_seite_cm')) || 50);
   const maxL = Number(mf(q, 'service.max_laenge_cm')) || 0;
-  // Die genaue Breitengrenze je Farbe prueft der Rechner im Shop; hier die harte Obergrenze.
-  if (!(maxL > 0) || M.pruefeMasse({ form: 'rechteck', w, l, minW: minCm, minL: minCm, maxW: 500, maxL }).length) return nein('masse-ungueltig');
+  // Breitengrenze des Produkts (service.max_breite_cm, wie im Rechner). Eine engere Grenze einzelner
+  // Farben (snippets/tp-teppich-max-breite) prueft nur der Rechner im Shop.
+  const maxW = Number(mf(q, 'service.max_breite_cm')) || 0;
+  if (!(maxL > 0) || !(maxW > 0) || M.pruefeMasse({ form: 'rechteck', w, l, minW: minCm, minL: minCm, maxW, maxL }).length) return nein('masse-ungueltig');
 
   const kanteInklusive = (mf(q, 'service.kante_inklusive') || '').trim().toLowerCase() === 'true';
   let kettelCent = 0;
@@ -154,19 +156,23 @@ export async function festpreis(admin, anfrage, opt) {
   if (!b.ok) return b;
 
   const preise = { price: euro(b.preisCent), compareAtPrice: b.vergleichCent > 0 ? euro(b.vergleichCent) : null };
-  const da = (await admin('query($q: String!) { productVariants(first: 1, query: $q) { nodes { id price compareAtPrice product { id tags } } } }', { q: `sku:"${b.schluessel}"` })).productVariants.nodes[0];
+  const da = (await admin('query($q: String!, $pub: ID!) { productVariants(first: 1, query: $q) { nodes { id price compareAtPrice product { id tags publiziert: publishedOnPublication(publicationId: $pub) } } } }', { q: `sku:"${b.schluessel}"`, pub: opt.publikation })).productVariants.nodes[0];
   let id;
+  const veroeffentliche = async (produktId) => (await admin('mutation($id: ID!, $i: [PublicationInput!]!) { publishablePublish(id: $id, input: $i) { userErrors { message } } }', { id: produktId, i: [{ publicationId: opt.publikation }] })).publishablePublish.userErrors.length === 0;
   if (da && da.product.tags.includes(TAG)) {
     id = da.id;
+    // Veroeffentlichung nachholen, falls sie bei der Anlage scheiterte - sonst ist die Variante nicht kaufbar.
+    if (da.product.publiziert === false && !(await veroeffentliche(da.product.id))) return nein('shopify-fehler');
     if (da.price !== preise.price || (da.compareAtPrice ?? null) !== preise.compareAtPrice) {
       const u = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { message } } }', { p: da.product.id, v: [{ id, ...preise }] })).productVariantsBulkUpdate;
       if (u.userErrors.length) return nein('shopify-fehler');
     }
   } else {
     const variante = { optionValues: [{ optionName: 'Ausführung', name: b.ausfuehrung }], ...preise, inventoryPolicy: 'CONTINUE', inventoryItem: { sku: b.schluessel, tracked: false } };
-    const fp = (await admin('query($h: String!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags } }', { h: FP_HANDLE(b.quelle.handle) })).fp;
+    const fp = (await admin('query($h: String!, $pub: ID!) { fp: productByIdentifier(identifier: { handle: $h }) { id tags publiziert: publishedOnPublication(publicationId: $pub) } }', { h: FP_HANDLE(b.quelle.handle), pub: opt.publikation })).fp;
     if (fp && !fp.tags.includes(TAG)) return nein('shopify-fehler');
     if (fp) {
+      if (fp.publiziert === false && !(await veroeffentliche(fp.id))) return nein('shopify-fehler');
       const c = (await admin('mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkCreate(productId: $p, variants: $v) { productVariants { id } userErrors { message } } }', { p: fp.id, v: [variante] })).productVariantsBulkCreate;
       if (c.userErrors.length) return nein('shopify-fehler');
       id = c.productVariants[0].id;
@@ -180,8 +186,7 @@ export async function festpreis(admin, anfrage, opt) {
       const s = (await admin('mutation($i: ProductSetInput!) { productSet(input: $i, synchronous: true) { product { id variants(first: 1) { nodes { id } } } userErrors { message } } }', { i: input })).productSet;
       if (s.userErrors.length) return nein('shopify-fehler');
       id = s.product.variants.nodes[0].id;
-      const p = (await admin('mutation($id: ID!, $i: [PublicationInput!]!) { publishablePublish(id: $id, input: $i) { userErrors { message } } }', { id: s.product.id, i: [{ publicationId: opt.publikation }] })).publishablePublish;
-      if (p.userErrors.length) return nein('shopify-fehler');
+      if (!(await veroeffentliche(s.product.id))) return nein('shopify-fehler');
     }
   }
   return {

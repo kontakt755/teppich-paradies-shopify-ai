@@ -13,6 +13,7 @@ function daten(x = {}) {
         { namespace: 'custom', key: 'preis_pro_001_qm', value: 'true' },
         { namespace: 'service', key: 'einfassung', value: 'Ketteln' },
         { namespace: 'service', key: 'max_laenge_cm', value: '1000' },
+        { namespace: 'service', key: 'max_breite_cm', value: x.maxBreite ?? '400' },
         { namespace: 'service', key: 'mindestpreis', value: x.mindest ?? '99' },
         ...(x.mehr ?? [])
       ] },
@@ -192,4 +193,23 @@ test('Aufrufgrenze: je Besucher und Minute, andere Besucher und die naechste Min
   assert.equal(erlaubt('a', t + 500, speicher), false);
   assert.equal(erlaubt('b', t + 500, speicher), true);
   assert.equal(erlaubt('a', t + 60000, speicher), true);
+});
+
+test('Breitengrenze des Produkts gilt auch am Server (Codex-Review #2983): 450 x 450 bei 400 cm abgelehnt, ohne Grenze kein Festpreis', () => {
+  assert.equal(berechne(daten(), anfrage({ w: 450, l: 450 }), HEUTE).grund, 'masse-ungueltig');
+  assert.equal(berechne(daten(), anfrage({ w: 400, l: 450 }), HEUTE).ok, true);
+  assert.equal(berechne(daten({ maxBreite: '' }), anfrage(), HEUTE).grund, 'masse-ungueltig');
+});
+
+test('festpreis(): fehlende Veroeffentlichung wird bei Wiederverwendung nachgeholt (Codex-Review #2983)', async () => {
+  const v = { id: 'gid://shopify/ProductVariant/55', price: '406.00', compareAtPrice: null, product: { id: 'gid://shopify/Product/9', tags: [TAG], publiziert: false } };
+  let m = adminMock(daten(), { variante: v });
+  assert.equal((await festpreis(m.admin, anfrage(), OPT)).variante, 55);
+  assert.equal(m.rufe.find((x) => x.q.includes('publishablePublish')).v.id, 'gid://shopify/Product/9');
+  m = adminMock(daten(), { variante: { ...v, product: { ...v.product, publiziert: true } } });
+  await festpreis(m.admin, anfrage(), OPT);
+  assert.ok(!m.rufe.some((x) => x.q.includes('publishablePublish')));
+  m = adminMock(daten(), { produkt: { id: 'gid://shopify/Product/9', tags: [TAG], publiziert: false } });
+  await festpreis(m.admin, anfrage(), OPT);
+  assert.ok(m.rufe.some((x) => x.q.includes('publishablePublish')));
 });
