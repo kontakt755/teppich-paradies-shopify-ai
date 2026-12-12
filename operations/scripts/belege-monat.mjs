@@ -20,7 +20,7 @@ import { mitNurLesen, ImapFehler } from '../lib/imap-lesen.mjs';
 import { zerlegeMail, kopfZerlegen, kopfDaten } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import {
-  LABEL_SUCHEN, PORTALE, WORT_RECHNUNG, sha256, belegeOrdner, monatsGrenzen, monatDavor, berlinTag,
+  LABEL_SUCHEN, absenderSuchen, PORTALE, WORT_RECHNUNG, sha256, belegeOrdner, monatsGrenzen, monatDavor, berlinTag,
   anbieterSchluessel, anbieterName, istPdf, istXml, istRechnungsXml, einordnen, einordnenKopf,
   ablegenUnveraenderlich, archivName, belegFelder, xmlRechnungLesen, dublettenMarkieren, druckReihenfolge,
   summenJeAnbieter, wiederkehrend, pruefKandidaten, manifestZusammenfuehren, eur,
@@ -279,6 +279,13 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
   const vormonat = monatDavor(monat);
   const [vj, vm] = vormonat.split('-');
   const vorSha = new Set((jsonLesen(path.join(belegeOrdner(privat), vj, vm, 'manifest.json'), {}).belege || []).map(b => b.sha256));
+  // Bekannte Rechnungsabsender: Anzeigenamen, eingetragene Lieferanten und Absender der Rechnungen der letzten drei Monate.
+  const bekannt = [...Object.keys(aliase), ...Object.keys(jsonLesen(path.join(belegeOrdner(privat), '..', 'zahlungen', 'konfiguration.json'), {}).lieferanten || {})];
+  for (const m of [monat, vormonat, monatDavor(monat, 2), monatDavor(monat, 3)]) {
+    const [j, mm] = m.split('-');
+    for (const b of jsonLesen(path.join(belegeOrdner(privat), j, mm, 'manifest.json'), {}).belege || []) if (b.rolle === 'rechnung' && b.anbieterSchluessel) bekannt.push(b.anbieterSchluessel);
+  }
+  const SUCHEN = [...LABEL_SUCHEN, ...absenderSuchen(bekannt)];
 
   const fehler = [];
   const mails = [];
@@ -297,7 +304,7 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
   const daten0 = await sitzung(async (s) => {
     treffer.clear();
     suchen.length = 0;
-    for (const l of LABEL_SUCHEN) {
+    for (const l of SUCHEN) {
       const q = `${l.q} after:${g.after} before:${g.before}`;
       const uids = await s.suche(q);
       suchen.push({ label: l.kurz, q, treffer: uids.length });
