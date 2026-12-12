@@ -49,7 +49,7 @@ function eingabeFd(eingabe) {
   }
 }
 
-function pythonHelfer(befehl, { eingabe, arg } = {}) {
+export function pythonHelfer(befehl, { eingabe, arg } = {}) {
   const stdin = eingabeFd(eingabe);
   let r;
   try {
@@ -65,9 +65,9 @@ function pythonHelfer(befehl, { eingabe, arg } = {}) {
 export const pdfAnalyse = inhalt => pythonHelfer('analyse', { eingabe: inhalt });
 
 /** Teile eines PDFs zusammenfuegen; schreibt erst ganz zum Schluss. */
-const pdfFuegen = plan => pythonHelfer('fuegen', { eingabe: JSON.stringify(plan) });
+export const pdfFuegen = plan => pythonHelfer('fuegen', { eingabe: JSON.stringify(plan) });
 
-function htmlZuPdf(html, ziel) {
+export function htmlZuPdf(html, ziel) {
   const quelle = `${ziel}.html`;
   fs.writeFileSync(quelle, html);
   const r = spawnSync('weasyprint', [quelle, ziel], { env: { ...process.env, PATH: PFAD_MIT_WERKZEUGEN }, encoding: 'utf8' });

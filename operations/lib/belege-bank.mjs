@@ -404,7 +404,7 @@ export function ohneBelegpflicht(x, { eigenerName = '' } = {}) {
 
 /** Jede Ausgabe ohne Beleg bekommt `ohnePflicht`, wenn sie keine Eingangsrechnung braucht. */
 export function belegpflichtMarkieren(buchungen, optionen = {}) {
-  return buchungen.map(x => (x.beleg || !(x.betrag < 0) ? x : { ...x, ohnePflicht: ohneBelegpflicht(x, optionen) }));
+  return buchungen.map(x => (x.beleg || x.sammel || !(x.betrag < 0) ? x : { ...x, ohnePflicht: ohneBelegpflicht(x, optionen) }));
 }
 
 /** Ausgaben je Empfaenger: IBAN vor Name, Art „gemischt“, wenn die Buchungen sich unterscheiden. */
@@ -443,4 +443,61 @@ export function listeCsv(empfaenger) {
   const zeilen = [['Empfaenger', 'IBAN', 'Art', 'Buchungen', 'Summe EUR', 'mit Beleg', 'ohne Belegpflicht', 'Beleg fehlt'].join(';')];
   for (const e of empfaenger) zeilen.push([f(e.name), f(e.iban), f(e.art), e.anzahl, de(e.summe), e.mitBeleg, e.ohnePflicht ?? 0, e.fehlt ?? (e.anzahl - e.mitBeleg)].join(';'));
   return `﻿${zeilen.join('\r\n')}\r\n`;
+}
+
+/**
+ * Sammellastschrift (Benutzer 12.12.2026): eine Abbuchung deckt mehrere Rechnungen desselben Empfaengers
+ * (Avis eines Herstellers, Grosshaendler mit mehreren Nummern im Zweck). Nur fuer Ausgaben ohne Beleg;
+ * gesucht wird eine Teilmenge von mindestens zwei noch freien Rechnungen mit passendem Namen, nicht
+ * nach der Abbuchung datiert und hoechstens `tage` davor, deren Summe centgenau den Betrag ergibt.
+ * Gibt es mehr als eine solche Teilmenge, wird nichts zugeordnet (nie raten).
+ * @returns Buchungen; getroffene tragen `sammel: [{ datei, anbieter, rechnungsnummer, brutto, tag }]`
+ */
+export function sammelZuordnen(buchungen, belege, { tage = 120, max = 24 } = {}) {
+  const vergeben = new Set(buchungen.filter(x => x.beleg).map(x => x.beleg.datei));
+  return buchungen.map((x) => {
+    if (x.beleg || !(x.betrag < 0)) return x;
+    const ziel = Math.round(-x.betrag * 100);
+    const ab = new Date(Date.parse(`${x.datum}T00:00:00Z`) - tage * 86_400_000).toISOString().slice(0, 10);
+    const kand = belege
+      .filter(b => b.rolle === 'rechnung' && !b.dublette && !vergeben.has(b.datei) && hatBetrag(b) && b.brutto > 0
+        && String(b.tag || '') <= x.datum && String(b.tag || '') >= ab && namePasst(x.name, b))
+      .sort((a, b) => b.brutto - a.brutto);
+    if (kand.length < 2 || kand.length > max) return x;
+    const c = kand.map(b => Math.round(b.brutto * 100));
+    const rest = c.map((_, i) => c.slice(i).reduce((s, v) => s + v, 0));
+    const treffer = [];
+    const suche = (i, summe, gewaehlt) => {
+      if (treffer.length > 1) return;
+      if (summe === ziel) { if (gewaehlt.length >= 2) treffer.push([...gewaehlt]); return; }
+      if (i >= c.length || summe > ziel || summe + rest[i] < ziel) return;
+      gewaehlt.push(i); suche(i + 1, summe + c[i], gewaehlt); gewaehlt.pop();
+      suche(i + 1, summe, gewaehlt);
+    };
+    suche(0, 0, []);
+    if (treffer.length !== 1) return x;
+    const sammel = treffer[0].map(i => kand[i]);
+    for (const b of sammel) vergeben.add(b.datei);
+    return { ...x, sammel: sammel.map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })) };
+  });
+}
+
+/**
+ * Sammelueberweisung (12.12.2026): die Bank bucht eine SEPA-Sammeldatei als eine Abbuchung auf den eigenen
+ * Namen. Passt der Betrag centgenau zur Kontrollsumme einer Sammeldatei (nicht vor ihrem Tag, hoechstens
+ * 21 Tage danach), gehoeren alle Rechnungen der Datei zu dieser Abbuchung.
+ * @param dateien [{ datei, datum, summe, posten: [{ schluessel, nummer }] }]
+ */
+export function sammeldateiZuordnen(buchungen, belege, dateien) {
+  const norm = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const frei = new Set(dateien);
+  return buchungen.map((x) => {
+    if (x.beleg || x.sammel || !(x.betrag < 0)) return x;
+    const bis = d => new Date(Date.parse(`${d}T00:00:00Z`) + 21 * 86_400_000).toISOString().slice(0, 10);
+    const d = [...frei].find(f => Math.round(f.summe * 100) === Math.round(-x.betrag * 100) && x.datum >= f.datum && x.datum <= bis(f.datum));
+    if (!d) return x;
+    frei.delete(d);
+    const sammel = d.posten.map(p => belege.find(b => b.rolle === 'rechnung' && !b.dublette && b.anbieterSchluessel === p.schluessel && norm(b.rechnungsnummer) === norm(p.nummer))).filter(Boolean);
+    return { ...x, sammeldatei: d.datei, sammel: sammel.map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })) };
+  });
 }
