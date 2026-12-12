@@ -374,18 +374,53 @@ export function zuordnen(buchungen, belege, { feste = [] } = {}) {
   return { buchungen: raus, ohneBuchung: frei.filter(b => !vergeben.has(b)) };
 }
 
+/**
+ * Abbuchungen, fuer die keine Eingangsrechnung zu erwarten ist (Benutzer 12.12.2026): der Nachweis ist ein anderer
+ * (Beitragsnachweis, Steuerbescheid, Lohnabrechnung, Kontoauszug, Vertrag oder Jahresabrechnung). Sie zaehlen nicht
+ * als „Beleg fehlt“. Nur Ausgaben; nichts wird geraten, was keine Regel trifft, bleibt fehlend.
+ * @returns {{ art: string, grund: string } | null}
+ */
+export function ohneBelegpflicht(x, { eigenerName = '' } = {}) {
+  if (!(x?.betrag < 0)) return null;
+  const name = String(x.name || '');
+  const zweck = String(x.zweck || '');
+  const beides = `${name} ${zweck}`;
+  // Die Bank kuerzt Namen („… Oranienburg Gmb“): gleicher Anfang reicht, mindestens 12 Zeichen, Umlaute angeglichen.
+  const norm = t => String(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+  const n = norm(name);
+  const eigen = norm(eigenerName);
+  if (eigen && n.length >= 12 && (eigen.startsWith(n) || n.startsWith(eigen))) return { art: 'eigenes-konto', grund: 'Umbuchung auf ein eigenes Konto' };
+  if (x.art === 'bank' || /^(kontof(ü|ue)hrung|entgelt|abschluss|zinsen|geb(ü|ue)hren?)\b/i.test(name)) return { art: 'bankgebuehr', grund: 'Bankentgelt: Nachweis ist der Kontoauszug' };
+  if (/krankenkasse|ersatzkasse|gesundheitskasse|\b(aok|ikk|bkk|hkk|dak|barmer|knappschaft|minijob-zentrale|techniker krankenkasse)\b/i.test(name)
+    || /\bBNR\s*\d{8}\b/.test(zweck)) return { art: 'sozialversicherung', grund: 'Sozialversicherung: Nachweis ist der Beitragsnachweis' };
+  if (/finanzamt|^FA\s|zentralkasse|steuerkasse|bundeskasse|landeshauptkasse/i.test(name) || /lohnst|ums\.?\s?st|umsatzsteuer|gewerbesteuer|kfz-?steuer|grundsteuer|k(ö|oe)rperschaftst|steuernr|steuernummer/i.test(zweck))
+    return { art: 'steuer', grund: 'Steuer: Nachweis ist Anmeldung oder Bescheid' };
+  if (/\b(lohn|gehalt|gehaelter|geh(ä|ae)lter|verg(ü|ue)tung|vorschuss lohn)\b/i.test(zweck) && x.art !== 'lastschrift') return { art: 'lohn', grund: 'Lohn: Nachweis ist die Lohnabrechnung' };
+  // VST = Verbrauchsstelle (Abschlag der Stadtwerke), FLV/bAV = betriebliche Altersvorsorge.
+  if (/\bmiete\b|\bpacht\b|\bVST\s?\d{4,}|\b(flv|bav|direktversicherung|pensionskasse)\b/i.test(zweck) || /versicherung/i.test(name) || /\b(rate|leasing|darlehen|tilgung|abschlag|mitgliedsbeitrag)\b/i.test(beides))
+    return { art: 'dauervertrag', grund: 'Dauervertrag: Nachweis ist Vertrag oder Jahresabrechnung' };
+  return null;
+}
+
+/** Jede Ausgabe ohne Beleg bekommt `ohnePflicht`, wenn sie keine Eingangsrechnung braucht. */
+export function belegpflichtMarkieren(buchungen, optionen = {}) {
+  return buchungen.map(x => (x.beleg || !(x.betrag < 0) ? x : { ...x, ohnePflicht: ohneBelegpflicht(x, optionen) }));
+}
+
 /** Ausgaben je Empfaenger: IBAN vor Name, Art „gemischt“, wenn die Buchungen sich unterscheiden. */
 export function jeEmpfaenger(buchungen) {
   const je = new Map();
   for (const x of buchungen) {
     if (x.betrag >= 0) continue;
     const schluessel = x.iban || klein(x.name) || '(ohne Name)';
-    const e = je.get(schluessel) || { name: x.name || '(ohne Name)', iban: x.iban || '', arten: new Set(), anzahl: 0, summe: 0, mitBeleg: 0, buchungen: [] };
+    const e = je.get(schluessel) || { name: x.name || '(ohne Name)', iban: x.iban || '', arten: new Set(), anzahl: 0, summe: 0, mitBeleg: 0, ohnePflicht: 0, fehlt: 0, buchungen: [] };
     if (!e.name || e.name === '(ohne Name)') e.name = x.name || e.name;
     e.arten.add(x.art);
     e.anzahl += 1;
     e.summe = rundeCent(e.summe + x.betrag);
     if (x.beleg) e.mitBeleg += 1;
+    else if (x.ohnePflicht) e.ohnePflicht += 1;
+    else e.fehlt += 1;
     e.buchungen.push(x);
     je.set(schluessel, e);
   }
@@ -405,7 +440,7 @@ export function csvFeld(s) {
 export function listeCsv(empfaenger) {
   const f = csvFeld;
   const de = n => String(n.toFixed(2)).replace('.', ',');
-  const zeilen = [['Empfaenger', 'IBAN', 'Art', 'Buchungen', 'Summe EUR', 'mit Beleg'].join(';')];
-  for (const e of empfaenger) zeilen.push([f(e.name), f(e.iban), f(e.art), e.anzahl, de(e.summe), e.mitBeleg].join(';'));
+  const zeilen = [['Empfaenger', 'IBAN', 'Art', 'Buchungen', 'Summe EUR', 'mit Beleg', 'ohne Belegpflicht', 'Beleg fehlt'].join(';')];
+  for (const e of empfaenger) zeilen.push([f(e.name), f(e.iban), f(e.art), e.anzahl, de(e.summe), e.mitBeleg, e.ohnePflicht ?? 0, e.fehlt ?? (e.anzahl - e.mitBeleg)].join(';'));
   return `﻿${zeilen.join('\r\n')}\r\n`;
 }

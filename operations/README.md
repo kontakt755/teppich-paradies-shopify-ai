@@ -1815,6 +1815,12 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
   `operations/chrome-amazon-rechnungen` (nur amazon.de, nur auf Klick, nichts an Dritte) die
   Rechnungs-PDFs der angezeigten Bestellungen. Installation und Monatsablauf: `LIESMICH.md` dort.
 
+- **Ohne Belegpflicht** (`ohneBelegpflicht` in `lib/belege-bank.mjs`, seit 12.12.2026): Ausgaben ohne Beleg, fuer die keine
+  Eingangsrechnung zu erwarten ist, zaehlen nicht als „Beleg fehlt“: Sozialversicherung, Steuern, Lohn, Umbuchung auf
+  eigene Konten (Firmenname aus `zahlungen/konfiguration.json`, gekuerzter Name reicht), Bankentgelt und Dauervertraege
+  (Miete, Versicherung, Rate, Abschlag, Verbrauchsstelle, Altersvorsorge). Die Liste fuehrt je Empfaenger „mit Beleg“,
+  „ohne Belegpflicht“ und „Beleg fehlt“, die Ausgabe `ohnePflicht` je Art und `belegFehlt`. Was keine Regel trifft,
+  bleibt fehlend.
 - **Postfach nur lesend:** `lib/imap-lesen.mjs` oeffnet mit `EXAMINE`, holt nur per `BODY.PEEK` und
   bricht ab, wenn der Server nicht `[READ-ONLY]` meldet. Zugang: `nachfassen/postfach.json`.
 - **Ablage:** `$TP_PRIVAT_DIR/belege-archiv/JJJJ/MM/`: Originale (schreibgeschuetzt, sha256 im Manifest,

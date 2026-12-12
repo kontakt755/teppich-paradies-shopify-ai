@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen, haendlerImZweck } from '../lib/belege-bank.mjs';
+import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen, haendlerImZweck, ohneBelegpflicht, belegpflichtMarkieren } from '../lib/belege-bank.mjs';
 import { bankLauf } from '../scripts/belege-bank.mjs';
 
 // Alle Daten erfunden.
@@ -291,4 +291,40 @@ test('Zuordnung: feste Zuordnung deckt zwei Teilabbuchungen mit einem Beleg', ()
   ], [google], { feste });
   assert.deepEqual(r.buchungen.map(x => x.beleg?.guete ?? null), ['fest', 'fest', null, null]);
   assert.deepEqual(r.ohneBuchung, []);
+});
+
+test('Ohne Belegpflicht: Sozialversicherung, Steuern, Lohn, eigenes Konto, Bankgebuehr, Dauervertrag; Rest fehlt', () => {
+  const b = (name, zweck, betrag = -100, art = 'lastschrift') => ({ datum: '2026-11-02', betrag, waehrung: 'EUR', name, iban: '', zweck, art });
+  const faelle = [
+    [b('Musterkasse Die Gesundheitskasse', 'BEITRAG 1126 - 1126'), 'sozialversicherung'],
+    [b('IKK Musterland', 'Beitraege 01.11.2026 - 30.11.2026 12345678'), 'sozialversicherung'],
+    [b('Muster BKK', 'EUR 100 SCHAETZ. 1126-1126 BNR 12345678'), 'sozialversicherung'],
+    [b('FA Musterstadt Zentralkasse', 'STEUERNR 000/000/00000 LOHNST OKT.26'), 'steuer'],
+    [b('Stadt Musterstadt', 'PERSONENKONTO 1 GEWERBESTEUER 2026', -100, 'ueberweisung'), 'steuer'],
+    [b('Max Beispiel', 'Lohn November 2026', -1800, 'ueberweisung'), 'lohn'],
+    [b('Muster Boeden GmbH', 'SEPA-UEBERWEISUNG Muster Boeden GmbH', -5000, 'unklar'), 'eigenes-konto'],
+    [b('Muster Boeden Gmb', 'SEPA-UEBERWEISUNG', -5000, 'unklar'), 'eigenes-konto'],
+    [b('Muster', 'kurz', -5, 'unklar'), null],
+    [b('Kontoführung', '', -12, 'bank'), 'bankgebuehr'],
+    [b('Erika Beispiel', 'MIETE MUSTERSTR. 1', -2000, 'ueberweisung'), 'dauervertrag'],
+    [b('Muster Versicherungs-AG', 'Vertrag AS-1 Betriebshaftpflicht'), 'dauervertrag'],
+    [b('Muster Auto Bank', 'RATE PER 20.11. 3000'), 'dauervertrag'],
+    [b('Muster Strom GmbH', 'Abschlag (Strom) Oktober / 2026'), 'dauervertrag'],
+    [b('STADTWERKE MUSTERSTADT', 'A26-1/01.12.26 VST 206662 910,00EUR'), 'dauervertrag'],
+    [b('MUSTER EUROPA VERBUND', '538 FLV 300,00 539 FLV 322,00'), 'dauervertrag'],
+    [b('BUNDESKASSE', 'Steuernummer K1'), 'steuer'],
+    [b('Muster Bank AG', '61/52/2930761 PER 01.12.26'), null],
+    [b('Muster Teppiche GmbH', 'Siehe Avis 0016 vom 27.11.2026', -9000), null],
+    [b('Muster Baumarkt', 'ELV 18.11 11.53'), null],
+    [b('Musterkasse Die Gesundheitskasse', 'Erstattung', 50), null], // Eingang zaehlt nie
+  ];
+  for (const [x, art] of faelle) assert.equal(ohneBelegpflicht(x, { eigenerName: 'Muster Böden GmbH' })?.art ?? null, art, `${x.name} ${x.zweck}`);
+  // Mit Beleg bleibt Beleg; Liste zaehlt mitBeleg, ohnePflicht und fehlt
+  const liste = jeEmpfaenger(belegpflichtMarkieren([
+    { ...b('IKK Musterland', 'Beitraege'), beleg: null },
+    { ...b('Muster Teppiche GmbH', 'Avis', -9000), beleg: null },
+    { ...b('Muster Teppiche GmbH', 'RE 1', -10), beleg: { datei: 'r.pdf' } },
+  ], { eigenerName: 'Muster Böden GmbH' }));
+  assert.deepEqual(liste.map(e => [e.name, e.mitBeleg, e.ohnePflicht, e.fehlt]), [['Muster Teppiche GmbH', 1, 0, 1], ['IKK Musterland', 0, 1, 0]]);
+  assert.match(listeCsv(liste), /^﻿Empfaenger;IBAN;Art;Buchungen;Summe EUR;mit Beleg;ohne Belegpflicht;Beleg fehlt\r\nMuster Teppiche GmbH;;lastschrift;2;-9010,00;1;0;1\r\n/);
 });
