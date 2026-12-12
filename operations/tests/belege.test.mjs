@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import {
   einordnen, einordnenKopf, rolleAnhang, xmlRechnungLesen, pdfTextLesen, betragLesen, belegFelder, belegKopfArt, nummerAusBetreff, ablegenUnveraenderlich,
   archivName, sichererName, dublettenMarkieren, druckReihenfolge, summenJeAnbieter, wiederkehrend, pruefKandidaten,
-  manifestZusammenfuehren, monatsGrenzen, monatDavor, berlinTag, anbieterSchluessel, anbieterName, sha256,
+  manifestZusammenfuehren, monatsGrenzen, monatDavor, berlinTag, anbieterSchluessel, anbieterName, sha256, absenderSuchen, LABEL_SUCHEN,
 } from '../lib/belege.mjs';
 import { mailAuswerten, lauf, deckblattHtml, pdfAnalyse } from '../scripts/belege-monat.mjs';
 
@@ -397,4 +397,16 @@ test('Nummer: Monatsangabe im Betreff ersetzt die Rechnungsnummer nicht', () => 
   assert.equal(nummerAusBetreff('Rechnung 2026-10'), null);
   assert.equal(nummerAusBetreff('Ihre Rechnung 10/2026', 'Rechnung-R4711.pdf'), 'R4711');
   assert.equal(belegFelder({ text: 'Rechnung Nr. 4711 / Abrechnung 10/2026\nGesamtbetrag 5,00 EUR', betreff: 'Ihre Rechnung 10/2026' }).nummer, '4711');
+});
+
+test('Absender-Netz: bekannte Rechnungsabsender mit Anhang, auch ohne Label und ohne Wort Rechnung im Betreff', () => {
+  const s = absenderSuchen(['lieferant-a.example', 'Lieferant-A.example', 'rechnung@lieferant-b.example', 'kaputt" OR label:x', '', ...Array.from({ length: 25 }, (_, i) => `l${i}.example`)]);
+  assert.equal(s.length, 2); // 27 gueltige in Bloecken zu 20
+  assert.equal(s[0].kurz, 'A1');
+  assert.match(s[0].q, /^has:attachment -label:08-rechnungen from:\(lieferant-a\.example OR rechnung@lieferant-b\.example OR l0\.example/);
+  assert.doesNotMatch(s.map(x => x.q).join(' '), /kaputt|label:x/);
+  assert.deepEqual(absenderSuchen([]), []);
+  // Betreff-Netz kennt Zusammensetzungen
+  assert.match(LABEL_SUCHEN.find(l => l.kurz === 'S').q, /ausgangsrechnung/);
+  assert.match(LABEL_SUCHEN.find(l => l.kurz === 'S').q, /rechnungsbeleg/);
 });
