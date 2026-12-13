@@ -328,3 +328,22 @@ test('Ohne Belegpflicht: Sozialversicherung, Steuern, Lohn, eigenes Konto, Bankg
   assert.deepEqual(liste.map(e => [e.name, e.mitBeleg, e.ohnePflicht, e.fehlt]), [['Muster Teppiche GmbH', 1, 0, 1], ['IKK Musterland', 0, 1, 0]]);
   assert.match(listeCsv(liste), /^﻿Empfaenger;IBAN;Art;Buchungen;Summe EUR;mit Beleg;ohne Belegpflicht;Beleg fehlt\r\nMuster Teppiche GmbH;;lastschrift;2;-9010,00;1;0;1\r\n/);
 });
+
+test('nummernZuordnen: Rechnungsnummern im Verwendungszweck', async () => {
+  const { nummernZuordnen } = await import('../lib/belege-bank.mjs');
+  const belege = [
+    { datei: 'a.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2311376', brutto: 1343.39 },
+    { datei: 'b.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2309639', brutto: 472.2 },
+    { datei: 'c.pdf', rolle: 'rechnung', rechnungsnummer: '0921817621', brutto: 261.29 },
+    { datei: 'd.pdf', rolle: 'rechnung', rechnungsnummer: '123', brutto: 5 },
+  ];
+  const [x, y, z] = nummernZuordnen([
+    { datum: '2026-11-25', betrag: -1761.12, zweck: 'RE2311376 RE2309639', beleg: { datei: 'falsch.pdf' } },
+    { datum: '2026-11-30', betrag: -261.29, zweck: '/INV/0921817621 13.11.2026' },
+    { datum: '2026-11-30', betrag: -9, zweck: 'Kunde 123 Monat 11' },
+  ], belege);
+  assert.deepEqual(x.sammel.map(s => s.datei).sort(), ['a.pdf', 'b.pdf']);
+  assert.equal(x.beleg, undefined);
+  assert.equal(y.sammel[0].datei, 'c.pdf');
+  assert.equal(z.sammel, undefined);
+});
