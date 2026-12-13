@@ -16,6 +16,8 @@
   tp_preisklasse_klick (w-609 Punkt 3, 09.12.2026): Tipp auf eine Kachel der
   Preisklassen (sections/tp-preisklassen.liquid) oder "Alle Preise zeigen";
   klasse = Name der Kachel bzw. "alle", abwahl = Kachel war schon gewaehlt.
+  tp_warenkorb_ansicht und tp_kasse_klick (Issue 2996, 13.12.2026): Warenkorb
+  angesehen bzw. "Zur Kasse" getippt, mit korb (Warenkorbtyp) und ort.
 
   Keine personenbezogenen Daten: keine Formularinhalte, keine E-Mail, keine
   Freitext-Eingabewerte, kein Rabattcode-Wert. Nur Seite, Produkt-Handle,
@@ -41,8 +43,18 @@
       for (var k in from) if (Object.prototype.hasOwnProperty.call(from, k)) to[k] = from[k];
       return to;
     }
+    // Eigene Testsitzungen (Issue 3009): ?tp_intern=1 merkt sich das Geraet, ?tp_intern=0 vergisst es.
+    // Jedes tp_-Ereignis traegt dann intern: '1' (in GA4 als Filter nutzbar). Kein Personenbezug.
+    var intern = false;
+    try {
+      var tpI = new URLSearchParams(window.location.search).get('tp_intern');
+      if (tpI === '1') window.localStorage.setItem('tpIntern', '1');
+      if (tpI === '0') window.localStorage.removeItem('tpIntern');
+      intern = window.localStorage.getItem('tpIntern') === '1';
+    } catch (e) {}
     function publish(name, payload) {
       var data = copy(payload, { page: page });
+      if (intern) data.intern = '1';
       try {
         if (window.Shopify && window.Shopify.analytics && typeof window.Shopify.analytics.publish === 'function') window.Shopify.analytics.publish(name, data);
       } catch (e) {}
@@ -222,6 +234,51 @@
         publish('tp_in_den_warenkorb_konfiguriert', { product_handle: handle(), rechner: rechner });
       } catch (e) {}
     }, { passive: true });
+    // Warenkorb angesehen und Klick auf "Zur Kasse" (Issue 2996): Handy-Warenkoerbe erreichen die Kasse
+    // seltener. Mit korb (muster|mass|boden|teppich|zubehoer|misch) und ort (seite|drawer) zeigt GA4,
+    // bei welchem Inhalt und wo sie haengen bleiben, und ob ein Klick die Kasse nicht erreicht.
+    var korb = { typ: '', zeilen: 0 };
+    function korbArt(it) {
+      var t = String(it.product_type || '');
+      if (t === 'Musterservice' || /^TP-MUSTER-/.test(String(it.sku || ''))) return 'muster';
+      if (t === 'Service') return '';
+      if (/nach ma(ss|ß)/i.test(t)) return 'mass';
+      if (/^(teppich|wohnteppich|dekofell)$/i.test(t)) return 'teppich';
+      if (/teppichboden|vinyl|laminat|parkett|linoleum|kautschuk|kork|kunstrasen|sauberlauf|sonderposten/i.test(t)) return 'boden';
+      return 'zubehoer';
+    }
+    function korbLesen(fertig) {
+      try {
+        window.fetch('/cart.js', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (c) {
+          var arten = Object.create(null), n = 0, typ = '';
+          (c.items || []).forEach(function (it) { var a = korbArt(it); if (a && !arten[a]) { arten[a] = true; n++; typ = a; } });
+          korb = { typ: n > 1 ? 'misch' : typ, zeilen: (c.items || []).length };
+          fertig();
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    function korbAnsicht(ort) {
+      korbLesen(function () {
+        if (korb.zeilen) publish('tp_warenkorb_ansicht', { korb: korb.typ, zeilen: korb.zeilen, ort: ort });
+      });
+    }
+    if (/^\/cart\/?$/.test(page)) korbAnsicht('seite');
+    // dialog:open blubbert nicht (assets/dialog.js) - in der Capture-Phase kommt es trotzdem an.
+    document.addEventListener('dialog:open', function (event) {
+      try {
+        var t = event.target;
+        if (t && t.tagName && t.tagName.toLowerCase() === 'cart-drawer-component') korbAnsicht('drawer');
+      } catch (e) {}
+    }, true);
+    document.addEventListener('click', function (event) {
+      try {
+        var t = event.target;
+        if (!t || typeof t.closest !== 'function') return;
+        var knopf = t.closest('button[name="checkout"], a[href^="/checkout"]');
+        if (!knopf) return;
+        publish('tp_kasse_klick', { korb: korb.typ, zeilen: korb.zeilen, ort: knopf.closest('cart-drawer-component') ? 'drawer' : 'seite' });
+      } catch (e) {}
+    }, { capture: true, passive: true });
     // Rabatt: nie den Code selbst uebertragen. Newsletter-Attribute aus dem Auftrag (Snippet dafuer baut eine andere Sitzung). Capture-Phase, siehe oben.
     var wartetRabatt = false;
     function rabatt(erfolg) {
