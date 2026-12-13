@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { belegeOrdner, monatDavor } from '../lib/belege.mjs';
-import { auszugLesen, zuordnen, belegpflichtMarkieren, sammelZuordnen, sammeldateiZuordnen, csvFeld } from '../lib/belege-bank.mjs';
+import { auszugLesen, zuordnen, belegpflichtMarkieren, sammelZuordnen, sammeldateiZuordnen, nummernZuordnen, csvFeld } from '../lib/belege-bank.mjs';
 import { mappePlanen } from '../lib/belege-mappe.mjs';
 import { exporteZusammenfuehren } from './zahlung-sammeldatei.mjs';
 import { festeZuordnungen, eigenerName } from './belege-bank.mjs';
@@ -62,6 +62,7 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
   const alle = jeMonat.flatMap(m => m.belege);
   let buchungen = zuordnen(exporteZusammenfuehren(exporte).buchungen, alle, { feste: festeZuordnungen(privat) }).buchungen;
   buchungen = sammeldateiZuordnen(buchungen, alle, sammeldateienLesen(privat));
+  buchungen = nummernZuordnen(buchungen, alle);
   buchungen = sammelZuordnen(buchungen, alle);
   buchungen = belegpflichtMarkieren(buchungen, { eigenerName: eigenerName(privat) });
   const plan = { ...mappePlanen({ jeMonat, buchungen, monat }), erzeugt: jetzt.toISOString().slice(0, 10) };

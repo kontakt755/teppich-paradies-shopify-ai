@@ -501,3 +501,25 @@ export function sammeldateiZuordnen(buchungen, belege, dateien) {
     return { ...x, sammeldatei: d.datei, sammel: sammel.map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })) };
   });
 }
+
+/**
+ * Rechnungsnummer im Verwendungszweck (13.12.2026): Lieferanten buchen oft mehrere Rechnungen in einer
+ * Lastschrift ab und nennen deren Nummern im Zweck. Eine Nummer gilt, wenn ihr Ziffernkern (mindestens
+ * 6 Ziffern) als ganze Ziffernfolge im Zweck steht. Die Summe muss nicht aufgehen (Skonto, Teilzahlung).
+ */
+export function nummernZuordnen(buchungen, belege) {
+  const kern = n => (String(n || '').match(/\d{6,}/g) || []).sort((a, b) => b.length - a.length)[0] || '';
+  const kand = belege.filter(b => b.rolle === 'rechnung' && !b.dublette && kern(b.rechnungsnummer));
+  return buchungen.map((x) => {
+    if (x.sammel || !(x.betrag < 0) || !x.zweck) return x;
+    const folgen = new Set(String(x.zweck).match(/\d{6,}/g) || []);
+    const treffer = new Map();
+    for (const b of kand) {
+      const k = kern(b.rechnungsnummer);
+      if ([...folgen].some(f => f === k || f.endsWith(k) || (k.length >= 8 && f.includes(k)))) treffer.set(b.sha256 || b.datei, b);
+    }
+    if (!treffer.size) return x;
+    const { beleg, ...rest } = x;
+    return { ...rest, sammel: [...treffer.values()].map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })), nummer: true };
+  });
+}
