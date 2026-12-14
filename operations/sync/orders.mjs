@@ -8,24 +8,14 @@
  */
 
 import { GraphQLProxy } from '../../workflow/graphql-proxy.mjs';
+import { istFestpreisZeile, festpreisSku, alsQuellzeile } from '../lib/festpreis-zeile.mjs';
 
 export { GraphQLProxy };
 
 export const SEITENGROESSE = 50;
 
-// Erste Seite und Nachladeabfrage muessen dieselben Positionsdaten liefern.
-const LINE_ITEM_FELDER = `
-          id sku title variantTitle quantity currentQuantity unfulfilledQuantity
-          originalUnitPriceSet { shopMoney { amount currencyCode } }
-          # Gesamtwert nach allen Rabatten, ohne entfernte/erstattete Mengen und ohne Steuern.
-          # discountedTotalSet laesst Bestellrabatte aus und waere kein Kaufnachweis.
-          priceAfterAllDiscountsBeforeTaxesSet { shopMoney { amount currencyCode } }
-          customAttributes { key value }
-          # Bundle-Komponente (z. B. Rollenware unter "Zuschnitt von der Rolle"):
-          # die Zeile ist ein Bestandsabgang, kein eigener Zuschnitt.
-          lineItemGroup { id productId title quantity customAttributes { key value } }
-          image { url altText }
-          variant {
+// Felder einer Variante: fuer die Bestellposition und fuer die Quellvariante einer Festpreis-Zeile dieselben.
+export const VARIANTE_FELDER = `
             id sku title
             image { url altText }
             metafields(namespace: "einkauf", first: 20) { nodes { namespace key type value } }
@@ -41,7 +31,22 @@ const LINE_ITEM_FELDER = `
               # Teppich nach Mass: Teppichboden, aus dem zugeschnitten wird (Rollenbreiten, ergaenzeBasisRollen).
               einfassBasis: metafield(namespace: "service", key: "einfass_basis") { namespace key type value }
             }
-          }`;
+`;
+
+// Erste Seite und Nachladeabfrage muessen dieselben Positionsdaten liefern.
+const LINE_ITEM_FELDER = `
+          id sku title variantTitle quantity currentQuantity unfulfilledQuantity
+          originalUnitPriceSet { shopMoney { amount currencyCode } }
+          # Gesamtwert nach allen Rabatten, ohne entfernte/erstattete Mengen und ohne Steuern.
+          # discountedTotalSet laesst Bestellrabatte aus und waere kein Kaufnachweis.
+          priceAfterAllDiscountsBeforeTaxesSet { shopMoney { amount currencyCode } }
+          customAttributes { key value }
+          # Bundle-Komponente (z. B. Rollenware unter "Zuschnitt von der Rolle"):
+          # die Zeile ist ein Bestandsabgang, kein eigener Zuschnitt.
+          lineItemGroup { id productId title quantity customAttributes { key value } }
+          image { url altText }
+          variant {
+${VARIANTE_FELDER}          }`;
 
 export const ORDERS_QUERY = `
 query OpsOrders($first: Int!, $after: String, $query: String) {
@@ -261,6 +266,48 @@ mutation OpsTagsAdd($id: ID!, $tags: [String!]!) {
   }
 }`;
 
+export const FESTPREIS_QUELLEN_QUERY = `
+query OpsFestpreisQuellen($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on ProductVariant {
+${VARIANTE_FELDER}    }
+  }
+}`;
+
+/**
+ * Festpreis-Zeilen (Kettelteppich nach Mass als eine Zeile, operations/lib/festpreis-zeile.mjs) als Zeilen
+ * ihres Quellprodukts darstellen: Einkaufsdaten, Rollen und Lieferant stehen nur dort. Muss vor
+ * ergaenzeBasisRollen laufen. Ist die Quellvariante nicht lesbar, bleibt die Zeile mit Mass und Einfassung
+ * stehen und traegt `festpreis.quelleFehlt` - der Einkauf sieht sie dann als ungeklaert, nie als erledigt.
+ * @returns {Promise<{zeilen:number, fehler:string|null}>}
+ */
+export async function ergaenzeFestpreisQuellen(proxy, orders, { warten } = {}) {
+  const offen = [];
+  for (const o of orders) for (const li of o.lineItems?.nodes ?? []) if (istFestpreisZeile(li)) offen.push(li);
+  if (!offen.length) return { zeilen: 0, fehler: null };
+  const ids = [...new Set(offen.map(li => festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId))];
+  const quellen = new Map();
+  let fehler = null;
+  try {
+    for (let i = 0; i < ids.length; i += 10) {
+      if (i > 0) await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
+      const daten = await proxy.execute(FESTPREIS_QUELLEN_QUERY, { ids: ids.slice(i, i + 10) });
+      if (daten === null) break; // Sammelmodus ohne Zugang
+      for (const v of daten?.nodes ?? []) if (v?.id) quellen.set(v.id, normalisiereLineItem({ variant: v }).variant);
+    }
+  } catch (e) {
+    fehler = String(e?.message ?? e);
+  }
+  for (const o of orders) {
+    const nodes = o.lineItems?.nodes;
+    if (!Array.isArray(nodes)) continue;
+    nodes.forEach((li, i) => {
+      if (istFestpreisZeile(li)) nodes[i] = alsQuellzeile(li, quellen.get(festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId) ?? null);
+    });
+  }
+  return { zeilen: offen.length, fehler };
+}
+
 /**
  * Fuehrt die Varianten-Metafeld-Aliasse (einkauf, lieferant, custom, grosshandel)
  * zu einer Liste zusammen, damit resolve.metafeldMap sie versteht.
@@ -405,8 +452,9 @@ async function paginiereOrders(proxy, query, { first = SEITENGROESSE, warten, fe
     after = weiter;
     await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
   }
+  const festpreis = await ergaenzeFestpreisQuellen(proxy, orders, { warten });
   const basisRollen = await ergaenzeBasisRollen(proxy, orders, { warten });
-  return { orders, seiten, gesammelt: false, ...(basisRollen.fehler ? { basisRollen } : {}) };
+  return { orders, seiten, gesammelt: false, ...(basisRollen.fehler ? { basisRollen } : {}), ...(festpreis.fehler ? { festpreis } : {}) };
 }
 
 /**

@@ -509,6 +509,8 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     stangenlaenge: zahlOderUngeklaert(pm?.custom?.stangenlaenge),
     preis_pro_001_qm: wahr(pm?.custom?.preis_pro_001_qm),
     preis_pro_001_lfm: wahr(pm?.custom?.preis_pro_001_lfm),
+    // Festpreis-Zeile: Shopify-Menge ist die Stueckzahl, nicht 0,01 m2.
+    festpreis: !!lineItem.festpreis,
   };
 
   const gh = grosshaendlerId({ variantMetafelder: vm, produktMetafelder: pm, sku });
@@ -553,6 +555,14 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
   }
 
   let pruefung = masspruefung({ props, quantity: lineItem.quantity, hundertstel: produkt.preis_pro_001_qm, laengenware: produkt.preis_pro_001_lfm, alleZeilen });
+  // Festpreis-Zeile (festpreis-zeile.mjs): Menge ist die Stueckzahl, der Preis steht fest an der
+  // Variante und das Mass kommt aus der Artikelnummer des Servers - eine Flaechenmenge gibt es nicht.
+  if (lineItem.festpreis) {
+    const stueck = Number(lineItem.quantity) || 0;
+    pruefung = lineItem.festpreis.quelleFehlt
+      ? { status: 'unlesbar', soll: stueck, einheit: '', ist: stueck, hinweis: 'Festpreis-Zeile: Quellprodukt nicht lesbar – Artikel und Farbe von Hand klaeren' }
+      : { status: 'ok', soll: stueck, einheit: '', ist: stueck, hinweis: `Festpreis-Zeile ${lineItem.festpreis.sku ?? ''}: Maß aus der Artikelnummer`.replace('  ', ' ') };
+  }
 
   // Bundle-Komponente (lineItemGroup): nur die Rollenware unter "Zuschnitt
   // von der Rolle" (Produkt mit custom.max_roll_laenge_cm) ist ein reiner

@@ -101,6 +101,20 @@ for (const [name, items, alarm, erw] of faelle) {
   });
 }
 
+test('Festpreis-Zeile: kein Alarm, Hinweis auf das Quellprodukt, erkannt nur an SKU und Handle', async () => {
+  const fp = (sku, handle) => ({ title: 'Wovena Teppich nach Maß', quantity: 1, sku, variant_title: 'Sand · 200 × 300 cm, gekettelt',
+    properties: P({ '_Maße': '200 × 300 cm', _Einfassung: 'Gekettelt', _Quellprodukt: 'wovena-teppich-nach-mass' }),
+    product: { handle, metafields: { custom: {}, grosshandel: {} } }, variant: { metafields: { lieferant: {} } } });
+  const html = await eng.parseAndRender(tpl, { line_items: [fp('FP-777-R-200x300-K', 'fp-wovena-teppich-nach-mass')], attributes: {} });
+  assert.match(html, /Festpreis-Zeile<\/strong><br><span[^>]*>ID am Quellprodukt nachsehen:<\/span><br>wovena-teppich-nach-mass/);
+  assert.match(html, /Maß und Preis stehen fest am Artikel, Menge = Stück/);
+  assert.ok(!html.includes('NICHT ZUSCHNEIDEN'));
+  assert.ok(!html.includes('Großhändler-ID fehlt'));
+  // Nur die SKU reicht nicht: ein fremdes Produkt mit FP-SKU bleibt eine normale Zeile.
+  const fremd = await eng.parseAndRender(tpl, { line_items: [fp('FP-777-R-200x300-K', 'anderes-produkt')], attributes: {} });
+  assert.ok(!fremd.includes('Maß und Preis stehen fest am Artikel'));
+});
+
 test('gerechnet wird aus den Massen, nie aus der Flaechen-Property', () => {
   const pruefung = tpl.slice(tpl.indexOf('Masspruefung. Alles in ganzen Zahlen'));
   assert.doesNotMatch(pruefung, /when 'Fläche/);

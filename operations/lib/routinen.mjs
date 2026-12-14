@@ -685,6 +685,7 @@ export const DIENST_HUELLEN = Object.freeze([
   ['ausschreibungen', 'Ausschreibungen suchen (montags)', 11_520],
   ['belege-eingang', 'Belege-Eingang (Dropbox, halbstündlich)', 180],
   ['bestand-lieferant-i', 'Bestand Lieferant I', 2_880],
+  ['festpreis', 'Festpreis-Zeile neu rechnen (täglich)', 3_000],
   ['google-antworten', 'Google-Bewertungen beantworten', 4_320],
   ['google-bewertung', 'Google-Bewertung im Shop (monatlich)', 46_080],
   ['kettel-whatsapp', 'Kettel-WhatsApp an Abholer und Kettler', 4_320],

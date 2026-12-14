@@ -675,6 +675,9 @@
         "formen": {{ tp_ek_formen | json }},
         "anfrage_formen": {{ tp_ek_anfrage_formen | json }},
         "produkt": {{ product.title | json }},
+        {%- comment -%} Festpreis-Zeile: nur aktiv, wenn das Shop-Metafeld tp_kasse.festpreis_url gesetzt ist {%- endcomment -%}
+        "handle": {{ product.handle | json }},
+        "festpreis_url": {{ shop.metafields.tp_kasse.festpreis_url.value | default: '' | json }},
         "produkt_id": {{ product.id | json }},
         "produkt_url": {{ product.url | json }},
         {%- comment -%}
