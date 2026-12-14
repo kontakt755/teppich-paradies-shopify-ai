@@ -90,7 +90,7 @@ import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
-import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, gemeinsameZuschnitteAusModell, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, gemeinsameZuschnitteAusModell, schnittLage, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -297,11 +297,18 @@ function kettlerAbholortFuer(dir, p) {
  * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927) - wie in der Bestellmail.
  * `geschwister`: Positionen derselben Bestellung (fuer "einzige Kettel-Position beim Lieferanten").
  */
-function kettlerBestellmassFuer(dir, p, geschwister = []) {
+function kettlerBestellmassFuer(dir, p, geschwister = [], { statusAlle = {}, nur = null } = {}) {
   if (!p?.lieferant) return null;
   try {
     const st = stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant);
-    const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && kettlerBestellmass(x, st));
+    // Gemeinsamer Zuschnitt nur ueber die Positionen, die mit dieser Bestellung zusammen bestellt werden: die ausgewaehlten
+    // (nur), sonst die noch offenen, dazu schon bestellte Teile desselben gemeinsamen Stuecks. Einzeln bestellte zaehlen nicht.
+    const dabei = x => {
+      const e = statusAlle[positionKey(x.orderId, x.lineItemId)];
+      if (e?.status === 'bestellt' && e.bestellmass?.gemeinsam === true) return true;
+      return x.lineItemId === p.lineItemId || (nur ? nur.has(x.lineItemId) : !e?.status);
+    };
+    const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && dabei(x) && kettlerBestellmass(x, st));
     // Gemeinsamer Zuschnitt (14.12.2026): wie in der Bestellmail ein Stueck fuer alle Teppiche derselben Ware/Farbe.
     const gruppen = gemeinsameZuschnitteAusModell(kettel, st);
     const stuecke = kettel.filter(x => !gruppen.has(x.lineItemId)).length + new Set([...gruppen.values()].map(b => b.mitglieder[0].lineItemId)).size;
@@ -1114,7 +1121,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (blockiert) throw new ApiError(409, blockiert.beschaffung?.klaerung || 'Die bestätigte Fehlmenge ist noch offen. Zuerst den Wareneingang vervollständigen.');
       setzeStatusPositionen(statusDatei, betroffen.map(p => ({ orderId, lineItemId: p.lineItemId, status, actor, bestellmenge: p.bestellSoll || p.bestellmenge || null, lieferantBestellnummer, notiz: text, jetzt: now(),
         ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId], abholort: kettelwege[p.lineItemId] === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
-          bestellmass: kettelwege[p.lineItemId] === 'kettler' ? kettlerBestellmassFuer(dir, p, positionen) : null } : {}),
+          bestellmass: kettelwege[p.lineItemId] === 'kettler' ? kettlerBestellmassFuer(dir, p, positionen, { statusAlle: alle, nur: new Set(betroffen.map(x => x.lineItemId)) }) : null } : {}),
         ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail } : {}),
         // Nur der ausdrueckliche Schritt "Erledigt" kennt die Rueckfrage mit Kundenmail - Ergebnisse von Musterauftraegen nicht.
         ...(status === 'erledigt' && schritt === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, alle[positionKey(orderId, p.lineItemId)]) } : {}) })));
@@ -3788,7 +3795,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const bp={ausfuehrung:p.ausfuehrung||[],grosshandelsname:wert(p.einkauf?.lieferant_produktname),kollektion:wert(p.einkauf?.lieferant_kollektion),ausRolleCm:p.ausRolleCm??null};
           const z0=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
           const g=gemeinsam.get(p.lineItemId);
-          const zuschnitt=g&&z0&&!z0.fehler?{...z0,gemeinsam:true,rolleCm:g.plan.rolleCm,laengeCm:g.plan.laengeCm,lfm:g.plan.lfm,zuschnitt:`Teil des gemeinsamen Stücks ${g.plan.rolleCm} × ${g.plan.laengeCm} cm (${g.stuecke.length} Teppiche in einem Stück, vorher auseinanderschneiden)`}:z0;
+          const lage=g?schnittLage(g,p.lineItemId):null;
+          const zuschnitt=g&&z0&&!z0.fehler?{...z0,gemeinsam:true,gruppe:g.mitglieder[0].lineItemId,rolleCm:g.plan.rolleCm,laengeCm:g.plan.laengeCm,lfm:g.plan.lfm,zuschnitt:`Teil des gemeinsamen Stücks ${g.plan.rolleCm} × ${g.plan.laengeCm} cm (${g.stuecke.length} Teppiche in einem Stück, erst auseinanderschneiden)${lage?` – ${lage}`:''}`}:z0;
           // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
           const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
           return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};
@@ -3796,7 +3804,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
       // Fuer den Abholer der Name, der auf der Ware steht, dazu Rollenmass und Kettelmass (Benutzer 09.12.2026: so kann er
       // vor Ort Bescheid geben, wenn etwas nicht passt).
-      const artikel=liste.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
+      // Gemeinsames Stueck: nur EIN Abholstueck, Etiketten aller Teile zusammen.
+      const abholListe=liste.filter((x,i)=>!x.zuschnitt?.gruppe||liste.findIndex(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe)===i)
+        .map(x=>x.zuschnitt?.gruppe?{...x,etikett:liste.filter(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe).map(y=>y.etikett).filter(Boolean).join(', ')}:x);
+      const artikel=abholListe.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
       const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
       if(mitVorlagen) return {abholTag,
         // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.
@@ -4273,7 +4284,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try {
         eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined,
           abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
-          bestellmass: status === 'bestellt' && ueber === 'kettler' ? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || []) : null, jetzt: now(),
+          bestellmass: status === 'bestellt' && ueber === 'kettler' ? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || [], { statusAlle: leseAktuellenStatus(file, modell) }) : null, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {

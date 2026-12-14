@@ -899,7 +899,7 @@ export function gemeinsameZuschnitte(positionen, st) {
     for (const { p, z } of liste) {
       const anzahl = Math.max(1, Math.round(Number(p.menge) || 1));
       einzelLfm += z.lfm * anzahl;
-      for (let i = 0; i < anzahl; i++) stuecke.push({ ...fertigMasse(p) });
+      for (let i = 0; i < anzahl; i++) stuecke.push({ ...fertigMasse(p), lineItemId: p.lineItemId });
     }
     if (stuecke.length < 2 || stuecke.some(s => !s.w)) continue;
     const plan = gemeinsamerZuschnitt(stuecke, liste[0].z.rolleCm, st?.ware?.ohneRaummassPufferCm);
@@ -918,6 +918,12 @@ export function gemeinsameZuschnitteAusModell(positionen, st) {
   const je = new Map();
   for (const b of gemeinsameZuschnitte(lesbar, st).values()) for (const m of b.mitglieder) je.set(m.lineItemId, b);
   return je;
+}
+
+/** Lage eines Teppichs im gemeinsamen Stueck (cm von der linken Kante und vom Anfang des Stuecks), fuer Kettler und Abholer. */
+export function schnittLage(b, lineItemId) {
+  const platz = b.plan.plaetze.find(x => b.stuecke[x.i]?.lineItemId === lineItemId);
+  return platz ? `Lage: ${platz.x} cm von links, ${platz.y} cm vom Anfang, Platz ${platz.quer} × ${platz.laengs} cm` : null;
 }
 
 /** Fertigmass (Breite, Laenge in cm) aus der Ausfuehrung, ohne Kettelpuffer. */

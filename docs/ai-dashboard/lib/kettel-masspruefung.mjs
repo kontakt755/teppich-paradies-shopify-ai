@@ -160,7 +160,8 @@ export function befundBeleg(bm, masse) {
   const eigene = eigeneRefs.size ? masse.filter(m => m.ref && eigeneRefs.has(m.ref)) : [];
   // Masse mit fremder Referenz (andere Position oder andere Bestellung) zaehlen nie fuer diese Position.
   const ohneRef = masse.filter(m => !m.ref);
-  const kandidaten = eigene.length ? eigene : ohneRef;
+  // Gemeinsamer Zuschnitt: das Gesamtmass steht oft ohne Referenz neben Massen mit Referenz der Mitglieder.
+  const kandidaten = bm.gemeinsam === true ? [...eigene, ...ohneRef] : eigene.length ? eigene : ohneRef;
   const eindeutig = eigene.length > 0 || bm.einzige === true;
   const hatBestellt = kandidaten.some(m => gleich(m, bm.bestellt));
   // Gemeinsamer Zuschnitt: nennt der Beleg das Bestellmass, sind die Fertigmasse der Mitglieder nur Zusatzinfo.

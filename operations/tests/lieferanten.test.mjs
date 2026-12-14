@@ -11,7 +11,7 @@ import {
   bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
-  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass,
+  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
@@ -1485,6 +1485,7 @@ test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie di
   assert.equal(gruppen.size, 3);
   const b = [...gruppen.values()][0];
   assert.deepEqual([b.plan.rolleCm, b.plan.laengeCm], [400, 323]);
+  assert.match(schnittLage(b, positionen[2].lineItemId), /^Lage: 0 cm von links, 0 cm vom Anfang, Platz 243 × 323 cm$/);
   const bm = kettlerBestellmass(positionen[2], stA, { einzige: true, gemeinsam: gruppen.get(positionen[2].lineItemId) });
   assert.deepEqual(bm.bestellt, { b: 400, l: 323 });
   // einzige darf ein uebergebenes false nicht ueberschreiben (mehrere Gruppen je Bestellung).

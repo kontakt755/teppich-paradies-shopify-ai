@@ -131,3 +131,12 @@ test('Gemeinsamer Zuschnitt: Bestellmass bleibt beim Speichern erhalten, Fertigm
   // Nur ein Fertigmass geschnitten: bleibt eine Warnung.
   assert.equal(befundBeleg(bm, [{ b: 240, l: 320 }]).ergebnis, 'kettelmass');
 });
+
+test('Gemeinsamer Zuschnitt: Gesamtmass ohne Referenz neben Mitgliedermass mit Referenz bleibt "passt"', () => {
+  const bm = sauberesBestellmass({
+    v: 1, referenz: '#1303-1 Info Kettler 50x80', stueck: 1, bestellt: { b: 400, l: 323 }, kettel: { b: 50, l: 80 }, einzige: true,
+    gemeinsam: true, gruppenRefs: ['#1303-1', '#1303-2', '#1303-3'], mitglieder: [{ b: 50, l: 80 }, { b: 80, l: 90 }, { b: 240, l: 320 }],
+  });
+  assert.equal(befundBeleg(bm, [{ b: 400, l: 323 }, { b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'passt');
+  assert.equal(befundBeleg(bm, [{ b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'kettelmass');
+});
