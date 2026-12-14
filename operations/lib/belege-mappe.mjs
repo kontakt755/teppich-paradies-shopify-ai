@@ -30,7 +30,8 @@ export function mappePlanen({ jeMonat, buchungen, monat }) {
   // Rechnungsdatum (45 Tage vor dem Maildatum, wenn es fehlt), und bei Einzelzuordnung der Rechnungsbetrag oder hoechstens 5 % Skonto darunter.
   const datumVon = new Map(rechnungen.map(b => [b.datei, b]));
   const plausibel = (x, b, sammel) => {
-    if (!b) return true;
+    // Feste Zuordnung von Hand (Teilzahlung, Fremdwaehrung) gilt ohne Betragspruefung.
+    if (!b || x.beleg?.guete === 'fest') return true;
     const d = String(b.rechnungsdatum || b.tag || '');
     // Ohne Rechnungsdatum ist das Maildatum nur ein Naeherungswert (Rechnung kommt oft spaeter per Mail): 45 Tage.
     const vorlauf = b.rechnungsdatum ? 7 : 45;
@@ -62,4 +63,51 @@ export function mappePlanen({ jeMonat, buchungen, monat }) {
     ohnePflicht: imMonatAus.filter(x => !gedeckt(x) && x.ohnePflicht),
     zahlen: { rechnungen: rechnungen.length, mitAbbuchung: mit.length, ohneAbbuchung: ohne.length, berichte: berichte.length, datumAusMail: rechnungen.filter(b => b.datumAusMail).length },
   };
+}
+
+/**
+ * Kontoauszug-Blaetter (Benutzer 14.12.2026): wie im Laden einsortiert – ein Blatt mit den Buchungen des
+ * Monats in Auszugsreihenfolge (aelteste zuerst), darunter die Rechnungen zu seinen Abbuchungen. Jede
+ * Abbuchung mit Rechnung bekommt eine laufende Nummer; dieselbe Nummer steht auf ihren Rechnungen.
+ * Rechnungen, deren Abbuchung ausserhalb des Monats liegt, folgen danach (`nachgang`) mit weiteren Nummern.
+ * @param buchungen alle Buchungen (zugeordnet, markiert), Reihenfolge wie im Export (neueste zuerst)
+ * @param mitAbbuchung aus mappePlanen
+ * @returns {{ blaetter: [{ blatt, zeilen: [{ x, status, nummer?, belege?, fremd? }] }], nachgang: [{ nummer, abbuchung, belege }] }}
+ *   status: eingang | beleg | andererMonat | ohnePflicht | fehlt
+ */
+export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45 }) {
+  const schluessel = (datum, betrag, name) => `${datum}|${Math.round(betrag * 100)}|${name}`;
+  const jeAbbuchung = new Map();
+  for (const r of mitAbbuchung) {
+    const k = schluessel(r.abbuchung.datum, r.abbuchung.betrag, r.abbuchung.name);
+    if (!jeAbbuchung.has(k)) jeAbbuchung.set(k, []);
+    jeAbbuchung.get(k).push(r);
+  }
+  const imMonat = buchungen.map((x, i) => ({ x, i })).filter(({ x }) => String(x.datum).startsWith(monat))
+    .sort((a, b) => String(a.x.datum).localeCompare(String(b.x.datum)) || b.i - a.i).map(e => e.x);
+  const benutzt = new Set();
+  let nummer = 0;
+  const zeilen = imMonat.map((x) => {
+    if (!(x.betrag < 0)) return { x, status: 'eingang' };
+    const k = schluessel(x.datum, x.betrag, x.name);
+    const belege = benutzt.has(k) ? [] : jeAbbuchung.get(k) || [];
+    const verweis = x.beleg ? [x.beleg] : x.sammel || [];
+    if (belege.length) {
+      benutzt.add(k);
+      nummer += 1;
+      return { x, status: 'beleg', nummer, belege, fremd: verweis.filter(s => !belege.some(b => b.datei === s.datei)) };
+    }
+    if (verweis.length) return { x, status: 'andererMonat', fremd: verweis };
+    return { x, status: x.ohnePflicht ? 'ohnePflicht' : 'fehlt' };
+  });
+  const blaetter = [];
+  for (let i = 0; i < zeilen.length; i += proBlatt) blaetter.push({ blatt: blaetter.length + 1, zeilen: zeilen.slice(i, i + proBlatt) });
+  const nachgang = [];
+  for (const [k, belege] of jeAbbuchung) {
+    if (benutzt.has(k)) continue;
+    nummer += 1;
+    nachgang.push({ nummer, abbuchung: belege[0].abbuchung, belege });
+  }
+  nachgang.sort((a, b) => a.abbuchung.datum.localeCompare(b.abbuchung.datum));
+  return { blaetter, nachgang };
 }

@@ -450,7 +450,8 @@ export function listeCsv(empfaenger) {
  * (Avis eines Herstellers, Grosshaendler mit mehreren Nummern im Zweck). Nur fuer Ausgaben ohne Beleg;
  * gesucht wird eine Teilmenge von mindestens zwei noch freien Rechnungen mit passendem Namen, nicht
  * nach der Abbuchung datiert und hoechstens `tage` davor, deren Summe centgenau den Betrag ergibt.
- * Gibt es mehr als eine solche Teilmenge, wird nichts zugeordnet (nie raten).
+ * Gibt es mehr als eine solche Teilmenge, wird nichts zugeordnet (nie raten). Ohne centgenauen Treffer
+ * gilt auch die Summe abzueglich 2 % bzw. 3 % Skonto (Feld `skonto`).
  * @returns Buchungen; getroffene tragen `sammel: [{ datei, anbieter, rechnungsnummer, brutto, tag }]`
  */
 export function sammelZuordnen(buchungen, belege, { tage = 120, max = 24 } = {}) {
@@ -466,19 +467,27 @@ export function sammelZuordnen(buchungen, belege, { tage = 120, max = 24 } = {})
     if (kand.length < 2 || kand.length > max) return x;
     const c = kand.map(b => Math.round(b.brutto * 100));
     const rest = c.map((_, i) => c.slice(i).reduce((s, v) => s + v, 0));
-    const treffer = [];
-    const suche = (i, summe, gewaehlt) => {
-      if (treffer.length > 1) return;
-      if (summe === ziel) { if (gewaehlt.length >= 2) treffer.push([...gewaehlt]); return; }
-      if (i >= c.length || summe > ziel || summe + rest[i] < ziel) return;
-      gewaehlt.push(i); suche(i + 1, summe + c[i], gewaehlt); gewaehlt.pop();
-      suche(i + 1, summe, gewaehlt);
-    };
-    suche(0, 0, []);
-    if (treffer.length !== 1) return x;
-    const sammel = treffer[0].map(i => kand[i]);
-    for (const b of sammel) vergeben.add(b.datei);
-    return { ...x, sammel: sammel.map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })) };
+    // Erst centgenau; sonst mit 2 % bzw. 3 % Skonto (Hersteller-Lastschrift nach Avis, 13.12.2026), dort
+    // auf 2 Cent genau. Die erste Stufe mit genau einer Teilmenge gilt; mehrere Teilmengen: nichts.
+    for (const skonto of [0, 2, 3]) {
+      const lo = skonto ? Math.floor((ziel - 2) / (1 - skonto / 100)) : ziel;
+      const hi = skonto ? Math.ceil((ziel + 2) / (1 - skonto / 100)) : ziel;
+      const treffer = [];
+      const suche = (i, summe, gewaehlt) => {
+        if (treffer.length > 1) return;
+        if (summe >= lo && summe <= hi && gewaehlt.length >= 2 && (!skonto || Math.abs(Math.round(summe * (1 - skonto / 100)) - ziel) <= 2)) { treffer.push([...gewaehlt]); return; }
+        if (i >= c.length || summe > hi || summe + rest[i] < lo) return;
+        gewaehlt.push(i); suche(i + 1, summe + c[i], gewaehlt); gewaehlt.pop();
+        suche(i + 1, summe, gewaehlt);
+      };
+      suche(0, 0, []);
+      if (treffer.length > 1) return x;
+      if (treffer.length !== 1) continue;
+      const sammel = treffer[0].map(i => kand[i]);
+      for (const b of sammel) vergeben.add(b.datei);
+      return { ...x, ...(skonto ? { skonto } : {}), sammel: sammel.map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })) };
+    }
+    return x;
   });
 }
 

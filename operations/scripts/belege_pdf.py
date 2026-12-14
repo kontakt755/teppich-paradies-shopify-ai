@@ -4,7 +4,9 @@
   belege_pdf.py analyse   PDF auf stdin -> JSON: Seiten, Text, eingebettete Dateien (base64)
   belege_pdf.py seiten    Pfad -> Seitenzahl
   belege_pdf.py fuegen    Plan-JSON auf stdin ({"ausgabe", "teile": [{"pfad", "titel"}]})
-                          -> eine Datei mit Lesezeichen, schreibt erst ganz zum Schluss
+                          -> eine Datei mit Lesezeichen, schreibt erst ganz zum Schluss.
+                          Optional "stempel": PDF mit je einer Stempelseite und je Teil "stempelSeite"
+                          (0-basiert): diese Seite kommt oben rechts auf jede Seite des Teils.
 
 Die PDFs kommen aus fremden Mails: gelesen wird nur (Text, Struktur), ausgefuehrt wird nichts.
 """
@@ -14,7 +16,7 @@ import json
 import os
 import sys
 
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfReader, PdfWriter, Transformation
 
 TEXT_MAX = 400_000
 
@@ -70,16 +72,28 @@ def analyse(daten):
     }
 
 
+def stempeln(seite, marke):
+    """Stempel (kleine Seite) in die obere rechte Ecke der sichtbaren Seite legen."""
+    if seite.rotation:
+        seite.transfer_rotation_to_content()
+    box = seite.cropbox
+    mw, mh = float(marke.mediabox.width), float(marke.mediabox.height)
+    seite.merge_transformed_page(marke, Transformation().translate(tx=float(box.right) - mw, ty=float(box.top) - mh))
+
+
 def fuegen(plan):
     writer = PdfWriter()
     seiten = []
     fehler = []
+    stempel = PdfReader(plan["stempel"]) if plan.get("stempel") else None
     for teil in plan["teile"]:
         start = len(writer.pages)
         try:
             reader = oeffnen(teil["pfad"])
             for seite in reader.pages:
-                writer.add_page(seite)
+                neu = writer.add_page(seite)
+                if stempel is not None and teil.get("stempelSeite") is not None:
+                    stempeln(neu, stempel.pages[teil["stempelSeite"]])
         except Exception as e:
             fehler.append({"pfad": teil["pfad"], "fehler": type(e).__name__})
             continue

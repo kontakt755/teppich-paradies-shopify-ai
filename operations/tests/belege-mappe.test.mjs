@@ -74,3 +74,41 @@ test('Sammelueberweisung: eine Abbuchung auf den eigenen Namen deckt alle Rechnu
   assert.equal(sammeldateiZuordnen([B('2026-11-26', -1220.74)], belege, dateien)[0].sammel, undefined);
 });
 
+
+test('Sammellastschrift mit 2 % Skonto: eindeutige Teilmenge, Feld skonto', () => {
+  const belege = [R('a', { brutto: 1000, tag: '2026-11-02' }), R('b', { brutto: 500, tag: '2026-11-05' }), R('c', { brutto: 333.33, tag: '2026-11-06' })];
+  const [x] = sammelZuordnen([B('2026-11-30', -1470)], belege);
+  assert.deepEqual(x.sammel.map(s => s.datei).sort(), ['a', 'b']);
+  assert.equal(x.skonto, 2);
+  // centgenau geht vor
+  assert.equal(sammelZuordnen([B('2026-11-30', -1500)], belege)[0].skonto, undefined);
+});
+
+test('Kontoauszug-Blaetter: Auszugsreihenfolge, Nummern je Abbuchung, Sammel unter einer Nummer, Nachgang', async () => {
+  const { auszugBlaetter } = await import('../lib/belege-mappe.mjs');
+  const ab = (datum, betrag, name = 'Muster Teppich GmbH') => ({ datum, betrag, name });
+  const buchungen = [
+    B('2026-11-20', 250, 'Kunde'),
+    B('2026-11-20', -300, 'Muster Teppich GmbH', { sammel: [{ datei: 's1' }, { datei: 's2' }, { datei: 'okt' }] }),
+    B('2026-11-10', -40, 'Fremd AG'),
+    B('2026-11-05', -100, 'Muster Teppich GmbH', { beleg: { datei: 'e1' } }),
+    B('2026-11-03', -1000, 'Finanzamt', { ohnePflicht: { grund: 'Steuer' } }),
+    B('2026-11-02', -60, 'Alt GmbH', { beleg: { datei: 'vormonat' } }),
+  ];
+  const mit = [R('e1', { abbuchung: ab('2026-11-05', -100) }), R('s1', { abbuchung: ab('2026-11-20', -300) }), R('s2', { abbuchung: ab('2026-11-20', -300) }), R('dez', { abbuchung: ab('2026-12-03', -80) })];
+  const { blaetter, nachgang } = auszugBlaetter({ buchungen, mitAbbuchung: mit, monat: '2026-11', proBlatt: 4 });
+  assert.equal(blaetter.length, 2);
+  const z = blaetter.flatMap(b => b.zeilen);
+  assert.deepEqual(z.map(r => r.x.datum), ['2026-11-02', '2026-11-03', '2026-11-05', '2026-11-10', '2026-11-20', '2026-11-20']);
+  assert.deepEqual(z.map(r => r.status), ['andererMonat', 'ohnePflicht', 'beleg', 'fehlt', 'beleg', 'eingang']);
+  assert.deepEqual(z.filter(r => r.nummer).map(r => [r.nummer, r.belege.map(b => b.datei)]), [[1, ['e1']], [2, ['s1', 's2']]]);
+  assert.deepEqual(z[4].fremd.map(s => s.datei), ['okt']);
+  assert.deepEqual(nachgang.map(n => [n.nummer, n.belege.map(b => b.datei)]), [[3, ['dez']]]);
+});
+
+test('Mappe: feste Zuordnung gilt auch bei Teilzahlung', () => {
+  const jeMonat = [{ monat: '2026-11', belege: [R('g', { brutto: 1961.32, rechnungsdatum: '2026-11-30' })] }];
+  const plan = mappePlanen({ jeMonat, monat: '2026-11', buchungen: [B('2026-11-24', -1000, 'Google', { beleg: { datei: 'g', guete: 'fest' } })] });
+  assert.equal(plan.mitAbbuchung.length, 1);
+  assert.equal(plan.fehlend.length, 0);
+});

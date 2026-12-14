@@ -410,3 +410,9 @@ test('Absender-Netz: bekannte Rechnungsabsender mit Anhang, auch ohne Label und 
   assert.match(LABEL_SUCHEN.find(l => l.kurz === 'S').q, /ausgangsrechnung/);
   assert.match(LABEL_SUCHEN.find(l => l.kurz === 'S').q, /rechnungsbeleg/);
 });
+
+test('pdfTextLesen: Amazon-Datum „Rechnungsdatum /Lieferdatum“ mit Ziffern oder Monatsname', () => {
+  assert.equal(pdfTextLesen('Rechnungsdatum\n/Lieferdatum\n04.11.2026\nGesamtpreis 19,99 €').datum, '2026-11-04');
+  assert.equal(pdfTextLesen('Rechnungsdatum /Lieferdatum 13 Nov 2026 Rechnungsnummer X').datum, '2026-11-13');
+  assert.equal(pdfTextLesen('Rechnungsdatum: 2. Dezember 2026').datum, '2026-12-02');
+});
