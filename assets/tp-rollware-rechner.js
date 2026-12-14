@@ -1375,12 +1375,15 @@ window.tpRwcInit = function (tpRcCfg) {
         if (isRounded) {
           formulaRound.textContent = 'Rollenware wird in vollen m² zugeschnitten und berechnet – aufgerundet auf ' + qty + ' m².';
         }
-        if (restMindest) {
-          formulaRound.textContent = 'Mindestpreis ' + fmt(restRaum.mindest_cent / 100) + ' € für kleine Zuschnitte.';
-        }
-        formulaRound.hidden = !(isRounded || restMindest);
+        formulaRound.hidden = !isRounded;
       }
-      formulaPrice.textContent = fmt(billedArea) + ' m² × ' + fmt(rate) + ' €/m² = ' + fmt(total) + ' €';
+      // Restrolle unter dem Mindestpreis (Issue 3015, Inhaber 2026-12-14): nur
+      // Anzeige. Die Zeile nennt den Betrag, der abgerechnet wird (total, wie im
+      // Warenkorb), statt einer zurueckgerechneten Flaeche; die echte Flaeche
+      // steht in der Zeile darueber.
+      formulaPrice.textContent = restMindest
+        ? 'Mindestpreis für kleine Zuschnitte: ' + fmt(total) + ' €'
+        : fmt(billedArea) + ' m² × ' + fmt(rate) + ' €/m² = ' + fmt(total) + ' €';
       if (angebotBox) angebotBox.hidden = !(billedArea >= ANGEBOT_AB_QM);
 
       extras = updateExtras(w, len, billedArea);
@@ -1403,7 +1406,11 @@ window.tpRwcInit = function (tpRcCfg) {
         aktionZeile.hidden = !(aktionAbzug > 0);
         if (aktionAbzug > 0) aktionZeile.textContent = 'Aktion −' + aktionProzent + ' %: −' + fmt(aktionAbzug) + ' €';
       }
-      var summe = [[(data.produkt_art || 'Teppich') + ' · ' + fmtArea(billedArea) + ' m² × ' + fmt(rate) + ' €', total]];
+      // Unter dem Mindestpreis: echte Flaeche und das Wort, der Betrag daneben
+      // ist der abgerechnete (nur Anzeige, wie formulaPrice oben).
+      var summe = [[(data.produkt_art || 'Teppich') + ' · ' + (restMindest
+        ? fmtArea(area) + ' m² · Mindestpreis'
+        : fmtArea(billedArea) + ' m² × ' + fmt(rate) + ' €'), total]];
       if (aktionAbzug > 0) summe.push(['Aktion −' + aktionProzent + ' %', -aktionAbzug]);
       zeigeSumme(summe.concat(extras.rows));
       // Ersparnis gegenueber der UVP: nur Meterware, wie die UVP-Zeile im Kopf.
