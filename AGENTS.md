@@ -77,7 +77,7 @@ Jeder Punkt hat eine komplette Sitzung gekostet. Vor dem Loslegen lesen. Die Vor
 
 ## Deploy
 
-`Branch → PR → main → workflow:preview → workflow:live`, vorher `npm run workflow:doctor` (meldet alle Blocker auf einmal). Verlangt der Benutzer einen Deploy („deploy“, „live stellen“, „push das raus“), führt der Agent die Kette selbst aus — die Freigabe-Flags sind Teil des Befehls. Ein abgebrochenes Gate ist ein Befund: Ursache beheben, nie das Gate ausbauen. Details: Skill `deploy`, `docs/WORKFLOW.md`.
+`Branch → PR → main → workflow:preview → workflow:live`, vorher `npm run workflow:doctor` (meldet alle Blocker auf einmal). Verlangt der Benutzer einen Deploy („deploy“, „live stellen“, „push das raus“), führt der Agent die Kette selbst aus — die Freigabe-Flags sind Teil des Befehls. Ein abgebrochenes Gate ist ein Befund: Ursache beheben, nie das Gate ausbauen. Ohne Prozessrechte (Codex-Sandbox) oder ohne offenes Terminal: `npm run -s ki:bruecke -- senden deploy <SHA> "<Freigabe wörtlich>"` (Skill `deploy`). Details: Skill `deploy`, `docs/WORKFLOW.md`.
 
 **Während eines Deploys nichts nach `main` mergen.** Von `workflow preview` bis zum Ende von `workflow live` ist ein Deploy-Fenster offen; ein Merge dazwischen bricht Live mit `LIVE_SOURCE` ab. Claude blockiert der Guard-Hook automatisch, alle anderen (Codex) prüfen vor jedem Merge `npm run -s deploy:frei` (Exit 1 = warten).
 

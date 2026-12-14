@@ -67,6 +67,39 @@ Bricht ein Gate ab, ist das ein echter Befund — Ursache beheben, niemals das
 Gate ausbauen. Ein abgelehnter Push mit „fetch first" heisst: jemand hat
 parallel nach `main` gepusht — `git pull --rebase origin main`, dann erneut pushen.
 
+### Deploy ueber die KI-Bruecke (seit 2026-12-14)
+
+Fuer Sitzungen ohne Prozessrechte (Codex in der Sandbox) und fuer Deploys ohne offenes
+Terminal fuehrt der Mac-Dienst `ki:bruecke` die Kette aus (`scripts/deploy-bruecke.mjs`).
+Er committet, pusht und mergt nie, nimmt nur bereits nach `main` gemergte Staende und
+laeuft im einen Deploy-Worktree auf `main`:
+
+```
+npm run -s ki:bruecke -- senden deploy <SHA von origin/main> "<woertliche Freigabe des Inhabers>" [--nur pruefen|preview|live]
+npm run -s ki:bruecke -- ergebnis <job> [--bis 900]      # Preview + Live dauern zusammen etwa 20 bis 40 Minuten
+```
+
+- **Freigabe:** `freigabe` ist die woertliche Freigabe des Inhabers fuer diesen Stand (10 bis 300 Zeichen,
+  eine Zeile). Ohne sie, mit anderer SHA als `origin/main` oder bei belegtem Deploy-Fenster lehnt der Dienst ab.
+  Kritische Aenderungen (Liste unter „Chat-Waechter“ in `AGENTS.md`) nur mit dem Ja des Inhabers.
+- **Reihenfolge:** Stand pruefen (HEAD = origin/main = SHA) → `deploy:frei` → `workflow:doctor` (nur die
+  Preview-Evidence darf offen sein) → `workflow:preview` → `workflow:live` → oeffentlicher Shop ohne
+  Preview-Parameter (HTTP 200, `Shopify.theme` ist das neue Theme mit Rolle `main`). Jedes Gate gilt
+  unveraendert; ein Abbruch ist das Ergebnis (`fehler`, `belegt`, `abgelehnt`), der Dienst versucht nichts anderes.
+- **`--nur pruefen`** laeuft alles bis vor die Preview und rollt nichts aus; **`--nur preview`** stoppt vor Live (das
+  Deploy-Fenster bleibt dann bis Live offen, hoechstens 60 Minuten); **`--nur live`** setzt danach fort (ohne
+  neue Preview; der Workflow verlangt die Preview-Evidence fuer genau diesen Commit). Ein leeres oder unbekanntes
+  `--nur` wird abgelehnt, nie zum vollen Deploy.
+- **Reihenfolge der Pruefungen:** erst `fetch`, SHA gegen `origin/main` und `deploy:frei` - erst dann wird der
+  Deploy-Worktree vorgespult. Eine abgelehnte Freigabe laesst ihn unberuehrt. Meldet Live einen Fehler, schaut der
+  Dienst im Shop nach, ob das neue Theme trotzdem schon MAIN ist, und nennt die Buchung.
+- **Eine Buchung bleibt beim Auftraggeber:** nach Live tauschen `live` und `preview` in
+  `domains/shopify/live-theme.json` (Namen und `verifiedAt` aus der Admin API), `npm run theme:guard`, PR. Die
+  Antwort nennt die neuen IDs.
+- Ein Deploy zur Zeit (Sperrdatei und Workflow-Sperre). Wird der Dienst oder der Mac waehrenddessen beendet,
+  meldet der naechste Durchlauf `unterbrochen`; dann `deploy:frei` und `workflow:doctor` ansehen, ein offenes
+  Fenster loescht sich nach 60 Minuten. Den Dienst (`--neu`) nie mitten in einem Deploy neu laden.
+
 ### In Remote-Sessions (claude.ai/code)
 
 | | Status |

@@ -130,6 +130,7 @@ npm run -s ki:bruecke -- senden frage "FRAGE" [--faden n] [--weiter] [--modell s
 npm run -s ki:bruecke -- senden umsetzen THEMA "AUFTRAG" [--hintergrund]   # Claude setzt in claude-THEMA um
 npm run -s ki:bruecke -- senden review 1234 ["Zusatz"]
 npm run -s ki:bruecke -- senden status|abbrechen AUFTRAGS-ID
+npm run -s ki:bruecke -- senden deploy SHA "Freigabe woertlich" [--nur pruefen|preview|live]   # Deploy-Kette, Skill `deploy`
 npm run -s ki:bruecke -- ergebnis JOB-ID        # Antwort eines mit --hintergrund gesendeten Auftrags
 npm run -s ki:bruecke -- pruefen                # laeuft der Dienst? (Exit 0)
 bash operations/scripts/ki-bruecke-einrichten.sh [--entfernen | --neu]   # einrichten, entfernen, neu starten
