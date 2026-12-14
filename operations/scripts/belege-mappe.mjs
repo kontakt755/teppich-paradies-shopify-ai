@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { belegeOrdner, monatDavor } from '../lib/belege.mjs';
-import { auszugLesen, zuordnen, belegpflichtMarkieren, sammelZuordnen, sammeldateiZuordnen, nummernZuordnen, csvFeld } from '../lib/belege-bank.mjs';
+import { auszugLesen, kontoauszugPdfLesen, zuordnen, belegpflichtMarkieren, sammelZuordnen, sammeldateiZuordnen, nummernZuordnen, csvFeld } from '../lib/belege-bank.mjs';
 import { mappePlanen, auszugBlaetter } from '../lib/belege-mappe.mjs';
 import { exporteZusammenfuehren } from './zahlung-sammeldatei.mjs';
 import { festeZuordnungen, eigenerName } from './belege-bank.mjs';
@@ -51,9 +51,9 @@ const zeileText = (z) => {
 const BLATT_STIL = '<style>@page{size:A4;margin:12mm}body{font-family:Helvetica,Arial;font-size:7.5pt}h1{font-size:12pt;margin:0 0 4px}p{margin:0 0 6px;color:#555}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border-bottom:1px solid #ccc;padding:2px 3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;vertical-align:top}.r{text-align:right;white-space:nowrap}.nr{font-size:11pt;font-weight:bold;width:9mm}.ein{color:#777}</style>';
 
 /** Ein Kontoauszug-Blatt: Buchungen mit Nummer der zugehoerigen Rechnungen. */
-export function blattHtml({ monat, blatt, von, zeilen }) {
+export function blattHtml({ monat, blatt, von, zeilen, ergaenzung = false }) {
   const z = r => `<tr class="${r.status === 'eingang' ? 'ein' : ''}"><td class=nr>${r.nummer ?? ''}</td><td>${tag(r.x.datum)}</td><td>${esc(r.x.name)}</td><td>${esc(String(r.x.zweck || '').slice(0, 70))}</td><td class=r>${eur(r.x.betrag)}</td><td>${zeileText(r)}</td></tr>`;
-  return `<!DOCTYPE html><html lang=de><meta charset=utf-8>${BLATT_STIL}<h1>Kontoauszug ${esc(monat)} – Blatt ${blatt} von ${von}</h1><p>Aus dem Bankexport, älteste Buchung zuerst. Die Nummer links steht oben rechts auf den Rechnungen, die hinter diesem Blatt liegen.</p><table><colgroup><col style=width:8mm><col style=width:17mm><col style=width:48mm><col style=width:52mm><col style=width:18mm><col></colgroup><tr><th>Nr.</th><th>Datum</th><th>Empfänger / Auftraggeber</th><th>Zweck</th><th class=r>Betrag</th><th>Beleg</th></tr>${zeilen.map(z).join('')}</table></html>`;
+  return `<!DOCTYPE html><html lang=de><meta charset=utf-8>${BLATT_STIL}<h1>${ergaenzung ? 'Buchungen ohne Kontoauszug-PDF' : 'Kontoauszug'} ${esc(monat)} – Blatt ${blatt} von ${von}</h1><p>Aus dem Bankexport, älteste Buchung zuerst. Die Nummer links steht oben rechts auf den Rechnungen, die hinter diesem Blatt liegen.</p><table><colgroup><col style=width:8mm><col style=width:17mm><col style=width:48mm><col style=width:52mm><col style=width:18mm><col></colgroup><tr><th>Nr.</th><th>Datum</th><th>Empfänger / Auftraggeber</th><th>Zweck</th><th class=r>Betrag</th><th>Beleg</th></tr>${zeilen.map(z).join('')}</table></html>`;
 }
 
 /** Rechnungen des Monats, deren Abbuchung in einem anderen Monat liegt. */
@@ -65,6 +65,36 @@ export function nachgangHtml({ monat, nachgang }) {
 /** Je Nummer eine kleine Stempelseite, wird oben rechts auf die Rechnung gelegt (hellgrau, wie Bleistift). */
 export function stempelHtml(nummern) {
   return `<!DOCTYPE html><html lang=de><meta charset=utf-8><style>@page{size:30mm 11mm;margin:0}body{margin:0;font-family:Helvetica,Arial}div{height:11mm;box-sizing:border-box;padding:2.5mm 4mm 0 0;text-align:right;font-size:12pt;color:#8a8a8a;page-break-after:always}</style>${nummern.map(n => `<div>${n}</div>`).join('')}</html>`;
+}
+
+/** Kontoauszug-PDFs des Monats aus belege-archiv/bank/auszuege/ (Commerzbank), mit Seiten und Betragspositionen. */
+export function auszuegeLesen(archiv, monat) {
+  const ordner = path.join(archiv, 'bank', 'auszuege');
+  if (!fs.existsSync(ordner)) return [];
+  return fs.readdirSync(ordner).filter(n => /\.pdf$/i.test(n)).sort().flatMap((datei) => {
+    const pfad = path.join(ordner, datei);
+    const info = pythonHelfer('auszug', { arg: pfad });
+    let gelesen;
+    try { gelesen = kontoauszugPdfLesen(info.seiten.map(s => s.text).join('\n\f\n')); } catch (e) { console.error(`Auszug ${datei}: ${e.message}`); return []; }
+    if (!gelesen.buchungen.some(x => String(x.datum).startsWith(monat))) return [];
+    return [{ datei, pfad, seiten: info.seiten, buchungen: gelesen.buchungen }];
+  }).sort((a, b) => String(a.buchungen[0]?.datum).localeCompare(String(b.buchungen[0]?.datum)));
+}
+
+/** Nummern rechts neben die Buchungen einer echten Auszugsseite: Betraege der Seite der Reihe nach zuordnen. */
+export function auszugNummernHtml(seite, zeilen) {
+  const zahl = t => Number(String(t).replace(/-$/, '').replace(/\./g, '').replace(',', '.'));
+  let ab = 0;
+  const marken = [];
+  for (const z of zeilen) {
+    const i = seite.betraege.findIndex((b, k) => k >= ab && Math.round(zahl(b.text) * 100) === Math.round(Math.abs(z.x.betrag) * 100));
+    if (i < 0) continue;
+    ab = i + 1;
+    if (z.nummer) marken.push({ y: seite.betraege[i].y - seite.unten, nummer: z.nummer });
+    else if (z.status === 'fehlt') marken.push({ y: seite.betraege[i].y - seite.unten, nummer: '?' });
+  }
+  const m = marken.map(k => `<div style="top:${(seite.hoehe - k.y - 8).toFixed(1)}pt">${k.nummer}</div>`).join('');
+  return `<!DOCTYPE html><html lang=de><meta charset=utf-8><style>@page{size:${seite.breite}pt ${seite.hoehe}pt;margin:0}body{margin:0;position:relative;height:${seite.hoehe}pt;font-family:Helvetica,Arial}div{position:absolute;right:6pt;width:22pt;text-align:right;font-size:10pt;color:#8a8a8a}</style>${m}</html>`;
 }
 
 /** Sammeldateien aus zahlungen/: Kontrollsumme aus der XML, Posten aus vorgemerkt.json. */
@@ -89,7 +119,23 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
   const bankOrdner = path.join(archiv, '..', 'laden-entlastung-2026-11', 'bank-export');
   const exporte = fs.existsSync(bankOrdner) ? fs.readdirSync(bankOrdner).filter(n => /\.(csv|xml)$/i.test(n)).sort().map(n => auszugLesen(fs.readFileSync(path.join(bankOrdner, n))).buchungen) : [];
   const alle = jeMonat.flatMap(m => m.belege);
-  let buchungen = zuordnen(exporteZusammenfuehren(exporte).buchungen, alle, { feste: festeZuordnungen(privat) }).buchungen;
+  // Echte Kontoauszuege (PDF) unter belege-archiv/bank/auszuege/: ihre Buchungen (voller Zweck, Seite)
+  // ersetzen die gleichen Buchungen des Exports; der Export ergaenzt, was auf keinem Auszug steht.
+  const auszuege = auszuegeLesen(archiv, monat);
+  const vomAuszug = auszuege.flatMap(a => a.buchungen.map(x => ({ ...x, auszug: `${a.datei}#${x.seite}` })));
+  const cent = n => Math.round(n * 100);
+  // Gleiche Buchung im Export: dessen Name und Zweck nehmen (der Auszug bricht Woerter am Zeilenende um,
+  // „GEWERBE STEUER“), Seite und Reihenfolge vom Auszug.
+  const frei = vomAuszug.map((x, i) => i);
+  const ausExport = exporteZusammenfuehren(exporte).buchungen.filter((x) => {
+    if (!cent(x.betrag)) return false;
+    const k = frei.findIndex(i => vomAuszug[i].datum === x.datum && cent(vomAuszug[i].betrag) === cent(x.betrag));
+    if (k < 0) return true;
+    const i = frei.splice(k, 1)[0];
+    vomAuszug[i] = { ...x, seite: vomAuszug[i].seite, auszug: vomAuszug[i].auszug };
+    return false;
+  });
+  let buchungen = zuordnen([...vomAuszug, ...ausExport], alle, { feste: festeZuordnungen(privat) }).buchungen;
   buchungen = sammeldateiZuordnen(buchungen, alle, sammeldateienLesen(privat));
   buchungen = nummernZuordnen(buchungen, alle);
   buchungen = sammelZuordnen(buchungen, alle);
@@ -101,14 +147,30 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
   try {
     // Teil 1 wie im Laden einsortiert: Kontoauszug-Blatt, darunter die Rechnungen seiner Abbuchungen,
     // jede mit der Nummer ihrer Abbuchung gestempelt (Benutzer 14.12.2026).
-    const { blaetter, nachgang } = auszugBlaetter({ buchungen, mitAbbuchung: plan.mitAbbuchung, monat });
+    const { blaetter, nachgang } = auszugBlaetter({ buchungen, mitAbbuchung: plan.mitAbbuchung, monat, blattVon: x => x.auszug || null });
+    const seitenInfo = new Map(auszuege.map(a => [a.datei, a]));
     const folge = [];
     const nummern = [];
     const mitNummer = (b, n) => { if (!nummern.includes(n)) nummern.push(n); folge.push({ beleg: b, stempelSeite: nummern.indexOf(n) }); };
-    blaetter.forEach((bl) => {
-      const pfad = path.join(temp, `blatt-${bl.blatt}.pdf`);
-      htmlZuPdf(blattHtml({ monat, blatt: bl.blatt, von: blaetter.length, zeilen: bl.zeilen }), pfad);
-      folge.push({ pfad, titel: `Kontoauszug Blatt ${bl.blatt}` });
+    const nachgebaut = blaetter.filter(bl => !bl.auszug);
+    // Alle Seiten jedes Auszugs in Originalfolge (auch Seiten ohne Buchung), danach die nachgebauten Blaetter.
+    const jeSeite = new Map(blaetter.filter(bl => bl.auszug).map(bl => [bl.auszug, bl]));
+    const reihe = [
+      ...auszuege.flatMap(a => a.seiten.map((_, nr) => jeSeite.get(`${a.datei}#${nr}`) || { auszug: `${a.datei}#${nr}`, zeilen: [], blatt: `${a.datei}#${nr}` })),
+      ...nachgebaut,
+    ];
+    reihe.forEach((bl) => {
+      if (bl.auszug) {
+        const [datei, nr] = [bl.auszug.slice(0, bl.auszug.lastIndexOf('#')), Number(bl.auszug.slice(bl.auszug.lastIndexOf('#') + 1))];
+        const a = seitenInfo.get(datei);
+        const ueber = path.join(temp, `auszug-${bl.blatt}.pdf`);
+        htmlZuPdf(auszugNummernHtml(a.seiten[nr], bl.zeilen), ueber);
+        folge.push({ pfad: a.pfad, seite: nr, ueberlagerung: ueber, titel: `Kontoauszug ${datei} Seite ${nr + 1}` });
+      } else {
+        const pfad = path.join(temp, `blatt-${bl.blatt}.pdf`);
+        htmlZuPdf(blattHtml({ monat, blatt: nachgebaut.indexOf(bl) + 1, von: nachgebaut.length, zeilen: bl.zeilen, ergaenzung: auszuege.length > 0 }), pfad);
+        folge.push({ pfad, titel: `Buchungen Blatt ${bl.blatt}` });
+      }
       for (const z of bl.zeilen) if (z.status === 'beleg') for (const b of z.belege) mitNummer(b, z.nummer);
     });
     if (nachgang.length) {
@@ -124,14 +186,18 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
     let seite = 0;
     const start = new Map();
     for (const f of folge) {
-      if (!f.beleg) { teile.push({ pfad: f.pfad, titel: f.titel }); seite += pythonHelfer('seiten', { arg: f.pfad }).seiten || 0; continue; }
+      if (!f.beleg) {
+        teile.push({ pfad: f.pfad, titel: f.titel, ...(f.seite === undefined ? {} : { seite: f.seite, ueberlagerung: f.ueberlagerung }) });
+        seite += f.seite === undefined ? pythonHelfer('seiten', { arg: f.pfad }).seiten || 0 : 1;
+        continue;
+      }
       const b = f.beleg;
       let pfad = path.join(b.ordner, b.datei);
       if (b.format === 'xml') { pfad = path.join(temp, `${b.sha256}.pdf`); htmlZuPdf(xmlAnsichtHtml(b, fs.readFileSync(path.join(b.ordner, b.datei), 'utf8')), pfad); }
       start.set(b.datei, seite);
-      seite += pythonHelfer('seiten', { arg: pfad }).seiten || 0;
+      seite += pythonHelfer(b.format === 'xml' ? 'seiten' : 'gefiltert', { arg: pfad }).seiten || 0;
       const nr = f.stempelSeite === undefined ? '' : `Nr. ${nummern[f.stempelSeite]} · `;
-      teile.push({ pfad, titel: `${nr}${b.anbieter} ${b.rechnungsdatum || b.tag}${b.rechnungsnummer ? ` ${b.rechnungsnummer}` : ''}`, ...(f.stempelSeite === undefined ? {} : { stempelSeite: f.stempelSeite }) });
+      teile.push({ pfad, filtern: true, titel: `${nr}${b.anbieter} ${b.rechnungsdatum || b.tag}${b.rechnungsnummer ? ` ${b.rechnungsnummer}` : ''}`, ...(f.stempelSeite === undefined ? {} : { stempelSeite: f.stempelSeite }) });
     }
     const deck = path.join(temp, 'deckblatt.pdf');
     const render = (versatz) => {

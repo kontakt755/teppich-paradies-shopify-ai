@@ -184,7 +184,10 @@ export function kontoauszugPdfLesen(text) {
   let datum = null;
   let aktuell = null;
   let imKopf = false;
+  let seite = 0;
   for (const zeile of String(text ?? '').split(/\r?\n/)) {
+    // Seitenwechsel (\f), wenn der Aufrufer die Seiten einzeln liefert: Buchung kennt ihre Seite.
+    if (zeile.includes('\f')) { seite += 1; continue; }
     const s = AUSZUG_STAND.exec(zeile);
     if (s) { stand[s[1]] = betragLesen(s[2]); aktuell = null; continue; }
     // Seitenkopf (Anschrift, Berater) bis zur Spaltenzeile gehoert zu keiner Buchung.
@@ -198,7 +201,7 @@ export function kontoauszugPdfLesen(text) {
     if (!m) { aktuell?.zeilen.push(kurz); continue; }
     const betrag = betragLesen(m[2]);
     // Hinweise der Bank stehen als Zeile mit 0,00 im Auszug: keine Buchung.
-    aktuell = betrag === 0 ? null : { datum, betrag, name: m[1].trim(), zeilen: [] };
+    aktuell = betrag === 0 ? null : { datum, betrag, name: m[1].trim(), zeilen: [], seite };
     if (aktuell) roh.push(aktuell);
   }
   const cent = n => Math.round(n * 100);
@@ -206,7 +209,7 @@ export function kontoauszugPdfLesen(text) {
   if (stand.Alter == null || stand.Neuer == null || roh.some(b => !b.datum) || cent(stand.Alter) + summe !== cent(stand.Neuer)) {
     throw new Error('Kontoauszug-PDF: Buchungen passen nicht zu altem und neuem Kontostand');
   }
-  const buchungen = roh.map(({ datum: tag, betrag, name, zeilen }) => {
+  const buchungen = roh.map(({ datum: tag, betrag, name, zeilen, seite: blatt }) => {
     // Das Gegenkonto nennt der Auszug nur bei Ueberweisungen: BIC, dann IBAN, direkt unter dem Namen.
     // Ein langer Name laeuft vorher in die naechste Zeile.
     const k = zeilen.findIndex((z, i) => i < 3 && BIC_ZEILE.test(z) && IBAN_ZEILE.test(zeilen[i + 1] || ''));
@@ -214,7 +217,7 @@ export function kontoauszugPdfLesen(text) {
     const voll = [name, ...zeilen.slice(0, Math.max(k, 0))].join(' ');
     const zweck = zeilen.slice(k >= 0 ? k + 2 : 0).join(' ');
     const art = iban && betrag < 0 ? 'ueberweisung' : artErkennen({ text: `${voll} ${zweck}` });
-    return { datum: tag, betrag, waehrung: 'EUR', name: voll, iban, zweck, art };
+    return { datum: tag, betrag, waehrung: 'EUR', name: voll, iban, zweck, art, seite: blatt };
   });
   return { format: 'pdf-auszug', buchungen, nichtLesbar: 0 };
 }
