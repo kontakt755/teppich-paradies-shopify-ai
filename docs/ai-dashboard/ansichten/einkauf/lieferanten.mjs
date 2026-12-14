@@ -850,7 +850,7 @@ async function markiereMail(i, knopf) {
   const ueber = m.art === 'ware' ? (m.kettelnBeimLieferanten && m.lieferziel !== 'kettler' ? 'kunde' : WARE_UEBER[m.lieferziel] ?? null) : ({ kunde: 'kunde', laden: 'laden' })[m.lieferziel] ?? null;
   // Muster: das gewaehlte Lieferziel der Bestellnachricht IST der Versandweg (Hersteller → Kunde bzw. zu uns). Frueher
   // blieb "zu uns" ohne Vermerk, und nur die Stammroute entschied - so wurde ein Muster, das zu uns kam, als Direktversand gezeigt.
-  const ok = await markiereAlsBestellt(m.positionen, nr, { ueber, ueberQuelle: 'bestellnachricht' });
+  const ok = await markiereAlsBestellt(m.positionen, nr, { ueber, ueberQuelle: 'bestellnachricht', bestellmassVon: p => m.bestellmasse?.[p.lineItemId] ?? null });
   if (ok) { dialog.markiert.add(i); dialog.gesetzt.set(i, m.positionen.filter(p => afEintragFuer(p)?.status === 'bestellt')); }
   // Karten und Zahlen dahinter nachziehen. Der Dialog bleibt offen - mit "Rückgängig", falls der
   // Klick ein Versehen war (z. B. beim Ausprobieren); geschlossen wird er von Hand.

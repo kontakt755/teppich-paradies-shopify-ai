@@ -189,13 +189,13 @@ export function ensureEinkaufLieferanten() {
 
 /** Setzt den Auftragsfluss-Stand einer Position. `still` unterdrueckt Toast und Neuzeichnen
  * (fuer Sammelaktionen, die am Ende selbst einmal melden und zeichnen). */
-export async function setzeAuftragsstatus(pos, status, { lieferantBestellnummer = null, notiz = null, ueber, ueberQuelle = null, still = false, nachladen = true } = {}) {
+export async function setzeAuftragsstatus(pos, status, { lieferantBestellnummer = null, notiz = null, ueber, ueberQuelle = null, bestellmass = null, still = false, nachladen = true } = {}) {
   if (istNurLesend()) { toast('Rolle "lesen" darf keine Aenderungen vornehmen.', 'crit'); return false; }
   try {
     const r = await fetch('/api/einkauf/auftragsstatus', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       // ueber nur mitschicken, wenn gewaehlt wurde - sonst bleibt ein Kettler-Vermerk, wie er ist.
-      body: JSON.stringify({ orderId: pos.orderId, lineItemId: pos.lineItemId, status, lieferantBestellnummer, notiz, ...(ueber === undefined ? {} : { ueber, ...(ueberQuelle ? { ueberQuelle } : {}) }) }),
+      body: JSON.stringify({ orderId: pos.orderId, lineItemId: pos.lineItemId, status, lieferantBestellnummer, notiz, ...(ueber === undefined ? {} : { ueber, ...(ueberQuelle ? { ueberQuelle } : {}) }), ...(bestellmass ? { bestellmass } : {}) }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { toast(`Fehler: ${j.error || r.status}`, 'crit'); return false; }
@@ -597,9 +597,9 @@ function openSammelBestelltDialog(id) {
  * "Alle als bestellt markieren…" und die Rueckfrage nach der Bestellmail. Gibt die Zahl der
  * gesetzten Positionen zurueck; gezeichnet wird vom Aufrufer.
  */
-export async function markiereAlsBestellt(positionen, lieferantBestellnummer = null, { ueber, ueberVon = () => ueber, ueberQuelle = null } = {}) {
+export async function markiereAlsBestellt(positionen, lieferantBestellnummer = null, { ueber, ueberVon = () => ueber, ueberQuelle = null, bestellmassVon = () => null } = {}) {
   let ok = 0;
-  for (const p of positionen) if (await setzeAuftragsstatus(p, 'bestellt', { lieferantBestellnummer, ueber: ueberVon(p), ueberQuelle, still: true, nachladen: false })) ok += 1;
+  for (const p of positionen) if (await setzeAuftragsstatus(p, 'bestellt', { lieferantBestellnummer, ueber: ueberVon(p), ueberQuelle, bestellmass: bestellmassVon(p), still: true, nachladen: false })) ok += 1;
   if (ok) await ladeKundenArbeitsstandNeu();
   toast(ok === positionen.length ? `${plural(ok, 'Artikel', 'Artikel')} als bestellt markiert` : `Nur ${ok} von ${positionen.length} Artikeln als bestellt markiert`, ok === positionen.length ? '' : 'crit');
   return ok;

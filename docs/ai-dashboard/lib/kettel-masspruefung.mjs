@@ -143,6 +143,14 @@ export function sauberesBestellmass(x) {
   };
 }
 
+/**
+ * Bestellmass, das die Bestellmail dem Dialog mitgegeben hat (Mail.bestellmasse je Position, inkl. gemeinsamem Zuschnitt):
+ * gilt nur beim Klick im Bestellmail-Dialog (ueberQuelle "bestellnachricht"), nur als bereinigte Zahlen. Sonst null.
+ */
+export function bestellmassAusMail(payload, ueberQuelle) {
+  return ueberQuelle === 'bestellnachricht' ? sauberesBestellmass(payload?.bestellmass) : null;
+}
+
 const gleich = (a, b) => {
   const s = p => [p.b, p.l].sort((x, y) => x - y);
   const [a1, a2] = s(a); const [b1, b2] = s(b);

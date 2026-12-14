@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { masseAusText, saubereMasse, bestellmassAusZuschnitt, sauberesBestellmass, befundBeleg, kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
+import { masseAusText, saubereMasse, bestellmassAusZuschnitt, sauberesBestellmass, bestellmassAusMail, befundBeleg, kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
 import { kettelZuschnitt, volleBreiteZuschnitt } from '../../../operations/lib/kettelpuffer.mjs';
 import { kettlerBestellmass, bestellmail } from '../../../operations/lib/lieferanten.mjs';
 import { auftragsstatusPfad, leseAlle, setzeStatus, setzeBelegvermerke } from '../../../operations/lib/auftragsstatus.mjs';
@@ -139,4 +139,21 @@ test('Gemeinsamer Zuschnitt: Gesamtmass ohne Referenz neben Mitgliedermass mit R
   });
   assert.equal(befundBeleg(bm, [{ b: 400, l: 323 }, { b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'passt');
   assert.equal(befundBeleg(bm, [{ b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'kettelmass');
+});
+
+test('Dialogweg: das Bestellmass der Mail (gemeinsamer Zuschnitt) wird je Position gespeichert, AB 400 x 323 passt', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmp-'));
+  const datei = auftragsstatusPfad(dir);
+  const bm = { v: 1, referenz: '#1303-3 Info Kettler 240x320', stueck: 1, bestellt: { b: 400, l: 323 }, kettel: { b: 240, l: 320 }, einzige: true, volleBreite: true, lfm: 3.23,
+    gemeinsam: true, gruppenRefs: ['#1303-1', '#1303-2', '#1303-3'], gruppeIds: ['1', '2', '3'], lage: 'Lage: 0 cm von links', mitglieder: [{ b: 50, l: 80 }, { b: 80, l: 90 }, { b: 240, l: 320 }], text: 'gemeinsamer Zuschnitt 400 × 323 cm' };
+  // Nur aus dem Bestellmail-Dialog; jeder andere Weg bekommt nichts aus dem Browser.
+  assert.equal(bestellmassAusMail({ bestellmass: bm }, undefined), null);
+  assert.equal(bestellmassAusMail({ bestellmass: bm }, 'bestellnachricht').gemeinsam, true);
+  assert.equal(bestellmassAusMail({ bestellmass: { bestellt: { b: 'x' } } }, 'bestellnachricht'), null);
+  const gespeichert = setzeStatus(datei, { orderId: '9', lineItemId: '3', status: 'bestellt', actor: 'test', ueber: 'kettler', bestellmass: bestellmassAusMail({ bestellmass: bm }, 'bestellnachricht'), jetzt: new Date('2026-12-14T10:00:00Z') });
+  assert.deepEqual(gespeichert.bestellmass.bestellt, { b: 400, l: 323 });
+  assert.equal(gespeichert.bestellmass.gemeinsam, true);
+  assert.deepEqual(gespeichert.bestellmass.gruppeIds, ['1', '2', '3']);
+  const befund = kettelmassBefund({ ...gespeichert, belegvermerke: { ab: { belegId: 'ab1', masse: [{ b: 400, l: 323 }] } } });
+  assert.equal(befund.ergebnis, 'passt');
 });
