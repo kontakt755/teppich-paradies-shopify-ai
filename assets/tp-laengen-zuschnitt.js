@@ -148,6 +148,8 @@
     var je = e.je || 'Stück';
     if (!(preis > 0)) { erg.fehler = 'Diese Ausführung ist gerade nicht bestellbar.'; return erg; }
     if (e.laenge == null || String(e.laenge).trim() === '') return erg;
+    // "-20" ist keine Frage der Nachkommastellen: wie jede zu kurze Laenge melden.
+    if (laenge === null && /^-\s*\d/.test(String(e.laenge).trim())) { erg.fehler = 'Mindestens ' + e.minCm + ' cm je ' + je + '.'; return erg; }
     if (laenge === null) { erg.fehler = 'Bitte die Länge in ganzen Zentimetern angeben.'; return erg; }
     if (laenge < e.minCm) { erg.fehler = 'Mindestens ' + e.minCm + ' cm je ' + je + '.'; return erg; }
     if (laenge > e.maxCm) { erg.fehler = 'Höchstens ' + e.maxCm + ' cm je ' + je + '.'; return erg; }
@@ -747,6 +749,16 @@
         });
     }
 
+    // Laeufer: "150.5" beim Verlassen auf ganze Zentimeter aufrunden und im Feld
+    // zeigen - wie der Massteppich-Konfigurator (massFeldAbschliessen). Profile
+    // bleiben bei der Meldung: ein Profil wird nicht laenger geschnitten als bestellt.
+    inLaenge.addEventListener('change', function () {
+      if (!laeufer) return;
+      var roh = String(inLaenge.value || '').trim().replace(',', '.');
+      if (!/^\d+\.\d+$/.test(roh)) return;
+      var ganz = Math.ceil(parseFloat(roh));
+      if (ganz > 0 && ganz <= 99999) inLaenge.value = String(ganz);
+    });
     [inLaenge, inAnzahl].forEach(function (i) { i.addEventListener('input', zeigen); });
     el.addEventListener('change', zeigen);
     cta.addEventListener('click', hinzufuegen);

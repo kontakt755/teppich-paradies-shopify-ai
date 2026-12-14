@@ -594,7 +594,9 @@
     // Verlassen auch im Feld das tatsaechlich verwendete Mass anzeigen.
     function massFeldAbschliessen(input) {
       var mass = lesen(input);
-      if (mass.komma || mass.ungueltig || !mass.wert || !Number.isFinite(mass.wert)) return;
+      // Unsinnig lange Zahlen bleiben stehen, wie sie getippt wurden - String() schriebe
+      // sonst "1.1e+39" ins Feld. Die Massmeldung nennt die Grenze.
+      if (mass.komma || mass.ungueltig || !mass.wert || !Number.isFinite(mass.wert) || mass.wert > 99999) return;
       if (input.value !== String(mass.wert)) {
         input.value = String(mass.wert);
         rechnen();
