@@ -11,7 +11,7 @@ import {
   bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
-  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage,
+  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, bestellmassFuerAuswahl,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
@@ -1495,4 +1495,25 @@ test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie di
   // Neun Teppiche 200 x 100: gedreht 3 Reihen je 203 cm = 609, nicht 927.
   const neun = gemeinsamerZuschnitt(Array.from({ length: 9 }, () => ({ w: 200, l: 100 })), 400);
   assert.equal(neun.laengeCm, 609);
+});
+
+test('Bestellmass fuer den Vermerk: nur aus der tatsaechlichen Auswahl, manuelle Einzel- und Teilbestellungen bleiben einzeln', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  const [p1, p2, p3] = pos;
+  // Einzelklick auf 50 x 80, die anderen sind noch offen: 400 x 53 (Rolle quer, laengere Seite), nicht 400 x 323.
+  const einzel = bestellmassFuerAuswahl(p1, stA, pos, { statusAlle: {} });
+  assert.deepEqual(einzel.bestellt, { b: 400, l: 53 });
+  assert.equal(einzel.gemeinsam, undefined);
+  // Teilauswahl aus zwei Teppichen: gemeinsam nur dieser beiden.
+  const zwei = bestellmassFuerAuswahl(p1, stA, pos, { nur: new Set([p1.lineItemId, p2.lineItemId]) });
+  assert.deepEqual(zwei.gruppeIds.sort(), [p1.lineItemId, p2.lineItemId].map(String).sort());
+  // Ganze Auswahl: 400 x 323; spaeterer Klick auf den dritten (ohne Auswahl) uebernimmt die gespeicherte Gruppe.
+  const alle = bestellmassFuerAuswahl(p1, stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) });
+  assert.deepEqual(alle.bestellt, { b: 400, l: 323 });
+  const statusAlle = { [`${p1.orderId}::${p1.lineItemId}`]: { status: 'bestellt', bestellmass: alle } };
+  assert.deepEqual(bestellmassFuerAuswahl(p3, stA, pos, { statusAlle }).bestellt, { b: 400, l: 323 });
+  // Ein Teppich ohne gespeicherte Gruppe, andere schon einzeln bestellt: bleibt einzeln.
+  const einzelBestellt = { [`${p1.orderId}::${p1.lineItemId}`]: { status: 'bestellt', bestellmass: einzel } };
+  assert.equal(bestellmassFuerAuswahl(p3, stA, pos, { statusAlle: einzelBestellt }).gemeinsam, undefined);
 });

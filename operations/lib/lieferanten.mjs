@@ -920,6 +920,22 @@ export function gemeinsameZuschnitteAusModell(positionen, st) {
   return je;
 }
 
+/**
+ * Bestellmass fuer den Vermerk "bestellt" (Dashboard): Ein gemeinsamer Zuschnitt entsteht ausschliesslich aus der tatsaechlichen
+ * Bestellauswahl `nur` (Set von lineItemIds; ohne Auswahl bestellt p allein, also einzeln). Gehoerte p schon zu einer gespeicherten
+ * Gruppe (Bestellmass.gruppeIds eines Geschwisters), gilt genau diese Gruppe.
+ */
+export function bestellmassFuerAuswahl(p, st, geschwister = [], { statusAlle = {}, nur = null } = {}) {
+  const gespeichert = geschwister.map(x => statusAlle[positionKey(x.orderId, x.lineItemId)]?.bestellmass)
+    .find(bm => bm?.gemeinsam === true && (bm.gruppeIds ?? []).includes(String(p.lineItemId)));
+  const ids = gespeichert ? new Set(gespeichert.gruppeIds) : null;
+  const dabei = x => x.lineItemId === p.lineItemId || (ids ? ids.has(String(x.lineItemId)) : Boolean(nur?.has(x.lineItemId)));
+  const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && dabei(x) && kettlerBestellmass(x, st));
+  const gruppen = gemeinsameZuschnitteAusModell(kettel, st);
+  const stuecke = kettel.filter(x => !gruppen.has(x.lineItemId)).length + new Set([...gruppen.values()].map(b => b.mitglieder[0].lineItemId)).size;
+  return kettlerBestellmass(p, st, { einzige: stuecke === 1, gemeinsam: gruppen.get(p.lineItemId) ?? null });
+}
+
 /** Lage eines Teppichs im gemeinsamen Stueck (cm von der linken Kante und vom Anfang des Stuecks), fuer Kettler und Abholer. */
 export function schnittLage(b, lineItemId) {
   const platz = b.plan.plaetze.find(x => b.stuecke[x.i]?.lineItemId === lineItemId);
