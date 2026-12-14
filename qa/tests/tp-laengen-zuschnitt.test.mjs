@@ -424,6 +424,9 @@ test('Laeufer: Fehlertexte sprechen von Laeufern, Profile bleiben bei Stueck', (
   assert.equal(L.rechnen({ ...b, laenge: '100', anzahl: '' }).fehler, 'Bitte die Anzahl angeben.');
   assert.match(L.rechnen({ ...b, laenge: '100', anzahl: '21' }).fehler, /^Höchstens 20 Läufer je Bestellung/);
   assert.equal(L.rechnen({ ...b, je: '', laenge: '40', anzahl: '1' }).fehler, 'Mindestens 50 cm je Stück.');
+  // Negative Laenge: Mindestmass statt "ganze Zentimeter" (Issue 3017).
+  assert.equal(L.rechnen({ ...b, laenge: '-20', anzahl: '1' }).fehler, 'Mindestens 50 cm je Läufer.');
+  assert.match(L.rechnen({ ...b, laenge: 'abc', anzahl: '1' }).fehler, /ganzen Zentimetern/);
 });
 
 test('Laeufer: fail closed ohne Option "Breite"', async () => {
