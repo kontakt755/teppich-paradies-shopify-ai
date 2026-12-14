@@ -287,6 +287,13 @@
     background: #fff;
   }
 
+  /* WebKit rechnet height: 100 % hier gegen die volle Kastenhoehe; das Foto
+     waere hoeher als breit und haette unten keinen Rand. */
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content > .tp-card-leisten-bild img {
+    height: auto;
+    aspect-ratio: 1;
+  }
+
   .tp-kartenraster .product-card__content > a.contents [role='heading'] {
     hyphens: manual;
     overflow-wrap: break-word;
