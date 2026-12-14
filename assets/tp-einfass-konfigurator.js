@@ -1432,7 +1432,16 @@
 
       // Die Kundenansicht zeigt nur den Endpreis; die Aufschluesselung ist entfernt.
       var rh = q('[data-rund-hinweis]');
-      if (rh) rh.hidden = f === 'rechteck';
+      if (rh) {
+        rh.hidden = f === 'rechteck';
+        // Wortlaut Inhaber 2026-12-14 (Issue 3017): gilt nur, wenn die Kante als
+        // eigene Zeile nach ihrer echten Kontur berechnet wird (rg.kettelCent).
+        // Sonst steckt sie im Flaechenpreis - dort bleibt der Text aus dem Block.
+        if (typeof rh.tpTextOhneKante !== 'string') rh.tpTextOhneKante = rh.textContent;
+        rh.textContent = rg.kettelCent > 0
+          ? 'Den Teppichboden berechnen wir bei dieser Form als umschließendes Rechteck – so viel wird zugeschnitten. Die Kante berechnen wir nach ihrer tatsächlichen Länge.'
+          : rh.tpTextOhneKante;
+      }
       // Ist der Mindestpreis genau eine ganze Flaeche zum m2-Preis (Hersteller: Vorwerk 3 m2,
       // JAB 1 m2), heisst er so - das versteht der Kunde besser als ein Betrag.
       var preisM2Cent = preis * 100;

@@ -212,6 +212,10 @@ test('Rund und Oval rechnen wie bisher', async () => {
   assert.equal(oval.teppich.properties['Maße'], '200 × 300 cm');
   assert.equal(oval.kante.quantity, 793);
   assert.equal(oval.q('[data-rund-hinweis]').hidden, false);
+  // Wortlaut Inhaber 2026-12-14: Material als umschliessendes Rechteck (rund 200: 400
+  // Einheiten = 4 m2), Kante nach echter Laenge (628 bzw. 793 Einheiten) - nur dann.
+  assert.match(oval.q('[data-rund-hinweis]').textContent, /als umschließendes Rechteck – so viel wird zugeschnitten\. Die Kante berechnen wir nach ihrer tatsächlichen Länge\.$/);
+  assert.match(rund.q('[data-rund-hinweis]').textContent, /Die Kante berechnen wir nach ihrer tatsächlichen Länge\.$/);
 });
 
 const FAELLE = [
