@@ -18,6 +18,8 @@
   klasse = Name der Kachel bzw. "alle", abwahl = Kachel war schon gewaehlt.
   tp_warenkorb_ansicht und tp_kasse_klick (Issue 2996, 13.12.2026): Warenkorb
   angesehen bzw. "Zur Kasse" getippt, mit korb (Warenkorbtyp) und ort.
+  tp_mass_gueltig und tp_endpreis_sichtbar (Issue 2996): Kettelteppich und
+  Rollenware, nach eigener Mass-Eingabe; Regeln am Dateiende.
 
   Keine personenbezogenen Daten: keine Formularinhalte, keine E-Mail, keine
   Freitext-Eingabewerte, kein Rabattcode-Wert. Nur Seite, Produkt-Handle,
@@ -333,5 +335,66 @@
         }
       } catch (e) {}
     });
+    // Issue 2996: gueltiges Mass und sichtbarer Endpreis (Kettelteppich, Rollenware), unabhaengig von der Logik
+    // oben. Nur nach echter Eingabe am Mass (Vorbelegung zaehlt nicht), je Rechner einmal je Seite, ohne
+    // Masse und Betraege. Geprueft wird, sobald 800 ms Ruhe ist.
+    var MESSEN = [
+      { n: 'einfassung', r: '[data-tp-ek]', i: '[data-breite], [data-laenge]', k: '[data-groessen] button', p: '[data-summe]' },
+      { n: 'rollware', r: '.tp-kaufweg:not([data-tp-ek])', i: '[data-length-input], [data-wunsch-input], [data-tp-rm-rolle] input', k: '[data-tp-rm-rolle] button', p: '[data-total]' }
+    ];
+    var benutzt = Object.create(null), gemessen = Object.create(null), messTimer = 0;
+    // Mitte des Preises liegt im Fenster und nichts (Kopfzeile, Kaufleiste, Dialog) verdeckt sie.
+    function imBild(el) {
+      var b = el.getBoundingClientRect();
+      if (!b.width || !b.height || document.visibilityState === 'hidden') return false;
+      var oben = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return !!oben && el.contains(oben);
+    }
+    function einmal(name, rechner) {
+      if (gemessen[name + rechner]) return;
+      gemessen[name + rechner] = true;
+      publish(name, { product_handle: handle(), rechner: rechner });
+    }
+    function messen() {
+      MESSEN.forEach(function (m) {
+        try {
+          var root = benutzt[m.n];
+          if (!root) return;
+          // Gueltig heisst: der Rechner selbst zeigt zu diesem Mass einen Preis.
+          var preis = root.querySelector(m.p);
+          if (!preis || preis.closest('[hidden]') || !/\d/.test(preis.textContent)) return;
+          if (m.n === 'einfassung' ? root.hasAttribute('data-tp-ek-vorbelegt')
+            : !(root.getAttribute('data-tp-breite') && root.getAttribute('data-tp-laenge'))) return;
+          einmal('tp_mass_gueltig', m.n);
+          if (imBild(preis)) einmal('tp_endpreis_sichtbar', m.n);
+        } catch (e) {}
+      });
+    }
+    function messenPlanen() {
+      if (!benutzt.einfassung && !benutzt.rollware) return;
+      window.clearTimeout(messTimer);
+      messTimer = window.setTimeout(messen, 800);
+    }
+    function massBenutzt(event, feld) {
+      try {
+        var t = event.target;
+        if (event.isTrusted && t && typeof t.closest === 'function') {
+          // Bei schnellem Kauf vor dem Oeffnen des Warenkorbs pruefen.
+          if (feld === 'k' && t.closest('[data-add-to-cart]')) messen();
+          MESSEN.forEach(function (m) {
+            var root = t.closest(m[feld]) && t.closest(m.r);
+            if (root) benutzt[m.n] = root;
+          });
+        }
+        messenPlanen();
+      } catch (e) {}
+    }
+    try {
+      document.addEventListener('input', function (e) { massBenutzt(e, 'i'); }, { capture: true, passive: true });
+      document.addEventListener('click', function (e) { massBenutzt(e, 'k'); }, { capture: true, passive: true });
+      ['scroll', 'resize'].forEach(function (typ) { window.addEventListener(typ, messenPlanen, { capture: true, passive: true }); });
+      document.addEventListener('variant:update', messenPlanen, { passive: true });
+      document.addEventListener('visibilitychange', messenPlanen, { passive: true });
+    } catch (e) {}
   })();
 </script>

@@ -94,3 +94,84 @@ test('Pixel abonniert tp_lead_form_open und tp_preisklasse_klick', () => {
   assert.match(theme, /publish\('tp_lead_form_open'/);
   assert.match(theme, /publish\('tp_preisklasse_klick'/);
 });
+
+// #2996: gueltiges Mass und sichtbarer Endpreis. Das Skript aus dem Snippet gegen ein Mini-DOM.
+function messSeite(rechner) {
+  const skript = readFileSync(new URL('../../snippets/tp-funnel-events.liquid', import.meta.url), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+  const hoerer = {}, gesendet = [], timer = [];
+  const zustand = { vorbelegt: false, preis: '129,00 €', laenge: '400', verdeckt: false };
+  const preis = {
+    get textContent() { return zustand.preis; },
+    closest: () => null,
+    contains: (e) => e === preis,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 20 }),
+  };
+  const root = {
+    querySelector: () => preis,
+    hasAttribute: () => zustand.vorbelegt,
+    getAttribute: (n) => (n === 'data-tp-laenge' ? zustand.laenge : '200'),
+  };
+  const wurzel = rechner === 'einfassung' ? '[data-tp-ek]' : '.tp-kaufweg:not([data-tp-ek])';
+  const feld = rechner === 'einfassung' ? '[data-breite]' : '[data-length-input]';
+  const eingabe = { closest: (s) => (s === wurzel ? root : s.includes(feld) ? eingabe : null) };
+  const an = (typ, fn) => { (hoerer[typ] ||= []).push(fn); };
+  const document = { addEventListener: an, querySelector: () => null, elementFromPoint: () => (zustand.verdeckt ? {} : preis), visibilityState: 'visible' };
+  const window = {
+    location: { pathname: '/products/x', search: '' }, document, addEventListener: an,
+    setTimeout: (fn) => timer.push(fn), clearTimeout: () => { timer.length = 0; },
+    Shopify: { analytics: { publish: (name, data) => gesendet.push([name, data]) } },
+  };
+  vm.runInNewContext(skript, { window, document, URLSearchParams });
+  const feuern = (typ, ereignis) => (hoerer[typ] || []).forEach((fn) => fn(ereignis));
+  const ruhe = () => timer.splice(0).forEach((fn) => fn());
+  return {
+    zustand, gesendet, ruhe,
+    tippen: (isTrusted = true) => { feuern('input', { target: eingabe, isTrusted }); ruhe(); },
+    schnellKaufen: () => {
+      feuern('input', { target: eingabe, isTrusted: true });
+      feuern('click', { target: { closest: (s) => s === '[data-add-to-cart]' ? {} : null }, isTrusted: true });
+    },
+    scrollen: () => { feuern('scroll', {}); ruhe(); },
+    namen: () => gesendet.map((g) => g[0]).filter((n) => /mass_gueltig|endpreis/.test(n)),
+  };
+}
+
+for (const rechner of ['einfassung', 'rollware']) {
+  test(`${rechner}: Mass und sichtbarer Preis je einmal, ohne Werte`, () => {
+    const s = messSeite(rechner);
+    s.scrollen();
+    s.tippen(false); // Skript-Ereignis ist keine Nutzereingabe
+    assert.deepEqual(s.namen(), []);
+    s.zustand.verdeckt = true;
+    s.tippen();
+    assert.deepEqual(s.namen(), ['tp_mass_gueltig']);
+    s.zustand.verdeckt = false;
+    s.scrollen();
+    s.tippen();
+    assert.deepEqual(s.namen(), ['tp_mass_gueltig', 'tp_endpreis_sichtbar']);
+    for (const [name, data] of s.gesendet.filter((g) => /mass_gueltig|endpreis/.test(g[0]))) {
+      assert.deepEqual(Object.keys(data).sort(), ['page', 'product_handle', 'rechner'], name);
+    }
+  });
+}
+
+test('ohne Preis, ohne Laenge oder mit Vorbelegung wird nichts gemessen', () => {
+  for (const [rechner, aenderung] of [['einfassung', { preis: '–' }], ['einfassung', { vorbelegt: true }], ['rollware', { preis: '–' }], ['rollware', { laenge: '' }]]) {
+    const s = messSeite(rechner);
+    Object.assign(s.zustand, aenderung);
+    s.tippen();
+    assert.deepEqual(s.namen(), [], JSON.stringify(aenderung));
+  }
+});
+
+test('Pixel reicht Mass- und Preis-Ereignis an GA4 weiter', () => {
+  for (const name of ['tp_mass_gueltig', 'tp_endpreis_sichtbar']) assert.match(quelle, new RegExp(`'${name}'`));
+});
+
+test('Kauf vor Ablauf der Wartezeit erfasst den sichtbaren Preis vor dem Drawer nur einmal', () => {
+  const s = messSeite('rollware');
+  s.schnellKaufen();
+  assert.deepEqual(s.namen(), ['tp_mass_gueltig', 'tp_endpreis_sichtbar']);
+  s.ruhe();
+  assert.equal(s.namen().length, 2);
+});
