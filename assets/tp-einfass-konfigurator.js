@@ -134,6 +134,23 @@
     });
   }
   if (typeof window !== 'undefined') window.TPEinfassAblehnung = ablehnung;
+  // Festpreis-Zeile zuerst; lehnt Shopify sie ab (z. B. 422 "Kann Variante nicht
+  // finden": ein eben erst angelegter Artikel ist an der Storefront noch nicht
+  // kaufbar, Issue 3078), gehen sofort die bisherigen Zeilen in den Warenkorb -
+  // der Kunde sieht keinen Fehler, der Preis ist derselbe (die Festpreis-Zeile
+  // gilt nur, wenn sie genau den angezeigten Preis traegt). Nur bei einer
+  // eindeutigen Ablehnung (4xx): bricht die Verbindung ab oder meldet der Shop
+  // einen Serverfehler (5xx, z. B. 502/504), ist offen, ob die Zeile schon
+  // liegt - dann kein zweiter Versuch, sonst laege der Teppich doppelt.
+  function legenMitRueckfall(senden, festpreis, bisher) {
+    if (!festpreis) return senden(bisher).then(function (r) { return { antwort: r, festpreis: false }; });
+    return senden(festpreis).then(function (r) {
+      if (r.ok) return { antwort: r, festpreis: true };
+      if (!(r.status >= 400 && r.status < 500)) return { antwort: r, festpreis: true };
+      return senden(bisher).then(function (r2) { return { antwort: r2, festpreis: false }; });
+    });
+  }
+  if (typeof window !== 'undefined') window.TPEinfassLegen = legenMitRueckfall;
   // Grund unter dem Knopf; die leere Live-Region steht schon vorher im DOM, damit sie vorgelesen wird.
   function grundFeld(knopf) {
     if (!knopf.parentNode) return null;
@@ -1756,16 +1773,23 @@
       cta.textContent = 'Wird hinzugefügt …';
       warenkorb.hidden = true;
 
+      cta.setAttribute('aria-busy', 'true');
+      var senden = function (k) {
+        return fetch('/cart/add.js', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(k)
+        });
+      };
+
       festpreisZeile(zeilen, p)
-        .then(function (fp) {
-          if (fp) { koerper = fp; gesamtMenge = 1; }
-          return fetch('/cart/add.js', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(koerper)
-          });
+        .then(function (fp) { return legenMitRueckfall(senden, fp, koerper); })
+        .then(function (erg) {
+          if (erg.festpreis) gesamtMenge = 1;
+          var r = erg.antwort;
+          if (!r.ok) return ablehnung(r);
+          return r.json();
         })
-        .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (item) {
           // Erst wenn das Zuschnitt-Attribut nachweislich steht, geht der
           // Warenkorb auf. Schlaegt es fehl, bleibt der Artikel im Warenkorb,
@@ -1785,6 +1809,7 @@
         .then(function (erg) {
           var item = erg.item;
           inFlight = false;
+          cta.setAttribute('aria-busy', 'false');
           if (!erg.ok) {
             cta.textContent = 'Im Warenkorb – Zuschnittangabe nicht gespeichert, bitte im Warenkorb erneut abgleichen';
             cta.classList.add('is-error');
@@ -1820,6 +1845,7 @@
         })
         .catch(function (err) {
           inFlight = false;
+          cta.setAttribute('aria-busy', 'false');
           var grund = err && err.grund;
           cta.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
           cta.classList.add('is-error');

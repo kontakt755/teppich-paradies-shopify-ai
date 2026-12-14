@@ -41,7 +41,7 @@ Nachfragen; beide sofort im Warenkorb und in der Kasse kaufbar.
 | Preisrechnung | Eine gemeinsame Rechenbibliothek fuer Theme und Server (heute `TPMass` in `assets/`), damit Anzeige und Festpreis nie auseinanderlaufen. Der Server vertraut nur Shopify-Daten (m2-Preis, Kettelpreis, Mindestpreis, Hoechstmasse, Formzuschlag), nie Zahlen aus dem Browser. Das ist sicherer als heute: heute setzt der Browser die Mengen. |
 | Festpreis-Produkt | Je Quellprodukt ein verstecktes Produkt (Status UNLISTED, nicht in Google, nicht in Kollektionen/Suche), gleiche Bilder und Titel. Gleiche Konfiguration = gleiche Variante (wiederverwenden, Preis bei Abweichung neu setzen). |
 | Restrolle | Festpreis-Artikel als Bundle mit der Rollenware als Bestandteil (Menge = Rollenverbrauch). Ersetzt die Zeile "Zuschnitt von der Rolle". |
-| Rueckfall | Antwortet der Server nicht in 4 s, legt das Theme die heutigen Zeilen an. Der Kauf bleibt immer moeglich. |
+| Rueckfall | Antwortet der Server nicht in 4 s, legt das Theme die heutigen Zeilen an. Dasselbe gilt, wenn Shopify die Festpreis-Zeile beim Hinzufuegen ablehnt (422 "Kann Variante nicht finden": ein eben angelegter Artikel ist an der Storefront rund 10 s lang noch nicht kaufbar, Issue 3078). Der Kauf bleibt immer moeglich. |
 | Warenkorb im Theme | Wird einfacher: eine echte Zeile statt Gruppe. Die alte Gruppenlogik bleibt fuer den Rueckfall. |
 
 ## Was sich dahinter aendern muss
