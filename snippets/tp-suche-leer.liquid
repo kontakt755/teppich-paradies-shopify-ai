@@ -11,14 +11,15 @@
   aber keines den Suchbegriff traegt (semantische Suche, Shopanalyse
   2026-10-24). Die Treffer bleiben darunter sichtbar.
 
-  @param {string} [begriff] - Suchbegriff fuer den Hinweis "Kein Produkt mit ... im Namen"
+  @param {string} [begriff] - Suchbegriff; gesetzt = Hinweis "Keine genauen Treffer" ueber den Treffern
 {% enddoc %}
 
 {%- if begriff != blank -%}
   <div class="tp-suche-leer tp-suche-leer--hinweis" role="note">
-    <h2 class="tp-suche-leer__titel">Kein Produkt mit „{{ begriff | escape }}“ im Namen gefunden</h2>
+    {%- comment -%} Wortlaut Inhaber 14.12.2026 (Issue 3008): die Treffer darunter sind aehnliche Produkte, kein Fehlschlag {%- endcomment -%}
+    <h2 class="tp-suche-leer__titel">Keine genauen Treffer – ähnliche Produkte:</h2>
     <p>
-      Diese Produkte könnten passen – oder fragen Sie uns:
+      Oder fragen Sie uns:
       <a href="tel:+4933015733720">03301 573 37 20</a> ·
       <a href="https://wa.me/4917657931322" target="_blank" rel="noopener">WhatsApp</a>
     </p>
