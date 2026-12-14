@@ -1800,6 +1800,8 @@
           return r.json();
         })
         .then(function (item) {
+          // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
+          document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'einfassung' } }));
           // Erst wenn das Zuschnitt-Attribut nachweislich steht, geht der
           // Warenkorb auf. Schlaegt es fehl, bleibt der Artikel im Warenkorb,
           // der Checkout ist serverseitig gesperrt und der Kunde sieht es.

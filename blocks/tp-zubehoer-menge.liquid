@@ -400,6 +400,8 @@
         compute() {
           const info = this.map[this.variantId()];
           const menge = parseFloat(String(this.input.value).replace(',', '.'));
+          // Messung (snippets/tp-funnel-events.liquid): gilt nur fuer die hier eingetragene Menge.
+          delete this.dataset.tpMenge;
           if (!info || !(menge > 0)) {
             this.result.textContent = '';
             return;
@@ -433,9 +435,12 @@
               : need + ' Gebinde bestellen (deckt ' + nf.format(need * a) + ' m²).';
           }
 
-          this.result.textContent = this.setQuantity(need)
-            ? text + ' Die Menge ist eingetragen.'
-            : text;
+          const eingetragen = this.setQuantity(need);
+          if (eingetragen) {
+            this.dataset.tpMenge = String(need);
+            this.dataset.tpVariante = this.variantId();
+          }
+          this.result.textContent = eingetragen ? text + ' Die Menge ist eingetragen.' : text;
         }
       }
 

@@ -1184,6 +1184,9 @@
           throw new Error(error.description || error.message || 'Produkt konnte nicht hinzugefügt werden.');
         }
 
+        // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
+        document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'paket' } }));
+
         // Rueckmeldung am Ort des Klicks: Warenkorb-Drawer oeffnen (Horizon
         // hoert auf cart:update und oeffnet bei auto-open). Header-Bubble
         // bekommt die Paketzahl. Ohne Drawer bleibt die Weiterleitung.

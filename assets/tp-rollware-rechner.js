@@ -1830,6 +1830,8 @@ window.tpRwcInit = function (tpRcCfg) {
         return r.json();
       })
       .then(function (addedItem) {
+        // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
+        document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'rollware' } }));
         // Restrolle: Zuschnitt-Attribut vor dem Oeffnen abgleichen. Scheitert es,
         // sperrt der Warenkorb den Checkout und bietet den Abgleich selbst an.
         if (!restZeile || !window.TPZuschnitt) return addedItem;
