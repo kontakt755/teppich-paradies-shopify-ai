@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 export const SHOP = 'https://www.teppich-paradies.net/';
 export const ZEIT_PREVIEW = 50 * 60000;
 export const ZEIT_LIVE = 50 * 60000;
+export const NUR = ['pruefen', 'preview', 'live'];
 
 /** Der Deploy-Worktree: der eine Worktree, in dem `main` ausgecheckt ist. Nie der Hauptcheckout (der steht losgeloest). */
 export function deployWorktree(porcelain, hauptcheckout) {
@@ -78,21 +79,22 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
     const wt = deployWorktree(liste.out, haupt);
     ok(`Deploy-Worktree: ${wt}`);
 
-    // 2. Stand: main aktualisieren, muss genau der freigegebene Commit sein
+    // 2. Stand: erst nur ansehen (fetch aendert den Worktree nicht), Freigabe und Deploy-Fenster pruefen - dann erst vorspulen
+    if (nur !== undefined && !NUR.includes(nur)) return ende('abgelehnt', `nur muss ${NUR.join(' | ')} sein.`);
     const f = git(wt, 'fetch', 'origin', 'main');
     if (f.exit !== 0) return ende('fehler', `git fetch fehlgeschlagen:\n${f.out.trim()}`);
+    const quelle = git(wt, 'rev-parse', 'origin/main').out.trim();
+    if (!quelle.startsWith(commit)) return ende('abgelehnt', `origin/main steht auf ${quelle.slice(0, 9)}, freigegeben war ${commit.slice(0, 9)}. Es kam etwas dazu oder die Freigabe ist veraltet - neu pruefen und neu senden. Der Deploy-Worktree blieb unveraendert.`);
+    const frei = lauf('npm', ['run', '-s', 'deploy:frei'], { cwd: wt, timeout: 60000 });
+    if (frei.exit !== 0) return ende('belegt', `Deploy-Fenster belegt - ein anderer Deploy laeuft:\n${frei.out.trim()}`);
+    ok('Freigegebene SHA = origin/main, Deploy-Fenster frei');
     const p = git(wt, 'merge', '--ff-only', 'origin/main');
     if (p.exit !== 0) return ende('fehler', `main laesst sich nicht vorspulen (fremde Aenderung im Deploy-Worktree?):\n${p.out.trim()}`);
     const kopf = git(wt, 'rev-parse', 'HEAD').out.trim();
-    const quelle = git(wt, 'rev-parse', 'origin/main').out.trim();
-    if (kopf !== quelle) return ende('fehler', `HEAD ${kopf.slice(0, 9)} ist nicht origin/main ${quelle.slice(0, 9)}.`);
-    if (!kopf.startsWith(commit)) return ende('abgelehnt', `origin/main steht auf ${kopf.slice(0, 9)}, freigegeben war ${commit.slice(0, 9)}. Es kam etwas dazu oder die Freigabe ist veraltet - neu pruefen und neu senden.`);
-    ok(`Stand: ${kopf.slice(0, 9)} = origin/main = freigegebener Commit`);
+    if (kopf !== quelle) return ende('fehler', `HEAD ${kopf.slice(0, 9)} ist nach dem Vorspulen nicht origin/main ${quelle.slice(0, 9)}.`);
+    ok(`Deploy-Worktree auf ${kopf.slice(0, 9)} = origin/main`);
 
-    // 3. Deploy-Fenster frei, Preflight
-    const frei = lauf('npm', ['run', '-s', 'deploy:frei'], { cwd: wt, timeout: 60000 });
-    if (frei.exit !== 0) return ende('belegt', `Deploy-Fenster belegt - ein anderer Deploy laeuft:\n${frei.out.trim()}`);
-    ok('Deploy-Fenster frei');
+    // 3. Preflight
     const doc = lauf('npm', ['run', '-s', 'workflow:doctor'], { cwd: wt, timeout: 600000 });
     const d = doctorOk(doc.out, doc.exit);
     if (!d.ok) return ende('fehler', `workflow:doctor meldet Blocker:\n${doc.out.trim().split('\n').slice(-25).join('\n')}`);
@@ -108,15 +110,26 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
     ok(`Preview-Theme ${previewId}, Live-Theme ${liveId}`);
     if (nur === 'pruefen') return ende('fertig', 'Pruefung bestanden. Es wurde nichts ausgerollt.', { commit: kopf, previewId, liveId });
 
-    // 5. Preview
-    const pv = lauf('node', ['workflow/cli.mjs', 'preview', '--theme-id', previewId, '--approve-preview', '--p0', '0', '--p1', '0'], { cwd: wt, timeout: ZEIT_PREVIEW });
-    if (pv.exit !== 0 || !/READY FOR PREVIEW:\s*JA/.test(pv.out)) return ende('fehler', `Preview nicht bestanden (Exit ${pv.exit}):\n${pv.out.trim().split('\n').slice(-30).join('\n')}`);
-    ok('Preview bestanden');
-    if (nur === 'preview') return ende('fertig', `Preview steht (${previewId}). Live wurde nicht ausgefuehrt.`, { commit: kopf, previewId, liveId });
+    // 5. Preview (bei nur=live entfaellt sie: die Preview-Evidence muss dann schon fuer genau diesen Commit da sein, das prueft der Workflow selbst)
+    if (nur !== 'live') {
+      const pv = lauf('node', ['workflow/cli.mjs', 'preview', '--theme-id', previewId, '--approve-preview', '--p0', '0', '--p1', '0'], { cwd: wt, timeout: ZEIT_PREVIEW });
+      if (pv.exit !== 0 || !/READY FOR PREVIEW:\s*JA/.test(pv.out)) return ende('fehler', `Preview nicht bestanden (Exit ${pv.exit}):\n${pv.out.trim().split('\n').slice(-30).join('\n')}`);
+      ok('Preview bestanden');
+      if (nur === 'preview') return ende('fertig', `Preview steht (${previewId}). Live wurde nicht ausgefuehrt. Das Deploy-Fenster bleibt offen (hoechstens 60 Minuten, in der Zeit merged niemand nach main). Fortsetzen: senden deploy ${kopf.slice(0, 9)} "<Freigabe>" --nur live`, { commit: kopf, previewId, liveId });
+    }
 
     // 6. Live
     const lv = lauf('node', ['workflow/cli.mjs', 'live', '--theme-id', previewId, '--approve-live', '--approval-text', 'PUBLISH LIVE', '--execute', '--p0', '0', '--p1', '0'], { cwd: wt, timeout: ZEIT_LIVE });
-    if (lv.exit !== 0) return ende('fehler', `Live nicht ausgefuehrt (Exit ${lv.exit}):\n${lv.out.trim().split('\n').slice(-30).join('\n')}`);
+    if (lv.exit !== 0) {
+      // Shopify kann schon veroeffentlicht haben, und erst die Nachpruefung oder der Bericht scheiterte: Stand nachsehen statt "nicht ausgefuehrt" zu behaupten
+      let stand = 'Veroeffentlichungsstand unbekannt (Shop nicht lesbar)';
+      let veroeffentlicht = false;
+      try {
+        const t = shopTheme((await holen(SHOP)).html);
+        if (t) { veroeffentlicht = t.id === previewId && t.role === 'main'; stand = veroeffentlicht ? `Das neue Theme ${previewId} ist trotzdem schon MAIN` : `Der Shop zeigt weiter Theme ${t.id} (${t.role})`; }
+      } catch { /* stand bleibt unbekannt */ }
+      return ende('fehler', `Live meldete Fehler (Exit ${lv.exit}). ${stand}.${veroeffentlicht ? ` Buchung trotzdem noetig: live.themeId = ${previewId}, preview.themeId = ${liveId} in live-theme.json.` : ''}\n${lv.out.trim().split('\n').slice(-30).join('\n')}`, { commit: kopf, previewId, liveId, veroeffentlicht });
+    }
     ok('Live ausgefuehrt');
 
     // 7. Oeffentlicher Shop ohne Preview-Parameter
@@ -131,6 +144,34 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
   } catch (e) {
     return ende('fehler', `Unerwarteter Fehler: ${e.message}`);
   }
+}
+
+/**
+ * Sperrdatei nehmen: wx ist atomar; eine verwaiste Sperre (Prozess tot) wird durch Wegrenamen uebernommen.
+ * Hat ein Zweiter die Sperre zwischenzeitlich schon uebernommen (Inhalt anders als gelesen), wird sie zurueckgelegt und der Zugriff abgewiesen.
+ * Zweite Schicht dahinter: die Sperre des Workflows (.workflow/lock.json, WORKTREE_BUSY).
+ */
+export function sperreNehmen(datei, job, { pid = process.pid, zwischen = () => {} } = {}) {
+  const inhalt = `${pid} ${job}\n`;
+  for (let versuch = 0; versuch < 3; versuch++) {
+    try { fs.writeFileSync(datei, inhalt, { flag: 'wx', mode: 0o600 }); return { ok: true }; } catch { /* belegt oder verwaist */ }
+    let alt;
+    try { alt = fs.readFileSync(datei, 'utf8'); } catch { continue; } // inzwischen frei: neuer Versuch
+    const halter = Number(alt.split(' ')[0]);
+    let lebt = false; try { process.kill(halter, 0); lebt = true; } catch { /* weg */ }
+    if (lebt) return { ok: false, halter };
+    zwischen();
+    const weg = `${datei}.alt.${pid}.${versuch}`;
+    try { fs.renameSync(datei, weg); } catch { continue; } // jemand war schneller
+    let gelesen = ''; try { gelesen = fs.readFileSync(weg, 'utf8'); } catch { /* weg */ }
+    if (gelesen !== alt) { // eine fremde, frische Sperre erwischt: zurueck damit
+      try { fs.linkSync(weg, datei); } catch { /* der Besitzer hat schon neu geschrieben */ }
+      try { fs.rmSync(weg, { force: true }); } catch { /* egal */ }
+      return { ok: false, halter: Number(gelesen.split(' ')[0]) || 0 };
+    }
+    try { fs.rmSync(weg, { force: true }); } catch { /* egal */ }
+  }
+  return { ok: false, halter: 0 };
 }
 
 // ---- Aufruf ----
@@ -148,17 +189,13 @@ function argumente(argv) {
 async function main() {
   const o = argumente(process.argv.slice(2));
   const wurzel = path.dirname(fileURLToPath(import.meta.url)).replace(/\/scripts$/, '');
-  if (o.nur && !['pruefen', 'preview'].includes(o.nur)) throw new Error('--nur: pruefen | preview');
+  if (o.nur !== undefined && !NUR.includes(o.nur)) throw new Error(`--nur: ${NUR.join(' | ')}`);
   const sperre = o.dir ? path.join(o.dir, 'deploy.sperre') : null;
   if (sperre) {
-    try { fs.writeFileSync(sperre, `${process.pid} ${o.job}\n`, { flag: 'wx', mode: 0o600 }); } catch {
-      const alt = fs.readFileSync(sperre, 'utf8').split(' ')[0];
-      let lebt = false; try { process.kill(Number(alt), 0); lebt = true; } catch { /* weg */ }
-      if (lebt) { antworten(o, { status: 'belegt', text: `Ein anderer Deploy-Auftrag laeuft (Prozess ${alt}).` }); return; }
-      fs.writeFileSync(sperre, `${process.pid} ${o.job}\n`, { mode: 0o600 });
-    }
+    const n = sperreNehmen(sperre, o.job);
+    if (!n.ok) { antworten(o, { status: 'belegt', text: `Ein anderer Deploy-Auftrag laeuft (Prozess ${n.halter || 'unbekannt'}).` }); return; }
   }
-  const ende = () => { try { if (sperre) fs.rmSync(sperre, { force: true }); } catch { /* egal */ } };
+  const ende = () => { try { if (sperre && fs.readFileSync(sperre, 'utf8').startsWith(`${process.pid} `)) fs.rmSync(sperre, { force: true }); } catch { /* egal */ } };
   process.on('SIGTERM', () => { antworten(o, { status: 'unterbrochen', text: 'Dienst oder Mac wurde beendet, bevor der Deploy fertig war. Stand pruefen (workflow:doctor, deploy:frei); ein offenes Deploy-Fenster loescht sich nach 60 Minuten.' }); ende(); process.exit(143); });
   const r = await deployKette({ wurzel, commit: o.commit, nur: o.nur, freigabe: process.env.TP_DEPLOY_FREIGABE, log: (z) => console.log(new Date().toISOString().slice(0, 19) + 'Z', z) });
   antworten(o, r);

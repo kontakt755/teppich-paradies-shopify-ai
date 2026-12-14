@@ -75,7 +75,7 @@ Er committet, pusht und mergt nie, nimmt nur bereits nach `main` gemergte Staend
 laeuft im einen Deploy-Worktree auf `main`:
 
 ```
-npm run -s ki:bruecke -- senden deploy <SHA von origin/main> "<woertliche Freigabe des Inhabers>" [--nur pruefen|preview]
+npm run -s ki:bruecke -- senden deploy <SHA von origin/main> "<woertliche Freigabe des Inhabers>" [--nur pruefen|preview|live]
 npm run -s ki:bruecke -- ergebnis <job> [--bis 900]      # Preview + Live dauern zusammen etwa 20 bis 40 Minuten
 ```
 
@@ -86,7 +86,13 @@ npm run -s ki:bruecke -- ergebnis <job> [--bis 900]      # Preview + Live dauern
   Preview-Evidence darf offen sein) → `workflow:preview` → `workflow:live` → oeffentlicher Shop ohne
   Preview-Parameter (HTTP 200, `Shopify.theme` ist das neue Theme mit Rolle `main`). Jedes Gate gilt
   unveraendert; ein Abbruch ist das Ergebnis (`fehler`, `belegt`, `abgelehnt`), der Dienst versucht nichts anderes.
-- **`--nur pruefen`** laeuft alles bis vor die Preview und rollt nichts aus; **`--nur preview`** stoppt vor Live.
+- **`--nur pruefen`** laeuft alles bis vor die Preview und rollt nichts aus; **`--nur preview`** stoppt vor Live (das
+  Deploy-Fenster bleibt dann bis Live offen, hoechstens 60 Minuten); **`--nur live`** setzt danach fort (ohne
+  neue Preview; der Workflow verlangt die Preview-Evidence fuer genau diesen Commit). Ein leeres oder unbekanntes
+  `--nur` wird abgelehnt, nie zum vollen Deploy.
+- **Reihenfolge der Pruefungen:** erst `fetch`, SHA gegen `origin/main` und `deploy:frei` - erst dann wird der
+  Deploy-Worktree vorgespult. Eine abgelehnte Freigabe laesst ihn unberuehrt. Meldet Live einen Fehler, schaut der
+  Dienst im Shop nach, ob das neue Theme trotzdem schon MAIN ist, und nennt die Buchung.
 - **Eine Buchung bleibt beim Auftraggeber:** nach Live tauschen `live` und `preview` in
   `domains/shopify/live-theme.json` (Namen und `verifiedAt` aus der Admin API), `npm run theme:guard`, PR. Die
   Antwort nennt die neuen IDs.

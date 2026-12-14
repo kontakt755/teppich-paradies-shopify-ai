@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deployKette, deployWorktree, doctorOk, shopTheme } from '../../scripts/deploy-bruecke.mjs';
+import { deployKette, deployWorktree, doctorOk, shopTheme, sperreNehmen } from '../../scripts/deploy-bruecke.mjs';
 import { pruefeAuftrag, auftragAusArgumenten, rueckmelden } from '../../scripts/ki-bruecke.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -14,6 +14,7 @@ const FREIGABE = 'PR 3088 und 3089 freigegeben (Inhaber)';
 test('pruefeAuftrag deploy: nur commit, freigabe, nur', () => {
   assert.doesNotThrow(() => pruefeAuftrag({ art: 'deploy', commit: SHA, freigabe: FREIGABE }));
   assert.doesNotThrow(() => pruefeAuftrag({ art: 'deploy', commit: 'abcdef1', freigabe: FREIGABE, nur: 'pruefen' }));
+  assert.doesNotThrow(() => pruefeAuftrag({ art: 'deploy', commit: 'abcdef1', freigabe: FREIGABE, nur: 'live' }));
   for (const schlecht of [
     { art: 'deploy', freigabe: FREIGABE },
     { art: 'deploy', commit: 'main', freigabe: FREIGABE },
@@ -21,7 +22,8 @@ test('pruefeAuftrag deploy: nur commit, freigabe, nur', () => {
     { art: 'deploy', commit: SHA, freigabe: 'ja' },
     { art: 'deploy', commit: SHA, freigabe: 'x'.repeat(301) },
     { art: 'deploy', commit: SHA, freigabe: 'Zeile eins\nZeile zwei lang' },
-    { art: 'deploy', commit: SHA, freigabe: FREIGABE, nur: 'live' },
+    { art: 'deploy', commit: SHA, freigabe: FREIGABE, nur: 'alles' },
+    { art: 'deploy', commit: SHA, freigabe: FREIGABE, nur: '' },
     { art: 'deploy', commit: SHA, freigabe: FREIGABE, text: 'rm -rf /' },
     { art: 'deploy', commit: SHA, freigabe: FREIGABE, thema: 'x1' },
     { art: 'deploy', commit: `${SHA};ls`, freigabe: FREIGABE },
@@ -35,6 +37,16 @@ test('auftragAusArgumenten deploy: Kommandozeile -> Schema', () => {
     assert.deepEqual(auftragAusArgumenten(['deploy', SHA, 'PR', '3088', 'freigegeben', 'vom', 'Inhaber'], { nur: 'pruefen' }),
       { art: 'deploy', commit: SHA, freigabe: 'PR 3088 freigegeben vom Inhaber', nur: 'pruefen' });
   } finally { if (alt !== undefined) process.env.TP_KI_TIEFE = alt; }
+});
+
+test('leeres --nur wird nie zum vollen Deploy: Kommandozeile und Kette lehnen ab', async () => {
+  const alt = process.env.TP_KI_TIEFE;
+  delete process.env.TP_KI_TIEFE;
+  try { assert.throws(() => auftragAusArgumenten(['deploy', SHA, 'PR 3088 freigegeben'], { nur: '' }), /nur muss/); } finally { if (alt !== undefined) process.env.TP_KI_TIEFE = alt; }
+  const u = umgebung();
+  const r = await deployKette({ wurzel: '/h/haupt', commit: SHA, freigabe: FREIGABE, nur: '', lauf: u.lauf, holen: u.holen });
+  assert.equal(r.status, 'abgelehnt');
+  assert.ok(!u.befehle.some((b) => /cli\.mjs/.test(b)));
 });
 
 test('deployWorktree: genau ein Worktree auf main, nie der Hauptcheckout', () => {
@@ -116,11 +128,17 @@ test('Kette lehnt ab: andere SHA, fehlende Freigabe, belegtes Fenster, doctor-Bl
   const andere = await kette(umgebung({ kopf: 'b'.repeat(40), quelle: 'b'.repeat(40) }));
   assert.equal(andere.status, 'abgelehnt');
   assert.match(andere.text, /freigegeben war/);
+  assert.ok(!(await kette(umgebung({ quelle: 'b'.repeat(40) }))).text.includes('Live'), 'andere SHA: kein Live');
   assert.equal((await kette(umgebung(), { freigabe: 'ja' })).status, 'abgelehnt');
   assert.equal((await kette(umgebung(), { commit: 'main' })).status, 'abgelehnt');
-  assert.equal((await kette(umgebung({ kopf: SHA, quelle: 'c'.repeat(40) }))).status, 'fehler');
+  assert.equal((await kette(umgebung({ kopf: SHA, quelle: 'c'.repeat(40) }))).status, 'abgelehnt');
+  assert.equal((await kette(umgebung({ kopf: 'c'.repeat(40), quelle: SHA }))).status, 'fehler'); // Vorspulen lieferte nicht origin/main
   const belegt = umgebung({ frei: 1 });
   assert.equal((await kette(belegt)).status, 'belegt');
+  assert.ok(!belegt.befehle.some((b) => /^git merge/.test(b)), 'belegtes Fenster: der Deploy-Worktree wird nicht angefasst');
+  const falsch = umgebung({ quelle: 'b'.repeat(40) });
+  await kette(falsch);
+  assert.ok(!falsch.befehle.some((b) => /^git merge/.test(b)), 'falsche SHA: der Deploy-Worktree wird nicht angefasst');
   assert.ok(!belegt.befehle.some((b) => /cli\.mjs/.test(b)));
   const blocker = umgebung({ doctor: { exit: 1, out: '  FEHLT liquid:guard\nPREFLIGHT: 1 offen' } });
   assert.equal((await kette(blocker)).status, 'fehler');
@@ -162,4 +180,40 @@ test('rueckmelden: toter Deploy-Prozess ohne Antwort wird unterbrochen gemeldet,
   assert.equal(tot.status, 'unterbrochen');
   assert.equal(tot.exit, 1);
   assert.ok(!fs.existsSync(path.join(dir, 'job-lebt.antwort.json')));
+});
+
+test('Kette nur=live: keine Preview, aber Live und Shopcheck', async () => {
+  const u = umgebung();
+  const r = await kette(u, { nur: 'live' });
+  assert.equal(r.status, 'fertig', r.text);
+  assert.ok(!u.befehle.some((b) => /cli\.mjs preview/.test(b)));
+  assert.ok(u.befehle.some((b) => /cli\.mjs live/.test(b)));
+  const b = umgebung();
+  assert.equal((await kette(b, { nur: 'preview' })).text.includes('--nur live'), true, 'der Fortsetzungsweg wird genannt');
+});
+
+test('Kette: Live meldet Fehler, Shop zeigt aber schon das neue Theme -> ehrlich gemeldet mit Buchung', async () => {
+  const r = await kette(umgebung({ live: { exit: 1, out: 'LIVE_VERIFY' } }));
+  assert.equal(r.status, 'fehler');
+  assert.equal(r.veroeffentlicht, true);
+  assert.match(r.text, /trotzdem schon MAIN/);
+  assert.match(r.text, /live\.themeId = 204438208846/);
+  const alt = await kette(umgebung({ live: { exit: 1, out: 'LIVE_SOURCE' }, html: 'Shopify.theme = {"name":"N","id":204436144462,"role":"main"}' }));
+  assert.equal(alt.veroeffentlicht, false);
+  assert.match(alt.text, /weiter Theme 204436144462/);
+});
+
+test('sperreNehmen: frei, belegt durch Lebenden, verwaist uebernehmen, Wettlauf bei der Uebernahme', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-sp-'));
+  const datei = path.join(dir, 'deploy.sperre');
+  assert.deepEqual(sperreNehmen(datei, 'job-a'), { ok: true });
+  assert.equal(sperreNehmen(datei, 'job-b').ok, false, 'der Halter lebt');
+  fs.writeFileSync(datei, '2147483000 job-tot\n'); // verwaist
+  assert.deepEqual(sperreNehmen(datei, 'job-c'), { ok: true });
+  assert.match(fs.readFileSync(datei, 'utf8'), new RegExp(`^${process.pid} job-c`));
+  // Wettlauf: zwischen Lesen der verwaisten Sperre und Wegrenamen legt ein Zweiter eine frische, lebende Sperre an
+  fs.writeFileSync(datei, '2147483000 job-tot\n');
+  const r = sperreNehmen(datei, 'job-d', { zwischen: () => { fs.writeFileSync(datei, `${process.pid} job-konkurrent\n`); } });
+  assert.equal(r.ok, false, 'die fremde frische Sperre bleibt stehen');
+  assert.match(fs.readFileSync(datei, 'utf8'), /job-konkurrent/);
 });

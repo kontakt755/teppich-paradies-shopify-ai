@@ -18,7 +18,7 @@
 //   npm run -s ki:bruecke -- senden umsetzen <thema> "Auftrag" [--hintergrund]       Claude setzt in claude-<thema> um
 //   npm run -s ki:bruecke -- senden review <pr> ["Zusatz"]                           Claude prueft den PR-Diff
 //   npm run -s ki:bruecke -- senden status|abbrechen <auftrags-id>
-//   npm run -s ki:bruecke -- senden deploy <commit> "<woertliche Freigabe>" [--nur pruefen|preview]   gemergte Theme-Aenderungen ausrollen (Preview, Live, Shop pruefen)
+//   npm run -s ki:bruecke -- senden deploy <commit> "<woertliche Freigabe>" [--nur pruefen|preview|live]   gemergte Theme-Aenderungen ausrollen (Preview, Live, Shop pruefen)
 //   npm run -s ki:bruecke -- ergebnis <job>                                          Antwort eines Auftrags
 //   npm run -s ki:bruecke -- dienst                                                  Dienst (startet launchd)
 //   npm run -s ki:bruecke -- pruefen                                                 laeuft der Dienst?
@@ -72,7 +72,7 @@ export function pruefeAuftrag(roh) {
   if (a.art === 'deploy') {
     if (!/^[0-9a-f]{7,40}$/.test(a.commit ?? '')) throw new Error('commit muss die SHA (7 bis 40 Hex-Zeichen) des freigegebenen origin/main sein.');
     if (typeof a.freigabe !== 'string' || a.freigabe.trim().length < 10 || a.freigabe.length > 300 || /[\u0000-\u001f]/.test(a.freigabe)) throw new Error('freigabe: die woertliche Freigabe des Inhabers, 10 bis 300 Zeichen, eine Zeile.');
-    if (a.nur !== undefined && !['pruefen', 'preview'].includes(a.nur)) throw new Error('nur muss pruefen oder preview sein.');
+    if (a.nur !== undefined && !['pruefen', 'preview', 'live'].includes(a.nur)) throw new Error('nur muss pruefen, preview oder live sein.');
     if (a.text !== undefined || a.thema !== undefined || a.pr !== undefined || a.faden !== undefined || a.modell !== undefined) throw new Error('deploy nimmt nur commit, freigabe und nur.');
   }
   if (a.art === 'abbrechen' || a.art === 'status') { if (!gueltigeId(a.auftrag)) throw new Error('auftrag muss eine Auftrags-ID sein.'); }
@@ -242,7 +242,7 @@ export function auftragAusArgumenten(rest, o) {
   else if (art === 'umsetzen') { a.thema = erstes; a.text = text.join(' '); }
   else if (art === 'review') { a.pr = Number(erstes); if (text.length) a.text = text.join(' '); }
   else if (art === 'status' || art === 'abbrechen') a.auftrag = erstes;
-  else if (art === 'deploy') { a.commit = erstes; a.freigabe = text.join(' '); if (o.nur) a.nur = o.nur; }
+  else if (art === 'deploy') { a.commit = erstes; a.freigabe = text.join(' '); if (o.nur !== undefined) a.nur = o.nur; }
   const tiefe = Number(process.env.TP_KI_TIEFE || 0); // Schleifenschutz: die Tiefe der aufrufenden KI-Sitzung reist mit
   if (tiefe > 0) a.tiefe = tiefe;
   return pruefeAuftrag(a);
