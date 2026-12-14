@@ -261,14 +261,21 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
     // (Deckblatt) liegt daneben als eigene Datei und wird nicht mitgedruckt.
     pdfFuegen({ ausgabe: ziel.replace(/\.pdf$/, '-uebersicht.pdf'), teile: [{ pfad: deck, titel: 'Uebersicht' }] });
     const d = 0;
-    const erg = pdfFuegen({ ausgabe: ziel, ...(nummern.length ? { stempel: stempelPdf } : {}), teile: [{ pfad: fehlPdf, titel: 'Fehlende Belege' }, ...teile] });
+    const alleTeile = [{ pfad: fehlPdf, titel: 'Fehlende Belege' }, ...teile];
+    const erg = pdfFuegen({ ausgabe: ziel, ...(nummern.length ? { stempel: stempelPdf } : {}), teile: alleTeile });
+    // Zweite Fassung fuer beidseitigen Druck (Benutzer 14.12.2026): jeder Beleg auf einem neuen Blatt,
+    // aufeinanderfolgende Auszugsseiten duerfen Vorder- und Rueckseite teilen.
+    const beidseitig = pdfFuegen({
+      ausgabe: ziel.replace(/\.pdf$/, '-beidseitig.pdf'), beidseitig: true, ...(nummern.length ? { stempel: stempelPdf } : {}),
+      teile: alleTeile.map((t, i) => ({ ...t, ...(t.seite !== undefined && alleTeile[i - 1]?.seite !== undefined ? { anschliessen: true } : {}) })),
+    });
     // Je Buchung eine Zeile (Nummer, Auszugsseite, Status, Rechnungen), dann die Rechnungen ohne Abbuchung.
     const csv = ['Nr;Wo;Datum;Empfaenger;Betrag;Status;Anbieter;Rechnungsnummer;Rechnungsdatum;Rechnungsbetrag;Datei',
       ...blaetter.flatMap(bl => bl.zeilen).filter(z => z.x.betrag < 0).flatMap(z => (z.belege?.length ? z.belege : [null]).map(b => [z.nummer ?? '', seiteVon.get(z) || '', z.x.datum, csvFeld(z.x.name), eur(z.x.betrag), z.status, csvFeld(b?.anbieter || ''), csvFeld(b?.rechnungsnummer || ''), b ? (b.rechnungsdatum || b.tag) : '', b ? eur(b.brutto) : '', csvFeld(b?.datei || '')].join(';'))),
       ...nachgang.flatMap(n => n.belege.map(b => [n.nummer, 'Abbuchung anderer Monat', n.abbuchung.datum, csvFeld(n.abbuchung.name), eur(n.abbuchung.betrag), 'beleg', csvFeld(b.anbieter), csvFeld(b.rechnungsnummer || ''), b.rechnungsdatum || b.tag, eur(b.brutto), csvFeld(b.datei)].join(';'))),
       ...ohneAbbuchung.map(b => ['', 'ohne Abbuchung', '', '', '', 'ohne', csvFeld(b.anbieter), csvFeld(b.rechnungsnummer || ''), b.rechnungsdatum || b.tag, eur(b.brutto), csvFeld(b.datei)].join(';'))];
     fs.writeFileSync(ziel.replace(/\.pdf$/, '.csv'), `﻿${csv.join('\r\n')}\r\n`, { mode: 0o600 });
-    return { datei: ziel, seiten: erg.seiten, weggelassen: erg.weggelassen, fehler: erg.fehler.length, auszugSeiten: auszuege.reduce((n, a) => n + a.seiten.length, 0), rechnungenHinterAuszug: verwendet.size, ohneAbbuchung: ohneAbbuchung.length, berichte: plan.berichte.length, fehlend: fehlen.length, ohnePflicht: plan.ohnePflicht.length, deckblatt: d };
+    return { datei: ziel, seiten: erg.seiten, blattBeidseitig: Math.ceil(beidseitig.seiten / 2), weggelassen: erg.weggelassen, fehler: erg.fehler.length, auszugSeiten: auszuege.reduce((n, a) => n + a.seiten.length, 0), rechnungenHinterAuszug: verwendet.size, ohneAbbuchung: ohneAbbuchung.length, berichte: plan.berichte.length, fehlend: fehlen.length, ohnePflicht: plan.ohnePflicht.length, deckblatt: d };
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
