@@ -69,6 +69,9 @@ class StickyAddToCartComponent extends Component {
   /** @type {boolean} */
   #hiddenByBottom = false;
 
+  /** Platz in px, den die Leiste am Handy unter dem Seitenfuss freihaelt */
+  #platzUnten = 0;
+
   /** @type {MutationObserver | null} */
   #targetStateObserver = null;
 
@@ -148,6 +151,8 @@ class StickyAddToCartComponent extends Component {
   #leisteNachfuehren() {
     if (!this.#anchorElement || !this.refs.stickyBar) return;
     const soll = this.#leisteZeigen(this.#anchorElement.getBoundingClientRect());
+    if (this.#hiddenByBottom && this.#amHandy()) this.#hiddenByBottom = false;
+    this.#platzAmSeitenende();
     if (soll && !this.#isStuck && !this.#hiddenByBottom) {
       this.#showStickyBar();
     } else if (!soll && this.#isStuck) {
@@ -207,6 +212,16 @@ class StickyAddToCartComponent extends Component {
       (entries) => {
         const [entry] = entries;
         if (!entry) return;
+
+        // Am Handy bleibt die Leiste bis zum Seitenende stehen (Issue 3016,
+        // Inhaber 2026-12-14); den Platz dafuer haelt #platzAmSeitenende frei.
+        if (this.#amHandy()) {
+          if (this.#hiddenByBottom) {
+            this.#hiddenByBottom = false;
+            this.#leisteNachfuehren();
+          }
+          return;
+        }
 
         if (entry.isIntersecting && this.#isStuck) {
           this.#hiddenByBottom = true;
@@ -950,6 +965,25 @@ class StickyAddToCartComponent extends Component {
     this.#syncMusterButton();
     this.#isStuck = true;
     stickyBar.dataset.stuck = 'true';
+    this.#platzAmSeitenende();
+  }
+
+  /** Handy-Breite wie im Stylesheet der Leiste (sections/product-information.liquid). */
+  #amHandy() {
+    return globalThis.matchMedia?.('(max-width: 749px)').matches === true;
+  }
+
+  /**
+   * Am Handy steht die Leiste auch ueber dem Seitenfuss. Damit sie dessen
+   * letzte Zeilen nicht verdeckt, bekommt die Seite unten so viel Platz, wie
+   * die Leiste hoch ist - nur solange sie steht.
+   */
+  #platzAmSeitenende() {
+    const { stickyBar } = this.refs;
+    const platz = this.#isStuck && stickyBar && this.#amHandy() ? stickyBar.offsetHeight : 0;
+    if (platz === this.#platzUnten) return;
+    this.#platzUnten = platz;
+    document.body.style.paddingBottom = platz > 0 ? `${platz}px` : '';
   }
 
   /**
@@ -959,6 +993,7 @@ class StickyAddToCartComponent extends Component {
     const { stickyBar } = this.refs;
     this.#isStuck = false;
     stickyBar.dataset.stuck = 'false';
+    this.#platzAmSeitenende();
   }
 
   // Helper methods

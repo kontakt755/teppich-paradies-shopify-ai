@@ -139,14 +139,15 @@
   // den Fehlertexten (Standard "Stück", Laeufer "Läufer"). e.minGesamtCm:
   // kleinste Gesamtlaenge (Laenge x Stueckzahl) im Zuschnitt, 0 = keine Grenze;
   // gilt nicht fuer e.art "stange". e.stangeWaehlbar: der Hinweis darf die ganze
-  // Stange als Ausweg nennen.
+  // Stange als Ausweg nennen. e.ohnePreisText: Meldung ohne Preis statt des
+  // Standardtexts (Laeufer ohne Variante zur Auswahl, Inhaber 2026-12-14).
   function rechnen(e) {
     var erg = { ok: false, fehler: '', menge: 0, summeCent: 0, meterpreisCent: 0, altSummeCent: 0, materialCent: 0, zusatzCent: 0, zusatzAbzugCent: 0, loecher: 0, schraubenStueck: 0, schraubenPackungen: 0, schraubenCent: 0, sperrgut: false, sperrgutCent: 0 };
     var laenge = ganzzahl(e.laenge);
     var anzahl = ganzzahl(e.anzahl);
     var preis = Number(e.preisCent) || 0;
     var je = e.je || 'Stück';
-    if (!(preis > 0)) { erg.fehler = 'Diese Ausführung ist gerade nicht bestellbar.'; return erg; }
+    if (!(preis > 0)) { erg.fehler = e.ohnePreisText || 'Diese Ausführung ist gerade nicht bestellbar.'; return erg; }
     if (e.laenge == null || String(e.laenge).trim() === '') return erg;
     // "-20" ist keine Frage der Nachkommastellen: wie jede zu kurze Laenge melden.
     if (laenge === null && /^-\s*\d/.test(String(e.laenge).trim())) { erg.fehler = 'Mindestens ' + e.minCm + ' cm je ' + je + '.'; return erg; }
@@ -593,14 +594,15 @@
         art: a,
         minGesamtCm: laeufer ? 0 : d.min_gesamt_cm,
         stangeWaehlbar: !!(d.stangen && v && Number(v.stange_cm) > 0),
-        je: laeufer ? 'Läufer' : ''
+        je: laeufer ? 'Läufer' : '',
+        ohnePreisText: laeufer && !v ? 'Diese Kombination gibt es nicht. Bitte eine andere Breite oder Farbe wählen.' : ''
       });
       fehler.textContent = erg.fehler;
       fehler.hidden = !erg.fehler;
       // Nur Anzeige: das beanstandete Feld rot umranden. Welche Eingabe gemeint ist,
       // steht im Wortlaut der Meldung aus rechnen(); Servicemeldungen treffen kein Feld.
       var feldAnzahl = /Bitte die (Anzahl|Stückzahl) angeben|je Bestellung/.test(erg.fehler);
-      var feldLaenge = !!erg.fehler && !feldAnzahl && !/nicht bestellbar/.test(erg.fehler);
+      var feldLaenge = !!erg.fehler && !feldAnzahl && !/nicht bestellbar|Kombination gibt es nicht/.test(erg.fehler);
       inLaenge.setAttribute('aria-invalid', feldLaenge ? 'true' : 'false');
       inAnzahl.setAttribute('aria-invalid', feldAnzahl ? 'true' : 'false');
       if (schraubenText) {
