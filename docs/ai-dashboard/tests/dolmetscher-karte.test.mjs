@@ -79,19 +79,19 @@ test('API: ohne Protokoll Leerzustand ohne Demo-Zahlen, Dienstzustand trotzdem d
 test('API: Vorgaenge, laufender Dienst und Vorlagen; Token und Rohstatus gelangen nicht in die Antwort', async () => {
   const dir = privatMit([{ zeit: zeit(10), art: 'auftrag', ok: true, von: 'Paul', de: 'Bitte 2 Rollen abholen.', tr: 'tr', original: 'o', ki: 'x', weg: 'text' }]);
   fs.writeFileSync(path.join(dir, 'whatsapp', 'zugang.json'), JSON.stringify({ token: 'test-token-nicht-ausgeben', phoneNumberId: '1', wabaId: '2' }));
-  const api = createApi({ privatDirPath: dir, now: () => JETZT, dolmetscherDienst: laeuft, vorlagenStatusLesen: async () => ({ laden_auftrag: 'APPROVED', laden_antwort: 'REJECTED' }) });
+  const api = createApi({ privatDirPath: dir, now: () => JETZT, dolmetscherDienst: laeuft, vorlagenStatusLesen: async () => ({ laden_auftrag_tr: 'APPROVED', laden_antwort: 'REJECTED' }) });
   const d = await api.dolmetscherStand();
   assert.equal(d.verfuegbar, true);
   assert.equal(d.dienst.zustand, 'laeuft');
   assert.equal(d.vorgaenge.length, 1);
   assert.equal(d.vorgaenge[0].person, 'Paul');
-  assert.deepEqual(d.vorlagen.map(v => [v.name, v.text, v.ton]), [['laden_auftrag', 'freigegeben', 'ok'], ['laden_antwort', 'abgelehnt', 'crit']]);
-  assert.doesNotMatch(JSON.stringify(d), /test-token|APPROVED|REJECTED|tr"/);
+  assert.deepEqual(d.vorlagen.map(v => [v.name, v.text, v.ton]), [['laden_auftrag_tr', 'freigegeben', 'ok'], ['laden_antwort', 'abgelehnt', 'crit']]);
+  assert.doesNotMatch(JSON.stringify(d), /test-token|APPROVED|REJECTED|"tr"/);
 });
 
 test('API: Vorlagenstatus wird 10 Minuten gemerkt, ein Fehler laesst ihn einfach weg', async () => {
   let abrufe = 0; let jetzt = JETZT.getTime();
-  const api = createApi({ privatDirPath: privatMit(), now: () => new Date(jetzt), dolmetscherDienst: laeuft, vorlagenStatusLesen: async () => { abrufe++; return { laden_auftrag: 'PENDING' }; } });
+  const api = createApi({ privatDirPath: privatMit(), now: () => new Date(jetzt), dolmetscherDienst: laeuft, vorlagenStatusLesen: async () => { abrufe++; return { laden_auftrag_tr: 'PENDING' }; } });
   const a = await api.dolmetscherStand();
   assert.equal(a.vorlagen[0].text, 'wird geprüft');
   assert.equal(a.vorlagen[1].text, 'nicht eingereicht');
@@ -138,7 +138,7 @@ test('Server: nur Inhaber sehen den Dolmetscher, Mitarbeiter und lesen bekommen 
 const { dolmetscher, dolmetscherKarte } = await import('../ansichten/insights/dolmetscher.mjs');
 const stand = (zusatz = {}) => ({
   verfuegbar: true, dienst: { zustand: 'laeuft', text: 'läuft' }, unlesbar: 0, gesamt: 1, fehler: null,
-  vorlagen: [{ name: 'laden_auftrag', titel: 'Auftrag an den Abholer', text: 'freigegeben', ton: 'ok' }, { name: 'laden_antwort', titel: 'Antwort an den Verkäufer', text: 'abgelehnt', ton: 'crit' }],
+  vorlagen: [{ name: 'laden_auftrag_tr', titel: 'Auftrag an den Abholer', text: 'freigegeben', ton: 'ok' }, { name: 'laden_antwort', titel: 'Antwort an den Verkäufer', text: 'abgelehnt', ton: 'crit' }],
   vorgaenge: [{ zeit: '2026-12-09T09:00:00Z', art: 'antwort', person: 'Paul', text: 'Ich komme <b>später</b>.', sprache: 'Türkisch', ok: false, grund: 'WhatsApp oder die Übersetzung war nicht erreichbar.' }],
   ...zusatz,
 });

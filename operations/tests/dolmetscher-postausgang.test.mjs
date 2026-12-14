@@ -99,7 +99,7 @@ test('Dienst: Nachricht aus dem Postausgang geht gekuerzt an den Abholer, genau 
   const lauf = () => postAbarbeiten({ privat, zugang, fetchFn: meta.fetchFn, uebersetzen: uebersetzenAttrappe, log: x => log.push(x), jetzt: () => JETZT, melde: (...a) => gemeldet.push(a) });
   assert.equal(await lauf(), 1);
   // Kein Fenster offen: Vorlage; nur der Abholer bekommt etwas (keine Bestaetigung an Paul).
-  assert.deepEqual(meta.gesendet.map(g => [g.an, g.typ, g.vorlage]), [[KADIR, 'template', 'laden_auftrag']]);
+  assert.deepEqual(meta.gesendet.map(g => [g.an, g.typ, g.vorlage]), [[KADIR, 'template', 'laden_auftrag_tr']]);
   const p = protokoll(privat);
   assert.equal(p.length, 1); assert.equal(p[0].art, 'auftrag'); assert.equal(p[0].ok, true);
   assert.equal(p[0].postId, 'id-post0001'); assert.equal(p[0].von, 'Paul'); assert.match(p[0].de, /Bitte: hol morgen 2 Rollen/);
