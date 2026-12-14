@@ -151,6 +151,56 @@
     });
   }
   if (typeof window !== 'undefined') window.TPEinfassLegen = legenMitRueckfall;
+  // Festpreis-Artikel vorab anlegen (Issue 3078, Inhaber 2026-12-14): Ein eben
+  // angelegter Artikel ist an der Storefront rund 10 s lang nicht kaufbar. Darum
+  // fragt der Rechner den Dienst schon, wenn der Kunde sein Mass eingegeben hat
+  // und kurz nicht mehr tippt - beim Tipp auf "In den Warenkorb" ist der Artikel
+  // dann meist kaufbar und die Antwort liegt schon vor. Jedes Mass nur einmal,
+  // hoechstens `max` Masse je Seitenaufruf (jede Anfrage kann einen Artikel anlegen).
+  function vorabPlaner(opt) {
+    var speicher = {};
+    var zahl = 0;
+    var uhr = null;
+    return {
+      // schluessel leer = gerade nichts vorab anzulegen (laufende Wartezeit endet)
+      melden: function (schluessel, anfrage) {
+        if (uhr !== null) { opt.clearTimeout(uhr); uhr = null; }
+        if (!schluessel || speicher[schluessel] || zahl >= opt.max) return;
+        uhr = opt.setTimeout(function () {
+          uhr = null;
+          if (speicher[schluessel] || zahl >= opt.max) return;
+          zahl += 1;
+          fragen(schluessel, anfrage);
+        }, opt.pauseMs);
+      },
+      // Beim Kauf: Wartezeit beenden und genau eine Anfrage je Mass - die laufende
+      // oder fertige Vorab-Anfrage, sonst jetzt eine neue (zaehlt nicht zur Grenze).
+      sofort: function (schluessel, anfrage) {
+        if (uhr !== null) { opt.clearTimeout(uhr); uhr = null; }
+        return speicher[schluessel] || fragen(schluessel, anfrage);
+      },
+      holen: function (schluessel) { return speicher[schluessel] || null; }
+    };
+    // Eine leere Antwort (Dienst zu langsam, Fehler) bleibt nicht liegen: der Kauf fragt dann neu.
+    function fragen(schluessel, anfrage) {
+      var v = opt.frage(anfrage);
+      speicher[schluessel] = v;
+      v.then(function (r) { if (!r && speicher[schluessel] === v) delete speicher[schluessel]; });
+      return v;
+    }
+  }
+  if (typeof window !== 'undefined') window.TPEinfassVorab = vorabPlaner;
+  // Antwort oder null nach `ms`: Der Kauf wartet ab dem Tipp hoechstens so lange auf
+  // den Dienst, auch wenn die Vorab-Anfrage gerade erst laeuft.
+  function mitFrist(versprechen, ms, uhrSetzen) {
+    return new Promise(function (fertig) {
+      var offen = true;
+      var ende = function (r) { if (offen) { offen = false; fertig(r); } };
+      uhrSetzen(function () { ende(null); }, ms);
+      versprechen.then(ende, function () { ende(null); });
+    });
+  }
+  if (typeof window !== 'undefined') window.TPEinfassFrist = mitFrist;
   // Grund unter dem Knopf; die leere Live-Region steht schon vorher im DOM, damit sie vorgelesen wird.
   function grundFeld(knopf) {
     if (!knopf.parentNode) return null;
@@ -385,6 +435,8 @@
     var target = null;
     var stand = null;
     var vorbelegt = false;
+    // Erst nach einer eigenen Masseingabe wird der Festpreis-Artikel vorab angelegt (festpreisVorab).
+    var massEingegeben = false;
     var vorMass = null;
     // Waehrend der Warenkorb-Aufruf laeuft, darf rechnen() den Knopf nicht
     // wieder freigeben - sonst legt ein zweiter Klick eine zweite Zeile an.
@@ -1244,6 +1296,8 @@
     function rechnen() {
       target = aktuelleVariante();
       musterFarbeAktualisieren(d.produkt_id, target);
+      // Laufende Wartezeit der Vorab-Anlage endet; nur eine gueltige Rechnung startet sie neu.
+      if (vorab) vorab.melden('', null);
       // Stehen andere Werte in den Feldern (Adresse, Zurueck-Navigation), ist es kein vorbelegtes Mass mehr.
       if (vorbelegt && (inBreite.value !== String(vorMass.w) || inLaenge.value !== String(vorMass.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
@@ -1574,6 +1628,7 @@
       cta.disabled = inFlight || bandFehlt;
       // Der Preis steht direkt darueber unter "Ihr Preis" - im Knopf waere er doppelt (Inhaber 2026-09-20).
       if (!inFlight) cta.textContent = bandFehlt ? 'Bitte Bandfarbe wählen' : 'In den Warenkorb';
+      festpreisVorab();
     }
 
     // Der Lieferschein kennt line_item.properties nicht - das Feld ist dort NIL
@@ -1598,36 +1653,64 @@
     // Zeilen (Ergebnis null), wenn die Adresse fehlt, die Konfiguration nicht zu
     // Stufe 1 gehoert, der Server nicht in 4 s antwortet oder sein Preis nicht
     // genau der angezeigte ist. Der Kauf bleibt immer moeglich.
-    function festpreisZeile(zeilen, p) {
-      var nichts = Promise.resolve(null);
-      if (!d.festpreis_url || !d.handle || !stand || !target) return nichts;
-      if (d.art !== 'ketteln' || stand.form !== 'rechteck' || stand.zuschnitt || stand.zuschlagCent > 0) return nichts;
-      // Nur Teppich allein oder Teppich + Kettelservice; jede weitere Zeile heisst Rueckfall.
-      if (zeilen.length > 2 || (zeilen.length === 2 && !(d.kettel && zeilen[1].id === d.kettel.id))) return nichts;
-      if (typeof window.fetch !== 'function' || typeof window.AbortController !== 'function') return nichts;
-      var soll = stand.endCent;
+    // Gilt die Festpreis-Zeile fuer die aktuelle Eingabe ueberhaupt (Stufe 1)?
+    function festpreisMoeglich() {
+      if (!d.festpreis_url || !d.handle || !stand || !target) return false;
+      if (d.art !== 'ketteln' || stand.form !== 'rechteck' || stand.zuschnitt || stand.zuschlagCent > 0) return false;
+      return typeof window.fetch === 'function' && typeof window.AbortController === 'function';
+    }
+    function festpreisSchluessel() { return target.id + '|' + stand.w + '|' + stand.l; }
+    function festpreisAnfrageDaten() {
+      return { produkt: d.handle, variante: String(target.id), form: 'rechteck', w: stand.w, l: stand.l };
+    }
+    // Antwort des Dienstes oder null (kein ok, Fehler, laenger als 4 s).
+    function festpreisFragen(anfrage) {
       var abbruch = new AbortController();
       var uhr = setTimeout(function () { abbruch.abort(); }, 4000);
       return fetch(d.festpreis_url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ produkt: d.handle, variante: String(target.id), form: 'rechteck', w: stand.w, l: stand.l }),
+        body: JSON.stringify(anfrage),
         signal: abbruch.signal
       })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (r) {
-          clearTimeout(uhr);
-          if (!r || r.ok !== true || !(r.variante > 0) || r.preisCent !== soll) return null;
-          var props = {};
-          // Alle Angaben versteckt (Unterstrich): Name, Farbe und Mass stehen schon im
-          // Artikel ("Sand Hell · 200 × 300 cm, gekettelt"). Warenkorb und Kasse zeigen
-          // dann nur diese eine Zeile (Benutzer 2026-12-11); Bestellmail und Control
-          // Center lesen die versteckten Angaben.
-          Object.keys(p).forEach(function (k) { props[k.charAt(0) === '_' ? k : '_' + k] = p[k]; });
-          Object.keys(r.properties || {}).forEach(function (k) { if (k.charAt(0) === '_') props[k] = String(r.properties[k]); });
-          return { id: r.variante, quantity: 1, properties: props };
-        })
+        .then(function (r) { clearTimeout(uhr); return r && r.ok === true && r.variante > 0 ? r : null; })
         .catch(function () { clearTimeout(uhr); return null; });
+    }
+    var vorab = vorabPlaner({
+      frage: festpreisFragen, max: 3, pauseMs: 2000,
+      setTimeout: function (f, ms) { return setTimeout(f, ms); },
+      clearTimeout: function (u) { clearTimeout(u); }
+    });
+    // Nach jeder Rechnung: Hat der Kunde selbst ein Mass eingegeben (kein nur
+    // vorbelegtes, keines aus der Adresse) und ist es kaufbar, den Artikel vorab anlegen lassen.
+    function festpreisVorab() {
+      var bereit = massEingegeben && !vorbelegt && !inFlight && festpreisMoeglich() && target.available && !(bandWahl && !band);
+      if (bereit) vorab.melden(festpreisSchluessel(), festpreisAnfrageDaten());
+      else vorab.melden('', null);
+    }
+
+    function festpreisZeile(zeilen, p) {
+      var nichts = Promise.resolve(null);
+      if (!festpreisMoeglich()) return nichts;
+      // Nur Teppich allein oder Teppich + Kettelservice; jede weitere Zeile heisst Rueckfall.
+      if (zeilen.length > 2 || (zeilen.length === 2 && !(d.kettel && zeilen[1].id === d.kettel.id))) return nichts;
+      var soll = stand.endCent;
+      var anfrage = festpreisAnfrageDaten();
+      // Eine Anfrage je Mass (laufende oder fertige Vorab-Anfrage, sonst neu) und
+      // ab dem Tipp hoechstens 4 s Wartezeit bis zum Rueckfall.
+      var antwort = mitFrist(vorab.sofort(festpreisSchluessel(), anfrage), 4000, function (f, ms) { return setTimeout(f, ms); });
+      return antwort.then(function (r) {
+        if (!r || r.preisCent !== soll) return null;
+        var props = {};
+        // Alle Angaben versteckt (Unterstrich): Name, Farbe und Mass stehen schon im
+        // Artikel ("Sand Hell · 200 × 300 cm, gekettelt"). Warenkorb und Kasse zeigen
+        // dann nur diese eine Zeile (Benutzer 2026-12-11); Bestellmail und Control
+        // Center lesen die versteckten Angaben.
+        Object.keys(p).forEach(function (k) { props[k.charAt(0) === '_' ? k : '_' + k] = p[k]; });
+        Object.keys(r.properties || {}).forEach(function (k) { if (k.charAt(0) === '_') props[k] = String(r.properties[k]); });
+        return { id: r.variante, quantity: 1, properties: props };
+      });
     }
 
     function zuschnittText(p) {
@@ -1880,6 +1963,8 @@
     });
     [inBreite, inLaenge].forEach(function (i) {
       if (!i) return;
+      // Zuerst der Merker fuer die Vorab-Anlage, dann die Rechnung.
+      i.addEventListener('input', function () { massEingegeben = true; });
       i.addEventListener('input', function () { vorbelegungEnde(false); rechnen(); });
       i.addEventListener('blur', function () {
         massFeldAbschliessen(i);
