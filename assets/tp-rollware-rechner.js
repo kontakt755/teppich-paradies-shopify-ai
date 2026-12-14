@@ -76,6 +76,12 @@ window.tpRwcInit = function (tpRcCfg) {
     });
     return passend;
   }
+  // Groesste Laenge, fuer die restZuschnittFuer ein Bundle findet (0 = keine).
+  function restRaumMaxCm() {
+    var max = 0;
+    restZuschnitte.forEach(function (z) { if (z.available === true && z.cm > max) max = z.cm; });
+    return Math.min(max, restRaum.max_laenge_cm);
+  }
 
   var widths;
   if (wIdx !== -1) {
@@ -1303,6 +1309,14 @@ window.tpRwcInit = function (tpRcCfg) {
     // Laenger als das Zuschnitt-Bundle reicht: nur als Meterware moeglich.
     var restZuLang = !!(raum && target && target.rest_raum && len > 0 && !restZuschnittFuer(len));
     if (restZuLang) ok = false;
+    // Nur Anzeige: die Grenze schon vor der Eingabe am Laengenfeld nennen.
+    var restGrenze = root.querySelector('[data-rest-raum-grenze]');
+    if (restGrenze) {
+      var restMaxCm = raum && restRaum ? Math.min(restRaumMaxCm(), MAX_LENGTH_CM) : 0;
+      restGrenze.textContent = restMaxCm >= 100
+        ? 'Als Raummaß bis ' + (restMaxCm / 100).toLocaleString('de-DE') + ' m Länge bestellbar, länger nur als Meterware.' : '';
+      restGrenze.hidden = !restGrenze.textContent;
+    }
     updateEinfassChips();
     updateMuster();
 

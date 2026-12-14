@@ -250,7 +250,7 @@
                 "label_laenge": "Länge des Läufers",
                 "max_stueck": 20,
                 "messhilfe": "Die Breite wählen Sie oben, hier nur die Länge.",
-                "preishinweis": "Läufer vom Hersteller auf Ihre Länge zugeschnitten, je Läufer 14,99 € Fertigungspauschale.",
+                "preishinweis": "Läufer vom Hersteller auf Ihre Länge zugeschnitten, je Läufer [pauschale] Fertigungspauschale.",
                 "widerruf_hinweis": false
               },
               "blocks": {}
