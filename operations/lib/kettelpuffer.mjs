@@ -87,3 +87,60 @@ export const rolleAusPosition = p => {
   const m = String(p?.grosshandelsname ?? '').match(/(?:^|\D)([2-6]\d{2})\s?cm\b/);
   return m ? Number(m[1]) : null;
 };
+
+/**
+ * Gemeinsamer Zuschnitt (Inhaber 14.12.2026): Mehrere Kettelteppiche derselben Bestellung und derselben Ware/Farbe
+ * ohne Raummass werden als EIN zusammenhaengendes Stueck in voller Rollenbreite bestellt, nicht je Teppich einzeln.
+ * Einfache Streifen-/Schachtelrechnung (Skyline, unten-links): je Stueck beide Ausrichtungen, mehrere Reihenfolgen;
+ * kleinste Gesamtlaenge gewinnt, nie mehr als die Summe der Einzelzuschnitte. Puffer wie volleBreiteZuschnitt:
+ * quer Fertigmass + 3 cm, laengs Fertigmass + pufferCm.
+ * @param {Array<{w:number,l:number}>} stuecke Fertigmasse (cm), je Stueck ein Eintrag
+ * @returns {{rolleCm:number, laengeCm:number, lfm:number, plaetze:Array}|{fehler:string}}
+ */
+export function gemeinsamerZuschnitt(stuecke, rolleCm, pufferCm = OHNE_RAUMMASS_PUFFER_CM) {
+  const rolle = Math.floor(Number(rolleCm));
+  if (!(rolle > 0)) return { fehler: 'Rollenbreite unbekannt – gemeinsamer Zuschnitt nicht berechenbar' };
+  const optionen = stuecke.map(s => {
+    const o = [[s.w + KETTEL_PUFFER_CM, s.l + Number(pufferCm)], [s.l + KETTEL_PUFFER_CM, s.w + Number(pufferCm)]]
+      .map(([q, a]) => ({ q: Math.ceil(q), a: Math.ceil(a) })).filter(x => x.q <= rolle);
+    return o;
+  });
+  if (optionen.some(o => !o.length)) return { fehler: 'ein Stück passt nicht in die Rollenbreite' };
+  const n = stuecke.length;
+  const lege = (reihe) => {
+    const hoehe = new Array(rolle).fill(0);
+    const plaetze = [];
+    let laenge = 0;
+    for (const { i, q, a } of reihe) {
+      let besteY = Infinity; let besteX = 0;
+      for (let x = 0; x + q <= rolle; x++) {
+        let y = 0;
+        for (let k = x; k < x + q; k++) if (hoehe[k] > y) y = hoehe[k];
+        if (y < besteY) { besteY = y; besteX = x; }
+      }
+      for (let k = besteX; k < besteX + q; k++) hoehe[k] = besteY + a;
+      plaetze.push({ i, x: besteX, y: besteY, quer: q, laengs: a });
+      laenge = Math.max(laenge, besteY + a);
+    }
+    return { laenge, plaetze };
+  };
+  let beste = null;
+  const versuche = [];
+  const waehle = (wahl) => optionen.map((o, i) => ({ i, ...wahl(o, i) }));
+  const ausrichtungen = [];
+  if (n <= 8) {
+    for (let m = 0; m < 1 << n; m++) ausrichtungen.push(waehle((o, i) => o[(m >> i) & 1] ?? o[0]));
+  } else {
+    // Viele Stuecke: Heuristik, aber immer beide Ausrichtungen (alle erste, alle zweite, schmalste/breiteste quer).
+    ausrichtungen.push(waehle(o => o[0]), waehle(o => o[1] ?? o[0]),
+      waehle(o => o.reduce((x, y) => (x.q <= y.q ? x : y))), waehle(o => o.reduce((x, y) => (x.q >= y.q ? x : y))));
+  }
+  for (const reihe of ausrichtungen) {
+    for (const sort of [(x, y) => y.a - x.a, (x, y) => y.q - x.q, (x, y) => y.q * y.a - x.q * x.a]) versuche.push([...reihe].sort(sort));
+  }
+  for (const reihe of versuche) {
+    const r = lege(reihe);
+    if (!beste || r.laenge < beste.laenge) beste = r;
+  }
+  return { rolleCm: rolle, laengeCm: beste.laenge, lfm: beste.laenge / 100, plaetze: beste.plaetze };
+}

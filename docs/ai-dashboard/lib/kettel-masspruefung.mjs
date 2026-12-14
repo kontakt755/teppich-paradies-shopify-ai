@@ -132,7 +132,23 @@ export function sauberesBestellmass(x) {
     ...(x.volleBreite === true ? { volleBreite: true, lfm: Number(x.lfm) || null } : {}),
     text: typeof x.text === 'string' ? x.text.slice(0, 80) : '',
     ...(x.einzige === true ? { einzige: true } : {}),
+    // Gemeinsamer Zuschnitt (14.12.2026): ein Stueck fuer mehrere Positionen; Fertigmasse der Mitglieder sind kein Fehler.
+    ...(x.gemeinsam === true ? {
+      gemeinsam: true,
+      gruppenRefs: Array.isArray(x.gruppenRefs) ? x.gruppenRefs.map(r => String(r).slice(0, 30)).slice(0, 30) : [],
+      gruppeIds: Array.isArray(x.gruppeIds) ? x.gruppeIds.map(r => String(r).slice(0, 40)).slice(0, 30) : [],
+      lage: typeof x.lage === 'string' ? x.lage.slice(0, 120) : null,
+      mitglieder: (Array.isArray(x.mitglieder) ? x.mitglieder : []).map(paar).filter(Boolean).slice(0, 30),
+    } : {}),
   };
+}
+
+/**
+ * Bestellmass, das die Bestellmail dem Dialog mitgegeben hat (Mail.bestellmasse je Position, inkl. gemeinsamem Zuschnitt):
+ * gilt nur beim Klick im Bestellmail-Dialog (ueberQuelle "bestellnachricht"), nur als bereinigte Zahlen. Sonst null.
+ */
+export function bestellmassAusMail(payload, ueberQuelle) {
+  return ueberQuelle === 'bestellnachricht' ? sauberesBestellmass(payload?.bestellmass) : null;
 }
 
 const gleich = (a, b) => {
@@ -150,20 +166,24 @@ const fmt = p => `${String(p.b).replace('.', ',')} × ${String(p.l).replace('.',
 export function befundBeleg(bm, masse) {
   if (!bm || !Array.isArray(masse) || !masse.length) return { ergebnis: 'ungeprueft', grund: 'keine Maße im Beleg gelesen' };
   const eigeneRef = String(bm.referenz || '').split(' ')[0];
-  const eigene = eigeneRef ? masse.filter(m => m.ref && m.ref === eigeneRef) : [];
+  const eigeneRefs = new Set([eigeneRef, ...(bm.gemeinsam ? bm.gruppenRefs ?? [] : [])].filter(Boolean));
+  const eigene = eigeneRefs.size ? masse.filter(m => m.ref && eigeneRefs.has(m.ref)) : [];
   // Masse mit fremder Referenz (andere Position oder andere Bestellung) zaehlen nie fuer diese Position.
   const ohneRef = masse.filter(m => !m.ref);
-  const kandidaten = eigene.length ? eigene : ohneRef;
+  // Gemeinsamer Zuschnitt: das Gesamtmass steht oft ohne Referenz neben Massen mit Referenz der Mitglieder.
+  const kandidaten = bm.gemeinsam === true ? [...eigene, ...ohneRef] : eigene.length ? eigene : ohneRef;
   const eindeutig = eigene.length > 0 || bm.einzige === true;
   const hatBestellt = kandidaten.some(m => gleich(m, bm.bestellt));
-  const hatKettel = kandidaten.some(m => gleich(m, bm.kettel));
+  // Gemeinsamer Zuschnitt: nennt der Beleg das Bestellmass, sind die Fertigmasse der Mitglieder nur Zusatzinfo.
+  const mitgliedMass = m => bm.gemeinsam === true && (bm.mitglieder ?? []).some(x => gleich(m, x));
+  const hatKettel = !(bm.gemeinsam === true && hatBestellt) && kandidaten.some(m => (bm.gemeinsam === true ? mitgliedMass(m) : gleich(m, bm.kettel)));
   // Widerspruch (Codex-Review #2935): ein passendes Mass darf die Kettelmass-Warnung nie ueberdecken.
   if (hatBestellt && hatKettel) {
     return { ergebnis: 'abweichung', grund: `Beleg nennt Bestellmaß ${fmt(bm.bestellt)} und Kettelmaß ${fmt(bm.kettel)} – bitte prüfen` };
   }
   if (hatKettel) return { ergebnis: 'kettelmass', grund: `Beleg nennt ${fmt(bm.kettel)} = Kettelmaß, bestellt war ${fmt(bm.bestellt)}` };
   // "passt" nur bei eindeutiger Zuordnung und ohne weiteres Mass fuer diese Position (Codex-Review #2935, Runde 2).
-  const andere = kandidaten.filter(m => !gleich(m, bm.bestellt));
+  const andere = kandidaten.filter(m => !gleich(m, bm.bestellt) && !mitgliedMass(m));
   if (hatBestellt && eindeutig && andere.length) {
     return { ergebnis: 'abweichung', grund: `Beleg nennt neben dem Bestellmaß ${fmt(bm.bestellt)} auch ${andere.slice(0, 3).map(fmt).join(', ')} – bitte prüfen` };
   }

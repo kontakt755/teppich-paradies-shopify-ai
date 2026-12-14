@@ -90,7 +90,7 @@ import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
-import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -155,6 +155,7 @@ import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormer
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
 import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
 import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, abAuskunft } from '../docs/ai-dashboard/lib/ab-termin.mjs';
+import { bestellmassAusMail } from '../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink, abholerStueck } from '../operations/lib/kettel-nachrichten.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
@@ -293,16 +294,21 @@ function kettlerAbholortFuer(dir, p) {
   try { return stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant).ware?.kettlerAbholort || null; } catch { return null; }
 }
 
+/** Auswahl der Sammelaktion "Alle als bestellt markieren": lineItemIds, die der Browser zusammen bestellt; sonst null (einzeln). */
+function sammelAuswahl(payload) {
+  if (payload?.ueberQuelle !== 'sammelaktion' || !Array.isArray(payload.auswahl)) return null;
+  return new Set(payload.auswahl.slice(0, 200).map(x => String(x)));
+}
+
 /**
  * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927) - wie in der Bestellmail.
  * `geschwister`: Positionen derselben Bestellung (fuer "einzige Kettel-Position beim Lieferanten").
  */
-function kettlerBestellmassFuer(dir, p, geschwister = []) {
+function kettlerBestellmassFuer(dir, p, geschwister = [], { statusAlle = {}, nur = null } = {}) {
   if (!p?.lieferant) return null;
   try {
     const st = stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant);
-    const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && kettlerBestellmass(x, st));
-    return kettlerBestellmass(p, st, { einzige: kettel.length === 1 });
+    return bestellmassFuerAuswahl(p, st, geschwister, { statusAlle, nur });
   } catch { return null; }
 }
 
@@ -1110,7 +1116,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (blockiert) throw new ApiError(409, blockiert.beschaffung?.klaerung || 'Die bestätigte Fehlmenge ist noch offen. Zuerst den Wareneingang vervollständigen.');
       setzeStatusPositionen(statusDatei, betroffen.map(p => ({ orderId, lineItemId: p.lineItemId, status, actor, bestellmenge: p.bestellSoll || p.bestellmenge || null, lieferantBestellnummer, notiz: text, jetzt: now(),
         ...(status === 'bestellt' && ['kunde', 'kettler'].includes(kettelwege?.[p.lineItemId]) ? { ueber: kettelwege[p.lineItemId], abholort: kettelwege[p.lineItemId] === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
-          bestellmass: kettelwege[p.lineItemId] === 'kettler' ? kettlerBestellmassFuer(dir, p, positionen) : null } : {}),
+          bestellmass: kettelwege[p.lineItemId] === 'kettler' ? kettlerBestellmassFuer(dir, p, positionen, { statusAlle: alle, nur: new Set(betroffen.filter(x => kettelwege[x.lineItemId] === 'kettler').map(x => x.lineItemId)) }) : null } : {}),
         ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail } : {}),
         // Nur der ausdrueckliche Schritt "Erledigt" kennt die Rueckfrage mit Kundenmail - Ergebnisse von Musterauftraegen nicht.
         ...(status === 'erledigt' && schritt === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, alle[positionKey(orderId, p.lineItemId)]) } : {}) })));
@@ -3780,7 +3786,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const wert=v=>/^(UNGEKLAERT|–)?$/.test(String(v??'').trim())?null:v;
           // Gleiche Form wie in der Bestellmail (lieferanten.mjs), damit "ohne Raummass" und die Rollenbreite greifen.
           const bp={ausfuehrung:p.ausfuehrung||[],grosshandelsname:wert(p.einkauf?.lieferant_produktname),kollektion:wert(p.einkauf?.lieferant_kollektion),ausRolleCm:p.ausRolleCm??null};
-          const zuschnitt=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
+          const z0=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
+          // Gemeinsamer Zuschnitt (14.12.2026): massgebend ist das beim Vermerk "bestellt" gespeicherte Bestellmass, nie eine Neuberechnung.
+          const bm=k.statusAlle[positionKey(auftrag.id,p.lineItemId)]?.bestellmass;
+          // Hat die Position ein gespeichertes gemeinsames Bestellmass (Status gesetzt), gilt immer dessen Gruppenmass; fehlen Mitglieder, warnt der Text.
+          const eintragP=k.statusAlle[positionKey(auftrag.id,p.lineItemId)];
+          const zuschnitt=eintragP?.status&&bm?zuschnittAusGruppenmass(z0,bm,id=>pos.some(x=>String(x.lineItemId)===String(id))&&Boolean(k.statusAlle[positionKey(auftrag.id,id)]?.status)):z0;
           // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
           const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
           return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};
@@ -3788,11 +3799,14 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
       // Fuer den Abholer der Name, der auf der Ware steht, dazu Rollenmass und Kettelmass (Benutzer 09.12.2026: so kann er
       // vor Ort Bescheid geben, wenn etwas nicht passt).
-      const artikel=liste.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
-      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
+      // Gemeinsames Stueck: nur EIN Abholstueck, Etiketten aller Teile zusammen.
+      const abholListe=liste.filter((x,i)=>!x.zuschnitt?.gruppe||liste.findIndex(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe)===i)
+        .map(x=>x.zuschnitt?.gruppe?{...x,etikett:liste.filter(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe).map(y=>y.etikett).filter(Boolean).join(', ')}:x);
+      const artikel=abholListe.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
+      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:abholListe.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
       if(mitVorlagen) return {abholTag,
         // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.
-        abholer:abholort?{nummer:abholer.whatsapp||null,vorlage:abholerVorlage({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName})}:null,
+        abholer:abholort?{nummer:abholer.whatsapp||null,vorlage:abholerVorlage({kommission,artikel,anzahl:abholListe.length,abholTag,lieferant,abholort,kettlerName,abholerName})}:null,
         kettler:abholort?{nummer:kettler.whatsapp||null,vorlage:kettlerVorlage({kommission,lieferant,abholTag,kettlerName,abholerName,positionen:liste}),fehlt:ke.fehlt}:null};
       return {
         kettler:{name:kettlerName||'Kettler',text:ke.text,link:waLink(kettler.whatsapp,ke.text),fehlt:ke.fehlt,nummer:Boolean(kettler.whatsapp)},
@@ -4265,7 +4279,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try {
         eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined,
           abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
-          bestellmass: status === 'bestellt' && ueber === 'kettler' ? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || []) : null, jetzt: now(),
+          bestellmass: status === 'bestellt' && ueber === 'kettler' ? (bestellmassAusMail(payload, payload?.ueberQuelle) ?? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || [], { statusAlle: leseAktuellenStatus(file, modell), nur: sammelAuswahl(payload) })) : null, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {
