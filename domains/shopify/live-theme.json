@@ -3,14 +3,14 @@
   "live": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-13T13:10:38Z",
-    "verifiedBy": "Admin API themes(roles: MAIN) nach workflow:live (PR #3047)."
+    "verifiedAt": "2026-12-14T09:25:55Z",
+    "verifiedBy": "Admin API themes(roles: MAIN) nach workflow:live (PR #3053)."
   },
   "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-13T13:10:38Z",
-    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
+    "verifiedAt": "2026-12-14T09:25:55Z",
+    "verifiedBy": "Admin API: UNPUBLISHED nach workflow:live (PR #3053)."
   },
   "fallback": {
     "themeId": "206590509390",
