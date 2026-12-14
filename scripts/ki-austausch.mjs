@@ -86,7 +86,7 @@ export function kopfUmsetzen(von) {
     `[Auftrag von ${von} ueber scripts/ki-austausch.mjs im Repository TeppichParadies.`,
     'Setze ihn in der aktuellen Arbeitskopie um (eigener Branch, frisch von origin/main) und aendere nur Dateien darin.',
     'Nicht: git commit, push oder Branches, Deploys, Installationen, Schreibzugriffe nach aussen (Shopify, Mail, GitHub). Zugangsdaten und Netz hast du nicht.',
-    'Regeln stehen in AGENTS.md (Lieferantennamen nur als Pseudonyme, keine absoluten Pfade). Kleine, gezielte Aenderung, nichts nebenbei umbauen.',
+    'Regeln stehen in AGENTS.md (Lieferantennamen nur als Pseudonyme, keine absoluten Pfade): lies sie zuerst, sie werden dir nicht automatisch geladen. Kleine, gezielte Aenderung, nichts nebenbei umbauen.',
     'Am Ende genau diese Abschnitte, knapp auf Deutsch:',
     'Geaendert: <Datei - was>',
     'Getestet: <Befehl -> Ergebnis>; was du nicht testen konntest, ausdruecklich nennen',
@@ -225,6 +225,16 @@ export function geminiAntwort(ausgabe) {
 // (Gegenstueck zu Codex `workspace-write` ohne Netz). Geprueft 2026-12-14: Schreiben ausserhalb
 // "Operation not permitted", curl "403 user denied".
 export const CLAUDE_SANDBOX = { sandbox: { enabled: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true } };
+const SCHUTZ_HOOKS = ['git-gh-guard.mjs', 'theme-delete-guard.mjs', 'shopify-cli-guard.mjs', 'deploy-command-guard.mjs'];
+
+/** Sandbox, Web-Sperre und die Bash-Schutz-Hooks des Projekts - aus dem vertrauenswuerdigen Hauptcheckout, nicht aus der Kopie. */
+export function claudeEinstellungen(haupt) {
+  const e = { ...CLAUDE_SANDBOX, permissions: { deny: ['WebFetch', 'WebSearch'] } };
+  if (haupt) {
+    e.hooks = { PreToolUse: [{ matcher: 'Bash', hooks: SCHUTZ_HOOKS.map((n) => ({ type: 'command', command: `node ${JSON.stringify(path.join(haupt, '.claude', 'hooks', n))}`, onFailure: 'block' })) }] };
+  }
+  return e;
+}
 
 /**
  * Claude-CLI. Fragen: Plan-Modus (nur lesend). Umsetzen: acceptEdits in der Sandbox,
@@ -233,11 +243,14 @@ export const CLAUDE_SANDBOX = { sandbox: { enabled: true, allowUnsandboxedComman
  * Keine MCP-Server (Shopify, Postfach, Browser ...): --strict-mcp-config ohne Konfiguration.
  * Die Frage kommt ueber stdin; --resume steht zuletzt.
  */
-export function claudeAufruf({ id, modell, aufwand, schreiben = false, ohneProjekt = false }) {
+export function claudeAufruf({ id, modell, aufwand, schreiben = false, ohneProjekt = false, haupt = null }) {
   const a = ['-p', '--output-format', 'json', '--permission-mode', schreiben ? 'acceptEdits' : 'plan', '--strict-mcp-config'];
-  if (schreiben) a.push('--settings', JSON.stringify(CLAUDE_SANDBOX));
-  // Review in einer Kopie fremden (PR-)Codes: dessen Projekt-Hooks liefen sonst ausserhalb der Sandbox - nur Benutzereinstellungen laden
-  if (ohneProjekt) a.push('--setting-sources', 'user');
+  // Umsetzen und Review in einer Kopie, die Claude selbst oder ein PR veraendern kann: weder deren Hooks (laufen ausserhalb der
+  // Sandbox) noch deren pauschale Edit-/Write-/Web-Freigaben laden. Nur Benutzereinstellungen; die Schutz-Hooks kommen
+  // ueber --settings aus dem Hauptcheckout (Codex-Review PR 3085).
+  if (schreiben || ohneProjekt) a.push('--setting-sources', 'user');
+  if (schreiben) a.push('--settings', JSON.stringify(claudeEinstellungen(haupt)));
+  if (schreiben || ohneProjekt) a.push('--disallowedTools', 'WebFetch', 'WebSearch');
   if (modell) a.push('--model', modell);
   if (aufwand) a.push('--effort', aufwand);
   if (id) a.push('--resume', id);
@@ -330,14 +343,23 @@ function merke(datei, name, faden) {
 
 const kinder = new Set(); // laufende KI-Prozesse, werden bei SIGTERM (abbrechen) mitbeendet
 
+function beenden(kind, signal) {
+  try { process.kill(-kind.pid, signal); } catch { try { kind.kill(signal); } catch { /* schon weg */ } }
+}
+
 function lauf(bin, args, { env, cwd, eingabe, timeout = TIMEOUT_MS }) {
   return new Promise((resolve) => {
-    const kind = spawn(bin, args, { env, cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    // detached: eigene Prozessgruppe, damit Zeitlimit und Abbruch auch Enkelprozesse (Bash in der Sandbox) beenden
+    const kind = spawn(bin, args, { env, cwd, stdio: ['pipe', 'pipe', 'pipe'], detached: true });
     kinder.add(kind);
     let out = '';
     let err = '';
     let zeit = false;
-    const uhr = setTimeout(() => { zeit = true; kind.kill('SIGTERM'); }, timeout);
+    const uhr = setTimeout(() => {
+      zeit = true;
+      beenden(kind, 'SIGTERM');
+      setTimeout(() => beenden(kind, 'SIGKILL'), 10000).unref(); // reagiert es nicht: nach 10 s hart
+    }, timeout);
     kind.stdout.on('data', (d) => { out += d; });
     kind.stderr.on('data', (d) => { err += d; });
     kind.on('close', (code) => { clearTimeout(uhr); kinder.delete(kind); resolve({ code, out, err, zeit }); });
@@ -447,7 +469,7 @@ async function auftragAusfuehren(a, { datei, faeden, tiefe, aord }) {
   aendern(aord, auftrag.id, { status: 'laeuft', pid: process.pid, start: new Date().toISOString() });
   auftragErgebnis.text = ''; auftragErgebnis.id = null; auftragErgebnis.meldungen = [];
   process.once('SIGTERM', () => {
-    for (const k of kinder) k.kill('SIGTERM');
+    for (const k of kinder) beenden(k, 'SIGTERM');
     try { aendern(aord, auftrag.id, { status: 'abgebrochen', ende: new Date().toISOString(), fehler: 'Abgebrochen (SIGTERM).' }); } catch { /* egal */ }
     process.exit(143);
   });
@@ -581,7 +603,7 @@ export function claudeModell(art, modell, env = process.env) {
   return modell || env.TP_KI_CLAUDE_MODELL || (art === 'review' ? 'opus' : 'sonnet');
 }
 
-async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false, art = 'frage', auftrag = null }) {
+async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false, art = 'frage', auftrag = null, haupt = null }) {
   const kandidaten = { codex: codexKandidaten, claude: claudeKandidaten, gemini: geminiKandidaten }[ki]();
   const bin = finde(kandidaten);
   if (!bin) throw new Error({
@@ -602,7 +624,7 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
   }
   const args = ki === 'codex'
     ? codexAufruf({ id, modell, aufwand, cd, schreiben })
-    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell, aufwand, schreiben, ohneProjekt: art === 'review' });
+    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell, aufwand, schreiben, ohneProjekt: art === 'review', haupt });
   const { code, out, err, zeit } = await lauf(bin, args, { env, cwd: cd, eingabe: ki === 'gemini' ? '' : frage, timeout: schreiben ? TIMEOUT_UMSETZEN_MS : TIMEOUT_MS });
   const antwort = ki === 'codex' ? codexAntwort(out) : ki === 'gemini' ? geminiAntwort(out) : claudeAntwort(out);
   auftragErgebnis.id = antwort.id || id;
@@ -634,7 +656,7 @@ export function reviewKopf({ pr, titel, head, basis, kopfRef, runde }) {
     `Pruefrunde ${runde}. Die Arbeitskopie, in der du liest, steht genau auf diesem Commit; der Diff gegen die Basis steht unten.`,
     'Pruefe nur diesen Diff und was er beruehrt: Korrektheit, Regressionen, Verstoesse gegen AGENTS.md, fehlende oder falsche Tests. Keine Stilfragen.',
     'Antwortformat:',
-    '- je Befund eine Zeile: P1|P2|P3 Datei:Zeile - Problem - Vorschlag',
+    '- je Befund genau eine Zeile (kein Zeilenumbruch darin): P1|P2|P3 Datei:Zeile - Problem - Vorschlag; Zeile ist eine einzelne Nummer (src/a.mjs:42, kein Bereich, keine Tilde), getrennt mit normalem Bindestrich " - "',
     '- ohne Befund genau die Zeile: KEINE BEFUNDE',
     '- zuletzt: Geprueft: <was du gelesen oder ausgefuehrt hast, und was nicht>',
   ].join('\n');
@@ -747,7 +769,10 @@ async function reviewAusfuehren(a, { datei, tiefe }) {
   const hier = git(['rev-parse', '--show-toplevel']);
   const haupt = path.dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], hier));
   const pruefkopie = path.join(haupt, '.claude', 'worktrees', `_pruefung-pr${pr}-${head.slice(0, 8)}${ki === 'claude' ? '-claude' : ''}`);
-  if (fs.existsSync(pruefkopie)) throw new Error(`Pruefkopie ${pruefkopie} gibt es schon - laeuft gerade ein Review dieses Commits? Sonst entfernen: git worktree remove --force ${pruefkopie}`);
+  // Eine laufende Pruefung dieses PR haette die Startpruefung des Registers schon abgewiesen: die Kopie ist ein Rest nach Absturz oder Neustart
+  if (fs.existsSync(pruefkopie)) {
+    try { git(['worktree', 'remove', '--force', pruefkopie], hier); meldung(`Hinweis: Rest einer abgebrochenen Pruefung entfernt (${pruefkopie}).`); } catch { throw new Error(`Pruefkopie ${pruefkopie} gibt es schon und liess sich nicht entfernen: git worktree remove --force ${pruefkopie}`); }
+  }
   try { git(['cat-file', '-e', `${head}^{commit}`], hier); } catch { git(['fetch', '-q', 'origin', `pull/${pr}/head`], hier); }
   git(['worktree', 'add', '-q', '--detach', pruefkopie, head], hier);
   const cd = pruefkopie;
@@ -816,7 +841,7 @@ async function umsetzenAusfuehren(a, { datei, faeden, tiefe }) {
   let runde = 1;
   if (fs.existsSync(kopie)) {
     if (!f || f.ki !== ki) throw new Error(`${kopie} gibt es schon, aber kein ${ki}-Gespraech "${name}" dazu - anderes Thema waehlen.`);
-    id = f.id;
+    id = f.id || null; // null: die erste Runde brach ab, bevor es eine Sitzung gab - dann neue Sitzung in derselben Kopie (Stand liegt in den Dateien)
     runde = (f.runde || 1) + 1;
     // Ohne Mensch in der Schleife ist die Grenze hart (AGENTS.md: nach drei Runden Ursache klaeren); Ausnahme nur mit TP_KI_RUNDEN_FREI=1
     if (runde > MAX_RUNDEN && process.env.TP_KI_RUNDEN_FREI !== '1') {
@@ -838,7 +863,8 @@ async function umsetzenAusfuehren(a, { datei, faeden, tiefe }) {
   if (!a.frage && !zusatz) throw new Error('Kein Auftrag angegeben.');
   const von = ki === 'claude' ? 'Codex' : 'Claude Code';
   const frage = (id ? '' : kopfUmsetzen(von)) + (a.frage || 'Siehe Text unten.') + (zusatz ? `\n\n<stdin>\n${zusatz}\n</stdin>` : '');
-  const antwort = await frageKi({ ki, id, frage, cd: kopie, tiefe, modell: a.modell, aufwand: a.aufwand, schreiben: true, art: 'umsetzen', auftrag: a.auftrag });
+  merke(datei, name, { ki, id, cd: kopie, runde, zuletzt: new Date().toISOString().slice(0, 16) + 'Z' }); // schon vorab: bricht der Lauf ab, bleibt die Kopie fortsetzbar
+  const antwort = await frageKi({ ki, id, frage, cd: kopie, tiefe, modell: a.modell, aufwand: a.aufwand, schreiben: true, art: 'umsetzen', auftrag: a.auftrag, haupt });
   merke(datei, name, { ki, id: antwort.id || id, cd: kopie, runde, zuletzt: new Date().toISOString().slice(0, 16) + 'Z' });
 
   const geaendert = git(['status', '--porcelain'], kopie).split('\n').filter(Boolean);

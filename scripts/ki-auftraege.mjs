@@ -89,13 +89,19 @@ export function liste(ordner) {
  */
 export function verwaisteMarkieren(ordner, jetzt = Date.now()) {
   const markiert = [];
-  for (const a of liste(ordner)) {
-    if (!STATUS_AKTIV.includes(a.status)) continue;
+  const tot = (a) => {
+    if (!STATUS_AKTIV.includes(a.status)) return false;
     // Ein Lauf dauert hoechstens 60 Minuten plus Vorlauf: laenger als 3 Stunden ist der Prozess weg, auch wenn die PID neu vergeben wurde
     const zuAlt = a.start && jetzt - Date.parse(a.start) > 3 * 3600 * 1000;
-    const tot = a.pid ? (!lebt(a.pid) || zuAlt) : jetzt - Date.parse(a.angelegt) > 60000;
-    if (!tot) continue;
-    markiert.push(aendern(ordner, a.id, { status: 'unterbrochen', ende: new Date(jetzt).toISOString(), fehler: 'Prozess lebt nicht mehr (Neustart oder Absturz) - mit "weiter" fortsetzen.' }));
+    return a.pid ? (!lebt(a.pid) || zuAlt) : jetzt - Date.parse(a.angelegt) > 60000;
+  };
+  for (const a0 of liste(ordner)) {
+    if (!tot(a0)) continue;
+    // Pruefen und Schreiben unter der Sperre: ein gleichzeitiges uebernehmen() wird nie ueberschrieben
+    unterSperre(ordner, () => {
+      const a = lesen(ordner, a0.id);
+      if (a && tot(a)) markiert.push(aendern(ordner, a.id, { status: 'unterbrochen', ende: new Date(jetzt).toISOString(), fehler: 'Prozess lebt nicht mehr (Neustart oder Absturz) - mit "weiter" bzw. der naechsten umsetzen-Runde fortsetzen.' }));
+    });
   }
   return markiert;
 }
@@ -135,11 +141,13 @@ export function startPruefen(ordner, { art, an, thema = null, hash, tiefe = 0, h
   const alle = liste(ordner);
   const aktiv = alle.filter((a) => STATUS_AKTIV.includes(a.status) && (a.pid ? lebt(a.pid) : jetzt - Date.parse(a.angelegt) <= 60000));
   const doppelt = thema && aktiv.find((a) => a.art === art && a.thema === thema);
-  if (doppelt) throw fehler(`Doppelte Bearbeitung: "${art} ${thema}" laeuft schon (Auftrag ${doppelt.id}, ${doppelt.an}). Abwarten: npm run -s ki:frag -- warten ${doppelt.id}`);
+  if (doppelt) throw fehler(`Doppelte Bearbeitung: "${art} ${thema}" laeuft schon (Auftrag ${doppelt.id}, ${doppelt.an}). Abwarten: npm run -s ki:frag -- warten ${doppelt.id}${art === 'frage' ? ' (parallele Fragen an dieselbe KI mit --faden <name> trennen)' : ''}`);
   if (aktiv.length >= grenze.parallel) throw fehler(`Zu viele gleichzeitige KI-Auftraege (${aktiv.length} von ${grenze.parallel}): ${aktiv.map((a) => a.id).join(', ')}. Erst abwarten (status).`);
   const seit24 = alle.filter((a) => a.an === an && jetzt - Date.parse(a.angelegt) < 24 * 3600 * 1000 && a.status !== 'unterbrochen');
   if (seit24.length >= grenze.tag) throw fehler(`Tagesgrenze erreicht: ${seit24.length} Auftraege an ${an} in 24 Stunden (Grenze ${grenze.tag}, TP_KI_MAX_TAG). Das schont das Kontingent - spaeter oder gebuendelt fragen.`, 4);
-  const gleich = !fortsetzung && alle.find((a) => a.an === an && a.hash === hash && a.status !== 'fehler' && jetzt - Date.parse(a.angelegt) < grenze.wiederholungMinuten * 60000);
+  // Nur Ergebnisse, die gelten (fertig, kontingent) oder noch laufen, blockieren; nach Fehler, Zeitlimit, Abbruch, Neustart darf es nochmal. Reviews sind an den Commit gebunden und haben ihre eigene Rundengrenze.
+  const sperrend = ['fertig', 'kontingent', ...STATUS_AKTIV];
+  const gleich = art !== 'review' && !fortsetzung && alle.find((a) => a.an === an && a.hash === hash && sperrend.includes(a.status) && jetzt - Date.parse(a.angelegt) < grenze.wiederholungMinuten * 60000);
   if (gleich) throw fehler(`Wiederholungsschutz: derselbe Auftrag ging vor weniger als ${grenze.wiederholungMinuten} Minuten schon an ${an} (${gleich.id}, ${gleich.status}). Ergebnis: npm run -s ki:frag -- ergebnis ${gleich.id}`);
 }
 

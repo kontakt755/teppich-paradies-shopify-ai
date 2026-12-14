@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  pruefeAuftrag, argvFuer, warteschlange, warteschlangeSichern, durchlauf, rueckmelden, auftragAusArgumenten, MAX_BYTES,
+  pruefeAuftrag, argvFuer, warteschlange, warteschlangeSichern, durchlauf, rueckmelden, verwaisteAnnahmen, auftragAusArgumenten, MAX_BYTES,
 } from '../../scripts/ki-bruecke.mjs';
 import { schreiben, ergebnisPfad } from '../../scripts/ki-auftraege.mjs';
 
@@ -127,4 +127,18 @@ test('Tiefe reist mit: Schema nimmt 0-5, der Dienst reicht sie als TP_KI_TIEFE w
   fs.writeFileSync(path.join(dir, 'job-t.auftrag'), JSON.stringify({ art: 'frage', text: 'x', tiefe: 2 }));
   durchlauf(dir, { wurzel: t, register: path.join(t, 'reg'), skript: f });
   assert.equal(fs.readFileSync(path.join(t, 'tiefe.txt'), 'utf8'), '2');
+});
+
+test('verwaisteAnnahmen: Dienst starb nach der Annahme - der Aufrufer bekommt eine Antwort statt ewigem Warten', () => {
+  const t = tmp();
+  const dir = path.join(t, 'q'); warteschlangeSichern(dir);
+  fs.writeFileSync(path.join(dir, 'job-x.angenommen.json'), '{}');
+  verwaisteAnnahmen(dir);
+  assert.ok(!fs.existsSync(path.join(dir, 'job-x.antwort.json')), 'frisch angenommen: noch nicht verwaist');
+  verwaisteAnnahmen(dir, Date.now() + 200000);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'job-x.antwort.json'), 'utf8')).status, 'unterbrochen');
+  fs.writeFileSync(path.join(dir, 'job-y.angenommen.json'), '{}');
+  fs.writeFileSync(path.join(dir, 'job-y.zustand.json'), '{}');
+  verwaisteAnnahmen(dir, Date.now() + 200000);
+  assert.ok(!fs.existsSync(path.join(dir, 'job-y.antwort.json')), 'mit Zuordnung ist nichts verwaist');
 });

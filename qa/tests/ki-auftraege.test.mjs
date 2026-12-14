@@ -116,7 +116,14 @@ test('claudeAufruf: Fragen nur lesend, ohne MCP-Server; Umsetzen mit Sandbox, ni
   assert.ok(!f.includes('--settings'));
   const u = claudeAufruf({ schreiben: true, modell: 'sonnet', aufwand: 'low', id: 's9' });
   assert.equal(u[u.indexOf('--permission-mode') + 1], 'acceptEdits');
-  assert.deepEqual(JSON.parse(u[u.indexOf('--settings') + 1]), CLAUDE_SANDBOX);
+  const einst = JSON.parse(u[u.indexOf('--settings') + 1]);
+  assert.deepEqual(einst.sandbox, CLAUDE_SANDBOX.sandbox);
+  assert.deepEqual(einst.permissions.deny, ['WebFetch', 'WebSearch']);
+  assert.equal(u[u.indexOf('--setting-sources') + 1], 'user', 'Projekteinstellungen der Kopie (Hooks, pauschale Freigaben) werden nicht geladen');
+  assert.ok(u.includes('--disallowedTools') && u.includes('WebFetch'));
+  assert.ok(!f.includes('--setting-sources'), 'Fragen im eigenen Repository behalten die Projekteinstellungen');
+  const h = JSON.parse(claudeAufruf({ schreiben: true, haupt: '/haupt' }).at(claudeAufruf({ schreiben: true, haupt: '/haupt' }).indexOf('--settings') + 1));
+  assert.deepEqual(h.hooks.PreToolUse[0].hooks.map((x) => x.command), ['git-gh-guard.mjs', 'theme-delete-guard.mjs', 'shopify-cli-guard.mjs', 'deploy-command-guard.mjs'].map((n) => `node "/haupt/.claude/hooks/${n}"`), 'Schutz-Hooks aus dem Hauptcheckout');
   assert.equal(CLAUDE_SANDBOX.sandbox.enabled, true);
   assert.equal(CLAUDE_SANDBOX.sandbox.allowUnsandboxedCommands, false);
   assert.equal(u.at(-2), '--resume');
@@ -237,7 +244,10 @@ test('e2e Umsetzen durch Claude: eigene Kopie, Sandbox, kein Commit moeglich, Fo
   const [a] = aufrufe();
   assert.equal(fs.realpathSync(a.cwd), fs.realpathSync(kopie));
   assert.equal(a.args[a.args.indexOf('--permission-mode') + 1], 'acceptEdits');
-  assert.deepEqual(JSON.parse(a.args[a.args.indexOf('--settings') + 1]), CLAUDE_SANDBOX);
+  const einst = JSON.parse(a.args[a.args.indexOf('--settings') + 1]);
+  assert.deepEqual(einst.sandbox, CLAUDE_SANDBOX.sandbox);
+  assert.match(einst.hooks.PreToolUse[0].hooks[0].command, /git-gh-guard\.mjs/);
+  assert.ok(!einst.hooks.PreToolUse[0].hooks[0].command.includes('worktrees'), 'Hooks kommen nicht aus der Kopie');
   assert.equal(a.loop, '1', 'TP_AGENT_LOOP_ACTIVE: der Hook git-gh-guard verbietet commit, push und PR');
   assert.match(r1.err, /Jetzt Codex: git -C .*claude-probe diff lesen/);
   // Runde 2 setzt dieselbe Claude-Sitzung in derselben Kopie fort
@@ -339,4 +349,17 @@ test('e2e: --auftrag ohne Start-Token umgeht keine Startpruefung; Review-Themen 
   lauf(['abbrechen', id]);
   assert.match(claudeAufruf({ ohneProjekt: true }).join(' '), /--setting-sources user/);
   assert.ok(!claudeAufruf({}).includes('--setting-sources'));
+});
+
+test('Wiederholungsschutz: nach Zeitlimit, Abbruch und Neustart darf derselbe Auftrag nochmal; Reviews sind ausgenommen', () => {
+  const o = ordner();
+  const g = grenzen({});
+  for (const s of ['zeitlimit', 'abgebrochen', 'unterbrochen', 'fehler']) {
+    const a = anlegen(o, basis({ art: 'frage', thema: `f-${s}`, text: `gleich-${s}` }), { grenze: { ...g, tag: 99, parallel: 99 } });
+    aendern(o, a.id, { status: s });
+    assert.doesNotThrow(() => anlegen(o, basis({ art: 'frage', thema: `f-${s}`, text: `gleich-${s}` }), { grenze: { ...g, tag: 99, parallel: 99 } }), s);
+  }
+  const r = anlegen(o, basis({ art: 'review', thema: 'pr-1', text: 'review' }), { grenze: { ...g, tag: 99, parallel: 99 } });
+  aendern(o, r.id, { status: 'fertig' });
+  assert.doesNotThrow(() => anlegen(o, basis({ art: 'review', thema: 'pr-1', text: 'review' }), { grenze: { ...g, tag: 99, parallel: 99 } }), 'zweite Review-Runde nach neuem Commit');
 });

@@ -129,7 +129,7 @@ export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdne
     const id = out.split('\n').filter((z) => gueltigeId(z.trim())).at(-1)?.trim();
     if (a.art === 'abbrechen' || a.art === 'status') {
       schreibeAtomar(antwort, { job, status: r.status === 0 ? 'fertig' : 'fehler', exit: r.status ?? 1, text: out || (r.stderr || '').trim() });
-    } else if (r.status === 0 && id) {
+    } else if (id && (r.status === 0 || r.error)) { // auch nach Zeitlimit des Starters: der Hintergrundauftrag kann schon laufen
       schreibeAtomar(path.join(dir, `${job}.zustand.json`), { job, auftrag: id, art: a.art, angenommen: new Date().toISOString() });
       log(`${job}: angenommen als ${id} (${a.art})`);
     } else {
@@ -137,7 +137,19 @@ export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdne
       log(`${job}: nicht gestartet (Exit ${r.status}): ${(r.stderr || '').trim().split('\n')[0]}`);
     }
   }
+  verwaisteAnnahmen(dir);
   rueckmelden(dir, register);
+}
+
+/** Dienst starb zwischen Annahme und Start: ohne Zuordnung antworten statt ewig zu warten (neue Job-ID senden). */
+export function verwaisteAnnahmen(dir, jetzt = Date.now()) {
+  for (const f of fs.readdirSync(dir).filter((n) => /\.angenommen\.json$/.test(n))) {
+    const job = f.replace(/\.angenommen\.json$/, '');
+    if (fs.existsSync(path.join(dir, `${job}.zustand.json`)) || fs.existsSync(path.join(dir, `${job}.antwort.json`))) continue;
+    if (jetzt - fs.lstatSync(path.join(dir, f)).mtimeMs < 150000) continue; // Startzeitlimit 120 s
+    schreibeAtomar(path.join(dir, `${job}.antwort.json`), { job, status: 'unterbrochen', exit: 1, text: 'Der Dienst wurde beendet, bevor der Auftrag gestartet war. Bitte mit neuer Job-ID erneut senden.' });
+    log(`${job}: unterbrochen (angenommen, aber nie gestartet)`);
+  }
 }
 
 /** Beendete Auftraege -> <job>.antwort.json mit Ergebnistext (der Aufrufer wartet auf diese Datei). */
