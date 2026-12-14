@@ -34,10 +34,14 @@ test('argvFuer: feste Argumente, Text nie als Argument, immer von codex und im H
 });
 
 test('auftragAusArgumenten: Kommandozeile -> Schema', () => {
+  const alt = process.env.TP_KI_TIEFE; // der Test gilt auch in KI-Sitzungen (Tiefe >= 1)
+  delete process.env.TP_KI_TIEFE;
+  try {
   assert.deepEqual(auftragAusArgumenten(['frage', 'Wie', 'geht', 'das?'], { faden: 'f1' }), { art: 'frage', text: 'Wie geht das?', faden: 'f1' });
   assert.deepEqual(auftragAusArgumenten(['umsetzen', 'x1', 'Mach', 'es'], {}), { art: 'umsetzen', thema: 'x1', text: 'Mach es' });
   assert.deepEqual(auftragAusArgumenten(['review', '5'], {}), { art: 'review', pr: 5 });
   assert.throws(() => auftragAusArgumenten(['review', 'x'], {}), /pr muss/);
+  } finally { if (alt !== undefined) process.env.TP_KI_TIEFE = alt; }
 });
 
 test('Warteschlange: privater Ordner wird angelegt, ein offener abgewiesen', () => {

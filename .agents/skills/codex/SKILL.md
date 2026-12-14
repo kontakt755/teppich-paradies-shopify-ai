@@ -95,7 +95,7 @@ npm run -s ki:frag -- ergebnis $ID            # Ergebnis eines beendeten Auftrag
 npm run -s ki:frag -- abbrechen $ID           # laufenden Auftrag beenden
 ```
 
-**Wie Claude arbeitet:** Jeder Lauf (Frage, Review, Umsetzung) startet mit nur den Benutzereinstellungen, in der Bash-Sandbox, ohne WebFetch/WebSearch und ohne MCP, mit `TP_AGENT_LOOP_ACTIVE=1` und den Schutz-Hooks aus dem Hauptcheckout (der Plan-Modus allein sperrt Bash nicht). Fragen laufen im Plan-Modus (nur lesend). Umsetzen in `.claude/worktrees/claude-<thema>` auf
+**Wie Claude arbeitet:** Jeder Lauf (Frage, Review, Umsetzung) startet mit nur den Benutzereinstellungen, in der Bash-Sandbox, ohne WebFetch/WebSearch und ohne MCP, mit `TP_AGENT_LOOP_ACTIVE=1` und den Schutz-Hooks aus dem Hauptcheckout (der Plan-Modus allein sperrt Bash nicht). Fragen laufen im Plan-Modus (Claude schreibt dann nicht; Bash koennte hoechstens im Arbeitsordner schreiben, nie committen). Umsetzen in `.claude/worktrees/claude-<thema>` auf
 `claude/<thema>-<datum>` von `origin/main` (`npm ci` schon gelaufen): `acceptEdits` (native Edit/Write nur in der Kopie), Bash schreibt nur in dieser Kopie, kein Netz;
 der Hook `git-gh-guard` verbietet commit, push, PR und Merge. Die Schutz-Hooks fuer Bash (git/gh, Theme-Loeschen,
 Shopify-CLI, Deploy) kommen per `--settings` aus dem Hauptcheckout, nie aus der Kopie. AGENTS.md liest Claude auf
