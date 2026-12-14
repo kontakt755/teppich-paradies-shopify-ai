@@ -22,6 +22,7 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | Produkt angesehen | `product_viewed` | Shopify Standard |
 | Farbe gewaehlt | `tp_farbe_gewaehlt` | dieses Snippet |
 | Masse eingegeben | `tp_masse_eingegeben` | dieses Snippet |
+| Maß gültig, Preis gesehen | `tp_mass_gueltig`, `tp_endpreis_sichtbar` | dieses Snippet, nur Kettelteppich und Rollenware |
 | Muster | `tp_muster_cta_klick`, `tp_muster_im_warenkorb` | dieses Snippet |
 | Beratung | `tp_lead_call`, `tp_lead_whatsapp`, `tp_lead_mail`, `tp_lead_contact_click`, `tp_lead_form_submit` | `tp-lead-events.liquid` |
 | Warenkorb | `product_added_to_cart` (Shopify Standard) + `tp_in_den_warenkorb_konfiguriert` | Shopify Standard + dieses Snippet |
@@ -41,6 +42,8 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 |---|---|---|---|
 | `tp_farbe_gewaehlt` | `tp:farbe-wechsel` (color-swatch-picker.liquid), nativer Variantenwaehler bei Optionsname Farbe/Dekor/Color (deckt auch die Leisten-Farbwahl ab) | `page`, `product_handle`, `variant_id` | Farbe gewaehlt |
 | `tp_masse_eingegeben` | erste gueltige Eingabe (`change`) je Rechner und Seitenaufruf | `page`, `product_handle`, `rechner` (rollware\|paket\|wunschmass\|einfassung\|zubehoer) | Masse eingegeben |
+| `tp_mass_gueltig` | Eigene Eingabe am Maß (Felder, Größenvorschlag, Raummaß-Helfer), danach zeigt der Rechner einen Preis; Vorbelegung und Maß aus der Adresse allein zählen nicht. Einmal je Rechner und Seitenaufruf | `page`, `product_handle`, `rechner` (einfassung\|rollware) | Maß gültig (#2996) |
+| `tp_endpreis_sichtbar` | Wie oben, und die Mitte des Preises im Rechner liegt unverdeckt im Fenster (geprüft nach 800 ms Ruhe). Der Preis in der Kaufleiste zählt nicht. Einmal je Rechner und Seitenaufruf | wie oben, keine Maße oder Beträge | Preis gesehen (#2996) |
 | `tp_muster_cta_klick` | Klick auf einen Link zu `/pages/muster`, den Muster-Knopf (`tp-muster-cta.liquid`) oder den Muster-Link im Rollenware-Rechner (`data-muster-link`) | `page`, `product_handle`, `ort` (`leiste` = Knopf „Muster“ in der Kaufleiste unten, sonst `seite`) | Muster |
 | `tp_muster_im_warenkorb` | Klick auf den Musterkonfigurator-Absenden-Knopf, Bestaetigung ueber sessionStorage-Uebergabe auf `/cart`, nur mit Analyse-Einwilligung (siehe Risiken) | `page`, `anzahl` (wenn bekannt) | Muster |
 | `tp_in_den_warenkorb_konfiguriert` | erfolgreicher Warenkorbzugang eines Rechners auf einer Produktseite (`tp:rechner-warenkorb` aus laengen inkl. Laeufer, einfassung, rollware, paket, wunschmass; zubehoer: `cart:update` des Theme-Formulars mit eingetragener Variante und Menge) | `page`, `product_handle`, `rechner` (laengen\|einfassung\|rollware\|paket\|wunschmass\|zubehoer) | Warenkorb (Zusatzkontext) |
