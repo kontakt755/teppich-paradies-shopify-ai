@@ -1517,3 +1517,17 @@ test('Bestellmass fuer den Vermerk: nur aus der tatsaechlichen Auswahl, manuelle
   const einzelBestellt = { [`${p1.orderId}::${p1.lineItemId}`]: { status: 'bestellt', bestellmass: einzel } };
   assert.equal(bestellmassFuerAuswahl(p3, stA, pos, { statusAlle: einzelBestellt }).gemeinsam, undefined);
 });
+
+test('Gemeinsamer Zuschnitt: einzige zaehlt ueber alle Kettel-Positionen der Bestellung, Gruppe nur mit geklaerter Farbnummer', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  // Einzelklick auf eine von drei Kettel-Positionen: nie "einzige" (sonst Fehlalarm der Belegpruefung statt "unklar").
+  assert.equal(bestellmassFuerAuswahl(pos[0], stA, pos, {}).einzige, undefined);
+  // Ganze Gruppe, aber noch eine weitere Kettel-Position in der Bestellung: Gruppe zaehlt als ein Stueck, die andere als zweites.
+  const zweiGruppe = bestellmassFuerAuswahl(pos[0], stA, pos, { nur: new Set([pos[0].lineItemId, pos[1].lineItemId]) });
+  assert.equal(zweiGruppe.einzige, undefined);
+  assert.equal(bestellmassFuerAuswahl(pos[0], stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) }).einzige, true);
+  // Ohne Farbnummer (Farbe ungeklaert) wird nie gebuendelt.
+  const ohneFarbe = pos.map(p => ({ ...p, einkauf: { ...p.einkauf, farbnummer: 'UNGEKLAERT' } }));
+  assert.equal(gemeinsameZuschnitteAusModell(ohneFarbe, stA).size, 0);
+});

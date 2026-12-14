@@ -889,6 +889,8 @@ export function gemeinsameZuschnitte(positionen, st) {
   for (const p of positionen) {
     const z = zuschnittFuer(p, st);
     if (!z?.volleBreite || z.fehler) continue;
+    // Nur mit geklaerter Artikel- und Farbnummer: sonst koennten verschiedene Farben zu einem Stueck werden.
+    if (!p.artikelnummer || !p.farbnummer) continue;
     const schluessel = [p.orderId, p.artikelnummer, p.farbnummer, z.rolleCm].join('|');
     if (!gruppen.has(schluessel)) gruppen.set(schluessel, []);
     gruppen.get(schluessel).push({ p, z });
@@ -932,7 +934,10 @@ export function bestellmassFuerAuswahl(p, st, geschwister = [], { statusAlle = {
   const dabei = x => x.lineItemId === p.lineItemId || (ids ? ids.has(String(x.lineItemId)) : Boolean(nur?.has(x.lineItemId)));
   const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && dabei(x) && kettlerBestellmass(x, st));
   const gruppen = gemeinsameZuschnitteAusModell(kettel, st);
-  const stuecke = kettel.filter(x => !gruppen.has(x.lineItemId)).length + new Set([...gruppen.values()].map(b => b.mitglieder[0].lineItemId)).size;
+  // Eindeutigkeit (Schutz aus Review #2935) zaehlt ueber ALLE Kettel-Positionen dieser Bestellung beim Lieferanten,
+  // nicht nur ueber die Auswahl; eine Gruppe ist ein Stueck.
+  const alle = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && kettlerBestellmass(x, st));
+  const stuecke = alle.filter(x => !gruppen.has(x.lineItemId)).length + new Set([...gruppen.values()].map(b => b.mitglieder[0].lineItemId)).size;
   return kettlerBestellmass(p, st, { einzige: stuecke === 1, gemeinsam: gruppen.get(p.lineItemId) ?? null });
 }
 

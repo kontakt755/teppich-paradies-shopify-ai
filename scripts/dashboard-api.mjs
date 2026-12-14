@@ -298,6 +298,12 @@ function kettlerAbholortFuer(dir, p) {
  * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927) - wie in der Bestellmail.
  * `geschwister`: Positionen derselben Bestellung (fuer "einzige Kettel-Position beim Lieferanten").
  */
+/** Auswahl der Sammelaktion "Alle als bestellt markieren": lineItemIds, die der Browser zusammen bestellt; sonst null (einzeln). */
+function sammelAuswahl(payload) {
+  if (payload?.ueberQuelle !== 'sammelaktion' || !Array.isArray(payload.auswahl)) return null;
+  return new Set(payload.auswahl.slice(0, 200).map(x => String(x)));
+}
+
 function kettlerBestellmassFuer(dir, p, geschwister = [], { statusAlle = {}, nur = null } = {}) {
   if (!p?.lieferant) return null;
   try {
@@ -3796,10 +3802,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const abholListe=liste.filter((x,i)=>!x.zuschnitt?.gruppe||liste.findIndex(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe)===i)
         .map(x=>x.zuschnitt?.gruppe?{...x,etikett:liste.filter(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe).map(y=>y.etikett).filter(Boolean).join(', ')}:x);
       const artikel=abholListe.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
-      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
+      const ab=abholort?abholerNachricht({kommission,artikel,anzahl:abholListe.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
       if(mitVorlagen) return {abholTag,
         // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.
-        abholer:abholort?{nummer:abholer.whatsapp||null,vorlage:abholerVorlage({kommission,artikel,anzahl:pos.length,abholTag,lieferant,abholort,kettlerName,abholerName})}:null,
+        abholer:abholort?{nummer:abholer.whatsapp||null,vorlage:abholerVorlage({kommission,artikel,anzahl:abholListe.length,abholTag,lieferant,abholort,kettlerName,abholerName})}:null,
         kettler:abholort?{nummer:kettler.whatsapp||null,vorlage:kettlerVorlage({kommission,lieferant,abholTag,kettlerName,abholerName,positionen:liste}),fehlt:ke.fehlt}:null};
       return {
         kettler:{name:kettlerName||'Kettler',text:ke.text,link:waLink(kettler.whatsapp,ke.text),fehlt:ke.fehlt,nummer:Boolean(kettler.whatsapp)},
@@ -4272,7 +4278,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try {
         eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined,
           abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
-          bestellmass: status === 'bestellt' && ueber === 'kettler' ? (bestellmassAusMail(payload, payload?.ueberQuelle) ?? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || [], { statusAlle: leseAktuellenStatus(file, modell) })) : null, jetzt: now(),
+          bestellmass: status === 'bestellt' && ueber === 'kettler' ? (bestellmassAusMail(payload, payload?.ueberQuelle) ?? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || [], { statusAlle: leseAktuellenStatus(file, modell), nur: sammelAuswahl(payload) })) : null, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {
