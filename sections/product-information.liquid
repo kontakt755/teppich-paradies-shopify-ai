@@ -137,6 +137,8 @@
         <p class="sticky-add-to-cart__gesamt" data-testid="sticky-total-display" hidden>
           <span class="visually-hidden">Gesamtpreis</span>
           <span class="sticky-add-to-cart__gesamt-wert"></span>
+          {%- comment -%} Paketware: Paketzahl des Paket-Rechners (Issue 3031), sonst leer. {%- endcomment -%}
+          <span class="sticky-add-to-cart__gesamt-zusatz"></span>
         </p>
         <div
           class="sticky-add-to-cart__variant"
@@ -405,6 +407,18 @@
     display: none;
   }
 
+  .sticky-add-to-cart__gesamt-zusatz {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--tp-fs-xs);
+    font-weight: 400;
+  }
+
+  .sticky-add-to-cart__gesamt-zusatz:empty {
+    display: none;
+  }
+
   .sticky-add-to-cart__button {
     height: var(--height-buy-buttons);
     position: relative;
@@ -630,6 +644,23 @@
     /* Der Preis wird nie gekuerzt, dafuer gibt der Knopf Breite ab. */
     .sticky-add-to-cart__bar .sticky-add-to-cart__info:has(.sticky-add-to-cart__gesamt:not([hidden])) {
       min-width: 6.5rem;
+    }
+  }
+
+  /* Paketware (Issue 3031): neben Gesamtpreis und "Muster" passt "In den
+     Warenkorb legen" am Handy nicht in eine Zeile (390 px: abgeschnitten).
+     Der Knopf bricht dort in zwei Zeilen um, seine Hoehe bleibt. */
+  @media screen and (max-width: 749px) {
+    .sticky-add-to-cart__bar:has(.sticky-add-to-cart__gesamt[data-paket]:not([hidden])) .sticky-add-to-cart__button {
+      padding-block: 0;
+      padding-inline: var(--padding-xs);
+      font-size: var(--tp-fs-sm);
+      line-height: 1.2;
+    }
+
+    .sticky-add-to-cart__bar:has(.sticky-add-to-cart__gesamt[data-paket]:not([hidden])) .sticky-add-to-cart__button .add-to-cart-text__content {
+      white-space: normal;
+      text-align: center;
     }
   }
 

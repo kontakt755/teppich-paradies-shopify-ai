@@ -257,6 +257,21 @@ class StickyAddToCartComponent extends Component {
     this.#targetUsable = true;
 
     if (!button || !button.closest('.tp-kaufweg')) {
+      // Paketware (Issue 3031): Paketzahl und Gesamtpreis des Paket-Rechners
+      // beobachten, damit die Leiste beiden folgt. Knopfzustand und
+      // Beschriftung bleiben wie bisher beim Sticky-Button selbst.
+      const paket = button?.closest('.tp-paket-auswahl');
+      const felder = paket
+        ? ['[data-total-display]', '[data-package-display]', '[data-package-word]', '[data-need-display]']
+            .map((selector) => paket.querySelector(selector))
+            .filter(Boolean)
+        : [];
+      if (felder.length) {
+        this.#targetStateObserver = new MutationObserver(() => this.#syncGesamtpreis());
+        for (const feld of felder) {
+          this.#targetStateObserver.observe(feld, { childList: true, characterData: true, subtree: true });
+        }
+      }
       this.#syncTargetState();
       return;
     }
@@ -384,15 +399,49 @@ class StickyAddToCartComponent extends Component {
    * zeigt ihn nur dort und blendet dafuer den Preis der Leiste aus). Es ist
    * genau der Text, den der Rechner anzeigt - hier wird nichts gerechnet.
    * Ohne gueltige Eingabe bleibt die Leiste wie ohne diesen Zusatz. Paketware
-   * bleibt bewusst beim m²-Preis (Entscheidung 26.11.2026).
+   * blieb bis 12/2026 beim m²-Preis (Entscheidung 26.11.2026); seit Issue
+   * 3031 zeigt sie nach einer Eingabe im Paket-Rechner dessen Gesamtpreis und
+   * darunter dessen Paketzahl, im Ruhezustand (1 Paket, keine Flaeche)
+   * weiter den m²-Preis.
    */
   #syncGesamtpreis() {
     const feld = this.querySelector('.sticky-add-to-cart__gesamt');
     const wert = this.querySelector('.sticky-add-to-cart__gesamt-wert');
     if (!feld || !wert) return;
-    const text = this.#rechnerGesamtpreis(this.#targetAddToCartButton);
+    const paket = this.#paketGesamtpreis(this.#targetAddToCartButton);
+    const text = paket ? paket.preis : this.#rechnerGesamtpreis(this.#targetAddToCartButton);
     if (wert.textContent !== text) wert.textContent = text;
+    const zusatz = this.querySelector('.sticky-add-to-cart__gesamt-zusatz');
+    const zusatzText = paket ? paket.pakete : '';
+    if (zusatz && zusatz.textContent !== zusatzText) zusatz.textContent = zusatzText;
+    // Nur fuer Paketware: das Handy-Layout der Leiste (Knopf zweizeilig)
+    // haengt an diesem Merkmal, Rollenware und Konfigurator bleiben unberuehrt.
+    if (paket) feld.setAttribute('data-paket', '');
+    else feld.removeAttribute('data-paket');
     feld.hidden = !text;
+  }
+
+  /**
+   * Paketware: angezeigter Gesamtpreis und Paketzahl des Paket-Rechners
+   * (blocks/paket-auswahl.liquid), woertlich uebernommen - hier wird nichts
+   * gerechnet. Im Ruhezustand des Rechners (keine Flaeche genannt, 1 Paket)
+   * null: dann bleibt die Leiste beim m²-Preis.
+   * @param {HTMLButtonElement | null} target - Kaufbutton des Paket-Rechners
+   * @returns {{ preis: string, pakete: string } | null}
+   */
+  #paketGesamtpreis(target) {
+    const paket = target?.closest('.tp-paket-auswahl');
+    if (!paket) return null;
+    const lesen = (/** @type {string} */ selector) => (paket.querySelector(selector)?.textContent || '').trim();
+    const preis = lesen('[data-total-display]');
+    const anzahl = lesen('[data-package-display]');
+    const bedarf = lesen('[data-need-display]');
+    if (!preis || preis === '–' || !anzahl || anzahl === '–') return null;
+    if (anzahl === '1' && (!bedarf || bedarf === '–')) return null;
+    // "Originalpakete" des Rechners passt nicht in die schmale Infospalte
+    // (390 px: "12 Originalpak..."); die Leiste nennt dasselbe kurz "Pakete".
+    const wort = lesen('[data-package-word]').replace(/^Originalp/, 'P');
+    return { preis, pakete: `${anzahl} ${wort}`.trim() };
   }
 
   /**
