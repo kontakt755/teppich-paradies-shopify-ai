@@ -5,6 +5,9 @@
  * Archivmonat. Reine Planung ohne Dateien; das Skript baut daraus das PDF.
  */
 
+/** AGB, Preislisten, Merkblaetter: kommen als Anhang einer Rechnungsmail, sind aber keine (14.12.2026). */
+const KEINE_RECHNUNG = /(^|_)(AGB|Allgemeine_Gesch|Preisliste|Ergaenzungspreisliste|Preisaufschlag|Temporarer_Preisaufschlag|Merkblatt|Datenblatt|Widerruf)/i;
+
 /** Rechnungsdatum im Monat? Ohne Rechnungsdatum: Eingangstag, aber nur im eigenen Archivmonat. */
 export function imMonat(b, monat, archivMonat) {
   if (b.rechnungsdatum) return String(b.rechnungsdatum).startsWith(monat);
@@ -22,15 +25,17 @@ export function mappePlanen({ jeMonat, buchungen, monat }) {
   for (const { monat: am, belege } of jeMonat) {
     for (const b of belege || []) {
       if (b.nichtMehrGefunden || b.dublette || gesehen.has(b.sha256 || b.datei)) continue;
+      if (b.rolle === 'rechnung' && KEINE_RECHNUNG.test(String(b.datei))) continue;
       if (b.rolle === 'rechnung' && imMonat(b, monat, am)) { gesehen.add(b.sha256 || b.datei); rechnungen.push({ ...b, datumAusMail: !b.rechnungsdatum }); }
-      else if (b.rolle === 'beilage' && am === monat) { gesehen.add(b.sha256 || b.datei); berichte.push(b); }
+      else if (b.rolle === 'beilage' && am === monat && !KEINE_RECHNUNG.test(String(b.datei))) { gesehen.add(b.sha256 || b.datei); berichte.push(b); }
     }
   }
   // Nur plausible Abbuchungen (der Bankabgleich ordnet auch schwach zu): nicht mehr als 7 Tage vor dem
   // Rechnungsdatum (45 Tage vor dem Maildatum, wenn es fehlt), und bei Einzelzuordnung der Rechnungsbetrag oder hoechstens 5 % Skonto darunter.
   const datumVon = new Map(rechnungen.map(b => [b.datei, b]));
   const plausibel = (x, b, sammel) => {
-    if (!b) return true;
+    // Feste Zuordnung von Hand (Teilzahlung, Fremdwaehrung) gilt ohne Betragspruefung.
+    if (!b || x.beleg?.guete === 'fest') return true;
     const d = String(b.rechnungsdatum || b.tag || '');
     // Ohne Rechnungsdatum ist das Maildatum nur ein Naeherungswert (Rechnung kommt oft spaeter per Mail): 45 Tage.
     const vorlauf = b.rechnungsdatum ? 7 : 45;
@@ -62,4 +67,63 @@ export function mappePlanen({ jeMonat, buchungen, monat }) {
     ohnePflicht: imMonatAus.filter(x => !gedeckt(x) && x.ohnePflicht),
     zahlen: { rechnungen: rechnungen.length, mitAbbuchung: mit.length, ohneAbbuchung: ohne.length, berichte: berichte.length, datumAusMail: rechnungen.filter(b => b.datumAusMail).length },
   };
+}
+
+/**
+ * Kontoauszug-Blaetter (Benutzer 14.12.2026): wie im Laden einsortiert – ein Blatt mit den Buchungen des
+ * Monats in Auszugsreihenfolge (aelteste zuerst), darunter die Rechnungen zu seinen Abbuchungen. Jede
+ * Abbuchung mit Rechnung bekommt eine laufende Nummer; dieselbe Nummer steht auf ihren Rechnungen.
+ * Rechnungen, deren Abbuchung ausserhalb des Monats liegt, folgen danach (`nachgang`) mit weiteren Nummern.
+ * @param buchungen alle Buchungen (zugeordnet, markiert), Reihenfolge wie im Export (neueste zuerst)
+ * @param mitAbbuchung aus mappePlanen
+ * @returns {{ blaetter: [{ blatt, zeilen: [{ x, status, nummer?, belege?, fremd? }] }], nachgang: [{ nummer, abbuchung, belege }] }}
+ *   status: eingang | beleg | andererMonat | ohnePflicht | fehlt
+ */
+export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45, blattVon = null }) {
+  const schluessel = (datum, betrag, name) => `${datum}|${Math.round(betrag * 100)}|${name}`;
+  const jeAbbuchung = new Map();
+  for (const r of mitAbbuchung) {
+    const k = schluessel(r.abbuchung.datum, r.abbuchung.betrag, r.abbuchung.name);
+    if (!jeAbbuchung.has(k)) jeAbbuchung.set(k, []);
+    jeAbbuchung.get(k).push(r);
+  }
+  // Mit echtem Kontoauszug (blattVon liefert Datei und Seite): dessen Reihenfolge und Seiten; was
+  // nicht auf einem Auszug steht, folgt als nachgebautes Blatt aus dem Export.
+  const aufAuszug = blattVon ? buchungen.filter(x => blattVon(x)) : [];
+  const rest = buchungen.map((x, i) => ({ x, i })).filter(({ x }) => !aufAuszug.includes(x) && String(x.datum).startsWith(monat))
+    .sort((a, b) => String(a.x.datum).localeCompare(String(b.x.datum)) || b.i - a.i).map(e => e.x);
+  const imMonat = [...aufAuszug, ...rest];
+  const benutzt = new Set();
+  let nummer = 0;
+  const zeilen = imMonat.map((x) => {
+    if (!(x.betrag < 0)) return { x, status: 'eingang' };
+    const k = schluessel(x.datum, x.betrag, x.name);
+    const belege = benutzt.has(k) ? [] : jeAbbuchung.get(k) || [];
+    const verweis = x.beleg ? [x.beleg] : x.sammel || [];
+    if (belege.length) {
+      benutzt.add(k);
+      nummer += 1;
+      return { x, status: 'beleg', nummer, belege, fremd: verweis.filter(s => !belege.some(b => b.datei === s.datei)) };
+    }
+    if (verweis.length) return { x, status: 'andererMonat', fremd: verweis };
+    return { x, status: x.ohnePflicht ? 'ohnePflicht' : 'fehlt' };
+  });
+  const blaetter = [];
+  const ohne = [];
+  for (const z of zeilen) {
+    const k = blattVon ? blattVon(z.x) : null;
+    if (!k) { ohne.push(z); continue; }
+    const letztes = blaetter.at(-1);
+    if (letztes && letztes.auszug === k) letztes.zeilen.push(z);
+    else blaetter.push({ blatt: blaetter.length + 1, auszug: k, zeilen: [z] });
+  }
+  for (let i = 0; i < ohne.length; i += proBlatt) blaetter.push({ blatt: blaetter.length + 1, auszug: null, zeilen: ohne.slice(i, i + proBlatt) });
+  const nachgang = [];
+  for (const [k, belege] of jeAbbuchung) {
+    if (benutzt.has(k)) continue;
+    nummer += 1;
+    nachgang.push({ nummer, abbuchung: belege[0].abbuchung, belege });
+  }
+  nachgang.sort((a, b) => a.abbuchung.datum.localeCompare(b.abbuchung.datum));
+  return { blaetter, nachgang };
 }

@@ -205,7 +205,9 @@ const STICHWORT_BRUTTO = /(rechnungsbetrag|rechnungssumme|rechnungsendbetrag|ges
 const NICHT_BRUTTO = /netto|zwischensumme|mwst|ust\b|umsatzsteuer|skonto|nachlass|rabatt|fracht|steuerbetrag|anzahlung|bereits|gewicht/i;
 const INKL_STEUER = /inkl\.?\s*(?:der\s*)?(?:mwst|ust|umsatzsteuer)/gi;
 const STICHWORT_NUMMER = /(?:rechnungs?\s*-?\s*(?:nummer|nr\.?|no\.?)|rechnung\s*(?:nr\.?|no\.?|#)|invoice\s*(?:number|no\.?|nr\.?|#)|gutschrifts?\s*-?\s*(?:nummer|nr\.?)|beleg\s*-?\s*(?:nummer|nr\.?)|faktura\s*-?\s*(?:nummer|nr\.?))\s*[:.#]?\s*([A-Z0-9][A-Z0-9/._-]*)/gi;
-const STICHWORT_DATUM = /(?:rechnungsdatum|rechnungs-datum|belegdatum|invoice\s*date|datum\s*der\s*rechnung)\s*[:.]?\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{2,4})/gi;
+// „Rechnungsdatum /Lieferdatum 04.11.2026“ oder „… 13 Nov 2026“ (Amazon, 14.12.2026).
+const STICHWORT_DATUM = /(?:rechnungsdatum|rechnungs-datum|belegdatum|invoice\s*date|datum\s*der\s*rechnung)(?:\s*\/\s*lieferdatum)?\s*[:.]?\s*(\d{1,2})(?:\.\s?(\d{1,2})\.|\.?\s+(jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zä]*\.?\s+)\s?(\d{2,4})/gi;
+const MONATE = { jan: 1, feb: 2, mär: 3, mar: 3, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const BETRAG_IN_ZEILE = /-?\s?\d{1,3}(?:[.,' ]\d{3})*[.,]\d{2}(?:\s?-)?(?!\d)|-?\s?\d+[.,]\d{2}(?:\s?-)?(?!\d)/g;
 // Ein Datum ist kein Betrag: „31.10.2026“ wuerde sonst als 31,10 gelesen. Auch ohne Jahr („bis 15.10.“).
 const DATUM_IN_ZEILE = /(?<![\d.,])(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{4}|\d{2})?(?!\d)/g;
@@ -268,8 +270,9 @@ export function pdfTextLesen(text, { hinweisNummer = null } = {}) {
   if (bestaetigt) nummer = { wert: hinweisNummer.includes('-') ? hinweisNummer : bestaetigt[1].replace(/\s/g, '') };
   const daten = [];
   for (const m of roh.matchAll(STICHWORT_DATUM)) {
-    const j = m[3].length === 2 ? `20${m[3]}` : m[3];
-    daten.push(`${j}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
+    const j = m[4].length === 2 ? `20${m[4]}` : m[4];
+    const mo = m[2] || String(MONATE[m[3].toLowerCase()]);
+    daten.push(`${j}-${mo.padStart(2, '0')}-${m[1].padStart(2, '0')}`);
   }
   // Die Zeile mit dem Betrag zaehlt. Sagt sie nichts, muss der ganze Text eindeutig sein; sonst null.
   const inZeilen = [...new Set(zeilenWaehrung)];
