@@ -61,3 +61,29 @@ export function classify({ url, status, body }) {
   }
   return { url, severity: 'ok', rule: 'MENU_LINK_OK', message: url };
 }
+
+/**
+ * Ratenbegrenzung (#3035): Der Shop antwortet bei schnellen Abrufen mit
+ * HTTP 429 (seltener 503). Das ist kein toter Link. holeMitGeduld wartet und
+ * wiederholt; bleibt es dabei, meldet der Runner den Link als "nicht
+ * pruefbar" (MENU_LINK_UNGEPRUEFT) statt als MENU_LINK_TOT.
+ * hole und warte werden hereingereicht, damit der Ablauf ohne Netz testbar ist.
+ */
+export const GEDROSSELT = new Set([429, 503]);
+
+export async function holeMitGeduld(url, { hole, warte, wartezeitenMs = [15000, 45000] }) {
+  let antwort = await hole(url);
+  for (const ms of wartezeitenMs) {
+    if (!GEDROSSELT.has(antwort.status)) break;
+    await warte(ms);
+    antwort = await hole(url);
+  }
+  return antwort;
+}
+
+export function classifyGedrosselt({ url, status }) {
+  return {
+    url, severity: 'offen', rule: 'MENU_LINK_UNGEPRUEFT',
+    message: `Nicht pruefbar, Shop drosselt (HTTP ${status}): ${url}`,
+  };
+}
