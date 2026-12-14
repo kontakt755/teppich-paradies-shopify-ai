@@ -18,12 +18,13 @@
 //   npm run -s ki:bruecke -- senden umsetzen <thema> "Auftrag" [--hintergrund]       Claude setzt in claude-<thema> um
 //   npm run -s ki:bruecke -- senden review <pr> ["Zusatz"]                           Claude prueft den PR-Diff
 //   npm run -s ki:bruecke -- senden status|abbrechen <auftrags-id>
+//   npm run -s ki:bruecke -- senden deploy <commit> "<woertliche Freigabe>" [--nur pruefen|preview]   gemergte Theme-Aenderungen ausrollen (Preview, Live, Shop pruefen)
 //   npm run -s ki:bruecke -- ergebnis <job>                                          Antwort eines Auftrags
 //   npm run -s ki:bruecke -- dienst                                                  Dienst (startet launchd)
 //   npm run -s ki:bruecke -- pruefen                                                 laeuft der Dienst?
 //
 // Optionen: --modell sonnet|opus|haiku  --aufwand low|medium|high|xhigh  --bis <sek>  --hintergrund
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,8 +33,8 @@ import { auftragsOrdner, ergebnisPfad, gueltigeId, lesen, liste, STATUS_AKTIV, v
 
 export const MAX_BYTES = 24000;
 export const MAX_TEXT = 20000;
-const ARTEN = ['frage', 'umsetzen', 'review', 'abbrechen', 'status'];
-const SCHLUESSEL = ['art', 'text', 'thema', 'pr', 'faden', 'weiter', 'modell', 'aufwand', 'auftrag', 'tiefe'];
+const ARTEN = ['frage', 'umsetzen', 'review', 'abbrechen', 'status', 'deploy'];
+const SCHLUESSEL = ['art', 'text', 'thema', 'pr', 'faden', 'weiter', 'modell', 'aufwand', 'auftrag', 'tiefe', 'commit', 'freigabe', 'nur'];
 const MODELLE = ['sonnet', 'opus', 'haiku'];
 const AUFWAND = ['low', 'medium', 'high', 'xhigh'];
 const NAME = /^[a-z0-9][a-z0-9-]{1,40}$/;
@@ -68,6 +69,12 @@ export function pruefeAuftrag(roh) {
   if (a.art === 'frage') text(true);
   if (a.art === 'umsetzen') { text(true); if (!NAME.test(a.thema ?? '')) throw new Error('thema: Kleinbuchstaben, Ziffern und - (2 bis 41 Zeichen).'); }
   if (a.art === 'review') { text(false); if (!Number.isInteger(a.pr) || a.pr <= 0) throw new Error('pr muss eine PR-Nummer sein.'); }
+  if (a.art === 'deploy') {
+    if (!/^[0-9a-f]{7,40}$/.test(a.commit ?? '')) throw new Error('commit muss die SHA (7 bis 40 Hex-Zeichen) des freigegebenen origin/main sein.');
+    if (typeof a.freigabe !== 'string' || a.freigabe.trim().length < 10 || a.freigabe.length > 300 || /[\u0000-\u001f]/.test(a.freigabe)) throw new Error('freigabe: die woertliche Freigabe des Inhabers, 10 bis 300 Zeichen, eine Zeile.');
+    if (a.nur !== undefined && !['pruefen', 'preview'].includes(a.nur)) throw new Error('nur muss pruefen oder preview sein.');
+    if (a.text !== undefined || a.thema !== undefined || a.pr !== undefined || a.faden !== undefined || a.modell !== undefined) throw new Error('deploy nimmt nur commit, freigabe und nur.');
+  }
   if (a.art === 'abbrechen' || a.art === 'status') { if (!gueltigeId(a.auftrag)) throw new Error('auftrag muss eine Auftrags-ID sein.'); }
   return a;
 }
@@ -124,6 +131,7 @@ export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdne
       continue;
     }
     fs.renameSync(pfad, angenommen);
+    if (a.art === 'deploy') { deployStarten(dir, job, a, wurzel, node); continue; }
     const r = spawnSync(node, [skript, ...argvFuer(a)], { cwd: wurzel, input: a.text ?? '', encoding: 'utf8', timeout: 120000, env: { ...process.env, TP_KI_TIEFE: String(a.tiefe ?? 0), TP_KI_JOB: job } });
     const out = (r.stdout || '').trim();
     const id = out.split('\n').filter((z) => gueltigeId(z.trim())).at(-1)?.trim();
@@ -139,6 +147,17 @@ export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdne
   }
   verwaisteAnnahmen(dir, register);
   rueckmelden(dir, register);
+}
+
+/** Deploy: eigener, vom Dienst geloester Prozess (laeuft Minuten); er schreibt die Antwort selbst. Nur feste Argumente, die Freigabe reist in der Umgebung. */
+function deployStarten(dir, job, a, wurzel, node) {
+  const argv = [path.join(wurzel, 'scripts', 'deploy-bruecke.mjs'), '--commit', a.commit, '--job', job, '--dir', dir, ...(a.nur ? ['--nur', a.nur] : [])];
+  const logDatei = fs.openSync(path.join(dir, `${job}.log`), 'a', 0o600);
+  const kind = spawn(node, argv, { cwd: wurzel, detached: true, stdio: ['ignore', logDatei, logDatei], env: { ...process.env, TP_DEPLOY_FREIGABE: a.freigabe, TP_KI_JOB: job } });
+  kind.unref();
+  fs.closeSync(logDatei);
+  schreibeAtomar(path.join(dir, `${job}.zustand.json`), { job, art: 'deploy', pid: kind.pid, commit: a.commit, nur: a.nur ?? null, angenommen: new Date().toISOString() });
+  log(`${job}: Deploy gestartet (Prozess ${kind.pid}, Commit ${a.commit}${a.nur ? `, nur ${a.nur}` : ''})`);
 }
 
 /** Dienst starb zwischen Annahme und Start: ohne Zuordnung antworten statt ewig zu warten (neue Job-ID senden). */
@@ -163,6 +182,14 @@ export function rueckmelden(dir, register) {
     if (fs.existsSync(path.join(dir, `${job}.antwort.json`))) continue;
     let z;
     try { z = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; }
+    if (z.art === 'deploy') { // Deploy-Prozess weg ohne Antwort (Dienst beendet, Mac neu gestartet): nie ewig warten lassen
+      let lebt = true; try { process.kill(z.pid, 0); } catch { lebt = false; }
+      if (!lebt) {
+        schreibeAtomar(path.join(dir, `${job}.antwort.json`), { job, art: 'deploy', status: 'unterbrochen', exit: 1, text: 'Der Deploy-Prozess ist ohne Ergebnis beendet (Dienst oder Mac neu gestartet). Stand pruefen: npm run -s deploy:frei und npm run workflow:doctor im Deploy-Worktree; ein offenes Deploy-Fenster loescht sich nach 60 Minuten. Danach neu senden.' });
+        log(`${job}: Deploy unterbrochen (Prozess ${z.pid} weg)`);
+      }
+      continue;
+    }
     const x = lesen(register, z.auftrag);
     if (!x || STATUS_AKTIV.includes(x.status)) continue;
     const datei = x.ergebnisDatei && fs.existsSync(x.ergebnisDatei) ? x.ergebnisDatei : ergebnisPfad(register, x.id);
@@ -199,7 +226,7 @@ function argumenteLesen(argv) {
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === '--hintergrund' || t === '--weiter') o[t.slice(2)] = true;
-    else if (['--faden', '--modell', '--aufwand', '--bis'].includes(t)) { o[t.slice(2)] = argv[++i]; if (o[t.slice(2)] === undefined) throw new Error(`${t} braucht einen Wert`); }
+    else if (['--faden', '--modell', '--aufwand', '--bis', '--nur'].includes(t)) { o[t.slice(2)] = argv[++i]; if (o[t.slice(2)] === undefined) throw new Error(`${t} braucht einen Wert`); }
     else if (t.startsWith('--')) throw new Error(`Unbekannte Option ${t}`);
     else o.rest.push(t);
   }
@@ -215,6 +242,7 @@ export function auftragAusArgumenten(rest, o) {
   else if (art === 'umsetzen') { a.thema = erstes; a.text = text.join(' '); }
   else if (art === 'review') { a.pr = Number(erstes); if (text.length) a.text = text.join(' '); }
   else if (art === 'status' || art === 'abbrechen') a.auftrag = erstes;
+  else if (art === 'deploy') { a.commit = erstes; a.freigabe = text.join(' '); if (o.nur) a.nur = o.nur; }
   const tiefe = Number(process.env.TP_KI_TIEFE || 0); // Schleifenschutz: die Tiefe der aufrufenden KI-Sitzung reist mit
   if (tiefe > 0) a.tiefe = tiefe;
   return pruefeAuftrag(a);
@@ -225,7 +253,7 @@ async function senden(dir, rest, o) {
   const job = `job-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${crypto.randomBytes(2).toString('hex')}`;
   schreibeAtomar(path.join(dir, `${job}.auftrag`), a);
   if (o.hintergrund) { console.log(job); console.error(`[Antwort spaeter: npm run -s ki:bruecke -- ergebnis ${job}]`); return; }
-  await ergebnis(dir, job, Number(o.bis || 1800));
+  await ergebnis(dir, job, Number(o.bis || (a.art === "deploy" ? 6000 : 1800)));
 }
 
 async function ergebnis(dir, job, bisSek = 0) {
@@ -262,7 +290,7 @@ async function main() {
   warteschlangeSichern(dir);
   if (befehl === 'senden') return senden(dir, ...(() => { const o = argumenteLesen(rest); return [o.rest, o]; })());
   if (befehl === 'ergebnis') { const o = argumenteLesen(rest); return ergebnis(dir, o.rest[0], Number(o.bis || 0)); }
-  throw new Error('Befehl: senden <frage|umsetzen|review|status|abbrechen> ... | ergebnis <job> | pruefen | dienst');
+  throw new Error('Befehl: senden <frage|umsetzen|review|status|abbrechen|deploy> ... | ergebnis <job> | pruefen | dienst');
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
