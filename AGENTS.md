@@ -149,9 +149,9 @@ Claude führt und arbeitet standardmäßig allein; Codex prüft vor kritischen M
 - **Fertig heißt belegt** (Befehl und Ergebnis, Ungetestetes ausdrücklich nennen): Skill `completion-gate`.
 - Externe 429/503/Timeouts: höchstens ein unmittelbarer Script-Retry (`workflow/retry.mjs`). Einzige Ausnahme: Der HTTP-Check der Preview direkt nach dem Push prüft 5xx (Kaltstart) bis zu zweimal mit Wartezeit nach (`PREVIEW_HTTP_WAITS_MS`); 4xx und bleibende 5xx brechen ab, die Wartezeiten nicht verlängern. Cloud-/Proxy-403 bei Storefront-Zugriff heißt: lokal auf dem Mac ausführen.
 
-## Chat-Wächter (stehende Freigabe des Benutzers, 2026-11-11)
+## Chat-Wächter (stehende Freigabe des Benutzers, 2026-11-11, erweitert 2026-12-14)
 
-Die geplante Aufgabe `chat-waechter` darf wartende Chats mit der empfohlenen Option weiterbringen, fertige Chats archivieren und unkritische PRs nach Skill `tp-ship` mergen. Grenzen und Ablauf (gelten auch für Codex): `.claude/skills/tp-ship/SKILL.md`, Abschnitt „Chat-Wächter“. Kritisch und damit nur mit Ja des Benutzers: Preise, SKUs, Varianten, Massenimporte, Checkout, Deploy-Kette, `.claude/hooks/`, die Chat-Wächter-Regeln; im Zweifel kritisch.
+Die geplante Aufgabe `chat-waechter` darf wartende Chats mit der empfohlenen Option weiterbringen (alles außer Preis-, Geld- und den hier genannten kritischen Fragen), fertige Chats ohne offenen Punkt archivieren und unkritische PRs nach Skill `tp-ship` mergen. Grenzen und Ablauf (gelten auch für Codex): `.claude/skills/tp-ship/SKILL.md`, Abschnitt „Chat-Wächter“. Kritisch und damit nur mit Ja des Benutzers: Preise, SKUs, Varianten, Massenimporte, Checkout, Deploy-Kette, `.claude/hooks/`, die Chat-Wächter-Regeln; im Zweifel kritisch.
 
 ## Sammelüberweisung freigeben (stehende Freigabe des Benutzers, 2026-12-11)
 
