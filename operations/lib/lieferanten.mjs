@@ -977,7 +977,8 @@ export function kettlerBestellmass(p, st, { einzige = false, gemeinsam = null } 
     const refs = gemeinsam.mitglieder.map(m => etikettReferenz(m, zuschnittFuer(m, st))).filter(Boolean).map(r => r.split(' ')[0]);
     const mitglieder = gemeinsam.stuecke.map(s => ({ b: s.w, l: s.l }));
     return { ...bm, bestellt: { b: gemeinsam.plan.rolleCm, l: gemeinsam.plan.laengeCm }, volleBreite: true, lfm: gemeinsam.plan.lfm,
-      text: `gemeinsamer Zuschnitt ${gemeinsam.plan.rolleCm} × ${gemeinsam.plan.laengeCm} cm`, ...(einzige ? { einzige: true } : {}), gemeinsam: true, gruppenRefs: refs, mitglieder };
+      text: `gemeinsamer Zuschnitt ${gemeinsam.plan.rolleCm} × ${gemeinsam.plan.laengeCm} cm`, ...(einzige ? { einzige: true } : {}), gemeinsam: true, gruppenRefs: refs, mitglieder,
+      gruppeIds: gemeinsam.mitglieder.map(m => String(m.lineItemId)), lage: schnittLage(gemeinsam, p.lineItemId) };
   }
   return bm ? { ...bm, ...(einzige ? { einzige: true } : {}) } : null;
 }

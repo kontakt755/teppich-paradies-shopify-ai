@@ -1488,6 +1488,8 @@ test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie di
   assert.match(schnittLage(b, positionen[2].lineItemId), /^Lage: 0 cm von links, 0 cm vom Anfang, Platz 243 × 323 cm$/);
   const bm = kettlerBestellmass(positionen[2], stA, { einzige: true, gemeinsam: gruppen.get(positionen[2].lineItemId) });
   assert.deepEqual(bm.bestellt, { b: 400, l: 323 });
+  assert.equal(bm.gruppeIds.length, 3);
+  assert.match(bm.lage, /^Lage: /);
   // einzige darf ein uebergebenes false nicht ueberschreiben (mehrere Gruppen je Bestellung).
   assert.equal(kettlerBestellmass(positionen[2], stA, { einzige: false, gemeinsam: gruppen.get(positionen[2].lineItemId) }).einzige, undefined);
   // Neun Teppiche 200 x 100: gedreht 3 Reihen je 203 cm = 609, nicht 927.

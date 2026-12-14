@@ -90,7 +90,7 @@ import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
-import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, gemeinsameZuschnitteAusModell, schnittLage, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, gemeinsameZuschnitteAusModell, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -302,12 +302,12 @@ function kettlerBestellmassFuer(dir, p, geschwister = [], { statusAlle = {}, nur
   try {
     const st = stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant);
     // Gemeinsamer Zuschnitt nur ueber die Positionen, die mit dieser Bestellung zusammen bestellt werden: die ausgewaehlten
-    // (nur), sonst die noch offenen, dazu schon bestellte Teile desselben gemeinsamen Stuecks. Einzeln bestellte zaehlen nicht.
-    const dabei = x => {
-      const e = statusAlle[positionKey(x.orderId, x.lineItemId)];
-      if (e?.status === 'bestellt' && e.bestellmass?.gemeinsam === true) return true;
-      return x.lineItemId === p.lineItemId || (nur ? nur.has(x.lineItemId) : !e?.status);
-    };
+    // (nur), sonst die noch offenen; war p schon Teil einer gespeicherten Gruppe, gilt genau diese. Einzeln Bestellte zaehlen nie.
+    // Schon gespeicherte Gruppe, zu der p gehoert (frueher bestelltes Teilstueck): dieselben Mitglieder, gleiche Rechnung.
+    const gespeichert = geschwister.map(x => statusAlle[positionKey(x.orderId, x.lineItemId)]?.bestellmass)
+      .find(bm => bm?.gemeinsam === true && (bm.gruppeIds ?? []).includes(String(p.lineItemId)));
+    const ids = gespeichert ? new Set(gespeichert.gruppeIds) : null;
+    const dabei = x => x.lineItemId === p.lineItemId || (ids ? ids.has(String(x.lineItemId)) : nur ? nur.has(x.lineItemId) : !statusAlle[positionKey(x.orderId, x.lineItemId)]?.status);
     const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && dabei(x) && kettlerBestellmass(x, st));
     // Gemeinsamer Zuschnitt (14.12.2026): wie in der Bestellmail ein Stueck fuer alle Teppiche derselben Ware/Farbe.
     const gruppen = gemeinsameZuschnitteAusModell(kettel, st);
@@ -3787,16 +3787,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const tage=pos.map(p=>abAuskunft(k.statusAlle[positionKey(auftrag.id,p.lineItemId)])?.tag).filter(Boolean).sort();
       const abholTag=abholort?(tage.at(-1)||null):null;
       const kommission=auftrag.name;
-      // Gemeinsamer Zuschnitt (14.12.2026): ein Stueck fuer mehrere Teppiche - Kettler und Abholer sehen dasselbe Gesamtstueck.
-      const gemeinsam=gemeinsameZuschnitteAusModell(pos,stammdatenFuer(k.stammdaten,pos[0].lieferant));
       const liste=pos.map(p=>{
           const wert=v=>/^(UNGEKLAERT|–)?$/.test(String(v??'').trim())?null:v;
           // Gleiche Form wie in der Bestellmail (lieferanten.mjs), damit "ohne Raummass" und die Rollenbreite greifen.
           const bp={ausfuehrung:p.ausfuehrung||[],grosshandelsname:wert(p.einkauf?.lieferant_produktname),kollektion:wert(p.einkauf?.lieferant_kollektion),ausRolleCm:p.ausRolleCm??null};
           const z0=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
-          const g=gemeinsam.get(p.lineItemId);
-          const lage=g?schnittLage(g,p.lineItemId):null;
-          const zuschnitt=g&&z0&&!z0.fehler?{...z0,gemeinsam:true,gruppe:g.mitglieder[0].lineItemId,rolleCm:g.plan.rolleCm,laengeCm:g.plan.laengeCm,lfm:g.plan.lfm,zuschnitt:`Teil des gemeinsamen Stücks ${g.plan.rolleCm} × ${g.plan.laengeCm} cm (${g.stuecke.length} Teppiche in einem Stück, erst auseinanderschneiden)${lage?` – ${lage}`:''}`}:z0;
+          // Gemeinsamer Zuschnitt (14.12.2026): massgebend ist das beim Vermerk "bestellt" gespeicherte Bestellmass, nie eine Neuberechnung.
+          const bm=k.statusAlle[positionKey(auftrag.id,p.lineItemId)]?.bestellmass;
+          const g=bm?.gemeinsam===true&&bm.gruppeIds?.length?bm:null;
+          const zuschnitt=g&&z0&&!z0.fehler?{...z0,gemeinsam:true,gruppe:g.gruppeIds[0],rolleCm:g.bestellt.b,laengeCm:g.bestellt.l,lfm:g.lfm??g.bestellt.l/100,zuschnitt:`Teil des gemeinsamen Stücks ${g.bestellt.b} × ${g.bestellt.l} cm (${g.mitglieder?.length||g.gruppeIds.length} Teppiche in einem Stück, erst auseinanderschneiden)${g.lage?` – ${g.lage}`:''}`}:z0;
           // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
           const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
           return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};
