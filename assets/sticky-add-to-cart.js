@@ -519,9 +519,28 @@ class StickyAddToCartComponent extends Component {
       massText = voll = `Breite ${cm(breite)} cm`;
     }
     const farbName = farbe instanceof HTMLInputElement ? farbe.value : '';
+    // Nur vorbelegtes Einstiegsmass im Konfigurator: die Leiste nennt es als
+    // Beispiel, sonst liest sich der Gesamtpreis wie der fuer das eigene Mass.
+    // Geschuetzte Leerzeichen: schmal bricht nur hinter "Beispiel" um.
+    let beispiel = false;
+    if (kaufweg.hasAttribute('data-tp-ek-vorbelegt')) {
+      const wert = (/** @type {string} */ selector) =>
+        Number(/** @type {HTMLInputElement | null} */ (kaufweg.querySelector(selector))?.value) || 0;
+      const b = wert('[data-breite]');
+      const l = wert('[data-laenge]');
+      if (b && l) {
+        beispiel = true;
+        massText = `Beispiel ${cm(b)} × ${cm(l)} cm`;
+        voll = `Beispielmaß ${cm(b)} × ${cm(l)} cm, bitte prüfen`;
+      }
+    }
     // Mass zuerst: bei langen Farbnamen kuerzt die Ellipse nur das Namensende.
     const teile = [massText, farbName].filter(Boolean);
-    if (!teile.length && !meldetStueck) return;
+    // Ein Beispielmass darf nach der eigenen Eingabe nicht stehen bleiben.
+    const warBeispiel = variantElement.dataset.tpBeispiel !== undefined;
+    if (!teile.length && !meldetStueck && !warBeispiel) return;
+    if (beispiel) variantElement.dataset.tpBeispiel = '';
+    else delete variantElement.dataset.tpBeispiel;
     variantElement.textContent = teile.join(' · ');
     variantElement.title = [farbName, voll].filter(Boolean).join(' · ');
     // Zwei Zeilen statt einer: in der schmalen Infospalte stand sonst nur

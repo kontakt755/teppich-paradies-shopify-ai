@@ -178,7 +178,7 @@
         <label class="tp-ek__mass" data-laenge-feld>
           <span class="tp-ek__mass-label">{{ block.settings.label_laenge | escape }}</span>
           <span class="tp-ek__eingabe">
-            <input type="number" inputmode="numeric" min="{{ tp_lz_min }}" max="{{ tp_lz_max }}" step="1" placeholder="100" aria-describedby="tp-lz-fehler-{{ tp_lz_id }}" data-laenge>
+            <input type="number" inputmode="{% if tp_lz_laeufer %}decimal{% else %}numeric{% endif %}" min="{{ tp_lz_min }}" max="{{ tp_lz_max }}" step="1" placeholder="100" aria-describedby="tp-lz-fehler-{{ tp_lz_id }}" data-laenge>
             <span>cm</span>
           </span>
         </label>
