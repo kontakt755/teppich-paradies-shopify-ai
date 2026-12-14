@@ -108,8 +108,13 @@ test('Kontoauszug-Blaetter: Auszugsreihenfolge, Nummern je Abbuchung, Sammel unt
   // Mit Vorrat: Rechnungen anderer Monate kommen mit hinter das Blatt, unplausible nicht
   const vorrat = new Map([['okt', R('okt', { brutto: 50, tag: '2026-10-28' })], ['vormonat', R('vormonat', { brutto: 500, tag: '2026-10-20' })]]);
   const mitVorrat = auszugBlaetter({ buchungen, mitAbbuchung: mit, monat: '2026-11', vorrat }).blaetter.flatMap(b => b.zeilen);
-  assert.deepEqual(mitVorrat[4].belege.map(b => b.datei), ['s1', 's2', 'okt']);
+  assert.deepEqual(mitVorrat[4].belege.map(b => b.datei), ['s1', 's2']);
+  assert.deepEqual(mitVorrat[4].anderswo.map(b => b.datei), ['okt']); // Oktober-Rechnung: nur vermerkt
   assert.equal(mitVorrat[0].status, 'andererMonat'); // 60 EUR auf 500 EUR Rechnung: nicht plausibel
+  assert.equal(mitVorrat[0].erledigt, undefined);
+  const vorratOk = new Map([['vormonat', R('vormonat', { brutto: 60, tag: '2026-10-20' })]]);
+  const erledigt = auszugBlaetter({ buchungen, mitAbbuchung: mit, monat: '2026-11', vorrat: vorratOk }).blaetter.flatMap(b => b.zeilen)[0];
+  assert.deepEqual([erledigt.status, erledigt.erledigt, erledigt.nummer], ['andererMonat', true, undefined]);
 });
 
 test('Mappe: feste Zuordnung gilt auch bei Teilzahlung', () => {
