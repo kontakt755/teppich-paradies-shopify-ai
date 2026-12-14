@@ -42,6 +42,7 @@ Nachfragen; beide sofort im Warenkorb und in der Kasse kaufbar.
 | Festpreis-Produkt | Je Quellprodukt ein verstecktes Produkt (Status UNLISTED, nicht in Google, nicht in Kollektionen/Suche), gleiche Bilder und Titel. Gleiche Konfiguration = gleiche Variante (wiederverwenden, Preis bei Abweichung neu setzen). |
 | Restrolle | Festpreis-Artikel als Bundle mit der Rollenware als Bestandteil (Menge = Rollenverbrauch). Ersetzt die Zeile "Zuschnitt von der Rolle". |
 | Rueckfall | Antwortet der Server nicht in 4 s, legt das Theme die heutigen Zeilen an. Dasselbe gilt, wenn Shopify die Festpreis-Zeile beim Hinzufuegen ablehnt (422 "Kann Variante nicht finden": ein eben angelegter Artikel ist an der Storefront rund 10 s lang noch nicht kaufbar, Issue 3078). Der Kauf bleibt immer moeglich. |
+| Vorab-Anlage | Nach einer eigenen Masseingabe und 2 s Tipp-Pause fragt der Rechner den Server schon vor dem Kauf (jedes Mass einmal, hoechstens 3 je Seitenaufruf, nicht fuer das nur vorbelegte Mass). So ist der Artikel beim Tipp auf "In den Warenkorb" meist schon kaufbar (Issue 3078). Folge: Es entstehen auch Artikel fuer Masse, die nie gekauft werden - das Aufraeumen alter Varianten bleibt offen. |
 | Warenkorb im Theme | Wird einfacher: eine echte Zeile statt Gruppe. Die alte Gruppenlogik bleibt fuer den Rueckfall. |
 
 ## Was sich dahinter aendern muss
