@@ -1882,7 +1882,7 @@ die installierte Plist entfernen, damit der Dienst nach Anmeldung nicht erneut l
 
 ## Vorpruefung des Chat-Waechters (w-416)
 
-Die geplante App-Aufgabe `chat-waechter` (stündlich werktags 6–22 Uhr, seit 14.12.2026) braucht App-Werkzeuge (Chats lesen,
+Die geplante App-Aufgabe `chat-waechter` (stündlich Mo–Sa 6–18 Uhr, seit 14.12.2026) braucht App-Werkzeuge (Chats lesen,
 anstossen, archivieren) und kann deshalb kein Mac-Dienst werden. Gemessen 26.11.–03.12.:
 324 von 360 Laeufen ohne Wirkung, nachts 105 von 108, je Leerlauf rund 14 Werkzeugaufrufe.
 `npm run -s waechter:vorpruefung` ist ihr erster Schritt, ohne KI: liest die lokalen

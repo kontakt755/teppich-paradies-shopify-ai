@@ -235,7 +235,7 @@ export function leseVorpruefungen(privat, jetzt = new Date()) {
     const vp = stand.vorpruefung;
     if (vp && vp.letzteVorpruefung) {
       zeilen.push({
-        id: 'chat-waechter', titel: 'Chat-Wächter', aufgabe: 'chat-waechter', takt: 'stündlich Mo–Fr', eingerichtet: true,
+        id: 'chat-waechter', titel: 'Chat-Wächter', aufgabe: 'chat-waechter', takt: 'stündlich Mo–Sa', eingerichtet: true,
         letztePruefung: zeitText(vp.letzteVorpruefung),
         ergebnis: vp.letzterStart && vp.letzterStart === vp.letzteVorpruefung ? 'START' : 'NICHTS',
         grund: vp.grund ? kuerze(String(vp.grund), 90) : null, gestartet: null, gespart: vp.gespart ?? 0,
