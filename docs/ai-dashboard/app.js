@@ -50,6 +50,7 @@ import { viewArbeit } from './ansichten/arbeit.mjs';
 import { viewFreigaben, werkbankFragenOffen } from './ansichten/freigaben.mjs';
 import { viewBereiche } from './ansichten/bereiche.mjs';
 import { viewInsights } from './ansichten/insights.mjs';
+import { viewDolmetscher } from './ansichten/dolmetscher.mjs';
 import { ladeAktivitaetsdaten, viewAktivitaet } from './ansichten/aktivitaet.mjs';
 import { viewHeute } from './ansichten/heute.mjs';
 import { viewProzesse } from './ansichten/prozesse.mjs';
@@ -64,7 +65,7 @@ import { starteNachOben } from './bausteine/nach-oben.mjs';
 import { kundenMenueZahl } from './lib/serviceanfragen.mjs';
 import { faelleFuerMenue } from './ansichten/kunden/faelle.mjs';
 
-const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden,prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
+const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden,prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
 
 async function init() {
   registriereAnsichten(VIEWS);
