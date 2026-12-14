@@ -53,18 +53,34 @@
     return werte[0] && werte[1] ? { breite: werte[0], laenge: werte[1] } : null;
   }
 
-  // "350", "350 cm", "3,5 m", "3.5m" -> cm (ganze Zahl). Ohne Einheit gilt:
-  // bis 20 sind Meter (niemand misst einen Raum mit 12 cm), sonst cm.
+  // "350", "350 cm", "3,5 m", "3.5m" -> cm (ganze Zahl). Dieselbe Regel wie
+  // im Laengenfeld des Rechners (ART.parseMass): ohne Einheit sind es immer
+  // Zentimeter, Meter nur mit "m". Keine Heuristik "kleine Zahl = Meter"
+  // mehr (#3014): sie widersprach der Beschriftung "cm" und las 20 als
+  // 20 m, 30 aber als Fehler. ohneEinheit: fuer den Hinweis "meinten Sie m?".
   function leseCm(text) {
     var s = String(text == null ? '' : text).trim().toLowerCase().replace(/\s+/g, '');
     if (s === '') return { cm: 0, leer: true };
     var m = s.match(/^(\d+(?:[.,]\d+)?)(cm|m)?$/);
     if (!m) return { cm: 0, fehler: true };
     var n = parseFloat(m[1].replace(',', '.'));
-    var einheit = m[2] || (n <= 20 ? 'm' : 'cm');
-    var cm = Math.round(einheit === 'm' ? n * 100 : n);
-    if (cm < MIN_CM || cm > MAX_CM) return { cm: cm, fehler: true, bereich: true };
+    var cm = Math.round(m[2] === 'm' ? n * 100 : n);
+    if (cm < MIN_CM || cm > MAX_CM) return { cm: cm, fehler: true, bereich: true, ohneEinheit: !m[2] };
     return { cm: cm };
+  }
+
+  // Fehlertext der Raumhilfe. Steht eine kleine Zahl ohne Einheit im Feld
+  // ("3,5"), nennt die Meldung genau die Eingabe, die als Meter gilt.
+  function fehlerText(texte) {
+    var basis = 'Bitte Maße zwischen ' + MIN_CM + ' und ' + MAX_CM + ' cm eingeben, zum Beispiel 350.';
+    for (var i = 0; i < (texte || []).length; i++) {
+      var roh = String(texte[i] == null ? '' : texte[i]).trim();
+      var r = leseCm(roh);
+      if (r.fehler && r.bereich && r.ohneEinheit && r.cm > 0 && r.cm < MIN_CM) {
+        return basis + ' Für Meter bitte „' + roh + ' m“ schreiben.';
+      }
+    }
+    return basis;
   }
 
   function m2(breiteCm, laengeCm) {
@@ -337,6 +353,7 @@
   root.TPRaummass = {
     ZUGABE_CM: ZUGABE_CM,
     leseCm: leseCm,
+    fehlerText: fehlerText,
     finderRaum: finderRaum,
     rolleVorschlag: rolleVorschlag,
     autoRichtung: autoRichtung,
@@ -843,12 +860,14 @@ if (typeof document !== 'undefined') (function () {
       // haengt per aria-describedby an beiden Feldern (Liquid).
       feldStatus(bIn, b.fehler);
       feldStatus(lIn, l.fehler);
-      if (b.leer || l.leer) return;
+      // Ein fehlerhaftes Feld meldet sich sofort, auch wenn das andere noch
+      // leer ist (#3014: Breite 0 blieb ohne Fehlerzeile).
       if (b.fehler || l.fehler) {
-        fehler.textContent = 'Bitte Maße zwischen 50 und 5000 cm eingeben, zum Beispiel 350.';
+        fehler.textContent = RM.fehlerText([b.fehler ? bIn.value : '', l.fehler ? lIn.value : '']);
         fehler.hidden = false;
         return;
       }
+      if (b.leer || l.leer) return;
       var r = rollen();
       var basis = {
         breite: b.cm, laenge: l.cm, rollen: r, raum: raumMoeglich(), maxRaum: maxRaum(r),
@@ -908,6 +927,13 @@ if (typeof document !== 'undefined') (function () {
         weitere.forEach(function (k) { liste.appendChild(k); });
         mehr.appendChild(liste);
         aus.appendChild(mehr);
+      }
+      // Kein einziges Stueck (#3014: es stand nur "Raumflaeche" da).
+      if (!angebote.length) {
+        var nichts = document.createElement('p');
+        nichts.className = 'tp-rm__info tp-rm__hinweis';
+        nichts.textContent = 'Für diese Maße können wir kein Bestellmaß aus einem Stück vorschlagen. Bitte prüfen Sie die Eingabe – oder rufen Sie uns an, wir planen es mit Ihnen.';
+        aus.appendChild(nichts);
       }
       var raum = document.createElement('p');
       raum.className = 'tp-rm__raum';

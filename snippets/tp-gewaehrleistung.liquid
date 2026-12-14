@@ -90,4 +90,10 @@
     margin: 8px 0 0;
     font-size: var(--tp-fs-sm);
   }
+
+  /* Schmale Fussspalte (1024 px): die Adresse darf umbrechen statt ueber den
+     Seitenrand zu ragen. */
+  .tp-gewaehrleistung__link a {
+    overflow-wrap: anywhere;
+  }
 {% endstylesheet %}

@@ -1263,6 +1263,17 @@ window.tpRwcInit = function (tpRcCfg) {
     zeigeGegenprobe(lengthEcho, 'Länge', lengthInput);
     // Zu lang: keine gruene Bestaetigung neben der roten Fehlermeldung.
     if (tooLong && lengthEcho) lengthEcho.hidden = true;
+    // Unter 100 cm: keine gruene Gegenprobe ("Laenge = 3 cm" bei "2,5"),
+    // sondern sofort der Hinweis, wie Meter einzugeben sind (#3014). Nur
+    // Anzeige - Laenge, Preis und Warenkorb bleiben unveraendert.
+    if (lengthEcho) {
+      // Getippter Wert, nicht die auf die Mindestlaenge angehobene Laenge.
+      var rohCm = ART.parseMass(lengthInput.value, einheitAktiv).cm;
+      var kurzHinweis = ART.meterHinweis(lengthInput.value, 100);
+      lengthEcho.classList.toggle('tp-rwc-gegen--hinweis', !!kurzHinweis);
+      if (kurzHinweis) { lengthEcho.textContent = kurzHinweis; lengthEcho.hidden = false; }
+      else if (rohCm > 0 && rohCm < 100) lengthEcho.hidden = true;
+    }
     if (mindestHint) {
       var eingabeKurz = laengeAngehoben();
       mindestHint.textContent = eingabeKurz
