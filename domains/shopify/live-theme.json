@@ -1,16 +1,16 @@
 {
   "_comment": "Einzige Quelle fuer Theme-IDs. Nirgends sonst darf eine Theme-ID als Fakt in Prosa stehen - qa/run-live-theme-guard.mjs erzwingt das. Nach jedem Theme-Wechsel hier aktualisieren, dann faellt der Guard wieder gruen aus.",
   "live": {
-    "themeId": "204438208846",
-    "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-13T13:10:38Z",
-    "verifiedBy": "Admin API themes(roles: MAIN) nach workflow:live (PR #3047)."
-  },
-  "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-13T13:10:38Z",
-    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
+    "verifiedAt": "2026-12-14T09:10:35Z",
+    "verifiedBy": "Admin API themes(roles: MAIN) nach workflow:live vom 14.12. 09:08 UTC."
+  },
+  "preview": {
+    "themeId": "204438208846",
+    "name": "preview-main-2026-09-15",
+    "verifiedAt": "2026-12-14T09:10:35Z",
+    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht (Admin API: UNPUBLISHED)."
   },
   "fallback": {
     "themeId": "206590509390",
