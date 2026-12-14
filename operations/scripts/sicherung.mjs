@@ -226,6 +226,7 @@ export const NICHT_GESICHERT = Object.freeze({
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
   'whatsapp/dolmetscher-protokoll.jsonl': 'nur Beleg des Dolmetschers mit Nachrichtentexten - fuer den Betrieb nicht noetig',
+  'whatsapp/dolmetscher-postausgang.jsonl': 'Warteschlange: eine Nachricht gilt nur 15 Minuten, danach geht sie nie mehr raus - nichts zu sichern',
   'whatsapp/zugang.json': 'Token des WhatsApp-Systemnutzers bei Meta - im Business-Manager neu erzeugen (Systemnutzer, Token generieren)',
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
   'google-antworten/zugang.json': 'Zugang zur Business Profile API - neu anmelden (npm run -s google-antworten -- --anmelden)',

@@ -501,6 +501,9 @@ gebraeuchlich), Erfassen.
 
 ## Neu: WhatsApp-Dolmetscher (09.12.2026)
 
-- **Dolmetscher** (Weitere Bereiche, nur Inhaber, 14.12.2026) = eigene Seite mit der Karte „WhatsApp-Dolmetscher“; unter dem Titel: „Hier siehst du, ob der WhatsApp-Dolmetscher läuft, was zuletzt zwischen Verkäufern und Abholer hin und her ging und ob die WhatsApp-Vorlagen freigegeben sind.“ Die Karte steht nur noch dort, nicht mehr auf Kennzahlen.
-- **WhatsApp-Dolmetscher** (Seite Dolmetscher) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
+- **Dolmetscher** (Weitere Bereiche, für alle außer „nur lesen“ zum Schreiben, 14.12.2026) = eigene Seite, auf der Kollegen dem Abholer eine Nachricht schreiben; unter dem Titel: „Hier schreibst du <Name> eine Nachricht, zum Beispiel zum Abholen oder für eine Lieferung. Sie geht per WhatsApp raus, auf Deutsch und Türkisch, und seine Antwort steht danach hier.“ Der Inhaber sieht darunter zusätzlich die Dienstkarte (ersetzt „nur Inhaber“ vom selben Tag).
+- **Von** (Dolmetscher) = wer die Nachricht schreibt; alle haben denselben Login, deshalb wählt man den eigenen Namen. Das Gerät merkt sich die Auswahl.
+- **An <Name> senden** (Dolmetscher) = legt die Nachricht in den Postausgang; der Dienst schickt sie gleich per WhatsApp. Danach: „wird gesendet …“ → „zugestellt“ oder „nicht zugestellt“, darunter seine übersetzte Antwort.
+- **Verlauf** (Dolmetscher) = die letzten 15 Nachrichten mit Zeit, Von, Text, Zustellung und Antwort.
+- **WhatsApp-Dolmetscher** (Seite Dolmetscher, nur Inhaber) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
 - **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.

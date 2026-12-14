@@ -50,6 +50,7 @@ import { arbeitKlick } from './ansichten/arbeit.mjs';
 import { freigabenAbsenden, freigabenKlick } from './ansichten/freigaben.mjs';
 import { akquiseKlick, akquiseAenderung } from './ansichten/akquise.mjs';
 import { hausverwaltungenKlick } from './ansichten/hausverwaltungen.mjs';
+import { dolmetscherKlick, dolmetscherEingabe, dolmetscherAenderung } from './ansichten/dolmetscher.mjs';
 import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
 import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen } from './ansichten/laden.mjs';
@@ -142,6 +143,7 @@ export function bindEvents() {
     if (sonderpostenKlick(e)) return;
     if (akquiseKlick(e)) return;
     if (hausverwaltungenKlick(e)) return;
+    if (dolmetscherKlick(e)) return;
     const kt = e.target.closest('[data-kopiertext]');
     if (kt) {
       const text = kt.dataset.kopiertext;
@@ -154,6 +156,7 @@ export function bindEvents() {
   });
   document.addEventListener('change', e => {
     if (versandkostenEingabe(e)) return;
+    if (dolmetscherAenderung(e)) return;
     if (prozesseEingabe(e)) return;
     if (fotosAenderung(e)) return;
     if (socialEingabe(e)) return;
@@ -167,6 +170,7 @@ export function bindEvents() {
   let qTimer;
   document.addEventListener('input', e => {
     if (versandkostenEingabe(e)) return;
+    if (dolmetscherEingabe(e)) return;
     if (lexikonEingabe(e)) return;
     if (prozesseEingabe(e)) return;
     if (musterNachfassenEingabe(e)) return;

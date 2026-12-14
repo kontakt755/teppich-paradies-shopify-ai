@@ -99,7 +99,7 @@ const KOPIEREN = ['verbrauch', 'bestelluebersicht', 'kennzahlen', 'organisation'
 // Spiegel von ANSICHT_ROLLEN in docs/ai-dashboard/kern/router.mjs: diese Ansichten sieht nur der
 // Inhaber; Mitarbeiter und "lesen" landen dort ohnehin auf "Heute". "social" ist fuer "lesen"
 // ausgeblendet (data-nicht-lesen).
-const NUR_INHABER = ['arbeit', 'freigaben', 'bereiche', 'insights', 'dolmetscher', 'aktivitaet', 'team', 'shopwache', 'ratgeber', 'onlineshop'];
+const NUR_INHABER = ['arbeit', 'freigaben', 'bereiche', 'insights', 'aktivitaet', 'team', 'shopwache', 'ratgeber', 'onlineshop'];
 const NICHT_LESEN = ['social'];
 const ROLLEN = ['inhaber', 'mitarbeiter', 'lesen'];
 

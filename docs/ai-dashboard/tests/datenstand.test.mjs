@@ -64,14 +64,15 @@ test('Seiten mit Betriebsdaten haben eine Quelle fuer "Stand"', () => {
   assert.equal(quelleFuerSeite('hilfe'), null);
 });
 
-test('Menue fuer Mitarbeiter: nur Heute, Kunden, Bestellen, Genossenschaften, Hausverwaltungen, Lexikon, Sonderposten, Hilfe', () => {
+test('Menue fuer Mitarbeiter: nur Heute, Kunden, Bestellen, Genossenschaften, Hausverwaltungen, Lexikon, Sonderposten, Dolmetscher, Hilfe', () => {
   const html = fs.readFileSync(path.join(hier, '..', 'index.html'), 'utf8');
   const side = html.slice(html.indexOf('id="mainnav"'), html.indexOf('id="navDashboards"'));
   const links = [...side.matchAll(/<a href="#\/([a-z]+)" data-nav="\1"([^>]*)>/g)];
   const sichtbar = links.filter(([, , attr]) => !/data-nur-inhaber|data-nicht-mitarbeiter/.test(attr)).map(([, n]) => n);
   // Sonderposten seit 06.11.2026: im Laden bucht die verkaufende Person (Inhaber 10.10.); die Restlaenge bleibt Inhabersache.
   // Noch zu schneiden seit 13.11.2026: der Laden schneidet, also sieht ihn jede Rolle.
-  assert.deepEqual(sichtbar.sort(), ['akquise', 'einkauf', 'hausverwaltungen', 'heute', 'hilfe', 'kunden', 'lexikon', 'sonderposten', 'zuschnitt']);
+  // Dolmetscher seit 14.12.2026: Kollegen schreiben dem Abholer direkt (die Dienstkarte darin bleibt Inhabersache).
+  assert.deepEqual(sichtbar.sort(), ['akquise', 'dolmetscher', 'einkauf', 'hausverwaltungen', 'heute', 'hilfe', 'kunden', 'lexikon', 'sonderposten', 'zuschnitt']);
   assert.match(html, /data-nav-gruppe="weitere"/);
   assert.ok(!html.includes('id="navMore"'), 'keine pauschale Mehr-Gruppe mehr');
   assert.match(html, /id="datenstandLeiste"/);

@@ -112,7 +112,7 @@ docs/ai-dashboard/
   lib/adress-etiketten.mjs      Adressaufkleber (Absender, Empfänger, Bestellnummer) auf derselben Rolle – testbar ohne Drucker
   lib/muster-packen.mjs         „Muster packen“: offene Musterbestellungen je Kunde, vorher/nachher, Aufkleberreihenfolge – Browser UND Server
   lib/kennzahlen.mjs            „Ø je Bestellung ohne Muster“ für die Kennzahlen auf „Heute“
-  lib/dolmetscher.mjs           Karte „WhatsApp-Dolmetscher“: Protokoll aufbereiten, Vorlagenstatus und Dienstzustand in Klartext – Browser UND Server
+  lib/dolmetscher.mjs           Dolmetscher: Karte „WhatsApp-Dolmetscher“ (Protokoll, Vorlagenstatus, Dienstzustand) und Verlauf der Nachrichten an den Abholer (`verlaufAus`) in Klartext – Browser UND Server
   lib/verbrauch.mjs             Modellnamen und Tokenzahlen für die Kachel „Claude-Verbrauch“ (Insights)
   lib/serviceanfragen.mjs       Service-Anfragen: Werte, Prüfung, Formular-Mail lesen, Auswertung je Woche/Quelle – Browser UND Server
   lib/laden.mjs                 Ansicht Laden: Zeilen aus Rückrufen, wartenden Kunden und eigenen Aufgaben, rote Zeile – Browser UND Server

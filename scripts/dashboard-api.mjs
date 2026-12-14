@@ -28,7 +28,8 @@ import { routinenStand } from '../operations/lib/routinen.mjs';
 import { parseLaunchctl } from '../operations/lib/automationen-uebersicht.mjs';
 import { leseZugang as leseWhatsappZugang, vorlagenStatus as whatsappVorlagenStatus } from '../operations/lib/whatsapp-api.mjs';
 import { VORLAGE_AUFTRAG, VORLAGE_ANTWORT } from '../operations/lib/whatsapp-dolmetscher.mjs';
-import { vorgaengeAus, vorlageKlartext, dienstZustand } from '../docs/ai-dashboard/lib/dolmetscher.mjs';
+import { vorgaengeAus, vorlageKlartext, dienstZustand, verlaufAus, VERLAUF_ANZAHL } from '../docs/ai-dashboard/lib/dolmetscher.mjs';
+import { leseAusgang, haengeAn, pruefeEingabe, leseAbsender, postausgangPfad, PostausgangFehler, MAX_ZEICHEN as DOLMETSCHER_MAX_ZEICHEN, MAX_WARTEND as DOLMETSCHER_MAX_WARTEND } from '../operations/lib/dolmetscher-postausgang.mjs';
 import { personId as bestellPersonId } from '../docs/ai-dashboard/lib/beschaffung.mjs';
 import { istKundenLinkWert, kundenSchluesselZu } from '../docs/ai-dashboard/lib/kunden-linkwert.mjs';
 import { kalendertag } from '../docs/ai-dashboard/lib/kalendertage.mjs';
@@ -5669,6 +5670,100 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         }
       } catch { vorlagen = null; }
       return { verfuegbar: vorhanden && !fehler, dienst, ...protokoll, vorlagen, fehler };
+    },
+
+    /**
+     * Dolmetscher-Verlauf und Absenderliste fuer die Kollegen (Mitarbeiter und Inhaber; "lesen" darf ansehen).
+     * Der Inhaber sieht zusaetzlich die Fehlertexte im Klartext. Quelle: Postausgang (nur Dashboard schreibt) und Protokoll
+     * des Dienstes (nur der Dienst schreibt), verbunden ueber die ID.
+     */
+    dolmetscherVerlauf({ benutzer = null } = {}) {
+      return this._dolmetscherLage(benutzer);
+    },
+
+    /** Gemeinsame Sicht fuer Verlauf und Senden: Absender, Dienstzustand, Postausgang und Protokoll. */
+    _dolmetscherLage(benutzer, { jetzt = now().getTime() } = {}) {
+      const dir = privatDirPath || privatDir();
+      const inhaber = !benutzer || benutzer.rolle === 'inhaber';
+      let absender = null; let absenderFehler = null;
+      try { absender = leseAbsender(path.join(dir, 'lieferanten', 'stammdaten.json')); } catch (e) {
+        if (!(e instanceof PostausgangFehler)) throw e;
+        absenderFehler = e.message;
+      }
+      let dienst;
+      try {
+        const lesen = dolmetscherDienst || (() => parseLaunchctl(execFileSync('launchctl', ['list'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })).get(DOLMETSCHER_LABEL) || null);
+        dienst = dienstZustand(lesen(), true);
+      } catch { dienst = dienstZustand(null, false); }
+      let ausgang;
+      try { ausgang = leseAusgang(postausgangPfad(dir)); } catch (e) {
+        if (e instanceof PostausgangFehler) { logFehler('dolmetscher', 'Postausgang nicht lesbar'); throw new ApiError(e.status, e.message); }
+        throw e;
+      }
+      let protokollText = '';
+      const datei = path.join(dir, 'whatsapp', 'dolmetscher-protokoll.jsonl');
+      try {
+        const st = fs.statSync(datei);
+        const ENDE = 256 * 1024;
+        const fd = fs.openSync(datei, 'r');
+        try {
+          const laenge = Math.min(st.size, ENDE);
+          const puffer = Buffer.alloc(laenge);
+          fs.readSync(fd, puffer, 0, laenge, st.size - laenge);
+          protokollText = puffer.toString('utf8');
+          if (st.size > ENDE) protokollText = protokollText.slice(protokollText.indexOf('\n') + 1);
+        } finally { fs.closeSync(fd); }
+      } catch (e) {
+        if (e?.code !== 'ENOENT') { logFehler('dolmetscher', `${datei}: ${String(e?.message || e).slice(0, 200)}`); throw new ApiError(500, 'Das Protokoll des Dolmetschers ist nicht lesbar. Der Inhaber muss das ansehen.'); }
+      }
+      const verlauf = verlaufAus(ausgang.eintraege, protokollText, { jetzt, inhaber, rufname: absender?.rufname || 'den Abholer', anzahl: VERLAUF_ANZAHL });
+      return {
+        verfuegbar: Boolean(absender),
+        hinweis: absenderFehler,
+        rufname: absender?.rufname || null,
+        absender: absender?.namen || [],
+        test: Boolean(absender?.test),
+        maxZeichen: DOLMETSCHER_MAX_ZEICHEN,
+        // Laeuft der Dienst nicht, kommen Nachrichten nicht an: das sehen alle (ohne Fehlercodes). "unbekannt" ist kein Alarm.
+        dienst: { zustand: dienst.zustand, text: inhaber ? dienst.text : null },
+        eintraege: verlauf.eintraege,
+        wartend: verlauf.wartend,
+        unlesbar: inhaber ? ausgang.unlesbar : 0,
+      };
+    },
+
+    /**
+     * Nachricht eines Kollegen an den Abholer: pruefen und in den Postausgang legen. Verschickt wird sie vom
+     * Dolmetscher-Dienst (nie von hier). Dieselbe ID zweimal (Doppelklick, Wiederholung) legt nichts doppelt an.
+     * Lehnt ab, wenn der Dienst nicht laeuft oder schon mehrere Nachrichten unabgeholt warten - sonst ginge sie
+     * erst spaeter oder gar nicht raus, und das merkt der Absender nicht.
+     */
+    dolmetscherSenden(payload = {}, { benutzer = null } = {}) {
+      const lage = this._dolmetscherLage(benutzer);
+      if (!lage.verfuegbar) throw new ApiError(503, lage.hinweis || 'Der Dolmetscher ist nicht eingerichtet.');
+      let eingabe;
+      try { eingabe = pruefeEingabe(payload, lage.absender); } catch (e) {
+        if (e instanceof PostausgangFehler) throw new ApiError(e.status, e.message);
+        throw e;
+      }
+      const dir = privatDirPath || privatDir();
+      const datei = postausgangPfad(dir);
+      let schon;
+      try { schon = leseAusgang(datei).eintraege.find(p => p.id === eingabe.id); } catch (e) {
+        if (e instanceof PostausgangFehler) throw new ApiError(e.status, e.message);
+        throw e;
+      }
+      if (schon) return { ok: true, doppelt: true, id: schon.id };
+      if (['nicht-geladen', 'gestoppt'].includes(lage.dienst.zustand)) {
+        throw new ApiError(503, `Der Dolmetscher läuft gerade nicht – die Nachricht wurde NICHT gesendet. Bitte ${lage.rufname} direkt anrufen und dem Inhaber Bescheid sagen.`);
+      }
+      if (lage.wartend >= DOLMETSCHER_MAX_WARTEND) {
+        throw new ApiError(429, 'Die letzten Nachrichten sind noch nicht beim Dolmetscher angekommen. Bitte kurz warten – oder den Abholer direkt anrufen.');
+      }
+      const jetzt = now();
+      haengeAn(datei, { id: eingabe.id, zeit: jetzt.toISOString(), von: eingabe.von, text: eingabe.text, benutzer: anzeigename(benutzer, null) }, jetzt.getTime());
+      merke(benutzer, null, 'Dolmetscher', `Nachricht von ${eingabe.von} an den Abholer`);
+      return { ok: true, id: eingabe.id };
     },
 
     /**

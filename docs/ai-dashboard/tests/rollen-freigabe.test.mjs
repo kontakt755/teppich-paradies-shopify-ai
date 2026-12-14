@@ -139,6 +139,8 @@ const MITARBEITER_ERLAUBT = [
   'freigaben/uebernehmen',
   'fehler/bild',
   'etiketten/mac-druck',
+  'dolmetscher/verlauf',
+  'dolmetscher/senden',
 ];
 
 const quelle = fs.readFileSync(new URL('../../../scripts/serve-dashboard.mjs', import.meta.url), 'utf8');
