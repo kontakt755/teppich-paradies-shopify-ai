@@ -43,6 +43,14 @@ export function doctorOk(ausgabe, exit) {
   return { ok: nurEvidence, offen };
 }
 
+/** deploy:frei meldet das offene Preview-Fenster fuer genau diesen Commit (ohne laufende Workflow-Sperre) - die Fortsetzung mit --nur live. */
+export function eigenesPreviewFenster(ausgabe, quelle) {
+  const t = String(ausgabe);
+  if (/laeuft/.test(t.split(' in ')[0])) return false; // eine Workflow-Sperre ist aktiv: ein Deploy laeuft wirklich
+  const m = t.match(/Deploy-Fenster offen seit \S+ \(Preview fuer ([0-9a-f]{7,40}), Live steht noch aus\)/);
+  return !!m && String(quelle).startsWith(m[1]);
+}
+
 /** Aus dem HTML der oeffentlichen Startseite: welches Theme ist gerade MAIN? */
 export function shopTheme(html) {
   const m = String(html).match(/Shopify\.theme\s*=\s*(\{[^}]*\})/);
@@ -86,9 +94,10 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
     const quelle = git(wt, 'rev-parse', 'origin/main').out.trim();
     if (!quelle.startsWith(commit)) return ende('abgelehnt', `origin/main steht auf ${quelle.slice(0, 9)}, freigegeben war ${commit.slice(0, 9)}. Es kam etwas dazu oder die Freigabe ist veraltet - neu pruefen und neu senden. Der Deploy-Worktree blieb unveraendert.`);
     const frei = lauf('npm', ['run', '-s', 'deploy:frei'], { cwd: wt, timeout: 60000 });
-    if (frei.exit !== 0) return ende('belegt', `Deploy-Fenster belegt - ein anderer Deploy laeuft:\n${frei.out.trim()}`);
-    ok('Freigegebene SHA = origin/main, Deploy-Fenster frei');
-    const p = git(wt, 'merge', '--ff-only', 'origin/main');
+    const fortsetzung = nur === 'live' && frei.exit !== 0 && eigenesPreviewFenster(frei.out, quelle);
+    if (frei.exit !== 0 && !fortsetzung) return ende('belegt', `Deploy-Fenster belegt - ein anderer Deploy laeuft:\n${frei.out.trim()}`);
+    ok(fortsetzung ? 'Freigegebene SHA = origin/main, offenes Preview-Fenster gehoert zu genau diesem Commit (Fortsetzung)' : 'Freigegebene SHA = origin/main, Deploy-Fenster frei');
+    const p = git(wt, 'merge', '--ff-only', quelle); // die geprueften, vollen SHA - nicht erneut origin/main (ein paralleler Fetch kann es verschieben)
     if (p.exit !== 0) return ende('fehler', `main laesst sich nicht vorspulen (fremde Aenderung im Deploy-Worktree?):\n${p.out.trim()}`);
     const kopf = git(wt, 'rev-parse', 'HEAD').out.trim();
     if (kopf !== quelle) return ende('fehler', `HEAD ${kopf.slice(0, 9)} ist nach dem Vorspulen nicht origin/main ${quelle.slice(0, 9)}.`);
@@ -123,12 +132,12 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
     if (lv.exit !== 0) {
       // Shopify kann schon veroeffentlicht haben, und erst die Nachpruefung oder der Bericht scheiterte: Stand nachsehen statt "nicht ausgefuehrt" zu behaupten
       let stand = 'Veroeffentlichungsstand unbekannt (Shop nicht lesbar)';
-      let veroeffentlicht = false;
+      let veroeffentlicht = null; // null = unbekannt
       try {
         const t = shopTheme((await holen(SHOP)).html);
         if (t) { veroeffentlicht = t.id === previewId && t.role === 'main'; stand = veroeffentlicht ? `Das neue Theme ${previewId} ist trotzdem schon MAIN` : `Der Shop zeigt weiter Theme ${t.id} (${t.role})`; }
       } catch { /* stand bleibt unbekannt */ }
-      return ende('fehler', `Live meldete Fehler (Exit ${lv.exit}). ${stand}.${veroeffentlicht ? ` Buchung trotzdem noetig: live.themeId = ${previewId}, preview.themeId = ${liveId} in live-theme.json.` : ''}\n${lv.out.trim().split('\n').slice(-30).join('\n')}`, { commit: kopf, previewId, liveId, veroeffentlicht });
+      return ende('fehler', `Live meldete Fehler (Exit ${lv.exit}). ${stand}.${veroeffentlicht === true ? ` Buchung trotzdem noetig: live.themeId = ${previewId}, preview.themeId = ${liveId} in live-theme.json.` : ''}\n${lv.out.trim().split('\n').slice(-30).join('\n')}`, { commit: kopf, previewId, liveId, veroeffentlicht });
     }
     ok('Live ausgefuehrt');
 
@@ -146,32 +155,40 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
   }
 }
 
+function warten(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+
+/** Alle Erwerbsversuche laufen nacheinander: mkdir ist atomar; ein Erwerb dauert Millisekunden, eine liegengebliebene Erwerbssperre (>10 s) wird geraeumt. */
+function erwerb(datei) {
+  const d = `${datei}.erwerb`;
+  for (let i = 0; i < 200; i++) {
+    try { fs.mkdirSync(d, { mode: 0o700 }); return () => { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* egal */ } }; } catch {
+      try { if (Date.now() - fs.statSync(d).mtimeMs > 10000) fs.rmSync(d, { recursive: true, force: true }); } catch { /* jemand war schneller */ }
+      warten(25);
+    }
+  }
+  return null;
+}
+
 /**
- * Sperrdatei nehmen: wx ist atomar; eine verwaiste Sperre (Prozess tot) wird durch Wegrenamen uebernommen.
- * Hat ein Zweiter die Sperre zwischenzeitlich schon uebernommen (Inhalt anders als gelesen), wird sie zurueckgelegt und der Zugriff abgewiesen.
+ * Sperrdatei nehmen. Jeder Versuch laeuft unter einer kurzen Erwerbssperre (mkdir), damit sich drei gleichzeitige Prozesse
+ * nicht gegenseitig eine frische Sperre wegnehmen: unter ihr ist "lesen, Halter pruefen, uebernehmen" unteilbar.
  * Zweite Schicht dahinter: die Sperre des Workflows (.workflow/lock.json, WORKTREE_BUSY).
  */
-export function sperreNehmen(datei, job, { pid = process.pid, zwischen = () => {} } = {}) {
-  const inhalt = `${pid} ${job}\n`;
-  for (let versuch = 0; versuch < 3; versuch++) {
-    try { fs.writeFileSync(datei, inhalt, { flag: 'wx', mode: 0o600 }); return { ok: true }; } catch { /* belegt oder verwaist */ }
-    let alt;
-    try { alt = fs.readFileSync(datei, 'utf8'); } catch { continue; } // inzwischen frei: neuer Versuch
-    const halter = Number(alt.split(' ')[0]);
-    let lebt = false; try { process.kill(halter, 0); lebt = true; } catch { /* weg */ }
-    if (lebt) return { ok: false, halter };
-    zwischen();
-    const weg = `${datei}.alt.${pid}.${versuch}`;
-    try { fs.renameSync(datei, weg); } catch { continue; } // jemand war schneller
-    let gelesen = ''; try { gelesen = fs.readFileSync(weg, 'utf8'); } catch { /* weg */ }
-    if (gelesen !== alt) { // eine fremde, frische Sperre erwischt: zurueck damit
-      try { fs.linkSync(weg, datei); } catch { /* der Besitzer hat schon neu geschrieben */ }
-      try { fs.rmSync(weg, { force: true }); } catch { /* egal */ }
-      return { ok: false, halter: Number(gelesen.split(' ')[0]) || 0 };
+export function sperreNehmen(datei, job, { pid = process.pid } = {}) {
+  const frei = erwerb(datei);
+  if (!frei) return { ok: false, halter: 0 };
+  try {
+    let alt = null;
+    try { alt = fs.readFileSync(datei, 'utf8'); } catch { /* keine Sperre */ }
+    if (alt !== null) {
+      const halter = Number(alt.split(' ')[0]);
+      let lebt = false; try { process.kill(halter, 0); lebt = true; } catch { /* weg */ }
+      if (lebt) return { ok: false, halter };
+      fs.rmSync(datei, { force: true }); // verwaist: uebernehmen
     }
-    try { fs.rmSync(weg, { force: true }); } catch { /* egal */ }
-  }
-  return { ok: false, halter: 0 };
+    fs.writeFileSync(datei, `${pid} ${job}\n`, { flag: 'wx', mode: 0o600 });
+    return { ok: true };
+  } catch { return { ok: false, halter: 0 }; } finally { frei(); }
 }
 
 // ---- Aufruf ----

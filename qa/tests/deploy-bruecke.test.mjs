@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deployKette, deployWorktree, doctorOk, shopTheme, sperreNehmen } from '../../scripts/deploy-bruecke.mjs';
-import { pruefeAuftrag, auftragAusArgumenten, rueckmelden } from '../../scripts/ki-bruecke.mjs';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, shopTheme, sperreNehmen } from '../../scripts/deploy-bruecke.mjs';
+import { pruefeAuftrag, auftragAusArgumenten, argumenteLesen, rueckmelden } from '../../scripts/ki-bruecke.mjs';
 
 const SHA = 'a'.repeat(40);
 const FREIGABE = 'PR 3088 und 3089 freigegeben (Inhaber)';
@@ -203,7 +205,7 @@ test('Kette: Live meldet Fehler, Shop zeigt aber schon das neue Theme -> ehrlich
   assert.match(alt.text, /weiter Theme 204436144462/);
 });
 
-test('sperreNehmen: frei, belegt durch Lebenden, verwaist uebernehmen, Wettlauf bei der Uebernahme', () => {
+test('sperreNehmen: frei, belegt durch Lebenden, verwaist uebernehmen', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-sp-'));
   const datei = path.join(dir, 'deploy.sperre');
   assert.deepEqual(sperreNehmen(datei, 'job-a'), { ok: true });
@@ -211,9 +213,65 @@ test('sperreNehmen: frei, belegt durch Lebenden, verwaist uebernehmen, Wettlauf 
   fs.writeFileSync(datei, '2147483000 job-tot\n'); // verwaist
   assert.deepEqual(sperreNehmen(datei, 'job-c'), { ok: true });
   assert.match(fs.readFileSync(datei, 'utf8'), new RegExp(`^${process.pid} job-c`));
-  // Wettlauf: zwischen Lesen der verwaisten Sperre und Wegrenamen legt ein Zweiter eine frische, lebende Sperre an
+  assert.ok(!fs.existsSync(`${datei}.erwerb`), 'die Erwerbssperre ist wieder frei');
+});
+
+test('sperreNehmen: drei gleichzeitige Prozesse an einer verwaisten Sperre - genau einer gewinnt', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-sp3-'));
+  const datei = path.join(dir, 'deploy.sperre');
   fs.writeFileSync(datei, '2147483000 job-tot\n');
-  const r = sperreNehmen(datei, 'job-d', { zwischen: () => { fs.writeFileSync(datei, `${process.pid} job-konkurrent\n`); } });
-  assert.equal(r.ok, false, 'die fremde frische Sperre bleibt stehen');
-  assert.match(fs.readFileSync(datei, 'utf8'), /job-konkurrent/);
+  const modul = fileURLToPath(new URL('../../scripts/deploy-bruecke.mjs', import.meta.url));
+  const code = `import { sperreNehmen } from ${JSON.stringify(modul)}; const r = sperreNehmen(${JSON.stringify(datei)}, process.argv[1]); console.log(JSON.stringify(r)); if (r.ok) await new Promise((x) => setTimeout(x, 2500));`;
+  const lauf = (name) => new Promise((resolve) => {
+    const k = spawn(process.execPath, ['--input-type=module', '-e', code, name], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = ''; k.stdout.on('data', (d) => { out += d; if (out.includes('\n')) resolve(JSON.parse(out.split('\n')[0])); });
+    k.on('exit', () => resolve(out ? JSON.parse(out.split('\n')[0]) : { ok: false }));
+  });
+  const ergebnis = await Promise.all(['p1', 'p2', 'p3'].map(lauf));
+  assert.equal(ergebnis.filter((e) => e.ok).length, 1, JSON.stringify(ergebnis));
+});
+
+test('argumenteLesen: fehlender Optionswert schluckt nie die naechste Option (--bis --nur preview)', () => {
+  assert.throws(() => argumenteLesen(['deploy', SHA, 'Freigabe', '--bis', '--nur', 'preview']), /braucht einen Wert/);
+  assert.throws(() => argumenteLesen(['--nur']), /braucht einen Wert/);
+  assert.deepEqual(argumenteLesen(['deploy', SHA, '--nur', 'preview', '--bis', '900']).nur, 'preview');
+});
+
+test('eigenesPreviewFenster: nur das offene Fenster fuer genau diesen Commit ohne Workflow-Sperre', () => {
+  const frei = `BELEGT: Deploy-Fenster offen seit 2026-12-14T18:00:00.000Z (Preview fuer 8040c0dc, Live steht noch aus) in /x. Nicht nach main mergen, bis Live durch ist.`;
+  assert.equal(eigenesPreviewFenster(frei, '8040c0dc29169780dc8c80db7e970e1a8b27a513'), true);
+  assert.equal(eigenesPreviewFenster(frei, 'b'.repeat(40)), false, 'anderer Commit');
+  assert.equal(eigenesPreviewFenster('BELEGT: workflow preview (pid 1) laeuft in /x. Nicht nach main', '8040c0dc2'), false, 'ein Deploy laeuft wirklich');
+  assert.equal(eigenesPreviewFenster('BELEGT: irgendwas', SHA), false);
+});
+
+test('Kette nur=live setzt ein offenes Preview-Fenster desselben Commits fort, ein fremdes nicht', async () => {
+  const fenster = (head) => ({ frei: 1, out: `BELEGT: Deploy-Fenster offen seit 2026-12-14T18:00:00.000Z (Preview fuer ${head}, Live steht noch aus) in /x.` });
+  const u = umgebung();
+  const lauf0 = u.lauf;
+  u.lauf = (cmd, args, o) => (args.join(' ').includes('deploy:frei') ? { exit: 1, out: fenster(SHA.slice(0, 8)).out } : lauf0(cmd, args, o));
+  assert.equal((await kette(u, { nur: 'live' })).status, 'fertig');
+  assert.equal((await kette(u, { nur: undefined })).status, 'belegt', 'ohne --nur live bleibt ein offenes Fenster ein Hindernis');
+  const fremd = umgebung();
+  const l1 = fremd.lauf;
+  fremd.lauf = (cmd, args, o) => (args.join(' ').includes('deploy:frei') ? { exit: 1, out: fenster('deadbeef').out } : l1(cmd, args, o));
+  assert.equal((await kette(fremd, { nur: 'live' })).status, 'belegt');
+});
+
+test('Kette: gemergt wird die geprueften volle SHA, nicht erneut origin/main', async () => {
+  const u = umgebung();
+  await kette(u);
+  assert.ok(u.befehle.includes(`git merge --ff-only ${SHA}`), u.befehle.join('\n'));
+  assert.ok(!u.befehle.includes('git merge --ff-only origin/main'));
+});
+
+test('Kette: Live-Fehler und Shop nicht lesbar -> veroeffentlicht ist null (unbekannt), nicht false', async () => {
+  const u = umgebung({ live: { exit: 1, out: 'LIVE_VERIFY' } });
+  u.holen = async () => { throw new Error('Netz weg'); };
+  const r = await kette(u);
+  assert.equal(r.status, 'fehler');
+  assert.equal(r.veroeffentlicht, null);
+  assert.match(r.text, /unbekannt/);
+  const kein = await kette(umgebung({ live: { exit: 1, out: 'x' }, html: 'kein Theme' }));
+  assert.equal(kein.veroeffentlicht, null);
 });

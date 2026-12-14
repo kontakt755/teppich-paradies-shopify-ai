@@ -221,12 +221,12 @@ async function dienst() {
 
 // ---- Aufrufer ----
 
-function argumenteLesen(argv) {
+export function argumenteLesen(argv) {
   const o = { rest: [] };
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === '--hintergrund' || t === '--weiter') o[t.slice(2)] = true;
-    else if (['--faden', '--modell', '--aufwand', '--bis', '--nur'].includes(t)) { o[t.slice(2)] = argv[++i]; if (o[t.slice(2)] === undefined) throw new Error(`${t} braucht einen Wert`); }
+    else if (['--faden', '--modell', '--aufwand', '--bis', '--nur'].includes(t)) { const w = argv[++i]; if (w === undefined || w.startsWith('--')) throw new Error(`${t} braucht einen Wert`); o[t.slice(2)] = w; } // nie die naechste Option als Wert schlucken (--bis --nur preview)
     else if (t.startsWith('--')) throw new Error(`Unbekannte Option ${t}`);
     else o.rest.push(t);
   }
