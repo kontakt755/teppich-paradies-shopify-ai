@@ -113,3 +113,18 @@ test('durchlauf: Ablehnung durch das Register (Tagesgrenze, Doppelbearbeitung) k
   assert.equal(a.exit, 4);
   assert.match(a.text, /Tagesgrenze/);
 });
+
+test('Tiefe reist mit: Schema nimmt 0-5, der Dienst reicht sie als TP_KI_TIEFE weiter', () => {
+  assert.doesNotThrow(() => pruefeAuftrag({ art: 'frage', text: 'x', tiefe: 1 }));
+  for (const t of [-1, 6, 1.5, '1']) assert.throws(() => pruefeAuftrag({ art: 'frage', text: 'x', tiefe: t }), /tiefe/);
+  const alt = process.env.TP_KI_TIEFE;
+  process.env.TP_KI_TIEFE = '1';
+  try { assert.equal(auftragAusArgumenten(['frage', 'x'], {}).tiefe, 1); } finally { if (alt === undefined) delete process.env.TP_KI_TIEFE; else process.env.TP_KI_TIEFE = alt; }
+  const t = tmp();
+  const dir = path.join(t, 'q'); warteschlangeSichern(dir);
+  const f = path.join(t, 'env.mjs');
+  fs.writeFileSync(f, `import fs from 'node:fs';fs.writeFileSync(${JSON.stringify(path.join(t, 'tiefe.txt'))}, process.env.TP_KI_TIEFE);console.log('${ID}');`);
+  fs.writeFileSync(path.join(dir, 'job-t.auftrag'), JSON.stringify({ art: 'frage', text: 'x', tiefe: 2 }));
+  durchlauf(dir, { wurzel: t, register: path.join(t, 'reg'), skript: f });
+  assert.equal(fs.readFileSync(path.join(t, 'tiefe.txt'), 'utf8'), '2');
+});

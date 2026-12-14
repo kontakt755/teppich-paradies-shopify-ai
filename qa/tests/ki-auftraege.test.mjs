@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  anlegen, aendern, lesen, liste, startPruefen, verwaisteMarkieren, grenzen, textHash, neueId, gueltigeId, exitFuer, lebt, zeile,
+  uebernehmen, anlegen, aendern, lesen, liste, startPruefen, verwaisteMarkieren, grenzen, textHash, neueId, gueltigeId, exitFuer, lebt, zeile,
 } from '../../scripts/ki-auftraege.mjs';
 import {
   argumente, claudeAufruf, claudeModell, CLAUDE_SANDBOX, kopfUmsetzen, umsetzenKopie, umsetzenFaden, vonErkennen, auftragsArt,
@@ -278,7 +278,7 @@ test('e2e Hintergrund: ID sofort, status laeuft, abbrechen beendet Kind und Auft
   assert.equal(h.code, 0, h.err);
   const id = h.out.trim();
   assert.match(id, /^a\d{14}-[0-9a-f]{4}$/);
-  assert.match(lauf(['status']).out, /laeuft\s+(mensch|codex|claude)/);
+  assert.match(lauf(['status']).out, /(wartet|laeuft)\s+(mensch|codex|claude)/);
   assert.equal(lauf(['ergebnis', id]).code, 2, 'noch nicht fertig: Exit 2');
   assert.equal(lauf(['warten', id, '--bis', '1']).code, 2);
   const doppelt = lauf(['claude', '--hintergrund', '--faden', 'bg', 'andere Frage']);
@@ -304,4 +304,39 @@ test('verwaiste Auftraege: laeuft laenger als 3 Stunden gilt als weg, auch bei l
   const a = anlegen(o, basis({ thema: 'alt', text: 'alt' }));
   aendern(o, a.id, { status: 'laeuft', pid: process.pid, start: new Date(Date.now() - 4 * 3600 * 1000).toISOString() });
   assert.deepEqual(verwaisteMarkieren(o).map((x) => x.id), [a.id]);
+});
+
+test('uebernehmen: nur einmal, nur mit Start-Token, nur fuer dieselbe Art, Ziel-KI und dasselbe Thema', () => {
+  const o = ordner();
+  const a = anlegen(o, basis({ token: 'geheim1' }));
+  const erwartet = { art: 'umsetzen', an: 'claude', thema: 'x1' };
+  assert.throws(() => uebernehmen(o, a.id, undefined, erwartet), /interne Option/);
+  assert.throws(() => uebernehmen(o, a.id, 'falsch', erwartet), /interne Option/);
+  assert.throws(() => uebernehmen(o, a.id, 'geheim1', { ...erwartet, thema: 'anderes' }), /gehoert zu/);
+  const x = uebernehmen(o, a.id, 'geheim1', erwartet);
+  assert.equal(x.status, 'laeuft');
+  assert.equal(x.pid, process.pid);
+  assert.equal(x.token, null);
+  assert.throws(() => uebernehmen(o, a.id, 'geheim1', erwartet), /interne Option/, 'zweites Mal nie');
+  const b = anlegen(o, basis({ thema: 'x2', text: 'b', token: 't2' }));
+  aendern(o, b.id, { status: 'abgebrochen' });
+  assert.throws(() => uebernehmen(o, b.id, 't2', { ...erwartet, thema: 'x2' }), /interne Option/, 'abgebrochene Auftraege starten nicht mehr');
+});
+
+test('exitFuer: fertig mit gemerktem Exit 1 (nichts geaendert) bleibt Exit 1', () => {
+  assert.equal(exitFuer('fertig', 1), 1);
+  assert.equal(exitFuer('fertig', 0), 0);
+  assert.equal(exitFuer('fertig'), 0);
+});
+
+test('e2e: --auftrag ohne Start-Token umgeht keine Startpruefung; Review-Themen von Codex und Claude sind getrennt', () => {
+  const { lauf } = umgebung();
+  const h = lauf(['claude', '--hintergrund', '--faden', 'bg2', 'LANGSAM bitte']);
+  const id = h.out.trim();
+  const fremd = lauf(['claude', '--faden', 'bg2', '--auftrag', id, 'LANGSAM bitte']);
+  assert.equal(fremd.code, 1);
+  assert.match(fremd.err, /interne Option/);
+  lauf(['abbrechen', id]);
+  assert.match(claudeAufruf({ ohneProjekt: true }).join(' '), /--setting-sources user/);
+  assert.ok(!claudeAufruf({}).includes('--setting-sources'));
 });

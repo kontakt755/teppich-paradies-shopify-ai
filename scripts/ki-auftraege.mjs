@@ -157,6 +157,21 @@ export function anlegen(ordner, daten, optionen) {
   });
 }
 
+/**
+ * Hintergrundkind uebernimmt seinen Auftrag genau einmal: nur mit dem Einmal-Token aus der Umgebung
+ * (TP_KI_START_TOKEN, vom Elternprozess gesetzt) und nur fuer dieselbe Art, Ziel-KI und dasselbe Thema.
+ * Ohne das liesse sich mit --auftrag <id> jede Startpruefung umgehen (Codex-Review PR 3085, P1).
+ */
+export function uebernehmen(ordner, id, token, erwartet, jetzt = new Date()) {
+  return unterSperre(ordner, () => {
+    const x = lesen(ordner, id);
+    if (!x) throw new Error(`Auftrag ${id} nicht gefunden.`);
+    if (!token || !x.token || x.token !== token || x.uebernommen || x.status !== 'wartet') throw new Error('--auftrag ist eine interne Option des Hintergrundstarts und gilt nur einmal mit Start-Token.');
+    for (const k of ['art', 'an', 'thema']) if (x[k] !== erwartet[k]) throw new Error(`Auftrag ${id} gehoert zu ${x.art} ${x.thema} (${x.an}), nicht zu diesem Aufruf.`);
+    return schreiben(ordner, { ...x, token: null, uebernommen: true, status: 'laeuft', pid: process.pid, start: jetzt.toISOString() });
+  });
+}
+
 export function ergebnisPfad(ordner, id) {
   return path.join(ordner, `${id}.md`);
 }
@@ -165,9 +180,9 @@ export function logPfad(ordner, id) {
   return path.join(ordner, `${id}.log`);
 }
 
-/** Exit-Code fuer "ergebnis" und "warten": 0 fertig, 2 laeuft noch, 3 Kontingent, 1 sonst. */
-export function exitFuer(status) {
-  if (status === 'fertig') return 0;
+/** Exit-Code fuer "ergebnis" und "warten": 0 fertig (oder der gemerkte Exit, z. B. 1 "nichts geaendert"), 2 laeuft noch, 3 Kontingent, 1 sonst. */
+export function exitFuer(status, exit = 0) {
+  if (status === 'fertig') return Number(exit) || 0;
   if (STATUS_AKTIV.includes(status)) return 2;
   if (status === 'kontingent') return 3;
   return 1;

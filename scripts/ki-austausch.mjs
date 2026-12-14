@@ -54,12 +54,13 @@
 // Rauschen aus dem geteilten Checkout (.claude/README.md). review laesst Codex
 // deshalb in einer eigenen Pruefkopie genau auf dem Head-Commit lesen.
 import { execFileSync, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  anlegen, aendern, auftragsOrdner, ergebnisPfad, exitFuer, gueltigeId, lesen, liste, logPfad, textHash, verwaisteMarkieren, zeile,
+  anlegen, aendern, uebernehmen, auftragsOrdner, ergebnisPfad, exitFuer, gueltigeId, lesen, liste, logPfad, textHash, verwaisteMarkieren, zeile,
   lebt, STATUS_AKTIV,
 } from './ki-auftraege.mjs';
 
@@ -232,9 +233,11 @@ export const CLAUDE_SANDBOX = { sandbox: { enabled: true, allowUnsandboxedComman
  * Keine MCP-Server (Shopify, Postfach, Browser ...): --strict-mcp-config ohne Konfiguration.
  * Die Frage kommt ueber stdin; --resume steht zuletzt.
  */
-export function claudeAufruf({ id, modell, aufwand, schreiben = false }) {
+export function claudeAufruf({ id, modell, aufwand, schreiben = false, ohneProjekt = false }) {
   const a = ['-p', '--output-format', 'json', '--permission-mode', schreiben ? 'acceptEdits' : 'plan', '--strict-mcp-config'];
   if (schreiben) a.push('--settings', JSON.stringify(CLAUDE_SANDBOX));
+  // Review in einer Kopie fremden (PR-)Codes: dessen Projekt-Hooks liefen sonst ausserhalb der Sandbox - nur Benutzereinstellungen laden
+  if (ohneProjekt) a.push('--setting-sources', 'user');
   if (modell) a.push('--model', modell);
   if (aufwand) a.push('--effort', aufwand);
   if (id) a.push('--resume', id);
@@ -403,18 +406,18 @@ async function main() {
 async function auftragAusfuehren(a, { datei, faeden, tiefe, aord }) {
   const art = auftragsArt(a);
   const an = art === 'frage' ? a.befehl : (a.durch || 'codex');
-  const thema = a.thema ?? (art === 'review' ? `pr-${a.pr}` : (a.faden || an));
+  const thema = a.thema ?? (art === 'review' ? `pr-${a.pr}${an === 'claude' ? '-claude' : ''}` : (a.faden || an));
   a.zusatz = await stdinText(); // gehoert zum Auftragstext (Wiederholungsschutz, Hintergrundkind)
 
   let auftrag;
+  const token = a.hintergrund && !a.auftrag ? crypto.randomBytes(8).toString('hex') : null;
   if (a.auftrag) {
-    auftrag = lesen(aord, a.auftrag);
-    if (!auftrag) throw new Error(`Auftrag ${a.auftrag} nicht gefunden.`);
+    auftrag = uebernehmen(aord, a.auftrag, process.env.TP_KI_START_TOKEN, { art, an, thema });
   } else {
     const hash = textHash(`${art}|${an}|${thema}|${a.frage}|${a.zusatz}`);
     try {
       auftrag = anlegen(aord, {
-        art, an, thema, hash, tiefe, von: a.von || vonErkennen(), hintergrund: !!a.hintergrund, fortsetzung: !!a.weiter,
+        art, an, thema, hash, tiefe, token, von: a.von || vonErkennen(), hintergrund: !!a.hintergrund, fortsetzung: !!a.weiter,
         frage: (a.frage || '').slice(0, 300), modell: a.modell ?? null,
       });
     } catch (e) {
@@ -432,10 +435,9 @@ async function auftragAusfuehren(a, { datei, faeden, tiefe, aord }) {
     const log = fs.openSync(logPfad(aord, auftrag.id), 'a');
     const argv = [...process.argv.slice(2).filter((t) => t !== '--hintergrund'), '--auftrag', auftrag.id];
     const kind = spawn(process.execPath, [fileURLToPath(import.meta.url), ...argv], {
-      detached: true, cwd: process.cwd(), env: process.env, stdio: [fs.openSync(eingabe, 'r'), log, log],
+      detached: true, cwd: process.cwd(), env: { ...process.env, TP_KI_START_TOKEN: token }, stdio: [fs.openSync(eingabe, 'r'), log, log],
     });
     kind.unref();
-    aendern(aord, auftrag.id, { pid: kind.pid, status: 'laeuft', start: new Date().toISOString() });
     console.log(auftrag.id);
     console.error(`[${art} ${thema} an ${an} laeuft im Hintergrund · Stand: npm run -s ki:frag -- status ${auftrag.id} · Ergebnis: npm run -s ki:frag -- warten ${auftrag.id}]`);
     return;
@@ -523,7 +525,7 @@ function ergebnisZeigen(aord, id) {
   }
   if (x.ergebnisDatei && fs.existsSync(x.ergebnisDatei)) console.log(fs.readFileSync(x.ergebnisDatei, 'utf8'));
   else console.log(`${zeile(x)}\n${x.fehler ?? '(kein Ergebnis abgelegt)'}`);
-  process.exitCode = exitFuer(x.status);
+  process.exitCode = exitFuer(x.status, x.exit);
 }
 
 async function warten(aord, id, bisSek) {
@@ -600,7 +602,7 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
   }
   const args = ki === 'codex'
     ? codexAufruf({ id, modell, aufwand, cd, schreiben })
-    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell, aufwand, schreiben });
+    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell, aufwand, schreiben, ohneProjekt: art === 'review' });
   const { code, out, err, zeit } = await lauf(bin, args, { env, cwd: cd, eingabe: ki === 'gemini' ? '' : frage, timeout: schreiben ? TIMEOUT_UMSETZEN_MS : TIMEOUT_MS });
   const antwort = ki === 'codex' ? codexAntwort(out) : ki === 'gemini' ? geminiAntwort(out) : claudeAntwort(out);
   auftragErgebnis.id = antwort.id || id;
@@ -753,7 +755,7 @@ async function reviewAusfuehren(a, { datei, tiefe }) {
   try {
     if (git(['rev-parse', 'HEAD'], cd) !== head) throw new Error(`Pruefkopie steht nicht auf ${head.slice(0, 12)}.`);
     const frage = kopf(ki === 'claude' ? 'Codex' : 'Claude Code') + reviewKopf({ pr, titel: vorher.title, head, basis: vorher.baseRefName, kopfRef: vorher.headRefName, runde })
-      + vorigeRunde(vorige) + (a.frage ? `\n\nZusaetzlich: ${a.frage}` : '') + `\n\n<diff>\n${diff}\n</diff>`;
+      + vorigeRunde(vorige) + (a.frage ? `\n\nZusaetzlich: ${a.frage}` : '') + (a.zusatz ? `\n\nZusaetzlich (stdin): ${a.zusatz}` : '') + `\n\n<diff>\n${diff}\n</diff>`;
     const antwort = await frageKi({ ki, frage, cd, tiefe, modell: a.modell, aufwand: a.aufwand, art: 'review', auftrag: a.auftrag });
     const ergebnis = ergebnisZeile(antwort.text);
     fs.mkdirSync(ordner, { recursive: true });

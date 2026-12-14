@@ -100,7 +100,7 @@ npm run -s ki:frag -- abbrechen $ID           # laufenden Auftrag beenden
 (schreibt nur in dieser Kopie, kein Netz), `TP_AGENT_LOOP_ACTIVE=1` (der Hook `git-gh-guard` verbietet dann
 commit, push, PR und Merge), keine MCP-Server (kein Shopify, Postfach, Browser). Die Projekt-Hooks und
 -Skills gelten weiter. Claude endet mit Geaendert / Getestet / Offen / PR-Titel / PR-Text; die Antwort und
-ein Hinweis auf Kopie und Branch stehen im Ergebnis. Der Hauptcheckout bleibt unberuehrt.
+ein Hinweis auf Kopie und Branch stehen im Ergebnis. Der Hauptcheckout bleibt unberuehrt. Reviews durch Claude laden nur die Benutzereinstellungen (`--setting-sources user`), nie die Hooks des gepruefen PR-Codes. Aenderungen unter `.claude/`, `.agents/`, an Hooks und Einstellungen im Diff der Umsetzung besonders pruefen: die naechste Runde laedt sie.
 
 **Ablauf einer Programmieraufgabe (Projektleiter = beauftragende KI):** `umsetzen ... --hintergrund` →
 `warten` → `git -C <kopie> diff` selbst lesen → dort `npm run -s pruefen` → Korrektur als naechste Runde

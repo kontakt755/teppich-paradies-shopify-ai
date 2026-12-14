@@ -33,7 +33,7 @@ import { auftragsOrdner, ergebnisPfad, gueltigeId, lesen, STATUS_AKTIV, verwaist
 export const MAX_BYTES = 24000;
 export const MAX_TEXT = 20000;
 const ARTEN = ['frage', 'umsetzen', 'review', 'abbrechen', 'status'];
-const SCHLUESSEL = ['art', 'text', 'thema', 'pr', 'faden', 'weiter', 'modell', 'aufwand', 'auftrag'];
+const SCHLUESSEL = ['art', 'text', 'thema', 'pr', 'faden', 'weiter', 'modell', 'aufwand', 'auftrag', 'tiefe'];
 const MODELLE = ['sonnet', 'opus', 'haiku'];
 const AUFWAND = ['low', 'medium', 'high', 'xhigh'];
 const NAME = /^[a-z0-9][a-z0-9-]{1,40}$/;
@@ -63,6 +63,7 @@ export function pruefeAuftrag(roh) {
   if (a.modell !== undefined && !MODELLE.includes(a.modell)) throw new Error(`modell muss ${MODELLE.join(' | ')} sein.`);
   if (a.aufwand !== undefined && !AUFWAND.includes(a.aufwand)) throw new Error(`aufwand muss ${AUFWAND.join(' | ')} sein.`);
   if (a.faden !== undefined && !NAME.test(a.faden)) throw new Error('faden: Kleinbuchstaben, Ziffern und - (2 bis 41 Zeichen).');
+  if (a.tiefe !== undefined && !(Number.isInteger(a.tiefe) && a.tiefe >= 0 && a.tiefe <= 5)) throw new Error('tiefe muss eine Zahl von 0 bis 5 sein.');
   if (a.weiter !== undefined && typeof a.weiter !== 'boolean') throw new Error('weiter muss true oder false sein.');
   if (a.art === 'frage') text(true);
   if (a.art === 'umsetzen') { text(true); if (!NAME.test(a.thema ?? '')) throw new Error('thema: Kleinbuchstaben, Ziffern und - (2 bis 41 Zeichen).'); }
@@ -123,7 +124,7 @@ export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdne
       continue;
     }
     fs.renameSync(pfad, angenommen);
-    const r = spawnSync(node, [skript, ...argvFuer(a)], { cwd: wurzel, input: a.text ?? '', encoding: 'utf8', timeout: 120000, env: { ...process.env } });
+    const r = spawnSync(node, [skript, ...argvFuer(a)], { cwd: wurzel, input: a.text ?? '', encoding: 'utf8', timeout: 120000, env: { ...process.env, TP_KI_TIEFE: String(a.tiefe ?? 0) } });
     const out = (r.stdout || '').trim();
     const id = out.split('\n').filter((z) => gueltigeId(z.trim())).at(-1)?.trim();
     if (a.art === 'abbrechen' || a.art === 'status') {
@@ -152,7 +153,7 @@ export function rueckmelden(dir, register) {
     const datei = x.ergebnisDatei && fs.existsSync(x.ergebnisDatei) ? x.ergebnisDatei : ergebnisPfad(register, x.id);
     const text = fs.existsSync(datei) ? fs.readFileSync(datei, 'utf8') : (x.fehler || '(kein Ergebnis abgelegt)');
     schreibeAtomar(path.join(dir, `${job}.antwort.json`), {
-      job, auftrag: x.id, status: x.status, exit: x.status === 'fertig' ? 0 : x.status === 'kontingent' ? 3 : 1, kopie: x.kopie ?? null, branch: x.branch ?? null, text,
+      job, auftrag: x.id, status: x.status, exit: x.status === 'fertig' ? (Number(x.exit) || 0) : x.status === 'kontingent' ? 3 : 1, kopie: x.kopie ?? null, branch: x.branch ?? null, text,
     });
     log(`${job}: ${x.status} (${x.id})`);
   }
@@ -199,6 +200,8 @@ export function auftragAusArgumenten(rest, o) {
   else if (art === 'umsetzen') { a.thema = erstes; a.text = text.join(' '); }
   else if (art === 'review') { a.pr = Number(erstes); if (text.length) a.text = text.join(' '); }
   else if (art === 'status' || art === 'abbrechen') a.auftrag = erstes;
+  const tiefe = Number(process.env.TP_KI_TIEFE || 0); // Schleifenschutz: die Tiefe der aufrufenden KI-Sitzung reist mit
+  if (tiefe > 0) a.tiefe = tiefe;
   return pruefeAuftrag(a);
 }
 
