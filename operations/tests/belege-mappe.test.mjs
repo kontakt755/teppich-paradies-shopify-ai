@@ -101,9 +101,15 @@ test('Kontoauszug-Blaetter: Auszugsreihenfolge, Nummern je Abbuchung, Sammel unt
   const z = blaetter.flatMap(b => b.zeilen);
   assert.deepEqual(z.map(r => r.x.datum), ['2026-11-02', '2026-11-03', '2026-11-05', '2026-11-10', '2026-11-20', '2026-11-20']);
   assert.deepEqual(z.map(r => r.status), ['andererMonat', 'ohnePflicht', 'beleg', 'fehlt', 'beleg', 'eingang']);
-  assert.deepEqual(z.filter(r => r.nummer).map(r => [r.nummer, r.belege.map(b => b.datei)]), [[1, ['e1']], [2, ['s1', 's2']]]);
+  assert.deepEqual(z.filter(r => r.belege).map(r => [r.nummer, r.belege.map(b => b.datei)]), [[2, ['e1']], [4, ['s1', 's2']]]);
+  assert.deepEqual([z[0].nummer, z[1].nummer, z[3].nummer], [1, undefined, 3]); // fehlt/anderer Monat: Nummer fuer den nachgereichten Beleg
   assert.deepEqual(z[4].fremd.map(s => s.datei), ['okt']);
-  assert.deepEqual(nachgang.map(n => [n.nummer, n.belege.map(b => b.datei)]), [[3, ['dez']]]);
+  assert.deepEqual(nachgang.map(n => [n.nummer, n.belege.map(b => b.datei)]), [[5, ['dez']]]);
+  // Mit Vorrat: Rechnungen anderer Monate kommen mit hinter das Blatt, unplausible nicht
+  const vorrat = new Map([['okt', R('okt', { brutto: 50, tag: '2026-10-28' })], ['vormonat', R('vormonat', { brutto: 500, tag: '2026-10-20' })]]);
+  const mitVorrat = auszugBlaetter({ buchungen, mitAbbuchung: mit, monat: '2026-11', vorrat }).blaetter.flatMap(b => b.zeilen);
+  assert.deepEqual(mitVorrat[4].belege.map(b => b.datei), ['s1', 's2', 'okt']);
+  assert.equal(mitVorrat[0].status, 'andererMonat'); // 60 EUR auf 500 EUR Rechnung: nicht plausibel
 });
 
 test('Mappe: feste Zuordnung gilt auch bei Teilzahlung', () => {
