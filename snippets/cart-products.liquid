@@ -297,8 +297,11 @@
                               assign tp_cart_duplicate = true
                             endif
                           endif
+                          # "400cm" (Variante) und "400 cm" (Rollenbreite) sind dieselbe Angabe: ohne Leerzeichen vergleichen (Issue 3019)
+                          assign tp_cart_eig_eng = property.last | remove: ' '
                           for option in item.options_with_values
-                            if option.value == property.last
+                            assign tp_cart_opt_eng = option.value | remove: ' '
+                            if tp_cart_opt_eng == tp_cart_eig_eng
                               assign tp_cart_duplicate = true
                               break
                             endif
@@ -328,8 +331,10 @@
                                 {%- assign tp_cart_duplicate = true -%}
                               {%- endif -%}
                             {%- endif -%}
+                            {%- assign tp_cart_eig_eng = property.last | remove: ' ' -%}
                             {%- for option in item.options_with_values -%}
-                              {%- if option.value == property.last -%}
+                              {%- assign tp_cart_opt_eng = option.value | remove: ' ' -%}
+                              {%- if tp_cart_opt_eng == tp_cart_eig_eng -%}
                                 {%- assign tp_cart_duplicate = true -%}
                                 {%- break -%}
                               {%- endif -%}
