@@ -80,9 +80,9 @@ export function mappePlanen({ jeMonat, buchungen, monat }) {
  *   status: eingang | beleg | andererMonat | ohnePflicht | fehlt
  */
 export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45, blattVon = null, vorrat = null }) {
-  // vorrat (Map datei -> Beleg aus allen gelesenen Archivmonaten): Rechnungen anderer Monate, die eine
-  // Abbuchung dieses Auszugs bezahlt, kommen mit hinter das Blatt (Benutzer 14.12.2026: zu jeder Buchung
-  // des Auszugs die Rechnung). Dieselbe Plausibilitaet wie in mappePlanen: nicht mehr als 7 Tage vor
+  // vorrat (Map datei -> Beleg aus allen gelesenen Archivmonaten): eine Rechnung dieses Monats, die die
+  // Zuordnung nur ueber die Buchung kennt, kommt mit hinter das Blatt; eine aus einem anderen Monat liegt
+  // in dessen Mappe und wird nur vermerkt (`anderswo`, status andererMonat + erledigt). Dieselbe Plausibilitaet wie in mappePlanen: nicht mehr als 7 Tage vor
   // dem Rechnungsdatum bezahlt, Einzelzahlung hoechstens Rechnungsbetrag und hoechstens 5 % darunter.
   const passt = (x, b) => {
     if (!b) return false;
@@ -115,13 +115,22 @@ export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45, 
     const belege = benutzt.has(k) ? [] : jeAbbuchung.get(k) || [];
     const verweis = x.beleg ? [x.beleg] : x.sammel || [];
     const offen = verweis.filter(s => !belege.some(b => b.datei === s.datei));
-    const dazu = vorrat ? offen.map(s => vorrat.get(s.datei)).filter(b => passt(x, b)).map(b => ({ ...b, ausAnderemMonat: true })) : [];
+    const dazu = vorrat ? offen.map(s => vorrat.get(s.datei)).filter(b => passt(x, b)) : [];
+    // Rechnung aus einem anderen Monat (Benutzer 14.12.2026): liegt in jener Mappe, hier nur vermerkt.
+    const monatVon = b => String(b.rechnungsdatum || b.tag || '').slice(0, 7);
+    const dazuMonat = dazu.filter(b => monatVon(b) === monat);
+    const anderswo = dazu.filter(b => monatVon(b) !== monat);
     const fremd = offen.filter(s => !dazu.some(b => b.datei === s.datei));
-    if (belege.length || dazu.length) {
+    if (belege.length || dazuMonat.length) {
       benutzt.add(k);
       nummer += 1;
-      return { x, status: 'beleg', nummer, belege: [...belege, ...dazu], fremd };
+      return { x, status: 'beleg', nummer, belege: [...belege, ...dazuMonat], anderswo, fremd };
     }
+    // Erledigt nur, wenn die Rechnungen dort den Betrag decken (hoechstens 5 % darunter) oder fest zugeordnet sind.
+    const summe = anderswo.reduce((n, b) => n + (Number(b.brutto) || 0), 0);
+    const deckt = x.beleg?.guete === 'fest' || anderswo.some(b => b.brutto == null) || summe >= -x.betrag * 0.95;
+    if (anderswo.length && !fremd.length && deckt) return { x, status: 'andererMonat', erledigt: true, anderswo };
+    if (anderswo.length && !fremd.length) { nummer += 1; return { x, status: 'andererMonat', nummer, anderswo, fremd: anderswo, teilsumme: summe }; }
     if (verweis.length) { nummer += 1; return { x, status: 'andererMonat', nummer, fremd: verweis }; }
     if (x.ohnePflicht) return { x, status: 'ohnePflicht' };
     nummer += 1;
