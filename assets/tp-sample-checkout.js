@@ -348,6 +348,9 @@
       }),
     }).then(function (response) {
       if (!response.ok) throw new Error('add-failed');
+      // Messung (snippets/tp-funnel-events.liquid): nur nach Erfolg und vor dem Seitenwechsel.
+      // Darf den Kauf nie stoeren - ein Fehler hier liefe sonst in die Fehlermeldung unten.
+      try { document.dispatchEvent(new CustomEvent('tp:muster-warenkorb', { detail: { anzahl: chosenColors.length } })); } catch (e) { /* ohne Messung */ }
       cartLinkEl.hidden = false;
       // assets/cart-icon.js merkt sich die letzte Artikelzahl 10 Sekunden lang
       // und ueberschreibt damit die Zahl vom Server. Dieser Weg meldet kein

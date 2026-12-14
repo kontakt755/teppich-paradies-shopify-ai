@@ -28,8 +28,9 @@
   Zwei Quellen werden bewusst NICHT veraendert, nur beobachtet:
   assets/tp-sample-checkout.js navigiert nach einem erfolgreichen
   Muster-Warenkorb-Add per window.location.href weg, ohne cart:update zu
-  feuern - siehe die Uebergabe per sessionStorage unten (Grenzen dazu in
-  docs/kundenbindung/funnel-events.md, Abschnitt Risiken).
+  feuern. Davor meldet es tp:muster-warenkorb - siehe die Uebergabe per
+  sessionStorage unten (Grenzen dazu in docs/kundenbindung/funnel-events.md,
+  Abschnitt Risiken).
 
   Anleitung fuer den Pixel und die Trichter-Definition:
   docs/kundenbindung/funnel-events.md
@@ -144,7 +145,7 @@
         if (res && res.id) farbe(res.id);
       } catch (e) {}
     }, { passive: true });
-    // Klicks: tp_muster_cta_klick, tp_ratgeber_cta_klick, Merkung fuer tp_muster_im_warenkorb. Capture-Phase, siehe tp-lead-events.liquid.
+    // Klicks: tp_muster_cta_klick, tp_ratgeber_cta_klick. Capture-Phase, siehe tp-lead-events.liquid.
     document.addEventListener('click', function (event) {
       try {
         var t = event.target;
@@ -213,15 +214,17 @@
           bwRechnerGemeldet = true;
           publish('tp_bodenwissen_rechner', { rechner: 'teppichbodenbedarf' });
         }
-        // tp-sample-checkout.js verlaesst die Seite ohne cart:update - Anzahl hier merken, naechste Seite liest (Risiken: docs/kundenbindung/funnel-events.md).
-        var knopf = t.closest('[data-sample-submit]');
-        if (knopf) {
-          var wurzel = knopf.closest('[data-tp-sample-checkout]') || document;
-          var anzahl = wurzel.querySelectorAll('[data-sample-color][data-selected="true"]').length;
-          if (analyseErlaubt()) window.sessionStorage.setItem('tpFunnelMusterPending', JSON.stringify({ anzahl: anzahl, ts: Date.now() }));
-        }
       } catch (e) {}
     }, { capture: true, passive: true });
+    // tp-sample-checkout.js meldet den bestaetigten Zugang und verlaesst dann die Seite ohne cart:update -
+    // Anzahl synchron merken, die naechste Seite liest (Risiken: docs/kundenbindung/funnel-events.md).
+    // ok: 1 trennt das von alten Merkern, die schon beim Klick geschrieben wurden.
+    document.addEventListener('tp:muster-warenkorb', function (event) {
+      try {
+        if (!analyseErlaubt()) return;
+        window.sessionStorage.setItem('tpFunnelMusterPending', JSON.stringify({ ok: 1, anzahl: event.detail.anzahl, ts: Date.now() }));
+      } catch (e) {}
+    });
     // tp_in_den_warenkorb_konfiguriert: Quelle ist der erfolgreiche Zugang selbst, kein Zeitfenster.
     // Die Rechner mit eigenem /cart/add.js melden tp:rechner-warenkorb.
     function konfiguriert(rechner) {
@@ -318,7 +321,7 @@
         }
       } catch (e) {}
     }, { capture: true, passive: true });
-    // Auf der Musterseite die Einwilligungs-API vorab laden, damit sie beim Klick auf den Knopf da ist.
+    // Auf der Musterseite die Einwilligungs-API vorab laden, damit sie beim Erfolg des Zugangs da ist.
     if (document.querySelector('[data-sample-submit]')) mitEinwilligungsApi(function () {});
     // Einmalig beim Laden (Snippet nahe am Ende von layout/theme.liquid, DOM bereits geparst).
     try {
@@ -326,8 +329,8 @@
       var params = new URLSearchParams(window.location.search);
       if (erfolgEl || params.get('customer_posted') === 'true') publish('tp_newsletter_anmeldung_erfolg', {});
     } catch (e) {}
-    // Muster-Merker: tp-sample-checkout.js leitet nach Erfolg auf den Warenkorb. Nur dort zaehlt er -
-    // sonst wuerde ein Neuladen nach einem Fehlschlag als Erfolg gemeldet.
+    // Muster-Merker: tp-sample-checkout.js leitet nach Erfolg auf den Warenkorb. Nur dort zaehlt er,
+    // nur einmal (vor dem Melden entfernt) und nur mit ok: 1 (alte Klick-Merker zaehlen nicht).
     mitEinwilligungsApi(function () {
       try {
         if (!analyseErlaubt()) return;
@@ -336,7 +339,7 @@
         window.sessionStorage.removeItem('tpFunnelMusterPending');
         if (!/^\/cart(\/|$)/.test(window.location.pathname)) return;
         var daten = JSON.parse(roh);
-        if (daten && daten.ts && Date.now() - daten.ts <= 20000) {
+        if (daten && daten.ok === 1 && daten.ts && Date.now() - daten.ts <= 20000) {
           var payload = {};
           if (daten.anzahl > 0) payload.anzahl = daten.anzahl;
           publish('tp_muster_im_warenkorb', payload);
