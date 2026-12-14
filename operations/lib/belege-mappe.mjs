@@ -79,7 +79,21 @@ export function mappePlanen({ jeMonat, buchungen, monat }) {
  * @returns {{ blaetter: [{ blatt, zeilen: [{ x, status, nummer?, belege?, fremd? }] }], nachgang: [{ nummer, abbuchung, belege }] }}
  *   status: eingang | beleg | andererMonat | ohnePflicht | fehlt
  */
-export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45, blattVon = null }) {
+export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45, blattVon = null, vorrat = null }) {
+  // vorrat (Map datei -> Beleg aus allen gelesenen Archivmonaten): Rechnungen anderer Monate, die eine
+  // Abbuchung dieses Auszugs bezahlt, kommen mit hinter das Blatt (Benutzer 14.12.2026: zu jeder Buchung
+  // des Auszugs die Rechnung). Dieselbe Plausibilitaet wie in mappePlanen: nicht mehr als 7 Tage vor
+  // dem Rechnungsdatum bezahlt, Einzelzahlung hoechstens Rechnungsbetrag und hoechstens 5 % darunter.
+  const passt = (x, b) => {
+    if (!b) return false;
+    if (x.beleg?.guete === 'fest') return true;
+    const d = String(b.rechnungsdatum || b.tag || '').slice(0, 10);
+    if (d && x.datum < new Date(Date.parse(`${d}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)) return false;
+    if (!x.beleg || b.brutto === null || b.brutto === undefined) return true;
+    const ab = Math.round(-x.betrag * 100);
+    const br = Math.round(b.brutto * 100);
+    return br > 0 && ab <= br && ab >= Math.floor(br * 0.95);
+  };
   const schluessel = (datum, betrag, name) => `${datum}|${Math.round(betrag * 100)}|${name}`;
   const jeAbbuchung = new Map();
   for (const r of mitAbbuchung) {
@@ -100,13 +114,18 @@ export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45, 
     const k = schluessel(x.datum, x.betrag, x.name);
     const belege = benutzt.has(k) ? [] : jeAbbuchung.get(k) || [];
     const verweis = x.beleg ? [x.beleg] : x.sammel || [];
-    if (belege.length) {
+    const offen = verweis.filter(s => !belege.some(b => b.datei === s.datei));
+    const dazu = vorrat ? offen.map(s => vorrat.get(s.datei)).filter(b => passt(x, b)).map(b => ({ ...b, ausAnderemMonat: true })) : [];
+    const fremd = offen.filter(s => !dazu.some(b => b.datei === s.datei));
+    if (belege.length || dazu.length) {
       benutzt.add(k);
       nummer += 1;
-      return { x, status: 'beleg', nummer, belege, fremd: verweis.filter(s => !belege.some(b => b.datei === s.datei)) };
+      return { x, status: 'beleg', nummer, belege: [...belege, ...dazu], fremd };
     }
-    if (verweis.length) return { x, status: 'andererMonat', fremd: verweis };
-    return { x, status: x.ohnePflicht ? 'ohnePflicht' : 'fehlt' };
+    if (verweis.length) { nummer += 1; return { x, status: 'andererMonat', nummer, fremd: verweis }; }
+    if (x.ohnePflicht) return { x, status: 'ohnePflicht' };
+    nummer += 1;
+    return { x, status: 'fehlt', nummer };
   });
   const blaetter = [];
   const ohne = [];

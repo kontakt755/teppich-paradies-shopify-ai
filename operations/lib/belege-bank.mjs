@@ -359,13 +359,24 @@ export function zuordnen(buchungen, belege, { feste = [] } = {}) {
     ['nummer', mitUnklaren, (x, b) => betragGleich(x, b) && schwacheNummer(x, b)],
     ['nummer-skonto', mitUnklaren, (x, b) => mitSkonto(x, b) && schwacheNummer(x, b)],
     ['nummer-ohne-betrag', frei, (x, b) => !hatBetrag(b) && dateiNummerImZweck(x, b) && namePasst(x.name, b)],
+    // Bestellnummer im Dateinamen (Amazon „D01-…-1.pdf“) vor dem blossen Betrag: sonst greift bei
+    // zwei gleichen Betraegen die falsche Rechnung (14.12.2026).
+    ['betrag-und-dateinummer', frei, (x, b) => betragGleich(x, b) && nummernAusDateiname(b.originalName || b.datei).some(n => n.length >= 8 && [0, 1, 2].some(k => nurZeichen(x.zweck).includes(n.slice(0, n.length - k))))],
     ['betrag-und-name', frei, (x, b) => betragGleich(x, b) && namePasst(x.name, b)],
     ['betrag-und-haendler', frei, (x, b) => betragGleich(x, b) && Boolean(haendlerImZweck(x)) && namePasst(haendlerImZweck(x), b)],
   ];
+  // Mehrere passende Belege (gleiches Abo jeden Monat): der zeitlich naechste vor der Abbuchung,
+  // spaeter datierte nur, wenn es keinen davor gibt (14.12.2026: Vodafone/OpenAI waren vertauscht).
+  const abstand = (x, b) => {
+    const d = String(b.rechnungsdatum || b.tag || '').slice(0, 10);
+    if (!d) return 5000;
+    const tage = (Date.parse(`${x.datum}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000;
+    return tage >= 0 ? tage : 1000 - tage;
+  };
   for (const [guete, aus, passt] of stufen) {
     for (const x of raus) {
       if (x.beleg || x.betrag >= 0) continue;
-      const beleg = aus.find(b => !vergeben.has(b) && passt(x, b));
+      const beleg = aus.filter(b => !vergeben.has(b) && passt(x, b)).sort((a, b) => abstand(x, a) - abstand(x, b))[0];
       if (beleg) x.beleg = nimm(beleg, guete);
     }
   }
@@ -454,7 +465,7 @@ export function listeCsv(empfaenger) {
  * gesucht wird eine Teilmenge von mindestens zwei noch freien Rechnungen mit passendem Namen, nicht
  * nach der Abbuchung datiert und hoechstens `tage` davor, deren Summe centgenau den Betrag ergibt.
  * Gibt es mehr als eine solche Teilmenge, wird nichts zugeordnet (nie raten). Ohne centgenauen Treffer
- * gilt auch die Summe abzueglich 2 % bzw. 3 % Skonto (Feld `skonto`).
+ * gilt auch die Summe abzueglich 2, 3 oder 4 % Skonto (Feld `skonto`).
  * @returns Buchungen; getroffene tragen `sammel: [{ datei, anbieter, rechnungsnummer, brutto, tag }]`
  */
 export function sammelZuordnen(buchungen, belege, { tage = 120, max = 24 } = {}) {
@@ -472,7 +483,7 @@ export function sammelZuordnen(buchungen, belege, { tage = 120, max = 24 } = {})
     const rest = c.map((_, i) => c.slice(i).reduce((s, v) => s + v, 0));
     // Erst centgenau; sonst mit 2 % bzw. 3 % Skonto (Hersteller-Lastschrift nach Avis, 13.12.2026), dort
     // auf 2 Cent genau. Die erste Stufe mit genau einer Teilmenge gilt; mehrere Teilmengen: nichts.
-    for (const skonto of [0, 2, 3]) {
+    for (const skonto of [0, 2, 3, 4]) {
       const lo = skonto ? Math.floor((ziel - 2) / (1 - skonto / 100)) : ziel;
       const hi = skonto ? Math.ceil((ziel + 2) / (1 - skonto / 100)) : ziel;
       const treffer = [];

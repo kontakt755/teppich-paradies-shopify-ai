@@ -43,6 +43,8 @@ const zeileText = (z) => {
   const mappe = t => (t ? `Mappe ${String(t).slice(5, 7)}/${String(t).slice(0, 4)}` : 'andere Mappe');
   const fremd = l => l.map(s => `${mappe(s.rechnungsdatum || s.tag)}: ${s.rechnungsnummer || s.anbieter}`).join(', ');
   if (z.status === 'beleg') return `${z.belege.length} ${z.belege.length === 1 ? 'Rechnung' : 'Rechnungen'}${skonto}${z.fremd?.length ? ` · dazu ${esc(fremd(z.fremd))}` : ''}`;
+  if (z.teil !== null && z.teil !== undefined) return `Rechnungen dahinter decken nur ${eur(z.teil)} €: Rechnung über rund ${eur(-z.x.betrag - z.teil)} € (vor Skonto etwas mehr) nachreichen`;
+  if (z.avis) return 'Nur Zahlungsavis liegt bei: die darin genannten Rechnungen nachreichen';
   if (z.status === 'andererMonat') return esc(fremd(z.fremd));
   if (z.status === 'ohnePflicht') return `ohne Beleg: ${esc(String(z.x.ohnePflicht?.grund || '').split(':')[0])}`;
   if (z.status === 'fehlt') return '<b>Beleg fehlt</b>';
@@ -64,7 +66,7 @@ export function nachgangHtml({ monat, nachgang }) {
 
 /** Je Nummer eine kleine Stempelseite, wird oben rechts auf die Rechnung gelegt (hellgrau, wie Bleistift). */
 export function stempelHtml(nummern) {
-  return `<!DOCTYPE html><html lang=de><meta charset=utf-8><style>@page{size:30mm 11mm;margin:0}body{margin:0;font-family:Helvetica,Arial}div{height:11mm;box-sizing:border-box;padding:2.5mm 4mm 0 0;text-align:right;font-size:12pt;color:#8a8a8a;page-break-after:always}</style>${nummern.map(n => `<div>${n}</div>`).join('')}</html>`;
+  return `<!DOCTYPE html><html lang=de><meta charset=utf-8><style>@page{size:40mm 18mm;margin:0}body{margin:0;font-family:Helvetica,Arial}div{height:18mm;box-sizing:border-box;padding:7mm 9mm 0 0;text-align:right;page-break-after:always}span{display:inline-block;background:#fff;border:0.5pt solid #aaa;padding:0.6mm 1.8mm;font-size:12pt;color:#6e6e6e}</style>${nummern.map(n => `<div><span>${n}</span></div>`).join('')}</html>`;
 }
 
 /** Kontoauszug-PDFs des Monats aus belege-archiv/bank/auszuege/ (Commerzbank), mit Seiten und Betragspositionen. */
@@ -90,11 +92,36 @@ export function auszugNummernHtml(seite, zeilen) {
     const i = seite.betraege.findIndex((b, k) => k >= ab && Math.round(zahl(b.text) * 100) === Math.round(Math.abs(z.x.betrag) * 100));
     if (i < 0) continue;
     ab = i + 1;
-    if (z.nummer) marken.push({ y: seite.betraege[i].y - seite.unten, nummer: z.nummer });
-    else if (z.status === 'fehlt') marken.push({ y: seite.betraege[i].y - seite.unten, nummer: '?' });
+    if (z.nummer) marken.push({ y: seite.betraege[i].y - seite.unten, x: seite.betraege[i].x - seite.links, nummer: z.status === 'beleg' ? `${z.nummer}` : `${z.nummer} fehlt`, fehlt: z.status !== 'beleg' });
   }
-  const m = marken.map(k => `<div style="top:${(seite.hoehe - k.y - 8).toFixed(1)}pt">${k.nummer}</div>`).join('');
-  return `<!DOCTYPE html><html lang=de><meta charset=utf-8><style>@page{size:${seite.breite}pt ${seite.hoehe}pt;margin:0}body{margin:0;position:relative;height:${seite.hoehe}pt;font-family:Helvetica,Arial}div{position:absolute;right:6pt;width:22pt;text-align:right;font-size:10pt;color:#8a8a8a}</style>${m}</html>`;
+  // Links neben dem Betrag in der Betragsspalte: dort ist Platz, und kein Drucker schneidet es ab.
+  const m = marken.map(k => `<div class="${k.fehlt ? 'f' : ''}" style="top:${(seite.hoehe - k.y - 8).toFixed(1)}pt;left:${Math.max(0, k.x - (k.fehlt ? 52 : 40)).toFixed(1)}pt">${k.nummer}</div>`).join('');
+  return `<!DOCTYPE html><html lang=de><meta charset=utf-8><style>@page{size:${seite.breite}pt ${seite.hoehe}pt;margin:0}body{margin:0;position:relative;height:${seite.hoehe}pt;font-family:Helvetica,Arial}div{position:absolute;width:32pt;text-align:right;font-size:10pt;color:#6e6e6e}div.f{width:44pt;font-size:8pt;padding-top:1.5pt}</style>${m}</html>`;
+}
+
+const KEINE_RECHNUNG_DATEI = /(^|_)(AGB|Allgemeine_Gesch|Preisliste|Ergaenzungspreisliste|Preisaufschlag|Temporarer_Preisaufschlag|Merkblatt|Datenblatt|Widerruf)/i;
+
+/** Wo der fehlende Beleg zu holen ist (nur Hinweis fuer den Buchhalter). */
+export function fehltHinweis(z) {
+  const t = `${z.x.name} ${z.x.zweck || ''}`;
+  if (z.teil !== null && z.teil !== undefined) return `Rechnungen dahinter decken nur ${eur(z.teil)} €: Rechnung über rund ${eur(-z.x.betrag - z.teil)} € (vor Skonto etwas mehr) nachreichen`;
+  if (z.avis) return 'Nur Zahlungsavis liegt bei: die darin genannten Rechnungen nachreichen';
+  if (z.status === 'andererMonat') return `Rechnung ${(z.fremd || []).map(s => s.rechnungsnummer || s.anbieter).join(', ')} liegt vor, Betrag passt nicht: prüfen`;
+  if (/amazon/i.test(t)) return `Amazon-Konto, Bestellung ${(t.match(/\d{3}-\d{7}-\d{7}/) || [''])[0]}: Rechnung`;
+  if (/ebay/i.test(t)) return 'eBay Verkäufer-Cockpit: Gebührenrechnung';
+  if (/tankstelle|jet dankt|totalenergies|bauhaus|globus|ristorante|restaurant|deutsche post|fl(ü|ue)ssiggas|elv\d|karte nr/i.test(t)) return 'Kassenbon';
+  if (/carl-(ü|ue)zer/i.test(t)) return 'Rechnung Steuerbüro';
+  if (/openbank|kredit|darlehen|rate/i.test(t)) return 'Vertrag oder Ratenplan';
+  return 'Rechnung aus Kundenkonto oder Mail';
+}
+
+/** Ein Blatt vorn in der Druckdatei: fehlende Belege mit Nummer und Auszugsseite. */
+export function fehlblattHtml({ monat, fehlen, zahlen }) {
+  const z = f => `<tr><td class=nr>${f.nummer ?? ''}</td><td>${esc(f.wo)}</td><td>${tag(f.x.datum)}</td><td>${esc(String(f.x.name).slice(0, 38))}</td><td class=r>${eur(-f.x.betrag)}</td><td>${esc(fehltHinweis(f))}</td></tr>`;
+  return `<!DOCTYPE html><html lang=de><meta charset=utf-8><style>@page{size:A4;margin:14mm}body{font-family:Helvetica,Arial;font-size:9pt}h1{font-size:14pt;margin:0 0 6px}p{margin:0 0 10px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #bbb;padding:4px 4px;text-align:left;vertical-align:top}.r{text-align:right;white-space:nowrap}.nr{font-weight:bold;width:9mm}td:nth-child(2),td:nth-child(3){white-space:nowrap}td:last-child{width:62mm}</style>
+<h1>Buchhaltung ${esc(monat)} – fehlende Belege (${fehlen.length})</h1>
+<p>Die Mappe folgt dem Commerzbank-Kontoauszug (${zahlen.auszugSeiten} Seiten): hinter jeder Auszugsseite die Rechnungen ihrer Buchungen (${zahlen.rechnungen}). Die graue Nummer neben einer Buchung steht oben rechts auf ihrer Rechnung. Steht „fehlt“ hinter der Nummer, fehlt der Beleg. Bitte den Beleg mit dieser Nummer beschriften und hinter die genannte Auszugsseite legen. Am Ende: ${zahlen.ohneAbbuchung} Rechnungen ohne Abbuchung auf diesem Konto, danach ${zahlen.berichte} Berichte.</p>
+<table><tr><th>Nr.</th><th>Wo</th><th>Datum</th><th>Empfänger</th><th class=r>Betrag</th><th>Was fehlt</th></tr>${fehlen.map(z).join('')}</table></html>`;
 }
 
 /** Sammeldateien aus zahlungen/: Kontrollsumme aus der XML, Posten aus vorgemerkt.json. */
@@ -110,10 +137,14 @@ export function sammeldateienLesen(privat) {
 
 export function mappeBauen({ monat, privat, jetzt = new Date() }) {
   const archiv = belegeOrdner(privat);
+  // Handkorrekturen (belege-archiv/bank/korrekturen.json, [{ sha256, felder, grund }]): der Monatslauf
+  // baut Mail-Belege neu auf, die Korrektur gilt deshalb beim Lesen, nicht im Manifest.
+  const kPfad = path.join(archiv, 'bank', 'korrekturen.json');
+  const korrektur = new Map(fs.existsSync(kPfad) ? JSON.parse(fs.readFileSync(kPfad, 'utf8')).map(k => [k.sha256, k.felder]) : []);
   const jeMonat = [monatDavor(monat), monat, monatNach(monat)].map((m) => {
     const [j, mm] = m.split('-');
     const datei = path.join(archiv, j, mm, 'manifest.json');
-    const belege = fs.existsSync(datei) ? (JSON.parse(fs.readFileSync(datei, 'utf8')).belege || []).filter(b => !b.nichtMehrGefunden).map(b => ({ ...b, ordner: path.join(archiv, j, mm) })) : [];
+    const belege = fs.existsSync(datei) ? (JSON.parse(fs.readFileSync(datei, 'utf8')).belege || []).filter(b => !b.nichtMehrGefunden).map(b => ({ ...b, ...(korrektur.get(b.sha256) || {}), ordner: path.join(archiv, j, mm) })) : [];
     return { monat: m, belege };
   });
   const bankOrdner = path.join(archiv, '..', 'laden-entlastung-2026-11', 'bank-export');
@@ -147,12 +178,15 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
   try {
     // Teil 1 wie im Laden einsortiert: Kontoauszug-Blatt, darunter die Rechnungen seiner Abbuchungen,
     // jede mit der Nummer ihrer Abbuchung gestempelt (Benutzer 14.12.2026).
-    const { blaetter, nachgang } = auszugBlaetter({ buchungen, mitAbbuchung: plan.mitAbbuchung, monat, blattVon: x => x.auszug || null });
+    const vorrat = new Map(alle.filter(b => (b.rolle === 'rechnung' || b.rolle === 'unklar') && !b.dublette && !KEINE_RECHNUNG_DATEI.test(String(b.datei))).map(b => [b.datei, b]));
+    const { blaetter, nachgang } = auszugBlaetter({ buchungen, mitAbbuchung: plan.mitAbbuchung, monat, blattVon: x => x.auszug || null, vorrat });
+    const seiteVon = new Map();
     const seitenInfo = new Map(auszuege.map(a => [a.datei, a]));
     const folge = [];
     const nummern = [];
     const mitNummer = (b, n) => { if (!nummern.includes(n)) nummern.push(n); folge.push({ beleg: b, stempelSeite: nummern.indexOf(n) }); };
     const nachgebaut = blaetter.filter(bl => !bl.auszug);
+    const verwendet = new Set();
     // Alle Seiten jedes Auszugs in Originalfolge (auch Seiten ohne Buchung), danach die nachgebauten Blaetter.
     const jeSeite = new Map(blaetter.filter(bl => bl.auszug).map(bl => [bl.auszug, bl]));
     const reihe = [
@@ -165,21 +199,34 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
         const a = seitenInfo.get(datei);
         const ueber = path.join(temp, `auszug-${bl.blatt}.pdf`);
         htmlZuPdf(auszugNummernHtml(a.seiten[nr], bl.zeilen), ueber);
-        folge.push({ pfad: a.pfad, seite: nr, ueberlagerung: ueber, titel: `Kontoauszug ${datei} Seite ${nr + 1}` });
+        folge.push({ pfad: a.pfad, seite: nr, ueberlagerung: ueber, titel: `Kontoauszug Seite ${nr + 1}` });
+        for (const z of bl.zeilen) seiteVon.set(z, `Auszug S. ${nr + 1}`);
       } else {
         const pfad = path.join(temp, `blatt-${bl.blatt}.pdf`);
         htmlZuPdf(blattHtml({ monat, blatt: nachgebaut.indexOf(bl) + 1, von: nachgebaut.length, zeilen: bl.zeilen, ergaenzung: auszuege.length > 0 }), pfad);
         folge.push({ pfad, titel: `Buchungen Blatt ${bl.blatt}` });
+        for (const z of bl.zeilen) seiteVon.set(z, `Ersatzblatt ${nachgebaut.indexOf(bl) + 1}`);
       }
-      for (const z of bl.zeilen) if (z.status === 'beleg') for (const b of z.belege) mitNummer(b, z.nummer);
+      for (const z of bl.zeilen) if (z.status === 'beleg') for (const b of z.belege) { verwendet.add(b.datei); mitNummer(b, z.nummer); }
     });
     if (nachgang.length) {
       const pfad = path.join(temp, 'blatt-nachgang.pdf');
       htmlZuPdf(nachgangHtml({ monat, nachgang }), pfad);
       folge.push({ pfad, titel: 'Abbuchung ausserhalb des Monats' });
-      for (const n of nachgang) for (const b of n.belege) mitNummer(b, n.nummer);
+      for (const n of nachgang) for (const b of n.belege) { verwendet.add(b.datei); mitNummer(b, n.nummer); }
     }
-    for (const b of [...plan.ohneAbbuchung, ...plan.berichte]) folge.push({ beleg: b });
+    const ohneAbbuchung = plan.ohneAbbuchung.filter(b => !verwendet.has(b.datei));
+    for (const b of [...ohneAbbuchung, ...plan.berichte]) folge.push({ beleg: b });
+    // Ein Blatt fuer den Buchhalter vorn: was fehlt, mit Nummer und Auszugsseite (Benutzer 14.12.2026).
+    // Nur ein Zahlungsavis hinter der Buchung: die Rechnungen darin fehlen noch.
+    const nurAvis = z => z.status === 'beleg' && z.belege.every(b => /avis/i.test(String(b.datei)));
+    // Rechnungen hinter der Buchung decken deutlich weniger als abgebucht (mehr als 5 % unter dem Betrag): eine fehlt.
+    const gedecktSumme = z => (z.belege || []).reduce((n, b) => n + (Number(b.brutto) || 0), 0);
+    const teil = z => z.status === 'beleg' && z.x.beleg?.guete !== 'fest' && (z.belege || []).every(b => b.brutto != null) && gedecktSumme(z) < -z.x.betrag * 0.95;
+    const fehlen = blaetter.flatMap(bl => bl.zeilen).filter(z => z.status === 'fehlt' || z.status === 'andererMonat' || nurAvis(z) || teil(z))
+      .map(z => ({ ...z, wo: seiteVon.get(z) || '', avis: nurAvis(z), teil: teil(z) ? gedecktSumme(z) : null }));
+    const fehlPdf = path.join(temp, 'fehlblatt.pdf');
+    htmlZuPdf(fehlblattHtml({ monat, fehlen, zahlen: { auszugSeiten: auszuege.reduce((n, a) => n + a.seiten.length, 0), rechnungen: verwendet.size, ohneAbbuchung: ohneAbbuchung.length, berichte: plan.berichte.length } }), fehlPdf);
     const stempelPdf = path.join(temp, 'stempel.pdf');
     if (nummern.length) htmlZuPdf(stempelHtml(nummern), stempelPdf);
     const teile = [];
@@ -205,15 +252,20 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
       htmlZuPdf(deckblattHtml({ ...plan, mitAbbuchung: mitSeite(plan.mitAbbuchung), ohneAbbuchung: mitSeite(plan.ohneAbbuchung), berichte: mitSeite(plan.berichte) }), deck);
       return pythonHelfer('seiten', { arg: deck }).seiten;
     };
-    let d = render(0);
-    const d2 = render(d);
-    if (d2 !== d) { d = d2; render(d); }
-    const erg = pdfFuegen({ ausgabe: ziel, ...(nummern.length ? { stempel: stempelPdf } : {}), teile: [{ pfad: deck, titel: 'Deckblatt' }, ...teile] });
-    const csv = ['Teil;Abbuchung;Anbieter;Rechnungsnummer;Datum;Betrag;abgebucht;Datei',
-      ...plan.mitAbbuchung.map(b => ['1', b.abbuchung.datum, csvFeld(b.anbieter), csvFeld(b.rechnungsnummer || ''), b.rechnungsdatum || b.tag, eur(b.brutto), eur(-b.abbuchung.betrag), csvFeld(b.datei)].join(';')),
-      ...plan.ohneAbbuchung.map(b => ['2', '', csvFeld(b.anbieter), csvFeld(b.rechnungsnummer || ''), b.rechnungsdatum || b.tag, eur(b.brutto), '', csvFeld(b.datei)].join(';'))];
+    const fehlSeiten = pythonHelfer('seiten', { arg: fehlPdf }).seiten;
+    render(fehlSeiten);
+    // Druckdatei: Fehlblatt, Auszug mit Rechnungen, ohne Abbuchung, Berichte. Die lange Uebersicht
+    // (Deckblatt) liegt daneben als eigene Datei und wird nicht mitgedruckt.
+    pdfFuegen({ ausgabe: ziel.replace(/\.pdf$/, '-uebersicht.pdf'), teile: [{ pfad: deck, titel: 'Uebersicht' }] });
+    const d = 0;
+    const erg = pdfFuegen({ ausgabe: ziel, ...(nummern.length ? { stempel: stempelPdf } : {}), teile: [{ pfad: fehlPdf, titel: 'Fehlende Belege' }, ...teile] });
+    // Je Buchung eine Zeile (Nummer, Auszugsseite, Status, Rechnungen), dann die Rechnungen ohne Abbuchung.
+    const csv = ['Nr;Wo;Datum;Empfaenger;Betrag;Status;Anbieter;Rechnungsnummer;Rechnungsdatum;Rechnungsbetrag;Datei',
+      ...blaetter.flatMap(bl => bl.zeilen).filter(z => z.x.betrag < 0).flatMap(z => (z.belege?.length ? z.belege : [null]).map(b => [z.nummer ?? '', seiteVon.get(z) || '', z.x.datum, csvFeld(z.x.name), eur(z.x.betrag), z.status, csvFeld(b?.anbieter || ''), csvFeld(b?.rechnungsnummer || ''), b ? (b.rechnungsdatum || b.tag) : '', b ? eur(b.brutto) : '', csvFeld(b?.datei || '')].join(';'))),
+      ...nachgang.flatMap(n => n.belege.map(b => [n.nummer, 'Abbuchung anderer Monat', n.abbuchung.datum, csvFeld(n.abbuchung.name), eur(n.abbuchung.betrag), 'beleg', csvFeld(b.anbieter), csvFeld(b.rechnungsnummer || ''), b.rechnungsdatum || b.tag, eur(b.brutto), csvFeld(b.datei)].join(';'))),
+      ...ohneAbbuchung.map(b => ['', 'ohne Abbuchung', '', '', '', 'ohne', csvFeld(b.anbieter), csvFeld(b.rechnungsnummer || ''), b.rechnungsdatum || b.tag, eur(b.brutto), csvFeld(b.datei)].join(';'))];
     fs.writeFileSync(ziel.replace(/\.pdf$/, '.csv'), `﻿${csv.join('\r\n')}\r\n`, { mode: 0o600 });
-    return { datei: ziel, seiten: erg.seiten, deckblatt: d, fehler: erg.fehler.length, ...plan.zahlen, fehlend: plan.fehlend.length, ohnePflicht: plan.ohnePflicht.length };
+    return { datei: ziel, seiten: erg.seiten, weggelassen: erg.weggelassen, fehler: erg.fehler.length, auszugSeiten: auszuege.reduce((n, a) => n + a.seiten.length, 0), rechnungenHinterAuszug: verwendet.size, ohneAbbuchung: ohneAbbuchung.length, berichte: plan.berichte.length, fehlend: fehlen.length, ohnePflicht: plan.ohnePflicht.length, deckblatt: d };
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

@@ -347,3 +347,10 @@ test('nummernZuordnen: Rechnungsnummern im Verwendungszweck', async () => {
   assert.equal(y.sammel[0].datei, 'c.pdf');
   assert.equal(z.sammel, undefined);
 });
+
+test('zuordnen: bei gleichem Betrag die zeitlich naechste Rechnung vor der Abbuchung', () => {
+  const R = (datei, d) => ({ datei, sha256: datei, rolle: 'rechnung', anbieter: 'Mobilfunk AG', anbieterSchluessel: 'mobil.example', brutto: 17.79, rechnungsdatum: d, tag: d });
+  const B = datum => ({ datum, betrag: -17.79, name: 'Mobilfunk AG', iban: '', zweck: '', art: 'lastschrift' });
+  const { buchungen } = zuordnen([B('2026-11-27'), B('2026-10-28')], [R('nov', '2026-11-19'), R('okt', '2026-10-20')]);
+  assert.deepEqual(buchungen.map(x => x.beleg?.datei), ['nov', 'okt']);
+});

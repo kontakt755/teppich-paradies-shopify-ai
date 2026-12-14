@@ -74,7 +74,7 @@ def analyse(daten):
 
 
 AGB_SEITE = re.compile(r"gesch(ae|ä)ftsbedingungen|verkaufsbedingungen|lieferbedingungen|lieferungs- und zahlungsbedingungen|voorwaarden|conditions g(e|é)n(e|é)rales|terms and conditions|widerrufsbelehrung|datenschutzhinweis|merkblatt", re.I)
-BETRAG = re.compile(r"\d,\d{2}(?!\d)")
+BETRAG = re.compile(r"\d[,.]\d{2}(?![\d.])|[€$£]\s?\d")  # 12,34 oder 12.34 / €17,991.94
 
 
 def seite_noetig(seite):
