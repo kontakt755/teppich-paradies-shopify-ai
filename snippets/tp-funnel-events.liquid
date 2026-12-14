@@ -87,24 +87,23 @@
         }
       } catch (e) {}
     }
-    // Je Rechner: i = Eingabefeld, r = Kaufknopf-Wurzel. tp-ek vor rollware, weil beide .tp-kaufweg tragen.
+    // Je Rechner: i = Eingabefeld.
     // Laengen-Zuschnitt zuerst: sein Feld traegt ebenfalls data-laenge.
     var RECH = [
-      { n: 'laengen', i: '[data-tp-lz] input', r: '[data-tp-lz]' },
-      { n: 'einfassung', i: '[data-breite], [data-laenge]', r: '[data-tp-ek]' },
-      { n: 'rollware', i: '[data-length-input], [data-wunsch-input]', r: '.tp-kaufweg' },
-      { n: 'paket', i: '[data-sqm-input]', r: '.tp-paket-auswahl' },
-      { n: 'wunschmass', i: '[data-input="width"], [data-input="length"]', r: '[data-min-width-cm]' },
-      { n: 'zubehoer', i: '.tp-zm__input', r: '' }
+      { n: 'laengen', i: '[data-tp-lz] input' },
+      { n: 'einfassung', i: '[data-breite], [data-laenge]' },
+      { n: 'rollware', i: '[data-length-input], [data-wunsch-input]' },
+      { n: 'paket', i: '[data-sqm-input]' },
+      { n: 'wunschmass', i: '[data-input="width"], [data-input="length"]' },
+      { n: 'zubehoer', i: '.tp-zm__input' }
     ];
-    function vonRechner(el, feld) {
+    function vonRechner(el) {
       if (!el || typeof el.closest !== 'function') return '';
       for (var i = 0; i < RECH.length; i++) {
-        if (RECH[i][feld] && el.closest(RECH[i][feld])) return RECH[i].n;
+        if (el.closest(RECH[i].i)) return RECH[i].n;
       }
       return '';
     }
-    var letzt = { rechner: '', ts: 0 }; // letzte Rechner-Interaktion, 3s-Fenster fuer cart:update
     var farben = Object.create(null); // gesendete Varianten-IDs, max. 1x je Seite
     function farbe(id) {
       var key = id ? String(id) : '';
@@ -117,9 +116,8 @@
     // tp_masse_eingegeben, plus Merkung fuer tp_farbe_gewaehlt bei Farbe/Dekor/Color im name/id/aria-label (deckt auch die Leisten-Farbwahl ab).
     document.addEventListener('change', function (event) {
       try {
-        var t = event.target, rechner = vonRechner(t, 'i');
+        var t = event.target, rechner = vonRechner(t);
         if (rechner) {
-          letzt = { rechner: rechner, ts: Date.now() };
           if (!masse[rechner] && Number(String(t.value).trim().replace(',', '.')) > 0) {
             masse[rechner] = true;
             publish('tp_masse_eingegeben', { product_handle: handle(), rechner: rechner });
@@ -144,7 +142,7 @@
         if (res && res.id) farbe(res.id);
       } catch (e) {}
     }, { passive: true });
-    // Klicks: tp_muster_cta_klick, tp_ratgeber_cta_klick, Merkung fuer die beiden Warenkorb-Ereignisse. Capture-Phase, siehe tp-lead-events.liquid.
+    // Klicks: tp_muster_cta_klick, tp_ratgeber_cta_klick, Merkung fuer tp_muster_im_warenkorb. Capture-Phase, siehe tp-lead-events.liquid.
     document.addEventListener('click', function (event) {
       try {
         var t = event.target;
@@ -213,8 +211,6 @@
           bwRechnerGemeldet = true;
           publish('tp_bodenwissen_rechner', { rechner: 'teppichbodenbedarf' });
         }
-        var btn = t.closest('[data-add-to-cart]'), rechner = btn && vonRechner(btn, 'r');
-        if (rechner) letzt = { rechner: rechner, ts: Date.now() };
         // tp-sample-checkout.js verlaesst die Seite ohne cart:update - Anzahl hier merken, naechste Seite liest (Risiken: docs/kundenbindung/funnel-events.md).
         var knopf = t.closest('[data-sample-submit]');
         if (knopf) {
@@ -224,14 +220,26 @@
         }
       } catch (e) {}
     }, { capture: true, passive: true });
-    // cart:update auf einer Produktseite, hoechstens 3s nach einer Rechner-Eingabe/einem Klick auf deren Kaufknopf.
-    document.addEventListener('cart:update', function () {
+    // tp_in_den_warenkorb_konfiguriert: Quelle ist der erfolgreiche Zugang selbst, kein Zeitfenster.
+    // Die Rechner mit eigenem /cart/add.js melden tp:rechner-warenkorb.
+    function konfiguriert(rechner) {
+      if (!/^\/products\//.test(window.location.pathname)) return;
+      publish('tp_in_den_warenkorb_konfiguriert', { product_handle: handle(), rechner: rechner });
+    }
+    document.addEventListener('tp:rechner-warenkorb', function (event) {
+      try { if (event.detail && event.detail.rechner) konfiguriert(event.detail.rechner); } catch (e) {}
+    }, { passive: true });
+    // Zubehoer-Mengenrechner kauft ueber das Theme-Formular: zaehlt nur, wenn dessen Zugang in derselben
+    // Section genau die eingetragene Variante und Menge traegt (blocks/tp-zubehoer-menge.liquid).
+    document.addEventListener('cart:update', function (event) {
       try {
-        if (!/^\/products\//.test(window.location.pathname)) return;
-        if (!letzt.rechner || Date.now() - letzt.ts > 3000) return;
-        var rechner = letzt.rechner;
-        letzt = { rechner: '', ts: 0 };
-        publish('tp_in_den_warenkorb_konfiguriert', { product_handle: handle(), rechner: rechner });
+        var form = event.target, detail = event.detail, data = detail && detail.data;
+        if (!data || data.didError || data.source !== 'product-form-component') return;
+        if (!form || String(form.tagName).toLowerCase() !== 'product-form-component') return;
+        var scope = form.closest('.shopify-section, main');
+        var zm = scope && scope.querySelector('tp-zubehoer-menge[data-tp-menge]');
+        if (!zm || String(detail.sourceId) !== zm.getAttribute('data-tp-variante')) return;
+        if (Number(data.itemCount) === Number(zm.getAttribute('data-tp-menge'))) konfiguriert('zubehoer');
       } catch (e) {}
     }, { passive: true });
     // Warenkorb angesehen und Klick auf "Zur Kasse" (Issue 2996): Handy-Warenkoerbe erreichen die Kasse

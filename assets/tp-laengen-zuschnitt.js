@@ -719,6 +719,8 @@
       })
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (item) {
+          // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
+          document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'laengen' } }));
           // Fenster erst mit fertigem Inhalt oeffnen, sonst steht dort kurz "leer".
           return (window.TPWarenkorbAbschnitte ? window.TPWarenkorbAbschnitte() : Promise.resolve(null)).then(function (sections) {
             return { item: item, sections: sections };

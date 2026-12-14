@@ -43,7 +43,7 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_masse_eingegeben` | erste gueltige Eingabe (`change`) je Rechner und Seitenaufruf | `page`, `product_handle`, `rechner` (rollware\|paket\|wunschmass\|einfassung\|zubehoer) | Masse eingegeben |
 | `tp_muster_cta_klick` | Klick auf einen Link zu `/pages/muster`, den Muster-Knopf (`tp-muster-cta.liquid`) oder den Muster-Link im Rollenware-Rechner (`data-muster-link`) | `page`, `product_handle`, `ort` (`leiste` = Knopf „Muster“ in der Kaufleiste unten, sonst `seite`) | Muster |
 | `tp_muster_im_warenkorb` | Klick auf den Musterkonfigurator-Absenden-Knopf, Bestaetigung ueber sessionStorage-Uebergabe auf `/cart`, nur mit Analyse-Einwilligung (siehe Risiken) | `page`, `anzahl` (wenn bekannt) | Muster |
-| `tp_in_den_warenkorb_konfiguriert` | `cart:update` auf einer Produktseite, hoechstens 3 s nach einer Rechner-Eingabe/einem Klick auf deren Kaufknopf | `page`, `product_handle`, `rechner` | Warenkorb (Zusatzkontext) |
+| `tp_in_den_warenkorb_konfiguriert` | erfolgreicher Warenkorbzugang eines Rechners auf einer Produktseite (`tp:rechner-warenkorb` aus laengen inkl. Laeufer, einfassung, rollware, paket, wunschmass; zubehoer: `cart:update` des Theme-Formulars mit eingetragener Variante und Menge) | `page`, `product_handle`, `rechner` (laengen\|einfassung\|rollware\|paket\|wunschmass\|zubehoer) | Warenkorb (Zusatzkontext) |
 | `tp_rabattcode_eingegeben` | `submit` auf dem Rabattcode-Formular im Warenkorb | `page`, `erfolg` (true\|false\|unknown) | Warenkorb-Pflege |
 | `tp_newsletter_anmeldung_abgeschickt` | `submit` auf `form[data-tp-newsletter-form]` | `page`, `quelle` (`data-tp-newsletter-quelle`) | Newsletter |
 | `tp_newsletter_anmeldung_erfolg` | Seitenaufruf mit `[data-tp-newsletter-erfolg]` oder `?customer_posted=true` | `page` | Newsletter |
@@ -125,6 +125,9 @@ Berichte/Zielgruppen darauf aufgebaut werden.
 
 ## Risiken
 
+- **`wunschmass` (und `paket` ohne Drawer) wechselt direkt nach dem Ereignis die
+  Seite.** Das Ereignis wird vorher gesendet; ob der Pixel es dann noch
+  abschickt, ist im Browser nicht belegt.
 - **`tp_muster_im_warenkorb` hat kein natives Bestaetigungs-Ereignis.**
   `assets/tp-sample-checkout.js` fuegt per eigenem `fetch` hinzu und navigiert
   bei Erfolg sofort per `window.location.href` weg, ohne `cart:update` zu
