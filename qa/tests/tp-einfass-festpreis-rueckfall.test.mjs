@@ -98,7 +98,7 @@ test('hinzufuegen() nutzt den Rueckfall, zaehlt die Menge richtig und zeigt den 
   assert.ok(!/if \(fp\) \{ koerper = fp;/.test(teil), 'koerper bleibt die bisherigen Zeilen');
   assert.match(teil, /cta\.textContent = 'Wird hinzugefügt …';/);
   assert.match(teil, /cta\.setAttribute\('aria-busy', 'true'\);/);
-  assert.equal(teil.match(/cta\.removeAttribute\('aria-busy'\);/g).length, 2, 'Erfolg und Fehler nehmen den Ladezustand zurueck');
+  assert.equal(teil.match(/cta\.setAttribute\('aria-busy', 'false'\);/g).length, 2, 'Erfolg und Fehler nehmen den Ladezustand zurueck');
   // Gesperrt, solange der Kauf laeuft: ein zweiter Tipp legt nichts doppelt.
   assert.match(teil, /if \(inFlight\) return;/);
 });

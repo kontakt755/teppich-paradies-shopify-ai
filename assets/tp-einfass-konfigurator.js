@@ -1807,7 +1807,7 @@
         .then(function (erg) {
           var item = erg.item;
           inFlight = false;
-          cta.removeAttribute('aria-busy');
+          cta.setAttribute('aria-busy', 'false');
           if (!erg.ok) {
             cta.textContent = 'Im Warenkorb – Zuschnittangabe nicht gespeichert, bitte im Warenkorb erneut abgleichen';
             cta.classList.add('is-error');
@@ -1843,7 +1843,7 @@
         })
         .catch(function (err) {
           inFlight = false;
-          cta.removeAttribute('aria-busy');
+          cta.setAttribute('aria-busy', 'false');
           var grund = err && err.grund;
           cta.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
           cta.classList.add('is-error');
