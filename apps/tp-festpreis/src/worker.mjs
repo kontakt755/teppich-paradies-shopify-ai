@@ -59,13 +59,59 @@ function kopf(env, herkunft) {
   return h;
 }
 
+// Harte Grenze: gemeinsamer Zaehler im Durable Object (eine Instanz je IP plus eine fuer den ganzen
+// Shop), damit Cloudflare-Instanzen nicht jede fuer sich zaehlen. Je IP: GRENZE je Minute,
+// GRENZE_TAG je Tag; ganzer Shop: GRENZE_SHOP_TAG je Tag. Faellt der Zaehler aus, wird abgelehnt
+// (das Theme legt dann die bisherigen Zeilen an) - lieber alte Kasse als unbegrenzte Varianten.
+export const GRENZE_TAG = 200;
+export const GRENZE_SHOP_TAG = 3000;
+
+export function zaehle(stand, jetztMs, grenzeMinute, grenzeTag) {
+  const minute = Math.floor(jetztMs / 60000);
+  const tag = Math.floor(jetztMs / 86400000);
+  const s = { minute, anzahlMinute: 0, tag, anzahlTag: 0, ...(stand || {}) };
+  if (s.minute !== minute) { s.minute = minute; s.anzahlMinute = 0; }
+  if (s.tag !== tag) { s.tag = tag; s.anzahlTag = 0; }
+  s.anzahlMinute += 1;
+  s.anzahlTag += 1;
+  return { stand: s, ok: s.anzahlMinute <= grenzeMinute && s.anzahlTag <= grenzeTag };
+}
+
+export class Zaehler {
+  constructor(state) { this.state = state; }
+  async fetch(request) {
+    const u = new URL(request.url);
+    const gm = Number(u.searchParams.get('minute')) || GRENZE;
+    const gt = Number(u.searchParams.get('tag')) || GRENZE_TAG;
+    const { stand, ok } = zaehle(await this.state.storage.get('z'), Date.now(), gm, gt);
+    await this.state.storage.put('z', stand);
+    return new Response(ok ? 'ja' : 'nein');
+  }
+}
+
+async function hartErlaubt(env, ip) {
+  if (!env.ZAEHLER) return true; // ohne Bindung (Tests) nur die weiche Bremse
+  try {
+    const frage = async (name, minute, tag) => {
+      const stub = env.ZAEHLER.get(env.ZAEHLER.idFromName(name));
+      const r = await stub.fetch(`https://z/?minute=${minute}&tag=${tag}`);
+      return (await r.text()) === 'ja';
+    };
+    if (!(await frage(`ip:${ip}`, GRENZE, GRENZE_TAG))) return false;
+    return await frage('shop', 1000000, GRENZE_SHOP_TAG);
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const h = kopf(env, request.headers.get('Origin'));
     const antwort = (status, koerper) => new Response(JSON.stringify(koerper), { status, headers: h });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/festpreis') return antwort(404, { ok: false, grund: 'unbekannt' });
-    if (!erlaubt(request.headers.get('CF-Connecting-IP') || 'unbekannt', Date.now())) return antwort(429, { ok: false, grund: 'zu-viele-anfragen' });
+    const ip = request.headers.get('CF-Connecting-IP') || 'unbekannt';
+    if (!erlaubt(ip, Date.now()) || !(await hartErlaubt(env, ip))) return antwort(429, { ok: false, grund: 'zu-viele-anfragen' });
     let anfrage;
     try {
       const text = await request.text();

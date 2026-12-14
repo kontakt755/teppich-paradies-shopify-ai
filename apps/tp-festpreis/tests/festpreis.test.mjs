@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aktion, berechne, festpreis, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
-import { erlaubt, GRENZE } from '../src/worker.mjs';
+import { erlaubt, GRENZE, zaehle, GRENZE_TAG } from '../src/worker.mjs';
 
 const M = globalThis.TPMass;
 const KOLL = 'gid://shopify/Collection/1';
@@ -228,4 +228,19 @@ test('Breitengrenze je Farbe wie snippets/tp-teppich-max-breite (Codex-Review #2
   // Keine Rolle dieser Farbe: Grenze des Produkts. Rollen unvollstaendig gelesen: kein Festpreis.
   assert.equal(maxBreiteCm(mit([rolle('anthrazit', 4)]).quelle, 'silbergrau'), 500);
   assert.equal(berechne(mit([rolle('silbergrau', 5)], true), anfrage(), HEUTE).grund, 'masse-ungueltig');
+});
+
+test('harte Grenze: gemeinsamer Zaehler je Minute und je Tag', () => {
+  const t = Date.UTC(2026, 11, 14, 10, 0, 0);
+  let stand;
+  for (let i = 0; i < GRENZE; i += 1) { const r = zaehle(stand, t + i, GRENZE, GRENZE_TAG); stand = r.stand; assert.equal(r.ok, true); }
+  assert.equal(zaehle(stand, t + 100, GRENZE, GRENZE_TAG).ok, false);
+  // naechste Minute wieder frei, Tageszaehler laeuft weiter
+  const r = zaehle(stand, t + 60000, GRENZE, GRENZE_TAG);
+  assert.equal(r.ok, true);
+  assert.equal(r.stand.anzahlTag, GRENZE + 1);
+  // Tagesgrenze greift auch ueber Minuten hinweg
+  const voll = { ...r.stand, anzahlTag: GRENZE_TAG };
+  assert.equal(zaehle(voll, t + 120000, GRENZE, GRENZE_TAG).ok, false);
+  assert.equal(zaehle(voll, t + 86400000, GRENZE, GRENZE_TAG).ok, true);
 });

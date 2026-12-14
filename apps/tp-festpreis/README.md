@@ -73,8 +73,8 @@ kein Streichpreis in Warenkorb und Kasse; Bestellmail/Control Center/Flow lesen 
   lehnt Produkte mit `custom.zuschnitt_von_rolle` ab (Rueckfall auf die alten Zeilen), eine Festpreis-Zeile traegt die
   Gruppe also nie. Vor Stufe 4 (Restrolle als Bundle) muss das Festpreis-Produkt die Tags `teppich-nach-mass` und
   `sonderposten` tragen und der Flow im Editor mit einer echten Bestellung geprueft werden.
-- Die Mail-Vorlagen muessen im Admin eingesetzt werden (README in `domains/shopify/benachrichtigungen`), bevor das
-  Metafeld `tp_kasse.festpreis_url` im Live-Theme wirkt.
+- Mail-Vorlagen im Admin eingesetzt am 14.12.2026 (Bestellbestaetigung, Neue Bestellung): vorher per SHA-256 gleich
+  `main`, nach Speichern und Neuladen gleich dieser Fassung.
 - Offen: Ratgeber-Link der Bestellbestaetigung (liest die Produktart, das Festpreis-Produkt hat keine) und die
   Rohertrag-Auswertung `onlineshop-gewinn.mjs` (rechnet die Festpreis-Zeile je Stueck, nicht je m2).
 
@@ -83,12 +83,13 @@ kein Streichpreis in Warenkorb und Kasse; Bestellmail/Control Center/Flow lesen 
 - `npm run -s festpreis:neusetzen` (`-- --schreiben`): rechnet jede vorhandene Festpreis-Variante mit derselben
   Rechnung neu und setzt abweichende Preise (Aktionsbeginn, Aktionsende, neuer m2-Preis). Sonst behielte ein Teppich,
   der schon im Warenkorb liegt, den alten Preis. Loescht nichts; nicht mehr rechenbare Varianten werden nur gemeldet.
-  Gehoert vor dem Livegang als taeglicher Lauf kurz nach Mitternacht in die Routinen (Mac-Dienst) und nach jedem
+  Taeglicher Lauf 0:10 und 6:10 als Mac-Dienst (`operations/launchagents/net.teppich-paradies.festpreis.plist.vorlage`) und nach jedem
   Preislauf an Kettelteppichen von Hand. Belegt am echten Shop (nur lesend): 1 Produkt, 1 Variante, 0 abweichend.
 - Aufrufgrenze: 20 Anfragen je Minute und Besucher (IP), gezaehlt im Speicher der Worker-Instanz (`erlaubt` in
   `src/worker.mjs`). Darueber 429 `zu-viele-anfragen`, das Theme legt die bisherigen Zeilen an. **Nur eine schwache
   Bremse:** Cloudflare verteilt die Anfragen auf viele Instanzen (gemessen 11.12.2026: acht Anfragen in Folge, Zaehler
   1/2/1/1/1/3/1/1), jede zaehlt fuer sich. Aus demselben Grund liess die Rate-Limiting-Bindung (`[[ratelimits]]`,
-  20 je 60 s) ueber 200 Anfragen einer IP durch und ist nicht eingebaut. Eine harte Grenze (auch je Tag) braucht
-  einen gemeinsamen Zaehler (Durable Object) - **offen, vor Stufe 3 bauen.**
+  20 je 60 s) ueber 200 Anfragen einer IP durch und ist nicht eingebaut. Seit 14.12.2026 zusaetzlich die harte
+  Grenze im Durable Object `Zaehler` (je IP 20/Minute und 200/Tag, ganzer Shop 3000/Tag; faellt er aus, wird abgelehnt).
+  Belegt am Testdienst: 20 Anfragen in Folge 200, ab der 21. 429.
 - Aufraeumen ungenutzter Varianten ist nicht gebaut: Loeschen braucht die eigene Freigabe des Inhabers.
