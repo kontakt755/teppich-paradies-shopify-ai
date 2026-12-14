@@ -205,6 +205,15 @@
   {% endif %}
 
   /* cookie-hinweis-anfang */
+  /* Banner oben statt unten (Issue 2996, 14.12.2026): unten verdeckte es
+     "Zur Kasse" im Warenkorb und im ausklappbaren Warenkorb ganz, solange
+     nicht entschieden war. Shopify bietet keine Position oben, daher hier.
+     Gilt fuer Handy und Desktop. */
+  #shopify-pc__banner.shopify-pc__banner__dialog {
+    top: 0;
+    bottom: auto;
+  }
+
   /* Shopify-Cookie-Hinweis (#shopify-pc__banner, kommt per Skript von Shopify)
      am Telefon als schmale Leiste (Inhaber 09.12.2026, w-613; vorher 177 px,
      davor 320 px = 38 % der Hoehe bei 390 x 844, jetzt rund 123 px): Titel
@@ -215,14 +224,14 @@
      gestaltet. Die Regeln beginnen mit der ID, damit sie die Shopify-Stile
      schlagen, egal wann diese eingefuegt werden. Desktop bleibt unberuehrt.
      Solange das Banner steht, haelt scroll-padding per Tab angesprungene
-     Ziele ueber der Leiste (Audit 07.12., B14). */
+     Ziele unter der Leiste (Audit 07.12., B14). */
   @media screen and (max-width: 480px) {
     html:has(#shopify-pc__banner[style*="block"]) {
-      scroll-padding-bottom: 136px;
+      scroll-padding-top: 136px;
     }
 
     #shopify-pc__banner.shopify-pc__banner__dialog {
-      padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+      padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
     }
 
     #shopify-pc__banner .shopify-pc__banner__wrapper {
