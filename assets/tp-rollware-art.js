@@ -85,6 +85,18 @@
     return '= ' + Math.round(cm) + ' cm = ' + massAlsM(cm) + ' m';
   }
 
+  // Laenge unter dem Mindestmass ohne getippte Einheit ("2,5", "3"): statt
+  // der gruenen Gegenprobe "= 3 cm" steht sofort, wie Meter einzugeben sind
+  // (#3014). '' = kein Hinweis (gueltig, leer, Einheit getippt, nicht lesbar).
+  function meterHinweis(text, minCm) {
+    var roh = String(text == null ? '' : text).replace(/\u00a0/g, ' ').trim();
+    var p = parseMass(roh, 'cm');
+    if (p.fehler || !(p.cm > 0) || p.cm >= minCm || /[a-z]/i.test(roh)) return '';
+    // Der Meter-Vorschlag nur, wo er plausibel ist (bis 50 m); "99" bekommt
+    // nur die Einheit genannt.
+    return p.cm <= 50 ? 'Eingabe in cm. Für Meter bitte „' + roh + ' m“ eingeben.' : 'Eingabe in cm.';
+  }
+
   // Index der Breitenoption: alle Werte sind "NNN cm" oder "Wunschmaß",
   // und mindestens einer ist eine echte Breite. Eine Option, die nur aus
   // "Wunschmaß" besteht, ist keine Breitenoption.
@@ -209,6 +221,7 @@
     parseMass: parseMass,
     massWert: massWert,
     massGegenprobe: massGegenprobe,
+    meterHinweis: meterHinweis,
     findWidthOption: findWidthOption,
     numericWidths: numericWidths,
     wunschOk: wunschOk,

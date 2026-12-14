@@ -657,6 +657,8 @@
 
   /* Gegenprobe unter dem Massfeld: derselbe Wert in cm und m. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-gegen { font-weight: 700; font-variant-numeric: tabular-nums; color: #1d6b47; }
+  /* Issue 3014: Hinweis statt Bestaetigung - nicht gruen. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-gegen--hinweis { font-weight: 500; color: var(--tp-ink, #1f1f1f); }
 
   /* K5: Zusammenfassung als Zeilen, Gesamt darunter. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-summe { display: grid; gap: 4px; margin: 0 0 8px; font-size: var(--tp-fs-sm); font-variant-numeric: tabular-nums; }

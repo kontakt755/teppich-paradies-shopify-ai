@@ -10,14 +10,31 @@ import { createRequire } from 'node:module';
 createRequire(import.meta.url)('../../assets/tp-raummass.js');
 const RM = globalThis.TPRaummass;
 
-test('leseCm: cm, Meter mit Komma und Einheiten', () => {
+test('leseCm: ohne Einheit immer cm, Meter nur mit m (#3014)', () => {
   assert.equal(RM.leseCm('350').cm, 350);
-  assert.equal(RM.leseCm('3,5').cm, 350);
+  assert.equal(RM.leseCm('3,5 m').cm, 350);
   assert.equal(RM.leseCm('3.5 m').cm, 350);
+  assert.equal(RM.leseCm('5m').cm, 500);
   assert.equal(RM.leseCm('420cm').cm, 420);
+  assert.equal(RM.leseCm('50').cm, 50);
+  assert.equal(RM.leseCm('5000').cm, 5000);
   assert.ok(RM.leseCm('').leer);
   assert.ok(RM.leseCm('abc').fehler);
-  assert.ok(RM.leseCm('30').fehler, 'unter 50 cm');
+  // Keine Heuristik "kleine Zahl = Meter": 1, 3,5, 10, 20, 30 und 49 sind
+  // alle Zentimeter und damit alle gleich zu klein.
+  for (const t of ['0', '1', '3,5', '10', '20', '30', '49', '5001']) {
+    assert.ok(RM.leseCm(t).fehler, t + ' ist ausserhalb 50 bis 5000 cm');
+  }
+  assert.ok(RM.leseCm('0,4 m').fehler, '40 cm');
+});
+
+test('fehlerText: nennt bei kleiner Zahl ohne Einheit die Meter-Schreibweise', () => {
+  assert.match(RM.fehlerText(['3,5', '']), /zwischen 50 und 5000 cm.*„3,5 m“/);
+  assert.match(RM.fehlerText(['', '20']), /„20 m“/);
+  for (const t of [['0', ''], ['9999', ''], ['abc', ''], ['0,4 m', ''], ['', '']]) {
+    assert.doesNotMatch(RM.fehlerText(t), /Meter/);
+    assert.match(RM.fehlerText(t), /zwischen 50 und 5000 cm/);
+  }
 });
 
 test('Meterware: Artikelbeispiel 350 x 550 -> 400 x 560 mit 10 cm Zugabe', () => {
@@ -61,7 +78,7 @@ test('Beide Seiten breiter als jede Rolle -> Naht', () => {
 });
 
 test('Raumliste: Summe, leere Zeilen, Fehler', () => {
-  assert.deepEqual(RM.summeRaeume([{ breite: '350', laenge: '420' }, { breite: '2,5', laenge: '3 m' }]), { m2: 22.2, raeume: 2, fehler: false });
+  assert.deepEqual(RM.summeRaeume([{ breite: '350', laenge: '420' }, { breite: '2,5 m', laenge: '3 m' }]), { m2: 22.2, raeume: 2, fehler: false });
   assert.equal(RM.summeRaeume([{ breite: '', laenge: '' }]).raeume, 0);
   assert.equal(RM.summeRaeume([{ breite: '350', laenge: '' }]).fehler, true);
 });
@@ -203,8 +220,8 @@ test('flaecheText/stueckeRundungText: Eichwald 300 x 460 + 200 x 460', () => {
 });
 
 test('leereRaeume: Raum 2 ohne Maße wird gemeldet, halb ausgefuellte nicht', () => {
-  assert.deepEqual(RM.leereRaeume([{ breite: '3,5', laenge: '4' }, { breite: '', laenge: '' }]), [2]);
-  assert.deepEqual(RM.leereRaeume([{ breite: '3,5', laenge: '4' }, { breite: '200', laenge: '' }]), []);
+  assert.deepEqual(RM.leereRaeume([{ breite: '3,5 m', laenge: '4 m' }, { breite: '', laenge: '' }]), [2]);
+  assert.deepEqual(RM.leereRaeume([{ breite: '3,5 m', laenge: '4 m' }, { breite: '200', laenge: '' }]), []);
 });
 
 test('Rollenrechner stellt Mengen- und Bestellmass-Abfrage fuer den Helfer bereit', async () => {
