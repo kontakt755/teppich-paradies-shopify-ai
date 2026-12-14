@@ -90,7 +90,7 @@ import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
-import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -294,16 +294,16 @@ function kettlerAbholortFuer(dir, p) {
   try { return stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant).ware?.kettlerAbholort || null; } catch { return null; }
 }
 
-/**
- * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927) - wie in der Bestellmail.
- * `geschwister`: Positionen derselben Bestellung (fuer "einzige Kettel-Position beim Lieferanten").
- */
 /** Auswahl der Sammelaktion "Alle als bestellt markieren": lineItemIds, die der Browser zusammen bestellt; sonst null (einzeln). */
 function sammelAuswahl(payload) {
   if (payload?.ueberQuelle !== 'sammelaktion' || !Array.isArray(payload.auswahl)) return null;
   return new Set(payload.auswahl.slice(0, 200).map(x => String(x)));
 }
 
+/**
+ * Bestellmass einer Kettler-Position fuer den Vermerk "bestellt" (Issue #2927) - wie in der Bestellmail.
+ * `geschwister`: Positionen derselben Bestellung (fuer "einzige Kettel-Position beim Lieferanten").
+ */
 function kettlerBestellmassFuer(dir, p, geschwister = [], { statusAlle = {}, nur = null } = {}) {
   if (!p?.lieferant) return null;
   try {
@@ -3789,10 +3789,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const z0=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
           // Gemeinsamer Zuschnitt (14.12.2026): massgebend ist das beim Vermerk "bestellt" gespeicherte Bestellmass, nie eine Neuberechnung.
           const bm=k.statusAlle[positionKey(auftrag.id,p.lineItemId)]?.bestellmass;
-          // Gespeicherte Gruppe nur, wenn der Eintrag noch bestellt ist und alle Mitglieder in dieser Nachricht stehen und einen Status haben.
-          const g=bm?.gemeinsam===true&&bm.gruppeIds?.length&&k.statusAlle[positionKey(auftrag.id,p.lineItemId)]?.status
-            &&bm.gruppeIds.every(id=>pos.some(x=>String(x.lineItemId)===String(id))&&k.statusAlle[positionKey(auftrag.id,id)]?.status)?bm:null;
-          const zuschnitt=g&&z0&&!z0.fehler?{...z0,gemeinsam:true,gruppe:g.gruppeIds[0],rolleCm:g.bestellt.b,laengeCm:g.bestellt.l,lfm:g.lfm??g.bestellt.l/100,zuschnitt:`Teil des gemeinsamen Stücks ${g.bestellt.b} × ${g.bestellt.l} cm (${g.mitglieder?.length||g.gruppeIds.length} Teppiche in einem Stück, erst auseinanderschneiden)${g.lage?` – ${g.lage}`:''}`}:z0;
+          // Hat die Position ein gespeichertes gemeinsames Bestellmass (Status gesetzt), gilt immer dessen Gruppenmass; fehlen Mitglieder, warnt der Text.
+          const eintragP=k.statusAlle[positionKey(auftrag.id,p.lineItemId)];
+          const zuschnitt=eintragP?.status&&bm?zuschnittAusGruppenmass(z0,bm,id=>pos.some(x=>String(x.lineItemId)===String(id))&&Boolean(k.statusAlle[positionKey(auftrag.id,id)]?.status)):z0;
           // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
           const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
           return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};

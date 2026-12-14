@@ -942,6 +942,19 @@ export function bestellmassFuerAuswahl(p, st, geschwister = [], { statusAlle = {
   return kettlerBestellmass(p, st, { einzige: stuecke === 1, gemeinsam: gruppen.get(p.lineItemId) ?? null });
 }
 
+/**
+ * Zuschnitt einer Position mit gespeichertem gemeinsamem Bestellmass fuer Kettler und Abholer: immer das Gruppenmass und die
+ * Lage zeigen (so wurde bestellt), nie still neu rechnen. Fehlen Mitglieder (zurueckgesetzt oder in anderer Nachricht), steht
+ * eine Warnung im Text. `vorhanden(id)` sagt, ob ein Mitglied in dieser Nachricht steht und noch einen Status hat.
+ */
+export function zuschnittAusGruppenmass(z0, bm, vorhanden) {
+  if (!z0 || z0.fehler || bm?.gemeinsam !== true || !bm.gruppeIds?.length) return z0;
+  const fehlend = bm.gruppeIds.filter(id => !vorhanden(id));
+  const warnung = fehlend.length ? ` ACHTUNG: ${fehlend.length} von ${bm.gruppeIds.length} Teilen dieser Gruppe sind nicht (mehr) bestellt oder nicht in dieser Nachricht – geliefert wird trotzdem das ganze Stück, bitte bei uns nachfragen.` : '';
+  return { ...z0, gemeinsam: true, gruppe: bm.gruppeIds[0], rolleCm: bm.bestellt.b, laengeCm: bm.bestellt.l, lfm: bm.lfm ?? bm.bestellt.l / 100,
+    zuschnitt: `Teil des gemeinsamen Stücks ${bm.bestellt.b} × ${bm.bestellt.l} cm (${bm.mitglieder?.length || bm.gruppeIds.length} Teppiche in einem Stück, erst auseinanderschneiden)${bm.lage ? ` – ${bm.lage}` : ''}.${warnung}`.replace(/\.\./g, '.') };
+}
+
 /** Lage eines Teppichs im gemeinsamen Stueck (cm von der linken Kante und vom Anfang des Stuecks), fuer Kettler und Abholer. */
 export function schnittLage(b, lineItemId) {
   const platz = b.plan.plaetze.find(x => b.stuecke[x.i]?.lineItemId === lineItemId);

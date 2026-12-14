@@ -11,7 +11,7 @@ import {
   bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
-  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, bestellmassFuerAuswahl,
+  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, zuschnittAusGruppenmass, bestellmassFuerAuswahl,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
@@ -1541,4 +1541,20 @@ test('Gespeicherte Gruppe gilt nur bei Eintraegen mit Status (nach Rueckgaengig 
   assert.deepEqual(bestellmassFuerAuswahl(pos[2], stA, pos, { statusAlle: bestellt }).bestellt, { b: 400, l: 323 });
   const zurueck = { [schluessel(pos[0])]: { status: null, bestellmass: alle } };
   assert.equal(bestellmassFuerAuswahl(pos[2], stA, pos, { statusAlle: zurueck }).gemeinsam, undefined, 'Rueckgaengig: alte Gruppe zaehlt nicht');
+});
+
+test('Nachricht an Kettler/Abholer: gespeichertes Gruppenmass bleibt, fehlt ein Mitglied (rueckgaengig), steht eine Warnung', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  const bm = bestellmassFuerAuswahl(pos[2], stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) });
+  const z0 = { fehler: null, zuschnitt: 'x', fertig: '240 × 320 cm' };
+  const voll = zuschnittAusGruppenmass(z0, bm, () => true);
+  assert.deepEqual([voll.rolleCm, voll.laengeCm], [400, 323]);
+  assert.match(voll.zuschnitt, /Teil des gemeinsamen Stücks 400 × 323 cm \(3 Teppiche/);
+  assert.equal(voll.zuschnitt.includes('ACHTUNG'), false);
+  const fehlt = zuschnittAusGruppenmass(z0, bm, id => String(id) !== String(pos[0].lineItemId));
+  assert.deepEqual([fehlt.rolleCm, fehlt.laengeCm], [400, 323], 'Gruppenmass bleibt, nicht still 400 x 53');
+  assert.match(fehlt.zuschnitt, /ACHTUNG: 1 von 3 Teilen/);
+  // Ohne Gruppe unveraendert.
+  assert.equal(zuschnittAusGruppenmass(z0, { bestellt: { b: 400, l: 53 } }, () => true), z0);
 });
