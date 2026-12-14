@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.ki-bruecke</string>
+
+  <!-- Bruecke Codex -> Claude (scripts/ki-bruecke.mjs, Inhaber 2026-12-14): nimmt Auftragsdateien nach
+       festem Schema aus /tmp/tp-ki-bruecke-<uid> (Modus 0700) an und startet damit scripts/ki-austausch.mjs.
+       Keine freie Shell, keine Zugangsdaten, Claude ueber das Abo. Startet bei der Anmeldung und nach einem
+       Neustart des Macs von selbst; Auftraege bleiben im Register unter .git/ki-austausch/auftraege.
+       Einrichten: bash operations/scripts/ki-bruecke-einrichten.sh -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__REPO_PFAD__/scripts/ki-bruecke.mjs</string>
+    <string>dienst</string>
+  </array>
+  <key>WorkingDirectory</key><string>__REPO_PFAD__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- git, gh, npm, node und die Claude-CLI (~/.local/bin) ohne Anmelde-Shell finden. -->
+    <key>PATH</key><string>__HOME__/.local/bin:__NODE_DIR__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key><string>__HOME__</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <!-- Nach einem Absturz neu starten, aber nicht schneller als alle 30 Sekunden. -->
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <!-- Standard statt Background: Claude und die Tests dahinter sollen nicht gedrosselt laufen. -->
+  <key>ProcessType</key><string>Standard</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-ki-bruecke.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-ki-bruecke.log</string>
+</dict>
+</plist>

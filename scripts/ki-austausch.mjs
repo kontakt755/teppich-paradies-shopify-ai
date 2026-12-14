@@ -17,10 +17,24 @@
 //   npm run -s ki:frag -- review-stand 1234         gilt das letzte Review noch fuer den aktuellen Head? (Exit 1 = nein)
 //   npm run -s ki:frag -- umsetzen <thema> "Auftrag" Codex setzt in .claude/worktrees/codex-<thema> um;
 //                                                    erneut aufgerufen: Korrekturrunde in derselben Kopie
+//   npm run -s ki:frag -- umsetzen <thema> "Auftrag" --durch claude
+//                                                    Claude setzt in .claude/worktrees/claude-<thema> um
+//                                                    (Bash in Sandbox: schreibt nur dort, kein Netz; kein Commit)
+//   npm run -s ki:frag -- review 1234 --durch claude Claude prueft den PR-Diff (Gegenrichtung zu Codex)
+//
+// Auftraege und Hintergrund (Register: ki-auftraege.mjs, ohne offenes Terminal):
+//   ... --hintergrund                               Auftrag im Hintergrund starten, gibt nur die ID aus
+//   npm run -s ki:frag -- status [id]               Auftraege zeigen (ohne ID: die letzten)
+//   npm run -s ki:frag -- warten <id> [--bis <sek>] bis zum Ende warten, dann Ergebnis (Exit 0 fertig, 2 laeuft noch, 3 Kontingent, 1 sonst)
+//   npm run -s ki:frag -- ergebnis <id>             Ergebnis eines beendeten Auftrags
+//   npm run -s ki:frag -- abbrechen <id>            laufenden Auftrag beenden
 //
 // Optionen: --faden <name> (eigener Gespraechsname, Standard = ki),
-//           --modell <m> (Gemini: Standard = neuestes Gemini in -high laut `agy models`),
-//           --aufwand <low|medium|high|xhigh> (Codex und Gemini),
+//           --modell <m> (Gemini: Standard = neuestes Gemini in -high laut `agy models`;
+//                         Claude: Standard sonnet, bei review opus, oder TP_KI_CLAUDE_MODELL),
+//           --aufwand <low|medium|high|xhigh> (Codex, Claude und Gemini),
+//           --durch <codex|claude> (wer umsetzt oder prueft, Standard codex),
+//           --von <codex|claude|gemini|mensch> (wer beauftragt; Standard wird erkannt),
 //           --cd <ordner> (Arbeitsordner, Standard = aktuelle Arbeitskopie).
 // Text auf stdin (z. B. ein Diff) wird an die Frage angehaengt.
 //
@@ -44,10 +58,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  anlegen, aendern, auftragsOrdner, ergebnisPfad, exitFuer, gueltigeId, lesen, liste, logPfad, textHash, verwaisteMarkieren, zeile,
+  lebt, STATUS_AKTIV,
+} from './ki-auftraege.mjs';
 
 export const KIS = ['codex', 'claude', 'gemini'];
+export const WERKER = ['codex', 'claude']; // wer umsetzen und pruefen darf
 const MAX_TIEFE = 2; // Claude -> Codex -> Claude reicht; keine Endlosschleife
-const TIMEOUT_MS = 15 * 60 * 1000;
+// Zeitlimits (TP_KI_TIMEOUT_MS ueberschreibt beide, fuer Tests)
+const TIMEOUT_MS = Number(process.env.TP_KI_TIMEOUT_MS) || 15 * 60 * 1000;
+const TIMEOUT_UMSETZEN_MS = Number(process.env.TP_KI_TIMEOUT_MS) || 60 * 60 * 1000;
 
 export function kopf(von) {
   return [
@@ -65,10 +86,12 @@ export function kopfUmsetzen(von) {
     'Setze ihn in der aktuellen Arbeitskopie um (eigener Branch, frisch von origin/main) und aendere nur Dateien darin.',
     'Nicht: git commit, push oder Branches, Deploys, Installationen, Schreibzugriffe nach aussen (Shopify, Mail, GitHub). Zugangsdaten und Netz hast du nicht.',
     'Regeln stehen in AGENTS.md (Lieferantennamen nur als Pseudonyme, keine absoluten Pfade). Kleine, gezielte Aenderung, nichts nebenbei umbauen.',
-    'Am Ende genau drei Abschnitte, knapp auf Deutsch:',
+    'Am Ende genau diese Abschnitte, knapp auf Deutsch:',
     'Geaendert: <Datei - was>',
     'Getestet: <Befehl -> Ergebnis>; was du nicht testen konntest, ausdruecklich nennen',
-    'Offen: <was fehlt oder unklar ist, sonst "nichts">]',
+    'Offen: <was fehlt oder unklar ist, sonst "nichts">',
+    'PR-Titel: <ein Satz>',
+    'PR-Text: <zwei bis fuenf Zeilen: was, warum, wie getestet; keine Lieferantennamen>]',
     '',
   ].join('\n');
 }
@@ -79,16 +102,27 @@ export function argumente(argv) {
     const t = argv[i];
     if (t.startsWith('--')) {
       const name = t.slice(2);
-      if (!['faden', 'modell', 'aufwand', 'cd'].includes(name)) throw new Error(`Unbekannte Option ${t}`);
+      if (name === 'hintergrund') { a.optionen.hintergrund = true; continue; }
+      if (!['faden', 'modell', 'aufwand', 'cd', 'durch', 'von', 'auftrag', 'bis'].includes(name)) throw new Error(`Unbekannte Option ${t}`);
       const wert = argv[++i];
       if (wert === undefined) throw new Error(`${t} braucht einen Wert`);
       a.optionen[name] = wert;
     } else a.rest.push(t);
   }
+  const o = a.optionen;
+  if (o.durch !== undefined && !WERKER.includes(o.durch)) throw new Error(`--durch erwartet ${WERKER.join(' | ')}`);
+  if (o.von !== undefined && ![...KIS, 'mensch'].includes(o.von)) throw new Error(`--von erwartet ${[...KIS, 'mensch'].join(' | ')}`);
+  if (o.auftrag !== undefined && !gueltigeId(o.auftrag)) throw new Error('--auftrag erwartet eine Auftrags-ID');
+  if (o.bis !== undefined && !(Number(o.bis) > 0)) throw new Error('--bis erwartet Sekunden (> 0)');
   let [befehl, ...frage] = a.rest;
   let weiter = false;
   if (befehl === 'weiter') { weiter = true; befehl = frage.shift(); }
   if (befehl === 'faeden') return { befehl, ...a.optionen };
+  if (!weiter && ['status', 'auftraege'].includes(befehl)) return { befehl: 'status', id: frage[0], ...a.optionen };
+  if (!weiter && ['ergebnis', 'warten', 'abbrechen'].includes(befehl)) {
+    if (!gueltigeId(frage[0])) throw new Error(`${befehl} braucht eine Auftrags-ID (siehe: status)`);
+    return { befehl, id: frage[0], ...a.optionen };
+  }
   if (!weiter && befehl === 'umsetzen') {
     const [thema, ...rest] = frage;
     if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(thema || '')) throw new Error('umsetzen braucht ein Thema aus Kleinbuchstaben, Ziffern und -, z. B. umsetzen einstieg-rest "Auftrag"');
@@ -186,10 +220,24 @@ export function geminiAntwort(ausgabe) {
   return { id: j.conversation_id ?? null, text, fehler };
 }
 
-export function claudeAufruf({ id, modell }) {
-  const a = ['-p', '--output-format', 'json', '--permission-mode', 'plan'];
-  if (id) a.push('--resume', id);
+// Bash-Sandbox der Claude-CLI beim Umsetzen: schreibt nur im Arbeitsordner, kein Netz
+// (Gegenstueck zu Codex `workspace-write` ohne Netz). Geprueft 2026-12-14: Schreiben ausserhalb
+// "Operation not permitted", curl "403 user denied".
+export const CLAUDE_SANDBOX = { sandbox: { enabled: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true } };
+
+/**
+ * Claude-CLI. Fragen: Plan-Modus (nur lesend). Umsetzen: acceptEdits in der Sandbox,
+ * dazu setzt frageKi TP_AGENT_LOOP_ACTIVE=1 - der Hook git-gh-guard verbietet dann
+ * commit, push, PR und Merge; die Arbeit bleibt im Working Tree wie bei Codex.
+ * Keine MCP-Server (Shopify, Postfach, Browser ...): --strict-mcp-config ohne Konfiguration.
+ * Die Frage kommt ueber stdin; --resume steht zuletzt.
+ */
+export function claudeAufruf({ id, modell, aufwand, schreiben = false }) {
+  const a = ['-p', '--output-format', 'json', '--permission-mode', schreiben ? 'acceptEdits' : 'plan', '--strict-mcp-config'];
+  if (schreiben) a.push('--settings', JSON.stringify(CLAUDE_SANDBOX));
   if (modell) a.push('--model', modell);
+  if (aufwand) a.push('--effort', aufwand);
+  if (id) a.push('--resume', id);
   return a;
 }
 
@@ -277,15 +325,19 @@ function merke(datei, name, faden) {
   }
 }
 
-function lauf(bin, args, { env, cwd, eingabe }) {
+const kinder = new Set(); // laufende KI-Prozesse, werden bei SIGTERM (abbrechen) mitbeendet
+
+function lauf(bin, args, { env, cwd, eingabe, timeout = TIMEOUT_MS }) {
   return new Promise((resolve) => {
     const kind = spawn(bin, args, { env, cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    kinder.add(kind);
     let out = '';
     let err = '';
-    const uhr = setTimeout(() => kind.kill('SIGTERM'), TIMEOUT_MS);
+    let zeit = false;
+    const uhr = setTimeout(() => { zeit = true; kind.kill('SIGTERM'); }, timeout);
     kind.stdout.on('data', (d) => { out += d; });
     kind.stderr.on('data', (d) => { err += d; });
-    kind.on('close', (code) => { clearTimeout(uhr); resolve({ code, out, err }); });
+    kind.on('close', (code) => { clearTimeout(uhr); kinder.delete(kind); resolve({ code, out, err, zeit }); });
     kind.stdin.on('error', () => {}); // Kind beendet sich frueh (z. B. Anmeldefehler)
     kind.stdin.end(eingabe);
   });
@@ -308,10 +360,25 @@ function stdinText(wartezeit = 2000) {
   });
 }
 
+function gitCommonDir() {
+  return execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+}
+
+/** Wer ruft auf? Codex setzt CODEX_*-Variablen, Claude-Sitzungen CLAUDE_CODE_*; sonst ein Mensch im Terminal. */
+export function vonErkennen(env = process.env) {
+  const namen = Object.keys(env);
+  if (namen.some((k) => /^CODEX_/.test(k))) return 'codex';
+  if (namen.some((k) => /^(CLAUDE_CODE_|CLAUDECODE$)/.test(k))) return 'claude';
+  return 'mensch';
+}
+
+export const auftragsArt = (a) => (a.befehl === 'umsetzen' ? 'umsetzen' : a.befehl === 'review' ? 'review' : 'frage');
+
 async function main() {
   const a = argumente(process.argv.slice(2));
   const datei = zustandsDatei();
   const faeden = lies(datei);
+  const aord = auftragsOrdner(gitCommonDir());
 
   if (a.befehl === 'faeden') {
     const z = Object.entries(faeden);
@@ -319,14 +386,94 @@ async function main() {
     for (const [name, f] of z) console.log(`${name.padEnd(20)} ${f.ki.padEnd(7)} ${f.zuletzt}  ${f.id}`);
     return;
   }
+  if (a.befehl === 'status') return statusZeigen(aord, a.id);
+  if (a.befehl === 'ergebnis') return ergebnisZeigen(aord, a.id);
+  if (a.befehl === 'warten') return warten(aord, a.id, Number(a.bis || 600));
+  if (a.befehl === 'abbrechen') return abbrechen(aord, a.id);
 
   const tiefe = Number(process.env.TP_KI_TIEFE || 0);
   if (tiefe >= MAX_TIEFE) throw new Error(`Austauschtiefe ${tiefe} erreicht - keine weitere Weiterfrage (Schleifenschutz).`);
 
-  if (a.befehl === 'review-stand') return reviewStandMelden(a.pr);
-  if (a.befehl === 'review') return reviewAusfuehren(a, { datei, tiefe });
-  if (a.befehl === 'umsetzen') return umsetzenAusfuehren(a, { datei, faeden, tiefe });
+  if (a.befehl === 'review-stand') return reviewStandMelden(a.pr, a.durch || 'codex');
+  return auftragAusfuehren(a, { datei, faeden, tiefe, aord });
+}
 
+// ---- Auftraege: anlegen, im Hintergrund starten, Ergebnis ablegen ----
+
+async function auftragAusfuehren(a, { datei, faeden, tiefe, aord }) {
+  const art = auftragsArt(a);
+  const an = art === 'frage' ? a.befehl : (a.durch || 'codex');
+  const thema = a.thema ?? (art === 'review' ? `pr-${a.pr}` : (a.faden || an));
+  a.zusatz = await stdinText(); // gehoert zum Auftragstext (Wiederholungsschutz, Hintergrundkind)
+
+  let auftrag;
+  if (a.auftrag) {
+    auftrag = lesen(aord, a.auftrag);
+    if (!auftrag) throw new Error(`Auftrag ${a.auftrag} nicht gefunden.`);
+  } else {
+    const hash = textHash(`${art}|${an}|${thema}|${a.frage}|${a.zusatz}`);
+    try {
+      auftrag = anlegen(aord, {
+        art, an, thema, hash, tiefe, von: a.von || vonErkennen(), hintergrund: !!a.hintergrund, fortsetzung: !!a.weiter,
+        frage: (a.frage || '').slice(0, 300), modell: a.modell ?? null,
+      });
+    } catch (e) {
+      if (e.code === 'EPERM' || e.code === 'EACCES' || e.code === 'EROFS') {
+        throw new Error(`Kein Schreibzugriff auf das Register (${aord}) - vermutlich laeuft der Aufruf in einer Sandbox. Dann ueber den Dienst: npm run -s ki:bruecke -- senden ${art === 'frage' ? 'frage' : art} ... (siehe Skill codex, Abschnitt Bruecke).`);
+      }
+      throw e;
+    }
+  }
+
+  if (a.hintergrund && !a.auftrag) {
+    // Eigener Prozess in eigener Sitzung: ueberlebt das Ende des Aufrufers (Codex-Shell, Zeitlimit des Werkzeugs)
+    const eingabe = path.join(aord, `${auftrag.id}.eingabe`);
+    fs.writeFileSync(eingabe, a.zusatz);
+    const log = fs.openSync(logPfad(aord, auftrag.id), 'a');
+    const argv = [...process.argv.slice(2).filter((t) => t !== '--hintergrund'), '--auftrag', auftrag.id];
+    const kind = spawn(process.execPath, [fileURLToPath(import.meta.url), ...argv], {
+      detached: true, cwd: process.cwd(), env: process.env, stdio: [fs.openSync(eingabe, 'r'), log, log],
+    });
+    kind.unref();
+    aendern(aord, auftrag.id, { pid: kind.pid, status: 'laeuft', start: new Date().toISOString() });
+    console.log(auftrag.id);
+    console.error(`[${art} ${thema} an ${an} laeuft im Hintergrund · Stand: npm run -s ki:frag -- status ${auftrag.id} · Ergebnis: npm run -s ki:frag -- warten ${auftrag.id}]`);
+    return;
+  }
+
+  a.auftrag = auftrag.id; // geht als TP_KI_AUFTRAG an die Ziel-KI
+  aendern(aord, auftrag.id, { status: 'laeuft', pid: process.pid, start: new Date().toISOString() });
+  auftragErgebnis.text = ''; auftragErgebnis.id = null; auftragErgebnis.meldungen = [];
+  process.once('SIGTERM', () => {
+    for (const k of kinder) k.kill('SIGTERM');
+    try { aendern(aord, auftrag.id, { status: 'abgebrochen', ende: new Date().toISOString(), fehler: 'Abgebrochen (SIGTERM).' }); } catch { /* egal */ }
+    process.exit(143);
+  });
+
+  let status = 'fertig';
+  let fehlerText = null;
+  try {
+    if (art === 'review') await reviewAusfuehren(a, { datei, tiefe });
+    else if (art === 'umsetzen') await umsetzenAusfuehren(a, { datei, faeden, tiefe, aord, auftrag });
+    else await frageAusfuehren(a, { datei, faeden, tiefe });
+  } catch (e) {
+    status = e.status || (e.exitCode === 3 ? 'kontingent' : 'fehler');
+    fehlerText = e.message;
+    throw e;
+  } finally {
+    const datei2 = ergebnisPfad(aord, auftrag.id);
+    fs.writeFileSync(datei2, [
+      `# Auftrag ${auftrag.id}: ${art} ${thema} (${auftrag.von} -> ${an})`, `status: ${status}`, '---',
+      fehlerText ?? (auftragErgebnis.text || '(keine Antwort)'), '', ...auftragErgebnis.meldungen.map((m) => m), '',
+    ].join('\n'));
+    aendern(aord, auftrag.id, {
+      status, ende: new Date().toISOString(), fehler: fehlerText, exit: process.exitCode ?? 0, ergebnisDatei: datei2,
+      faden: auftragErgebnis.id, kopie: auftragErgebnis.kopie, branch: auftragErgebnis.branch, runde: auftragErgebnis.runde ?? auftrag.runde,
+    });
+  }
+}
+
+async function frageAusfuehren(a, { datei, faeden, tiefe }) {
   const ki = a.befehl;
   const name = a.faden || ki;
   let id = null;
@@ -338,17 +485,79 @@ async function main() {
     if (!a.cd && f.cd && fs.existsSync(f.cd)) cd = f.cd; // Claude findet Sitzungen nur im selben Ordner
   }
 
-  const zusatz = await stdinText();
+  const zusatz = a.zusatz;
   if (!a.frage && !zusatz) throw new Error('Keine Frage angegeben.');
   const von = ki === 'claude' ? 'Codex' : 'Claude Code';
   const frage = (id ? '' : kopf(von)) + (a.frage || 'Siehe Text unten.') + (zusatz ? `\n\n<stdin>\n${zusatz}\n</stdin>` : '');
 
-  const antwort = await frageKi({ ki, id, frage, cd, tiefe, modell: a.modell, aufwand: a.aufwand });
+  const antwort = await frageKi({ ki, id, frage, cd, tiefe, modell: a.modell, aufwand: a.aufwand, art: 'frage', auftrag: a.auftrag });
   const neueId = antwort.id || id;
   if (neueId) merke(datei, name, { ki, id: neueId, cd, zuletzt: new Date().toISOString().slice(0, 16) + 'Z' });
   console.log(antwort.text);
-  console.error(`\n[${ki} · Gespraech "${name}" · weiter mit: npm run -s ki:frag -- weiter ${ki}${a.faden ? ` --faden ${a.faden}` : ''} "..."]`);
+  meldung(`\n[${ki} · Gespraech "${name}" · weiter mit: npm run -s ki:frag -- weiter ${ki}${a.faden ? ` --faden ${a.faden}` : ''} "..."]`);
 }
+
+// ---- Auftraege abfragen ----
+
+function statusZeigen(aord, id) {
+  verwaisteMarkieren(aord);
+  if (id) {
+    const x = lesen(aord, id);
+    if (!x) throw new Error(`Auftrag ${id} nicht gefunden.`);
+    console.log(JSON.stringify(x, null, 2));
+    return;
+  }
+  const l = liste(aord).slice(0, 15);
+  if (!l.length) console.log('Keine Auftraege.');
+  for (const x of l) console.log(zeile(x));
+}
+
+function ergebnisZeigen(aord, id) {
+  verwaisteMarkieren(aord);
+  const x = lesen(aord, id);
+  if (!x) throw new Error(`Auftrag ${id} nicht gefunden.`);
+  if (STATUS_AKTIV.includes(x.status)) {
+    console.log(`${zeile(x)}\nLaeuft noch - npm run -s ki:frag -- warten ${id}`);
+    process.exitCode = 2;
+    return;
+  }
+  if (x.ergebnisDatei && fs.existsSync(x.ergebnisDatei)) console.log(fs.readFileSync(x.ergebnisDatei, 'utf8'));
+  else console.log(`${zeile(x)}\n${x.fehler ?? '(kein Ergebnis abgelegt)'}`);
+  process.exitCode = exitFuer(x.status);
+}
+
+async function warten(aord, id, bisSek) {
+  const bis = Date.now() + bisSek * 1000;
+  for (;;) {
+    verwaisteMarkieren(aord);
+    const x = lesen(aord, id);
+    if (!x) throw new Error(`Auftrag ${id} nicht gefunden.`);
+    if (!STATUS_AKTIV.includes(x.status)) return ergebnisZeigen(aord, id);
+    if (Date.now() > bis) {
+      console.log(`${zeile(x)}\nNach ${bisSek} s noch nicht fertig - erneut: npm run -s ki:frag -- warten ${id} --bis ${bisSek}`);
+      process.exitCode = 2;
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+function istAustauschProzess(pid) {
+  try { return /ki-austausch/.test(execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' })); } catch { return false; }
+}
+
+function abbrechen(aord, id) {
+  const x = lesen(aord, id);
+  if (!x) throw new Error(`Auftrag ${id} nicht gefunden.`);
+  if (!STATUS_AKTIV.includes(x.status)) { console.log(`Schon beendet: ${zeile(x)}`); return; }
+  // Nur ein Prozess, der wirklich ki-austausch ist: PIDs werden nach einem Neustart neu vergeben
+  if (lebt(x.pid) && istAustauschProzess(x.pid)) {
+    try { process.kill(-x.pid, 'SIGTERM'); } catch { try { process.kill(x.pid, 'SIGTERM'); } catch { /* weg */ } }
+  }
+  aendern(aord, id, { status: 'abgebrochen', ende: new Date().toISOString(), fehler: 'Abgebrochen (abbrechen).' });
+  console.log(`Abgebrochen: ${id}`);
+}
+
 
 /** Kontingent erschoepft: nicht wiederholen (Exit 3), sondern Stand sichern. */
 export const KONTINGENT = /usage limit|rate limit|quota|(?:HTTP|status) 429|too many requests|Wochenlimit|weekly limit/i;
@@ -357,7 +566,20 @@ function geminiModellLesen(bin, env) {
   try { return geminiModell(execFileSync(bin, ['models'], { env, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return null; }
 }
 
-async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false }) {
+/** Ergebnis des laufenden Auftrags: Antworttext, Thread, Hinweise - main() legt es im Register ab. */
+const auftragErgebnis = { text: '', id: null, meldungen: [], kopie: null, branch: null };
+
+function meldung(text) {
+  console.error(text);
+  auftragErgebnis.meldungen.push(text.trim());
+}
+
+/** Standardmodell fuer Claude: sonnet (Fragen, Umsetzen), opus nur fuer Reviews (Skill model-routing). */
+export function claudeModell(art, modell, env = process.env) {
+  return modell || env.TP_KI_CLAUDE_MODELL || (art === 'review' ? 'opus' : 'sonnet');
+}
+
+async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false, art = 'frage', auftrag = null }) {
   const kandidaten = { codex: codexKandidaten, claude: claudeKandidaten, gemini: geminiKandidaten }[ki]();
   const bin = finde(kandidaten);
   if (!bin) throw new Error({
@@ -367,6 +589,10 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
   }[ki]);
 
   const env = kindUmgebung(process.env, ki, tiefe);
+  if (auftrag) env.TP_KI_AUFTRAG = auftrag;
+  // Unbeaufsichtigter Lauf fuer den Hook git-gh-guard: kein commit, push, PR, Merge (nur Claude schreibt so)
+  if (ki === 'claude' && schreiben) env.TP_AGENT_LOOP_ACTIVE = '1';
+  if (ki === 'claude') modell = claudeModell(art, modell);
   if (ki === 'gemini' && !modell) {
     modell = geminiModellLesen(bin, env);
     // Ohne --model antwortet agys Voreinstellung, evtl. ein fremdes Modell als "Gemini"
@@ -374,21 +600,25 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
   }
   const args = ki === 'codex'
     ? codexAufruf({ id, modell, aufwand, cd, schreiben })
-    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell });
-  const { code, out, err } = await lauf(bin, args, { env, cwd: cd, eingabe: ki === 'gemini' ? '' : frage });
+    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell, aufwand, schreiben });
+  const { code, out, err, zeit } = await lauf(bin, args, { env, cwd: cd, eingabe: ki === 'gemini' ? '' : frage, timeout: schreiben ? TIMEOUT_UMSETZEN_MS : TIMEOUT_MS });
   const antwort = ki === 'codex' ? codexAntwort(out) : ki === 'gemini' ? geminiAntwort(out) : claudeAntwort(out);
+  auftragErgebnis.id = antwort.id || id;
+
+  if (zeit) throw Object.assign(new Error(`${ki}: Zeitlimit (${Math.round((schreiben ? TIMEOUT_UMSETZEN_MS : TIMEOUT_MS) / 6000) / 10} Minuten) ueberschritten, Prozess beendet. Mit "weiter" fortsetzen oder den Auftrag kleiner schneiden.`), { status: 'zeitlimit' });
 
   // Exit != 0 heisst abgebrochen (Timeout, Fehler) - auch wenn schon eine Zwischenmeldung kam
   if (code !== 0 || !antwort.text || antwort.fehler.length) {
     const grund = [...antwort.fehler, err.trim().split('\n').slice(-5).join('\n')].filter(Boolean).join('\n');
     if (KONTINGENT.test(grund)) {
-      throw Object.assign(new Error(`${ki}: Kontingent erschoepft - nicht wiederholen. Stand sichern (npm run -s handoff, Uebergabedatei) und spaeter fortsetzen.\n${grund}`), { exitCode: 3 });
+      throw Object.assign(new Error(`${ki}: Kontingent erschoepft - nicht wiederholen. Stand sichern (npm run -s handoff, Uebergabedatei) und spaeter fortsetzen.\n${grund}`), { exitCode: 3, status: 'kontingent' });
     }
     const anmelden = /authenticat|log ?in|sign in|OAuth/i.test(grund)
       ? `\nAnmeldung fehlt: einmal im Terminal \`${ki === 'gemini' ? 'agy' : ki}\` starten und anmelden (${{ claude: '/login, Claude-Abo', gemini: 'mit Google', codex: 'mit ChatGPT' }[ki]}).`
       : '';
     throw new Error(`${ki} hat nicht geantwortet (Exit ${code}).\n${grund}${anmelden}`);
   }
+  auftragErgebnis.text = antwort.text;
   return antwort;
 }
 
@@ -467,29 +697,32 @@ export function ergebnisZeile(text) {
   return ['P1', 'P2', 'P3'].map((p) => `${n(p)} ${p}`).join(', ');
 }
 
-function reviewOrdner() {
+/** Reviews von Codex liegen in reviews/ (Gate vor kritischen Merges), Reviews von Claude getrennt in reviews-claude/. */
+function reviewOrdner(ki = 'codex') {
   const dir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
-  return path.join(dir, 'ki-austausch', 'reviews');
+  return path.join(dir, 'ki-austausch', ki === 'claude' ? 'reviews-claude' : 'reviews');
 }
 
 function prInfo(pr) {
   return JSON.parse(execFileSync('gh', ['pr', 'view', String(pr), '--json', 'number,title,headRefOid,headRefName,baseRefName,state'], { encoding: 'utf8' }));
 }
 
-function reviewStandMelden(pr) {
+function reviewStandMelden(pr, ki = 'codex') {
   const info = prInfo(pr);
-  const { status, letzte } = reviewStand(reviewsLesen(reviewOrdner(), pr), info.headRefOid);
+  const { status, letzte } = reviewStand(reviewsLesen(reviewOrdner(ki), pr), info.headRefOid);
   const kurz = info.headRefOid.slice(0, 12);
+  const neu = `review ${pr}${ki === 'claude' ? ' --durch claude' : ''}`;
   if (status === 'aktuell') console.log(`Review aktuell: PR #${pr} Head ${kurz}, Runde ${letzte.runde}, ${letzte.ergebnis} (${letzte.datei}).`);
   else if (status === 'offen') console.log(`Review fuer Head ${kurz} hat offene P1 (${letzte.ergebnis}): beheben und neu pruefen lassen, oder den Benutzer entscheiden lassen (${letzte.datei}).`);
-  else if (status === 'ungueltig') console.log(`Review fuer Head ${kurz} ist nicht verwertbar (${letzte.ergebnis}). Neu: npm run -s ki:frag -- review ${pr}`);
-  else if (status === 'veraltet') console.log(`Review veraltet: letztes fuer ${letzte.head.slice(0, 12)}, PR #${pr} steht jetzt auf ${kurz}. Neu: npm run -s ki:frag -- review ${pr}`);
-  else console.log(`Kein Review fuer PR #${pr} (Head ${kurz}). Neu: npm run -s ki:frag -- review ${pr}`);
+  else if (status === 'ungueltig') console.log(`Review fuer Head ${kurz} ist nicht verwertbar (${letzte.ergebnis}). Neu: npm run -s ki:frag -- ${neu}`);
+  else if (status === 'veraltet') console.log(`Review veraltet: letztes fuer ${letzte.head.slice(0, 12)}, PR #${pr} steht jetzt auf ${kurz}. Neu: npm run -s ki:frag -- ${neu}`);
+  else console.log(`Kein Review fuer PR #${pr} (Head ${kurz}). Neu: npm run -s ki:frag -- ${neu}`);
   process.exitCode = status === 'aktuell' ? 0 : 1;
 }
 
 async function reviewAusfuehren(a, { datei, tiefe }) {
   const pr = a.pr;
+  const ki = a.durch || 'codex'; // wer prueft; Codex-Reviews sind das Gate vor kritischen Merges, Claude-Reviews liegen getrennt
   const vorher = prInfo(pr);
   if (vorher.state !== 'OPEN') throw new Error(`PR #${pr} ist ${vorher.state} - Review nur fuer offene PRs.`);
   const diff = execFileSync('gh', ['pr', 'diff', String(pr)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -497,7 +730,7 @@ async function reviewAusfuehren(a, { datei, tiefe }) {
   if (nachher.headRefOid !== vorher.headRefOid) throw new Error(`PR #${pr} hat sich waehrend des Abrufs geaendert (${vorher.headRefOid.slice(0, 12)} -> ${nachher.headRefOid.slice(0, 12)}). Nochmal starten.`);
   const head = vorher.headRefOid;
 
-  const ordner = reviewOrdner();
+  const ordner = reviewOrdner(ki);
   const frueher = reviewsLesen(ordner, pr).filter((r) => gueltig(r.ergebnis));
   const vorige = frueher.at(-1) ?? null;
   const runde = (vorige?.runde || 0) + 1;
@@ -511,7 +744,7 @@ async function reviewAusfuehren(a, { datei, tiefe }) {
   const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const hier = git(['rev-parse', '--show-toplevel']);
   const haupt = path.dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], hier));
-  const pruefkopie = path.join(haupt, '.claude', 'worktrees', `_pruefung-pr${pr}-${head.slice(0, 8)}`);
+  const pruefkopie = path.join(haupt, '.claude', 'worktrees', `_pruefung-pr${pr}-${head.slice(0, 8)}${ki === 'claude' ? '-claude' : ''}`);
   if (fs.existsSync(pruefkopie)) throw new Error(`Pruefkopie ${pruefkopie} gibt es schon - laeuft gerade ein Review dieses Commits? Sonst entfernen: git worktree remove --force ${pruefkopie}`);
   try { git(['cat-file', '-e', `${head}^{commit}`], hier); } catch { git(['fetch', '-q', 'origin', `pull/${pr}/head`], hier); }
   git(['worktree', 'add', '-q', '--detach', pruefkopie, head], hier);
@@ -519,9 +752,9 @@ async function reviewAusfuehren(a, { datei, tiefe }) {
 
   try {
     if (git(['rev-parse', 'HEAD'], cd) !== head) throw new Error(`Pruefkopie steht nicht auf ${head.slice(0, 12)}.`);
-    const frage = kopf('Claude Code') + reviewKopf({ pr, titel: vorher.title, head, basis: vorher.baseRefName, kopfRef: vorher.headRefName, runde })
+    const frage = kopf(ki === 'claude' ? 'Codex' : 'Claude Code') + reviewKopf({ pr, titel: vorher.title, head, basis: vorher.baseRefName, kopfRef: vorher.headRefName, runde })
       + vorigeRunde(vorige) + (a.frage ? `\n\nZusaetzlich: ${a.frage}` : '') + `\n\n<diff>\n${diff}\n</diff>`;
-    const antwort = await frageKi({ ki: 'codex', frage, cd, tiefe, modell: a.modell, aufwand: a.aufwand });
+    const antwort = await frageKi({ ki, frage, cd, tiefe, modell: a.modell, aufwand: a.aufwand, art: 'review', auftrag: a.auftrag });
     const ergebnis = ergebnisZeile(antwort.text);
     fs.mkdirSync(ordner, { recursive: true });
     if (!gueltig(ergebnis)) {
@@ -529,18 +762,21 @@ async function reviewAusfuehren(a, { datei, tiefe }) {
       const roh = path.join(ordner, `pr-${pr}-${head.slice(0, 12)}-unverwertbar.txt`);
       fs.writeFileSync(roh, antwort.text);
       console.log(antwort.text);
-      console.error(`\n[Codex-Antwort fuer PR #${pr} nicht verwertbar (${ergebnis}) - nicht als Review gezaehlt. Rohtext: ${roh}]`);
+      meldung(`\n[${ki}-Antwort fuer PR #${pr} nicht verwertbar (${ergebnis}) - nicht als Review gezaehlt. Rohtext: ${roh}]`);
       process.exitCode = 1;
       return;
     }
     const ziel = path.join(ordner, reviewDateiname(pr, head));
     const zeit = new Date().toISOString();
     fs.writeFileSync(ziel, [`# Review PR #${pr}`, `pr: ${pr}`, `head: ${head}`, `basis: ${vorher.baseRefName}`, `zeit: ${zeit}`,
-      `runde: ${runde}`, `ki: codex`, `faden: ${antwort.id ?? '-'}`, `ergebnis: ${ergebnis}`, '---', antwort.text, ''].join('\n'));
-    if (antwort.id) merke(datei, `pr-${pr}`, { ki: 'codex', id: antwort.id, cd: hier, zuletzt: zeit.slice(0, 16) + 'Z' });
+      `runde: ${runde}`, `ki: ${ki}`, `faden: ${antwort.id ?? '-'}`, `ergebnis: ${ergebnis}`, '---', antwort.text, ''].join('\n'));
+    // Codex setzt im Gespraech fort; Claude findet Sitzungen nur im selben Ordner - die Pruefkopie ist danach weg, also neue Runde statt "weiter"
+    if (antwort.id && ki === 'codex') merke(datei, `pr-${pr}`, { ki: 'codex', id: antwort.id, cd: hier, zuletzt: zeit.slice(0, 16) + 'Z' });
     console.log(antwort.text);
-    console.error(`\n[Codex-Review PR #${pr} · gilt fuer ${head.slice(0, 12)} · Runde ${runde} · ${ergebnis} · ${ziel}]`);
-    console.error(`[Rueckfrage: npm run -s ki:frag -- weiter codex --faden pr-${pr} "..." · vor dem Merge: npm run -s ki:frag -- review-stand ${pr}]`);
+    meldung(`\n[${ki === 'claude' ? 'Claude' : 'Codex'}-Review PR #${pr} · gilt fuer ${head.slice(0, 12)} · Runde ${runde} · ${ergebnis} · ${ziel}]`);
+    meldung(ki === 'claude'
+      ? `[Naechste Runde: npm run -s ki:frag -- review ${pr} --durch claude · Stand: npm run -s ki:frag -- review-stand ${pr} --durch claude]`
+      : `[Rueckfrage: npm run -s ki:frag -- weiter codex --faden pr-${pr} "..." · vor dem Merge: npm run -s ki:frag -- review-stand ${pr}]`);
   } finally {
     try { git(['worktree', 'remove', pruefkopie], hier); } catch (e) { console.error(`Pruefkopie nicht entfernt (${pruefkopie}): ${e.message.split('\n')[0]}`); }
   }
@@ -552,50 +788,66 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   main().catch((e) => { console.error(e.message); process.exit(e.exitCode || 1); });
 }
 
-// ---- Umsetzung durch Codex in einer eigenen Arbeitskopie ----
+// ---- Umsetzung durch Codex oder Claude in einer eigenen Arbeitskopie ----
 
 // Funktionsdeklaration statt const: der Programmeinstieg steht weiter oben und ruft
 // main() auf, bevor eine const hier unten initialisiert ist (beim ersten Praxislauf passiert).
-export function umsetzenKopie(haupt, thema) {
-  return path.join(haupt, '.claude', 'worktrees', `codex-${thema}`);
+export function umsetzenKopie(haupt, thema, ki = 'codex') {
+  return path.join(haupt, '.claude', 'worktrees', `${ki}-${thema}`);
 }
 
-/** Erste Runde legt Kopie und Branch an; weitere Runden setzen das gemerkte Gespraech dort fort. */
+/** Gespraechsname im Register: Codex wie bisher, Claude mit eigenem Namensraum. */
+export function umsetzenFaden(thema, ki = 'codex') {
+  return ki === 'claude' ? `umsetzen-claude-${thema}` : `umsetzen-${thema}`;
+}
+
+/** Erste Runde legt Kopie und Branch an; weitere Runden setzen das gemerkte Gespraech dort fort. Hoechstens MAX_RUNDEN. */
 async function umsetzenAusfuehren(a, { datei, faeden, tiefe }) {
+  const ki = a.durch || 'codex';
   const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const hier = git(['rev-parse', '--show-toplevel']);
   const haupt = path.dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], hier));
-  const kopie = umsetzenKopie(haupt, a.thema);
-  const name = `umsetzen-${a.thema}`;
+  const kopie = umsetzenKopie(haupt, a.thema, ki);
+  const name = umsetzenFaden(a.thema, ki);
   const f = faeden[name];
   let id = null;
   let runde = 1;
   if (fs.existsSync(kopie)) {
-    if (!f || f.ki !== 'codex') throw new Error(`${kopie} gibt es schon, aber kein Codex-Gespraech "${name}" dazu - anderes Thema waehlen.`);
+    if (!f || f.ki !== ki) throw new Error(`${kopie} gibt es schon, aber kein ${ki}-Gespraech "${name}" dazu - anderes Thema waehlen.`);
     id = f.id;
     runde = (f.runde || 1) + 1;
-    if (runde > MAX_RUNDEN) console.error(`Hinweis: Umsetzungsrunde ${runde} fuer "${a.thema}". AGENTS.md: nach drei Runden Ursache klaeren statt weiterzudrehen.`);
+    // Ohne Mensch in der Schleife ist die Grenze hart (AGENTS.md: nach drei Runden Ursache klaeren); Ausnahme nur mit TP_KI_RUNDEN_FREI=1
+    if (runde > MAX_RUNDEN && process.env.TP_KI_RUNDEN_FREI !== '1') {
+      throw new Error(`Umsetzungsrunde ${runde} fuer "${a.thema}": mehr als ${MAX_RUNDEN} Runden gibt es nicht ohne den Benutzer. Ursache klaeren (Auftrag unklar, falscher Zuschnitt, echter Zielkonflikt) und neu zuschneiden.`);
+    }
   } else {
-    const branch = `codex/${a.thema}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+    const branch = `${ki}/${a.thema}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
     try { git(['fetch', '-q', 'origin', 'main'], hier); } catch { console.error('Hinweis: git fetch fehlgeschlagen - Kopie vom letzten bekannten origin/main.'); }
     git(['worktree', 'add', '-q', '-b', branch, kopie, 'origin/main'], hier);
-    // Ohne node_modules kann Codex nicht testen (der Hauptcheckout hat keine), und in
+    // Ohne node_modules kann die andere KI nicht testen (der Hauptcheckout hat keine), und in
     // der Sandbox fehlt das Netz. Darum hier installieren, meist aus dem npm-Cache.
     try { execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: kopie, stdio: 'ignore', timeout: 10 * 60 * 1000 }); }
-    catch { console.error(`Hinweis: npm ci in ${kopie} fehlgeschlagen - Codex kann dort evtl. nicht testen.`); }
+    catch { console.error(`Hinweis: npm ci in ${kopie} fehlgeschlagen - ${ki === 'claude' ? 'Claude' : 'Codex'} kann dort evtl. nicht testen.`); }
   }
+  auftragErgebnis.kopie = kopie;
+  auftragErgebnis.runde = runde;
 
-  const zusatz = await stdinText();
+  const zusatz = a.zusatz;
   if (!a.frage && !zusatz) throw new Error('Kein Auftrag angegeben.');
-  const frage = (id ? '' : kopfUmsetzen('Claude Code')) + (a.frage || 'Siehe Text unten.') + (zusatz ? `\n\n<stdin>\n${zusatz}\n</stdin>` : '');
-  const antwort = await frageKi({ ki: 'codex', id, frage, cd: kopie, tiefe, modell: a.modell, aufwand: a.aufwand, schreiben: true });
-  merke(datei, name, { ki: 'codex', id: antwort.id || id, cd: kopie, runde, zuletzt: new Date().toISOString().slice(0, 16) + 'Z' });
+  const von = ki === 'claude' ? 'Codex' : 'Claude Code';
+  const frage = (id ? '' : kopfUmsetzen(von)) + (a.frage || 'Siehe Text unten.') + (zusatz ? `\n\n<stdin>\n${zusatz}\n</stdin>` : '');
+  const antwort = await frageKi({ ki, id, frage, cd: kopie, tiefe, modell: a.modell, aufwand: a.aufwand, schreiben: true, art: 'umsetzen', auftrag: a.auftrag });
+  merke(datei, name, { ki, id: antwort.id || id, cd: kopie, runde, zuletzt: new Date().toISOString().slice(0, 16) + 'Z' });
 
   const geaendert = git(['status', '--porcelain'], kopie).split('\n').filter(Boolean);
+  const zweig = git(['branch', '--show-current'], kopie);
+  auftragErgebnis.branch = zweig;
+  const wer = ki === 'claude' ? 'Claude' : 'Codex';
+  const prueferin = ki === 'claude' ? 'Codex' : 'Claude';
   console.log(antwort.text);
-  console.error(`\n[Codex-Umsetzung "${a.thema}" · Runde ${runde} · ${geaendert.length} geaenderte Dateien · ${kopie} (${git(['branch', '--show-current'], kopie)})]`);
-  console.error(geaendert.length
-    ? `[Jetzt Claude: git -C ${kopie} diff lesen, dort npm run -s pruefen, dann committen, pushen, PR. Korrektur: npm run -s ki:frag -- umsetzen ${a.thema} "..."]`
-    : '[Codex hat nichts geaendert - Antwort lesen; Kopie bleibt fuer eine Korrekturrunde.]');
+  meldung(`\n[${wer}-Umsetzung "${a.thema}" · Runde ${runde} · ${geaendert.length} geaenderte Dateien · ${kopie} (${zweig})]`);
+  meldung(geaendert.length
+    ? `[Jetzt ${prueferin}: git -C ${kopie} diff lesen, dort npm run -s pruefen, dann committen ("Umgesetzt von ${wer}, geprueft von ${prueferin}"), pushen, PR (PR-Titel und PR-Text stehen in der Antwort). Korrektur: npm run -s ki:frag -- umsetzen ${a.thema}${ki === 'claude' ? ' --durch claude' : ''} "..."]`
+    : `[${wer} hat nichts geaendert - Antwort lesen; Kopie bleibt fuer eine Korrekturrunde.]`);
   if (!geaendert.length) process.exitCode = 1;
 }
