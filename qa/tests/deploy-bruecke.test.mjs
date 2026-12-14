@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, shopTheme, sperreNehmen } from '../../scripts/deploy-bruecke.mjs';
 import { pruefeAuftrag, auftragAusArgumenten, argumenteLesen, rueckmelden } from '../../scripts/ki-bruecke.mjs';
@@ -274,4 +274,27 @@ test('Kette: Live-Fehler und Shop nicht lesbar -> veroeffentlicht ist null (unbe
   assert.match(r.text, /unbekannt/);
   const kein = await kette(umgebung({ live: { exit: 1, out: 'x' }, html: 'kein Theme' }));
   assert.equal(kein.veroeffentlicht, null);
+});
+
+test('Erwerbssperre: lebender Halter wird nie geraeumt, toter schon', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-er-'));
+  const datei = path.join(dir, 'deploy.sperre');
+  const d = `${datei}.erwerb`;
+  fs.mkdirSync(d);
+  fs.writeFileSync(path.join(d, 'pid'), `${process.pid}\n`);
+  fs.utimesSync(d, new Date(Date.now() - 600000), new Date(Date.now() - 600000)); // uralt, aber der Halter lebt
+  // Der Halter lebt: der Erwerb gibt nach seinen Versuchen auf, statt zu raeumen (Test mit kurzer Warteschleife ueber ein Kind)
+  const kind = spawnSync(process.execPath, ['--input-type=module', '-e', `import { sperreNehmen } from ${JSON.stringify(fileURLToPath(new URL('../../scripts/deploy-bruecke.mjs', import.meta.url)))}; console.log(JSON.stringify(sperreNehmen(${JSON.stringify(datei)}, 'k')));`], { encoding: 'utf8', timeout: 1500 });
+  assert.equal(kind.signal, 'SIGTERM', 'das Kind wartet noch (nach 1,5 s), statt die Sperre eines lebenden Halters zu raeumen');
+  assert.equal(kind.stdout, '', 'es hat keine Sperre bekommen');
+  assert.ok(fs.existsSync(d), 'die Erwerbssperre des lebenden Halters steht noch');
+  fs.writeFileSync(path.join(d, 'pid'), '2147483000\n'); // Halter tot
+  assert.deepEqual(sperreNehmen(datei, 'job-neu'), { ok: true });
+});
+
+test('Kette: Fehlerseite (503) mit Shopify.theme gilt nach einem Live-Fehler nie als Nachweis', async () => {
+  const u = umgebung({ live: { exit: 1, out: 'LIVE_VERIFY' }, status: 503 });
+  const r = await kette(u);
+  assert.equal(r.veroeffentlicht, null);
+  assert.match(r.text, /unbekannt/);
 });

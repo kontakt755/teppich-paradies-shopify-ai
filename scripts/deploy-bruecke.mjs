@@ -134,8 +134,9 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
       let stand = 'Veroeffentlichungsstand unbekannt (Shop nicht lesbar)';
       let veroeffentlicht = null; // null = unbekannt
       try {
-        const t = shopTheme((await holen(SHOP)).html);
-        if (t) { veroeffentlicht = t.id === previewId && t.role === 'main'; stand = veroeffentlicht ? `Das neue Theme ${previewId} ist trotzdem schon MAIN` : `Der Shop zeigt weiter Theme ${t.id} (${t.role})`; }
+        const h2 = await holen(SHOP);
+        const t = h2.status === 200 ? shopTheme(h2.html) : null; // eine Fehlerseite ist kein Nachweis
+        if (t && t.id && t.role) { veroeffentlicht = t.id === previewId && t.role === 'main'; stand = veroeffentlicht ? `Das neue Theme ${previewId} ist trotzdem schon MAIN` : `Der Shop zeigt weiter Theme ${t.id} (${t.role})`; }
       } catch { /* stand bleibt unbekannt */ }
       return ende('fehler', `Live meldete Fehler (Exit ${lv.exit}). ${stand}.${veroeffentlicht === true ? ` Buchung trotzdem noetig: live.themeId = ${previewId}, preview.themeId = ${liveId} in live-theme.json.` : ''}\n${lv.out.trim().split('\n').slice(-30).join('\n')}`, { commit: kopf, previewId, liveId, veroeffentlicht });
     }
@@ -157,12 +158,27 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
 
 function warten(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
 
-/** Alle Erwerbsversuche laufen nacheinander: mkdir ist atomar; ein Erwerb dauert Millisekunden, eine liegengebliebene Erwerbssperre (>10 s) wird geraeumt. */
+/**
+ * Alle Erwerbsversuche laufen nacheinander: mkdir ist atomar, im Ordner steht die PID des Halters.
+ * Geraeumt wird nur, wenn der Halter nachweislich tot ist (oder nach 60 s keine PID da ist, weil der Halter vor dem Schreiben starb) -
+ * nie bei lebendem Halter, so langsam er auch ist. Aufraeumen per Wegrenamen: nur einer gewinnt.
+ */
 function erwerb(datei) {
   const d = `${datei}.erwerb`;
-  for (let i = 0; i < 200; i++) {
-    try { fs.mkdirSync(d, { mode: 0o700 }); return () => { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* egal */ } }; } catch {
-      try { if (Date.now() - fs.statSync(d).mtimeMs > 10000) fs.rmSync(d, { recursive: true, force: true }); } catch { /* jemand war schneller */ }
+  const meine = process.pid;
+  for (let i = 0; i < 400; i++) {
+    try {
+      fs.mkdirSync(d, { mode: 0o700 });
+      fs.writeFileSync(path.join(d, 'pid'), `${meine}\n`, { mode: 0o600 });
+      return () => { try { if (fs.readFileSync(path.join(d, 'pid'), 'utf8').trim() === String(meine)) fs.rmSync(d, { recursive: true, force: true }); } catch { /* egal */ } };
+    } catch {
+      try {
+        let halter = NaN; try { halter = Number(fs.readFileSync(path.join(d, 'pid'), 'utf8')); } catch { /* noch nicht geschrieben */ }
+        let tot = false;
+        if (Number.isInteger(halter) && halter > 0) { try { process.kill(halter, 0); } catch { tot = true; } }
+        else tot = Date.now() - fs.statSync(d).mtimeMs > 60000;
+        if (tot) { const weg = `${d}.tot.${meine}.${i}`; fs.renameSync(d, weg); fs.rmSync(weg, { recursive: true, force: true }); }
+      } catch { /* jemand war schneller */ }
       warten(25);
     }
   }
