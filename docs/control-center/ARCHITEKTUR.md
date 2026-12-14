@@ -4203,3 +4203,8 @@ nichts in Shopify.
   Vorlage (rot), pausierte oder beanstandete Vorlage (bernstein), Vorgang mit Fehler (Grund in Klartext, rot).
   Ohne Protokoll steht der Leerzustand; lässt sich `launchctl` nicht lesen, steht „nicht feststellbar“ (kein Alarm).
 - **Test:** `tests/dolmetscher-karte.test.mjs` (Aufbereitung, API mit Wegwerf-Ordner, Rollen, Darstellung).
+
+## Dolmetscher als eigener Menüpunkt (14.12.2026)
+
+- Die Karte „WhatsApp-Dolmetscher“ liegt nicht mehr auf Kennzahlen (die Seite steht nicht im Menü), sondern auf der eigenen Seite `#/dolmetscher` (`ansichten/dolmetscher.mjs`). Menüpunkt „Dolmetscher“ unter „Weitere Bereiche“, `data-nur-inhaber`; Route in `kern/router.mjs` (`ANSICHT_ROLLEN`, `bekannt`), Seitentitel in `kern/render.mjs`, Suchpalette `bausteine/palette.mjs`.
+- Die Karte und ihre Daten (`GET /api/dolmetscher/stand`) bleiben unverändert in `ansichten/insights/dolmetscher.mjs`; `ensureDolmetscher()` zeichnet die Route `dolmetscher` neu. Auf Kennzahlen entfällt die Karte, damit sie nur einmal vorkommt.

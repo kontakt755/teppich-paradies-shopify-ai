@@ -1,0 +1,6 @@
+## 2026-12-14 · Dolmetscher als eigener Menüpunkt
+
+- **Geändert:** Neuer Menüpunkt „Dolmetscher“ unter „Weitere Bereiche“ (nur Inhaber; Mitarbeiter und „nur lesen“ sehen ihn nicht und landen über die Adresse auf Heute). Die neue Seite `#/dolmetscher` zeigt dieselbe Karte „WhatsApp-Dolmetscher“ wie bisher, unter dem Titel mit einem Satz „Hier …“. Die Karte war nur auf Kennzahlen zu finden, und die steht nicht mehr im Menü. Auf Kennzahlen entfällt sie, damit sie nur an einer Stelle steht. Auch über die Suche („Dolmetscher“) erreichbar. Neue Datei `ansichten/dolmetscher.mjs`; Route in `kern/router.mjs`, Titel in `kern/render.mjs`, Palette, `BEGRIFFE.md`, `ARCHITEKTUR.md`.
+- **Getestet:** `npm run dashboard:test` (1931/1931), `npm test` (7898/7898), `dashboard:pruefen` (Desktop und 390 px: Dolmetscher OK, kein seitliches Scrollen auf 48 Ansichten); Klicktest gegen die Datenkopie: Inhaber klickt „Dolmetscher“, Seite und Karte erscheinen, Punkt markiert; Mitarbeiter und „nur lesen“ sehen den Punkt nicht (display none), die Adresse führt auf Heute, `/api/dolmetscher/stand` 403.
+- **Risiken/Annahmen:** Daten und Endpunkt (`GET /api/dolmetscher/stand`) unverändert. Wer Kennzahlen mit der Karte kannte, findet sie jetzt unter Weitere Bereiche › Dolmetscher.
+- **Nächste Stufe:** keine geplant.

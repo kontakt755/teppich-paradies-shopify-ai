@@ -175,7 +175,7 @@ ansichten/
   laden.mjs          Vollbild für den Ladenrechner (#/laden, Kiosk ohne Menü; Architektur Abschnitt 34)
   kunden.mjs         + kunden/{gemeinsam,akte,rueckrufe,serviceanfragen,bestellungen,angebote,faelle,zeitleiste,muster-packen}.mjs
   organisation.mjs   + organisation/{gemeinsam,dialoge}.mjs
-  insights.mjs       + insights/verbrauch.mjs (Kachel „Claude-Verbrauch“, #671), insights/dolmetscher.mjs (Karte „WhatsApp-Dolmetscher“, nur lesend)
+  insights.mjs       + insights/verbrauch.mjs (Kachel „Claude-Verbrauch“, #671), insights/dolmetscher.mjs (Karte „WhatsApp-Dolmetscher“, nur lesend) – gezeigt auf der eigenen Seite dolmetscher.mjs (#/dolmetscher, Menü „Weitere Bereiche“, nur Inhaber)
 ```
 
 **Regeln** (geprüft von `tests/aufbau.test.mjs`):
