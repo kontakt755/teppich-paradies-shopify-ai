@@ -45,7 +45,7 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_mass_gueltig` | Eigene Eingabe am Maß (Felder, Größenvorschlag, Raummaß-Helfer), danach zeigt der Rechner einen Preis; Vorbelegung und Maß aus der Adresse allein zählen nicht. Einmal je Rechner und Seitenaufruf | `page`, `product_handle`, `rechner` (einfassung\|rollware) | Maß gültig (#2996) |
 | `tp_endpreis_sichtbar` | Wie oben, und die Mitte des Preises im Rechner liegt unverdeckt im Fenster (geprüft nach 800 ms Ruhe). Der Preis in der Kaufleiste zählt nicht. Einmal je Rechner und Seitenaufruf | wie oben, keine Maße oder Beträge | Preis gesehen (#2996) |
 | `tp_muster_cta_klick` | Klick auf einen Link zu `/pages/muster`, den Muster-Knopf (`tp-muster-cta.liquid`) oder den Muster-Link im Rollenware-Rechner (`data-muster-link`) | `page`, `product_handle`, `ort` (`leiste` = Knopf „Muster“ in der Kaufleiste unten, sonst `seite`) | Muster |
-| `tp_muster_im_warenkorb` | Klick auf den Musterkonfigurator-Absenden-Knopf, Bestaetigung ueber sessionStorage-Uebergabe auf `/cart`, nur mit Analyse-Einwilligung (siehe Risiken) | `page`, `anzahl` (wenn bekannt) | Muster |
+| `tp_muster_im_warenkorb` | erfolgreiches `/cart/add.js` im Musterkonfigurator (`tp:muster-warenkorb`), Uebergabe per sessionStorage an `/cart`, nur mit Analyse-Einwilligung (siehe Risiken) | `page`, `anzahl` (hinzugefuegte Farben) | Muster |
 | `tp_in_den_warenkorb_konfiguriert` | erfolgreicher Warenkorbzugang eines Rechners auf einer Produktseite (`tp:rechner-warenkorb` aus laengen inkl. Laeufer, einfassung, rollware, paket, wunschmass; zubehoer: `cart:update` des Theme-Formulars mit eingetragener Variante und Menge) | `page`, `product_handle`, `rechner` (laengen\|einfassung\|rollware\|paket\|wunschmass\|zubehoer) | Warenkorb (Zusatzkontext) |
 | `tp_rabattcode_eingegeben` | `submit` auf dem Rabattcode-Formular im Warenkorb | `page`, `erfolg` (true\|false\|unknown) | Warenkorb-Pflege |
 | `tp_newsletter_anmeldung_abgeschickt` | `submit` auf `form[data-tp-newsletter-form]` | `page`, `quelle` (`data-tp-newsletter-quelle`) | Newsletter |
@@ -134,10 +134,17 @@ Berichte/Zielgruppen darauf aufgebaut werden.
 - **`tp_muster_im_warenkorb` hat kein natives Bestaetigungs-Ereignis.**
   `assets/tp-sample-checkout.js` fuegt per eigenem `fetch` hinzu und navigiert
   bei Erfolg sofort per `window.location.href` weg, ohne `cart:update` zu
-  feuern. Das Snippet merkt die Auswahl beim Klick auf den Absenden-Knopf in
-  `sessionStorage` (Schluessel `tpFunnelMusterPending`, Altersgrenze 20 s) und
-  liest sie auf der naechsten Seite. Faellt aus, wenn der Kunde nach einem
-  erfolgreichen Klick den Tab schliesst.
+  feuern. Deshalb meldet es erst nach erfolgreicher Antwort, unmittelbar vor dem
+  Seitenwechsel, synchron `tp:muster-warenkorb` mit der Zahl der hinzugefuegten
+  Farben. Das Snippet schreibt daraufhin den Merker in `sessionStorage`
+  (Schluessel `tpFunnelMusterPending`, Altersgrenze 20 s ab Erfolg) und liest ihn
+  auf der naechsten Seite. Ablehnung oder Netzwerkfehler erzeugen keinen Merker.
+  Faellt aus, wenn der Kunde den Tab schliesst, bevor der Warenkorb geladen ist.
+  **Seit 2026-12-14** (vorher wurde schon beim Klick gemerkt, ein abgelehnter
+  Zugang konnte beim naechsten Warenkorbbesuch zaehlen): Gezaehlt wird nur ein
+  Merker mit `ok: 1`, alte Klick-Merker werden verworfen. Test:
+  `qa/tests/tp-funnel-muster.test.mjs`. Zahlen davor und danach nicht direkt
+  vergleichen.
   **Zwei Sicherungen seit 2026-09-21:** (1) Der Merker wird nur mit
   Analyse-Einwilligung geschrieben und gelesen
   (`Shopify.customerPrivacy.analyticsProcessingAllowed()`) - Speichern auf dem
@@ -147,7 +154,7 @@ Berichte/Zielgruppen darauf aufgebaut werden.
   erzeugt dieses eine Ereignis nicht - alle anderen Ereignisse speichern nichts
   und sind davon unberuehrt. (2) Das Ereignis zaehlt nur auf `/cart`, wohin
   `tp-sample-checkout.js` nach Erfolg leitet. Ein Merker, der auf einer anderen
-  Seite gefunden wird (Neuladen nach Fehlschlag), wird verworfen, ohne zu melden.
+  Seite gefunden wird, wird verworfen, ohne zu melden.
   Beleg: Puppeteer mit injiziertem Skript, drei Faelle (ohne Einwilligung, mit
   Einwilligung, Merker ausserhalb des Warenkorbs).
 - **`origin/feature/pdp-kompakt` (Rollenware-Neugestaltung, #420) laeuft
