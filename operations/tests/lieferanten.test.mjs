@@ -11,11 +11,11 @@ import {
   bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
-  kettelZuschnitt, KETTEL_PUFFER_CM,
+  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
-import { volleBreiteZuschnitt } from '../lib/kettelpuffer.mjs';
+import { volleBreiteZuschnitt, gemeinsamerZuschnitt } from '../lib/kettelpuffer.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
 import { schwaerzeMailText } from '../lib/bestell-assistent.mjs';
 
@@ -1475,4 +1475,21 @@ test('Gemeinsamer Zuschnitt: ein einzelner Teppich und Ware mit Raummass bleiben
   const raummass = bestellmail({ modell: dreiTeppicheModell(undefined, []), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG, jetzt: JETZT }).mails[0];
   assert.equal(raummass.text.includes('Daraus macht unser Kettler'), false);
   assert.equal((raummass.text.match(/Bestellmaß:/g) ?? []).length, 3, 'Raummass: je Teppich ein Zuschnitt');
+});
+
+test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie die Mail, auch ab neun Stücken beide Ausrichtungen', () => {
+  const modell = dreiTeppicheModell();
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const positionen = modell.auftraege[0].positionen;
+  const gruppen = gemeinsameZuschnitteAusModell(positionen, stA);
+  assert.equal(gruppen.size, 3);
+  const b = [...gruppen.values()][0];
+  assert.deepEqual([b.plan.rolleCm, b.plan.laengeCm], [400, 323]);
+  const bm = kettlerBestellmass(positionen[2], stA, { einzige: true, gemeinsam: gruppen.get(positionen[2].lineItemId) });
+  assert.deepEqual(bm.bestellt, { b: 400, l: 323 });
+  // einzige darf ein uebergebenes false nicht ueberschreiben (mehrere Gruppen je Bestellung).
+  assert.equal(kettlerBestellmass(positionen[2], stA, { einzige: false, gemeinsam: gruppen.get(positionen[2].lineItemId) }).einzige, undefined);
+  // Neun Teppiche 200 x 100: gedreht 3 Reihen je 203 cm = 609, nicht 927.
+  const neun = gemeinsamerZuschnitt(Array.from({ length: 9 }, () => ({ w: 200, l: 100 })), 400);
+  assert.equal(neun.laengeCm, 609);
 });

@@ -90,7 +90,7 @@ import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
-import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, gemeinsameZuschnitteAusModell, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -302,7 +302,11 @@ function kettlerBestellmassFuer(dir, p, geschwister = []) {
   try {
     const st = stammdatenFuer(leseStammdaten(stammdatenPfad(dir)), p.lieferant);
     const kettel = geschwister.filter(x => x.lieferant === p.lieferant && !x.istMuster && kettlerBestellmass(x, st));
-    return kettlerBestellmass(p, st, { einzige: kettel.length === 1 });
+    // Gemeinsamer Zuschnitt (14.12.2026): wie in der Bestellmail ein Stueck fuer alle Teppiche derselben Ware/Farbe.
+    const gruppen = gemeinsameZuschnitteAusModell(kettel, st);
+    const stuecke = kettel.filter(x => !gruppen.has(x.lineItemId)).length + new Set([...gruppen.values()].map(b => b.mitglieder[0].lineItemId)).size;
+    const gemeinsam = gruppen.get(p.lineItemId) ?? null;
+    return kettlerBestellmass(p, st, { einzige: stuecke === 1, gemeinsam });
   } catch { return null; }
 }
 
@@ -3776,11 +3780,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const tage=pos.map(p=>abAuskunft(k.statusAlle[positionKey(auftrag.id,p.lineItemId)])?.tag).filter(Boolean).sort();
       const abholTag=abholort?(tage.at(-1)||null):null;
       const kommission=auftrag.name;
+      // Gemeinsamer Zuschnitt (14.12.2026): ein Stueck fuer mehrere Teppiche - Kettler und Abholer sehen dasselbe Gesamtstueck.
+      const gemeinsam=gemeinsameZuschnitteAusModell(pos,stammdatenFuer(k.stammdaten,pos[0].lieferant));
       const liste=pos.map(p=>{
           const wert=v=>/^(UNGEKLAERT|–)?$/.test(String(v??'').trim())?null:v;
           // Gleiche Form wie in der Bestellmail (lieferanten.mjs), damit "ohne Raummass" und die Rollenbreite greifen.
           const bp={ausfuehrung:p.ausfuehrung||[],grosshandelsname:wert(p.einkauf?.lieferant_produktname),kollektion:wert(p.einkauf?.lieferant_kollektion),ausRolleCm:p.ausRolleCm??null};
-          const zuschnitt=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
+          const z0=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
+          const g=gemeinsam.get(p.lineItemId);
+          const zuschnitt=g&&z0&&!z0.fehler?{...z0,gemeinsam:true,rolleCm:g.plan.rolleCm,laengeCm:g.plan.laengeCm,lfm:g.plan.lfm,zuschnitt:`Teil des gemeinsamen Stücks ${g.plan.rolleCm} × ${g.plan.laengeCm} cm (${g.stuecke.length} Teppiche in einem Stück, vorher auseinanderschneiden)`}:z0;
           // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
           const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
           return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};

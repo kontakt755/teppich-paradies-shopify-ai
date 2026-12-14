@@ -126,13 +126,16 @@ export function gemeinsamerZuschnitt(stuecke, rolleCm, pufferCm = OHNE_RAUMMASS_
   };
   let beste = null;
   const versuche = [];
-  const wahlen = n <= 8 ? 1 << n : 1;
-  for (let m = 0; m < wahlen; m++) {
-    // Bei vielen Stuecken nur die Ausrichtung mit kleinster Flaeche je Stueck (Heuristik).
-    const reihe = optionen.map((o, i) => {
-      const w = n <= 8 ? o[(m >> i) & 1] ?? o[0] : o.reduce((x, y) => (x.q * x.a <= y.q * y.a ? x : y));
-      return { i, q: w.q, a: w.a };
-    });
+  const waehle = (wahl) => optionen.map((o, i) => ({ i, ...wahl(o, i) }));
+  const ausrichtungen = [];
+  if (n <= 8) {
+    for (let m = 0; m < 1 << n; m++) ausrichtungen.push(waehle((o, i) => o[(m >> i) & 1] ?? o[0]));
+  } else {
+    // Viele Stuecke: Heuristik, aber immer beide Ausrichtungen (alle erste, alle zweite, schmalste/breiteste quer).
+    ausrichtungen.push(waehle(o => o[0]), waehle(o => o[1] ?? o[0]),
+      waehle(o => o.reduce((x, y) => (x.q <= y.q ? x : y))), waehle(o => o.reduce((x, y) => (x.q >= y.q ? x : y))));
+  }
+  for (const reihe of ausrichtungen) {
     for (const sort of [(x, y) => y.a - x.a, (x, y) => y.q - x.q, (x, y) => y.q * y.a - x.q * x.a]) versuche.push([...reihe].sort(sort));
   }
   for (const reihe of versuche) {
