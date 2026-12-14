@@ -139,12 +139,14 @@
   // kaufbar, Issue 3078), gehen sofort die bisherigen Zeilen in den Warenkorb -
   // der Kunde sieht keinen Fehler, der Preis ist derselbe (die Festpreis-Zeile
   // gilt nur, wenn sie genau den angezeigten Preis traegt). Nur bei einer
-  // Antwort des Shops: bricht die Verbindung ab, ist offen, ob die Zeile schon
+  // eindeutigen Ablehnung (4xx): bricht die Verbindung ab oder meldet der Shop
+  // einen Serverfehler (5xx, z. B. 502/504), ist offen, ob die Zeile schon
   // liegt - dann kein zweiter Versuch, sonst laege der Teppich doppelt.
   function legenMitRueckfall(senden, festpreis, bisher) {
     if (!festpreis) return senden(bisher).then(function (r) { return { antwort: r, festpreis: false }; });
     return senden(festpreis).then(function (r) {
       if (r.ok) return { antwort: r, festpreis: true };
+      if (!(r.status >= 400 && r.status < 500)) return { antwort: r, festpreis: true };
       return senden(bisher).then(function (r2) { return { antwort: r2, festpreis: false }; });
     });
   }

@@ -52,12 +52,23 @@ test('422 auf die Festpreis-Zeile: sofort die bisherigen Zeilen, unveraendert un
   assert.equal(erg.antwort.ok, true, 'der Kunde sieht keinen Fehler');
 });
 
-test('Auch 429/5xx auf die Festpreis-Zeile fallen zurueck', async () => {
-  for (const status of [429, 500, 503]) {
+test('Eindeutige Ablehnung (4xx, auch 429) faellt zurueck', async () => {
+  for (const status of [404, 422, 429]) {
     const { senden, gesendet } = sender([{ ok: false, status }, ok]);
     const erg = await legen(senden, festpreis, bisher);
     assert.equal(gesendet.length, 2);
     assert.equal(erg.antwort.ok, true);
+    assert.equal(erg.festpreis, false);
+  }
+});
+
+test('Serverfehler (5xx): kein zweiter Versuch - der erste Aufruf kann schon verbucht sein', async () => {
+  for (const status of [500, 502, 503, 504]) {
+    const fehler = { ok: false, status };
+    const { senden, gesendet } = sender([fehler, ok]);
+    const erg = await legen(senden, festpreis, bisher);
+    assert.deepEqual(gesendet, [festpreis]);
+    assert.equal(erg.antwort, fehler, 'die Fehlerantwort geht an die bisherige Fehleranzeige');
   }
 });
 
