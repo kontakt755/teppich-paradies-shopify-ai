@@ -1,0 +1,12 @@
+/* Dolmetscher (ansichten/dolmetscher.mjs). Nur Tokens aus app.css - keine festen Farben. */
+.dm-formular { display: grid; gap: 14px; max-width: 640px; }
+.dm-formular .field select, .dm-formular .field textarea { width: 100%; box-sizing: border-box; }
+.dm-formular .field textarea { min-height: 110px; }
+.dm-liste { list-style: none; margin: 0; padding: 0; }
+.dm-eintrag { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.dm-eintrag:first-child { border-top: 0; padding-top: 0; }
+.dm-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.dm-von { font-weight: 600; }
+.dm-text { margin: 6px 0 0; white-space: pre-line; }
+.dm-eintrag p.small { margin: 6px 0 0; }
+.dm-antwort { margin: 10px 0 0; padding-left: 12px; border-left: 3px solid var(--line-strong); }

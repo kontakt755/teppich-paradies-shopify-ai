@@ -28,6 +28,8 @@ export function fehlerKlartext(fehler) {
   const roh = (Array.isArray(fehler) ? fehler : [fehler]).filter(Boolean).map(String);
   if (!roh.length) return 'Nicht zugestellt.';
   const t = roh[roh.length - 1];
+  if (/zu alt/i.test(t)) return 'Der Dolmetscher war zu lange nicht erreichbar, die Nachricht wurde deshalb nicht mehr gesendet.';
+  if (/Absender nicht in den Stammdaten/i.test(t)) return 'Der Absender steht nicht (mehr) in den Stammdaten.';
   if (/131047|re-?engagement|24 ?h|24 ?Stunden/i.test(t)) return 'Das 24-Stunden-Fenster von WhatsApp war zu, und die Vorlage ging nicht raus.';
   if (/Abholer ohne WhatsApp-Nummer/i.test(t)) return 'Für den Abholer fehlt die WhatsApp-Nummer in den Stammdaten.';
   if (/131030|nicht in der Liste|allowed list/i.test(t)) return 'WhatsApp liefert nicht an diese Nummer (Testbetrieb: Nummer nicht freigegeben).';
@@ -78,4 +80,62 @@ export function dienstZustand(eintrag, lesbar = true) {
   if (!eintrag) return { zustand: 'nicht-geladen', text: 'Dienst ist nicht geladen' };
   if (eintrag.pid != null) return { zustand: 'laeuft', text: 'läuft' };
   return { zustand: 'gestoppt', text: `Dienst steht still${eintrag.exit ? ` (Fehlercode ${eintrag.exit})` : ''}` };
+}
+
+/** So viele Nachrichten zeigt der Verlauf der Kollegen. */
+export const VERLAUF_ANZAHL = 15;
+/** Wie im Dienst: eine Nachricht, die nach so langer Zeit nicht abgeholt wurde, geht nie mehr raus. */
+const ABHOLEN_MAX_MS = 15 * 60_000;
+
+/**
+ * Verlauf der Nachrichten aus dem Control Center: Postausgang (was die Kollegen geschrieben haben) zusammen mit dem
+ * Protokoll des Dienstes (was daraus wurde und was der Abholer geantwortet hat; Verbindung ueber "postId"). Rein.
+ *
+ * Status: "wartet" (noch nicht vom Dienst abgeholt, unter 15 Minuten), "zugestellt", "fehler".
+ * Fehlertexte im Klartext nur fuer den Inhaber; Mitarbeiter lesen einen Satz, was sie tun koennen.
+ *
+ * @param {Array<{id, zeit, von, text}>} ausgang Eintraege des Postausgangs
+ * @param {string} protokollText Inhalt (Dateiende) des Dienstprotokolls
+ * @param {{jetzt?:number, inhaber?:boolean, rufname?:string, anzahl?:number}} opt
+ */
+export function verlaufAus(ausgang, protokollText, { jetzt = Date.now(), inhaber = false, rufname = 'den Abholer', anzahl = VERLAUF_ANZAHL } = {}) {
+  const auftrag = new Map(); const antworten = new Map();
+  for (const z of String(protokollText || '').split('\n')) {
+    if (!z.trim()) continue;
+    let e; try { e = JSON.parse(z); } catch { continue; }
+    if (!e || typeof e.postId !== 'string' || !Number.isFinite(Date.parse(e.zeit))) continue;
+    if (e.art === 'antwort') antworten.set(e.postId, [...(antworten.get(e.postId) || []), e]);
+    else if (e.art === 'auftrag' || e.art === 'fehler') auftrag.set(e.postId, e);
+  }
+  const keinWeg = `Die Nachricht ist nicht angekommen. Bitte ${rufname} direkt anrufen.`;
+  const eintraege = [...ausgang]
+    .sort((a, b) => Date.parse(b.zeit) - Date.parse(a.zeit))
+    .slice(0, anzahl)
+    .map(p => {
+      const erg = auftrag.get(p.id);
+      const alt = jetzt - Date.parse(p.zeit);
+      let status; let grund = null;
+      if (erg) {
+        status = erg.ok === false ? 'fehler' : 'zugestellt';
+        if (status === 'fehler') grund = inhaber ? fehlerKlartext(erg.fehler) : keinWeg;
+      } else if (alt > ABHOLEN_MAX_MS) {
+        status = 'fehler';
+        grund = inhaber ? 'Der Dolmetscher hat die Nachricht nicht abgeholt (Dienst nicht erreichbar?).' : keinWeg;
+      } else status = 'wartet';
+      const antw = (antworten.get(p.id) || []).sort((a, b) => Date.parse(a.zeit) - Date.parse(b.zeit)).map(a => ({
+        zeit: a.zeit,
+        text: antwortText(a),
+        sprache: a.de ? sprachName(a.sprache) : null,
+        // Ging die Uebersetzung nicht an den Verkaeufer per WhatsApp raus, ist das nur Inhabersache; die Antwort selbst steht trotzdem da.
+        zustellfehler: inhaber && a.ok === false && a.de ? fehlerKlartext(a.fehler) : null,
+      }));
+      return { id: p.id, zeit: p.zeit, von: String(p.von).slice(0, 60), text: String(p.text).slice(0, 600), status, grund, antworten: antw };
+    });
+  return { eintraege, wartend: eintraege.filter(e => e.status === 'wartet').length };
+}
+
+function antwortText(a) {
+  if (a.de) return String(a.de).slice(0, 1200);
+  if (a.typ && a.typ !== 'text') return 'Es kam eine Sprachnachricht oder ein Foto. Das lässt sich nicht übersetzen – bitte in der WhatsApp-Business-App ansehen.';
+  return `Die Antwort konnte nicht übersetzt werden.${a.original ? ` Original: ${String(a.original).slice(0, 500)}` : ''}`;
 }

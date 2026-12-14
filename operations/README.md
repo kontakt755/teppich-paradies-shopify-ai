@@ -865,6 +865,12 @@ keine Antwort); dort antwortet weiter ein Mensch in der WhatsApp-Business-App (C
   `absender.dolmetscherTest.abholer` lenkt Aufträge an einen Testempfänger; der echte Abholer bekommt erst
   Nachrichten, wenn der Eintrag weg ist. Zustand `whatsapp/dolmetscher.json`, Protokoll
   `whatsapp/dolmetscher-protokoll.jsonl` (mit Texten, nur privat).
+- Nachrichten aus dem Control Center (14.12.2026): Die Seite „Dolmetscher“ legt eine Nachricht der Kollegen in
+  `whatsapp/dolmetscher-postausgang.jsonl` (schreibt nur das Dashboard, `operations/lib/dolmetscher-postausgang.mjs`).
+  Der Dienst holt sie im selben Takt ab (`postAbarbeiten`), verarbeitet sie wie einen Auftrag (Übersetzung, Fenster oder
+  Vorlage, Zustand) und schreibt das Ergebnis mit `postId` ins Protokoll; die Antwort des Abholers geht an den gewählten
+  Absender und steht im Verlauf der Seite. Älter als 15 Minuten geht nie raus. Nach einer Änderung hier den Dienst neu
+  starten: `launchctl kickstart -k gui/$(id -u)/net.teppich-paradies.whatsapp-dolmetscher` (der Automat `betrieb:nachziehen` tut das bei Änderungen in `operations/`).
 - Probe ohne Senden: `node operations/scripts/whatsapp-dolmetscher.mjs --probe "<Rufname>, …"`; ein Abruf: `--einmal`.
 - Dienst: `launchagents/net.teppich-paradies.whatsapp-dolmetscher.plist.vorlage` (dauernd), einrichten mit
   `bash operations/scripts/dienste-einrichten.sh --whatsapp-dolmetscher`, läuft aus `~/tp-dashboard`.
