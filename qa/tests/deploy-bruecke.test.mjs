@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { aktuell, deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, shopTheme, sperreNehmen, standard } from '../../scripts/deploy-bruecke.mjs';
+import { aktuell, beendeKind, deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, shopTheme, sperreNehmen, standard } from '../../scripts/deploy-bruecke.mjs';
 import { pruefeAuftrag, auftragAusArgumenten, argumenteLesen, rueckmelden } from '../../scripts/ki-bruecke.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -333,4 +333,18 @@ test('Sperre und Deploy-Zustand: eine PID, die laenger als jeder Deploy dauern d
   fs.writeFileSync(path.join(dir, 'job-x.zustand.json'), JSON.stringify({ job: 'job-x', art: 'deploy', pid: process.pid, angenommen: alt.toISOString() }));
   rueckmelden(dir, register);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'job-x.antwort.json'), 'utf8')).status, 'unterbrochen');
+});
+
+test('beendeKind: wartet auf das Ende, kappt nach der Wartezeit mit SIGKILL (Kind ignoriert SIGTERM)', async () => {
+  const k = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); console.log('bereit'); setInterval(() => {}, 1000);"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((r) => k.stdout.once('data', r));
+  const t0 = Date.now();
+  await beendeKind(k, 400);
+  assert.ok(Date.now() - t0 >= 380, 'es hat die Wartezeit abgewartet');
+  assert.equal(k.signalCode, 'SIGKILL');
+  const k2 = spawn(process.execPath, ['-e', "console.log('bereit'); setInterval(() => {}, 1000);"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((r) => k2.stdout.once('data', r));
+  await beendeKind(k2, 5000);
+  assert.equal(k2.signalCode, 'SIGTERM', 'ein Kind, das auf SIGTERM endet, braucht kein SIGKILL');
+  await beendeKind(null);
 });

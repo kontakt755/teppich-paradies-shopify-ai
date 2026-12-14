@@ -63,6 +63,16 @@ export function shopTheme(html) {
 /** Das gerade laufende Kind (der Workflow-Schritt); der SIGTERM-Handler beendet es, damit die Kette nicht weiterlaeuft. */
 export const aktuell = { kind: null };
 
+/** Kind beenden und auf sein Ende warten (SIGTERM, nach wartMs SIGKILL); es kann seinen Schritt erst zu Ende fuehren wollen. */
+export async function beendeKind(kind, wartMs = 10000) {
+  if (!kind || kind.exitCode !== null || kind.signalCode) return;
+  const zu = new Promise((r) => kind.once('close', r));
+  try { kind.kill('SIGTERM'); } catch { /* weg */ }
+  const zeit = new Promise((r) => { const t = setTimeout(r, wartMs); t.unref?.(); });
+  await Promise.race([zu, zeit]);
+  if (kind.exitCode === null && !kind.signalCode) { try { kind.kill('SIGKILL'); } catch { /* weg */ } await Promise.race([zu, new Promise((r) => setTimeout(r, 2000))]); }
+}
+
 /** Asynchron (spawn), nie spawnSync: sonst ist die Event-Loop blockiert und ein SIGTERM wuerde erst nach dem Schritt wirken. */
 export function standard(cmd, args, { cwd, timeout, env } = {}) {
   return new Promise((resolve) => {
@@ -251,10 +261,10 @@ async function main() {
   }
   const ende = () => { try { if (sperre && fs.readFileSync(sperre, 'utf8').startsWith(`${process.pid} `)) fs.rmSync(sperre, { force: true }); } catch { /* egal */ } };
   let abgebrochen = false;
-  process.on('SIGTERM', () => {
+  process.on('SIGTERM', async () => {
     abgebrochen = true;
-    try { aktuell.kind?.kill('SIGTERM'); } catch { /* egal */ }
-    antworten(o, { status: 'unterbrochen', text: 'Dienst oder Mac wurde beendet, bevor der Deploy fertig war. Stand pruefen (workflow:doctor, deploy:frei, oeffentlicher Shop); ein offenes Deploy-Fenster loescht sich nach 60 Minuten. Es wird kein weiterer Schritt gestartet.' });
+    await beendeKind(aktuell.kind); // erst wenn der laufende Schritt wirklich zu ist, sonst laeuft er verwaist weiter
+    antworten(o, { status: 'unterbrochen', text: 'Dienst oder Mac wurde beendet, bevor der Deploy fertig war. Es wird kein weiterer Schritt gestartet. Veroeffentlichungsstand unbekannt (ein laufender Live-Schritt kann schon veroeffentlicht haben): oeffentlichen Shop pruefen (Shopify.theme im HTML der Startseite), dazu deploy:frei und workflow:doctor; ein offenes Deploy-Fenster loescht sich nach 60 Minuten.' });
     ende();
     process.exit(143);
   });
