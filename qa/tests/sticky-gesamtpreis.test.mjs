@@ -7,7 +7,8 @@ import vm from 'node:vm';
 // die Kaufleiste nannte ihn nicht (Einfass-Konfigurator: ausgeblendet;
 // Rollenware unter 390 px: dem Muster-Knopf gewichen). Die Leiste uebernimmt
 // jetzt am Handy genau den Gesamtpreis, den der Rechner anzeigt - sie rechnet
-// nichts. Paketware bleibt beim m²-Preis. Die echte Klasse laeuft im
+// nichts. Paketware: im Ruhezustand m²-Preis, nach Eingabe Gesamtpreis und
+// Paketzahl des Paket-Rechners (Issue 3031). Die echte Klasse laeuft im
 // DOM-Adapter.
 
 const source = readFileSync(new URL('../../assets/sticky-add-to-cart.js', import.meta.url), 'utf8');
@@ -159,15 +160,49 @@ test('Rollenware: derselbe Text wie [data-total], ohne Mass nichts', () => {
   assert.equal(r.stand(), null);
 });
 
-test('Paketware: Leiste bleibt beim m²-Preis (Entscheidung 26.11.2026)', () => {
+test('Paketware: Ruhezustand m²-Preis, nach Eingabe Gesamtpreis und Paketzahl des Rechners (Issue 3031)', () => {
   const l = leiste();
+  const zusatz = new Node();
+  l.sticky.children.set('.sticky-add-to-cart__gesamt-zusatz', zusatz);
   const paket = new Node();
+  const total = new Node('97,55 €');
+  const anzahl = new Node('1');
+  const wort = new Node('Originalpaket');
+  const bedarf = new Node('–');
+  paket.children.set('[data-total-display]', total);
+  paket.children.set('[data-package-display]', anzahl);
+  paket.children.set('[data-package-word]', wort);
+  paket.children.set('[data-need-display]', bedarf);
   const cta = new Node('In den Warenkorb');
   cta.ancestors.set('.tp-paket-auswahl', paket);
   l.sticky.testTarget(cta);
-  assert.equal(l.stand(), null);
+  assert.equal(l.stand(), null, 'Ruhezustand: kein Gesamtpreis');
   assert.equal(l.preis.textContent, '35,90 €/m²');
   assert.equal(l.preis.style.display, undefined);
+  assert.ok(l.beobachtet(total) && l.beobachtet(anzahl), 'Rechnerfelder werden beobachtet');
+
+  total.textContent = '682,85 €';
+  anzahl.textContent = '7';
+  wort.textContent = 'Originalpakete';
+  bedarf.textContent = '14,00 m²';
+  l.aendern();
+  assert.equal(l.stand(), '682,85 €');
+  assert.equal(zusatz.textContent, '7 Pakete');
+  assert.equal(l.preis.textContent, '35,90 €/m²', 'Preisfeld wird nicht ueberschrieben');
+
+  // 1 Paket bei genannter Flaeche ist eine Eingabe, kein Ruhezustand
+  total.textContent = '97,55 €';
+  anzahl.textContent = '1';
+  wort.textContent = 'Originalpaket';
+  bedarf.textContent = '1,50 m²';
+  l.aendern();
+  assert.equal(l.stand(), '97,55 €');
+  assert.equal(zusatz.textContent, '1 Paket');
+
+  bedarf.textContent = '–';
+  l.aendern();
+  assert.equal(l.stand(), null);
+  assert.equal(zusatz.textContent, '');
 });
 
 test('Standard-Kaufblock (Zubehoer): kein Gesamtpreis, Preis unveraendert', () => {
