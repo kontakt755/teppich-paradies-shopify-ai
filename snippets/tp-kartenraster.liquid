@@ -271,6 +271,22 @@
     border-radius: 0;
   }
 
+  /* Leistenseite: Freisteller (Galerie mit eigenem Rahmen aus tp-leisten-hero)
+     und Raumbild (tp-card-leisten-bild mit runden Ecken) sehen in der Karte
+     gleich aus - kein eigener Rahmen, keine eigenen Ecken, die Karte rahmt. */
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content > .card-gallery {
+    border: 0;
+  }
+
+  /* Das Raumbild sitzt wie die Freisteller mit 6 % Rand auf Weiss, statt als
+     einziges Bild randlos bis an die Kartenkante zu laufen. */
+  .tp-kartenraster:not([product-grid-view='zoom-out']) .product-card__content > .tp-card-leisten-bild {
+    box-sizing: border-box;
+    padding: 6%;
+    border-radius: 0;
+    background: #fff;
+  }
+
   .tp-kartenraster .product-card__content > a.contents [role='heading'] {
     hyphens: manual;
     overflow-wrap: break-word;
