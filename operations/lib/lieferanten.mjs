@@ -29,7 +29,7 @@ import { ROUTE } from './route.mjs';
 import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { positionKey, filterGruppe } from './auftragsstatus.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
-import { KETTEL_PUFFER_CM, kettelZuschnitt, wirdGekettelt, volleBreiteZuschnitt, ohneRaummass, rolleAusPosition, OHNE_RAUMMASS_PUFFER_CM } from './kettelpuffer.mjs';
+import { KETTEL_PUFFER_CM, kettelZuschnitt, wirdGekettelt, volleBreiteZuschnitt, gemeinsamerZuschnitt, ohneRaummass, rolleAusPosition, OHNE_RAUMMASS_PUFFER_CM } from './kettelpuffer.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { bestellmassAusZuschnitt } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 
@@ -860,6 +860,61 @@ function fuerKettler(p, st = null) {
   return { ...p, ausfuehrung: zeilen, nurZuschneiden: true };
 }
 
+
+
+const fertigText = s => `${formatDe(s.w, 1).replace(/,0$/, '')} × ${formatDe(s.l, 1).replace(/,0$/, '')}`;
+
+/** Mailblock fuer einen gemeinsamen Zuschnitt: EIN Stueck bestellen, Fertigmasse und Referenzen je Teppich nennen. */
+function gemeinsamerBlock(b, nr, { nachBezeichnung, refs }) {
+  const p = b.mitglieder[0];
+  const { plan } = b;
+  const massen = b.stuecke.map(fertigText).join(', ');
+  return [
+    `${nr}. ${warenKopf(p, { nachBezeichnung })}`,
+    `   Bestellmaß: 1 Stück ${formatDe(plan.rolleCm, 0)} × ${formatDe(plan.laengeCm, 0)} cm (volle Rollenbreite, ${formatDe(plan.lfm)} lfm) – bitte als EIN zusammenhängendes Stück zuschneiden und berechnen, nicht ketteln`,
+    `   Daraus macht unser Kettler ${b.stuecke.length} Teppiche (Fertigmaße in cm): ${massen}`,
+    ...refs.filter(Boolean).map(r => `   Referenz aufs Etikett: ${r}`),
+  ];
+}
+
+/**
+ * Gemeinsamer Zuschnitt bei Ware ohne Raummass (Inhaber 14.12.2026, immer die guenstigste Variante): Kettelteppiche
+ * derselben Bestellung und derselben Ware/Farbe, die in voller Rollenbreite bestellt wuerden, werden zu EINEM Stueck
+ * zusammengefasst (kuerzeste Laenge, gemeinsamerZuschnitt). Nur wenn das weniger Laufmeter ergibt als die Einzelzuschnitte.
+ * Ware mit Raummass bleibt einzeln: dort berechnet der Lieferant nur die echte Flaeche, ein Gesamtstueck waere mehr.
+ * @returns {Map<string, {mitglieder:Array, plan:object, einzelLfm:number, stuecke:Array<{w:number,l:number}>}>} Schluessel = lineItemId des ersten Mitglieds
+ */
+export function gemeinsameZuschnitte(positionen, st) {
+  const gruppen = new Map();
+  for (const p of positionen) {
+    const z = zuschnittFuer(p, st);
+    if (!z?.volleBreite || z.fehler) continue;
+    const schluessel = [p.orderId, p.artikelnummer, p.farbnummer, z.rolleCm].join('|');
+    if (!gruppen.has(schluessel)) gruppen.set(schluessel, []);
+    gruppen.get(schluessel).push({ p, z });
+  }
+  const ergebnis = new Map();
+  for (const liste of gruppen.values()) {
+    const stuecke = []; let einzelLfm = 0;
+    for (const { p, z } of liste) {
+      const anzahl = Math.max(1, Math.round(Number(p.menge) || 1));
+      einzelLfm += z.lfm * anzahl;
+      for (let i = 0; i < anzahl; i++) stuecke.push({ ...fertigMasse(p) });
+    }
+    if (stuecke.length < 2 || stuecke.some(s => !s.w)) continue;
+    const plan = gemeinsamerZuschnitt(stuecke, liste[0].z.rolleCm, st?.ware?.ohneRaummassPufferCm);
+    if (plan.fehler || !(plan.lfm < einzelLfm)) continue;
+    ergebnis.set(liste[0].p.lineItemId, { mitglieder: liste.map(x => x.p), plan, einzelLfm, stuecke });
+  }
+  return ergebnis;
+}
+
+/** Fertigmass (Breite, Laenge in cm) aus der Ausfuehrung, ohne Kettelpuffer. */
+function fertigMasse(p) {
+  const z = kettelZuschnitt(p.ausfuehrung);
+  return z ? { w: z.breiteCm - KETTEL_PUFFER_CM, l: z.laengeCm - KETTEL_PUFFER_CM } : { w: 0, l: 0 };
+}
+
 /** Hinweis ueber den Positionen, sobald eine Referenz ein Kettelmass traegt (Benutzer 09.12.2026). */
 export const INFO_KETTLER_HINWEIS = 'Hinweis: „Info Kettler“ in der Referenz ist das Fertigmaß für unseren Kettler, nur zur Kennzeichnung – bitte nicht ketteln. '
   + 'Geschnitten und berechnet wird nur das Bestellmaß. Alle Maße in cm.';
@@ -890,7 +945,7 @@ export function etikettReferenz(p, z) {
  * @param {object} st   Stammdaten des Lieferanten (stammdatenFuer)
  * @param {{einzige?: boolean}} [o]  einzige Kettel-Position dieser Bestellung beim Lieferanten (Masse ohne Referenz eindeutig)
  */
-export function kettlerBestellmass(p, st, { einzige = false } = {}) {
+export function kettlerBestellmass(p, st, { einzige = false, gemeinsam = null } = {}) {
   const wert = v => (geklaert(v) === null ? null : v);
   const q = {
     ...p,
@@ -900,6 +955,13 @@ export function kettlerBestellmass(p, st, { einzige = false } = {}) {
   const z = zuschnittFuer(q, st);
   const stueck = Number(q.menge ?? q.bestellmenge?.menge) || 1;
   const bm = bestellmassAusZuschnitt(z, { referenz: etikettReferenz(q, z), stueck });
+  if (bm && gemeinsam) {
+    // Gemeinsamer Zuschnitt: bestellt wird EIN Stueck fuer alle Mitglieder; die Fertigmasse der Mitglieder sind kein Fehler.
+    const refs = gemeinsam.mitglieder.map(m => etikettReferenz(m, zuschnittFuer(m, st))).filter(Boolean).map(r => r.split(' ')[0]);
+    const mitglieder = gemeinsam.stuecke.map(s => ({ b: s.w, l: s.l }));
+    return { ...bm, bestellt: { b: gemeinsam.plan.rolleCm, l: gemeinsam.plan.laengeCm }, volleBreite: true, lfm: gemeinsam.plan.lfm,
+      text: `gemeinsamer Zuschnitt ${gemeinsam.plan.rolleCm} × ${gemeinsam.plan.laengeCm} cm`, einzige: true, gemeinsam: true, gruppenRefs: refs, mitglieder };
+  }
   return bm ? { ...bm, ...(einzige ? { einzige: true } : {}) } : null;
 }
 
@@ -943,10 +1005,13 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     if (gruende.length) fehlt.push(fehltEintrag(p, gruende)); else aufgenommen.push(p);
   }
   // Fuer den Dialog: Fertig- und Zuschnittmass je Teppich nebeneinander, direkt vor dem Senden.
+  const buendelAlle = anKettler ? [...gemeinsameZuschnitte(aufgenommen, st).values()] : [];
+  const buendelVon = p => buendelAlle.find(b => b.mitglieder.some(m => m.lineItemId === p.lineItemId));
   const kettelPuffer = anKettler
     ? aufgenommen.map(p => ({ p, z: zuschnittFuer(p, st) })).filter(x => x.z && !x.z.fehler)
       .map(({ p, z }) => ({ orderName: p.orderName, lineItemId: p.lineItemId, titel: p.titel, fertigmass: z.fertig, zuschnittmass: z.zuschnitt,
         volleBreite: !!z.volleBreite, pufferCm: z.volleBreite ? z.pufferCm : KETTEL_PUFFER_CM,
+        ...(buendelVon(p) ? { gemeinsam: true, zuschnittmass: `${buendelVon(p).plan.rolleCm} × ${buendelVon(p).plan.laengeCm} cm (gemeinsamer Zuschnitt, ${buendelVon(p).stuecke.length} Teppiche)` } : {}),
         // Ohne bekannte Rollenbreite kann der Server nicht pruefen, ob das Zuschnittmass passt.
         rolleUnbekannt: !z.volleBreite && !(Number(p.ausRolleCm) > 0) }))
     : [];
@@ -982,7 +1047,20 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     // fuerKettler() ersetzt das Fertigmass durch das Zuschnittmass.
     const refs = aufgenommen.map(p => etikettReferenz(p, zuschnittFuer(p, st)));
     if (refs.some(r => r?.includes('Info Kettler'))) zeilen.push(INFO_KETTLER_HINWEIS, '');
-    aufgenommen.forEach((p, i) => zeilen.push(...warenPositionsZeilen(fuerKettler(p, st), i + 1, { mitKunde: false, nachBezeichnung, referenz: refs[i] }), ''));
+    // Gemeinsamer Zuschnitt (Inhaber 14.12.2026): ein Stueck je Bestellung/Ware/Farbe statt je Teppich einzeln.
+    const buendel = gemeinsameZuschnitte(aufgenommen, st);
+    const imBuendel = new Set([...buendel.values()].flatMap(b => b.mitglieder.map(m => m.lineItemId)));
+    let nr = 0;
+    aufgenommen.forEach((p, i) => {
+      const b = buendel.get(p.lineItemId);
+      if (b) {
+        nr += 1;
+        zeilen.push(...gemeinsamerBlock(b, nr, { nachBezeichnung, refs: b.mitglieder.map(m => refs[aufgenommen.indexOf(m)]) }), '');
+      } else if (!imBuendel.has(p.lineItemId)) {
+        nr += 1;
+        zeilen.push(...warenPositionsZeilen(fuerKettler(p, st), nr, { mitKunde: false, nachBezeichnung, referenz: refs[i] }), '');
+      }
+    });
   } else {
     aufgenommen.forEach((p, i) => zeilen.push(...warenPositionsZeilen(fuerLieferantKettelt(p, kettelwege), i + 1, { nachBezeichnung }), ''));
   }
@@ -1031,7 +1109,10 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       // Bestellmass je Position fuer den Vermerk "bestellt" (Pruefung von AB und Lieferschein, Issue #2927).
       bestellmasse: anKettler ? (() => {
         const kettel = aufgenommen.filter(p => wirdGekettelt(p.ausfuehrung));
-        return Object.fromEntries(kettel.map(p => [p.lineItemId, kettlerBestellmass(p, st, { einzige: kettel.filter(x => x.orderId === p.orderId).length === 1 })]).filter(([id, bm]) => id && bm));
+        const buendel = gemeinsameZuschnitte(kettel, st);
+        const gruppeVon = new Map();
+        for (const b of buendel.values()) for (const m of b.mitglieder) gruppeVon.set(m.lineItemId, b);
+        return Object.fromEntries(kettel.map(p => [p.lineItemId, kettlerBestellmass(p, st, { einzige: kettel.filter(x => x.orderId === p.orderId).length === 1, gemeinsam: gruppeVon.get(p.lineItemId) ?? null })]).filter(([id, bm]) => id && bm));
       })() : {},
       // Kettler-Weg mit Abholung: Ort, an dem wir die Ware beim Lieferanten holen (sonst null = er liefert zum Kettler).
       abholort,

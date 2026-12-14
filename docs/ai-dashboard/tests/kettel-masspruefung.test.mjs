@@ -117,3 +117,17 @@ test('To-do: Kettelmass statt Bestellmass steht rot im Laden', () => {
   assert.equal(t.ton, 'crit');
   assert.match(t.titel, /^Kettelmaß statt Bestellmaß: #1292$/);
 });
+
+test('Gemeinsamer Zuschnitt: Bestellmass bleibt beim Speichern erhalten, Fertigmasse der Mitglieder sind kein Fehler', () => {
+  const bm = sauberesBestellmass({
+    v: 1, referenz: '#1303-1 Info Kettler 50x80', stueck: 1, bestellt: { b: 400, l: 323 }, kettel: { b: 50, l: 80 }, einzige: true,
+    gemeinsam: true, gruppenRefs: ['#1303-1', '#1303-2', '#1303-3'], mitglieder: [{ b: 50, l: 80 }, { b: 80, l: 90 }, { b: 240, l: 320 }],
+  });
+  assert.equal(bm.gemeinsam, true);
+  assert.equal(bm.mitglieder.length, 3);
+  // Beleg nennt Gesamtstueck, auch mit Fremdreferenz eines Mitglieds: passt.
+  assert.equal(befundBeleg(bm, [{ b: 400, l: 323 }]).ergebnis, 'passt');
+  assert.equal(befundBeleg(bm, [{ b: 400, l: 323, ref: '#1303-2' }, { b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'passt');
+  // Nur ein Fertigmass geschnitten: bleibt eine Warnung.
+  assert.equal(befundBeleg(bm, [{ b: 240, l: 320 }]).ergebnis, 'kettelmass');
+});

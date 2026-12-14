@@ -14,6 +14,7 @@ import {
   kettelZuschnitt, KETTEL_PUFFER_CM,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
+import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { volleBreiteZuschnitt } from '../lib/kettelpuffer.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
 import { schwaerzeMailText } from '../lib/bestell-assistent.mjs';
@@ -1437,4 +1438,41 @@ test('Etikett-Referenz (Benutzer 09.12.2026): Nummer und Position getrennt vom K
   // Volle Rollenbreite: Kettelmass bleibt das Fertigmass, nicht 400 × 203.
   const vb = volleBreiteZuschnitt(['Fertigmaß: 200 × 300 cm'], 400);
   assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 1 }, vb), '#1292-1 Info Kettler 200x300');
+});
+
+// ------------------------------------------- Gemeinsamer Zuschnitt (Inhaber 14.12.2026, Fall #1303)
+
+function dreiTeppicheModell(stuecke = [['50 × 80 cm', 40], ['80 × 90 cm', 72], ['240 × 320 cm', 768]], extra = [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']]) {
+  const teile = stuecke.map(([masse, quantity], i) => zeile({ id: 30 + i, sku: null, title: 'Testteppich nach Maß', variantTitle: 'Taupe (262)', quantity, preis: '0.39',
+    einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '262'], ['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP'], ...extra],
+    custom: [['preis_pro_001_qm', 'true']],
+    attrs: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Form', value: 'Rechteck' }, { key: 'Maße', value: masse }, { key: '_Zuschnitt aus Rolle', value: '400 cm' }, { key: '_Gruppe', value: 'Kabc' }] }));
+  return aufbereiten({ orders: [bestellung(4, teile, { shippingAddress: { name: 'Testkunde 4', address1: 'Testweg 4', zip: '00000', city: 'Musterstadt', country: 'Deutschland', phone: '+49 000 0000' } })] }, { jetzt: JETZT });
+}
+
+test('Gemeinsamer Zuschnitt (#1303): drei Kettelteppiche Sprint = EIN Stück 400 × 323 cm statt 3,79 lfm einzeln', () => {
+  const mail = bestellmail({ modell: dreiTeppicheModell(), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
+  assert.match(mail.text, /\n1\. [^\n]+\n {3}Bestellmaß: 1 Stück 400 × 323 cm \(volle Rollenbreite, 3,23 lfm\) – bitte als EIN zusammenhängendes Stück zuschneiden und berechnen, nicht ketteln\n/);
+  assert.match(mail.text, /Daraus macht unser Kettler 3 Teppiche \(Fertigmaße in cm\): 50 × 80, 80 × 90, 240 × 320\n/);
+  assert.equal((mail.text.match(/Bestellmaß:/g) ?? []).length, 1, 'nur eine Bestellposition');
+  assert.equal((mail.text.match(/Referenz aufs Etikett: #T4-\d Info Kettler/g) ?? []).length, 3, 'je Position eine Referenzzeile');
+  assert.match(mail.text, /Referenz aufs Etikett: #T4-1 Info Kettler 50x80\n/);
+  assert.match(mail.text, /Info Kettler“ in der Referenz ist das Fertigmaß/);
+  // Pruefung AB/Lieferschein: alle drei Positionen tragen dasselbe Bestellmass 400 x 323.
+  const bms = Object.values(mail.bestellmasse);
+  assert.equal(bms.length, 3);
+  for (const bm of bms) { assert.deepEqual(bm.bestellt, { b: 400, l: 323 }); assert.equal(bm.gemeinsam, true); }
+  // AB nennt das Gesamtstueck (und evtl. die Fertigmasse als Zusatzinfo): passt, nie "Kettelmass statt Bestellmass".
+  assert.equal(befundBeleg(sauberesBestellmass(bms[0]), [{ b: 400, l: 323 }]).ergebnis, 'passt');
+  assert.equal(befundBeleg(sauberesBestellmass(bms[0]), [{ b: 323, l: 400 }, { b: 240, l: 320 }, { b: 50, l: 80 }]).ergebnis, 'passt');
+  // Schneidet der Lieferant dagegen nur ein Fertigmass, schlaegt die Pruefung an.
+  assert.equal(befundBeleg(sauberesBestellmass(bms[0]), [{ b: 240, l: 320 }]).ergebnis, 'kettelmass');
+});
+
+test('Gemeinsamer Zuschnitt: ein einzelner Teppich und Ware mit Raummass bleiben wie bisher', () => {
+  const einzeln = bestellmail({ modell: dreiTeppicheModell([['240 × 320 cm', 768]]), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
+  assert.match(einzeln.text, /Bestellmaß: 1 Stück, 2,43 lfm volle Rollenbreite \(400 × 243 cm\)/);
+  const raummass = bestellmail({ modell: dreiTeppicheModell(undefined, []), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG, jetzt: JETZT }).mails[0];
+  assert.equal(raummass.text.includes('Daraus macht unser Kettler'), false);
+  assert.equal((raummass.text.match(/Bestellmaß:/g) ?? []).length, 3, 'Raummass: je Teppich ein Zuschnitt');
 });
