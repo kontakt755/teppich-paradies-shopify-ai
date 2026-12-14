@@ -7,6 +7,8 @@
                           -> eine Datei mit Lesezeichen, schreibt erst ganz zum Schluss.
                           Optional "stempel": PDF mit je einer Stempelseite und je Teil "stempelSeite"
                           (0-basiert): diese Seite kommt oben rechts auf jede Seite des Teils.
+                          Optional "beidseitig": Leerseite vor jedem Teil, der sonst auf einer
+                          Rueckseite beginnen wuerde (ausser Teile mit "anschliessen").
 
 Die PDFs kommen aus fremden Mails: gelesen wird nur (Text, Struktur), ausgefuehrt wird nichts.
 """
@@ -145,6 +147,12 @@ def fuegen(plan):
         start = len(writer.pages)
         try:
             reader = oeffnen(teil["pfad"])
+            # Beidseitiger Druck: jeder Teil beginnt auf einem neuen Blatt (Vorderseite); "anschliessen"
+            # (Folgeseite desselben Kontoauszugs) darf auf die Rueckseite.
+            if plan.get("beidseitig") and not teil.get("anschliessen") and len(writer.pages) % 2 == 1:
+                letzte = writer.pages[-1]
+                writer.add_blank_page(width=float(letzte.mediabox.width), height=float(letzte.mediabox.height))
+                start = len(writer.pages)
             for nr, seite in enumerate(reader.pages):
                 if teil.get("seite") is not None and nr != teil["seite"]:
                     continue
