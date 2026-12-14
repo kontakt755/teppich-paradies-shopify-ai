@@ -1344,7 +1344,7 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
 /* Tablet (750 bis 989 px): Horizon zieht den Warenkorb ab 750 px um 8 px nach
    rechts (gedacht fuer den Desktop-Kopf mit Seitenrand). Im Schubladen-Kopf
    ohne Seitenrand ragte der Knopf dadurch 6 px ueber den Bildschirmrand, mit
-   offener Schublade wurde die Seite 774 statt 768 px breit (#3005). */
+   offener Schublade wurde die Seite 774 statt 768 px breit (Issue 3005). */
 @media screen and (min-width: 750px) and (max-width: 989px) {
   .header .cart-drawer,
   header-component .cart-drawer {
