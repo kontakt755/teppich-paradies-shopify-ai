@@ -3789,7 +3789,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const z0=zuschnittFuer(bp,stammdatenFuer(k.stammdaten,p.lieferant));
           // Gemeinsamer Zuschnitt (14.12.2026): massgebend ist das beim Vermerk "bestellt" gespeicherte Bestellmass, nie eine Neuberechnung.
           const bm=k.statusAlle[positionKey(auftrag.id,p.lineItemId)]?.bestellmass;
-          const g=bm?.gemeinsam===true&&bm.gruppeIds?.length?bm:null;
+          // Gespeicherte Gruppe nur, wenn der Eintrag noch bestellt ist und alle Mitglieder in dieser Nachricht stehen und einen Status haben.
+          const g=bm?.gemeinsam===true&&bm.gruppeIds?.length&&k.statusAlle[positionKey(auftrag.id,p.lineItemId)]?.status
+            &&bm.gruppeIds.every(id=>pos.some(x=>String(x.lineItemId)===String(id))&&k.statusAlle[positionKey(auftrag.id,id)]?.status)?bm:null;
           const zuschnitt=g&&z0&&!z0.fehler?{...z0,gemeinsam:true,gruppe:g.gruppeIds[0],rolleCm:g.bestellt.b,laengeCm:g.bestellt.l,lfm:g.lfm??g.bestellt.l/100,zuschnitt:`Teil des gemeinsamen Stücks ${g.bestellt.b} × ${g.bestellt.l} cm (${g.mitglieder?.length||g.gruppeIds.length} Teppiche in einem Stück, erst auseinanderschneiden)${g.lage?` – ${g.lage}`:''}`}:z0;
           // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
           const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;

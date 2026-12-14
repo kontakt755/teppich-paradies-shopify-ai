@@ -928,7 +928,8 @@ export function gemeinsameZuschnitteAusModell(positionen, st) {
  * Gruppe (Bestellmass.gruppeIds eines Geschwisters), gilt genau diese Gruppe.
  */
 export function bestellmassFuerAuswahl(p, st, geschwister = [], { statusAlle = {}, nur = null } = {}) {
-  const gespeichert = geschwister.map(x => statusAlle[positionKey(x.orderId, x.lineItemId)]?.bestellmass)
+  // Nur von Eintraegen mit Status: nach "Rueckgaengig" bleibt das alte Bestellmass im Eintrag stehen, gilt aber nicht mehr.
+  const gespeichert = geschwister.map(x => statusAlle[positionKey(x.orderId, x.lineItemId)]).map(e => (e?.status ? e.bestellmass : null))
     .find(bm => bm?.gemeinsam === true && (bm.gruppeIds ?? []).includes(String(p.lineItemId)));
   const ids = gespeichert ? new Set(gespeichert.gruppeIds) : null;
   const dabei = x => x.lineItemId === p.lineItemId || (ids ? ids.has(String(x.lineItemId)) : Boolean(nur?.has(x.lineItemId)));

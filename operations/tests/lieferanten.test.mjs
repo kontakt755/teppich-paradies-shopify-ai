@@ -1531,3 +1531,14 @@ test('Gemeinsamer Zuschnitt: einzige zaehlt ueber alle Kettel-Positionen der Bes
   const ohneFarbe = pos.map(p => ({ ...p, einkauf: { ...p.einkauf, farbnummer: 'UNGEKLAERT' } }));
   assert.equal(gemeinsameZuschnitteAusModell(ohneFarbe, stA).size, 0);
 });
+
+test('Gespeicherte Gruppe gilt nur bei Eintraegen mit Status (nach Rueckgaengig nicht mehr)', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  const alle = bestellmassFuerAuswahl(pos[0], stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) });
+  const schluessel = p => `${p.orderId}::${p.lineItemId}`;
+  const bestellt = { [schluessel(pos[0])]: { status: 'bestellt', bestellmass: alle } };
+  assert.deepEqual(bestellmassFuerAuswahl(pos[2], stA, pos, { statusAlle: bestellt }).bestellt, { b: 400, l: 323 });
+  const zurueck = { [schluessel(pos[0])]: { status: null, bestellmass: alle } };
+  assert.equal(bestellmassFuerAuswahl(pos[2], stA, pos, { statusAlle: zurueck }).gemeinsam, undefined, 'Rueckgaengig: alte Gruppe zaehlt nicht');
+});
