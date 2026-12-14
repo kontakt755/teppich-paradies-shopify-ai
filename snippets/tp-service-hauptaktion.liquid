@@ -36,7 +36,7 @@
   if sha_tel_erst == '0'
     assign sha_tel = sha_tel | slice: 1, 30 | prepend: '+49'
   endif
-  assign sha_wa = settings.tp_vs_whatsapp | default: '491792612211' | remove: ' ' | remove: '+'
+  assign sha_wa = settings.tp_vs_whatsapp | default: '4917657931322' | remove: ' ' | remove: '+'
 -%}
 <div class="tp-sha{% if ausrichtung == 'mitte' %} tp-sha--mitte{% endif %}" data-tp-service-hauptaktion>
   <div class="tp-sha__knoepfe">

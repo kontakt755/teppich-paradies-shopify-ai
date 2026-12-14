@@ -30,6 +30,14 @@ export default class PaginatedList extends Component {
   /** @type {((value: void) => void) | null} */
   #resolvePreviousPagePromise = null;
 
+  /**
+   * TP (Aufgabe 3024): Die Vorseite wird erst eingesetzt, wenn der Kunde wirklich
+   * nach oben blaettert. Beim Einstieg auf ?page=2 liegt die Marke ueber dem
+   * Raster schon im Bild - ohne diese Sperre stand sofort Ware von Seite 1 oben
+   * und die Adresse sprang auf Seite 1.
+   */
+  #previousSentinelLeft = false;
+
   /** @type {PaginatedListAspectRatioHelper} */
   #aspectRatioHelper;
 
@@ -79,12 +87,15 @@ export default class PaginatedList extends Component {
           if (viewTransition.current) await viewTransition.current;
 
           for (const entry of entries) {
+            if (!entry.isIntersecting && entry.target === this.refs.viewMorePrevious) {
+              this.#previousSentinelLeft = true;
+            }
             if (entry.isIntersecting) {
               // Use current refs to check which element triggered
               const { viewMorePrevious, viewMoreNext } = this.refs;
 
               if (entry.target === viewMorePrevious) {
-                this.#renderPreviousPage();
+                if (this.#previousSentinelLeft) this.#renderPreviousPage();
               } else if (entry.target === viewMoreNext) {
                 this.#renderNextPage();
               }
@@ -243,7 +254,9 @@ export default class PaginatedList extends Component {
 
     // Store the current scroll position and height of the first element
     const scrollTop = window.scrollY;
-    const firstElement = grid.firstElementChild;
+    // TP: erste Karte statt erstes Kind - das erste Kind ist ein <script> ohne
+    // Flaeche, damit blieb der Ausgleich der Scrollposition wirkungslos.
+    const firstElement = grid.querySelector(':scope > [data-page]') ?? grid.firstElementChild;
     const oldHeight = firstElement ? firstElement.getBoundingClientRect().top + window.scrollY : 0;
 
     // Prepend the new elements

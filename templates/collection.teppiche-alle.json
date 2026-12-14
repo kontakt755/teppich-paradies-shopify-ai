@@ -49,13 +49,13 @@
           "type": "filters",
           "static": true,
           "settings": {
-            "enable_filtering": false,
+            "enable_filtering": true,
             "filter_style": "vertical",
             "filter_width": "centered",
             "text_label_case": "default",
             "show_swatch_label": true,
             "show_filter_label": false,
-            "enable_sorting": false,
+            "enable_sorting": true,
             "enable_grid_density": false,
             "inherit_color_scheme": true,
             "color_scheme": "",
@@ -229,7 +229,7 @@
         "text": "",
         "phone_label": "03301 573 37 20",
         "phone_link": "+4933015733720",
-        "whatsapp": "491792612211",
+        "whatsapp": "4917657931322",
         "sand": false
       }
     },

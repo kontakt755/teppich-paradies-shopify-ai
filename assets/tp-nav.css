@@ -646,26 +646,11 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
    2026-10-26 (w-039): hoechstens sechs Kacheln, der Rest als Chips; jede
    Gruppe ist eine Chip-Zeile zum Wischen. Die Sprungmarken entfallen, das
    Panel passt bei 390 x 844 auf etwa einen Bildschirm. */
+/* 2026-12-11 (Rundgang): die Chip-Gruppen brechen um statt seitlich zu
+   wischen - bei 390 px lag z. B. die Markenzeile 1114 px breit in 323 px,
+   der Rest war nur durch Wischen erreichbar. Das Panel scrollt senkrecht. */
 .menu-drawer .tp-nav-chips--wisch {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-padding-inline: 8px;
-  scrollbar-width: none;
-  /* Rechts ausblenden: zeigt, dass es weitergeht */
-  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
-}
-
-.menu-drawer .tp-nav-chips--wisch::-webkit-scrollbar {
-  display: none;
-}
-
-.menu-drawer .tp-nav-chips--wisch > li {
-  flex: none;
-}
-
-.menu-drawer .tp-nav-chips--wisch > li:last-child {
-  padding-inline-end: 24px;
+  flex-wrap: wrap;
 }
 
 /* "Weitere" (Arten ab der siebten): kleiner, damit sie in drei bis vier

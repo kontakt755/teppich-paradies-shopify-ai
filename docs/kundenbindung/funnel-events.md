@@ -25,7 +25,9 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | Muster | `tp_muster_cta_klick`, `tp_muster_im_warenkorb` | dieses Snippet |
 | Beratung | `tp_lead_call`, `tp_lead_whatsapp`, `tp_lead_mail`, `tp_lead_contact_click`, `tp_lead_form_submit` | `tp-lead-events.liquid` |
 | Warenkorb | `product_added_to_cart` (Shopify Standard) + `tp_in_den_warenkorb_konfiguriert` | Shopify Standard + dieses Snippet |
-| Warenkorb-Pflege | `tp_rabattcode_eingegeben` | dieses Snippet |
+| Warenkorb-Pflege | `tp_warenkorb_ansicht` | Aufruf von `/cart` oder Oeffnen des Warenkorb-Drawers (`dialog:open`, Capture-Phase), nur bei nicht leerem Warenkorb | `page`, `korb` (`muster`\|`mass`\|`boden`\|`teppich`\|`zubehoer`\|`misch`, aus dem Produkttyp; `Service` zaehlt nicht), `zeilen`, `ort` (`seite`\|`drawer`) | Warenkorb (#2996) |
+| `tp_kasse_klick` | Klick auf „Zur Kasse“ (`button[name=checkout]`) in Seite oder Drawer | `page`, `korb`, `zeilen` (Stand der letzten Ansicht, sonst leer), `ort` | Warenkorb -> Checkout (#2996); Vergleich mit `begin_checkout` zeigt Klicks, die die Kasse nicht erreichen |
+| `tp_rabattcode_eingegeben` | dieses Snippet |
 | Checkout | `checkout_started` | Shopify Standard |
 | Kauf | `checkout_completed` | Shopify Standard |
 | Newsletter (parallel, kein Kaufschritt) | `tp_newsletter_anmeldung_abgeschickt`, `tp_newsletter_anmeldung_erfolg` | dieses Snippet |
@@ -49,6 +51,9 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_bodenwissen_problem_gewaehlt` | Klick auf `.tp-bp__link` im Problem-Finder | `page`, `belag`, `symptom`, `ziel` | Ratgeber |
 | `tp_bodenwissen_lexikon` | Aufklappen eines Fachbegriffs (`summary` ueber `[data-tp-bw-lexikon]`) oder Sprung in der Lexikon-Navigation | `page`, `begriff`, `von` (`produkt`\|`ratgeber`\|`lexikon`) | Ratgeber |
 | `tp_bodenwissen_rechner` | erster Klick auf `[data-berechnen]` im Bedarfsrechner, einmal je Seitenaufruf | `page`, `rechner` | Ratgeber |
+
+Alle `tp_`-Ereignisse tragen `intern: '1'`, wenn das Geraet einmal `?tp_intern=1` aufgerufen hat
+(eigene Testsitzungen, #3009; `?tp_intern=0` hebt es auf). In GA4 danach filtern.
 
 ## Custom Pixel (fertig zum Einfuegen)
 

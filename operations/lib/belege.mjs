@@ -26,8 +26,22 @@ export const LABEL_SUCHEN = Object.freeze([
   { kurz: '99', q: 'label:99-altbestand-rechnung' },
   { kurz: 'W', q: 'label:wiederhergestellt-03.11.' },
   // Netz unter dem Gmail-Filter: Rechnung im Betreff und Anhang, aber kein Label 08 (neuer Lieferant, geaenderter Absender).
-  { kurz: 'S', q: 'has:attachment -label:08-rechnungen subject:(rechnung OR invoice OR gutschrift OR faktura OR factuur)' },
+  // Gmail findet nur ganze Woerter: Zusammensetzungen einzeln nennen (am 12.12.2026 fehlten so „Ausgangsrechnung“ und „Rechnungsbeleg“).
+  { kurz: 'S', q: 'has:attachment -label:08-rechnungen subject:(rechnung OR invoice OR gutschrift OR faktura OR factuur OR ausgangsrechnung OR rechnungsbeleg OR rechnungsbelege OR sammelrechnung OR rechnungskopie OR rechnungen OR rechnungsnummer)' },
 ]);
+
+/**
+ * Netz ueber bekannte Rechnungsabsender (12.12.2026): jede Mail mit Anhang von einem Absender, der schon
+ * Rechnungen geschickt hat, wird geholt, auch ohne Label und ohne Rechnungswort im Betreff
+ * (z. B. „LIEFERANT_Rechnung_…“ mit Unterstrichen). Ob es eine Rechnung ist, entscheidet danach wie immer `einordnen`.
+ * @param absender Domains oder Adressen; Unbrauchbares faellt still heraus.
+ */
+export function absenderSuchen(absender, je = 20) {
+  const sauber = [...new Set((absender || []).map(a => String(a ?? '').trim().toLowerCase()).filter(a => /^[a-z0-9._%+-]*@?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(a)))];
+  const raus = [];
+  for (let i = 0; i < sauber.length; i += je) raus.push({ kurz: `A${raus.length + 1}`, q: `has:attachment -label:08-rechnungen from:(${sauber.slice(i, i + je).join(' OR ')})` });
+  return raus;
+}
 
 /**
  * Anbieter, deren Rechnung nur im Portal liegt: die Mail ist nur der Hinweis darauf.

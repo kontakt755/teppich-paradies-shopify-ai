@@ -72,10 +72,29 @@ export function zahlungsbedingungenLesen(text) {
 }
 
 /**
+ * Entscheidung des Inhabers aus entschieden.json (11.12.2026) fuer eine schon gelesene Rechnung pruefen. Sie ersetzt nur das
+ * Skonto (Zahlbetrag und Frist) und bei PDF eine fehlende IBAN; Waehrung, fremde IBAN, Einzug, Gutschrift, Vorkasse
+ * und Doppelte sperren weiter (Codex-Review #3037).
+ * @returns {{ fehler: string } | { skonto: { bis, betrag, zahlbetrag } | null }}
+ */
+export function entscheidungLesen(e, { nummer, brutto }) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return { fehler: 'Eintrag ist kein Objekt' };
+  if (!nummer || String(e.nummer ?? '') !== String(nummer)) return { fehler: 'Rechnungsnummer passt nicht' };
+  if (typeof brutto !== 'number' || !(brutto > 0) || typeof e.brutto !== 'number' || cent(e.brutto) !== cent(brutto)) return { fehler: 'Betrag passt nicht' };
+  const zahl = e.zahlbetrag ?? e.brutto;
+  if (typeof zahl !== 'number' || !(zahl > 0) || cent(zahl) > cent(brutto)) return { fehler: 'Zahlbetrag ungültig' };
+  if (cent(zahl) === cent(brutto)) return { skonto: null };
+  if (cent(brutto) - cent(zahl) > Math.round(cent(brutto) * 0.05)) return { fehler: 'Abzug über 5 %' };
+  if (!echterIsoTag(e.bis)) return { fehler: 'Zahlbetrag unter dem Rechnungsbetrag braucht bis (JJJJ-MM-TT)' };
+  return { skonto: { bis: e.bis, betrag: (cent(brutto) - cent(zahl)) / 100, zahlbetrag: zahl } };
+}
+const NICHT_ANGEWENDET = 'Entscheidung in entschieden.json nicht angewendet: ';
+
+/**
  * Eine Rechnungs-XML (Factur-X/ZUGFeRD, CII) pruefen.
  * @returns {{ status: 'ok'|'gutschrift'|'lastschrift'|'unklar', grund?: string, nummer, brutto, skonto, nettoFaellig }}
  */
-export function rechnungPruefen(xml, { iban }, pdfText = () => '') {
+export function rechnungPruefen(xml, { iban, entscheidung = null }, pdfText = () => '') {
   const f = xmlRechnungLesen(xml);
   const kopf = { nummer: f?.nummer ?? null, datum: f?.datum ?? null, brutto: f?.brutto ?? null, skonto: null, nettoFaellig: null };
   const unklar = grund => ({ ...kopf, status: 'unklar', grund });
@@ -88,6 +107,10 @@ export function rechnungPruefen(xml, { iban }, pdfText = () => '') {
   if (mittel.some(m => blatt(m, 'TypeCode') === '59')) return { ...kopf, status: 'lastschrift', grund: 'Rechnung nennt Lastschrift: nicht überweisen' };
   const faellig = Number(blatt(abschnitt(xml, 'SpecifiedTradeSettlementHeaderMonetarySummation'), 'DuePayableAmount') || NaN);
   if (cent(faellig) !== cent(f.brutto)) return unklar('offener Betrag weicht vom Rechnungswert ab (Anzahlung?)');
+  const ent = entscheidung ? entscheidungLesen(entscheidung, f) : null;
+  if (ent?.fehler) return unklar(NICHT_ANGEWENDET + ent.fehler);
+  if (ent) kopf.skonto = ent.skonto;
+  else {
   const b = zahlungsbedingungenLesen(blatt(abschnitt(xml, 'SpecifiedTradePaymentTerms'), 'Description'))
     ?? xrechnungSkontoLesen(abschnitte(xml, 'SpecifiedTradePaymentTerms').join('\n'), {
       datum: f.datum, brutto: f.brutto,
@@ -107,12 +130,13 @@ export function rechnungPruefen(xml, { iban }, pdfText = () => '') {
     if (cent(s.betrag) <= 0 || cent(s.betrag) + cent(s.zahlbetrag) !== cent(f.brutto) || s.betrag > f.brutto * 0.05 || (b.nettoFaellig && s.bis > b.nettoFaellig)) return unklar('Skonto-Angaben nicht stimmig');
     kopf.skonto = s;
   }
+  }
   // Nur Empfaengerkonten zaehlen, nicht das Konto des Zahlers.
   const ibans = abschnitte(xml, 'PayeePartyCreditorFinancialAccount').map(k => blatt(k, 'IBANID').replace(/\s+/g, '').toUpperCase());
   // Ohne Empfaengerkonto in der XML (z. B. Hauptlieferant B): dann muss es im PDF derselben Rechnung stehen.
   const ibanBelegt = ibans.length ? ibans.includes(iban) : nurZeichen(pdfText()).includes(iban);
   if (!ibanBelegt) return unklar('IBAN aus der Konfiguration steht nicht als Empfängerkonto auf der Rechnung');
-  return { ...kopf, status: 'ok' };
+  return { ...kopf, status: 'ok', entschieden: Boolean(ent) };
 }
 
 /**
@@ -219,14 +243,46 @@ export function zahlungsartLesen(text) {
   return einzug === ueberweisen ? null : einzug ? 'lastschrift' : 'ueberweisung';
 }
 
+/**
+ * Rechnung meldet, dass sie schon bezahlt ist („Die Rechnung wurde bereits bezahlt“, „Bezahlt am 15. Nov 2026“,
+ * „Zahlungsmethode Bezahlt PayPal“). Ein Satz wie „Sofern Sie diese Rechnung noch nicht beglichen haben“ oder
+ * ein offener Betrag sperrt. Nur fuer nicht eingetragene Absender (11.12.2026): sie gehoeren dann nicht in die Unklarliste.
+ */
+export function schonBezahltLesen(text) {
+  const t = String(text ?? '').replace(/\s+/g, ' ');
+  const bezahlt = /bereits (?:bezahlt|beglichen)|wurde (?:bereits )?bezahlt|rechnung bezahlt|bezahlt am \d|zahlungsmethode:? bezahlt|betrag (?:wurde )?(?:bereits )?(?:bezahlt|beglichen)|paid on \w|amount paid/i.test(t);
+  const offen = /noch nicht (?:bezahlt|beglichen)|sofern|falls|zahlbar|bitte (?:überweisen|ueberweisen|zahlen)|offener betrag|amount due [^0]|zahlungsziel|mahnung/i.test(t);
+  return bezahlt && !offen;
+}
+
 /** ISO-Tag, den es gibt (kein 31.11.); ungueltige Daten sperren statt den Lauf abzubrechen. */
 const echterIsoTag = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) && new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso;
 
-export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rechnungsdatum }, { iban, vorlage = null }) {
+/**
+ * Genau ein Datum „<Beschriftung> : TT-MM-JJJJ“ (niederlaendischer Lieferant, zweispaltig gedruckt), sonst null. Die Beschriftung muss
+ * ein eigenes Wort sein: „Fälligkeitsdatum“ oder „Lieferdatum“ zaehlen nicht als „Datum“. Steht die Beschriftung
+ * mehrfach oder gibt es ein weiteres Rechnungsdatum (auch unlesbar), wird nicht geraten (Codex-Review #2990).
+ */
+export function zeilenDatum(text, vor) {
+  if (!vor) return null;
+  const ort = vor.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const t = String(text ?? '');
+  // Positivliste (Codex-Review #2990, nach drei Runden Sperrliste): jedes Wort mit „datum“/„date“ ist die Beschriftung
+  // selbst, die Faelligkeit oder das Versand-/Lieferdatum; jedes andere (Rechnungs-, Beleg-, Ausstellungsdatum, mit oder
+  // ohne Doppelpunkt) sperrt. Die Beschriftung steht genau einmal mit Doppelpunkt und nur dort vor einer Zahl.
+  const erlaubt = new Set([vor.toLowerCase(), 'fälligkeitsdatum', 'faelligkeitsdatum', 'versanddatum', 'lieferdatum']);
+  if ([...t.matchAll(/\p{L}*(?:datum|date)\p{L}*/giu)].some(m => !erlaubt.has(m[0].toLowerCase()))) return null;
+  if ((t.match(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:`, 'gu')) || []).length !== 1) return null;
+  if ((t.match(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:?[ \\t]*\\d`, 'gu')) || []).length !== 1) return null;
+  const d = new Set([...t.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${ort}[ \\t]*:[ \\t]*(\\d{2})-(\\d{2})-(\\d{4})(?![0-9])`, 'gu'))].map(m => `${m[3]}-${m[2]}-${m[1]}`));
+  return d.size === 1 && echterIsoTag([...d][0]) ? [...d][0] : null;
+}
+
+export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rechnungsdatum }, { iban, vorlage = null, entscheidung = null }) {
   const t = pdfTextGlaetten(text);
   // Skontofrist nur ab einem belegten Rechnungsdatum (Archiv oder Text), nie ab dem Eingangstag der Mail.
   // Aus dem Text nur das beschriftete Datum oder ein ausgeschriebenes direkt hinter dem Ort der Vorlage („Berlin 23. November 2026“).
-  const rdatum = rechnungsdatum ?? (rechnungsdatum === undefined ? datum : null) ?? pdfTextLesen(t).datum ?? (vorlage?.datumVor ? monatsDatum(t, vorlage.datumVor) : null);
+  const rdatum = rechnungsdatum ?? (rechnungsdatum === undefined ? datum : null) ?? pdfTextLesen(t).datum ?? (vorlage?.datumVor ? monatsDatum(t, vorlage.datumVor) : null) ?? (vorlage?.datumZeile ? zeilenDatum(t, vorlage.datumZeile) : null);
   // Fehlen Nummer oder Betrag im Archiv: derselbe Leser wie belege:monat, auf dem geglaetteten Text
   // (er schliesst Netto-Zeilen aus und gibt bei mehreren verschiedenen Betraegen nichts zurueck).
   if (!nummer || brutto === null || brutto === undefined || !waehrung) {
@@ -256,10 +312,17 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
   // Sie bleibt aber in der Liste "von Hand pruefen" (Status unklar): ein falsch gelesener Satz darf nie dazu fuehren,
   // dass eine Rechnung still aus der Pruefung faellt (Codex-Review #2889, drei Runden mit immer neuen Formulierungen).
   if (zahlungsartLesen(t) === 'lastschrift') return unklar('wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen');
+  const ent = entscheidung ? entscheidungLesen(entscheidung, { nummer, brutto }) : null;
+  if (ent?.fehler) return unklar(NICHT_ANGEWENDET + ent.fehler);
+  if (ent) kopf.skonto = ent.skonto;
   // Skonto nur mit genau einer lesbaren Stufe (Tage + Satz) und Rechnungsdatum, gerechnet auf den Rechnungsbetrag
   // (so zahlt der Inhaber, z. B. 105,11 -> 100,91 am 09.11.2026). Sonst von Hand.
-  if (/skonto/i.test(t)) {
-    const stufen = [...t.matchAll(/(?:innerhalb\s+(?:von\s+)?)?(\d{1,3})\s+Tag(?:e|en)\s+(?:mit\s+|abz(?:ü|ue)glich\s+)?-?\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto/gi)];
+  if (!ent && /skonto/i.test(t)) {
+    // Auch umgekehrt: „2% Skonto innerhalb 8 Tagen“ (niederlaendischer Lieferant). Je Treffer [ganzer Text, Tage, Satz].
+    const stufen = [
+      ...[...t.matchAll(/(?:innerhalb\s+(?:von\s+)?)?(\d{1,3})\s+Tag(?:e|en)\s+(?:mit\s+|abz(?:ü|ue)glich\s+)?-?\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto/gi)],
+      ...[...t.matchAll(/(?<![0-9,])(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto\s+innerhalb\s+(?:von\s+)?(\d{1,3})\s+Tag(?:e|en)/gi)].map(m => Object.assign([m[0], m[2], m[1]], { index: m.index })),
+    ].sort((a, b) => a.index - b.index);
     // PDF-Text plus Texterkennung nennen dieselbe Stufe zweimal: gleiche Stufen zaehlen einmal,
     // aber jedes Wort Skonto muss zu einer gelesenen Stufe gehoeren.
     const verschieden = new Set(stufen.map(m => `${Number(m[1])}|${m[2]}`));
@@ -270,7 +333,23 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
     const danach = stufen.length ? t.slice(ende, ende + 60) : 'keine Stufe';
     const nurNettoziel = /^[\s,.;:]*(?:$|\n|(?:innerhalb\s+(?:von\s+)?)?\d{1,3}\s+Tag(?:e|en)[\s,]*(?:netto|ohne\s+abzug|rein\s+netto)\b)/i.test(danach);
     // Jeder Hinweis auf eine Teilbasis irgendwo in der Rechnung sperrt (auch ueber Zeilenumbrueche hinweg).
-    const eingeschraenkt = !nurNettoziel || /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i.test(t);
+    // Steht die Stufe in den vom Inhaber bestaetigten Bedingungen der Vorlage, ist auch der Satz danach bestaetigt.
+    const stufeInVorlage = Boolean(vorlage?.bedingungen && stufen.length) && vorlage.bedingungen.includes(stufen[0][0].replace(/\s+/g, ' '));
+    // frachtImGesamt (Vorlage): Fracht steht als Rechnungsposition und gehoert zur Skontobasis (niederlaendischer Lieferant, so zahlt der
+    // Inhaber: 616,66 inkl. 100,00 Fracht -> 604,33 am 07.10.2026). Jede andere Einschraenkung sperrt weiter.
+    const teilbasis = vorlage?.frachtImGesamt
+      ? /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i
+      : /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i;
+    // Auch mit frachtImGesamt sperrt jeder ausdrueckliche Ausschluss der Fracht („Frachtkosten ohne Abzug“, Codex-Review #2990).
+    // Positivliste: Fracht darf nur als Rechnungsposition („Frachtkosten“ direkt vor Menge/Betrag) und als
+    // „Versanddatum“ vorkommen; jede andere Erwaehnung (Satz ueber Fracht, Versandkosten, Porto) sperrt.
+    // Zusaetzlich sperrt ein Ausschlusswort im selben Satz wie die Fracht.
+    const flachT = t.replace(/\s+/g, ' ');
+    const frachtAusgenommen = Boolean(vorlage?.frachtImGesamt) && (
+      [...flachT.matchAll(/\p{L}*(?:fracht|versand|porto)\p{L}*/giu)].some(m => !(/^versanddatum$/i.test(m[0]) || (/^frachtkosten$/i.test(m[0]) && /^ \d/.test(flachT.slice(m.index + m[0].length)))))
+      || flachT.split(vorlage.bedingungen || '\u0000').join(' ').split(/(?<=[.!?;])\s+/)
+        .some(satz => /fracht|versand|porto/i.test(satz) && /ohne|kein|nicht|abzug|abz(?:ü|ue)g|netto|exkl|ausgen|zzgl|zuz(?:ü|ue)gl|voll|unverk(?:ü|ue)rzt|ungek(?:ü|ue)rzt/i.test(satz)));
+    const eingeschraenkt = (!nurNettoziel && !stufeInVorlage) || teilbasis.test(t) || frachtAusgenommen;
     // Nur mit Vorlage und nur, wenn die Rechnung genau deren Stufe nennt (sonst ist etwas anders: von Hand).
     // Positivliste: die bestaetigten Bedingungen stehen wortgleich (Leerraum egal) in der Rechnung, und ausserhalb
     // davon nennt sie weder Skonto noch Netto/Basis noch eine Teilbasis.
@@ -287,9 +366,18 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
   }
   if (/lastschrift|abgebucht|eingezogen|bankeinzug|einzugserm|mandat/i.test(t)) return unklar('PDF nennt Lastschrift oder Einzug');
   if (/bereits (bezahlt|beglichen|erhalten)|dankend erhalten|vorkasse|anzahlung|abschlag|teilzahlung|paypal|kreditkarte/i.test(t)) return unklar('PDF nennt Vorkasse, Anzahlung oder schon bezahlt');
-  if (!nurZeichen(t).includes(iban)) return unklar('IBAN aus der Konfiguration steht nicht im PDF');
-  return { ...kopf, status: 'ok' };
+  if (!nurZeichen(t).includes(iban)) {
+    // Mit Entscheidung des Inhabers darf die IBAN fehlen (Abholbeleg), aber nie eine andere gueltige IBAN dastehen.
+    // Gesperrt wird auch schon das Wort IBAN: dann nennt das PDF ein Konto, das wir nicht bestaetigen koennen.
+    // Ueberlappend: jeder Kontoanfang zaehlt, auch direkt hinter einer USt-ID (Codex-Review #3037).
+    const andere = /\bIBAN\b/i.test(t) || [...t.toUpperCase().matchAll(/(?<![A-Z0-9])(?=([A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8}))/g)]
+      .some(m => { const k = nurZeichen(m[1]); return [...Array(Math.max(0, k.length - 14))].some((_, i) => ibanGueltig(k.slice(0, 15 + i))); });
+    if (!ent || andere) return unklar(ent ? `${NICHT_ANGEWENDET}eine andere IBAN steht im PDF` : 'IBAN aus der Konfiguration steht nicht im PDF');
+  }
+  return { ...kopf, status: 'ok', entschieden: Boolean(ent) };
 }
+
+const ANDERS = { karte: 'wird per Karte bezahlt', paypal: 'wird per PayPal bezahlt', keine: 'keine Zahlung (Abrechnung oder Hinweis)' };
 
 /** Private Konfiguration pruefen. Fehler hier brechen den Lauf ab: ohne sichere Konten keine Datei. */
 export function konfigPruefen(k) {
@@ -299,12 +387,16 @@ export function konfigPruefen(k) {
   const lieferanten = {};
   for (const [schluessel, l] of Object.entries(k.lieferanten || {})) {
     const lastschrift = l.zahlart === 'lastschrift';
-    if (!lastschrift && (!String(l.name || '').trim() || !ibanGueltig(l.iban))) throw new Error(`Konfiguration: Lieferant ${schluessel} braucht name und gültige iban`);
+    // Anders bezahlt (Benutzer 11.12.2026): Karte, PayPal oder gar keine Zahlung (Abrechnung). Solche Absender gehoeren
+    // nie in die Unklarliste; dort stehen nur echte Fragen.
+    const anders = ANDERS[l.zahlart] ?? null;
+    if (l.zahlart !== undefined && l.zahlart !== 'ueberweisung' && !lastschrift && !anders) throw new Error(`Konfiguration: Lieferant ${schluessel} hat eine unbekannte zahlart`);
+    if (!lastschrift && !anders && (!String(l.name || '').trim() || !ibanGueltig(l.iban))) throw new Error(`Konfiguration: Lieferant ${schluessel} braucht name und gültige iban`);
     // Vorlage (vom Inhaber bestaetigte Zahlungsbedingungen, Benutzer 24.11.2026): nur damit wird Skonto aus einer
     // reinen PDF-Rechnung automatisch gerechnet, und nur der Betrag dieses Lieferanten darf aus der Rechenprobe kommen.
     const v = l.vorlage;
     if (v !== undefined && !(Number.isInteger(v?.skontoTage) && v.skontoTage > 0 && v.skontoTage <= 60 && v.skontoProzent > 0 && v.skontoProzent <= 5)) throw new Error(`Konfiguration: Lieferant ${schluessel} hat eine ungültige vorlage`);
-    lieferanten[schluessel] = { name: String(l.name || schluessel).trim(), iban: iban(l.iban), zweck: String(l.verwendungszweck || '').trim(), lastschrift, sepaAnfrage: String(l.sepaAnfrage || '').trim(), vorlage: v ? { skontoTage: v.skontoTage, skontoProzent: Number(v.skontoProzent), rechenprobe: v.rechenprobe === true, datumVor: String(v.datumVor || '').trim() || null, bedingungen: String(v.bedingungen || '').replace(/\s+/g, ' ').trim() || null } : null };
+    lieferanten[schluessel] = { name: String(l.name || schluessel).trim(), iban: iban(l.iban), zweck: String(l.verwendungszweck || '').trim(), lastschrift, anders, sepaAnfrage: String(l.sepaAnfrage || '').trim(), vorlage: v ? { skontoTage: v.skontoTage, skontoProzent: Number(v.skontoProzent), rechenprobe: v.rechenprobe === true, datumVor: String(v.datumVor || '').trim() || null, datumZeile: String(v.datumZeile || '').trim() || null, frachtImGesamt: v.frachtImGesamt === true, bedingungen: String(v.bedingungen || '').replace(/\s+/g, ' ').trim() || null } : null };
   }
   // Optional: an wen Pruefliste und Datei nach dem Lauf gehen (Benutzer 20.11.2026: Laden-Postfach).
   const mailAn = k.mailAn === undefined ? null : String(k.mailAn).trim().toLowerCase();
@@ -400,16 +492,19 @@ export function umsatzPdfLesen(text) {
  *   Ein nur veralteter Auszug sperrt nicht (Benutzer 20.11.2026: kein woechentlicher Export); was danach
  *   bezahlt wurde, kennt nur die Vormerkliste, deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
  * @param vorgemerkt [{ schluessel, nummer, datei }] aus frueheren Sammeldateien
+ * @param entschieden { "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } } vom Inhaber gepruefte unklare Rechnungen
  */
-export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchungen, auszugGesperrt = false, vorgemerkt = [], heute }) {
+export function auswaehlen({ belege, fremde = [], erledigt = {}, entschieden = {}, konfig, buchungen, auszugGesperrt = false, vorgemerkt = [], heute }) {
   const naechster = naechsterLauf(heute);
   const geprueft = belege.map((b) => {
     const lieferant = konfig.lieferanten[b.schluessel];
     const basis = { schluessel: b.schluessel, lieferant: lieferant.name, beleg: b.datei, nummer: null, datum: null, brutto: null, skonto: null, nettoFaellig: null, zahlbetrag: null };
     if (lieferant.lastschrift) return { ...basis, status: 'lastschrift', grund: 'Lieferant zieht per Lastschrift ein' };
+    if (lieferant.anders) return { ...basis, status: 'anders', grund: lieferant.anders };
     if (!b.xml && !b.pdf) return { ...basis, status: 'unklar', grund: 'keine XML-Rechnung im Archiv' };
-    const r = b.xml ? rechnungPruefen(b.xml, lieferant, b.pdfText) : pdfRechnungPruefen(b.pdf, lieferant);
-    return { ...basis, nummer: r.nummer || b.nummer || b.pdf?.nummer || null, datum: r.datum, brutto: r.brutto, skonto: r.skonto, nettoFaellig: r.nettoFaellig, pdf: Boolean(r.pdf), anhang: Boolean(r.anhang), status: r.status, grund: r.grund || '' };
+    const mit = { ...lieferant, entscheidung: entschieden[b.datei] ?? null };
+    const r = b.xml ? rechnungPruefen(b.xml, mit, b.pdfText) : pdfRechnungPruefen(b.pdf, mit);
+    return { ...basis, nummer: r.nummer || b.nummer || b.pdf?.nummer || null, datum: r.datum, brutto: r.brutto, skonto: r.skonto, nettoFaellig: r.nettoFaellig, pdf: Boolean(r.pdf), anhang: Boolean(r.anhang), entschieden: Boolean(r.entschieden), status: r.status, grund: r.grund || '' };
   });
   // Nicht eingetragene Absender: nie in die Datei, aber sichtbar, bis sie bezahlt oder erledigt sind.
   const fremdeLieferanten = {};
@@ -424,10 +519,15 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchung
     fremdeLieferanten[f.schluessel] = { name: f.anbieter, iban: '' };
     // Zahlungsart aus der Rechnung lesen, nie raten: wird eingezogen -> Hinweis "nicht ueberweisen"; verlangt sie eine Ueberweisung,
     // steht das dabei (so eine Paketdienst-Rechnung fiel am 20.11.2026 aus der Datei); sonst wie bisher.
-    const art = typeof f.pdfText === 'function' ? zahlungsartLesen(pdfTextGlaetten(f.pdfText())) : null;
+    const text = typeof f.pdfText === 'function' ? pdfTextGlaetten(f.pdfText()) : '';
+    const art = text ? zahlungsartLesen(text) : null;
+    // Benutzer 11.12.2026: die Unklarliste zeigt nur echte Fragen. Eingezogen oder schon bezahlt (Karte, PayPal)
+    // steht sichtbar unter „Lastschrift“ bzw. „anders bezahlt“, nie in der Datei.
     geprueft.push({ schluessel: f.schluessel, lieferant: f.anbieter, beleg: f.datei, nummer: f.nummer, datum: f.datum, brutto: f.brutto, skonto: null, nettoFaellig: null, zahlbetrag: null,
-      ...(art === 'lastschrift' ? { status: 'unklar', grund: 'Lieferant nicht eingetragen; wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen' }
-        : { status: 'unklar', grund: art === 'ueberweisung' ? 'Lieferant nicht eingetragen, Rechnung verlangt Überweisung: von Hand zahlen oder IBAN eintragen lassen' : 'Lieferant nicht eingetragen, Zahlungsart nicht lesbar: von Hand prüfen oder IBAN eintragen lassen' }) });
+      ...(art === 'lastschrift' ? { status: 'lastschrift', grund: 'Absender nicht eingetragen; laut Rechnung Lastschrift: nur Abbuchung prüfen' }
+        : schonBezahltLesen(text) ? { status: 'anders', grund: 'Absender nicht eingetragen; laut Rechnung schon bezahlt' }
+        : { status: 'unklar', grund: (art === 'ueberweisung' ? 'Lieferant nicht eingetragen, Rechnung verlangt Überweisung: von Hand zahlen oder IBAN eintragen lassen' : 'Lieferant nicht eingetragen, Zahlungsart nicht lesbar: von Hand prüfen oder IBAN eintragen lassen')
+          + (entschieden[f.datei] ? `; ${NICHT_ANGEWENDET}Lieferant ohne IBAN in der Konfiguration` : '') }) });
   }
   for (const z of geprueft) if (erledigt[z.beleg]) Object.assign(z, { status: 'erledigt', grund: String(erledigt[z.beleg]) });
   // Dieselbe Nummer zweimal im Archiv (Kopie, erneut gesendet): nur die erste zaehlt; weicht der
@@ -498,10 +598,11 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, konfig, buchung
     const r = z;
     // Benutzer 19.11.2026: jede offene Rechnung im Freitagslauf ihrer Woche zahlen, nicht auf Fristen warten.
     if (!buchungen || auszugGesperrt) return { ...z, status: 'unklar', grund: 'ohne lesbaren, lückenlosen Kontoauszug nicht in die Datei' };
+    const vonInhaber = z.entschieden ? 'vom Inhaber entschieden, ' : '';
     if (r.skonto && r.skonto.bis >= heute) {
-      return { ...z, status: 'zahlen', zahlbetrag: r.skonto.zahlbetrag, mitSkonto: true, grund: r.skonto.bis === heute ? 'Skontofrist endet heute: heute freigeben' : 'mit Skonto' };
+      return { ...z, status: 'zahlen', zahlbetrag: r.skonto.zahlbetrag, mitSkonto: true, grund: vonInhaber + (r.skonto.bis === heute ? 'Skontofrist endet heute: heute freigeben' : 'mit Skonto') };
     }
-    return { ...z, status: 'zahlen', zahlbetrag: r.brutto, mitSkonto: false, grund: r.pdf ? 'PDF-Rechnung: voller Betrag' : r.skonto ? 'Skonto verfallen, voller Betrag' : 'voller Betrag' };
+    return { ...z, status: 'zahlen', zahlbetrag: r.brutto, mitSkonto: false, grund: vonInhaber + (r.skonto ? 'Skonto verfallen, voller Betrag' : r.pdf ? 'PDF-Rechnung: voller Betrag' : 'voller Betrag') };
   });
   return { heute, naechster, zeilen };
 }
@@ -518,7 +619,7 @@ export function lastschriftFazit({ buchungen, konfig, heute, tage = 90 }) {
   const gruppen = new Map();
   for (const b of buchungen || []) {
     if (b.art !== 'ueberweisung' || !(b.betrag < 0) || b.datum < ab || !String(b.name || '').trim() || nurZeichen(b.name) === eigen) continue;
-    const l = Object.entries(konfig.lieferanten).find(([k, x]) => !x.lastschrift && namePasst(b.name, { anbieter: x.name, anbieterSchluessel: k }))?.[1];
+    const l = Object.entries(konfig.lieferanten).find(([k, x]) => !x.lastschrift && !x.anders && namePasst(b.name, { anbieter: x.name, anbieterSchluessel: k }))?.[1];
     // Ohne Eintrag: Name ohne Umlaute und Satzzeichen („Timzo … Teppichböden“ = „… Teppichboeden“).
     const k = l ? `L:${l.name}` : nurZeichen(String(b.name).replace(/[äöüÄÖÜß]/g, c => UMLAUT[c]));
     const g = gruppen.get(k) || { name: l?.name || String(b.name).trim(), anzahl: 0, cent: 0, letzte: '', stand: l?.sepaAnfrage || '' };
@@ -629,8 +730,8 @@ export function mailInhalt(prueflisteText, { lauf, datei, zahlungen, summe }) {
   return { betreff, text: text.join('\n') };
 }
 
-const STATUS_TEXT = { zahlen: 'IN DATEI', spaeter: 'später', bezahlt: 'bezahlt', vorgemerkt: 'schon in Datei', gutschrift: 'Gutschrift', lastschrift: 'Lastschrift', unklar: 'UNKLAR', erledigt: 'erledigt' };
-const REIHENFOLGE = ['zahlen', 'unklar', 'gutschrift', 'lastschrift', 'spaeter', 'vorgemerkt', 'bezahlt', 'erledigt'];
+const STATUS_TEXT = { zahlen: 'IN DATEI', spaeter: 'später', bezahlt: 'bezahlt', vorgemerkt: 'schon in Datei', gutschrift: 'Gutschrift', lastschrift: 'Lastschrift', anders: 'anders bezahlt', unklar: 'UNKLAR', erledigt: 'erledigt' };
+const REIHENFOLGE = ['zahlen', 'unklar', 'gutschrift', 'lastschrift', 'anders', 'spaeter', 'vorgemerkt', 'bezahlt', 'erledigt'];
 
 /** Pruefliste fuer den Inhaber (Semikolon, Excel-tauglich). */
 export function pruefliste({ auswahl, abgleich, datei, andere, vorStart = 0, pdfAb = '', summeCent, fazit = [] }) {

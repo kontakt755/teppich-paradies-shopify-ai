@@ -8,4 +8,5 @@
   `operations/tests/belege.test.mjs` (am alten Stand rot), `npm run -s pruefen` grün; Probelauf mit den
   Google-Ads- und SumUp-Downloads November.
 - **Risiken:** Nummer und Betrag kommen aus dem PDF-Text; wo sie fehlen, steht „Prüfen“ wie bei Mail-Belegen.
+- **Nachtrag:** `belege:hand` nimmt auch E-Rechnungen als XML (ZUGFeRD/XRechnung), z. B. den Download aus Lexware.
 - **Naechste Stufe:** Druck-PDF in der Reihenfolge der Kontobuchungen, nach Rückmeldung des Steuerbüros.

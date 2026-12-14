@@ -34,6 +34,14 @@
         <button class="tp-tabs__tab" role="tab" type="button" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}" data-tp-target="{{ block.settings.section_id | strip }}" {{ block.shopify_attributes }}>{{ block.settings.label | escape }}</button>
       {%- endfor -%}
     </div>
+    {%- comment -%}
+      Handy: Auswahlfeld statt seitlich wischbarer Reiterleiste (Rundgang 2026-12-11).
+      Die Leiste zeigte bei 390 px nur zwei bis drei Reiter, der Rest lag ohne
+      Hinweis rechts ausserhalb. Das Skript unten fuellt das Feld mit den Reitern,
+      die Karten zeigen; ohne JavaScript bleibt es ausgeblendet.
+    {%- endcomment -%}
+    <label class="visually-hidden" for="tp-tabs-wahl-{{ section.id }}">Produktbereich</label>
+    <select class="tp-tabs__wahl" id="tp-tabs-wahl-{{ section.id }}" data-tp-tabs-wahl hidden></select>
   </div>
 </div>
 
@@ -111,7 +119,18 @@
         abschnitt.style.display = 'none';
         return;
       }
+      var wahl = root.querySelector('[data-tp-tabs-wahl]');
+      if (wahl && tabs.length > 1) {
+        tabs.forEach(function (t) {
+          var o = document.createElement('option');
+          o.textContent = t.textContent;
+          wahl.appendChild(o);
+        });
+        wahl.hidden = false;
+        wahl.addEventListener('change', function () { if (tabs[wahl.selectedIndex]) show(tabs[wahl.selectedIndex]); });
+      }
       function show(active) {
+        if (wahl) wahl.selectedIndex = tabs.indexOf(active);
         // beendet die CSS-Notanzeige fuer den Fall "erste Liste leer"
         document.documentElement.classList.add('tp-tabs-bereit');
         tabs.forEach(function (t) {

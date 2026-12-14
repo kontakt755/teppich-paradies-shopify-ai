@@ -451,7 +451,7 @@ test('ruhender Versand (Lauf pausiert) zaehlt als "laeuft nicht": Nachfragen wer
 
 test('WhatsApp steht in der Nachfrage: hinter der Telefonzeile, sonst vor dem Gruss, nie doppelt', () => {
   const mitTel = mitWhatsApp('Hallo\n\n- Telefon: 03301 573 37 20\n- Oder antworten.\n\nFreundliche Grüße\nTeam');
-  assert.match(mitTel, /- Telefon: 03301 573 37 20\n- WhatsApp: 0179 261 22 11 \(https:\/\/wa\.me\/491792612211\)\n- Oder/);
+  assert.match(mitTel, /- Telefon: 03301 573 37 20\n- WhatsApp: 0176 579 31322 \(https:\/\/wa\.me\/4917657931322\)\n- Oder/);
   const ohne = mitWhatsApp('Hallo\n\nFreundliche Grüße\nTeam');
   assert.match(ohne, /Sie erreichen uns auch per WhatsApp: .*\n\nFreundliche Grüße/);
   assert.equal(mitWhatsApp(mitTel), mitTel);

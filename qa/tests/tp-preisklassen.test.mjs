@@ -232,3 +232,16 @@ test('die Teppichboden-Vorlagen zeigen die Leiste direkt nach dem Kopf', () => {
     assert.equal(t.order.indexOf('tp_preisklassen'), 1, `${v}: Preisklassen direkt nach dem Kopf`);
   }
 });
+
+test('nur ein Bereich einer Klasse gesetzt: Kachel bleibt ungewaehlt und fuehrt zur ganzen Klasse (#3023)', async () => {
+  const html = await render(sammlung({ werte: [
+    wert('40 bis 60 €/m²', 60), wert('100 bis 150 €/m²', 36), wert('ab 150 €/m²', 14, true),
+  ] }));
+  const exklusiv = kacheln(html).find((x) => x.name === 'Exklusiv');
+  assert.equal(exklusiv.aktiv, false, 'nicht als gewaehlt markiert');
+  assert.equal(exklusiv.anzahl, 50);
+  const ziel = new URL(exklusiv.href, 'https://x.test');
+  assert.deepEqual(ziel.searchParams.getAll(PARAM), ['100 bis 150 €/m²', 'ab 150 €/m²']);
+  assert.match(html, /Alle Preise zeigen/);
+  assert.match(html, /data-tp-mdd-wert="ab 150 €\/m²"/);
+});

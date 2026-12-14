@@ -326,12 +326,30 @@ const dateiNummerImZweck = (x, b) => !gelesen(b) && nummernAusDateiname(b.origin
  * - 'nummer-ohne-betrag': Beleg ohne lesbaren Betrag, Nummer aus dem Dateinamen und Name passen.
  * - 'betrag-und-name', 'nur-betrag' (genau ein Beleg mit diesem Betrag, nur ein Hinweis).
  */
-export function zuordnen(buchungen, belege) {
+/** PayPal-Lastschrift: „Ihr Einkauf bei IONOS SE“ nennt den Haendler, dessen Rechnung dazugehoert. */
+export function haendlerImZweck(x) {
+  if (!/paypal/i.test(String(x?.name || ''))) return null;
+  const m = String(x?.zweck || '').match(/Ihr Einkauf bei\s+(.+?)\s*(?:$|,|;|\s{2})/i);
+  return m ? m[1].trim() : null;
+}
+
+export function zuordnen(buchungen, belege, { feste = [] } = {}) {
   const frei = belege.filter(b => b.rolle === 'rechnung' && !b.dublette);
   const mitUnklaren = [...frei, ...belege.filter(b => b.rolle === 'unklar' && !b.dublette)];
   const vergeben = new Set();
   const nimm = (b, guete) => { vergeben.add(b); return { datei: b.datei, anbieter: b.anbieter, tag: b.tag, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, guete }; };
   const raus = buchungen.map(x => ({ ...x, beleg: null }));
+  // Feste Zuordnungen von Hand (z. B. eine Google-Rechnung, abgebucht in zwei Teilen): ein Beleg darf
+  // hier mehrere Buchungen decken. Treffer nur bei gleichem Tag, gleichem Betrag und Namensteil.
+  for (const f of feste) {
+    const beleg = belege.find(b => b.datei === f.datei);
+    if (!beleg) continue;
+    for (const x of raus) {
+      if (x.beleg || x.betrag >= 0 || x.datum !== f.datum || Math.round(Math.abs(x.betrag) * 100) !== Math.round(Math.abs(Number(f.betrag)) * 100)) continue;
+      if (f.name && !klein(x.name).includes(klein(f.name))) continue;
+      x.beleg = nimm(beleg, 'fest');
+    }
+  }
   const schwacheNummer = (x, b) => nummerImZweck(x, b) || dateiNummerImZweck(x, b);
   const stufen = [
     ['nummer', frei, nummerImZweck],
@@ -339,6 +357,7 @@ export function zuordnen(buchungen, belege) {
     ['nummer-skonto', mitUnklaren, (x, b) => mitSkonto(x, b) && schwacheNummer(x, b)],
     ['nummer-ohne-betrag', frei, (x, b) => !hatBetrag(b) && dateiNummerImZweck(x, b) && namePasst(x.name, b)],
     ['betrag-und-name', frei, (x, b) => betragGleich(x, b) && namePasst(x.name, b)],
+    ['betrag-und-haendler', frei, (x, b) => betragGleich(x, b) && Boolean(haendlerImZweck(x)) && namePasst(haendlerImZweck(x), b)],
   ];
   for (const [guete, aus, passt] of stufen) {
     for (const x of raus) {
@@ -355,18 +374,53 @@ export function zuordnen(buchungen, belege) {
   return { buchungen: raus, ohneBuchung: frei.filter(b => !vergeben.has(b)) };
 }
 
+/**
+ * Abbuchungen, fuer die keine Eingangsrechnung zu erwarten ist (Benutzer 12.12.2026): der Nachweis ist ein anderer
+ * (Beitragsnachweis, Steuerbescheid, Lohnabrechnung, Kontoauszug, Vertrag oder Jahresabrechnung). Sie zaehlen nicht
+ * als „Beleg fehlt“. Nur Ausgaben; nichts wird geraten, was keine Regel trifft, bleibt fehlend.
+ * @returns {{ art: string, grund: string } | null}
+ */
+export function ohneBelegpflicht(x, { eigenerName = '' } = {}) {
+  if (!(x?.betrag < 0)) return null;
+  const name = String(x.name || '');
+  const zweck = String(x.zweck || '');
+  const beides = `${name} ${zweck}`;
+  // Die Bank kuerzt Namen („… Oranienburg Gmb“): gleicher Anfang reicht, mindestens 12 Zeichen, Umlaute angeglichen.
+  const norm = t => String(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+  const n = norm(name);
+  const eigen = norm(eigenerName);
+  if (eigen && n.length >= 12 && (eigen.startsWith(n) || n.startsWith(eigen))) return { art: 'eigenes-konto', grund: 'Umbuchung auf ein eigenes Konto' };
+  if (x.art === 'bank' || /^(kontof(ü|ue)hrung|entgelt|abschluss|zinsen|geb(ü|ue)hren?)\b/i.test(name)) return { art: 'bankgebuehr', grund: 'Bankentgelt: Nachweis ist der Kontoauszug' };
+  if (/krankenkasse|ersatzkasse|gesundheitskasse|\b(aok|ikk|bkk|hkk|dak|barmer|knappschaft|minijob-zentrale|techniker krankenkasse)\b/i.test(name)
+    || /\bBNR\s*\d{8}\b/.test(zweck)) return { art: 'sozialversicherung', grund: 'Sozialversicherung: Nachweis ist der Beitragsnachweis' };
+  if (/finanzamt|^FA\s|zentralkasse|steuerkasse|bundeskasse|landeshauptkasse/i.test(name) || /lohnst|ums\.?\s?st|umsatzsteuer|gewerbesteuer|kfz-?steuer|grundsteuer|k(ö|oe)rperschaftst|steuernr|steuernummer/i.test(zweck))
+    return { art: 'steuer', grund: 'Steuer: Nachweis ist Anmeldung oder Bescheid' };
+  if (/\b(lohn|gehalt|gehaelter|geh(ä|ae)lter|verg(ü|ue)tung|vorschuss lohn)\b/i.test(zweck) && x.art !== 'lastschrift') return { art: 'lohn', grund: 'Lohn: Nachweis ist die Lohnabrechnung' };
+  // VST = Verbrauchsstelle (Abschlag der Stadtwerke), FLV/bAV = betriebliche Altersvorsorge.
+  if (/\bmiete\b|\bpacht\b|\bVST\s?\d{4,}|\b(flv|bav|direktversicherung|pensionskasse)\b/i.test(zweck) || /versicherung/i.test(name) || /\b(rate|leasing|darlehen|tilgung|abschlag|mitgliedsbeitrag)\b/i.test(beides))
+    return { art: 'dauervertrag', grund: 'Dauervertrag: Nachweis ist Vertrag oder Jahresabrechnung' };
+  return null;
+}
+
+/** Jede Ausgabe ohne Beleg bekommt `ohnePflicht`, wenn sie keine Eingangsrechnung braucht. */
+export function belegpflichtMarkieren(buchungen, optionen = {}) {
+  return buchungen.map(x => (x.beleg || x.sammel || !(x.betrag < 0) ? x : { ...x, ohnePflicht: ohneBelegpflicht(x, optionen) }));
+}
+
 /** Ausgaben je Empfaenger: IBAN vor Name, Art „gemischt“, wenn die Buchungen sich unterscheiden. */
 export function jeEmpfaenger(buchungen) {
   const je = new Map();
   for (const x of buchungen) {
     if (x.betrag >= 0) continue;
     const schluessel = x.iban || klein(x.name) || '(ohne Name)';
-    const e = je.get(schluessel) || { name: x.name || '(ohne Name)', iban: x.iban || '', arten: new Set(), anzahl: 0, summe: 0, mitBeleg: 0, buchungen: [] };
+    const e = je.get(schluessel) || { name: x.name || '(ohne Name)', iban: x.iban || '', arten: new Set(), anzahl: 0, summe: 0, mitBeleg: 0, ohnePflicht: 0, fehlt: 0, buchungen: [] };
     if (!e.name || e.name === '(ohne Name)') e.name = x.name || e.name;
     e.arten.add(x.art);
     e.anzahl += 1;
     e.summe = rundeCent(e.summe + x.betrag);
     if (x.beleg) e.mitBeleg += 1;
+    else if (x.ohnePflicht) e.ohnePflicht += 1;
+    else e.fehlt += 1;
     e.buchungen.push(x);
     je.set(schluessel, e);
   }
@@ -386,7 +440,86 @@ export function csvFeld(s) {
 export function listeCsv(empfaenger) {
   const f = csvFeld;
   const de = n => String(n.toFixed(2)).replace('.', ',');
-  const zeilen = [['Empfaenger', 'IBAN', 'Art', 'Buchungen', 'Summe EUR', 'mit Beleg'].join(';')];
-  for (const e of empfaenger) zeilen.push([f(e.name), f(e.iban), f(e.art), e.anzahl, de(e.summe), e.mitBeleg].join(';'));
+  const zeilen = [['Empfaenger', 'IBAN', 'Art', 'Buchungen', 'Summe EUR', 'mit Beleg', 'ohne Belegpflicht', 'Beleg fehlt'].join(';')];
+  for (const e of empfaenger) zeilen.push([f(e.name), f(e.iban), f(e.art), e.anzahl, de(e.summe), e.mitBeleg, e.ohnePflicht ?? 0, e.fehlt ?? (e.anzahl - e.mitBeleg)].join(';'));
   return `﻿${zeilen.join('\r\n')}\r\n`;
+}
+
+/**
+ * Sammellastschrift (Benutzer 12.12.2026): eine Abbuchung deckt mehrere Rechnungen desselben Empfaengers
+ * (Avis eines Herstellers, Grosshaendler mit mehreren Nummern im Zweck). Nur fuer Ausgaben ohne Beleg;
+ * gesucht wird eine Teilmenge von mindestens zwei noch freien Rechnungen mit passendem Namen, nicht
+ * nach der Abbuchung datiert und hoechstens `tage` davor, deren Summe centgenau den Betrag ergibt.
+ * Gibt es mehr als eine solche Teilmenge, wird nichts zugeordnet (nie raten).
+ * @returns Buchungen; getroffene tragen `sammel: [{ datei, anbieter, rechnungsnummer, brutto, tag }]`
+ */
+export function sammelZuordnen(buchungen, belege, { tage = 120, max = 24 } = {}) {
+  const vergeben = new Set(buchungen.filter(x => x.beleg).map(x => x.beleg.datei));
+  return buchungen.map((x) => {
+    if (x.beleg || !(x.betrag < 0)) return x;
+    const ziel = Math.round(-x.betrag * 100);
+    const ab = new Date(Date.parse(`${x.datum}T00:00:00Z`) - tage * 86_400_000).toISOString().slice(0, 10);
+    const kand = belege
+      .filter(b => b.rolle === 'rechnung' && !b.dublette && !vergeben.has(b.datei) && hatBetrag(b) && b.brutto > 0
+        && String(b.tag || '') <= x.datum && String(b.tag || '') >= ab && namePasst(x.name, b))
+      .sort((a, b) => b.brutto - a.brutto);
+    if (kand.length < 2 || kand.length > max) return x;
+    const c = kand.map(b => Math.round(b.brutto * 100));
+    const rest = c.map((_, i) => c.slice(i).reduce((s, v) => s + v, 0));
+    const treffer = [];
+    const suche = (i, summe, gewaehlt) => {
+      if (treffer.length > 1) return;
+      if (summe === ziel) { if (gewaehlt.length >= 2) treffer.push([...gewaehlt]); return; }
+      if (i >= c.length || summe > ziel || summe + rest[i] < ziel) return;
+      gewaehlt.push(i); suche(i + 1, summe + c[i], gewaehlt); gewaehlt.pop();
+      suche(i + 1, summe, gewaehlt);
+    };
+    suche(0, 0, []);
+    if (treffer.length !== 1) return x;
+    const sammel = treffer[0].map(i => kand[i]);
+    for (const b of sammel) vergeben.add(b.datei);
+    return { ...x, sammel: sammel.map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })) };
+  });
+}
+
+/**
+ * Sammelueberweisung (12.12.2026): die Bank bucht eine SEPA-Sammeldatei als eine Abbuchung auf den eigenen
+ * Namen. Passt der Betrag centgenau zur Kontrollsumme einer Sammeldatei (nicht vor ihrem Tag, hoechstens
+ * 21 Tage danach), gehoeren alle Rechnungen der Datei zu dieser Abbuchung.
+ * @param dateien [{ datei, datum, summe, posten: [{ schluessel, nummer }] }]
+ */
+export function sammeldateiZuordnen(buchungen, belege, dateien) {
+  const norm = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const frei = new Set(dateien);
+  return buchungen.map((x) => {
+    if (x.beleg || x.sammel || !(x.betrag < 0)) return x;
+    const bis = d => new Date(Date.parse(`${d}T00:00:00Z`) + 21 * 86_400_000).toISOString().slice(0, 10);
+    const d = [...frei].find(f => Math.round(f.summe * 100) === Math.round(-x.betrag * 100) && x.datum >= f.datum && x.datum <= bis(f.datum));
+    if (!d) return x;
+    frei.delete(d);
+    const sammel = d.posten.map(p => belege.find(b => b.rolle === 'rechnung' && !b.dublette && b.anbieterSchluessel === p.schluessel && norm(b.rechnungsnummer) === norm(p.nummer))).filter(Boolean);
+    return { ...x, sammeldatei: d.datei, sammel: sammel.map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })) };
+  });
+}
+
+/**
+ * Rechnungsnummer im Verwendungszweck (13.12.2026): Lieferanten buchen oft mehrere Rechnungen in einer
+ * Lastschrift ab und nennen deren Nummern im Zweck. Eine Nummer gilt, wenn ihr Ziffernkern (mindestens
+ * 6 Ziffern) als ganze Ziffernfolge im Zweck steht. Die Summe muss nicht aufgehen (Skonto, Teilzahlung).
+ */
+export function nummernZuordnen(buchungen, belege) {
+  const kern = n => (String(n || '').match(/\d{6,}/g) || []).sort((a, b) => b.length - a.length)[0] || '';
+  const kand = belege.filter(b => b.rolle === 'rechnung' && !b.dublette && kern(b.rechnungsnummer));
+  return buchungen.map((x) => {
+    if (x.sammel || !(x.betrag < 0) || !x.zweck) return x;
+    const folgen = new Set(String(x.zweck).match(/\d{6,}/g) || []);
+    const treffer = new Map();
+    for (const b of kand) {
+      const k = kern(b.rechnungsnummer);
+      if ([...folgen].some(f => f === k || f.endsWith(k) || (k.length >= 8 && f.includes(k)))) treffer.set(b.sha256 || b.datei, b);
+    }
+    if (!treffer.size) return x;
+    const { beleg, ...rest } = x;
+    return { ...rest, sammel: [...treffer.values()].map(b => ({ datei: b.datei, anbieter: b.anbieter, rechnungsnummer: b.rechnungsnummer, brutto: b.brutto, tag: b.tag })), nummer: true };
+  });
 }

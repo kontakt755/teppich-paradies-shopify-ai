@@ -2580,7 +2580,7 @@
         "id": "tp_vs_whatsapp",
         "label": "WhatsApp-Nummer",
         "info": "Nur Ziffern mit Ländervorwahl, ohne + und Leerzeichen. Leer lassen blendet WhatsApp aus.",
-        "default": "491792612211"
+        "default": "4917657931322"
       },
       {
         "type": "text",

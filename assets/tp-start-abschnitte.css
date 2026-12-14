@@ -118,20 +118,14 @@
     .tp-kat__card--gross .tp-kat__t strong { font-size: var(--tp-fs-xl); }
   }
   @media (max-width: 767px) {
-    .tp-kat__list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x mandatory; padding: 0 var(--tp-pad) 4px; margin: 0 calc(-1 * var(--tp-pad)); scroll-padding-inline: var(--tp-pad); scrollbar-width: none; }
-    .tp-kat__list::-webkit-scrollbar { display: none; }
-    .tp-kat__card { flex: 0 0 68%; scroll-snap-align: start; aspect-ratio: 4 / 4.6; }
-    .tp-kat__t strong { font-size: var(--tp-fs-lg); }
-    .tp-kat__dots { display: flex; justify-content: center; gap: 6px; margin-top: 14px; }
-    .tp-kat__dots i { width: 6px; height: 6px; border-radius: 50%; background: #d5cec4; transition: width 0.2s; }
-    .tp-kat__dots i.on { background: #1d1a17; width: 18px; border-radius: 3px; }
-  }
-  @media (max-width: 389px) { .tp-kat__card { flex-basis: 76%; } }
-  /* Schmales Fenster am PC: mit der Maus laesst sich die Wischreihe nicht
-     bewegen - dort als Raster mit zwei Spalten, Punkte weg (2026-12-10). */
-  @media (max-width: 767px) and (hover: hover) and (pointer: fine) {
-    .tp-kat__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
-    .tp-kat__card { aspect-ratio: 4 / 3.4; }
+    /* Handy: zwei Spalten statt Wisch-Slider (Rundgang 2026-12-11). Im Slider
+       standen nur eineinhalb von zehn Kategorien im Bild, der Rest war nur
+       durch seitliches Wischen erreichbar. Jetzt sind alle ohne Wischen da. */
+    .tp-kat__list, .tp-kat__list--gross { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .tp-kat__list .tp-kat__card, .tp-kat__list--gross .tp-kat__card { aspect-ratio: 4 / 3; }
+    .tp-kat__t { left: 10px; right: 10px; bottom: 10px; }
+    .tp-kat__t strong { font-size: var(--tp-fs-md); overflow-wrap: anywhere; }
+    .tp-kat__t small { font-size: var(--tp-fs-xs); }
     .tp-kat__dots { display: none; }
   }
   /* w-484: lazy-Bilder warten am Telefon, bis die Seite geladen ist oder bedient wird
@@ -503,14 +497,13 @@
   }
   .tp-seo__cols a:hover { border-color: var(--tp-ink, #1d1a17); color: var(--tp-ink, #1d1a17); }
   @media (max-width: 749px) {
-    /* Am Handy je Liste eine waagerecht wischbare Zeile statt vier Klappzeilen. */
+    /* Am Handy je Liste umbrechende Pillen statt vier Klappzeilen. */
     .tp-seo__cols { grid-template-columns: minmax(0, 1fr); gap: var(--tp-abstand-4, 16px); }
     .tp-seo__cols ul {
-      flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
-      margin-inline: calc(-1 * var(--tp-pad, 16px)); padding-inline: var(--tp-pad, 16px);
+      /* Umbrechen statt wischen (Rundgang 2026-12-11): alle Links ohne seitliches Scrollen erreichbar. */
+      flex-wrap: wrap;
     }
-    .tp-seo__cols ul::-webkit-scrollbar { display: none; }
-    .tp-seo__cols a { min-block-size: var(--tp-knopf-h-klein, 44px); }
+    .tp-seo__cols a { min-block-size: 40px; }
   }
 
 /* sections/tp-start-fachhandel.liquid */
@@ -530,12 +523,13 @@
   .tp-tabs__list { display: flex; gap: 6px; flex-wrap: wrap; }
   .tp-tabs__tab { padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--tp-line-2, #d5cec4); background: #fff; font: inherit; font-weight: 500; font-size: var(--tp-fs-md); min-height: 44px; cursor: pointer; color: var(--tp-ink, #1d1a17); }
   .tp-tabs__tab[aria-selected="true"] { background: var(--tp-ink, #1d1a17); color: #fff; border-color: var(--tp-ink, #1d1a17); }
+  .tp-tabs__wahl { display: none; }
   @media (max-width: 767px) {
-    .tp-tabs__list { overflow-x: auto; flex-wrap: nowrap; margin: 0 calc(-1 * var(--tp-pad)); padding: 0 var(--tp-pad) 2px; scrollbar-width: none; }
-    .tp-tabs__list::-webkit-scrollbar { display: none; }
-    /* Reiter scrollen statt schrumpfen: sonst brach "Leisten & Zubehoer" auf
-       drei Zeilen um, und alle Reiter wurden 92 px hoch. */
-    .tp-tabs__tab { flex-shrink: 0; white-space: nowrap; }
+    /* Handy: Auswahlfeld statt wischbarer Reiterleiste. Die Leiste zeigte nur
+       zwei bis drei Reiter, der Rest lag ohne Hinweis rechts ausserhalb.
+       Ohne Skript (Feld bleibt hidden) umbrechen die Reiter auf mehrere Zeilen. */
+    .tp-tabs__wahl:not([hidden]) { display: block; width: 100%; min-height: 48px; padding: 10px 40px 10px 14px; border: 1.5px solid var(--tp-ink, #1d1a17); border-radius: 10px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%231d1a17' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center; -webkit-appearance: none; appearance: none; font: inherit; font-weight: 500; font-size: var(--tp-fs-md); color: var(--tp-ink, #1d1a17); }
+    .tp-tabs__list:has(~ .tp-tabs__wahl:not([hidden])) { display: none; }
   }
 
 /* SNL Paket 9: Referenzen, Google und Kontakt rutschen enger zusammen (normal 48, Handy 32). */

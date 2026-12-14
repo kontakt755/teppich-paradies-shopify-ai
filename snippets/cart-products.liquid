@@ -286,12 +286,14 @@
                         # Kompakter Massteppich: Rechengroessen und Standardwerte nicht ausfuehren.
                         # Die Masse stehen fett in der Mengenspalte (Paket 8), hier also nicht noch einmal.
                         assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer|Maße' | split: '|'
+                        # Bezug und Erklaerung (letztere gilt der Kasse, assets/tp-einfass-konfigurator.js) nicht im Warenkorb.
+                        assign tp_cart_bezug_weg = 'Zu Teppichboden|Zu Teppich|Erklärung' | split: '|'
                         assign has_visible_properties = false
                         for property in item.properties
                           assign property_first_char = property.first | slice: 0
                           assign tp_cart_duplicate = false
                           if item.properties._Gruppe != blank
-                            if property.first == 'Zu Teppichboden' or property.first == 'Zu Teppich'
+                            if tp_cart_bezug_weg contains property.first
                               assign tp_cart_duplicate = true
                             endif
                           endif
@@ -322,7 +324,7 @@
                             {%- assign property_first_char = property.first | slice: 0 -%}
                             {%- assign tp_cart_duplicate = false -%}
                             {%- if item.properties._Gruppe != blank -%}
-                              {%- if property.first == 'Zu Teppichboden' or property.first == 'Zu Teppich' -%}
+                              {%- if tp_cart_bezug_weg contains property.first -%}
                                 {%- assign tp_cart_duplicate = true -%}
                               {%- endif -%}
                             {%- endif -%}
@@ -672,6 +674,18 @@
   /* Muster bei Menge 1: Waehler ohne Wirkung ausblenden, der Satz "Je Farbe ein Muster." erklaert es */
   .cart-items .quantity-selector-wrapper:has(.tp-cart-menge-fest) {
     display: none;
+  }
+
+  /* Musterzeile: Papierkorb und "Je Farbe ein Muster." in einer Zeile statt untereinander
+     (Rundgang 11.12.: spart am Handy rund 30 px je Muster) */
+  .cart-items .cart-items__quantity:has(> .tp-cart-mengenhinweis--muster) {
+    align-items: center;
+    column-gap: 4px;
+  }
+
+  .cart-items .cart-items__quantity > .tp-cart-mengenhinweis--muster {
+    flex: 1 1 8.5em;
+    margin: 0;
   }
 
   /* Sperrkasten: Knopf in der gemeinsamen Knopfhoehe */

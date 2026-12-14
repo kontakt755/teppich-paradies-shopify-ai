@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen } from '../lib/belege-bank.mjs';
+import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen, haendlerImZweck, ohneBelegpflicht, belegpflichtMarkieren } from '../lib/belege-bank.mjs';
 import { bankLauf } from '../scripts/belege-bank.mjs';
 
 // Alle Daten erfunden.
@@ -265,4 +265,85 @@ test('CSV der Commerzbank: „IBAN Kontoinhaber“ ist unser Konto, nicht der Em
   assert.equal(r.buchungen.length, 1);
   assert.equal(r.buchungen[0].betrag, -461.2);
   assert.equal(r.buchungen[0].iban, '');
+});
+
+test('Zuordnung: PayPal-Lastschrift trifft die Haendlerrechnung ueber „Ihr Einkauf bei“', () => {
+  const ionos = BELEG({ datei: 'ionos', anbieter: 'IONOS', anbieterSchluessel: 'ionos.de', brutto: 1.5 });
+  const pp = { betrag: -1.5, name: 'PayPal Europe S.a.r.l. et Cie S.C.A', zweck: '1054666422315/PP.2527.PP/. IONOS SE, Ihr Einkauf bei IONOS SE' };
+  assert.equal(guete(pp, [ionos]), 'betrag-und-haendler');
+  assert.equal(guete({ ...pp, betrag: -2 }, [ionos]), null, 'anderer Betrag');
+  assert.equal(guete({ ...pp, zweck: 'Ihr Einkauf bei OpenAI Ireland Limited' }, [ionos]), 'nur-betrag', 'anderer Haendler: hoechstens Hinweis');
+  assert.equal(haendlerImZweck({ name: 'Muster GmbH', zweck: 'Ihr Einkauf bei IONOS SE' }), null, 'nur bei PayPal');
+});
+
+test('Zuordnung: feste Zuordnung deckt zwei Teilabbuchungen mit einem Beleg', () => {
+  const google = BELEG({ datei: 'google-nov', anbieter: 'Google', anbieterSchluessel: 'google.com', brutto: 1961.32 });
+  const feste = [
+    { datum: '2026-11-24', betrag: 1000, name: 'Google', datei: 'google-nov' },
+    { datum: '2026-12-04', betrag: 961.32, name: 'Google', datei: 'google-nov' },
+    { datum: '2026-11-24', betrag: 5, name: 'Google', datei: 'gibt-es-nicht' },
+  ];
+  const r = zuordnen([
+    { datum: '2026-11-24', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-12-04', betrag: -961.32, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-11-25', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-11-24', betrag: -1000, name: 'Anderer', zweck: '' },
+  ], [google], { feste });
+  assert.deepEqual(r.buchungen.map(x => x.beleg?.guete ?? null), ['fest', 'fest', null, null]);
+  assert.deepEqual(r.ohneBuchung, []);
+});
+
+test('Ohne Belegpflicht: Sozialversicherung, Steuern, Lohn, eigenes Konto, Bankgebuehr, Dauervertrag; Rest fehlt', () => {
+  const b = (name, zweck, betrag = -100, art = 'lastschrift') => ({ datum: '2026-11-02', betrag, waehrung: 'EUR', name, iban: '', zweck, art });
+  const faelle = [
+    [b('Musterkasse Die Gesundheitskasse', 'BEITRAG 1126 - 1126'), 'sozialversicherung'],
+    [b('IKK Musterland', 'Beitraege 01.11.2026 - 30.11.2026 12345678'), 'sozialversicherung'],
+    [b('Muster BKK', 'EUR 100 SCHAETZ. 1126-1126 BNR 12345678'), 'sozialversicherung'],
+    [b('FA Musterstadt Zentralkasse', 'STEUERNR 000/000/00000 LOHNST OKT.26'), 'steuer'],
+    [b('Stadt Musterstadt', 'PERSONENKONTO 1 GEWERBESTEUER 2026', -100, 'ueberweisung'), 'steuer'],
+    [b('Max Beispiel', 'Lohn November 2026', -1800, 'ueberweisung'), 'lohn'],
+    [b('Muster Boeden GmbH', 'SEPA-UEBERWEISUNG Muster Boeden GmbH', -5000, 'unklar'), 'eigenes-konto'],
+    [b('Muster Boeden Gmb', 'SEPA-UEBERWEISUNG', -5000, 'unklar'), 'eigenes-konto'],
+    [b('Muster', 'kurz', -5, 'unklar'), null],
+    [b('Kontoführung', '', -12, 'bank'), 'bankgebuehr'],
+    [b('Erika Beispiel', 'MIETE MUSTERSTR. 1', -2000, 'ueberweisung'), 'dauervertrag'],
+    [b('Muster Versicherungs-AG', 'Vertrag AS-1 Betriebshaftpflicht'), 'dauervertrag'],
+    [b('Muster Auto Bank', 'RATE PER 20.11. 3000'), 'dauervertrag'],
+    [b('Muster Strom GmbH', 'Abschlag (Strom) Oktober / 2026'), 'dauervertrag'],
+    [b('STADTWERKE MUSTERSTADT', 'A26-1/01.12.26 VST 206662 910,00EUR'), 'dauervertrag'],
+    [b('MUSTER EUROPA VERBUND', '538 FLV 300,00 539 FLV 322,00'), 'dauervertrag'],
+    [b('BUNDESKASSE', 'Steuernummer K1'), 'steuer'],
+    [b('Muster Bank AG', '61/52/2930761 PER 01.12.26'), null],
+    [b('Muster Teppiche GmbH', 'Siehe Avis 0016 vom 27.11.2026', -9000), null],
+    [b('Muster Baumarkt', 'ELV 18.11 11.53'), null],
+    [b('Musterkasse Die Gesundheitskasse', 'Erstattung', 50), null], // Eingang zaehlt nie
+  ];
+  for (const [x, art] of faelle) assert.equal(ohneBelegpflicht(x, { eigenerName: 'Muster Böden GmbH' })?.art ?? null, art, `${x.name} ${x.zweck}`);
+  // Mit Beleg bleibt Beleg; Liste zaehlt mitBeleg, ohnePflicht und fehlt
+  const liste = jeEmpfaenger(belegpflichtMarkieren([
+    { ...b('IKK Musterland', 'Beitraege'), beleg: null },
+    { ...b('Muster Teppiche GmbH', 'Avis', -9000), beleg: null },
+    { ...b('Muster Teppiche GmbH', 'RE 1', -10), beleg: { datei: 'r.pdf' } },
+  ], { eigenerName: 'Muster Böden GmbH' }));
+  assert.deepEqual(liste.map(e => [e.name, e.mitBeleg, e.ohnePflicht, e.fehlt]), [['Muster Teppiche GmbH', 1, 0, 1], ['IKK Musterland', 0, 1, 0]]);
+  assert.match(listeCsv(liste), /^﻿Empfaenger;IBAN;Art;Buchungen;Summe EUR;mit Beleg;ohne Belegpflicht;Beleg fehlt\r\nMuster Teppiche GmbH;;lastschrift;2;-9010,00;1;0;1\r\n/);
+});
+
+test('nummernZuordnen: Rechnungsnummern im Verwendungszweck', async () => {
+  const { nummernZuordnen } = await import('../lib/belege-bank.mjs');
+  const belege = [
+    { datei: 'a.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2311376', brutto: 1343.39 },
+    { datei: 'b.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2309639', brutto: 472.2 },
+    { datei: 'c.pdf', rolle: 'rechnung', rechnungsnummer: '0921817621', brutto: 261.29 },
+    { datei: 'd.pdf', rolle: 'rechnung', rechnungsnummer: '123', brutto: 5 },
+  ];
+  const [x, y, z] = nummernZuordnen([
+    { datum: '2026-11-25', betrag: -1761.12, zweck: 'RE2311376 RE2309639', beleg: { datei: 'falsch.pdf' } },
+    { datum: '2026-11-30', betrag: -261.29, zweck: '/INV/0921817621 13.11.2026' },
+    { datum: '2026-11-30', betrag: -9, zweck: 'Kunde 123 Monat 11' },
+  ], belege);
+  assert.deepEqual(x.sammel.map(s => s.datei).sort(), ['a.pdf', 'b.pdf']);
+  assert.equal(x.beleg, undefined);
+  assert.equal(y.sammel[0].datei, 'c.pdf');
+  assert.equal(z.sammel, undefined);
 });

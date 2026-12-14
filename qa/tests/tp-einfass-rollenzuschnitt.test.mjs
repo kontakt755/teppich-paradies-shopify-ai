@@ -278,6 +278,10 @@ test('Rollenzuschnitt 0,57 EUR mit Kettelservice (Yasmin-Fall): drei Zeilen, Sum
   assert.equal(new Set(items.map(i => i.properties._Gruppe)).size, 1, 'eine Gruppe');
   assert.equal(items[items.length - 1].id, 'yasmin-mass', 'Teppich zuletzt gesendet = oben im Warenkorb');
   assert.equal(summe(items, { 'yasmin-mass': 57, kettel: 19, 'zs-200': 57 }), 600 * 57 + 1000 * 19);
+  // Kasse: jede Zeile erklaert ihre Rechenmenge bzw. den Bundle-Bestandteil (Codex-Analyse 10.12.).
+  assert.equal(teppich.properties['Erklärung'], 'Anzahl 599 = 5,99 m² (dazu 0,01 m² in der Zuschnittzeile) – ein Teppich');
+  assert.equal(kante.properties['Erklärung'], 'Anzahl 1000 = 10,00 m Kante – gehört zum Teppich darüber');
+  assert.equal(zs.properties['Erklärung'], 'nur die Abbuchung von unserer Rolle (200 cm) – kein weiterer Teppich');
 });
 
 test('Rollenzuschnitt 0,57 EUR mit Mindestpreis: Mindestmenge minus eine Einheit, Summe gleich', async () => {

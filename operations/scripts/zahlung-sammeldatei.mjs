@@ -15,11 +15,13 @@
  * zahlungen/konfiguration.json (privat, nie im Repository):
  *   { "auftraggeber": { "name": "...", "iban": "...", "bic": "..." },
  *     "lieferanten": { "<absender-domain wie im Manifest>": { "name": "...", "iban": "...", "verwendungszweck": "Kd ..." },
- *                      "<domain>": { "zahlart": "lastschrift" } } }
+ *                      "<domain>": { "zahlart": "lastschrift" | "karte" | "paypal" | "keine" } } }
  *
  * zahlungen/vorgemerkt.json: Rechnungen, die schon in einer Sammeldatei stehen. Wurde eine Datei
  * nicht freigegeben, die Eintraege mit ihrem Dateinamen dort von Hand loeschen.
  * zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege ohne Zahlung (Anschreiben, eigene Rechnung).
+ * zahlungen/entschieden.json: { "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } } fuer unklare Rechnungen,
+ *   die der Inhaber geprueft hat: sie kommen in die naechste Datei (nur eingetragener Lieferant, Nummer und Betrag genau).
  * Kontoauszug: der Commerzbank-CSV-Export des eigenen Kontos wird aus ~/Downloads geholt oder kommt per
  * Telegram (operations/lib/auszug-telegram.mjs, seit 04.12.2026); mehrere
  * Exporte werden zusammengefuehrt, eine Luecke oder unlesbare Buchung sperrt die Datei. Ein neuer Export
@@ -90,7 +92,7 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
         const xmlDatei = b.xmlDatei || (b.format === 'xml' ? b.datei : null);
         const pfad = xmlDatei && path.join(ordner, xmlDatei);
         const xml = pfad && fs.existsSync(pfad) ? fs.readFileSync(pfad, 'utf8') : null;
-        if (!xml && !lieferanten[b.anbieterSchluessel].lastschrift && b.format === 'pdf') {
+        if (!xml && !lieferanten[b.anbieterSchluessel].lastschrift && !lieferanten[b.anbieterSchluessel].anders && b.format === 'pdf') {
           if (tag < PDF_AB) { vorStart += 1; continue; }
           const pdfPfad = path.join(ordner, b.datei);
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';
@@ -202,7 +204,10 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
   const abgleich = bankLesen(privat, pdf, heute, { iban: konfig.auftraggeber.iban, downloads });
   // zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege, die keine Zahlung brauchen (Anschreiben, Anhang, eigene Rechnung).
   const erledigt = jsonLesen(path.join(ordner, 'erledigt.json'), {});
-  const auswahl = auswaehlen({ belege, fremde, erledigt, konfig, buchungen: abgleich.liste, auszugGesperrt: !abgleich.moeglich || Boolean(abgleich.luecke) || abgleich.fehler > 0 || abgleich.zeilenNichtLesbar > 0, vorgemerkt, heute });
+  // zahlungen/entschieden.json: { "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } } fuer unklare Rechnungen,
+  // die der Inhaber geprueft hat und mit der naechsten Datei zahlen will (Inhaber 11.12.2026).
+  const entschieden = jsonLesen(path.join(ordner, 'entschieden.json'), {});
+  const auswahl = auswaehlen({ belege, fremde, erledigt, entschieden, konfig, buchungen: abgleich.liste, auszugGesperrt: !abgleich.moeglich || Boolean(abgleich.luecke) || abgleich.fehler > 0 || abgleich.zeilenNichtLesbar > 0, vorgemerkt, heute });
 
   // Uhrzeit im Namen: zwei Laeufe am selben Tag ueberschreiben sich nicht und haben eigene Kennungen.
   const stempel = `${heute}-${jetzt.toISOString().slice(11, 19).replace(/:/g, '')}`;
@@ -309,6 +314,27 @@ async function telegram(privat, text, senden) {
 }
 
 /**
+ * Rechnungen ins Archiv holen (belege-monat), genau einmal je Lauf-Woche (11.12.2026). Vorher nur, wenn der
+ * Dienst freitags in der Stunde 10 lief: war der Mac da aus oder im Ruhezustand, fehlten die Rechnungen eine
+ * ganze Woche (Skonto weg). Jetzt holt der erste Lauf ab Freitag 10 Uhr nach, auch Samstag oder Montag.
+ * In der ersten Monatswoche auch den Vormonat. Scheitert ein Abruf, kein Stand: der naechste Lauf versucht es neu.
+ */
+export function belegeAbruf({ privat, jetzt = new Date(), ausfuehren = args => spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'belege-monat.mjs'), ...args], { stdio: 'inherit', env: { ...process.env, TP_PRIVAT_DIR: privat }, timeout: 3_600_000 }) }) {
+  const standPfad = path.join(privat, 'zahlungen', 'belege-abruf.json');
+  const woche = laufWoche(jetzt);
+  if (jsonLesen(standPfad, {}).woche === woche) return { abruf: 'schon', woche };
+  const { tag } = berlin(jetzt);
+  const monat = tag.slice(0, 7);
+  const monate = Number(tag.slice(8, 10)) <= 7 ? [tagPlus(`${monat}-01`, -1).slice(0, 7), monat] : [monat];
+  for (const m of monate) {
+    const r = ausfuehren(['--monat', m, '--schreiben']);
+    if (r?.status !== 0) throw new Error(`Belege-Abruf ${m} fehlgeschlagen (Exit ${r?.status ?? r?.error?.message ?? 'unbekannt'}), naechster Lauf versucht es neu`);
+  }
+  fs.writeFileSync(standPfad, `${JSON.stringify({ woche, am: jetzt.toISOString(), monate })}\n`, { mode: 0o600 });
+  return { abruf: 'geholt', woche, monate };
+}
+
+/**
  * Stuendlicher Lauf mit Freigabe (Benutzer 04.12.2026), Ablauf im Kopf von operations/lib/zahlung-freigabe.mjs.
  * Telegram nennt nur Zahlen.
  */
@@ -378,6 +404,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (fremd.length) throw new Error(`Unbekanntes Argument: ${fremd.join(' ')} (erlaubt: --schreiben, --mail, --auto)`);
     const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
     if (args.includes('--auto')) {
+      // Erst die Rechnungen der Woche ins Archiv; scheitert das, kein Entwurf auf altem Stand (Exit 1).
+      belegeAbruf({ privat });
       const r = await autoLauf({ privat, downloads: path.join(os.homedir(), 'Downloads') });
       console.log(JSON.stringify(r, null, 1));
       if (r.schritt === 'mail-fehlt') process.exitCode = 1;

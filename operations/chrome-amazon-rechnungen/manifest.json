@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "TP Amazon-Rechnungen",
+  "version": "1.0.0",
+  "description": "Lädt auf amazon.de die Rechnungs-PDFs der angezeigten Bestellungen nach Downloads/Amazon-Rechnungen. Nur auf Knopfdruck, nichts verlässt den Rechner.",
+  "permissions": ["downloads", "storage"],
+  "host_permissions": ["https://www.amazon.de/*"],
+  "background": { "service_worker": "hintergrund.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.amazon.de/your-orders/*", "https://www.amazon.de/gp/your-account/order-history*", "https://www.amazon.de/gp/css/order-history*"],
+      "js": ["rechnungen.js", "seite.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

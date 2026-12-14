@@ -57,7 +57,7 @@ test('vorhandenes Manifest bleibt erhalten; Nicht-PDF wird uebersprungen', () =>
   const r = handAblegen({
     monat: '2026-11', anbieter: 'SumUp', dateien: [u.datei('a.pdf', pdf('Rechnung')), u.datei('b.txt', 'kein pdf')], privat: u.privat, schreiben: true, analyse,
   });
-  assert.deepEqual([r.abgelegt.length, r.uebersprungen[0].grund], [1, 'kein PDF']);
+  assert.deepEqual([r.abgelegt.length, r.uebersprungen[0].grund], [1, 'weder PDF noch E-Rechnung (XML)']);
   const m = u.manifest();
   assert.deepEqual([m.monat, m.belege.length, m.belege[0].sha256], ['2026-11', 2, 'alt']);
 });
@@ -67,4 +67,14 @@ test('--rolle beilage: Bericht ohne Rechnungscharakter liegt im Archiv, aber nic
   const r = handAblegen({ monat: '2026-11', anbieter: 'SumUp', rolle: 'beilage', dateien: [u.datei('p.pdf', pdf('Auszahlungsbericht'))], privat: u.privat, schreiben: true, analyse });
   assert.equal(r.abgelegt[0].rolle, 'beilage');
   assert.equal(u.manifest().belege[0].rolle, 'beilage');
+});
+
+test('XML-Rechnung (ZUGFeRD/XRechnung) wird abgelegt; Nummer und Betrag kommen aus der XML', () => {
+  const u = umgebung();
+  const xml = `<?xml version="1.0"?><rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+<rsm:ExchangedDocument><ram:ID>lx2026110084699</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">20261105</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
+<rsm:SupplyChainTradeTransaction><ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:TaxBasisTotalAmount>32.90</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">6.25</ram:TaxTotalAmount><ram:GrandTotalAmount>39.15</ram:GrandTotalAmount><ram:DuePayableAmount>39.15</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction></rsm:CrossIndustryInvoice>`;
+  const r = handAblegen({ monat: '2026-11', anbieter: 'Lexware', dateien: [u.datei('lexware.xml', xml)], privat: u.privat, schreiben: true, analyse: () => { throw new Error('keine PDF-Analyse fuer XML'); } });
+  const b = r.abgelegt[0];
+  assert.deepEqual([b.format, b.rechnungsnummer, b.brutto, b.tag, b.xrechnung], ['xml', 'lx2026110084699', 39.15, '2026-11-05', true]);
 });

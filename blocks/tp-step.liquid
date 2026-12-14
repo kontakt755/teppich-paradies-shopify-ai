@@ -18,12 +18,21 @@
   # dieselbe wie in blocks/tp-farbanzeige.liquid. Standard ist aus, damit
   # bestehende Vorlagen unveraendert bleiben.
   assign tp_st_zeigen = true
+  assign tp_st_einzige = false
   if block.settings.nur_mit_farboption
     assign tp_st_zeigen = false
     for tp_st_option in product.options_with_values
       assign tp_st_oname = tp_st_option.name | downcase
       if tp_st_oname contains 'farbe' or tp_st_oname contains 'color' or tp_st_oname contains 'dekor'
-        assign tp_st_zeigen = true
+        # Genau eine Farbe: Die Farbauswahl darunter entfaellt, "Farbe waehlen"
+        # staende wieder ueber einer leeren Stelle (Rundgang 11.12.2026). Dann
+        # nennt eine schlichte Zeile die Farbe, ohne Schrittnummer - der
+        # Rechner zaehlt seine Schritte dadurch von 1 an.
+        if tp_st_option.values.size == 1
+          assign tp_st_einzige = true
+        else
+          assign tp_st_zeigen = true
+        endif
         break
       endif
     endfor
@@ -34,11 +43,23 @@
   <div class="tp-step" {{ block.shopify_attributes }}>
     {% render 'tp-step-heading', number: block.settings.number, label: block.settings.label %}
   </div>
+{%- elsif tp_st_einzige -%}
+  {%- capture tp_st_farbe -%}{% render 'tp-farbe-daten', variant: product.selected_or_first_available_variant, product: product, feld: 'name' %}{%- endcapture -%}
+  {%- assign tp_st_farbe = tp_st_farbe | strip -%}
+  {%- if tp_st_farbe != blank -%}
+    <p class="tp-step tp-step--einzige" {{ block.shopify_attributes }}>Farbe: <strong>{{ tp_st_farbe | escape }}</strong></p>
+  {%- endif -%}
 {%- endif -%}
 
 {% stylesheet %}
   .tp-step {
     margin-block-start: var(--margin-lg, 24px);
+  }
+
+  .tp-step--einzige {
+    margin-block-end: 0;
+    font-size: var(--tp-fs-sm);
+    color: var(--tp-ink, inherit);
   }
 
   .tp-step:first-child {

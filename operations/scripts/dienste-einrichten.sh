@@ -584,6 +584,14 @@ erfolgsmeldung_einrichten() {
     vorlage_einrichten "net.teppich-paradies.${name}" || return 1
   done
   ok "Eingerichtet; Status je Dienst unter ${HOME}/teppich-paradies-analyse/routinen/dienste/."
+  # Belege-Eingang liest einen Dropbox-Ordner: Nur-online-Platzhalter kann launchd nicht laden (wie mail-entwuerfe).
+  local eingang="${HOME}/Dropbox/Buchhaltung/Belege-Eingang"
+  mkdir -p "${eingang}"
+  if xattr -p com.dropbox.fp_hydration_policy "${eingang}" >/dev/null 2>&1; then
+    ok "Dropbox-Ordner 'Buchhaltung/Belege-Eingang' ist offline verfuegbar."
+  else
+    fehlt "Einrichtungsschritt: Dropbox-Ordner 'Buchhaltung/Belege-Eingang' im Finder per Rechtsklick auf 'Offline verfuegbar' stellen."
+  fi
   hinweis "Pruefen: npm run -s automationen:uebersicht"
 }
 

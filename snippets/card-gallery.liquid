@@ -78,7 +78,9 @@
     # Eine Karte je Zeile mit Seitenrand (2 x 16 px): "100vw" holte fuer die
     # eager geladene erste Reihe 1440 px statt 1080 px (iPhone, 358-px-Karte,
     # /collections/teppiche, Rundgang 2026-10-26).
-    assign image_sizes = image_sizes | replace: ', 100vw', ', calc(100vw - 32px)'
+    # Seit 2026-12-11 steht das Bild am Handy 132 px breit links in der Karte
+    # (snippets/tp-kartenraster, --tp-karte-bild).
+    assign image_sizes = image_sizes | replace: ', 100vw', ', 132px'
   endif
 
   # Kartenbilder brauchen nie mehr als ~1.400 px. Die Horizon-Standardliste

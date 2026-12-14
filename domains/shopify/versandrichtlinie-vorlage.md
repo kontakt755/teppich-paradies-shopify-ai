@@ -102,3 +102,7 @@ Nummer wird überall durch die Firmen-WhatsApp `0179 2612211`
 Rechtstexten (Richtlinien „Kontakt" und „Datenschutzerklärung") und in
 der Shop-Adresse/-Telefonnummer der Shop-Einstellungen steht noch die
 private Nummer bzw. „Saarlandstraße 73" — das ändert nur der Inhaber.
+
+Stand 2026-12-11: Die Firmen-WhatsApp ist jetzt `0176 579 31322`
+(`wa.me/4917657931322`) und ersetzt `0179 2612211` im Theme und im
+Control Center (Muster-Begleitblatt, Nachfass-Mails).

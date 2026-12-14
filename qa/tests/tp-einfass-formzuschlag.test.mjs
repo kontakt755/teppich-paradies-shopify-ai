@@ -165,7 +165,10 @@ test('Rund mit festem Zuschlag: Endpreis, Hinweis und eigene Zuschlagzeile', asy
   const p = { ...r.zuschlag.properties };
   assert.ok(p._Gruppe && p._Gruppe === r.teppich.properties._Gruppe);
   delete p._Gruppe;
-  assert.deepEqual(p, { 'Zu Teppich': 'Beispielteppich', Farbe: 'Grau', Form: 'Rund' });
+  assert.deepEqual(p, {
+    'Zu Teppich': 'Beispielteppich', Farbe: 'Grau', Form: 'Rund',
+    'Erklärung': 'Anzahl 4900 = 49,00 € Formzuschlag – gehört zum Teppich darüber',
+  });
 });
 
 test('Rechteck: nie ein Zuschlag, keine Zuschlagzeile, kein Hinweis', async () => {

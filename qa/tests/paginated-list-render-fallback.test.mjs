@@ -61,6 +61,7 @@ function setup(renderPage, page = 1) {
   const grid = {
     dataset: { lastPage: '4' },
     firstElementChild: firstCard,
+    querySelector: () => firstCard,
     append: (...items) => { added.push(...items); list.refs.cards.push(...items); },
     prepend: (...items) => { added.push(...items); list.refs.cards.unshift(...items); },
   };
@@ -68,7 +69,11 @@ function setup(renderPage, page = 1) {
   list.connectedCallback();
   return {
     list, location, navigations, historyUrls, added,
-    intersect: async direction => {
+    intersect: async (direction, { ohneVerlassen = false } = {}) => {
+      // Die Vorseite kommt erst, nachdem die Marke einmal aus dem Bild war (Aufgabe 3024).
+      if (direction === 'previous' && !ohneVerlassen) {
+        await onIntersection([{ target: list.refs.viewMorePrevious, isIntersecting: false }]);
+      }
       await onIntersection([{ target: list.refs[direction === 'next' ? 'viewMoreNext' : 'viewMorePrevious'], isIntersecting: true }]);
       await flush();
     },
@@ -169,4 +174,15 @@ test('Ein aelterer Abruf beendet den neueren aktiven Abruf derselben Seite nicht
   await flush();
   assert.deepEqual(state.navigations, []);
   assert.equal(state.added.length, 1);
+});
+
+test('Einstieg auf Seite 2: die Vorseite wird nicht sofort eingesetzt, erst nach dem Zurueckblaettern (Aufgabe 3024)', async () => {
+  const state = setup(async (id, cache, url) => pageHTML(Number(url.searchParams.get('page'))), 2);
+  await flush();
+  await state.intersect('previous', { ohneVerlassen: true });
+  assert.deepEqual(state.added, [], 'Marke beim Laden im Bild: nichts einsetzen');
+  assert.deepEqual(state.historyUrls, [], 'Adresse bleibt auf Seite 2');
+  await state.intersect('previous');
+  assert.equal(state.added.length, 1);
+  assert.equal(state.added[0].dataset.page, '1');
 });

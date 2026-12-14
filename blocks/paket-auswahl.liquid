@@ -91,7 +91,7 @@
   .carpet-package__input-row-{{ package_selector_id }} {
     display: grid;
     /* 44 px je Knopf: empfohlene Mindestgroesse fuer Touch-Ziele */
-    grid-template-columns: 44px 1fr auto 44px;
+    grid-template-columns: 44px minmax(0, 1fr) auto 44px;
     align-items: center;
     /* 46 px aussen = 44 px Knopfhoehe innerhalb des 1-px-Rahmens */
     height: 46px;
@@ -124,6 +124,10 @@
   }
 
   .carpet-package__input-{{ package_selector_id }} {
+    /* border-box + min-width 0: sonst ragt das Feld samt Fokusrahmen in
+       Safari unter die Einheit "m²" (Rundgang 11.12.). */
+    box-sizing: border-box;
+    min-width: 0;
     width: 100%;
     height: 100%;
     border: 0;
@@ -794,6 +798,14 @@
       return formatGermanNumber(value, sqmDecimals);
     }
 
+    // Nur fuer sichtbare Texte: Tausenderpunkt, damit grosse Flaechen als
+    // "1.298,164 m²" statt "1298,164 m²" dastehen. Die Warenkorb-Eigenschaften
+    // behalten formatSqm (ohne Punkt), weil der Warenkorb sie wieder einliest.
+    const sqmAnzeigeFormat = new Intl.NumberFormat('de-DE', { minimumFractionDigits: sqmDecimals, maximumFractionDigits: sqmDecimals });
+    function formatSqmAnzeige(value) {
+      return sqmAnzeigeFormat.format(value);
+    }
+
     // Tausenderpunkt, damit "1.178,00 €" nicht als "1178,00 €" dasteht.
     const moneyFormat = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -939,15 +951,15 @@
       const area = formatArea(desiredSqm) + '\u00a0m²';
       let text;
       if (deviation.kind === 'fehlt') {
-        text = 'Für Ihre ' + area + ' fehlen ' + formatSqm(deviation.missing) + '\u00a0m².';
+        text = 'Für Ihre ' + area + ' fehlen ' + formatSqmAnzeige(deviation.missing) + '\u00a0m².';
         if (deviation.reserveDropped) text += ' Die empfohlene Reserve entfällt.';
       } else if (deviation.kind === 'reserve') {
         text = deviation.reserve < 0.0005
           ? 'Ihre ' + area + ' sind genau gedeckt, die Reserve entfällt.'
-          : 'Ihre ' + area + ' sind gedeckt. Reserve reduziert: ' + formatSqm(deviation.reserve) +
-            '\u00a0m² statt ' + formatSqm(deviation.reserveTarget) + '\u00a0m².';
+          : 'Ihre ' + area + ' sind gedeckt. Reserve reduziert: ' + formatSqmAnzeige(deviation.reserve) +
+            '\u00a0m² statt ' + formatSqmAnzeige(deviation.reserveTarget) + '\u00a0m².';
       } else {
-        text = formatSqm(deviation.extra) + '\u00a0m² mehr als berechnet.';
+        text = formatSqmAnzeige(deviation.extra) + '\u00a0m² mehr als berechnet.';
       }
       if (packageHintText) packageHintText.textContent = text;
       if (packageHintDetail) {
@@ -1004,11 +1016,11 @@
       }
 
       if (needDisplay) {
-        needDisplay.textContent = hatEingabe ? formatSqm(requiredSqm) + ' m²' : '–';
+        needDisplay.textContent = hatEingabe ? formatSqmAnzeige(requiredSqm) + ' m²' : '–';
       }
 
       if (sqmDisplay) {
-        sqmDisplay.textContent = formatSqm(actualSqm) + ' m²';
+        sqmDisplay.textContent = formatSqmAnzeige(actualSqm) + ' m²';
       }
 
       if (packageDisplay) {
@@ -1026,7 +1038,7 @@
       if (piecesLine && piecesPerPackage > 0) {
         const piecesTotal = piecesPerPackage * packages;
         const visiblePieceLabel = piecesTotal === 1 && pieceLabel === 'Fliesen' ? 'Fliese' : pieceLabel;
-        let piecesText = piecesTotal + ' ' + visiblePieceLabel;
+        let piecesText = piecesTotal.toLocaleString('de-DE') + ' ' + visiblePieceLabel;
         if (pieceFormat) {
           piecesText += ' à\u00a0' + pieceFormat;
         }

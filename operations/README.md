@@ -1795,12 +1795,32 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
 
 - **Handbelege** (Portal-Download wie Google Ads, SumUp, eBay, Amazon; Scan eines Papierbelegs):
   `npm run -s belege:hand -- --monat 2026-11 --anbieter Google --schluessel google.com <datei.pdf …> [--schreiben]`
-  legt sie unveraenderlich im Monatsordner ab und traegt sie mit `mailId: null` und `herkunft`
+  (PDF oder E-Rechnung als XML) legt sie unveraenderlich im Monatsordner ab und traegt sie mit `mailId: null` und `herkunft`
   (`portal`/`papier`) ins Manifest; `--rolle beilage` fuer Berichte ohne Rechnungscharakter
   (SumUp-Auszahlungsbericht). Ein spaeterer `belege:monat`-Lauf behaelt solche Eintraege aktiv (bis
   11.12.2026 wurden sie als „nicht mehr gefunden“ markiert und fielen aus Druck und Bankabgleich).
   `--anbieter` so waehlen, wie der Empfaenger im Kontoauszug beginnt.
 
+- **Belege-Eingang (Dropbox, halbstuendlich):** Wer eine Rechnung ohne Mail hat (Amazon, andere
+  Portale), legt sie von irgendeinem Rechner in `~/Dropbox/Buchhaltung/Belege-Eingang/`, bei
+  unbekanntem Anbieter in einen Unterordner mit dessen Namen (`Belege-Eingang/Amazon/` geht auch).
+  `npm run -s belege:eingang [-- --probe]` legt sie wie `belege:hand` im Monat des Rechnungsdatums ab,
+  verschiebt sie nach `Belege-Eingang/abgelegt/JJJJ-MM/` und gleicht danach mit dem neuesten Bank-Export
+  aus `laden-entlastung-2026-11/bank-export/` ab. Unbekanntes und Dateien, die Dropbox noch
+  synchronisiert, bleiben liegen. Kein Zugriff auf Amazon oder Mails. Dienst
+  `net.teppich-paradies.belege-eingang` (mit Erfolgsmeldung), einrichten mit
+  `bash operations/scripts/dienste-einrichten.sh --erfolgsmeldung`; der Dropbox-Ordner muss
+  „Offline verfuegbar“ sein.
+  Zusaetzlich liest er `~/Downloads/Amazon-Rechnungen/`: dorthin laedt die lokale Chrome-Erweiterung
+  `operations/chrome-amazon-rechnungen` (nur amazon.de, nur auf Klick, nichts an Dritte) die
+  Rechnungs-PDFs der angezeigten Bestellungen. Installation und Monatsablauf: `LIESMICH.md` dort.
+
+- **Ohne Belegpflicht** (`ohneBelegpflicht` in `lib/belege-bank.mjs`, seit 12.12.2026): Ausgaben ohne Beleg, fuer die keine
+  Eingangsrechnung zu erwarten ist, zaehlen nicht als „Beleg fehlt“: Sozialversicherung, Steuern, Lohn, Umbuchung auf
+  eigene Konten (Firmenname aus `zahlungen/konfiguration.json`, gekuerzter Name reicht), Bankentgelt und Dauervertraege
+  (Miete, Versicherung, Rate, Abschlag, Verbrauchsstelle, Altersvorsorge). Die Liste fuehrt je Empfaenger „mit Beleg“,
+  „ohne Belegpflicht“ und „Beleg fehlt“, die Ausgabe `ohnePflicht` je Art und `belegFehlt`. Was keine Regel trifft,
+  bleibt fehlend.
 - **Postfach nur lesend:** `lib/imap-lesen.mjs` oeffnet mit `EXAMINE`, holt nur per `BODY.PEEK` und
   bricht ab, wenn der Server nicht `[READ-ONLY]` meldet. Zugang: `nachfassen/postfach.json`.
 - **Ablage:** `$TP_PRIVAT_DIR/belege-archiv/JJJJ/MM/`: Originale (schreibgeschuetzt, sha256 im Manifest,

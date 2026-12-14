@@ -46,6 +46,17 @@
       assign tp_fs_ausblenden = true
     endif
   endif
+  # Zubehoer-Uebersicht (Aufgabe 3026): Die Sammelkategorie erbte Fachfilter
+  # einzelner Produkte (Teppichmasse, Florhoehe, Rollenbreite, Preis je m2 mit
+  # zwei Stufen, Raum, Grundfarbe der Fussmatte). Dort bleiben Art, Farbe, Preis
+  # und Verfuegbarkeit; die Fachfilter stehen in den Unterkategorien. Gesetzte
+  # Werte bleiben zum Abwaehlen sichtbar.
+  if request.page_type == 'collection' and collection.handle == 'zubehoer' and filter.active_values.size == 0
+    case filter.param_name
+      when 'filter.p.m.custom.meterpreis_bereich', 'filter.v.option.größe', 'filter.p.m.custom.zimmer', 'filter.v.m.custom.rollenbreite', 'filter.p.m.custom.gesamtstarke', 'filter.p.m.custom.florhoehe_mm', 'filter.v.t.shopify.door-mat-base-color'
+        assign tp_fs_ausblenden = true
+    endcase
+  endif
   # Paket E (Shop-Qualitaet 2027): Die Suche zeigte bis zu 15 Gruppen, auch
   # Fachfilter einzelner Bereiche (Nutzschicht, Mindestmenge, Grundfarbe der
   # Fussmatte). Dort bleiben nur die Grundfilter: Art, Farbe, Preis je m2,

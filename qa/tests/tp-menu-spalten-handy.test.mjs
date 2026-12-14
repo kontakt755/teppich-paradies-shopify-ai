@@ -17,11 +17,14 @@ test('Handy: hoechstens sechs Kacheln, der Rest als Chips unter "Weitere"', () =
   assert.match(drawer, /tp-nav-chips--weitere/);
 });
 
-test('Handy: Gruppen sind Chip-Zeilen zum Wischen, Sprungmarken entfallen', () => {
+// Seit 2026-12-11 (Rundgang, #3005) brechen die Chip-Gruppen um: nichts im
+// Menue soll nur durch seitliches Wischen erreichbar sein.
+test('Handy: Chip-Gruppen brechen um statt zu wischen, Sprungmarken entfallen', () => {
   assert.match(spalten, /tp-nav-chips tp-nav-chips--wisch/);
   assert.doesNotMatch(spalten, /tp-dn-sprung/);
   assert.doesNotMatch(css, /tp-dn-sprung/);
-  assert.match(css, /\.menu-drawer \.tp-nav-chips--wisch \{[^}]*flex-wrap: nowrap/);
+  assert.match(css, /\.menu-drawer \.tp-nav-chips--wisch \{[^}]*flex-wrap: wrap/);
+  assert.doesNotMatch(css, /\.menu-drawer \.tp-nav-chips--wisch[^{]*\{[^}]*(?:overflow-x: auto|flex-wrap: nowrap)/);
 });
 
 test('Desktop-Megamenue bleibt unberuehrt', () => {

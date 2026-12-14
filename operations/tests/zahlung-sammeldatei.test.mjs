@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auswaehlen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
-import { sammelLauf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr } from '../scripts/zahlung-sammeldatei.mjs';
+import { auswaehlen, konfigPruefen, schonBezahltLesen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
+import { sammelLauf, belegeAbruf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr } from '../scripts/zahlung-sammeldatei.mjs';
 
 // Alle Daten erfunden. IBANs aus Fantasie-Kontonummern mit gerechneter Pruefziffer.
 function erfundeneIban(konto) {
@@ -699,4 +699,152 @@ test('Freigabe: weicht die Auswahl vom Entwurf ab, entsteht keine Datei und nich
   assert.equal(fs.existsSync(path.join(privat, 'zahlungen', 'vorgemerkt.json')), false);
   assert.equal(e.zeilen.filter(z => z.status === 'zahlen').length, 3, 'Zeilen fuer Entwurf und Druckliste');
   assert.equal(JSON.stringify(e).includes('Muster'), false, 'Ausgabe ohne Namen');
+});
+
+test('Lieferant mit Skonto vor der Frist („2% Skonto innerhalb 8 Tagen“), Fracht als Position und Datum TT-MM-JJJJ', () => {
+  // Aufbau wie die Rechnung eines niederlaendischen Lieferanten, Kontodaten erfunden.
+  const text = `Rechnung | 260007406Muster BV\nVST 2% Skonto innerhalb 8 Tagen, 30 Tagen netoZahlungsbedingung\n:\nKundenservice      :     Muster       Datum         :     09-12-2026\nRechnung : 260007406      Fälligkeitsdatum   :  08-01-2027\nWährung EUR:\n 50,10  398,30m2 15  7,95Muster 20-03\n AddTransport Frachtkosten 1 35,00 1,00 35,00Stück\nBite beachten Sie: Das oben genannte Datum entspricht dem Versanddatum. Das voraussichtliche Lieferdatum ist der 14.12.2026\nGesamt  433,30\nMwSt 0,00%  0,00\nTotal inkl Mwst € 433,30\nIBAN: ${LIEFER}`;
+  const V = { skontoTage: 8, skontoProzent: 2, datumZeile: 'Datum', frachtImGesamt: true, bedingungen: '2% Skonto innerhalb 8 Tagen, 30 Tagen neto' };
+  const beleg = { text, nummer: '260007406', brutto: 433.3, waehrung: 'EUR', datum: '2026-12-09T15:32:27.000Z', rechnungsdatum: null };
+  const r = pdfRechnungPruefen(beleg, { iban: LIEFER, vorlage: V });
+  assert.equal(r.status, 'ok', r.grund);
+  // So zahlt der Inhaber: 2 % auf den Gesamtbetrag inkl. Fracht, Frist ab Rechnungsdatum
+  assert.deepEqual(r.skonto, { bis: '2026-12-17', betrag: 8.67, zahlbetrag: 424.63 });
+  // Ohne die Freigabe der Fracht bleibt sie unklar
+  assert.equal(pdfRechnungPruefen(beleg, { iban: LIEFER, vorlage: { ...V, frachtImGesamt: false } }).status, 'unklar');
+  // Ohne lesbares Rechnungsdatum keine Skontofrist
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('09-12-2026', '9.12.26') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nDatum : 10-12-2026` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  // Nur die Faelligkeit lesbar: sie ist kein Rechnungsdatum
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace(/Datum( +):( +)09-12-2026/, 'Datum$1:$2') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  // Andere Stufe als die Vorlage oder eine Einschraenkung: von Hand
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('2% Skonto innerhalb 8', '3% Skonto innerhalb 8') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nSkonto nicht auf Frachtkosten` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('Frachtkosten 1 35,00', 'Frachtkosten (ohne Skonto) 1 35,00') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('Frachtkosten 1 35,00', 'Frachtkosten ohne Abzug 1 35,00') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nzzgl. Fracht` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  // Weiteres, unlesbares Rechnungsdatum oder zweite Beschriftung: nicht raten
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `Rechnungsdatum: 03/11/2026\n${text}` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nDatum : 9.12.26` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `Belegdatum: 03/11/2026\n${text}` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `Belegdatum 03/11/2026\n${text}` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nFrachtkosten sind in voller Höhe zu zahlen.` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nVersandkosten 12,00` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nFrachtkosten sind auch bei Zahlung innerhalb der vereinbarten Zahlungsfrist ohne Abzug zu zahlen.` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  // Ohne Vorlage nie automatisch
+  assert.equal(pdfRechnungPruefen(beleg, { iban: LIEFER }).status, 'unklar');
+});
+
+test('Anders bezahlt (Karte, PayPal, keine Zahlung): nie in Datei oder Unklarliste, ohne IBAN; unbekannte zahlart bricht ab', () => {
+  const auftraggeber = { name: 'Muster GmbH', iban: LIEFER, bic: 'COBADEFFXXX' };
+  const konfig = konfigPruefen({ auftraggeber, lieferanten: { 'karte.example': { name: 'Software', zahlart: 'karte' }, 'abrechnung.example': { zahlart: 'keine' } } });
+  assert.equal(konfig.lieferanten['karte.example'].anders, 'wird per Karte bezahlt');
+  assert.throws(() => konfigPruefen({ auftraggeber, lieferanten: { 'x.example': { name: 'X', zahlart: 'kreditkarte' } } }), /unbekannte zahlart/);
+  const a = auswaehlen({ belege: [{ schluessel: 'karte.example', datei: 'r1.pdf', xml: null, pdf: { text: 'Rechnung 1 Gesamt 9,33' } }, { schluessel: 'abrechnung.example', datei: 'r2.pdf', xml: null, pdf: null }], konfig, buchungen: [], heute: '2026-12-11' });
+  const zeilen = a.zeilen ?? a;
+  assert.deepEqual(zeilen.map(z => z.status), ['anders', 'anders']);
+  assert.equal(zeilen.some(z => z.status === 'unklar' || z.status === 'zahlen'), false);
+});
+
+test('Nicht eingetragene Absender: schon bezahlt oder Lastschrift laut Rechnung kommt nicht in die Unklarliste', () => {
+  assert.equal(schonBezahltLesen('Gesamtbetrag 638,00 Die Rechnung wurde bereits bezahlt'), true);
+  assert.equal(schonBezahltLesen('Rechnung #1 Bezahlt am 15. Nov 2026 Gesamt 33,00'), true);
+  assert.equal(schonBezahltLesen('Zahlungsmethode Bezahlt PayPal-Konto'), true);
+  assert.equal(schonBezahltLesen('Sofern Sie diese Rechnung noch nicht beglichen haben, zahlen Sie per Paycode'), false);
+  assert.equal(schonBezahltLesen('Bereits bezahlt: 50,00 Offener Betrag 20,00'), false);
+  assert.equal(schonBezahltLesen('Amount due $9.33'), false);
+  const konfig = { lieferanten: {} };
+  const fremd = (datei, text) => ({ schluessel: `${datei}.example`, anbieter: datei, datei: `${datei}.pdf`, nummer: datei, brutto: 10, datum: '2026-12-01', pdfText: () => text });
+  const a = auswaehlen({ belege: [], fremde: [fremd('a', 'Die Rechnung wurde bereits bezahlt'), fremd('b', 'Der Betrag wird von Ihrem Konto abgebucht.'), fremd('c', 'Bitte überweisen Sie bis 20.12.2026')], konfig, buchungen: [], heute: '2026-12-11' });
+  const zeilen = a.zeilen ?? a;
+  assert.deepEqual(Object.fromEntries(zeilen.map(z => [z.nummer, z.status])), { a: 'anders', b: 'lastschrift', c: 'unklar' });
+});
+
+test('Belege-Abruf einmal je Lauf-Woche, auch nachgeholt; Fehler setzt keinen Stand', () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'abruf-'));
+  fs.mkdirSync(path.join(privat, 'zahlungen'));
+  const aufrufe = [];
+  const ok = args => { aufrufe.push(args[1]); return { status: 0 }; };
+  // Freitag 9 Uhr: Woche davor, erster Lauf holt nach (kein Stand vorhanden)
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2026-12-18T08:00:00Z'), ausfuehren: ok }).woche, '2026-12-11');
+  // Freitag 10 Uhr war der Mac aus, Montag 8 Uhr: neue Woche, wird nachgeholt
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2026-12-21T07:00:00Z'), ausfuehren: ok }).abruf, 'geholt');
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2026-12-21T08:00:00Z'), ausfuehren: ok }).abruf, 'schon');
+  assert.deepEqual(aufrufe, ['2026-12', '2026-12']);
+  // Erste Monatswoche: auch der Vormonat; ein Fehler setzt keinen Stand
+  aufrufe.length = 0;
+  assert.throws(() => belegeAbruf({ privat, jetzt: new Date('2027-01-01T09:30:00Z'), ausfuehren: args => { aufrufe.push(args[1]); return { status: 1 }; } }), /fehlgeschlagen/);
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2027-01-01T10:30:00Z'), ausfuehren: ok }).abruf, 'geholt');
+  assert.deepEqual(aufrufe, ['2026-12', '2026-12', '2027-01']);
+});
+
+test('entschieden.json: vom Inhaber gepruefte unklare Rechnung kommt in die Datei, nur bei passender Nummer und Betrag', () => {
+  const privat = privatOrdner();
+  const datei = path.join(privat, 'zahlungen', 'entschieden.json');
+  // 700005 ist unklar (Skonto unlesbar), 80,00 EUR. Inhaber: mit Skonto 78,40 bis 13.11.
+  fs.writeFileSync(datei, JSON.stringify({
+    'unlesbar.pdf': { nummer: '700005', brutto: 80, zahlbetrag: 78.4, bis: '2026-11-13', grund: 'Inhaber 10.11.: mit Skonto zahlen' },
+    'einzug.pdf': { nummer: 'x', brutto: 1 },
+  }));
+  const e = sammelLauf({ privat, schreiben: true, jetzt: HEUTE });
+  const liste = listeLesen(privat, e);
+  assert.equal(statusVon(liste, '700005'), 'IN DATEI');
+  assert.match(liste, /IN DATEI;[^\r]*700005;[^\r]*vom Inhaber entschieden/);
+  assert.match(fs.readFileSync(path.join(privat, 'zahlungen', e.datei), 'utf8'), /<InstdAmt Ccy="EUR">78\.40<\/InstdAmt>[\s\S]*?<Ustrd>RE 700005 Kd 4711 abzgl Skonto 1,60 EUR<\/Ustrd>/);
+  // Naechster Lauf: schon in der Datei, nie zweimal
+  const zweiter = sammelLauf({ privat, jetzt: HEUTE });
+  assert.equal(statusVon(listeLesen(privat, zweiter), '700005'), 'schon in Datei');
+
+  const pruefe = (eintrag, jetzt = HEUTE) => {
+    const p = privatOrdner();
+    fs.writeFileSync(path.join(p, 'zahlungen', 'entschieden.json'), JSON.stringify({ 'unlesbar.pdf': eintrag }));
+    return listeLesen(p, sammelLauf({ privat: p, jetzt }));
+  };
+  // Anderer Betrag oder andere Nummer: bleibt unklar, mit Hinweis
+  for (const falsch of [{ nummer: '700005', brutto: 81 }, { nummer: '700009', brutto: 80 }, { nummer: '700005', brutto: 80, zahlbetrag: 90 },
+    { nummer: '700005', brutto: 80, zahlbetrag: 78.4 }, { nummer: '700005', brutto: 80, zahlbetrag: 78.4, bis: '13.11.2026' }, 'ja']) {
+    const l = pruefe(falsch);
+    assert.equal(statusVon(l, '700005'), 'UNKLAR', JSON.stringify(falsch));
+    assert.match(l, /UNKLAR;[^\r]*700005;[^\r]*entschieden\.json nicht angewendet/, JSON.stringify(falsch));
+  }
+  // Ohne zahlbetrag: voller Betrag; Skontofrist vorbei: voller Betrag
+  assert.match(pruefe({ nummer: '700005', brutto: 80 }), /IN DATEI;[^\r]*700005;[^\r]*;80,00;[^\r]*vom Inhaber entschieden/);
+  assert.match(pruefe({ nummer: '700005', brutto: 80, zahlbetrag: 78.4, bis: '2026-11-09' }), /IN DATEI;[^\r]*700005;[^\r]*;80,00;[^\r]*vom Inhaber entschieden/);
+  // Nicht eingetragener Absender (ohne IBAN) und Lastschrift-Lieferant: nie in die Datei
+  const zeilen = auswaehlen({
+    belege: [], fremde: [{ schluessel: 'fremd.example', anbieter: 'Fremd GmbH', datei: 'f.pdf', nummer: '900001', datum: '2026-11-02', brutto: 50 }],
+    entschieden: { 'f.pdf': { nummer: '900001', brutto: 50 } }, konfig: { lieferanten: {} }, buchungen: [], heute: '2026-11-10',
+  }).zeilen;
+  assert.equal(zeilen[0].status, 'unklar');
+  assert.match(zeilen[0].grund, /nicht angewendet: Lieferant ohne IBAN/);
+});
+
+test('entschieden.json ersetzt nur Skonto und fehlende PDF-IBAN: Waehrung, fremde IBAN, Einzug sperren weiter (Codex-Review #3037)', () => {
+  const konfig = { lieferanten: { 'lieferant-a.example': { name: 'Muster & Söhne GmbH', iban: LIEFER } } };
+  const lauf = (beleg, e) => auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...beleg }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-11-10' }).zeilen[0];
+  // XML in USD und XML mit fremder Empfaenger-IBAN: nie in die Datei
+  const usd = rechnungXml({ nummer: '700010', brutto: '80.00', bedingungen: 'Zahlbar nach Vereinbarung, 2 % Skonto möglich' }).replace('<ram:InvoiceCurrencyCode>EUR', '<ram:InvoiceCurrencyCode>USD');
+  assert.equal(lauf({ xml: usd }, { nummer: '700010', brutto: 80 }).status, 'unklar');
+  const fremd = rechnungXml({ nummer: '700011', brutto: '80.00', iban: FREMD, bedingungen: 'Zahlbar nach Vereinbarung, 2 % Skonto möglich' });
+  assert.equal(lauf({ xml: fremd }, { nummer: '700011', brutto: 80 }).status, 'unklar');
+  const eigen = rechnungXml({ nummer: '700012', brutto: '80.00', bedingungen: 'Zahlbar nach Vereinbarung, 2 % Skonto möglich' });
+  assert.equal(lauf({ xml: eigen }, { nummer: '700012', brutto: 80, zahlbetrag: 78.4, bis: '2026-11-13' }).status, 'zahlen');
+  assert.equal(lauf({ xml: eigen }, { nummer: '700012', brutto: 80, zahlbetrag: 70, bis: '2026-11-13' }).status, 'unklar'); // ueber 5 %
+
+  // Abholbeleg ohne IBAN (Skonto in anderem Satzbau, USt-IdNr. sieht aus wie ein Kontoanfang)
+  const beleg = `RECHNUNG NR:264999 DATUM: 9.12.26\nUSt-IdNr: DE811219201\nGesamt 156,37 EUR\nZahlung bis 23.12.26 2,00 % Skonto 3,13 EUR Zahlung 153,24 EUR\n`;
+  const pdf = text => ({ pdf: { text, nummer: '264999', brutto: 156.37, waehrung: 'EUR', datum: '2026-12-09' } });
+  const e = { nummer: '264999', brutto: 156.37, zahlbetrag: 153.24, bis: '2026-12-23' };
+  assert.equal(lauf(pdf(beleg), undefined).status, 'unklar');
+  const ok = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
+  assert.deepEqual([ok.status, ok.zahlbetrag], ['zahlen', 153.24]);
+  assert.match(ok.grund, /vom Inhaber entschieden/);
+  for (const [zusatz, grund] of [[`Bankverbindung ${FREMD.replace(/(.{4})/g, '$1 ')}`, /andere IBAN/], [`Bankverbindung\n${FREMD.replace(/(.{4})/g, '$1\n')}`, /andere IBAN/], [`DE811219201\nBank ${FREMD}`, /andere IBAN/], ['Bitte auf unsere IBAN überweisen', /andere IBAN/],
+    ['Der Betrag wird per Lastschrift eingezogen.', /eingezogen|Einzug/], ['Gutschrift', /Gutschrift/], ['Betrag dankend erhalten', /schon bezahlt|Vorkasse/]]) {
+    const z = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg + zusatz) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
+    assert.equal(z.status, 'unklar', zusatz);
+    assert.match(z.grund, grund, zusatz);
+  }
+  // PDF in anderer Waehrung bleibt gesperrt
+  assert.equal(lauf({ pdf: { ...pdf(beleg).pdf, waehrung: 'CHF' } }, e).status, 'unklar');
 });

@@ -36,6 +36,12 @@
     if tp_zubehoer_praefix == 'zubehoer'
       assign tp_price_sort_blocked = true
     endif
+    # Sammelkategorie Teppiche mischt feste Groessen (Stueckpreis) mit Teppich
+    # nach Mass (Variantenpreis je 0,01 m2, z. B. 0,21 EUR): "Preis aufsteigend"
+    # stellte alle Massteppiche vor jeden Wohnteppich - wie in der Suche (w-501).
+    if collection.handle == 'teppiche'
+      assign tp_price_sort_blocked = true
+    endif
     # Teppich nach Mass waehrend einer zentralen Aktion: die Karte zeigt den
     # Aktionspreis, Shopify sortiert nach dem Variantenpreis. Gesperrt, solange
     # eine laufende Aktion Teppich nach Mass enthaelt. Bewusst ohne Blick auf die
