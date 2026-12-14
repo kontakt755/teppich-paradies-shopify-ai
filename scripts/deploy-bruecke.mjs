@@ -3,7 +3,7 @@
 // kontrolliert in Preview und Live bringen, ohne dass jemand Befehle abtippt oder ein Terminal offen laesst.
 //
 // Aufruf nur durch den Dienst `ki:bruecke` (Auftragsart `deploy`), nie frei; per Hand zum Pruefen:
-//   node scripts/deploy-bruecke.mjs --commit <sha> [--nur pruefen|preview] [--job <id> --dir <ordner>]
+//   node scripts/deploy-bruecke.mjs --commit <sha> [--nur pruefen|preview|live] [--job <id> --dir <ordner>]
 //   (die woertliche Freigabe des Inhabers steht in der Umgebung: TP_DEPLOY_FREIGABE)
 //
 // Was der Dienst NICHT kann: Branches bauen, mergen, Dateien aendern, Preise oder Daten schreiben.
@@ -12,7 +12,7 @@
 // Jedes Gate des Workflows (Guards, QA, Preview-Evidence, Deploy-Fenster, Sperre) gilt unveraendert;
 // ein Abbruch ist ein Ergebnis, kein Anlass zum Umgehen. Nach Live bleibt eine Buchung offen, die der
 // Auftraggeber macht (domains/shopify/live-theme.json tauschen: PR) - der Dienst committet nichts.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,8 @@ export const SHOP = 'https://www.teppich-paradies.net/';
 export const ZEIT_PREVIEW = 50 * 60000;
 export const ZEIT_LIVE = 50 * 60000;
 export const NUR = ['pruefen', 'preview', 'live'];
+/** Laengste denkbare Laufzeit eines Deploy-Auftrags: danach gilt eine Sperre als verwaist, auch wenn die PID inzwischen einem fremden Prozess gehoert (Neustart des Macs). */
+export const MAX_LAUFZEIT_MS = 150 * 60000;
 
 /** Der Deploy-Worktree: der eine Worktree, in dem `main` ausgecheckt ist. Nie der Hauptcheckout (der steht losgeloest). */
 export function deployWorktree(porcelain, hauptcheckout) {
@@ -58,9 +60,23 @@ export function shopTheme(html) {
   try { const t = JSON.parse(m[1]); return { id: String(t.id), name: t.name, role: t.role }; } catch { return null; }
 }
 
-function standard(cmd, args, { cwd, timeout, env } = {}) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } });
-  return { exit: r.status ?? (r.error ? 124 : 1), out: `${r.stdout || ''}${r.stderr || ''}` };
+/** Das gerade laufende Kind (der Workflow-Schritt); der SIGTERM-Handler beendet es, damit die Kette nicht weiterlaeuft. */
+export const aktuell = { kind: null };
+
+/** Asynchron (spawn), nie spawnSync: sonst ist die Event-Loop blockiert und ein SIGTERM wuerde erst nach dem Schritt wirken. */
+export function standard(cmd, args, { cwd, timeout, env } = {}) {
+  return new Promise((resolve) => {
+    let out = '';
+    const sammeln = (d) => { out += d; if (out.length > 8e6) out = out.slice(-4e6); };
+    let k;
+    try { k = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ exit: 1, out: String(e.message) }); return; }
+    aktuell.kind = k;
+    k.stdout.on('data', sammeln); k.stderr.on('data', sammeln);
+    let zeit = false;
+    const t = setTimeout(() => { zeit = true; k.kill('SIGTERM'); setTimeout(() => k.kill('SIGKILL'), 10000).unref(); }, timeout);
+    k.on('error', (e) => { clearTimeout(t); resolve({ exit: 1, out: `${out}${e.message}` }); });
+    k.on('close', (code, signal) => { clearTimeout(t); aktuell.kind = null; resolve({ exit: zeit ? 124 : (code ?? (signal ? 143 : 1)), out }); });
+  });
 }
 
 async function standardHolen(url) {
@@ -72,39 +88,40 @@ async function standardHolen(url) {
  * Die Kette. `lauf(cmd, args, opts)` und `holen(url)` sind einsetzbar (Tests).
  * Gibt { status, schritte[], text, buchung? } zurueck; wirft nie - jeder Fehler wird ein Ergebnis.
  */
-export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standard, holen = standardHolen, log = () => {} }) {
+export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standard, holen = standardHolen, log = () => {}, abbruch = () => false }) {
   const schritte = [];
   const ende = (status, text, extra = {}) => ({ status, schritte, text: `${text}\n\n${schritte.map((s) => `- ${s}`).join('\n')}`.trim(), ...extra });
   const ok = (s) => { schritte.push(s); log(s); };
   try {
     if (!/^[0-9a-f]{7,40}$/.test(commit || '')) return ende('abgelehnt', 'commit fehlt oder ist keine SHA.');
     if (typeof freigabe !== 'string' || freigabe.trim().length < 10) return ende('abgelehnt', 'Ohne woertliche Freigabe des Inhabers (mindestens 10 Zeichen) wird nicht ausgerollt.');
-    const git = (cwd, ...a) => lauf('git', a, { cwd, timeout: 120000 });
+    const git = async (cwd, ...a) => lauf('git', a, { cwd, timeout: 120000 });
+    const stopp = (wo) => abbruch() ? ende('unterbrochen', `Abbruch angefordert (Dienst oder Mac wird beendet) ${wo}. Stand pruefen: deploy:frei, workflow:doctor.`) : null;
 
     // 1. Deploy-Worktree
-    const liste = git(wurzel, 'worktree', 'list', '--porcelain');
-    const haupt = path.resolve(git(wurzel, 'rev-parse', '--path-format=absolute', '--git-common-dir').out.trim(), '..');
+    const liste = await git(wurzel, 'worktree', 'list', '--porcelain');
+    const haupt = path.resolve((await git(wurzel, 'rev-parse', '--path-format=absolute', '--git-common-dir')).out.trim(), '..');
     const wt = deployWorktree(liste.out, haupt);
     ok(`Deploy-Worktree: ${wt}`);
 
     // 2. Stand: erst nur ansehen (fetch aendert den Worktree nicht), Freigabe und Deploy-Fenster pruefen - dann erst vorspulen
     if (nur !== undefined && !NUR.includes(nur)) return ende('abgelehnt', `nur muss ${NUR.join(' | ')} sein.`);
-    const f = git(wt, 'fetch', 'origin', 'main');
+    const f = await git(wt, 'fetch', 'origin', 'main');
     if (f.exit !== 0) return ende('fehler', `git fetch fehlgeschlagen:\n${f.out.trim()}`);
-    const quelle = git(wt, 'rev-parse', 'origin/main').out.trim();
+    const quelle = (await git(wt, 'rev-parse', 'origin/main')).out.trim();
     if (!quelle.startsWith(commit)) return ende('abgelehnt', `origin/main steht auf ${quelle.slice(0, 9)}, freigegeben war ${commit.slice(0, 9)}. Es kam etwas dazu oder die Freigabe ist veraltet - neu pruefen und neu senden. Der Deploy-Worktree blieb unveraendert.`);
-    const frei = lauf('npm', ['run', '-s', 'deploy:frei'], { cwd: wt, timeout: 60000 });
+    const frei = await lauf('npm', ['run', '-s', 'deploy:frei'], { cwd: wt, timeout: 60000 });
     const fortsetzung = nur === 'live' && frei.exit !== 0 && eigenesPreviewFenster(frei.out, quelle);
     if (frei.exit !== 0 && !fortsetzung) return ende('belegt', `Deploy-Fenster belegt - ein anderer Deploy laeuft:\n${frei.out.trim()}`);
     ok(fortsetzung ? 'Freigegebene SHA = origin/main, offenes Preview-Fenster gehoert zu genau diesem Commit (Fortsetzung)' : 'Freigegebene SHA = origin/main, Deploy-Fenster frei');
-    const p = git(wt, 'merge', '--ff-only', quelle); // die geprueften, vollen SHA - nicht erneut origin/main (ein paralleler Fetch kann es verschieben)
+    const p = await git(wt, 'merge', '--ff-only', quelle); // die geprueften, vollen SHA - nicht erneut origin/main (ein paralleler Fetch kann es verschieben)
     if (p.exit !== 0) return ende('fehler', `main laesst sich nicht vorspulen (fremde Aenderung im Deploy-Worktree?):\n${p.out.trim()}`);
-    const kopf = git(wt, 'rev-parse', 'HEAD').out.trim();
+    const kopf = (await git(wt, 'rev-parse', 'HEAD')).out.trim();
     if (kopf !== quelle) return ende('fehler', `HEAD ${kopf.slice(0, 9)} ist nach dem Vorspulen nicht origin/main ${quelle.slice(0, 9)}.`);
     ok(`Deploy-Worktree auf ${kopf.slice(0, 9)} = origin/main`);
 
     // 3. Preflight
-    const doc = lauf('npm', ['run', '-s', 'workflow:doctor'], { cwd: wt, timeout: 600000 });
+    const doc = await lauf('npm', ['run', '-s', 'workflow:doctor'], { cwd: wt, timeout: 600000 });
     const d = doctorOk(doc.out, doc.exit);
     if (!d.ok) return ende('fehler', `workflow:doctor meldet Blocker:\n${doc.out.trim().split('\n').slice(-25).join('\n')}`);
     ok('workflow:doctor: nur die Preview-Evidence offen (entsteht jetzt)');
@@ -119,16 +136,19 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
     ok(`Preview-Theme ${previewId}, Live-Theme ${liveId}`);
     if (nur === 'pruefen') return ende('fertig', 'Pruefung bestanden. Es wurde nichts ausgerollt.', { commit: kopf, previewId, liveId });
 
+    let st;
     // 5. Preview (bei nur=live entfaellt sie: die Preview-Evidence muss dann schon fuer genau diesen Commit da sein, das prueft der Workflow selbst)
     if (nur !== 'live') {
-      const pv = lauf('node', ['workflow/cli.mjs', 'preview', '--theme-id', previewId, '--approve-preview', '--p0', '0', '--p1', '0'], { cwd: wt, timeout: ZEIT_PREVIEW });
+      st = stopp('vor der Preview'); if (st) return st;
+      const pv = await lauf('node', ['workflow/cli.mjs', 'preview', '--theme-id', previewId, '--approve-preview', '--p0', '0', '--p1', '0'], { cwd: wt, timeout: ZEIT_PREVIEW });
       if (pv.exit !== 0 || !/READY FOR PREVIEW:\s*JA/.test(pv.out)) return ende('fehler', `Preview nicht bestanden (Exit ${pv.exit}):\n${pv.out.trim().split('\n').slice(-30).join('\n')}`);
       ok('Preview bestanden');
       if (nur === 'preview') return ende('fertig', `Preview steht (${previewId}). Live wurde nicht ausgefuehrt. Das Deploy-Fenster bleibt offen (hoechstens 60 Minuten, in der Zeit merged niemand nach main). Fortsetzen: senden deploy ${kopf.slice(0, 9)} "<Freigabe>" --nur live`, { commit: kopf, previewId, liveId });
     }
 
     // 6. Live
-    const lv = lauf('node', ['workflow/cli.mjs', 'live', '--theme-id', previewId, '--approve-live', '--approval-text', 'PUBLISH LIVE', '--execute', '--p0', '0', '--p1', '0'], { cwd: wt, timeout: ZEIT_LIVE });
+    st = stopp('vor Live'); if (st) return st;
+    const lv = await lauf('node', ['workflow/cli.mjs', 'live', '--theme-id', previewId, '--approve-live', '--approval-text', 'PUBLISH LIVE', '--execute', '--p0', '0', '--p1', '0'], { cwd: wt, timeout: ZEIT_LIVE });
     if (lv.exit !== 0) {
       // Shopify kann schon veroeffentlicht haben, und erst die Nachpruefung oder der Bericht scheiterte: Stand nachsehen statt "nicht ausgefuehrt" zu behaupten
       let stand = 'Veroeffentlichungsstand unbekannt (Shop nicht lesbar)';
@@ -199,7 +219,8 @@ export function sperreNehmen(datei, job, { pid = process.pid } = {}) {
     if (alt !== null) {
       const halter = Number(alt.split(' ')[0]);
       let lebt = false; try { process.kill(halter, 0); lebt = true; } catch { /* weg */ }
-      if (lebt) return { ok: false, halter };
+      let alter = 0; try { alter = Date.now() - fs.statSync(datei).mtimeMs; } catch { /* egal */ }
+      if (lebt && alter < MAX_LAUFZEIT_MS) return { ok: false, halter };
       fs.rmSync(datei, { force: true }); // verwaist: uebernehmen
     }
     fs.writeFileSync(datei, `${pid} ${job}\n`, { flag: 'wx', mode: 0o600 });
@@ -229,8 +250,15 @@ async function main() {
     if (!n.ok) { antworten(o, { status: 'belegt', text: `Ein anderer Deploy-Auftrag laeuft (Prozess ${n.halter || 'unbekannt'}).` }); return; }
   }
   const ende = () => { try { if (sperre && fs.readFileSync(sperre, 'utf8').startsWith(`${process.pid} `)) fs.rmSync(sperre, { force: true }); } catch { /* egal */ } };
-  process.on('SIGTERM', () => { antworten(o, { status: 'unterbrochen', text: 'Dienst oder Mac wurde beendet, bevor der Deploy fertig war. Stand pruefen (workflow:doctor, deploy:frei); ein offenes Deploy-Fenster loescht sich nach 60 Minuten.' }); ende(); process.exit(143); });
-  const r = await deployKette({ wurzel, commit: o.commit, nur: o.nur, freigabe: process.env.TP_DEPLOY_FREIGABE, log: (z) => console.log(new Date().toISOString().slice(0, 19) + 'Z', z) });
+  let abgebrochen = false;
+  process.on('SIGTERM', () => {
+    abgebrochen = true;
+    try { aktuell.kind?.kill('SIGTERM'); } catch { /* egal */ }
+    antworten(o, { status: 'unterbrochen', text: 'Dienst oder Mac wurde beendet, bevor der Deploy fertig war. Stand pruefen (workflow:doctor, deploy:frei, oeffentlicher Shop); ein offenes Deploy-Fenster loescht sich nach 60 Minuten. Es wird kein weiterer Schritt gestartet.' });
+    ende();
+    process.exit(143);
+  });
+  const r = await deployKette({ wurzel, commit: o.commit, nur: o.nur, freigabe: process.env.TP_DEPLOY_FREIGABE, abbruch: () => abgebrochen, log: (z) => console.log(new Date().toISOString().slice(0, 19) + 'Z', z) });
   antworten(o, r);
   ende();
   console.log(r.text);

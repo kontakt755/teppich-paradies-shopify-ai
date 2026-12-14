@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, shopTheme, sperreNehmen } from '../../scripts/deploy-bruecke.mjs';
+import { aktuell, deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, shopTheme, sperreNehmen, standard } from '../../scripts/deploy-bruecke.mjs';
 import { pruefeAuftrag, auftragAusArgumenten, argumenteLesen, rueckmelden } from '../../scripts/ki-bruecke.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -297,4 +297,40 @@ test('Kette: Fehlerseite (503) mit Shopify.theme gilt nach einem Live-Fehler nie
   const r = await kette(u);
   assert.equal(r.veroeffentlicht, null);
   assert.match(r.text, /unbekannt/);
+});
+
+test('Abbruch waehrend der Preview: kein Live, Ergebnis unterbrochen', async () => {
+  let abbrechen = false;
+  const u = umgebung();
+  const l0 = u.lauf;
+  u.lauf = (cmd, args, o) => { const r = l0(cmd, args, o); if (args.join(' ').includes('cli.mjs preview')) abbrechen = true; return r; }; // SIGTERM kommt waehrend der Preview
+  const r = await kette(u, { abbruch: () => abbrechen });
+  assert.equal(r.status, 'unterbrochen');
+  assert.ok(!u.befehle.some((b) => /cli\.mjs live/.test(b)), 'nach dem Abbruch wird nie Live gestartet');
+});
+
+test('standard(): laeuft asynchron - die Event-Loop bleibt frei und ein Abbruch beendet das Kind sofort', async () => {
+  let tick = 0;
+  const t = setInterval(() => { tick++; }, 20);
+  const lauf = standard(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { timeout: 30000 });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(tick >= 5, `die Event-Loop lief weiter (${tick} Ticks)`);
+  assert.ok(aktuell.kind, 'das laufende Kind ist bekannt');
+  aktuell.kind.kill('SIGTERM');
+  const r = await lauf;
+  clearInterval(t);
+  assert.equal(r.exit, 143);
+});
+
+test('Sperre und Deploy-Zustand: eine PID, die laenger als jeder Deploy dauern darf lebt, gilt trotzdem als verwaist', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-alt-'));
+  const datei = path.join(dir, 'deploy.sperre');
+  fs.writeFileSync(datei, `${process.pid} job-alt\n`); // PID lebt (die eigene), aber die Datei ist 3 Stunden alt
+  const alt = new Date(Date.now() - 3 * 3600000);
+  fs.utimesSync(datei, alt, alt);
+  assert.deepEqual(sperreNehmen(datei, 'job-neu'), { ok: true });
+  const register = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-reg2-'));
+  fs.writeFileSync(path.join(dir, 'job-x.zustand.json'), JSON.stringify({ job: 'job-x', art: 'deploy', pid: process.pid, angenommen: alt.toISOString() }));
+  rueckmelden(dir, register);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'job-x.antwort.json'), 'utf8')).status, 'unterbrochen');
 });

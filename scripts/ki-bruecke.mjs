@@ -184,7 +184,8 @@ export function rueckmelden(dir, register) {
     try { z = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; }
     if (z.art === 'deploy') { // Deploy-Prozess weg ohne Antwort (Dienst beendet, Mac neu gestartet): nie ewig warten lassen
       let lebt = true; try { process.kill(z.pid, 0); } catch { lebt = false; }
-      if (!lebt) {
+      const zuAlt = Date.now() - Date.parse(z.angenommen ?? '') > 150 * 60000; // laenger als jeder Deploy dauern darf: die PID gehoert evtl. einem fremden Prozess (Neustart des Macs)
+      if (!lebt || zuAlt) {
         schreibeAtomar(path.join(dir, `${job}.antwort.json`), { job, art: 'deploy', status: 'unterbrochen', exit: 1, text: 'Der Deploy-Prozess ist ohne Ergebnis beendet (Dienst oder Mac neu gestartet). Stand pruefen: npm run -s deploy:frei und npm run workflow:doctor im Deploy-Worktree; ein offenes Deploy-Fenster loescht sich nach 60 Minuten. Danach neu senden.' });
         log(`${job}: Deploy unterbrochen (Prozess ${z.pid} weg)`);
       }
