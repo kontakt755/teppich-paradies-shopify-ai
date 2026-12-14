@@ -13,7 +13,7 @@ templates['accordion-custom-component'] = '{{ children }}';
 
 function renderer(language = 'de') {
   const engine = new Liquid({ templates });
-  for (const tag of ['doc', 'stylesheet', 'schema', 'form']) engine.registerTag(tag, {
+  for (const tag of ['doc', 'stylesheet', 'javascript', 'schema', 'form']) engine.registerTag(tag, {
     parse(token, tokens) { while (tokens.length && tokens.shift().name !== `end${tag}`) {} },
     render() { return ''; },
   });

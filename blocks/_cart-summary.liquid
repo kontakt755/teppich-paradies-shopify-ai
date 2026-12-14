@@ -117,8 +117,12 @@
     Handy: Die Leiste muss ueber dem ganzen Warenkorb stehen koennen, nicht nur
     in ihrem eigenen Block. Sticky haelt sich aber nur innerhalb des Elternteils,
     deshalb treten die Huellen zurueck und .cart-page wird zum Elternteil.
-    Kein position: fixed - .cart-summary__inner ist ein Container, und so bleibt
-    der Fuss der Seite frei, ohne dass Hoehe reserviert werden muss.
+    Die Leiste selbst steht fest am unteren Rand, bis zum Seitenende - auch ueber
+    den Empfehlungen und dem Seitenfuss (Issue 2996, wie die Kaufleiste der
+    Produktseite, Inhaber 2026-12-14). Mit sticky verliess sie den Bildschirm,
+    sobald der Warenkorb-Abschnitt zu Ende war. Den Platz am Seitenende haelt
+    body frei; die Hoehe misst das Skript unten (--tp-cart-kasse-hoehe), ohne
+    Skript gilt der Schaetzwert.
   */
   @media screen and (max-width: 749px) {
     .cart-page:not(.cart-page--empty) {
@@ -139,13 +143,19 @@
       padding-block: var(--padding-md) var(--padding-4xl);
     }
 
-    .tp-cart-kasse {
+    .cart-page__summary .tp-cart-kasse {
+      position: fixed;
+      inset-inline: 0;
       bottom: 0;
+      z-index: calc(var(--layer-sticky) - 1);
       width: auto;
-      margin-block-start: var(--padding-xl);
-      margin-inline: calc(var(--page-margin) * -1);
+      margin: 0;
       padding: var(--padding-md) var(--page-margin) max(var(--padding-md), env(safe-area-inset-bottom));
       border-block-start: 1px solid var(--color-border);
+    }
+
+    body:has(.cart-page__summary .tp-cart-kasse) {
+      padding-block-end: var(--tp-cart-kasse-hoehe, 7rem);
     }
   }
 
@@ -232,6 +242,35 @@
     }
   }
 {% endstylesheet %}
+
+{% javascript %}
+  /*
+    Warenkorbseite am Handy: Die Kasse-Leiste steht fest am unteren Rand
+    (Stylesheet oben). Damit sie die letzten Zeilen des Seitenfusses nicht
+    verdeckt, bekommt body unten so viel Platz, wie die Leiste hoch ist.
+  */
+  (function () {
+    if (!document.querySelector('.cart-page')) return;
+    var geplant = false;
+    function messen() {
+      geplant = false;
+      var leiste = document.querySelector('.cart-page__summary .tp-cart-kasse');
+      var fest = leiste && getComputedStyle(leiste).position === 'fixed';
+      var wurzel = document.documentElement;
+      if (fest) wurzel.style.setProperty('--tp-cart-kasse-hoehe', leiste.offsetHeight + 'px');
+      else wurzel.style.removeProperty('--tp-cart-kasse-hoehe');
+    }
+    function planen() {
+      if (geplant) return;
+      geplant = true;
+      requestAnimationFrame(messen);
+    }
+    messen();
+    window.addEventListener('resize', planen);
+    var haupt = document.querySelector('main') || document.body;
+    new MutationObserver(planen).observe(haupt, { childList: true, subtree: true });
+  })();
+{% endjavascript %}
 
 {% schema %}
 {

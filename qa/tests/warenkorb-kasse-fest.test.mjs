@@ -109,7 +109,11 @@ test('Warenkorbseite: Kasse haftet, untereinanderstehende Schnellkauf-Knoepfe ni
   const kasse = quelle.slice(quelle.indexOf('<div class="tp-cart-kasse">'), quelle.indexOf('<div class="tp-cart-schnellkauf">'));
   assert.ok(kasse.includes("teil: 'kasse'"));
   assert.ok(!kasse.includes("teil: 'schnellkauf'"));
-  assert.match(quelle, /\.tp-cart-kasse \{\s*position: sticky;/);
+  assert.match(quelle, /\.tp-cart-kasse \{\s*position: sticky;/);  // Handy: fest am unteren Rand bis zum Seitenende, body haelt den Platz frei (Issue 2996)
+  const handy = quelle.slice(quelle.indexOf('@media screen and (max-width: 749px) {\n    .cart-page:not(.cart-page--empty)'));
+  assert.match(handy, /\.cart-page__summary \.tp-cart-kasse \{\s*position: fixed;\s*inset-inline: 0;\s*bottom: 0;/);
+  assert.match(handy, /body:has\(\.cart-page__summary \.tp-cart-kasse\) \{\s*padding-block-end: var\(--tp-cart-kasse-hoehe, 7rem\);/);
+  assert.match(quelle, /setProperty\('--tp-cart-kasse-hoehe', leiste\.offsetHeight \+ 'px'\)/);
 });
 
 test('Leerer Warenkorb schaltet das Festhalten nicht ab', () => {
