@@ -113,7 +113,6 @@ test('claudeAufruf: Fragen nur lesend, ohne MCP-Server; Umsetzen mit Sandbox, ni
   const f = claudeAufruf({});
   assert.equal(f[f.indexOf('--permission-mode') + 1], 'plan');
   assert.ok(f.includes('--strict-mcp-config'), 'keine Shopify-/Postfach-Werkzeuge fuer die andere KI');
-  assert.ok(!f.includes('--settings'));
   const u = claudeAufruf({ schreiben: true, modell: 'sonnet', aufwand: 'low', id: 's9' });
   assert.equal(u[u.indexOf('--permission-mode') + 1], 'acceptEdits');
   const einst = JSON.parse(u[u.indexOf('--settings') + 1]);
@@ -121,7 +120,8 @@ test('claudeAufruf: Fragen nur lesend, ohne MCP-Server; Umsetzen mit Sandbox, ni
   assert.deepEqual(einst.permissions.deny, ['WebFetch', 'WebSearch']);
   assert.equal(u[u.indexOf('--setting-sources') + 1], 'user', 'Projekteinstellungen der Kopie (Hooks, pauschale Freigaben) werden nicht geladen');
   assert.ok(u.includes('--disallowedTools') && u.includes('WebFetch'));
-  assert.ok(!f.includes('--setting-sources'), 'Fragen im eigenen Repository behalten die Projekteinstellungen');
+  assert.equal(f[f.indexOf('--setting-sources') + 1], 'user', 'auch Fragen und Reviews laden keine Projekteinstellungen der Kopie');
+  assert.ok(JSON.parse(f[f.indexOf('--settings') + 1]).sandbox.enabled, 'auch Fragen laufen in der Sandbox (Plan-Modus sperrt Bash nicht)');
   const h = JSON.parse(claudeAufruf({ schreiben: true, haupt: '/haupt' }).at(claudeAufruf({ schreiben: true, haupt: '/haupt' }).indexOf('--settings') + 1));
   assert.deepEqual(h.hooks.PreToolUse[0].hooks.map((x) => x.command), ['git-gh-guard.mjs', 'theme-delete-guard.mjs', 'shopify-cli-guard.mjs', 'deploy-command-guard.mjs'].map((n) => `node "/haupt/.claude/hooks/${n}"`), 'Schutz-Hooks aus dem Hauptcheckout');
   assert.equal(CLAUDE_SANDBOX.sandbox.enabled, true);
@@ -222,7 +222,7 @@ test('e2e Frage an Claude: Plan-Modus, sonnet, keine MCP, keine Zugangsdaten, Er
   assert.equal(a.args[a.args.indexOf('--permission-mode') + 1], 'plan');
   assert.equal(a.args[a.args.indexOf('--model') + 1], 'sonnet');
   assert.ok(a.args.includes('--strict-mcp-config'));
-  assert.equal(a.loop, null, 'Fragen laufen nicht als Schreiblauf');
+  assert.equal(a.loop, '1', 'auch Fragen laufen als unbeaufsichtigter Lauf: kein commit, push, PR, Merge');
   assert.equal(a.geheim, null, 'weder Shopify-Token noch API-Key kommen bei Claude an');
   assert.equal(a.tiefe, '1');
   assert.match(a.auftrag, /^a\d{14}-[0-9a-f]{4}$/);
@@ -347,8 +347,7 @@ test('e2e: --auftrag ohne Start-Token umgeht keine Startpruefung; Review-Themen 
   assert.equal(fremd.code, 1);
   assert.match(fremd.err, /interne Option/);
   lauf(['abbrechen', id]);
-  assert.match(claudeAufruf({ ohneProjekt: true }).join(' '), /--setting-sources user/);
-  assert.ok(!claudeAufruf({}).includes('--setting-sources'));
+  assert.match(claudeAufruf({}).join(' '), /--setting-sources user/);
 });
 
 test('Wiederholungsschutz: nach Zeitlimit, Abbruch und Neustart darf derselbe Auftrag nochmal; Reviews sind ausgenommen', () => {
@@ -362,4 +361,12 @@ test('Wiederholungsschutz: nach Zeitlimit, Abbruch und Neustart darf derselbe Au
   const r = anlegen(o, basis({ art: 'review', thema: 'pr-1', text: 'review' }), { grenze: { ...g, tag: 99, parallel: 99 } });
   aendern(o, r.id, { status: 'fertig' });
   assert.doesNotThrow(() => anlegen(o, basis({ art: 'review', thema: 'pr-1', text: 'review' }), { grenze: { ...g, tag: 99, parallel: 99 } }), 'zweite Review-Runde nach neuem Commit');
+});
+
+test('doppelte Bearbeitung gilt je Ziel-KI: umsetzen x1 durch Codex und durch Claude laufen getrennt', () => {
+  const o = ordner();
+  const a = anlegen(o, basis({ an: 'claude', thema: 'x1', text: '1' }));
+  aendern(o, a.id, { status: 'laeuft', pid: process.pid });
+  assert.doesNotThrow(() => anlegen(o, basis({ an: 'codex', thema: 'x1', text: '2' })));
+  assert.throws(() => anlegen(o, basis({ an: 'claude', thema: 'x1', text: '3' }), { grenze: { parallel: 9, tag: 99, wiederholungMinuten: 10 } }), /Doppelte Bearbeitung/);
 });

@@ -95,11 +95,9 @@ npm run -s ki:frag -- ergebnis $ID            # Ergebnis eines beendeten Auftrag
 npm run -s ki:frag -- abbrechen $ID           # laufenden Auftrag beenden
 ```
 
-**Wie Claude arbeitet:** Fragen im Plan-Modus (nur lesend). Umsetzen in `.claude/worktrees/claude-<thema>` auf
-`claude/<thema>-<datum>` von `origin/main` (`npm ci` schon gelaufen): `acceptEdits` (native Edit/Write nur in der Kopie), Bash in der Claude-Sandbox
-(schreibt nur in dieser Kopie, kein Netz), kein WebFetch/WebSearch, `TP_AGENT_LOOP_ACTIVE=1` (der Hook `git-gh-guard`
-verbietet dann commit, push, PR und Merge), keine MCP-Server (kein Shopify, Postfach, Browser). Geladen werden
-nur die Benutzereinstellungen (`--setting-sources user`); die Schutz-Hooks fuer Bash (git/gh, Theme-Loeschen,
+**Wie Claude arbeitet:** Jeder Lauf (Frage, Review, Umsetzung) startet mit nur den Benutzereinstellungen, in der Bash-Sandbox, ohne WebFetch/WebSearch und ohne MCP, mit `TP_AGENT_LOOP_ACTIVE=1` und den Schutz-Hooks aus dem Hauptcheckout (der Plan-Modus allein sperrt Bash nicht). Fragen laufen im Plan-Modus (nur lesend). Umsetzen in `.claude/worktrees/claude-<thema>` auf
+`claude/<thema>-<datum>` von `origin/main` (`npm ci` schon gelaufen): `acceptEdits` (native Edit/Write nur in der Kopie), Bash schreibt nur in dieser Kopie, kein Netz;
+der Hook `git-gh-guard` verbietet commit, push, PR und Merge. Die Schutz-Hooks fuer Bash (git/gh, Theme-Loeschen,
 Shopify-CLI, Deploy) kommen per `--settings` aus dem Hauptcheckout, nie aus der Kopie. AGENTS.md liest Claude auf
 Anweisung im Auftragskopf selbst. Claude endet mit Geaendert / Getestet / Offen / PR-Titel / PR-Text; die Antwort und
 ein Hinweis auf Kopie und Branch stehen im Ergebnis. Der Hauptcheckout bleibt unberuehrt. Reviews durch Claude laden ebenfalls nie die Hooks des geprueften PR-Codes. Die Sitzungs-ID kennt das Skript erst am Ende eines Laufs: nach Zeitlimit oder Abbruch beginnt die naechste `umsetzen`-Runde eine neue Claude-Sitzung in derselben Kopie (der Stand liegt in den Dateien), `weiter claude` ebenso.

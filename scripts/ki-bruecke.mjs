@@ -28,7 +28,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { auftragsOrdner, ergebnisPfad, gueltigeId, lesen, STATUS_AKTIV, verwaisteMarkieren } from './ki-auftraege.mjs';
+import { auftragsOrdner, ergebnisPfad, gueltigeId, lesen, liste, STATUS_AKTIV, verwaisteMarkieren } from './ki-auftraege.mjs';
 
 export const MAX_BYTES = 24000;
 export const MAX_TEXT = 20000;
@@ -124,7 +124,7 @@ export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdne
       continue;
     }
     fs.renameSync(pfad, angenommen);
-    const r = spawnSync(node, [skript, ...argvFuer(a)], { cwd: wurzel, input: a.text ?? '', encoding: 'utf8', timeout: 120000, env: { ...process.env, TP_KI_TIEFE: String(a.tiefe ?? 0) } });
+    const r = spawnSync(node, [skript, ...argvFuer(a)], { cwd: wurzel, input: a.text ?? '', encoding: 'utf8', timeout: 120000, env: { ...process.env, TP_KI_TIEFE: String(a.tiefe ?? 0), TP_KI_JOB: job } });
     const out = (r.stdout || '').trim();
     const id = out.split('\n').filter((z) => gueltigeId(z.trim())).at(-1)?.trim();
     if (a.art === 'abbrechen' || a.art === 'status') {
@@ -137,16 +137,19 @@ export function durchlauf(dir, { wurzel = repoWurzel(), register = registerOrdne
       log(`${job}: nicht gestartet (Exit ${r.status}): ${(r.stderr || '').trim().split('\n')[0]}`);
     }
   }
-  verwaisteAnnahmen(dir);
+  verwaisteAnnahmen(dir, register);
   rueckmelden(dir, register);
 }
 
 /** Dienst starb zwischen Annahme und Start: ohne Zuordnung antworten statt ewig zu warten (neue Job-ID senden). */
-export function verwaisteAnnahmen(dir, jetzt = Date.now()) {
+export function verwaisteAnnahmen(dir, register, jetzt = Date.now()) {
   for (const f of fs.readdirSync(dir).filter((n) => /\.angenommen\.json$/.test(n))) {
     const job = f.replace(/\.angenommen\.json$/, '');
     if (fs.existsSync(path.join(dir, `${job}.zustand.json`)) || fs.existsSync(path.join(dir, `${job}.antwort.json`))) continue;
     if (jetzt - fs.lstatSync(path.join(dir, f)).mtimeMs < 150000) continue; // Startzeitlimit 120 s
+    // Der Auftrag im Register traegt die Job-ID (TP_KI_JOB): lief er schon an, wird die Zuordnung wiederhergestellt
+    const x = liste(register).find((e) => e.job === job);
+    if (x) { schreibeAtomar(path.join(dir, `${job}.zustand.json`), { job, auftrag: x.id, art: x.art, angenommen: new Date().toISOString(), wiederhergestellt: true }); log(`${job}: Zuordnung zu ${x.id} wiederhergestellt`); continue; }
     schreibeAtomar(path.join(dir, `${job}.antwort.json`), { job, status: 'unterbrochen', exit: 1, text: 'Der Dienst wurde beendet, bevor der Auftrag gestartet war. Bitte mit neuer Job-ID erneut senden.' });
     log(`${job}: unterbrochen (angenommen, aber nie gestartet)`);
   }

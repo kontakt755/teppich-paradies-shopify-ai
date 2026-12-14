@@ -243,14 +243,12 @@ export function claudeEinstellungen(haupt) {
  * Keine MCP-Server (Shopify, Postfach, Browser ...): --strict-mcp-config ohne Konfiguration.
  * Die Frage kommt ueber stdin; --resume steht zuletzt.
  */
-export function claudeAufruf({ id, modell, aufwand, schreiben = false, ohneProjekt = false, haupt = null }) {
+export function claudeAufruf({ id, modell, aufwand, schreiben = false, haupt = null }) {
   const a = ['-p', '--output-format', 'json', '--permission-mode', schreiben ? 'acceptEdits' : 'plan', '--strict-mcp-config'];
-  // Umsetzen und Review in einer Kopie, die Claude selbst oder ein PR veraendern kann: weder deren Hooks (laufen ausserhalb der
-  // Sandbox) noch deren pauschale Edit-/Write-/Web-Freigaben laden. Nur Benutzereinstellungen; die Schutz-Hooks kommen
-  // ueber --settings aus dem Hauptcheckout (Codex-Review PR 3085).
-  if (schreiben || ohneProjekt) a.push('--setting-sources', 'user');
-  if (schreiben) a.push('--settings', JSON.stringify(claudeEinstellungen(haupt)));
-  if (schreiben || ohneProjekt) a.push('--disallowedTools', 'WebFetch', 'WebSearch');
+  // Jeder Lauf: weder die Hooks noch die pauschalen Freigaben der Arbeitskopie laden (sie koennen von Claude selbst oder von einem
+  // PR stammen und liefen ausserhalb der Sandbox), und die Benutzer-Freigaben (z. B. gh pr merge) bremst die Sandbox mit den
+  // Schutz-Hooks aus dem Hauptcheckout aus - auch im Plan-Modus, der Bash nicht sperrt (Codex- und Claude-Review PR 3085).
+  a.push('--setting-sources', 'user', '--settings', JSON.stringify(claudeEinstellungen(haupt)), '--disallowedTools', 'WebFetch', 'WebSearch');
   if (modell) a.push('--model', modell);
   if (aufwand) a.push('--effort', aufwand);
   if (id) a.push('--resume', id);
@@ -385,6 +383,11 @@ function stdinText(wartezeit = 2000) {
   });
 }
 
+/** Hauptcheckout des Repositories (Eltern des gemeinsamen .git): dort liegen die vertrauenswuerdigen Hooks. */
+function hauptcheckout() {
+  return path.dirname(gitCommonDir());
+}
+
 function gitCommonDir() {
   return execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
 }
@@ -439,7 +442,7 @@ async function auftragAusfuehren(a, { datei, faeden, tiefe, aord }) {
     const hash = textHash(`${art}|${an}|${thema}|${a.frage}|${a.zusatz}`);
     try {
       auftrag = anlegen(aord, {
-        art, an, thema, hash, tiefe, token, von: a.von || vonErkennen(), hintergrund: !!a.hintergrund, fortsetzung: !!a.weiter,
+        art, an, thema, hash, tiefe, token, job: process.env.TP_KI_JOB || null, von: a.von || vonErkennen(), hintergrund: !!a.hintergrund, fortsetzung: !!a.weiter,
         frage: (a.frage || '').slice(0, 300), modell: a.modell ?? null,
       });
     } catch (e) {
@@ -614,8 +617,8 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
 
   const env = kindUmgebung(process.env, ki, tiefe);
   if (auftrag) env.TP_KI_AUFTRAG = auftrag;
-  // Unbeaufsichtigter Lauf fuer den Hook git-gh-guard: kein commit, push, PR, Merge (nur Claude schreibt so)
-  if (ki === 'claude' && schreiben) env.TP_AGENT_LOOP_ACTIVE = '1';
+  // Unbeaufsichtigter Lauf fuer den Hook git-gh-guard: kein commit, push, PR, Merge (jeder Claude-Lauf, auch Fragen und Reviews)
+  if (ki === 'claude') env.TP_AGENT_LOOP_ACTIVE = '1';
   if (ki === 'claude') modell = claudeModell(art, modell);
   if (ki === 'gemini' && !modell) {
     modell = geminiModellLesen(bin, env);
@@ -624,7 +627,7 @@ async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = 
   }
   const args = ki === 'codex'
     ? codexAufruf({ id, modell, aufwand, cd, schreiben })
-    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell, aufwand, schreiben, ohneProjekt: art === 'review', haupt });
+    : ki === 'gemini' ? geminiAufruf({ id, modell, aufwand, frage }) : claudeAufruf({ id, modell, aufwand, schreiben, haupt: haupt || (ki === 'claude' ? hauptcheckout() : null) });
   const { code, out, err, zeit } = await lauf(bin, args, { env, cwd: cd, eingabe: ki === 'gemini' ? '' : frage, timeout: schreiben ? TIMEOUT_UMSETZEN_MS : TIMEOUT_MS });
   const antwort = ki === 'codex' ? codexAntwort(out) : ki === 'gemini' ? geminiAntwort(out) : claudeAntwort(out);
   auftragErgebnis.id = antwort.id || id;

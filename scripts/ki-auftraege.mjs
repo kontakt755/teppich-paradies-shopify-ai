@@ -140,7 +140,7 @@ export function startPruefen(ordner, { art, an, thema = null, hash, tiefe = 0, h
   }
   const alle = liste(ordner);
   const aktiv = alle.filter((a) => STATUS_AKTIV.includes(a.status) && (a.pid ? lebt(a.pid) : jetzt - Date.parse(a.angelegt) <= 60000));
-  const doppelt = thema && aktiv.find((a) => a.art === art && a.thema === thema);
+  const doppelt = thema && aktiv.find((a) => a.art === art && a.an === an && a.thema === thema);
   if (doppelt) throw fehler(`Doppelte Bearbeitung: "${art} ${thema}" laeuft schon (Auftrag ${doppelt.id}, ${doppelt.an}). Abwarten: npm run -s ki:frag -- warten ${doppelt.id}${art === 'frage' ? ' (parallele Fragen an dieselbe KI mit --faden <name> trennen)' : ''}`);
   if (aktiv.length >= grenze.parallel) throw fehler(`Zu viele gleichzeitige KI-Auftraege (${aktiv.length} von ${grenze.parallel}): ${aktiv.map((a) => a.id).join(', ')}. Erst abwarten (status).`);
   const seit24 = alle.filter((a) => a.an === an && jetzt - Date.parse(a.angelegt) < 24 * 3600 * 1000 && a.status !== 'unterbrochen');

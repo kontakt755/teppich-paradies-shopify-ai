@@ -133,12 +133,19 @@ test('verwaisteAnnahmen: Dienst starb nach der Annahme - der Aufrufer bekommt ei
   const t = tmp();
   const dir = path.join(t, 'q'); warteschlangeSichern(dir);
   fs.writeFileSync(path.join(dir, 'job-x.angenommen.json'), '{}');
-  verwaisteAnnahmen(dir);
+  const reg = path.join(t, 'reg'); fs.mkdirSync(reg);
+  verwaisteAnnahmen(dir, reg);
   assert.ok(!fs.existsSync(path.join(dir, 'job-x.antwort.json')), 'frisch angenommen: noch nicht verwaist');
-  verwaisteAnnahmen(dir, Date.now() + 200000);
+  verwaisteAnnahmen(dir, reg, Date.now() + 200000);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'job-x.antwort.json'), 'utf8')).status, 'unterbrochen');
   fs.writeFileSync(path.join(dir, 'job-y.angenommen.json'), '{}');
   fs.writeFileSync(path.join(dir, 'job-y.zustand.json'), '{}');
-  verwaisteAnnahmen(dir, Date.now() + 200000);
+  verwaisteAnnahmen(dir, reg, Date.now() + 200000);
   assert.ok(!fs.existsSync(path.join(dir, 'job-y.antwort.json')), 'mit Zuordnung ist nichts verwaist');
+  // Dienst starb nach dem Start, vor dem Schreiben der Zuordnung: das Register kennt die Job-ID
+  fs.writeFileSync(path.join(dir, 'job-z.angenommen.json'), '{}');
+  schreiben(reg, { id: ID, job: 'job-z', status: 'laeuft', art: 'umsetzen', an: 'claude', von: 'codex', angelegt: new Date().toISOString() });
+  verwaisteAnnahmen(dir, reg, Date.now() + 200000);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'job-z.zustand.json'), 'utf8')).auftrag, ID);
+  assert.ok(!fs.existsSync(path.join(dir, 'job-z.antwort.json')), 'Auftrag laeuft, die Antwort kommt mit dem Ende');
 });
