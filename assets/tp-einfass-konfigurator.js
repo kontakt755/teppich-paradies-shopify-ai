@@ -170,13 +170,37 @@
           uhr = null;
           if (speicher[schluessel] || zahl >= opt.max) return;
           zahl += 1;
-          speicher[schluessel] = opt.frage(anfrage);
+          fragen(schluessel, anfrage);
         }, opt.pauseMs);
+      },
+      // Beim Kauf: Wartezeit beenden und genau eine Anfrage je Mass - die laufende
+      // oder fertige Vorab-Anfrage, sonst jetzt eine neue (zaehlt nicht zur Grenze).
+      sofort: function (schluessel, anfrage) {
+        if (uhr !== null) { opt.clearTimeout(uhr); uhr = null; }
+        return speicher[schluessel] || fragen(schluessel, anfrage);
       },
       holen: function (schluessel) { return speicher[schluessel] || null; }
     };
+    // Eine leere Antwort (Dienst zu langsam, Fehler) bleibt nicht liegen: der Kauf fragt dann neu.
+    function fragen(schluessel, anfrage) {
+      var v = opt.frage(anfrage);
+      speicher[schluessel] = v;
+      v.then(function (r) { if (!r && speicher[schluessel] === v) delete speicher[schluessel]; });
+      return v;
+    }
   }
   if (typeof window !== 'undefined') window.TPEinfassVorab = vorabPlaner;
+  // Antwort oder null nach `ms`: Der Kauf wartet ab dem Tipp hoechstens so lange auf
+  // den Dienst, auch wenn die Vorab-Anfrage gerade erst laeuft.
+  function mitFrist(versprechen, ms, uhrSetzen) {
+    return new Promise(function (fertig) {
+      var offen = true;
+      var ende = function (r) { if (offen) { offen = false; fertig(r); } };
+      uhrSetzen(function () { ende(null); }, ms);
+      versprechen.then(ende, function () { ende(null); });
+    });
+  }
+  if (typeof window !== 'undefined') window.TPEinfassFrist = mitFrist;
   // Grund unter dem Knopf; die leere Live-Region steht schon vorher im DOM, damit sie vorgelesen wird.
   function grundFeld(knopf) {
     if (!knopf.parentNode) return null;
@@ -1270,10 +1294,10 @@
     }
 
     function rechnen() {
-      // Laufende Wartezeit der Vorab-Anlage endet; nur eine gueltige Rechnung startet sie neu.
-      if (vorab) vorab.melden('', null);
       target = aktuelleVariante();
       musterFarbeAktualisieren(d.produkt_id, target);
+      // Laufende Wartezeit der Vorab-Anlage endet; nur eine gueltige Rechnung startet sie neu.
+      if (vorab) vorab.melden('', null);
       // Stehen andere Werte in den Feldern (Adresse, Zurueck-Navigation), ist es kein vorbelegtes Mass mehr.
       if (vorbelegt && (inBreite.value !== String(vorMass.w) || inLaenge.value !== String(vorMass.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
@@ -1673,9 +1697,9 @@
       if (zeilen.length > 2 || (zeilen.length === 2 && !(d.kettel && zeilen[1].id === d.kettel.id))) return nichts;
       var soll = stand.endCent;
       var anfrage = festpreisAnfrageDaten();
-      var schon = vorab.holen(festpreisSchluessel());
-      // Vorab-Antwort nehmen; war sie leer (Dienst zu langsam, Fehler), jetzt noch einmal fragen.
-      var antwort = schon ? schon.then(function (r) { return r || festpreisFragen(anfrage); }) : festpreisFragen(anfrage);
+      // Eine Anfrage je Mass (laufende oder fertige Vorab-Anfrage, sonst neu) und
+      // ab dem Tipp hoechstens 4 s Wartezeit bis zum Rueckfall.
+      var antwort = mitFrist(vorab.sofort(festpreisSchluessel(), anfrage), 4000, function (f, ms) { return setTimeout(f, ms); });
       return antwort.then(function (r) {
         if (!r || r.preisCent !== soll) return null;
         var props = {};

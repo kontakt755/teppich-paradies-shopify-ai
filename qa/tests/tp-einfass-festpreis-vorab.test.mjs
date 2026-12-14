@@ -87,14 +87,58 @@ test('Rechner: Vorab-Anlage nur nach eigener Eingabe, nicht vorbelegt, nur wenn 
   assert.match(quelle, /addEventListener\('input', function \(\) \{ massEingegeben = true; \}\);/);
   // Jede Rechnung beendet zuerst die Wartezeit; nur die gueltige startet sie neu.
   const rechnen = quelle.slice(quelle.indexOf('    function rechnen() {'), quelle.indexOf('    function festpreisMoeglich() {'));
-  assert.match(rechnen, /function rechnen\(\) \{\s*\/\/[^\n]*\n\s*if \(vorab\) vorab\.melden\('', null\);/);
+  assert.match(rechnen, /musterFarbeAktualisieren\(d\.produkt_id, target\);\s*\/\/[^\n]*\n\s*if \(vorab\) vorab\.melden\('', null\);/);
   assert.match(rechnen, /festpreisVorab\(\);\n    \}\n/);
 });
 
-test('Beim Kauf: Vorab-Antwort wird genutzt, leere Antwort neu gefragt, Preis weiter auf den Cent geprueft', () => {
+test('Kauf vor Ablauf der Pause: Wartezeit endet, genau eine Anfrage (keine zweite durch die Uhr)', async () => {
+  const t = aufbau();
+  t.planer.melden('v|87|163', a1);
+  const v = t.planer.sofort('v|87|163', a1);
+  assert.equal(t.uhren.size, 0, 'Vorab-Uhr ist abgebrochen');
+  t.ablaufen();
+  assert.equal(t.gefragt.length, 1);
+  assert.equal((await v).fuer, a1);
+});
+
+test('Kauf waehrend die Vorab-Anfrage laeuft: dieselbe Anfrage wird geteilt', () => {
+  const t = aufbau();
+  t.planer.melden('v|87|163', a1); t.ablaufen();
+  const laufend = t.planer.holen('v|87|163');
+  assert.equal(t.planer.sofort('v|87|163', a1), laufend);
+  assert.equal(t.gefragt.length, 1);
+});
+
+test('Leere Vorab-Antwort bleibt nicht liegen: der Kauf fragt neu', async () => {
+  const gefragt = [];
+  const planer = globalThis.TPEinfassVorab({
+    max: 3, pauseMs: 2000, setTimeout: (f) => { f(); return 1; }, clearTimeout() {},
+    frage: (a) => { gefragt.push(a); return Promise.resolve(gefragt.length === 1 ? null : { ok: true, variante: 2 }); },
+  });
+  planer.melden('v|87|163', a1);
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(planer.holen('v|87|163'), null);
+  assert.equal((await planer.sofort('v|87|163', a1)).variante, 2);
+  assert.equal(gefragt.length, 2);
+});
+
+test('Frist ab dem Tipp: haengt der Dienst, kommt nach 4 s null (Rueckfall), nicht erst nach 8 s', async () => {
+  const uhren = [];
+  const haengt = new Promise(() => {});
+  const v = globalThis.TPEinfassFrist(haengt, 4000, (f, ms) => { uhren.push({ f, ms }); });
+  assert.equal(uhren.length, 1);
+  assert.equal(uhren[0].ms, 4000);
+  uhren[0].f();
+  assert.equal(await v, null);
+  // Antwortet der Dienst rechtzeitig, gilt seine Antwort; ein Fehler wird zu null.
+  assert.deepEqual(await globalThis.TPEinfassFrist(Promise.resolve({ ok: true }), 4000, () => {}), { ok: true });
+  assert.equal(await globalThis.TPEinfassFrist(Promise.reject(new Error('x')), 4000, () => {}), null);
+});
+
+test('Beim Kauf: geteilte Anfrage mit Frist, Preis weiter auf den Cent geprueft', () => {
   const teil = quelle.slice(quelle.indexOf('    function festpreisZeile(zeilen, p) {'), quelle.indexOf('    function zuschnittText(p) {'));
-  assert.match(teil, /var schon = vorab\.holen\(festpreisSchluessel\(\)\);/);
-  assert.match(teil, /schon \? schon\.then\(function \(r\) \{ return r \|\| festpreisFragen\(anfrage\); \}\) : festpreisFragen\(anfrage\)/);
+  assert.match(teil, /mitFrist\(vorab\.sofort\(festpreisSchluessel\(\), anfrage\), 4000,/);
+  assert.ok(!/festpreisFragen\(anfrage\)/.test(teil), 'keine zweite Anfrage neben der geteilten');
   assert.match(teil, /if \(!r \|\| r\.preisCent !== soll\) return null;/);
   assert.match(quelle, /var soll = stand\.endCent;/);
 });
