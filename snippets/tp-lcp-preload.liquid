@@ -1,0 +1,32 @@
+{%- doc -%}
+  Preload des LCP-Bildes der Produktseite (Issue 2986).
+
+  Das erste Galeriebild steht im HTML erst nach Kopf und Mega-Menue (rund 460 KB roh). Der
+  Browser entdeckt es deshalb erst, wenn Schriften und rund 70 Skripte schon unterwegs sind,
+  und bekommt vom gedrosselten Netz nur einen kleinen Anteil (Labor: LCP 5,5 s, mit Preload
+  im Kopf 3,8 s).
+
+  Statt Medienauswahl, sizes und Breiten nachzubauen, liest dieses Snippet die Werte aus dem
+  bereits gerenderten Haupt-HTML: Es nimmt das erste <img class="product-media__image"> und
+  uebernimmt srcset und sizes woertlich. Der Preload ist damit genau die Datei, die das Bild
+  ohnehin laedt (keine zweite Anfrage). Ohne href: Browser, die imagesrcset nicht kennen,
+  ignorieren den Preload, statt eine unpassende Datei zu laden.
+
+  Greift nur, wenn das erste Bild eager geladen wird; sonst (Video, 3D, anderes Layout) bleibt
+  der Kopf unveraendert.
+
+  @param {string} html - gerendertes content_for_layout der Produktseite
+{%- enddoc -%}
+{%- liquid
+  assign tp_teile = html | split: ' class="product-media__image"'
+  if tp_teile.size > 1
+    assign tp_vor = tp_teile[0] | split: '<img ' | last
+    if tp_vor contains ' loading="eager"' and tp_vor contains ' srcset="' and tp_vor contains ' sizes="'
+      assign tp_srcset = tp_vor | split: ' srcset="' | last | split: '"' | first
+      assign tp_sizes = tp_vor | split: ' sizes="' | last | split: '"' | first
+      if tp_srcset != blank and tp_sizes != blank
+        echo '<link rel="preload" as="image" imagesrcset="' | append: tp_srcset | append: '" imagesizes="' | append: tp_sizes | append: '" fetchpriority="high">'
+      endif
+    endif
+  endif
+-%}
