@@ -137,7 +137,7 @@ export function sauberesBestellmass(x) {
       gemeinsam: true,
       gruppenRefs: Array.isArray(x.gruppenRefs) ? x.gruppenRefs.map(r => String(r).slice(0, 30)).slice(0, 30) : [],
       gruppeIds: Array.isArray(x.gruppeIds) ? x.gruppeIds.map(r => String(r).slice(0, 40)).slice(0, 30) : [],
-      lage: typeof x.lage === 'string' ? x.lage.slice(0, 120) : null,
+      lage: typeof x.lage === 'string' ? x.lage.slice(0, 400) : null,
       mitglieder: (Array.isArray(x.mitglieder) ? x.mitglieder : []).map(paar).filter(Boolean).slice(0, 30),
     } : {}),
   };
@@ -149,6 +149,22 @@ export function sauberesBestellmass(x) {
  */
 export function bestellmassAusMail(payload, ueberQuelle) {
   return ueberQuelle === 'bestellnachricht' ? sauberesBestellmass(payload?.bestellmass) : null;
+}
+
+/**
+ * Stimmt das vom Browser mitgeschickte Bestellmass (bereinigt) mit der Server-Rechnung ueberein? (Issue #3050 Punkt 3)
+ * Verglichen wird, was die Pruefung von AB und Lieferschein auswertet: Bestell- und Kettelmass, volle Breite, Gruppe und
+ * deren Mitglieder. Referenz, Lage und Text sind reine Anzeige. Ein Mass, das davon abweicht, wird nie gespeichert.
+ */
+export function bestellmassPasstZurRechnung(vomBrowser, vomServer) {
+  if (!vomBrowser || !vomServer) return false;
+  const gleichPaar = (a, b) => Boolean(a && b) && Math.abs(a.b - b.b) < 0.05 && Math.abs(a.l - b.l) < 0.05;
+  const ids = x => [...(x.gruppeIds ?? [])].map(String).sort().join('|');
+  return gleichPaar(vomBrowser.bestellt, vomServer.bestellt) && gleichPaar(vomBrowser.kettel, vomServer.kettel)
+    && (vomBrowser.volleBreite === true) === (vomServer.volleBreite === true)
+    && (vomBrowser.gemeinsam === true) === (vomServer.gemeinsam === true)
+    && ids(vomBrowser) === ids(vomServer)
+    && vomBrowser.stueck === vomServer.stueck;
 }
 
 const gleich = (a, b) => {

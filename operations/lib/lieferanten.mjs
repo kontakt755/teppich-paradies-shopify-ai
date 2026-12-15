@@ -955,10 +955,16 @@ export function zuschnittAusGruppenmass(z0, bm, vorhanden) {
     zuschnitt: `Teil des gemeinsamen Stücks ${bm.bestellt.b} × ${bm.bestellt.l} cm (${bm.mitglieder?.length || bm.gruppeIds.length} Teppiche in einem Stück, erst auseinanderschneiden)${bm.lage ? ` – ${bm.lage}` : ''}.${warnung}`.replace(/\.\./g, '.') };
 }
 
-/** Lage eines Teppichs im gemeinsamen Stueck (cm von der linken Kante und vom Anfang des Stuecks), fuer Kettler und Abholer. */
+/**
+ * Lage eines Teppichs im gemeinsamen Stueck (cm von der linken Kante und vom Anfang des Stuecks), fuer Kettler und Abholer.
+ * Gehoeren zu einer Position mehrere Stuecke (Menge > 1), steht jeder Platz drin - nicht nur der erste (Issue #3050).
+ */
 export function schnittLage(b, lineItemId) {
-  const platz = b.plan.plaetze.find(x => b.stuecke[x.i]?.lineItemId === lineItemId);
-  return platz ? `Lage: ${platz.x} cm von links, ${platz.y} cm vom Anfang, Platz ${platz.quer} × ${platz.laengs} cm` : null;
+  const plaetze = b.plan.plaetze.filter(x => b.stuecke[x.i]?.lineItemId === lineItemId);
+  if (!plaetze.length) return null;
+  const text = x => `${x.x} cm von links, ${x.y} cm vom Anfang, Platz ${x.quer} × ${x.laengs} cm`;
+  if (plaetze.length === 1) return `Lage: ${text(plaetze[0])}`;
+  return `Lage (${plaetze.length} Stück): ${plaetze.map((x, i) => `${i + 1}. ${text(x)}`).join('; ')}`;
 }
 
 /** Fertigmass (Breite, Laenge in cm) aus der Ausfuehrung, ohne Kettelpuffer. */
@@ -1058,7 +1064,10 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     if (gruende.length) fehlt.push(fehltEintrag(p, gruende)); else aufgenommen.push(p);
   }
   // Fuer den Dialog: Fertig- und Zuschnittmass je Teppich nebeneinander, direkt vor dem Senden.
-  const buendelAlle = anKettler ? [...gemeinsameZuschnitte(aufgenommen, st).values()] : [];
+  // Die Gruppen werden genau einmal berechnet (Issue #3050 Punkt 5): Dialog, Mailtext und Bestellmasse brauchen dieselben.
+  // Nicht gekettelte Positionen haben nie einen Zuschnitt in voller Breite (zuschnittFuer), sind also nie Mitglied einer Gruppe.
+  const buendel = anKettler ? gemeinsameZuschnitte(aufgenommen, st) : new Map();
+  const buendelAlle = [...buendel.values()];
   const buendelVon = p => buendelAlle.find(b => b.mitglieder.some(m => m.lineItemId === p.lineItemId));
   const kettelPuffer = anKettler
     ? aufgenommen.map(p => ({ p, z: zuschnittFuer(p, st) })).filter(x => x.z && !x.z.fehler)
@@ -1101,7 +1110,6 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     const refs = aufgenommen.map(p => etikettReferenz(p, zuschnittFuer(p, st)));
     if (refs.some(r => r?.includes('Info Kettler'))) zeilen.push(INFO_KETTLER_HINWEIS, '');
     // Gemeinsamer Zuschnitt (Inhaber 14.12.2026): ein Stueck je Bestellung/Ware/Farbe statt je Teppich einzeln.
-    const buendel = gemeinsameZuschnitte(aufgenommen, st);
     const imBuendel = new Set([...buendel.values()].flatMap(b => b.mitglieder.map(m => m.lineItemId)));
     let nr = 0;
     aufgenommen.forEach((p, i) => {
@@ -1162,7 +1170,6 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       // Bestellmass je Position fuer den Vermerk "bestellt" (Pruefung von AB und Lieferschein, Issue #2927).
       bestellmasse: anKettler ? (() => {
         const kettel = aufgenommen.filter(p => wirdGekettelt(p.ausfuehrung));
-        const buendel = gemeinsameZuschnitte(kettel, st);
         const gruppeVon = new Map();
         for (const b of buendel.values()) for (const m of b.mitglieder) gruppeVon.set(m.lineItemId, b);
         // Bestellstuecke je Bestellung: ein gemeinsamer Zuschnitt zaehlt einmal (Eindeutigkeit fuer Masse ohne Referenz).
