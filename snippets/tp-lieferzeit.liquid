@@ -118,7 +118,7 @@
       {%- endif -%}
     {%- when 'warenkorb' -%}
       <p class="tp-lieferzeit tp-lieferzeit--warenkorb"{{ tp_lz_attr }}>Lieferzeit: {{ tp_lz_text | escape }}</p>
-      {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
+      {%- comment -%} Pausenhinweis steht einmal ueber den Positionen (snippets/tp-cart-lieferpause) {%- endcomment -%}
     {%- else -%}
       <p class="tp-lieferzeit tp-lieferzeit--produkt"{{ tp_lz_attr }} data-fett="1"><strong>Lieferzeit:</strong> {{ tp_lz_text | escape }}</p>
       {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}

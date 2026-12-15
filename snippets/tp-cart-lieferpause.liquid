@@ -1,0 +1,47 @@
+{%- doc -%}
+  Warenkorb: Weihnachtspause der Lieferanten einmal ueber den Positionen statt
+  unter jeder Lieferzeit (Befund Handy-Durchlauf (Issue 3119): rund 130 px je Position,
+  im Schubfach war mit drei Paketpositionen erst die zweite am Rand des ersten
+  Bildschirms). Text und Fenster kommen aus snippets/tp-lieferpause.
+
+  Die Zeile erscheint, sobald mindestens eine Position eine Lieferzeit zeigt,
+  die von der Pause betroffen ist - dieselben Ausnahmen wie
+  snippets/tp-cart-lieferzeit: Muster, Bestandteile eines Teppichs, Service,
+  Ware ohne Versand; Sonderposten schliesst tp-lieferpause selbst aus.
+  Nur Anzeige, die Warenkorblogik bleibt unberuehrt.
+{%- enddoc -%}
+{%- liquid
+  assign tp_clp_zeigen = false
+  assign tp_clp_hinweis = ''
+  for item in cart.items
+    unless tp_clp_zeigen
+      capture tp_clp_muster
+        render 'tp-muster-position', line_item: item
+      endcapture
+      unless tp_clp_muster contains 'ja'
+        if item.properties['Zu Teppich'] == blank and item.product.type != 'Service' and item.requires_shipping
+          capture tp_clp_text
+            render 'tp-lieferpause', product: item.product, ausgabe: 'hinweis'
+          endcapture
+          assign tp_clp_text = tp_clp_text | strip
+          if tp_clp_text != blank
+            assign tp_clp_zeigen = true
+            assign tp_clp_hinweis = tp_clp_text
+          endif
+        endif
+      endunless
+    endunless
+  endfor
+-%}
+{%- if tp_clp_zeigen -%}
+  <div class="tp-cart-lieferpause">
+    {{- tp_clp_hinweis -}}
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-cart-lieferpause .tp-lieferpause {
+    margin: 0 0 var(--padding-sm, 0.5rem);
+    font-size: var(--tp-fs-sm);
+  }
+{% endstylesheet %}
