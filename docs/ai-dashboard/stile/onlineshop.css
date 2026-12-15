@@ -29,3 +29,15 @@
   /* Betraege nicht mitten im Wort umbrechen ("0,00" / "€"), die Ware-Spalte gibt nach. */
   .os-tabelle td.num { white-space: nowrap; }
 }
+
+/* Monatsrechnung: Simulation je Monatskarte; Felder untereinander, am Handy mit großer Tippfläche. */
+.os-rechnung { margin-top: 8px; border-top: 1px solid var(--line-strong); padding-top: 8px; }
+.os-rechnung summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.os-rechnung-felder { display: grid; gap: 8px; margin: 8px 0; }
+.os-rechnung-feld { display: grid; gap: 2px; font-size: .9rem; }
+.os-rechnung-feld input { min-height: 44px; font-size: 1rem; width: 100%; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.os-rechnung-tabelle { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.os-rechnung-tabelle th { text-align: left; font-weight: 400; padding: 4px 8px 4px 0; overflow-wrap: anywhere; }
+.os-rechnung-tabelle td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.os-rest th, .os-rest td { border-top: 1px solid var(--line-strong); padding-top: 6px; }
+.os-ergebnis .notice { margin-top: 6px; }

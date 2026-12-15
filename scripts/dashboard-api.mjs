@@ -89,7 +89,7 @@ import {
 } from '../operations/lib/benutzer.mjs';
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
-import { kaufArt, gewinnJeKauf, monatsKopf, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
+import { kaufArt, gewinnJeKauf, monatsKopf, monatsVorschlaege, musterJeMonat, berlinTag, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import {
@@ -4666,12 +4666,17 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let belege = null;
       let gebuehren = {};
       let belegStand = null;
+      let werbung = null;
+      let gemeinkosten = null;
       const hinweise = [];
       try {
         const ordner = fs.readdirSync(dir).filter(n => /^rentabilitaet-\d{4}-\d{2}-\d{2}$/.test(n) && fs.existsSync(path.join(dir, n, 'belege-daten.json'))).sort().at(-1);
         if (ordner) {
           belegStand = ordner.replace('rentabilitaet-', '');
           belege = JSON.parse(fs.readFileSync(path.join(dir, ordner, 'belege-daten.json'), 'utf8'));
+          // Nur Lesen derselben Belegsammlung; fehlt oder klemmt eine Datei, bleibt der Vorschlag dafuer leer.
+          werbung = readJsonIfExists(path.join(dir, ordner, 'werbung.json'));
+          gemeinkosten = readJsonIfExists(path.join(dir, ordner, 'gemeinkosten.json'));
           try { gebuehren = JSON.parse(fs.readFileSync(path.join(dir, ordner, 'zahlungen.json'), 'utf8')).gebuehr ?? {}; }
           catch (e) { if (e.code !== 'ENOENT') hinweise.push('Zahlungsgebühren der Belegsammlung nicht lesbar, sie werden geschätzt.'); }
         } else hinweise.push('Keine Belegsammlung gefunden: alle Kosten sind geschätzt.');
@@ -4714,11 +4719,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         kettelVkJeLfmBrutto: (() => { const v = produkte.find(p => p.handle === 'kettelservice')?.varianten?.[0]; return Number(v?.preis) > 0 ? v.preis * 100 : null; })(),
         verkaufteHandles: new Set(zeilen.flatMap(z => z.positionen.map(p => p.handle)).filter(Boolean)),
       });
+      // Vorschlaege fuer die Monatsrechnung (Modell, editierbar in der Ansicht); "heute" in Berlin.
+      const monateKopf = monatsKopf(zeilen);
+      const vorschlaege = monatsVorschlaege({ monate: monateKopf, zeilen, belege, werbung, gemeinkosten, musterMonate: musterJeMonat(k.modell.auftraege, roh), heute: berlinTag(jetzt) });
+      const monateMitVorschlag = monateKopf.map(m => ({ ...m, vorschlag: vorschlaege[m.monat] ?? null }));
       if (!ek.verfuegbar) hinweise.push('EK-Liste fehlt: ohne sie gibt es weder Schätzung noch Sortimentsprüfung.');
       if (!produkte.length) hinweise.push('Lexikon-Export fehlt: heutige Preise unbekannt.');
       return onlineshopFuerRolle({
         verfuegbar: true, ziel: ZIEL_ROHERTRAG, stand: { bestellungen: k.modell.erstellt ?? null, ekListe: ek.stand ?? null, belege: belegStand },
-        hinweise, ausgeschlossen, monate: monatsKopf(zeilen), kanteReferenz: KANTE_REFERENZ,
+        hinweise, ausgeschlossen, monate: monateMitVorschlag, kanteReferenz: KANTE_REFERENZ,
         kaeufe: zeilen.map(({ positionen, orderId, ...z }) => ({ ...z, titel: [...new Set(positionen.map(p => p.titel))].join(', ') })),
         kaeufeKontrolle: preisKontrolleKaeufe(zeilen, { preise, ekAufschlag, gebuehrTarif }),
         sortiment,
