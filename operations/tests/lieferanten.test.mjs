@@ -11,11 +11,11 @@ import {
   bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
-  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, zuschnittAusGruppenmass, bestellmassFuerAuswahl,
+  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitte, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, zuschnittAusGruppenmass, bestellmassFuerAuswahl,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
-import { volleBreiteZuschnitt, gemeinsamerZuschnitt } from '../lib/kettelpuffer.mjs';
+import { volleBreiteZuschnitt, gemeinsamerZuschnitt, florVerlaufErhalten } from '../lib/kettelpuffer.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
 import { schwaerzeMailText } from '../lib/bestell-assistent.mjs';
 
@@ -1442,10 +1442,10 @@ test('Etikett-Referenz (Benutzer 09.12.2026): Nummer und Position getrennt vom K
 
 // ------------------------------------------- Gemeinsamer Zuschnitt (Inhaber 14.12.2026, Fall #1303)
 
-function dreiTeppicheModell(stuecke = [['50 × 80 cm', 40], ['80 × 90 cm', 72], ['240 × 320 cm', 768]], extra = [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']]) {
+function dreiTeppicheModell(stuecke = [['50 × 80 cm', 40], ['80 × 90 cm', 72], ['240 × 320 cm', 768]], extra = [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], produktFelder = []) {
   const teile = stuecke.map(([masse, quantity], i) => zeile({ id: 30 + i, sku: null, title: 'Testteppich nach Maß', variantTitle: 'Taupe (262)', quantity, preis: '0.39',
     einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '262'], ['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP'], ...extra],
-    custom: [['preis_pro_001_qm', 'true']],
+    custom: [['preis_pro_001_qm', 'true'], ...produktFelder],
     attrs: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Form', value: 'Rechteck' }, { key: 'Maße', value: masse }, { key: '_Zuschnitt aus Rolle', value: '400 cm' }, { key: '_Gruppe', value: 'Kabc' }] }));
   return aufbereiten({ orders: [bestellung(4, teile, { shippingAddress: { name: 'Testkunde 4', address1: 'Testweg 4', zip: '00000', city: 'Musterstadt', country: 'Deutschland', phone: '+49 000 0000' } })] }, { jetzt: JETZT });
 }
@@ -1495,6 +1495,61 @@ test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie di
   // Neun Teppiche 200 x 100: gedreht 3 Reihen je 203 cm = 609, nicht 927.
   const neun = gemeinsamerZuschnitt(Array.from({ length: 9 }, () => ({ w: 200, l: 100 })), 400);
   assert.equal(neun.laengeCm, 609);
+});
+
+test('schnittLage (#3050 Punkt 2): bei Menge > 1 nennt die Lage jeden Platz der Position, nicht nur den ersten', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = (id, menge, masse) => ({ lineItemId: id, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge, kollektion: 'Sprint 027', ausRolleCm: 400,
+    ausfuehrung: ['Einfassung: Gekettelt', `Fertigmaß: ${masse} (Rechteck)`] });
+  const gruppen = gemeinsameZuschnitte([pos('L1', 2, '100 × 200 cm'), pos('L2', 1, '150 × 100 cm')], stA);
+  assert.equal(gruppen.size, 1);
+  const b = [...gruppen.values()][0];
+  assert.equal(b.stuecke.filter(s => s.lineItemId === 'L1').length, 2, 'zwei Stuecke gehoeren zu L1');
+  const lage = schnittLage(b, 'L1');
+  assert.equal((lage.match(/cm von links/g) ?? []).length, 2, `beide Plaetze von L1 stehen in der Lage: ${lage}`);
+  assert.equal((schnittLage(b, 'L2').match(/cm von links/g) ?? []).length, 1);
+  // Gespeichertes Bestellmass behaelt die ganze Lage (nicht auf 120 Zeichen gekuerzt).
+  const bm = sauberesBestellmass(kettlerBestellmass({ ...pos('L1', 2, '100 × 200 cm'), orderName: '#T1', positionNr: 1 }, stA, { gemeinsam: b }));
+  assert.equal(bm.lage, lage);
+});
+
+test('Flor-Verlauf (#3050 Punkt 1): Velours und Hochflor werden im gemeinsamen Zuschnitt nie gedreht, anderer Flor wie bisher', () => {
+  // Erkennung nur aus den Produktfeldern custom.konstruktion (Velours) und custom.florklasse (Hochflor).
+  assert.equal(florVerlaufErhalten({ konstruktion: 'Velours' }), true);
+  assert.equal(florVerlaufErhalten({ konstruktion: '["Velours"]' }), true);
+  assert.equal(florVerlaufErhalten({ florklasse: 'Hochflor' }), true);
+  assert.equal(florVerlaufErhalten({ konstruktion: 'Schlinge', florklasse: 'Mittelflor' }), false);
+  assert.equal(florVerlaufErhalten({ konstruktion: 'Nadelvlies' }), false);
+  assert.equal(florVerlaufErhalten({}), false, 'ohne belegte Angabe wie bisher');
+  assert.equal(florVerlaufErhalten(null), false);
+  // Packrechnung: neun Teppiche 200 x 100 - frei gedreht 609 cm, mit Flor-Verlauf alle gleich ausgerichtet (Breite quer) 927 cm.
+  const frei = Array.from({ length: 9 }, () => ({ w: 200, l: 100 }));
+  assert.equal(gemeinsamerZuschnitt(frei, 400).laengeCm, 609);
+  const fest = gemeinsamerZuschnitt(frei.map(s => ({ ...s, fest: true })), 400);
+  assert.equal(fest.laengeCm, 927);
+  assert.ok(fest.plaetze.every(x => x.quer === 203 && x.laengs === 103), 'kein Stueck gedreht');
+  // Passt ein Stueck nur gedreht in die Rolle, gibt es mit Flor-Verlauf keine gemeinsame Rechnung.
+  assert.match(gemeinsamerZuschnitt([{ w: 450, l: 100, fest: true }], 400).fehler, /passt nicht/);
+  // Bis in die Positionen: dieselben Teppiche, einmal mit Velours am Produkt.
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = flor => Array.from({ length: 3 }, (_, i) => ({ lineItemId: `L${i}`, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge: 3, kollektion: 'Sprint 027', ausRolleCm: 400, florVerlauf: flor,
+    ausfuehrung: ['Einfassung: Gekettelt', 'Fertigmaß: 200 × 100 cm (Rechteck)'] }));
+  assert.equal([...gemeinsameZuschnitte(pos(false), stA).values()][0].plan.laengeCm, 609);
+  // Mit Flor-Verlauf spart das ungedrehte Stueck nichts gegenueber den Einzelzuschnitten (9,27 lfm): keine Gruppe.
+  assert.equal(gemeinsameZuschnitte(pos(true), stA).size, 0);
+  // Wo die ungedrehte Gruppe trotzdem spart (Fall #1303), bleibt sie bestehen und ist nicht gedreht.
+  const drei = [['50 × 80 cm'], ['80 × 90 cm'], ['240 × 320 cm']].map(([m], i) => ({ ...pos(true)[i], ausfuehrung: ['Einfassung: Gekettelt', `Fertigmaß: ${m} (Rechteck)`], menge: 1 }));
+  const b = [...gemeinsameZuschnitte(drei, stA).values()][0];
+  assert.deepEqual([b.plan.rolleCm, b.plan.laengeCm], [400, 323]);
+  assert.ok(b.plan.plaetze.every(x => b.stuecke[x.i].w + 3 === x.quer), 'Breite liegt quer zur Rolle, nichts gedreht');
+});
+
+test('Flor-Verlauf: das Produktfeld kommt aus der Bestelluebersicht in die Position und in die Mail-Rechnung', () => {
+  const modell = c => dreiTeppicheModell(undefined, [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], c);
+  assert.equal(modell([['konstruktion', 'Velours']]).auftraege[0].positionen[0].florVerlauf, true);
+  assert.equal(modell([['florklasse', 'Hochflor']]).auftraege[0].positionen[0].florVerlauf, true);
+  assert.equal(modell([['florklasse', 'Kurzflor']]).auftraege[0].positionen[0].florVerlauf, false);
+  assert.equal(modell([]).auftraege[0].positionen[0].florVerlauf, false);
 });
 
 test('Bestellmass fuer den Vermerk: nur aus der tatsaechlichen Auswahl, manuelle Einzel- und Teilbestellungen bleiben einzeln', () => {

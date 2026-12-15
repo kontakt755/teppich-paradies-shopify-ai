@@ -89,12 +89,21 @@ export const rolleAusPosition = p => {
 };
 
 /**
+ * Flor-Verlauf (Inhaber 15.12.2026, Issue #3050): Velours und Hochflor duerfen im gemeinsamen Zuschnitt nicht gedreht werden.
+ * Erkannt nur aus den Produktfeldern, die Theme und Importpruefung schon lesen: custom.konstruktion (Velours, Schlinge,
+ * Nadelvlies) und custom.florklasse (Kurz-, Mittel-, Hochflor). Fehlt die Angabe, gilt der Flor als nicht belegt: gedreht
+ * wird dann wie bisher.
+ */
+export const florVerlaufErhalten = produkt => /velours/i.test(String(produkt?.konstruktion ?? '')) || /^hochflor$/i.test(String(produkt?.florklasse ?? '').trim());
+
+/**
  * Gemeinsamer Zuschnitt (Inhaber 14.12.2026): Mehrere Kettelteppiche derselben Bestellung und derselben Ware/Farbe
  * ohne Raummass werden als EIN zusammenhaengendes Stueck in voller Rollenbreite bestellt, nicht je Teppich einzeln.
  * Einfache Streifen-/Schachtelrechnung (Skyline, unten-links): je Stueck beide Ausrichtungen, mehrere Reihenfolgen;
  * kleinste Gesamtlaenge gewinnt, nie mehr als die Summe der Einzelzuschnitte. Puffer wie volleBreiteZuschnitt:
  * quer Fertigmass + 3 cm, laengs Fertigmass + pufferCm.
- * @param {Array<{w:number,l:number}>} stuecke Fertigmasse (cm), je Stueck ein Eintrag
+ * @param {Array<{w:number,l:number,fest?:boolean}>} stuecke Fertigmasse (cm), je Stueck ein Eintrag; `fest`: nicht drehen
+ *   (Flor-Verlauf, florVerlaufErhalten) - das Stueck liegt dann mit der Breite quer zur Rolle und der Laenge in Rollenrichtung
  * @returns {{rolleCm:number, laengeCm:number, lfm:number, plaetze:Array}|{fehler:string}}
  */
 export function gemeinsamerZuschnitt(stuecke, rolleCm, pufferCm = OHNE_RAUMMASS_PUFFER_CM) {
@@ -102,8 +111,9 @@ export function gemeinsamerZuschnitt(stuecke, rolleCm, pufferCm = OHNE_RAUMMASS_
   if (!(rolle > 0)) return { fehler: 'Rollenbreite unbekannt – gemeinsamer Zuschnitt nicht berechenbar' };
   const optionen = stuecke.map(s => {
     const o = [[s.w + KETTEL_PUFFER_CM, s.l + Number(pufferCm)], [s.l + KETTEL_PUFFER_CM, s.w + Number(pufferCm)]]
-      .map(([q, a]) => ({ q: Math.ceil(q), a: Math.ceil(a) })).filter(x => x.q <= rolle);
-    return o;
+      .map(([q, a]) => ({ q: Math.ceil(q), a: Math.ceil(a) }));
+    // Flor-Verlauf: nur die Ausrichtung des Fertigmasses; passt sie nicht in die Rolle, gibt es keine gemeinsame Rechnung.
+    return (s.fest ? o.slice(0, 1) : o).filter(x => x.q <= rolle);
   });
   if (optionen.some(o => !o.length)) return { fehler: 'ein Stück passt nicht in die Rollenbreite' };
   const n = stuecke.length;

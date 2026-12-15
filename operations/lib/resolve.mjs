@@ -507,6 +507,9 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     qm_pro_paket: zahlOderUngeklaert(pm?.custom?.qm_pro_paket),
     rollenbreite: zahlOderUngeklaert(vm?.custom?.rollenbreite ?? pm?.custom?.rollenbreite),
     stangenlaenge: zahlOderUngeklaert(pm?.custom?.stangenlaenge),
+    // Flor-Verlauf im gemeinsamen Zuschnitt (kettelpuffer.mjs florVerlaufErhalten): Roh-Text, null = nicht gepflegt.
+    konstruktion: pm?.custom?.konstruktion ?? null,
+    florklasse: pm?.custom?.florklasse ?? null,
     preis_pro_001_qm: wahr(pm?.custom?.preis_pro_001_qm),
     preis_pro_001_lfm: wahr(pm?.custom?.preis_pro_001_lfm),
     // Festpreis-Zeile: Shopify-Menge ist die Stueckzahl, nicht 0,01 m2.

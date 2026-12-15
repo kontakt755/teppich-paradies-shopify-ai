@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { masseAusText, saubereMasse, bestellmassAusZuschnitt, sauberesBestellmass, bestellmassAusMail, befundBeleg, kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
+import { masseAusText, saubereMasse, bestellmassAusZuschnitt, sauberesBestellmass, bestellmassAusMail, bestellmassPasstZurRechnung, befundBeleg, kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
 import { kettelZuschnitt, volleBreiteZuschnitt } from '../../../operations/lib/kettelpuffer.mjs';
 import { kettlerBestellmass, bestellmail } from '../../../operations/lib/lieferanten.mjs';
 import { auftragsstatusPfad, leseAlle, setzeStatus, setzeBelegvermerke } from '../../../operations/lib/auftragsstatus.mjs';
@@ -156,4 +156,25 @@ test('Dialogweg: das Bestellmass der Mail (gemeinsamer Zuschnitt) wird je Positi
   assert.deepEqual(gespeichert.bestellmass.gruppeIds, ['1', '2', '3']);
   const befund = kettelmassBefund({ ...gespeichert, belegvermerke: { ab: { belegId: 'ab1', masse: [{ b: 400, l: 323 }] } } });
   assert.equal(befund.ergebnis, 'passt');
+});
+
+test('bestellmassPasstZurRechnung (#3050): Anzeigefelder egal, Masse, Gruppe und Menge muessen stimmen', () => {
+  const server = sauberesBestellmass({ bestellt: { b: 400, l: 323 }, kettel: { b: 240, l: 320 }, stueck: 1, volleBreite: true, lfm: 3.23, referenz: '#T4-3', text: 'a',
+    gemeinsam: true, gruppeIds: ['1', '2', '3'], mitglieder: [{ b: 50, l: 80 }], lage: 'Lage: x' });
+  const mail = { ...server, referenz: 'andere', text: 'b', lage: 'Lage: y', einzige: true };
+  assert.equal(bestellmassPasstZurRechnung(mail, server), true);
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, bestellt: { b: 400, l: 100 } }, server), false, 'anderes Bestellmass');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, kettel: { b: 10, l: 10 } }, server), false, 'anderes Kettelmass');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, gruppeIds: ['1', '2'] }, server), false, 'andere Gruppe');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, gruppeIds: ['3', '2', '1'] }, server), true, 'Reihenfolge der Gruppe egal');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, stueck: 5 }, server), false, 'andere Stueckzahl');
+  assert.equal(bestellmassPasstZurRechnung(mail, null), false, 'ohne Server-Rechnung nie ungeprueft speichern');
+  assert.equal(bestellmassPasstZurRechnung(null, server), false);
+});
+
+test('sauberesBestellmass (#3050, Review #3132): die Lage bleibt auch bei vielen Stuecken vollstaendig', () => {
+  const lage = `Lage (9000 Stück): ${Array.from({ length: 9000 }, (_, i) => `${i + 1}. ${i * 100} cm von links, ${i * 200} cm vom Anfang, Platz 103 × 203 cm`).join('; ')}`;
+  assert.ok(lage.length > 500000);
+  const bm = sauberesBestellmass({ bestellt: { b: 400, l: 900 }, kettel: { b: 100, l: 200 }, gemeinsam: true, gruppeIds: ['1'], mitglieder: [{ b: 100, l: 200 }], lage });
+  assert.equal(bm.lage, lage);
 });

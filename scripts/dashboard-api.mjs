@@ -157,7 +157,7 @@ import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormer
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
 import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
 import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, abAuskunft } from '../docs/ai-dashboard/lib/ab-termin.mjs';
-import { bestellmassAusMail } from '../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
+import { bestellmassAusMail, bestellmassPasstZurRechnung } from '../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink, abholerStueck } from '../operations/lib/kettel-nachrichten.mjs';
 import { mitEntfallenen } from '../operations/lib/lexikon-verlauf.mjs';
 import { suchbegriffe, lexikonTreffer, positionSuchtext } from '../docs/ai-dashboard/lib/lexikon-suche.mjs';
@@ -4283,11 +4283,26 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Nie bestellte Lagerware kann nicht "eingetroffen" sein - sie wird zugeschnitten (aktion selbstversand).
       if (status === 'geliefert' && !vorher?.status && lieferwegVon(p, vorher)?.weg === 'lager') throw new ApiError(409, LAGERWARE_KOMMT_NICHT_AN);
       if (status === 'bestellt' && p && !p.istMuster) pruefeLagerwareLesbar(modell);
+      // Bestellmass fuer den Vermerk "bestellt ueber Kettler": Was die Bestellmail dem Dialog mitgegeben hat, gilt nur, wenn die
+      // Server-Rechnung dasselbe ergibt (Issue #3050 Punkt 3); gespeichert wird in jedem Fall die Rechnung des Servers, nie ein Feld aus dem Browser.
+      const bestellmassFuerVermerk = () => {
+        const geschwister = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || [];
+        const rechne = nur => kettlerBestellmassFuer(dir, p, geschwister, { statusAlle: leseAktuellenStatus(file, modell), nur });
+        const ausMail = bestellmassAusMail(payload, payload?.ueberQuelle);
+        if (ausMail) {
+          const nur = ausMail.gemeinsam ? new Set([...(ausMail.gruppeIds ?? []), String(lineItemId)]) : null;
+          // Gespeichert wird immer die Server-Rechnung: Referenz, Lage, "einzige" und Mitglieder aus dem Browser sind ungeprueft.
+          const vomServer = rechne(nur);
+          if (bestellmassPasstZurRechnung(ausMail, vomServer)) return vomServer;
+          audit({ actor, action: 'auftragsstatus-bestellmass-verworfen', orderId, lineItemId });
+        }
+        return rechne(sammelAuswahl(payload));
+      };
       let eintrag;
       try {
         eintrag = setzeStatus(file, { orderId, lineItemId, status, actor, bestellmenge: p?.bestellSoll || p?.bestellmenge || null, lieferantBestellnummer, notiz, ueber, ueberQuelle: UEBER_QUELLEN.includes(payload?.ueberQuelle) ? payload.ueberQuelle : undefined,
           abholort: status === 'bestellt' && ueber === 'kettler' ? kettlerAbholortFuer(dir, p) : null,
-          bestellmass: status === 'bestellt' && ueber === 'kettler' ? (bestellmassAusMail(payload, payload?.ueberQuelle) ?? kettlerBestellmassFuer(dir, p, [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || [], { statusAlle: leseAktuellenStatus(file, modell), nur: sammelAuswahl(payload) })) : null, jetzt: now(),
+          bestellmass: status === 'bestellt' && ueber === 'kettler' ? bestellmassFuerVermerk() : null, jetzt: now(),
           ...(status === 'raus' ? { sendungsnummer: angaben.sendungsnummer, versanddienst: angaben.versanddienst, versandMail: angaben.benachrichtigen } : {}),
           ...(status === 'erledigt' ? { versandMail: erledigtMail(payload?.kundeInformieren, p, vorher) } : {}) });
       } catch (e) {

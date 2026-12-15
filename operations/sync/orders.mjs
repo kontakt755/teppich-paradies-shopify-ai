@@ -30,6 +30,10 @@ export const VARIANTE_FELDER = `
               formzuschlag: metafield(namespace: "service", key: "formzuschlag") { namespace key type value updatedAt }
               # Teppich nach Mass: Teppichboden, aus dem zugeschnitten wird (Rollenbreiten, ergaenzeBasisRollen).
               einfassBasis: metafield(namespace: "service", key: "einfass_basis") { namespace key type value }
+              # Flor-Verlauf im gemeinsamen Zuschnitt (kettelpuffer.mjs florVerlaufErhalten): gezielt, weil die Sammelabfrage
+              # oben nach 20 Feldern abbricht und Velours/Hochflor sonst gedreht wuerde.
+              florKonstruktion: metafield(namespace: "custom", key: "konstruktion") { namespace key type value }
+              florKlasse: metafield(namespace: "custom", key: "florklasse") { namespace key type value }
             }
 `;
 
@@ -320,7 +324,7 @@ export function normalisiereLineItem(li) {
   // blieb die Einkaufsmenge UNGEKLAERT, obwohl der Wert im Shop steht.
   const vNodes = [...(v.metafields?.nodes ?? []), ...(v.lieferant?.nodes ?? []), ...(v.custom?.nodes ?? [])];
   const p = v.product;
-  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? []), ...(p.formzuschlag ? [p.formzuschlag] : []), ...(p.einfassBasis ? [p.einfassBasis] : [])] : [];
+  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? []), ...(p.formzuschlag ? [p.formzuschlag] : []), ...(p.einfassBasis ? [p.einfassBasis] : []), ...(p.florKonstruktion ? [p.florKonstruktion] : []), ...(p.florKlasse ? [p.florKlasse] : [])] : [];
   // Produktbild: Shopify liefert es unter featuredMedia.preview.image; die
   // Karte sucht es als featuredImage. Einmal hier umhaengen, nicht dort raten.
   const pBild = p?.featuredMedia?.preview?.image ?? null;
