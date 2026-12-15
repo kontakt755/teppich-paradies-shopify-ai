@@ -5,6 +5,7 @@
  *
  *   npm run -s belege -- bekannt                                     # JSON: Mail-IDs, Absenderdomains, letzter Lauf
  *   npm run -s belege -- uebernehmen --datei <json> [--bereiche label,lieferant,stichwort] [--unvollstaendig]
+ *   npm run -s belege -- holen [--trocken]                           # wie der Claude-Lauf, aber ohne KI: Postfach per IMAP lesen (nur lesend) und uebernehmen
  *   npm run -s belege -- lieferorte                                  # Lieferort aus Lieferschein-PDFs nachtragen (laeuft auch nach uebernehmen)
  *   npm run -s belege -- preise                                      # Einkaufspreise aus AB- und Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen)
  *   npm run -s belege -- pdf-angaben [--tage 60] [--max 80]          # Bestellnummer, Liefertermin und Versandart aus AB-/Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen);
@@ -29,6 +30,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, preiseOffen, preiseSetzen, preiseAusText, pdfAngabenOffen, pdfAngabenSetzen } from '../lib/lieferbelege.mjs';
@@ -38,7 +40,8 @@ import { zerlegeMail } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
-import { domainVon, FREEMAIL, pdfNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, pdfNummern, klassifiziere, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { sammle, suchplan } from '../lib/belege-holen.mjs';
 import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { masseAusText } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abAngabenAusText } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
@@ -163,6 +166,23 @@ function argWert(args, name) {
   return i >= 0 ? args[i + 1] ?? '' : null;
 }
 
+/** `uebernehmen` plus die Nachtraege aus den PDFs - gemeinsam fuer die Befehle `uebernehmen` und `holen`. */
+async function uebernehmenUndNachtragen(mails, { privatDir, bereiche, vollstaendig }) {
+  const e = uebernehmen(mails, { privatDir, lieferantenDomains: lieferantenDomains(privatDir), lauf: { bereiche, vollstaendig } });
+  const arten = {};
+  for (const n of e.neu) arten[n.art] = (arten[n.art] || 0) + 1;
+  const gruende = {};
+  for (const u of e.uebersprungen) gruende[u.grund] = (gruende[u.grund] || 0) + 1;
+  // Der Lieferort ist Zusatz: scheitert er (Netz, Zugang), ist die Uebernahme trotzdem gelungen.
+  let lieferorte;
+  try { lieferorte = await lieferorteNachtragen({ privatDir }); } catch (f) { lieferorte = { fehler: String(f?.message || f).slice(0, 120) }; }
+  let preise;
+  try { preise = await preiseNachtragen({ privatDir }); } catch (f) { preise = { fehler: String(f?.message || f).slice(0, 120) }; }
+  let pdfAngaben;
+  try { pdfAngaben = await pdfAngabenNachtragen({ privatDir }); } catch (f) { pdfAngaben = { fehler: String(f?.message || f).slice(0, 120) }; }
+  return { neu: e.neu.length, arten, uebersprungen: e.uebersprungen.length, gruende, lieferorte, preise, pdfAngaben };
+}
+
 async function main(argv) {
   const [befehl, ...rest] = argv;
   const privatDir = process.env.TP_PRIVAT_DIR || undefined;
@@ -177,19 +197,35 @@ async function main(argv) {
     try { mails = JSON.parse(fs.readFileSync(datei, 'utf8')); } catch (e) { console.error(`Datei nicht lesbar: ${e.message}`); return 2; }
     if (!Array.isArray(mails)) { console.error('Die Datei muss eine JSON-Liste sein'); return 2; }
     const bereiche = (argWert(rest, '--bereiche') || '').split(',').map(s => s.trim()).filter(Boolean);
-    const e = uebernehmen(mails, { privatDir, lieferantenDomains: lieferantenDomains(privatDir), lauf: { bereiche, vollstaendig: !rest.includes('--unvollstaendig') } });
-    const arten = {};
-    for (const n of e.neu) arten[n.art] = (arten[n.art] || 0) + 1;
-    const gruende = {};
-    for (const u of e.uebersprungen) gruende[u.grund] = (gruende[u.grund] || 0) + 1;
-    // Der Lieferort ist Zusatz: scheitert er (Netz, Zugang), ist die Uebernahme trotzdem gelungen.
-    let lieferorte;
-    try { lieferorte = await lieferorteNachtragen({ privatDir }); } catch (f) { lieferorte = { fehler: String(f?.message || f).slice(0, 120) }; }
-    let preise;
-    try { preise = await preiseNachtragen({ privatDir }); } catch (f) { preise = { fehler: String(f?.message || f).slice(0, 120) }; }
-    let pdfAngaben;
-    try { pdfAngaben = await pdfAngabenNachtragen({ privatDir }); } catch (f) { pdfAngaben = { fehler: String(f?.message || f).slice(0, 120) }; }
-    console.log(JSON.stringify({ neu: e.neu.length, arten, uebersprungen: e.uebersprungen.length, gruende, lieferorte, preise, pdfAngaben }));
+    console.log(JSON.stringify(await uebernehmenUndNachtragen(mails, { privatDir, bereiche, vollstaendig: !rest.includes('--unvollstaendig') })));
+    return 0;
+  }
+  if (befehl === 'holen') {
+    // Der Lauf "lieferbelege-postfach" ohne Claude und ohne Gmail-Konnektor (Gesamtplan 15.12.2026, Stufe 3):
+    // gleiche Suchen wie die Vorpruefung, Mails nur lesend per IMAP, danach dieselbe Uebernahme wie `uebernehmen`.
+    const trocken = rest.includes('--trocken');
+    const privat = privatDir || path.join(os.homedir(), 'teppich-paradies-analyse');
+    const zugang = lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
+    if (!zugang.zugang) { console.error(`kein Postfach-Zugang (${zugang.hinweis || 'nachfassen/postfach.json'})`); return 2; }
+    const domains = lieferantenDomains(privatDir);
+    const b = bekannt({ privatDir, domains });
+    const plan = suchplan({ domains: b.domains, letzterLauf: b.letzterLauf });
+    let gesammelt;
+    try {
+      gesammelt = await mitNurLesen(zugang.zugang, s => sammle(s, { ...plan, bekannteIds: b.mailIds }));
+    } catch (e) { console.error(`Postfach nicht lesbar: ${String(e?.message || e).slice(0, 160)}`); return 2; }
+    const bereiche = [...new Set(plan.quellen)];
+    if (trocken) {
+      const arten = {};
+      for (const m of gesammelt.mails) {
+        const a = klassifiziere({ von: m.von, betreff: m.betreff, text: m.text, anhaenge: m.anhaenge }).art;
+        const schluessel = ARTEN.includes(a) ? a : 'kein Beleg';
+        arten[schluessel] = (arten[schluessel] || 0) + 1;
+      }
+      console.log(JSON.stringify({ trocken: true, suchen: gesammelt.gesucht, treffer: gesammelt.treffer, neueMails: gesammelt.mails.length, unvollstaendig: gesammelt.unvollstaendig, arten }));
+      return 0;
+    }
+    console.log(JSON.stringify({ gelesen: gesammelt.mails.length, ...(await uebernehmenUndNachtragen(gesammelt.mails, { privatDir, bereiche, vollstaendig: !gesammelt.unvollstaendig })) }));
     return 0;
   }
   if (befehl === 'lieferorte') {

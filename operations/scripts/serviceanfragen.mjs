@@ -20,7 +20,13 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mitNurLesen } from '../lib/imap-lesen.mjs';
+import { lesePostfach } from '../lib/nachfass-versand.mjs';
+import { sammle } from '../lib/belege-holen.mjs';
+import { SUCHEN_SERVICE } from '../lib/postfach-vorpruefung.mjs';
 import {
   serviceanfragenPfad, postfachPfad, leseAlle, anlegen, aehnlicheAnfrage, leseGeprueft, schreibeGeprueft, ServiceanfrageFehler,
 } from '../lib/serviceanfragen.mjs';
@@ -109,7 +115,23 @@ async function main(argv) {
     console.log(JSON.stringify(uebernehmen(mails)));
     return 0;
   }
-  console.error('Befehle: bekannt | uebernehmen --datei <mails.json>');
+  if (befehl === 'holen') {
+    // Der Lauf "serviceanfragen-postfach" ohne Claude und ohne Gmail-Konnektor (Gesamtplan 15.12.2026, Stufe 3):
+    // dieselbe Suche, Mails nur lesend per IMAP, danach dieselbe Uebernahme wie `uebernehmen`.
+    const trocken = rest.includes('--trocken');
+    const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
+    const zugang = lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
+    if (!zugang.zugang) { console.error(`kein Postfach-Zugang (${zugang.hinweis || 'nachfassen/postfach.json'})`); return 2; }
+    let gesammelt;
+    try {
+      gesammelt = await mitNurLesen(zugang.zugang, s => sammle(s, { suchen: [...SUCHEN_SERVICE], quellen: ['stichwort'], bekannteIds: bekannt().mailIds, max: 100 }));
+    } catch (e) { console.error(`Postfach nicht lesbar: ${String(e?.message || e).slice(0, 160)}`); return 2; }
+    if (trocken) { console.log(JSON.stringify({ trocken: true, treffer: gesammelt.treffer, neueMails: gesammelt.mails.length })); return 0; }
+    const e = uebernehmen(gesammelt.mails);
+    console.log(JSON.stringify({ gelesen: gesammelt.mails.length, angelegt: e.angelegt.length, rueckrufe: e.rueckrufe.length, uebersprungen: e.uebersprungen.length }));
+    return 0;
+  }
+  console.error('Befehle: bekannt | uebernehmen --datei <mails.json> | holen [--trocken]');
   return 2;
 }
 
