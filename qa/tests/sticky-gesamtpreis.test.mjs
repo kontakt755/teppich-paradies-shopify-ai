@@ -227,3 +227,61 @@ test('Gesamtpreis am Handy und am Desktop, ersetzt jeweils den Preis der Leiste'
   assert.match(desktop, /\.sticky-add-to-cart__gesamt:not\(\[hidden\]\) \{[^}]*display: block;/);
   assert.match(desktop, /:has\(\.sticky-add-to-cart__gesamt:not\(\[hidden\]\)\) \.sticky-add-to-cart__price \{\s*display: none;/);
 });
+
+// Issue 3118 (Durchlauf 3002): Am Handy legte die Leiste ohne Flaecheneingabe still
+// 1 Paket in den Warenkorb. Im Ruhezustand des Paket-Rechners (keine Flaeche, 1 Paket)
+// heisst der Knopf jetzt "Fläche eintragen" und fuehrt zum Feld; nach einer Eingabe
+// kauft er wie bisher.
+function paketKaufweg() {
+  const l = leiste();
+  const text = new Node('In den Warenkorb legen');
+  l.knopf.children.set('.add-to-cart-text__content > span', text);
+  const paket = new Node();
+  const total = new Node('97,55 €');
+  const anzahl = new Node('1');
+  const wort = new Node('Originalpaket');
+  const bedarf = new Node('–');
+  paket.children.set('[data-total-display]', total);
+  paket.children.set('[data-package-display]', anzahl);
+  paket.children.set('[data-package-word]', wort);
+  paket.children.set('[data-need-display]', bedarf);
+  const feld = new Node();
+  feld.ereignisse = [];
+  feld.scrollIntoView = () => feld.ereignisse.push('scroll');
+  feld.focus = () => feld.ereignisse.push('focus');
+  paket.children.set('input[id^="tp-sqm-input"]', feld);
+  const cta = new Node('In den Warenkorb');
+  cta.klicks = 0;
+  cta.click = () => { cta.klicks += 1; };
+  cta.ancestors.set('.tp-paket-auswahl', paket);
+  cta.ancestors.set('.tp-kaufweg, .tp-paket-auswahl', paket);
+  l.sticky.testTarget(cta);
+  const eingabe = (preis, pakete, flaeche) => {
+    total.textContent = preis; anzahl.textContent = pakete; bedarf.textContent = flaeche; l.aendern();
+  };
+  return { ...l, text, feld, cta, eingabe };
+}
+
+test('Paketware: ohne Flaecheneingabe fuehrt die Leiste zum Feld und kauft nichts (Issue 3118)', () => {
+  const p = paketKaufweg();
+  assert.equal(p.text.textContent, 'Fläche eintragen');
+  p.sticky.handleAddToCartClick();
+  assert.equal(p.cta.klicks, 0, 'kein stiller Kauf von 1 Paket');
+  assert.deepEqual(p.feld.ereignisse, ['scroll', 'focus']);
+});
+
+test('Paketware: nach Eingabe kauft die Leiste wie bisher, Beschriftung kehrt zurueck (Issue 3118)', () => {
+  const p = paketKaufweg();
+  p.eingabe('682,85 €', '7', '14,00 m²');
+  assert.equal(p.text.textContent, 'In den Warenkorb legen');
+  p.sticky.handleAddToCartClick();
+  assert.equal(p.cta.klicks, 1);
+  assert.deepEqual(p.feld.ereignisse, []);
+  // Eine Flaeche mit 1 Paket ist eine Eingabe, kein Ruhezustand
+  p.eingabe('97,55 €', '1', '1,50 m²');
+  assert.equal(p.text.textContent, 'In den Warenkorb legen');
+  // Zurueck auf leer: wieder "Fläche eintragen"
+  p.eingabe('97,55 €', '1', '–');
+  assert.equal(p.text.textContent, 'Fläche eintragen');
+  p.sticky.disconnectedCallback(); // raeumt den 30-s-Timer des Kaufklicks weg
+});

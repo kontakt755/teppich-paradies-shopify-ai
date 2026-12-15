@@ -95,6 +95,13 @@ class StickyAddToCartComponent extends Component {
   /** Einfass-Konfigurator, an dessen Massfeldern die Leiste schon lauscht. */
   #ekKaufweg = null;
 
+  /**
+   * Beschriftung des Leistenknopfs, bevor ihn der Ruhezustand des Paket-Rechners
+   * auf "Fläche eintragen" umschrieb (Issue 3118). null: nichts umgeschrieben.
+   * @type {string | null}
+   */
+  #paketKnopfText = null;
+
   /** @type {{ target: HTMLButtonElement, sourceIds: string[], productForm: HTMLElement | null, productId: string | null, packageVariantId: string | null } | null} */
   #pendingCartAdd = null;
 
@@ -434,6 +441,34 @@ class StickyAddToCartComponent extends Component {
     if (paket) feld.setAttribute('data-paket', '');
     else feld.removeAttribute('data-paket');
     feld.hidden = !text;
+    this.#syncPaketKnopfText();
+  }
+
+  /**
+   * Paketware im Ruhezustand (keine Flaeche genannt, 1 Paket): das Feld des
+   * Paket-Rechners, sonst null. Dort bietet die Leiste keinen Kauf an: ein Klick
+   * legte sonst still 1 Paket ab, obwohl der Kunde seine Flaeche nie genannt hat
+   * (Issue 3118, Durchlauf 3002).
+   * @param {HTMLButtonElement | null} target - Kaufbutton des Paket-Rechners
+   * @returns {HTMLInputElement | null}
+   */
+  #paketFlaechenFeld(target) {
+    const paket = target?.closest('.tp-paket-auswahl');
+    if (!paket || this.#paketGesamtpreis(target)) return null;
+    return /** @type {HTMLInputElement | null} */ (paket.querySelector('input[id^="tp-sqm-input"]'));
+  }
+
+  /** Knopftext der Leiste folgt dem Ruhezustand des Paket-Rechners ("Fläche eintragen"). */
+  #syncPaketKnopfText() {
+    const label = this.refs?.addToCartButton?.querySelector('.add-to-cart-text__content > span');
+    if (!label) return;
+    if (this.#paketFlaechenFeld(this.#targetAddToCartButton)) {
+      if (this.#paketKnopfText === null) this.#paketKnopfText = label.textContent;
+      if (label.textContent !== 'Fläche eintragen') label.textContent = 'Fläche eintragen';
+    } else if (this.#paketKnopfText !== null) {
+      label.textContent = this.#paketKnopfText;
+      this.#paketKnopfText = null;
+    }
   }
 
   /**
@@ -623,6 +658,13 @@ class StickyAddToCartComponent extends Component {
     if (lzFeld) {
       lzFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
       lzFeld.focus({ preventScroll: true });
+      return;
+    }
+    // Paketware ohne Flaecheneingabe: zum Feld fuehren, nichts in den Warenkorb legen.
+    const paketFeld = this.#paketFlaechenFeld(target);
+    if (paketFeld) {
+      paketFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      paketFeld.focus({ preventScroll: true });
       return;
     }
     // Der Rechner markiert das fehlende Feld, nennt es und scrollt dorthin;
