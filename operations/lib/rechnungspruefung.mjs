@@ -373,6 +373,21 @@ const einzelpreis = p => (p.menge ? p.betrag / p.menge : null);
 
 const summeDifferenz = liste => liste.reduce((s, a) => s + (Number(a.differenz) || 0), 0);
 
+/**
+ * Welche Lesart einer Rechnungsposition zaehlt? Die gedruckte Reihenfolge (erste Lesart) gilt, solange sie zur AB
+ * passt. Die vertauschte Lesart ersetzt sie nur, wenn sie die AB genau trifft (Preis auf den Cent, Menge nicht
+ * hoeher): dann ist die Vertauschung der Beleg, dass nichts abweicht (der Betrag ist in beiden gleich). Sonst bleibt es
+ * bei der Abweichung - gezeigt wird die Lesart mit der kleineren, damit der Preis in der Meldung stimmt.
+ * Eine billigere Gegenlesart ("5 x 12 EUR" gegen "12 x 5 EUR" bei 10 EUR laut AB) deckt nie einen Fehler zu.
+ */
+function waehleLesart(lesarten, r, a, abText) {
+  const abw = lesarten.map(x => abweichungenPosition(x, a, abText));
+  if (lesarten.length === 1 || lesarten[0] !== r || !abw[0].length) return abw[0];
+  if (!abw[1].length && nah(einzelpreis(lesarten[1]), einzelpreis(a), 0.005)) return [];
+  const mit = abw.filter(x => x.length);
+  return mit.reduce((best, x) => (summeDifferenz(x) < summeDifferenz(best) ? x : best));
+}
+
 /** Preis- und Mengenabweichung einer Rechnungsposition gegen die zugehoerige AB-Position (eine Lesart). */
 function abweichungenPosition(r, a, abText) {
   const aus = [];
@@ -419,12 +434,11 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     const gemeinsam = x => [...woerter(x.text)].filter(w => rw.has(w)).length;
     const a = gleichGut.sort((x, y) => gemeinsam(y) - gemeinsam(x) || Math.abs(einzelpreis(x) - pr) - Math.abs(einzelpreis(y) - pr)
       || Math.abs(x.menge - r.menge) - Math.abs(y.menge - r.menge))[0];
-    // Die AB nennt nur einen Preis je Stueck: eine andere Menge kann auch m2 sein - nicht vergleichen.
-    if (a.nurStueck && !nah(a.menge, r.menge)) { andereEinheit.push(r); continue; }
-    // Zwei Lesarten (Spaltenfolge geraten, siehe zeileLesen): es zaehlt die mit der kleineren Abweichung. Passt die
-    // Gegenlesart zur AB, ist es keine Abweichung - der Betrag ist in beiden gleich.
-    const lesarten = [r, ...(r.alternativ ? [{ ...r, ...r.alternativ }] : [])].map(x => abweichungenPosition(x, a, abText));
-    abweichungen.push(...lesarten.reduce((best, x) => (summeDifferenz(x) < summeDifferenz(best) ? x : best)));
+    // Zwei Lesarten (Spaltenfolge geraten, siehe zeileLesen). Die AB nennt manchmal nur einen Preis je Stueck: eine
+    // andere Menge kann auch m2 sein - dann ist diese Lesart nicht vergleichbar.
+    const lesarten = [r, ...(r.alternativ ? [{ ...r, ...r.alternativ }] : [])].filter(x => !(a.nurStueck && !nah(a.menge, x.menge)));
+    if (!lesarten.length) { andereEinheit.push(r); continue; }
+    abweichungen.push(...waehleLesart(lesarten, r, a, abText));
   }
   if (fehlend.length) {
     return { ergebnis: 'nicht_pruefbar', grund: `${fehlend.length === 1 ? 'Eine Position steht' : `${fehlend.length} Positionen stehen`} in keiner gefundenen AB (z. B. „${fehlend[0].text}“)`, abweichungen: [] };

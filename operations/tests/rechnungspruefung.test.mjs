@@ -285,3 +285,24 @@ test('pruefeRechnung: ein echter Preisfehler bleibt auch bei vertauschter Spalte
   assert.equal(m.ergebnis, 'abweichung');
   assert.deepEqual(m.abweichungen.map(a => [a.art, a.ab, a.rechnung]), [['menge', 50.1, 55]]);
 });
+
+// Codex-Review Runde 1 (PR #3108): die vertauschte Lesart darf nie einen Fehler zudecken.
+const kennung = { zeile: ['K12345'], danach: [], davor: [] };
+test('vergleichen: eine billigere Gegenlesart deckt keinen Preisfehler zu (5 x 12 gegen 12 x 5 bei 10 laut AB)', () => {
+  const ab = [{ menge: 20, preis: 10, betrag: 200, art: null, text: 'Ware', kennungen: kennung }];
+  const re = [{ menge: 5, preis: 12, betrag: 60, alternativ: { menge: 12, preis: 5 }, art: null, text: 'Ware', kennungen: kennung }];
+  const e = vergleichen(re, ab);
+  assert.equal(e.ergebnis, 'abweichung');
+  assert.deepEqual(e.abweichungen.map(x => [x.art, x.ab, x.rechnung]), [['preis', 10, 12]]);
+  // Trifft die Gegenlesart die AB genau (Preis 10, Menge 12 von 20), ist die Vertauschung der Beleg: passt.
+  const gleich = [{ menge: 10, preis: 12, betrag: 120, alternativ: { menge: 12, preis: 10 }, art: null, text: 'Ware', kennungen: kennung }];
+  assert.equal(vergleichen(gleich, ab).ergebnis, 'passt');
+});
+
+test('vergleichen: Preis je Stueck in der AB - die vertauschte Lesart darf die Stueckzahl treffen', () => {
+  const ab = [{ menge: 1, preis: 50, betrag: 50, nurStueck: true, art: null, text: 'Zuschnitt', kennungen: kennung }];
+  const re = [{ menge: 50, preis: 1, betrag: 50, alternativ: { menge: 1, preis: 50 }, art: null, text: 'Zuschnitt', kennungen: kennung }];
+  assert.equal(vergleichen(re, ab).ergebnis, 'passt');
+  // Ohne Gegenlesart bleibt es wie bisher: Mengenangabe verschieden, nicht pruefbar.
+  assert.equal(vergleichen([{ ...re[0], alternativ: undefined }], ab).ergebnis, 'nicht_pruefbar');
+});
