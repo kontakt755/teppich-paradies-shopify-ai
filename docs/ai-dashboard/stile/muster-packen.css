@@ -54,6 +54,13 @@
 /* Bereits im Lager (26.11.): dieselbe Flaeche wie die Plakette am Muster. */
 .mp-stempel-lager { border-color: var(--text); background: var(--warn); color: var(--surface); }
 .mp-karte-ziel .mp-stempelzeile { margin: 2px 0; }
+/* Lager-Muster, Kunde wartet schon lange (15.12.2026): umrandet in Rot-Ton der Ampel, Text neutral - es ist eine Handlungszeile, kein Alarm. */
+.mp-stempel-lange { border-color: var(--crit); color: var(--text); white-space: normal; }
+/* Gruppenkoepfe der Gesamtliste (15.12.2026): Packbereit / Muster schon im Lager / Rest. */
+.mp-gruppe { margin: 14px 0 4px; font-size: .95rem; color: var(--text-2); }
+.mp-gruppe:first-child { margin-top: 2px; }
+.mp-gruppe-lager { color: var(--text); }
+.mp-gruppenzahl { font-weight: 700; }
 /* Von der Rolle im Laden schneiden: gestrichelte Schnittkante auf Bernstein (zu tun), in jeder Ansicht gleich. */
 .mp-stempel-rolle { border: 2px dashed var(--text); background: var(--warn); color: var(--surface); justify-self: start; overflow-wrap: anywhere; }
 /* Weitere Umschlaege desselben Empfaengers (andere Bestelltage, 29.10.): in der Kopfzeile, damit niemand die Bestellungen verwechselt. */

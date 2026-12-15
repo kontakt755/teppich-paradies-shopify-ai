@@ -400,6 +400,36 @@ function lagerStempel(k) {
   return `<span class="mp-stempel mp-stempel-lager">✓ ${esc(`${was}${orte.length ? ` – Fach ${orte.join(', ')}` : ''}`)}</span>`;
 }
 
+const GRUPPEN_TITEL = { packen: 'Packbereit', lager: 'Muster schon im Lager', rest: 'Wartet auf Ware oder Klärung' };
+const gruppeAnzeige = g => (g === 'packen' || g === 'lager' ? g : 'rest');
+
+/** Gruppen der Gesamtliste in der gezeigten Reihenfolge mit Anzahl; null, wenn nur eine Gruppe vorkommt. */
+function gruppenListe(liste, gruppeVon) {
+  const zahl = new Map();
+  for (const k of liste) { const g = gruppeAnzeige(gruppeVon(k)); zahl.set(g, (zahl.get(g) || 0) + 1); }
+  return zahl.size > 1 ? { gruppeVon, zahl } : null;
+}
+
+/** Ueberschrift vor dem ersten Umschlag einer neuen Gruppe. */
+function gruppenKopf(k, i, liste, gruppen) {
+  if (!gruppen) return '';
+  const g = gruppeAnzeige(gruppen.gruppeVon(k));
+  if (i > 0 && gruppeAnzeige(gruppen.gruppeVon(liste[i - 1])) === g) return '';
+  return `<h3 class="mp-gruppe mp-gruppe-${g}">${esc(GRUPPEN_TITEL[g])} <span class="mp-gruppenzahl">${gruppen.zahl.get(g)}</span></h3>`;
+}
+
+/**
+ * Liegt schon ein Muster im Lager, der Kunde wartet aber seit mehr als 14 Tagen (Inhaber 15.12.2026: so alte
+ * Bestellungen wollen die Kunden oft nicht mehr): die Zeile sagt, was zu tun ist - verschicken, was da ist,
+ * und fuer den Rest dem Kunden Bescheid geben (Ablauf 30.11.: gepackte Muster buchen, fehlendes schliessen + Mail).
+ */
+export const LAGER_LANGE_TAGE = 14;
+function lagerLangeHinweis(k) {
+  if (!imLagerOffen(k).length || !(k.wartetTage >= LAGER_LANGE_TAGE)) return '';
+  const fehlt = k.muster.length > imLagerOffen(k).length;
+  return `<span class="mp-stempel mp-stempel-lange">${esc(`Kunde wartet seit ${plural(k.wartetTage, 'Tag', 'Tagen')}: Muster aus dem Lager jetzt verschicken${fehlt ? ', beim Rest dem Kunden Bescheid geben' : ''}`)}</span>`;
+}
+
 /**
  * Filter "Umschlag:" (Inhaber 28.10.). "Noch vorbereiten" sind genau die Karten, bei denen Schritt 1
  * "Bestellung drucken" leuchtet - ein Haken zaehlt dort schon als gedruckt. Die Chips schliessen sich
@@ -427,6 +457,7 @@ function stempelHtml(k) {
   const teile = [
     schnitt.length ? `<span class="mp-stempel mp-stempel-rolle">${esc(`✂ ${schnitt.length < n || n > 1 ? `${schnitt.length} von ${n} Mustern` : 'Muster'} von der Rolle schneiden${rollen ? ` · ${rollen}` : ''}`)}</span>` : '',
     lagerStempel(k),
+    lagerLangeHinweis(k),
     k.gedruckt ? `<span class="mp-stempel">Umschlag vorbereitet · ${esc(datumKurz(k.gedruckt.zeit))}</span>` : '',
     drin ? `<span class="mp-stempel mp-stempel-drin${drin < n ? ' mp-stempel-teil' : ''}">${drin < n ? `${drin} von ${n} Mustern schon im Umschlag` : n === 1 ? 'Muster liegt im Umschlag' : `Alle ${n} Muster im Umschlag`}</span>` : '',
   ].filter(Boolean);
@@ -779,12 +810,14 @@ export function viewKundenMusterPacken() {
   const mitFertigen = Boolean(suche) && (['gepackt', 'erledigt'].includes(angefordert) || suchwert(state.route.params, 'mpfertig') === suche);
   const gefunden = suche ? offeneSuche(d.kunden, suche, d.ausserhalb || [], { mitFertigen }) : null;
   const treffer = new Map((gefunden?.treffer || []).map(t => [t.packSchluessel, new Set(t.muster)]));
-  // Offene Arbeit nach Dringlichkeit: erst Packbereites, dann zu Klaerendes, dann Wartendes; in jeder
-  // Gruppe zuerst die Umschlaege, in denen schon Muster liegen.
-  const RANG = { packen: 0, schneiden: 1, klaeren: 2, warten: 3, direkt: 4 };
+  // Offene Arbeit nach Dringlichkeit: erst Packbereites, dann alles mit Muster im Lager (Inhaber 15.12.2026:
+  // "sowas muss immer oben stehen" - vorher lag es je nach Reiter ganz unten und musste gesucht werden),
+  // dann zu Schneidendes, zu Klaerendes, Wartendes; in jeder Gruppe zuerst die Umschlaege, in denen schon Muster liegen.
+  const RANG = { packen: 0, lager: 1, schneiden: 2, klaeren: 3, warten: 4, direkt: 5 };
+  const gruppeVon = k => (reiterVon(k) === 'packen' ? 'packen' : imLagerOffen(k).length ? 'lager' : reiterVon(k));
   // Innerhalb der Gruppe zuerst, was den Kunden aufhaelt (Ampel rot), dann angefangene Umschlaege (#1720).
   const rot = k => k.ampel?.stufe === 'rot';
-  const reihe = (x, y) => (RANG[reiterVon(x)] ?? 5) - (RANG[reiterVon(y)] ?? 5) || rot(y) - rot(x) || angefangen(y) - angefangen(x);
+  const reihe = (x, y) => (RANG[gruppeVon(x)] ?? 6) - (RANG[gruppeVon(y)] ?? 6) || rot(y) - rot(x) || angefangen(y) - angefangen(x);
   const imReiter = gefunden ? d.kunden.filter(k => treffer.has(k.packSchluessel))
     : aktiv === 'offen' ? d.kunden.filter(k => k.bereich !== 'gepackt').sort(reihe)
       : aktiv === 'alle' ? d.kunden : d.kunden.filter(k => reiterVon(k) === aktiv).sort(reihe);
@@ -829,6 +862,9 @@ export function viewKundenMusterPacken() {
   const leerText = suche ? (gefunden.ausserhalb.length ? 'Kein offener Umschlag passt – siehe unten.' : gefunden.fertig ? 'Kein offener Umschlag passt – nur schon gepackte oder versandte Bestellungen.' : 'Nichts gefunden – weder in der Packliste noch in anderen Musterbestellungen. Weniger Wörter versuchen, z. B. nur die Farbnummer.') : imReiter.length && umschlag ? UMSCHLAG_LEER[umschlag] : aktiv === 'offen' ? 'Gerade keine offene Musterbestellung.' : aktiv === 'packen' ? 'Gerade kein Umschlag packbereit.' : aktiv === 'klaeren' ? 'Keine offenen Klärungen.' : aktiv === 'warten' ? 'Kein Umschlag wartet auf Ware.' : aktiv === 'direkt' ? 'Gerade kommt nichts direkt vom Hersteller.' : aktiv === 'schneiden' ? 'Gerade ist nichts von den Rollen zu schneiden.' : 'Nichts offen: jeder gepackte Umschlag ist als verschickt eingetragen.';
   const leer = `<div class="mp-arbeitsleer"><p>${leerText}</p>${imReiter.length && umschlag ? `<p><a href="${esc(umschlagLink(''))}">Alle ${plural(imReiter.length, 'Umschlag', 'Umschläge')} dieser Liste zeigen</a></p>`
     : ['packen', 'offen'].includes(aktiv) && !suche ? `<p>Eingetroffene Muster legst du unter <a href="#/kunden?tab=muster&amp;mp=laden">Muster kommt an</a> ein, oder öffne <a href="${esc(linkFuer('klaeren'))}">Zu klären</a>.</p>` : ''}</div>`;
+  // Ueberschriften nur in der Gesamtliste und im Reiter Packbereit/Lager-Mischung, ohne Suche und Filter, und nur
+  // wenn es mindestens zwei Gruppen gibt - bei einer einzigen Gruppe waere die Zeile nur Hoehe.
+  const gruppen = aktiv === 'offen' && !gefunden && !umschlag ? gruppenListe(sichtbar, gruppeVon) : null;
   const titel = (aktiv === 'alle' ? (suche ? 'Suchergebnisse aus allen Arbeitslisten' : 'Alle Umschläge') : bereiche.find(([b]) => b === aktiv)?.[1])
     + (umschlag ? ` · Umschlag ${UMSCHLAG.find(([w]) => w === umschlag)[1]}` : '');
   // Packbereit zeigt nur vollstaendige Umschlaege: Lagermuster in den uebrigen nicht uebersehen (26.11.).
@@ -840,7 +876,7 @@ export function viewKundenMusterPacken() {
     ${suche ? `<p class="small muted">Die Suche berücksichtigt alle offenen Umschläge und auch Musterbestellungen außerhalb der Packliste – auch Hersteller, Herstellerprodukt, Kollektion, Farb- und Artikelnummer. Alle Kunden und Produkte findest du über die Suche oben.${(sichtbar.length || gefunden.ausserhalb.length) && gefunden.fehlen.length ? ` Nicht gefunden: ${gefunden.fehlen.map(w => `„${esc(w)}“`).join(', ')} – gezeigt ${!sichtbar.length ? 'sind die Bestellungen, die' : sichtbar.length === 1 ? 'ist der Umschlag, der' : 'sind die Umschläge, die'} zu den übrigen Wörtern am besten ${sichtbar.length === 1 ? 'passt' : 'passen'}.` : ''} <button type="button" class="btn btn-sm btn-ghost" data-param="mpq" data-value="">Suche aufheben</button></p>${fertigHinweis(gefunden.fertig, mitFertigen, suche, gefunden.fertigGenauer)}` : ''}
     ${!suche && !umschlag && ['offen', 'packen'].includes(aktiv) ? sammelHtml(d.kunden) : ''}
     <section class="mp-arbeitsliste" aria-label="${esc(titel)}">${aktiv === 'gepackt' && !gefunden ? gepacktBereich(sichtbar, leer) : `<h2 class="mp-titel">${esc(titel)}</h2>${lagerHinweis}
-    ${sichtbar.length ? `<div class="mp-kunden">${sichtbar.map((k, i) => kundeHtml(k, i + 1, { offenBeiSuche: aufklappen, treffer: treffer.get(k.packSchluessel) })).join('')}</div>` : leer}`}</section>
+    ${sichtbar.length ? `<div class="mp-kunden">${sichtbar.map((k, i) => gruppenKopf(k, i, sichtbar, gruppen) + kundeHtml(k, i + 1, { offenBeiSuche: aufklappen, treffer: treffer.get(k.packSchluessel) })).join('')}</div>` : leer}`}</section>
     ${gefunden?.ausserhalb.length ? ausserhalbHtml(d.ausserhalb || [], gefunden.ausserhalb) : ''}
     <p class="small muted">Fehlt eine Bestellung? <a href="#/kunden?tab=bestellungen&amp;bfilter=muster">Bestellungen – Muster →</a>.</p>`;
 }
