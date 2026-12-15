@@ -366,7 +366,8 @@ function liesAbsender(privat) {
   try { return JSON.parse(fs.readFileSync(absenderPfad(privat), 'utf8')) || {}; } catch { return {}; }
 }
 
-function pruefeEntwurf(e, ctx) {
+/** Ein Entwurf gegen die Regeln der Wache (Felder, genau ein Empfaenger, Absender-Abgleich, Textregeln); null = ok. */
+export function pruefeEntwurf(e, ctx) {
   // Lauf sekretaer-frage: keine Vorpruefung der Absender (es gibt keine); der Entwurf bleibt Entwurf.
   const frage = ctx.lauf === 'sekretaer-frage';
   for (const k of Object.keys(e)) if (!ENTWURF_FELDER.has(k)) return `Feld „${k}“ ist im Entwurf nicht erlaubt`;

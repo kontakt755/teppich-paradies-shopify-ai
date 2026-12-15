@@ -385,6 +385,11 @@ export async function mitNurLesen(zugang, arbeit, { host = 'imap.gmail.com', por
         if (!/^[0-9a-f]{6,20}$/i.test(String(hex))) throw new ImapFehler('Gmail-Kennung ungültig');
         return suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-MSGID ${BigInt(`0x${hex}`).toString(10)}`), 'SEARCH').zeilen);
       },
+      // Alle Nachrichten eines Verlaufs (Kennung hexadezimal wie die Gmail-API).
+      sucheThread: async (hex) => {
+        if (!/^[0-9a-f]{6,20}$/i.test(String(hex))) throw new ImapFehler('Gmail-Kennung ungültig');
+        return suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-THRID ${BigInt(`0x${hex}`).toString(10)}`), 'SEARCH').zeilen);
+      },
       daten: uids => jeGruppe(uids, 'X-GM-MSGID X-GM-THRID X-GM-LABELS INTERNALDATE', a => nachrichtenDaten(a.zeilen)),
       absender: uids => jeGruppe(uids, 'X-GM-MSGID BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO)]', a => absenderAus(a.eintraege)),
       kopf: uid => holeBytes(uid, 'HEADER'),
