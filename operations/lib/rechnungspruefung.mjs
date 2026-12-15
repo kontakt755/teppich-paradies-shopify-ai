@@ -428,14 +428,14 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     if (!kandidaten.length) { fehlend.push(r); continue; }
     const best = Math.max(...kandidaten.map(x => x.s));
     const gleichGut = kandidaten.filter(x => x.s === best).map(x => x.a);
-    // Gleichstand (dieselbe EAN fuer mehrere Qualitaeten): erst die Bezeichnung, dann der Preis, dann die Menge -
-    // je naechste der beiden Lesarten (Spaltenfolge geraten, siehe zeileLesen).
+    // Gleichstand (dieselbe EAN fuer mehrere Qualitaeten): erst die Bezeichnung, dann Preis und Menge - beides
+    // zusammen je Lesart (Spaltenfolge geraten, siehe zeileLesen), es zaehlt die naechste Lesart.
     const lesen = [r, ...(r.alternativ ? [{ ...r, ...r.alternativ }] : [])];
     const rw = woerter(r.text);
     const gemeinsam = x => [...woerter(x.text)].filter(w => rw.has(w)).length;
-    const abstand = (x, wert) => Math.min(...lesen.map(l => Math.abs(wert(x) - wert(l))));
-    const a = gleichGut.sort((x, y) => gemeinsam(y) - gemeinsam(x) || abstand(x, einzelpreis) - abstand(y, einzelpreis)
-      || abstand(x, p => p.menge) - abstand(y, p => p.menge))[0];
+    const paar = (p, q) => p[0] - q[0] || p[1] - q[1];
+    const abstand = x => lesen.map(l => [Math.abs(einzelpreis(x) - einzelpreis(l)), Math.abs(x.menge - l.menge)]).reduce((m, k) => (paar(k, m) < 0 ? k : m));
+    const a = gleichGut.sort((x, y) => gemeinsam(y) - gemeinsam(x) || paar(abstand(x), abstand(y)))[0];
     // Zwei Lesarten (Spaltenfolge geraten, siehe zeileLesen). Die AB nennt manchmal nur einen Preis je Stueck: eine
     // andere Menge kann auch m2 sein - dann ist diese Lesart nicht vergleichbar.
     const lesarten = lesen.filter(x => !(a.nurStueck && !nah(a.menge, x.menge)));

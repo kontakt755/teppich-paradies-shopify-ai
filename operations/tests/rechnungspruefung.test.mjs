@@ -316,3 +316,13 @@ test('vergleichen: gleiche Kennung und Bezeichnung in der AB - die Zuordnung fol
   assert.equal(vergleichen(re, ab).ergebnis, 'passt');
   assert.equal(vergleichen(re, [...ab].reverse()).ergebnis, 'passt');
 });
+
+test('vergleichen: Preis und Menge der Gegenlesart zaehlen zusammen, nicht einzeln (Review Runde 3)', () => {
+  const ab = [
+    { menge: 5, preis: 5, betrag: 25, art: null, text: 'Ware', kennungen: kennung },
+    { menge: 12, preis: 5, betrag: 60, art: null, text: 'Ware', kennungen: kennung },
+  ];
+  const re = [{ menge: 5, preis: 12, betrag: 60, alternativ: { menge: 12, preis: 5 }, art: null, text: 'Ware', kennungen: kennung }];
+  assert.equal(vergleichen(re, ab).ergebnis, 'passt');
+  assert.equal(vergleichen(re, [...ab].reverse()).ergebnis, 'passt');
+});
