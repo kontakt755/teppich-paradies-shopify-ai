@@ -2,6 +2,7 @@
 // Klick im Bestellmail-Dialog und die Nachrichten an Kettler und Abholer - gegen den Server, nicht gegen einzelne Funktionen.
 // Nur synthetische Daten: Pseudonyme (Lieferant A), erfundene Kunden, *.example.
 import { PRIVAT_DIR } from './_testumgebung.mjs';
+import './_gh-attrappe.mjs';   // CI: kein gh angemeldet, Mac: kein Aufruf an GitHub
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
