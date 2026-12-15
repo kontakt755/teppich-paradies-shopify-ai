@@ -18,32 +18,49 @@ export const FORMZUSCHLAG_HANDLE = 'formzuschlag';
 export const TAG = 'tp-festpreis';
 
 /**
- * Formen der Festpreis-Zeile. `kuerzel` steht in der Artikelnummer (FP-<Quellvariante>-<Kuerzel>-<B>x<L>-K),
- * `wort` in der Ausfuehrung, `eingabe` ist 'seiten' (Breite x Laenge) oder 'durchmesser' (Laenge = Breite).
- * Rechteck bleibt `R`: schon vergebene Artikelnummern aendern sich nicht. Weitere Formen brauchen eine
- * Zeile hier, eine in operations/lib/festpreis-zeile.mjs und ihren Rest in der Bestellabwicklung.
+ * Formen der Festpreis-Zeile. `kuerzel` steht in der Artikelnummer
+ * (FP-<Quellvariante>-<Kuerzel>[<Eckradius>]-<B>x<L>-K, B x L = umschliessendes Rechteck), `name` ist die Form im
+ * Warenkorb, `wort` steht in der Ausfuehrung. Wie die Mass eingegeben werden, sagt der Rechenkern (`M.eingabe`):
+ * Seiten, Durchmesser, Radius oder Breite (Halbrund) - bei allen ausser Seiten ist L die Tiefe der Box.
+ * Rechteck bleibt `R`: schon vergebene Artikelnummern aendern sich nicht. Anfrageformen (Organisch, Schablone,
+ * Skizze) gibt es hier nicht. Eine neue Form braucht eine Zeile hier und in operations/lib/festpreis-zeile.mjs.
  */
 export const FORMEN = Object.freeze({
-  rechteck: { kuerzel: 'R', wort: '', eingabe: 'seiten' },
-  rund: { kuerzel: 'RU', wort: 'rund', eingabe: 'durchmesser' },
-  oval: { kuerzel: 'OV', wort: 'oval', eingabe: 'seiten' },
+  rechteck: { kuerzel: 'R', name: 'Rechteck', wort: '' },
+  rund: { kuerzel: 'RU', name: 'Rund', wort: 'rund' },
+  oval: { kuerzel: 'OV', name: 'Oval', wort: 'oval' },
+  'oval-gerade': { kuerzel: 'OG', name: 'Oval mit geraden Seiten', wort: 'oval mit geraden Seiten' },
+  halbrund: { kuerzel: 'HR', name: 'Halbrund', wort: 'halbrund' },
+  viertelkreis: { kuerzel: 'VK', name: 'Viertelkreis', wort: 'viertelkreis' },
+  'abgerundete-ecken': { kuerzel: 'AE', name: 'Abgerundete Ecken', wort: 'abgerundete Ecken' },
+  dreieck: { kuerzel: 'DR', name: 'Dreieck', wort: 'dreieck' },
+  sechseck: { kuerzel: 'SE', name: 'Sechseck', wort: 'sechseck' },
+  achteck: { kuerzel: 'AC', name: 'Achteck', wort: 'achteck' },
 });
+// Eckradien der abgerundeten Ecken wie im Rechner (blocks/tp-einfass-konfigurator.liquid, tp_ek_radien).
+export const ECKRADIEN = Object.freeze([10, 20, 30]);
 const FORM_NACH_KUERZEL = Object.freeze(Object.fromEntries(Object.entries(FORMEN).map(([f, x]) => [x.kuerzel, f])));
-const FORMNAME = Object.freeze({ rechteck: 'Rechteck', rund: 'Rund', oval: 'Oval' });
+const hat = (objekt, schluessel) => Object.prototype.hasOwnProperty.call(objekt, schluessel);
 
-/** Artikelnummer einer Festpreis-Variante. */
-export function festpreisSku(variante, form, w, l) {
-  return `FP-${variante}-${FORMEN[form].kuerzel}-${w}x${l}-K`;
+/** Artikelnummer einer Festpreis-Variante (radius nur bei abgerundeten Ecken). */
+export function festpreisSku(variante, form, w, l, radius = 0) {
+  return `FP-${variante}-${FORMEN[form].kuerzel}${form === 'abgerundete-ecken' ? radius : ''}-${w}x${l}-K`;
 }
-/** `FP-7-OV-200x300-K` -> { variante, form, w, l }; sonst null. Rund nur mit gleichen Massen. */
+/**
+ * `FP-7-OV-200x300-K` -> { variante, form, w, l, radius }; sonst null. Die Masse muessen zur Form passen:
+ * Box eines Ein-Mass-Formen = `M.boxCm`, Eckradius nur bei abgerundeten Ecken und nur aus ECKRADIEN.
+ */
 export function festpreisSkuLesen(sku) {
-  const m = String(sku ?? '').match(/^FP-(\d{1,20})-(R|RU|OV)-(\d{1,4})x(\d{1,4})-K$/);
-  if (!m) return null;
+  const m = String(sku ?? '').match(/^FP-(\d{1,20})-([A-Z]{1,2})(\d{0,2})-(\d{1,4})x(\d{1,4})-K$/);
+  if (!m || !hat(FORM_NACH_KUERZEL, m[2])) return null;
   const form = FORM_NACH_KUERZEL[m[2]];
-  const w = Number(m[3]);
-  const l = Number(m[4]);
-  if (!(w > 0) || !(l > 0) || (FORMEN[form].eingabe === 'durchmesser' && w !== l)) return null;
-  return { variante: m[1], form, w, l };
+  const w = Number(m[4]);
+  const l = Number(m[5]);
+  const radius = m[3] === '' ? 0 : Number(m[3]);
+  if (!(w > 0) || !(l > 0)) return null;
+  if (M.eingabe(form) !== 'seiten' && M.boxCm(form, w, 0).l !== l) return null;
+  if (form === 'abgerundete-ecken' ? !ECKRADIEN.includes(radius) || m[3] !== String(radius) || radius > Math.floor(Math.min(w, l) / 2) : m[3] !== '') return null;
+  return { variante: m[1], form, w, l, radius };
 }
 
 const cent = (betrag) => Math.round(Number(betrag) * 100);
@@ -178,9 +195,14 @@ export function berechne(daten, anfrage, heute) {
   const preisCent = cent(v.price);
   if (!(preisCent > 0)) return nein('variante-unbekannt');
 
+  // Ein-Mass-Formen: die Tiefe der Box rechnet der Server selbst (Halbrund: halbe Breite aufgerundet).
+  const einMass = M.eingabe(form) !== 'seiten';
   const w = Number(anfrage.w);
-  const l = FORMEN[form].eingabe === 'durchmesser' ? w : Number(anfrage.l);
+  const l = einMass ? (Number.isInteger(w) && w > 0 ? M.boxCm(form, w, 0).l : NaN) : Number(anfrage.l);
   if (!Number.isInteger(w) || !Number.isInteger(l)) return nein('masse-ungueltig');
+  // Eckradius nur bei abgerundeten Ecken: einer der Radien des Rechners, hoechstens die halbe kurze Seite.
+  const radius = form === 'abgerundete-ecken' ? Number(anfrage.radius) : 0;
+  if (form === 'abgerundete-ecken' && (!ECKRADIEN.includes(radius) || radius > Math.floor(Math.min(w, l) / 2))) return nein('masse-ungueltig');
   const minCm = Math.max(10, Number(mf(q, 'service.min_seite_cm')) || 50);
   const maxL = Number(mf(q, 'service.max_laenge_cm')) || 0;
   // Breitengrenze dieser Farbe wie im Rechner (Codex-Review #2983, Runde 2).
@@ -208,7 +230,7 @@ export function berechne(daten, anfrage, heute) {
     try { const j = JSON.parse(mindest); m = j?.amount ?? j; } catch { /* reine Zahl */ }
     mindestCent = cent(m) || 0;
   }
-  const r = M.rechnung({ form, w, l, radius: 0, preisCent, mindestCent, kettelCent, pauschaleCent: 0, formzuschlag: formzuschlagRegel });
+  const r = M.rechnung({ form, w, l, radius, preisCent, mindestCent, kettelCent, pauschaleCent: 0, formzuschlag: formzuschlagRegel });
   if (r.gesperrt) return nein('form-gesperrt');
 
   // Aktion wie im Konfigurator: Material nur ohne eigenen Streichpreis der Farbe.
@@ -223,13 +245,15 @@ export function berechne(daten, anfrage, heute) {
   if (!(preis > 0)) return nein('preis-ungueltig');
 
   const farbe = v.title === 'Default Title' ? '' : v.title;
-  const masse = FORMEN[form].eingabe === 'durchmesser' ? `Ø ${w} cm` : `${w} × ${l} cm`;
+  // Wie der Rechner: nur Rund mit Durchmesser, alle anderen Formen mit dem umschliessenden Rechteck.
+  const masse = form === 'rund' ? `Ø ${w} cm` : `${w} × ${l} cm`;
   return {
     ok: true,
     quelle: { id: q.id, handle: q.handle, title: q.title, bild: v.image?.url || q.featuredMedia?.preview?.image?.url || null },
-    schluessel: festpreisSku(anfrage.variante, form, w, l),
-    ausfuehrung: [farbe, [masse, FORMEN[form].wort, 'gekettelt'].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+    schluessel: festpreisSku(anfrage.variante, form, w, l, radius),
+    ausfuehrung: [farbe, [masse, FORMEN[form].wort, radius ? `Eckradius ${radius} cm` : '', 'gekettelt'].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
     form,
+    radius,
     masse,
     preisCent: preis,
     vergleichCent: abzug > 0 ? r.summeCent : 0,
@@ -293,7 +317,8 @@ export async function festpreis(admin, anfrage, opt) {
     vergleichCent: b.vergleichCent,
     // Versteckte Angaben fuer Bestellmail, Control Center und Flow.
     properties: {
-      'Maße': b.masse, 'Einfassung': 'Gekettelt', 'Form': FORMNAME[b.form], 'Garn': 'Ton in Ton',
+      ...(b.radius ? { 'Eckradius': `${b.radius} cm` } : {}),
+      'Maße': b.masse, 'Einfassung': 'Gekettelt', 'Form': FORMEN[b.form].name, 'Garn': 'Ton in Ton',
       '_Quellprodukt': b.quelle.handle, '_Quellvariante': String(anfrage.variante),
       '_Flaeche': String(b.teile.menge), '_Kante': String(b.teile.kanteEinheiten),
       // Bestellbestaetigung: Lieferzeit des Quellprodukts (nur das belegte Metafeld).
@@ -339,7 +364,7 @@ export async function neuSetzen(admin, opt) {
           const m = festpreisSkuLesen(x.sku);
           if (!m) continue;
           bericht.varianten += 1;
-          const b = berechne(daten, { produkt: fp.quelle.value, variante: m.variante, form: m.form, w: m.w, l: m.l }, opt.heute);
+          const b = berechne(daten, { produkt: fp.quelle.value, variante: m.variante, form: m.form, w: m.w, l: m.l, radius: m.radius }, opt.heute);
           if (!b.ok) { bericht.nichtRechenbar.push({ sku: x.sku, grund: b.grund }); continue; }
           const soll = { price: euro(b.preisCent), compareAtPrice: b.vergleichCent > 0 ? euro(b.vergleichCent) : null };
           if (x.price !== soll.price || (x.compareAtPrice ?? null) !== soll.compareAtPrice) {

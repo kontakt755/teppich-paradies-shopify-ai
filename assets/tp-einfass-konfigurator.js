@@ -41,7 +41,7 @@
     raummass: 'ohne Einfassung'
   };
   // Formen, die die Festpreis-Zeile kennt (apps/tp-festpreis/src/festpreis.mjs, FORMEN).
-  var FESTPREIS_FORMEN = ['rechteck', 'rund', 'oval'];
+  var FESTPREIS_FORMEN = ['rechteck', 'rund', 'oval', 'oval-gerade', 'halbrund', 'viertelkreis', 'abgerundete-ecken', 'dreieck', 'sechseck', 'achteck'];
   var FORM = { rechteck: 'Rechteck', rund: 'Rund', oval: 'Oval', 'oval-gerade': 'Oval mit geraden Seiten', halbrund: 'Halbrund', viertelkreis: 'Viertelkreis', 'abgerundete-ecken': 'Abgerundete Ecken', dreieck: 'Dreieck', sechseck: 'Sechseck', achteck: 'Achteck', organisch: 'Organische Form', schablone: 'Schablone', skizze: 'Skizze' };
   // Formen, die es nur auf Anfrage gibt, mit eigenem Text.
   var ANFRAGE = {
@@ -1658,15 +1658,19 @@
     // Gilt die Festpreis-Zeile fuer die aktuelle Eingabe ueberhaupt (Stufe 1)?
     function festpreisMoeglich() {
       if (!d.festpreis_url || !d.handle || !stand || !target) return false;
-      // Stufe 2: Rechteck, Rund und Oval (Formzuschlag steckt im Festpreis); alles andere Rueckfall.
+      // Stufe 3: alle Formen mit Preis (Formzuschlag steckt im Festpreis); Anfrageformen kommen nie hierher.
       if (d.art !== 'ketteln' || FESTPREIS_FORMEN.indexOf(stand.form) < 0 || stand.zuschnitt) return false;
       // Mit Zuschlag nur, wenn das Serviceprodukt kaufbar ist (der Rechner rechnet ihn sonst nicht).
       if (stand.zuschlagCent > 0 && !fzProduktOk) return false;
       return typeof window.fetch === 'function' && typeof window.AbortController === 'function';
     }
-    function festpreisSchluessel() { return target.id + '|' + stand.form + '|' + stand.w + '|' + stand.l; }
+    // Eckradius nur bei abgerundeten Ecken (der Dienst nimmt nur 10, 20, 30).
+    function festpreisRadius() { return stand.form === 'abgerundete-ecken' ? parseInt(stand.radius, 10) || 0 : 0; }
+    function festpreisSchluessel() { return target.id + '|' + stand.form + '|' + stand.w + '|' + stand.l + '|' + festpreisRadius(); }
     function festpreisAnfrageDaten() {
-      return { produkt: d.handle, variante: String(target.id), form: stand.form, w: stand.w, l: stand.l };
+      var anfrage = { produkt: d.handle, variante: String(target.id), form: stand.form, w: stand.w, l: stand.l };
+      if (stand.form === 'abgerundete-ecken') anfrage.radius = festpreisRadius();
+      return anfrage;
     }
     // Antwort des Dienstes oder null (kein ok, Fehler, laenger als 4 s).
     function festpreisFragen(anfrage) {

@@ -302,10 +302,13 @@ test('Rueckfall: Form nicht (kaufbar) angeboten, Zuschlag nicht kaufbar oder Reg
   assert.equal(g(daten({ mehr: [FEST49] }), anfrage({ form: 'rund' })), 'form-nicht-unterstuetzt');
   assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck', 'Oval:Anfrage']))] }), anfrage({ form: 'oval' })), 'form-nicht-unterstuetzt');
   assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck:Anfrage']))] }), anfrage()), 'form-nicht-unterstuetzt', 'Rechteck als Anfrage');
-  // Sonderformen kennt Stufe 2 nicht
-  for (const form of ['halbrund', 'dreieck', 'abgerundete-ecken', 'organisch', 'sechseck', 'viertelkreis', 'oval-gerade', '__proto__', 'constructor']) {
-    assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck', 'Halbrund', 'Dreieck', 'Abgerundete Ecken']))] }), anfrage({ form })), 'form-nicht-unterstuetzt', form);
+  // Anfrageformen und fremde Namen gibt es in der Festpreis-Zeile nie
+  for (const form of ['organisch', 'schablone', 'skizze', '__proto__', 'constructor', 'toString', 'Rund', '']) {
+    assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck', 'Organisch', 'Schablone', 'Skizze', 'Rund']))] }), anfrage({ form })), 'form-nicht-unterstuetzt', form);
   }
+  // Sonderformen nur, wenn das Produkt sie anbietet (und nicht als Anfrage)
+  assert.equal(g(daten({ mehr: [FORMEN3] }), anfrage({ form: 'halbrund', w: 100 })), 'form-nicht-unterstuetzt');
+  assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck', 'Halbrund:Anfrage']))] }), anfrage({ form: 'halbrund', w: 100 })), 'form-nicht-unterstuetzt');
   // Zuschlag ueber 0: Serviceprodukt fehlt, nicht verfuegbar oder kostet nicht genau 1 Cent
   const mit = (x) => daten({ mehr: [FORMEN3, FEST49], ...x });
   assert.equal(g(mit({ fzProdukt: null }), anfrage({ form: 'rund' })), 'form-gesperrt');
@@ -347,13 +350,17 @@ test('Server und Rechner rechnen Rund und Oval gleich (viele Masse, jede Zuschla
   }
 });
 
-test('formenAngebot und festpreisSkuLesen: wie snippets/tp-mass-formen, Rund nur mit gleichen Massen', () => {
-  assert.deepEqual(formenAngebot(daten({ mehr: [mfs('formen', JSON.stringify([' Rund ', 'Oval gerade', 'oval:anfrage', 'Oval', 'Rund:Anfrage', 'Rechteck:x', 'Quadrat']))] }).quelle), { rund: 'kaufbar', oval: 'anfrage' });
+test('formenAngebot und festpreisSkuLesen: wie snippets/tp-mass-formen, Masse muessen zur Form passen', () => {
+  assert.deepEqual(formenAngebot(daten({ mehr: [mfs('formen', JSON.stringify([' Rund ', 'Oval gerade', 'oval:anfrage', 'Oval', 'Rund:Anfrage', 'Rechteck:x', 'Quadrat', 'Organisch']))] }).quelle), { rund: 'kaufbar', 'oval-gerade': 'kaufbar', oval: 'anfrage' });
   assert.deepEqual(formenAngebot(daten().quelle), {});
-  assert.deepEqual(festpreisSkuLesen('FP-7-R-200x300-K'), { variante: '7', form: 'rechteck', w: 200, l: 300 });
-  assert.deepEqual(festpreisSkuLesen('FP-7-RU-120x120-K'), { variante: '7', form: 'rund', w: 120, l: 120 });
-  assert.deepEqual(festpreisSkuLesen('FP-7-OV-80x150-K'), { variante: '7', form: 'oval', w: 80, l: 150 });
-  for (const s of ['FP-7-RU-120x130-K', 'FP-7-HR-100x200-K', 'FP-7-OV-0x150-K', 'FP-7-OV-80x150', null]) assert.equal(festpreisSkuLesen(s), null, String(s));
+  assert.deepEqual(festpreisSkuLesen('FP-7-R-200x300-K'), { variante: '7', form: 'rechteck', w: 200, l: 300, radius: 0 });
+  assert.deepEqual(festpreisSkuLesen('FP-7-RU-120x120-K'), { variante: '7', form: 'rund', w: 120, l: 120, radius: 0 });
+  assert.deepEqual(festpreisSkuLesen('FP-7-OV-80x150-K'), { variante: '7', form: 'oval', w: 80, l: 150, radius: 0 });
+  assert.deepEqual(festpreisSkuLesen('FP-7-HR-101x51-K'), { variante: '7', form: 'halbrund', w: 101, l: 51, radius: 0 }, 'Halbrund: Tiefe = halbe Breite aufgerundet');
+  assert.deepEqual(festpreisSkuLesen('FP-7-AE20-200x300-K'), { variante: '7', form: 'abgerundete-ecken', w: 200, l: 300, radius: 20 });
+  assert.deepEqual(festpreisSkuLesen('FP-7-AE30-60x100-K'), { variante: '7', form: 'abgerundete-ecken', w: 60, l: 100, radius: 30 }, 'Radius = halbe kurze Seite geht');
+  assert.deepEqual(festpreisSkuLesen('FP-7-SE-100x100-K'), { variante: '7', form: 'sechseck', w: 100, l: 100, radius: 0 });
+  for (const s of ['FP-7-RU-120x130-K', 'FP-7-HR-100x100-K', 'FP-7-HR-100x49-K', 'FP-7-VK-100x90-K', 'FP-7-AC-100x110-K', 'FP-7-AE-200x300-K', 'FP-7-AE15-200x300-K', 'FP-7-AE0-200x300-K', 'FP-7-AE010-200x300-K', 'FP-7-AE30-50x100-K', 'FP-7-AE30-59x300-K', 'FP-7-OV10-80x150-K', 'FP-7-XX-80x150-K', 'FP-7-OV-0x150-K', 'FP-7-OV-80x150', null]) assert.equal(festpreisSkuLesen(s), null, String(s));
 });
 
 test('festpreis(): Rund legt Artikel mit Formkuerzel an; Angaben nennen Form und Durchmesser, der Zuschlag steckt im Preis', async () => {
@@ -423,4 +430,133 @@ test('Abfrage Daten holt jedes Preisfeld gezielt (nicht nur aus der Sammelliste)
     const [ns, k] = key.split('.');
     assert.ok(DATEN.includes(`f_${ns}_${k}: metafield(`), key);
   }
+});
+
+// --- Stufe 3: Sonderformen (Issue 2998, Folge) ---
+// Von Hand gerechnet (0,36 EUR je 0,01 m2, Kettel 0,19 EUR je 0,01 lfm, Mindestpreis 99,00 EUR, Zuschlag Gruppe
+// "sonder": 3,00 EUR je laufendem Meter Kante, wie bei allen Teppich-nach-Mass-Produkten im Shop).
+const ALLE = mfs('formen', JSON.stringify(['Rechteck', 'Rund', 'Oval', 'Oval gerade', 'Halbrund', 'Viertelkreis', 'Abgerundete Ecken', 'Dreieck', 'Sechseck', 'Achteck', 'Organisch']));
+const SONDER3 = mfs('formzuschlag', JSON.stringify({ rund_oval: { fest_cent: 0 }, sonder: { je_lfm_cent: 300 }, anfrage: { prozent: 25 } }));
+const sonder = (a, x = {}) => berechne(daten({ mehr: [ALLE, SONDER3], ...x }), anfrage(a), HEUTE);
+
+test('Dreieck 100 x 150: Material 150 x 0,36, Kante 430 x 0,19 (Katheten + Hypotenuse), Zuschlag 430 x 3,00 / 100 = 12,90', () => {
+  const b = sonder({ form: 'dreieck', w: 100, l: 150 });
+  assert.equal(b.ok, true);
+  assert.deepEqual([b.teile.menge, b.teile.kanteEinheiten, b.teile.zuschlagCent], [150, 430, 1290]);
+  assert.equal(b.preisCent, 5400 + 8170 + 1290);
+  assert.equal(b.schluessel, 'FP-7-DR-100x150-K');
+  assert.equal(b.masse, '100 × 150 cm');
+  assert.equal(b.ausfuehrung, 'silbergrau · 100 × 150 cm, dreieck, gekettelt');
+});
+
+test('Abgerundete Ecken 200 x 300, Radius 20: Kante 966 (Rechteck minus 34,3 cm), Zuschlag 966 x 3,00 / 100 = 28,98', () => {
+  const b = sonder({ form: 'abgerundete-ecken', w: 200, l: 300, radius: 20 });
+  assert.deepEqual([b.teile.menge, b.teile.kanteEinheiten, b.teile.zuschlagCent], [600, 966, 2898]);
+  assert.equal(b.preisCent, 21600 + 18354 + 2898);
+  assert.equal(b.schluessel, 'FP-7-AE20-200x300-K');
+  assert.equal(b.ausfuehrung, 'silbergrau · 200 × 300 cm, abgerundete Ecken, Eckradius 20 cm, gekettelt');
+  assert.equal(b.radius, 20);
+});
+
+test('Halbrund 100: Box 100 x 50, Mindestpreis hebt auf 140 Einheiten, Kante 257, Zuschlag 7,71', () => {
+  const b = sonder({ form: 'halbrund', w: 100, l: 999 });
+  // Kante 257 x 0,19 = 48,83; Rest bis 99,00 = 50,17 -> 140 Einheiten (50,40); Zuschlag 257 x 3,00 / 100 = 7,71
+  assert.deepEqual([b.teile.menge, b.teile.kanteEinheiten, b.teile.zuschlagCent], [140, 257, 771]);
+  assert.equal(b.preisCent, 5040 + 4883 + 771);
+  assert.equal(b.schluessel, 'FP-7-HR-100x50-K', 'die Tiefe rechnet der Server, nicht die Anfrage');
+  assert.equal(b.masse, '100 × 50 cm');
+});
+
+test('Sechseck 100, Achteck 100, Viertelkreis 100, Oval gerade 100 x 200', () => {
+  const sechs = sonder({ form: 'sechseck', w: 100 });
+  assert.equal(sechs.preisCent, 117 * 36 + 300 * 19 + 900, 'Kante 3,00 m; Mindestpreis hebt auf 117 Einheiten; Zuschlag 9,00');
+  const acht = sonder({ form: 'achteck', w: 100 });
+  assert.equal(acht.preisCent, 101 * 36 + 331 * 19 + 993, 'Kante 3,31 m (8 x 100 x tan 22,5 Grad)');
+  const viertel = sonder({ form: 'viertelkreis', w: 100 });
+  assert.equal(viertel.preisCent, 100 * 36 + 357 * 19 + 1071, 'Kante 3,57 m (Viertelbogen + 2 Radien)');
+  assert.equal(viertel.schluessel, 'FP-7-VK-100x100-K');
+  const og = sonder({ form: 'oval-gerade', w: 100, l: 200 });
+  assert.equal(og.preisCent, 200 * 36 + 514 * 19 + 1542, 'Kante 5,14 m (2 gerade Seiten + Kreis)');
+  assert.equal(og.masse, '100 × 200 cm');
+});
+
+test('Eckradius: nur aus der Liste des Rechners, hoechstens die halbe kurze Seite; bei anderen Formen ohne Wirkung', () => {
+  const g = (radius, a = {}) => sonder({ form: 'abgerundete-ecken', w: 200, l: 300, radius, ...a });
+  for (const r of [undefined, null, 0, 5, 15, 40, -10, '20abc', 10.5]) assert.equal(g(r).grund, 'masse-ungueltig', String(r));
+  assert.equal(g('20').ok, true, 'Text mit Zahl wie im Rechner');
+  assert.equal(g(30, { w: 59, l: 300 }).grund, 'masse-ungueltig', 'Radius 30 passt nicht in 59 cm Breite (hoechstens 29)');
+  assert.equal(g(10, { w: 50, l: 300 }).ok, true);
+  assert.equal(sonder({ form: 'dreieck', w: 100, l: 150, radius: 30 }).schluessel, 'FP-7-DR-100x150-K');
+  assert.equal(sonder({ form: 'oval', w: 100, l: 150, radius: 30 }).radius, 0);
+});
+
+test('Masse der Sonderformen: Grenzen wie im Rechner', () => {
+  const g = (a) => sonder(a).grund;
+  assert.equal(g({ form: 'halbrund', w: 99 }), 'masse-ungueltig', 'Tiefe 50 braucht Breite ab 100');
+  assert.equal(g({ form: 'sechseck', w: 49 }), 'masse-ungueltig');
+  assert.equal(g({ form: 'achteck', w: 401 }), 'masse-ungueltig');
+  assert.equal(g({ form: 'viertelkreis', w: 100.5 }), 'masse-ungueltig');
+  assert.equal(g({ form: 'dreieck', w: 100, l: 1200 }), 'masse-ungueltig');
+  assert.equal(g({ form: 'oval-gerade', w: 40, l: 200 }), 'masse-ungueltig');
+});
+
+test('Sonderformen: Zuschlagsarten, Aktion und Sperren', () => {
+  const mit = (regel) => berechne(daten({ mehr: [ALLE, mfs('formzuschlag', JSON.stringify(regel))] }), anfrage({ form: 'dreieck', w: 100, l: 150 }), HEUTE);
+  assert.equal(mit({ sonder: { fest_cent: 900 } }).teile.zuschlagCent, 900);
+  assert.equal(mit({ sonder: { prozent: 15 } }).teile.zuschlagCent, 2036, '15 % von (54,00 + 81,70) = 20,36');
+  assert.equal(mit({ rund_oval: { fest_cent: 4900 } }).teile.zuschlagCent, 0, 'Gruppe rund_oval trifft das Dreieck nicht');
+  // Aktion: nur Material; Kante und Zuschlag ohne Abzug
+  const a = berechne(daten({ mehr: [ALLE, SONDER3], aktionen: [akt({})] }), anfrage({ form: 'dreieck', w: 100, l: 150 }), HEUTE);
+  assert.equal(a.teile.abzugCent, 150 * 5);
+  assert.equal(a.vergleichCent, 5400 + 8170 + 1290);
+  assert.equal(a.preisCent, 5400 + 8170 + 1290 - 750);
+  // Zuschlag ueber 0 ohne kaufbares Serviceprodukt, ungueltige Regel
+  assert.equal(sonder({ form: 'dreieck', w: 100, l: 150 }, { fzProdukt: null }).grund, 'form-gesperrt');
+  assert.equal(berechne(daten({ mehr: [ALLE, mfs('formzuschlag', '{"sonder": {"je_lfm_cent": -3}}')] }), anfrage({ form: 'dreieck', w: 100, l: 150 }), HEUTE).grund, 'form-gesperrt');
+  assert.equal(berechne(daten({ mehr: [ALLE, mfs('formzuschlag', '{"sonder": {"je_lfm_cent": -3}}')] }), anfrage(), HEUTE).ok, true, 'Rechteck bleibt kaufbar');
+  // Organisch ist Anfrage und kommt nie
+  assert.equal(sonder({ form: 'organisch', w: 100, l: 100 }).grund, 'form-nicht-unterstuetzt');
+});
+
+test('Server und Rechner rechnen jede Form gleich (viele Masse, Eckradien)', () => {
+  const formen = ['rund', 'oval', 'oval-gerade', 'halbrund', 'viertelkreis', 'abgerundete-ecken', 'dreieck', 'sechseck', 'achteck'];
+  for (const form of formen) {
+    for (const w of [100, 153, 250, 400]) {
+      for (const l of M.eingabe(form) === 'seiten' ? [60, 173, 400] : [0]) {
+        for (const radius of form === 'abgerundete-ecken' ? [10, 20, 30] : [0]) {
+          const lb = M.eingabe(form) === 'seiten' ? l : M.boxCm(form, w, 0).l;
+          const b = berechne(daten({ mehr: [ALLE, SONDER3] }), anfrage({ form, w, l, radius }), HEUTE);
+          if (!b.ok) { assert.equal(b.grund, 'masse-ungueltig', `${form} ${w}x${l}`); continue; }
+          assert.equal(b.preisCent, M.summeCent({ form, w, l: lb, radius, preisCent: 36, mindestCent: 9900, kettelCent: 19, pauschaleCent: 0, formzuschlag: SONDER3.value }), `${form} ${w}x${lb} r${radius}`);
+        }
+      }
+    }
+  }
+});
+
+test('festpreis(): Abgerundete Ecken legt Artikel mit Radius in der Nummer an; Eckradius als Angabe', async () => {
+  const { admin, rufe } = adminMock(daten({ mehr: [ALLE, SONDER3] }));
+  const r = await festpreis(admin, anfrage({ form: 'abgerundete-ecken', w: 200, l: 300, radius: 20 }), OPT);
+  assert.equal(r.ok, true);
+  assert.equal(rufe.find((x) => x.q.includes('productSet')).v.i.variants[0].inventoryItem.sku, 'FP-7-AE20-200x300-K');
+  assert.equal(r.properties.Form, 'Abgerundete Ecken');
+  assert.equal(r.properties.Eckradius, '20 cm');
+  assert.equal(r.preisCent, 21600 + 18354 + 2898);
+});
+
+test('neuSetzen(): Sonderformen werden mit Form und Radius nachgerechnet', async () => {
+  const d = daten({ mehr: [ALLE, SONDER3] });
+  const admin = async (q) => {
+    if (q.includes('tag:tp-festpreis')) return { products: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'gid://shopify/Product/90', handle: 'fp-linguria-174', tags: [TAG], quelle: { value: 'linguria-174' } }] } };
+    if (q.includes('query Daten')) return d;
+    if (q.includes('variants(first: 100')) return { product: { variants: { pageInfo: { hasNextPage: false }, nodes: [
+      { id: 'gid://shopify/ProductVariant/921', sku: 'FP-7-AE20-200x300-K', price: '400.00', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/922', sku: 'FP-7-DR-100x150-K', price: '148.60', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/923', sku: 'FP-7-AE15-200x300-K', price: '1.00', compareAtPrice: null },
+    ] } } };
+    throw new Error('unerwartet: ' + q.slice(0, 40));
+  };
+  const r = await neuSetzen(admin, { heute: HEUTE });
+  assert.equal(r.varianten, 2, 'Radius 15 gibt es nicht');
+  assert.deepEqual(r.geaendert, [{ sku: 'FP-7-AE20-200x300-K', alt: '400.00', neu: '428.52' }]);
 });
