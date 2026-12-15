@@ -1,0 +1,63 @@
+{
+  "id": "RAT-TB-035",
+  "handle": "teppichboden-mietwohnung",
+  "title": "Teppichboden in der Mietwohnung: Was ist erlaubt, was ist rückbaubar?",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Was darf ich als Mieter verlegen?",
+  "begriff": "teppichboden mietwohnung",
+  "nebenfragen": [
+    "Darf ich als Mieter Teppichboden verlegen?",
+    "Lose, fixiert oder verklebt?",
+    "Was passiert beim Auszug?",
+    "Gibt es eine Alternative zum Verlegen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppichboden-verlegen-lose-fixieren-oder-kleben",
+    "teppichboden-entfernen",
+    "laeufer-nach-mass-flur-treppe"
+  ],
+  "naechster_schritt": "teppichboden-verlegen-lose-fixieren-oder-kleben",
+  "lexikon": [],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Verlegearten, Rollenbreiten und Zubehör im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-15",
+    "grund": "Sortiment, Rollenbreiten und Raummaß-Angebot aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Lose, fixiert oder verklebt: Welche Verlegeart sich in der Mietwohnung rückbauen lässt und warum Sie vorher den Vermieter fragen.",
+  "seo": {
+    "title": "Teppichboden in der Mietwohnung: lose oder fixiert?",
+    "description": "Teppichboden in der Mietwohnung: Welche Verlegeart sich beim Auszug rückbauen lässt, wann Sie den Vermieter fragen und welche Alternative es gibt."
+  },
+  "metafields": {
+    "kurzantwort": "In der Mietwohnung fragen Sie vor jeder Änderung am Boden den Vermieter. Teppichboden lose oder fixiert lässt sich später ohne Schaden am Untergrund wieder aufnehmen, vollflächig verklebter Belag ist dauerhaft. Wer den Boden nicht anfassen darf, legt einen Läufer oder Teppich nach Maß aus.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "rechner"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-verlegeband",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
