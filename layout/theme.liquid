@@ -1,3 +1,14 @@
+{%- comment -%}
+  Produktseite (Issue 2986): content_for_layout vorab rendern, damit das Snippet tp-lcp-preload das
+  LCP-Bild (erstes Galeriebild) schon im Kopf per Preload ankuendigen kann. Die Ausgabe
+  bleibt unveraendert; im Theme-Editor und auf allen anderen Seiten wird nichts vorgerendert.
+{%- endcomment -%}
+{%- assign tp_haupt = '' -%}
+{%- assign tp_lcp_preload = '' -%}
+{%- if request.page_type == 'product' and request.design_mode == false -%}
+  {%- capture tp_haupt -%}{{ content_for_layout }}{%- endcapture -%}
+  {%- capture tp_lcp_preload -%}{%- render 'tp-lcp-preload', html: tp_haupt -%}{%- endcapture -%}
+{%- endif -%}
 <!doctype html>
 <html
   {% if request.design_mode %}
@@ -42,6 +53,7 @@
     {% endif %}
 
     {%- render 'meta-tags' -%}
+    {{ tp_lcp_preload | strip }}
     {%- render 'tp-seiten-faq-structured-data' -%}
     {%- render 'stylesheets' -%}
     {%- render 'fonts' -%}
@@ -156,7 +168,7 @@
     >
       {%- comment -%} Brotkrumen + BreadcrumbList fuer Kollektions- und Inhaltsseiten; Ausschluesse im Snippet {%- endcomment -%}
       {% if request.page_type == 'collection' or request.page_type == 'page' or request.page_type == 'metaobject' %}{% render 'tp-breadcrumb' %}{% endif %}
-      {{ content_for_layout }}
+      {%- if tp_haupt != blank -%}{{ tp_haupt }}{%- else -%}{{ content_for_layout }}{%- endif %}
     </main>
 
     {%- comment -%}
