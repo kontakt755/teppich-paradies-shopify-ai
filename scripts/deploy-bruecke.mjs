@@ -63,14 +63,26 @@ export function shopTheme(html) {
 /** Das gerade laufende Kind (der Workflow-Schritt); der SIGTERM-Handler beendet es, damit die Kette nicht weiterlaeuft. */
 export const aktuell = { kind: null };
 
-/** Kind beenden und auf sein Ende warten (SIGTERM, nach wartMs SIGKILL); es kann seinen Schritt erst zu Ende fuehren wollen. */
+/**
+ * Signal an die ganze Prozessgruppe des Kindes: `standard` startet jeden Schritt als eigene Gruppe (detached), damit auch
+ * Enkel (npm -> node -> Shopify-CLI) mitgehen und nicht verwaist weiter veroeffentlichen. Ohne eigene Gruppe (oder wenn
+ * sie schon weg ist) trifft es nur das Kind selbst.
+ */
+export function gruppeSenden(kind, signal) {
+  if (kind.pid) { try { process.kill(-kind.pid, signal); return; } catch { /* keine eigene Gruppe: unten das Kind */ } }
+  try { kind.kill(signal); } catch { /* weg */ }
+}
+
+/** Kind (samt Gruppe) beenden und auf sein Ende warten (SIGTERM, nach wartMs SIGKILL); es kann seinen Schritt erst zu Ende fuehren wollen. */
 export async function beendeKind(kind, wartMs = 10000) {
-  if (!kind || kind.exitCode !== null || kind.signalCode) return;
+  if (!kind) return;
+  if (kind.exitCode !== null || kind.signalCode) { gruppeSenden(kind, 'SIGKILL'); return; } // das Kind ist zu, ein Enkel in seiner Gruppe kann aber weiterlaufen
   const zu = new Promise((r) => kind.once('close', r));
-  try { kind.kill('SIGTERM'); } catch { /* weg */ }
+  gruppeSenden(kind, 'SIGTERM');
   const zeit = new Promise((r) => { const t = setTimeout(r, wartMs); t.unref?.(); });
   await Promise.race([zu, zeit]);
-  if (kind.exitCode === null && !kind.signalCode) { try { kind.kill('SIGKILL'); } catch { /* weg */ } await Promise.race([zu, new Promise((r) => setTimeout(r, 2000))]); }
+  if (kind.exitCode === null && !kind.signalCode) { gruppeSenden(kind, 'SIGKILL'); await Promise.race([zu, new Promise((r) => setTimeout(r, 2000))]); }
+  else gruppeSenden(kind, 'SIGKILL'); // das Kind ist zu, aber ein Enkel kann in der Gruppe noch haengen (Gruppe weg = ESRCH, egal)
 }
 
 /** Asynchron (spawn), nie spawnSync: sonst ist die Event-Loop blockiert und ein SIGTERM wuerde erst nach dem Schritt wirken. */
@@ -79,13 +91,17 @@ export function standard(cmd, args, { cwd, timeout, env } = {}) {
     let out = '';
     const sammeln = (d) => { out += d; if (out.length > 8e6) out = out.slice(-4e6); };
     let k;
-    try { k = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ exit: 1, out: String(e.message) }); return; }
+    try { k = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true }); } catch (e) { resolve({ exit: 1, out: String(e.message) }); return; }
     aktuell.kind = k;
     k.stdout.on('data', sammeln); k.stderr.on('data', sammeln);
     let zeit = false;
-    const t = setTimeout(() => { zeit = true; k.kill('SIGTERM'); setTimeout(() => k.kill('SIGKILL'), 10000).unref(); }, timeout);
-    k.on('error', (e) => { clearTimeout(t); resolve({ exit: 1, out: `${out}${e.message}` }); });
-    k.on('close', (code, signal) => { clearTimeout(t); aktuell.kind = null; resolve({ exit: zeit ? 124 : (code ?? (signal ? 143 : 1)), out }); });
+    let tk = null;
+    const t = setTimeout(() => { zeit = true; gruppeSenden(k, 'SIGTERM'); tk = setTimeout(() => gruppeSenden(k, 'SIGKILL'), 10000); }, timeout);
+    const weg = () => { clearTimeout(t); clearTimeout(tk); };
+    k.on('error', (e) => { weg(); resolve({ exit: 1, out: `${out}${e.message}` }); });
+    // Das Kind ist zu: was in seiner Gruppe noch haengt (Enkel, der SIGTERM ignoriert oder die Pipes offen haelt) endet sofort, sonst liefe es verwaist weiter und die Sperre fiele zu frueh
+    k.on('exit', () => gruppeSenden(k, 'SIGKILL'));
+    k.on('close', (code, signal) => { weg(); aktuell.kind = null; resolve({ exit: zeit ? 124 : (code ?? (signal ? 143 : 1)), out }); });
   });
 }
 
@@ -166,7 +182,8 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
       try {
         const h2 = await holen(SHOP);
         const t = h2.status === 200 ? shopTheme(h2.html) : null; // eine Fehlerseite ist kein Nachweis
-        if (t && t.id && t.role) { veroeffentlicht = t.id === previewId && t.role === 'main'; stand = veroeffentlicht ? `Das neue Theme ${previewId} ist trotzdem schon MAIN` : `Der Shop zeigt weiter Theme ${t.id} (${t.role})`; }
+        // true nur, wenn die Storefront das neue Theme als MAIN zeigt. Ein anderes Theme beweist nichts (Zwischenspeicher kann veraltet sein): bleibt null
+        if (t && t.id && t.role) { if (t.id === previewId && t.role === 'main') { veroeffentlicht = true; stand = `Das neue Theme ${previewId} ist trotzdem schon MAIN`; } else stand = `Der Shop zeigt (evtl. aus dem Zwischenspeicher) Theme ${t.id} (${t.role}); nicht bestaetigt, dass Live nicht doch durchlief - vor jedem neuen Live-Versuch per Admin API pruefen, welches Theme MAIN ist (npm run -s kurz -- themes-query)`; }
       } catch { /* stand bleibt unbekannt */ }
       return ende('fehler', `Live meldete Fehler (Exit ${lv.exit}). ${stand}.${veroeffentlicht === true ? ` Buchung trotzdem noetig: live.themeId = ${previewId}, preview.themeId = ${liveId} in live-theme.json.` : ''}\n${lv.out.trim().split('\n').slice(-30).join('\n')}`, { commit: kopf, previewId, liveId, veroeffentlicht });
     }
@@ -189,6 +206,29 @@ export async function deployKette({ wurzel, commit, nur, freigabe, lauf = standa
 function warten(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
 
 /**
+ * Verwaiste Erwerbssperre wegraeumen, ohne die frische eines anderen zu treffen: zwei Prozesse koennen denselben toten Halter
+ * erkennen, und der zweite wuerde sonst das gerade neu angelegte Verzeichnis des ersten umbenennen. Darum (1) kurz vor dem
+ * Umbenennen noch einmal lesen und nur bei demselben, weiterhin toten Halter weitermachen, (2) nach dem Umbenennen pruefen,
+ * ob wirklich der erwartete Halter darin stand - sonst zurueckstellen, solange der Platz frei ist. Gibt true zurueck, wenn geraeumt wurde.
+ * Restrisiko (ohne flock in Node nicht schliessbar): stirbt ein Halter UND erwerben zwei Prozesse im selben Mikrosekundenfenster zwischen Pruefung und Umbenennen neu,
+ * koennen kurz zwei im Abschnitt "Sperrdatei lesen/schreiben" sein. Dahinter halten die Schreibsperre `wx` auf deploy.sperre, die Workflow-Sperre (WORKTREE_BUSY) und die Ein-Deploy-Regel des Dienstes.
+ */
+export function raeumeVerwaist(d, halter, tag) {
+  const lies = (dir) => { try { return Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { return NaN; } };
+  const gleich = (a, b) => (Number.isNaN(a) && Number.isNaN(b)) || a === b;
+  if (!gleich(lies(d), halter)) return false; // inzwischen hat jemand anderes die Sperre (oder den Halter) erneuert
+  if (Number.isInteger(halter) && halter > 0) { try { process.kill(halter, 0); return false; } catch { /* weiter: tot */ } }
+  const weg = `${d}.tot.${tag}`;
+  try { fs.renameSync(d, weg); } catch { return false; } // jemand war schneller
+  if (!gleich(lies(weg), halter)) { // erwischt: es war die frische Sperre eines anderen
+    try { if (!fs.existsSync(d)) fs.renameSync(weg, d); else fs.rmSync(weg, { recursive: true, force: true }); } catch { /* egal */ }
+    return false;
+  }
+  fs.rmSync(weg, { recursive: true, force: true });
+  return true;
+}
+
+/**
  * Alle Erwerbsversuche laufen nacheinander: mkdir ist atomar, im Ordner steht die PID des Halters.
  * Geraeumt wird nur, wenn der Halter nachweislich tot ist (oder nach 60 s keine PID da ist, weil der Halter vor dem Schreiben starb) -
  * nie bei lebendem Halter, so langsam er auch ist. Aufraeumen per Wegrenamen: nur einer gewinnt.
@@ -207,7 +247,7 @@ function erwerb(datei) {
         let tot = false;
         if (Number.isInteger(halter) && halter > 0) { try { process.kill(halter, 0); } catch { tot = true; } }
         else tot = Date.now() - fs.statSync(d).mtimeMs > 60000;
-        if (tot) { const weg = `${d}.tot.${meine}.${i}`; fs.renameSync(d, weg); fs.rmSync(weg, { recursive: true, force: true }); }
+        if (tot) raeumeVerwaist(d, halter, `${meine}.${i}`);
       } catch { /* jemand war schneller */ }
       warten(25);
     }
