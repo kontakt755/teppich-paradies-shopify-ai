@@ -288,7 +288,7 @@ test('Pause: Snippet reicht Fenster und Hinweis durch, Sonderposten sind ausgeno
   const lz = lies('snippets/tp-lieferzeit.liquid');
   assert.match(lz, /render 'tp-lieferpause', product: product, ausgabe: 'attr'/);
   assert.match(lz, /\{\{ tp_lz_pause_attr \}\}/);
-  assert.equal((lz.match(/ausgabe: 'hinweis'/g) || []).length, 2); // produkt und warenkorb
+  assert.equal((lz.match(/ausgabe: 'hinweis'/g) || []).length, 4); // produkt, warenkorb, rechner und mass
   const schema = JSON.parse(lies('config/settings_schema.json'));
   const ids = schema.flatMap((g) => (g.settings || []).map((e) => e.id));
   assert.ok(ids.includes('tp_lieferpause_von') && ids.includes('tp_lieferpause_bis'));
