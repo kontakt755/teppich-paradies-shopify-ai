@@ -391,6 +391,7 @@ function schlankePosition(pos, statusAlle, jetzt) {
     kunde: geklaert(pos.kunde),
     ausfuehrung: Array.isArray(pos.ausfuehrung) ? pos.ausfuehrung : [],
     ausRolleCm: pos.ausRolleCm ?? null,
+    florVerlauf: pos.florVerlauf === true,
     // Rollenware/Teppichboden (Warengruppe rolle): Preise sind beim Lieferanten hinterlegt, keine Fakturasperre noetig.
     rollenware: pos.rollenware === true,
     sku: geklaert(pos.sku),
@@ -901,7 +902,7 @@ export function gemeinsameZuschnitte(positionen, st) {
     for (const { p, z } of liste) {
       const anzahl = Math.max(1, Math.round(Number(p.menge) || 1));
       einzelLfm += z.lfm * anzahl;
-      for (let i = 0; i < anzahl; i++) stuecke.push({ ...fertigMasse(p), lineItemId: p.lineItemId });
+      for (let i = 0; i < anzahl; i++) stuecke.push({ ...fertigMasse(p), lineItemId: p.lineItemId, fest: p.florVerlauf === true });
     }
     if (stuecke.length < 2 || stuecke.some(s => !s.w)) continue;
     const plan = gemeinsamerZuschnitt(stuecke, liste[0].z.rolleCm, st?.ware?.ohneRaummassPufferCm);

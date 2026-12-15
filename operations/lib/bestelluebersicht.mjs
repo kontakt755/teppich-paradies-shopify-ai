@@ -18,7 +18,7 @@ import { procurementReady, GRUPPE } from './ampel.mjs';
 import { normalisiereLineItem } from '../sync/orders.mjs';
 import { istMusterPosition as musterRegel, nurMusterversandErstattet } from './muster.mjs';
 import { istTestbestellung } from './testbestellung.mjs';
-import { kettelZuschnitt, wirdGekettelt } from './kettelpuffer.mjs';
+import { kettelZuschnitt, wirdGekettelt, florVerlaufErhalten } from './kettelpuffer.mjs';
 import { ROUTE } from './route.mjs';
 
 export const ADMIN_ORDER_URL = 'https://admin.shopify.com/store/sjjyq1-6w/orders/';
@@ -548,6 +548,8 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
           // Rollenbreite fehlt oft (Konfigurator schreibt sie seit 14.10. nicht mehr, Produktfeld nicht ueberall gepflegt):
           // jede Massanfertigung mit Einfassung wird aus Teppichboden geschnitten. Die Fakturasperre ist ohnehin je Lieferant.
           || massanfertigung),
+        // Velours/Hochflor: im gemeinsamen Zuschnitt nie gedreht (Inhaber 15.12.2026).
+        florVerlauf: florVerlaufErhalten(item.produkt),
         ausRolleCm: massanfertigung ? (item.eingaben?.ausRolleCm ?? produktRollenbreiteCm(item.produkt)) : null,
         // Wunschmass-Rechner: Mass nur in diesen Properties, rund und oval nach echter Flaeche (resolve.mjs).
         wunschmassRechner: !istM && leer(props['Maße']) && leer(props['Gewünschte Länge']) && ['Durchmesser', 'Seitenlänge', 'Breite'].some(k => !leer(props[k])),

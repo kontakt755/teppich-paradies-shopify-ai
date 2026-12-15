@@ -137,7 +137,7 @@ export function sauberesBestellmass(x) {
       gemeinsam: true,
       gruppenRefs: Array.isArray(x.gruppenRefs) ? x.gruppenRefs.map(r => String(r).slice(0, 30)).slice(0, 30) : [],
       gruppeIds: Array.isArray(x.gruppeIds) ? x.gruppeIds.map(r => String(r).slice(0, 40)).slice(0, 30) : [],
-      lage: typeof x.lage === 'string' ? x.lage.slice(0, 4000) : null,
+      lage: typeof x.lage === 'string' ? x.lage.slice(0, 20000) : null,
       mitglieder: (Array.isArray(x.mitglieder) ? x.mitglieder : []).map(paar).filter(Boolean).slice(0, 30),
     } : {}),
   };
