@@ -428,15 +428,17 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
     if (!kandidaten.length) { fehlend.push(r); continue; }
     const best = Math.max(...kandidaten.map(x => x.s));
     const gleichGut = kandidaten.filter(x => x.s === best).map(x => x.a);
-    const pr = einzelpreis(r);
-    // Gleichstand (dieselbe EAN fuer mehrere Qualitaeten): erst die Bezeichnung, dann der Preis, dann die Menge.
+    // Gleichstand (dieselbe EAN fuer mehrere Qualitaeten): erst die Bezeichnung, dann der Preis, dann die Menge -
+    // je naechste der beiden Lesarten (Spaltenfolge geraten, siehe zeileLesen).
+    const lesen = [r, ...(r.alternativ ? [{ ...r, ...r.alternativ }] : [])];
     const rw = woerter(r.text);
     const gemeinsam = x => [...woerter(x.text)].filter(w => rw.has(w)).length;
-    const a = gleichGut.sort((x, y) => gemeinsam(y) - gemeinsam(x) || Math.abs(einzelpreis(x) - pr) - Math.abs(einzelpreis(y) - pr)
-      || Math.abs(x.menge - r.menge) - Math.abs(y.menge - r.menge))[0];
+    const abstand = (x, wert) => Math.min(...lesen.map(l => Math.abs(wert(x) - wert(l))));
+    const a = gleichGut.sort((x, y) => gemeinsam(y) - gemeinsam(x) || abstand(x, einzelpreis) - abstand(y, einzelpreis)
+      || abstand(x, p => p.menge) - abstand(y, p => p.menge))[0];
     // Zwei Lesarten (Spaltenfolge geraten, siehe zeileLesen). Die AB nennt manchmal nur einen Preis je Stueck: eine
     // andere Menge kann auch m2 sein - dann ist diese Lesart nicht vergleichbar.
-    const lesarten = [r, ...(r.alternativ ? [{ ...r, ...r.alternativ }] : [])].filter(x => !(a.nurStueck && !nah(a.menge, x.menge)));
+    const lesarten = lesen.filter(x => !(a.nurStueck && !nah(a.menge, x.menge)));
     if (!lesarten.length) { andereEinheit.push(r); continue; }
     abweichungen.push(...waehleLesart(lesarten, r, a, abText));
   }

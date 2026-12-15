@@ -306,3 +306,13 @@ test('vergleichen: Preis je Stueck in der AB - die vertauschte Lesart darf die S
   // Ohne Gegenlesart bleibt es wie bisher: Mengenangabe verschieden, nicht pruefbar.
   assert.equal(vergleichen([{ ...re[0], alternativ: undefined }], ab).ergebnis, 'nicht_pruefbar');
 });
+
+test('vergleichen: gleiche Kennung und Bezeichnung in der AB - die Zuordnung folgt der naechsten Lesart (Review Runde 2)', () => {
+  const ab = [
+    { menge: 5, preis: 50, betrag: 250, art: null, text: 'Ware', kennungen: kennung },
+    { menge: 50.1, preis: 7.95, betrag: 398.3, art: null, text: 'Ware', kennungen: kennung },
+  ];
+  const re = [{ menge: 7.95, preis: 50.1, betrag: 398.3, alternativ: { menge: 50.1, preis: 7.95 }, art: null, text: 'Ware', kennungen: kennung }];
+  assert.equal(vergleichen(re, ab).ergebnis, 'passt');
+  assert.equal(vergleichen(re, [...ab].reverse()).ergebnis, 'passt');
+});
