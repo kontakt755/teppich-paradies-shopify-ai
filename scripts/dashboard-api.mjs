@@ -34,6 +34,7 @@ import { personId as bestellPersonId } from '../docs/ai-dashboard/lib/beschaffun
 import { istKundenLinkWert, kundenSchluesselZu } from '../docs/ai-dashboard/lib/kunden-linkwert.mjs';
 import { kalendertag } from '../docs/ai-dashboard/lib/kalendertage.mjs';
 import { herstellerVergleich } from '../docs/ai-dashboard/lib/herstellervergleich.mjs';
+import { auchBei } from '../docs/ai-dashboard/lib/auch-bei.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { normalizeTask, requirementsFor, labelChangesFor, mitBlockerAbschnitt, STATUS_BY_KEY, STATUS_LABELS } from '../docs/ai-dashboard/lib/model.mjs';
@@ -4979,7 +4980,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // (zuordnung.json, "gemischt: …") wird nicht mehr gezeigt. Sonst bleibt das Feld null.
       const vergleiche = readJsonGecacht(path.join(dir, 'hersteller', 'vergleiche.json'));
       const hersteller = herstellerVergleich(produkt, vergleiche?.produkte?.[handle]);
-      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, hersteller, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
+      // "Auch bei" (Inhaber 15.12.2026): dieselbe Ware bei einem weiteren Haendler, nur belegte Eintraege.
+      const auchBeiDatei = readJsonGecacht(path.join(dir, 'lexikon', 'auch-bei.json'));
+      const auchBeiListe = auchBei(auchBeiDatei?.produkte?.[handle]);
+      return { verfuegbar: true, quelle: file, produkt: lexikonProduktMitSchnellzugriff(produkt, stammdaten), wartendeKunden: offen, offeneBestellungen, hersteller, auchBei: auchBeiListe, ampel: ampelKurz(lexikonAmpeln(daten, dir).get(produkt)) };
     },
 
     /**
