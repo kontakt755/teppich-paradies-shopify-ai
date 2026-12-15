@@ -99,6 +99,19 @@ test('Klick im Bestellmail-Dialog: ein verfaelschtes Bestellmass wird verworfen,
   assert.deepEqual(bm.bestellt, { b: 400, l: 243 }, 'Einzelklick ohne Auswahl: Server rechnet 400 x 243 fuer 240 x 320');
 }));
 
+test('Klick im Bestellmail-Dialog: passende Masse, aber manipulierte Zusatzfelder - gespeichert wird die Server-Rechnung (Review #3132)', async () => mitServer(async ({ get, bestellt, stand }) => {
+  const mail = await (await get('/api/einkauf/bestellmail?lieferant=A&ziel=kettler')).json();
+  const echt = mail.mails[0].bestellmasse[IDS[2]];
+  const falsch = { ...echt, einzige: true, referenz: 'fremd-1', gruppenRefs: ['fremd-1'], mitglieder: [{ b: 240, l: 320 }], lage: 'Lage: erfunden' };
+  assert.equal((await bestellt(IDS[2], { ueberQuelle: 'bestellnachricht', bestellmass: falsch })).status, 200);
+  const bm = (await stand(IDS[2])).bestellmass;
+  assert.equal(bm.einzige, true === echt.einzige ? true : undefined);
+  assert.notEqual(bm.referenz, 'fremd-1');
+  assert.deepEqual(bm.gruppenRefs, echt.gruppenRefs);
+  assert.deepEqual(bm.mitglieder, echt.mitglieder);
+  assert.equal(bm.lage, echt.lage);
+}));
+
 test('Kettler- und Abholer-Nachricht nennen das gespeicherte Gruppenmass und die Lage', async () => mitServer(async ({ get, bestellt }) => {
   for (const id of IDS) await bestellt(id, { ueberQuelle: 'sammelaktion', auswahl: IDS });
   // Der Abholer bekommt seine Nachricht erst, wenn die AB einen Abholtag nennt (bestaetigter Liefertermin).

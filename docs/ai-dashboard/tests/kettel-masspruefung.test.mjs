@@ -171,3 +171,10 @@ test('bestellmassPasstZurRechnung (#3050): Anzeigefelder egal, Masse, Gruppe und
   assert.equal(bestellmassPasstZurRechnung(mail, null), false, 'ohne Server-Rechnung nie ungeprueft speichern');
   assert.equal(bestellmassPasstZurRechnung(null, server), false);
 });
+
+test('sauberesBestellmass (#3050, Review #3132): die Lage bleibt auch bei vielen Stuecken vollstaendig', () => {
+  const lage = `Lage (12 Stück): ${Array.from({ length: 12 }, (_, i) => `${i + 1}. ${i * 100} cm von links, ${i * 200} cm vom Anfang, Platz 103 × 203 cm`).join('; ')}`;
+  assert.ok(lage.length > 400);
+  const bm = sauberesBestellmass({ bestellt: { b: 400, l: 900 }, kettel: { b: 100, l: 200 }, gemeinsam: true, gruppeIds: ['1'], mitglieder: [{ b: 100, l: 200 }], lage });
+  assert.equal(bm.lage, lage);
+});

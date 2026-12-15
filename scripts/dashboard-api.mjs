@@ -4284,14 +4284,16 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (status === 'geliefert' && !vorher?.status && lieferwegVon(p, vorher)?.weg === 'lager') throw new ApiError(409, LAGERWARE_KOMMT_NICHT_AN);
       if (status === 'bestellt' && p && !p.istMuster) pruefeLagerwareLesbar(modell);
       // Bestellmass fuer den Vermerk "bestellt ueber Kettler": Was die Bestellmail dem Dialog mitgegeben hat, gilt nur, wenn die
-      // Server-Rechnung dasselbe ergibt (Issue #3050 Punkt 3); sonst zaehlt die Rechnung des Servers, nie eine Zahl aus dem Browser.
+      // Server-Rechnung dasselbe ergibt (Issue #3050 Punkt 3); gespeichert wird in jedem Fall die Rechnung des Servers, nie ein Feld aus dem Browser.
       const bestellmassFuerVermerk = () => {
         const geschwister = [...(modell?.auftraege || []), ...(modell?.testauftraege || [])].find(a => a.id === orderId)?.positionen || [];
         const rechne = nur => kettlerBestellmassFuer(dir, p, geschwister, { statusAlle: leseAktuellenStatus(file, modell), nur });
         const ausMail = bestellmassAusMail(payload, payload?.ueberQuelle);
         if (ausMail) {
           const nur = ausMail.gemeinsam ? new Set([...(ausMail.gruppeIds ?? []), String(lineItemId)]) : null;
-          if (bestellmassPasstZurRechnung(ausMail, rechne(nur))) return ausMail;
+          // Gespeichert wird immer die Server-Rechnung: Referenz, Lage, "einzige" und Mitglieder aus dem Browser sind ungeprueft.
+          const vomServer = rechne(nur);
+          if (bestellmassPasstZurRechnung(ausMail, vomServer)) return vomServer;
           audit({ actor, action: 'auftragsstatus-bestellmass-verworfen', orderId, lineItemId });
         }
         return rechne(sammelAuswahl(payload));
