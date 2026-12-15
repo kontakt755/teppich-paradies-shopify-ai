@@ -35,9 +35,9 @@ function umgebung({ stand, zuschlagOk = true, antwort }) {
 const antwortFuer = (preisCent) => ({ ok: true, variante: 9001, preisCent, properties: { _Flaeche: '600', _Kante: '793' } });
 const stand = (x) => ({ form: 'oval', w: 200, l: 300, zuschnitt: null, zuschlagCent: 4900, endCent: 41567, ...x });
 
-test('Rund, Oval und Rechteck sind Festpreis-Formen, Sonderformen und Anfrageformen nicht', () => {
-  for (const form of ['rechteck', 'rund', 'oval']) assert.equal(umgebung({ stand: stand({ form }) }).festpreisMoeglich(), true, form);
-  for (const form of ['halbrund', 'viertelkreis', 'oval-gerade', 'abgerundete-ecken', 'dreieck', 'sechseck', 'achteck', 'organisch', 'schablone', 'skizze']) {
+test('Alle Formen mit Preis sind Festpreis-Formen, Anfrageformen nicht', () => {
+  for (const form of ['rechteck', 'rund', 'oval', 'oval-gerade', 'halbrund', 'viertelkreis', 'abgerundete-ecken', 'dreieck', 'sechseck', 'achteck']) assert.equal(umgebung({ stand: stand({ form }) }).festpreisMoeglich(), true, form);
+  for (const form of ['organisch', 'schablone', 'skizze', '', undefined]) {
     assert.equal(umgebung({ stand: stand({ form }) }).festpreisMoeglich(), false, form);
   }
 });
@@ -53,6 +53,15 @@ test('Anfrage an den Dienst nennt Form und Masse; Schluessel trennt die Formen (
   const oval = umgebung({ stand: stand({ form: 'oval', w: 200, l: 200 }) });
   assert.deepEqual(rund.festpreisAnfrageDaten(), { produkt: 'linguria-174', variante: '7', form: 'rund', w: 200, l: 200 });
   assert.notEqual(rund.festpreisSchluessel(), oval.festpreisSchluessel());
+});
+
+test('Abgerundete Ecken: Radius gehoert zur Anfrage und zum Schluessel; andere Formen schicken keinen', () => {
+  const ae = (radius) => umgebung({ stand: stand({ form: 'abgerundete-ecken', radius }) });
+  assert.deepEqual(ae('20').festpreisAnfrageDaten(), { produkt: 'linguria-174', variante: '7', form: 'abgerundete-ecken', w: 200, l: 300, radius: 20 });
+  assert.notEqual(ae('10').festpreisSchluessel(), ae('30').festpreisSchluessel(), 'zwei Radien sind zwei Artikel');
+  assert.ok(!('radius' in umgebung({ stand: stand({ form: 'dreieck', radius: '20' }) }).festpreisAnfrageDaten()));
+  const halb = umgebung({ stand: stand({ form: 'halbrund', w: 100, l: 50 }) });
+  assert.deepEqual(halb.festpreisAnfrageDaten(), { produkt: 'linguria-174', variante: '7', form: 'halbrund', w: 100, l: 50 });
 });
 
 test('Zeile: Teppich + Kettelservice + Formzuschlag werden zu einer Festpreis-Zeile ohne Zuschlag-Pflicht', async () => {
@@ -82,8 +91,8 @@ test('Rueckfall: abweichender Preis, fehlende oder fremde Zusatzzeile, doppelte 
   assert.equal(await umgebung({ stand: stand(), antwort: antwortFuer(41567) }).festpreisZeile([hauptzeile, kettel, zuschlag, { id: 333, quantity: 1, properties: {} }], {}), null);
   assert.equal(await umgebung({ stand: stand(), antwort: antwortFuer(41567) }).festpreisZeile([hauptzeile, kettel, zuschlag, zuschlag], {}), null);
   assert.equal(await umgebung({ stand: stand(), antwort: antwortFuer(41567) }).festpreisZeile([hauptzeile, kettel, kettel, zuschlag], {}), null);
-  // kein Dienst / Sonderform: gar keine Anfrage
-  const e = umgebung({ stand: stand({ form: 'halbrund' }), antwort: antwortFuer(41567) });
+  // Anfrageform: gar keine Anfrage an den Dienst
+  const e = umgebung({ stand: stand({ form: 'organisch' }), antwort: antwortFuer(41567) });
   assert.equal(await e.festpreisZeile([hauptzeile, kettel, zuschlag], {}), null);
   assert.equal(e.gefragt.length, 0);
 });

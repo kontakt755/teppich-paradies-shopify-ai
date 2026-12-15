@@ -38,10 +38,12 @@ const festpreisZeile = (extra = {}) => normalisiereLineItem({
 });
 
 test('festpreisSku liest Quellvariante und Mass nur aus der Server-Artikelnummer', () => {
-  assert.deepEqual(festpreisSku('FP-777-R-200x300-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rechteck', formName: 'Rechteck', w: 200, l: 300 });
-  assert.deepEqual(festpreisSku('FP-777-RU-120x120-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rund', formName: 'Rund', w: 120, l: 120 });
-  assert.deepEqual(festpreisSku('FP-777-OV-80x150-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'oval', formName: 'Oval', w: 80, l: 150 });
-  for (const s of ['FP-777-R-200x300', 'FP-x-R-200x300-K', 'KT-SAND', 'FP-777-R-0x300-K', 'FP-777-RU-120x130-K', 'FP-777-HR-100x200-K', null]) assert.equal(festpreisSku(s), null);
+  assert.deepEqual(festpreisSku('FP-777-R-200x300-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rechteck', formName: 'Rechteck', w: 200, l: 300, radius: 0 });
+  assert.deepEqual(festpreisSku('FP-777-RU-120x120-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rund', formName: 'Rund', w: 120, l: 120, radius: 0 });
+  assert.deepEqual(festpreisSku('FP-777-OV-80x150-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'oval', formName: 'Oval', w: 80, l: 150, radius: 0 });
+  assert.deepEqual(festpreisSku('FP-777-HR-101x51-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'halbrund', formName: 'Halbrund', w: 101, l: 51, radius: 0 });
+  assert.deepEqual(festpreisSku('FP-777-AE20-200x300-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'abgerundete-ecken', formName: 'Abgerundete Ecken', w: 200, l: 300, radius: 20 });
+  for (const s of ['FP-777-R-200x300', 'FP-x-R-200x300-K', 'KT-SAND', 'FP-777-R-0x300-K', 'FP-777-RU-120x130-K', 'FP-777-HR-100x200-K', 'FP-777-VK-100x90-K', 'FP-777-AE-200x300-K', 'FP-777-AE15-200x300-K', 'FP-777-OV10-80x150-K', 'FP-777-XX-80x150-K', null]) assert.equal(festpreisSku(s), null);
 });
 
 test('istFestpreisZeile verlangt Artikelnummer und Festpreis-Produkt', () => {
@@ -65,7 +67,7 @@ test('alsQuellzeile: Quellvariante, sichtbare Angaben, Mass aus der Artikelnumme
   assert.equal(z.variantTitle, 'Sand Hell');
   assert.equal(z.variant.product.handle, 'testteppich-nach-mass');
   assert.equal(z.id, 'gid://shopify/LineItem/1');
-  assert.deepEqual(z.festpreis, { sku: 'FP-777-R-200x300-K', variantId: 'gid://shopify/ProductVariant/9001', handle: 'fp-testteppich-nach-mass', quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rechteck', breiteCm: 200, laengeCm: 300, quelleFehlt: false });
+  assert.deepEqual(z.festpreis, { sku: 'FP-777-R-200x300-K', variantId: 'gid://shopify/ProductVariant/9001', handle: 'fp-testteppich-nach-mass', quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rechteck', radiusCm: 0, breiteCm: 200, laengeCm: 300, quelleFehlt: false });
   assert.equal(istFestpreisZeile(z), false);
 });
 
@@ -161,4 +163,50 @@ test('Oval: Maße, Form und Kante (Ellipse) aus der Artikelnummer', async () => 
   const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: [li] });
   assert.deepEqual(item.eingaben.masse, { breiteCm: 200, laengeCm: 300 });
   assert.equal(item.formzuschlag, null);
+});
+
+const SONDER_REGEL = JSON.stringify({ rund_oval: { fest_cent: 0 }, sonder: { je_lfm_cent: 300 } });
+const quelleSonder = () => {
+  const q = quelleRoh();
+  q.product.metafields.nodes.push(mf('service', 'formzuschlag', SONDER_REGEL));
+  return q;
+};
+async function sonderzeile(sku, form, masse) {
+  const orders = [{ id: 'gid://shopify/Order/1', lineItems: { nodes: [formZeile(sku, form, masse)] } }];
+  await ergaenzeFestpreisQuellen({ execute: async () => ({ nodes: [quelleSonder()] }) }, orders);
+  const li = orders[0].lineItems.nodes[0];
+  return { li, p: propertiesMap(li.customAttributes), item: resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: [li] }) };
+}
+
+test('Sonderformen: Form, Maß der Box, Eckradius und Kante nach Kontur aus der Artikelnummer; keine Fehlmeldung zum Zuschlag', async () => {
+  const faelle = [
+    ['FP-777-HR-120x60-K', 'Halbrund', '120 × 60 cm', null, '1,89 m + 1,20 m', 'Fertigmaß: 120 × 60 cm (Halbrund)'],
+    ['FP-777-DR-100x150-K', 'Dreieck', '100 × 150 cm', null, '4,3 m', 'Fertigmaß: 100 × 150 cm (Dreieck)'],
+    ['FP-777-SE-100x100-K', 'Sechseck', '100 × 100 cm', null, '3 m', 'Fertigmaß: 100 × 100 cm (Sechseck)'],
+    ['FP-777-AE20-200x300-K', 'Abgerundete Ecken', '200 × 300 cm', '20 cm', '9,66 m', 'Fertigmaß: 200 × 300 cm (Abgerundete Ecken)'],
+    ['FP-777-OG-100x200-K', 'Oval mit geraden Seiten', '100 × 200 cm', null, '5,14 m', 'Fertigmaß: 100 × 200 cm (Oval mit geraden Seiten)'],
+  ];
+  for (const [sku, form, masse, radius, kante, fertig] of faelle) {
+    const { li, p, item } = await sonderzeile(sku, form, 'Ø 999 cm');
+    assert.deepEqual([p.Form, p['Maße'], p.Eckradius ?? null], [form, masse, radius], sku);
+    if (!kante.includes('+')) assert.equal(p['Kante umlaufend'], kante, sku);
+    assert.equal(item.formzuschlag, null, sku);
+    assert.equal(item.masspruefung.status, 'ok', sku);
+    assert.equal(ausfuehrungFuer(p)[0], fertig, sku);
+    assert.equal(li.festpreis.form.length > 0, true);
+    assert.equal(li.festpreis.radiusCm, radius ? 20 : 0);
+  }
+});
+
+test('Halbrund 120: Kante = Halbbogen 1,885 m + gerade Seite 1,20 m = 3,08 m', async () => {
+  const { p } = await sonderzeile('FP-777-HR-120x60-K', 'Halbrund', '120 × 60 cm');
+  assert.equal(p['Kante umlaufend'], '3,08 m');
+});
+
+test('Ein vom Kunden eingeschleuster Eckradius an einer Festpreis-Zeile ohne AE-Nummer faellt weg', async () => {
+  const li0 = formZeile('FP-777-DR-100x150-K', 'Dreieck', '100 × 150 cm');
+  li0.customAttributes.push({ key: 'Eckradius', value: '30 cm' }, { key: '_Eckradius', value: '30 cm' });
+  const orders = [{ id: 'gid://shopify/Order/1', lineItems: { nodes: [li0] } }];
+  await ergaenzeFestpreisQuellen({ execute: async () => ({ nodes: [quelleSonder()] }) }, orders);
+  assert.equal(propertiesMap(orders[0].lineItems.nodes[0].customAttributes).Eckradius, undefined);
 });

@@ -174,6 +174,15 @@ test('Warenkorb-Rueckweg der Festpreis-Zeile traegt Form und Mass (Rechteck, Run
   assert.equal(await link(fest('Oval', '80 × 150 cm')), '/products/test?variant=2&breite=80&laenge=150&form=oval');
   assert.equal(await link(fest('', '80 × 150 cm')), '/products/test?variant=2&breite=80&laenge=150&form=rechteck', 'Zeile aus Stufe 1 ohne _Form');
   assert.equal(await link(fest('Rund', 'Ø x cm')), '/products/test?variant=2', 'unlesbares Mass: nur Produkt und Farbe');
+  // Sonderformen: ein Mass ohne Laenge, Halbrund mit der Breite der Box, Eckradius mit
+  assert.equal(await link(fest('Halbrund', '120 × 60 cm')), '/products/test?variant=2&breite=120&form=halbrund');
+  assert.equal(await link(fest('Sechseck', '100 × 100 cm')), '/products/test?variant=2&breite=100&form=sechseck');
+  assert.equal(await link(fest('Viertelkreis', '100 × 100 cm')), '/products/test?variant=2&breite=100&form=viertelkreis');
+  assert.equal(await link(fest('Dreieck', '100 × 150 cm')), '/products/test?variant=2&breite=100&laenge=150&form=dreieck');
+  assert.equal(await link(fest('Oval mit geraden Seiten', '100 × 200 cm')), '/products/test?variant=2&breite=100&laenge=200&form=oval-gerade');
+  const ae = fest('Abgerundete Ecken', '200 × 300 cm'); ae.properties._Eckradius = '20 cm';
+  assert.equal(await link(ae), '/products/test?variant=2&breite=200&laenge=300&form=abgerundete-ecken&radius=20');
+  assert.equal(await link(fest('Organisch', '100 × 100 cm')), '/products/test?variant=2', 'unbekannte Form: nur Produkt und Farbe');
 });
 
 test('Alte unlesbare Masse, Laengenware und andere Produkte behalten ihren bisherigen Rueckweg', async () => {

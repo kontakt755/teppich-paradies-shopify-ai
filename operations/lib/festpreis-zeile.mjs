@@ -18,26 +18,39 @@ import { createRequire } from 'node:module';
 createRequire(import.meta.url)('../../assets/tp-masstepich-rechnung.js');
 const MASS = globalThis.TPMass;
 
-// Formen der Festpreis-Zeile (Kuerzel wie apps/tp-festpreis/src/festpreis.mjs, FORMEN):
-// R Rechteck, RU Rund (Durchmesser, B = L), OV Oval.
-const FORMEN = Object.freeze({ R: { form: 'rechteck', name: 'Rechteck' }, RU: { form: 'rund', name: 'Rund' }, OV: { form: 'oval', name: 'Oval' } });
-const SKU = /^FP-(\d{1,20})-(R|RU|OV)-(\d{1,4})x(\d{1,4})-K$/;
+// Formen der Festpreis-Zeile (Kuerzel wie apps/tp-festpreis/src/festpreis.mjs, FORMEN). B x L in der Artikelnummer
+// ist das umschliessende Rechteck; bei Formen mit einem Mass (Rund, Halbrund, Viertelkreis, Sechseck, Achteck) ist L
+// die Tiefe der Box. Abgerundete Ecken tragen den Eckradius direkt hinter dem Kuerzel (AE20).
+const FORMEN = Object.freeze({
+  R: { form: 'rechteck', name: 'Rechteck' }, RU: { form: 'rund', name: 'Rund' }, OV: { form: 'oval', name: 'Oval' },
+  OG: { form: 'oval-gerade', name: 'Oval mit geraden Seiten' }, HR: { form: 'halbrund', name: 'Halbrund' },
+  VK: { form: 'viertelkreis', name: 'Viertelkreis' }, AE: { form: 'abgerundete-ecken', name: 'Abgerundete Ecken' },
+  DR: { form: 'dreieck', name: 'Dreieck' }, SE: { form: 'sechseck', name: 'Sechseck' }, AC: { form: 'achteck', name: 'Achteck' },
+});
+const ECKRADIEN = Object.freeze([10, 20, 30]);
+const SKU = /^FP-(\d{1,20})-([A-Z]{1,2})(\d{0,2})-(\d{1,4})x(\d{1,4})-K$/;
 
 /** Sichtbare Namen, unter denen die Abwicklung die Angaben erwartet. */
 const SICHTBAR = Object.freeze(['Maße', 'Einfassung', 'Form', 'Fläche (abgerechnet)', 'Kante umlaufend', 'Farbnummer', 'Garn', 'Mindestpreis']);
 
 const de = (zahl) => String(Math.round(zahl * 100) / 100).replace('.', ',');
 
-/** `FP-123-R-200x300-K` -> { quellvarianteId, form, formName, w, l }; sonst null. Rund nur mit B = L. */
+/**
+ * `FP-123-R-200x300-K` -> { quellvarianteId, form, formName, w, l, radius }; sonst null. Die Masse muessen zur Form
+ * passen (Box einer Ein-Mass-Form, Eckradius nur bei abgerundeten Ecken und nur 10/20/30) - sonst ist es keine
+ * Nummer des Servers.
+ */
 export function festpreisSku(sku) {
   const m = String(sku ?? '').match(SKU);
-  if (!m) return null;
-  const w = Number(m[3]);
-  const l = Number(m[4]);
+  if (!m || !Object.prototype.hasOwnProperty.call(FORMEN, m[2])) return null;
+  const w = Number(m[4]);
+  const l = Number(m[5]);
   if (!(w > 0) || !(l > 0)) return null;
   const { form, name } = FORMEN[m[2]];
-  if (form === 'rund' && w !== l) return null;
-  return { quellvarianteId: `gid://shopify/ProductVariant/${m[1]}`, form, formName: name, w, l };
+  if (MASS.eingabe(form) !== 'seiten' && MASS.boxCm(form, w, 0).l !== l) return null;
+  const radius = m[3] === '' ? 0 : Number(m[3]);
+  if (form === 'abgerundete-ecken' ? !ECKRADIEN.includes(radius) || m[3] !== String(radius) : m[3] !== '') return null;
+  return { quellvarianteId: `gid://shopify/ProductVariant/${m[1]}`, form, formName: name, w, l, radius };
 }
 
 /** Festpreis-Zeile: Artikelnummer des Servers UND Festpreis-Produkt (Handle `fp-…`). */
@@ -77,9 +90,11 @@ export function alsQuellzeile(li, quelle) {
   // Aus der Artikelnummer, nicht aus den (aenderbaren) Angaben.
   p['Maße'] = fp.form === 'rund' ? `Ø ${fp.w} cm` : `${fp.w} × ${fp.l} cm`;
   p.Form = fp.formName;
+  if (fp.radius) p.Eckradius = `${fp.radius} cm`;
+  else delete p.Eckradius;
   p.Einfassung = 'Gekettelt';
   // Kante nach der echten Kontur, in 0,01 lfm wie die Kettelzeile des Rechners.
-  p['Kante umlaufend'] = `${de(MASS.kanteEinheiten(MASS.umfangM(fp.form, fp.w, fp.l, 0)) / 100)} m`;
+  p['Kante umlaufend'] = `${de(MASS.kanteEinheiten(MASS.umfangM(fp.form, fp.w, fp.l, fp.radius)) / 100)} m`;
   const passt = quelle && quelle.id === fp.quellvarianteId;
   return {
     ...li,
@@ -92,6 +107,7 @@ export function alsQuellzeile(li, quelle) {
       handle: li.variant?.product?.handle ?? null,
       quellvarianteId: fp.quellvarianteId,
       form: fp.form,
+      radiusCm: fp.radius,
       breiteCm: fp.w,
       laengeCm: fp.l,
       quelleFehlt: !passt,
