@@ -27,6 +27,7 @@ const engine = new Liquid({
     'tp-aktion-service': ohneDoc('snippets/tp-aktion-service.liquid'),
     'tp-aktion-service-satz': ohneDoc('snippets/tp-aktion-service-satz.liquid'),
     'tp-teppich-ab-preis': ohneDoc('snippets/tp-teppich-ab-preis.liquid'),
+    'tp-lieferpause': '',
     'tp-teppich-qualitaet': ohneDoc('snippets/tp-teppich-qualitaet.liquid'),
     'tp-teppich-max-breite': ohneDoc('snippets/tp-teppich-max-breite.liquid'),
     'tp-musteroption': ohneDoc('snippets/tp-musteroption.liquid'),
@@ -49,6 +50,7 @@ engine.registerFilter('divided_by', (a, b) => {
 const euro = (c) => (Number(c) / 100).toFixed(2).replace('.', ',');
 engine.registerFilter('money_without_currency', euro);
 engine.registerFilter('money', (c) => `${euro(c)} €`);
+engine.registerFilter('asset_url', (a) => '/assets/' + a);
 engine.registerFilter('money_with_currency', (c) => `${euro(c)} EUR`);
 engine.registerFilter('money_without_trailing_zeros', (c) => `${euro(c)} €`.replace(',00 €', ' €'));
 engine.registerFilter('t', (schluessel) => schluessel);
