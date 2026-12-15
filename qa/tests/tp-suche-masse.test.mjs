@@ -119,3 +119,23 @@ test('Läufer: Link auf die Standardgrößen mit den Läufermaßen, beide Leerze
     assert.equal(await weg(b), '', b);
   }
 });
+
+// ---- Schnellsuche (schnell: true): Chips im Markup der Schnellsuche ----
+const schnell = async (b, g = globals) =>
+  (await engine.parseAndRender("{% render 'tp-suche-masse', begriff: b, schnell: true %}", { b }, { globals: g })).trim();
+
+test('Schnellsuche: Chips mit role=option, ohne Zeilenmarkup der Ergebnisseite', async () => {
+  const html = await schnell('teppich 160 x 230');
+  assert.ok(html.startsWith('<h3 class="tp-se__h">Größe 160 × 230 cm</h3>'));
+  assert.ok(!html.includes('tp-sr-zeile'));
+  const chips = [...html.matchAll(/<li ref="resultsItems\[\]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="masse" href="([^"]*)">([^<]*)<\/a><\/li>/g)];
+  assert.equal(chips.length, 2);
+  assert.equal(chips[0][2], 'Fertige Teppiche in 160 × 230 cm');
+  assert.ok(chips[0][1].includes('filter.v.option.gr'));
+  assert.equal(chips[1][1], '/collections/teppich-nach-mass');
+});
+
+test('Schnellsuche: ohne Maß nichts', async () => {
+  for (const b of ['teppich', 'teppichboden 400', 'vorwerk']) assert.equal(await schnell(b), '', b);
+  assert.equal(await schnell('teppich 160x230', { collections: {} }), '');
+});

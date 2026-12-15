@@ -19,6 +19,7 @@ const engine = new Liquid({
   templates: {
     'tp-suche-service-ziele': ohneDoc(lies('snippets/tp-suche-service-ziele.liquid')),
     'tp-suche-thema': ohneDoc(lies('snippets/tp-suche-thema.liquid')),
+    'tp-suche-masse': ohneDoc(lies('snippets/tp-suche-masse.liquid')),
     'tp-suche-produktzeile': '',
     price: '',
     'tp-suchfarbe-variante': '',
