@@ -116,10 +116,16 @@ export function zeileLesen(zeile) {
   const passt = (b, p, m) => m.i !== b.i && m.i !== p.i && m.wert > 0 && m.wert < 100000 && nah(m.wert * p.wert, Math.abs(b.wert), 0.01 + m.wert * 0.002);
   for (const b of [...z].reverse().filter(x => x.nachkomma === 2 && x.wert !== 0)) {
     const preise = z.filter(x => x.i !== b.i && x.nachkomma >= 2 && x.nachkomma <= 4 && x.wert > 0);
-    for (const regel of [(p, m) => m.einheit, (p, m) => m.i < p.i && p.i < b.i, () => true]) {
+    const regeln = [(p, m) => m.einheit, (p, m) => m.i < p.i && p.i < b.i, () => true];
+    for (const [k, regel] of regeln.entries()) {
       for (const p of preise) {
         const m = z.find(x => passt(b, p, x) && regel(p, x));
-        if (m) return { menge: m.wert, preis: p.wert, betrag: b.wert };
+        if (!m) continue;
+        // Ohne Einheit hinter der Menge ist die Spaltenfolge geraten (Menge x Preis laesst sich vertauschen). Geht auch
+        // die Gegenlesart auf (die Menge hat Nachkommastellen wie ein Preis), bleibt sie als `alternativ` erhalten;
+        // vergleichen() nimmt die, die zur AB passt (Fehlalarm 11.12.2026: "Preis, Menge, Betrag, Einheit").
+        const tausch = k > 0 && m.nachkomma >= 2 && m.nachkomma <= 4 && nah(m.wert * p.wert, Math.abs(b.wert), 0.01 + p.wert * 0.002);
+        return { menge: m.wert, preis: p.wert, betrag: b.wert, ...(tausch ? { alternativ: { menge: p.wert, preis: m.wert } } : {}) };
       }
     }
   }
@@ -365,6 +371,30 @@ const ZUSCHLAG_HINWEIS = /zuschlag|aufschlag|teuerungs/i;
 
 const einzelpreis = p => (p.menge ? p.betrag / p.menge : null);
 
+const summeDifferenz = liste => liste.reduce((s, a) => s + (Number(a.differenz) || 0), 0);
+
+/** Preis- und Mengenabweichung einer Rechnungsposition gegen die zugehoerige AB-Position (eine Lesart). */
+function abweichungenPosition(r, a, abText) {
+  const aus = [];
+  const pr = einzelpreis(r);
+  const pa = einzelpreis(a);
+  const diffPreis = r2((pr - pa) * r.menge);
+  if (diffPreis > TOLERANZ_EUR) {
+    // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, die AB aber irgendwo einen
+    // Zuschlag erwaehnt und der Preis ohne Zuschlag stimmt: eigener Hinweis statt "Preis hoeher" - nie "passt"
+    // (Probebetrieb 10.12.2026; ein Hinweis im Fliesstext laesst sich keiner Position und keinem Satz sicher zuordnen).
+    const zu = (r.eingerechnet || []).reduce((x, e) => x + e.betrag, 0);
+    const hinweis = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && ZUSCHLAG_HINWEIS.test(abText)
+      && nah((r.betrag - zu) / r.menge, pa, 0.005);
+    aus.push({ position: r.text, art: hinweis ? 'zuschlag-hinweis' : 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
+  }
+  // Weniger als bestaetigt ist eine Teillieferung; mehr kostet Geld. Zuschnitt-Rundung: 0,5 %.
+  if (r.menge > a.menge * 1.005 + 0.01) {
+    aus.push({ position: r.text, art: 'menge', ab: a.menge, rechnung: r.menge, differenz: r2((r.menge - a.menge) * pr) });
+  }
+  return aus;
+}
+
 /**
  * Rechnung gegen AB(s) vergleichen. Beide schon gelesen und mit bestandener Rechenprobe; abText ist der
  * ganze AB-Text (Fracht und Zuschlaege stehen dort oft nur im Summenblock, nicht als Position).
@@ -391,21 +421,10 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
       || Math.abs(x.menge - r.menge) - Math.abs(y.menge - r.menge))[0];
     // Die AB nennt nur einen Preis je Stueck: eine andere Menge kann auch m2 sein - nicht vergleichen.
     if (a.nurStueck && !nah(a.menge, r.menge)) { andereEinheit.push(r); continue; }
-    const pa = einzelpreis(a);
-    const diffPreis = r2((pr - pa) * r.menge);
-    if (diffPreis > TOLERANZ_EUR) {
-      // Steckt ein Prozentzuschlag im Rechnungspreis, den die AB nicht je Position nennt, die AB aber irgendwo einen
-      // Zuschlag erwaehnt und der Preis ohne Zuschlag stimmt: eigener Hinweis statt "Preis hoeher" - nie "passt"
-      // (Probebetrieb 10.12.2026; ein Hinweis im Fliesstext laesst sich keiner Position und keinem Satz sicher zuordnen).
-      const zu = (r.eingerechnet || []).reduce((x, e) => x + e.betrag, 0);
-      const hinweis = zu > 0 && !a.eingerechnet?.length && a.prozent === undefined && ZUSCHLAG_HINWEIS.test(abText)
-        && nah((r.betrag - zu) / r.menge, pa, 0.005);
-      abweichungen.push({ position: r.text, art: hinweis ? 'zuschlag-hinweis' : 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
-    }
-    // Weniger als bestaetigt ist eine Teillieferung; mehr kostet Geld. Zuschnitt-Rundung: 0,5 %.
-    if (r.menge > a.menge * 1.005 + 0.01) {
-      abweichungen.push({ position: r.text, art: 'menge', ab: a.menge, rechnung: r.menge, differenz: r2((r.menge - a.menge) * pr) });
-    }
+    // Zwei Lesarten (Spaltenfolge geraten, siehe zeileLesen): es zaehlt die mit der kleineren Abweichung. Passt die
+    // Gegenlesart zur AB, ist es keine Abweichung - der Betrag ist in beiden gleich.
+    const lesarten = [r, ...(r.alternativ ? [{ ...r, ...r.alternativ }] : [])].map(x => abweichungenPosition(x, a, abText));
+    abweichungen.push(...lesarten.reduce((best, x) => (summeDifferenz(x) < summeDifferenz(best) ? x : best)));
   }
   if (fehlend.length) {
     return { ergebnis: 'nicht_pruefbar', grund: `${fehlend.length === 1 ? 'Eine Position steht' : `${fehlend.length} Positionen stehen`} in keiner gefundenen AB (z. B. „${fehlend[0].text}“)`, abweichungen: [] };

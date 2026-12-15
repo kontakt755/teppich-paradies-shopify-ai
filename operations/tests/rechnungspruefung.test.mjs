@@ -240,3 +240,48 @@ test('Zuschlag laut AB-Hinweis zaehlt nicht als Ueberberechnung: keine Summe, En
   const mit = { ...e, abweichungen: [...e.abweichungen, { position: 'Teuer', art: 'preis', ab: 1, rechnung: 2, differenz: 3, menge: 3 }] };
   assert.ok(/Zusammen 3,00 .* zu viel/.test(rechnungMail(mit).text));
 });
+
+// Zweiter Fehlalarm im Probebetrieb (11.12.2026, w-414): Rechnung mit Spalten "Preis, Menge, Betrag" und der Einheit
+// hinter dem Betrag. Beide Lesarten gehen auf (Menge x Preis ist vertauschbar); die Reihenfolge Menge-Preis-Betrag
+// las 7,95 als Menge und 50,10 als Preis und meldete 335,10 EUR zu viel, obwohl der Betrag 398,30 der AB entspricht.
+const AB_PREIS_MENGE = `Auftragsbestätigung Nr. 7700456
+Pos  Artikel          Bezeichnung               Menge        Preis     Betrag
+1    TST1000Muster    Muster 12345 Plank        50,10 m²     7,95      398,30
+     Fracht pauschal                                                     35,00
+Summe Positionen netto                                                  433,30`;
+
+const rechnungPreisMenge = ({ preis = '7,95', menge = '50,10', betrag = '398,30', summe = '433,30' } = {}) => `Factuur 260000001
+Uw order 7700456
+TST1000Muster                TestFLOOR       10-01 Muster       12345 | Plank 100.00 x                15          ${preis} ${menge}                 ${betrag}m2
+AddTransport                 Frachtkosten                                  1       35,00 1,00                  35,00Stück
+Gesamt                                                                                              ${summe}`;
+const abPreisMenge = [{ id: 'ab2', datum: '2026-12-01T08:00:00Z', nummern: ['7700456'], texte: [AB_PREIS_MENGE] }];
+
+test('zeileLesen: Preis vor Menge, Einheit hinter dem Betrag - beide Lesarten bleiben erhalten', () => {
+  const z = zeileLesen('TST1000Muster  TestFLOOR  10-01 Muster  12345 | Plank 100.00 x   15   7,95  50,10   398,30m2');
+  assert.equal(z.betrag, 398.3);
+  assert.deepEqual([z.menge, z.preis].sort((a, b) => a - b), [7.95, 50.1]);
+  assert.deepEqual([z.alternativ.menge, z.alternativ.preis].sort((a, b) => a - b), [7.95, 50.1]);
+  assert.notEqual(z.alternativ.menge, z.menge, 'die Gegenlesart ist vertauscht');
+  // Menge mit Einheit dahinter ist eindeutig: keine Gegenlesart.
+  assert.equal(zeileLesen('1  4711  Testware  20,00 m²  10,00  200,00').alternativ, undefined);
+  // Ganzzahlige Menge kann kein Preis sein: keine Gegenlesart.
+  assert.equal(zeileLesen('1   94,00  EUR2   6600000000001 / 12345Stk47,00 EUR').alternativ, undefined);
+});
+
+test('pruefeRechnung: Preis und Menge in vertauschter Spaltenfolge sind kein Preisfehler (Fehlalarm 11.12.)', () => {
+  const e = pruefeRechnung({ text: rechnungPreisMenge() }, abPreisMenge);
+  assert.equal(e.ergebnis, 'passt', JSON.stringify(e.abweichungen));
+  assert.deepEqual(e.abweichungen, []);
+});
+
+test('pruefeRechnung: ein echter Preisfehler bleibt auch bei vertauschter Spaltenfolge sichtbar - mit dem richtigen Preis', () => {
+  // 8,50 statt 7,95 je m2: 50,10 x 8,50 = 425,85.
+  const e = pruefeRechnung({ text: rechnungPreisMenge({ preis: '8,50', betrag: '425,85', summe: '460,85' }) }, abPreisMenge);
+  assert.equal(e.ergebnis, 'abweichung');
+  assert.deepEqual(e.abweichungen.map(a => [a.art, a.ab, a.rechnung, a.differenz]), [['preis', 7.95, 8.5, 27.55]]);
+  // Mehr Menge bleibt ebenfalls sichtbar: 55,00 m2 x 7,95 = 437,25.
+  const m = pruefeRechnung({ text: rechnungPreisMenge({ menge: '55,00', betrag: '437,25', summe: '472,25' }) }, abPreisMenge);
+  assert.equal(m.ergebnis, 'abweichung');
+  assert.deepEqual(m.abweichungen.map(a => [a.art, a.ab, a.rechnung]), [['menge', 50.1, 55]]);
+});
