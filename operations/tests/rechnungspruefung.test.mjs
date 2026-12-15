@@ -332,3 +332,41 @@ test('vergleichen: Preis und Menge der Gegenlesart zaehlen zusammen, nicht einze
   assert.equal(vergleichen(re, ab).ergebnis, 'passt');
   assert.equal(vergleichen(re, [...ab].reverse()).ergebnis, 'passt');
 });
+
+// Ein behobener Fehlalarm darf nicht stehen bleiben (w-414, 15.12.2026): die Abweichung vom 11.12. stammt aus der
+// alten Spaltenreihenfolge und wurde nie neu geprueft, weil nur neue und nicht pruefbare Rechnungen drankommen.
+test('rechnungenPruefen: Abweichung aus aelteren Leseregeln wird einmal neu geprueft, Fehlalarm verschwindet, Meldestand bleibt', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-stand-'));
+  const ordner = path.join(dir, 'belege-archiv', '2026', '12');
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(path.join(ordner, 'r1.pdf'), 'r1');
+  const sha = 'c'.repeat(64);
+  fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege: [{ datei: 'r1.pdf', sha256: sha, rolle: 'rechnung', art: 'rechnung', format: 'pdf', anbieter: 'Lieferant X', anbieterSchluessel: 'lieferant-x.example', datum: '2026-12-09T15:00:00Z', rechnungsnummer: 'R-9', brutto: 433.3, mailId: 'm9' }] }));
+  fs.mkdirSync(path.join(dir, 'lieferbelege'));
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: {
+    ab2: { id: 'ab2', art: 'ab', domain: 'lieferant-x.example', von: 'ab@lieferant-x.example', datum: '2026-12-01T08:00:00Z', refs: { belegnummer: '7700456' }, anhaenge: ['7700456.pdf'] },
+  }, absender: {}, geprueft: {}, laeufe: [] }));
+  // Gespeichert von der alten Fassung: Fehlalarm "335,10 EUR zu viel", schon gemeldet, ohne pruefStand.
+  fs.mkdirSync(path.dirname(ergebnissePfad(dir)), { recursive: true });
+  const alt = { schluessel: sha.slice(0, 16), monat: '2026-12', datei: 'r1.pdf', anbieter: 'Lieferant X', anbieterSchluessel: 'lieferant-x.example', eingang: '2026-12-09T15:00:00Z', nummer: 'R-9', brutto: 433.3, mailId: 'm9', ergebnis: 'abweichung', abweichungen: [{ position: 'Ware', art: 'preis', ab: 7.95, rechnung: 50.1, differenz: 335.1, menge: 7.95 }], abIds: ['ab2'], quelle: 'pdf-text', geprueftAm: '2026-12-11T09:00:00Z', gemeldetAm: '2026-12-11T09:00:00Z' };
+  fs.writeFileSync(ergebnissePfad(dir), JSON.stringify({ version: 1, rechnungen: { [sha]: alt }, laeufe: [] }));
+  const texte = async offen => Object.fromEntries(offen.map(o => [o.id, [AB_PREIS_MENGE]]));
+  const analyse = () => ({ text: rechnungPreisMenge() });
+  const heute = new Date('2026-12-15T12:00:00Z');
+
+  const lauf = await rechnungenPruefen({ privatDir: dir, monat: '2026-12', schreiben: true, jetzt: heute, analyse, texte });
+  assert.deepEqual([lauf.geprueft, lauf.passt, lauf.abweichung], [1, 1, 0]);
+  const neu = leseErgebnisse(ergebnissePfad(dir)).rechnungen[sha];
+  assert.equal(neu.ergebnis, 'passt');
+  assert.deepEqual(neu.abweichungen, []);
+  assert.equal(neu.gemeldetAm, '2026-12-11T09:00:00Z', 'die schon verschickte Meldung bleibt vermerkt');
+  assert.ok(neu.pruefStand >= 2);
+  // Danach bleibt das Ergebnis stehen, keine Dauerschleife.
+  assert.equal((await rechnungenPruefen({ privatDir: dir, monat: '2026-12', schreiben: true, jetzt: heute, analyse, texte })).geprueft, 0);
+  // Eine echte Abweichung aus der alten Fassung bleibt eine (nur der Stand wird nachgezogen) und geht nicht noch einmal raus.
+  const echt = () => ({ text: rechnungPreisMenge({ preis: '8,50', betrag: '425,85', summe: '460,85' }) });
+  fs.writeFileSync(ergebnissePfad(dir), JSON.stringify({ version: 1, rechnungen: { [sha]: alt }, laeufe: [] }));
+  await rechnungenPruefen({ privatDir: dir, monat: '2026-12', schreiben: true, jetzt: heute, analyse: echt, texte });
+  const e2 = leseErgebnisse(ergebnissePfad(dir)).rechnungen[sha];
+  assert.deepEqual([e2.ergebnis, e2.abweichungen[0].differenz, e2.gemeldetAm], ['abweichung', 27.55, '2026-12-11T09:00:00Z']);
+});

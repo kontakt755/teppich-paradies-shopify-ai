@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { belegeOrdner, monatsGrenzen } from '../lib/belege.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
-import { pruefeRechnung, abNummern, nummerImText, leseErgebnisse, leseEinstellungen, ergebnissePfad, einstellungenPfad } from '../lib/rechnungspruefung.mjs';
+import { PRUEFSTAND, pruefeRechnung, abNummern, nummerImText, leseErgebnisse, leseEinstellungen, ergebnissePfad, einstellungenPfad } from '../lib/rechnungspruefung.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
@@ -32,6 +32,8 @@ const TAG_MS = 86400000;
 const AB_FENSTER_TAGE = 150;
 /** So lange wird eine nicht pruefbare Rechnung erneut versucht. */
 const NOCHMAL_TAGE = 14;
+/** So weit zurueck wird eine Abweichung neu geprueft, wenn sich die Leseregeln geaendert haben (PRUEFSTAND). */
+const NEU_LESEN_TAGE = 30;
 const LAEUFE_MAX = 60;
 /** Bis so weit zurueck werden noch nicht gemeldete Abweichungen per Mail nachgeholt. */
 const MAIL_NACHHOLEN_TAGE = 30;
@@ -58,7 +60,9 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   const faellig = (manifest.belege || []).filter((b) => {
     if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || b.format !== 'pdf' || b.dublette || b.nichtMehrGefunden || !waren.has(b.anbieterSchluessel)) return false;
     const alt = ablage.rechnungen[b.sha256];
-    return !alt || (alt.ergebnis === 'nicht_pruefbar' && jetzt.getTime() - Date.parse(b.datum) <= NOCHMAL_TAGE * TAG_MS);
+    const alter = jetzt.getTime() - Date.parse(b.datum);
+    return !alt || (alt.ergebnis === 'nicht_pruefbar' && alter <= NOCHMAL_TAGE * TAG_MS)
+      || (alt.ergebnis === 'abweichung' && (alt.pruefStand ?? 1) < PRUEFSTAND && alter <= NEU_LESEN_TAGE * TAG_MS);
   });
 
   const lesen = faellig.map((b) => {
@@ -91,7 +95,7 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     neu[b.sha256] = {
       schluessel: b.sha256.slice(0, 16), monat, datei: b.datei, anbieter: b.anbieter, anbieterSchluessel: b.anbieterSchluessel,
       eingang: b.datum, nummer: b.rechnungsnummer, brutto: b.brutto, mailId: b.mailId,
-      ...e, geprueftAm: jetzt.toISOString(), gemeldetAm: ablage.rechnungen[b.sha256]?.gemeldetAm ?? null,
+      ...e, pruefStand: PRUEFSTAND, geprueftAm: jetzt.toISOString(), gemeldetAm: ablage.rechnungen[b.sha256]?.gemeldetAm ?? null,
     };
   }
 
