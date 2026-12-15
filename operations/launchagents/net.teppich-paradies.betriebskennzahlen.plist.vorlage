@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.kennzahlen</string>
+
+  <!-- Betriebskennzahlen (operations/scripts/kennzahlen.mjs, Gesamtplan 15.12.2026): schreibt taeglich ohne KI
+       eine Zeile (offene Freigaben und ihr Alter, Dienste ok/rot/stumm) nach $TP_PRIVAT_DIR/kennzahlen/verlauf.json.
+       Nur lesen. Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-kennzahlen -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/kennzahlen.mjs</string>
+    <string>--schreiben</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+    <key>HOME</key><string>__HOME__</string>
+  </dict>
+  <!-- Taeglich 6:50; eine verpasste Zeit im Ruhezustand holt launchd beim Aufwachen nach. -->
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>50</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-kennzahlen.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-kennzahlen.log</string>
+</dict>
+</plist>

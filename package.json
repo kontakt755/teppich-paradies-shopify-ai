@@ -118,6 +118,7 @@
     "sekretaer:verlauf": "node operations/scripts/sekretaer-verlauf.mjs",
     "stand:schreiben": "node operations/scripts/stand-datei.mjs",
     "preisverlauf": "node operations/scripts/preisverlauf.mjs",
+    "kennzahlen": "node operations/scripts/kennzahlen.mjs",
     "freigaben:abgleich": "node operations/scripts/freigaben-abgleich.mjs",
     "automationen:uebersicht": "node operations/scripts/automationen-uebersicht.mjs",
     "ki-lernen:vorpruefung": "node operations/scripts/ki-lernen-vorpruefung.mjs",

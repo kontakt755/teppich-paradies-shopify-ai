@@ -55,6 +55,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Preisverlauf (operations/scripts/preisverlauf.mjs): Beleg fuer den 30-Tage-Tiefstpreis - die Vergangenheit
   // laesst sich nicht neu erheben, jeder verlorene Tag verschiebt den Beleg um einen Tag.
   'preisverlauf/verlauf.json',
+  // Kennzahlen (operations/scripts/kennzahlen.mjs): taegliche Zeilen, die Vergangenheit laesst sich nicht neu messen.
+  'kennzahlen/verlauf.json',
   // Was der Kettel-WhatsApp-Dienst schon gesendet hat - ohne sie gingen Nachrichten fuer kommende Abholtage doppelt raus.
   'whatsapp/gesendet.json',
   // Dolmetscher: offene Auftraege an den Abholer - ohne sie geht seine Antwort an niemanden.
