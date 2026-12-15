@@ -11,8 +11,11 @@
   .tp-hero__sub p { margin: 0; }
   .tp-hero__sub p + p { margin-top: 0.6em; }
   .tp-hero__ctas { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; }
-  .tp-hero__textlink { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: #1d1a17; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
-  .tp-hero__textlink:hover { text-decoration-thickness: 2px; }
+  /* Zweite Aktion als Knopf mit Umriss (Inhaber 2026-12-15): gleiche Hoehe und
+     Ecken wie der Hauptknopf, aber ohne Fuellung. Vorher unterstrichener Link. */
+  .tp-hero__textlink { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: var(--tp-knopf-h, 48px); padding: 0 22px; border: 1.5px solid var(--tp-ink, #1d1a17); border-radius: var(--tp-r-knopf, 8px); font-weight: 600; color: var(--tp-ink, #1d1a17); text-decoration: none; text-align: center; background: transparent; }
+  .tp-hero__textlink:hover { background: var(--tp-flaeche-2, #f6f2ec); }
+  @media (prefers-reduced-motion: no-preference) { .tp-hero__textlink { transition: background var(--tp-dauer-1, 120ms) var(--tp-kurve, ease-out); } }
   .tp-hero__meta { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 22px; font-size: var(--tp-fs-md); color: #4a443f; }
   .tp-hero__meta a { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: #1d1a17; text-decoration: none; min-height: 44px; }
   .tp-hero__meta svg { width: 17px; height: 17px; }
@@ -35,7 +38,8 @@
     .tp-hero__media { aspect-ratio: 16 / 10; border-radius: 10px; }
     .tp-hero__h1 { font-size: var(--tp-fs-xl); }
     .tp-hero__sub { font-size: var(--tp-fs-md); margin: 12px 0 18px; }
-    .tp-hero__ctas .tp-s-btn { flex: 1 1 100%; }
+    .tp-hero__ctas { gap: var(--tp-abstand-2, 8px); }
+    .tp-hero__ctas .tp-s-btn, .tp-hero__ctas .tp-hero__textlink { flex: 1 1 100%; }
     .tp-hero__meta { gap: 12px 16px; font-size: var(--tp-fs-sm); margin-top: 8px; }
   }
   @media (max-width: 389px) { .tp-hero__h1 { font-size: var(--tp-fs-xl); } .tp-hero__rating { width: 100%; } }
@@ -51,11 +55,11 @@
     .tp-hero.tp-hero--kompakt .tp-hero__wrap { padding-top: 18px; padding-bottom: 12px; }
     .tp-hero--kompakt .tp-hero__copy { column-gap: 18px; }
     .tp-hero--kompakt .tp-hero__sub { flex: 1 1 100%; font-size: var(--tp-fs-md); margin-bottom: 2px; }
-    .tp-hero--kompakt .tp-hero__ctas { flex: 0 1 auto; }
-    .tp-hero--kompakt .tp-hero__ctas .tp-s-btn { flex: 0 1 auto; }
+    .tp-hero--kompakt .tp-hero__ctas { flex: 1 1 100%; }
+    .tp-hero--kompakt .tp-hero__ctas .tp-s-btn, .tp-hero--kompakt .tp-hero__ctas .tp-hero__textlink { flex: 1 1 100%; }
     /* SNL Paket 9: Hero am Handy flacher, Sicht auf die erste Kachel */
     .tp-hero--kompakt .tp-hero__h1 { margin-bottom: 4px; }
-    .tp-hero--kompakt .tp-hero__ctas { gap: 0 var(--tp-abstand-4, 16px); }
+    .tp-hero--kompakt .tp-hero__ctas { gap: var(--tp-abstand-2, 8px); }
     .tp-hero--kompakt .tp-hero__ctas .tp-s-btn:not(.tp-s-btn--primary) { min-height: var(--tp-knopf-h-klein, 44px); }
     .tp-hero--kompakt .tp-hero__meta { margin-top: 0; }
     .tp-hero--kompakt .tp-hero__meta a { min-height: var(--tp-knopf-h-klein, 44px); }
@@ -661,13 +665,21 @@
    Mit Punkt blieb er am Handy verwaist am Zeilenende stehen. Gleiche Hoehe in jeder Karte. */
 [id$="__start_restrollen"] .tp-card-aktion--rest { flex-direction: column; align-items: flex-start; gap: 0; }
 [id$="__start_restrollen"] .tp-card-aktion--rest .tp-card-aktion__trenner { display: none; }
-/* Kettel-Link am Kartenfuss, durch eine Linie abgesetzt; ganze Zeile als Tippflaeche. */
+/* Kettel-Aktion am Kartenfuss als Knopf mit Umriss (Inhaber 2026-12-15); die ganze
+   Flaeche ist Tippflaeche. Vorher unterstrichener Link mit Trennlinie darueber. */
 [id$="__start_restrollen"] .tp-card-aktion__kettel {
   align-self: end;
   justify-self: stretch;
+  box-sizing: border-box;
   margin-top: var(--tp-abstand-3, 12px);
-  padding-top: var(--tp-abstand-3, 12px);
-  border-top: 1px solid var(--tp-linie, #e6e0d8);
+  padding: 10px var(--tp-abstand-3, 12px);
+  min-height: var(--tp-knopf-h-klein, 44px);
+  border: 1.5px solid var(--tp-ink, #1d1a17);
+  border-radius: var(--tp-r-knopf, 8px);
   font-size: var(--tp-fs-sm);
+  font-weight: 600;
   line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
 }
+[id$="__start_restrollen"] .tp-card-aktion__kettel:hover { background: var(--tp-flaeche-2, #f6f2ec); }

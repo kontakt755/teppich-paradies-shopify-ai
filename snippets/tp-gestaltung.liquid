@@ -39,8 +39,12 @@
     --tp-status: #1d6b47;            /* lieferbar, Lieferzeit, bestaetigt */
 
     /* Form */
-    --tp-r-knopf: 6px;               /* Knoepfe, Eingaben */
-    --tp-r-karte: 10px;              /* Karten, Bilder, Kaesten, Schubladen */
+    /* Radien (Inhaber 2026-12-15, Vorher/Nachher am Beispiel Startseite):
+       Knoepfe 8 px (vorher 6), Karten 12 px (vorher 10). Alles, was die
+       Tokens nimmt, folgt von selbst; Rueckfallwerte in den Bausteinen
+       bleiben bewusst stehen und greifen nur ohne diesen Block. */
+    --tp-r-knopf: 8px;               /* Knoepfe, Eingaben */
+    --tp-r-karte: 12px;              /* Karten, Bilder, Kaesten, Schubladen */
     --tp-r-pille: 999px;             /* Chips, Plaketten */
     --tp-schatten: 0 10px 30px rgba(29, 26, 23, 0.1); /* nur Schwebendes */
     --tp-knopf-h: 48px;              /* Hauptaktion */
