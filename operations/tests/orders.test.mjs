@@ -229,6 +229,17 @@ test('wartenBeiThrottle wartet, bis das Guthaben die verlangten Kosten der naech
   assert.equal(await wartenBeiThrottle(proxy, { warten: async () => {} }), 370);
 });
 
+test('Flor-Felder (#3050): konstruktion und florklasse werden gezielt abgerufen und landen in den Produkt-Metafeldern', () => {
+  // Die Sammelabfrage custom (first: 20) kann sie abschneiden - ohne sie wuerde Velours/Hochflor gedreht.
+  assert.match(ORDERS_QUERY, /florKonstruktion: metafield\(namespace: "custom", key: "konstruktion"\)/);
+  assert.match(ORDERS_QUERY, /florKlasse: metafield\(namespace: "custom", key: "florklasse"\)/);
+  const li = normalisiereLineItem({ id: 'li9', variant: { id: 'v9', sku: 'X', title: 't', metafields: { nodes: [] },
+    product: { id: 'p9', handle: 'h', title: 'T', productType: 'Teppichboden', metafields: { nodes: [] },
+      florKonstruktion: { namespace: 'custom', key: 'konstruktion', value: 'Velours' }, florKlasse: { namespace: 'custom', key: 'florklasse', value: 'Hochflor' } } } });
+  const keys = li.variant.product.metafields.map(m => `${m.key}=${m.value}`);
+  assert.ok(keys.includes('konstruktion=Velours') && keys.includes('florklasse=Hochflor'), keys.join(','));
+});
+
 test('Varianten-Metafelder aus custom landen in der Liste (Rollenbreite, Farbnummer)', () => {
   assert.ok(ORDERS_QUERY.includes('custom: metafields(namespace: "custom"'), 'Varianten-custom fehlt in ORDERS_QUERY');
   const li = normalisiereLineItem({
