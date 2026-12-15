@@ -71,7 +71,8 @@ Nachfragen; beide sofort im Warenkorb und in der Kasse kaufbar.
    Theme/Server ueber viele Masse, Rueckfall.
 2. Bestellabwicklung (Mail, Control Center, Flow) im Testshop mit Testbestellung.
 3. Live fuer ein Produkt, eine Woche beobachten, dann alle Kettelteppiche.
-4. Restrollen (Bundle), danach Raummass und Formen.
+4. Restrollen (Bundle), danach Raummass und Sonderformen. Rund und Oval samt Formzuschlag laufen seit Issue 2998 mit
+   (`apps/tp-festpreis/README.md`, Stufe 2); Halbrund, Dreieck, Abgerundete Ecken u. a. bleiben im Rueckfall.
 
 ## Freigaben, die der Inhaber geben muss
 

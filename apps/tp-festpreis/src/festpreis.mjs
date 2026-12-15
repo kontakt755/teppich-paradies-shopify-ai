@@ -3,7 +3,8 @@
 // eine Variante mit genau diesem Preis an (Menge 1 in Warenkorb und Kasse).
 //
 // Festpreis-Produkte sind UNLISTED (kaufbar, aber nicht in Suche und Kollektionen - wie der Kettelservice).
-// Stufe 1: nur Art "ketteln", Form Rechteck, ohne gemeinsamen Rollenbestand.
+// Stufe 1: nur Art "ketteln", ohne gemeinsamen Rollenbestand.
+// Stufe 2: Formen Rechteck, Rund und Oval; der Formzuschlag steckt im Festpreis.
 // Alles andere antwortet { ok: false, grund } - das Theme legt dann die
 // bisherigen Zeilen an (Rueckfall). Zahlen aus dem Browser werden nie
 // uebernommen, nur Produkt, Farbe und Masse.
@@ -13,7 +14,37 @@ import '../../../assets/tp-masstepich-rechnung.js';
 
 const M = globalThis.TPMass;
 export const KETTEL_HANDLE = 'kettelservice';
+export const FORMZUSCHLAG_HANDLE = 'formzuschlag';
 export const TAG = 'tp-festpreis';
+
+/**
+ * Formen der Festpreis-Zeile. `kuerzel` steht in der Artikelnummer (FP-<Quellvariante>-<Kuerzel>-<B>x<L>-K),
+ * `wort` in der Ausfuehrung, `eingabe` ist 'seiten' (Breite x Laenge) oder 'durchmesser' (Laenge = Breite).
+ * Rechteck bleibt `R`: schon vergebene Artikelnummern aendern sich nicht. Weitere Formen brauchen eine
+ * Zeile hier, eine in operations/lib/festpreis-zeile.mjs und ihren Rest in der Bestellabwicklung.
+ */
+export const FORMEN = Object.freeze({
+  rechteck: { kuerzel: 'R', wort: '', eingabe: 'seiten' },
+  rund: { kuerzel: 'RU', wort: 'rund', eingabe: 'durchmesser' },
+  oval: { kuerzel: 'OV', wort: 'oval', eingabe: 'seiten' },
+});
+const FORM_NACH_KUERZEL = Object.freeze(Object.fromEntries(Object.entries(FORMEN).map(([f, x]) => [x.kuerzel, f])));
+const FORMNAME = Object.freeze({ rechteck: 'Rechteck', rund: 'Rund', oval: 'Oval' });
+
+/** Artikelnummer einer Festpreis-Variante. */
+export function festpreisSku(variante, form, w, l) {
+  return `FP-${variante}-${FORMEN[form].kuerzel}-${w}x${l}-K`;
+}
+/** `FP-7-OV-200x300-K` -> { variante, form, w, l }; sonst null. Rund nur mit gleichen Massen. */
+export function festpreisSkuLesen(sku) {
+  const m = String(sku ?? '').match(/^FP-(\d{1,20})-(R|RU|OV)-(\d{1,4})x(\d{1,4})-K$/);
+  if (!m) return null;
+  const form = FORM_NACH_KUERZEL[m[2]];
+  const w = Number(m[3]);
+  const l = Number(m[4]);
+  if (!(w > 0) || !(l > 0) || (FORMEN[form].eingabe === 'durchmesser' && w !== l)) return null;
+  return { variante: m[1], form, w, l };
+}
 
 const cent = (betrag) => Math.round(Number(betrag) * 100);
 const euro = (c) => (c / 100).toFixed(2);
@@ -33,6 +64,7 @@ export const DATEN = `query Daten($handle: String!, $kettel: String!) {
       nodes { availableForSale selectedOptions { value } rb: metafield(namespace: "custom", key: "rollenbreite") { value } } } } } }
   }
   kettel: productByIdentifier(identifier: { handle: $kettel }) { variants(first: 1) { nodes { price availableForSale } } }
+  zuschlag: productByIdentifier(identifier: { handle: "formzuschlag" }) { variants(first: 1) { nodes { price availableForSale } } }
   aktionen: metaobjects(type: "tp_aktion", first: 50) { nodes { fields { key value } } }
 }`;
 
@@ -89,6 +121,28 @@ export function maxBreiteCm(q, farbe) {
 }
 
 /**
+ * Wie snippets/tp-mass-formen: service.formen (Liste) -> { form: 'kaufbar' | 'anfrage' }.
+ * Schluessel klein, Leerzeichen als Bindestrich, Zusatz ":anfrage" nur so; Unbekanntes faellt weg,
+ * die erste Nennung einer Form zaehlt.
+ */
+export function formenAngebot(q) {
+  const roh = mf(q, 'service.formen');
+  let liste = [];
+  try { const j = JSON.parse(roh); liste = Array.isArray(j) ? j : [j]; } catch { liste = roh ? [roh] : []; }
+  const angebot = {};
+  for (const wert of liste) {
+    const teile = String(wert ?? '').trim().toLowerCase().split(':');
+    if (teile.length > 2) continue;
+    const form = teile[0].trim().replace(/ /g, '-');
+    const zusatz = (teile[1] ?? '').trim();
+    if (zusatz !== '' && zusatz !== 'anfrage') continue;
+    if (!Object.prototype.hasOwnProperty.call(FORMEN, form) || Object.prototype.hasOwnProperty.call(angebot, form)) continue;
+    angebot[form] = zusatz === 'anfrage' ? 'anfrage' : 'kaufbar';
+  }
+  return angebot;
+}
+
+/**
  * Reine Rechnung. daten = Ergebnis der Abfrage DATEN.
  * @returns {{ok: true, ...}|{ok: false, grund: string}}
  */
@@ -99,7 +153,12 @@ export function berechne(daten, anfrage, heute) {
   if (mf(q, 'custom.preis_pro_001_qm') !== 'true') return nein('kein-massprodukt');
   const art = (mf(q, 'service.einfassung') || '').trim().toLowerCase();
   if (art !== 'ketteln') return nein('art-nicht-unterstuetzt');
-  if (anfrage.form !== 'rechteck') return nein('form-nicht-unterstuetzt');
+  const form = anfrage.form;
+  if (typeof form !== 'string' || !Object.prototype.hasOwnProperty.call(FORMEN, form)) return nein('form-nicht-unterstuetzt');
+  // Angebot des Produkts wie im Rechner: Rund und Oval nur, wenn service.formen sie ohne ":anfrage" nennt;
+  // Rechteck wie bisher auch ohne Eintrag, nur nie als Anfrage.
+  const angebot = formenAngebot(q)[form];
+  if (angebot === 'anfrage' || (form !== 'rechteck' && angebot !== 'kaufbar')) return nein('form-nicht-unterstuetzt');
   if (mf(q, 'custom.zuschnitt_von_rolle')) return nein('rollenbestand-nicht-unterstuetzt');
 
   const v = q.variants.nodes.find((x) => x.id === `gid://shopify/ProductVariant/${anfrage.variante}`);
@@ -108,13 +167,13 @@ export function berechne(daten, anfrage, heute) {
   if (!(preisCent > 0)) return nein('variante-unbekannt');
 
   const w = Number(anfrage.w);
-  const l = Number(anfrage.l);
+  const l = FORMEN[form].eingabe === 'durchmesser' ? w : Number(anfrage.l);
   if (!Number.isInteger(w) || !Number.isInteger(l)) return nein('masse-ungueltig');
   const minCm = Math.max(10, Number(mf(q, 'service.min_seite_cm')) || 50);
   const maxL = Number(mf(q, 'service.max_laenge_cm')) || 0;
   // Breitengrenze dieser Farbe wie im Rechner (Codex-Review #2983, Runde 2).
   const maxW = maxBreiteCm(q, v.title);
-  if (!(maxL > 0) || !(maxW > 0) || M.pruefeMasse({ form: 'rechteck', w, l, minW: minCm, minL: minCm, maxW, maxL }).length) return nein('masse-ungueltig');
+  if (!(maxL > 0) || !(maxW > 0) || M.pruefeMasse({ form, w, l, minW: minCm, minL: minCm, maxW, maxL }).length) return nein('masse-ungueltig');
 
   const kanteInklusive = (mf(q, 'service.kante_inklusive') || '').trim().toLowerCase() === 'true';
   let kettelCent = 0;
@@ -123,7 +182,13 @@ export function berechne(daten, anfrage, heute) {
     kettelCent = k?.availableForSale ? cent(k.price) : 0;
     if (!(kettelCent > 0)) return nein('kettelservice-fehlt');
   }
-  const formzuschlag = mf(q, 'service.formzuschlag');
+  // Formzuschlag: kaufbar wie im Rechner (Serviceprodukt da, verfuegbar, genau 1 Cent) - sonst geht die
+  // Form dort nur als Anfrage, und der Server rechnet sie nicht.
+  // Der Rechenkern nimmt den Metafeldtext selbst (ungueltiges JSON sperrt jede Form ausser Rechteck).
+  const formzuschlagRegel = mf(q, 'service.formzuschlag') || null;
+  const fz = daten.zuschlag?.variants?.nodes?.[0];
+  const fzOk = !!(fz?.availableForSale && cent(fz.price) === 1);
+  if (!M.zuschlagKaufbar(formzuschlagRegel, form, fzOk)) return nein('form-gesperrt');
   const mindest = mf(q, 'service.mindestpreis');
   let mindestCent = 0;
   if (mindest) {
@@ -131,7 +196,7 @@ export function berechne(daten, anfrage, heute) {
     try { const j = JSON.parse(mindest); m = j?.amount ?? j; } catch { /* reine Zahl */ }
     mindestCent = cent(m) || 0;
   }
-  const r = M.rechnung({ form: 'rechteck', w, l, preisCent, mindestCent, kettelCent, pauschaleCent: 0, formzuschlag: formzuschlag ? JSON.parse(formzuschlag) : null });
+  const r = M.rechnung({ form, w, l, radius: 0, preisCent, mindestCent, kettelCent, pauschaleCent: 0, formzuschlag: formzuschlagRegel });
   if (r.gesperrt) return nein('form-gesperrt');
 
   // Aktion wie im Konfigurator: Material nur ohne eigenen Streichpreis der Farbe.
@@ -140,21 +205,24 @@ export function berechne(daten, anfrage, heute) {
   const sp = Math.max(servicePromille(daten.aktionen?.nodes, heute), a?.service ? a.promille : 0);
   const abzug = (a && !eigenerStreich ? M.aktionAbzugCent({ menge: r.menge, preisCent, promille: a.promille, service: false }) : 0)
     + (sp > 0 ? M.aktionAbzugCent({ menge: 0, preisCent: 0, kanteEinheiten: r.kanteEinheiten, kettelCent, pauschaleCent: 0, promille: sp, service: true }) : 0);
+  // Der Aktionsrabatt trifft den Formzuschlag nie (aktionAbzugCent kennt ihn nicht): er bleibt im Preis
+  // und im Vergleichspreis gleich, wie im Rechner.
   const preis = r.summeCent - abzug;
   if (!(preis > 0)) return nein('preis-ungueltig');
 
   const farbe = v.title === 'Default Title' ? '' : v.title;
-  const masse = `${w} × ${l} cm`;
+  const masse = FORMEN[form].eingabe === 'durchmesser' ? `Ø ${w} cm` : `${w} × ${l} cm`;
   return {
     ok: true,
     quelle: { id: q.id, handle: q.handle, title: q.title, bild: v.image?.url || q.featuredMedia?.preview?.image?.url || null },
-    schluessel: `FP-${anfrage.variante}-R-${w}x${l}-K`,
-    ausfuehrung: [farbe, `${masse}, gekettelt`].filter(Boolean).join(' · '),
+    schluessel: festpreisSku(anfrage.variante, form, w, l),
+    ausfuehrung: [farbe, [masse, FORMEN[form].wort, 'gekettelt'].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+    form,
     masse,
     preisCent: preis,
     vergleichCent: abzug > 0 ? r.summeCent : 0,
     lieferzeit: (mf(q, 'service.lieferzeit') || '').trim(),
-    teile: { menge: r.menge, kanteEinheiten: r.kanteEinheiten, materialCent: r.materialCent, kettelCent: r.kettelCent, abzugCent: abzug }
+    teile: { menge: r.menge, kanteEinheiten: r.kanteEinheiten, materialCent: r.materialCent, kettelCent: r.kettelCent, zuschlagCent: r.zuschlagCent, abzugCent: abzug }
   };
 }
 
@@ -213,7 +281,7 @@ export async function festpreis(admin, anfrage, opt) {
     vergleichCent: b.vergleichCent,
     // Versteckte Angaben fuer Bestellmail, Control Center und Flow.
     properties: {
-      'Maße': b.masse, 'Einfassung': 'Gekettelt', 'Form': 'Rechteck', 'Garn': 'Ton in Ton',
+      'Maße': b.masse, 'Einfassung': 'Gekettelt', 'Form': FORMNAME[b.form], 'Garn': 'Ton in Ton',
       '_Quellprodukt': b.quelle.handle, '_Quellvariante': String(anfrage.variante),
       '_Flaeche': String(b.teile.menge), '_Kante': String(b.teile.kanteEinheiten),
       // Bestellbestaetigung: Lieferzeit des Quellprodukts (nur das belegte Metafeld).
@@ -230,7 +298,6 @@ const FP_VARIANTEN = `query($id: ID!, $after: String) { product(id: $id) { varia
   pageInfo { hasNextPage endCursor }
   nodes { id sku price compareAtPrice }
 } } }`;
-const SKU = /^FP-(\d{1,20})-R-(\d{1,4})x(\d{1,4})-K$/;
 
 /**
  * Aktionsende und Preisaenderungen: Eine Festpreis-Variante behaelt ihren Preis, bis sie neu
@@ -257,10 +324,10 @@ export async function neuSetzen(admin, opt) {
       for (let vs = 0; vs < 30; vs += 1) {
         const v = (await admin(FP_VARIANTEN, { id: fp.id, after: va })).product.variants;
         for (const x of v.nodes) {
-          const m = String(x.sku || '').match(SKU);
+          const m = festpreisSkuLesen(x.sku);
           if (!m) continue;
           bericht.varianten += 1;
-          const b = berechne(daten, { produkt: fp.quelle.value, variante: m[1], form: 'rechteck', w: Number(m[2]), l: Number(m[3]) }, opt.heute);
+          const b = berechne(daten, { produkt: fp.quelle.value, variante: m.variante, form: m.form, w: m.w, l: m.l }, opt.heute);
           if (!b.ok) { bericht.nichtRechenbar.push({ sku: x.sku, grund: b.grund }); continue; }
           const soll = { price: euro(b.preisCent), compareAtPrice: b.vergleichCent > 0 ? euro(b.vergleichCent) : null };
           if (x.price !== soll.price || (x.compareAtPrice ?? null) !== soll.compareAtPrice) {

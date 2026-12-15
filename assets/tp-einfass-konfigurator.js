@@ -40,6 +40,8 @@
     fertig: 'vom Hersteller eingefasst',
     raummass: 'ohne Einfassung'
   };
+  // Formen, die die Festpreis-Zeile kennt (apps/tp-festpreis/src/festpreis.mjs, FORMEN).
+  var FESTPREIS_FORMEN = ['rechteck', 'rund', 'oval'];
   var FORM = { rechteck: 'Rechteck', rund: 'Rund', oval: 'Oval', 'oval-gerade': 'Oval mit geraden Seiten', halbrund: 'Halbrund', viertelkreis: 'Viertelkreis', 'abgerundete-ecken': 'Abgerundete Ecken', dreieck: 'Dreieck', sechseck: 'Sechseck', achteck: 'Achteck', organisch: 'Organische Form', schablone: 'Schablone', skizze: 'Skizze' };
   // Formen, die es nur auf Anfrage gibt, mit eigenem Text.
   var ANFRAGE = {
@@ -1656,12 +1658,15 @@
     // Gilt die Festpreis-Zeile fuer die aktuelle Eingabe ueberhaupt (Stufe 1)?
     function festpreisMoeglich() {
       if (!d.festpreis_url || !d.handle || !stand || !target) return false;
-      if (d.art !== 'ketteln' || stand.form !== 'rechteck' || stand.zuschnitt || stand.zuschlagCent > 0) return false;
+      // Stufe 2: Rechteck, Rund und Oval (Formzuschlag steckt im Festpreis); alles andere Rueckfall.
+      if (d.art !== 'ketteln' || FESTPREIS_FORMEN.indexOf(stand.form) < 0 || stand.zuschnitt) return false;
+      // Mit Zuschlag nur, wenn das Serviceprodukt kaufbar ist (der Rechner rechnet ihn sonst nicht).
+      if (stand.zuschlagCent > 0 && !fzProduktOk) return false;
       return typeof window.fetch === 'function' && typeof window.AbortController === 'function';
     }
-    function festpreisSchluessel() { return target.id + '|' + stand.w + '|' + stand.l; }
+    function festpreisSchluessel() { return target.id + '|' + stand.form + '|' + stand.w + '|' + stand.l; }
     function festpreisAnfrageDaten() {
-      return { produkt: d.handle, variante: String(target.id), form: 'rechteck', w: stand.w, l: stand.l };
+      return { produkt: d.handle, variante: String(target.id), form: stand.form, w: stand.w, l: stand.l };
     }
     // Antwort des Dienstes oder null (kein ok, Fehler, laenger als 4 s).
     function festpreisFragen(anfrage) {
@@ -1693,8 +1698,16 @@
     function festpreisZeile(zeilen, p) {
       var nichts = Promise.resolve(null);
       if (!festpreisMoeglich()) return nichts;
-      // Nur Teppich allein oder Teppich + Kettelservice; jede weitere Zeile heisst Rueckfall.
-      if (zeilen.length > 2 || (zeilen.length === 2 && !(d.kettel && zeilen[1].id === d.kettel.id))) return nichts;
+      // Nur Teppich, dazu hoechstens je einmal Kettelservice und Formzuschlag; jede weitere Zeile heisst
+      // Rueckfall. Die Zusatzzeilen entfallen: Kante und Zuschlag stecken im Festpreis.
+      var kettelDa = 0;
+      var zuschlagDa = 0;
+      for (var zi = 1; zi < zeilen.length; zi++) {
+        if (d.kettel && zeilen[zi].id === d.kettel.id) kettelDa++;
+        else if (fzProdukt && zeilen[zi].id === fzProdukt.id) zuschlagDa++;
+        else return nichts;
+      }
+      if (kettelDa > 1 || zuschlagDa > 1 || (zuschlagDa === 1) !== (stand.zuschlagCent > 0)) return nichts;
       var soll = stand.endCent;
       var anfrage = festpreisAnfrageDaten();
       // Eine Anfrage je Mass (laufende oder fertige Vorab-Anfrage, sonst neu) und
@@ -1708,6 +1721,8 @@
         // dann nur diese eine Zeile (Benutzer 2026-12-11); Bestellmail und Control
         // Center lesen die versteckten Angaben.
         Object.keys(p).forEach(function (k) { props[k.charAt(0) === '_' ? k : '_' + k] = p[k]; });
+        // Der Zuschlag steckt im Festpreis; ohne Zuschlagzeile darf die Zeile ihn nicht als Pflicht nennen.
+        delete props['_Formzuschlag'];
         Object.keys(r.properties || {}).forEach(function (k) { if (k.charAt(0) === '_') props[k] = String(r.properties[k]); });
         return { id: r.variante, quantity: 1, properties: props };
       });

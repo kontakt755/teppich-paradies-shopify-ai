@@ -630,6 +630,8 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     grosshaendlerIdQuelle: gh.quelle,
     eingaben,
     masspruefung: pruefung,
-    formzuschlag: formzuschlagPruefung({ lineItem, variant, alleZeilen, bestelltAm }),
+    // Festpreis-Zeile: der Zuschlag steckt im Festpreis, den der Server aus Shopify-Daten rechnet; es gibt
+    // keine Zuschlagzeile, die zu pruefen waere (festpreis-neusetzen rechnet die Preise regelmaessig nach).
+    formzuschlag: lineItem.festpreis ? null : formzuschlagPruefung({ lineItem, variant, alleZeilen, bestelltAm }),
   };
 }

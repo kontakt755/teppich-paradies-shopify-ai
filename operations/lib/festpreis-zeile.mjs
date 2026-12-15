@@ -8,25 +8,36 @@
  * weiter Quellprodukt und sichtbare Angaben. Dieser Adapter stellt die Festpreis-Zeile
  * deshalb einmal am Eingang (operations/sync/orders.mjs) als Zeile des Quellprodukts dar.
  *
- * Mass, Form und Einfassung kommen aus der Artikelnummer `FP-<Quellvariante>-R-<B>x<L>-K`,
+ * Mass, Form und Einfassung kommen aus der Artikelnummer `FP-<Quellvariante>-<R|RU|OV>-<B>x<L>-K`,
  * die nur der Server vergibt - nie aus den Angaben, die ein Kunde am Warenkorb aendern kann.
  */
 
-const SKU = /^FP-(\d{1,20})-R-(\d{1,4})x(\d{1,4})-K$/;
+import { createRequire } from 'node:module';
+
+// Rechenkern des Shops (Umfang) - dieselbe Datei wie im Theme und im Festpreis-Server.
+createRequire(import.meta.url)('../../assets/tp-masstepich-rechnung.js');
+const MASS = globalThis.TPMass;
+
+// Formen der Festpreis-Zeile (Kuerzel wie apps/tp-festpreis/src/festpreis.mjs, FORMEN):
+// R Rechteck, RU Rund (Durchmesser, B = L), OV Oval.
+const FORMEN = Object.freeze({ R: { form: 'rechteck', name: 'Rechteck' }, RU: { form: 'rund', name: 'Rund' }, OV: { form: 'oval', name: 'Oval' } });
+const SKU = /^FP-(\d{1,20})-(R|RU|OV)-(\d{1,4})x(\d{1,4})-K$/;
 
 /** Sichtbare Namen, unter denen die Abwicklung die Angaben erwartet. */
 const SICHTBAR = Object.freeze(['Maße', 'Einfassung', 'Form', 'Fläche (abgerechnet)', 'Kante umlaufend', 'Farbnummer', 'Garn', 'Mindestpreis']);
 
 const de = (zahl) => String(Math.round(zahl * 100) / 100).replace('.', ',');
 
-/** `FP-123-R-200x300-K` -> { quellvarianteId, w, l }; sonst null. */
+/** `FP-123-R-200x300-K` -> { quellvarianteId, form, formName, w, l }; sonst null. Rund nur mit B = L. */
 export function festpreisSku(sku) {
   const m = String(sku ?? '').match(SKU);
   if (!m) return null;
-  const w = Number(m[2]);
-  const l = Number(m[3]);
+  const w = Number(m[3]);
+  const l = Number(m[4]);
   if (!(w > 0) || !(l > 0)) return null;
-  return { quellvarianteId: `gid://shopify/ProductVariant/${m[1]}`, w, l };
+  const { form, name } = FORMEN[m[2]];
+  if (form === 'rund' && w !== l) return null;
+  return { quellvarianteId: `gid://shopify/ProductVariant/${m[1]}`, form, formName: name, w, l };
 }
 
 /** Festpreis-Zeile: Artikelnummer des Servers UND Festpreis-Produkt (Handle `fp-…`). */
@@ -64,10 +75,11 @@ export function alsQuellzeile(li, quelle) {
     if ((p[name] === undefined || p[name] === '') && versteckt !== undefined && versteckt !== '') p[name] = versteckt;
   }
   // Aus der Artikelnummer, nicht aus den (aenderbaren) Angaben.
-  p['Maße'] = `${fp.w} × ${fp.l} cm`;
-  p.Form = 'Rechteck';
+  p['Maße'] = fp.form === 'rund' ? `Ø ${fp.w} cm` : `${fp.w} × ${fp.l} cm`;
+  p.Form = fp.formName;
   p.Einfassung = 'Gekettelt';
-  p['Kante umlaufend'] = `${de((2 * (fp.w + fp.l)) / 100)} m`;
+  // Kante nach der echten Kontur, in 0,01 lfm wie die Kettelzeile des Rechners.
+  p['Kante umlaufend'] = `${de(MASS.kanteEinheiten(MASS.umfangM(fp.form, fp.w, fp.l, 0)) / 100)} m`;
   const passt = quelle && quelle.id === fp.quellvarianteId;
   return {
     ...li,
@@ -79,6 +91,7 @@ export function alsQuellzeile(li, quelle) {
       variantId: li.variant?.id ?? null,
       handle: li.variant?.product?.handle ?? null,
       quellvarianteId: fp.quellvarianteId,
+      form: fp.form,
       breiteCm: fp.w,
       laengeCm: fp.l,
       quelleFehlt: !passt,

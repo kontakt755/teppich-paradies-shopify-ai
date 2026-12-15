@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aktion, berechne, festpreis, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
+import { aktion, berechne, festpreis, festpreisSkuLesen, formenAngebot, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
 import { erlaubt, GRENZE, zaehle, GRENZE_TAG } from '../src/worker.mjs';
 
 const M = globalThis.TPMass;
@@ -22,6 +22,7 @@ function daten(x = {}) {
       featuredMedia: null, ...(x.quelle ?? {})
     },
     kettel: { variants: { nodes: [{ price: '0.19', availableForSale: x.kettelDa ?? true }] } },
+    zuschlag: x.fzProdukt === undefined ? { variants: { nodes: [{ price: '0.01', availableForSale: true }] } } : x.fzProdukt,
     aktionen: { nodes: x.aktionen ?? [] }
   };
 }
@@ -243,4 +244,147 @@ test('harte Grenze: gemeinsamer Zaehler je Minute und je Tag', () => {
   const voll = { ...r.stand, anzahlTag: GRENZE_TAG };
   assert.equal(zaehle(voll, t + 120000, GRENZE, GRENZE_TAG).ok, false);
   assert.equal(zaehle(voll, t + 86400000, GRENZE, GRENZE_TAG).ok, true);
+});
+
+// --- Stufe 2: Rund und Oval mit Formzuschlag in der Festpreis-Zeile (Issue 2998) ---
+// Alle Erwartungen von Hand gerechnet (0,36 EUR je 0,01 m2, Kettelservice 0,19 EUR je 0,01 lfm, Mindestpreis 99 EUR),
+// nicht aus dem Rechenkern: Material + Kante + Zuschlag.
+const mfs = (key, value) => ({ namespace: 'service', key, value });
+const FORMEN3 = mfs('formen', JSON.stringify(['Rechteck', 'Rund', 'Oval']));
+const FEST49 = mfs('formzuschlag', JSON.stringify({ rund_oval: { fest_cent: 4900 }, sonder: { prozent: 15 } }));
+const PROZ20 = mfs('formzuschlag', JSON.stringify({ rund_oval: { prozent: 20 } }));
+const LFM5 = mfs('formzuschlag', JSON.stringify({ rund_oval: { je_lfm_cent: 500 } }));
+
+test('Rund 200: Material 400 x 0,36 + Kante 628 x 0,19 + Zuschlag 49,00 = 312,32; Artikelnummer, Mass und Ausfuehrung', () => {
+  const b = berechne(daten({ mehr: [FORMEN3, FEST49] }), anfrage({ form: 'rund', w: 200, l: 999 }), HEUTE);
+  assert.equal(b.ok, true);
+  assert.equal(b.preisCent, 14400 + 11932 + 4900);
+  assert.equal(b.teile.zuschlagCent, 4900);
+  assert.equal(b.schluessel, 'FP-7-RU-200x200-K', 'Durchmesser: die Laenge der Anfrage zaehlt nicht');
+  assert.equal(b.masse, 'Ø 200 cm');
+  assert.equal(b.ausfuehrung, 'silbergrau · Ø 200 cm, rund, gekettelt');
+  assert.deepEqual([b.teile.menge, b.teile.kanteEinheiten], [400, 628]);
+});
+
+test('Oval 200 x 300: 600 x 0,36 + Kante 793 x 0,19 + Zuschlag je Art (fest 49,00; 20 %; 5 EUR je lfm)', () => {
+  const o = (zuschlag) => berechne(daten({ mehr: [FORMEN3, zuschlag] }), anfrage({ form: 'oval' }), HEUTE);
+  assert.equal(o(FEST49).preisCent, 21600 + 15067 + 4900);
+  assert.equal(o(PROZ20).preisCent, 21600 + 15067 + 7333, '20 % von 366,67 = 73,33');
+  assert.equal(o(LFM5).preisCent, 21600 + 15067 + 3965, '7,93 lfm x 5,00 EUR');
+  assert.equal(o(FEST49).schluessel, 'FP-7-OV-200x300-K');
+  assert.equal(o(FEST49).ausfuehrung, 'silbergrau · 200 × 300 cm, oval, gekettelt');
+});
+
+test('Mindestpreis gilt vor dem Zuschlag, der Zuschlag kommt obendrauf (Rund 50: 99,00 -> 105,11 + 49,00)', () => {
+  const b = berechne(daten({ mehr: [FORMEN3, FEST49] }), anfrage({ form: 'rund', w: 50 }), HEUTE);
+  // Kante 157 x 0,19 = 29,83; Rest bis 99,00 = 69,17 -> 193 Einheiten (69,48); Material 193 x 0,36 = 69,48
+  assert.deepEqual([b.teile.menge, b.teile.materialCent, b.teile.kettelCent], [193, 6948, 2983]);
+  assert.equal(b.preisCent, 6948 + 2983 + 4900);
+});
+
+test('Ohne Zuschlagsregel am Produkt: Rund und Oval ohne Zuschlag; Rechteck nie mit Zuschlag', () => {
+  assert.equal(berechne(daten({ mehr: [FORMEN3] }), anfrage({ form: 'oval' }), HEUTE).teile.zuschlagCent, 0);
+  assert.equal(berechne(daten({ mehr: [FORMEN3, FEST49] }), anfrage(), HEUTE).preisCent, 40600);
+  assert.equal(berechne(daten({ mehr: [FORMEN3, mfs('formzuschlag', JSON.stringify({ sonder: { fest_cent: 900 } }))] }), anfrage({ form: 'rund', w: 120 }), HEUTE).teile.zuschlagCent, 0, 'Gruppe sonder trifft Rund nicht');
+});
+
+test('Aktion: der Rabatt trifft den Zuschlag nie, der Vergleichspreis nennt ihn mit', () => {
+  const b = berechne(daten({ mehr: [FORMEN3, FEST49], aktionen: [akt({})] }), anfrage({ form: 'oval' }), HEUTE);
+  // 600 Einheiten x 5 Cent (36 x 15 % = 5,4 abgerundet) = 30,00; Kante und Zuschlag ohne Abzug
+  assert.equal(b.teile.abzugCent, 3000);
+  assert.equal(b.vergleichCent, 41567);
+  assert.equal(b.preisCent, 41567 - 3000);
+});
+
+test('Rueckfall: Form nicht (kaufbar) angeboten, Zuschlag nicht kaufbar oder Regel ungueltig', () => {
+  const g = (d, a) => berechne(d, a, HEUTE).grund;
+  // Rund/Oval nur, wenn service.formen sie ohne ":anfrage" nennt
+  assert.equal(g(daten({ mehr: [FEST49] }), anfrage({ form: 'rund' })), 'form-nicht-unterstuetzt');
+  assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck', 'Oval:Anfrage']))] }), anfrage({ form: 'oval' })), 'form-nicht-unterstuetzt');
+  assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck:Anfrage']))] }), anfrage()), 'form-nicht-unterstuetzt', 'Rechteck als Anfrage');
+  // Sonderformen kennt Stufe 2 nicht
+  for (const form of ['halbrund', 'dreieck', 'abgerundete-ecken', 'organisch', 'sechseck', 'viertelkreis', 'oval-gerade', '__proto__', 'constructor']) {
+    assert.equal(g(daten({ mehr: [mfs('formen', JSON.stringify(['Rechteck', 'Halbrund', 'Dreieck', 'Abgerundete Ecken']))] }), anfrage({ form })), 'form-nicht-unterstuetzt', form);
+  }
+  // Zuschlag ueber 0: Serviceprodukt fehlt, nicht verfuegbar oder kostet nicht genau 1 Cent
+  const mit = (x) => daten({ mehr: [FORMEN3, FEST49], ...x });
+  assert.equal(g(mit({ fzProdukt: null }), anfrage({ form: 'rund' })), 'form-gesperrt');
+  assert.equal(g(mit({ fzProdukt: { variants: { nodes: [{ price: '0.01', availableForSale: false }] } } }), anfrage({ form: 'rund' })), 'form-gesperrt');
+  assert.equal(g(mit({ fzProdukt: { variants: { nodes: [{ price: '0.02', availableForSale: true }] } } }), anfrage({ form: 'oval' })), 'form-gesperrt');
+  // Zuschlag 0: das Serviceprodukt wird nicht gebraucht
+  assert.equal(berechne(daten({ mehr: [FORMEN3, mfs('formzuschlag', JSON.stringify({ rund_oval: { fest_cent: 0 } }))], fzProdukt: null }), anfrage({ form: 'oval' }), HEUTE).ok, true);
+  // ungueltige Regel sperrt Rund/Oval (nie kostenlos), Rechteck bleibt kaufbar
+  const kaputt = [mfs('formzuschlag', '{"rund_oval": {"fest_cent": -5}}'), mfs('formzuschlag', '{kein json'), mfs('formzuschlag', '{"rund-oval": {"fest_cent": 4900}}'), mfs('formzuschlag', '{"rund_oval": {"fest_cent": 100, "prozent": 5}}')];
+  for (const regel of kaputt) {
+    assert.equal(g(daten({ mehr: [FORMEN3, regel] }), anfrage({ form: 'oval' })), 'form-gesperrt', regel.value);
+    assert.equal(berechne(daten({ mehr: [FORMEN3, regel] }), anfrage(), HEUTE).ok, true, 'Rechteck: ' + regel.value);
+  }
+});
+
+test('Masse von Rund und Oval: Grenzen wie im Rechner', () => {
+  const d = daten({ mehr: [FORMEN3, FEST49] });
+  const g = (a) => berechne(d, a, HEUTE).grund;
+  assert.equal(g(anfrage({ form: 'rund', w: 49 })), 'masse-ungueltig');
+  assert.equal(g(anfrage({ form: 'rund', w: 401 })), 'masse-ungueltig', 'Durchmesser ueber der Rollenbreite 400');
+  assert.equal(g(anfrage({ form: 'rund', w: 120.5 })), 'masse-ungueltig');
+  assert.equal(g(anfrage({ form: 'oval', w: 450, l: 450 })), 'masse-ungueltig');
+  assert.equal(g(anfrage({ form: 'oval', w: 200, l: 1200 })), 'masse-ungueltig');
+  assert.equal(berechne(d, anfrage({ form: 'rund', w: 400 }), HEUTE).ok, true);
+  assert.equal(berechne(d, anfrage({ form: 'oval', w: 400, l: 1000 }), HEUTE).ok, true);
+});
+
+test('Server und Rechner rechnen Rund und Oval gleich (viele Masse, jede Zuschlagsart)', () => {
+  for (const regel of [FEST49, PROZ20, LFM5]) {
+    for (const form of ['rund', 'oval']) {
+      for (let w = 50; w <= 400; w += 53) {
+        for (const l of form === 'rund' ? [w] : [50, 173, 400, 1000]) {
+          const b = berechne(daten({ mehr: [FORMEN3, regel] }), anfrage({ form, w, l }), HEUTE);
+          assert.equal(b.ok, true, `${form} ${w}x${l}`);
+          assert.equal(b.preisCent, M.summeCent({ form, w, l, radius: 0, preisCent: 36, mindestCent: 9900, kettelCent: 19, pauschaleCent: 0, formzuschlag: regel.value }), `${form} ${w}x${l} ${regel.value}`);
+        }
+      }
+    }
+  }
+});
+
+test('formenAngebot und festpreisSkuLesen: wie snippets/tp-mass-formen, Rund nur mit gleichen Massen', () => {
+  assert.deepEqual(formenAngebot(daten({ mehr: [mfs('formen', JSON.stringify([' Rund ', 'Oval gerade', 'oval:anfrage', 'Oval', 'Rund:Anfrage', 'Rechteck:x', 'Quadrat']))] }).quelle), { rund: 'kaufbar', oval: 'anfrage' });
+  assert.deepEqual(formenAngebot(daten().quelle), {});
+  assert.deepEqual(festpreisSkuLesen('FP-7-R-200x300-K'), { variante: '7', form: 'rechteck', w: 200, l: 300 });
+  assert.deepEqual(festpreisSkuLesen('FP-7-RU-120x120-K'), { variante: '7', form: 'rund', w: 120, l: 120 });
+  assert.deepEqual(festpreisSkuLesen('FP-7-OV-80x150-K'), { variante: '7', form: 'oval', w: 80, l: 150 });
+  for (const s of ['FP-7-RU-120x130-K', 'FP-7-HR-100x200-K', 'FP-7-OV-0x150-K', 'FP-7-OV-80x150', null]) assert.equal(festpreisSkuLesen(s), null, String(s));
+});
+
+test('festpreis(): Rund legt Artikel mit Formkuerzel an; Angaben nennen Form und Durchmesser, der Zuschlag steckt im Preis', async () => {
+  const { admin, rufe } = adminMock(daten({ mehr: [FORMEN3, FEST49] }));
+  const r = await festpreis(admin, anfrage({ form: 'rund', w: 120 }), OPT);
+  assert.equal(r.ok, true);
+  const v = rufe.find((x) => x.q.includes('productSet')).v.i.variants[0];
+  assert.equal(v.inventoryItem.sku, 'FP-7-RU-120x120-K');
+  assert.equal(v.optionValues[0].name, 'silbergrau · Ø 120 cm, rund, gekettelt');
+  // Material 144 x 0,36 + Kante 377 x 0,19 = 123,47 (ueber dem Mindestpreis 99,00) + Zuschlag 49,00
+  assert.equal(r.preisCent, 5184 + 7163 + 4900);
+  assert.equal(v.price, '172.47');
+  assert.equal(r.properties['Form'], 'Rund');
+  assert.equal(r.properties['Maße'], 'Ø 120 cm');
+  assert.equal(r.properties._Kante, '377');
+  assert.ok(!('_Formzuschlag' in r.properties), 'keine Zuschlag-Pflicht an der Festpreis-Zeile');
+});
+
+test('neuSetzen(): Rund- und Oval-Varianten werden mit ihrer Form nachgerechnet', async () => {
+  const d = daten({ mehr: [FORMEN3, FEST49] });
+  const admin = async (q) => {
+    if (q.includes('tag:tp-festpreis')) return { products: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'gid://shopify/Product/90', handle: 'fp-linguria-174', tags: [TAG], quelle: { value: 'linguria-174' } }] } };
+    if (q.includes('query Daten')) return d;
+    if (q.includes('variants(first: 100')) return { product: { variants: { pageInfo: { hasNextPage: false }, nodes: [
+      { id: 'gid://shopify/ProductVariant/911', sku: 'FP-7-RU-120x120-K', price: '129.00', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/912', sku: 'FP-7-OV-200x300-K', price: '415.67', compareAtPrice: null },
+      { id: 'gid://shopify/ProductVariant/913', sku: 'FP-7-RU-120x130-K', price: '1.00', compareAtPrice: null },
+    ] } } };
+    throw new Error('unerwartet: ' + q.slice(0, 40));
+  };
+  const r = await neuSetzen(admin, { heute: HEUTE });
+  assert.equal(r.varianten, 2, 'die ungueltige Rund-Nummer (120 x 130) wird nicht gelesen');
+  assert.deepEqual(r.geaendert, [{ sku: 'FP-7-RU-120x120-K', alt: '129.00', neu: '172.47' }]);
 });

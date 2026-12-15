@@ -4,7 +4,7 @@ Konzept und Freigaben: `docs/weiterentwicklung/kasse-festpreis-zeile.md`.
 
 - `src/festpreis.mjs` - rechnet mit dem Rechenkern des Shops (`assets/tp-masstepich-rechnung.js`)
   aus Shopify-Daten nach und legt die Variante mit dem fertigen Preis an oder findet sie wieder
-  (SKU `FP-<Quellvariante>-R-<B>x<L>-K`, Produkt `fp-<handle>`, Tags `tp-festpreis`, `ohne-rabatt`).
+  (SKU `FP-<Quellvariante>-<R|RU|OV>-<B>x<L>-K`, Produkt `fp-<handle>`, Tags `tp-festpreis`, `ohne-rabatt`).
 - `src/worker.mjs` - Cloudflare Worker, `POST /festpreis`.
 - `tests/` - laeuft in `npm test`.
 
@@ -12,6 +12,26 @@ Konzept und Freigaben: `docs/weiterentwicklung/kasse-festpreis-zeile.md`.
 
 Nur Art "ketteln", Form Rechteck, ohne gemeinsamen Rollenbestand, ohne Formzuschlag.
 Alles andere: `{ ok: false, grund }`, der Rechner im Theme legt die bisherigen Zeilen an.
+
+## Stufe 2: Rund und Oval mit Formzuschlag (Issue 2998)
+
+Rund (`RU`, Durchmesser, B = L) und Oval (`OV`) laufen als Festpreis-Zeile, der Formzuschlag steckt im Preis.
+Der Server rechnet mit `TPMass.rechnung` und der echten Form: Material und Kante nach Mindestpreis, dann der
+Zuschlag aus `service.formzuschlag` (Gruppe `rund_oval`; `fest_cent`, `prozent`, `je_lfm_cent`). Der Aktionsrabatt
+trifft den Zuschlag nie; der Vergleichspreis nennt ihn mit. Wie im Rechner gilt:
+
+- Die Form muss in `service.formen` stehen, ohne `:Anfrage` (Rechteck wie bisher auch ohne Eintrag).
+- Zuschlag ueber 0 nur mit kaufbarem Serviceprodukt `formzuschlag` (verfuegbar, genau 1 Cent), sonst `form-gesperrt`.
+- Ungueltige Regel: `form-gesperrt` (nie kostenlos); Rechteck bleibt kaufbar.
+- Masse wie im Rechner (`pruefeMasse`, Grenzen der Farbe); Rund nimmt die Laenge der Anfrage nicht.
+- Die Festpreis-Zeile traegt kein `_Formzuschlag` und hat keine Zuschlagzeile; die Warenkorb-Sperre
+  (`tp-cart-formzuschlag-fehlt`) und die Bestellpruefung (`formzuschlagPruefung`) kennen sie nicht als Teppich.
+- Sonderformen (Halbrund, Dreieck, Abgerundete Ecken ...) bleiben im Rueckfall mit drei Zeilen.
+- Jede Abweichung zwischen Rechner und Server faellt auf den Rueckfall: der Rechner nimmt den Festpreis nur
+  bei centgenauer Uebereinstimmung.
+
+Neue Form: Zeile in `FORMEN` (`src/festpreis.mjs`), Zeile in `FORMEN` von `operations/lib/festpreis-zeile.mjs`,
+Eintrag in `FESTPREIS_FORMEN` des Rechners, Tests je Zuschlagsart.
 
 ## Theme
 
