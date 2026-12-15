@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import worker, { bewerte, lauf, STILL_MS, ERINNERUNG_MS, behandlePing, gleichZeitkonstant } from '../herzschlag-worker/worker.mjs';
+import worker, { bewerte, lauf, STILL_MS, ERINNERUNG_MS, PING_SCHREIB_MS, behandlePing, gleichZeitkonstant } from '../herzschlag-worker/worker.mjs';
 import { pruefeAbholer, pruefeDashboard, leseZugang, main } from '../scripts/herzschlag.mjs';
 import { findeKvId, toml } from '../scripts/herzschlag-worker-einrichten.mjs';
 import { liesStatus } from '../lib/routinen.mjs';
@@ -125,6 +125,58 @@ test('POST /ping: falsches Secret 401, richtiges 204 und gespeichert, andere Pfa
   assert.equal(gespeichert.teile.abholer, 'alt');
   assert.ok(Number.isFinite(gespeichert.zeit));
   assert.equal((await worker.fetch(req('/anderes', { auth: 'Bearer geheim-geheim' }), env)).status, 404);
+});
+
+test('POST /ping: gleiche Teile und junger Ping werden nicht erneut gespeichert (KV-Schreibgrenze, w-664)', async () => {
+  const kv = fakeKv();
+  const env = { HERZ: kv, PING_SECRET: 's' };
+  const sende = (jetzt, teile = OK) => behandlePing(req('/ping', { auth: 'Bearer s', body: { teile } }), env, jetzt);
+  assert.equal((await sende(T0)).status, 204);
+  assert.equal(kv.schreibt, 1);
+  // 5 Minuten spaeter, nichts geaendert: 204, aber kein Schreibvorgang, Zeit bleibt die alte.
+  assert.equal((await sende(T0 + 5 * MIN)).status, 204);
+  assert.equal(kv.schreibt, 1);
+  assert.equal(JSON.parse(kv.m.get('ping')).zeit, T0);
+  // Ein Teil aendert sich: sofort schreiben.
+  await sende(T0 + 6 * MIN, { abholer: 'alt', dashboard: 'ok' });
+  assert.equal(kv.schreibt, 2);
+  assert.equal(JSON.parse(kv.m.get('ping')).teile.abholer, 'alt');
+  // Ab PING_SCHREIB_MS Alter wieder schreiben, auch bei gleichen Teilen.
+  await sende(T0 + 6 * MIN + PING_SCHREIB_MS - 1, { abholer: 'alt', dashboard: 'ok' });
+  assert.equal(kv.schreibt, 2);
+  await sende(T0 + 6 * MIN + PING_SCHREIB_MS, { abholer: 'alt', dashboard: 'ok' });
+  assert.equal(kv.schreibt, 3);
+  // Falsches Secret schreibt und liest nichts.
+  const vorher = kv.schreibt;
+  await behandlePing(req('/ping', { auth: 'Bearer falsch', body: { teile: OK } }), env, T0 + 60 * MIN);
+  assert.equal(kv.schreibt, vorher);
+});
+
+test('POST /ping: Uhr springt zurueck oder gespeicherter Ping kaputt: es wird geschrieben', async () => {
+  const kv = fakeKv();
+  const env = { HERZ: kv, PING_SECRET: 's' };
+  kv.m.set('ping', JSON.stringify({ zeit: T0 + 30 * MIN, teile: OK }));
+  await behandlePing(req('/ping', { auth: 'Bearer s', body: { teile: OK } }), env, T0);
+  assert.equal(kv.schreibt, 1);
+  kv.m.set('ping', 'kein json');
+  await behandlePing(req('/ping', { auth: 'Bearer s', body: { teile: OK } }), env, T0 + MIN);
+  assert.equal(kv.schreibt, 2);
+  assert.equal(JSON.parse(kv.m.get('ping')).zeit, T0 + MIN);
+});
+
+test('Tagesbilanz: 288 Pings im 5-Minuten-Takt schreiben hoechstens 144 Mal, der Alarm bleibt aus', async () => {
+  const kv = fakeKv();
+  const env = { HERZ: kv, PING_SECRET: 's' };
+  const gesendet = [];
+  const holen = async (_u, o) => { gesendet.push(JSON.parse(o.body).text); return { ok: true, status: 200 }; };
+  env.TELEGRAM_TOKEN = 't'; env.TELEGRAM_CHAT_ID = '1';
+  for (let i = 0; i < 288; i++) {
+    const jetzt = T0 + i * 5 * MIN + (i % 3) * 20_000; // etwas Streuung wie bei launchd
+    await behandlePing(req('/ping', { auth: 'Bearer s', body: { teile: OK } }), env, jetzt);
+    await lauf(env, jetzt + 30_000, holen);
+  }
+  assert.ok(kv.schreibt <= 144, `Schreibvorgaenge: ${kv.schreibt}`);
+  assert.deepEqual(gesendet, []);
 });
 
 test('POST /ping: unbekannte Werte zaehlen als nicht ok', async () => {

@@ -2210,6 +2210,7 @@ eine Sendung, höchstens 30 Tage. Der Lauf liest den Auftragsstatus und den Best
 Fallen Strom, Internet oder der Mac mini aus, merkt das unterwegs sonst niemand. Der Mac meldet sich deshalb alle
 5 Minuten bei einem Cloudflare Worker (`herzschlag-worker/`, Name `tp-herzschlag`, KV `HERZ`, Cron alle 5 Minuten);
 hört der Worker 15 Minuten nichts, schickt er dem Inhaber direkt eine Telegram-Nachricht. Tests: `tests/herzschlag.test.mjs`.
+Ein Ping wird nur gespeichert, wenn sich die Teile ändern oder der gespeicherte Ping mindestens 8 Minuten alt ist (Gratis-Tarif: 1.000 KV-Schreibvorgänge am Tag, w-664).
 
 - **Mac-Seite:** `scripts/herzschlag.mjs`, Dienst `net.teppich-paradies.herzschlag` (Vorlage `launchagents/…herzschlag.plist.vorlage`,
   alle 300 s). Prüft den Telegram-Abholer (`$TP_PRIVAT_DIR/sekretaer/abholer-herzschlag.json`, `{ "zeit": ISO }`; fehlt = `fehlt`,
