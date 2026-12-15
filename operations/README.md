@@ -963,6 +963,15 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   erfolgreicher Lauf und `ok`; Entwürfe nach Fenster und `stummNachMin` des Laufs, Ausschreibungen 8 Tage, Einkauf
   26 Stunden). Bei „Nicht nötig“ wählt der Inhaber einen von vier festen Gründen (`grund` im Abhak-Stand, dazu die
   Art `quelle`). Auswertung nur mit Zahlen: `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`.
+- **Freigaben-Abgleich (15.12.2026):** Eine Karte „Antwort-Entwurf prüfen“ schließt sich selbst, sobald im Gmail-Verlauf
+  nach der Kundenmail eine Antwort gesendet wurde (Kollegen antworten oft aus dem Mailprogramm, ohne abzuhaken).
+  `lib/freigabe-abgleich.mjs`, Aufruf `npm run -s freigaben:abgleich [-- --schreiben]` (Trockenlauf ohne Schalter);
+  der Sekretär-Dienst ruft ihn stündlich vor dem Bericht auf. Postfach nur lesend per IMAP (nur Nachrichten-Kennungen),
+  geschrieben wird allein `sekretaer/freigaben.json`: Status „nicht nötig“, Grund „schon erledigt“, von „Abgleich:
+  Antwort gesendet“ (nicht „erledigt“, damit die Auswertung „Entwurf gebraucht“ nicht verzerrt wird). Jeder Fehler
+  (Zugang, IMAP, Antwort mit falscher Länge) lässt alle Karten offen. „Lieferung überfällig“ schließt der Nachlauf schon
+  selbst, sobald ein Lieferschein oder eine Rechnung zugeordnet ist (`lib/bestell-nachlauf.mjs`); einen Abgleich mit dem
+  Shopify-Versandstatus gibt es bewusst nicht (Stichprobe 15.12.: die überfälligen Bestellungen standen dort fast alle auf „nicht erfüllt“, der Status trägt also nicht).
 - **Freigabe-Liste, Stufe 3 (03.12.2026):** (a) „Einkauf klären“ zeigt nur **bezahlte** Bestellungen
   (`einkaufOffenErgebnis` in `lib/einkauf-offen.mjs`: Feld `bezahlt`, Werte `PAID` und `PARTIALLY_REFUNDED`); gilt auch für
   den Sekretär-Befund „Einkauf offen“ und damit die Stand-Datei. Fehlt der Zahlstatus im ganzen Export (alter Export),

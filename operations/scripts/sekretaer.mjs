@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { abgleichLaufen } from './freigaben-abgleich.mjs';
 import { privatDir, schreibStatus, berlinZeit } from '../lib/routinen.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
 import {
@@ -45,6 +46,15 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const privat = privatDir(env);
   const home = env.HOME || os.homedir();
 
+  // Freigaben-Abgleich (Inhaber 2026-12-15): beantwortete Antwort-Entwuerfe schliessen sich vor dem Bericht selbst.
+  // Nur im echten Lauf (`deps.abgleich` setzt der Einstieg unten); Fehler stoppen den Bericht nie.
+  if (!trocken && deps.abgleich) {
+    try {
+      const ab = await deps.abgleich({ privat, jetzt });
+      if (ab?.geschlossen?.length) aus(`${jetzt.toISOString()} Sekretär: ${ab.geschlossen.length} beantwortete Entwurf-Karte(n) geschlossen.`);
+      if (ab?.fehler) fehler(`Sekretär: Freigaben-Abgleich übersprungen – ${ab.fehler}`);
+    } catch (e) { fehler(`Sekretär: Freigaben-Abgleich fehlgeschlagen – ${String(e?.message || e).slice(0, 120)}`); }
+  }
   const sammlung = sammle({ privat, jetzt, codexDir: env.TP_CODEX_DIR || path.join(home, '.codex') }, deps.quellen || {});
   const abschnitte = await sammleAbschnitte({ privat, jetzt }, deps.abschnitte || {});
   const zuletzt = leseZuletzt(privat);
@@ -95,5 +105,5 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.umask(0o077);
-  process.exitCode = await main();
+  process.exitCode = await main(process.argv.slice(2), { abgleich: abgleichLaufen });
 }
