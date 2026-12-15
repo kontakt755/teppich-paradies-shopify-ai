@@ -85,6 +85,11 @@
     assign tp_lz_datum = false
   endif
   assign tp_lz_schluss = settings.tp_lieferdatum_annahmeschluss | strip
+  # Betriebspause der Lieferanten (snippets/tp-lieferpause): Attribute fuer die
+  # Datumsrechnung und ein allgemeiner Hinweis unter der Zeile.
+  capture tp_lz_pause_attr
+    render 'tp-lieferpause', product: product, ausgabe: 'attr'
+  endcapture
 
   # Nur eine Spanne? Dann ohne Zusatz in Klammern (siehe oben).
   assign tp_lz_rest = tp_lz_klein | remove: 'werktage' | remove: 'werktag' | remove: 'ca.' | remove: 'ca' | remove: 'bis' | remove: '–' | remove: '-' | remove: ' '
@@ -100,19 +105,23 @@
 
 {%- if tp_lz_text != blank -%}
   {%- capture tp_lz_attr -%}
-    {%- if tp_lz_datum %} data-tp-lieferdatum data-text="{{ tp_lz_text | escape }}" data-annahmeschluss="{{ tp_lz_schluss | escape }}"{% unless tp_lz_kontext == 'mass' %}{{ tp_lz_zusatz }}{% endunless %}{% endif -%}
+    {%- if tp_lz_datum %} data-tp-lieferdatum data-text="{{ tp_lz_text | escape }}" data-annahmeschluss="{{ tp_lz_schluss | escape }}"{{ tp_lz_pause_attr }}{% unless tp_lz_kontext == 'mass' %}{{ tp_lz_zusatz }}{% endunless %}{% endif -%}
   {%- endcapture -%}
   {%- case tp_lz_kontext -%}
     {%- when 'rechner' -%}
       <span class="tp-lieferzeit tp-lieferzeit--rechner"{{ tp_lz_attr }}>Lieferzeit {{ tp_lz_text | escape }}</span>
+      {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
     {%- when 'mass' -%}
       {%- if tp_lz_datum -%}
         <p class="tp-ek__preishinweis tp-lieferzeit tp-lieferzeit--mass"{{ tp_lz_attr }} data-zusatz="0" hidden></p>
+        {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
       {%- endif -%}
     {%- when 'warenkorb' -%}
       <p class="tp-lieferzeit tp-lieferzeit--warenkorb"{{ tp_lz_attr }}>Lieferzeit: {{ tp_lz_text | escape }}</p>
+      {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
     {%- else -%}
       <p class="tp-lieferzeit tp-lieferzeit--produkt"{{ tp_lz_attr }} data-fett="1"><strong>Lieferzeit:</strong> {{ tp_lz_text | escape }}</p>
+      {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
   {%- endcase -%}
   {%- if tp_lz_datum -%}
     <script src="{{ 'tp-lieferdatum.js' | asset_url }}" type="module"></script>

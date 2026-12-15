@@ -27,6 +27,11 @@
     ("2–5 Werktage", "ca. 5–8 Werktage inkl. Ketteln"). Kalendertage
     ("ca. 14 Tage"), Wochen und Texte mit einer zweiten Zeitangabe bleiben
     unveraendert stehen.
+  - Betriebspause der Lieferanten (Inhaber 15.12.2026: letzter Liefertag 23.12.,
+    ab 04.01.2027 wieder): zaehlt ein Tag im Fenster data-pause-von bis
+    data-pause-bis (JJJJ-MM-TT, beide inklusive), ist er kein Werktag fuer die
+    Lieferzeit. Der Eingangstag der Bestellung bleibt davon unberuehrt (der
+    Laden nimmt Bestellungen an). Ohne die Attribute gilt keine Pause.
   - Das Datum wird neu gerechnet, wenn die Seite wieder sichtbar wird
     (Zurueck-Taste, Tab-Wechsel) und jede Minute - sonst bliebe nach 12 Uhr
     oder nach Mitternacht die alte Spanne stehen.
@@ -113,18 +118,34 @@
     return Object.prototype.hasOwnProperty.call(puffertage(datum.getUTCFullYear()), schluessel(datum));
   }
 
-  function istWerktag(datum) {
+  // pause = { von: 'JJJJ-MM-TT', bis: 'JJJJ-MM-TT' } (beide inklusive) oder leer.
+  function inPause(datum, pause) {
+    if (!pause || !pause.von || !pause.bis) return false;
+    var k = schluessel(datum);
+    return k >= pause.von && k <= pause.bis;
+  }
+
+  // "JJJJ-MM-TT" -> { von, bis } oder null (ungueltig oder bis vor von).
+  function lesePause(von, bis) {
+    var re = /^\d{4}-\d{2}-\d{2}$/;
+    var v = String(von == null ? '' : von).trim();
+    var b = String(bis == null ? '' : bis).trim();
+    if (!re.test(v) || !re.test(b) || b < v) return null;
+    return { von: v, bis: b };
+  }
+
+  function istWerktag(datum, pause) {
     var wt = datum.getUTCDay();
-    return wt !== 0 && wt !== 6 && !istFeiertag(datum) && !istPuffertag(datum);
+    return wt !== 0 && wt !== 6 && !istFeiertag(datum) && !istPuffertag(datum) && !inPause(datum, pause);
   }
 
   // n-ter Werktag nach dem Tag "datum" (datum selbst zaehlt nicht).
-  function plusWerktage(datum, n) {
+  function plusWerktage(datum, n, pause) {
     var d = datum;
     var gezaehlt = 0;
     while (gezaehlt < n) {
       d = plusTage(d, 1);
-      if (istWerktag(d)) gezaehlt++;
+      if (istWerktag(d, pause)) gezaehlt++;
     }
     return d;
   }
@@ -199,7 +220,8 @@
     var w = leseWerktage(optionen.text);
     if (!w) return null;
     var basis = eingangstag(optionen.jetzt || new Date(), optionen.annahmeschluss);
-    return { von: plusWerktage(basis, w.min), bis: plusWerktage(basis, w.max), werktage: w, eingang: basis };
+    var pause = optionen.pause || null;
+    return { von: plusWerktage(basis, w.min, pause), bis: plusWerktage(basis, w.max, pause), werktage: w, eingang: basis };
   }
 
   function zweistellig(n) {
@@ -233,6 +255,7 @@
     var teile = lieferText({
       text: el.getAttribute('data-text'),
       annahmeschluss: el.getAttribute('data-annahmeschluss'),
+      pause: lesePause(el.getAttribute('data-pause-von'), el.getAttribute('data-pause-bis')),
       jetzt: jetzt
     });
     if (!teile) return null;
@@ -272,6 +295,8 @@
     feiertage: feiertage,
     puffertage: puffertage,
     istWerktag: istWerktag,
+    inPause: inPause,
+    lesePause: lesePause,
     eingangstag: eingangstag,
     plusWerktage: plusWerktage,
     berlin: berlin,

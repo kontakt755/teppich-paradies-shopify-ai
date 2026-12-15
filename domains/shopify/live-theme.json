@@ -3,13 +3,13 @@
   "live": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-14T19:40:22Z",
-    "verifiedBy": "Shopify Admin API (role MAIN) nach workflow:live (main 027023d30, PR #3094), oeffentliche Musterseite geprueft."
+    "verifiedAt": "2026-12-15T11:02:56Z",
+    "verifiedBy": "Shopify Admin API (role MAIN) nach workflow:live (main 152eae6ac, PR #3102), oeffentlicher Shop ohne Preview geprueft."
   },
   "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-14T19:40:22Z",
+    "verifiedAt": "2026-12-15T11:02:56Z",
     "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht (Rolle UNPUBLISHED per Admin API)."
   },
   "fallback": {

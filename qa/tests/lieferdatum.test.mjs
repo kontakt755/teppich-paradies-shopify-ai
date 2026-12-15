@@ -234,3 +234,62 @@ test('Laminat, Parkett, Kork: Lieferzeit der Vorlage wird nicht mehr geleert', (
   }
   assert.match(lies('templates/product.dekofell.json'), /"delivery_time": "5–7 Werktage"/);
 });
+
+// Betriebspause der Lieferanten (Inhaber 15.12.2026): letzter Liefertag 23.12.,
+// ab 04.01.2027 wieder. Tage im Fenster zaehlen nicht als Werktage der Lieferzeit.
+const PAUSE = { von: '2026-12-24', bis: '2027-01-03' };
+const mitPause = (text, iso) => {
+  const s = L.lieferspanne({ text, jetzt: berlin(iso), annahmeschluss: '12:00', pause: PAUSE });
+  return s && [tag(s.von), tag(s.bis)];
+};
+
+test('Pause: Bestellung vor dem Fenster, Lieferzeit endet davor - unveraendert', () => {
+  // Mi 16.12. 10:00 Berlin: 2-5 Werktage = Fr 18.12. bis Mi 23.12.
+  assert.deepEqual(mitPause('2–5 Werktage', '2026-12-16T09:00:00Z'), ['2026-12-18', '2026-12-23']);
+  assert.deepEqual(mitPause('2–5 Werktage', '2026-12-16T09:00:00Z'), spanne('2–5 Werktage', '2026-12-16T09:00:00Z', '12:00'));
+});
+
+test('Pause: Lieferzeit reicht ins Fenster - Rest zaehlt ab Montag 04.01.', () => {
+  // Do 17.12. 10:00: oberer Wert faellt auf Mo 04.01. (ohne Pause Mo 28.12.)
+  assert.deepEqual(mitPause('2–5 Werktage', '2026-12-17T09:00:00Z'), ['2026-12-21', '2027-01-04']);
+  assert.deepEqual(spanne('2–5 Werktage', '2026-12-17T09:00:00Z', '12:00'), ['2026-12-21', '2026-12-28']);
+  // Mo 21.12. 10:00: 1 Werktag = Di 22.12., 2 = Mi 23.12. (letzter Liefertag), 5 = Mi 06.01.
+  assert.deepEqual(mitPause('1 Werktag', '2026-12-21T09:00:00Z'), ['2026-12-22', '2026-12-22']);
+  assert.deepEqual(mitPause('2–5 Werktage', '2026-12-21T09:00:00Z'), ['2026-12-23', '2027-01-06']);
+});
+
+test('Pause: Bestellung mitten im Fenster - Zaehlung beginnt am 04.01.', () => {
+  // Mo 28.12. 10:00: Eingangstag bleibt der 28.12. (Laden nimmt an), 1. Werktag = Mo 04.01.
+  assert.deepEqual(mitPause('2–5 Werktage', '2026-12-28T09:00:00Z'), ['2027-01-05', '2027-01-08']);
+});
+
+test('Pause: Eingangstag der Bestellung wird von der Pause nicht verschoben', () => {
+  const jetzt = berlin('2026-12-28T09:00:00Z');
+  assert.equal(tag(L.eingangstag(jetzt, '12:00')), '2026-12-28');
+});
+
+test('Pause: lesePause nimmt nur JJJJ-MM-TT mit bis >= von', () => {
+  assert.deepEqual(L.lesePause('2026-12-24', '2027-01-03'), PAUSE);
+  assert.equal(L.lesePause('', ''), null);
+  assert.equal(L.lesePause('24.12.2026', '03.01.2027'), null);
+  assert.equal(L.lesePause('2027-01-03', '2026-12-24'), null);
+  assert.equal(L.inPause(new Date('2026-12-24T00:00:00Z'), PAUSE), true);
+  assert.equal(L.inPause(new Date('2027-01-03T00:00:00Z'), PAUSE), true);
+  assert.equal(L.inPause(new Date('2026-12-23T00:00:00Z'), PAUSE), false);
+  assert.equal(L.inPause(new Date('2027-01-04T00:00:00Z'), PAUSE), false);
+  assert.equal(L.istWerktag(new Date('2027-01-04T00:00:00Z'), PAUSE), true);
+});
+
+test('Pause: Snippet reicht Fenster und Hinweis durch, Sonderposten sind ausgenommen', () => {
+  const pause = lies('snippets/tp-lieferpause.liquid');
+  assert.match(pause, /unless product\.tags contains 'sonderposten'/);
+  assert.match(pause, /settings\.tp_lieferpause_von/);
+  assert.match(pause, /settings\.tp_lieferpause_bis/);
+  const lz = lies('snippets/tp-lieferzeit.liquid');
+  assert.match(lz, /render 'tp-lieferpause', product: product, ausgabe: 'attr'/);
+  assert.match(lz, /\{\{ tp_lz_pause_attr \}\}/);
+  assert.equal((lz.match(/ausgabe: 'hinweis'/g) || []).length, 4); // produkt, warenkorb, rechner und mass
+  const schema = JSON.parse(lies('config/settings_schema.json'));
+  const ids = schema.flatMap((g) => (g.settings || []).map((e) => e.id));
+  assert.ok(ids.includes('tp_lieferpause_von') && ids.includes('tp_lieferpause_bis'));
+});

@@ -817,6 +817,21 @@ meldet sich nirgends neu an.
   `bash operations/scripts/dienste-einrichten.sh --zugaenge`, läuft aus `~/tp-dashboard`.
   Protokoll: `~/Library/Logs/teppich-paradies-zugaenge.log`.
 
+## Zustellungs-Wächter kontakt@ → verkauf@ (ohne KI, seit 15.12.2026)
+
+`scripts/postfach-zustellung.mjs` vergleicht per Message-ID, was Gmail (kontakt@) laut Label der
+Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen IONOS-Ordnern von verkauf@
+(letzte 3 Tage, nur lesend). Exit 0 = alles da, 1 = es fehlt etwas, 2 = Abruf nicht möglich.
+
+- Dienst: Vorlage `launchagents/net.teppich-paradies.postfach-zustellung.plist.vorlage` (8:10 und 17:10),
+  Einrichten mit `bash operations/scripts/dienste-einrichten.sh --postfach-zustellung`, läuft aus
+  `~/tp-dashboard` über die Hülle `dienst-status.mjs`. Protokoll: `~/Library/Logs/teppich-paradies-postfach-zustellung.log`.
+- Meldung: Fehlt eine Mail, endet der Lauf rot; das Control Center zeigt „Mac-Dienst gestört“ mit der
+  Zeile „N Weiterleitung(en) fehlen bei verkauf@, z. B. …“. Den vollen Bericht gibt der Befehl selbst aus:
+  `npm run -s postfach:zustellung`.
+- Was er nicht sieht: Mails, für die es keinen Gmail-Weiterleitungsfilter gibt (sie liegen dann nur bei kontakt@).
+  Mails, die nach der Zustellung aus verkauf@ verschwinden (gelöscht oder nach Outlook verschoben), meldet er dagegen als fehlend.
+
 ## Kettel-Nachrichten per WhatsApp (ohne KI, seit 08.12.2026)
 
 Nennt die Auftragsbestätigung des Lieferanten einen Abholtag für Ware, die zum Kettler geht, bekommen der Abholer

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { aktuell, beendeKind, deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, shopTheme, sperreNehmen, standard } from '../../scripts/deploy-bruecke.mjs';
+import { aktuell, beendeKind, deployKette, deployWorktree, doctorOk, eigenesPreviewFenster, raeumeVerwaist, shopTheme, sperreNehmen, standard } from '../../scripts/deploy-bruecke.mjs';
 import { pruefeAuftrag, auftragAusArgumenten, argumenteLesen, rueckmelden } from '../../scripts/ki-bruecke.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -201,8 +201,11 @@ test('Kette: Live meldet Fehler, Shop zeigt aber schon das neue Theme -> ehrlich
   assert.match(r.text, /trotzdem schon MAIN/);
   assert.match(r.text, /live\.themeId = 204438208846/);
   const alt = await kette(umgebung({ live: { exit: 1, out: 'LIVE_SOURCE' }, html: 'Shopify.theme = {"name":"N","id":204436144462,"role":"main"}' }));
-  assert.equal(alt.veroeffentlicht, false);
-  assert.match(alt.text, /weiter Theme 204436144462/);
+  assert.equal(alt.veroeffentlicht, null, 'ein anderes Theme in der Storefront beweist nicht, dass Live nicht durchlief (Zwischenspeicher)');
+  assert.match(alt.text, /Theme 204436144462 \(main\)/);
+  assert.match(alt.text, /nicht bestaetigt/);
+  assert.match(alt.text, /themes-query/);
+  assert.doesNotMatch(alt.text, /Buchung trotzdem noetig/);
 });
 
 test('sperreNehmen: frei, belegt durch Lebenden, verwaist uebernehmen', () => {
@@ -347,4 +350,76 @@ test('beendeKind: wartet auf das Ende, kappt nach der Wartezeit mit SIGKILL (Kin
   await beendeKind(k2, 5000);
   assert.equal(k2.signalCode, 'SIGTERM', 'ein Kind, das auf SIGTERM endet, braucht kein SIGKILL');
   await beendeKind(null);
+});
+
+// Enkel-Skript: ein Kind (detached wie in standard), das einen Enkel startet und dessen PID ausgibt
+const ENKEL = "const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); console.log('enkel ' + e.pid); setInterval(() => {}, 1000);";
+const lebt = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const warteBis = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await new Promise((r) => setTimeout(r, 25)); } return f(); };
+
+test('beendeKind: beendet die ganze Prozessgruppe, auch den Enkel (kein verwaister Veroeffentlichungsschritt)', async () => {
+  const k = spawn(process.execPath, ['-e', ENKEL], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+  const enkel = await new Promise((r) => k.stdout.on('data', (d) => { const m = String(d).match(/enkel (\d+)/); if (m) r(Number(m[1])); }));
+  assert.ok(lebt(enkel), 'der Enkel laeuft');
+  await beendeKind(k, 2000);
+  assert.ok(await warteBis(() => !lebt(enkel)), 'der Enkel ist mit dem Kind beendet');
+});
+
+test('standard(): Zeitueberschreitung beendet auch den Enkel und meldet Exit 124', async () => {
+  const lauf = standard(process.execPath, ['-e', ENKEL], { timeout: 700 });
+  const r = await lauf;
+  assert.equal(r.exit, 124);
+  const m = r.out.match(/enkel (\d+)/);
+  assert.ok(m, 'der Enkel hat sich gemeldet');
+  assert.ok(await warteBis(() => !lebt(Number(m[1]))), 'der Enkel wurde mitbeendet');
+});
+
+test('raeumeVerwaist: toter Halter wird geraeumt, ein inzwischen erneuerter Halter nie', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-rv-'));
+  const d = path.join(dir, 'x.erwerb');
+  fs.mkdirSync(d);
+  fs.writeFileSync(path.join(d, 'pid'), '2147483000\n');
+  assert.equal(raeumeVerwaist(d, 2147483000, 't1'), true);
+  assert.ok(!fs.existsSync(d), 'das tote Verzeichnis ist weg');
+  // Ein zweiter Prozess hielt noch den alten toten Halter im Kopf, der erste hat inzwischen neu erworben (eigene PID, lebt)
+  fs.mkdirSync(d);
+  fs.writeFileSync(path.join(d, 'pid'), `${process.pid}\n`);
+  assert.equal(raeumeVerwaist(d, 2147483000, 't2'), false, 'die frische Sperre eines Lebenden wird nicht angefasst');
+  assert.equal(fs.readFileSync(path.join(d, 'pid'), 'utf8').trim(), String(process.pid));
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['x.erwerb'], 'kein Rest (.tot.*) bleibt liegen');
+  // Halter lebt: nie raeumen, auch wenn er dem Aufrufer als Halter genannt wurde
+  assert.equal(raeumeVerwaist(d, process.pid, 't3'), false);
+  assert.ok(fs.existsSync(d));
+});
+
+test('standard(): Enkel, der SIGTERM ignoriert und die Pipes offen haelt, wird beim Timeout trotzdem beendet', async () => {
+  const kind = "const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { stdio: 'inherit' }); console.log('enkel ' + e.pid); setInterval(() => {}, 1000);";
+  const r = await standard(process.execPath, ['-e', kind], { timeout: 600 });
+  assert.equal(r.exit, 124);
+  const m = r.out.match(/enkel (\d+)/);
+  assert.ok(m, 'der Enkel hat sich gemeldet');
+  assert.ok(await warteBis(() => !lebt(Number(m[1]))), 'auch der SIGTERM-feste Enkel ist weg, bevor standard() zurueckkehrt oder kurz danach');
+});
+
+test('beendeKind: Kind schon beendet, Enkel laeuft in der Gruppe weiter -> wird trotzdem beendet', async () => {
+  const kind = "const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); e.unref(); console.log('enkel ' + e.pid);";
+  const k = spawn(process.execPath, ['-e', kind], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+  let ausgabe = '';
+  k.stdout.on('data', (d) => { ausgabe += d; });
+  await new Promise((r) => k.once('close', r));
+  assert.notEqual(k.exitCode, null, 'das Kind ist beendet');
+  const enkel = Number(ausgabe.match(/enkel (\d+)/)[1]);
+  assert.ok(lebt(enkel), 'der Enkel ueberlebt das Kind');
+  await beendeKind(k);
+  assert.ok(await warteBis(() => !lebt(enkel)), 'beendeKind raeumt die Gruppe auch nach dem Ende des Kindes');
+});
+
+test('standard(): Enkel mit geschlossenen Pipes, der SIGTERM ignoriert (bestaetigt bereit), wird beim Timeout beendet', async () => {
+  const enkelCode = "process.on('SIGTERM', () => {}); console.log('bereit'); setInterval(() => {}, 1000);";
+  const kind = `const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', ${JSON.stringify(enkelCode)}], { stdio: ['ignore', 'pipe', 'ignore'] }); e.stdout.once('data', () => { e.stdout.destroy(); console.log('enkel ' + e.pid); }); setInterval(() => {}, 1000);`;
+  const r = await standard(process.execPath, ['-e', kind], { timeout: 700 });
+  assert.equal(r.exit, 124);
+  const m = r.out.match(/enkel (\d+)/);
+  assert.ok(m, 'der Enkel meldete sich erst, nachdem sein SIGTERM-Handler stand');
+  assert.ok(await warteBis(() => !lebt(Number(m[1])), 1000), 'der Enkel ist beim Rueckkehren von standard() (kurz danach) weg');
 });

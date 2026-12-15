@@ -691,6 +691,7 @@ export const DIENST_HUELLEN = Object.freeze([
   ['kettel-whatsapp', 'Kettel-WhatsApp an Abholer und Kettler', 4_320],
   ['nachfassen', 'Muster-Nachfassen (Mails)', 4_320],
   ['nachziehen', 'Dienst-Checkout nachziehen', 60],
+  ['postfach-zustellung', 'Zustellung kontakt@ → verkauf@ (zweimal täglich)', 3_000],
   ['preisfilter', 'Preisfilter Teppichboden', 180],
   ['sicherung', 'Datensicherung (täglich)', 3_000],
   ['sicherung-ausser-haus', 'Sicherung außer Haus (täglich)', 3_000],

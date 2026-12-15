@@ -844,6 +844,7 @@ function viewLexikonDetail(handle) {
     ${offeneBestellungenBlock(d.offeneBestellungen, d.wartendeKunden)}
     ${produktKarte(p, normaleVarianten, d.ampel)}
     ${herstellerBlock(d.hersteller)}
+    ${auchBeiBlock(d.auchBei)}
     <section class="card" id="lexBestellen" style="margin-bottom:16px"><div class="card-head"><h2>Zum Bestellen</h2></div>${bestellInhalt}</section>
     ${musterEtikettenBlock(p)}
     ${musterlagerBlock(p.handle)}
@@ -931,6 +932,27 @@ export function lexikonKlick(e) {
   const lexZurueck = e.target.closest('[data-lex-zurueck]');
   if (lexZurueck) { e.preventDefault(); location.hash = `#/lexikon${state.route.params.get('lq') ? `?${new URLSearchParams({ lq: state.route.params.get('lq') })}` : ''}`; return true; }
   return false;
+}
+
+/**
+ * Weitere Bezugsquellen (Inhaber 15.12.2026): "Auch bei Fries: Artikelnummer, Link". Der Name des
+ * Lieferanten kommt aus den privaten Daten, der Code kennt ihn nicht. Nur belegte Eintraege (lib/auch-bei.mjs);
+ * die geprueften Kennwerte stehen dabei, damit niemand erst das Datenblatt laden muss.
+ */
+export function auchBeiBlock(liste) {
+  if (!Array.isArray(liste) || !liste.length) return '';
+  const eintrag = (e) => {
+    const link = e.url ? ` <a class="btn btn-sm" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">Artikelseite ↗</a>` : '';
+    const werte = (e.geprueft || []).map(g => `<li>${esc(g.label)}: <b>${esc(g.unser)}</b>${g.bezug && g.bezug !== g.unser ? ` <span class="muted">(dort: ${esc(g.bezug)})</span>` : ''}</li>`).join('');
+    return `<p style="margin:0"><strong>Auch bei ${esc(e.lieferant)}</strong> · ${esc([e.produktname, e.artikelnummer && `Art.-Nr. ${e.artikelnummer}`].filter(Boolean).join(' · '))}${link}</p>
+      ${e.farben ? `<p class="small muted" style="margin:4px 0 0">Farben: ${esc(e.farben)}</p>` : ''}
+      ${werte ? `<p class="small muted" style="margin:6px 0 2px">Diese Kennwerte stimmen überein:</p><ul class="small" style="margin:0;padding-left:18px">${werte}</ul>` : ''}
+      ${e.beleg ? `<p class="small muted" style="margin:4px 0 0;overflow-wrap:anywhere">Beleg: ${esc(e.beleg)}</p>` : ''}`;
+  };
+  return `<section class="card" aria-label="Auch bei einem weiteren Lieferanten">
+    <h3 style="margin:0 0 6px">Gibt es auch bei</h3>
+    ${liste.map(eintrag).join('<hr style="border:0;border-top:1px solid var(--line,#ddd);margin:10px 0">')}
+  </section>`;
 }
 
 /**
