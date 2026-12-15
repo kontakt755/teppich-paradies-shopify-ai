@@ -61,8 +61,10 @@ const quelltext = fs.readFileSync(new URL('../ansichten/onlineshop.mjs', import.
   .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '').replace(/^export\s/gm, '');
 const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-function ansicht(daten, params = '') {
-  const api = vm.runInNewContext(`${quelltext}\n({ onlineshop, viewOnlineshop })`, {
+function ansicht(daten, params = '') { return ansichtApi(daten, params).viewOnlineshop(); }
+
+function ansichtApi(daten, params = '') {
+  const api = vm.runInNewContext(`${quelltext}\n({ onlineshop, viewOnlineshop, parseBetrag, monatsRechnung, rechnung })`, {
     esc, fmtPreis: n => Number(n).toFixed(2).replace('.', ','), fmtDateTime: v => v, render() {},
     state: { route: { view: 'onlineshop', params: new URLSearchParams(params) } },
     fetchEinkauf: async () => daten,
@@ -71,7 +73,7 @@ function ansicht(daten, params = '') {
   });
   api.onlineshop.daten = daten;
   api.onlineshop.geladenAm = Date.now();
-  return api.viewOnlineshop();
+  return api;
 }
 
 const DATEN = {
@@ -127,4 +129,76 @@ test('Ansicht: Rolle ohne Rechte sieht nur den Hinweis', () => {
   const html = ansicht({ verfuegbar: false, nurInhaber: true, hinweis: 'Gewinn und Preise sieht nur der Inhaber.' });
   assert.match(html, /sieht nur der Inhaber/);
   assert.doesNotMatch(html, /€/);
+});
+
+test('Monatsrechnung: deutsche Beträge, leer/ungültig nie als 0', () => {
+  const p = ansichtApi(DATEN).parseBetrag;
+  assert.equal(p('1.250,50'), 1250.5);
+  assert.equal(p('1250,5'), 1250.5);
+  assert.equal(p('1.234'), 1234, 'Punkt mit drei Stellen = Tausender');
+  assert.equal(p('12.5'), 12.5);
+  assert.equal(p(' 99 € '), 99);
+  assert.equal(p('0'), 0, 'eine eingetippte 0 ist gültig');
+  for (const schlecht of ['', '  ', 'abc', '-5', '1,2,3', '1.2.3', '12,345', '1e5', 'NaN', '1..000', '1€2', '1 2', '1 250,50', '€']) assert.equal(p(schlecht), null, `"${schlecht}" ist ungültig`);
+});
+
+test('Monatsrechnung: Rest nur mit drei gültigen Werten, Deckungslücke, einmal abgezogen', () => {
+  const m = DATEN.monate[0];
+  const api = ansichtApi(DATEN);
+  const voll = api.monatsRechnung(m, { werbung: '10', muster: '5,50', arbeit: '0' });
+  assert.equal(voll.kosten, 15.5);
+  assert.equal(voll.rest, 24.5, '40 minus 15,50');
+  assert.equal(voll.luecke, 0);
+  assert.equal(api.monatsRechnung(m, { werbung: '30', muster: '20', arbeit: '10' }).luecke, 20, 'Rest -20 = Lücke 20');
+  const teil = api.monatsRechnung(m, { werbung: '10', muster: '', arbeit: 'x' });
+  assert.equal(teil.rest, null, 'ohne alle drei kein Rest');
+  assert.deepEqual([...teil.fehlend.map(f => f.status)], ['leer', 'ungueltig']);
+  assert.equal(api.monatsRechnung({ ...m, rohertrag: null }, { werbung: '1', muster: '1', arbeit: '1' }).rest, null, 'ohne Rohertrag keine Rechnung');
+});
+
+test('Monatsrechnung: Vorschläge füllen leere Felder, manuelle Eingabe hat Vorrang, ungültig fällt nie zurück', () => {
+  const api = ansichtApi(DATEN);
+  const m = { ...DATEN.monate[0], rechenbar: 3, anteilRechenbar: 1, vorschlag: { werbung: { betrag: 10, stand: '2099-04-01', text: 'Geschätzt, Stand 2099-04-01.' }, muster: { betrag: 5, text: 'Modell.' }, arbeit: { betrag: 2, text: 'Modell.' } } };
+  const nur = api.monatsRechnung(m, {});
+  assert.equal(nur.rest, 23, '40 minus 10, 5 und 2');
+  assert.deepEqual([...nur.felder.map(f => f.status)], ['vorschlag', 'vorschlag', 'vorschlag']);
+  const eigen = api.monatsRechnung(m, { werbung: '1,50' });
+  assert.equal(eigen.rest, 31.5, 'Eingabe ersetzt den Vorschlag, die anderen bleiben');
+  assert.equal(api.monatsRechnung(m, { werbung: '0' }).felder[0].wert, 0, 'eine 0 ersetzt den Vorschlag');
+  const schlecht = api.monatsRechnung(m, { werbung: '1€2' });
+  assert.equal(schlecht.rest, null, 'ungültig fällt nicht auf den Vorschlag zurück');
+  assert.equal(schlecht.felder[0].status, 'ungueltig');
+  const ohne = api.monatsRechnung({ ...m, vorschlag: { grund: 'Der Monat ist noch nicht abgeschlossen.' } }, {});
+  assert.equal(ohne.rest, null, 'ohne Vorschlag und Eingabe bleibt das Feld leer, nie 0');
+  api.onlineshop.daten = { ...DATEN, monate: [m] };
+  const html = api.viewOnlineshop();
+  assert.match(html, /placeholder="Vorschlag 10,00 €"/);
+  assert.match(html, /Im Rest stecken Modellwerte/);
+  assert.match(html, /Leer lassen = Vorschlag/);
+  api.onlineshop.daten = { ...DATEN, monate: [{ ...DATEN.monate[0], vorschlag: { grund: 'Der Monat ist noch nicht abgeschlossen.' } }] };
+  assert.match(api.viewOnlineshop(), /Kein Vorschlag: Der Monat ist noch nicht abgeschlossen\./);
+});
+
+test('Ansicht: Monatsrechnung aufklappbar je Karte, Hinweise, Eingaben escaped, ohne Netz', () => {
+  const api = ansichtApi(DATEN);
+  let html = api.viewOnlineshop();
+  assert.match(html, /<details class="os-rechnung" data-os-monat="2099-03">/);
+  assert.match(html, /inputmode="decimal"/);
+  assert.equal((html.match(/data-os-feld=/g) || []).length, 3);
+  assert.match(html, /Rest noch nicht berechnet/);
+  assert.match(html, /Ein leeres Feld zählt nicht als 0/);
+  assert.match(html, /Unvollständig: Der Rohertrag zählt nur 2 von 3 Käufen \(67 % des Umsatzes\)/);
+  assert.doesNotMatch(html, /Deckungslücke<\/th>/, 'ohne Eingaben kein Ergebnis');
+  api.rechnung.eingaben['2099-03'] = { werbung: '30', muster: '"<b>', arbeit: '20' };
+  api.rechnung.offen.add('2099-03');
+  html = api.viewOnlineshop();
+  assert.match(html, /<details class="os-rechnung" data-os-monat="2099-03" open>/);
+  assert.match(html, /value="&quot;&lt;b&gt;"/);
+  assert.match(html, /ungültig/);
+  api.rechnung.eingaben['2099-03'] = { werbung: '30', muster: '1.000,00', arbeit: '20' };
+  html = api.viewOnlineshop();
+  assert.match(html, /Rest vor Fixkosten<\/th><td class="num os-crit"><b>-1010,00 €<\/b>/);
+  assert.match(html, /Deckungslücke<\/th><td class="num os-crit"><b>1010,00 €<\/b>/);
+  const block = quelltext.slice(quelltext.indexOf('Monatsrechnung (nur Simulation)'), quelltext.indexOf('Gewinn je Kauf\n'));
+  assert.doesNotMatch(block, /fetch|localStorage|XMLHttp/, 'Simulation ohne Netz und Speicher');
 });
