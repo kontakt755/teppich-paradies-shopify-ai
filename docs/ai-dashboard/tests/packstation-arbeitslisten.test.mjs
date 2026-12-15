@@ -755,6 +755,21 @@ test('Muster im Lager stehen oben (15.12.2026): nach Packbereit, vor Klaeren und
   assert.doesNotMatch(ansicht('tab=muster', [kunde(1, 'warten')]), /class="mp-gruppe /);
 });
 
+test('Knopf "Kunde fragen" (15.12.2026): ab 21 Wartetagen, mit Muster im Lager ab 14, nie bei Gepacktem', () => {
+  const knopf = html => /data-mp-kundefragen="order\d"/.test(html);
+  const mit = (nr, bereich, tage, lager = false) => {
+    const k = kunde(nr, bereich);
+    k.wartetTage = tage;
+    if (lager) k.muster = [{ ...k.muster[0], stand: 'lager', lagerOrt: 'Büro' }];
+    return k;
+  };
+  assert.ok(knopf(ansicht('tab=muster', [mit(1, 'warten', 21)])));
+  assert.ok(!knopf(ansicht('tab=muster', [mit(1, 'warten', 20)])));
+  assert.ok(knopf(ansicht('tab=muster', [mit(1, 'warten', 14, true)])));
+  assert.ok(!knopf(ansicht('tab=muster', [mit(1, 'warten', 13, true)])));
+  assert.ok(!knopf(ansicht('tab=muster&mpbereich=gepackt', [mit(1, 'gepackt', 40)])));
+});
+
 test('Kopfzeile nennt die fehlenden Muster mit Lieferant (26.11.)', () => {
   const kopf = html => html.match(/<summary class="mp-kopf">([\s\S]*?)<\/summary>/)[1];
   const k = kunde(1, 'warten');
