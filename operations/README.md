@@ -1059,6 +1059,26 @@ einen Weg vor und bestellt nach einem ausdrücklichen Ja zu genau diesem Vorschl
   abhakbar, verschwindet bei „bestellt“ oder „selbst“; sichtbar für Inhaber und Mitarbeiter, Link `#/einkauf?abq=<Nr>`.
   Ohne Vorschlagsdatei bleibt die Quelle still (kein Alarm im Quellenstand).
 
+## Antwort-Entwürfe ohne Gmail-Konnektor: Skript-Schritte (Stufe 3, Etappe 1, 15.12.2026)
+
+Der Lauf `postfach-entwuerfe` braucht Claude mit den Gmail-Werkzeugen; fehlt der Konnektor beim Start, bleiben neue Mails ohne
+Einordnung (15.12.2026 15:05: dreimal). Die Arbeit wird geteilt, Regeln und Auftragstext bleiben unverändert:
+
+1. `npm run -s entwuerfe:lokal -- vorbereiten`: neue Mails (Suche wie die Vorprüfung, höchstens 15 Verläufe) nur lesend per
+   IMAP holen, mit Verlauf (letzte 6 Mails), Absendern, „hat schon einen Entwurf“ und „schon beantwortet“. Ablage in
+   `routinen/postfach-entwuerfe/arbeit-lokal/` (`eingang.json` für Claude, `gesammelt.json` nur fürs Skript, Rechte 600).
+   Messung 15.12.2026: 7 Verläufe, 17.000 Zeichen statt 568.000 Tokens je Lauf über den Konnektor.
+2. Claude (später nur Read/Write, keine MCP-Server) liest `eingang.json` und schreibt `entscheidungen.json`: je neue Mail
+   `{ mailId, threadId, klasse, stufe, vertrauen, grund?, entwurf?: { replyToMessageId, to, subject, body } }`.
+3. `npm run -s entwuerfe:lokal -- anlegen --datei <entscheidungen.json> [--trocken]`: prüft jeden Entwurf mit denselben Regeln
+   wie die Wache (`pruefeEntwurf`: ein Empfänger, nur Absender oder Antwort-an, keine Preise, Liefertermine, fremde Links),
+   lehnt Mails ab, die nicht zum Eingang gehören, und Verläufe mit Entwurf oder Antwort, legt den Entwurf per IMAP APPEND ab
+   (nie senden), setzt „Antwort prüfen“ bzw. „Dringend“ per IMAP und schreibt die Messung (`entwuerfe:uebernehmen`-Regeln,
+   Spuren, höchstens 2 Versuche). Scheitert das Ablegen, gibt es keine Zeile, der nächste Takt versucht es neu.
+- **Stand:** Beide Schritte sind getestet (7 Tests) und gegen das echte Postfach nur lesend und als Trockenlauf erprobt. Der Lauf
+  `postfach-entwuerfe` benutzt sie **noch nicht**: Auftragstext für Claude ohne Gmail-Werkzeuge, Wache und `claude-lauf.mjs`
+  folgen als Etappe 2 (Werkbank w-698), nach einem Versuch mit echtem Claude.
+
 ## Betriebskennzahlen (täglich, ohne KI, 15.12.2026)
 
 Der Gesamtplan (Abschnitt 8) führte mehrere Ausgangswerte als „nicht gemessen“. `npm run -s betriebskennzahlen` schreibt mit
