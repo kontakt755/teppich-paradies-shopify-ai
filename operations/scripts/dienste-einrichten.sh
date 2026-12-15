@@ -26,6 +26,7 @@
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer-frage
 #   bash operations/scripts/dienste-einrichten.sh --herzschlag
 #   bash operations/scripts/dienste-einrichten.sh --stand-datei
+#   bash operations/scripts/dienste-einrichten.sh --preisverlauf
 #   bash operations/scripts/dienste-einrichten.sh --google-antworten
 #   bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen
 #   bash operations/scripts/dienste-einrichten.sh --erfolgsmeldung
@@ -50,6 +51,11 @@
 # ohne KI die Stand-Datei STAND.md fuer alle KIs (operations/scripts/stand-datei.mjs): Datei im Gedaechtnis-Vault
 # und Kopie im Werkbank-Repository. Nur lesen und schreiben; Schutz gegen Namen, Betraege, Adressen und Tokens.
 # Gehoert nicht zu --routinen. Plist zeigt auf ~/tp-dashboard.
+#
+# --preisverlauf richtet net.teppich-paradies.preisverlauf ein: traegt taeglich um 3:20 ohne KI die Preise aller
+# aktiven Varianten in $TP_PRIVAT_DIR/preisverlauf/verlauf.json ein und prueft den Bezugspreis laufender Aktionen
+# gegen den niedrigsten Preis der letzten 30 Tage (operations/scripts/preisverlauf.mjs). Nur lesen gegen Shopify.
+# Plist zeigt auf ~/tp-dashboard.
 #
 # --worktrees-aufraeumen richtet net.teppich-paradies.worktrees-aufraeumen ein: sonntags 4:30 entfernt er ohne KI die
 # Arbeitskopien, die gemergt, sauber, seit 24 Stunden ruhig und ohne laufenden Prozess sind (genau `npm run -s
@@ -136,12 +142,13 @@ SENDUNGSWAECHTER_LABEL="net.teppich-paradies.sendungswaechter"
 WHATSAPP_DOLMETSCHER_LABEL="net.teppich-paradies.whatsapp-dolmetscher"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
 STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
+PREISVERLAUF_LABEL="net.teppich-paradies.preisverlauf"
 GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--postfach-zustellung" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --postfach-zustellung | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--postfach-zustellung" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--preisverlauf" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --postfach-zustellung | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --preisverlauf | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
   exit 1
 fi
 
@@ -547,6 +554,17 @@ stand_datei_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-stand-datei.log"
 }
 
+preisverlauf_einrichten() {
+  schritt "Preisverlauf fuer den 30-Tage-Tiefstpreis, taeglich 3:20 (${PREISVERLAUF_LABEL})"
+  vorlage_einrichten "${PREISVERLAUF_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 3:20; traegt die Preise ein und prueft Aktionen. Ohne KI, nur lesend gegen Shopify."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/preisverlauf.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/preisverlauf.mjs --pruefen"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-preisverlauf.log"
+}
+
 google_antworten_einrichten() {
   schritt "Google-Bewertungen beantworten, Mo-Sa 9:10 und 15:10 (${GOOGLE_ANTWORTEN_LABEL})"
   mkdir -p "${HOME}/teppich-paradies-analyse/google-antworten"
@@ -638,6 +656,10 @@ if [[ "${1:-}" == "--sekretaer" ]]; then
 fi
 if [[ "${1:-}" == "--stand-datei" ]]; then
   stand_datei_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--preisverlauf" ]]; then
+  preisverlauf_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--whatsapp-dolmetscher" ]]; then
