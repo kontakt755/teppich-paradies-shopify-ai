@@ -1059,6 +1059,16 @@ einen Weg vor und bestellt nach einem ausdrücklichen Ja zu genau diesem Vorschl
   abhakbar, verschwindet bei „bestellt“ oder „selbst“; sichtbar für Inhaber und Mitarbeiter, Link `#/einkauf?abq=<Nr>`.
   Ohne Vorschlagsdatei bleibt die Quelle still (kein Alarm im Quellenstand).
 
+## Betriebskennzahlen (täglich, ohne KI, 15.12.2026)
+
+Der Gesamtplan (Abschnitt 8) führte mehrere Ausgangswerte als „nicht gemessen“. `npm run -s betriebskennzahlen` schreibt mit
+`-- --schreiben` eine Zeile je Tag nach `$TP_PRIVAT_DIR/betriebskennzahlen/verlauf.json` (Rechte 600, ersetzt die Zeile desselben
+Tages, behält 800 Tage) und gibt einen Kurzbericht aus: offene Freigaben, davon älter als 3 Tage, die älteste in Tagen
+(Ziel: unter 5, keine älter als 3 Tage) sowie Dienste ok, rot und stumm (`routinenStand`, Ziel: Störung unter 4 Stunden
+bemerkt). Nur lesen und die eigene Datei schreiben. Dienst: `bash operations/scripts/dienste-einrichten.sh --betriebskennzahlen`
+(täglich 6:50, Log `~/Library/Logs/teppich-paradies-betriebskennzahlen.log`). Erster Messwert 15.12.2026: 32 Freigaben offen, 20 älter
+als 3 Tage, die älteste 40 Tage; ein Dienst rot (Antwort-Entwürfe: Gmail-Konnektor fehlt beim Start). Regeln: `operations/lib/betriebskennzahlen.mjs`.
+
 ## Postfach ohne KI und ohne Gmail-Konnektor (Stufe 3, 15.12.2026)
 
 Der Lauf `postfach` (Lieferbelege, Service-Anfragen) tat mit Claude nur Mechanisches: Gmail durchsuchen, neue Mails als
