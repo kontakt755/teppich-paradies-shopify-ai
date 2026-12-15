@@ -187,6 +187,31 @@ export function starteClaude(bin, args, { cwd, env, zeitlimitMs, pflicht = [], n
   });
 }
 
+/**
+ * claude.ai-Konnektoren (Gmail ...) laden beim Start in `claude -p` nur, wenn der vorige Start
+ * etwa 10 Sekunden zurueckliegt: bei Starts kurz hintereinander (auch nach einem abgebrochenen
+ * Probelauf) fehlen sie im init-Ereignis ganz - gemessen 15.12.2026 mit CLI 2.1.346, seit
+ * 14.12. waren Lieferbelege und Serviceanfragen dadurch "werkzeug-fehlt". Darum: nach einem
+ * Probelauf Pause, und fehlen alle claude.ai-Eintraege, nach einer Pause noch einmal starten.
+ */
+export const KONNEKTOR_PAUSE_MS = 20_000;
+export const KONNEKTOR_VERSUCHE = 3;
+
+/** Der init-Stand kennt Server, aber keinen einzigen claude.ai-Konnektor (nicht einmal "pending"). */
+export function konnektorenFehlen(init) {
+  const mcp = init?.mcp || [];
+  return mcp.length > 0 && !mcp.some(m => String(m.name).startsWith('claude.ai'));
+}
+
+export async function starteMitKonnektoren(starte, bin, args, opts, { nurMcp = true, warte = pause, pauseMs = KONNEKTOR_PAUSE_MS, versuche = KONNEKTOR_VERSUCHE, aus = () => {} } = {}) {
+  for (let i = 1; ; i += 1) {
+    const r = await starte(bin, args, opts);
+    if (!nurMcp || !konnektorenFehlen(r?.init) || i >= versuche) return r;
+    aus(`claude.ai-Konnektoren fehlen im init-Ereignis (Versuch ${i} von ${versuche}) – ${Math.round(pauseMs / 1000)} s Pause, dann neuer Start.`);
+    await warte(pauseMs);
+  }
+}
+
 /** `npm run -s fehler -- abgleich` ohne KI - dasselbe Skript, das Claude in Schritt 1 aufruft. */
 export function fehlerAbgleich(dienst, { ausfuehren = execFileSync } = {}) {
   const aus = ausfuehren(process.execPath, [path.join(dienst, 'operations', 'scripts', 'fehlermeldungen.mjs'), 'abgleich'], {
@@ -229,7 +254,8 @@ export function initKurz(init) {
  * naechsten Teil weiter.
  */
 export async function teilAusfuehren(lauf, teil, o) {
-  const { privat, dienst, env, jetzt = new Date(), trocken = false, probe = false, aus = console.log, starte = starteClaude } = o;
+  const { privat, dienst, env, jetzt = new Date(), trocken = false, probe = false, aus = console.log, starte = starteClaude, warte = pause } = o;
+  const mitKonnektoren = (b, a, opts) => starteMitKonnektoren(starte, b, a, opts, { nurMcp: Boolean(def.nurMcp), warte, aus });
   const def = LAEUFE[lauf];
   const arbeit = arbeitsOrdner(privat, lauf);
   const bin = claudeBin(env);
@@ -240,7 +266,7 @@ export async function teilAusfuehren(lauf, teil, o) {
   });
   if (probe) {
     const args = argsFuer('Antworte nur mit: OK');
-    const r = await starte(bin, args, { cwd: dienst, env: claudeUmgebung(env, lauf, teil), zeitlimitMs: 120_000, pflicht: def.pflicht, nurInit: true });
+    const r = await mitKonnektoren(bin, args, { cwd: dienst, env: claudeUmgebung(env, lauf, teil), zeitlimitMs: 120_000, pflicht: def.pflicht, nurInit: true });
     const w = pruefeWerkzeuge(r.init, def.pflicht);
     aus(`${teil.id}: init-Werkzeuge: ${initKurz(r.init)}`);
     aus(`${teil.id}: Pflicht (${def.pflicht.length}): ${r.init && w.ok ? 'alle da' : `FEHLT ${(r.init ? w.fehlt : def.pflicht).join(', ')}`}${w.wartet.length ? ` · wartet auf Verbindung: ${w.wartet.join(', ')}` : ''}`);
@@ -264,7 +290,7 @@ export async function teilAusfuehren(lauf, teil, o) {
   }
   leereOrdner(arbeit);
   const start = new Date();
-  const r = await starte(bin, args, { cwd: dienst, env: claudeUmgebung(env, lauf, teil), zeitlimitMs: def.zeitlimitMin * 60_000, pflicht: def.pflicht });
+  const r = await mitKonnektoren(bin, args, { cwd: dienst, env: claudeUmgebung(env, lauf, teil), zeitlimitMs: def.zeitlimitMin * 60_000, pflicht: def.pflicht });
   leereOrdner(arbeit);
   const bewertung = anmeldungPruefen(bewerteLauf(r), { bin, env: claudeUmgebung(env, lauf, teil) });
   const protokolle = path.join(routinenDir(privat), lauf, 'laeufe');
@@ -283,11 +309,13 @@ export async function teilAusfuehren(lauf, teil, o) {
  * init-Ereignis starten (kein Modellaufruf, keine Tokens) und alle anderen Server sperren.
  * Ohne init-Ereignis: keine Sperren - der Lauf geht dann wie bisher mit allen Servern.
  */
-export async function ermittleMcpSperren(lauf, { privat, dienst, env, starte = starteClaude }) {
+export async function ermittleMcpSperren(lauf, { privat, dienst, env, starte = starteClaude, warte = pause, aus = () => {} }) {
   const def = LAEUFE[lauf];
   if (!def.nurMcp) return [];
   const args = claudeArgumente(lauf, { dienst, arbeit: arbeitsOrdner(privat, lauf), privat, prompt: 'Antworte nur mit: OK' });
-  const r = await starte(claudeBin(env), args, { cwd: dienst, env: claudeUmgebung(env, lauf, def.teile[0]), zeitlimitMs: 120_000, pflicht: [], nurInit: true });
+  const r = await starteMitKonnektoren(starte, claudeBin(env), args, { cwd: dienst, env: claudeUmgebung(env, lauf, def.teile[0]), zeitlimitMs: 120_000, pflicht: [], nurInit: true }, { warte, aus });
+  // Der abgebrochene Probelauf wuerde den naechsten Start sonst ohne Konnektoren beginnen lassen.
+  if (r?.init) await warte(KONNEKTOR_PAUSE_MS);
   return mcpSperren(r?.init, def.nurMcp);
 }
 
@@ -382,7 +410,7 @@ async function postfachLauf(a, o, deps) {
     }
     // Die Serverprobe erst, wenn wirklich ein Teil startet - einmal je Takt (Pruefung 28.10.).
     if (!a.trocken && !o.mcpGesperrt) {
-      try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('postfach', { privat, dienst: o.dienst, env }); } catch { o.mcpGesperrt = []; }
+      try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('postfach', { privat, dienst: o.dienst, env, aus: o.aus }); } catch { o.mcpGesperrt = []; }
     }
     if (!a.trocken) aus(`${jetzt.toISOString()} ${teil.id}: Vorprüfung → Claude startet (${ent.grund})${o.mcpGesperrt?.length ? ` · ${o.mcpGesperrt.length} MCP-Server gesperrt` : ''}`);
     let r;
@@ -447,7 +475,7 @@ async function entwuerfeLauf(a, o, deps) {
     schreibStatus(privat, teil.id, { ok: true, art: null, meldung: 'nichts Neues (Vorprüfung ohne KI)', vorpruefungGrund: ent.grund, hinweis: null }, jetzt);
     return 0;
   }
-  try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('postfach-entwuerfe', { privat, dienst: o.dienst, env: o.env }); } catch { o.mcpGesperrt = []; }
+  try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('postfach-entwuerfe', { privat, dienst: o.dienst, env: o.env, aus: o.aus }); } catch { o.mcpGesperrt = []; }
   aus(`${jetzt.toISOString()} ${teil.id}: Vorprüfung → Claude startet (${ent.grund})`);
   let r;
   try { r = await teilAusfuehren('postfach-entwuerfe', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: jetzt.toISOString() }; }
@@ -502,7 +530,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   if (a.werkzeugprobe) {
     let ok = true;
     // Wie im echten Lauf: erst die fremden MCP-Server ermitteln und sperren, dann pruefen.
-    const mcpGesperrt = def.nurMcp ? await (deps.mcpSperren || ermittleMcpSperren)(a.lauf, { privat, dienst, env }) : [];
+    const mcpGesperrt = def.nurMcp ? await (deps.mcpSperren || ermittleMcpSperren)(a.lauf, { privat, dienst, env, aus, warte: deps.warte }) : [];
     if (def.nurMcp) aus(`MCP: nur ${def.nurMcp.join(', ')} · ${mcpGesperrt.length} andere Server gesperrt${mcpGesperrt.length ? ` (${mcpGesperrt.map(s => s.replace(/^mcp__/, '')).join(', ')})` : ''}`);
     for (const teil of def.teile) ok = (await teilAusfuehren(a.lauf, teil, { ...o, probe: true, mcpGesperrt })).ok && ok;
     return ok ? 0 : 1;
@@ -620,7 +648,7 @@ async function sekretaerFrageLauf(a, o, deps) {
       break;
     }
     for (const f of fragen) { try { frageAendern(privat, f.id, { versuche: (Number(f.versuche) || 0) + 1 }); } catch { /* naechster Durchgang */ } }
-    try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('sekretaer-frage', { privat, dienst: o.dienst, env: o.env }); } catch { o.mcpGesperrt = []; }
+    try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('sekretaer-frage', { privat, dienst: o.dienst, env: o.env, aus: o.aus }); } catch { o.mcpGesperrt = []; }
     aus(`${new Date().toISOString()} ${teil.id}: Durchgang ${durchgang} – ${fragen.length} offene Frage(n), Claude startet${o.mcpGesperrt?.length ? ` · ${o.mcpGesperrt.length} MCP-Server gesperrt` : ''}`);
     let r;
     try { r = await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: new Date().toISOString() }; aus(`${teil.id}: FEHLER ${e.message}`); }
