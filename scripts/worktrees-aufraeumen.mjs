@@ -14,8 +14,11 @@
 //     patch-gleich: per Squash-Merge (ein Commit) oder Cherry-Pick uebernommene
 //     Branches zeigt `git cherry origin/main <head>` ohne Zeile mit "+";
 //   - keine geaenderten und keine unversionierten Dateien;
-//   - ignorierte Dateien nur aus der Liste NEU_ERZEUGBAR - git worktree remove
-//     loescht ignorierte Dateien ohne Rueckfrage;
+//   - ignorierte und unversionierte Dateien nur, wenn sie eindeutig neu erzeugbar sind
+//     (NEU_ERZEUGBAR, abgeleitete Kopien unter .codex/ und .agents/ - siehe ableitbar())
+//     oder vorher gesichert werden (SICHERN: .router/-Protokolle als .tgz nach
+//     ~/teppich-paradies-analyse/worktree-sicherung-<Datum>/, TP_WORKTREE_SICHERUNG
+//     ueberschreibt den Ordner); git worktree remove loescht ignorierte Dateien ohne Rueckfrage;
 //   - letzte Git-Aktivitaet (Reflog des Worktrees) aelter als 24 Stunden: eine frisch
 //     auf origin/main angelegte Kopie ist "gemergt und sauber", aber gerade in Arbeit;
 //   - kein laufender Prozess hat sein Arbeitsverzeichnis darin (lsof);
@@ -31,11 +34,61 @@ import { fileURLToPath } from 'node:url';
 
 export const NEU_ERZEUGBAR = [
   // node_modules ist oft ein Symlink auf einen anderen Checkout; entfernt wird nur der Link.
-  // Nicht hier: .router/ (control-center-audit.jsonl, Nutzungsjournale - Protokolle, Codex-Review #1669).
+  // Nicht hier: .router/ (control-center-audit.jsonl, Nutzungsjournale - Protokolle, Codex-Review #1669):
+  // nicht neu erzeugbar, aber sicherbar (SICHERN).
   /^node_modules(\/|$)/, /^\.workflow\//, /^qa\/results\//, /^SEO_REPORT\.md$/,
   /^docs\/ai-dashboard\/(issues|bodenwissen)\.json$/, /(^|\/)\.DS_Store$/,
 ];
+/** Protokolle: werden vor dem Entfernen als .tgz gesichert, nie ohne Sicherung geloescht. */
+export const SICHERN = [/^\.router(\/|$)/];
 const RUHE_MS = 24 * 60 * 60 * 1000;
+// Ordner, die einzeln aufgelistet werden, damit jede Datei geprueft werden kann (git meldet sie als "dir/").
+const AUFZULISTEN = /^\.(codex|agents)\/(.*\/)?$/;
+
+/**
+ * Ist die Datei eine abgeleitete Kopie, die sich aus versionierten Quellen neu erzeugen laesst?
+ * Hintergrund: Die Codex-App uebernimmt beim Anlegen einer Arbeitskopie die Claude-Einrichtung
+ * (.claude/hooks -> .codex/hooks mit Pfaden der Kopie in .codex/hooks.json, Skills -> .agents/skills);
+ * sie steht in keinem Commit. `kennt(pfad)` sagt, ob der Pfad in HEAD der Kopie oder in origin/main
+ * versioniert ist. Eine Datei ohne versionierte Quelle (eigene Arbeit) gilt nie als ableitbar.
+ */
+export function ableitbar(d, kennt) {
+  if (d === '.codex/hooks.json') return true; // erzeugt, enthaelt nur Pfade der Kopie
+  let m;
+  if ((m = /^\.codex\/hooks\/(.+)$/.exec(d))) return kennt(`.claude/hooks/${m[1]}`);
+  if ((m = /^\.codex\/agents\/(.+)\.toml$/.exec(d))) return kennt(d) || kennt(`.claude/agents/${m[1]}.md`);
+  if ((m = /^\.agents\/skills\/(.+)$/.exec(d))) return kennt(d) || kennt(`.claude/skills/${m[1]}`);
+  if (d.startsWith('.agents/')) return kennt(d);
+  return false;
+}
+
+/**
+ * Sortiert die Eintraege von `git status --porcelain --ignored`:
+ *   geaendert    - echte Aenderungen und unversionierte Dateien ohne Quelle (halten die Kopie fest)
+ *   ignoriert    - ignorierte Dateien, die weder neu erzeugbar noch sicherbar sind (halten fest)
+ *   regenerierbar- unversionierte abgeleitete Kopien (Dateien); muessen vor `git worktree remove`
+ *                  weg, weil git sie sonst als Aenderung zaehlt
+ *   sichern      - Protokolle, die vor dem Entfernen gesichert werden
+ * `dateienIn(ordner)` listet die Dateien eines Ordners (relativ zur Kopie).
+ */
+export function statusAuswerten(zeilen, { kennt, dateienIn = () => [] }) {
+  const r = { geaendert: [], ignoriert: [], regenerierbar: [], sichern: [] };
+  for (const z of zeilen) {
+    const art = z.slice(0, 2);
+    const pfad = z.slice(3);
+    if (art !== '??' && art !== '!!') { r.geaendert.push(z); continue; }
+    const dateien = AUFZULISTEN.test(pfad) ? dateienIn(pfad) : [pfad];
+    const alleAbleitbar = dateien.length > 0 && dateien.every((d) => ableitbar(d, kennt));
+    if (art === '??') {
+      if (alleAbleitbar) r.regenerierbar.push(...dateien); else r.geaendert.push(z);
+      continue;
+    }
+    if (NEU_ERZEUGBAR.some((x) => x.test(pfad)) || alleAbleitbar) continue; // git entfernt Ignoriertes selbst
+    if (SICHERN.some((x) => x.test(pfad))) { r.sichern.push(pfad); continue; }
+    r.ignoriert.push(pfad);
+  }
+  return r;
+}
 
 export function worktrees(porcelain) {
   const liste = [];
@@ -124,6 +177,48 @@ function letzteAktivitaet(pfad) {
   } catch { return null; }
 }
 
+/** Dateien eines Ordners (relativ zur Kopie), Symlinks als Datei; leer, wenn nicht lesbar. */
+export function dateienIn(wurzel, ordner) {
+  const aus = [];
+  const geh = (rel) => {
+    for (const e of fs.readdirSync(path.join(wurzel, rel), { withFileTypes: true })) {
+      const r = path.posix.join(rel, e.name);
+      if (e.isDirectory()) geh(r); else aus.push(r);
+    }
+  };
+  try { geh(ordner.replace(/\/$/, '')); } catch { return []; }
+  return aus;
+}
+
+/** Pfade, die in der Kopie (HEAD) oder in origin/main versioniert sind - Quellen fuer ableitbar(). */
+export function versionierteQuellen(pfad, haupt, ref = 'origin/main') {
+  const menge = new Set();
+  for (const r of ['HEAD', ref]) {
+    try { git(['ls-tree', '-r', '--name-only', r, '--', '.claude', '.agents', '.codex'], r === 'HEAD' ? pfad : haupt).split('\n').forEach((p) => p && menge.add(p)); } catch { /* ohne Quelle gilt nichts als ableitbar */ }
+  }
+  return (p) => menge.has(p);
+}
+
+export function sicherungsOrdner(jetzt = Date.now(), env = process.env) {
+  return env.TP_WORKTREE_SICHERUNG || path.join(os.homedir(), 'teppich-paradies-analyse', `worktree-sicherung-${new Date(jetzt).toISOString().slice(0, 10)}`);
+}
+
+/**
+ * Sichert die Protokolle (SICHERN) einer Kopie als .tgz und prueft die Sicherung (tar -tzf).
+ * Gibt den Pfad der Sicherung zurueck; wirft bei jedem Fehler - dann bleibt die Kopie stehen.
+ */
+export function sichereProtokolle(w, eintraege, ziel) {
+  fs.mkdirSync(ziel, { recursive: true });
+  const stamm = path.basename(w.pfad);
+  let datei = path.join(ziel, `${stamm}-router.tgz`);
+  for (let i = 2; fs.existsSync(datei); i++) datei = path.join(ziel, `${stamm}-router-${i}.tgz`);
+  const rel = eintraege.map((e) => e.replace(/\/$/, ''));
+  execFileSync('tar', ['-czf', datei, '-C', w.pfad, ...rel], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const inhalt = execFileSync('tar', ['-tzf', datei], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).split('\n').filter(Boolean);
+  if (!inhalt.length) throw new Error('Sicherung ist leer');
+  return datei;
+}
+
 function main() {
   const entfernen = process.argv.includes('--entfernen');
   const unbekannt = process.argv.slice(2).filter((a) => a !== '--entfernen');
@@ -140,17 +235,23 @@ function main() {
     if (!fs.existsSync(w.pfad)) { bleibt.push([w, 'Ordner fehlt (git worktree prune)']); continue; }
     const gemergt = inMainEnthalten(w.head, haupt);
     const status = gemergt ? git(['status', '--porcelain', '--ignored'], w.pfad).split('\n').filter(Boolean) : [];
-    const geaendert = status.filter((z) => !z.startsWith('!! '));
-    const ignoriert = status.filter((z) => z.startsWith('!! ')).map((z) => z.slice(3));
+    const { geaendert, ignoriert, regenerierbar, sichern } = statusAuswerten(status, { kennt: versionierteQuellen(w.pfad, haupt), dateienIn: (o) => dateienIn(w.pfad, o) });
     const g = grund(w, { haupt, eigene, gemergt, geaendert, ignoriert, letzteAktivitaet: letzteAktivitaet(w.pfad), prozessCwds, dienste, jetzt });
-    (g ? bleibt : weg).push([w, g]);
+    (g ? bleibt : weg).push([w, g, { regenerierbar, sichern }]);
   }
   const name = (w) => `${w.pfad.replace(process.env.HOME || '', '~')}  ${w.branch ?? `(losgeloest ${w.head.slice(0, 8)})`}`;
   console.log(`${entfernen ? 'Entfernt' : 'Wuerde entfernen'}: ${weg.length}`);
-  for (const [w] of weg) {
+  for (const [w, , roh] of weg) {
+    const hinweis = roh.sichern.length ? ` (sichert ${roh.sichern.join(', ')})` : '';
     if (entfernen) {
-      try { git(['worktree', 'remove', w.pfad], haupt); console.log(`  - ${name(w)}`); } catch (e) { console.log(`  ! ${name(w)}: ${String(e.message).split('\n')[0]}`); }
-    } else console.log(`  - ${name(w)}`);
+      try {
+        // Reihenfolge: erst sichern und pruefen, dann abgeleitete Kopien loeschen, dann entfernen.
+        const sicherung = roh.sichern.length ? sichereProtokolle(w, roh.sichern, sicherungsOrdner(jetzt)) : null;
+        for (const d of roh.regenerierbar) fs.rmSync(path.join(w.pfad, d), { force: true });
+        git(['worktree', 'remove', w.pfad], haupt);
+        console.log(`  - ${name(w)}${sicherung ? `  [gesichert: ${sicherung.replace(process.env.HOME || '', '~')}]` : ''}`);
+      } catch (e) { console.log(`  ! ${name(w)}: ${String(e.message).split('\n')[0]}`); }
+    } else console.log(`  - ${name(w)}${hinweis}`);
   }
   console.log(`Bleibt: ${bleibt.length}`);
   for (const [w, g] of bleibt) if (!['Hauptcheckout', 'eigene Arbeitskopie'].includes(g)) console.log(`  = ${name(w)}  [${g}]`);

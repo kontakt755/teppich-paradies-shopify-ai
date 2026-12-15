@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { worktrees, grund, dienstPfade, inMainEnthalten } from '../../scripts/worktrees-aufraeumen.mjs';
+import { worktrees, grund, dienstPfade, inMainEnthalten, ableitbar, statusAuswerten, dateienIn, versionierteQuellen, sichereProtokolle, sicherungsOrdner } from '../../scripts/worktrees-aufraeumen.mjs';
 
 const JETZT = Date.parse('2026-10-24T12:00:00Z');
 const basis = (w = {}) => ({
@@ -32,7 +32,7 @@ test('jede einzelne Bedingung haelt die Kopie fest', () => {
   assert.match(grund(a, basis({ geaendert: ['?? neu.md'] })), /1 geaenderte/);
   assert.match(grund(a, basis({ ignoriert: ['node_modules', 'CLAUDE-SECURITY-20261022/'] })), /nicht neu erzeugbar sind: CLAUDE-SECURITY/);
   assert.match(grund(a, basis({ ignoriert: ['.env.local'] })), /nicht neu erzeugbar/, 'ignorierte Zugangsdaten werden nie mitgeloescht');
-  assert.match(grund(a, basis({ ignoriert: ['.router/'] })), /nicht neu erzeugbar/, '.router/ enthaelt Protokolle (Codex-Review #1669)');
+  assert.match(grund(a, basis({ ignoriert: ['.router/'] })), /nicht neu erzeugbar/, '.router/ ist ohne Sicherung nie neu erzeugbar (Codex-Review #1669); gesichert wird in statusAuswerten/sichereProtokolle');
   assert.match(grund(a, basis({ letzteAktivitaet: JETZT - 3600000 })), /24 Stunden/);
   assert.match(grund(a, basis({ letzteAktivitaet: null })), /unbekannt/);
   assert.match(grund(a, basis({ prozessCwds: null })), /lsof/);
@@ -100,4 +100,102 @@ test('inMainEnthalten: patch-gleicher Branch (Squash eines Commits, Cherry-Pick)
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
+});
+
+// --- Abgeleitete Kopien der Codex-App und Protokolle (.router/) ---------------------------------
+
+const kennt = (...pfade) => (p) => pfade.includes(p);
+
+test('ableitbar: nur Kopien mit versionierter Quelle', () => {
+  const k = kennt('.claude/hooks/git-gh-guard.mjs', '.claude/skills/deploy/SKILL.md', '.claude/agents/control-center.md', '.agents/hooks.json');
+  assert.equal(ableitbar('.codex/hooks.json', k), true);
+  assert.equal(ableitbar('.codex/hooks/git-gh-guard.mjs', k), true);
+  assert.equal(ableitbar('.codex/hooks/eigener-hook.mjs', k), false, 'eigene Datei ohne Quelle bleibt');
+  assert.equal(ableitbar('.codex/hooks/alt/git-gh-guard.mjs', k), false);
+  assert.equal(ableitbar('.agents/skills/deploy/SKILL.md', k), true);
+  assert.equal(ableitbar('.agents/skills/eigener/SKILL.md', k), false);
+  assert.equal(ableitbar('.agents/hooks.json', k), true);
+  assert.equal(ableitbar('.agents/notiz.md', k), false);
+  assert.equal(ableitbar('.codex/agents/control-center.toml', k), true);
+  assert.equal(ableitbar('.codex/config.toml', k), false);
+  assert.equal(ableitbar('sections/x.liquid', k), false);
+});
+
+test('statusAuswerten: abgeleitete Kopien und .router/ blockieren nicht, Fremdes schon', () => {
+  const k = kennt('.claude/hooks/a.mjs', '.claude/skills/deploy/SKILL.md');
+  const dateien = { '.codex/': ['.codex/hooks.json', '.codex/hooks/a.mjs'], '.agents/': ['.agents/skills/deploy/SKILL.md'] };
+  const auswerten = (zeilen) => statusAuswerten(zeilen, { kennt: k, dateienIn: (o) => dateien[o] ?? [] });
+
+  const ok = auswerten(['?? .codex/', '?? .agents/', '!! .router/', '!! node_modules', '!! .workflow/']);
+  assert.deepEqual(ok.geaendert, []);
+  assert.deepEqual(ok.ignoriert, []);
+  assert.deepEqual(ok.sichern, ['.router/']);
+  assert.deepEqual(ok.regenerierbar.sort(), ['.agents/skills/deploy/SKILL.md', '.codex/hooks.json', '.codex/hooks/a.mjs']);
+  assert.equal(grund(wt('/r/.claude/worktrees/a'), basis({ geaendert: ok.geaendert, ignoriert: ok.ignoriert })), null);
+
+  dateien['.codex/'].push('.codex/hooks/eigen.mjs');
+  const fremd = auswerten(['?? .codex/', ' M scripts/x.mjs', '!! .env.local', '?? notiz.md']);
+  assert.deepEqual(fremd.geaendert, ['?? .codex/', ' M scripts/x.mjs', '?? notiz.md'], 'ein Fremdling macht den ganzen Ordner zur Aenderung');
+  assert.deepEqual(fremd.ignoriert, ['.env.local']);
+  assert.deepEqual(fremd.regenerierbar, []);
+});
+
+test('statusAuswerten mit echtem git: veraltete Kopien in einer Kopie ohne neues .gitignore', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-wt-status-'));
+  const g = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const schreibe = (rel, inhalt = 'x\n') => { fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); fs.writeFileSync(path.join(repo, rel), inhalt); };
+  try {
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 't@example.invalid'); g('config', 'user.name', 'Test'); g('config', 'commit.gpgsign', 'false');
+    schreibe('.gitignore', '.router/\nnode_modules/\n');
+    schreibe('.claude/hooks/git-gh-guard.mjs'); schreibe('.claude/skills/deploy/SKILL.md');
+    g('add', '-A'); g('commit', '-q', '-m', 'start');
+    // Was die Codex-App ablegt, dazu Protokolle und eigene Arbeit
+    schreibe('.codex/hooks.json', '{}'); schreibe('.codex/hooks/git-gh-guard.mjs'); schreibe('.codex/hooks/SETUP-ALT.md');
+    schreibe('.agents/skills/deploy/SKILL.md'); schreibe('.router/control-center-audit.jsonl', '{}\n');
+    const lies = () => g('status', '--porcelain', '--ignored').split('\n').filter(Boolean);
+    const auswerten = () => statusAuswerten(lies(), { kennt: versionierteQuellen(repo, repo, 'HEAD'), dateienIn: (o) => dateienIn(repo, o) });
+
+    // SETUP-ALT.md hat keine Quelle in .claude/hooks: die ganze Kopie bleibt
+    let r = auswerten();
+    assert.ok(r.geaendert.some((z) => z.includes('.codex')), `eigene Datei haelt fest: ${JSON.stringify(r)}`);
+    fs.rmSync(path.join(repo, '.codex/hooks/SETUP-ALT.md'));
+
+    r = auswerten();
+    assert.deepEqual(r.geaendert, []);
+    assert.deepEqual(r.ignoriert, []);
+    assert.deepEqual(r.sichern, ['.router/']);
+    assert.deepEqual(r.regenerierbar.sort(), ['.agents/skills/deploy/SKILL.md', '.codex/hooks.json', '.codex/hooks/git-gh-guard.mjs']);
+
+    // Wie im Lauf: sichern, abgeleitete Kopien loeschen, danach ist die Kopie fuer git sauber
+    const ziel = path.join(repo, '..', path.basename(repo) + '-sicherung');
+    const datei = sichereProtokolle({ pfad: repo }, r.sichern, ziel);
+    assert.match(execFileSync('tar', ['-tzf', datei], { encoding: 'utf8' }), /\.router\/control-center-audit\.jsonl/);
+    for (const d of r.regenerierbar) fs.rmSync(path.join(repo, d), { force: true });
+    assert.equal(g('status', '--porcelain').trim(), '', 'git sieht nach dem Loeschen der Kopien nichts Unversioniertes mehr');
+    fs.rmSync(ziel, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('sichereProtokolle: zweite Sicherung gleichen Namens ueberschreibt nichts; Fehler wirft', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-wt-sich-'));
+  try {
+    const kopie = path.join(tmp, 'kopie'); fs.mkdirSync(path.join(kopie, '.router'), { recursive: true });
+    fs.writeFileSync(path.join(kopie, '.router', 'a.jsonl'), 'a\n');
+    const ziel = path.join(tmp, 'sicherung');
+    const eins = sichereProtokolle({ pfad: kopie }, ['.router/'], ziel);
+    const zwei = sichereProtokolle({ pfad: kopie }, ['.router/'], ziel);
+    assert.notEqual(eins, zwei);
+    assert.ok(fs.existsSync(eins) && fs.existsSync(zwei));
+    assert.throws(() => sichereProtokolle({ pfad: kopie }, ['.router-gibt-es-nicht/'], ziel), 'fehlende Quelle bricht ab - dann bleibt die Kopie stehen');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('sicherungsOrdner: Standard unter teppich-paradies-analyse mit Datum, Umgebungsvariable gewinnt', () => {
+  assert.match(sicherungsOrdner(Date.parse('2026-12-15T10:00:00Z'), {}), /teppich-paradies-analyse\/worktree-sicherung-2026-12-15$/);
+  assert.equal(sicherungsOrdner(0, { TP_WORKTREE_SICHERUNG: '/x/y' }), '/x/y');
 });

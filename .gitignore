@@ -30,6 +30,10 @@ cookies*.json
 .claude/api_usage.db
 .claude/api_usage.db-shm
 .claude/api_usage.db-wal
+# Von der Codex-App je Arbeitskopie erzeugte Kopien der Schutz-Hooks (.claude/hooks, Pfade der jeweiligen
+# Kopie); stehen in keinem Commit. scripts/worktrees-aufraeumen.mjs behandelt sie als neu erzeugbar.
+/.codex/hooks.json
+/.codex/hooks/
 # Arbeitsdateien des Plugins godmode (Plaene, Nachweise je Sitzung)
 .godmode/
 
