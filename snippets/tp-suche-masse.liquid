@@ -19,9 +19,12 @@
   weil die Größen im Shop als "klein × groß" stehen. Runde und Fellformen
   bleiben außen vor.
 
-  Aufrufer: sections/search-results.liquid
+  Aufrufer: sections/search-results.liquid (Zeile ueber den Treffern) und
+  snippets/tp-suche-ergebnisse.liquid (Schnellsuche, schnell: true, gleiche
+  Chips wie "Passende Kategorien", Tastatur ueber role="option").
 
-  @param {string} begriff - Suchbegriff (search.terms)
+  @param {string} begriff - Suchbegriff (search.terms bzw. predictive_search.terms, roh)
+  @param {boolean} [schnell] - true = Markup der Schnellsuche (tp-se), sonst Zeile der Ergebnisseite
 {%- enddoc -%}
 {%- liquid
   assign tp_sm_ziel = 'teppiche-standardgroessen'
@@ -107,19 +110,35 @@
   endif
 -%}
 {%- if tp_sm_treffer == 1 and tp_sm_kat != blank -%}
-  <section class="tp-sr-zeile tp-sr-masse" aria-labelledby="tp-sr-masse-titel">
-    <h2 class="tp-sr-zeile__titel" id="tp-sr-masse-titel">Größe {{ tp_sm_mass_text }}</h2>
-    <ul class="tp-sr-zeile__liste">
-      {%- if tp_sm_exakt_url != '' -%}
-        <li><a href="{{ tp_sm_exakt_url | escape }}">Fertige Teppiche in {{ tp_sm_mass_text }}</a></li>
-      {%- elsif tp_sm_naechst_url != '' -%}
-        <li><a href="{{ tp_sm_naechst_url | escape }}">Fertige Teppiche in {{ tp_sm_naechst_label }} (nächste Standardgröße)</a></li>
-      {%- else -%}
-        <li><a href="{{ tp_sm_kat.url | escape }}">{{ tp_sm_kat.title | escape }}</a></li>
-      {%- endif -%}
+  {%- if tp_sm_exakt_url != '' -%}
+    {%- assign tp_sm_l1_url = tp_sm_exakt_url -%}
+    {%- capture tp_sm_l1_text -%}Fertige Teppiche in {{ tp_sm_mass_text }}{%- endcapture -%}
+  {%- elsif tp_sm_naechst_url != '' -%}
+    {%- assign tp_sm_l1_url = tp_sm_naechst_url -%}
+    {%- capture tp_sm_l1_text -%}Fertige Teppiche in {{ tp_sm_naechst_label }} (nächste Standardgröße){%- endcapture -%}
+  {%- else -%}
+    {%- assign tp_sm_l1_url = tp_sm_kat.url -%}
+    {%- assign tp_sm_l1_text = tp_sm_kat.title -%}
+  {%- endif -%}
+  {%- if schnell -%}
+    <h3 class="tp-se__h">Größe {{ tp_sm_mass_text }}</h3>
+    {%- comment -%} Klasse aus Horizon (Pfeiltasten im Suchfenster) per Variable, wie in tp-suche-ergebnisse. {%- endcomment -%}
+    {%- assign tp_sm_klasse = 'tp-se__liste tp-se__liste--chips predictive-search-results__list' -%}
+    <ul class="{{ tp_sm_klasse }}" role="presentation">
+      <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="masse" href="{{ tp_sm_l1_url | escape }}">{{ tp_sm_l1_text | escape }}</a></li>
       {%- if tp_sm_nach_mass != blank -%}
-        <li><a href="{{ tp_sm_nach_mass.url | escape }}">Teppich nach Maß, jedes Maß möglich</a></li>
+        <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="masse" href="{{ tp_sm_nach_mass.url | escape }}">Teppich nach Maß, jedes Maß möglich</a></li>
       {%- endif -%}
     </ul>
-  </section>
+  {%- else -%}
+    <section class="tp-sr-zeile tp-sr-masse" aria-labelledby="tp-sr-masse-titel">
+      <h2 class="tp-sr-zeile__titel" id="tp-sr-masse-titel">Größe {{ tp_sm_mass_text }}</h2>
+      <ul class="tp-sr-zeile__liste">
+        <li><a href="{{ tp_sm_l1_url | escape }}">{{ tp_sm_l1_text | escape }}</a></li>
+        {%- if tp_sm_nach_mass != blank -%}
+          <li><a href="{{ tp_sm_nach_mass.url | escape }}">Teppich nach Maß, jedes Maß möglich</a></li>
+        {%- endif -%}
+      </ul>
+    </section>
+  {%- endif -%}
 {%- endif -%}
