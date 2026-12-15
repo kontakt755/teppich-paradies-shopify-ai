@@ -16,7 +16,7 @@
 //   - keine geaenderten und keine unversionierten Dateien;
 //   - ignorierte und unversionierte Dateien nur, wenn sie eindeutig neu erzeugbar sind
 //     (NEU_ERZEUGBAR, abgeleitete Kopien unter .codex/ und .agents/ - siehe ableitbar())
-//     oder vorher gesichert werden (SICHERN: .router/-Protokolle als .tgz nach
+//     oder vorher gesichert werden; .claude/settings.local.json nur, wenn byte-gleich zum Hauptcheckout; (SICHERN: .router/-Protokolle als .tgz nach
 //     ~/teppich-paradies-analyse/worktree-sicherung-<Datum>/, TP_WORKTREE_SICHERUNG
 //     ueberschreibt den Ordner); git worktree remove loescht ignorierte Dateien ohne Rueckfrage;
 //   - letzte Git-Aktivitaet (Reflog des Worktrees) aelter als 24 Stunden: eine frisch
@@ -74,8 +74,11 @@ export function ableitbar(d, kennt) {
  *                  weg, weil git sie sonst als Aenderung zaehlt
  *   sichern      - Protokolle, die vor dem Entfernen gesichert werden
  * `dateienIn(ordner)` listet die Dateien eines Ordners (relativ zur Kopie).
+ * `gleichWieHaupt(pfad)`: Die Datei ist byte-gleich zu der im Hauptcheckout. Die Claude-App kopiert
+ * .claude/settings.local.json (lokale Berechtigungen) beim Anlegen einer Kopie; eine unveraenderte
+ * Kopie verliert nichts, eine abweichende (eigene Freigaben der Sitzung) haelt die Kopie fest.
  */
-export function statusAuswerten(zeilen, { kennt, dateienIn = () => [] }) {
+export function statusAuswerten(zeilen, { kennt, dateienIn = () => [], gleichWieHaupt = () => false }) {
   const r = { geaendert: [], ignoriert: [], regenerierbar: [], sichern: [] };
   for (const z of zeilen) {
     const art = z.slice(0, 2);
@@ -87,6 +90,7 @@ export function statusAuswerten(zeilen, { kennt, dateienIn = () => [] }) {
       if (alleAbleitbar) r.regenerierbar.push(...dateien); else r.geaendert.push(z);
       continue;
     }
+    if (pfad === '.claude/settings.local.json' && gleichWieHaupt(pfad)) continue;
     if (NEU_ERZEUGBAR.some((x) => x.test(pfad)) || alleAbleitbar) continue; // git entfernt Ignoriertes selbst
     if (SICHERN.some((x) => x.test(pfad))) { r.sichern.push(pfad); continue; }
     r.ignoriert.push(pfad);
@@ -195,6 +199,11 @@ export function dateienIn(wurzel, ordner) {
   return aus;
 }
 
+/** Beide Dateien existieren und sind byte-gleich (Lesefehler gelten als verschieden). */
+export function dateiGleich(a, b) {
+  try { return fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; }
+}
+
 /** Pfade, die in der Kopie (HEAD) oder in origin/main versioniert sind - Quellen fuer ableitbar(). */
 export function versionierteQuellen(pfad, haupt, ref = 'origin/main') {
   const menge = new Set();
@@ -240,7 +249,7 @@ function main() {
     if (!fs.existsSync(w.pfad)) { bleibt.push([w, 'Ordner fehlt (git worktree prune)']); continue; }
     const gemergt = inMainEnthalten(w.head, haupt);
     const status = gemergt ? git(['status', '--porcelain', '--ignored'], w.pfad).split('\n').filter(Boolean) : [];
-    const { geaendert, ignoriert, regenerierbar, sichern } = statusAuswerten(status, { kennt: versionierteQuellen(w.pfad, haupt), dateienIn: (o) => dateienIn(w.pfad, o) });
+    const { geaendert, ignoriert, regenerierbar, sichern } = statusAuswerten(status, { kennt: versionierteQuellen(w.pfad, haupt), dateienIn: (o) => dateienIn(w.pfad, o), gleichWieHaupt: (d) => dateiGleich(path.join(w.pfad, d), path.join(haupt, d)) });
     const g = grund(w, { haupt, eigene, gemergt, geaendert, ignoriert, letzteAktivitaet: letzteAktivitaet(w.pfad), prozessCwds, dienste, jetzt });
     (g ? bleibt : weg).push([w, g, { regenerierbar, sichern }]);
   }

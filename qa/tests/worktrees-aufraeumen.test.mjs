@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { worktrees, grund, dienstPfade, inMainEnthalten, ableitbar, statusAuswerten, dateienIn, versionierteQuellen, sichereProtokolle, sicherungsOrdner } from '../../scripts/worktrees-aufraeumen.mjs';
+import { worktrees, grund, dienstPfade, inMainEnthalten, ableitbar, statusAuswerten, dateienIn, versionierteQuellen, sichereProtokolle, sicherungsOrdner, dateiGleich } from '../../scripts/worktrees-aufraeumen.mjs';
 
 const JETZT = Date.parse('2026-10-24T12:00:00Z');
 const basis = (w = {}) => ({
@@ -206,4 +206,23 @@ test('feste Betriebs-Checkouts bleiben immer - auch gemergt, sauber, ruhend und 
   }
   assert.equal(grund(wt('/Users/t/tp-bestellungen-alt', null), basis({ home: '/Users/t', dienste: [] })), null, 'nur der genaue Pfad ist geschuetzt');
   assert.equal(grund(wt('/Users/andere/tp-bestellungen', null), basis({ home: '/Users/t', dienste: [] })), null, 'nur im eigenen Home');
+});
+
+test('settings.local.json: nur die unveraenderte Kopie des Hauptcheckouts blockiert nicht', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-wt-settings-'));
+  try {
+    const haupt = path.join(tmp, 'haupt.json'); const gleich = path.join(tmp, 'gleich.json'); const anders = path.join(tmp, 'anders.json');
+    fs.writeFileSync(haupt, '{"permissions":{"allow":["a"]}}'); fs.writeFileSync(gleich, '{"permissions":{"allow":["a"]}}');
+    fs.writeFileSync(anders, '{"permissions":{"allow":["a","eigene-freigabe"]}}');
+    assert.equal(dateiGleich(gleich, haupt), true);
+    assert.equal(dateiGleich(anders, haupt), false);
+    assert.equal(dateiGleich(path.join(tmp, 'fehlt.json'), haupt), false, 'fehlende Datei gilt als verschieden');
+    const zeilen = ['!! .claude/settings.local.json'];
+    assert.deepEqual(statusAuswerten(zeilen, { kennt: () => false, gleichWieHaupt: () => true }).ignoriert, []);
+    assert.deepEqual(statusAuswerten(zeilen, { kennt: () => false, gleichWieHaupt: () => false }).ignoriert, ['.claude/settings.local.json']);
+    assert.deepEqual(statusAuswerten(zeilen, { kennt: () => false }).ignoriert, ['.claude/settings.local.json'], 'ohne Vergleich bleibt es stehen');
+    assert.deepEqual(statusAuswerten(['!! .env.local'], { kennt: () => false, gleichWieHaupt: () => true }).ignoriert, ['.env.local'], 'andere Dateien sind nie betroffen');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
