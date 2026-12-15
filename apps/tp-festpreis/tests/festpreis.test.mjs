@@ -358,8 +358,9 @@ test('formenAngebot und festpreisSkuLesen: wie snippets/tp-mass-formen, Masse mu
   assert.deepEqual(festpreisSkuLesen('FP-7-OV-80x150-K'), { variante: '7', form: 'oval', w: 80, l: 150, radius: 0 });
   assert.deepEqual(festpreisSkuLesen('FP-7-HR-101x51-K'), { variante: '7', form: 'halbrund', w: 101, l: 51, radius: 0 }, 'Halbrund: Tiefe = halbe Breite aufgerundet');
   assert.deepEqual(festpreisSkuLesen('FP-7-AE20-200x300-K'), { variante: '7', form: 'abgerundete-ecken', w: 200, l: 300, radius: 20 });
+  assert.deepEqual(festpreisSkuLesen('FP-7-AE30-60x100-K'), { variante: '7', form: 'abgerundete-ecken', w: 60, l: 100, radius: 30 }, 'Radius = halbe kurze Seite geht');
   assert.deepEqual(festpreisSkuLesen('FP-7-SE-100x100-K'), { variante: '7', form: 'sechseck', w: 100, l: 100, radius: 0 });
-  for (const s of ['FP-7-RU-120x130-K', 'FP-7-HR-100x100-K', 'FP-7-HR-100x49-K', 'FP-7-VK-100x90-K', 'FP-7-AC-100x110-K', 'FP-7-AE-200x300-K', 'FP-7-AE15-200x300-K', 'FP-7-AE0-200x300-K', 'FP-7-AE010-200x300-K', 'FP-7-OV10-80x150-K', 'FP-7-XX-80x150-K', 'FP-7-OV-0x150-K', 'FP-7-OV-80x150', null]) assert.equal(festpreisSkuLesen(s), null, String(s));
+  for (const s of ['FP-7-RU-120x130-K', 'FP-7-HR-100x100-K', 'FP-7-HR-100x49-K', 'FP-7-VK-100x90-K', 'FP-7-AC-100x110-K', 'FP-7-AE-200x300-K', 'FP-7-AE15-200x300-K', 'FP-7-AE0-200x300-K', 'FP-7-AE010-200x300-K', 'FP-7-AE30-50x100-K', 'FP-7-AE30-59x300-K', 'FP-7-OV10-80x150-K', 'FP-7-XX-80x150-K', 'FP-7-OV-0x150-K', 'FP-7-OV-80x150', null]) assert.equal(festpreisSkuLesen(s), null, String(s));
 });
 
 test('festpreis(): Rund legt Artikel mit Formkuerzel an; Angaben nennen Form und Durchmesser, der Zuschlag steckt im Preis', async () => {

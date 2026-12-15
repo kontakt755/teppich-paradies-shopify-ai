@@ -43,7 +43,7 @@ test('festpreisSku liest Quellvariante und Mass nur aus der Server-Artikelnummer
   assert.deepEqual(festpreisSku('FP-777-OV-80x150-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'oval', formName: 'Oval', w: 80, l: 150, radius: 0 });
   assert.deepEqual(festpreisSku('FP-777-HR-101x51-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'halbrund', formName: 'Halbrund', w: 101, l: 51, radius: 0 });
   assert.deepEqual(festpreisSku('FP-777-AE20-200x300-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'abgerundete-ecken', formName: 'Abgerundete Ecken', w: 200, l: 300, radius: 20 });
-  for (const s of ['FP-777-R-200x300', 'FP-x-R-200x300-K', 'KT-SAND', 'FP-777-R-0x300-K', 'FP-777-RU-120x130-K', 'FP-777-HR-100x200-K', 'FP-777-VK-100x90-K', 'FP-777-AE-200x300-K', 'FP-777-AE15-200x300-K', 'FP-777-OV10-80x150-K', 'FP-777-XX-80x150-K', null]) assert.equal(festpreisSku(s), null);
+  for (const s of ['FP-777-R-200x300', 'FP-x-R-200x300-K', 'KT-SAND', 'FP-777-R-0x300-K', 'FP-777-RU-120x130-K', 'FP-777-HR-100x200-K', 'FP-777-VK-100x90-K', 'FP-777-AE-200x300-K', 'FP-777-AE15-200x300-K', 'FP-777-AE30-50x100-K', 'FP-777-AE30-59x300-K', 'FP-777-OV10-80x150-K', 'FP-777-XX-80x150-K', null]) assert.equal(festpreisSku(s), null);
 });
 
 test('istFestpreisZeile verlangt Artikelnummer und Festpreis-Produkt', () => {

@@ -59,7 +59,7 @@ export function festpreisSkuLesen(sku) {
   const radius = m[3] === '' ? 0 : Number(m[3]);
   if (!(w > 0) || !(l > 0)) return null;
   if (M.eingabe(form) !== 'seiten' && M.boxCm(form, w, 0).l !== l) return null;
-  if (form === 'abgerundete-ecken' ? !ECKRADIEN.includes(radius) || m[3] !== String(radius) : m[3] !== '') return null;
+  if (form === 'abgerundete-ecken' ? !ECKRADIEN.includes(radius) || m[3] !== String(radius) || radius > Math.floor(Math.min(w, l) / 2) : m[3] !== '') return null;
   return { variante: m[1], form, w, l, radius };
 }
 

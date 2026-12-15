@@ -49,7 +49,7 @@ export function festpreisSku(sku) {
   const { form, name } = FORMEN[m[2]];
   if (MASS.eingabe(form) !== 'seiten' && MASS.boxCm(form, w, 0).l !== l) return null;
   const radius = m[3] === '' ? 0 : Number(m[3]);
-  if (form === 'abgerundete-ecken' ? !ECKRADIEN.includes(radius) || m[3] !== String(radius) : m[3] !== '') return null;
+  if (form === 'abgerundete-ecken' ? !ECKRADIEN.includes(radius) || m[3] !== String(radius) || radius > Math.floor(Math.min(w, l) / 2) : m[3] !== '') return null;
   return { quellvarianteId: `gid://shopify/ProductVariant/${m[1]}`, form, formName: name, w, l, radius };
 }
 
