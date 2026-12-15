@@ -31,6 +31,30 @@ export function musterwirkungKlick(e) {
   e.preventDefault(); ensureMusterwirkung({ erzwingen: true }); render(); return true;
 }
 
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const monatName = m => { const [j, n] = String(m).split('-'); return `${MONATE[Number(n) - 1] ?? m} ${j}`; };
+const prozent = v => v == null ? '–' : `${String(v).replace('.', ',')} %`;
+
+/**
+ * Folgekauf je Monat der ersten Musterbestellung (Issue 3003). Reine Funktion; sie rechnet nichts nach,
+ * die Zahlen kommen aus operations/lib/musterwirkung.mjs (`kohorten`). Ein Export von vor dieser Zahl hat das
+ * Feld nicht: dann gar keine Tabelle statt einer leeren.
+ */
+export function kohortenTabelle(kohorten) {
+  if (!Array.isArray(kohorten) || !kohorten.length) return '';
+  const zeile = k => {
+    const hinweise = [k.laeuftNoch ? 'läuft noch: nicht alle Kunden haben 30 Tage hinter sich' : '', k.lueckenhaft ? 'mindestens: ältere Bestellungen können fehlen' : '', k.mitUnklaremWarenkauf ? `${k.mitUnklaremWarenkauf} Kauf unklar, nicht mitgezählt` : ''].filter(Boolean);
+    return `<tr><th scope="row">${esc(monatName(k.monat))}</th><td>${esc(k.musterkunden)}</td>
+      <td>${esc(k.mitWarenkauf)} (${esc(prozent(k.anteilBisHeute))})</td>
+      <td>${k.reife ? `${esc(k.reifeMitKauf30)} von ${esc(k.reife)} (${esc(prozent(k.anteil30))})` : 'noch zu früh'}</td>
+      <td>${k.medianTage == null ? '–' : esc(String(k.medianTage).replace('.', ','))}</td>
+      <td>${esc(hinweise.join('; '))}</td></tr>`;
+  };
+  return `<h3>Wer nach dem Muster Ware kauft, je Monat</h3>
+    <p class="small muted">Gezählt wird je Kunde der Monat seiner ersten Musterbestellung. „Später gekauft“ heißt: bezahlte Ware nach dem Muster, bis heute. „Binnen 30 Tagen“ zählt nur Kunden, deren 30 Tage schon um sind.</p>
+    <div class="table-scroll"><table><thead><tr><th>Monat</th><th>Musterkunden</th><th>Später gekauft</th><th>Binnen 30 Tagen</th><th>Tage bis Kauf (Mitte)</th><th>Hinweis</th></tr></thead><tbody>${kohorten.map(zeile).join('')}</tbody></table></div>`;
+}
+
 export function viewMusterwirkung() {
   ensureMusterwirkung();
   const c = musterwirkungCache, d = c.daten;
@@ -43,6 +67,8 @@ export function viewMusterwirkung() {
     <p class="small muted">${a.exportiertAm ? `Bestelldaten ${fmtDateTime(a.exportiertAm)}` : 'Exportzeitpunkt unbekannt'} · ${esc(a.bestellungenImExport)} Bestellungen im Betriebsbestand. <button type="button" class="btn btn-sm btn-ghost" data-mw-neuladen${c.loading ? ' disabled' : ''}>${c.loading ? 'Wird aktualisiert …' : 'Neu prüfen'}</button></p>
     <p class="notice warn">Kein vollständiges Bestellarchiv: letzte 90 Tage sowie ältere offene Versand- und Zahlungsfälle. „Ohne beobachtetes Muster“ bedeutet nicht „hat nie Muster bestellt“.</p>
     ${q.unklareRabattwerte || q.unklareErstattungswerte || q.ohneSichereIdentitaet ? `<p class="notice warn">Unvollständige Belege: ${esc(q.unklareRabattwerte)} Warenbestellungen ohne vollständige Rabattwerte, ${esc(q.unklareErstattungswerte)} mit unklarer Erstattungszuordnung und ${esc(q.ohneSichereIdentitaet)} Bestellungen ohne sichere Kundenkennung. Unklare Fälle werden nicht als bestätigter Kauf gezählt.</p>` : ''}
+    ${kohortenTabelle(d.kohorten)}
+    <h3>Alle Beobachtungen</h3>
     <div class="table-scroll"><table><thead><tr><th>Beobachtung</th><th>Anzahl</th><th>Einordnung</th></tr></thead><tbody>
       ${zeile('Musterkunden', z.musterkunden, 'Eindeutige Kennung; mindestens eine bezahlte Musterbestellung')}
       ${zeile('Musterkunden mit Versandbuchung', z.musterkundenMitVersandbuchung, 'Mindestens eine vollständige Musterbestellung als erfüllt gebucht; kein physischer Empfang belegt')}

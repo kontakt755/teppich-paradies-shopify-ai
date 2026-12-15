@@ -101,3 +101,27 @@ test('Versand und Zustellung stehen getrennt und behaupten keinen Empfang durch 
   assert.match(html, /fehlende digitale Buchung/);
   assert.match(html, /Produktübereinstimmung.*nicht geprüft/);
 });
+
+test('Kohortentabelle: Monatsnamen, Anteile, Hinweise; ohne Feld keine Tabelle; Handy-Rollbalken', async () => {
+  const u = umgebung();
+  u.config.antwort.kohorten = [
+    { monat: '2026-10', musterkunden: 47, mitWarenkauf: 4, mitUnklaremWarenkauf: 0, anteilBisHeute: 8.5, reife: 47, reifeMitKauf30: 4, anteil30: 8.5, medianTage: 12.6, laeuftNoch: false, lueckenhaft: false },
+    { monat: '2026-12', musterkunden: 43, mitWarenkauf: 1, mitUnklaremWarenkauf: 2, anteilBisHeute: 2.3, reife: 0, reifeMitKauf30: 0, anteil30: null, medianTage: null, laeuftNoch: true, lueckenhaft: true },
+  ];
+  await u.ensureMusterwirkung();
+  const html = u.viewMusterwirkung();
+  assert.match(html, /Oktober 2026/);
+  assert.match(html, /4 \(8,5 %\)/);
+  assert.match(html, /4 von 47 \(8,5 %\)/);
+  assert.match(html, /12,6/);
+  assert.match(html, /Dezember 2026/);
+  assert.match(html, /noch zu früh/);
+  assert.match(html, /läuft noch/);
+  assert.match(html, /mindestens/);
+  assert.match(html, /2 Kauf unklar/);
+  assert.ok(!html.includes('undefined') && !html.includes('NaN'));
+  assert.ok((html.match(/class="table-scroll"/g) || []).length >= 2);
+  const ohne = umgebung();
+  await ohne.ensureMusterwirkung();
+  assert.ok(!ohne.viewMusterwirkung().includes('je Monat'));
+});

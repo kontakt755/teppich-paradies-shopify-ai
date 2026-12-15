@@ -3092,6 +3092,7 @@ vorher beobachtetes Muster, wiederholte Muster, junge Fälle sowie unklare oder 
 Verläufe. Kundenkennung hat Vorrang; E-Mail-Zuordnung erfolgt nur ohne Mehrdeutigkeit.
 Test, Storno und vollständig erstattete Bestellungen ergeben keinen Kaufbeleg. Ein späterer
 Kauf braucht einen strikt späteren Zeitpunkt; ein gemischter Auftrag ist kein Folgekauf.
+**Folgekauf je Monat (Issue 3003).** `musterwirkung().kohorten`: Kohorte = Berliner Monat der ersten beobachteten Musterbestellung des Kunden; je Kohorte Anteil mit belegtem späteren Warenkauf bis heute, Anteil binnen 30 Tagen nur über Kunden mit abgelaufenen 30 Tagen, Käufe binnen 7/14/30 Tagen, Median der Tage. Dieselben Belegregeln wie die übrige Musterwirkung; Anzeige als Tabelle im Reiter Musterwirkung. Die Nachfass-Mail dazu ist „Muster nachfassen“ (siehe dort).
 Positive Warenwerte müssen aus `LineItem.priceAfterAllDiscountsBeforeTaxesSet` belegt sein.
 Das Feld ist gegen Admin-API **2026-07** validiert und steht in der gemeinsamen Feldliste für
 erste und weitere Positionsseiten. Originalpreise oder `discountedTotalSet` ersetzen diesen

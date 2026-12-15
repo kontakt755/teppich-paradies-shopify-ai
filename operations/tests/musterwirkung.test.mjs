@@ -232,3 +232,58 @@ test('Musterversand erstattet: Musterbestellung bleibt in der Auswertung, erstat
   assert.equal(raus.zahlen.musterbestellungen, 0);
   assert.equal(raus.qualitaet.vollErstatteteBestellungen, 1);
 });
+
+// --- Folgekauf je Monatskohorte (Issue 3003) ---
+const kunde = (nr, extra = {}) => ({ customer: { id: `test-kunde-${nr}`, email: `k${nr}@example.invalid` }, ...extra });
+const b = (nr, k, datum, muster = false) => bestellung(`${k}-${nr}`, datum, muster, kunde(k));
+
+test('Kohorte = Monat der ersten Musterbestellung; jeder Kunde zaehlt einmal, Anteil und Zeit bis Kauf stimmen', () => {
+  const orders = [
+    b(1, 1, '2026-09-02', true), b(2, 1, '2026-09-12'),            // Kauf nach 10 Tagen
+    b(1, 2, '2026-09-20', true), b(2, 2, '2026-09-25', true),      // zweites Muster, kein Kauf
+    b(1, 3, '2026-09-28', true), b(2, 3, '2026-10-08'),            // Sept-Kunde, Kauf im Oktober nach 10 Tagen
+    b(1, 4, '2026-10-05', true),                                   // Oktober, kein Kauf
+  ];
+  const { kohorten } = analyse(orders);
+  assert.deepEqual(kohorten.map(k => k.monat), ['2026-09', '2026-10']);
+  const sep = kohorten[0];
+  assert.equal(sep.musterkunden, 3);
+  assert.equal(sep.mitWarenkauf, 2);
+  assert.equal(sep.anteilBisHeute, 66.7);
+  // Kunde 3 (Muster 28.09., jetzt 22.10.) ist erst 24 Tage dabei: sein Kauf zaehlt "bis heute", aber nicht im 30-Tage-Anteil
+  assert.equal(sep.reife, 2);
+  assert.equal(sep.reifeMitKauf30, 1);
+  assert.equal(sep.anteil30, 50);
+  assert.equal(sep.laeuftNoch, true);
+  assert.equal(sep.binnen7, 0);
+  assert.equal(sep.binnen14, 2);
+  assert.equal(sep.medianTage, 10);
+  assert.equal(kohorten[1].musterkunden, 1);
+  assert.equal(kohorten[1].mitWarenkauf, 0);
+  // die Summe der Kohorten ist die Zahl der Musterkunden
+  assert.equal(kohorten.reduce((n, k) => n + k.musterkunden, 0), analyse(orders).zahlen.musterkunden);
+});
+
+test('junge Kunden stehen nicht im 30-Tage-Anteil; Kauf vor dem Muster, Storno und Test zaehlen nicht', () => {
+  const orders = [
+    b(1, 1, '2026-10-20', true),                                  // 2 Tage alt: Fenster offen
+    b(1, 2, '2026-09-01', true), bestellung('s', '2026-09-05', false, kunde(2, { cancelledAt: '2026-09-06T00:00:00Z' })),
+    b(1, 3, '2026-09-01', true), bestellung('t', '2026-09-05', false, kunde(3, { test: true })),
+    b(2, 4, '2026-09-01'), b(1, 4, '2026-09-10', true),           // Kauf VOR dem Muster
+  ];
+  const { kohorten } = analyse(orders);
+  const okt = kohorten.find(k => k.monat === '2026-10'), sep = kohorten.find(k => k.monat === '2026-09');
+  assert.equal(okt.reife, 0);
+  assert.equal(okt.anteil30, null);
+  assert.equal(okt.laeuftNoch, true);
+  assert.equal(sep.musterkunden, 3);
+  assert.equal(sep.mitWarenkauf, 0);
+  assert.equal(sep.laeuftNoch, false);
+});
+
+test('ohne Bestellungen gibt es keine Kohorten; Monatsgrenze zaehlt nach Berliner Zeit', () => {
+  assert.deepEqual(analyse([]).kohorten, []);
+  // 30.09. 23:30 UTC ist in Berlin schon der 01.10.
+  const spaet = bestellung('x', '2026-09-30', true, { ...kunde(9), createdAt: '2026-09-30T23:30:00Z' });
+  assert.equal(analyse([spaet]).kohorten[0].monat, '2026-10');
+});

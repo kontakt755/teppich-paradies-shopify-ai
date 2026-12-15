@@ -15,6 +15,11 @@ const median = werte => {
   const sortiert = [...werte].sort((a, b) => a - b), mitte = Math.floor(sortiert.length / 2);
   return Math.round((sortiert.length % 2 ? sortiert[mitte] : (sortiert[mitte - 1] + sortiert[mitte]) / 2) * 10) / 10;
 };
+const monatBerlin = ms => {
+  const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' }).formatToParts(new Date(ms));
+  return `${t.find(x => x.type === 'year').value}-${t.find(x => x.type === 'month').value}`;
+};
+const anteil = (n, von) => von > 0 ? Math.round((n / von) * 1000) / 10 : null;
 const positionen = o => Array.isArray(o?.lineItems?.nodes) ? o.lineItems.nodes : Array.isArray(o?.lineItems) ? o.lineItems : null;
 const kundeId = o => gesetzt(o?.customer?.id) ? o.customer.id.trim() : null;
 const kundeMails = o => [...new Set([email(o?.customer?.email), email(o?.email)].filter(Boolean))];
@@ -140,6 +145,8 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
     musterkundenMitVorherigemWarenkauf: 0, kaufabstandMedianTage: null,
   };
   const abstaende = [];
+  // Kohorte = Monat (Berlin) der ersten beobachteten Musterbestellung des Kunden. Jeder Kunde zaehlt genau einmal.
+  const kohorten = new Map();
   for (const eintraege of kunden.values()) {
     eintraege.sort((a, b) => a.datum - b.datum);
     const muster = eintraege.filter(e => e.muster), kaeufer = eintraege.filter(e => e.kauf);
@@ -155,6 +162,19 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
     const erst = muster[0].datum;
     if (kaeufer.some(e => e.datum < erst)) zahlen.musterkundenMitVorherigemWarenkauf++;
     const folge = kaeufer.find(e => e.datum > erst);
+    const kohorte = kohorten.get(monatBerlin(erst)) ?? { musterkunden: 0, mitWarenkauf: 0, mitUnklaremWarenkauf: 0, reife: 0, reifeMitKauf30: 0, binnen7: 0, binnen14: 0, binnen30: 0, tage: [], lueckenhaft: false, laeuftNoch: false };
+    kohorten.set(monatBerlin(erst), kohorte);
+    kohorte.musterkunden++;
+    if (erst < bis - 90 * TAG) kohorte.lueckenhaft = true;
+    if (bis - erst < beobachtungTage * TAG) kohorte.laeuftNoch = true;
+    else { kohorte.reife++; if (folge && (folge.datum - erst) / TAG <= beobachtungTage) kohorte.reifeMitKauf30++; }
+    if (folge) {
+      const t = (folge.datum - erst) / TAG;
+      kohorte.mitWarenkauf++; kohorte.tage.push(t);
+      if (t <= 7) kohorte.binnen7++;
+      if (t <= 14) kohorte.binnen14++;
+      if (t <= 30) kohorte.binnen30++;
+    } else if (eintraege.some(e => e.kaufUnklar && e.datum > erst)) kohorte.mitUnklaremWarenkauf++;
     if (folge) { zahlen.musterkundenMitWarenkauf++; abstaende.push((folge.datum - erst) / TAG); }
     else if (eintraege.some(e => e.kaufUnklar && e.datum > erst)) zahlen.musterkundenMitUnklaremWarenkauf++;
     else if (exportZeit === null) zahlen.beobachtungsdauerUnklar++;
@@ -164,8 +184,18 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
     else zahlen.ausgereifteMusterkundenOhneBeobachtetenKauf++;
   }
   zahlen.kaufabstandMedianTage = median(abstaende);
+  // Je Monat der ersten Musterbestellung (Issue 3003). `anteilBisHeute`: Anteil der Musterkunden mit belegtem spaeteren
+  // Warenkauf bis zum Export; `anteil30`: nur Kunden, deren erste 30 Tage vorbei sind (sonst zieht ein junger Kunde den Wert nach unten).
+  // `lueckenhaft`: Kunden mit Muster vor dem Betriebsfenster - dort fehlende Zwischenkaeufe machen den Anteil zu klein, nie zu gross.
+  const kohortenListe = [...kohorten.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([monat, k]) => ({
+    monat, musterkunden: k.musterkunden, mitWarenkauf: k.mitWarenkauf, mitUnklaremWarenkauf: k.mitUnklaremWarenkauf,
+    anteilBisHeute: anteil(k.mitWarenkauf, k.musterkunden),
+    reife: k.reife, reifeMitKauf30: k.reifeMitKauf30, anteil30: anteil(k.reifeMitKauf30, k.reife),
+    binnen7: k.binnen7, binnen14: k.binnen14, binnen30: k.binnen30, medianTage: median(k.tage),
+    laeuftNoch: k.laeuftNoch, lueckenhaft: k.lueckenhaft,
+  }));
   return {
-    verfuegbar: true, erstellt: new Date(nun).toISOString(), zahlen, qualitaet,
+    verfuegbar: true, erstellt: new Date(nun).toISOString(), zahlen, kohorten: kohortenListe, qualitaet,
     abdeckung: { typ: 'betriebsfenster', vollarchiv: false, exportiertAm: exportZeit === null ? null : new Date(exportZeit).toISOString(),
       beobachtungTage, bestellungenImExport: roh.length, beruecksichtigteKunden: kunden.size,
       hinweise: ['Betriebsbestand: letzte 90 Tage und ältere offene Versand-/Zahlungsfälle; kein vollständiges Bestellarchiv.',
