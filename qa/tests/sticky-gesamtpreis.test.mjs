@@ -232,9 +232,9 @@ test('Gesamtpreis am Handy und am Desktop, ersetzt jeweils den Preis der Leiste'
 // 1 Paket in den Warenkorb. Im Ruhezustand des Paket-Rechners (keine Flaeche, 1 Paket)
 // heisst der Knopf jetzt "Fläche eintragen" und fuehrt zum Feld; nach einer Eingabe
 // kauft er wie bisher.
-function paketKaufweg() {
+function paketKaufweg(knopfText = 'In den Warenkorb legen') {
   const l = leiste();
-  const text = new Node('In den Warenkorb legen');
+  const text = new Node(knopfText);
   l.knopf.children.set('.add-to-cart-text__content > span', text);
   const paket = new Node();
   const total = new Node('97,55 €');
@@ -270,18 +270,25 @@ test('Paketware: ohne Flaecheneingabe fuehrt die Leiste zum Feld und kauft nicht
   assert.deepEqual(p.feld.ereignisse, ['scroll', 'focus']);
 });
 
-test('Paketware: nach Eingabe kauft die Leiste wie bisher, Beschriftung kehrt zurueck (Issue 3118)', () => {
+test('Paketware: nach Eingabe kauft die Leiste wie bisher, Knopf heisst kurz "In den Warenkorb" (Issue 3118)', () => {
   const p = paketKaufweg();
   p.eingabe('682,85 €', '7', '14,00 m²');
-  assert.equal(p.text.textContent, 'In den Warenkorb legen');
+  assert.equal(p.text.textContent, 'In den Warenkorb');
   p.sticky.handleAddToCartClick();
   assert.equal(p.cta.klicks, 1);
   assert.deepEqual(p.feld.ereignisse, []);
   // Eine Flaeche mit 1 Paket ist eine Eingabe, kein Ruhezustand
   p.eingabe('97,55 €', '1', '1,50 m²');
-  assert.equal(p.text.textContent, 'In den Warenkorb legen');
+  assert.equal(p.text.textContent, 'In den Warenkorb');
   // Zurueck auf leer: wieder "Fläche eintragen"
   p.eingabe('97,55 €', '1', '–');
   assert.equal(p.text.textContent, 'Fläche eintragen');
   p.sticky.disconnectedCallback(); // raeumt den 30-s-Timer des Kaufklicks weg
+});
+
+test('Paketware: ein anderer Knopftext des Themes (nicht lieferbar) bleibt unberuehrt', () => {
+  const p = paketKaufweg('Nicht verfügbar');
+  p.eingabe('682,85 €', '7', '14,00 m²');
+  assert.equal(p.text.textContent, 'Nicht verfügbar');
+  p.sticky.disconnectedCallback();
 });
