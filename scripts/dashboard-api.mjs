@@ -173,7 +173,7 @@ import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, leseP
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
-import { musterPackenPfad, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
+import { musterPackenPfad, setzeGefragt, setzeGedruckt, setzeGepackt, verwerfeMarken, setzeHaken, setzeKlaeren, vermerkeVersandProblem, entferneVersandProbleme, leseStand as leseMusterPackStand } from '../operations/lib/muster-packen.mjs';
 import { ablagePfad as adresspruefungPfad, leseAblage as leseAdresspruefung, gesperrteBestellungen as adresspruefungGesperrt, offeneFaelle as adresspruefungOffen, ARTEN as ADRESS_ARTEN } from '../operations/lib/adresspruefung.mjs';
 import { privatDir, readJsonIfExists, leseFehler, readJsonGecacht } from './dashboard-api/json-lesen.mjs';
 import { auslaufOffen, leseBildrechte, lexikonAmpeln, ampelKurz, linksAusLexikon, rollenbreiteInMetern, lexikonSuchHinweis, lexikonListenEintrag } from './dashboard-api/lexikon-hilfen.mjs';
@@ -2072,7 +2072,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         // Beim Nachdruck zaehlt kein Versandstand: sonst gilt das Muster als fertig und faellt heraus.
         eintragVon: (orderId, lineItemId) => { const e = status[positionKey(orderId, lineItemId)] || null; return nachdruck && e ? { ...e, status: null } : e; },
         schluesselVon: kundenSchluessel,
-        gepackt: stand.gepackt, haken: stand.haken, klaeren: stand.klaeren, gedruckt: stand.gedruckt,
+        gepackt: stand.gepackt, haken: stand.haken, klaeren: stand.klaeren, gedruckt: stand.gedruckt, gefragt: stand.gefragt,
         // Ein Umschlag mit rotem Versandhinweis ist selbst rot (Ampel).
         versandProbleme: stand.versandProbleme,
         lieferantVon: id => stammdatenFuer(stammdaten, id).name,
@@ -2104,6 +2104,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      *   gedruckt { gedruckt: bool, seit? }         Aufkleber und Adresse gedruckt: Umschlag vorbereitet,
      *            wartet auf Muster (fuer alle Geraete). `seit` (ISO, hoechstens 30 Tage alt) uebernimmt
      *            einen frueheren Druckzeitpunkt; nicht fuer gepackte Umschlaege
+     *   gefragt  { gefragt: bool }                 Kunde gefragt, ob er die Muster noch moechte (15.12.2026): wer und
+     *            wann; nicht fuer gepackte Umschlaege
      */
     kundenMusterPackenSetzen(payload = {}, benutzer = null) {
       if (benutzer?.rolle === 'lesen') throw new ApiError(403, 'Dieser Zugang darf Muster packen nur ansehen.');
@@ -2117,8 +2119,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           return { ok: true, grossbrief: speichereGrossbrief(grossbriefPfad(privatDirPath || privatDir()), kunde.grossbrief.kontext, payload.version, payload.messung, { von: benutzer?.name || benutzer?.kuerzel || 'Inhaber', jetzt: now() }) };
         } catch (e) { throw new ApiError(e instanceof GrossbriefSpeicherFehler ? e.status : 500, e.message); }
       }
-      if (!['gepackt', 'haken', 'klaeren', 'gedruckt'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion.');
-      const wert = aktion === 'gepackt' ? payload.gepackt : aktion === 'haken' ? payload.an : aktion === 'gedruckt' ? payload.gedruckt : payload.klaeren;
+      if (!['gepackt', 'haken', 'klaeren', 'gedruckt', 'gefragt'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion.');
+      const wert = aktion === 'gepackt' ? payload.gepackt : aktion === 'haken' ? payload.an : aktion === 'gedruckt' ? payload.gedruckt : aktion === 'gefragt' ? payload.gefragt : payload.klaeren;
       if (typeof wert !== 'boolean') throw new ApiError(400, `Angabe „${aktion === 'haken' ? 'an' : aktion}“ fehlt.`);
       const liste = this.kundenMusterPacken();
       const kunde = (liste.kunden || []).find(k => k.packSchluessel === pk);
@@ -2148,6 +2150,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           if (!ids.length || ids.some(id => !eigene.has(id))) throw new ApiError(400, 'Dieses Muster gehört nicht zu diesem Kunden.');
           ergebnis = setzeHaken(datei, ids, { an: wert, von, jetzt: now() });
           if (wert) eingang = wareneingangAusPackstation({ positionen: kunde.muster.filter(m => ids.includes(m.lineItemId)), actor: von, notiz: 'Eingelegt in der Packstation' });
+        } else if (aktion === 'gefragt') {
+          if (wert && kunde.gepackt) throw new ApiError(409, 'Dieser Umschlag ist schon gepackt.');
+          ergebnis = setzeGefragt(datei, pk, { gefragt: wert, von, jetzt: now() });
+          merke(benutzer, null, wert ? 'Kunde gefragt, ob er die Muster noch möchte' : 'Vermerk „Kunde gefragt“ zurückgenommen', nummern);
         } else if (aktion === 'gedruckt') {
           if (wert && kunde.gepackt) throw new ApiError(409, 'Dieser Umschlag ist schon gepackt.');
           // Nur ein belegbarer frueherer Zeitpunkt; alles andere zaehlt ab jetzt.

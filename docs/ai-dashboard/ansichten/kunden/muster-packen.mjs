@@ -326,7 +326,13 @@ function oeffneKundeFragen(k) {
   });
   textDialog({
     titel: `Kunde fragen · ${k.name}`, an: k.email || '', betreff: entwurf.betreff, text: entwurf.text, bearbeitbar: true,
-    nachher: '<p class="small muted">Das Muster im Lager bleibt, wo es liegt, bis der Kunde antwortet. Antwortet er nicht, entscheidet das Team, ob die Bestellung geschlossen wird.</p>',
+    nachher: `<p class="small muted">Das Muster im Lager bleibt, wo es liegt, bis der Kunde antwortet. Antwortet er nicht, entscheidet das Team, ob die Bestellung geschlossen wird.${k.gefragt ? ` Zuletzt gefragt: ${esc(gueltig(k.gefragt.zeit) ? tagKurz(k.gefragt.zeit) : '?')}${k.gefragt.von ? `, ${esc(k.gefragt.von)}` : ''}.` : ''}</p>
+      <p><button type="button" class="btn btn-primary" data-mp-gefragt-ja>Kunde ist gefragt – vermerken</button> <span class="small muted">Erst klicken, wenn die Mail wirklich weg ist.</span></p>`,
+  });
+  document.querySelector('#dialogRoot [data-mp-gefragt-ja]')?.addEventListener('click', ev => {
+    ev.currentTarget.disabled = true;
+    document.getElementById('dialogRoot').innerHTML = '';
+    schreiben({ packSchluessel: k.packSchluessel, aktion: 'gefragt', gefragt: true }, 'Vermerkt: Kunde gefragt');
   });
 }
 
@@ -344,7 +350,9 @@ function nachhakKnoepfe(k, lesend) {
 const kundeFragenMoeglich = k => k.bereich !== 'gepackt' && (k.wartetTage >= KUNDE_FRAGEN_TAGE || (k.wartetTage >= LAGER_LANGE_TAGE && imLagerOffen(k).length > 0));
 function kundeFragenKnopf(k, lesend) {
   if (lesend || !kundeFragenMoeglich(k)) return '';
-  return `<button type="button" class="btn btn-sm" data-mp-kundefragen="${esc(k.packSchluessel)}" title="Öffnet nur einen Textvorschlag – gesendet wird hier nichts">Kunde fragen, ob er die Muster noch möchte…</button>`;
+  const pk = esc(k.packSchluessel);
+  return `<button type="button" class="btn btn-sm${k.gefragt ? ' btn-ghost' : ''}" data-mp-kundefragen="${pk}" title="Öffnet nur einen Textvorschlag – gesendet wird hier nichts">${k.gefragt ? 'Kunde nochmals fragen…' : 'Kunde fragen, ob er die Muster noch möchte…'}</button>`
+    + (k.gefragt ? `<button type="button" class="btn btn-sm btn-ghost" data-mp-gefragt-weg="${pk}">Vermerk „Kunde gefragt“ zurücknehmen</button>` : '');
 }
 
 /** Plaketten-Gruende, deren Wort schon eine Tageszahl traegt ("Überfällig · 17 Tage beim Lieferanten", "Hängt · 3 Werktage"). */
@@ -444,6 +452,16 @@ function gruppenKopf(k, i, liste, gruppen) {
   return `<h3 class="mp-gruppe mp-gruppe-${g}">${esc(GRUPPEN_TITEL[g])} <span class="mp-gruppenzahl">${gruppen.zahl.get(g)}</span></h3>`;
 }
 
+/** Antwort-Frist nach "Kunde gefragt": danach sagt die Kopfzeile, dass es Zeit ist zu entscheiden. */
+export const ANTWORT_TAGE = 7;
+function gefragtStempel(k) {
+  if (!k.gefragt || k.bereich === 'gepackt') return '';
+  const tage = gueltig(k.gefragt.zeit) ? Math.floor((Date.now() - Date.parse(k.gefragt.zeit)) / 86400000) : 0;
+  const wer = k.gefragt.von ? `, ${k.gefragt.von}` : '';
+  const stand = tage >= ANTWORT_TAGE ? ` – seit ${plural(tage, 'Tag', 'Tagen')} keine Antwort` : ' – wartet auf Antwort';
+  return `<span class="mp-stempel mp-stempel-gefragt${tage >= ANTWORT_TAGE ? ' mp-stempel-lange' : ''}">${esc(`Kunde gefragt am ${gueltig(k.gefragt.zeit) ? tagKurz(k.gefragt.zeit) : '?'}${wer}${stand}`)}</span>`;
+}
+
 /**
  * Liegt schon ein Muster im Lager, der Kunde wartet aber seit mehr als 14 Tagen (Inhaber 15.12.2026: so alte
  * Bestellungen wollen die Kunden oft nicht mehr): die Zeile sagt, was zu tun ist - verschicken, was da ist,
@@ -483,6 +501,7 @@ function stempelHtml(k) {
     schnitt.length ? `<span class="mp-stempel mp-stempel-rolle">${esc(`✂ ${schnitt.length < n || n > 1 ? `${schnitt.length} von ${n} Mustern` : 'Muster'} von der Rolle schneiden${rollen ? ` · ${rollen}` : ''}`)}</span>` : '',
     lagerStempel(k),
     lagerLangeHinweis(k),
+    gefragtStempel(k),
     k.gedruckt ? `<span class="mp-stempel">Umschlag vorbereitet · ${esc(datumKurz(k.gedruckt.zeit))}</span>` : '',
     drin ? `<span class="mp-stempel mp-stempel-drin${drin < n ? ' mp-stempel-teil' : ''}">${drin < n ? `${drin} von ${n} Mustern schon im Umschlag` : n === 1 ? 'Muster liegt im Umschlag' : `Alle ${n} Muster im Umschlag`}</span>` : '',
   ].filter(Boolean);
@@ -1588,6 +1607,14 @@ export function musterPackenKlick(e) {
     e.preventDefault();
     const k = liste.find(x => x.packSchluessel === informieren.dataset.mpInformieren);
     if (k) oeffneKundeInformieren(k, { lesend: istNurLesend(), danach: packlisteErneutLaden });
+    return true;
+  }
+  const gefragtWeg = e.target.closest('[data-mp-gefragt-weg]');
+  if (gefragtWeg) {
+    e.preventDefault();
+    if (packSpeichert) return true;
+    gefragtWeg.disabled = true;
+    schreiben({ packSchluessel: gefragtWeg.dataset.mpGefragtWeg, aktion: 'gefragt', gefragt: false }, 'Vermerk „Kunde gefragt“ zurückgenommen');
     return true;
   }
   const kundeFragen = e.target.closest('[data-mp-kundefragen]');

@@ -770,6 +770,23 @@ test('Knopf "Kunde fragen" (15.12.2026): ab 21 Wartetagen, mit Muster im Lager a
   assert.ok(!knopf(ansicht('tab=muster&mpbereich=gepackt', [mit(1, 'gepackt', 40)])));
 });
 
+test('Vermerk "Kunde gefragt" (15.12.2026): Stempel mit Datum und Namen, nach 7 Tagen ohne Antwort hervorgehoben, Knopf wechselt', () => {
+  const k = kunde(1, 'warten');
+  k.wartetTage = 25;
+  k.gefragt = { zeit: new Date(Date.now() - 2 * 86400000).toISOString(), von: 'Tobias' };
+  const frisch = ansicht('tab=muster', [k]);
+  assert.match(frisch, /mp-stempel mp-stempel-gefragt">Kunde gefragt am \d\d\.\d\d\., Tobias – wartet auf Antwort</);
+  assert.match(frisch, />Kunde nochmals fragen…</);
+  assert.match(frisch, /data-mp-gefragt-weg="order1"/);
+  k.gefragt = { zeit: new Date(Date.now() - 9 * 86400000).toISOString(), von: 'Tobias' };
+  assert.match(ansicht('tab=muster', [k]), /mp-stempel-gefragt mp-stempel-lange">Kunde gefragt am [^<]*seit 9 Tagen keine Antwort</);
+  // Ohne Vermerk: weder Stempel noch Zuruecknehmen-Knopf.
+  const ohne = kunde(2, 'warten'); ohne.wartetTage = 25;
+  const html = ansicht('tab=muster', [ohne]);
+  assert.doesNotMatch(html, /mp-stempel-gefragt|data-mp-gefragt-weg/);
+  assert.match(html, />Kunde fragen, ob er die Muster noch möchte…</);
+});
+
 test('Kopfzeile nennt die fehlenden Muster mit Lieferant (26.11.)', () => {
   const kopf = html => html.match(/<summary class="mp-kopf">([\s\S]*?)<\/summary>/)[1];
   const k = kunde(1, 'warten');
