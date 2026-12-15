@@ -413,3 +413,13 @@ test('beendeKind: Kind schon beendet, Enkel laeuft in der Gruppe weiter -> wird 
   await beendeKind(k);
   assert.ok(await warteBis(() => !lebt(enkel)), 'beendeKind raeumt die Gruppe auch nach dem Ende des Kindes');
 });
+
+test('standard(): Enkel mit geschlossenen Pipes, der SIGTERM ignoriert (bestaetigt bereit), wird beim Timeout beendet', async () => {
+  const enkelCode = "process.on('SIGTERM', () => {}); console.log('bereit'); setInterval(() => {}, 1000);";
+  const kind = `const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', ${JSON.stringify(enkelCode)}], { stdio: ['ignore', 'pipe', 'ignore'] }); e.stdout.once('data', () => { e.stdout.destroy(); console.log('enkel ' + e.pid); }); setInterval(() => {}, 1000);`;
+  const r = await standard(process.execPath, ['-e', kind], { timeout: 700 });
+  assert.equal(r.exit, 124);
+  const m = r.out.match(/enkel (\d+)/);
+  assert.ok(m, 'der Enkel meldete sich erst, nachdem sein SIGTERM-Handler stand');
+  assert.ok(await warteBis(() => !lebt(Number(m[1])), 1000), 'der Enkel ist beim Rueckkehren von standard() (kurz danach) weg');
+});
