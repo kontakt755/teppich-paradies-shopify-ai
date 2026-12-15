@@ -22,6 +22,8 @@
 //   - letzte Git-Aktivitaet (Reflog des Worktrees) aelter als 24 Stunden: eine frisch
 //     auf origin/main angelegte Kopie ist "gemergt und sauber", aber gerade in Arbeit;
 //   - kein laufender Prozess hat sein Arbeitsverzeichnis darin (lsof);
+//   - kein fester Betriebs-Checkout (BETRIEBS_CHECKOUTS: ~/tp-dashboard, ~/tp-bestellungen),
+//     auch nicht mit Sicherung;
 //   - kein LaunchAgent verweist hinein: der Betriebs-Checkout (~/tp-dashboard)
 //     wuerde sonst entfernt, sobald sein Branch in main steckt und gerade kein
 //     Dienst laeuft (zeitgesteuerte Jobs wie die Sicherung um 22:30).
@@ -41,6 +43,8 @@ export const NEU_ERZEUGBAR = [
 ];
 /** Protokolle: werden vor dem Entfernen als .tgz gesichert, nie ohne Sicherung geloescht. */
 export const SICHERN = [/^\.router(\/|$)/];
+/** Feste Betriebs-Checkouts (Anleitung des Inhabers); werden nie entfernt, unabhaengig von LaunchAgents. */
+export const BETRIEBS_CHECKOUTS = ['tp-dashboard', 'tp-bestellungen'];
 const RUHE_MS = 24 * 60 * 60 * 1000;
 // Ordner, die einzeln aufgelistet werden, damit jede Datei geprueft werden kann (git meldet sie als "dir/").
 const AUFZULISTEN = /^\.(codex|agents)\/(.*\/)?$/;
@@ -116,10 +120,11 @@ export function dienstPfade(plists, home = os.homedir()) {
   }));
 }
 
-export function grund(w, { haupt, eigene, gemergt, geaendert, ignoriert, letzteAktivitaet, prozessCwds, dienste = [], jetzt }) {
+export function grund(w, { home = os.homedir(), haupt, eigene, gemergt, geaendert, ignoriert, letzteAktivitaet, prozessCwds, dienste = [], jetzt }) {
   if (w.pfad === haupt) return 'Hauptcheckout';
   if (w.pfad === eigene) return 'eigene Arbeitskopie';
   if (w.branch === 'main') return 'Branch main (Deploy-Worktree)';
+  if (BETRIEBS_CHECKOUTS.some((n) => w.pfad === path.join(home, n))) return 'Betriebs-Checkout (fest geschuetzt)';
   if (dienste == null) return 'LaunchAgents nicht pruefbar';
   if (dienste.some((d) => darin(d, w.pfad))) return 'Betriebs-Checkout (ein LaunchAgent verweist hinein)';
   if (!gemergt) return 'Arbeit nicht in origin/main';

@@ -199,3 +199,11 @@ test('sicherungsOrdner: Standard unter teppich-paradies-analyse mit Datum, Umgeb
   assert.match(sicherungsOrdner(Date.parse('2026-12-15T10:00:00Z'), {}), /teppich-paradies-analyse\/worktree-sicherung-2026-12-15$/);
   assert.equal(sicherungsOrdner(0, { TP_WORKTREE_SICHERUNG: '/x/y' }), '/x/y');
 });
+
+test('feste Betriebs-Checkouts bleiben immer - auch gemergt, sauber, ruhend und ohne LaunchAgent', () => {
+  for (const n of ['tp-dashboard', 'tp-bestellungen']) {
+    assert.match(grund(wt(`/Users/t/${n}`, null), basis({ home: '/Users/t', dienste: [] })), /Betriebs-Checkout/);
+  }
+  assert.equal(grund(wt('/Users/t/tp-bestellungen-alt', null), basis({ home: '/Users/t', dienste: [] })), null, 'nur der genaue Pfad ist geschuetzt');
+  assert.equal(grund(wt('/Users/andere/tp-bestellungen', null), basis({ home: '/Users/t', dienste: [] })), null, 'nur im eigenen Home');
+});
