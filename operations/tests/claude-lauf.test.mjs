@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { main, befehlAnzeige, argumente, starteClaude, claudeUmgebung, anmeldungPruefen } from '../scripts/claude-lauf.mjs';
+import { main, befehlAnzeige, argumente, starteClaude, claudeUmgebung, anmeldungPruefen, konnektorenFehlen, starteMitKonnektoren, ermittleMcpSperren, KONNEKTOR_PAUSE_MS } from '../scripts/claude-lauf.mjs';
 import { liesStatus, arbeitsOrdner, auftragPfad, sperrPfad, nimmSperre, LAEUFE } from '../lib/routinen.mjs';
 
 // Montag 26.10.2026, 10:00 Uhr in Berlin - im Zeitfenster.
@@ -265,7 +265,7 @@ test('--werkzeugprobe: claude -p nur bis zum init-Ereignis, zeigt die Werkzeuge,
   assert.match(zeilen.join('\n'), /init-Werkzeuge: Bash, ToolSearch, Artifact, ArtifactComments, ArtifactData/);
   assert.match(zeilen.join('\n'), /Pflicht \(4\): alle da/);
   zeilen.length = 0;
-  assert.equal(await main(['postfach', '--werkzeugprobe'], { env: { ...e, FAKE_TOOLS: 'Bash,Read,Write,ToolSearch' }, jetzt: SONNTAG, aus: z => zeilen.push(z) }), 1);
+  assert.equal(await main(['postfach', '--werkzeugprobe'], { env: { ...e, FAKE_TOOLS: 'Bash,Read,Write,ToolSearch' }, jetzt: SONNTAG, aus: z => zeilen.push(z), warte: async () => {} }), 1);
   assert.match(zeilen.join('\n'), /FEHLT mcp__claude_ai_Gmail__search_threads/);
   assert.equal(fs.existsSync(path.join(env.TP_PRIVAT_DIR, 'routinen', 'postfach')), false);
 });
@@ -299,4 +299,50 @@ test('anmeldungPruefen: fehlendes Werkzeug bei abgelaufener Abo-Anmeldung heisst
   assert.equal(anmeldungPruefen(fehlt, { bin: 'claude', env: {}, ausfuehren: () => { throw new Error('weg'); } }).art, 'werkzeug-fehlt');
   const gut = { ok: true, art: 'ok' };
   assert.equal(anmeldungPruefen(gut, { bin: 'claude', env: {}, ausfuehren: abgemeldet }), gut);
+});
+
+// --- claude.ai-Konnektoren fehlen bei Starts kurz hintereinander (15.12.2026, CLI 2.1.346) ---
+
+const OHNE = { init: { tools: ['Bash'], mcp: [{ name: 'tp-postfach', status: 'connected' }, { name: 'plugin:design:gmail', status: 'failed' }] } };
+const MIT = { init: { tools: ['Bash', 'mcp__claude_ai_Gmail__search_threads'], mcp: [{ name: 'tp-postfach', status: 'connected' }, { name: 'claude.ai Gmail', status: 'connected' }] } };
+
+test('konnektorenFehlen: nur wenn Server da sind, aber kein einziger claude.ai-Eintrag', () => {
+  assert.equal(konnektorenFehlen(OHNE.init), true);
+  assert.equal(konnektorenFehlen(MIT.init), false);
+  assert.equal(konnektorenFehlen({ tools: [], mcp: [] }), false, 'ohne jeden Server ist es ein anderer Fehler');
+  assert.equal(konnektorenFehlen(null), false);
+});
+
+test('starteMitKonnektoren: wartet und startet neu, bis die Konnektoren da sind', async () => {
+  const folge = [OHNE, OHNE, MIT];
+  const pausen = [];
+  let n = 0;
+  const r = await starteMitKonnektoren(async () => folge[n++], 'claude', [], {}, { warte: async ms => { pausen.push(ms); } });
+  assert.equal(r, MIT);
+  assert.equal(n, 3);
+  assert.deepEqual(pausen, [KONNEKTOR_PAUSE_MS, KONNEKTOR_PAUSE_MS]);
+});
+
+test('starteMitKonnektoren: nach dem letzten Versuch kommt das Ergebnis unveraendert zurueck', async () => {
+  let n = 0;
+  const r = await starteMitKonnektoren(async () => { n += 1; return OHNE; }, 'claude', [], {}, { warte: async () => {}, versuche: 2 });
+  assert.equal(r, OHNE);
+  assert.equal(n, 2);
+});
+
+test('starteMitKonnektoren: Laeufe ohne Konnektor-Auftrag (nurMcp false) starten genau einmal', async () => {
+  let n = 0;
+  await starteMitKonnektoren(async () => { n += 1; return OHNE; }, 'claude', [], {}, { nurMcp: false, warte: async () => { throw new Error('keine Pause erwartet'); } });
+  assert.equal(n, 1);
+});
+
+test('ermittleMcpSperren: wiederholt bei fehlenden Konnektoren und pausiert nach dem Probelauf', async () => {
+  const { root, env } = umgebung();
+  const folge = [OHNE, { init: { tools: [], mcp: [{ name: 'claude.ai Gmail', status: 'connected' }, { name: 'claude.ai Dropbox', status: 'connected' }, { name: 'tp-postfach', status: 'connected' }] } }];
+  let n = 0;
+  const pausen = [];
+  const sperren = await ermittleMcpSperren('postfach', { privat: env.TP_PRIVAT_DIR, dienst: path.join(root, 'dienst'), env, starte: async () => folge[n++], warte: async ms => { pausen.push(ms); } });
+  assert.equal(n, 2);
+  assert.deepEqual(sperren.sort(), ['mcp__claude_ai_Dropbox', 'mcp__tp-postfach']);
+  assert.deepEqual(pausen, [KONNEKTOR_PAUSE_MS, KONNEKTOR_PAUSE_MS], 'eine Pause vor dem zweiten Versuch, eine nach dem Probelauf');
 });
