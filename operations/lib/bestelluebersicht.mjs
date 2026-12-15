@@ -242,8 +242,10 @@ export function einkaufsmenge(item, menge, { massanfertigung = false } = {}) {
   try {
     if (e.bestelleinheit === EINHEIT.PAKET || gruppe === GRUPPE.PAKET) {
       if (p.qm_pro_paket === UNGEKLAERT) return ungeklaert('Paketinhalt fehlt (custom.qm_pro_paket)');
-      // Shopify-Menge von Paketprodukten ist die Paketzahl; ein Bedarf aus dem Rechner gewinnt.
-      const r = ein.bedarfQm > 0 ? paketware({ bedarfM2: ein.bedarfQm, qmProPaket: p.qm_pro_paket }) : { pakete: menge, qmGesamt: Math.round(menge * p.qm_pro_paket * 100) / 100 };
+      // Shopify-Menge von Paketprodukten ist die Paketzahl und gewinnt: Der Kunde zahlt sie, und
+      // aendert er sie im Warenkorb, bleiben _bedarf_qm/_pakete des Rechners veraltet (Issue 3002).
+      // Der Rechner-Bedarf gilt nur, wenn keine Menge da ist.
+      const r = menge > 0 || !(ein.bedarfQm > 0) ? { pakete: menge, qmGesamt: Math.round(menge * p.qm_pro_paket * 100) / 100 } : paketware({ bedarfM2: ein.bedarfQm, qmProPaket: p.qm_pro_paket });
       return { menge: r.pakete, einheit: EINHEIT.PAKET, text: `${r.pakete} Paket(e) = ${formatDe(r.qmGesamt)} m²`, grund: null };
     }
     if (e.bestelleinheit === EINHEIT.LFM || gruppe === GRUPPE.ROLLE) {

@@ -512,3 +512,20 @@ test('Formzuschlag: Zuschlagzeile ist Eigenleistung, Teppich traegt die Pruefung
   assert.deepEqual(t.formzuschlag, { status: 'zu-klein', sollCent: 4900, istCent: 4800, bezahltCent: 4800 });
   assert.equal(z.formzuschlag, null);
 });
+
+// Issue 3002 Punkt A: Der Kunde aendert die Menge im Warenkorb, nachdem der
+// Flaechenrechner _bedarf_qm geschrieben hat. Bezahlt und geliefert werden die
+// Pakete der Shopify-Menge; der alte Bedarf darf nie weniger oder mehr bestellen.
+test('Paketware: geaenderte Warenkorb-Menge gewinnt gegen den alten Rechner-Bedarf', () => {
+  const paket = (bedarfQm) => ({ einkauf: { bestelleinheit: 'paket' }, produkt: { qm_pro_paket: 1.98 }, eingaben: { bedarfQm } });
+  // Rechner: 1,88 m2 = 1 Paket, im Warenkorb auf 14 erhoeht -> 14 Pakete.
+  const hoch = einkaufsmenge(paket(1.88), 14);
+  assert.equal(hoch.menge, 14);
+  assert.equal(hoch.text, '14 Paket(e) = 27,72 m²');
+  // Rechner: 25 m2 = 13 Pakete, im Warenkorb auf 5 verringert -> 5 Pakete.
+  assert.equal(einkaufsmenge(paket(25), 5).menge, 5);
+  // Unveraenderte Menge: wie bisher.
+  assert.equal(einkaufsmenge(paket(25), 13).menge, 13);
+  // Ohne Rechner-Bedarf: Shopify-Menge, wie bisher.
+  assert.equal(einkaufsmenge(paket(null), 3).menge, 3);
+});
