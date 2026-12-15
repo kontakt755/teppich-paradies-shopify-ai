@@ -389,24 +389,38 @@ test('neuSetzen(): Rund- und Oval-Varianten werden mit ihrer Form nachgerechnet'
   assert.deepEqual(r.geaendert, [{ sku: 'FP-7-RU-120x120-K', alt: '129.00', neu: '172.47' }]);
 });
 
-test('Formzuschlag und Formen hinter den ersten 40 Metafeldern: gezielte Felder gelten (Codex-Review #3120)', () => {
+test('Preisfelder hinter den ersten 40 Metafeldern: gezielt abgefragte Felder gelten (Codex-Review #3120)', () => {
   // Die Sammelliste kennt die Felder nicht (zu viele Metafelder), die gezielte Abfrage liefert sie.
   const d = daten({ mehr: [] });
-  d.quelle.zuschlagRegel = { value: FEST49.value };
-  d.quelle.formenListe = { value: FORMEN3.value };
+  d.quelle.metafields.nodes = d.quelle.metafields.nodes.filter((m) => m.key !== 'mindestpreis');
+  d.quelle.f_service_formzuschlag = { value: FEST49.value };
+  d.quelle.f_service_formen = { value: FORMEN3.value };
+  d.quelle.f_service_mindestpreis = { value: '99' };
   const b = berechne(d, anfrage({ form: 'oval' }), HEUTE);
   assert.equal(b.ok, true);
   assert.equal(b.preisCent, 21600 + 15067 + 4900, 'der Zuschlag fehlt nicht');
-  // Antwortet die gezielte Abfrage leer, gilt das: keine Form, kein Zuschlag aus einer Altliste
+  const klein = berechne(d, anfrage({ form: 'rund', w: 50 }), HEUTE);
+  assert.equal(klein.preisCent, 6948 + 2983 + 4900, 'der Mindestpreis 99,00 gilt (Material 193 x 0,36 + Kante 29,83), dann der Zuschlag');
+  // Antwortet die gezielte Abfrage leer, gilt das: keine Form, kein Zuschlag, kein Mindestpreis aus einer Altliste
   const leer = daten({ mehr: [FORMEN3, FEST49] });
-  leer.quelle.zuschlagRegel = null;
-  leer.quelle.formenListe = null;
+  leer.quelle.f_service_formzuschlag = null;
+  leer.quelle.f_service_formen = null;
   assert.equal(berechne(leer, anfrage({ form: 'oval' }), HEUTE).grund, 'form-nicht-unterstuetzt');
-  leer.quelle.formenListe = { value: FORMEN3.value };
+  leer.quelle.f_service_formen = { value: FORMEN3.value };
   assert.equal(berechne(leer, anfrage({ form: 'oval' }), HEUTE).teile.zuschlagCent, 0);
+  leer.quelle.f_service_mindestpreis = null;
+  assert.ok(berechne(leer, anfrage({ form: 'rund', w: 50 }), HEUTE).preisCent < 9900, 'ohne Mindestpreis kein Anheben (Gegenprobe zum Test oben)');
 });
 
-test('Abfrage Daten holt Formzuschlag und Formen gezielt', () => {
-  assert.match(DATEN, /zuschlagRegel: metafield\(namespace: "service", key: "formzuschlag"\)/);
-  assert.match(DATEN, /formenListe: metafield\(namespace: "service", key: "formen"\)/);
+test('Abfrage Daten holt jedes Preisfeld gezielt (nicht nur aus der Sammelliste)', () => {
+  const gelesen = [...new Set([...berechne.toString().matchAll(/mf\(q, '([a-z_.0-9]+)'\)/g)].map((m) => m[1]))];
+  assert.ok(gelesen.length >= 8, 'Felder in berechne gefunden');
+  for (const key of gelesen) {
+    const [ns, k] = key.split('.');
+    assert.ok(DATEN.includes(`f_${ns}_${k}: metafield(namespace: "${ns}", key: "${k}")`), key);
+  }
+  for (const key of ['service.formen', 'service.formzuschlag', 'service.mindestpreis', 'custom.zuschnitt_von_rolle']) {
+    const [ns, k] = key.split('.');
+    assert.ok(DATEN.includes(`f_${ns}_${k}: metafield(`), key);
+  }
 });
