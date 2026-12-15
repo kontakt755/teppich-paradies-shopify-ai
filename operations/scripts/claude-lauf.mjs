@@ -52,6 +52,7 @@ import { meldungenPfad, abgleichPfad } from '../lib/fehlermeldungen.mjs';
 import { einreihen, warteschlangePfad } from '../lib/fehler-warteschlange.mjs';
 import { absagenZustellen, absageVormerken, alteFragenWeg, frageAendern, fragenAus, fragenAusPfad, offeneAbsagen, offeneFragen, MAX_VERSUCHE } from '../lib/sekretaer-fragen.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
+import { lesePostfach } from '../lib/nachfass-versand.mjs';
 
 const PROTOKOLL_TAGE = 14;
 /** So lange wartet ein Lauf auf ein laufendes Nachziehen (#1715), bevor er diesen Takt auslaesst. */
@@ -357,6 +358,47 @@ function gesehenNach(teilId, gefunden, privat) {
 }
 
 /**
+ * Lieferbelege und Service-Anfragen ohne KI und ohne Gmail-Konnektor holen (Gesamtplan 15.12.2026,
+ * Stufe 3): die Skripte lieferbelege.mjs und serviceanfragen.mjs mit `holen` lesen das Postfach nur
+ * lesend per IMAP (operations/lib/belege-holen.mjs). Geht es nicht (kein Zugang, altes Skript im
+ * Dienst-Checkout, IMAP-Fehler), steht `ok: false` und der Lauf faehrt wie bisher mit Claude fort.
+ * Abschalten: TP_POSTFACH_OHNE_KI=aus in der Plist.
+ */
+const HOLEN_SKRIPTE = { lieferbelege: 'lieferbelege.mjs', serviceanfragen: 'serviceanfragen.mjs' };
+export function holenOhneKi(teilId, { privat, dienst, env = {}, zeitlimitMs = 15 * 60_000 } = {}) {
+  const skript = HOLEN_SKRIPTE[teilId];
+  if (!skript) return Promise.resolve({ ok: false, grund: 'kein Skript für diesen Teil' });
+  if (!lesePostfach(path.join(privat, 'nachfassen', 'postfach.json')).zugang) return Promise.resolve({ ok: false, grund: 'kein Postfach-Zugang' });
+  const datei = path.join(dienst, 'operations', 'scripts', skript);
+  if (!fs.existsSync(datei)) return Promise.resolve({ ok: false, grund: `${skript} fehlt im Dienst-Checkout` });
+  return new Promise((fertig) => {
+    const kind = spawn(process.execPath, [datei, 'holen'], { cwd: dienst, env: { ...process.env, ...env, TP_PRIVAT_DIR: privat }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let ausgabe = '';
+    let fehler = '';
+    const timer = setTimeout(() => kind.kill('SIGKILL'), zeitlimitMs);
+    kind.stdout.on('data', d => { ausgabe += d; });
+    kind.stderr.on('data', d => { fehler += d; });
+    kind.on('error', e => { clearTimeout(timer); fertig({ ok: false, grund: String(e.message).slice(0, 160) }); });
+    kind.on('close', (code) => {
+      clearTimeout(timer);
+      if (code !== 0) return fertig({ ok: false, grund: (fehler.trim().split('\n').at(-1) || `Exit ${code}`).slice(0, 160) });
+      try { fertig({ ok: true, ergebnis: JSON.parse(ausgabe.trim().split('\n').at(-1)) }); } catch { fertig({ ok: false, grund: 'Ausgabe nicht lesbar' }); }
+    });
+  });
+}
+
+const ART_NAME = { ab: 'AB', lieferschein: 'Lieferschein', avis: 'Avis', rechnung: 'Rechnung', storno: 'Storno', beleg: 'Beleg' };
+/** Statuszeile wie beim Claude-Lauf, nur Zahlen. */
+export function meldungHolen(teilId, e = {}) {
+  if (teilId === 'serviceanfragen') {
+    return e.gelesen ? `angelegt ${e.angelegt ?? 0} · Rückrufe ${e.rueckrufe ?? 0} · übersprungen ${e.uebersprungen ?? 0} (ohne KI)` : 'nichts Neues (ohne KI)';
+  }
+  if (!e.gelesen) return 'nichts Neues (ohne KI)';
+  const arten = Object.entries(e.arten || {}).map(([k, n]) => `${ART_NAME[k] || k} ${n}`).join(', ');
+  return `neu ${e.neu ?? 0}${arten ? ` (${arten})` : ''} · übersprungen ${e.uebersprungen ?? 0}${e.unvollstaendig ? ' · Rest beim nächsten Lauf' : ''} (ohne KI)`;
+}
+
+/**
  * Postfach: Vorpruefung per IMAP (operations/lib/postfach-vorpruefung.mjs), danach je Teil
  * Claude nur bei Bedarf. Ein Fehler in einem Teil haelt den anderen nicht auf.
  */
@@ -364,6 +406,8 @@ async function postfachLauf(a, o, deps) {
   const { privat, env, aus, melde, jetzt } = o;
   const def = LAEUFE.postfach;
   const abgeschaltet = String(env.TP_POSTFACH_VORPRUEFUNG || '').toLowerCase() === 'aus';
+  // Ohne KI holen (holenOhneKi) geht zuerst; die Vorpruefung bleibt fuer den Weg ueber Claude, falls es nicht geht.
+  const ohneKi = !a.trocken && !a.erzwingen && String(env.TP_POSTFACH_OHNE_KI || '').toLowerCase() !== 'aus';
   let vp = null;
   if (!a.trocken && !a.erzwingen && !abgeschaltet) {
     try { vp = await (deps.postfachAbfragen || postfachAbfragen)({ privat }); } catch (e) { vp = { fehler: String(e?.message || e).slice(0, 160) }; }
@@ -391,11 +435,25 @@ async function postfachLauf(a, o, deps) {
   if (a.trocken) {
     aus('Muster-Absagen: vor den Teilen per IMAP Lieferanten-Mails mit „Muster“ lesen, Absagen als „vom Lieferanten gemeldet“ eintragen, Label setzen (npm run muster:absagen -- --trocken zeigt sie)');
     aus('Muster-Entwurf: danach je sichere Absage einen Gmail-Entwurf an den Kunden (nie senden); im Ordner „Gesendet“ nur die eigene Message-ID suchen, gesendet packt die Packstation ohne das Muster weiter (npm run muster:entwurf -- --trocken zeigt es)');
+    aus('Ohne KI: vor jedem Claude-Start holen lieferbelege.mjs und serviceanfragen.mjs mit `holen` die Mails nur lesend per IMAP; Claude startet nur, wenn das nicht geht (TP_POSTFACH_OHNE_KI=aus schaltet es ab)');
     aus(`Vorprüfung: ${abgeschaltet ? 'abgeschaltet (TP_POSTFACH_VORPRUEFUNG=aus)' : 'vor dem Start per IMAP nur die Mail-Kennungen der Auftragssuchen (nur im echten Lauf); Claude startet nur bei Neuem, nach einem Fehlschlag und einmal am Tag'}`);
     aus(`MCP: nur ${def.nurMcp.join(', ')} – alle anderen Server sperrt der echte Lauf nach einer Werkzeugprobe (--disallowedTools mcp__<server>)`);
   }
   let alleOk = true;
   for (const teil of def.teile) {
+    if (ohneKi) {
+      const h = await (deps.holen || holenOhneKi)(teil.id, { privat, dienst: o.dienst, env });
+      if (h.ok) {
+        const meldung = meldungHolen(teil.id, h.ergebnis);
+        aus(`${jetzt.toISOString()} ${teil.id}: ohne KI geholt · ${meldung}`);
+        schreibStatus(privat, teil.id, {
+          ok: true, art: null, meldung, hinweis: null, vorpruefungGrund: 'ohne KI geholt (IMAP)', letzterClaudeOk: true,
+          letzterClaudeTag: nachErfolg({ jetzt }).letzterClaudeTag, tokens: 0,
+        }, new Date());
+        continue;
+      }
+      aus(`${jetzt.toISOString()} ${teil.id}: ohne KI nicht möglich (${h.grund}) – weiter wie bisher mit Claude`);
+    }
     let status = {};
     try { status = liesStatus(privat, teil.id); } catch { status = {}; }
     const daten = vp && !vp.fehler ? vp[teil.id] : null;

@@ -1059,6 +1059,25 @@ einen Weg vor und bestellt nach einem ausdrücklichen Ja zu genau diesem Vorschl
   abhakbar, verschwindet bei „bestellt“ oder „selbst“; sichtbar für Inhaber und Mitarbeiter, Link `#/einkauf?abq=<Nr>`.
   Ohne Vorschlagsdatei bleibt die Quelle still (kein Alarm im Quellenstand).
 
+## Postfach ohne KI und ohne Gmail-Konnektor (Stufe 3, 15.12.2026)
+
+Der Lauf `postfach` (Lieferbelege, Service-Anfragen) tat mit Claude nur Mechanisches: Gmail durchsuchen, neue Mails als
+Liste ablegen, `uebernehmen` aufrufen. Ob eine Mail ein Beleg ist, entscheidet seit jeher das Skript. Am 14.12.2026 standen
+beide Teile, weil die claude.ai-Konnektoren im Hintergrundlauf nicht luden. Jetzt holen die Skripte die Mails selbst:
+
+- `npm run -s belege -- holen [--trocken]` und `npm run -s service -- holen [--trocken]`: dieselben Suchen wie die
+  Vorprüfung (`operations/lib/postfach-vorpruefung.mjs`), Mails nur lesend per IMAP (`BODY.PEEK`, `[READ-ONLY]`,
+  `operations/lib/belege-holen.mjs`), danach dieselbe Übernahme wie `uebernehmen`. Ausgabe nur Zahlen. `--trocken` schreibt nichts.
+- Im Lauf `postfach` (`operations/scripts/claude-lauf.mjs`, `holenOhneKi`) geht das Holen **vor** jedem Claude-Start. Gelingt
+  es, schreibt der Lauf den Status mit „(ohne KI)“ und startet Claude nicht (auch kein Tageslauf). Geht es nicht (kein
+  Zugang in `nachfassen/postfach.json`, altes Skript im Dienst-Checkout, IMAP-Fehler), läuft alles wie bisher mit Claude.
+  **Abschalten:** `TP_POSTFACH_OHNE_KI=aus` in der Plist. `--erzwingen` nimmt immer den Weg über Claude.
+- Höchstens 40 Verläufe je Lauf (wie bisher), der Rest beim nächsten Takt. Text je Mail auf 30.000 Zeichen gekappt.
+- Messung vor der Umstellung (15.12.2026, nur lesend, 30 Tage): 391 Mails gesammelt; bei den 345 mit gespeichertem Beleg
+  stimmt die Belegart in 335 Fällen überein, 10 weichen ab (überwiegend ältere Einordnung „Beleg“, heute „Rechnung“),
+  1 von 325 Claude-Belegen fehlte. Service-Anfragen: dieselben Mails wie im echten Bestand bis auf eine.
+- Offen (Stufe 3): Antwort-Entwürfe (`postfach-entwuerfe`) und das Anlegen von Gmail-Entwürfen brauchen weiter den Konnektor.
+
 ## Preisverlauf für den 30-Tage-Tiefstpreis (täglich, ohne KI, 15.12.2026)
 
 Bei einer Preisermäßigung muss der bisherige Preis der niedrigste der letzten 30 Tage sein (§ 11 PAngV). Das Theme zeigt
