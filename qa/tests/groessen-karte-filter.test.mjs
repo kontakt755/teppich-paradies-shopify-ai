@@ -79,10 +79,10 @@ test('Karte: Werte mit geschuetzten Leerzeichen zaehlen im Bereich', async () =>
   assert.equal(text, '3 Größen · 80 × 150 bis 240 × 340 cm');
 });
 
-test('Filter: Form steht in fester Folge Rechteckig, Rund, Fellform', async () => {
-  const filter = { param_name: 'filter.p.m.custom.form', values: [{ label: 'Rund' }, { label: 'Fellform' }, { label: 'Rechteckig' }] };
+test('Filter: Form steht in fester Folge Rechteckig, Läufer, Rund, Fellform', async () => {
+  const filter = { param_name: 'filter.p.m.custom.form', values: [{ label: 'Rund' }, { label: 'Fellform' }, { label: 'Läufer' }, { label: 'Rechteckig' }] };
   const out = await engine.parseAndRender(read('snippets/tp-filter-folge.liquid'), { filter });
-  assert.equal(out.trim(), '2;0;1;');
+  assert.equal(out.trim(), '3;2;0;1;');
 });
 
 test('Filter: andere Filter behalten ihre Reihenfolge (leer)', async () => {

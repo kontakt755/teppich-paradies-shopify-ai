@@ -6,7 +6,7 @@
   stellte "2 mm" vor "0,20 mm" (Rundgang 01.12.2026) und "80 x 300" vor "80 x 200"
   (Issue 3004). Groesse: erst eckige Masse nach Breite, dann Laenge; danach runde nach
   Durchmesser, danach Fellformen nach Breite und Laenge; Unbekanntes zuletzt.
-  Form (custom.form): Rechteckig, Rund, Fellform in dieser festen Folge.
+  Form (custom.form): Rechteckig, Laeufer, Rund, Fellform in dieser festen Folge.
 
   @param {object} filter - der Listenfilter
 {%- enddoc -%}
@@ -61,10 +61,12 @@
       assign tp_ff_zahl = 9
       if tp_ff_v.label == 'Rechteckig'
         assign tp_ff_zahl = 1
-      elsif tp_ff_v.label == 'Rund'
+      elsif tp_ff_v.label == 'Läufer'
         assign tp_ff_zahl = 2
-      elsif tp_ff_v.label == 'Fellform'
+      elsif tp_ff_v.label == 'Rund'
         assign tp_ff_zahl = 3
+      elsif tp_ff_v.label == 'Fellform'
+        assign tp_ff_zahl = 4
       endif
       assign tp_ff_schluessel = tp_ff_schluessel | append: tp_ff_zahl | append: ':' | append: forloop.index0 | append: ';'
     endfor
