@@ -650,15 +650,16 @@ export function bewerteLauf({ exitCode, signal, stdout, stderr = '', ergebnis, a
 
 // --- Vorpruefung Fehlermeldungen --------------------------------------------
 
-export const LAUFEND_ABSTAND_MIN = 120;
+/** Ein Stand-Lauf kostet 180-270k Tokens und aendert meist nichts (15.12.2026): hoechstens zwei bis drei je Arbeitstag. */
+export const LAUFEND_ABSTAND_MIN = 480;
 export const FEHLER_PAUSE_MIN = 60;
 /** Abgelehntes Werkzeug braucht einen Menschen (Freigabe/Regel); ein neuer Versuch je Stunde kostet nur Tokens. */
 export const ABGELEHNT_PAUSE_MIN = 24 * 60;
 
 /**
  * Startet Claude nur bei echter Arbeit: laufende oder kuerzlich erledigte Meldungen nur, wenn
- * der letzte Claude-Lauf mehr als zwei Stunden her ist (der Stand in der Werkbank aendert sich
- * selten schneller). Neue Meldungen starten KEINEN Lauf mehr (Issue #2950): in die Werkbank
+ * der letzte Claude-Lauf mehr als acht Stunden her ist (der Stand in der Werkbank aendert sich
+ * selten schneller; vorher zwei Stunden, 15.12.2026 gesenkt). Neue Meldungen starten KEINEN Lauf mehr (Issue #2950): in die Werkbank
  * schreiben darf nur ein Lauf mit Freigabe, der Dienst legt sie in die Warteschlange
  * (operations/lib/fehler-warteschlange.mjs); `neu` zaehlt hier nicht. Nach einem Fehlschlag eine Stunde Pause, damit ein
  * dauerhaftes Problem nicht alle 15 Minuten einen Lauf kostet; nach einem abgelehnten Werkzeug
