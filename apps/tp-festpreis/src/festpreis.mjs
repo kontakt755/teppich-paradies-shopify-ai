@@ -50,11 +50,17 @@ const cent = (betrag) => Math.round(Number(betrag) * 100);
 const euro = (c) => (c / 100).toFixed(2);
 const nein = (grund) => ({ ok: false, grund });
 const mf = (knoten, key) => knoten?.metafields?.nodes?.find((m) => `${m.namespace}.${m.key}` === key)?.value ?? null;
+// Preisentscheidende Felder (Formzuschlag, Formen) holt die Abfrage gezielt: Die Sammelliste ist auf 40 begrenzt, ein
+// Feld dahinter liesse Rund und Oval ohne Zuschlag rechnen (Codex-Review #3120). Die gezielte Antwort gilt, auch wenn
+// sie leer ist; nur ohne dieses Feld in der Antwort (alte Testdaten) gilt die Sammelliste.
+const gezielt = (knoten, alias, key) => (knoten && alias in knoten ? knoten[alias]?.value ?? null : mf(knoten, key));
 
 export const DATEN = `query Daten($handle: String!, $kettel: String!) {
   quelle: productByIdentifier(identifier: { handle: $handle }) {
     id title handle status tags
     metafields(first: 40) { nodes { namespace key value } }
+    zuschlagRegel: metafield(namespace: "service", key: "formzuschlag") { value }
+    formenListe: metafield(namespace: "service", key: "formen") { value }
     collections(first: 50) { nodes { id } }
     variants(first: 100) { nodes { id title price compareAtPrice availableForSale image { url }
       metafield(namespace: "service", key: "einfassen") { value } } }
@@ -126,7 +132,7 @@ export function maxBreiteCm(q, farbe) {
  * die erste Nennung einer Form zaehlt.
  */
 export function formenAngebot(q) {
-  const roh = mf(q, 'service.formen');
+  const roh = gezielt(q, 'formenListe', 'service.formen');
   let liste = [];
   try { const j = JSON.parse(roh); liste = Array.isArray(j) ? j : [j]; } catch { liste = roh ? [roh] : []; }
   const angebot = {};
@@ -185,7 +191,7 @@ export function berechne(daten, anfrage, heute) {
   // Formzuschlag: kaufbar wie im Rechner (Serviceprodukt da, verfuegbar, genau 1 Cent) - sonst geht die
   // Form dort nur als Anfrage, und der Server rechnet sie nicht.
   // Der Rechenkern nimmt den Metafeldtext selbst (ungueltiges JSON sperrt jede Form ausser Rechteck).
-  const formzuschlagRegel = mf(q, 'service.formzuschlag') || null;
+  const formzuschlagRegel = gezielt(q, 'zuschlagRegel', 'service.formzuschlag') || null;
   const fz = daten.zuschlag?.variants?.nodes?.[0];
   const fzOk = !!(fz?.availableForSale && cent(fz.price) === 1);
   if (!M.zuschlagKaufbar(formzuschlagRegel, form, fzOk)) return nein('form-gesperrt');

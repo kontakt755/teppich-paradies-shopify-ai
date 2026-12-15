@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aktion, berechne, festpreis, festpreisSkuLesen, formenAngebot, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
+import { aktion, berechne, DATEN, festpreis, festpreisSkuLesen, formenAngebot, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
 import { erlaubt, GRENZE, zaehle, GRENZE_TAG } from '../src/worker.mjs';
 
 const M = globalThis.TPMass;
@@ -387,4 +387,26 @@ test('neuSetzen(): Rund- und Oval-Varianten werden mit ihrer Form nachgerechnet'
   const r = await neuSetzen(admin, { heute: HEUTE });
   assert.equal(r.varianten, 2, 'die ungueltige Rund-Nummer (120 x 130) wird nicht gelesen');
   assert.deepEqual(r.geaendert, [{ sku: 'FP-7-RU-120x120-K', alt: '129.00', neu: '172.47' }]);
+});
+
+test('Formzuschlag und Formen hinter den ersten 40 Metafeldern: gezielte Felder gelten (Codex-Review #3120)', () => {
+  // Die Sammelliste kennt die Felder nicht (zu viele Metafelder), die gezielte Abfrage liefert sie.
+  const d = daten({ mehr: [] });
+  d.quelle.zuschlagRegel = { value: FEST49.value };
+  d.quelle.formenListe = { value: FORMEN3.value };
+  const b = berechne(d, anfrage({ form: 'oval' }), HEUTE);
+  assert.equal(b.ok, true);
+  assert.equal(b.preisCent, 21600 + 15067 + 4900, 'der Zuschlag fehlt nicht');
+  // Antwortet die gezielte Abfrage leer, gilt das: keine Form, kein Zuschlag aus einer Altliste
+  const leer = daten({ mehr: [FORMEN3, FEST49] });
+  leer.quelle.zuschlagRegel = null;
+  leer.quelle.formenListe = null;
+  assert.equal(berechne(leer, anfrage({ form: 'oval' }), HEUTE).grund, 'form-nicht-unterstuetzt');
+  leer.quelle.formenListe = { value: FORMEN3.value };
+  assert.equal(berechne(leer, anfrage({ form: 'oval' }), HEUTE).teile.zuschlagCent, 0);
+});
+
+test('Abfrage Daten holt Formzuschlag und Formen gezielt', () => {
+  assert.match(DATEN, /zuschlagRegel: metafield\(namespace: "service", key: "formzuschlag"\)/);
+  assert.match(DATEN, /formenListe: metafield\(namespace: "service", key: "formen"\)/);
 });
