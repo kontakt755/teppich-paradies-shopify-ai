@@ -227,3 +227,16 @@ test('Shop-Uebersicht: Kunden nach Produkt fragen mit der Zahl des Menues, nur u
   for (const anrufe of [0, null]) assert.doesNotMatch(bestellarbeitBlock({ arbeit: arbeitFuer([]), nurMuster: true, anrufe }), /nach Produkt fragen/);
   assert.doesNotMatch(bestellarbeitBlock({ arbeit: arbeitFuer([]), anrufe: 24 }), /nach Produkt fragen/, 'nur die Shop-Uebersicht');
 });
+
+test('Heute zeigt "Kunden warten schon lange" (15.12.2026) mit Link auf den Filter, nur ueber 0', () => {
+  const arbeit = arbeitFuer([]);
+  const pack = zahl => ({ verfuegbar: true, offen: 3, zahlen: { fragen: zahl, packen: 0, schneiden: 0, klaeren: 0, warten: 3, gepackt: 0 } });
+  for (const nurMuster of [false, true]) {
+    const mit = bestellarbeitBlock({ arbeit, pack: pack(8), nurMuster });
+    const l = link(mit, '8 Kunden warten schon lange');
+    assert.ok(l, `Hinweis fehlt (nurMuster ${nurMuster})`);
+    assert.equal(l.href, '#/kunden?tab=muster&mpbereich=offen&mpumschlag=fragen');
+    assert.doesNotMatch(bestellarbeitBlock({ arbeit, pack: pack(0), nurMuster }), /warten? schon lange/);
+  }
+  assert.match(bestellarbeitBlock({ arbeit, pack: pack(1), nurMuster: true }), /1 Kunde wartet schon lange auf Muster/);
+});

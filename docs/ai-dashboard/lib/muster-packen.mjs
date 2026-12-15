@@ -425,7 +425,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
   // Je Reiter gezaehlt: reine Schneide- und Direktversand-Umschlaege stehen nicht unter "warten" bzw. "klaeren".
   const zahl = r => liste.filter(k => reiterVon(k) === r).length;
   ausserhalb.sort((x, y) => text(y.datum).localeCompare(text(x.datum)));
-  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { warten: zahl('warten'), schneiden: zahl('schneiden'), packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
+  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { fragen: liste.filter(kundeFragenFaellig).length, warten: zahl('warten'), schneiden: zahl('schneiden'), packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
 }
 
 /**
@@ -712,6 +712,18 @@ export function schneideliste(kundenListe = []) {
  */
 export const LAGER_LANGE_TAGE = 14;
 export const KUNDE_FRAGEN_TAGE = 21;
+
+/**
+ * Muster eines Umschlags, die noch ins Kuvert muessen und im eigenen Musterlager liegen: von dort zugeteilt
+ * oder beim Lieferanten bestellt, aber frei im Lager. Gesperrte zaehlen nicht (die Zeile zeigt "kommt nicht").
+ */
+export const imLagerOffen = k => k.bereich === 'gepackt' ? [] : k.muster.filter(m => !m.abgehakt && !m.gesperrt && (m.stand === 'lager' || m.lagerMoeglich));
+
+/** Darf dem Kunden die Frage "Moechten Sie die Muster noch?" gestellt werden (Knopf in der Packstation)? */
+export const kundeFragenMoeglich = k => k.bereich !== 'gepackt' && (k.wartetTage >= KUNDE_FRAGEN_TAGE || (k.wartetTage >= LAGER_LANGE_TAGE && imLagerOffen(k).length > 0));
+
+/** Faellig: darf gefragt werden und ist noch nicht gefragt (Filter "Kunde fragen fällig", Hinweis auf "Heute"). */
+export const kundeFragenFaellig = k => kundeFragenMoeglich(k) && !k.gefragt;
 
 /** Beim Lieferanten bestellt und laut Ampel zu lange unterwegs: hier lohnt das Nachfragen. */
 export const nachhakbar = m => m.stand === 'bestellt' && !m.abgehakt && !m.lagerMoeglich && !m.gesperrt && !!m.lieferantId && ['termin', 'ueberfaellig', 'nachhaken'].includes(m.ampel?.grund);

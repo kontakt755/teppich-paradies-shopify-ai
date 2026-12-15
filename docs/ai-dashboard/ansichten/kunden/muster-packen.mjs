@@ -41,7 +41,7 @@ import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { oeffneEtikettenDruck } from '../../bausteine/etiketten-druck.mjs';
 import { musterwegText } from '../../lib/musterweg.mjs';
-import { STAND_TEXT, fertigEingelegt, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, LAGER_LANGE_TAGE, KUNDE_FRAGEN_TAGE, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
+import { STAND_TEXT, fertigEingelegt, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, LAGER_LANGE_TAGE, imLagerOffen, kundeFragenMoeglich, kundeFragenFaellig, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
 import { parseRoute } from '../../kern/router.mjs';
 import { suchVerweis, suchwert } from '../../lib/suchverweis.mjs';
 import { versandRueckmeldung } from '../../lib/versand.mjs';
@@ -347,7 +347,6 @@ function nachhakKnoepfe(k, lesend) {
  * "Kunde fragen, ob er die Muster noch moechte": bei sehr alten Bestellungen (21 Tage; mit Muster im Lager schon
  * ab 14). Oeffnet nur den Entwurf - ohne E-Mail-Adresse bleibt Kopieren.
  */
-const kundeFragenMoeglich = k => k.bereich !== 'gepackt' && (k.wartetTage >= KUNDE_FRAGEN_TAGE || (k.wartetTage >= LAGER_LANGE_TAGE && imLagerOffen(k).length > 0));
 function kundeFragenKnopf(k, lesend) {
   if (lesend || !kundeFragenMoeglich(k)) return '';
   const pk = esc(k.packSchluessel);
@@ -418,12 +417,6 @@ function rotImReiter(liste, bereich) {
 /** Ein Umschlag, in dem schon Muster liegen: angefangene Arbeit, die nicht untergehen darf (Inhaber 26.10.). */
 const angefangen = k => k.bereich !== 'gepackt' && k.muster.some(m => m.abgehakt);
 
-/**
- * Muster eines Umschlags, die noch ins Kuvert muessen und im eigenen Musterlager liegen: von dort zugeteilt
- * oder beim Lieferanten bestellt, aber frei im Lager. Gesperrte zaehlen nicht (die Zeile zeigt "kommt nicht").
- */
-const imLagerOffen = k => k.bereich === 'gepackt' ? [] : k.muster.filter(m => !m.abgehakt && !m.gesperrt && (m.stand === 'lager' || m.lagerMoeglich));
-
 /** Stempel in der Kopfzeile (26.11.): ohne Aufklappen sehen, was nicht mehr vom Lieferanten kommen muss. */
 function lagerStempel(k) {
   const lager = imLagerOffen(k);
@@ -478,13 +471,14 @@ function lagerLangeHinweis(k) {
  * "Bestellung drucken" leuchtet - ein Haken zaehlt dort schon als gedruckt. Die Chips schliessen sich
  * nicht aus: ein vorbereiteter Umschlag kann auch schon Muster enthalten.
  */
-const UMSCHLAG = [['', 'alle'], ['vorbereiten', 'noch vorbereiten'], ['vorbereitet', 'vorbereitet'], ['drin', 'Muster schon drin'], ['lager', 'bereits im Lager']];
-const UMSCHLAG_PASST = { vorbereiten: k => !k.direktversand && !istGedruckt(k) && !angefangen(k), vorbereitet: istGedruckt, drin: angefangen, lager: k => imLagerOffen(k).length > 0 };
+const UMSCHLAG = [['', 'alle'], ['vorbereiten', 'noch vorbereiten'], ['vorbereitet', 'vorbereitet'], ['drin', 'Muster schon drin'], ['lager', 'bereits im Lager'], ['fragen', 'Kunde fragen fällig']];
+const UMSCHLAG_PASST = { vorbereiten: k => !k.direktversand && !istGedruckt(k) && !angefangen(k), vorbereitet: istGedruckt, drin: angefangen, lager: k => imLagerOffen(k).length > 0, fragen: k => kundeFragenFaellig(k) };
 const UMSCHLAG_LEER = {
   vorbereiten: 'Alle Umschläge in dieser Liste sind vorbereitet.',
   vorbereitet: 'In dieser Liste ist noch kein Umschlag vorbereitet.',
   drin: 'In dieser Liste liegen noch in keinem Umschlag Muster.',
   lager: 'Für diese Liste liegt kein Muster im Musterlager.',
+  fragen: 'Für diese Liste muss gerade kein Kunde gefragt werden.',
 };
 
 /**

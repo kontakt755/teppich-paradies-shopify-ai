@@ -787,6 +787,19 @@ test('Vermerk "Kunde gefragt" (15.12.2026): Stempel mit Datum und Namen, nach 7 
   assert.match(html, />Kunde fragen, ob er die Muster noch möchte…</);
 });
 
+test('Filter "Kunde fragen fällig" (15.12.2026): zeigt nur nicht gefragte, alte Umschlaege; wer gefragt wurde, faellt heraus', () => {
+  const reihe = html => [...html.matchAll(/data-mp-kunde="(order\d)"/g)].map(m => m[1]);
+  const alt = nr => { const k = kunde(nr, 'warten'); k.wartetTage = 30; return k; };
+  const liste = [alt(1), alt(2), kunde(3, 'warten')];
+  liste[1].gefragt = { zeit: new Date().toISOString(), von: 'Tobias' };
+  const html = ansicht('tab=muster&mpumschlag=fragen', liste);
+  assert.deepEqual(reihe(html), ['order1']);
+  assert.match(html, /Kunde fragen fällig<span class="c">1<\/span>/);
+  // Niemand faellig: der Chip zaehlt 0, der Direktlink zeigt den Leersatz.
+  assert.match(ansicht('tab=muster', [kunde(3, 'warten')]), /Kunde fragen fällig<span class="c">0<\/span>/);
+  assert.match(ansicht('tab=muster&mpumschlag=fragen', [kunde(3, 'warten')]), /muss gerade kein Kunde gefragt werden/);
+});
+
 test('Kopfzeile nennt die fehlenden Muster mit Lieferant (26.11.)', () => {
   const kopf = html => html.match(/<summary class="mp-kopf">([\s\S]*?)<\/summary>/)[1];
   const k = kunde(1, 'warten');
