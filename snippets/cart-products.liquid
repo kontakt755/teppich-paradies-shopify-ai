@@ -79,6 +79,7 @@
     >
       {{- tp_artikelzahl -}}
     </span>
+    {%- render 'tp-cart-lieferpause' -%}
     <form
       action="{{ routes.cart_url }}"
       class="cart-form"
