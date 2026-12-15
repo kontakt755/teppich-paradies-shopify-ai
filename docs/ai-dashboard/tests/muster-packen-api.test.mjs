@@ -492,3 +492,25 @@ test('GET liefert den Musterkontakt der Lieferanten fuers Nachhaken', t => {
   fs.writeFileSync(path.join(dir, 'lieferanten/stammdaten.json'), JSON.stringify({ lieferanten: { A: { anzeigename: 'Lieferant A', kundennummer: '4711', muster: { weg: 'mail', mail: 'muster@lieferant-a.example', telefon: null } } } }));
   assert.deepEqual(api.kundenMusterPacken().lieferantenKontakte.A, { name: 'Lieferant A', mail: 'muster@lieferant-a.example', telefon: null, kundennummer: '4711' });
 });
+
+test('POST gefragt (15.12.2026): Rolle lesen 403, ohne Angabe 400, sonst wer und wann gespeichert, neu fragen ersetzt, zuruecknehmbar, bei Gepacktem 409', t => {
+  const { api, dir } = umgebung(t);
+  const laden = { name: 'Laden', rolle: 'mitarbeiter' };
+  const k0 = api.kundenMusterPacken().kunden[0];
+  const pk = k0.packSchluessel;
+  assert.equal(k0.gefragt, null);
+  assert.throws(() => api.kundenMusterPackenSetzen({ packSchluessel: pk, aktion: 'gefragt', gefragt: true }, { name: 'Gast', rolle: 'lesen' }), e => e.status === 403);
+  assert.throws(() => api.kundenMusterPackenSetzen({ packSchluessel: pk, aktion: 'gefragt' }, laden), e => e.status === 400);
+  assert.throws(() => api.kundenMusterPackenSetzen({ packSchluessel: 'gid://shopify/Order/1', aktion: 'gefragt', gefragt: true }, laden), e => e.status === 409);
+  api.kundenMusterPackenSetzen({ packSchluessel: pk, aktion: 'gefragt', gefragt: true }, laden);
+  assert.deepEqual(api.kundenMusterPacken().kunden[0].gefragt, { zeit: '2026-10-21T12:00:00.000Z', von: 'Laden' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'muster-packen.json'), 'utf8')).gefragt[pk], { zeit: '2026-10-21T12:00:00.000Z', von: 'Laden' });
+  api.kundenMusterPackenSetzen({ packSchluessel: pk, aktion: 'gefragt', gefragt: false }, laden);
+  assert.equal(api.kundenMusterPacken().kunden[0].gefragt, null);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'muster-packen.json'), 'utf8')).gefragt[pk], undefined);
+  // Andere Vermerke der Datei bleiben beim Schreiben erhalten.
+  api.kundenMusterPackenSetzen({ packSchluessel: pk, aktion: 'gedruckt', gedruckt: true }, laden);
+  api.kundenMusterPackenSetzen({ packSchluessel: pk, aktion: 'gefragt', gefragt: true }, laden);
+  const k = api.kundenMusterPacken().kunden[0];
+  assert.ok(k.gedruckt && k.gefragt);
+});

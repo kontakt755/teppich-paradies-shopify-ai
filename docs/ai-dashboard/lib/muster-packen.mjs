@@ -173,7 +173,7 @@ const erkennbar = v => !!v && !v.unklar && !!(v.produktname || v.kollektion) && 
  * @param {object} [p.versandProbleme]  { [packSchluessel]: { problem } } - roter Versandhinweis, Umschlag ist dann rot
  * Jedes Muster und jeder Umschlag traegt `ampel` (lib/ampel.mjs: packMusterAmpel, packUmschlagAmpel).
  */
-export function musterPackliste({ auftraege = [], produkte = new Map(), statusVon: statusAllein = () => null, eintragVon = null, schluesselVon = a => `auftrag:${a.id}`, gepackt = {}, haken = {}, klaeren = {}, gedruckt = {}, lieferantVon = id => `Lieferant ${id}`, lieferzielVon = () => null, automatikGrundVon = () => null, automatikFallVon = null, sperreVon = () => null, ersatzVon = () => [], versandProbleme = {}, jetzt = new Date() } = {}) {
+export function musterPackliste({ auftraege = [], produkte = new Map(), statusVon: statusAllein = () => null, eintragVon = null, schluesselVon = a => `auftrag:${a.id}`, gepackt = {}, haken = {}, klaeren = {}, gedruckt = {}, gefragt = {}, lieferantVon = id => `Lieferant ${id}`, lieferzielVon = () => null, automatikGrundVon = () => null, automatikFallVon = null, sperreVon = () => null, ersatzVon = () => [], versandProbleme = {}, jetzt = new Date() } = {}) {
   const statusVon = eintragVon ? (o, l) => eintragVon(o, l)?.status || null : statusAllein;
   // Versandweg je Muster (lib/musterweg.mjs). "Direkt an den Kunden" (#1680) gilt nur BELEGT - Vermerk beim
   // Bestellen bzw. Korrektur; die Stammroute allein ist nur ein Vorschlag (Muster #1247, 01.12.2026).
@@ -386,6 +386,8 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
       // Umschlag vorbereitet: Aufkleber und Adresse gedruckt. Kommt am selben Tag eine Bestellung dazu,
       // aendert sich der packSchluessel - dann fehlen deren Aufkleber, und der Vermerk gilt nicht mehr.
       gedruckt: !istGepackt && gedruckt[pk] ? { zeit: gedruckt[pk].zeit || null, von: gedruckt[pk].von || null } : null,
+      // Kunde gefragt (15.12.2026), ob er die Muster noch moechte: wer und wann.
+      gefragt: !istGepackt && gefragt[pk] ? { zeit: gefragt[pk].zeit || null, von: gefragt[pk].von || null } : null,
       klaeren: klaerung ? { zeit: klaerung.zeit || null, von: klaerung.von || null, notiz: text(klaerung.notiz) || null,
         fehlt: muster.filter(m => (klaerung.fehlt || []).includes(m.lineItemId)).map(m => m.lineItemId) } : null,
       // Ein Haken bestaetigt das physisch eingelegte Muster, sonst braucht es bestaetigten Bestand.
