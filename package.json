@@ -117,6 +117,7 @@
     "sekretaer": "node operations/scripts/sekretaer.mjs",
     "sekretaer:verlauf": "node operations/scripts/sekretaer-verlauf.mjs",
     "stand:schreiben": "node operations/scripts/stand-datei.mjs",
+    "freigaben:abgleich": "node operations/scripts/freigaben-abgleich.mjs",
     "automationen:uebersicht": "node operations/scripts/automationen-uebersicht.mjs",
     "ki-lernen:vorpruefung": "node operations/scripts/ki-lernen-vorpruefung.mjs",
     "auslauf-sammlungen:vorpruefung": "node operations/scripts/auslauf-sammlungen-vorpruefung.mjs",
