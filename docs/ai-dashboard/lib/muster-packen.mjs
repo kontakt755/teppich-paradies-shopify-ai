@@ -373,7 +373,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
       schluessel, packSchluessel: pk, name: g.name, adresse, bestellungen, seit, wartetTage: tage,
       muster, adressAufkleber, hinweise, altvermerk,
       // Fuer den Textvorschlag "Kunde informieren": nur bei Umschlaegen, die ihn brauchen.
-      ...(gesperrt && g.email ? { email: g.email } : {}),
+      ...((gesperrt || tage >= LAGER_LANGE_TAGE) && g.email ? { email: g.email } : {}),
       restumfangPruefen: g.teilweiseErstattet && !g.direktversand && muster.some(m => m.anzahl > 0),
       direktversand: g.direktversand,
       wegUngeklaert: g.wegUngeklaert === true,
@@ -702,6 +702,14 @@ export function schneideliste(kundenListe = []) {
   const namen = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
   return [...je.values()].sort((a, b) => namen.compare(a.rolle, b.rolle) || namen.compare(a.titel, b.titel) || namen.compare(a.farbe, b.farbe));
 }
+
+/**
+ * Wartezeit des Kunden, ab der die Packstation handelt (Inhaber 15.12.2026): mit Muster im Lager ab 14 Tagen der
+ * Hinweis "jetzt verschicken", ohne Lager ab 21 Tagen. Ab dann gibt es den Knopf "Kunde fragen, ob er die Muster
+ * noch moechte" (Entwurf, gesendet wird von Hand) - die E-Mail-Adresse geht dafuer ab 14 Tagen mit.
+ */
+export const LAGER_LANGE_TAGE = 14;
+export const KUNDE_FRAGEN_TAGE = 21;
 
 /** Beim Lieferanten bestellt und laut Ampel zu lange unterwegs: hier lohnt das Nachfragen. */
 export const nachhakbar = m => m.stand === 'bestellt' && !m.abgehakt && !m.lagerMoeglich && !m.gesperrt && !!m.lieferantId && ['termin', 'ueberfaellig', 'nachhaken'].includes(m.ampel?.grund);

@@ -41,11 +41,12 @@ import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { oeffneEtikettenDruck } from '../../bausteine/etiketten-druck.mjs';
 import { musterwegText } from '../../lib/musterweg.mjs';
-import { STAND_TEXT, fertigEingelegt, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
+import { STAND_TEXT, fertigEingelegt, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, LAGER_LANGE_TAGE, KUNDE_FRAGEN_TAGE, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
 import { parseRoute } from '../../kern/router.mjs';
 import { suchVerweis, suchwert } from '../../lib/suchverweis.mjs';
 import { versandRueckmeldung } from '../../lib/versand.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
+import { musterKurz, nochGewuenschtEntwurf } from '../../lib/muster-nachfassen.mjs';
 import { oeffneGrossbriefVorbereitung } from './muster-grossbrief.mjs';
 import { euro, portoRegel, portoWahl } from '../../lib/muster-grossbrief.mjs';
 import { GESPERRT_GRUND, GESPERRT_KURZ, gesperrteNamen, oeffneKundeInformieren, versandErstattungHtml } from './muster-gesperrt.mjs';
@@ -314,11 +315,36 @@ function fehltHtml(k) {
     + zeile('Vom Hersteller verschickt', offen.filter(unterwegs));
 }
 
+/** Entwurf an den Kunden: nennt, was bei uns liegt und was noch fehlt; Lieferanten kommen nicht vor. */
+function oeffneKundeFragen(k) {
+  const offen = k.muster.filter(m => !m.abgehakt && !m.gesperrt);
+  const da = offen.filter(m => m.stand === 'lager' || m.stand === 'da' || m.lagerMoeglich);
+  const namen = liste => musterKurz(liste.map(m => ({ istMuster: true, titel: m.bestellt.titel, farbe: m.bestellt.farbe })));
+  const entwurf = nochGewuenschtEntwurf({
+    kundenname: k.name, absender: state.session?.benutzer?.name || null, bestellnummern: k.bestellungen.map(b => b.orderName), seit: k.seit,
+    daVorhanden: namen(da), fehlend: namen(offen.filter(m => !da.includes(m))),
+  });
+  textDialog({
+    titel: `Kunde fragen · ${k.name}`, an: k.email || '', betreff: entwurf.betreff, text: entwurf.text, bearbeitbar: true,
+    nachher: '<p class="small muted">Das Muster im Lager bleibt, wo es liegt, bis der Kunde antwortet. Antwortet er nicht, entscheidet das Team, ob die Bestellung geschlossen wird.</p>',
+  });
+}
+
 /** Je Lieferant mit zu lange offenen Mustern ein Knopf: oeffnet den Mail-Entwurf, gesendet wird von Hand. */
 function nachhakKnoepfe(k, lesend) {
   if (lesend || k.bereich === 'gepackt') return '';
   const je = new Map(k.muster.filter(nachhakbar).map(m => [m.lieferantId, m.lieferant || `Lieferant ${m.lieferantId}`]));
   return [...je].map(([id, name]) => `<button type="button" class="btn btn-sm" data-mp-nachhaken="${esc(id)}">${esc(`Bei ${name} nachhaken…`)}</button>`).join('');
+}
+
+/**
+ * "Kunde fragen, ob er die Muster noch moechte": bei sehr alten Bestellungen (21 Tage; mit Muster im Lager schon
+ * ab 14). Oeffnet nur den Entwurf - ohne E-Mail-Adresse bleibt Kopieren.
+ */
+const kundeFragenMoeglich = k => k.bereich !== 'gepackt' && (k.wartetTage >= KUNDE_FRAGEN_TAGE || (k.wartetTage >= LAGER_LANGE_TAGE && imLagerOffen(k).length > 0));
+function kundeFragenKnopf(k, lesend) {
+  if (lesend || !kundeFragenMoeglich(k)) return '';
+  return `<button type="button" class="btn btn-sm" data-mp-kundefragen="${esc(k.packSchluessel)}" title="Öffnet nur einen Textvorschlag – gesendet wird hier nichts">Kunde fragen, ob er die Muster noch möchte…</button>`;
 }
 
 /** Plaketten-Gruende, deren Wort schon eine Tageszahl traegt ("Überfällig · 17 Tage beim Lieferanten", "Hängt · 3 Werktage"). */
@@ -423,7 +449,6 @@ function gruppenKopf(k, i, liste, gruppen) {
  * Bestellungen wollen die Kunden oft nicht mehr): die Zeile sagt, was zu tun ist - verschicken, was da ist,
  * und fuer den Rest dem Kunden Bescheid geben (Ablauf 30.11.: gepackte Muster buchen, fehlendes schliessen + Mail).
  */
-export const LAGER_LANGE_TAGE = 14;
 function lagerLangeHinweis(k) {
   if (!imLagerOffen(k).length || !(k.wartetTage >= LAGER_LANGE_TAGE)) return '';
   const fehlt = k.muster.length > imLagerOffen(k).length;
@@ -731,7 +756,7 @@ function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptkno
       </div>
     </summary>
     ${frage === 'verschickt' && !lesend ? versandFrageHtml(k, frage) : ''}
-    ${blattKnopf(k) || nachhakKnoepfe(k, lesend) ? `<div class="mp-aktionen mp-blatt-zeile">${blattKnopf(k)}${nachhakKnoepfe(k, lesend)}</div>` : ''}
+    ${blattKnopf(k) || nachhakKnoepfe(k, lesend) || kundeFragenKnopf(k, lesend) ? `<div class="mp-aktionen mp-blatt-zeile">${blattKnopf(k)}${kundeFragenKnopf(k, lesend)}${nachhakKnoepfe(k, lesend)}</div>` : ''}
     ${bestelldatenHtml(k)}
     ${gesperrte.length ? `<p class="notice crit">${esc(gesperrte.length === 1 ? 'Dieses Muster kommt nicht' : `Diese ${gesperrte.length} Muster kommen nicht`)} – ${esc(gesperrteNamen(gesperrte).join('; '))}. Der Kunde erfährt das nicht von selbst, bitte informieren.${andereBleiben ? ` Die übrigen Muster können danach ohne ${gesperrte.length === 1 ? 'dieses' : 'diese'} raus.` : gesperrte.some(m => ohneMusterMoeglich(k, m)) ? ` Danach „Ohne dieses Muster weiter packen“ wählen; ${k.bestellungen.some(b => b.mitWare) ? 'die Ware der Bestellung bleibt' : 'die anderen Muster der Bestellung bleiben'} davon unberührt.` : ''}</p>` : ''}
     ${versandErstattungHtml(k)}
@@ -1563,6 +1588,13 @@ export function musterPackenKlick(e) {
     e.preventDefault();
     const k = liste.find(x => x.packSchluessel === informieren.dataset.mpInformieren);
     if (k) oeffneKundeInformieren(k, { lesend: istNurLesend(), danach: packlisteErneutLaden });
+    return true;
+  }
+  const kundeFragen = e.target.closest('[data-mp-kundefragen]');
+  if (kundeFragen) {
+    e.preventDefault();
+    const k = liste.find(x => x.packSchluessel === kundeFragen.dataset.mpKundefragen);
+    if (k) oeffneKundeFragen(k);
     return true;
   }
   const nachhaken = e.target.closest('[data-mp-nachhaken]');

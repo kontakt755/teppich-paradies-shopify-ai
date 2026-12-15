@@ -375,6 +375,38 @@ Teppich Paradies`,
 });
 
 /**
+ * Entwurf "Brauchen Sie die Muster noch?" (Inhaber 15.12.2026): Bestellung liegt seit Wochen offen, der Kunde
+ * hat sich laengst woanders umgesehen oder wartet noch. Die Mail fragt, bevor wir verschicken. Nennt nur, was
+ * der Kunde bestellt hat (Shopname und Farbe), nie Lieferanten. Gesendet wird nur von Hand.
+ * @param {object} p
+ * @param {string|null} p.kundenname
+ * @param {string|null} [p.absender]
+ * @param {string[]} [p.bestellnummern]
+ * @param {string|null} [p.seit]  ISO-Datum der ersten Bestellung
+ * @param {string[]} [p.daVorhanden]  Muster, die schon bei uns liegen (je Eintrag "Produkt: Farbe")
+ * @param {string[]} [p.fehlend]  Muster, die noch nicht da sind
+ * @returns {{ betreff: string, text: string }}
+ */
+export function nochGewuenschtEntwurf({ kundenname = null, absender = null, bestellnummern = [], seit = null, daVorhanden = [], fehlend = [] } = {}) {
+  const rein = liste => (liste || []).map(f => String(f ?? '').replace(/[{}]/g, '').trim()).filter(Boolean);
+  const da = rein(daVorhanden), fehlt = rein(fehlend);
+  const nummern = rein(bestellnummern).join(', ');
+  const datum = seit && !Number.isNaN(Date.parse(seit)) ? new Date(seit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : '';
+  const anrede = gesetzt(kundenname) ? ` ${nameSchreibweise(kundenname)}` : '';
+  const liste = l => l.map(f => `– ${f}`).join('\n');
+  const absaetze = [
+    `Guten Tag${anrede},`,
+    `vielen Dank für Ihre Musterbestellung${nummern ? ` ${nummern}` : ''}${datum ? ` vom ${datum}` : ''}. Leider hat es länger gedauert, als wir es uns wünschen – dafür bitten wir um Entschuldigung.`,
+    da.length ? `Diese Muster haben wir bei uns da:\n${liste(da)}` : '',
+    fehlt.length ? `Diese Muster haben wir ${da.length ? '' : 'leider '}noch nicht erhalten:\n${liste(fehlt)}` : '',
+    `Brauchen Sie die Muster noch? Eine kurze Antwort auf diese E-Mail genügt.${da.length ? ' Dann schicken wir Ihnen die vorrätigen Muster sofort zu.' : ''}${fehlt.length ? ` Für ${da.length ? 'die übrigen' : 'diese'} Muster sagen wir Ihnen Bescheid, sobald wir wissen, wann sie ankommen – oder Sie wählen andere Farben direkt im Shop: ${FESTE_LINKS['Link Muster']}` : ''}`,
+    'Bei Fragen helfen wir Ihnen gern weiter, auch telefonisch.',
+    `Freundliche Grüße\n${gesetzt(absender) ? `${String(absender).trim()}\n` : ''}Teppich Paradies`,
+  ].filter(Boolean);
+  return { betreff: 'Ihre Musterbestellung bei Teppich Paradies', text: mitFirmenangaben(absaetze.join('\n\n')) };
+}
+
+/**
  * Ersatzfarben fuer die Mail "Muster nicht verfuegbar" (Auftrag 09.11.2026): was im Musterlager liegt, von
  * demselben Produkt wie das Muster, das nicht kommt. Alle `lagerErsatz` der gesperrten Muster zusammen, je Farbe
  * der groesste Posten, grosse zuerst, hoechstens `max`; eine Farbe, die selbst nicht kommt, nie. Stammen die Farben

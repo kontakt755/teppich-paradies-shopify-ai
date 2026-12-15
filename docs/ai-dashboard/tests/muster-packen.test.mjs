@@ -944,3 +944,14 @@ test('Restposten mit Lagerbestand ist kein erwartetes Paket; in der Handsuche st
   const r = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon, auftraege: [auftrag(10, '2026-10-19T09:00:00Z', 'Yara Test', [pos(101, '101')]), auftrag(11, '2026-10-20T09:00:00Z', 'Zoe Test', [pos(111, '101')])] });
   assert.deepEqual(handTreffer(r.kunden, 'sand').karten.map(x => !!x.muster.direkt), [false, true]);
 });
+
+test('Kunde fragen (15.12.2026): die Mailadresse geht erst ab 14 Wartetagen mit', () => {
+  const r = musterPackliste({ produkte, schluesselVon, jetzt, auftraege: [
+    auftrag(1, '2026-10-05T09:00:00Z', 'Alt Test', [pos(11, '101')], { details: { kunde: { name: 'Alt Test', email: 'alt@example.invalid' }, lieferadresse: adresse('Alt Test') } }),
+    auftrag(2, '2026-10-15T09:00:00Z', 'Jung Test', [pos(21, '101')], { details: { kunde: { name: 'Jung Test', email: 'jung@example.invalid' }, lieferadresse: adresse('Jung Test') } }),
+  ] });
+  const je = Object.fromEntries(r.kunden.map(k => [k.name, k]));
+  assert.equal(je['Alt Test'].wartetTage, 16);
+  assert.equal(je['Alt Test'].email, 'alt@example.invalid');
+  assert.equal(je['Jung Test'].email, undefined);
+});
