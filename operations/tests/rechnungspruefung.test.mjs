@@ -294,9 +294,15 @@ test('vergleichen: eine billigere Gegenlesart deckt keinen Preisfehler zu (5 x 1
   const e = vergleichen(re, ab);
   assert.equal(e.ergebnis, 'abweichung');
   assert.deepEqual(e.abweichungen.map(x => [x.art, x.ab, x.rechnung]), [['preis', 10, 12]]);
-  // Trifft die Gegenlesart die AB genau (Preis 10, Menge 12 von 20), ist die Vertauschung der Beleg: passt.
-  const gleich = [{ menge: 10, preis: 12, betrag: 120, alternativ: { menge: 12, preis: 10 }, art: null, text: 'Ware', kennungen: kennung }];
-  assert.equal(vergleichen(gleich, ab).ergebnis, 'passt');
+  // Trifft die Gegenlesart nur den Preis (10 St. laut Rechnung, AB 20 x 10 EUR), ist das kein Beleg: 120 gegen 200 EUR,
+  // die Menge der Gegenlesart (12) ist nicht die der AB. Die Abweichung bleibt (Review PR #3108, Befund 1).
+  const nurPreis = [{ menge: 10, preis: 12, betrag: 120, alternativ: { menge: 12, preis: 10 }, art: null, text: 'Ware', kennungen: kennung }];
+  const e2 = vergleichen(nurPreis, ab);
+  assert.equal(e2.ergebnis, 'abweichung');
+  assert.deepEqual(e2.abweichungen.map(x => [x.art, x.ab, x.rechnung]), [['preis', 10, 12]]);
+  // Trifft die Gegenlesart die AB ganz (Preis 10 UND Menge 12 von 12), ist der Betrag gleich: die Vertauschung ist der Beleg, passt.
+  const abGleich = [{ menge: 12, preis: 10, betrag: 120, art: null, text: 'Ware', kennungen: kennung }];
+  assert.equal(vergleichen(nurPreis, abGleich).ergebnis, 'passt');
 });
 
 test('vergleichen: Preis je Stueck in der AB - die vertauschte Lesart darf die Stueckzahl treffen', () => {

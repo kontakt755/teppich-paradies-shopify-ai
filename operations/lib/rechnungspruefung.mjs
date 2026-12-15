@@ -375,15 +375,18 @@ const summeDifferenz = liste => liste.reduce((s, a) => s + (Number(a.differenz) 
 
 /**
  * Welche Lesart einer Rechnungsposition zaehlt? Die gedruckte Reihenfolge (erste Lesart) gilt, solange sie zur AB
- * passt. Die vertauschte Lesart ersetzt sie nur, wenn sie die AB genau trifft (Preis auf den Cent, Menge nicht
- * hoeher): dann ist die Vertauschung der Beleg, dass nichts abweicht (der Betrag ist in beiden gleich). Sonst bleibt es
- * bei der Abweichung - gezeigt wird die Lesart mit der kleineren, damit der Preis in der Meldung stimmt.
- * Eine billigere Gegenlesart ("5 x 12 EUR" gegen "12 x 5 EUR" bei 10 EUR laut AB) deckt nie einen Fehler zu.
+ * passt. Die vertauschte Lesart ersetzt sie nur, wenn sie die AB-Position ganz trifft: Preis auf den Cent UND Menge
+ * (Zuschnitt-Rundung 0,5 %). Dann ist der Betrag der AB gleich dem der Rechnung, die Vertauschung kann also kein Geld
+ * verstecken. Trifft die Gegenlesart nur den Preis (die gedruckte Menge ist zufaellig der AB-Preis: AB 20 x 10 EUR,
+ * Rechnung "10 x 12 EUR" = 120 EUR gegen 200 EUR), ist das kein Beleg, und die Abweichung bleibt (Review PR #3108).
+ * Sonst bleibt es bei der Abweichung - gezeigt wird die Lesart mit der kleineren, damit der Preis in der Meldung stimmt.
  */
 function waehleLesart(lesarten, r, a, abText) {
   const abw = lesarten.map(x => abweichungenPosition(x, a, abText));
   if (lesarten.length === 1 || lesarten[0] !== r || !abw[0].length) return abw[0];
-  if (!abw[1].length && nah(einzelpreis(lesarten[1]), einzelpreis(a), 0.005)) return [];
+  const trifftAb = !abw[1].length && nah(einzelpreis(lesarten[1]), einzelpreis(a), 0.005)
+    && nah(lesarten[1].menge, a.menge, 0.01 + a.menge * 0.005);
+  if (trifftAb) return [];
   const mit = abw.filter(x => x.length);
   return mit.reduce((best, x) => (summeDifferenz(x) < summeDifferenz(best) ? x : best));
 }
