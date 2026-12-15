@@ -2364,6 +2364,20 @@
       },
       {
         "type": "text",
+        "id": "tp_lieferpause_von",
+        "label": "Betriebspause der Lieferanten: erster Tag",
+        "default": "2026-12-24",
+        "info": "Format JJJJ-MM-TT (Inhaber 15.12.2026: letzter Liefertag 23.12.). Die Tage im Fenster zählen nicht als Werktage der Lieferzeit, Sonderposten aus eigenem Bestand sind ausgenommen. Leer = keine Pause."
+      },
+      {
+        "type": "text",
+        "id": "tp_lieferpause_bis",
+        "label": "Betriebspause der Lieferanten: letzter Tag",
+        "default": "2027-01-03",
+        "info": "Format JJJJ-MM-TT, dieser Tag zählt noch zur Pause (ab 04.01.2027 wird wieder geliefert). Nach diesem Tag verschwindet der Hinweis von selbst."
+      },
+      {
+        "type": "text",
         "id": "tp_versand_bearbeitungszeit",
         "label": "Bearbeitungszeit bis zum Versand (nur für Google)",
         "default": "3–7 Werktage",
