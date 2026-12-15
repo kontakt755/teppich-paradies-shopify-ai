@@ -14,14 +14,6 @@
   >
   {% assign preloaded_font_urls = preloaded_font_urls | append: body_font_url | append: '|' %}
 {%- endunless -%}
-{%- comment -%}
-  Produktseite (Issue 2986): nur die Fliesstext-Schrift vorladen. Die drei Preloads (je rund 40 KB)
-  liefen im gedrosselten Netz parallel zum LCP-Bild (Labor, Handy: LCP 3,8 s statt 3,0 s ohne
-  die uebrigen Schriften, CLS bleibt bei 0). Ueberschrift-, Zwischenueberschrift- und
-  Akzentschrift laden weiter, sobald Text sie braucht (font-display: swap). Andere Seiten
-  unveraendert.
-{%- endcomment -%}
-{%- unless request.page_type == 'product' -%}
 {%- unless settings.type_subheading_font.system? -%}
   {% assign subheading_font_url = settings.type_subheading_font | font_url %}
   {%- unless preloaded_font_urls contains subheading_font_url -%}
@@ -63,6 +55,5 @@
     >
     {% assign preloaded_font_urls = preloaded_font_urls | append: accent_font_url | append: '|' %}
   {%- endunless -%}
-{%- endunless -%}
 {%- endunless -%}
 {% # theme-check-enable %}
