@@ -36,7 +36,7 @@ import {
   LAEUFE, privatDir, dienstDir, routinenDir, arbeitsOrdner, auftragPfad, imFenster, berlinZeit,
   auftragOhneKopf, promptKopf, claudeArgumente, bewerteLauf, vorpruefung, liesStatus, schreibStatus,
   nimmSperre, sperrPfad, sperrAlterMs, neuerSammler, sammle, abschliessen, pruefeWerkzeuge,
-  mcpSperren, harmloseAblehnung, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
+  mcpSperren, harmloseAblehnung, artifactAbfrageImScratchpad, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
 } from '../lib/routinen.mjs';
 import { entwurfNurTextAbgelehnt, frageBashHarmlos, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
@@ -736,6 +736,8 @@ async function fehlermeldungenLauf(a, o, deps) {
   }
   let r;
   try { r = await teilAusfuehren('fehlermeldungen', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: jetzt.toISOString() }; }
+  // Eine Abfrage im Scratchpad lehnt die Wache ab; hat Claude danach im Arbeitsordner abgefragt und den Stand eingetragen, ist das keine Stoerung.
+  if (r.art === 'abgelehnt') r = harmloseAblehnung(r, (r.aufrufe || []).some(x => /^Bash: .*fehler -- werkbank-stand /.test(x)), artifactAbfrageImScratchpad);
   const { mitteilen } = schreibStatus(privat, teil.id, {
     ok: r.ok, art: r.art, meldung: r.meldung, vorpruefung: ent.grund, hinweis: wartenHinweis,
     letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok, tokens: r.tokens ?? null,

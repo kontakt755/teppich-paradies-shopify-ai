@@ -6,7 +6,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { imapText, alleNachrichtenOrdner, suchErgebnis, nachrichtenIds, suchenNurLesend, absenderAus, absenderNurLesend, adressenAusKopf, ImapFehler } from '../lib/imap-lesen.mjs';
 import { suchenLieferbelege, SUCHEN_SERVICE, SUCHE_ENTWUERFE, entscheide, entscheideEntwuerfe, entwuerfeAbfragen, nachErfolg, merkmal, postfachAbfragen, GESEHEN_MAX } from '../lib/postfach-vorpruefung.mjs';
-import { mcpSperren, harmloseAblehnung, imScratchpad, claudeArgumente, liesStatus, auftragPfad } from '../lib/routinen.mjs';
+import { mcpSperren, harmloseAblehnung, artifactAbfrageImScratchpad, bewerteLauf, imScratchpad, claudeArgumente, liesStatus, auftragPfad } from '../lib/routinen.mjs';
 import { main, ergebnisBelegt } from '../scripts/claude-lauf.mjs';
 
 // Montag 26.10.2026, 10:00 Uhr in Berlin - im Zeitfenster.
@@ -413,4 +413,21 @@ test('absenderNurLesend: Postfach nicht schreibgeschuetzt geoeffnet -> Abbruch v
   const s = falscherServer({ examineText: 'fertig', suchErgebnisse: [[10]] });
   await assert.rejects(absenderNurLesend({ benutzer: 'a', passwort: 'test-passwort' }, 'x', { verbinden: s.verbinden }), ImapFehler);
   assert.ok(!s.befehle.some(b => b.startsWith('UID ')));
+});
+
+test('Fehlermeldungen: abgelehnte Werkbank-Abfrage im Scratchpad ist harmlos, jede andere Ablehnung bleibt ein Fehler', () => {
+  const lauf = denials => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'übernommen: nichts Neues · Stand geändert: F-005', num_turns: 7, permission_denials: denials });
+  const abf = (aktion, out_dir) => ({ tool_name: 'ArtifactData', tool_input: { action: aktion, collection: 'items', out_dir } });
+  const bewertet = denials => bewerteLauf({ stdout: lauf(denials), exitCode: 0 });
+  const b = bewertet([abf('query', `${SP}/werkbank-20261215121524`)]);
+  assert.equal(b.art, 'abgelehnt');
+  assert.deepEqual(b.abgelehnt[0], { werkzeug: 'ArtifactData', pfad: null, aktion: 'query', ordner: `${SP}/werkbank-20261215121524` });
+  const harmlos = x => harmloseAblehnung(x, true, artifactAbfrageImScratchpad);
+  assert.equal(harmlos(b).ok, true);
+  assert.equal(harmloseAblehnung(b, false, artifactAbfrageImScratchpad).ok, false, 'ohne belegten Stand bleibt es ein Fehler');
+  assert.equal(harmlos(bewertet([abf('query', '/Users/x/Library/werkbank')])).ok, false, 'anderer Ordner');
+  assert.equal(harmlos(bewertet([abf('query', null)])).ok, false, 'ohne out_dir');
+  assert.equal(harmlos(bewertet([abf('batch', `${SP}/w`)])).ok, false, 'Schreiben bleibt ein Fehler');
+  assert.equal(harmlos(bewertet([abf('set', `${SP}/w`)])).ok, false);
+  assert.equal(harmlos(bewertet([abf('query', `${SP}/w`), { tool_name: 'Bash', tool_input: { command: 'ls' } }])).ok, false, 'zusätzliches Bash bleibt ein Fehler');
 });
