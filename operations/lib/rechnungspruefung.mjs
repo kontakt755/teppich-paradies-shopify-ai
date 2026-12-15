@@ -27,6 +27,12 @@ import { leseLayout } from './rechnung-layouts.mjs';
 /** Rundung: so viel darf eine Position je Rechnung abweichen, ohne dass es eine Abweichung ist. */
 export const TOLERANZ_EUR = 0.05;
 export const ERGEBNISSE = Object.freeze(['passt', 'abweichung', 'nicht_pruefbar']);
+/**
+ * Stand der Leseregeln. Bei jeder Aenderung, die eine gespeicherte Abweichung zum Fehlalarm machen kann (Spaltenfolge,
+ * Zuschlaege, Layouts), um eins erhoehen: Abweichungen mit aelterem Stand werden beim naechsten Lauf einmal neu geprueft
+ * (rechnungen-pruefen.mjs). Sonst bliebe ein behobener Fehlalarm im Control Center stehen (w-414, 15.12.2026).
+ */
+export const PRUEFSTAND = 2;
 
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
 
