@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { aufkleberFuer } from '../lib/muster-packen.mjs';
+import { aufkleberFuer, imLagerOffen, kundeFragenMoeglich, kundeFragenFaellig } from '../lib/muster-packen.mjs';
 import { plural } from '../kern/helfer.mjs';
 import { warenArbeitsstand } from '../lib/shop-bestellarbeit.mjs';
 import { lieferantName as lieferantAnzeige } from '../lib/einkauf-lieferanten.mjs';
@@ -15,7 +15,7 @@ function ladeAnsicht(datei, kontext, ausgabe) {
   const quelltext = fs.readFileSync(new URL(`../ansichten/kunden/${datei}`, import.meta.url), 'utf8')
     .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
     .replace(/^export\s/gm, '');
-  return vm.runInNewContext(`${quelltext}\n${ausgabe}`, { URLSearchParams, ...kontext });
+  return vm.runInNewContext(`${quelltext}\n${ausgabe}`, { URLSearchParams, imLagerOffen, kundeFragenMoeglich, kundeFragenFaellig, ...kontext });
 }
 
 // Seit 04.12.2026 ist "Dringendes zuerst" die Voreinstellung - "Neueste zuerst" steht deshalb in der Adresse.

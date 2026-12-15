@@ -3,6 +3,7 @@ import { esc, plural } from '../../kern/helfer.mjs';
 import { ampelPlakette } from '../../bausteine/ampel.mjs';
 
 const MUSTER = '#/einkauf?tab=lieferant&art=muster&af=offen';
+const FRAGEN = '#/kunden?tab=muster&mpbereich=offen&mpumschlag=fragen';
 const WARE = '#/einkauf?tab=lieferant&art=ware&af=offen';
 
 /**
@@ -46,6 +47,7 @@ export function bestellarbeitBlock({ arbeit, offeneBestellungen = null, bestellQ
         </article>`}
         <article><h3>Packstation &amp; Wareneingang</h3><p${packFehler ? ' class="notice warn" role="status"' : ''}>${p ? `${plural(p.packen, 'Umschlag', 'Umschläge')} packbereit${p.klaeren ? ` · ${p.klaeren} zu klären` : ''}` : packFehler ? 'Der Packstand kann gerade nicht geladen werden. Bitte die Packstation erneut öffnen.' : 'Packstand wird geladen …'}</p>
           ${p?.schneiden ? `<p><a href="#/kunden?tab=muster&mpbereich=schneiden">${plural(p.schneiden, 'Umschlag', 'Umschläge')}: Muster von der Rolle schneiden →</a></p>` : ''}
+          ${p?.fragen ? `<p><a href="${FRAGEN}">${plural(p.fragen, 'Kunde wartet', 'Kunden warten')} schon lange – fragen, ob sie die Muster noch möchten →</a></p>` : ''}
           ${p?.warten ? `<p><a href="#/kunden?tab=muster&mpbereich=warten">${plural(p.warten, 'Umschlag wartet', 'Umschläge warten')} auf Ware →</a></p>` : ''}
           <div class="btn-row"><a class="btn btn-sm" href="${packHref}">${packText}</a><a class="btn btn-sm btn-ghost" href="#/einkauf?tab=lieferant&af=bestellt">Ware annehmen</a></div>
           ${p?.gepackt ? `<a class="heute-weiter-link" href="#/kunden?tab=muster&mpbereich=gepackt">${plural(p.gepackt, 'Umschlag', 'Umschläge')} gepackt, nicht verschickt · Versand eintragen →</a>` : ''}
@@ -86,6 +88,7 @@ function shopMusterBlock({ bereit, offen, klaerung, laeden, liste, arbeit, p, pa
     ${bereit && arbeit.eigen.muster.positionen ? `<p class="small muted">${plural(arbeit.eigen.muster.positionen, 'Musterartikel kommt', 'Musterartikel kommen')} aus eigenem Bestand.</p>` : ''}
     ${p ? (zahlen.length ? `<nav class="shop-packschritte" aria-label="Muster-Arbeitsstand">${zahlen.join('')}</nav>` : '')
       : `<p class="${packFehler ? 'notice warn' : 'muted'}" role="status">${packFehler ? 'Packstand nicht verfügbar. Bitte die Packstation erneut öffnen.' : 'Packstand wird geladen …'}</p>`}
+    ${p?.fragen ? `<p class="shop-anrufe"><a href="${FRAGEN}">${plural(p.fragen, 'Kunde wartet', 'Kunden warten')} schon lange auf Muster – fragen, ob sie sie noch möchten →</a></p>` : ''}
     ${anrufe > 0 ? `<p class="shop-anrufe"><a href="#/kunden?tab=anrufe">${plural(anrufe, 'Kunde', 'Kunden')} nach Produkt fragen →</a></p>` : ''}
     <div class="btn-row"><a class="btn btn-sm" href="${packHref}">${packText}</a>
       <a class="btn btn-sm btn-ghost" href="#/kunden?tab=muster&amp;mp=laden">Muster kommt an</a>
