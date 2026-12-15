@@ -1,0 +1,125 @@
+{%- doc -%}
+  Maßangabe im Suchbegriff ("teppich 160x230", "160 x 230", "160*230",
+  "160 × 230 cm"): Shopifys Suche wertet Maße nicht aus und liefert dann rund
+  1.000 Teppiche ohne Größenbezug (Issue 3007, 8 Suchen, 3 Klicks in 90 Tagen).
+  Dieses Snippet erkennt genau ein rechteckiges Maß und gibt eine kleine
+  Zeile mit Wegen zur passenden Ansicht aus; ohne Maß im Begriff nichts.
+
+  Wege (nur Links, keine Weiterleitung und keine Änderung der Treffer):
+    1. Fertige Teppiche in genau dieser Größe, wenn die Kategorie
+       "Teppiche in Standardgrößen" sie führt (Größenfilter, Wert und Name aus
+       collection.filters, nie von Hand getippt: die Werte tragen teils
+       geschützte Leerzeichen, ein getippter Wert träfe dann nichts).
+    2. Sonst die nächste Standardgröße (je Seite höchstens 20 cm daneben).
+    3. Immer: Teppich nach Maß, dort ist jedes Maß möglich.
+  Läuft die Filterliste nicht (Kategorie leer, Filter entfernt), bleibt der
+  Weg 3 und ein Link auf die Kategorie ohne Filter.
+
+  Nur Seite 1 der Ergebnisseite. Gedreht ("230x160") zählt wie "160x230",
+  weil die Größen im Shop als "klein × groß" stehen. Runde und Fellformen
+  bleiben außen vor.
+
+  Aufrufer: sections/search-results.liquid
+
+  @param {string} begriff - Suchbegriff (search.terms)
+{%- enddoc -%}
+{%- liquid
+  assign tp_sm_ziel = 'teppiche-standardgroessen'
+  assign tp_sm_nbsp = ' '
+
+  # Suchbegriff: Mal-Zeichen vereinheitlichen, Leerzeichen um das x entfernen.
+  assign tp_sm_t = begriff | downcase | replace: tp_sm_nbsp, ' ' | replace: '×', 'x' | replace: '*', 'x' | replace: ' mal ', 'x' | replace: ',', ' ' | remove: 'cm'
+  assign tp_sm_t = tp_sm_t | replace: ' x ', 'x' | replace: ' x', 'x' | replace: 'x ', 'x'
+  assign tp_sm_woerter = tp_sm_t | split: ' '
+  assign tp_sm_a = 0
+  assign tp_sm_b = 0
+  assign tp_sm_treffer = 0
+  for tp_sm_w in tp_sm_woerter
+    assign tp_sm_teile = tp_sm_w | split: 'x'
+    if tp_sm_teile.size != 2
+      continue
+    endif
+    assign tp_sm_p1 = tp_sm_teile[0] | plus: 0
+    assign tp_sm_p2 = tp_sm_teile[1] | plus: 0
+    assign tp_sm_s1 = tp_sm_p1 | append: ''
+    assign tp_sm_s2 = tp_sm_p2 | append: ''
+    if tp_sm_s1 != tp_sm_teile[0] or tp_sm_s2 != tp_sm_teile[1]
+      continue
+    endif
+    if tp_sm_p1 < 30 or tp_sm_p2 < 30 or tp_sm_p1 > 600 or tp_sm_p2 > 600
+      continue
+    endif
+    assign tp_sm_treffer = tp_sm_treffer | plus: 1
+    if tp_sm_p1 <= tp_sm_p2
+      assign tp_sm_a = tp_sm_p1
+      assign tp_sm_b = tp_sm_p2
+    else
+      assign tp_sm_a = tp_sm_p2
+      assign tp_sm_b = tp_sm_p1
+    endif
+  endfor
+
+  # Mehrere Maße im Begriff ("160x230 oder 200x300"): nichts raten.
+  if tp_sm_treffer == 1
+    assign tp_sm_kat = collections[tp_sm_ziel]
+    assign tp_sm_exakt_url = ''
+    assign tp_sm_naechst_url = ''
+    assign tp_sm_naechst_label = ''
+    assign tp_sm_naechst_abstand = 1000
+
+    if tp_sm_kat != blank
+      # Reihenfolge klein x gross. Kein Zugriff auf collection.filters: ausserhalb
+      # der Kategorieseite ist die Liste leer (gemessen 2026-12-15). Die
+      # Option "Groesse" der Produkte traegt je nach Quelle normale oder geschuetzte
+      # Leerzeichen; beide Schreibweisen werden angehaengt (ODER), ein Wert ohne
+      # Produkte schadet nicht. Aenderungen am Groessenfilter: hier mitziehen.
+      assign tp_sm_masse = '60x100,60x110,67x133,70x140,80x120,80x150,80x200,80x250,80x300,100x150,100x200,120x160,120x170,120x180,133x190,140x200,160x220,160x230,170x240,200x280,200x290,200x300,240x340,280x370,300x400' | split: ','
+      assign tp_sm_param = 'filter.v.option.größe' | url_encode
+      for tp_sm_eintrag in tp_sm_masse
+        assign tp_sm_lt = tp_sm_eintrag | split: 'x'
+        assign tp_sm_la = tp_sm_lt[0] | plus: 0
+        assign tp_sm_lb = tp_sm_lt[1] | plus: 0
+        assign tp_sm_da = tp_sm_la | minus: tp_sm_a | abs
+        assign tp_sm_db = tp_sm_lb | minus: tp_sm_b | abs
+        if tp_sm_da > 20 or tp_sm_db > 20
+          continue
+        endif
+        assign tp_sm_wert1 = tp_sm_la | append: ' × ' | append: tp_sm_lb | append: ' cm'
+        assign tp_sm_wert2 = tp_sm_la | append: tp_sm_nbsp | append: '×' | append: tp_sm_nbsp | append: tp_sm_lb | append: ' cm'
+        assign tp_sm_wert1_kodiert = tp_sm_wert1 | url_encode
+        assign tp_sm_wert2_kodiert = tp_sm_wert2 | url_encode
+        assign tp_sm_url = tp_sm_kat.url | append: '?' | append: tp_sm_param | append: '=' | append: tp_sm_wert1_kodiert | append: '&' | append: tp_sm_param | append: '=' | append: tp_sm_wert2_kodiert
+        if tp_sm_da == 0 and tp_sm_db == 0
+          assign tp_sm_exakt_url = tp_sm_url
+        else
+          assign tp_sm_abstand = tp_sm_da | plus: tp_sm_db
+          if tp_sm_abstand < tp_sm_naechst_abstand
+            assign tp_sm_naechst_abstand = tp_sm_abstand
+            assign tp_sm_naechst_url = tp_sm_url
+            assign tp_sm_naechst_label = tp_sm_la | append: ' × ' | append: tp_sm_lb | append: ' cm'
+          endif
+        endif
+      endfor
+    endif
+
+    assign tp_sm_nach_mass = collections['teppich-nach-mass']
+    assign tp_sm_mass_text = tp_sm_a | append: ' × ' | append: tp_sm_b | append: ' cm'
+  endif
+-%}
+{%- if tp_sm_treffer == 1 and tp_sm_kat != blank -%}
+  <section class="tp-sr-zeile tp-sr-masse" aria-labelledby="tp-sr-masse-titel">
+    <h2 class="tp-sr-zeile__titel" id="tp-sr-masse-titel">Größe {{ tp_sm_mass_text }}</h2>
+    <ul class="tp-sr-zeile__liste">
+      {%- if tp_sm_exakt_url != '' -%}
+        <li><a href="{{ tp_sm_exakt_url | escape }}">Fertige Teppiche in {{ tp_sm_mass_text }}</a></li>
+      {%- elsif tp_sm_naechst_url != '' -%}
+        <li><a href="{{ tp_sm_naechst_url | escape }}">Fertige Teppiche in {{ tp_sm_naechst_label }} (nächste Standardgröße)</a></li>
+      {%- else -%}
+        <li><a href="{{ tp_sm_kat.url | escape }}">{{ tp_sm_kat.title | escape }}</a></li>
+      {%- endif -%}
+      {%- if tp_sm_nach_mass != blank -%}
+        <li><a href="{{ tp_sm_nach_mass.url | escape }}">Teppich nach Maß, jedes Maß möglich</a></li>
+      {%- endif -%}
+    </ul>
+  </section>
+{%- endif -%}
