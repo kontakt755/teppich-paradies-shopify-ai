@@ -163,6 +163,19 @@ test('Warenkorb-Rueckweg fuer Rund, Oval und Bandfarbe', async () => {
   assert.equal(parsed.searchParams.get('form'), 'oval'); assert.equal(parsed.searchParams.get('band'), '17 Sand & Natur');
 });
 
+test('Warenkorb-Rueckweg der Festpreis-Zeile traegt Form und Mass (Rechteck, Rund, Oval), nie fest "rechteck"', async () => {
+  const fest = (form, masse) => ({
+    url: '/products/fp-test?variant=9', variant: { id: 9 },
+    properties: { _Quellprodukt: 'test', _Quellvariante: '2', _Form: form, '_Maße': masse },
+    product: { url: '/products/fp-test', tags: ['tp-festpreis'], metafields: { service: { einfassung: { value: null } } } },
+  });
+  assert.equal(await link(fest('Rechteck', '200 × 300 cm')), '/products/test?variant=2&breite=200&laenge=300&form=rechteck');
+  assert.equal(await link(fest('Rund', 'Ø 120 cm')), '/products/test?variant=2&breite=120&form=rund');
+  assert.equal(await link(fest('Oval', '80 × 150 cm')), '/products/test?variant=2&breite=80&laenge=150&form=oval');
+  assert.equal(await link(fest('', '80 × 150 cm')), '/products/test?variant=2&breite=80&laenge=150&form=rechteck', 'Zeile aus Stufe 1 ohne _Form');
+  assert.equal(await link(fest('Rund', 'Ø x cm')), '/products/test?variant=2', 'unlesbares Mass: nur Produkt und Farbe');
+});
+
 test('Alte unlesbare Masse, Laengenware und andere Produkte behalten ihren bisherigen Rueckweg', async () => {
   for (const raw of ['', '80foo × 150 cm', '80,5 × 150 cm', '80.5 × 150 cm', '80 × 150.5 cm', '-80 × 150 cm', '0 × 150 cm']) {
     assert.equal(await link(item({ Form: 'Rechteck', 'Maße': raw })), '/products/test?variant=2', raw);

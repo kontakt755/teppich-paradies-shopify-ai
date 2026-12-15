@@ -38,8 +38,10 @@ const festpreisZeile = (extra = {}) => normalisiereLineItem({
 });
 
 test('festpreisSku liest Quellvariante und Mass nur aus der Server-Artikelnummer', () => {
-  assert.deepEqual(festpreisSku('FP-777-R-200x300-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', w: 200, l: 300 });
-  for (const s of ['FP-777-R-200x300', 'FP-x-R-200x300-K', 'KT-SAND', 'FP-777-R-0x300-K', null]) assert.equal(festpreisSku(s), null);
+  assert.deepEqual(festpreisSku('FP-777-R-200x300-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rechteck', formName: 'Rechteck', w: 200, l: 300 });
+  assert.deepEqual(festpreisSku('FP-777-RU-120x120-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rund', formName: 'Rund', w: 120, l: 120 });
+  assert.deepEqual(festpreisSku('FP-777-OV-80x150-K'), { quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'oval', formName: 'Oval', w: 80, l: 150 });
+  for (const s of ['FP-777-R-200x300', 'FP-x-R-200x300-K', 'KT-SAND', 'FP-777-R-0x300-K', 'FP-777-RU-120x130-K', 'FP-777-HR-100x200-K', null]) assert.equal(festpreisSku(s), null);
 });
 
 test('istFestpreisZeile verlangt Artikelnummer und Festpreis-Produkt', () => {
@@ -63,7 +65,7 @@ test('alsQuellzeile: Quellvariante, sichtbare Angaben, Mass aus der Artikelnumme
   assert.equal(z.variantTitle, 'Sand Hell');
   assert.equal(z.variant.product.handle, 'testteppich-nach-mass');
   assert.equal(z.id, 'gid://shopify/LineItem/1');
-  assert.deepEqual(z.festpreis, { sku: 'FP-777-R-200x300-K', variantId: 'gid://shopify/ProductVariant/9001', handle: 'fp-testteppich-nach-mass', quellvarianteId: 'gid://shopify/ProductVariant/777', breiteCm: 200, laengeCm: 300, quelleFehlt: false });
+  assert.deepEqual(z.festpreis, { sku: 'FP-777-R-200x300-K', variantId: 'gid://shopify/ProductVariant/9001', handle: 'fp-testteppich-nach-mass', quellvarianteId: 'gid://shopify/ProductVariant/777', form: 'rechteck', breiteCm: 200, laengeCm: 300, quelleFehlt: false });
   assert.equal(istFestpreisZeile(z), false);
 });
 
@@ -113,4 +115,50 @@ test('Zwei gleiche Festpreis-Teppiche: der Einkauf bestellt zwei Stueck (Codex-R
   assert.equal(einkaufsmenge(item, 1, { massanfertigung: true }).menge, 1);
   // Klassische Zeile: Menge ist Flaeche in 0,01 m2, bestellt wird ein Stueck.
   assert.equal(einkaufsmenge({ ...item, produkt: { ...item.produkt, festpreis: false } }, 600, { massanfertigung: true }).menge, 1);
+});
+
+// --- Rund und Oval mit Formzuschlag (Issue 2998) ---
+const FZ_REGEL = JSON.stringify({ rund_oval: { fest_cent: 4900 } });
+const quelleMitZuschlag = () => {
+  const q = quelleRoh();
+  q.product.metafields.nodes.push(mf('service', 'formzuschlag', FZ_REGEL));
+  return q;
+};
+const formZeile = (sku, form, masse) => festpreisZeile({
+  sku,
+  customAttributes: [
+    { key: '_Maße', value: masse }, { key: '_Einfassung', value: 'Gekettelt' }, { key: '_Form', value: form },
+    { key: '_Garn', value: 'Ton in Ton' }, { key: '_Quellprodukt', value: 'testteppich-nach-mass' }, { key: '_Quellvariante', value: '777' },
+  ],
+  variant: { ...festpreisZeile().variant, sku },
+});
+
+test('Rund: Form, Durchmesser und Kante nach der Kontur aus der Artikelnummer; der Zuschlag im Festpreis ist keine Fehlmeldung', async () => {
+  const li0 = formZeile('FP-777-RU-120x120-K', 'Rund', 'Ø 999 cm'); // Angabe vom Kunden veraendert
+  const orders = [{ id: 'gid://shopify/Order/1', lineItems: { nodes: [li0] } }];
+  await ergaenzeFestpreisQuellen({ execute: async () => ({ nodes: [quelleMitZuschlag()] }) }, orders);
+  const li = orders[0].lineItems.nodes[0];
+  const p = propertiesMap(li.customAttributes);
+  assert.deepEqual([p.Form, p['Maße'], p['Kante umlaufend']], ['Rund', 'Ø 120 cm', '3,77 m']);
+  assert.equal(li.festpreis.form, 'rund');
+  const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: [li] });
+  assert.deepEqual(item.eingaben.masse, { breiteCm: 120, laengeCm: 120 });
+  assert.equal(item.masspruefung.status, 'ok');
+  assert.equal(item.formzuschlag, null, 'der Zuschlag steckt im Festpreis, es gibt keine Zuschlagzeile zu pruefen');
+  // Gegenprobe: dieselbe Zeile als klassische Zeile ohne Zuschlagzeile haette die Warnung "Formzuschlag fehlt".
+  const klassisch = { ...li, festpreis: undefined };
+  const alt = resolveLineItem({ lineItem: klassisch, variant: li.variant, alleZeilen: [klassisch] });
+  assert.equal(alt.formzuschlag.status, 'fehlt');
+  assert.deepEqual(ausfuehrungFuer(p).slice(0, 1), ['Fertigmaß: Ø 120 cm (Rund)']);
+});
+
+test('Oval: Maße, Form und Kante (Ellipse) aus der Artikelnummer', async () => {
+  const orders = [{ id: 'gid://shopify/Order/1', lineItems: { nodes: [formZeile('FP-777-OV-200x300-K', 'Oval', '200 × 300 cm')] } }];
+  await ergaenzeFestpreisQuellen({ execute: async () => ({ nodes: [quelleMitZuschlag()] }) }, orders);
+  const li = orders[0].lineItems.nodes[0];
+  const p = propertiesMap(li.customAttributes);
+  assert.deepEqual([p.Form, p['Maße'], p['Kante umlaufend']], ['Oval', '200 × 300 cm', '7,93 m']);
+  const item = resolveLineItem({ lineItem: li, variant: li.variant, alleZeilen: [li] });
+  assert.deepEqual(item.eingaben.masse, { breiteCm: 200, laengeCm: 300 });
+  assert.equal(item.formzuschlag, null);
 });
