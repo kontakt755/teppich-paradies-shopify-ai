@@ -1,0 +1,6 @@
+## 2026-12-15 · Herzschlag-Worker schreibt weniger in Cloudflare KV
+
+- **Geändert:** `behandlePing` im Worker `tp-herzschlag` speichert einen Ping nur noch, wenn sich die Teile (Abholer, Control Center) ändern oder der gespeicherte Ping mindestens 8 Minuten alt ist (`PING_SCHREIB_MS`). Bei 5-Minuten-Takt sind das rund 144 statt 288 Schreibvorgänge am Tag; `STILL_MS` (15 Minuten) bleibt. Grund: Das kostenlose KV-Limit (1.000 Schreibvorgänge/Tag) wurde am 09.12. überschritten (w-664), Entscheidung: sparsamer machen, kein Bezahltarif.
+- **Getestet:** `operations/tests/herzschlag.test.mjs` (kein Schreiben bei gleichen Teilen und jungem Ping, Schreiben bei Teiländerung und ab dem Alter, Uhr springt zurück, kaputter Eintrag, Tagesbilanz mit 288 Pings und Streuung ohne Fehlalarm); `npm run -s pruefen`.
+- **Risiken/Annahmen:** 8 statt 10 Minuten, damit ein Ping mit knapp unter 10 Minuten Abstand nicht übersprungen wird. Fällt genau ein Ping aus, kann der gespeicherte Ping bis zum Cron-Lauf rund 15 Minuten alt sein (vorher 10); der Alarm kommt dann etwas früher als bei zwei verpassten Pings. Ein Deploy des Workers ist nötig (`wrangler deploy`).
+- **Nächste Stufe:** Eine Woche auf Cloudflare-Warnmails achten (bis 22.12.).

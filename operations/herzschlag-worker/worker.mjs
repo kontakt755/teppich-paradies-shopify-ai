@@ -3,8 +3,9 @@
  *
  * Der Mac meldet sich alle 5 Minuten per POST /ping (operations/scripts/herzschlag.mjs). Hoert der
  * Worker 15 Minuten nichts, schickt er dem Inhaber direkt eine Telegram-Nachricht. Der Cron-Lauf
- * (alle 5 Minuten) schreibt nur bei Zustandswechsel in KV (Gratis-Tarif: 1000 Schreibvorgaenge/Tag;
- * die Pings allein sind 288).
+ * (alle 5 Minuten) schreibt nur bei Zustandswechsel in KV (Gratis-Tarif: 1000 Schreibvorgaenge/Tag).
+ * Auch ein Ping wird nur gespeichert, wenn sich die Teile aendern oder der gespeicherte Ping aelter als
+ * PING_SCHREIB_MS ist (Lesen ist im Gratis-Tarif mit 100000/Tag kein Engpass).
  *
  * Secrets (nie im Repository): PING_SECRET, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID. KV-Binding: HERZ.
  * Die Logik steht in reinen, exportierten Funktionen (bewerte, ...) und ist in Node testbar.
@@ -12,6 +13,11 @@
 
 export const STILL_MS = 15 * 60_000;
 export const ERINNERUNG_MS = 6 * 3_600_000;
+// Ein Ping wird nur gespeichert, wenn sich die Teile aendern oder der gespeicherte Ping so alt ist. Der Mac
+// pingt alle 5 Minuten (mit etwas Streuung): 8 statt 10 Minuten, damit ein Ping bei 9,9 Minuten Abstand nicht
+// uebersprungen wird und der gespeicherte Ping im Normalbetrieb nie die 15 Minuten von STILL_MS erreicht.
+// Ergebnis: rund 144 statt 288 Schreibvorgaenge am Tag fuer die Pings.
+export const PING_SCHREIB_MS = 8 * 60_000;
 export const TEIL_NAMEN = Object.freeze({
   abholer: 'Telegram-Abholer steht',
   dashboard: 'Control Center antwortet nicht',
@@ -134,12 +140,27 @@ export async function sendeTelegram(env, text, holen = globalThis.fetch) {
   if (!antwort.ok) throw new Error(`Telegram antwortet mit ${antwort.status}`);
 }
 
+/** Gespeicherter Ping noch jung und mit denselben Teilen? Dann muss nichts geschrieben werden. */
+async function istUnveraendert(env, teile, jetzt) {
+  let gespeichert = null;
+  try {
+    const roh = await env.HERZ.get('ping');
+    gespeichert = roh ? JSON.parse(roh) : null;
+  } catch { return false; } // Lesefehler oder kaputtes JSON: lieber schreiben
+  if (!gespeichert || !Number.isFinite(gespeichert.zeit)) return false;
+  const alter = jetzt - gespeichert.zeit;
+  if (alter < 0 || alter >= PING_SCHREIB_MS) return false;
+  const alt = normalisiereTeile(gespeichert.teile);
+  return Object.keys(TEIL_NAMEN).every(n => alt[n] === teile[n]);
+}
+
 export async function behandlePing(request, env, jetzt = Date.now()) {
   const m = /^Bearer (.+)$/.exec(request.headers.get('authorization') || '');
   if (!env.PING_SECRET || !m || !(await gleichZeitkonstant(m[1], env.PING_SECRET))) return new Response(null, { status: 401 });
   let koerper;
   try { koerper = await request.json(); } catch { return new Response(null, { status: 400 }); }
   const teile = normalisiereTeile(koerper?.teile);
+  if (await istUnveraendert(env, teile, jetzt)) return new Response(null, { status: 204 });
   // Ohne Ablaufzeit: sonst verfiele der letzte Ping nach Tagen und ein langer Ausfall wuerde nicht mehr erinnert (Codex-Review #2817).
   await env.HERZ.put('ping', JSON.stringify({ zeit: jetzt, teile }));
   return new Response(null, { status: 204 });
