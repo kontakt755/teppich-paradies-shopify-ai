@@ -226,6 +226,7 @@ export const LAEUFE = Object.freeze({
     zusatzOrdner: ({ arbeit, privat }) => [arbeit, path.join(privat, 'fehlermeldungen')],
     kopfZeilen: () => [
       'Werkbank-Werkzeuge: per ToolSearch „select:ArtifactData,Artifact“ laden.',
+      'ArtifactData-Abfrage (query/get): out_dir immer im Arbeitsordner oben (z. B. <Arbeitsordner>/werkbank-<JETZT>), nie in dein Scratchpad – dort lehnt die Wache sie ab.',
     ],
   },
   postfach: {
@@ -568,6 +569,16 @@ export function imScratchpad(pfad) {
  * nicht am gekuerzten Text in `ablehnungen`. `auchHarmlos`: was ein Lauf zusaetzlich so sieht
  * (postfach-entwuerfe: abgelehnter Wortlaut, den Claude laut Auftrag korrigiert).
  */
+/**
+ * Fehlermeldungen-Lauf: Der Auftrag nennt fuer die Werkbank-Abfrage Claudes Scratchpad, die Wache
+ * erlaubt nur den Arbeitsordner. Claude wiederholt dann im Arbeitsordner (15.12.: 183k Tokens,
+ * dann 24 h Pause). Harmlos ist NUR eine lesende ArtifactData-Abfrage, deren out_dir im
+ * Scratchpad lag - sie hat nichts geschrieben; jede andere Ablehnung bleibt ein Fehler.
+ */
+export function artifactAbfrageImScratchpad(a) {
+  return a?.werkzeug === 'ArtifactData' && ['get', 'list', 'query'].includes(a.aktion) && imScratchpad(a.ordner);
+}
+
 export function harmloseAblehnung(bewertung, ergebnisBelegt, auchHarmlos = () => false) {
   if (!bewertung || bewertung.art !== 'abgelehnt' || !ergebnisBelegt) return bewertung;
   const liste = bewertung.abgelehnt || [];
@@ -622,7 +633,7 @@ export function bewerteLauf({ exitCode, signal, stdout, stderr = '', ergebnis, a
   const ablehnungen = (j.permission_denials || []).map(ablehnungKurz);
   // Voller Pfad je Ablehnung (ablehnungen kuerzt auf 120 Zeichen): fuer harmloseAblehnung.
   // Beim Entwurf auch die Eingabe, nur fuer diese Pruefung; sie geht nie in Status oder Mitteilung.
-  const abgelehnt = (j.permission_denials || []).map(d => ({ werkzeug: d?.tool_name || '?', pfad: typeof d?.tool_input?.file_path === 'string' ? d.tool_input.file_path : null, ...(d?.tool_name === GMAIL_ENTWURF ? { eingabe: d.tool_input } : {}), ...(d?.tool_name === 'Bash' && typeof d?.tool_input?.command === 'string' ? { befehl: d.tool_input.command } : {}) }));
+  const abgelehnt = (j.permission_denials || []).map(d => ({ werkzeug: d?.tool_name || '?', pfad: typeof d?.tool_input?.file_path === 'string' ? d.tool_input.file_path : null, ...(d?.tool_name === GMAIL_ENTWURF ? { eingabe: d.tool_input } : {}), ...(d?.tool_name === 'Bash' && typeof d?.tool_input?.command === 'string' ? { befehl: d.tool_input.command } : {}), ...(d?.tool_name === 'ArtifactData' ? { aktion: typeof d?.tool_input?.action === 'string' ? d.tool_input.action : null, ordner: typeof d?.tool_input?.out_dir === 'string' ? d.tool_input.out_dir : null } : {}) }));
   const zeile = abschlussZeile(j.result);
   const basis = { tokens: tokensAus(j.usage), runden: j.num_turns ?? null, dauerSek: j.duration_ms ? Math.round(j.duration_ms / 1000) : null, abschluss: zeile, ablehnungen, abgelehnt, wache, aufrufe };
   if (j.is_error || j.subtype !== 'success' || exitCode) {
