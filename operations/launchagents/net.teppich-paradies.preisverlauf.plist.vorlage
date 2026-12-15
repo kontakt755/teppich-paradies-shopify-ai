@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.preisverlauf</string>
+
+  <!-- Preisverlauf (operations/scripts/preisverlauf.mjs, Gesamtplan 15.12.2026): traegt taeglich ohne KI die
+       Preise aller aktiven Varianten in $TP_PRIVAT_DIR/preisverlauf/verlauf.json ein und prueft den Bezugspreis
+       laufender Aktionen gegen den niedrigsten Preis der letzten 30 Tage (§ 11 PAngV). Nur lesend gegen Shopify.
+       Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-preisverlauf -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/preisverlauf.mjs</string>
+    <string>--schreiben</string>
+    <string>--pruefen</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>PATH</key><string>__NODE_DIR__:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+    <key>HOME</key><string>__HOME__</string>
+  </dict>
+  <!-- Taeglich 3:20; eine verpasste Zeit im Ruhezustand holt launchd beim Aufwachen nach. -->
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>20</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-preisverlauf.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-preisverlauf.log</string>
+</dict>
+</plist>

@@ -52,6 +52,9 @@ export const STANDARD_AUFBEWAHRUNG_TAGE = 30;
 /** Relative Pfade unter $TP_PRIVAT_DIR, die die Sicherung umfasst. */
 export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
+  // Preisverlauf (operations/scripts/preisverlauf.mjs): Beleg fuer den 30-Tage-Tiefstpreis - die Vergangenheit
+  // laesst sich nicht neu erheben, jeder verlorene Tag verschiebt den Beleg um einen Tag.
+  'preisverlauf/verlauf.json',
   // Was der Kettel-WhatsApp-Dienst schon gesendet hat - ohne sie gingen Nachrichten fuer kommende Abholtage doppelt raus.
   'whatsapp/gesendet.json',
   // Dolmetscher: offene Auftraege an den Abholer - ohne sie geht seine Antwort an niemanden.

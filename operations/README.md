@@ -1059,6 +1059,24 @@ einen Weg vor und bestellt nach einem ausdrücklichen Ja zu genau diesem Vorschl
   abhakbar, verschwindet bei „bestellt“ oder „selbst“; sichtbar für Inhaber und Mitarbeiter, Link `#/einkauf?abq=<Nr>`.
   Ohne Vorschlagsdatei bleibt die Quelle still (kein Alarm im Quellenstand).
 
+## Preisverlauf für den 30-Tage-Tiefstpreis (täglich, ohne KI, 15.12.2026)
+
+Bei einer Preisermäßigung muss der bisherige Preis der niedrigste der letzten 30 Tage sein (§ 11 PAngV). Das Theme zeigt
+bei einer Aktion den aktuellen Variantenpreis als Streichpreis; ein Beleg dafür fehlte. `npm run -s preisverlauf` liest
+alle aktiven Varianten aus Shopify (nur lesend) und hält Preisänderungen in `$TP_PRIVAT_DIR/preisverlauf/verlauf.json`
+fest (Rechte 600, nur Änderungen, Einträge älter als 90 Tage fallen weg).
+
+- `-- --schreiben` trägt die Preise ein, ohne Schalter ist es ein Trockenlauf. `-- --pruefen` vergleicht bei jeder
+  laufenden oder geplanten Aktion (Metaobjekt `tp_aktion` mit Kollektion) den Variantenpreis mit dem Tiefstpreis der
+  letzten 30 Tage. Exit 1 = Bezugspreis zu hoch, 2 = nicht lesbar.
+- **Belegt erst 30 Tage nach dem ersten Lauf** (erster Lauf 15.12.2026, belegt ab 14.01.2027): davor meldet die Prüfung
+  „noch nicht belegbar“, nie „in Ordnung“. Ein Preis, der höher ist als der bisher bekannte Tiefstpreis, wird schon
+  vorher als „zu hoch“ gemeldet. Neue Varianten sind sofort belegt.
+- Dienst: `bash operations/scripts/dienste-einrichten.sh --preisverlauf` (täglich 3:20, Log
+  `~/Library/Logs/teppich-paradies-preisverlauf.log`). Regeln: `operations/lib/preisverlauf.mjs`.
+- Grenzen: UVP-Streichpreise (ausdrücklich als Herstellerpreis bezeichnet) und Sonderposten haben einen anderen Beleg und
+  laufen nicht hierüber. Der Verlauf ersetzt keine Rechtsprüfung; ob die Darstellung genügt, entscheidet Ahmet.
+
 ## Stand-Datei für alle KIs (stündlich, ohne KI)
 
 Ein Skript erzeugt `STAND.md`, damit Claude (lokal und Cloud), ChatGPT, Codex und Gemini denselben
