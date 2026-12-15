@@ -292,7 +292,9 @@ const abEngine = new Liquid({ templates: {
   'tp-rabatt-sichtbar': ohneDoc('snippets/tp-rabatt-sichtbar.liquid'),
   'tp-aktion-laufend': ohneDoc('snippets/tp-aktion-laufend.liquid'),
   'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid'),
+  'tp-lieferpause': '',
 } });
+abEngine.registerFilter('asset_url', (a) => '/assets/' + a);
 abEngine.registerFilter('divided_by', (a, b) => Math.floor(Number(a) / Number(b)));
 abEngine.registerFilter('money', (c) => (Number(c) / 100).toFixed(2).replace('.', ',') + ' €');
 abEngine.registerFilter('money_without_trailing_zeros', (c) =>

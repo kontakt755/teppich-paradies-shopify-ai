@@ -34,7 +34,9 @@ const engine = new Liquid({ templates: {
   'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid'),
   'tp-restrolle-freigegeben': ohneDoc('snippets/tp-restrolle-freigegeben.liquid'),
   'tp-mass-lieferzeit': ohneDoc('snippets/tp-mass-lieferzeit.liquid'),
+  'tp-lieferpause': ohneDoc('snippets/tp-lieferpause.liquid').replace(/\{% stylesheet %\}[\s\S]*?\{% endstylesheet %\}/, ''),
 } });
+engine.registerFilter('asset_url', (a) => '/assets/' + a);
 engine.registerFilter('divided_by', (a, b) => Math.floor(Number(a) / Number(b)));
 engine.registerFilter('money', (c) => (Number(c) / 100).toFixed(2).replace('.', ',') + ' €');
 engine.registerFilter('money_without_currency', (c) => (Number(c) / 100).toFixed(2).replace('.', ','));
@@ -390,6 +392,14 @@ test('Kopf mit ab-Preis: Lieferzeit aus service.lieferzeit unter dem Preis, nur 
   const mit = await render(p, kettelOk, { price: 27 }, true);
   assert.equal(abCent(mit), abCent(ohne));
   assert.match(mit, /tp-ab-preis__grund[\s\S]*tp-ab-preis__lieferzeit[\s\S]*Lieferzeit ca\. 5–8 Werktage inkl\. Ketteln/);
+  // Eine Lieferangabe statt zwei (#2996): Datum wie im Preiskasten, ohne Zusatz; Auslauf bleibt Text
+  assert.match(mit, /<span data-tp-lieferdatum data-zusatz="0" data-text="ca\. 5–8 Werktage inkl\. Ketteln"[^>]*>Lieferzeit ca\. 5–8 Werktage/);
+  assert.match(mit, /tp-lieferdatum\.js/);
+  p.tags = ['auslauf'];
+  const auslauf = await render(p, kettelOk, { price: 27 }, true);
+  assert.doesNotMatch(auslauf, /data-tp-lieferdatum/, 'Auslauf: kein Datum');
+  assert.match(auslauf, /Lieferzeit ca\. 5–8 Werktage/);
+  p.tags = [];
   assert.doesNotMatch(await render(p, kettelOk, { price: 27 }), /Lieferzeit/, 'Produktseite ausserhalb des Kopfes');
   assert.doesNotMatch(await render(p), /Lieferzeit/, 'Karte');
   p.available = false;
