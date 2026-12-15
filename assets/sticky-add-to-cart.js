@@ -96,8 +96,8 @@ class StickyAddToCartComponent extends Component {
   #ekKaufweg = null;
 
   /**
-   * Beschriftung des Leistenknopfs, bevor ihn der Ruhezustand des Paket-Rechners
-   * auf "Fläche eintragen" umschrieb (Issue 3118). null: nichts umgeschrieben.
+   * Beschriftung des Leistenknopfs, bevor sie fuer Paketware umgeschrieben wurde
+   * ("Fläche eintragen" bzw. "In den Warenkorb", Issue 3118). null: nichts umgeschrieben.
    * @type {string | null}
    */
   #paketKnopfText = null;
@@ -458,13 +458,26 @@ class StickyAddToCartComponent extends Component {
     return /** @type {HTMLInputElement | null} */ (paket.querySelector('input[id^="tp-sqm-input"]'));
   }
 
-  /** Knopftext der Leiste folgt dem Ruhezustand des Paket-Rechners ("Fläche eintragen"). */
+  /**
+   * Knopftext der Leiste bei Paketware: im Ruhezustand des Rechners "Fläche eintragen"
+   * (Issue 3118), sonst das kuerzere "In den Warenkorb", das auch bei 360 px neben
+   * Gesamtpreis und "Muster" einzeilig bleibt. Andere Texte (z. B. nicht lieferbar)
+   * und alle anderen Produktarten behalten die Beschriftung des Themes.
+   */
   #syncPaketKnopfText() {
     const label = this.refs?.addToCartButton?.querySelector('.add-to-cart-text__content > span');
     if (!label) return;
-    if (this.#paketFlaechenFeld(this.#targetAddToCartButton)) {
-      if (this.#paketKnopfText === null) this.#paketKnopfText = label.textContent;
-      if (label.textContent !== 'Fläche eintragen') label.textContent = 'Fläche eintragen';
+    const ziel = this.#targetAddToCartButton;
+    const original = this.#paketKnopfText ?? label.textContent;
+    /** @type {string | null} */
+    let soll = null;
+    if (ziel?.closest('.tp-paket-auswahl')) {
+      if (this.#paketFlaechenFeld(ziel)) soll = 'Fläche eintragen';
+      else if (original === 'In den Warenkorb legen') soll = 'In den Warenkorb';
+    }
+    if (soll !== null) {
+      if (this.#paketKnopfText === null) this.#paketKnopfText = original;
+      if (label.textContent !== soll) label.textContent = soll;
     } else if (this.#paketKnopfText !== null) {
       label.textContent = this.#paketKnopfText;
       this.#paketKnopfText = null;
