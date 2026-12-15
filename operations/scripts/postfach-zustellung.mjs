@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+/**
+ * Zustellungs-Waechter Laden-Postfach (nur lesend, ohne KI):
+ *
+ *   npm run -s postfach:zustellung              # letzte 3 Tage, Text
+ *   npm run -s postfach:zustellung -- --tage 7 --json
+ *
+ * Meldet jede Mail, die Gmail (kontakt@) laut Label der Weiterleitungsfilter an verkauf@ geschickt
+ * hat und die in keinem Ordner von verkauf@ steht. Exit 0 = alles da, 1 = es fehlt etwas,
+ * 2 = Abruf nicht moeglich (Zugang fehlt, Server nicht erreichbar). Zugaenge liegen im Privatordner:
+ * nachfassen/postfach.json (Gmail) und laden-postfach.json (IONOS), siehe laden-mails.mjs.
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { privatDir } from '../lib/routinen.mjs';
+import { lesePostfach } from '../lib/nachfass-versand.mjs';
+import { leseLadenZugang, ladenPostfachPfad } from '../lib/laden-mails.mjs';
+import { vergleiche, erwartetAusGmail, angekommenAusLaden, berichtText, STANDARD_TAGE } from '../lib/zustellung-abgleich.mjs';
+
+export function argumente(argv) {
+  const a = { tage: STANDARD_TAGE, json: false };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--tage') a.tage = Math.max(1, Math.min(30, Number(argv[++i]) || STANDARD_TAGE));
+    else if (argv[i] === '--json') a.json = true;
+  }
+  return a;
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const a = argumente(argv);
+  const privat = privatDir();
+  const gmail = lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
+  const laden = leseLadenZugang(ladenPostfachPfad(privat));
+  if (!gmail.zugang || !laden.zugang) {
+    console.error(`Kein Zugang: ${gmail.zugang ? '' : 'Gmail (nachfassen/postfach.json) '}${laden.zugang ? '' : 'IONOS (laden-postfach.json)'}`.trim());
+    return 2;
+  }
+  let erg;
+  try {
+    const [erwartet, angekommen] = await Promise.all([
+      erwartetAusGmail(gmail.zugang, { tage: a.tage }),
+      angekommenAusLaden(laden.zugang, { tage: a.tage }),
+    ]);
+    erg = vergleiche({ erwartet, angekommen });
+  } catch (e) {
+    console.error(`Abruf nicht moeglich: ${String(e?.message || e).slice(0, 160)}`);
+    return 2;
+  }
+  console.log(a.json ? JSON.stringify(erg, null, 2) : berichtText(erg));
+  return erg.fehlend.length ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().then(c => process.exit(c));

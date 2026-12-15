@@ -149,6 +149,7 @@
     "google-bewertung": "node scripts/google-bewertung.mjs",
     "google-antworten": "node operations/scripts/google-antworten.mjs",
     "aufgaben:pruefen": "node operations/scripts/aufgaben-pruefen.mjs",
+    "postfach:zustellung": "node operations/scripts/postfach-zustellung.mjs",
     "daten:bulk": "node operations/scripts/bulk-zu-eingabe.mjs",
     "kurz": "node scripts/kurz.mjs",
     "handoff": "node scripts/handoff.mjs",
