@@ -1,7 +1,7 @@
 // Betriebskennzahlen als taegliche Zeile (Gesamtplan 15.12.2026, Abschnitt 8): Freigaben offen und
 // ihr Alter, Dienste ok oder stumm. Die Ausgangswerte standen dort als "nicht gemessen"; ohne
 // Verlauf laesst sich kein Ziel ("< 5 Freigaben, keine aelter als 3 Tage", "Stoerung < 4 h bemerkt")
-// pruefen. Reine Funktionen; Lesen und Schreiben macht operations/scripts/kennzahlen.mjs.
+// pruefen. Reine Funktionen; Lesen und Schreiben macht operations/scripts/betriebskennzahlen.mjs.
 
 const TAG_MS = 86_400_000;
 

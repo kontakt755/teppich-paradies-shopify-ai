@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { diensteKennzahlen, freigabenKennzahlen, kennzahlZeile, kurzbericht, mitZeile } from '../lib/kennzahlen.mjs';
+import { diensteKennzahlen, freigabenKennzahlen, kennzahlZeile, kurzbericht, mitZeile } from '../lib/betriebskennzahlen.mjs';
 
 const JETZT = new Date('2026-12-15T12:00:00Z');
 

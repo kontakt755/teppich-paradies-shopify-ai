@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Betriebskennzahlen: eine Zeile je Tag in $TP_PRIVAT_DIR/kennzahlen/verlauf.json (Gesamtplan 15.12.2026,
+ * Betriebskennzahlen: eine Zeile je Tag in $TP_PRIVAT_DIR/betriebskennzahlen/verlauf.json (Gesamtplan 15.12.2026,
  * Abschnitt 8). Nur lesen und die eigene Datei schreiben, ohne KI.
  *
- *   npm run -s kennzahlen              # Trockenlauf: Kurzbericht, nichts schreiben
- *   npm run -s kennzahlen -- --schreiben
+ *   npm run -s betriebskennzahlen              # Trockenlauf: Kurzbericht, nichts schreiben
+ *   npm run -s betriebskennzahlen -- --schreiben
  *
  * Quellen: offene Freigaben (operations/lib/freigabe-liste.mjs) und der Stand der Dienste
  * (routinenStand in operations/lib/routinen.mjs). Exit 0 = ok, 2 = nicht lesbar.
@@ -14,11 +14,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { offeneFreigaben } from '../lib/freigabe-liste.mjs';
 import { routinenStand } from '../lib/routinen.mjs';
-import { kennzahlZeile, kurzbericht, mitZeile } from '../lib/kennzahlen.mjs';
+import { kennzahlZeile, kurzbericht, mitZeile } from '../lib/betriebskennzahlen.mjs';
 import { heuteBerlin } from '../lib/angebote-abgleich.mjs';
 
 const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
-const datei = path.join(privat, 'kennzahlen', 'verlauf.json');
+const datei = path.join(privat, 'betriebskennzahlen', 'verlauf.json');
 const schreiben = process.argv.includes('--schreiben');
 
 try {
@@ -43,6 +43,6 @@ try {
     console.log(`Geschrieben: ${datei}`);
   } else console.log('Trockenlauf: nichts geschrieben (mit --schreiben eintragen).');
 } catch (err) {
-  console.error(`kennzahlen: ${String(err?.message ?? err).slice(0, 200)}`);
+  console.error(`betriebskennzahlen: ${String(err?.message ?? err).slice(0, 200)}`);
   process.exit(2);
 }

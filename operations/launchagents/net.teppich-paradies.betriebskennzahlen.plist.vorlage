@@ -2,16 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>net.teppich-paradies.kennzahlen</string>
+  <key>Label</key><string>net.teppich-paradies.betriebskennzahlen</string>
 
-  <!-- Betriebskennzahlen (operations/scripts/kennzahlen.mjs, Gesamtplan 15.12.2026): schreibt taeglich ohne KI
-       eine Zeile (offene Freigaben und ihr Alter, Dienste ok/rot/stumm) nach $TP_PRIVAT_DIR/kennzahlen/verlauf.json.
+  <!-- Betriebskennzahlen (operations/scripts/betriebskennzahlen.mjs, Gesamtplan 15.12.2026): schreibt taeglich ohne KI
+       eine Zeile (offene Freigaben und ihr Alter, Dienste ok/rot/stumm) nach $TP_PRIVAT_DIR/betriebskennzahlen/verlauf.json.
        Nur lesen. Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
-       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-kennzahlen -->
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-betriebskennzahlen -->
   <key>ProgramArguments</key>
   <array>
     <string>__NODE_PFAD__</string>
-    <string>__HOME__/tp-dashboard/operations/scripts/kennzahlen.mjs</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/betriebskennzahlen.mjs</string>
     <string>--schreiben</string>
   </array>
   <key>WorkingDirectory</key><string>__HOME__/tp-dashboard</string>
@@ -28,7 +28,7 @@
   <key>RunAtLoad</key><false/>
   <key>ProcessType</key><string>Background</string>
   <key>Umask</key><integer>63</integer>
-  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-kennzahlen.log</string>
-  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-kennzahlen.log</string>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/teppich-paradies-betriebskennzahlen.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/teppich-paradies-betriebskennzahlen.log</string>
 </dict>
 </plist>
