@@ -732,6 +732,29 @@ test('Bereits im Lager (26.11.): Stempel in der Kopfzeile, Filter und Hinweis un
   assert.doesNotMatch(ohne, /mp-stempel-lager/);
 });
 
+test('Muster im Lager stehen oben (15.12.2026): nach Packbereit, vor Klaeren und Warten, mit Gruppenkoepfen und Hinweis bei langer Wartezeit', () => {
+  const reihe = html => [...html.matchAll(/data-mp-kunde="(order\d)"/g)].map(m => m[1]);
+  const imLager = (nr, bereich, tage) => {
+    const k = kunde(nr, bereich);
+    k.muster = [{ ...k.muster[0], stand: 'lager', lagerOrt: 'Büro' }, { ...k.muster[0], lineItemId: `l${nr}b`, stand: 'bestellt' }];
+    k.wartetTage = tage;
+    return k;
+  };
+  const alt = imLager(3, 'warten', 22);
+  const liste = [kunde(1, 'warten'), kunde(2, 'klaeren'), alt, kunde(4, 'packen')];
+  const html = ansicht('tab=muster', liste);
+  assert.deepEqual(reihe(html), ['order4', 'order3', 'order2', 'order1']);
+  assert.deepEqual([...html.matchAll(/<h3 class="mp-gruppe [^"]*">([^<]*?) <span/g)].map(m => m[1]), ['Packbereit', 'Muster schon im Lager', 'Wartet auf Ware oder Klärung']);
+  assert.match(html, /mp-stempel-lange">Kunde wartet seit 22 Tagen: Muster aus dem Lager jetzt verschicken, beim Rest dem Kunden Bescheid geben</);
+  // Im Reiter "Wartet auf Ware" steht es ebenfalls zuerst, aber ohne Gruppenkoepfe; kurze Wartezeit: kein Hinweis.
+  const jung = imLager(5, 'warten', 3);
+  const warten = ansicht('tab=muster&mpbereich=warten', [kunde(1, 'warten'), jung]);
+  assert.deepEqual(reihe(warten), ['order5', 'order1']);
+  assert.doesNotMatch(warten, /mp-gruppe|mp-stempel-lange/);
+  // Nur eine Gruppe: keine Ueberschrift.
+  assert.doesNotMatch(ansicht('tab=muster', [kunde(1, 'warten')]), /class="mp-gruppe /);
+});
+
 test('Kopfzeile nennt die fehlenden Muster mit Lieferant (26.11.)', () => {
   const kopf = html => html.match(/<summary class="mp-kopf">([\s\S]*?)<\/summary>/)[1];
   const k = kunde(1, 'warten');
