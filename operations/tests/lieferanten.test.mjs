@@ -11,7 +11,7 @@ import {
   bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
-  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, zuschnittAusGruppenmass, bestellmassFuerAuswahl,
+  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitte, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, zuschnittAusGruppenmass, bestellmassFuerAuswahl,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
@@ -1495,6 +1495,22 @@ test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie di
   // Neun Teppiche 200 x 100: gedreht 3 Reihen je 203 cm = 609, nicht 927.
   const neun = gemeinsamerZuschnitt(Array.from({ length: 9 }, () => ({ w: 200, l: 100 })), 400);
   assert.equal(neun.laengeCm, 609);
+});
+
+test('schnittLage (#3050 Punkt 2): bei Menge > 1 nennt die Lage jeden Platz der Position, nicht nur den ersten', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = (id, menge, masse) => ({ lineItemId: id, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge, kollektion: 'Sprint 027', ausRolleCm: 400,
+    ausfuehrung: ['Einfassung: Gekettelt', `Fertigmaß: ${masse} (Rechteck)`] });
+  const gruppen = gemeinsameZuschnitte([pos('L1', 2, '100 × 200 cm'), pos('L2', 1, '150 × 100 cm')], stA);
+  assert.equal(gruppen.size, 1);
+  const b = [...gruppen.values()][0];
+  assert.equal(b.stuecke.filter(s => s.lineItemId === 'L1').length, 2, 'zwei Stuecke gehoeren zu L1');
+  const lage = schnittLage(b, 'L1');
+  assert.equal((lage.match(/cm von links/g) ?? []).length, 2, `beide Plaetze von L1 stehen in der Lage: ${lage}`);
+  assert.equal((schnittLage(b, 'L2').match(/cm von links/g) ?? []).length, 1);
+  // Gespeichertes Bestellmass behaelt die ganze Lage (nicht auf 120 Zeichen gekuerzt).
+  const bm = sauberesBestellmass(kettlerBestellmass({ ...pos('L1', 2, '100 × 200 cm'), orderName: '#T1', positionNr: 1 }, stA, { gemeinsam: b }));
+  assert.equal(bm.lage, lage);
 });
 
 test('Bestellmass fuer den Vermerk: nur aus der tatsaechlichen Auswahl, manuelle Einzel- und Teilbestellungen bleiben einzeln', () => {
