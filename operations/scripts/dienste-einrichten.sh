@@ -18,6 +18,7 @@
 #   bash operations/scripts/dienste-einrichten.sh --bank-abruf
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
+#   bash operations/scripts/dienste-einrichten.sh --postfach-zustellung
 #   bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp
 #   bash operations/scripts/dienste-einrichten.sh --sendungswaechter
 #   bash operations/scripts/dienste-einrichten.sh --whatsapp-dolmetscher
@@ -69,6 +70,10 @@
 #
 # --zugaenge richtet net.teppich-paradies.zugaenge ein: prueft taeglich 8 Uhr nur lesend, ob die
 # Anmeldungen noch gelten (operations/scripts/zugaenge-pruefen.mjs). Plist zeigt auf ~/tp-dashboard.
+#
+# --postfach-zustellung richtet net.teppich-paradies.postfach-zustellung ein: prueft 8:10 und 17:10, ob alles, was Gmail
+# (kontakt@) an verkauf@ weiterleitet, dort angekommen ist (operations/scripts/postfach-zustellung.mjs, nur lesend,
+# ohne KI). Fehlt etwas, wird der Lauf rot (Control Center: Mac-Dienst gestoert). Plist zeigt auf ~/tp-dashboard.
 #
 # --mail-entwuerfe richtet net.teppich-paradies.mail-entwuerfe ein: alle 5 Minuten Gmail-Entwuerfe
 # mit Anhang aus ~/teppich-paradies-analyse/mail-entwuerfe/eingang/ anlegen, nie senden
@@ -125,6 +130,7 @@ AUSZUG_TELEGRAM_LABEL="net.teppich-paradies.auszug-telegram"
 SEKRETAER_FRAGE_LABEL="net.teppich-paradies.sekretaer-frage"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
+POSTFACH_ZUSTELLUNG_LABEL="net.teppich-paradies.postfach-zustellung"
 KETTEL_WHATSAPP_LABEL="net.teppich-paradies.kettel-whatsapp"
 SENDUNGSWAECHTER_LABEL="net.teppich-paradies.sendungswaechter"
 WHATSAPP_DOLMETSCHER_LABEL="net.teppich-paradies.whatsapp-dolmetscher"
@@ -134,8 +140,8 @@ GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--postfach-zustellung" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --postfach-zustellung | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
   exit 1
 fi
 
@@ -473,6 +479,17 @@ zugaenge_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-zugaenge.log"
 }
 
+postfach_zustellung_einrichten() {
+  schritt "Zustellungs-Waechter kontakt@ -> verkauf@, 8:10 und 17:10 (${POSTFACH_ZUSTELLUNG_LABEL})"
+  vorlage_einrichten "${POSTFACH_ZUSTELLUNG_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 8:10 und 17:10 Uhr; ohne KI, nur lesend. Fehlende Mails machen den Lauf rot."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/postfach-zustellung.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/postfach-zustellung.mjs"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-postfach-zustellung.log"
+}
+
 sekretaer_frage_einrichten() {
   local ordner="${HOME}/teppich-paradies-analyse/routinen"
   schritt "Sekretaer: freie Fragen beantworten, Ersatzdienst alle 10 Minuten (${SEKRETAER_FRAGE_LABEL})"
@@ -637,6 +654,10 @@ if [[ "${1:-}" == "--kettel-whatsapp" ]]; then
 fi
 if [[ "${1:-}" == "--zugaenge" ]]; then
   zugaenge_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--postfach-zustellung" ]]; then
+  postfach_zustellung_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--mail-entwuerfe" ]]; then
