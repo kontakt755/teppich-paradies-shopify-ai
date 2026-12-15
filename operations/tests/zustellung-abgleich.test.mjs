@@ -1,7 +1,7 @@
 // Zustellungs-Waechter: reiner Vergleich und LIST-Auswertung, ohne Netz.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vergleiche, normMid, ordnerAusList, berichtText } from '../lib/zustellung-abgleich.mjs';
+import { vergleiche, normMid, ordnerAusList, berichtText, domainsAusAdressen, istRelevant } from '../lib/zustellung-abgleich.mjs';
 import { argumente } from '../scripts/postfach-zustellung.mjs';
 
 const JETZT = new Date('2026-12-15T10:00:00Z');
@@ -47,6 +47,24 @@ test('berichtText nennt Zahlen und jede fehlende Mail', () => {
 });
 
 test('argumente: Tage begrenzt, --json', () => {
-  assert.deepEqual(argumente([]), { tage: 3, json: false });
-  assert.deepEqual(argumente(['--tage', '99', '--json']), { tage: 30, json: true });
+  assert.deepEqual(argumente([]), { tage: 3, json: false, lieferanten: false, domains: [], ohne: [] });
+  assert.deepEqual(argumente(['--tage', '99', '--json']), { tage: 30, json: true, lieferanten: false, domains: [], ohne: [] });
+  assert.deepEqual(argumente(['--lieferanten', '--domain', 'a.example, b.example']), { tage: 3, json: false, lieferanten: true, domains: ['a.example', 'b.example'], ohne: [] });
+  assert.deepEqual(argumente(['--ohne', 'portal.example,x.example']).ohne, ['portal.example', 'x.example']);
+});
+
+test('domainsAusAdressen: nur fremde Firmendomains, ohne Freemail und eigene', () => {
+  const d = domainsAusAdressen(['x@Lieferant.example', 'y@lieferant.example', 'z@gmail.com', 'k@teppich-paradies.net', 'v@tp-oranienburg.de', 'q@ebay.com', 'kaputt']);
+  assert.deepEqual(d, ['lieferant.example']);
+});
+
+test('istRelevant: AB, Rechnung, Avis, Lieferschein ja; Werbung und Abwesenheit nein', () => {
+  for (const b of ['Auftragsbestätigung 123', 'Rechnung 8191', 'Avisierung Vorgang 5', 'Ihr Lieferschein', 'Orderbevestiging 260007522', 'Bestellbestätigung B2026-1']) assert.equal(istRelevant(b), true, b);
+  for (const b of ['Neue Kollektion 2027', 'Automatische Antwort: Auftragsbestätigung 1', 'Unzustellbar: Rechnung 4']) assert.equal(istRelevant(b), false, b);
+});
+
+test('berichtText trennt "Filter griff nie" von "Filter griff, kam nicht an"', () => {
+  const t = berichtText({ erwartet: 4, angekommen: 2, zuJung: 0, fehlend: [mail('<a@x>', 300, { ohneFilter: true }), mail('<b@x>', 200, { ohneFilter: false })] });
+  assert.match(t, /Filter griff nie.*: 1/);
+  assert.match(t, /Filter griff, Mail kam nicht an: 1/);
 });

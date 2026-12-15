@@ -8,6 +8,11 @@
  * IONOS-Postfachs (auch Papierkorb: dort liegt Gelesenes/Aussortiertes, "verschwunden" ist es erst,
  * wenn es in keinem Ordner steht). Mails juenger als die Karenz zaehlen noch nicht als fehlend.
  *
+ * Modus --lieferanten: Die Filter gelten je Absenderadresse, neue Ansprechpartner einer Firma
+ * bekommen nie ein Label. Darum werden zusaetzlich alle Mails von Lieferanten-DOMAINS mit Betreff
+ * zu AB/Rechnung/Avis/Lieferschein erwartet; die Domains stammen aus den Absendern des Labels der
+ * letzten 90 Tage (keine Lieferantennamen im Code) plus --domain und lieferanten-domains.json.
+ *
  * Nur lesend: Gmail ueber mitNurLesen (EXAMINE, BODY.PEEK), IONOS ueber EXAMINE + BODY.PEEK.
  * Kein STORE, COPY, MOVE oder EXPUNGE, kein Versand. Das Passwort geht nur in den LOGIN-Befehl.
  */
@@ -18,6 +23,27 @@ export const KARENZ_MIN = 30;
 export const STANDARD_TAGE = 3;
 export const WEITERLEITUNGS_LABEL = 'Laden-Test';
 export const EIGENE_ABSENDER = /(@|\.)(teppich-paradies\.net|tp-oranienburg\.de)\b/i;
+
+export const DOMAIN_TAGE = 90;
+const FREIMAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|gmx|web|t-online|icloud|me|aol|freenet|ebay|paypal|google|shopify|amazon|dhl|gls)\.[a-z.]+$/i;
+export const RELEVANT_BETREFF = /best(ä|ae)tig|auftrag|\bab\b|rechnung|lieferschein|avis|bevestig|bestell|gutschrift|invoice|sendung|versand/i;
+const AUTOMATISCH = /automatische antwort|auto-?reply|unzustellbar|undeliver|abwesen|out of office/i;
+
+/** Domains (ohne eigene und Freemail) aus Adresslisten. */
+export function domainsAusAdressen(adressen) {
+  const d = new Set();
+  for (const a of adressen) {
+    const m = /@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(String(a).trim());
+    if (!m) continue;
+    const dom = m[1].toLowerCase();
+    if (EIGENE_ABSENDER.test(`@${dom}`) || FREIMAIL.test(dom)) continue;
+    d.add(dom);
+  }
+  return [...d].sort();
+}
+
+/** Ist der Betreff einer, den verkauf@ sehen muss (AB, Rechnung, Avis, Lieferschein ...)? */
+export const istRelevant = betreff => RELEVANT_BETREFF.test(betreff) && !AUTOMATISCH.test(betreff);
 
 /** Message-ID vergleichbar machen: ohne Leerraum und spitze Klammern, kleingeschrieben. */
 export const normMid = s => String(s ?? '').replace(/\s+/g, '').replace(/^<|>$/g, '').toLowerCase();
@@ -55,6 +81,33 @@ export async function erwartetAusGmail(zugang, { tage = STANDARD_TAGE, label = W
       aus.push({ mid: k['message-id'] || '', von: von.slice(0, 80), betreff: dekodiereKopf(k.subject || '').slice(0, 100), zeit: new Date(k.date || Date.now()).toISOString() });
     }
     return aus;
+  }, verbindenOpt);
+}
+
+/**
+ * Gmail im Lieferanten-Modus: Mails mit Label (wie erwartetAusGmail, jeder Betreff) plus Mails von
+ * Lieferanten-Domains mit relevantem Betreff. `ohneFilter` = Mail traegt das Label nicht, der Filter
+ * hat sie nie erfasst. Ergebnis { erwartet, domains }.
+ */
+export async function erwartetAusGmailLieferanten(zugang, { tage = STANDARD_TAGE, label = WEITERLEITUNGS_LABEL, domainsExtra = [], domainsOhne = [], verbindenOpt = {} } = {}) {
+  return mitNurLesen(zugang, async (s) => {
+    const labelUids = await s.suche(`label:${label} newer_than:${DOMAIN_TAGE}d -in:sent`);
+    const adressen = (await s.absender(labelUids)).flatMap(e => e.adressen || []);
+    const ohne = new Set(domainsOhne.map(x => String(x).toLowerCase()));
+    const domains = [...new Set([...domainsAusAdressen(adressen), ...domainsExtra.map(x => String(x).toLowerCase())])].filter(d => !ohne.has(d)).sort();
+    const mitLabel = new Set(await s.suche(`label:${label} newer_than:${tage}d -in:sent`));
+    const domUids = domains.length ? await s.suche(`from:(${domains.map(d => `@${d}`).join(' OR ')}) newer_than:${tage}d -in:sent`) : [];
+    const aus = [];
+    for (const uid of new Set([...mitLabel, ...domUids])) {
+      const k = kopfzeilen((await s.kopf(uid)).toString('utf8'));
+      const von = dekodiereKopf(k.from || '');
+      const betreff = dekodiereKopf(k.subject || '');
+      if (EIGENE_ABSENDER.test(von)) continue;
+      const hatLabel = mitLabel.has(uid);
+      if (!hatLabel && !istRelevant(betreff)) continue;
+      aus.push({ mid: k['message-id'] || '', von: von.slice(0, 80), betreff: betreff.slice(0, 100), zeit: new Date(k.date || Date.now()).toISOString(), ohneFilter: !hatLabel });
+    }
+    return { erwartet: aus, domains };
   }, verbindenOpt);
 }
 
@@ -98,8 +151,14 @@ export async function angekommenAusLaden(zugang, { tage = STANDARD_TAGE, jetzt =
   return ids;
 }
 
-/** Kurztext fuer Meldungen: je fehlender Mail eine Zeile. */
+/** Kurztext fuer Meldungen: je fehlender Mail eine Zeile; ohne Filter und mit Filter getrennt. */
 export function berichtText(erg) {
+  const zeile = f => `  ${String(f.zeit).slice(0, 16).replace('T', ' ')} | ${f.von} | ${f.betreff}`;
+  const ohne = erg.fehlend.filter(f => f.ohneFilter);
+  const mit = erg.fehlend.filter(f => !f.ohneFilter);
   const kopf = `Zustellung kontakt@ -> verkauf@: ${erg.angekommen} von ${erg.erwartet} angekommen, ${erg.fehlend.length} fehlen${erg.zuJung ? `, ${erg.zuJung} noch zu jung` : ''}.`;
-  return [kopf, ...erg.fehlend.map(f => `  ${String(f.zeit).slice(0, 16).replace('T', ' ')} | ${f.von} | ${f.betreff}`)].join('\n');
+  if (!ohne.length) return [kopf, ...mit.map(zeile)].join('\n');
+  return [kopf,
+    `Filter griff nie (kein Label, Absender nicht im Gmail-Filter): ${ohne.length}`, ...ohne.map(zeile),
+    ...(mit.length ? [`Filter griff, Mail kam nicht an: ${mit.length}`, ...mit.map(zeile)] : [])].join('\n');
 }
