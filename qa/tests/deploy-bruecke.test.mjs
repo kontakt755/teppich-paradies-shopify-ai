@@ -391,3 +391,25 @@ test('raeumeVerwaist: toter Halter wird geraeumt, ein inzwischen erneuerter Halt
   assert.equal(raeumeVerwaist(d, process.pid, 't3'), false);
   assert.ok(fs.existsSync(d));
 });
+
+test('standard(): Enkel, der SIGTERM ignoriert und die Pipes offen haelt, wird beim Timeout trotzdem beendet', async () => {
+  const kind = "const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { stdio: 'inherit' }); console.log('enkel ' + e.pid); setInterval(() => {}, 1000);";
+  const r = await standard(process.execPath, ['-e', kind], { timeout: 600 });
+  assert.equal(r.exit, 124);
+  const m = r.out.match(/enkel (\d+)/);
+  assert.ok(m, 'der Enkel hat sich gemeldet');
+  assert.ok(await warteBis(() => !lebt(Number(m[1]))), 'auch der SIGTERM-feste Enkel ist weg, bevor standard() zurueckkehrt oder kurz danach');
+});
+
+test('beendeKind: Kind schon beendet, Enkel laeuft in der Gruppe weiter -> wird trotzdem beendet', async () => {
+  const kind = "const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); e.unref(); console.log('enkel ' + e.pid);";
+  const k = spawn(process.execPath, ['-e', kind], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+  let ausgabe = '';
+  k.stdout.on('data', (d) => { ausgabe += d; });
+  await new Promise((r) => k.once('close', r));
+  assert.notEqual(k.exitCode, null, 'das Kind ist beendet');
+  const enkel = Number(ausgabe.match(/enkel (\d+)/)[1]);
+  assert.ok(lebt(enkel), 'der Enkel ueberlebt das Kind');
+  await beendeKind(k);
+  assert.ok(await warteBis(() => !lebt(enkel)), 'beendeKind raeumt die Gruppe auch nach dem Ende des Kindes');
+});

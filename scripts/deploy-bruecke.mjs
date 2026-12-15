@@ -75,7 +75,8 @@ export function gruppeSenden(kind, signal) {
 
 /** Kind (samt Gruppe) beenden und auf sein Ende warten (SIGTERM, nach wartMs SIGKILL); es kann seinen Schritt erst zu Ende fuehren wollen. */
 export async function beendeKind(kind, wartMs = 10000) {
-  if (!kind || kind.exitCode !== null || kind.signalCode) return;
+  if (!kind) return;
+  if (kind.exitCode !== null || kind.signalCode) { gruppeSenden(kind, 'SIGKILL'); return; } // das Kind ist zu, ein Enkel in seiner Gruppe kann aber weiterlaufen
   const zu = new Promise((r) => kind.once('close', r));
   gruppeSenden(kind, 'SIGTERM');
   const zeit = new Promise((r) => { const t = setTimeout(r, wartMs); t.unref?.(); });
@@ -94,9 +95,13 @@ export function standard(cmd, args, { cwd, timeout, env } = {}) {
     aktuell.kind = k;
     k.stdout.on('data', sammeln); k.stderr.on('data', sammeln);
     let zeit = false;
-    const t = setTimeout(() => { zeit = true; gruppeSenden(k, 'SIGTERM'); setTimeout(() => gruppeSenden(k, 'SIGKILL'), 10000).unref(); }, timeout);
-    k.on('error', (e) => { clearTimeout(t); resolve({ exit: 1, out: `${out}${e.message}` }); });
-    k.on('close', (code, signal) => { clearTimeout(t); aktuell.kind = null; resolve({ exit: zeit ? 124 : (code ?? (signal ? 143 : 1)), out }); });
+    let tk = null;
+    const t = setTimeout(() => { zeit = true; gruppeSenden(k, 'SIGTERM'); tk = setTimeout(() => gruppeSenden(k, 'SIGKILL'), 10000); }, timeout);
+    const weg = () => { clearTimeout(t); clearTimeout(tk); };
+    k.on('error', (e) => { weg(); resolve({ exit: 1, out: `${out}${e.message}` }); });
+    // Das Kind ist zu: was in seiner Gruppe noch haengt (Enkel, der SIGTERM ignoriert oder die Pipes offen haelt) endet sofort, sonst liefe es verwaist weiter und die Sperre fiele zu frueh
+    k.on('exit', () => gruppeSenden(k, 'SIGKILL'));
+    k.on('close', (code, signal) => { weg(); aktuell.kind = null; resolve({ exit: zeit ? 124 : (code ?? (signal ? 143 : 1)), out }); });
   });
 }
 
@@ -205,6 +210,8 @@ function warten(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
  * erkennen, und der zweite wuerde sonst das gerade neu angelegte Verzeichnis des ersten umbenennen. Darum (1) kurz vor dem
  * Umbenennen noch einmal lesen und nur bei demselben, weiterhin toten Halter weitermachen, (2) nach dem Umbenennen pruefen,
  * ob wirklich der erwartete Halter darin stand - sonst zurueckstellen, solange der Platz frei ist. Gibt true zurueck, wenn geraeumt wurde.
+ * Restrisiko (ohne flock in Node nicht schliessbar): stirbt ein Halter UND erwerben zwei Prozesse im selben Mikrosekundenfenster zwischen Pruefung und Umbenennen neu,
+ * koennen kurz zwei im Abschnitt "Sperrdatei lesen/schreiben" sein. Dahinter halten die Schreibsperre `wx` auf deploy.sperre, die Workflow-Sperre (WORKTREE_BUSY) und die Ein-Deploy-Regel des Dienstes.
  */
 export function raeumeVerwaist(d, halter, tag) {
   const lies = (dir) => { try { return Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { return NaN; } };
