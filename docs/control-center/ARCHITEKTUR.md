@@ -2256,8 +2256,8 @@ als Bestellnummer. Seitdem:
   Browser) und sendet über das Firmenpostfach (`operations/lib/smtp.mjs`, Zugang `nachfassen/postfach.json`).
   Schutzregeln wie bei „Muster nachfassen“: Empfänger nur aus den Bestelldaten; nur mit Termin; hat sich der Termin
   seit dem Öffnen geändert, 409; kein Platzhalter, kein leerer Text; Blindkopie ans Büro in der ersten Woche. Danach
-  schreibt der Server die Notiz in den Verlauf. Von selbst geht nie etwas raus – der Belegdienst schickt bei einer AB
-  weiterhin keine Mail.
+  schreibt der Server die Notiz in den Verlauf. Bei einer AB geht nie von selbst etwas raus; die einzige automatische
+  Terminmail ist die laut Avisierung (unten).
   - **Nichts doppelt:** Gesperrt ist, was der Kunde zuletzt bekommen hat – die jüngere Spur aus dem Protokoll
     `nachfassen/liefertermin-versand.json` („sendet“ vor dem Senden, in der Sicherung) und dem Vermerk im Verlauf
     (auch von Hand gesetzt). Verglichen wird je Termin (`terminSchonMitgeteilt` in `lib/ab-termin.mjs`, dieselbe Regel
@@ -2270,6 +2270,18 @@ als Bestellnummer. Seitdem:
     Ablehnung („fehler“) gibt ihn wieder frei. Jedes Schreiben liest das Protokoll frisch und ändert nur den eigenen
     Eintrag (`id`), damit zwei Sendungen zur selben Zeit sich nicht überschreiben.
   - **Text geändert:** Auch „Im Mailprogramm öffnen“ nimmt den Text aus dem Feld (`bausteine/text-dialog.mjs`).
+- **Liefertermin laut Avisierung, von selbst (Benutzer 16.12.2026):** Nennt die Avisierung eines Lieferanten mit
+  `avisIstVersand` Tag und Uhrzeit, schickt der Dashboard-Dienst dem Kunden Tag und Zeitfenster (`avisMailsSenden`,
+  Regeln in `docs/ai-dashboard/lib/avis-termin.mjs`, im Takt der Belegvermerke).
+  - **Fenster:** zwei volle Stunden, in denen die Karenz von ± 30 Minuten liegt (12:54 → zwischen 12 und 14 Uhr).
+  - **Nur wenn:** sichere Zuordnung zu genau einer Shop-Bestellung mit Ware, PLZ und Straße der Lieferadresse in der
+    Avisierung, Termin höchstens vier Tage entfernt, Fenster noch nicht begonnen, kein Storno. Ohne Uhrzeit oder mit dem
+    Zusatz „am nächsten Werktag zugestellt“ (widerspricht dem Tag) geht nichts raus. Ladenaufträge bekommen nichts.
+  - **Nichts doppelt:** Protokoll `nachfassen/avis-versand.json` je Bestellung, Vorgang und Fenster („sendet“ vor dem
+    Senden; unklarer Ausgang sperrt, eine Ablehnung wird höchstens dreimal versucht). Nennt eine spätere Avisierung zum
+    selben Vorgang ein anderes Fenster, geht eine Mail „Neue Lieferzeit“ raus. Danach Notiz im Verlauf (`AVIS_VERMERK`).
+  - **Schalter:** `avisMail` in `lieferbelege/einstellungen.json` (`npm run -s belege -- schalter avis-mail
+    [aus|trocken|scharf]`), ohne Eintrag **trocken**, nie schärfer als `vermerke`. Probelauf: `npm run -s belege -- avis-mail`.
 - **Ampel (Inhaber 05.12.2026):** `warteAmpel` (`lib/ampel.mjs`) bleibt ruhig (`grund: 'imPlan'`, `abTermin`, `abBis`),
   solange die Ware laut gelesenem AB-Termin noch unterwegs sein darf (`abErwartetBis`: der Termin, bei Versand ab
   Werk plus `LAUFZEIT_TAGE`). Danach zählt wieder die Wartezeit ab „bestellt“ (`abVorbei`, der Tooltip nennt den

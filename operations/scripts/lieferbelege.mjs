@@ -15,6 +15,8 @@
  *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
  *   npm run -s belege -- schalter [aus|trocken|scharf]               # Schalter der Belegvermerke lesen bzw. setzen
  *   npm run -s belege -- schalter still [aus|trocken|scharf]         # Schalter des stillen Abhakens (Stufe 3)
+ *   npm run -s belege -- schalter avis-mail [aus|trocken|scharf]     # Schalter der Terminmail an den Kunden laut Avisierung
+ *   npm run -s belege -- avis-mail                                   # Probelauf dazu (sendet nichts)
  *   npm run -s belege -- still                                       # Probelauf stilles Abhaken (bucht nichts)
  *
  * Der Dashboard-Dienst liest kein Postfach. Das tut der geplante Claude-Lauf
@@ -259,6 +261,12 @@ async function main(argv) {
     console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).still, probelauf: r }));
     return 0;
   }
+  if (befehl === 'avis-mail') {
+    // Probelauf der Terminmail laut Avisierung: immer trocken. Senden tut nur der Dashboard-Dienst.
+    const r = await (await serverApi(privatDir)).avisMailsSenden({ modus: 'trocken' });
+    console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).avisMail, probelauf: r }));
+    return 0;
+  }
   if (befehl === 'messung') {
     console.log((await serverApi(privatDir)).belegMessung().text);
     return 0;
@@ -270,8 +278,8 @@ async function main(argv) {
   }
   if (befehl === 'schalter') {
     // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
-    // `schalter ab-bestellt [wert]` = "Bestellt laut AB" (09.12.2026).
-    const feld = rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : 'vermerke';
+    // `schalter ab-bestellt [wert]` = "Bestellt laut AB" (09.12.2026), `schalter avis-mail [wert]` = Terminmail laut Avisierung.
+    const feld = rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
     const wert = feld === 'vermerke' ? rest[0] : rest[1];
     if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
     if (!MODI.includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
@@ -279,11 +287,11 @@ async function main(argv) {
     let bisher = {};
     try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-    console.log(`${feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : 'Belegvermerke'}: ${wert}`);
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
-  console.error('Befehle: vermerke | ab-bestellt | messung | lieferzeiten | schalter [still|ab-bestellt] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | schalter [still|ab-bestellt|avis-mail] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 
