@@ -14,14 +14,14 @@ try {
   const text = JSON.stringify(ergebnis, null, 2) + '\n';
   if (!process.argv.includes('--speichern')) process.stdout.write(text);
   else {
-    const dir = path.join(privatDir(), 'kennzahlen');
-    const ziel = path.join(dir, 'web-messabgleich.json');
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const privat = privatDir();
+    const ziel = path.join(privat, 'kennzahlen', 'web-messabgleich.json');
+    fs.mkdirSync(path.dirname(ziel), { recursive: true, mode: 0o700 });
     if (fs.existsSync(ziel)) {
       const alt = pruefeMessung(JSON.parse(fs.readFileSync(ziel, 'utf8')));
       if (!alt || alt.bis > ergebnis.bis || (alt.bis === ergebnis.bis && alt.von !== ergebnis.von)) throw Error();
     }
-    temp = fs.mkdtempSync(path.join(dir, '.messung-'));
+    temp = fs.mkdtempSync(path.join(privat, 'kennzahlen', '.messung-'));
     const datei = path.join(temp, 'summen.json');
     fs.writeFileSync(datei, text, { mode: 0o600, flag: 'wx' });
     fs.renameSync(datei, ziel);

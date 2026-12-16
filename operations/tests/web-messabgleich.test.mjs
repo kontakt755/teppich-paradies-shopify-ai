@@ -43,3 +43,15 @@ test('fehlende Plattform, abweichende Zeilenzahl und Platzhalter', () => {
     assert.equal(abgleich(shop, { ...ga, rows: [g('1', wert)], rowCount: 1 }, jetzt).nichtGesetzt, 1);
   }
 });
+
+test('GA4 Warnungen und ungültige Ereigniszahlen sperren den Import', () => {
+  for (const metadata of [{ dataLossFromOtherRow: true }, { subjectToThresholding: true },
+    { samplingMetadatas: [{}] }, { timeZone: 'UTC' }]) {
+    assert.throws(() => abgleich(shop, { ...ga, metadata }, jetzt));
+    assert.throws(() => abgleich(shop, { ...ga, ...metadata }, jetzt));
+  }
+  for (const eventCount of [0, '0', -1, 1.5, null, false, 'x'])
+    assert.throws(() => abgleich(shop, { ...ga, rows: [{ ...g('1'), eventCount }], rowCount: 1 }, jetzt));
+  for (const eventCount of ['2', 3])
+    assert.equal(abgleich(shop, { ...ga, rows: [{ ...g('1'), eventCount }], rowCount: 1 }, jetzt).treffer, 1);
+});

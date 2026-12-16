@@ -32,6 +32,11 @@ export function abgleich(shop, ga, jetzt = new Date()) {
       || !Array.isArray(shop.rows) || (shop.rowCount !== undefined && shop.rows.length !== shop.rowCount)
       || !Array.isArray(ga.rows) || ga.rows.length !== ga.rowCount)
     throw Error('Beide vollständigen Berichte für denselben Berliner Zeitraum erforderlich.');
+  for (const meta of [ga, ga.metadata]) {
+    if (meta?.dataLossFromOtherRow || meta?.subjectToThresholding || meta?.samplingMetadatas?.length
+        || (meta?.timeZone !== undefined && meta.timeZone !== zone))
+      throw Error('GA4-Bericht eingeschränkt oder Zeitzone abweichend.');
+  }
   const web = new Map(), kanaele = new Map(), kaeufer = new Map();
   for (const r of shop.rows) {
     if (!['0', '1'].includes(String(r.orders))) throw Error('Bestellzahl je Kennung prüfen.');
@@ -42,6 +47,9 @@ export function abgleich(shop, ga, jetzt = new Date()) {
     if (r.sales_channel === 'Online Store') web.set(k, web.get(k) || Boolean(String(r.order_referrer_source ?? '').trim()));
   }
   for (const r of ga.rows) {
+    if ('eventCount' in r && !(typeof r.eventCount === 'string' && /^[1-9][0-9]*$/.test(r.eventCount))
+        && !(Number.isSafeInteger(r.eventCount) && r.eventCount > 0))
+      throw Error('Ereigniszahl muss positiv und ganzzahlig sein.');
     const plattform = String(r.platform).toLowerCase();
     if (['android', 'ios'].includes(plattform)) continue;
     if (plattform !== 'web') throw Error('GA4-Plattform nicht eindeutig.');
