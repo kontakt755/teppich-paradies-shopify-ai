@@ -901,6 +901,20 @@ keine Antwort); dort antwortet weiter ein Mensch in der WhatsApp-Business-App (C
   WhatsApp-Konto per `POST /{waba-id}/subscribed_apps` an die App hängen. Kommt ein Verkäufer dazu: Stammdaten und
   `ERLAUBT` ergänzen.
 
+## WhatsApp-Antwortvorschläge für Kunden (seit 16.12.2026)
+
+Schreibt ein Kunde an die zweite Firmennummer, legt der Worker `tp-whatsapp-eingang` die Nachricht in die Tabelle
+`kunden`. Der Dolmetscher-Dienst holt sie in einer zweiten Schleife (`operations/lib/whatsapp-antworten.mjs`), wartet
+eine Minute Ruhe ab, lässt `claude -p` (ohne Werkzeuge, Rückfall `agy`) eine Antwort entwerfen und schickt per
+Telegram-Bot des Sekretärs einen Hinweis mit Knopf. Hinter dem Knopf liegt eine 48 h gültige Seite des Workers, die
+WhatsApp mit dem Text im Eingabefeld öffnet. **An Kunden sendet nie ein Programm.** In Telegram stehen weder Name noch
+Nummer noch Text.
+
+- Ausgenommen sind alle Nummern, die in den Lieferanten-Stammdaten unter `absender` als `whatsapp` stehen.
+- Privat: `whatsapp/antworten.json` (Verlauf 14 Tage). Fakten für die KI (Öffnungszeiten u. a.) optional in
+  `whatsapp/antworten-wissen.md`; ohne sie nennt der Entwurf keine Preise oder Termine.
+- Log: das des Dolmetscher-Diensts.
+
 ## Ausschreibungen: Vorbereitungspaket je neuem Treffer (ohne KI, seit 03.12.2026)
 
 `npm run -s ausschreibungen:pruefen` (Dienst `net.teppich-paradies.ausschreibungen`, montags) schreibt

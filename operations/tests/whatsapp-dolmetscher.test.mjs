@@ -219,7 +219,7 @@ test('Abruf: Signatur ungueltig wird verworfen, jede Nachricht nur einmal, quitt
   assert.match(log.join('\n'), /älter als 15 min/);
 });
 
-test('Worker: Pruefaufruf, Signatur, nur erlaubte Absender landen in der Tabelle, Abholen nur mit Schluessel', async () => {
+test('Worker: Pruefaufruf, Signatur, erlaubte und fremde Absender landen in getrennten Tabellen, Abholen nur mit Schluessel', async () => {
   const zeilen = [];
   const DB = { prepare: sql => ({ bind: (...a) => ({ run: async () => { zeilen.push({ sql, a }); }, all: async () => ({ results: [] }) }), all: async () => ({ results: zeilen }) }) };
   const env = { APP_SECRET: SECRET, VERIFY_TOKEN: 'vt', ABHOL_SCHLUESSEL: 'ak', ERLAUBT: `${PAUL},${KADIR}`, DB };
@@ -232,7 +232,11 @@ test('Worker: Pruefaufruf, Signatur, nur erlaubte Absender landen in der Tabelle
   assert.equal((await post(erlaubt, sig('anders'))).status, 401);
   assert.equal((await post(erlaubt)).status, 200);
   assert.equal((await post(kunde)).status, 200);
-  assert.equal(zeilen.length, 1);
+  assert.equal(zeilen.length, 2);
+  assert.match(zeilen[0].sql, /INTO ereignisse/);
+  assert.match(zeilen[1].sql, /INTO kunden/);
+  assert.equal((await worker.fetch(new Request('https://w/kunden'), env)).status, 401);
+  assert.equal((await worker.fetch(new Request('https://w/link', { method: 'POST', body: '{}' }), env)).status, 401);
   assert.equal((await worker.fetch(new Request('https://w/abholen'), env)).status, 401);
   assert.equal((await worker.fetch(new Request('https://w/abholen', { headers: { authorization: 'Bearer ak' } }), env)).status, 200);
 });
