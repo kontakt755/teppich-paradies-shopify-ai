@@ -740,6 +740,7 @@ export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {})
  */
 /** [Dienstname, Titel, stummNachMin] der Dienste, deren Plist ueber dienst-status.mjs startet. */
 export const DIENST_HUELLEN = Object.freeze([
+  ['abwesenheit', 'Bestellungen bei Abwesenheit nachsenden (halbstündlich)', 180],
   ['angebote', 'Angebote-Abgleich (täglich)', 3_000],
   ['auslauf', 'Auslauf-Prüfung (montags)', 11_520],
   ['ausschreibungen', 'Ausschreibungen suchen (montags)', 11_520],

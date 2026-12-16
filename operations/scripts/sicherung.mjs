@@ -59,6 +59,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'betriebskennzahlen/verlauf.json',
   // Was der Kettel-WhatsApp-Dienst schon gesendet hat - ohne sie gingen Nachrichten fuer kommende Abholtage doppelt raus.
   'whatsapp/gesendet.json',
+  // Welche Bestellung schon an die Vertretung nachgesendet wurde - ohne sie ginge sie ein zweites Mal raus.
+  'abwesenheit/journal.json',
   // Dolmetscher: offene Auftraege an den Abholer - ohne sie geht seine Antwort an niemanden.
   'whatsapp/dolmetscher.json',
   'whatsapp/antworten-wissen.md',

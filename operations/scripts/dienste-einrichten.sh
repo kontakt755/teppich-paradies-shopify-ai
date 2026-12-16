@@ -18,6 +18,7 @@
 #   bash operations/scripts/dienste-einrichten.sh --bank-abruf
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
+#   bash operations/scripts/dienste-einrichten.sh --abwesenheit
 #   bash operations/scripts/dienste-einrichten.sh --postfach-zustellung
 #   bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp
 #   bash operations/scripts/dienste-einrichten.sh --sendungswaechter
@@ -153,8 +154,8 @@ GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
 HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--postfach-zustellung" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--preisverlauf" && "$1" != "--betriebskennzahlen" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --postfach-zustellung | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --preisverlauf | --betriebskennzahlen | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--abwesenheit" && "$1" != "--postfach-zustellung" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--preisverlauf" && "$1" != "--betriebskennzahlen" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --abwesenheit | --postfach-zustellung | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --preisverlauf | --betriebskennzahlen | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
   exit 1
 fi
 
@@ -492,6 +493,14 @@ zugaenge_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-zugaenge.log"
 }
 
+abwesenheit_einrichten() {
+  schritt "Bestellungen bei Abwesenheit nachsenden, halbstuendlich (net.teppich-paradies.abwesenheit)"
+  vorlage_einrichten "net.teppich-paradies.abwesenheit" || return 1
+  ok "Eingerichtet; ohne KI. Bremse: ~/teppich-paradies-analyse/abwesenheit/aus"
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/abwesenheit-weiterleiten.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-abwesenheit.log"
+}
+
 postfach_zustellung_einrichten() {
   schritt "Zustellungs-Waechter kontakt@ -> verkauf@, 8:10 und 17:10 (${POSTFACH_ZUSTELLUNG_LABEL})"
   vorlage_einrichten "${POSTFACH_ZUSTELLUNG_LABEL}" || return 1
@@ -697,6 +706,10 @@ if [[ "${1:-}" == "--kettel-whatsapp" ]]; then
 fi
 if [[ "${1:-}" == "--zugaenge" ]]; then
   zugaenge_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--abwesenheit" ]]; then
+  abwesenheit_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--postfach-zustellung" ]]; then

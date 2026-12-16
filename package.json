@@ -155,6 +155,7 @@
     "google-antworten": "node operations/scripts/google-antworten.mjs",
     "aufgaben:pruefen": "node operations/scripts/aufgaben-pruefen.mjs",
     "postfach:zustellung": "node operations/scripts/postfach-zustellung.mjs",
+    "postfach:abwesenheit": "node operations/scripts/abwesenheit-weiterleiten.mjs",
     "daten:bulk": "node operations/scripts/bulk-zu-eingabe.mjs",
     "kurz": "node scripts/kurz.mjs",
     "handoff": "node scripts/handoff.mjs",
