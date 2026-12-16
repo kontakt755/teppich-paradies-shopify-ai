@@ -41,7 +41,7 @@ import { normalizeTask, requirementsFor, labelChangesFor, mitBlockerAbschnitt, S
 import { texteAusMarkdown, musterKurz, musterNachfassen, nachfragenBuendeln, adresseGesperrt, mitMusterListe, fuelleText, platzhalterFrei, vorlageFuer, STUFE_LABEL, NICHT_VERFUEGBAR_VORLAGE } from '../docs/ai-dashboard/lib/muster-nachfassen.mjs';
 import { kundeInformiertAus } from '../docs/ai-dashboard/lib/auftrags-ablauf.mjs';
 import { grenzeFuer } from '../docs/ai-dashboard/lib/datenstand.mjs';
-import { postfachPfad, stopplistePfad, versandPfad, lieferterminVersandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
+import { postfachPfad, stopplistePfad, versandPfad, lieferterminVersandPfad, avisVersandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
 import { postfachAbgleich } from '../operations/lib/nachfass-antworten.mjs';
 import { sendeMail as smtpSenden, adresse } from '../operations/lib/smtp.mjs';
 import { toIssueRecord } from './build-dashboard-data.mjs';
@@ -110,6 +110,7 @@ import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, Lieferbel
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
@@ -3322,6 +3323,59 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
       // Nur der Dienstlauf (ohne `modus`) schreibt den Stand - ein Probelauf von Hand ueberschreibt ihn nicht.
       if (!modus) merkeStillLauf(dir, ergebnis, now());
+      return ergebnis;
+    },
+
+    /**
+     * Liefertermin laut Avisierung von selbst an den Kunden (Benutzer 16.12.2026): Tag und Zeitfenster per E-Mail vom
+     * Firmenpostfach. Regeln: planeAvisMails in docs/ai-dashboard/lib/avis-termin.mjs. Schalter `avisMail` in
+     * lieferbelege/einstellungen.json (fehlt er: trocken). Empfaenger nur aus den Bestelldaten; Protokoll
+     * nachfassen/avis-versand.json ("sendet" vor dem Senden) - ein unklarer Ausgang sperrt, nur eine eindeutige
+     * Ablehnung wird wiederholt. Danach Notiz im Verlauf. Rueckgabe: nur Zahlen.
+     */
+    async avisMailsSenden({ modus = null, senden = smtpSenden } = {}) {
+      const dir = privatDirPath || privatDir();
+      const m = modus || leseBelegEinstellungen(dir).avisMail;
+      if (m === 'aus') return { modus: 'aus', uebersprungen: true };
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
+      const jetzt = now();
+      const protokoll = avisVersandPfad(dir);
+      const plan = planeAvisMails({ ...kontext, sendungen: leseVersand(protokoll).sendungen, jetzt });
+      const ergebnis = { modus: m, geplant: plan.length, gesendet: 0, ohneAdresse: 0, unklar: 0, fehler: 0 };
+      if (!plan.length || m !== 'scharf') return ergebnis;
+      const pf = lesePostfach(postfachPfad(dir));
+      if (!pf.zugang) throw new Error(pf.hinweis || 'Das Firmenpostfach ist nicht eingerichtet.');
+      const zeilen = new Map((this.kundenBestellungen().zeilen || []).map(z => [z.orderId, z]));
+      for (const n of plan) {
+        const an = adresse(zeilen.get(n.orderId)?.email);
+        if (!an) { ergebnis.ohneAdresse += 1; continue; }
+        const versand = leseVersand(protokoll);
+        const kopieAn = kopieNoetig({ ersterVersandAm: versand.ersterVersandAm, jetzt, immer: pf.zugang.kopieImmer }) ? pf.zugang.kopie : null;
+        const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId: n.orderId, orderName: n.orderName, vorgang: n.vorgang, belegId: n.belegId, stufe: n.stufe, an, betreff: n.betreff, kopie: kopieAn, von: BELEG_ACTOR, status: 'sendet', messageId: null, fehler: null };
+        versand.sendungen.push(eintrag);
+        const sichern = () => schreibeVersand(protokoll, versand);
+        sichern();
+        try {
+          const r = await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [an], bcc: kopieAn ? [kopieAn] : [], betreff: n.betreff, text: n.text, datum: jetzt });
+          eintrag.status = 'gesendet';
+          eintrag.messageId = r?.messageId || null;
+          if (!versand.ersterVersandAm) versand.ersterVersandAm = eintrag.am;
+          ergebnis.gesendet += 1;
+        } catch (err) {
+          eintrag.fehler = String(err?.message || err).slice(0, 300);
+          if (err?.unklar === true) ergebnis.unklar += 1; else { eintrag.status = 'fehler'; ergebnis.fehler += 1; }
+          logFehler('avis-mail', eintrag.fehler.split('\n')[0]);
+        }
+        sichern();
+        audit({ actor: BELEG_ACTOR, action: 'avis-mail', orderId: n.orderId, status: eintrag.status });
+        if (eintrag.status !== 'gesendet') continue;
+        try {
+          await auftragsSchrittSetzen({ orderId: n.orderId, schritt: 'notiz', notiz: n.vermerk }, null, BELEG_ACTOR);
+          eintrag.status = 'vermerkt';
+          sichern();
+        } catch (err) { logFehler('avis-mail', `Vermerk fehlt: ${String(err?.message || err).split('\n')[0]}`); }
+      }
       return ergebnis;
     },
 

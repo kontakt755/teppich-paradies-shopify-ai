@@ -5,6 +5,8 @@
   Einzelpreis ("0,71 EUR") las sich wie ein Kaufpreis. Ausgabe "100|/m²",
   "100|/lfm" bzw. "100|/m", sonst leer. Formzuschlag (0,01 EUR je Einheit,
   Menge = Cent): "<Menge>|" ohne Einheit - der Einzelpreis ist der Zuschlag.
+  Rollenware (Menge = ganze m2) ohne Grundpreis an der Variante: "1|/m²"; mit
+  Grundpreis zeigt ihn schon die Preisspalte.
 
   @param {object} line_item - Warenkorbzeile
 {%- enddoc -%}
@@ -19,5 +21,12 @@
     echo '100|/m'
   elsif line_item.product.metafields.custom.preis_pro_001_qm.value == true
     echo '100|/m²'
+  elsif tp_cee_p['Fläche (aufgerundet)'] != blank
+    assign tp_cee_art = tp_cee_p['Art']
+    unless line_item.unit_price_measurement
+      if tp_cee_art == 'Meterware' or tp_cee_art == 'Raummaß'
+        echo '1|/m²'
+      endif
+    endunless
   endif
 -%}

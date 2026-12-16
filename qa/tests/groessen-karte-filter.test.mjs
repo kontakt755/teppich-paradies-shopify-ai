@@ -85,6 +85,14 @@ test('Filter: Form steht in fester Folge Rechteckig, Läufer, Rund, Fellform', a
   assert.equal(out.trim(), '3;2;0;1;');
 });
 
+test('Filter: Laeufer-Masse stehen nach Breite, dann Laenge (nicht 100 vor 60)', async () => {
+  const labels = ['100 × 200 cm', '60 × 100 cm', '60 × 110 cm', '80 × 120 cm', '80 × 150 cm', '80 × 250 cm', '80 × 300 cm'];
+  const filter = { param_name: 'filter.v.m.custom.laeufermass', values: labels.map((label) => ({ label })) };
+  const out = await engine.parseAndRender(read('snippets/tp-filter-folge.liquid'), { filter });
+  const sortiert = out.split(';').filter((i) => i.trim()).map((i) => labels[Number(i)]);
+  assert.deepEqual(sortiert, [...labels.slice(1), '100 × 200 cm']);
+});
+
 test('Filter: andere Filter behalten ihre Reihenfolge (leer)', async () => {
   const filter = { param_name: 'filter.p.m.custom.arten', values: [{ label: 'B' }, { label: 'A' }] };
   const out = await engine.parseAndRender(read('snippets/tp-filter-folge.liquid'), { filter });
