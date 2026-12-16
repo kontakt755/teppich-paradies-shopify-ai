@@ -1057,6 +1057,7 @@ if (typeof document !== 'undefined') (function () {
     var erste = neueZeile();
     finderVorfuellen(box, erste.querySelector('[data-rm-b]'), erste.querySelector('[data-rm-l]'));
     rechnen();
+    add.disabled = false;
   }
 
   function alle() {

@@ -230,3 +230,38 @@ test('Rollenrechner stellt Mengen- und Bestellmass-Abfrage fuer den Helfer berei
   assert.match(src, /root\.tpRwcBerechnetM2 = function \(wCm, lenCm, art\)/);
   assert.match(src, /root\.tpRwcBestellmass = function \(\)/);
 });
+
+test('Paketware: erst nach Raum 1 bedienbar, auch nach verzögertem Laden nur ein Klick je Raum', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const html = readFileSync(new URL('../../snippets/tp-raummass.liquid', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../../assets/tp-raummass.js', import.meta.url), 'utf8');
+  const knopftag = html.match(/<button[^>]*data-rm-add[^>]*>/)[0];
+  const add = new EventTarget();
+  add.disabled = /\bdisabled\b/.test(knopftag);
+  const klick = () => { if (!add.disabled) add.dispatchEvent(new Event('click')); };
+  const zeilen = [];
+  const feld = () => Object.assign(new EventTarget(), { value: '', focus() {} });
+  function zeile() {
+    const b = feld(), l = feld();
+    const teile = { '[data-rm-b]': b, '[data-rm-l]': l, input: b, '[data-rm-weg]': feld(), '[data-rm-name]': {} };
+    return { querySelector: s => teile[s], querySelectorAll: s => s === 'input' ? [b, l] : [] };
+  }
+  const teile = {
+    '[data-rm-add]': add, '[data-rm-liste]': { appendChild: z => zeilen.push(z), querySelectorAll: () => zeilen },
+    '[data-rm-zeile-vorlage]': { content: { firstElementChild: { cloneNode: zeile } } },
+    '[data-rm-summe]': {}, '[data-rm-fehler]': { parentNode: { insertBefore() {} } }, '[data-rm-uebernehmen]': feld(),
+  };
+  const box = { closest: () => ({ querySelector: () => feld() }), querySelector: s => teile[s],
+    getAttribute: k => box[k], setAttribute: (k, v) => { box[k] = v; } };
+  const document = Object.assign(new EventTarget(), { readyState: 'complete',
+    querySelectorAll: s => s === '[data-tp-rm-paket]' ? [box] : [], createElement: () => ({ setAttribute() {} }) });
+  assert.equal(add.disabled, true);
+  klick();
+  runInNewContext(src, { document, window: { location: { search: '' } }, URLSearchParams });
+  assert.equal(zeilen.length, 1);
+  assert.equal(add.disabled, false);
+  document.dispatchEvent(new Event('shopify:section:load'));
+  klick();
+  assert.equal(zeilen.length, 2);
+});
