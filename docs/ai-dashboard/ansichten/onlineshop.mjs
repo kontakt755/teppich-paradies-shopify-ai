@@ -310,6 +310,22 @@ function teilPreise(d) {
     </section>`;
 }
 
+function messKarte(d) {
+  if (!d) return '<section class="card"><h2>Webbestellungen und GA4</h2><p>Kein geprüfter Abgleich verfügbar. Die Messquote ist offen.</p></section>';
+  const tag = s => esc(s.split('-').reverse().join('.'));
+  const anteil = d.web ? ' (' + esc((100 * d.treffer / d.web).toFixed(1).replace('.', ',')) + ' %)' : '';
+  return `<section class="card">
+    <h2>Webbestellungen und GA4</h2>
+    <p class="small muted">${tag(d.von)} bis ${tag(d.bis)} einschließlich · Berliner Zeit · ShopifyQL sales und GA4 purchase · Einzelabgleich</p>
+    <p><strong>${esc(d.treffer)} von ${esc(d.web)} Webbestellungen${anteil}</strong> haben einen GA4-Treffer.
+    <strong>${esc(d.ohneTreffer)}</strong> haben keinen Treffer.</p>
+    <p>Von den Treffern haben ${esc(d.mitQuelle)} eine Quellenangabe. Bei ${esc(d.importiert + d.nichtGesetzt + d.mehrdeutig)} bleibt die Herkunft offen
+    (${esc(d.importiert)} importiert ohne Zuordnung, ${esc(d.nichtGesetzt)} ohne Angabe, ${esc(d.mehrdeutig)} widersprüchlich).</p>
+    <p class="small muted">${esc(d.gaOhneWeb)} GA4-Transaktionen ohne passende Webbestellung. Shopify meldet bei ${esc(d.shopOhneQuelle)} Webbestellungen keine Verweisquelle.
+    Die Angaben überschneiden sich. Sie erlauben keine Aussage über Einwilligung, Bezahlung oder die Ursache einer Lücke.</p>
+  </section>`;
+}
+
 export function viewOnlineshop() {
   if (!onlineshop.laedt && Date.now() - onlineshop.geladenAm > NEU_LADEN_NACH_MS) ladeNeu();
   const d = onlineshop.daten;
@@ -318,6 +334,6 @@ export function viewOnlineshop() {
   if (d.nurInhaber) return kopf(null) + emptyState('Gewinn und Preise sieht nur der Inhaber.', '');
   if (!d.verfuegbar) return kopf(null) + emptyState('Noch keine Bestelldaten auf diesem Rechner.', d.hinweis || '');
   const hinweise = (d.hinweise || []).map(h => `<div class="notice warn">${esc(h)}</div>`).join('');
-  const teil = state.route.params.get('teil') === 'preise' ? teilPreise(d) : teilGewinn(d);
+  const teil = state.route.params.get('teil') === 'preise' ? teilPreise(d) : messKarte(d.messung) + teilGewinn(d);
   return kopf(d) + hinweise + teil;
 }
