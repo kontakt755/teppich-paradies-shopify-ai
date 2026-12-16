@@ -128,7 +128,7 @@ test('Kohortentabelle: Monatsnamen, Anteile, Hinweise; ohne Feld keine Tabelle; 
 
 test('Fensteransicht trennt Null, fehlende Beträge und ausgeschlossene Fälle', async () => {
   const u = umgebung();
-  u.config.antwort.kohorten = [{ monat: '2026-09', fenster: [14, 30, 60].map(tage => ({
+  u.config.antwort.kohorten = [{ monat: '2026-09', medianTage: 7.5, mitWarenkauf: 1, musterkunden: 6, fenster: [14, 30, 60].map(tage => ({
     tage, basis: 0, anteil: null, jung: 1, luecke: 2, unklar: 3, musterkosten: 0,
     kostenOffen: 0, rohertrag: null, ertragOffen: 0, geschaetzt: 0,
   })) }];
@@ -136,6 +136,7 @@ test('Fensteransicht trennt Null, fehlende Beträge und ausgeschlossene Fälle',
   const html = u.viewMusterwirkung();
   for (const tage of [14, 30, 60]) assert.ok(html.includes('September 2026 · ' + tage + ' Tage'));
   assert.match(html, /nicht auswertbar/);
+  assert.match(html, /Median in Tagen: 7,5/);
   assert.match(html, /0,00 €/);
   assert.match(html, /– \(0 offen/);
   assert.doesNotMatch(html, /undefined|NaN/);
