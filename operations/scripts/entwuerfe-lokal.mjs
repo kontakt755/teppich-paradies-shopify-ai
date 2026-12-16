@@ -19,8 +19,8 @@ import { mitNurLesen } from '../lib/imap-lesen.mjs';
 import { labelSetzen } from '../lib/imap-label.mjs';
 import { entwurfAblegen } from '../lib/mail-entwuerfe.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
-import { bekannt } from '../lib/postfach-entwuerfe.mjs';
-import { eingangFuerClaude, sammleEntwuerfe, wendeAn } from '../lib/entwuerfe-lokal.mjs';
+import { bekannt, bekanntAktuell } from '../lib/postfach-entwuerfe.mjs';
+import { schreibeEingang, sammleEntwuerfe, wendeAn } from '../lib/entwuerfe-lokal.mjs';
 
 const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
 const args = process.argv.slice(2);
@@ -39,8 +39,8 @@ async function main() {
   const zug = lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
   if (!zug.zugang) { console.error(`kein Postfach-Zugang (${zug.hinweis || 'nachfassen/postfach.json'})`); return 2; }
   if (befehl === 'vorbereiten') {
-    const g = await mitNurLesen(zug.zugang, s => sammleEntwuerfe(s, { bekannteIds: bekannt(privat).mailIds }));
-    schreibe(path.join(ordner, 'eingang.json'), eingangFuerClaude(g));
+    const g = await mitNurLesen(zug.zugang, s => sammleEntwuerfe(s, { bekannteIds: bekannt(privat).mailIds, threadsMitEntwurf: bekanntAktuell(privat).threadsMitEntwurf }));
+    schreibeEingang(ordner, g);
     schreibe(path.join(ordner, 'gesammelt.json'), g);
     const neu = g.verlaeufe.reduce((n, v) => n + v.neueIds.length, 0);
     console.log(JSON.stringify({ verlaeufe: g.verlaeufe.length, neueMails: neu, rest: g.rest, hatEntwurf: g.verlaeufe.filter(v => v.hatEntwurf).length, beantwortet: g.verlaeufe.filter(v => v.beantwortet).length }));
@@ -56,6 +56,8 @@ async function main() {
     const label = trocken ? async (z, ids) => ({ gesetzt: ids, fehlt: [] }) : labelSetzen;
     if (trocken) process.env.TP_PRIVAT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'entw-trocken-'));
     const r = await wendeAn({ privat: trocken ? process.env.TP_PRIVAT_DIR : privat, gesammelt: g, entscheidungen, zugang: zug.zugang, ablegen, label });
+    // Eingang und Verlaeufe enthalten Kundendaten: nach dem Anlegen weg.
+    if (!trocken) for (const n of fs.readdirSync(ordner)) if (/^(eingang|gesammelt|verlauf-\d+)\.json$/.test(n)) fs.rmSync(path.join(ordner, n), { force: true });
     console.log(JSON.stringify({ trocken, entwuerfe: r.entwuerfe, labels: r.labels, abgelehnt: r.abgelehnt.length, gruende: [...new Set(r.abgelehnt)], messung: r.messung }));
     return 0;
   }

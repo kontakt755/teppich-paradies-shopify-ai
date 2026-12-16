@@ -1059,25 +1059,30 @@ einen Weg vor und bestellt nach einem ausdrücklichen Ja zu genau diesem Vorschl
   abhakbar, verschwindet bei „bestellt“ oder „selbst“; sichtbar für Inhaber und Mitarbeiter, Link `#/einkauf?abq=<Nr>`.
   Ohne Vorschlagsdatei bleibt die Quelle still (kein Alarm im Quellenstand).
 
-## Antwort-Entwürfe ohne Gmail-Konnektor: Skript-Schritte (Stufe 3, Etappe 1, 15.12.2026)
+## Antwort-Entwürfe ohne Gmail-Konnektor (Stufe 3, 15./16.12.2026, w-698)
 
-Der Lauf `postfach-entwuerfe` braucht Claude mit den Gmail-Werkzeugen; fehlt der Konnektor beim Start, bleiben neue Mails ohne
-Einordnung (15.12.2026 15:05: dreimal). Die Arbeit wird geteilt, Regeln und Auftragstext bleiben unverändert:
+Der Lauf `postfach-entwuerfe` brauchte Claude mit den Gmail-Werkzeugen; fehlte der Konnektor beim Start, blieben neue Mails ohne
+Einordnung. Der Weg ohne Konnektor teilt die Arbeit, Klassen und Textregeln bleiben gleich:
 
-1. `npm run -s entwuerfe:lokal -- vorbereiten`: neue Mails (Suche wie die Vorprüfung, höchstens 15 Verläufe) nur lesend per
-   IMAP holen, mit Verlauf (letzte 6 Mails), Absendern, „hat schon einen Entwurf“ und „schon beantwortet“. Ablage in
-   `routinen/postfach-entwuerfe/arbeit-lokal/` (`eingang.json` für Claude, `gesammelt.json` nur fürs Skript, Rechte 600).
-   Messung 15.12.2026: 7 Verläufe, 17.000 Zeichen statt 568.000 Tokens je Lauf über den Konnektor.
-2. Claude (später nur Read/Write, keine MCP-Server) liest `eingang.json` und schreibt `entscheidungen.json`: je neue Mail
-   `{ mailId, threadId, klasse, stufe, vertrauen, grund?, entwurf?: { replyToMessageId, to, subject, body } }`.
-3. `npm run -s entwuerfe:lokal -- anlegen --datei <entscheidungen.json> [--trocken]`: prüft jeden Entwurf mit denselben Regeln
-   wie die Wache (`pruefeEntwurf`: ein Empfänger, nur Absender oder Antwort-an, keine Preise, Liefertermine, fremde Links),
-   lehnt Mails ab, die nicht zum Eingang gehören, und Verläufe mit Entwurf oder Antwort, legt den Entwurf per IMAP APPEND ab
-   (nie senden), setzt „Antwort prüfen“ bzw. „Dringend“ per IMAP und schreibt die Messung (`entwuerfe:uebernehmen`-Regeln,
-   Spuren, höchstens 2 Versuche). Scheitert das Ablegen, gibt es keine Zeile, der nächste Takt versucht es neu.
-- **Stand:** Beide Schritte sind getestet (7 Tests) und gegen das echte Postfach nur lesend und als Trockenlauf erprobt. Der Lauf
-  `postfach-entwuerfe` benutzt sie **noch nicht**: Auftragstext für Claude ohne Gmail-Werkzeuge, Wache und `claude-lauf.mjs`
-  folgen als Etappe 2 (Werkbank w-698), nach einem Versuch mit echtem Claude.
+1. **Skript, nur lesend per IMAP** (`lib/entwuerfe-lokal.mjs`, `sammleEntwuerfe`): höchstens 15 Verläufe mit neuen Mails, dazu je Verlauf
+   Antwort-an-Adressen, „hat schon einen Entwurf“, „schon beantwortet“ (auch in einem anderen Verlauf an dieselbe Adresse) und die Zahl
+   früherer Verläufe derselben Adresse. Ablage als `eingang.json` und `verlauf-NN.json` im Arbeitsordner
+   `routinen/postfach-entwuerfe-lokal/arbeit/`.
+2. **Claude mit Read und Write**, beide nur im Arbeitsordner (Lauf `postfach-entwuerfe-lokal`, `--restricted --strict-mcp-config`,
+   kein Bash, keine MCP-Server, Wache wie bisher). Auftragstext privat: `routinen/auftraege/postfach-entwuerfe-lokal.md`.
+   Ergebnis ist genau eine Datei `entscheidungen.json`.
+3. **Skript** (`wendeAn`): prüft jeden Entwurf mit den Regeln der Wache (`pruefeEntwurf`), legt ihn per IMAP APPEND ab (nie senden),
+   setzt „Antwort prüfen“ bzw. „Dringend“ und schreibt die Messung. Endet Claude nicht sauber, wird nichts angewendet. Scheitern
+   Ablage oder Dringend-Label, kommt die Mail im nächsten Takt wieder. Der Arbeitsordner wird nach dem Lauf geleert, auch bei Fehlern,
+   und zu Beginn des nächsten Laufs noch einmal (Kundendaten).
+
+- **Schalter:** an, solange `$TP_PRIVAT_DIR/routinen/postfach-entwuerfe/lokal-an` existiert; Datei löschen = ab dem nächsten Takt
+  wieder der Gmail-Weg. `TP_ENTWUERFE_LOKAL=an|aus` geht vor. Die Bremse `aus` gilt für beide Wege.
+- **Probe:** `node operations/scripts/claude-lauf.mjs postfach-entwuerfe --probe --erzwingen` — echte Mails, echtes Claude, aber kein
+  Entwurf, kein Label, keine Messung, kein Status. Ausgabe nur Zahlen und der Vergleich der Klassen mit der bisherigen Messung.
+- **Von Hand:** `npm run -s entwuerfe:lokal -- vorbereiten` und `-- anlegen --datei <json> [--trocken]`.
+- **Unterschied zum Gmail-Weg:** Lehnt die Prüfung einen Entwurfstext ab, korrigiert Claude ihn nicht in einem zweiten Anlauf; die
+  Mail bekommt `grund: unsicher` und bleibt beim Menschen.
 
 ## Betriebskennzahlen (täglich, ohne KI, 15.12.2026)
 
