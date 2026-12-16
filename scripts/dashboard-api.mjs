@@ -93,6 +93,7 @@ import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } fro
 import { kaufArt, gewinnJeKauf, monatsKopf, monatsVorschlaege, musterJeMonat, berlinTag, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
+import { markiereGlsPaket } from '../operations/lib/gls-paket.mjs';
 import {
   FOTO_ART, FotoFehler, passendeProdukte, produktHinweis, pruefeEingang, titelFuer,
 } from '../operations/lib/baustellenfotos.mjs';
@@ -325,6 +326,10 @@ function bereiteBestellModell(daten, dir, jetzt) {
   const exportDaten = ladeExport(JSON.stringify(daten));
   // Nach der Lagerware: die bekommt keinen Vorschlag.
   const modell = markiereWartende(markiereWegVorschlag(mitLagerware(mitMusterherkunft(aufbereiten(exportDaten, { jetzt }), dir), dir), leseStammdaten(stammdatenPfad(dir))), leseWartende(dir));
+  // Kleine, guenstige Ware von Lieferant A als GLS-Paket vorschlagen; ohne Lexikon (Gewicht) kein Vorschlag.
+  let glsProdukte = [];
+  try { glsProdukte = readJsonGecacht(path.join(dir, 'lexikon', 'produkte.json'))?.produkte || []; } catch { /* kein Vorschlag */ }
+  markiereGlsPaket(modell, leseStammdaten(stammdatenPfad(dir)), glsProdukte);
   // Kurz-Ratgeber zum Beilegen (domains/shopify/ratgeber-pdf): dieselbe Zuordnung wie in der
   // Bestellbestaetigung, Muster zaehlen nicht. Leer = kein Knopf "Ratgeber drucken".
   const roh = new Map(exportDaten.orders.map(o => [o?.id, o]));

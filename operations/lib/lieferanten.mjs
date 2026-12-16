@@ -394,6 +394,8 @@ function schlankePosition(pos, statusAlle, jetzt) {
     florVerlauf: pos.florVerlauf === true,
     // Rollenware/Teppichboden (Warengruppe rolle): Preise sind beim Lieferanten hinterlegt, keine Fakturasperre noetig.
     rollenware: pos.rollenware === true,
+    // Klein und guenstig: als GLS-Paket bestellen (lib/gls-paket.mjs setzt das am Bestellmodell).
+    glsPaket: pos.glsPaket === true,
     sku: geklaert(pos.sku),
     artikelnummer: geklaert(pos.grosshaendlerId),
     farbnummer,
@@ -694,6 +696,13 @@ function fertigeMail({ st, art, an, betreff, zeilen, aufgenommen, fehlt, extra =
 const FAKTURASPERRE_TEXT = 'Bitte Fakturasperre setzen und an den Außendienst weiterleiten, damit er unsere Preise vor der Rechnung hinterlegt.';
 /** Inhaber 09.12.2026: gerollt wird immer auf die kurze Seite, das gibt die kuerzere Rolle. */
 export const KURZE_SEITE_TEXT = 'Bitte jedes Stück auf die kurze Seite rollen (z. B. 220 × 400 cm: Rolle 220 cm lang).';
+
+/** Benutzer 16.12.2026: kleine, guenstige Stuecke als GLS-Paket direkt an den Kunden (Regel: lib/gls-paket.mjs). */
+export const GLS_POSITION_TEXT = 'Versand: bitte auf die kurze Seite rollen und als GLS-Paket direkt an den Kunden schicken (Lieferanschrift mit Telefon steht in dieser Mail).';
+export const GLS_SCHLUSS_TEXT = 'Zum GLS-Paket: Bitte die Kosten inklusive Mindermengenzuschlag und Diesel in der AB nennen und uns die Sendungsnummer schicken. Geht es nicht als Paket, bitte vor dem Versand Bescheid geben.';
+function fuerGlsPaket(p) {
+  return p.glsPaket ? { ...p, ausfuehrung: [...p.ausfuehrung, GLS_POSITION_TEXT] } : p;
+}
 
 const ZIEL_JE_AUFTRAG = new Set([ROUTE.SUPPLIER_DIRECT, ROUTE.SUPPLIER_TO_SITE]);
 
@@ -1101,7 +1110,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
     let nr = 0;
     for (const [orderId, liste] of jeAuftrag) {
       zeilen.push(`Kommission ${liste[0].orderName} – Lieferanschrift:`, ...adressZeilen(adressen.get(orderId), { telefon: true }).map(z => `   ${z}`), '');
-      for (const p of liste) { nr += 1; zeilen.push(...warenPositionsZeilen(fuerLieferantKettelt(p, kettelwege), nr, { mitKunde: false, nachBezeichnung }), ''); }
+      for (const p of liste) { nr += 1; zeilen.push(...warenPositionsZeilen(fuerGlsPaket(fuerLieferantKettelt(p, kettelwege)), nr, { mitKunde: false, nachBezeichnung }), ''); }
     }
   } else if (anKettler) {
     // Ketteln macht der Kettelservice - der Lieferant schneidet nur zu. Kundennamen gehen
@@ -1124,14 +1133,17 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       }
     });
   } else {
-    aufgenommen.forEach((p, i) => zeilen.push(...warenPositionsZeilen(fuerLieferantKettelt(p, kettelwege), i + 1, { nachBezeichnung }), ''));
+    const mitGls = direkt && gruppe.route !== ROUTE.SUPPLIER_TO_SITE;
+    aufgenommen.forEach((p, i) => { const q = fuerLieferantKettelt(p, kettelwege); zeilen.push(...warenPositionsZeilen(mitGls ? fuerGlsPaket(q) : q, i + 1, { nachBezeichnung }), ''); });
   }
+  const glsZahl = anKunden || (direkt && gruppe.route !== ROUTE.SUPPLIER_TO_SITE) ? aufgenommen.filter(p => p.glsPaket).length : 0;
   // Anschrift bleibt vollstaendig (Spedition braucht sie samt Telefon); abholort steht schon in der Einleitung -
   // keine Anschrift des Kettlers, sonst liefert der Lieferant doch dorthin und berechnet Fracht.
   if (direkt) {
     if (adresseOk(zielAdresse)) zeilen.push(gruppe.route === ROUTE.SUPPLIER_TO_SITE ? 'Lieferung direkt an die Baustelle:' : 'Lieferung direkt an unseren Kunden:', ...adressZeilen(zielAdresse, { telefon: true }), '');
   } else if (anKunden) {
-    zeilen.push('Bitte vor der Anlieferung telefonisch avisieren.', '');
+    // Ein Paket wird nicht avisiert; die Bitte gilt nur, solange etwas per Spedition kommt.
+    if (glsZahl < aufgenommen.length || !aufgenommen.length) zeilen.push(glsZahl ? 'Bitte die übrige Ware vor der Anlieferung telefonisch avisieren.' : 'Bitte vor der Anlieferung telefonisch avisieren.', '');
   } else if (anKettler && !abholort) {
     if (adresseOk(kettler)) zeilen.push('Lieferung an unseren Kettelservice:', ...adressZeilen(kettler, { telefon: true }), '');
   } else if (!abholort && adresseOk(zielAdresse)) {
@@ -1142,6 +1154,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   if (fakturasperre) zeilen.push(FAKTURASPERRE_TEXT);
   // Inhaber 09.12.2026: Rollenware immer auf die kurze Seite rollen - bei Lieferung an Kunden, an uns und zum Kettler.
   if (aufgenommen.some(p => p.rollenware)) zeilen.push(KURZE_SEITE_TEXT);
+  if (glsZahl) zeilen.push(GLS_SCHLUSS_TEXT);
   zeilen.push(bestaetigen, '', gruss);
   const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
   // Vorschlag fuer den Dialog: welche offenen Positionen sich fuer den Kettler anbieten.

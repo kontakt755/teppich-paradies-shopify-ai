@@ -15,7 +15,7 @@ import { musterText, musterHerkunftText } from '../../lib/bestellinhalt.mjs';
 import { warteWort, warteTitel } from '../../lib/ampel.mjs';
 import { ampelPlakette, ampelRand, lagerPlakette } from '../../bausteine/ampel.mjs';
 import { imLagerVon } from '../../lib/musterlager-bestand.mjs';
-import { lieferwegPlakette, musterwegPlakette } from '../../bausteine/lieferweg.mjs';
+import { lieferwegPlakette, musterwegPlakette, GLS_PAKET_HINWEIS } from '../../bausteine/lieferweg.mjs';
 import { musterwegVon } from '../../lib/musterweg.mjs';
 import { lieferwegVon, kettlerAbholort } from '../../lib/lieferweg.mjs';
 import { eingangsVorschlag } from '../../lib/beleg-bestellt.mjs';
@@ -203,6 +203,7 @@ function wareZeile(x, namen) {
       ${aus.map(z => `<div class="s">${esc(z)}</div>`).join('')}
       ${wer ? `<div class="s lf-wer">${esc(wer)}</div>` : ''}
       ${lw ? `<div class="s">${lieferwegPlakette(lw)}${p.lagerHinweis && lw.weg === 'lager' ? ` ${esc(p.lagerHinweis)}` : ''}</div>` : p.istMuster && musterwegPlakette(musterwegVon(p, x.eintrag)) ? `<div class="s">${musterwegPlakette(musterwegVon(p, x.eintrag))}</div>` : ''}
+      ${p.glsPaket ? `<div class="s">${esc(GLS_PAKET_HINWEIS)}</div>` : ''}
       ${kettler ? `<div class="s lf-kettler">${abholort ? `Abholung: ${esc(abholort)} – abholen und zum Kettler bringen, nach dem Ketteln dort abholen` : 'Geht zum Kettler – nach dem Ketteln dort abholen'}</div>` : ''}
       ${lieferantenZeile(p, x.eintrag)}
       ${eingang && knopf ? `<div class="s lf-eingang">${esc(eingang.text)}</div>` : ''}
