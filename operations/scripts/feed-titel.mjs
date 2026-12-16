@@ -93,7 +93,9 @@ export function restrollenTitel(produktTitel) {
   const m = t.match(/^(.+?)\s*[–-]\s*(Restposten|Sonderposten),\s*(\d{3})\s?cm$/);
   if (!m) return t.slice(0, 150).trim();
   const name = /teppichboden/i.test(m[1]) ? m[1] : `${m[1]} Teppichboden`;
-  return `${name} – ${m[2]}, ${m[3]} cm breit`.slice(0, 150).trim();
+  // Zu lang: nur den Namen kuerzen, die Breite bleibt vollstaendig.
+  const zusatz = ` – ${m[2]}, ${m[3]} cm breit`;
+  return name.slice(0, 150 - zusatz.length).trim() + zusatz;
 }
 
 /** Nur Feed (M5): "Meterware" hinter "Teppichboden", bei Varianten mit fester Rollenbreite. */
