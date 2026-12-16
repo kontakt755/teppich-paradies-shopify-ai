@@ -4028,7 +4028,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
             const tg = leseTelegram(dir);
             // Je Takt eine Nachricht, die sicher unter der Telegram-Grenze bleibt; der Rest kommt im naechsten Takt.
             const teil = gelMeldungenPortion(gel.meldungen);
-            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Vorbereitung:', ...teil].join('\n') }); gelMeldungenQuittieren(dir, teil); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Vorbereitung:', ...teil].join('\n'), leise: true }); gelMeldungenQuittieren(dir, teil); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
           }
         } catch (e) { ergebnis.fehler.push(`GEL: ${String(e?.message || e).split('\n')[0]}`); }
         // Im Portal auf Abholauftrag gesetzt = verschickt (Benutzer 10.12.2026, operations/lib/gel-abholung.mjs):
@@ -4059,7 +4059,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           ergebnis.fehler.push(...ab.fehler.map(f => `GEL-Abholung: ${f}`));
           if (ab.zeilen.length) {
             const tg = leseTelegram(dir);
-            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Abholauftrag erkannt:', ...ab.zeilen].join('\n') }); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
+            if (tg.ok) { try { await senden({ token: tg.token, chatId: tg.chatId, text: ['GEL-Abholauftrag erkannt:', ...ab.zeilen].join('\n'), leise: true }); } catch (e) { ergebnis.fehler.push(String(e?.message || e).split('\n')[0]); } }
           }
         } catch (e) { ergebnis.fehler.push(`GEL-Abholung: ${String(e?.message || e).split('\n')[0]}`); }
         for (const f of ergebnis.fehler) logFehler('versand-vorbereitung', f);

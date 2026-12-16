@@ -42,11 +42,12 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'nachliefern', datum: '2026-12-09', text: 'Fehlt zu einer Bestellung noch der Bestellvorschlag, vertröste ich nicht mehr: Ich melde mich von selbst, sobald er da ist.' },
   { id: 'erinnerung-wiederkehrend', datum: '2026-12-10', text: 'Wiederkehrende Erinnerungen: „Erinnere mich jeden Montag um 9: Semi fragen“ (auch „täglich“, „werktags“, „alle 2 Wochen Freitag“, „jeden Monat am 1.“). Kommt immer wieder, bis „Notiz 3 erledigt“.' },
   { id: 'weiterleiten-laden', datum: '2026-12-10', text: 'Weiterleiten: „Leite die Anfrage von Müller an den Laden weiter“ – ich zeige Absender, Betreff und Anhänge; „M3 ja“ schickt sie den Kollegen. Nur dorthin, jede Mail nur einmal.' },
+  { id: 'weniger-nachrichten', datum: '2026-12-16', text: 'Weniger Nachrichten: Bericht um 8 Uhr, um 14 Uhr nur bei Neuem. Vom Posteingang höchstens 5 wichtige Punkte, „Liste“ zeigt alles. Reine Infos kommen ohne Ton.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
 
-Posteingang – auf meine Liste: „1 ja, 2 nein, 3 später, 4 Spam“, „Ablegen passt, aber 14 behalten“, oder die Knöpfe.
+Posteingang – „Liste“ zeigt alles; antworten: „1 ja, 2 nein, 3 später, 4 Spam“, „Ablegen passt, aber 14 behalten“, oder die Knöpfe.
 Fotos und PDFs – Beleg schicken, ich ordne zu und lege ab.
 Fragen – „#1268?“ und „Kundennummer bei Lieferant X?“ sofort; sonst frei, z. B. „Hat Kunde Müller bezahlt?“
 Übersicht sofort – „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“, „Offene Muster“

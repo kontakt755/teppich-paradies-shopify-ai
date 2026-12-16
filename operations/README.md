@@ -994,24 +994,25 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   sich Frist, Titel, Umfang, Verfahren oder Wert einer bekannten Bekanntmachung ändert (`ausschreibungen/nachtraege.json`),
   und die Liste erinnert je Verfahren mit Status „bieten“ oder „in-arbeit“ einmal pro Woche, im Portal nach Bieterfragen
   und geänderten Unterlagen zu sehen. Im Portal liest und klickt die Automatik weiterhin nie.
-- **Wann (Rhythmus seit 06.12.2026, Konstanten `SLOTS`, `RUHE_STUNDEN`, `FRIST_SOFORT_TAGE`,
-  `DIENST_SOFORT_STUNDEN`, `DIENST_ENTPRELLUNG_LAEUFE` in `lib/sekretaer.mjs`):** Mo–Sa, je Slot höchstens eine
-  Nachricht. **8 Uhr** Tagesbericht (immer, auch „Alles ruhig“; einziger Ort für Stehendes, jeweils „seit n Tagen“),
-  **14 Uhr** nur Neues, **11 und 17 Uhr** nur, wenn es bei Bestellungen, Versand oder Zuschnitt etwas Neues zu
-  entscheiden gibt. Sonntag, nachts und 12–13 Uhr nichts. Der Dienst läuft stündlich; ein verschlafener Slot wird
-  bis zu seinem `bis` nachgeholt (8 Uhr bis 12 Uhr). **SOFORT** nur bei echter Eskalation: Ausschreibungsfrist in
-  weniger als 24 Stunden („heute“), Dienst länger als 3 Stunden gestört oder stumm (zwei Fehlläufe hintereinander
-  gelten erst als gestört; der Zähler steht in `sekretaer/dienst-zustand.json`, Rechte 600, und läuft bei jedem Lauf
-  weiter), Kunde wartet ausdrücklich oder Zahlungsausfall (Zeile mit `sofort`, `eskalation` oder `kundeWartet` aus
-  den Modulen). Alles andere (Anmeldung nötig, Musterautomatik, Einkauf, Freigaben, Codex) wartet auf den Slot.
-  Fällt eine Eskalation auf 8 oder 14 Uhr, ist es dieses eine Bündel. Schlüssel sind stabil (`zuletzt.json`:
-  `gesehen` = Schlüssel mit Datum des ersten Berichts, `zeilen`, `slots`, `bestellungenSeit`): ohne Zustandsart,
-  Freigaben und Einkauf als Anzahl statt Nummernmenge.
-- **Aufbau des Bündels** (feste Reihenfolge): 1. Zu entscheiden (`bestell-assistent.mjs`,
+- **Wann (Rhythmus seit 06.12.2026, seit 16.12.2026 nur zwei Slots; Konstanten `SLOTS`, `SOFORT_STUNDEN`,
+  `RUHE_STUNDEN`, `FRIST_SOFORT_TAGE`, `DIENST_ENTPRELLUNG_LAEUFE` in `lib/sekretaer.mjs`):** Mo–Sa, je Slot höchstens
+  eine Nachricht. **8 Uhr** Tagesbericht (immer; einziger Ort für Stehendes, jeweils „seit n Tagen“, und für Technik),
+  **14 Uhr** nur Neues. Der Dienst läuft stündlich; ein verschlafener Slot wird bis zu seinem `bis` nachgeholt (8 Uhr
+  bis 12 Uhr). **SOFORT** nur von 8 bis 20 Uhr und nur bei echter Eskalation: Ausschreibungsfrist heute, Kunde wartet
+  ausdrücklich oder Zahlungsausfall (Zeile mit `sofort`, `eskalation` oder `kundeWartet` aus den Modulen). Fällt sie auf
+  8 oder 14 Uhr, ist es dieses eine Bündel. **Technik** (`TECHNIK`: Dienste, Quellen, Musterautomatik, Codex) ist nie
+  ein Anlass, sondern eine Zeile im Tagesbericht; gestört gilt ein Dienst erst nach zwei Fehlläufen
+  (`sekretaer/dienst-zustand.json`). Steht der ganze Mac, meldet das der externe Herzschlag. Schlüssel sind stabil
+  (`zuletzt.json`: `gesehen`, `zeilen`, `slots`, `bestellungenSeit`).
+- **Ton oder leise (seit 16.12.2026):** `sendeTelegram({ …, leise: true })` stellt ohne Ton zu. Leise: Posteingang-Liste
+  und -Quittung, Notizbuch-Liste, GEL-Meldungen, Sendungswächter, Neuerungen, Wochenende. Mit Ton: Bericht, SOFORT,
+  WhatsApp-Hinweise, Zahlungsfreigabe, Erinnerungen, Antworten auf Fragen. Neue Absender: im Zweifel leise.
+- **Aufbau des Bündels** (feste Reihenfolge): zuoberst WhatsApp offen (`whatsapp-antworten.mjs`,
+  `offeneFuerBericht(privat, jetzt)` → `{ zeilen: [{ zeile }] }`, fehlt sie, fällt der Abschnitt weg), dann 1. Zu entscheiden (`bestell-assistent.mjs`,
   `vorschlaegeFuerBericht(privat, jetzt)` → `{ neu, offen, erledigt }`), 2. Heute versenden
   (`versand-vorbereitung.mjs`, `versandFuerBericht` → `{ heuteVersenden, wartetAufNummer, gebucht }`), 3. Zuschnitt
-  (`zuschnitt-bitte.mjs`, `zuschnittFuerBericht` → `{ gesendetHeute, offen }`), 4. Posteingang kurz („Liste folgt“
-  oder Anzahl), 5. Störungen (neue Befunde), 6. Stehendes (nur 8 Uhr). Die Module werden dynamisch geladen
+  (`zuschnitt-bitte.mjs`, `zuschnittFuerBericht` → `{ gesendetHeute, offen }`), 4. Posteingang (nur
+  wenn Antworten in Arbeit sind), 5. Neu (neue Befunde), 6. Stehendes, Notizbuch-Zeile und Technik (nur 8 Uhr). Die Module werden dynamisch geladen
   (`sammleAbschnitte`); fehlt eins oder wirft es, fällt der Abschnitt still weg. Jede Zeile steht in `zeile`, ohne
   Namen und Adressen. Ein Bündel ist eine Nachricht; über 4000 Zeichen wird an Absatz- und Zeilengrenzen geteilt
   („(Teil 1/2)“ vorn, Link am Ende des letzten Teils).
@@ -1153,7 +1154,9 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
 - **Posteingang kontakt@ per Telegram-Liste (Inhaber 04.12.2026):** Die geplante Aufgabe `gmail-aufraeumen`
   archiviert Werbung wie bisher und legt alle übrigen Mails im Posteingang als nummerierte Liste vor
   (`operations/scripts/posteingang-fragen.mjs liste`, Logik `lib/posteingang-fragen.mjs`), höchstens einmal je
-  Bündel, Mo–Sa um 8 und 14 Uhr (wie der Sekretär-Bericht; Konstante `BUENDEL_STUNDEN`). Je Zeile nur Kurzname, Thema, Art und Vorschlag (Freigabe Inhaber, Adressen, Nummern und
+  Bündel, Mo–Sa um 8 und 14 Uhr (wie der Sekretär-Bericht; Konstante `BUENDEL_STUNDEN`). Seit 16.12.2026 als Kurzliste (`formatiereKurz`: höchstens 5 Punkte mit Frist, nötiger Antwort
+  oder Verdacht), um 14 Uhr nur bei neuem Wichtigem; „Liste“ oder der Knopf „Ganze Liste“ zeigt alles. Sammelantworten
+  („alle ja“, „Ablegen passt“) gelten nur für gezeigte Punkte (Feld `gezeigt`). Je Zeile nur Kurzname, Thema, Art und Vorschlag (Freigabe Inhaber, Adressen, Nummern und
   Links werden entfernt). Der Inhaber antwortet per Diktat („1 ja, 2 nein, 3 später, 4 Spam, 5 antworte: …“,
   „rest nein“); `auszug-telegram` legt die Antwort in `$TP_PRIVAT_DIR/sekretaer/posteingang/antworten.json` ab und
   bestätigt (beim Diktat eine Zeile, beim Erledigen eine Zusammenfassung „12 erledigt, 0 Probleme“). „später“ ist eine
@@ -1166,7 +1169,7 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
   5 Minuten) liest getippte und gesprochene Nachrichten zuerst als Notizbuch (`lib/notizbuch.mjs`): „Notiz: …“,
   „Aufgabe: …“, „Erinnere mich morgen um 9: …“ (auch „in 2 Stunden“, „Freitag“, „am 12.12. 10 Uhr“, „heute Abend“),
   „Notizen“ für die Liste, abhaken mit „Notiz 3 erledigt“ (nacktes „3 erledigt“ nur, wenn keine Posteingang-Liste
-  offen ist). Erinnerungen kommen zur Zeit sofort (auch sonntags), die offene Liste Mo–Sa einmal ab 7 Uhr. Ablage nur
+  offen ist). Erinnerungen kommen zur Zeit sofort (auch sonntags), die offene Liste montags ab 7 Uhr ohne Ton (sonst eine Zeile im Tagesbericht). Ablage nur
   in `$TP_PRIVAT_DIR/sekretaer/notizen/notizbuch.json` (Ordner 700, Datei 600) – nie Freigabe-Liste, Werkbank,
   STAND.md oder andere KIs. Ausnahme: „Laden: …“ oder „… gib das an den Laden“ landet getrennt in
   `sekretaer/laden.json` und erscheint als abhakbare Karte „Notiz vom Inhaber an den Laden“ in der Freigabe-Liste

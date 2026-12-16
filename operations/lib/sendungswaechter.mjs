@@ -352,7 +352,8 @@ export function plane({ sendungen = [], journal = null, geklaert = new Set(), je
 
 /** Telegram: nur Dienst, Vorgangsnummer, Sendungsnummer, Befund, Link - nie Namen, Anschrift oder Preise. */
 export function telegramText(neu, { zugestellt = [] } = {}) {
-  if (!neu.length && !zugestellt.length) return '';
+  // Nur „zugestellt“ ist keine Nachricht wert (16.12.2026); das Journal des Waechters haelt es fest.
+  if (!neu.length) return '';
   const zeilen = [];
   if (neu.length) {
     zeilen.push(`Sendungswächter: ${neu.length === 1 ? '1 Sendung auffällig' : `${neu.length} Meldungen`}`);

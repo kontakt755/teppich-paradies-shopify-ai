@@ -4,7 +4,7 @@
  * Betriebsstand ohne KI per Telegram (nur Vorgangsnummern und Link), ohne Telegram per
  * Mac-Mitteilung und Datei. Nur lesen und melden; Logik und Quellen: operations/lib/sekretaer.mjs.
  *
- *   node operations/scripts/sekretaer.mjs               # Mo-Sa 8 Uhr Tagesbericht, 14 Uhr nur Neues, 11/17 Uhr nur Entscheidungen; SOFORT nur bei echter Eskalation
+ *   node operations/scripts/sekretaer.mjs               # Mo-Sa 8 Uhr Tagesbericht, 14 Uhr nur Neues; SOFORT nur bei echter Eskalation
  *   node operations/scripts/sekretaer.mjs --trocken     # nur ausgeben, nichts schreiben, nichts senden
  *   node operations/scripts/sekretaer.mjs --erzwingen   # Fenster und Tagesbericht ignorieren
  *

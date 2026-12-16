@@ -151,9 +151,12 @@ export function zurueckgestellt(privat, jetzt = new Date()) {
   return karte;
 }
 
-export function formatiereListe(liste) {
+export const formatiereListe = liste => baueGanz(liste).text;
+
+/** Ganze Liste samt den Nummern, die wirklich hineinpassten. */
+function baueGanz(liste) {
   const n = liste.punkte.length;
-  if (!n) return 'Posteingang kontakt@: nichts offen.';
+  if (!n) return { text: 'Posteingang kontakt@: nichts offen.', nummern: [] };
   const bearbeiten = liste.punkte.filter(p => !p.ablage);
   const ablage = liste.punkte.filter(p => p.ablage);
   const kopf = `Posteingang kontakt@ – ${bearbeiten.length} zum Bearbeiten, ${ablage.length} zum Ablegen`;
@@ -161,19 +164,72 @@ export function formatiereListe(liste) {
   const bloecke = [];
   if (bearbeiten.length) bloecke.push(['ZUM BEARBEITEN', bearbeiten.map(p => `${p.nr} · ${p.kurz}, ${p.thema} · ${ARTEN[p.art]}\n   → ${p.vorschlag}`)]);
   if (ablage.length) bloecke.push(['ZUM ABLEGEN (Vorschlag)', ablage.map(p => `${p.nr} · ${p.kurz}, ${p.thema}`)]);
+  const nrVon = z => Number(z.slice(0, z.indexOf(' ')));
   let laenge = kopf.length + fuss.length + 40;
   const teile = [];
   let gezeigt = 0;
+  const nummern = [];
   for (const [titel, zeilen] of bloecke) {
     const drin = [];
     for (const z of zeilen) {
       if (laenge + z.length + 1 > TELEGRAM_MAX_ZEICHEN) break;
-      drin.push(z); laenge += z.length + 1; gezeigt += 1;
+      drin.push(z); laenge += z.length + 1; gezeigt += 1; nummern.push(nrVon(z));
     }
     if (drin.length) teile.push(`${titel}\n${drin.join('\n')}`);
   }
   if (gezeigt < n) teile.push(`… und ${n - gezeigt} weitere im nächsten Bündel`);
-  return `${kopf}\n\n${teile.join('\n\n')}\n\n${fuss}`;
+  return { text: `${kopf}\n\n${teile.join('\n\n')}\n\n${fuss}`, nummern };
+}
+
+// --- Kurzliste (Inhaber 16.12.2026) ------------------------------------------------------------
+
+/** So viele Punkte zeigt die Kurzliste; der Rest kommt auf „Ganze Liste“. */
+export const KURZ_MAX = 5;
+const WICHTIG = ['frist', 'antwort', 'verdacht'];
+const istWichtig = p => !p.ablage && WICHTIG.includes(p.art);
+
+/**
+ * Kurzliste statt 24 Punkten: nur Fristen, noetige Antworten und Verdaechtiges, hoechstens KURZ_MAX.
+ * Die Nummern sind die der ganzen Liste. `gezeigt` = diese Nummern; Sammelantworten gelten nur fuer sie.
+ */
+export function formatiereKurz(liste) {
+  const punkte = liste?.punkte || [];
+  if (!punkte.length) return { text: 'Posteingang kontakt@: nichts offen.', gezeigt: [] };
+  const drin = punkte.filter(istWichtig).slice(0, KURZ_MAX);
+  const rest = punkte.length - drin.length;
+  const zeilen = drin.map(p => `${p.nr} · ${p.kurz}, ${p.thema}${p.art === 'frist' ? ' · Frist' : p.art === 'verdacht' ? ' · verdächtig' : ''}\n   → ${p.vorschlag}`);
+  const fuss = [rest ? `${rest} weitere: Knopf oder „Liste“.` : null, drin.length ? 'Antwort z. B.: „2 ja, 3 nein, 5 antworte: …“' : null].filter(Boolean);
+  return {
+    text: [drin.length ? `Posteingang kontakt@ – ${drin.length} wichtig` : 'Posteingang kontakt@ – nichts Dringendes', ...(zeilen.length ? ['', ...zeilen] : []), '', ...fuss].join('\n'),
+    gezeigt: drin.map(p => p.nr),
+  };
+}
+
+/** Gibt es Wichtiges, das in der vorigen Liste noch nicht stand? Nur dann kommt um 14 Uhr eine zweite Liste. */
+export function neuesWichtige(liste, vorher) {
+  const alt = new Set((vorher?.punkte || []).map(p => p.thread));
+  return (liste?.punkte || []).some(p => istWichtig(p) && !alt.has(p.thread));
+}
+
+/** Wurde heute (Berliner Datum) schon eine Liste gesendet oder als „nichts Neues“ abgehakt? */
+export const heuteSchon = (vorher, jetzt = new Date()) => Boolean(vorher?.gesendet) && berlinZeit(new Date(vorher.gesendet)).datum === berlinZeit(jetzt).datum;
+
+export const markiereGezeigt = (liste, nummern) => ({ ...liste, punkte: liste.punkte.map(p => ({ ...p, gezeigt: nummern.includes(p.nr) })) });
+
+export const istListenKnopf = daten => /^pe:[0-9a-z]+:liste$/.test(String(daten || ''));
+export const istListenBefehl = text => /^\s*(?:zeig(?:e)?\s+(?:mir\s+)?)?(?:die\s+)?(?:ganze\s+)?(?:liste|posteingang(?:s?liste)?)\s*[.!?]?\s*$/i.test(String(text ?? ''));
+
+/**
+ * Die ganze Liste zum Nachlesen. Mit Knopfdaten nur, wenn der Knopf zur aktuellen Liste gehoert.
+ * `gezeigt()` nach dem Senden aufrufen: erst dann gelten Sammelantworten fuer alle Punkte.
+ * @returns {{ text, knoepfe, gezeigt } | null}
+ */
+export function zeigeGanzeListe(privat, knopf = null) {
+  const liste = lies(listePfad(privat), null);
+  if (!liste?.punkte?.length) return null;
+  if (knopf && String(knopf).split(':')[1] !== listenKennung(liste)) return null;
+  const { text, nummern } = baueGanz(liste);
+  return { text, knoepfe: listenKnoepfe(liste), gezeigt: () => schreib(listePfad(privat), markiereGezeigt(liste, nummern)) };
 }
 
 const ZAHLWOERTER = {
@@ -254,15 +310,17 @@ export function leseAntwort(nachricht, liste, { jetzt = new Date() } = {}) {
     genannt.add(st.nr);
     antworten.push({ nr: st.nr, thread: p.thread, ...a });
   });
+  // Sammelantworten gelten nur fuer Punkte, die der Inhaber gesehen hat (Kurzliste, 16.12.2026).
+  const gesehen = p => p.gezeigt !== false;
   if (ablageOk) {
-    for (const p of punkte.values()) if (p.ablage && !genannt.has(p.nr)) { genannt.add(p.nr); antworten.push({ nr: p.nr, thread: p.thread, aktion: 'ja' }); }
+    for (const p of punkte.values()) if (gesehen(p) && p.ablage && !genannt.has(p.nr)) { genannt.add(p.nr); antworten.push({ nr: p.nr, thread: p.thread, aktion: 'ja' }); }
   }
   if (bereich) {
     const von = bereich.von ?? Math.max(0, ...antworten.map(a => a.nr)) + 1;
-    for (const p of punkte.values()) if (!genannt.has(p.nr) && p.nr >= von && p.nr <= bereich.bis) { genannt.add(p.nr); antworten.push({ nr: p.nr, thread: p.thread, aktion: bereich.aktion }); }
+    for (const p of punkte.values()) if (gesehen(p) && !genannt.has(p.nr) && p.nr >= von && p.nr <= bereich.bis) { genannt.add(p.nr); antworten.push({ nr: p.nr, thread: p.thread, aktion: bereich.aktion }); }
   }
   if (sammelAktion) {
-    for (const p of punkte.values()) if (!genannt.has(p.nr)) antworten.push({ nr: p.nr, thread: p.thread, aktion: sammelAktion });
+    for (const p of punkte.values()) if (gesehen(p) && !genannt.has(p.nr)) antworten.push({ nr: p.nr, thread: p.thread, aktion: sammelAktion });
   }
   if (!antworten.length && !unklar.length) unklar.push('keine Nummer erkannt');
   // "spaeter" ohne genanntes Datum (auch Sammelantwort, "behalten"): Wiedervorlage am naechsten Werktag.
@@ -349,6 +407,17 @@ export function listenKnoepfe(liste) {
   if (punkte.some(p => p.ablage)) reihe.push({ text: '✓ Ablegen passt', callback_data: `pe:${id}:ablage` });
   reihe.push({ text: '✓ Alle Vorschläge', callback_data: `pe:${id}:alle` });
   return [reihe, [{ text: 'Später', callback_data: `pe:${id}:spaeter` }]];
+}
+
+/** Unter der Kurzliste: ganze Liste zeigen oder die gezeigten Punkte auf spaeter legen. */
+export function kurzKnoepfe(liste, gezeigt) {
+  const n = liste?.punkte?.length || 0;
+  if (!n) return null;
+  const id = listenKennung(liste);
+  const reihe = [];
+  if (n > gezeigt.length) reihe.push({ text: 'Ganze Liste', callback_data: `pe:${id}:liste` });
+  if (gezeigt.length) reihe.push({ text: 'Später', callback_data: `pe:${id}:spaeter` });
+  return reihe.length ? [reihe] : null;
 }
 
 /** Knopfdruck lesen. @returns {{ antworten, unklar } | { veraltet: true } | null} */
