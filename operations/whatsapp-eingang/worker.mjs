@@ -12,7 +12,7 @@
  *   GET  /abholen    hoechstens 50 Ereignisse (Authorization: Bearer ABHOL_SCHLUESSEL)
  *   POST /quittieren {"bis": <id>} loescht bis einschliesslich id
  *   GET  /kunden, POST /kunden-quittieren   dasselbe fuer die Tabelle `kunden`
- *   POST /link       {"an": "4915...", "text": "..."} -> {"pfad": "/a/<token>"} (mit ABHOL_SCHLUESSEL)
+ *   POST /link       {"an": "4915..." oder "" (Chat waehlt man in WhatsApp), "text": "..."} -> {"pfad": "/a/<token>"} (mit ABHOL_SCHLUESSEL)
  *   GET  /a/<token>  Seite mit dem Antwortvorschlag und dem Knopf, der WhatsApp mit dem Text im Eingabefeld oeffnet;
  *                    48 h gueltig. So stehen weder Kundennummer noch Text in der Telegram-Nachricht.
  *   GET  /geoeffnet  {"token": [...]} der geoeffneten Vorschlaege (mit ABHOL_SCHLUESSEL): der Mac erinnert nur an ungeoeffnete.
@@ -56,14 +56,15 @@ const LINK_GUELTIG_MS = 48 * 3600_000;
 const esc = t => String(t).replace(/[&<>"']/g, z => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[z]));
 
 export function linkSeite(an, text) {
-  const q = `phone=${an}&text=${encodeURIComponent(text)}`;
+  // Ohne Nummer (an = '') fragt WhatsApp nach dem Chat.
+  const q = `${an ? `phone=${an}&` : ''}text=${encodeURIComponent(text)}`;
   return `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Antwort in WhatsApp</title>
 <style>body{font:17px/1.45 system-ui;margin:0 auto;max-width:34rem;padding:20px;background:#f4f4f2;color:#1b1b1b}
 .t{background:#d9fdd3;border-radius:14px;padding:14px 16px;white-space:pre-wrap;margin:14px 0 22px}
 a{display:block;text-align:center;padding:16px;border-radius:12px;margin:10px 0;text-decoration:none;font-weight:600}
 .h{background:#0b7a5b;color:#fff}.n{border:1px solid #0b7a5b;color:#0b7a5b}small{color:#666}</style>
-<h1 style="font-size:19px">Vorbereitete Antwort an +${esc(an)}</h1>
+<h1 style="font-size:19px">${an ? `Vorbereitete Antwort an +${esc(an)}` : 'Vorbereitete Antwort – Chat in WhatsApp wählen'}</h1>
 <div class="t">${esc(text)}</div>
 <a class="h" href="${esc(`whatsapp-smb://send?${q}`)}">In WhatsApp Business öffnen</a>
 <a class="n" href="${esc(`https://wa.me/${an}?text=${encodeURIComponent(text)}`)}">In WhatsApp öffnen</a>
@@ -123,7 +124,7 @@ export default {
     if (url.pathname === '/link' && req.method === 'POST') {
       if (!(await berechtigt(req, env))) return antwort(401, 'nein');
       const { an, text } = await req.json().catch(() => ({}));
-      if (!/^\d{8,15}$/.test(String(an || '')) || typeof text !== 'string' || !text.trim() || text.length > 2000) return antwort(400, 'an oder text ungültig');
+      if (!/^(\d{8,15})?$/.test(String(an ?? '-')) || typeof text !== 'string' || !text.trim() || text.length > 2000) return antwort(400, 'an oder text ungültig');
       const token = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
       await env.DB.prepare('DELETE FROM links WHERE erstellt < ?').bind(Date.now() - LINK_GUELTIG_MS).run();
       await env.DB.prepare('INSERT INTO links (token, an, text, erstellt) VALUES (?, ?, ?, ?)').bind(token, String(an), text, Date.now()).run();

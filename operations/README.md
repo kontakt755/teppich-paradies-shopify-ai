@@ -917,6 +917,9 @@ Nummer noch Text.
   steht oben im Sekretär-Bericht (`offeneFuerBericht`) und wird nach 2 Stunden einmal erinnert (nur 8–20 Uhr). Hinweise
   kommen tagsüber mit Ton, nachts ohne. „Geöffnet“ heißt angesehen, nicht sicher beantwortet.
 - Log: das des Dolmetscher-Diensts.
+- Einen fertigen Text (z. B. aus einem KI-Chat) auf demselben Weg aufs Handy schicken, Nummer optional:
+  `node operations/scripts/whatsapp-link.mjs <textdatei> [nummer]`. Es geht nur der Telegram-Hinweis mit Knopf raus,
+  nichts an den Kunden.
 
 ## Ausschreibungen: Vorbereitungspaket je neuem Treffer (ohne KI, seit 03.12.2026)
 

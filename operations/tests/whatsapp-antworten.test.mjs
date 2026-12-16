@@ -93,6 +93,11 @@ test('Worker: Link anlegen, Seite oeffnet WhatsApp mit Text, HTML wird maskiert,
   assert.ok(html.includes(`https://wa.me/${KUNDE}?text=Hallo%20`));
   assert.ok(html.includes('whatsapp-smb://send?phone='));
   assert.ok(!html.includes('<b>'));
+  const ohne = await worker.fetch(new Request('https://w/link', { method: 'POST', headers: { authorization: 'Bearer ak' }, body: JSON.stringify({ an: '', text: 'Hallo' }) }), env);
+  const seiteOhne = await (await worker.fetch(new Request('https://w' + (await ohne.json()).pfad), env)).text();
+  assert.ok(seiteOhne.includes('whatsapp-smb://send?text=Hallo'));
+  assert.ok(seiteOhne.includes('https://wa.me/?text=Hallo'));
+  assert.equal((await worker.fetch(new Request('https://w/link', { method: 'POST', headers: { authorization: 'Bearer ak' }, body: JSON.stringify({ text: 'Hallo' }) }), env)).status, 400);
   zeile.erstellt -= 49 * 3600_000;
   assert.equal((await worker.fetch(new Request('https://w' + pfad), env)).status, 410);
   assert.equal((await worker.fetch(new Request('https://w/a/' + 'f'.repeat(48)), env)).status, 410);
