@@ -1,0 +1,44 @@
+{%- doc -%}
+  Lader fuer alles, was die Produktseite erst nach dem LCP-Bild braucht (Issue 2986):
+  Skript-Platzhalter aus snippets/tp-skript-spaet und die Schriftschnitte Mittel/Fett aus
+  snippets/theme-styles-variables (style[data-tp-spaet], bis dahin media="not all").
+
+  Hintergrund: Der LCP ist mobil bandbreitengebunden. Gemessen live am 16.12. (Lighthouse,
+  je 3 Laeufe): 5,26 s normal, 4,23 s wenn diese Dateien nicht mit dem Bild konkurrieren.
+
+  Start: LCP-Bild geladen oder fehlgeschlagen, erste Bedienung, spaetestens nach 6 s -
+  immer erst, wenn das HTML vollstaendig ist (vorher fehlen Platzhalter).
+{%- enddoc -%}
+{%- if request.page_type == 'product' and request.design_mode == false -%}
+<script>
+  (function () {
+    var gewollt = false, bereit = document.readyState !== 'loading', fertig = false;
+    function laden() {
+      if (fertig || !gewollt || !bereit) return;
+      fertig = true;
+      document.querySelectorAll('style[data-tp-spaet]').forEach(function (s) { s.media = 'all'; });
+      document.querySelectorAll('script[type="text/tp-spaet"]').forEach(function (platz) {
+        var s = document.createElement('script');
+        if (platz.hasAttribute('data-modul')) s.type = 'module';
+        s.async = false;
+        s.src = platz.getAttribute('data-src');
+        platz.replaceWith(s);
+      });
+    }
+    function los() { gewollt = true; laden(); }
+    ['pointerdown', 'touchstart', 'keydown', 'wheel', 'mousemove', 'scroll'].forEach(function (art) {
+      addEventListener(art, los, { once: true, passive: true, capture: true });
+    });
+    function dom() {
+      bereit = true;
+      var bild = document.querySelector('img.product-media__image[fetchpriority="high"]');
+      if (!bild || bild.complete) return los();
+      bild.addEventListener('load', los, { once: true });
+      bild.addEventListener('error', los, { once: true });
+      laden();
+    }
+    if (bereit) dom(); else document.addEventListener('DOMContentLoaded', dom, { once: true });
+    setTimeout(los, 6000);
+  })();
+</script>
+{%- endif -%}

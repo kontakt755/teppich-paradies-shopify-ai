@@ -15,7 +15,7 @@
   @param {boolean} [muster] - Dielenoptik: Laufrichtung per Bild waehlen
   @param {boolean} [nur_finder] - Meterware-Hilfe nur bei gueltiger Finder-Uebergabe zeigen
 {% enddoc %}
-<script src="{{ 'tp-raummass.js' | asset_url }}" defer></script>
+{%- render 'tp-skript-spaet', datei: 'tp-raummass.js' -%}
 {%- if art == 'paket' -%}
 <details class="tp-rm tp-rm--paket" data-tp-rm-paket>
   <summary class="tp-rm__summary">

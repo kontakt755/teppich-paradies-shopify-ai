@@ -24,6 +24,8 @@
   endif
 -%}
 
+{%- render 'tp-spaet-laden' -%}
+
 <script type="importmap">
   {
     "imports": {
@@ -130,29 +132,17 @@
   href="{{ 'events.js' | asset_url }}"
   fetchpriority="low"
 >
-<script
-  src="{{ 'popover-polyfill.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
+{%- render 'tp-skript-spaet', datei: 'popover-polyfill.js', modul: true -%}
 <script
   src="{{ 'overflow-list.js' | asset_url }}"
   type="module"
   fetchpriority="low"
 ></script>
 {%- if tp_produktmodule -%}
-<script
-  src="{{ 'quick-add.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
+{%- render 'tp-skript-spaet', datei: 'quick-add.js', modul: true -%}
 {%- endif -%}
 {% if settings.show_add_discount_code %}
-  <script
-    src="{{ 'cart-discount.js' | asset_url }}"
-    type="module"
-    fetchpriority="low"
-  ></script>
+  {%- render 'tp-skript-spaet', datei: 'cart-discount.js', modul: true -%}
 {% endif %}
 
 <script
@@ -165,11 +155,7 @@
   type="module"
   fetchpriority="low"
 ></script>
-<script
-  src="{{ 'product-card.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
+{%- render 'tp-skript-spaet', datei: 'product-card.js', modul: true -%}
 {%- if tp_produktmodule -%}
 <script
   src="{{ 'product-form.js' | asset_url }}"
@@ -228,26 +214,10 @@
   type="module"
   fetchpriority="low"
 ></script>
-<script
-  src="{{ 'layered-slideshow.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
-<script
-  src="{{ 'anchored-popover.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
-<script
-  src="{{ 'floating-panel.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
-<script
-  src="{{ 'video-background.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
+{%- render 'tp-skript-spaet', datei: 'layered-slideshow.js', modul: true -%}
+{%- render 'tp-skript-spaet', datei: 'anchored-popover.js', modul: true -%}
+{%- render 'tp-skript-spaet', datei: 'floating-panel.js', modul: true -%}
+{%- render 'tp-skript-spaet', datei: 'video-background.js', modul: true -%}
 <script
   src="{{ 'component-quantity-selector.js' | asset_url }}"
   type="module"
@@ -265,21 +235,9 @@
   type="module"
   fetchpriority="low"
 ></script>
-<script
-  src="{{ 'volume-pricing.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
-<script
-  src="{{ 'price-per-item.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
-<script
-  src="{{ 'volume-pricing-info.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
+{%- render 'tp-skript-spaet', datei: 'volume-pricing.js', modul: true -%}
+{%- render 'tp-skript-spaet', datei: 'price-per-item.js', modul: true -%}
+{%- render 'tp-skript-spaet', datei: 'volume-pricing-info.js', modul: true -%}
 
 {% if localization.available_countries.size > 1 or localization.available_languages.size > 1 %}
   <script
@@ -290,11 +248,7 @@
 {% endif %}
 
 {% if template == 'product' or template.name == 'product' or request.page_type == 'product' %}
-  <script
-    src="{{ 'sticky-add-to-cart.js' | asset_url }}"
-    type="module"
-    fetchpriority="low"
-  ></script>
+  {%- render 'tp-skript-spaet', datei: 'sticky-add-to-cart.js', modul: true -%}
   <script type="module">
     import { RecentlyViewed } from '@theme/recently-viewed-products';
     RecentlyViewed.addProduct('{{ product.id }}');

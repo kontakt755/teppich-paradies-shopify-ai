@@ -1,0 +1,19 @@
+{%- doc -%}
+  Bindet ein Theme-Skript ein, das fuer den ersten Bildschirm und fuer den Kauf nicht
+  gebraucht wird. Auf der Produktseite steht nur ein Platzhalter; snippets/tp-spaet-laden
+  laedt ihn nach dem LCP-Bild, bei der ersten Bedienung oder spaetestens nach 6 s.
+  Ueberall sonst und im Theme-Editor: normales Skript-Tag wie bisher.
+
+  Nicht hierher: Rechner, Kaufknopf, Varianten, Warenkorb, Skripte mit sichtbarem Umbau
+  beim Start und Skripte, die ohne readyState-Pruefung auf DOMContentLoaded warten.
+
+  @param {string} datei - Dateiname in assets/
+  @param {boolean} [modul] - ES-Modul (type="module", fetchpriority low), sonst defer
+{%- enddoc -%}
+{%- if request.page_type == 'product' and request.design_mode == false -%}
+  <script type="text/tp-spaet" data-src="{{ datei | asset_url }}"{% if modul %} data-modul{% endif %}></script>
+{%- elsif modul -%}
+  <script src="{{ datei | asset_url }}" type="module" fetchpriority="low"></script>
+{%- else -%}
+  <script src="{{ datei | asset_url }}" defer></script>
+{%- endif -%}

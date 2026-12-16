@@ -5,11 +5,7 @@
   @param {string} [class] - Additional CSS classes to apply to the predictive search component.
 {% enddoc %}
 
-<script
-  src="{{ 'predictive-search.js' | asset_url }}"
-  type="module"
-  fetchpriority="low"
-></script>
+{%- render 'tp-skript-spaet', datei: 'predictive-search.js', modul: true -%}
 
 <dialog-component
   id="search-modal"
