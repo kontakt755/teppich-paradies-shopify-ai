@@ -61,6 +61,7 @@ export const SICHERUNGSPFADE = Object.freeze([
   'whatsapp/gesendet.json',
   // Dolmetscher: offene Auftraege an den Abholer - ohne sie geht seine Antwort an niemanden.
   'whatsapp/dolmetscher.json',
+  'whatsapp/antworten-wissen.md',
   // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
   'hersteller/zuordnung.json',
   // Gleiches Produkt beim Hersteller mit Kennwerten aus dem Datenblatt (Recherche 08.12.2026).
@@ -234,6 +235,7 @@ export const NICHT_GESICHERT = Object.freeze({
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
   'whatsapp/dolmetscher-protokoll.jsonl': 'nur Beleg des Dolmetschers mit Nachrichtentexten - fuer den Betrieb nicht noetig',
+  'whatsapp/antworten.json': 'Kundennachrichten der letzten 14 Tage als Kontext fuer Antwortvorschlaege - das Original steht in WhatsApp, baut sich von selbst neu auf',
   'whatsapp/dolmetscher-postausgang.jsonl': 'Warteschlange: eine Nachricht gilt nur 15 Minuten, danach geht sie nie mehr raus - nichts zu sichern',
   'whatsapp/zugang.json': 'Token des WhatsApp-Systemnutzers bei Meta - im Business-Manager neu erzeugen (Systemnutzer, Token generieren)',
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',

@@ -7,7 +7,8 @@
  *   - schickt Auftraege der Verkaeufer ("<Rufname>, …") gekuerzt auf Deutsch und Tuerkisch an den Abholer,
  *     mit Bestaetigung an den Verkaeufer,
  *   - uebersetzt die Antwort des Abholers ins Deutsche und schickt sie dem Verkaeufer.
- * Alles andere bleibt unangetastet (kein Lesebestaetigen, keine Antwort).
+ * Alles andere bleibt unangetastet (kein Lesebestaetigen, keine Antwort). Fuer Kundennachrichten laeuft im selben Dienst
+ * die zweite Schleife aus operations/lib/whatsapp-antworten.mjs (Entwurf + Telegram-Hinweis, kein Versand).
  *
  * Privat: $TP_PRIVAT_DIR/whatsapp/zugang.json (token, phoneNumberId, wabaId, appSecret, eingang: {url, schluessel}),
  * Rollen aus $TP_PRIVAT_DIR/lieferanten/stammdaten.json (absender.verkaeufer, absender.abholer, absender.dolmetscherTest),
@@ -29,6 +30,7 @@ import {
   leererZustand, aufraeumen, fensterOffen,
 } from '../lib/whatsapp-dolmetscher.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { schleife as antwortSchleife } from '../lib/whatsapp-antworten.mjs';
 import { leseAusgang, postausgangPfad, HOECHSTALTER_MS as POST_HOECHSTALTER_MS } from '../lib/dolmetscher-postausgang.mjs';
 
 export const privatDir = (env = process.env) => env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
@@ -260,7 +262,8 @@ async function main(argv) {
   }
   if (argv[0] === '--einmal') { console.log(`${await abrufen({ privat, zugang })} Nachricht(en) verarbeitet`); return 0; }
   if (argv.length) throw new Error(`Unbekanntes Argument: ${argv[0]}`);
-  await dauerschleife({ privat });
+  // Zweite Schleife im selben Dienst: Antwortvorschlaege fuer Kundennachrichten (sendet nie an Kunden).
+  await Promise.all([dauerschleife({ privat }), antwortSchleife({ privat, leseZugang })]);
   return 0;
 }
 
