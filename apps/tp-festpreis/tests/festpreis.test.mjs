@@ -571,7 +571,7 @@ function rollenShop(breite = 4) {
   d.quelle.basis = { reference: { variants: { pageInfo: { hasNextPage: false }, nodes: [rolle] } } };
   const jeCm = breite / 100; // Bestandseinheit 1 m2 voller Rollenbreite: 25 cm bei 4 m, 20 cm bei 5 m
   const raster = breite === 5 ? [40, 60, 80, 100, 160, 200, 240, 300] : [50, 75, 100, 150, 200, 250, 300];
-  const shop = { fp: null, rolle, d, writes: [], cm: 0 };
+  const shop = { fp: null, raster, rolle, d, writes: [], cm: 0 };
   shop.admin = async (q, vars) => {
     if (q === DATEN) return d;
     if (q.includes('query Zuschnitt(')) return { product: { variants: { pageInfo: { hasNextPage: false },
@@ -661,6 +661,14 @@ test('Rollenbundle: 500-cm-Rolle (20 cm je Einheit) bucht den richtigen Verbrauc
   assert.equal(r.ok, true);
   assert.equal(s.fp.variants.nodes[0].productVariantComponents.nodes[0].quantity, 4);
   assert.equal((await festpreis(s.admin, anfrage({ w: 80, l: 150, zuschnittCm: 100 }), pilot)).ok, false);
+});
+test('Rollenbundle: fehlt die passende Rasterstufe, keine Anlage mit der naechstgroesseren', async () => {
+  // 200 cm Verbrauch = 8 m2; ohne die Stufe 200 wuerde 250 (10 m2) gebucht, das Control Center verlangt genau 8.
+  const s = rollenShop();
+  s.raster.splice(s.raster.indexOf(200), 1);
+  const r = await festpreis(s.admin, anfrage({ w: 200, l: 300, zuschnittCm: 250 }), pilot);
+  assert.equal(r.ok, false);
+  assert.deepEqual(s.writes, []);
 });
 test('Rollenbundle: abgebrochene Anlage wird beim naechsten Aufruf fertiggestellt', async () => {
   const s = rollenShop();

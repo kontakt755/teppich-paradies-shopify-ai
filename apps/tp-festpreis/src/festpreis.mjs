@@ -436,6 +436,9 @@ async function rollenFestpreis(admin, anfrage, opt, q, zuschnitt, b) {
   if (varianten.some(v => !Number.isSafeInteger(v.cm) || v.cm <= 0 || !v.requiresComponents)) return fehler();
   const zus = M.rollenZuschnitt(b.form, w, l, breite, varianten, richtung);
   if (!zus?.ausreichend || zus.variante.cm !== anfrage.zuschnittCm) return fehler();
+  // Genau der aufgerundete Mindestverbrauch in m2, wie ihn das Control Center verlangt
+  // (operations/lib/festpreis-zeile.mjs). Fehlt die Rasterstufe, gelten die bisherigen Zeilen.
+  if (zus.variante.cm * breite !== Math.ceil(zus.verbrauchCm * breite / 10000) * 10000) return fehler();
   const kom = (await admin(`query ZuschnittKomponente($id: ID!) {
     productVariant(id: $id) { productVariantComponents(first: 2) { nodes {
       quantity productVariant { id inventoryPolicy inventoryItem { tracked } }
