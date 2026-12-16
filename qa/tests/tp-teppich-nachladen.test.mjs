@@ -77,17 +77,16 @@ function rechnerHarness(saved = { w: 200, l: 300 }) {
   const plus = form.appendChild(h.node('button', { 'data-tp-rechner-plus': '' }));
   const wahl = {};
   for (const [name, value, farben] of [['farbe', '', ''], ['farbe', 'grau', '8,5'], ['art', '', ''], ['art', 'flauschig', ''], ['art', 'robust', '']]) {
-    const label = form.appendChild(h.node('label'));
-    const r = label.appendChild(h.node('input', { 'data-tp-rechner-wahl': name, ...(farben ? { 'data-tp-farben': farben } : {}) }));
-    r.value = value; r.checked = value === '';
-    wahl[name + ':' + value] = r;
+    const feld = wahl[name] ||= form.appendChild(Object.assign(h.node('select', { 'data-tp-rechner-wahl': name }), { selectedIndex: 0 }));
+    feld.options = feld.children;
+    feld.appendChild(Object.assign(h.node('option', farben ? { 'data-tp-farben': farben } : {}), { value }));
   }
   for (const key of ['daten', 'fehler', 'ergebnis', 'liste', 'summe']) root.appendChild(h.node('div', { [`data-tp-rechner-${key}`]: '' }));
   root.querySelector('[data-tp-rechner-daten]').setAttribute('data-tp-rechner-quelle', '/data');
   let storage = JSON.stringify(saved);
   const context = vm.createContext({ document: h.doc, URL, URLSearchParams, fetch: h.fetch, setTimeout: fn => fn(), sessionStorage: { getItem: () => storage, setItem: (_, v) => { storage = v; }, removeItem: () => { storage = 'null'; } }, window: { location: { href: 'https://example.test/collection', search: '', replace() {} } } });
   vm.runInContext(read('assets/tp-masstepich-rechnung.js'), context); vm.runInContext(rechner, context);
-  const waehle = (name, value) => { for (const [k, r] of Object.entries(wahl)) if (k.startsWith(name + ':')) r.checked = k === name + ':' + value; wahl[name + ':' + value].dispatchEvent({ type: 'change' }); };
+  const waehle = (name, value) => { wahl[name].selectedIndex = wahl[name].children.findIndex(o => o.value === value); wahl[name].dispatchEvent({ type: 'change' }); };
   return { ...h, root, form, w, l, mehr, plus, wahl, waehle, storage: () => JSON.parse(storage), async answer(text = daten, ok = true) { h.requests.at(-1).resolve({ ok, status: ok ? 200 : 503, text: async () => text }); await tick(); } };
 }
 
@@ -367,7 +366,8 @@ test('Schnellauswahl Art filtert die Liste sofort, ohne neue Anfrage', async () 
   assert.equal(liste.length, 1); assert.match(karteText(liste[0]), /Flausch/);
   assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /^1 von 1 Qualitäten Ihrer Auswahl gibt es in 100 × 100 cm/);
   assert.equal(h.requests.length, 1);
-  h.waehle('art', 'robust');
+  assert.deepEqual(h.wahl.art.children.map(o => o.value), ['', 'flauschig'], 'Art ohne Treffer steht nicht zur Auswahl');
+  h.waehle('farbe', 'grau'); await h.answer(JSON.stringify({ ...JSON.parse(zwei), teppiche: [null] }));
   assert.match(h.root.querySelector('[data-tp-rechner-summe]').textContent, /Keine Qualität passt zu Ihrer Auswahl/);
 });
 
