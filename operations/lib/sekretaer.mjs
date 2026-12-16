@@ -25,28 +25,28 @@ import { leseVermerkStand } from './belegvermerke.mjs';
 export { leseBestellExport };
 
 /**
- * Ein Rhythmus fuer alles (Inhaber 2026-12-06, Analyse "weniger, bessere Nachrichten"): Mo-Sa je Slot hoechstens
- * eine Nachricht. 8 Uhr = Tagesbericht (immer; einziger Ort fuer Stehendes), 14 Uhr = nur Neues, 11 und 17 Uhr =
- * nur wenn es bei Bestellungen, Versand oder Zuschnitt etwas zu entscheiden gibt. `bis` = erste Stunde, in der der
- * Slot nicht mehr nachgeholt wird (der Dienst laeuft stuendlich; ein verschlafener Lauf holt den Slot noch nach).
- * Sonntag, nachts und 12-13 Uhr geht nichts raus - ausser einer echten Eskalation (SOFORT).
+ * Ein Rhythmus fuer alles (Inhaber 2026-12-06), seit 2026-12-16 nur noch zwei Slots: Die Auswertung 09.-16.12. zeigte
+ * 86 Nachrichten in 8 Tagen und keine Reaktion auf die Zwischenberichte (11/17 Uhr) und die Stoerungsmeldungen.
+ * 8 Uhr = Tagesbericht (immer; einziger Ort fuer Stehendes und Technik), 14 Uhr = nur Neues. `bis` = erste Stunde,
+ * in der der Slot nicht mehr nachgeholt wird (der Dienst laeuft stuendlich; ein verschlafener Lauf holt ihn noch nach).
+ * Sonntag und 12-13 Uhr geht nichts raus - ausser einer echten Eskalation (SOFORT), und die nur 8-20 Uhr.
  */
 export const SLOTS = Object.freeze([
   { stunde: 8, art: 'tag', bis: 12 },
-  { stunde: 11, art: 'zusatz', bis: 12 },
   { stunde: 14, art: 'buendel', bis: 16 },
-  { stunde: 17, art: 'zusatz', bis: 19 },
 ]);
 export const WERKTAGE = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const RUHE_STUNDEN = Object.freeze([12, 13]);
 export const TAGESBERICHT_AB_STUNDE = SLOTS[0].stunde;
+/** SOFORT nur in diesen Stunden (von einschliesslich, bis ausschliesslich); nachts wartet es auf den Morgen. */
+export const SOFORT_STUNDEN = Object.freeze({ von: 8, bis: 20 });
 /** Ausschreibungsfristen, die ueberhaupt gemeldet werden (Tage bis zur Frist); SOFORT nur ab FRIST_SOFORT_TAGE. */
 export const FRIST_MELDEN_TAGE = 3;
 /** Frist in weniger als 24 Stunden = "heute" (tage <= 0). */
 export const FRIST_SOFORT_TAGE = 0;
 /** Ein Dienst gilt erst nach zwei Fehllaeufen hintereinander als gestoert (Entprellung gegen Flattern)... */
 export const DIENST_ENTPRELLUNG_LAEUFE = 2;
-/** ...und geht sofort raus, wenn er laenger als so viele Stunden gestoert ist. */
+/** ...und steht mit Dauer im Bericht, wenn er laenger als so viele Stunden gestoert ist. Nie SOFORT (16.12.2026). */
 export const DIENST_SOFORT_STUNDEN = 3;
 export const TELEGRAM_MAX_ZEICHEN = 4000;
 export const TELEGRAM_ZEITLIMIT_MS = 20_000;
@@ -104,6 +104,9 @@ export function bewerteBestellungen(export_, { jetzt = new Date(), seit }) {
   return { neu, einkaufOffen, ...(ergebnis.hinweis ? { einkaufHinweis: ergebnis.hinweis } : {}) };
 }
 
+/** Befunde, bei denen der Inhaber nichts tun kann oder muss: nie eigener Anlass, nur eine Zeile im Tagesbericht. */
+const TECHNIK = /^(dienst|stumm|quelle|muster|codex):/;
+
 const nummern = liste => {
   const zeigen = liste.slice(0, MAX_NUMMERN).join(', ');
   return liste.length > MAX_NUMMERN ? `${zeigen} und ${liste.length - MAX_NUMMERN} weitere` : zeigen;
@@ -111,8 +114,8 @@ const nummern = liste => {
 
 /**
  * Befunde = Dinge, die der Inhaber wissen muss; jeder hat einen stabilen `key` (ohne Zustandsart, ohne Mengen:
- * eine kleine Aenderung macht einen Befund nicht "neu"), `sofort` (nur echte Eskalation: Frist in weniger als 24 h,
- * Dienst laenger als 3 Std. gestoert) und `neu` (noch nie in einem Bericht gezeigt). Alles andere wartet auf den
+ * eine kleine Aenderung macht einen Befund nicht "neu"), `sofort` (nur echte Eskalation: Frist in weniger als 24 h),
+ * `technik` (Dienste, Quellen, KI-Staende: nur im Tagesbericht, zusammengefasst) und `neu` (noch nie in einem Bericht gezeigt). Alles andere wartet auf den
  * naechsten Slot; Stehendes steht nur im Tagesbericht um 8 Uhr, mit Alter.
  * `neueBestellungen` sind bezahlte Bestellungen seit dem letzten Bericht: Info, kein Befund.
  * `dienstZustand` (aus `dienst-zustand.json`) traegt die Entprellung: {id: {seit, laeufe, zeit}}.
@@ -121,7 +124,7 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZu
   const bekannt = bekanntMap(zuletzt);
   const befunde = [];
   const neuerDienstZustand = {};
-  const add = (key, text, sofort = false) => befunde.push({ key, text, sofort, neu: !bekannt.has(key) });
+  const add = (key, text, sofort = false) => befunde.push({ key, text, sofort, neu: !bekannt.has(key), ...(TECHNIK.test(key) ? { technik: true } : {}) });
   const quelleFehlt = (name) => add(`quelle:${name}`, `${name}: nicht lesbar`);
 
   const z = sammlung.zugaenge;
@@ -143,11 +146,11 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZu
       const seit = vorher?.seit && Number.isFinite(Date.parse(vorher.seit)) ? vorher.seit : jetzt.toISOString();
       neuerDienstZustand[r.id] = { seit, laeufe, zeit: r.zeit || null };
       const std = (jetzt.getTime() - Date.parse(seit)) / 3_600_000;
-      if (std >= DIENST_SOFORT_STUNDEN) add(`dienst:${r.id}:sofort`, `Dienst seit ${Math.floor(std)} Std. gestört: ${r.titel}${art}`, true);
+      if (std >= DIENST_SOFORT_STUNDEN) add(`dienst:${r.id}:sofort`, `Dienst seit ${Math.floor(std)} Std. gestört: ${r.titel}${art}`);
       else if (laeufe >= DIENST_ENTPRELLUNG_LAEUFE) add(`dienst:${r.id}`, `Dienst gestört: ${r.titel}${art}`);
     } else if (r.stumm) {
       const std = r.stummSeit ? Math.max(1, Math.round((jetzt.getTime() - Date.parse(r.stummSeit)) / 3_600_000)) : null;
-      add(`stumm:${r.id}`, `Dienst stumm: ${r.titel}${std ? ` (seit ${std} Std.)` : ''}`, std !== null && std >= DIENST_SOFORT_STUNDEN);
+      add(`stumm:${r.id}`, `Dienst stumm: ${r.titel}${std ? ` (seit ${std} Std.)` : ''}`);
     }
   }
 
@@ -250,6 +253,7 @@ async function ladeModul(name, deps) {
     if (name === 'zuschnitt') return await import('./zuschnitt-bitte.mjs');
     if (name === 'kunden') return await import('./kunden-nachhaken.mjs');
     if (name === 'montage') return await import('./montage-check.mjs');
+    if (name === 'whatsapp') return await import('./whatsapp-antworten.mjs');
   } catch { /* Modul noch nicht in main */ }
   return null;
 }
@@ -348,15 +352,20 @@ async function rufe(modul, funktion, privat, jetzt) {
   try { return (await modul[funktion](privat, jetzt)) ?? null; } catch { return null; }
 }
 
-/** Ein Satz zum Posteingang: die Liste geht als eigene Nachricht direkt nach dem Buendel (Aufgabe gmail-aufraeumen). */
-export function posteingangZeile(privat, jetzt = new Date()) {
+/** Ein Satz zum Posteingang, nur wenn Antworten des Inhabers noch in Arbeit sind (die Liste kommt als eigene Nachricht). */
+export function posteingangZeile(privat) {
   const lies = (datei) => { try { return JSON.parse(fs.readFileSync(path.join(sekretaerDir(privat), 'posteingang', datei), 'utf8')); } catch { return null; } };
-  const liste = lies('liste.json');
-  const offen = (lies('antworten.json') || []).filter(a => !a.erledigt).length;
-  const heute = berlinZeit(jetzt).datum;
-  const raus = liste?.gesendet && berlinZeit(new Date(liste.gesendet)).datum === heute;
-  const n = liste?.punkte?.length || 0;
-  return `Posteingang: ${raus ? `Liste ist raus (${n} Punkt(e))` : 'Liste folgt'}${offen ? `, ${offen} Antwort(en) werden erledigt` : ''}`;
+  // `aufgegeben` = nach drei Versuchen beendet, wird nicht mehr bearbeitet.
+  const offen = (lies('antworten.json') || []).filter(a => !a.erledigt && !a.aufgegeben).length;
+  return offen ? `Posteingang: ${offen} Antwort(en) von dir werden erledigt` : null;
+}
+
+/** Eine Zeile zum Notizbuch fuer den Tagesbericht (die ganze Liste kommt nur montags oder auf „Notizen“). */
+export function notizbuchZeile(privat) {
+  let daten;
+  try { daten = JSON.parse(fs.readFileSync(path.join(sekretaerDir(privat), 'notizen', 'notizbuch.json'), 'utf8')); } catch { return null; }
+  const n = (daten?.eintraege || []).filter(e => !e.erledigtAm && e.art !== 'erinnerung').length;
+  return n ? `Notizbuch: ${n} offen („Notizen“ zeigt sie)` : null;
 }
 
 /**
@@ -364,19 +373,24 @@ export function posteingangZeile(privat, jetzt = new Date()) {
  *   { zeilen: [{ zeile, sofort }], ...Zaehler }
  */
 export async function sammleAbschnitte({ privat, jetzt = new Date() }, deps = {}) {
-  const [ba, ve, zu, ku, mo] = await Promise.all([ladeModul('bestellAssistent', deps), ladeModul('versand', deps), ladeModul('zuschnitt', deps), ladeModul('kunden', deps), ladeModul('montage', deps)]);
-  const [b, v, z, k, m] = await Promise.all([
+  const [ba, ve, zu, ku, mo, wa] = await Promise.all([ladeModul('bestellAssistent', deps), ladeModul('versand', deps), ladeModul('zuschnitt', deps), ladeModul('kunden', deps), ladeModul('montage', deps), ladeModul('whatsapp', deps)]);
+  const [b, v, z, k, m, w] = await Promise.all([
     rufe(ba, 'vorschlaegeFuerBericht', privat, jetzt),
     rufe(ve, 'versandFuerBericht', privat, jetzt),
     rufe(zu, 'zuschnittFuerBericht', privat, jetzt),
     rufe(ku, 'nachhakenFuerBericht', privat, jetzt),
     rufe(mo, 'montageFuerBericht', privat, jetzt),
+    rufe(wa, 'offeneFuerBericht', privat, jetzt),
   ]);
   let aktivBestellen = null;
   try { aktivBestellen = typeof ba?.leseKonfig === 'function' ? ba.leseKonfig(privat).aktiv === true : null; } catch { aktivBestellen = null; }
   let posteingang = null;
-  try { posteingang = (deps.posteingang || (() => posteingangZeile(privat, jetzt)))(); } catch { posteingang = null; }
+  try { posteingang = (deps.posteingang || (() => posteingangZeile(privat)))(); } catch { posteingang = null; }
+  let notizen = null;
+  try { notizen = (deps.notizen || (() => notizbuchZeile(privat)))(); } catch { notizen = null; }
   return {
+    // Kunden, deren WhatsApp noch niemand beantwortet hat (whatsapp-antworten.mjs) - steht immer ganz oben.
+    whatsapp: w?.zeilen?.length ? { zeilen: zeilenAus(w.zeilen) } : null,
     entscheiden: b && !b.veraltet ? entscheidenAbschnitt(b, aktivBestellen) : null,
     versand: v ? versandAbschnitt(v) : null,
     zuschnitt: z ? zuschnittAbschnitt(z) : null,
@@ -385,10 +399,12 @@ export async function sammleAbschnitte({ privat, jetzt = new Date() }, deps = {}
     // Montage-Check (montage-check.mjs): nur Luecken vor Kundenterminen, ebenfalls nur im Tagesbericht.
     montage: m?.zeilen?.length ? { zeilen: zeilenAus(m.zeilen) } : null,
     posteingang,
+    notizen,
   };
 }
 
 const ABSCHNITTE = [
+  ['whatsapp', 'WhatsApp offen'],
   ['montage', 'Termin bald – fehlt noch'],
   ['entscheiden', 'Zu entscheiden'],
   ['versand', 'Heute versenden'],
@@ -417,19 +433,18 @@ const zeileNeu = (z, zuletzt) => !(zuletzt?.zeilen || []).includes(z.zeile);
 
 /**
  * Wann geht etwas raus? Hoechstens eine Nachricht je Slot (SLOTS), Mo-Sa, nie 12-13 Uhr, nie nachts.
- * SOFORT geht jederzeit, aber nur bei echter Eskalation: ein neuer Befund mit `sofort` (Frist in weniger als
- * 24 Stunden, Dienst laenger als 3 Std. gestoert) oder eine neue Abschnittszeile mit `sofort`/`kundeWartet`.
- * Slot 8 Uhr = Tagesbericht (immer); 14 Uhr = nur bei Neuem; 11 und 17 Uhr = nur bei Neuem zu Bestellungen,
- * Versand oder Zuschnitt. `--erzwingen` ignoriert alles.
+ * SOFORT geht von 8 bis 20 Uhr, aber nur bei echter Eskalation: ein neuer Befund mit `sofort` (Frist in weniger als
+ * 24 Stunden) oder eine neue Abschnittszeile mit `sofort`/`kundeWartet`.
+ * Slot 8 Uhr = Tagesbericht (immer); 14 Uhr = nur bei Neuem (Technik zaehlt nicht). `--erzwingen` ignoriert alles.
  */
 export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], abschnitte = null, erzwingen = false }) {
   if (erzwingen) return { senden: true, art: 'tag' };
   const z = berlinZeit(jetzt);
   const bekannt = bekanntMap(zuletzt);
-  const neueBefunde = befunde.filter(b => !bekannt.has(b.key));
+  const neueBefunde = befunde.filter(b => !b.technik && !bekannt.has(b.key));
   // Hilfezeilen („Antwort: B3 ja …“) sind nie selbst ein Grund zu senden.
   const neueZeilen = sendeZeilen(abschnitte).filter(x => !x.hilfe && zeileNeu(x, zuletzt));
-  const eskalation = neueBefunde.some(b => b.sofort === true) || neueZeilen.some(x => x.sofort);
+  const eskalation = z.stunde >= SOFORT_STUNDEN.von && z.stunde < SOFORT_STUNDEN.bis && (neueBefunde.some(b => b.sofort === true) || neueZeilen.some(x => x.sofort));
   const erledigt = zuletzt?.slots?.datum === z.datum ? zuletzt.slots.stunden || [] : [];
   const faellig = WERKTAGE.includes(z.wochentag) && !RUHE_STUNDEN.includes(z.stunde);
   const slot = faellig ? SLOTS.find(s => z.stunde >= s.stunde && z.stunde < s.bis && !erledigt.includes(s.stunde)) : null;
@@ -442,16 +457,15 @@ export function entscheide({ jetzt = new Date(), zuletzt = null, befunde = [], a
   // `slot` = aktuelle Stunde: schreibeZuletzt markiert damit alle Slots bis hierher als bedient (auch beim Nachholen).
   if (slot.art === 'tag') return { senden: true, art: 'tag', slot: z.stunde };
   if (slot.art === 'buendel' && (neueBefunde.length || neueZeilen.length)) return { senden: true, art: 'buendel', slot: z.stunde };
-  if (slot.art === 'zusatz' && neueZeilen.length) return { senden: true, art: 'zusatz', slot: z.stunde };
-  return { senden: false, grund: slot.art === 'zusatz' ? 'nichts zu entscheiden' : 'kein neuer Befund' };
+  return { senden: false, grund: 'kein neuer Befund' };
 }
 
 const seitText = n => (n <= 0 ? 'seit heute' : n === 1 ? 'seit 1 Tag' : `seit ${n} Tagen`);
 
 /**
  * Baut den Bericht. Reihenfolge: 1) Zu entscheiden, 2) Heute versenden, 3) Zuschnitt, 4) Posteingang, 5) Stoerungen
- * (neue Befunde), 6) Stehendes (nur Tagesbericht, mit Alter). Je Art: sofort = nur Eskalation; tag = alles;
- * buendel = nur Neues; zusatz = nur Neues aus 1-3.
+ * (neue Befunde), 6) Stehendes (nur Tagesbericht, mit Alter), 7) Technik (nur Tagesbericht, eine Zeile). Davor, falls
+ * vorhanden, WhatsApp offen. Je Art: sofort = nur Eskalation; tag = alles; buendel = nur Neues.
  * @returns {{ text, keys, zeilen }} text ohne Kuerzung (zum Senden mit `teile` zerlegen); keys/zeilen = was gezeigt wurde
  */
 export function baueBericht({ befunde = [], neueBestellungen = [], belegZeile = null, abschnitte = null, zuletzt = null, art = 'tag', link = null, jetzt = new Date() }) {
@@ -485,19 +499,22 @@ export function baueBericht({ befunde = [], neueBestellungen = [], belegZeile = 
   }
   if (['tag', 'buendel'].includes(art) && abschnitte?.posteingang) bloecke.push(['Posteingang', [`- ${abschnitte.posteingang.replace(/^Posteingang:\s*/, '')}`]]);
 
-  let neuB = befunde.filter(b => !bekannt.has(b.key));
+  const technik = art === 'tag' ? befunde.filter(b => b.technik) : [];
+  const sonst = befunde.filter(b => !b.technik);
+  let neuB = sonst.filter(b => !bekannt.has(b.key));
   if (art === 'sofort') neuB = neuB.filter(b => b.sofort);
-  if (art === 'zusatz') neuB = [];
-  const stehend = art === 'tag' ? befunde.filter(b => bekannt.has(b.key)) : [];
-  if (neuB.length) bloecke.push(['Störungen', neuB.map(b => `- ${b.text}`)]);
+  const stehend = art === 'tag' ? sonst.filter(b => bekannt.has(b.key)) : [];
+  if (neuB.length) bloecke.push(['Neu', neuB.map(b => `- ${b.text}`)]);
   if (stehend.length) bloecke.push(['Stehendes', stehend.map(b => `- ${b.text} (${seitText(tageZwischen(bekannt.get(b.key) || z.datum, z.datum))})`)]);
-  for (const b of [...neuB, ...stehend]) gezeigteKeys.push(b.key);
+  for (const b of [...neuB, ...stehend, ...technik]) gezeigteKeys.push(b.key);
 
   const info = [];
   if (['tag', 'buendel'].includes(art) && neueBestellungen.length) info.push(`Neu bezahlt: ${neueBestellungen.length} Bestellung(en), ${nummern(neueBestellungen)}`);
   if (art === 'tag' && belegZeile) info.push(belegZeile);
+  if (art === 'tag' && abschnitte?.notizen) info.push(abschnitte.notizen);
+  if (technik.length) info.push(`Technik: ${technik.map(b => b.text).slice(0, 4).join('; ')}${technik.length > 4 ? ` und ${technik.length - 4} weitere` : ''}`);
 
-  punkte += bloecke.filter(([t]) => ['Störungen', 'Stehendes'].includes(t)).reduce((n, [, zl]) => n + zl.length, 0);
+  punkte += bloecke.filter(([t]) => ['Neu', 'Stehendes'].includes(t)).reduce((n, [, zl]) => n + zl.length, 0);
   const kopf = art === 'sofort' ? 'SOFORT' : punkte ? `${punkte} Punkt${punkte === 1 ? '' : 'e'}` : (art === 'tag' ? 'Alles ruhig' : 'Neues');
   const zeilen = [`Sekretär ${tt}.${mm}.: ${kopf}`];
   for (const [titel, zl] of bloecke) zeilen.push('', `${titel}:`, ...zl);
@@ -625,8 +642,11 @@ export function leseTelegram(privat, { stat = fs.statSync, lies = fs.readFileSyn
   return { ok: true, token, chatId, link };
 }
 
-/** Telegram Bot API sendMessage; wirft einen Fehler ohne Token. */
-export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { holen = globalThis.fetch } = {}) {
+/**
+ * Telegram Bot API sendMessage; wirft einen Fehler ohne Token. `leise: true` = Zustellung ohne Ton und Vibration, fuer
+ * reine Infos (Inhaber 16.12.2026). Mit Ton bleiben: Bericht, Fristen, WhatsApp, Freigaben, Erinnerungen, Antworten.
+ */
+export async function sendeTelegram({ token, chatId, text, knoepfe = null, leise = false }, { holen = globalThis.fetch } = {}) {
   // Gespraechsverlauf und Kurzantwort-Vermerk (sekretaer-verlauf.mjs), fuer jeden Prozess gleich und VOR dem Senden:
   // sobald Telegram die Nachricht haben koennte, gilt kein „ja“ mehr fuer eine aeltere Vorschau (Codex-Review #2874).
   // Nur fuer den Chat des Inhabers aus telegram.json (leseTelegram hat den Ordner gemerkt); wirft nie.
@@ -635,7 +655,7 @@ export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { h
   let eintrag = null;
   if (ziel) { try { verlauf = await import('./sekretaer-verlauf.mjs'); eintrag = verlauf.nachGesendet(ziel, { text }); } catch { verlauf = null; } }
   try {
-    const r = await sendeTelegramRoh({ token, chatId, text, knoepfe }, holen);
+    const r = await sendeTelegramRoh({ token, chatId, text, knoepfe, leise }, holen);
     if (verlauf && eintrag) verlauf.merkeZugestellt(ziel, eintrag);
     return r;
   } catch (e) {
@@ -644,13 +664,13 @@ export async function sendeTelegram({ token, chatId, text, knoepfe = null }, { h
   }
 }
 
-async function sendeTelegramRoh({ token, chatId, text, knoepfe }, holen) {
+async function sendeTelegramRoh({ token, chatId, text, knoepfe, leise }, holen) {
   let antwort;
   try {
     antwort = await holen(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, TELEGRAM_MAX_ZEICHEN), disable_web_page_preview: true, ...(knoepfe ? { reply_markup: { inline_keyboard: knoepfe } } : {}) }),
+      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, TELEGRAM_MAX_ZEICHEN), disable_web_page_preview: true, ...(leise ? { disable_notification: true } : {}), ...(knoepfe ? { reply_markup: { inline_keyboard: knoepfe } } : {}) }),
       signal: AbortSignal.timeout(TELEGRAM_ZEITLIMIT_MS),
     });
   } catch (e) {

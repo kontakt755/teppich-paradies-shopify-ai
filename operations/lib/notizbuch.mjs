@@ -412,10 +412,11 @@ export function formatiereListe(daten, { jetzt = new Date(), titel = 'Dein Notiz
   return zeilen.join('\n').slice(0, 4000);
 }
 
-const istWerktag = d => d.getDay() !== 0;
+/** Die ganze Liste nur montags (16.12.2026: sechs Tage dieselben fuenf Punkte); sonst eine Zeile im Tagesbericht. */
+const istListentag = d => d.getDay() === 1;
 
 /**
- * Ein Takt (alle 5 Minuten aus dem Telegram-Abholer): faellige Erinnerungen senden, morgens die Liste.
+ * Ein Takt (alle 5 Minuten aus dem Telegram-Abholer): faellige Erinnerungen senden, montags morgens die Liste (ohne Ton).
  * Ein fehlgeschlagener Versand bleibt offen und wird beim naechsten Takt wiederholt.
  * Wiederkehrende Erinnerungen bekommen nach dem Senden ihren naechsten Termin und bleiben offen.
  * @returns {{ erinnert: number, morgen: boolean, fehler?: string }}
@@ -441,10 +442,10 @@ export async function notizbuchTakt({ privat, jetzt = new Date(), senden }) {
     } catch (f) { ergebnis.fehler = String(f?.message || f).slice(0, 120); break; }
   }
   const heute = `${jetzt.getFullYear()}-${zwei(jetzt.getMonth() + 1)}-${zwei(jetzt.getDate())}`;
-  if (!ergebnis.fehler && istWerktag(jetzt) && jetzt.getHours() >= MORGEN_AB_STUNDE && daten.morgenGesendet !== heute) {
+  if (!ergebnis.fehler && istListentag(jetzt) && jetzt.getHours() >= MORGEN_AB_STUNDE && daten.morgenGesendet !== heute) {
     const text = formatiereListe(daten, { jetzt, titel: 'Guten Morgen – dein Notizbuch' });
     try {
-      if (text) { await senden(text); ergebnis.morgen = true; }
+      if (text) { await senden(text, { leise: true }); ergebnis.morgen = true; }
       daten.morgenGesendet = heute;
       geaendert = true;
     } catch (f) { ergebnis.fehler = String(f?.message || f).slice(0, 120); }

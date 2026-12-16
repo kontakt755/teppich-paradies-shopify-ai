@@ -122,7 +122,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const tg = (deps.leseTelegram || leseTelegram)(privat);
     const senden = deps.senden || sendeTelegram;
     const schicke = async (nachricht, knoepfe = null) => {
-      for (const teil of teile(nachricht)) await senden({ token: tg.token, chatId: tg.chatId, text: teil, ...(knoepfe ? { knoepfe } : {}) });
+      for (const teil of teile(nachricht)) await senden({ token: tg.token, chatId: tg.chatId, text: teil, leise: true, ...(knoepfe ? { knoepfe } : {}) });
     };
     if (ungesendet.length) {
       if (!tg.ok) hinweise.push('Telegram nicht eingerichtet – Meldung steht nur im Control Center');

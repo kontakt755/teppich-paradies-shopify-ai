@@ -4022,11 +4022,8 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   `schon-erledigt`, `unbrauchbar`, `nicht-relevant`, `doppelt`, sonst 400; bei „erledigt“ kein Grund) und speichert
   ihn zusammen mit der Art (`quelle`) im Abhak-Stand. `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`
   zählt je Art: vorgelegt, erledigt, nicht nötig je Grund und die Quote erledigt ÷ abgehakt – nur Zahlen.
-- **Telegram gebündelt:** der Sekretär sendet höchstens zwei Bündel am Tag (Tagesbericht ab 8 Uhr, zweites Bündel
-  ab 14 Uhr nur bei Neuem seit dem Tagesbericht; `zuletzt.json` merkt es sich als `zweitesBuendel`). Dazwischen geht
-  sofort nur Dringendes raus: jeder Befund trägt `dringend` (Störungen und stumme Dienste, „Anmeldung nötig“,
-  Musterautomatik, nicht lesbare Bestelldaten, Ausschreibungsfristen in höchstens 3 Tagen). „Einkauf offen“,
-  „Freigaben offen“, Codex-Kontingent und „neu bezahlt“ warten auf das nächste Bündel.
+- **Telegram gebündelt:** Tagesbericht ab 8 Uhr, zweites Bündel ab 14 Uhr nur bei Neuem; dazwischen nur echte
+  Eskalationen. Maßgeblich ist `operations/README.md`, Abschnitt zum Sekretär („Wann“, „Ton oder leise“).
 
 ### Stufe 3 (03.12.2026): auch für Mitarbeiter, Karten übernehmen, Einkauf nur bezahlte
 

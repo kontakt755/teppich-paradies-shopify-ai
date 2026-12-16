@@ -7,7 +7,7 @@
  *   node operations/scripts/posteingang-fragen.mjs offen                     # offene Antworten des Inhabers (JSON) samt Listenpunkt
  *   node operations/scripts/posteingang-fragen.mjs erledigt < ergebnisse.json # [{thread,ok,ergebnis}] -> eintragen, Bestaetigung an Telegram
  *
- * Liste kommt Mo-Sa um 8 und 14 Uhr (wie der Sekretaer-Bericht); "spaeter" legt einen Punkt bis zum genannten Tag
+ * Liste kommt Mo-Sa um 8 Uhr als Kurzliste (hoechstens 5 wichtige Punkte, ohne Ton), um 14 Uhr nur bei neuem Wichtigem; "spaeter" legt einen Punkt bis zum genannten Tag
  * (sonst bis zum naechsten Werktag) zurueck.
  * Optionen: --trocken (nichts senden/schreiben, Text ausgeben), --erzwingen (Liste auch ausserhalb des Buendels senden).
  * Exit 0 ok, 1 Fehler, 2 falscher Aufruf.
@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
 import { leseTelegram, sendeTelegram } from '../lib/sekretaer.mjs';
-import { listenKnoepfe, baueListe, formatiereListe, sollSenden, zurueckgestellt, lies, schreib, listePfad, offeneAntworten, trageErledigtEin } from '../lib/posteingang-fragen.mjs';
+import { kurzKnoepfe, baueListe, formatiereKurz, neuesWichtige, heuteSchon, markiereGezeigt, sollSenden, zurueckgestellt, lies, schreib, listePfad, offeneAntworten, trageErledigtEin } from '../lib/posteingang-fragen.mjs';
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
   const privat = privatDir(deps.env || process.env);
@@ -34,7 +34,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (trocken || !text) { if (text) console.log(text); return; }
     const t = (deps.telegram || leseTelegram)(privat);
     if (!t.ok) throw new Error(`Telegram nicht eingerichtet (${t.grund})`);
-    await (deps.senden || sendeTelegram)({ token: t.token, chatId: t.chatId, text, ...(knoepfe ? { knoepfe } : {}) });
+    await (deps.senden || sendeTelegram)({ token: t.token, chatId: t.chatId, text, leise: true, ...(knoepfe ? { knoepfe } : {}) });
   };
   try {
     if (befehl === 'offen') {
@@ -46,9 +46,17 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (befehl === 'liste') {
       const vorher = lies(listePfad(privat), null);
       const liste = baueListe(eingabe(), { jetzt, zurueck: zurueckgestellt(privat, jetzt) });
-      const raus = sollSenden({ vorher, jetzt, erzwingen });
-      if (raus) await senden(formatiereListe(liste), listenKnoepfe(liste));
-      if (!trocken) schreib(listePfad(privat), { ...liste, gesendet: raus ? jetzt.toISOString() : vorher?.gesendet || null, punkte: raus ? liste.punkte : (vorher?.punkte || liste.punkte) });
+      const faellig = sollSenden({ vorher, jetzt, erzwingen });
+      // Zweite Liste des Tages nur, wenn etwas Wichtiges dazukam; sonst gilt die vom Morgen mit ihren Nummern weiter.
+      if (faellig && !erzwingen && heuteSchon(vorher, jetzt) && !neuesWichtige(liste, vorher)) {
+        if (!trocken) schreib(listePfad(privat), { ...vorher, gesendet: jetzt.toISOString() });
+        console.log('Nichts Wichtiges dazugekommen; nichts geschickt, alte Nummern gelten weiter.');
+        return 0;
+      }
+      const raus = faellig;
+      const kurz = formatiereKurz(liste);
+      if (raus) await senden(kurz.text, kurzKnoepfe(liste, kurz.gezeigt));
+      if (!trocken) schreib(listePfad(privat), raus ? { ...markiereGezeigt(liste, kurz.gezeigt), gesendet: jetzt.toISOString() } : vorher ? { ...vorher, gesendet: vorher.gesendet || null } : { ...liste, gesendet: null });
       console.log(raus ? `Liste mit ${liste.punkte.length} Punkt(en) gesendet.` : 'Liste in diesem Bündel schon gesendet; nichts geschickt, alte Nummern gelten weiter.');
       return 0;
     }
