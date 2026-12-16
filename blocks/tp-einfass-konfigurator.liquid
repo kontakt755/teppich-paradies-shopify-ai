@@ -677,6 +677,7 @@
         "produkt": {{ product.title | json }},
         {%- comment -%} Festpreis-Zeile: nur aktiv, wenn das Shop-Metafeld tp_kasse.festpreis_url gesetzt ist {%- endcomment -%}
         "handle": {{ product.handle | json }},
+        "rollen_bundle": {% if shop.metafields.tp_kasse.rollen_bundle.value == true %}true{% else %}false{% endif %},
         "festpreis_url": {{ shop.metafields.tp_kasse.festpreis_url.value | default: '' | json }},
         "produkt_id": {{ product.id | json }},
         "produkt_url": {{ product.url | json }},

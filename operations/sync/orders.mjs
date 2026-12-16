@@ -8,7 +8,7 @@
  */
 
 import { GraphQLProxy } from '../../workflow/graphql-proxy.mjs';
-import { istFestpreisZeile, festpreisSku, alsQuellzeile } from '../lib/festpreis-zeile.mjs';
+import { istFestpreisZeile, festpreisSku, alsQuellzeile, rollenFestpreis } from '../lib/festpreis-zeile.mjs';
 
 export { GraphQLProxy };
 
@@ -47,7 +47,7 @@ const LINE_ITEM_FELDER = `
           customAttributes { key value }
           # Bundle-Komponente (z. B. Rollenware unter "Zuschnitt von der Rolle"):
           # die Zeile ist ein Bestandsabgang, kein eigener Zuschnitt.
-          lineItemGroup { id productId title quantity customAttributes { key value } }
+          lineItemGroup { id productId variantId variantSku title quantity customAttributes { key value } }
           image { url altText }
           variant {
 ${VARIANTE_FELDER}          }`;
@@ -287,9 +287,12 @@ ${VARIANTE_FELDER}    }
  */
 export async function ergaenzeFestpreisQuellen(proxy, orders, { warten } = {}) {
   const offen = [];
-  for (const o of orders) for (const li of o.lineItems?.nodes ?? []) if (istFestpreisZeile(li)) offen.push(li);
+  for (const o of orders) for (const li of o.lineItems?.nodes ?? []) {
+    if (istFestpreisZeile(li)) offen.push(li);
+    else if (!li.festpreis && festpreisSku(li.lineItemGroup?.variantSku)) offen.push(li.lineItemGroup);
+  }
   if (!offen.length) return { zeilen: 0, fehler: null };
-  const ids = [...new Set(offen.map(li => festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId))];
+  const ids = [...new Set(offen.flatMap(li => li.variantSku ? [li.variantId, festpreisSku(li.variantSku).quellvarianteId].filter(Boolean) : [festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId]))];
   const quellen = new Map();
   let fehler = null;
   try {
@@ -306,7 +309,11 @@ export async function ergaenzeFestpreisQuellen(proxy, orders, { warten } = {}) {
     const nodes = o.lineItems?.nodes;
     if (!Array.isArray(nodes)) continue;
     nodes.forEach((li, i) => {
-      if (istFestpreisZeile(li)) nodes[i] = alsQuellzeile(li, quellen.get(festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId) ?? null);
+      const gruppe = li.lineItemGroup;
+      if (!li.festpreis && festpreisSku(gruppe?.variantSku)) {
+        const anzahl = nodes.filter(z => (z.lineItemGroup ?? z.festpreis?.komponente?.lineItemGroup)?.id === gruppe.id).length;
+        nodes[i] = rollenFestpreis(li, quellen, anzahl);
+      } else if (istFestpreisZeile(li)) nodes[i] = alsQuellzeile(li, quellen.get(festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId) ?? null);
     });
   }
   return { zeilen: offen.length, fehler };

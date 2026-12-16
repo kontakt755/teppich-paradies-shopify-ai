@@ -560,3 +560,93 @@ test('neuSetzen(): Sonderformen werden mit Form und Radius nachgerechnet', async
   assert.equal(r.varianten, 2, 'Radius 15 gibt es nicht');
   assert.deepEqual(r.geaendert, [{ sku: 'FP-7-AE20-200x300-K', alt: '400.00', neu: '428.52' }]);
 });
+
+function rollenShop() {
+  const d = daten({ mindest: '129.0', mehr: [{ namespace: 'custom', key: 'zuschnitt_von_rolle', value: 'gid://shopify/Product/21' }] });
+  d.quelle.variants.nodes[0].title = 'Default Title';
+  d.quelle.metafields.nodes.find(m => m.key === 'max_laenge_cm').value = '700';
+  d.quelle.tags.push('sonderposten');
+  d.quelle.variants.nodes[0].price = '0.57';
+  const rolle = { id: 'gid://shopify/ProductVariant/42', rb: { value: '4' }, availableForSale: true, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } };
+  d.quelle.basis = { reference: { variants: { pageInfo: { hasNextPage: false }, nodes: [rolle] } } };
+  const shop = { fp: null, rolle, d, writes: [], cm: 0 };
+  shop.admin = async (q, vars) => {
+    if (q === DATEN) return d;
+    if (q.includes('query Zuschnitt(')) return { product: { variants: { pageInfo: { hasNextPage: false },
+      nodes: [50, 75, 100, 150, 200, 250, 300].map(cm => ({ id: String(cm), title: cm + ' cm', availableForSale: true, requiresComponents: true })) } } };
+    if (q.includes('query ZuschnittKomponente')) {
+      shop.cm = Number(vars.id);
+      return { productVariant: { productVariantComponents: { nodes: [{ quantity: shop.cm / 25, productVariant: rolle }] } } };
+    }
+    if (q.includes('query RollenProdukt')) return { fp: shop.fp };
+    shop.writes.push(q.split('(')[0]);
+    if (q.includes('mutation RollenEntwurf')) {
+      const i = vars.i;
+      assert.equal(i.status, 'DRAFT');
+      const v = i.variants[0];
+      assert.equal(v.requiresComponents, true);
+      shop.fp = { ...i, id: 'P', quelle: i.metafields[0], publiziert: false, variants: { nodes: [{
+        ...v, id: 'gid://shopify/ProductVariant/77', title: v.optionValues[0].name, sku: v.inventoryItem.sku
+      }] } };
+      return { productSet: { product: shop.fp, userErrors: [] } };
+    }
+    if (q.includes('mutation RollenVerknuepfen')) {
+      const [{ id, quantity }] = vars.input[0].productVariantRelationshipsToCreate;
+      assert.equal(id, rolle.id);
+      assert.equal(quantity, shop.cm / 25);
+      shop.fp.variants.nodes[0].productVariantComponents = { nodes: [{ productVariant: { id }, quantity: shop.falsch ? 1 : quantity }] };
+      return { productVariantRelationshipBulkUpdate: { userErrors: [] } };
+    }
+    if (q.includes('mutation RollenStatus')) {
+      shop.fp.status = vars.i.status;
+      return { productUpdate: { userErrors: [] } };
+    }
+    if (q.includes('mutation RollenPublizieren')) {
+      shop.fp.publiziert = true;
+      return { publishablePublish: { userErrors: [] } };
+    }
+    throw new Error('unerwarteter Aufruf');
+  };
+  return shop;
+}
+
+const pilot = { heute: HEUTE, rollenBundle: true, publikation: 'PUB' };
+test('Rollenbundle: Verbrauch serverseitig, Preis und eine sichere Variante je Maß', async () => {
+  for (const [w, l, cm] of [[80, 150, 100], [150, 80, 100], [50, 50, 50], [200, 300, 200], [250, 300, 250]]) {
+    const s = rollenShop();
+    const a = anfrage({ w, l, zuschnittCm: cm });
+    const r = await festpreis(s.admin, a, pilot);
+    assert.equal(r.variante, 77);
+    assert.equal(r.properties._RollenverbrauchCm, String(cm));
+    assert.equal(r.properties._Rollenzuschnitt, undefined);
+    assert.equal(s.fp.handle, 'fp-rolle-fp-7-r-' + w + 'x' + l + '-k');
+    assert.equal(s.fp.publiziert, true);
+    assert.equal(s.fp.status, 'UNLISTED');
+    if (w === 80) {
+      assert.equal(r.preisCent, 15580);
+      assert.equal(s.fp.variants.nodes[0].title, '80 × 150 cm, gekettelt');
+    }
+    if (w === 50) assert.ok(r.preisCent >= 12900);
+    s.writes.length = 0;
+    assert.deepEqual(await festpreis(s.admin, a, pilot), r);
+    assert.deepEqual(s.writes, []);
+    s.fp.variants.nodes[0].price = '0.01';
+    assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
+  }
+});
+test('Rollenbundle: ohne Freischaltung, mit manipuliertem Zuschnitt oder Überverkauf keine Anlage', async () => {
+  const s = rollenShop();
+  const a = anfrage({ w: 80, l: 150, zuschnittCm: 100 });
+  assert.equal((await festpreis(s.admin, a, { heute: HEUTE })).ok, false);
+  for (const zuschnittCm of [null, 75, 101, 150]) assert.equal((await festpreis(s.admin, { ...a, zuschnittCm }, pilot)).ok, false);
+  s.rolle.inventoryPolicy = 'CONTINUE';
+  assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
+  assert.deepEqual(s.writes, []);
+});
+test('Rollenbundle: falsche Mengen bleiben als unveröffentlichter Entwurf gesperrt', async () => {
+  const s = rollenShop();
+  s.falsch = true;
+  assert.equal((await festpreis(s.admin, anfrage({ zuschnittCm: 200 }), pilot)).ok, false);
+  assert.equal(s.fp.status, 'DRAFT');
+  assert.equal(s.fp.publiziert, false);
+});

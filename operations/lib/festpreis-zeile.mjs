@@ -114,3 +114,50 @@ export function alsQuellzeile(li, quelle) {
     },
   };
 }
+
+/** Eine Rollenkomponente ist im Export die einzige echte Bestellzeile. Die ID und
+ * Gesamtbeträge bleiben bestehen. Die Stückzahl kommt nur von Shopify. */
+export function rollenFestpreis(li, quellen, anzahl) {
+  const g = li.lineItemGroup;
+  const fp = festpreisSku(g?.variantSku);
+  if (!fp) return li;
+  const eltern = quellen.get(g.variantId);
+  const quelle = quellen.get(fp.quellvarianteId);
+  const feld = (obj, key) => obj?.metafields?.find(x => x.namespace === 'custom' && x.key === key)?.value;
+  const rb = Math.round(Number(feld(li.variant, 'rollenbreite')) * 100);
+  const richtung = feld(quelle?.product, 'rollenzuschnitt_richtung');
+  const cm = Number(angaben(g)._RollenverbrauchCm);
+  const lang = Math.max(fp.w, fp.l);
+  const kurz = Math.min(fp.w, fp.l);
+  const bedarf = richtung === 'laengs' ? fp.l : (lang <= rb ? kurz : lang);
+  const menge = g.quantity;
+  const einheiten = cm * rb / 10000;
+  const teilbar = n => Number.isSafeInteger(n) && n >= 0 && n <= li.quantity && n % einheiten === 0;
+  const ok = anzahl === 1 && g.id && g.productId && eltern?.product?.id === g.productId &&
+    eltern.sku === g.variantSku && eltern.product.handle === 'fp-rolle-' + g.variantSku.toLowerCase() &&
+    li.variant?.product?.id && quelle?.product?.metafields?.some(x =>
+      x.namespace === 'service' && x.key === 'einfass_basis' && x.value === li.variant.product.id) &&
+    feld(quelle?.product, 'zuschnitt_von_rolle') && feld(li.variant?.product, 'max_roll_laenge_cm') &&
+    (!richtung || richtung === 'laengs') && (richtung ? fp.w : kurz) <= rb &&
+    Number.isSafeInteger(cm) && cm >= bedarf && Number.isSafeInteger(einheiten) &&
+    einheiten === Math.ceil(bedarf * rb / 10000) &&
+    Number.isSafeInteger(menge) && menge > 0 && li.quantity === menge * einheiten &&
+    teilbar(li.currentQuantity) && teilbar(li.unfulfilledQuantity);
+  if (!ok) {
+    // Unklarer Auftrag bleibt sichtbar. Keine Bestandsmenge als Stückzahl verwenden.
+    const stueck = anzahl === 1 && Number.isSafeInteger(menge) && menge > 0 ? menge : null;
+    return { ...li, lineItemGroup: null, variant: null, sku: g.variantSku, title: g.title,
+      festpreis: { komponente: li, quelleFehlt: true, sku: g.variantSku }, quantity: stueck,
+      currentQuantity: li.currentQuantity === li.quantity ? stueck : null,
+      unfulfilledQuantity: li.unfulfilledQuantity === li.quantity ? stueck : null };
+  }
+  const betrag = li.originalUnitPriceSet?.shopMoney;
+  const neu = alsQuellzeile({
+    ...li, lineItemGroup: null, variant: eltern, sku: g.variantSku, title: quelle.product.title,
+    customAttributes: g.customAttributes, quantity: menge,
+    currentQuantity: li.currentQuantity / einheiten, unfulfilledQuantity: li.unfulfilledQuantity / einheiten,
+    ...(betrag ? { originalUnitPriceSet: { shopMoney: { ...betrag, amount: (Number(betrag.amount) * einheiten).toFixed(2) } } } : {}),
+  }, quelle);
+  neu.festpreis.komponente = li;
+  return neu;
+}
