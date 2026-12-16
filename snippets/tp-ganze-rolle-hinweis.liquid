@@ -1,0 +1,15 @@
+{%- comment -%}
+  Issue 3160: Diese Bahn ist beim Grosshandel nur als ganze Rolle bestellbar.
+  Bewusst am Handle: 14 m je Rolle sind nur fuer dieses Produkt (alle Farben)
+  belegt. Reiner Hinweis, keine Mengensperre. Aussehen: .tp-rwc-service-hint
+  aus dem Rollenrechner, in dem das Snippet steht.
+  Uebergabe: product
+{%- endcomment -%}
+{%- if product.handle == 'gommara-kautschukboden-190cm' -%}
+  <p class="tp-rwc-service-hint" data-tp-ganze-rolle>
+    <strong>Nur als ganze Rolle lieferbar: 14 m × 1,90 m (26,6 m²).</strong>
+    Kürzere Zuschnitte können wir derzeit nicht liefern. Für kleine Flächen gibt es die
+    <a href="{{ routes.search_url }}?type=product&amp;q=Tondara">Kautschukfliese Tondara</a> –
+    oder <a href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}">fragen Sie uns</a>.
+  </p>
+{%- endif -%}
