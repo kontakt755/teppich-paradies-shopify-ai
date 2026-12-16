@@ -6,6 +6,7 @@
   stellte "2 mm" vor "0,20 mm" (Rundgang 01.12.2026) und "80 x 300" vor "80 x 200"
   (Issue 3004). Groesse: erst eckige Masse nach Breite, dann Laenge; danach runde nach
   Durchmesser, danach Fellformen nach Breite und Laenge; Unbekanntes zuletzt.
+  Das Laeufer-Mass (Varianten-Metafeld custom.laeufermass) folgt derselben Regel.
   Form (custom.form): Rechteckig, Laeufer, Rund, Fellform in dieser festen Folge.
 
   @param {object} filter - der Listenfilter
@@ -24,7 +25,7 @@
       echo ';'
     endfor
   endif
-  if filter.param_name == 'filter.v.option.größe'
+  if filter.param_name == 'filter.v.option.größe' or filter.param_name == 'filter.v.m.custom.laeufermass'
     assign tp_ff_schluessel = ''
     for tp_ff_v in filter.values
       # Teil der Werte traegt geschuetzte Leerzeichen (U+00A0), die zuerst zu normalen werden

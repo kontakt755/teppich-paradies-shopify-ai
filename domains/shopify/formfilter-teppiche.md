@@ -39,4 +39,17 @@ Ein Produkt ohne Wert fehlt im Formfilter, nicht in der Kategorie.
 
 Die Facette „Form“ wird in Search & Discovery → Filter angelegt (nur über die App-Oberfläche möglich). Das Theme zeigt sie über
 `snippets/list-filter.liquid` ohne eigenen Code; die feste Folge Rechteckig, Läufer, Rund, Fellform setzt `snippets/tp-filter-folge.liquid`.
-Ein Formfilter zeigt jedes Produkt mit mindestens einer Variante dieser Form (Läufer: 295 von 382, weil fast jedes Design 80 × 150 und 80 × 250 cm als Läufer führt); die Karte nennt dann alle Größen. Wer genau die Läufer-Maße sucht, kombiniert mit dem Größenfilter.
+Ein Formfilter zeigt jedes Produkt mit mindestens einer Variante dieser Form (Läufer: 295 von 382, weil fast jedes Design 80 × 150 und 80 × 250 cm als Läufer führt); die Karte nennt dann alle Größen. Wer genau ein Läufer-Maß sucht, nimmt die Facette „Läufer-Maß“ (unten).
+
+## Facette „Läufer-Maß“ (Variantenfilter, 16.12.2026)
+
+Varianten-Metafeld `custom.laeufermass` (einzeiliger Text). Gesetzt ist es **nur an Varianten, die der Hersteller als Läufer führt**
+(dieselbe Quelle wie oben), Wert ist der Größenwert der Variante mit normalen Leerzeichen, z. B. `80 × 250 cm`. Alle anderen Varianten
+bleiben leer. Damit findet `80 × 250 cm` genau die Designs, die dieses Maß als Läufer führen; der Größenfilter unterscheidet das nicht.
+
+Stand 16.12.: 700 Varianten in 295 Produkten, Gegenprobe 700 von 700 gleich. Produkte je Maß, im Shop nachgezählt: 60 × 100: 47,
+60 × 110: 80, 80 × 120: 11, 80 × 150: 284, 80 × 250: 215, 80 × 300: 40, 100 × 200: 23. Plan und Rollback (Werte löschen, dann
+Definition) lokal unter `~/teppich-paradies-analyse/formfilter-teppiche/laeufermasse/`.
+
+Neue Läufer-Variante nach einem Import: Wert setzen und frisch gegenlesen. Ohne Wert fehlt sie in der Facette. Die Facette ist in
+Search & Discovery angelegt; die Reihenfolge (Breite, dann Länge) setzt `snippets/tp-filter-folge.liquid`.
