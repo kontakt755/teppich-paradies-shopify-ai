@@ -18,6 +18,8 @@
                  gemeinsamer Rollenbestand)
                | Hauptzeile mit _Formzuschlag (Cent) ohne Formzuschlag-Zeile
                  derselben _Gruppe, die den Betrag deckt (tp-cart-formzuschlag-fehlt)
+               | nur als ganze Rolle lieferbar, Menge aber kein Vielfaches der
+                 Rolle (tp-cart-ganze-rolle)
 
   Fail safe: Waisen sperren den Checkout (teil 'sperre'), ebenso fehlende,
   abweichende oder veraltete Zuschnitt-Attribute (Lieferschein liest nur
@@ -100,6 +102,7 @@
       capture tp_gz_it_zs
         render 'tp-cart-zuschnitt-fehlt', zeile: tp_gz_it
         render 'tp-cart-formzuschlag-fehlt', zeile: tp_gz_it
+        render 'tp-cart-ganze-rolle', zeile: tp_gz_it
         render 'tp-cart-laengenware', zeile: tp_gz_it, teil: 'waise', posten: cart.items
       endcapture
       assign tp_gz_it_waise = tp_gz_it_waise | default: tp_gz_it_zs | strip
@@ -225,6 +228,7 @@
     capture tp_gz_zs
       render 'tp-cart-zuschnitt-fehlt', zeile: line_item
       render 'tp-cart-formzuschlag-fehlt', zeile: line_item
+      render 'tp-cart-ganze-rolle', zeile: line_item
       render 'tp-cart-laengenware', zeile: line_item, teil: 'waise', posten: cart.items
     endcapture
     assign tp_gz_waise = tp_gz_waise | default: tp_gz_zs | strip

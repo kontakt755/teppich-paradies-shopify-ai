@@ -167,6 +167,17 @@
     assign tp_rc_min_laenge_cm = 0
   endif
 -%}
+{%- liquid
+  # Nur als ganze Rolle lieferbar (snippets/tp-ganze-rolle, w-714): Hoechst-
+  # laenge und im Skript auch die Mindestlaenge sind die Rollenlaenge, das
+  # Laengenfeld steht fest darauf. Sonst ist tp_rc_rolle_cm leer. Ohne eigene
+  # Bedingungen, der Block steht an der Grenze von LiquidComplexity.
+  capture tp_rc_ganze_rolle
+    render 'tp-ganze-rolle', product: product
+  endcapture
+  assign tp_rc_rolle_cm = tp_rc_ganze_rolle | strip | split: '|' | first
+  assign tp_rc_max_laenge_cm = tp_rc_rolle_cm | default: tp_rc_max_laenge_cm | plus: 0
+-%}
 {%- comment -%}
   Zentral gesteuerte Aktion (snippets/tp-aktion-laufend). Nur Anzeige: Preise
   erscheinen schon reduziert (anzeigeRate), abgerechnet wird der Rabatt im
@@ -379,6 +390,7 @@
   /* Fokus: 2 px Outline mit 2 px Abstand wie an Suchfeld und Kontaktfeldern */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; border-color: var(--tp-ink, #1d1a17); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length { font-size: var(--tp-fs-sm); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-input[readonly] { background: var(--tp-rwc-material); cursor: default; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--length::placeholder { color: var(--tp-rwc-muted); opacity: .75; font-size: var(--tp-fs-sm); font-variant-numeric: normal; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-unit {
     position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
@@ -753,7 +765,7 @@
   (assets/sticky-add-to-cart.js), gesetzt von calculate(). Leer heisst noch
   offen - die Leiste zeigt dann nicht die Startvariante.
 {%- endcomment -%}
-<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
+<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-laenge-fest="{{ tp_rc_rolle_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
 
   {%- comment -%}
     Faehrt eine Farbe nur noch ueber den Zweitlieferanten, gibt es dafuer
@@ -817,8 +829,9 @@
     Finder-Uebergabe fuer Meterware. Wunschmass bleibt ausgeschlossen.
   {%- endcomment -%}
   {%- liquid
-    assign tp_rc_helfer = true
-    if block.settings.raummass_helfer == false
+    assign tp_rc_helfer = block.settings.raummass_helfer | default: true, allow_false: true
+    # Feste Rollenlaenge: der Helfer wuerde das gesperrte Feld ueberschreiben.
+    if tp_rc_rolle_cm != blank
       assign tp_rc_helfer = false
     endif
   -%}
@@ -862,6 +875,7 @@
           inputmode="decimal"
           autocomplete="off"
           placeholder="z. B. 400"
+          {% render 'tp-ganze-rolle', product: product, teil: 'feld' %}
           aria-describedby="tp-rwc-len-echo-{{ tp_rc_id }}"
           data-length-input>
         <span class="tp-rwc-unit" data-mass-unit>cm</span>
@@ -1487,7 +1501,7 @@
     id: '{{ tp_rc_id }}',
     pid: {{ product.id | json }},
     maxLaengeCm: {{ tp_rc_max_laenge_cm }},
-    minLaengeCm: {{ tp_rc_min_laenge_cm }},
+    minLaengeCm: {{ tp_rc_rolle_cm | default: tp_rc_min_laenge_cm }},
     bestandGefuehrt: {{ tp_rc_bestand_gefuehrt | json }}
   });
 </script>

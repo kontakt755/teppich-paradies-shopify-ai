@@ -77,7 +77,8 @@
         // Issue 162: auch die Obergrenze vorab nennen. Der Rechner gibt sie am
         // Wurzelelement mit; fehlt sie, bleibt der alte Hinweis.
         var maxCm = parseInt(wurzel.dataset.maxLaengeCm, 10);
-        hinweis.hidden = Number.isFinite(maxCm) && maxCm < 100;
+        // Feste Laenge (ganze Rolle): es gibt nichts einzugeben.
+        hinweis.hidden = Boolean(wurzel.dataset.laengeFest) || (Number.isFinite(maxCm) && maxCm < 100);
         hinweis.textContent = maxCm >= 100
           ? (mindestHinweis ? 'Länge bis ' : 'Länge von 1 m (100 cm) bis ') + (maxCm / 100).toLocaleString('de-DE') + ' m'
           : 'Mindestens 100 cm';
