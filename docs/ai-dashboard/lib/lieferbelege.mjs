@@ -274,7 +274,7 @@ function sollMengen(p) {
 export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
   return (bestellzeilen || []).filter(z => z?.auftrag && !z.testbestellung && !z.storniert).map(z => {
     const positionen = (z.auftrag.positionen || []).filter(p => p.lineItemId).map(p => ({
-      lineItemId: p.lineItemId, lieferant: p.lieferant || null, istMuster: !!p.istMuster, titel: p.titel || null,
+      lineItemId: p.lineItemId, positionNr: Number.isInteger(p.positionNr) ? p.positionNr : null, lieferant: p.lieferant || null, istMuster: !!p.istMuster, titel: p.titel || null,
       // Fuer den Preisvergleich mit AB und Rechnung (einkauf-ueber-verkauf.mjs): netto nach Rabatten, ganze Zeile.
       sku: p.sku || null, nettoGesamt: typeof p.nettoGesamt === 'number' ? p.nettoGesamt : null, mengeBestellt: typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null,
       soll: sollMengen(p),

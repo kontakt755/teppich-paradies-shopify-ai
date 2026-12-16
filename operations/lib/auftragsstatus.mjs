@@ -414,6 +414,8 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     // Angaben der AB zur Lieferung (Woche, ab Werk oder Ankunft, Versandart): nur die feste Form, nie freier Belegtext.
     const angaben = v.art === 'ab' ? saubereAngaben(v.angaben) : null;
     if (angaben) neu.angaben = angaben;
+    // Ein Rollenstueck fuer mehrere Positionen: die Kettel-Nachrichten nennen dann kein Liefermass je Teppich.
+    if (v.art === 'ab' && v.sammel === true) neu.sammel = true;
     if (v.art === 'versand' && typeof v.sendung?.nummer === 'string' && v.sendung.nummer) neu.sendung = { nummer: clip(v.sendung.nummer, 40), dienst: clip(v.sendung.dienst, 40) || null };
     if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
     // Seitenmasse aus AB/Lieferschein (Kettler-Weg, Issue #2927): nur Zahlen und Referenz.

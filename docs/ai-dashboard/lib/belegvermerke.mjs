@@ -175,6 +175,10 @@ function zuWenig(z, p) {
   if (!Number.isFinite(z?.menge) || !Number.isFinite(soll)) return false;
   return z.menge < (stueck ? soll : soll * (1 - MENGEN_TOLERANZ));
 }
+const alleEtikettenGenannt = (b, k, positionen) => {
+  const refs = new Set(saubereMasse(b.pdf?.masse).map(m => m.ref));
+  return refs.size > 0 && positionen.every(p => Number.isInteger(p.positionNr) && refs.has(`${k.orderName}-${p.positionNr}`));
+};
 const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
 
 /**
@@ -262,7 +266,10 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
     // Versandmeldung, die erst ankuendigt ("Versand erfolgt am …", "voraussichtlich"): kein Versandnachweis.
     if (art === 'versand' && !avisVersand.has(b.id) && ankuendigung(b)) { alle('Ankündigung, noch kein Versand'); continue; }
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
-    if (!zeilen && positionen.length > 1) { alle('mehrere Positionen, der Beleg nennt keine lesbaren Mengen'); continue; }
+    // Mehrere Teppiche aus einem Rollenstueck (16.12.2026, Kettelware): die AB nennt eine Gesamtmenge, aber jedes
+    // Kettelmass mit seiner Etikettnummer ("#1302-3"). Stehen alle Positionen so darin, gilt ihr Termin fuer alle.
+    const sammel = !zeilen && positionen.length > 1 && art === 'ab' && alleEtikettenGenannt(b, k, positionen);
+    if (!zeilen && positionen.length > 1 && !sammel) { alle('mehrere Positionen, der Beleg nennt keine lesbaren Mengen'); continue; }
     const versandtag = stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag;
     for (const p of positionen) {
       const e = p.eintrag;
@@ -302,6 +309,7 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       // PDF-Anhang noch nicht gelesen oder unlesbar: eine Teilmenge koennte nur dort stehen - kein stilles Abhaken.
       if (pdfUngeprueft(b)) v.pdfOffen = true;
       if (mengeGeprueft) v.mengeGeprueft = true;
+      if (sammel) v.sammel = true;
       if (art === 'versand' && b.sendung?.nummer) v.sendung = { nummer: String(b.sendung.nummer).slice(0, 40), dienst: b.sendung.dienst || null };
       // Seitenmasse aus dem PDF (AB, Lieferschein) fuer die Pruefung auf dem Kettler-Weg (Issue #2927).
       if (['ab', 'versand'].includes(art) && b.pdf?.masse?.length) v.masse = saubereMasse(b.pdf.masse);
