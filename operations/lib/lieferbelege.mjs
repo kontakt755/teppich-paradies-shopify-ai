@@ -163,7 +163,7 @@ export function bekannt({ privatDir, domains = [], dienstleister = [] } = {}) {
   const bekannteDomains = new Set([...domains, ...Object.values(d.belege).map(b => b.domain).filter(Boolean)]);
   for (const [domain, e] of Object.entries(d.absender)) if (e?.art === 'kein_shop') bekannteDomains.delete(domain);
   // Ein Dienstleister schreibt fuer viele Firmen: seine Domain ist nie "bekannter Lieferant" (auch nicht gelernt aus Belegen).
-  for (const r of dienstleister) bekannteDomains.delete(r.domain);
+  for (const dom of [...bekannteDomains]) if (istDienstleisterDomain(dom, dienstleister)) bekannteDomains.delete(dom);
   return {
     // Zurueckgestellte (unbekannter Absender) bietet der Lauf erneut an, solange sie im Suchzeitraum liegen.
     mailIds: [...new Set([...Object.keys(d.belege), ...Object.entries(d.geprueft).filter(([, g]) => g?.grund !== GRUND_UNBEKANNT).map(([id]) => id)])].sort(),
@@ -205,7 +205,7 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
   return mitSperre(datei, (d) => {
     const ergebnis = { neu: [], uebersprungen: [] };
     const bekannteDomains = new Set([...lieferantenDomains, ...Object.values(d.belege).map(b => b.domain).filter(Boolean)]);
-    for (const r of dienstleister) bekannteDomains.delete(r.domain);
+    for (const dom of [...bekannteDomains]) if (istDienstleisterDomain(dom, dienstleister)) bekannteDomains.delete(dom);
     const merke = (id, grund) => { d.geprueft[id] = { am: jetzt.toISOString(), grund }; ergebnis.uebersprungen.push({ mailId: id, grund }); };
     const liste = Array.isArray(mails) ? mails : [];
     for (const m of liste) {

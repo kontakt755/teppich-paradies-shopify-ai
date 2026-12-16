@@ -897,3 +897,14 @@ test('lieferantZumBeleg: Dienstleister nur ueber die gepruefte Kennzeichnung, so
   assert.equal(lieferantZumBeleg({ von: 'support@rechnungsportal.example' }, o), null, 'ohne Kennzeichnung nie ueber die Domain');
   assert.equal(lieferantZumBeleg({ von: 'x@versand.lieferant-b.example' }, o), 'B');
 });
+
+test('uebernehmen/bekannt: auch die Unterdomain des Dienstleisters wird nie als Lieferant gelernt', () => {
+  const dir = ordner();
+  const dienstleister = dienstleisterRegeln(DL_STAMM);
+  const e = uebernehmen([dlMail('u1', 'Ihre Beispielmarke Rechnung 100 Kundennummer KD-4711', { von: 'support@mail.rechnungsportal.example' }),
+    dlMail('u2', 'Leider nicht lieferbar', { von: 'support@mail.rechnungsportal.example', quelle: 'stichwort' })], { privatDir: dir, jetzt: JETZT, dienstleister });
+  assert.deepEqual(e.neu.map(n => n.mailId), ['u1']);
+  assert.equal(leseBelege(lieferbelegePfad(dir)).belege.u1.domain, 'mail.rechnungsportal.example');
+  assert.deepEqual(bekannt({ privatDir: dir, domains: [], dienstleister }).domains, [], 'Unterdomain nicht gelernt');
+  assert.equal(uebernehmen([dlMail('u3', 'Leider nicht lieferbar', { von: 'x@mail.rechnungsportal.example', quelle: 'stichwort' })], { privatDir: dir, jetzt: JETZT, dienstleister }).neu.length, 0, 'auch beim Uebernehmen nicht gelernt');
+});
