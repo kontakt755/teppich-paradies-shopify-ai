@@ -3,14 +3,14 @@
   "live": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-16T06:58:08Z",
-    "verifiedBy": "Shopify CLI (role live) und oeffentlicher Shop ohne Preview nach workflow:live (main 11ee8d57c, PR #3165)."
+    "verifiedAt": "2026-12-16T07:38:15Z",
+    "verifiedBy": "Shopify CLI (role live) und oeffentlicher Shop ohne Preview nach workflow:live (main 07ffbb52b, PR #3173)."
   },
   "preview": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-16T06:58:08Z",
-    "verifiedBy": "Bisheriges Live-Theme, nach workflow:live als Preview getauscht."
+    "verifiedAt": "2026-12-16T07:38:15Z",
+    "verifiedBy": "Nach Deploy von PR #3172 kurz live, mit PR #3173 wieder als Preview getauscht (Shopify CLI: unpublished)."
   },
   "fallback": {
     "themeId": "206590509390",
