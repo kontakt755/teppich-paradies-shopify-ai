@@ -1,8 +1,10 @@
 {%- doc -%}
   Gibt den Sperrtext aus, wenn eine Position nur als ganze Rolle lieferbar ist
   (snippets/tp-ganze-rolle), ihre Menge aber keine ganze Zahl von Rollen
-  ergibt - sonst nichts. Geprueft wird allein die Menge, nie die Properties:
-  so greift es auch bei direktem /cart/add und bei alten Warenkoerben.
+  ergibt - sonst nichts. Die Menge zaehlt immer, auch ohne Properties
+  (direktes /cart/add, alte Warenkoerbe). Nennt die Zeile eine "Gewuenschte
+  Laenge", muss auch sie die Rollenlaenge sein: 13,69 bis 14,21 m runden
+  ebenfalls auf 27 m2.
   Eigenes Snippet wie tp-cart-zuschnitt-fehlt (Theme Check LiquidComplexity).
 
   @param {object} zeile - Warenkorbposition
@@ -16,7 +18,9 @@
     assign tp_cgr_meter = tp_cgr_teile[0] | plus: 0 | divided_by: 100
     assign tp_cgr_menge = tp_cgr_teile[1] | plus: 0
     assign tp_cgr_rest = zeile.quantity | modulo: tp_cgr_menge
-    if tp_cgr_rest != 0
+    assign tp_cgr_soll = tp_cgr_teile[0] | append: ' cm'
+    assign tp_cgr_laenge = zeile.properties['Gewünschte Länge'] | default: tp_cgr_soll | strip
+    if tp_cgr_rest != 0 or tp_cgr_laenge != tp_cgr_soll
       echo zeile.product.title | append: ' gibt es nur als ganze Rolle (' | append: tp_cgr_meter | append: ' m) – bitte entfernen und über die Produktseite neu in den Warenkorb legen'
     endif
   endif

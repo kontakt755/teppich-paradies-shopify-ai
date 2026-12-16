@@ -42,6 +42,10 @@ test('Warenkorb: nur ganze Rollen kommen zur Kasse', async () => {
     assert.match(sperre, /nur als ganze Rolle \(14 m\)/);
     assert.match(await render('hinweis', [zeile(menge)]), /nur als ganze Rolle/);
   }
+  // 13,80 m und 14,20 m runden auch auf 27 m2 (alte Warenkoerbe)
+  const mitLaenge = (cm) => zeile(27, GOMMARA, { Art: 'Meterware', 'Gewünschte Länge': cm + ' cm' });
+  assert.ok(!(await render('sperre', [mitLaenge(1400)])).includes('data-tp-cart-gesperrt'));
+  for (const cm of [1380, 1420]) assert.match(await render('sperre', [mitLaenge(cm)]), /data-tp-cart-gesperrt/);
   // Direkter /cart/add ohne Rechner, und zusammen mit anderer Ware
   assert.match(await render('sperre', [zeile(1, GOMMARA, {})]), /data-tp-cart-gesperrt/);
   assert.match(await render('sperre', [zeile(8, 'anderer-boden'), zeile(6)]), /data-tp-cart-gesperrt/);
