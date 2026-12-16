@@ -175,6 +175,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Lieferanten-Stammdaten (Bestellweg, Ansprechperson, Kundennummer), die Basisadresse von
   // Lieferant A und die privaten Versandtarife - von Hand gepflegt, nirgends sonst.
   'lieferanten/stammdaten.json',
+  // Von Hand gepflegte Zusatz-Domains fuer `postfach:zustellung -- --lieferanten` (optional).
+  'lieferanten-domains.json',
   'lieferantendaten/lieferant-a.env',
   'versandkosten/tarife.json',
   'versandkosten/portale.json',
