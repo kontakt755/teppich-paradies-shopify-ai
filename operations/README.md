@@ -913,6 +913,9 @@ Nummer noch Text.
 - Ausgenommen sind alle Nummern, die in den Lieferanten-Stammdaten unter `absender` als `whatsapp` stehen.
 - Privat: `whatsapp/antworten.json` (Verlauf 14 Tage). Fakten für die KI (Öffnungszeiten u. a.) optional in
   `whatsapp/antworten-wissen.md`; ohne sie nennt der Entwurf keine Preise oder Termine.
+- **Nichts geht unter:** Der Worker merkt sich geöffnete Vorschläge (Tabelle `geoeffnet`, `GET /geoeffnet`). Ungeöffnetes
+  steht oben im Sekretär-Bericht (`offeneFuerBericht`) und wird nach 2 Stunden einmal erinnert (nur 8–20 Uhr). Hinweise
+  kommen tagsüber mit Ton, nachts ohne. „Geöffnet“ heißt angesehen, nicht sicher beantwortet.
 - Log: das des Dolmetscher-Diensts.
 
 ## Ausschreibungen: Vorbereitungspaket je neuem Treffer (ohne KI, seit 03.12.2026)
