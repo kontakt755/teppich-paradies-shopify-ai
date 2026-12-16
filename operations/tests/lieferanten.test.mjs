@@ -1613,3 +1613,15 @@ test('Nachricht an Kettler/Abholer: gespeichertes Gruppenmass bleibt, fehlt ein 
   // Ohne Gruppe unveraendert.
   assert.equal(zuschnittAusGruppenmass(z0, { bestellt: { b: 400, l: 53 } }, () => true), z0);
 });
+
+test('postfachDienstleister: nur Domain mit Kennzeichen; Domain allein ist ungueltig und steht in fehler', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lieferanten-dl-'));
+  fs.mkdirSync(path.join(dir, 'lieferanten'), { recursive: true });
+  fs.writeFileSync(stammdatenPfad(dir), JSON.stringify({ version: 1, lieferanten: { A: { postfachDienstleister: [
+    { domain: 'rechnungsportal.example', kennzeichen: ['KD-4711', 'ab', ' Beispielmarke '] },
+    { domain: 'nur-domain.example' },
+  ] } } }));
+  const s = leseStammdaten(stammdatenPfad(dir));
+  assert.deepEqual(s.lieferanten.A.postfachDienstleister, [{ domain: 'rechnungsportal.example', kennzeichen: ['KD-4711', 'Beispielmarke'] }]);
+  assert.ok(s.fehler.some(f => /postfachDienstleister/.test(f)));
+});

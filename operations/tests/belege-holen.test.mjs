@@ -99,3 +99,12 @@ test('sammle: Text wird gekappt', async () => {
   const r = await sammle(sitzung(n, [[1]]), { suchen: ['q'], quellen: ['label'] });
   assert.equal(r.mails[0].text.length, 30_000);
 });
+
+test('Dienstleister-Suche: je Regel eine Suche mit Kennzeichen, Quelle lieferant, vor den Stichwortsuchen', () => {
+  const dienstleister = [{ domain: 'rechnungsportal.example', lieferant: 'A', kennzeichen: ['KD-4711', 'Beispielmarke'] }];
+  const plan = suchplan({ domains: ['a.example'], dienstleister, letzterLauf: '2026-12-14T00:00:00Z' });
+  assert.equal(plan.suchen.length, plan.quellen.length);
+  assert.match(plan.suchen[3], /^from:\(rechnungsportal\.example\) \("KD-4711" OR "Beispielmarke"\) newer_than:3d/);
+  assert.equal(plan.quellen[3], 'lieferant');
+  assert.equal(plan.quellen.at(-1), 'stichwort');
+});

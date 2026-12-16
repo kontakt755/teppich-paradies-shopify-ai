@@ -42,7 +42,7 @@ import { zerlegeMail } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
-import { domainVon, FREEMAIL, pdfNummern, klassifiziere, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, pdfNummern, klassifiziere, ARTEN, dienstleisterRegeln as regelnAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { sammle, suchplan } from '../lib/belege-holen.mjs';
 import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { masseAusText } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
@@ -66,6 +66,11 @@ export function lieferantenDomains(privatDir) {
     }
   }
   return [...domains].sort();
+}
+
+/** Rechnungs-Dienstleister aus den Stammdaten (`postfachDienstleister`): Domain plus Kennzeichen des Lieferanten, nie die Domain allein. */
+export function dienstleisterRegeln(privatDir) {
+  return regelnAus(leseStammdaten(stammdatenPfad(privatDir)));
 }
 
 /** Hoechstens so viele Belege je Lauf und Auswertung - der Lauf haengt an einem Claude-Befehl mit Zeitlimit. */
@@ -170,7 +175,7 @@ function argWert(args, name) {
 
 /** `uebernehmen` plus die Nachtraege aus den PDFs - gemeinsam fuer die Befehle `uebernehmen` und `holen`. */
 async function uebernehmenUndNachtragen(mails, { privatDir, bereiche, vollstaendig }) {
-  const e = uebernehmen(mails, { privatDir, lieferantenDomains: lieferantenDomains(privatDir), lauf: { bereiche, vollstaendig } });
+  const e = uebernehmen(mails, { privatDir, lieferantenDomains: lieferantenDomains(privatDir), dienstleister: dienstleisterRegeln(privatDir), lauf: { bereiche, vollstaendig } });
   const arten = {};
   for (const n of e.neu) arten[n.art] = (arten[n.art] || 0) + 1;
   const gruende = {};
@@ -189,7 +194,7 @@ async function main(argv) {
   const [befehl, ...rest] = argv;
   const privatDir = process.env.TP_PRIVAT_DIR || undefined;
   if (befehl === 'bekannt') {
-    console.log(JSON.stringify(bekannt({ privatDir, domains: lieferantenDomains(privatDir) })));
+    console.log(JSON.stringify(bekannt({ privatDir, domains: lieferantenDomains(privatDir), dienstleister: dienstleisterRegeln(privatDir) })));
     return 0;
   }
   if (befehl === 'uebernehmen') {
@@ -210,8 +215,8 @@ async function main(argv) {
     const zugang = lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
     if (!zugang.zugang) { console.error(`kein Postfach-Zugang (${zugang.hinweis || 'nachfassen/postfach.json'})`); return 2; }
     const domains = lieferantenDomains(privatDir);
-    const b = bekannt({ privatDir, domains });
-    const plan = suchplan({ domains: b.domains, letzterLauf: b.letzterLauf });
+    const b = bekannt({ privatDir, domains, dienstleister: dienstleisterRegeln(privatDir) });
+    const plan = suchplan({ domains: b.domains, dienstleister: b.dienstleister, letzterLauf: b.letzterLauf });
     let gesammelt;
     try {
       gesammelt = await mitNurLesen(zugang.zugang, s => sammle(s, { ...plan, bekannteIds: b.mailIds }));

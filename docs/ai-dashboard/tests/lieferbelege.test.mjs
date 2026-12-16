@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   klassifiziere, referenzen, pdfNummern, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
-  zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter,
+  zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter, dienstleisterRegeln, dienstleisterRegel, lieferantZumBeleg,
 } from '../lib/lieferbelege.mjs';
 import { lieferbelegePfad, leseBelege, uebernehmen, entscheide, bekannt, LieferbelegFehler, preiseSetzen, pdfAngabenSetzen } from '../../../operations/lib/lieferbelege.mjs';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
@@ -846,4 +846,54 @@ test('Etikett-Referenz mit Kettelmass (Benutzer 09.12.2026): nur die Bestellnumm
   assert.deepEqual(r.textNummern, []);
   // "Info" und "Kettler" sind keine Kundennamen.
   assert.equal(r.woerter.includes('kettler') || r.woerter.includes('info'), false);
+});
+
+// --- Rechnungs-Dienstleister (16.12.2026): Absender UND Lieferantenmerkmal ------------------------------------
+
+const DL_STAMM = { lieferanten: { A: { postfachDomains: ['lieferant-a.example'], postfachDienstleister: [{ domain: 'rechnungsportal.example', kennzeichen: ['KD-4711', 'Beispielmarke'] }] }, B: { postfachDomains: ['lieferant-b.example'] } } };
+const dlMail = (id, betreff, extra = {}) => mail(id, betreff, { von: 'support@rechnungsportal.example', anhaenge: [`Invoice ${id}.pdf`], quelle: 'lieferant', ...extra });
+
+test('dienstleisterRegeln: nur mit Domain UND Kennzeichen, nie Freemail', () => {
+  assert.deepEqual(dienstleisterRegeln(DL_STAMM), [{ domain: 'rechnungsportal.example', lieferant: 'A', kennzeichen: ['KD-4711', 'Beispielmarke'] }]);
+  assert.deepEqual(dienstleisterRegeln({ lieferanten: { A: { postfachDienstleister: [{ domain: 'rechnungsportal.example', kennzeichen: [] }, { domain: 'gmail.com', kennzeichen: ['KD-4711'] }] } } }), []);
+});
+
+test('dienstleisterRegel: Kennzeichen als ganzes Wort in Betreff, Anhang oder Text; andere Firma des Dienstleisters nicht', () => {
+  const regeln = dienstleisterRegeln(DL_STAMM);
+  assert.equal(dienstleisterRegel(dlMail('r1', 'Ihre Beispielmarke Rechnung 100 Kundennummer KD-4711'), regeln)?.lieferant, 'A');
+  assert.equal(dienstleisterRegel(dlMail('r2', 'Ihre Rechnung 101', { text: 'Kundennummer: kd-4711' }), regeln)?.lieferant, 'A', 'Text, Gross-/Kleinschreibung egal');
+  assert.equal(dienstleisterRegel(dlMail('r3', 'Rechnung 102', { anhaenge: ['Invoice KD-4711.pdf'] }), regeln)?.lieferant, 'A', 'Anhang');
+  assert.equal(dienstleisterRegel(dlMail('r4', 'Ihre Fremdfirma Rechnung 103 Kundennummer KD-9999'), regeln), null, 'andere Firma');
+  assert.equal(dienstleisterRegel(dlMail('r5', 'Rechnung 104 KD-47110'), regeln), null, 'kein Wortteil');
+  assert.equal(dienstleisterRegel(dlMail('r6', 'Rechnung KD-4711', { von: 'info@anderswo.example' }), regeln), null, 'andere Absenderdomain');
+  assert.equal(dienstleisterRegel(dlMail('r7', 'Rechnung 105', { text: 'Danke.\n> Ihre Beispielmarke Rechnung' }), regeln), null, 'zitierter Verlauf zaehlt nicht');
+});
+
+test('uebernehmen: Dienstleister-Rechnung nur mit Kennzeichen; Domain wird nie als Lieferant gelernt', () => {
+  const dir = ordner();
+  const dienstleister = dienstleisterRegeln(DL_STAMM);
+  const e = uebernehmen([
+    dlMail('r1', 'Ihre Beispielmarke Rechnung 100 Kundennummer KD-4711'),
+    dlMail('r2', 'Ihre Fremdfirma Rechnung 103 Kundennummer KD-9999'),
+    dlMail('r3', 'Ihre Beispielmarke Gutschrift 7 Kundennummer KD-4711', { anhaenge: ['CreditNote 7.pdf'] }),
+    dlMail('r4', 'Leider nicht lieferbar', { quelle: 'stichwort' }),
+  ], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'], dienstleister });
+  assert.deepEqual(e.neu.map(n => [n.mailId, n.art]), [['r1', 'rechnung'], ['r3', 'beleg']]);
+  assert.deepEqual(e.uebersprungen.map(u => u.mailId), ['r2', 'r4']);
+  assert.match(e.uebersprungen[0].grund, /Dienstleister/);
+  const d = leseBelege(lieferbelegePfad(dir));
+  assert.equal(d.belege.r1.dienstleisterLieferant, 'A');
+  // Gelernt wird die Domain nicht: weder beim Uebernehmen noch ueber `bekannt` aus den gespeicherten Belegen.
+  assert.deepEqual(bekannt({ privatDir: dir, domains: ['lieferant-a.example'], dienstleister }).domains, ['lieferant-a.example']);
+  assert.ok(bekannt({ privatDir: dir, domains: [] }).domains.includes('rechnungsportal.example'), 'ohne Regel wuerde sie gelernt (Gegenprobe)');
+  // Die Stichwort-Mail ohne Kennzeichen (r4) bleibt zurueckgestellt, auch nachdem r1 uebernommen ist.
+  const spaeter = uebernehmen([dlMail('r4', 'Leider nicht lieferbar', { quelle: 'stichwort' })], { privatDir: dir, jetzt: JETZT, dienstleister });
+  assert.equal(spaeter.neu.length, 0);
+});
+
+test('lieferantZumBeleg: Dienstleister nur ueber die gepruefte Kennzeichnung, sonst Absenderdomain', () => {
+  const o = { stammdaten: DL_STAMM, absender: { 'rechnungsportal.example': { art: 'lieferant', lieferant: 'B' } } };
+  assert.equal(lieferantZumBeleg({ von: 'support@rechnungsportal.example', dienstleisterLieferant: 'A' }, o), 'A');
+  assert.equal(lieferantZumBeleg({ von: 'support@rechnungsportal.example' }, o), null, 'ohne Kennzeichnung nie ueber die Domain');
+  assert.equal(lieferantZumBeleg({ von: 'x@versand.lieferant-b.example' }, o), 'B');
 });
