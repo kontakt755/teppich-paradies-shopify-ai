@@ -1290,8 +1290,10 @@ Gmail nur noch Senden.
 
 ## Google-Bewertung im Shop (monatlich)
 
-`npm run -s google-bewertung -- --schreiben` holt Note und Anzahl aus der Datenquelle des
-Bewertungs-Widgets und schreibt sie ins Shop-Metafeld `custom.google_bewertung`. Das Theme liest
+`npm run -s google-bewertung -- --schreiben` lädt unser Bewertungs-Widget im Headless-Browser
+(Playwright-Chromium, `qa/browser-resolver.mjs`), liest die Antwort mit, die es für Note und Anzahl
+bekommt, und schreibt beide ins Shop-Metafeld `custom.google_bewertung`. Die Datenquelle verlangt
+seit Dezember 2026 ein Widget-Token; das holt und nutzt nur das Widget selbst. Das Theme liest
 das Metafeld zuerst, ein Theme-Deploy ist dafür nicht nötig. Ohne Metafeld gilt die
 Theme-Einstellung „TP Google-Bewertung“. Die Rezensionen im Widget selbst aktualisiert Elfsight;
 dieser Lauf betrifft nur Note und Anzahl.
@@ -1300,9 +1302,9 @@ dieser Lauf betrifft nur Note und Anzahl.
 - Auffällige Sprünge (Note um mehr als 0,2, Anzahl um mehr als 10 herunter oder 60 hinauf)
   werden nicht übernommen. Bei Google nachsehen; stimmt der Wert, mit `--schreiben --trotzdem`
   übernehmen.
-- Die Quelle ist nicht dokumentiert. Antwortet sie nicht mehr, bleibt der letzte Wert im Shop
-  stehen und im Control Center erscheint ein To-do. Offizieller Ersatz wäre die Places API von
-  Google (eigener Schlüssel mit Abrechnungskonto).
+- Die Quelle ist nicht dokumentiert. Liefert das Widget nichts mehr, bleibt der letzte Wert im Shop
+  stehen und im Control Center erscheint ein To-do. Offizieller Ersatz wäre die Google Business
+  Profile API (Zugang wartet in w-555) oder die Places API (Schlüssel mit Abrechnungskonto).
 - To-do: Ein gescheiterter Abruf steht zuerst gelb unter „Website“ und „Alles“. Rot und damit
   auch in der Inhaber-Sicht auf „Heute“ steht es bei einem auffälligen Wert und ab 35 Tagen ohne
   Erfolg (der größte normale Abstand sind 33 Tage).

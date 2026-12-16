@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  HERKUNFT, KEY, NAMESPACE, PLATZ_ID, QUELLE, argumente, auffaellig, heuteBerlin, leseMetafeld, leseQuelle,
-  main, metafeldWert, schonDiesenMonat, setzenMutation, wertText,
+  KEY, NAMESPACE, PLATZ_ID, SEITE, WIDGET_ID, argumente, auffaellig, heuteBerlin, holeQuelle, istSummenAbruf, leseMetafeld,
+  leseQuelle, main, metafeldWert, schonDiesenMonat, setzenMutation, wertText,
 } from '../../scripts/google-bewertung.mjs';
 
 // Monatslauf Google-Bewertung: die Anzeige im Shop darf nie aus einer zweifelhaften
@@ -21,7 +21,7 @@ const antwort = (o = {}) => ({
 function umgebung({ quelle = antwort(), metafeld = null, status = 200, schreibFehler = [], schreibtNicht = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-google-bewertung-'));
   const log = [];
-  const aufrufe = { fetch: [], schreibe: [] };
+  const aufrufe = { quelle: 0, schreibe: [] };
   let wert = metafeld;
   return {
     datei: path.join(dir, 'status.json'),
@@ -31,9 +31,10 @@ function umgebung({ quelle = antwort(), metafeld = null, status = 200, schreibFe
     deps: {
       jetzt: JETZT,
       aus: (z) => log.push(z),
-      fetch: async (url, opt) => {
-        aufrufe.fetch.push({ url, opt });
-        return { ok: status === 200, status, json: async () => quelle };
+      quelle: async () => {
+        aufrufe.quelle += 1;
+        if (status !== 200) throw new Error(`Quelle antwortet mit HTTP ${status}`);
+        return quelle;
       },
       zugang: {
         frage: async () => ({ shop: { id: 'gid://shopify/Shop/1', metafield: wert ? { value: wert } : null } }),
@@ -52,10 +53,67 @@ function umgebung({ quelle = antwort(), metafeld = null, status = 200, schreibFe
 
 const stand = (u) => JSON.parse(fs.readFileSync(u.datei, 'utf8'));
 
-test('Quelle: echte Antwort wird gelesen, die Abfrage bleibt die des Widgets', () => {
+test('Quelle: echte Antwort wird gelesen', () => {
   assert.deepEqual(leseQuelle(antwort()), { wert: 4.9, anzahl: 246 });
-  assert.match(QUELLE, /summary=true&translate=de$/);
-  assert.equal(HERKUNFT, 'https://www.teppich-paradies.net');
+});
+
+const SUMME = `https://service-reviews-ultimate.elfsight.com/data/sources?uris%5B%5D=${PLATZ_ID}&summary=true&translate=de`;
+
+test('Quelle: mitgelesen wird nur der Summenabruf des Widgets fuer unser Profil', () => {
+  assert.equal(istSummenAbruf(SUMME), true);
+  assert.equal(istSummenAbruf(SUMME.replace('/data/sources', '/data/reviews')), false);
+  assert.equal(istSummenAbruf(SUMME.replace(PLATZ_ID, 'ChIJanderes')), false);
+  assert.equal(istSummenAbruf(SUMME.replace('elfsight.com', 'elfsight.com.example')), false);
+  assert.equal(istSummenAbruf('kein Link'), false);
+});
+
+test('Quelle: das geladene Widget ist das aus dem Theme', () => {
+  const theme = fs.readFileSync(new URL('../../sections/tp-start-bewertungen.liquid', import.meta.url), 'utf8');
+  assert.ok(theme.includes(`"default": "${WIDGET_ID}"`));
+});
+
+/** Browser-Attrappe: liefert `antworten` an waitForResponse aus, sobald die Seite geladen wird. */
+function browserAttrappe(antworten) {
+  const gesehen = { route: null, html: null, geschlossen: false };
+  let filter, fertig, abbruch;
+  const page = {
+    route: async (url, handler) => {
+      gesehen.route = url;
+      await handler({ fulfill: async (o) => { gesehen.html = o.body; } });
+    },
+    waitForResponse: (f) => { filter = f; return new Promise((ok, nein) => { fertig = ok; abbruch = nein; }); },
+    goto: async () => {
+      const treffer = antworten.find((r) => filter(r));
+      if (treffer) fertig(treffer);
+      else abbruch(Object.assign(new Error('Timeout 60000ms exceeded'), { name: 'TimeoutError' }));
+    },
+  };
+  return { gesehen, starte: async () => ({ newPage: async () => page, close: async () => { gesehen.geschlossen = true; } }) };
+}
+const netz = (url, { methode = 'GET', status = 200, json = antwort() } = {}) => ({
+  url: () => url, request: () => ({ method: () => methode }),
+  ok: () => status === 200, status: () => status, json: async () => json,
+});
+
+test('Abruf: laedt unser Widget und liest dessen eigene Antwort, ohne selbst zu fragen', async () => {
+  const b = browserAttrappe([
+    netz(SUMME, { methode: 'OPTIONS', status: 204, json: null }),
+    netz(SUMME.replace('/data/sources', '/data/reviews'), { json: { falsch: true } }),
+    netz(SUMME),
+  ]);
+  assert.deepEqual(await holeQuelle(b.starte), antwort());
+  assert.equal(b.gesehen.route, SEITE);
+  assert.ok(b.gesehen.html.includes(`elfsight-app-${WIDGET_ID}`));
+  assert.equal(b.gesehen.geschlossen, true);
+});
+
+test('Abruf: HTTP-Fehler und ein Widget ohne Zahlen werfen, der Browser geht trotzdem zu', async () => {
+  const kaputt = browserAttrappe([netz(SUMME, { status: 400 })]);
+  await assert.rejects(holeQuelle(kaputt.starte), /HTTP 400/);
+  assert.equal(kaputt.gesehen.geschlossen, true);
+  const stumm = browserAttrappe([]);
+  await assert.rejects(holeQuelle(stumm.starte), /keine Zahlen geladen/);
+  assert.equal(stumm.gesehen.geschlossen, true);
 });
 
 test('Quelle: alles Zweifelhafte wirft, statt in den Shop zu gelangen', () => {
@@ -128,8 +186,7 @@ test('Lauf ohne --schreiben: fragt ab und schreibt weder Shop noch Stand', async
   assert.equal(await main(['--stand-datei', u.datei], u.deps), 0);
   assert.equal(u.aufrufe.schreibe.length, 0);
   assert.equal(fs.existsSync(u.datei), false);
-  assert.equal(u.aufrufe.fetch[0].url, QUELLE);
-  assert.equal(u.aufrufe.fetch[0].opt.headers.Origin, HERKUNFT);
+  assert.equal(u.aufrufe.quelle, 1);
 });
 
 test('Lauf mit --schreiben: setzt das Metafeld, prueft gegen und legt den Stand ab', async () => {
@@ -145,12 +202,12 @@ test('Lauf mit --schreiben: setzt das Metafeld, prueft gegen und legt den Stand 
 test('Monatlich: nach einem Erfolg im selben Monat kein Abruf, im neuen Monat wieder', async () => {
   const u = umgebung();
   assert.equal(await main(['--schreiben', '--monatlich', '--stand-datei', u.datei], u.deps), 0);
-  assert.equal(u.aufrufe.fetch.length, 1);
+  assert.equal(u.aufrufe.quelle, 1);
   assert.equal(await main(['--schreiben', '--monatlich', '--stand-datei', u.datei], u.deps), 0);
-  assert.equal(u.aufrufe.fetch.length, 1, 'zweiter Lauf im selben Monat fragt nicht mehr ab');
+  assert.equal(u.aufrufe.quelle, 1, 'zweiter Lauf im selben Monat fragt nicht mehr ab');
   const naechster = { ...u.deps, jetzt: new Date('2026-12-01T05:40:00Z') };
   assert.equal(await main(['--schreiben', '--monatlich', '--stand-datei', u.datei], naechster), 0);
-  assert.equal(u.aufrufe.fetch.length, 2);
+  assert.equal(u.aufrufe.quelle, 2);
 });
 
 test('Auffaellig: Shop bleibt unveraendert, To-do-Stand gelb, letzter Erfolg bleibt; --trotzdem uebernimmt', async () => {
