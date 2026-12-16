@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aktion, berechne, DATEN, festpreis, festpreisSkuLesen, formenAngebot, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
+import { festpreisSku, rollenFestpreis } from '../../../operations/lib/festpreis-zeile.mjs';
 import { erlaubt, GRENZE, zaehle, GRENZE_TAG } from '../src/worker.mjs';
 
 const M = globalThis.TPMass;
@@ -568,7 +569,7 @@ function rollenShop(breite = 4) {
   d.quelle.tags.push('sonderposten');
   d.quelle.variants.nodes[0].price = '0.57';
   const rolle = { id: 'gid://shopify/ProductVariant/42', rb: { value: String(breite) }, availableForSale: true, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } };
-  d.quelle.basis = { reference: { variants: { pageInfo: { hasNextPage: false }, nodes: [rolle] } } };
+  d.quelle.basis = { reference: { maxRolle: { value: '800' }, variants: { pageInfo: { hasNextPage: false }, nodes: [rolle] } } };
   const jeCm = breite / 100; // Bestandseinheit 1 m2 voller Rollenbreite: 25 cm bei 4 m, 20 cm bei 5 m
   const raster = breite === 5 ? [40, 60, 80, 100, 160, 200, 240, 300] : [50, 75, 100, 150, 200, 250, 300];
   const shop = { fp: null, raster, rolle, d, writes: [], cm: 0 };
@@ -669,6 +670,46 @@ test('Rollenbundle: fehlt die passende Rasterstufe, keine Anlage mit der naechst
   const r = await festpreis(s.admin, anfrage({ w: 200, l: 300, zuschnittCm: 250 }), pilot);
   assert.equal(r.ok, false);
   assert.deepEqual(s.writes, []);
+});
+test('Rollenbundle: was das Control Center nicht lesen koennte, wird nicht angelegt', async () => {
+  const a = anfrage({ w: 80, l: 150, zuschnittCm: 100 });
+  for (const maxRolle of [null, { value: '' }]) {
+    const s = rollenShop();
+    s.d.quelle.basis.reference.maxRolle = maxRolle;
+    assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
+    assert.deepEqual(s.writes, []);
+  }
+  const richtung = async (value) => {
+    const s = rollenShop();
+    s.d.quelle.metafields.nodes.push({ namespace: 'custom', key: 'rollenzuschnitt_richtung', value });
+    return (await festpreis(s.admin, { ...a, zuschnittCm: 150 }, pilot)).ok;
+  };
+  assert.equal(await richtung('laengs'), true);
+  for (const wert of ['Laengs', ' laengs', 'quer']) assert.equal(await richtung(wert), false, wert);
+});
+// Dieselbe Bestellung durch beide Seiten: Was der Dienst verkauft, muss das Control Center lesen koennen.
+test('Rollenbundle: jede angelegte Form und Groesse liest das Control Center als Teppich', async () => {
+  const formen = [['rechteck', 80, 150, 100], ['rechteck', 200, 300, 200], ['rund', 200, 200, 200], ['oval', 150, 240, 150]];
+  for (const [form, w, l, zuschnittCm] of formen) {
+    const s = rollenShop();
+    s.d.quelle.metafields.nodes.push(...[FORMEN3, FEST49].flat());
+    const r = await festpreis(s.admin, anfrage({ form, w, l, zuschnittCm }), pilot);
+    assert.equal(r.ok, true, `${form} ${w} x ${l}: ${JSON.stringify(r)}`);
+    const v = s.fp.variants.nodes[0];
+    const menge = v.productVariantComponents.nodes[0].quantity;
+    const fpSku = festpreisSku(v.sku);
+    const feld = (key, value) => ({ namespace: 'custom', key, value });
+    const quellen = new Map([
+      ['E', { id: 'E', sku: v.sku, product: { id: 'P', handle: s.fp.handle } }],
+      [fpSku.quellvarianteId, { id: fpSku.quellvarianteId, title: 'Sand', product: { title: 'Test',
+        metafields: [feld('zuschnitt_von_rolle', 'bundle'), { namespace: 'service', key: 'einfass_basis', value: 'Rolle' }] } }]]);
+    const li = rollenFestpreis({ id: 'L', quantity: menge, currentQuantity: menge, unfulfilledQuantity: menge,
+      variant: { metafields: [feld('rollenbreite', '4')], product: { id: 'Rolle', metafields: [feld('max_roll_laenge_cm', '800')] } },
+      lineItemGroup: { id: 'G', productId: 'P', variantId: 'E', variantSku: v.sku, quantity: 1,
+        customAttributes: Object.entries(r.properties).map(([key, value]) => ({ key, value })) } }, quellen, 1);
+    assert.equal(li.festpreis.quelleFehlt, false, `${form} ${w} x ${l}`);
+    assert.equal(li.quantity, 1);
+  }
 });
 test('Rollenbundle: abgebrochene Anlage wird beim naechsten Aufruf fertiggestellt', async () => {
   const s = rollenShop();

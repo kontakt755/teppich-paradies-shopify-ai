@@ -88,7 +88,7 @@ ${FELDER.map((k) => `    ${alias(k)}: metafield(namespace: "${k.split('.')[0]}",
     variants(first: 100) { nodes { id title price compareAtPrice availableForSale image { url }
       metafield(namespace: "service", key: "einfassen") { value } } }
     featuredMedia { preview { image { url } } }
-    basis: metafield(namespace: "service", key: "einfass_basis") { reference { ... on Product { variants(first: 250) {
+    basis: metafield(namespace: "service", key: "einfass_basis") { reference { ... on Product { maxRolle: metafield(namespace: "custom", key: "max_roll_laenge_cm") { value } variants(first: 250) {
       pageInfo { hasNextPage }
       nodes { id availableForSale selectedOptions { value } rb: metafield(namespace: "custom", key: "rollenbreite") { value } } } } } }
   }
@@ -418,9 +418,11 @@ async function rollenFestpreis(admin, anfrage, opt, q, zuschnitt, b) {
   const fehler = () => nein('rollenbestand-nicht-gesichert');
   const basis = q.basis?.reference?.variants;
   if (basis?.nodes?.length !== 1 || basis.pageInfo?.hasNextPage || !q.tags.includes('sonderposten')) return fehler();
+  // Dieselben Pflichtangaben wie im Control Center (operations/lib/festpreis-zeile.mjs), auch bei der Schreibweise.
+  if (!q.basis.reference.maxRolle?.value) return fehler();
   const rolle = basis.nodes[0];
   const breite = Math.round(Number(rolle.rb?.value) * 100);
-  const richtung = (mf(q, 'custom.rollenzuschnitt_richtung') || '').trim().toLowerCase();
+  const richtung = mf(q, 'custom.rollenzuschnitt_richtung') || '';
   const mass = festpreisSkuLesen(b.schluessel);
   if (!mass || !Number.isSafeInteger(breite) || breite <= 0) return fehler();
   const { w, l } = mass;
