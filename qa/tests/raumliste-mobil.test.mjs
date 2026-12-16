@@ -29,8 +29,8 @@ test('Paketware mobil: direkte Eingabe vor Skriptstart und zwei Räume nach dem 
       const zeilen = await page.$$('[data-rm-zeile]');
       assert.equal(zeilen.length, 2);
       for (const [i, b, l] of [[0, '350', '400'], [1, '200', '200']]) {
-        await zeilen[i].type('[data-rm-b]', b);
-        await zeilen[i].type('[data-rm-l]', l);
+        await (await zeilen[i].$('[data-rm-b]')).type(b);
+        await (await zeilen[i].$('[data-rm-l]')).type(l);
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.tap('[data-rm-uebernehmen]');
