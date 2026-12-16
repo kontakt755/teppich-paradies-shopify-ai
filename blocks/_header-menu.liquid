@@ -218,11 +218,7 @@
         </nav>
       </div>
 
-      <script
-        src="{{ 'header-menu.js' | asset_url }}"
-        type="module"
-        fetchpriority="low"
-      ></script>
+      {%- render 'tp-skript-spaet', datei: 'header-menu.js', modul: true -%}
     </header-menu>
 {% endcase %}
 

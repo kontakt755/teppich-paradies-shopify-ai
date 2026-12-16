@@ -1,3 +1,3 @@
 {%- if enabled -%}
-  <script src="{{ 'zoom-dialog.js' | asset_url }}" type="module"></script>
+  {%- render 'tp-skript-spaet', datei: 'zoom-dialog.js', modul: true -%}
 {%- endif -%}
