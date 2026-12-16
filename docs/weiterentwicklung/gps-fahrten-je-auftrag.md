@@ -1,6 +1,7 @@
 # GPS-Fahrten je Auftrag (PAJ-Portal → Auftrags-App → Control Center)
 
-Stand 19.10.2026 · Aufgabe #1451 · reiner Plan, noch kein Code, kein Zugang genutzt.
+Stand 16.12.2026 · Aufgabe #1451 · Schritte 1 und 2 gebaut (Abschnitt 6), Schritte 3 bis 6 offen.
+Abschnitte 1 bis 5 sind der Plan vom 19.10.2026; wo Abschnitt 6 abweicht, gilt Abschnitt 6.
 
 Ziel des Inhabers: Auftraege spaeter besser kalkulieren — je Auftrag Fahrtzeit,
 Kilometer, Leerfahrten und Spritkosten.
@@ -139,8 +140,46 @@ Verbrauch je Fahrzeug: Stammwert, spaeter aus Tankbelegen nachkalibrieren.
    ob Fahrzeug je Einsatz gefuehrt werden soll.
 7. **Feste Orte:** Laden, Lager, Kettler, Lieferanten-Abholorte bestaetigen.
 
+## 6. Umgesetzt am 16.12.2026 (Schritte 1 und 2)
+
+`npm run -s fahrten:abrufen` (`scripts/paj-fahrten.mjs`, Rechnung `operations/lib/fahrten.mjs`, Tests
+`operations/tests/fahrten.test.mjs`), Dienst `net.teppich-paradies.fahrten`; Betrieb: `operations/README.md`,
+Abschnitt „GPS-Fahrten“.
+
+- **Quelle sind die Rohpunkte** (`trackerdata`), nicht `triprest_data`: Dieser Endpunkt antwortet mit 200, blieb
+  aber mit fuenf Datumsformaten leer. Das Fahrtenbuch gibt es mit diesen Trackern nicht.
+- **Zugang:** Schluesselbund statt `.env.local`; ein Unterkonto mit Leserecht war nicht zu finden. Das Skript laesst
+  ausser der Anmeldung nur `device` und `trackerdata` zu.
+- **Regeln:** Bewegung ab ueber 5 km/h; Standzeit ab 10 Minuten, kuerzere Halte bleiben in der Fahrt; Spruenge ueber
+  200 km/h fallen weg; ein Ortswechsel ueber 500 m ohne Aufzeichnung ist eine Luecke und zaehlt nirgends mit.
+  Fahrten ueber Mitternacht werden am Tageswechsel geschnitten.
+- **Loeschfrist:** Tagesdateien nach 90 Tagen, nicht in der Sicherung. Summen fuer 24 Monate gibt es noch nicht; sie
+  entstehen erst mit der Zuordnung (Schritt 4).
+
+Gegenprobe an einem Fahrzeug gegen Portal, Statistiken, „Reise- und Pausenzeit“ (nur Abweichungen, die Tageswerte
+gehoeren nicht ins oeffentliche Repository):
+
+| Tag | Kilometer | Fahrzeit |
+|---|---|---|
+| 14.12.2026 | −0,80 % | −1,84 % |
+| 15.12.2026 | −0,44 % | +0,14 % |
+
+Erklaerung: Wir rechnen Luftlinie zwischen Punkten im 30-Sekunden-Takt (schneidet Kurven) und lassen das
+Schleichen unter 5 km/h weg. Alle Punkte ungefiltert ergeben +0,3 % und +0,8 % gegenueber dem Portal.
+Wie das Portal genau rechnet, ist nicht dokumentiert. Die 5 km/h passen zu diesen zwei Tagen; fuer das zweite Fahrzeug lag
+kein Portalwert zum Vergleich vor.
+
+**Dieselpreis:** Tankerkoenig, Umkreissuche `list.php` (Daten der Markttransparenzstelle MTS-K, CC BY 4.0, kostenloser
+Schluessel, Radius bis 25 km, 1 Abruf je Minute). Die Geschaeftsbedingungen verbieten die Weitergabe der Datensaetze und
+die Nutzung in der Mineraloelbranche; wir speichern nur den Mittelwert. Er gilt fuer den Zeitpunkt des Abrufs
+(gegen 9:20 am Folgetag), nicht fuer den Moment des Tankens.
+
+**Offen:** Schluessel von Tankerkoenig, Verbrauch je Fahrzeug. Das Portal fuehrt bei beiden Fahrzeugen denselben
+Wert 8,3 l/100 km; das sieht nach einer Vorgabe aus und wird deshalb nicht verwendet.
+
 ## Quellen
 
 - Home Assistant, Integration PAJ GPS: https://www.home-assistant.io/integrations/paj_gps
 - Bibliothek `pajgps-api` (inkl. `api-docs.json`): https://github.com/skipperro/pajgps-api · https://pypi.org/project/pajgps-api/
 - Fahrtenbuch-PDF-Export laut Hersteller: https://www.autozeitung.de/elektronisches-fahrtenbuch-firmenwagen-ratgeber-205548.html
+- Tankerkoenig-API: https://creativecommons.tankerkoenig.de/ · Bedingungen: https://onboarding.tankerkoenig.de/geschaeftsbedingungen (gelesen 16.12.2026)

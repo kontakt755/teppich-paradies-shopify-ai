@@ -789,6 +789,8 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'herzschlag', datei: 'herzschlag/status.json', titel: 'Externer Herzschlag (Worker)', label: 'net.teppich-paradies.herzschlag', fenster: null, stummNachMin: 30 },
   // Woechentlich sonntags 4:30: 8 Tage ohne Erfolg heisst, ein ganzer Lauf ist ausgefallen (Arbeitskopien wuerden sich wieder ansammeln).
   { id: 'worktrees-aufraeumen', datei: 'worktrees-aufraeumen/status.json', titel: 'Arbeitskopien aufräumen (sonntags)', label: 'net.teppich-paradies.worktrees-aufraeumen', fenster: null, stummNachMin: 11_520 },
+  // Taeglich 9:20: gut zwei Tage ohne Erfolg heisst, der Abruf ist ausgefallen. Die Meldung nennt nie Orte oder Strecken.
+  { id: 'fahrten', datei: 'fahrten/status.json', titel: 'GPS-Fahrten abrufen (täglich)', label: 'net.teppich-paradies.fahrten', fenster: null, stummNachMin: 3_000 },
   // Getaktete Dienste ohne eigenen Routinen-Status: die Huelle operations/scripts/dienst-status.mjs schreibt nach
   // jedem Lauf, ob er sauber endete. Stumm nach gut zwei Takten (Wochenende bei Mo-Sa-Diensten eingerechnet).
   ...DIENST_HUELLEN.map(([name, titel, stummNachMin]) => ({
