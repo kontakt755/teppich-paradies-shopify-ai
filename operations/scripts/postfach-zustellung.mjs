@@ -57,13 +57,13 @@ export async function main(argv = process.argv.slice(2)) {
         domainsOhne = [...domainsOhne, ...nurText(datei?.ohne)];
       } catch { /* Datei ist optional */ }
     }
-    const [gm, angekommen] = await Promise.all([
+    const [gm, postfach] = await Promise.all([
       a.lieferanten
         ? erwartetAusGmailLieferanten(gmail.zugang, { tage: a.tage, domainsExtra, domainsOhne })
         : erwartetAusGmail(gmail.zugang, { tage: a.tage }).then(erwartet => ({ erwartet })),
       angekommenAusLaden(laden.zugang, { tage: a.tage }),
     ]);
-    erg = vergleiche({ erwartet: gm.erwartet, angekommen });
+    erg = vergleiche({ erwartet: gm.erwartet, angekommen: postfach.ids, kopien: postfach.kopien });
     if (gm.domains) erg.domains = gm.domains;
   } catch (e) {
     console.error(`Abruf nicht moeglich: ${String(e?.message || e).slice(0, 160)}`);

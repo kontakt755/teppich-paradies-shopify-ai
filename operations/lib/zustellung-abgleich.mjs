@@ -13,6 +13,11 @@
  * zu AB/Rechnung/Avis/Lieferschein erwartet; die Domains stammen aus den Absendern des Labels der
  * letzten 90 Tage (keine Lieferantennamen im Code) plus --domain und lieferanten-domains.json.
  *
+ * Nachgeleitete Kopien: Verschwindet die Weiterleitung bei verkauf@, schickt kontakt@ die Mail als
+ * "Fwd:" noch einmal (neue Message-ID). Liegt so eine Kopie (eigener Absender, gleicher Betreff mit
+ * Belegnummer, nicht aelter als das Original) im Postfach, hat der Laden den Beleg: zaehlt als
+ * angekommen und wird als Kopie ausgewiesen.
+ *
  * Nur lesend: Gmail ueber mitNurLesen (EXAMINE, BODY.PEEK), IONOS ueber EXAMINE + BODY.PEEK.
  * Kein STORE, COPY, MOVE oder EXPUNGE, kein Versand. Das Passwort geht nur in den LOGIN-Befehl.
  */
@@ -48,24 +53,42 @@ export const istRelevant = betreff => RELEVANT_BETREFF.test(betreff) && !AUTOMAT
 /** Message-ID vergleichbar machen: ohne Leerraum und spitze Klammern, kleingeschrieben. */
 export const normMid = s => String(s ?? '').replace(/\s+/g, '').replace(/^<|>$/g, '').toLowerCase();
 
+const WEITER_VORSATZ = /^\s*(?:(?:fwd?|wg|wtr)\s*:\s*)+/i;
+
+/** Betreff vergleichbar machen: ohne Fwd:/WG:, Leerraum vereinheitlicht, gekuerzt wie in `erwartet`. */
+export const normBetreff = s => String(s ?? '').replace(WEITER_VORSATZ, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 90).trim();
+
+/** Nachgeleitete Kopie aus Kopfzeilen: { betreff, zeit } oder null (fremder Absender, kein Fwd, keine Belegnummer). */
+export function kopieAusKopf({ von, betreff, datum }) {
+  if (!EIGENE_ABSENDER.test(von || '') || !WEITER_VORSATZ.test(betreff || '')) return null;
+  const b = normBetreff(betreff);
+  const zeit = Date.parse(datum);
+  return /\d{4,}/.test(b) && Number.isFinite(zeit) ? { betreff: b, zeit } : null;
+}
+
 /**
  * Reiner Vergleich. `erwartet`: [{ mid, von, betreff, zeit }], `angekommen`: Iterable normierter
- * Message-IDs. Ergebnis { erwartet, angekommen, fehlend, zuJung }.
+ * Message-IDs, `kopien`: [{ betreff, zeit }] aus kopieAusKopf. `alsKopie` ist in `angekommen` enthalten.
+ * Ergebnis { erwartet, angekommen, alsKopie, fehlend, zuJung }.
  */
-export function vergleiche({ erwartet = [], angekommen = [], jetzt = new Date(), karenzMin = KARENZ_MIN } = {}) {
+export function vergleiche({ erwartet = [], angekommen = [], kopien = [], jetzt = new Date(), karenzMin = KARENZ_MIN } = {}) {
   const da = angekommen instanceof Set ? angekommen : new Set(angekommen);
   const grenze = jetzt.getTime() - karenzMin * 60_000;
   const fehlend = [];
   let zuJung = 0;
   let ok = 0;
+  let alsKopie = 0;
   for (const e of erwartet) {
     if (!e.mid) continue;
     if (da.has(normMid(e.mid))) { ok++; continue; }
-    if (new Date(e.zeit).getTime() > grenze) { zuJung++; continue; }
+    const zeit = new Date(e.zeit).getTime();
+    const betreff = normBetreff(e.betreff);
+    if (kopien.some(k => k.betreff === betreff && k.zeit >= zeit)) { ok++; alsKopie++; continue; }
+    if (zeit > grenze) { zuJung++; continue; }
     fehlend.push(e);
   }
   fehlend.sort((a, b) => new Date(a.zeit) - new Date(b.zeit));
-  return { erwartet: erwartet.length, angekommen: ok, fehlend, zuJung };
+  return { erwartet: erwartet.length, angekommen: ok, alsKopie, fehlend, zuJung };
 }
 
 /** Gmail: fremde Mails mit dem Label der Weiterleitungsfilter aus den letzten `tage` Tagen. */
@@ -122,10 +145,11 @@ export function ordnerAusList(zeilen) {
   return aus;
 }
 
-/** IONOS-Postfach: alle Message-IDs der letzten `tage` + 1 Tage aus allen Ordnern (normiert). */
+/** IONOS-Postfach, letzte `tage` + 1 Tage, alle Ordner: { ids: Message-IDs (normiert), kopien: nachgeleitete Kopien }. */
 export async function angekommenAusLaden(zugang, { tage = STANDARD_TAGE, jetzt = new Date(), verbinden, zeitLimitMs = 120_000 } = {}) {
   const v = await verbinde({ host: zugang.host, port: zugang.port, verbinden, zeitLimitMs });
   const ids = new Set();
+  const kopien = [];
   try {
     await anmelden(v, zugang);
     const ordner = ordnerAusList(pruefe(await v.befehl('LIST "" "*"'), 'LIST').zeilen);
@@ -138,17 +162,20 @@ export async function angekommenAusLaden(zugang, { tage = STANDARD_TAGE, jetzt =
       if (!/\[READ-ONLY\]/i.test(ex.text || '')) throw new Error('IONOS-Ordner nicht schreibgeschuetzt geoeffnet – Abbruch');
       const uids = suchErgebnis(pruefe(await v.befehl(`UID SEARCH SINCE ${datum}`), 'SEARCH').zeilen);
       for (let i = 0; i < uids.length; i += 200) {
-        const r = pruefe(await v.befehl(`UID FETCH ${uids.slice(i, i + 200).join(',')} (BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])`), 'FETCH');
+        const r = pruefe(await v.befehl(`UID FETCH ${uids.slice(i, i + 200).join(',')} (BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)])`), 'FETCH');
         for (const e of r.eintraege) {
-          const m = e.literale[0] && kopfzeilen(e.literale[0].toString('utf8'))['message-id'];
-          if (m) ids.add(normMid(m));
+          if (!e.literale[0]) continue;
+          const k = kopfzeilen(e.literale[0].toString('utf8'));
+          if (k['message-id']) ids.add(normMid(k['message-id']));
+          const kopie = kopieAusKopf({ von: dekodiereKopf(k.from || ''), betreff: dekodiereKopf(k.subject || ''), datum: k.date });
+          if (kopie) kopien.push(kopie);
         }
       }
     }
   } finally {
     await v.schliessen();
   }
-  return ids;
+  return { ids, kopien };
 }
 
 /** Kurztext fuer Meldungen: je fehlender Mail eine Zeile; ohne Filter und mit Filter getrennt. */
@@ -156,7 +183,7 @@ export function berichtText(erg) {
   const zeile = f => `  ${String(f.zeit).slice(0, 16).replace('T', ' ')} | ${f.von} | ${f.betreff}`;
   const ohne = erg.fehlend.filter(f => f.ohneFilter);
   const mit = erg.fehlend.filter(f => !f.ohneFilter);
-  const kopf = `Zustellung kontakt@ -> verkauf@: ${erg.angekommen} von ${erg.erwartet} angekommen, ${erg.fehlend.length} fehlen${erg.zuJung ? `, ${erg.zuJung} noch zu jung` : ''}.`;
+  const kopf = `Zustellung kontakt@ -> verkauf@: ${erg.angekommen} von ${erg.erwartet} angekommen${erg.alsKopie ? ` (${erg.alsKopie} nur als nachgeleitete Kopie)` : ''}, ${erg.fehlend.length} fehlen${erg.zuJung ? `, ${erg.zuJung} noch zu jung` : ''}.`;
   if (!ohne.length) return [kopf, ...mit.map(zeile)].join('\n');
   return [kopf,
     `Filter griff nie (kein Label, Absender nicht im Gmail-Filter): ${ohne.length}`, ...ohne.map(zeile),
