@@ -58,3 +58,10 @@ test('500-cm-Rolle: 20 cm je Einheit', async () => {
   const li = await umstellen([alt]);
   assert.deepEqual([li.quantity, li.currentQuantity, status(li)], [2, 1, 'ok']);
 });
+
+test('Unklare Rollenzeile bleibt mit mindestens 1 Stück sichtbar, 0 bleibt 0', async () => {
+  const doppelt = await umstellen([zeile(), zeile()]);
+  assert.deepEqual([doppelt.quantity, doppelt.currentQuantity, status(doppelt)], [1, null, 'unlesbar']);
+  const weg = await umstellen([{ ...zeile(), currentQuantity: 0, unfulfilledQuantity: 0 }, zeile()]);
+  assert.deepEqual([weg.quantity, weg.currentQuantity, weg.unfulfilledQuantity], [1, 0, 0]);
+});

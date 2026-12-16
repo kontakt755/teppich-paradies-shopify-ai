@@ -145,11 +145,13 @@ export function rollenFestpreis(li, quellen, anzahl) {
     teilbar(li.currentQuantity) && teilbar(li.unfulfilledQuantity);
   if (!ok) {
     // Unklarer Auftrag bleibt sichtbar. Keine Bestandsmenge als Stückzahl verwenden.
-    const stueck = anzahl === 1 && Number.isSafeInteger(menge) && menge > 0 ? menge : null;
+    // Ohne lesbare Stückzahl gilt 1: Mit 0 oder null fiele die Zeile aus der Einkaufsliste.
+    const stueck = anzahl === 1 && Number.isSafeInteger(menge) && menge > 0 ? menge : 1;
+    // 0 ist auch hier eindeutig (storniert bzw. verschickt), ein Teil davon nicht.
+    const unklar = n => (n === 0 ? 0 : n === li.quantity ? stueck : null);
     return { ...li, lineItemGroup: null, variant: null, sku: g.variantSku, title: g.title,
       festpreis: { komponente: li, quelleFehlt: true, sku: g.variantSku }, quantity: stueck,
-      currentQuantity: li.currentQuantity === li.quantity ? stueck : null,
-      unfulfilledQuantity: li.unfulfilledQuantity === li.quantity ? stueck : null };
+      currentQuantity: unklar(li.currentQuantity), unfulfilledQuantity: unklar(li.unfulfilledQuantity) };
   }
   const betrag = li.originalUnitPriceSet?.shopMoney;
   const neu = alsQuellzeile({

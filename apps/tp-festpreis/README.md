@@ -56,15 +56,23 @@ Rollenware als einzigem Bestandteil. Menge = Rollenverbrauch wie beim Artikel "Z
 - Control Center: `rollenFestpreis` (`operations/lib/festpreis-zeile.mjs`) macht aus der Rollenware wieder einen Teppich
   mit Stueckzahl und Mass; passt etwas nicht, steht die Position auf `unlesbar` (nicht zuschneiden).
 - Interne Bestellmail: eigene Anzeige statt des Alarms "Zuschnitt ohne Teppich".
+- Kundenmails: Versandbestaetigung nennt "1 x <Teppich mit Mass>" statt der m2 Rollenware, Bestellbestaetigung nimmt
+  Lieferzeit und Ratgeber des Teppichs. Erkannt am Titel der Gruppe (`line.groups`). Ob Shopify dort auch die Angaben
+  (`_Lieferzeit`) liefert, ist unbelegt; fehlen sie, steht keine Lieferzeit in der Mail, nie die der Rollenware.
 - Kasse: Der Unterpunkt "4 x ... Restposten" bleibt sichtbar (Shopify blendet Bestandteile nicht aus); der Satz vor
   "Zur Kasse" erklaert ihn wie bisher.
 
 **Zwei Schalter, beide aus:** Worker-Variable `ROLLEN_BUNDLE = "1"` und Shop-Metafeld `tp_kasse.rollen_bundle`
 (Wahrheitswert). Ohne beide bleibt alles wie bisher. Notschalter: Metafeld auf false.
 
+Bekannte Folgen: Jedes angefragte Mass wird ein eigenes verstecktes Produkt, auch durch die Vorab-Anlage ohne Kauf;
+Aufraeumen ist nicht gebaut und braucht eine eigene Freigabe. Nach einer Preisaenderung lehnt der Dienst schon
+angelegte Masse ab (bisherige Zeilen, Preis stimmt), bis `festpreis:neusetzen` gelaufen ist (0:10 und 6:10).
+
 Vor dem Einschalten, in dieser Reihenfolge (jeweils mit Freigabe):
 
-1. PR gemergt, Theme live, Dashboard-Dienst aktuell, interne Bestellmail im Admin neu eingesetzt.
+1. PR gemergt, Theme live, Dashboard-Dienst aktuell, interne Bestellmail, Bestell- und
+   Versandbestaetigung im Admin neu eingesetzt.
 2. Flow "Zuschnitt-Bestellungen automatisch stornieren" im Editor pruefen: Er storniert bezahlte Bestellungen
    (`docs/lessons/flow-entwurf-nie-angewendet.md`). Er darf bei einer Bestellung mit `fp-rolle-...` nicht greifen.
 3. Dienst ausrollen, `ROLLEN_BUNDLE` setzen, mit einem Aufruf an den Dienst einen Artikel anlegen lassen und
