@@ -996,6 +996,11 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   (Zugang, IMAP, Antwort mit falscher Länge) lässt alle Karten offen. „Lieferung überfällig“ schließt der Nachlauf schon
   selbst, sobald ein Lieferschein oder eine Rechnung zugeordnet ist (`lib/bestell-nachlauf.mjs`); einen Abgleich mit dem
   Shopify-Versandstatus gibt es bewusst nicht (Stichprobe 15.12.: die überfälligen Bestellungen standen dort fast alle auf „nicht erfüllt“, der Status trägt also nicht).
+- **Freigaben-Abgleich, Antworten aus verkauf@ (16.12.2026):** Zeigt der Gmail-Verlauf keine Antwort, prüft derselbe
+  Lauf „Gesendete Objekte“ von verkauf@ (`lib/freigabe-abgleich-laden.mjs`, Zugang `laden-postfach.json`, nur EXAMINE und
+  Kopfzeilen). Geschlossen wird nur bei einer Mail nach dem Eingang an genau die Kundenadresse, die entweder per
+  In-Reply-To/References auf die Kundenmail zeigt oder ohne jeden Bezug denselben Betreff trägt und zu genau einer offenen
+  Karte passt. Alles andere bleibt offen, auch eine neue Mail mit anderem Betreff (typisch nach Kontaktformular).
 - **Freigabe-Liste, Stufe 3 (03.12.2026):** (a) „Einkauf klären“ zeigt nur **bezahlte** Bestellungen
   (`einkaufOffenErgebnis` in `lib/einkauf-offen.mjs`: Feld `bezahlt`, Werte `PAID` und `PARTIALLY_REFUNDED`); gilt auch für
   den Sekretär-Befund „Einkauf offen“ und damit die Stand-Datei. Fehlt der Zahlstatus im ganzen Export (alter Export),
