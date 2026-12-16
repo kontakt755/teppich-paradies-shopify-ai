@@ -70,3 +70,12 @@ test('Zuschnitt von der Restrolle: Kasse zeigt die Lagerbuchung, der Warenkorb e
   const anderes = { ...bundle, properties: {} };
   assert.ok(!(await render(anderes)).includes('Restrolle'));
 });
+
+test('Festpreis-Teppich von der Restrolle: Hinweis auf den Bestandteil in der Kasse', async () => {
+  const fest = { quantity: 2, variant: { title: 'Default Title' }, product: { tags: ['tp-festpreis', 'tp-rollen-festpreis'], metafields: { custom: {} } },
+    properties: { _RollenverbrauchCm: '100' }, item_components: [{ title: 'Restposten', quantity: 4 }] };
+  assert.match(await render(fest), /„4 × … Restposten“\. Das ist nur die Abbuchung von unserer Rolle \(200 cm\), kein weiterer Teppich\./);
+  // Ohne Bestandteil oder ohne Tag kein Satz.
+  assert.equal(await render({ ...fest, item_components: [] }), '');
+  assert.equal(await render({ ...fest, product: { tags: ['tp-festpreis'], metafields: { custom: {} } } }), '');
+});

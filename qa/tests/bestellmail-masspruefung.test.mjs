@@ -435,3 +435,25 @@ test('Formzuschlag: Haupt- und Zuschlagzeile nach Produkt, nie nach Properties (
   assert.ok((await mail([mitRegel(rund('1')), kettel(628), zuschlagZeile(1)])).includes(fehlt));
   assert.match(await mail([mitRegel(rund('1')), kettel(628), zuschlagZeile(1)]), /zur Form gehören 4900 × 0,01 €/);
 });
+
+// Festpreis-Teppich von der Restrolle (w-672): In der Bestellung steht nur die Rollenware, ihre Gruppe
+// traegt den Titel des Festpreis-Artikels samt Mass.
+const fpKomponente = (q, stueck = 1) => ({ ...komponente(q), final_price: 3895,
+  groups: [{ title: 'Passion Yasmin Kettelteppich nach Maß · 80 × 150 cm, gekettelt', quantity: stueck }] });
+test('Festpreis-Rollenteppich: Mass und Stueckzahl statt Fehlalarm "ohne Teppich"', async () => {
+  const html = await render([fpKomponente(8, 2)]);
+  assert.match(html, /2 Stück: Passion Yasmin Kettelteppich nach Maß · 80 × 150 cm, gekettelt/);
+  assert.match(html, /8 m² Rollenbestand/);
+  assert.ok(!/OHNE TEPPICH|NICHT ZUSCHNEIDEN|nicht separat zuschneiden/.test(html));
+  // Sonderform: zwischen Mass und "gekettelt" steht die Form.
+  const rund = await render([{ ...fpKomponente(8), groups: [{ title: 'Passion Yasmin Kettelteppich nach Maß · Ø 180 cm, rund, gekettelt', quantity: 1 }] }]);
+  assert.match(rund, /1 Stück: Passion Yasmin Kettelteppich nach Maß · Ø 180 cm, rund, gekettelt/);
+  assert.ok(!/OHNE TEPPICH/.test(rund));
+});
+test('Festpreis-Rollenteppich deckt nie den fehlenden Zuschnitt eines anderen Teppichs', async () => {
+  const html = await render([yasmin(600), yKettel(1000), fpKomponente(8)]);
+  assert.match(html, /ROLLENBESTAND NICHT VOLL ABGEBUCHT/);
+  const g = gerichteterAbgang(8);
+  const gerichtet = await render([gerichteterTeppich(), yKettel(1000), { ...g, groups: fpKomponente(8).groups }]);
+  assert.match(gerichtet, /ROLLENBESTAND NICHT VOLL ABGEBUCHT/);
+});

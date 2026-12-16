@@ -561,22 +561,24 @@ test('neuSetzen(): Sonderformen werden mit Form und Radius nachgerechnet', async
   assert.deepEqual(r.geaendert, [{ sku: 'FP-7-AE20-200x300-K', alt: '400.00', neu: '428.52' }]);
 });
 
-function rollenShop() {
+function rollenShop(breite = 4) {
   const d = daten({ mindest: '129.0', mehr: [{ namespace: 'custom', key: 'zuschnitt_von_rolle', value: 'gid://shopify/Product/21' }] });
   d.quelle.variants.nodes[0].title = 'Default Title';
   d.quelle.metafields.nodes.find(m => m.key === 'max_laenge_cm').value = '700';
   d.quelle.tags.push('sonderposten');
   d.quelle.variants.nodes[0].price = '0.57';
-  const rolle = { id: 'gid://shopify/ProductVariant/42', rb: { value: '4' }, availableForSale: true, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } };
+  const rolle = { id: 'gid://shopify/ProductVariant/42', rb: { value: String(breite) }, availableForSale: true, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } };
   d.quelle.basis = { reference: { variants: { pageInfo: { hasNextPage: false }, nodes: [rolle] } } };
+  const jeCm = breite / 100; // Bestandseinheit 1 m2 voller Rollenbreite: 25 cm bei 4 m, 20 cm bei 5 m
+  const raster = breite === 5 ? [40, 60, 80, 100, 160, 200, 240, 300] : [50, 75, 100, 150, 200, 250, 300];
   const shop = { fp: null, rolle, d, writes: [], cm: 0 };
   shop.admin = async (q, vars) => {
     if (q === DATEN) return d;
     if (q.includes('query Zuschnitt(')) return { product: { variants: { pageInfo: { hasNextPage: false },
-      nodes: [50, 75, 100, 150, 200, 250, 300].map(cm => ({ id: String(cm), title: cm + ' cm', availableForSale: true, requiresComponents: true })) } } };
+      nodes: raster.map(cm => ({ id: String(cm), title: cm + ' cm', availableForSale: true, requiresComponents: true })) } } };
     if (q.includes('query ZuschnittKomponente')) {
       shop.cm = Number(vars.id);
-      return { productVariant: { productVariantComponents: { nodes: [{ quantity: shop.cm / 25, productVariant: rolle }] } } };
+      return { productVariant: { productVariantComponents: { nodes: [{ quantity: Math.round(shop.cm * jeCm), productVariant: rolle }] } } };
     }
     if (q.includes('query RollenProdukt')) return { fp: shop.fp };
     shop.writes.push(q.split('(')[0]);
@@ -586,14 +588,15 @@ function rollenShop() {
       const v = i.variants[0];
       assert.equal(v.requiresComponents, true);
       shop.fp = { ...i, id: 'P', quelle: i.metafields[0], publiziert: false, variants: { nodes: [{
-        ...v, id: 'gid://shopify/ProductVariant/77', title: v.optionValues[0].name, sku: v.inventoryItem.sku
+        ...v, id: 'gid://shopify/ProductVariant/77', title: v.optionValues[0].name, sku: v.inventoryItem.sku, productVariantComponents: { nodes: [] }
       }] } };
       return { productSet: { product: shop.fp, userErrors: [] } };
     }
     if (q.includes('mutation RollenVerknuepfen')) {
       const [{ id, quantity }] = vars.input[0].productVariantRelationshipsToCreate;
       assert.equal(id, rolle.id);
-      assert.equal(quantity, shop.cm / 25);
+      if (shop.abbruch) throw new Error('Verbindung weg');
+      assert.equal(quantity, Math.round(shop.cm * jeCm));
       shop.fp.variants.nodes[0].productVariantComponents = { nodes: [{ productVariant: { id }, quantity: shop.falsch ? 1 : quantity }] };
       return { productVariantRelationshipBulkUpdate: { userErrors: [] } };
     }
@@ -624,7 +627,9 @@ test('Rollenbundle: Verbrauch serverseitig, Preis und eine sichere Variante je M
     assert.equal(s.fp.status, 'UNLISTED');
     if (w === 80) {
       assert.equal(r.preisCent, 15580);
-      assert.equal(s.fp.variants.nodes[0].title, '80 × 150 cm, gekettelt');
+      // Die Bestellung kennt vom Bundle nur den Titel: das Mass steht dort und nur dort.
+      assert.match(s.fp.title, / · 80 × 150 cm, gekettelt$/);
+      assert.equal(s.fp.variants.nodes[0].title, 'Default Title');
     }
     if (w === 50) assert.ok(r.preisCent >= 12900);
     s.writes.length = 0;
@@ -649,4 +654,25 @@ test('Rollenbundle: falsche Mengen bleiben als unveröffentlichter Entwurf gespe
   assert.equal((await festpreis(s.admin, anfrage({ zuschnittCm: 200 }), pilot)).ok, false);
   assert.equal(s.fp.status, 'DRAFT');
   assert.equal(s.fp.publiziert, false);
+});
+test('Rollenbundle: 500-cm-Rolle (20 cm je Einheit) bucht den richtigen Verbrauch', async () => {
+  const s = rollenShop(5);
+  const r = await festpreis(s.admin, anfrage({ w: 80, l: 150, zuschnittCm: 80 }), pilot);
+  assert.equal(r.ok, true);
+  assert.equal(s.fp.variants.nodes[0].productVariantComponents.nodes[0].quantity, 4);
+  assert.equal((await festpreis(s.admin, anfrage({ w: 80, l: 150, zuschnittCm: 100 }), pilot)).ok, false);
+});
+test('Rollenbundle: abgebrochene Anlage wird beim naechsten Aufruf fertiggestellt', async () => {
+  const s = rollenShop();
+  const a = anfrage({ w: 80, l: 150, zuschnittCm: 100 });
+  s.abbruch = true;
+  await assert.rejects(festpreis(s.admin, a, pilot));
+  assert.equal(s.fp.status, 'DRAFT');
+  assert.equal(s.fp.publiziert, false);
+  s.abbruch = false;
+  assert.equal((await festpreis(s.admin, a, pilot)).variante, 77);
+  assert.equal(s.writes.filter(w => w.includes('RollenEntwurf')).length, 1, 'kein zweites Produkt');
+  // Ein schon veroeffentlichter Artikel ohne Bestandteil wird nie repariert, sondern abgelehnt.
+  s.fp.variants.nodes[0].productVariantComponents = { nodes: [] };
+  assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
 });

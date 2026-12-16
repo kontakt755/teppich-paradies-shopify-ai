@@ -13,6 +13,8 @@
   der Rolle" (Property "Rollenzuschnitt") zeigt in der Kasse ihren Bestandteil
   als "15 × ... Restposten" (Lagerbuchung je Rollenabschnitt). Der Warenkorb
   blendet das aus (snippets/tp-cart-bundle-teile), die Kasse nicht (Codex-Analyse 10.12.).
+  Der Festpreis-Teppich von der Restrolle (Tag tp-rollen-festpreis) traegt den
+  Verbrauch versteckt als _RollenverbrauchCm.
 {%- enddoc -%}
 {%- liquid
   assign tp_cm_paare = ''
@@ -66,11 +68,15 @@
   assign tp_cm_rolle_stueck = 0
   assign tp_cm_rolle_cm = 0
   for tp_cm_item in cart.items
-    if tp_cm_item.properties['Rollenzuschnitt'] == blank or tp_cm_item.item_components.size == 0
+    assign tp_cm_rolle_text = tp_cm_item.properties['Rollenzuschnitt']
+    if tp_cm_item.product.tags contains 'tp-rollen-festpreis'
+      assign tp_cm_rolle_text = tp_cm_item.properties._RollenverbrauchCm
+    endif
+    if tp_cm_rolle_text == blank or tp_cm_item.item_components.size == 0
       continue
     endif
     assign tp_cm_rolle_stueck = tp_cm_item.item_components.first.quantity
-    assign tp_cm_rolle_cm = tp_cm_item.properties['Rollenzuschnitt'] | remove: 'cm' | strip | times: tp_cm_item.quantity
+    assign tp_cm_rolle_cm = tp_cm_rolle_text | remove: 'cm' | strip | times: tp_cm_item.quantity
     break
   endfor
 -%}

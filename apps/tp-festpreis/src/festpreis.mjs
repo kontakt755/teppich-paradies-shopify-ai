@@ -408,7 +408,7 @@ const bundleTags = [TAG, 'tp-rollen-festpreis', 'ohne-rabatt', 'sonderposten', '
 const komponenten = 'productVariantComponents(first: 2) { nodes { quantity productVariant { id } } }';
 const bundleLesen = `query RollenProdukt($h: String!, $pub: ID!) {
   fp: productByIdentifier(identifier: {handle: $h}) {
-    id handle tags status publiziert: publishedOnPublication(publicationId: $pub)
+    id handle title tags status publiziert: publishedOnPublication(publicationId: $pub)
     quelle: metafield(namespace: "festpreis", key: "quelle") { value }
     variants(first: 2) { nodes { id title sku price compareAtPrice requiresComponents ${komponenten} } }
   }
@@ -443,26 +443,44 @@ async function rollenFestpreis(admin, anfrage, opt, q, zuschnitt, b) {
   }`, { id: zus.variante.id })).productVariant?.productVariantComponents?.nodes;
   const teil = kom?.[0]?.productVariant;
   if (kom?.length !== 1 || teil?.id !== rolle.id || !teil.inventoryItem?.tracked ||
-      teil.inventoryPolicy !== 'DENY' || kom[0].quantity * 25 !== anfrage.zuschnittCm) return fehler();
+      teil.inventoryPolicy !== 'DENY' || kom[0].quantity * 10000 !== anfrage.zuschnittCm * breite) return fehler();
   const h = rollenHandle(b.schluessel);
+  // Ein Produkt je Mass ohne eigene Option: In der Bestellung und in den Mails bleibt vom Bundle nur der Titel
+  // (lineItemGroup), das Mass muss deshalb dort stehen - und steht dadurch in Warenkorb und Kasse genau einmal.
+  const titelEnde = ` · ${b.ausfuehrung}`;
   const lesen = async () => (await admin(bundleLesen, { h, pub: opt.publikation })).fp;
   let fp = await lesen();
   if (fp === null) {
     // Bis zur Rücklese unter keinen Umständen an einen Vertriebskanal hängen.
     const i = {
-      title: b.quelle.title + ' – Sonderposten', handle: h, status: 'DRAFT', tags: bundleTags,
-      productOptions: [{ name: 'Ausführung', values: [{ name: b.ausfuehrung }] }],
-      variants: [{ optionValues: [{ optionName: 'Ausführung', name: b.ausfuehrung }],
+      title: b.quelle.title + titelEnde, handle: h, status: 'DRAFT', tags: bundleTags,
+      productOptions: [{ name: 'Title', values: [{ name: 'Default Title' }] }],
+      variants: [{ optionValues: [{ optionName: 'Title', name: 'Default Title' }],
         inventoryItem: { sku: b.schluessel }, requiresComponents: true, inventoryPolicy: 'DENY',
         price: euro(b.preisCent), compareAtPrice: b.vergleichCent ? euro(b.vergleichCent) : null }],
       metafields: [{ namespace: 'festpreis', key: 'quelle', type: 'single_line_text_field', value: b.quelle.handle }]
     };
     if (b.quelle.bild) i.files = [{ originalSource: b.quelle.bild, contentType: 'IMAGE' }];
     const neu = (await admin(`mutation RollenEntwurf($i: ProductSetInput!) {
-      productSet(input: $i, synchronous: true) { product { handle variants(first: 1) { nodes { id } } } userErrors { message } }
+      productSet(input: $i, synchronous: true) { product { handle } userErrors { message } }
     }`, { i })).productSet;
     if (neu.userErrors.length || neu.product?.handle !== h) return fehler();
-    const input = [{ parentProductVariantId: neu.product.variants.nodes[0].id,
+    fp = await lesen();
+  }
+  const korrekt = (p, ohneBestandteil = false) => {
+    const v = p?.variants?.nodes?.[0];
+    const k = v?.productVariantComponents?.nodes;
+    return p?.handle === h && p.quelle?.value === b.quelle.handle && bundleTags.every(t => p.tags.includes(t))
+      && p.variants.nodes.length === 1 && v.requiresComponents && v.sku === b.schluessel
+      && v.title === 'Default Title' && p.title.endsWith(titelEnde)
+      && cent(v.price) === b.preisCent && cent(v.compareAtPrice || 0) === b.vergleichCent
+      && (ohneBestandteil ? k?.length === 0
+        : k?.length === 1 && k[0].quantity === kom[0].quantity && k[0].productVariant.id === teil.id);
+  };
+  // Neu angelegt oder nach einem Abbruch (der Rechner wartet hoechstens 4 s) ohne Bestandteil liegen geblieben:
+  // nur am unveroeffentlichten Entwurf verknuepfen, nie an einem kaufbaren Artikel.
+  if (fp?.status === 'DRAFT' && fp.publiziert === false && korrekt(fp, true)) {
+    const input = [{ parentProductVariantId: fp.variants.nodes[0].id,
       productVariantRelationshipsToCreate: [{ id: teil.id, quantity: kom[0].quantity }] }];
     const link = (await admin(`mutation RollenVerknuepfen($input: [ProductVariantRelationshipUpdateInput!]!) {
       productVariantRelationshipBulkUpdate(input: $input) { userErrors { message } }
@@ -470,14 +488,6 @@ async function rollenFestpreis(admin, anfrage, opt, q, zuschnitt, b) {
     if (link.userErrors.length) return fehler();
     fp = await lesen();
   }
-  const korrekt = p => {
-    const v = p?.variants?.nodes?.[0];
-    const k = v?.productVariantComponents?.nodes;
-    return p?.handle === h && p.quelle?.value === b.quelle.handle && bundleTags.every(t => p.tags.includes(t))
-      && p.variants.nodes.length === 1 && v.requiresComponents && v.sku === b.schluessel
-      && v.title === b.ausfuehrung && cent(v.price) === b.preisCent && cent(v.compareAtPrice || 0) === b.vergleichCent
-      && k?.length === 1 && k[0].quantity === kom[0].quantity && k[0].productVariant.id === teil.id;
-  };
   if (!korrekt(fp)) return fehler();
   if (fp.status === 'DRAFT' && fp.publiziert === false) {
     const u = (await admin(`mutation RollenStatus($i: ProductUpdateInput!) {

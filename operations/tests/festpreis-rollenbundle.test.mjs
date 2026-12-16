@@ -50,3 +50,11 @@ test('Gleiche Breite reicht nicht, die Rolle muss zum Teppich gehören', async (
   alt.variant.product.id = 'Fremde Rolle';
   assert.equal(status(await umstellen([alt])), 'unlesbar');
 });
+
+test('500-cm-Rolle: 20 cm je Einheit', async () => {
+  const alt = zeile();
+  alt.variant.metafields = [mf('rollenbreite', '5')];
+  alt.lineItemGroup.customAttributes[0].value = '80';
+  const li = await umstellen([alt]);
+  assert.deepEqual([li.quantity, li.currentQuantity, status(li)], [2, 1, 'ok']);
+});

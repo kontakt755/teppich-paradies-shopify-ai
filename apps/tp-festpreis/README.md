@@ -10,7 +10,7 @@ Konzept und Freigaben: `docs/weiterentwicklung/kasse-festpreis-zeile.md`.
 
 ## Stufe 1
 
-Nur Art "ketteln", Form Rechteck, ohne gemeinsamen Rollenbestand, ohne Formzuschlag.
+Damals nur Art "ketteln", Form Rechteck, ohne gemeinsamen Rollenbestand, ohne Formzuschlag.
 Alles andere: `{ ok: false, grund }`, der Rechner im Theme legt die bisherigen Zeilen an.
 
 ## Stufe 2: Rund und Oval mit Formzuschlag (Issue 2998)
@@ -40,6 +40,37 @@ Eckradius nur 10, 20 oder 30 cm (Liste des Rechners) und hoechstens die halbe ku
 
 Neue Form: Zeile in `FORMEN` (`src/festpreis.mjs`), Zeile in `FORMEN` von `operations/lib/festpreis-zeile.mjs`,
 Eintrag in `FESTPREIS_FORMEN` des Rechners, Tests je Zuschlagsart.
+
+## Stufe 4: Teppiche aus Restrollen (w-672, abgeschaltet)
+
+Produkte mit `custom.zuschnitt_von_rolle` bekommen je Konfiguration ein eigenes verstecktes Produkt
+(`fp-rolle-<sku>`, Tags `tp-rollen-festpreis`, `sonderposten`, `teppich-nach-mass`, `ohne-rabatt`): ein Bundle mit der
+Rollenware als einzigem Bestandteil. Menge = Rollenverbrauch wie beim Artikel "Zuschnitt von der Rolle"
+(1 Einheit = 1 m2 volle Rollenbreite, also 25 cm bei 4 m und 20 cm bei 5 m). Shopify bucht die Rolle in der Kasse ab.
+
+- Das Mass steht im Produkttitel, nicht in einer Variante: Eine Bestellung kennt vom Bundle nur Titel, SKU und Angaben
+  der Gruppe (`lineItemGroup`), die Positionen sind die Rollenware.
+- Der Server rechnet den Verbrauch selbst nach. Angelegt wird als Entwurf; kaufbar wird der Artikel erst, wenn Preis,
+  Bestandteil und Menge zurueckgelesen stimmen. Ein nach Abbruch liegen gebliebener Entwurf wird beim naechsten Aufruf
+  fertiggestellt. Jeder Zweifel: `rollenbestand-nicht-gesichert`, das Theme legt die bisherigen Zeilen an.
+- Control Center: `rollenFestpreis` (`operations/lib/festpreis-zeile.mjs`) macht aus der Rollenware wieder einen Teppich
+  mit Stueckzahl und Mass; passt etwas nicht, steht die Position auf `unlesbar` (nicht zuschneiden).
+- Interne Bestellmail: eigene Anzeige statt des Alarms "Zuschnitt ohne Teppich".
+- Kasse: Der Unterpunkt "4 x ... Restposten" bleibt sichtbar (Shopify blendet Bestandteile nicht aus); der Satz vor
+  "Zur Kasse" erklaert ihn wie bisher.
+
+**Zwei Schalter, beide aus:** Worker-Variable `ROLLEN_BUNDLE = "1"` und Shop-Metafeld `tp_kasse.rollen_bundle`
+(Wahrheitswert). Ohne beide bleibt alles wie bisher. Notschalter: Metafeld auf false.
+
+Vor dem Einschalten, in dieser Reihenfolge (jeweils mit Freigabe):
+
+1. PR gemergt, Theme live, Dashboard-Dienst aktuell, interne Bestellmail im Admin neu eingesetzt.
+2. Flow "Zuschnitt-Bestellungen automatisch stornieren" im Editor pruefen: Er storniert bezahlte Bestellungen
+   (`docs/lessons/flow-entwurf-nie-angewendet.md`). Er darf bei einer Bestellung mit `fp-rolle-...` nicht greifen.
+3. Dienst ausrollen, `ROLLEN_BUNDLE` setzen, mit einem Aufruf an den Dienst einen Artikel anlegen lassen und
+   Preis, Bestandteil, Menge und Bestand lesen. Offen bis dahin: ob Shopify den festen Preis beim Verknuepfen behaelt
+   (sonst lehnt der Dienst ab) und ob die Anlage in 4 s fertig ist.
+4. Metafeld setzen, eine Testbestellung mit Storno: Rollenbestand vorher/nachher, Mail, Control Center, Kundenmail.
 
 ## Theme
 
