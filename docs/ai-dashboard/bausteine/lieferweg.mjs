@@ -47,3 +47,6 @@ export function musterwegPlakette(w, datum) {
   const titel = MUSTERWEG_TITEL[w.weg] || w.wort;
   return `<span class="lieferweg${w.belegt ? '' : ' unbelegt'}" data-musterweg="${esc(w.weg)}" title="${esc(titel)}">${esc(musterwegText(w, datum))}</span>`;
 }
+
+/** Hinweis an Positionen mit `glsPaket` (operations/lib/gls-paket.mjs). */
+export const GLS_PAKET_HINWEIS = 'Klein & günstig: als GLS-Paket bestellen. Nach AB prüfen, was berechnet wird.';
