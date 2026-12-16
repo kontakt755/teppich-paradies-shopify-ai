@@ -8,7 +8,9 @@
  * (belegt 25.11.2026). Der Inhaber will den Grundpreis im Shop nicht einschalten,
  * deshalb nennt diese Datei das Mass aller Varianten mit unitPriceMeasurement in m²,
  * aber showUnitPrice=false - fuer Teppichboden, Vinyl von der Rolle und Sauberlauf
- * im Google-Kanal. IDs aus den TnM-/Nach-Mass-Quellen bleiben draussen, die tragen
+ * im Google-Kanal. Ausnahme Restrollen (Teppichboden mit Tag sonderposten, Preis je m²):
+ * sie haben showUnitPrice=true, die App sendet bei 1 m² je 1 m² trotzdem nichts
+ * (belegt 16.12.2026), deshalb stehen sie ebenfalls hier. IDs aus den TnM-/Nach-Mass-Quellen bleiben draussen, die tragen
  * ihr Mass selbst.
  */
 import fs from 'node:fs';
@@ -24,7 +26,7 @@ export const ABFRAGE = `query($nach: String) {
   products(first: 25, after: $nach, query: "${filter}") {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id productType
+      id productType tags
       variants(first: 250) {
         pageInfo { hasNextPage }
         nodes { id showUnitPrice unitPriceMeasurement { quantityUnit quantityValue referenceUnit referenceValue } }
@@ -61,7 +63,9 @@ export function zeilen(produkte, ohne = new Set()) {
     if (!WARENARTEN.includes(p.productType)) continue;
     for (const v of p.variants.nodes) {
       const m = v.unitPriceMeasurement;
-      if (v.showUnitPrice !== false || m?.quantityUnit !== 'M2' || m.referenceUnit !== 'M2') continue;
+      const restrolle = p.productType === 'Teppichboden' && (p.tags ?? []).includes('sonderposten')
+        && m?.quantityValue === 1 && m.referenceValue === 1;
+      if ((v.showUnitPrice !== false && !restrolle) || m?.quantityUnit !== 'M2' || m.referenceUnit !== 'M2') continue;
       if (!(m.quantityValue > 0) || !(m.referenceValue > 0)) continue;
       const id = `shopify_ZZ_${nummer(p.id)}_${nummer(v.id)}`;
       if (!ohne.has(id)) out.push([id, `${m.quantityValue} sqm`, `${m.referenceValue} sqm`]);
