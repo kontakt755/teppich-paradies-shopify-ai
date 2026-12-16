@@ -226,6 +226,7 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  'eingang.json': 'Mails fuer einen Lauf der Antwort-Entwuerfe (Kundendaten) - wird nach dem Lauf geloescht, die Mails bleiben im Postfach',
   gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',

@@ -140,6 +140,24 @@ export function entwuerfeOrdner(privat) {
   return path.join(routinenDir(privat), 'postfach-entwuerfe');
 }
 
+/** Lauf-Definition fuer die Entwuerfe ohne Gmail-Konnektor (w-698); kein eigener Dienst. */
+export const ENTWUERFE_LOKAL = 'postfach-entwuerfe-lokal';
+
+/**
+ * Schalter fuer den Weg ohne Konnektor: An ist er, solange diese Datei existiert. Loeschen schaltet
+ * beim naechsten Takt zurueck auf den Gmail-Weg. TP_ENTWUERFE_LOKAL=an|aus geht vor.
+ */
+export function entwuerfeLokalPfad(privat) {
+  return path.join(entwuerfeOrdner(privat), 'lokal-an');
+}
+
+export function entwuerfeLokalAn(privat, env = {}) {
+  const wert = String(env.TP_ENTWUERFE_LOKAL || '').toLowerCase();
+  if (wert === 'aus') return false;
+  if (wert === 'an') return true;
+  return fs.existsSync(entwuerfeLokalPfad(privat));
+}
+
 /** Bremse: Solange diese Datei existiert, wird der Lauf uebersprungen (Rueckfall bei Ausfaellen). */
 export function entwuerfeBremsePfad(privat) {
   return path.join(entwuerfeOrdner(privat), 'aus');
@@ -312,6 +330,36 @@ export const LAEUFE = Object.freeze({
         'Die Zwischendatei NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },
+  },
+  /**
+   * Antwort-Entwuerfe ohne claude.ai-Konnektor (w-698): derselbe Dienst wie postfach-entwuerfe, aber
+   * Claude bekommt die Mails als Dateien im Arbeitsordner und schreibt nur seine Entscheidungen dorthin.
+   * Kein MCP, kein Bash, kein Gmail: lesen, pruefen, ablegen und labeln macht das Skript
+   * (lib/entwuerfe-lokal.mjs). `intern`: nicht als eigener Lauf startbar.
+   */
+  [ENTWUERFE_LOKAL]: {
+    titel: 'Postfach: Einordnung und Antwort-Entwürfe',
+    label: 'net.teppich-paradies.postfach-entwuerfe',
+    intern: true,
+    fenster: ARBEITSZEIT,
+    zeitlimitMin: 20,
+    modus: ['--restricted', '--strict-mcp-config'],
+    teile: [{ id: 'postfach-entwuerfe', aufgabe: ENTWUERFE_LOKAL, titel: 'Postfach: Einordnung und Antwort-Entwürfe' }],
+    werkzeuge: ['Read', 'Write'],
+    pflicht: ['Read', 'Write'],
+    erlaubt: ['Read', 'Write'],
+    freigaben: ({ arbeit }) => [`Read(${absolut(arbeit)}/**)`, `Edit(${absolut(arbeit)}/**)`],
+    sperren: ({ dienst }) => [
+      ...IMMER_GESPERRT, `Read(${absolut(dienst)}/.env*)`, ...GMAIL_SCHREIBEN,
+      'Bash', 'Artifact', 'ArtifactData', 'ArtifactComments',
+    ],
+    zusatzOrdner: ({ arbeit }) => [arbeit],
+    kopfZeilen: ({ arbeit } = {}) => [
+      'Du hast nur Read und Write, beide nur im Arbeitsordner. Es gibt keine Befehle, kein Gmail und keinen Weg zu senden.',
+      `Eingang: ${arbeit}/eingang.json nennt die Verlauf-Dateien im selben Ordner. Lies sie alle mit Read.`,
+      `Ergebnis: genau eine Datei ${arbeit}/entscheidungen.json mit Write. Prüfen, Entwurf ablegen und Labels setzen macht danach das Skript.`,
+      `Höchstens ${ENTWUERFE_MAX_VERLAEUFE} Verläufe je Lauf.`,
+    ],
   },
   /**
    * Stufe P2 des Telegram-Sekretaers (Inhaber 07.12.2026): beantwortet freie Fragen, die der Abholer

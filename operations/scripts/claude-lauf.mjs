@@ -6,6 +6,7 @@
  *   node operations/scripts/claude-lauf.mjs fehlermeldungen --erzwingen   # Claude auch ohne Arbeit/ausserhalb der Zeit
  *   node operations/scripts/claude-lauf.mjs postfach                      # Lieferbelege, danach Service-Anfragen
  *   node operations/scripts/claude-lauf.mjs postfach-entwuerfe            # Mails einordnen, Antwort-Entwuerfe anlegen, nie senden
+ *   node operations/scripts/claude-lauf.mjs postfach-entwuerfe --probe    # Weg ohne Gmail-Konnektor probieren: echte Mails, kein Entwurf, kein Label
  *   node operations/scripts/claude-lauf.mjs sekretaer-frage               # freie Telegram-Fragen beantworten (Stufe P2), jederzeit, nie senden
  *   node operations/scripts/claude-lauf.mjs <lauf> --trocken              # Befehl, Werkzeuglisten, Prompt-Kopf; startet nichts
  *   node operations/scripts/claude-lauf.mjs <lauf> --werkzeugprobe        # startet claude -p nur bis zum init-Ereignis
@@ -37,13 +38,18 @@ import {
   auftragOhneKopf, promptKopf, claudeArgumente, bewerteLauf, vorpruefung, liesStatus, schreibStatus,
   nimmSperre, sperrPfad, sperrAlterMs, neuerSammler, sammle, abschliessen, pruefeWerkzeuge,
   mcpSperren, harmloseAblehnung, artifactAbfrageImScratchpad, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
+  ENTWUERFE_LOKAL, entwuerfeLokalAn, entwuerfeLokalPfad,
 } from '../lib/routinen.mjs';
+import { ENTSCHEIDUNGEN_DATEI, liesEntscheidungen, sammleEntwuerfe, schreibeEingang, wendeAn } from '../lib/entwuerfe-lokal.mjs';
+import { mitNurLesen } from '../lib/imap-lesen.mjs';
+import { labelSetzen } from '../lib/imap-label.mjs';
+import { entwurfAblegen } from '../lib/mail-entwuerfe.mjs';
 import { entwurfNurTextAbgelehnt, frageBashHarmlos, gescheitertSeit, liesSpuren, schreibeAbsender, werkbankAus } from '../lib/routine-wache.mjs';
 import { postfachAbfragen, entscheide, nachErfolg, entwuerfeAbfragen, entscheideEntwuerfe } from '../lib/postfach-vorpruefung.mjs';
 import { musterAbsagenLauf } from './muster-absagen.mjs';
 import { musterEntwurfLauf } from './muster-entwurf.mjs';
 import { laufzettelAusPostfach } from './laufzettel.mjs';
-import { bekannt as entwuerfeBekannt, zeilenSeit as messungSeit } from '../lib/postfach-entwuerfe.mjs';
+import { bekannt as entwuerfeBekannt, bekanntAktuell as entwuerfeBekanntAktuell, liesMessung as entwuerfeMessung, zeilenSeit as messungSeit } from '../lib/postfach-entwuerfe.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
 import { bekannt as serviceBekannt } from './serviceanfragen.mjs';
@@ -62,12 +68,14 @@ export function argumente(argv) {
   const a = { lauf: null, trocken: false, erzwingen: false, werkzeugprobe: false };
   for (const x of argv) {
     if (x === '--trocken') a.trocken = true;
+    else if (x === '--probe') a.probe = true;
     else if (x === '--erzwingen') a.erzwingen = true;
     else if (x === '--werkzeugprobe') a.werkzeugprobe = true;
     else if (!x.startsWith('-') && !a.lauf) a.lauf = x;
     else throw new Error(`Unbekanntes Argument: ${x}`);
   }
-  if (!LAEUFE[a.lauf]) throw new Error(`Lauf fehlt oder unbekannt (erlaubt: ${Object.keys(LAEUFE).join(', ')})`);
+  if (!LAEUFE[a.lauf] || LAEUFE[a.lauf].intern) throw new Error(`Lauf fehlt oder unbekannt (erlaubt: ${Object.keys(LAEUFE).filter(l => !LAEUFE[l].intern).join(', ')})`);
+  if (a.probe && a.lauf !== 'postfach-entwuerfe') throw new Error('--probe gibt es nur fuer postfach-entwuerfe');
   return a;
 }
 
@@ -291,8 +299,15 @@ export async function teilAusfuehren(lauf, teil, o) {
   }
   leereOrdner(arbeit);
   const start = new Date();
-  const r = await mitKonnektoren(bin, args, { cwd: dienst, env: claudeUmgebung(env, lauf, teil), zeitlimitMs: def.zeitlimitMin * 60_000, pflicht: def.pflicht });
-  leereOrdner(arbeit);
+  let r;
+  // vorLauf/nachLauf: Dateien fuer Claude hinlegen und sein Ergebnis abholen. Geleert wird auch bei einem Fehler.
+  try {
+    o.vorLauf?.(arbeit);
+    r = await mitKonnektoren(bin, args, { cwd: dienst, env: claudeUmgebung(env, lauf, teil), zeitlimitMs: def.zeitlimitMin * 60_000, pflicht: def.pflicht });
+    o.nachLauf?.(arbeit);
+  } finally {
+    leereOrdner(arbeit);
+  }
   const bewertung = anmeldungPruefen(bewerteLauf(r), { bin, env: claudeUmgebung(env, lauf, teil) });
   const protokolle = path.join(routinenDir(privat), lauf, 'laeufe');
   fs.mkdirSync(protokolle, { recursive: true, mode: 0o700 });
@@ -505,6 +520,15 @@ async function entwuerfeLauf(a, o, deps) {
     if (mitteilen) melde(teil.titel, meldung);
     return 1;
   };
+  if (a.probe) return entwuerfeLokalProbe(o, deps);
+  // Zwischendateien eines abgebrochenen Laufs ohne Konnektor (Kundendaten) nie liegen lassen.
+  if (!a.trocken) leereOrdner(arbeitsOrdner(privat, ENTWUERFE_LOKAL));
+  const lokal = entwuerfeLokalAn(privat, o.env);
+  if (a.trocken && lokal) {
+    aus(`Weg ohne Konnektor ist an (${entwuerfeLokalPfad(privat)}): Skript liest per IMAP, Claude ordnet ein (nur Read/Write), Skript legt Entwürfe ab und setzt Labels`);
+    try { await teilAusfuehren(ENTWUERFE_LOKAL, LAEUFE[ENTWUERFE_LOKAL].teile[0], o); } catch (e) { aus(`${teil.id}: FEHLER ${e.message}`); return 1; }
+    return 0;
+  }
   const labels = entwuerfeLabels(privat);
   const fehlen = ENTWUERFE_LABELS.filter(n => !labels[n]);
   if (a.trocken) {
@@ -514,7 +538,7 @@ async function entwuerfeLauf(a, o, deps) {
     try { await teilAusfuehren('postfach-entwuerfe', teil, o); } catch (e) { aus(`${teil.id}: FEHLER ${e.message}`); return 1; }
     return 0;
   }
-  if (fehlen.length) return stoerung('labels-fehlen', `Label-Kennungen fehlen in routinen/postfach-entwuerfe/labels.json: ${fehlen.join(', ')}`);
+  if (!lokal && fehlen.length) return stoerung('labels-fehlen', `Label-Kennungen fehlen in routinen/postfach-entwuerfe/labels.json: ${fehlen.join(', ')}`);
   // Auch mit --erzwingen: Ohne diese Abfrage kennt die Wache die Absender nicht und lehnt jeden Entwurf ab.
   const vp = await (deps.entwuerfeAbfragen || entwuerfeAbfragen)({ privat });
   if (vp.fehler) return stoerung('vorpruefung', `Vorprüfung nicht möglich: ${vp.fehler}`);
@@ -532,6 +556,18 @@ async function entwuerfeLauf(a, o, deps) {
     aus(`${jetzt.toISOString()} ${teil.id}: Vorprüfung → Claude startet nicht (${ent.grund})`);
     schreibStatus(privat, teil.id, { ok: true, art: null, meldung: 'nichts Neues (Vorprüfung ohne KI)', vorpruefungGrund: ent.grund, hinweis: null }, jetzt);
     return 0;
+  }
+  if (lokal) {
+    aus(`${jetzt.toISOString()} ${teil.id}: Vorprüfung → Claude startet ohne Konnektor (${ent.grund})`);
+    let r;
+    try { r = await entwuerfeLokalTeil(o, deps); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: String(e?.message || e).slice(0, 200) }; }
+    aus(`${new Date().toISOString()} ${teil.id}: ${r.ok ? 'ok' : `FEHLER (${r.art})`} · ${r.meldung}`);
+    const { mitteilen } = schreibStatus(privat, teil.id, {
+      ok: r.ok, art: r.art, meldung: r.meldung, letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok,
+      tokens: r.tokens ?? null, vorpruefungGrund: ent.grund, hinweis: r.hinweis || null,
+    }, new Date());
+    if (mitteilen) melde(teil.titel, r.meldung);
+    return r.ok ? 0 : 1;
   }
   try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('postfach-entwuerfe', { privat, dienst: o.dienst, env: o.env, aus: o.aus }); } catch { o.mcpGesperrt = []; }
   aus(`${jetzt.toISOString()} ${teil.id}: Vorprüfung → Claude startet (${ent.grund})`);
@@ -553,6 +589,74 @@ async function entwuerfeLauf(a, o, deps) {
   }, new Date());
   if (mitteilen) melde(teil.titel, r.meldung);
   return r.ok ? 0 : 1;
+}
+
+/**
+ * Ein Lauf ohne Konnektor: per IMAP nur lesend sammeln, Claude mit Read/Write einordnen lassen, danach
+ * pruefen, ablegen, labeln und messen (lib/entwuerfe-lokal.mjs). Endet Claude nicht sauber, wird nichts
+ * angewendet. `probe`: nichts ablegen, nichts labeln; Messung und Spuren gehen in `ablage` (Wegwerf-Ordner).
+ */
+async function entwuerfeLokalTeil(o, deps, { probe = null } = {}) {
+  const { privat, env, jetzt } = o;
+  const zug = (deps.zugangLesen || lesePostfach)(path.join(privat, 'nachfassen', 'postfach.json'));
+  if (!zug.zugang) return { ok: false, art: 'vorpruefung', meldung: `kein Postfach-Zugang (${zug.hinweis || 'nachfassen/postfach.json'})` };
+  const auswahl = probe
+    ? { max: probe.max }
+    : { bekannteIds: entwuerfeBekannt(privat).mailIds, threadsMitEntwurf: entwuerfeBekanntAktuell(privat, jetzt).threadsMitEntwurf };
+  let gesammelt;
+  try {
+    gesammelt = await (deps.entwuerfeSammeln || (opt => mitNurLesen(zug.zugang, s => sammleEntwuerfe(s, opt))))(auswahl);
+  } catch (e) {
+    return { ok: false, art: 'vorpruefung', meldung: `Postfach nicht lesbar: ${String(e?.message || e).slice(0, 160)}` };
+  }
+  if (!gesammelt.verlaeufe.length) return { ok: true, art: null, meldung: 'nichts Neues (ohne Konnektor)' };
+  const neueMails = gesammelt.verlaeufe.reduce((n, v) => n + v.neueIds.length, 0);
+  let entscheidungen = null;
+  const lauf = LAEUFE[ENTWUERFE_LOKAL];
+  let r = await teilAusfuehren(ENTWUERFE_LOKAL, lauf.teile[0], {
+    ...o,
+    vorLauf: dir => schreibeEingang(dir, gesammelt),
+    nachLauf: dir => { entscheidungen = liesEntscheidungen(dir); },
+  });
+  if (r.art === 'abgelehnt') r = harmloseAblehnung(r, entscheidungen !== null);
+  if (!r.ok) return r;
+  if (!entscheidungen) return { ...r, ok: false, art: 'nicht-uebernommen', meldung: `${neueMails} neue Mail(s), aber keine lesbare ${ENTSCHEIDUNGEN_DATEI}` };
+  const ergebnis = await wendeAn({
+    privat: probe ? probe.ablage : privat, gesammelt, entscheidungen, zugang: zug.zugang,
+    ablegen: probe ? async () => {} : (deps.entwurfAblegen || entwurfAblegen),
+    label: probe ? async (z, ids) => ({ gesetzt: ids, fehlt: [] }) : (deps.labelSetzen || labelSetzen),
+  });
+  const zeilen = entwuerfeMessung(probe ? probe.ablage : privat).slice(-ergebnis.messung.neu || Infinity);
+  const neueZeilen = ergebnis.messung.neu ? zeilen : [];
+  const zahl = f => neueZeilen.filter(f).length;
+  const meldung = `Mails ${ergebnis.messung.neu} · Entwürfe ${ergebnis.entwuerfe} · dringend ${zahl(z => z.stufe === 'NUR-MENSCH')} · nicht antworten ${zahl(z => z.stufe === 'NICHT-ANTWORTEN')} · Rest ${gesammelt.rest} (ohne Konnektor)`;
+  const basis = { ...r, meldung, ergebnis, zeilen: neueZeilen, neueMails };
+  if (ergebnis.messung.gescheitert) return { ...basis, ok: false, art: 'entwurf-gescheitert', meldung: `${ergebnis.messung.gescheitert} Entwurf/Entwürfe nicht angelegt; die Mail kommt noch einmal dran oder bleibt beim Menschen · ${meldung}` };
+  if (!ergebnis.messung.neu) return { ...basis, ok: false, art: 'nicht-uebernommen', meldung: `${neueMails} neue Mail(s), aber keine Zeile in der Messung · ${[...new Set(ergebnis.abgelehnt)].slice(0, 3).join('; ')}` };
+  return basis;
+}
+
+/**
+ * `claude-lauf.mjs postfach-entwuerfe --probe`: der Weg ohne Konnektor mit echten Mails und echtem Claude,
+ * aber ohne Entwurf, Label, Messung oder Status. Zeigt Zahlen und wie oft die Klasse der bisherigen Messung entspricht.
+ */
+async function entwuerfeLokalProbe(o, deps) {
+  const { privat, aus } = o;
+  const ablage = fs.mkdtempSync(path.join(os.tmpdir(), 'entwuerfe-probe-'));
+  try {
+    const r = await entwuerfeLokalTeil(o, deps, { probe: { ablage, max: Number(o.env.TP_ENTWUERFE_PROBE_MAX) || 8 } });
+    const bisher = new Map(entwuerfeMessung(privat).map(z => [z.mailId, z]));
+    const vergleichbar = (r.zeilen || []).filter(z => bisher.has(z.mailId));
+    aus(`Probe (nichts abgelegt, nichts gelabelt): ${r.ok ? 'ok' : `FEHLER (${r.art})`} · ${r.meldung}`);
+    if (r.ergebnis) {
+      aus(`Entscheidungen für ${r.ergebnis.messung.neu} von ${r.neueMails} Mails · gleiche Klasse wie bisher ${vergleichbar.filter(z => bisher.get(z.mailId).klasse === z.klasse).length} von ${vergleichbar.length} · gleiche Stufe ${vergleichbar.filter(z => bisher.get(z.mailId).stufe === z.stufe).length} von ${vergleichbar.length}`);
+      for (const z of vergleichbar.filter(z => bisher.get(z.mailId).klasse !== z.klasse)) aus(`  abweichend: bisher ${bisher.get(z.mailId).klasse}, jetzt ${z.klasse}`);
+      for (const g of new Set(r.ergebnis.abgelehnt)) aus(`  ohne Entwurf: ${g}`);
+    }
+    return r.ok ? 0 : 1;
+  } finally {
+    fs.rmSync(ablage, { recursive: true, force: true });
+  }
 }
 
 /** Laeuft gerade ein Nachziehen des Dienst-Checkouts (#1715)? Frisch = Prozess lebt, juenger als dessen SPERRE_ALT_MS. */
