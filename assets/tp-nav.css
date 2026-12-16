@@ -1018,6 +1018,17 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
     display: none;
   }
 
+  /* Ruhiges Band zwischen Suche und Seiteninhalt. Das geöffnete Menü
+     behält seinen eigenen Hintergrund und die vorhandene rote Markierung. */
+  #header-component:not([data-menu-style='drawer']):not([transparent]) .header__row--bottom {
+    background-color: var(--tp-flaeche-2, #f6f2ec);
+    box-shadow: inset 0 -1px 0 rgb(29 26 23 / 0.09);
+  }
+
+  #header-component:not([data-menu-style='drawer']):not([transparent]) .header__row--bottom .menu-list__list-item:not([slot='overflow']) > .menu-list__link:is(:hover, :focus-visible, [aria-expanded='true'], .menu-list__link--active) {
+    color: var(--tp-red, #b0303f);
+  }
+
   /* Menuezeile: eine Spalte ueber die volle Breite statt der drei Spalten der
      oberen Zeile, sonst bemisst sich das Menue nach seinem Inhalt und die
      Ueberlauf-Liste ("Mehr") greift nie. */
