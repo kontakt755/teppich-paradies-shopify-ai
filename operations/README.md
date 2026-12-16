@@ -829,7 +829,11 @@ Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen ION
 - Meldung: Fehlt eine Mail, endet der Lauf rot; das Control Center zeigt „Mac-Dienst gestört“ mit der
   Zeile „N Weiterleitung(en) fehlen bei verkauf@, z. B. …“. Den vollen Bericht gibt der Befehl selbst aus:
   `npm run -s postfach:zustellung`.
-- Was er nicht sieht: Mails, für die es keinen Gmail-Weiterleitungsfilter gibt (sie liegen dann nur bei kontakt@).
+- Nachgeleitete Kopien („Fwd:“ von kontakt@ mit gleichem Betreff und Belegnummer) zählen als angekommen und stehen im
+  Bericht als „nur als nachgeleitete Kopie“. Rot heißt also: Der Beleg liegt auch nicht als Kopie in verkauf@.
+- `-- --lieferanten` nimmt zusätzlich alle Mails von Lieferanten-Domains dazu, auch ohne Gmail-Filter (Lücken in den
+  Filtern; nur von Hand, der Dienst läuft ohne).
+- Was der Dienst nicht sieht: Mails, für die es keinen Gmail-Weiterleitungsfilter gibt (sie liegen dann nur bei kontakt@).
   Mails, die nach der Zustellung aus verkauf@ verschwinden (gelöscht oder nach Outlook verschoben), meldet er dagegen als fehlend.
 
 ## Kettel-Nachrichten per WhatsApp (ohne KI, seit 08.12.2026)
