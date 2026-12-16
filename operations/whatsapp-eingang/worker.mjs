@@ -15,6 +15,7 @@
  *   POST /link       {"an": "4915...", "text": "..."} -> {"pfad": "/a/<token>"} (mit ABHOL_SCHLUESSEL)
  *   GET  /a/<token>  Seite mit dem Antwortvorschlag und dem Knopf, der WhatsApp mit dem Text im Eingabefeld oeffnet;
  *                    48 h gueltig. So stehen weder Kundennummer noch Text in der Telegram-Nachricht.
+ *   GET  /geoeffnet  {"token": [...]} der geoeffneten Vorschlaege (mit ABHOL_SCHLUESSEL): der Mac erinnert nur an ungeoeffnete.
  *
  * Geheimnisse nur per `wrangler secret put` (nie in wrangler.toml): APP_SECRET, VERIFY_TOKEN, ABHOL_SCHLUESSEL,
  * ERLAUBT (kommagetrennte Nummern im Format 4915...). Der Mac prueft die Signatur zusaetzlich selbst.
@@ -128,10 +129,18 @@ export default {
       await env.DB.prepare('INSERT INTO links (token, an, text, erstellt) VALUES (?, ?, ?, ?)').bind(token, String(an), text, Date.now()).run();
       return antwort(200, { pfad: `/a/${token}` });
     }
+    if (url.pathname === '/geoeffnet' && req.method === 'GET') {
+      if (!(await berechtigt(req, env))) return antwort(401, 'nein');
+      await env.DB.prepare('DELETE FROM geoeffnet WHERE am < ?').bind(Date.now() - 2 * LINK_GUELTIG_MS).run();
+      const { results } = await env.DB.prepare('SELECT token FROM geoeffnet').all();
+      return antwort(200, { token: (results || []).map(r => r.token) });
+    }
     const link = req.method === 'GET' && /^\/a\/([0-9a-f]{48})$/.exec(url.pathname);
     if (link) {
       const z = await env.DB.prepare('SELECT an, text, erstellt FROM links WHERE token = ?').bind(link[1]).first();
       if (!z || Date.now() - z.erstellt > LINK_GUELTIG_MS) return seite(410, '<!doctype html><meta charset="utf-8"><p>Dieser Vorschlag ist abgelaufen.</p>');
+      // Merken, dass jemand den Vorschlag gesehen hat; ein Fehler hier darf die Seite nie verhindern.
+      try { await env.DB.prepare('INSERT OR IGNORE INTO geoeffnet (token, am) VALUES (?, ?)').bind(link[1], Date.now()).run(); } catch { /* nur die Erinnerung */ }
       return seite(200, linkSeite(z.an, z.text));
     }
     return antwort(404, 'nicht gefunden');

@@ -4,10 +4,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { durchgang, eigeneNummern, entwerfe, leseZustand, zustandPfad, RUHE_MS, HOECHSTALTER_MS } from '../lib/whatsapp-antworten.mjs';
+import { durchgang, eigeneNummern, entwerfe, leseZustand, zustandPfad, offeneFuerBericht, RUHE_MS, HOECHSTALTER_MS, ERINNERN_MS } from '../lib/whatsapp-antworten.mjs';
 import worker from '../whatsapp-eingang/worker.mjs';
 
 const SECRET = 'geheim';
+const STD = 3_600_000;
 const KUNDE = '4915100000001';
 const KETTLER = '4915100000002';
 const T0 = Date.parse('2026-12-16T10:00:00Z');
@@ -23,6 +24,7 @@ function aufbau(ereignisse) {
   fs.mkdirSync(path.join(privat, 'lieferanten'));
   fs.writeFileSync(path.join(privat, 'lieferanten', 'stammdaten.json'), JSON.stringify({ absender: { kettelservice: { whatsapp: KETTLER } } }));
   let offen = ereignisse;
+  const geoeffnet = [];
   const aufrufe = []; const meldungen = [];
   const fetchFn = async (url, init) => {
     const pfad = new URL(url).pathname;
@@ -31,10 +33,11 @@ function aufbau(ereignisse) {
     if (pfad === '/kunden') daten = { ereignisse: offen };
     if (pfad === '/kunden-quittieren') offen = [];
     if (pfad === '/link') daten = { pfad: '/a/abc' };
+    if (pfad === '/geoeffnet') daten = { token: geoeffnet };
     return new Response(JSON.stringify(daten));
   };
   const lauf = (jetzt, extra = {}) => durchgang({ privat, zugang, fetchFn, ki: ki('Guten Tag, gern.'), melde: async m => { meldungen.push(m); }, log: () => {}, jetzt, ...extra });
-  return { privat, aufrufe, meldungen, lauf };
+  return { privat, aufrufe, meldungen, lauf, oeffne: t => geoeffnet.push(t) };
 }
 
 test('Vorschlag erst nach einer Minute Ruhe, genau einmal, Hinweis ohne Name, Nummer und Text', async () => {
@@ -43,7 +46,7 @@ test('Vorschlag erst nach einer Minute Ruhe, genau einmal, Hinweis ohne Name, Nu
   assert.equal(await a.lauf(T0 + RUHE_MS + 1), 1);
   assert.equal(await a.lauf(T0 + 5 * RUHE_MS), 0);
   assert.equal(a.meldungen.length, 1);
-  assert.deepEqual(a.meldungen[0], { text: 'Neue WhatsApp auf der 0176. Die Antwort ist vorbereitet.', url: 'https://w.test/a/abc' });
+  assert.deepEqual(a.meldungen[0], { text: 'Neue WhatsApp auf der 0176. Die Antwort ist vorbereitet.', url: 'https://w.test/a/abc', leise: false });
   assert.deepEqual(a.aufrufe.find(x => x.pfad === '/link').body, { an: KUNDE, text: 'Guten Tag, gern.' });
   assert.equal(fs.statSync(zustandPfad(a.privat)).mode & 0o077, 0);
 });
@@ -93,4 +96,44 @@ test('Worker: Link anlegen, Seite oeffnet WhatsApp mit Text, HTML wird maskiert,
   zeile.erstellt -= 49 * 3600_000;
   assert.equal((await worker.fetch(new Request('https://w' + pfad), env)).status, 410);
   assert.equal((await worker.fetch(new Request('https://w/a/' + 'f'.repeat(48)), env)).status, 410);
+});
+
+test('Ungeöffnet: einmal nach 2 Stunden erinnern, steht im Bericht; geöffnet: Ruhe', async () => {
+  const a = aufbau([ev(1, roh(KUNDE, 'Haben Sie Sisal?', 'm1'))]);
+  await a.lauf(T0 + RUHE_MS + 1);
+  assert.deepEqual(offeneFuerBericht(a.privat, new Date(T0 + STD)), { zeilen: [{ zeile: 'WhatsApp von 11:00 Uhr: noch nicht angesehen, Antwort liegt bereit' }] });
+  await a.lauf(T0 + STD);
+  assert.equal(a.meldungen.length, 1);
+  await a.lauf(T0 + ERINNERN_MS + 1);
+  await a.lauf(T0 + ERINNERN_MS + STD);
+  assert.equal(a.meldungen.length, 2, 'genau eine Erinnerung');
+  assert.match(a.meldungen[1].text, /^Noch offen: WhatsApp auf der 0176 von 11:00 Uhr/);
+  assert.equal(a.meldungen[1].url, 'https://w.test/a/abc');
+  a.oeffne('abc');
+  await a.lauf(T0 + ERINNERN_MS + 2 * STD);
+  assert.equal(offeneFuerBericht(a.privat, new Date(T0 + ERINNERN_MS + 2 * STD)), null);
+});
+
+test('Nachts: Hinweis ohne Ton, Erinnerung erst am Morgen', async () => {
+  const nachts = Date.parse('2026-12-16T22:00:00Z');
+  const a = aufbau([ev(1, roh(KUNDE, 'Hallo', 'm1', nachts))]);
+  await a.lauf(nachts + RUHE_MS + 1);
+  assert.equal(a.meldungen[0].leise, true);
+  await a.lauf(nachts + 4 * STD);
+  assert.equal(a.meldungen.length, 1);
+  await a.lauf(nachts + 9 * STD + 60_000);
+  assert.equal(a.meldungen.length, 2);
+  assert.match(a.meldungen[1].text, /16\.12\., 23:00 Uhr/);
+});
+
+test('Worker: Öffnen der Seite wird gemerkt und nur mit Schlüssel verraten', async () => {
+  const auf = [];
+  const DB = { prepare: sql => { const f = (...b) => ({
+    run: async () => { if (/INTO geoeffnet/.test(sql)) auf.push({ token: b[0] }); },
+    first: async () => ({ an: KUNDE, text: 'Hallo', erstellt: Date.now() }), all: async () => ({ results: auf }) }); return { ...f(), bind: f }; } };
+  const env = { ABHOL_SCHLUESSEL: 'ak', DB };
+  const token = 'a'.repeat(48);
+  assert.equal((await worker.fetch(new Request(`https://w/a/${token}`), env)).status, 200);
+  assert.equal((await worker.fetch(new Request('https://w/geoeffnet'), env)).status, 401);
+  assert.deepEqual(await (await worker.fetch(new Request('https://w/geoeffnet', { headers: { authorization: 'Bearer ak' } }), env)).json(), { token: [token] });
 });

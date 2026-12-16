@@ -13,12 +13,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { signaturGueltig, nachrichtenAus, jsonAus, kiClaude, kiGemini, STUNDE } from './whatsapp-dolmetscher.mjs';
 import { e164 } from './whatsapp-api.mjs';
-import { leseTelegram, sendeTelegram } from './sekretaer.mjs';
+import { leseTelegram, sendeTelegram, SOFORT_STUNDEN } from './sekretaer.mjs';
+import { berlinZeit } from './routinen.mjs';
 
 /** So lange muss Ruhe sein, bevor entworfen wird (Kunden schreiben oft in mehreren Nachrichten). */
 export const RUHE_MS = 60_000;
 /** Aelteres (Rueckstau nach Ausfall) loest keinen Vorschlag mehr aus. */
 export const HOECHSTALTER_MS = 6 * STUNDE;
+/** Ungeoeffneter Vorschlag: einmal erinnern nach dieser Zeit, nur tagsueber; danach steht er im Sekretaer-Bericht. */
+export const ERINNERN_MS = 2 * STUNDE;
+/** So lange ist der Link gueltig (Worker); danach gilt der Hinweis als erledigt. */
+const WARTET_MS = 48 * STUNDE;
+const PRUEFEN_MS = 60_000;
 const VERLAUF_MS = 14 * 24 * STUNDE;
 const JE_TAG = 60;
 const VERSUCHE = 3;
@@ -116,6 +122,39 @@ async function eingang(zugang, pfad, init, fetchFn) {
   return r.json();
 }
 
+const UHR = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+const TAG = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
+const wannText = (zeit, jetzt) => `${TAG.format(zeit) === TAG.format(jetzt) ? '' : `${TAG.format(zeit)}, `}${UHR.format(zeit)} Uhr`;
+const tagsueber = jetzt => { const h = berlinZeit(new Date(jetzt)).stunde; return h >= SOFORT_STUNDEN.von && h < SOFORT_STUNDEN.bis; };
+
+/** Noch nicht angesehene Vorschlaege fuer den Sekretaer-Bericht (sekretaer.mjs). Ohne Name, Nummer und Text. */
+export function offeneFuerBericht(privat, jetzt = new Date()) {
+  const t = new Date(jetzt).getTime();
+  const zeilen = Object.values(leseZustand(zustandPfad(privat)).chats)
+    .filter(c => c.wartet && t - c.wartet.seit < WARTET_MS)
+    .sort((a, b) => a.wartet.seit - b.wartet.seit)
+    .map(c => ({ zeile: `WhatsApp von ${wannText(c.wartet.seit, t)}: noch nicht angesehen${c.wartet.url ? ', Antwort liegt bereit' : ''}` }));
+  return zeilen.length ? { zeilen } : null;
+}
+
+/** Geoeffnetes abhaken, an Liegengebliebenes einmal erinnern. @returns {boolean} Zustand geaendert */
+async function nachfassen(z, { zugang, fetchFn, senden, jetzt }) {
+  const wartend = () => Object.values(z.chats).filter(c => c.wartet);
+  if (!wartend().length || jetzt - (z.geprueft || 0) < PRUEFEN_MS) return false;
+  z.geprueft = jetzt;
+  const { token = [] } = await eingang(zugang, '/geoeffnet', {}, fetchFn);
+  const auf = new Set(token);
+  for (const c of wartend()) {
+    if (jetzt - c.wartet.seit >= WARTET_MS || (c.wartet.url && auf.has(c.wartet.url.split('/').at(-1)))) { delete c.wartet; continue; }
+    if (c.wartet.erinnert || jetzt - c.wartet.seit < ERINNERN_MS || !tagsueber(jetzt)) continue;
+    await senden({ text: `Noch offen: WhatsApp auf der 0176 von ${wannText(c.wartet.seit, jetzt)}. ${c.wartet.url ? 'Die Antwort ist vorbereitet.' : 'Bitte selbst ansehen.'}`, url: c.wartet.url || undefined });
+    c.wartet.erinnert = jetzt;
+    // Ohne Link sieht niemand, ob es erledigt ist: nach der Erinnerung ist Schluss.
+    if (!c.wartet.url) delete c.wartet;
+  }
+  return true;
+}
+
 /** Ein Durchgang: abholen, aufnehmen, quittieren, faellige Vorschlaege melden. Rueckgabe Zahl der Hinweise. */
 export async function durchgang({ privat, zugang, fetchFn = fetch, ki, melde = null, log = console.log, jetzt = Date.now() }) {
   const file = zustandPfad(privat);
@@ -146,10 +185,13 @@ export async function durchgang({ privat, zugang, fetchFn = fetch, ki, melde = n
       const e = await entwerfe(chat, { jetzt, wissen, ...(ki ? { ki } : {}) });
       if (!e.ok) {
         if (chat.versuche < VERSUCHE) throw new Error(e.fehler.join('; '));
-        await senden({ text: 'Neue WhatsApp auf der 0176. Ein Antwortvorschlag ging diesmal nicht – bitte selbst ansehen.' });
+        await senden({ text: 'Neue WhatsApp auf der 0176. Ein Antwortvorschlag ging diesmal nicht – bitte selbst ansehen.', leise: !tagsueber(jetzt) });
+        chat.wartet = { seit: chat.letzte, url: null };
       } else if (e.antwort) {
         const { pfad } = await eingang(zugang, '/link', { method: 'POST', body: JSON.stringify({ an: nummer, text: e.antwort }) }, fetchFn);
-        await senden({ text: 'Neue WhatsApp auf der 0176. Die Antwort ist vorbereitet.', url: `${zugang.eingang.url.replace(/\/$/, '')}${pfad}` });
+        const url = `${zugang.eingang.url.replace(/\/$/, '')}${pfad}`;
+        await senden({ text: 'Neue WhatsApp auf der 0176. Die Antwort ist vorbereitet.', url, leise: !tagsueber(jetzt) });
+        chat.wartet = { seit: chat.letzte, url };
         hinweise += 1;
       }
       chat.offen = false;
@@ -160,14 +202,15 @@ export async function durchgang({ privat, zugang, fetchFn = fetch, ki, melde = n
     }
     schreibeZustand(file, z);
   }
+  if (await nachfassen(z, { zugang, fetchFn, senden: melde || telegramMelder(privat), jetzt })) schreibeZustand(file, z);
   return hinweise;
 }
 
 function telegramMelder(privat) {
-  return async ({ text, url }) => {
+  return async ({ text, url, leise = false }) => {
     const t = leseTelegram(privat);
     if (!t.ok) throw new Error(t.grund);
-    await sendeTelegram({ token: t.token, chatId: t.chatId, text, knoepfe: url ? [[{ text: 'Antwort in WhatsApp öffnen', url }]] : null });
+    await sendeTelegram({ token: t.token, chatId: t.chatId, text, leise, knoepfe: url ? [[{ text: 'Antwort in WhatsApp öffnen', url }]] : null });
   };
 }
 
