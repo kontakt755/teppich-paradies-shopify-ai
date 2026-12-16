@@ -86,6 +86,8 @@ test('M3: Restrollen bekommen Teppichboden und Breite, ohne Shopnamen', () => {
   assert.equal(restrollenTitel('Muster Anthrazit - Sonderposten, 500 cm'), 'Muster Anthrazit Teppichboden – Sonderposten, 500 cm breit');
   assert.equal(restrollenTitel('Hestia Teppichboden – Restposten, 400 cm'), 'Hestia Teppichboden – Restposten, 400 cm breit');
   assert.equal(restrollenTitel('Freier Name ohne Muster'), 'Freier Name ohne Muster');
+  assert.equal(restrollenTitel(`${'x'.repeat(120)} – Restposten, 400 cm`).length, 150);
+  assert.equal(restrollenTitel('x'.repeat(200)).length, 150);
 });
 
 test('M3/M5 in feedZeilen: Meterware nur bei Teppichboden mit Rollenbreite', () => {

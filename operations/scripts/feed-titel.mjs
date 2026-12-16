@@ -91,9 +91,9 @@ export const istRestrolle = (produkt) => produkt?.productType === 'Teppichboden'
 export function restrollenTitel(produktTitel) {
   const t = produktTitel.replace(/\s*\|\s*Teppich Paradies\s*$/i, '').trim();
   const m = t.match(/^(.+?)\s*[–-]\s*(Restposten|Sonderposten),\s*(\d{3})\s?cm$/);
-  if (!m) return t;
+  if (!m) return t.slice(0, 150).trim();
   const name = /teppichboden/i.test(m[1]) ? m[1] : `${m[1]} Teppichboden`;
-  return `${name} – ${m[2]}, ${m[3]} cm breit`;
+  return `${name} – ${m[2]}, ${m[3]} cm breit`.slice(0, 150).trim();
 }
 
 /** Nur Feed (M5): "Meterware" hinter "Teppichboden", bei Varianten mit fester Rollenbreite. */
