@@ -33,7 +33,7 @@ export function leseBelegEinstellungen(privatDir) {
   let roh;
   try { roh = fs.readFileSync(einstellungenPfad(privatDir), 'utf8'); } catch (e) {
     const m = e?.code === 'ENOENT' ? 'trocken' : 'aus';
-    return { vermerke: m, still: m, abBestellt: m, stillStreng: false };
+    return { vermerke: m, still: m, abBestellt: m, avisMail: m, stillStreng: false };
   }
   try {
     const d = JSON.parse(roh);
@@ -42,9 +42,11 @@ export function leseBelegEinstellungen(privatDir) {
     const still = d?.still === undefined ? 'trocken' : MODI.includes(d.still) ? d.still : 'aus';
     // "Bestellt laut AB" (09.12.2026): eigener Schalter `abBestellt`, gleiche Regel - fehlt er: trocken, nie schaerfer als die Vermerke.
     const ab = d?.abBestellt === undefined ? 'trocken' : MODI.includes(d.abBestellt) ? d.abBestellt : 'aus';
+    // Terminmail an den Kunden laut Avisierung (16.12.2026): eigener Schalter `avisMail`, gleiche Regel.
+    const avis = d?.avisMail === undefined ? 'trocken' : MODI.includes(d.avisMail) ? d.avisMail : 'aus';
     const hoechstens = x => (vermerke === 'aus' ? 'aus' : x === 'scharf' && vermerke !== 'scharf' ? 'trocken' : x);
-    return { vermerke, still: hoechstens(still), abBestellt: hoechstens(ab), stillStreng: d?.stillStreng === true };
-  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', stillStreng: false }; }
+    return { vermerke, still: hoechstens(still), abBestellt: hoechstens(ab), avisMail: hoechstens(avis), stillStreng: d?.stillStreng === true };
+  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', avisMail: 'aus', stillStreng: false }; }
 }
 
 /** Letzter Stand des Laufs oder null (fehlt/kaputt: der Bericht laesst die Zeile dann weg). */

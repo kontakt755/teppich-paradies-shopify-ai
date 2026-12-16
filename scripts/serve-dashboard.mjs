@@ -886,12 +886,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Danach Stufe 3 (stilles Abhaken, Schalter `still`): nur wenn der Vermerklauf gerade gerechnet hat - also nach einer
       // Aenderung - und nie zwei Laeufe gleichzeitig.
       let stillLaeuft = false;
+      let avisRest = false; // eine Terminmail wurde abgelehnt: beim naechsten Takt noch einmal (hoechstens dreimal)
       let stillRest = false; // der letzte Lauf hat nicht alles geschafft (Obergrenze je Lauf): weiter, auch ohne neue Belege
       const belegLauf = async () => {
         try {
           const r = api.belegvermerkeNachziehen();
-          if ((r?.uebersprungen && !stillRest) || stillLaeuft) return;
+          if ((r?.uebersprungen && !stillRest && !avisRest) || stillLaeuft) return;
           stillLaeuft = true;
+          // Liefertermin laut Avisierung an den Kunden (Schalter `avisMail`). Ein Fehler haelt das Abhaken nicht auf.
+          try { avisRest = ((await api.avisMailsSenden())?.fehler || 0) > 0; } catch (e) { avisRest = false; logFehler('avis-mail', String(e?.message || e).split('\n')[0]); }
           try { stillRest = ((await api.belegStillBuchen())?.rest || 0) > 0; } finally { stillLaeuft = false; }
         } catch (e) { logFehler('belegvermerke', String(e?.message || e).split('\n')[0]); }
       };

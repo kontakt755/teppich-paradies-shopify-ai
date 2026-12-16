@@ -108,7 +108,7 @@ const UNSERE_PLZ = '16515';
 
 // Vorgang einer Avisierung aus dem Betreff ("Vorgang: AB12 0007"): dieselbe Mail kommt oft mehrfach, zwei
 // verschiedene Vorgaenge zur selben Bestellung sind Teillieferungen. Ohne lesbaren Vorgang zaehlt jede Mail einzeln.
-const vorgangVon = b => /vorgang:?\s*([a-z0-9]+[ \/]*\d+)/.exec(normalisiere(b.betreff))?.[1].replace(/[^a-z0-9]/g, '') || `id:${b.id}`;
+export const vorgangVon = b => /vorgang:?\s*([a-z0-9]+[ \/]*\d+)/.exec(normalisiere(b.betreff))?.[1].replace(/[^a-z0-9]/g, '') || `id:${b.id}`;
 const avisText = beleg => normalisiere(String(beleg?.auszug ?? '').replace(/\s+/g, ' '));
 const adressKern = t => normalisiere(t).replace(/strasse|str\./g, 'str').replace(/[^a-z0-9]/g, '');
 
