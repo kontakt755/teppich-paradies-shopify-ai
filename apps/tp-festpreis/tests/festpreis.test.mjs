@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aktion, berechne, DATEN, festpreis, festpreisSkuLesen, formenAngebot, maxBreiteCm, neuSetzen, TAG } from '../src/festpreis.mjs';
+import { festpreisSku, rollenFestpreis } from '../../../operations/lib/festpreis-zeile.mjs';
 import { erlaubt, GRENZE, zaehle, GRENZE_TAG } from '../src/worker.mjs';
 
 const M = globalThis.TPMass;
@@ -559,4 +560,168 @@ test('neuSetzen(): Sonderformen werden mit Form und Radius nachgerechnet', async
   const r = await neuSetzen(admin, { heute: HEUTE });
   assert.equal(r.varianten, 2, 'Radius 15 gibt es nicht');
   assert.deepEqual(r.geaendert, [{ sku: 'FP-7-AE20-200x300-K', alt: '400.00', neu: '428.52' }]);
+});
+
+function rollenShop(breite = 4) {
+  const d = daten({ mindest: '129.0', mehr: [{ namespace: 'custom', key: 'zuschnitt_von_rolle', value: 'gid://shopify/Product/21' }] });
+  d.quelle.variants.nodes[0].title = 'Default Title';
+  d.quelle.metafields.nodes.find(m => m.key === 'max_laenge_cm').value = '700';
+  d.quelle.tags.push('sonderposten');
+  d.quelle.variants.nodes[0].price = '0.57';
+  const rolle = { id: 'gid://shopify/ProductVariant/42', rb: { value: String(breite) }, availableForSale: true, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } };
+  d.quelle.basis = { reference: { maxRolle: { value: '800' }, variants: { pageInfo: { hasNextPage: false }, nodes: [rolle] } } };
+  const jeCm = breite / 100; // Bestandseinheit 1 m2 voller Rollenbreite: 25 cm bei 4 m, 20 cm bei 5 m
+  const raster = breite === 5 ? [40, 60, 80, 100, 160, 200, 240, 300] : [50, 75, 100, 150, 200, 250, 300];
+  const shop = { fp: null, raster, rolle, d, writes: [], cm: 0 };
+  shop.admin = async (q, vars) => {
+    if (q === DATEN) return d;
+    if (q.includes('query Zuschnitt(')) return { product: { variants: { pageInfo: { hasNextPage: false },
+      nodes: raster.map(cm => ({ id: String(cm), title: cm + ' cm', availableForSale: true, requiresComponents: true })) } } };
+    if (q.includes('query ZuschnittKomponente')) {
+      shop.cm = Number(vars.id);
+      return { productVariant: { productVariantComponents: { nodes: [{ quantity: Math.round(shop.cm * jeCm), productVariant: rolle }] } } };
+    }
+    if (q.includes('query RollenProdukt')) return { fp: shop.fp };
+    shop.writes.push(q.split('(')[0]);
+    if (q.includes('mutation RollenEntwurf')) {
+      const i = vars.i;
+      assert.equal(i.status, 'DRAFT');
+      const v = i.variants[0];
+      assert.equal(v.requiresComponents, true);
+      shop.fp = { ...i, id: 'P', quelle: i.metafields[0], publiziert: false, variants: { nodes: [{
+        ...v, id: 'gid://shopify/ProductVariant/77', title: v.optionValues[0].name, sku: v.inventoryItem.sku, productVariantComponents: { nodes: [] }
+      }] } };
+      return { productSet: { product: shop.fp, userErrors: [] } };
+    }
+    if (q.includes('mutation RollenVerknuepfen')) {
+      const [{ id, quantity }] = vars.input[0].productVariantRelationshipsToCreate;
+      assert.equal(id, rolle.id);
+      if (shop.abbruch) throw new Error('Verbindung weg');
+      assert.equal(quantity, Math.round(shop.cm * jeCm));
+      shop.fp.variants.nodes[0].productVariantComponents = { nodes: [{ productVariant: { id }, quantity: shop.falsch ? 1 : quantity }] };
+      return { productVariantRelationshipBulkUpdate: { userErrors: [] } };
+    }
+    if (q.includes('mutation RollenStatus')) {
+      shop.fp.status = vars.i.status;
+      return { productUpdate: { userErrors: [] } };
+    }
+    if (q.includes('mutation RollenPublizieren')) {
+      shop.fp.publiziert = true;
+      return { publishablePublish: { userErrors: [] } };
+    }
+    throw new Error('unerwarteter Aufruf');
+  };
+  return shop;
+}
+
+const pilot = { heute: HEUTE, rollenBundle: true, publikation: 'PUB' };
+test('Rollenbundle: Verbrauch serverseitig, Preis und eine sichere Variante je Maß', async () => {
+  for (const [w, l, cm] of [[80, 150, 100], [150, 80, 100], [50, 50, 50], [200, 300, 200], [250, 300, 250]]) {
+    const s = rollenShop();
+    const a = anfrage({ w, l, zuschnittCm: cm });
+    const r = await festpreis(s.admin, a, pilot);
+    assert.equal(r.variante, 77);
+    assert.equal(r.properties._RollenverbrauchCm, String(cm));
+    assert.equal(r.properties._Rollenzuschnitt, undefined);
+    assert.equal(s.fp.handle, 'fp-rolle-fp-7-r-' + w + 'x' + l + '-k');
+    assert.equal(s.fp.publiziert, true);
+    assert.equal(s.fp.status, 'UNLISTED');
+    if (w === 80) {
+      assert.equal(r.preisCent, 15580);
+      // Die Bestellung kennt vom Bundle nur den Titel: das Mass steht dort und nur dort.
+      assert.match(s.fp.title, / · 80 × 150 cm, gekettelt$/);
+      assert.equal(s.fp.variants.nodes[0].title, 'Default Title');
+    }
+    if (w === 50) assert.ok(r.preisCent >= 12900);
+    s.writes.length = 0;
+    assert.deepEqual(await festpreis(s.admin, a, pilot), r);
+    assert.deepEqual(s.writes, []);
+    s.fp.variants.nodes[0].price = '0.01';
+    assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
+  }
+});
+test('Rollenbundle: ohne Freischaltung, mit manipuliertem Zuschnitt oder Überverkauf keine Anlage', async () => {
+  const s = rollenShop();
+  const a = anfrage({ w: 80, l: 150, zuschnittCm: 100 });
+  assert.equal((await festpreis(s.admin, a, { heute: HEUTE })).ok, false);
+  for (const zuschnittCm of [null, 75, 101, 150]) assert.equal((await festpreis(s.admin, { ...a, zuschnittCm }, pilot)).ok, false);
+  s.rolle.inventoryPolicy = 'CONTINUE';
+  assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
+  assert.deepEqual(s.writes, []);
+});
+test('Rollenbundle: falsche Mengen bleiben als unveröffentlichter Entwurf gesperrt', async () => {
+  const s = rollenShop();
+  s.falsch = true;
+  assert.equal((await festpreis(s.admin, anfrage({ zuschnittCm: 200 }), pilot)).ok, false);
+  assert.equal(s.fp.status, 'DRAFT');
+  assert.equal(s.fp.publiziert, false);
+});
+test('Rollenbundle: 500-cm-Rolle (20 cm je Einheit) bucht den richtigen Verbrauch', async () => {
+  const s = rollenShop(5);
+  const r = await festpreis(s.admin, anfrage({ w: 80, l: 150, zuschnittCm: 80 }), pilot);
+  assert.equal(r.ok, true);
+  assert.equal(s.fp.variants.nodes[0].productVariantComponents.nodes[0].quantity, 4);
+  assert.equal((await festpreis(s.admin, anfrage({ w: 80, l: 150, zuschnittCm: 100 }), pilot)).ok, false);
+});
+test('Rollenbundle: fehlt die passende Rasterstufe, keine Anlage mit der naechstgroesseren', async () => {
+  // 200 cm Verbrauch = 8 m2; ohne die Stufe 200 wuerde 250 (10 m2) gebucht, das Control Center verlangt genau 8.
+  const s = rollenShop();
+  s.raster.splice(s.raster.indexOf(200), 1);
+  const r = await festpreis(s.admin, anfrage({ w: 200, l: 300, zuschnittCm: 250 }), pilot);
+  assert.equal(r.ok, false);
+  assert.deepEqual(s.writes, []);
+});
+test('Rollenbundle: was das Control Center nicht lesen koennte, wird nicht angelegt', async () => {
+  const a = anfrage({ w: 80, l: 150, zuschnittCm: 100 });
+  for (const maxRolle of [null, { value: '' }]) {
+    const s = rollenShop();
+    s.d.quelle.basis.reference.maxRolle = maxRolle;
+    assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
+    assert.deepEqual(s.writes, []);
+  }
+  const richtung = async (value) => {
+    const s = rollenShop();
+    s.d.quelle.metafields.nodes.push({ namespace: 'custom', key: 'rollenzuschnitt_richtung', value });
+    return (await festpreis(s.admin, { ...a, zuschnittCm: 150 }, pilot)).ok;
+  };
+  assert.equal(await richtung('laengs'), true);
+  for (const wert of ['Laengs', ' laengs', 'quer']) assert.equal(await richtung(wert), false, wert);
+});
+// Dieselbe Bestellung durch beide Seiten: Was der Dienst verkauft, muss das Control Center lesen koennen.
+test('Rollenbundle: jede angelegte Form und Groesse liest das Control Center als Teppich', async () => {
+  const formen = [['rechteck', 80, 150, 100], ['rechteck', 200, 300, 200], ['rund', 200, 200, 200], ['oval', 150, 240, 150]];
+  for (const [form, w, l, zuschnittCm] of formen) {
+    const s = rollenShop();
+    s.d.quelle.metafields.nodes.push(...[FORMEN3, FEST49].flat());
+    const r = await festpreis(s.admin, anfrage({ form, w, l, zuschnittCm }), pilot);
+    assert.equal(r.ok, true, `${form} ${w} x ${l}: ${JSON.stringify(r)}`);
+    const v = s.fp.variants.nodes[0];
+    const menge = v.productVariantComponents.nodes[0].quantity;
+    const fpSku = festpreisSku(v.sku);
+    const feld = (key, value) => ({ namespace: 'custom', key, value });
+    const quellen = new Map([
+      ['E', { id: 'E', sku: v.sku, product: { id: 'P', handle: s.fp.handle } }],
+      [fpSku.quellvarianteId, { id: fpSku.quellvarianteId, title: 'Sand', product: { title: 'Test',
+        metafields: [feld('zuschnitt_von_rolle', 'bundle'), { namespace: 'service', key: 'einfass_basis', value: 'Rolle' }] } }]]);
+    const li = rollenFestpreis({ id: 'L', quantity: menge, currentQuantity: menge, unfulfilledQuantity: menge,
+      variant: { metafields: [feld('rollenbreite', '4')], product: { id: 'Rolle', metafields: [feld('max_roll_laenge_cm', '800')] } },
+      lineItemGroup: { id: 'G', productId: 'P', variantId: 'E', variantSku: v.sku, quantity: 1,
+        customAttributes: Object.entries(r.properties).map(([key, value]) => ({ key, value })) } }, quellen, 1);
+    assert.equal(li.festpreis.quelleFehlt, false, `${form} ${w} x ${l}`);
+    assert.equal(li.quantity, 1);
+  }
+});
+test('Rollenbundle: abgebrochene Anlage wird beim naechsten Aufruf fertiggestellt', async () => {
+  const s = rollenShop();
+  const a = anfrage({ w: 80, l: 150, zuschnittCm: 100 });
+  s.abbruch = true;
+  await assert.rejects(festpreis(s.admin, a, pilot));
+  assert.equal(s.fp.status, 'DRAFT');
+  assert.equal(s.fp.publiziert, false);
+  s.abbruch = false;
+  assert.equal((await festpreis(s.admin, a, pilot)).variante, 77);
+  assert.equal(s.writes.filter(w => w.includes('RollenEntwurf')).length, 1, 'kein zweites Produkt');
+  // Ein schon veroeffentlichter Artikel ohne Bestandteil wird nie repariert, sondern abgelehnt.
+  s.fp.variants.nodes[0].productVariantComponents = { nodes: [] };
+  assert.equal((await festpreis(s.admin, a, pilot)).ok, false);
 });

@@ -141,6 +141,35 @@ test('Festpreis-Zeile: Lieferzeit aus _Lieferzeit der Zeile, nur bei SKU FP-, es
   assert.doesNotMatch(boese, /<b>x<\/b>/);
 });
 
+// Festpreis-Teppich von der Restrolle (w-672): Die Position ist nur die Rollenware, der Teppich ihre Gruppe.
+const rolleTitel = 'Testvelours Kettelteppich nach Maß · 80 × 150 cm, gekettelt';
+const rolleZeile = (menge, gruppe = {}) => ({ ...line('Testvelours Teppichboden – Sonderposten', 'ROLLE-400'), quantity: menge,
+  product: { type: 'Teppichboden', metafields: { service: { lieferzeit: 'ca. 2 Werktage' } } }, groups: [{ title: rolleTitel, quantity: 2, ...gruppe }] });
+
+test('Restrollen-Teppich, Versandbestaetigung: Teppich mit Mass und Stueckzahl statt m2 Rollenware', async () => {
+  const mail = (versandt, z) => eng.parseAndRender(versand, { name: '#1', shipping_address: {}, shipping_method: {},
+    fulfillment: { tracking_numbers: [], fulfillment_line_items: [{ quantity: versandt, line_item: z }] } });
+  const ganz = await mail(8, rolleZeile(8));
+  assert.ok(ganz.includes(`<li>2 × ${rolleTitel}</li>`));
+  assert.doesNotMatch(ganz, /Sonderposten|8 ×/);
+  assert.ok((await mail(4, rolleZeile(8))).includes(`<li>1 × ${rolleTitel}</li>`), 'Teillieferung');
+  assert.ok((await mail(3, rolleZeile(8))).includes(`<li>${rolleTitel}</li>`), 'nicht teilbar: keine Zahl');
+  assert.ok((await mail(8, rolleZeile(8, { quantity: undefined }))).includes(`<li>${rolleTitel}</li>`), 'Gruppe ohne Menge');
+  // Andere Bundles bleiben, wie sie sind.
+  assert.match(await mail(8, rolleZeile(8, { title: 'Zuschnitt von der Rolle' })), /<li>8 × Testvelours Teppichboden – Sonderposten<\/li>/);
+});
+
+test('Restrollen-Teppich, Bestellbestaetigung: Lieferzeit und Ratgeber des Teppichs, nie der Rollenware', async () => {
+  const mail = (z) => eng.parseAndRender(bestell, { ...base, attributes: {}, line_items: [z] });
+  const mit = await mail(rolleZeile(8, { properties: P({ _Lieferzeit: 'ca. 5–8 Werktage' }) }));
+  assert.ok(mit.includes(`<li>${rolleTitel}: ca. 5–8 Werktage</li>`));
+  assert.match(mit, /ratgeber-teppich\.pdf/);
+  assert.doesNotMatch(mit, /ca\. 2 Werktage|ratgeber-teppichboden\.pdf/);
+  const ohne = await mail(rolleZeile(8));
+  assert.doesNotMatch(ohne, /Lieferzeit|ca\. 2 Werktage/);
+  assert.doesNotMatch(await mail(rolleZeile(8, { properties: P({ _Lieferzeit: '<b>x</b>' }) })), /<b>x/);
+});
+
 // ---- #26 Masszeilen statt "775 x Teppich"
 const pos1035 = [
   { quantity: 775, line_item: { title: 'Testvelours Teppich nach Maß', variant_title: 'Sandbeige (036)', properties: P({ Einfassung: 'Gekettelt', 'Maße': '250 × 310 cm', 'Fläche (abgerechnet)': '7,75 m²', 'Kante umlaufend': '11,20 m', _Gruppe: 'K1' }) } },

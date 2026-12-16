@@ -17,7 +17,7 @@ assert.ok(FORMEN, 'Formenliste im Rechner');
 const KETTEL = { id: 111 };
 const FZ = { id: 222, price: '1', available: true };
 
-function umgebung({ stand, zuschlagOk = true, antwort }) {
+function umgebung({ stand, zuschlagOk = true, rollen = false, antwort }) {
   const gefragt = [];
   const bau = new Function(
     'd', 'fzProdukt', 'fzProduktOk', 'window', 'FESTPREIS_FORMEN', 'vorabPlaner', 'mitFrist', 'massEingegeben', 'vorbelegt', 'inFlight', 'bandWahl', 'band', 'setTimeout', 'clearTimeout', 'state',
@@ -26,7 +26,7 @@ function umgebung({ stand, zuschlagOk = true, antwort }) {
   const state = { stand, target: { id: 7, available: true } };
   const vorab = { sofort: (schluessel, anfrage) => { gefragt.push({ schluessel, anfrage }); return Promise.resolve(antwort); }, melden() {} };
   const env = bau(
-    { festpreis_url: 'https://fp.example/festpreis', handle: 'linguria-174', art: 'ketteln', kettel: KETTEL },
+    { rollen_bundle: rollen, festpreis_url: 'https://fp.example/festpreis', handle: 'linguria-174', art: 'ketteln', kettel: KETTEL },
     FZ, zuschlagOk, { fetch() {}, AbortController() {} }, new Function('return ' + FORMEN)(), () => vorab, (p) => p,
     true, false, false, false, null, setTimeout, clearTimeout, state
   );
@@ -102,4 +102,23 @@ test('Ohne Zuschlag (Rechteck, wie Stufe 1): Teppich + Kettelservice wie bisher'
   const z = await e.festpreisZeile([{ id: 7, quantity: 600, properties: {} }, { id: KETTEL.id, quantity: 1000, properties: {} }], { Form: 'Rechteck' });
   assert.equal(z.id, 9001);
   assert.equal(z.quantity, 1);
+});
+
+test('Yasmin 80 × 150 cm: genau ein Stück nur bei bestätigtem Preis und Rollenverbrauch', async () => {
+  const daten = stand({ w: 80, l: 150, form: 'rechteck', zuschlagCent: 0, endCent: 15580,
+    zuschnitt: { ausreichend: true, variante: { id: 333, cm: 100 } } });
+  const zeilen = [{ id: 7, quantity: 119 }, { id: 111, quantity: 460 }, { id: 333, quantity: 1 }];
+  const props = { Maße: '80 × 150 cm', _Rollenzuschnitt: '100', _Gruppe: 'probe' };
+  const antwort = { ...antwortFuer(15580), zuschnittCm: 100, properties: { _RollenverbrauchCm: '100' } };
+  const probe = (extra = {}, rollen = true) => umgebung({ stand: daten, rollen, antwort: { ...antwort, ...extra } });
+  const env = probe();
+  assert.equal(env.festpreisAnfrageDaten().zuschnittCm, 100);
+  assert.deepEqual(await env.festpreisZeile(zeilen, props), { id: 9001, quantity: 1,
+    properties: { _Maße: '80 × 150 cm', _Gruppe: 'probe', _RollenverbrauchCm: '100' } });
+  for (const extra of [{ preisCent: 15579 }, { zuschnittCm: 75 }, { properties: {} }, { properties: { _RollenverbrauchCm: '75' } }]) {
+    assert.equal(await probe(extra).festpreisZeile(zeilen, props), null);
+  }
+  assert.equal(await probe({}, false).festpreisZeile(zeilen, props), null);
+  assert.equal(await probe().festpreisZeile(zeilen.slice(0, 2), props), null);
+  assert.equal(props._Rollenzuschnitt, '100');
 });

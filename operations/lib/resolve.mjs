@@ -295,6 +295,7 @@ export function rollenbestand(zeilen = [], ziel = null) {
   const zielMeta = metafeldMap(ziel?.variant?.product?.metafields);
   const zielBundle = zielMeta?.custom?.zuschnitt_von_rolle;
   const zuordnen = !!zielBundle && zeilen.some(z => metafeldMap(z?.variant?.product?.metafields)?.custom?.rollenzuschnitt_richtung === 'laengs');
+  zeilen = zeilen.filter(z => !z.festpreis?.komponente);
   const komponenten = zeilen.filter(istRollenKomponente).filter(z => !zuordnen || z.lineItemGroup?.productId === zielBundle);
   const gebucht = komponenten.reduce((s, z) => s + (Number(z.quantity) || 0), 0);
   // Rollenbreite aus der Rollenware (custom.rollenbreite in m an der Variante).
@@ -576,7 +577,10 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
   const bundle = gruppe
     ? { titel: gruppe.title ?? null, menge: Number(gruppe.quantity) || null, bestandsabgang: rollenKomponente }
     : null;
-  if (rollenKomponente) {
+  if (lineItem.festpreis?.komponente) {
+    // Bestand und Stückzahl wurden am einzelnen Bundle geprüft, nicht über andere Teppiche verrechnen.
+    if (lineItem.festpreis.quelleFehlt) pruefung = { ...pruefung, status: 'unlesbar', hinweis: 'Festpreis-Rollenbundle von Hand prüfen – nicht zuschneiden' };
+  } else if (rollenKomponente) {
     pruefung = {
       status: 'bestand', soll: 0, einheit: '', ist: Number(lineItem.quantity) || 0,
       hinweis: `Bestandsabgang zu „${gruppe.title ?? 'Bundle'}“ – nicht separat zuschneiden`,

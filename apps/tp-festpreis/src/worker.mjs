@@ -122,7 +122,7 @@ export default {
     }
     try {
       const heute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
-      return antwort(200, await festpreis(adminFuer(env), anfrage, { heute, publikation: env.PUBLIKATION }));
+      return antwort(200, await festpreis(adminFuer(env), anfrage, { heute, publikation: env.PUBLIKATION, rollenBundle: env.ROLLEN_BUNDLE === '1' }));
     } catch {
       // Keine Einzelheiten nach aussen; das Theme faellt auf die bisherigen Zeilen zurueck.
       return antwort(502, { ok: false, grund: 'server-fehler' });

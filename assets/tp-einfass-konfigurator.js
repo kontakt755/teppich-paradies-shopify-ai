@@ -1659,17 +1659,21 @@
     function festpreisMoeglich() {
       if (!d.festpreis_url || !d.handle || !stand || !target) return false;
       // Stufe 3: alle Formen mit Preis (Formzuschlag steckt im Festpreis); Anfrageformen kommen nie hierher.
-      if (d.art !== 'ketteln' || FESTPREIS_FORMEN.indexOf(stand.form) < 0 || stand.zuschnitt) return false;
+      if (d.art !== 'ketteln' || FESTPREIS_FORMEN.indexOf(stand.form) < 0) return false;
+      // Eine Rolle darf nur durch ein bestätigtes Bestandsbundle ersetzt werden.
+      if (stand.zuschnitt && (d.rollen_bundle !== true || !stand.zuschnitt.ausreichend ||
+        !stand.zuschnitt.variante || !(stand.zuschnitt.variante.cm > 0))) return false;
       // Mit Zuschlag nur, wenn das Serviceprodukt kaufbar ist (der Rechner rechnet ihn sonst nicht).
       if (stand.zuschlagCent > 0 && !fzProduktOk) return false;
       return typeof window.fetch === 'function' && typeof window.AbortController === 'function';
     }
     // Eckradius nur bei abgerundeten Ecken (der Dienst nimmt nur 10, 20, 30).
     function festpreisRadius() { return stand.form === 'abgerundete-ecken' ? parseInt(stand.radius, 10) || 0 : 0; }
-    function festpreisSchluessel() { return target.id + '|' + stand.form + '|' + stand.w + '|' + stand.l + '|' + festpreisRadius(); }
+    function festpreisSchluessel() { return target.id + '|' + stand.form + '|' + stand.w + '|' + stand.l + '|' + festpreisRadius() + (stand.zuschnitt ? '|rolle:' + stand.zuschnitt.variante.cm : ''); }
     function festpreisAnfrageDaten() {
       var anfrage = { produkt: d.handle, variante: String(target.id), form: stand.form, w: stand.w, l: stand.l };
       if (stand.form === 'abgerundete-ecken') anfrage.radius = festpreisRadius();
+      if (stand.zuschnitt) anfrage.zuschnittCm = Number(stand.zuschnitt.variante.cm);
       return anfrage;
     }
     // Antwort des Dienstes oder null (kein ok, Fehler, laenger als 4 s).
@@ -1704,13 +1708,17 @@
       if (!festpreisMoeglich()) return nichts;
       // Nur Teppich, dazu hoechstens je einmal Kettelservice und Formzuschlag; jede weitere Zeile heisst
       // Rueckfall. Die Zusatzzeilen entfallen: Kante und Zuschlag stecken im Festpreis.
+      var rolle = stand.zuschnitt && stand.zuschnitt.variante;
+      var rollenDa = 0;
       var kettelDa = 0;
       var zuschlagDa = 0;
       for (var zi = 1; zi < zeilen.length; zi++) {
         if (d.kettel && zeilen[zi].id === d.kettel.id) kettelDa++;
         else if (fzProdukt && zeilen[zi].id === fzProdukt.id) zuschlagDa++;
+        else if (rolle && zeilen[zi].id === rolle.id && zeilen[zi].quantity === 1) rollenDa++;
         else return nichts;
       }
+      if (rollenDa !== (rolle ? 1 : 0) || (rolle && String(rolle.cm) !== p._Rollenzuschnitt)) return nichts;
       if (kettelDa > 1 || zuschlagDa > 1 || (zuschlagDa === 1) !== (stand.zuschlagCent > 0)) return nichts;
       var soll = stand.endCent;
       var anfrage = festpreisAnfrageDaten();
@@ -1719,6 +1727,11 @@
       var antwort = mitFrist(vorab.sofort(festpreisSchluessel(), anfrage), 4000, function (f, ms) { return setTimeout(f, ms); });
       return antwort.then(function (r) {
         if (!r || r.preisCent !== soll) return null;
+        if (rolle) {
+          if (r.zuschnittCm !== anfrage.zuschnittCm || !r.properties ||
+            String(r.properties._RollenverbrauchCm) !== String(anfrage.zuschnittCm) ||
+            r.properties._Rollenzuschnitt) return null;
+        } else if (r.zuschnittCm != null || (r.properties && r.properties._RollenverbrauchCm)) return null;
         var props = {};
         // Alle Angaben versteckt (Unterstrich): Name, Farbe und Mass stehen schon im
         // Artikel ("Sand Hell · 200 × 300 cm, gekettelt"). Warenkorb und Kasse zeigen
@@ -1727,6 +1740,7 @@
         Object.keys(p).forEach(function (k) { props[k.charAt(0) === '_' ? k : '_' + k] = p[k]; });
         // Der Zuschlag steckt im Festpreis; ohne Zuschlagzeile darf die Zeile ihn nicht als Pflicht nennen.
         delete props['_Formzuschlag'];
+        if (rolle) delete props['_Rollenzuschnitt'];
         Object.keys(r.properties || {}).forEach(function (k) { if (k.charAt(0) === '_') props[k] = String(r.properties[k]); });
         return { id: r.variante, quantity: 1, properties: props };
       });

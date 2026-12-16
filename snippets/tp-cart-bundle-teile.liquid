@@ -5,10 +5,21 @@
   ist der Bestandteil nur die Lagerbuchung: "... Restposten, 400 cm × 12" liest
   sich wie eine zwoelffache Bestellung (w-526). Dort erscheint keine Liste; was
   geschnitten wird, steht in der Mengenspalte ("300 cm von der Rolle").
+  Ebenso beim Festpreis-Teppich von der Restrolle (Tag tp-rollen-festpreis,
+  apps/tp-festpreis): Das Mass steht im Titel, der Bestandteil bucht nur die Rolle ab.
 
   @param {object} line_item - Warenkorbposition
 {%- enddoc -%}
-{%- if line_item.item_components.size != 0 and line_item.properties['Rollenzuschnitt'] == blank -%}
+{%- liquid
+  assign tp_cbt_zeigen = false
+  if line_item.item_components.size != 0 and line_item.properties['Rollenzuschnitt'] == blank
+    assign tp_cbt_zeigen = true
+  endif
+  if line_item.product.tags contains 'tp-rollen-festpreis'
+    assign tp_cbt_zeigen = false
+  endif
+-%}
+{%- if tp_cbt_zeigen -%}
   <ul class="cart-items__bundle list-unstyled">
     {%- for component in line_item.item_components -%}
       <li>
