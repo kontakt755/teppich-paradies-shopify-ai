@@ -52,6 +52,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run lighthouse:messen` | **bevor jemand "schneller/langsamer" sagt**: Lighthouse gegen Live, 3 Seiten mit und ohne Cookie-Banner, 5 Runden reihum (rund 25 min); `-- --pruefen` nur Vorpruefung |
 | `npm run -s speicher:pruefen [-- --min <GiB>]` | **vor jedem Bildlauf** (Raumbilder, Schaerfe, Bild-Downloads): Exit ungleich 0 heisst nicht starten (1 = unter 20 GiB frei). Bei Rot meldet die Shop-Wache zusaetzlich einmal am Tag in der Arbeitszeit per Mac-Mitteilung |
 | `npm run -s kurz -- <art>` | Theme-Rollen, Push-Ergebnis, Worktrees gefiltert statt als Rohdump |
+| `npm run -s abhaken -- "#1335 bestellt"` | **sobald eine Sitzung beim Lieferanten bestellt hat oder etwas angekommen ist**: Status im Control Center setzen, ohne Browser (bestellt, ist da, Kunde informiert, nachgefasst, abhaken, Haken weg); der Dashboard-Dienst bucht und antwortet, Exit 3 = nicht erneut senden |
 | `npm run -s handoff` | Uebergabetext fuer die naechste Sitzung aus dem Git-Stand |
 | `npm run -s auftrag [-- setzen\|liste\|uebernehmen <id>\|fertig]` | Auftragsstand: Ziel, Erledigtes, naechster Schritt, erteilte Freigaben; der Sitzungsstart zeigt ihn von selbst (auch nach Kompaktierung) |
 | `npm run -s ki:frag -- codex\|claude "Frage"` | direkte, nur lesende Rueckfrage an die andere KI; `weiter <ki>` setzt fort, Diff per stdin → Skill `codex` |
