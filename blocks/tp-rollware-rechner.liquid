@@ -829,8 +829,9 @@
     Finder-Uebergabe fuer Meterware. Wunschmass bleibt ausgeschlossen.
   {%- endcomment -%}
   {%- liquid
-    assign tp_rc_helfer = true
-    if block.settings.raummass_helfer == false
+    assign tp_rc_helfer = block.settings.raummass_helfer | default: true, allow_false: true
+    # Feste Rollenlaenge: der Helfer wuerde das gesperrte Feld ueberschreiben.
+    if tp_rc_rolle_cm != blank
       assign tp_rc_helfer = false
     endif
   -%}

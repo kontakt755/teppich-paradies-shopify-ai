@@ -63,16 +63,19 @@ async function laengen(handle) {
   assert.ok(start >= 0);
   const block = rechner.slice(start, rechner.indexOf('-%}', start) + 3);
   const feld = rechner.match(/<input\s[^>]*?tp-rwc-input--length[\s\S]*?data-length-input>/)[0];
+  const hs = rechner.indexOf('{%- liquid\n    assign tp_rc_helfer =');
+  assert.ok(hs >= 0);
+  const helfer = rechner.slice(hs, rechner.indexOf('-%}', hs) + 3);
   const min = rechner.match(/minLaengeCm: (\{\{[^}]*\}\}),/)[1];
   return engine.parseAndRender('{% assign tp_rc_min_laenge_cm = 0 %}{% assign tp_rc_max_laenge_cm = 5000 %}' + block
-    + min + '|{{ tp_rc_max_laenge_cm }}|' + feld, { product: { handle } });
+    + helfer + min + '|{{ tp_rc_max_laenge_cm }}|{{ tp_rc_helfer }}|' + feld, { product: { handle }, block: { settings: { raummass_helfer: true } } });
 }
 
-test('Rechner: Laenge fest auf 14 m, sonst frei wie bisher', async () => {
+test('Rechner: Laenge fest auf 14 m und ohne Raummass-Helfer, sonst frei wie bisher', async () => {
   const fest = await laengen(GOMMARA);
-  assert.match(fest, /^1400\|1400\|/);
+  assert.match(fest, /^1400\|1400\|false\|/);
   assert.match(fest, /value="1400" readonly/);
   const frei = await laengen('anderer-boden');
-  assert.match(frei, /^0\|5000\|/);
+  assert.match(frei, /^0\|5000\|true\|/);
   assert.ok(!/readonly|value=/.test(frei));
 });
