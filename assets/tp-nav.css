@@ -940,6 +940,7 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
      Linie. */
   .header-menu .menu-list:not(.menu-list--mobile) .menu-list__list-item:not([slot='overflow']) .menu-list__link:is(:hover, :focus-visible, [aria-expanded='true']) .menu-list__link-title,
   .header-menu .menu-list:not(.menu-list--mobile):not(:has(.menu-list__list-item:hover)) .menu-list__list-item:not([slot='overflow']) .menu-list__link--active .menu-list__link-title {
+    color: var(--tp-red, #b0303f);
     text-decoration-color: var(--tp-red, #b0303f);
   }
 
@@ -1023,10 +1024,6 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   #header-component:not([data-menu-style='drawer']):not([transparent]) .header__row--bottom {
     background-color: var(--tp-flaeche-2, #f6f2ec);
     box-shadow: inset 0 -1px 0 rgb(29 26 23 / 0.09);
-  }
-
-  #header-component:not([data-menu-style='drawer']):not([transparent]) .header__row--bottom .menu-list__list-item:not([slot='overflow']) > .menu-list__link:is(:hover, :focus-visible, [aria-expanded='true'], .menu-list__link--active) {
-    color: var(--tp-red, #b0303f);
   }
 
   /* Menuezeile: eine Spalte ueber die volle Breite statt der drei Spalten der
