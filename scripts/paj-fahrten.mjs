@@ -194,6 +194,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const hole = abrufer(deps);
     let diesel = {};
     let anzahl = 0;
+    let ohneMeldung = 0;
     if (tage.length) {
       const lies = await pajAnmelden(hole, geheimnis('tp-paj-gps'));
       const geraete = await lies('device');
@@ -208,14 +209,15 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
           const verbrauchL100km = einstellungen.verbrauchL100km?.[f.name] ?? null;
           return { ...f, verbrauchL100km, spritkostenEur: spritkosten(f.km, verbrauchL100km, preis?.eurJeLiter) };
         });
+        ohneMeldung += fahrzeuge.filter(f => f.bewegung === 'keine-meldung').length;
         if (a.trocken) {
-          for (const f of fahrzeuge) aus(`TROCKENLAUF ${tag} ${f.name}: ${f.km ?? '–'} km, ${f.fahrzeitMin ?? '–'} Min. Fahrzeit, ${f.fahrten.length} Fahrten, ${f.standzeiten.length} Standzeiten, ${f.luecken.length} Lücken, ${f.verworfen} von ${f.punkte + f.verworfen} Punkten verworfen`);
+          for (const f of fahrzeuge) aus(`TROCKENLAUF ${tag} ${f.name} (${f.bewegung}): ${f.km ?? '–'} km, ${f.fahrzeitMin ?? '–'} Min. Fahrzeit, ${f.fahrten.length} Fahrten, ${f.standzeiten.length} Standzeiten, ${f.luecken.length} Lücken, ${f.verworfen} von ${f.punkte + f.verworfen} Punkten verworfen`);
         } else schreibe(ordner, tag, { schema: 1, tag, abgerufen: jetzt.toISOString(), dieselpreis: preis ?? null, fahrzeuge });
       }
     }
     if (diesel.fehler) return stoerung('dieselpreis', `Fahrten abgelegt, Dieselpreis fehlt: ${diesel.fehler}`);
     if (a.trocken) return 0;
-    const text = tage.length ? `${tage.length} Tag(e), ${anzahl} Fahrzeuge abgelegt` : 'nichts offen';
+    const text = tage.length ? `${tage.length} Tag(e), ${anzahl} Fahrzeuge abgelegt${ohneMeldung ? `, ${ohneMeldung}× keine Meldung vom Tracker` : ''}` : 'nichts offen';
     aus(`${jetzt.toISOString()} GPS-Fahrten: ${text}${diesel.hinweis ? ` (${diesel.hinweis})` : ''}.`);
     schreibStatus(privat, 'fahrten', { ok: true, art: null, meldung: text, hinweis: diesel.hinweis ?? null }, jetzt);
     return 0;

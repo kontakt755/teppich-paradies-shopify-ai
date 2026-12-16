@@ -20,6 +20,8 @@ export const MELDETAKT_SEK = 60;
 export const LUECKE_SEK = 5 * 60;
 /** So weit darf der erste Punkt nach dem Schlaf vom letzten entfernt sein, damit es noch Stand ist. */
 export const LUECKE_ORT_M = 500;
+/** Kuerzere Bewegungen sind Rangieren: sie zaehlen in den Summen, sind aber keine eigene Fahrt. */
+export const RANGIEREN_M = 200;
 /** So viele stimmige Punkte am neuen Ort hintereinander: der Ort gilt, der Sprung war eine Luecke. */
 const NEUER_ORT_PUNKTE = 3;
 
@@ -111,12 +113,13 @@ const ort = p => ({ lat: rund(p.lat, 5), lng: rund(p.lng, 5) });
  * Wertet einen Tag eines Fahrzeugs aus. Fahrt = Bewegung zwischen zwei Standzeiten ab 10 Minuten;
  * kuerzere Halte (Ampel, Abladen) bleiben Teil der Fahrt. `fahrzeitMin` zaehlt nur Bewegung, `dauerMin`
  * auch die kurzen Halte. Ortswechsel ohne Aufzeichnung stehen unter `luecken` und zaehlen nirgends mit.
- * Ohne Punkte sind km und Fahrzeit null: unbekannt ist nicht null Kilometer.
+ * Ohne Punkte sind km und Fahrzeit null: unbekannt ist nicht null Kilometer. `bewegung` sagt es im Klartext:
+ * 'keine-meldung' | 'unklar' (nur Ortswechsel ohne Aufzeichnung) | 'nicht-gefahren' | 'gefahren'.
  */
 export function auswerten(roh, grenzen) {
   const { punkte, verworfen } = bereinige(roh, grenzen);
   const basis = { punkte: punkte.length, verworfen };
-  if (!punkte.length) return { ...basis, km: null, fahrzeitMin: null, fahrten: [], standzeiten: [], luecken: [] };
+  if (!punkte.length) return { ...basis, bewegung: 'keine-meldung', km: null, fahrzeitMin: null, rangiert: 0, fahrten: [], standzeiten: [], luecken: [] };
 
   // Gleichartige Abschnitte zusammenfassen.
   const stuecke = [];
@@ -146,11 +149,14 @@ export function auswerten(roh, grenzen) {
       standzeiten.push({ von: iso(s.von.zeit), bis: iso(s.bis.zeit), dauerMin: rund(sek / 60, 1), ort: ort(s.von) });
     }
   }
+  const echte = fahrten.filter(f => f.m >= RANGIEREN_M);
   return {
     ...basis,
+    bewegung: echte.length ? 'gefahren' : luecken.length ? 'unklar' : 'nicht-gefahren',
     km: rund(fahrten.reduce((x, f) => x + f.m, 0) / 1000, 2),
     fahrzeitMin: rund(fahrten.reduce((x, f) => x + f.sek, 0) / 60, 1),
-    fahrten: fahrten.map(f => ({
+    rangiert: fahrten.length - echte.length,
+    fahrten: echte.map(f => ({
       von: iso(f.von.zeit), bis: iso(f.bis.zeit), km: rund(f.m / 1000, 2), fahrzeitMin: rund(f.sek / 60, 1),
       dauerMin: rund((f.bis.zeit - f.von.zeit) / 60, 1), start: ort(f.von), ziel: ort(f.bis),
     })),

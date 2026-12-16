@@ -152,6 +152,8 @@ Abschnitt „GPS-Fahrten“.
   ausser der Anmeldung nur `device` und `trackerdata` zu.
 - **Regeln:** Bewegung ab ueber 5 km/h; Standzeit ab 10 Minuten, kuerzere Halte bleiben in der Fahrt; Spruenge ueber
   200 km/h fallen weg; ein Ortswechsel ueber 500 m ohne Aufzeichnung ist eine Luecke und zaehlt nirgends mit.
+  Bewegungen unter 200 m sind Rangieren: in den Summen enthalten, aber keine eigene Fahrt. `bewegung` trennt
+  „keine Meldung“ des Trackers von „nicht gefahren“.
   Fahrten ueber Mitternacht werden am Tageswechsel geschnitten.
 - **Loeschfrist:** Tagesdateien nach 90 Tagen, nicht in der Sicherung. Summen fuer 24 Monate gibt es noch nicht; sie
   entstehen erst mit der Zuordnung (Schritt 4).

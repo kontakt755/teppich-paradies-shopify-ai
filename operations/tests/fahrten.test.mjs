@@ -83,7 +83,23 @@ test('auswerten: Ortswechsel ohne Aufzeichnung ist Luecke, weder Fahrt noch Stan
 
 test('auswerten: ohne Punkte unbekannt statt 0 km', () => {
   const r = auswerten([], GRENZEN);
-  assert.deepEqual([r.km, r.fahrzeitMin], [null, null]);
+  assert.deepEqual([r.km, r.fahrzeitMin, r.bewegung], [null, null, 'keine-meldung']);
+  // Im Stand meldet sich der Tracker: das ist "nicht gefahren", nicht "keine Meldung".
+  const stand = auswerten([punkt(0, 0, 0), punkt(3600, 0, 0)], GRENZEN);
+  assert.deepEqual([stand.km, stand.bewegung], [0, 'nicht-gefahren']);
+  assert.equal(auswerten([punkt(0, 0, 0), punkt(3600, 20, 0)], GRENZEN).bewegung, 'unklar');
+});
+
+test('auswerten: Rangieren unter 200 m ist keine eigene Fahrt, bleibt aber in den Summen', () => {
+  const r = auswerten([...strecke(0, 0, 4), punkt(1800, 2, 0), punkt(1830, 2.1, 8), punkt(1860, 2.1, 0), punkt(3600, 2.1, 0)], GRENZEN);
+  assert.deepEqual([r.fahrten.length, r.rangiert, r.km, r.bewegung], [1, 1, 2.1, 'gefahren']);
+});
+
+test('main: Tag ohne Meldung des Trackers steht im Status, ohne Fahrzeugnamen', async () => {
+  const a = aufbau({ daten: () => json({ success: [] }) });
+  assert.equal(await main([], a.deps), 0);
+  assert.equal(JSON.parse(fs.readFileSync(a.datei, 'utf8')).fahrzeuge[0].bewegung, 'keine-meldung');
+  assert.match(liesStatus(a.privat, 'fahrten').meldung, /1× keine Meldung vom Tracker$/);
 });
 
 test('abstandM: ein Breitengrad sind rund 111,2 km', () => assert.ok(Math.abs(abstandM({ lat: 30, lng: -40 }, { lat: 31, lng: -40 }) - 111_195) < 5));
