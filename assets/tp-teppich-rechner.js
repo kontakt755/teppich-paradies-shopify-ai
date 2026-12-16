@@ -28,7 +28,7 @@
   Ausbau 2026-12-06 (Inhaber):
     - "+ Weiteres Maß": bis fuenf Masse; je Teppich die guenstigste Farbe, die alle Masse
       hergibt, Preis zusammen und je Mass ein Link (preisFuerMasse ruft je Mass preisFuer).
-    - Schnellauswahl Farbrichtung und Art (Radiogruppen im Formular): die Art waehlt ueber
+    - Schnellauswahl Farbrichtung und Art (Auswahlfelder im Formular): die Art waehlt ueber
       die Gruppe "g" der Daten, die Farbrichtung holt die Daten mit Shopify-Farbfilter.
     - Filterleiste der Seite (main-collection, ?filter.…): gilt auch fuer die Liste; die
       Liste steht unter der Leiste. Ohne Mass zeigt die Seite bei aktivem Filter das
@@ -408,10 +408,10 @@
       document.documentElement.classList.remove('tp-rechner-aktiv');
     }
 
-    // ---- Schnellauswahl Farbrichtung und Art (Radiogruppen im Formular) ----
+    // ---- Schnellauswahl Farbrichtung und Art (Auswahlfelder im Formular) ----
     function gewaehlt(name) {
-      var r = root.querySelector('[data-tp-rechner-wahl="' + name + '"]:checked');
-      return r ? r : null;
+      var feld = root.querySelector('[data-tp-rechner-wahl="' + name + '"]');
+      return feld ? feld.options[feld.selectedIndex] || null : null;
     }
     function farbIds() {
       var r = gewaehlt('farbe');
@@ -737,18 +737,19 @@
         if (!s) return;
         ['farbe', 'art', 'raum'].forEach(function (name) {
           if (!s[name]) return;
-          var r = root.querySelector('[data-tp-rechner-wahl="' + name + '"][value="' + s[name] + '"]');
-          if (r) r.checked = true;
+          var feld = root.querySelector('[data-tp-rechner-wahl="' + name + '"]');
+          if (!feld) return;
+          var i = Array.prototype.findIndex.call(feld.options, function (o) { return o.value === s[name]; });
+          if (i > -1) feld.selectedIndex = i;
         });
       } catch (e) { /* ohne Speicher geht es auch */ }
     }
 
-    // Art-Knoepfe ohne Treffer ausblenden (nie ein Filter ins Leere).
-    root.querySelectorAll('[data-tp-rechner-wahl="art"]').forEach(function (r) {
-      if (!r.value) return;
-      var n = teppiche.filter(function (t) { return passtArt(t, r.value); }).length;
-      var label = r.closest('label');
-      if (label) label.hidden = n === 0;
+    // Arten ohne Treffer entfernen (nie ein Filter ins Leere). Nicht nur hidden:
+    // Safari zeigt ausgeblendete option-Elemente trotzdem an.
+    var artFeld = root.querySelector('[data-tp-rechner-wahl="art"]');
+    Array.prototype.slice.call(artFeld ? artFeld.options : []).forEach(function (o) {
+      if (o.value && !teppiche.some(function (t) { return passtArt(t, o.value); })) artFeld.removeChild(o);
     });
 
     // Ergebnis direkt unter die Filterleiste der Seite (main-collection) setzen: so stehen
