@@ -49,7 +49,7 @@ export const BULK_QUERY = `
   products(query: "status:active AND publication_ids:367654764878") {
     edges {
       node {
-        id title productType
+        id title productType tags
         variants { edges { node {
           id price compareAtPrice selectedOptions { name value }
           showUnitPrice
@@ -79,6 +79,29 @@ export function basisTitel(titel) {
 
 export function option(variante, namen) {
   return variante.selectedOptions?.find((o) => namen.includes(o.name.toLowerCase()))?.value ?? null;
+}
+
+/** Restrolle (Teppichboden von der Rolle aus dem Altbestand), nicht die Masskonfektion daraus. */
+export const istRestrolle = (produkt) => produkt?.productType === 'Teppichboden' && (produkt.tags ?? []).includes('sonderposten');
+
+/**
+ * Nur Feed (M3): "Evolve 96 – Restposten, 400 cm" -> "Evolve 96 Teppichboden – Restposten, 400 cm breit".
+ * Passt der Name nicht ins Muster, bleibt er bis auf den Shopnamen wie er ist.
+ */
+export function restrollenTitel(produktTitel) {
+  const t = produktTitel.replace(/\s*\|\s*Teppich Paradies\s*$/i, '').trim();
+  const m = t.match(/^(.+?)\s*[–-]\s*(Restposten|Sonderposten),\s*(\d{3})\s?cm$/);
+  if (!m) return t;
+  const name = /teppichboden/i.test(m[1]) ? m[1] : `${m[1]} Teppichboden`;
+  return `${name} – ${m[2]}, ${m[3]} cm breit`;
+}
+
+/** Nur Feed (M5): "Meterware" hinter "Teppichboden", bei Varianten mit fester Rollenbreite. */
+export function mitMeterware(titel, produkt, variante) {
+  if (produkt?.productType !== 'Teppichboden' || istRestrolle(produkt)) return titel;
+  if (!/^\d{3}\s?cm$/.test(option(variante, ['breite']) ?? '') || /meterware/i.test(titel)) return titel;
+  const neu = titel.replace(/\bTeppichboden\b/, 'Teppichboden Meterware');
+  return neu.length > 150 ? titel : neu;
 }
 
 /** Farbe nur anhaengen, wenn das Produkt mehrere Farben hat und sie nicht schon im Namen steht. */
@@ -135,7 +158,7 @@ export function feedZeilen(jsonl) {
   for (const v of varianten) {
     const p = produkte.get(v.__parentId);
     if (!p || istTnm(p)) continue;
-    zeilen.push([`shopify_ZZ_${nummer(p.id)}_${nummer(v.id)}`, feedTitel(p.title, v, farben.get(p.id)?.size ?? 0), ...grundpreis(v, p), GRATIS_AB]);
+    zeilen.push([`shopify_ZZ_${nummer(p.id)}_${nummer(v.id)}`, istRestrolle(p) ? restrollenTitel(p.title) : mitMeterware(feedTitel(p.title, v, farben.get(p.id)?.size ?? 0), p, v), ...grundpreis(v, p), GRATIS_AB]);
   }
   return zeilen;
 }
