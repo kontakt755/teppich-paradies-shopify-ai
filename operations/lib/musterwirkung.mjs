@@ -115,12 +115,19 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30,
     const datum = zeit(o.createdAt);
     if (datum === null || datum > bis) { qualitaet.ungueltigeZeitpunkte++; continue; }
     const alle = positionen(o);
-    if (!alle || o.lineItems?.pageInfo?.hasNextPage) { qualitaet.fehlendePositionsdaten++; continue; }
-    if (alle.some(p => !p || !Number.isInteger(menge(p)) || menge(p) < 0)) { qualitaet.ungueltigeMengen++; continue; }
-    const aktiv = alle.filter(p => menge(p) > 0);
-    const muster = aktiv.filter(istMuster), ware = aktiv.filter(istWare);
     const bezahlt = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(o.displayFinancialStatus);
     if (!bezahlt) { qualitaet.unbezahlteBestellungen++; continue; }
+    const unvollstaendig = !alle?.length || o.lineItems?.pageInfo?.hasNextPage;
+    if (unvollstaendig || alle.some(p => !Number.isInteger(menge(p)) || menge(p) < 0)) {
+      if (unvollstaendig) qualitaet.fehlendePositionsdaten++;
+      else qualitaet.ungueltigeMengen++;
+      // Keine Zuordnung als Muster oder Ware, aber auch kein belegter Nichtkauf.
+      if (!kunden.has(key)) kunden.set(key, []);
+      kunden.get(key).push({ datum, muster: false, kauf: false, kaufUnklar: true });
+      continue;
+    }
+    const aktiv = alle.filter(p => menge(p) > 0);
+    const muster = aktiv.filter(istMuster), ware = aktiv.filter(istWare);
     if (muster.length && ware.length) qualitaet.gemischteBestellungen++;
     let kauf = false, kaufUnklar = false;
     if (ware.length) {

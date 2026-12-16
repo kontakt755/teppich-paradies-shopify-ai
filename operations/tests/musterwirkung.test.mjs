@@ -325,3 +325,18 @@ test('späterer Mischauftrag ist kein Folgekauf und geschätzte Gebühr bleibt s
   assert.equal(kurz.kaeufer, 0);
   assert.deepEqual([lang.rohertrag, lang.geschaetzt, lang.kostenOffen], [2, 1, 1]);
 });
+
+test('unvollständiger bezahlter Folgeauftrag ist kein Nichtkauf und lässt den ersten Rohertrag offen', () => {
+  const m = bestellung(1, '2026-09-01', true);
+  const k = bestellung(3, '2026-09-20');
+  const wirtschaft = { kosten: () => 1, kaeufe: new Map([[k.id, { rohertrag: 5 }]]) };
+  for (const lineItems of [{ nodes: [position()], pageInfo: { hasNextPage: true } },
+    { nodes: [{ ...position(), currentQuantity: -1 }] }, { nodes: [] }]) {
+    const u = bestellung(2, '2026-09-03', false, { lineItems });
+    const [kurz, lang] = analyse([m, u, k], { wirtschaft }).kohorten[0].fenster;
+    assert.deepEqual([kurz.basis, kurz.anteil, kurz.unklar], [0, null, 1]);
+    assert.deepEqual([lang.anteil, lang.rohertrag, lang.ertragOffen], [100, null, 1]);
+    const offen = analyse([m, { ...u, displayFinancialStatus: 'PENDING' }]).kohorten[0].fenster[0];
+    assert.deepEqual([offen.basis, offen.anteil], [1, 0]);
+  }
+});
