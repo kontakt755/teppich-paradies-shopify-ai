@@ -485,7 +485,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'kunden/muster-packen' && req.method === 'GET') result = api.kundenMusterPacken();
     else if (simple === 'kunden/muster-packen' && req.method === 'POST') result = await api.kundenMusterPackenSchreiben(await readJson(req), benutzer);
     else if (simple === 'kunden/musteretiketten' && req.method === 'POST') result = await api.kundenMusteretikettenVormerken(await readJson(req), benutzer);
-    else if (simple === 'kunden/musterwirkung' && req.method === 'GET') result = api.kundenMusterwirkung();
+    else if (simple === 'kunden/musterwirkung' && req.method === 'GET') result = api.kundenMusterwirkung(benutzer);
     else if (simple === 'kunden/bestellungen') result = api.kundenBestellungen();
     else if (simple === 'kunden/muster-texte') result = api.kundenMusterTexte();
     // Stoppliste "Muster nachfassen" (Antwort "Abmelden"): schreibt in den Privatordner - write-Liste, Rolle "lesen": 403.

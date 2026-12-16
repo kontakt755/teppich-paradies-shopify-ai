@@ -287,3 +287,41 @@ test('ohne Bestellungen gibt es keine Kohorten; Monatsgrenze zaehlt nach Berline
   const spaet = bestellung('x', '2026-09-30', true, { ...kunde(9), createdAt: '2026-09-30T23:30:00Z' });
   assert.equal(analyse([spaet]).kohorten[0].monat, '2026-10');
 });
+
+test('fehlender Export oder lückenhafte Historie ist keine Nullquote', () => {
+  for (const r of [musterwirkung({ orders: [bestellung(1, '2026-09-01', true)] }, { jetzt }),
+    analyse([bestellung(1, '2026-07-01', true)])]) {
+    assert.equal(r.kohorten[0].anteil30, null);
+    for (const f of r.kohorten[0].fenster) assert.deepEqual([f.luecke, f.basis, f.anteil], [1, 0, null]);
+  }
+});
+
+test('exakte Frist, junge Käufer und unklarer Kauf vor bestätigtem Kauf', () => {
+  const m = bestellung(1, '2026-09-22', true);
+  const u = bestellung(2, '2026-09-25', false, { displayFinancialStatus: 'PARTIALLY_REFUNDED' });
+  const k = bestellung(3, '2026-10-22');
+  const f = analyse([m, u, k]).kohorten[0].fenster;
+  assert.deepEqual(f.map(x => [x.anteil, x.unklar, x.jung]), [[null, 1, 0], [100, 0, 0], [null, 0, 1]]);
+  assert.equal(analyse([m, k]).kohorten[0].fenster[0].anteil, 0);
+});
+
+test('nur erster Kauf, auch Verlust oder echte Null, Gleichstand offen, Musterkosten genau einmal je Auftrag', () => {
+  const m = bestellung(1, '2026-08-01', true), m2 = bestellung(2, '2026-08-02', true);
+  const k = bestellung(3, '2026-08-03'), k2 = bestellung(4, '2026-08-04');
+  for (const rohertrag of [null, 0, -2.35, 18]) {
+    const wirtschaft = { kosten: () => 1.25, kaeufe: new Map([[k.id, { rohertrag }], [k2.id, { rohertrag: 80 }]]) };
+    const fenster = analyse([m, m2, k, k2, k], { wirtschaft }).kohorten[0].fenster;
+    for (const f of fenster) assert.deepEqual([f.kaeufer, f.musterkosten, f.rohertrag, f.ertragOffen], [1, 2.5, rohertrag, Number(rohertrag === null)]);
+    assert.equal(analyse([m, k, { ...k2, createdAt: k.createdAt }], { wirtschaft }).kohorten[0].fenster[0].ertragOffen, 1);
+  }
+});
+
+test('späterer Mischauftrag ist kein Folgekauf und geschätzte Gebühr bleibt sichtbar', () => {
+  const m = bestellung(1, '2026-09-01', true);
+  const mix = bestellung(2, '2026-09-02', false, { lineItems: { nodes: [position(true, 0), position()] } });
+  const k = bestellung(3, '2026-09-21');
+  const wirtschaft = { kosten: () => 1, kaeufe: new Map([[k.id, { rohertrag: 2, guete: 'belegt', gebuehrGuete: 'geschaetzt' }]]) };
+  const [kurz, lang] = analyse([m, mix, k], { wirtschaft }).kohorten[0].fenster;
+  assert.equal(kurz.kaeufer, 0);
+  assert.deepEqual([lang.rohertrag, lang.geschaetzt, lang.kostenOffen], [2, 1, 1]);
+});

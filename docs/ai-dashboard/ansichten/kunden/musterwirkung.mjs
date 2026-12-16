@@ -42,6 +42,22 @@ const prozent = v => v == null ? '–' : `${String(v).replace('.', ',')} %`;
  */
 export function kohortenTabelle(kohorten) {
   if (!Array.isArray(kohorten) || !kohorten.length) return '';
+  if (kohorten.every(k => Array.isArray(k.fenster))) {
+    const geld = v => Number.isFinite(v) ? esc(v.toFixed(2).replace('.', ',') + ' €') : '–';
+    const finanzen = kohorten.some(k => k.fenster.some(f => 'ertragOffen' in f));
+    const zeilen = kohorten.flatMap(k => k.fenster.map(f => `<tr>
+      <th scope="row">${esc(monatName(k.monat))} · ${esc(f.tage)} Tage</th>
+      <td>${f.basis ? `${esc(f.kaeufer)} von ${esc(f.basis)} (${esc(prozent(f.anteil))})` : 'nicht auswertbar'}</td>
+      <td>${esc(f.jung)}</td><td>${esc(f.luecke)}</td><td>${esc(f.unklar)}</td>
+      ${finanzen ? `<td>${geld(f.musterkosten)} (${esc(f.kostenOffen)} offen)</td>
+      <td>${geld(f.rohertrag)} (${esc(f.ertragOffen)} offen, ${esc(f.geschaetzt)} geschätzt)</td>` : ''}
+    </tr>`)).join('');
+    return `<h3>Folgekäufe je Monat des ersten beobachteten Musters</h3>
+      <p>Jeder Kunde zählt einmal je Frist. Die Tabelle zeigt ausgeschlossene Fälle getrennt. Zeiträume überschneiden sich und dürfen nicht addiert werden.</p>
+      ${finanzen ? '<p>Teilsummen der auswertbaren Fälle. Modellkosten je reinem Musterauftrag inklusive Wiederholungen. Rohertrag des ersten Warenkaufs vor Musterkosten. Ein Strich bedeutet fehlende Werte oder keine Fälle.</p>' : ''}
+      <div class="table-scroll"><table><thead><tr><th>Monat und Frist</th><th>Folgekäufe</th><th>Frist läuft</th><th>Historie unvollständig</th><th>Kauf unklar</th>
+      ${finanzen ? '<th>Musterkosten (Modell)</th><th>Rohertrag</th>' : ''}</tr></thead><tbody>${zeilen}</tbody></table></div>`;
+  }
   const zeile = k => {
     const hinweise = [k.laeuftNoch ? 'läuft noch: nicht alle Kunden haben 30 Tage hinter sich' : '', k.lueckenhaft ? 'mindestens: ältere Bestellungen können fehlen' : '', k.mitUnklaremWarenkauf ? `${k.mitUnklaremWarenkauf} Kauf unklar, nicht mitgezählt` : ''].filter(Boolean);
     return `<tr><th scope="row">${esc(monatName(k.monat))}</th><td>${esc(k.musterkunden)}</td>
@@ -90,7 +106,7 @@ export function viewMusterwirkung() {
       <p>${esc(q.gemischteBestellungen)} gemischte Muster-/Warenbestellungen; ${esc(z.musterkundenMitVorherigemWarenkauf)} Musterkunden hatten bereits vorher einen beobachteten Warenkauf.</p>
       <p>${esc(q.mehrdeutigeEmails)} mehrdeutige E-Mail-Zuordnungen; ${esc(q.mehrdeutigeGastbestellungen)} dadurch nicht zugeordnete Gastbestellungen. ${esc(q.testbestellungen)} Test- und ${esc(q.stornierteBestellungen)} stornierte Bestellungen bleiben außerhalb der Beobachtung.</p>
       <p>Fehlende Bestellkennungen: ${esc(q.fehlendeBestellkennung)} · widersprüchliche Bestellungen: ${esc(q.widerspruechlicheBestellungen)} · fehlende Positionsdaten: ${esc(q.fehlendePositionsdaten)} · unklare Warenzuordnung: ${esc(q.unklareWarenzuordnung)}.</p>
-      <p>Kosten, Arbeitsminuten und Margen fehlen. Daraus wird keine Rentabilität und keine scheinbar genaue Konversionsrate berechnet.</p>
+      <p>Aus unvollständigen Zeiträumen wird keine scheinbar genaue Konversionsrate berechnet.</p>
     </details>
     <p><a href="#/kunden?tab=bestellungen&amp;bfilter=muster">Musterbestellungen ansehen</a> · <a href="#/kunden?tab=bestellungen&amp;bfilter=alle">Alle Bestellungen</a></p>`;
 }
