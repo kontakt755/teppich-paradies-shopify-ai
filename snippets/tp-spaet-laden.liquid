@@ -12,26 +12,18 @@
 {%- if request.page_type == 'product' and request.design_mode == false -%}
 <script>
   (function () {
-    var gewollt = false, bereit = document.readyState !== 'loading', fertig = false, geholt = {};
-    function tauschen() {
-      document.querySelectorAll('style[data-tp-spaet][media="not all"]').forEach(function (s) { s.media = 'all'; });
-      document.querySelectorAll('script[type="text/tp-spaet"]').forEach(function (platz) {
-        var src = platz.getAttribute('data-src');
-        if (geholt[src]) return;
-        geholt[src] = true;
-        var s = document.createElement('script');
-        if (platz.hasAttribute('data-modul')) s.type = 'module';
-        s.async = false;
-        s.src = src;
-        platz.replaceWith(s);
-      });
-    }
+    var gewollt = false, bereit = document.readyState !== 'loading', fertig = false;
     function laden() {
       if (fertig || !gewollt || !bereit) return;
       fertig = true;
-      tauschen();
-      // Nachgerenderte Sections (Header, Variantenwechsel) bringen Platzhalter erneut mit.
-      new MutationObserver(tauschen).observe(document.documentElement, { childList: true, subtree: true });
+      document.querySelectorAll('style[data-tp-spaet]').forEach(function (s) { s.media = 'all'; });
+      document.querySelectorAll('script[type="text/tp-spaet"]').forEach(function (platz) {
+        var s = document.createElement('script');
+        if (platz.hasAttribute('data-modul')) s.type = 'module';
+        s.async = false;
+        s.src = platz.getAttribute('data-src');
+        platz.replaceWith(s);
+      });
     }
     function los() { gewollt = true; laden(); }
     ['pointerdown', 'touchstart', 'keydown', 'wheel', 'mousemove', 'scroll'].forEach(function (art) {
