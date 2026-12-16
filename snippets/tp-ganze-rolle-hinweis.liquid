@@ -1,11 +1,12 @@
 {%- comment -%}
   Issue 3160: Diese Bahn ist beim Grosshandel nur als ganze Rolle bestellbar.
-  Bewusst am Handle: 14 m je Rolle sind nur fuer dieses Produkt (alle Farben)
-  belegt. Reiner Hinweis, keine Mengensperre. Aussehen: .tp-rwc-service-hint
+  Welche Produkte das betrifft, steht in tp-ganze-rolle; die Laenge setzen
+  Rechner und Warenkorb durch (w-714). Aussehen: .tp-rwc-service-hint
   aus dem Rollenrechner, in dem das Snippet steht.
   Uebergabe: product
 {%- endcomment -%}
-{%- if product.handle == 'gommara-kautschukboden-190cm' -%}
+{%- capture tp_grh_rolle -%}{%- render 'tp-ganze-rolle', product: product -%}{%- endcapture -%}
+{%- if tp_grh_rolle != blank -%}
   <p class="tp-rwc-service-hint" data-tp-ganze-rolle>
     <strong>Nur als ganze Rolle lieferbar: 14 m × 1,90 m (26,6 m²).</strong>
     Kürzere Zuschnitte können wir derzeit nicht liefern. Für kleine Flächen gibt es die

@@ -15,6 +15,8 @@ const ohne = (name) => readFileSync(new URL('../../snippets/' + name + '.liquid'
 const engine = new Liquid({ templates: {
   'tp-cart-zuschnitt-fehlt': ohne('tp-cart-zuschnitt-fehlt'),
   'tp-cart-formzuschlag-fehlt': ohne('tp-cart-formzuschlag-fehlt'),
+  'tp-cart-ganze-rolle': ohne('tp-cart-ganze-rolle'),
+  'tp-ganze-rolle': ohne('tp-ganze-rolle'),
   'tp-cart-laengenware': ohne('tp-cart-laengenware'),
   'tp-cart-mehrfach-flaeche': ohne('tp-cart-mehrfach-flaeche'),
 } });

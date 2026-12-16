@@ -1,0 +1,18 @@
+{%- doc -%}
+  Produkte, die der Grosshandel nur als ganze Rolle liefert (Inhaber
+  2026-12-16, w-714, Issue 3160). Einzige Stelle mit diesen Angaben.
+
+  Gibt "Laenge in cm|berechnete m2 je Rolle" aus, sonst nichts:
+  14 m x 1,90 m = 26,6 m2, berechnet in vollen m2 = 27. Bewusst am Handle:
+  belegt ist die Rollenlaenge nur fuer dieses Produkt (alle Farben).
+
+  Verwendet von tp-ganze-rolle-hinweis (Text), blocks/tp-rollware-rechner
+  (feste Laenge) und tp-cart-ganze-rolle (Kassensperre).
+
+  @param {object} product - Produkt
+  @param {string} [teil] - 'feld': stattdessen die Attribute, die das
+    Laengenfeld im Rechner auf die Rollenlaenge festlegen
+{%- enddoc -%}
+{%- if product.handle == 'gommara-kautschukboden-190cm' -%}
+  {%- if teil == 'feld' -%}value="1400" readonly{%- else -%}1400|27{%- endif -%}
+{%- endif -%}

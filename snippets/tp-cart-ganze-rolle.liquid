@@ -1,0 +1,23 @@
+{%- doc -%}
+  Gibt den Sperrtext aus, wenn eine Position nur als ganze Rolle lieferbar ist
+  (snippets/tp-ganze-rolle), ihre Menge aber keine ganze Zahl von Rollen
+  ergibt - sonst nichts. Geprueft wird allein die Menge, nie die Properties:
+  so greift es auch bei direktem /cart/add und bei alten Warenkoerben.
+  Eigenes Snippet wie tp-cart-zuschnitt-fehlt (Theme Check LiquidComplexity).
+
+  @param {object} zeile - Warenkorbposition
+{%- enddoc -%}
+{%- liquid
+  capture tp_cgr_raw
+    render 'tp-ganze-rolle', product: zeile.product
+  endcapture
+  assign tp_cgr_teile = tp_cgr_raw | strip | split: '|'
+  if tp_cgr_teile.size == 2
+    assign tp_cgr_meter = tp_cgr_teile[0] | plus: 0 | divided_by: 100
+    assign tp_cgr_menge = tp_cgr_teile[1] | plus: 0
+    assign tp_cgr_rest = zeile.quantity | modulo: tp_cgr_menge
+    if tp_cgr_rest != 0
+      echo zeile.product.title | append: ' gibt es nur als ganze Rolle (' | append: tp_cgr_meter | append: ' m) – bitte entfernen und über die Produktseite neu in den Warenkorb legen'
+    endif
+  endif
+-%}
