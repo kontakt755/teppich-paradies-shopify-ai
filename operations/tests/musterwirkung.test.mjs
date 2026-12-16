@@ -340,3 +340,11 @@ test('unvollständiger bezahlter Folgeauftrag ist kein Nichtkauf und lässt den 
     assert.deepEqual([offen.basis, offen.anteil], [1, 0]);
   }
 });
+
+test('Beleg mit geschätztem Versand wird in der Musterwirkung als Schätzung gezählt', () => {
+  const m = bestellung(1, '2026-09-01', true), k = bestellung(2, '2026-09-02');
+  const wert = { rohertrag: 7, guete: 'belegt', gebuehrGuete: 'belegt', kostenGeschaetzt: true };
+  const wirtschaft = { kosten: () => 1, kaeufe: new Map([[k.id, wert]]) };
+  const [f] = analyse([m, k], { wirtschaft }).kohorten[0].fenster;
+  assert.deepEqual([f.rohertrag, f.geschaetzt], [7, 1]);
+});

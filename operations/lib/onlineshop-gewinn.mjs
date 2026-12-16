@@ -100,7 +100,7 @@ function glsAusTarif(t, { laenge, kg, breite = 20, hoehe = 20 }) {
  */
 export function kostenAusBeleg(eintrag, tarife = {}) {
   if (!eintrag || !Array.isArray(eintrag.kosten) || !['R', 'AB', 'A'].includes(eintrag.klasse)) return null;
-  if (eintrag.kosten.some(k => k.art === 'ware' && k.klasse === 'U')) return null;
+  if (!eintrag.kosten.some(k => k?.art === 'ware') || eintrag.kosten.some(k => !k || (k.art === 'ware' && k.klasse === 'U'))) return null;
   const teile = { ware: 0, kettel: 0, zuschlag: 0, versand: 0 };
   const ungenau = new Set();
   for (const k of eintrag.kosten) {
@@ -118,6 +118,7 @@ export function kostenAusBeleg(eintrag, tarife = {}) {
   const fl = x => x.toLocaleString('de-DE', { maximumFractionDigits: 2 });
   return {
     ware: r2(teile.ware), kettel: r2(teile.kettel), zuschlag: r2(teile.zuschlag), weg: r2(teile.versand), verschnitt,
+    kostenGeschaetzt: ungenau.size > 0,
     guete: BELEGT.has(eintrag.klasse) ? 'belegt' : 'geschaetzt',
     hinweise: [
       ...(eintrag.klasse === 'A' ? ['Einkauf aus einem Beleg abgeleitet.'] : []),
@@ -249,6 +250,7 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
   const rohertrag = r2(e.netto - kosten.ware - kosten.kettel - kosten.zuschlag - kosten.weg - gebuehrBetrag);
   return {
     ...zeile, ware: kosten.ware, verschnitt: kosten.verschnitt ?? 0, kettel: kosten.kettel, zuschlag: kosten.zuschlag, weg: kosten.weg,
+    kostenGeschaetzt: guete !== 'belegt' || Boolean(ausBeleg?.kostenGeschaetzt),
     gebuehr: gebuehrBetrag, gebuehrGuete, rohertrag, quote: e.netto > 0 ? rohertrag / e.netto : null,
   };
 }

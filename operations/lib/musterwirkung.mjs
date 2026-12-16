@@ -202,7 +202,7 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30,
       if (!Number.isFinite(wert?.rohertrag)) f.ertragOffen++;
       else {
         f.ertragCent += Math.round(wert.rohertrag * 100);
-        if (wert.guete !== 'belegt' || wert.gebuehrGuete !== 'belegt') f.geschaetzt++;
+        if (wert.kostenGeschaetzt || wert.guete !== 'belegt' || wert.gebuehrGuete !== 'belegt') f.geschaetzt++;
       }
     }
     if (folge) {
