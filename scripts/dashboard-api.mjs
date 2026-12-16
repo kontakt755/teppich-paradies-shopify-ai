@@ -113,7 +113,7 @@ import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstell
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
-import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
 import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
@@ -3230,7 +3230,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const domain = domainVon(b.von);
         // Aeltere ABs (vor dem 04.12.2026 uebernommen) tragen keinen Termin: aus dem gespeicherten Auszug nachlesen, nur im Speicher.
         const liefertermin = b.art === 'ab' && !b.liefertermin ? lieferterminAusText(b.auszug, b.datum) : null;
-        return { ...b, ...(liefertermin ? { liefertermin } : {}), domain, lieferant: lieferantZurDomain(domain, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
+        return { ...b, ...(liefertermin ? { liefertermin } : {}), domain, lieferant: lieferantZumBeleg({ ...b, domain }, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
       });
       const belege = ordneAlleZu(mitLieferant, kandidaten, { absender: ablage.absender })
         .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
@@ -3420,7 +3420,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           gueltigeOrderIds: new Set(zeilen.map(z => z.orderId)),
           gueltigeLieferanten: new Set([...Object.keys(k.stammdaten.lieferanten || {}), ...[...jeAuftrag.values()].flat()]),
           lieferantenJeAuftrag: jeAuftrag,
-          absenderLieferant: b => lieferantZurDomain(b.domain, { stammdaten: k.stammdaten, absender }),
+          absenderLieferant: b => lieferantZumBeleg(b, { stammdaten: k.stammdaten, absender }),
         };
       }
       try {
@@ -5944,7 +5944,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         try {
           const ablage = leseBelege(lieferbelegePfad(dir));
           belegAbsender = ablage.absender || {};
-          const belege = Object.values(ablage.belege).map(b => ({ ...b, lieferant: lieferantZurDomain(b.domain || domainVon(b.von), { stammdaten, absender: ablage.absender }) }));
+          const belege = Object.values(ablage.belege).map(b => ({ ...b, lieferant: lieferantZumBeleg(b, { stammdaten, absender: ablage.absender }) }));
           ware.stand = ablage.laeufe.filter(l => l.vollstaendig).at(-1)?.am || null;
           const o = { jetzt, nameVon: id => stammdatenFuer(stammdaten, id).name };
           // Angekommenes (Lieferscheine) vor Vermutetem (Rechnungen).
