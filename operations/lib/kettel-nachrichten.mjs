@@ -62,11 +62,12 @@ const zahlCm = n => String(Math.round(Number(n) * 10) / 10).replace('.', ',');
  * Kettelmass - so kann er vor Ort Bescheid geben, wenn etwas nicht passt. Deutsch und Tuerkisch, kurz.
  * zuschnitt wie kettelZuschnitt/volleBreiteZuschnitt (kettelpuffer.mjs); ohne lesbares Mass nur der Name.
  */
-export function abholerStueck({ name = null, zuschnitt = null, etikett = null } = {}) {
+export function abholerStueck({ name = null, zuschnitt = null, etikett = null, sammel = false } = {}) {
   // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026): so findet er das Stueck beim Lieferanten.
   const kopf = [etikett, name || 'Teppich/halı'].filter(Boolean).join(' ');
   const z = zuschnitt && !zuschnitt.fehler ? zuschnitt : null;
   if (!z) return kopf;
+  if (sammel) return `${kopf} – Kettelmaß/son ölçü ${z.fertig} (ein Stück für alle/hepsi tek parça)`;
   const rolle = z.volleBreite ? `${zahlCm(z.rolleCm)} × ${zahlCm(z.laengeCm)} cm` : z.zuschnitt;
   return `${kopf} – Rolle/rulo ${rolle} · Kettelmaß/son ölçü ${z.fertig}`;
 }
@@ -140,7 +141,7 @@ function kettlerZeilen(positionen, lieferant) {
     const rand = einfassung(p.ausfuehrung);
     return [
       `${positionen.length > 1 ? `${i + 1}) ` : ''}${kopf}`,
-      z ? `Fertigmaß ${z.fertig}${z.form ? `, ${z.form}` : ''} – geliefert: ${z.zuschnitt}` : 'Fertigmaß: bitte bei uns nachfragen',
+      z ? `Fertigmaß ${z.fertig}${z.form ? `, ${z.form}` : ''} – geliefert: ${p.sammel ? 'mit den anderen Teppichen dieser Kommission in einem Stück' : z.zuschnitt}` : 'Fertigmaß: bitte bei uns nachfragen',
       // Inhaber 09.12.2026: gerollt wird immer auf die kurze Seite (kuerzere Rolle, leichter zu tragen und zu verladen).
       `Zuschneiden und ketteln${rand && rand.toLowerCase() !== 'gekettelt' ? ` (${rand})` : ''}, ${KURZE_SEITE_KETTLER}`,
     ];

@@ -3856,7 +3856,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const zuschnitt=eintragP?.status&&bm?zuschnittAusGruppenmass(z0,bm,id=>pos.some(x=>String(x.lineItemId)===String(id))&&Boolean(k.statusAlle[positionKey(auftrag.id,id)]?.status)):z0;
           // Etikett-Nummer wie in der Bestellmail ("#1292-1", Benutzer 09.12.2026); ohne Positionsnummer keine.
           const etikett=Number.isInteger(p.positionNr)&&p.positionNr>0?`${kommission}-${p.positionNr}`:null;
-          return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett};
+          // Ein Rollenstueck fuer mehrere Teppiche (AB ohne Einzelmengen): ein gerechnetes Liefermass je Teppich waere falsch.
+          const sammel=eintragP?.belegvermerke?.ab?.sammel===true&&!bm;
+          return {titel:p.titel,farbe:p.farbe,grosshandelsname:bp.grosshandelsname,ausfuehrung:bp.ausfuehrung,zuschnitt,etikett,sammel};
         });
       const ke=kettlerNachricht({kommission,lieferant,abholTag,kettlerName,abholerName:abholort?abholerName:null,positionen:liste});
       // Fuer den Abholer der Name, der auf der Ware steht, dazu Rollenmass und Kettelmass (Benutzer 09.12.2026: so kann er
@@ -3864,7 +3866,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Gemeinsames Stueck: nur EIN Abholstueck, Etiketten aller Teile zusammen.
       const abholListe=liste.filter((x,i)=>!x.zuschnitt?.gruppe||liste.findIndex(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe)===i)
         .map(x=>x.zuschnitt?.gruppe?{...x,etikett:liste.filter(y=>y.zuschnitt?.gruppe===x.zuschnitt.gruppe).map(y=>y.etikett).filter(Boolean).join(', ')}:x);
-      const artikel=abholListe.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett}));
+      const artikel=abholListe.map(x=>abholerStueck({name:x.grosshandelsname,zuschnitt:x.zuschnitt,etikett:x.etikett,sammel:x.sammel}));
       const ab=abholort?abholerNachricht({kommission,artikel,anzahl:abholListe.length,abholTag,lieferant,abholort,kettlerName,abholerName}):null;
       if(mitVorlagen) return {abholTag,
         // Automatischer Versand (operations/scripts/kettel-whatsapp.mjs) nur, wenn der Abholer die Ware holt: sonst kennt niemand den Tag.

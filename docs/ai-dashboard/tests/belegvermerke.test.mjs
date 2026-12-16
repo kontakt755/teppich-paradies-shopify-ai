@@ -636,3 +636,14 @@ test('kandidatenAus: Sollmenge in m2 und lfm statt Shopify-Stueckzahl', async ()
   ] } }]);
   assert.deepEqual(k.positionen.map(p => p.soll), [{ m2: 20, lfm: 5 }, { m2: 6, lfm: null }, { m2: null, lfm: null }]);
 });
+
+test('AB ueber ein Rollenstueck fuer mehrere Teppiche: Termin fuer alle nur, wenn jede Etikettnummer in der AB steht', () => {
+  const k = [auftrag('1001', [pos('l1', { positionNr: 1 }), pos('l2', { positionNr: 3 })], { orderName: '#1001' })];
+  const masse = refs => ({ liefertermin: '2026-12-16', pdf: { masse: refs.map(ref => ({ ref, b: 67, l: 310 })) } });
+  const r = plane([beleg('m1', 'ab', ['1001'], masse(['#1001-1', '#1001-3']))], k);
+  assert.deepEqual(r.setzen.map(v => [v.lineItemId, v.liefertermin, v.sammel]), [['l1', '2026-12-16', true], ['l2', '2026-12-16', true]]);
+  const teil = plane([beleg('m1', 'ab', ['1001'], masse(['#1001-1']))], k);
+  assert.deepEqual(teil.setzen, []);
+  const rechnung = plane([beleg('m1', 'rechnung', ['1001'], masse(['#1001-1', '#1001-3']))], k);
+  assert.deepEqual(rechnung.setzen, []);
+});
