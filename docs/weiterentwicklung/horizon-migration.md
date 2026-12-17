@@ -280,11 +280,12 @@ einem Probelauf; nach K1 ist sie belastbar.
 
 ## Nachtrag 17.12.2026: Kern-Dateien seit dem Plan weiter verändert
 
-Stand `origin/main` gegen `63ff8fd3` (Basis des Plans): **      71 Dateien** in `assets blocks sections snippets layout config`
+Stand `origin/main` gegen `63ff8fd3` (Basis des Plans): **71 Dateien** in `assets blocks sections snippets layout config`
 ohne `tp-` im Namen sind seither geändert worden (Befehl: `git diff --name-only 63ff8fd3 origin/main -- assets blocks sections snippets layout config | grep -v tp-`).
 Das ist eine Obergrenze für neue Doppeländerungen: Eigene Dateien ohne `tp-`-Präfix (z. B. `b2b-struktur`, `hero_split`,
 `teppichboden-verlegen`, `live-chat-widget`, `final-cta`, `paket-auswahl`) sind darin mitgezählt, ob eine Datei im Hersteller-Kern liegt, ist **nicht geprüft**.
 Folge für Schritt V1 (Vergleichswerkzeug): vor dem Start neu rechnen; die Zahl „128 echte Doppeländerungen“ ist veraltet.
+Abweichungen nach Größe und Risiko je Punkt: `docs/weiterentwicklung/horizon-migration-vorbereitung.md` (zählt seit dem älteren Basis-Commit `eb5a5dc8`).
 
 - `assets/base.css`
 - `assets/cart-drawer.js`
