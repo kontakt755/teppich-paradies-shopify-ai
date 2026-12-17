@@ -426,36 +426,11 @@
               else
                 assign media_sizes = sizes
               endif
-              # TP (#662): Die Galerie zeigt jedes Bild mit object-fit: contain in
-              # einer quadratischen Box. Ein Hochformat (Piumera 2:3) ist am Handy
-              # also nur Seitenverhaeltnis x 100vw breit - sizes behauptete 100vw,
-              # geladen wurden 832 statt ~500 px (262 KB, LCP 7,1 s).
-              assign tp_ratio = block_settings.aspect_ratio | append: ''
-              # Perf 2026-12-17: Am Handy bestimmt "aspect_ratio_mobile" (z. B. 5 / 4)
-              # die Box, nicht das Quadrat. Angezeigte Breite bei contain =
-              # 100vw x min(1, Bildverhaeltnis x Box-Hoehe / Box-Breite); bei cover
-              # fuellt das Bild die Box, sizes bleibt 100vw (nie verkleinern).
-              assign tp_m = block_settings.aspect_ratio_mobile | append: ''
-              assign tp_m_teile = tp_m | split: '/'
-              if tp_m_teile.size == 2 and tp_m != 'gleich'
-                assign tp_m_w = tp_m_teile[0] | strip | times: 1.0
-                assign tp_m_h = tp_m_teile[1] | strip | times: 1.0
-                if block_settings.media_fit != 'cover' and tp_m_w > 0
-                  assign tp_m_f = media.preview_image.aspect_ratio | times: tp_m_h | divided_by: tp_m_w
-                  if tp_m_f < 1
-                    assign tp_mobil_vw = tp_m_f | times: 100 | ceil | append: 'vw'
-                    assign media_sizes = media_sizes | replace_last: '100vw', tp_mobil_vw
-                  endif
-                endif
-              elsif tp_ratio == '1' and media.preview_image.aspect_ratio < 1
-                # Perf 2026-10-05: Die Box ist nicht 100vw breit, sondern um den
-                # Seitenrand schmaler (gemessen 354 von 412 px). Mit "67vw" lag
-                # der Bedarf bei 483 px knapp ueber dem 480er-Kandidaten, geladen
-                # wurden 600 px (174 statt 121 KB) - das LCP-Bild der Produktseite.
-                assign tp_mobil_faktor = media.preview_image.aspect_ratio | round: 2
-                assign tp_mobil_vw = 'calc((100vw - 32px) * ' | append: tp_mobil_faktor | append: ')'
-                assign media_sizes = media_sizes | replace_last: '100vw', tp_mobil_vw
-              endif
+              # TP: am Handy ist das Bild oft schmaler als 100vw (snippets/tp-galerie-sizes)
+              capture media_sizes
+                render 'tp-galerie-sizes', sizes: media_sizes, bild_verhaeltnis: media.preview_image.aspect_ratio, einstellungen: block_settings
+              endcapture
+              assign media_sizes = media_sizes | strip
               assign media_loading = 'lazy'
               # Folgebilder mit niedriger Prioritaet: das zweite Bild liegt im
               # Slider direkt neben dem ersten, wurde deshalb sofort und mit
