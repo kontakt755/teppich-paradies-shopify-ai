@@ -28,3 +28,29 @@ Ergebnis: **Am Theme ist bei 390 px kein belegbarer Fehler zu finden, deshalb ke
 3. Kompaktansicht auf weitere Kategorien erst nach sauberer Messung ausweiten (steht schon im Snippet-Kommentar).
 
 Nichts an Preisen, SKUs, Checkout oder Theme geändert.
+
+## Nachtrag: bereinigte Zahlen (ShopifyQL, nur `human_or_bot_session = 'human'`, Sitzungen)
+
+Korrektur zum Befund oben: Mit Menschen-Filter und Sitzungen statt Ereignissen bleibt die Warenkorb→Kasse-Lücke am Handy **bestehen**, die Kategorie-Verschlechterung **verschwindet**.
+
+| 17.11.–16.12. | Sitzungen | mit Warenkorb | Kasse erreicht | Kauf | Warenkorb→Kasse | Kasse→Kauf |
+|---|---:|---:|---:|---:|---:|---:|
+| Handy | 4.275 | 156 (3,6 %) | 69 | 47 | 44 % | 68 % |
+| Desktop | 744 | 55 (7,4 %) | 42 | 29 | 76 % | 69 % |
+
+Kategorie-Einstieg, Sitzungen mit Warenkorb:
+
+| | vor (25.11.–05.12.) | nach Kompaktansicht (06.–16.12.) |
+|---|---|---|
+| Handy | 9 von 590 (1,5 %) | 9 von 492 (1,8 %) |
+| Desktop | 5 von 98 (5,1 %) | 3 von 71 (4,2 %) |
+
+- Die „4,4 % auf 1,4 %“ aus dem Kategorie-Bericht stammen aus GA4-Ereignissen (Mehrfach-`add_to_cart`) und sind widerlegt: je Sitzung gleich (1,5 gegen 1,8 %, 9 gegen 9 Warenkörbe). Die Kompaktansicht ist nicht schlechter; die Handy-Kategorie ist aber weiter schwach gegen Desktop (kleine Zahlen, Saison offen).
+- Warenkorb→Kasse 44 % gegen 76 % ist **echt** (Menschen, Sitzungen). Der Desktop-Wert ist durch Eigensitzungen nach oben verzerrt (Kennzeichnung `?tp_intern=1` gibt es erst seit #3226, Altdaten nicht nachträglich markierbar). Kasse→Kauf ist am Handy gleich gut (68 gegen 69 %): der Verlust liegt zwischen Warenkorb und Kasse, nicht im Checkout.
+- Offene Ursache (Vermutungen, nicht belegt): Handy legt häufig Muster/Kettelteppich ein und geht nicht direkt zur Kasse; Rechenweg Maßteppich; Cookie-Banner. Nächster Messschritt: `tp_warenkorb_ansicht`/`tp_kasse_klick` (seit 13.12.) je Warenkorbtyp auswerten.
+
+## Was geändert wurde (Messung)
+
+1. `domains/marketing/tp-funnel-pixel.js`: neues Ereignis `tp_haupt_in_warenkorb` (nur Hauptposition, ohne Kettelservice/Formzuschlag/Muster, ohne cm-Menge, mit `intern`). Der Pixel liegt im Shopify-Admin (Kundenereignisse „TP Funnel und Musterbestellung“) und muss nach dem Merge **1:1 neu eingefügt** werden; bis dahin ändert sich nichts.
+2. Eigene Test-Sitzungen kennzeichnen: war mit #3226 schon fertig (`?tp_intern=1` einmal je Gerät aufrufen). Nicht mehr nötig: nur nutzen.
+3. Das `add_to_cart` der Google-&-YouTube-App lässt sich nicht ändern; für Quoten künftig `tp_haupt_in_warenkorb` bzw. ShopifyQL-Sitzungen nutzen.
