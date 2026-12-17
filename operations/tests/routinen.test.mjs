@@ -270,7 +270,9 @@ test('Sperre verfaellt nach Zeitlimit plus Puffer - auch bei fremder PID (EPERM)
   const jetzt = new Date('2026-10-26T10:00:00Z');
   const max = sperrAlterMs('fehlermeldungen');
   assert.equal(max, 25 * 60_000, '15 Min. Zeitlimit + 10 Min. Puffer');
-  assert.equal(sperrAlterMs('postfach'), 50 * 60_000, 'zwei Teile je 20 Min. + 10 Min.');
+  // Holen ohne KI (2 x 15 Min.), Werkzeugprobe und IMAP laufen unter derselben Sperre: frueher 50 Min., zu knapp.
+  assert.equal(sperrAlterMs('postfach'), 90 * 60_000, 'zwei Teile je 20 Min. + 40 Min. Vorlauf + 10 Min.');
+  assert.equal(sperrAlterMs('postfach-entwuerfe'), 45 * 60_000, '20 Min. + 15 Min. Vorlauf + 10 Min.');
   // PID 1 (launchd) gehoert root: process.kill(1, 0) meldet EPERM - "lebt", aber nur bis zur Altersgrenze.
   fs.mkdirSync(path.dirname(datei), { recursive: true });
   fs.writeFileSync(datei, JSON.stringify({ pid: 1, seit: new Date(jetzt.getTime() - 10 * 60_000).toISOString() }));
@@ -293,7 +295,9 @@ test('routineLaeuft: fuer das Nachziehen (#1715) zaehlt jede frische Routine-Spe
   assert.equal(routineLaeuft(privat, { jetzt }), null);
   const s = nimmSperre(sperrPfad(privat, 'postfach'), { jetzt });
   assert.equal(routineLaeuft(privat, { jetzt }), 'postfach');
-  assert.equal(routineLaeuft(privat, { jetzt: new Date(jetzt.getTime() + 51 * 60_000) }), null, 'nach Zeitlimit plus Puffer nicht mehr');
+  // Holen haengt 2 x 15 Min., dann Claude: nach 60 Min. laeuft der Lauf noch, das Nachziehen darf nicht neu starten.
+  assert.equal(routineLaeuft(privat, { jetzt: new Date(jetzt.getTime() + 60 * 60_000) }), 'postfach', 'mit Vorlauf ohne KI noch belegt');
+  assert.equal(routineLaeuft(privat, { jetzt: new Date(jetzt.getTime() + 91 * 60_000) }), null, 'nach Zeitlimit, Vorlauf und Puffer nicht mehr');
   s.freigeben();
   assert.equal(routineLaeuft(privat, { jetzt }), null);
   fs.writeFileSync(sperrPfad(privat, 'postfach'), JSON.stringify({ pid: 999_999_99, seit: jetzt.toISOString() }));

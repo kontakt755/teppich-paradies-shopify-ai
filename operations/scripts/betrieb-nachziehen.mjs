@@ -22,7 +22,8 @@
  *     Dashboard. Nach zehn Minuten ohne Ruhe versucht es der naechste Lauf.
  *  6. Bei neuen Bibliotheken node_modules gegen die getesteten aus der Probe tauschen (nie
  *     npm ci im laufenden Betrieb), den getesteten Commit vorspulen (merge --ff-only),
- *     betroffene Dienste neu starten; das Dashboard muss danach antworten.
+ *     betroffene Dienste neu starten; das Dashboard muss danach antworten. Nur ab hier (bis
+ *     zum Ende samt Rueckweg) setzen Claude-Routinen aus (tauschMarke), nicht schon bei 1.-5.
  *  7. Antwortet es nicht: zurueck auf den Stand von vorher (reset --keep auf den Commit, der
  *     Sekunden zuvor HEAD war; der Zweig traegt keine eigenen Inhalte), alte Bibliotheken
  *     zurueck (ohne Netz), neu starten, haengt.
@@ -161,6 +162,16 @@ export function sperreVerwaist(datei, { jetzt = Date.now() } = {}) {
   try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; }
 }
 
+/**
+ * Marke der kurzen kritischen Phase (Bibliotheken tauschen, vorspulen, neu starten, Rueckweg):
+ * nur solange sie steht, setzen Claude-Routinen aus (claude-lauf.mjs, nachziehenAktiv). Fetch,
+ * Probe und Warten auf Ruhe halten nur die Laufsperre - sonst fielen Routinen bis zu 2 Std. aus.
+ * Inhalt wie die Laufsperre (PID), also gleiche Regel fuer verwaist (sperreVerwaist).
+ */
+export function tauschMarke(privatDir) {
+  return path.join(privatDir, 'routinen', 'betrieb-nachziehen.tausch');
+}
+
 export function sperreNehmen(datei, { versuche = 2 } = {}) {
   try {
     fs.writeFileSync(datei, String(process.pid), { flag: 'wx' });
@@ -208,14 +219,31 @@ export async function nachziehen({
     const eingabe = privatRuhe(privatDir, { jetzt: jetzt() });
     return eingabe.ruhig ? { ruhig: true } : { ruhig: false, grund: `Eingabe im Dashboard vor ${eingabe.alterSekunden} s (${eingabe.datei})` };
   };
+  const marke = tauschMarke(privatDir);
+  let markeSteht = false;
+  const tauschFrei = () => { if (markeSteht) fs.rmSync(marke, { force: true }); markeSteht = false; };
+  // Erst die Marke, dann noch einmal nach Routinen sehen (Gegenstueck in claude-lauf.mjs: erst die
+  // eigene Sperre, dann nach der Marke sehen) - so sieht immer einer den anderen. null = Marke steht.
+  const tauschBeginnen = () => {
+    fs.mkdirSync(path.dirname(marke), { recursive: true, mode: 0o700 });
+    if (!sperreNehmen(marke)) return 'ein anderer Lauf tauscht gerade';
+    markeSteht = true;
+    const routine = routineLaeuft(privatDir);
+    if (!routine) return null;
+    tauschFrei();
+    return `Claude-Routine ${routine} läuft`;
+  };
   try {
     const aktuellerZweig = git(repo, ['symbolic-ref', '--quiet', '--short', 'HEAD'], { erlaubt: [0, 1] }).out;
     if (aktuellerZweig !== zweig) return ende({ stand: 'haengt', art: 'zweig', grund: `Arbeitskopie steht auf „${aktuellerZweig || 'losgelöst'}“ statt „${zweig}“` });
     const head = git(repo, ['rev-parse', 'HEAD']).out;
     // Zuruecktauschen nach einem Abbruch trifft laufende Dienste wie ein Tausch: nur in Ruhe,
     // und nie aus einer Probe von Hand.
-    if (!probe && moduleReste(repo, { head, darfTauschen: () => ruhe().ruhig }) === 'wartet') {
-      return ende({ stand: 'wartet', grund: 'Bibliotheken eines abgebrochenen Laufs warten auf eine ruhige Minute' });
+    if (!probe) {
+      const reste = moduleReste(repo, { head, darfTauschen: () => ruhe().ruhig && !tauschBeginnen() });
+      // Fetch und Probe blockieren keine Routine: die Marke gilt nur fuer den Zuruecktausch selbst.
+      tauschFrei();
+      if (reste === 'wartet') return ende({ stand: 'wartet', grund: 'Bibliotheken eines abgebrochenen Laufs warten auf eine ruhige Minute' });
     }
     try { git(repo, ['fetch', '--quiet', 'origin']); }
     catch (e) { return ende({ stand: 'wartet', grund: `main nicht erreichbar (${e.message.slice(0, 120)})` }); }
@@ -273,6 +301,9 @@ export async function nachziehen({
     while (!r.ruhig && Date.now() < bis) { await warte(pollMs); r = ruhe(); }
     if (!r.ruhig) return ende({ stand: 'wartet', grund: `wartet auf eine ruhige Minute: ${r.grund}`, ...basis, getestet });
     if (git(repo, ['rev-parse', 'HEAD']).out !== head) return ende({ stand: 'wartet', grund: 'Arbeitskopie hat sich während des Wartens geändert', ...basis, getestet: null });
+    // Ab hier kritisch: die Marke bleibt bis zum finally stehen, auch ueber Neustart und Rueckweg.
+    const belegt = tauschBeginnen();
+    if (belegt) return ende({ stand: 'wartet', grund: `wartet auf eine ruhige Minute: ${belegt}`, ...basis, getestet });
 
     const neuStarten = neustartNoetig(geaendert).filter(n => dienste[n] && steuerung.geladen(dienste[n].label));
     const starte = async () => {
@@ -317,6 +348,7 @@ export async function nachziehen({
   } finally {
     // Aufgehobene Bibliotheken, die nicht getauscht wurden (wartet, Fehler): weg damit.
     if (aufgehoben) fs.rmSync(path.join(repo, MODULE_NEU), { recursive: true, force: true });
+    tauschFrei();
     fs.rmSync(sperre, { force: true });
   }
 }
