@@ -28,6 +28,13 @@
   // Alle Muster im Warenkorb (fuer den Warenkorb-Link).
   var cartTotalCount = 0;
   var submitting = false;
+  // Messung des Musterwegs (snippets/tp-funnel-events.liquid): nur beobachten, nie stoeren.
+  // Ein Fehler beim Melden darf das Absenden nie aendern. Die Vorauswahl aus ?farbe= zaehlt nicht als Wahl.
+  var automatisch = false;
+  var grenzeKarteGemeldet = false;
+  function melde(typ, detail) {
+    try { document.dispatchEvent(new CustomEvent(typ, { detail: detail })); } catch (e) { /* ohne Messung */ }
+  }
 
   function showError(message) {
     errorEl.textContent = message;
@@ -191,6 +198,9 @@
     card.setAttribute('data-selected', 'true');
     checkbox.checked = true;
     updateCount();
+    if (!automatisch) {
+      melde('tp:muster-farbkarte', { product_handle: product.handle, position: colors.indexOf(color) + 1, anzahl_ausgewaehlt: selected.size });
+    }
   }
 
   // SKUs der Muster im Musterlager (snippets/tp-muster-sofort); fehlt oder kaputt: kein Hinweis.
@@ -223,6 +233,14 @@
       checkbox.disabled = disabled;
       checkbox.addEventListener('change', function () {
         toggleCard(card, color);
+      });
+      // Tipp auf eine Karte, die wegen der Grenze gesperrt ist (einmal je Seitenaufruf gemeldet).
+      card.addEventListener('click', function () {
+        try {
+          if (grenzeKarteGemeldet || !checkbox.disabled || selected.has(color.value) || existingKeys.has(key) || !core.isSelectable(color) || passt(color)) return;
+          grenzeKarteGemeldet = true;
+          melde('tp:muster-scheitert', { product_handle: product.handle, grund: 'grenze', stelle: 'karte', anzahl_muster: selected.size });
+        } catch (e) { /* ohne Messung */ }
       });
 
       var image = document.createElement('img');
@@ -299,6 +317,8 @@
 
   function submitSelection() {
     if (submitting || selected.size === 0 || !core.canSample(product)) return;
+    var anzahl = selected.size;
+    melde('tp:muster-absenden', { product_handle: product.handle, anzahl_muster: anzahl });
     submitting = true;
     submitEl.disabled = true;
     hideError();
@@ -317,6 +337,7 @@
         var limit = grenze();
         var ueber = selected.size > limit.remaining;
         if (doppelt || ueber) {
+          melde('tp:muster-scheitert', { product_handle: product.handle, grund: ueber ? 'grenze' : 'sonstiges', stelle: 'absenden', anzahl_muster: anzahl });
           selected.clear();
           submitting = false;
           renderColors();
@@ -363,6 +384,7 @@
     }).catch(function () {
       submitting = false;
       updateCount();
+      melde('tp:muster-scheitert', { product_handle: product.handle, grund: 'fehler', stelle: 'absenden', anzahl_muster: chosenColors.length });
       showError('Das Hinzufügen hat nicht funktioniert. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
       fokusRetten();
     });
@@ -521,7 +543,8 @@
         var plusEl = root.querySelector('[data-sample-lager-plus]');
         if (plusEl) plusEl.hidden = core.isVinyl(product) || !colors.some(function (c) { return c.sampleSofort; });
         renderColors();
-        vorauswahl(getParam('farbe'));
+        automatisch = true;
+        try { vorauswahl(getParam('farbe')); } finally { automatisch = false; }
       });
     }).catch(function () {
       loadingEl.hidden = true;
