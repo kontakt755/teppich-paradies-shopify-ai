@@ -256,7 +256,7 @@
         "t3": {
           "type": "aussage",
           "settings": {
-            "text": "Rollenware im Wunschmaß zugeschnitten"
+            "text": "Meterware im Wunschmaß zugeschnitten"
           }
         },
         "t4": {
@@ -283,8 +283,8 @@
         "service_link": "/pages/liefer-verlegeservice",
         "online_eyebrow": "Online-Shop · deutschlandweit",
         "online_titel": "Boden aussuchen, Maß eingeben, liefern lassen",
-        "online_text": "Rollenware im Wunschmaß zugeschnitten, Paketware nach Fläche berechnet. Versand in ganz Deutschland, Rollenware per Spedition frei Bordsteinkante. In Deutschland ab [versandfrei] € Bestellwert versandkostenfrei.",
-        "online_punkte": "Rollenware im Wunschmaß, Bis zu zwei Muster je Bestellung kostenlos, Versand deutschlandweit",
+        "online_text": "Meterware im Wunschmaß zugeschnitten, Paketware nach Fläche berechnet. Versand in ganz Deutschland, Meterware per Spedition frei Bordsteinkante. In Deutschland ab [versandfrei] € Bestellwert versandkostenfrei.",
+        "online_punkte": "Meterware im Wunschmaß, Bis zu zwei Muster je Bestellung kostenlos, Versand deutschlandweit",
         "online_cta": "Zum Sortiment",
         "service_eyebrow": "Verlegeservice · bis 50 km um Oranienburg",
         "service_titel": "Aufmaß, Lieferung, Untergrund, Verlegung, Leisten",
@@ -366,7 +366,7 @@
         "bild": "shopify://shop_images/PHOTO-2025-06-13-09-30-06.jpg",
         "eyebrow": "Warum Teppich Paradies",
         "heading": "Ein echtes Fachgeschäft – kein anonymer Online-Shop",
-        "text": "<p>Wir beraten in der Saarlandstraße in Oranienburg. Wer online bestellt, spricht mit denselben Menschen, die hier täglich Böden zuschneiden und verlegen. Im Laden stehen über 1.000 m² Sonderposten und Lagerware, sofort verfügbar – was gerade da ist, zeigen wir Ihnen vor Ort.</p>",
+        "text": "<p>Wir beraten in der Saarlandstraße in Oranienburg. Wer online bestellt, spricht mit denselben Menschen, die hier täglich Böden zuschneiden und verlegen. Im Laden stehen über 1.000 m² Lagerware, sofort verfügbar – was gerade da ist, zeigen wir Ihnen vor Ort.</p>",
         "cta1_label": "Beratung vereinbaren",
         "cta1_link": "#tp-kontakt",
         "cta2_label": "Fachgeschäft & Anfahrt",
@@ -481,7 +481,7 @@
           "type": "frage",
           "settings": {
             "frage": "Liefern Sie deutschlandweit?",
-            "antwort": "<p>Ja, wir liefern in ganz Deutschland. Rollenware kommt per Spedition frei Bordsteinkante, kleinere Artikel mit dem Paketdienst. Die Versandkosten sehen Sie vor dem Abschluss im Warenkorb. Lieferung mit Verlegung rund um Oranienburg: alle Konditionen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>.</p>"
+            "antwort": "<p>Ja, wir liefern in ganz Deutschland. Meterware kommt per Spedition frei Bordsteinkante, kleinere Artikel mit dem Paketdienst. Die Versandkosten sehen Sie vor dem Abschluss im Warenkorb. Lieferung mit Verlegung rund um Oranienburg: alle Konditionen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>.</p>"
           }
         },
         "q2": {
@@ -502,7 +502,7 @@
           "type": "frage",
           "settings": {
             "frage": "Wie viel Boden muss ich bestellen?",
-            "antwort": "<p>Bei Rollenware geben Sie Breite und Länge Ihres Raums ein, wir rechnen die Fläche und den Preis sofort aus. Bei Paketware zeigt der Rechner die benötigten Pakete inklusive Verschnitt.</p>"
+            "antwort": "<p>Bei Meterware geben Sie Breite und Länge Ihres Raums ein, wir rechnen die Fläche und den Preis sofort aus. Bei Paketware zeigt der Rechner die benötigten Pakete inklusive Verschnitt.</p>"
           }
         },
         "q5": {
@@ -1935,7 +1935,7 @@
             "bild_alt": "Maßband an der Kante eines Teppichs",
             "fokus": "object-position: 50% 50%",
             "titel": "Maß eingeben, wir schneiden zu",
-            "text": "<p>Rollenware schneiden wir auf Ihr Wunschmaß zu. Bei Paketware rechnet der Rechner die Pakete inklusive Verschnitt aus.</p>",
+            "text": "<p>Meterware schneiden wir auf Ihr Wunschmaß zu. Bei Paketware rechnet der Rechner die Pakete inklusive Verschnitt aus.</p>",
             "link_label": "",
             "link": ""
           }
