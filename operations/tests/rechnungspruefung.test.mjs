@@ -231,6 +231,45 @@ test('rechnungenPruefen: Warenrechnung aus dem Archiv, AB aus der Lieferbeleg-Ab
   assert.equal(danach.gemeldet, 0, 'nur einmal je Rechnung');
 });
 
+// U03#1: scheitert eine Mail mitten in der Schleife, bleiben die schon gesendeten vermerkt und gehen nicht noch einmal raus.
+test('rechnungenPruefen: SMTP-Fehler bei der zweiten Mail - erste bleibt vermerkt, Ergebnisse werden geschrieben', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-mailfehler-'));
+  const ordner = path.join(dir, 'belege-archiv', '2026', '11');
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(path.join(ordner, 'r1.pdf'), 'r1');
+  fs.writeFileSync(path.join(ordner, 'r2.pdf'), 'r2');
+  const beleg = (datei, sha, nr) => ({ datei, sha256: sha.repeat(64), rolle: 'rechnung', art: 'rechnung', format: 'pdf', anbieter: 'Lieferant X', anbieterSchluessel: 'lieferant-x.example', datum: '2026-11-19T08:00:00Z', rechnungsnummer: nr, brutto: null, mailId: 'm1' });
+  fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege: [beleg('r1.pdf', 'a', 'R-1'), beleg('r2.pdf', 'b', 'R-2')] }));
+  fs.mkdirSync(path.join(dir, 'lieferbelege'));
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: {
+    ab1: { id: 'ab1', art: 'ab', domain: 'lieferant-x.example', von: 'ab@lieferant-x.example', datum: '2026-11-01T08:00:00Z', refs: { belegnummer: '7700123' }, anhaenge: ['7700123.pdf'] },
+  }, absender: {}, geprueft: {}, laeufe: [] }));
+  fs.mkdirSync(path.dirname(einstellungenPfad(dir)), { recursive: true });
+  fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ mailAnVerkauf: true, verkaufAn: 'verkauf@example.test' }));
+  fs.mkdirSync(path.join(dir, 'nachfassen'));
+  fs.writeFileSync(path.join(dir, 'nachfassen', 'postfach.json'), JSON.stringify({ host: 'smtp.example.test', port: 465, benutzer: 'x', passwort: 'test', absender: 'laden@example.test' }), { mode: 0o600 });
+  const texte = async offen => Object.fromEntries(offen.map(o => [o.id, [AB]]));
+  const analyse = () => ({ text: rechnung({ preis1: '11,00', betrag1: '220,00', summe: '263,90' }) });
+  const gesendet = [];
+  let versuche = 0;
+  const wackelig = async (zugang, mail) => { versuche += 1; if (versuche > 1) throw new Error('Zeitueberschreitung (Test)'); gesendet.push(mail); };
+
+  const lauf = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden: wackelig });
+  assert.deepEqual([lauf.geprueft, lauf.abweichung, lauf.gemeldet], [2, 2, 1]);
+  assert.match(lauf.mailFehler, /Zeitueberschreitung/);
+  assert.equal(versuche, 2, 'nach dem Fehler keine weiteren Versuche');
+  const ablage = leseErgebnisse(ergebnissePfad(dir));
+  assert.equal(Object.values(ablage.rechnungen).filter(x => x.gemeldetAm).length, 1, 'die gesendete Mail ist vermerkt');
+  assert.match(ablage.laeufe.at(-1).mailFehler, /Zeitueberschreitung/);
+
+  // Naechster Lauf mit funktionierendem Versand: nur die noch nicht gemeldete Abweichung geht raus.
+  const senden = async (zugang, mail) => gesendet.push(mail);
+  const danach = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden });
+  assert.deepEqual([danach.geprueft, danach.gemeldet, danach.mailFehler], [0, 1, undefined]);
+  assert.equal(gesendet.length, 2);
+  assert.ok(Object.values(leseErgebnisse(ergebnissePfad(dir)).rechnungen).every(x => x.gemeldetAm));
+});
+
 test('Zuschlag laut AB-Hinweis zaehlt nicht als Ueberberechnung: keine Summe, Entwurf ohne Gutschrift (Review Runde 4)', () => {
   const e = { nummer: 'R1', anbieter: 'Test', abweichungen: [{ position: 'Ware', art: 'zuschlag-hinweis', ab: 100, rechnung: 104, differenz: 8, menge: 2 }] };
   assert.ok(!/zu viel/.test(rechnungMail(e).text), rechnungMail(e).text);
@@ -303,6 +342,21 @@ test('vergleichen: eine billigere Gegenlesart deckt keinen Preisfehler zu (5 x 1
   // Trifft die Gegenlesart die AB ganz (Preis 10 UND Menge 12 von 12), ist der Betrag gleich: die Vertauschung ist der Beleg, passt.
   const abGleich = [{ menge: 12, preis: 10, betrag: 120, art: null, text: 'Ware', kennungen: kennung }];
   assert.equal(vergleichen(nurPreis, abGleich).ergebnis, 'passt');
+});
+
+test('vergleichen: Preis und Menge zugleich hoeher - Mehrmenge zum AB-Preis, nichts doppelt (U03#2)', () => {
+  // AB 10 m2 x 20,00 = 200,00; Rechnung 12 m2 x 25,00 = 300,00: zu viel sind 100,00, nicht 110,00.
+  const ab = [{ menge: 10, preis: 20, betrag: 200, art: null, text: 'Ware', kennungen: kennung }];
+  const re = [{ menge: 12, preis: 25, betrag: 300, art: null, text: 'Ware', kennungen: kennung }];
+  const e = vergleichen(re, ab);
+  assert.deepEqual(e.abweichungen.map(x => [x.art, x.differenz]), [['preis', 60], ['menge', 40]]);
+  assert.equal(e.abweichungen.reduce((s, x) => s + x.differenz, 0), 100);
+});
+
+test('vergleichen: mehr geliefert, aber billiger - Mehrmenge zum berechneten Preis', () => {
+  const ab = [{ menge: 10, preis: 20, betrag: 200, art: null, text: 'Ware', kennungen: kennung }];
+  const re = [{ menge: 12, preis: 15, betrag: 180, art: null, text: 'Ware', kennungen: kennung }];
+  assert.deepEqual(vergleichen(re, ab).abweichungen.map(x => [x.art, x.differenz]), [['menge', 30]]);
 });
 
 test('vergleichen: Preis je Stueck in der AB - die vertauschte Lesart darf die Stueckzahl treffen', () => {

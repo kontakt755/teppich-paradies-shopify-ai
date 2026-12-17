@@ -686,27 +686,36 @@ async function handleLogin(req, res) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   // Begrenzung je Benutzer UND je IP: ein Sperrschluessel aus beidem, damit weder ein
   // einzelner Name noch eine einzelne IP-Adresse andere Konten mitsperrt.
-  const rateKey = `${ip}::${name.toLowerCase() || 'unbekannt'}`;
+  // Name fuer den Schluessel gekuerzt: sonst legte jeder bis zu 64 KB lange Name einen
+  // eigenen, ebenso grossen Eintrag im Speicher an.
+  const rateKey = `${ip}::${name.slice(0, 64).toLowerCase() || 'unbekannt'}`;
   if (auth.isLocked(rateKey) || auth.isLocked(ip)) {
     // Name und Passwort nie ins Protokoll - nur, dass und von wo.
     logFehler('anmeldung', `429 gesperrt nach Fehlversuchen (${geraet.anzeige})`);
     send(res, 429, { error: 'Zu viele Fehlversuche. Kurz warten und erneut versuchen.' });
     return;
   }
+  // Zwischen isLocked() und registerFailure() darf kein await liegen: sonst sahen tausende
+  // gleichzeitige Anfragen alle noch keinen Fehlversuch und wurden saemtlich geprueft.
   let benutzer;
   try {
     benutzer = auth.required ? auth.verifyLogin({ name, passwort: body?.passwort }) : null;
   } catch (e) {
-    // benutzer.json unlesbar: kein "Passwort falsch", sondern was los ist.
+    // benutzer.json unlesbar: kein "Passwort falsch", sondern was los ist. Der Notzugang ist
+    // in verifyLogin schon durch - wer hier landet, hatte ein falsches Passwort und zaehlt.
+    auth.registerFailure(rateKey);
+    auth.registerFailure(ip);
     logFehler('anmeldung', `503 Zugangsliste nicht lesbar: ${String(e?.message || e).split('\n')[0]}`);
     await sleep(auth.failDelayMs);
     send(res, 503, { error: 'Anmeldung gerade nicht möglich: die Liste der Zugänge ist nicht lesbar. Bitte dem Inhaber Bescheid geben.' });
     return;
   }
-  await sleep(auth.failDelayMs);
   if (!benutzer) {
     auth.registerFailure(rateKey);
     auth.registerFailure(ip);
+  }
+  await sleep(auth.failDelayMs);
+  if (!benutzer) {
     logFehler('anmeldung', `401 Name oder Passwort falsch (${geraet.anzeige})`);
     send(res, 401, { error: 'Name oder Passwort falsch' });
     return;

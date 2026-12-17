@@ -81,6 +81,8 @@ function tpFingerabdruck(wert) {
 /**
  * Datum fuer Lexware: "2026-10-13T00:00:00.000+02:00" (Europe/Berlin).
  * Sommerzeit: letzter Sonntag im Maerz bis letzter Sonntag im Oktober.
+ * Massgeblich ist 00:00 Uhr: Die Umstellung erfolgt erst nachts, daher gilt am
+ * Umstellungstag im Maerz noch +01:00 und im Oktober noch +02:00.
  */
 function tpLexDatum(isoTag) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoTag));
@@ -91,8 +93,8 @@ function tpLexDatum(isoTag) {
     return d.getUTCDate() - d.getUTCDay();
   }
   var sommer = (mo > 3 && mo < 10) ||
-    (mo === 3 && t >= letzterSonntag(3)) ||
-    (mo === 10 && t < letzterSonntag(10));
+    (mo === 3 && t > letzterSonntag(3)) ||
+    (mo === 10 && t <= letzterSonntag(10));
   return m[1] + '-' + m[2] + '-' + m[3] + 'T00:00:00.000' + (sommer ? '+02:00' : '+01:00');
 }
 

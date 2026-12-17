@@ -186,6 +186,37 @@ test('Ablauf: KI gestoert -> nichts an Kadir, Hinweis an den Verkaeufer; Sprachn
   assert.equal(s.ok, true); assert.match(meta.gesendet.at(-1).text, /Sprachnachricht/);
 });
 
+test('Reaktion des Abholers: geht an den Verkaeufer des Bezugsauftrags, ohne Fenster nichts; entfernt, System, unsupported loesen nichts aus', async () => {
+  const jetzt = 1765180800000;
+  const zustand = leererZustand();
+  // Lena beauftragt um 10:00, Paul um 10:05; beide haben ein offenes Fenster.
+  zustand.auftraege.push({ abholer: KADIR, verkaeufer: 'Lena', verkaeuferNummer: LENA, gesendetId: 'wL', zeit: jetzt - 10 * 60e3 });
+  zustand.auftraege.push({ abholer: KADIR, verkaeufer: 'Paul', verkaeuferNummer: PAUL, gesendetId: 'wP', zeit: jetzt - 5 * 60e3 });
+  zustand.fenster[LENA] = jetzt - 10 * 60e3;
+  const meta = metaAttrappe();
+  const opt = { zugang, zustand, rollen, uebersetzen: async () => { throw new Error('keine KI fuer Reaktionen'); }, fetchFn: meta.fetchFn, jetzt };
+  const reaktion = (id, message_id, emoji) => nachrichtenAus(webhook(KADIR, id, { id, type: 'reaction', reaction: { message_id, emoji } }))[0];
+
+  const r = reaktion('r1', 'wL', '👍');
+  assert.deepEqual([r.typ, r.text, r.zitiert], ['reaction', '👍', 'wL']);
+  const e = await verarbeite(r, opt);
+  assert.equal(e.ok, true); assert.equal(e.an, 'Lena');
+  assert.deepEqual(meta.gesendet, [{ an: LENA, typ: 'text', text: 'Kadir hat mit 👍 reagiert.', vorlage: undefined, params: undefined }]);
+
+  // Pauls Fenster ist zu: keine Vorlage fuer einen Daumen, nur im Protokoll.
+  const p = await verarbeite(reaktion('r2', 'wP', '👍'), opt);
+  assert.equal(p.an, 'Paul'); assert.equal(p.weg, null); assert.equal(meta.gesendet.length, 1);
+
+  // Entfernte Reaktion, unbekannte Bezugsnachricht, System- und unsupported-Ereignisse: nichts.
+  assert.equal((await verarbeite(reaktion('r3', 'wL', ''), opt)).art, 'ignoriert');
+  assert.equal((await verarbeite(reaktion('r4', 'unbekannt', '👍'), opt)).art, 'ignoriert');
+  for (const typ of ['system', 'unsupported']) {
+    assert.equal((await verarbeite({ id: `s-${typ}`, von: KADIR, zeit: jetzt, typ, text: null, zitiert: null }, opt)).art, 'ignoriert');
+  }
+  assert.equal(meta.gesendet.length, 1);
+  assert.doesNotMatch(meta.gesendet.map(g => g.text).join(), /Sprachnachricht/);
+});
+
 test('Abruf: Signatur ungueltig wird verworfen, jede Nachricht nur einmal, quittiert bis zur hoechsten ID', async () => {
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'dolmetscher-'));
   fs.mkdirSync(path.join(privat, 'lieferanten'));

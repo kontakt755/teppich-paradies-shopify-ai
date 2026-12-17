@@ -179,6 +179,7 @@ export async function durchgang({ privat, zugang, fetchFn = fetch, ki, melde = n
     const senden = melde || telegramMelder(privat);
     chat.versuche += 1;
     z.heute += 1;
+    let url = null;
     try {
       let wissen = '';
       try { wissen = fs.readFileSync(path.join(privat, 'whatsapp', 'antworten-wissen.md'), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -189,7 +190,7 @@ export async function durchgang({ privat, zugang, fetchFn = fetch, ki, melde = n
         chat.wartet = { seit: chat.letzte, url: null };
       } else if (e.antwort) {
         const { pfad } = await eingang(zugang, '/link', { method: 'POST', body: JSON.stringify({ an: nummer, text: e.antwort }) }, fetchFn);
-        const url = `${zugang.eingang.url.replace(/\/$/, '')}${pfad}`;
+        url = `${zugang.eingang.url.replace(/\/$/, '')}${pfad}`;
         await senden({ text: 'Neue WhatsApp auf der 0176. Die Antwort ist vorbereitet.', url, leise: !tagsueber(jetzt) });
         chat.wartet = { seit: chat.letzte, url };
         hinweise += 1;
@@ -198,7 +199,8 @@ export async function durchgang({ privat, zugang, fetchFn = fetch, ki, melde = n
       log(`Kunde …${nummer.slice(-3)}: ${e.ok ? (e.antwort ? 'Vorschlag gemeldet' : 'keine Antwort nötig') : 'ohne Vorschlag gemeldet'}`);
     } catch (err) {
       log(`Kunde …${nummer.slice(-3)}: Versuch ${chat.versuche} gescheitert: ${String(err?.message || err).split(zugang.token || '\0').join('<token>').slice(0, 250)}`);
-      if (chat.versuche >= VERSUCHE) chat.offen = false;
+      // Nach dem letzten Versuch sichtbar halten (Erinnerung, Sekretaer-Bericht) - etwa wenn Telegram nicht ging.
+      if (chat.versuche >= VERSUCHE) { chat.offen = false; chat.wartet = { seit: chat.letzte, url }; }
     }
     schreibeZustand(file, z);
   }

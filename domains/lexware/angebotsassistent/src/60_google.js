@@ -89,8 +89,17 @@ function tpWerte(name) {
   return b && b.getLastRow() ? b.getDataRange().getValues() : [];
 }
 
+// Blatt "Räume" mit Zahlenformaten lesen: "8%" steht dort als 0.08 im Prozentformat
+// und wird fuer die Verschnitt-Spalten wieder zu 8 (siehe tpProzentZellenLesen).
+function tpRaeumeLesen() {
+  var b = SpreadsheetApp.getActive().getSheetByName(TP_BLATT.raeume);
+  if (!b || !b.getLastRow()) return [];
+  var bereich = b.getDataRange();
+  return tpProzentZellenLesen(bereich.getValues(), bereich.getNumberFormats());
+}
+
 function tpVorgangLesen() {
-  var v = tpVorgangAusTabellen(tpWerte(TP_BLATT.kopf), tpWerte(TP_BLATT.raeume), tpWerte(TP_BLATT.zusatz));
+  var v = tpVorgangAusTabellen(tpWerte(TP_BLATT.kopf), tpRaeumeLesen(), tpWerte(TP_BLATT.zusatz));
   if (!v.vorgangId) throw new Error('Vorgangs-ID fehlt (Blatt „Kopf“)');
   return v;
 }

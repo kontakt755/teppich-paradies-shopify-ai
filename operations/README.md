@@ -1681,9 +1681,14 @@ Lauf. Gemessen: ein Fehlermeldungs-Lauf ohne Arbeit braucht 3 Runden, 8 s, rund 
 Das Nachziehen von `~/tp-dashboard` auf main macht nicht dieser Dienst, sondern
 `net.teppich-paradies.nachziehen` (#1715, Abschnitt oben). Zusammenspiel: Das Nachziehen
 wartet, solange eine Routine-Sperre frisch ist (`routineLaeuft` aus `lib/routinen.mjs` in seiner
-Ruhe-Prüfung); eine Routine startet nicht, solange `betrieb-nachziehen.lock` frisch ist (bis zu
-4 Min. Warten, dann dieser Takt übersprungen mit Hinweis „wartet auf Nachziehen“, keine Störung).
-Die Routine nimmt erst die eigene Sperre und prüft dann noch einmal – so sieht immer einer den anderen.
+Ruhe-Prüfung); eine Routine startet nicht, solange die Tausch-Marke `routinen/betrieb-nachziehen.tausch`
+frisch ist (bis zu 4 Min. Warten, dann dieser Takt übersprungen mit Hinweis „wartet auf Nachziehen“,
+keine Störung). Die Marke steht nur in der kritischen Phase (Bibliotheken tauschen, vorspulen,
+Neustart samt Gesundheitsprüfung und Rückweg); Fetch, Probe und Warten auf Ruhe halten nur
+`betrieb-nachziehen.lock` und lassen Routinen laufen. Die Routine nimmt erst die eigene Sperre und
+prüft dann noch einmal, das Nachziehen setzt erst die Marke und prüft dann noch einmal – so sieht
+immer einer den anderen. Die Routine-Sperre zählt ab dem Nehmen und deckt beim Postfach auch das
+Holen ohne KI, die Werkzeugprobe und die IMAP-Schritte ab (`sperrAlterMs`: 90 Min., Entwürfe 45 Min.).
 
 **Vorprüfung des Postfach-Laufs** (`lib/postfach-vorpruefung.mjs`, `lib/imap-lesen.mjs`, seit
 28.10.2026): Bis dahin startete Claude bei jedem Takt für beide Teile, auch ohne neue Mail

@@ -42,16 +42,21 @@ function doGet() {
 }
 
 function doPost(e) {
+  var cache = null, idSchluessel = '', belegt = false;
   try {
     var p = (e && e.parameter) || {};
     var d = pruefen_(p);
     if (d.fehler) return json_({ ok: false, fehler: d.fehler });
 
-    // Doppelt gesendet (Netzabbruch nach Verarbeitung, erneuter Klick): gleiche Antwort, keine zweite Mail
-    var cache = CacheService.getScriptCache();
-    var idSchluessel = /^[A-Za-z0-9-]{8,64}$/.test(String(p.id || '')) ? 'id:' + p.id : '';
-    var frueher = idSchluessel && cache.get(idSchluessel);
+    // Doppelt gesendet (Netzabbruch nach Verarbeitung, erneuter Klick): gleiche Antwort, keine zweite Mail.
+    // Laeuft die erste Verarbeitung noch, wartet die zweite auf deren Antwort (belegen_).
+    cache = CacheService.getScriptCache();
+    idSchluessel = /^[A-Za-z0-9-]{8,64}$/.test(String(p.id || '')) ? 'id:' + p.id : '';
+    var frueher = idSchluessel ? belegen_(cache, idSchluessel) : null;
     if (frueher) return ContentService.createTextOutput(frueher).setMimeType(ContentService.MimeType.JSON);
+    // Ab hier steht der Platzhalter: bei jeder Antwort mit ok:false wieder freigeben,
+    // sonst wartet eine echte Wiederholung mit derselben id vergeblich.
+    belegt = !!idSchluessel;
 
     // Honigtopf: Menschen sehen das Feld nicht. Fuellt es ein Bot (oder ein Autofill),
     // wird trotzdem protokolliert und intern gemeldet, nur ohne Mail an die Adresse.
@@ -59,6 +64,7 @@ function doPost(e) {
     var bremse = bremse_(d.email);
     var grenze = bremse.grenze;
     if (grenze === 'adresse') {
+      if (belegt) cache.remove(idSchluessel);
       return json_({ ok: false, fehler: 'zu_viele', meldung: 'Zu viele Einsendungen in kurzer Zeit. Bitte schreiben Sie uns an ' + KOPIE_AN + '.' });
     }
     // Einzelmails (Bestaetigung an den Kunden, Kopie an uns) nur innerhalb der Grenzen.
@@ -106,9 +112,8 @@ function doPost(e) {
           replyTo: d.email,
           name: 'Shop – Widerrufsfunktion',
           subject: 'Widerruf eingegangen: Bestellung ' + d.bestellnummer + ' (' + d.name + ')' + (kundeOk ? '' : ' – OHNE BESTÄTIGUNG AN KUNDEN'),
-          body: mailText_(d, true) + (kundeOk ? '' : '\n\nACHTUNG: ' + grund + ' Bitte prüfen und den Kunden ggf. anders erreichen.') +
-            (zeile ? '' : '\n\nACHTUNG: ' + OHNE_PROTOKOLL),
-          htmlBody: mailHtml_(d, true) + (zeile ? '' : '<p style="font-family:Arial,Helvetica,sans-serif;color:#b3261e"><strong>ACHTUNG:</strong> ' + OHNE_PROTOKOLL + '</p>')
+          body: mailText_(d, true, grund) + (zeile ? '' : '\n\nACHTUNG: ' + OHNE_PROTOKOLL),
+          htmlBody: mailHtml_(d, true, grund) + (zeile ? '' : '<p style="font-family:Arial,Helvetica,sans-serif;color:#b3261e"><strong>ACHTUNG:</strong> ' + OHNE_PROTOKOLL + '</p>')
         });
         kopieOk = true;
       } catch (err) {
@@ -130,6 +135,7 @@ function doPost(e) {
     // Weder Protokollzeile noch Kopie an uns: der Widerruf waere verloren. Dann kein ok:true
     // (und nichts zwischenspeichern), damit der Kunde es erneut versucht oder uns schreibt.
     if (!zeile && !kopieOk) {
+      if (belegt) cache.remove(idSchluessel);
       return json_({ ok: false, fehler: 'server', meldung: 'Ihr Widerruf konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut oder erklären Sie Ihren Widerruf per E-Mail an ' + KOPIE_AN + '.' });
     }
 
@@ -138,7 +144,36 @@ function doPost(e) {
     return ContentService.createTextOutput(antwort).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     console.error(err && err.stack || err);
+    if (belegt) try { cache.remove(idSchluessel); } catch (err2) { console.error('Platzhalter: ' + (err2 && err2.stack || err2)); }
     return json_({ ok: false, fehler: 'server' });
+  }
+}
+
+var LAEUFT = 'laeuft';
+// Wie lange eine zweite Anfrage mit derselben id auf die erste wartet (je 500 ms, also 20 s).
+// Danach verarbeitet sie selbst - lieber ein doppelter Widerruf als ein verlorener.
+var WARTEN_RUNDEN = 40;
+
+/**
+ * Prueft die id und setzt im selben Lock einen Platzhalter, solange die Verarbeitung laeuft.
+ * @returns {string|null} fertige Antwort einer frueheren Anfrage mit derselben id,
+ *   oder null = selbst verarbeiten (Platzhalter ist gesetzt)
+ */
+function belegen_(cache, schluessel) {
+  for (var runde = 0; ; runde += 1) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var stand = cache.get(schluessel);
+      if (stand && stand !== LAEUFT) return stand;
+      if (!stand || runde >= WARTEN_RUNDEN) {
+        cache.put(schluessel, LAEUFT, 120);
+        return null;
+      }
+    } finally {
+      lock.releaseLock();
+    }
+    Utilities.sleep(500);
   }
 }
 
@@ -252,8 +287,19 @@ function protokollieren_(d, jetzt) {
     var blatt = ss.getSheets()[0];
     // Fuehrendes Apostroph: Eingaben wie "=..." nie als Formel auswerten
     var t = function (s) { return s ? "'" + s : ''; };
-    blatt.appendRow([jetzt, d.ref, t(d.name), t(d.bestellnummer), t(d.email), t(d.bestelldatum), t(d.artikel), KOPIE_AN, 'offen']);
-    return blatt.getRange(blatt.getLastRow(), 1, 1, 9);
+    // Anhaengen und Zeilennummer lesen im selben Lock: sonst liefert getLastRow bei gleichzeitigen
+    // Einsendungen die Zeile der anderen, und der Mailstatus landet dort
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    var nr;
+    try {
+      blatt.appendRow([jetzt, d.ref, t(d.name), t(d.bestellnummer), t(d.email), t(d.bestelldatum), t(d.artikel), KOPIE_AN, 'offen']);
+      nr = blatt.getLastRow();
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
+    return blatt.getRange(nr, 1, 1, 9);
   } catch (err) {
     console.error('Protokoll: ' + (err && err.stack || err));
     return null;
@@ -270,10 +316,13 @@ function inhalt_(d) {
   ];
 }
 
-function mailText_(d, intern) {
+// grund: nur fuer die interne Kopie - leer, wenn die Eingangsbestaetigung an den Kunden rausging,
+// sonst der Grund, warum nicht (steht dann auch als ACHTUNG im Text)
+function mailText_(d, intern, grund) {
   var z = [];
   if (intern) {
-    z.push('Über die Widerrufsfunktion im Shop ist ein Widerruf eingegangen. Der Kunde hat eine automatische Eingangsbestätigung erhalten.');
+    z.push('Über die Widerrufsfunktion im Shop ist ein Widerruf eingegangen. ' +
+      (grund ? 'Der Kunde hat KEINE Eingangsbestätigung erhalten.' : 'Der Kunde hat eine automatische Eingangsbestätigung erhalten.'));
   } else {
     z.push('Guten Tag ' + d.name + ',');
     z.push('');
@@ -286,6 +335,10 @@ function mailText_(d, intern) {
   z.push('Inhalt Ihrer Erklärung:');
   z.push('„Hiermit widerrufe ich den Vertrag über die folgende Bestellung.“');
   inhalt_(d).forEach(function (r) { z.push(r[0] + ': ' + r[1]); });
+  if (intern && grund) {
+    z.push('');
+    z.push('ACHTUNG: ' + grund + ' Bitte prüfen und den Kunden ggf. anders erreichen.');
+  }
   if (!intern) {
     z.push('');
     z.push('Wie es weitergeht: Wir melden uns bei Ihnen mit den nächsten Schritten zur Rücksendung bzw. Rückzahlung. Bitte bewahren Sie diese E-Mail auf.');
@@ -301,7 +354,7 @@ function mailText_(d, intern) {
   return z.join('\n');
 }
 
-function mailHtml_(d, intern) {
+function mailHtml_(d, intern, grund) {
   var e = function (s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   };
@@ -311,13 +364,18 @@ function mailHtml_(d, intern) {
   }).join('');
   var h = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:600px">';
   if (intern) {
-    h += '<p>Über die Widerrufsfunktion im Shop ist ein Widerruf eingegangen. Der Kunde hat eine automatische Eingangsbestätigung erhalten.</p>';
+    h += '<p>Über die Widerrufsfunktion im Shop ist ein Widerruf eingegangen. ' +
+      (grund ? '<strong>Der Kunde hat KEINE Eingangsbestätigung erhalten.</strong>' : 'Der Kunde hat eine automatische Eingangsbestätigung erhalten.') + '</p>';
   } else {
     h += '<p>Guten Tag ' + e(d.name) + ',</p><p>wir bestätigen den Eingang Ihrer Widerrufserklärung, die Sie über die Widerrufsfunktion in unserem Onlineshop abgegeben haben.</p>';
   }
   h += '<p><strong>Eingegangen am: ' + e(d.datum) + ' um ' + e(d.uhrzeit) + ' Uhr</strong><br>Vorgangsnummer: ' + e(d.ref) + '</p>';
   h += '<p style="margin-bottom:4px">Inhalt Ihrer Erklärung:</p><p style="margin-top:0"><em>„Hiermit widerrufe ich den Vertrag über die folgende Bestellung.“</em></p>';
   h += '<table style="border-collapse:collapse;font-size:15px">' + zeilen + '</table>';
+  // grund enthaelt u. U. die eingegebene Adresse - nur escaped ausgeben
+  if (intern && grund) {
+    h += '<p style="color:#b3261e"><strong>ACHTUNG:</strong> ' + e(grund) + ' Bitte prüfen und den Kunden ggf. anders erreichen.</p>';
+  }
   if (!intern) {
     h += '<p>Wie es weitergeht: Wir melden uns bei Ihnen mit den nächsten Schritten zur Rücksendung bzw. Rückzahlung. Bitte bewahren Sie diese E-Mail auf.</p>';
     h += '<p>Fragen? Antworten Sie einfach auf diese E-Mail oder rufen Sie uns an: 03301 573 37 20.</p>';

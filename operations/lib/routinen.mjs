@@ -252,6 +252,9 @@ export const LAEUFE = Object.freeze({
     label: 'net.teppich-paradies.postfach',
     fenster: ARBEITSZEIT,
     zeitlimitMin: 20,
+    // Vor Claude, unter derselben Sperre (sperrAlterMs): je Teil Holen ohne KI (bis 15 Min.), einmal die
+    // Werkzeugprobe (bis rund 7 Min.) und die IMAP-Schritte (Vorpruefung, Muster-Absagen, Laufzettel).
+    vorlaufMin: 40,
     // Nur die Benutzereinstellungen: dort haengen die claude.ai-Konnektoren (Gmail). Die
     // Projekteinstellungen des Dienst-Checkouts (Bash ganz frei) bleiben aussen vor. Was die
     // Benutzereinstellungen sonst freigeben, faengt die Wache ab.
@@ -297,6 +300,8 @@ export const LAEUFE = Object.freeze({
     label: 'net.teppich-paradies.postfach-entwuerfe',
     fenster: ARBEITSZEIT,
     zeitlimitMin: 20,
+    // Vor Claude, unter derselben Sperre: IMAP-Sammeln (bis 10 Min.) und Werkzeugprobe.
+    vorlaufMin: 15,
     // Wie der Postfach-Lauf: nur die Benutzereinstellungen (Gmail-Konnektor), fremde MCP-Server gesperrt.
     modus: ['--setting-sources', 'user'],
     nurMcp: ['claude.ai Gmail'],
@@ -870,12 +875,13 @@ export function routinenStand(privat = privatDir(), { jetzt = new Date(), agents
 
 // --- Sperre gegen Doppelstart ------------------------------------------------
 
-/** Laenger als das darf eine Sperre nicht stehen: Zeitlimit aller Teile plus Puffer. */
+/** Laenger als das darf eine Sperre nicht stehen: Zeitlimit aller Teile, Vorlauf ohne KI plus Puffer. */
 export function sperrAlterMs(lauf) {
   const def = LAEUFE[lauf];
   // Mehrere Durchgaenge je Start (sekretaer-frage): jeder mit Zeitlimit plus Werkzeugprobe (2 Min.).
   const durchgaenge = def.durchgaenge || 1;
-  return ((def.zeitlimitMin * def.teile.length + (def.probeMin || 0)) * durchgaenge + SPERRE_PUFFER_MIN) * 60_000;
+  // vorlaufMin: Schritte ohne Claude unter derselben Sperre (Postfach: Holen ohne KI, Werkzeugprobe, IMAP).
+  return ((def.zeitlimitMin * def.teile.length + (def.probeMin || 0)) * durchgaenge + (def.vorlaufMin || 0) + SPERRE_PUFFER_MIN) * 60_000;
 }
 
 /**

@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
-import { istPdf, istRechnungsXml, belegFelder, berlinTag } from '../lib/belege.mjs';
+import { istPdf, istRechnungsXml, belegFelder, berlinTag, sha256 } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { handAblegen } from './belege-hand.mjs';
 import { bankLauf } from './belege-bank.mjs';
@@ -110,7 +110,8 @@ export function eingangLauf({ eingang = STANDARD_EINGANG, zusatz = [], privat, b
   if (!kandidaten) return { fehlt: true, uebernommen: [], schonDa: [], offen: [], abgleich: null };
   const cache = new Map();
   const analyseEinmal = inhalt => {
-    const k = inhalt.length + ':' + inhalt.subarray(0, 64).toString('hex');
+    // Ganzer Inhalt als Schluessel: PDFs desselben Generators haben oft denselben Kopf und koennen gleich gross sein.
+    const k = sha256(inhalt);
     if (!cache.has(k)) cache.set(k, analyse(inhalt));
     return cache.get(k);
   };

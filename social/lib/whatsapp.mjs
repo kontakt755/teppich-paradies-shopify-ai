@@ -162,19 +162,32 @@ function legeBaustelleAn(db, g, { schluessel, dir, pruefe, bericht }) {
   });
   if (!neu) { bericht.schonDa = (bericht.schonDa ?? 0) + 1; return; }
   const ordner = path.join(medienDir(dir), String(id), 'original');
-  fs.mkdirSync(ordner, { recursive: true });
   let nummer = 0;
-  for (const n of g.nachrichten) {
-    const kopf = Buffer.alloc(16);
-    const fd = fs.openSync(n.datei, 'r');
-    try { fs.readSync(fd, kopf, 0, 16, 0); } finally { fs.closeSync(fd); }
-    const typ = erkenneTyp(kopf);
-    if (!DATEITYPEN[typ]) { bericht.fehlend += 1; continue; }
-    nummer += 1;
-    const ziel = path.join(ordner, `${String(nummer).padStart(2, '0')}.${DATEITYPEN[typ].endung}`);
-    fs.copyFileSync(n.datei, ziel);
-    trageDateiEin(db, id, { datei: ziel, typ, dir });
+  let fehlend = 0;
+  try {
+    fs.mkdirSync(ordner, { recursive: true });
+    for (const n of g.nachrichten) {
+      const kopf = Buffer.alloc(16);
+      const fd = fs.openSync(n.datei, 'r');
+      try { fs.readSync(fd, kopf, 0, 16, 0); } finally { fs.closeSync(fd); }
+      const typ = erkenneTyp(kopf);
+      if (!DATEITYPEN[typ]) { fehlend += 1; continue; }
+      nummer += 1;
+      const ziel = path.join(ordner, `${String(nummer).padStart(2, '0')}.${DATEITYPEN[typ].endung}`);
+      fs.copyFileSync(n.datei, ziel);
+      trageDateiEin(db, id, { datei: ziel, typ, dir });
+    }
+  } catch (e) {
+    // Halbe Baustelle wieder weg (Eintrag, Medien, Ordner): sonst hielte der naechste Lauf sie fuer
+    // "schon da" und die restlichen Fotos waeren still verloren. So versucht er es erneut.
+    try {
+      db.sql.prepare('DELETE FROM medium WHERE inhalt_id = ?').run(id);
+      db.sql.prepare('DELETE FROM inhalt WHERE id = ?').run(id);
+      fs.rmSync(path.join(medienDir(dir), String(id)), { recursive: true, force: true });
+    } catch { /* der urspruengliche Fehler zaehlt */ }
+    throw e;
   }
+  bericht.fehlend += fehlend;
   db.ereignis('whatsapp', 'baustelle-eingang', `inhalt:${id}`, { absender: g.absender, dateien: nummer });
   pruefe(db, { dir, nur: id });
   bericht.neu.push({ id, absender: g.absender, dateien: nummer });

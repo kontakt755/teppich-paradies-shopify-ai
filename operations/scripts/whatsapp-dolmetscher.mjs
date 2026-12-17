@@ -109,6 +109,14 @@ export async function verarbeite(n, { zugang, zustand, rollen, uebersetzen = ueb
 
   // Antwort des Abholers
   const a = e.auftrag;
+  const kennung = a.postId ? { postId: a.postId } : {};
+  // Reaktion (z. B. Daumen): ohne KI eine knappe Zeile, nur im offenen Fenster - dafuer keine kostenpflichtige Vorlage.
+  if (n.typ === 'reaction') {
+    const text = `${abholerName} hat mit ${n.text} reagiert.`;
+    if (!fensterOffen(zustand, a.verkaeuferNummer, jetzt)) return { art: 'antwort', ok: true, an: a.verkaeufer, typ: n.typ, weg: null, fehler: [], de: text, nachricht: n.id, ...kennung };
+    const s = await sendeText({ zugang, an: a.verkaeuferNummer, text, fetchFn });
+    return { art: 'antwort', ok: s.ok, an: a.verkaeufer, typ: n.typ, weg: 'text', fehler: s.ok ? [] : [s.fehler], de: text, nachricht: n.id, ...kennung };
+  }
   if (n.typ !== 'text' || !String(n.text || '').trim()) {
     const s = await sendeMitFenster({ zugang, zustand, an: a.verkaeuferNummer, text: hinweisAnVerkaeufer('medien', abholerName), vorlage: VORLAGE_ANTWORT, params: vorlageAntwortParams({ abholerName, de: `(${n.typ}) bitte in der WhatsApp-Business-App ansehen` }), jetzt, fetchFn });
     return { art: 'antwort', ok: s.ok, an: a.verkaeufer, typ: n.typ, weg: s.weg, fehler: s.ok ? [] : [s.fehler], nachricht: n.id, ...(a.postId ? { postId: a.postId } : {}) };

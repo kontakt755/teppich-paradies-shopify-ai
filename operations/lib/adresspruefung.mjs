@@ -15,6 +15,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { istPackstation, findePostnummer } from '../../docs/ai-dashboard/lib/adress-etiketten.mjs';
 
 export const ARTEN = Object.freeze({
   postnummer: 'Packstation/Postfiliale ohne Postnummer',
@@ -27,25 +28,12 @@ export const TAGE = 90;
 const TAG_MS = 24 * 3600_000;
 
 const text = v => String(v ?? '').trim();
-const PACKSTATION = /packstation|postfiliale|paketshop|postnummer|post[\s-]?id/i;
-/** "Packstation 110", "Postfiliale 502": die Stationsnummer ist keine Postnummer. */
-const STATIONSNUMMER = /(packstation|postfiliale|paketshop|filiale|station)\s*(nr\.?|nummer|#)?\s*\d{1,5}/gi;
-/** Ziffernfolge mit Leerzeichen/Punkten/Strichen dazwischen ("511 378 38"), 6 bis 10 Ziffern. */
-const ZIFFERNFOLGE = /\d(?:[\s.\-/]?\d){5,11}/g;
 
-export function istPackstation(a = {}) {
-  return PACKSTATION.test([a.company, a.address1, a.address2].map(text).join(' | '));
-}
-
-/** Plausible Postnummer (6-10 Ziffern) irgendwo in Firma/Strasse/Zusatz, ohne Stationsnummer und PLZ. */
-export function findePostnummer(a = {}) {
-  const roh = [a.company, a.address2, a.address1].map(text).filter(Boolean).join(' | ').replace(STATIONSNUMMER, ' ');
-  for (const m of roh.match(ZIFFERNFOLGE) || []) {
-    const ziffern = m.replace(/\D/g, '');
-    if (ziffern.length >= 6 && ziffern.length <= 10) return ziffern;
-  }
-  return null;
-}
+/*
+ * Packstation und Postnummer: Regeln in der gemeinsamen Bibliothek von Browser und Server, damit auch der
+ * Adressaufkleber beim Packen sie prueft; hier nur weitergereicht.
+ */
+export { istPackstation, findePostnummer };
 
 /** Strasse ohne Ziffer = keine Hausnummer (Packstationen und Postfach ausgenommen; nur deutschsprachige Laender). */
 export function hausnummerFehlt(a = {}) {

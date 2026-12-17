@@ -120,6 +120,15 @@ test('archivierte, Entwurfs-, geloeschte und umklassifizierte Varianten duerfen 
   await assert.rejects(verifizierteEntnahmen({ execute: async () => ({ nodes: [] }) }, [ids[0]]), /unvollstaendige/);
 });
 
+test('auf UNLISTED gesetzter Teppich nach Mass ist eine belegte Entnahme, ein unbekannter Status nicht', async () => {
+  const id = 'gid://shopify/ProductVariant/12';
+  const antwort = (status) => ({ execute: async () => ({ nodes: [{ id, product: { id: 'gid://shopify/Product/9', status, productType: 'Teppich nach Maß', handle: 'wunschteppich' } }] }) });
+  const r = await verifizierteEntnahmen(antwort('UNLISTED'), [id]);
+  assert.deepEqual(r, [{ variantId: id, productId: 'gid://shopify/Product/9', status: 'UNLISTED' }]);
+  assert.doesNotThrow(() => pruefeUmfang([['shopify_ZZ_1_11']], 'id\nshopify_ZZ_1_11\nshopify_ZZ_1_12\n', r));
+  await assert.rejects(verifizierteEntnahmen(antwort('IRGENDWAS'), [id]), /fehlt im neuen Feed/);
+});
+
 test('belegte Entnahme verhindert keinen spaeteren erfolgreichen Tageslauf', async () => {
   const previous = `${vorher}shopify_ZZ_1_12\t85.00 EUR\n`;
   const previousMeta = `${metaVorher}12\t1\n`;

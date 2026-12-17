@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { main, befehlAnzeige, argumente, starteClaude, claudeUmgebung, anmeldungPruefen, konnektorenFehlen, starteMitKonnektoren, ermittleMcpSperren, KONNEKTOR_PAUSE_MS } from '../scripts/claude-lauf.mjs';
+import { main, befehlAnzeige, argumente, starteClaude, claudeUmgebung, anmeldungPruefen, konnektorenFehlen, starteMitKonnektoren, ermittleMcpSperren, KONNEKTOR_PAUSE_MS, nachziehenAktiv } from '../scripts/claude-lauf.mjs';
 import { liesStatus, arbeitsOrdner, auftragPfad, sperrPfad, nimmSperre, LAEUFE } from '../lib/routinen.mjs';
+import { sperreNehmen, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
 
 // Montag 26.10.2026, 10:00 Uhr in Berlin - im Zeitfenster.
 const IM_FENSTER = new Date('2026-10-26T09:00:00Z');
@@ -208,6 +209,39 @@ test('Nachziehen (#1715) laeuft: kurz warten, dann uebersprungen mit Hinweis - k
   assert.equal(await main(['fehlermeldungen'], { ...deps, nachziehenAktiv: () => (n += 1) > 1 }), 0);
   assert.equal(fs.existsSync(sperrPfad(env.TP_PRIVAT_DIR, 'fehlermeldungen')), false);
   assert.equal(liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen').hinweis, 'wartet auf Nachziehen');
+});
+
+test('Nachziehen (#1715): nur die Tausch-Marke haelt Routinen auf, nicht die Laufsperre waehrend Probe und Warten', () => {
+  const { env } = umgebung();
+  const privat = env.TP_PRIVAT_DIR;
+  fs.mkdirSync(privat, { recursive: true });
+  const lock = path.join(privat, 'betrieb-nachziehen.lock');
+  assert.equal(sperreNehmen(lock), true);
+  assert.equal(nachziehenAktiv(privat), false, 'Laufsperre allein (Fetch, Probe, Warten auf Ruhe): Routine laeuft');
+  fs.mkdirSync(path.dirname(tauschMarke(privat)), { recursive: true });
+  assert.equal(sperreNehmen(tauschMarke(privat)), true);
+  assert.equal(nachziehenAktiv(privat), true, 'kritische Phase: Routine setzt aus');
+  fs.writeFileSync(tauschMarke(privat), '999999999');
+  assert.equal(nachziehenAktiv(privat), false, 'Marke eines toten Laufs sperrt nicht');
+  fs.rmSync(tauschMarke(privat));
+  fs.rmSync(lock);
+});
+
+test('Sperre: das Alter zaehlt ab dem Nehmen, nicht ab dem Start vor dem Warten auf das Nachziehen', async () => {
+  const { env } = umgebung();
+  let n = 0;
+  let seit = null;
+  const aktiv = () => {
+    n += 1;
+    if (n === 1) return true; // einmal warten
+    if (n === 2) return false;
+    seit = JSON.parse(fs.readFileSync(sperrPfad(env.TP_PRIVAT_DIR, 'fehlermeldungen'), 'utf8')).seit;
+    return true;
+  };
+  const warte = () => new Promise(r => setTimeout(r, 150));
+  assert.equal(await main(['fehlermeldungen'], { env, jetzt: IM_FENSTER, aus: () => {}, melde: () => {}, abgleich: () => leer, nachziehenAktiv: aktiv, warte }), 0);
+  assert.ok(seit, 'Sperre gelesen');
+  assert.ok(Date.parse(seit) - IM_FENSTER.getTime() >= 100, `seit ${seit} liegt nach dem Warten`);
 });
 
 test('Laeuft schon (frische Sperre): uebersprungen, aber mit Lebenszeichen im Status', async () => {
