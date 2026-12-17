@@ -34,6 +34,7 @@ function aufbau(korb, fokus = 'anderes') {
   const body = {};
   const ctaHint = { hidden: true, textContent: '' };
   const context = vm.createContext({
+    serviceFor: (v) => ({ wunschmass: !v || v.wunschmass !== false }), findVariant: () => context.target, root: { querySelectorAll: () => [] },
     TP_RC_ID: 'test', ART: globalThis.TPRollwareArt, einheitAktiv: 'cm', MIN_BESTELL_CM: 0, MAX_LENGTH_CM: 5000,
     lengthInput: { value: '420' }, wunschInput: { value: '380' }, widthSeg: {},
     fmt: (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
@@ -60,7 +61,7 @@ function aufbau(korb, fokus = 'anderes') {
   vm.runInContext("var doppeltFreigabe = '';", context);
   vm.runInContext(slice('  function fehlendesFeld() {', '\n  var target ='), context);
   vm.runInContext(slice("  cta.addEventListener('click', function () {", '\n\n  // Eine direkt geoeffnete Varianten-URL'), context);
-  return { adds, cta, ctaHint, klick: async () => { listeners.click(); await tick(); } };
+  return { adds, cta, ctaHint, context, start: () => listeners.click(), klick: async () => { listeners.click(); await tick(); } };
 }
 
 const gleicheZeile = { variant_id: 4711, quantity: 16, properties: { 'Art': 'Raummaß', 'Ihre Breite': '380 cm', 'Aus Rolle': '400 cm', 'Gewünschte Länge': '420 cm', 'Fläche (aufgerundet)': '16,00 m²' } };
@@ -151,4 +152,30 @@ test('#56 Bestellfelder sagen Bestellmass, die Zugabe passt zum Raummass-Helfer'
   // tp-raummass.js rechnet ZUGABE_CM = 10 auf Breite und Laenge (350 -> 360).
   assert.match(rechner, /Zimmermaß gemessen\? Breite und Länge je etwa 10&nbsp;cm zugeben/);
   assert.match(readFileSync(new URL('../../assets/tp-raummass.js', import.meta.url), 'utf8'), /var ZUGABE_CM = 10;/);
+});
+
+// Durchsicht 2026-12-17: Waehrend /cart.js noch lief, konnte der Kunde das Mass
+// aendern - bestellt wurde trotzdem das alte Paket.
+test('Mass waehrend der Pruefung geaendert: nichts wird bestellt, der naechste Klick nimmt das neue', async () => {
+  const r = aufbau([]);
+  r.start();
+  r.context.lengthInput.value = '450';
+  await tick();
+  assert.equal(r.adds.length, 0, 'das alte Mass darf nicht in den Warenkorb');
+  assert.equal(r.cta.tpGesperrt, false);
+  assert.match(r.ctaHint.textContent, /Angaben haben sich geändert/);
+  await r.klick();
+  assert.equal(r.adds.length, 1);
+  assert.equal(r.adds[0].properties['Gewünschte Länge'], '450 cm');
+});
+
+test('Farbe nur als ganze Rolle: der Klick der Kaufleiste bestellt keinen Zuschnitt', async () => {
+  const r = aufbau([]);
+  let gezeigt = 0;
+  r.context.applyServiceState = () => { gezeigt++; };
+  r.context.serviceHint = null;
+  r.context.target = { id: 4712, price: 4990, available: true, wunschmass: false };
+  await r.klick();
+  assert.equal(r.adds.length, 0);
+  assert.equal(gezeigt, 1);
 });

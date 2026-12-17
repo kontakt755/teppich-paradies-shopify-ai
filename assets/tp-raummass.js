@@ -87,15 +87,28 @@
     return Math.round(breiteCm * laengeCm / 100) / 100;
   }
 
+  // Laengengrenzen des Rechners (data-min-/data-max-laenge-cm): kuerzer wird
+  // auf die Mindestlaenge angehoben, laenger gibt es nicht (0). Ohne Grenzen
+  // bleibt die Laenge, wie sie ist.
+  function inGrenzen(laenge, grenzen) {
+    var g = grenzen || {};
+    var cm = Math.max(laenge, g.min > 0 ? g.min : 0);
+    return g.max > 0 && cm > g.max ? 0 : cm;
+  }
+
   // Alle Meterware-Stuecke fuer Raum b x l: jede Rolle, beide Ausrichtungen,
   // quer muss in die Rolle passen. Zugabe z nur auf die Laenge - die Breite
   // kommt von der Rolle.
-  function meterKandidaten(b, l, rollen, z) {
+  function meterKandidaten(b, l, rollen, z, grenzen) {
     var out = [];
     (rollen || []).forEach(function (rolle) {
       [[b, l, false], [l, b, true]].forEach(function (o) {
         if (o[0] > rolle) return;
-        out.push({ art: 'meter', breite: rolle, laenge: o[1] + z, gedreht: o[2], m2: m2(rolle, o[1] + z) });
+        var laenge = inGrenzen(o[1] + z, grenzen);
+        if (!laenge) return;
+        var k = { art: 'meter', breite: rolle, laenge: laenge, gedreht: o[2], m2: m2(rolle, laenge) };
+        if (laenge > o[1] + z) k.angehoben = true;
+        out.push(k);
       });
     });
     return out;
@@ -104,7 +117,7 @@
   // Raummass b x l, Zugabe z auf beide Seiten. Kuerzere Seite quer, wenn sie
   // passt, sonst die laengere. Die Flaeche ist in beiden Lagen gleich.
   // nurGedreht: true/false erzwingt die Lage (Musterrichtung), sonst frei.
-  function raummass(b, l, maxRaum, z, nurGedreht) {
+  function raummass(b, l, maxRaum, z, nurGedreht, grenzen) {
     if (!(maxRaum > 0)) return null;
     var kurz = Math.min(b, l);
     var lang = Math.max(b, l);
@@ -114,8 +127,11 @@
     for (var i = 0; i < opts.length; i++) {
       var quer = opts[i][0] + z;
       if (quer <= maxRaum) {
-        var laenge = opts[i][1] + z;
-        return { art: 'raum', breite: quer, laenge: laenge, gedreht: opts[i][0] !== b, m2: m2(quer, laenge) };
+        var laenge = inGrenzen(opts[i][1] + z, grenzen);
+        if (!laenge) continue;
+        var k = { art: 'raum', breite: quer, laenge: laenge, gedreht: opts[i][0] !== b, m2: m2(quer, laenge) };
+        if (laenge > opts[i][1] + z) k.angehoben = true;
+        return k;
       }
     }
     return null;
@@ -152,14 +168,14 @@
   // Dasselbe Meterware-Stueck aus schmaleren Rollen: n Bahnen nebeneinander,
   // ohne mehr Material als das eine Stueck. Bestellt wird die schmale Rolle
   // in n-facher Laenge. Leichter zu tragen, dafuer mit Naht.
-  function teilung(k, b, l, rollen, preis) {
+  function teilung(k, b, l, rollen, preis, grenzen) {
     if (!k || k.art !== 'meter') return null;
     var quer = k.gedreht ? l : b;
     var schmal = (rollen || []).filter(function (w) { return w < k.breite; }).sort(function (x, y) { return y - x; });
     for (var i = 0; i < schmal.length; i++) {
       var w = schmal[i];
       var n = Math.ceil(quer / w);
-      if (n >= 2 && n * w <= k.breite) {
+      if (n >= 2 && n * w <= k.breite && inGrenzen(n * k.laenge, grenzen)) {
         var t = { art: 'meter', breite: w, laenge: n * k.laenge, bahnen: n, bahnLaenge: k.laenge,
           gedreht: k.gedreht, m2: m2(w, n * k.laenge) };
         t.preis = typeof preis === 'function' ? preis('meter', t.breite, t.laenge) : 0;
@@ -176,18 +192,21 @@
   // Rollen koennen aus verschiedenen Chargen kommen (Farbabweichung).
   // nurGedreht: true/false erzwingt die Lage (Dielenrichtung), sonst beide.
   // -> { stuecke: [{breite, laenge}, ...], gedreht, gemischt, m2, preis }
-  function zweiStuecke(b, l, rollen, z, preis, nurGedreht) {
+  function zweiStuecke(b, l, rollen, z, preis, nurGedreht, grenzen) {
     var lagen = typeof nurGedreht === 'boolean' ? [nurGedreht] : [false, true];
     var best = null;
     var liste = (rollen || []).filter(function (w) { return w > 0; }).sort(function (x, y) { return y - x; });
     lagen.forEach(function (gedreht) {
       var quer = gedreht ? l : b;
-      var entlang = (gedreht ? b : l) + z;
+      var bahn = (gedreht ? b : l) + z;
       for (var i = 0; i < liste.length; i++) {
         for (var j = i; j < liste.length; j++) {
           var w1 = liste[i], w2 = liste[j];
           if (w1 >= quer) continue;            // passt schon in ein Stueck
           if (w1 + w2 < quer) continue;
+          // Gleiche Breiten werden als eine Laenge bestellt, verschiedene einzeln.
+          var entlang = w1 === w2 ? Math.ceil(inGrenzen(2 * bahn, grenzen) / 2) : inGrenzen(bahn, grenzen);
+          if (!entlang) continue;
           var p1 = typeof preis === 'function' ? preis('meter', w1, entlang) : m2(w1, entlang);
           var p2 = typeof preis === 'function' ? preis('meter', w2, entlang) : m2(w2, entlang);
           if (!(p1 > 0) || !(p2 > 0)) continue;
@@ -239,17 +258,18 @@
     var rollen = (eingabe.rollen || []).filter(function (w) { return w > 0; }).sort(function (a, c) { return a - c; });
     var z = typeof eingabe.zugabe === 'number' ? eingabe.zugabe : ZUGABE_CM;
     var preis = eingabe.preis;
+    var gr = { min: eingabe.minLaenge, max: eingabe.maxLaenge };
     if (eingabe.richtung === 'laenge' || eingabe.richtung === 'breite') {
       return mitRichtung(b, l, rollen, z, preis, eingabe);
     }
 
-    var mit = bewerte(meterKandidaten(b, l, rollen, z).concat(
-      nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, z)] : [], z, rollen)), preis);
+    var mit = bewerte(meterKandidaten(b, l, rollen, z, gr).concat(
+      nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, z, undefined, gr)] : [], z, rollen)), preis);
     var empfohlen = mit[0] || null;
     var alternative = empfohlen ? mit.filter(function (k) { return k.art !== empfohlen.art; })[0] || null : null;
 
-    var ohne = bewerte(nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, 0)] : [], 0, rollen), preis)[0] ||
-      bewerte(meterKandidaten(b, l, rollen, 0), preis)[0] || null;
+    var ohne = bewerte(nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, 0, undefined, gr)] : [], 0, rollen), preis)[0] ||
+      bewerte(meterKandidaten(b, l, rollen, 0, gr), preis)[0] || null;
     var genau = (gleich(ohne, empfohlen) || gleich(ohne, alternative)) ? null : ohne;
 
     [empfohlen, alternative, genau].forEach(function (k) { if (k) delete k._kosten; });
@@ -257,21 +277,23 @@
       empfohlen: empfohlen,
       alternative: alternative,
       genau: genau,
-      teilung: teilung(empfohlen, b, l, rollen, preis),
-      zwei: (!empfohlen && !ohne) ? zweiStuecke(b, l, rollen, z, preis) : null,
+      teilung: teilung(empfohlen, b, l, rollen, preis, gr),
+      zwei: (!empfohlen && !ohne) ? zweiStuecke(b, l, rollen, z, preis, undefined, gr) : null,
       naht: !empfohlen && !ohne,
       raumM2: m2(b, l)
     };
   }
 
   function inRichtung(b, l, rollen, z, preis, eingabe, gedreht) {
-    var meter = meterKandidaten(b, l, rollen, z).filter(function (k) { return k.gedreht === gedreht; });
-    var raum = nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, z, gedreht)] : [], z, rollen);
+    var gr = { min: eingabe.minLaenge, max: eingabe.maxLaenge };
+    var meter = meterKandidaten(b, l, rollen, z, gr).filter(function (k) { return k.gedreht === gedreht; });
+    var raum = nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, z, gedreht, gr)] : [], z, rollen);
     return bewerte(meter.concat(raum), preis);
   }
 
   function mitRichtung(b, l, rollen, z, preis, eingabe) {
     var gedreht = eingabe.richtung === 'breite';
+    var gr = { min: eingabe.minLaenge, max: eingabe.maxLaenge };
     var hier = inRichtung(b, l, rollen, z, preis, eingabe, gedreht);
     var dort = inRichtung(b, l, rollen, z, preis, eingabe, !gedreht);
     var empfohlen = hier[0] || null;
@@ -284,8 +306,8 @@
       alternative: null,
       genau: genau,
       andereRichtung: andere,
-      teilung: teilung(empfohlen || andere, b, l, rollen, preis),
-      zwei: empfohlen ? null : zweiStuecke(b, l, rollen, z, preis, gedreht),
+      teilung: teilung(empfohlen || andere, b, l, rollen, preis, gr),
+      zwei: empfohlen ? null : zweiStuecke(b, l, rollen, z, preis, gedreht, gr),
       richtung: eingabe.richtung,
       naht: !empfohlen,
       raumM2: m2(b, l)
@@ -646,10 +668,15 @@ if (typeof document !== 'undefined') (function () {
     }
 
     function erklaerung(v, z) {
+      if (v.angehoben) return 'Auf die Mindestlänge von ' + RM.fmtZahl(v.laenge, 0) + ' cm angehoben.';
       return v.art === 'meter'
         ? 'Inkl. ' + z + ' cm Zugabe zum Anpassen an die Wand.'
         : 'Inkl. je ' + z + ' cm Zugabe an Breite und Länge.';
     }
+
+    // Passt der Raum in eine Rolle, scheitert es an der verfuegbaren Laenge.
+    var ZU_LANG = 'Für diesen Raum reicht die verfügbare Länge nicht. Rufen Sie uns an – wir suchen eine Lösung mit Ihnen.';
+    function passtQuer(b, l, r) { return r.length > 0 && Math.min(b, l) <= Math.max.apply(null, r); }
 
     var mehrOffen = false;
 
@@ -712,7 +739,7 @@ if (typeof document !== 'undefined') (function () {
       }
       t('tp-rm__preis', 'Zusammen ' + RM.flaecheText(zw.m2, zwBer) + (zwPreis > 0 ? ' · ' + euro(zwPreis) : ''));
       div.appendChild(skizze(b, l, { stuecke: zw.stuecke, gedreht: zw.gedreht, breite: zw.stuecke[0].breite, laenge: zw.stuecke[0].laenge }));
-      t('tp-rm__info', 'Ihr Raum ist breiter als die breiteste Rolle. Die Stücke werden nebeneinander verlegt, dazwischen entsteht eine Naht. Inkl. ' + RM.ZUGABE_CM + ' cm Zugabe.');
+      t('tp-rm__info', (passtQuer(b, l, rollen()) ? 'Aus einem Stück reicht die verfügbare Länge nicht.' : 'Ihr Raum ist breiter als die breiteste Rolle.') + ' Die Stücke werden nebeneinander verlegt, dazwischen entsteht eine Naht. Inkl. ' + RM.ZUGABE_CM + ' cm Zugabe.');
       var rundung = zw.gemischt && Math.abs(zwBer[0] + zwBer[1] - zw.m2) >= 0.005 ? RM.stueckeRundungText(zwBer) : '';
       if (rundung) t('tp-rm__info', rundung);
       if (zw.gemischt) {
@@ -761,7 +788,7 @@ if (typeof document !== 'undefined') (function () {
       if (!hat(aktiv)) {
         var p = document.createElement('p');
         p.className = 'tp-rm__info tp-rm__hinweis';
-        p.textContent = 'Ihr Raum ist auf beiden Seiten breiter als ' + RM.fmtZahl(Math.max.apply(null, r) / 100, 0) +
+        p.textContent = passtQuer(b, l, r) ? ZU_LANG : 'Ihr Raum ist auf beiden Seiten breiter als ' + RM.fmtZahl(Math.max.apply(null, r) / 100, 0) +
           ' m. Das geht nur mit Naht – rufen Sie uns an, wir planen das mit Ihnen.';
         aus.appendChild(p);
         return;
@@ -814,7 +841,7 @@ if (typeof document !== 'undefined') (function () {
       if (v.teilung) angebote.push(v.teilung);
       var info = document.createElement('p');
       info.className = 'tp-rm__info';
-      info.textContent = 'Inkl. ' + RM.ZUGABE_CM + ' cm Zugabe zum Anpassen an die Wand.';
+      info.textContent = erklaerung(e, RM.ZUGABE_CM);
       var ok = document.createElement('button');
       ok.type = 'button';
       ok.className = 'tp-rm__knopf tp-rm__knopf--primaer';
@@ -871,6 +898,8 @@ if (typeof document !== 'undefined') (function () {
       var r = rollen();
       var basis = {
         breite: b.cm, laenge: l.cm, rollen: r, raum: raumMoeglich(), maxRaum: maxRaum(r),
+        minLaenge: Number(rechner.getAttribute('data-min-laenge-cm')) || 0,
+        maxLaenge: Number(rechner.getAttribute('data-max-laenge-cm')) || 0,
         preis: typeof rechner.tpRwcPreis === 'function' ? rechner.tpRwcPreis : null
       };
       if (muster) {
@@ -886,7 +915,7 @@ if (typeof document !== 'undefined') (function () {
       if (v.naht) {
         var p = document.createElement('p');
         p.className = 'tp-rm__info';
-        p.textContent = 'Ihr Raum ist auf beiden Seiten breiter als die breiteste Rolle (' + RM.fmtZahl(Math.max.apply(null, r), 0) + ' cm). Dann braucht es zwei Bahnen mit Naht – rufen Sie uns an, wir planen die Aufteilung mit Ihnen.';
+        p.textContent = passtQuer(b.cm, l.cm, r) ? ZU_LANG : 'Ihr Raum ist auf beiden Seiten breiter als die breiteste Rolle (' + RM.fmtZahl(Math.max.apply(null, r), 0) + ' cm). Dann braucht es zwei Bahnen mit Naht – rufen Sie uns an, wir planen die Aufteilung mit Ihnen.';
         aus.appendChild(p);
         return;
       }

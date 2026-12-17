@@ -159,7 +159,12 @@
     (t.farben || []).forEach(function (f) {
       if (!f || !(f.p > 0)) return;
       if (f.w > besteW) besteW = f.w;
-      if (!(f.w > 0) || kurz > f.w || !(t.max_l > 0) || lang > t.max_l) return;
+      if (!(f.w > 0) || !(t.max_l > 0)) return;
+      // Gerichtete Restrolle ("laengs"): Breite quer zur Rolle, kein Drehen.
+      if (t.laengs === true ? (w > f.w || l > t.max_l) : (kurz > f.w || lang > t.max_l)) return;
+      // Zuschnitt aus gemeinsamem Rollenbestand: "zs_max" ist die laengste noch
+      // lieferbare Laenge, Verbrauch wie TPMass.rollenZuschnitt.
+      if (typeof t.zs_max === 'number' && (t.laengs === true ? l : (lang <= f.w ? kurz : lang)) > t.zs_max) return;
       var menge = M.mengeMitMindestpreis(flaeche, f.p, rest);
       var voll = menge * f.p + kettelCent;
       // Abzug auf die Flaeche wie im Konfigurator (assets/tp-einfass-konfigurator.js): nicht
@@ -189,7 +194,7 @@
       best.passt = true;
       return best;
     }
-    return { passt: false, grund: 'mass', maxKurz: besteW, maxLang: t.max_l };
+    return { passt: false, grund: 'mass', maxKurz: besteW, maxLang: typeof t.zs_max === 'number' ? Math.min(t.max_l, t.zs_max) : t.max_l };
   }
 
   // Mehrere Masse (Knopf "+ Weiteres Maß", Inhaber 2026-12-06): Preis je Teppich fuer alle
@@ -575,7 +580,7 @@
           (r.mindest ? ' · Mindestpreis' : '')));
       } else if (r.grund === 'mass') {
         text.appendChild(el('span', 'tp-tep-rechner__grund',
-          r.maxKurz > 0 ? 'Nur bis ' + r.maxKurz + ' × ' + r.maxLang + ' cm' : 'Dieses Maß ist hier nicht möglich'));
+          r.maxKurz > 0 && r.maxLang > 0 ? 'Nur bis ' + r.maxKurz + ' × ' + r.maxLang + ' cm' : 'Dieses Maß ist hier nicht möglich'));
       } else if (r.grund === 'farbe') {
         text.appendChild(el('span', 'tp-tep-rechner__grund', 'Nicht alle Maße in einer Farbe'));
       } else {
