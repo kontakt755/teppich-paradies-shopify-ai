@@ -8,7 +8,10 @@
 
   @param {string} ausgabe - 'schema': Eintraege fuer openingHoursSpecification,
     jeder mit fuehrendem Komma (an die regulaeren Zeiten anhaengen);
-    'hinweis': ein Satz, wenn ein Sondertag in den naechsten 7 Tagen liegt.
+    'hinweis': ein Satz, wenn ein Sondertag in den naechsten 7 Tagen liegt;
+    'pause': Satz zur Lieferpause der Hersteller (Inhaber 17.12.2026: Laden
+    Mo 28. bis Mi 30.12. normal geoeffnet, Hersteller liefern bis 03.01. nicht),
+    nur bis einschliesslich 30.12.2026.
 {%- enddoc -%}
 {%- liquid
   assign tpst_liste = '2026-10-31|Reformationstag|00:00|00:00,2026-12-24|Heiligabend|08:30|12:00,2026-12-25|1. Weihnachtsfeiertag|00:00|00:00,2026-12-26|2. Weihnachtsfeiertag|00:00|00:00,2026-12-31|Silvester|08:30|12:00,2027-01-01|Neujahr|00:00|00:00' | split: ','
@@ -37,6 +40,12 @@
     {%- endif -%}
   {%- endif -%}
 {%- endfor -%}
+{%- if ausgabe == 'pause' -%}
+  {%- assign tpst_pause_ende = '2026-12-31' | date: '%s' | plus: 0 -%}
+  {%- if tpst_pause_ende > tpst_jetzt -%}
+    <p class="tp-sondertag" role="note">Von Montag, 28.12., bis Mittwoch, 30.12., ist unser Fachgeschäft normal geöffnet. Die Hersteller liefern bis zum 03.01. nicht aus.</p>
+  {%- endif -%}
+{%- endif -%}
 
 {% stylesheet %}
   .tp-sondertag {
