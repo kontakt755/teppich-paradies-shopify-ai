@@ -419,19 +419,3 @@
   /* Der Haken sitzt oben rechts in der Karte: der Name laeuft nicht darunter. */
   .tp-ek__kante.is-aktiv .tp-ek__kante-kopf { padding-right: 40px; }
 }
-
-tp-yasmin-form:not([hidden]) {
-  display: block;
-  max-width: 22rem;
-  margin: 1rem auto 0;
-  text-align: center;
-  font-size: var(--tp-fs-sm);
-}
-
-tp-yasmin-form canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 1rem;
-  margin-bottom: 0.5rem;
-}
