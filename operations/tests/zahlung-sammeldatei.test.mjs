@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { auswaehlen, konfigPruefen, schonBezahltLesen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
-import { sammelLauf, belegeAbruf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr } from '../scripts/zahlung-sammeldatei.mjs';
+import { sammelLauf, belegeAbruf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr, mitZweitleser } from '../scripts/zahlung-sammeldatei.mjs';
 
 // Alle Daten erfunden. IBANs aus Fantasie-Kontonummern mit gerechneter Pruefziffer.
 function erfundeneIban(konto) {
@@ -634,6 +634,57 @@ test('IBAN nur als Bild im PDF: Texterkennung nur dann, und nur ihr Ergebnis zae
   // Erkennt die Texterkennung nichts, bleibt die IBAN unbelegt
   assert.equal(pdfRechnungPruefen({ text: mitOcr('Rechnung Nr. 700099 Gesamtbetrag 50,00', LIEFER, 'x.pdf', () => ''), nummer: '700099', brutto: 50, waehrung: 'EUR' }, { iban: LIEFER }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ text: mitOcr('Rechnung Nr. 700099 Gesamtbetrag 50,00', LIEFER, 'x.pdf', ocr), nummer: '700099', brutto: 50, waehrung: 'EUR' }, { iban: LIEFER }).status, 'ok');
+});
+
+test('Zweiter PDF-Leser: bestaetigt nur die Waehrung, und nur wenn sein Text allein die ganze Pruefung besteht', () => {
+  const kopf = `Rechnung Nr. 700099\nIBAN ${LIEFER}`;
+  const archiv = { brutto: 50, waehrung: null, nummer: '700099', datum: '2026-12-01', rechnungsdatum: '2026-12-01' };
+  let aufrufe = 0;
+  const pruefen = (zeilen, a = archiv, erster = kopf, lieferant = { iban: LIEFER }) => {
+    const g = mitZweitleser(erster, a, 'x.pdf', () => { aufrufe += 1; return zeilen && `${kopf}\n${zeilen}`; }, lieferant);
+    return pdfRechnungPruefen({ ...a, ...g }, lieferant);
+  };
+  const GUT = 'Rechnungsbetrag: 50,00 €';
+  // Waehrung bekannt, Betrag oder Nummer fehlt: er laeuft gar nicht
+  pruefen(GUT, { ...archiv, waehrung: 'EUR' });
+  assert.equal(pruefen(GUT, { ...archiv, brutto: null }).status, 'unklar');
+  assert.equal(pruefen(GUT, { ...archiv, nummer: null }).status, 'unklar');
+  assert.equal(aufrufe, 0);
+  assert.equal(pruefen(GUT).status, 'ok');
+  assert.equal(pruefen(`${GUT}\nDie Ware bleibt unser Eigentum, bis sie vollständig bezahlt ist`).status, 'ok');
+  assert.equal(pruefen('Rechnungsbetrag: 1.234,50 €', { ...archiv, brutto: 1234.5 }).status, 'ok');
+  for (const schlecht of ['', 'Rechnungsbetrag: 60,00 €', 'Rechnungsbetrag: 150,00 €', 'Rechnungsbetrag: -50,00 €', 'Rechnungsbetrag: −50,00 €', 'Rechnungsbetrag: – 50,00 €',
+    'Rechnungsbetrag: 50,00 CHF', 'Konto EUR\nPreise in CHF\nRechnungsbetrag: 50,00', 'Rechnungsbetrag: 50,00        Konto EUR', 'Rechnungsbetrag: 50,00\nVersandfrei ab 100 EUR',
+    'Rechnungsbetrag: 50,00 Fr.\nVersandfrei ab 50,00 EUR', 'Rechnungsbetrag: 50,00 CAD\nVersandfrei ab 50,00 EUR', 'Rechnungsbetrag: 50,00\nAb 1 050,00 EUR versandfrei', 'Rechnungsbetrag: 50,00\nDifferenz: -  50,00 EUR', 'Rechnungsbetrag: -   50,00 EUR',
+    'Rechnungsbetrag: 50,00 €      Offener Saldo 500,00 €', 'Rechnungsbetrag: 50,00 €\nRechnungsbetrag: 60,00 €',
+    ...['Gutschrift', 'G u t s c h r i f t', 'S t o r n o', 'Zahlungsart: PayPal', 'Zahlung per Kreditkarte', 'SEPA-Mandat M-123', 'Abschlagsrechnung', 'Der Betrag wird per SEPA-Lastschrift eingezogen.', 'Zahlbar innerhalb von 10 Tagen mit 3% Skonto'].map(z => `${GUT}\n${z}`)])
+    assert.equal(pruefen(schlecht).status, 'unklar', schlecht);
+  // Der erste Text widerspricht (anderer Betrag, andere Waehrung)
+  assert.equal(pruefen(GUT, archiv, `${kopf}\nRechnungsbetrag: 60,00`).status, 'unklar');
+  assert.equal(pruefen(GUT, archiv, `${kopf}\nAlle Preise in CHF`).status, 'unklar');
+  // Bestaetigte Skonto-Vorlage, beide Texte nennen sie: Skonto wie sonst
+  const vorlage = { skontoTage: 10, skontoProzent: 3, bedingungen: 'Zahlbar: 10 Tage -3% Skonto 30 Tage Netto' };
+  const SKONTO = 'Zahlbar: 10 Tage -3% Skonto\n30 Tage Netto';
+  const mit = pruefen(`${GUT}\n${SKONTO}`, archiv, `${kopf}\n${SKONTO}`, { iban: LIEFER, vorlage });
+  assert.equal(mit.status, 'ok', mit.grund);
+  assert.equal(pruefen(GUT, archiv, `${kopf}\n${SKONTO}`, { iban: LIEFER, vorlage }).status, 'unklar');
+  for (const gut of ['Rechnungsbetrag:        50,00     €', 'Rechnungsbetrag: EUR   50,00', 'Rechnungsbetrag: 50,00 Euro']) assert.equal(pruefen(gut).status, 'ok', gut);
+  assert.equal(pruefen(GUT, archiv, `${kopf}\nRechnungsbetrag: 50,00 F r a n k e n`).status, 'unklar');
+});
+
+test('Zweiter PDF-Leser im Lauf: Waehrung fehlt im Archiv, Texterkennung zaehlt mit', () => {
+  const privat = privatOrdner();
+  const monat = path.join(privat, 'belege-archiv', '2026', '11');
+  fs.mkdirSync(monat, { recursive: true });
+  fs.writeFileSync(path.join(monat, 'neu.pdf'), '%PDF-1.4 erfunden');
+  fs.writeFileSync(path.join(monat, 'manifest.json'), JSON.stringify({ belege: [{ datei: 'neu.pdf', format: 'pdf', pdfLesbar: true, rolle: 'rechnung', anbieterSchluessel: 'lieferant-a.example', dublette: null, rechnungsnummer: 'R-2026-501', brutto: 1234.5, waehrung: null, tag: '2026-11-03' }] }));
+  const status = (text, layout, ocr = () => '') => statusVon(listeLesen(privat, sammelLauf({ privat, jetzt: HEUTE, pdf: () => ({ text }), layout: () => layout, ocr })), 'R-2026-501');
+  const mitIban = `Rechnung Nr. R-2026-501\nIBAN ${LIEFER}`;
+  const GUT = `${mitIban}\nGesamtbetrag 1.234,50 EUR`;
+  assert.equal(status(mitIban, ''), 'UNKLAR');
+  assert.equal(status(mitIban, GUT), 'IN DATEI');
+  assert.equal(status('Rechnung Nr. R-2026-501', GUT, () => `IBAN ${LIEFER}`), 'IN DATEI');
+  assert.equal(status('Rechnung Nr. R-2026-501', GUT, () => `IBAN ${LIEFER}\nAlle Preise in CHF`), 'UNKLAR');
 });
 
 test('Spaltensatz aus der Texterkennung: Brutto nur ueber die Rechenprobe Netto + MwSt', () => {

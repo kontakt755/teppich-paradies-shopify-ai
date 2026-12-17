@@ -28,6 +28,7 @@
  * ist freiwillig (Benutzer 20.11.2026): was nach der letzten Buchung bezahlt wurde, kennt die Vormerkliste,
  * deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
  * Rechnungen nicht eingetragener Absender (ab PDF_AB) stehen mit Namen als UNKLAR in der Pruefliste.
+ * Fehlt nur die Waehrung, liest pdftotext das PDF ein zweites Mal; bestaetigt es den Archivbetrag nicht in EUR, bleibt die Rechnung UNKLAR.
  * Die Ausgabe nennt nur Zahlen.
  */
 
@@ -36,11 +37,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { belegeOrdner, berlinTag, istPdf, istEigen } from '../lib/belege.mjs';
+import { belegeOrdner, berlinTag, istPdf, istEigen, pdfTextLesen } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { auszugLesen } from '../lib/belege-bank.mjs';
 import { nurFehlende } from '../lib/lexware-umsaetze.mjs';
-import { konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
+import { pdfRechnungPruefen, pdfTextGlaetten, konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
 import { auswahlSchluessel, drucklisteHtml, liesEntwurf, schreibeEntwurf, laufWoche, berlin, auszugZuAlt, entwurfAus, euro, wortFreigabe } from '../lib/zahlung-freigabe.mjs';
@@ -62,12 +63,49 @@ export function ocrText(pfad) {
   return r.status === 0 ? String(r.stdout || '') : '';
 }
 
+/**
+ * Zweiter PDF-Leser (poppler, Benutzer 17.12.2026) fuer Rechnungen, bei denen der erste die Betragszeile nicht liefert,
+ * der Betrag aber im Archiv steht. Fehlt pdftotext (CI) oder scheitert es: leerer Text, dann bleibt es beim ersten Leser.
+ */
+export function layoutText(pfad) {
+  const umgebung = { ...process.env, PATH: `${process.env.PATH || ''}${path.delimiter}/opt/homebrew/bin${path.delimiter}/usr/local/bin` };
+  const r = spawnSync('pdftotext', ['-layout', pfad, '-'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024, env: umgebung });
+  return r.status === 0 ? String(r.stdout || '') : '';
+}
+
+const ANDERE_WAEHRUNG = /[$£¥]|\b(?:USD|GBP|CHF|SFr|PLN|CZK|DKK|SEK|NOK|HUF|TRY|JPY|Franken|Dollar|Zloty|Kronen)\b/i;
+
+/**
+ * Der zweite Leser bestaetigt nur die Waehrung, wenn Betrag und Nummer im Archiv stehen und allein sie fehlt. Sein Text
+ * muss dafuer allein die ganze Rechnungspruefung bestehen (IBAN, Nummer, Betrag, Zahlungsart, Gutschrift, Skonto) und EUR
+ * in der Zeile des Rechnungsbetrags nennen; kein Text darf eine andere Waehrung oder einen anderen Betrag nennen, und
+ * Skonto nennen beide oder keiner. Uebernommen wird nur die Betragszeile. Sonst bleibt es wie ohne ihn (UNKLAR).
+ */
+export function mitZweitleser(text, archiv, pfad, layout, lieferant) {
+  const ohne = { text, waehrung: archiv.waehrung };
+  if (archiv.waehrung || !archiv.nummer || !(archiv.brutto > 0)) return ohne;
+  const erster = pdfTextGlaetten(text);
+  const eins = pdfTextLesen(erster);
+  if (eins.waehrung || eins.betragMehrdeutig || (eins.brutto !== null && eins.brutto !== archiv.brutto)) return ohne;
+  const zweiter = pdfTextGlaetten(layout(pfad));
+  if ([erster, zweiter].some(t => ANDERE_WAEHRUNG.test(t)) || pdfTextLesen(zweiter).brutto !== archiv.brutto) return ohne;
+  if (/skonto/i.test(zweiter) !== /skonto/i.test(erster)) return ohne;
+  if (pdfRechnungPruefen({ ...archiv, text: zweiter, waehrung: 'EUR' }, lieferant).status !== 'ok') return ohne;
+  const [ganz, rest] = archiv.brutto.toFixed(2).split('.');
+  const betrag = `${ganz.replace(/\B(?=(\d{3})+$)/g, '\\.?')},${rest}`;
+  // Jede Zeile mit dem Rechnungsbetrag besteht nur aus Beschriftung, Betrag und EUR (kein Vorzeichen, keine Nachbarspalte).
+  const nurEur = new RegExp(`^[\\s\\p{L}:.]*(?:(?:€|\\bEUR)\\s*${betrag}|\\s${betrag}\\s*(?:€|EUR|Euro))\\s*$`, 'u');
+  const zeilen = zweiter.split(/\r?\n/).filter(z => pdfTextLesen(z).brutto !== null);
+  if (!zeilen.length || !zeilen.every(z => nurEur.test(z))) return ohne;
+  return { text: `${text}\nRechnungsbetrag: ${archiv.brutto.toFixed(2).replace('.', ',')} EUR`, waehrung: 'EUR' };
+}
+
 /** PDF-Text; fehlt die erwartete IBAN (oder der Betrag) darin, wird zusaetzlich die Texterkennung angehaengt. */
 export const mitOcr = (text, iban, pfad, ocr, betragFehlt = false) => ((!iban || nurIban(text).includes(iban)) && !betragFehlt ? text : `${text}\n${ocr(pfad)}`);
 const nurIban = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Rechnungen aller archivierten Monate; XML- bzw. PDF-Text nur fuer konfigurierte Lieferanten. */
-function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
+function belegeLesen(privat, lieferanten, pdf, ocr = ocrText, layout = layoutText) {
   const wurzel = belegeOrdner(privat);
   const belege = [];
   const fremde = [];
@@ -98,8 +136,10 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
           const pdfPfad = path.join(ordner, b.datei);
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';
           // Ohne Betrag im Archiv steht er meist nur im Bild: dann ebenfalls Texterkennung.
-          const text = roh && mitOcr(roh, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
-          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { text, nummer: b.rechnungsnummer || null, brutto: b.brutto ?? null, waehrung: b.waehrung || null, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
+          const archiv = { brutto: b.brutto ?? null, waehrung: b.waehrung || null, nummer: b.rechnungsnummer || null, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null };
+          const mitBild = roh && mitOcr(roh, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
+          const gelesen = mitBild ? mitZweitleser(mitBild, archiv, pdfPfad, layout, lieferanten[b.anbieterSchluessel]) : { text: '', waehrung: archiv.waehrung };
+          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { ...archiv, ...gelesen } });
           continue;
         }
         // Fehlt in der XML das Empfaengerkonto, darf es im PDF derselben Mail stehen (nur bei Bedarf gelesen).
@@ -198,7 +238,7 @@ function bankLesen(privat, pdf, heute, { iban, downloads }) {
 }
 
 /** @returns zahlen fuer die Ausgabe (keine Namen, keine IBAN) */
-export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText, liste: listeSchreiben = true, nurWenn = null }) {
+export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText, layout = layoutText, liste: listeSchreiben = true, nurWenn = null }) {
   const ordner = path.join(privat, 'zahlungen');
   const konfigPfad = path.join(ordner, 'konfiguration.json');
   if (!fs.existsSync(konfigPfad)) throw new Error(`Konfiguration fehlt: ${konfigPfad} (Aufbau steht im Kopf des Skripts)`);
@@ -206,7 +246,7 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
   const vorgemerktPfad = path.join(ordner, 'vorgemerkt.json');
   const vorgemerkt = jsonLesen(vorgemerktPfad, []);
   const heute = berlinTag(jetzt.toISOString());
-  const { belege, fremde, andere, vorStart } = belegeLesen(privat, konfig.lieferanten, pdf, ocr);
+  const { belege, fremde, andere, vorStart } = belegeLesen(privat, konfig.lieferanten, pdf, ocr, layout);
   const abgleich = bankLesen(privat, pdf, heute, { iban: konfig.auftraggeber.iban, downloads });
   // zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege, die keine Zahlung brauchen (Anschreiben, Anhang, eigene Rechnung).
   const erledigt = jsonLesen(path.join(ordner, 'erledigt.json'), {});
