@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { sichern, alteSicherungenAufraeumen, vorhandeneQuellen, SICHERUNGSPFADE, NICHT_GESICHERT, kopieAblegen, kopieVermerken, fehlerVermerken, parseArgs } from '../scripts/sicherung.mjs';
+import { lagerTagAblegen, sichern, alteSicherungenAufraeumen, vorhandeneQuellen, SICHERUNGSPFADE, NICHT_GESICHERT, kopieAblegen, kopieVermerken, fehlerVermerken, parseArgs } from '../scripts/sicherung.mjs';
 import { betriebszustand } from '../lib/betriebszustand.mjs';
 import { oeffne } from '../../social/lib/db.mjs';
 import { sichereDatenbank } from '../../social/lib/ablauf.mjs';
@@ -398,4 +398,17 @@ test('Wiederherstellen nach README: Social-Datenbank und Highlight-Stand kommen 
   const stand = liesHighlightStand(neu);
   assert.equal(stand?.bereiche?.Verlegung, 3, 'die Highlight-Zaehlung kommt zurueck');
   assert.deepEqual(stand.einsortiert, [7]);
+});
+
+test('lagerTagAblegen: Lagerliste je Tag, zweiter Lauf am selben Tag ueberschreibt, ohne Datei nichts', () => {
+  const dir = tmpDir();
+  assert.equal(lagerTagAblegen({ privatDir: dir, jetzt: new Date('2026-12-17T05:00:00Z') }), null);
+  fs.writeFileSync(path.join(dir, 'musterlager.json'), '{"a":1}');
+  const p1 = lagerTagAblegen({ privatDir: dir, jetzt: new Date('2026-12-17T05:00:00Z') });
+  assert.equal(path.basename(p1), '2026-12-17.json');
+  fs.writeFileSync(path.join(dir, 'musterlager.json'), '{"a":2}');
+  lagerTagAblegen({ privatDir: dir, jetzt: new Date('2026-12-17T20:00:00Z') });
+  lagerTagAblegen({ privatDir: dir, jetzt: new Date('2026-12-18T05:00:00Z') });
+  assert.equal(fs.readFileSync(p1, 'utf8'), '{"a":2}');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'musterlager-tage')).sort(), ['2026-12-17.json', '2026-12-18.json']);
 });
