@@ -65,7 +65,7 @@ export const ART_ZAHLUNG = Object.freeze({
   freigabe: 'Sammelüberweisung freigeben',
   auszug: 'Kontoauszug fehlt – Commerzbank-CSV in Downloads legen',
   mailFehlt: 'Sammelüberweisung nicht gemailt – Datei selbst ins Banking laden',
-  prueferFehler: 'Sammelüberweisung NICHT hochladen – Zwischenprüfer hat Fehler gefunden',
+  prueferFehler: 'Sammelüberweisung NICHT hochladen – vom Zwischenprüfer nicht freigegeben',
 });
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({

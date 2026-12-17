@@ -274,6 +274,10 @@ export function zwischenpruefen(privat, datei) {
  * Nachfassens. Ohne `mailAn` oder Postfach: keine Mail, nur ein Hinweis im Ergebnis.
  */
 export async function laufMailen({ privat, ergebnis, senden = sendeMail, pruefen = zwischenpruefen }) {
+  // Zuerst pruefen, auch wenn danach keine Mail geht: sonst hiesse es „selbst ins Banking laden“ fuer eine ungepruefte Datei.
+  // Fuer autoLauf: ein „NICHT HOCHLADEN“ darf nicht als Versand gelten (S03#2).
+  const pruef = ergebnis.datei ? pruefen(privat, ergebnis.datei) : null;
+  ergebnis.pruefFrei = pruef ? pruef.frei : null;
   const konfig = konfigPruefen(JSON.parse(fs.readFileSync(path.join(privat, 'zahlungen', 'konfiguration.json'), 'utf8')));
   if (!konfig.mailAn) return 'keine Mail: mailAn fehlt in der Konfiguration';
   const pf = lesePostfach(postfachPfad(privat));
@@ -281,9 +285,6 @@ export async function laufMailen({ privat, ergebnis, senden = sendeMail, pruefen
   const ordner = path.join(privat, 'zahlungen');
   const liste = fs.readFileSync(path.join(ordner, ergebnis.pruefliste));
   const inhalt = mailInhalt(liste.toString('utf8'), { lauf: ergebnis.lauf, datei: ergebnis.datei, zahlungen: ergebnis.zahlungen, summe: ergebnis.summe });
-  const pruef = ergebnis.datei ? pruefen(privat, ergebnis.datei) : null;
-  // Fuer autoLauf: ein „NICHT HOCHLADEN“ darf nicht als Versand gelten (S03#2). Vor dem Senden gesetzt, damit es auch bei Sendefehler da ist.
-  ergebnis.pruefFrei = pruef ? pruef.frei : null;
   const betreff = pruef && !pruef.frei ? `NICHT HOCHLADEN – ${inhalt.betreff}` : inhalt.betreff;
   const text = pruef ? `${pruef.frei ? '' : 'Der Zwischenprüfer hat Fehler gefunden: diese Datei NICHT hochladen.\n\n'}${inhalt.text}\n\n${pruef.bericht}` : inhalt.text;
   const anhaenge = [{ name: ergebnis.pruefliste, typ: 'text/csv', inhalt: liste }];
@@ -374,12 +375,12 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
         // und ist vorgemerkt, also kein zweiter Schreiblauf - ein Mensch schickt sie und bekommt den Hinweis.
         // Meldet der Zwischenpruefer Fehler (oder lief er nicht), ist die Datei nicht versendet, auch wenn die Mail
         // „NICHT HOCHLADEN“ rausging: Stand wie mail-fehlt (Karte bleibt, Exit 1), die Vormerkung nimmt ein Mensch zurueck (S03#2).
-        const pruefFehler = ergebnis.pruefFrei === false;
+        const pruefFehler = ergebnis.pruefFrei !== true;
         const gemailt = /^gesendet/.test(String(ergebnis.mail || ''));
         const gesendet = gemailt && !pruefFehler;
         const stand = gesendet ? 'versendet' : 'mail-fehlt';
         schreibeEntwurf(privat, { ...aktuell, stand, am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail, ...(pruefFehler ? { pruefer: 'fehler' } : {}) });
-        const prueferText = `der Zwischenprüfer hat Fehler gefunden – Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) NICHT hochladen.`;
+        const prueferText = `der Zwischenprüfer hat ${ergebnis.pruefFrei === false ? 'Fehler gefunden' : 'die Datei nicht geprüft'} – Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) NICHT hochladen.`;
         ergebnis.telegram = await telegram(privat, pruefFehler
           ? (gemailt
             ? `Sammelüberweisung gemailt, aber ${prueferText} Bericht in der Mail; wird sie verworfen, die Einträge aus vorgemerkt.json löschen.`
@@ -402,9 +403,11 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   const dateienNichtLesbar = ergebnis.bankDateienNichtLesbar || 0;
   const zeilenNichtLesbar = ergebnis.bankZeilenNichtLesbar || 0;
   const unlesbar = [dateienNichtLesbar ? `${dateienNichtLesbar} Datei${dateienNichtLesbar === 1 ? '' : 'en'}` : '', zeilenNichtLesbar ? `${zeilenNichtLesbar} Buchungszeile${zeilenNichtLesbar === 1 ? '' : 'n'}` : ''].filter(Boolean).join(' und ');
+  // Der neue Export muss vor der Luecke beginnen; feste 30 Tage schliessen eine aeltere nie.
+  const lueckeAb = /\d{4}-\d{2}-\d{2}/.exec(String(ergebnis.bankLuecke || ''))?.[0] || 'vor 30 Tagen';
   const sperre = [
-    unlesbar ? `${unlesbar} im Ordner bank-export nicht lesbar: bitte dort entfernen oder durch einen neuen Commerzbank-CSV-Export ersetzen` : '',
-    ergebnis.bankLuecke ? `Kontoauszug lückenhaft (${ergebnis.bankLuecke}): bitte Commerzbank-Umsätze der letzten 30 Tage als CSV hier im Chat senden oder in Downloads speichern` : '',
+    unlesbar ? `${unlesbar} nicht lesbar: bitte die Datei im Ordner bank-export und in Downloads löschen (sonst kommt sie von dort zurück), dann einen neuen Commerzbank-CSV-Export speichern` : '',
+    ergebnis.bankLuecke ? `Kontoauszug lückenhaft (${ergebnis.bankLuecke}): bitte Commerzbank-Umsätze ab ${lueckeAb} bis heute als CSV hier im Chat senden oder in Downloads speichern` : '',
   ].filter(Boolean).join('; ') || null;
   const auszugFehlt = auszugZuAlt(ergebnis.auszugBis, heute) || Boolean(sperre);
   const neu = entwurfAus({ woche, ergebnis, zeilen: ergebnis.zeilen, jetzt, auszugFehlt });
