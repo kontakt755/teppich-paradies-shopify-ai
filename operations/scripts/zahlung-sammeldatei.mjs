@@ -140,7 +140,7 @@ export function exporteHolen(ordner, iban, downloads) {
  * Umsaetze aus Lexware (Spalte „Quelle“) ergaenzen nur, was in keinem Export der Bank steht.
  */
 export function exporteZusammenfuehren(jeDatei) {
-  const schluessel = b => [b.datum, b.betrag, b.name, b.iban, b.zweck].join('|');
+  const schluessel = b => [b.quelle || '', b.datum, b.betrag, b.name, b.iban, b.zweck].join('|');
   const genommen = new Map();
   const buchungen = [];
   const ausLexware = [];
@@ -153,7 +153,8 @@ export function exporteZusammenfuehren(jeDatei) {
       if (n > (genommen.get(k) || 0)) { genommen.set(k, n); (b.quelle === 'Lexware' ? ausLexware : buchungen).push(b); }
     }
   }
-  buchungen.push(...nurFehlende(ausLexware, buchungen));
+  const ergaenzt = nurFehlende(ausLexware, buchungen);
+  buchungen.push(...ergaenzt.fehlt);
   const spannen = jeDatei.filter(l => l.length).map(l => l.map(b => b.datum).sort()).map(d => [d[0], d.at(-1)]).sort((a, b) => a[0].localeCompare(b[0]));
   // Gebucht wird nur an Banktagen: Luecke erst, wenn ein Werktag zwischen zwei Exporten fehlt.
   // shortcut: der CSV-Export nennt keinen Zeitraum, also zaehlen Buchungstage. Ein Feiertag oder ein Werktag ohne
@@ -163,7 +164,8 @@ export function exporteZusammenfuehren(jeDatei) {
     for (let t = tagPlus(a, 1); t < b; t = tagPlus(t, 1)) if (![0, 6].includes(new Date(`${t}T12:00:00Z`).getUTCDay())) return true;
     return false;
   };
-  let luecke = null;
+  // Nicht eindeutig zuordenbar wirkt wie eine Luecke: ein neuer Export der Bank loest beides auf.
+  let luecke = ergaenzt.mehrdeutig.length ? `gleich hohe Umsätze am ${ergaenzt.mehrdeutig[0]} nicht eindeutig` : null;
   let bis = spannen[0]?.[1];
   for (const [von, ende] of spannen.slice(1)) {
     if (von > bis && werktagDazwischen(bis, von) && !luecke) luecke = `${bis} bis ${von}`;

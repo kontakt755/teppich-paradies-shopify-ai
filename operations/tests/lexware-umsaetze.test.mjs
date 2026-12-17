@@ -76,6 +76,41 @@ test('Zusammenfuehren: Lexware ergaenzt nur, was im Bank-Export fehlt, egal in w
   }
 });
 
+const b = (name, zweck, quelle) => ({ datum: '2026-12-11', betrag: -50, name, iban: '', zweck, ...(quelle ? { quelle } : {}) });
+const beide = (bankListe, lexListe) => [[bankListe, lexListe], [lexListe, bankListe]].map(d => exporteZusammenfuehren(d));
+
+test('gleich hohe Zahlungen: die zweite geht in keiner Reihenfolge verloren (Codex P1 zu #3206)', () => {
+  const A = b('A', 'RE 1001');
+  for (const lex of [[b('A', 'RE 1001', 'Lexware'), b('B', 'RE 2002', 'Lexware')], [b('B', 'RE 2002', 'Lexware'), b('A', 'RE 1001', 'Lexware')]]) {
+    for (const r of beide([A], lex)) {
+      assert.deepEqual(r.buchungen.map(x => x.name).sort(), ['A', 'B']);
+      assert.equal(r.luecke, null);
+    }
+  }
+});
+
+test('gleich hohe Zahlungen ohne eindeutigen Zweck sperren und behalten alles', () => {
+  const faelle = [
+    [[b('A', 'ganz anderer Text')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 2002', 'Lexware')]],
+    [[b('A', '')], [b('A', '', 'Lexware'), b('B', '', 'Lexware')]],
+    // „RE 1001 2026“ enthaelt ohne Leerzeichen auch „RE 10012“: nicht eindeutig.
+    [[b('A', 'RE 1001 2026')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 10012', 'Lexware')]],
+  ];
+  for (const [bankListe, lex] of faelle) {
+    for (const r of beide(bankListe, lex)) {
+      assert.match(r.luecke, /nicht eindeutig/);
+      assert.ok(r.buchungen.some(x => x.name === 'B'));
+    }
+  }
+});
+
+test('zwei voellig gleiche Zeilen in Lexware, eine bei der Bank: eine kommt dazu', () => {
+  for (const r of beide([b('PayPal', 'x')], [b('PayPal', 'PP', 'Lexware'), b('PayPal', 'PP', 'Lexware')])) {
+    assert.equal(r.buchungen.length, 2);
+    assert.equal(r.luecke, null);
+  }
+});
+
 function ordner() {
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'lexware-'));
   const ziel = path.join(privat, 'laden-entlastung-2026-11', 'bank-export');

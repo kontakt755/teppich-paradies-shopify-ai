@@ -27,6 +27,7 @@ export function lexwareLauf({ privat, texte, schreiben = false }) {
   const v = vergleichen(lexware, bank);
   let gesperrt = null;
   if (v.fehltInBank.length || v.fehltInLexware.length) gesperrt = 'Lexware passt nicht zum Bank-Export';
+  else if (v.mehrdeutig.length) gesperrt = `gleich hohe Umsätze am ${v.mehrdeutig.join(', ')} nicht eindeutig, neuer Bank-Export nötig`;
   else if (!v.gleich) gesperrt = 'keine Überlappung mit dem Bank-Export, weiter zurück lesen';
   const datei = schreiben && !gesperrt ? `lexware_${v.lexVon}_${v.lexBis}.csv` : null;
   if (datei) {

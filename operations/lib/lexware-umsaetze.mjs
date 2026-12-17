@@ -56,18 +56,48 @@ export function seitenLesen(texte) {
   return raus.filter(b => cent(b.betrag) !== 0);
 }
 
+const gruppen = (liste) => {
+  const raus = new Map();
+  for (const b of liste) raus.set(schluessel(b), [...(raus.get(schluessel(b)) || []), b]);
+  return raus;
+};
+const zeichen = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '');
+const text = b => zeichen(b.zweck);
+
+/** Was in `a` ueber die Zahl gleicher Buchungen (Tag und Betrag) in `b` hinausgeht. Nur zum Zaehlen. */
+const ueberzaehlig = (a, b) => {
+  const da = gruppen(b);
+  return [...gruppen(a)].flatMap(([k, liste]) => liste.slice((da.get(k) || []).length));
+};
+
 /**
  * Umsaetze aus Lexware, die im Bank-Export fehlen. Beide schreiben Namen und Zweck verschieden, deshalb
- * zaehlen Buchungstag und Betrag; jede Buchung der Bank deckt hoechstens eine aus Lexware.
+ * zaehlen Buchungstag und Betrag. Kennt Lexware davon mehr als die Bank (zwei gleich hohe Zahlungen am Tag
+ * des Exports), entscheidet der Zweck, welche schon da ist. Ist das nicht eindeutig, wird nicht geraten:
+ * eine verschluckte Zahlung koennte eine bezahlte Rechnung wieder als offen zeigen. Der Tag steht dann in
+ * `mehrdeutig` und sperrt den Abgleich.
+ * @returns {{ fehlt: object[], mehrdeutig: string[] }}
  */
 export function nurFehlende(lexware, bank) {
-  const da = new Map();
-  for (const b of bank) da.set(schluessel(b), (da.get(schluessel(b)) || 0) + 1);
-  return lexware.filter((b) => {
-    const n = da.get(schluessel(b)) || 0;
-    if (n) da.set(schluessel(b), n - 1);
-    return !n;
-  });
+  const da = gruppen(bank);
+  const fehlt = [];
+  const mehrdeutig = [];
+  for (const [k, liste] of gruppen(lexware)) {
+    const gegen = da.get(k) || [];
+    if (liste.length <= gegen.length) continue;
+    const rest = [...liste];
+    let klar = true;
+    for (const b of gegen) {
+      const treffer = rest.filter(x => text(x).length >= 4 && text(b).includes(text(x)));
+      if (new Set(treffer.map(text)).size !== 1) { klar = false; break; }
+      rest.splice(rest.indexOf(treffer[0]), 1);
+    }
+    // Lauter gleiche Zeilen: egal, welche davon schon da ist.
+    if (!klar && new Set(liste.map(x => `${zeichen(x.name)}|${text(x)}`)).size === 1) { klar = true; rest.splice(0, rest.length, ...liste.slice(gegen.length)); }
+    if (klar) fehlt.push(...rest);
+    else { mehrdeutig.push(liste[0].datum); fehlt.push(...liste); }
+  }
+  return { fehlt, mehrdeutig: [...new Set(mehrdeutig)].sort() };
 }
 
 /**
@@ -79,13 +109,14 @@ export function vergleichen(lexware, bank) {
   const lexVon = tage(lexware)[0];
   const bankBis = tage(bank).at(-1) ?? '';
   const ohneNull = bank.filter(b => cent(b.betrag) !== 0);
-  const fehlt = nurFehlende(lexware, ohneNull);
+  const fehlt = ueberzaehlig(lexware, ohneNull);
   return {
     lexVon, lexBis: tage(lexware).at(-1), bankBis,
     gleich: lexware.length - fehlt.length,
     neu: fehlt.filter(b => b.datum >= bankBis).length,
     fehltInBank: fehlt.filter(b => b.datum < bankBis),
-    fehltInLexware: nurFehlende(ohneNull, lexware).filter(b => b.datum > lexVon),
+    fehltInLexware: ueberzaehlig(ohneNull, lexware).filter(b => b.datum > lexVon),
+    mehrdeutig: nurFehlende(lexware, ohneNull).mehrdeutig,
   };
 }
 
