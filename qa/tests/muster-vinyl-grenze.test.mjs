@@ -231,6 +231,23 @@ test('tp-muster-grenze.js: Antwort von /cart/add.js mit items (nur neue Zeilen) 
   assert.deepEqual([offen[0].hidden, voll[0].hidden, box.attrs['data-tp-muster-grenze']], [true, false, 'voll']);
 });
 
+test('tp-muster-grenze.js: verspaeteter /cart.js-Abruf ueberschreibt die neuere Aenderung nicht', async () => {
+  const offen = [{ hidden: false }];
+  const voll = [{ hidden: true }];
+  const box = { setAttribute() {}, querySelectorAll: (sel) => (sel === '[data-tp-mg-offen]' ? offen : voll) };
+  const listeners = {};
+  const document = { querySelector: () => box, querySelectorAll: () => [box], addEventListener: (t, fn) => { listeners[t] = fn; } };
+  let antworten;
+  const fetch = () => new Promise((r) => { antworten = r; });
+  vm.runInNewContext(read('assets/tp-muster-grenze.js'), { window: { addEventListener() {} }, document, fetch, Promise });
+  listeners['cart:update']({ detail: {} }); // laedt /cart.js, Antwort haengt
+  listeners['cart:update']({ detail: { resource: { item_count: 2, items: [muster('a', 'vinyl'), muster('b', 'vinyl')] } } });
+  await new Promise((r) => setImmediate(r));
+  antworten({ ok: true, json: async () => ({ item_count: 1, items: [muster('a', 'vinyl')] }) });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([offen[0].hidden, voll[0].hidden], [true, false]);
+});
+
 // --- Ablauf im Konfigurator: 3 Vinyl-Muster liegen schon im Warenkorb ---
 
 class El {
