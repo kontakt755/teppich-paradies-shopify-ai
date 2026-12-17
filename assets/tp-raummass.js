@@ -221,6 +221,8 @@
           // Gleiche Breiten werden als eine Laenge bestellt, verschiedene einzeln.
           var entlang = w1 === w2 ? Math.ceil(inGrenzen(2 * bahn, grenzen) / 2) : inGrenzen(bahn, grenzen);
           if (!entlang) continue;
+          // Aufrunden auf ganze cm je Stueck darf die Obergrenze nicht reissen.
+          if (w1 === w2 && !inGrenzen(2 * entlang, grenzen)) continue;
           var p1 = typeof preis === 'function' ? preis('meter', w1, entlang) : m2(w1, entlang);
           var p2 = typeof preis === 'function' ? preis('meter', w2, entlang) : m2(w2, entlang);
           if (!(p1 > 0) || !(p2 > 0)) continue;
@@ -284,7 +286,8 @@
 
     var ohne = bewerte(nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, 0, undefined, gr)] : [], 0, rollen), preis)[0] ||
       bewerte(meterKandidaten(b, l, rollen, 0, gr), preis)[0] || null;
-    var genau = (gleich(ohne, empfohlen) || gleich(ohne, alternative)) ? null : ohne;
+    // Auf die Mindestlaenge angehoben ist nicht "genau Ihre Masse".
+    var genau = (!ohne || ohne.angehoben || gleich(ohne, empfohlen) || gleich(ohne, alternative)) ? null : ohne;
 
     [empfohlen, alternative, genau].forEach(function (k) { if (k) delete k._kosten; });
     return {
@@ -312,7 +315,7 @@
     var dort = inRichtung(b, l, rollen, z, preis, eingabe, !gedreht);
     var empfohlen = hier[0] || null;
     var ohne = inRichtung(b, l, rollen, 0, preis, eingabe, gedreht)[0] || null;
-    var genau = gleich(ohne, empfohlen) ? null : ohne;
+    var genau = (!ohne || ohne.angehoben || gleich(ohne, empfohlen)) ? null : ohne;
     var andere = dort[0] || null;
     [empfohlen, genau, andere].forEach(function (k) { if (k) delete k._kosten; });
     return {

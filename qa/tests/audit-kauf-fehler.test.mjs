@@ -133,3 +133,19 @@ test('Raumhilfe: passt nur die Zugabe nicht mehr, wird sie gekuerzt statt das St
   const ganz = RM.rolleVorschlag({ ...e, rollen: [200], minLaenge: 1400, maxLaenge: 1400, breite: 190, laenge: 1395 });
   assert.equal(ganz.empfohlen.laenge, 1400);
 });
+
+test('Raumhilfe: zwei gleiche Stuecke bleiben auch nach dem Aufrunden in den Grenzen', () => {
+  const v = RM.rolleVorschlag({ ...basis, raum: false, rollen: [200], minLaenge: 1001, maxLaenge: 1001, breite: 380, laenge: 400 });
+  assert.equal(v.zwei, null, '2 x 501 = 1002 cm gibt es nicht');
+});
+
+test('Raumhilfe: angehobenes Mass heisst nie zentimetergenau', () => {
+  for (const richtung of [undefined, 'laenge', 'breite']) {
+    for (const raum of [true, false]) {
+      const v = RM.rolleVorschlag({ ...basis, raum, rollen: [200, 400], minLaenge: 800, breite: 200, laenge: 300, richtung });
+      assert.ok(!v.genau || !v.genau.angehoben, JSON.stringify(v.genau));
+    }
+  }
+  assert.equal(RM.rolleVorschlag({ ...basis, minLaenge: 800, breite: 200, laenge: 300 }).genau, null);
+  assert.ok(RM.rolleVorschlag({ ...basis, breite: 350, laenge: 550 }).genau, 'ohne Anhebung bleibt die Option');
+});
