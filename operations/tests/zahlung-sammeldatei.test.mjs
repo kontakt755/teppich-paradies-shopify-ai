@@ -655,6 +655,7 @@ test('Zweiter PDF-Leser: bestaetigt nur die Waehrung, und nur wenn sein Text all
   assert.equal(pruefen('Rechnungsbetrag: 1.234,50 €', { ...archiv, brutto: 1234.5 }).status, 'ok');
   for (const schlecht of ['', 'Rechnungsbetrag: 60,00 €', 'Rechnungsbetrag: 150,00 €', 'Rechnungsbetrag: -50,00 €', 'Rechnungsbetrag: −50,00 €', 'Rechnungsbetrag: – 50,00 €',
     'Rechnungsbetrag: 50,00 CHF', 'Konto EUR\nPreise in CHF\nRechnungsbetrag: 50,00', 'Rechnungsbetrag: 50,00        Konto EUR', 'Rechnungsbetrag: 50,00\nVersandfrei ab 100 EUR',
+    'Rechnungsbetrag: 50,00 Fr.\nVersandfrei ab 50,00 EUR', 'Rechnungsbetrag: 50,00 CAD\nVersandfrei ab 50,00 EUR', 'Rechnungsbetrag: 50,00\nAb 1 050,00 EUR versandfrei', 'Rechnungsbetrag: 50,00\nDifferenz: -  50,00 EUR', 'Rechnungsbetrag: -   50,00 EUR',
     'Rechnungsbetrag: 50,00 €      Offener Saldo 500,00 €', 'Rechnungsbetrag: 50,00 €\nRechnungsbetrag: 60,00 €',
     ...['Gutschrift', 'G u t s c h r i f t', 'S t o r n o', 'Zahlungsart: PayPal', 'Zahlung per Kreditkarte', 'SEPA-Mandat M-123', 'Abschlagsrechnung', 'Der Betrag wird per SEPA-Lastschrift eingezogen.', 'Zahlbar innerhalb von 10 Tagen mit 3% Skonto'].map(z => `${GUT}\n${z}`)])
     assert.equal(pruefen(schlecht).status, 'unklar', schlecht);
@@ -666,6 +667,9 @@ test('Zweiter PDF-Leser: bestaetigt nur die Waehrung, und nur wenn sein Text all
   const SKONTO = 'Zahlbar: 10 Tage -3% Skonto\n30 Tage Netto';
   const mit = pruefen(`${GUT}\n${SKONTO}`, archiv, `${kopf}\n${SKONTO}`, { iban: LIEFER, vorlage });
   assert.equal(mit.status, 'ok', mit.grund);
+  assert.equal(pruefen(GUT, archiv, `${kopf}\n${SKONTO}`, { iban: LIEFER, vorlage }).status, 'unklar');
+  for (const gut of ['Rechnungsbetrag:        50,00     €', 'Rechnungsbetrag: EUR   50,00', 'Rechnungsbetrag: 50,00 Euro']) assert.equal(pruefen(gut).status, 'ok', gut);
+  assert.equal(pruefen(GUT, archiv, `${kopf}\nRechnungsbetrag: 50,00 F r a n k e n`).status, 'unklar');
 });
 
 test('Zweiter PDF-Leser im Lauf: Waehrung fehlt im Archiv, Texterkennung zaehlt mit', () => {

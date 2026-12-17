@@ -77,22 +77,26 @@ const ANDERE_WAEHRUNG = /[$£¥]|\b(?:USD|GBP|CHF|SFr|PLN|CZK|DKK|SEK|NOK|HUF|TR
 
 /**
  * Der zweite Leser bestaetigt nur die Waehrung, wenn Betrag und Nummer im Archiv stehen und allein sie fehlt. Sein Text
- * muss dafuer allein die ganze Rechnungspruefung bestehen (IBAN, Nummer, Betrag, Zahlungsart, Gutschrift, Skonto) und den
- * Archivbetrag mit EUR direkt daneben nennen; kein Text darf eine andere Waehrung, einen anderen Betrag oder Skonto
- * nennen, das der erste nicht kennt. Uebernommen wird nur die Betragszeile. Sonst bleibt es wie ohne ihn (UNKLAR).
+ * muss dafuer allein die ganze Rechnungspruefung bestehen (IBAN, Nummer, Betrag, Zahlungsart, Gutschrift, Skonto) und EUR
+ * in der Zeile des Rechnungsbetrags nennen; kein Text darf eine andere Waehrung oder einen anderen Betrag nennen, und
+ * Skonto nennen beide oder keiner. Uebernommen wird nur die Betragszeile. Sonst bleibt es wie ohne ihn (UNKLAR).
  */
 export function mitZweitleser(text, archiv, pfad, layout, lieferant) {
   const ohne = { text, waehrung: archiv.waehrung };
   if (archiv.waehrung || !archiv.nummer || !(archiv.brutto > 0)) return ohne;
-  const eins = pdfTextLesen(pdfTextGlaetten(text));
+  const erster = pdfTextGlaetten(text);
+  const eins = pdfTextLesen(erster);
   if (eins.waehrung || eins.betragMehrdeutig || (eins.brutto !== null && eins.brutto !== archiv.brutto)) return ohne;
   const zweiter = pdfTextGlaetten(layout(pfad));
-  if ([text, zweiter].some(t => ANDERE_WAEHRUNG.test(t)) || pdfTextLesen(zweiter).brutto !== archiv.brutto) return ohne;
-  if (/skonto/i.test(zweiter) && !/skonto/i.test(text)) return ohne;
+  if ([erster, zweiter].some(t => ANDERE_WAEHRUNG.test(t)) || pdfTextLesen(zweiter).brutto !== archiv.brutto) return ohne;
+  if (/skonto/i.test(zweiter) !== /skonto/i.test(erster)) return ohne;
   if (pdfRechnungPruefen({ ...archiv, text: zweiter, waehrung: 'EUR' }, lieferant).status !== 'ok') return ohne;
   const [ganz, rest] = archiv.brutto.toFixed(2).split('.');
   const betrag = `${ganz.replace(/\B(?=(\d{3})+$)/g, '\\.?')},${rest}`;
-  if (!new RegExp(`(?<![\\d.,−–—-])(?<![−–—-]\\s)(?:(?:€|\\bEUR) ?${betrag}(?![\\d−–—-])|${betrag} ?(?:€|EUR\\b|Euro\\b))`).test(zweiter)) return ohne;
+  // Jede Zeile mit dem Rechnungsbetrag besteht nur aus Beschriftung, Betrag und EUR (kein Vorzeichen, keine Nachbarspalte).
+  const nurEur = new RegExp(`^[\\s\\p{L}:.]*(?:(?:€|\\bEUR)\\s*${betrag}|\\s${betrag}\\s*(?:€|EUR|Euro))\\s*$`, 'u');
+  const zeilen = zweiter.split(/\r?\n/).filter(z => pdfTextLesen(z).brutto !== null);
+  if (!zeilen.length || !zeilen.every(z => nurEur.test(z))) return ohne;
   return { text: `${text}\nRechnungsbetrag: ${archiv.brutto.toFixed(2).replace('.', ',')} EUR`, waehrung: 'EUR' };
 }
 
