@@ -346,6 +346,16 @@ function nachlaufQuelle(privat) {
 }
 
 /**
+ * Zwischenpruefer gab die Datei nicht frei (S03#2): die Rechnungen sind schon vorgemerkt. Abhaken, sobald die Datei
+ * geprueft ist oder ihre Eintraege aus vorgemerkt.json geloescht sind. Einen Bericht gibt es nur, wenn die Mail ging.
+ */
+const prueferKarte = w => ({
+  nummer: freigabeNummer('zahlung', `${w.id}:pruefer`), quelle: 'zahlung', art: ART_ZAHLUNG.prueferFehler,
+  zusatz: `${w.datei || 'Datei'}, ${w.zahlungen} Zahlungen: ${/^gesendet/.test(String(w.mail || '')) ? 'Bericht in der Mail' : 'keine Mail mit Bericht, Zwischenprüfer neu laufen lassen'}; wird sie verworfen, die Einträge aus vorgemerkt.json löschen`,
+  seit: w.am, link: '', intern: true, abhakbar: true,
+});
+
+/**
  * Quelle 6 (Benutzer 2026-12-04): Sammelueberweisung. Der Haken "erledigt" IST die Freigabe - erst danach baut der
  * stuendliche Lauf (zahlung-sammeldatei.mjs --auto) Datei und Druckliste und mailt sie. "Kontoauszug fehlt" ist nicht
  * abhakbar: die Karte geht, sobald ein frischer Commerzbank-Export in Downloads lag. Nur Inhaber.
@@ -363,13 +373,13 @@ function zahlungQuelle(privat) {
     const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
     vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
   } else if (e.stand === 'mail-fehlt' && e.pruefer === 'fehler') {
-    // Zwischenpruefer meldet „NICHT HOCHLADEN“ (S03#2): die Rechnungen sind schon vorgemerkt. Abhaken, sobald die Datei
-    // geprueft ist oder ihre Eintraege aus vorgemerkt.json geloescht sind.
-    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:pruefer`), quelle: 'zahlung', art: ART_ZAHLUNG.prueferFehler, zusatz: `${e.datei || 'Datei'}, ${e.zahlungen} Zahlungen: Bericht in der Mail; wird sie verworfen, die Einträge aus vorgemerkt.json löschen`, seit: e.am || e.erstelltAm, link: '', intern: true, abhakbar: true });
+    vorschlaege.push(prueferKarte({ ...e, am: e.am || e.erstelltAm }));
   } else if (e.stand === 'mail-fehlt') {
     // Freigegeben, Datei liegt, Mail kam nicht an (#2773): abhaken, sobald die Datei im Banking ist.
     vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:mail`), quelle: 'zahlung', art: ART_ZAHLUNG.mailFehlt, zusatz: `${e.datei || 'Datei'} im Zahlungsordner, ${e.zahlungen} Zahlungen`, seit: e.am || e.erstelltAm, link: '', intern: true, abhakbar: true });
   }
+  // Offene Warnungen frueherer Wochen (autoLauf nimmt sie in den neuen Entwurf mit).
+  for (const w of e.offeneWarnungen || []) vorschlaege.push(prueferKarte(w));
   return { vorschlaege, zeit: e.geprueftAm || e.erstelltAm || null, hinweis: null };
 }
 

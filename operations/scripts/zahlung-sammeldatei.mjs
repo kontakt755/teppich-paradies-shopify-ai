@@ -423,7 +423,14 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
     if (erinnern) return { schritt: 'erinnert', stand: aktuell.stand, telegram: await telegram(privat, `Erinnerung Sammelüberweisung: ${sperre ? 'Kontoauszug gesperrt' : 'Kontoauszug fehlt noch'} – ${auszugBitte}`, telegramSenden) };
     return { schritt: 'unveraendert', stand: aktuell.stand };
   }
-  schreibeEntwurf(privat, auszugFehlt ? { ...neu, erinnertAm: heute, auszugHinweis } : neu);
+  // Eine offene Prueferwarnung ueberlebt den Wochenwechsel: ihre Rechnungen sind vorgemerkt und fielen sonst still aus
+  // allen weiteren Laeufen. Sie faellt erst weg, wenn der Inhaber die Karte abhakt (Codex #3217).
+  const abgehakt = alt?.pruefer === 'fehler' || alt?.offeneWarnungen?.length ? liesAbgehakt(privat) : {};
+  const offeneWarnungen = [
+    ...(alt?.offeneWarnungen || []),
+    ...(alt?.stand === 'mail-fehlt' && alt.pruefer === 'fehler' ? [{ id: alt.id, datei: alt.datei, zahlungen: alt.zahlungen, mail: alt.mail, am: alt.am || alt.erstelltAm }] : []),
+  ].filter(w => !['erledigt', 'nicht-noetig'].includes(abgehakt[freigabeNummer('zahlung', `${w.id}:pruefer`)]?.status));
+  schreibeEntwurf(privat, { ...neu, ...(auszugFehlt ? { erinnertAm: heute, auszugHinweis } : {}), ...(offeneWarnungen.length ? { offeneWarnungen } : {}) });
   // Nichts zu zahlen: keine Karte, keine Nachricht; der naechste Lauf prueft wieder (neue Rechnungen).
   if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt

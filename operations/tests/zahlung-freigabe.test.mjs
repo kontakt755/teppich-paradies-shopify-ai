@@ -427,3 +427,28 @@ test('Codex #2979: alte Nachricht, Antwort auf alte Ankündigung, Weiterleitung 
   const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, mailen: async ({ ergebnis }) => { ergebnis.pruefFrei = true; return 'gesendet'; }, druck: () => 'd.pdf', telegramSenden: ohneTelegram });
   assert.equal(r2.schritt, 'versendet');
 });
+
+test('Prueferwarnung bleibt ueber den Wochenwechsel offen, bis sie abgehakt ist (Codex #3217)', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf();
+  const telegramSenden = async () => {};
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden });
+  const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
+  hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
+  await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen: async ({ ergebnis }) => { ergebnis.pruefFrei = false; return 'keine Mail: x'; }, druck: () => 'd.pdf', telegramSenden });
+  const warnungen = wann => offeneFreigaben(privat, wann).offen.filter(k => k.art === ART_ZAHLUNG.prueferFehler);
+  const [w] = warnungen(FREITAG_10);
+  assert.match(w.zusatz, /keine Mail mit Bericht/);
+  // Zwei neue Wochen: die Warnung steht weiter neben dem neuen Entwurf.
+  for (const [tag, bis] of [['2026-12-11', '2026-12-10'], ['2026-12-18', '2026-12-17']]) {
+    const jetzt = new Date(`${tag}T09:30:00Z`);
+    await autoLauf({ privat, jetzt, lauf: fakeLauf({ auszugBis: bis }).lauf, telegramSenden });
+    assert.equal(liesEntwurf(privat).stand, 'wartet-freigabe', tag);
+    assert.deepEqual(warnungen(jetzt).map(k => k.nummer), [w.nummer], tag);
+  }
+  const danach = new Date('2026-12-25T09:30:00Z');
+  hakeAb(privat, { nummer: w.nummer, status: 'erledigt', von: 'test', jetzt: danach });
+  await autoLauf({ privat, jetzt: danach, lauf: fakeLauf({ auszugBis: '2026-12-24' }).lauf, telegramSenden });
+  assert.equal(warnungen(danach).length, 0);
+  assert.equal(liesEntwurf(privat).offeneWarnungen, undefined);
+});
