@@ -51,6 +51,6 @@ Kategorie-Einstieg, Sitzungen mit Warenkorb:
 
 ## Was geändert wurde (Messung)
 
-1. `domains/marketing/tp-funnel-pixel.js`: neues Ereignis `tp_haupt_in_warenkorb` (nur Hauptposition, ohne Kettelservice/Formzuschlag/Muster, ohne cm-Menge, mit `intern`). Der Pixel liegt im Shopify-Admin (Kundenereignisse „TP Funnel und Musterbestellung“) und muss nach dem Merge **1:1 neu eingefügt** werden; bis dahin ändert sich nichts.
+1. `domains/marketing/tp-funnel-pixel.js`: neues Ereignis `tp_haupt_in_warenkorb` (nur Hauptposition, ohne Muster und ohne Produkttyp `Service`, ohne cm-Menge, mit `intern`). Der Pixel liegt im Shopify-Admin (Kundenereignisse „TP Funnel und Musterbestellung“) und muss nach dem Merge **1:1 neu eingefügt** werden; bis dahin ändert sich nichts.
 2. Eigene Test-Sitzungen kennzeichnen: war mit #3226 schon fertig (`?tp_intern=1` einmal je Gerät aufrufen). Nicht mehr nötig: nur nutzen.
 3. Das `add_to_cart` der Google-&-YouTube-App lässt sich nicht ändern; für Quoten künftig `tp_haupt_in_warenkorb` bzw. ShopifyQL-Sitzungen nutzen.
