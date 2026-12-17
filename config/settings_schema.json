@@ -2687,7 +2687,7 @@
         "type": "checkbox",
         "id": "tp_eigener_mauszeiger",
         "label": "Eigener Mauszeiger (nur Geräte mit Maus)",
-        "default": true
+        "default": false
       }
     ]
   }

@@ -44,11 +44,11 @@ test('Mauszeiger: nur bei Maus, abschaltbar, ohne Spezifitaet, mit Rueckfall', (
   }
 });
 
-test('Einstellung tp_eigener_mauszeiger: Checkbox, Standard an, in der Gruppe TP Gestaltung', () => {
+test('Einstellung tp_eigener_mauszeiger: Checkbox, Standard aus, in der Gruppe TP Gestaltung', () => {
   const gruppe = schema.find((g) => g.name === 'TP Gestaltung');
   const e = gruppe?.settings.find((s) => s.id === 'tp_eigener_mauszeiger');
   assert.equal(e?.type, 'checkbox');
-  assert.equal(e?.default, true);
+  assert.equal(e?.default, false);
 });
 
 test('base.css: kein unbedingtes scroll-behavior am html-Element', () => {
