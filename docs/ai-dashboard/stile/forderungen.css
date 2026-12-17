@@ -1,0 +1,3 @@
+.fo-beispiel { border: 1px dashed currentColor; margin-bottom: 12px; }
+.fo-ueber { color: var(--danger, #b3261e); display: inline-block; }
+@media (max-width: 640px) { .fo-ueber { display: block; } }
