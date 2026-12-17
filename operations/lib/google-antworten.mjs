@@ -11,8 +11,8 @@
  * - Nur Sterne, kein Text: kurzer, abwechselnder Dank.
  * - Kurz (1-2 Saetze), menschlich, professionell. Vorname nur bei echtem Namen im Profil,
  *   nie Herr/Frau, keine Mitarbeiternamen, keine Rabatte oder Versprechen.
- * - Sicherheitsnetz: 1-2 Sterne oder Vorwuerfe (Reklamation, Mangel, Rechtliches) werden nie
- *   automatisch gepostet, sondern Entwurf. 3-4 Sterne gehen automatisch (VORLAEUFIG, 03.12.2026).
+ * - Sicherheitsnetz: 1-3 Sterne oder Vorwuerfe (Reklamation, Mangel, Rechtliches) werden nie
+ *   automatisch gepostet, sondern Entwurf. 4-5 Sterne gehen automatisch (Inhaber 17.12.2026).
  * - Bewertungen vor AB_DATUM bleiben ausserhalb der Automatik (Entscheidung offen, eher ruhen lassen).
  *
  * Bewertungstexte sind Kundendaten: Protokoll, Entwuerfe und Status liegen nur unter
@@ -24,8 +24,8 @@ export const LADEN_TELEFON = '03301 573 37 20';
 export const AB_DATUM = '2025-08-04T00:00:00Z';
 /** Was laenger unbeantwortet liegt, geht nicht mehr automatisch raus, sondern als Entwurf. */
 export const AUTO_HOECHSTENS_TAGE = 45;
-/** VORLAEUFIG (03.12.2026): ab dieser Sternzahl darf ohne Blick eines Menschen gepostet werden. */
-export const AUTO_AB_STERNEN = 3;
+/** Inhaber 17.12.2026: ab dieser Sternzahl darf ohne Blick eines Menschen gepostet werden (vorher 3). */
+export const AUTO_AB_STERNEN = 4;
 export const MAX_ZEICHEN = 320;
 
 const STERNE = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
@@ -110,7 +110,7 @@ export function einstufen(b, { jetzt = new Date(), abSternen = AUTO_AB_STERNEN }
   if (b.sterne < abSternen) return { weg: 'entwurf', grund: `${b.sterne} ${b.sterne === 1 ? 'Stern' : 'Sterne'}` };
   const tage = (jetzt.getTime() - Date.parse(b.erstellt)) / 86_400_000;
   if (tage > AUTO_HOECHSTENS_TAGE) return { weg: 'entwurf', grund: `liegt schon ${Math.floor(tage)} Tage unbeantwortet` };
-  return { weg: 'auto', grund: b.sterne <= 4 ? `${b.sterne} Sterne (automatisch, vorläufig)` : '5 Sterne' };
+  return { weg: 'auto', grund: b.sterne <= 4 ? `${b.sterne} Sterne (automatisch)` : '5 Sterne' };
 }
 
 /** Namen aus dem Bewertungstext, die nach Herr/Frau stehen: Mitarbeiter, nie in die Antwort. */

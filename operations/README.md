@@ -1389,11 +1389,11 @@ Regeln für den Text (in `pruefeAntwort` hart geprüft, nicht nur im Prompt):
 - Geht auf den Text ein; nur Sterne = kurzer Dank. Die letzten Antworten gehen als „nicht
   wiederholen“ in den Prompt, eine wortgleiche Antwort wird abgelehnt.
 
-Sicherheitsnetz (`einstufen`): Nie automatisch gepostet, sondern Entwurf werden 1–2 Sterne,
+Sicherheitsnetz (`einstufen`): Nie automatisch gepostet, sondern Entwurf werden 1–3 Sterne,
 Vorwürfe im Text (Reklamation, Mangel, Schaden, Anwalt/Gericht, Betrug, Erstattung …),
 Bewertungen, die länger als 45 Tage unbeantwortet liegen, und Texte, die auch im zweiten Versuch
-gegen eine Regel verstoßen. **3–4 Sterne gehen vorläufig automatisch raus** (Entscheidung
-03.12.2026, `AUTO_AB_STERNEN`); auf 5 setzen, wenn auch sie ein Mensch sehen soll.
+gegen eine Regel verstoßen. **4 und 5 Sterne gehen automatisch raus** (Inhaber 17.12.2026,
+`AUTO_AB_STERNEN`; vorher ab 3); auf 5 setzen, wenn auch 4 Sterne ein Mensch sehen soll.
 Bewertungen vom 03.08.2025 und früher (`AB_DATUM`) bleiben ganz außerhalb der Automatik.
 
 Entwürfe stehen rot im Control Center auf „Heute“ (auch in der Inhaber-Sicht) und kommen als
