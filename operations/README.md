@@ -875,7 +875,7 @@ keine Antwort); dort antwortet weiter ein Mensch in der WhatsApp-Business-App (C
   per `agy`. Geprüft wird, dass alle Zahlen und Auftragsnummern erhalten bleiben. Scheitern beide, geht nichts an den
   Abholer und der Verkäufer bekommt einen Hinweis.
 - 24-Stunden-Fenster: Hat der Empfänger in den letzten 23,5 h geschrieben, geht freier Text; sonst (oder bei
-  Meta-Fehler 131047) die Utility-Vorlagen `laden_auftrag` bzw. `laden_antwort` (Texte in
+  Meta-Fehler 131047) die Utility-Vorlagen `laden_auftrag_tr` (nur Türkisch, seit 14.12.) bzw. `laden_antwort` (Texte in
   `operations/lib/whatsapp-dolmetscher.mjs`, `VORLAGEN`; einreichen mit `--vorlagen-einreichen`, Stand mit
   `--vorlagen-status`).
 - Zuordnung der Antwort: zitiert der Abholer eine Nachricht, gilt dieser Auftrag; sonst der jüngste der letzten 48 h.
