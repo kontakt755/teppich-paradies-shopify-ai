@@ -3,13 +3,13 @@
   "live": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-17T12:46:57Z",
-    "verifiedBy": "Admin API (MAIN) am 17.12.2026 nach workflow:live fuer PR #3232; Rollen gegen Shopify geprueft."
+    "verifiedAt": "2026-12-17T13:39:59Z",
+    "verifiedBy": "Admin API (MAIN) am 17.12.2026 nach workflow:live; Rollen gegen Shopify geprueft."
   },
   "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-17T12:46:57Z",
+    "verifiedAt": "2026-12-17T13:39:59Z",
     "verifiedBy": "Admin API: nach workflow:live als Preview getauscht."
   },
   "fallback": {

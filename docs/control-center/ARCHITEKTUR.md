@@ -4203,7 +4203,7 @@ nichts in Shopify.
   einer Störung Handeln verlangt.
 - **Quellen (nur lesend):** `launchctl list` für den Dienst `net.teppich-paradies.whatsapp-dolmetscher`;
   `$TP_PRIVAT_DIR/whatsapp/dolmetscher-protokoll.jsonl` (nur die letzten 256 KB, neueste 10 Vorgänge,
-  unlesbare Zeilen werden gezählt und genannt); Vorlagenstatus (`laden_auftrag`, `laden_antwort`) bei Meta
+  unlesbare Zeilen werden gezählt und genannt); Vorlagenstatus (`laden_auftrag_tr`, `laden_antwort`) bei Meta
   über `vorlagenStatus()` mit dem Zugang aus `whatsapp/zugang.json`. Der Zugang bleibt im Server; die Antwort
   enthält nur Klartext. Der Vorlagenstatus wird 10 Minuten gemerkt (nach einem Fehler 1 Minute) und fehlt bei
   Fehlern einfach.

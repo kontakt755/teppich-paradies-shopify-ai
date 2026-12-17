@@ -558,6 +558,19 @@
   /* inline gesetzt von spacing-style, deshalb !important */
   padding-block-end: 0 !important;
 }
+/* Desktop: Karussell im Raster (Rundgang 2026-12-17, Befund 3). Horizon laesst Karussells
+   mit Seitenbreite bis an den Fensterrand laufen (force-full-width plus Rand-Polster), die
+   fuenfte Karte stand dadurch abgeschnitten rechts neben dem Raster. Jetzt endet die Leiste
+   an der Rasterkante; die angeschnittene naechste Karte (Horizon-Peek) bleibt als Hinweis
+   aufs Wischen, ebenso die Pfeile. Am Telefon unveraendert (dort ist das Anschneiden gewollt). */
+@media screen and (min-width: 750px) {
+  [id$="__start_restrollen"] .section > .resource-list__carousel.force-full-width {
+    grid-column: 2;
+  }
+  /* Die Breite des Rand-Polsters steht inline am Wrapper (snippets/resource-list-carousel). */
+  [id$="__start_restrollen"] .resource-list__carousel > div { --gutter-slide-width: 0px !important; }
+  [id$="__start_restrollen"] .resource-list__carousel slideshow-arrows { padding-inline: 0; }
+}
 [id$="__start_restrollen"] .section-resource-list__header a.link {
   display: inline-flex;
   align-items: center;

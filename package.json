@@ -153,6 +153,7 @@
     "muster:nachfassen": "node scripts/muster-nachfassen-senden.mjs",
     "auslauf:sortieren": "node scripts/auslauf-sortieren.mjs",
     "preisfilter:abgleich": "node scripts/preisfilter-abgleich.mjs",
+    "bilder:alt": "node scripts/bild-alt-texte.mjs",
     "google-bewertung": "node scripts/google-bewertung.mjs",
     "google-antworten": "node operations/scripts/google-antworten.mjs",
     "aufgaben:pruefen": "node operations/scripts/aufgaben-pruefen.mjs",
