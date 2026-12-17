@@ -92,12 +92,15 @@ test('gleich hohe Zahlungen: die zweite geht in keiner Reihenfolge verloren (Cod
 test('gleich hohe Zahlungen ohne eindeutigen Zweck sperren und behalten alles', () => {
   const faelle = [
     [[b('A', 'ganz anderer Text')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 2002', 'Lexware')]],
-    // Bank ohne Namen: „RE 1001 2026“ enthaelt ohne Leerzeichen auch „RE 10012“.
     [[b('', 'RE 1001 2026')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 10012', 'Lexware')]],
     [[b('', 'RE 1001')], [b('B', 'RE 1001', 'Lexware'), b('A', 'RE 1001', 'Lexware')]],
     // Gleiche Anzahl, aber ein anderer Umsatz (Codex P1, Runde 2).
     [[b('A', 'RE 1001')], [b('B', 'RE 2002', 'Lexware')]],
     [[b('A', 'RE 1001')], [b('A', 'RE 2002', 'Lexware')]],
+    // Nummer nur als Anfang oder Ende einer laengeren (Codex P1, Runde 3), auch umgebrochen.
+    [[b('A', 'RE 10012')], [b('A', 'RE 1001', 'Lexware')]],
+    [[b('A', 'RE 1001 2')], [b('A', 'RE 1001', 'Lexware')]],
+    [[b('A', 'RG 21001')], [b('A', '1001', 'Lexware')]],
   ];
   for (const [bankListe, lex] of faelle) {
     for (const r of beide(bankListe, lex)) {

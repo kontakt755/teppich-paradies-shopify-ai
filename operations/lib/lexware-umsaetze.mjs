@@ -65,12 +65,23 @@ const zeichen = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '
 const kennung = b => `${zeichen(b.name)}|${zeichen(b.zweck)}`;
 
 /**
+ * Steht der Zweck aus Lexware als Ganzes im Zweck der Bank? Die Bank bricht Zeilen mitten im Wort um, deshalb
+ * sind Leer- und Satzzeichen dazwischen egal. Am Rand darf aber nichts weitergehen: „RE 1001“ ist nicht
+ * „RE 10012“, auch nicht umgebrochen als „RE 1001 2“.
+ */
+function zweckEnthalten(bank, lexware) {
+  const z = zeichen(lexware);
+  const ende = /\d$/.test(z) ? '(?![^A-Z0-9ÄÖÜ]?\\d)' : '';
+  return new RegExp(`(?<![A-Z0-9ÄÖÜ])${[...z].join('[^A-Z0-9ÄÖÜ]*')}(?![A-Z0-9ÄÖÜ])${ende}`).test(String(bank ?? '').toUpperCase());
+}
+
+/**
  * Kann die Lexware-Zeile `x` die Bankzeile `b` sein? Gemessen am 17.12.2026 an 64 Paaren: der Name passt
  * immer (bei Eingaengen laesst ihn die Bank leer), der Zweck der Bank enthaelt den aus Lexware.
  */
 function vereinbar(x, b) {
-  const [xn, bn, xz, bz] = [x.name, b.name, x.zweck, b.zweck].map(zeichen);
-  return (!bn || xn.startsWith(bn) || bn.startsWith(xn)) && (xz ? bz.includes(xz) : !bz);
+  const [xn, bn] = [x.name, b.name].map(zeichen);
+  return (!bn || xn.startsWith(bn) || bn.startsWith(xn)) && (zeichen(x.zweck) ? zweckEnthalten(b.zweck, x.zweck) : !zeichen(b.zweck));
 }
 
 /** Was in `a` ueber die Zahl gleicher Buchungen (Tag und Betrag) in `b` hinausgeht. Nur zum Zaehlen. */
