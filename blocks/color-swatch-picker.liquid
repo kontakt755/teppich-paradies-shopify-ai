@@ -253,6 +253,13 @@
     font-size: var(--tp-fs-md);
     font-weight: 600;
   }
+  /* Rundgang 2026-12-17 #15: Schrittnummer wie tp-step-heading ("2. Form") */
+  .color-swatch-picker__nr-{{ color_picker_id }} {
+    margin-right: 6px;
+    font-weight: 600;
+    color: var(--tp-muted, #595959);
+    font-variant-numeric: tabular-nums;
+  }
   .color-swatch-picker__kopf-{{ color_picker_id }} span {
     margin-left: 6px;
     font-weight: 400;
@@ -355,7 +362,7 @@
       endif
     -%}
     {%- if tp_cs_kreise -%}
-      <p class="color-swatch-picker__kopf-{{ color_picker_id }}" aria-hidden="true">{{ color_option.name }}<span data-active-sichtbar>{{ selected_color }}</span></p>
+      <p class="color-swatch-picker__kopf-{{ color_picker_id }}" aria-hidden="true">{% if block.settings.schritt_eins %}<b class="color-swatch-picker__nr-{{ color_picker_id }}">1.</b>{% endif %}{{ color_option.name }}<span data-active-sichtbar>{{ selected_color }}</span></p>
     {%- endif -%}
 
     {%- comment -%}
@@ -990,6 +997,13 @@
         { "value": "kreise", "label": "Runde Swatches (7 sichtbar)" }
       ],
       "default": "dropdown"
+    },
+    {
+      "type": "checkbox",
+      "id": "schritt_eins",
+      "label": "Als Schritt 1. nummerieren",
+      "info": "Nur bei runden Swatches. Fuer Seiten, deren naechste Schritte mit 2. beginnen (Teppich nach Mass).",
+      "default": false
     }
   ],
   "presets": [

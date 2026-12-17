@@ -540,6 +540,8 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: #ececec; color: #595959; border: 1px solid #cfcfcf; opacity: 1; cursor: not-allowed; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: var(--tp-fehler, #b3261e); }
+  /* Rundgang 2026-12-17 #10: leeres Feld vor dem ersten Klick nur grau */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta:not([data-geklickt]) ~ .tp-rwc-cta-hint.is-hinweis { color: var(--tp-ink-2, #4a443f); }
 
   /* Grenzen (1 m bis 50 m) bleiben vorlesbar, sichtbar nennen sie die Fehlertexte */
   .tp-rwc-{{ tp_rc_id }} .tp-formular-hinweis { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1113,7 +1115,7 @@
     sichtbar gedaempft (aria-disabled, weiter fokussierbar) und die Zeile
     darunter sagt, was fehlt - nicht erst nach dem Klick.
   {%- endcomment -%}
-  <p class="tp-rwc-note tp-rwc-cta-hint" data-cta-hint data-tel="{{ settings.tp_vs_telefon | strip | escape }}" aria-live="polite" data-rwc-body>Bitte Länge eingeben</p>
+  <p class="tp-rwc-note tp-rwc-cta-hint is-hinweis" data-cta-hint data-tel="{{ settings.tp_vs_telefon | strip | escape }}" aria-live="polite" data-rwc-body>Bitte Länge eingeben</p>
   <a href="{{ routes.cart_url }}" class="tp-rwc-cart-link" data-cart-link hidden>Warenkorb ansehen</a>
 
   {%- comment -%}

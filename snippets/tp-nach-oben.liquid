@@ -1,6 +1,6 @@
 {% doc %}
   Nach-oben-Knopf: rund, dunkel, erscheint nach etwa 1,5 Bildschirmhoehen
-  Scrollen. Eingebunden ueber eine Zeile am Ende des body in layout/theme.liquid
+  Scrollen, nur ab 768 px (am Handy verdeckte er Inhalt, Rundgang 2026-12-17). Eingebunden ueber eine Zeile am Ende des body in layout/theme.liquid
   (nicht auf der Warenkorbseite); die Zeile zu entfernen nimmt alles zurueck.
 
   Feste Leisten, denen der Knopf ausweicht (gemessen, nicht geraten):
@@ -49,6 +49,12 @@
     visibility: visible;
     translate: 0 0;
     transition-delay: 0s;
+  }
+  /* Rundgang 2026-12-17 #5: Am Handy ist rechts unten kein Platz frei - der Knopf
+     lag ueber Kartentiteln, Knoepfen und Hinweisen. Unter 768 px gibt es ihn
+     deshalb nicht; dort bleibt die Kontaktleiste unten allein. */
+  @media (max-width: 767px) {
+    .tp-nach-oben { display: none; }
   }
   @media (min-width: 768px) {
     .tp-nach-oben { right: max(24px, env(safe-area-inset-right)); bottom: calc(var(--tp-nach-oben-hoch, 0px) + 24px + env(safe-area-inset-bottom)); }
