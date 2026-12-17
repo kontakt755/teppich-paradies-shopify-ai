@@ -529,6 +529,11 @@
       if (inLaenge) inLaenge.value = String(offen.l);
       return true;
     }
+    // Die eigene Kachel ist schon gewaehlt: ihr Link traegt die Variante vom
+    // Seitenaufruf und wuerde Farbe und Mass zuruecksetzen.
+    root.querySelectorAll('.tp-ek__kante.is-aktiv').forEach(function (a) {
+      if (a && typeof a.addEventListener === 'function') a.addEventListener('click', function (e) { e.preventDefault(); });
+    });
     if (plusMass && typeof plusMass.addEventListener === 'function') {
       plusMass.addEventListener('click', function () {
         var m = eingetragenesMass();
@@ -599,7 +604,7 @@
       var eigene = f === 'eckig' && eigeneMasse.length > 0;
       if (eigene) liste = eigeneMasse.map(function (m) { return [m.w, m.l, m.fertig]; });
       if (groessenLabel) groessenLabel.textContent = eigene ? 'Ihre Maße – nacheinander in den Warenkorb' : groessenLabelText;
-      if (plusMass) plusMass.hidden = f !== 'eckig';
+      if (plusMass) plusMass.hidden = f !== 'eckig' || eigeneMasse.length >= 5;
       if (groessenLabel) groessenLabel.hidden = liste.length === 0;
       if (groessenWrap) groessenWrap.hidden = liste.length === 0 && f !== 'eckig';
       liste.forEach(function (p) {

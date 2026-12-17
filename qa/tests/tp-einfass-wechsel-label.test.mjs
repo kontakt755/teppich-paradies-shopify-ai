@@ -204,7 +204,7 @@ test('Wechsel-Block: Ziel behaelt Quellvariante und eingegebene gerichtete Masse
   runInNewContext(script, {
     document: {
       getElementById: () => nav, addEventListener() {},
-      querySelector: () => ({ querySelector: (selector) => ({ value: selector === '[data-breite]' ? '123' : '456' }) }),
+      querySelector: () => ({ hasAttribute: () => false, querySelector: (selector) => ({ value: selector === '[data-breite]' ? '123' : '456' }) }),
     },
     window: { location: { href: 'https://beispiel.test/products/p11?variant=111', search: '?variant=111' } },
     URL, URLSearchParams, setTimeout: (fn) => fn(), clearTimeout() {},
