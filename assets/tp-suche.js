@@ -99,7 +99,7 @@ function meintenTeile(begriff, synonyme, treffer) {
     a.dataset.tpTyp = 'meinten';
     const url = new URL(suchUrl, window.location.origin);
     url.searchParams.set('q', ziel);
-    url.searchParams.set('type', 'product,collection,page');
+    url.searchParams.set('type', 'product,collection,page,article');
     a.href = url.toString();
     a.textContent = ziel;
     li.appendChild(a);
@@ -319,7 +319,8 @@ class TpSucheLeiste extends HTMLElement {
       this.#leerzustand();
       return;
     }
-    if (begriff === this.begriff && this.ergebnisse.childElementCount > 0) {
+    // Abkuerzung nur fuer echte Treffer: Nach einem Fehlerhinweis neu laden.
+    if (begriff === this.begriff && this.ergebnisse.querySelector('.tp-se')) {
       this.#oeffnen();
       return;
     }
@@ -379,6 +380,7 @@ class TpSucheLeiste extends HTMLElement {
       this.#fehler();
     } finally {
       if (nummer === this.nummer) this.#ladeAnzeige(false);
+      if (this.laufend === steuerung) this.laufend = null;
     }
   }
 
@@ -453,6 +455,16 @@ class TpSucheLeiste extends HTMLElement {
 
   #schliessen() {
     clearTimeout(this.timer);
+    // Laufende Anfrage verwerfen, sonst oeffnet ihre spaete Antwort das Panel
+    // wieder. begriff leeren: #laden hat ihn schon gesetzt, #zeigen naehme
+    // sonst die alten Treffer als aktuelle.
+    if (this.laufend && !this.laufend.signal.aborted) {
+      this.nummer++;
+      this.laufend.abort();
+      this.laufend = null;
+      this.begriff = '';
+      this.#ladeAnzeige(false);
+    }
     this.panel.hidden = true;
     this.offen = false;
     this.#setzeAktiv(-1);
