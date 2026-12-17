@@ -187,7 +187,7 @@ export function dienstAnstossen() {
 export function zahlungFreigeben(privat, { von = 'unbekannt', herkunft = null, id = null, jetzt = new Date(), anstossen = dienstAnstossen, nachrichtAm = null, bezug = null } = {}) {
   const e = liesEntwurf(privat);
   if (!e || ['versendet', 'verworfen', 'mail-fehlt'].includes(e.stand)) return { ok: false, text: 'Keine Sammelüberweisung wartet auf Freigabe.' };
-  if (e.stand === 'auszug-fehlt') return { ok: false, text: `Noch nicht freigebbar: Kontoauszug fehlt (letzte Buchung ${e.auszugBis || 'unbekannt'}). Bitte Commerzbank-Umsätze als CSV senden.` };
+  if (e.stand === 'auszug-fehlt') return { ok: false, text: `Noch nicht freigebbar: ${e.auszugHinweis || 'Kontoauszug fehlt'} (letzte Buchung ${e.auszugBis || 'unbekannt'}).${e.auszugHinweis ? '' : ' Bitte Commerzbank-Umsätze als CSV senden.'}` };
   if (e.stand !== 'wartet-freigabe' || !(e.zahlungen > 0)) return { ok: false, text: 'Keine Sammelüberweisung wartet auf Freigabe.' };
   const geaendert = { ok: false, text: 'Der Entwurf hat sich inzwischen geändert – bitte den aktuellen ansehen und erneut freigeben.' };
   if (id && id !== e.id) return geaendert;
