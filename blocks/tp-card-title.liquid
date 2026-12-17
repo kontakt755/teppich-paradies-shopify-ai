@@ -69,6 +69,18 @@
         endfor
       endif
     endif
+    # Kettelbild einer anderen Farbe: dieselbe Variante wie Kartenbild und
+    # Kartenflaeche (snippets/tp-kettel-kartenbild mit variante: true)
+    if tp_ct_suchvariante == nil
+      capture tp_ct_kettel_variante
+        render 'tp-kettel-kartenbild', product: closest.product, variant: tp_card_title_variant, variante: true
+      endcapture
+      assign tp_ct_kettel_variante = tp_ct_kettel_variante | strip
+      if tp_ct_kettel_variante != blank
+        assign tp_ct_kettel_pos = tp_ct_kettel_variante | plus: 0
+        assign tp_card_title_variant = closest.product.variants[tp_ct_kettel_pos]
+      endif
+    endif
   -%}
   {%- liquid
     # C1: Vinyl-Dekore als Zeile "Linie · Verlegeart" plus grosser Dekorname,

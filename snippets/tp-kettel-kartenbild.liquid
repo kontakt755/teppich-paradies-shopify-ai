@@ -24,13 +24,44 @@
   "<Position>|<Farbe>" (Bild einer anderen Farbe; der Aufrufer stellt die
   Kartenvariante auf diese Farbe, damit Bild und Link zusammenpassen).
 
+  Mit variante: true stattdessen die Kartenvariante zu diesem Bild: Position
+  in product.variants (ab 0) der ersten verfuegbaren Variante der anderen
+  Farbe, sonst nichts. So waehlen Kartenbild (snippets/card-gallery),
+  Kartenflaeche (snippets/product-card) und Titel (blocks/tp-card-title)
+  dieselbe Variante. Hat Suche oder Filter die Farbe gewaehlt, ruft der
+  Aufrufer das nicht auf: dann gilt nur ein Kettelbild dieser Farbe.
+
+  Ohne aktuell gilt, was snippets/card-gallery ohne Suchfarbe zeigt: das
+  Raumbild (snippets/tp-sprint-raumdaten), sonst product.featured_media.
+
   @param {object} product - Produkt der Karte
   @param {object} variant - Variante der Karte
   @param {object} [aktuell] - Medium, das die Karte sonst zeigen wuerde
+  @param {boolean} [variante] - Kartenvariante statt Bildposition ausgeben
 {%- enddoc -%}
 {%- liquid
   assign tp_kk_art = product.metafields.service.einfassung.value | strip | downcase
   if tp_kk_art == 'ketteln'
+
+  assign tp_kk_aktuell = aktuell
+  if tp_kk_aktuell == blank
+    assign tp_kk_aktuell = product.featured_media
+    if product.selected_variant == blank
+      capture tp_kk_raumdaten
+        render 'tp-sprint-raumdaten', product: product
+      endcapture
+      assign tp_kk_raumteile = tp_kk_raumdaten | strip | split: '|'
+      if tp_kk_raumteile.size == 2
+        assign tp_kk_raumdatei = tp_kk_raumteile | last | plus: 0
+        for tp_kk_raum in product.media
+          if tp_kk_raum.id == tp_kk_raumdatei
+            assign tp_kk_aktuell = tp_kk_raum
+            break
+          endif
+        endfor
+      endif
+    endif
+  endif
 
   assign tp_kk_farbe = ''
   for tp_kk_option in product.options_with_values
@@ -70,7 +101,7 @@
       assign tp_kk_r = 3
     endif
 
-    if aktuell != blank and tp_kk_media.id == aktuell.id
+    if tp_kk_aktuell != blank and tp_kk_media.id == tp_kk_aktuell.id
       assign tp_kk_aktuell_rang = tp_kk_r
     endif
     if tp_kk_r > 3
@@ -87,14 +118,32 @@
     endif
   endfor
 
+  assign tp_kk_bildpos = -1
+  assign tp_kk_andere = ''
   if tp_kk_aktuell_rang > 3 and tp_kk_pos_farbe >= 0
-    echo tp_kk_pos_farbe
+    assign tp_kk_bildpos = tp_kk_pos_farbe
   elsif tp_kk_aktuell_rang > 3 and tp_kk_pos >= 0
+    assign tp_kk_bildpos = tp_kk_pos
     assign tp_kk_bild = product.media[tp_kk_pos]
-    assign tp_kk_andere = tp_kk_bild.alt | split: ' | Farbe: '
-    echo tp_kk_pos
-    if tp_kk_andere.size > 1
-      assign tp_kk_andere = tp_kk_andere[1] | split: ' |' | first | strip
+    assign tp_kk_teile = tp_kk_bild.alt | split: ' | Farbe: '
+    if tp_kk_teile.size > 1
+      assign tp_kk_andere = tp_kk_teile[1] | split: ' |' | first | strip
+    endif
+  endif
+
+  if variante
+    # Erste verfuegbare Variante der Bildfarbe; ohne solche bleibt die Karte, wie sie ist.
+    if tp_kk_andere != blank
+      for tp_kk_v in product.variants
+        if tp_kk_v.options[tp_kk_index] == tp_kk_andere and tp_kk_v.available
+          echo forloop.index0
+          break
+        endif
+      endfor
+    endif
+  elsif tp_kk_bildpos >= 0
+    echo tp_kk_bildpos
+    if tp_kk_andere != blank
       echo '|' | append: tp_kk_andere
     endif
   endif

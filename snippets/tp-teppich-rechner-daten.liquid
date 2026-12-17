@@ -15,6 +15,10 @@
   Ausnahme: "kante_inkl" = true (service.kante_inklusive) - die Kettelung steckt im
   m2-Preis, der Rechner zaehlt keine Kante dazu und braucht "kettel" nicht.
 
+  Pauschale: "pauschale_ja" = true nur bei Art "fertig" ausserhalb der Vorlage einfassung -
+  dieselbe Ausnahme wie in snippets/tp-teppich-ab-preis (Premium-Teppiche, Issue 2929:
+  die Vorlage hat kein pauschale_produkt, der Warenkorb berechnet dort keine Pauschale).
+
   Zentrale Aktion (snippets/tp-aktion-laufend): laeuft fuer den Teppich eine, kommen zwei
   Felder dazu - "aktion" (prozent|JJJJ-MM-TT|promille|service, unveraendert aus dem Snippet)
   und "zs" (true, wenn der Rollenzuschnitt eine Einheit kostet: sie steht ausserhalb der
@@ -139,7 +143,7 @@
   {%- if tpr_ok -%}
   {"id": {{ tpr_p.id | json }}, "titel": {{ tpr_p.title | json }}, "url": {{ tpr_p.url | json }},
    "bild": {% if tpr_p.featured_image %}{{ tpr_p.featured_image | image_url: width: 600 | json }}{% else %}null{% endif %},
-   "qualitaet": {{ tpr_qualitaet | strip | json }}, "g": {{ tpr_gruppe | json }}, "art": {{ tpr_art | json }}, "kante_inkl": {{ tpr_kante_inkl | json }},
+   "qualitaet": {{ tpr_qualitaet | strip | json }}, "g": {{ tpr_gruppe | json }}, "art": {{ tpr_art | json }}, "kante_inkl": {{ tpr_kante_inkl | json }}, "pauschale_ja": {% if tpr_art == 'fertig' and tpr_p.template_suffix != 'einfassung' %}true{% else %}false{% endif %},
    "max_l": {{ tpr_max_l | json }}, "mindest": {{ tpr_mindest | json }},{% if tpr_zentral != blank %} "aktion": {{ tpr_zentral | json }}, "zs": {{ tpr_zs | json }},{% endif %}{% if tpr_rolle %} "zs_max": {{ tpr_zs_max | json }}, "zs_rolle": {{ tpr_zs_rolle | json }},{% endif %}{% if tpr_laengs %} "laengs": true,{% endif %}
    "kg_qm": {{ tpr_p.metafields.service.kg_pro_qm.value | default: 0 | json }}, "max_kg": {{ tpr_p.metafields.service.max_gewicht_kg.value | default: 0 | json }},
    "farben": [

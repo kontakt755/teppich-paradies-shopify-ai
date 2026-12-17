@@ -169,7 +169,10 @@
     function rate(rolle) {
       var best = 0;
       vars.forEach(function (v) {
-        if (Math.abs(ART.toCm(v.options[wIdx]) - rolle) > EPS) return;
+        // Nur die Variante genau dieser Breite: "Wunschmaß" ergibt NaN, und
+        // NaN > EPS ist false - deshalb positiv auf Gleichheit pruefen.
+        var w = ART.toCm(v.options[wIdx]);
+        if (!(Math.abs(w - rolle) <= EPS)) return;
         var r = qmPreis(v);
         if (r > 0 && (!best || r < best)) best = r;
       });
