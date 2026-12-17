@@ -651,9 +651,29 @@ test('Zweiter PDF-Leser: bestaetigt nur die Waehrung, liefert nie Betrag oder Nu
   assert.equal(pruefen('Datum   Rechnungsnummer\n01.12.2026   700099\nRechnungsbetrag: 50,00 €', { ...archiv, nummer: null }).status, 'unklar');
   assert.equal(aufrufe, 0);
   assert.equal(pruefen(GUT).status, 'ok');
+  assert.equal(pruefen('Rechnungsbetrag: 1.234,50 €', { ...archiv, brutto: 1234.5 }).status, 'ok');
+  // Nennt der erste Text (oder die Texterkennung darin) eine andere Waehrung, zaehlt EUR nebenan nicht
+  assert.equal(mitZweitleser('Alle Preise in CHF', archiv, 'x.pdf', () => GUT).waehrung, null);
+  // Nur die Betragszeile kommt dazu, kein Datum und keine Bedingungen
+  assert.ok(!mitZweitleser(ohneTabelle, archiv, 'x.pdf', () => `${GUT}\nRechnungsdatum 01.12.2026`).text.includes('01.12.2026'));
   for (const schlecht of ['', 'Rechnungsbetrag: 60,00 €', 'Rechnungsbetrag: -50,00 €', 'Rechnungsbetrag: 50,00 CHF', 'Konto EUR\nPreise in CHF\nRechnungsbetrag: 50,00',
-    'Rechnungsbetrag: 50,00 €      Offener Saldo 500,00 €', 'Rechnungsbetrag: 50,00 €\nRechnungsbetrag: 60,00 €', `${GUT}\nGutschrift`, `${GUT}\nDer Betrag wird per SEPA-Lastschrift eingezogen.`])
+    'Rechnungsbetrag: 50,00 €      Offener Saldo 500,00 €', 'Rechnungsbetrag: 50,00        Konto EUR', 'Rechnungsbetrag: 50,00\nVersandfrei ab 100 EUR', 'Rechnungsbetrag: 150,00 €', 'Rechnungsbetrag: 50,00 €\nRechnungsbetrag: 60,00 €', `${GUT}\nGutschrift`, `${GUT}\nDer Betrag wird per SEPA-Lastschrift eingezogen.`])
     assert.equal(pruefen(schlecht).status, 'unklar', schlecht);
+});
+
+test('Zweiter PDF-Leser im Lauf: Waehrung fehlt im Archiv, Texterkennung zaehlt mit', () => {
+  const privat = privatOrdner();
+  const monat = path.join(privat, 'belege-archiv', '2026', '11');
+  fs.mkdirSync(monat, { recursive: true });
+  fs.writeFileSync(path.join(monat, 'neu.pdf'), '%PDF-1.4 erfunden');
+  fs.writeFileSync(path.join(monat, 'manifest.json'), JSON.stringify({ belege: [{ datei: 'neu.pdf', format: 'pdf', pdfLesbar: true, rolle: 'rechnung', anbieterSchluessel: 'lieferant-a.example', dublette: null, rechnungsnummer: 'R-2026-501', brutto: 1234.5, waehrung: null, tag: '2026-11-03' }] }));
+  const status = (text, layout, ocr = () => '') => statusVon(listeLesen(privat, sammelLauf({ privat, jetzt: HEUTE, pdf: () => ({ text }), layout: () => layout, ocr })), 'R-2026-501');
+  const mitIban = `Rechnung Nr. R-2026-501\nIBAN ${LIEFER}`;
+  const GUT = 'Gesamtbetrag 1.234,50 EUR';
+  assert.equal(status(mitIban, ''), 'UNKLAR');
+  assert.equal(status(mitIban, GUT), 'IN DATEI');
+  assert.equal(status('Rechnung Nr. R-2026-501', GUT, () => `IBAN ${LIEFER}`), 'IN DATEI');
+  assert.equal(status('Rechnung Nr. R-2026-501', GUT, () => `IBAN ${LIEFER}\nAlle Preise in CHF`), 'UNKLAR');
 });
 
 test('Spaltensatz aus der Texterkennung: Brutto nur ueber die Rechenprobe Netto + MwSt', () => {

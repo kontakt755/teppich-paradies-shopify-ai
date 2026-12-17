@@ -64,8 +64,8 @@ export function ocrText(pfad) {
 }
 
 /**
- * Zweiter PDF-Leser (poppler, Benutzer 17.12.2026): der erste uebersieht bei manchen Rechnungen die ganze
- * Betragstabelle. Fehlt pdftotext (CI) oder scheitert es: leerer Text, dann bleibt es beim ersten Leser.
+ * Zweiter PDF-Leser (poppler, Benutzer 17.12.2026) fuer Rechnungen, bei denen der erste die Betragszeile nicht liefert,
+ * der Betrag aber im Archiv steht. Fehlt pdftotext (CI) oder scheitert es: leerer Text, dann bleibt es beim ersten Leser.
  */
 export function layoutText(pfad) {
   const umgebung = { ...process.env, PATH: `${process.env.PATH || ''}${path.delimiter}/opt/homebrew/bin${path.delimiter}/usr/local/bin` };
@@ -73,18 +73,24 @@ export function layoutText(pfad) {
   return r.status === 0 ? String(r.stdout || '') : '';
 }
 
+const ANDERE_WAEHRUNG = /[$£¥]|\b(?:USD|GBP|CHF|SFr|PLN|CZK|DKK|SEK|NOK|HUF|TRY|JPY|Franken|Dollar|Pfund|Zloty|Kronen)\b/i;
+// Der zweite Text wird nicht uebernommen; nennt er so etwas, entscheidet ein Mensch.
+const VON_HAND = /gutschrift|storno|korrektur|lastschrift|einzug|eingezogen|abgebucht|bezahlt|beglichen|dankend|erhalten|vorkasse|anzahlung/i;
+
 /**
- * Der zweite Leser bestaetigt nur, er liefert nie Betrag oder Nummer (sonst kaeme eine Nachbarspalte in die Zahlung).
- * Einsatz nur, wenn Betrag und Nummer im Archiv stehen und allein die Waehrung fehlt. Nennt er genau diesen Betrag
- * (mit Vorzeichen) eindeutig in EUR, gilt EUR und sein Text wird mitgeprueft; sonst bleibt alles wie ohne ihn (UNKLAR).
+ * Der zweite Leser bestaetigt nur die Waehrung, wenn Betrag und Nummer im Archiv stehen und allein sie fehlt. Er muss
+ * genau diesen Betrag mit EUR direkt daneben nennen, und kein Text (auch nicht die Texterkennung) eine andere Waehrung.
+ * Uebernommen wird nur diese eine Zeile, nie Nummer, Datum oder Bedingungen. Sonst bleibt alles wie ohne ihn (UNKLAR).
  */
 export function mitZweitleser(text, archiv, pfad, layout) {
   const ohne = { text, waehrung: archiv.waehrung };
-  if (archiv.waehrung || !archiv.nummer || typeof archiv.brutto !== 'number' || pdfTextLesen(text).waehrung) return ohne;
+  if (archiv.waehrung || !archiv.nummer || !(archiv.brutto > 0) || pdfTextLesen(text).waehrung) return ohne;
   const zweiter = layout(pfad);
-  const zwei = pdfTextLesen(zweiter);
-  if (zwei.waehrung !== 'EUR' || zwei.brutto === null || Math.round(zwei.brutto * 100) !== Math.round(archiv.brutto * 100)) return ohne;
-  return { text: `${text}\n${zweiter}`, waehrung: 'EUR' };
+  if ([text, zweiter].some(t => ANDERE_WAEHRUNG.test(t)) || VON_HAND.test(zweiter) || pdfTextLesen(zweiter).brutto !== archiv.brutto) return ohne;
+  const [ganz, rest] = archiv.brutto.toFixed(2).split('.');
+  const betrag = `${ganz.replace(/\B(?=(\d{3})+$)/g, '\\.?')},${rest}`;
+  if (!new RegExp(`(?<![\\d.,-])(?<!-\\s)(?:(?:€|\\bEUR) ?${betrag}(?![\\d-])|${betrag} ?(?:€|EUR\\b))`).test(zweiter)) return ohne;
+  return { text: `${text}\nRechnungsbetrag: ${archiv.brutto.toFixed(2).replace('.', ',')} EUR`, waehrung: 'EUR' };
 }
 
 /** PDF-Text; fehlt die erwartete IBAN (oder der Betrag) darin, wird zusaetzlich die Texterkennung angehaengt. */
@@ -124,9 +130,9 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText, layout = layoutTex
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';
           // Ohne Betrag im Archiv steht er meist nur im Bild: dann ebenfalls Texterkennung.
           const archiv = { brutto: b.brutto ?? null, waehrung: b.waehrung || null, nummer: b.rechnungsnummer || null };
-          const gelesen = roh ? mitZweitleser(roh, archiv, pdfPfad, layout) : { text: '', waehrung: archiv.waehrung };
-          const text = roh && mitOcr(gelesen.text, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
-          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { text, ...archiv, waehrung: gelesen.waehrung, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
+          const mitBild = roh && mitOcr(roh, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
+          const gelesen = mitBild ? mitZweitleser(mitBild, archiv, pdfPfad, layout) : { text: '', waehrung: archiv.waehrung };
+          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { ...archiv, ...gelesen, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
           continue;
         }
         // Fehlt in der XML das Empfaengerkonto, darf es im PDF derselben Mail stehen (nur bei Bedarf gelesen).
