@@ -182,6 +182,25 @@ test('Dropbox-Fehler beim AB-Zettel: naechster Lauf holt ihn mit Anlass ab nach'
   assert.deepEqual(log3, []);
 });
 
+test('AB-Zettel wird nicht nachgeholt: Termin vorbei, Termin heute oder Kalender nicht lesbar', async () => {
+  const start = async () => {
+    const dir = privatMit({ einst: { aktiv: true, kalenderIcs: ['k'], ab: '2026-12-01', vorlaufTage: 5 }, belege: { b2: BELEGE.b2 } });
+    const d = deps([]); d.dropbox.dateianfrage = async () => { throw new Error('503'); };
+    await laufzettelLauf({ dir, jetzt: JETZT, deps: d });
+    return dir;
+  };
+  for (const jetzt of ['2026-12-17T10:00:00Z', '2026-12-18T10:00:00Z']) { // AG408 ist am 17.12.
+    const log = [];
+    const r = await laufzettelLauf({ dir: await start(), jetzt: new Date(jetzt), deps: deps(log) });
+    assert.ok(!r.neu.includes('AG408'), jetzt);
+    assert.ok(!log.some(l => l.includes('AG408')), jetzt);
+  }
+  const dir = await start();
+  const gestoert = deps([]); gestoert.holeIcs = async () => { throw new Error('503'); };
+  assert.deepEqual((await laufzettelLauf({ dir, jetzt: new Date('2026-12-08T10:00:00Z'), deps: gestoert })).neu, []);
+  assert.deepEqual((await laufzettelLauf({ dir, jetzt: new Date('2026-12-08T11:00:00Z'), deps: deps([]) })).neu, ['AG408'], 'naechster Lauf mit Kalender holt nach');
+});
+
 test('Zuordnung aus einem Lauf mit Schalter aus loest nach dem Einschalten keinen AB-Zettel aus', async () => {
   const einst = { kalenderIcs: ['k'], ab: '2026-12-01', vorlaufTage: 5 };
   const dir = privatMit({ einst, belege: { b2: BELEGE.b2 } });

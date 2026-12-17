@@ -294,8 +294,9 @@ export async function laufzettelLauf({ dir, jetzt = new Date(), trocken = false,
 
   // Kalender
   let termine = [];
+  let kalenderGestoert = false;
   for (const url of einst.kalenderIcs || []) {
-    try { termine.push(...leseIcs(await deps.holeIcs(url))); } catch (e) { bericht.fehler.push(`Kalender: ${String(e?.message || e).slice(0, 80)}`); }
+    try { termine.push(...leseIcs(await deps.holeIcs(url))); } catch (e) { kalenderGestoert = true; bericht.fehler.push(`Kalender: ${String(e?.message || e).slice(0, 80)}`); }
   }
   const auftraege = kalenderAuftraege(termine, { heute });
   bericht.kalender = auftraege.length;
@@ -330,10 +331,16 @@ export async function laufzettelLauf({ dir, jetzt = new Date(), trocken = false,
   }
   // AB-Zettel aus frueheren Laeufen, die nicht durchkamen (Dropbox-Fehler, mehr als ZETTEL_JE_LAUF faellig):
   // erneut als Anlass "ab", bis der Auftrag im Register steht. Zuordnungen bei Schalter aus loesen nichts aus.
-  for (const [id, x] of Object.entries(reg.belege)) {
-    const termin = jeNr.get(x.nr);
+  // Nicht mehr, wenn der Einsatz heute ist oder vorbei (jeNr kennt nur Termine ab heute, deshalb alle Termine);
+  // ohne lesbaren Kalender laesst sich das nicht sagen, dann wartet der Zettel auf den naechsten Lauf.
+  const schonBegonnen = nr => {
+    const naechster = jeNr.get(nr);
+    if (naechster) return naechster.start.slice(0, 10) <= heute;
+    return termine.some(t => t.start < heute && !/^\s*Büro\b/i.test(t.summary || '') && agNummern(`${t.summary || ''}\n${t.description || ''}`)[0] === nr);
+  };
+  if (!kalenderGestoert) for (const [id, x] of Object.entries(reg.belege)) {
     if (x.ergebnis === 'zugeordnet' && x.zettel === 'offen' && x.nr && !reg.auftraege[x.nr] && !ausAb.has(x.nr)
-      && !(termin?.start && termin.start.slice(0, 10) <= heute)) ausAb.set(x.nr, { id });
+      && !schonBegonnen(x.nr)) ausAb.set(x.nr, { id });
   }
 
   // Faellige Zettel: aus AB (sofort) oder Kalender (vorlauf Tage vor dem Termin)
