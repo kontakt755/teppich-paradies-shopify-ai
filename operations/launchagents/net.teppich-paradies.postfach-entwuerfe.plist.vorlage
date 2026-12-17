@@ -6,7 +6,7 @@
 
   <!-- Postfach einordnen und Antwort-Entwuerfe in Gmail anlegen (operations/scripts/claude-lauf.mjs,
        Inhaber 2026-11-03). Sendet nie: die Wache laesst nur create_draft und feste Labels zu.
-       Stuendlich, Claude nur bei neuen Mails. Bremse: Datei routinen/postfach-entwuerfe/aus.
+       Mo-Sa zweimal am Tag, Claude nur bei neuen Mails. Bremse: Datei routinen/postfach-entwuerfe/aus.
        Einrichten: bash operations/scripts/dienste-einrichten.sh -\-postfach-entwuerfe -->
   <key>ProgramArguments</key>
   <array>
@@ -23,9 +23,18 @@
     <key>TZ</key><string>Europe/Berlin</string>
   </dict>
 
-  <!-- Stuendlich zur Minute 5; ausserhalb Mo-Sa 7-19 Uhr endet der Lauf sofort (das Skript prueft die Zeit). -->
+  <!-- Zwei Bloecke vor dem 8- und dem 14-Uhr-Bericht (Benutzer 17.12.2026). Je drei Starts, weil ein Lauf
+       hoechstens 15 Verlaeufe schafft und an starken Tagen ueber 80 Mails kommen; ohne neue Mail startet
+       Claude nicht. Sonntags endet der Lauf sofort (das Skript prueft die Zeit). -->
   <key>StartCalendarInterval</key>
-  <dict><key>Minute</key><integer>5</integer></dict>
+  <array>
+    <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>55</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>55</integer></dict>
+  </array>
   <key>RunAtLoad</key><false/>
   <key>ProcessType</key><string>Standard</string>
   <key>Umask</key><integer>63</integer>

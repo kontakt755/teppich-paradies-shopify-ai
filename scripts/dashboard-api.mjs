@@ -113,7 +113,7 @@ import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstell
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
-import { kandidatenAus, domainVon, lieferantZurDomain, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
 import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
@@ -2642,7 +2642,29 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         { orderId: e.orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} automatisch per E-Mail: „${betreff}“${zusatz}` },
         { name: AUTOMATISCH, rolle: 'system' }, AUTOMATISCH,
       );
-      const sichern = () => { if (!probe) schreibeVersand(versandPfad(dir), versand); };
+      // Jedes Schreiben liest das Protokoll frisch und setzt nur die eigenen Eintraege (id, alte ohne id ueber
+      // Bestellung+Stufe+Zeit): "Jetzt senden" im Dienst schreibt waehrend des Laufs in dieselbe Datei - dessen
+      // Eintraege (auch "sendet" mit unklarem Ausgang) sind die Sperre gegen eine zweite Mail und duerfen nicht verschwinden.
+      const eigene = [];
+      let ersterVersand = null;
+      const sichern = ({ lauf = null } = {}) => {
+        if (probe) return;
+        const frisch = leseVersand(versandPfad(dir));
+        for (const eintrag of eigene) {
+          const i = frisch.sendungen.findIndex(s => s && (eintrag.id
+            ? s.id === eintrag.id
+            : !s.id && String(s.orderId) === String(eintrag.orderId) && s.stufe === eintrag.stufe && s.am === eintrag.am));
+          if (i >= 0) frisch.sendungen[i] = eintrag; else frisch.sendungen.push(eintrag);
+        }
+        if (ersterVersand && !frisch.ersterVersandAm) frisch.ersterVersandAm = ersterVersand;
+        if (lauf) {
+          frisch.letzterLauf = lauf;
+          // Protokoll schlank halten: die letzten 500 Sendungen reichen fuer Doppelschutz und Rueckblick.
+          if (frisch.sendungen.length > 500) frisch.sendungen = frisch.sendungen.slice(-500);
+        }
+        schreibeVersand(versandPfad(dir), frisch);
+        versand = frisch;
+      };
 
       // Erst je Bestellung aussortieren und nachtragen, dann je Adresse senden (hoechstens eine Mail je Lauf).
       const zuSenden = [];
@@ -2660,6 +2682,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
             // Blieb beim Versand die Antwort des Mailservers aus, steht das auch in der Zeitleiste (#2651).
             await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '');
             vorher.status = 'vermerkt';
+            if (!eigene.includes(vorher)) eigene.push(vorher);
             ergebnis.nachgetragen.push({ ...kurz, am: vorher.am });
           } catch (err) {
             ergebnis.fehler.push({ ...kurz, fehler: `Zeitleiste nicht nachgetragen: ${err?.message || err}` });
@@ -2687,17 +2710,39 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const kurz = { ...kurzVon(b.eintraege[0]), orderName: b.eintraege.map(e => e.orderName).join(', '), stufe: b.stufe, bestellungen: b.eintraege.length };
         if (probe) { ergebnis.geplant.push({ ...kurz, an, betreff: mail.betreff, text: mail.text }); continue; }
 
+        // Die Mails davor haben gedauert: was "Jetzt senden" oder "Abgemeldet" inzwischen geschrieben hat, zaehlt.
+        // Zwischen diesem Lesen und dem sichern() unten steht kein await.
+        let frisch;
+        let stopp;
+        try {
+          frisch = leseVersand(versandPfad(dir));
+          stopp = abgemeldeteAdressen(leseStoppliste(stopplistePfad(dir)));
+        } catch (err) {
+          for (const e of b.eintraege) ergebnis.fehler.push({ ...kurzVon(e), fehler: `Nicht verschickt: ${err?.message || err}` });
+          continue;
+        }
+        if (stopp.has(String(an).trim().toLowerCase())) {
+          for (const e of b.eintraege) ergebnis.uebersprungen.push({ ...kurzVon(e), grund: 'abgemeldet' });
+          continue;
+        }
+        // Ganzes Buendel ueberspringen, nicht einzelne herausnehmen: die Sammelmail nennt alle Bestellungen.
+        // Die uebrigen bleiben faellig und gehen beim naechsten Lauf neu gebuendelt raus.
+        if (b.eintraege.some(e => schonVerschickt(frisch, e.orderId, e.stufe)) || (b.stufe === 'erste' && adresseGesperrt(frisch.sendungen, an, jetzt))) {
+          for (const e of b.eintraege) ergebnis.uebersprungen.push({ ...kurzVon(e), grund: 'inzwischen anderweitig verschickt' });
+          continue;
+        }
+
         // Je Bestellung ein Eintrag VOR dem Senden: bricht der Lauf danach ab, geht fuer keine eine zweite Mail raus.
         const posten = b.eintraege.map((e) => {
-          const eintrag = { am: jetzt.toISOString(), orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, status: 'sendet', messageId: null, fehler: null };
-          versand.sendungen.push(eintrag);
+          const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, status: 'sendet', messageId: null, fehler: null };
+          eigene.push(eintrag);
           return { e, eintrag };
         });
         sichern();
         try {
           const r = await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [an], bcc: kopieAn ? [kopieAn] : [], betreff: mail.betreff, text: mail.text, datum: jetzt });
           for (const { eintrag } of posten) { eintrag.status = 'gesendet'; eintrag.messageId = r?.messageId || null; }
-          if (!versand.ersterVersandAm) versand.ersterVersandAm = jetzt.toISOString();
+          if (!ersterVersand) ersterVersand = jetzt.toISOString();
         } catch (err) {
           // Nachricht schon uebergeben, Antwort blieb aus (err.unklar): sie kann angekommen sein. Die Eintraege bleiben
           // "sendet" - der naechste Lauf sendet nicht noch einmal, er traegt nur die Zeitleiste nach (#2651).
@@ -2727,11 +2772,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.verschickt.push({ ...kurz, an, betreff: mail.betreff, kopie: kopieAn });
       }
       if (!probe) {
-        versand.letzterLauf = { am: jetzt.toISOString(), verschickt: ergebnis.verschickt.length, nachgetragen: ergebnis.nachgetragen.length, uebersprungen: ergebnis.uebersprungen.length, fehler: ergebnis.fehler.length, kopie: kopieAn };
-        // Protokoll schlank halten: die letzten 500 Sendungen reichen fuer Doppelschutz und Rueckblick.
-        if (versand.sendungen.length > 500) versand.sendungen = versand.sendungen.slice(-500);
-        sichern();
-        audit({ actor: AUTOMATISCH, action: 'nachfassen-lauf', ...versand.letzterLauf });
+        const lauf = { am: jetzt.toISOString(), verschickt: ergebnis.verschickt.length, nachgetragen: ergebnis.nachgetragen.length, uebersprungen: ergebnis.uebersprungen.length, fehler: ergebnis.fehler.length, kopie: kopieAn };
+        sichern({ lauf });
+        audit({ actor: AUTOMATISCH, action: 'nachfassen-lauf', ...lauf });
       }
       return ergebnis;
     },
@@ -2797,16 +2840,22 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
       const an = e.kontakt.email;
       const kopieAn = kopieNoetig({ ersterVersandAm: versand.ersterVersandAm, jetzt, immer: pf.zugang.kopieImmer }) ? pf.zugang.kopie : null;
-      const sichern = () => schreibeVersand(versandPfad(dir), versand);
       // Reihenfolge wie im Lauf: erst "sendet" vermerken, dann senden - ein Abbruch fuehrt nie zu einer zweiten Mail.
-      const eintrag = { am: jetzt.toISOString(), orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null };
-      versand.sendungen.push(eintrag);
+      const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null };
+      // Jedes Schreiben liest das Protokoll frisch und setzt nur den eigenen Eintrag: waehrend des Sendens koennen
+      // der Lauf oder ein zweiter Klick ihre Eintraege gespeichert haben - die sperren gegen eine zweite Mail.
+      const sichern = () => {
+        const frisch = leseVersand(versandPfad(dir));
+        const i = frisch.sendungen.findIndex(s => s?.id === eintrag.id);
+        if (i >= 0) frisch.sendungen[i] = eintrag; else frisch.sendungen.push(eintrag);
+        if (['gesendet', 'vermerkt'].includes(eintrag.status) && !frisch.ersterVersandAm) frisch.ersterVersandAm = eintrag.am;
+        schreibeVersand(versandPfad(dir), frisch);
+      };
       sichern();
       try {
         const r = await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [an], bcc: kopieAn ? [kopieAn] : [], betreff: mail.betreff, text: mail.text, datum: jetzt });
         eintrag.status = 'gesendet';
         eintrag.messageId = r?.messageId || null;
-        if (!versand.ersterVersandAm) versand.ersterVersandAm = jetzt.toISOString();
       } catch (err) {
         eintrag.fehler = String(err?.message || err).slice(0, 300);
         // Wie bei der Terminmail: Nachricht schon uebergeben, Antwort blieb aus - sie kann angekommen sein. Der Eintrag
@@ -3236,7 +3285,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const domain = domainVon(b.von);
         // Aeltere ABs (vor dem 04.12.2026 uebernommen) tragen keinen Termin: aus dem gespeicherten Auszug nachlesen, nur im Speicher.
         const liefertermin = b.art === 'ab' && !b.liefertermin ? lieferterminAusText(b.auszug, b.datum) : null;
-        return { ...b, ...(liefertermin ? { liefertermin } : {}), domain, lieferant: lieferantZurDomain(domain, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
+        return { ...b, ...(liefertermin ? { liefertermin } : {}), domain, lieferant: lieferantZumBeleg({ ...b, domain }, { stammdaten: k.stammdaten, absender: ablage.absender }) || b.entscheidung?.lieferant || null };
       });
       const belege = ordneAlleZu(mitLieferant, kandidaten, { absender: ablage.absender })
         .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
@@ -3426,7 +3475,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           gueltigeOrderIds: new Set(zeilen.map(z => z.orderId)),
           gueltigeLieferanten: new Set([...Object.keys(k.stammdaten.lieferanten || {}), ...[...jeAuftrag.values()].flat()]),
           lieferantenJeAuftrag: jeAuftrag,
-          absenderLieferant: b => lieferantZurDomain(b.domain, { stammdaten: k.stammdaten, absender }),
+          absenderLieferant: b => lieferantZumBeleg(b, { stammdaten: k.stammdaten, absender }),
         };
       }
       try {
@@ -3918,7 +3967,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
         const daten = packhilfeDaten({ position: p, rohPosition: roh.length === 1 ? roh[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
         // Ohne Rollenkern, 2 cm Zugabe: derselbe Vorschlag wie im Kettler-Dialog. Gewicht ohne Verpackung - der Mensch wiegt nach.
-        const r = berechnePackhilfe([{ id: p.lineItemId, ...daten }], { kernCm: 0, zugabeCm: 2, verpackungKg: null });
+        // Je Stueck ein Packstueck (packstuecke): dann auch je Stueck rechnen, sonst traegt jedes Paket Gewicht und
+        // Durchmesser der ganzen Position. Eine unklare Menge (null) bleibt ein Fehlstand.
+        const jeStueck = ['stueck', 'paket'].includes(p.bestellmenge?.einheit) && Number.isInteger(daten.menge) && daten.menge > 1;
+        const r = berechnePackhilfe([{ id: p.lineItemId, ...daten, menge: jeStueck ? 1 : daten.menge }], { kernCm: 0, zugabeCm: 2, verpackungKg: null });
         return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: r.bruttogewichtKg ?? r.produktgewichtKg, quelle: 'Artikeldaten (ohne Verpackung, bitte nachwiegen)' };
       };
     },
@@ -4484,6 +4536,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const zugang = await sperrZugang();
         const letzter = s.auftraege.at(-1) || {};
         const ev = await sperreEine({ dir, sku, info, orderId: letzter.orderId || null, orderName: letzter.orderName || null, zugang, actor });
+        // null: eine gleichzeitige Anfrage (zweites Fenster) hat die Sperre schon gesetzt und protokolliert - No-op.
+        if (ev === null) return { ok: true, meldung: `${name}: war im Shop schon gesperrt` };
         if (!ev?.shopify?.geschrieben) throw new ApiError(502, ev?.shopify?.fehler || 'Im Shop nicht gesperrt.');
         merke(benutzer, actor, 'Muster im Shop gesperrt', `${name} (nachgeholt)`);
         return { ok: true, meldung: ev.shopify.bereits ? `${name}: war im Shop schon gesperrt` : `${name}: im Shop gesperrt` };
@@ -5502,8 +5556,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Eigenes Passwort aendern. Bisher konnte das nur der Inhaber - fuer
      * andere. Wer sein Passwort fuer sich behalten will (oder es jemandem
      * genannt hat), musste darum bitten.
+     * `sitzung`: die Sitzung, aus der geaendert wird - sie bleibt angemeldet,
+     * alle anderen Geraete dieses Zugangs werden abgemeldet.
      */
-    eigenesPasswort({ alt = '', neu = '' } = {}, { benutzer = null } = {}) {
+    eigenesPasswort({ alt = '', neu = '' } = {}, { benutzer = null, sitzung = null } = {}) {
       if (!benutzer?.kuerzel) throw new ApiError(400, 'Dafür musst du angemeldet sein');
       const datei = this._benutzerDatei();
       const liste = orgLeseBenutzer(datei);
@@ -5517,6 +5573,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       } catch (e) {
         if (e instanceof BenutzerFehler) throw new ApiError(400, e.message);
         throw e;
+      }
+      // Wer sein Passwort aendert, weil es ein anderer kennt, will auch dessen Sitzung beenden -
+      // die Sitzung loest den Benutzer nur ueber das Kuerzel auf, nicht ueber das Passwort.
+      if (typeof sitzungenVerwerfen === 'function') {
+        try { sitzungenVerwerfen(ich.kuerzel, { ausser: sitzung }); } catch { /* Abmelden darf die Aenderung nicht verhindern */ }
       }
       merke(benutzer, benutzer.kuerzel, 'Team', 'eigenes Passwort geändert');
       return { ok: true };
@@ -5963,7 +6024,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         try {
           const ablage = leseBelege(lieferbelegePfad(dir));
           belegAbsender = ablage.absender || {};
-          const belege = Object.values(ablage.belege).map(b => ({ ...b, lieferant: lieferantZurDomain(b.domain || domainVon(b.von), { stammdaten, absender: ablage.absender }) }));
+          const belege = Object.values(ablage.belege).map(b => ({ ...b, lieferant: lieferantZumBeleg(b, { stammdaten, absender: ablage.absender }) }));
           ware.stand = ablage.laeufe.filter(l => l.vollstaendig).at(-1)?.am || null;
           const o = { jetzt, nameVon: id => stammdatenFuer(stammdaten, id).name };
           // Angekommenes (Lieferscheine) vor Vermutetem (Rechnungen).

@@ -28,7 +28,7 @@ import { bekannt as belegeBekannt, leseBelege, lieferbelegePfad } from './liefer
 import { lesePostfach } from './nachfass-versand.mjs';
 import { absenderNurLesend, suchenNurLesend } from './imap-lesen.mjs';
 import { bekannt as serviceBekannt } from '../scripts/serviceanfragen.mjs';
-import { lieferantenDomains } from '../scripts/lieferbelege.mjs';
+import { lieferantenDomains, dienstleisterRegeln } from '../scripts/lieferbelege.mjs';
 
 export const EIGENE_DOMAIN = 'teppich-paradies.net';
 /** So viele gesehene Kennungen merkt sich der Status hoechstens (aelteste fallen weg). */
@@ -42,10 +42,13 @@ const LABEL_SPEDITION = 'label:"99 Altbestand/Spedition"';
  * Die Suchen des Lieferbelege-Auftrags (Schritt 2, A bis C). Eigene und gesendete Mails nimmt
  * schon die Suche heraus - der Auftrag sortiert sie erst danach aus.
  */
-export function suchenLieferbelege({ domains = [], letzterLauf = null } = {}) {
+export function suchenLieferbelege({ domains = [], dienstleister = [], letzterLauf = null } = {}) {
   const z = letzterLauf ? '3d' : '30d';
   const s = [`${LABEL_AB} newer_than:${z}`, `${LABEL_SPEDITION} newer_than:${z}`];
   for (let i = 0; i < domains.length; i += 20) s.push(`from:(${domains.slice(i, i + 20).join(' OR ')}) newer_than:${z} -${LABEL_AB}`);
+  // Rechnungs-Dienstleister (Absender fuer viele Firmen): nur Mails mit Kennzeichen des Lieferanten, nie die ganze Domain.
+  // Gmail sucht die Woerter; ob das Kennzeichen wirklich als Wort in der Mail steht, prueft `uebernehmen`.
+  for (const r of dienstleister) s.push(`from:(${r.domain}) (${r.kennzeichen.map(k => `"${String(k).replace(/"/g, '')}"`).join(' OR ')}) newer_than:${z} -${LABEL_AB}`);
   s.push(`in:inbox (storniert OR stornierung OR storno OR "nicht lieferbar" OR "nicht mehr lieferbar" OR ausverkauft) newer_than:${z} -${LABEL_AB}`);
   // Muster-Absagen (03.12.2026): "Muster nicht (mehr) verfuegbar", "gibt es ... nicht (mehr) als Muster",
   // "Musterbestellung nicht moeglich". Nur ASCII (imapText): Gmail findet "verfügbar" auch ohne Umlaut nicht
@@ -130,10 +133,10 @@ export async function postfachAbfragen({ privat, suchen = suchenNurLesend, zugan
   const zugang = zugangLesen(postfachZugangPfad(privat));
   if (!zugang.zugang) return { fehler: `kein Postfach-Zugang (${zugang.hinweis || 'nachfassen/postfach.json'})` };
   const domains = lieferantenDomains(privat);
-  const b = belegeBekannt({ privatDir: privat, domains });
+  const b = belegeBekannt({ privatDir: privat, domains, dienstleister: dienstleisterRegeln(privat) });
   const letzter = leseBelege(lieferbelegePfad(privat)).laeufe.at(-1);
   const teile = {
-    lieferbelege: { suchen: suchenLieferbelege(b), bekannteIds: b.mailIds, unvollstaendig: letzter?.vollstaendig === false, merkmalNeu: merkmal(b.domains) },
+    lieferbelege: { suchen: suchenLieferbelege(b), bekannteIds: b.mailIds, unvollstaendig: letzter?.vollstaendig === false, merkmalNeu: merkmal([...b.domains, ...b.dienstleister.map(r => `${r.domain}|${[...r.kennzeichen].sort().join(',')}`)]) },
     serviceanfragen: { suchen: [...SUCHEN_SERVICE], bekannteIds: serviceBekannt({ privatDir: privat }).mailIds, unvollstaendig: false, merkmalNeu: null },
   };
   const alle = Object.values(teile).flatMap(t => t.suchen);

@@ -346,6 +346,9 @@ class PredictiveSearchComponent extends Component {
 
     const url = new URL(Theme.routes.predictive_search_url, location.origin);
     url.searchParams.set('q', searchTerm);
+    // TP: article = Ratgeber-Beitraege, dieselben Typen wie assets/tp-suche.js.
+    // Shopifys Standard ohne resources[type] laesst article weg.
+    url.searchParams.set('resources[type]', 'product,collection,query,page,article');
     url.searchParams.set('resources[limit_scope]', 'each');
 
     const { predictiveSearchResults } = this.refs;

@@ -68,7 +68,7 @@ export function eingangDateien(eingang) {
 /** Neuester Bank-Export (CSV) im Ordner, sonst null. */
 export function neuesterExport(ordner) {
   let namen;
-  try { namen = fs.readdirSync(ordner).filter(n => /\.csv$/i.test(n)); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  try { namen = fs.readdirSync(ordner).filter(n => /\.csv$/i.test(n) && !/^lexware_/i.test(n)); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
   if (!namen.length) return null;
   return namen.map(n => path.join(ordner, n)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 }

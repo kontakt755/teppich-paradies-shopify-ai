@@ -280,7 +280,9 @@
   // Kunde das einzige Kaestchen selbst antippen (Fehleranalyse 13.10.).
   function vorauswahl(farbe) {
     var cards = gridEl.querySelectorAll('[data-sample-color]');
-    if (!farbe) {
+    // Der Rollenrechner haengt die Farbe aus dem Tag an; bei einem einzigen Dekor
+    // heisst die Karte anders und ist trotzdem gemeint.
+    if (!farbe || cards.length === 1) {
       if (cards.length !== 1) return;
       var einzige = cards[0].querySelector('input[type="checkbox"]');
       if (einzige && !einzige.disabled && !einzige.checked) einzige.click();

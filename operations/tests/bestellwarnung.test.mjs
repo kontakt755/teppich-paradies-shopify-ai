@@ -119,6 +119,18 @@ test('Teillieferung: schon bestellter Teil loest den Zuschlag erneut aus und zae
   assert.ok(w.rechnung.some(z => /2 Lieferungen/.test(z.text) && z.betrag === -60));
 });
 
+test('Teillieferung: Bestelltag nach Berliner Zeit, nicht nach UTC (S05#3)', () => {
+  const alt = pos('l1', { nettoGesamt: 200 });
+  const neu = pos('l2', { nettoGesamt: 200 });
+  // 15.12. 00:30 Uhr in Berlin (Winterzeit) = 14.12. 23:30 UTC; im Sommer 00:30 Uhr = 22:30 UTC des Vortags.
+  for (const [bestelltAm, tag] of [['2026-12-14T23:30:00.000Z', '15.12.'], ['2026-07-14T22:30:00.000Z', '15.07.'], ['2026-12-15', '15.12.']]) {
+    const statusAlle = { [positionKey('o1', 'l1')]: { bestelltAm } };
+    const w = warne(auftrag([alt, neu]), inMail([alt, neu]), { statusAlle });
+    const text = w.hinweise.find(h => h.art === 'teillieferung').text;
+    assert.ok(text.includes(`schon am ${tag} bestellt`), text);
+  }
+});
+
 test('Mehrere Stuecke: Hinweis auf gemeinsame Lieferung', () => {
   const a1 = pos('l1', { nettoGesamt: 300 });
   const a2 = pos('l2', { nettoGesamt: 300 });

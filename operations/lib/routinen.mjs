@@ -763,7 +763,8 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'fehlermeldungen', datei: 'fehlermeldungen/status.json', titel: 'Fehlermeldungen → Werkbank', label: LAEUFE.fehlermeldungen.label, fenster: ARBEITSZEIT, stummNachMin: 120 },
   { id: 'lieferbelege', datei: 'postfach/status-lieferbelege.json', titel: 'Lieferbelege aus dem Postfach', label: LAEUFE.postfach.label, fenster: ARBEITSZEIT, stummNachMin: 300 },
   { id: 'serviceanfragen', datei: 'postfach/status-serviceanfragen.json', titel: 'Service-Anfragen aus dem Postfach', label: LAEUFE.postfach.label, fenster: ARBEITSZEIT, stummNachMin: 300 },
-  { id: 'postfach-entwuerfe', datei: 'postfach-entwuerfe/status.json', titel: 'Postfach: Einordnung und Antwort-Entwürfe', label: LAEUFE['postfach-entwuerfe'].label, fenster: ARBEITSZEIT, stummNachMin: 300 },
+  // Zwei Bloecke am Tag (7:05-7:55, 13:05-13:55): normal liegen bis zu 370 Fensterminuten dazwischen.
+  { id: 'postfach-entwuerfe', datei: 'postfach-entwuerfe/status.json', titel: 'Postfach: Einordnung und Antwort-Entwürfe', label: LAEUFE['postfach-entwuerfe'].label, fenster: ARBEITSZEIT, stummNachMin: 480 },
   { id: 'daten-gesundheit', datei: 'datenstand/status.json', titel: 'Datenstand des Sync-Dienstes', label: 'net.teppich-paradies.datenstand', fenster: null, stummNachMin: 180 },
   // Montags ab 8 Uhr vom Datenstand-Dienst gestartet: 8 Tage ohne Erfolg heisst, eine Woche fehlt.
   { id: 'musterkunden', datei: 'musterkunden/status.json', titel: 'Musterkunden-Liste (montags)', label: 'net.teppich-paradies.datenstand', fenster: null, stummNachMin: 11_520, erstNachLauf: true },
@@ -789,6 +790,8 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'herzschlag', datei: 'herzschlag/status.json', titel: 'Externer Herzschlag (Worker)', label: 'net.teppich-paradies.herzschlag', fenster: null, stummNachMin: 30 },
   // Woechentlich sonntags 4:30: 8 Tage ohne Erfolg heisst, ein ganzer Lauf ist ausgefallen (Arbeitskopien wuerden sich wieder ansammeln).
   { id: 'worktrees-aufraeumen', datei: 'worktrees-aufraeumen/status.json', titel: 'Arbeitskopien aufräumen (sonntags)', label: 'net.teppich-paradies.worktrees-aufraeumen', fenster: null, stummNachMin: 11_520 },
+  // Taeglich 9:20: gut zwei Tage ohne Erfolg heisst, der Abruf ist ausgefallen. Die Meldung nennt nie Orte oder Strecken.
+  { id: 'fahrten', datei: 'fahrten/status.json', titel: 'GPS-Fahrten abrufen (täglich)', label: 'net.teppich-paradies.fahrten', fenster: null, stummNachMin: 3_000 },
   // Getaktete Dienste ohne eigenen Routinen-Status: die Huelle operations/scripts/dienst-status.mjs schreibt nach
   // jedem Lauf, ob er sauber endete. Stumm nach gut zwei Takten (Wochenende bei Mo-Sa-Diensten eingerechnet).
   ...DIENST_HUELLEN.map(([name, titel, stummNachMin]) => ({

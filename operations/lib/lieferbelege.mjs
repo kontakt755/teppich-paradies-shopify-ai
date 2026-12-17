@@ -41,7 +41,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { klassifiziere, referenzen, domainVon, aktuellerTeil, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { klassifiziere, referenzen, domainVon, aktuellerTeil, istDienstleisterDomain, dienstleisterRegel, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
@@ -157,15 +157,18 @@ export function mitSperre(datei, aendern) {
 }
 
 /** Fuer den Postfach-Lauf: welche Mails kennen wir schon, nach welchen Absendern soll er suchen, seit wann? */
-export function bekannt({ privatDir, domains = [] } = {}) {
+export function bekannt({ privatDir, domains = [], dienstleister = [] } = {}) {
   const d = leseBelege(lieferbelegePfad(privatDir));
   const letzter = d.laeufe.filter(l => l.vollstaendig).at(-1) || null;
   const bekannteDomains = new Set([...domains, ...Object.values(d.belege).map(b => b.domain).filter(Boolean)]);
   for (const [domain, e] of Object.entries(d.absender)) if (e?.art === 'kein_shop') bekannteDomains.delete(domain);
+  // Ein Dienstleister schreibt fuer viele Firmen: seine Domain ist nie "bekannter Lieferant" (auch nicht gelernt aus Belegen).
+  for (const dom of [...bekannteDomains]) if (istDienstleisterDomain(dom, dienstleister)) bekannteDomains.delete(dom);
   return {
     // Zurueckgestellte (unbekannter Absender) bietet der Lauf erneut an, solange sie im Suchzeitraum liegen.
     mailIds: [...new Set([...Object.keys(d.belege), ...Object.entries(d.geprueft).filter(([, g]) => g?.grund !== GRUND_UNBEKANNT).map(([id]) => id)])].sort(),
     domains: [...bekannteDomains].sort(),
+    dienstleister,
     letzterLauf: letzter?.am || null,
   };
 }
@@ -173,6 +176,8 @@ export function bekannt({ privatDir, domains = [] } = {}) {
 const QUELLEN = ['label', 'lieferant', 'stichwort'];
 /** Grund fuer Mails aus der Stichwortsuche von (noch) unbekannten Absendern - sie werden erneut geprueft. */
 export const GRUND_UNBEKANNT = 'Absender ist kein bekannter Lieferant';
+/** Mail eines Rechnungs-Dienstleisters ohne Kennzeichen eines unserer Lieferanten (z. B. fuer eine andere Firma). */
+export const GRUND_DIENSTLEISTER = 'Dienstleister-Mail ohne Merkmal eines Lieferanten';
 
 /** Gehoert die Domain (oder eine Oberdomain) zu den bekannten? "versand.lieferant-a.example" -> ja. */
 function domainBekannt(domain, bekannte) {
@@ -191,13 +196,16 @@ const kurz = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
  * @param {object[]} mails  [{ id, threadId, von, datum, betreff, text, anhaenge, quelle, viewUrl }]
  * @param {object} opt
  * @param {string[]} [opt.lieferantenDomains]  Domains aus den Stammdaten
+ * @param {{domain: string, lieferant: string, kennzeichen: string[]}[]} [opt.dienstleister]  Rechnungs-Dienstleister (dienstleisterRegeln):
+ *   Mails dieser Domains zaehlen nur mit Kennzeichen, die Domain wird nie als Lieferant gelernt
  * @param {object} [opt.lauf]  { bereiche: string[], vollstaendig: boolean } - was der Lauf gelesen hat
  */
-export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenDomains = [], lauf = {} } = {}) {
+export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenDomains = [], dienstleister = [], lauf = {} } = {}) {
   const datei = lieferbelegePfad(privatDir);
   return mitSperre(datei, (d) => {
     const ergebnis = { neu: [], uebersprungen: [] };
     const bekannteDomains = new Set([...lieferantenDomains, ...Object.values(d.belege).map(b => b.domain).filter(Boolean)]);
+    for (const dom of [...bekannteDomains]) if (istDienstleisterDomain(dom, dienstleister)) bekannteDomains.delete(dom);
     const merke = (id, grund) => { d.geprueft[id] = { am: jetzt.toISOString(), grund }; ergebnis.uebersprungen.push({ mailId: id, grund }); };
     const liste = Array.isArray(mails) ? mails : [];
     for (const m of liste) {
@@ -211,7 +219,11 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
       const mail = { von: m.von, betreff: m.betreff, text: m.text, anhaenge };
       const { art, grund } = klassifiziere(mail);
       if (!ARTEN.includes(art)) { merke(id, grund); continue; }
-      if (quelle === 'stichwort' && !domainBekannt(domain, bekannteDomains)) { merke(id, GRUND_UNBEKANNT); continue; }
+      // Rechnungs-Dienstleister: nur mit Kennzeichen eines Lieferanten (Kundennummer, Markenname), sonst fremde Firma.
+      const dlDomain = istDienstleisterDomain(domain, dienstleister);
+      const dlRegel = dlDomain ? dienstleisterRegel(mail, dienstleister) : null;
+      if (dlDomain && !dlRegel) { merke(id, GRUND_DIENSTLEISTER); continue; }
+      if (!dlRegel && quelle === 'stichwort' && !domainBekannt(domain, bekannteDomains)) { merke(id, GRUND_UNBEKANNT); continue; }
       delete d.geprueft[id];
       const datum = Number.isFinite(Date.parse(m.datum)) ? new Date(m.datum).toISOString() : jetzt.toISOString();
       d.belege[id] = {
@@ -220,6 +232,7 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
         art, artGrund: grund, refs: referenzen(mail),
         viewUrl: /^https:\/\/mail\.google\.com\//.test(String(m.viewUrl || '')) ? String(m.viewUrl).slice(0, 500) : null,
         aufgenommenAm: jetzt.toISOString(), entscheidung: null, erledigt: null,
+        ...(dlRegel ? { dienstleisterLieferant: dlRegel.lieferant } : {}),
       };
       // Nur der neue Teil der Mail, nie ein zitierter Verlauf. Beides sind Hinweise (lib/belegvermerke.mjs):
       // der Liefertermin laut AB wird im Dialog "AB pruefen" vorgeschlagen, die Sendungsnummer vorerst nur gezaehlt.
@@ -229,7 +242,7 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
       if (lieferung?.angaben) d.belege[id].lieferangaben = lieferung.angaben;
       const sendung = ['lieferschein', 'avis'].includes(art) ? sendungAusText(`${kurz(m.betreff, 300)}\n${neuerText}`) : null;
       if (sendung) d.belege[id].sendung = sendung;
-      if (domain) bekannteDomains.add(domain);
+      if (domain && !dlDomain) bekannteDomains.add(domain);
       ergebnis.neu.push({ mailId: id, art });
     }
     // Aelteste Pruefvermerke zuerst weg - die Mails sind dann ohnehin aus dem Suchzeitraum.

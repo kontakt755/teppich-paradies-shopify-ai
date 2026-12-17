@@ -182,6 +182,9 @@
     {% render 'tp-cookie-widerruf' %}
     {% render 'tp-lead-events' %}
     {% render 'tp-funnel-events' %}
+    {%- comment -%} Nach-oben-Knopf; im Warenkorb nicht (dort liegt die feste Kasse). {%- endcomment -%}
+    {%- unless request.page_type == 'cart' -%}{%- render 'tp-nach-oben' -%}{%- endunless -%}
+    {%- render 'tp-mauszeiger' -%}
     <script>
       (function improveDynamicAccessibility() {
         document.querySelectorAll('main a.image-block:not([aria-label])').forEach(function (link) {

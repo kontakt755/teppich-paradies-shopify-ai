@@ -244,6 +244,52 @@ export function referenzen(mail) {
   return { betreffNummern, textNummern, anhangNummern: anhangNummern(mail?.anhaenge), belegnummer, kommission, woerter };
 }
 
+/**
+ * Dienstleister, die Rechnungen im Namen vieler Firmen verschicken (Rechnungsportal, Mailversand): Die Absenderdomain
+ * allein sagt nichts ueber den Lieferanten. Eine Mail gehoert nur dann zu einem Lieferanten, wenn Absenderdomain UND
+ * eines seiner Kennzeichen (Kundennummer, Markenname) in Betreff, Anhang oder neuem Mailtext stehen. Die Regeln stehen
+ * privat in den Stammdaten (`postfachDienstleister`), nie die Domain allein.
+ * @returns {{domain: string, lieferant: string, kennzeichen: string[]}[]}
+ */
+export function dienstleisterRegeln(stammdaten) {
+  const regeln = [];
+  for (const [id, l] of Object.entries(stammdaten?.lieferanten || {})) {
+    for (const r of l?.postfachDienstleister || []) {
+      const domain = String(r?.domain || '').toLowerCase();
+      const kennzeichen = (Array.isArray(r?.kennzeichen) ? r.kennzeichen : []).map(k => String(k ?? '').trim()).filter(k => k.length >= 3);
+      if (domain && !FREEMAIL.includes(domain) && kennzeichen.length) regeln.push({ domain, lieferant: id, kennzeichen });
+    }
+  }
+  return regeln;
+}
+
+const domainGleich = (domain, d) => Boolean(domain) && (domain === d || domain.endsWith(`.${d}`));
+
+/** Ist der Absender ein solcher Dienstleister (egal, fuer wen er gerade schreibt)? */
+export function istDienstleisterDomain(domain, regeln = []) {
+  return regeln.some(r => domainGleich(domain, r.domain));
+}
+
+/**
+ * Die Regel, nach der die Mail zu einem Lieferanten gehoert: Absenderdomain des Dienstleisters UND ein Kennzeichen als
+ * ganzes Wort in Betreff, Anhangsnamen oder neuem Mailtext. Sonst null - die Mail eines Dienstleisters gilt dann fuer
+ * keinen unserer Lieferanten.
+ */
+export function dienstleisterRegel(mail, regeln = []) {
+  const domain = domainVon(mail?.von);
+  const heu = normalisiere(`${mail?.betreff ?? ''}\n${(mail?.anhaenge || []).join(' ')}\n${aktuellerTeil(mail?.text).slice(0, 2500)}`);
+  return regeln.find(r => domainGleich(domain, r.domain)
+    && r.kennzeichen.some(k => new RegExp(`(?<![a-z0-9])${normalisiere(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`).test(heu))) || null;
+}
+
+/** Lieferant eines gespeicherten Belegs: die beim Uebernehmen gepruefte Kennzeichnung, sonst die Absenderdomain. */
+export function lieferantZumBeleg(beleg, { stammdaten = null, absender = {} } = {}) {
+  const domain = beleg?.domain || domainVon(beleg?.von);
+  // Ein Dienstleister-Absender ist nie allein ein Lieferant (auch nicht ueber eine Absender-Entscheidung).
+  if (istDienstleisterDomain(domain, dienstleisterRegeln(stammdaten))) return beleg?.dienstleisterLieferant || null;
+  return lieferantZurDomain(domain, { stammdaten, absender });
+}
+
 /** Lieferant zur Absenderdomain: aus den Stammdaten (postfachDomains, sonst Domains der Bestelladressen) oder einer Entscheidung. */
 export function lieferantZurDomain(domain, { stammdaten = null, absender = {} } = {}) {
   if (!domain || FREEMAIL.includes(domain)) return null;
@@ -258,13 +304,15 @@ export function lieferantZurDomain(domain, { stammdaten = null, absender = {} } 
 
 /**
  * Bestellte Menge in den Einheiten der Belege (Teilmengen-Pruefung in belegvermerke.mjs): m2 aus der Massrechnung,
- * lfm aus der Einkaufsmenge der Rollenware. null = nicht belegt, dann wird nicht verglichen.
+ * lfm aus der Einkaufsmenge der Rollenware, Stueck aus der Einkaufsmenge in Stueck (Massteppich: 1 Stueck, nicht die
+ * 0,01-m2-Schritte) oder bei Ware ohne Massrechnung aus der Shopify-Menge. null = nicht belegt, dann wird nicht verglichen.
  */
 function sollMengen(p) {
   const n = typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null;
   const e = p.masspruefung?.einheit;
   const lfm = p.bestellmenge?.einheit === 'lfm' && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : null;
-  return { m2: n === null ? null : e === '× 0,01 m²' ? n / 100 : e === 'm²' ? n : null, lfm };
+  const stueck = /^(stueck|stk|st)$/i.test(String(p.bestellmenge?.einheit || '')) && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : !e ? n : null;
+  return { m2: n === null ? null : e === '× 0,01 m²' ? n / 100 : e === 'm²' ? n : null, lfm, stueck };
 }
 
 /**

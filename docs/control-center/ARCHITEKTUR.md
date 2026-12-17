@@ -3347,7 +3347,7 @@ Protokoll des Dienstes, der Datenstand wird davon nicht rot. Tests: `produktdate
 ## 29. Rundgang 26.10.2026 (Paket P5 Control Center)
 
 **Doppelte Sendungsnummer (#30).** `andereBestellungenMitSendung` (`operations/lib/versand.mjs`) sucht
-in `auftragsstatus.json`, ob dieselbe Nummer (ohne Leerzeichen, gross geschrieben) schon an einer
+in `auftragsstatus.json`, ob dieselbe Nummer (ohne Leerzeichen und Bindestriche, gross geschrieben) schon an einer
 anderen Bestellung steht. `pruefeSendungFrei` (`scripts/dashboard-api.mjs`) laeuft vor jedem
 Schreiben, im Schritt „raus“ und beim Status je Position: Treffer = 409 mit
 `doppelteSendung { nummer, bestellungen }`. Erst `versand.trotzDoppelt: true` bucht, mit

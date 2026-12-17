@@ -138,7 +138,20 @@
         if tp_v_li.variant_title != blank and tp_v_li.variant_title != 'Default Title'
           assign tp_v_variante = ' – ' | append: tp_v_li.variant_title
         endif
-        if tp_v_je_stueck != ''
+        # Festpreis-Teppich von der Restrolle (w-672): Die Position ist nur die Rollenware
+        # in m2, der Teppich samt Mass steht im Titel ihrer Gruppe (vergibt der Server).
+        # Stueck anteilig zur versandten Menge; geht das nicht auf, steht keine Zahl da.
+        assign tp_v_gruppe = tp_v_li.groups | first
+        if tp_v_gruppe.title contains ', gekettelt'
+          assign tp_v_zeile = tp_v_gruppe.title
+          if tp_v_gruppe.quantity > 0 and tp_v_li.quantity > 0
+            assign tp_v_teil = line.quantity | times: tp_v_gruppe.quantity
+            assign tp_v_rest = tp_v_teil | modulo: tp_v_li.quantity
+            if tp_v_teil > 0 and tp_v_rest == 0
+              assign tp_v_zeile = tp_v_teil | divided_by: tp_v_li.quantity | append: ' × ' | append: tp_v_gruppe.title
+            endif
+          endif
+        elsif tp_v_je_stueck != ''
           assign tp_v_stueck = 0
           assign tp_v_je_cm = tp_v_je_stueck | remove: 'cm' | strip | plus: 0
           if tp_v_je_cm > 0

@@ -56,6 +56,16 @@ test('Warenkorb: Marken mit Direktversand behalten ihre Zeitangabe', async () =>
   assert.match(await zeile({ muster: { vendor: 'Vorwerk' } }), /Kommt vom Hersteller – Versand meist nach 4–10 Werktagen/);
 });
 
+test('Warenkorb: Sammelmuster nimmt Marke und Sonderposten vom Quellprodukt wie der Konfigurator', async () => {
+  const sammel = { handle: 'kostenloses-muster', vendor: 'TeppichParadies' };
+  for (const vendor of ['Vorwerk', 'JAB Anstoetz']) {
+    assert.match(await zeile({ quelle: { vendor }, muster: sammel, sku: 'TP-MUSTER-000' }), /^Kommt vom Hersteller – Versand meist nach 4–10 Werktagen\.$/);
+  }
+  assert.match(await zeile({ quelle: { vendor: 'Vorwerk', tags: ['sonderposten'] }, muster: sammel, sku: 'TP-MUSTER-000' }), /^Wir besorgen Ihr Muster/);
+  // Lagerzusage aus dem Konfigurator geht weiter vor
+  assert.match(await zeile({ quelle: { vendor: 'Vorwerk' }, muster: sammel, sku: 'TP-MUSTER-000', lager: ['ANDERE-1'], eigenschaften: { _Muster_ID: 'a--b', _Quellprodukt: 'probe', _Muster_Lager: '1' } }), /^Muster auf Lager/);
+});
+
 test('Musterseite: Tag zaehlt als Herstellermuster, Karte ohne Tageszahl', () => {
   const core = ladeCore();
   assert.equal(core.isHerstellerMuster({ vendor: 'TeppichParadies', tags: [TAG] }), true);

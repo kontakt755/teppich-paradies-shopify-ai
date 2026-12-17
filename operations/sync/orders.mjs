@@ -8,7 +8,7 @@
  */
 
 import { GraphQLProxy } from '../../workflow/graphql-proxy.mjs';
-import { istFestpreisZeile, festpreisSku, alsQuellzeile } from '../lib/festpreis-zeile.mjs';
+import { istFestpreisZeile, festpreisSku, alsQuellzeile, rollenFestpreis } from '../lib/festpreis-zeile.mjs';
 
 export { GraphQLProxy };
 
@@ -47,14 +47,16 @@ const LINE_ITEM_FELDER = `
           customAttributes { key value }
           # Bundle-Komponente (z. B. Rollenware unter "Zuschnitt von der Rolle"):
           # die Zeile ist ein Bestandsabgang, kein eigener Zuschnitt.
-          lineItemGroup { id productId title quantity customAttributes { key value } }
+          lineItemGroup { id productId variantId variantSku title quantity customAttributes { key value } }
           image { url altText }
           variant {
 ${VARIANTE_FELDER}          }`;
 
 export const ORDERS_QUERY = `
 query OpsOrders($first: Int!, $after: String, $query: String) {
-  orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT) {
+  # Sortiert nach ID, nicht nach UPDATED_AT: eine waehrend des Blaetterns geaenderte Bestellung rutschte sonst
+  # hinter den Cursor, kam ein zweites Mal und brach den Abgleich mit "doppelte Bestellkennung" ab.
+  orders(first: $first, after: $after, query: $query, sortKey: ID) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id name createdAt updatedAt cancelledAt closedAt note tags test
@@ -287,9 +289,12 @@ ${VARIANTE_FELDER}    }
  */
 export async function ergaenzeFestpreisQuellen(proxy, orders, { warten } = {}) {
   const offen = [];
-  for (const o of orders) for (const li of o.lineItems?.nodes ?? []) if (istFestpreisZeile(li)) offen.push(li);
+  for (const o of orders) for (const li of o.lineItems?.nodes ?? []) {
+    if (istFestpreisZeile(li)) offen.push(li);
+    else if (!li.festpreis && festpreisSku(li.lineItemGroup?.variantSku)) offen.push(li.lineItemGroup);
+  }
   if (!offen.length) return { zeilen: 0, fehler: null };
-  const ids = [...new Set(offen.map(li => festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId))];
+  const ids = [...new Set(offen.flatMap(li => li.variantSku ? [li.variantId, festpreisSku(li.variantSku).quellvarianteId].filter(Boolean) : [festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId]))];
   const quellen = new Map();
   let fehler = null;
   try {
@@ -306,7 +311,11 @@ export async function ergaenzeFestpreisQuellen(proxy, orders, { warten } = {}) {
     const nodes = o.lineItems?.nodes;
     if (!Array.isArray(nodes)) continue;
     nodes.forEach((li, i) => {
-      if (istFestpreisZeile(li)) nodes[i] = alsQuellzeile(li, quellen.get(festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId) ?? null);
+      const gruppe = li.lineItemGroup;
+      if (!li.festpreis && festpreisSku(gruppe?.variantSku)) {
+        const anzahl = nodes.filter(z => (z.lineItemGroup ?? z.festpreis?.komponente?.lineItemGroup)?.id === gruppe.id).length;
+        nodes[i] = rollenFestpreis(li, quellen, anzahl);
+      } else if (istFestpreisZeile(li)) nodes[i] = alsQuellzeile(li, quellen.get(festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId) ?? null);
     });
   }
   return { zeilen: offen.length, fehler };
@@ -487,10 +496,12 @@ export const STANDARD_TAGE_FENSTER = 90;
  * nur weil sie aelter als das Zeitfenster ist. Dasselbe gilt fuer bereits
  * versandte, aber noch nicht bezahlte Bestellungen - genau das war der Auftrag
  * des Inhabers: Vollstaendigkeit statt fester Obergrenze von 50 Bestellungen.
+ * Dazu alles, was im Fenster GEAENDERT wurde (updated_at): eine alte, offene Bestellung, die inzwischen
+ * versendet oder bezahlt ist, passt sonst auf keinen Teil mehr, und mitArchiv behielte ihren alten Stand.
  */
 export function baueRelevantQuery(tageFenster = STANDARD_TAGE_FENSTER, jetzt = () => Date.now()) {
   const cutoff = new Date(jetzt() - tageFenster * 24 * 60 * 60 * 1000).toISOString();
-  return `(created_at:>='${cutoff}') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial) OR (financial_status:pending) OR (financial_status:authorized) OR (financial_status:partially_paid)`;
+  return `(created_at:>='${cutoff}') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial) OR (financial_status:pending) OR (financial_status:authorized) OR (financial_status:partially_paid) OR (updated_at:>='${cutoff}')`;
 }
 
 /**

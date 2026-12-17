@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  DIENST_ALIAS, GLS_MAX, LADEN, glsGrund, glsStandAusShopify, lesePortale, bereiteVor, befehlRueckmeldung, befehlePfad, bewerteAuftrag, empfehleWeg, erkenneVersandBefehl, erkenneVersandBefehle,
+  DIENST_ALIAS, GLS_MAX, LADEN, glsGrund, glsStandAusShopify, lesePortale, bereiteVor, befehlQuittung, befehlRueckmeldung, befehlePfad, bewerteAuftrag, empfehleWeg, erkenneVersandBefehl, erkenneVersandBefehle,
   formatiereVersandBericht, kopierBlock, laengeAusPosition, legeSpeditionsEntwurfAn, leseZustand, markiereVorbereitet, merkeVersandBefehl,
   naechsterWerktag, packstuecke, speditionsText, verarbeiteBefehle, versandFuerBericht, versandKandidaten, versandZeile, vorbereitungPfad,
 } from '../lib/versand-vorbereitung.mjs';
@@ -359,6 +359,48 @@ test('Abgeholt: bucht ohne Sendungsnummer und ohne Kundenmail-Zusage', async (t)
   assert.equal(aufrufe[0].abgeholt, true);
   assert.equal(aufrufe[0].nummer, null);
   assert.match(ergebnisse[0].text, /abgeholt in Shopify gebucht \(ohne Kundenmail\)/);
+});
+
+test('Abgeholt bei Teilversand: zweite Abholung wird angenommen und gebucht, Doppel vor dem Abarbeiten nicht, spaete Wiederholung bucht nichts', async (t) => {
+  const privat = tmp(t);
+  const a = auftrag({ positionen: [position(11), position(12)] });
+  const basisOpt = vorbereitet(privat, a, { ...status([11]), ...status([12], 'bestellt') });
+  assert.equal(merkeVersandBefehl(privat, erkenneVersandBefehl('V1 abgeholt'), { jetzt: JETZT }).neu, true);
+  // Dieselbe Nachricht doppelt, noch nicht abgearbeitet: kein zweiter Eintrag.
+  assert.equal(merkeVersandBefehl(privat, erkenneVersandBefehl('v1 abgeholt'), { jetzt: JETZT }).neu, false);
+  const { aufrufe, buche } = bucher();
+  const r1 = await verarbeiteBefehle({ ...basisOpt, buche });
+  assert.deepEqual(aufrufe.map(x => x.lineItemIds), [[LI(11)]]);
+  assert.match(r1.ergebnisse[0].text, /Teilversand, Rest folgt/);
+  // Tage spaeter ist Position 12 da und wird ebenfalls abgeholt.
+  const spaeter = new Date(JETZT.getTime() + 3 * 86400_000);
+  const s2 = { ...status([11], 'raus'), ...status([12]) };
+  const zweite = merkeVersandBefehl(privat, erkenneVersandBefehl('V1 abgeholt'), { jetzt: spaeter });
+  assert.equal(zweite.neu, true);
+  assert.equal(befehlQuittung(erkenneVersandBefehl('V1 abgeholt'), zweite.neu).includes('angenommen – wird'), true);
+  const r2 = await verarbeiteBefehle({ ...basisOpt, jetzt: spaeter, statusAlle: s2, buche });
+  assert.deepEqual(aufrufe.map(x => x.lineItemIds), [[LI(11)], [LI(12)]]);
+  assert.equal(r2.ergebnisse[0].status, 'gebucht');
+  // Wiederholung nach dem Buchen: abgelegt, aber nichts mehr bereit - nichts doppelt gebucht.
+  const nochmal = new Date(spaeter.getTime() + 3600_000);
+  assert.equal(merkeVersandBefehl(privat, erkenneVersandBefehl('V1 abgeholt'), { jetzt: nochmal }).neu, true);
+  const r3 = await verarbeiteBefehle({ ...basisOpt, jetzt: nochmal, statusAlle: status([11, 12], 'raus'), buche });
+  assert.equal(aufrufe.length, 2);
+  assert.match(r3.ergebnisse[0].text, /keine Position ist versandbereit/);
+});
+
+test('Zwei Befehle derselben Bestellung in einem Takt: der zweite bucht nicht ins Leere und meldet "nichts bereit" statt "nachbuchen"', async (t) => {
+  const privat = tmp(t);
+  const basisOpt = vorbereitet(privat);
+  for (const b of erkenneVersandBefehle('V1 GLS 11111111111\nV1 GLS 22222222222')) merkeVersandBefehl(privat, b, { jetzt: JETZT });
+  // Attrappe wie auftragsSchrittSetzen: ohne betroffene Positionen keine Shopify-Antwort.
+  const { aufrufe, buche } = bucher(() => ({ shopify: { status: 'gebucht' } }));
+  const { ergebnisse } = await verarbeiteBefehle({ ...basisOpt, buche });
+  assert.equal(aufrufe.length, 1);
+  assert.deepEqual(ergebnisse.map(e => e.status), ['gebucht', 'fehler']);
+  assert.match(ergebnisse[1].text, /keine Position ist versandbereit/);
+  assert.equal(leseZustand(privat).befehle[ergebnisse[1].id].grund, 'nichts-bereit');
+  assert.equal(versandFuerBericht(privat, JETZT).probleme.length, 0);
 });
 
 test('Unklar, nicht gebucht, abgelehnt: nie wiederholt, immer gemeldet; "laeuft" (Absturz) wird nie noch einmal angefasst', async (t) => {

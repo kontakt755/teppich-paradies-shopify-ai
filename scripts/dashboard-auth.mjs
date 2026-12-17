@@ -231,12 +231,16 @@ export function createAuth({ password = null, benutzerDatei = benutzerDateiPfad(
    * neuem Passwort. Die frische Aufloesung in loeseSitzungAuf() faengt das
    * ohnehin ab; hier verschwindet zusaetzlich der Eintrag, damit niemand mit
    * einem alten Cookie noch auf der Oberflaeche steht.
+   * `ausser`: diese eine Sitzung bleibt (eigenes Passwort geaendert - das
+   * eigene Geraet bleibt angemeldet, alle anderen dieses Zugangs nicht).
    */
-  function sitzungenVerwerfen(kuerzel) {
+  function sitzungenVerwerfen(kuerzel, { ausser = null } = {}) {
     if (!kuerzel) return 0;
     const gesucht = String(kuerzel).trim().toLowerCase();
+    const behalten = ausser ? sidHash(ausser) : null;
     let weg = 0;
     for (const [hash, eintrag] of sessions) {
+      if (hash === behalten) continue;
       if (String(eintrag.benutzer?.kuerzel || '').trim().toLowerCase() === gesucht) {
         sessions.delete(hash); weg += 1;
       }

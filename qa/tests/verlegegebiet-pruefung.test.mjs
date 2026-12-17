@@ -605,3 +605,15 @@ test('der Link oeffnet in einem neuen Tab und sagt das auch an', () => {
   assert.match(link, /rel="noopener/, 'Ohne rel=noopener bekommt das Ziel Zugriff auf die Seite.');
   assert.match(link, /tp-vg__weg/, 'Der Hinweis fuer Screenreader fehlt.');
 });
+
+test('eine Postleitzahl ueber einer Zonengrenze wird nicht noch einmal erfragt', async () => {
+  // 16727 (Velten/Oberkraemer) reicht von 7,1 bis 17,8 km, also ueber die 15-km-Grenze.
+  const { eingabe, ausgabe, formular, offen } = aufbauen({ stufen: true });
+  eingabe.value = '16727';
+  formular.ausloesen('submit');
+  await antworten(offen, 0, ECHTE_TABELLE);
+  assert.equal(ausgabe.attribute['data-status'], 'innen');
+  assert.doesNotMatch(ausgabe.textContent, /Postleitzahl/, ausgabe.textContent);
+  assert.match(ausgabe.textContent, /genauen Adresse/);
+  assert.doesNotMatch(ausgabe.textContent, /kostenlos/, 'Kein Versprechen fuer einen Ortsteil, in dem es nicht gilt.');
+});

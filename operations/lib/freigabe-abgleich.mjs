@@ -6,7 +6,9 @@
  *
  * Regeln:
  *   - Nur die Art "entwurf". Andere Arten haben eigene Quellen (Einkauf, Nachlauf ...) und verschwinden dort selbst.
- *   - Nur lesend am Postfach (`suchenNurLesend`: IMAP, Ordner nur per EXAMINE, nur Nachrichten-Kennungen, keine Inhalte).
+ *   - Was der Gmail-Verlauf nicht klaert, fragt `laden` bei verkauf@ nach (freigabe-abgleich-laden.mjs). Faellt verkauf@
+ *     aus, bleiben diese Karten offen; der Gmail-Beleg gilt trotzdem.
+ *   - Nur lesend an beiden Postfaechern (IMAP, Ordner nur per EXAMINE, Kennungen und Kopfzeilen, kein Mailtext).
  *   - Geschrieben wird allein der Abhak-Stand `sekretaer/freigaben.json` ueber `hakeAb`: Status "nicht-noetig" mit Grund
  *     "schon-erledigt" (nicht "erledigt": das zaehlt in der Auswertung als "Entwurf gebraucht" und verzerrte die Quote).
  *     Es wird nichts gesendet, nichts im Postfach geaendert.
@@ -27,10 +29,11 @@ const HEX = /^[0-9a-f]{6,32}$/i;
  * @param {Date} [o.jetzt]
  * @param {{ benutzer: string, passwort: string }|null} o.zugang  Postfach-Zugang (nur lesend benutzt)
  * @param {(zugang: object, suchen: object[]) => Promise<string[][]>} o.suchen  wie `suchenNurLesend`
+ * @param {(mailIds: string[]) => Promise<string[]>} [o.laden]  Kennungen der Mails, die aus verkauf@ beantwortet sind
  * @param {boolean} [o.schreiben]  false = Trockenlauf: nur nennen, was geschlossen wuerde
  * @returns {Promise<{ geprueft: number, geschlossen: string[], geschrieben: boolean, fehler: string|null }>}
  */
-export async function entwurfAbgleich({ privat, jetzt = new Date(), zugang, suchen, schreiben = true }) {
+export async function entwurfAbgleich({ privat, jetzt = new Date(), zugang, suchen, laden = null, schreiben = true }) {
   const ergebnis = { geprueft: 0, geschlossen: [], geschrieben: false, fehler: null };
   let kandidaten;
   try {
@@ -66,6 +69,15 @@ export async function entwurfAbgleich({ privat, jetzt = new Date(), zugang, such
 
   ergebnis.geprueft = kandidaten.length;
   const beantwortet = kandidaten.filter(([, z], i) => Array.isArray(antworten[i]) && antworten[i].every(id => HEX.test(String(id))) && nachDerMail(antworten[i], z.mailId));
+  if (laden) {
+    const rest = kandidaten.filter(k => !beantwortet.includes(k));
+    try {
+      const treffer = rest.length ? new Set(await laden(rest.map(([, z]) => z.mailId))) : new Set();
+      beantwortet.push(...rest.filter(([, z]) => treffer.has(z.mailId)));
+    } catch (e) {
+      ergebnis.fehler = `Postfach verkauf@ nicht lesbar: ${String(e?.message || e).slice(0, 120)}`;
+    }
+  }
   ergebnis.geschlossen = beantwortet.map(([nummer]) => nummer);
   if (!schreiben) return ergebnis;
 

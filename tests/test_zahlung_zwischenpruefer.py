@@ -1,4 +1,5 @@
 """Zwischenpruefer der Sammeldatei: erfundene Daten, ohne pypdf."""
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -253,6 +254,37 @@ class Zwischenpruefer(unittest.TestCase):
         f, _ = z.datei_pruefen("neu.xml", pain(("700005", 78.4, FREMD, "RE 700005 abzgl Skonto 1,60 EUR")), lieferanten=LIEFERANTEN, belege=[b], buchungen=[], andere={}, heute="2026-11-12",
                                entschieden={"700005.pdf": {"nummer": "700005", "brutto": 80, "zahlbetrag": 78.4, "bis": "2026-11-13"}})
         self.assertNotEqual(f, [])
+
+    def test_fracht_im_gesamt_umgekehrte_stufe_und_datumzeile_s03_1(self):
+        # Wie zahlung-sammeldatei.test.mjs („2% Skonto innerhalb 8 Tagen“, Fracht als Position, Datum TT-MM-JJJJ); Daten erfunden.
+        text = ("Rechnung | 260007406Muster BV\nVST 2% Skonto innerhalb 8 Tagen, 30 Tagen netoZahlungsbedingung\n:\nKundenservice      :     Muster       Datum         :     09-12-2026\n"
+                "Rechnung : 260007406      Fälligkeitsdatum   :  08-01-2027\nWährung EUR:\n 50,10  398,30m2 15  7,95Muster 20-03\n AddTransport Frachtkosten 1 35,00 1,00 35,00Stück\n"
+                "Bite beachten Sie: Das oben genannte Datum entspricht dem Versanddatum. Das voraussichtliche Lieferdatum ist der 14.12.2026\nGesamt  433,30\nMwSt 0,00%  0,00\n"
+                f"Total inkl Mwst € 433,30\nIBAN: {LIEF}")
+        vorlage = {"skontoTage": 8, "skontoProzent": 2, "datumZeile": "Datum", "frachtImGesamt": True, "bedingungen": "2% Skonto innerhalb 8 Tagen, 30 Tagen neto"}
+        xml = pain(("260007406", 424.63, LIEF, "RE 260007406 abzgl Skonto 8,67 EUR"))
+
+        def pruef(t, v=vorlage, heute="2026-12-15"):
+            lief = {"nl.example": {"name": "Muster BV", "iban": LIEF, **({"vorlage": v} if v else {})}}
+            b = {"xml": False, "schluessel": "nl.example", "nummer": "260007406", "brutto": 433.3, "datum": "2026-12-09", "rechnungsdatum": None, "art": "rechnung", "datei": "260007406.pdf", "text": lambda: t}
+            return z.datei_pruefen("neu.xml", xml, lieferanten=lief, belege=[b], buchungen=[], andere={}, heute=heute)
+
+        self.assertEqual(z.zeilen_datum(text, "Datum"), "2026-12-09")
+        f, h = pruef(text)
+        self.assertEqual(f, [])
+        self.assertTrue(any("Skonto 8,67 EUR" in x and "Frist 2026-12-17" in x for x in h), h)
+        # Frist vorbei, ohne Freigabe der Fracht, ohne Vorlage: weiter gesperrt
+        self.assertNotEqual(pruef(text, heute="2026-12-18")[0], [])
+        self.assertNotEqual(pruef(text, {**vorlage, "frachtImGesamt": False})[0], [])
+        self.assertNotEqual(pruef(text, None)[0], [])
+        # Gegenbeispiele wie im Erzeuger: Datum unlesbar oder mehrdeutig, andere Stufe, Einschraenkung der Fracht
+        for t in (text.replace("09-12-2026", "9.12.26"), f"{text}\nDatum : 10-12-2026", re.sub(r"Datum( +):( +)09-12-2026", r"Datum\1:\2", text),
+                  text.replace("2% Skonto innerhalb 8", "3% Skonto innerhalb 8"), f"{text}\nSkonto nicht auf Frachtkosten",
+                  text.replace("Frachtkosten 1 35,00", "Frachtkosten (ohne Skonto) 1 35,00"), text.replace("Frachtkosten 1 35,00", "Frachtkosten ohne Abzug 1 35,00"),
+                  f"{text}\nzzgl. Fracht", f"Rechnungsdatum: 03/11/2026\n{text}", f"{text}\nDatum : 9.12.26", f"Belegdatum: 03/11/2026\n{text}", f"Belegdatum 03/11/2026\n{text}",
+                  f"{text}\nFrachtkosten sind in voller Höhe zu zahlen.", f"{text}\nVersandkosten 12,00",
+                  f"{text}\nFrachtkosten sind auch bei Zahlung innerhalb der vereinbarten Zahlungsfrist ohne Abzug zu zahlen."):
+            self.assertNotEqual(pruef(t)[0], [], t)
 
 
 if __name__ == "__main__":

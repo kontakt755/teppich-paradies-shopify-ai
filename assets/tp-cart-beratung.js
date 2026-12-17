@@ -276,7 +276,8 @@
     // data-aufraeumen: am Cart haengt noch eine Antwort aus einem frueheren,
     // reinen Musterwarenkorb. gespeichert = null erzwingt genau einen
     // /cart/update.js, der die nicht mehr gestellten Felder leert.
-    this.gespeichert = this.hasAttribute('data-aufraeumen') ? null : attributeAus(this.werte(), this.ctx);
+    this.aufgeraeumt = this.hasAttribute('data-aufraeumen');
+    this.gespeichert = this.aufgeraeumt ? null : attributeAus(this.werte(), this.ctx);
     this.timer = null;
     this.onChange = function (ev) { self.aendern(ev); };
     this.addEventListener('change', this.onChange);
@@ -286,11 +287,21 @@
     // Beobachtet werden Klasse und hidden im ganzen Element; waehrend
     // anzeigen() ist der Beobachter getrennt, damit keine Schleife entsteht.
     if (typeof MutationObserver !== 'undefined') {
-      var optionen = { attributes: true, subtree: true, childList: true, attributeFilter: ['class', 'hidden', 'data-beratungsfrage', 'data-masspruefung', 'data-nachfrage'] };
+      var optionen = { attributes: true, subtree: true, childList: true, attributeFilter: ['class', 'hidden', 'data-beratungsfrage', 'data-masspruefung', 'data-verlegung', 'data-nachfrage', 'data-aufraeumen'] };
       this.beobachter = new MutationObserver(function () {
         self.beobachter.disconnect();
         self.ctx = ctxAus(self);
         self.anzeigen(false);
+        // Morph bringt data-aufraeumen neu mit (z. B. Teppichboden entfernt):
+        // genau einmal leerschreiben, nicht bei jeder weiteren Mutation.
+        var auf = self.hasAttribute('data-aufraeumen');
+        if (auf && !self.aufgeraeumt) {
+          self.aufgeraeumt = true;
+          self.gespeichert = null;
+          self.speichern();
+        } else if (!auf) {
+          self.aufgeraeumt = false;
+        }
         self.beobachter.takeRecords();
         self.beobachter.observe(self, optionen);
       });

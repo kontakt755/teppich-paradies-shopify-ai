@@ -71,7 +71,7 @@ const nein = (grund) => ({ ok: false, grund });
 // Festpreis zu niedrig rechnen (Codex-Review #3120). Die gezielte Antwort gilt auch, wenn sie leer ist; nur ohne das
 // Feld in der Antwort (alte Testdaten) gilt die Sammelliste.
 const FELDER = Object.freeze([
-  'custom.preis_pro_001_qm', 'custom.zuschnitt_von_rolle', 'service.einfassung', 'service.kante_inklusive', 'service.min_seite_cm',
+  'custom.rollenzuschnitt_richtung', 'custom.preis_pro_001_qm', 'custom.zuschnitt_von_rolle', 'service.einfassung', 'service.kante_inklusive', 'service.min_seite_cm',
   'service.max_laenge_cm', 'service.max_breite_cm', 'service.mindestpreis', 'service.formen', 'service.formzuschlag', 'service.lieferzeit',
 ]);
 const alias = (key) => `f_${key.replace('.', '_')}`;
@@ -88,9 +88,9 @@ ${FELDER.map((k) => `    ${alias(k)}: metafield(namespace: "${k.split('.')[0]}",
     variants(first: 100) { nodes { id title price compareAtPrice availableForSale image { url }
       metafield(namespace: "service", key: "einfassen") { value } } }
     featuredMedia { preview { image { url } } }
-    basis: metafield(namespace: "service", key: "einfass_basis") { reference { ... on Product { variants(first: 250) {
+    basis: metafield(namespace: "service", key: "einfass_basis") { reference { ... on Product { maxRolle: metafield(namespace: "custom", key: "max_roll_laenge_cm") { value } variants(first: 250) {
       pageInfo { hasNextPage }
-      nodes { availableForSale selectedOptions { value } rb: metafield(namespace: "custom", key: "rollenbreite") { value } } } } } }
+      nodes { id availableForSale selectedOptions { value } rb: metafield(namespace: "custom", key: "rollenbreite") { value } } } } } }
   }
   kettel: productByIdentifier(identifier: { handle: $kettel }) { variants(first: 1) { nodes { price availableForSale } } }
   zuschlag: productByIdentifier(identifier: { handle: "formzuschlag" }) { variants(first: 1) { nodes { price availableForSale } } }
@@ -175,7 +175,7 @@ export function formenAngebot(q) {
  * Reine Rechnung. daten = Ergebnis der Abfrage DATEN.
  * @returns {{ok: true, ...}|{ok: false, grund: string}}
  */
-export function berechne(daten, anfrage, heute) {
+export function berechne(daten, anfrage, heute, rollenBundle = false) {
   const q = daten?.quelle;
   if (!q || q.status !== 'ACTIVE') return nein('produkt-unbekannt');
   if (q.tags.includes(TAG)) return nein('produkt-unbekannt');
@@ -188,7 +188,7 @@ export function berechne(daten, anfrage, heute) {
   // Rechteck wie bisher auch ohne Eintrag, nur nie als Anfrage.
   const angebot = formenAngebot(q)[form];
   if (angebot === 'anfrage' || (form !== 'rechteck' && angebot !== 'kaufbar')) return nein('form-nicht-unterstuetzt');
-  if (mf(q, 'custom.zuschnitt_von_rolle')) return nein('rollenbestand-nicht-unterstuetzt');
+  if (mf(q, 'custom.zuschnitt_von_rolle') && !rollenBundle) return nein('rollenbestand-nicht-unterstuetzt');
 
   const v = q.variants.nodes.find((x) => x.id === `gid://shopify/ProductVariant/${anfrage.variante}`);
   if (!v || !v.availableForSale || v.metafield?.value !== 'Verfügbar') return nein('variante-unbekannt');
@@ -273,6 +273,13 @@ const FP_HANDLE = (handle) => `fp-${handle}`.slice(0, 255);
 export async function festpreis(admin, anfrage, opt) {
   if (!/^[a-z0-9-]{1,200}$/.test(String(anfrage?.produkt || '')) || !/^\d{1,20}$/.test(String(anfrage?.variante || ''))) return nein('anfrage-ungueltig');
   const daten = await admin(DATEN, { handle: anfrage.produkt, kettel: KETTEL_HANDLE });
+  const zuschnitt = mf(daten.quelle, 'custom.zuschnitt_von_rolle');
+  if (zuschnitt && opt.rollenBundle === true && Number.isSafeInteger(anfrage.zuschnittCm)) {
+    const b = berechne(daten, anfrage, opt.heute, true);
+    if (!b.ok) return b;
+    return rollenFestpreis(admin, anfrage, opt, daten.quelle, zuschnitt, b);
+  }
+  if (anfrage.zuschnittCm != null) return nein('rollenbestand-nicht-unterstuetzt');
   const b = berechne(daten, anfrage, opt.heute);
   if (!b.ok) return b;
 
@@ -280,6 +287,8 @@ export async function festpreis(admin, anfrage, opt) {
   const da = (await admin('query($q: String!, $pub: ID!) { productVariants(first: 1, query: $q) { nodes { id price compareAtPrice product { id tags publiziert: publishedOnPublication(publicationId: $pub) } } } }', { q: `sku:"${b.schluessel}"`, pub: opt.publikation })).productVariants.nodes[0];
   let id;
   const veroeffentliche = async (produktId) => (await admin('mutation($id: ID!, $i: [PublicationInput!]!) { publishablePublish(id: $id, input: $i) { userErrors { message } } }', { id: produktId, i: [{ publicationId: opt.publikation }] })).publishablePublish.userErrors.length === 0;
+  // Alte Rollen-SKU darf nach einer Umstellung nie als normaler Teppich zurückkommen.
+  if (da?.product.tags.includes('tp-rollen-festpreis')) return nein('rollenbestand-nicht-gesichert');
   if (da && da.product.tags.includes(TAG)) {
     id = da.id;
     // Veroeffentlichung nachholen, falls sie bei der Anlage scheiterte - sonst ist die Variante nicht kaufbar.
@@ -310,6 +319,10 @@ export async function festpreis(admin, anfrage, opt) {
       if (!(await veroeffentliche(s.product.id))) return nein('shopify-fehler');
     }
   }
+  return ergebnis(id, b, anfrage);
+}
+
+function ergebnis(id, b, anfrage) {
   return {
     ok: true,
     variante: Number(id.split('/').pop()),
@@ -364,7 +377,7 @@ export async function neuSetzen(admin, opt) {
           const m = festpreisSkuLesen(x.sku);
           if (!m) continue;
           bericht.varianten += 1;
-          const b = berechne(daten, { produkt: fp.quelle.value, variante: m.variante, form: m.form, w: m.w, l: m.l, radius: m.radius }, opt.heute);
+          const b = berechne(daten, { produkt: fp.quelle.value, variante: m.variante, form: m.form, w: m.w, l: m.l, radius: m.radius }, opt.heute, fp.tags.includes('tp-rollen-festpreis') && fp.handle === rollenHandle(x.sku));
           if (!b.ok) { bericht.nichtRechenbar.push({ sku: x.sku, grund: b.grund }); continue; }
           const soll = { price: euro(b.preisCent), compareAtPrice: b.vergleichCent > 0 ? euro(b.vergleichCent) : null };
           if (x.price !== soll.price || (x.compareAtPrice ?? null) !== soll.compareAtPrice) {
@@ -386,4 +399,119 @@ export async function neuSetzen(admin, opt) {
     after = p.pageInfo.endCursor;
   }
   return bericht;
+}
+
+// Pilot hinter ROLLEN_BUNDLE. Kein Bundle in einem Bundle: dieselbe physische
+// Komponente wie beim bewährten Zuschnitt direkt am fertigen Teppich buchen.
+const rollenHandle = sku => 'fp-rolle-' + sku.toLowerCase();
+const bundleTags = [TAG, 'tp-rollen-festpreis', 'ohne-rabatt', 'sonderposten', 'teppich-nach-mass'];
+const komponenten = 'productVariantComponents(first: 2) { nodes { quantity productVariant { id } } }';
+const bundleLesen = `query RollenProdukt($h: String!, $pub: ID!) {
+  fp: productByIdentifier(identifier: {handle: $h}) {
+    id handle title tags status publiziert: publishedOnPublication(publicationId: $pub)
+    quelle: metafield(namespace: "festpreis", key: "quelle") { value }
+    variants(first: 2) { nodes { id title sku price compareAtPrice requiresComponents ${komponenten} } }
+  }
+}`;
+
+async function rollenFestpreis(admin, anfrage, opt, q, zuschnitt, b) {
+  const fehler = () => nein('rollenbestand-nicht-gesichert');
+  const basis = q.basis?.reference?.variants;
+  if (basis?.nodes?.length !== 1 || basis.pageInfo?.hasNextPage || !q.tags.includes('sonderposten')) return fehler();
+  // Dieselben Pflichtangaben wie im Control Center (operations/lib/festpreis-zeile.mjs), auch bei der Schreibweise.
+  if (!q.basis.reference.maxRolle?.value) return fehler();
+  const rolle = basis.nodes[0];
+  const breite = Math.round(Number(rolle.rb?.value) * 100);
+  const richtung = mf(q, 'custom.rollenzuschnitt_richtung') || '';
+  const mass = festpreisSkuLesen(b.schluessel);
+  if (!mass || !Number.isSafeInteger(breite) || breite <= 0) return fehler();
+  const { w, l } = mass;
+  const z = (await admin(`query Zuschnitt($id: ID!) {
+    product(id: $id) { variants(first: 250) { pageInfo { hasNextPage }
+      nodes { id title price availableForSale requiresComponents }
+    } }
+  }`, { id: zuschnitt })).product?.variants;
+  if (!z || z.pageInfo.hasNextPage || !rolle.id || !rolle.availableForSale) return fehler();
+  const varianten = z.nodes.map(v => ({
+    ...v, cm: Number(v.title.replace(/\s*cm$/, '')), available: v.availableForSale
+  }));
+  if (varianten.some(v => !Number.isSafeInteger(v.cm) || v.cm <= 0 || !v.requiresComponents)) return fehler();
+  const zus = M.rollenZuschnitt(b.form, w, l, breite, varianten, richtung);
+  if (!zus?.ausreichend || zus.variante.cm !== anfrage.zuschnittCm) return fehler();
+  // Genau der aufgerundete Mindestverbrauch in m2, wie ihn das Control Center verlangt
+  // (operations/lib/festpreis-zeile.mjs). Fehlt die Rasterstufe, gelten die bisherigen Zeilen.
+  if (zus.variante.cm * breite !== Math.ceil(zus.verbrauchCm * breite / 10000) * 10000) return fehler();
+  const kom = (await admin(`query ZuschnittKomponente($id: ID!) {
+    productVariant(id: $id) { productVariantComponents(first: 2) { nodes {
+      quantity productVariant { id inventoryPolicy inventoryItem { tracked } }
+    } } }
+  }`, { id: zus.variante.id })).productVariant?.productVariantComponents?.nodes;
+  const teil = kom?.[0]?.productVariant;
+  if (kom?.length !== 1 || teil?.id !== rolle.id || !teil.inventoryItem?.tracked ||
+      teil.inventoryPolicy !== 'DENY' || kom[0].quantity * 10000 !== anfrage.zuschnittCm * breite) return fehler();
+  const h = rollenHandle(b.schluessel);
+  // Ein Produkt je Mass ohne eigene Option: In der Bestellung und in den Mails bleibt vom Bundle nur der Titel
+  // (lineItemGroup), das Mass muss deshalb dort stehen - und steht dadurch in Warenkorb und Kasse genau einmal.
+  const titelEnde = ` · ${b.ausfuehrung}`;
+  const lesen = async () => (await admin(bundleLesen, { h, pub: opt.publikation })).fp;
+  let fp = await lesen();
+  if (fp === null) {
+    // Bis zur Rücklese unter keinen Umständen an einen Vertriebskanal hängen.
+    const i = {
+      title: b.quelle.title + titelEnde, handle: h, status: 'DRAFT', tags: bundleTags,
+      productOptions: [{ name: 'Title', values: [{ name: 'Default Title' }] }],
+      variants: [{ optionValues: [{ optionName: 'Title', name: 'Default Title' }],
+        inventoryItem: { sku: b.schluessel }, requiresComponents: true, inventoryPolicy: 'DENY',
+        price: euro(b.preisCent), compareAtPrice: b.vergleichCent ? euro(b.vergleichCent) : null }],
+      metafields: [{ namespace: 'festpreis', key: 'quelle', type: 'single_line_text_field', value: b.quelle.handle }]
+    };
+    if (b.quelle.bild) i.files = [{ originalSource: b.quelle.bild, contentType: 'IMAGE' }];
+    const neu = (await admin(`mutation RollenEntwurf($i: ProductSetInput!) {
+      productSet(input: $i, synchronous: true) { product { handle } userErrors { message } }
+    }`, { i })).productSet;
+    if (neu.userErrors.length || neu.product?.handle !== h) return fehler();
+    fp = await lesen();
+  }
+  const korrekt = (p, ohneBestandteil = false) => {
+    const v = p?.variants?.nodes?.[0];
+    const k = v?.productVariantComponents?.nodes;
+    return p?.handle === h && p.quelle?.value === b.quelle.handle && bundleTags.every(t => p.tags.includes(t))
+      && p.variants.nodes.length === 1 && v.requiresComponents && v.sku === b.schluessel
+      && v.title === 'Default Title' && p.title.endsWith(titelEnde)
+      && cent(v.price) === b.preisCent && cent(v.compareAtPrice || 0) === b.vergleichCent
+      && (ohneBestandteil ? k?.length === 0
+        : k?.length === 1 && k[0].quantity === kom[0].quantity && k[0].productVariant.id === teil.id);
+  };
+  // Neu angelegt oder nach einem Abbruch (der Rechner wartet hoechstens 4 s) ohne Bestandteil liegen geblieben:
+  // nur am unveroeffentlichten Entwurf verknuepfen, nie an einem kaufbaren Artikel.
+  if (fp?.status === 'DRAFT' && fp.publiziert === false && korrekt(fp, true)) {
+    const input = [{ parentProductVariantId: fp.variants.nodes[0].id,
+      productVariantRelationshipsToCreate: [{ id: teil.id, quantity: kom[0].quantity }] }];
+    const link = (await admin(`mutation RollenVerknuepfen($input: [ProductVariantRelationshipUpdateInput!]!) {
+      productVariantRelationshipBulkUpdate(input: $input) { userErrors { message } }
+    }`, { input })).productVariantRelationshipBulkUpdate;
+    if (link.userErrors.length) return fehler();
+    fp = await lesen();
+  }
+  if (!korrekt(fp)) return fehler();
+  if (fp.status === 'DRAFT' && fp.publiziert === false) {
+    const u = (await admin(`mutation RollenStatus($i: ProductUpdateInput!) {
+      productUpdate(product: $i) { userErrors { message } }
+    }`, { i: { id: fp.id, status: 'UNLISTED' } })).productUpdate;
+    if (u.userErrors.length) return fehler();
+    fp = await lesen();
+  }
+  if (!korrekt(fp) || fp.status !== 'UNLISTED') return fehler();
+  if (fp.publiziert === false) {
+    const pub = (await admin(`mutation RollenPublizieren($id: ID!, $i: [PublicationInput!]!) {
+      publishablePublish(id: $id, input: $i) { userErrors { message } }
+    }`, { id: fp.id, i: [{ publicationId: opt.publikation }] })).publishablePublish;
+    if (pub.userErrors.length) return fehler();
+    fp = await lesen();
+  }
+  if (!korrekt(fp) || fp.status !== 'UNLISTED' || fp.publiziert !== true) return fehler();
+  const r = ergebnis(fp.variants.nodes[0].id, b, anfrage);
+  r.zuschnittCm = anfrage.zuschnittCm;
+  r.properties._RollenverbrauchCm = String(r.zuschnittCm);
+  return r;
 }
