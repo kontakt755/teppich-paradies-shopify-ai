@@ -44,7 +44,9 @@ import { pathToFileURL } from 'node:url';
 
 export const SHOP = 'https://www.teppich-paradies.net';
 export const MYSHOPIFY = 'https://sjjyq1-6w.myshopify.com';
-export const KOLLEKTIONEN = ['teppich-nach-mass', 'marken-teppiche-nach-mass', 'auslauf-teppich-nach-mass'];
+// Ohne die Mischseite "Vorwerk & JAB" (ab 2026-12-17 ausgeblendet, w-603): ihre 106 Produkte
+// stehen alle in teppich-nach-mass (Admin-API gezaehlt 2026-12-10).
+export const KOLLEKTIONEN = ['teppich-nach-mass', 'auslauf-teppich-nach-mass'];
 export const NAMESPACE = 'custom';
 export const KEY = 'teppich_basis_daten';
 const JE_PAKET = 25;
